@@ -383,6 +383,8 @@ export function overlappingBuildings(g: Game): string[] {
   const out: string[] = [];
   for (let i = 0; i < bs.length; i++)
     for (let j = i + 1; j < bs.length; j++) {
+      // 輪の線の上の町の壁の残りは、柵と同じく隣と重ねて線をつなぐ（§55）。
+      if (bs[i].type === 'wallstub' && bs[j].type === 'wallstub') continue;
       const a = rs[i], b = rs[j];
       const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
       if (ox > 2 && oy > 2) out.push(`${g.settlement(bs[i].sid)?.name}の${bs[i].type}と${g.settlement(bs[j].sid)?.name}の${bs[j].type}`);

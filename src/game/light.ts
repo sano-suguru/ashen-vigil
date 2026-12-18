@@ -116,6 +116,9 @@ export interface LightCache {
   /** 人の住む家（住民の家の番号）と、数えたフレーム。 */
   livedFrame: number;
   lived: Set<number>;
+  /** 立っている町の壁の残りの線（端から端の x0, y0, x1, y1 を続けて）と、集めたフレーム。 */
+  wallFrame: number;
+  walls: number[];
   /**
    * これまでの早送りの景色を描いている間の、描いている年の日と景色の真ん中（main が描く間だけ置く）。
    * 灯りは主人公ではなく景色の真ん中の近くから拾い、家の灯りは、いまの住民ではなく、その年に建っていた家に灯す（その年に落ちていた集落には灯さない）。
@@ -124,7 +127,7 @@ export interface LightCache {
 }
 
 export function makeLightCache(): LightCache {
-  return { frame: 0, ruleFrame: 0, view: { frame: -1, out: [] }, rule: { frame: -1, out: [] }, livedFrame: -1, lived: new Set(), scenery: null };
+  return { frame: 0, ruleFrame: 0, view: { frame: -1, out: [] }, rule: { frame: -1, out: [] }, livedFrame: -1, lived: new Set(), wallFrame: -1, walls: [], scenery: null };
 }
 /** 描画で拾う灯りの範囲（主人公からの横・縦）と、決まり（死霊の弱まり）で拾う範囲（一人ずつ動かす集落の端まで届く広さ）。 */
 const VIEW_REACH = { x: 1300, y: 1000 }, RULE_REACH = { x: 1700, y: 1700 };
@@ -134,6 +137,38 @@ export function nextLightFrame(g: Game, rule = false): void {
   const L = g.lights;
   L.frame++;
   if (rule) L.ruleFrame++;
+}
+
+/** 立っている町の壁の残りの線。フレームごとに一度だけ集める。 */
+function wallLines(g: Game): number[] {
+  const L = g.lights;
+  if (L.wallFrame === L.frame) return L.walls;
+  L.wallFrame = L.frame;
+  const out: number[] = (L.walls = []);
+  for (const b of g.buildings) {
+    if (b.type !== 'wallstub' || b.broken) continue;
+    const hx = (Math.cos(b.rot) * b.w) / 2, hy = (Math.sin(b.rot) * b.w) / 2;
+    out.push(b.x - hx, b.y - hy, b.x + hx, b.y + hy);
+  }
+  return out;
+}
+
+/**
+ * (x0, y0) と (x1, y1) の間に町の壁の残りが立っているか。壁は背が高く上に立てないので、向こうは見えず、灯りも届かない（§55）。
+ * 柵は隙間から透けて見えるので遮らない。
+ */
+export function behindWall(g: Game, x0: number, y0: number, x1: number, y1: number): boolean {
+  const w = wallLines(g);
+  for (let i = 0; i < w.length; i += 4) if (crosses(x0, y0, x1, y1, w[i], w[i + 1], w[i + 2], w[i + 3])) return true;
+  return false;
+}
+
+/** 二つの線分が交わるか。 */
+function crosses(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number): boolean {
+  const side = (px: number, py: number, qx: number, qy: number, rx: number, ry: number) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
+  const d1 = side(cx, cy, dx, dy, ax, ay), d2 = side(cx, cy, dx, dy, bx, by);
+  const d3 = side(ax, ay, bx, by, cx, cy), d4 = side(ax, ay, bx, by, dx, dy);
+  return d1 * d2 < 0 && d3 * d4 < 0;
 }
 
 /** 人の住む家（住民の家の番号）。フレームごとに一度だけ数える。 */
@@ -307,7 +342,9 @@ export function lightAt(g: Game, x: number, y: number, fixed = false): number {
     if (fixed && l.person) continue;
     const d = Math.hypot(l.x - x, l.y - y);
     if (d >= l.r) continue;
-    best = Math.max(best, (1 - d / l.r) * l.power);
+    const v = (1 - d / l.r) * l.power;
+    if (v <= best || behindWall(g, l.x, l.y, x, y)) continue;
+    best = v;
   }
   return Math.min(1, best);
 }

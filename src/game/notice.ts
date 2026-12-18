@@ -5,11 +5,11 @@ import type { Game } from './game';
 import type { Undead } from './types';
 import type { UndeadKind } from '../art/kinds';
 import { darkness } from './time';
-import { lightAt as lightAt_ } from './light';
+import { lightAt as lightAt_, behindWall as behindWall_ } from './light';
 import { bodyAloft, onTop } from './height';
 import * as Wx from './weather';
 // 亡者ごとに回る所で使うので、ローカル変数にコピーする（AGENTS.md）。
-const lightAt = lightAt_;
+const lightAt = lightAt_, behindWall = behindWall_;
 
 /** 乱数を引く間隔（秒）。 */
 const STEP = 0.25;
@@ -110,7 +110,7 @@ export function update(g: Game, dt: number): void {
     if (u.lurk || u.hang) { if (left > 0) seen.set(u.id, left - step); continue; }
     const m = sightMul(g, u, dark, sky);
     let noticed = false, keep = false, byHero = false;
-    if (hd < Infinity) {
+    if (hd < Infinity && !behindWall(g, k.x, k.y, u.x, u.y)) {
       const R = HERO_REACH * m * facingMul(k.facing, u.x - k.x, u.y - k.y, hd);
       // 触れるほど近い・攻めてきた者には、その場で気づく（打たれた者は damageUndead が知らせる）。
       if (hd < TOUCH || (hd < STARTLE_R && u.targetKind === 'body' && (u.winding || u.attackT > 0))) { noticed = true; byHero = true; }
@@ -121,6 +121,7 @@ export function update(g: Game, dt: number): void {
     }
     if (!noticed) for (const e of eyes) {
       const d = Math.hypot(u.x - e.x, u.y - e.y), R = WATCH_REACH * m;
+      if (d < R * KEEP && behindWall(g, e.x, e.y, u.x, u.y)) continue;
       if (d < R) {
         keep = true;
         if (left <= 0 && g.noticeRng.chance(1 - Math.exp(-step * RATE * (1 - d / R)))) { noticed = true; break; }

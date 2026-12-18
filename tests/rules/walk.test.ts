@@ -167,6 +167,7 @@ describe('人の歩き方（§31）', () => {
 
   test('夜に家へ歩いて着けず待っている人は、屍者が来ても、離れる先がなければ道を探し続けず、着けない戸口へも向かい直さない', () => {
     const g = newGame();
+    clearFallen(g); // 町の亡骸が夕暮れに起き上がると、逃げる先を探してしまう
     noRaids(g);
     teleport(g, g.home.x, g.home.y + 30);
     const { gx, gy } = openCell(g, 18, 300);
@@ -190,6 +191,7 @@ describe('人の歩き方（§31）', () => {
 
   test('夜に家へ歩いて着けない人は、止まった所で朝を待つ（中へ飛ばず、その夜は戸口へ向かい直さない）', () => {
     const g = newGame();
+    clearFallen(g); // 町の亡骸が夕暮れに起き上がると、逃げる先を探してしまう
     noRaids(g);
     teleport(g, g.home.x, g.home.y + 30);
     const { gx, gy } = openCell(g, 18, 300);
