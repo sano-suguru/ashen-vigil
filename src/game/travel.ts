@@ -8,9 +8,8 @@ import * as Gate from './gate';
 import { insideRim } from './ring';
 import { RING_R, DETAIL_NEAR, MAX_SETTLEMENTS, WORLD_W, WORLD_H, CELL, AREA_K } from './constants';
 import { JOB_NAMES, WANDERER_STORIES } from './lines';
-import { chapelOf, inRing, settlementAt, nearestSettlement, found, roomFor, canReach } from './settlement';
+import { chapelOf, hallOf, inRing, settlementAt, nearestSettlement, found, roomFor, canReach } from './settlement';
 import { housingCapacity, tier } from './village';
-import { isStanding } from './buildings';
 import * as Residents from './residents';
 import * as Holy from './holy';
 import { dropResident } from './watch';
@@ -566,8 +565,8 @@ export function update(g: Game, dt: number): void {
     if (g.night && (t.flee || dist(r.x, r.y, k.x, k.y) < DETAIL_NEAR)) {
       // 人狼と疑って追い出した集落は、夜も聖堂に入れない。
       const s = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && !o.holy && canReach(g, r.x, r.y, o) && !r.banishedFrom?.includes(o.id));
-      const ch = s ? chapelOf(g, s) : undefined;
-      if (s && ch && isStanding(ch) && dist(r.x, r.y, s.x, s.y) < 900) {
+      const ch = hallOf(g, s);
+      if (s && ch && dist(r.x, r.y, s.x, s.y) < 900) {
         t.flee = true;
         if (Residents.walkToDoor(g, r, ch, dt, 6)) {
           t.flee = undefined;

@@ -1,4 +1,6 @@
 // NPC の騎士と、プレイヤーだけの役目を NPC にも広げること（設計書 §26 I・J・§29）。
+import { chapelOf } from '../../src/game/settlement';
+import { setChapelTier, WOOD_CHAPEL, STONE_CHAPEL } from '../../src/game/buildings';
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import type { Settlement } from '../../src/game/types';
@@ -127,6 +129,7 @@ describe('儀式で騎士になる住民（§26 I）', () => {
     const g = newGame();
     noRaids(g);
     const s = campOf(g);
+    setChapelTier(chapelOf(g, s)!, WOOD_CHAPEL); // 祈りの場では誓えない（§55）
     const [w] = addAdults(g, s, 6);
     for (const o of g.rOf(s)) o.skills = { ...o.skills, fight: 5 };
     w.skills = { ...w.skills, fight: 45 };
@@ -146,6 +149,7 @@ describe('儀式で騎士になる住民（§26 I）', () => {
     const g = newGame();
     noRaids(g);
     const s = campOf(g);
+    setChapelTier(chapelOf(g, s)!, WOOD_CHAPEL); // 祈りの場では誓えない（§55）
     const [w] = addAdults(g, s, 6);
     for (const o of g.rOf(s)) o.skills = { ...o.skills, fight: 5 };
     w.skills = { ...w.skills, fight: 45 };
@@ -554,6 +558,7 @@ describe('騎士のいる集落は、鍛冶場を自分で建てて育てる（�
     const p = findSpot(g, s, 'smithy')!;
     const sm = g.bOf(s).find((b) => b.type === 'smithy') ?? g.addBuilding(s, 'smithy', p.x, p.y, 0, true);
     sm.progress = 1; sm.tier = 1; sm.upgrade = undefined;
+    setChapelTier(chapelOf(g, s)!, STONE_CHAPEL); // 石を聖堂の建て替えに回さない
     if (!g.rOf(s).some((r) => r.job === 'blacksmith' && r.age >= 15)) addAdults(g, s, 1)[0].job = 'blacksmith';
     // 一段目では騎士の次の武具は打てない：増築に要る鉄が足りなければ、それを取りに行く鉄に数える。
     s.stock.stone = 400; s.stock.iron = 0;

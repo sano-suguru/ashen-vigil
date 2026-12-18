@@ -161,11 +161,11 @@ describe('F の表示', () => {
     return promptText(t!, g).text;
   }
 
-  test('ほかの集落の聖堂では「F：聖堂に納める」になる', () => {
+  test('ほかの集落の聖堂では「F：（格の名前）に納める」になる', () => {
     const g = newGame();
     const vs = fencedOf(g);
     g.body.carrying = { iron: 2 };
-    expect(promptAt(g, 'chapel', vs.id)).toBe('F：聖堂に納める');
+    expect(promptAt(g, 'chapel', vs.id)).toBe('F：木の礼拝堂に納める');
   });
 
   test('自分の集落では、食料を運んでいる時だけ「納める」になり、運んでいなければ「調べる」', () => {

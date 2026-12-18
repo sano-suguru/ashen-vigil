@@ -1,5 +1,7 @@
 // 誓い（設計書 §29）：騎士は聖堂で誓いを立てた戦士。不死ではなく、得る物と手放す物がある。
 // 誓う・解く・立て直す・誓える身と人数・誓いを破る・剣と鎧の行方・掲示板と迎え入れ・守りの計算・NPC の騎士の暮らし。
+import { chapelOf } from '../../src/game/settlement';
+import { setChapelTier, WOOD_CHAPEL } from '../../src/game/buildings';
 import { describe, expect, test, vi } from 'vitest';
 import { Game } from '../../src/game/game';
 import type { Resident, Settlement } from '../../src/game/types';
@@ -226,6 +228,7 @@ describe('誓いを解く・立て直す（§29）', () => {
     const from = g.home;
     swear(g);
     const to = campOf(g);
+    setChapelTier(chapelOf(g, to)!, WOOD_CHAPEL); // 祈りの場では誓えない（§55）
     for (const n of Oath.knightsOf(g, to)) Npc.fall(g, n, '確かめのため');
     swear(g, to);
     expect(r.sid).toBe(to.id);

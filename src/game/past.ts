@@ -20,6 +20,7 @@ const AGE_WEIGHT: Record<BuildingType, number> = {
   cathedral: -10, citywall: 1.1, walltower: 1.1, citygate: 1.1, townhouse: 0, markethall: 0.3, fountain: 0.1, stall: 0.3, sanctumwall: 1.1, oratory: -1, belltower: -1, saint: 0, ossuary: -1, cryptgate: 0, tomb: 0, barricade: 0.3, gibbet: 0.3, grandstair: 0, colossus: -1, colonnade: 0, wayshrine: 0, pyre: 0.3, // 聖都の試作
   hedge: 0.35, // 柵を立てる前の数人の村が、家の後にめぐらす
   fencestep: 1.05, // 柵が叩かれた後に足すので、柵より後（石壁よりは前）
+  handcart: 0.15, // 開拓者が引いてきて、倉庫か礼拝堂が建つまで置く
   burnthouse: -9, wreckcart: -9, wallstub: -9, deadstock: -9, // 落ちた町の跡（集落を開く前からある）
 };
 

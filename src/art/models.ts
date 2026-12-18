@@ -23,6 +23,9 @@ export type ModelName =
   | 'wallstub'
   | 'deadstock'
   | 'chapel'
+  | 'shrine'
+  | 'woodchapel'
+  | 'handcart'
   | 'house'
   | 'storehouse'
   | 'well'
@@ -126,6 +129,10 @@ const HEDGE_W = 22, HEDGE_LOOKS = 3;
 export const MODEL_VARIANTS: Record<ModelName, number> = {
   // 積もる物の 20 通り × 鐘の傾き 5 通り（20 ごとに一段。0 が真っすぐ）。
   chapel: 20 * 5,
+  // 鐘の傾き 5 通り（20 ごと。石の聖堂の鐘と同じ段の数え方）。
+  woodchapel: 20 * 5,
+  shrine: 1,
+  handcart: 1,
   house: 7,
   storehouse: 1,
   well: 1,
@@ -221,6 +228,9 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
   const v = ((Math.trunc(variant) % n) + n) % n;
   switch (name) {
     case 'chapel': return chapel(v);
+    case 'shrine': return shrine();
+    case 'woodchapel': return woodChapel(v);
+    case 'handcart': return handcart();
     case 'burnthouse': return burntHouse(v);
     case 'wreckcart': return burntCart();
     case 'wallstub': return wallStub(v);
@@ -1611,6 +1621,127 @@ function chapel(v = 0): VoxelModel {
   }
   mossTops(m, 0.1, S + 30, 0, 0, m.w - 1, m.d - 1);
   chapelKeepsakes(m, v % 4, Math.floor(v / 4), tx0, tx1, ty0, ty1);
+  return m;
+}
+
+/**
+ * 祈りの場（設計書 §55）：開いたばかりの村の、木の十字架と祭壇の石。籠もれる屋根はない。
+ * 石の聖堂と同じ大きさのモデルの真ん中に置く（格が上がると、同じ所に木の礼拝堂・石の聖堂が建つ）。
+ */
+function shrine(): VoxelModel {
+  const m = new VoxelModel(56, 40, 28);
+  const S = 131;
+  const cx = 28, cy = 18;
+  // 十字架：荒く削った丸太を立て、横木を縄で縛る。
+  m.box(cx, cy, 0, cx + 1, cy + 1, 22, (x, y, z) => woodC(x, y, z, C.woodGrey));
+  m.box(cx - 5, cy, 15, cx + 6, cy + 1, 16, (x, y, z) => woodC(x, y, z, C.woodGrey));
+  m.box(cx - 1, cy - 1, 14, cx + 2, cy - 1, 17, C.rope);
+  // 根元を固める石。
+  for (const [x, y] of [[cx - 2, cy], [cx + 3, cy + 1], [cx, cy - 2], [cx + 1, cy + 3], [cx - 1, cy + 2]]) m.box(x, y, 0, x, y, 1, (xx, yy, z) => jit(C.stoneDark[(xx + yy) % 4], xx, yy, z, 0.08));
+  // 祭壇の石：十字架の前（南）に据えた平たい石。上に蝋燭と、供えた麦の束。
+  m.box(cx - 4, cy + 4, 0, cx + 5, cy + 7, 4, (x, y, z) => masonry(x + y, z, S, x, y, { moss: 0.6 }));
+  m.box(cx - 4, cy + 4, 4, cx + 5, cy + 7, 4, (x, y, z) => jit(C.stoneLight[(x + y) % 4], x, y, z, 0.05));
+  for (const x of [cx - 3, cx + 4]) { m.put(x, cy + 5, 5, 0xd8cfb8); m.put(x, cy + 5, 6, C.emberHot); }
+  m.light(cx + 0.5, cy + 5.5, 6.5, 30);
+  m.box(cx, cy + 6, 5, cx + 1, cy + 6, 5, pick(C.thatch, 1, 1, S));
+  // 祭壇の前に、膝をつく所の踏み固めた土。
+  m.box(cx - 3, cy + 8, 0, cx + 4, cy + 10, 0, (x, y, z) => jit(C.soil[(x + y) % 4], x, y, z, 0.06));
+  mossTops(m, 0.15, S + 30, 0, 0, m.w - 1, m.d - 1);
+  return m;
+}
+
+/**
+ * 木の礼拝堂（設計書 §55）：人が増えた村が木材で建てる、板壁と板屋根の小さな礼拝堂。東の妻に鐘を吊る小さな鐘架を載せる。
+ * 石の聖堂と同じ大きさのモデルの中に、石の聖堂の身廊の内に収まるように建てる（石は木のまわりに積んで建て替える）。
+ * Math.floor(v / 20) は鐘の傾き（石の聖堂と同じ。鳴っている間だけ使う）。
+ */
+function woodChapel(v = 0): VoxelModel {
+  const tilt = CHAPEL_BELL_TILT[Math.floor(v / 20)] ?? 0;
+  const m = new VoxelModel(56, 40, 40);
+  const S = 141;
+  const x0 = 14, x1 = 42, y0 = 13, y1 = 27, fz = 1, wallH = 13;
+  // 束石の上の床
+  m.box(x0, y0, 0, x1, y1, 0, (x, y, z) => jit(C.stoneDark[(x * 3 + y) % 4], x, y, z, 0.08));
+  m.box(x0, y0, fz, x1, y1, fz, (x, y, z) => woodC(x, y, z, C.timber));
+  walls(m, x0, y0, x1, y1, fz + 1, wallH, (u, z, len, _f, x, y) => {
+    if (u === 0 || u === len || z === fz + 1 || z === wallH) return timberC(x, y, z);
+    if (u % 7 === 0) return timberC(x, y, z);
+    return boards(u, z, S, x, y, C.woodGrey);
+  });
+  const rs: RoofSpec = { x0: x0 - 2, y0: y0 - 2, x1: x1 + 2, y1: y1 + 2, z0: wallH - 1, axis: 'x', slope: 1.1, color: roofColor('shingle', S, 0.6) };
+  const ri = roof(m, rs);
+  gables(m, rs, ri, x0, y0, x1, y1, wallH + 1, (u, z, x, y) => boards(u, z, S + 3, x, y, C.woodGrey), 1);
+  // 西の棟の木の十字
+  const wt = ri.top(x0 - 2, 20);
+  m.box(x0 - 2, 20, wt + 1, x0 - 2, 20, wt + 5, C.timber[2]);
+  m.box(x0 - 2, 19, wt + 4, x0 - 2, 21, wt + 4, C.timber[2]);
+  // 東の妻の鐘架：棟の上に四本の柱と小屋根、その下に鐘。
+  const bx = x1 - 3, by = 20, bz = ri.top(bx, by) + 1;
+  for (const [px, py] of [[bx - 2, by - 2], [bx + 2, by - 2], [bx - 2, by + 2], [bx + 2, by + 2]]) m.box(px, py, bz - 2, px, py, bz + 8, (x, y, z) => timberC(x, y, z));
+  m.box(bx - 2, by, bz + 8, bx + 2, by, bz + 8, C.timber[0]);
+  const bs: RoofSpec = { x0: bx - 3, y0: by - 3, x1: bx + 3, y1: by + 3, z0: bz + 9, axis: 'y', slope: 1, thick: 2, color: roofColor('shingle', S + 5, 0.4) };
+  roof(m, bs);
+  {
+    const px = bx, pz = bz + 7.5, c = Math.cos(tilt), sn = Math.sin(tilt);
+    for (let z = bz + 2; z <= bz + 8; z++)
+      for (let y = by - 2; y <= by + 2; y++)
+        for (let x = bx - 2; x <= bx + 2; x++) {
+          const dx = x - px, dz = z - pz;
+          const lx = dx * c + dz * sn, lz = -dx * sn + dz * c;
+          const d = -lz - 0.5;
+          if (d < 0 || d > 4.5) continue;
+          const r = d < 1 ? 0.8 : 1 + 0.9 * ((d - 1) / 3.5);
+          if (Math.hypot(lx, y - by) > r + 0.35) continue;
+          m.put(x, y, z, d >= 4 ? shade(C.bronze, 0.72) : jit(C.bronze, x, y, z, 0.1));
+        }
+  }
+  // 南面の戸口（真ん中）と、戸口の上の灯明
+  const dx0 = 27, dx1 = 29;
+  for (let x = dx0; x <= dx1; x++)
+    for (let z = fz + 1; z <= fz + 8; z++) {
+      let c = shade(pick(C.wood, x, 0, S), 0.7);
+      if (z === fz + 2 || z === fz + 7) c = ironC(x, y1, z);
+      m.put(x, y1, z, jit(c, x, y1, z, 0.05));
+    }
+  m.box(dx0 - 1, y1, fz + 1, dx0 - 1, y1, fz + 9, C.timber[0]);
+  m.box(dx1 + 1, y1, fz + 1, dx1 + 1, y1, fz + 9, C.timber[0]);
+  m.box(dx0 - 1, y1, fz + 9, dx1 + 1, y1, fz + 9, C.timber[0]);
+  m.put(28, y1 + 1, fz + 10, C.glass);
+  m.light(28.5, y1 + 1.5, fz + 10.5, 34);
+  m.box(dx0 - 1, y1 + 1, 0, dx1 + 1, y1 + 2, 0, (x, y, z) => woodC(x, y, z, C.timber));
+  // 鎧戸の小窓
+  for (const x of [18, 36]) windowAt(m, 's', x, y1, fz + 5, { w: 2, h: 3, shutter: true });
+  for (const x of [20, 34]) windowAt(m, 'n', x, y0, fz + 5, { w: 2, h: 3, shutter: true, lit: false });
+  mossTops(m, 0.08, S + 30, 0, 0, m.w - 1, m.d - 1);
+  return m;
+}
+
+/** 荷車：開拓者が引いてきた、食料の袋と樽を積んだ荷車（設計書 §55。倉庫か礼拝堂が建つまでの食料の置き場）。 */
+function handcart(): VoxelModel {
+  const m = new VoxelModel(28, 16, 12);
+  const S = 151;
+  // 車輪（南北に一つずつ）
+  for (const y of [2, 13])
+    for (let a = 0; a < Math.PI * 2; a += 0.1) {
+      const x = Math.round(12 + Math.cos(a) * 3.5), z = Math.round(3.5 + Math.sin(a) * 3.5);
+      if (z >= 0) m.put(x, y, z, z <= 1 ? C.iron : timberC(x, y, z));
+    }
+  for (const y of [2, 13]) for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI; m.beam([12 - Math.cos(a) * 3, y, 3.5 - Math.sin(a) * 3], [12 + Math.cos(a) * 3, y, 3.5 + Math.sin(a) * 3], 0.3, C.timber[1]); }
+  // 荷台と側板
+  m.box(4, 3, 4, 20, 12, 4, (x, y, z) => boards(x, z, S, x, y, C.wood));
+  for (const y of [3, 12]) m.box(4, y, 5, 20, y, 6, (x, yy, z) => boards(x, z, S + 1, x, yy, C.woodGrey));
+  // 轅（西へ延ばし、地面に下ろしてある）
+  m.beam([4, 5, 4], [0, 5, 1], 0.5, C.timber[0]);
+  m.beam([4, 10, 4], [0, 10, 1], 0.5, C.timber[0]);
+  // 積み荷：麦の袋・樽・覆いの布
+  barrel(m, 17, 6, 5, 4, 1.6);
+  barrel(m, 17, 9.5, 5, 4, 1.6);
+  sack(m, 8, 6, 5);
+  sack(m, 11, 9, 5);
+  sack(m, 7, 9, 5);
+  m.box(6, 5, 7, 12, 10, 7, (x, y, z) => (hh(x, y, z, S) < 0.3 ? 0 : jit(0x7a7060, x, y, z, 0.06)));
+  // 荷台の脇に下ろした袋
+  sack(m, 24, 7, 0);
   return m;
 }
 

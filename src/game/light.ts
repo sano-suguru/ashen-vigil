@@ -1,7 +1,7 @@
 // 夜の灯り。描画（闇の穴）と、死霊が弱る判定の両方で使う。
 import { litByShape as litByShape_ } from '../world/source';
 import type { Game } from './game';
-import { isStanding } from './buildings';
+import { isStanding, chapelTier, SHRINE, STONE_CHAPEL } from './buildings';
 import { lightRadius, plantedTorch } from './body';
 import { sourceGlow, pyreFire, smolder } from './miasma';
 import { poseOf, heroPose, heroTorchLit } from './watch';
@@ -51,6 +51,8 @@ function atModel(b: { x: number; y: number; rot: number }, o: { x: number; y: nu
 }
 const CITYGATE = MODEL_DATA.citygate, WALLTOWER = MODEL_DATA.walltower, WAYSHRINE = MODEL_DATA.wayshrine, SAINT = MODEL_DATA.saint;
 /** 聖堂のモデルの大きさ（モデルのマス）。 */
+/** 祈りの場の祭壇の蝋燭の、建物の中心から南への遠さ（モデルの灯りの位置。models.ts の shrine）。 */
+const SHRINE_CANDLE = (MODEL_DATA.shrine.light![1] - MODEL_DATA.shrine.size[1] / 2) * BUILDING_SCALE;
 const CHAPEL_MODEL = { w: MODEL_DATA.chapel.size[0], d: MODEL_DATA.chapel.size[1] };
 /** 聖都の大聖堂のモデルの大きさ（モデルのマス）。 */
 const CATHEDRAL_MODEL = { w: MODEL_DATA.cathedral.size[0], d: MODEL_DATA.cathedral.size[1] };
@@ -226,9 +228,13 @@ export function lightSources(g: Game, rule = false, shot?: { x0: number; y0: num
       out.push({ x: b.x + c * SMITHY_FORGE_X - sn * SMITHY_FORGE_Y, y: b.y + sn * SMITHY_FORGE_X + c * SMITHY_FORGE_Y, z: 10, r: lit ? 90 : 55, flicker: 1, warm: 1, power: 0.5, color: [1, 0.5, 0.22], fire: lit, night: true });
     }
     else if (b.type === 'chapel') {
+      // 祈りの場は祭壇の蝋燭だけ（死霊を弱らせる祈りの灯は、木の礼拝堂から。§55）。
+      if (chapelTier(b) === SHRINE) { out.push({ x: b.x - Math.sin(b.rot) * SHRINE_CANDLE, y: b.y + Math.cos(b.rot) * SHRINE_CANDLE, z: 16, r: 40, flicker: 1, warm: 1, power: 0, color: [1, 0.62, 0.3], fire: true, night: true }); continue; }
       // 夜の聖堂で手当てしている間は、窓と戸口の灯が強まって揺らぐ（中で手当てしていると外から分かるように。§40）。
       const tend = now - (g.chapelTend.get(b.id) ?? -1e9) < 0.5;
       out.push({ x: b.doorX, y: b.doorY - 6, z: 14, r: tend ? 130 : 105, flicker: tend ? 0.9 : 0.4, warm: 0.8, power: 0.7, color: PRAYER, night: true });
+      // 色ガラスの窓と、掛けた灯は石の聖堂だけ（§55）。
+      if (chapelTier(b) !== STONE_CHAPEL) continue;
       // 色ガラスの窓から落ちる赤と青（死霊は弱らない）。内から灯る尖頭窓ごとに、窓のすぐ外の地面へ小さく落とす。
       const c = Math.cos(b.rot), sn = Math.sin(b.rot);
       if (g.night) for (const [wx, wy, face, hue] of CHAPEL_WINDOWS) {

@@ -12,7 +12,7 @@ import { phaseName, eraOf, eraText, seasonName, seasonDays, dayOf, dayArc, type 
 import { yearLabel, settlementAge } from '../game/calendar';
 import { tier, stageLine } from '../game/village';
 import { personLabel } from '../game/lines';
-import { BUILD_DEFS } from '../game/buildings';
+import { BUILD_DEFS, nameOf } from '../game/buildings';
 import { PROWLING, SEASON_NAMES } from '../game/constants';
 import { iconURL, iconSize, installPixelArt, uiScale } from './pixelart';
 import { kanjiNum } from '../world/history';
@@ -1007,7 +1007,7 @@ export class UI {
       };
       d.append(st('健康', r.hp), st('満腹', r.satiety), st('体力', r.energy));
       const home = g.building(r.homeId);
-      const where = r.inside != null ? `${BUILD_DEFS[g.building(r.inside)?.type ?? 'house'].name}の中` : '外';
+      const where = r.inside != null ? `${nameOf(g.building(r.inside) ?? { type: 'house' })}の中` : '外';
       d.appendChild(el('div', 'nb-line', r.trip ? `旅の途中（${g.settlement(r.trip.to)?.name ?? '行き先を探している'}へ）` : `住まい：${home ? BUILD_DEFS[home.type].name : '聖堂'}　いま：${where}`));
       const tb = el('div', 'track-btn', this.tracked === r.id ? '位置を示すのをやめる' : '位置を示す');
       tb.onclick = () => this.toggleTrack(g, r);

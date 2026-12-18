@@ -13,7 +13,7 @@ import { HUNT_PICK } from '../../src/game/wildlife';
 import * as Growth from '../../src/game/growth';
 import * as Village from '../../src/game/village';
 import { dayLen } from '../../src/game/time';
-import { newGame, teleport, toDay, jumpToDusk, run, noRaids, standSpot, fieldSpot, STEP, clearFallen } from '../helpers/game';
+import { newGame, teleport, toDay, jumpToDusk, run, noRaids, standSpot, fieldSpot, STEP, clearFallen, setNav } from '../helpers/game';
 
 const GIVE_UP = Residents.GIVE_UP_SEC;
 
@@ -52,7 +52,7 @@ function openCell(g: Game, rad = 14, far = 700): { gx: number; gy: number } {
 }
 
 function block(g: Game, gx: number, gy: number): void {
-  g.world.nav[gx + gy * GRID_W] = N_BUILDING;
+  setNav(g, gx + gy * GRID_W, N_BUILDING);
 }
 
 /** マスの輪（半径 rad マス）を通れない地面にする（地面の作り直しでも消えない囲い。川の向こうと同じく、道がない）。 */
@@ -61,7 +61,7 @@ function moat(g: Game, gx: number, gy: number, rad: number): void {
   for (let y = -rad; y <= rad; y++) for (let x = -rad; x <= rad; x++) {
     if (Math.abs(x) !== rad && Math.abs(y) !== rad) continue;
     const k = gx + x + (gy + y) * GRID_W;
-    w.baseNav[k] = N_BLOCK; w.nav[k] = N_BLOCK;
+    setNav(g, k, N_BLOCK);
   }
   w.baseVersion++;
   w.navVersion++;
@@ -378,7 +378,7 @@ describe('人の歩き方（§31）', () => {
     toDay(g);
     const { gx, gy } = openCell(g);
     // 骨を家のマスの下の端に置き、骨の 6 下を柵の列にする（骨の下から近い立つ所は、柵の向こうになる）。
-    for (let x = -6; x <= 6; x++) g.world.nav[gx + x + (gy + 1) * GRID_W] = N_WALL;
+    for (let x = -6; x <= 6; x++) setNav(g, gx + x + (gy + 1) * GRID_W, N_WALL);
     block(g, gx, gy);
     g.world.navVersion++;
     const bone = { x: gx * CELL + CELL / 2, y: gy * CELL + CELL - 1 };
@@ -394,7 +394,7 @@ describe('人の歩き方（§31）', () => {
     teleport(g, g.home.x, g.home.y + 30);
     toDay(g);
     const { gx, gy } = openCell(g);
-    for (let x = -4; x <= 4; x++) g.world.nav[gx + x + (gy + 1) * GRID_W] = N_WALL;
+    for (let x = -4; x <= 4; x++) setNav(g, gx + x + (gy + 1) * GRID_W, N_WALL);
     g.world.navVersion++;
     const bone = { x: gx * CELL + CELL / 2, y: gy * CELL + CELL - 1 };
     const { r, b } = priestAtBone(g, bone, { x: bone.x, y: (gy + 2) * CELL + 0.5 });
@@ -500,7 +500,7 @@ describe('人の歩き方（§31）', () => {
     const r = someone(g);
     const house = g.bOf(g.home).find((b) => b.type === 'house' && isStanding(b))!;
     const k = g.world.cellOf(house.doorX, house.doorY);
-    g.world.nav[k] = N_BUILDING;
+    setNav(g, k, N_BUILDING);
     g.world.navVersion++;
     const spot = Residents.doorSpot(g, house);
     expect(Residents.canStand(g, spot.x, spot.y)).toBe(true);
@@ -764,7 +764,7 @@ describe('足元が塞がった人', () => {
     r.x = p.x; r.y = p.y; r.inside = null;
     // 住民の足元から西へ 7 マス、上下 3 マスを塞ぐ。いちばん近い立てるマスは東。
     const c = g.world.cellOf(r.x, r.y);
-    for (let dy = -3; dy <= 3; dy++) for (let dx = -7; dx <= 1; dx++) g.world.nav[c + dy * GRID_W + dx] = N_BLOCK;
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -7; dx <= 1; dx++) setNav(g, c + dy * GRID_W + dx, N_BLOCK);
     // 西へ歩かせる。
     for (let i = 0; i < 200 && !residentPassable(g.world, g.world.cellOf(r.x, r.y)); i++) Residents.moveFriendly(g, r, -1, 0);
     expect(residentPassable(g.world, g.world.cellOf(r.x, r.y))).toBe(true);
@@ -778,7 +778,7 @@ describe('足元が塞がった人', () => {
     const p = fieldSpot(g, g.home);
     teleport(g, p.x, p.y);
     const c = g.world.cellOf(g.body.x, g.body.y);
-    for (let dy = -3; dy <= 3; dy++) for (let dx = -7; dx <= 1; dx++) g.world.nav[c + dy * GRID_W + dx] = N_BLOCK;
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -7; dx <= 1; dx++) setNav(g, c + dy * GRID_W + dx, N_BLOCK);
     for (let i = 0; i < 200 && !residentPassable(g.world, g.world.cellOf(g.body.x, g.body.y)); i++) Body.moveFriendly(g, g.body, -1, 0);
     expect(residentPassable(g.world, g.world.cellOf(g.body.x, g.body.y))).toBe(true);
     expect(g.body.x).toBeGreaterThan(p.x);
@@ -793,7 +793,7 @@ describe('足元が塞がった人', () => {
     r.x = p.x; r.y = p.y; r.inside = null;
     // 足元の縦一列を柵にし、その東の 1 マスを塞ぐ（いちばん近い立てるマスは西）。東へ歩かせる。
     const c = g.world.cellOf(r.x, r.y);
-    for (let dy = -3; dy <= 3; dy++) { g.world.nav[c + dy * GRID_W] = N_WALL; g.world.nav[c + dy * GRID_W + 1] = N_BLOCK; }
+    for (let dy = -3; dy <= 3; dy++) { setNav(g, c + dy * GRID_W, N_WALL); setNav(g, c + dy * GRID_W + 1, N_BLOCK); }
     for (let i = 0; i < 200 && !residentPassable(g.world, g.world.cellOf(r.x, r.y)); i++) Residents.moveFriendly(g, r, 1, 0);
     expect(residentPassable(g.world, g.world.cellOf(r.x, r.y))).toBe(true);
     expect(r.x).toBeGreaterThan(p.x);

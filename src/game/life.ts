@@ -9,14 +9,14 @@ import type { Settlement, RaidSize, Resident, Building } from './types';
 import { dist } from '../core/math';
 import { DETAIL_NEAR, DETAIL_FAR, MAX_SETTLEMENTS, RAID_RANGE } from './constants';
 import { wallSegs } from './ring';
-import { BUILD_DEFS, isStanding, isWall } from './buildings';
+import { BUILD_DEFS, isStanding, isWall, isHall, nameOf } from './buildings';
 import { seasonOf, seasonName } from './time';
 import * as Village from './village';
 import * as Residents from './residents';
 import * as Npc from './npc';
-import { chapelOf, pickFoundingSpot, updateSeen, beaconNews, canReach } from './settlement';
+import { chapelOf, hallOf, pickFoundingSpot, updateSeen, beaconNews, canReach } from './settlement';
 import { foldRaid, wraithsOf, USTATS as USTATS_ } from './undead';
-import { forgeWork, smithy, SMITHY_UPGRADE_WORK } from './expedition';
+import { forgeWork, smithy } from './expedition';
 import { startTrip, spawnWanderer, flee, ruinDawn } from './travel';
 import * as Funeral from './funeral';
 import * as Miasma from './miasma';
@@ -249,10 +249,10 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
 function buildAbstract(g: Game, s: Settlement, b: Building, dt: number): void {
   if (b.upgrade && b.progress >= 1 && !b.broken) {
     if (!Residents.payUpgrade(s, b)) return;
-    b.upgrade.progress = Math.min(1, b.upgrade.progress + dt / SMITHY_UPGRADE_WORK);
+    b.upgrade.progress = Math.min(1, b.upgrade.progress + dt / Residents.upgradeWork(b, b.upgrade.to));
     if (b.upgrade.progress >= 1) {
       Residents.tierUp(g, b);
-      g.addChronicle(`${s.name}の鍛冶場が${['', '', '二', '三'][b.tier ?? 1]}段目になった。`, 'good'); // 見た目で分かるので、できごとには出さない（§41）
+      Residents.upgradeDone(g, s, b, null);
     }
     return;
   }
@@ -354,7 +354,7 @@ function wraithNight(g: Game, s: Settlement, wraiths: number): number {
   const pool = g.rOf(s).filter((r) => r.id !== g.heroRid && !guarding(g, r) && !r.hidden && r.exiled == null && r.beast == null && !r.down);
   deaths = Math.min(deaths, g.rOf(s).filter((r) => r.id !== g.heroRid).length - 1);
   // 灯っている火（と聖堂）から遠い家の人ほど狙われやすい（火のそばの家は灯りで弱った死霊しか届かない）。
-  const lights = g.bOf(s).filter((b) => isStanding(b) && (b.type === 'chapel' || ((b.type === 'brazier' || b.type === 'watchtower') && !b.unlit)));
+  const lights = g.bOf(s).filter((b) => isStanding(b) && (isHall(b) || ((b.type === 'brazier' || b.type === 'watchtower') && !b.unlit)));
   const weight = (r: Resident) => {
     const h = g.building(r.inside ?? r.homeId) ?? r; // 籠もっている所（聖堂へ逃げた人は聖堂）
     return 20 + (lights.length ? Math.min(...lights.map((b) => dist(b.x, b.y, h.x, h.y))) : 200);
@@ -429,12 +429,12 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   }
   // 破られたのはその夜（夜明けに決まるので前の日。騎士の誓いがその夜の被害と数える）。
   if (broke) { g.navDirty = true; lines.push(`${broke}か所が破られた`); s.harmDay = g.clock.day - 1; }
-  const ch = chapelOf(g, s);
-  if (ch && isStanding(ch) && excess > 16 && g.rng.chance(0.3)) {
+  const ch = hallOf(g, s);
+  if (ch && excess > 16 && g.rng.chance(0.3)) {
     ch.hp = 0;
     ch.broken = true;
     fell.push(ch);
-    lines.push('聖堂が崩された');
+    lines.push(`${nameOf(ch)}が崩された`);
     s.harmDay = g.clock.day - 1;
   }
   if (import.meta.env?.DEV && g.onCapture) for (const b of fell) Village.captureBreak(g, b, true);

@@ -1,6 +1,6 @@
 // 住民。欲求（満腹・体力・健康）、職業ごとの仕事、夜の籠城、出生と死。設計書 §6。
 import type { Game, Shot, Strike } from './game';
-import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement, Remains, Gate as GatePos, NpcKnight, Undead } from './types';
+import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement, Remains, Gate as GatePos, NpcKnight, Undead, Stock } from './types';
 import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff, awayFrom } from '../core/math';
 import { HUNT_PICK } from './wildlife';
@@ -14,10 +14,10 @@ const footprint = footprint_, isGate = isGate_, isWall = isWall_, wallLv = wallL
 import * as Gate from './gate';
 import * as Holy from './holy';
 import * as Brawl from './brawl';
-import { BUILD_DEFS, isStanding, isRemnant, isWall as isWall_, isGate as isGate_ } from './buildings';
+import { BUILD_DEFS, isStanding, isRemnant, isWall as isWall_, isGate as isGate_, nameOf, chapelTier, setChapelTier, STONE_CHAPEL, CHAPEL_UPGRADE } from './buildings';
 import { clearStep, clearable, stoneShort, CLEAR_TAKE } from './fallen';
 import { chooseConstruction, repairCost, repairRes } from './village';
-import { chapelOf, inRing as inRing_ } from './settlement';
+import { chapelOf, hallOf, inRing as inRing_ } from './settlement';
 import { dayLen, seasonOf, seasonDays, mendRate as mendRate_ } from './time';
 import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
@@ -446,9 +446,7 @@ export function shelterOf(g: Game, r: Resident, s = sOf(g, r)): Building | undef
   if (!s) return undefined;
   const home = g.building(r.homeId);
   if (home && isStanding(home) && home.sid === s.id) return home;
-  const ch = chapelOf(g, s);
-  if (ch && isStanding(ch)) return ch;
-  return g.bOf(s).find((b) => isStanding(b) && (b.type === 'house' || b.type === 'storehouse'));
+  return hallOf(g, s) ?? g.bOf(s).find((b) => isStanding(b) && (b.type === 'house' || b.type === 'storehouse'));
 }
 
 function storeFor(g: Game, r: Resident): Building | undefined {
@@ -609,8 +607,7 @@ export function needs(g: Game, r: Resident, dt: number): void {
 /** 夜を聖堂で明かす司祭なら、その聖堂（夜の手当て。§40）。 */
 export function priestChapel(g: Game, r: Resident): Building | undefined {
   if (r.job !== 'priest' || r.age < 15) return undefined;
-  const s = sOf(g, r), ch = s ? chapelOf(g, s) : undefined;
-  return ch && isStanding(ch) ? ch : undefined;
+  return hallOf(g, sOf(g, r));
 }
 
 /** 夜に籠もる所：司祭は聖堂（夜の手当て。§40）、ほかは家。 */
@@ -637,8 +634,8 @@ const tending = new WeakMap<Resident, { id: number; t: number }>();
  */
 function nightPriest(g: Game, r: Resident, dt: number): boolean {
   if (!g.night || r.job !== 'priest' || r.age < 15) return false;
-  const s = sOf(g, r), ch = s ? chapelOf(g, s) : undefined;
-  if (!s || !ch || !isStanding(ch)) return false;
+  const s = sOf(g, r), ch = hallOf(g, s);
+  if (!s || !ch) return false;
   if (r.task?.kind === 'heal') { runTask(g, r, dt); return true; }
   const day = g.clock.day, tended = g.nightTended;
   // 診に出た騎士を、診終えずに戻った（敵が寄った・騎士が離れた）：一晩に一度のフラグを外し、その夜のうちにまた診られるようにする。
@@ -2101,11 +2098,35 @@ export function payFor(_g: Game, s: Settlement, b: Building, t: { paid?: boolean
   return true;
 }
 
-/** 鍛冶場の増築の資材を払う。 */
+/** 増築・建て替えの資材（鍛冶場の段・聖堂の格）。 */
+export function upgradeCost(b: Building, to: number): Partial<Stock> {
+  return (b.type === 'chapel' ? CHAPEL_UPGRADE[to]?.cost : SMITHY_UPGRADE[to]) ?? {};
+}
+
+/** 増築・建て替えの手間（秒）。 */
+export function upgradeWork(b: Building, to: number): number {
+  return b.type === 'chapel' ? CHAPEL_UPGRADE[to]?.work ?? SMITHY_UPGRADE_WORK : SMITHY_UPGRADE_WORK;
+}
+
+/** 増築・建て替えが済んだ時の知らせ（見た目で分かるので、鍛冶場はできごとに出さない。§41）。 */
+export function upgradeDone(g: Game, s: Settlement, b: Building, r: Resident | null): void {
+  if (b.type !== 'chapel') {
+    const step = ['', '', '二', '三'][b.tier ?? 1];
+    g.addChronicle(r ? `${r.name}が${s.name}の鍛冶場を${step}段目に増築した。` : `${s.name}の鍛冶場が${step}段目になった。`, 'good');
+    if (r) g.note(r, '鍛冶場を増築した。');
+    return;
+  }
+  // 聖堂の格は村の育ちの印なので、できごとにも出す（§55）。
+  const name = nameOf(b);
+  g.report(s, chapelTier(b) === STONE_CHAPEL ? `${s.name}の礼拝堂のまわりに積んだ石が仕上がり、石の聖堂になった。` : `${s.name}に、木の礼拝堂が建った。夜は皆でここに籠もれる。`, 'good', true);
+  if (r) g.note(r, `${name}を建てた。`);
+}
+
+/** 鍛冶場の増築・聖堂の建て替えの資材を払う。 */
 export function payUpgrade(s: Settlement, b: Building): boolean {
   const up = b.upgrade!;
   if (up.supplied) return true;
-  const cost = SMITHY_UPGRADE[up.to] ?? {};
+  const cost = upgradeCost(b, up.to);
   const ok = (Object.keys(cost) as Resource[]).every((k) => s.stock[k] >= (cost[k] ?? 0));
   if (!ok) return false;
   for (const k of Object.keys(cost) as Resource[]) s.stock[k] -= cost[k] ?? 0;
@@ -2113,7 +2134,7 @@ export function payUpgrade(s: Settlement, b: Building): boolean {
   return true;
 }
 
-/** 鍛冶場の増築。 */
+/** 鍛冶場の増築・聖堂の建て替え。 */
 function runUpgrade(g: Game, r: Resident, b: Building, dt: number): void {
   const t = r.task!, up = b.upgrade!;
   const home = sOf(g, r)!;
@@ -2129,11 +2150,10 @@ function runUpgrade(g: Game, r: Resident, b: Building, dt: number): void {
   t.t += dt;
   if (!hit) return;
   g.play('hammer', b.x, b.y, 0.45);
-  up.progress = Math.min(1, up.progress + hit / SMITHY_UPGRADE_WORK);
+  up.progress = Math.min(1, up.progress + hit / upgradeWork(b, up.to));
   if (up.progress >= 1) {
     tierUp(g, b);
-    g.addChronicle(`${r.name}が${home.name}の鍛冶場を${['', '', '二', '三'][b.tier ?? 1]}段目に増築した。`, 'good'); // 見た目で分かるので、できごとには出さない（§41）
-    g.note(r, '鍛冶場を増築した。');
+    upgradeDone(g, home, b, r);
     r.task = null;
   }
 }
@@ -2185,12 +2205,20 @@ function faceToward(r: Resident, x: number, y: number): void {
   if (dx || dy) r.heading = Math.atan2(dy, dx);
 }
 
-/** 鍛冶場の増築が済んだ：段を上げ、上がった日を記録する（これまでの早送りで、その年の段で描く。past.ts）。 */
+/**
+ * 増築・建て替えが済んだ：段・格を上げ、上がった日を記録する（これまでの早送りで、その年の段で描く。past.ts）。
+ * 聖堂は形が変わるので歩けるマスを作り直す。知らせは呼ぶ側が upgradeDone で出す。
+ */
 export function tierUp(g: Game, b: Building): void {
   if (!b.upgrade) return;
-  b.tier = b.upgrade.to;
-  (b.tierDays ??= []).push(g.clock.day);
+  const to = b.upgrade.to;
   b.upgrade = undefined;
+  (b.tierDays ??= []).push(g.clock.day);
+  if (b.type !== 'chapel') { b.tier = to; return; }
+  setChapelTier(b, to);
+  b.hp = b.maxHp;
+  g.navDirty = true;
+  g.flowDirty = true;
 }
 
 /** 修理が済んだ。小さな傷を直しただけの柵には、建て直した跡を残さない。 */
@@ -2211,7 +2239,7 @@ export function completed(g: Game, b: Building, r: Resident | null, numeric?: bo
   b.builtDay ??= g.clock.day;
   Village.kindle(g, b);
   const s = g.settlement(b.sid)!;
-  const name = BUILD_DEFS[b.type].name;
+  const name = nameOf(b);
   const where = s.id === g.homeSid ? '' : `${s.name}で`;
   // これまでに届いた段階（建て直しで同じ段階に戻っても、二度は知らせない。§32）。
   const before = Village.stageReached(s);
@@ -2270,8 +2298,7 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
     // 深手を負ったら聖堂へ退く。高い所にいれば、まず降りる。担いでいた荷は置いて退く（蓄えに足す）。
     if (climbDown(g, r, dt)) return true;
     deposit(g, r);
-    const ch = chapelOf(g, home);
-    const s = ch && isStanding(ch) ? ch : shelterOf(g, r);
+    const s = hallOf(g, home) ?? shelterOf(g, r);
     if (s) {
       if (walkToDoor(g, r, s, dt, 5)) enter(g, r, s);
       else if (tookGiveUp(r)) r.state = 'idle'; // 着けずに止まったら、戦う姿のまま立たない
@@ -3082,8 +3109,8 @@ function plugSpot(g: Game, s: Settlement, b: Building): { x: number; y: number }
 
 /** 退いて休んでいる所が聖堂（聖堂が建っていなければ、籠もっている所どこでも）なら true（§40）。 */
 function restingInChapel(g: Game, r: Resident, home: Settlement): boolean {
-  const ch = chapelOf(g, home);
-  return !ch || !isStanding(ch) || r.inside === ch.id;
+  const ch = hallOf(g, home);
+  return !ch || r.inside === ch.id;
 }
 
 
@@ -3111,8 +3138,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
     r.attackT = 0;
     // 聖堂の中なら、そのまま休む。家の中で（死霊に）襲われたなら、家を出て聖堂へ退く。
     if (r.inside != null) { if (g.building(r.inside)?.type === 'chapel') return false; leave(g, r); }
-    const ch = chapelOf(g, home);
-    const s = ch && isStanding(ch) ? ch : shelterOf(g, r);
+    const s = hallOf(g, home) ?? shelterOf(g, r);
     if (s) setTask(g, r, 'flee', s.doorX, s.doorY, s.id);
     return true;
   }
@@ -3124,8 +3150,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
     g.watchFalling.add(r.id); // 前線の並びから外す（残りの者が詰める）
     if (climbDown(g, r, dt)) return true;
     deposit(g, r);
-    const ch = chapelOf(g, home);
-    const s = ch && isStanding(ch) ? ch : shelterOf(g, r);
+    const s = hallOf(g, home) ?? shelterOf(g, r);
     if (s && walkToDoor(g, r, s, dt, 5)) enter(g, r, s);
     else if (s && tookGiveUp(r)) r.state = 'idle'; // 着けずに止まったら、戦う姿のまま立たない
     return true;
@@ -3280,8 +3305,9 @@ export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: num
   const watchmen = g.rOf(s).filter((o) => o.job === 'watchman');
   const i = Math.max(0, watchmen.indexOf(r));
   // 柵のない村の見張りは、柵の線（何もない野）でなく、夜に皆が籠もる聖堂の戸口の前に立つ。
-  const ch = Watch.fenced(g, s) ? undefined : chapelOf(g, s);
-  if (ch && isStanding(ch)) return { x: ch.doorX + (i % 2 ? 24 : -24) * (1 + Math.floor(i / 2)), y: ch.doorY + Watch.DOOR_GUARD };
+  // 祈りの場の村は籠もる聖堂がないので、門の側（柵のない輪の線）に立つ（§55）。
+  const ch = Watch.fenced(g, s) ? undefined : hallOf(g, s);
+  if (ch) return { x: ch.doorX + (i % 2 ? 24 : -24) * (1 + Math.floor(i / 2)), y: ch.doorY + Watch.DOOR_GUARD };
   const gate = s.gates[i % s.gates.length];
   const a = gate.angle + (Math.floor(i / 2) % 2 ? 0.25 : 0);
   return rimPoint(s, a, 22);
@@ -3369,8 +3395,8 @@ function wakeFromWraith(g: Game, r: Resident): void {
   r.sayText = '死霊だ！ 起きろ！';
   r.sayT = 3;
   // 聖堂が壊れていれば、ほかに逃げ込める灯りはないので、家に留まって叫ぶだけ（夜番が駆けつける）。
-  const ch = chapelOf(g, s);
-  if (!ch || !isStanding(ch)) return;
+  const ch = hallOf(g, s);
+  if (!ch) return;
   // 外に屍者や骸骨兵がうろついていれば、家を出ずに叫ぶだけ（聖堂へ走る道で捕まる）。
   const mx = (b.doorX + ch.doorX) / 2, my = (b.doorY + ch.doorY) / 2, half = dist(b.doorX, b.doorY, ch.doorX, ch.doorY) / 2 + WAKE_SAFE;
   for (const u of g.undead) {
@@ -3391,8 +3417,7 @@ function wakeFromWraith(g: Game, r: Resident): void {
 function flee(g: Game, r: Resident): void {
   const s = sOf(g, r);
   if (!s) return;
-  const ch = chapelOf(g, s);
-  const target = ch && isStanding(ch) ? ch : shelterOf(g, r);
+  const target = hallOf(g, s) ?? shelterOf(g, r);
   if (target) setTask(g, r, 'flee', target.doorX, target.doorY, target.id);
 }
 
@@ -3406,8 +3431,8 @@ export function evacuate(g: Game, b: Building): void {
     if (!r.alive) continue;
     const s = g.settlement(b.sid);
     if (!s) continue;
-    const ch = chapelOf(g, s);
-    let to = ch && isStanding(ch) && ch !== b ? ch : undefined;
+    const ch = hallOf(g, s);
+    let to = ch !== b ? ch : undefined;
     if (!to) to = g.bOf(s).find((o) => o !== b && isStanding(o) && (o.type === 'house' || o.type === 'storehouse'));
     if (to) setTask(g, r, 'flee', to.doorX, to.doorY, to.id);
   }
