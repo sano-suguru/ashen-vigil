@@ -16,7 +16,7 @@ const PALE = 0xefe6d0, DEEP = 0x1a120e;
 const mx = (a: number, b: number, t: number) => { const ch = (s: number) => Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * t); return (ch(16) << 16) | (ch(8) << 8) | ch(0); };
 const rp = (c: number, hi = 0.22, lo = 0.34): Ramp => [mx(c, PALE, hi), c, mx(c, DEEP, lo), mx(c, DEEP, 0.6)];
 
-const FUR = 1, STRIPE = 2, MANE = 3, BELLY = 4, BONE = 5, FLESH = 6, GUM = 7, EYE = 8, SLIT = 9, IRON = 10, CLAW = 11, MUZZLE = 12, FUR_D = 13, LINK = 14, TOOTH = 15;
+const SKIN = 16, FUR = 1, STRIPE = 2, MANE = 3, BELLY = 4, BONE = 5, FLESH = 6, GUM = 7, EYE = 8, SLIT = 9, IRON = 10, CLAW = 11, MUZZLE = 12, FUR_D = 13, LINK = 14, TOOTH = 15;
 const MATS: Mat[] = [];
 MATS[FUR] = { r: rp(0x8c5530, 0.22, 0.38) }; // 赤茶の毛
 MATS[FUR_D] = { r: rp(0x5a3620, 0.2, 0.36) }; // 毛のむらと黒ずんだ脛
@@ -24,6 +24,7 @@ MATS[STRIPE] = { r: rp(0x23160f, 0.14, 0.3) }; // 黒い縞
 MATS[MANE] = { r: rp(0x1c120c, 0.18, 0.3) }; // 逆立つ黒いたてがみと背の筋
 MATS[BELLY] = { r: rp(0xa88a66, 0.2, 0.34) }; // 腹と喉の色の抜けた毛
 MATS[BONE] = { r: rp(0xc8bc9c, 0.3, 0.34) }; // 皮を破って突き出た骨
+MATS[SKIN] = { r: rp(0x86685a, 0.2, 0.34) }; // 膨れた腹の、毛の抜けた張りつめた皮
 MATS[TOOTH] = { r: rp(0xe0d6bc, 0.3, 0.3) };
 MATS[FLESH] = { r: rp(0x6a2420, 0.18, 0.32) };
 MATS[GUM] = { r: rp(0x8a3a34, 0.18, 0.3) };
@@ -94,17 +95,30 @@ function build(g: Rig, fed: number, r: number): Model {
   const topAt = (y: number) => (y > 6 ? 23 - (y - 6) * 0.9 : 23 - (6 - y) * 0.55) + Math.max(0, 1 - ((y - 5) / 3.5) ** 2) * 1.4 + back(y) + by;
   // 飢えた体：胸は深いが、腹は背の方へ巻き上がるほど痩せ、腰は細い。骸を食べるたびに、痩せた体のまま腹だけが膨れて垂れる。
   const gut = Math.min(4, fed);
-  const sag = (y: number) => (y > -6 && y < 4 ? Math.sin(((y + 6) / 10) * Math.PI) * gut * 1.7 : 0);
-  const botAt = (y: number) => (y > 4 ? 11 : y > -5 ? 11 + (4 - y) * 0.48 - sag(y) : 15.3 - (-5 - y) * 0.3 - sag(y)) + back(y) + by;
+  const sag = (y: number) => (y > -6 && y < 4 ? Math.sin(((y + 6) / 10) * Math.PI) * gut * 1.4 : 0);
+  const thin = (y: number) => (y > 4 ? 11 : y > -5 ? 11 + (4 - y) * 0.48 : 15.3 - (-5 - y) * 0.3) + back(y) + by; // 食べる前の腹の線
+  const botAt = (y: number) => thin(y) - sag(y);
   // 幅：肩が広く、腹から腰へ細くくびれる（前と後ろで幅が大きく違う）。腹は食べると横に張る。
-  const half = (y: number) => (y > 2 ? 5.0 : y > -5 ? 2.8 + ((y + 5) / 7) * 2.2 : 2.9) + sag(y) * 0.6;
+  const half = (y: number) => (y > 2 ? 5.0 : y > -5 ? 2.8 + ((y + 5) / 7) * 2.2 : 2.9);
   const sx = (y: number) => (y < 0 ? g.twist * (-y / 12) : 0); // 腰を横へよじる
   m.fill(Part.Body, [-9, -13, Math.max(0, 6 + by - 6)], [9, 12, 27 + by], (x, y, z) => {
     if (y > 10.4 || y < -12) return 0;
-    const t = topAt(y), b = botAt(y), xx = x - sx(y);
-    if (z > t || z < b) return 0;
-    const ez = ((z - (t + b) / 2) / ((t - b) / 2)) ** 2, ey = y > 8.6 ? ((y - 8.6) / 1.8) ** 2 : y < -10.4 ? ((y + 10.4) / 1.6) ** 2 : 0;
+    const t = topAt(y), b0 = thin(y), xx = x - sx(y);
+    if (z > t) return 0;
+    const ey = y > 8.6 ? ((y - 8.6) / 1.8) ** 2 : y < -10.4 ? ((y + 10.4) / 1.6) ** 2 : 0;
+    if (z < b0) {
+      // 膨れた腹：痩せた体の下に、丸く張った袋が垂れる。張りつめた皮は色が抜け、暗い筋（血の管）が走る。
+      const sg = sag(y);
+      if (sg <= 0) return 0;
+      const cz = b0, rz = sg + 1.2, rx = half(y) * 0.8 + sg * 0.35;
+      if ((xx / rx) ** 2 + ((z - cz) / rz) ** 2 > 1) return 0;
+      // 上は毛のまま膨れ、下ほど毛が抜けて、張りつめた色の悪い皮に暗い血の管が浮く。
+      if (z > cz - rz * 0.35) return hsh(x, y, z, 76) < 0.2 ? FUR_D : FUR;
+      return hsh(x * 1.3, y * 0.5, z * 1.3, 75) < 0.14 ? FLESH : SKIN;
+    }
+    const ez = ((z - (t + b0) / 2) / ((t - b0) / 2)) ** 2;
     if ((xx / half(y)) ** 2 + ez + ey > 1.08) return 0;
+    const b = b0;
     if (Math.abs(xx) < 0.8 && z > t - 1.6) return MANE; // 背の一本の黒い筋
     if (z < b + (t - b) * 0.3 && Math.abs(xx) < half(y) * 0.75) return BELLY;
     // 浮いた肋：胸の後ろから腹の前まで、皮の上に肋が一本ずつ浮き、間は暗く落ちくぼむ。
@@ -125,8 +139,8 @@ function build(g: Rig, fed: number, r: number): Model {
   // 腰の上で皮が破れ、背骨の節が突き出る。脇腹の裂け目からは肋が突き出る（縦に長い骨。丸い点にすると目に見えた）。
   m.cap(Part.Body, [0, -3.6, topAt(-3.6) - 0.4], [0, -8.6, topAt(-8.6) - 0.4], 1.0, FLESH);
   for (let y = -4.2; y >= -8.4; y -= 1.4) m.ell(Part.Body, [0, y, topAt(y) + 0.5], 0.7, 0.5, 0.8, BONE);
-  m.ell(Part.Body, [-half(-1.5) + 0.3 + sx(-1.5), -1.5, (topAt(-1.5) + botAt(-1.5)) / 2 + 0.6], 0.8, 2.4, 2.4, FLESH);
-  for (const y of [-2.7, -1.5, -0.3]) m.cap(Part.Body, [-half(y) - 0.1 + sx(y), y, (topAt(y) + botAt(y)) / 2 + 2.2], [-half(y) - 0.2 + sx(y), y - 0.3, (topAt(y) + botAt(y)) / 2 - 1.0], 0.32, BONE, true);
+  m.ell(Part.Body, [-half(-1.5) + 0.3 + sx(-1.5), -1.5, (topAt(-1.5) + thin(-1.5)) / 2 + 0.6], 0.8, 2.4, 2.4, FLESH);
+  for (const y of [-2.7, -1.5, -0.3]) m.cap(Part.Body, [-half(y) - 0.1 + sx(y), y, (topAt(y) + thin(y)) / 2 + 2.2], [-half(y) - 0.2 + sx(y), y - 0.3, (topAt(y) + thin(y)) / 2 - 1.0], 0.32, BONE, true);
   // 尾：腰から下がる短く細い尾、先は黒い。
   const tb: V3 = [sx(-11), -11.2, topAt(-11) - 1.0];
   const tt: V3 = add(tb, [g.tail * 1.2, -2.4, -4.0]);
