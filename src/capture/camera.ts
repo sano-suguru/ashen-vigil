@@ -135,7 +135,7 @@ function lordSize(a: Undead) {
 }
 
 /** 見張り台・橋・空中では足元の高さを加算する。姿勢による身長の変化は概算する。 */
-export function actorPoint(g: Game, a: Actor, time: number): Subject {
+export function actorPoint(g: Game, a: Actor, time: number, purpose: 'inspect' | 'follow' = 'inspect'): Subject {
   const corpse = 'offhand' in a && a.dead && g.lifeOver ? g.corpses.find(c => c.rid === a.rid) : undefined;
   const pose = 'offhand' in a ? heroPose(g) : 'job' in a ? poseOf(g, a) : null;
   const { x, y } = corpse ?? pose ?? a;
@@ -150,6 +150,9 @@ export function actorPoint(g: Game, a: Actor, time: number): Subject {
     const size = lordSize(a);
     return { x, y, z: z + size.half, ...size };
   }
+  // 地面から這い出す演出がない死者は、起きる直前まで伏せた姿で描かれる。
+  // 遮蔽は低い位置で調べる。カメラは立ち上がった時に跳ねないよう、立った時の高さで追う。
+  if (purpose === 'inspect' && 'kind' in a && a.rising && !a.emerge) return { x, y, z: z + 5, half: 5, extent: 15 };
   if (corpse?.carrier != null) z += 15;
   const half = ('dead' in a && a.dead) || ('down' in a && a.down) || ('kind' in a && a.deadT > 0) ? 5 : 15;
   return { x, y, z: z + half, half };
@@ -174,16 +177,16 @@ function subjects(g: Game, v: View, lost: string[], time: number): Subject[] {
   for (const id of ids) {
     if (id === 'battle' || id === 'enemies') {
       // battle では主人公の重みを増やし、敵が倒れた時の焦点移動を抑える。
-      if (id === 'battle') list.push(...Array<Subject>(4).fill(actorPoint(g, g.body, time)));
+      if (id === 'battle') list.push(...Array<Subject>(4).fill(actorPoint(g, g.body, time, 'follow')));
       const p = id === 'battle' ? g.body : list[0] ?? g.body;
       const before = list.length;
       for (const u of g.undead) {
-        if (u.hp > 0 && u.deadT <= 0 && (u.x - p.x) ** 2 + (u.y - p.y) ** 2 <= (v.radius ?? 120) ** 2) list.push(actorPoint(g, u, time));
+        if (u.hp > 0 && u.deadT <= 0 && (u.x - p.x) ** 2 + (u.y - p.y) ** 2 <= (v.radius ?? 120) ** 2) list.push(actorPoint(g, u, time, 'follow'));
       }
       if (id === 'enemies' && list.length === before) lost.push(id);
     } else if (ACTOR.test(id)) {
       const a = actor(g, id);
-      if (a) list.push(actorPoint(g, a, time));
+      if (a) list.push(actorPoint(g, a, time, 'follow'));
       else lost.push(id);
     } else if (id.startsWith('building:') || BUILT.test(id)) {
       // 木門が石門に建て替わると、元の建物は一覧から消える。

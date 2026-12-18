@@ -344,6 +344,32 @@ describe('撮影場所と人物の下見', () => {
     expect(read(`resident:${g.heroRid}`).screen).toEqual(measure(g, cam, renderer, 0).hero.screen);
   });
 
+  test('起きる前の死者は地面の近くで遮蔽を調べ、立ち上がってもカメラの中心は動かない', () => {
+    const g = scene(), cam = camera();
+    const u = g.spawnUndead('zombie', g.body.x + 20, g.body.y, -1);
+    const target = `enemy:${u.id}`, spec = { target, frame: 0.28, angle: 22.5 };
+    const renderer = { paneHidden: (_: unknown, p: { z: number }) => p.z < 10 };
+    u.rising = true;
+    u.emerge = undefined;
+    applyCamera(g, cam, spec, 0);
+    const center = [cam.x, cam.y, cam.zoom];
+    const prone = subjectView(g, cam, target, renderer, 0);
+    expect(prone.screen).toMatchObject({ inFrame: true, occlusion: 'possible' });
+    expect(inspect(g, cam, { target }, renderer).subject?.screen).toEqual(prone.screen);
+    u.rising = undefined;
+    applyCamera(g, cam, spec, 1);
+    expect([cam.x, cam.y, cam.zoom]).toEqual(center);
+    const standing = subjectView(g, cam, target, renderer, 1);
+    expect(standing.screen?.occlusion).toBe('unknown');
+    expect(standing.screen!.height).toBeGreaterThan(prone.screen!.height);
+    expect(standing.screen!.y).toBeLessThan(prone.screen!.y);
+    // 土から這い出す途中の敵は伏せた姿とは別の演出。
+    u.rising = true;
+    u.emerge = 2.4;
+    u.emergeT = 2.3;
+    expect(subjectView(g, cam, target, renderer, 1)).toEqual(standing);
+  });
+
   test('パリィ試写の8方向のうち、聖堂の塔が手前に来る角度だけ主人公と敵の遮蔽が検出される', () => {
     const g = scene(), cam = new Camera();
     cam.w = 640; cam.h = 360;
