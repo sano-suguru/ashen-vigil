@@ -409,6 +409,25 @@ describe('画面と映像の検査', () => {
     expect(sheetFrames({ ...base, kind: 'compare', frames, candidates }).map(f => f.check)).toEqual([false, true]);
   });
 
+  it('被写体の中心が画面内でも、体の大きさを考慮した余白が不足すれば警告か不採用にする', () => {
+    const id = 'enemy:100';
+    const check = (edge, extra = {}) => {
+      const subject = { id, present: true, screen: { inFrame: true, edge, occlusion: 'unknown' } };
+      return evaluate({ ...base, expect: { clearSubject: id, ...extra }, frames: [{ ...frame, subject }] }, [stat]);
+    };
+    validateExpect({ clearSubject: id, minSubjectMargin: 0 });
+    expect(() => validateExpect({ minSubjectMargin: 0.1 })).toThrow(/clearSubject/);
+    for (const v of [-1, 0.5, NaN, true, '0.1']) {
+      expect(() => validateExpect({ clearSubject: id, minSubjectMargin: v })).toThrow(/minSubjectMargin/);
+    }
+    expect(check(-0.02)).toMatchObject({ ok: true });
+    expect(check(-0.02).warnings.join()).toMatch(/enemy:100.*画面端/);
+    for (const edge of [-0.1, 0, 0.019, undefined]) {
+      expect(check(edge, { minSubjectMargin: 0.02 }).errors.join()).toMatch(/enemy:100.*余白/);
+    }
+    expect(check(0.02, { minSubjectMargin: 0.02 }).ok).toBe(true);
+  });
+
   it('射手を映すかと矢の命中地点を映すかを分けて検証し、条件を指定しないときは警告する', () => {
     const focus = { type: 'arrowHit', tick: 60, actor: 9, target: 12 };
     const eventView = { type: focus.type, tick: 60, heroInvolved: true, inFrame: true };

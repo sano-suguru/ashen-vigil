@@ -255,7 +255,7 @@ export async function compare(rt, args, places) {
   }
   for (const [i, c] of take.candidates.entries()) {
     const { heroVisible, visibleEnemies, camera, enemyOverlap } = take.frames[i];
-    const expect = { ...subset(c.place ? {} : c.recipe.scene.expect ?? {}, 'heroVisible clearSubject eventInFrame alive minEnemies maxEnemyOverlap maxOffset minHeight unobstructed'), ...args.expect };
+    const expect = { ...subset(c.place ? {} : c.recipe.scene.expect ?? {}, 'heroVisible clearSubject minSubjectMargin eventInFrame alive minEnemies maxEnemyOverlap maxOffset minHeight unobstructed'), ...args.expect };
     if (args.event) expect.events = [...new Set([...(expect.events ?? []), args.event])];
     Object.assign(c, { expect, heroVisible, visibleEnemies, enemyOverlap, angle: camera.angle, height: camera.frame });
   }

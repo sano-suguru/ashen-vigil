@@ -3,6 +3,7 @@ import { CAPTURE_EVENTS } from '../game/capture-event';
 export interface Expect {
   heroVisible?: boolean;
   clearSubject?: string;
+  minSubjectMargin?: number;
   eventInFrame?: boolean;
   alive?: boolean;
   minEnemies?: number;
@@ -26,6 +27,11 @@ export function validateExpect(value: unknown): asserts value is Expect {
       case 'clearSubject':
         if (typeof v !== 'string' || !/^(?:enemy|resident|npc):\d+$/.test(v)) {
           throw new Error('expect.clearSubject は enemy:番号、resident:番号、npc:番号のいずれかです。inspect で ID を確認してください');
+        }
+        break;
+      case 'minSubjectMargin':
+        if (!Object.hasOwn(value, 'clearSubject') || typeof v !== 'number' || !(v >= 0 && v < 0.5)) {
+          throw new Error('expect.minSubjectMargin は clearSubject と一緒に 0 以上 0.5 未満の割合で指定してください');
         }
         break;
       case 'unobstructed':

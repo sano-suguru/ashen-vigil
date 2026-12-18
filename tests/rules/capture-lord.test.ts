@@ -3,11 +3,35 @@ import { newGame, place as placeHero } from '../helpers/game';
 import { famishedSite, lordName, lordOf, plagueSite } from '../../src/game/expedition';
 import { place, survey } from '../../src/capture/survey';
 import { Timeline } from '../../src/capture/timeline';
-import { inspect } from '../../src/capture/inspect';
-import { applyCamera } from '../../src/capture/camera';
+import { FAMISHED_RES } from '../../src/art/figures';
+import { hyena, HY_POSES } from '../../src/art/stack/hyena';
+import { blob, BLOB_POSES } from '../../src/art/stack/blob';
+import { lord, LD_POSES } from '../../src/art/stack/lord';
+import type { Model } from '../../src/art/stack/kit';
+import { SQ } from '../../src/render/stack';
+import { inspect, project } from '../../src/capture/inspect';
+import { actorPoint, applyCamera } from '../../src/capture/camera';
 import { Camera } from '../../src/render/camera';
 import { FAMISHED } from '../../src/game/undead';
 import { validateScene } from '../../src/capture/scene';
+
+// 各ボクセルを縦と横に最も大きく投影する角度で調べる。カメラが回転しても余白の計算に使える上限。
+function bound<P extends string>(poses: [P, number][], model: (p: P, f: number) => Model, half: number) {
+  let radius = 0;
+  for (const [pose, frames] of poses) {
+    if (pose === 'down') continue;
+    for (let f = 0; f < frames; f++) {
+      const m = model(pose, f);
+      for (let i = 0; i < m.mat.length; i++) if (m.mat[i]) {
+        const x = i % m.w + 0.5 - m.c, y = Math.floor(i / m.w) % m.d + 0.5 - m.c;
+        const z = Math.floor(i / (m.w * m.d)) + 0.5;
+        const d = Math.hypot(x, y);
+        radius = Math.max(radius, d, Math.abs(z - half) + d * SQ);
+      }
+    }
+  }
+  return radius;
+}
 
 test('骸を食らう飢えの獣の出現と、近づいて起こした瞬間を区別する', () => {
   const g = newGame(), s = famishedSite(g)!;
@@ -49,6 +73,25 @@ test.each(['famished', 'plague'] as const)('主の系統 %s を下見し、本�
   expect(inspect(g, cam, { target }).subject).toMatchObject({
     kind: 'sourcelord', form: kind, screen: { inFrame: true },
   });
+  const p = actorPoint(g, u, 0);
+  // 中心点は見えても、大きな主の体は切れる。fit で引けば8方向すべてで余白が残る。
+  applyCamera(g, cam, { target, frame: 0.44 }, 0);
+  expect(project(cam, p).inFrame).toBe(true);
+  expect(project(cam, p).edge).toBeLessThan(0);
+  for (let angle = 22.5; angle < 360; angle += 45) {
+    applyCamera(g, cam, { target: ['hero', target], frame: 0.44, angle, fit: true }, 0);
+    expect(project(cam, p).edge).toBeGreaterThan(0.03);
+    expect(project(cam, actorPoint(g, g.body, 0)).edge).toBeGreaterThan(0.03);
+  }
+  if (kind === 'famished') {
+    const other = actorPoint(g, { ...u, form: undefined, boss: undefined }, 0);
+    expect(bound(LD_POSES, lord, other.half)).toBeLessThan(other.extent!);
+    for (const fed of [0, 4]) {
+      expect(bound(HY_POSES, (pose, f) => hyena(pose, f, fed, FAMISHED_RES), p.half)).toBeLessThan(p.extent!);
+    }
+  } else {
+    expect(bound(BLOB_POSES, (pose, f) => blob(pose, f, FAMISHED_RES), p.half)).toBeLessThan(p.extent!);
+  }
   const replay = Timeline.resume(start);
   for (let i = 0; i < 30; i++) replay.step();
   expect(replay.fingerprint()).toEqual(t.fingerprint());

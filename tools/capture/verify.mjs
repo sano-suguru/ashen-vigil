@@ -136,7 +136,13 @@ export function evaluate(take, stats) {
       const id = expect.clearSubject, s = f.subject;
       if (s?.id !== id || !s.present) error(`${id} が見つからないか表示対象外です。inspect で ID、生死、出現時刻、屋内かを確認してください`);
       else if (!s.screen?.inFrame || s.screen.occlusion === 'terrain') error(`${id} が画面外か地形の陰です。角度や target を確認してください`);
-      else occlusion(s.screen, id, true, error, warn);
+      else {
+        occlusion(s.screen, id, true, error, warn);
+        const margin = s.screen.edge;
+        if (expect.minSubjectMargin != null && (!Number.isFinite(margin) || margin < expect.minSubjectMargin)) {
+          error(`${id} の画面端までの推定余白が不足しています（${margin ?? '不明'}、下限 ${expect.minSubjectMargin}）。被写体を target に加え、fit か frame を調整してください`);
+        } else if (margin < 0) warn(`${id} の体が画面端にかかる可能性があります。画像を確認してください`);
+      }
     }
     if (f.heroVisible && f.enemyOverlap > 0) warn('手前の敵が主人公の中心に重なっている可能性があります。画像を確認してください');
     if (expect.maxEnemyOverlap != null) {

@@ -20,15 +20,16 @@ export interface InspectOptions { target?: string; visible?: boolean; job?: stri
 type Occluders = Pick<Renderer, 'paneHidden'>;
 const PARTS = ['head', 'torso', 'legs'] as const;
 type Blocker = { id: string; kind: ModelName; samples: number };
-type Point = { x: number; y: number; z?: number; half?: number };
+type Point = { x: number; y: number; z?: number; half?: number; extent?: number };
 const round = (n: number) => Math.round(n * 1000) / 1000;
 const angle = (r: number) => round(r * 180 / Math.PI);
 
 export function project(cam: Camera, p: Point) {
   const q = cam.toScreen(p.x, p.y, p.z ?? 0);
   const u = q.x / cam.w, v = q.y / cam.h, h = (p.half ?? 0) * cam.zoom;
-  // edge は身長を考慮した画面端までの余白の推定値で、inFrame は中心点だけで判定する。
-  const edge = Math.min(u - h / cam.w, 1 - u - h / cam.w, v - h / cam.h, 1 - v - h / cam.h);
+  // edge は体の大きさを考慮した画面端までの余白の推定値で、inFrame は中心点だけで判定する。
+  const r = p.extent != null ? p.extent * cam.zoom : h;
+  const edge = Math.min(u - r / cam.w, 1 - u - r / cam.w, v - r / cam.h, 1 - v - r / cam.h);
   return {
     x: round(q.x), y: round(q.y), u: round(u), v: round(v), inFrame: q.x >= 0 && q.x < cam.w && q.y >= 0 && q.y < cam.h,
     edge: round(edge), height: round(2 * h / cam.h),
@@ -119,7 +120,7 @@ export function measure(g: Game, cam: Camera, renderer?: Occluders, time = g.clo
       visibleEnemies++;
       // 主人公の中心に手前の敵の胴体が重なるかを推定する。姿勢や武器の形は考慮しない。
       if (heroVisible && (p.x - center.x) * front.x + (p.y - center.y) * front.y > 0 &&
-          Math.abs(q.x - screen.x) <= 6 * cam.zoom && Math.abs(q.y - screen.y) <= p.half * 0.85 * cam.zoom) enemyOverlap++;
+          Math.abs(q.x - screen.x) <= (p.extent ? p.extent * 0.4 : 6) * cam.zoom && Math.abs(q.y - screen.y) <= p.half * 0.85 * cam.zoom) enemyOverlap++;
     }
   }
   return {

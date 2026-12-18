@@ -5921,7 +5921,7 @@ function spriteTop(sp: Sprite): number {
   return top;
 }
 
-function bossLook(id: SpecialId): BossDef | null {
+export function bossLook(id: SpecialId): BossDef | null {
   if (id === 'knightgrave') return KNIGHTGRAVE_BOSS;
   if (id === 'origin') return ORIGIN_BOSS;
   return SPECIALS[id as keyof typeof SPECIALS]?.boss ?? null;

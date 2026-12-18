@@ -9,7 +9,7 @@ import { BEAST } from '../game/undead';
 import { heroPose, poseOf } from '../game/watch';
 import { brokenBridgeOf, deckLift } from '../render/bridges';
 import { CAM_BASE, FRAME_STD, type Camera } from '../render/camera';
-import { clampCam } from '../render/renderer';
+import { bossLook, clampCam } from '../render/renderer';
 import { SQ } from '../render/stack';
 import { BUILT, MissingSubject, place, PLACE_ID, sceneBuilding } from './survey';
 
@@ -123,7 +123,16 @@ export function cameraLag(spec: CameraSpec): number {
 
 export type Actor = Body | Resident | NpcKnight | Undead;
 type Point = { x: number; y: number; z: number };
-type Subject = Point & { half: number };
+type Subject = Point & { half: number; extent?: number };
+
+// 主の頭・脚の位置は胴体の高さ half から、画面端の余白は腕や鼻先まで含めた半径 extent から求める。
+// 攻撃中や横を向いたときも収まるよう全姿勢のボクセルの投影範囲を使う（capture-lord.test.ts）。
+function lordSize(a: Undead) {
+  if (a.form === 'famished') return { half: 35, extent: 68 };
+  if (a.form === 'plague') return { half: 23, extent: 62 };
+  const scale = (a.boss && bossLook(a.boss)?.scale) || 1;
+  return { half: 22 * scale, extent: 36 * scale };
+}
 
 /** 見張り台・橋・空中では足元の高さを加算する。姿勢による身長の変化は概算する。 */
 export function actorPoint(g: Game, a: Actor, time: number): Subject {
@@ -137,6 +146,10 @@ export function actorPoint(g: Game, a: Actor, time: number): Subject {
     z = deckLift([g.world.sites[bb.siteId].purified ? b.as : b.asShut], x, y);
   }
   if ('kind' in a && a.deadT <= 0) z += undeadZ(a, BEAST.hop, time);
+  if ('kind' in a && a.deadT <= 0 && a.kind === 'sourcelord') {
+    const size = lordSize(a);
+    return { x, y, z: z + size.half, ...size };
+  }
   if (corpse?.carrier != null) z += 15;
   const half = ('dead' in a && a.dead) || ('down' in a && a.down) || ('kind' in a && a.deadT > 0) ? 5 : 15;
   return { x, y, z: z + half, half };
@@ -224,7 +237,7 @@ function aim(g: Game, cam: Camera, key: CameraKey, lost: string[], time: number)
     cam.jump(x, y);
     let k = 1;
     for (const p of points) {
-      const q = cam.toScreen(p.x, p.y, p.z), r = p.half * cam.zoom;
+      const q = cam.toScreen(p.x, p.y, p.z), r = (p.extent ?? p.half) * cam.zoom;
       const dx = q.x - cam.w / 2, dy = q.y + z * cam.zoom - cam.h / 2;
       if (r > dx) k = Math.min(k, u * cam.w * 0.9 / (r - dx));
       if (r > -dx) k = Math.min(k, (1 - u) * cam.w * 0.9 / (r + dx));
