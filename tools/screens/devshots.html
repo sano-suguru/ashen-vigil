@@ -400,6 +400,17 @@ if (view === 'stack') {
     text(`${p}${f}`, 30 + i * 195, 400, DIM);
     for (let d = 0; d < 4; d++) putS(beast(d, p, f), 100 + i * 195, 540 + d * 240);
   });
+} else if (view === 'famished-look') {
+  // 飢えの獣の見た目を詰める時の大写し：騎士と並べた四つの向きと斜め、横から見た姿ごとの形。
+  size(1800, 1200);
+  text('飢えの獣：向き（前・斜め前・横・斜め後ろ・後ろ）と、横から見た姿', 24, 18, GOLD, 2);
+  const put = (sp, x, y, k) => sp.tile.draw(ctx, x - sp.ax * k, y - sp.ay * k, sp.tile.width * k, sp.tile.height * k);
+  const beast = (step, p, f, fed = 0) => F.famishedFigure(step, p, f, fed);
+  const k1 = 3.4;
+  put(knightSprite('shield', 0, 'idle', 0), 90, 520, k1);
+  [[0, '前'], [2, '斜め前'], [4, '横'], [6, '斜め後ろ'], [8, '後ろ']].forEach(([st, n], i) => { put(beast(st, 'walk', 0), 330 + i * 300, 520, k1); text(n, 300 + i * 300, 545, DIM); });
+  const poses = [['attack', 0, '身を沈める'], ['attack', 1, '跳ぶ'], ['attack', 2, '噛む'], ['guard', 0, '食らう'], ['chain', 1, '鎖'], ['down', 0, '倒れ']];
+  poses.forEach(([p, f, n], i) => { put(beast(4, p, f), 150 + i * 280, 1080, 2.4); text(n, 110 + i * 280, 1105, DIM); });
 } else if (view === 'map') {
   const seeds = [20241, 777, 4242];
   const k = 760 / WORLD_W, mh = WORLD_H * k;
