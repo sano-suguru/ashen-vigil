@@ -94,16 +94,22 @@ export function update(g: Game, dt: number): void {
   // 立っているアンデッドの位置（順番はそのまま。逃げる向きの足し合わせの順を変えないため）。
   const ux: number[] = [], uy: number[] = [];
   for (const u of g.undead) if (u.deadT <= 0) { ux.push(u.x); uy.push(u.y); }
-  // 落ちていない集落の真ん中（獣は柵の輪に入らない）。獣ごとに集落の一覧をなめ直さない。
-  const sx: number[] = [], sy: number[] = [], sr: number[] = [];
-  for (const s of g.settlements) if (!s.fallen) { sx.push(s.x); sy.push(s.y); sr.push(landR(s) + 20); }
+  // 落ちていない集落の中心と半径。獣を動かす範囲にかかる輪の番号も、同じ順に拾う。
+  const sx: number[] = [], sy: number[] = [], sr: number[] = [], nearby: number[] = [];
+  for (const s of g.settlements) if (!s.fallen) {
+    const r = landR(s) + 20;
+    if (Math.abs(s.x - fx) <= FAR + r && Math.abs(s.y - fy) <= FAR + r) nearby.push(sx.length);
+    sx.push(s.x); sy.push(s.y); sr.push(r);
+  }
   /** (x, y) が入っている輪の番号。どの輪にも入っていなければ -1。 */
   const ringOf = (x: number, y: number): number => {
-    for (let i = 0; i < sx.length; i++) {
-      // 縦か横に R 以上離れていれば、距離も R 以上（nearSettlement と同じ結果）。
-      const R = sr[i];
-      if (Math.abs(x - sx[i]) >= R || Math.abs(y - sy[i]) >= R) continue;
-      if (dist(x, y, sx[i], sy[i]) < R) return i;
+    // 追われて遠くへ逃げた獲物や、一歩で範囲を出る時の移動先では、遠くの集落も見る。
+    const far = Math.abs(x - fx) > FAR || Math.abs(y - fy) > FAR;
+    const n = far ? sx.length : nearby.length;
+    for (let j = 0; j < n; j++) {
+      const i = far ? j : nearby[j], r = sr[i];
+      if (Math.abs(x - sx[i]) >= r || Math.abs(y - sy[i]) >= r) continue;
+      if (dist(x, y, sx[i], sy[i]) < r) return i;
     }
     return -1;
   };
@@ -116,7 +122,7 @@ export function update(g: Game, dt: number): void {
       if (a.t >= 240) rot = true;
       continue;
     }
-    if ((Math.abs(a.x - fx) > FAR || Math.abs(a.y - fy) > FAR) && !hunted.includes(a.id)) continue;
+    if ((Math.abs(a.x - fx) > FAR || Math.abs(a.y - fy) > FAR) && (!hunted.length || !hunted.includes(a.id))) continue;
     // 足元が塞がった（水が上がった・物が建った）獣は、どの向きへも一歩目が塞がれて足踏みし続けるので、いちばん近い立てるマスへまっすぐ出る。
     if (nav[w.cellOf(a.x, a.y)] !== FREE) {
       const out = standCell(w, a.x, a.y);
