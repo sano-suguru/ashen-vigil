@@ -68,6 +68,30 @@ describe('掲示板の予定', () => {
     expect(plans.stalled).toBe(true);
   });
 
+  test('大工は修理の急ぐ順に、同じなら建物の順に直し、資材が届いた建てかけを資材待ちより先に選ぶ', () => {
+    const g = newGame();
+    const s = g.home;
+    for (const b of g.bOf(s)) {
+      if (b.progress < 1) g.removeBuilding(b);
+      else b.hp = b.maxHp;
+    }
+    s.stock.wood = s.stock.stone = 0;
+    const house = (x: number, done: boolean) => g.addBuilding(s, 'house', s.x + x, s.y, 0, done);
+    const waiting = house(-120, false), ready = house(-40, false);
+    ready.supplied = true;
+    const first = house(40, true), second = house(120, true);
+    first.hp = first.maxHp / 2;
+    second.hp = second.maxHp / 4;
+    expect(Village.chooseConstruction(g, s)).toBe(second);
+    second.hp = second.maxHp / 2;
+    expect(Village.chooseConstruction(g, s)).toBe(first);
+    first.hp = first.maxHp;
+    second.hp = second.maxHp;
+    expect(Village.chooseConstruction(g, s)).toBe(ready);
+    g.removeBuilding(ready);
+    expect(Village.chooseConstruction(g, s)).toBe(waiting);
+  });
+
   test('今日は置き場所が見つからなかった物は、次に建てる物に出さない', () => {
     const g = newGame();
     const s = g.home;

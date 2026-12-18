@@ -1,10 +1,12 @@
 // 世界づくりを速くするための置き換えが、元の求め方と寸分違わない値を返すこと（違えば、同じシードで世界が変わる）。
 // hypot は Math.hypot と、selectKth は並べた配列と、biomeShare は円の中の点を一つずつ数えた数と、edt2dBox は世界全体の距離変換と比べる。
 import { describe, expect, test } from 'vitest';
+import { Heap } from '../../src/core/heap';
 import { hypot } from '../../src/core/math';
 import { Rng } from '../../src/core/rng';
 import { selectKth, TCELL, TW, TH } from '../../src/world/terrain';
-import { edt2d, edt2dBox } from '../../src/world/water';
+import { CELL, GRID_W, GRID_H } from '../../src/game/constants';
+import { edt2d, edt2dBox, WaterField } from '../../src/world/water';
 import { newGame } from '../helpers/game';
 
 describe('二つの値の hypot', () => {
@@ -90,4 +92,39 @@ describe('四角の中だけの距離変換', () => {
     edt2dBox(box, W, x0, y0, x1, y1);
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) expect(box[x + y * W]).toBe(whole[x + y * W]);
   });
+});
+
+test('離れた湖も岸が近い湖も、世界全体で求めた岸からの距離と一致する', () => {
+  // 左端の二つは岸の余白が重なる。右下の湖は世界の角にかかる。
+  const comp = new Int32Array(TW * TH).fill(-1);
+  const lakes = [[0, 10], [9, 10], [TW - 7, TH - 7], [100, 100]].map(([tx, ty], i) => {
+    for (let y = ty; y < ty + 7; y++) comp.fill(i, y * TW + tx, y * TW + tx + 7);
+    return { x: (tx + 3.5) * TCELL, y: (ty + 3.5) * TCELL, r: 50, level: 1, comp: i, seed: i };
+  });
+  const water = new WaterField();
+  // 最後の窪みは中心の高さだけなら全て水面より上。隣の低い土地に近い縁だけが水になる。
+  const h = Float32Array.from(comp, (c) => c === 3 ? 1.1 : 0);
+  water.build([], lakes, h, comp);
+  for (let i = 0; i < lakes.length; i++) expect(water.lake.includes(i)).toBe(true);
+  const outside = Float64Array.from(water.lake, (i) => i >= 0 ? 0 : 1e9);
+  const inside = Float64Array.from(water.lake, (i) => i < 0 ? 0 : 1e9);
+  edt2d(outside, GRID_W, GRID_H);
+  edt2d(inside, GRID_W, GRID_H);
+  const cell = CELL;
+  for (let k = 0; k < water.lake.length; k++) {
+    const d = water.lake[k] >= 0 ? -(Math.sqrt(inside[k]) - 0.5) * cell : (Math.sqrt(outside[k]) - 0.5) * cell;
+    const expected = Math.fround(Math.min(64, d));
+    if (water.lakeEdge[k] !== expected) expect(water.lakeEdge[k], String(k)).toBe(expected);
+  }
+});
+
+test('川と道筋の探索では優先度が同じ子なら左を選び、親と同じなら入れ替えない', () => {
+  const heap = new Heap();
+  for (const [tail, order] of [[2, [0, 1, 2, 3]], [1, [0, 3, 2, 1]]] as const) {
+    [0, 1, 1, tail].forEach((pri, i) => heap.push(i, pri));
+    for (const i of order) {
+      expect(heap.pop()).toBe(i);
+      expect(heap.topPri).toBe([0, 1, 1, tail][i]);
+    }
+  }
 });

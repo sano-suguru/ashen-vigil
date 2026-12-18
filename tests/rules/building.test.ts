@@ -129,7 +129,7 @@ describe('建物の体', () => {
     expect(fires.length).toBeGreaterThan(0);
     for (const f of fires)
       for (const b of g.bOf(s)) {
-        if (b === f || b.type === 'palisade' || b.type === 'palisade_gate' || b.type === 'stonewall' || b.type === 'stonewall_gate') continue;
+        if (b === f || b.type === 'palisade' || b.type === 'palisade_gate' || b.type === 'stonewall' || b.type === 'stonewall_gate' || b.type === 'wallstub') continue;
         const gap = Math.max(Math.abs(b.x - f.x) - (b.w + f.w) / 2, Math.abs(b.y - f.y) - (b.d + f.d) / 2);
         expect(gap, `${b.type} との間`).toBeGreaterThanOrEqual(15);
       }

@@ -773,7 +773,7 @@ export class Renderer {
     this.shadeTick = 0;
     const snow = snowStep(g.cal, g.clock.day);
     if (snow) this.warmSpots(g, snow);
-    this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE, import.meta.env?.DEV && !!control);
+    this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE, false, import.meta.env?.DEV && !!control);
     this.builds.clear();
     this.fallAt.clear(); this.fallSets.clear(); this.fallPieces.clear(); this.pieceCache = new WeakMap(); this.ropeSplits.clear();
     this.sites.clear();
@@ -842,7 +842,7 @@ export class Renderer {
     const fixed = import.meta.env?.DEV && !!this.control;
     if (fixed && this.game) {
       const snow = snowStep(this.game.cal, this.game.clock.day);
-      this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE, true);
+      this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE, false, true);
     }
     yield* this.ground.warm(view, fixed);
   }
@@ -1042,8 +1042,8 @@ export class Renderer {
     if (this.ground) {
       if (snow && !fixed) this.warmSpots(g, snow);
       else if (this.camStill) this.prepareShade(g);
-      // 時が流れる間は、段が見えている地面を焼き直すより速く替わるので、溶かして替えずに焼けた所から替える。
-      this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE, fixed || !!g.flowing?.between || this.scenery);
+      // 時が流れる間は、見えている地面を焼き直すより速く段が替わることがあるので、間の段を飛ばし、短く溶かして替える。
+      this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE, !!g.flowing?.between || this.scenery, fixed);
       // 前のフレームに、物の新しい雪の段の画像が焼けていなかったか（揃うまで、地面も物も溶かし始めない）。
       // 前のフレームが替わり目の外なら、まだ物を数えていないので、揃っていないとみる。
       this.ground.objectsPending = !this.snowFade || this.snowFadeMissing > 0;

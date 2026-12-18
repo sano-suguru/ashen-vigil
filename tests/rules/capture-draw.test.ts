@@ -135,14 +135,21 @@ test('同じスナップショットからのみ地面を再利用し、地面�
   a.dispose();
   b.draw(m, box, 0, true);
   expect(b.baked).toBe(0);
-  b.setSnow(1, [], [], true);
+  b.setSnow(1, [], [], false, true);
   b.draw(m, box, 0, true);
   expect(b.baked).toBe(1);
   expect(b.snowFade).toBeNull();
+  // 通常の早送りで切り替えを待つ期間内でも、撮影は指定日の積雪をそのコマで描く。
+  for (const step of [3, 5, 0]) {
+    b.setSnow(step, [], [], true, true);
+    b.draw(m, box, 0, true);
+    expect(b.snowObjects).toBe(step);
+    expect(b.snowFade).toBeNull();
+  }
   next.groundDirty.push(box);
   expect(sameGround(next, w)).toBe(false);
   b.draw(m, box, 0, true);
-  expect(b.baked).toBe(2);
+  expect(b.baked).toBe(5);
   b.dispose();
 
   next.ground[0] ^= 1;

@@ -1,6 +1,7 @@
 // 水の流れ（設計書 §48）：水の抜ける辺 → 低い所を満たす流れ → 集まる水の量 → 川と湖 → 水辺までの距離の表。
 // 川は高さの粗いマス（terrain.ts の TCELL）の上で、水の抜ける辺から高い所へ向かって低い順に満たしていき（priority-flood）、
 // 各マスの水が流れ込む先を決める。その流れに沿って雨を集め、集まった量の多いマスを川にする。抜け道のない窪みは湖になる。
+import { Heap } from '../core/heap';
 import { Rng, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { clamp as clamp_, hypot as hypot_ } from '../core/math';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, AREA_K } from '../game/constants';
@@ -103,49 +104,6 @@ export function pointAt(edge: Outlet['edge'], a: number, d: number): { x: number
   }
 }
 
-/** 最小ヒープ（優先度の低い順）。 */
-class Heap {
-  private k = new Int32Array(4096);
-  private p = new Float64Array(4096);
-  size = 0;
-  push(key: number, pri: number): void {
-    if (this.size === this.k.length) {
-      const k = new Int32Array(this.size * 2), p = new Float64Array(this.size * 2);
-      k.set(this.k); p.set(this.p);
-      this.k = k; this.p = p;
-    }
-    const k = this.k, p = this.p;
-    let i = this.size++;
-    while (i > 0) {
-      const j = (i - 1) >> 1;
-      if (p[j] <= pri) break;
-      k[i] = k[j]; p[i] = p[j];
-      i = j;
-    }
-    k[i] = key; p[i] = pri;
-  }
-  pop(): number {
-    const k = this.k, p = this.p;
-    const top = k[0];
-    const n = --this.size;
-    if (n > 0) {
-      const lk = k[n], lp = p[n];
-      let i = 0;
-      for (;;) {
-        const l = i * 2 + 1, r = l + 1;
-        let m = -1, mp = lp;
-        if (l < n && p[l] < mp) { m = l; mp = p[l]; }
-        if (r < n && p[r] < mp) { m = r; mp = p[r]; }
-        if (m < 0) break;
-        k[i] = k[m]; p[i] = p[m];
-        i = m;
-      }
-      k[i] = lk; p[i] = lp;
-    }
-    return top;
-  }
-}
-
 const NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const;
 
 /** 水の流れを作る時の調整（性格「水の世界」で増える）。 */
@@ -221,24 +179,33 @@ export function genWater(hIn: Float32Array, rain: Float32Array, outlet: Outlet, 
   const lakeArea = () => lakes.reduce((s, l) => s + Math.PI * l.r * l.r, 0);
   while (lakes.length && lakeArea() > total * 0.5) lakes.pop();
   const cut0 = N * 1.1 * 0.0045 / opts.wet;
+  // 水の量の境を変えても、いちばん水の多い上流のマスは変わらない。同量なら番号の小さい方を残す。
+  const up = new Int32Array(N).fill(-1), candidates: number[] = [];
+  for (let i = 0; i < N; i++) {
+    const r = rec[i];
+    if (r >= 0 && (up[r] < 0 || acc[i] > acc[up[r]])) up[r] = i;
+    if (acc[i] >= cut0) candidates.push(i);
+  }
+  const inlets = lakeInlets(acc, rec, up, h, comp, lakes);
+  const courses = (cut: number) => riverCourses(acc, rec, up, candidates, cut, inlets);
   const sum = (rs: River[]) => rs.reduce((s, r) => s + riverArea(r), 0);
   let rivers: River[];
   for (;;) {
     const budget = total - lakeArea();
     // 境を低い方から高い方へ、比で二分して探す。量を比べる間は、ほかの川を避けずに蛇行だけさせた形で測る
     // （避けるのは手間が大きく、避けると広さは少し減るだけ）。避けた川の形は、境を決めた後に作る。
-    const inlets = lakeInlets(acc, rec, h, comp, lakes);
-    const area = (c: number) => sum(shapeRivers(riverCourses(acc, rec, c, inlets), h, acc, accMax, seed, outlet, true));
+    const area = (c: number) => sum(shapeRivers(courses(c), h, acc, accMax, seed, outlet, true));
     let lo = 0, hi = CUT_RANGE; // 境は cut0 × CUT_STEP^k。lo は上限を超える k（0 は調べてから決める）、hi は収まる k。
     if (area(cut0) <= budget) hi = 0;
     else for (let t = 0; t < 6; t++) { const m = (lo + hi) / 2; if (area(cut0 * CUT_STEP ** m) <= budget) hi = m; else lo = m; }
     // 避けた形では、湖へ注ぐ細い流れの付き方が測った形と変わり、上限を超えることがある。超えたら境を上げて作り直す。
-    const build = (k: number) => shapeRivers(riverCourses(acc, rec, cut0 * CUT_STEP ** k, inlets), h, acc, accMax, seed, outlet, false);
+    const build = (k: number) => shapeRivers(courses(cut0 * CUT_STEP ** k), h, acc, accMax, seed, outlet, false);
     rivers = build(hi);
     while (hi < CUT_RANGE && sum(rivers) > budget) rivers = build((hi = Math.min(CUT_RANGE, hi + 0.5)));
     // 境をいちばん上げても収まらなければ（太い本流と湖へ注ぐ流れだけで超える）、目立たない湖から落とす（その湖へ注ぐ流れも消える）。
     if (sum(rivers) <= budget || !lakes.length) break;
     lakes.pop();
+    inlets.pop();
   }
   return { rivers, lakes, comp, hFlow: h };
 }
@@ -331,20 +298,10 @@ interface Courses {
 }
 
 /** 集まった水が cut 以上のマスを、源から下流へたどって川の筋にする。 */
-function riverCourses(acc: Float32Array, rec: Int32Array, cut: number, inlets: Inlet[]): Courses {
-  const N = TW * TH;
-  // 川のマスと、それぞれのマスへ流れ込む川のうちいちばん水の多い物（その先へ続く本流）。
-  const main = new Int32Array(N).fill(-1), heads: number[] = [];
-  const donors = new Uint8Array(N);
-  for (let i = 0; i < N; i++) {
-    if (acc[i] < cut) continue;
-    const r = rec[i];
-    if (r >= 0) {
-      donors[r]++;
-      if (main[r] < 0 || acc[i] > acc[main[r]]) main[r] = i;
-    }
-  }
-  for (let i = 0; i < N; i++) if (acc[i] >= cut && donors[i] === 0) heads.push(i);
+function riverCourses(acc: Float32Array, rec: Int32Array, up: Int32Array, candidates: number[], cut: number, inlets: Inlet[]): Courses {
+  // 境は cut0 以上。上流でいちばん水の多いマスも境に届かなければ、ここが源。
+  const heads: number[] = [];
+  for (const i of candidates) if (acc[i] >= cut && (up[i] < 0 || acc[up[i]] < cut)) heads.push(i);
   // 源から下流へたどり、本流でない所（ほかの川の支流になる所）で止める。
   type Raw = { cells: number[]; end: number; mouth: boolean; lake?: Set<number> };
   const raws: Raw[] = [];
@@ -356,13 +313,13 @@ function riverCourses(acc: Float32Array, rec: Int32Array, cut: number, inlets: I
       if (r === -2) { mouth = true; break; }
       if (r < 0) break;
       cells.push(r);
-      if (main[r] !== c) break; // r で、より大きな川に合わさる。
+      if (up[r] !== c) break; // r で、より大きな川に合わさる。
       c = r;
     }
     raws.push({ cells, end: cells[cells.length - 1], mouth });
   }
   // マス → そのマスを本流として通る川。
-  const owner = new Int32Array(N).fill(-1);
+  const owner = new Int32Array(acc.length).fill(-1);
   raws.forEach((rw, i) => { const last = rw.mouth ? rw.cells.length : rw.cells.length - 1; for (let j = 0; j < last; j++) owner[rw.cells[j]] = i; });
   // 短い支流（ほかの川が流れ込まない先の、短い川）は、細かい筋が多すぎないように落とす。
   const LMIN = Math.round((380) / TCELL);
@@ -413,21 +370,19 @@ interface Inlet {
  * 湖ごとに、窪みへ流れ込む所を集める。筋は、上流は水のいちばん多い方へ源までさかのぼり、下流は湖の水の中まで進む。
  * 量は少なくても、注ぐ流れのない湖は窪みに水たまりが置いてあるように見え、なぜ水があるのか分からない。
  */
-function lakeInlets(acc: Float32Array, rec: Int32Array, h: Float32Array, comp: Int32Array, lakes: readonly Lake[]): Inlet[] {
-  const N = TW * TH;
-  // 各マスへ流れ込む中で、いちばん水の多いマス（さかのぼる向き）。
-  const up = new Int32Array(N).fill(-1);
-  for (let i = 0; i < N; i++) { const r = rec[i]; if (r >= 0 && (up[r] < 0 || acc[i] > acc[up[r]])) up[r] = i; }
+function lakeInlets(acc: Float32Array, rec: Int32Array, up: Int32Array, h: Float32Array, comp: Int32Array, lakes: readonly Lake[]): Inlet[] {
+  if (!lakes.length) return [];
+  // 探すのは一度に一つの入り口だけ。湖をまたいで作業用の表を使い回す。
+  const from = new Int32Array(acc.length), seen = new Int32Array(acc.length);
+  let stamp = 0;
   const MIN_LEN = 6, MAX_LEN = Math.round((1400) / TCELL);
   return lakes.map((l) => {
     const water = new Set<number>(), entries: number[] = [];
-    for (let i = 0; i < N; i++) {
+    for (let i = 0; i < acc.length; i++) {
       if (comp[i] === l.comp && h[i] < l.level) water.add(i);
       if (comp[i] !== l.comp && rec[i] >= 0 && comp[rec[i]] === l.comp) entries.push(i);
     }
     entries.sort((p, q) => acc[q] - acc[p]);
-    // 探す時に、窪みの中で来たマス（from）と水面の下か（wet）を引く表。表は湖ごとに一度だけ作り、探すたびに印（stamp）を変えて使い回す。
-    let from: Int32Array | null = null, seen: Int32Array | null = null, wet: Uint8Array | null = null, stamp = 0;
     // 境を探す間、同じ入り口から何度も作るので、作った筋をキャッシュしておく（筋は境によらない。使う側は書き換えない）。
     const made = new Map<number, number[] | null>();
     const make = (k: number): number[] | null => {
@@ -436,14 +391,13 @@ function lakeInlets(acc: Float32Array, rec: Int32Array, h: Float32Array, comp: I
       return m;
     };
     const trace = (k: number): number[] | null => {
-      if (!from) { from = new Int32Array(N); seen = new Int32Array(N); wet = new Uint8Array(N); for (const c of water) wet[c] = 1; }
-      const fr = from, sn = seen!, wt = wet!, st = ++stamp;
+      const st = ++stamp;
       // 源へ：水が入り口の 1 割を切る所まで（尾根の近くの湧き水）。
       const cells: number[] = [];
       for (let c = up[k]; c >= 0 && acc[c] >= acc[k] * 0.1 && cells.length < MAX_LEN; c = up[c]) cells.push(c);
       cells.reverse().push(k);
       // 湖の水の中まで：窪みの中の流れはあふれ口へ向かい、湖の水を避けて通ることがあるので、窪みの中をいちばん近い水面の下のマスへ進む。
-      sn[k] = st; fr[k] = -1;
+      seen[k] = st; from[k] = -1;
       const queue = [k];
       let hit = -1;
       for (let q = 0; q < queue.length && hit < 0; q++) {
@@ -452,14 +406,14 @@ function lakeInlets(acc: Float32Array, rec: Int32Array, h: Float32Array, comp: I
           const nx = cx + NB[j][0], ny = cy + NB[j][1];
           if (nx < 0 || ny < 0 || nx >= TW || ny >= TH) continue;
           const n = nx + ny * TW;
-          if (comp[n] !== l.comp || sn[n] === st) continue;
-          sn[n] = st; fr[n] = c; queue.push(n);
-          if (wt[n]) hit = n;
+          if (comp[n] !== l.comp || seen[n] === st) continue;
+          seen[n] = st; from[n] = c; queue.push(n);
+          if (h[n] < l.level) hit = n;
         }
       }
       if (hit < 0) return null;
       const inner: number[] = [];
-      for (let c = hit; c !== k; c = fr[c]) inner.push(c);
+      for (let c = hit; c !== k; c = from[c]) inner.push(c);
       cells.push(...inner.reverse());
       // 岸の線は粗いマスより細かく出入りするので、低い方へ何マスか奥まで入れる。
       for (let t = 0, c = hit; t < 3; t++) {
@@ -840,18 +794,31 @@ export class WaterField {
     });
     // 湖：水面より低い所（高さを直線でつないで、岸をなめらかに）。岸からの距離は、湖の内と外それぞれの距離の表で。
     const lakeId = this.lake;
+    const boxes: { x0: number; y0: number; x1: number; y1: number }[] = [];
+    const margin = Math.ceil(BAND / CELL) + 2;
     lakes.forEach((l, li) => {
       // 探す範囲は窪みの連結成分の外枠から（細長い湖は半径の何倍かの四角からはみ出し、岸が四角の辺で直線に切れるため）。
       let tx0 = TW, ty0 = TH, tx1 = -1, ty1 = -1;
       for (let k = 0; k < TW * TH; k++) {
         if (comp[k] !== l.comp) continue;
         const tx = k % TW, ty = (k - tx) / TW;
+        // hSample は隣り合う高さの間の値を返す。岸のむらで下がるのは最大 0.0055 なので、
+        // 周囲 8 マスも含めて水面より十分高い所は、ずらした先がこのマスでも水にならない。
+        if (h[k] > l.level + 0.006) {
+          let low = false;
+          for (let j = 0; j < 8; j++) {
+            const x = tx + NB[j][0], y = ty + NB[j][1];
+            if (x >= 0 && y >= 0 && x < TW && y < TH && h[x + y * TW] <= l.level + 0.006) { low = true; break; }
+          }
+          if (!low) continue;
+        }
         if (tx < tx0) tx0 = tx; if (tx > tx1) tx1 = tx; if (ty < ty0) ty0 = ty; if (ty > ty1) ty1 = ty;
       }
       if (tx1 < 0) return;
       // 高さと窪みの連結成分は、むらでずらした位置で見る（lakeWarp）。ずれる分だけ探す範囲も広げる。
       const gx0 = Math.max(0, Math.floor((tx0 * TCELL - WARP) / CELL)), gx1 = Math.min(GRID_W - 1, Math.ceil(((tx1 + 1) * TCELL + WARP) / CELL));
       const gy0 = Math.max(0, Math.floor((ty0 * TCELL - WARP) / CELL)), gy1 = Math.min(GRID_H - 1, Math.ceil(((ty1 + 1) * TCELL + WARP) / CELL));
+      let x0 = GRID_W, y0 = GRID_H, x1 = -1, y1 = -1;
       for (let gy = gy0; gy <= gy1; gy++)
         for (let gx = gx0; gx <= gx1; gx++) {
           const x = gx * CELL + CELL / 2, y = gy * CELL + CELL / 2;
@@ -860,34 +827,45 @@ export class WaterField {
           const tc = clamp(Math.floor(wx / TCELL), 0, TW - 1) + clamp(Math.floor(wy / TCELL), 0, TH - 1) * TW;
           if (comp[tc] !== l.comp) continue;
           // 緩い斜面では位置のずれだけでは岸がほとんど動かないので、高さにも二つの大きさのむらを足す（緩いほど大きく出入りする）。
-          if (hSample(h, wx, wy) + (valueNoise(x / 40, y / 40, l.seed) - 0.5) * 0.008 + (valueNoise(x / 13, y / 13, l.seed + 1) - 0.5) * 0.003 < l.level) lakeId[gx + gy * GRID_W] = li;
+          if (hSample(h, wx, wy) + (valueNoise(x / 40, y / 40, l.seed) - 0.5) * 0.008 + (valueNoise(x / 13, y / 13, l.seed + 1) - 0.5) * 0.003 < l.level) {
+            lakeId[gx + gy * GRID_W] = li;
+            x0 = Math.min(x0, gx); x1 = Math.max(x1, gx);
+            y0 = Math.min(y0, gy); y1 = Math.max(y1, gy);
+          }
         }
-    });
-    // 湖の外から測る距離の配列は、最後に川と湖の両方から測る時にも使う。
-    const f = new Float64Array(GRID_W * GRID_H);
-    if (lakes.length) {
-      const fo = f, fi = new Float64Array(GRID_W * GRID_H);
-      for (let k = 0; k < fo.length; k++) { const inL = lakeId[k] >= 0; fo[k] = inL ? 0 : 1e9; fi[k] = inL ? 1e9 : 0; }
-      // 距離は、湖を囲む四角を少し広げた中だけで求める。四角の外は、どの湖からも BAND より遠い（使わない）。
-      // 湖の中から一番近い湖でないマスも、四角の一つ外の輪に必ずある物より遠くはない（輪へ寄せると近くなる）ので、四角の中で決まる。
-      let bx0 = GRID_W, by0 = GRID_H, bx1 = -1, by1 = -1;
-      for (let k = 0; k < lakeId.length; k++) {
-        if (lakeId[k] < 0) continue;
-        const gx = k % GRID_W, gy = (k - gx) / GRID_W;
-        if (gx < bx0) bx0 = gx; if (gx > bx1) bx1 = gx; if (gy < by0) by0 = gy; if (gy > by1) by1 = gy;
+      if (x1 < 0) return;
+      // 湖の周りだけで岸からの距離を測る。余白が重なる湖は近い方の岸を選べるように一緒に測る。
+      x0 = Math.max(0, x0 - margin); x1 = Math.min(GRID_W - 1, x1 + margin);
+      y0 = Math.max(0, y0 - margin); y1 = Math.min(GRID_H - 1, y1 + margin);
+      for (let i = 0; i < boxes.length;) {
+        const b = boxes[i];
+        if (x1 < b.x0 || y1 < b.y0 || x0 > b.x1 || y0 > b.y1) { i++; continue; }
+        x0 = Math.min(x0, b.x0); x1 = Math.max(x1, b.x1);
+        y0 = Math.min(y0, b.y0); y1 = Math.max(y1, b.y1);
+        boxes.splice(i, 1);
+        i = 0; // 広がった四角が、調べ終えた四角と重なることもある。
       }
-      const M = Math.ceil(BAND / CELL) + 2;
-      bx0 = Math.max(0, bx0 - M); by0 = Math.max(0, by0 - M); bx1 = Math.min(GRID_W - 1, bx1 + M); by1 = Math.min(GRID_H - 1, by1 + M);
-      if (bx1 >= bx0) { edt2dBox(fo, GRID_W, bx0, by0, bx1, by1); edt2dBox(fi, GRID_W, bx0, by0, bx1, by1); }
-      for (let k = 0; k < fo.length; k++) {
-        const d = lakeId[k] >= 0 ? -(Math.sqrt(fi[k]) - 0.5) * CELL : (Math.sqrt(fo[k]) - 0.5) * CELL;
+      boxes.push({ x0, y0, x1, y1 });
+    });
+    for (const { x0, y0, x1, y1 } of boxes) {
+      const width = x1 - x0 + 1, height = y1 - y0 + 1;
+      const fo = new Float64Array(width * height), fi = new Float64Array(width * height);
+      for (let j = 0; j < fo.length; j++) {
+        const inL = lakeId[x0 + j % width + (y0 + Math.floor(j / width)) * GRID_W] >= 0;
+        fo[j] = inL ? 0 : 1e9; fi[j] = inL ? 1e9 : 0;
+      }
+      edt2d(fo, width, height);
+      edt2d(fi, width, height);
+      for (let j = 0; j < fo.length; j++) {
+        const gx = x0 + j % width, gy = y0 + Math.floor(j / width), k = gx + gy * GRID_W;
+        const d = lakeId[k] >= 0 ? -(Math.sqrt(fi[j]) - 0.5) * CELL : (Math.sqrt(fo[j]) - 0.5) * CELL;
         if (d < BAND) this.lakeEdge[k] = d;
         if (d >= BAND || d >= edge[k]) continue;
         edge[k] = d;
         // 近い湖の番号：湖の中はその湖、外はまわりで一番近い湖のマス。
         let id = lakeId[k];
         if (id < 0) {
-          const gx = k % GRID_W, gy = (k - gx) / GRID_W, r = Math.ceil(d / CELL) + 1;
+          const r = Math.ceil(d / CELL) + 1;
           let bd = Infinity;
           for (let yy = Math.max(0, gy - r); yy <= Math.min(GRID_H - 1, gy + r); yy++)
             for (let xx = Math.max(0, gx - r); xx <= Math.min(GRID_W - 1, gx + r); xx++) {
@@ -901,7 +879,7 @@ export class WaterField {
       }
     }
     // 遠い所：水のマスからの距離（ユークリッド距離変換）。
-    const big = 1e9;
+    const f = new Float64Array(GRID_W * GRID_H), big = 1e9;
     for (let k = 0; k < f.length; k++) f[k] = edge[k] <= 0 ? 0 : big;
     edt2d(f, GRID_W, GRID_H);
     for (let k = 0; k < f.length; k++) {

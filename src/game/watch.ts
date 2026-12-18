@@ -1158,8 +1158,9 @@ export function onBroken(g: Game, b: Building, plugged = false): void {
   // 急ごしらえで塞いだ山がまた破られたら、同じ所でも新しい破れ目として叫ぶ（叫んだ記録から外す）。
   const a = plugged ? g.watchAlarm.get(s.id) : undefined;
   if (a?.told) a.told = a.told.filter((t) => t.bid !== b.id && Math.hypot(t.x - b.x, t.y - b.y) >= SAME_R);
-  if (isWall(b.type)) g.watchBreach.set(s.id, { x: b.x, y: b.y });
-  if (isWall(b.type) || b.type === 'house' || b.type === 'chapel') raise(g, s, b.x, b.y, b);
+  const line = isWall(b.type) || b.type === 'wallstub';
+  if (line) g.watchBreach.set(s.id, { x: b.x, y: b.y });
+  if (line || b.type === 'house' || b.type === 'chapel') raise(g, s, b.x, b.y, b);
 }
 
 /** 夜明け：警鐘を止める。 */

@@ -4,6 +4,7 @@
 //   始まる前の歴史（町・疫病の出どころ・大きな戦い・名のある騎士）→ 廃村・墓所・歴史の場所 → 特別な場所 → 道 → 地面と物。
 // 地形はシードから毎回同じに生成される。変化する物（伐られた木など）は Prop の amount として保存する。
 // 集落の誕生・陥落で後から変わる地面と場所（廃村）は、Game が保存して読み込み時に描き直す。
+import { Heap } from '../core/heap';
 import { Rng, RowNoise, RowFbm, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { dist as dist_, segDist as segDist_, clamp as clamp_, hypot as hypot_ } from '../core/math';
 import { footprint as footprint_, eachFootCell as eachFootCell_, maxFootReach as maxFootReach_, footBox as footBox_ } from '../game/footprint';
@@ -308,7 +309,8 @@ const ROAD_NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1
 // 道筋を探す時に向きごとに引く値（ずれ・長さ・桂馬の間のマスのずれ）。探すループの中で毎回計算しない。
 const ROAD_DX = Int8Array.from(ROAD_NB, (o) => o[0]), ROAD_DY = Int8Array.from(ROAD_NB, (o) => o[1]);
 const ROAD_LEN = Float64Array.from(ROAD_NB, (o) => hypot(o[0], o[1]));
-const ROAD_MX = Int8Array.from(ROAD_NB, (o) => Math.round(o[0] / 2)), ROAD_MY = Int8Array.from(ROAD_NB, (o) => Math.round(o[1] / 2));
+const ROAD_STEP = Int32Array.from(ROAD_NB, ([x, y]) => x + y * TW);
+const ROAD_MID = Int32Array.from(ROAD_NB, ([x, y]) => Math.round(x / 2) + Math.round(y / 2) * TW);
 
 /**
  * 点どうしを結ぶ組（i < j を i * 数 + j で）。どの点も近い二つと結び、離れた連結成分どうしは一番近い組で一つにつなぐ
@@ -331,49 +333,6 @@ function nearLinks(st: readonly { x: number; y: number }[]): Set<number> {
   pairs.sort((p, q) => d(p[0], p[1]) - d(q[0], q[1]));
   for (const [i, j] of pairs) if (find(i) !== find(j)) { links.add(key(i, j)); root[find(i)] = find(j); }
   return links;
-}
-
-/** 道の道筋の最小ヒープ。道ごとに作り直さず、配列を使い回す（道を引くたびに伸びる配列を作り直すと、世界の生成のガベージの多くを占めた）。 */
-class RoadHeap {
-  private k = new Int32Array(1024);
-  private p = new Float64Array(1024);
-  size = 0;
-  clear(): void { this.size = 0; }
-  push(key: number, pri: number): void {
-    if (this.size === this.k.length) {
-      const k = new Int32Array(this.size * 2), p = new Float64Array(this.size * 2);
-      k.set(this.k); p.set(this.p);
-      this.k = k; this.p = p;
-    }
-    const k = this.k, p = this.p;
-    let i = this.size++;
-    while (i > 0) {
-      const j = (i - 1) >> 1;
-      if (p[j] <= pri) break;
-      k[i] = k[j]; p[i] = p[j];
-      i = j;
-    }
-    k[i] = key; p[i] = pri;
-  }
-  pop(): number {
-    const k = this.k, p = this.p;
-    const n = --this.size;
-    const top = k[0], lk = k[n], lp = p[n];
-    if (n > 0) {
-      let i = 0;
-      for (;;) {
-        const l = i * 2 + 1, r = l + 1;
-        let m = -1, mp = lp;
-        if (l < n && p[l] < mp) { m = l; mp = p[l]; }
-        if (r < n && p[r] < mp) { m = r; mp = p[r]; }
-        if (m < 0) break;
-        k[i] = k[m]; p[i] = p[m];
-        i = m;
-      }
-      k[i] = lk; p[i] = lp;
-    }
-    return top;
-  }
 }
 
 /** マスの階段の道筋を、角を落として等間隔に取り直す（両端はそのまま）。 */
@@ -475,7 +434,7 @@ export class World {
   /** 崩れた大橋の、浄化すると渡れる所（真ん中・橋の向き・半分の長さ）。 */
   brokenBridge: { x: number; y: number; ang: number; half: number; siteId: number } | null = null;
   /** 道筋を探す作業の配列（道を引く間だけ持つ。roadPath）。 */
-  private roadBuf: { g: Float32Array; from: Int32Array; seen: Uint32Array; stamp: number; heap: RoadHeap } | null = null;
+  private roadBuf: { g: Float32Array; from: Int32Array; seen: Uint32Array; stamp: number; heap: Heap } | null = null;
   /** 生成した時点の物・場所・瓦礫の数（それより後ろは集落の陥落などで増えた物）。 */
   readonly genPropCount!: number;
   readonly genSiteCount!: number;
@@ -2393,33 +2352,39 @@ export class World {
     const s = at(sx, sy), t = at(tx, ty);
     // 道ごとに世界じゅうの大きさの配列を作り直さない（広い世界では道の数も増える）。seen[k] が今の道の番号なら g・from は今の道の値、
     // その次の番号なら閉じたマス。それより小さければまだ訪問していない（g は無限、from は -1）。
-    const buf = (this.roadBuf ??= { g: new Float32Array(N), from: new Int32Array(N), seen: new Uint32Array(N), stamp: 0, heap: new RoadHeap() });
+    const buf = (this.roadBuf ??= { g: new Float32Array(N), from: new Int32Array(N), seen: new Uint32Array(N), stamp: 0, heap: new Heap() });
     const open = (buf.stamp += 2) - 1, shut = open + 1, g = buf.g, from = buf.from, seen = buf.seen;
-    const gOf = (k: number) => (seen[k] >= open ? g[k] : Infinity);
     const heap = buf.heap;
     heap.clear();
     const tcx = t % TW, tcy = (t - tcx) / TW;
     // 残りの見積もりは、平らな所の一マスのコストほど。これより弱いと、できる道はほぼ同じまま探すマスが倍に増え、
     // 強いと既にある道（低いコストで通れる）に合流しにくくなる。
-    const hfn = (k: number) => { const kx = k % TW, ky = (k - kx) / TW; const dx = kx - tcx, dy = ky - tcy; return Math.sqrt(dx * dx + dy * dy); };
-    g[s] = 0; from[s] = -1; seen[s] = open; heap.push(s, hfn(s));
+    const hfn = (x: number, y: number) => { const dx = x - tcx, dy = y - tcy; return Math.sqrt(dx * dx + dy * dy); };
+    g[s] = 0; from[s] = -1; seen[s] = open; heap.push(s, hfn(s % TW, Math.floor(s / TW)));
     while (heap.size) {
       const c = heap.pop();
       if (c === t) break;
       if (seen[c] === shut) continue;
       seen[c] = shut;
       const cx = c % TW, cy = (c - cx) / TW;
+      // 桂馬でも二マスまでしか進まないので、端から離れた所ではどの向きも範囲内。
+      const border = cx < 3 || cy < 3 || cx >= TW - 3 || cy >= TH - 3;
+      const base = g[c], here = cost[c];
       for (let j = 0; j < 16; j++) {
-        const nx = cx + ROAD_DX[j], ny = cy + ROAD_DY[j];
-        if (nx < 1 || ny < 1 || nx >= TW - 1 || ny >= TH - 1) continue;
-        const k = nx + ny * TW;
+        if (border) {
+          const x = cx + ROAD_DX[j], y = cy + ROAD_DY[j];
+          if (x < 1 || y < 1 || x >= TW - 1 || y >= TH - 1) continue;
+        }
+        const k = c + ROAD_STEP[j];
         if (seen[k] === shut || cost[k] === Infinity) continue;
         // 桂馬の向きは、間のマスのコストも数える（水や崖の角を飛び越えないように）。
-        let mid = cost[k];
-        if (j >= 8) { const m = cx + ROAD_MX[j] + (cy + ROAD_MY[j]) * TW; mid = cost[m]; if (mid === Infinity) continue; }
-        const step = ROAD_LEN[j] * (cost[c] + cost[k] + mid * (j >= 8 ? 1 : 0)) / (j >= 8 ? 3 : 2) * (used[k] ? 0.45 : 1);
-        const ng = g[c] + step;
-        if (ng < gOf(k)) { g[k] = ng; from[k] = c; seen[k] = open; heap.push(k, ng + hfn(k)); }
+        const sum = here + cost[k];
+        const step = (j < 8 ? ROAD_LEN[j] * sum / 2 : ROAD_LEN[j] * (sum + cost[c + ROAD_MID[j]]) / 3) * (used[k] ? 0.45 : 1);
+        const ng = base + step;
+        if (ng < (seen[k] === open ? g[k] : Infinity)) {
+          g[k] = ng; from[k] = c; seen[k] = open;
+          heap.push(k, ng + hfn(cx + ROAD_DX[j], cy + ROAD_DY[j]));
+        }
       }
     }
     if (seen[t] < open && t !== s) return [{ x: sx, y: sy }, { x: tx, y: ty }];
@@ -2629,18 +2594,21 @@ export class World {
           this.ground[gx + gy * GRID_W] = s.kind === 'graveyard' || s.kind === 'knightgrave' ? G_GRAVE : s.kind === 'special' && b !== B_ASH ? (b === B_SWAMP ? G_SWAMP : G_GRAVE) : G_RUIN;
         }
     }
+    // マスの中心から道までの距離を測る範囲。半幅（古い街道は最大11、今の道は9）に丸め誤差の余裕を足す。
+    const first = (a: number, b: number, half: number) => Math.ceil((Math.min(a, b) - half - 1) / CELL - 0.5);
+    const last = (a: number, b: number, half: number) => Math.floor((Math.max(a, b) + half + 1) / CELL - 0.5);
     // 古い街道：草に埋もれかけて、筋の見える所と草に覆われた所が続く。森では草と木の根が深く覆い、見える所が少ない。
     // 今の道を後から塗るので、今の道が相乗りした所は今の道になる。
     for (const road of oldRoads) {
       for (let i = 0; i < road.length - 1; i++) {
         const a = road[i], b = road[i + 1];
-        const minx = Math.floor((Math.min(a.x, b.x) - 12) / CELL), maxx = Math.ceil((Math.max(a.x, b.x) + 12) / CELL);
-        const miny = Math.floor((Math.min(a.y, b.y) - 12) / CELL), maxy = Math.ceil((Math.max(a.y, b.y) + 12) / CELL);
+        const minx = first(a.x, b.x, 11), maxx = last(a.x, b.x, 11);
+        const miny = first(a.y, b.y, 11), maxy = last(a.y, b.y, 11);
         for (let gy = Math.max(0, miny); gy <= Math.min(GRID_H - 1, maxy); gy++)
           for (let gx = Math.max(0, minx); gx <= Math.min(GRID_W - 1, maxx); gx++) {
             const k = gx + gy * GRID_W, cur = this.ground[k];
             if (cur === G_VILLAGE || cur === G_GRAVE || cur === G_RUIN || cur === G_OLDROAD) continue;
-            const x = gx * CELL + 4, y = gy * CELL + 4;
+            const x = gx * CELL + CELL / 2, y = gy * CELL + CELL / 2;
             // 聖都の人の土地では、古い街道も今の人が通い、踏み固められた道のまま途切れない（§56）。
             if (this.holy && dist(x, y, this.holy.x, this.holy.y) < HOLY_WALL + HOLY_LAND_) {
               if (segDist(x, y, a.x, a.y, b.x, b.y) < 11) this.ground[k] = G_ROAD;
@@ -2657,16 +2625,14 @@ export class World {
     for (const road of roads) {
       for (let i = 0; i < road.length - 1; i++) {
         const a = road[i], b = road[i + 1];
-        const minx = Math.floor((Math.min(a.x, b.x) - 16) / CELL), maxx = Math.ceil((Math.max(a.x, b.x) + 16) / CELL);
-        const miny = Math.floor((Math.min(a.y, b.y) - 16) / CELL), maxy = Math.ceil((Math.max(a.y, b.y) + 16) / CELL);
+        const minx = first(a.x, b.x, 9), maxx = last(a.x, b.x, 9);
+        const miny = first(a.y, b.y, 9), maxy = last(a.y, b.y, 9);
         for (let gy = Math.max(0, miny); gy <= Math.min(GRID_H - 1, maxy); gy++)
           for (let gx = Math.max(0, minx); gx <= Math.min(GRID_W - 1, maxx); gx++) {
-            const x = gx * CELL + 4, y = gy * CELL + 4;
-            if (segDist(x, y, a.x, a.y, b.x, b.y) < 9) {
-              const k = gx + gy * GRID_W;
-              const cur = this.ground[k];
-              if (cur !== G_VILLAGE && cur !== G_GRAVE && cur !== G_RUIN) this.ground[k] = G_ROAD;
-            }
+            const x = gx * CELL + CELL / 2, y = gy * CELL + CELL / 2;
+            const k = gx + gy * GRID_W, cur = this.ground[k];
+            if (cur === G_ROAD || cur === G_VILLAGE || cur === G_GRAVE || cur === G_RUIN) continue;
+            if (segDist(x, y, a.x, a.y, b.x, b.y) < 9) this.ground[k] = G_ROAD;
           }
       }
     }

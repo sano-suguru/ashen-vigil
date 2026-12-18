@@ -10,8 +10,9 @@ import { Rng } from '../core/rng';
 import { dist } from '../core/math';
 import { FIELD_R, CELL } from './constants';
 import { BUILD_DEFS, bodyBox, lotOf, turnedHalf, isRemnant } from './buildings';
+import { buildCost } from './village';
 import { MALE_NAMES, FEMALE_NAMES } from './lines';
-import { ringR } from './ring';
+import { ringR, ringSegs, segAt, isOpenSeg, isGateSeg } from './ring';
 import { blockedGround } from './village';
 import { G_ROAD, G_BRIDGE, G_FORD, CACHE_LEAN } from '../world/world';
 
@@ -69,17 +70,13 @@ export function layFallenTown(g: Game, s: Settlement): void {
   // 群れの来た側：疫病の出どころの向き。古い町の壁はその側で破られた。
   const breach = origin ? Math.atan2(origin.y - s.y, origin.x - s.x) : rng.range(0, Math.PI * 2);
   const R0 = ringR(s) + RING_GAP;
-  // 破られた古い町の壁：群れの来た側に、破れ目を挟んで二、三片。
-  for (const off of [-0.55, -0.32, 0.34]) {
-    const a = breach + off, r = FIELD_R - 48;
-    place(g, rng, s, 'wallstub', s.x + Math.cos(a) * r, s.y + Math.sin(a) * r, a + Math.PI / 2, 10, off < 0 ? 0 : 1);
-  }
+  layWall(g, s, breach);
   // 破れ目から聖堂へ逃げる途中で倒れた荷車。
   for (const off of [-0.25, 0.18]) {
     const a = breach + off, r = (R0 + FIELD_R) / 2;
     place(g, rng, s, 'wreckcart', s.x + Math.cos(a) * r, s.y + Math.sin(a) * r, a, 20);
   }
-  // 壁の内の囲いで死んだ家畜：破れ目の側の、壁寄りに。
+  // 町の囲いで死んだ家畜：破れ目の側の田畑に。
   for (let i = 0, n = 0; i < 8 && n < 3; i++) {
     const a = breach + rng.range(-1, 1), r = FIELD_R - 80 + rng.range(-30, 30);
     if (place(g, rng, s, 'deadstock', s.x + Math.cos(a) * r, s.y + Math.sin(a) * r, rng.range(0, Math.PI * 2), 24, n % 2)) n++;
@@ -113,6 +110,67 @@ export function layFallenTown(g: Game, s: Settlement): void {
   // 昨夜の群れに踏み荒らされた畑（踏み跡は次の日の終わりまで残る。§41）。
   for (const b of g.bOf(s)) if (b.type === 'farm') b.trampledDay = g.clock.day;
   g.navDirty = true;
+}
+
+/** 破れ目の区画から見た、壁の残りの立つ区画（破れ目の片側に二片、もう片側に一片）。 */
+const WALL_SEGS = [-2, -1, 1];
+
+/**
+ * 破られた古い町の壁：村が最初に囲う輪の線の上に、群れの来た側の破れ目を挟んで置く（§55「古い壁に寄り添う村」）。
+ * 壁のある区画には柵を立てず、破れ目だけを柵でふさぐ。破れ目が門の向きにかかれば、破れ目を門の区画にする。
+ */
+export function layWall(g: Game, s: Settlement, breach: number): void {
+  const lv = 0, n = ringSegs(s, lv);
+  let c = segAt(s, breach, lv);
+  const near = [...WALL_SEGS, 0].map((k) => (c + k + n) % n);
+  const gate = near.find((i) => isGateSeg(s, i, lv));
+  if (gate != null) c = gate;
+  for (const k of WALL_SEGS) {
+    const i = (c + k + n) % n;
+    if (isOpenSeg(s, i, lv) || isGateSeg(s, i, lv)) continue;
+    const p = g.ringPos(s, i, lv);
+    if (!wallFits(g, s, p.x, p.y, p.rot)) continue;
+    const b = g.addBuilding(s, 'wallstub', p.x, p.y, p.rot, true, undefined, k < 0 ? 0 : 1);
+    b.left = { ...BUILD_DEFS.wallstub.salvage };
+    b.builtDay = g.clock.day;
+    b.ring = i;
+    b.ringLv = lv;
+  }
+}
+
+/** 壁の残りを輪の線の上の (x, y) に置けるか（道・水・ほかの建物にかからない。隣の壁の残りとは重なってよい）。 */
+function wallFits(g: Game, s: Settlement, x: number, y: number, rot: number): boolean {
+  const { w, d } = lotOf('wallstub');
+  const { hw, hd } = turnedHalf(w, d, rot);
+  if (blockedGround(g, x, y, hw * 2, hd * 2)) return false;
+  for (let dy = -hd; dy <= hd; dy += CELL)
+    for (let dx = -hw; dx <= hw; dx += CELL) {
+      const gr = g.world.groundAt(x + dx, y + dy);
+      if (gr === G_ROAD || gr === G_BRIDGE || gr === G_FORD) return false;
+    }
+  return !g.bOf(s).some((b) => {
+    if (b.type === 'wallstub') return false;
+    const o = turnedHalf(b.w, b.d, b.rot);
+    return Math.abs(b.x - x) < o.hw + hw + GAP && Math.abs(b.y - y) < o.hd + hd + GAP;
+  });
+}
+
+/**
+ * 住民が町の壁の残りを崩してよいか：資材を待っている建てかけの物に、石が足りない時だけ（§55）。
+ * ふだんは、後で背にする壁として残す。
+ */
+export function stoneShort(g: Game, s: Settlement): boolean {
+  return g.bOf(s).some((b) => b.progress < 1 && !b.supplied && !b.upgrade && (buildCost(g, s, b.type).stone ?? 0) > s.stock.stone);
+}
+
+/** 住民がいま片付けてよい跡か（町の壁の残りは、石が足りない時だけ）。 */
+export function clearable(g: Game, s: Settlement, b: Building, short = stoneShort(g, s)): boolean {
+  return isRemnant(b.type) && (b.type !== 'wallstub' || short);
+}
+
+/** 夜明け：破られて崩れ切った町の壁の残りを取り払う。戻らないので、その区画は柵でふさぐことになる（§55）。 */
+export function onDawn(g: Game): void {
+  for (const b of g.buildings.filter((o) => o.type === 'wallstub' && o.broken)) g.removeBuilding(b);
 }
 
 /** 昨夜倒れた町の人の数（墓地を広げたくなる数より少なく。最初の昼に弔い切れる数）。 */
@@ -200,7 +258,8 @@ const CLEAR_WORK = 60;
  */
 export function abstractClear(g: Game, s: Settlement, hands: number, dt: number): void {
   if (hands <= 0) return;
-  const rs = remnantsOf(g, s);
+  const short = stoneShort(g, s);
+  const rs = remnantsOf(g, s).filter((b) => clearable(g, s, b, short));
   if (!rs.length) { s.clearWork = undefined; return; }
   s.clearWork = (s.clearWork ?? 0) + hands * dt;
   if (s.clearWork < CLEAR_WORK) return;

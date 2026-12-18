@@ -406,6 +406,9 @@ const BAKE_HURRY_MS = 8;
  * 夜明けの光が変わる間に、画面全体で同時に溶けて替わるように、明るさの移りより短くしない。
  */
 export const SNOW_FADE_MS = 2500;
+/** 時が流れる間の溶かす長さと、物の画像を待つ長さの上限（ms）。一日がおよそ 1 秒で過ぎるので、夜明けの間に替え終えるよう短くする。 */
+export const SNOW_FADE_QUICK_MS = 400;
+const SNOW_OBJECTS_WAIT_QUICK_MS = 300;
 /** 雪の段の替わり目を待つ間に、新しい地面のテクスチャを WebGL へ渡す、1 フレームのチャンクの数。 */
 const PRIME_PER_FRAME = 2;
 /** 地面の新しいテクスチャが揃ってから、物の新しい段の画像が揃うのを待つ長さの上限（ms）。 */
@@ -952,8 +955,9 @@ export class Ground {
   /**
    * 雪の段が替わった後の、前の段のテクスチャから新しい段のテクスチャへの替わり目（なければ null）。from は前のテクスチャの段、old はその雪。
    * fade は溶かし始めた時刻（見えているチャンクの新しいテクスチャが揃うまでは NaN で、前のテクスチャを描いておく）。
+   * quick は時が流れる間に始めた替わり目、ms は溶かす長さ、wait は物の画像を待つ長さの上限（quick なら短い）。
    */
-  private swap: { from: number; old: GroundSnow; fade: number } | null = null;
+  private swap: { from: number; old: GroundSnow; fade: number; quick: boolean; ms: number; wait: number } | null = null;
   /** 替わり目を終えて新しいテクスチャを描き始めた回数（チャンクの番号は変えずにテクスチャを入れ替えるので、キャッシュした地面の画像のキーに入れる）。 */
   private swaps = 0;
   /** 替わり目に、物に重ねる新しい段の画像の濃さ（draw で決める）。 */
@@ -1088,10 +1092,13 @@ export class Ground {
    * 地面の雪を決める。深さの段が変わったら、どのチャンクも焼き直しを待つ。段は一日に一度しか変わらないので、焼き直しは夜明けごとに一度で済む。
    * 段の替わり目は、焼いたチャンクから順に替えるとチャンクの境目がまっすぐな線で見えるので、見えているチャンクの新しいテクスチャが揃うまで前のテクスチャを描き、
    * 揃ったら画面全体を同時に溶かして替える（SNOW_FADE_MS）。
-   * instant（時が流れる間）は、段が見えているチャンクを焼き直すより速く替わるので、替わり目を待たず、焼けたチャンクから替える。
+   * quick（時が流れる間）は、見えているチャンクを焼き直すより速く段が替わることがある。替わり目の間に段がまた替わっても、
+   * 焼いた新しいテクスチャを捨てずに待っている段へ溶かし終え、その後で今の段へ進む（間の段は飛ばす。呼ぶ側が毎フレーム今の段を渡す）。
+   * 捨てて焼き直すと、段が替わり続ける間はいつまでも揃わない。溶かす長さも短くする。
    */
-  setSnow(step: number, warm: readonly Warm[], shade: readonly Shade[] = [], instant = false): void {
+  setSnow(step: number, warm: readonly Warm[], shade: readonly Shade[] = [], quick = false, complete = false): void {
     const was = this.snow;
+    if (quick && this.swap && was.step !== step) return;
     if (was.step === step && (step === 0 || (sameWarm(was.warm, warm) && sameShade(was.shade, shade)))) return;
     this.snow = { step, warm: warm.slice(), shade: shade.slice() };
     if (was.step !== step) {
@@ -1099,11 +1106,12 @@ export class Ground {
       // 新しいテクスチャが揃うのを待つ間なら、前のテクスチャのまま待ち続ける（焼いた新しいテクスチャは古くなったので、焼き直して置き換える）。
       // 溶かしている途中で終えた時、新しいテクスチャのなかったチャンクは、二つ前の段のテクスチャのまま残るので、前の段（いま溶かしていた先）の雪で焼き直す。
       let behind: Chunk[] = [];
-      if (this.swap && (instant || this.swap.fade === this.swap.fade)) {
-        if (!instant) behind = [...this.chunks.values()].filter((e) => !e.n);
-        this.endSwap(this.swap.fade === this.swap.fade);
+      if (this.swap && this.swap.fade === this.swap.fade) {
+        behind = [...this.chunks.values()].filter((e) => !e.n);
+        this.endSwap();
       }
-      if (this.chunks.size && !instant) this.swap ??= { from: was.step, old: was, fade: NaN };
+      // 撮影は描画を省いた日も指定した積雪を反映する。見える地面をそのフレームで焼き終えるので、前の段からの補間は不要。
+      if (this.chunks.size && !(import.meta.env?.DEV && complete)) this.swap ??= { from: was.step, old: was, fade: NaN, quick, ms: quick ? SNOW_FADE_QUICK_MS : SNOW_FADE_MS, wait: quick ? SNOW_OBJECTS_WAIT_QUICK_MS : SNOW_OBJECTS_WAIT_MS };
       for (const e of this.chunks.values()) {
         e.stale = true;
         if (this.post) e.n?.dispose(this.post.gl);
@@ -1233,7 +1241,8 @@ export class Ground {
       for (let cx = cx0; cx <= cx1; cx++) {
         const e = this.chunks.get(cx + cy * this.cols);
         // 溶かし始めた後は、前の段のテクスチャを焼き直さず、新しい段のテクスチャだけを焼く（溶かし終える時に替わる）。
-        if (e) { e.stale = true; if (this.holding) e.redo = true; }
+        // 時が流れる間は待つ間も同じにする：世界はすぐに変わり続けるので、前の段と新しい段の二つを焼き直していると、いつまでも揃わない。
+        if (e) { e.stale = true; if (this.holding && !this.swap!.quick) e.redo = true; }
         // 焼きかけのチャンクは、焼き始めた時の世界の様子で焼いているので、初めから焼き直す。
         if (this.job && this.job.cx === cx && this.job.cy === cy) this.job = null;
       }
@@ -1456,10 +1465,10 @@ export class Ground {
       if (sw.fade !== sw.fade && !stale.length) {
         if (this.readyAt !== this.readyAt) this.readyAt = now;
         // 物の新しい段の画像も揃ってから、地面と物を一緒に溶かし始める。
-        if (!this.objectsPending || now - this.readyAt >= SNOW_OBJECTS_WAIT_MS) sw.fade = now;
+        if (!this.objectsPending || now - this.readyAt >= sw.wait) sw.fade = now;
       } else if (sw.fade !== sw.fade) this.readyAt = NaN;
       if (sw.fade === sw.fade) {
-        fade = Math.max(0, (now - sw.fade) / SNOW_FADE_MS);
+        fade = Math.max(0, (now - sw.fade) / sw.ms);
         // 見えているチャンクがまだ焼き直しを待っていれば、焼けるまで終えない（終えると、そのチャンクだけ前の段のテクスチャで残る）。
         if (fade >= 1 && !stale.length) { this.endSwap(); fade = 0; }
         else fade = Math.min(1, Math.max(fade, 1e-3));

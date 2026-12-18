@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import * as Watch from './watch';
 import * as Hedge from './hedge';
-import type { Building, BuildingType } from './types';
+import type { Building, BuildingType, Resource } from './types';
 import { BUILD_DEFS, lotOf, isWall as isWall_, isLine as isLine_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_, DOOR_OUT as DOOR_OUT_, bodyRect, isRemnant } from './buildings';
 import { clearAll } from './fallen';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
@@ -144,7 +144,7 @@ export function ringComplete(g: Game, s: Settlement, stone = false, lv = ringLv(
   for (const b of g.bOf(s)) {
     const i = at(b);
     if (i == null || i >= n || done[i] || b.progress < 1) continue;
-    if (stone && b.type !== 'stonewall' && b.type !== 'stonewall_gate') continue;
+    if (stone && !stoneLine(b.type)) continue;
     done[i] = 1;
     if (--left === 0) return true;
   }
@@ -158,11 +158,16 @@ export function ringComplete(g: Game, s: Settlement, stone = false, lv = ringLv(
 function wallIndex(s: Settlement, lv: number): (b: Building) => number | null {
   const shared = lv === s.ringGrow ? reverse(sharedSegs(s, ringLv(s), lv)) : null;
   return (b) => {
-    if (b.ring == null || !isWall(b.type)) return null;
+    if (b.ring == null || !(isWall(b.type) || (b.type === 'wallstub' && !b.broken))) return null;
     const blv = wallLv(b, s);
     if (blv === lv) return b.ring;
     return shared && blv === ringLv(s) ? shared.get(b.ring) ?? null : null;
   };
+}
+
+/** 石の線か（石壁と、町の壁の残り。石壁に建て替えない）。 */
+function stoneLine(t: BuildingType): boolean {
+  return t === 'stonewall' || t === 'stonewall_gate' || t === 'wallstub';
 }
 
 /** 対応を逆向きに（from の番号 → to の番号）。 */
@@ -595,9 +600,9 @@ function nearestOfType(g: Game, s: Settlement, t: BuildingType, x: number, y: nu
   return p;
 }
 
-/** 輪のうち、まだ何もない（あるいは柵のままの）区画を、脅威の方角から順に。
+/** 輪の空き区画を探す。first は有無の確認用。実際に立てる時は best で脅威の方角を優先する。
  * 柵は広げている最中の輪へ、石壁はいまの輪へ（広げている間は建て替えない）。 */
-function nextRingIndex(g: Game, st: Settlement, stone: boolean): number | null {
+function nextRingIndex(g: Game, st: Settlement, stone: boolean, pick: 'first' | 'best'): number | null {
   if (stone && st.ringGrow != null) return null;
   const lv = stone ? ringLv(st) : st.ringGrow ?? ringLv(st);
   const n = ringSegs(st, lv);
@@ -608,13 +613,15 @@ function nextRingIndex(g: Game, st: Settlement, stone: boolean): number | null {
   for (const b of g.bOf(st)) {
     const i = at(b);
     if (i == null || i >= n) continue;
-    if (!stone || b.type === 'stonewall' || b.type === 'stonewall_gate') filled[i] = 1;
+    if (!stone || stoneLine(b.type)) filled[i] = 1;
   }
   const open: number[] = [];
   for (let i = 0; i < n; i++) {
     if (filled[i]) continue;
     // 広げている輪の区画に畑がかかっていれば、その畑を取り払うまで立てない。
     if (!stone && lv === st.ringGrow && farmOnLine(g, st, i, lv)) continue;
+    // 建てられる区画があるかだけを調べる時は、脅威の方角で優先順位を決める必要がない。
+    if (pick === 'first') return i;
     open.push(i);
   }
   // 空いた区画がなければ、脅威の方角は見なくてよい（輪が閉じているかを問うだけの呼び出しが多い）。
@@ -664,9 +671,9 @@ export function buildBlocker(g: Game, s: Settlement, type: BuildingType): string
   if (type === 'stonewall') {
     if (!g.bOf(s).some((b) => b.type === 'storehouse' && b.progress >= 1)) return '倉庫が要る';
     if (!ringComplete(g, s)) return '柵の輪がまだ閉じていない';
-    if (nextRingIndex(g, s, true) == null) return 'もう建て替える柵がない';
+    if (nextRingIndex(g, s, true, 'first') == null) return 'もう建て替える柵がない';
   }
-  if (type === 'palisade' && nextRingIndex(g, s, false) == null) {
+  if (type === 'palisade' && nextRingIndex(g, s, false, 'first') == null) {
     return s.ringGrow != null && !ringComplete(g, s, false, s.ringGrow) ? '柵の線にかかる畑の刈り入れを待っている' : '柵の輪はもう閉じている';
   }
   if (type === 'smithy') {
@@ -734,7 +741,7 @@ function findSiteSpot(g: Game, st: Settlement, s: Site): { x: number; y: number 
   // 候補はどれも場所の中心から s.r * 1.4 以内なので、畑の範囲に届きうる物と畑だけを先に選んでおく（世界中を毎回なめない）。
   const reach = s.r * 1.4 + 1;
   const sp = siteProps(g, s, reach);
-  const farms = g.buildings.filter((b) => b.type === 'farm' && Math.abs(b.x - s.x) < reach + def.w + 10 && Math.abs(b.y - s.y) < reach + def.d + 20);
+  const farms = g.farms().filter((b) => Math.abs(b.x - s.x) < reach + def.w + 10 && Math.abs(b.y - s.y) < reach + def.d + 20);
   // 自分の集落の建物だけでなく、ほかの集落の建物（住み直した集落の聖堂や墓地など）にも重ねない。
   const own = g.buildings.filter((b) => { if (isWall(b.type)) return false; const { hw, hd } = turnedHalf(b.w, b.d, b.rot); return Math.abs(b.x - s.x) < reach + hw + def.w / 2 + 10 && Math.abs(b.y - s.y) < reach + hd + (def.d + 12) / 2 + 10; });
   // 軽いチェックから先に行う（どれか一つでも当たれば、その候補は使えない）。
@@ -759,7 +766,7 @@ function planSiteFarm(g: Game, st: Settlement): Building | null {
     // 人が住み直した廃村は、その集落の土地。
     if (g.settlements.some((o) => !o.fallen && o !== st && dist(o.x, o.y, s.x, s.y) < RING_R + s.r)) continue;
     if (dist(st.x, st.y, s.x, s.y) < RING_R + s.r) continue;
-    const here = g.buildings.filter((b) => b.type === 'farm' && Math.hypot(b.x - s.x, b.y - s.y) < s.r * 1.4 + 40).length;
+    const here = g.farms().filter((b) => Math.hypot(b.x - s.x, b.y - s.y) < s.r * 1.4 + 40).length;
     if (here >= 2) continue;
     const spot = findSiteSpot(g, st, s);
     if (spot) return g.addBuilding(st, 'farm', spot.x, spot.y, 0, false);
@@ -776,7 +783,7 @@ export function towerRot(s: Settlement, x: number, y: number): number {
 export function plan(g: Game, s: Settlement, type: BuildingType): Building | null {
   if (type === 'palisade' || type === 'stonewall') {
     const stone = type === 'stonewall';
-    const i = nextRingIndex(g, s, stone);
+    const i = nextRingIndex(g, s, stone, 'best');
     if (i == null) return null;
     const lv = stone ? ringLv(s) : s.ringGrow ?? ringLv(s);
     const p = g.ringPos(s, i, lv);
@@ -955,9 +962,10 @@ export function growRing(g: Game, s: Settlement): void {
     const keep = reverse(sharedSegs(s, lv, next));
     const annex = lineOf(s, next).filter((_, i) => ![...keep.values()].includes(i));
     for (const b of g.bOf(s)) {
-      if (!isWall(b.type) || b.ring == null || wallLv(b, s) !== lv) continue;
+      if (!(isWall(b.type) || b.type === 'wallstub') || b.ring == null || wallLv(b, s) !== lv) continue;
       const to = keep.get(b.ring);
       if (to != null) { b.ringLv = next; b.ring = to; continue; }
+      if (b.type === 'wallstub') { clearAll(g, s, b); continue; }
       const c = BUILD_DEFS[b.type].cost;
       if (b.progress >= 1) { s.stock.wood += Math.floor((c.wood ?? 0) / 2); s.stock.stone += Math.floor((c.stone ?? 0) / 2); }
       g.removeBuilding(b);
@@ -983,8 +991,10 @@ export function growRing(g: Game, s: Settlement): void {
     const next = s.ringRadii.length - 1;
     markOpenSegs(g, s, next);
     const keep = sharedSegs(s, lv, next);
-    // 門の区画には柵を立てない所がない（門の立たない側ができない）。
-    let ok = !s.openSegs![next]?.some((i) => isGateSeg(s, i, next));
+    // 門の区画には柵を立てない所がない（門の立たない側ができない）。町の壁の残りの区画は動かさない（壁を背にしたまま。§55）。
+    const kept = new Set(keep.values());
+    let ok = !s.openSegs![next]?.some((i) => isGateSeg(s, i, next))
+      && !g.bOf(s).some((b) => b.type === 'wallstub' && !b.broken && b.ring != null && wallLv(b, s) === lv && !kept.has(b.ring));
     for (let i = 0; i < ringSegs(s, next) && ok; i++) {
       if (keep.has(i) || isOpenSeg(s, i, next)) continue; // 今の柵の立つ所は、もう確かめてある。深い水・崖の上には立てない
       const p = g.ringPos(s, i, next);
@@ -1034,7 +1044,7 @@ function markLineFarms(g: Game, s: Settlement): void {
   let marked = 0;
   // 新しい柵の線にかかる落ちた町の跡は、焼け残りを蔵へ移して取り払う（§55。片付け切っていなくても柵を通す）。
   for (const b of g.bOf(s)) {
-    if (!isRemnant(b.type)) continue;
+    if (!isRemnant(b.type) || (b.type === 'wallstub' && b.ring != null)) continue; // 輪の線の上の町の壁は、線の一部
     let on = false;
     for (let i = 0; i < ringSegs(s, lv) && !on; i++) on = farmOnSeg(g, s, b, i, lv);
     if (on) clearAll(g, s, b);
@@ -1081,20 +1091,26 @@ export type Wish = { t: BuildingType | 'sitefarm' | 'smithyup' | 'housefire' | '
 export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]; fences: Building[] } {
   const alive = g.rOf(s).length;
   const houses = housingCapacity(g, s);
-  const farms = own.filter((b) => b.type === 'farm' && !b.evict).length;
-  const evicted = own.some((b) => b.type === 'farm' && b.evict);
-  // 今の輪に接した見張り台だけを数える（輪を広げたら、新しい輪に接して建て直す。§36）。
-  const towers = own.filter((b) => b.type === 'watchtower' && onRing(s, b)).length;
-  // 柵の際の篝火だけを数える（家々の間に足した篝火は、輪の段の数に入れない）。
-  const braziers = own.filter((b) => b.type === 'brazier' && !b.amongHouses).length;
-  const store = own.some((b) => b.type === 'storehouse');
+  let farms = 0, towers = 0, braziers = 0, housefires = 0, plots = 0, graves = 0;
+  let evicted = false, store = false;
+  for (const b of own) {
+    switch (b.type) {
+      case 'farm': if (b.evict) evicted = true; else farms++; break;
+      // 輪を広げたら、新しい輪に接して建て直す（§36）。
+      case 'watchtower': if (onRing(s, b)) towers++; break;
+      // 家々の間の篝火は柵の際の数に入れない。
+      case 'brazier': if (b.amongHouses) housefires++; else braziers++; break;
+      case 'storehouse': store = true; break;
+      case 'graveplot': plots++; graves += b.graves?.length ?? 0; break;
+    }
+  }
   const ring = ringComplete(g, s);
   const wants: Wish[] = [];
   const want = (t: Wish['t'], why: string) => wants.push({ t, why });
   // 岸が凍り始めたら、水の側に付け柵を立てる。全部が凍るまでに立て切らなければ、その冬は破れ目が残るので、建てたい物の先頭に（設計書 §55）。
   if (wantsIceFence(g, s, own)) want('icefence', '凍り始めた川の側に付け柵を立てる');
   // 鍛冶場は、打つ鉄が蓄えにあれば建てる。騎士のいる集落は、騎士の武具を打つので鉄がなくても建てる（騎士が鉄を取りに行く）。
-  const npcSmith = knightGears(g, s).length > 0;
+  const smithy = smithyOf(g, s);
   // 柵の線にかかる畑の代わりは、取り払う前に外へ作っておく。
   // 畑の数は食べる量を賄えるだけ：取れ高の低い土地では、その分だけ広げる（人の数だけで決めると、痩せた土地の村が飢え続ける）。
   const farmNeed = Math.ceil(alive / (3 * Math.min(1, workMul(g, s, 'farm'))));
@@ -1105,34 +1121,35 @@ export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]
   const fences = ring ? stepFences(s, own) : [];
   if (fences.length && own.filter((b) => b.type === 'fencestep').length < STEP_CAP[ringTier(s)]) want('step', '叩かれた柵の内側から突けるように');
   // 柵は、夜に見張りと夜番を立てて守れる人数になってから立て始める。一度立て始めた柵は、人が減っても立て続ける。
-  if (nextRingIndex(g, s, false) != null && enclosing(g, s)) want('palisade', own.some((b) => isWall(b.type)) ? '柵の輪を閉じる・広げる' : '村を柵で囲う');
+  // 閉じた輪に空きはない。広げている時だけ、次の輪に空きがあるか調べる。
+  if ((!ring || s.ringGrow != null) && enclosing(g, s) && nextRingIndex(g, s, false, 'first') != null) want('palisade', own.some((b) => isWall(b.type)) ? '柵の輪を閉じる・広げる' : '村を柵で囲う');
   if (farms < farmNeed) want('farm', '食べる分の畑が足りない');
   // 浄化した場所に畑を広げる（柵の外。夜に荒らされることがある）。
-  if (g.world.sites.some((o) => o.purified) && s.stock.wood >= 14) want('sitefarm', '浄めた土地に畑を広げる');
+  if (s.stock.wood >= 14 && g.world.sites.some((o) => o.purified)) want('sitefarm', '浄めた土地に畑を広げる');
   if (houses < alive + 2 && s.stock.food > alive * 3) want('house', '食料に余裕があり、子を迎える家を建てる');
   if (braziers < 2) want('brazier', '夜の灯りが足りない');
   // 死霊に人を奪われた集落は、家々の間に篝火を足す（灯りが死霊を弱らせる。設計書 §36）。
-  const housefires = own.filter((b) => b.type === 'brazier' && b.amongHouses).length;
   if (housefires < Math.min(HOUSEFIRE_MAX, s.wraithDead ?? 0)) want('housefire', '死霊に人を奪われ、家々の間に灯りを足す');
   // 柵で囲わない村は、家の菜園の側に垣をめぐらす（屍者は越えられず、長い槍だけが越えて届く。設計書 §55）。
   if (Hedge.hedging(g, s) && Hedge.hedgeless(own).length) want('hedge', '家の菜園の側に垣をめぐらす');
   if (!store && alive >= 5) want('storehouse', '蓄えを置く倉庫がない');
-  if ((npcSmith || s.stock.iron > 0) && store && alive >= 6 && !smithyOf(g, s)) want('smithy', '鉄を打つ鍛冶場がない');
+  if (!smithy && store && alive >= 6 && (s.stock.iron > 0 || knightGears(g, s).length)) want('smithy', '鉄を打つ鍛冶場がない');
   // 鉄掘りの野営地は鍛冶場を早く建てる。石切りの里は石壁を急ぐ。
-  if (s.kind === 'ironcamp' && alive >= 4 && !smithyOf(g, s)) want('smithy', '鉄を打つ鍛冶場がない');
-  if (s.kind === 'stonefort' && ring && nextRingIndex(g, s, true) != null) want('stonewall', '柵を石で築き直す');
+  if (s.kind === 'ironcamp' && alive >= 4 && !smithy) want('smithy', '鉄を打つ鍛冶場がない');
+  // 石壁が建てかけなら石の輪は未完成でも、その区画はもう建て替えの候補にならない。
+  const stone = ring && ringComplete(g, s, true);
+  const replace = ring && !stone && (store || s.kind === 'stonefort') && nextRingIndex(g, s, true, 'first') != null;
+  if (s.kind === 'stonefort' && replace) want('stonewall', '柵を石で築き直す');
   // 見張り台と篝火の数は、柵の輪の広さに合わせる（小さな輪に並べると住まいの場所がなくなる）。
   const lvNow = ringTier(s);
   if (ring && towers < Math.min(2, lvNow + 1)) want('watchtower', '高い所から見張る');
   if (houses < alive + 2) want('house', '空き家を用意しておく');
   if (braziers < [2, 3, 5][lvNow] && ring) want('brazier', '柵の際の灯りを足す');
-  if (store && ring && nextRingIndex(g, s, true) != null) want('stonewall', '柵を石で築き直す');
-  if (ringComplete(g, s, true) && towers < [1, 3, 4][lvNow]) want('watchtower', '石壁の見張りを増やす');
-  if (smithyOf(g, s)) want('smithyup', '蓄えの鉄で、鍛冶場を増築する');
+  if (store && replace) want('stonewall', '柵を石で築き直す');
+  if (stone && towers < [1, 3, 4][lvNow]) want('watchtower', '石壁の見張りを増やす');
+  if (smithy) want('smithyup', '蓄えの鉄で、鍛冶場を増築する');
   // 墓地が埋まりかけたら広げる（設計書 §19）。
-  const plots = own.filter((b) => b.type === 'graveplot');
-  const graves = plots.reduce((n, b) => n + (b.graves?.length ?? 0), 0);
-  if (plots.length && graves >= plots.length * 6 - 1 && plots.length < 4) wants.splice(Math.min(2, wants.length), 0, { t: 'graveplot', why: '墓地が埋まりかけている' });
+  if (plots && graves >= plots * 6 - 1 && plots < 4) wants.splice(Math.min(2, wants.length), 0, { t: 'graveplot', why: '墓地が埋まりかけている' });
   return { wants, fences };
 }
 
@@ -1145,9 +1162,10 @@ export function failKey(g: Game, s: Settlement, own: Building[]): (t: Wish['t'])
   let siteState: string | null = null;
   const siteFarmState = () => {
     if (siteState != null) return siteState;
-    let farms = 0, farmId = -1;
-    for (const b of g.buildings) if (b.type === 'farm') { farms++; if (b.id > farmId) farmId = b.id; }
-    return (siteState = `${farms}:${farmId}:${g.world.sites.filter((o) => o.purified).map((o) => o.id).join(',')}:${g.settlements.length}:${g.settlements.filter((o) => o.fallen).length}`);
+    const farms = g.farms();
+    let farmId = -1;
+    for (const b of farms) if (b.id > farmId) farmId = b.id;
+    return (siteState = `${farms.length}:${farmId}:${g.world.sites.filter((o) => o.purified).map((o) => o.id).join(',')}:${g.settlements.length}:${g.settlements.filter((o) => o.fallen).length}`);
   };
   return (t) => `${s.id}:${t}:${ownState}${t === 'sitefarm' ? `:${siteFarmState()}` : ''}`;
 }
@@ -1174,7 +1192,7 @@ export function boardPlans(g: Game, s: Settlement): { doing: string[]; next: str
     const type: BuildingType = t === 'sitefarm' ? 'farm' : t === 'smithyup' ? 'smithy' : t === 'housefire' ? 'brazier' : t === 'step' ? 'fencestep' : t === 'icefence' ? 'palisade' : t;
     // 付け柵は柵の輪とは別に数える（輪が閉じていても立てる）。
     const seenKey = t === 'icefence' ? t : type;
-    if (seen.has(seenKey) || (t === 'smithyup' ? smithyBusy(g, s) : t !== 'icefence' && buildBlocker(g, s, type))) continue;
+    if (seen.has(seenKey) || (t === 'smithyup' ? smithyBusy(smithyOf(g, s)) : t !== 'icefence' && buildBlocker(g, s, type))) continue;
     // 今日は置き場所が見つからなかった物は出さない（大工も今日は探さない）。
     if (g.planFailDay === g.clock.day && g.planFail.get(keyOf(t)) === g.clock.day) continue;
     seen.add(seenKey);
@@ -1193,8 +1211,7 @@ export function boardPlans(g: Game, s: Settlement): { doing: string[]; next: str
 }
 
 /** 鍛冶場を増築できない（ない・建てている・壊れている・三段目）。 */
-function smithyBusy(g: Game, s: Settlement): boolean {
-  const sm = smithyOf(g, s);
+function smithyBusy(sm: Building | undefined): boolean {
   return !sm || sm.progress < 1 || sm.broken || !!sm.upgrade || (sm.tier ?? 1) >= 3;
 }
 
@@ -1217,10 +1234,10 @@ function stepAffordable(s: Settlement, own: Building[]): boolean {
  * いま鍛冶場を一段増築するか：蓄えの石と鉄が足りる時（足りなければ、騎士が廃村へ取りに行く。npc.ts の ironWanted）。
  * 鉄は、先に打つ物の分を残す：自分の集落では主人公が今の段で次に頼める物（どれを頼んでも払えるだけ）、騎士のいる集落では騎士が今の段で次に打つ物。
  */
-function upgradeReady(g: Game, s: Settlement): boolean {
-  if (smithyBusy(g, s)) return false;
+function upgradeReady(g: Game, s: Settlement, sm = smithyOf(g, s)): boolean {
+  if (!sm || smithyBusy(sm)) return false;
   if (heroForging(g, s)) return false;
-  const tier = smithyOf(g, s)!.tier ?? 1;
+  const tier = sm.tier ?? 1;
   const cost = SMITHY_UPGRADE[tier + 1];
   if (!cost) return false;
   // 主人公の分は、次にどれを頼んでも払えるだけ残す（運んで納めた鉄を、頼む前に増築で使わない）。
@@ -1240,11 +1257,16 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   tidySteps(g, s);
   Hedge.tidyHedges(g, s);
   const own = g.bOf(s);
-  // 壊れた・傷んだ建物の修理。
-  const damaged = own
-    .filter((b) => b.progress >= 1 && (b.broken || b.plug || b.hp < b.maxHp * 0.75) && b.maxHp < 9000)
-    .sort((a, b) => repairUrgency(b) - repairUrgency(a));
-  if (damaged.length) return damaged[0];
+  // 修理、資材のそろった建てかけ（増築を含む）、資材待ちを一度に探す。同じ優先度なら先に建てた物から。
+  let repair: Building | undefined, started: Building | undefined, waiting: Building | undefined;
+  for (const b of own) {
+    if (b.progress >= 1 && (b.broken || b.plug || b.hp < b.maxHp * 0.75) && b.maxHp < 9000 && !(b.broken && b.type === 'wallstub')) {
+      if (!repair || repairUrgency(b) > repairUrgency(repair)) repair = b;
+    }
+    if (b.progress < 1 && !waiting) waiting = b;
+    if (!started && (b.upgrade || (b.progress < 1 && (b.supplied || canAfford(g, s, b.type))))) started = b;
+  }
+  if (repair) return repair;
   // 付け柵は、岸だけが凍る数日のうちに立て切らないと間に合わないので、建てかけ・資材待ちの物より先に（設計書 §55）。
   // 建てかけの付け柵を続け、払えていない付け柵があるうちは次を計画しない（木材一つ分で二つ計画すると、払えない方が大工を止める）。
   if (g.world.riverMode === 'icing') {
@@ -1255,10 +1277,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
     if (going) return going;
     if (!unpaid && wantsIceFence(g, s, own) && canAfford(g, s, 'palisade')) return planIceFence(g, s, own);
   }
-  // すでに計画済みのもの（増築中の鍛冶場を含む）。
-  const started = own.find((b) => b.upgrade || (b.progress < 1 && (b.supplied || canAfford(g, s, b.type))));
   if (started) return started;
-  const waiting = own.find((b) => b.progress < 1);
   if (g.night) return null;
   if (waiting) return waiting;
   const { wants, fences } = wishes(g, s, own);
@@ -1308,7 +1327,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
     }
     if (t === 'smithyup') {
       const sm = smithyOf(g, s);
-      const cost = sm && upgradeReady(g, s) ? SMITHY_UPGRADE[(sm.tier ?? 1) + 1] : undefined;
+      const cost = sm && upgradeReady(g, s, sm) ? SMITHY_UPGRADE[(sm.tier ?? 1) + 1] : undefined;
       if (!sm || !cost) continue;
       const to = (sm.tier ?? 1) + 1;
       // 始めた時に払う（払う前に鉄を武具に使われて、払えない増築が残り、ほかを何も建てなくなるのを防ぐ）。
@@ -1330,14 +1349,19 @@ function repairUrgency(b: Building): number {
   let u = 1 - b.hp / b.maxHp;
   if (b.broken) u += 1;
   if (b.type === 'chapel') u += 1.5;
-  if (isWall(b.type)) u += 0.5;
+  if (isWall(b.type) || b.type === 'wallstub') u += 0.5;
   return u;
 }
 
-/** 修理に要る木材。 */
+/** 修理に払う資材（町の壁の残りは石で直す。ほかは木材）。 */
+export function repairRes(b: Building): Resource {
+  return b.type === 'wallstub' ? 'stone' : 'wood';
+}
+
+/** 修理に要る資材の数（repairRes）。 */
 export function repairCost(b: Building): number {
   const def = BUILD_DEFS[b.type];
-  const full = (def.cost.wood ?? 0) + (def.cost.stone ?? 0);
+  const full = (def.cost.wood ?? 0) + (def.cost.stone ?? 0) + (def.salvage?.stone ?? 0);
   return Math.max(1, Math.ceil(full * (1 - b.hp / b.maxHp) * 0.5));
 }
 
@@ -1357,9 +1381,9 @@ export function update(g: Game, dt: number): void {
     }
     break;
   }
-  const winter = seasonOf(g.cal, g.clock.day) === 3;
-  for (const b of g.buildings) {
-    if (b.type === 'farm' && b.progress >= 1 && !b.broken && !winter && b.growth! < 1 && !g.world.blightSpot(b.x, b.y)) {
+  if (seasonOf(g.cal, g.clock.day) === 3) return;
+  for (const b of g.farms()) {
+    if (b.progress >= 1 && !b.broken && b.growth! < 1 && !g.world.blightSpot(b.x, b.y)) {
       // 手入れされていなくても、ゆっくり育つ。
       b.growth = Math.min(1, b.growth! + dt / 1400);
     }
@@ -1427,9 +1451,9 @@ export function kindle(g: Game, b: Building): void {
 export function onDawn(g: Game): void {
   const winter = seasonOf(g.cal, g.clock.day) === 3;
   if (winter) {
-    for (const b of g.buildings) if (b.type === 'farm' && b.growth! > 0 && b.growth! < 1) b.growth = Math.max(0, b.growth! - 0.15);
+    for (const b of g.farms()) if (b.growth! > 0 && b.growth! < 1) b.growth = Math.max(0, b.growth! - 0.15);
     // 冬は実らないので、柵の線にかかる畑は刈り入れを待たずに取り払う。
-    for (const b of g.buildings.filter((o) => o.type === 'farm' && o.evict)) clearFarm(g, b, '冬が来たので、柵の線にかかる畑を取り払った。');
+    for (const b of g.farms().filter((o) => o.evict)) clearFarm(g, b, '冬が来たので、柵の線にかかる畑を取り払った。');
   }
 }
 
@@ -1481,7 +1505,7 @@ export function damageBuilding(g: Game, b: Building, amt: number): boolean {
     return true;
   }
   // 夜に外から叩かれている柵へ、夜番と見張りが寄る（設計書 §36）。
-  if (g.night && isWall(b.type)) (onStruck_ ??= Watch.onStruck)(g, b);
+  if (g.night && (isWall(b.type) || b.type === 'wallstub')) (onStruck_ ??= Watch.onStruck)(g, b);
   return false;
 }
 

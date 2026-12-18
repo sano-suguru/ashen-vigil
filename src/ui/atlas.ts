@@ -11,7 +11,7 @@ import { hash2 } from '../core/rng';
 export const PX = 32, D = 3;
 /** 世界全体のマスの数。 */
 export const FW = WORLD_W / PX, FH = WORLD_H / PX;
-/** 世界全体の地図のドットの数（576×288）。 */
+/** 世界全体の地図のドットの数。 */
 export const AW = FW * D, AH = FH * D;
 
 export type RGB = readonly [number, number, number];

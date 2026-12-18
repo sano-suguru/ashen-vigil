@@ -16,7 +16,7 @@ import * as Hero from './hero';
 import * as Funeral from './funeral';
 import * as Miasma from './miasma';
 import * as Residents from './residents';
-import { repairCost, afterHarvest, kindle } from './village';
+import { repairCost, repairRes, afterHarvest, kindle } from './village';
 import * as Events from './events';
 import * as Oath from './oath';
 import { tally } from './tally';
@@ -174,7 +174,8 @@ export function buildBlocker(g: Game, b: Building): string | null {
   }
   if (b.upgrade) return '増築は大工に任せる。';
   if (!b.broken && b.hp >= b.maxHp) return '傷んでいない。';
-  if (s.stock.wood < repairCost(b)) return '直す木材が足りない。';
+  if (b.broken && b.type === 'wallstub') return '崩れ切った壁は、もう積み直せない。';
+  if (s.stock[repairRes(b)] < repairCost(b)) return repairRes(b) === 'stone' ? '直す石が足りない。' : '直す木材が足りない。';
   return null;
 }
 
@@ -203,9 +204,9 @@ function finishBuild(g: Game, b: Building | undefined): void {
       first(g, r, 'build', `初めて、自分の手で${BUILD_DEFS[b.type].name}を建てた。`);
     }
   } else {
-    const c = repairCost(b);
-    if (s.stock.wood < c) return;
-    s.stock.wood -= c;
+    const c = repairCost(b), res = repairRes(b);
+    if (s.stock[res] < c) return;
+    s.stock[res] -= c;
     b.hp = Math.min(b.maxHp, b.hp + (b.maxHp / (work * 0.8)) * WORK_TIME.build * m * 1.5);
     if (b.hp >= b.maxHp && b.broken) { b.broken = false; g.navDirty = true; Keepsakes.patched(g, b); kindle(g, b); }
     // 急ごしらえで塞いだ破れ目は、直し切れば建て直した壁（継ぎはぎ）になる。

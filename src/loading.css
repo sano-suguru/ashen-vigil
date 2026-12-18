@@ -61,7 +61,8 @@ html, body { margin: 0; height: 100%; background: #0c0d0f; overflow: hidden; }
 
 /*
  * 育つ地図（src/ui/loadmap.ts）。窓（.loading-map。地図の 128×64 升目＝384×192 ドット）の下で、
- * 世界全体の地図の板（.loading-map-pan。192×96 升目）が動く。層は拍ごとに現れ（遅れは層ごとに JS が書く）、最後に灰に沈む。
+ * 世界全体の地図の板（.loading-map-pan）が動く。世界の升目の数（--fw・--fh）は、世界の大きさから JS が書く。
+ * 層は拍ごとに現れ（遅れは層ごとに JS が書く）、最後に灰に沈む。
  */
 .loading-map {
   position: relative; overflow: hidden;
@@ -70,8 +71,8 @@ html, body { margin: 0; height: 100%; background: #0c0d0f; overflow: hidden; }
 }
 .loading-map img { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
 .loading-map-pan {
-  position: absolute; left: 0; top: 0; width: 150%; height: 150%;
-  transform: translate(calc(var(--mx, 32) / 192 * -100%), calc(var(--my, 16) / 96 * -100%));
+  position: absolute; left: 0; top: 0; width: calc(var(--fw) / 128 * 100%); height: calc(var(--fh) / 64 * 100%);
+  transform: translate(calc(var(--mx) / var(--fw) * -100%), calc(var(--my) / var(--fh) * -100%));
   transition: transform 1.4s cubic-bezier(0.4, 0, 0.2, 1);
   will-change: transform;
 }

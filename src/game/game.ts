@@ -26,6 +26,7 @@ import { LOOK_COUNTS, type Job } from '../art/kinds';
 import { MALE_NAMES, FEMALE_NAMES } from './lines';
 import * as Kin from './kin';
 import * as Village from './village';
+import * as Fallen from './fallen';
 import * as Residents from './residents';
 import * as Growth from './growth';
 import * as BodySys from './body';
@@ -129,7 +130,7 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** セーブデータのバージョン（§29：セーブデータの形式を変えたら一つ上げる。バージョンが違うセーブデータは読まずに捨てる）。 */
-export const SAVE_VERSION = 100;
+export const SAVE_VERSION = 101;
 /** 取り払われた建物のコピーを残す年数（主人公の一生より長く）と、数の上限（セーブデータを膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -611,6 +612,7 @@ export class Game {
   private rIndex = new Map<number, Resident>();
   private bBySid = new Map<number, Building[]>();
   private rBySid = new Map<number, Resident[]>();
+  private farmBuildings: Building[] = [];
   private bDirty = true;
   private rDirty = true;
 
@@ -687,17 +689,30 @@ export class Game {
     return this.rOf(this.home);
   }
 
-  /** 集落の建物。 */
-  bOf(s: Settlement): Building[] {
+  // 建物の追加・削除・読み込み・昔の景色への差し替えで、集落別の一覧と畑を一緒に更新する。
+  private indexBuildings(): void {
     if (this.bDirty) {
       this.bBySid.clear();
+      this.farmBuildings = [];
       for (const b of this.buildings) {
+        if (b.type === 'farm') this.farmBuildings.push(b);
         let l = this.bBySid.get(b.sid);
         if (!l) this.bBySid.set(b.sid, (l = []));
         l.push(b);
       }
       this.bDirty = false;
     }
+  }
+
+  /** 全集落の畑。建てかけや壊れた物も、建物の並び順で返す。 */
+  farms(): readonly Building[] {
+    this.indexBuildings();
+    return this.farmBuildings;
+  }
+
+  /** 集落の建物。 */
+  bOf(s: Settlement): Building[] {
+    this.indexBuildings();
     return this.bBySid.get(s.id) ?? [];
   }
 
@@ -1139,6 +1154,7 @@ export class Game {
     Npc.haulIron(this);
     tm?.mark('夜明け：騎士');
     Village.onDawn(this);
+    Fallen.onDawn(this);
     Gate.onDawn(this);
     Watch.onDawn(this);
     Sortie.onDawn(this);
@@ -1284,16 +1300,23 @@ export class Game {
   save(): SaveData {
     // 高い所の上の主人公は、登り口に下ろして残す（住民と同じ）。
     const hp = Watch.heroAloft(this);
+    // 残量を拾う時に、生え直した木の育ちと姿も物の番号順に残す。
+    // 建物や柵の輪に覆われて片付けた若木（growth.ts が hidden を立てる）は、片付けたままにする。
+    const props = new Array<number>(this.world.props.length);
+    const regrown: SaveData['regrown'] = [];
+    for (let i = 0; i < props.length; i++) {
+      const p = this.world.props[i];
+      props[i] = p.amount;
+      if (p.kind === 'tree' && p.grow != null) regrown.push([i, p.grow, p.variant, p.hidden ? 1 : 0]);
+    }
     return {
       version: SAVE_VERSION,
       seed: this.world.seed,
       clock: { ...this.clock },
       rng: this.rng.state,
       nextId: this.nextId,
-      props: this.world.props.map((p) => p.amount),
-      // 生え直した木（育ちと姿。切り株から生えたので、世界を作り直した時の姿とは違う）。
-      // 建物や柵の輪に覆われて片付けた若木（growth.ts が hidden を立てる）は、片付けたまま残す。
-      regrown: this.world.props.flatMap((p, i) => (p.kind === 'tree' && p.grow != null ? [[i, p.grow, p.variant, p.hidden ? 1 : 0] as [number, number, number, number]] : [])),
+      props,
+      regrown,
       settlements: this.settlements,
       homeSid: this.homeSid,
       buildings: this.buildings,
