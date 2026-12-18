@@ -46,6 +46,39 @@ function walkable(w: Game['world'], a: number, b: number): boolean {
 }
 
 describe('経路探索', () => {
+  test('建物を動かして向きと型を変えた後も、新しい建物から組み直した時と同じマスを塞ぐ', () => {
+    const g = newGame();
+    const house = g.buildings.find((b) => b.type === 'house' && b.progress >= 1)!;
+    const cells = () => {
+      Village.rebuildNav(g);
+      const keys: number[] = [];
+      g.world.navOwner.forEach((id, k) => { if (id === house.id) keys.push(k); });
+      return keys;
+    };
+    const before = cells();
+    house.x += CELL * 12;
+    house.rot += Math.PI / 2;
+    house.variant = house.variant === 1 ? 0 : 1;
+    const after = cells();
+    expect(after.length).toBeGreaterThan(0);
+    expect(after).not.toEqual(before);
+    g.buildings[g.buildings.indexOf(house)] = { ...house };
+    expect(cells()).toEqual(after);
+  });
+
+  test('上下が同じ長さの迂回路で、選ぶマスとフレームの予算から引く探索数が変わらない', () => {
+    const g = newGame(), w = g.world, W = GRID_W;
+    const center = w.cellOf(g.home.x, g.home.y);
+    // 中央の壁の上下に同じだけ空けて、左から右に進む。
+    for (let y = -6; y <= 6; y++)
+      for (let x = -6; x <= 6; x++) w.nav[center + x + W * y] = x === 0 && Math.abs(y) < 3 ? N_BLOCK : N_FREE;
+    const a = cellCenter(center - 4), b = cellCenter(center + 4);
+    const stats = { nodes: 0 };
+    const route = findPath(w, a.x, a.y, b.x, b.y, -1, 1000, stats);
+    expect(route?.map((k) => k - center)).toEqual([W - 3, 2 * W - 2, 3 * W - 1, 3 * W, 3 * W + 1, 2 * W + 2, W + 3, 4]);
+    expect(stats.nodes).toBe(24);
+  });
+
   test('大きく遠回りする道も、通れるマスの数より少ない調べで見つかる（同じグリッドを何度も調べ直さない）', () => {
     // 以前は道のりの丸めで同じグリッドを何度も調べ直し、遠回りの経路探索が上限に当たって失敗していた（旅の人が川を突っ切った）。
     const g = newGame();
