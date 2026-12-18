@@ -48,6 +48,8 @@ npm run -s capture -- preview --event arrowHit --before 0.85 --after 1.4 --targe
 
 - `--event` で選んだ瞬間の `eventView` に、ワールド座標 `x,y`、画面の左上を基準にした幅・高さの比率 `u,v`、画面内かどうかを示す `inFrame` が返ります。比較画像では `candidates[].eventView` を見ます。`u,v` は丸めた値なので、判定には丸める前の座標を使った `inFrame` を使います。
 - `eventInFrame` は指定コマでの発生地点の投影だけを検証します。地面の高さは反映されます。飛翔中の矢の高さや樹木による遮蔽は分かりません。`heroVisible` は全フレームで検証します。射手と着弾位置の両方を見せたい場合は両方を true にします。
+- 命中した敵の体も映したい場合は、`capture find --event arrowHit` の `found.target` から敵の ID を取得し、`compare` の `--expect` に `"clearSubject":"enemy:番号","minSubjectMargin":0.02` を追加します。命中時に建物と重なったり、画面端までの推定余白が2%を割ったりする候補を除外できます。命中時に死亡して表示されなくなる敵には使えません。動画では全フレームで検証されるので、まず比較画像で試します。
+- 射手が暗い場合は、上の試写で `preview` を `preview archer --set '{"light":"dawn"}'`、`--angle 67.5` を `--angle 87` に変えると、ゲーム内の時計を夜のままにして明け方の光で撮れます。
 - `--occurrence 2` で2回目を選べます。範囲を絞るときは射撃から命中までが収まるように `--before` を調整します。出力時の警告には、発生地点が画面外の場合や、関係する主人公を確認できない場合にそのフレームが表示されます。
 
 ## 場所の下見
@@ -81,7 +83,7 @@ npm run -s capture -- inspect --target built:yard
 - 建設中や壊れた建物も候補に入ります。`inspect --target building:番号` で `subject.progress` と `subject.broken` を確認します。垣があれば、`survey --kind hedge` の `places[].houseId` と `inspect` の `subject.houseId` で対応する家の番号が分かります。`building:家の番号` をカメラの被写体に使えます。
 - `--limit` はシードごとの件数で1〜200です。デフォルトは20、サムネイル付きでは8です。`--offset` で先頭から指定件数をスキップできます。`--seeds` は20個まで、比較画像は全シード合計64枚までです。別のシードや複数のシードを指定したときはシーンの開始時点が検索対象です。
 - `places[]` で `seed`、`id`、`name`、座標 `x,y`、広さの目安 `r`、地形 `biome`、野の穢れ `wild` を確認します。集落には `sid`、発展段階 `stage`（1〜4、滅亡は0）、`stageName` も含まれます。
-- 残骸は建物数（`--min-buildings`）から除き、1件以上なら `remnants` に件数を表示します。`inspect --target building:番号` の `left` で回収可能な資材を確認できます。残骸は修理・敵の攻撃対象に指定できません。
+- 残骸は建物数（`--min-buildings`）から除き、1件以上なら `remnants` に件数を表示します。`inspect --target building:番号` の `left` で回収可能な資材を確認できます。残骸のうち、修理や敵の攻撃対象に指定できるのは崩れていない町の壁（`wallstub`）だけです。
 - `survey --kind special` で処刑場の丘（`special: "gallows"`）が見つかると、正面の門と裏手の切れ目の ID・座標が `entrances.gate` と `entrances.breach` に返されます。`site:番号` で中央、`site:番号:gate` や `site:番号:breach` で入口を狙います。別のシードに移ったら ID を調べ直します。
 - `buildings` は完成後に壊れていない建物数、`types` はその種類、`residents` は生存中の住民数です。集落では所属、それ以外では半径 `max(r,140)` 以内の位置で集計されます。`enemies` はどの場所でも同じ半径内の生きた敵の数です。
 - `--thumbnails` の結果の `places[].candidate` を `pick` に渡すと、その位置の固定カメラが復元されます。被写体の指定には同じ世界の `places[].id` を使います。群れの ID は移動する一体の `enemy:番号` です。場所を固定するには `x,y` を使います。
@@ -155,11 +157,11 @@ npm run -s capture -- seek --time 1.5
 npm run -s capture -- events --event spawn
 ```
 
-例えば1秒で現れる敵の `actor` が1234なら、次のように指定します。番号は実際の結果に合わせます。1秒までは主人公を追い、そこから0.5秒かけて敵に寄ります。
+例えば1秒で現れる敵の `actor` が1239なら、次のように指定します。番号は実際の結果に合わせます。1秒までは主人公を追い、そこから0.5秒かけて敵に寄ります。
 
 ```bash
-npm run -s capture -- camera --target hero --lag 0 --keys '[{"time":1},{"time":1.5,"target":"enemy:1234"}]'
-npm run -s capture -- inspect --target enemy:1234
+npm run -s capture -- camera --target hero --lag 0 --keys '[{"time":1},{"time":1.5,"target":"enemy:1239"}]'
+npm run -s capture -- inspect --target enemy:1239
 npm run -s capture -- still --times 0.9,1,1.25,1.5
 ```
 
@@ -229,9 +231,20 @@ npm run -s capture -- compare --time 1.2 --frame 0.135 --angle 200 --variants '[
 
 `settlement` は下見で取得した集落 ID、`gate` はその集落内の門のインデックス（0始まり）です。集落に門がないときは `omitted` に理由が記録されます。撮影済み候補の `candidates[].index` は除外前のインデックス（0始まり）です。同じ行の `settlement` と `gate` で撮影場所を確認し、`id` を `pick` に渡します。門が見つからなければ `grow` を増やしてから再度下見します。
 
+門のない村も試すときは、準備中に柵と門を建てる操作を加えます。次の例はシード12345の集落0で必要な分だけ柵を建て、門を `entrance` と名付けて壊します。門を建てるとゲーム内の建物 ID が変わるので、`built:entrance` で指定します。
+
+```bash
+npm run -s capture -- load winter-raid --seed 12345 --set '{"settlement":0,"buildings":[{"build":"palisade","op":"complete","untilGate":true,"as":"entrance"},{"id":"gate","op":"break"}]}'
+npm run -s capture -- inspect --target built:entrance
+npm run -s capture -- compare --time 1.65 --angles '[180,225,270]' --frame 0.16 --lights dusk,night --expect '{"heroVisible":true,"minEnemies":20}'
+npm run -s capture -- preview --time 0 --duration 3 --camera '{"target":"battle","radius":125,"lag":0.24,"angle":179,"frame":0.16,"keys":[{"time":3,"frame":0.225,"angle":164}]}' --expect '{"heroVisible":true,"minEnemies":20,"events":["hit"]}'
+```
+
+試写では回り込みの向きも比べました。200度から220度に寄ると右手前の塔が大きく映ったので、179度から164度へ回しました。最後まで松明のそばに騎士と屍者の列が映るかを確認します。
+
 ## 投影位置と遮蔽を確認する
 
-- `inspect` の `world` でシード・日・時刻・季節・天気を、`tick` と `time` でシーンの更新番号と経過秒数を確認します。最上位の `frame` はゲームの更新番号、`camera.frame` は画角です。`pose` は焦点と追従対象を含みます。世界の端でカメラ位置が制限されると `clamped` が true になります。
+- `inspect` の `world` でシード・日・時刻・季節・天気を、`tick` と `time` でシーンの更新番号と経過秒数を確認します。最上位の `frame` はゲームの更新番号、`camera.frame` は画角です。`pose` は焦点と追従対象を含みます。世界の端でカメラ位置が制限されると `clamped` が true になります。被写体を大きく映すなら `frame` を上げます。周囲の景色も残すなら `dx` と `dy` で焦点を内側に移します。
 - `inspect --job watchman --limit 4` の `cast` は、画面外も含めて現在の世界から選べる見張りの候補です。職業は `catalog` の `jobs`、交代の手順は [見張りの例](SCENES.md#槍を持つ見張りを主人公にする) を参照してください。
 - `inspect --visible --limit 6` で `actors` と `buildings` をそれぞれ最大6件取得します。デフォルトは12件、上限は200件です。主人公は `hero` に別途出力されます。`inspect --target building:1` のように単体を指定すると、画面外の対象も `subject` で確認できます。集団名や配列はカメラ専用です。
 - `screen.x,y` はピクセル座標、`u,v` は左上を基準にした画面幅・高さに対する比率です。`inFrame` は中心点が画面内にあるかを示します。`height` は画面上の身長、`edge` は体を含めた余白の推定値です。余白が負なら見切れるおそれがあります。町の跡などの主は、角度や姿勢が変わっても鼻先や腕が入るようモデルの大きさから広めに見積もります。[`minSubjectMargin`](REFERENCE.md#ファイルと映像を検証する) で余白が足りない候補を除外できます。

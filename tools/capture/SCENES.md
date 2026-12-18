@@ -105,7 +105,7 @@ npm run -s capture -- events --event spawn --kind sourcelord
 シード12345の例では、獣は最初の更新で現れ、1.40秒に骸から顔を上げました。獣の番号は `found.actor`、時刻は `found.time` で確認します。次の例の番号と時刻は結果に合わせて変更してください。
 
 ```bash
-npm run -s capture -- compare --time 1.44 --angles 8 --expect '{"heroVisible":true,"clearSubject":"enemy:1234","minSubjectMargin":0.012,"unobstructed":"upper"}'
+npm run -s capture -- compare --time 1.44 --angles 8 --expect '{"heroVisible":true,"clearSubject":"enemy:1239","minSubjectMargin":0.012,"unobstructed":"upper"}'
 npm run -s capture -- preview --event lordAwake --before 0.73 --after 2.63 --expect '{"heroVisible":true,"eventInFrame":true,"events":["lordAwake"]}'
 ```
 
@@ -134,8 +134,10 @@ npm run -s capture -- preview --event death --before 2.8 --after 1.2
 
 ```bash
 npm run -s capture -- load --seed 12345 --set '{"name":"rebuilding","time":24,"weather":"clear","duration":180,"clearEnemies":true,"residents":[{"job":"gatherer","count":2,"dx":16}]}'
-npm run -s capture -- find --event remnantCleared --seconds 180
+npm run -s capture -- find --event remnantCleared --seconds 180 --max-ms 180000
 ```
+
+`--seconds` はゲームを進める秒数、`--max-ms` は探索に使う実時間の上限です。時間切れ（`timedOut: true`）なら、`endTick` でどこまで進んだかを確認し、実時間の上限を延ばして再試行します。`endTick: 10800` で時間切れにならず、撤去が0件なら、180秒間に該当するイベントがありませんでした。住民の人数や職業を変えて試します。
 
 `found.kind` で撤去された物を確認し、`found.x` と `found.y` にカメラを固定します。この例では約60秒後に焼け跡が消えます。シードやゲームのバージョンを変えたら、座標を検索結果に合わせてください。
 
@@ -205,9 +207,11 @@ npm run -s capture -- preview --event remnantCleared --before 2.2 --after 1 --ex
 - `{"id":7,"dx":30,"dy":10}` で既存の住民を移動させるか、`{"job":"farmer","count":2,"dx":-40,"work":"pray"}` で同じ集落に住民を追加します。基準点は主人公です。移動対象は指定した集落の住民から選びます。騎士、倒れた人、旅や運搬中の人、人狼に変身中の人は選べません。聖都では区画と役目が必要なため、`job` での追加はできません。主人公の近くで活動中の区画に住む人を `id` で選びます。
 - `walkTo:[x,y]` で目的地に向かわせます。`work` は `pray`、`farm`、`build` から選びます。畑仕事と建設では建物 ID を `targetId` で指定します。畑仕事には冬以外の季節に、壊れていない完成済みの畑を指定します。村の育成後に冬に切り替えると、畑への移動と作業は中断され、収穫済みの荷の運搬は続きます。生活や敵の接近で次の行動が変わります。
 - `{"build":"house","op":"plan"}` で用地を選んで建て始め、`{"build":"house","op":"complete"}` で完成した家を置きます。対象は `house`、`storehouse`、`farm`、`hedge`、`palisade`、`stonewall`、`watchtower`、`brazier`、`smithy`、`graveplot` です。
+- `{"build":"palisade","op":"complete","untilGate":true}` は、指定した `gate` に門ができるまでゲームの順序で柵を建てます。既に木門か石門があればそれを使い、建設中なら完成させます。壊れた門は `repair` で先に直します。柵を広げている間は未建設の門を指定できません。[門がない村の夜襲](CAMERA.md#いくつかの村で夜襲を比べる)も撮れます。
 - 柵で囲わない小さな村を `settlement` で選び、`{"build":"hedge","op":"complete"}` で垣を立てます。完成済みの家が建設順に調べられ、北側の菜園に空きがある最初の家に垣が立ちます。計画だけなら `op` を `plan` にし、完成・破壊・修理には垣の建物 ID を指定します。村に柵や石壁を立てると垣は取り払われます。
 - `{"build":"hedge","as":"yard","op":"complete"}` で建てた垣を `built:yard` として参照できます。`as` には40文字以内の文字・数字・`_`・`-` を使い、シーン内で一意にします。建てた後は `{"id":"built:yard","op":"repair"}` のように操作できます。住民の作業の `targetId`、敵やカメラの `target`、`inspect --target` にも使えます。撤去後に同じ種類の建物が立っても、参照先は切り替わりません。
 - 既存の建物は `{"id":"gate","op":"damage","amount":10}` のように指定します。`id` は建物 ID か `gate` です。操作や敵の標的に使う `gate` では、選んだ位置の門が毎回検索されます。建て替え中は完成済みの木門、石門の完成後は石門が選ばれます。操作には `complete`、`damage`、`break`、`repair`、門の `open` と `close`、篝火や見張り台の `kindle` があります。門の開閉にはゲーム内の時間がかかります。
+- `survey --kind wallstub` で町の壁の残りを探せます。`inspect --target building:番号` で `broken` が false の間は、損傷を与えたり修理したりできます。一度崩れた壁は修理できず、次の夜明けに消えます。
 
 ### シーン途中の操作 `actions`
 
