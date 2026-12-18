@@ -589,6 +589,8 @@ export interface Undead {
   patrol?: number;
   /** 通りを巡りはじめた時の体力（これより減ったら、打たれたと見て起きる）。 */
   patrolHp?: number;
+  /** 嘶く間に決めた、駆け抜ける長さ（秒）。駆け出す時に dashT へ移す（嘶く間に dashT を入れると、まだ向きが変わるのに駆け出したと読まれる）。 */
+  dashLen?: number;
   hoofT?: number;
   trailD?: number;
   struck?: boolean;

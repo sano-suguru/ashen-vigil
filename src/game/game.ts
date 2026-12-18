@@ -516,7 +516,7 @@ export class Game {
   /** 膨れ屍が破れて広がった瘴気（設計書 §28）。hit は、もう感染の確率を引いた住民。保存しない。 */
   gas: { x: number; y: number; r: number; t: number; life: number; hit: number[] }[] = [];
   /** 火を放った騎手が駆け抜けた跡の火（設計書 §51）。触れると焼ける。保存しない。 */
-  flames: { x: number; y: number; t: number; life: number }[] = [];
+  flames: { x: number; y: number; t: number; life: number; lit?: boolean }[] = [];
   /** 跡の火が次に主人公を焼くまでの秒。保存しない。 */
   flameHurtT = 0;
   /**

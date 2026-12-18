@@ -206,10 +206,10 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   const near = (x: number, y: number) => Math.abs(x - cx) < reach.x && Math.abs(y - cy) < reach.y;
   const dark = darkness(g.cal, g.clock) > 0; // 篝火が燃えている頃か（建物ごとに import した関数を呼ばない）
   // 火を放った騎手の松明と、駆け抜けた跡の火（設計書 §51）：まわりを照らすが、死霊は弱らせない（見た目だけの灯り。
-  // 騎手のそばだけ死霊が弱る理由がない）。跡の火は三つに一つだけ灯す（並んだ火の一つずつに灯りを置くと、灯りの数が膨らむ）。
+  // 騎手のそばだけ死霊が弱る理由がない）。跡の火は落とした時に決めた三つに一つだけ灯す（並んだ火の一つずつに灯りを置くと、灯りの数が膨らむ）。
   if (!rule) {
     for (const u of g.undead) if (u.form === 'rider' && u.deadT <= 0 && u.burnT <= 0 && near(u.x, u.y)) out.push({ x: u.x, y: u.y, z: 70, r: 115, flicker: 1, warm: 1, power: 0, color: [1, 0.5, 0.22], fire: true, person: true });
-    g.flames.forEach((f, i) => { if (i % 3 === 0 && near(f.x, f.y)) out.push({ x: f.x, y: f.y, z: 4, r: 60 * Math.min(1, (f.life - f.t) * 0.5), flicker: 1, warm: 1, power: 0, fire: true, person: true }); });
+    for (const f of g.flames) { if (f.lit && near(f.x, f.y)) out.push({ x: f.x, y: f.y, z: 4, r: 60 * Math.min(1, (f.life - f.t) * 0.5), flicker: 1, warm: 1, power: 0, fire: true, person: true }); }
   }
   for (const b of g.buildings) {
     if (!isStanding(b) || !near(b.x, b.y)) continue;

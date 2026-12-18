@@ -2214,7 +2214,7 @@ function famishedBehaviour(g: Game, u: Undead, dt: number, speed: number): void 
 
 /** 跡の火を落とす（騎手が駆け抜けた所）。 */
 function dropFlame(g: Game, x: number, y: number): void {
-  g.flames.push({ x, y, t: 0, life: RIDER.flameLife });
+  g.flames.push({ x, y, t: 0, life: RIDER.flameLife, lit: g.flames.length % 3 === 0 }); // 灯すかは落とした時に決める（古い火が消えても、灯る火が入れ替わらない）
 }
 
 /** 跡の火：中に立つ主人公を、決まった間ごとに焼く（盾でも回避でも防げない。出て離れるしかない）。 */
@@ -2239,7 +2239,7 @@ function riderStrike(g: Game, u: Undead): boolean {
   const k = g.body, dmg = USTATS.sourcelord.dmg * RIDER.dmgMul * (u.power ?? 1);
   const dx = u.dashX ?? 0, dy = u.dashY ?? 0;
   if (preyBody(g, GROUND) && k.invulnT <= 0 && dist(u.x, u.y, k.x, k.y) < RIDER.hit && reaches(g, u, k.x, k.y)) {
-    const guarded = (k.blocking || (k.parryT ?? 0) > 0) && Math.abs(angleDiff(k.facing, Math.atan2(u.y - k.y, u.x - k.x))) < 1.25;
+    const guarded = k.blocking && Math.abs(angleDiff(k.facing, Math.atan2(u.y - k.y, u.x - k.x))) < 1.25; // 弾けない一撃なので、弾きの間だけでは受けたことにならない
     hurtBody(g, dmg, u.x, u.y, 1, u.kind, false, false); // 突進は弾けない（重すぎる一撃。§44）
     if (k.down || k.dead) return true; // 倒れ伏した者は飛ばさない（倒れた所に血だまりが残る。§45）
     const far = guarded ? RIDER.knock : RIDER.push;
@@ -2293,6 +2293,8 @@ function riderBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
     if (preyBody(g, GROUND) && seen(k.x, k.y)) { riderWake(g, u, { kind: 'body', id: 0 }); return; }
     const n = g.npcs.find((n) => n.duel === u.leash && !n.dead && seen(n.x, n.y));
     if (n) { riderWake(g, u, { kind: 'npc', id: n.id }); return; }
+    // 巡る間に傷が癒える（ほかの主が持ち場で癒えるのと同じ速さ）。癒えた分は、打たれたと見る体力も上げる。
+    if (u.hp < u.maxHp) { u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.15 * dt); u.patrolHp = Math.max(u.patrolHp ?? 0, u.hp); }
     if (!path.length) return;
     const p = path[u.patrol % path.length], d = dist(u.x, u.y, p.x, p.y);
     if (d < 10) { u.patrol = (u.patrol + 1) % path.length; return; }
@@ -2307,9 +2309,9 @@ function riderBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
   // 嘶いて前足を上げる（突進の予兆）：終わった時の獲物の向きへ駆け出す。
   if ((u.rearT ?? 0) > 0) {
     const t = famishedPrey(g, u);
-    if (t) { faceTo(u, t.x - u.x, t.y - u.y); const l = dist(u.x, u.y, t.x, t.y) || 1; u.dashX = (t.x - u.x) / l; u.dashY = (t.y - u.y) / l; u.dashT = Math.min(RIDER.dash, (l + RIDER.over) / RIDER.dashSpeed); }
+    if (t) { faceTo(u, t.x - u.x, t.y - u.y); const l = dist(u.x, u.y, t.x, t.y) || 1; u.dashX = (t.x - u.x) / l; u.dashY = (t.y - u.y) / l; u.dashLen = Math.min(RIDER.dash, (l + RIDER.over) / RIDER.dashSpeed); }
     u.rearT! -= dt;
-    if (u.rearT! <= 0) { u.rearT = 0; u.struck = false; u.trailD = 0; g.play('door_break', u.x, u.y, 0.5); }
+    if (u.rearT! <= 0) { u.rearT = 0; u.dashT = u.dashLen ?? RIDER.dash; u.struck = false; u.trailD = 0; g.play('door_break', u.x, u.y, 0.5); }
     return;
   }
   // 駆け抜ける：まっすぐ走り、通った所に火を落とす。当たった者は打つが止まらない。建物や柵に突っ込むとよろめく。

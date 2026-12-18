@@ -4442,7 +4442,7 @@ export class Renderer {
     }
     if (rider && !dead && (u.rearT ?? 0) > 0) {
       // 突進の予兆：駆け抜ける道筋に、暗い赤の帯が先へ伸びていく。
-      const p = clamp(1 - (u.rearT ?? 0) / RIDER.rear, 0, 1), len = (u.dashT ?? 0) * RIDER.dashSpeed * p;
+      const p = clamp(1 - (u.rearT ?? 0) / RIDER.rear, 0, 1), len = (u.dashLen ?? 0) * RIDER.dashSpeed * p;
       const dx = u.dashX ?? 0, dy = u.dashY ?? 0, w = RIDER.hit * 0.8;
       const pts = [[u.x - dy * w, u.y + dx * w], [u.x + dy * w, u.y - dx * w], [u.x + dx * len + dy * w, u.y + dy * len - dx * w], [u.x + dx * len - dy * w, u.y + dy * len + dx * w]].map(([x, y]) => this.cam.toScreen(x, y));
       this.ctx.fillStyle = `rgba(150,40,30,${0.12 + 0.25 * p})`;

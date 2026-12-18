@@ -170,6 +170,48 @@ describe('火を放った騎手', () => {
     expect(st.block).toBe(true);
   });
 
+  test('NPC の騎士は、踏みつけの予兆に気づいて応じる', () => {
+    const g = newGame();
+    const { u } = approach(g);
+    face(g, u, 200);
+    const n = g.npcs[0] ?? null;
+    const me = { kind: 'npc' as const, id: n?.id ?? 999, x: u.x, y: u.y + 20 };
+    u.targetKind = 'npc'; u.targetId = me.id;
+    u.stompT = 0.05; // 予兆の終わりぎわ（気づくのに間に合う）
+    expect(Brawl.threatOf(g, me, 100)).toBe(u);
+  });
+
+  test('嘶いている間は、まだ横へ跳ばない（向きが決まるのは駆け出してから）', () => {
+    const g = newGame();
+    const { u } = approach(g);
+    face(g, u, 120);
+    u.rearT = RIDER.rear;
+    run(g, RIDER.rear * 0.5, { input: () => idle(g) });
+    expect(u.rearT).toBeGreaterThan(0);
+    expect(Brawl.dodgeReady(u)).toBe(false);
+  });
+
+  test('盾を離した直後（弾きの間だけ）に突進を受けても、構えて受けたとは数えない', () => {
+    const g = newGame();
+    const { u } = approach(g);
+    face(g, u, 90);
+    u.rearT = 0.05;
+    const at = { x: g.body.x, y: g.body.y };
+    run(g, 1.5, { keepKnight: false, input: () => idle(g), each: () => { g.body.parryT = 0.2; }, until: () => !!u.struck });
+    expect(Math.hypot(g.body.x - at.x, g.body.y - at.y)).toBeLessThan(RIDER.knock * 0.6);
+  });
+
+  test('獲物が去った後、通りを巡る間に傷が癒える', () => {
+    const g = newGame();
+    const { s, u } = approach(g);
+    u.hp = u.maxHp * 0.4;
+    u.patrolHp = u.hp;
+    g.body.x = s.x; g.body.y = s.y + s.r + 300;
+    run(g, 4, { input: () => idle(g) });
+    expect(u.patrol).toBeDefined();
+    expect(u.hp).toBeGreaterThan(u.maxHp * 0.6);
+  });
+
   test('ほかの大火の町の跡を浄めても、騎手の場所は移らない', () => {
     const g = newGame();
     const s = Ex.riderSite(g)!;

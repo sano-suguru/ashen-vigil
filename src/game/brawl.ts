@@ -160,7 +160,7 @@ function aimsAt(u: Undead, t: Tell, me: Fighter): boolean {
 export function threatOf(g: Game, me: Fighter, skill: number): Undead | null {
   let react = -1, first: Undead | null = null;
   for (const u of g.undead) {
-    if (!u.winding && !u.crouchT && !u.leapT && !u.rearT && !u.dashT && !u.dropT && !u.rootWarn) continue;
+    if (!u.winding && !u.crouchT && !u.leapT && !u.rearT && !u.dashT && !u.dropT && !u.rootWarn && !u.stompT) continue;
     const t = tellOf(u);
     if (!t) continue;
     if (Math.abs(t.x - me.x) > t.reach || Math.hypot(t.x - me.x, t.y - me.y) > t.reach || !aimsAt(u, t, me)) continue;
