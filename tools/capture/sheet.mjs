@@ -46,7 +46,7 @@ export async function makeSheet({ ids, columns }, signal) {
     take.candidates.push({ id, key, index, source: source.source, recipe, digest, validation });
     const label = labels[index];
     extract.push({ path, index, output: source.output, count: source.frames.length,
-      frame: { ...label, label: label.label.replace(/^\S+/, id), note: (validation.ok ? '' : 'CHECK   ') + label.note } });
+      frame: { ...label, label: label.label.replace(/^\S+/, id) } });
   }
   const output = join(take.dir, 'sheet.png');
   take.output = await runAnalysis({ extract, sheet: output, columns }, signal);

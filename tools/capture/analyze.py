@@ -58,10 +58,12 @@ def sheet(tiles, path, columns=4):
     for i, (frame, tile) in enumerate(tiles):
         x, y = pad + (i % cols) * (w + pad), pad + (i // cols) * (h + bar + pad)
         image.paste(tile, (x + (w - tile.width) // 2, y))
-        if frame['focus']:
-            draw.rectangle((x, y + h, x + w - 1, y + h + bar - 1), fill='#4c371e')
+        if frame['check'] or frame['focus']:
+            color = '#6b2931' if frame['check'] else '#4c371e'
+            draw.rectangle((x, y + h, x + w - 1, y + h + bar - 1), fill=color)
         for row, key in enumerate(('label', 'note')):
-            text = frame[key][:80]
+            prefix = 'CHECK   ' if row and frame['check'] else ''
+            text = (prefix + frame[key])[:80]
             while len(text) > 1 and draw.textlength(text, font=font) > w - 8:
                 text = text[:-1]
             draw.text((x + 4, y + h + 4 + row * 18), text, font=font, fill='#b9ceda' if row else '#f0dbac')

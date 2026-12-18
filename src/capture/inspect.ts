@@ -83,6 +83,20 @@ function potentialEnemy(u: Undead) {
     && (!u.rising || emergeProgress(u) >= EMERGE_ENDS[0]);
 }
 
+function canAppear(g: Game, a: Actor) {
+  if ('kind' in a) return potentialEnemy(a);
+  if ('job' in a) return a.alive && a.inside == null && a.job !== 'knight' && a.id !== g.heroRid;
+  if ('offhand' in a) return !a.dead && a.inside == null;
+  return !a.gone && !a.dead && a.inside !== PROWLING;
+}
+
+/** 画角内の人数とは別に、指定した1人の位置と遮蔽を検査する。屋内や出現前は座標を返さない。 */
+export function subjectView(g: Game, cam: Camera, id: string, renderer: Occluders, time: number) {
+  const a = actor(g, id);
+  if (!a || g.flowing?.between || !canAppear(g, a)) return { id, present: false };
+  return { id, present: true, screen: actorScreen(g, cam, actorPoint(g, a, time), renderer) };
+}
+
 function inFrame(cam: Camera, p: Point) {
   const q = cam.toScreen(p.x, p.y, p.z ?? 0);
   return q.x >= 0 && q.x < cam.w && q.y >= 0 && q.y < cam.h;
@@ -183,9 +197,9 @@ export function inspect(g: Game, cam: Camera, options: InspectOptions = {}, rend
   const residents: Actor[] = [];
   if (!g.flowing?.between) {
     for (const r of g.residents) {
-      if (r.alive && r.inside == null && r.job !== 'knight' && r.id !== g.heroRid && inFrame(cam, actorPoint(g, r, time))) residents.push(r);
+      if (canAppear(g, r) && inFrame(cam, actorPoint(g, r, time))) residents.push(r);
     }
-    for (const n of g.npcs) if (!n.gone && !n.dead && n.inside !== PROWLING && inFrame(cam, actorPoint(g, n, time))) residents.push(n);
+    for (const n of g.npcs) if (canAppear(g, n) && inFrame(cam, actorPoint(g, n, time))) residents.push(n);
   }
   const buildings = g.buildings.filter(b => inFrame(cam, b));
   const enemies = visible && !g.flowing?.between ? g.undead.filter(u => potentialEnemy(u) && inFrame(cam, actorPoint(g, u, time))) : [];

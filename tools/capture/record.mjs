@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
 import { finished } from 'node:stream/promises';
-import { analyze, evaluate, fileInfo } from './verify.mjs';
+import { analyze, fileInfo, validation } from './verify.mjs';
 import { cached, createTake, finishTake, hash, sourceVersion, writeJson } from './files.mjs';
 import { summarize } from './plan.mjs';
 
@@ -58,6 +58,7 @@ export function summary(take, cacheHit = false) {
     success: validation.ok, id, scene: recipe.scene.name, kind, cacheHit, count: frames.length, size: [width, height],
     fps: movie ? fps : undefined, duration: movie ? frames.length / fps : undefined,
     times: samples.map(f => f.time), visibleEnemies: samples.map(f => f.visibleEnemies), heroVisible: samples.map(f => f.heroVisible),
+    subjects: take.expect?.clearSubject ? samples.map(f => f.subject) : undefined,
     ...takeStats(take), digest: take.digest, validation, output: join(dir, take.files[0].name),
     sheet: take.sheet ? join(dir, take.sheet) : undefined, manifest: join(dir, 'manifest.json'),
     timing: cacheHit ? undefined : take.timing,
@@ -70,11 +71,11 @@ export function startTiming() {
 }
 
 /** 文字を含むゲーム UI も撮影するときはページ全体を、それ以外は Canvas だけを取得する。 */
-export async function readFrame(rt, tick, output, timing, cards) {
+export async function readFrame(rt, tick, output, timing, subject, cards) {
   const start = performance.now();
   const frame = output.format === 'rgba'
-    ? await rt.pixels.read(rt.page, tick, output)
-    : await rt.call('frame', tick, output.format);
+    ? await rt.pixels.read(rt.page, tick, output, subject)
+    : await rt.call('frame', tick, output.format, subject);
   rt.check();
   const end = performance.now();
   const { meta, image, ...times } = frame;
@@ -106,13 +107,15 @@ export async function inspectMedia(take, signal) {
   const start = performance.now();
   const sheet = take.frames.length > 1;
   const stats = await analyze(take, sheet, signal);
+  take.validation = validation(take, stats);
   if (sheet) {
+    // 不採用の候補が混じる場合だけ、保存済みの静止画から判定入りの比較画像を作り直す。
+    if (take.kind === 'compare' && take.validation.approved < stats.length) await analyze(take, true, signal);
     take.sheet = 'sheet.png';
     take.files.push(fileInfo(take.dir, take.sheet));
   }
   for (const [i, stat] of stats.entries()) take.frames[i].image = stat;
   take.timing.verifyMs += performance.now() - start;
-  return stats;
 }
 
 export async function record(rt, { kind, recipe, plan, output, expect, fresh, cards, range, focus, replayOf, expectedDigest }) {
@@ -139,7 +142,7 @@ export async function record(rt, { kind, recipe, plan, output, expect, fresh, ca
     for (let i = 0; i < plan.samples.length; i++) {
       const tick = plan.samples[i];
       // スロー再生で同じ tick が続く場合は、描画済みのフレームを再利用する。
-      const next = tick === previous?.meta.tick ? previous : await readFrame(rt, tick, output, timing, overlay?.show);
+      const next = tick === previous?.meta.tick ? previous : await readFrame(rt, tick, output, timing, expect.clearSubject, overlay?.show);
       previous = next;
       take.frames.push({ ...next.meta, index: i });
       if (focus?.tick === tick && tick !== plan.samples[i - 1]) {
@@ -172,7 +175,7 @@ export async function record(rt, { kind, recipe, plan, output, expect, fresh, ca
     const tail = events.filter(e => e.tick > last && e.tick < plan.stopTick);
     if (lead.length) take.leadEvents = lead;
     if (tail.length) take.tailEvents = tail;
-    take.validation = evaluate(take, await inspectMedia(take, rt.signal));
+    await inspectMedia(take, rt.signal);
     if (rt.version !== sourceVersion()) throw new Error('撮影中にコードが変わりました。start で新しい版を起動してください');
     timing.totalMs = performance.now() - start;
     finishTake(take, key);

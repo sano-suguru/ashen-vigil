@@ -2,6 +2,7 @@ import { CAPTURE_EVENTS } from '../game/capture-event';
 
 export interface Expect {
   heroVisible?: boolean;
+  clearSubject?: string;
   eventInFrame?: boolean;
   alive?: boolean;
   minEnemies?: number;
@@ -21,6 +22,11 @@ export function validateExpect(value: unknown): asserts value is Expect {
     switch (key) {
       case 'heroVisible': case 'eventInFrame': case 'alive': case 'allowStatic':
         if (typeof v !== 'boolean') throw new Error(`expect.${key} は true または false で指定してください`);
+        break;
+      case 'clearSubject':
+        if (typeof v !== 'string' || !/^(?:enemy|resident|npc):\d+$/.test(v)) {
+          throw new Error('expect.clearSubject は enemy:番号、resident:番号、npc:番号のいずれかです。inspect で ID を確認してください');
+        }
         break;
       case 'unobstructed':
         if (typeof v !== 'boolean' && v !== 'upper') throw new Error('expect.unobstructed は true、false または "upper" で指定してください');

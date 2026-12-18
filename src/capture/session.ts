@@ -6,7 +6,7 @@ import { Renderer, type FxLevel } from '../render/renderer';
 import { UI } from '../ui/ui';
 import { applyCamera, mergeCamera, validateCamera, type CameraSpec, type CameraState } from './camera';
 import { CaptureDraw } from './draw';
-import { inspect, measure, project } from './inspect';
+import { inspect, measure, project, subjectView } from './inspect';
 import { sceneChoices } from './scene';
 import { lightTime, type Scene, validateScene } from './stage';
 import { PLACE_KINDS, survey, type SurveyOptions } from './survey';
@@ -415,9 +415,9 @@ export class Session {
   }
 
   /** WebGL の左下を原点に RGBA データを取得する。上下反転は動画エンコード時に一度だけ行う。 */
-  pixels(tick: number) {
+  pixels(tick: number, subject?: string) {
     if (this.hud) throw new Error('HUD を含む画面はページごと撮影してください');
-    const frame = this.frame(tick, 'page');
+    const frame = this.frame(tick, 'page', subject);
     const start = performance.now();
     const gl = this.renderer.post.gl;
     const { drawingBufferWidth: w, drawingBufferHeight: h } = gl;
@@ -428,13 +428,15 @@ export class Session {
   }
 
   /** WebGL の描画バッファは次のタスクまで残るとは限らないため、描画と同じタスクで読み取る。 */
-  frame(tick: number, format: 'png' | 'jpeg' | 'page') {
+  frame(tick: number, format: 'png' | 'jpeg' | 'page', subjectId?: string) {
     const { advanceMs, steps } = this.seek(tick);
     const { game, state, scene } = this.current;
     const ui = this.ui, renderer = this.renderer;
     const t = game.clock.t;
     const displayTime = lightTime(game, state.stage.light);
     const info = measure(game, renderer.cam, renderer, tick / HZ);
+    const subject = subjectId && scene.preset !== 'title'
+      ? subjectView(game, renderer.cam, subjectId, renderer, tick / HZ) : undefined;
     if (scene.preset === 'title') {
       info.heroVisible = false;
       info.enemyOverlap = info.visibleEnemies = 0;
@@ -457,7 +459,7 @@ export class Session {
     const encodeMs = performance.now() - start;
     return { image, steps, advanceMs, prepareMs: result.prepareMs, drawMs: result.drawMs, encodeMs,
       chunksBaked: result.chunksBaked, modelsBaked: result.modelsBaked,
-      meta: { ...info, tick, time: tick / HZ, frame: game.frame, day: game.clock.day, clock: t, displayTime, weather: game.weather,
+      meta: { ...info, subject, tick, time: tick / HZ, frame: game.frame, day: game.clock.day, clock: t, displayTime, weather: game.weather,
         ready: this.ready, menu: ui.mode, hud: getComputedStyle(ui.root).visibility !== 'hidden',
         hudText: this.hud && scene.preset !== 'choose' ? ui.root.querySelector('.hud-top')?.textContent : undefined,
         lost: this.pose.lost, clamped: this.pose.clamped, loading: !!document.querySelector('#loading') } };

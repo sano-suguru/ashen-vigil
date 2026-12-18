@@ -4,7 +4,7 @@ import { cameraArgs, subset } from './commands.mjs';
 import { createTake, finishTake, hash, merge, object, sceneOf } from './files.mjs';
 import { HZ, highlight, matchEvents, options, range, summarize, ticks } from './plan.mjs';
 import { inspectMedia, readFrame, saveImage, startTiming } from './record.mjs';
-import { evaluateComparison, requireLocation } from './verify.mjs';
+import { requireLocation } from './verify.mjs';
 
 const candidateId = (take, i) => take.id + '-' + String(i + 1).padStart(2, '0');
 
@@ -200,7 +200,8 @@ async function shootCandidates(rt, args, list, take) {
         if (group?.shared && i < group.end) await rt.call('useCamera', i - group.start);
         else await rt.call('setCamera', patch, false, base);
       } finally { take.timing.cameraMs += performance.now() - start; }
-      frame = await readFrame(rt, tick, output, take.timing);
+      const subject = args.expect?.clearSubject ?? (place ? undefined : scene.expect?.clearSubject);
+      frame = await readFrame(rt, tick, output, take.timing, subject);
     } catch (error) {
       if (place) throw error;
       take.omitted.push(missing(rt, error, scene, i));
@@ -252,20 +253,20 @@ export async function compare(rt, args, places) {
       .map(v => Array.isArray(v) ? v.length : v).find(n => n > 1);
     if (group === 2 || group === 3) take.sheetColumns = group;
   }
-  const stats = await inspectMedia(take, rt.signal);
   for (const [i, c] of take.candidates.entries()) {
     const { heroVisible, visibleEnemies, camera, enemyOverlap } = take.frames[i];
-    const expect = { ...subset(c.place ? {} : c.recipe.scene.expect ?? {}, 'heroVisible eventInFrame alive minEnemies maxEnemyOverlap maxOffset minHeight unobstructed'), ...args.expect };
+    const expect = { ...subset(c.place ? {} : c.recipe.scene.expect ?? {}, 'heroVisible clearSubject eventInFrame alive minEnemies maxEnemyOverlap maxOffset minHeight unobstructed'), ...args.expect };
     if (args.event) expect.events = [...new Set([...(expect.events ?? []), args.event])];
-    Object.assign(c, { expect, heroVisible, visibleEnemies, enemyOverlap, angle: camera.angle, height: camera.frame, brightness: stats[i].mean });
+    Object.assign(c, { expect, heroVisible, visibleEnemies, enemyOverlap, angle: camera.angle, height: camera.frame });
   }
-  take.validation = evaluateComparison(take, stats);
+  await inspectMedia(take, rt.signal);
+  for (const [i, c] of take.candidates.entries()) c.brightness = take.frames[i].image.mean;
   take.timing.totalMs = performance.now() - start;
   finishTake(take);
   return { success: take.validation.ok, id: take.id, time: take.frames.every(f => f.tick === take.frames[0].tick) ? take.frames[0].time : undefined, sheet: join(take.dir, take.sheet ?? take.files[0].name),
     manifest: join(take.dir, 'manifest.json'), timing: take.timing, approved: take.validation.approved, omitted: take.omitted,
     candidates: take.candidates.map(({ id, index, angle, place, height, brightness, visibleEnemies, heroVisible, enemyOverlap, eventView, validation, recipe: r }, i) =>
-      ({ id, index, angle, place, settlement: r.scene.settlement, gate: r.scene.gate, time: r.time, frame: height, brightness, visibleEnemies, heroVisible, enemyOverlap, eventView, covered: take.frames[i].hero.screen.covered, light: r.scene.light, weather: r.scene.weather,
+      ({ id, index, angle, place, settlement: r.scene.settlement, gate: r.scene.gate, time: r.time, frame: height, brightness, visibleEnemies, heroVisible, enemyOverlap, eventView, subject: take.frames[i].subject, covered: take.frames[i].hero.screen.covered, light: r.scene.light, weather: r.scene.weather,
         ok: validation.ok, warnings: validation.warnings, errors: validation.errors })) };
 }
 

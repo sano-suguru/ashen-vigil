@@ -158,7 +158,9 @@ try {
   assert.equal(titles.length, 6);
   titles.forEach((title, i) => assert.match(title, i < 3 ? /晴れ/ : /雪/));
   assert.equal((await cli(['recipe'])).tick, untilParry.tick);
-  const many = await cli(['compare', '--angles', angles, '--expect', '{"unobstructed":true}']);
+  const clearSubject = `enemy:${untilParry.found.target}`;
+  const many = await cli(['compare', '--angles', angles, '--expect', JSON.stringify({ unobstructed: true, clearSubject })]);
+  assert.ok(many.candidates.every(c => c.subject.id === clearSubject && c.subject.present));
   // 同じ3方向を2種類の天候で撮った比較画像でも、天候の境界をまたがずに1行3枚で並べる。
   const pngWidth = path => readFileSync(path).readUInt32BE(16);
   assert.equal(json(hud.manifest).sheetColumns, 3);
@@ -173,7 +175,7 @@ try {
   assert.equal((await cli(['recipe'])).camera.angle, chosen.angle);
   assert.equal((await cli(['verify', many.id])).ok, true);
   await cli(['restore', 'duel']);
-  const args = ['--event', 'parry', '--before', '0.25', '--end', '2', '--size', '384x216'];
+  const args = ['--event', 'parry', '--before', '0.25', '--end', '2', '--size', '384x216', '--expect', JSON.stringify({ clearSubject })];
   const master = await cli(['render', ...args, '--fps', '30']);
   const backup = readFileSync(master.output);
   // WebGL の画素は下から上に並ぶ。動画の先頭フレームをデコードして通常の PNG と同じ向きであることを確認する。
@@ -190,6 +192,7 @@ try {
   assert.equal(preview.digest, end.endDigest);
   assert.equal(preview.counts.parry, 1);
   for (const result of [master, preview]) {
+    assert.ok(json(result.manifest).frames.every(f => f.subject.id === clearSubject && f.subject.screen.inFrame));
     assert.equal(result.eventView.tick, untilParry.tick);
     assert.equal(result.eventView.inFrame, true);
     assert.equal(result.eventView.heroInvolved, true);
@@ -210,6 +213,9 @@ try {
   await cli(['prune', '--ids', preview.id, '--apply']);
   assert.deepEqual(readFileSync(master.output), backup);
   assert.equal((await cli(['verify', master.id])).ok, true);
+  const missingEnemy = await cli(['still', '--expect', '{"clearSubject":"enemy:9999999"}'], false);
+  assert.match(missingEnemy.validation.errors.join(), /enemy:9999999/);
+  assert.equal((await cli(['verify', missingEnemy.id], false)).ok, false);
   const failed = await cli(['still', '--expect', '{"minEnemies":10000}'], false);
   assert.match(failed.validation.errors.join(), /敵/);
   assert.equal((await cli(['recipe'])).tick, untilParry.tick);

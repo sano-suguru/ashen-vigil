@@ -3,7 +3,7 @@ import { Camera } from '../../src/render/camera';
 import { EX_FENCE, onRing } from '../../src/world/execution';
 import { Renderer } from '../../src/render/renderer';
 import { applyCamera, cameraLag, mergeCamera, validateCamera, type CameraSpec, type CameraState } from '../../src/capture/camera';
-import { inspect, measure } from '../../src/capture/inspect';
+import { inspect, measure, subjectView } from '../../src/capture/inspect';
 import { PLACE_KINDS, place, survey } from '../../src/capture/survey';
 import { BUILD_DEFS } from '../../src/game/buildings';
 import { hedgeSpot } from '../../src/game/hedge';
@@ -324,6 +324,26 @@ describe('撮影場所と人物の下見', () => {
     expect(result.warnings.join()).toMatch(/木か建物/);
   });
 
+  test('検証する個体が出現前、撃破済み、屋内なら投影座標だけで映っていると判定しない', () => {
+    const g = scene(), cam = camera();
+    applyCamera(g, cam, { target: 'hero' }, 0);
+    const renderer = { paneHidden: () => false };
+    const read = (id: string) => subjectView(g, cam, id, renderer, 0);
+    expect(read('enemy:999999')).toMatchObject({ present: false });
+    const u = g.spawnUndead('skeleton', g.body.x + 20, g.body.y, -1);
+    const id = `enemy:${u.id}`;
+    expect(read(id)).toMatchObject({ id, present: true, screen: { inFrame: true } });
+    u.hp = 0;
+    expect(read(id)).toMatchObject({ present: false });
+    const r = g.residents.find(r => r.alive && r.id !== g.heroRid && r.job !== 'knight')!;
+    const rid = `resident:${r.id}`;
+    r.inside = g.buildings[0].id;
+    expect(read(rid)).toMatchObject({ present: false });
+    r.inside = null;
+    expect(read(rid)).toMatchObject({ present: true });
+    expect(read(`resident:${g.heroRid}`).screen).toEqual(measure(g, cam, renderer, 0).hero.screen);
+  });
+
   test('パリィ試写の8方向のうち、聖堂の塔が手前に来る角度だけ主人公と敵の遮蔽が検出される', () => {
     const g = scene(), cam = new Camera();
     cam.w = 640; cam.h = 360;
@@ -337,7 +357,9 @@ describe('撮影場所と人物の下見', () => {
       applyCamera(g, cam, { target: 'battle', angle, frame: 0.27 }, 0);
       const result = inspect(g, cam, { visible: true }, renderer);
       expect(result).toMatchObject({ heroVisible: true, visibleEnemies: 1 });
-      for (const s of [result.hero.screen, result.actors![0].screen]) {
+      const enemy = result.actors![0];
+      expect(subjectView(g, cam, enemy.id, renderer, 0)).toEqual({ id: enemy.id, present: true, screen: enemy.screen });
+      for (const s of [result.hero.screen, enemy.screen]) {
         if (angle === 247.5) expect(s.blocker).toEqual({ id: `building:${chapel.id}`, kind: 'chapel', samples: 3 });
         else expect(s.blocker).toBeUndefined();
       }

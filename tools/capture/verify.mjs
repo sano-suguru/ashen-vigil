@@ -62,6 +62,7 @@ export function sheetFrames(take) {
     return {
       label: `${f.id ?? '#' + i}   ${f.time.toFixed(3)}s   ${f.camera.angle.toFixed(1)} deg`,
       selected: !selected.size || selected.has(i), note, focus: !!moment,
+      check: (c?.validation ?? take.validation)?.ok === false,
       center: [pixel(f.hero.screen.u, 96), pixel(f.hero.screen.v, 54)],
     };
   });
@@ -97,6 +98,14 @@ export function requireLocation(type, ...checks) {
   }
 }
 
+function occlusion(screen, name, check, error, warn) {
+  if (screen.occlusion !== 'possible') return;
+  const detail = screen.blocker ? `（${screen.blocker.id}、${screen.blocker.samples}/3点）` : '';
+  const legsOnly = screen.covered?.length === 1 && screen.covered[0] === 'legs';
+  const reject = check && !(check === 'upper' && legsOnly);
+  (reject ? error : warn)(`${name}の${legsOnly ? '脚' : '体'}が建物か木、柵などに隠れる可能性があります` + detail);
+}
+
 export function evaluate(take, stats) {
   const { expect, output, frames, events } = take;
   const errors = new Map(), warnings = new Map();
@@ -122,12 +131,12 @@ export function evaluate(take, stats) {
     if (f.clamped) warn('カメラが世界の端で制限されています');
     if (f.heroVisible && screen.edge < 0.025) warn('主人公の体が画面端にかかる可能性があります');
     if (f.heroVisible && stat.heroContrast < 8) warn('主人公の付近の明暗差が小さく、背景と重なって見える可能性があります');
-    if (f.heroVisible && screen.occlusion === 'possible') {
-      const detail = screen.blocker ? `（${screen.blocker.id}、${screen.blocker.samples}/3点）` : '';
-      const legsOnly = screen.covered?.length === 1 && screen.covered[0] === 'legs';
-      const reject = expect.unobstructed && !(expect.unobstructed === 'upper' && legsOnly);
-      const area = legsOnly ? '脚' : '体';
-      (reject ? error : warn)(`主人公の${area}が建物か木、柵などに隠れる可能性があります` + detail);
+    if (f.heroVisible) occlusion(screen, '主人公', expect.unobstructed, error, warn);
+    if (expect.clearSubject) {
+      const id = expect.clearSubject, s = f.subject;
+      if (s?.id !== id || !s.present) error(`${id} が見つからないか表示対象外です。inspect で ID、生死、出現時刻、屋内かを確認してください`);
+      else if (!s.screen?.inFrame || s.screen.occlusion === 'terrain') error(`${id} が画面外か地形の陰です。角度や target を確認してください`);
+      else occlusion(s.screen, id, true, error, warn);
     }
     if (f.heroVisible && f.enemyOverlap > 0) warn('手前の敵が主人公の中心に重なっている可能性があります。画像を確認してください');
     if (expect.maxEnemyOverlap != null) {
@@ -198,6 +207,10 @@ export function evaluateComparison(take, stats) {
   return { ok: !!approved, approved, errors: approved ? [] : ['条件を満たす候補がありません'], warnings: [] };
 }
 
+export function validation(take, stats) {
+  return take.kind === 'compare' ? evaluateComparison(take, stats) : evaluate(take, stats);
+}
+
 export async function verify(id, signal) {
   const take = readTake(id);
   if (!take.files?.length || !take.frames?.length && take.kind !== 'sheet') throw new Error('静止画・比較画像・動画の ID を指定してください');
@@ -210,6 +223,5 @@ export async function verify(id, signal) {
     return { id, count: take.candidates.length, ok: true };
   }
   const stats = await analyze(take, false, signal);
-  const result = take.kind === 'compare' ? evaluateComparison(take, stats) : evaluate(take, stats);
-  return { id, count: stats.length, ...result };
+  return { id, count: stats.length, ...validation(take, stats) };
 }

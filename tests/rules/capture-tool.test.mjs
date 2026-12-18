@@ -385,6 +385,30 @@ const frame = { ready: true, hud: false, menu: 'none', heroVisible: true, visibl
 const base = { kind: 'render', recipe: { scene: {}, tick: 0 }, frames: [frame], events: [], expect: {}, output: { height: 360, fps: 15, hud: false } };
 
 describe('画面と映像の検査', () => {
+  it('指定した個体を検証し、別の敵が映っていても屋内・画面外・地形や建物の陰は不採用にする', () => {
+    const id = 'enemy:12';
+    for (const v of [id, 'npc:10', 'resident:264']) validateExpect({ clearSubject: v });
+    for (const v of [true, 12, [id], {}, 'enemy', 'hero', 'building:4', 'enemy:-4', 'npc:3.4', 'resident:']) {
+      expect(() => validateExpect({ clearSubject: v })).toThrow(/clearSubject/);
+    }
+    const screen = { inFrame: true, occlusion: 'unknown' };
+    const shown = { id, present: true, screen };
+    const check = subject => evaluate({ ...base, expect: { clearSubject: id }, frames: [{ ...frame, subject }] }, [stat]);
+    expect(check(shown).ok).toBe(true);
+    for (const fail of [undefined, { ...shown, id: 'enemy:11' }, { id, present: false }, { ...shown, screen: { inFrame: false } },
+      { ...shown, screen: { ...screen, occlusion: 'terrain' } }]) {
+      expect(check(fail).ok).toBe(false);
+      expect(check(fail).errors.join()).toContain(id);
+    }
+    const behind = { ...shown, screen: { ...screen, occlusion: 'possible', blocker: { id: 'building:3', samples: 3 } } };
+    expect(check(behind).errors.join()).toMatch(/enemy:12.*building:3/);
+    const frames = [shown, behind].map((subject, i) => ({ ...frame, subject, id: String(i) }));
+    const candidates = frames.map(c => ({ id: c.id, recipe: base.recipe, expect: { clearSubject: id }, events: [] }));
+    expect(evaluateComparison({ ...base, kind: 'compare', frames, candidates }, [stat, stat])).toMatchObject({ ok: true, approved: 1 });
+    expect(candidates.map(c => c.validation.ok)).toEqual([true, false]);
+    expect(sheetFrames({ ...base, kind: 'compare', frames, candidates }).map(f => f.check)).toEqual([false, true]);
+  });
+
   it('射手を映すかと矢の命中地点を映すかを分けて検証し、条件を指定しないときは警告する', () => {
     const focus = { type: 'arrowHit', tick: 60, actor: 9, target: 12 };
     const eventView = { type: focus.type, tick: 60, heroInvolved: true, inFrame: true };

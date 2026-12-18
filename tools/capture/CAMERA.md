@@ -189,7 +189,7 @@ npm run -s capture -- start
 node tools/capture/examples/follow-spawn.mjs
 ```
 
-1. 結果の `sheet` を開き、壁や木に死者が隠れない候補を探します。番号は `candidates` の `id` に対応します。
+1. 出現の1秒後に `expect.clearSubject` で対象の個体を検証します。`candidates` の `ok` と `subject.screen.covered`（木や建物などと重なると推定された部位）で候補を絞り、`sheet` を開いて確かめます。番号は候補の `id` に対応します。
 2. `npm run -s capture -- pick 候補ID` で選びます。
 3. `follow-spawn.mjs` の結果の `preview` は、選んだ個体の出現前後を撮るコマンドです。配列に入れて `batch` に渡すか、CLI で同じ内容を指定します。`event.occurrence` が1なら次のように試写します。
 

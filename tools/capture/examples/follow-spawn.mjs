@@ -19,16 +19,21 @@ try {
   if (!same) throw new Error('出現時の状態が変わりました。もう一度探索してください');
 
   // 同時に出現する敵の位置は異なる場合があるため、選んだ時間帯の最初の1体の出現地点にカメラを合わせる。
+  const target = `enemy:${e.actor}`;
   const camera = {
     x: e.x, y: e.y, frame: 0.28, lag: 0.1,
-    keys: [{ time: e.time }, { time: e.time + 0.25, target: `enemy:${e.actor}` }],
+    keys: [{ time: e.time }, { time: e.time + 0.25, target }],
   };
-  const views = await run('compare', {
-    time: e.time + 1, camera, angles: [22.5, 112.5, 202.5, 292.5], lights: ['morning', 'dusk'],
+  // 全方向が遮蔽で不採用になっても、理由と比較画像を返す。出現前を含む動画にはこの条件を付けない。
+  const views = await send({
+    cmd: 'compare', time: e.time + 1, camera, angles: [22.5, 112.5, 202.5, 292.5], lights: ['morning', 'dusk'],
+    expect: { clearSubject: target },
   });
+  if (!views.success) process.exitCode = 1;
   console.log(JSON.stringify({
-    success: true, attempts: search.attempts, timedOut: search.timedOut, seed: best.seed, event: e,
-    sheet: views.sheet, candidates: views.candidates,
+    success: views.success, attempts: search.attempts, timedOut: search.timedOut, seed: best.seed, event: e,
+    sheet: views.sheet, candidates: views.candidates, approved: views.approved,
+    error: views.success ? undefined : views.error ?? '条件を満たす構図がありません。candidates の errors と比較画像を確認してください',
     preview: { cmd: 'preview', event: 'spawn', occurrence: e.occurrence, before: 0.35, after: 3.25 },
   }));
 } catch (error) {
