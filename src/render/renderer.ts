@@ -48,7 +48,7 @@ import { poolSize, DOWN, type Trail } from '../game/downed';
 import { sourceUp, sourceGlow, pyreFire, smolder, miasma, blightRadius, ALTAR_AT, RISE_ADD, PYRE_TIME } from '../game/miasma';
 import { hasSourceThing, litByShape, markSource } from '../world/source';
 import { darkness, dayArc, seasonOf, dayLen, nightLen } from '../game/time';
-import { hasBlacksmith, forging as forgingAt, PYRE_LIGHT_TIME, famishedSite, plagueSite, lordOf, HEAP_NOTICE } from '../game/expedition';
+import { hasBlacksmith, forging as forgingAt, PYRE_LIGHT_TIME, famishedSite, plagueSite, plagueHome, lordOf, HEAP_NOTICE } from '../game/expedition';
 import { lightSources, nextLightFrame, towerFire, TOWER_FIRE_Z, type LightSource } from '../game/light';
 import { PLANTED_Z, BRAZIER_FIRE_Z } from '../game/constants';
 import { fellBy as fellBy_ } from '../game/past';
@@ -2580,8 +2580,8 @@ export class Renderer {
     for (const r of g.remains) if (r.starved) starvedLeft.add(r.starved.scene);
     // 疫病の塊の場所の、穢れの元の前の亡骸の山：塊が起きている間と討たれた後は、山が塊になったので描かない。
     // 起きる前は、近づくと山が息をするように上下する（気づける印。設計書 §51）。
-    const ps = plagueSite(g), pst = ps ? g.siteState[ps.id] : undefined;
-    const heapGone = !!ps && (!!lordOf(g, ps.id) || !!pst?.remains || !!pst?.calming || ps.purified);
+    const ps = plagueHome(g), pst = ps ? g.siteState[ps.id] : undefined;
+    const heapGone = !!ps && (!!lordOf(g, ps.id) || !!pst?.remains || !!pst?.calming || ps.purified || !!pst?.everPurified);
     const heapBreath = !!ps && !heapGone && Math.hypot(g.body.x - ps.sourceX, g.body.y - ps.sourceY) < HEAP_NOTICE;
     g.world.sceneItems.forEach((it, i) => {
       if (it.thing === 'starved' || (it.on != null && !starvedLeft.has(it.on))) return;

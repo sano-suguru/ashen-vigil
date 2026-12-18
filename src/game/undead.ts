@@ -2557,6 +2557,8 @@ export function update(g: Game, dt: number): void {
     if (u.kind === 'bell') { u.staggerT = 0; bellBehaviour(g, u, dt); continue; }
     // 死者の荷車：引き手に引かれて柵の外まで来て、亡骸を降ろす。自分では攻撃しない。
     if (u.kind === 'cart') { if (u.staggerT > 0) u.staggerT = 0; cartBehaviour(g, u, dt); continue; }
+    // よろめいた獣は押し倒していた者を放す（よろめく間は famishedBehaviour が呼ばれず、主人公が起き上がれなくなる）。
+    if (u.staggerT > 0 && u.pin) unpin(g, u);
     if (u.staggerT > 0) {
       if (u.emerge) {
         // 這い出しは、打たれてよろめいても止まらず戻らずに進む（よろめきで止まる・戻ると、土の中へ沈み直して見える）。

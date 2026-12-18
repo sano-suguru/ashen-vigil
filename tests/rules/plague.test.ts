@@ -40,6 +40,21 @@ describe('疫病の塊', () => {
     expect(Ex.lordName(g, s)).toMatch(/に積まれた者たち$/);
   });
 
+  test('ほかの疫病の町の跡を浄めても、塊の場所は移らない。塊の場所を浄めると、塊はもういない', () => {
+    const g = newGame();
+    const s = Ex.plagueSite(g)!;
+    const others = g.world.sites.filter((o) => o !== s && o.kind === 'ruin' && o.source?.cause === 'plague');
+    expect(others.length).toBeGreaterThan(0);
+    for (const o of others) {
+      o.purified = true; g.siteState[o.id].everPurified = true;
+      expect(Ex.plagueSite(g)).toBe(s);
+      o.purified = false; g.siteState[o.id].everPurified = false;
+    }
+    s.purified = true; g.siteState[s.id].everPurified = true;
+    expect(Ex.plagueSite(g)).toBeUndefined();
+    expect(Ex.plagueHome(g)).toBe(s); // 山を描かない場所は、浄めた後も同じ
+  });
+
   test('近づくと亡骸の山が起き上がって塊になる。番人は出さない', () => {
     const g = newGame();
     const { s, u } = wake(g);

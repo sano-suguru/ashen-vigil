@@ -90,6 +90,19 @@ describe('飢えの獣', () => {
     expect(g.body.pinned?.by).toBe(u.id);
   });
 
+  test('押し倒している獣がよろめくと、主人公は放される', () => {
+    const g = newGame();
+    const { u } = wake(g);
+    face(g, u, 60);
+    pounce(g, u);
+    run(g, 1, { input: () => ({ ...idle(g), block: true, aimX: u.x, aimY: u.y }), until: () => !!g.body.pinned });
+    expect(g.body.pinned?.by).toBe(u.id);
+    u.staggerT = 1; // 連れの騎士に打たれてよろめいた
+    run(g, 0.1, { input: () => idle(g) });
+    expect(g.body.pinned).toBeUndefined();
+    expect(u.pin).toBeUndefined();
+  });
+
   test('盾を構えずに飛びかかりを受けると、押し倒されずに裂かれる。着地の後は隙がある', () => {
     const g = newGame();
     const { u } = wake(g);

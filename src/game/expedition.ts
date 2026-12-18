@@ -794,24 +794,35 @@ export function bossOf(s: Site): BossDef | null {
 }
 
 /**
- * 飢えの獣のいる場所：飢えで落ちた町の跡のうち、世界に一つ（設計書 §51）。どれかはシードから決まり、世界の乱数は使わない。
- * 一度浄めた場所は、獣の骸はもう火に送られているので、再び穢れても獣は戻らない。
+ * 生成した時の、ある落ち方の町の跡から、シードで一つを選ぶ（世界の乱数は使わない）。
+ * 浄めた跡を候補から外すと並びが縮んで別の跡を指すので、浄めたかどうかは選んだ後に見る。
  */
-export function famishedSite(g: Game): Site | undefined {
-  const all = g.world.sites.slice(0, g.world.genSiteCount).filter((s) => s.kind === 'ruin' && s.source?.cause === 'famine' && !s.purified);
+function causeHome(g: Game, cause: string, salt: number, add: number): Site | undefined {
+  const all = g.world.sites.slice(0, g.world.genSiteCount).filter((s) => s.kind === 'ruin' && s.source?.cause === cause);
   if (!all.length) return undefined;
-  const s = all[new Rng((g.world.seed * 48271 + 977) >>> 0).int(0, all.length - 1)];
-  return g.siteState[s.id]?.everPurified ? undefined : s;
+  return all[new Rng((g.world.seed * salt + add) >>> 0).int(0, all.length - 1)];
+}
+/** 浄めた後は、獣や塊の骸はもう火に送られているので、再び穢れても戻らない。 */
+function unpurified(g: Game, s: Site | undefined): Site | undefined {
+  return s && !s.purified && !g.siteState[s.id]?.everPurified ? s : undefined;
 }
 
-/**
- * 疫病の塊のいる場所：疫病で落ちた町の跡のうち、世界に一つ（設計書 §51）。飢えの獣と同じく、シードから決まり、浄めた後は戻らない。
- */
+/** 飢えの獣の生まれた場所：飢えで落ちた町の跡のうち、世界に一つ（設計書 §51）。浄めた後も同じ場所を返す。 */
+export function famishedHome(g: Game): Site | undefined {
+  return causeHome(g, 'famine', 48271, 977);
+}
+/** 飢えの獣のいる場所（浄めた後は undefined）。 */
+export function famishedSite(g: Game): Site | undefined {
+  return unpurified(g, famishedHome(g));
+}
+
+/** 疫病の塊の生まれた場所：疫病で落ちた町の跡のうち、世界に一つ（設計書 §51）。浄めた後も同じ場所を返す。 */
+export function plagueHome(g: Game): Site | undefined {
+  return causeHome(g, 'plague', 69621, 383);
+}
+/** 疫病の塊のいる場所（浄めた後は undefined）。 */
 export function plagueSite(g: Game): Site | undefined {
-  const all = g.world.sites.slice(0, g.world.genSiteCount).filter((s) => s.kind === 'ruin' && s.source?.cause === 'plague' && !s.purified);
-  if (!all.length) return undefined;
-  const s = all[new Rng((g.world.seed * 69621 + 383) >>> 0).int(0, all.length - 1)];
-  return g.siteState[s.id]?.everPurified ? undefined : s;
+  return unpurified(g, plagueHome(g));
 }
 
 /** 疫病の塊になる亡骸の山の真ん中（穢れの元の前に運び積まれた包みの場面。なければ undefined）。塊はここに起き上がる。 */
