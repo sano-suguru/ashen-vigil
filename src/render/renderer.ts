@@ -399,6 +399,7 @@ export interface FrameControl {
 
 export class Renderer {
   declare private control?: FrameControl;
+  declare newCameraMotion: () => { activate(): void; retain(): void };
   declare private saveMotion: (game: Game) => (next: Game) => void;
   /** 景色だけを描く（人・獣・屍者・主人公・吹き出しを描かない）。これまでの早送り（§33 の 31）の間、main が立てる。 */
   scenery = false;
@@ -633,35 +634,54 @@ export class Renderer {
     }
     this.setPm();
 
-    /** チェックポイントには演出に必要な値だけを保存し、WebGL リソース、生成済み画像、以前のワールドへの参照は除く。 */
-    if (import.meta.env?.DEV) this.saveMotion = (g) => {
-      const walkers = (w: Game) => [w.body, ...w.residents, ...w.npcs, ...w.undead, ...w.animals];
-      const state = structuredClone({
+    if (import.meta.env?.DEV) {
+      const motion = () => ({
         motes: this.motes, moteWant: this.moteWant, rainDrops: this.rainDrops, snowFlakes: this.snowFlakes,
         printClock: this.printClock, printDay: this.printDay, printT: this.printT, now: this.now, lastTime: this.lastTime,
         peckT: this.peckT, atmo: this.atmo, builds: this.builds, buildsReady: this.buildsReady, buildStamp: this.buildStamp,
         fallAt: this.fallAt, fallSets: this.fallSets, fallPieces: this.fallPieces, builtAt: this.builtAt, lapseLook: this.lapseLook,
       });
-      const sky = this.clouds.motion(), wind = structuredClone(this.wind), birds = structuredClone(this.birds);
       // 建物が変わってから雪が変わるまでの間合いも戻す。並びと陰の形は作り直すまで不変で、世界を参照しない。
-      const snow = { warmKey: this.warmKey, warmQuick: this.warmQuick, warmTick: this.warmTick,
-        warmList: this.warmList, shadeList: this.shadeList };
-      const actors = walkers(g), steps = this.prints.motion(actors), facing = this.facing.motion(actors);
-      const river = this.drift.motion(), sites = new Set(this.sites.keys());
-      const width = this.canvas.width, height = this.canvas.height;
-      return (next) => {
-        Object.assign(this, structuredClone(state), snow);
-        Object.assign(this.clouds, sky);
-        Object.assign(this.wind, wind);
-        Object.assign(this.birds, structuredClone(birds));
-        const newActors = walkers(next);
-        this.prints.resume(steps, newActors);
-        this.facing.resume(facing, newActors);
-        this.drift.resume(river, next.world);
-        for (const b of next.buildings) if (sites.has(b.id)) this.sites.set(b.id, b);
-        this.resizeDrops(width, height);
+      const snowMotion = () => ({ warmKey: this.warmKey, warmQuick: this.warmQuick, warmTick: this.warmTick,
+        warmList: this.warmList, shadeList: this.shadeList });
+
+      // setWorld 直後、最初の更新より前に構図ごとの演出を分ける。全構図で同じゲームを参照する。
+      // 毎 tick は参照と数値を切り替えるだけで、パーティクルや足跡を複製しない。
+      this.newCameraMotion = () => {
+        const view = { ...structuredClone(motion()), ...snowMotion(), sites: new Map(), prints: new SnowPrints(),
+          clouds: new Clouds(), wind: new Wind(), birds: new Birds(), drift: new Drift(this.control!.random), facing: new SteadyFacing() };
+        return {
+          activate: () => {
+            Object.assign(this, view);
+            // 雲の影のバージョンは Clouds ごとの連番。別の構図の同じ番号のテクスチャを読まない。
+            this.cloudVersion = -1;
+          },
+          retain: () => { Object.assign(view, motion(), snowMotion()); },
+        };
       };
-    };
+
+      /** チェックポイントには演出に必要な値だけを保存し、WebGL リソース、生成済み画像、以前のワールドへの参照は除く。 */
+      this.saveMotion = (g) => {
+        const walkers = (w: Game) => [w.body, ...w.residents, ...w.npcs, ...w.undead, ...w.animals];
+        const state = structuredClone(motion()), snow = snowMotion();
+        const sky = this.clouds.motion(), wind = structuredClone(this.wind), birds = structuredClone(this.birds);
+        const actors = walkers(g), steps = this.prints.motion(actors), facing = this.facing.motion(actors);
+        const river = this.drift.motion(), sites = new Set(this.sites.keys());
+        const width = this.canvas.width, height = this.canvas.height;
+        return (next) => {
+          Object.assign(this, structuredClone(state), snow);
+          Object.assign(this.clouds, sky);
+          Object.assign(this.wind, wind);
+          Object.assign(this.birds, structuredClone(birds));
+          const newActors = walkers(next);
+          this.prints.resume(steps, newActors);
+          this.facing.resume(facing, newActors);
+          this.drift.resume(river, next.world);
+          for (const b of next.buildings) if (sites.has(b.id)) this.sites.set(b.id, b);
+          this.resizeDrops(width, height);
+        };
+      };
+    }
   }
 
   /** 負荷の記録（src/perf）に、このフレームの描画の区切りを渡す。null で止める。 */

@@ -112,7 +112,7 @@ export class Runtime {
       // Playwright は例外の追加プロパティを転送しないため、被写体がない場合は missingSubject を戻り値に含める。
       try { return window.__av.capture[name](...args); }
       catch (error) {
-        if (error?.missingSubject && ['load', 'setCamera', 'seek', 'frame'].includes(name)) return { missingSubject: error.message };
+        if (error?.missingSubject && ['load', 'setCamera', 'prepareCameras', 'seek', 'frame'].includes(name)) return { missingSubject: error.message };
         throw error;
       }
     }, [name, args]);

@@ -38,6 +38,7 @@ export class Session {
   private camera!: CameraSpec;
   private pose!: CameraState;
   private playing?: number;
+  private angles: Array<(() => void) | undefined> = [];
   private stoppedAt = 0;
   private playError?: Error;
   private ready = false;
@@ -130,23 +131,28 @@ export class Session {
     throw error;
   }
 
-  private install(timeline: Timeline, spec: CameraSpec, pose?: CameraState, effects?: Mark['effects']) {
+  private prepare(timeline: Timeline, effects?: Mark['effects']) {
+    this.angles = [];
     this.timeline = timeline;
     // 継承画面は通常プレイ中の Escape で閉じられないため、シーンのロード時に明示的に閉じる。
     this.ui.mode = 'none';
     this.ui.closeModal();
     this.ui.resetWorld();
-    this.camera = spec;
     this.draw.reset(timeline.game, effects);
-    this.view(pose);
-    if (!effects) this.draw.step(timeline.game, timeline.state.tick, lightTime(timeline.game, timeline.state.stage.light));
   }
 
-  private view(previous?: CameraState) {
+  private install(timeline: Timeline, spec: CameraSpec, pose?: CameraState, effects?: Mark['effects']) {
+    this.prepare(timeline, effects);
+    this.camera = spec;
+    this.view(pose, !effects);
+  }
+
+  private view(previous?: CameraState, advance = true) {
     const { game, state } = this.current;
     this.ready = false;
     this.renderer.cam.close = DeathMoment.now(game).close;
     this.pose = applyCamera(game, this.renderer.cam, this.camera, state.tick / HZ, previous);
+    if (advance) this.draw.step(game, state.tick, lightTime(game, state.stage.light));
   }
 
   baseCamera() { return this.current.state.stage.camera; }
@@ -189,6 +195,49 @@ export class Session {
     const tick = this.current.state.tick;
     this.install(tick ? Timeline.resume(this.origin!) : this.current, spec);
     if (tick) this.seek(tick);
+  }
+
+  /** 同じ時点を複数のカメラで撮る。シミュレーションだけ共有し、追従や煙、足跡は各カメラで更新する。 */
+  prepareCameras(tick: number, base: CameraSpec, patches: CameraSpec[]) {
+    checkTick(tick);
+    if (patches.length < 2 || patches.length > 8) throw new Error('同時に進めるカメラは2〜8台です');
+    const previous = { origin: this.origin!, tick: this.current.state.tick, camera: this.camera };
+    const specs = patches.map(patch => mergeCamera(base, patch));
+    specs.forEach(spec => validateCamera(spec));
+    try {
+      const timeline = Timeline.resume(previous.origin);
+      this.prepare(timeline);
+      const { state } = timeline;
+      const views = specs.map(spec => ({ spec, motion: this.renderer.newCameraMotion(), pose: undefined as CameraState | undefined }));
+      for (;;) {
+        for (const view of views) {
+          view.motion.activate();
+          this.camera = view.spec;
+          this.view(view.pose);
+          view.pose = this.pose;
+          view.motion.retain();
+          if (state.tick === tick) {
+            const camera = { ...this.renderer.cam };
+            this.angles.push(() => {
+              view.motion.activate();
+              Object.assign(this.renderer.cam, camera);
+              this.camera = view.spec;
+              this.pose = view.pose!;
+            });
+          }
+        }
+        if (state.tick === tick) break;
+        timeline.step();
+      }
+    } catch (error) { this.recover(error, previous); }
+  }
+
+  useCamera(index: number) {
+    const activate = this.angles[index];
+    if (!activate) throw new Error('比較用のカメラを準備し直してください');
+    activate();
+    this.ready = false;
+    this.angles[index] = undefined;
   }
 
   setCamera(patch: CameraSpec, replace = false, base?: CameraSpec) {
@@ -250,6 +299,7 @@ export class Session {
     }
     const { state, game, scene } = this.current;
     const initial = state.tick;
+    if (tick !== initial) this.angles = [];
     const enemies = () => scene.preset === 'title' ? 0 : measure(game, this.renderer.cam, undefined, state.tick / HZ).visibleEnemies;
     let peak = options.peak ? { count: enemies(), tick: initial } : undefined;
     let found, timedOut = false;
@@ -258,7 +308,6 @@ export class Session {
       const n = state.events.length;
       this.current.step();
       this.view(this.pose);
-      this.draw.step(game, state.tick, lightTime(game, state.stage.light));
       if (peak) {
         const count = enemies();
         if (count > peak.count) peak = { count, tick: state.tick };

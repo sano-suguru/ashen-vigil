@@ -149,6 +149,7 @@ try {
   assert.equal(json(hud.manifest).sheetColumns, 3);
   assert.equal(pngWidth(hud.sheet), pngWidth(many.sheet));
   assert.equal(many.candidates.length, 3);
+  assert.equal(many.timing.sharedSteps, untilParry.tick);
   assert.ok(many.timing.cameraMs > 0 && many.timing.cameraMs <= many.timing.totalMs);
   assert.equal(json(many.manifest).timing.cameraMs, many.timing.cameraMs);
   assert.ok(json(many.manifest).candidates.every(c => c.digest === mid.digest));
@@ -233,6 +234,13 @@ try {
   const step = await cli(['batch', JSON.stringify([{ cmd: 'load', scene: 'archer' }, { cmd: 'advance', until: 'arrow' },
     { cmd: 'save', name: 'arrow' }, { cmd: 'advance', until: 'arrowHit' }, { cmd: 'restore', name: 'arrow' }, { cmd: 'advance', until: 'arrowHit' }])]);
   assert.deepEqual(step.results[3].found, step.results[5].found);
+  await cli(['load', 'holy']);
+  // 雲の影が落ちる聖都では、2枚目以降に最初の角度の影を流用すると単独撮影と画素が変わる。
+  const clouds = await cli(['compare', '--angles', '22.5,67.5', '--time', '1']);
+  assert.equal(clouds.timing.sharedSteps, 60);
+  assert.equal((await cli(['pick', clouds.candidates[1].id])).same, true);
+  const single = await cli(['still', '--size', '640x360', '--fresh']);
+  assert.equal(json(single.manifest).files[0].hash, json(clouds.manifest).files[1].hash);
   await cli(['load', 'holy']);
   assert.equal((await cli(['edit', '--set', '{"duration":8}'])).camera.keys[0].time, 8);
   await cli(['load', 'parry']);

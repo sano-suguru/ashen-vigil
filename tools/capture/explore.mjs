@@ -149,11 +149,30 @@ function missing(rt, error, scene, index) {
   return { index, scene: scene.name, reason: error.message };
 }
 
+// 1回の進行で同じシーンを最大8構図まで準備する。画像は1枚ずつ転送し、ブラウザにためない。
+async function prepareGroup(rt, list, start, tick, base, timing) {
+  const key = hash(list[start].scene);
+  let end = start + 1;
+  while (end < Math.min(start + 8, list.length) && hash(list[end].scene) === key) end++;
+  if (end > start + 1) {
+    try {
+      await rt.call('prepareCameras', tick, base, list.slice(start, end).map(c => c.patch));
+      timing.sharedSteps = (timing.sharedSteps ?? 0) + tick;
+      return { start, end, shared: true };
+    } catch (error) {
+      // 単独で再試行し、被写体がいない構図だけを除外する。
+      if (!error.missingSubject) throw error;
+    }
+  }
+  return { start, end, shared: false };
+}
+
 async function shootCandidates(rt, args, list, take) {
   const { recipe, output } = take;
   let tick = args.time == null ? recipe.tick : ticks(args.time);
   await rt.configure(output);
   let current = recipe.scene, base = recipe.camera, eventChecked = false;
+  let group;
   for (let i = take.omitted.length; i < list.length; i++) {
     const { scene, patch, place, keepCamera } = list[i];
     let frame;
@@ -176,8 +195,11 @@ async function shootCandidates(rt, args, list, take) {
       }
       // 煙やカメラ追従の再計算は readFrame の計測に含まれないため、setCamera の処理時間を別に計測する。
       const start = performance.now();
-      try { await rt.call('setCamera', patch, false, base); }
-      finally { take.timing.cameraMs += performance.now() - start; }
+      try {
+        if (tick > 0 && (!group || i >= group.end)) group = await prepareGroup(rt, list, i, tick, base, take.timing);
+        if (group?.shared && i < group.end) await rt.call('useCamera', i - group.start);
+        else await rt.call('setCamera', patch, false, base);
+      } finally { take.timing.cameraMs += performance.now() - start; }
       frame = await readFrame(rt, tick, output, take.timing);
     } catch (error) {
       if (place) throw error;

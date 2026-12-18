@@ -19,6 +19,7 @@ function recording() {
       };
       control.save = () => () => {};
     },
+    newCameraMotion: () => ({ activate() {}, retain() {} }),
     paneHidden: () => false,
   } as unknown as Renderer;
   const ui = { closeModal() {}, resetWorld() {} } as unknown as UI;
@@ -55,6 +56,38 @@ test('照明だけ夜にすると、描画を省いたフレームでも夜の�
   page.load({ name: 'light', duration: 1, time: 'noon' });
   page.seek(6);
   expect(await page.digest()).toBe(digest);
+});
+
+test('同じ時刻の構図をまとめて準備しても追従・演出の更新回数・シミュレーション結果が単独撮影と一致する', async () => {
+  const { page, seen } = recording();
+  const scene = { name: 'cameras', duration: 2, camera: { target: 'hero', lag: 0.15, keys: [{ time: 1, frame: 0.4 }] } };
+  const cameras = [{ angle: 38 }, { angle: 152, anchor: [0.4, 0.6] as [number, number] }];
+  const expected = [];
+  for (const camera of cameras) {
+    page.load(scene);
+    page.setCamera(camera);
+    page.seek(18);
+    expected.push(page.inspect());
+  }
+  const digest = await page.digest(), original = page.recipe();
+  seen.length = 0;
+  page.prepareCameras(18, scene.camera, cameras);
+  expect(seen).toHaveLength(19 * 2);
+  for (const [index, info] of expected.entries()) {
+    page.useCamera(index);
+    expect(page.inspect()).toEqual(info);
+    expect(await page.digest()).toBe(digest);
+  }
+  expect(() => page.useCamera(0)).toThrow(/準備/);
+  expect(() => page.prepareCameras(60, scene.camera, [{ target: 'enemy:9999999' }, {}])).toThrow();
+  expect(page.recipe()).toEqual(original);
+  expect(await page.digest()).toBe(digest);
+  page.prepareCameras(18, scene.camera, cameras);
+  page.seek(19);
+  expect(() => page.useCamera(0)).toThrow(/準備/);
+  page.prepareCameras(18, scene.camera, cameras);
+  page.load(scene);
+  expect(() => page.useCamera(1)).toThrow(/準備/);
 });
 
 test('全面を覆う題字の背後の人物・建物は画面内に数えない', () => {
