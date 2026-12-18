@@ -42,13 +42,13 @@ import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit
 import type { Sprite } from '../art/kinds';
 import { figureShadow, clearFigureShadows } from './figshadow';
 import { MILL_WHEEL } from '../art/landmarks';
-import { famishedFigure, plagueFigure, knightCorpseFigure, knightFallenFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame, emergeAt, emergeMound, moundFigure, EMERGE_STAND } from '../art/figures';
+import { famishedFigure, plagueFigure, riderFigure, knightCorpseFigure, knightFallenFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame, emergeAt, emergeMound, moundFigure, EMERGE_STAND } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { sourceUp, sourceGlow, pyreFire, smolder, miasma, blightRadius, ALTAR_AT, RISE_ADD, PYRE_TIME } from '../game/miasma';
 import { hasSourceThing, litByShape, markSource } from '../world/source';
 import { darkness, dayArc, seasonOf, dayLen, nightLen } from '../game/time';
-import { hasBlacksmith, forging as forgingAt, PYRE_LIGHT_TIME, famishedSite, plagueSite, plagueHome, lordOf, HEAP_NOTICE } from '../game/expedition';
+import { hasBlacksmith, forging as forgingAt, PYRE_LIGHT_TIME, famishedSite, plagueSite, plagueHome, riderSite, lordOf, HEAP_NOTICE } from '../game/expedition';
 import { lightSources, nextLightFrame, towerFire, TOWER_FIRE_Z, type LightSource } from '../game/light';
 import { PLANTED_Z, BRAZIER_FIRE_Z } from '../game/constants';
 import { fellBy as fellBy_ } from '../game/past';
@@ -88,7 +88,7 @@ import * as Brawl from '../game/brawl';
 import * as Hands from '../game/hands';
 import { armsOf, DODGE, type Dodge } from '../game/arms';
 import { holdsTorch } from '../game/hands';
-import { bellSwinging, emergeProgress, BEAST, FAMISHED, PLAGUE, GAS, gasSpread, threatNear, undeadAlpha, USTATS } from '../game/undead';
+import { bellSwinging, emergeProgress, BEAST, FAMISHED, PLAGUE, RIDER, GAS, gasSpread, threatNear, undeadAlpha, USTATS } from '../game/undead';
 import { undeadZ } from '../game/height';
 import { CLIFF_LIFT_MAX } from '../world/cliffs';
 import { clamp, lerp } from '../core/math';
@@ -1208,6 +1208,11 @@ export class Renderer {
     if (dk > 0.05) for (const st of g.world.sites) {
       const rm = g.siteState[st.id]?.remains, fire = pyreFire(rm);
       if (fire > 0) this.drawPyreFire(rm!, time, fire, st.special ? bossLook(st.special)?.scale ?? 1 : 1, sc, Math.min(1, dk));
+    }
+    // 騎手の跡の火も、夜は淡く光らせる。
+    if (dk > 0.05) for (const f of g.flames) {
+      const q = cam.toScreen(f.x, f.y, 4), left = 1 - f.t / f.life;
+      blob(q.x * sc, q.y * sc, cam.zoom * sc * 10, [255, 170, 90], Math.min(1, dk) * 0.5 * Math.min(1, left * 3));
     }
     // 灯の芯（灯りの消えない礼拝堂の灯塔の灯）：灯りの色で、灯そのものを光らせる。手前の建物や木に隠れた時は光らせない。
     this.frameLights.forEach((l, i) => {
@@ -2649,6 +2654,13 @@ export class Renderer {
       if (hasSourceThing(s) || !inView(s.sourceX, s.sourceY, 40)) continue; // 穢れの元は、目印や聖堂の跡そのもの
       list.push({ key: keyOf(s.sourceX, s.sourceY), draw: () => this.drawModel('altar', 0, s.sourceX, s.sourceY, cam.angle, s.purified ? 0.5 : 0, 1, 1, PROP_SCALE.altar) });
     }
+    // 騎手が駆け抜けた跡の火（設計書 §51）：篝火と同じ炎を小さく散らし、燃え尽きる前に細って消える。
+    for (const f of g.flames) {
+      if (!inView(f.x, f.y, 20)) continue;
+      const left = 1 - f.t / f.life, sz = 0.8 * Math.min(1, f.t * 4) * Math.min(1, left * 3);
+      const h = (f.x * 7 + f.y * 13) % 9;
+      list.push({ key: keyOf(f.x, f.y), draw: () => { this.flame(f.x - 3, f.y, 0, ex.time + h, sz); this.flame(f.x + 3, f.y + 1, 0, ex.time + h + 2, sz * 0.8); } });
+    }
     // 討たれた主の骸と、それを送る火、燃え尽きた後の焼け跡（設計書 §51）。焼け跡は、集落が建てば片付く。
     for (const s of g.world.sites) {
       const ss = g.siteState[s.id];
@@ -3942,13 +3954,13 @@ export class Renderer {
       if (!lifted) this.shadow(rm.x, rm.y + 1, 9 * sc, 0.22);
       // 飢えの獣の骸は、獣の倒れた姿（設計書 §51）。
       const rs = viewStep(worldStep(rm.rot), cam.angle);
-      let sp: Sprite = famishedSite(g) === s ? famishedFigure(rs, 'down', 0, g.siteState[s.id]?.fed ?? 0) : plagueSite(g) === s ? plagueFigure(rs, 'down', 0) : undeadFigure('sourcelord', rs, 'down', 0);
+      let sp: Sprite = famishedSite(g) === s ? famishedFigure(rs, 'down', 0, g.siteState[s.id]?.fed ?? 0) : plagueSite(g) === s ? plagueFigure(rs, 'down', 0) : riderSite(g) === s ? riderFigure(rs, 'down', 0) : undeadFigure('sourcelord', rs, 'down', 0);
       if (look) sp = tintSprite(sp, rm.boss!, look.tint, look.glow);
       const gone = rm.pyre != null ? clamp((rm.pyre - PYRE_TIME * 0.45) / (PYRE_TIME * 0.4), 0, 1) : 0;
       const z = lifted ? PYRE_BED_Z * sc : 0;
       if (gone >= 1) return;
       // 骸は暗い地面に沈むので、淡い灰の縁取りで形を見せる（狙いの金の縁とは色を分ける）。
-      const ssc = famishedSite(g) === s || plagueSite(g) === s ? 1 : sc; // 獣と塊の骸はモデルごと大きい（引き伸ばすとピクセルがほかより粗くなる）
+      const ssc = famishedSite(g) === s || plagueSite(g) === s || riderSite(g) === s ? 1 : sc; // 獣と塊の骸はモデルごと大きい（引き伸ばすとピクセルがほかより粗くなる）
       this.drawRim(sp, rm.x, rm.y, z, z, ssc, 0.55 * (1 - gone), 'rgb(150,142,126)');
       this.drawSprite(sp, rm.x, rm.y, z, 1 - gone, false, ssc);
     } });
@@ -4417,6 +4429,39 @@ export class Renderer {
         else if (!u.moving) frame = 0;
       }
     }
+    // 火を放った騎手（設計書 §51）：通りを駆ける・嘶いて前足を上げる（突進と踏みつけの予兆）・身を伏せて駆け抜ける・止まって馬首を返す。
+    const rider = u.form === 'rider';
+    if (rider) {
+      fpose = pose === 'down' ? 'down' : u.staggerT > 0 ? 'stagger' : 'walk';
+      if (!dead && u.staggerT <= 0) {
+        if ((u.rearT ?? 0) > 0 || (u.stompT ?? 0) > 0) { fpose = 'attack'; frame = 0; }
+        else if ((u.dashT ?? 0) > 0) { fpose = 'attack'; frame = 1 + (Math.floor(u.anim * 8) % 2); }
+        else if (u.moving) frame = Math.floor(u.anim * 7);
+        else { fpose = 'guard'; frame = 0; }
+      } else if (!dead) frame = Math.floor(u.anim * 2);
+    }
+    if (rider && !dead && (u.rearT ?? 0) > 0) {
+      // 突進の予兆：駆け抜ける道筋に、暗い赤の帯が先へ伸びていく。
+      const p = clamp(1 - (u.rearT ?? 0) / RIDER.rear, 0, 1), len = (u.dashT ?? 0) * RIDER.dashSpeed * p;
+      const dx = u.dashX ?? 0, dy = u.dashY ?? 0, w = RIDER.hit * 0.8;
+      const pts = [[u.x - dy * w, u.y + dx * w], [u.x + dy * w, u.y - dx * w], [u.x + dx * len + dy * w, u.y + dy * len - dx * w], [u.x + dx * len - dy * w, u.y + dy * len + dx * w]].map(([x, y]) => this.cam.toScreen(x, y));
+      this.ctx.fillStyle = `rgba(150,40,30,${0.12 + 0.25 * p})`;
+      this.ctx.beginPath();
+      pts.forEach((q, i) => (i ? this.ctx.lineTo(q.x, q.y) : this.ctx.moveTo(q.x, q.y)));
+      this.ctx.fill();
+    }
+    if (rider && !dead && (u.stompT ?? 0) > 0) {
+      // 踏みつけの予兆：前の扇が満ちていく。
+      const p = clamp(1 - (u.stompT ?? 0) / RIDER.stomp, 0, 1), ctx = this.ctx, c = this.cam.toScreen(u.x, u.y);
+      ctx.fillStyle = `rgba(150,40,30,${0.12 + 0.25 * p})`;
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y);
+      for (let i = 0; i <= 12; i++) {
+        const a = u.heading - 1.3 + (2.6 * i) / 12, q = this.cam.toScreen(u.x + Math.cos(a) * RIDER.stompR * p, u.y + Math.sin(a) * RIDER.stompR * p);
+        ctx.lineTo(q.x, q.y);
+      }
+      ctx.fill();
+    }
     if (plague && !dead && (u.slamT ?? 0) > 0 && u.slamX != null && u.slamY != null) {
       // のしかかる予兆：落ちる所に、暗い赤の広がりが満ちていく（黒い影は夜の暗い地面に溶けて見えなかった。主のなぎ払いの予兆と同じ色）。
       const p = clamp(1 - (u.slamT ?? 0) / PLAGUE.slamWind, 0, 1), c = this.cam.toScreen(u.slamX, u.slamY), zz = this.cam.zoom;
@@ -4461,9 +4506,9 @@ export class Renderer {
     const st = viewStep(this.facing.step(u, worldStep(u.heading), walking, frame, time), this.cam.angle);
     // 騎士が起き上がった屍騎士は、剣と鎧を着けたままなので、住民の姿でなく屍騎士の姿。
     const fed = famished && u.leash != null ? this.game?.siteState[u.leash]?.fed ?? 0 : 0;
-    let sp: Sprite = plague ? plagueFigure(st, fpose, frame) : famished ? famishedFigure(st, fpose, frame, fed) : rr && u.kind !== 'deadknight' ? risenFigure(rr.look, st, pose, frame) : undeadFigure(u.kind, st, pose, frame, u.variant, u.gear);
+    let sp: Sprite = rider ? riderFigure(st, fpose, frame) : plague ? plagueFigure(st, fpose, frame) : famished ? famishedFigure(st, fpose, frame, fed) : rr && u.kind !== 'deadknight' ? risenFigure(rr.look, st, pose, frame) : undeadFigure(u.kind, st, pose, frame, u.variant, u.gear);
     if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
-    const scale = famished ? 1 : boss?.scale ?? 1; // 飢えの獣はモデルごと大きく作る（引き伸ばすとピクセルがほかより粗くなる）
+    const scale = famished || rider ? 1 : boss?.scale ?? 1; // 飢えの獣はモデルごと大きく作る（引き伸ばすとピクセルがほかより粗くなる）
     // 枝絡みは、近づくまで木の影に紛れている。
     const swayX = u.hang && !dead ? Math.sin(time * 1.1 + u.id) * 1.2 : 0; // 吊られて、ゆっくり揺れる
     // 主人公が上から狙っている敵は、縁が淡く光る（§36）。

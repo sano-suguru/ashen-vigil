@@ -130,7 +130,7 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** セーブデータのバージョン（§29：セーブデータの形式を変えたら一つ上げる。バージョンが違うセーブデータは読まずに捨てる）。 */
-export const SAVE_VERSION = 102;
+export const SAVE_VERSION = 103;
 /** 取り払われた建物のコピーを残す年数（主人公の一生より長く）と、数の上限（セーブデータを膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -515,6 +515,10 @@ export class Game {
   fx: Fx[] = [];
   /** 膨れ屍が破れて広がった瘴気（設計書 §28）。hit は、もう感染の確率を引いた住民。保存しない。 */
   gas: { x: number; y: number; r: number; t: number; life: number; hit: number[] }[] = [];
+  /** 火を放った騎手が駆け抜けた跡の火（設計書 §51）。触れると焼ける。保存しない。 */
+  flames: { x: number; y: number; t: number; life: number }[] = [];
+  /** 跡の火が次に主人公を焼くまでの秒。保存しない。 */
+  flameHurtT = 0;
   /**
    * 倒した屍者の跡（骨と崩れた肉。設計書 §41）。見せるだけの物で、保存しない。
    * 次の日の clear（その日の時刻）までに片付けられて消える。昨夜どれだけ来たかが、朝の景色で分かる。
@@ -1043,6 +1047,7 @@ export class Game {
     Wander.update(this, dt);
     UndeadSys.update(this, dt);
     UndeadSys.updateGas(this, dt);
+    UndeadSys.updateFlames(this, dt);
     tm?.mark('アンデッド');
     Wildlife.update(this, dt);
     Notice.update(this, dt);

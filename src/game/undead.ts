@@ -38,7 +38,7 @@ import { heroTorchLit as heroTorchLit_, poseOf as poseOf_, heroPose as heroPose_
 import { nightLen, dayLen } from './time';
 import { lightAt } from './light';
 import { HOLD as SEEN_HOLD, HERO_REACH as SEEN_HIT_R } from './notice';
-import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms, announceLord, LORD_WAKE } from './expedition';
+import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms, announceLord, riderPatrol, LORD_WAKE } from './expedition';
 import { FlowField } from '../world/nav';
 import { WORLD_W, WORLD_H, RAID_RANGE, RING_R, DETAIL_NEAR, GRID_W, GRID_H } from './constants';
 import { hurtNpc, chipNpc } from './npc';
@@ -135,6 +135,22 @@ export const FAMISHED = {
 export const PLAGUE = {
   hp: 1.35, speed: 0.6, grab: 44, grabWind: 0.75, grabMul: 0.7, pull: 16, slamNear: 46, slamFar: 120, slamWind: 1.0, slamR: 34, slamMul: 1.2, land: 1.5, slamCd: 3.5,
   infect: 0.25, spawnFirst: 6, spawnEvery: 9, spawnMax: 3, gasCd: 2.5, torch: 1.5,
+};
+
+/**
+ * 火を放った騎手（主の系統。設計書 §51）。hp・trot は体力と、起きる前に通りを巡る速さの倍率、hear は蹄の音が届き騎手が町を巡りはじめる間、
+ * hoof は蹄の音の間、see は通りの先に獲物を見つける間（見通せる時）、close はそれより近ければ見通せなくても気づく間、
+ * rear は嘶いて前足を上げる突進の予兆、dash・dashSpeed は駆け抜ける長さ（秒）と速さ、over は獲物を越えてから駆け抜ける距離、
+ * hit は突進が当たる間、dmgMul は突進の一撃の倍率、knock は盾で受けた者が弾き飛ばされる距離、push は受けなかった者が押される距離、
+ * rest は駆け抜けた後に馬首を返すまで（打ち込める隙）、wall は建物や柵に突っ込んでよろめく秒、near は踏みつけに切り替える近さ、
+ * stomp・stompR・stompMul は前足で踏みつける予兆・届く間・倍率、
+ * flameEvery は火を落とす間（走った距離）、flameR・flameLife は跡の火の届く半径と燃える秒、burn・burnEvery は跡の火が焼く傷と間。
+ */
+export const RIDER = {
+  hp: 1.25, trot: 1.6, hear: 380, hoof: 0.42, see: 220, close: 70,
+  rear: 0.85, dash: 1.6, dashSpeed: 200, over: 70, hit: 18, dmgMul: 1.4, knock: 56, push: 14,
+  rest: 1.5, wall: 1.8, near: 40, stomp: 0.6, stompR: 30, stompMul: 0.9,
+  flameEvery: 12, flameR: 10, flameLife: 8, burn: 4, burnEvery: 0.5,
 };
 
 export const BEAST = { hopWarn: 0.5, hop: 0.45, hopLen: 30, crouch: 0.5, leap: 0.3, leapSpeed: 170, lunge: 46, bite: 14, back: 0.9, retreat: 0.5, regen: 4, healed: 0.9, dark: 0.12, far: 120, hunt: 260, crowd: 50 };
@@ -2196,6 +2212,153 @@ function famishedBehaviour(g: Game, u: Undead, dt: number, speed: number): void 
   if (gd > 3) { u.moving = moveUndead(g, u, ((gx - u.x) / gd) * speed * dt, ((gy - u.y) / gd) * speed * dt); }
 }
 
+/** 跡の火を落とす（騎手が駆け抜けた所）。 */
+function dropFlame(g: Game, x: number, y: number): void {
+  g.flames.push({ x, y, t: 0, life: RIDER.flameLife });
+}
+
+/** 跡の火：中に立つ主人公を、決まった間ごとに焼く（盾でも回避でも防げない。出て離れるしかない）。 */
+export function updateFlames(g: Game, dt: number): void {
+  g.flameHurtT = Math.max(0, g.flameHurtT - dt);
+  if (!g.flames.length) return;
+  for (const f of g.flames) f.t += dt;
+  g.flames = g.flames.filter((f) => f.t < f.life);
+  const k = g.body;
+  if (g.flameHurtT > 0 || !preyBody(g, GROUND)) return;
+  if (!g.flames.some((f) => Math.abs(f.x - k.x) < RIDER.flameR && dist(f.x, f.y, k.x, k.y) < RIDER.flameR)) return;
+  g.flameHurtT = RIDER.burnEvery;
+  hurtBody(g, RIDER.burn, k.x, k.y, 1, 'sourcelord', true, false);
+  g.addFx({ kind: 'burn', x: k.x, y: k.y, z: 10, life: 0.5 });
+}
+
+/** 騎手の突進が当たった：盾で受けた主人公は大きく弾き飛ばされ（跡の火の上へ落ちることもある）、受けなかった者は裂かれて押される。 */
+function riderStrike(g: Game, u: Undead): boolean {
+  const k = g.body, dmg = USTATS.sourcelord.dmg * RIDER.dmgMul * (u.power ?? 1);
+  const dx = u.dashX ?? 0, dy = u.dashY ?? 0;
+  if (preyBody(g, GROUND) && k.invulnT <= 0 && dist(u.x, u.y, k.x, k.y) < RIDER.hit && reaches(g, u, k.x, k.y)) {
+    const guarded = (k.blocking || (k.parryT ?? 0) > 0) && Math.abs(angleDiff(k.facing, Math.atan2(u.y - k.y, u.x - k.x))) < 1.25;
+    hurtBody(g, dmg, u.x, u.y, 1, u.kind, false, false); // 突進は弾けない（重すぎる一撃。§44）
+    const far = guarded ? RIDER.knock : RIDER.push;
+    for (let d = 4; d <= far; d += 4) if (!moveFriendly(g, k, dx * 4, dy * 4)) break;
+    if (guarded) { k.blocking = false; k.action = 'hurt'; k.actionT = 0; g.shake = Math.max(g.shake, 0.4); }
+    return true;
+  }
+  for (const n of g.npcs) {
+    if (!preyNpc(GROUND, n) || dist(u.x, u.y, n.x, n.y) >= RIDER.hit || !reaches(g, u, n.x, n.y)) continue;
+    strikeNpc(g, u, n, dmg, 1.6);
+    return true;
+  }
+  for (const r of g.residents) {
+    if (!r.alive || r.inside != null || dist(u.x, u.y, r.x, r.y) >= RIDER.hit || !preyResident(g, GROUND, r) || !reaches(g, u, r.x, r.y)) continue;
+    if (dodgeSafe(r.dodge)) continue;
+    strikeResident(g, u, r, dmg, 1.6);
+    return true;
+  }
+  return false;
+}
+
+/** 騎手が起きる：通りを巡るのをやめ、嘶いて名乗る（一度だけ）。 */
+function riderWake(g: Game, u: Undead): void {
+  u.patrol = undefined;
+  if (u.told) return;
+  u.told = true;
+  const s = g.world.sites[u.leash!];
+  if (s) announceLord(g, u, s);
+}
+
+/**
+ * 火を放った騎手（設計書 §51）：燃える屍馬に跨り、起きる前は焼けた町の通りを巡っていて、蹄の音で居ることが分かる。
+ * 通りの先に獲物を見つけると嘶いて突進し、獲物を越えて駆け抜け、通った跡に火を残す（戦うほど立てる所が狭まる）。
+ * 駆け抜けた後は馬首を返すまで止まる（打ち込める隙）。盾で受けると大きく弾き飛ばされる。寄りすぎた者は前足で踏みつける。手下は連れない。
+ */
+function riderBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
+  const k = g.body;
+  const s = g.world.sites[u.leash!];
+  u.anim += dt;
+  u.moving = false;
+  // 起きる前：通りを巡る。蹄の音が鳴り、通りの先に獲物が見えるか、すぐそばまで来られるか、打たれると起きる。
+  if (u.patrol != null) {
+    const path = s ? riderPatrol(g, s) : [];
+    u.hoofT = (u.hoofT ?? 0) - dt;
+    if (u.hoofT <= 0) { u.hoofT = RIDER.hoof; g.play('hoof', u.x, u.y, 0.9); }
+    // 町の外の者は見つけても追わない（追えずに巡り直すだけになる）。
+    const inTown = (x: number, y: number) => !s || dist(x, y, s.x, s.y) < s.r + 40;
+    const seen = (x: number, y: number) => { const d = dist(u.x, u.y, x, y); return inTown(x, y) && (d < RIDER.close || (d < RIDER.see && clearLine(g, u.x, u.y, x, y))); };
+    if (u.hp < u.maxHp || (preyBody(g, GROUND) && seen(k.x, k.y)) || g.npcs.some((n) => n.duel === u.leash && !n.dead && seen(n.x, n.y))) { riderWake(g, u); return; }
+    if (!path.length) return;
+    const p = path[u.patrol % path.length], d = dist(u.x, u.y, p.x, p.y);
+    if (d < 10) { u.patrol = (u.patrol + 1) % path.length; return; }
+    faceTo(u, p.x - u.x, p.y - u.y);
+    const step = speed * RIDER.trot * dt;
+    u.moving = moveUndead(g, u, ((p.x - u.x) / d) * step, ((p.y - u.y) / d) * step);
+    if (!u.moving) { u.stuckT += dt; if (u.stuckT > 1) { u.stuckT = 0; u.patrol = (u.patrol + 1) % path.length; } }
+    return;
+  }
+  // 駆け抜けた後、馬首を返すまで止まる。
+  if ((u.restT ?? 0) > 0) { u.restT! -= dt; return; }
+  // 嘶いて前足を上げる（突進の予兆）：終わった時の獲物の向きへ駆け出す。
+  if ((u.rearT ?? 0) > 0) {
+    const t = famishedPrey(g, u);
+    if (t) { faceTo(u, t.x - u.x, t.y - u.y); const l = dist(u.x, u.y, t.x, t.y) || 1; u.dashX = (t.x - u.x) / l; u.dashY = (t.y - u.y) / l; u.dashT = Math.min(RIDER.dash, (l + RIDER.over) / RIDER.dashSpeed); }
+    u.rearT! -= dt;
+    if (u.rearT! <= 0) { u.rearT = 0; u.struck = false; u.trailD = 0; g.play('door_break', u.x, u.y, 0.5); }
+    return;
+  }
+  // 駆け抜ける：まっすぐ走り、通った所に火を落とす。当たった者は打つが止まらない。建物や柵に突っ込むとよろめく。
+  if ((u.dashT ?? 0) > 0) {
+    u.dashT! -= dt;
+    u.moving = true;
+    u.anim += dt * 2;
+    const dx = u.dashX ?? 0, dy = u.dashY ?? 0, step = RIDER.dashSpeed * dt;
+    if (!u.struck && riderStrike(g, u)) { u.struck = true; g.play('claw', u.x, u.y, 1.2); }
+    const nx = u.x + dx * (step + 4), ny = u.y + dy * (step + 4);
+    if (g.world.nav[g.world.cellOf(nx, ny)] !== N_FREE) {
+      u.dashT = 0;
+      u.staggerT = RIDER.wall;
+      g.play('wall_hit', u.x, u.y, 1.1);
+      g.addFx({ kind: 'dust', x: nx, y: ny, z: 8, life: 0.8 });
+      return;
+    }
+    u.x += dx * step; u.y += dy * step;
+    u.trailD = (u.trailD ?? 0) + step;
+    if (u.trailD >= RIDER.flameEvery) { u.trailD = 0; dropFlame(g, u.x - dx * 8, u.y - dy * 8); }
+    if (u.dashT! <= 0) { u.dashT = 0; u.restT = RIDER.rest; u.cooldown = 0; }
+    return;
+  }
+  // 前足で踏みつける：寄りすぎた者を、前の輪の中で打つ（盾で受けられる）。
+  if ((u.stompT ?? 0) > 0) {
+    u.stompT! -= dt;
+    if (u.stompT! <= 0) {
+      u.stompT = 0;
+      g.play('wall_hit', u.x, u.y, 0.8);
+      g.addFx({ kind: 'dust', x: u.x + Math.cos(u.heading) * 14, y: u.y + Math.sin(u.heading) * 14, z: 2, life: 0.6 });
+      const dmg = USTATS.sourcelord.dmg * RIDER.stompMul * (u.power ?? 1);
+      const inside = (x: number, y: number) => dist(u.x, u.y, x, y) < RIDER.stompR && Math.abs(angleDiff(u.heading, Math.atan2(y - u.y, x - u.x))) < 1.3 && reaches(g, u, x, y);
+      if (preyBody(g, GROUND) && inside(k.x, k.y)) hurtBody(g, dmg, u.x, u.y, 1, u.kind);
+      for (const n of g.npcs) if (preyNpc(GROUND, n) && inside(n.x, n.y)) strikeNpc(g, u, n, dmg, 1.6);
+      for (const r of g.residents) if (r.alive && r.inside == null && preyResident(g, GROUND, r) && inside(r.x, r.y)) strikeResident(g, u, r, dmg, 1.6);
+    }
+    return;
+  }
+  // 獲物がいなければ、また通りを巡る（遠くへ逃げた者は追わない）。
+  if (guardBehaviour(g, u, dt, speed)) { if (s) u.patrol = nearestStop(riderPatrol(g, s), u.x, u.y); return; }
+  const t = famishedPrey(g, u);
+  if (!t) return;
+  const d = dist(u.x, u.y, t.x, t.y);
+  faceTo(u, t.x - u.x, t.y - u.y);
+  if (d < RIDER.near) { u.stompT = RIDER.stomp; return; }
+  if (clearLine(g, u.x, u.y, t.x, t.y)) { u.rearT = RIDER.rear; g.play('undead_groan', u.x, u.y, 1.3); return; } // 嘶き
+  // 見通せなければ、獲物の方へ歩む。
+  u.moving = moveUndead(g, u, ((t.x - u.x) / d) * speed * dt, ((t.y - u.y) / d) * speed * dt);
+}
+
+/** 道のりのうち、いちばん近い所の番号。 */
+function nearestStop(path: { x: number; y: number }[], x: number, y: number): number {
+  let best = 0, bd = Infinity;
+  path.forEach((p, i) => { const d = dist(p.x, p.y, x, y); if (d < bd) { bd = d; best = i; } });
+  return best;
+}
+
 /** 疫病の塊に打たれた主人公・住民は、盾で受けても感染しうる（病んだ亡骸に触れる。設計書 §51）。 */
 function plagueTouch(g: Game, r: Resident | null | undefined, take = 1): void {
   if (r && r.alive && r.infectedDay == null && g.rng.chance(PLAGUE.infect * take)) Funeral.infect(g, r);
@@ -2559,6 +2722,7 @@ export function update(g: Game, dt: number): void {
     if (u.kind === 'cart') { if (u.staggerT > 0) u.staggerT = 0; cartBehaviour(g, u, dt); continue; }
     // よろめいた獣は押し倒していた者を放す（よろめく間は famishedBehaviour が呼ばれず、主人公が起き上がれなくなる）。
     if (u.staggerT > 0 && u.pin) unpin(g, u);
+    if (u.staggerT > 0 && (u.dashT || u.rearT || u.stompT)) u.dashT = u.rearT = u.stompT = 0; // よろめいた騎手は突進と踏みつけをやめる
     if (u.staggerT > 0) {
       if (u.emerge) {
         // 這い出しは、打たれてよろめいても止まらず戻らずに進む（よろめきで止まる・戻ると、土の中へ沈み直して見える）。
@@ -2647,6 +2811,7 @@ export function update(g: Game, dt: number): void {
     if (Math.floor(u.anim * 2) !== Math.floor((u.anim - dt) * 2)) chooseTarget(g, u);
     if (u.form === 'famished') { famishedBehaviour(g, u, dt, speed); continue; }
     if (u.form === 'plague') { plagueBehaviour(g, u, dt, speed); continue; }
+    if (u.form === 'rider') { riderBehaviour(g, u, dt, speed); continue; }
     if (u.leash != null || u.anchor) {
       // 祭壇の主：体力が半分を切ったら配下を呼ぶ。
       if (u.kind === 'sourcelord' && !u.summoned && u.hp < u.maxHp * 0.5) { u.summoned = true; summonMinions(g, u); }
@@ -2825,6 +2990,7 @@ function homeOf(g: Game, u: Undead): { hx: number; hy: number; R: number; lord: 
   if (!s) return null;
   const lord = u.kind === 'sourcelord';
   if (!lord) return { hx: s.x, hy: s.y, R: leashRadius(s), lord };
+  if (u.form === 'rider') return { hx: s.x, hy: s.y, R: s.r + 40, lord }; // 騎手は町の通りじゅうを駆ける
   const f = hasSourceThing(s) ? g.world.sourceFront(s) : { x: s.sourceX, y: s.sourceY }; // 穢れの元は大きく、その上には立てない
   return { hx: f.x, hy: f.y, R: 150, lord };
 }

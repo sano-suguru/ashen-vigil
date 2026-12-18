@@ -1,0 +1,125 @@
+// 火を放った騎手（主の系統の三つ目。設計書 §51）：世界に一騎・起きる前は焼けた町の通りを巡り蹄の音で分かる・見つけると突進して駆け抜け、
+// 通った跡に火を残す・盾で受けると弾き飛ばされる・駆け抜けた後は止まる・寄りすぎると踏みつける・手下は連れない。
+import { describe, expect, test } from 'vitest';
+import type { Game } from '../../src/game/game';
+import type { Site, Undead } from '../../src/game/types';
+import * as Ex from '../../src/game/expedition';
+import { RIDER } from '../../src/game/undead';
+import { newGame, run, teleport, toDay, idle, guardsOf } from '../helpers/game';
+
+/** 騎手の町の縁へ行き、巡りはじめた騎手を返す。 */
+function approach(g: Game): { s: Site; u: Undead } {
+  toDay(g);
+  const s = Ex.riderSite(g)!;
+  teleport(g, s.x, s.y + s.r + RIDER.hear - 40);
+  run(g, 0.3);
+  return { s, u: Ex.lordOf(g, s.id)! };
+}
+
+/** 騎手を起こし、主人公を騎手の正面 d に、騎手の方を向けて置く（騎手の動きは止めておく）。 */
+function face(g: Game, u: Undead, d: number): void {
+  u.patrol = undefined; u.told = true;
+  g.body.x = u.x; g.body.y = u.y + d; g.body.facing = -Math.PI / 2;
+  u.heading = Math.PI / 2;
+  u.rearT = 0; u.dashT = 0; u.restT = 0; u.stompT = 0; u.cooldown = 0;
+  u.targetKind = 'body';
+}
+
+describe('火を放った騎手', () => {
+  test('世界に一騎だけ、大火で落ちた町の跡にいて、町の名で「〜に火を放った騎手」と呼ばれる', () => {
+    const g = newGame();
+    const s = Ex.riderSite(g)!;
+    expect(s.source?.cause).toBe('fire');
+    expect(Ex.riderSite(newGame())?.id).toBe(s.id);
+    expect(Ex.lordName(g, s)).toMatch(/に火を放った騎手$/);
+  });
+
+  test('近づくと、起きる前から町の通りを巡っていて、蹄の音が聞こえる。番人は出さない', () => {
+    const g = newGame();
+    const { s, u } = approach(g);
+    expect(u.form).toBe('rider');
+    expect(u.patrol).toBeDefined();
+    const at = { x: u.x, y: u.y };
+    const sounds: string[] = [];
+    run(g, 2, { input: () => idle(g), each: () => { for (const e of g.sfx) sounds.push(e.name); } });
+    expect(Math.hypot(u.x - at.x, u.y - at.y)).toBeGreaterThan(20);
+    expect(sounds).toContain('hoof');
+    expect(guardsOf(g, s)).toEqual([]);
+    expect(u.patrol).toBeDefined(); // まだ見つかっていない
+  });
+
+  test('通りの先で見つかると嘶いて起き、突進して獲物を越えて駆け抜け、跡に火を残す', () => {
+    const g = newGame();
+    const { u } = approach(g);
+    face(g, u, 120);
+    u.patrol = 0; u.told = false;
+    run(g, 0.2, { input: () => idle(g) });
+    expect(u.patrol).toBeUndefined();
+    expect(u.told).toBe(true);
+    run(g, 3, { keepKnight: false, input: () => ({ ...idle(g), mx: 1 }), until: () => (u.dashT ?? 0) > 0 });
+    expect(u.dashT).toBeGreaterThan(0);
+    run(g, 2, { keepKnight: false, input: () => idle(g), until: () => (u.restT ?? 0) > 0 || u.staggerT > 0 });
+    expect(g.flames.length).toBeGreaterThan(2);
+  });
+
+  test('跡の火の上に立つと焼かれ続ける（盾でも防げない）。火はしばらくで消える', () => {
+    const g = newGame();
+    const { u } = approach(g);
+    face(g, u, 200);
+    g.undead = g.undead.filter((o) => o !== u);
+    g.flames.push({ x: g.body.x, y: g.body.y, t: 0, life: RIDER.flameLife });
+    const hp = g.body.hp;
+    run(g, RIDER.burnEvery * 2.5, { keepKnight: false, input: () => ({ ...idle(g), block: true }) });
+    expect(g.body.hp).toBeLessThan(hp - RIDER.burn * 1.5);
+    run(g, RIDER.flameLife, { keepKnight: false, input: () => idle(g) });
+    expect(g.flames.length).toBe(0);
+  });
+
+  test('盾で突進を受けると、傷は減るが大きく弾き飛ばされる', () => {
+    const hitBy = (block: boolean) => {
+      const g = newGame();
+      const { u } = approach(g);
+      face(g, u, 90);
+      u.rearT = 0.05;
+      const hp = g.body.hp, at = { x: g.body.x, y: g.body.y };
+      run(g, 1.5, { keepKnight: false, input: () => ({ ...idle(g), block, aimX: u.x, aimY: u.y }), until: () => !!u.struck });
+      return { lost: hp - g.body.hp, moved: Math.hypot(g.body.x - at.x, g.body.y - at.y) };
+    };
+    const open = hitBy(false), guarded = hitBy(true);
+    expect(open.lost).toBeGreaterThan(0);
+    expect(guarded.lost).toBeLessThan(open.lost);
+    expect(guarded.moved).toBeGreaterThan(RIDER.knock * 0.6);
+    expect(guarded.moved).toBeGreaterThan(open.moved);
+  });
+
+  test('駆け抜けた後は、馬首を返すまで止まる', () => {
+    const g = newGame();
+    const { u } = approach(g);
+    face(g, u, 90);
+    u.rearT = 0.05;
+    run(g, 3, { keepKnight: false, input: () => ({ ...idle(g), dodge: false }), until: () => (u.restT ?? 0) > 0 || u.staggerT > 0 });
+    const at = { x: u.x, y: u.y };
+    run(g, RIDER.rest * 0.6, { keepKnight: false, input: () => idle(g) });
+    expect(Math.hypot(u.x - at.x, u.y - at.y)).toBeLessThan(2);
+  });
+
+  test('寄りすぎると、前足で踏みつける', () => {
+    const g = newGame();
+    const { u } = approach(g);
+    face(g, u, 22);
+    const hp = g.body.hp;
+    run(g, RIDER.stomp + 0.3, { keepKnight: false, input: () => idle(g), until: () => g.body.hp < hp });
+    expect(g.body.hp).toBeLessThan(hp);
+    expect(u.dashT ?? 0).toBe(0);
+  });
+
+  test('ほかの大火の町の跡を浄めても、騎手の場所は移らない', () => {
+    const g = newGame();
+    const s = Ex.riderSite(g)!;
+    for (const o of g.world.sites.filter((o) => o !== s && o.kind === 'ruin' && o.source?.cause === 'fire')) {
+      o.purified = true; g.siteState[o.id].everPurified = true;
+      expect(Ex.riderSite(g)).toBe(s);
+      o.purified = false; g.siteState[o.id].everPurified = false;
+    }
+  });
+});
