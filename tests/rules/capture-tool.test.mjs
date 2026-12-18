@@ -18,7 +18,7 @@ import * as files from '../../tools/capture/files.mjs';
 
 const { hash, json, merge, sceneOf, scenes, writeJson } = files;
 
-it('門を突破するサンプルでは、撮影区間に門の破壊、侵入、主人公の死亡が順に入る', () => {
+it('門の破壊、侵入、主人公が倒れる瞬間までを撮り、同じシーン内でその後の死亡も探せる', () => {
   const batch = json(join(files.root, 'tools/capture/examples/highlights.json'));
   const shot = batch.find(step => step.event === 'gateBroken');
   const scene = sceneOf(shot.scene);
@@ -33,6 +33,12 @@ it('門を突破するサンプルでは、撮影区間に門の破壊、侵入�
   expect(recorded).toEqual(expect.arrayContaining(shot.expect.events));
   expect(recorded.indexOf('invasion')).toBeGreaterThan(recorded.indexOf('gateBroken'));
   expect(recorded.indexOf('down')).toBeGreaterThan(recorded.indexOf('invasion'));
+  // 倒れた後も救助される場合がある。死亡を指定した撮影では、同じシーンの続きから確定時刻を探す。
+  expect(recorded).not.toContain('death');
+  const death = events.find(e => e.type === 'death');
+  expect(death).toBeDefined();
+  expect(death.tick).toBeGreaterThan(samples.at(-1));
+  expect(death.actor).toBe(events.find(e => e.type === 'down').actor);
 });
 
 it('コマンドの前後に --help を付けると撮影環境を起動せずに有効なコマンド例を JSON で読める', () => {
