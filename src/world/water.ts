@@ -439,8 +439,9 @@ function shapeRivers({ raws, owner, list }: Courses, h: Float32Array, acc: Float
   const idx = new Map<number, number>();
   const rivers: River[] = [];
   const built = new PtHash();
-  /** 細い川を注いだ湖（候補の二本目からは足さない）。 */
+  // すでに川が通る湖と、細い川を注いだ湖にはもう足さない。
   const fed = new Set<Set<number>>();
+  let checked: Set<number> | undefined;
   for (const i of list) {
     const rw = raws[i];
     const parentRaw = rw.mouth || rw.lake ? -1 : owner[rw.end];
@@ -454,7 +455,12 @@ function shapeRivers({ raws, owner, list }: Courses, h: Float32Array, acc: Float
         const tx = Math.floor(x / TCELL), ty = Math.floor(y / TCELL), t = tx + ty * TW;
         return water.has(t) && water.has(t - 1) && water.has(t + 1) && water.has(t - TW) && water.has(t + TW);
       };
-      if (rivers.some((r) => r.pts.some((p) => deep(p.x, p.y)))) continue;
+      // 同じ湖の候補が続き、前の候補を作れなかった時は、調べる川も変わらない。
+      if (checked !== water && rivers.some((r) => r.pts.some((p) => deep(p.x, p.y)))) {
+        fed.add(water);
+        continue;
+      }
+      checked = water;
       // 上流でほかの川に触れるなら、触れる所より下（湖の側）だけにする（触れた所で合流して、湖まで届かなくなるため）。
       // 源はほかの川から歩いて通れるだけ離す。源がほかの川に接すると、川と細い川と湖がつながって、回り込めない壁になる。
       let from = 0;
@@ -471,6 +477,7 @@ function shapeRivers({ raws, owner, list }: Courses, h: Float32Array, acc: Float
     idx.set(i, rivers.length);
     built.add(rivers.length, r.pts);
     rivers.push(r);
+    checked = undefined;
   }
   return rivers;
 }
@@ -502,38 +509,37 @@ class PtHash {
   }
 }
 
-/** 折れ線を角を落としてなめらかにする（両端は動かさない）。 */
-function chaikin(pts: { x: number; y: number }[], iters: number): { x: number; y: number }[] {
-  let p = pts;
-  for (let t = 0; t < iters; t++) {
-    if (p.length < 3) return p;
-    const q: { x: number; y: number }[] = [p[0]];
-    for (let i = 0; i < p.length - 1; i++) {
-      const a = p[i], b = p[i + 1];
-      q.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 }, { x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+/** 両端を動かさずに川の折れ線の角を落とし、等しい間隔で点を取り直す。 */
+export function smoothRiver(pts: { x: number; y: number }[], iters: 2 | 3): { x: number; y: number; s: number }[] {
+  let n = pts.length;
+  if (!n) return [];
+  const rounds = n < 3 ? 0 : iters;
+  // 角を落とすたび点が倍になる。最後の長さを先に取り、後ろから書けば、まだ使う座標を上書きしない。
+  const x = new Float64Array(n * 2 ** rounds), y = new Float64Array(x.length);
+  for (let i = 0; i < n; i++) { x[i] = pts[i].x; y[i] = pts[i].y; }
+  for (let t = 0; t < rounds; t++) {
+    x[2 * n - 1] = x[n - 1]; y[2 * n - 1] = y[n - 1];
+    for (let i = n - 2; i >= 0; i--) {
+      const ax = x[i], ay = y[i], bx = x[i + 1], by = y[i + 1];
+      x[2 * i + 1] = ax * 0.75 + bx * 0.25; y[2 * i + 1] = ay * 0.75 + by * 0.25;
+      x[2 * i + 2] = ax * 0.25 + bx * 0.75; y[2 * i + 2] = ay * 0.25 + by * 0.75;
     }
-    q.push(p[p.length - 1]);
-    p = q;
+    n *= 2;
   }
-  return p;
-}
-
-/** 等しい間隔で取り直す。 */
-function resample(pts: { x: number; y: number }[], step: number): { x: number; y: number; s: number }[] {
-  const out: { x: number; y: number; s: number }[] = [{ x: pts[0].x, y: pts[0].y, s: 0 }];
-  let acc = 0, need = step;
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1], b = pts[i];
-    const len = hypot(b.x - a.x, b.y - a.y);
+  const out = [{ x: x[0], y: y[0], s: 0 }];
+  let acc = 0, need = STEP;
+  for (let i = 1; i < n; i++) {
+    const dx = x[i] - x[i - 1], dy = y[i] - y[i - 1];
+    const len = hypot(dx, dy);
     while (acc + len >= need && len > 0) {
       const t = (need - acc) / len;
-      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, s: need });
-      need += step;
+      out.push({ x: x[i - 1] + dx * t, y: y[i - 1] + dy * t, s: need });
+      need += STEP;
     }
     acc += len;
   }
   const last = pts[pts.length - 1], tail = out[out.length - 1];
-  if (hypot(last.x - tail.x, last.y - tail.y) > step * 0.3) out.push({ x: last.x, y: last.y, s: acc });
+  if (hypot(last.x - tail.x, last.y - tail.y) > STEP * 0.3) out.push({ x: last.x, y: last.y, s: acc });
   return out;
 }
 
@@ -596,7 +602,7 @@ function shapeRiver(cells: number[], h: Float32Array, acc: Float32Array, accMax:
     raw.push(o);
   }
   const wRaw = cells.map((c) => widthOf(acc[c], accMax));
-  const base = resample(chaikin(raw, 3), STEP);
+  const base = smoothRiver(raw, 3);
   const L = base[base.length - 1].s || 1, nb = base.length;
   // 幅：マスの幅を、長さの割合で対応させて前後でならす。
   const wAt = (s: number) => {
@@ -634,7 +640,7 @@ function shapeRiver(cells: number[], h: Float32Array, acc: Float32Array, accMax:
   const k = new Float32Array(nb).fill(1);
   const build = (): { pts: RiverPt[]; src: Int32Array } => {
     const pts = base.map((p, i) => ({ x: p.x + nx[i] * off[i] * k[i], y: p.y + ny[i] * off[i] * k[i] }));
-    const smooth = resample(chaikin(pts, 2), STEP);
+    const smooth = smoothRiver(pts, 2);
     const Ls = Math.max(1, smooth[smooth.length - 1].s), src = new Int32Array(smooth.length);
     const out = smooth.map((p, i) => {
       const j = (src[i] = clamp(Math.round((p.s / Ls) * (nb - 1)), 0, nb - 1));
