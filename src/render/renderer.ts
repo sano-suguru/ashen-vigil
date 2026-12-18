@@ -919,7 +919,7 @@ export class Renderer {
     this.trackBuilds(g, ex.time);
     this.drawBridges(g, view);
     pm('橋');
-    if (!sc) this.drawGroundMarks(g);
+    if (!sc) this.drawGroundMarks(g, ex.time);
     else this.prints.skip();
     pm('地面の印');
     const list: Drawable[] = [];
@@ -1907,9 +1907,10 @@ export class Renderer {
     this.prints.draw(this.ctx, this.cam, this.printClock, view);
   }
 
-  private drawGroundMarks(g: Game): void {
+  private drawGroundMarks(g: Game, time: number): void {
     const ctx = this.ctx, cam = this.cam;
     this.drawDebris(g);
+    this.drawPalls(g, time);
     // 地面に落ちた血の跡（§38）。人物より下に描く。
     for (const f of g.fx) {
       if (f.kind !== 'stain' || cam.buried(f.x, f.y) > 0.5) continue; // 手前の台に隠れた地面の跡は、台の上に描かない
@@ -1944,6 +1945,82 @@ export class Renderer {
     this.drawPrints(g);
     const ha = heroAloft(g);
     if (ha && ha.draw > 0 && ha.tx != null && !this.photo) this.drawLanding(g);
+  }
+
+  /**
+   * 灰被りの撒いた灰と膨れ屍の瘴気が、地面を覆う所（§19・§28）。ピクセルのマスで、縁がまだらな染みとして塗る
+   * （なめらかな楕円を重ねると、縁のくっきりした丸い板に見え、まわりのドット絵から浮く）。人物や木より下に描くので、立つ物の上には掛からない。
+   * 薄れる時は、全体を一様に薄くせず、まだらに欠けながら消える。舞う灰と瘴気の泡は、上に重ねて描く（drawPallMotes）。
+   */
+  private drawPalls(g: Game, time: number): void {
+    const ctx = this.ctx, cam = this.cam, z = cam.zoom;
+    // まわりの地面の粒と同じ 1 ドットのマスで塗る（2 ドットにすると、モザイクを掛けたように粗く見える）。
+    const px = Math.max(1, Math.round(z)), cs = px / z;
+    const h = (a: number, b: number, c: number) => { const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return v - Math.floor(v); };
+    // 粗い格子の値をなめらかにつないだノイズ（マスごとの乱数だけだと、縁がざらついた丸のままになる）。
+    const vn = (x: number, y: number, c: number) => {
+      const x0 = Math.floor(x), y0 = Math.floor(y), tx = x - x0, ty = y - y0;
+      const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+      const a = lerp(h(x0, y0, c), h(x0 + 1, y0, c), sx), b = lerp(h(x0, y0 + 1, c), h(x0 + 1, y0 + 1, c), sx);
+      return lerp(a, b, sy);
+    };
+    for (const f of g.fx) {
+      if (f.kind !== 'ash' && f.kind !== 'gas') continue;
+      if (cam.buried(f.x, f.y) > 0.5) continue; // 手前の台に隠れた地面は、台の上に描かない
+      const gas = f.kind === 'gas', p = f.t / f.life;
+      // 広がりは前と同じ：灰はすぐに広がり、瘴気は病の届く半径と同じだけ。
+      const rx = (gas ? GAS.r * gasSpread(p) * 0.9 : (14 + Math.min(1, p * 4) * 46) * 0.8) * z, ry = rx * 0.55;
+      const s = cam.toScreen(f.x, f.y, 0), cx = Math.round(s.x), cy = Math.round(s.y);
+      const seed = Math.floor(fxHash(f, 30) * 997);
+      // 瘴気は地を這うので、まだらの模様がゆっくり横へずれていく。灰は積もったまま動かない。
+      const drift = gas ? time * 0.6 : 0;
+      const fade = 1 - p * p;
+      // 薄れ始めたら、まだらに欠けていく（後半ほど多くのマスが消える）。
+      const cut = Math.max(0, (p - 0.45) / 0.55);
+      const tone = gas
+        ? [[70, 86, 52], [96, 114, 66], [122, 138, 82]]
+        : [[74, 70, 66], [108, 102, 94], [142, 136, 126]];
+      const amax = gas ? 0.42 : 0.62;
+      const nx = Math.ceil(rx / px) + 2, ny = Math.ceil(ry / px) + 2;
+      for (let gy = -ny; gy <= ny; gy++) for (let gx = -nx; gx <= nx; gx++) {
+        const ex = (gx * px) / rx, ey = (gy * px) / ry, d = Math.sqrt(ex * ex + ey * ey);
+        if (d > 1.3) continue;
+        const wx = gx * cs, wy = gy * cs;
+        const coarse = vn(wx / 9 + drift, wy / 6, seed), fine = h(gx, gy, seed + 1);
+        // 縁はノイズで出入りし、ところどころ内側にも穴が空く。縁の際は市松に間引いて、線で切れて見えないようにする。
+        const edge = 0.55 + coarse * 0.6 + fine * 0.12;
+        if (d > edge || (d > edge - 0.12 && (gx + gy) & 1)) continue;
+        if (coarse < 0.22 && fine < 0.6) continue;
+        if (cut > 0 && h(gx, gy, seed + 2) < cut * (0.6 + d * 0.6)) continue;
+        // 濃いまだらほど明るい色（灰は厚く積もった所が白く、瘴気は濃い所が淡く光る）。色は三段、濃さは二段に分けて、塗りの色の数を抑える。
+        const ti = Math.min(2, Math.floor(coarse * 2.2 + fine * 0.8));
+        const a = amax * fade * (d < 0.6 ? 1 : 0.65);
+        const c = tone[ti];
+        ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(2)})`;
+        ctx.fillRect(cx + gx * px, cy + gy * px, px, px);
+      }
+    }
+  }
+
+  /** 灰被りの灰の舞い上がる粒と、膨れ屍の瘴気から立つ泡（地面の染みは drawPalls）。粒はドット絵に合わせて 1 ドット。 */
+  private drawPallMotes(f: Fx, time: number): void {
+    const ctx = this.ctx, cam = this.cam, z = cam.zoom;
+    const gas = f.kind === 'gas', p = f.t / f.life, fade = 1 - p * p;
+    const rx = (gas ? GAS.r * gasSpread(p) * 0.9 : (14 + Math.min(1, p * 4) * 46) * 0.8) * z, ry = rx * 0.55;
+    const s = cam.toScreen(f.x, f.y, 0);
+    const n = gas ? 10 : 22, dot = Math.max(1, Math.round(z));
+    for (let i = 0; i < n; i++) {
+      const ha = fxHash(f, 40 + i), hr = fxHash(f, 70 + i), hs = fxHash(f, 100 + i);
+      // 粒ごとに周期をずらして、地面から立って落ちる（灰）・立ち昇って消える（瘴気）を繰り返す。
+      const q = (time * (gas ? 0.22 : 0.35) * (0.7 + hs * 0.6) + ha) % 1;
+      const a = ha * Math.PI * 2, r = Math.sqrt(hr) * 0.9;
+      const x = s.x + Math.cos(a) * rx * r + Math.sin(time * 1.3 + i) * 2 * z;
+      const lift = gas ? q * 16 * z : Math.sin(q * Math.PI) * (8 + hs * 14) * z;
+      const y = s.y + Math.sin(a) * ry * r - lift;
+      const k = fade * (gas ? 1 - q : Math.sin(q * Math.PI));
+      ctx.fillStyle = gas ? `rgba(150,170,104,${(0.5 * k).toFixed(2)})` : i % 3 === 0 ? `rgba(196,190,182,${(0.7 * k).toFixed(2)})` : `rgba(120,114,106,${(0.7 * k).toFixed(2)})`;
+      ctx.fillRect(Math.round(x), Math.round(y), dot * (gas ? 2 : 1), dot);
+    }
   }
 
   /**
@@ -5087,32 +5164,7 @@ export class Renderer {
           ctx.fillStyle = `rgba(${200 + 40 * (1 - p)},${120 * (1 - p) + 60},40,${0.8 * (1 - p)})`;
           ctx.fillRect(s.x - z, s.y - p * 14 * z, z * 2, z * 2);
           break;
-        case 'ash': {
-          // 灰被りの撒いた灰：広がって周りを覆い、ゆっくり薄れる（設計書 §19）。
-          const r = (14 + Math.min(1, p * 4) * 46) * z;
-          const a = 0.55 * (1 - p * p);
-          for (let i = 0; i < 5; i++) {
-            const ox = Math.cos(i * 1.7 + time * 0.3) * r * 0.35, oy = Math.sin(i * 2.3 + time * 0.25) * r * 0.18;
-            ctx.fillStyle = `rgba(118,112,104,${a * 0.45})`;
-            ctx.beginPath();
-            ctx.ellipse(s.x + ox, s.y + oy - 6 * z, r * 0.7, r * 0.42);
-            ctx.fill();
-          }
-          break;
-        }
-        case 'gas': {
-          // 膨れ屍の瘴気：病んだ緑の靄が地面を這って広がり、ゆっくり薄れる（設計書 §28。病の届く半径と同じ広がり）。
-          const r = GAS.r * gasSpread(p) * z;
-          const a = 0.6 * (1 - p * p);
-          for (let i = 0; i < 6; i++) {
-            const ox = Math.cos(i * 1.3 + time * 0.5) * r * 0.4, oy = Math.sin(i * 1.9 + time * 0.4) * r * 0.2;
-            ctx.fillStyle = `rgba(${96 + (i % 2) * 18},${118 + (i % 3) * 8},74,${a * 0.4})`;
-            ctx.beginPath();
-            ctx.ellipse(s.x + ox, s.y + oy - 4 * z, r * 0.62, r * 0.34);
-            ctx.fill();
-          }
-          break;
-        }
+        case 'ash': case 'gas': this.drawPallMotes(f, time); break; // 地面を覆う所は、人物より下に描く（drawPalls）
         case 'mud':
           for (let i = 0; i < 7; i++) {
             const a = i * 0.9 + f.x;
