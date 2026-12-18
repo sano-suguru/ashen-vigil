@@ -96,12 +96,14 @@ describe('四角の中だけの距離変換', () => {
 test('離れた湖も岸が近い湖も、世界全体で求めた岸からの距離と一致する', () => {
   // 左端の二つは岸の余白が重なる。右下の湖は世界の角にかかる。
   const comp = new Int32Array(TW * TH).fill(-1);
-  const lakes = [[0, 10], [9, 10], [TW - 7, TH - 7]].map(([tx, ty], i) => {
+  const lakes = [[0, 10], [9, 10], [TW - 7, TH - 7], [100, 100]].map(([tx, ty], i) => {
     for (let y = ty; y < ty + 7; y++) comp.fill(i, y * TW + tx, y * TW + tx + 7);
     return { x: (tx + 3.5) * TCELL, y: (ty + 3.5) * TCELL, r: 50, level: 1, comp: i, seed: i };
   });
   const water = new WaterField();
-  water.build([], lakes, new Float32Array(comp.length), comp);
+  // 最後の窪みは中心の高さだけなら全て水面より上。隣の低い土地に近い縁だけが水になる。
+  const h = Float32Array.from(comp, (c) => c === 3 ? 1.1 : 0);
+  water.build([], lakes, h, comp);
   for (let i = 0; i < lakes.length; i++) expect(water.lake.includes(i)).toBe(true);
   const outside = Float64Array.from(water.lake, (i) => i >= 0 ? 0 : 1e9);
   const inside = Float64Array.from(water.lake, (i) => i < 0 ? 0 : 1e9);

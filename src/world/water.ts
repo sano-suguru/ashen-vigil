@@ -844,6 +844,16 @@ export class WaterField {
       for (let k = 0; k < TW * TH; k++) {
         if (comp[k] !== l.comp) continue;
         const tx = k % TW, ty = (k - tx) / TW;
+        // hSample は隣り合う高さの間の値を返す。岸のむらで下がるのは最大 0.0055 なので、
+        // 周囲 8 マスも含めて水面より十分高い所は、ずらした先がこのマスでも水にならない。
+        if (h[k] > l.level + 0.006) {
+          let low = false;
+          for (let j = 0; j < 8; j++) {
+            const x = tx + NB[j][0], y = ty + NB[j][1];
+            if (x >= 0 && y >= 0 && x < TW && y < TH && h[x + y * TW] <= l.level + 0.006) { low = true; break; }
+          }
+          if (!low) continue;
+        }
         if (tx < tx0) tx0 = tx; if (tx > tx1) tx1 = tx; if (ty < ty0) ty0 = ty; if (ty > ty1) ty1 = ty;
       }
       if (tx1 < 0) return;
