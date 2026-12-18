@@ -368,6 +368,8 @@ export interface Remains {
   site?: number;
   /** 名もない骨の、生まれた町（歴史の町 ID）。 */
   town?: number;
+  /** 飢えの町の跡で力尽きた骸（場面の飾りだった骸を弔えるようにした物）。描く向き（rot）と、元の場面の物の番号（scene）を持つ。 */
+  starved?: { rot: number; scene: number };
 }
 
 /** 焦げた地面・穢れの染み・草の戻る跡（設計書 §19）。 */
@@ -573,6 +575,36 @@ export interface Undead {
   sweepA?: number;
   /** 特別な場所の祭壇の主（固有の名前・色・技）。 */
   boss?: SpecialId;
+  /**
+   * 主の系統（設計書 §51）。famished は飢えの町の見世物の獣：回りながら間合いを取り、飛びかかって押し倒し、枷の鎖で払い、
+   * 深手を負うと退いて骸を食べる。ないものは黒鉄の騎士（系統ができるまでのつなぎ）。
+   */
+  form?: 'famished' | 'plague';
+  /**
+   * 飢えの獣の動き。prowl は獲物のまわりを回る向き（±1）、landT は飛びかかりの後に着地して動けない残り、
+   * chainT は鎖を振る予兆の残り（0 で振る）、chainCd は次に鎖を振れるまで、pin は押し倒している的、eat は食べている骸の ID と残り秒、
+   * feeding は起きる前に骸を食らっている、fedAt は次に退いて食べる体力の割合。
+   */
+  prowl?: number;
+  landT?: number;
+  chainT?: number;
+  chainCd?: number;
+  pin?: { kind: 'body'; t: number; biteT: number };
+  eat?: { id: number; t: number };
+  feeding?: boolean;
+  fedAt?: number;
+  /**
+   * 疫病の塊の動き。grabT は腹から腕を伸ばす予兆の残り（膨らむ）、slamT はのしかかる予兆の残り（落ちる影）、slamX・slamY はのしかかる所、
+   * spawnT は次に膨れ屍を生むまで、gasCd は斬られて瘴気が漏れてから次に漏れるまで。
+   */
+  grabT?: number;
+  /** 疫病の塊が腹の腕を伸ばしきった姿を見せる残り。 */
+  armT?: number;
+  slamT?: number;
+  slamX?: number;
+  slamY?: number;
+  spawnT?: number;
+  gasCd?: number;
   /** 速さの倍率。 */
   spd?: number;
   /** 起き上がった住民（その人の姿と名前のまま。設計書 §19）。 */
@@ -640,6 +672,8 @@ export interface Body {
   /** 連撃を始めた武器の種類（持ち替えたら一段目から）。 */
   comboW?: string;
   blocking: boolean;
+  /** 飢えの獣に押し倒されている（by は獣の ID）。回避で蹴りとばすまで、歩けず振れない（設計書 §51）。 */
+  pinned?: { by: number; kick?: boolean };
   /** 盾を構えた瞬間の、受ければ弾く（パリィ）残り秒と、次に弾けるまでの秒（§44）。 */
   parryT?: number;
   parryCd?: number;
@@ -759,6 +793,8 @@ export interface SiteState {
   rewardLeft?: boolean;
   /** 一度でも浄化された（拾える資材は最初の一度だけ置く）。 */
   everPurified?: boolean;
+  /** 飢えの獣が食べた骸の数（食べるほど強い。逃げ帰っても戻らない。設計書 §51）。 */
+  fed?: number;
 }
 
 /** 倒れた主の骸（§51）。 */

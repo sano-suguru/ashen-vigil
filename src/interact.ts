@@ -416,13 +416,15 @@ function inspectCorpse(g: Game, ui: UI, c: Corpse): void {
 function inspectRemains(g: Game, ui: UI, rm: Remains): void {
   const r = g.resident(rm.rid);
   const t = g.world.history.towns.find((o) => o.id === rm.town);
-  const body = r ? [`${r.name}の骨。${personLabel(r.age, r.job, r.sex, r.role)}だった。${r.deathDay}日目に死んだ。`, Funeral.restText(g, r) || '弔われないまま、ここで崩れた。'] : [t ? `${townLabel(t)}が落ちた頃の、名もない骨。誰にも弔われなかった。` : '誰の骨か、もう分からない。'];
+  const body = r ? [`${r.name}の骨。${personLabel(r.age, r.job, r.sex, r.role)}だった。${r.deathDay}日目に死んだ。`, Funeral.restText(g, r) || '弔われないまま、ここで崩れた。']
+    : rm.starved ? [`${t ? `${townLabel(t)}の` : ''}蓄えが尽きた冬に、ここで力尽きた者。誰にも弔われなかった。`]
+    : [t ? `${townLabel(t)}が落ちた頃の、名もない骨。誰にも弔われなかった。` : '誰の骨か、もう分からない。'];
   const site = rm.site != null ? g.world.sites[rm.site] : undefined;
   if (site) body.push(`（弔えば、${site.name}の穢れが ${Miasma.BONE_SUB} 減る。司祭もここへ来て弔える。）`);
   const why = g.body.corpse != null ? 'もう一人を担いでいる' : '';
   ui.dialog(Miasma.boneName(g, rm), body, [
     {
-      label: '骨を担ぐ',
+      label: rm.starved ? '骸を担ぐ' : '骨を担ぐ',
       note: why ? `　― ${why}` : '（集落の墓地か聖堂で下ろすと、そこで弔ってもらえる）',
       disabled: !!why,
       action: () => {
