@@ -79,6 +79,29 @@ describe('経路探索', () => {
     expect(stats.nodes).toBe(24);
   });
 
+  test('地図の両端は行をまたいでつながらず、四隅から斜めに進む時も角を切らない', () => {
+    const w = newGame().world, W = GRID_W, H = GRID_H;
+    w.baseNav.fill(N_FREE);
+    w.baseVersion++;
+    w.nav.fill(N_BLOCK);
+    const path = (a: number, b: number) => {
+      const start = cellCenter(a), end = cellCenter(b);
+      return findPath(w, start.x, start.y, end.x, end.y);
+    };
+    w.nav[W - 1] = w.nav[W] = N_FREE;
+    expect(path(W - 1, W)).toBeNull();
+    expect(path(W, W - 1)).toBeNull();
+    for (const x of [0, W - 1]) for (const y of [0, H - 1]) {
+      const start = x + y * W, dx = x ? -1 : 1, dy = y ? -W : W;
+      const end = start + dx + dy;
+      w.nav.fill(N_BLOCK);
+      w.nav[start] = w.nav[end] = w.nav[start + dx] = N_FREE;
+      expect(path(start, end)).toEqual([start + dx, end]);
+      w.nav[start + dy] = N_FREE;
+      expect(path(start, end)).toEqual([end]);
+    }
+  });
+
   test('大きく遠回りする道も、通れるマスの数より少ない調べで見つかる（同じグリッドを何度も調べ直さない）', () => {
     // 以前は道のりの丸めで同じグリッドを何度も調べ直し、遠回りの経路探索が上限に当たって失敗していた（旅の人が川を突っ切った）。
     const g = newGame();
