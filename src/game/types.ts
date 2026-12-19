@@ -588,6 +588,8 @@ export interface Undead {
   heaveCd?: number;
   rungT?: number;
   bashT?: number;
+  /** 鐘で横に打った後、打った姿を見せる残り（描く）。 */
+  swingT?: number;
   /**
    * 守りを率いた者（夜の群れの町の主）と、その列の骸骨兵。post は列の持ち場（長の立つ所と、列の向き）、
    * standing は起きる前に列を組んだまま立っている、order は長の号令（hold は長の前に列を組む、advance は列ごと獲物へ押し出す、

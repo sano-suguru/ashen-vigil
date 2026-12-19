@@ -38,7 +38,7 @@ import { heroTorchLit as heroTorchLit_, poseOf as poseOf_, heroPose as heroPose_
 import { nightLen, dayLen } from './time';
 import { lightAt } from './light';
 import { HOLD as SEEN_HOLD, HERO_REACH as SEEN_HIT_R } from './notice';
-import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms, announceLord, riderPatrol, LORD_WAKE } from './expedition';
+import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms, announceLord, riderPatrol, tollerFrame, LORD_WAKE } from './expedition';
 import { FlowField } from '../world/nav';
 import { WORLD_W, WORLD_H, RAID_RANGE, RING_R, DETAIL_NEAR, GRID_W, GRID_H } from './constants';
 import { hurtNpc, chipNpc } from './npc';
@@ -2453,6 +2453,7 @@ function tollerBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
   u.moving = false;
   if (u.heaveCd) u.heaveCd = Math.max(0, u.heaveCd - dt);
   if (u.rungT) u.rungT = Math.max(0, u.rungT - dt);
+  if (u.swingT) u.swingT = Math.max(0, u.swingT - dt);
   // 振りかぶる：終わると鳴らす。
   if ((u.heaveT ?? 0) > 0) {
     u.heaveT! -= dt;
@@ -2464,6 +2465,7 @@ function tollerBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
     u.bashT! -= dt;
     if (u.bashT! <= 0) {
       u.bashT = 0;
+      u.swingT = 0.45; // 打った姿を見せる間
       g.play('bell_strike', u.x, u.y, 0.9);
       g.addFx({ kind: 'sweep', x: u.x, y: u.y, z: 14, life: 0.3, angle: u.heading });
       const dmg = USTATS.sourcelord.dmg * TOLLER.bashMul * (u.power ?? 1), k = g.body;
@@ -3010,6 +3012,7 @@ export function update(g: Game, dt: number): void {
     if (u.staggerT > 0 && u.pin) unpin(g, u);
     if (u.staggerT > 0 && u.form === 'rider' && (u.dashT || u.rearT || u.stompT)) u.dashT = u.rearT = u.stompT = 0; // よろめいた騎手は突進と踏みつけをやめる
     if (u.staggerT > 0 && u.shoutT) u.shoutT = 0; // よろめいた守りの長は角笛をやめる
+    if (u.staggerT > 0 && u.bashT) u.bashT = 0; // よろめいた鐘は横打ちをやめる
     if (u.staggerT > 0) {
       if (u.emerge) {
         // 這い出しは、打たれてよろめいても止まらず戻らずに進む（よろめきで止まる・戻ると、土の中へ沈み直して見える）。
@@ -3282,6 +3285,7 @@ function homeOf(g: Game, u: Undead): { hx: number; hy: number; R: number; lord: 
   const lord = u.kind === 'sourcelord';
   if (!lord) return { hx: s.x, hy: s.y, R: leashRadius(s), lord };
   if (u.form === 'rider') return { hx: s.x, hy: s.y, R: s.r + 40, lord }; // 騎手は町の通りじゅうを駆ける
+  if (u.form === 'toller') { const fr = tollerFrame(g, s); return { hx: fr.x, hy: fr.y, R: TOLLER.wake + 90, lord }; } // 鐘は台を持ち場にし、台へ寄って起こした者をどの側からでも狙う
   if (u.form === 'warden' && u.post) return { hx: u.post.x, hy: u.post.y, R: s.r + 60, lord }; // 守りの長は町の中で列を動かす。戻る所は列の持ち場
   const f = hasSourceThing(s) ? g.world.sourceFront(s) : { x: s.sourceX, y: s.sourceY }; // 穢れの元は大きく、その上には立てない
   return { hx: f.x, hy: f.y, R: 150, lord };

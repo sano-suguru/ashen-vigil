@@ -103,6 +103,32 @@ describe('鳴り続ける鐘', () => {
     expect(g.body.hp).toBeLessThan(hp);
   });
 
+  test('台のどちら側から寄って起こしても、鐘は起こした者を狙う', () => {
+    const g = newGame();
+    toDay(g);
+    const s = Ex.tollerSite(g)!;
+    const fr = Ex.tollerFrame(g, s), f = g.world.sourceFront(s);
+    const a = Math.atan2(fr.y - f.y, fr.x - f.x); // 穢れの元の前から見て、台の向こう側
+    teleport(g, fr.x + Math.cos(a) * (TOLLER.wake - 8), fr.y + Math.sin(a) * (TOLLER.wake - 8));
+    run(g, 2, { input: () => idle(g), each: () => { g.body.x = fr.x + Math.cos(a) * (TOLLER.wake - 8); g.body.y = fr.y + Math.sin(a) * (TOLLER.wake - 8); } });
+    const u = Ex.lordOf(g, s.id)!;
+    expect(u).toBeDefined();
+    expect(u.targetKind).toBe('body');
+  });
+
+  test('鐘で横に打つ予兆の間によろめくと、横打ちはやめる', () => {
+    const g = newGame();
+    const { u } = wake(g);
+    ready(g, u, 20);
+    u.heaveCd = 99;
+    run(g, TOLLER.bash * 0.3, { input: () => idle(g) });
+    expect(u.bashT).toBeGreaterThan(0);
+    u.staggerT = 0.3;
+    const hp = g.body.hp;
+    run(g, TOLLER.bash + 0.3, { keepKnight: false, input: () => idle(g), each: () => { u.cooldown = Math.max(u.cooldown, 1); } });
+    expect(g.body.hp).toBe(hp);
+  });
+
   test('ほかの見捨てられた町の跡を浄めても、鐘の場所は移らない', () => {
     const g = newGame();
     const s = Ex.tollerSite(g)!;

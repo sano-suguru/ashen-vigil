@@ -4995,7 +4995,7 @@ export class Renderer {
         if ((u.heaveT ?? 0) > 0) { fpose = 'heave'; frame = 0; }
         else if ((u.rungT ?? 0) > 0) { fpose = 'heave'; frame = 1; }
         else if ((u.bashT ?? 0) > 0) { fpose = 'attack'; frame = 0; }
-        else if ((u.cooldown ?? 0) > 1.6) { fpose = 'attack'; frame = 1; }
+        else if ((u.swingT ?? 0) > 0) { fpose = 'attack'; frame = (u.swingT ?? 0) > 0.22 ? 1 : 2; }
         else if (u.moving) frame = Math.floor(u.anim * 4);
         else { fpose = 'guard'; frame = 0; }
       } else if (!dead) frame = Math.floor(u.anim * 2);
