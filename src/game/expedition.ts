@@ -871,7 +871,10 @@ export function lordName(g: Game, s: Site): string {
   }
   if (riderSite(g) === s) {
     const t = g.world.history.towns.find((o) => o.id === s.town);
-    return t ? `${townLabel(t)}に火を放った騎手` : '火を放った騎手';
+    // 大火が人の仕業だったことは、一度倒して分かる（設計書 §51）。それまでは燃える姿だけで呼ぶ。
+    const st = g.siteState[s.id], known = (st?.lordDownDay ?? 0) > 0 || !!st?.remains || !!st?.everPurified; // 日は 1 から数える（0 はまだ倒していない）
+    const name = known ? '火を放った騎手' : '燃える騎手';
+    return t ? `${townLabel(t)}${known ? 'に' : 'の'}${name}` : name;
   }
   if (plagueSite(g) === s) {
     const t = g.world.history.towns.find((o) => o.id === s.town);

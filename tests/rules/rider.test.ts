@@ -27,11 +27,13 @@ function face(g: Game, u: Undead, d: number): void {
 }
 
 describe('火を放った騎手', () => {
-  test('世界に一騎だけ、大火で落ちた町の跡にいて、町の名で「〜に火を放った騎手」と呼ばれる', () => {
+  test('世界に一騎だけ、大火で落ちた町の跡にいる。倒すまでは「〜の燃える騎手」、倒すと「〜に火を放った騎手」と分かる', () => {
     const g = newGame();
     const s = Ex.riderSite(g)!;
     expect(s.source?.cause).toBe('fire');
     expect(Ex.riderSite(newGame())?.id).toBe(s.id);
+    expect(Ex.lordName(g, s)).toMatch(/の燃える騎手$/);
+    g.siteState[s.id].lordDownDay = g.clock.day;
     expect(Ex.lordName(g, s)).toMatch(/に火を放った騎手$/);
   });
 
