@@ -5,7 +5,7 @@ import { Rng } from '../core/rng';
 import { dist } from '../core/math';
 import { World } from '../world/world';
 import { FlowField, landParts, resetPathJobs, type PathJob } from '../world/nav';
-import { SAVE_KEY, RECORDS_KEY, EXPLORE_W as EXPLORE_W_, EXPLORE_H as EXPLORE_H_, EXPLORE_CELL as EXPLORE_CELL_, DAYS_PER_SEASON } from './constants';
+import { SAVE_KEY, AUTOSAVE_KEY, RECORDS_KEY, EXPLORE_W as EXPLORE_W_, EXPLORE_H as EXPLORE_H_, EXPLORE_CELL as EXPLORE_CELL_, DAYS_PER_SEASON } from './constants';
 // 毎フレーム使うのでローカル変数にコピーする（Vitest では、import した値を使うたびにプロパティ参照に変換されて遅い。AGENTS.md）。
 const EXPLORE_W = EXPLORE_W_, EXPLORE_H = EXPLORE_H_, EXPLORE_CELL = EXPLORE_CELL_;
 import { ringLv, lineOf, reachR } from './ring';
@@ -1488,7 +1488,7 @@ export class Game {
   }
 
   /** 自動保存の書き込みを後に回す時も、世界の参照を残さず一時点の記録にする。 */
-  prepareSave(): string | undefined {
+  prepareSaveParts(): string[] | undefined {
     if (!this.life.lives.length) return;
     try {
       // 一つの項目で JSON.stringify の高速経路を外れても、大きな配列まで巻き込まない。
@@ -1501,26 +1501,44 @@ export class Game {
         parts.push(JSON.stringify(key), ':', json);
       }
       parts.push('}');
-      return parts.join('');
+      return parts;
     } catch {
       return;
     }
   }
 
-  persist(snapshot?: string): void {
+  prepareSave(): string | undefined {
+    return this.prepareSaveParts()?.join('');
+  }
+
+  persist(snapshot?: string | { parts: string[]; key: number }): void {
     // 生まれの候補を待っている間（主人公がまだいない）は残さない。読み込むと、主人公のいない世界で遊び始めてしまう。
     if (!this.life.lives.length) return;
     this.persists++;
     try {
       const data = snapshot ?? this.prepareSave();
       if (data === undefined) return;
-      localStorage.setItem(SAVE_KEY, data);
+      writeSave(data);
       // 前の世界から託された記録は、この世界を初めて残した時に手放す（records.arriveFromPast）。
       if (this.bequestHeld) { localStorage.removeItem(RECORDS_KEY); this.bequestHeld = false; }
     } catch {
       /* 保存できない環境では何もしない */
     }
   }
+}
+
+// 非同期の書き込みが確定したら番号だけを公表する。番号を残せなければ従来の方法で保存する。
+function writeSave(data: string | { parts: string[]; key: number }): void {
+  if (typeof data !== 'string') {
+    try {
+      localStorage.setItem(AUTOSAVE_KEY, String(data.key));
+      return;
+    } catch {
+      data = data.parts.join('');
+    }
+  }
+  localStorage.setItem(SAVE_KEY, data);
+  localStorage.removeItem(AUTOSAVE_KEY);
 }
 
 function encodeBits(a: Uint8Array): string {
@@ -1543,12 +1561,20 @@ function decodeBits(s: string, out: Uint8Array): void {
  * セーブデータをロードする。バージョンが違うセーブデータは読まずに捨てる（§29：開発中は古いセーブデータとの互換性を持たない）。
  * discarded が真なら、捨てたセーブデータがあった（「新しい世界から始める」と一言出す）。
  */
-export function loadSave(): { save: SaveData | null; discarded: boolean } {
+export function loadSave(snapshot?: string): { save: SaveData | null; discarded: boolean } {
   try {
+    if (snapshot !== undefined) {
+      try {
+        const saved = JSON.parse(snapshot) as SaveData;
+        if (saved.version === SAVE_VERSION) return { save: saved, discarded: false };
+      } catch { /* 壊れた定期保存は読み飛ばす */ }
+      localStorage.removeItem(AUTOSAVE_KEY);
+    }
     const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return { save: null, discarded: false };
+    if (!raw) return { save: null, discarded: snapshot !== undefined };
     const s = JSON.parse(raw) as SaveData;
     if (s.version === SAVE_VERSION) return { save: s, discarded: false };
+    localStorage.removeItem(AUTOSAVE_KEY);
     localStorage.removeItem(SAVE_KEY);
     return { save: null, discarded: true };
   } catch {

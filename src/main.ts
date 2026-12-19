@@ -1,5 +1,6 @@
 // ゲームの本体：初期化と、毎フレームの進行。エントリーポイントの src/loading.ts が、起動の画面を出してから import する。
 import './style.css';
+import { readAutosave } from './save-store';
 import { scheduleAutosave } from './autosave';
 import { Game, loadSave } from './game/game';
 import { Renderer } from './render/renderer';
@@ -15,7 +16,7 @@ import { threatNear } from './game/undead';
 import { clamp, dist } from './core/math';
 import { SQ } from './render/stack';
 import * as Watch from './game/watch';
-import { SAVE_KEY } from './game/constants';
+import { AUTOSAVE_KEY, SAVE_KEY } from './game/constants';
 import { tipSettings } from './game/tips';
 import type { Building } from './game/types';
 import type { BodyInput } from './game/body';
@@ -437,7 +438,7 @@ async function boot(): Promise<void> {
     started = true;
     return;
   }
-  const loaded = loadSave();
+  const loaded = loadSave(await readAutosave());
   const save = loaded.save;
   const seed = save ? save.seed : pendingSeed() ?? newSeed();
   const built = await build(seed, !!save, (world) => (save ? new Game(seed, save, {}, world) : newGame(seed, world)));
@@ -485,7 +486,7 @@ if (import.meta.env.DEV) {
 }
 
 function newWorld(): void {
-  try { localStorage.removeItem(SAVE_KEY); } catch { /* なし */ }
+  try { localStorage.removeItem(AUTOSAVE_KEY); localStorage.removeItem(SAVE_KEY); } catch { /* なし */ }
   game = newGame(newSeed());
   renderer.setWorld(game);
   renderer.cam.closeTo(0, window.innerHeight); // 前の世界で死んだ瞬間の寄せを、題字の間に持ち越さない
