@@ -4963,7 +4963,7 @@ export class Renderer {
     }
     // 守りを率いた者（設計書 §51）：立ち尽くす間は長柄斧を突き立て、号令の前は角笛を口へ当てて吹く。
     const warden = u.form === 'warden';
-    if (warden && !dead) {
+    if (warden && !dead && u.staggerT <= 0) {
       if ((u.shoutT ?? 0) > 0) { fpose = 'horn'; frame = (u.shoutT ?? 0) > WARDEN.shout * 0.55 ? 0 : 1; }
       else if (u.standing) { fpose = 'guard'; frame = 0; }
     }

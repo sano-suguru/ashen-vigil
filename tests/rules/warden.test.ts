@@ -119,6 +119,29 @@ describe('守りを率いた者', () => {
     expect(open).toBe(true);
   });
 
+  test('傷を負ったまま持ち場へ戻った長は、立ち尽くしたまま癒え、叫び直さない', () => {
+    const g = newGame();
+    const { s, u, line } = approach(g);
+    line[0].hp -= 10;
+    u.hp -= 30;
+    g.body.x = s.x; g.body.y = s.y + s.r + 400; // 町の外へ去った
+    run(g, 6, { input: () => idle(g) });
+    const sounds: string[] = [];
+    run(g, 1, { input: () => idle(g), each: () => { for (const e of g.sfx) sounds.push(e.name); } });
+    expect(u.standing).toBe(true);
+    expect(sounds.filter((n) => n === 'wraith_shriek').length).toBe(0);
+  });
+
+  test('列の数は、場所の穢れが濃いほど多い', () => {
+    const count = (m: number) => {
+      const g = newGame();
+      g.siteState[Ex.wardenSite(g)!.id].miasma = m;
+      return approach(g).line.length;
+    };
+    expect(count(40)).toBe(WARDEN.min);
+    expect(count(100)).toBe(WARDEN.max);
+  });
+
   test('長を討つと、列は崩れる', () => {
     const g = newGame();
     const { u, line } = approach(g);

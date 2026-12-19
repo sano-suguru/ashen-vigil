@@ -1032,8 +1032,10 @@ function updateSites(g: Game): void {
     // 守りを率いた者は、近づく者がいると、穢れの元の前に列を組んだ骸骨兵と長が現れ、遠くから見える（気づける印。設計書 §51）。起きるのは寄った時。
     if (warden) {
       const see = (x: number, y: number) => dist(x, y, s.x, s.y) < s.r + WARDEN.see;
-      const come = (!k.dead && see(k.x, k.y)) || !!duels?.some((n) => n.duel === s.id && see(n.x, n.y));
-      if (come && st.lordDownDay !== day && !lordOf(g, s.id)) spawnWarden(g, s, k.dead ? (duels?.find((n) => n.duel === s.id) ?? k) : k);
+      // 列は、来た者のうち町にいちばん近い者の方を向く（主人公が遠くにいて、挑む騎士だけが来た時も）。
+      const comers = [...(!k.dead && see(k.x, k.y) ? [k] : []), ...(duels ?? []).filter((n) => n.duel === s.id && see(n.x, n.y))];
+      const from = comers.sort((a, b) => dist(a.x, a.y, s.x, s.y) - dist(b.x, b.y, s.x, s.y))[0];
+      if (from && st.lordDownDay !== day && !lordOf(g, s.id)) spawnWarden(g, s, from);
       continue;
     }
     // 火を放った騎手は、近づく者がいると焼けた町の通りを巡りはじめ、蹄の音が聞こえる（気づける印。設計書 §51）。起きるのは騎手が見つけた時。
@@ -1110,7 +1112,7 @@ function spawnWarden(g: Game, s: Site, from: { x: number; y: number }): void {
   lord.standing = true;
   lord.heading = a;
   // 列の数は、場所の穢れの濃さで増える（従える主は手下が多い。§51）。
-  const n = Math.max(WARDEN.min, Math.min(WARDEN.max, Math.round(WARDEN.min + (pw - 0.8) * 5)));
+  const n = Math.max(WARDEN.min, Math.min(WARDEN.max, Math.round(WARDEN.min + ((Miasma.miasma(g, s) - 40) / 60) * (WARDEN.max - WARDEN.min))));
   for (let i = 0; i < n; i++) {
     const off = (i - (n - 1) / 2) * WARDEN.gap;
     const x = lord.x + Math.cos(a) * WARDEN.front - Math.sin(a) * off, y = lord.y + Math.sin(a) * WARDEN.front + Math.cos(a) * off;

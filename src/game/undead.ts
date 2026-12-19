@@ -163,7 +163,7 @@ export const RIDER = {
  * guard は前に掲げた扉で受けられる構え、door は扉で受けられる正面の幅（向きからの角度）。
  */
 export const WARDEN = {
-  see: 260, wake: 130, front: 34, gap: 15, keep: 78, close: 30, shout: 0.8, hold: 2.6, advance: 2.4, surround: 3.2, ring: 24, far: 70,
+  see: 260, wake: 130, front: 34, gap: 15, keep: 78, close: 30, shout: 0.8, hold: 2.6, advance: 2.4, surround: 3.2, ring: 15, far: 70,
   min: 4, max: 7, hp: 0.9, turn: 1.4, guard: 160, door: 1.1,
 };
 
@@ -2440,6 +2440,8 @@ function wardenWake(g: Game, u: Undead, t?: { kind: 'body' | 'npc'; id: number }
   if (!u.standing) return;
   u.standing = false;
   u.order = 'hold'; u.orderT = WARDEN.hold * 0.5;
+  if (u.told) return; // 名乗るのは初めて起きた時だけ
+  u.told = true;
   const s = g.world.sites[u.leash!];
   if (s) announceLord(g, u, s);
 }
@@ -2462,12 +2464,17 @@ function wardenBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean
     const hero = preyBody(g, GROUND) && (near(k.x, k.y) || ((u.hp < u.maxHp || g.undead.some((o) => o.rank?.lord === u.id && o.hp < o.maxHp)) && dist(k.x, k.y, u.x, u.y) < WARDEN.wake * 2.5));
     if (hero) wardenWake(g, u, { kind: 'body', id: 0 });
     else if (n) wardenWake(g, u, { kind: 'npc', id: n.id });
-    else if (u.hp < u.maxHp || g.undead.some((o) => o.rank?.lord === u.id && o.hp < o.maxHp)) wardenWake(g, u);
-    else { if (u.post) turn(Math.cos(u.post.a), Math.sin(u.post.a)); return true; }
+    else {
+      // 立ち尽くす間に、長と列の傷は癒える（打った者が去った後に、傷だけで起き直さない）。
+      u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.15 * dt);
+      for (const o of g.undead) if (o.rank?.lord === u.id && o.hp < o.maxHp) o.hp = Math.min(o.maxHp, o.hp + o.maxHp * 0.15 * dt);
+      if (u.post) turn(Math.cos(u.post.a), Math.sin(u.post.a));
+      return true;
+    }
   }
   // 獲物がいなければ、持ち場へ戻って列を組み直し、また立ち尽くす（戻ると傷が癒える）。
   if (guardBehaviour(g, u, dt, speed)) {
-    if (u.post && dist(u.x, u.y, u.post.x, u.post.y) < 20) u.standing = true;
+    if (u.post && dist(u.x, u.y, u.post.x, u.post.y) < 20) { u.standing = true; u.shoutT = 0; }
     return true;
   }
   const t = famishedPrey(g, u);
@@ -2492,7 +2499,14 @@ function wardenBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean
   }
   turn(t.x - u.x, t.y - u.y);
   // 寄られたら、扉の前にいる獲物だけを自ら斬る（ふつうの主の斬り合い。横や後ろの獲物には、向き直るまで斬れない）。
-  if (d < WARDEN.close) return Math.abs(angleDiff(u.heading, Math.atan2(t.y - u.y, t.x - u.x))) < WARDEN.door ? false : true;
+  // 一撃は向いている方へ振る（ふつうの主の斬り合いに任せると、一撃の前に獲物へ一瞬で向き直る）。配下は呼ばない（列が手下）。
+  if (d < WARDEN.close) {
+    if (u.cooldown <= 0 && Math.abs(angleDiff(u.heading, Math.atan2(t.y - u.y, t.x - u.x))) < WARDEN.door) {
+      u.winding = true; u.attackT = 0; u.sweepA = u.heading;
+      g.play('swing', u.x, u.y, 0.4);
+    }
+    return true;
+  }
   // 列の後ろ、獲物から決まった間に立つ。
   const gx = t.x + ((u.x - t.x) / (d || 1)) * WARDEN.keep, gy = t.y + ((u.y - t.y) / (d || 1)) * WARDEN.keep;
   const gd = dist(u.x, u.y, gx, gy);
@@ -2508,9 +2522,13 @@ function rankBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
   const spot = rankSpot(lord, u.rank!.slot, u.rank!.n, t);
   // 届く獲物は斬る（列のまま。持ち場を離れて追わない）。囲む号令の間は、輪の持ち場に着いてから斬る（手前で斬り合うと回り込まない）。
   const atSpot = dist(u.x, u.y, spot.x, spot.y) < 8;
-  if (t && (lord.order !== 'surround' || atSpot) && dist(u.x, u.y, t.x, t.y) < USTATS.skeleton.range + 2 && reaches(g, u, t.x, t.y)) {
+  if (t && (lord.order !== 'surround' || atSpot) && dist(u.x, u.y, t.x, t.y) < USTATS.skeleton.range && reaches(g, u, t.x, t.y)) {
+    // 列のまま、ここで振る（ふつうの番人の処理に任せると、持ち場の測り方が長と違い、狙いを捨てて町の真ん中へ戻る）。
     u.targetKind = lord.targetKind; u.targetId = lord.targetId;
-    return false;
+    u.moving = false;
+    faceTo(u, t.x - u.x, t.y - u.y);
+    if (u.cooldown <= 0) { u.winding = true; u.attackT = 0; }
+    return true;
   }
   const d = dist(u.x, u.y, spot.x, spot.y);
   if (d > 2) {
@@ -2893,6 +2911,7 @@ export function update(g: Game, dt: number): void {
     // よろめいた獣は押し倒していた者を放す（よろめく間は famishedBehaviour が呼ばれず、主人公が起き上がれなくなる）。
     if (u.staggerT > 0 && u.pin) unpin(g, u);
     if (u.staggerT > 0 && u.form === 'rider' && (u.dashT || u.rearT || u.stompT)) u.dashT = u.rearT = u.stompT = 0; // よろめいた騎手は突進と踏みつけをやめる
+    if (u.staggerT > 0 && u.shoutT) u.shoutT = 0; // よろめいた守りの長は角笛をやめる
     if (u.staggerT > 0) {
       if (u.emerge) {
         // 這い出しは、打たれてよろめいても止まらず戻らずに進む（よろめきで止まる・戻ると、土の中へ沈み直して見える）。
