@@ -579,7 +579,18 @@ export interface Undead {
    * 主の系統（設計書 §51）。famished は飢えの町の見世物の獣：回りながら間合いを取り、飛びかかって押し倒し、枷の鎖で払い、
    * 深手を負うと退いて骸を食べる。ないものは黒鉄の騎士（系統ができるまでのつなぎ）。
    */
-  form?: 'famished' | 'plague' | 'rider';
+  form?: 'famished' | 'plague' | 'rider' | 'warden';
+  /**
+   * 守りを率いた者（夜の群れの町の主）と、その列の骸骨兵。post は列の持ち場（長の立つ所と、列の向き）、
+   * standing は起きる前に列を組んだまま立っている、order は長の号令（hold は長の前に列を組む、advance は列ごと獲物へ押し出す、
+   * surround は獲物を囲む）、orderT はその号令の残り、shoutT は号令を叫ぶ予兆の残り。rank は列の骸骨兵の長の ID と、列の何番目か。
+   */
+  post?: { x: number; y: number; a: number };
+  standing?: boolean;
+  order?: 'hold' | 'advance' | 'surround';
+  orderT?: number;
+  shoutT?: number;
+  rank?: { lord: number; slot: number; n: number };
   /**
    * 火を放った騎手の動き。突進（rearT・dashT・dashX・dashY・restT）は屍馬と同じ欄を使う。
    * patrol は起きる前に町の通りを巡っている時の、次に向かう所の番号（起きると消える）。hoofT は次の蹄の音まで、

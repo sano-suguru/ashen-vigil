@@ -16,6 +16,7 @@ import { lord, ldTrail, LD_POSES } from './stack/lord';
 import { bloated, BL_POSES, blEmergeGrip } from './stack/bloat';
 import { horse, HS_POSES } from './stack/horse';
 import { rider, RD_POSES } from './stack/rider';
+import { warden, WD_POSES } from './stack/warden';
 import { dog, DG_POSES } from './stack/dog';
 import { hyena, HY_POSES } from './stack/hyena';
 import { blob, BLOB_POSES } from './stack/blob';
@@ -421,6 +422,14 @@ export function plagueFigure(step: number, pose: string, frame: number): Sprite 
   const f = wrap(frame, frames(BLOB_POSES, pose));
   const name = `plague:${pose}:${f}`;
   return figure(name, step, (a) => layers(name, blob(pose as never, f, FAMISHED_RES), a));
+}
+
+/** 守りを率いた者（主の系統。設計書 §51）。騎士の倍近い大きさを、引き伸ばさずにモデルごと大きく作る。 */
+const WARDEN_RES = 2.1;
+export function wardenFigure(step: number, pose: string, frame: number): Sprite {
+  const f = wrap(frame, frames(WD_POSES, pose));
+  const name = `warden:${pose}:${f}`;
+  return figure(name, step, (a) => layers(name, warden(pose as never, f, WARDEN_RES), a));
 }
 
 /** 火を放った騎手（主の系統。設計書 §51）。馬に跨るので、獣と塊より少し小さな解像度で作る（それでも人の倍ほどの高さ）。 */
