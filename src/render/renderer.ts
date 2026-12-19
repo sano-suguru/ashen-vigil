@@ -235,6 +235,8 @@ type RopeSide = { x: number; y: number; rot: number; len: number; seed: number }
 
 /** 人の体力バー：減った所は暗い赤、残りは明るい赤（§40）。 */
 const LIFE_BG = '#3e1d18', LIFE_FG = '#e07a5c';
+/** 頭上の棒の高さ（UI の格子で。上下に外の縁 1・明るい縁 1、中身 3）。重ねる棒の間はこれだけ空ける。 */
+const BAR_H = 7;
 
 
 /** このフレームの日：k 強さ、screen 画面の上での日の向き、idx・unit 影の向きの刻みと高さ 1 あたりの影の伸び、nearA・farA 影の縁（根元に近い所・遠い所）の濃さ。 */
@@ -296,7 +298,7 @@ interface Mote {
   vz: number;
   life: number;
   max: number;
-  kind: 'ember' | 'ash' | 'dust' | 'smoke' | 'hearth' | 'idle' | 'mend' | 'forge' | 'miasma' | 'gust' | 'build' | 'grit';
+  kind: 'ember' | 'ash' | 'dust' | 'smoke' | 'hearth' | 'idle' | 'mend' | 'forge' | 'miasma' | 'gust' | 'build' | 'grit' | 'drip' | 'wisp';
   /**
    * 立ち上った所の地面の見た目の高さ（火や煙突から上るパーティクルだけ。初めて動かす時に測る。ほかのパーティクルは NaN）。上るパーティクルは z をここから測る：
    * その場の地面から測ると、風に流されて崖の縁を越える所で、煙の柱が崖の高さだけ跳ぶ。地を這うパーティクル（風の葉・塵・穢れの靄・土煙）と降る灰は、その場の地面から測る。
@@ -455,6 +457,14 @@ export class Renderer {
   private motes: Mote[] = [];
   /** 鐘ごとの、前に描いた時の rungT（土の粒を、進んだゲームの時間の分だけ跳ねさせる：描く回数や一時停止に左右されない）。 */
   private gritRung = new Map<number, number>();
+  /** 頭上の棒の、減った直後の分として残している長さ・前の値・最後に減った時・前に見た時（barGhost）。 */
+  private readonly ghosts = new Map<string, { v: number; f: number; hit: number; last: number }>();
+  /** このフレームに描いた頭上の棒・見守る印・名札の四角（x, y, w, h を続けて）。「話す」の札を重ねないように使う。 */
+  private readonly barRects: number[] = [];
+  /** sinceLast で、key ごとに前に呼んだ時の liveT。 */
+  private readonly lastSeen = new Map<string, number>();
+  /** 止まっている間（一時停止・開いた画面）は進まない、描く時間。パーティクルの寿命と同じ時計で、予兆の粒を出す割合を測る。 */
+  private liveT = 0;
   /** 建物ごとの、前のフレームの姿（建ち上がった・崩れたを見て土煙を上げる）。世界を替えたら作り直す。 */
   private builds = new Map<number, number>();
   /** 崩れ落ちている途中の建物と、崩れ始めた時刻（土煙の中で、瓦礫の高さまで沈んでいく）。 */
@@ -787,6 +797,7 @@ export class Renderer {
     if (snow) this.warmSpots(g, snow);
     this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE, false, import.meta.env?.DEV && !!control);
     this.builds.clear();
+    this.ghosts.clear();
     this.fallAt.clear(); this.fallSets.clear(); this.fallPieces.clear(); this.pieceCache = new WeakMap(); this.ropeSplits.clear();
     this.sites.clear();
     this.builtAt.clear();
@@ -986,6 +997,7 @@ export class Renderer {
     if (frozen) return 0;
     this.birds.step(paused(dt) ? 0 : realDt);
     this.peckT += paused(dt) ? 0 : realDt;
+    this.liveT += paused(dt) ? 0 : realDt;
     return realDt;
   }
 
@@ -1015,6 +1027,7 @@ export class Renderer {
     this.ctx.batch.calls = this.ctx.batch.instances = 0;
     this.ctx.begin(p.target('scene', this.canvas.width, this.canvas.height));
     this.deferred.length = 0;
+    this.barRects.length = 0;
     const ctx = this.ctx, cam = this.cam;
     this.camStill = !fixed && Math.abs(cam.angle - cam.aim()) < 1e-6;
     this.prefetchNow = this.camStill && this.frameNo++ % 20 === 0;
@@ -1833,6 +1846,8 @@ export class Renderer {
       if (m.kind === 'build') { const d = Math.exp(-2.2 * dt); m.vx *= d; m.vy *= d; m.vz *= d; }
       // 鐘の音に跳ねた土の粒は、跳ねて落ちる。
       if (m.kind === 'grit') { m.vz -= 260 * dt; m.vx *= Math.exp(-3 * dt); m.vy *= Math.exp(-3 * dt); }
+      // 疫病の塊から滴る黒い水は、まっすぐ落ちる。
+      if (m.kind === 'drip') m.vz -= 320 * dt;
       // 冷たい風が吹いている間は、煙・靄・火の粉が風の向きへ押されてなびく（高い所ほど強く）。
       if (gs > 0 && m.kind !== 'gust' && m.kind !== 'mend') {
         const push = 55 * gs * dt * (1 + m.z / 70);
@@ -1918,10 +1933,26 @@ export class Renderer {
           ctx.fillStyle = `rgba(244,250,255,${a})`;
           ctx.fillRect(Math.round(s.x), Math.round(s.y), z, z);
         }
+      } else if (m.kind === 'drip') {
+        // 黒い水の滴：縦に二ピクセルの、濁った緑の照りのある黒。ゲームのピクセルの格子に揃える。
+        ashStyle = false;
+        const ix = Math.round(s.x / z) * z, iy = Math.round(s.y / z) * z;
+        ctx.fillStyle = 'rgba(24,26,20,0.95)';
+        ctx.fillRect(ix, iy - z, z, 2 * z);
+        ctx.fillStyle = 'rgba(96,116,70,0.9)';
+        ctx.fillRect(ix, iy - z, z, z);
+      } else if (m.kind === 'wisp') {
+        // 起き上がる前の亡骸から漂う燐光：病んだ黄緑の一ピクセルが、ゆっくり瞬きながら上って消える（光る物のレイヤーへ）。
+        const ef = Math.min(1, m.life / 0.5, (m.max - m.life) / (m.max * 0.5));
+        const a = ef * (0.6 + 0.4 * Math.sin(time * 5 + m.max * 17));
+        const ex = Math.round(s.x / z) * z * esc, ey = Math.round(s.y / z) * z * esc;
+        if (!low) e.halo(ex + z * esc * 0.5, ey + z * esc * 0.5, z * esc * 2.6, [170, 210, 110], 0.25 * a, [140, 190, 90]);
+        e.rect(ex, ey, z * esc, z * esc, [190, 226, 130], a);
       } else if (m.kind === 'grit') {
         // 土の粒：ゲームのピクセル一つの四角を、格子に揃えて置く。
         ashStyle = false;
-        ctx.fillStyle = `rgba(122,104,80,${0.9 * Math.min(1, (m.max - m.life) / 0.2)})`;
+        // k が 1 の粒は、舞い上がった乾いた土の明るい色（暗い地面の上で、跳ねた広がりが読めるように）。
+        ctx.fillStyle = m.k ? `rgba(196,178,146,${0.95 * Math.min(1, (m.max - m.life) / 0.2)})` : `rgba(122,104,80,${0.9 * Math.min(1, (m.max - m.life) / 0.2)})`;
         ctx.fillRect(Math.round(s.x / z) * z, Math.round(s.y / z) * z, z, z);
       } else if (m.kind === 'ash') {
         // 灰は多いので、パーティクルごとに色の文字列を作らず、色は一度だけ決めてアルファで消え方を表す。
@@ -3244,7 +3275,7 @@ export class Renderer {
       if (this.scenery || g.flowing?.between || !inView(c.x, c.y)) continue;
       if (c.carrier === BODY_CARRIER && (kn.dead || kn.corpse !== c.id)) continue;
       const carried = c.carrier != null && !(laid && c.carrier === BODY_CARRIER);
-      list.push({ key: keyOf(c.x, c.y) + (carried ? 1 : -1), draw: () => this.drawCorpse(g, c, carried, ex.time) });
+      list.push({ key: keyOf(c.x, c.y) + (carried ? 1 : -1), draw: () => this.drawCorpse(g, c, carried) });
     }
 
     // 建てている途中の建物の脇の、運び込んだ資材の山（使うほど減る）。資材を運び込んでから建て始めるまでの間も積んでおく。
@@ -3475,8 +3506,8 @@ export class Renderer {
     }
   }
 
-  /** 亡骸：横たわる姿。運ばれている時は肩の上。起き上がる晩の亡骸は、かすかに病んだ光を帯びる。 */
-  private drawCorpse(g: Game, c: Corpse, carried: boolean, time: number): void {
+  /** 亡骸：横たわる姿。運ばれている時は肩の上。起き上がる晩の亡骸からは、病んだ燐光が立ちのぼる。 */
+  private drawCorpse(g: Game, c: Corpse, carried: boolean): void {
     // 討たれた屍騎士がまだ滑っている間は、その亡骸を描かない（滑り終えたら、倒れた姿と入れ替わる。drawUndead）。
     if (c.knight && g.undead.some((u) => u.corpse && u.deadT > 0 && (u.kbX != null || u.kbY != null))) return;
     const r = g.resident(c.rid);
@@ -3488,12 +3519,10 @@ export class Renderer {
     if (!carried && c.kept) this.drawSalt(c, sp, c.riseDay > g.clock.day);
     this.drawSprite(sp, c.x, c.y, carried ? 15 : 0, 1, false, carried ? 0.8 : 1);
     if (!carried && c.riseDay <= g.clock.day && !c.knight && !c.bones) {
-      const s = this.cam.toScreen(c.x, c.y, 4);
-      const a = 0.18 + 0.12 * Math.sin(time * 3 + c.id);
-      this.ctx.fillStyle = `rgba(150,180,90,${a})`;
-      this.ctx.beginPath();
-      this.ctx.ellipse(s.x, s.y, 9 * this.cam.zoom, 4 * this.cam.zoom);
-      this.ctx.fill();
+      // 起き上がる日の亡骸：体から病んだ黄緑の燐光が、ゆっくり立ちのぼる。
+      for (let k = Renderer.count(3, this.sinceLast(`rise:${c.id}`)); k > 0; k--) {
+        this.motes.push({ x: c.x + Renderer.mid() * 7, y: c.y + Renderer.mid() * 3, z: 2 + Math.random() * 2, vx: (Math.random() - 0.5) * 2, vy: (Math.random() - 0.5) * 2, vz: 4 + Math.random() * 4, life: 0, max: 1.6 + Math.random() * 1.2, kind: 'wisp' });
+      }
     }
     // 近くでは名札（誰の亡骸か）。早送りの景色には出さない（文字は下の行だけ）。
     if (!carried && !g.flowing?.between && Math.hypot(g.body.x - c.x, g.body.y - c.y) < 90) {
@@ -3831,6 +3860,8 @@ export class Renderer {
     ctx.font = this.pixelFont(true);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
+    const tw = Math.ceil(ctx.measureText(text).width);
+    this.barRects.push(Math.round(s.x - tw / 2), Math.round(s.y) - 8 * this.up, tw + this.up, 9 * this.up); // 「話す」の札を重ねない
     ctx.fillStyle = '#050405';
     ctx.fillText(text, Math.round(s.x) + this.up, Math.round(s.y) + this.up);
     ctx.fillStyle = color;
@@ -4328,8 +4359,8 @@ export class Renderer {
     // 傷んだ建物の体力（近くにいる時だけ）。
     if (b.progress >= 1 && b.hp < b.maxHp && b.maxHp < 9000 && Math.hypot(g.body.x - b.x, g.body.y - b.y) < 140) {
       const s = this.cam.toScreen(b.x, b.y, 6);
-      this.bar(s.x, s.y, 18 * this.cam.zoom, b.hp / b.maxHp, '#7a3b2a', b.broken ? '#3a3633' : '#9c8040');
-    }
+      this.bar(s.x, s.y, 18 * this.cam.zoom, b.hp / b.maxHp, '#7a3b2a', b.broken ? '#3a3633' : '#9c8040', `b${b.id}`);
+    } else if (b.progress >= 1 && b.maxHp < 9000) this.barGhost(`b${b.id}`, b.hp / b.maxHp);
   }
 
   /** 杭と縄の一辺を、画面の帯ごとにその所の前後で並べる（ropeStrips）。bothEnds：終わりの角の杭もこの辺で打つ。 */
@@ -4572,23 +4603,48 @@ export class Renderer {
     this.pixelDots(pts, rgb, a);
   }
   /** ゲームのピクセルの格子に揃えた、市松の点の面（世界の中心 x・y から半径 r の中で、inside が真の所）。 */
-  private pixelFill(x: number, y: number, r: number, inside: (dx: number, dy: number) => boolean, rgb: [number, number, number], a: number): void {
+  private pixelFill(x: number, y: number, r: number, inside: (dx: number, dy: number) => boolean, rgb: [number, number, number], a: number, h = 0): void {
     const pts: [number, number][] = [];
     for (let dy = -Math.ceil(r); dy <= r; dy++) for (let dx = -Math.ceil(r); dx <= r; dx++) if (inside(dx, dy)) pts.push([x + dx, y + dy]);
-    this.pixelDots(pts, rgb, a, true);
+    this.pixelDots(pts, rgb, a, true, h);
   }
-  /** 世界の点を、画面のゲームのピクセル一つの四角に揃えて置く（同じピクセルに落ちる点は一つにする）。checker なら市松に間引く。 */
-  private pixelDots(pts: [number, number][], rgb: [number, number, number], a: number, checker = false): void {
+  /** 世界の点を、画面のゲームのピクセル一つの四角に揃えて置く（同じピクセルに落ちる点は一つにする）。checker なら市松に間引く。h は地面からの高さ。 */
+  private pixelDots(pts: [number, number][], rgb: [number, number, number], a: number, checker = false, h = 0): void {
     const z = this.cam.zoom, ctx = this.ctx, seen = new Set<number>();
     ctx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${clamp(a, 0, 1)})`;
     for (const [wx, wy] of pts) {
-      const s = this.cam.toScreen(wx, wy), ix = Math.round(s.x / z), iy = Math.round(s.y / z);
+      const s = this.cam.toScreen(wx, wy, h), ix = Math.round(s.x / z), iy = Math.round(s.y / z);
       if (checker && (ix + iy) % 2) continue;
       const key = ix * 100003 + iy;
       if (seen.has(key)) continue;
       seen.add(key);
       ctx.fillRect(ix * z, iy * z, z, z);
     }
+  }
+
+  /**
+   * key ごとに、前に呼んだ時からの描く時間の進み（秒）。予兆の間に一定の割合でパーティクルを出す時に使う。
+   * パーティクルの寿命と同じく止まっている間は進まない（止めている間に出した粒が、動かずに積もらないように）。
+   * 間が空いた時（画面の外にいた・初めて呼んだ）は 0 にし、出しためた分を一度に吐き出さない。
+   */
+  private sinceLast(key: string): number {
+    const last = this.lastSeen.get(key), now = this.liveT;
+    this.lastSeen.set(key, now);
+    if (this.lastSeen.size > 400) this.lastSeen.clear(); // 消えた主や亡骸の分をためこまない
+    return last == null ? 0 : clamp(now - last, 0, 0.1);
+  }
+  /** 一秒あたり rate の割合で起きる出来事が、dt 秒の間に起きた数（ポアソン分布を、端数を乱数で丸めて近づける）。 */
+  private static count(rate: number, dt: number): number {
+    const n = rate * dt;
+    return Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
+  }
+  /** -1〜1 の、真ん中に寄った乱数（二つの乱数の平均。予兆の粒を帯や扇の芯へ寄せ、一様に散らさない）。 */
+  private static mid(): number {
+    return Math.random() + Math.random() - 1;
+  }
+  /** 地面から跳ね上がる土の粒（x・y から、up の強さで）。 */
+  private kickGrit(x: number, y: number, up: number, spread = 6, pale = false): void {
+    this.motes.push({ x, y, z: 0.5, vx: Renderer.mid() * spread, vy: Renderer.mid() * spread, vz: up * (0.7 + Math.random() * 0.6), life: 0, max: 0.5 + Math.random() * 0.4, kind: 'grit', k: pale ? 1 : 0 });
   }
 
   private flame(x: number, y: number, z: number, t: number, size: number): void {
@@ -4843,9 +4899,13 @@ export class Renderer {
     this.drawSprite(rsp, r.x, r.y, 0, 1, r.hurtT > 0);
     // 倒れ伏した者（§45）：体力バーの代わりに、起こされている間の手当ての進みを金色で。近くでは名を出す（誰が倒れているか）。
     if (r.down) {
+      // 手当ての棒を出す間は、上の印と名札を棒の高さ（UI の格子を世界の高さに直した分）だけ上げる。
+      const lift = r.down.raise > 0 ? (BAR_H * this.up) / this.cam.zoom + 1 : 0;
       if (r.down.raise > 0) { const s0 = this.cam.toScreen(r.x, r.y, 10); this.bar(s0.x, s0.y, 12 * this.cam.zoom, r.down.raise, LIFE_BG, '#e0c070'); }
-      if (Math.hypot(g.body.x - r.x, g.body.y - r.y) < 120) { const name = r.name; this.deferred.push(() => this.labelAt(r.x, r.y, 14, `倒れた${name}`, '#e0a890')); }
-      if (ex.tracked === r.id && !this.photo) this.trackMark(r.x, r.y, 12); // 追っている人の印は、倒れていても出す
+      // 見守る印を出す時は、名札をさらに印の高さ（UI の格子で 8）の上へ積む。
+      const marked = ex.tracked === r.id && !this.photo;
+      if (Math.hypot(g.body.x - r.x, g.body.y - r.y) < 120) { const name = r.name; this.deferred.push(() => this.labelAt(r.x, r.y, 14 + lift + (marked ? ((8 + 2) * this.up) / this.cam.zoom : 0), `倒れた${name}`, '#e0a890')); }
+      if (marked) this.trackMark(r.x, r.y, 12 + lift); // 追っている人の印は、倒れていても出す
       return;
     }
     this.drawOverhead(r, ex, r.x, r.y, this.liftAt(r.x, r.y));
@@ -4854,6 +4914,7 @@ export class Renderer {
   /** 住民の頭上の物を、頭の上から積む（大人・子ども・老人で背丈が違う）：運ぶ荷 → 体力 → 見守りの印。(x, y, z) は描く足元。 */
   private drawOverhead(r: Resident, ex: RenderExtras, x: number, y: number, z0: number): void {
     if (this.photo) return; // 頭の上の印（運ぶ資源の箱・体力の棒・見守る人の三角）は、どれも遊ぶための印
+    if (r.hp >= 60) this.barGhost(`r${r.id}`, r.hp / 100); // 棒を出さない間も覚えておく（棒が出る一撃の減りを淡く残す）
     // 印がなければ、高さを測るためだけの立ち姿を焼かずに済む。
     if (!r.carrying && r.hp >= 60 && ex.tracked !== r.id) return;
     let zt = z0 + residentTopOf(r) + 3;
@@ -4866,8 +4927,8 @@ export class Renderer {
     }
     if (r.hp < 60) {
       const s = this.cam.toScreen(x, y, zt);
-      zt += 3;
-      this.bar(s.x, s.y, 10 * this.cam.zoom, r.hp / 100, LIFE_BG, LIFE_FG);
+      zt += (BAR_H * this.up) / this.cam.zoom + 1; // 棒の高さ（UI の格子）を世界の高さに直して、上の印を積む
+      this.bar(s.x, s.y, 10 * this.cam.zoom, r.hp / 100, LIFE_BG, LIFE_FG, `r${r.id}`);
     }
     if (ex.tracked === r.id) this.trackMark(x, y, zt + 1);
   }
@@ -4875,13 +4936,14 @@ export class Renderer {
   /** 見守っている人の頭上の印（下向きの小さな三角）。 */
   private trackMark(x: number, y: number, z0: number): void {
     const s = this.cam.toScreen(x, y, z0);
-    const ctx = this.ctx, z = this.cam.zoom;
-    ctx.fillStyle = '#c8a860';
-    ctx.beginPath();
-    ctx.moveTo(s.x - 3 * z, s.y - 4 * z);
-    ctx.lineTo(s.x + 3 * z, s.y - 4 * z);
-    ctx.lineTo(s.x, s.y);
-    ctx.fill();
+    // 頭上の棒と同じく UI の格子で描く：暗い縁取りの下向きの三角（幅 11・9・7・5・3・1）と、上の段の明るい照り。
+    this.deferred.push(() => {
+      const ctx = this.overlay, u = this.up, cx = Math.round(s.x / u), top = Math.round(s.y / u) - 8;
+      this.barRects.push((cx - 6) * u, top * u, 13 * u, 8 * u); // 「話す」の札を重ねない
+      ctx.fillStyle = '#09080a';
+      for (let k = 0; k < 8; k++) { const h = 6 - Math.max(0, k - 1); ctx.fillRect((cx - h) * u, (top + k) * u, (2 * h + 1) * u, u); }
+      for (let k = 0; k < 6; k++) { const h = 5 - k; ctx.fillStyle = k ? '#c8a860' : '#ecd28c'; ctx.fillRect((cx - h) * u, (top + 1 + k) * u, (2 * h + 1) * u, u); }
+    });
   }
 
   /**
@@ -4948,12 +5010,10 @@ export class Renderer {
     else if (!pass && emerging) this.shadow(u.x, u.y, u.kind === 'bloated' ? 6.5 : 5, 0.3 * clamp((rise - EMERGE_STAND) / (1 - EMERGE_STAND), 0, 1), u);
     else if (!pass && !dead && u.kind !== 'wraith') this.shadow(u.x, u.y, u.form ? 18 : u.kind === 'sourcelord' ? 9 : u.kind === 'cart' ? 14 : u.kind === 'bell' ? 13 : u.kind === 'tree' ? 16 : u.kind === 'beetle' ? 2.5 : 5, u.lurk ? 0.3 * 0.28 : 0.3, u); // 潜む者は、体と同じだけ薄く（足元の影で居場所を見せない）
     if (!pass && !dead && u.rally) {
-      // 旗のそばで勢いづいた者：足元に赤い揺らめき（設計書 §28）。
-      const s0 = this.cam.toScreen(u.x, u.y), zz = this.cam.zoom, fl = 0.5 + 0.5 * Math.sin(time * 7 + u.id);
-      this.ctx.fillStyle = `rgba(190,48,32,${0.22 + 0.16 * fl})`;
-      this.ctx.beginPath();
-      this.ctx.ellipse(s0.x, s0.y, (7 + fl) * zz, (2.6 + fl * 0.4) * zz);
-      this.ctx.fill();
+      // 旗のそばで勢いづいた者：足元から火の粉が立ちのぼって揺らめく（設計書 §28）。
+      for (let k = Renderer.count(7, this.sinceLast(`rally:${u.id}`)); k > 0; k--) {
+        this.motes.push({ x: u.x + Renderer.mid() * 6, y: u.y + Renderer.mid() * 3, z: 1 + Math.random() * 3, vx: (Math.random() - 0.5) * 4, vy: (Math.random() - 0.5) * 3, vz: 10 + Math.random() * 10, life: 0, max: 0.6 + Math.random() * 0.6, kind: 'ember' });
+      }
     }
     let pose: 'walk' | 'attack' | 'guard' | 'stagger' | 'down' | 'emerge' = 'walk';
     let frame = Math.floor(u.anim * (u.kind === 'zombie' || u.kind === 'bloated' ? 4 : u.kind === 'dog' || u.kind === 'werewolf' ? 8 : 6));
@@ -5099,61 +5159,92 @@ export class Renderer {
       this.pixelFill(u.x, u.y, R, (x, y) => Math.hypot(x, y) < R && Math.abs(Math.atan2(Math.sin(Math.atan2(y, x) - u.heading), Math.cos(Math.atan2(y, x) - u.heading))) < 1.4, [150, 40, 30], 0.3 + 0.4 * p);
     }
     if (!pass && rider && !dead && (u.rearT ?? 0) > 0) {
-      // 突進の予兆：駆け抜ける道筋に、暗い赤の帯が先へ伸びていく。
-      const p = clamp(1 - (u.rearT ?? 0) / RIDER.rear, 0, 1), len = (u.dashLen ?? 0) * RIDER.dashSpeed * p;
+      // 突進の予兆：駆け抜ける道筋の地面が、蹄の先から焦げはじめ、焦げ跡が火の粉を上げながら先へ走っていく。
+      // 焦げ跡の点は主ごとに決まった並び（毎フレーム同じ所）で、帯の芯ほど密に、走る先の端は燠の色に灯る。
+      const p = clamp(1 - (u.rearT ?? 0) / RIDER.rear, 0, 1), full = (u.dashLen ?? 0) * RIDER.dashSpeed, L = full * p;
       const dx = u.dashX ?? 0, dy = u.dashY ?? 0, w = RIDER.hit * 0.8;
-      const pts = [[u.x - dy * w, u.y + dx * w], [u.x + dy * w, u.y - dx * w], [u.x + dx * len + dy * w, u.y + dy * len - dx * w], [u.x + dx * len - dy * w, u.y + dy * len + dx * w]].map(([x, y]) => this.cam.toScreen(x, y));
-      this.ctx.fillStyle = `rgba(150,40,30,${0.12 + 0.25 * p})`;
-      this.ctx.beginPath();
-      pts.forEach((q, i) => (i ? this.ctx.lineTo(q.x, q.y) : this.ctx.moveTo(q.x, q.y)));
-      this.ctx.fill();
+      const char: [number, number][] = [], hot: [number, number][] = [];
+      for (let i = 0, n = Math.round(full * 3.2); i < n; i++) {
+        const t = hash2(i, u.id * 7 + 1) * full;
+        if (t > L) continue;
+        const o = (hash2(i, u.id * 7 + 2) + hash2(i, u.id * 7 + 3) - 1) * w * 0.9;
+        (t > L - 10 ? hot : char).push([u.x + dx * t - dy * o, u.y + dy * t + dx * o]);
+      }
+      this.pixelDots(char, [30, 18, 12], 0.55 + 0.35 * p);
+      this.pixelDots(hot, [232, 124, 52], 0.85);
+      const dt = this.sinceLast(`rear:${u.id}`), e = this.post.emission, esc = this.layerW / this.canvas.width;
+      for (let k = Renderer.count(60, dt); k > 0; k--) {
+        const t = Math.max(0, L - Math.random() ** 2 * Math.min(L, 30)), o = Renderer.mid() * w * 0.6;
+        this.motes.push({ x: u.x + dx * t - dy * o, y: u.y + dy * t + dx * o, z: 1, vx: (Math.random() - 0.5) * 6, vy: (Math.random() - 0.5) * 6, vz: 10 + Math.random() * 14, life: 0, max: 0.5 + Math.random() * 0.5, kind: 'ember' });
+      }
+      for (let k = Renderer.count(18, dt); k > 0; k--) this.kickGrit(u.x + dx * 8, u.y + dy * 8, 50);
+      if (this.frameDk > 0.05 && L > 0) {
+        const q = this.cam.toScreen(u.x + dx * L, u.y + dy * L);
+        e.halo(q.x * esc, q.y * esc, 9 * this.cam.zoom * esc, [255, 140, 60], 0.3 * this.frameDk, [255, 110, 40]);
+      }
     }
     if (!pass && rider && !dead && (u.stompT ?? 0) > 0) {
-      // 踏みつけの予兆：前の扇が満ちていく。
-      const p = clamp(1 - (u.stompT ?? 0) / RIDER.stomp, 0, 1), ctx = this.ctx, c = this.cam.toScreen(u.x, u.y);
-      ctx.fillStyle = `rgba(150,40,30,${0.12 + 0.25 * p})`;
-      ctx.beginPath();
-      ctx.moveTo(c.x, c.y);
-      for (let i = 0; i <= 12; i++) {
-        const a = u.heading - 1.3 + (2.6 * i) / 12, q = this.cam.toScreen(u.x + Math.cos(a) * RIDER.stompR * p, u.y + Math.sin(a) * RIDER.stompR * p);
-        ctx.lineTo(q.x, q.y);
+      // 踏みつけの予兆：振り上げた前脚の影が、踏み下ろす所に濃くなっていき、前の扇の地面から土の粒が跳ねる。
+      const p = clamp(1 - (u.stompT ?? 0) / RIDER.stomp, 0, 1), c = Math.cos(u.heading), sn = Math.sin(u.heading);
+      const cx = u.x + c * RIDER.stompR * 0.55, cy = u.y + sn * RIDER.stompR * 0.55, r = 2 + 4.5 * p;
+      // 蹄の影は左右に二つ。
+      this.pixelFill(cx, cy, r + 4, (x, y) => Math.hypot(x + sn * 2.8, y - c * 2.8) < r || Math.hypot(x - sn * 2.8, y + c * 2.8) < r, [16, 12, 10], 0.45 + 0.45 * p);
+      const dt = this.sinceLast(`stomp:${u.id}`);
+      // 振り上げた焼けた蹄から、踏み下ろす所へ火の粉がこぼれる（夜は影が地面に溶けるが、落ちる火の粉が所を示す）。
+      for (let k = Renderer.count(18 + 30 * p, dt); k > 0; k--) {
+        this.motes.push({ x: cx + Renderer.mid() * r * 1.4, y: cy + Renderer.mid() * r * 1.4, z: 8 + Math.random() * 8, vx: 0, vy: 0, vz: -14 - Math.random() * 10, life: 0, max: 0.5 + Math.random() * 0.3, kind: 'ember' });
       }
-      ctx.fill();
+      for (let k = Renderer.count(25 + 80 * p, dt); k > 0; k--) {
+        const rr = RIDER.stompR * (0.35 + 0.65 * Math.random()), a = u.heading + Renderer.mid() * 1.3;
+        this.kickGrit(u.x + Math.cos(a) * rr, u.y + Math.sin(a) * rr, 45, 6, true);
+      }
     }
     if (!pass && plague && !dead && (u.slamT ?? 0) > 0 && u.slamX != null && u.slamY != null) {
-      // のしかかる予兆：落ちる所に、暗い赤の広がりが満ちていく（黒い影は夜の暗い地面に溶けて見えなかった。主のなぎ払いの予兆と同じ色）。
-      const p = clamp(1 - (u.slamT ?? 0) / PLAGUE.slamWind, 0, 1), c = this.cam.toScreen(u.slamX, u.slamY), zz = this.cam.zoom;
-      this.ctx.fillStyle = `rgba(150,40,30,${0.14 + 0.3 * p})`;
-      this.ctx.beginPath();
-      this.ctx.ellipse(c.x, c.y, PLAGUE.slamR * (0.4 + 0.6 * p) * zz, PLAGUE.slamR * (0.4 + 0.6 * p) * 0.5 * zz);
-      this.ctx.fill();
+      // のしかかる予兆：落ちる所に、伸び上がった塊の影が広がり、塊から黒い水が滴り落ちる。
+      // 夜は影が暗い地面に溶けるので、滴の落ちる所が病んだ緑にほのかに光る。
+      const p = clamp(1 - (u.slamT ?? 0) / PLAGUE.slamWind, 0, 1), R = PLAGUE.slamR * (0.4 + 0.6 * p), sx = u.slamX, sy = u.slamY;
+      this.pixelFill(sx, sy, R, (x, y) => Math.hypot(x, y) < R, [14, 16, 12], 0.3 + 0.35 * p);
+      // 影の縁には、広がった黒い水が濁った緑に照る（暗い地面の上でも、落ちる広がりの縁が読めるように。夜ほど強く照る）。
+      this.pixelRing(sx, sy, R, [118, 140, 92], (0.3 + 0.35 * p) * (0.6 + 0.6 * this.frameDk));
+      const dt = this.sinceLast(`slam:${u.id}`);
+      for (let k = Renderer.count(14 + 30 * p, dt); k > 0; k--) {
+        const rr = R * 0.85 * Math.sqrt(Math.random()), a = Math.random() * Math.PI * 2;
+        this.motes.push({ x: sx + Math.cos(a) * rr, y: sy + Math.sin(a) * rr, z: 24 + Math.random() * 22, vx: 0, vy: 0, vz: -20, life: 0, max: 1.2, kind: 'drip' });
+      }
+      if (this.frameDk > 0.05) {
+        const q = this.cam.toScreen(sx, sy), esc = this.layerW / this.canvas.width;
+        this.post.emission.halo(q.x * esc, q.y * esc, R * this.cam.zoom * esc * 0.7, [120, 160, 80], (0.12 + 0.2 * p) * this.frameDk, [90, 130, 60]);
+      }
     }
     if (!pass && famished && !dead && (u.chainT ?? 0) > 0) {
-      // 鎖を振る予兆：足元に、届く輪が満ちていく。
-      const p = clamp(1 - (u.chainT ?? 0) / FAMISHED.chainWind, 0, 1), c = this.cam.toScreen(u.x, u.y), zz = this.cam.zoom;
-      this.ctx.fillStyle = `rgba(150,40,30,${0.1 + 0.22 * p})`;
-      this.ctx.beginPath();
-      this.ctx.ellipse(c.x, c.y, FAMISHED.chain * p * zz, FAMISHED.chain * p * 0.5 * zz);
-      this.ctx.fill();
+      // 鎖を振る予兆：引き上げた枷の鎖が、届く輪の上の地面を擦り、擦り跡が後ろから回り込んでいく。擦る先から土の粒が跳ねる。
+      // 輪は鎖の当たる遠さ（undead.ts の鎖を振る所と同じ chain + 6）に描く。
+      const p = clamp(1 - (u.chainT ?? 0) / FAMISHED.chainWind, 0, 1), R = FAMISHED.chain + 6, a0 = u.heading + Math.PI;
+      const span = Math.PI * 2 * p, n = Math.ceil((span * R) / 0.7), pts: [number, number][] = [];
+      for (let i = 0; i <= n; i++) { const a = a0 + (span * i) / Math.max(1, n); pts.push([u.x + Math.cos(a) * R, u.y + Math.sin(a) * R], [u.x + Math.cos(a) * (R - 1), u.y + Math.sin(a) * (R - 1)]); }
+      this.pixelDots(pts, [150, 132, 104], 0.6);
+      const dt = this.sinceLast(`chain:${u.id}`), end = a0 + span;
+      for (let k = Renderer.count(50, dt); k > 0; k--) {
+        const a = end - Math.random() * 0.5, rr = R + Renderer.mid() * 3;
+        this.kickGrit(u.x + Math.cos(a) * rr, u.y + Math.sin(a) * rr, 55, 10);
+      }
     }
     // のけぞり（§44）：打たれた直後の一瞬、よろめきの姿（後ろへ反る）を借りる。
     // 振りかぶっている者はのけぞらない（予兆を消さない。打たれても止まらない者だと見て分かる）。
     const warn = (u.crouchT ?? 0) > 0 || (u.leapT ?? 0) > 0 || (u.hopWarn ?? 0) > 0 || (u.hopT ?? 0) > 0; // 屍犬・人狼の跳ぶ予兆
     if (!dead && u.hurtT > 0.08 && RECOIL.has(u.kind) && !u.winding && !warn && !u.hang && !u.rising && u.staggerT <= 0) { pose = 'stagger'; frame = u.kind === 'skeleton' ? 1 : 0; }
-    // 祭壇の主のなぎ払いの予兆：地面に赤い扇が満ちていく。
+    // 祭壇の主（守りの長・特別な場所の主も）のなぎ払いの予兆：振りかぶるにつれて、薙ぐ扇の地面の土が舞い上がる。
+    // 粒は扇の向きの芯へ寄せ、振りかぶりが進むほど多く、遠くまで舞う（届く所が土の舞う広がりで分かる）。
     if (!pass && !dead && u.kind === 'sourcelord' && u.winding && u.sweepA != null) {
-      const p = clamp(u.attackT / 1.0, 0, 1);
-      const ctx = this.ctx, a0 = u.sweepA - 1.3, a1 = u.sweepA + 1.3, R = 42;
-      ctx.fillStyle = `rgba(150,40,30,${0.12 + 0.25 * p})`;
-      ctx.beginPath();
-      const c = this.cam.toScreen(u.x, u.y);
-      ctx.moveTo(c.x, c.y);
-      for (let i = 0; i <= 14; i++) {
-        const a = lerp(a0, a1, i / 14);
-        const q = this.cam.toScreen(u.x + Math.cos(a) * R * p, u.y + Math.sin(a) * R * p);
-        ctx.lineTo(q.x, q.y);
+      const p = clamp(u.attackT / 1.0, 0, 1), R = 42, dt = this.sinceLast(`sweep:${u.id}`);
+      for (let k = Renderer.count(20 + 100 * p, dt); k > 0; k--) {
+        const rr = R * p * (0.3 + 0.7 * Math.sqrt(Math.random())), a = u.sweepA + Renderer.mid() * 1.3;
+        this.kickGrit(u.x + Math.cos(a) * rr, u.y + Math.sin(a) * rr, 40 + 30 * p, 6, true);
       }
-      ctx.fill();
+      for (let k = Renderer.count(3 + 12 * p, dt); k > 0; k--) {
+        const rr = R * p * (0.6 + 0.4 * Math.random()), a = u.sweepA + Renderer.mid() * 1.2;
+        this.motes.push({ x: u.x + Math.cos(a) * rr, y: u.y + Math.sin(a) * rr, z: 1, vx: Math.cos(a) * 4, vy: Math.sin(a) * 4, vz: 3, life: 0, max: 0.9 + Math.random() * 0.5, kind: 'build', k: 0 });
+      }
     }
     const alpha = undeadAlpha(u);
     const z = dead ? 0 : undeadZ(u, BEAST.hop, time) + (plague ? plagueHop(u) : 0);
@@ -5198,23 +5289,22 @@ export class Renderer {
     const top = lz - sink + spriteTop(sp) * scale + 3;
     // 名札と体力・構えのバーは、気づいている敵にだけ出す（棒で居場所が透けないように。設計書 §10）。
     const seen = !this.game || Notice.known(this.game, u);
-    // 起き上がった住民と屍騎士の名札（設計書 §19）。
+    // 体力と構えの棒（構えは主・守りの長・骸骨兵・屍騎士・空の鎧）。棒は下の縁を頭の上に置いて上へ伸ばし、
+    // 二本出す時は構えの棒を体力の棒の高さ（BAR_H）だけ上に重ねる。出さない間も減った分を覚えておく（barGhost）。
+    const showHp = !dead && seen && u.hp < u.maxHp;
+    const guardW = u.boss || u.form === 'warden' ? 22 : u.kind === 'skeleton' || u.kind === 'deadknight' || u.kind === 'armor' ? 10 : 0;
+    const showGuard = !dead && seen && guardW > 0 && u.maxGuard > 0 && u.guard < u.maxGuard;
+    const barTop = this.cam.toScreen(u.x, u.y, top);
+    if (showHp) this.bar(barTop.x, barTop.y, (u.kind === 'sourcelord' || u.kind === 'cart' || u.kind === 'bell' || u.kind === 'tree' ? 22 : 10) * this.cam.zoom, u.hp / u.maxHp, '#3a3633', '#8a8f80', `u${u.id}`);
+    else if (!dead) this.barGhost(`u${u.id}`, u.hp / u.maxHp);
+    if (showGuard) this.bar(barTop.x, barTop.y - (showHp ? BAR_H * this.up : 0), guardW * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040', `g${u.id}`);
+    else if (!dead && u.maxGuard > 0) this.barGhost(`g${u.id}`, u.guard / u.maxGuard);
+    // 起き上がった住民と屍騎士の名札（設計書 §19）。出した棒の上に置く（棒の高さは UI の格子なので、寄せ具合で割って世界の高さに直す）。
     if (!dead && seen && this.game && (rr || u.kind === 'deadknight') && Math.hypot(this.game.body.x - u.x, this.game.body.y - u.y) < 200) {
       const mk = this.game.world.history.knights.find((k) => k.fate === 'missing');
       const text = rr ? Funeral.risenName(this.game, rr.id)! : `屍騎士${mk?.name ?? ''}`;
-      this.deferred.push(() => this.labelAt(u.x, u.y, top + 6, text, '#b8c890'));
-    }
-    if (!dead && seen && (u.boss || u.form === 'warden') && u.maxGuard > 0 && u.guard < u.maxGuard) { // 守りの長は掲げた扉の構え
-      const s = this.cam.toScreen(u.x, u.y, top + 3);
-      this.bar(s.x, s.y, 22 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040');
-    }
-    if (!dead && seen && u.hp < u.maxHp) {
-      const s = this.cam.toScreen(u.x, u.y, top);
-      this.bar(s.x, s.y, (u.kind === 'sourcelord' || u.kind === 'cart' || u.kind === 'bell' || u.kind === 'tree' ? 22 : 10) * this.cam.zoom, u.hp / u.maxHp, '#3a3633', '#8a8f80');
-    }
-    if (!dead && seen && (u.kind === 'skeleton' || u.kind === 'deadknight' || u.kind === 'armor') && u.guard < u.maxGuard) {
-      const s = this.cam.toScreen(u.x, u.y, top + 3);
-      this.bar(s.x, s.y, 10 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040');
+      const bars = (showHp ? 1 : 0) + (showGuard ? 1 : 0);
+      this.deferred.push(() => this.labelAt(u.x, u.y, top + 3 + (bars ? ((bars * BAR_H + 2) * this.up) / this.cam.zoom : 0), text, '#b8c890'));
     }
   }
 
@@ -5304,6 +5394,7 @@ export class Renderer {
         const ctx = this.overlay;
         ctx.fillStyle = '#09080a';
         ctx.fillRect(Math.round(s.x - 6 * z), Math.round(s.y - 2 * z), Math.ceil(12 * z), Math.ceil(3 * z));
+        this.barRects.push(Math.round(s.x - 6 * z), Math.round(s.y - 2 * z), Math.ceil(12 * z), Math.ceil(3 * z)); // 「話す」の札を重ねない
         ctx.fillStyle = n >= carryMax(g) ? '#c8a860' : '#8a8f96';
         ctx.fillRect(Math.round(s.x - 5.5 * z), Math.round(s.y - 1.5 * z), Math.ceil((11 * n / carryMax(g)) * z), Math.ceil(2 * z));
       });
@@ -5488,26 +5579,63 @@ export class Renderer {
     }
     if (!n.dead && n.hp < n.maxHp) {
       const s = this.cam.toScreen(n.x, n.y, spriteTop(sp) + 3 + lz);
-      this.bar(s.x, s.y, 12 * this.cam.zoom, n.hp / n.maxHp, LIFE_BG, LIFE_FG);
-    }
+      this.bar(s.x, s.y, 12 * this.cam.zoom, n.hp / n.maxHp, LIFE_BG, LIFE_FG, `n${n.id}`);
+    } else if (!n.dead) this.barGhost(`n${n.id}`, n.hp / n.maxHp);
   }
 
   /** 体力などの棒。文字のレイヤーに後で描く。 */
-  private bar(x: number, y: number, w: number, f: number, bg: string, fg: string): void {
-    this.deferred.push(() => this.barNow(x, y, w, f, bg, fg));
+  /**
+   * 頭上の棒（体力・構え・手当ての進み）。棒は世界の中の物でなく操作のための印なので、「話す」の札や HUD の棒と同じ UI の格子（up）で描く。
+   * key を渡すと、減った直後の分を淡く残し、少し遅れて縮める（HUD の体力の棒と同じ見せ方）。
+   */
+  private bar(x: number, y: number, w: number, f: number, bg: string, fg: string, key?: string): void {
+    const shown = key ? this.barGhost(key, f) : f;
+    this.deferred.push(() => this.barNow(x, y, w, f, bg, fg, shown));
   }
 
-  private barNow(x: number, y: number, w: number, f: number, bg: string, fg: string): void {
-    const ctx = this.overlay, h = Math.max(2, this.cam.zoom * 1.1);
-    // 明るい縁 → 暗い縁 → 中身。暗い壁・夜の地面の前でも棒の形が読めるように（§40）。
-    ctx.fillStyle = 'rgba(232,220,196,0.55)';
-    ctx.fillRect(x - w / 2 - 2, y - 2, w + 4, h + 4);
-    ctx.fillStyle = 'rgba(12,12,14,0.9)';
-    ctx.fillRect(x - w / 2 - 1, y - 1, w + 2, h + 2);
+  /** key の棒の、減った直後の分として残す長さ（最後に減ってから 0.35 秒待ち、1 秒に 0.8 の速さで縮める）。 */
+  private barGhost(key: string, f: number): number {
+    const now = this.liveT, g = this.ghosts.get(key);
+    // 前に見てから間が空いた（画面の外にいた・別の世界の同じ番号）なら、覚えていた長さは使わない。
+    if (g && (f >= g.v || now - g.last > 0.5)) { g.v = g.f = f; g.hit = g.last = now; return f; }
+    if (!g) {
+      // 消えた者・画面の外の者の分をためこまない（新しく覚える時に、しばらく見ていない物から捨てる）。
+      if (this.ghosts.size >= 400) for (const [k, o] of this.ghosts) if (now - o.last > 0.5) this.ghosts.delete(k);
+      this.ghosts.set(key, { v: f, f, hit: now, last: now });
+      return f;
+    }
+    if (f < g.f) g.hit = now; // また減ったら、待ち直す
+    if (now - g.hit > 0.35) g.v = Math.max(f, g.v - (now - g.last) * 0.8);
+    g.f = f; g.last = now;
+    return g.v;
+  }
+
+  private barNow(x: number, y: number, w: number, f: number, bg: string, fg: string, ghost = f): void {
+    // 外は角を落とした暗い縁、その内に明るい鉄の縁（暗い壁・夜の地面の前でも棒の形が読める。§40）、
+    // 中身は HUD の棒と同じく、上の照り・地の色・下の陰の三段。
+    const ctx = this.overlay, u = this.up;
+    const n = Math.max(8, Math.round(w / u)), H = BAR_H - 4, W = n + 4, T = BAR_H;
+    const x0 = Math.round(x / u - W / 2) * u, y0 = Math.round(y / u - T) * u; // y は棒の下の縁（棒は上へ伸び、頭や下の印にかからない）
+    this.barRects.push(x0, y0, W * u, T * u);
+    ctx.fillStyle = '#09080a';
+    ctx.fillRect(x0 + u, y0, (W - 2) * u, T * u);
+    ctx.fillRect(x0, y0 + u, W * u, (T - 2) * u);
+    ctx.fillStyle = '#7a736a';
+    ctx.fillRect(x0 + u, y0 + u, (W - 2) * u, (T - 2) * u);
+    const ix = x0 + 2 * u, iy = y0 + 2 * u;
     ctx.fillStyle = bg;
-    ctx.fillRect(x - w / 2, y, w, h);
-    ctx.fillStyle = fg;
-    ctx.fillRect(x - w / 2, y, w * clamp(f, 0, 1), h);
+    ctx.fillRect(ix, iy, n * u, H * u);
+    // 少しでも残っていれば一ピクセルは見せる（空の棒は倒れたように見える）。
+    const k = Math.ceil(n * clamp(f, 0, 1)), kg = Math.ceil(n * clamp(ghost, 0, 1));
+    if (kg > k) { ctx.fillStyle = 'rgba(232,220,192,0.6)'; ctx.fillRect(ix + k * u, iy, (kg - k) * u, H * u); }
+    if (k > 0) {
+      ctx.fillStyle = fg;
+      ctx.fillRect(ix, iy, k * u, H * u);
+      ctx.fillStyle = shade(fg, 0.35);
+      ctx.fillRect(ix, iy, k * u, u);
+      ctx.fillStyle = shade(fg, -0.3);
+      ctx.fillRect(ix, iy + (H - 1) * u, k * u, u);
+    }
   }
 
   // ---- 演出 ----
@@ -5736,18 +5864,16 @@ export class Renderer {
       const fall = f.fall != null && f.fall < f.z ? f.fall : f.z + lift;
       switch (f.kind) {
         case 'sweep': {
-          // 祭壇の主のなぎ払い（赤黒い広い弧）。
-          const a0 = f.angle! - 1.3, a1 = f.angle! + 1.3;
-          ctx.strokeStyle = `rgba(190,90,70,${0.8 * (1 - p)})`;
-          ctx.lineWidth = 3.2 * z;
-          ctx.beginPath();
-          for (let i = 0; i <= 14; i++) {
-            const a = lerp(a0, a1, i / 14);
-            const q = cam.toScreen(f.x + Math.cos(a) * 40, f.y + Math.sin(a) * 40, 12);
-            if (i === 0) ctx.moveTo(q.x, q.y);
-            else ctx.lineTo(q.x, q.y);
+          // 祭壇の主のなぎ払い・鐘の横打ちの跡：得物が通った腰の高さに、ゲームのピクセルの点で赤黒い弧を残す。
+          // 振り抜いた先ほど太く、消える時は弧の根元から細っていく。
+          const a0 = f.angle! - 1.3, span = 2.6, pts: [number, number][] = [], n = Math.ceil((span * 40) / 0.7);
+          for (let i = 0; i <= n; i++) {
+            const t = i / n;
+            if (t < p * 0.8) continue;
+            const a = a0 + span * t;
+            for (let k = 0; k < (t > 0.5 ? 3 : 2); k++) pts.push([f.x + Math.cos(a) * (40 - k), f.y + Math.sin(a) * (40 - k)]);
           }
-          ctx.stroke();
+          this.pixelDots(pts, [190, 90, 70], 0.85 * (1 - p), false, 12);
           break;
         }
         case 'heat':
@@ -5825,12 +5951,12 @@ export class Renderer {
           break;
         }
         case 'stain': break; // 地面の印と一緒に、人物より下に描く（drawGroundMarks）
-        case 'dust':
-          ctx.fillStyle = `rgba(120,112,96,${0.4 * (1 - p)})`;
-          ctx.beginPath();
-          ctx.ellipse(s.x, s.y, (4 + p * 10) * z, (2 + p * 5) * z);
-          ctx.fill();
+        case 'dust': {
+          // 土埃：ゲームのピクセルの市松の点で、輪の形に広がりながら薄れる（真ん中から先に晴れる）。
+          const R = 4 + p * 10, hole = R * p * 0.7;
+          this.pixelFill(f.x, f.y, R, (x, y) => { const d = Math.hypot(x, y); return d < R && d >= hole; }, [120, 112, 96], 0.45 * (1 - p), fz);
           break;
+        }
         case 'burn':
           ctx.fillStyle = `rgba(${200 + 40 * (1 - p)},${120 * (1 - p) + 60},40,${0.8 * (1 - p)})`;
           ctx.fillRect(s.x - z, s.y - p * 14 * z, z * 2, z * 2);
@@ -5841,7 +5967,8 @@ export class Renderer {
             const a = i * 0.9 + f.x;
             const r = (0.4 + p) * 9 * z;
             ctx.fillStyle = `rgba(58,52,36,${0.9 * (1 - p)})`;
-            ctx.fillRect(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r * 0.5 - (1 - p) * 6 * z, z * 1.6, z * 1.6);
+            const px = Math.max(1, Math.round(z)), sz = (i % 2 ? 2 : 1) * px;
+            ctx.fillRect(Math.round((s.x + Math.cos(a) * r) / px) * px, Math.round((s.y + Math.sin(a) * r * 0.5 - (1 - p) * 6 * z) / px) * px, sz, sz);
           }
           break;
         case 'arrow': {
@@ -5863,16 +5990,16 @@ export class Renderer {
             const hz = f.z + up * p - 30 * p * p;
             if (hz < 0) continue;
             const q = cam.toScreen(f.x + Math.cos(a) * sp * p, f.y + Math.sin(a) * sp * p, hz);
-            const sz = (i % 3 === 0 ? 1.6 : 1) * z;
+            const px = Math.max(1, Math.round(z)), sz = (i % 3 === 0 ? 2 : 1) * px;
             ctx.fillStyle = `rgba(${col[0]},${col[1]},${col[2]},${p < 0.7 ? 1 : (1 - p) / 0.3})`;
-            ctx.fillRect(q.x - sz / 2, q.y - sz / 2, sz, sz);
+            ctx.fillRect(Math.round(q.x / px) * px, Math.round(q.y / px) * px, sz, sz);
           }
           if (shaving) { /* 閃きも土煙もない */ } else if (f.color !== 'soil') {
             // 打った所の小さな白い閃き（最初の一瞬）。
             if (p < 0.15) { const q = cam.toScreen(f.x, f.y, f.z); ctx.fillStyle = `rgba(250,240,220,${1 - p / 0.15})`; ctx.fillRect(q.x - z, q.y - z, 2 * z, 2 * z); }
           } else {
-            ctx.fillStyle = `rgba(92,74,54,${0.3 * (1 - p)})`;
-            ctx.beginPath(); ctx.ellipse(s.x, s.y, (2 + p * 6) * z, (1 + p * 3) * z); ctx.fill();
+            const R = 2 + p * 6;
+            this.pixelFill(f.x, f.y, R, (x, y) => Math.hypot(x, y) < R, [92, 74, 54], 0.35 * (1 - p), fz);
           }
           break;
         }
@@ -6049,8 +6176,7 @@ export class Renderer {
     const ctx = this.overlay, cam = this.cam, u = this.up;
     ctx.font = this.pixelFont();
     // 「F：話す」などの案内の表示（drawPrompt と同じ高さ）。吹き出しが重なれば、表示の上へ逃がす。
-    const ps = ex.prompt ? cam.toScreen(ex.prompt.x, ex.prompt.y, ex.prompt.z) : null;
-    const pw = ex.prompt ? Math.ceil(ctx.measureText(ex.prompt.text.replace(/^F：/, '')).width) + 26 * u : 0;
+    const pb = ex.prompt ? this.promptBox(ex.prompt) : null;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     // 住民と、NPC の騎士（主を討ちに行く時の台詞。設計書 §41）。
@@ -6072,11 +6198,9 @@ export class Renderer {
       // 行の送り 16 のうち字は上の 14 なので、下の余白は送りの残り 2 の分だけ減らす。
       const w = tw + (2 + BUBBLE_PAD_X) * 2 * u, h = lines.length * BUBBLE_LH * u + (2 + BUBBLE_PAD_Y) * 2 * u - 2 * u;
       const bx = Math.round(s.x - w / 2);
-      let by = Math.round(s.y - h - 4 * u);
-      if (ps) {
-        const top = Math.round(ps.y - 20 * u);
-        if (by + h + 2 * u > top && by < ps.y && Math.abs(s.x - ps.x) < (w + pw) / 2) by = top - h - 4 * u;
-      }
+      // 頭上の棒・見守る印・名札に重なるなら上へよけ、「話す」の札に重なるなら札の上へよける。
+      let by = this.liftClear(bx, Math.round(s.y - h - 4 * u), w, h + 3 * u);
+      if (pb && bx < pb.bx + pb.w && pb.bx < bx + w && by < pb.by + pb.h && pb.by < by + h + 3 * u) by = Math.max(0, pb.by - h - 4 * u);
       this.pixelBox(bx, by, w, h, 'parch');
       // しっぽ（階段状）。
       ctx.fillStyle = '#2a1f16';
@@ -6111,18 +6235,35 @@ export class Renderer {
     return lines;
   }
 
+  /** 「F：話す」などの札の箱（drawPrompt と、吹き出しをよける drawBubbles で同じ所を使う）。font は pixelFont() にしておく。 */
+  private promptBox(pr: NonNullable<RenderExtras['prompt']>): { bx: number; by: number; w: number; h: number } {
+    const u = this.up, s = this.cam.toScreen(pr.x, pr.y, pr.z);
+    const w = Math.ceil(this.overlay.measureText(pr.text.replace(/^F：/, '')).width) + 14 * u + 12 * u, h = 20 * u;
+    const bx = Math.round(s.x - w / 2);
+    return { bx, by: this.liftClear(bx, Math.round(s.y - h), w, h), w, h };
+  }
+
+  /** 箱（x, y, w, h）が頭上の棒・見守る印・名札（barRects）に重なるなら、重ならない所まで上へ上げた y（画面の上の縁より上へは出さない）。 */
+  private liftClear(x: number, y: number, w: number, h: number): number {
+    const R = this.barRects, u = this.up;
+    for (let moved = true, n = 0; moved && n < 4; n++) {
+      moved = false;
+      for (let i = 0; i < R.length; i += 4) {
+        if (x < R[i] + R[i + 2] && R[i] < x + w && y < R[i + 1] + R[i + 3] && R[i + 1] < y + h) { y = R[i + 1] - h - u; moved = true; }
+      }
+    }
+    return Math.max(0, y);
+  }
+
   private drawPrompt(ex: RenderExtras): void {
     if (!ex.prompt) return;
     const ctx = this.overlay, u = this.up;
-    const s = this.cam.toScreen(ex.prompt.x, ex.prompt.y, ex.prompt.z);
     ctx.font = this.pixelFont();
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     const text = ex.prompt.text.replace(/^F：/, '');
-    const tw = Math.ceil(ctx.measureText(text).width);
     const key = 14 * u;
-    const w = tw + key + 12 * u, h = 20 * u;
-    const bx = Math.round(s.x - w / 2), by = Math.round(s.y - h);
+    const { bx, by, w, h } = this.promptBox(ex.prompt);
     this.pixelBox(bx, by, w, h, 'iron');
     // キーの表示。
     ctx.fillStyle = '#c8a860';
@@ -6262,22 +6403,21 @@ export class Renderer {
     const r = Math.round(160 - 10 * dk), gr = Math.round(170 - 5 * dk), b = Math.round(186 + 9 * dk);
     // 稲妻の光では、シーンと一緒に雨の筋も濃く浮かぶ。
     const a = Math.min(1, (st ? 0.46 : 0.38) * (1 - 0.15 * dk) * (1 + g.lightning * 1.5));
-    if (o) {
-      o.strokeStyle = `rgba(${r},${gr},${b},${a.toFixed(3)})`;
-      o.lineWidth = Math.max(1, k);
-      o.beginPath();
-    }
-    const vx = (st ? -160 : -60) * k, vy = 520 * k, m = 20 * k;
+    if (o) o.fillStyle = `rgba(${r},${gr},${b},${a.toFixed(3)})`;
+    // 雨の筋は、ゲームのピクセルの四角を縦に積み、落ちる向きの傾きだけ横へずらす（なめらかな斜めの線にしない）。
+    const px = Math.max(1, Math.round(this.cam.zoom));
+    const vx = (st ? -160 : -60) * k, vy = 520 * k, m = 20 * k, steps = Math.max(2, Math.round((vy * 0.025) / px)), lean = vx / vy;
     for (const p of drops) {
       p.x += vx * dt;
       p.y += vy * dt;
       // 下へ抜けた分だけ上の縁より上へ戻す。同じ高さへ戻すと、ウィンドウが縮んだ時（画面エフェクトの段を変えた時も）下へはみ出していた粒がそろって戻り、一直線に並んで落ちる。
       if (p.y > H) { p.y = -m - ((p.y - H) % (H + m)); p.x = this.random() * (W + 200 * k); }
       if (p.x < -m) p.x += W + 2 * m;
-      o?.moveTo(p.x, p.y);
-      o?.lineTo(p.x - vx * 0.025, p.y - vy * 0.025);
+      if (o) {
+        const iy = Math.round(p.y / px);
+        for (let j = 0; j < steps; j++) o.fillRect(Math.round((p.x - j * px * lean) / px) * px, (iy - j) * px, px, px);
+      }
     }
-    o?.stroke();
   }
 
   /**
@@ -6778,3 +6918,9 @@ const TELEGRAPH_POSES: Record<string, readonly (readonly [string, number])[]> = 
   warden: [['attack', 3], ['attack', 0], ['attack', 1], ['attack', 2]],
   lord: [['attack', 3], ['attack', 0], ['attack', 1], ['attack', 2]],
 };
+
+/** #rrggbb の色を、k が正なら白へ、負なら黒へ |k|（0〜1）だけ寄せる。 */
+function shade(hex: string, k: number): string {
+  const n = parseInt(hex.slice(1), 16), ch = (v: number) => Math.round(k >= 0 ? v + (255 - v) * k : v * (1 + k));
+  return `rgb(${ch(n >> 16)},${ch((n >> 8) & 255)},${ch(n & 255)})`;
+}
