@@ -590,6 +590,9 @@ export class Renderer {
   private lastTime = 0;
   /** カメラが回っていない（向きが止まる向き cam.aim() に揃っている）か。止まっている間だけ隣の向きを先に焼く。 */
   private camStill = false;
+  /** 先に焼いた主の姿と、焼き終えた主と向きの組（warmTelegraphs）。warmPending は手の空いた時を待っている間か。 */
+  private readonly warmed = new Set<string>();
+  private warmPending = false;
   /** 雲の影がかかる、日の影の四角（boxes の中の位置）。毎フレーム使い回す。 */
   private veiled: number[] = [];
   /** このフレームに描く影（影のテクスチャ・画面の四角 x, y, w, h）と、影のテクスチャに今描いてあるもの。同じなら描き直さない。 */
@@ -4881,6 +4884,41 @@ export class Renderer {
     ctx.fill();
   }
 
+  /**
+   * 主の予兆と打つ姿を、予兆の外で一つずつ先に焼く（今の向きの分）。予兆の姿は溜めていく何枚もの絵なので、
+   * 予兆が始まってから焼くと、読ませたい瞬間にモデルを作る時間（一枚で数十ミリ秒）が重なり、フレームが引っかかる。
+   * ブラウザの手の空いた時に焼き、空かなければ待ちきった所で焼く（引っかかるとしても、予兆の外の一度だけにする）。
+   */
+  private warmTelegraphs(u: Undead, step: number, fed: number): void {
+    const list = TELEGRAPH_POSES[u.form ?? 'lord'];
+    if (!list || this.warmPending) return;
+    // 同じ姿でも、特別な場所の主は色が、飢えの獣は食べた数で腹が違う。
+    const who = `${u.form ?? 'lord'}:${u.boss ?? ''}:${fed}:${step}`;
+    if (this.warmed.has(who)) return;
+    const next = list.find(([p, f]) => !this.warmed.has(`${who}:${p}:${f}`));
+    if (!next) { this.warmed.add(who); return; } // 焼き終えた向きは、次から並びを調べない
+    const idle = (globalThis as { requestIdleCallback?: (cb: () => void, o: { timeout: number }) => number }).requestIdleCallback;
+    if (!idle) return;
+    this.warmPending = true;
+    idle(() => {
+      this.warmPending = false;
+      const [p, f] = next;
+      this.warmed.add(`${who}:${p}:${f}`);
+      beginFrame(1);
+      this.undeadLook(u, step, p, f, fed);
+    }, { timeout: 400 });
+  }
+
+  /** 敵の姿のスプライト（系統と特別な場所の色まで含めて）。p・f は姿と絵の番号（系統のない者は undeadFigure の姿）。 */
+  private undeadLook(u: Undead, st: number, p: string, f: number, fed: number): Sprite {
+    const rr = u.rid != null ? this.game?.resident(u.rid) : undefined;
+    const s = u.form === 'toller' ? tollerFigure(st, p, f) : u.form === 'warden' ? wardenFigure(st, p, f) : u.form === 'rider' ? riderFigure(st, p, f)
+      : u.form === 'plague' ? plagueFigure(st, p, f) : u.form === 'famished' ? famishedFigure(st, p, f, fed)
+      : rr && u.kind !== 'deadknight' ? risenFigure(rr.look, st, p as never, f) : undeadFigure(u.kind, st, p as never, f, u.variant, u.gear);
+    const boss = u.boss ? bossLook(u.boss) : null;
+    return boss ? tintSprite(s, u.boss!, boss.tint, boss.glow) : s;
+  }
+
   private drawUndead(u: Undead, time: number, pass?: FigurePass): void {
     const dead = u.deadT > 0;
     if (pass === 'shadow' && (dead || u.segs || u.hang || u.lurk || u.kind === 'crow' || u.kind === 'wraith')) return;
@@ -5127,8 +5165,9 @@ export class Renderer {
     if (pass === 'heading') return;
     // 騎士が起き上がった屍騎士は、剣と鎧を着けたままなので、住民の姿でなく屍騎士の姿。
     const fed = famished && u.leash != null ? this.game?.siteState[u.leash]?.fed ?? 0 : 0;
-    let sp: Sprite = toller ? tollerFigure(st, fpose, frame) : warden ? wardenFigure(st, fpose, frame) : rider ? riderFigure(st, fpose, frame) : plague ? plagueFigure(st, fpose, frame) : famished ? famishedFigure(st, fpose, frame, fed) : rr && u.kind !== 'deadknight' ? risenFigure(rr.look, st, pose, frame) : undeadFigure(u.kind, st, pose, frame, u.variant, u.gear);
-    if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
+    const sp = this.undeadLook(u, st, fpose, frame, fed); // 系統のない者は fpose が pose のまま
+    // 主の予兆の姿は、構えていない間（歩く・立ち止まる）に先に焼いておく。
+    if (!pass && !dead && u.kind === 'sourcelord' && (fpose === 'walk' || fpose === 'guard')) this.warmTelegraphs(u, st, fed);
     const scale = famished || rider || warden || toller ? 1 : boss?.scale ?? 1; // 飢えの獣はモデルごと大きく作る（引き伸ばすとピクセルがほかより粗くなる）
     // 枝絡みは、近づくまで木の影に紛れている。
     // 吊られて、ゆっくり揺れる。鳴らした後の鐘は、すくませている間だけ細かく震える。
@@ -6729,3 +6768,13 @@ export function plagueHop(u: Pick<Undead, 'slamT' | 'landT'>): number {
   const fall = (u.landT ?? 0) - (PLAGUE.land - down);
   return fall > 0 ? H * (fall / down) : 0;
 }
+
+/** 主の系統ごとの、予兆と打つ姿（warmTelegraphs で先に焼く）。lord は系統のない祭壇の主。 */
+const TELEGRAPH_POSES: Record<string, readonly (readonly [string, number])[]> = {
+  rider: [['rear', 0], ['rear', 1], ['rear', 2], ['attack', 0], ['attack', 1], ['stomp', 0], ['stomp', 1], ['stomp', 2]],
+  toller: [['heave', 0], ['heave', 1], ['heave', 2], ['heave', 3], ['bash', 0], ['bash', 1], ['attack', 1], ['attack', 2]],
+  plague: [['grab', 0], ['grab', 1], ['attack', 1], ['slam', 0], ['slam', 1], ['slam', 2], ['stagger', 0]],
+  famished: [['crouch', 0], ['attack', 0], ['crouch', 1], ['attack', 1], ['chain', 2], ['chain', 0], ['chain', 1]],
+  warden: [['attack', 3], ['attack', 0], ['attack', 1], ['attack', 2]],
+  lord: [['attack', 3], ['attack', 0], ['attack', 1], ['attack', 2]],
+};
