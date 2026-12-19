@@ -2127,8 +2127,9 @@ export class Renderer {
       const gas = f.kind === 'gas', p = f.t / f.life;
       // 瘴気の染みは、感染する広がりの目印なので、本当に瘴気が残っている時だけ描く（膨れ屍が生まれる時の噴き出しは靄だけ）。
       if (gas && !g.gas.some((c) => c.x === f.x && c.y === f.y)) continue;
-      // 広がりは前と同じ：灰はすぐに広がり、瘴気は病の届く半径と同じだけ。
-      const rx = (gas ? GAS.r * gasSpread(p) * 0.9 : (14 + Math.min(1, p * 4) * 46) * 0.8) * z, ry = rx * 0.55;
+      // 灰はすぐに広がる。瘴気の染みは病と足止めの届く範囲の目印なので、届く半径（updateGas と同じ）で描く。
+      // 地面の円が画面でつぶれる割合（SQ）で縦をつぶす。
+      const rx = (gas ? GAS.r * gasSpread(p) : (14 + Math.min(1, p * 4) * 46) * 0.8) * z, ry = rx * SQ;
       const s = cam.toScreen(f.x, f.y, 0), cx = Math.round(s.x), cy = Math.round(s.y);
       if (cx + rx * 1.3 < 0 || cx - rx * 1.3 > cam.w || cy + ry * 1.3 < 0 || cy - ry * 1.3 > cam.h) continue; // 画面の外
       const seed = Math.floor(fxHash(f, 30) * 997);
@@ -2176,8 +2177,9 @@ export class Renderer {
             const coarse = lerp(lerp(lat[k0], lat[k0 + 1], sx), lerp(lat[k1], lat[k1 + 1], sx), sy);
             const fine = ihash(gx, gy, seed + 1);
             // 縁はノイズで出入りし、ところどころ内側にも穴が空く。縁の際は市松に間引いて、線で切れて見えないようにする。
-            const edge = 0.55 + coarse * 0.6 + fine * 0.12;
-            if (d <= edge && !(d > edge - 0.12 && (gx + gy) & 1) && !(coarse < 0.22 && fine < 0.6)
+            // 瘴気は、縁が届く半径より内へ欠けないようにする（染みのない所で病をもらうと、目印にならない）。
+            const edge = gas ? 1 + coarse * 0.2 + fine * 0.08 : 0.55 + coarse * 0.6 + fine * 0.12;
+            if (d <= edge && !(d > edge - 0.12 && (gx + gy) & 1) && !(coarse < 0.22 && fine < 0.6 && !(gas && d > 0.85))
               && !(cut > 0 && ihash(gx, gy, seed + 2) < cut * (0.6 + d * 0.6))) {
               st = Math.min(2, Math.floor(coarse * 2.2 + fine * 0.8)) + (d < 0.6 ? 0 : 3);
               rim = glow > 0 && d > edge - 0.25;
@@ -2203,7 +2205,7 @@ export class Renderer {
   private drawPallMotes(f: Fx, time: number): void {
     const ctx = this.ctx, cam = this.cam, z = cam.zoom;
     const gas = f.kind === 'gas', p = f.t / f.life, fade = 1 - p * p;
-    const rx = (gas ? GAS.r * gasSpread(p) * 0.9 : (14 + Math.min(1, p * 4) * 46) * 0.8) * z, ry = rx * 0.55;
+    const rx = (gas ? GAS.r * gasSpread(p) * 0.9 : (14 + Math.min(1, p * 4) * 46) * 0.8) * z, ry = rx * SQ;
     const s = cam.toScreen(f.x, f.y, 0);
     const n = gas ? 10 : 22, dot = Math.max(1, Math.round(z));
     for (let i = 0; i < n; i++) {
