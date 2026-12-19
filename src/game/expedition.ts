@@ -21,7 +21,7 @@ import { inRing } from './settlement';
 import { N_FREE as N_FREE_, IRON_PER_PILE as IRON_PER_PILE_ } from '../world/world';
 // world.ts から import した値もローカル変数にコピーする（テストでは world.ts が vi.mock で差し替えられ、参照のたびに Proxy を通るため。AGENTS.md）。
 const N_FREE = N_FREE_, IRON_PER_PILE = IRON_PER_PILE_;
-import { variantFor, applyVariant, hasTree, spawnTree, FAMISHED, PLAGUE } from './undead';
+import { variantFor, applyVariant, hasTree, spawnTree, FAMISHED, PLAGUE, RIDER } from './undead';
 import { Rng } from '../core/rng';
 import { townLabel } from '../world/history';
 import * as Miasma from './miasma';
@@ -825,6 +825,35 @@ export function plagueSite(g: Game): Site | undefined {
   return unpurified(g, plagueHome(g));
 }
 
+/** 火を放った騎手の生まれた場所：大火で落ちた町の跡のうち、世界に一つ（設計書 §51）。浄めた後も同じ場所を返す。 */
+export function riderHome(g: Game): Site | undefined {
+  return causeHome(g, 'fire', 16807, 211);
+}
+/** 火を放った騎手のいる場所（浄めた後は undefined）。 */
+export function riderSite(g: Game): Site | undefined {
+  return unpurified(g, riderHome(g));
+}
+
+/**
+ * 騎手が起きる前に巡る道のり：町の跡の通りを一本ずつ、広場から通りの先まで行って広場へ戻る。
+ * 通りをなぞるのは、家の跡を突き抜けずに、通りの先から騎手の姿が見えるように。通りのない町は、穢れの元のまわりを回る。
+ */
+export function riderPatrol(g: Game, s: Site): { x: number; y: number }[] {
+  const plan = g.world.towns.find((t) => t.siteId === s.id);
+  const hub = plan ? { x: plan.square.x, y: plan.square.y } : { x: s.sourceX, y: s.sourceY };
+  const out: { x: number; y: number }[] = [];
+  for (const st of plan?.streets ?? []) {
+    const da = dist(st.ax, st.ay, hub.x, hub.y), db = dist(st.bx, st.by, hub.x, hub.y);
+    const far = da > db ? { x: st.ax, y: st.ay } : { x: st.bx, y: st.by };
+    if (dist(far.x, far.y, s.x, s.y) > s.r) continue; // 町の外へ出る道（渡し場への下り道など）は巡らない
+    out.push(far, hub);
+  }
+  if (out.length) return out;
+  const R = s.r * 0.5;
+  for (let i = 0; i < 6; i++) out.push({ x: s.sourceX + Math.cos((i / 6) * Math.PI * 2) * R, y: s.sourceY + Math.sin((i / 6) * Math.PI * 2) * R });
+  return out;
+}
+
 /** 疫病の塊になる亡骸の山の真ん中（穢れの元の前に運び積まれた包みの場面。なければ undefined）。塊はここに起き上がる。 */
 export function plagueHeap(g: Game, s: Site): { x: number; y: number } | undefined {
   const heap = g.world.sceneItems.filter((it) => it.thing === 'shrouded' && it.site === s.id);
@@ -839,6 +868,13 @@ export function lordName(g: Game, s: Site): string {
   if (famishedSite(g) === s) {
     const t = g.world.history.towns.find((o) => o.id === s.town);
     return t ? `${townLabel(t)}の獣` : '飢えの獣';
+  }
+  if (riderSite(g) === s) {
+    const t = g.world.history.towns.find((o) => o.id === s.town);
+    // 大火が人の仕業だったことは、一度倒して分かる（設計書 §51）。それまでは燃える姿だけで呼ぶ。
+    const known = !!g.siteState[s.id]?.lordKnown;
+    const name = known ? '火を放った騎手' : '燃える騎手';
+    return t ? `${townLabel(t)}${known ? 'に' : 'の'}${name}` : name;
   }
   if (plagueSite(g) === s) {
     const t = g.world.history.towns.find((o) => o.id === s.town);
@@ -922,9 +958,11 @@ function updateSites(g: Game): void {
   // 主人公と共に祭壇の主に挑んでいる騎士（場所ごとに騎士の一覧をなめ直さない）。
   let duels: { x: number; y: number; duel: number }[] | null = null;
   for (const n of g.npcs) if (n.duel != null && !n.dead) (duels ??= []).push({ x: n.x, y: n.y, duel: n.duel });
+  const fs = famishedSite(g), ps = plagueSite(g), rs = riderSite(g);
   for (const s of g.world.sites) {
     // 番人が起きる所（s.r + 110）と主が起きる所（祭壇から LORD_WAKE）のどちらにも、縦か横に届かない騎士は数えない。
-    const reach = s.r + 110 + LORD_WAKE + Math.hypot(s.sourceX - s.x, s.sourceY - s.y);
+    // 騎手の町は、蹄の音が届く所から騎手が巡りはじめる。
+    const reach = s === rs ? s.r + RIDER.hear : s.r + 110 + LORD_WAKE + Math.hypot(s.sourceX - s.x, s.sourceY - s.y);
     let near = false;
     for (const kn of knights) if (Math.abs(kn.x - s.x) < reach && Math.abs(kn.y - s.y) < reach) { near = true; break; }
     if (!near && !duels) continue;
@@ -933,8 +971,8 @@ function updateSites(g: Game): void {
     let dSite = 1e9;
     for (const kn of knights) dSite = Math.min(dSite, dist(kn.x, kn.y, s.x, s.y));
     // 番人：近づいた日に一度だけ出る。前の日の番人は土に還る。飢えの獣は一騎打ちなので番人を出さない（設計書 §51）。
-    const famished = famishedSite(g) === s, plague = plagueSite(g) === s;
-    if (dSite < s.r + 110 && st.guardDay !== day && !famished && !plague) { // 疫病の塊は自分で膨れ屍を生むので、番人を出さない
+    const famished = fs === s, plague = ps === s, rider = rs === s;
+    if (dSite < s.r + 110 && st.guardDay !== day && !famished && !plague && !rider) { // 疫病の塊は自分で膨れ屍を生むので、番人を出さない
       st.guardDay = day;
       for (const u of g.undead) if (u.leash === s.id && u.kind !== 'sourcelord' && u.kind !== 'tree' && u.deadT <= 0) u.deadT = 2.4;
       // 穢れの樹：場所のおよそ半分に一本。倒すまで、昼も夜も立っている（設計書 §28）。
@@ -977,6 +1015,26 @@ function updateSites(g: Game): void {
       const h = plagueHeap(g, s), d = h ? dist(k.x, k.y, h.x, h.y) : 1e9;
       const n = Math.floor(g.clock.t / HEAP_GROAN);
       if (h && d < HEAP_NOTICE && n !== g.heapGroan) { g.heapGroan = n; g.play('undead_groan', h.x, h.y, 0.5 + 0.6 * (1 - d / HEAP_NOTICE)); }
+    }
+    // 火を放った騎手は、近づく者がいると焼けた町の通りを巡りはじめ、蹄の音が聞こえる（気づける印。設計書 §51）。起きるのは騎手が見つけた時。
+    if (rider) {
+      // 現れるのは、主人公か、共に挑む騎士が来た時だけ（巡回の騎士だけでは起きない。ほかの主と同じ）。
+      const hear = (x: number, y: number) => dist(x, y, s.x, s.y) < s.r + RIDER.hear;
+      const come = (!k.dead && hear(k.x, k.y)) || !!duels?.some((n) => n.duel === s.id && hear(n.x, n.y));
+      if (come && st.lordDownDay !== day && !lordOf(g, s.id)) {
+        // 道のりのどこかに立てなければ、穢れの元の前、穢れの元の順に試す（通りの先が塞がれていても現れる）。
+        const path = riderPatrol(g, s), pw = sitePower(g, s);
+        let lord: Undead | null = null, at = 0;
+        for (; at < path.length && !lord; at++) lord = spawnAt(g, 'sourcelord', path[at].x, path[at].y, s.id, pw);
+        const f = g.world.sourceFront(s);
+        lord ??= spawnAt(g, 'sourcelord', f.x, f.y, s.id, pw) ?? spawnAt(g, 'sourcelord', s.sourceX, s.sourceY, s.id, pw);
+        if (lord) {
+          lord.form = 'rider';
+          lord.maxHp = lord.hp = Math.round(lord.maxHp * RIDER.hp);
+          lord.patrol = path.length ? at % path.length : 0;
+        }
+      }
+      continue;
     }
     // 飢えの獣は、起きる前から穢れの元の前で骸を食らっていて、遠くから見える（気づける印。設計書 §51）。
     const seen = famished && dist(k.x, k.y, s.sourceX, s.sourceY) < FAMISHED.see;

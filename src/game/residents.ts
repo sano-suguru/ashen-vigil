@@ -83,9 +83,9 @@ const watchStandAt: typeof Watch.standAt = (g, x, y) => (standAtL ??= Watch.stan
 let climbsAtFrontL: typeof Watch.climbsAtFront | undefined;
 const climbsAtFront: typeof Watch.climbsAtFront = (g, s, r) => (climbsAtFrontL ??= Watch.climbsAtFront)(g, s, r);
 import { footprint as footprint_ } from './footprint';
-import { ringLv, wallLv as wallLv_, rimAt as rimAt_, reachR as reachR_, rimPoint, insideRim } from './ring';
+import { ringLv, wallLv as wallLv_, rimAt as rimAt_, reachR as reachR_, rimPoint, insideRim as insideRim_ } from './ring';
 // 守り手ごとに毎フレーム使うのでローカル変数にコピーする（AGENTS.md）。
-const rimAt = rimAt_, reachR = reachR_;
+const rimAt = rimAt_, reachR = reachR_, insideRim = insideRim_;
 import * as Village from './village';
 import { lightAt } from './light';
 import { forgeWork, smithy, smithyTier, SMITHY_UPGRADE, SMITHY_UPGRADE_WORK } from './expedition';
@@ -3833,12 +3833,8 @@ export function lastDays(g: Game): void {
   }
 }
 
-/**
- * 切り株から木が生え直せないか（設計書 §31「住民も物をすり抜けない」）。幹は誰もすり抜けないので、
- * 建物（建てかけ・畑・壊れた物も）の上・生きている集落の柵の輪の内（広げている輪も）・人や獣・騎士・屍者の立っている所には生やさない。
- */
-export function regrowBlocked(g: Game, x: number, y: number, r: number): boolean {
-  if (regrowCovered(g, x, y, r)) return true;
+/** 幹は誰もすり抜けないので、人や獣・騎士・屍者の立っている所には生やさない（設計書 §31）。 */
+export function regrowOccupied(g: Game, x: number, y: number, r: number): boolean {
   const near = (px: number, py: number) => Math.abs(px - x) < r + 8 && Math.abs(py - y) < r + 8;
   // 主人公の体は、倒れた後も（振り返りと生と生の間に時を流す間）倒れた所に残るが、もう立ってはいない（whereabouts.ts は数えない）。
   for (const o of g.residents) {
@@ -3851,23 +3847,40 @@ export function regrowBlocked(g: Game, x: number, y: number, r: number): boolean
   return false;
 }
 
-/** 建物（建てかけ・畑・壊れた物も）の上か、生きている集落の柵の輪の内（広げている輪も）か。木はそこに生えず、若木もそこでは育たない。 */
-export function regrowCovered(g: Game, x: number, y: number, r: number): boolean {
+/** 夜明けに木が育つ間だけ、建物と生きている集落の柵の輪（広げている輪も）に覆われた所を調べる。 */
+export function regrowCover(g: Game): (x: number, y: number, r: number) => boolean {
+  // 建てかけ・畑・壊れた物も含め、建物の中心を東西の位置で分ける。対角線の半分は長辺以下。
+  const width = 128;
+  const columns: Building[][] = [];
+  let longest = 0;
   for (const b of g.buildings) {
-    // 対角線の半分は長辺以下。遠くの建物では、若木ごとに対角線を求めずに済む。
-    if (Math.abs(b.x - x) >= Math.max(b.w, b.d) + r) continue;
-    const m = Math.hypot(b.w, b.d) / 2 + r;
-    if (Math.abs(b.x - x) < m && Math.abs(b.y - y) < m && dist(b.x, b.y, x, y) < m) return true;
+    (columns[Math.floor(b.x / width)] ??= []).push(b);
+    longest = Math.max(longest, b.w, b.d);
   }
-  for (const s of g.settlements) {
-    if (s.fallen) continue;
-    if (insideRim(s, x, y, 24) || (s.ringGrow != null && insideRim(s, x, y, 24, s.ringGrow))) return true;
-  }
-  return false;
+  const rings = g.settlements.filter((s) => !s.fallen).map((s) => ({
+    s, reach: Math.max(reachR(s), s.ringGrow == null ? 0 : reachR(s, s.ringGrow)) + 24,
+  }));
+  return (x, y, r) => {
+    const col = Math.floor(x / width), range = Math.ceil((longest + r) / width);
+    for (let i = col - range; i <= col + range; i++) {
+      const buildings = columns[i];
+      if (!buildings) continue;
+      for (const b of buildings) {
+        if (Math.abs(b.x - x) >= Math.max(b.w, b.d) + r) continue;
+        const m = Math.hypot(b.w, b.d) / 2 + r;
+        if (Math.abs(b.x - x) < m && Math.abs(b.y - y) < m && dist(b.x, b.y, x, y) < m) return true;
+      }
+    }
+    for (const { s, reach } of rings) {
+      if (Math.abs(s.x - x) >= reach) continue;
+      if (insideRim(s, x, y, 24) || (s.ringGrow != null && insideRim(s, x, y, 24, s.ringGrow))) return true;
+    }
+    return false;
+  };
 }
 
 function regrowTrees(g: Game): void {
-  // 薬草は生え直す。木は切り株から若木が生えて育つ（growth.ts。生やせない所は regrowBlocked で確かめる）。
+  // 薬草は生え直す。木は切り株から若木が生えて育つ（growth.ts）。
   for (const p of g.world.props) if (p.kind === 'herb' && p.amount <= 0 && g.rng.chance(0.12)) p.amount = 2;
 }
 

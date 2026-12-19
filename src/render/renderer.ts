@@ -42,13 +42,13 @@ import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit
 import type { Sprite } from '../art/kinds';
 import { figureShadow, clearFigureShadows } from './figshadow';
 import { MILL_WHEEL } from '../art/landmarks';
-import { famishedFigure, plagueFigure, knightCorpseFigure, knightFallenFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame, emergeAt, emergeMound, moundFigure, EMERGE_STAND } from '../art/figures';
+import { famishedFigure, plagueFigure, riderFigure, knightCorpseFigure, knightFallenFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame, emergeAt, emergeMound, moundFigure, EMERGE_STAND } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { sourceUp, sourceGlow, pyreFire, smolder, miasma, blightRadius, ALTAR_AT, RISE_ADD, PYRE_TIME } from '../game/miasma';
 import { hasSourceThing, litByShape, markSource } from '../world/source';
 import { actionTime, darkness, dayArc, seasonOf, dayLen, nightLen } from '../game/time';
-import { hasBlacksmith, forging as forgingAt, PYRE_LIGHT_TIME, famishedSite, plagueSite, plagueHome, lordOf, HEAP_NOTICE } from '../game/expedition';
+import { hasBlacksmith, forging as forgingAt, PYRE_LIGHT_TIME, famishedSite, plagueSite, plagueHome, riderSite, lordOf, HEAP_NOTICE } from '../game/expedition';
 import { lightSources, nextLightFrame, towerFire, TOWER_FIRE_Z, type LightSource } from '../game/light';
 import { PLANTED_Z, BRAZIER_FIRE_Z } from '../game/constants';
 import { fellBy as fellBy_ } from '../game/past';
@@ -88,7 +88,7 @@ import * as Brawl from '../game/brawl';
 import * as Hands from '../game/hands';
 import { armsOf, DODGE, type Dodge } from '../game/arms';
 import { holdsTorch } from '../game/hands';
-import { bellSwinging, emergeProgress, BEAST, FAMISHED, PLAGUE, GAS, gasSpread, threatNear, undeadAlpha, USTATS } from '../game/undead';
+import { bellSwinging, emergeProgress, BEAST, FAMISHED, PLAGUE, RIDER, GAS, gasSpread, threatNear, undeadAlpha, USTATS } from '../game/undead';
 import { undeadZ } from '../game/height';
 import { CLIFF_LIFT_MAX } from '../world/cliffs';
 import { clamp, lerp } from '../core/math';
@@ -134,6 +134,10 @@ const HERO_FADE = 0.6;
 const MAX_SHADE_LIGHTS = 16;
 /** 物を描くかを見る、画面の外のゆとり。背の高い物（これより大きなゆとりの物）は、物の索引の外から別に拾う（collect）。 */
 const PROP_MARGIN = 40;
+/** 濃い野の上を舞う鴉の群れを置くマスの大きさと、群れが出始める野の濃さ（夜に死者が這い出す濃さより薄い所から）。 */
+const CROW_CELL = 180, CROW_AT = 0.2;
+/** 手前の野の薄い靄が出始める濃さ（死者の出る濃さに対する割合）と、死者の出る濃さでの靄の多さ（濃い野に対する割合）。 */
+const WILD_FAINT = 0.5, FAINT_SHARE = 0.25;
 /** 物の種類ごとの、画面の外のゆとり。目印と町の印は高いので、画面の少し外からでも描く。渡し場の桟橋は長い。 */
 function propMargin(kind: string): number {
   return kind === 'landmark' ? 360 : kind === 'townmark' ? 120 : kind === 'landing' ? 60 : PROP_MARGIN;
@@ -252,6 +256,9 @@ const BIRD_PAL: Record<BirdKind, { back: string; body: string; breast: string; h
 
 // 撮影では描画を省いた tick でも歩行方向を更新し、描画フレームでは先に影のポーズを決める。
 type FigurePass = 'heading' | 'shadow';
+
+/** 灰被りの灰と膨れ屍の瘴気の、描く一つ（gatherPalls）。hazard は病を移す瘴気（g.gas）。 */
+interface Pall { kind: 'ash' | 'gas'; x: number; y: number; t: number; life: number; hazard: boolean }
 
 interface Drawable {
   key: number;
@@ -1078,13 +1085,14 @@ export class Renderer {
     if (!fixed) this.trackBuilds(g, ex.time);
     this.drawBridges(g, view);
     pm('橋');
-    if (!sc) this.drawGroundMarks(g);
+    if (!sc) this.drawGroundMarks(g, ex.time);
     else this.prints.skip();
     pm('地面の印');
     const list: Drawable[] = [];
     this.collect(g, view, list, ex);
     this.collectBridges(list);
     if (!sc) this.collectMoths(g, list, ex.time);
+    if (!sc) this.collectGas(g, list, ex.time);
     if (!sc && !g.flowing?.between) this.collectBirds(g, view, list);
     list.sort((a, b) => a.key - b.key);
     pm('集める・並べる');
@@ -1094,6 +1102,7 @@ export class Renderer {
     for (const d of list) d.draw();
     pm('物・人物');
     if (!sc) this.drawFx(g, ex.time);
+    if (!sc) this.drawFieldCrows(g, ex.time);
     this.normalsOn = false;
     this.markRects.length = 0;
     pm('効果');
@@ -1366,6 +1375,39 @@ export class Renderer {
     return hidden;
   }
 
+  /**
+   * (x, y) のまわり reach の内に立つ建物と木の、画面の外枠と根元の奥行き（flatY）。光る物のレイヤーはシーンの前後を知らないので、
+   * 地面すれすれの広い光（瘴気）を、手前の物に重なる所で光らせないために使う（一点ずつ paneHidden で見ると、広い光では重い）。
+   */
+  private glowCovers(g: Game, x: number, y: number, reach: number): { x0: number; x1: number; y0: number; y1: number; base: number }[] {
+    const cam = this.cam, out: { x0: number; x1: number; y0: number; y1: number; base: number }[] = [];
+    const box = (cx: number, cy: number, corners: number[][], top: number) => {
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const [dx, dy] of corners) for (const z of [0, top]) {
+        const q = cam.toScreen(cx + dx, cy + dy, z);
+        x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y);
+      }
+      out.push({ x0, x1, y0, y1, base: cam.flatY(cx, cy) });
+    };
+    for (const b of g.buildings) {
+      if (b.type === 'farm' || b.type === 'graveplot' || !isStanding(b)) continue;
+      if (Math.abs(b.x - x) > reach || Math.abs(b.y - y) > reach) continue;
+      const c = Math.cos(b.rot), sn = Math.sin(b.rot), W = b.w / 2, D = b.d / 2;
+      box(b.x, b.y, [[-W, -D], [W, -D], [W, D], [-W, D]].map(([lx, ly]) => [c * lx - sn * ly, sn * lx + c * ly]), this.modelTop(modelOf(b), b.variant));
+    }
+    const season = seasonOf(g.cal, g.clock.day);
+    g.world.eachPropNear(x - reach, y - reach, x + reach, y + reach, (i) => {
+      const t = g.world.props[i];
+      if (t.kind !== 'tree' || t.hidden) return;
+      const v = treeLook(g, t, season);
+      if (v < 0) return; // 切り株は低く、光を隠さない
+      const md = stackModel('tree', v, false), sc = PROP_SCALE.tree * growScale(t.grow);
+      const hw = (md.w / 2) * sc;
+      box(t.x, t.y, [[-hw, -hw], [hw, -hw], [hw, hw], [-hw, hw]], this.modelTop('tree', v) / BUILDING_SCALE * sc);
+    });
+    return out;
+  }
+
   /** 光る物：火の芯・穢れた祭壇の刻印・色ガラスの窓。 */
   private drawGlows(g: Game, time: number): void {
     const cam = this.cam, e = this.post.emission, sc = this.layerW / this.canvas.width, dk = this.frameDk;
@@ -1387,6 +1429,11 @@ export class Renderer {
     if (dk > 0.05) for (const st of g.world.sites) {
       const rm = g.siteState[st.id]?.remains, fire = pyreFire(rm);
       if (fire > 0) this.drawPyreFire(rm!, time, fire, st.special ? bossLook(st.special)?.scale ?? 1 : 1, sc, Math.min(1, dk));
+    }
+    // 騎手の跡の火も、夜は淡く光らせる。
+    if (dk > 0.05) for (const f of g.flames) {
+      const q = cam.toScreen(f.x, f.y, 4), left = 1 - f.t / f.life;
+      blob(q.x * sc, q.y * sc, cam.zoom * sc * 10, [255, 170, 90], Math.min(1, dk) * 0.5 * Math.min(1, left * 3));
     }
     // 灯の芯（灯りの消えない礼拝堂の灯塔の灯）：灯りの色で、灯そのものを光らせる。手前の建物や木に隠れた時は光らせない。
     this.frameLights.forEach((l, i) => {
@@ -1671,13 +1718,16 @@ export class Renderer {
     }
     // 濃い野（設計書 §53）：夜は地の下の死者が這い出す濃さの野に、昼はとりわけ濃く死者が残る野に、同じ靄が低く這う。
     // 「ここは歩くと危ない」を地面で分からせる。湧く所は見えている所から乱数で拾い、濃いほど多く湧く。
+    // 死者の出る濃さより薄い野にも、薄い靄が疎らに這い始め、穢れた場所に近づくにつれ濃くなる（§60 の手前の野）。
     {
-      const at = g.night ? WILD_NIGHT : WILD_DAY;
+      const at = (g.night ? WILD_NIGHT : WILD_DAY) * WILD_FAINT;
       let want = dt * 40 * (((view.x1 - view.x0) * (view.y1 - view.y0)) / 600000) * (low ? 0.5 : 1);
       for (; want > 0; want--) {
         if (rng() >= Math.min(1, want)) break;
         const x = view.x0 + rng() * (view.x1 - view.x0), y = view.y0 + rng() * (view.y1 - view.y0);
-        const k = (wildSeen(g, x, y) - at) / (1 - at);
+        const w = wildSeen(g, x, y), full = at / WILD_FAINT;
+        // 死者の出る濃さまでは薄く疎らに FAINT_SHARE まで増え、そこから先は続けて、濃さに合わせて 1 まで増える（境で急に濃くしない）。
+        const k = w < full ? ((w - at) / (full - at)) * FAINT_SHARE : FAINT_SHARE + ((w - full) / (1 - full)) * (1 - FAINT_SHARE);
         if (k <= 0 || rng() > k || g.world.groundAt(x, y) === G_WATER) continue;
         const drift = hash2(Math.floor(x / 512), Math.floor(y / 512)) * Math.PI * 2; // 靄の流れる向き（野の一区切りごと）
         this.motes.push({ x, y, z: 1, vx: Math.cos(drift) * (3 + rng() * 3), vy: Math.sin(drift) * (2 + rng() * 2), vz: 0.4 + rng() * 0.8, life: 0, max: 6 + rng() * 5, kind: 'miasma', k, wild: true });
@@ -2103,9 +2153,11 @@ export class Renderer {
     this.prints.update(this.printClock, walkers, snowAt, this.random, this.printGameDt);
   }
 
-  private drawGroundMarks(g: Game): void {
+  private drawGroundMarks(g: Game, time: number): void {
     const ctx = this.ctx, cam = this.cam;
     this.drawDebris(g);
+    this.gatherPalls(g);
+    this.drawPalls(g, time);
     // 地面に落ちた血の跡（§38）。人物より下に描く。
     for (const f of g.fx) {
       if (f.kind !== 'stain' || cam.buried(f.x, f.y) > 0.5) continue; // 手前の台に隠れた地面の跡は、台の上に描かない
@@ -2140,6 +2192,264 @@ export class Renderer {
     this.drawPrints(g);
     const ha = heroAloft(g);
     if (ha && ha.draw > 0 && ha.tx != null && !this.photo) this.drawLanding(g);
+  }
+
+  /**
+   * 膨れ屍の瘴気の靄（§28）：地面すれすれに盛り上がる、病んだ黄緑の塊の群れ。
+   * 塊は一つずつ、地面に置いた点の奥行きで人物や木と並べて描く。まとめて最後に重ねると、手前に立つ人まで靄に覆われ、
+   * 中に立つ人の足元も沈まないので、厚みが出ない。塊は上の縁が丸く盛り上がった形にし、上を明るく、下と地面際を暗くする。
+   * 塊は広がりの中をゆっくり這い回って膨らみ縮み、ときどき筋がほどけて立ちのぼる。広がりの縁は地面の染み（drawPalls）で示す。
+   */
+  private collectGas(g: Game, list: Drawable[], time: number): void {
+    const cam = this.cam, z = cam.zoom, dk = this.frameDk;
+    const e = this.post.emission, esc = this.layerW / this.canvas.width;
+    // 夜は灯りの計算でも暗くなるので、ここでは少しだけ沈める（ほかの煙と同じ）。
+    const shade = 1 - dk * 0.15;
+    for (const f of this.pallList) {
+      if (f.kind !== 'gas') continue;
+      const p = Math.min(1, f.t / f.life), R = GAS.r * gasSpread(p) * 0.8;
+      // 立ちのぼってすぐが濃く、終わりに向けて薄れる。
+      const k = Math.min(1, p * 8) * (1 - p * p);
+      if (k <= 0) continue;
+      // 画面の外の瘴気は並べない（塊の高さと筋の上る分まで含めて測る）。
+      const c0 = cam.toScreen(f.x, f.y, 0), m = R * 1.3 * z;
+      if (c0.x + m < 0 || c0.x - m > cam.w || c0.y - m - 40 * z > cam.h || c0.y + m < 0) continue;
+      const covers = dk > 0.05 ? this.glowCovers(g, f.x, f.y, R + 60) : null;
+      const puff = (wx: number, wy: number, lift: number, rad: number, d: number, seed: number) => {
+        // 手前の台に丸ごと隠れた塊は描かない（台の上に描かれる）。
+        if (cam.buried(wx, wy, lift) > rad * 1.3) return;
+        const base = cam.flatY(wx, wy);
+        list.push({ key: base, draw: () => this.drawGasPuff(wx, wy, lift, rad, d, seed, shade, time) });
+        // 夜は塊そのものも淡く光らせる（灯りの計算で沈み、縁の光だけが浮いて見える）。光る物のレイヤーは前後を知らないので、
+        // 手前の建物・木・台に隠れた塊は光らせない（壁を透けて光って見える）。
+        if (covers) {
+          const s = cam.toScreen(wx, wy, lift + rad * 0.3);
+          if (cam.buried(wx, wy, lift + rad * 0.3) > 0 || coveredBy(covers, s.x, s.y, base)) return;
+          e.halo(s.x * esc, s.y * esc, rad * z * esc, [150, 196, 90], 0.16 * d * dk, [0, 0, 0], 0.06 * d * dk);
+        }
+      };
+      for (let i = 0; i < 12; i++) {
+        const ha = fxHash(f, 140 + i), hr = fxHash(f, 160 + i), hs = fxHash(f, 180 + i);
+        // 塊ごとに違う速さで、広がりの中を回るように這う。
+        const a = ha * Math.PI * 2 + time * (0.15 + hs * 0.2) * (i % 2 ? 1 : -1);
+        const r = 0.15 + Math.sqrt(hr) * 0.65;
+        const breathe = 1 + Math.sin(time * (0.8 + hs) + i * 1.7) * 0.15;
+        // 真ん中の塊ほど大きく濃い（縁へ向かって低く薄くなる）。
+        puff(f.x + Math.cos(a) * R * r, f.y + Math.sin(a) * R * r, 0, R * (0.4 - r * 0.15 + hs * 0.12) * breathe, (0.95 - r * 0.4) * k, i);
+      }
+      // 立ちのぼる筋：塊から離れて上り、ほどけて消える。
+      for (let i = 0; i < 5; i++) {
+        const ha = fxHash(f, 200 + i), hr = fxHash(f, 220 + i), hs = fxHash(f, 240 + i);
+        const q = (time * (0.12 + hs * 0.1) + ha) % 1;
+        const a = ha * Math.PI * 2, r = Math.sqrt(hr) * 0.6;
+        puff(f.x + Math.cos(a) * R * r, f.y + Math.sin(a) * R * r, 4 + q * 20, (4 + q * 5), 0.6 * k * Math.sin(q * Math.PI), 20 + i);
+      }
+    }
+  }
+
+  /**
+   * 瘴気の塊を一つ、ほかの煙と同じ粗さの点で描く（smoke.ts と同じく世界の原点に合わせたグリッドなので、カメラが動いても点が泳がない）。
+   * (wx, wy) は地面の点、lift は持ち上げる高さ、rad は塊の半径（世界の長さ）。濃さは 4 段に分け、段の間は市松でまぜる。
+   */
+  /** drawGasPuff が塊ごとに使い回す、列ごとの値と、濃さの段ごとの色。 */
+  private puffCols = new Float32Array(256);
+  private readonly puffStyles = [0, 1, 2, 3, 4].map((): [number, number, number, number] => [0, 0, 0, 0]);
+
+  private drawGasPuff(wx: number, wy: number, lift: number, rad: number, d: number, seed: number, shade: number, time: number): void {
+    if (d <= 0.01) return;
+    const ctx = this.ctx, cam = this.cam, z = cam.zoom;
+    const q = Math.max(2, Math.round(z * 1.25));
+    const o = cam.toScreen(0, 0), ox = Math.round(((o.x % q) + q) % q - q), oy = ((o.y % q) + q) % q - q;
+    const s = cam.toScreen(wx, wy, lift);
+    // 塊は横に広い丸屋根の形：中心を地面より上に置き、上は高く、下は平たく（地面に座っているように）。
+    const w = rad * z, up = rad * 1.05 * z, down = rad * 0.3 * z, cy = s.y - down;
+    // 上の縁の起伏で、丸屋根は左右にも 1.25 倍まで出る（左右を w で切ると、出っ張りが縦の線で切れる）。
+    const i0 = Math.floor((s.x - w * 1.25 - ox) / q), i1 = Math.floor((s.x + w * 1.25 - ox) / q);
+    const j0 = Math.floor((cy - up * 1.25 - oy) / q), j1 = Math.floor((s.y - oy) / q);
+    const cols = i1 - i0 + 1;
+    // 列ごとの横の位置と、上の縁の丸い起伏（いくつかの小さな丸が盛り上がったように、ゆっくりうねる）。
+    if (this.puffCols.length < cols * 2) this.puffCols = new Float32Array(cols * 4);
+    const cs = this.puffCols; // 前半に横の位置、後半に起伏（塊ごとに配列を作らない）
+    for (let c = 0; c < cols; c++) {
+      const dx = (ox + (i0 + c + 0.5) * q - s.x) / w;
+      cs[c] = dx;
+      const b = 1 + 0.16 * Math.sin(dx * 7 + seed * 2.3 + time * 0.6) + 0.08 * Math.sin(dx * 13 + seed);
+      cs[cols + c] = 1 / (b * b);
+    }
+    const styles = this.puffStyles;
+    for (let j = j0; j <= j1; j++) {
+      const py = oy + (j + 0.5) * q, dy = py - cy, top = dy < 0;
+      const ey = top ? dy / up : dy / down, ey2 = ey * ey;
+      // 陰影：上ほど明るく黄ばみ、下と地面際は暗く沈む。濃さの段ごとの色は、行ごとに一度だけ作る。
+      const v = Math.min(1, Math.max(0, (py - (cy - up)) / (up + down))), c = shade * (1.18 - v * 0.55);
+      const r = (136 * c + (1 - v) * 14) / 255, gg = (150 * c + (1 - v) * 10) / 255, bl = 86 * c / 255;
+      for (let l = 1; l <= 4; l++) { const st = styles[l]; st[0] = r; st[1] = gg; st[2] = bl; st[3] = l / 4 * 0.85; }
+      const y = Math.round(oy) + j * q;
+      let runC = 0, runL = 0;
+      for (let ci = 0; ci <= cols; ci++) {
+        let lv = 0;
+        if (ci < cols) {
+          const dx = cs[ci], t = (dx * dx + ey2) * (top ? cs[cols + ci] : 1);
+          if (t < 1) {
+            // 濃さ：芯ほど濃く、縁は薄い。4 段に分け、段の間は市松でまぜる。
+            const a = 1 - Math.exp(-d * 2.2 * (1 - t)), i = i0 + ci;
+            const bayer = ((i & 1) * 2 + (j & 1) * 3) % 4 / 4 + 0.125;
+            lv = Math.min(4, Math.floor(a * 4 + bayer));
+          }
+        }
+        if (lv !== runL) {
+          if (runL > 0) ctx.tint(ox + (i0 + runC) * q, y, (ci - runC) * q, q, styles[runL]);
+          runL = lv; runC = ci;
+        }
+      }
+    }
+  }
+
+
+  /**
+   * 灰被りの撒いた灰と膨れ屍の瘴気が、地面を覆う所（§19・§28）。ピクセルのマスで、縁がまだらな染みとして塗る
+   * （なめらかな楕円を重ねると、縁のくっきりした丸い板に見え、まわりのドット絵から浮く）。人物や木より下に描くので、立つ物の上には掛からない。
+   * 薄れる時は、全体を一様に薄くせず、まだらに欠けながら消える。舞う灰と瘴気の泡は、上に重ねて描く（drawPallMotes）。
+   */
+  /**
+   * 灰・瘴気の染みのうち、手前の持ち上がった台に隠れる所（PALL_BLOCK マス四方ごと。隠れていれば 1）。地面が平らなら null。
+   * 染みは真ん中の点から画面の上で広げて塗るので、マスの地面の点は、画面のずれを投影の逆で地面に戻して求める。
+   */
+  private pallHidden(x: number, y: number, nx: number, ny: number, px: number): Uint8Array | null {
+    const cam = this.cam;
+    if (!cam.ground) return null;
+    const m = cam.matrix(), det = m[0] * m[3] - m[2] * m[1];
+    const bw = Math.floor((2 * nx) / PALL_BLOCK) + 1, bh = Math.floor((2 * ny) / PALL_BLOCK) + 1;
+    const out = new Uint8Array(bw * bh);
+    let any = false;
+    for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) {
+      const dsx = ((i + 0.5) * PALL_BLOCK - nx) * px, dsy = ((j + 0.5) * PALL_BLOCK - ny) * px;
+      const wx = x + (m[3] * dsx - m[2] * dsy) / det, wy = y + (m[0] * dsy - m[1] * dsx) / det;
+      if (cam.buried(wx, wy) > 0.5) { out[j * bw + i] = 1; any = true; }
+    }
+    return any ? out : null;
+  }
+
+  /** このフレームの灰と瘴気（drawGroundMarks で集め、collectGas と drawFx も使う）。 */
+  private pallList: Pall[] = [];
+
+  /**
+   * 灰と瘴気を集める。瘴気は効果（Fx）でなく瘴気そのもの（g.gas）から取る：効果は主人公から遠い所や時が流れる間には作られないので、
+   * 効果から描くと、後で歩いて近づいた時に、病の届く瘴気が見えない。膨れ屍が生まれる時の噴き出しは効果だけにあり、病を移さない。
+   */
+  private gatherPalls(g: Game): void {
+    const out = this.pallList;
+    out.length = 0;
+    for (const c of g.gas) out.push({ kind: 'gas', x: c.x, y: c.y, t: c.t, life: c.life, hazard: true });
+    for (const f of g.fx) {
+      if (f.kind === 'ash') out.push({ kind: 'ash', x: f.x, y: f.y, t: f.t, life: f.life, hazard: false });
+      else if (f.kind === 'gas' && !g.gas.some((c) => c.x === f.x && c.y === f.y)) out.push({ kind: 'gas', x: f.x, y: f.y, t: f.t, life: f.life, hazard: false });
+    }
+  }
+
+  private drawPalls(g: Game, time: number): void {
+    const ctx = this.ctx, cam = this.cam, z = cam.zoom, dk = this.frameDk;
+    const e = this.post.emission, esc = this.layerW / this.canvas.width;
+    // まわりの地面の粒と同じ 1 ドットのマスで塗る（2 ドットにすると、モザイクを掛けたように粗く見える）。
+    const px = Math.max(1, Math.round(z)), cs = px / z, epx = Math.max(1, Math.round(px * esc));
+    for (const f of this.pallList) {
+      const gas = f.kind === 'gas', p = Math.min(1, f.t / f.life);
+      // 瘴気の染みは、病の届く広がりの目印なので、病を移す瘴気だけに描く（膨れ屍が生まれる時の噴き出しは靄だけ）。
+      if (gas && !f.hazard) continue;
+      // 灰はすぐに広がる。瘴気の染みは病と足止めの届く範囲の目印なので、届く半径（updateGas と同じ）で描く。
+      // 地面の円が画面でつぶれる割合（SQ）で縦をつぶす。
+      const rx = (gas ? GAS.r * gasSpread(p) : (14 + Math.min(1, p * 4) * 46) * 0.8) * z, ry = rx * SQ;
+      const s = cam.toScreen(f.x, f.y, 0), cx = Math.round(s.x), cy = Math.round(s.y);
+      if (cx + rx * 1.3 < 0 || cx - rx * 1.3 > cam.w || cy + ry * 1.3 < 0 || cy - ry * 1.3 > cam.h) continue; // 画面の外
+      const seed = Math.floor(fxHash(f, 30) * 997);
+      // 瘴気は地を這うので、まだらの模様がゆっくり横へずれていく。灰は積もったまま動かない。
+      const drift = gas ? time * 0.6 : 0;
+      // 灰は、薄れ始めたらまだらに欠けていく（後半ほど多くのマスが消える）。瘴気は消えるまで同じ半径で病を移すので、
+      // 欠けさせず、薄くなりすぎないようにする（見えない所で病をもらわないように）。
+      const fade = gas ? Math.max(0.45, 1 - p * p) : 1 - p * p;
+      const cut = gas ? 0 : Math.max(0, (p - 0.45) / 0.55);
+      // 濃いまだらほど明るい色（灰は厚く積もった所が白く、瘴気は濃い所が淡く光る）。色は三段、濃さは芯と縁の二段。
+      // 塗りの色はこの六つだけにして、同じ色の横の連なりを一つの四角で塗る（マスごとに塗ると、広がりが幾つもある時に重い）。
+      const tone = gas ? PALL_GAS : PALL_ASH, amax = (gas ? 0.55 : 0.62) * fade;
+      const styles = [0, 1, 2, 3, 4, 5].map((i): [number, number, number, number] => { const c = tone[i % 3]; return [c[0] / 255, c[1] / 255, c[2] / 255, amax * (i < 3 ? 1 : 0.65)]; });
+      // 夜の瘴気は、縁の近くを淡く光らせる。暗い地面に沈むと、どこまで危ないかが読めない（中まで光らせると、光る水たまりに見える）。
+      const glow = gas && dk > 0.05 ? 0.22 * fade * dk : 0;
+      // 縁はノイズで楕円より外へ 1.3 倍まで出るので、その分まで走査する（楕円で切ると、出っ張りがまっすぐに切れる）。
+      const nx = Math.ceil(rx * 1.3 / px) + 1, ny = Math.ceil(ry * 1.3 / px) + 1;
+      // 手前の持ち上がった台に隠れた所は描かない（台の上に描かれる）。真ん中の一点で決めると、台の縁の向こうに真ん中がある時、
+      // 手前の開けた地面の分まで消えて、瘴気の届く広がりが見えなくなる。BLOCK マス四方ごとに、その真ん中の地面の点で測る。
+      const hid = this.pallHidden(f.x, f.y, nx, ny, px);
+      const bw = Math.floor((2 * nx) / PALL_BLOCK) + 1;
+      const base0 = cam.flatY(f.x, f.y);
+      const covers = glow > 0 ? this.glowCovers(g, f.x, f.y, rx / z + 60) : null;
+      // 粗い格子の値をなめらかにつないだノイズ（マスごとの乱数だけだと、縁がざらついた丸のままになる）。格子の値と、列・行ごとの重みは先に求める。
+      const lx0 = Math.floor(-nx * cs / 9 + drift), lw = Math.floor(nx * cs / 9 + drift) - lx0 + 2;
+      const ly0 = Math.floor(-ny * cs / 6), lh = Math.floor(ny * cs / 6) - ly0 + 2;
+      const lat = new Float32Array(lw * lh);
+      for (let j = 0; j < lh; j++) for (let i = 0; i < lw; i++) lat[j * lw + i] = ihash(lx0 + i, ly0 + j, seed);
+      const colI = new Int32Array(2 * nx + 1), colS = new Float32Array(2 * nx + 1);
+      for (let gx = -nx; gx <= nx; gx++) {
+        const v = gx * cs / 9 + drift, i = Math.floor(v), t = v - i;
+        colI[gx + nx] = i - lx0; colS[gx + nx] = t * t * (3 - 2 * t);
+      }
+      for (let gy = -ny; gy <= ny; gy++) {
+        const ey = (gy * px) / ry, room = 1.69 - ey * ey;
+        if (room <= 0) continue;
+        const vy = gy * cs / 6, jy = Math.floor(vy), ty = vy - jy, sy = ty * ty * (3 - 2 * ty), row = (jy - ly0) * lw;
+        const span = Math.min(nx, Math.ceil(Math.sqrt(room) * rx / px));
+        const y = cy + gy * px, hrow = hid ? Math.floor((gy + ny) / PALL_BLOCK) * bw : 0;
+        let runX = 0, runS = -1, glowX = 0, glowOn = false;
+        for (let gx = -span; gx <= span + 1; gx++) {
+          let st = -1, rim = false;
+          if (gx <= span && !(hid && hid[hrow + Math.floor((gx + nx) / PALL_BLOCK)])) {
+            const ex = (gx * px) / rx, d = Math.sqrt(ex * ex + ey * ey);
+            const ci = colI[gx + nx], sx = colS[gx + nx], k0 = row + ci, k1 = k0 + lw;
+            const coarse = lerp(lerp(lat[k0], lat[k0 + 1], sx), lerp(lat[k1], lat[k1 + 1], sx), sy);
+            const fine = ihash(gx, gy, seed + 1);
+            // 縁はノイズで出入りし、ところどころ内側にも穴が空く。縁の際は市松に間引いて、線で切れて見えないようにする。
+            // 瘴気は、縁が届く半径より内へ欠けないようにする（染みのない所で病をもらうと、目印にならない）。
+            const edge = gas ? 1 + coarse * 0.2 + fine * 0.08 : 0.55 + coarse * 0.6 + fine * 0.12;
+            if (d <= edge && !(d > edge - 0.12 && (gx + gy) & 1) && !(coarse < 0.22 && fine < 0.6 && !(gas && d > 0.85))
+              && !(cut > 0 && ihash(gx, gy, seed + 2) < cut * (0.6 + d * 0.6))) {
+              st = Math.min(2, Math.floor(coarse * 2.2 + fine * 0.8)) + (d < 0.6 ? 0 : 3);
+              rim = glow > 0 && d > edge - 0.25;
+            }
+          }
+          if (st !== runS) {
+            if (runS >= 0) ctx.tint(cx + runX * px, y, (gx - runX) * px, px, styles[runS]);
+            runS = st; runX = gx;
+          }
+          if (rim !== glowOn) {
+            // 縁の光も、手前の建物や木に重なる所では光らせない（光る物のレイヤーは前後を知らない）。連なりの真ん中で測る。
+            if (glowOn && !coveredBy(covers!, cx + (glowX + gx) / 2 * px, y, base0 + gy * px)) {
+              e.rect(Math.round((cx + glowX * px) * esc), Math.round(y * esc), Math.max(1, Math.round((gx - glowX) * px * esc)), epx, PALL_GLOW, glow);
+            }
+            glowOn = rim; glowX = gx;
+          }
+        }
+      }
+    }
+  }
+
+  /** 灰被りの灰の舞い上がる粒と、膨れ屍の瘴気から立つ泡（地面の染みは drawPalls）。粒はドット絵に合わせて 1 ドット。 */
+  private drawPallMotes(f: Pall, time: number): void {
+    const ctx = this.ctx, cam = this.cam, z = cam.zoom;
+    const gas = f.kind === 'gas', p = Math.min(1, f.t / f.life), fade = 1 - p * p;
+    const rx = (gas ? GAS.r * gasSpread(p) * 0.9 : (14 + Math.min(1, p * 4) * 46) * 0.8) * z, ry = rx * SQ;
+    const s = cam.toScreen(f.x, f.y, 0);
+    const n = gas ? 10 : 22, dot = Math.max(1, Math.round(z));
+    for (let i = 0; i < n; i++) {
+      const ha = fxHash(f, 40 + i), hr = fxHash(f, 70 + i), hs = fxHash(f, 100 + i);
+      // 粒ごとに周期をずらして、地面から立って落ちる（灰）・立ち昇って消える（瘴気）を繰り返す。
+      const q = (time * (gas ? 0.22 : 0.35) * (0.7 + hs * 0.6) + ha) % 1;
+      const a = ha * Math.PI * 2, r = Math.sqrt(hr) * 0.9;
+      const x = s.x + Math.cos(a) * rx * r + Math.sin(time * 1.3 + i) * 2 * z;
+      const lift = gas ? q * 16 * z : Math.sin(q * Math.PI) * (8 + hs * 14) * z;
+      const y = s.y + Math.sin(a) * ry * r - lift;
+      const k = fade * (gas ? 1 - q : Math.sin(q * Math.PI));
+      ctx.fillStyle = gas ? `rgba(150,170,104,${(0.5 * k).toFixed(2)})` : i % 3 === 0 ? `rgba(196,190,182,${(0.7 * k).toFixed(2)})` : `rgba(120,114,106,${(0.7 * k).toFixed(2)})`;
+      ctx.fillRect(Math.round(x), Math.round(y), dot * (gas ? 2 : 1), dot);
+    }
   }
 
   /**
@@ -2854,6 +3164,13 @@ export class Renderer {
     for (const s of g.world.sites) {
       if (hasSourceThing(s) || !inView(s.sourceX, s.sourceY, 40)) continue; // 穢れの元は、目印や聖堂の跡そのもの
       list.push({ key: keyOf(s.sourceX, s.sourceY), draw: () => this.drawModel('altar', 0, s.sourceX, s.sourceY, cam.angle, s.purified ? 0.5 : 0, 1, 1, PROP_SCALE.altar) });
+    }
+    // 騎手が駆け抜けた跡の火（設計書 §51）：篝火と同じ炎を小さく散らし、燃え尽きる前に細って消える。
+    for (const f of g.flames) {
+      if (!inView(f.x, f.y, 20)) continue;
+      const left = 1 - f.t / f.life, sz = 0.8 * Math.min(1, f.t * 4) * Math.min(1, left * 3);
+      const h = (f.x * 7 + f.y * 13) % 9;
+      list.push({ key: keyOf(f.x, f.y), draw: () => { this.flame(f.x - 3, f.y, 0, ex.time + h, sz); this.flame(f.x + 3, f.y + 1, 0, ex.time + h + 2, sz * 0.8); } });
     }
     // 討たれた主の骸と、それを送る火、燃え尽きた後の焼け跡（設計書 §51）。焼け跡は、集落が建てば片付く。
     for (const s of g.world.sites) {
@@ -4152,13 +4469,13 @@ export class Renderer {
       if (!lifted) this.shadow(rm.x, rm.y + 1, 9 * sc, 0.22);
       // 飢えの獣の骸は、獣の倒れた姿（設計書 §51）。
       const rs = viewStep(worldStep(rm.rot), cam.angle);
-      let sp: Sprite = famishedSite(g) === s ? famishedFigure(rs, 'down', 0, g.siteState[s.id]?.fed ?? 0) : plagueSite(g) === s ? plagueFigure(rs, 'down', 0) : undeadFigure('sourcelord', rs, 'down', 0);
+      let sp: Sprite = famishedSite(g) === s ? famishedFigure(rs, 'down', 0, g.siteState[s.id]?.fed ?? 0) : plagueSite(g) === s ? plagueFigure(rs, 'down', 0) : riderSite(g) === s ? riderFigure(rs, 'down', 0) : undeadFigure('sourcelord', rs, 'down', 0);
       if (look) sp = tintSprite(sp, rm.boss!, look.tint, look.glow);
       const gone = rm.pyre != null ? clamp((rm.pyre - PYRE_TIME * 0.45) / (PYRE_TIME * 0.4), 0, 1) : 0;
       const z = lifted ? PYRE_BED_Z * sc : 0;
       if (gone >= 1) return;
       // 骸は暗い地面に沈むので、淡い灰の縁取りで形を見せる（狙いの金の縁とは色を分ける）。
-      const ssc = famishedSite(g) === s || plagueSite(g) === s ? 1 : sc; // 獣と塊の骸はモデルごと大きい（引き伸ばすとピクセルがほかより粗くなる）
+      const ssc = famishedSite(g) === s || plagueSite(g) === s || riderSite(g) === s ? 1 : sc; // 獣と塊の骸はモデルごと大きい（引き伸ばすとピクセルがほかより粗くなる）
       this.drawRim(sp, rm.x, rm.y, z, z, ssc, 0.55 * (1 - gone), 'rgb(150,142,126)');
       this.drawSprite(sp, rm.x, rm.y, z, 1 - gone, false, ssc);
     } });
@@ -4633,6 +4950,39 @@ export class Renderer {
         else if (!u.moving) frame = 0;
       }
     }
+    // 火を放った騎手（設計書 §51）：通りを駆ける・嘶いて前足を上げる（突進と踏みつけの予兆）・身を伏せて駆け抜ける・止まって馬首を返す。
+    const rider = u.form === 'rider';
+    if (rider) {
+      fpose = pose === 'down' ? 'down' : u.staggerT > 0 ? 'stagger' : 'walk';
+      if (!dead && u.staggerT <= 0) {
+        if ((u.rearT ?? 0) > 0 || (u.stompT ?? 0) > 0) { fpose = 'attack'; frame = 0; }
+        else if ((u.dashT ?? 0) > 0) { fpose = 'attack'; frame = 1 + (Math.floor(u.anim * 8) % 2); }
+        else if (u.moving) frame = Math.floor(u.anim * 7);
+        else { fpose = 'guard'; frame = 0; }
+      } else if (!dead) frame = Math.floor(u.anim * 2);
+    }
+    if (!pass && rider && !dead && (u.rearT ?? 0) > 0) {
+      // 突進の予兆：駆け抜ける道筋に、暗い赤の帯が先へ伸びていく。
+      const p = clamp(1 - (u.rearT ?? 0) / RIDER.rear, 0, 1), len = (u.dashLen ?? 0) * RIDER.dashSpeed * p;
+      const dx = u.dashX ?? 0, dy = u.dashY ?? 0, w = RIDER.hit * 0.8;
+      const pts = [[u.x - dy * w, u.y + dx * w], [u.x + dy * w, u.y - dx * w], [u.x + dx * len + dy * w, u.y + dy * len - dx * w], [u.x + dx * len - dy * w, u.y + dy * len + dx * w]].map(([x, y]) => this.cam.toScreen(x, y));
+      this.ctx.fillStyle = `rgba(150,40,30,${0.12 + 0.25 * p})`;
+      this.ctx.beginPath();
+      pts.forEach((q, i) => (i ? this.ctx.lineTo(q.x, q.y) : this.ctx.moveTo(q.x, q.y)));
+      this.ctx.fill();
+    }
+    if (!pass && rider && !dead && (u.stompT ?? 0) > 0) {
+      // 踏みつけの予兆：前の扇が満ちていく。
+      const p = clamp(1 - (u.stompT ?? 0) / RIDER.stomp, 0, 1), ctx = this.ctx, c = this.cam.toScreen(u.x, u.y);
+      ctx.fillStyle = `rgba(150,40,30,${0.12 + 0.25 * p})`;
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y);
+      for (let i = 0; i <= 12; i++) {
+        const a = u.heading - 1.3 + (2.6 * i) / 12, q = this.cam.toScreen(u.x + Math.cos(a) * RIDER.stompR * p, u.y + Math.sin(a) * RIDER.stompR * p);
+        ctx.lineTo(q.x, q.y);
+      }
+      ctx.fill();
+    }
     if (!pass && plague && !dead && (u.slamT ?? 0) > 0 && u.slamX != null && u.slamY != null) {
       // のしかかる予兆：落ちる所に、暗い赤の広がりが満ちていく（黒い影は夜の暗い地面に溶けて見えなかった。主のなぎ払いの予兆と同じ色）。
       const p = clamp(1 - (u.slamT ?? 0) / PLAGUE.slamWind, 0, 1), c = this.cam.toScreen(u.slamX, u.slamY), zz = this.cam.zoom;
@@ -4678,9 +5028,9 @@ export class Renderer {
     if (pass === 'heading') return;
     // 騎士が起き上がった屍騎士は、剣と鎧を着けたままなので、住民の姿でなく屍騎士の姿。
     const fed = famished && u.leash != null ? this.game?.siteState[u.leash]?.fed ?? 0 : 0;
-    let sp: Sprite = plague ? plagueFigure(st, fpose, frame) : famished ? famishedFigure(st, fpose, frame, fed) : rr && u.kind !== 'deadknight' ? risenFigure(rr.look, st, pose, frame) : undeadFigure(u.kind, st, pose, frame, u.variant, u.gear);
+    let sp: Sprite = rider ? riderFigure(st, fpose, frame) : plague ? plagueFigure(st, fpose, frame) : famished ? famishedFigure(st, fpose, frame, fed) : rr && u.kind !== 'deadknight' ? risenFigure(rr.look, st, pose, frame) : undeadFigure(u.kind, st, pose, frame, u.variant, u.gear);
     if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
-    const scale = famished ? 1 : boss?.scale ?? 1; // 飢えの獣はモデルごと大きく作る（引き伸ばすとピクセルがほかより粗くなる）
+    const scale = famished || rider ? 1 : boss?.scale ?? 1; // 飢えの獣はモデルごと大きく作る（引き伸ばすとピクセルがほかより粗くなる）
     // 枝絡みは、近づくまで木の影に紛れている。
     const swayX = u.hang && !dead ? Math.sin(time * 1.1 + u.id) * 1.2 : 0; // 吊られて、ゆっくり揺れる
     // 主人公が上から狙っている敵は、縁が淡く光る（§36）。
@@ -5189,8 +5539,50 @@ export class Renderer {
     }
   }
 
+  /** 空を飛ぶ鴉を一羽：小さな黒い「く」の字。flap は翼を上げた（1）か下げた（0）か。 */
+  private drawCrow(sx: number, sy: number, flap: number, a: number): void {
+    const ctx = this.ctx, z = this.cam.zoom;
+    ctx.fillStyle = `rgba(16,14,16,${a})`;
+    const x0 = Math.round(sx), y0 = Math.round(sy), w = 1.6 * z;
+    // 胴と、上げ下げする左右の翼（翼の先は一段ずつ折れる）。
+    ctx.fillRect(x0 - w, y0, 2 * w, 1.5 * w);
+    ctx.fillRect(x0 - 3 * w, y0 - flap * w, 2 * w, w);
+    ctx.fillRect(x0 + w, y0 - flap * w, 2 * w, w);
+    ctx.fillRect(x0 - 4 * w, y0 - flap * 2 * w + (1 - flap) * w, w, w);
+    ctx.fillRect(x0 + 3 * w, y0 - flap * 2 * w + (1 - flap) * w, w, w);
+  }
+
+  /**
+   * 濃い野の上を輪になって舞う鴉（設計書 §53・§60 の手前の野の手がかり）。野の濃さが濃いほど群れの出るマスが増え、
+   * 穢れた場所に近づくにつれ空の鴉が増える。昼だけ（夜は塒に帰り、靄が手がかりになる）。
+   * どのマスに群れがいるかは世界のマスごとに決まり（保持しない）、時刻で輪の上を回るだけなので、ゲームの状態にはアクセスしない。
+   */
+  private drawFieldCrows(g: Game, time: number): void {
+    if (g.night) return;
+    const view = this.cam.viewRect(CROW_CELL);
+    const gx0 = Math.floor(view.x0 / CROW_CELL), gx1 = Math.floor(view.x1 / CROW_CELL);
+    const gy0 = Math.floor(view.y0 / CROW_CELL), gy1 = Math.floor(view.y1 / CROW_CELL);
+    for (let gy = gy0; gy <= gy1; gy++)
+      for (let gx = gx0; gx <= gx1; gx++) {
+        const h0 = hash2(gx * 7 + 3, gy * 13 + 5);
+        const cx = (gx + 0.2 + hash2(gx, gy + 91) * 0.6) * CROW_CELL, cy = (gy + 0.2 + hash2(gx + 57, gy) * 0.6) * CROW_CELL;
+        const k = (wildSeen(g, cx, cy) - CROW_AT) / (1 - CROW_AT);
+        // 濃いほど群れの出るマスが多い（一様に散らさない。§15）。
+        if (k <= 0 || h0 > k * 0.5) continue;
+        const n = 3 + Math.floor(hash2(gx + 11, gy + 23) * 4), R = 20 + hash2(gx + 5, gy + 9) * 22;
+        const spin = (hash2(gx + 31, gy + 37) < 0.5 ? -1 : 1) * (0.5 + hash2(gx + 41, gy + 43) * 0.4);
+        for (let i = 0; i < n; i++) {
+          const hi = hash2(gx * 3 + i, gy * 5 + i);
+          const a = time * spin + (i / n) * Math.PI * 2 + hi * 0.8, r = R * (0.75 + hi * 0.5);
+          const q = this.cam.toScreen(cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.8, 70 + hi * 25);
+          this.drawCrow(q.x, q.y, Math.sin(time * 9 + i * 1.7) > 0.3 ? 1 : 0, 0.85);
+        }
+      }
+  }
+
   private drawFx(g: Game, time: number): void {
     const ctx = this.ctx, cam = this.cam, z = cam.zoom;
+    for (const c of this.pallList) this.drawPallMotes(c, time);
     for (const f of g.fx) {
       const p = f.t / f.life;
       // 一つ所に出る小さな効果（土埃・火の粉・木屑など）は、手前の持ち上がった台に隠れていれば、台の上に描かない。
@@ -5237,15 +5629,7 @@ export class Renderer {
             const q = cam.toScreen(wx, wy, f.z + Math.min(t, 1.5) * 50 + t * 6);
             const a = Math.min(1, t * 3, (f.life - f.t) / 1.2);
             if (a <= 0) continue;
-            const flap = Math.sin((f.t + h1) * 18) > 0 ? 1 : 0;
-            ctx.fillStyle = `rgba(16,14,16,${a})`;
-            const x0 = Math.round(q.x), y0 = Math.round(q.y), w = 1.4 * z;
-            // 胴と、上げ下げする左右の翼（翼の先は一段ずつ折れる）。
-            ctx.fillRect(x0 - w, y0, 2 * w, 1.5 * w);
-            ctx.fillRect(x0 - 3 * w, y0 - flap * w, 2 * w, w);
-            ctx.fillRect(x0 + w, y0 - flap * w, 2 * w, w);
-            ctx.fillRect(x0 - 4 * w, y0 - flap * 2 * w + (1 - flap) * w, w, w);
-            ctx.fillRect(x0 + 3 * w, y0 - flap * 2 * w + (1 - flap) * w, w, w);
+            this.drawCrow(q.x, q.y, Math.sin((f.t + h1) * 18) > 0 ? 1 : 0, a);
           }
           break;
         }
@@ -5310,32 +5694,7 @@ export class Renderer {
           ctx.fillStyle = `rgba(${200 + 40 * (1 - p)},${120 * (1 - p) + 60},40,${0.8 * (1 - p)})`;
           ctx.fillRect(s.x - z, s.y - p * 14 * z, z * 2, z * 2);
           break;
-        case 'ash': {
-          // 灰被りの撒いた灰：広がって周りを覆い、ゆっくり薄れる（設計書 §19）。
-          const r = (14 + Math.min(1, p * 4) * 46) * z;
-          const a = 0.55 * (1 - p * p);
-          for (let i = 0; i < 5; i++) {
-            const ox = Math.cos(i * 1.7 + time * 0.3) * r * 0.35, oy = Math.sin(i * 2.3 + time * 0.25) * r * 0.18;
-            ctx.fillStyle = `rgba(118,112,104,${a * 0.45})`;
-            ctx.beginPath();
-            ctx.ellipse(s.x + ox, s.y + oy - 6 * z, r * 0.7, r * 0.42);
-            ctx.fill();
-          }
-          break;
-        }
-        case 'gas': {
-          // 膨れ屍の瘴気：病んだ緑の靄が地面を這って広がり、ゆっくり薄れる（設計書 §28。病の届く半径と同じ広がり）。
-          const r = GAS.r * gasSpread(p) * z;
-          const a = 0.6 * (1 - p * p);
-          for (let i = 0; i < 6; i++) {
-            const ox = Math.cos(i * 1.3 + time * 0.5) * r * 0.4, oy = Math.sin(i * 1.9 + time * 0.4) * r * 0.2;
-            ctx.fillStyle = `rgba(${96 + (i % 2) * 18},${118 + (i % 3) * 8},74,${a * 0.4})`;
-            ctx.beginPath();
-            ctx.ellipse(s.x + ox, s.y + oy - 4 * z, r * 0.62, r * 0.34);
-            ctx.fill();
-          }
-          break;
-        }
+        case 'ash': case 'gas': break; // 地面を覆う所は人物より下に（drawPalls）、粒は効果の終わりにまとめて描く（drawPallMotes）
         case 'mud':
           for (let i = 0; i < 7; i++) {
             const a = i * 0.9 + f.x;
@@ -5929,6 +6288,27 @@ export function bossLook(id: SpecialId): BossDef | null {
 }
 
 /** パーティクルの散り方を、そのパーティクル（の場所）ごとに決める 0〜1（毎フレーム同じ値。描くたびに散り方が変わらないように）。 */
+/** 灰被りの灰と膨れ屍の瘴気の、地面の染みの三段の色（暗い・中・明るい）と、瘴気の縁の光の色（drawPalls）。 */
+const PALL_ASH = [[74, 70, 66], [108, 102, 94], [142, 136, 126]];
+const PALL_GAS = [[92, 110, 56], [122, 140, 70], [156, 170, 88]];
+const PALL_GLOW = [150, 200, 80];
+/** 灰・瘴気の染みが台に隠れるかを測る区切りの大きさ（マス）。マスごとに測ると、広い染みでは重い。 */
+const PALL_BLOCK = 4;
+
+/** 画面の点 (sx, sy) が、根元の奥行きが base より手前の物（glowCovers）の外枠に入るか。 */
+function coveredBy(covers: readonly { x0: number; x1: number; y0: number; y1: number; base: number }[], sx: number, sy: number, base: number): boolean {
+  for (const c of covers) if (c.base > base && sx > c.x0 && sx < c.x1 && sy > c.y0 && sy < c.y1) return true;
+  return false;
+}
+
+/** 整数の組から 0〜1 の値（マスごとに多く引く所で使う。Math.sin を使う fxHash より速い）。 */
+function ihash(a: number, b: number, c: number): number {
+  let h = (Math.imul(a, 374761393) + Math.imul(b, 668265263) + Math.imul(c, 1274126177)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
 function fxHash(f: { x: number; y: number }, i: number): number {
   const v = Math.sin(f.x * 12.9898 + f.y * 78.233 + i * 37.719) * 43758.5453;
   return v - Math.floor(v);
