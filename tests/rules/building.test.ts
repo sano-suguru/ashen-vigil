@@ -12,7 +12,7 @@ import * as Places from '../../src/game/settlement';
 import { N_FREE, N_BLOCK, N_BUILDING, friendlyPassable } from '../../src/world/nav';
 import * as Village from '../../src/game/village';
 import { moveFriendly } from '../../src/game/body';
-import { newGame, fieldSpot, place, fencedOf, noRaids, jumpToDusk, overlappingBuildings, STEP } from '../helpers/game';
+import { newGame, reload, fieldSpot, place, fencedOf, noRaids, jumpToDusk, overlappingBuildings, STEP } from '../helpers/game';
 import * as Residents from '../../src/game/residents';
 import { KIND_HOUSES } from '../../src/game/character';
 
@@ -30,6 +30,44 @@ function buildIn(g: Game, type: BuildingType, variant = 0, rot = 0): Building {
 }
 
 const cellCenter = (gx: number, gy: number) => ({ x: gx * CELL + CELL / 2, y: gy * CELL + CELL / 2 });
+
+describe('大工が調べる建物', () => {
+  test('家の完成はその場で、追加・撤去と昔の景色への差し替えは新しい一覧で数える', () => {
+    const g = newGame(), s = g.home;
+    const capacity = () => Village.housingCapacity(g, s);
+    const before = capacity(), beds = BUILD_DEFS.house.capacity!;
+    const h = g.addBuilding(s, 'house', s.x, s.y, 0, false);
+    expect(capacity()).toBe(before);
+    h.progress = 1;
+    expect(capacity()).toBe(before + beds);
+    const restored = reload(g);
+    const now = g.swapBuildings([h]);
+    expect(capacity()).toBe(beds);
+    g.swapBuildings(now);
+    expect(capacity()).toBe(before + beds);
+    g.removeBuilding(h);
+    expect(capacity()).toBe(before);
+    expect(Village.housingCapacity(restored, restored.home)).toBe(before + beds);
+  });
+
+  test('鍛冶場は先に建てた方を見て、撤去したら次の一軒を見る', () => {
+    const g = newGame(), s = g.home;
+    for (const b of g.bOf(s)) if (b.type === 'smithy') g.removeBuilding(b);
+    const blocker = () => Village.buildBlocker(g, s, 'smithy');
+    expect(blocker()).toBeNull();
+    const first = g.addBuilding(s, 'smithy', s.x, s.y, 0, false);
+    const second = g.addBuilding(s, 'smithy', s.x + 120, s.y, 0, true);
+    second.tier = 3;
+    expect(blocker()).toBe('普請の最中');
+    first.progress = 1;
+    first.tier = 1;
+    expect(blocker()).toBeNull();
+    g.removeBuilding(first);
+    expect(blocker()).toBe('これ以上は大きくできない');
+    g.removeBuilding(second);
+    expect(blocker()).toBeNull();
+  });
+});
 
 describe('置き場所探し', () => {
   test('置き場所の見つからなかった計画は、その日は探し直さない。自分の集落の建物が変わった時と、日が変わった時は探し直す', () => {
