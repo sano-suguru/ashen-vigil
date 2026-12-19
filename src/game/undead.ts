@@ -400,12 +400,24 @@ function moveUndead(g: Game, u: Undead, dx: number, dy: number): boolean {
   let moved = false;
   // 飛ぶ者のほかは、描画の水際を越えて水へ踏み込まない（world.canWade）。
   const fly = u.kind === 'wraith' || u.kind === 'crow', w = g.world;
-  // 水の中では足が重い（飛ぶ者のほか）。
-  if (!fly) { const sp = w.wadeSpeed(u.x, u.y); dx *= sp; dy *= sp; }
+  const at = fly ? -1 : w.cellOf(u.x, u.y);
+  const foot = fly ? N_FREE : w.nav[at];
+  // 水際では足の浸かる深さに応じて遅くなる。
+  if (!fly && !w.water.dry[at]) {
+    const sp = w.wadeSpeed(u.x, u.y);
+    dx *= sp; dy *= sp;
+  } else if (!fly && foot === N_FREE && inWorld(u.x, u.y) && inWorld(u.x + dx, u.y + dy)) {
+    // 乾いた空き地だけを通る一歩は、足の遅れも水際の判定もない。横、縦の順に通る両方のマスを見る。
+    const mid = w.cellOf(u.x + dx, u.y), end = w.cellOf(u.x + dx, u.y + dy);
+    if (w.nav[mid] === N_FREE && w.nav[end] === N_FREE && w.water.dry[mid] && w.water.dry[end]) {
+      if (dx !== 0) u.x += dx;
+      if (dy !== 0) u.y += dy;
+      return dx !== 0 || dy !== 0;
+    }
+  }
   // 足元が塞がった（水が上がった・物が建った）時は、どの向きへの一歩も断られて閉じ込められるので、いちばん近い立てるマスへ向きを変え、
   // 出るまでは塞がったマスも歩ける。行き先へ向かったままだと、増水した川をそのまま渡り切ってしまう。
   // 柵・石壁と門だけは越えない（屍者は柵を破って入る。塞がったマスに立つだけで、柵をすり抜けて内へ入れてしまわないように）。
-  const foot = fly ? N_FREE : w.nav[w.cellOf(u.x, u.y)];
   const trapped = foot !== N_FREE, wallFoot = foot === N_WALL || foot === N_GATE;
   if (trapped) {
     // 柵・石壁の向こうのマスは選ばない（越えられず、突き当たって止まる）。近くに立てるマスがなければ動かない（行き先へ向かうと、広く塞がった所を渡り切る）。
@@ -3591,10 +3603,12 @@ function pushPair(g: Game, a: Undead, b: Undead): boolean {
 
 // 大群の押し合い。マスの幅は押す距離以上。自分と隣の計9マスに、候補の番号を32体ずつビットで記す。
 // 遠くのマスが同じ場所に重なっても、最後に実際の距離で確かめるので余分に調べるだけで済む。
-const PUSH_CELL = 16, PUSH_ROW = 32, PUSH_SLOTS = 1024;
+const PUSH_CELL = GAP, PUSH_ROW = 32, PUSH_SLOTS = 1024;
 let pushBits = new Uint32Array(0);
+let pushSlots = new Int32Array(0);
+const smallGroup = new Uint8Array(96);
 function pushCell(u: Undead): number {
-  return Math.floor(u.y / PUSH_CELL) * PUSH_ROW + Math.floor(u.x / PUSH_CELL);
+  return (Math.floor(u.y / PUSH_CELL) * PUSH_ROW + Math.floor(u.x / PUSH_CELL)) & (PUSH_SLOTS - 1);
 }
 
 function markPush(cell: number, j: number, stride: number): void {
@@ -3607,35 +3621,52 @@ function markPush(cell: number, j: number, stride: number): void {
 
 export function separate(g: Game): void {
   const us = g.undead;
-  // 少ない時はマスに振り分ける手間を省く。
-  if (us.length < 96) {
-    for (let i = 0; i < us.length; i++) {
-      if (!pushes(us[i])) continue;
-      for (let j = i + 1; j < us.length; j++) if (pushes(us[j])) pushPair(g, us[i], us[j]);
+  // 少ない時はマスに振り分けず、押し合う者の番号だけを順に拾う。
+  if (us.length < smallGroup.length) {
+    let n = 0;
+    for (let i = 0; i < us.length; i++) if (pushes(us[i])) smallGroup[n++] = i;
+    for (let i = 0; i < n; i++) {
+      const a = us[smallGroup[i]];
+      for (let j = i + 1; j < n; j++) pushPair(g, a, us[smallGroup[j]]);
     }
     return;
   }
 
   const stride = Math.ceil(us.length / 32);
   const size = PUSH_SLOTS * stride;
-  if (pushBits.length < size) pushBits = new Uint32Array(size);
-  else pushBits.fill(0, 0, size);
-  for (let i = 0; i < us.length; i++) if (pushes(us[i])) markPush(pushCell(us[i]), i, stride);
+  if (pushBits.length < size) {
+    pushBits = new Uint32Array(size);
+    pushSlots = new Int32Array(stride * 32);
+  } else pushBits.fill(0, 0, size);
+  // 今回の押し合いの間だけマスを覚える。押されるまでは変わらない。対象外は -1。
+  for (let i = 0; i < us.length; i++) {
+    const slot = pushes(us[i]) ? pushCell(us[i]) : -1;
+    pushSlots[i] = slot;
+    if (slot >= 0) markPush(slot, i, stride);
+  }
   for (let i = 0; i < us.length; i++) {
     const a = us[i];
-    if (!pushes(a)) continue;
+    if (pushSlots[i] < 0) continue;
+    let start = pushSlots[i] * stride;
     // 押すたびに位置が変わるので、総当たりと同じく i より後の相手を小さい番号から一度ずつ見る。
     let j = i + 1;
     while (j < us.length) {
       const word = j >>> 5;
-      const start = (pushCell(a) & (PUSH_SLOTS - 1)) * stride;
       const bits = pushBits[start + word] & (-1 << (j & 31));
       if (!bits) { j = (word + 1) * 32; continue; }
       // 一番下の立ったビットを拾う。a が押されてマスを移った時も、次の番号から新しいマスで続ける。
       j = word * 32 + 31 - Math.clz32(bits & -bits);
-      const b = us[j], old = pushCell(b);
-      // b は後でほかの相手にも押される。古い印は余分な候補になるだけなので残す。
-      if (pushPair(g, a, b) && pushCell(b) !== old) markPush(pushCell(b), j, stride);
+      const b = us[j];
+      if (pushPair(g, a, b)) {
+        // a はこの先、相手として選ばれない。b は後でも押されるので新しいマスに印を足す。
+        // 古い印は余分な候補になるだけなので残す。
+        start = pushCell(a) * stride;
+        const slot = pushCell(b);
+        if (slot !== pushSlots[j]) {
+          pushSlots[j] = slot;
+          markPush(slot, j, stride);
+        }
+      }
       j++;
     }
   }
