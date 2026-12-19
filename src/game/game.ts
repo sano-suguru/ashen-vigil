@@ -130,7 +130,7 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** セーブデータのバージョン（§29：セーブデータの形式を変えたら一つ上げる。バージョンが違うセーブデータは読まずに捨てる）。 */
-export const SAVE_VERSION = 104;
+export const SAVE_VERSION = 105;
 /** 取り払われた建物のコピーを残す年数（主人公の一生より長く）と、数の上限（セーブデータを膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -981,6 +981,8 @@ export class Game {
 
   /** 疫病の塊の山が最後に呻いた、呻く間の番号（同じ間に二度呻かない。セーブしない）。 */
   heapGroan = -1;
+  /** 起きる前の見捨てられた町の鐘の台が、前に鳴った間の番号（同じ間に二度鳴らさない）。保存しない。 */
+  bellToll = -1;
 
   play(name: SfxName, x: number | null = null, y: number | null = null, volume?: number, delay?: number): void {
     if (this.flowing) return;

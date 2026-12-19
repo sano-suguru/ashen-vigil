@@ -21,7 +21,7 @@ import { inRing } from './settlement';
 import { N_FREE as N_FREE_, IRON_PER_PILE as IRON_PER_PILE_ } from '../world/world';
 // world.ts から import した値もローカル変数にコピーする（テストでは world.ts が vi.mock で差し替えられ、参照のたびに Proxy を通るため。AGENTS.md）。
 const N_FREE = N_FREE_, IRON_PER_PILE = IRON_PER_PILE_;
-import { variantFor, applyVariant, hasTree, spawnTree, FAMISHED, PLAGUE, RIDER, WARDEN } from './undead';
+import { variantFor, applyVariant, hasTree, spawnTree, FAMISHED, PLAGUE, RIDER, WARDEN, TOLLER } from './undead';
 import { Rng } from '../core/rng';
 import { townLabel } from '../world/history';
 import * as Miasma from './miasma';
@@ -843,6 +843,20 @@ export function wardenSite(g: Game): Site | undefined {
   return unpurified(g, wardenHome(g));
 }
 
+/** 鳴り続ける鐘の生まれた場所：見捨てられた町の跡のうち、世界に一つ（設計書 §51）。浄めた後も同じ場所を返す。 */
+export function tollerHome(g: Game): Site | undefined {
+  return causeHome(g, 'abandoned', 44497, 727);
+}
+/** 鳴り続ける鐘のいる場所（浄めた後は undefined）。 */
+export function tollerSite(g: Game): Site | undefined {
+  return unpurified(g, tollerHome(g));
+}
+/** 鐘の台の場所（穢れの元の脇の場面の物。なければ穢れの元の前）。鐘を背負う骸はここから起き上がる。 */
+export function tollerFrame(g: Game, s: Site): { x: number; y: number } {
+  const it = g.world.sceneItems.find((o) => o.thing === 'bellframe' && o.site === s.id && !o.cleared); // 集落に覆われて片付いた台は使わない
+  return it ? { x: it.x, y: it.y } : g.world.sourceFront(s);
+}
+
 /**
  * 騎手が起きる前に巡る道のり：町の跡の通りを一本ずつ、広場から通りの先まで行って広場へ戻る。
  * 通りをなぞるのは、家の跡を突き抜けずに、通りの先から騎手の姿が見えるように。通りのない町は、穢れの元のまわりを回る。
@@ -877,6 +891,10 @@ export function lordName(g: Game, s: Site): string {
   if (famishedSite(g) === s) {
     const t = g.world.history.towns.find((o) => o.id === s.town);
     return t ? `${townLabel(t)}の獣` : '飢えの獣';
+  }
+  if (tollerSite(g) === s) {
+    const t = g.world.history.towns.find((o) => o.id === s.town);
+    return t ? `${townLabel(t)}の鳴り続ける鐘` : '鳴り続ける鐘';
   }
   if (wardenSite(g) === s) {
     const t = g.world.history.towns.find((o) => o.id === s.town);
@@ -971,11 +989,11 @@ function updateSites(g: Game): void {
   // 主人公と共に祭壇の主に挑んでいる騎士（場所ごとに騎士の一覧をなめ直さない）。
   let duels: { x: number; y: number; duel: number }[] | null = null;
   for (const n of g.npcs) if (n.duel != null && !n.dead) (duels ??= []).push({ x: n.x, y: n.y, duel: n.duel });
-  const fs = famishedSite(g), ps = plagueSite(g), rs = riderSite(g), ws = wardenSite(g);
+  const fs = famishedSite(g), ps = plagueSite(g), rs = riderSite(g), ws = wardenSite(g), bs = tollerSite(g);
   for (const s of g.world.sites) {
     // 番人が起きる所（s.r + 110）と主が起きる所（祭壇から LORD_WAKE）のどちらにも、縦か横に届かない騎士は数えない。
     // 騎手の町は、蹄の音が届く所から騎手が巡りはじめる。
-    const reach = s === rs ? s.r + RIDER.hear : s === ws ? s.r + WARDEN.see : s.r + 110 + LORD_WAKE + Math.hypot(s.sourceX - s.x, s.sourceY - s.y);
+    const reach = s === rs ? s.r + RIDER.hear : s === ws ? s.r + WARDEN.see : s === bs ? s.r + TOLLER.hear : s.r + 110 + LORD_WAKE + Math.hypot(s.sourceX - s.x, s.sourceY - s.y);
     let near = false;
     for (const kn of knights) if (Math.abs(kn.x - s.x) < reach && Math.abs(kn.y - s.y) < reach) { near = true; break; }
     if (!near && !duels) continue;
@@ -984,8 +1002,8 @@ function updateSites(g: Game): void {
     let dSite = 1e9;
     for (const kn of knights) dSite = Math.min(dSite, dist(kn.x, kn.y, s.x, s.y));
     // 番人：近づいた日に一度だけ出る。前の日の番人は土に還る。飢えの獣は一騎打ちなので番人を出さない（設計書 §51）。
-    const famished = fs === s, plague = ps === s, rider = rs === s, warden = ws === s;
-    if (dSite < s.r + 110 && st.guardDay !== day && !famished && !plague && !rider && !warden) { // 疫病の塊は自分で膨れ屍を生むので、番人を出さない
+    const famished = fs === s, plague = ps === s, rider = rs === s, warden = ws === s, bell = bs === s;
+    if (dSite < s.r + 110 && st.guardDay !== day && !famished && !plague && !rider && !warden && !bell) { // 疫病の塊は自分で膨れ屍を生むので、番人を出さない
       st.guardDay = day;
       for (const u of g.undead) if (u.leash === s.id && u.kind !== 'sourcelord' && u.kind !== 'tree' && u.deadT <= 0) u.deadT = 2.4;
       // 穢れの樹：場所のおよそ半分に一本。倒すまで、昼も夜も立っている（設計書 §28）。
@@ -1028,6 +1046,28 @@ function updateSites(g: Game): void {
       const h = plagueHeap(g, s), d = h ? dist(k.x, k.y, h.x, h.y) : 1e9;
       const n = Math.floor(g.clock.t / HEAP_GROAN);
       if (h && d < HEAP_NOTICE && n !== g.heapGroan) { g.heapGroan = n; g.play('undead_groan', h.x, h.y, 0.5 + 0.6 * (1 - d / HEAP_NOTICE)); }
+    }
+    // 鳴り続ける鐘は、起きる前から台の鐘がひとりでに決まった間で鳴り、遠くから聞こえる（気づける印。設計書 §51）。
+    // 台に寄ると、綱を握ったまま倒れていた骸が、鐘を背負って起き上がる。
+    if (bell) {
+      const fr = tollerFrame(g, s);
+      if (st.lordDownDay !== day && !lordOf(g, s.id)) {
+        const d = k.dead ? 1e9 : dist(k.x, k.y, fr.x, fr.y), n = Math.floor(g.clock.t / TOLLER.every);
+        if (d < s.r + TOLLER.hear && n !== g.bellToll) { g.bellToll = n; g.play('great_bell', fr.x, fr.y, 0.4 + 0.6 * (1 - d / (s.r + TOLLER.hear))); }
+        const wakeBy = (x: number, y: number) => dist(x, y, fr.x, fr.y) < TOLLER.wake;
+        if ((!k.dead && wakeBy(k.x, k.y)) || duels?.some((o) => o.duel === s.id && wakeBy(o.x, o.y))) {
+          const pw = sitePower(g, s);
+          const lord = spawnAt(g, 'sourcelord', fr.x, fr.y + 12, s.id, pw) ?? spawnAt(g, 'sourcelord', g.world.sourceFront(s).x, g.world.sourceFront(s).y, s.id, pw);
+          if (lord) {
+            lord.form = 'toller';
+            lord.maxHp = lord.hp = Math.round(lord.maxHp * TOLLER.hp);
+            lord.spd = TOLLER.speed;
+            lord.heaveCd = 1.5; // 起き上がってすぐには鳴らさない
+            announceLord(g, lord, s);
+          }
+        }
+      }
+      continue;
     }
     // 守りを率いた者は、近づく者がいると、穢れの元の前に列を組んだ骸骨兵と長が現れ、遠くから見える（気づける印。設計書 §51）。起きるのは寄った時。
     if (warden) {
