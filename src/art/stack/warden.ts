@@ -1,7 +1,9 @@
 // 守りを率いた者（主の系統の四つ目。設計書 §51）を積み重ねで作る。夜の群れに立て籠もった町で、門を守り続けて破られた守備の長の骸。
 //   死に方の歪み：破られた門の扉を、閂が食い込んで一本になった左腕で前に掲げ、死んでもなお門を閉ざしている。
 //   扉は板を縦に並べて鉄の帯で留め、左の縁に蝶番、表に鉄の輪の取っ手。上の縁は割れている。表には正面から受けた矢と折れた槍が刺さったまま。
-//   体は骸骨兵より大きな骨に、錆びた胸甲・肩当て・喉当て・鎖の腰垂れ・脛当て。面頬の細い隙間の奥に赤い目。兜の頂に千切れた赤い飾り毛。
+//   閂は扉から胸を貫いて背へ抜け、扉を体に縫い留めている。表の矢と槍も体を貫いて背から突き出る。
+//   体は人より長い腕の大きな骨で、鎧はほとんど剥がれ落ち、肩当てと胸甲の破片、緩くぶら下がる脛当てだけが残る。むき出しの肋の奥に
+//   穢れの赤い光が灯る。兜は左半分が割れ落ちて頭蓋がのぞき、頂に千切れた赤い飾り毛。
 //   右手に長柄斧（門の衛兵の長の得物）。号令は、斧を地に突き立てて、右手で胸の角笛を口へ当てて吹く。
 // 姿：歩き 4・攻撃 3（扉を脇へ開いて振りかぶる・振り下ろす・振り抜く）・構え 1（扉を構えて立ち尽くす）・角笛 2（口へ当てる・吹く）・
 //   よろめき 2・倒れ 1（崩れた骨の上に、扉が伏せて落ちる）。
@@ -26,6 +28,8 @@ MATS[HORN] = { r: ramp(0xc4b28c, 0.25, 0.34) };
 MATS[LEATHER] = { r: ramp(0x4e3824) };
 const CLOAK = 16;
 MATS[CLOAK] = { r: ramp(0x3a2422, 0.18, 0.3) }; // 褪せた暗い赤の外套（町の色）
+const CORE = 17;
+MATS[CORE] = { r: ramp(0x9a2a1c), flat: 0x9a2a1c, glow: true }; // むき出しの肋の奥に灯る穢れの赤
 
 export type WdPose = 'walk' | 'attack' | 'guard' | 'horn' | 'stagger' | 'down';
 export const WD_POSES: [WdPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['horn', 2], ['stagger', 2], ['down', 1]];
@@ -82,41 +86,51 @@ function build(g: Rig, r: number): Model {
   const L = (x: number, y: number, z: number): V3 => pitch([x, y, z], pelvis, -g.tilt); // 世界の点を体の座標へ
   const rust = (x: number, y: number, z: number) => (hsh(x, y, z, 31) < 0.16 ? RUST : IRON);
 
-  // 脚：太い腿の骨、膝当て、脛当て、鉄靴。
+  // 脚：むき出しの骨に、留め紐の切れた脛当てが緩くぶら下がる。右の足だけ鉄靴が残る。
   for (const [i, side] of [[0, -1], [1, 1]] as const) {
     const part = i === 0 ? Part.LegR : Part.LegL;
     const hx = side * 2.7;
     const hipJ: V3 = [hx, -0.2, hip - 0.6];
     const foot: V3 = [hx * 1.05, g.stride[i], 1.2 + g.lift[i]];
     const knee: V3 = add(lerp3(hipJ, foot, 0.5), [0, 0.9 + g.crouch * 1.1 + g.lift[i], 0]);
-    m.cap(part, hipJ, knee, 1.25, BONE);
-    m.cap(part, knee, foot, 1.35, rust);
-    m.ell(part, knee, 1.6, 1.5, 1.3, IRON);
-    m.box(part, foot[0] - 1.1, foot[1] - 0.8, foot[2] - 1.2, foot[0] + 1.1, foot[1] + 2.6, foot[2] + 0.2, IRON);
+    m.cap(part, hipJ, knee, 0.95, BONE);
+    m.cap(part, knee, foot, 0.85, BONE);
+    m.ell(part, knee, 1.2, 1.2, 1.1, BONE);
+    // 脛当て：脛の前に、少し離れて傾いた板。
+    const sh0 = add(lerp3(knee, foot, 0.15), [side * 0.3, 1.2, 0]), sh1 = add(lerp3(knee, foot, 0.8), [side * 0.9, 1.5, 0.4]);
+    m.cap(part, sh0, sh1, 1.0, rust);
+    if (i === 0) m.box(part, foot[0] - 1.1, foot[1] - 0.8, foot[2] - 1.2, foot[0] + 1.1, foot[1] + 2.6, foot[2] + 0.2, IRON);
+    else m.box(part, foot[0] - 0.6, foot[1] - 0.5, foot[2] - 1.2, foot[0] + 0.6, foot[1] + 2.2, foot[2] - 0.3, BONE);
   }
 
-  // 鎖の腰垂れ（裾は千切れて不揃い）。
+  // 骨盤と、千切れた鎖の腰垂れ（前と横に少しだけ残る）。
+  m.ell(Part.Body, [0, -0.2, hip], 2.6, 1.6, 1.2, BONE);
   m.fill(Part.Body, [-6, -6, hip - 6], [6, 6, hip + 3], (x, y, z) => {
     const [lx, ly, lz] = L(x, y, z);
-    if (lz < hip - 5 || lz > hip + 2) return 0;
-    if ((lx / 4.3) ** 2 + ((ly + 0.1) / 3.1) ** 2 > 1) return 0;
-    if (lz < hip - 2.5 && hsh(lx, 0, 0, 33) < (hip - 2.5 - lz) / 2.5) return 0;
+    if (lz < hip - 4.5 || lz > hip + 1.5) return 0;
+    const e = (lx / 4.0) ** 2 + ((ly + 0.1) / 2.9) ** 2;
+    if (e > 1 || e < 0.6) return 0;
+    if (hsh(lx * 0.6, ly * 0.6, 0, 33) < 0.45) return 0; // 裂けて、骨盤と腿の骨がのぞく
+    if (lz < hip - 2 && hsh(lx, 0, 0, 34) < (hip - 2 - lz) / 2.5) return 0;
     return MAIL;
   });
-  // 胴：広い胸甲。左の胸は割れて、暗い隙間に肋がのぞく。
+  // 胴：むき出しの肋骨と背骨。胸甲は右の脇に割れた破片が残るだけ。肋の奥に穢れの赤い光が灯る。
   m.fill(Part.Body, [-8, -7, hip], [8, 8, top + 2], (x, y, z) => {
     const [lx, ly, lz] = L(x, y, z);
-    if (lz < hip + 1.5 || lz > top) return 0;
-    const rx = 5.8 - Math.max(0, hip + 5 - lz) * 0.45, e = (lx / rx) ** 2 + ((ly - 0.2) / 3.6) ** 2; // 胸から肩へ大きく張る
+    if (lz < hip + 1.2 || lz > top) return 0;
+    if (Math.abs(lx) <= 0.8 && Math.abs(ly + 1.0) <= 0.8) return BONE; // 背骨
+    if (lz < hip + 3.5) return 0;
+    const rx = 5.4 - Math.max(0, hip + 6 - lz) * 0.5, e = (lx / rx) ** 2 + ((ly - 0.2) / 3.4) ** 2;
     if (e > 1) return 0;
-    const hole = ((lx - 2.2) / 1.6) ** 2 + ((lz - (hip + 7.5)) / 2.2) ** 2 < 1 && ly > 0.5;
-    if (hole) return e < 0.7 ? GAP : Math.floor(lz) % 2 ? BONE : GAP;
-    if (e < 0.75) return GAP;
-    return rust(lx, ly, lz);
+    if (lx < -1.8 && e > 0.72 && ly > -1 && lz > hip + 5) return rust(lx, ly, lz); // 胸甲の破片
+    if (e < 0.55 && ((lx / 2.8) ** 2 + ((ly + 0.2) / 2.2) ** 2 + ((lz - (hip + 8)) / 2.8) ** 2) < 1) return CORE;
+    if (e < 0.62) return GAP;
+    return Math.floor(lz * 0.85) % 2 === 0 ? BONE : GAP;
   });
-  // 喉当てと、大きな肩当て。
+  // 喉当ての残りと、大きな肩当て。
   const shR = T([-6.6, 0, top - 0.4]), shL = T([6.6, 0, top - 0.4]);
-  m.cap(Part.Body, T([0, 0, top - 0.2]), T([0, 0.2, top + 1.6]), 2.4, IRON);
+  m.cap(Part.Body, shR, shL, 0.75, BONE); // 鎖骨
+  m.cap(Part.Body, T([0, 0, top - 0.2]), T([0, 0.2, top + 1.6]), 1.9, (x, y, z) => (hsh(x, y, z, 36) < 0.4 ? BONE : IRON));
   // 肩当ては大きく重ね、上へ反った鉄の突起を立てる（輪郭を肩で広げる）。
   for (const [sh, sd] of [[shR, -1], [shL, 1]] as const) {
     m.ell(Part.Body, sh, 3.4, 3.0, 2.2, rust);
@@ -124,19 +138,22 @@ function build(g: Rig, r: number): Model {
     m.cap(Part.Body, add(sh, [sd * 0.4, 0, 1.6]), add(sh, [sd * 2.2, -0.6, 5.2]), 0.75, IRON);
     m.cap(Part.Body, add(sh, [sd * 2.0, 0.8, 1.0]), add(sh, [sd * 4.0, 0.4, 3.6]), 0.6, IRON);
   }
-  // 千切れた外套：両肩の後ろから地面まで垂れ、裾は広がって不揃い（足元の輪郭を広げる）。
-  for (let i = 0; i < 7; i++) {
-    const sx = -5 + i * (10 / 6), a = T([sx, -2.6, top - 0.6]);
-    const end: V3 = [sx * 1.35, -5.2 - Math.abs(sx) * 0.15, 0.8 + hsh(i, 0, 0, 39) * 3.5];
-    m.cap(Part.Extra, a, end, 0.95, hsh(i, 1, 0, 39) < 0.25 ? MAIL : CLOAK);
+  // 千切れた外套：肩の後ろから地面近くまで、細く裂けた数本だけが垂れる（背の肋と、突き抜けた矢が見える）。
+  for (const [i, sx] of [[0, -6.4], [1, -4.6], [2, 4.8], [3, 6.6]] as const) {
+    const a = T([sx, -2.8, top - 0.6]);
+    const end: V3 = [sx * 1.3, -5.6 - Math.abs(sx) * 0.15, 1.5 + hsh(i, 0, 0, 39) * 5];
+    m.cap(Part.Extra, a, end, 0.75, hsh(i, 1, 0, 39) < 0.25 ? MAIL : CLOAK);
   }
 
   // 腕：右は骨と籠手、左は閂が前腕に食い込んで一本の棍になっている。
+  // 腕は人より長い骨で、肘が外へ大きく張る。右の前腕には籠手の板が一枚ぶら下がる。
   const arm = (part: Part, sh: V3, hand: V3, side: number): V3 => {
-    const elbow = add(lerp3(sh, hand, 0.5), [side * 0.9, -0.8, 0]);
-    m.cap(part, sh, elbow, 1.05, BONE);
-    m.cap(part, elbow, hand, 1.15, rust);
-    m.ell(part, hand, 1.3, 1.3, 1.3, IRON);
+    const elbow = add(lerp3(sh, hand, 0.5), [side * 2.0, -1.6, -0.6]);
+    m.cap(part, sh, elbow, 0.9, BONE);
+    m.cap(part, elbow, hand, 0.8, BONE);
+    m.ell(part, elbow, 1.1, 1.1, 1.1, BONE);
+    m.ell(part, hand, 1.2, 1.2, 1.2, BONE);
+    if (side < 0) m.cap(part, lerp3(elbow, hand, 0.3), add(lerp3(elbow, hand, 0.8), [-0.5, 0, -0.4]), 1.0, rust);
     return elbow;
   };
   arm(Part.ArmR, shR, g.handR, -1);
@@ -190,11 +207,17 @@ function build(g: Rig, r: number): Model {
     const e = (d[0] / 3.0) ** 2 + (d[1] / 3.2) ** 2 + (d[2] / 3.4) ** 2;
     if (e > 1) return 0;
     const f = dot(d, look);
-    if (f > 1.6 && Math.abs(d[0]) < 0.5 && d[2] > -1.6 && d[2] < 1.6) return GAP; // 面頬の縦の隙間
+    // 兜は左の半分が割れ落ちて、頭蓋がむき出し（眼窩・頬骨・歯）。右の半分は面頬が残る。
+    if (d[0] > 0.3 - (d[2] > 0 ? d[2] * 0.25 : 0)) {
+      if (e > 0.78) return 0;
+      if (f > 1.2 && Math.abs(d[2] - 0.5) < 0.8 && Math.abs(d[0] - 1.1) < 0.8) return GAP; // 眼窩
+      if (f > 1.2 && d[2] < -1.4 && Math.floor(d[0] * 2) % 2 === 0) return GAP; // 歯の隙間
+      return BONE;
+    }
     if (f > 1.6 && Math.abs(d[2] - 0.6) < 0.4 && Math.abs(d[0]) < 2) return GAP; // 目の横の隙間
     return e < 0.7 ? GAP : rust(x, y, z);
   });
-  for (const sd of [-1, 1]) m.feature(add(hc, add(scale(look, 2.2), [sd * 1.1, 0, 0.6])), look, EYE);
+  for (const sd of [-1, 1]) m.feature(add(hc, add(scale(look, sd > 0 ? 1.9 : 2.2), [sd * 1.1, 0, 0.6])), look, EYE);
   const c0 = add(hc, [0, 1.6, 3.2]), c1 = add(hc, [0, -2.2, 6.0]);
   m.cap(Part.Head, c0, c1, 0.95, PLUME);
   m.cap(Part.Head, c1, add(c1, [0.4, -3.2, -6.4]), 0.8, PLUME);
@@ -216,6 +239,16 @@ function build(g: Rig, r: number): Model {
     m.ell(Part.Body, h1, 0.9, 0.9, 0.9, HORN);
   }
 
+  // 閂が扉から胸を貫いて背へ抜け、扉を体に縫い留めている（門を体で閉ざしたまま死んだ）。
+  const barIn: V3 = add(D, [0.4, 0.4, 4]), barOut: V3 = T([0.6, -7.5, top - 3]);
+  m.cap(Part.Extra, barIn, barOut, 1.05, WOOD_D);
+  m.box(Part.Extra, barOut[0] - 0.9, barOut[1] - 0.4, barOut[2] - 0.9, barOut[0] + 0.9, barOut[1] + 0.6, barOut[2] + 0.9, BAND); // 端の鉄の箍
+  // 扉を貫いた矢と槍は、体も貫いて背から突き出る（鏃と、槍の穂先）。
+  for (const [x, z, len, spear] of [[-2.6, top - 2, 3.5, 0], [2.8, hip + 6, 3.2, 0], [-1.2, hip + 3.5, 3.8, 0], [-4, top - 4.5, 5.5, 1]] as const) {
+    const a = T([x, -2.4, z]), e = T([x * 1.1, -2.4 - len, z + 0.6]);
+    m.cap(Part.Extra, a, e, spear ? 0.5 : 0.32, SHAFT, true);
+    m.cap(Part.Extra, e, add(e, scale(norm([e[0] - a[0], e[1] - a[1], e[2] - a[2]]), spear ? 2.4 : 1.1)), spear ? 0.6 : 0.45, BLADE);
+  }
   // 扉の表に刺さったままの矢と折れた槍（正面から受け続けた）。
   const stuck: [number, number, V3, number][] = [
     [-3.2, 6, [-0.3, 1, 0.4], 5.5], [1.8, 2, [0.3, 1, 0.2], 6], [3.6, 7.5, [0.4, 1, 0.5], 5], [-1.4, -4, [-0.2, 1, -0.2], 4.5],
