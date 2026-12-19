@@ -425,7 +425,7 @@ export function plagueFigure(step: number, pose: string, frame: number): Sprite 
 }
 
 /** 守りを率いた者（主の系統。設計書 §51）。騎士の倍近い大きさを、引き伸ばさずにモデルごと大きく作る。 */
-const WARDEN_RES = 1.75;
+const WARDEN_RES = 2.1;
 export function wardenFigure(step: number, pose: string, frame: number): Sprite {
   const f = wrap(frame, frames(WD_POSES, pose));
   const name = `warden:${pose}:${f}`;

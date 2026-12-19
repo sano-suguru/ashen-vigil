@@ -24,6 +24,8 @@ MATS[FEATHER] = { r: ramp(0xbcb4a0, 0.2, 0.3) };
 MATS[PLUME] = { r: ramp(0x86302a, 0.22, 0.3) };
 MATS[HORN] = { r: ramp(0xc4b28c, 0.25, 0.34) };
 MATS[LEATHER] = { r: ramp(0x4e3824) };
+const CLOAK = 16;
+MATS[CLOAK] = { r: ramp(0x3a2422, 0.18, 0.3) }; // 褪せた暗い赤の外套（町の色）
 
 export type WdPose = 'walk' | 'attack' | 'guard' | 'horn' | 'stagger' | 'down';
 export const WD_POSES: [WdPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['horn', 2], ['stagger', 2], ['down', 1]];
@@ -43,7 +45,7 @@ interface Rig {
 }
 
 function rigOf(pose: WdPose, f: number): Rig {
-  const base: Rig = { stride: [0, 0], lift: [0, 0], crouch: 0, tilt: 0.06, headUp: 0, handR: [-6.4, 2, 14.5], pole: norm([0, 0.3, 1]), handL: [6, 2.2, 13.5], horn: 0 };
+  const base: Rig = { stride: [0, 0], lift: [0, 0], crouch: 0, tilt: 0.16, headUp: 0, handR: [-6.4, 2, 14.5], pole: norm([0, 0.3, 1]), handL: [6, 2.2, 13.5], horn: 0 };
   switch (pose) {
     case 'walk': {
       const s = [1, 0, -1, 0][f];
@@ -73,7 +75,7 @@ export function warden(pose: WdPose, f: number, r = 1): Model {
 }
 
 function build(g: Rig, r: number): Model {
-  const m = new Model(r, MATS, 28, 54);
+  const m = new Model(r, MATS, 30, 58);
   const hip = 14 - g.crouch, top = hip + 11.5;
   const pelvis: V3 = [0, -0.2, hip];
   const T = (p: V3) => pitch(p, pelvis, g.tilt);
@@ -102,10 +104,10 @@ function build(g: Rig, r: number): Model {
     return MAIL;
   });
   // 胴：広い胸甲。左の胸は割れて、暗い隙間に肋がのぞく。
-  m.fill(Part.Body, [-7, -6, hip], [7, 7, top + 2], (x, y, z) => {
+  m.fill(Part.Body, [-8, -7, hip], [8, 8, top + 2], (x, y, z) => {
     const [lx, ly, lz] = L(x, y, z);
     if (lz < hip + 1.5 || lz > top) return 0;
-    const rx = 4.8 - Math.max(0, hip + 4 - lz) * 0.35, e = (lx / rx) ** 2 + ((ly - 0.2) / 3.3) ** 2;
+    const rx = 5.8 - Math.max(0, hip + 5 - lz) * 0.45, e = (lx / rx) ** 2 + ((ly - 0.2) / 3.6) ** 2; // 胸から肩へ大きく張る
     if (e > 1) return 0;
     const hole = ((lx - 2.2) / 1.6) ** 2 + ((lz - (hip + 7.5)) / 2.2) ** 2 < 1 && ly > 0.5;
     if (hole) return e < 0.7 ? GAP : Math.floor(lz) % 2 ? BONE : GAP;
@@ -113,10 +115,21 @@ function build(g: Rig, r: number): Model {
     return rust(lx, ly, lz);
   });
   // 喉当てと、大きな肩当て。
-  const shR = T([-5.4, 0, top - 0.6]), shL = T([5.4, 0, top - 0.6]);
-  m.cap(Part.Body, T([0, 0, top - 0.2]), T([0, 0.2, top + 1.6]), 2.1, IRON);
-  m.ell(Part.Body, shR, 2.5, 2.4, 1.8, rust);
-  m.ell(Part.Body, shL, 2.5, 2.4, 1.8, rust);
+  const shR = T([-6.6, 0, top - 0.4]), shL = T([6.6, 0, top - 0.4]);
+  m.cap(Part.Body, T([0, 0, top - 0.2]), T([0, 0.2, top + 1.6]), 2.4, IRON);
+  // 肩当ては大きく重ね、上へ反った鉄の突起を立てる（輪郭を肩で広げる）。
+  for (const [sh, sd] of [[shR, -1], [shL, 1]] as const) {
+    m.ell(Part.Body, sh, 3.4, 3.0, 2.2, rust);
+    m.ell(Part.Body, add(sh, [sd * 0.6, 0, -1.6]), 3.0, 2.8, 1.4, IRON);
+    m.cap(Part.Body, add(sh, [sd * 0.4, 0, 1.6]), add(sh, [sd * 2.2, -0.6, 5.2]), 0.75, IRON);
+    m.cap(Part.Body, add(sh, [sd * 2.0, 0.8, 1.0]), add(sh, [sd * 4.0, 0.4, 3.6]), 0.6, IRON);
+  }
+  // 千切れた外套：両肩の後ろから地面まで垂れ、裾は広がって不揃い（足元の輪郭を広げる）。
+  for (let i = 0; i < 7; i++) {
+    const sx = -5 + i * (10 / 6), a = T([sx, -2.6, top - 0.6]);
+    const end: V3 = [sx * 1.35, -5.2 - Math.abs(sx) * 0.15, 0.8 + hsh(i, 0, 0, 39) * 3.5];
+    m.cap(Part.Extra, a, end, 0.95, hsh(i, 1, 0, 39) < 0.25 ? MAIL : CLOAK);
+  }
 
   // 腕：右は骨と籠手、左は閂が前腕に食い込んで一本の棍になっている。
   const arm = (part: Part, sh: V3, hand: V3, side: number): V3 => {
@@ -132,8 +145,8 @@ function build(g: Rig, r: number): Model {
   m.cap(Part.ArmL, add(elL, scale(barDir, -2.5)), add(g.handL, scale(barDir, 3.5)), 1.15, WOOD_D);
   m.cap(Part.ArmL, add(elL, scale(barDir, 0.3)), add(elL, scale(barDir, 1.3)), 1.4, BAND); // 閂を腕に留めた鉄の金具
   // 扉：閂の腕で体の前に掲げる。板を縦に並べ、鉄の帯で留め、左の縁に蝶番、表に鉄の輪の取っ手。上の縁は割れて不揃い。
-  const D: V3 = add(g.handL, [-4.2, 2.6, -1]);
-  const dw = 5.8, dz0 = D[2] - 10.5, dz1 = D[2] + 9;
+  const D: V3 = add(g.handL, [-4.6, 3.0, 0]);
+  const dw = 7, dz0 = D[2] - 11, dz1 = D[2] + 11;
   m.fill(Part.ItemL, [D[0] - 8, D[1] - 2, dz0 - 1], [D[0] + 8, D[1] + 4, dz1 + 1], (x, y, z) => {
     const lx = x - D[0], ly = y - D[1];
     if (Math.abs(lx) > dw || ly < 0 || ly > 1.6 || z < dz0) return 0;
@@ -143,21 +156,26 @@ function build(g: Rig, r: number): Model {
     if (lx > dw - 1.3 && ly > 1 && (Math.abs(z - (dz0 + 3)) < 1.2 || Math.abs(z - (dz1 - 4)) < 1.2)) return BAND; // 蝶番
     return Math.floor((lx + dw) / 1.7) % 2 ? WOOD : WOOD_D;
   });
+  // 上の縁に、門の鉄の忍び返し（とげ）が並ぶ。
+  for (let i = 0; i < 6; i++) {
+    const x = D[0] - dw + 1 + i * ((dw * 2 - 2) / 5), h = dz1 - hsh(Math.floor((x - D[0] + dw) / 1.7), 0, 0, 35) * 2.8;
+    m.cap(Part.ItemL, [x, D[1] + 0.8, h - 0.6], [x + (hsh(i, 0, 0, 37) - 0.5) * 0.8, D[1] + 0.8, h + 2.6 + hsh(i, 1, 0, 37) * 1.6], 0.5, BAND, true);
+  }
   const ring: V3 = [D[0] - 0.6, D[1] + 1.9, D[2] + 1];
   m.disk(Part.ItemL, ring, [0, 1, 0], 1.3, 0.5, (_x, _y, _z, rr) => (rr > 0.55 ? RUST : 0));
 
   // 長柄斧：右手で握る。斧頭は柄の先、刃は前へ、反対に鉤、頂に穂先。
   const grip: V3 = g.horn ? [-7.4, 3, 16] : g.handR; // 角笛を吹く間は、斧を脇に突き立てる
-  const p = g.horn ? norm([0, 0.04, 1]) : g.pole, L0 = 34, head = add(grip, scale(p, L0 * 0.58)), butt = add(grip, scale(p, -L0 * 0.42));
-  m.cap(Part.ItemR, butt, head, 0.48, SHAFT, true);
+  const p = g.horn ? norm([0, 0.04, 1]) : g.pole, L0 = 40, head = add(grip, scale(p, L0 * 0.58)), butt = add(grip, scale(p, -L0 * 0.42));
+  m.cap(Part.ItemR, butt, head, 0.6, SHAFT, true);
   const side = norm(cross(p, [1, 0, 0]));
   const edge = side[1] >= 0 ? side : scale(side, -1); // 刃は前（+y）の側へ
   m.fill(Part.ItemR, add(head, [-6, -6, -6]), add(head, [6, 6, 6]), (x, y, z) => {
     const d: V3 = [x - head[0], y - head[1], z - head[2]];
     const a = -dot(d, p), s = dot(d, edge), w = Math.abs(dot(d, cross(p, edge)));
-    if (w > 0.45 || a < -0.6 || a > 4.6 || s < 0 || s > 3.4) return 0;
-    if (s > 2.2 && (a < 0.4 - (s - 2.2) * 0.8 || a > 3.8 + (s - 2.2) * 0.6)) return 0; // 刃は弧を描いて広がる
-    return s > 2.8 ? BLADE : IRON;
+    if (w > 0.5 || a < -0.8 || a > 6.4 || s < 0 || s > 4.8) return 0;
+    if (s > 3 && (a < 0.6 - (s - 3) * 0.9 || a > 5.2 + (s - 3) * 0.7)) return 0; // 刃は弧を描いて広がる
+    return s > 4 ? BLADE : IRON;
   }, true);
   m.cap(Part.ItemR, head, add(head, scale(p, 3.6)), 0.42, BLADE, true);
   m.cap(Part.ItemR, add(head, scale(p, -1)), add(add(head, scale(p, -1.6)), scale(edge, -2.2)), 0.4, BLADE, true);
@@ -177,9 +195,9 @@ function build(g: Rig, r: number): Model {
     return e < 0.7 ? GAP : rust(x, y, z);
   });
   for (const sd of [-1, 1]) m.feature(add(hc, add(scale(look, 2.2), [sd * 1.1, 0, 0.6])), look, EYE);
-  const c0 = add(hc, [0, 1.6, 3.2]), c1 = add(hc, [0, -2.6, 3.0]);
-  m.cap(Part.Head, c0, c1, 0.7, PLUME);
-  m.cap(Part.Head, c1, add(c1, [0.4, -1.4, -4.6]), 0.55, PLUME);
+  const c0 = add(hc, [0, 1.6, 3.2]), c1 = add(hc, [0, -2.2, 6.0]);
+  m.cap(Part.Head, c0, c1, 0.95, PLUME);
+  m.cap(Part.Head, c1, add(c1, [0.4, -3.2, -6.4]), 0.8, PLUME);
 
   // 角笛：吹く時は右手で口へ当てる。ふだんは胸に吊る。
   if (g.horn) {
