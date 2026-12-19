@@ -4,13 +4,13 @@ import { figures } from '../render/atlas';
 //
 // 角度：ワールドの向き（atan2(dy, dx)）とカメラの回りから、画面の上での向きを 16 方向に丸める。番号 0 がこちら（画面の下）を向く。
 // 焼くのは重いので、1 フレームの目安（beginFrame）を越えたら同じ姿の別のコマや近い角度で代用する。
-import { bake, clearBakes, bakeTrail, type TrailColor, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
+import { bake, shadeFigure, colorFigure, type FigureShading, clearBakes, bakeTrail, type TrailColor, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
 import { skeleton, skTrail, bannerSkel, bones, boneHeap, SK_POSES, skEmergeGrip } from './stack/skeleton';
 import { knight, knTrail, knFlame, knightCorpse, deadKnight, knightWork, knWorkTrail, plantedTorch, PLANTED_FLAME, KN_POSES, hurtPose, type KnPose, type Off, type KnGear, type KnWork } from './stack/knight';
 import { risenEmergeGrip } from './stack/resgear';
 import { resident, corpse, shroud, charred, starved, forsaken, abed, resTrail, RES_POSES, type Hold, type ResPose } from './stack/resident';
 import { hero, heroTrail, heroFlame, HERO_POSES, type HeroWeapon } from './stack/hero';
-import type { Look } from './stack/resmats';
+import { garbOf, matsOf, type Look } from './stack/resmats';
 import { wraith, WR_POSES } from './stack/wraith';
 import { lord, ldTrail, LD_POSES } from './stack/lord';
 import { bloated, BL_POSES, blEmergeGrip } from './stack/bloat';
@@ -69,6 +69,7 @@ const sprites = new Map<string, Sprite>();
 const MAX_SPRITES = 3000;
 export function clearFigures(): void {
   sprites.clear();
+  residentShading.clear();
   clearBakes();
 }
 
@@ -184,7 +185,7 @@ export function knightCorpseFigure(step: number): Sprite {
 // 住民
 // ---------------------------------------------------------------------------------------------
 
-const lookKey = (l: Look) => `${l.sex}${l.age}${l.job}${l.hair}.${l.skin}.${l.cloth}${l.garb ?? ''}${l.grey ? 'g' : ''}${l.sick ? 's' : ''}${l.armor ?? ''}${l.aim ?? ''}${l.hurt ? 'w' : ''}${l.bandage ? 'b' : ''}`;
+const lookKey = (l: Look, appearance = `${l.hair}.${l.skin}.${l.cloth}`) => `${l.sex}${l.age}${l.job}${appearance}${l.garb ?? ''}${l.grey ? 'g' : ''}${l.sick ? 's' : ''}${l.armor ?? ''}${l.aim ?? ''}${l.hurt ? 'w' : ''}${l.bandage ? 'b' : ''}`;
 const toLook = (l: ResidentLook, extra: Partial<Look> = {}): Look => ({ sex: l.sex, age: l.age, job: l.job, hair: l.hair, skin: l.skin, cloth: l.cloth, ...(l.grey ? { grey: true } : {}), ...(l.garb ? { garb: l.garb } : {}), ...extra });
 
 /** 傷の姿（§40）：深手（前かがみ）と包帯。 */
@@ -195,6 +196,19 @@ const woundOf = (w: Wound, pose: string): Partial<Look> => ({
   ...(w.bandage && pose !== 'down' ? { bandage: true } : {}),
 });
 
+// 色だけが違う住民は、立体の組み立てと陰の計算を共有する。髪型・白髪・包帯など形が変わる条件は残す。
+// 47×59 の姿で約 700 KiB まで。描き終えた色つきの画像はほかの姿と同じく sprites に置く。
+const residentShading = new Map<string, FigureShading>();
+function standingFigure(l: Look, pose: 'idle' | 'walk', f: number, step: number, angle: number): Baked {
+  const key = `${l.hold ?? ''}${lookKey(l, garbOf(l).hair)}:${pose}:${f}|${step}`;
+  const hit = residentShading.get(key);
+  if (hit) return colorFigure(hit, matsOf(l));
+  const model = resident(l, pose, f);
+  const shading = shadeFigure(model, angle);
+  residentShading.set(key, shading);
+  if (residentShading.size > 128) residentShading.delete(residentShading.keys().next().value!);
+  return colorFigure(shading, model.mats);
+}
 
 /** 住民（立つ・歩き・働く・攻撃・倒れ・梯子を登る）。感染していれば病の色。hold は務めの道具の代わりに手にする物（斧・つるはし・槌・弓・石）。 */
 export function residentFigure(look: ResidentLook, step: number, pose: ResPose, frame: number, sick = false, hold?: Hold, aim?: -1 | 1, mark: Wound = {}, armorTier = 0): Sprite {
@@ -210,7 +224,10 @@ export function residentFigure(look: ResidentLook, step: number, pose: ResPose, 
       if (usable(sp)) return sp;
     }
   } : undefined;
-  return figure(name, step, (a) => layers(name, resident(l, pose, f), a, { trail: resTrail(l, pose, f), arc: RES_ARC }), fallback);
+  return figure(name, step, (a) => {
+    if (pose === 'idle' || pose === 'walk') return [{ b: standingFigure(l, pose, f, step, a), dx: 0, dy: 0 }];
+    return layers(name, resident(l, pose, f), a, { trail: resTrail(l, pose, f), arc: RES_ARC });
+  }, fallback);
 }
 
 /** 騎士でない主人公（住民の姿のまま、右手の物と左手の丸盾か松明。鍛冶場の鎧は服の上に）。flick は騎士と同じ。 */
