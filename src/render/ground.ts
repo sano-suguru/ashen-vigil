@@ -91,8 +91,10 @@ type RGB = [number, number, number];
  */
 function witherPatch(n: number, depth: number): number {
   const t = Math.min(1, Math.max(0, (-depth - WITHER_FROM) / (WITHER_FAR - WITHER_FROM)));
-  return n > 0.48 + 0.34 * t ? WITHER_Q * (1 - t) : 0;
+  return n > WITHER_N + 0.34 * t ? WITHER_Q * (1 - t) : 0;
 }
+/** 塊のノイズがこれ以下なら、どの遠さでも塊にならない。 */
+const WITHER_N = 0.48;
 /** 塊が出始める縁からの遠さ（帯のいちばん細い幅）と、そこでの黄ばみ。 */
 const WITHER_FROM = 12, WITHER_Q = 0.7;
 /** 草の房が生える地面と、その濃さ（6 ドット四方に一つ置く割合）。 */
@@ -786,11 +788,14 @@ class ChunkBake {
           // 穢れの入らない所の縁でも、穢れの縁と同じく点の粗さで切り替える（その縁の外の帯は、穢れの入らない所に出るので描かない）。
           const own = blightDepth_(x, y, bl, seed, -BAND_MAX, FRINGE, nBlight);
           const depth = own > 0 ? Math.min(own, sd) : own;
-          // 帯より外（設計書 §60 の手前の野）は、枯れかけた塊だけ。深さはノイズを途中まで振ったおおよその値で足りる
-          // （塊の黄ばみが縁から離れるほど薄くなるのに使うだけ）。塊にならない所は、塊のノイズ一つで飛ばす。
+          // 帯より外（設計書 §60 の手前の野）は、枯れかけた塊だけ。塊にならない所は、塊のノイズ一つで飛ばす。
+          // 塊になりうる所だけ、深さをノイズを振りきって求め直す（途中までのおおよその値は振った段の数で円の弧ごとに跳ぶので、
+          // 塊の黄ばみと疎らさがその弧で切れてしまう）。
           if (depth <= -BAND_MAX) {
             if (depth <= -WITHER_FAR || !TUFT_GROUND[g]) continue;
-            const q = witherPatch(nWither.at(x / 22, y / 22), depth);
+            const n = nWither.at(x / 22, y / 22);
+            if (n <= WITHER_N) continue;
+            const q = witherPatch(n, blightDepth_(x, y, bl, seed, -WITHER_FAR, -BAND_MAX, nBlight));
             if (q > dryQ) dryQ = q;
             continue;
           }
