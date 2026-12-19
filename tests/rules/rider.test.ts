@@ -8,6 +8,7 @@ import { RIDER } from '../../src/game/undead';
 import * as Brawl from '../../src/game/brawl';
 import { newGame, run, teleport, toDay, idle, guardsOf, knightOf, fencedOf } from '../helpers/game';
 import * as M from '../../src/game/miasma';
+import * as Npc from '../../src/game/npc';
 
 /** 騎手の町の縁へ行き、巡りはじめた騎手を返す。 */
 function approach(g: Game): { s: Site; u: Undead } {
@@ -246,6 +247,55 @@ describe('火を放った騎手', () => {
     for (let i = 0; i < 20 && (u.dashT ?? 0) > 0; i++) { g.update(0.05, idle(g)); if ((u.x - wx) * u.dashX! + (u.y - wy) * u.dashY! > 6) passed = true; }
     g.world.nav[c] = was;
     expect(passed).toBe(false);
+  });
+
+  test('通りを巡るだけの騎手のそばにいても、祭壇に来たとは見ない（NPC の騎士の挑戦を止めない）', () => {
+    const g = newGame();
+    const { s, u } = approach(g);
+    expect(u.patrol).toBeDefined();
+    // 穢れの元からいちばん遠い通りの先で、巡る騎手のそばに立つ。
+    const far = Ex.riderPatrol(g, s).sort((a, b) => Math.hypot(b.x - s.sourceX, b.y - s.sourceY) - Math.hypot(a.x - s.sourceX, a.y - s.sourceY))[0];
+    u.x = far.x; u.y = far.y;
+    // 町の外、穢れの元からは遠く（挑む騎士を止める間の外）、巡る騎手からは近い所。
+    const a = Math.atan2(far.y - s.sourceY, far.x - s.sourceX), d0 = Math.hypot(far.x - s.sourceX, far.y - s.sourceY);
+    g.body.x = s.sourceX + Math.cos(a) * (d0 + 300); g.body.y = s.sourceY + Math.sin(a) * (d0 + 300);
+    expect(Npc.heroAtAltar(g, s)).toBe(false);
+    u.patrol = undefined; // 起きた騎手のそばなら、挑みに来ている
+    expect(Npc.heroAtAltar(g, s)).toBe(true);
+  });
+
+  test('跡の火は、NPC の騎士と住民も焼く', () => {
+    const g = newGame();
+    const { s, u } = approach(g);
+    face(g, u, 200);
+    g.undead = g.undead.filter((o) => o !== u);
+    g.siteState[s.id].lordDownDay = g.clock.day;
+    const n = knightOf(g, fencedOf(g))!;
+    const at = { x: g.body.x + 60, y: g.body.y };
+    n.x = at.x; n.y = at.y;
+    g.flames.push({ x: at.x, y: at.y, t: 0, life: RIDER.flameLife });
+    const hp = n.hp;
+    run(g, RIDER.burnEvery * 2.5, { input: () => idle(g), each: () => { n.x = at.x; n.y = at.y; } });
+    expect(n.hp).toBeLessThan(hp);
+  });
+
+  test('屍馬は、よろめいても嘶きと突進を失わない（騎手だけがやめる）', () => {
+    const g = newGame();
+    toDay(g);
+    const h = g.spawnUndead('horse', g.body.x + 300, g.body.y, -1);
+    h.rearT = 0.4; h.staggerT = 0.2;
+    g.update(0.05, idle(g));
+    expect(h.rearT).toBeGreaterThan(0);
+  });
+
+  test('巡る騎手が打たれて起きると、主人公を狙い、すぐ巡りには戻らない', () => {
+    const g = newGame();
+    const { u } = approach(g);
+    u.targetKind = 'none';
+    g.body.x = u.x + 100; g.body.y = u.y; // 町の中
+    u.hp -= 10;
+    run(g, 0.5, { input: () => idle(g) });
+    expect(u.patrol).toBeUndefined();
   });
 
   test('ほかの大火の町の跡を浄めても、騎手の場所は移らない', () => {

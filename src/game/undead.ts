@@ -2217,21 +2217,30 @@ function dropFlame(g: Game, x: number, y: number): void {
   g.flames.push({ x, y, t: 0, life: RIDER.flameLife, lit: g.flames.length % 3 === 0 }); // 灯すかは落とした時に決める（古い火が消えても、灯る火が入れ替わらない）
 }
 
-/** 跡の火：中に立つ主人公を、決まった間ごとに焼く（盾でも回避でも防げない。出て離れるしかない）。 */
+/** 跡の火：中に立つ主人公・NPC の騎士・住民を、決まった間ごとに焼く（盾でも回避でも防げない。出て離れるしかない）。 */
 export function updateFlames(g: Game, dt: number): void {
   g.flameHurtT = Math.max(0, g.flameHurtT - dt);
   if (!g.flames.length) return;
   for (const f of g.flames) f.t += dt;
   g.flames = g.flames.filter((f) => f.t < f.life);
+  if (g.flameHurtT > 0 || !g.flames.length) return;
+  g.flameHurtT = RIDER.burnEvery;
+  const fireAt = (x: number, y: number) => g.flames.find((f) => Math.abs(f.x - x) < RIDER.flameR && dist(f.x, f.y, x, y) < RIDER.flameR);
   const k = g.body;
   // 倒れ伏した主人公は焼かない（火の中に倒れても、起こされるのを待てる。§45）。
-  if (g.flameHurtT > 0 || k.down || !preyBody(g, GROUND)) return;
-  const f = g.flames.find((f) => Math.abs(f.x - k.x) < RIDER.flameR && dist(f.x, f.y, k.x, k.y) < RIDER.flameR);
-  if (!f) return;
-  g.flameHurtT = RIDER.burnEvery;
-  // 焼いた火の所から打たれたことにする（のけぞりと血は火から離れる向き。主人公の所を渡すと、向きが決まらず西へ押される）。
-  hurtBody(g, RIDER.burn, f.x, f.y, 1, 'sourcelord', true, false);
-  g.addFx({ kind: 'burn', x: k.x, y: k.y, z: 10, life: 0.5 });
+  const hf = !k.down && preyBody(g, GROUND) ? fireAt(k.x, k.y) : undefined;
+  if (hf) {
+    // 焼いた火の所から打たれたことにする（のけぞりと血は火から離れる向き。主人公の所を渡すと、向きが決まらず西へ押される）。
+    hurtBody(g, RIDER.burn, hf.x, hf.y, 1, 'sourcelord', true, false);
+    g.addFx({ kind: 'burn', x: k.x, y: k.y, z: 10, life: 0.5 });
+  }
+  // 騎士と住民は怯まずに焼ける（盾で受けて通った傷と同じ扱い。火の中で打ち合いを止めない）。
+  for (const n of g.npcs) { const f = preyNpc(GROUND, n) ? fireAt(n.x, n.y) : undefined; if (f) chipNpc(g, n, RIDER.burn, 'sourcelord', f); }
+  for (const r of g.residents) {
+    if (!r.alive || r.inside != null || !preyResident(g, GROUND, r)) continue;
+    const f = fireAt(r.x, r.y);
+    if (f) chipResident(g, r, RIDER.burn, 'sourcelord', f);
+  }
 }
 
 /** 騎手の突進が当たった：盾で受けた主人公は大きく弾き飛ばされ（跡の火の上へ落ちることもある）、受けなかった者は裂かれて押される。 */
@@ -2289,7 +2298,8 @@ function riderBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
     // 町の外の者は見つけても追わない（追えずに巡り直すだけになる）。
     const inTown = (x: number, y: number) => !s || dist(x, y, s.x, s.y) < s.r + 40;
     const seen = (x: number, y: number) => { const d = dist(u.x, u.y, x, y); return inTown(x, y) && (d < RIDER.close || (d < RIDER.see && clearLine(g, u.x, u.y, x, y))); };
-    if (u.hp < (u.patrolHp ?? u.maxHp)) { riderWake(g, u); return; }
+    // 打たれて起きた時は、町の中の主人公を狙う（狙いのないまま起きると、次のフレームで巡りに戻って傷が癒える）。
+    if (u.hp < (u.patrolHp ?? u.maxHp)) { riderWake(g, u, preyBody(g, GROUND) && inTown(k.x, k.y) ? { kind: 'body', id: 0 } : undefined); return; }
     if (preyBody(g, GROUND) && seen(k.x, k.y)) { riderWake(g, u, { kind: 'body', id: 0 }); return; }
     const n = g.npcs.find((n) => n.duel === u.leash && !n.dead && seen(n.x, n.y));
     if (n) { riderWake(g, u, { kind: 'npc', id: n.id }); return; }
@@ -2736,7 +2746,7 @@ export function update(g: Game, dt: number): void {
     if (u.kind === 'cart') { if (u.staggerT > 0) u.staggerT = 0; cartBehaviour(g, u, dt); continue; }
     // よろめいた獣は押し倒していた者を放す（よろめく間は famishedBehaviour が呼ばれず、主人公が起き上がれなくなる）。
     if (u.staggerT > 0 && u.pin) unpin(g, u);
-    if (u.staggerT > 0 && (u.dashT || u.rearT || u.stompT)) u.dashT = u.rearT = u.stompT = 0; // よろめいた騎手は突進と踏みつけをやめる
+    if (u.staggerT > 0 && u.form === 'rider' && (u.dashT || u.rearT || u.stompT)) u.dashT = u.rearT = u.stompT = 0; // よろめいた騎手は突進と踏みつけをやめる
     if (u.staggerT > 0) {
       if (u.emerge) {
         // 這い出しは、打たれてよろめいても止まらず戻らずに進む（よろめきで止まる・戻ると、土の中へ沈み直して見える）。
