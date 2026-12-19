@@ -4,7 +4,7 @@ import type { Game } from '../../src/game/game';
 import type { Building, Resident, Settlement } from '../../src/game/types';
 import { isGate, isWall, setChapelTier, WOOD_CHAPEL } from '../../src/game/buildings';
 import { ringLv, ringR, TOWER_INSET } from '../../src/game/ring';
-import { cellCenter, findPath, openCell, residentPassable, standCell, wallBetween } from '../../src/world/nav';
+import { N_BUILDING, N_FREE, cellCenter, findPath, openCell, residentPassable, standCell, wallBetween } from '../../src/world/nav';
 import { chapelOf } from '../../src/game/settlement';
 import { damageBuilding } from '../../src/game/village';
 import * as Watch from '../../src/game/watch';
@@ -277,6 +277,23 @@ describe('高い所から（§36）', () => {
     expect(r.hp).toBeLessThan(h0);
     run(g, Watch.LADDER_TIME);
     expect(Watch.perchOf(g, r)).not.toBeNull();
+  });
+
+  test('見張り台の登り口が5マス先にずれる時も、その足元から8未満なら登れる', () => {
+    const g = newGame(), s = fencedOf(g), w = g.world;
+    const tower = g.bOf(s).find((b) => b.type === 'watchtower')!;
+    const door = w.cellOf(tower.doorX, tower.doorY);
+    w.baseNav.fill(N_FREE);
+    w.baseVersion++;
+    w.nav.fill(N_BUILDING);
+    // 戸口の東5マス目から先だけを、閉じ込められない広さまで空ける。
+    w.nav.fill(N_FREE, door + 5, door + 25);
+    const foot = cellCenter(door + 5);
+    expect(Watch.perchAt(g, s, foot.x + 7.99, foot.y)?.bid).toBe(tower.id);
+    expect(Watch.perchAt(g, s, foot.x + 8, foot.y)).toBeNull();
+    // 立てるマスがなければ、元の戸口が登り口になる。
+    w.nav.fill(N_BUILDING);
+    expect(Watch.perchAt(g, s, tower.doorX, tower.doorY)?.bid).toBe(tower.id);
   });
 
   test('梯子は台の方を向いて縦に登り、石段は進む方を向いて歩いて上がる（描く姿）', () => {

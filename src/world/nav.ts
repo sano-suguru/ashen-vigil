@@ -377,6 +377,17 @@ export function shutIn(world: World, k: number): boolean {
   return n < POCKET;
 }
 
+/** nearestCell が探すのは、元のマスの周りを縦横にここまで。 */
+const SEARCH_RADIUS = 5;
+
+/** openCell が返すマスの中心が (x, y) の近くに来る可能性があるか。立てるマスがない時の元の点も含める。 */
+export function mayStandNear(world: World, tx: number, ty: number, x: number, y: number, range: number): boolean {
+  if (Math.abs(tx - x) < range && Math.abs(ty - y) < range) return true;
+  // 地図の端では cellOf が座標を内側に丸めるので、そのマスの中心から測る。
+  const c = cellCenter(world.cellOf(tx, ty)), reach = SEARCH_RADIUS * CELL + range;
+  return Math.abs(c.x - x) <= reach && Math.abs(c.y - y) <= reach;
+}
+
 /**
  * (tx, ty) のマスが ok ならそのマス、でなければ近くの ok なグリッドのうち最も近いもの。なければ -1。
  * last は重いチェックで、ok なグリッドのうち、それまでの一番より近い物にだけ掛ける。
@@ -386,7 +397,7 @@ function nearestCell(world: World, tx: number, ty: number, ok: (k: number) => bo
   if (ok(goal) && (!last || last(goal))) return goal;
   let best = -1, bd = 1e9;
   const gx0 = goal % GRID_W, gy0 = (goal / GRID_W) | 0;
-  for (let r = 1; r < 6 && best < 0; r++)
+  for (let r = 1; r <= SEARCH_RADIUS && best < 0; r++)
     for (let dy = -r; dy <= r; dy++)
       for (let dx = -r; dx <= r; dx += Math.abs(dy) === r ? 1 : 2 * r) { // 輪の縁だけ（内は前の輪で見た）
         const gx = gx0 + dx, gy = gy0 + dy;
