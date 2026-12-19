@@ -88,7 +88,7 @@ import * as Brawl from '../game/brawl';
 import * as Hands from '../game/hands';
 import { armsOf, DODGE, type Dodge } from '../game/arms';
 import { holdsTorch } from '../game/hands';
-import { bellSwinging, emergeProgress, BEAST, FAMISHED, PLAGUE, RIDER, WARDEN, TOLLER, GAS, gasSpread, threatNear, undeadAlpha, USTATS } from '../game/undead';
+import { bellSwinging, emergeProgress, BEAST, FAMISHED, PLAGUE, RIDER, WARDEN, TOLLER, TOLLER_RUNG, GAS, gasSpread, threatNear, undeadAlpha, USTATS } from '../game/undead';
 import { undeadZ } from '../game/height';
 import { CLIFF_LIFT_MAX } from '../world/cliffs';
 import { clamp, lerp } from '../core/math';
@@ -296,7 +296,7 @@ interface Mote {
   vz: number;
   life: number;
   max: number;
-  kind: 'ember' | 'ash' | 'dust' | 'smoke' | 'hearth' | 'idle' | 'mend' | 'forge' | 'miasma' | 'gust' | 'build';
+  kind: 'ember' | 'ash' | 'dust' | 'smoke' | 'hearth' | 'idle' | 'mend' | 'forge' | 'miasma' | 'gust' | 'build' | 'grit';
   /**
    * 立ち上った所の地面の見た目の高さ（火や煙突から上るパーティクルだけ。初めて動かす時に測る。ほかのパーティクルは NaN）。上るパーティクルは z をここから測る：
    * その場の地面から測ると、風に流されて崖の縁を越える所で、煙の柱が崖の高さだけ跳ぶ。地を這うパーティクル（風の葉・塵・穢れの靄・土煙）と降る灰は、その場の地面から測る。
@@ -1826,6 +1826,8 @@ export class Renderer {
       m.z += m.vz * dt;
       // 土煙はすぐ勢いを失って、その場に漂う。
       if (m.kind === 'build') { const d = Math.exp(-2.2 * dt); m.vx *= d; m.vy *= d; m.vz *= d; }
+      // 鐘の音に跳ねた土の粒は、跳ねて落ちる。
+      if (m.kind === 'grit') { m.vz -= 260 * dt; m.vx *= Math.exp(-3 * dt); m.vy *= Math.exp(-3 * dt); }
       // 冷たい風が吹いている間は、煙・靄・火の粉が風の向きへ押されてなびく（高い所ほど強く）。
       if (gs > 0 && m.kind !== 'gust' && m.kind !== 'mend') {
         const push = 55 * gs * dt * (1 + m.z / 70);
@@ -1911,6 +1913,11 @@ export class Renderer {
           ctx.fillStyle = `rgba(244,250,255,${a})`;
           ctx.fillRect(Math.round(s.x), Math.round(s.y), z, z);
         }
+      } else if (m.kind === 'grit') {
+        // 土の粒：ゲームのピクセル一つの四角を、格子に揃えて置く。
+        ashStyle = false;
+        ctx.fillStyle = `rgba(122,104,80,${0.9 * Math.min(1, (m.max - m.life) / 0.2)})`;
+        ctx.fillRect(Math.round(s.x / z) * z, Math.round(s.y / z) * z, z, z);
       } else if (m.kind === 'ash') {
         // 灰は多いので、パーティクルごとに色の文字列を作らず、色は一度だけ決めてアルファで消え方を表す。
         if (!ashStyle) { ctx.fillStyle = '#c4beb6'; ashStyle = true; }
@@ -4551,17 +4558,32 @@ export class Renderer {
     this.drawSprite(sp, x, y, 3 + p * 110, 1 - clamp((p - 0.75) / 0.25, 0, 1), false, CROW_SCALE * (1 + p * 0.5));
   }
 
-  /** 地面に寝た輪（横 r・縦 r/2 の楕円の線）。 */
-  private ring(cx: number, cy: number, r: number, color: string, width: number): void {
-    const ctx = this.ctx;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.beginPath();
-    for (let i = 0; i <= 40; i++) {
-      const a = (i / 40) * Math.PI * 2, x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r * 0.5;
-      if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+  /** ゲームのピクセルの格子に揃えた、地面に寝た輪（世界の中心 x・y、半径 r）。点は一つのピクセルの大きさで並べ、thick で太くする。 */
+  private pixelRing(x: number, y: number, r: number, rgb: [number, number, number], a: number, thick = 1): void {
+    if (r <= 0.5) return;
+    const n = Math.max(12, Math.ceil(Math.PI * 2 * r / 0.7));
+    const pts: [number, number][] = [];
+    for (let t = 0; t < thick; t++) for (let i = 0; i < n; i++) { const q = (i / n) * Math.PI * 2, rr = r - t; pts.push([x + Math.cos(q) * rr, y + Math.sin(q) * rr]); }
+    this.pixelDots(pts, rgb, a);
+  }
+  /** ゲームのピクセルの格子に揃えた、市松の点の面（世界の中心 x・y から半径 r の中で、inside が真の所）。 */
+  private pixelFill(x: number, y: number, r: number, inside: (dx: number, dy: number) => boolean, rgb: [number, number, number], a: number): void {
+    const pts: [number, number][] = [];
+    for (let dy = -Math.ceil(r); dy <= r; dy++) for (let dx = -Math.ceil(r); dx <= r; dx++) if (inside(dx, dy)) pts.push([x + dx, y + dy]);
+    this.pixelDots(pts, rgb, a, true);
+  }
+  /** 世界の点を、画面のゲームのピクセル一つの四角に揃えて置く（同じピクセルに落ちる点は一つにする）。checker なら市松に間引く。 */
+  private pixelDots(pts: [number, number][], rgb: [number, number, number], a: number, checker = false): void {
+    const z = this.cam.zoom, ctx = this.ctx, seen = new Set<number>();
+    ctx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${clamp(a, 0, 1)})`;
+    for (const [wx, wy] of pts) {
+      const s = this.cam.toScreen(wx, wy), ix = Math.round(s.x / z), iy = Math.round(s.y / z);
+      if (checker && (ix + iy) % 2) continue;
+      const key = ix * 100003 + iy;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      ctx.fillRect(ix * z, iy * z, z, z);
     }
-    ctx.stroke();
   }
 
   private flame(x: number, y: number, z: number, t: number, size: number): void {
@@ -5001,30 +5023,28 @@ export class Renderer {
       } else if (!dead) frame = Math.floor(u.anim * 2);
     }
     if (!pass && toller && !dead && (u.heaveT ?? 0) > 0) {
-      // 鳴らす予兆：音の届く輪の縁が、暗い赤で濃くなっていく（輪の外へ出れば、すくまない）。
-      const p = clamp(1 - (u.heaveT ?? 0) / TOLLER.toll, 0, 1), c = this.cam.toScreen(u.x, u.y), zz = this.cam.zoom, ctx = this.ctx;
-      ctx.fillStyle = `rgba(150,40,30,${0.05 + 0.1 * p})`;
-      ctx.beginPath();
-      ctx.ellipse(c.x, c.y, TOLLER.R * zz, TOLLER.R * 0.5 * zz);
-      ctx.fill();
-      this.ring(c.x, c.y, TOLLER.R * zz, `rgba(150,40,30,${0.25 + 0.5 * p})`, Math.max(1, zz * (1 + p * 1.5)));
+      // 鳴らす予兆：音の届く輪の縁が、ゲームのピクセルの点で、暗い赤に濃く太くなっていく（輪の外へ出れば、すくまない）。
+      const p = clamp(1 - (u.heaveT ?? 0) / TOLLER.toll, 0, 1);
+      this.pixelRing(u.x, u.y, TOLLER.R, [150, 40, 30], 0.35 + 0.55 * p, p > 0.5 ? 2 : 1);
     }
     if (!pass && toller && !dead && (u.rungT ?? 0) > 0) {
-      // 鳴った音の輪が、鐘から外へ広がって消える。
-      const p = 1 - (u.rungT ?? 0) / 0.5, c = this.cam.toScreen(u.x, u.y), zz = this.cam.zoom;
-      this.ring(c.x, c.y, TOLLER.R * p * zz, `rgba(200,210,220,${0.6 * (1 - p)})`, Math.max(1, zz * 2));
+      // 鳴った音の波：三重の輪が少しずつ遅れて鐘から外へ広がり、輪の届いた地面から土の粒が跳ねる。
+      const el = TOLLER_RUNG - (u.rungT ?? 0);
+      for (const [i, d] of [0, 0.12, 0.24].entries()) {
+        const k = clamp((el - d) / 0.42, 0, 1);
+        if (k <= 0 || k >= 1) continue;
+        this.pixelRing(u.x, u.y, TOLLER.R * k, [214, 220, 226], 0.75 * (1 - k) * (i ? 0.7 : 1), i ? 1 : 2);
+      }
+      const front = TOLLER.R * clamp(el / 0.42, 0, 1);
+      if (front < TOLLER.R) for (let i = 0; i < 6; i++) {
+        const a = Math.random() * Math.PI * 2, r = front - Math.random() * 6;
+        this.motes.push({ x: u.x + Math.cos(a) * r, y: u.y + Math.sin(a) * r, z: 0.5, vx: Math.cos(a) * 6, vy: Math.sin(a) * 6, vz: 30 + Math.random() * 40, life: 0, max: 0.6 + Math.random() * 0.4, kind: 'grit' });
+      }
     }
     if (!pass && toller && !dead && (u.bashT ?? 0) > 0) {
-      // 鐘で横に打つ予兆：前の扇が満ちていく。
-      const p = clamp(1 - (u.bashT ?? 0) / TOLLER.bash, 0, 1), ctx = this.ctx, c = this.cam.toScreen(u.x, u.y);
-      ctx.fillStyle = `rgba(150,40,30,${0.12 + 0.25 * p})`;
-      ctx.beginPath();
-      ctx.moveTo(c.x, c.y);
-      for (let i = 0; i <= 12; i++) {
-        const a = u.heading - 1.4 + (2.8 * i) / 12, q = this.cam.toScreen(u.x + Math.cos(a) * TOLLER.bashR * p, u.y + Math.sin(a) * TOLLER.bashR * p);
-        ctx.lineTo(q.x, q.y);
-      }
-      ctx.fill();
+      // 鐘で横に打つ予兆：前の扇が、ゲームのピクセルの市松の点で満ちていく。
+      const p = clamp(1 - (u.bashT ?? 0) / TOLLER.bash, 0, 1), R = TOLLER.bashR * p;
+      this.pixelFill(u.x, u.y, R, (x, y) => Math.hypot(x, y) < R && Math.abs(Math.atan2(Math.sin(Math.atan2(y, x) - u.heading), Math.cos(Math.atan2(y, x) - u.heading))) < 1.4, [150, 40, 30], 0.3 + 0.4 * p);
     }
     if (!pass && rider && !dead && (u.rearT ?? 0) > 0) {
       // 突進の予兆：駆け抜ける道筋に、暗い赤の帯が先へ伸びていく。
@@ -5097,7 +5117,9 @@ export class Renderer {
     if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
     const scale = famished || rider || warden || toller ? 1 : boss?.scale ?? 1; // 飢えの獣はモデルごと大きく作る（引き伸ばすとピクセルがほかより粗くなる）
     // 枝絡みは、近づくまで木の影に紛れている。
-    const swayX = u.hang && !dead ? Math.sin(time * 1.1 + u.id) * 1.2 : 0; // 吊られて、ゆっくり揺れる
+    // 吊られて、ゆっくり揺れる。鳴らした後の鐘は、すくませている間だけ細かく震える。
+    const tremble = toller && !dead && (u.heaveCd ?? 0) > TOLLER.tollCd - TOLLER.cow;
+    const swayX = u.hang && !dead ? Math.sin(time * 1.1 + u.id) * 1.2 : tremble ? (Math.floor(time * 30) % 2 ? 0.6 : -0.6) : 0;
     // 主人公が上から狙っている敵は、縁が淡く光る（§36）。
     const hp = this.game ? heroAloft(this.game) : null;
     const wade = u.kind !== 'wraith' && u.kind !== 'crow', lz = z + this.liftAt(u.x + swayX, u.y, z, wade, scale);
@@ -5191,7 +5213,8 @@ export class Renderer {
     const flick = k.invulnT > 0 && k.action === 'dodge' ? 0.7 : 1;
     // はっとする（設計書 §10）：敵から離れる向きへ半歩身を引き、すぐ戻る。
     const jolt = startled ? Math.sin(Math.PI * (1 - g.startleT / Notice.STARTLE_T)) * 4.5 : 0;
-    const jx = Math.cos(g.startleA) * jolt, jy = Math.sin(g.startleA) * jolt;
+    const cow = (k.cowT ?? 0) > 0 ? (Math.floor(time * 28) % 2 ? 0.5 : -0.5) : 0; // 鐘の音ですくんだ者は、その場で小刻みに震える
+    const jx = Math.cos(g.startleA) * jolt + cow, jy = Math.sin(g.startleA) * jolt;
     this.rememberCast(k, sp, !k.dead && !k.down, 1, jx, jy); // はっとして身を引く間も、影は足元から
     if (pass) return;
     this.drawSprite(sp, k.x + jx, k.y + jy, 0, flick, k.action === 'hurt');
@@ -5400,7 +5423,7 @@ export class Renderer {
       : personFigure(body, pose, { frame, step: viewStep(step, this.cam.angle), sag: !n.dead && n.hp < n.maxHp * 0.4, flick: pose === 'walk' ? undefined : Math.floor(time * 8) });
     this.rememberCast(n, sp, pose !== 'down');
     if (pass) return;
-    this.drawSprite(sp, n.x, n.y, 0, 1, n.action === 'hurt');
+    this.drawSprite(sp, n.x + ((n.cowT ?? 0) > 0 ? (Math.floor(time * 28 + n.id) % 2 ? 0.5 : -0.5) : 0), n.y, 0, 1, n.action === 'hurt'); // すくんだ騎士は小刻みに震える
     // 廃村から持ち帰る鉄（§26 I）：肩に担いだ、鈍い鉄色の包み。
     const lz = this.liftAt(n.x, n.y); // 包みと棒も、橋の上・水の中でスプライトと同じだけずらす
     if (!n.dead && n.haul?.phase === 2 && n.haul.got > 0) {
