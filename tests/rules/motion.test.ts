@@ -489,6 +489,7 @@ describe('狩りの姿', () => {
     const frames = new Set<number>();
     const arrows = new Set<object>();
     let shots = 0, stood = true;
+    const at: { x: number; y: number }[] = []; // 射た所（射た後に人に押されて少しずれても、音と矢はその所から出る）
     for (let i = 0; i < 30 * 6; i++) {
       const n0 = r.task?.n ?? 0;
       g.update(1 / 30, null);
@@ -497,6 +498,7 @@ describe('狩りの姿', () => {
       for (const f of g.fx) if (f.kind === 'arrow') arrows.add(f);
       if ((r.task.n ?? 0) > n0) {
         shots++;
+        at.push({ x: r.x, y: r.y });
         // 射た直後：獲物は逃げ出しても、狩人は放った姿のまま
         g.update(1 / 30, null);
         if (r.state !== 'work' || Motion.workFrameOf(r) !== 2) stood = false;
@@ -506,8 +508,9 @@ describe('狩りの姿', () => {
     }
     expect(shots).toBeGreaterThanOrEqual(2);
     expect([...frames].sort()).toEqual([0, 1, 2, 3]);
-    expect(g.sfx.filter((e) => e.name === 'bow' && e.x === r.x && e.y === r.y).length).toBe(shots);
-    expect([...arrows].filter((f) => (f as { x: number }).x === r.x).length).toBe(shots);
+    const shotAt = (x: unknown, y: unknown) => at.some((p) => p.x === x && p.y === y);
+    expect(g.sfx.filter((e) => e.name === 'bow' && shotAt(e.x, e.y)).length).toBe(shots);
+    expect([...arrows].filter((f) => shotAt((f as { x: number }).x, (f as { y: number }).y)).length).toBe(shots);
     expect(stood).toBe(true);
   });
 });

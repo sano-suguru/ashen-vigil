@@ -4,6 +4,7 @@
 import type { FallCause, TownKind } from './history';
 import type { SpecialId } from './specials';
 import type { SiteKind } from '../game/types';
+import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from './terrain';
 
 export type SourceCore = TownKind | 'chapel';
 
@@ -58,12 +59,33 @@ export function sourceTell(src: MiasmaSource): string {
 }
 
 /**
- * 特別な場所・歴史の場所は、真ん中に立つ目印そのものが穢れの元（設計書 §51・§59）。祭壇は置かない。
+ * 特別な場所・歴史の場所・墓所は、真ん中に立つ目印そのものが穢れの元（設計書 §51・§59）。祭壇は置かない。
+ * 墓所の目印は、土地で形の変わる納骨堂・霊廟。
  * 崩れた大橋は目印が川の上にあるので、鎮める所（sourceX/sourceY）だけ岸辺に置く。
  */
 export function markSource(s: { kind: SiteKind }): boolean {
-  return s.kind === 'special' || s.kind === 'knightgrave' || s.kind === 'origin';
+  return s.kind === 'special' || s.kind === 'knightgrave' || s.kind === 'origin' || s.kind === 'graveyard';
 }
+
+/** 墓所の形（土地による）。目印（landmark）のモデルの並びも、この順に特別な場所の目印の後に続く。 */
+export const GRAVE_FORMS = ['rows', 'grove', 'sunken', 'ossuary', 'charred'] as const;
+export type GraveForm = (typeof GRAVE_FORMS)[number];
+
+export function graveForm(b: Biome): GraveForm {
+  if (b === B_SWAMP) return 'sunken';
+  if (b === B_HIGH) return 'ossuary';
+  if (b === B_FOREST) return 'grove';
+  if (b === B_ASH || b === B_BATTLE) return 'charred';
+  return 'rows';
+}
+
+/** 墓所の名（「〇〇の墓所」の〇〇の後ろ）。 */
+export const GRAVE_NAMES: Record<GraveForm, string> = { rows: '墓所', grove: '森の墓地', sunken: '沈む墓所', ossuary: '岩の納骨堂', charred: '焼けた墓所' };
+
+/** 墓所の穢れの元の呼び名。墓所の死者の骨を納めた堂が穢れ、戸口から骨があふれている（§51）。 */
+const GRAVE_SOURCE_NAME: Record<GraveForm, string> = {
+  rows: '骨のあふれる霊廟', grove: '根に裂かれた霊廟', sunken: '沈みかけた霊廟', ossuary: '骨を吐く納骨堂', charred: '煤けた納骨堂',
+};
 
 /** 祭壇でなく穢れの元（町の目印・聖堂の跡・場所の目印）を持つ場所か。 */
 export function hasSourceThing(s: { kind: SiteKind; source?: MiasmaSource }): boolean {
@@ -87,6 +109,7 @@ const MARK_SOURCE_NAME: Record<SpecialId, string> = {
   inn: '沈んだ宿', beacon: '消えない狼煙', knightgrave: '騎士の石棺', origin: '黒い井戸',
 };
 
-export function markSourceName(special: SpecialId | undefined): string {
-  return special ? MARK_SOURCE_NAME[special] : '目印';
+export function markSourceName(s: { kind: SiteKind; special?: string; biome?: number }): string {
+  if (s.kind === 'graveyard') return GRAVE_SOURCE_NAME[graveForm((s.biome ?? B_FARM) as Biome)];
+  return s.special ? MARK_SOURCE_NAME[s.special as SpecialId] : '目印';
 }

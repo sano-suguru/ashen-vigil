@@ -295,8 +295,9 @@ describe('レビューで見つかった食い違い', () => {
     expect(r.role).toBeUndefined();
     expect(r.look.garb).toBeUndefined();
     teleport(g, g.home.x, g.home.y);
-    run(g, 20);
-    expect(r.task).not.toBeNull();
+    let worked = false; // 仕事は取っては置き直すことがあるので、終わりの一瞬でなく、その間に一度でも取ったかを見る
+    run(g, 20, { each: () => { if (r.task) worked = true; } });
+    expect(worked).toBe(true);
   });
 
   test('門前の流れ者は、家の区画（本門の内）の門で暮らす', () => {

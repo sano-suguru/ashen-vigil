@@ -280,6 +280,7 @@ describe('誓いを破る（§29）', () => {
   test('昼に離れるのは自由。夜に離れても被害がなければ誓いを破ったことにならない。集落にいた夜の被害も同じ', () => {
     const g = newGame();
     noRaids(g);
+    g.corpses.length = 0; // 始まりの亡骸が弔われずに起き上がると、夜襲がなくても集落に被害が出る
     const r = Hero.heroOf(g)!;
     awayNight(g, false);
     expect(Oath.distrusted(g, r)).toBe(false);
