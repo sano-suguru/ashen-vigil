@@ -1496,7 +1496,21 @@ export class Game {
       // 一つの項目で JSON.stringify の高速経路を外れても、大きな配列まで巻き込まない。
       // 各値の変換は同じタスクで終え、書き込みを待つ間に別の時点の状態が混ざるのを防ぐ。
       const parts = ['{'];
-      for (const [key, value] of Object.entries(this.save())) {
+      const save = this.save();
+      for (const [key, value] of Object.entries(save)) {
+        if (key === 'residents') {
+          // 人数に比例して大きな文字列を作ると、変換時と Worker への受け渡し時に負荷が集中する。
+          // 同じタスク内で小分けにし、外側の [] は全員分で一組だけ残す。
+          const batch = 128;
+          if (parts.length > 1) parts.push(',');
+          parts.push(JSON.stringify(key), ':[');
+          for (let i = 0; i < save.residents.length; i += batch) {
+            if (i) parts.push(',');
+            parts.push(JSON.stringify(save.residents.slice(i, i + batch)).slice(1, -1));
+          }
+          parts.push(']');
+          continue;
+        }
         const json = JSON.stringify(value);
         if (json === undefined) continue;
         if (parts.length > 1) parts.push(',');
@@ -1544,13 +1558,14 @@ function writeSave(data: string | { parts: string[]; key: number }): void {
 }
 
 function encodeBits(a: Uint8Array): string {
-  let s = '';
+  // 6 マスで ASCII 1 文字（48〜111）。1 文字ずつ連結せず、まとめて文字列にする。
+  const bytes = new Uint8Array(Math.ceil(a.length / 6));
   for (let i = 0; i < a.length; i += 6) {
     let v = 0;
     for (let j = 0; j < 6; j++) if (a[i + j]) v |= 1 << j;
-    s += String.fromCharCode(48 + v);
+    bytes[i / 6] = 48 + v;
   }
-  return s;
+  return new TextDecoder().decode(bytes);
 }
 function decodeBits(s: string, out: Uint8Array): void {
   for (let i = 0; i < s.length; i++) {

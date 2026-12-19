@@ -10,7 +10,7 @@ import { ringSegs, ringTier, wallLv, onRing as onRing_, rimPoint, rimR, reachR, 
 /** 屍者ごとに毎フレーム呼ぶのでローカル変数にコピーする（AGENTS.md）。 */
 const rimAt = rimAt_, insideRim = insideRim_;
 import { hallOf } from './settlement';
-import { openCell as openCell_, cellCenter as cellCenter_ } from '../world/nav';
+import { mayStandNear as mayStandNear_, openCell as openCell_, cellCenter as cellCenter_ } from '../world/nav';
 import { BUILDING_SCALE, WATCH_RETREAT, RAID_RANGE, CELL as CELL_, GRID_W as GRID_W_ } from './constants';
 import { N_FREE as N_FREE_ } from '../world/world';
 import { hits as hits_, W_FOOT as W_FOOT_, residentLevel as residentLevel_, bodyLevel as bodyLevel_, H_PERCH as H_PERCH_, TOP_AT as TOP_AT_, onTop } from './height';
@@ -25,7 +25,7 @@ export { onTop };
 const isGate_ = isGate;
 // 主人公の F の表示（登れる所を探す）が毎フレーム呼ぶ物も、ローカル変数にコピーする（AGENTS.md）。
 const CELL = CELL_, GRID_W = GRID_W_, N_FREE = N_FREE_, BUILDING_SCALE_ = BUILDING_SCALE;
-const dist = dist_, isStanding = isStanding_, onRing = onRing_, openCell = openCell_, cellCenter = cellCenter_;
+const mayStandNear = mayStandNear_, dist = dist_, isStanding = isStanding_, onRing = onRing_, openCell = openCell_, cellCenter = cellCenter_;
 const hits = hits_, W_FOOT = W_FOOT_, residentLevel = residentLevel_, bodyLevel = bodyLevel_, H_PERCH = H_PERCH_;
 
 /** 持ち場の数（見張りを含む）。輪の段ごと。 */
@@ -321,10 +321,12 @@ function stairPerch(g: Game, b: Building): Perch {
  * 丸太の柵と門には上がる所がない。
  */
 export function perchAt(g: Game, s: Settlement, x: number, y: number): Perch | null {
-  const S = BUILDING_SCALE_;
+  const S = BUILDING_SCALE_, range = 8;
   for (const b of towers(g, s)) {
+    // 近くの立てるマスへ寄せても届かない登り口では、足元が囲まれていないか調べずに済む。
+    if (!mayStandNear(g.world, b.doorX, b.doorY, x, y, range)) continue;
     const p = towerSpot(g, b);
-    if (dist(p.x, p.y, x, y) >= 8) continue;
+    if (dist(p.x, p.y, x, y) >= range) continue;
     // 梯子は戸口の側の縁。立つ所は台の真ん中より少し柵寄り（胸壁越しに外を見る）。
     const ix = b.doorX - b.x, iy = b.doorY - b.y, l = Math.hypot(ix, iy) || 1;
     const z = TOWER_Z * S, ux = ix / l, uy = iy / l;
@@ -338,13 +340,16 @@ export function perchAt(g: Game, s: Settlement, x: number, y: number): Perch | n
   }
   for (const b of g.bOf(s)) {
     if (!hasStair(b) || !isStanding(b)) continue;
-    const st = stairOf(b), f = standAt(g, st.foot.x, st.foot.y);
-    if (dist(f.x, f.y, x, y) < 8) return stairPerch(g, b);
+    const st = stairOf(b);
+    if (!mayStandNear(g.world, st.foot.x, st.foot.y, x, y, range)) continue;
+    const f = standAt(g, st.foot.x, st.foot.y);
+    if (dist(f.x, f.y, x, y) < range) return stairPerch(g, b);
   }
   // 踏み台：踏み段から上がり、柵の側に立つ（柵から胸より上が出る）。
   for (const b of steps(g, s)) {
+    if (!mayStandNear(g.world, b.doorX, b.doorY, x, y, range)) continue;
     const f = stepFoot(g, b);
-    if (dist(f.x, f.y, x, y) >= 8) continue;
+    if (dist(f.x, f.y, x, y) >= range) continue;
     const z = STEP_Z * S, nx = -Math.sin(b.rot), ny = Math.cos(b.rot);
     return {
       x: b.x - nx * 2, y: b.y - ny * 2, z, reach: STEP_REACH, aim: STEP_AIM, time: STEP_TIME, foot: { x: f.x, y: f.y, z: 0 },
