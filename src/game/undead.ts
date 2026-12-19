@@ -38,7 +38,7 @@ import { heroTorchLit as heroTorchLit_, poseOf as poseOf_, heroPose as heroPose_
 import { nightLen, dayLen } from './time';
 import { lightAt } from './light';
 import { HOLD as SEEN_HOLD, HERO_REACH as SEEN_HIT_R } from './notice';
-import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms, announceLord, riderPatrol, LORD_WAKE } from './expedition';
+import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms, announceLord, riderPatrol, tollerFrame, LORD_WAKE } from './expedition';
 import { FlowField } from '../world/nav';
 import { WORLD_W, WORLD_H, RAID_RANGE, RING_R, DETAIL_NEAR, GRID_W, GRID_H } from './constants';
 import { hurtNpc, chipNpc } from './npc';
@@ -165,6 +165,17 @@ export const RIDER = {
 export const WARDEN = {
   see: 260, wake: 130, front: 34, gap: 15, keep: 78, close: 30, shout: 0.8, hold: 2.6, advance: 2.4, surround: 3.2, ring: 15, far: 70,
   min: 4, max: 7, hp: 0.9, turn: 1.4, guard: 160, door: 1.1,
+};
+
+/**
+ * 鳴り続ける鐘（主の系統。設計書 §51）。hp・speed は体力と歩む速さの倍率、hear は起きる前に台の鐘がひとりでに鳴るのが聞こえる間、
+ * every はその鳴る間（秒）、wake は台にここまで寄ると綱を握った骸が鐘を背負って起き上がる間、toll は鳴らす前に背を反らす予兆、
+ * tollCd は鳴らす間、R は音の輪の半径、cow は輪の中ですくむ秒、wraiths・wraithMax は一度に呼び寄せる死霊の数と連れる数、
+ * stun は予兆の間に打たれて止められた時によろめく秒、near・bash・bashR・bashMul は寄った者を鐘で横に打つ間・予兆・届く間・倍率。
+ */
+export const TOLLER = {
+  hp: 1.3, speed: 0.55, hear: 420, every: 7, wake: 110, toll: 1.1, tollCd: 6, R: 95, cow: 1.3, wraiths: 2, wraithMax: 4,
+  stun: 1.4, near: 30, bash: 0.7, bashR: 34, bashMul: 1.1,
 };
 
 export const BEAST = { hopWarn: 0.5, hop: 0.45, hopLen: 30, crouch: 0.5, leap: 0.3, leapSpeed: 170, lunge: 46, bite: 14, back: 0.9, retreat: 0.5, regen: 4, healed: 0.9, dark: 0.12, far: 120, hunt: 260, crowd: 50 };
@@ -2413,6 +2424,71 @@ function riderBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
   u.moving = moveUndead(g, u, ((t.x - u.x) / d) * speed * dt, ((t.y - u.y) / d) * speed * dt);
 }
 
+/** 鐘を鳴らす：音の輪の中の者はすくみ、輪の縁に死霊が集まる。 */
+function tollerRing(g: Game, u: Undead): void {
+  g.play('great_bell', u.x, u.y, 1.3);
+  g.shake = Math.max(g.shake, 0.35);
+  u.rungT = 0.5;
+  const k = g.body, inRing = (x: number, y: number) => dist(u.x, u.y, x, y) < TOLLER.R;
+  // すくむと、していた動作（振り・回避・よろめき）はやめる（すくみが解けた後に残りが続かないように）。
+  // 回避で跳んでいる最中の者はすくまない（振りかぶりを見て輪の外へ跳ぶ対処を、鳴った瞬間に打ち消さない）。
+  if (preyBody(g, GROUND) && !k.down && k.invulnT <= 0 && k.action !== 'dodge' && inRing(k.x, k.y)) { k.cowT = TOLLER.cow; k.action = 'none'; k.actionT = 0; }
+  // NPC の騎士もすくむ（振りと回避をやめる）。
+  for (const n of g.npcs) if (!n.dead && !n.dodge && preyNpc(GROUND, n) && inRing(n.x, n.y)) { n.cowT = TOLLER.cow; n.action = 'none'; n.actionT = 0; }
+  // 死霊は輪の縁に集まる（連れる数まで）。
+  const alive = g.undead.filter((o) => o.kind === 'wraith' && o.leash === u.leash && o.deadT <= 0 && o.burnT <= 0).length;
+  for (let i = 0; i < Math.min(TOLLER.wraiths, TOLLER.wraithMax - alive); i++) {
+    const a = g.rng.range(0, Math.PI * 2), r = TOLLER.R * g.rng.range(0.75, 0.95);
+    const w = spawn(g, 'wraith', u.x + Math.cos(a) * r, u.y + Math.sin(a) * r, u.leash ?? -1);
+    w.leash = u.leash;
+    g.addFx({ kind: 'gas', x: w.x, y: w.y, z: 10, life: 0.8 });
+  }
+}
+
+/**
+ * 鳴り続ける鐘（設計書 §51）：綱を握ったまま死んだ者が、鐘を背負って起き上がった姿。重く、ゆっくり歩む。
+ * 背を反らして鐘を振りかぶる予兆の後、鳴らすと音の輪が広がり、中の者はすくんで動けず、死霊が集まる。振りかぶる間に打てば止められる。
+ * 寄った者は、鐘で横に打つ（盾で受けられる）。
+ */
+function tollerBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
+  u.anim += dt;
+  u.moving = false;
+  if (u.heaveCd) u.heaveCd = Math.max(0, u.heaveCd - dt);
+  if (u.rungT) u.rungT = Math.max(0, u.rungT - dt);
+  if (u.swingT) u.swingT = Math.max(0, u.swingT - dt);
+  // 振りかぶる：終わると鳴らす。
+  if ((u.heaveT ?? 0) > 0) {
+    u.heaveT! -= dt;
+    if (u.heaveT! <= 0) { u.heaveT = 0; u.heaveCd = TOLLER.tollCd; tollerRing(g, u); }
+    return;
+  }
+  // 鐘で横に打つ：予兆の後、前の扇の中を打つ。
+  if ((u.bashT ?? 0) > 0) {
+    u.bashT! -= dt;
+    if (u.bashT! <= 0) {
+      u.bashT = 0;
+      u.swingT = 0.45; // 打った姿を見せる間
+      g.play('bell_strike', u.x, u.y, 0.9);
+      g.addFx({ kind: 'sweep', x: u.x, y: u.y, z: 14, life: 0.3, angle: u.heading });
+      const dmg = USTATS.sourcelord.dmg * TOLLER.bashMul * (u.power ?? 1), k = g.body;
+      const inside = (x: number, y: number) => dist(u.x, u.y, x, y) < TOLLER.bashR && Math.abs(angleDiff(u.heading, Math.atan2(y - u.y, x - u.x))) < 1.4 && reaches(g, u, x, y);
+      if (preyBody(g, GROUND) && inside(k.x, k.y)) hurtBody(g, dmg, u.x, u.y, 1.6, u.kind);
+      for (const n of g.npcs) if (preyNpc(GROUND, n) && inside(n.x, n.y)) strikeNpc(g, u, n, dmg, 1.6);
+      for (const r of g.residents) if (r.alive && r.inside == null && preyResident(g, GROUND, r) && inside(r.x, r.y)) strikeResident(g, u, r, dmg, 1.6);
+    }
+    return;
+  }
+  // 獲物がいなければ、台のそばへ戻る（戻ると傷が癒える）。
+  if (guardBehaviour(g, u, dt, speed)) return;
+  const t = famishedPrey(g, u);
+  if (!t) return;
+  const d = dist(u.x, u.y, t.x, t.y);
+  faceTo(u, t.x - u.x, t.y - u.y);
+  if (!u.heaveCd && d < TOLLER.R * 0.9) { u.heaveT = TOLLER.toll; g.play('creak', u.x, u.y, 1.2); return; }
+  if (d < TOLLER.near) { if (u.cooldown <= 0) { u.bashT = TOLLER.bash; u.cooldown = 2; } return; }
+  u.moving = moveUndead(g, u, ((t.x - u.x) / d) * speed * dt, ((t.y - u.y) / d) * speed * dt);
+}
+
 /** 列の骸骨兵の、いまの持ち場（長の号令と獲物の所から求める）。 */
 function rankSpot(lord: Undead, slot: number, n: number, prey: { x: number; y: number } | null): { x: number; y: number; face: number } {
   const off = (slot - (n - 1) / 2) * WARDEN.gap;
@@ -2938,6 +3014,7 @@ export function update(g: Game, dt: number): void {
     if (u.staggerT > 0 && u.pin) unpin(g, u);
     if (u.staggerT > 0 && u.form === 'rider' && (u.dashT || u.rearT || u.stompT)) u.dashT = u.rearT = u.stompT = 0; // よろめいた騎手は突進と踏みつけをやめる
     if (u.staggerT > 0 && u.shoutT) u.shoutT = 0; // よろめいた守りの長は角笛をやめる
+    if (u.staggerT > 0 && (u.bashT || u.heaveT)) { u.bashT = 0; if (u.heaveT) { u.heaveT = 0; u.heaveCd = Math.max(u.heaveCd ?? 0, TOLLER.tollCd * 0.5); } } // よろめいた鐘は横打ちも鳴らすのもやめる
     if (u.staggerT > 0) {
       if (u.emerge) {
         // 這い出しは、打たれてよろめいても止まらず戻らずに進む（よろめきで止まる・戻ると、土の中へ沈み直して見える）。
@@ -3027,6 +3104,7 @@ export function update(g: Game, dt: number): void {
     if (u.form === 'famished') { famishedBehaviour(g, u, dt, speed); continue; }
     if (u.form === 'plague') { plagueBehaviour(g, u, dt, speed); continue; }
     if (u.form === 'rider') { riderBehaviour(g, u, dt, speed); continue; }
+    if (u.form === 'toller') { tollerBehaviour(g, u, dt, speed); continue; }
     if (u.form === 'warden' && wardenBehaviour(g, u, dt, speed)) continue;
     if (u.rank && rankBehaviour(g, u, dt, speed)) continue;
     if (u.leash != null || u.anchor) {
@@ -3209,6 +3287,7 @@ function homeOf(g: Game, u: Undead): { hx: number; hy: number; R: number; lord: 
   const lord = u.kind === 'sourcelord';
   if (!lord) return { hx: s.x, hy: s.y, R: leashRadius(s), lord };
   if (u.form === 'rider') return { hx: s.x, hy: s.y, R: s.r + 40, lord }; // 騎手は町の通りじゅうを駆ける
+  if (u.form === 'toller') { const fr = tollerFrame(g, s); return { hx: fr.x, hy: fr.y, R: TOLLER.wake + 90, lord }; } // 鐘は台を持ち場にし、台へ寄って起こした者をどの側からでも狙う
   if (u.form === 'warden' && u.post) return { hx: u.post.x, hy: u.post.y, R: s.r + 60, lord }; // 守りの長は町の中で列を動かす。戻る所は列の持ち場
   const f = hasSourceThing(s) ? g.world.sourceFront(s) : { x: s.sourceX, y: s.sourceY }; // 穢れの元は大きく、その上には立てない
   return { hx: f.x, hy: f.y, R: 150, lord };
@@ -3617,6 +3696,8 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
   if (DEV && g.onCapture) captureHit(g, u, dmg);
   u.hp -= dmg;
   u.hurtT = 0.2;
+  // 鐘を振りかぶる間に打たれると、鳴らせずによろめく（設計書 §51）。
+  if (u.form === 'toller' && (u.heaveT ?? 0) > 0) { u.heaveT = 0; u.heaveCd = TOLLER.tollCd * 0.5; u.staggerT = Math.max(u.staggerT, TOLLER.stun); g.play('wall_hit', u.x, u.y, 1); }
   // 打たれた敵は居場所が知れる（主人公の目に届く所なら。設計書 §10）。
   if (Math.hypot(u.x - g.body.x, u.y - g.body.y) < SEEN_HIT_R) g.foeSeen.set(u.id, SEEN_HOLD);
   if ((u.kind === 'zombie' || u.kind === 'hanged') && !u.rally) u.winding = false; // 屍者は怯む（旗のそばで勢いづいていれば怯まない）

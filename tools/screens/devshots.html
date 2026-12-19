@@ -445,6 +445,25 @@ if (view === 'stack') {
   [[0, '前'], [2, '斜め前'], [4, '横'], [6, '斜め後ろ'], [8, '後ろ']].forEach(([st, n], i) => { put(F.wardenFigure(st, 'walk', 0), 380 + i * 290, 560, k1); text(n, 350 + i * 290, 585, DIM); });
   const poses = [['guard', 0, '立ち尽くす'], ['horn', 0, '角笛を当てる'], ['horn', 1, '吹く'], ['attack', 0, '振りかぶる'], ['attack', 1, '振り下ろす'], ['stagger', 0, 'よろめく'], ['down', 0, '倒れ']];
   poses.forEach(([p, f, n], i) => { put(F.wardenFigure(2, p, f), 130 + i * 240, 1100, 2.2); text(n, 90 + i * 240, 1125, DIM); });
+} else if (view === 'toller-look') {
+  // 鳴り続ける鐘の見た目を詰める時の大写し：騎士と並べた大きさと向き、姿。
+  size(1800, 1200);
+  text('鳴り続ける鐘：向き（前・斜め前・横・斜め後ろ・後ろ）と、姿', 24, 18, GOLD, 2);
+  const put = (sp, x, y, k) => sp.tile.draw(ctx, x - sp.ax * k, y - sp.ay * k, sp.tile.width * k, sp.tile.height * k);
+  const k1 = 3.0;
+  put(knightSprite('shield', 0, 'idle', 0), 70, 560, k1);
+  [[0, '前'], [2, '斜め前'], [4, '横'], [6, '斜め後ろ'], [8, '後ろ']].forEach(([st, n], i) => { put(F.tollerFigure(st, 'walk', 0), 330 + i * 300, 560, k1); text(n, 300 + i * 300, 585, DIM); });
+  // 歩く 8 枚（脚運び）を上の段の右に小さく並べる。
+  for (let i = 0; i < 8; i++) { put(F.tollerFigure(4, 'walk', i), 130 + i * 205, 820, 1.4); text(`歩き${i}`, 100 + i * 205, 845, DIM); }
+  const poses = [['guard', 0, 'かがむ'], ['heave', 0, '振りかぶる'], ['heave', 1, '鳴らす'], ['attack', 0, '振る'], ['attack', 1, '打つ'], ['stagger', 0, 'よろめく'], ['down', 0, '倒れ']];
+  poses.forEach(([p, f, n], i) => { put(F.tollerFigure(4, p, f), 130 + i * 240, 1100, 2.0); text(n, 90 + i * 240, 1125, DIM); });
+} else if (view === 'toller-walk') {
+  // 鳴り続ける鐘の脚運びを動画にする時の一枚（?f= の歩きの絵を、斜め前と横から大きく）。
+  size(900, 520);
+  const put = (sp, x, y, k) => sp.tile.draw(ctx, x - sp.ax * k, y - sp.ay * k, sp.tile.width * k, sp.tile.height * k);
+  const f = Number(new URLSearchParams(location.search).get('f') ?? 0);
+  put(F.tollerFigure(2, 'walk', f), 230, 480, 5);
+  put(F.tollerFigure(4, 'walk', f), 680, 480, 5);
 } else if (view === 'map') {
   const seeds = [20241, 777, 4242];
   const k = 760 / WORLD_W, mh = WORLD_H * k;

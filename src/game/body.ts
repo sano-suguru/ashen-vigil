@@ -161,6 +161,8 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   const blockNow = !!input?.block, pressed = (blockNow && !k.blockIn) || !!input?.blockTap;
   k.blockIn = blockNow;
   if (k.comboGapT) k.comboGapT = Math.max(0, k.comboGapT - dt);
+  // すくむ残りは、倒れ伏した・建物の中にいる間も減る（起こされた後や外へ出た後に、輪もないのにすくまない）。
+  if (k.cowT) k.cowT = k.down || k.dead ? 0 : Math.max(0, k.cowT - dt);
   if (k.parryCd) k.parryCd = Math.max(0, k.parryCd - dt);
   // 振りが当たった後の戻りの間は、保持した構えを減らさない（当たりの止まりの間・戻りの間に押した構えは、振り終えた時に弾ける）。
   if (k.parryBuf && !(k.action === 'attack' && k.actionT >= BODY.attackHit)) k.parryBuf = Math.max(0, k.parryBuf - dt);
@@ -180,6 +182,13 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   else k.stamina = Math.min(k.maxStamina, k.stamina + BODY.regen * (gearDef(k, 'armor').regen ?? 1) * (gearDef(k, 'shield').regen ?? 1) * (k.blocking ? STAMINA.guard : 1) * dt);
 
   const inp: BodyInput = input ?? { mx: 0, my: 0, aimX: k.x + Math.cos(k.facing), aimY: k.y + Math.sin(k.facing), attack: false, block: false, dodge: false, swap: false, cancelDraw: true }; // 手を離さずに休む・時が流れるなら、引いた弓は放たない
+
+  // 鳴り続ける鐘の音の輪の中で、すくんで動けない（構えも回避もできない。設計書 §51）。
+  if ((k.cowT ?? 0) > 0) {
+    k.blocking = false; k.parryT = 0; k.moving = false;
+    if (k.action === 'hurt' || k.action === 'stagger') k.action = 'none'; // すくむ間に受けたのけぞりは、すくみの中で終える（解けた後に残さない）
+    return;
+  }
 
   // 飢えの獣に押し倒されている間は、歩けず振れない。回避を押せば、スタミナを大きく使って蹴りとばす（足りなければ押さえられたまま。設計書 §51）。
   if (k.pinned) {
