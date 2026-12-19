@@ -459,7 +459,7 @@ export class Renderer {
   private gritRung = new Map<number, number>();
   /** 頭上の棒の、減った直後の分として残している長さ・前の値・最後に減った時・前に見た時（barGhost）。 */
   private readonly ghosts = new Map<string, { v: number; f: number; hit: number; last: number }>();
-  /** このフレームに描いた頭上の棒の四角（x, y, w, h を続けて）。「話す」の札を棒に重ねないように使う。 */
+  /** このフレームに描いた頭上の棒・見守る印・名札の四角（x, y, w, h を続けて）。「話す」の札を重ねないように使う。 */
   private readonly barRects: number[] = [];
   /** sinceLast で、key ごとに前に呼んだ時の liveT。 */
   private readonly lastSeen = new Map<string, number>();
@@ -3860,6 +3860,8 @@ export class Renderer {
     ctx.font = this.pixelFont(true);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
+    const tw = Math.ceil(ctx.measureText(text).width);
+    this.barRects.push(Math.round(s.x - tw / 2), Math.round(s.y) - 8 * this.up, tw + this.up, 9 * this.up); // 「話す」の札を重ねない
     ctx.fillStyle = '#050405';
     ctx.fillText(text, Math.round(s.x) + this.up, Math.round(s.y) + this.up);
     ctx.fillStyle = color;
@@ -4897,9 +4899,11 @@ export class Renderer {
     this.drawSprite(rsp, r.x, r.y, 0, 1, r.hurtT > 0);
     // 倒れ伏した者（§45）：体力バーの代わりに、起こされている間の手当ての進みを金色で。近くでは名を出す（誰が倒れているか）。
     if (r.down) {
+      // 手当ての棒を出す間は、上の印と名札を棒の高さ（UI の格子を世界の高さに直した分）だけ上げる。
+      const lift = r.down.raise > 0 ? (BAR_H * this.up) / this.cam.zoom + 1 : 0;
       if (r.down.raise > 0) { const s0 = this.cam.toScreen(r.x, r.y, 10); this.bar(s0.x, s0.y, 12 * this.cam.zoom, r.down.raise, LIFE_BG, '#e0c070'); }
-      if (Math.hypot(g.body.x - r.x, g.body.y - r.y) < 120) { const name = r.name; this.deferred.push(() => this.labelAt(r.x, r.y, 14, `倒れた${name}`, '#e0a890')); }
-      if (ex.tracked === r.id && !this.photo) this.trackMark(r.x, r.y, 12); // 追っている人の印は、倒れていても出す
+      if (Math.hypot(g.body.x - r.x, g.body.y - r.y) < 120) { const name = r.name; this.deferred.push(() => this.labelAt(r.x, r.y, 14 + lift, `倒れた${name}`, '#e0a890')); }
+      if (ex.tracked === r.id && !this.photo) this.trackMark(r.x, r.y, 12 + lift); // 追っている人の印は、倒れていても出す
       return;
     }
     this.drawOverhead(r, ex, r.x, r.y, this.liftAt(r.x, r.y));
@@ -4933,6 +4937,7 @@ export class Renderer {
     // 頭上の棒と同じく UI の格子で描く：暗い縁取りの下向きの三角（幅 11・9・7・5・3・1）と、上の段の明るい照り。
     this.deferred.push(() => {
       const ctx = this.overlay, u = this.up, cx = Math.round(s.x / u), top = Math.round(s.y / u) - 8;
+      this.barRects.push((cx - 6) * u, top * u, 13 * u, 8 * u); // 「話す」の札を重ねない
       ctx.fillStyle = '#09080a';
       for (let k = 0; k < 8; k++) { const h = 6 - Math.max(0, k - 1); ctx.fillRect((cx - h) * u, (top + k) * u, (2 * h + 1) * u, u); }
       for (let k = 0; k < 6; k++) { const h = 5 - k; ctx.fillStyle = k ? '#c8a860' : '#ecd28c'; ctx.fillRect((cx - h) * u, (top + 1 + k) * u, (2 * h + 1) * u, u); }
@@ -5282,23 +5287,23 @@ export class Renderer {
     const top = lz - sink + spriteTop(sp) * scale + 3;
     // 名札と体力・構えのバーは、気づいている敵にだけ出す（棒で居場所が透けないように。設計書 §10）。
     const seen = !this.game || Notice.known(this.game, u);
-    // 起き上がった住民と屍騎士の名札（設計書 §19）。
+    // 体力と構えの棒（構えは主・守りの長・骸骨兵・屍騎士・空の鎧）。棒は下の縁を頭の上に置いて上へ伸ばし、
+    // 二本出す時は構えの棒を体力の棒の高さ（BAR_H）だけ上に重ねる。出さない間も減った分を覚えておく（barGhost）。
+    const showHp = !dead && seen && u.hp < u.maxHp;
+    const guardW = u.boss || u.form === 'warden' ? 22 : u.kind === 'skeleton' || u.kind === 'deadknight' || u.kind === 'armor' ? 10 : 0;
+    const showGuard = !dead && seen && guardW > 0 && u.maxGuard > 0 && u.guard < u.maxGuard;
+    const barTop = this.cam.toScreen(u.x, u.y, top);
+    if (showHp) this.bar(barTop.x, barTop.y, (u.kind === 'sourcelord' || u.kind === 'cart' || u.kind === 'bell' || u.kind === 'tree' ? 22 : 10) * this.cam.zoom, u.hp / u.maxHp, '#3a3633', '#8a8f80', `u${u.id}`);
+    else if (!dead) this.barGhost(`u${u.id}`, u.hp / u.maxHp);
+    if (showGuard) this.bar(barTop.x, barTop.y - (showHp ? BAR_H * this.up : 0), guardW * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040', `g${u.id}`);
+    else if (!dead && u.maxGuard > 0) this.barGhost(`g${u.id}`, u.guard / u.maxGuard);
+    // 起き上がった住民と屍騎士の名札（設計書 §19）。出した棒の上に置く（棒の高さは UI の格子なので、寄せ具合で割って世界の高さに直す）。
     if (!dead && seen && this.game && (rr || u.kind === 'deadknight') && Math.hypot(this.game.body.x - u.x, this.game.body.y - u.y) < 200) {
       const mk = this.game.world.history.knights.find((k) => k.fate === 'missing');
       const text = rr ? Funeral.risenName(this.game, rr.id)! : `屍騎士${mk?.name ?? ''}`;
-      // 名札は重ねた二本の棒の上に出す（棒の高さは UI の格子なので、寄せ具合で割って世界の高さに直す）。
-      this.deferred.push(() => this.labelAt(u.x, u.y, top + 2 + ((2 * BAR_H + 2) * this.up) / this.cam.zoom, text, '#b8c890'));
+      const bars = (showHp ? 1 : 0) + (showGuard ? 1 : 0);
+      this.deferred.push(() => this.labelAt(u.x, u.y, top + 3 + (bars ? ((bars * BAR_H + 2) * this.up) / this.cam.zoom : 0), text, '#b8c890'));
     }
-    // 棒は下の縁を頭の上に置いて上へ伸ばす。構えの棒は体力の棒のすぐ上に、棒の高さ（BAR_H）だけ上げて重ねる。
-    const barTop = this.cam.toScreen(u.x, u.y, top), above = barTop.y - BAR_H * this.up;
-    if (!dead && seen && (u.boss || u.form === 'warden') && u.maxGuard > 0 && u.guard < u.maxGuard) { // 守りの長は掲げた扉の構え
-      this.bar(barTop.x, above, 22 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040', `g${u.id}`);
-    } else if (!dead && (u.kind === 'skeleton' || u.kind === 'deadknight' || u.kind === 'armor') && u.guard < u.maxGuard && seen) {
-      this.bar(barTop.x, above, 10 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040', `g${u.id}`);
-    } else if (!dead && u.maxGuard > 0) this.barGhost(`g${u.id}`, u.guard / u.maxGuard); // 棒を出さない間も覚えておく
-    if (!dead && seen && u.hp < u.maxHp) {
-      this.bar(barTop.x, barTop.y, (u.kind === 'sourcelord' || u.kind === 'cart' || u.kind === 'bell' || u.kind === 'tree' ? 22 : 10) * this.cam.zoom, u.hp / u.maxHp, '#3a3633', '#8a8f80', `u${u.id}`);
-    } else if (!dead) this.barGhost(`u${u.id}`, u.hp / u.maxHp);
   }
 
   private drawBody(g: Game, time: number, pass?: FigurePass): void {
@@ -5589,10 +5594,11 @@ export class Renderer {
   private barGhost(key: string, f: number): number {
     const now = this.liveT, g = this.ghosts.get(key);
     // 前に見てから間が空いた（画面の外にいた・別の世界の同じ番号）なら、覚えていた長さは使わない。
-    if (!g || f >= g.v || now - g.last > 0.5) {
+    if (g && (f >= g.v || now - g.last > 0.5)) { g.v = g.f = f; g.hit = g.last = now; return f; }
+    if (!g) {
+      // 消えた者・画面の外の者の分をためこまない（新しく覚える時に、しばらく見ていない物から捨てる）。
+      if (this.ghosts.size >= 400) for (const [k, o] of this.ghosts) if (now - o.last > 0.5) this.ghosts.delete(k);
       this.ghosts.set(key, { v: f, f, hit: now, last: now });
-      // 消えた者・画面の外の者の分をためこまない（しばらく見ていない物から捨てる）。
-      if (this.ghosts.size > 400) for (const [k, o] of this.ghosts) if (now - o.last > 0.5) this.ghosts.delete(k);
       return f;
     }
     if (f < g.f) g.hit = now; // また減ったら、待ち直す
@@ -6241,7 +6247,7 @@ export class Renderer {
     const key = 14 * u;
     const w = tw + key + 12 * u, h = 20 * u;
     const bx = Math.round(s.x - w / 2);
-    // 頭上の棒に重なるなら、棒の上へ上げる（札が棒を隠さないように）。
+    // 頭上の棒・見守る印・名札に重なるなら、その上へ上げる（札がそれらを隠さないように）。
     let by = Math.round(s.y - h);
     const R = this.barRects;
     for (let moved = true, n = 0; moved && n < 4; n++) {
