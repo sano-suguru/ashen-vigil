@@ -926,6 +926,7 @@ export class Renderer {
     this.collect(g, view, list, ex);
     this.collectBridges(list);
     if (!sc) this.collectMoths(g, list, ex.time);
+    if (!sc) this.collectGas(g, list, ex.time);
     if (!sc && !g.flowing?.between) this.collectBirds(g, view, list);
     list.sort((a, b) => a.key - b.key);
     pm('集める・並べる');
@@ -1682,7 +1683,6 @@ export class Renderer {
       }
     }
     this.motes.length = n;
-    this.splatGas(g, time, smokeK);
     this.smoke.draw(ctx, e, esc);
   }
 
@@ -1949,47 +1949,81 @@ export class Renderer {
   }
 
   /**
-   * 膨れ屍の瘴気の靄（§28）：地面すれすれを這う、病んだ黄緑の厚い靄。ほかの煙と同じグリッドに足し込む（smoke.ts）ので、点の粗さでまとまる。
-   * 塊ごとに、広がりの中をゆっくり這い回り、膨らんだり縮んだりする（一つ所で止まった丸が並ぶと、地面の染みと同じく板に見える）。
-   * 広がりの縁は地面の染み（drawPalls）で示すので、靄は縁の少し内側までにする。
+   * 膨れ屍の瘴気の靄（§28）：地面すれすれに盛り上がる、病んだ黄緑の塊の群れ。
+   * 塊は一つずつ、地面に置いた点の奥行きで人物や木と並べて描く。まとめて最後に重ねると、手前に立つ人まで靄に覆われ、
+   * 中に立つ人の足元も沈まないので、厚みが出ない。塊は上の縁が丸く盛り上がった形にし、上を明るく、下と地面際を暗くする。
+   * 塊は広がりの中をゆっくり這い回って膨らみ縮み、ときどき筋がほどけて立ちのぼる。広がりの縁は地面の染み（drawPalls）で示す。
    */
-  private splatGas(g: Game, time: number, smokeK: number): void {
+  private collectGas(g: Game, list: Drawable[], time: number): void {
     const cam = this.cam, z = cam.zoom, dk = this.frameDk;
     const e = this.post.emission, esc = this.layerW / this.canvas.width;
+    // 夜は灯りの計算でも暗くなるので、ここでは少しだけ沈める（ほかの煙と同じ）。
+    const shade = 1 - dk * 0.15;
     for (const f of g.fx) {
       if (f.kind !== 'gas') continue;
-      const p = f.t / f.life, rx = GAS.r * gasSpread(p) * 0.8 * z, ry = rx * 0.55;
+      const p = f.t / f.life, R = GAS.r * gasSpread(p) * 0.8;
       // 立ちのぼってすぐが濃く、終わりに向けて薄れる。
       const k = Math.min(1, p * 8) * (1 - p * p);
       if (k <= 0) continue;
-      const s = cam.toScreen(f.x, f.y, 2);
-      const n = 9;
-      for (let i = 0; i < n; i++) {
+      const puff = (wx: number, wy: number, lift: number, rad: number, d: number, seed: number) => {
+        list.push({ key: cam.flatY(wx, wy), draw: () => this.drawGasPuff(wx, wy, lift, rad, d, seed, shade, time) });
+        // 夜は塊そのものも淡く光らせる（灯りの計算で沈み、縁の光だけが浮いて見える）。
+        if (dk > 0.05) {
+          const s = cam.toScreen(wx, wy, lift + rad * 0.3);
+          e.halo(s.x * esc, s.y * esc, rad * z * esc, [150, 196, 90], 0.16 * d * dk, [0, 0, 0], 0.06 * d * dk);
+        }
+      };
+      for (let i = 0; i < 12; i++) {
         const ha = fxHash(f, 140 + i), hr = fxHash(f, 160 + i), hs = fxHash(f, 180 + i);
         // 塊ごとに違う速さで、広がりの中を回るように這う。
         const a = ha * Math.PI * 2 + time * (0.15 + hs * 0.2) * (i % 2 ? 1 : -1);
         const r = 0.15 + Math.sqrt(hr) * 0.65;
-        const breathe = 1 + Math.sin(time * (0.8 + hs) + i * 1.7) * 0.18;
-        const x = s.x + Math.cos(a) * rx * r, y = s.y + Math.sin(a) * ry * r;
-        const rad = (0.38 + hs * 0.22) * rx * breathe;
-        // 真ん中の塊は濃く黄ばみ、外の塊は薄く緑がかる。
-        const c = smokeK * (1.05 - r * 0.2);
-        const d = (0.9 - r * 0.45) * k;
-        this.smoke.splat(x - rad * 0.4, y, rad * 0.8, d, 140 * c, 152 * c, 90 * c);
-        this.smoke.splat(x + rad * 0.4, y, rad * 0.8, d, 124 * c, 142 * c, 84 * c);
-        // 夜は靄そのものも淡く光らせる（灯りの計算で沈み、縁の光だけが浮いて見える）。
-        if (dk > 0.05) e.halo(x * esc, y * esc, rad * esc, [150, 196, 90], 0.16 * d * dk, [0, 0, 0], 0.06 * d * dk);
+        const breathe = 1 + Math.sin(time * (0.8 + hs) + i * 1.7) * 0.15;
+        // 真ん中の塊ほど大きく濃い（縁へ向かって低く薄くなる）。
+        puff(f.x + Math.cos(a) * R * r, f.y + Math.sin(a) * R * r, 0, R * (0.4 - r * 0.15 + hs * 0.12) * breathe, (0.95 - r * 0.4) * k, i);
       }
-      // 立ちのぼる筋：塊から離れて上り、ほどけて消える。地面に張りついた靄だけだと、厚みのない染みに見える。
-      const g0 = cam.toScreen(f.x, f.y, 0);
-      for (let i = 0; i < 6; i++) {
+      // 立ちのぼる筋：塊から離れて上り、ほどけて消える。
+      for (let i = 0; i < 5; i++) {
         const ha = fxHash(f, 200 + i), hr = fxHash(f, 220 + i), hs = fxHash(f, 240 + i);
         const q = (time * (0.12 + hs * 0.1) + ha) % 1;
-        const a = ha * Math.PI * 2, r = Math.sqrt(hr) * 0.7;
-        const x = g0.x + Math.cos(a) * rx * r + Math.sin(time * 0.7 + i) * 3 * z;
-        const y = g0.y + Math.sin(a) * ry * r - q * 22 * z;
-        const c = smokeK * 1.05;
-        this.smoke.splat(x, y, (6 + q * 10) * z, 0.55 * k * Math.sin(q * Math.PI), 140 * c, 154 * c, 96 * c);
+        const a = ha * Math.PI * 2, r = Math.sqrt(hr) * 0.6;
+        puff(f.x + Math.cos(a) * R * r, f.y + Math.sin(a) * R * r, 4 + q * 20, (4 + q * 5), 0.6 * k * Math.sin(q * Math.PI), 20 + i);
+      }
+    }
+  }
+
+  /**
+   * 瘴気の塊を一つ、ほかの煙と同じ粗さの点で描く（smoke.ts と同じく世界の原点に合わせたグリッドなので、カメラが動いても点が泳がない）。
+   * (wx, wy) は地面の点、lift は持ち上げる高さ、rad は塊の半径（世界の長さ）。濃さは 4 段に分け、段の間は市松でまぜる。
+   */
+  private drawGasPuff(wx: number, wy: number, lift: number, rad: number, d: number, seed: number, shade: number, time: number): void {
+    if (d <= 0.01) return;
+    const ctx = this.ctx, cam = this.cam, z = cam.zoom;
+    const q = Math.max(2, Math.round(z * 1.25));
+    const o = cam.toScreen(0, 0), ox = ((o.x % q) + q) % q - q, oy = ((o.y % q) + q) % q - q;
+    const s = cam.toScreen(wx, wy, lift);
+    // 塊は横に広い丸屋根の形：中心を地面より上に置き、上は高く、下は平たく（地面に座っているように）。
+    const w = rad * z, up = rad * 1.05 * z, down = rad * 0.3 * z, cy = s.y - down;
+    const i0 = Math.floor((s.x - w - ox) / q), i1 = Math.floor((s.x + w - ox) / q);
+    const j0 = Math.floor((cy - up * 1.2 - oy) / q), j1 = Math.floor((s.y - oy) / q);
+    for (let j = j0; j <= j1; j++) {
+      const py = oy + (j + 0.5) * q, dy = py - cy;
+      for (let i = i0; i <= i1; i++) {
+        const px = ox + (i + 0.5) * q, dx = (px - s.x) / w;
+        // 上の縁は丸い起伏（いくつかの小さな丸が盛り上がったように）にし、ゆっくりうねらせる。
+        const bump = dy < 0 ? 1 + 0.16 * Math.sin(dx * 7 + seed * 2.3 + time * 0.6) + 0.08 * Math.sin(dx * 13 + seed) : 1;
+        const ey = dy < 0 ? dy / up : dy / down;
+        const t = (dx * dx + ey * ey) / (bump * bump);
+        if (t >= 1) continue;
+        // 濃さ：芯ほど濃く、縁は薄い。
+        const a = 1 - Math.exp(-d * 2.2 * (1 - t));
+        const bayer = ((i & 1) * 2 + (j & 1) * 3) % 4 / 4 + 0.125;
+        const lv = Math.floor(a * 4 + bayer) / 4;
+        if (lv <= 0) continue;
+        // 陰影：上ほど明るく黄ばみ、下と地面際は暗く沈む。
+        const v = Math.min(1, Math.max(0, (py - (cy - up)) / (up + down)));
+        const c = shade * (1.18 - v * 0.55);
+        ctx.dot(Math.round(ox) + i * q, Math.round(oy) + j * q, q, 136 * c + (1 - v) * 14, 150 * c + (1 - v) * 10, 86 * c, Math.min(1, lv) * 0.85 * 255);
       }
     }
   }
