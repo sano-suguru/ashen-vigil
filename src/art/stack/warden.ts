@@ -5,7 +5,7 @@
 //   体は人より長い腕の大きな骨で、鎧はほとんど剥がれ落ち、肩当てと胸甲の破片、緩くぶら下がる脛当てだけが残る。むき出しの肋の奥に
 //   穢れの赤い光が灯る。兜は左半分が割れ落ちて頭蓋がのぞき、頂に千切れた赤い飾り毛。
 //   右手に長柄斧（門の衛兵の長の得物）。号令は、斧を地に突き立てて、右手で胸の角笛を口へ当てて吹く。
-// 姿：歩き 4・攻撃 3（扉を脇へ開いて振りかぶる・振り下ろす・振り抜く）・構え 1（扉を構えて立ち尽くす）・角笛 2（口へ当てる・吹く）・
+// 姿：歩き 4・攻撃 4（扉を脇へ開いて振りかぶる・振り下ろす・振り抜く・3 は振りかぶる前の構え）・構え 1（扉を構えて立ち尽くす）・角笛 2（口へ当てる・吹く）・
 //   よろめき 2・倒れ 1（崩れた骨の上に、扉が伏せて落ちる）。
 import { Model, Part, ramp, hsh, pitch, add, lerp3, type Mat, type V3 } from './kit';
 
@@ -32,7 +32,7 @@ const CORE = 17;
 MATS[CORE] = { r: ramp(0x9a2a1c), flat: 0x9a2a1c, glow: true }; // むき出しの肋の奥に灯る穢れの赤
 
 export type WdPose = 'walk' | 'attack' | 'guard' | 'horn' | 'stagger' | 'down';
-export const WD_POSES: [WdPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['horn', 2], ['stagger', 2], ['down', 1]];
+export const WD_POSES: [WdPose, number][] = [['walk', 4], ['attack', 4], ['guard', 1], ['horn', 2], ['stagger', 2], ['down', 1]];
 
 /** 姿のリグ。右手は斧の握り（pole は握りから斧頭への向き）、左手は扉を掲げる閂の腕の先。horn は角笛を口へ当てている（斧は地に突き立てる）。 */
 interface Rig {
@@ -57,6 +57,8 @@ function rigOf(pose: WdPose, f: number): Rig {
     }
     case 'guard': return { ...base, stride: [0.8, -0.8], tilt: 0.02, handR: [-6.6, 2.2, 16], pole: norm([0, 0.06, 1]), handL: [6, 2.6, 14] };
     case 'attack':
+      // 3 は振りかぶる前の構え：扉を前へ突き出して身を隠し、腰を落として長柄斧を右の腰へ引き、斧頭を後ろ下へ流す。
+      if (f === 3) return { ...base, tilt: 0.1, crouch: 1.0, stride: [2.4, -2.4], handR: [-6.8, -3.2, 20], pole: norm([-0.2, -0.8, 0.56]), handL: [4.2, 5.4, 21] };
       if (f === 0) return { ...base, tilt: -0.1, stride: [1, -1.5], handR: [-4.2, -0.6, 27.5], pole: norm([0.1, -0.55, 0.83]), handL: [4.6, 3.2, 20] };
       if (f === 1) return { ...base, tilt: 0.26, crouch: 1.2, stride: [3.2, -2.2], handR: [-2.6, 8.6, 16.5], pole: norm([0.05, 0.86, -0.5]), handL: [3.6, 6.4, 16] };
       return { ...base, tilt: 0.32, crouch: 1.6, stride: [3.2, -2.4], handR: [-2.6, 8.2, 11], pole: norm([0.05, 0.45, -0.89]), handL: [3.6, 6, 13] };

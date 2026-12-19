@@ -2340,6 +2340,7 @@ function riderBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
   const s = g.world.sites[u.leash!];
   u.anim += dt;
   u.moving = false;
+  if (u.stompHitT) u.stompHitT = Math.max(0, u.stompHitT - dt);
   // 起きる前：通りを巡る。蹄の音が鳴り、通りの先に獲物が見えるか、すぐそばまで来られるか、打たれると起きる。
   if (u.patrol != null) {
     const path = s ? riderPatrol(g, s) : [];
@@ -2404,6 +2405,7 @@ function riderBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
     u.stompT! -= dt;
     if (u.stompT! <= 0) {
       u.stompT = 0;
+      u.stompHitT = 0.35;
       g.play('wall_hit', u.x, u.y, 0.8);
       g.addFx({ kind: 'dust', x: u.x + Math.cos(u.heading) * 14, y: u.y + Math.sin(u.heading) * 14, z: 2, life: 0.6 });
       const dmg = USTATS.sourcelord.dmg * RIDER.stompMul * (u.power ?? 1);
