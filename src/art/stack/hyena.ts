@@ -8,7 +8,10 @@
 //   アンデッドの印：白く濁って光る目、腰の上で皮が破れて突き出た背骨、脇腹の裂け目から突き出た肋、むき出しの歯茎。
 //   食べる前は、腹が背の方へ巻き上がるほど痩せ、肋が浮き、腰骨と背骨が突き出た飢えた体。口は耳の下まで裂ける。
 //   骸を喰うたびに、痩せた体のまま腹だけが膨れて垂れる。
-// 姿：歩き 4・攻撃 3（身を沈める → 跳ぶ → 噛みつく）・構え（頭を下げて骸を食らう）・よろめき 2・鎖 2（腰をよじる → 振り抜く）・倒れ（伏せて崩れる）。
+// 姿：歩き 4・攻撃 3（身を沈める → 跳ぶ → 噛みつく）・構え（頭を下げて骸を食らう）・よろめき 2・
+//   鎖 3（腰をよじる → 振り抜く → 2 は振り上げ：枷の脚を引き上げ、肩越しに振り返って鎖を宙へ持ち上げる）・倒れ（伏せて崩れる）と、
+//   飛びかかりの溜め 2（crouch。0 は肩を落として頭を下げはじめる、1 は攻撃 0 より深く伏せ、腰を高く残して後ろ脚を体の下へ引き寄せきる）。
+//   飛びかかりは crouch 0 → 攻撃 0 → crouch 1 の順に深く沈み、鎖は振り上げ → よじる → 振り抜くの順に振る。
 import { Model, Part, hsh, add, lerp3, type Mat, type Ramp, type V3 } from './kit';
 
 const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
@@ -35,11 +38,14 @@ MATS[LINK] = { r: rp(0x8a7a66, 0.34, 0.34) }; // 鎖の明るい節
 MATS[CLAW] = { r: rp(0x9a8c74, 0.3, 0.34) }; // 曲がった爪（骨のような色。暗い爪だと足先が黒い塊になり、蹄に見えた）
 MATS[MUZZLE] = { r: rp(0x2a1c16, 0.18, 0.3) }; // 黒ずんだ鼻面
 
-export type HyPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'chain' | 'down';
-export const HY_POSES: [HyPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['chain', 2], ['down', 1]];
+export type HyPose = 'walk' | 'attack' | 'crouch' | 'guard' | 'stagger' | 'chain' | 'down';
+export const HY_POSES: [HyPose, number][] = [['walk', 4], ['attack', 3], ['crouch', 2], ['guard', 1], ['stagger', 2], ['chain', 3], ['down', 1]];
 
-/** by は体の上下、tilt は腰の高さの差（+ で腰が上がる）、twist は腰の横へのずれ（鎖を振る）、head は頭の中心、snout は鼻面の向き、mouth は顎の開き。 */
-interface Rig { by: number; tilt: number; twist: number; feet: [V3, V3, V3, V3]; head: V3; snout: V3; mouth: number; tail: number }
+/**
+ * by は体の上下、tilt は腰の高さの差（+ で腰が上がる）、twist は腰の横へのずれ（鎖を振る）、head は頭の中心、snout は鼻面の向き、mouth は顎の開き、
+ * chainUp は枷の鎖を宙へ持ち上げる度合い（0..1）。
+ */
+interface Rig { by: number; tilt: number; twist: number; feet: [V3, V3, V3, V3]; head: V3; snout: V3; mouth: number; tail: number; chainUp?: number }
 
 const FX = 4.2, FY = 9.4, HX = 1.6, HY = -10.2;
 function rigOf(pose: HyPose, f: number): Rig {
@@ -57,6 +63,10 @@ function rigOf(pose: HyPose, f: number): Rig {
       if (f === 0) return { by: -4.6, tilt: -0.4, twist: 0, feet: st([3.4, 3.4, 4, 4]), head: [0, 16.8, 11.4], snout: [0, 1, -0.05], mouth: 0.3, tail: -1 }; // 体ごと低く、頭を前へ水平に突き出す
       if (f === 1) return { by: 3.2, tilt: -1.4, twist: 0, feet: st([6, 6, -6, -5], [5, 4.4, 3, 3.4]), head: [0, 18.4, 20.4], snout: [0, 0.96, -0.28], mouth: 1, tail: 0 };
       return { by: -2.2, tilt: 1.6, twist: 0, feet: st([2.6, 1.4, 0.6, -0.6]), head: [0, 17.4, 8.4], snout: [0, 0.45, -0.9], mouth: 1, tail: 0 }; // 頭を地まで下げて、押し倒した者の首に噛みつく
+    case 'crouch':
+      // 溜めはじめ：肩を落とし、頭を前へ下げて獲物を見据える。溜めきる：胸を地すれすれまで伏せ、腰を高く残して後ろ脚を体の下へ引き寄せ、尾を立てる。
+      if (f === 0) return { by: -2.0, tilt: 0.2, twist: 0, feet: st([1.6, 1.6, 1.4, 1.4]), head: [0, 16.4, 14.6], snout: [0, 0.98, -0.2], mouth: 0.2, tail: -0.4 };
+      return { by: -6.4, tilt: 2.6, twist: 0, feet: st([4.4, 4.0, 6.6, 6.2]), head: [0, 17.6, 10.2], snout: [0, 1, 0.08], mouth: 0.7, tail: -1 };
     case 'guard': { // 前脚を開いて踏ん張り、腰を高く残したまま、頭を地まで下げて骸を食らう
       const feet = st([1.6, 0.8, 0, 0]);
       feet[0][0] -= 1.6; feet[1][0] += 1.6;
@@ -64,7 +74,9 @@ function rigOf(pose: HyPose, f: number): Rig {
     }
     case 'stagger':
       return { by: -0.8, tilt: -0.6, twist: 0, feet: st([-1, 0.8, 1, -0.8]), head: [0, 13, 21.2 + f * 0.8], snout: [0, 0.6, 0.8], mouth: 1, tail: 0 };
-    case 'chain': // 腰をよじって、枷の鎖を横へ振る（0 は溜め、1 は振り抜いた所）
+    case 'chain': // 腰をよじって、枷の鎖を横へ振る（0 は溜め、1 は振り抜いた所、2 は振り上げ）
+      if (f === 2) return { by: -0.2, tilt: 0.8, twist: -1.6, feet: st([0.6, -0.4, -2.6, 0.4], [0, 0, 3.8, 0], -0.8), head: [-3.0, 12.8, 16.4], snout: [-0.7, 0.4, -0.3], mouth: 0.6, tail: 1, chainUp: 1 };
+      if (f === 0) return { by: -0.6, tilt: 0.4, twist: -3.4, feet: st([0, 0, 0, 0], [0, 0, 0, 1.6], -1.6), head: [1.8, 14.4, 15.6], snout: [0.3, 0.86, -0.4], mouth: 1, tail: 1, chainUp: 0.55 };
       return { by: -0.6, tilt: 0.4, twist: f === 0 ? -3.4 : 4.2, feet: st([0, 0, 0, 0], [0, 0, f === 0 ? 0 : 1.6, f === 0 ? 1.6 : 0], f === 0 ? -1.6 : 2), head: [f === 0 ? 1.8 : -2, 14.4, 15.6], snout: [f === 0 ? 0.3 : -0.3, 0.86, -0.4], mouth: 1, tail: f === 0 ? 1 : -1 };
     default:
       return { by: 0, tilt: 0, twist: 0, feet: st([0, 0, 0, 0]), head, snout, mouth: 0, tail: 0 };
@@ -177,9 +189,10 @@ function build(g: Rig, fed: number, r: number): Model {
       const ank: V3 = add(foot, [0, 0.2, 1.8]);
       m.disk(part, ank, [0, 0, 1], 1.8, 1.6, (_x, _y, _z, rr) => (rr > 0.35 ? IRON : 0));
       const swing = g.twist > 2 ? -1 : g.twist < -2 ? 1 : 0; // 振り抜いた向きと逆へ鎖が流れる
+      const lift = g.chainUp ?? 0; // 振り上げる時は、鎖が脚から外へ弧を描いて宙に浮く（先ほど高く）
       let p: V3 = add(ank, [-0.8, -0.6, -0.6]);
       for (let n = 0; n < 8; n++) {
-        const q: V3 = add(p, swing ? [swing * -2.4, -0.5, n < 2 ? -0.3 : 0] : [-0.5, -1.9, n < 2 ? -0.5 : 0]);
+        const q: V3 = add(p, lift ? [-1.3 - lift * 0.7, -1.2 + lift * 0.3, lift * (3.2 - n * 0.62)] : swing ? [swing * -2.4, -0.5, n < 2 ? -0.3 : 0] : [-0.5, -1.9, n < 2 ? -0.5 : 0]);
         q[2] = Math.max(0.7, q[2]);
         m.cap(Part.Extra, p, q, 0.7, n % 2 ? IRON : LINK, true); // 輪を一つおきに明るくして、鎖の節に見せる
         p = q;

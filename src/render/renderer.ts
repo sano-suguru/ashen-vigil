@@ -590,6 +590,9 @@ export class Renderer {
   private lastTime = 0;
   /** カメラが回っていない（向きが止まる向き cam.aim() に揃っている）か。止まっている間だけ隣の向きを先に焼く。 */
   private camStill = false;
+  /** 先に焼いた主の姿と、焼き終えた主と向きの組（warmTelegraphs）。warmPending は手の空いた時を待っている間か。 */
+  private readonly warmed = new Set<string>();
+  private warmPending = false;
   /** 雲の影がかかる、日の影の四角（boxes の中の位置）。毎フレーム使い回す。 */
   private veiled: number[] = [];
   /** このフレームに描く影（影のテクスチャ・画面の四角 x, y, w, h）と、影のテクスチャに今描いてあるもの。同じなら描き直さない。 */
@@ -4881,6 +4884,41 @@ export class Renderer {
     ctx.fill();
   }
 
+  /**
+   * 主の予兆と打つ姿を、予兆の外で一つずつ先に焼く（今の向きの分）。予兆の姿は溜めていく何枚もの絵なので、
+   * 予兆が始まってから焼くと、読ませたい瞬間にモデルを作る時間（一枚で数十ミリ秒）が重なり、フレームが引っかかる。
+   * ブラウザの手の空いた時に焼き、空かなければ待ちきった所で焼く（引っかかるとしても、予兆の外の一度だけにする）。
+   */
+  private warmTelegraphs(u: Undead, step: number, fed: number): void {
+    const list = TELEGRAPH_POSES[u.form ?? 'lord'];
+    if (!list || this.warmPending) return;
+    // 同じ姿でも、特別な場所の主は色が、飢えの獣は食べた数で腹が違う。
+    const who = `${u.form ?? 'lord'}:${u.boss ?? ''}:${fed}:${step}`;
+    if (this.warmed.has(who)) return;
+    const next = list.find(([p, f]) => !this.warmed.has(`${who}:${p}:${f}`));
+    if (!next) { this.warmed.add(who); return; } // 焼き終えた向きは、次から並びを調べない
+    const idle = (globalThis as { requestIdleCallback?: (cb: () => void, o: { timeout: number }) => number }).requestIdleCallback;
+    if (!idle) return;
+    this.warmPending = true;
+    idle(() => {
+      this.warmPending = false;
+      const [p, f] = next;
+      this.warmed.add(`${who}:${p}:${f}`);
+      beginFrame(1);
+      this.undeadLook(u, step, p, f, fed);
+    }, { timeout: 400 });
+  }
+
+  /** 敵の姿のスプライト（系統と特別な場所の色まで含めて）。p・f は姿と絵の番号（系統のない者は undeadFigure の姿）。 */
+  private undeadLook(u: Undead, st: number, p: string, f: number, fed: number): Sprite {
+    const rr = u.rid != null ? this.game?.resident(u.rid) : undefined;
+    const s = u.form === 'toller' ? tollerFigure(st, p, f) : u.form === 'warden' ? wardenFigure(st, p, f) : u.form === 'rider' ? riderFigure(st, p, f)
+      : u.form === 'plague' ? plagueFigure(st, p, f) : u.form === 'famished' ? famishedFigure(st, p, f, fed)
+      : rr && u.kind !== 'deadknight' ? risenFigure(rr.look, st, p as never, f) : undeadFigure(u.kind, st, p as never, f, u.variant, u.gear);
+    const boss = u.boss ? bossLook(u.boss) : null;
+    return boss ? tintSprite(s, u.boss!, boss.tint, boss.glow) : s;
+  }
+
   private drawUndead(u: Undead, time: number, pass?: FigurePass): void {
     const dead = u.deadT > 0;
     if (pass === 'shadow' && (dead || u.segs || u.hang || u.lurk || u.kind === 'crow' || u.kind === 'wraith')) return;
@@ -4922,7 +4960,11 @@ export class Renderer {
     if (dead) pose = 'down';
     // 空の鎧は、構えが尽きて膝をついた時だけ崩れた姿（弾かれてよろめいただけでは、鎧の固さは崩れない。§44）。
     else if (u.staggerT > 0 && !(u.kind === 'armor' && u.guard > 0)) pose = 'stagger';
-    else if (u.winding) { pose = 'attack'; frame = Motion.undeadSwingFrame(u.attackT, USTATS[u.kind].wind); }
+    else if (u.winding) {
+      pose = 'attack'; frame = Motion.undeadSwingFrame(u.attackT, USTATS[u.kind].wind);
+      // 主（祭壇の主・守りの長）は振りかぶりが長いので、前の三分の一は構え（攻撃 3）を見せ、溜めてから頭上へ振り上げる。
+      if (u.kind === 'sourcelord' && (!u.form || u.form === 'warden') && !frame && u.attackT < USTATS[u.kind].wind * 0.35) frame = 3;
+    }
     else if (u.cooldown > 0.7 && !u.moving) { pose = 'attack'; frame = 2; }
     else if (u.kind === 'skeleton' && !u.moving && u.guard > 0) pose = 'guard';
     if (!dead && u.hang) { pose = 'guard'; frame = 0; } // 吊られ屍：枝に吊られて力なく垂れる（設計書 §28）
@@ -4973,9 +5015,10 @@ export class Renderer {
       // 疫病の塊：膨らむ（腕の予兆）・腹の腕を伸ばす・伸び上がる（のしかかる予兆）・のしかかって崩れた姿。
       fpose = pose === 'down' ? 'down' : 'walk';
       if (!dead) {
-        if ((u.grabT ?? 0) > 0) { fpose = 'attack'; frame = 0; }
+        // 掴む：膨らみながら腕を引き寄せる → 振りかぶる → 伸ばす。のしかかる：押し潰れる → 伸び上がる → 覆いかぶさる（plagueHop で跳ぶ）。
+        if ((u.grabT ?? 0) > 0) { fpose = 'grab'; frame = windStage(u.grabT ?? 0, PLAGUE.grabWind, [0.45]); }
         else if ((u.armT ?? 0) > 0) { fpose = 'attack'; frame = 1; }
-        else if ((u.slamT ?? 0) > 0) { fpose = 'attack'; frame = 2; }
+        else if ((u.slamT ?? 0) > 0) { fpose = 'slam'; frame = windStage(u.slamT ?? 0, PLAGUE.slamWind, [0.3, 0.72]); }
         else if ((u.landT ?? 0) > 0) { fpose = 'stagger'; frame = 0; }
         else if (u.staggerT > 0) { fpose = 'stagger'; frame = 1; }
         else frame = Math.floor(u.anim * 3);
@@ -4984,10 +5027,11 @@ export class Renderer {
     if (famished) {
       fpose = pose === 'down' ? 'down' : u.staggerT > 0 ? 'stagger' : 'walk';
       if (!dead && u.staggerT <= 0) {
-        if ((u.crouchT ?? 0) > 0) { fpose = 'attack'; frame = 0; }
+        // 飛びかかり：肩を落とす → 伏せる → 腰を残して溜めきる → 跳ぶ。鎖：振り上げる → よじる → 振り抜く。
+        if ((u.crouchT ?? 0) > 0) { const w = windStage(u.crouchT ?? 0, FAMISHED.crouch, [0.3, 0.65]); fpose = w === 1 ? 'attack' : 'crouch'; frame = w === 2 ? 1 : 0; }
         else if ((u.leapT ?? 0) > 0) { fpose = 'attack'; frame = 1; }
         else if (u.pin) { fpose = 'attack'; frame = 2; }
-        else if ((u.chainT ?? 0) > 0) { fpose = 'chain'; frame = 0; }
+        else if ((u.chainT ?? 0) > 0) { fpose = 'chain'; frame = windStage(u.chainT ?? 0, FAMISHED.chainWind, [0.5]) ? 0 : 2; }
         else if ((u.chainCd ?? 0) > FAMISHED.chainCd - 0.3) { fpose = 'chain'; frame = 1; }
         else if (u.feeding || (u.eat && !u.moving)) { fpose = 'guard'; frame = 0; }
         else if ((u.landT ?? 0) > 0) { fpose = 'stagger'; frame = 0; }
@@ -4999,8 +5043,11 @@ export class Renderer {
     if (rider) {
       fpose = pose === 'down' ? 'down' : u.staggerT > 0 ? 'stagger' : 'walk';
       if (!dead && u.staggerT <= 0) {
-        if ((u.rearT ?? 0) > 0 || (u.stompT ?? 0) > 0) { fpose = 'attack'; frame = 0; }
-        else if ((u.dashT ?? 0) > 0) { fpose = 'attack'; frame = 1 + (Math.floor(u.anim * 8) % 2); }
+        // 突進：嘶く → 立ち上がる → 低く溜める。踏みつけ：のしかかる → 前脚を突き出す → 踏み下ろした姿。
+        if ((u.rearT ?? 0) > 0) { fpose = 'rear'; frame = windStage(u.rearT ?? 0, RIDER.rear, [0.3, 0.7]); }
+        else if ((u.stompT ?? 0) > 0) { fpose = 'stomp'; frame = windStage(u.stompT ?? 0, RIDER.stomp, [0.4]); }
+        else if ((u.stompHitT ?? 0) > 0) { fpose = 'stomp'; frame = 2; }
+        else if ((u.dashT ?? 0) > 0) { fpose = 'attack'; frame = Math.floor(u.anim * 8) % 2; }
         else if (u.moving) frame = Math.floor(u.anim * 7);
         else { fpose = 'guard'; frame = 0; }
       } else if (!dead) frame = Math.floor(u.anim * 2);
@@ -5016,9 +5063,10 @@ export class Renderer {
     if (toller) {
       fpose = pose === 'down' ? 'down' : u.staggerT > 0 ? 'stagger' : 'walk';
       if (!dead && u.staggerT <= 0) {
-        if ((u.heaveT ?? 0) > 0) { fpose = 'heave'; frame = 0; }
-        else if ((u.rungT ?? 0) > 0) { fpose = 'heave'; frame = 1; }
-        else if ((u.bashT ?? 0) > 0) { fpose = 'attack'; frame = 0; }
+        // 鳴らす：踏ん張る → 持ち上げる → 反る → 叩きつけた姿。横打ち：傾ける → 溜める → 打つ。
+        if ((u.heaveT ?? 0) > 0) { fpose = 'heave'; frame = windStage(u.heaveT ?? 0, TOLLER.toll, [0.3, 0.62]); }
+        else if ((u.rungT ?? 0) > 0) { fpose = 'heave'; frame = 3; }
+        else if ((u.bashT ?? 0) > 0) { fpose = 'bash'; frame = windStage(u.bashT ?? 0, TOLLER.bash, [0.45]); }
         else if ((u.swingT ?? 0) > 0) { fpose = 'attack'; frame = (u.swingT ?? 0) > 0.22 ? 1 : 2; }
         else if (u.moving) frame = Math.floor(u.anim * 6); // 8 枚の脚運びを、重い足取りの速さで
         else { fpose = 'guard'; frame = 0; }
@@ -5108,7 +5156,7 @@ export class Renderer {
       ctx.fill();
     }
     const alpha = undeadAlpha(u);
-    const z = dead ? 0 : undeadZ(u, BEAST.hop, time);
+    const z = dead ? 0 : undeadZ(u, BEAST.hop, time) + (plague ? plagueHop(u) : 0);
     const boss = u.boss ? bossLook(u.boss) : null;
     const rr = u.rid != null ? this.game?.resident(u.rid) : undefined;
     const walking = pose === 'walk' && u.moving && !dead;
@@ -5117,8 +5165,9 @@ export class Renderer {
     if (pass === 'heading') return;
     // 騎士が起き上がった屍騎士は、剣と鎧を着けたままなので、住民の姿でなく屍騎士の姿。
     const fed = famished && u.leash != null ? this.game?.siteState[u.leash]?.fed ?? 0 : 0;
-    let sp: Sprite = toller ? tollerFigure(st, fpose, frame) : warden ? wardenFigure(st, fpose, frame) : rider ? riderFigure(st, fpose, frame) : plague ? plagueFigure(st, fpose, frame) : famished ? famishedFigure(st, fpose, frame, fed) : rr && u.kind !== 'deadknight' ? risenFigure(rr.look, st, pose, frame) : undeadFigure(u.kind, st, pose, frame, u.variant, u.gear);
-    if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
+    const sp = this.undeadLook(u, st, fpose, frame, fed); // 系統のない者は fpose が pose のまま
+    // 主の予兆の姿は、構えていない間（歩く・立ち止まる）に先に焼いておく。
+    if (!pass && !dead && u.kind === 'sourcelord' && (fpose === 'walk' || fpose === 'guard')) this.warmTelegraphs(u, st, fed);
     const scale = famished || rider || warden || toller ? 1 : boss?.scale ?? 1; // 飢えの獣はモデルごと大きく作る（引き伸ばすとピクセルがほかより粗くなる）
     // 枝絡みは、近づくまで木の影に紛れている。
     // 吊られて、ゆっくり揺れる。鳴らした後の鐘は、すくませている間だけ細かく震える。
@@ -6697,3 +6746,35 @@ function wallUnder(g: Game, b: Building, x: number, y: number): Building {
 function copyShadow(c: Scene, src: Target, x: number, y: number, w: number, h: number): void {
   c.image(src.tex, x, y, w, h, x, y, w, h);
 }
+
+/**
+ * 予兆の進み具合から、溜めていく絵の番号を選ぶ（主の予兆。left は予兆の残り、total は予兆の長さ）。
+ * cuts は次の絵へ移る進み具合（0〜1）。最後の絵は打つ直前の溜めきった姿で、打つまで止めて見せる。
+ */
+export function windStage(left: number, total: number, cuts: readonly number[]): number {
+  const p = 1 - left / total;
+  let i = 0;
+  while (i < cuts.length && p >= cuts[i]) i++;
+  return i;
+}
+
+/**
+ * 疫病の塊ののしかかり（§51）は、予兆が尽きた時に落ちる所へ移る。描く時だけ、移る前の一瞬は体を宙へ持ち上げ、
+ * 移った後の一瞬は上から落として、跳んでのしかかったと見せる（当たりの決まりと移る時は変えない）。
+ */
+export function plagueHop(u: Pick<Undead, 'slamT' | 'landT'>): number {
+  const H = 16, up = 0.14, down = 0.12;
+  if ((u.slamT ?? 0) > 0 && u.slamT! < up) return H * (1 - u.slamT! / up);
+  const fall = (u.landT ?? 0) - (PLAGUE.land - down);
+  return fall > 0 ? H * (fall / down) : 0;
+}
+
+/** 主の系統ごとの、予兆と打つ姿（warmTelegraphs で先に焼く）。lord は系統のない祭壇の主。 */
+const TELEGRAPH_POSES: Record<string, readonly (readonly [string, number])[]> = {
+  rider: [['rear', 0], ['rear', 1], ['rear', 2], ['attack', 0], ['attack', 1], ['stomp', 0], ['stomp', 1], ['stomp', 2]],
+  toller: [['heave', 0], ['heave', 1], ['heave', 2], ['heave', 3], ['bash', 0], ['bash', 1], ['attack', 1], ['attack', 2]],
+  plague: [['grab', 0], ['grab', 1], ['attack', 1], ['slam', 0], ['slam', 1], ['slam', 2], ['stagger', 0]],
+  famished: [['crouch', 0], ['attack', 0], ['crouch', 1], ['attack', 1], ['chain', 2], ['chain', 0], ['chain', 1]],
+  warden: [['attack', 3], ['attack', 0], ['attack', 1], ['attack', 2]],
+  lord: [['attack', 3], ['attack', 0], ['attack', 1], ['attack', 2]],
+};

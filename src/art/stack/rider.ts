@@ -3,9 +3,12 @@
 //   たてがみと尾は炎になって後ろへなびく。目は橙に光る。
 //   騎手は炭になった体に、煤けた胸甲と兜。焼け焦げて裾の燻るマントが馬の尻へ垂れる。右手に高く掲げた松明（町に火を付けた物）、
 //   左手は手綱を握る。体のひびにも熾火が灯る。
-// 姿：歩き 4・攻撃 3（嘶いて前足を上げる → 駆ける 2 フレーム。駆ける間は身を伏せ、松明を後ろへ流す）・構え・よろめき 2・倒れ（馬ごと横倒し）。
+// 姿：歩き 4・駆ける 2（attack。身を伏せ、松明を後ろへ流す）・構え・よろめき 2・倒れ（馬ごと横倒し）と、二つの技の予兆。
+//   突進 3（rear）：首を振り上げて嘶く → 後ろ脚で高く立ち上がり、前脚で宙を掻く → 前脚を下ろして低く沈み、首を前へ突き出して溜める。
+//   踏みつけ 3（stomp）：前へのしかかって前脚を上げる → 前脚を相手の上へ高く突き出す → 前へ踏み下ろし、松明を振り下ろす。
+//   どちらも前脚を上げるが、突進は真上へ立ってから低く沈み（まっすぐ駆けてくる）、踏みつけは前へ傾いたまま蹄が相手の上へ出る（その場で踏む）。
 import { Model, Part, hsh, add, lerp3, type Mat, type Ramp, type V3 } from './kit';
-import { build, rigOf, onSide, pitchUp, HY, FX, FY, HX, type HsPose, type Rig, HIDE, BONE, FLESH, EYE, TACK, ROT1, ROT2, ROT3, ROT4, HOLE, RUST, FEATHER, SHAFT, SLIT, HOOF, GUM } from './horse';
+import { build, rigOf, onSide, pitchUp, HY, FX, FY, HX, type Rig, HIDE, BONE, FLESH, EYE, TACK, ROT1, ROT2, ROT3, ROT4, HOLE, RUST, FEATHER, SHAFT, SLIT, HOOF, GUM } from './horse';
 
 const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
 const PALE = 0xefe6d0, DEEP = 0x120c0a;
@@ -39,16 +42,48 @@ MATS[HOT] = flat(0xffd27a);
 MATS[EMBER] = flat(0xb8461e);
 MATS[ASH] = { r: rp(0x58504a, 0.2, 0.3) };
 
-export type RdPose = HsPose;
-export const RD_POSES: [RdPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
+export type RdPose = 'walk' | 'attack' | 'rear' | 'stomp' | 'guard' | 'stagger' | 'down';
+export const RD_POSES: [RdPose, number][] = [['walk', 4], ['attack', 2], ['rear', 3], ['stomp', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
+
+/** 蹄の位置（体の座標）を、前右・前左・後右・後左の前後のずれと上がりから。 */
+const hooves = (o: [number, number, number, number], up: [number, number, number, number] = [0, 0, 0, 0]): [V3, V3, V3, V3] => [
+  [-FX, FY + o[0], 1 + up[0]], [FX, FY + o[1], 1 + up[1]], [-HX, HY + o[2], 1 + up[2]], [HX, HY + o[3], 1 + up[3]],
+];
+/** 馬の姿。駆ける 2 枚は屍馬の駆ける姿（攻撃 1・2）を借り、二つの予兆は騎手の馬だけの姿にする。 */
+function horseRig(pose: RdPose, f: number): Rig {
+  switch (pose) {
+    case 'attack': return rigOf('attack', 1 + f);
+    case 'rear':
+      // 嘶く：首を振り上げ、前脚が浮きはじめる。
+      if (f === 0) return { pitch: 0.2, drop: 0, feet: hooves([2.6, 1.2, 0.8, -0.4], [4.2, 1.2, 0, 0]), poll: [0, 13.8, 25.0], headDir: [0, 0.5, 0.62], knee: [[-FX, 9.6, 12.4], null] };
+      // 立ち上がる：後ろ脚を体の下へ踏み込んで高く立ち、折った前脚で宙を掻く（右は前へ伸ばし、左は胸へたたむ）。首は天を仰ぐ。
+      if (f === 1) return { pitch: 0.66, drop: 0, feet: [[-FX, 9.8, 17.6], [FX, 7.0, 14.6], [-HX, HY + 2.2, 1], [HX, HY + 1.0, 1]], poll: [0, 14.6, 24.2], headDir: [0, 0.62, 0.42], knee: [[-FX, 8.8, 21.4], [FX, 8.2, 18.6]] };
+      // 溜める：前脚を前へ広く踏み下ろして低く沈み、後ろ脚を引き寄せ、首を地へ低く前へ突き出す（ここから駆け出す）。
+      return { pitch: -0.1, drop: 1.8, feet: hooves([4.2, 2.6, 3.0, 2.0]), poll: [0, 15.8, 19.4], headDir: [0, 0.93, -0.36] };
+    case 'stomp':
+      // のしかかる：立ち上がらずに前へ傾き、片方の前脚を胸の高さへ振り上げ、首を弓なりに下げて足元の相手を見る。
+      if (f === 0) return { pitch: 0.16, drop: 0.4, feet: [[-FX, 10.4, 7.6], [FX, FY + 1.6, 1], [-HX, HY + 0.6, 1], [HX, HY - 0.4, 1]], poll: [0, 15.2, 21.4], headDir: [0, 0.5, -0.86], knee: [[-FX, 10.6, 13.0], null] };
+      // 振りかぶる：後ろ脚を踏ん張り、両の前脚を前へまっすぐ突き出す（蹄が相手の頭の上に来る）。首は前脚の間へ下げる。
+      if (f === 1) return { pitch: 0.28, drop: 0.2, feet: [[-FX, 16.0, 11.4], [FX, 15.0, 9.8], [-HX, HY + 1.6, 1], [HX, HY + 0.8, 1]], poll: [0, 15.0, 21.2], headDir: [0, 0.46, -0.88], knee: [[-FX, 11.6, 14.8], [FX, 11.0, 13.8]] };
+      // 踏み下ろす：前脚を前へ叩きつけて沈み、後ろ脚は後ろへ突っ張る。
+      return { pitch: -0.12, drop: 1.2, feet: hooves([7.0, 5.6, -1.4, -0.6]), poll: [0, 16.2, 18.8], headDir: [0, 0.86, -0.52] };
+    default: return rigOf(pose, f);
+  }
+}
 
 /** 騎手の姿：胴の前への傾き（ラジアン）、松明を持つ右手の、肩からの位置と、松明の向き。 */
 interface Seat { lean: number; hand: V3; torch: V3 | null; slump?: number }
 function seatOf(pose: RdPose, f: number): Seat {
   switch (pose) {
-    case 'attack':
-      if (f === 0) return { lean: 0.32, hand: [-0.6, 1.8, 3.8], torch: [0, 0.35, 1] }; // 嘶く間、松明を高く掲げる
-      return { lean: 0.62, hand: [-1.0, -2.6, 0.6], torch: [0, -0.92, 0.38] }; // 駆ける間は身を伏せ、松明を後ろへ流す
+    case 'attack': return { lean: 0.62, hand: [-1.0, -2.6, 0.6], torch: [0, -0.92, 0.38] }; // 駆ける間は身を伏せ、松明を後ろへ流す
+    case 'rear':
+      if (f === 0) return { lean: 0.12, hand: [-0.6, 1.4, 3.8], torch: [0, 0.3, 1] }; // 嘶く間、松明を掲げる
+      if (f === 1) return { lean: 0.5, hand: [-0.8, 0.2, 4.4], torch: [0, -0.15, 1] }; // 立った馬の背で前へかがみ、松明を高く突き上げる
+      return { lean: 0.66, hand: [-1.0, -2.6, 0.6], torch: [0, -0.92, 0.38] }; // 駆ける姿と同じく伏せ、松明を後ろへ流す
+    case 'stomp':
+      if (f === 0) return { lean: 0.22, hand: [-0.6, 1.0, 4.0], torch: [0, 0.2, 1] };
+      if (f === 1) return { lean: 0.16, hand: [-0.8, -2.2, 3.6], torch: [0, -0.86, 0.5] }; // 松明を後ろへ振りかぶる
+      return { lean: 0.6, hand: [-0.6, 3.6, -0.8], torch: [0, 0.86, -0.5] }; // 松明を前へ振り下ろす
     case 'stagger': return { lean: -0.2 - f * 0.1, hand: [-1.6, 0.6, -2.8], torch: [-0.3, 0.4, -0.6], slump: 0.4 };
     case 'down': return { lean: -1.35, hand: [-2.0, -1.0, -0.4], torch: null };
     default: return { lean: 0.1 + (pose === 'walk' && f % 2 ? 0.04 : 0), hand: [-0.6, 1.0, 2.8], torch: [0, 0.2, 1] };
@@ -64,7 +99,7 @@ export function rider(pose: RdPose, f: number, r: number): Model {
       // 馬ごと横倒しになった骸：騎手は鞍から仰向けに馬の背へ倒れ、松明は手を離れた。
       const lie: Rig = { pitch: 0, drop: 0, feet: [[-FX - 0.6, FY + 2.6, 2], [FX - 0.4, FY + 0.6, 2.6], [-HX - 0.6, HY - 2.4, 2], [HX, HY - 0.4, 2.8]], poll: [0, 14.4, 17.2], headDir: [0, 0.96, -0.28] };
       m = onSide(make(lie, seatOf('down', 0), r, 0, true));
-    } else m = make(rigOf(pose, f), seatOf(pose, f), r, f, false);
+    } else m = make(horseRig(pose, f), seatOf(pose, f), r, f, false);
     cache.set(key, m);
   }
   return m;

@@ -40,6 +40,8 @@ export interface Rig {
   poll: V3; // 項（うなじ）
   headDir: V3;
   kneel?: boolean;
+  /** 前脚の膝の位置（前右・前左。体の座標）。宙で前脚を折る・前へ突き出す時だけ渡す（渡さなければ肩と蹄の間）。 */
+  knee?: [V3 | null, V3 | null];
 }
 
 export const FX = 2.2, FY = 6.0, HX = 2.3, HY = -6.4;
@@ -154,7 +156,7 @@ export function build(g: Rig, r: number, f: number, m = new Model(r, MATS, 21, 3
     const foot: V3 = g.kneel && front ? [foot0[0], foot0[1] + 1.5, 1.2] : foot0;
     if (front) {
       // 前脚：前腕 → 膝 → 管 → 蹄。膝をつく時は、膝が地に着き、管は後ろへ折れる。
-      const knee: V3 = g.kneel ? [top[0], foot[1] + 2.5, 1.6] : add(lerp3(top, foot, 0.48), [0, 0.5, 0]);
+      const knee: V3 = g.kneel ? [top[0], foot[1] + 2.5, 1.6] : g.knee?.[i] ?? add(lerp3(top, foot, 0.48), [0, 0.5, 0]);
       const fl: V3 = g.kneel ? [top[0], foot[1] - 1.5, 1.0] : foot;
       m.cap(part, top, knee, 1.3, HIDE);
       m.ell(part, knee, 1.0, 1.0, 1.0, boneShin ? BONE : HIDE);
