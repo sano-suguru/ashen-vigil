@@ -1,6 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { scheduleAutosave } from '../../src/autosave';
+import { readAutosave } from '../../src/save-store';
 import { loadSave } from '../../src/game/game';
+import { AUTOSAVE_KEY, SAVE_KEY } from '../../src/game/constants';
 import { newGame } from '../helpers/game';
 
 afterEach(() => {
@@ -16,8 +18,16 @@ function idleQueue() {
 }
 
 function fakeGame() {
-  return { persists: 0, prepareSave: vi.fn(() => 'snapshot'), persist: vi.fn() };
+  return { persists: 0, prepareSaveParts: vi.fn(() => ['snap', 'shot']), persist: vi.fn() };
 }
+
+test('項目別に変換しても、未定義の省略や引用符・改行を含めて従来の保存文字列と一致する', () => {
+  const g = newGame();
+  g.residents[0].name = '「雪」"\n\\';
+  expect(g.prepareSave()).toBe(JSON.stringify(g.save()));
+  g.update(1 / 30, null);
+  expect(g.prepareSave()).toBe(JSON.stringify(g.save()));
+});
 
 test('記録を作る時と書き込む時を分け、間に住民が動いても作った時点の世界を残す', () => {
   const idle = idleQueue(), g = newGame(), r = g.residents[0];
@@ -38,7 +48,7 @@ test.each([false, true])('世界を切り替えた後は古い記録を書かな
   if (prepared) idle();
   allowed = false;
   idle();
-  expect(g.prepareSave).toHaveBeenCalledTimes(prepared ? 1 : 0);
+  expect(g.prepareSaveParts).toHaveBeenCalledTimes(prepared ? 1 : 0);
   expect(g.persist).not.toHaveBeenCalled();
 });
 
@@ -60,10 +70,10 @@ test('空きが少ない時は待ち、期限を過ぎたら記録と書き込�
   scheduleAutosave(g, () => true);
   now.mockReturnValue(400);
   idle(1);
-  expect(g.prepareSave).not.toHaveBeenCalled();
+  expect(g.prepareSaveParts).not.toHaveBeenCalled();
   now.mockReturnValue(501);
   idle(1);
-  expect(g.prepareSave).toHaveBeenCalledOnce();
+  expect(g.prepareSaveParts).toHaveBeenCalledOnce();
   idle(0);
   expect(g.persist).not.toHaveBeenCalled();
   idle(0, true);
@@ -75,7 +85,112 @@ test('空き時間の通知がない環境でもフレームの中では保存�
   vi.stubGlobal('requestIdleCallback', undefined);
   const g = fakeGame();
   scheduleAutosave(g, () => true);
-  expect(g.prepareSave).not.toHaveBeenCalled();
+  expect(g.prepareSaveParts).not.toHaveBeenCalled();
   vi.runAllTimers();
   expect(g.persist).toHaveBeenCalledExactlyOnceWith('snapshot');
+});
+
+test('書き込みが確定してから番号を残し、待っている間の即時保存を優先する', () => {
+  const idle = idleQueue(), g = newGame();
+  vi.useFakeTimers();
+  vi.stubGlobal('indexedDB', {});
+  const worker = { postMessage: vi.fn(), terminate: vi.fn(), onmessage: null as ((e: { data: number }) => void) | null };
+  vi.stubGlobal('Worker', class { constructor() { return worker; } });
+  function queue() {
+    scheduleAutosave(g, () => true);
+    idle();
+    idle();
+  }
+  try {
+    g.persist();
+    const first = localStorage.getItem(SAVE_KEY);
+    g.clock.t++;
+    queue();
+    expect(localStorage.getItem(AUTOSAVE_KEY)).toBeNull();
+    expect(worker.postMessage.mock.calls[0][0].parts.join('')).toBe(g.prepareSave());
+    worker.onmessage!({ data: 1 });
+    expect(localStorage.getItem(AUTOSAVE_KEY)).toBe('1');
+    expect(localStorage.getItem(SAVE_KEY)).toBe(first);
+
+    queue();
+    expect(worker.postMessage.mock.calls[1][0].active).toBe(1);
+    g.clock.t++;
+    g.persist();
+    worker.onmessage!({ data: 2 });
+    expect(localStorage.getItem(AUTOSAVE_KEY)).toBeNull();
+    expect(loadSave().save?.clock.t).toBe(g.clock.t);
+
+    // 別のタブで新しい定期保存が確定した時は、遅れて届いた古い応答を無視する。
+    queue();
+    localStorage.setItem(AUTOSAVE_KEY, '4');
+    worker.onmessage!({ data: 3 });
+    expect(localStorage.getItem(AUTOSAVE_KEY)).toBe('4');
+
+    // 応答がない場合も、作成時点の記録を即時保存と同じ方法で残す。
+    g.clock.t++;
+    queue();
+    const saved = g.clock.t;
+    g.clock.t++;
+    vi.runAllTimers();
+    expect(worker.terminate).toHaveBeenCalledOnce();
+    expect(loadSave().save?.clock.t).toBe(saved);
+  } finally {
+    // 共有の Worker をテスト後に残さない。
+    if (!worker.terminate.mock.calls.length) {
+      if (!worker.onmessage) queue();
+      vi.runAllTimers();
+    }
+  }
+});
+
+test('定期保存が壊れている場合は直前の即時保存から再開する', () => {
+  const g = newGame();
+  g.persist();
+  g.clock.t++;
+  localStorage.setItem(AUTOSAVE_KEY, '1');
+  expect(loadSave(g.prepareSave()).save?.clock.t).toBe(g.clock.t);
+  expect(loadSave('破損').save?.clock.t).toBe(g.clock.t - 1);
+  expect(localStorage.getItem(AUTOSAVE_KEY)).toBeNull();
+});
+
+test('番号を書き込めなければ同じ記録を従来のキーに残す', () => {
+  const g = newGame(), parts = g.prepareSaveParts()!;
+  const put = localStorage.setItem.bind(localStorage);
+  vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+    if (key === AUTOSAVE_KEY) throw new Error('容量不足');
+    put(key, value);
+  });
+  g.persist({ parts, key: 3 });
+  expect(localStorage.getItem(SAVE_KEY)).toBe(parts.join(''));
+});
+
+test('定期保存がない時はデータベースを開かず、開けない時も即時保存を失わない', async () => {
+  const open = vi.fn(() => { throw new Error('利用不可'); });
+  vi.stubGlobal('indexedDB', { open });
+  localStorage.setItem(SAVE_KEY, '以前の記録');
+  expect(await readAutosave()).toBeUndefined();
+  expect(open).not.toHaveBeenCalled();
+  localStorage.setItem(AUTOSAVE_KEY, '3');
+  expect(await readAutosave()).toBeUndefined();
+  expect(open).toHaveBeenCalledOnce();
+  expect(localStorage.getItem(SAVE_KEY)).toBe('以前の記録');
+});
+
+test('読み込み中に別のタブが定期保存を更新したら新しい番号を読み直す', async () => {
+  const get = vi.fn((key: number) => ({ result: '記録' + key }));
+  vi.stubGlobal('indexedDB', {
+    open() {
+      const tx = { objectStore: () => ({ get }), oncomplete: () => {} };
+      const request = { result: { transaction: () => tx, close() {} }, onsuccess: () => {} };
+      queueMicrotask(() => {
+        request.onsuccess();
+        localStorage.setItem(AUTOSAVE_KEY, '2');
+        tx.oncomplete();
+      });
+      return request;
+    },
+  });
+  localStorage.setItem(AUTOSAVE_KEY, '1');
+  expect(await readAutosave()).toBe('記録2');
+  expect(get.mock.calls).toEqual([[1], [2]]);
 });
