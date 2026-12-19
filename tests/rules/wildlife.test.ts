@@ -5,6 +5,7 @@ import type { Animal } from '../../src/game/types';
 import { newGame, STEP, teleport, toDay, noRaids, jumpToDawn, standSpot, fencedOf } from '../helpers/game';
 import { inRing } from '../../src/game/settlement';
 import { landR } from '../../src/game/ring';
+import { landShots } from '../../src/game/residents';
 import * as Wildlife from '../../src/game/wildlife';
 import { N_BLOCK, N_FREE } from '../../src/world/world';
 import { CELL, DETAIL_FAR, GRID_W, RING_R } from '../../src/game/constants';
@@ -139,6 +140,45 @@ describe('獣', () => {
     Wildlife.update(g, STEP);
     expect(a.x).toBe(p.x);
     expect(a.vx).toBe(-22);
+  });
+
+  test('狩人の数が同じでも、追う獲物を替えたら遠くの新しい獲物を動かす', () => {
+    const g = newGame(), a = farAnimal(g);
+    const b = { ...a, id: g.id() };
+    g.animals = [a, b];
+    const r = g.residents.find((o) => o.alive)!;
+    r.task = { kind: 'hunt', phase: 0, t: 0, targetId: a.id, x: a.x, y: a.y };
+    Wildlife.update(g, STEP);
+    expect(b.t).toBe(100);
+    const t = a.t;
+    r.task.targetId = b.id;
+    Wildlife.update(g, STEP);
+    expect(a.t).toBe(t);
+    expect(b.t).toBeLessThan(100);
+  });
+
+  test('遠くで追われていない獲物にも、飛んでいた矢が着いた時から朽ちるまでの時間が流れる', () => {
+    const g = newGame(), a = farAnimal(g);
+    Wildlife.update(g, STEP);
+    g.shots.push({ t: 0, aid: a.id, hit: true, dmg: a.hp, style: 'pierce', fx: a.x - 40, fy: a.y });
+    landShots(g, STEP);
+    expect(a.state).toBe('down');
+    Wildlife.update(g, STEP);
+    expect(a.t).toBe(STEP);
+  });
+
+  test('範囲のすぐ外の獣も、中心が少しずつ近づいて境目に来た歩で動き始める', () => {
+    const g = newGame(), a = farAnimal(g);
+    const far = DETAIL_FAR + Wildlife.HUNT_PICK + 300;
+    g.body.x = a.x + far + 100;
+    g.body.y = a.y;
+    Wildlife.update(g, STEP);
+    g.body.x = a.x + far + 1;
+    Wildlife.update(g, STEP);
+    expect(a.t).toBe(100);
+    g.body.x = a.x + far;
+    Wildlife.update(g, STEP);
+    expect(a.t).toBeLessThan(100);
   });
 
   test('遠くで倒れた獲物も、放っておけば朽ちる', () => {
