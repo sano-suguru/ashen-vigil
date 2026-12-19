@@ -157,6 +157,27 @@ describe('地形の物と祭壇は、モデルの形で塞ぐ（§31「見た目
     w.rebuildBaseNav();
   });
 
+  test('隣り合う区画の木の幹が重なった時、一本切ると残った木のうち後に置いた木の番号に戻る', () => {
+    const g = newGame(), w = g.world;
+    const at = clearField(g);
+    // 索引の境をまたいで、東、西、東の順に置く。区画の順に塞ぎ直すと東の木の番号が残ってしまう。
+    const x = Math.round(at.x / 128) * 128, y = at.y;
+    // 東と西の木が32個ごとの境にもかかるよう、手前を伐採済みの木で埋める。
+    while (w.props.length % 32 !== 31) w.props.push({ kind: 'tree', variant: 0, x, y, r: 4, amount: 0 });
+    for (const dx of [2, -2, 1]) w.props.push({ kind: 'tree', variant: 0, x: x + dx, y, r: 4, amount: 3 });
+    const last = w.props.length - 1, k = w.cellOf(x - 2, y);
+    w.rebuildBaseNav();
+    Village.rebuildNav(g);
+    expect(w.propCell[k]).toBe(last);
+    w.props[last].amount = 0;
+    w.clearProp(last);
+    expect(w.propCell[k]).toBe(last - 1);
+    expect(w.nav[k]).toBe(N_BLOCK);
+    w.props[last - 1].amount = 0;
+    w.clearProp(last - 1);
+    expect(w.propCell[k]).toBe(last - 2);
+  });
+
   test('重なって立つ木の片方を切っても、残った木の幹のマスは塞がったまま', () => {
     // マスには物の番号を一つしか持てず、以前は後から置いた木を取ると、前の木の幹にも穴が開いた。
     const g = newGame();
@@ -267,6 +288,21 @@ describe('地形の物と祭壇は、モデルの形で塞ぐ（§31「見た目
     w.props[i].amount = 0;
     w.clearProp(i);
     expect(w.baseNav[k], '岩を取っても崖は残る').toBe(N_BLOCK);
+  });
+
+  test('石壁が壊れたら石段も含めて持ち主が消え、別の世界の石壁には影響しない', () => {
+    const g = newGame(), other = newGame();
+    const at = clearField(g);
+    const wall = g.addBuilding(g.home, 'stonewall', at.x, at.y, 0.3, true, 0);
+    Village.rebuildNav(g);
+    const owned = () => g.world.navOwner.includes(wall.id);
+    expect(owned()).toBe(true);
+    Village.rebuildNav(other);
+    const before = other.world.navOwner.slice();
+    wall.broken = true;
+    Village.rebuildNav(g);
+    expect(owned()).toBe(false);
+    expect(other.world.navOwner.every((id, k) => id === before[k])).toBe(true);
   });
 
   test('石壁の内側の石段は、膝より高い所を壁として塞ぎ、低い登り口は通れる', () => {
