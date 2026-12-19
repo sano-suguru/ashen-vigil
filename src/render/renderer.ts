@@ -2000,33 +2000,50 @@ export class Renderer {
     if (d <= 0.01) return;
     const ctx = this.ctx, cam = this.cam, z = cam.zoom;
     const q = Math.max(2, Math.round(z * 1.25));
-    const o = cam.toScreen(0, 0), ox = ((o.x % q) + q) % q - q, oy = ((o.y % q) + q) % q - q;
+    const o = cam.toScreen(0, 0), ox = Math.round(((o.x % q) + q) % q - q), oy = ((o.y % q) + q) % q - q;
     const s = cam.toScreen(wx, wy, lift);
     // 塊は横に広い丸屋根の形：中心を地面より上に置き、上は高く、下は平たく（地面に座っているように）。
     const w = rad * z, up = rad * 1.05 * z, down = rad * 0.3 * z, cy = s.y - down;
     const i0 = Math.floor((s.x - w - ox) / q), i1 = Math.floor((s.x + w - ox) / q);
-    const j0 = Math.floor((cy - up * 1.2 - oy) / q), j1 = Math.floor((s.y - oy) / q);
+    const j0 = Math.floor((cy - up * 1.25 - oy) / q), j1 = Math.floor((s.y - oy) / q);
+    const cols = i1 - i0 + 1;
+    // 列ごとの横の位置と、上の縁の丸い起伏（いくつかの小さな丸が盛り上がったように、ゆっくりうねる）。
+    const dxs = new Float32Array(cols), bumps = new Float32Array(cols);
+    for (let c = 0; c < cols; c++) {
+      const dx = (ox + (i0 + c + 0.5) * q - s.x) / w;
+      dxs[c] = dx;
+      const b = 1 + 0.16 * Math.sin(dx * 7 + seed * 2.3 + time * 0.6) + 0.08 * Math.sin(dx * 13 + seed);
+      bumps[c] = 1 / (b * b);
+    }
+    const styles = [0, 1, 2, 3, 4].map((): [number, number, number, number] => [0, 0, 0, 0]);
     for (let j = j0; j <= j1; j++) {
-      const py = oy + (j + 0.5) * q, dy = py - cy;
-      for (let i = i0; i <= i1; i++) {
-        const px = ox + (i + 0.5) * q, dx = (px - s.x) / w;
-        // 上の縁は丸い起伏（いくつかの小さな丸が盛り上がったように）にし、ゆっくりうねらせる。
-        const bump = dy < 0 ? 1 + 0.16 * Math.sin(dx * 7 + seed * 2.3 + time * 0.6) + 0.08 * Math.sin(dx * 13 + seed) : 1;
-        const ey = dy < 0 ? dy / up : dy / down;
-        const t = (dx * dx + ey * ey) / (bump * bump);
-        if (t >= 1) continue;
-        // 濃さ：芯ほど濃く、縁は薄い。
-        const a = 1 - Math.exp(-d * 2.2 * (1 - t));
-        const bayer = ((i & 1) * 2 + (j & 1) * 3) % 4 / 4 + 0.125;
-        const lv = Math.floor(a * 4 + bayer) / 4;
-        if (lv <= 0) continue;
-        // 陰影：上ほど明るく黄ばみ、下と地面際は暗く沈む。
-        const v = Math.min(1, Math.max(0, (py - (cy - up)) / (up + down)));
-        const c = shade * (1.18 - v * 0.55);
-        ctx.dot(Math.round(ox) + i * q, Math.round(oy) + j * q, q, 136 * c + (1 - v) * 14, 150 * c + (1 - v) * 10, 86 * c, Math.min(1, lv) * 0.85 * 255);
+      const py = oy + (j + 0.5) * q, dy = py - cy, top = dy < 0;
+      const ey = top ? dy / up : dy / down, ey2 = ey * ey;
+      // 陰影：上ほど明るく黄ばみ、下と地面際は暗く沈む。濃さの段ごとの色は、行ごとに一度だけ作る。
+      const v = Math.min(1, Math.max(0, (py - (cy - up)) / (up + down))), c = shade * (1.18 - v * 0.55);
+      const r = (136 * c + (1 - v) * 14) / 255, gg = (150 * c + (1 - v) * 10) / 255, bl = 86 * c / 255;
+      for (let l = 1; l <= 4; l++) { const st = styles[l]; st[0] = r; st[1] = gg; st[2] = bl; st[3] = l / 4 * 0.85; }
+      const y = Math.round(oy) + j * q;
+      let runC = 0, runL = 0;
+      for (let ci = 0; ci <= cols; ci++) {
+        let lv = 0;
+        if (ci < cols) {
+          const dx = dxs[ci], t = (dx * dx + ey2) * (top ? bumps[ci] : 1);
+          if (t < 1) {
+            // 濃さ：芯ほど濃く、縁は薄い。4 段に分け、段の間は市松でまぜる。
+            const a = 1 - Math.exp(-d * 2.2 * (1 - t)), i = i0 + ci;
+            const bayer = ((i & 1) * 2 + (j & 1) * 3) % 4 / 4 + 0.125;
+            lv = Math.min(4, Math.floor(a * 4 + bayer));
+          }
+        }
+        if (lv !== runL) {
+          if (runL > 0) ctx.tint(ox + (i0 + runC) * q, y, (ci - runC) * q, q, styles[runL]);
+          runL = lv; runC = ci;
+        }
       }
     }
   }
+
 
   /**
    * 灰被りの撒いた灰と膨れ屍の瘴気が、地面を覆う所（§19・§28）。ピクセルのマスで、縁がまだらな染みとして塗る
@@ -2037,15 +2054,7 @@ export class Renderer {
     const ctx = this.ctx, cam = this.cam, z = cam.zoom, dk = this.frameDk;
     const e = this.post.emission, esc = this.layerW / this.canvas.width;
     // まわりの地面の粒と同じ 1 ドットのマスで塗る（2 ドットにすると、モザイクを掛けたように粗く見える）。
-    const px = Math.max(1, Math.round(z)), cs = px / z;
-    const h = (a: number, b: number, c: number) => { const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return v - Math.floor(v); };
-    // 粗い格子の値をなめらかにつないだノイズ（マスごとの乱数だけだと、縁がざらついた丸のままになる）。
-    const vn = (x: number, y: number, c: number) => {
-      const x0 = Math.floor(x), y0 = Math.floor(y), tx = x - x0, ty = y - y0;
-      const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
-      const a = lerp(h(x0, y0, c), h(x0 + 1, y0, c), sx), b = lerp(h(x0, y0 + 1, c), h(x0 + 1, y0 + 1, c), sx);
-      return lerp(a, b, sy);
-    };
+    const px = Math.max(1, Math.round(z)), cs = px / z, epx = Math.max(1, Math.round(px * esc));
     for (const f of g.fx) {
       if (f.kind !== 'ash' && f.kind !== 'gas') continue;
       if (cam.buried(f.x, f.y) > 0.5) continue; // 手前の台に隠れた地面は、台の上に描かない
@@ -2061,33 +2070,53 @@ export class Renderer {
       const fade = 1 - p * p;
       // 薄れ始めたら、まだらに欠けていく（後半ほど多くのマスが消える）。
       const cut = Math.max(0, (p - 0.45) / 0.55);
-      const tone = gas
-        ? [[92, 110, 56], [122, 140, 70], [156, 170, 88]]
-        : [[74, 70, 66], [108, 102, 94], [142, 136, 126]];
-      const amax = gas ? 0.55 : 0.62;
-      // 夜の瘴気は淡く光らせる。暗い地面に沈むと、どこまで危ないかが読めない（死者と穢れの光なので、死霊は弱らない）。
+      // 濃いまだらほど明るい色（灰は厚く積もった所が白く、瘴気は濃い所が淡く光る）。色は三段、濃さは芯と縁の二段。
+      // 塗りの色はこの六つだけにして、同じ色の横の連なりを一つの四角で塗る（マスごとに塗ると、広がりが幾つもある時に重い）。
+      const tone = gas ? PALL_GAS : PALL_ASH, amax = (gas ? 0.55 : 0.62) * fade;
+      const styles = [0, 1, 2, 3, 4, 5].map((i): [number, number, number, number] => { const c = tone[i % 3]; return [c[0] / 255, c[1] / 255, c[2] / 255, amax * (i < 3 ? 1 : 0.65)]; });
+      // 夜の瘴気は、縁の近くを淡く光らせる。暗い地面に沈むと、どこまで危ないかが読めない（中まで光らせると、光る水たまりに見える）。
       const glow = gas ? 0.22 * fade * Math.max(0.25, dk) : 0;
       const nx = Math.ceil(rx / px) + 2, ny = Math.ceil(ry / px) + 2;
-      for (let gy = -ny; gy <= ny; gy++) for (let gx = -nx; gx <= nx; gx++) {
-        const ex = (gx * px) / rx, ey = (gy * px) / ry, d = Math.sqrt(ex * ex + ey * ey);
-        if (d > 1.3) continue;
-        const wx = gx * cs, wy = gy * cs;
-        const coarse = vn(wx / 9 + drift, wy / 6, seed), fine = h(gx, gy, seed + 1);
-        // 縁はノイズで出入りし、ところどころ内側にも穴が空く。縁の際は市松に間引いて、線で切れて見えないようにする。
-        const edge = 0.55 + coarse * 0.6 + fine * 0.12;
-        if (d > edge || (d > edge - 0.12 && (gx + gy) & 1)) continue;
-        if (coarse < 0.22 && fine < 0.6) continue;
-        if (cut > 0 && h(gx, gy, seed + 2) < cut * (0.6 + d * 0.6)) continue;
-        // 濃いまだらほど明るい色（灰は厚く積もった所が白く、瘴気は濃い所が淡く光る）。色は三段、濃さは二段に分けて、塗りの色の数を抑える。
-        const ti = Math.min(2, Math.floor(coarse * 2.2 + fine * 0.8));
-        const a = amax * fade * (d < 0.6 ? 1 : 0.65);
-        const c = tone[ti];
-        ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(2)})`;
-        ctx.fillRect(cx + gx * px, cy + gy * px, px, px);
-        // 縁の近くだけを光らせ、広がりの境が分かるようにする（中まで光らせると、光る水たまりに見える）。
-        if (glow > 0) {
-          const x0 = Math.round((cx + gx * px) * esc), y0 = Math.round((cy + gy * px) * esc);
-          e.rect(x0, y0, Math.max(1, Math.round(px * esc)), Math.max(1, Math.round(px * esc)), [150, 200, 80], glow * (d > edge - 0.25 ? 1 : 0.15));
+      // 粗い格子の値をなめらかにつないだノイズ（マスごとの乱数だけだと、縁がざらついた丸のままになる）。格子の値と、列・行ごとの重みは先に求める。
+      const lx0 = Math.floor(-nx * cs / 9 + drift), lw = Math.floor(nx * cs / 9 + drift) - lx0 + 2;
+      const ly0 = Math.floor(-ny * cs / 6), lh = Math.floor(ny * cs / 6) - ly0 + 2;
+      const lat = new Float32Array(lw * lh);
+      for (let j = 0; j < lh; j++) for (let i = 0; i < lw; i++) lat[j * lw + i] = ihash(lx0 + i, ly0 + j, seed);
+      const colI = new Int32Array(2 * nx + 1), colS = new Float32Array(2 * nx + 1);
+      for (let gx = -nx; gx <= nx; gx++) {
+        const v = gx * cs / 9 + drift, i = Math.floor(v), t = v - i;
+        colI[gx + nx] = i - lx0; colS[gx + nx] = t * t * (3 - 2 * t);
+      }
+      for (let gy = -ny; gy <= ny; gy++) {
+        const ey = (gy * px) / ry, room = 1.69 - ey * ey;
+        if (room <= 0) continue;
+        const vy = gy * cs / 6, jy = Math.floor(vy), ty = vy - jy, sy = ty * ty * (3 - 2 * ty), row = (jy - ly0) * lw;
+        const span = Math.min(nx, Math.ceil(Math.sqrt(room) * rx / px));
+        const y = cy + gy * px;
+        let runX = 0, runS = -1, glowX = 0, glowOn = false;
+        for (let gx = -span; gx <= span + 1; gx++) {
+          let st = -1, rim = false;
+          if (gx <= span) {
+            const ex = (gx * px) / rx, d = Math.sqrt(ex * ex + ey * ey);
+            const ci = colI[gx + nx], sx = colS[gx + nx], k0 = row + ci, k1 = k0 + lw;
+            const coarse = lerp(lerp(lat[k0], lat[k0 + 1], sx), lerp(lat[k1], lat[k1 + 1], sx), sy);
+            const fine = ihash(gx, gy, seed + 1);
+            // 縁はノイズで出入りし、ところどころ内側にも穴が空く。縁の際は市松に間引いて、線で切れて見えないようにする。
+            const edge = 0.55 + coarse * 0.6 + fine * 0.12;
+            if (d <= edge && !(d > edge - 0.12 && (gx + gy) & 1) && !(coarse < 0.22 && fine < 0.6)
+              && !(cut > 0 && ihash(gx, gy, seed + 2) < cut * (0.6 + d * 0.6))) {
+              st = Math.min(2, Math.floor(coarse * 2.2 + fine * 0.8)) + (d < 0.6 ? 0 : 3);
+              rim = glow > 0 && d > edge - 0.25;
+            }
+          }
+          if (st !== runS) {
+            if (runS >= 0) ctx.tint(cx + runX * px, y, (gx - runX) * px, px, styles[runS]);
+            runS = st; runX = gx;
+          }
+          if (rim !== glowOn) {
+            if (glowOn) e.rect(Math.round((cx + glowX * px) * esc), Math.round(y * esc), Math.round((gx - glowX) * px * esc), epx, PALL_GLOW, glow);
+            glowOn = rim; glowX = gx;
+          }
         }
       }
     }
@@ -5847,6 +5876,19 @@ function bossLook(id: SpecialId): BossDef | null {
 }
 
 /** パーティクルの散り方を、そのパーティクル（の場所）ごとに決める 0〜1（毎フレーム同じ値。描くたびに散り方が変わらないように）。 */
+/** 灰被りの灰と膨れ屍の瘴気の、地面の染みの三段の色（暗い・中・明るい）と、瘴気の縁の光の色（drawPalls）。 */
+const PALL_ASH = [[74, 70, 66], [108, 102, 94], [142, 136, 126]];
+const PALL_GAS = [[92, 110, 56], [122, 140, 70], [156, 170, 88]];
+const PALL_GLOW = [150, 200, 80];
+
+/** 整数の組から 0〜1 の値（マスごとに多く引く所で使う。Math.sin を使う fxHash より速い）。 */
+function ihash(a: number, b: number, c: number): number {
+  let h = (Math.imul(a, 374761393) + Math.imul(b, 668265263) + Math.imul(c, 1274126177)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
 function fxHash(f: { x: number; y: number }, i: number): number {
   const v = Math.sin(f.x * 12.9898 + f.y * 78.233 + i * 37.719) * 43758.5453;
   return v - Math.floor(v);
