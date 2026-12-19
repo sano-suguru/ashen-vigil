@@ -118,6 +118,18 @@ test('離れた湖も岸が近い湖も、世界全体で求めた岸からの�
   const h = Float32Array.from(comp, (c) => c === 3 ? 1.1 : 0);
   water.build([], lakes, h, comp);
   for (let i = 0; i < lakes.length; i++) expect(water.lake.includes(i)).toBe(true);
+  // 描き直す範囲は、端や近い湖も含めて最後の湖の番号から求めた範囲に一致する。
+  const width = GRID_W, bounds = lakes.map(() => ({ x0: width, y0: GRID_H, x1: -1, y1: -1 }));
+  for (let k = 0; k < water.lake.length; k++) {
+    const b = bounds[water.lake[k]];
+    if (!b) continue;
+    const x = k % width, y = Math.floor(k / width);
+    if (x < b.x0) b.x0 = x;
+    if (x > b.x1) b.x1 = x;
+    if (y < b.y0) b.y0 = y;
+    if (y > b.y1) b.y1 = y;
+  }
+  expect(water.lakeBounds).toEqual(bounds);
   const outside = Float64Array.from(water.lake, (i) => i >= 0 ? 0 : 1e9);
   const inside = Float64Array.from(water.lake, (i) => i < 0 ? 0 : 1e9);
   edt2d(outside, GRID_W, GRID_H);
@@ -169,6 +181,7 @@ test('湖を作り直すと、浅瀬は今の湖の底の高さで決まり、�
   }
   expect(shallow).toBeGreaterThan(0);
   water.build([], [{ ...lake, level: 1 }], h, comp);
+  expect(water.lakeBounds).toHaveLength(1);
   expect(water.lake.includes(0)).toBe(true);
   expect(water.shoal.every((v) => v === 0)).toBe(true);
 });

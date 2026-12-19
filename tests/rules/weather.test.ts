@@ -106,6 +106,56 @@ describe('川', () => {
     if (ford >= 0) expect(g.world.baseNav[ford]).toBe(N_BLOCK);
   });
 
+  test('増水中に木を切ったり育てたりしても、水が引けば残っている木だけが通行を塞ぐ', () => {
+    const g = newGame(), w = g.world;
+    w.setRiverMode('frozen');
+    const k = shoalCells(w, SHOAL_LOW, SHOAL_WALK).find((i) => w.nav[i] === 0 && w.baseNav[i] === 0)!;
+    expect(k).toBeDefined();
+    const x = (k % GRID_W + 0.5) * CELL, y = (Math.floor(k / GRID_W) + 0.5) * CELL;
+    const first = w.props.length;
+    for (let i = 0; i < 2; i++) w.props.push({ kind: 'tree', variant: 0, x, y, r: 4, amount: 3 });
+    w.setRiverMode('flood');
+    w.rebuildBaseNav();
+    Village.rebuildNav(g);
+    expect(w.propCell[k]).toBe(-1); // 水が塞ぐ間は木の番号が消えている。
+    w.props[first + 1].amount = 0;
+    w.clearProp(first + 1);
+    w.setRiverMode('low');
+    expect(w.propCell[k]).toBe(first);
+    expect(w.nav[k]).toBe(N_BLOCK);
+    w.setRiverMode('flood');
+    w.props[first].amount = 0;
+    w.clearProp(first);
+    w.setRiverMode('low');
+    expect(w.nav[k]).toBe(0);
+    expect(w.propCell[k]).toBe(-1);
+
+    // 作り直した時には木のなかった水のマスに、あとから若木が育つ。
+    w.setRiverMode('flood');
+    w.rebuildBaseNav();
+    Village.rebuildNav(g);
+    w.props[first].amount = 3;
+    w.propSolidified(first);
+    w.setRiverMode('low');
+    expect(w.nav[k]).toBe(N_BLOCK);
+    expect(w.propCell[k]).toBe(first);
+  });
+
+  test('水の上へあとから加わった祭壇も、凍った時に通り抜けられない', () => {
+    const g = newGame(), w = g.world;
+    w.setRiverMode('frozen');
+    const k = w.ground.findIndex((v, i) => v === G_FORD && w.nav[i] === 0 && w.baseNav[i] === 0);
+    expect(k).toBeGreaterThanOrEqual(0);
+    const x = (k % GRID_W + 0.5) * CELL, y = (Math.floor(k / GRID_W) + 0.5) * CELL;
+    w.setRiverMode('flood');
+    // 半径を 0 にして、祭壇をこのマスの真ん中へ置く。
+    w.addSite('ruin', '跡', x, y, 0, g.rng);
+    w.setRiverMode('frozen');
+    expect(w.propCell[k]).toBe(-1);
+    expect(w.baseNav[k]).toBe(N_BLOCK);
+    expect(w.nav[k]).toBe(N_BLOCK);
+  });
+
   test('夜明けの川の様子は続くフレームで変え、獣はその後に増やす（夜明けのフレームを軽くする）', () => {
     const g = newGame();
     const d = g.clock.day;

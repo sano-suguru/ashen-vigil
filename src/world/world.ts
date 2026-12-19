@@ -537,6 +537,8 @@ export class World {
    * 初めて要った時に作り、水のマスが変わったら（大橋を直す・崩す）捨てる。
    */
   private riverCells: Int32Array | null = null;
+  /** 水のマスのうち、物がかかったことのある所。水が塞ぐ間は propCell が -1 でも、引いた時に物を調べ直す。 */
+  private readonly riverObstacles = new Set<number>();
   /**
    * 地図全体を作り直す時に使う、崖の帯のマスを測った結果（マスごとに、塞ぐ等高線の番号。0x7f はまだ測っていない、-1 は塞がない）。
    * 隣り合う崖の物の届く所は大きく重なり、同じマスを物の数だけ測り直していた。測る値は地形（作った後は変わらない）と、
@@ -1491,7 +1493,8 @@ export class World {
         base[k] = now ? N_BLOCK : N_FREE;
         this.propCell[k] = -1;
         if (owner[k] < 0) nav[k] = base[k];
-        if (!now) opened.add(k);
+        // 物が重なり得る所だけ、今も塞ぐ物があるかを調べ直す。
+        if (!now && this.riverObstacles.has(k)) opened.add(k);
       }
       if (!changed) return this.redrawWater();
       this.remark(opened);
@@ -1511,14 +1514,9 @@ export class World {
       this.groundDirty.push({ x0: x0 - 30, y0: y0 - 30, x1: x1 + 30, y1: y1 + 30 });
     }
     // 湖は半径 r より遠くまで伸びることがあるので、湖のマスの広がりで描き直す。
-    const lb = this.lakes.map(() => [1e9, 1e9, -1e9, -1e9]), lk = this.water.lake;
-    for (let k = 0; k < lk.length; k++) {
-      const id = lk[k];
-      if (id < 0) continue;
-      const b = lb[id], x = (k % GRID_W) * CELL, y = Math.floor(k / GRID_W) * CELL;
-      if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y;
+    for (const b of this.water.lakeBounds) if (b.x1 >= b.x0) {
+      this.groundDirty.push({ x0: b.x0 * CELL - 40, y0: b.y0 * CELL - 40, x1: b.x1 * CELL + 40, y1: b.y1 * CELL + 40 });
     }
-    for (const b of lb) if (b[2] >= b[0]) this.groundDirty.push({ x0: b[0] - 40, y0: b[1] - 40, x1: b[2] + 40, y1: b[3] + 40 });
     return true;
   }
 
@@ -3236,6 +3234,7 @@ export class World {
       this.groundDirty.push({ x0: p.x - R, y0: p.y - R, x1: p.x + R, y1: p.y + R });
       // 片付けた崖のそばでは、隣の崖も低くなって形が変わるので、届く所の崖のマスをすべて開けて塞ぎ直す。
       this.eachCliffReach(p, (k) => {
+        this.noteRiverObstacle(k);
         if (this.propCell[k] !== -1 || this.baseNav[k] !== N_BLOCK || this.cellBlocks(k)) return;
         this.baseNav[k] = N_FREE;
         if (this.navOwner[k] < 0) this.nav[k] = N_FREE;
@@ -3412,6 +3411,7 @@ export class World {
     this.baseVersion++;
     // 地面から作り直すので、水のマスのキャッシュも捨てる（地面の水が変わっていることがある）。
     this.riverCells = null;
+    this.riverObstacles.clear();
     this.landOpened.length = 0;
     this.landBlocked.length = 0;
     for (let k = 0; k < this.ground.length; k++) this.baseNav[k] = this.cellBlocks(k) ? N_BLOCK : N_FREE;
@@ -3448,6 +3448,7 @@ export class World {
   private blockShed(it: SceneItem): void {
     if (this.markShedCleared(it)) return;
     this.eachShedCell(it, (k) => {
+      this.noteRiverObstacle(k);
       this.baseNav[k] = N_BLOCK;
       this.propCell[k] = -1;
       if (this.navOwner[k] < 0) this.nav[k] = N_BLOCK;
@@ -3517,6 +3518,12 @@ export class World {
     return !((p.kind === 'tree' || p.kind === 'rock') && p.amount <= 0);
   }
 
+  // 伐採後も別の物が重なっているかもしれない。全体を作り直すまでは候補に残す。
+  private noteRiverObstacle(k: number): void {
+    const g = this.ground[k];
+    if (g === G_WATER || g === G_FORD) this.riverObstacles.add(k);
+  }
+
   /** 物 i の塞ぐマスを塞ぐ。only を渡せば、そのマスだけ。added を渡せば、塞いだマスを足し、建物を含めた通行（nav）も直す。 */
   private markProp(i: number, only?: Set<number>, added?: number[]): void {
     const p = this.props[i];
@@ -3525,6 +3532,7 @@ export class World {
     const solid = p.kind === 'cliff';
     const mark = (k: number) => {
       if (only && !only.has(k)) return;
+      this.noteRiverObstacle(k);
       // 崖・水など、ほかの理由でも塞がっているマスには物の番号を付けない（付けると、物を取った時に穴が開く）。
       if (solid) this.propCell[k] = -1;
       else if (this.baseNav[k] !== N_BLOCK || this.propCell[k] >= 0) this.propCell[k] = i;
@@ -3552,6 +3560,7 @@ export class World {
     if (hasSourceThing(s)) return; // 穢れの元は、目印や聖堂の跡そのもの（それぞれの物が塞ぐ）
     eachFootCell(footprint('altar:0')!, s.sourceX, s.sourceY, 0, (k) => {
       if (blocked) blocked.push(k);
+      this.noteRiverObstacle(k);
       this.baseNav[k] = N_BLOCK;
       this.propCell[k] = -1;
       if (this.navOwner[k] < 0) this.nav[k] = N_BLOCK;
