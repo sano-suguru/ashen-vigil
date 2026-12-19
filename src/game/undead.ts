@@ -173,6 +173,8 @@ export const WARDEN = {
  * tollCd は鳴らす間、R は音の輪の半径、cow は輪の中ですくむ秒、wraiths・wraithMax は一度に呼び寄せる死霊の数と連れる数、
  * stun は予兆の間に打たれて止められた時によろめく秒、near・bash・bashR・bashMul は寄った者を鐘で横に打つ間・予兆・届く間・倍率。
  */
+/** 鳴らした音の波が広がりきって消えるまでの秒（描く）。 */
+export const TOLLER_RUNG = 0.7;
 export const TOLLER = {
   hp: 1.3, speed: 0.55, hear: 420, every: 7, wake: 110, toll: 1.1, tollCd: 6, R: 95, cow: 1.3, wraiths: 2, wraithMax: 4,
   stun: 1.4, near: 30, bash: 0.7, bashR: 34, bashMul: 1.1,
@@ -2428,7 +2430,7 @@ function riderBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
 function tollerRing(g: Game, u: Undead): void {
   g.play('great_bell', u.x, u.y, 1.3);
   g.shake = Math.max(g.shake, 0.35);
-  u.rungT = 0.5;
+  u.rungT = TOLLER_RUNG;
   const k = g.body, inRing = (x: number, y: number) => dist(u.x, u.y, x, y) < TOLLER.R;
   // すくむと、していた動作（振り・回避・よろめき）はやめる（すくみが解けた後に残りが続かないように）。
   // 回避で跳んでいる最中の者はすくまない（振りかぶりを見て輪の外へ跳ぶ対処を、鳴った瞬間に打ち消さない）。
