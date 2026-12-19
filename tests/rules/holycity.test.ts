@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { Rng } from '../../src/core/rng';
 import { planHolyCity, type CityState } from '../../src/world/holycity';
+import { segDistance } from '../../src/world/place';
 import { cityLot } from '../../src/game/buildings';
 
 const plan = (state: CityState, seed = 9) => planHolyCity(new Rng(seed), 0, 0, 500, 0.4, {
@@ -21,6 +22,25 @@ describe('聖都の二つの姿', () => {
       expect(walls(hold)).not.toContain(1);
       expect(walls(fall)).toContain(1);
       expect(walls(fall)).not.toContain(5);
+    }
+  });
+
+  test('町家の四隅と中心は通りを避ける。広い参道も含め、全ての線分との距離で確かめる', () => {
+    const distance = segDistance;
+    for (const state of ['holding', 'fallen'] as const) {
+      const p = plan(state);
+      const houses = p.pieces.filter((q) => q.type === 'townhouse');
+      expect(houses.length).toBeGreaterThan(0);
+      for (const h of houses) {
+        const { w, d } = cityLot(h.type, h.variant);
+        const c = Math.cos(h.rot), s = Math.sin(h.rot);
+        for (const [u, v] of [[0, 0], [-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]]) {
+          const x = h.x + c * u - s * v, y = h.y + s * u + c * v;
+          expect(p.streets.some((st) => distance(x, y, st) < 14)).toBe(false);
+          expect(p.avenue.some((st) => distance(x, y, st) < 26)).toBe(false);
+          expect(p.lanes.some((st) => distance(x, y, st) < 10)).toBe(false);
+        }
+      }
     }
   });
 
