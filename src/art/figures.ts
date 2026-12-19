@@ -3,7 +3,7 @@ import { figures } from '../render/atlas';
 // ドット絵と同じ形の Sprite（画像と足元の位置）にして返す。1 単位＝1 ピクセルなので、ドット絵と同じ拡大率で描ける。
 //
 // 角度：ワールドの向き（atan2(dy, dx)）とカメラの回りから、画面の上での向きを 16 方向に丸める。番号 0 がこちら（画面の下）を向く。
-// 焼くのは重いので、1 フレームに新しく焼く数に上限を置く（beginFrame）。上限を越えたら、同じ姿の近い角度の焼いたスプライトで代わりに描く。
+// 焼くのは重いので、1 フレームの目安（beginFrame）を越えたら同じ姿の別のコマや近い角度で代用する。
 import { bake, clearBakes, bakeTrail, type TrailColor, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
 import { skeleton, skTrail, bannerSkel, bones, boneHeap, SK_POSES, skEmergeGrip } from './stack/skeleton';
 import { knight, knTrail, knFlame, knightCorpse, deadKnight, knightWork, knWorkTrail, plantedTorch, PLANTED_FLAME, KN_POSES, hurtPose, type KnPose, type Off, type KnGear, type KnWork } from './stack/knight';
@@ -77,7 +77,7 @@ function usable(sp: Sprite | undefined): sp is Sprite {
 /** このフレームにまだ新しく焼ける数。 */
 let budget = Infinity;
 
-/** 描く前に呼ぶ。1 フレームに新しく焼く数の上限を決める（焼いたスプライトはキャッシュするので、すぐに全部そろう）。 */
+/** 描く前に呼ぶ。新しく焼く数の目安を決める。代わりのない姿は、数を越えても描く。 */
 export function beginFrame(maxNew = 6): void {
   budget = maxNew;
 }
@@ -86,11 +86,13 @@ export function beginFrame(maxNew = 6): void {
  * スプライトを返す。base は姿まで決めた名前、step は角度の番号。なければ make でレイヤーを作って 1 枚にまとめる。
  * 焼く数の上限を越えたフレームでは、同じ姿の近い角度のスプライト（あれば）で代わりに描く。
  */
-function figure(base: string, step: number, make: (a: number) => Layer[]): Sprite {
+function figure(base: string, step: number, make: (a: number) => Layer[], fallback?: () => Sprite | undefined): Sprite {
   const key = `${base}|${step}`;
   const hit = sprites.get(key);
   if (usable(hit)) { sprites.delete(key); sprites.set(key, hit); return hit; }
   if (budget <= 0) {
+    const other = fallback?.();
+    if (other) return other;
     for (let d = 1; d <= FIG_STEPS / 2; d++) for (const s of [step - d, step + d]) {
       const near = sprites.get(`${base}|${(s + FIG_STEPS) % FIG_STEPS}`);
       if (usable(near)) return near;
@@ -197,9 +199,17 @@ const woundOf = (w: Wound, pose: string): Partial<Look> => ({
 export function residentFigure(look: ResidentLook, step: number, pose: ResPose, frame: number, sick = false, hold?: Hold, aim?: -1 | 1, mark: Wound = {}, armorTier = 0): Sprite {
   // armorTier は騎士でない主人公が高い所で住民の姿（弓・石・梯子）になる時の、鍛冶場の鎧（§36）。
   const extra: Partial<Look> = { ...(sick ? { sick: true } : {}), ...(hold && look.age !== 'child' ? { hold } : {}), ...(aim && pose === 'attack' ? { aim } : {}), ...woundOf(mark, pose), ...(armorTier > 0 ? { armor: Math.min(2, armorTier) } : {}) };
-  const l = toLook(look, extra), f = wrap(frame, frames(RES_POSES, pose));
-  const name = `res:${l.hold ?? ''}${lookKey(l)}:${pose}:${f}`;
-  return figure(name, step, (a) => layers(name, resident(l, pose, f), a, { trail: resTrail(l, pose, f), arc: RES_ARC }));
+  const l = toLook(look, extra), n = frames(RES_POSES, pose), f = wrap(frame, n);
+  const base = `res:${l.hold ?? ''}${lookKey(l)}:${pose}:`, name = base + f;
+  // 足並みがそろっても一度に全員を焼かない。同じ姿・向きのひとつ前のコマから探す。
+  // 頭上の印の高さを測る立ち姿の先頭と、攻撃・作業などの動作はコマを替えない。
+  const fallback = budget <= 0 && (pose === 'walk' || (pose === 'idle' && f !== 0)) ? () => {
+    for (let d = 1; d < n; d++) {
+      const sp = sprites.get(`${base}${wrap(f - d, n)}|${step}`);
+      if (usable(sp)) return sp;
+    }
+  } : undefined;
+  return figure(name, step, (a) => layers(name, resident(l, pose, f), a, { trail: resTrail(l, pose, f), arc: RES_ARC }), fallback);
 }
 
 /** 騎士でない主人公（住民の姿のまま、右手の物と左手の丸盾か松明。鍛冶場の鎧は服の上に）。flick は騎士と同じ。 */

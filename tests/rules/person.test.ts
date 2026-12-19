@@ -1,7 +1,7 @@
 // 人の姿（src/art/person.ts）：どの体も、すべての姿を描ける（姿を足した時に、ある体だけ描けない抜けを出さない）。
 import { describe, expect, test } from 'vitest';
 import { personFigure, heroAloftPose, PERSON_POSES, type Body } from '../../src/art/person';
-import { residentFigure } from '../../src/art/figures';
+import { beginFrame, clearFigures, residentFigure } from '../../src/art/figures';
 import { knight, hurtPose, deadKnight, knTrail } from '../../src/art/stack/knight';
 import { resident, resTrail, rigFor } from '../../src/art/stack/resident';
 import { hero } from '../../src/art/stack/hero';
@@ -26,6 +26,31 @@ describe('人の姿', () => {
       expect(sp.tile, `${pose} ${frame}`).toBeTruthy();
     }
   });
+});
+
+test('住民の歩きと立ち姿は一度に焼かず、次のフレームで正しい姿に追いつく', () => {
+  clearFigures();
+  try {
+    beginFrame(Infinity);
+    const first = residentFigure(look, 0, 'walk', 0), idle = residentFigure(kid, 0, 'idle', 0);
+    beginFrame(0);
+    expect(residentFigure(look, 0, 'walk', 1)).toBe(first);
+    expect(residentFigure(kid, 0, 'idle', 1)).toBe(idle);
+    // 初めて見る姿は省かず、感染や攻撃のコマも取り違えない。
+    expect(residentFigure(look, 0, 'walk', 1, true)).not.toBe(first);
+    const attack = residentFigure(look, 0, 'attack', 0);
+    expect(residentFigure(look, 0, 'attack', 1)).not.toBe(attack);
+    beginFrame(1);
+    const next = residentFigure(look, 0, 'walk', 1);
+    expect(next).not.toBe(first);
+    expect(residentFigure(look, 0, 'walk', 1)).toBe(next);
+    expect(residentFigure(kid, 0, 'idle', 1)).toBe(idle);
+    beginFrame(Infinity);
+    expect(residentFigure(kid, 0, 'idle', 1)).not.toBe(idle);
+  } finally {
+    beginFrame(Infinity);
+    clearFigures();
+  }
 });
 
 describe('高い所の主人公の姿', () => {

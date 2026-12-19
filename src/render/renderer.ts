@@ -4809,6 +4809,8 @@ export class Renderer {
   /** 住民の頭上の物を、頭の上から積む（大人・子ども・老人で背丈が違う）：運ぶ荷 → 体力 → 見守りの印。(x, y, z) は描く足元。 */
   private drawOverhead(r: Resident, ex: RenderExtras, x: number, y: number, z0: number): void {
     if (this.photo) return; // 頭の上の印（運ぶ資源の箱・体力の棒・見守る人の三角）は、どれも遊ぶための印
+    // 印がなければ、高さを測るためだけの立ち姿を焼かずに済む。
+    if (!r.carrying && r.hp >= 60 && ex.tracked !== r.id) return;
     let zt = z0 + residentTopOf(r) + 3;
     if (r.carrying) {
       const s = this.cam.toScreen(x, y, zt + 1);
