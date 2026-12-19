@@ -460,6 +460,12 @@ function placeLore(g: Game, s: Site, body: string[]): void {
     if (def) body.push(`（浄化すれば：${def.rewardText}）`);
   }
   if (s.kind === 'special' || s.kind === 'knightgrave' || s.kind === 'origin') reveal(g, s.kind === 'special' ? `special:${s.id}` : s.kind);
+  // 墓所の納骨堂・霊廟には、そこに眠る町の記録が残っている。
+  if (s.kind === 'graveyard' && s.town != null) {
+    const rec = g.world.lore.find((r) => r.id === `town:${s.town}`);
+    if (rec) body.push(rec.text);
+    reveal(g, `town:${s.town}`);
+  }
 }
 
 /** 場所の目印を調べる：言い伝えや町の記録を読む（古い記録に書き加えられる）。 */

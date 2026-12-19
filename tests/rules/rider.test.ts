@@ -288,6 +288,20 @@ describe('火を放った騎手', () => {
     expect(h.rearT).toBeGreaterThan(0);
   });
 
+  test('狙いを選び直す間合いより遠くにいる町の中の主人公に打たれて起きても、名乗った後にその主人公を狙う', () => {
+    const g = newGame();
+    const { s, u } = approach(g);
+    // 町の中で、騎手から狙いを選び直す間合い（200）より遠い所に主人公を置き、打って起こす。
+    const a = Math.atan2(s.y - u.y, s.x - u.x);
+    u.x = s.x - Math.cos(a) * 40; u.y = s.y - Math.sin(a) * 40;
+    g.body.x = s.x + Math.cos(a) * (s.r + 20); g.body.y = s.y + Math.sin(a) * (s.r + 20);
+    expect(Math.hypot(g.body.x - u.x, g.body.y - u.y)).toBeGreaterThan(200);
+    u.told = false; u.targetKind = 'none'; u.hp -= 10;
+    run(g, 1 / 30, { step: 1 / 30, input: () => idle(g) });
+    expect(u.told).toBe(true);
+    expect(u.targetKind).toBe('body');
+  });
+
   test('巡る騎手が打たれて起きると、主人公を狙い、すぐ巡りには戻らない', () => {
     const g = newGame();
     const { u } = approach(g);

@@ -8,7 +8,7 @@ import type { PlacedScene, SceneItem, SceneThing } from '../../src/world/scenes'
 import { friendlyPassable } from '../../src/world/nav';
 import { causeOfFall, makeSource, markSource } from '../../src/world/source';
 import * as Miasma from '../../src/game/miasma';
-import { findTarget } from '../../src/interact';
+import { findTarget, interact } from '../../src/interact';
 import { teleport, run, toDay } from '../helpers/game';
 import { lordOf } from '../../src/game/expedition';
 import * as Places from '../../src/game/settlement';
@@ -119,6 +119,18 @@ describe('穢れの元', () => {
     }
     // 遊んでいる間の場所でない限り、祭壇はどこにもない。
     expect(w.sites.filter((o) => !Miasma.hasSource(o))).toEqual([]);
+  });
+
+  test('墓所の納骨堂・霊廟を調べると、そこに眠る町の記録を読み、古い記録に書き加えられる', () => {
+    const g = newGame();
+    const s = g.world.sites.find((o) => o.kind === 'graveyard' && o.town != null)!;
+    const rec = g.world.lore.find((r) => r.id === `town:${s.town}`)!;
+    expect(rec).toBeDefined();
+    let body: string[] = [];
+    const ui = { dialog: (_t: string, b: string[]) => { body = b; }, toast: () => {} } as unknown as Parameters<typeof interact>[1];
+    interact(g, ui, { kind: 'altar', s }, { rest: () => {}, shelter: () => {} });
+    expect(body).toContain(rec.text);
+    expect(g.loreSeen).toContain(`town:${s.town}`);
   });
 
   test('名は死に方の言葉と物の名で、同じ落ち方が並ぶと言葉を変える', () => {

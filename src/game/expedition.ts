@@ -1172,7 +1172,8 @@ export function announceLord(g: Game, lord: Undead, s: Site): void {
   g.addFx({ kind: 'text', x: lord.x, y: lord.y, z: 48, life: 2, text: lordName(g, s), color: '#c8b0a0' });
   // 起こした者をすぐ狙う。標的は決まった間ごとに選び直すが、その間の始まりは死者ごとに乱数でずらしてあるので、
   // 待たせると、起きてから向かってくるまでの間が乱数の流れ次第になる。
-  chooseTarget(g, lord);
+  // 起こした者を先に狙わせた主（騎手・長）は、選び直す間合いの外で見つけた者を追うので、その狙いは消さない。
+  if (lord.targetKind === 'none') chooseTarget(g, lord);
 }
 
 /**
