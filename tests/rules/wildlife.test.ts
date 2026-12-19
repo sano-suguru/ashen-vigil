@@ -48,6 +48,26 @@ describe('獣', () => {
     }
   });
 
+  test('遠い群れの後ろにいる敵からも逃げる。距離100の敵と倒れた敵は数えない', () => {
+    const g = newGame();
+    const { x, y } = openGround(g);
+    g.body.x = x + 200; g.body.y = y;
+    const a: Animal = { id: g.id(), kind: 'deer', x, y, heading: 0, hp: 40, vx: 0, vy: 0, state: 'idle', t: 10, anim: 0, homeX: x, homeY: y };
+    g.animals = [a];
+    g.undead = [];
+    for (let i = 0; i < 32; i++) g.spawnUndead('zombie', x + 100, y, -1);
+    g.spawnUndead('zombie', x - 1, y, -1).deadT = 1;
+    Wildlife.update(g, STEP);
+    expect(a.state).toBe('idle');
+    g.spawnUndead('zombie', x + 30, y + 40, -1);
+    for (let i = 0; i < 31; i++) g.spawnUndead('zombie', x - 200, y, -1);
+    g.spawnUndead('zombie', x - 30, y + 40, -1);
+    Wildlife.update(g, STEP);
+    expect(a.state).toBe('run');
+    expect(a.x).toBe(x);
+    expect(a.y).toBeLessThan(y);
+  });
+
   test('主人公の近くの獣は毎フレーム動く', () => {
     const g = newGame();
     // 木も水も集落も屍者もない開けた所に獣を置き、東へまっすぐ歩かせる。主人公はその東に。

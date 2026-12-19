@@ -245,6 +245,37 @@ describe('屍者の歩み', () => {
   });
 });
 
+test('斜めに押される時、行き先が空いていても、横のマスの壁を抜けない', () => {
+  const g = newGame();
+  const p = field(g);
+  const k = g.world.cellOf(p.x, p.y) - 4;
+  const c = cellCenter(k);
+  setNav(g, k + 1, N_WALL);
+  const x = c.x + CELL / 2 - 0.1, y = c.y + CELL / 2 - 0.1;
+  g.undead = [];
+  const u = g.spawnUndead('zombie', x, y, -1);
+  g.spawnUndead('zombie', x - 1, y - 1, -1);
+  separate(g);
+  expect(u.x).toBe(x);
+  expect(u.y).toBeGreaterThan(y);
+  expect(g.world.cellOf(u.x, u.y)).toBe(k + GRID_W);
+});
+
+test.each([95, 96, 97])('押し合う相手を絞っても、途中の鴉や倒れた者は押さず、末尾の相手を押す（%i体）', (n) => {
+  const g = newGame();
+  g.undead = [];
+  const first = g.spawnUndead('wraith', 519, 512, -1);
+  for (let i = 1; i < n - 1; i++) {
+    const u = g.spawnUndead(i % 2 ? 'crow' : 'zombie', 520, 512, -1);
+    if (u.kind === 'zombie') u.deadT = 1;
+  }
+  const last = g.spawnUndead('wraith', 521, 512, -1);
+  separate(g);
+  expect(first.x).toBe(517);
+  expect(last.x).toBe(523);
+  expect(g.undead.slice(1, -1).every((u) => u.x === 520)).toBe(true);
+});
+
 test('大群がマスをまたいで押し合っても、総当たりと一歩ごとの位置が一致する', () => {
   const g = newGame();
   g.undead = [];

@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'vitest';
 import { newGame, run, teleport, walk, noRaids, toDay } from '../helpers/game';
 import { G_WATER, SHOAL_WALK } from '../../src/world/world';
+import { separate } from '../../src/game/undead';
 import { blockedGround } from '../../src/game/village';
 import { CELL, GRID_W, GRID_H } from '../../src/game/constants';
 
@@ -81,6 +82,21 @@ describe('浅い所（設計書 §48）', () => {
       expect(w.cellBlocks(w.cellOf(p.x, p.y))).toBe(true);
       w.setRiverMode('normal');
     }
+  });
+
+  test('浅い水の中で押される時、屍者は足が重くなるが死霊はそのまま動く', () => {
+    const g = newGame();
+    const w = g.world;
+    w.setRiverMode('normal');
+    const { x, y } = shoalSpot(w, true)!;
+    const speed = w.wadeSpeed(x, y);
+    expect(speed).toBeLessThan(1);
+    g.undead = [];
+    const z = g.spawnUndead('zombie', x, y, -1);
+    const spirit = g.spawnUndead('wraith', x - 2, y, -1);
+    separate(g);
+    expect(z.x).toBeCloseTo(x + 2 * speed, 10);
+    expect(spirit.x).toBe(x - 4);
   });
 
   test('主人公は浅い所では陸より遅く歩く', () => {

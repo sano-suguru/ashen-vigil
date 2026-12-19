@@ -108,6 +108,9 @@ export function downAnimal(g: Game, a: Animal): void {
   candidates.delete(g.animals);
 }
 
+/** 獣が敵から逃げ始める距離と、まとめて近さを調べる敵の数。 */
+const FLEE_RANGE = 100, GROUP = 32;
+
 export function update(g: Game, dt: number): void {
   const k = g.body, f = detailFocus(g), fx = f.x, fy = f.y;
   // 狩人が追っている獲物は、遠くへ逃げても止めない（追われて FAR を越え、止まったまま射たれないように）。
@@ -117,6 +120,19 @@ export function update(g: Game, dt: number): void {
   // 立っているアンデッドの位置（順番はそのまま。逃げる向きの足し合わせの順を変えないため）。
   const ux: number[] = [], uy: number[] = [];
   for (const u of g.undead) if (u.deadT <= 0) { ux.push(u.x); uy.push(u.y); }
+  // 配列順にまとめ、各組を囲む長方形の左・右・上・下を順に記す。遠い組は獣ごとにまとめて飛ばせる。
+  const boxes: number[] | null = ux.length >= GROUP ? [] : null;
+  if (boxes) {
+    for (let i = 0; i < ux.length; i += GROUP) {
+      let x0 = ux[i], x1 = x0, y0 = uy[i], y1 = y0;
+      const end = Math.min(i + GROUP, ux.length);
+      for (let j = i + 1; j < end; j++) {
+        x0 = Math.min(x0, ux[j]); x1 = Math.max(x1, ux[j]);
+        y0 = Math.min(y0, uy[j]); y1 = Math.max(y1, uy[j]);
+      }
+      boxes.push(x0, x1, y0, y1);
+    }
+  }
   // 落ちていない集落の中心と半径。獣を動かす範囲にかかる輪の番号も、同じ順に拾う。
   const sx: number[] = [], sy: number[] = [], sr: number[] = [], nearby: number[] = [];
   for (const s of g.settlements) if (!s.fallen) {
@@ -174,11 +190,16 @@ export function update(g: Game, dt: number): void {
         if (d < r) { threatX += (a.x - x) / (d || 1); threatY += (a.y - y) / (d || 1); threat = true; }
       }
     }
-    for (let i = 0; i < ux.length; i++) {
-      const x = ux[i], y = uy[i];
-      if (Math.abs(x - a.x) >= 100 || Math.abs(a.y - y) >= 100) continue;
-      const d = dist(a.x, a.y, x, y);
-      if (d < 100) { threatX += (a.x - x) / (d || 1); threatY += (a.y - y) / (d || 1); threat = true; }
+    for (let from = 0, j = 0; from < ux.length; from += GROUP, j += 4) {
+      if (boxes && (boxes[j] - a.x >= FLEE_RANGE || a.x - boxes[j + 1] >= FLEE_RANGE
+        || boxes[j + 2] - a.y >= FLEE_RANGE || a.y - boxes[j + 3] >= FLEE_RANGE)) continue;
+      const end = Math.min(from + GROUP, ux.length);
+      for (let i = from; i < end; i++) {
+        const x = ux[i], y = uy[i];
+        if (Math.abs(x - a.x) >= FLEE_RANGE || Math.abs(a.y - y) >= FLEE_RANGE) continue;
+        const d = dist(a.x, a.y, x, y);
+        if (d < FLEE_RANGE) { threatX += (a.x - x) / (d || 1); threatY += (a.y - y) / (d || 1); threat = true; }
+      }
     }
     // 集落の輪の内に入ってしまった獣（輪が広がった・塞がったマスから出た先が輪の内）は、輪の内への一歩がすべて断られて足踏みし続けるので、
     // 真ん中から逃げるように輪の外へ歩かせ、出るまでは輪の内でも歩ける。
