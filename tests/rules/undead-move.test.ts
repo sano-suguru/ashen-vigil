@@ -1,6 +1,6 @@
 // 屍者の歩み：足元のマスが塞がっても（水が上がる・物が建つ）、閉じ込められずに歩き出す。
 import { describe, expect, test } from 'vitest';
-import { separate } from '../../src/game/undead';
+import { separate, update } from '../../src/game/undead';
 import type { Game } from '../../src/game/game';
 import { newGame, run, noRaids, toDay, fencedOf, teleport, jumpToDusk, setNav } from '../helpers/game';
 import { isWall, isGate } from '../../src/game/buildings';
@@ -22,6 +22,23 @@ function field(g: Game): { x: number; y: number } {
 }
 
 describe('屍者の歩み', () => {
+  test('屍者は近い住民を狙い、同じ距離なら先に見つけた相手を変えない', () => {
+    const g = newGame();
+    noRaids(g);
+    jumpToDusk(g);
+    const { x, y } = field(g);
+    g.makeResident(g.home.id, 'm', 25, 'farmer', 'born', x - 80, y);
+    const first = g.makeResident(g.home.id, 'm', 25, 'farmer', 'born', x - 32, y);
+    g.makeResident(g.home.id, 'm', 25, 'farmer', 'born', x, y + 32);
+    g.makeResident(g.home.id, 'm', 25, 'farmer', 'born', x - 25, y + 25);
+    const z = g.spawnUndead('zombie', x, y, -1);
+    z.sid = g.home.id;
+    z.anim = 0.49; // 次の一歩で標的を選ぶ
+    update(g, 1 / 60);
+    expect(z.targetKind).toBe('resident');
+    expect(z.targetId).toBe(first.id);
+  });
+
   test.each(['zombie', 'sourcelord'] as const)('%s は持ち場の目印を回り込み、反対側に立つ主人公に打ちかかる', (kind) => {
     const g = newGame();
     noRaids(g);
