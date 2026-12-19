@@ -16,6 +16,8 @@ const pathHeap = new Heap();
 const DX = [1, -1, 0, 0, 1, 1, -1, -1];
 const DY = [0, 0, 1, -1, 1, -1, 1, -1];
 const DC = [1, 1, 1, 1, 1.414, 1.414, 1.414, 1.414];
+// A* の隣のマスまでの番号差。フローフィールドは幅が違うので使わない。
+const STEP = Int32Array.from(DX, (dx, i) => dx + DY[i] * GRID_W);
 
 /** 味方（住民・主人公）が通れるか。開いている門（N_FREE）は通れ、閉じた門（N_GATE）は通れない（設計書 §31）。 */
 export function friendlyPassable(v: number): boolean {
@@ -532,18 +534,23 @@ function expand(buf: SearchBuf, world: World, start: number, goal: number, allow
     }
     if (++nodes > maxNodes) { out.nodes = nodes; return out; }
     spent++;
+    const straight = g0 + DC[0], diagonal = g0 + DC[4];
+    // 世界の端以外はどの向きも範囲内。短くならない経路のために隣の座標を求めずに済む。
+    const edge = cx === 0 || cy === 0 || cx === W - 1 || cy === H - 1;
     for (let d = 0; d < 8; d++) {
-      const nx = cx + DX[d], ny = cy + DY[d];
-      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-      const nk = nx + ny * W;
+      if (edge) {
+        const nx = cx + DX[d], ny = cy + DY[d];
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      }
+      const nk = cur + STEP[d];
       // 短くならない経路なら、斜めの両脇も含めて通行の判定を省ける。
-      const g = g0 + DC[d];
+      const g = d < 4 ? straight : diagonal;
       if (st[nk] === cs && g >= gs[nk]) continue;
       let v = nav[nk];
       if (v !== GATE && v !== FREE && !(allowOwner >= 0 && owner[nk] === allowOwner)) continue;
       // 斜めは角を切らない。
       if (d >= 4) {
-        const a = nx + cy * W, b = cx + ny * W;
+        const a = cur + DX[d], b = cur + DY[d] * W;
         v = nav[a];
         if (v !== GATE && v !== FREE && !(allowOwner >= 0 && owner[a] === allowOwner)) continue;
         v = nav[b];
@@ -552,7 +559,7 @@ function expand(buf: SearchBuf, world: World, start: number, goal: number, allow
       st[nk] = cs;
       gs[nk] = g;
       cm[nk] = cur;
-      const dx = Math.abs(nx - gx1), dy = Math.abs(ny - gy1);
+      const dx = Math.abs(cx + DX[d] - gx1), dy = Math.abs(cy + DY[d] - gy1);
       open.push(nk, g + (Math.max(dx, dy) + 0.414 * Math.min(dx, dy)) * 1.001);
     }
   }
