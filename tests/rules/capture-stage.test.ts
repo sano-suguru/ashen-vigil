@@ -287,6 +287,16 @@ describe('撮影用シーン', () => {
     expect(() => new Timeline(g, { name: '前の日', duration: 1, day: 1 })).toThrow(/日付/);
   });
 
+  test('今の時刻より前の時間帯を指定すると、次の日のその時刻にする', () => {
+    const g = newGame();
+    g.clock.t = 120;
+    const before = g.clock.day;
+    new Timeline(g, { name: '夜明け', duration: 1, time: 'dawn' });
+    expect(g.clock).toMatchObject({ day: before + 1, t: 8 });
+    g.clock.t = 120;
+    expect(() => new Timeline(g, { name: '同じ日の夜明け', duration: 1, day: g.clock.day, time: 'dawn' })).toThrow(/時刻/);
+  });
+
   test('弓のシーンで建物を変えた時は、その集落の見張り台から射る', () => {
     const g = newGame();
     expect(() => new Timeline(g, { name: '弓', duration: 1, preset: 'archer', buildings: [{ build: 'house', op: 'complete' }] }))

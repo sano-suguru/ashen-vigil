@@ -90,7 +90,8 @@ export function lightTime(g: Game, when?: TimeOfDay): number {
 function conditions(g: Game, scene: Scene) {
   const wasWinter = seasonOf(g.cal, g.clock.day) === 3;
   const season = scene.season ?? (scene.day == null && scene.weather === 'snow' ? 'winter' : undefined);
-  // 日付を戻すと、「日×1e4+秒」で残した時刻（壊れた日・夜番の日など）が未来の値になり、通常プレイで起きない状態で撮ることになる。
+  // 日付や時刻を戻すと、「日×1e4+秒」で残した時刻（壊れた日・夜番の日など）が未来の値になり、通常プレイで起きない状態で撮ることになる。
+  const from = g.clock.day;
   if (scene.day != null) {
     if (scene.day < g.clock.day) throw new Error(`日付 ${scene.day} は今の日付 ${g.clock.day} より前です。grow を短くするか day を後にしてください。`);
     g.clock.day = scene.day;
@@ -101,6 +102,10 @@ function conditions(g: Game, scene: Scene) {
     let day = first + g.cal.plan.slice(0, i).reduce((n, len) => n + len, 0) + Math.floor(g.cal.plan[i] / 2);
     if (day < g.clock.day) day += g.cal.yearLen;
     g.clock.day = day;
+  }
+  if (g.clock.day === from && lightTime(g, scene.time) < g.clock.t) {
+    if (scene.day != null) throw new Error(`時刻 ${scene.time} は日付 ${scene.day} の今の時刻より前です。grow を短くするか day を後にしてください。`);
+    g.clock.day++;
   }
   Wx.turnSeason(g);
   const winter = seasonOf(g.cal, g.clock.day) === 3;
