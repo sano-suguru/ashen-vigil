@@ -19,6 +19,14 @@ function fakeGame() {
   return { persists: 0, prepareSave: vi.fn(() => 'snapshot'), persist: vi.fn() };
 }
 
+test('項目別に変換しても、未定義の省略や引用符・改行を含めて従来の保存文字列と一致する', () => {
+  const g = newGame();
+  g.residents[0].name = '「雪」"\n\\';
+  expect(g.prepareSave()).toBe(JSON.stringify(g.save()));
+  g.update(1 / 30, null);
+  expect(g.prepareSave()).toBe(JSON.stringify(g.save()));
+});
+
 test('記録を作る時と書き込む時を分け、間に住民が動いても作った時点の世界を残す', () => {
   const idle = idleQueue(), g = newGame(), r = g.residents[0];
   const before = g.persists, x = r.x;

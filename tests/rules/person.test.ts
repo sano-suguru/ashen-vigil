@@ -1,6 +1,7 @@
 // 人の姿（src/art/person.ts）：どの体も、すべての姿を描ける（姿を足した時に、ある体だけ描けない抜けを出さない）。
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { personFigure, heroAloftPose, PERSON_POSES, type Body } from '../../src/art/person';
+import { Tile } from '../../src/render/atlas';
 import { beginFrame, clearFigures, residentFigure } from '../../src/art/figures';
 import { knight, hurtPose, deadKnight, knTrail } from '../../src/art/stack/knight';
 import { resident, resTrail, rigFor } from '../../src/art/stack/resident';
@@ -26,6 +27,33 @@ describe('人の姿', () => {
       expect(sp.tile, `${pose} ${frame}`).toBeTruthy();
     }
   });
+});
+
+test('色違いの人を続けて描いても、一人ずつ焼いた時と肌・服・髪型・包帯の画素が一致する', () => {
+  const put = vi.spyOn(Tile.prototype, 'put');
+  function draw(hair: number, bandage = false) {
+    const l = { ...look, job: 'none' as const, hair, skin: hair % 4, cloth: hair };
+    put.mockClear();
+    residentFigure(l, 3, 'walk', 1, false, undefined, undefined, { bandage });
+    expect(put).toHaveBeenCalledOnce();
+    return put.mock.calls[0][0].data;
+  }
+  try {
+    beginFrame(Infinity);
+    clearFigures();
+    const first = draw(0);
+    const colors = draw(2), bun = draw(1), wrapped = draw(1, true);
+    expect(colors).not.toEqual(first);
+    clearFigures();
+    expect(draw(2)).toEqual(colors);
+    clearFigures();
+    expect(draw(1)).toEqual(bun);
+    clearFigures();
+    expect(draw(1, true)).toEqual(wrapped);
+  } finally {
+    put.mockRestore();
+    clearFigures();
+  }
 });
 
 test('住民の歩きと立ち姿は一度に焼かず、次のフレームで正しい姿に追いつく', () => {

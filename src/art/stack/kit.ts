@@ -209,48 +209,76 @@ export function bake(key: string, m: Model, angle: number, tint?: [number, numbe
   const ck = `${key}:${angle.toFixed(4)}:${tint ? tint.join(',') : ''}`;
   const hit = bcache.get(ck);
   if (hit?.tile.touch()) { bcache.delete(ck); bcache.set(ck, hit); return hit; } // 使った物を新しい側へ
+  const b = colorFigure(shadeFigure(m, angle), m.mats, tint);
+  bcache.set(ck, b);
+  if (bcache.size > MAX_BAKED) bcache.delete(bcache.keys().next().value!); // いちばん長く使っていない物を捨てる
+  return b;
+}
+
+/** 透明は 0、輪郭は 1。下位 3 ビットに陰の段、上位に素材番号（1 以上）を残し、色違いの姿で共有する。 */
+export interface FigureShading {
+  pixels: Uint16Array;
+  width: number; height: number;
+  ax: number; ay: number; ppu: number;
+}
+const OUTLINE = 1, INNER = 4;
+
+export function shadeFigure(m: Model, angle: number): FigureShading {
   const c = Math.cos(angle), s = Math.sin(angle);
   const hw = m.w / 2, hd = m.d / 2;
   const R = Math.hypot(hw, hd);
   const W = Math.ceil(R * 2) + 4, H = Math.ceil(R * 2 * SQ + m.h) + 4;
   const ax = W / 2, ay = H - Math.ceil(R * SQ) - 2;
-  const col = new Uint32Array(W * H);
+  const col = new Uint16Array(W * H);
   const dep = new Float32Array(W * H).fill(-1e9);
   const idx = new Int32Array(W * H).fill(-1);
   const L = norm([-0.62, 0.3, 0.72]);
   const lm: V3 = [L[0] * c + L[1] * s, -L[0] * s + L[1] * c, L[2]];
   const cosE = Math.sqrt(1 - SQ * SQ);
-  const occ = (x: number, y: number, z: number) => x >= 0 && y >= 0 && z >= 0 && x < m.w && y < m.d && z < m.h && m.mat[m.idx(x, y, z)] !== 0;
 
   // 層を下から順に重ねる。奥行き（手前ほど大きい）と、どのボクセルかも記録する。
-  const sub = [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]];
+  const look = (u: number, v: number, z: number) => {
+    const mx = Math.floor(u * c + v * s + hw), my = Math.floor(-u * s + v * c + hd);
+    if (mx < 0 || my < 0 || mx >= m.w || my >= m.d) return -1;
+    const at = m.idx(mx, my, z);
+    return m.mat[at] ? at : -1;
+  };
+  const sub = [[0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]];
   const front = (at: number) => ((at % m.w) + 0.5 - hw) * s + ((Math.floor(at / m.w) % m.d) + 0.5 - hd) * c;
 
   // ボクセルごとの色：面の向き（近所から求める）と光で、4 段のどれかに丸める。くぼみと足元は一段暗く。
-  const lit = new Uint32Array(m.mat.length);
+  const lit = new Uint8Array(m.mat.length);
   for (let z = 0; z < m.h; z++) {
-    let x0 = W, x1 = -1, y0 = H, y1 = -1;
+    let x0 = W, x1 = -1, y0 = H, y1 = -1, hasThin = false;
+    const dz0 = z === 0 ? 0 : -1, dz1 = z === m.h - 1 ? 0 : 1;
     for (let y = 0; y < m.d; y++)
       for (let x = 0; x < m.w; x++) {
         const at = m.idx(x, y, z), mt = m.mat[at];
         if (!mt) continue;
+        if (m.thin[at]) hasThin = true;
         // 色を決める時に、この層にあるボクセルの中心を画面に映して外枠を取る。
         const u = x + 0.5 - hw, v = y + 0.5 - hd;
         const px = ax + u * c - v * s, py = ay - z + (u * s + v * c) * SQ;
         x0 = Math.min(x0, px); x1 = Math.max(x1, px);
         y0 = Math.min(y0, py); y1 = Math.max(y1, py);
         const def = m.mats[mt];
-        if (def.flat != null) { lit[at] = rgba(def.flat); continue; }
+        if (def.flat != null) continue;
         let nx = 0, ny = 0, nz = 0, filled = 0;
-        for (let dz = -1; dz <= 1; dz++)
-          for (let dy = -1; dy <= 1; dy++)
-            for (let dx = -1; dx <= 1; dx++) if ((dx || dy || dz) && occ(x + dx, y + dy, z + dz)) { nx -= dx; ny -= dy; nz -= dz; filled++; }
+        // 周囲の 26 点ごとに箱の内外を判定せず、行の両端だけを先に決める。
+        const dx0 = x === 0 ? 0 : -1, dx1 = x === m.w - 1 ? 0 : 1;
+        const dy0 = y === 0 ? 0 : -1, dy1 = y === m.d - 1 ? 0 : 1;
+        for (let dz = dz0; dz <= dz1; dz++)
+          for (let dy = dy0; dy <= dy1; dy++) {
+            const row = m.idx(x, y + dy, z + dz);
+            for (let dx = dx0; dx <= dx1; dx++) if (m.mat[row + dx]) { nx -= dx; ny -= dy; nz -= dz; filled++; }
+          }
+        filled--; // 自分自身は数えない（向きへの寄与は 0）。
         const n = nx || ny || nz ? norm([nx, ny, nz]) : ([0, 0, 1] as V3);
         const d = n[0] * lm[0] + n[1] * lm[1] + n[2] * lm[2];
         let i = d > 0.55 ? 0 : d > -0.05 ? 1 : d > -0.55 ? 2 : 3;
         if (filled > 19 && i < 3) i++;
         if (z < 1.5 * m.r && i < 2) i = 2;
-        lit[at] = rgba(def.r[i]);
+        lit[at] = i;
       }
 
     // ピクセルの中で試す点がボクセルに届く範囲だけを調べる。中心から角までは回しても 1 未満。
@@ -258,26 +286,24 @@ export function bake(key: string, m: Model, angle: number, tint?: [number, numbe
     const left = Math.max(0, Math.floor(x0 - 1)), right = Math.min(W, Math.ceil(x1 + 1));
     const top = Math.max(0, Math.floor(y0 - 1)), bottom = Math.min(H, Math.ceil(y1 + 1));
     for (let Y = top; Y < bottom; Y++) {
+      const v0 = (Y + 0.25 - ay + z) / SQ, v1 = (Y + 0.75 - ay + z) / SQ;
       for (let X = left; X < right; X++) {
-        const look = (fx: number, fy: number) => {
-          const u = X + fx - ax, v = (Y + fy - ay + z) / SQ;
-          const mx = Math.floor(u * c + v * s + hw), my = Math.floor(-u * s + v * c + hd);
-          if (mx < 0 || my < 0 || mx >= m.w || my >= m.d) return -1;
-          const at = m.idx(mx, my, z);
-          return m.mat[at] ? at : -1;
-        };
         // 縦は SQ（0.5）でつぶれるので、1 ピクセルの行に奥行きのボクセルが 2 列入る。2 点で拾い、手前の方を取る
         // （1 点だけだと、奥行き 1 ボクセルの薄い物（陣羽織など）が、角度によって丸ごと消える）。
-        let at = look(0.5, 0.25);
-        const at2 = look(0.5, 0.75);
+        let at = look(X + 0.5 - ax, v0, z);
+        const at2 = look(X + 0.5 - ax, v1, z);
         if (at2 >= 0 && (at < 0 || front(at2) > front(at))) at = at2;
-        if (at < 0) for (const [a, b] of sub) { const t = look(0.5 + a, 0.5 + b); if (t >= 0 && m.thin[t]) { at = t; break; } }
+        if (at < 0 && hasThin) for (const [a, b] of sub) {
+          const t = look(X + a - ax, (Y + b - ay + z) / SQ, z);
+          if (t >= 0 && m.thin[t]) { at = t; break; }
+        }
         if (at < 0) continue;
         if (m.mats[m.mat[at]].dither && (X + Y) % 2 === 0) continue;
         const mx = at % m.w, my = Math.floor(at / m.w) % m.d;
         const vv = (mx + 0.5 - hw) * s + (my + 0.5 - hd) * c;
         const p = X + Y * W;
-        col[p] = m.mats[m.mat[at]].glow ? glowMark(lit[at]) : lit[at]; dep[p] = (vv * cosE + (z + 0.5) * SQ) / m.r; idx[p] = at;
+        col[p] = (m.mat[at] << 3) | lit[at];
+        dep[p] = (vv * cosE + (z + 0.5) * SQ) / m.r; idx[p] = at;
       }
     }
   }
@@ -291,12 +317,11 @@ export function bake(key: string, m: Model, angle: number, tint?: [number, numbe
     const p = X + Y * W;
     const fd = (x * s + y * c) * cosE + z * SQ;
     if (dep[p] - fd > 1.2) continue;
-    const def = m.mats[f.mat];
-    col[p] = def.glow ? glowMark(rgba(def.flat ?? def.r[3])) : rgba(def.flat ?? def.r[3]);
+    col[p] = (f.mat << 3) | 3;
   }
 
   // 内側の線：別の部位が手前にある境目の、奥側のピクセルを深い陰にする。
-  const out = col.slice();
+  // 隣の画素は有無だけを見るので、陰の段はその場で書き換えられる。
   for (let Y = 1; Y < H - 1; Y++)
     for (let X = 1; X < W - 1; X++) {
       const p = X + Y * W;
@@ -306,21 +331,38 @@ export function bake(key: string, m: Model, angle: number, tint?: [number, numbe
       for (const q of [p - 1, p + 1, p - W, p + W]) {
         if (!col[q] || idx[q] < 0 || m.part[idx[q]] === m.part[idx[p]] || dep[q] - dep[p] <= 0.6) continue;
         if (m.mats[m.mat[idx[q]]].dither) continue;
-        out[p] = rgba(mix(def.r[3], OUT, 0.4));
+        col[p] = (m.mat[idx[p]] << 3) | INNER;
         break;
       }
     }
-  col.set(out);
 
   // 外側の縁取り（半ば透ける物のまわりには付けない）。
-  const ol = rgba(OUT), src = col.slice();
+  const src = col.slice();
   const solid = (q: number) => src[q] && !(idx[q] >= 0 && m.mats[m.mat[idx[q]]].dither);
   for (let Y = 0; Y < H; Y++)
     for (let X = 0; X < W; X++) {
       const i = X + Y * W;
       if (src[i]) continue;
-      if ((X > 0 && solid(i - 1)) || (X < W - 1 && solid(i + 1)) || (Y > 0 && solid(i - W)) || (Y < H - 1 && solid(i + W))) col[i] = ol;
+      if ((X > 0 && solid(i - 1)) || (X < W - 1 && solid(i + 1)) || (Y > 0 && solid(i - W)) || (Y < H - 1 && solid(i + W))) col[i] = OUTLINE;
     }
+  return { pixels: col, width: W, height: H, ax, ay, ppu: m.r };
+}
+
+export function colorFigure(shading: FigureShading, mats: Mat[], tint?: [number, number] | [number, number, boolean]): Baked {
+  const { pixels, width, height, ax, ay, ppu } = shading;
+  const tile = figures.allocate(width, height);
+  const img = tile.image();
+  const col = new Uint32Array(img.data.buffer, img.data.byteOffset, pixels.length);
+  const ol = rgba(OUT);
+  for (let i = 0; i < pixels.length; i++) {
+    const code = pixels[i];
+    if (!code) continue;
+    if (code === OUTLINE) { col[i] = ol; continue; }
+    const def = mats[code >> 3], shade = code & 7;
+    if (shade === INNER) { col[i] = rgba(mix(def.r[3], OUT, 0.4)); continue; }
+    const color = rgba(def.flat ?? def.r[shade]);
+    col[i] = def.glow ? glowMark(color) : color;
+  }
   // 色を一色へ寄せる（怯んだ時の赤みなど。ドット絵の tint と同じ）。
   if (tint) {
     const [tc, t] = tint, tr = (tc >> 16) & 255, tg = (tc >> 8) & 255, tb = tc & 255, keep = tint[2] === true;
@@ -331,14 +373,8 @@ export function bake(key: string, m: Model, angle: number, tint?: [number, numbe
       col[i] = ((v & 0xff000000) | (Math.round(b2 + (tb - b2) * t) << 16) | (Math.round(g2 + (tg - g2) * t) << 8) | Math.round(r + (tr - r) * t)) >>> 0;
     }
   }
-  const tile = figures.allocate(W, H);
-  const img = tile.image();
-  img.data.set(new Uint8ClampedArray(col.buffer));
   tile.put(img);
-  const b = { tile, ax, ay, ppu: m.r };
-  bcache.set(ck, b);
-  if (bcache.size > MAX_BAKED) bcache.delete(bcache.keys().next().value!); // いちばん長く使っていない物を捨てる
-  return b;
+  return { tile, ax, ay, ppu };
 }
 
 /**

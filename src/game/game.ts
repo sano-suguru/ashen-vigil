@@ -1491,7 +1491,17 @@ export class Game {
   prepareSave(): string | undefined {
     if (!this.life.lives.length) return;
     try {
-      return JSON.stringify(this.save());
+      // 一つの項目で JSON.stringify の高速経路を外れても、大きな配列まで巻き込まない。
+      // 各値の変換は同じタスクで終え、書き込みを待つ間に別の時点の状態が混ざるのを防ぐ。
+      const parts = ['{'];
+      for (const [key, value] of Object.entries(this.save())) {
+        const json = JSON.stringify(value);
+        if (json === undefined) continue;
+        if (parts.length > 1) parts.push(',');
+        parts.push(JSON.stringify(key), ':', json);
+      }
+      parts.push('}');
+      return parts.join('');
     } catch {
       return;
     }
