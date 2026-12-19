@@ -196,7 +196,7 @@ describe('撮影中の戦い', () => {
     expect(log.some((e) => e.type === 'invasion')).toBe(false);
   });
 
-  test.each(['zombie', 'skeleton'])('同じフレームで倒れた %s に住民が当てても、次の主人公の一撃は主人公の命中として記録される', (kind) => {
+  test.each(['zombie', 'skeleton'] as const)('同じフレームで倒れた %s に住民が当てても、次の主人公の一撃は主人公の命中として記録される', (kind) => {
     const g = newGame(), k = g.body;
     g.undead.length = 0;
     const dead = g.spawnUndead(kind, k.x + 14, k.y, -1), live = g.spawnUndead('zombie', k.x - 14, k.y, -1);

@@ -91,22 +91,24 @@ function conditions(g: Game, scene: Scene) {
   const wasWinter = seasonOf(g.cal, g.clock.day) === 3;
   const season = scene.season ?? (scene.day == null && scene.weather === 'snow' ? 'winter' : undefined);
   // 日付や時刻を戻すと、「日×1e4+秒」で残した時刻（壊れた日・夜番の日など）が未来の値になり、通常プレイで起きない状態で撮ることになる。
-  const from = g.clock.day;
+  let day = g.clock.day;
   if (scene.day != null) {
-    if (scene.day < g.clock.day) throw new Error(`日付 ${scene.day} は今の日付 ${g.clock.day} より前です。grow を短くするか day を後にしてください。`);
-    g.clock.day = scene.day;
+    if (scene.day < day) throw new Error(`日付 ${scene.day} は今の日付 ${day} より前です。grow を短くするか day を後にしてください。`);
+    day = scene.day;
   }
   if (season) {
     const i = SEASONS.indexOf(season);
-    const first = Math.floor((g.clock.day - 1) / g.cal.yearLen) * g.cal.yearLen + 1;
-    let day = first + g.cal.plan.slice(0, i).reduce((n, len) => n + len, 0) + Math.floor(g.cal.plan[i] / 2);
-    if (day < g.clock.day) day += g.cal.yearLen;
-    g.clock.day = day;
+    const first = Math.floor((day - 1) / g.cal.yearLen) * g.cal.yearLen + 1;
+    const mid = first + g.cal.plan.slice(0, i).reduce((n, len) => n + len, 0) + Math.floor(g.cal.plan[i] / 2);
+    day = mid < day ? mid + g.cal.yearLen : mid;
   }
-  if (g.clock.day === from && lightTime(g, scene.time) < g.clock.t) {
+  if (day === g.clock.day && lightTime(g, scene.time) < g.clock.t) {
     if (scene.day != null) throw new Error(`時刻 ${scene.time} は日付 ${scene.day} の今の時刻より前です。grow を短くするか day を後にしてください。`);
-    g.clock.day++;
+    day++;
   }
+  // 夜の間に日付だけを進めると、夜明け（敵が焼ける・夜番が解ける）と日没（襲撃・夜番・門の開閉）の処理が走らない。
+  if (day !== g.clock.day && g.night) throw new Error('夜の間は日付を進められません。昼の時刻から始めるか、grow で日を進めてください。');
+  g.clock.day = day;
   Wx.turnSeason(g);
   const winter = seasonOf(g.cal, g.clock.day) === 3;
   if (scene.weather) {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { newGame, teleport } from '../helpers/game';
+import { jumpToDusk, newGame, teleport } from '../helpers/game';
 import { placeResidents } from '../../src/capture/actors';
 import { beforeTick, validateScene, type Scene } from '../../src/capture/stage';
 import { Timeline } from '../../src/capture/timeline';
@@ -295,6 +295,16 @@ describe('撮影用シーン', () => {
     expect(g.clock).toMatchObject({ day: before + 1, t: 8 });
     g.clock.t = 120;
     expect(() => new Timeline(g, { name: '同じ日の夜明け', duration: 1, day: g.clock.day, time: 'dawn' })).toThrow(/時刻/);
+  });
+
+  test.each(['night', 'spring'])('夜の間に日付が進む指定（%s）は、夜明けと日没の処理を飛ばすのでエラーにする', (when) => {
+    const g = newGame();
+    jumpToDusk(g);
+    g.clock.t += 100;
+    const day = g.clock.day;
+    const scene = when === 'night' ? { time: 'night' as const } : { season: 'spring' as const };
+    expect(() => new Timeline(g, { name: '夜', duration: 1, ...scene })).toThrow(/夜/);
+    expect(g.clock.day).toBe(day);
   });
 
   test('弓のシーンで建物を変えた時は、その集落の見張り台から射る', () => {
