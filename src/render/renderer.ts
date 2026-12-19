@@ -459,6 +459,8 @@ export class Renderer {
   private gritRung = new Map<number, number>();
   /** 頭上の棒の、減った直後の分として残している長さ・前の値・最後に減った時・前に見た時（barGhost）。 */
   private readonly ghosts = new Map<string, { v: number; f: number; hit: number; last: number }>();
+  /** このフレームに描いた頭上の棒の四角（x, y, w, h を続けて）。「話す」の札を棒に重ねないように使う。 */
+  private readonly barRects: number[] = [];
   /** sinceLast で、key ごとに前に呼んだ時の liveT。 */
   private readonly lastSeen = new Map<string, number>();
   /** 止まっている間（一時停止・開いた画面）は進まない、描く時間。パーティクルの寿命と同じ時計で、予兆の粒を出す割合を測る。 */
@@ -1025,6 +1027,7 @@ export class Renderer {
     this.ctx.batch.calls = this.ctx.batch.instances = 0;
     this.ctx.begin(p.target('scene', this.canvas.width, this.canvas.height));
     this.deferred.length = 0;
+    this.barRects.length = 0;
     const ctx = this.ctx, cam = this.cam;
     this.camStill = !fixed && Math.abs(cam.angle - cam.aim()) < 1e-6;
     this.prefetchNow = this.camStill && this.frameNo++ % 20 === 0;
@@ -4355,7 +4358,7 @@ export class Renderer {
     if (b.progress >= 1 && b.hp < b.maxHp && b.maxHp < 9000 && Math.hypot(g.body.x - b.x, g.body.y - b.y) < 140) {
       const s = this.cam.toScreen(b.x, b.y, 6);
       this.bar(s.x, s.y, 18 * this.cam.zoom, b.hp / b.maxHp, '#7a3b2a', b.broken ? '#3a3633' : '#9c8040', `b${b.id}`);
-    } else this.barGhost(`b${b.id}`, b.hp / b.maxHp);
+    } else if (b.progress >= 1 && b.maxHp < 9000) this.barGhost(`b${b.id}`, b.hp / b.maxHp);
   }
 
   /** 杭と縄の一辺を、画面の帯ごとにその所の前後で並べる（ropeStrips）。bothEnds：終わりの角の杭もこの辺で打つ。 */
@@ -4918,7 +4921,7 @@ export class Renderer {
     }
     if (r.hp < 60) {
       const s = this.cam.toScreen(x, y, zt);
-      zt += 3;
+      zt += (BAR_H * this.up) / this.cam.zoom + 1; // 棒の高さ（UI の格子）を世界の高さに直して、上の印を積む
       this.bar(s.x, s.y, 10 * this.cam.zoom, r.hp / 100, LIFE_BG, LIFE_FG, `r${r.id}`);
     }
     if (ex.tracked === r.id) this.trackMark(x, y, zt + 1);
@@ -5283,9 +5286,10 @@ export class Renderer {
     if (!dead && seen && this.game && (rr || u.kind === 'deadknight') && Math.hypot(this.game.body.x - u.x, this.game.body.y - u.y) < 200) {
       const mk = this.game.world.history.knights.find((k) => k.fate === 'missing');
       const text = rr ? Funeral.risenName(this.game, rr.id)! : `屍騎士${mk?.name ?? ''}`;
-      this.deferred.push(() => this.labelAt(u.x, u.y, top + 6, text, '#b8c890'));
+      // 名札は重ねた二本の棒の上に出す（棒の高さは UI の格子なので、寄せ具合で割って世界の高さに直す）。
+      this.deferred.push(() => this.labelAt(u.x, u.y, top + 2 + ((2 * BAR_H + 2) * this.up) / this.cam.zoom, text, '#b8c890'));
     }
-    // 構えの棒は体力の棒のすぐ上に、棒の高さ（BAR_H）だけ離して重ねる。
+    // 棒は下の縁を頭の上に置いて上へ伸ばす。構えの棒は体力の棒のすぐ上に、棒の高さ（BAR_H）だけ上げて重ねる。
     const barTop = this.cam.toScreen(u.x, u.y, top), above = barTop.y - BAR_H * this.up;
     if (!dead && seen && (u.boss || u.form === 'warden') && u.maxGuard > 0 && u.guard < u.maxGuard) { // 守りの長は掲げた扉の構え
       this.bar(barTop.x, above, 22 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040', `g${u.id}`);
@@ -5587,7 +5591,8 @@ export class Renderer {
     // 前に見てから間が空いた（画面の外にいた・別の世界の同じ番号）なら、覚えていた長さは使わない。
     if (!g || f >= g.v || now - g.last > 0.5) {
       this.ghosts.set(key, { v: f, f, hit: now, last: now });
-      if (this.ghosts.size > 300) this.ghosts.clear(); // 消えた者の分をためこまない
+      // 消えた者・画面の外の者の分をためこまない（しばらく見ていない物から捨てる）。
+      if (this.ghosts.size > 400) for (const [k, o] of this.ghosts) if (now - o.last > 0.5) this.ghosts.delete(k);
       return f;
     }
     if (f < g.f) g.hit = now; // また減ったら、待ち直す
@@ -5601,7 +5606,8 @@ export class Renderer {
     // 中身は HUD の棒と同じく、上の照り・地の色・下の陰の三段。
     const ctx = this.overlay, u = this.up;
     const n = Math.max(8, Math.round(w / u)), H = BAR_H - 4, W = n + 4, T = BAR_H;
-    const x0 = Math.round(x / u - W / 2) * u, y0 = Math.round(y / u - T / 2) * u; // y は棒の真ん中
+    const x0 = Math.round(x / u - W / 2) * u, y0 = Math.round(y / u - T) * u; // y は棒の下の縁（棒は上へ伸び、頭や下の印にかからない）
+    this.barRects.push(x0, y0, W * u, T * u);
     ctx.fillStyle = '#09080a';
     ctx.fillRect(x0 + u, y0, (W - 2) * u, T * u);
     ctx.fillRect(x0, y0 + u, W * u, (T - 2) * u);
@@ -6234,7 +6240,16 @@ export class Renderer {
     const tw = Math.ceil(ctx.measureText(text).width);
     const key = 14 * u;
     const w = tw + key + 12 * u, h = 20 * u;
-    const bx = Math.round(s.x - w / 2), by = Math.round(s.y - h);
+    const bx = Math.round(s.x - w / 2);
+    // 頭上の棒に重なるなら、棒の上へ上げる（札が棒を隠さないように）。
+    let by = Math.round(s.y - h);
+    const R = this.barRects;
+    for (let moved = true, n = 0; moved && n < 4; n++) {
+      moved = false;
+      for (let i = 0; i < R.length; i += 4) {
+        if (bx < R[i] + R[i + 2] && R[i] < bx + w && by < R[i + 1] + R[i + 3] && R[i + 1] < by + h) { by = R[i + 1] - h - u; moved = true; }
+      }
+    }
     this.pixelBox(bx, by, w, h, 'iron');
     // キーの表示。
     ctx.fillStyle = '#c8a860';
