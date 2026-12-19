@@ -194,3 +194,31 @@ test('読み込み中に別のタブが定期保存を更新したら新しい�
   expect(await readAutosave()).toBe('記録2');
   expect(get.mock.calls).toEqual([[1], [2]]);
 });
+
+test('住民の区切りと端数にかかわらず保存する順序・文字列が同じで、後からの変更が混ざらない', () => {
+  const g = newGame();
+  const residents = Array.from({ length: 257 }, (_, i) => ({ ...g.residents[i % g.residents.length], id: i + 1 }));
+  residents[127].name = '雪の「町」🌙",]';
+  residents[128].name = '木\\\n[海]';
+  for (const count of [0, 1, 127, 128, 129, 256, residents.length]) {
+    g.residents = residents.slice(0, count);
+    expect(g.prepareSaveParts()?.join('')).toBe(JSON.stringify(g.save()));
+  }
+  const before = JSON.stringify(g.save());
+  const parts = g.prepareSaveParts()!;
+  g.residents[128].name = '別の名前';
+  expect(parts.join('')).toBe(before);
+});
+
+test('探索済みの6マスを下位ビットから順に従来と同じ1文字にまとめる', () => {
+  const g = newGame();
+  g.explored.fill(0);
+  for (let v = 0; v < 64; v++) {
+    for (let bit = 0; bit < 6; bit++) g.explored[6 * v + bit] = (v >> bit) & 1;
+  }
+  g.explored[g.explored.length - 1] = 1;
+  const encoded = g.save().explored;
+  expect(encoded.length).toBe(Math.ceil(g.explored.length / 6));
+  expect(encoded.slice(0, 64)).toBe(Array.from({ length: 64 }, (_, v) => String.fromCharCode(48 + v)).join(''));
+  expect(encoded.charCodeAt(encoded.length - 1)).toBe(48 + (1 << ((g.explored.length - 1) % 6)));
+});
