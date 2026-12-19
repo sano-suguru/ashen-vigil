@@ -22,7 +22,6 @@ function wake(g: Game): { s: Site; u: Undead } {
 function face(g: Game, u: Undead, d: number): void {
   g.body.x = u.x; g.body.y = u.y + d; g.body.facing = -Math.PI / 2;
   u.crouchT = 0; u.leapT = 0; u.landT = 0; u.chainT = 0; u.cooldown = 0; u.chainCd = 9; u.eat = undefined;
-  u.targetKind = 'body'; // 狙いは決まった間ごとに選び直すので、選ぶのを待たずに主人公を狙わせる
 }
 
 /** 獣が身を沈めた所から、まっすぐ主人公へ跳ばせる。 */
