@@ -410,7 +410,7 @@ function nearestCell(world: World, tx: number, ty: number, ok: (k: number) => bo
 
 /**
  * 何フレームかに分けて進める A*（遠い旅の経路。一本で数十万マスをなめることがあり、1 フレームで探し終えると重い）。
- * step で、調べるマスの数（budget）ずつ進める。世界が変わらなければ、答えは findPath と同じ。
+ * step で、調べるマスの数（budget）ずつ進める。通常は findPath と同じ道を選ぶ。旅では同じ長さの道の選び方が変わる（forTrip）。
  * 途中の値は一つしか持たないので、ほかの PathJob が間に進めると、次の step で初めから探し直す（結果は同じ）。
  * 探す間に地面が変わったら、何回かまでは初めから探し直す（古い地面の経路にしない）。
  */
@@ -435,6 +435,15 @@ export class PathJob {
     this.allowOwner = allowOwner;
     this.maxNodes = maxNodes;
     this.aim();
+  }
+  // 旅では、縦横と斜めを同じ歩数ずつ違う順で足した時の丸め誤差で、同じマスを何度も調べ直さない。
+  // 1 と 1.414 の組み合わせで道のりが本当に違えば、差は少なくとも 0.002 マス。
+  // 戦闘などの短い探索は、同じ長さの道を選ぶ順が変わると行動も変わるので従来の比較を保つ。
+  private tolerance = 0;
+  static forTrip(world: World, sx: number, sy: number, tx: number, ty: number, maxNodes: number): PathJob {
+    const job = new PathJob(world, sx, sy, tx, ty, -1, maxNodes);
+    job.tolerance = 1e-6;
+    return job;
   }
   /** 目指すマスと、同じ陸の上かを決める（すぐに答えが出れば終える）。 */
   private aim(): void {
@@ -474,7 +483,7 @@ export class PathJob {
       this.nodes = 0;
     }
     const before = this.nodes;
-    const r = expand(jobBuf!, this.world, this.start, this.goal, this.allowOwner, this.maxNodes, this.nodes, budget);
+    const r = expand(jobBuf!, this.world, this.start, this.goal, this.allowOwner, this.maxNodes, this.nodes, budget, this.tolerance);
     this.spent = r.nodes - before;
     this.nodes = r.nodes;
     if (r.done) this.finish(r.path);
@@ -509,7 +518,7 @@ const expanded: { done: boolean; path: number[] | null; nodes: number } = { done
  * 候補を広げる。調べたマスが nodes から数えて maxNodes を越えたら経路なし、この呼び出しで budget マスを調べたら、そこで止める
  * （止めても候補のヒープと途中の値はそのままなので、続きから同じ順で調べる）。
  */
-function expand(buf: SearchBuf, world: World, start: number, goal: number, allowOwner: number, maxNodes: number, nodes: number, budget: number): typeof expanded {
+function expand(buf: SearchBuf, world: World, start: number, goal: number, allowOwner: number, maxNodes: number, nodes: number, budget: number, tolerance = 0): typeof expanded {
   // 通れるとみなすのは、空いたマス・閉じた門（着けば見張りが開けて通すので、経路は開け閉めに関わらない）・目的の建物のマス。
   // ループの中は、関数を呼ばずに型付き配列を直に読む（遠い旅の経路は数十万マスをなめるので）。
   const nav = world.nav, owner = world.navOwner, FREE = N_FREE, GATE = N_GATE, W = GRID_W, H = GRID_H;
@@ -554,7 +563,7 @@ function expand(buf: SearchBuf, world: World, start: number, goal: number, allow
       const nk = cur + STEP[d];
       // 短くならない経路なら、斜めの両脇も含めて通行の判定を省ける。
       const g = d < 4 ? straight : diagonal;
-      if (st[nk] === cs && g >= gs[nk]) continue;
+      if (st[nk] === cs && g + tolerance >= gs[nk]) continue;
       let v = nav[nk];
       if (v !== GATE && v !== FREE && !(allowOwner >= 0 && owner[nk] === allowOwner)) continue;
       // 斜めは角を切らない。

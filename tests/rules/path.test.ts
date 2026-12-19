@@ -258,6 +258,26 @@ describe('何フレームかに分ける経路探索（遠い旅の道）', () =
     return best;
   };
 
+  test('縦横と斜めの歩数が同じ道で候補を増やさず、上限内で壁を回り込める', () => {
+    const w = newGame().world;
+    w.baseNav.fill(N_FREE);
+    w.baseVersion++;
+    w.nav.fill(N_BLOCK);
+    // 100×60 の広場で、上端から 50 マスの壁の下を回る。広場には同じ長さの道が多い。
+    const W = GRID_W;
+    for (let y = 0; y < 60; y++) w.nav.fill(N_FREE, y * W, y * W + 100);
+    for (let y = 0; y < 50; y++) w.nav[80 + y * W] = N_BLOCK;
+    const a = cellCenter(0), b = cellCenter(90 + 40 * W);
+    const job = PathJob.forTrip(w, a.x, a.y, b.x, b.y, 4000);
+    while (!job.step(100)) expect(job.spent).toBe(100);
+    expect(job.result).toHaveLength(91);
+    expect(job.result).toContain(80 + 50 * W);
+    const whole = PathJob.forTrip(w, a.x, a.y, b.x, b.y, 4000);
+    whole.step(Infinity);
+    expect(job.result).toEqual(whole.result);
+    expect(job.nodes).toBe(whole.nodes);
+  });
+
   test('少しずつ進めても、答えは一度に引いた道と同じ', () => {
     const g = newGame();
     const [a, b] = far(g);

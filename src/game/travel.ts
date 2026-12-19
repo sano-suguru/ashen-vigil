@@ -651,7 +651,7 @@ function ready(g: Game, r: Resident, plan: typeof planState): boolean {
       const c = cellCenter(p.job.start);
       if (p.tx !== t.tx || p.ty !== t.ty || dist(c.x, c.y, r.x, r.y) > CELL * 3) p = null;
     }
-    if (!p) p = g.tripPlan = { rid: r.id, tx: t.tx, ty: t.ty, job: new PathJob(g.world, r.x, r.y, t.tx, t.ty, -1, PATH_MAX) };
+    if (!p) p = g.tripPlan = { rid: r.id, tx: t.tx, ty: t.ty, job: PathJob.forTrip(g.world, r.x, r.y, t.tx, t.ty, PATH_MAX) };
     p.job.step(plan.budget);
     // 調べた分だけ量を減らす（すぐに結果が出た経路探索なら、次の人も同じフレームで求められる）。
     plan.budget -= p.job.spent;

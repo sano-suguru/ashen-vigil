@@ -128,7 +128,7 @@ test('柵の通過コストの計算中に保存しても、復元時に前の�
 test('旅の経路探索を途中で保存すれば、元の探索が終了しても同じノードから再開できる', () => {
   const g = newGame(), a = g.home;
   const b = g.settlements.find((s) => s !== a && sameLand(g.world, a.x, a.y, s.x, s.y))!;
-  const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 1600000);
+  const job = PathJob.forTrip(g.world, a.x, a.y, b.x, b.y, 1600000);
   g.tripPlan = { job, rid: g.living[0].id, tx: b.x, ty: b.y };
   try {
     expect(job.step(10)).toBe(false);
