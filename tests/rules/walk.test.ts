@@ -87,6 +87,27 @@ function walkFor(g: Game, r: Resident, x: number, y: number, sec: number, near =
 }
 
 describe('人の歩き方（§31）', () => {
+  test('同じ仕事で目標が少し動いた後も、地面が変われば今の位置へ経路を求め直す', () => {
+    const g = newGame();
+    const { gx, gy } = openCell(g);
+    const r = someone(g);
+    const from = at(gx - 6, gy), goal = at(gx, gy);
+    r.x = from.x; r.y = from.y;
+    Residents.setTask(g, r, 'wander', goal.x, goal.y);
+    Residents.walkTo(g, r, goal.x, goal.y, STEP);
+    const old = r.pathFor;
+    const x = goal.x + 2, y = goal.y - 1;
+    Residents.walkTo(g, r, x, y, STEP);
+    expect(r.pathFor).toBe(old); // 少し動いた目標へは、前の経路をたどる
+    g.world.navVersion++;
+    g.pathBudget = 0;
+    Residents.walkTo(g, r, x, y, STEP);
+    expect(r.pathFor).toBe(old);
+    g.pathBudget = Infinity;
+    Residents.walkTo(g, r, x, y, STEP);
+    expect(r.pathFor).toBe(`${Math.round(x)},${Math.round(y)},${g.world.navVersion}`);
+  });
+
   test('仕事の行き先は、建物の中を指しても、そばの立てる所になり、そこへ歩いて着く', () => {
     const g = newGame();
     const { gx, gy } = openCell(g);

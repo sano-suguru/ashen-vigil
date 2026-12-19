@@ -243,6 +243,11 @@ interface WalkMem {
   task: Task | null;
   tx: number;
   ty: number;
+  /** 目的地と地面が変わらない間は経路のキーを毎歩作り直さない。 */
+  keyX: number;
+  keyY: number;
+  keyNav: number;
+  key: string;
   /** これまでで一番近づいた距離と、一番短かった残りの経路。 */
   best: number;
   bestLen: number;
@@ -297,13 +302,22 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
     return true;
   }
   const w = g.world;
+  const kx = Math.round(x), ky = Math.round(y);
   let m = walkMem.get(r);
   if (!m || m.task !== r.task || dist(m.tx, m.ty, x, y) > 16) {
-    m = { task: r.task, tx: x, ty: y, best: d, bestLen: Infinity, nav: w.navVersion, t: 0 };
+    m = {
+      task: r.task, tx: x, ty: y, best: d, bestLen: Infinity, nav: w.navVersion, t: 0,
+      keyX: kx, keyY: ky, keyNav: w.navVersion, key: `${kx},${ky},${w.navVersion}`,
+    };
     walkMem.set(r, m);
     g.pathWaits.delete(r.id); // 行き先が変わった：前の待ちを持ち越さない
+  } else if (m.keyX !== kx || m.keyY !== ky || m.keyNav !== w.navVersion) {
+    m.keyX = kx;
+    m.keyY = ky;
+    m.keyNav = w.navVersion;
+    m.key = `${kx},${ky},${w.navVersion}`;
   }
-  const key = `${Math.round(x)},${Math.round(y)},${w.navVersion}`;
+  const key = m.key;
   // 経路探索の量を待って、前の経路の続きを歩いている（進みは測らない。短い残りの経路で測ると、次に求める回り道で進めなくなる）。
   let wait = false;
   if (r.pathFor !== key && !keepPath(g, r.pathFor, x, y, d)) {
@@ -727,7 +741,9 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
   //   鐘や家を崩された時の、立っている建物への逃げ（flee・evacuate）は、その建物へ向かう方を先にする。
   const tb = r.task?.kind === 'flee' && r.task.targetId >= 0 ? g.building(r.task.targetId) : undefined;
   const toShelter = !!tb && isStanding(tb);
-  if (running || (!toShelter && foeNear(g, r.x, r.y, FOE_SEE) && homeless())) {
+  // 籠もれる人は敵を探さない。そばにいるかの判定も runFromFoes の一度で済ませる。
+  // 逃げている途中なら、最後の敵が消えた時にも呼んで逃げを終える。
+  if (running || (!toShelter && g.undead.length > 0 && homeless())) {
     if (runFromFoes(g, r, dt)) return;
   }
   if (waitOutside(g, r)) return;
@@ -770,6 +786,7 @@ const FOE_FLIGHT = -2;
 export function foeNear(g: Game, x: number, y: number, d: number): Undead | undefined {
   let best: Undead | undefined, bd = d;
   for (const u of g.undead) {
+    if (Math.abs(u.x - x) >= bd || Math.abs(u.y - y) >= bd) continue;
     if (u.deadT > 0 || u.hp <= 0 || u.kind === 'crow' || !hits(W_FOOT, u)) continue; // 鴉は亡骸についばみに来るだけで、追って来ない
     const e = dist(u.x, u.y, x, y);
     if (e < bd && !wallBetween(g.world, x, y, u.x, u.y)) { bd = e; best = u; } // 柵の向こうの敵は届かない
