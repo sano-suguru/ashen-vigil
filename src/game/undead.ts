@@ -2220,24 +2220,28 @@ function dropFlame(g: Game, x: number, y: number): void {
 /** 跡の火：中に立つ主人公・NPC の騎士・住民を、決まった間ごとに焼く（盾でも回避でも防げない。出て離れるしかない）。 */
 export function updateFlames(g: Game, dt: number): void {
   g.flameHurtT = Math.max(0, g.flameHurtT - dt);
+  g.flameTickT = Math.max(0, g.flameTickT - dt);
   if (!g.flames.length) return;
   for (const f of g.flames) f.t += dt;
   g.flames = g.flames.filter((f) => f.t < f.life);
-  if (g.flameHurtT > 0 || !g.flames.length) return;
-  g.flameHurtT = RIDER.burnEvery;
+  if (!g.flames.length) return;
   const fireAt = (x: number, y: number) => g.flames.find((f) => Math.abs(f.x - x) < RIDER.flameR && dist(f.x, f.y, x, y) < RIDER.flameR);
   const k = g.body;
+  // 主人公は、火に入るとすぐに焼かれ、出るまで間ごとに焼かれ続ける（焼く間を皆で共にすると、間の合間に横切れば焼かれない）。
   // 倒れ伏した主人公は焼かない（火の中に倒れても、起こされるのを待てる。§45）。
-  const hf = !k.down && preyBody(g, GROUND) ? fireAt(k.x, k.y) : undefined;
+  const hf = g.flameHurtT <= 0 && !k.down && preyBody(g, GROUND) ? fireAt(k.x, k.y) : undefined;
   if (hf) {
+    g.flameHurtT = RIDER.burnEvery;
     // 焼いた火の所から打たれたことにする（のけぞりと血は火から離れる向き。主人公の所を渡すと、向きが決まらず西へ押される）。
     hurtBody(g, RIDER.burn, hf.x, hf.y, 1, 'sourcelord', true, false);
     g.addFx({ kind: 'burn', x: k.x, y: k.y, z: 10, life: 0.5 });
   }
-  // 騎士と住民は怯まずに焼ける（盾で受けて通った傷と同じ扱い。火の中で打ち合いを止めない）。
+  if (g.flameTickT > 0) return;
+  g.flameTickT = RIDER.burnEvery;
+  // 騎士と住民は怯まずに焼ける（盾で受けて通った傷と同じ扱い。火の中で打ち合いを止めない）。倒れ伏した住民は焼かない（主人公と同じ）。
   for (const n of g.npcs) { const f = preyNpc(GROUND, n) ? fireAt(n.x, n.y) : undefined; if (f) chipNpc(g, n, RIDER.burn, 'sourcelord', f); }
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || !preyResident(g, GROUND, r)) continue;
+    if (!r.alive || r.inside != null || r.down || !preyResident(g, GROUND, r)) continue;
     const f = fireAt(r.x, r.y);
     if (f) chipResident(g, r, RIDER.burn, 'sourcelord', f);
   }

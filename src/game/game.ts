@@ -517,8 +517,9 @@ export class Game {
   gas: { x: number; y: number; r: number; t: number; life: number; hit: number[] }[] = [];
   /** 火を放った騎手が駆け抜けた跡の火（設計書 §51）。触れると焼ける。保存しない。 */
   flames: { x: number; y: number; t: number; life: number; lit?: boolean }[] = [];
-  /** 跡の火が次に主人公を焼くまでの秒。保存しない。 */
+  /** 跡の火が次に主人公を焼くまでの秒と、騎士と住民を焼くまでの秒。保存しない。 */
   flameHurtT = 0;
+  flameTickT = 0;
   /**
    * 倒した屍者の跡（骨と崩れた肉。設計書 §41）。見せるだけの物で、保存しない。
    * 次の日の clear（その日の時刻）までに片付けられて消える。昨夜どれだけ来たかが、朝の景色で分かる。

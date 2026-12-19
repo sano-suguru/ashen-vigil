@@ -298,6 +298,20 @@ describe('火を放った騎手', () => {
     expect(u.patrol).toBeUndefined();
   });
 
+  test('火に入った主人公は、すぐに焼かれる（間の合間に横切っても逃れられない）', () => {
+    const g = newGame();
+    const { s, u } = approach(g);
+    face(g, u, 200);
+    g.undead = g.undead.filter((o) => o !== u);
+    g.siteState[s.id].lordDownDay = g.clock.day;
+    g.flames.push({ x: g.body.x + 200, y: g.body.y, t: 0, life: RIDER.flameLife });
+    run(g, RIDER.burnEvery * 0.6, { input: () => idle(g) }); // 火が燃えている間に、焼く間が進む
+    g.flames.push({ x: g.body.x, y: g.body.y, t: 0, life: RIDER.flameLife });
+    const hp = g.body.hp;
+    run(g, 0.1, { keepKnight: false, input: () => idle(g) });
+    expect(g.body.hp).toBeLessThan(hp);
+  });
+
   test('ほかの大火の町の跡を浄めても、騎手の場所は移らない', () => {
     const g = newGame();
     const s = Ex.riderSite(g)!;
