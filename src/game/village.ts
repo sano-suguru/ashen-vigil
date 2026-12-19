@@ -145,8 +145,40 @@ export interface Tier {
  * それより少ない村は囲わず、夜は聖堂に籠もる（設計書 §55）。
  */
 export function enclosing(g: Game, s: Settlement): boolean {
-  if (g.bOf(s).some((b) => isWall(b.type) && !b.winter && b.progress > 0)) return true;
+  if (forPlanning(g.bOf(s)).walls.some((b) => isWall(b.type) && !b.winter && b.progress > 0)) return true;
   return g.rOf(s).filter((r) => r.age >= 15).length >= GUARD_FROM;
+}
+
+// 大工が何度も調べる建物を種類で分け、集落の一覧と同じ順に保つ。
+// 建物の種類は建てた後は変わらず、Game.bOf の配列は追加・撤去や読み込み、昔の景色への切り替えで替わる。
+// 進み具合や破損、柵の段などはその都度見る。
+interface PlanBuildings {
+  walls: Building[];
+  others: Building[];
+  steps: Building[];
+  houses: Building[];
+  hasHedge: boolean;
+  cart?: Building;
+  smithy?: Building;
+}
+const planBuildings = new WeakMap<Building[], PlanBuildings>();
+function forPlanning(own: Building[]): PlanBuildings {
+  const had = planBuildings.get(own);
+  if (had) return had;
+  const list: PlanBuildings = { walls: [], others: [], steps: [], houses: [], hasHedge: false };
+  for (const b of own) {
+    if (isWall(b.type) || b.type === 'wallstub') list.walls.push(b);
+    else list.others.push(b);
+    switch (b.type) {
+      case 'fencestep': list.steps.push(b); break;
+      case 'house': list.houses.push(b); break;
+      case 'hedge': list.hasHedge = true; break;
+      case 'handcart': list.cart ??= b; break;
+      case 'smithy': list.smithy ??= b; break;
+    }
+  }
+  planBuildings.set(own, list);
+  return list;
 }
 
 /** 柵の輪が閉じているか（lv は輪の段。既定はいまの輪）。 */
@@ -157,7 +189,7 @@ export function ringComplete(g: Game, s: Settlement, stone = false, lv = ringLv(
   for (const i of s.openSegs?.[lv] ?? []) if (!done[i]) { done[i] = 1; left--; }
   if (left === 0) return true;
   const at = wallIndex(s, lv);
-  for (const b of g.bOf(s)) {
+  for (const b of forPlanning(g.bOf(s)).walls) {
     const i = at(b);
     if (i == null || i >= n || done[i] || b.progress < 1) continue;
     if (stone && !stoneLine(b.type)) continue;
@@ -323,12 +355,12 @@ const STEP_CAP = [1, 2, 3];
  * 踏み台を据えうる柵：叩かれた・破られた、今の輪の丸太の柵（門でない・立っている・まだ踏み台のない物）を、多く叩かれた順に。
  * 内側が塞がった柵（planStep が置けない）は飛ばして次の柵に据えるので、一つに絞らず並べて返す。
  */
-function stepFences(s: Settlement, own: Building[]): Building[] {
+function stepFences(s: Settlement, buildings: PlanBuildings): Building[] {
   const list: Building[] = [];
-  for (const b of own) {
+  for (const b of buildings.walls) {
     // 付け柵（凍った水の上。春に取り払う）には据えない。
     if (b.type !== 'palisade' || b.winter || !(b.struckNights ?? 0) || b.progress < 1 || b.broken || b.plug || wallLv(b, s) !== ringLv(s)) continue;
-    if (own.some((o) => o.type === 'fencestep' && o.fence === b.id)) continue;
+    if (buildings.steps.some((o) => o.fence === b.id)) continue;
     list.push(b);
   }
   // 同じ数なら、並びの先の柵から（sort は並びを崩さない）。
@@ -362,8 +394,8 @@ function fireCount(own: Building[]): number {
  * 前の柵が無くなった踏み台を片づける（輪を広げた・石壁に建て直した時。石壁には石段がある）。資材の半分が蓄えに戻る。
  */
 export function tidySteps(g: Game, s: Settlement): void {
-  for (const b of g.bOf(s)) {
-    if (b.type !== 'fencestep' || (b.fence != null && g.building(b.fence)?.type === 'palisade')) continue;
+  for (const b of forPlanning(g.bOf(s)).steps) {
+    if (b.fence != null && g.building(b.fence)?.type === 'palisade') continue;
     if (b.progress >= 1 || b.supplied) s.stock.wood += Math.floor((BUILD_DEFS.fencestep.cost.wood ?? 0) / 2); // 払い済みの建てかけも
     g.removeBuilding(b);
   }
@@ -645,7 +677,7 @@ function nextRingIndex(g: Game, st: Settlement, stone: boolean, pick: 'first' | 
   const filled = new Uint8Array(n);
   for (const i of st.openSegs?.[lv] ?? []) filled[i] = 1;
   const at = wallIndex(st, lv);
-  for (const b of g.bOf(st)) {
+  for (const b of forPlanning(g.bOf(st)).walls) {
     const i = at(b);
     if (i == null || i >= n) continue;
     if (!stone || stoneLine(b.type)) filled[i] = 1;
@@ -675,7 +707,7 @@ function nextRingIndex(g: Game, st: Settlement, stone: boolean, pick: 'first' | 
 
 /** 鍛冶場（あれば）。 */
 function smithyOf(g: Game, s: Settlement): Building | undefined {
-  return g.bOf(s).find((b) => b.type === 'smithy');
+  return forPlanning(g.bOf(s)).smithy;
 }
 
 /** 建てる時の費用。鍛冶場がすでにあれば増築の費用、聖堂は建て替えの費用。 */
@@ -858,7 +890,8 @@ export function findHouseSpot(g: Game, s: Settlement): { x: number; y: number; v
 
 export function housingCapacity(g: Game, s: Settlement): number {
   let cap = 0;
-  for (const b of g.bOf(s)) if (b.type === 'house' && b.progress >= 1) cap += BUILD_DEFS.house.capacity!;
+  const beds = BUILD_DEFS.house.capacity!;
+  for (const b of forPlanning(g.bOf(s)).houses) if (b.progress >= 1) cap += beds;
   return cap;
 }
 
@@ -944,7 +977,7 @@ export function tidyIceFences(g: Game, s: Settlement): void {
   if (m === 'icing') return;
   const thaw = m !== 'frozen';
   let gone = 0;
-  for (const b of g.bOf(s)) {
+  for (const b of forPlanning(g.bOf(s)).walls) {
     if (!b.winter || (!thaw && b.progress >= 1)) continue;
     const wood = BUILD_DEFS[b.type].cost.wood ?? 0;
     if (b.progress >= 1) s.stock.wood += Math.floor(wood / 2);
@@ -1132,7 +1165,8 @@ export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]
   const houses = housingCapacity(g, s);
   let farms = 0, towers = 0, braziers = 0, housefires = 0, plots = 0, graves = 0;
   let evicted = false, store = false;
-  for (const b of own) {
+  const buildings = forPlanning(own);
+  for (const b of buildings.others) {
     switch (b.type) {
       case 'farm': if (b.evict) evicted = true; else farms++; break;
       // 輪を広げたら、新しい輪に接して建て直す（§36）。
@@ -1157,8 +1191,8 @@ export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]
   if (houses < alive) want('house', '住む家が足りない');
   // 叩かれた・破られた丸太の柵の内側に、踏み台を据える（柵越しに突けるように。§36）。安く早く据えられるので、夜を越すための物として
   //   住まいの次に置く。数を抑え、夜の火の薪を残す。
-  const fences = ring ? stepFences(s, own) : [];
-  if (fences.length && own.filter((b) => b.type === 'fencestep').length < STEP_CAP[ringTier(s)]) want('step', '叩かれた柵の内側から突けるように');
+  const fences = ring ? stepFences(s, buildings) : [];
+  if (fences.length && buildings.steps.length < STEP_CAP[ringTier(s)]) want('step', '叩かれた柵の内側から突けるように');
   // 人が増えたら、柵より先に、夜に皆で籠もれる木の礼拝堂を建てる（§55）。
   const chNext = chapelNext(g, s);
   if (chNext === WOOD_CHAPEL) want('chapelup', '夜に皆で籠もれる礼拝堂を建てる');
@@ -1306,9 +1340,8 @@ function upgradeReady(g: Game, s: Settlement, sm = smithyOf(g, s)): boolean {
 const NEEDS_ROOM: ReadonlySet<string> = new Set(['house', 'storehouse', 'smithy']);
 
 /** 倉庫か木の礼拝堂が建ったら、開拓者の荷車は要らない（食料はそちらに納める。§55）。荷車の板は蔵の木材に戻る。 */
-function tidyCart(g: Game, s: Settlement): void {
-  const cart = g.bOf(s).find((b) => b.type === 'handcart');
-  if (!cart || !g.bOf(s).some((b) => isStanding(b) && (b.type === 'storehouse' || isHall(b)))) return;
+function tidyCart(g: Game, s: Settlement, cart: Building): void {
+  if (!g.bOf(s).some((b) => isStanding(b) && (b.type === 'storehouse' || isHall(b)))) return;
   g.removeBuilding(cart);
   s.stock.wood += CART_WOOD;
   g.navDirty = true;
@@ -1322,9 +1355,10 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   if (s.holy) return null;
   tidyIceFences(g, s);
   growRing(g, s);
-  tidySteps(g, s);
-  Hedge.tidyHedges(g, s);
-  tidyCart(g, s);
+  const list = forPlanning(g.bOf(s));
+  if (list.steps.length) tidySteps(g, s);
+  if (list.hasHedge) Hedge.tidyHedges(g, s);
+  if (list.cart) tidyCart(g, s, list.cart);
   const own = g.bOf(s);
   // 修理、資材のそろった建てかけ（増築を含む）、資材待ちを一度に探す。同じ優先度なら先に建てた物から。
   let repair: Building | undefined, started: Building | undefined, waiting: Building | undefined;
