@@ -5394,6 +5394,7 @@ export class Renderer {
         const ctx = this.overlay;
         ctx.fillStyle = '#09080a';
         ctx.fillRect(Math.round(s.x - 6 * z), Math.round(s.y - 2 * z), Math.ceil(12 * z), Math.ceil(3 * z));
+        this.barRects.push(Math.round(s.x - 6 * z), Math.round(s.y - 2 * z), Math.ceil(12 * z), Math.ceil(3 * z)); // 「話す」の札を重ねない
         ctx.fillStyle = n >= carryMax(g) ? '#c8a860' : '#8a8f96';
         ctx.fillRect(Math.round(s.x - 5.5 * z), Math.round(s.y - 1.5 * z), Math.ceil((11 * n / carryMax(g)) * z), Math.ceil(2 * z));
       });
@@ -6175,8 +6176,7 @@ export class Renderer {
     const ctx = this.overlay, cam = this.cam, u = this.up;
     ctx.font = this.pixelFont();
     // 「F：話す」などの案内の表示（drawPrompt と同じ高さ）。吹き出しが重なれば、表示の上へ逃がす。
-    const ps = ex.prompt ? cam.toScreen(ex.prompt.x, ex.prompt.y, ex.prompt.z) : null;
-    const pw = ex.prompt ? Math.ceil(ctx.measureText(ex.prompt.text.replace(/^F：/, '')).width) + 26 * u : 0;
+    const pb = ex.prompt ? this.promptBox(ex.prompt) : null;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     // 住民と、NPC の騎士（主を討ちに行く時の台詞。設計書 §41）。
@@ -6198,11 +6198,9 @@ export class Renderer {
       // 行の送り 16 のうち字は上の 14 なので、下の余白は送りの残り 2 の分だけ減らす。
       const w = tw + (2 + BUBBLE_PAD_X) * 2 * u, h = lines.length * BUBBLE_LH * u + (2 + BUBBLE_PAD_Y) * 2 * u - 2 * u;
       const bx = Math.round(s.x - w / 2);
-      let by = Math.round(s.y - h - 4 * u);
-      if (ps) {
-        const top = Math.round(ps.y - 20 * u);
-        if (by + h + 2 * u > top && by < ps.y && Math.abs(s.x - ps.x) < (w + pw) / 2) by = top - h - 4 * u;
-      }
+      // 頭上の棒・見守る印・名札に重なるなら上へよけ、「話す」の札に重なるなら札の上へよける。
+      let by = this.liftClear(bx, Math.round(s.y - h - 4 * u), w, h + 3 * u);
+      if (pb && bx < pb.bx + pb.w && pb.bx < bx + w && by < pb.by + pb.h && pb.by < by + h + 3 * u) by = Math.max(0, pb.by - h - 4 * u);
       this.pixelBox(bx, by, w, h, 'parch');
       // しっぽ（階段状）。
       ctx.fillStyle = '#2a1f16';
@@ -6237,27 +6235,35 @@ export class Renderer {
     return lines;
   }
 
+  /** 「F：話す」などの札の箱（drawPrompt と、吹き出しをよける drawBubbles で同じ所を使う）。font は pixelFont() にしておく。 */
+  private promptBox(pr: NonNullable<RenderExtras['prompt']>): { bx: number; by: number; w: number; h: number } {
+    const u = this.up, s = this.cam.toScreen(pr.x, pr.y, pr.z);
+    const w = Math.ceil(this.overlay.measureText(pr.text.replace(/^F：/, '')).width) + 14 * u + 12 * u, h = 20 * u;
+    const bx = Math.round(s.x - w / 2);
+    return { bx, by: this.liftClear(bx, Math.round(s.y - h), w, h), w, h };
+  }
+
+  /** 箱（x, y, w, h）が頭上の棒・見守る印・名札（barRects）に重なるなら、重ならない所まで上へ上げた y（画面の上の縁より上へは出さない）。 */
+  private liftClear(x: number, y: number, w: number, h: number): number {
+    const R = this.barRects, u = this.up;
+    for (let moved = true, n = 0; moved && n < 4; n++) {
+      moved = false;
+      for (let i = 0; i < R.length; i += 4) {
+        if (x < R[i] + R[i + 2] && R[i] < x + w && y < R[i + 1] + R[i + 3] && R[i + 1] < y + h) { y = R[i + 1] - h - u; moved = true; }
+      }
+    }
+    return Math.max(0, y);
+  }
+
   private drawPrompt(ex: RenderExtras): void {
     if (!ex.prompt) return;
     const ctx = this.overlay, u = this.up;
-    const s = this.cam.toScreen(ex.prompt.x, ex.prompt.y, ex.prompt.z);
     ctx.font = this.pixelFont();
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     const text = ex.prompt.text.replace(/^F：/, '');
-    const tw = Math.ceil(ctx.measureText(text).width);
     const key = 14 * u;
-    const w = tw + key + 12 * u, h = 20 * u;
-    const bx = Math.round(s.x - w / 2);
-    // 頭上の棒・見守る印・名札に重なるなら、その上へ上げる（札がそれらを隠さないように）。
-    let by = Math.round(s.y - h);
-    const R = this.barRects;
-    for (let moved = true, n = 0; moved && n < 4; n++) {
-      moved = false;
-      for (let i = 0; i < R.length; i += 4) {
-        if (bx < R[i] + R[i + 2] && R[i] < bx + w && by < R[i + 1] + R[i + 3] && R[i + 1] < by + h) { by = R[i + 1] - h - u; moved = true; }
-      }
-    }
+    const { bx, by, w, h } = this.promptBox(ex.prompt);
     this.pixelBox(bx, by, w, h, 'iron');
     // キーの表示。
     ctx.fillStyle = '#c8a860';
