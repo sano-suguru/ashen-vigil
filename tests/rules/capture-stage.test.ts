@@ -297,14 +297,17 @@ describe('撮影用シーン', () => {
     expect(() => new Timeline(g, { name: '同じ日の夜明け', duration: 1, day: g.clock.day, time: 'dawn' })).toThrow(/時刻/);
   });
 
-  test.each(['night', 'spring'])('夜の間に日付が進む指定（%s）は、夜明けと日没の処理を飛ばすのでエラーにする', (when) => {
+  test.each(['night', 'spring'])('夜の間に日付が進む指定（%s）では、夜明けまで進めてから日付を変える', (when) => {
     const g = newGame();
     jumpToDusk(g);
     g.clock.t += 100;
-    const day = g.clock.day;
-    const scene = when === 'night' ? { time: 'night' as const } : { season: 'spring' as const };
-    expect(() => new Timeline(g, { name: '夜', duration: 1, ...scene })).toThrow(/夜/);
-    expect(g.clock.day).toBe(day);
+    const day = g.clock.day, u = g.spawnUndead('zombie', g.body.x + 200, g.body.y, -1);
+    const scene = when === 'night' ? { time: 'night' as const } : { season: 'spring' as const, time: 'noon' as const };
+    new Timeline(g, { name: '夜', duration: 1, ...scene });
+    expect(g.clock.day).toBeGreaterThan(day);
+    expect(g.night).toBe(when === 'night');
+    expect(u.burnT > 0 || u.deadT > 0 || !g.undead.includes(u)).toBe(true);
+    expect(g.lifeOver).toBeFalsy();
   });
 
   test('弓のシーンで建物を変えた時は、その集落の見張り台から射る', () => {

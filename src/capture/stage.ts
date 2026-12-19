@@ -86,6 +86,18 @@ export function lightTime(g: Game, when?: TimeOfDay): number {
   }
 }
 
+/** 通常プレイと同じ処理で夜明けまで進める。主人公は倒れないようにする。 */
+function untilDawn(g: Game) {
+  const hp = g.body.hp;
+  for (let i = 0; g.night && i < ticks(nightLen(g.cal, g.clock.day)) + 2; i++) {
+    g.body.hp = 1e4;
+    g.update(STEP, null);
+    if (g.lifeOver) throw new Error('夜明けまで進める間に主人公の一生が閉じました。昼の時刻から始めてください。');
+    health(g, hp);
+    g.sfx.length = g.music.length = 0;
+  }
+}
+
 /** 日付と季節はシーンの初期条件として設定する。経過日数分のシミュレーションには grow または lapse を使う。 */
 function conditions(g: Game, scene: Scene) {
   const wasWinter = seasonOf(g.cal, g.clock.day) === 3;
@@ -106,9 +118,9 @@ function conditions(g: Game, scene: Scene) {
     if (scene.day != null) throw new Error(`時刻 ${scene.time} は日付 ${scene.day} の今の時刻より前です。grow を短くするか day を後にしてください。`);
     day++;
   }
-  // 夜の間に日付だけを進めると、夜明け（敵が焼ける・夜番が解ける）と日没（襲撃・夜番・門の開閉）の処理が走らない。
-  if (day !== g.clock.day && g.night) throw new Error('夜の間は日付を進められません。昼の時刻から始めるか、grow で日を進めてください。');
-  g.clock.day = day;
+  // 夜の間に日付だけを進めると、夜明け（敵が焼ける・夜番が解ける）の処理が走らず、g.night も古い時刻のままで日没の処理が飛ばされる。
+  if (day !== g.clock.day && g.night) untilDawn(g);
+  g.clock.day = Math.max(day, g.clock.day);
   Wx.turnSeason(g);
   const winter = seasonOf(g.cal, g.clock.day) === 3;
   if (scene.weather) {
