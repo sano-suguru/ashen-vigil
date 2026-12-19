@@ -56,6 +56,15 @@ export function steadyDir<T extends number>(st: FaceState<T> | undefined, want: 
 /** 描く物ごとに、描く向きを保持しておく（物が消えれば一緒に消える）。 */
 export class SteadyFacing {
   private states = new WeakMap<object, FaceState<number>>();
+  /** 復元した人物に同じ順で描画方向の履歴を対応付ける。 */
+  motion(owners: object[]) {
+    return structuredClone(owners.map(o => this.states.get(o)));
+  }
+  resume(state: ReturnType<SteadyFacing['motion']>, owners: object[]): void {
+    this.states = new WeakMap();
+    structuredClone(state).forEach((s, i) => { if (s && owners[i]) this.states.set(owners[i], s); });
+  }
+
   /** スプライトスタッキングのモデルの 16 方向（ワールドの角度の番号 0..15）。 */
   step(owner: object, want: number, walking: boolean, frame: number, now: number): number {
     const st = steadyDir(this.states.get(owner), want, walking, frame, now);

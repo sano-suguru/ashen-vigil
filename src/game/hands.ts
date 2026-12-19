@@ -3,11 +3,13 @@
 // 明るさは置いてある灯り（篝火・見張り台・家の窓など）だけで測る。人の松明を数えると、自分の松明で明るいから盾に替える、を繰り返す。
 import type { Game } from './game';
 import type { Resident } from './types';
+import { actionTime as actionTime_, dayLen as dayLen_ } from './time';
 import { lightAt } from './light';
 import { onWatch as onWatch_, poseOf as poseOf_ } from './watch';
 // 住民ごとに毎フレーム呼ぶので、ローカル変数にコピーする（AGENTS.md「テストを書く時」。import の順に左右されないよう、初回の呼び出し時にコピーする）。
 let watchL: { onWatch: typeof onWatch_; poseOf: typeof poseOf_ } | undefined;
-const onWatch: typeof onWatch_ = (g, r) => (watchL ??= { onWatch: onWatch_, poseOf: poseOf_ }).onWatch(g, r);
+const onWatch: typeof onWatch_ = (g, r, assignedOnly) => (watchL ??= { onWatch: onWatch_, poseOf: poseOf_ }).onWatch(g, r, assignedOnly);
+const actionTime = actionTime_, dayLen = dayLen_;
 const poseOf: typeof poseOf_ = (g, r) => (watchL ??= { onWatch: onWatch_, poseOf: poseOf_ }).poseOf(g, r);
 import { busy, type Fighter } from './brawl';
 import { npcAfoot as npcAfoot_ } from './whereabouts';
@@ -33,13 +35,15 @@ export function torchOf(g: Game, me: Fighter): boolean {
 }
 
 /** 武器を手に地面に立つ住民か（戦っている・見張り・夜の夜番）。高い所では弓か石を持ち、手当て・作業の手は塞がっている。 */
-export function armed(g: Game, r: Resident): boolean {
+export function armed(g: Game, r: Resident, shot?: boolean): boolean {
   if (!r.alive || r.inside != null || r.down || r.slumberT != null || r.trip || r.id === g.heroRid || r.job === 'knight') return false;
   if (r.sid < 0 || !g.detailed.has(r.sid)) return false;
   // 高い所の上（射る者）は武器を持たない。踏み台の上に立ち切った者だけは、柵越しに手の武器で突く（§36）。
   if (poseOf(g, r)) { const pe = g.watchPerch.get(r.id); if (!pe || pe.perch.fence == null || pe.h < 1) return false; }
   if (g.rescuers.has(r.id) || r.state === 'work') return false;
-  return r.state === 'fight' || r.job === 'watchman' || (g.night && onWatch(g, r));
+  if (r.state === 'fight' || r.job === 'watchman') return true;
+  if (shot && import.meta.env?.DEV) return actionTime(g.clock) >= dayLen(g.cal, g.clock.day) && onWatch(g, r, true);
+  return g.night && onWatch(g, r);
 }
 
 /**

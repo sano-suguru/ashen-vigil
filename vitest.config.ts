@@ -73,7 +73,7 @@ export default defineConfig({
     isolate: false,
     sequence: { sequencer: BalancedSequencer },
     projects: [
-      { extends: true, test: { name: 'fast', include: ['tests/rules/**/*.test.ts', 'tests/flows/**/*.test.ts'] } },
+      { extends: true, test: { name: 'fast', include: ['tests/rules/**/*.test.{ts,mjs}', 'tests/flows/**/*.test.ts'] } },
       { extends: true, test: { name: 'slow', include: ['tests/seeds/**/*.test.ts'] } },
       // ほかのテストと競合すると、メインスレッドの CPU 時間でも負荷の上限を超えることがある。
       // 同時に一つだけ、ファイルごとに新しいプロセスで測る。作り置きや直前の処理の影響も持ち越さない。

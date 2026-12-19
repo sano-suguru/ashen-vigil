@@ -400,6 +400,8 @@ const PAL_RGB = byGround(PAL, PAL[G_GRASS]).map((p) => Float64Array.from(p.flat(
 const TILL_STEP = Math.PI / 36;
 /** キャッシュするチャンクの数（256 四方 × 4 バイト = 1 チャンク 256KB）。 */
 const KEEP = 96;
+/** 撮影では現在の画角に限って広く持てる。16:9 で最も引いた時（frame 0.015）の対角を含む。 */
+const MAX_VIEW = 600;
 /**
  * 1 フレームに、先のチャンクを前もって焼くのと、焼き直しを待つチャンク（夜明けの穢れの広がりの変化など）を焼き直すのに使う時間（ms）。
  * チャンクを一つ焼くのは 1 フレームの持ち時間を超えるので、焼きかけのチャンクを一つ持ち、行ごとに何フレームかに分けて焼く。
@@ -990,9 +992,26 @@ export class Ground {
   private readyAt = NaN;
 
   /** テストと計測では post を渡さず、チャンクの生成と入れ替えだけを進める。 */
-  constructor(private world: World, private post?: Post) {
-    this.lift = new LiftField(world.cliffs, WORLD_W__, WORLD_H__);
-    this.gl = post ? new GroundGL(post.gl, this.lift) : null;
+  constructor(private world: World, private post?: Post, reuse?: Ground) {
+    // 撮影側で sameGround により同じ地形と確認した場合だけ、ベイク済みのチャンクとメッシュを再利用する。
+    // 積雪・建物の土台の変更は setSnow と setPads で検出する。画面のキャッシュは破棄する。
+    if (import.meta.env?.DEV && reuse && reuse.post === post && !reuse.swap && !reuse.job) {
+      this.lift = reuse.lift;
+      this.lift.rebind(world.cliffs);
+      this.gl = reuse.gl;
+      reuse.gl = null;
+      this.chunks = reuse.chunks;
+      reuse.chunks = new Map();
+      this.gens = reuse.gens;
+      this.frame = reuse.frame;
+      this.netGen = reuse.netGen;
+      this.snow = reuse.snow;
+      // チェックポイントの変更は反映済み。
+      world.groundDirty.length = 0;
+    } else {
+      this.lift = new LiftField(world.cliffs, WORLD_W__, WORLD_H__);
+      this.gl = post ? new GroundGL(post.gl, this.lift) : null;
+    }
   }
 
   private release(e: Chunk, keepColor = false): void {
@@ -1103,7 +1122,7 @@ export class Ground {
    * 焼いた新しいテクスチャを捨てずに待っている段へ溶かし終え、その後で今の段へ進む（間の段は飛ばす。呼ぶ側が毎フレーム今の段を渡す）。
    * 捨てて焼き直すと、段が替わり続ける間はいつまでも揃わない。溶かす長さも短くする。
    */
-  setSnow(step: number, warm: readonly Warm[], shade: readonly Shade[] = [], quick = false): void {
+  setSnow(step: number, warm: readonly Warm[], shade: readonly Shade[] = [], quick = false, complete = false): void {
     const was = this.snow;
     if (quick && this.swap && was.step !== step) return;
     if (was.step === step && (step === 0 || (sameWarm(was.warm, warm) && sameShade(was.shade, shade)))) return;
@@ -1117,7 +1136,8 @@ export class Ground {
         behind = [...this.chunks.values()].filter((e) => !e.n);
         this.endSwap();
       }
-      if (this.chunks.size) this.swap ??= { from: was.step, old: was, fade: NaN, quick, ms: quick ? SNOW_FADE_QUICK_MS : SNOW_FADE_MS, wait: quick ? SNOW_OBJECTS_WAIT_QUICK_MS : SNOW_OBJECTS_WAIT_MS };
+      // 撮影は描画を省いた日も指定した積雪を反映する。見える地面をそのフレームで焼き終えるので、前の段からの補間は不要。
+      if (this.chunks.size && !(import.meta.env?.DEV && complete)) this.swap ??= { from: was.step, old: was, fade: NaN, quick, ms: quick ? SNOW_FADE_QUICK_MS : SNOW_FADE_MS, wait: quick ? SNOW_OBJECTS_WAIT_QUICK_MS : SNOW_OBJECTS_WAIT_MS };
       for (const e of this.chunks.values()) {
         e.stale = true;
         if (this.post) e.n?.dispose(this.post.gl);
@@ -1255,10 +1275,11 @@ export class Ground {
   }
 
   /** チャンクを返す。まだ焼けていなければ、その場で焼き切る（焼きかけなら残りの行を焼く）。 */
-  private get(cx: number, cy: number): Chunk {
+  private get(cx: number, cy: number, complete = false): Chunk {
     const key = cx + cy * this.cols;
     let e = this.chunks.get(key);
-    if (!e) {
+    // 撮影の最初のフレームから地形の変更を反映する。通常プレイでは再ベイク中も旧テクスチャを表示する。
+    if (!e || (import.meta.env?.DEV && complete && e.stale)) {
       const job = this.job?.key === key ? this.job : this.startBake(this.world, cx, cy, !!this.swap);
       this.bakeRows(job, Infinity);
       e = this.finishBake(job);
@@ -1376,26 +1397,45 @@ export class Ground {
   }
 
   /** 起動の画面で、見える範囲のチャンクを前もって焼く。一つ焼くたびに、焼いた数と全部の数を返す（最初のフレームが重くならないように）。 */
-  *warm(view: { x0: number; y0: number; x1: number; y1: number }): Generator<{ done: number; total: number }> {
+  *warm(view: { x0: number; y0: number; x1: number; y1: number }, complete = false): Generator<{ done: number; total: number }> {
     this.takeDirty();
     const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
     const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
     const total = (cx1 - cx0 + 1) * (cy1 - cy0 + 1);
+    if (import.meta.env?.DEV && complete) this.evict({ cx0, cy0, cx1, cy1 });
     let done = 0;
     for (let cy = cy0; cy <= cy1; cy++)
       for (let cx = cx0; cx <= cx1; cx++) {
-        this.get(cx, cy);
+        this.get(cx, cy, complete);
         yield { done: ++done, total };
       }
   }
 
-  /** 使っていないチャンクを捨てる。 */
-  private evict(): void {
-    if (this.chunks.size <= KEEP) return;
-    const list = [...this.chunks.entries()].sort((a, b) => a[1].used - b[1].used);
-    for (let i = 0; i < list.length - KEEP; i++) {
-      this.release(list[i][1]);
-      this.chunks.delete(list[i][0]);
+  /** 撮影では次の地点をベイクする前にキャッシュを解放する。水面・崖の影に必要な広角の範囲は保持する。 */
+  private evict(view?: { cx0: number; cy0: number; cx1: number; cy1: number }): void {
+    let keep = KEEP;
+    if (import.meta.env?.DEV && view) {
+      const count = (view.cx1 - view.cx0 + 1) * (view.cy1 - view.cy0 + 1);
+      if (count > MAX_VIEW) throw new Error('撮影範囲が広すぎます。frame を大きくするか、横長の画面を狭めてください');
+      keep = Math.max(0, KEEP - count);
+    }
+    if (this.chunks.size <= keep) return;
+    let list = [...this.chunks.entries()];
+    if (import.meta.env?.DEV && view) list = list.filter(([key]) => {
+      const x = key % this.cols, y = Math.floor(key / this.cols);
+      return x < view.cx0 || x > view.cx1 || y < view.cy0 || y > view.cy1;
+    });
+    list.sort((a, b) => a[1].used - b[1].used);
+    for (let i = 0; i < list.length - keep; i++) {
+      const [key, chunk] = list[i];
+      this.release(chunk);
+      this.chunks.delete(key);
+      if (import.meta.env?.DEV && view) {
+        // 撮影では遠方に即座に移動するため、地形を破棄した後も通常の 120 フレーム保持すると、メッシュが数百個残る。
+        const cx = key % this.cols, cy = Math.floor(key / this.cols);
+        this.gl?.discard(cx, cy);
+        this.lift.drop(cx * CHUNK, cy * CHUNK, (cx + 1) * CHUNK - 1, (cy + 1) * CHUNK - 1);
+      }
     }
   }
 
@@ -1422,7 +1462,7 @@ export class Ground {
   /** draw で並べる、見えているチャンク（cx0..cx1 の行ごとに、左から）。 */
   private drawList: Chunk[] = [];
 
-  draw(m: number[], view: { x0: number; y0: number; x1: number; y1: number }, now = performance.now()): void {
+  draw(m: number[], view: { x0: number; y0: number; x1: number; y1: number }, now = performance.now(), complete = false): void {
     this.frame++;
     this.liftFresh = false;
     this.takeDirty();
@@ -1430,6 +1470,7 @@ export class Ground {
     const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
     const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
     const ctx = this.post?.scene;
+    if (import.meta.env?.DEV && complete) this.evict({ cx0, cy0, cx1, cy1 });
     // キャッシュできる数より多くのチャンクが見えていると、焼いたチャンクを捨てては焼き直すので、新しいテクスチャが揃わない。替わり目を待たずに焼けた所から替える。
     // 見えてきたチャンクを前の段の雪で焼いてしまう前に（下の get より先に）終える。
     if (this.swap && (cx1 - cx0 + 1) * (cy1 - cy0 + 1) > KEEP) {
@@ -1439,7 +1480,7 @@ export class Ground {
     shown.length = 0;
     for (let cy = cy0; cy <= cy1; cy++)
       for (let cx = cx0; cx <= cx1; cx++) {
-        const e = this.get(cx, cy);
+        const e = this.get(cx, cy, complete);
         if (e.stale) stale.push(cx + cy * this.cols);
         shown.push(e);
       }
@@ -1477,8 +1518,12 @@ export class Ground {
       this.glDraw(ctx, 'n', this.glChunks(view, (e) => e.n ?? e.c), m, undefined, fade);
     } else if (ctx) this.drawStill(ctx, m, view);
     // 見えているチャンクの焼き直しと、少し先のチャンク（歩いて見えてきた時に引っかからないように）を、決めた時間だけ焼き進める。
-    this.bakeAhead(stale, cx0, cy0, cx1, cy1);
-    this.evict();
+    if (import.meta.env?.DEV && complete) {
+      if (!shown.length || stale.length || sw) throw new Error('撮影する範囲の地面が揃っていません');
+    } else {
+      this.bakeAhead(stale, cx0, cy0, cx1, cy1);
+      this.evict();
+    }
     // 止まった画面ではメッシュを使わないので、使わなかった時間に数えない。
     if (!this.still.held) this.gl?.sweep();
   }

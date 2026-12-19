@@ -131,6 +131,13 @@ export class Clouds {
   /** ポストプロセスに渡す濃さ（雲の量が少ない時は引いたもの）。 */
   private shown = 0;
 
+  /** 雲の移動状態だけを保存し、画面に合わせて生成した影マップは再生成する。 */
+  motion() {
+    return { offX: this.offX, offY: this.offY, cov: this.cov, k: this.k, night: this.night,
+      ang: this.ang, spd: this.spd, dayAng: this.dayAng, prevDayAng: this.prevDayAng,
+      dayMix: this.dayMix, held: this.held, started: this.started, shown: this.shown };
+  }
+
   /** 風で流し、天候の移り変わりにゆっくり追いつかせる。dt は止まっている間 0。
    * hold の間（これまでの早送りの景色や、時が流れる間：日が何日も駆け足で過ぎる）は、空と風を追わず、いまの空のまま流す。
    * gust は冷たい風（§41）の吹く向き。吹いている間は、雲もその向きへ流れる（二つの風が食い違わないように）。 */

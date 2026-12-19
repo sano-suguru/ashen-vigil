@@ -667,6 +667,11 @@ function ready(g: Game, r: Resident, plan: typeof planState): boolean {
   return false;
 }
 
+/** 夕暮れの抽選による死亡を、個別にシミュレーションした旅人の死亡と区別する。 */
+function lostAtNight(g: Game, r: Resident, cause: string): void {
+  Residents.die(g, r, cause, false, false, false, true);
+}
+
 export function onDusk(g: Game): void {
   for (const r of g.residents) {
     if (!r.alive || !r.trip) continue;
@@ -676,7 +681,7 @@ export function onDusk(g: Game): void {
     if (t.camp) {
       const ruin = g.settlement(t.ruin);
       const altar = !!ruin && ruinAltar(g, ruin);
-      if (g.rng.chance(altar ? CAMP_DEATH_ALTAR : CAMP_DEATH)) Residents.die(g, r, `${ruin?.name ?? '廃村'}の跡で、夜を越せなかった`);
+      if (g.rng.chance(altar ? CAMP_DEATH_ALTAR : CAMP_DEATH)) lostAtNight(g, r, `${ruin?.name ?? '廃村'}の跡で、夜を越せなかった`);
       continue;
     }
     // 主人公から遠くを旅している者は、夜を越せないことがある。集落のそばなら身を寄せられる。
@@ -685,7 +690,7 @@ export function onDusk(g: Game): void {
     if (s && dist(r.x, r.y, s.x, s.y) < RING_R + 300) continue;
     // 行商人と連れ立っていれば、襲われにくい（§26 I）。
     // 野の濃さで変わる：濃い野の夜は危なく、清められた土地では襲われにくい（§53）。
-    if (g.rng.chance((t.guarded ? 0.05 : 0.15) * nightRisk(Wander.wildAt(g, r.x, r.y)))) Residents.die(g, r, '旅の夜に屍者に襲われた');
+    if (g.rng.chance((t.guarded ? 0.05 : 0.15) * nightRisk(Wander.wildAt(g, r.x, r.y)))) lostAtNight(g, r, '旅の夜に屍者に襲われた');
   }
 }
 
@@ -900,4 +905,12 @@ export function drifter(g: Game): Resident {
   g.note(r, `地図の外から、${s ? s.name + 'の跡の近くへ' : '滅びた土地へ'}ひとりで流れ着いた。`);
   g.residentsChanged();
   return r;
+}
+
+/** 旅の途中から復元するときは経路検証時の歩行グリッドのバージョンを引き継ぐ。 */
+export function copyTripMemory(g: Game, copy: import('../core/deep-clone').CopyMemory): void {
+  for (const r of g.residents) {
+    copy(r, replannedAt);
+    if (r.trip) copy(r.trip, checkedAt);
+  }
 }

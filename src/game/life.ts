@@ -437,6 +437,7 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
     lines.push(`${nameOf(ch)}が崩された`);
     s.harmDay = g.clock.day - 1;
   }
+  if (import.meta.env?.DEV && g.onCapture) for (const b of fell) Village.captureBreak(g, b, true);
   Village.collapseSound(g, fell);
   // 死者。騎士から、次に見張りから倒れる（§29：群れと主に真っ先に立たされる）。
   // 鐘で早く籠もった集落は、死者が一人少ない（§26 G）。
@@ -460,7 +461,7 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
     victims = victims.filter((r) => !runners.includes(r));
     if (runners.length) g.report(s, `${runners.map((r) => r.name).join('と')}が、落ちる${s.name}から逃げ延びた。`, 'info', true);
     // 全員が逃げた時も、集落は落ちる。
-    if (!victims.length) g.checkFall(s);
+    if (!victims.length) g.checkFall(s, true);
   }
   // 生き残った者のうち、噛まれた者は感染することがある。
   for (const r of pool) if (!victims.includes(r) && r.alive && !r.trip && g.rng.chance(Math.min(0.25, excess * 0.02))) Funeral.infect(g, r);

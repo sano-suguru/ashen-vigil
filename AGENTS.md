@@ -42,6 +42,8 @@
 | 建物・地形のモデル | `npm test -- footprint` で照合する。意図した差なら `npm run gen:footprints` で再生成し、再テストする。`src/game/footprint-data.ts` は手で編集しない。 |
 | 設計書 | `npm test -- design-refs` で参照先を、`npm test -- design-style` で書き方を確認する。 |
 
+動画・静止画の依頼では [AI 向けの撮影手順](tools/capture/README.md) から始める。撮影条件を保存し、検証結果と実際の映像を両方確かめる。
+
 ブラウザへの依存、再現性、セーブ形式を変更した時は `npm test -- headless replay save` で確認する。
 
 コード変更がまとまったら、push や PR の前に一度だけ `npm run test:all` を実行する。ドキュメントだけの変更では全テストは不要。

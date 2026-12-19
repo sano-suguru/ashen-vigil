@@ -91,6 +91,12 @@ export type DrawBranch = (variant: number, x: number, y: number, angle: number, 
 
 const wrap = (a: number): number => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 
+/** 16 方向の境界にヒステリシスを設け、描画方向のちらつきを防ぐ。 */
+function branchStep(shown: number, angle: number): number {
+  if (shown >= 0 && Math.abs(wrap(angle - shown * STEP)) <= STEP * (0.5 + HYST)) return shown;
+  return ((Math.round(angle / STEP) % STEPS) + STEPS) % STEPS;
+}
+
 /** 画面の四角 b が、前の四角 a と半分も重ならないか（画面ごと切り替わった）。 */
 function jumped(a: readonly number[], b: readonly number[]): boolean {
   const ox = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), oy = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
@@ -98,6 +104,20 @@ function jumped(a: readonly number[], b: readonly number[]): boolean {
 }
 
 export class Drift {
+  constructor(private readonly random = Math.random) {}
+
+  /** 岸の木が伐られても日が替わるまで葉の量は変わらないので、数えた時の分布も残す。 */
+  motion() {
+    return structuredClone({ items: this.items, inner: this.inner, ring: this.ring, load: this.load, loadDay: this.loadDay,
+      visLeaf: this.visLeaf, visN: this.visN, visT: this.visT, screen: this.screen, before: this.before,
+      now: this.now, waking: this.waking });
+  }
+
+  resume(state: ReturnType<Drift['motion']>, world: World): void {
+    Object.assign(this, structuredClone(state));
+    this.loadWorld = state.loadDay >= 0 ? world : null;
+  }
+
   private items: Item[] = [];
   private load: Load | null = null;
   private loadWorld: World | null = null;
@@ -171,7 +191,7 @@ export class Drift {
     if (leaves) {
       for (let m = Math.min(SPAWN_MAX, leafWant - nLeaf); m > 0; m--) this.spawn(load, false, false);
       // 岸の木から、画面の中の水面に落ちる葉（薄く現れる）。
-      if (nLeaf < leafWant && Math.random() < dt * 0.6) this.drop(load);
+      if (nLeaf < leafWant && this.random() < dt * 0.6) this.drop(load);
     }
     if (branches && nBranch < branchWant) this.spawn(load, true, false);
   }
@@ -191,10 +211,10 @@ export class Drift {
     // 捕まる：岸に触れた所（遅い岸ほど。葦と澱みのある所）と、曲がりの内と合流の角の淀み。
     if (it.hold <= 0 && it.cool <= 0) {
       const ce = lk.ceddy[i] > 0.2 && it.off * lk.side[i] > 0.3;
-      if (Math.abs(it.off) > 0.78 && Math.random() < dt * CATCH_BANK * (1.2 - sp)) {
-        it.hold = 1.5 + Math.random() * 2.5; it.eddy = false;
-      } else if (((inner > 0.45 && Math.abs(bk) > 0.25) || ce) && Math.random() < dt * CATCH_EDDY * (1.2 - sp)) {
-        it.hold = 3 + Math.random() * 4; it.eddy = true; it.phase = 0;
+      if (Math.abs(it.off) > 0.78 && this.random() < dt * CATCH_BANK * (1.2 - sp)) {
+        it.hold = 1.5 + this.random() * 2.5; it.eddy = false;
+      } else if (((inner > 0.45 && Math.abs(bk) > 0.25) || ce) && this.random() < dt * CATCH_EDDY * (1.2 - sp)) {
+        it.hold = 3 + this.random() * 4; it.eddy = true; it.phase = 0;
       }
     }
     let spinTo: number;
@@ -213,7 +233,7 @@ export class Drift {
         flow = 0;
         spinTo = -Math.sin(2 * wrap(it.head - this.dirAt(world, it))) * 0.9;
       }
-      if (it.hold <= 0) { it.cool = 4 + Math.random() * 5; it.off *= 0.9; }
+      if (it.hold <= 0) { it.cool = 4 + this.random() * 5; it.off *= 0.9; }
     } else {
       // 曲がりの外へ寄せられ、速い所ほど波に揉まれて横へ揺れる。
       it.off += (-bk * OUTWARD * (v0 / FLOW_PX) + Math.sin(it.age * 0.9 + it.seed) * Math.sin(it.age * 0.37 + it.seed * 2) * 0.1 * (0.3 + sp)) * dt;
@@ -284,12 +304,12 @@ export class Drift {
     const nr = ring.length / 2, nall = nr + (anywhere ? inner.length / 2 : 0);
     if (!nall) return;
     for (let tries = 0; tries < 8; tries++) {
-      const j = Math.floor(Math.random() * nall), list = j < nr ? ring : inner, k = (j < nr ? j : j - nr) * 2;
+      const j = Math.floor(this.random() * nall), list = j < nr ? ring : inner, k = (j < nr ? j : j - nr) * 2;
       const ri = list[k], i = list[k + 1], w = load.leaves[ri][i];
-      if (Math.random() >= (branch ? 0.3 + w : w)) continue;
+      if (this.random() >= (branch ? 0.3 + w : w)) continue;
       // 横へずらした位置で確かめる：ふだんは画面の中に、画面ごと切り替わった時はそれまで映っていた所に出さない
       // （引いて広く映した時に、見ていた水面へ一度に湧かせない）。
-      const t = i + Math.random(), off = (Math.random() * 2 - 1) * 0.75, r = anywhere ? this.before : this.now;
+      const t = i + this.random(), off = (this.random() * 2 - 1) * 0.75, r = anywhere ? this.before : this.now;
       const p = this.where(this.loadWorld!, { ri, t, off }, this.at);
       if (p.x > r[0] && p.x < r[2] && p.y > r[1] && p.y < r[3]) continue;
       this.place(ri, t, off, branch, anywhere ? FADE : 0);
@@ -301,25 +321,25 @@ export class Drift {
   private drop(load: Load): void {
     const inner = this.inner, n = inner.length / 2;
     if (!n) return;
-    const j = Math.floor(Math.random() * n) * 2, ri = inner[j], i = inner[j + 1];
-    if (Math.random() >= load.fall[ri][i]) return;
+    const j = Math.floor(this.random() * n) * 2, ri = inner[j], i = inner[j + 1];
+    if (this.random() >= load.fall[ri][i]) return;
     // 木は岸にあるので、岸に寄った所へ落ちる。
-    this.place(ri, i + Math.random(), (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.35), false, 0);
+    this.place(ri, i + this.random(), (this.random() < 0.5 ? -1 : 1) * (0.5 + this.random() * 0.35), false, 0);
   }
 
   /** 物を置く（age は現れてからの秒。FADE なら見えきった姿）。 */
   private place(ri: number, t: number, off: number, branch: boolean, age: number): Item {
     const it: Item = {
       ri, t, off, branch,
-      color: LEAF_COLORS[Math.floor(Math.random() * LEAF_COLORS.length)],
-      variant: Math.floor(Math.random() * BRANCH_VARIANTS),
+      color: LEAF_COLORS[Math.floor(this.random() * LEAF_COLORS.length)],
+      variant: Math.floor(this.random() * BRANCH_VARIANTS),
       head: 0, spin: 0, vel: 0, hold: 0, eddy: false, phase: 0, cool: 0,
-      seed: Math.random() * 10, shown: -1, age, gone: -1,
+      seed: this.random() * 10, shown: -1, age, gone: -1,
     };
     // 枝は流れの向きから少しずれ、葉はどちらを向いてもよい。速さは流れに乗った所から始める（置いた所で止まって見えない）。
     if (this.loadWorld) {
       const w = this.where(this.loadWorld, it, this.at);
-      it.head = w.dir + (Math.random() - 0.5) * (branch ? 0.8 : 6);
+      it.head = w.dir + (this.random() - 0.5) * (branch ? 0.8 : 6);
       const lk = riverLooks(this.loadWorld).rivers[ri], i = Math.floor(t);
       it.vel = FLOW_PX * (0.08 + 0.92 * lk.speed[Math.min(i, lk.speed.length - 1)]) * (1 - 0.7 * off * off);
     }
@@ -352,11 +372,13 @@ export class Drift {
     return { leaves, fall, lake };
   }
 
-  /**
-   * 地面の上に描く（地面のテクスチャの後、人物より先）。枝は branch に頼んでモデルで描き、葉は小さなドットで描く。
-   * 枝の向きは 16 の刻みのスプライトなので、境目の近くでは前の刻みのまま少し粘る（行き来して震えない）。
-   */
-  draw(ctx: Scene, world: World, cam: Camera, branch: DrawBranch): void {
+  /** 撮影では描画を省いた tick でも枝の向きを更新し、別の画角から再描画するときはその向きを維持する。 */
+  faceBranches(angle: number): void {
+    for (const it of this.items) if (it.branch && it.age > 0) it.shown = branchStep(it.shown, angle + it.head);
+  }
+
+  /** 地面と人物の間に描画する。枝のモデルは branch で描画し、葉は小さなドットで描画する。 */
+  draw(ctx: Scene, world: World, cam: Camera, branch: DrawBranch, fixed = false): void {
     const z = cam.zoom, px = Math.max(1, Math.round(z)), at = this.at;
     for (const it of this.items) {
       if (Math.floor(it.t) >= world.rivers[it.ri].pts.length - 1) continue;
@@ -365,9 +387,9 @@ export class Drift {
       this.where(world, it, at);
       const a = cam.angle + it.head;
       if (it.branch) {
-        const want = Math.round(a / STEP);
-        if (it.shown < 0 || Math.abs(wrap(a - it.shown * STEP)) > STEP * (0.5 + HYST)) it.shown = ((want % STEPS) + STEPS) % STEPS;
-        branch(BRANCH_VARIANT0 + it.variant, at.x, at.y, it.shown * STEP, k);
+        const shown = branchStep(it.shown, a);
+        if (!(import.meta.env?.DEV && fixed)) it.shown = shown;
+        branch(BRANCH_VARIANT0 + it.variant, at.x, at.y, shown * STEP, k);
         // 岸に引っかかっている間は、せき止められた水が上流の側で白く泡立つ。
         if (it.hold > 0 && !it.eddy && it.vel < 2 && cam.buried(at.x, at.y) <= 0.5) {
           const s = cam.toScreen(at.x - at.fx * 5, at.y - at.fy * 5, 0);

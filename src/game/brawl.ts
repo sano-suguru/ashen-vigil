@@ -3,6 +3,7 @@
 // 違いは「戦う」の技・傷・灯り・場の形・敵が誰を狙っているかから出す（§15）。乱数を引くのは、予兆ごとの応じ方の決めだけで、
 // その重みも同じ原因から決める（§47）。
 import type { Game } from './game';
+import { actionTime as actionTime_ } from './time';
 import type { Settlement, Undead } from './types';
 import { angleDiff } from '../core/math';
 import { wallBetween as wallBetween_, residentPassable as residentPassable_ } from '../world/nav';
@@ -16,6 +17,7 @@ import { npcAfoot as npcAfoot_ } from './whereabouts';
 const npcAfoot = npcAfoot_;
 // 守り手ごと・敵ごとに毎フレーム呼ぶので、ローカル変数にコピーする（AGENTS.md「テストを書く時」）。
 const wallBetween = wallBetween_, residentPassable = residentPassable_;
+const actionTime = actionTime_;
 let guardsFromL: typeof guardsFrom_ | undefined, lightAtL: typeof lightAt_ | undefined, ustatsL: typeof USTATS_ | undefined;
 const guardsFrom: typeof guardsFrom_ = (u, a) => (guardsFromL ??= guardsFrom_)(u, a);
 const lightAt: typeof lightAt_ = (g, x, y) => (lightAtL ??= lightAt_)(g, x, y);
@@ -309,7 +311,7 @@ export interface ParryPlan { last: number; plans: { foe: number; start: number; 
 type Plan = ParryPlan['plans'][number];
 
 const planKey = (me: Fighter): string => (me.kind === 'npc' ? 'n' : 'r') + me.id;
-const nowOf = (g: Game): number => g.clock.day * 1e4 + g.clock.t;
+const nowOf = (g: Game): number => g.clock.day * 1e4 + actionTime(g.clock);
 /** 予兆の始まりが同じとみなすずれ（秒）。 */
 const SAME_START = 0.1;
 /** u がいま予兆の途中なら、決めた時と同じ予兆か（怯んで振りかぶり直した・次の予兆に入ったなら別）。予兆が終わって一撃が届く所なら true。 */

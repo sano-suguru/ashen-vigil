@@ -22,7 +22,7 @@ import { dayLen, seasonOf, seasonDays, mendRate as mendRate_ } from './time';
 import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, perilLines, JOB_NAMES, personLabel } from './lines';
-import { damageUndead, strikeArmor, torchBlow, strikeWith, guardsFrom, dazeFoe, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
+import { captureHit, damageUndead, strikeArmor, torchBlow, strikeWith, guardsFrom, dazeFoe, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
 import { RING_R, RAID_RANGE, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_, BEAST_SLAIN, GUARD_FROM, FENCE_WORK } from './constants';
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重いループで使うのでローカル変数にコピーする）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
@@ -1523,7 +1523,7 @@ function pickAnimal(g: Game, r: Resident) {
 }
 
 /** 建物を建てる・直す時に立つ場所。 */
-function workSpot(g: Game, b: Building): { x: number; y: number } {
+export function workSpot(g: Game, b: Building): { x: number; y: number } {
   if (isWall(b.type)) {
     // 輪の内側から作業する（真ん中が深い水にかかる柵は、陸にかかる端の内から。World.fenceWorkSpot）。
     const s = g.settlement(b.sid)!;
@@ -1880,14 +1880,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (repairing) {
         b.hp = Math.min(b.maxHp, b.hp + (b.maxHp / (work * 0.8)) * hit);
         if (b.hp >= b.maxHp) {
-          b.hp = b.maxHp;
-          if (b.broken) {
-            b.broken = false;
-            g.navDirty = true;
-            Keepsakes.patched(g, b);
-            Village.kindle(g, b);
-          }
-          if (b.plug) { b.plug = undefined; Keepsakes.patched(g, b); }
+          finishRepair(g, b);
           r.task = null;
         }
       } else {
@@ -2228,8 +2221,20 @@ export function tierUp(g: Game, b: Building): void {
   g.flowDirty = true;
 }
 
+/** 修理が済んだ。小さな傷を直しただけの柵には、建て直した跡を残さない。 */
+export function finishRepair(g: Game, b: Building): void {
+  b.hp = b.maxHp;
+  if (b.broken) {
+    b.broken = false;
+    g.navDirty = true;
+    Keepsakes.patched(g, b);
+    Village.kindle(g, b);
+  }
+  if (b.plug) { b.plug = undefined; Keepsakes.patched(g, b); }
+}
+
 /** 建物が建った。 */
-export function completed(g: Game, b: Building, r: Resident | null): void {
+export function completed(g: Game, b: Building, r: Resident | null, numeric?: boolean): void {
   g.navDirty = true;
   b.builtDay ??= g.clock.day;
   Village.kindle(g, b);
@@ -2243,6 +2248,12 @@ export function completed(g: Game, b: Building, r: Resident | null): void {
     for (const o of g.bOf(s).filter((o) => o.ring === b.ring && o !== b && isWall(o.type) && wallLv(o, s) === wallLv(b, s))) g.removeBuilding(o);
   }
   const rose = Village.noteStage(g, s);
+  if (import.meta.env?.DEV) {
+    // 撮影で完成時刻を指定した場合も、遠方の集落の抽象シミュレーションと同様に作業者がいない。
+    const abstract = numeric ?? !r;
+    g.onCapture?.({ type: 'built', x: b.x, y: b.y, kind: b.type, actor: r?.id, target: b.id, sid: s.id, abstract });
+    if (rose != null && before >= 0) g.onCapture?.({ type: 'stage', x: s.x, y: s.y, stage: rose + 1, sid: s.id, abstract });
+  }
   const minor = b.type === 'palisade' || b.type === 'stonewall' || b.type === 'brazier' || b.type === 'farm';
   if (!minor && r) g.report(s, `${where}${r.name}が${name}を建てた。`, 'good', true);
   else if (rose == null && !b.winter && (b.type === 'palisade' || b.type === 'stonewall') && Village.ringComplete(g, s, b.type === 'stonewall', wallLv(b, s)) && wallLv(b, s) === ringLv(s)) g.addChronicle(`${where}${name}の輪が閉じた。`, 'good'); // 見た目で分かるので、できごとには出さない（§41）
@@ -2436,6 +2447,7 @@ function swingOn(g: Game, r: Resident, foe: Game['undead'][number], dt: number, 
   r.cooldown = chainGap(steps, r.combo ?? 0, swingGap(1.25, sk, r.hp < 40));
   r.comboUntil = (r.combo ?? 0) + 1 < steps.length ? now + r.cooldown + CHAIN.window : undefined;
   if (reach && dist(r.x, r.y, foe.x, foe.y) < 32 + st.range) {
+    if (import.meta.env?.DEV && g.onCapture) g.captureImpact = { type: 'residentHit', actor: r.id };
     strikeFoe(g, foe, dmg * st.dmg, Math.atan2(foe.y - r.y, foe.x - r.x), r.job === 'watchman' ? 'pierce' : 'blunt', { st, hit: HIT.melee, guardMul: GUARD_BITE[armsOf(r.job, r.age).kind], torch: dodgeB().torch(g, me) });
     practice(g, r, 'fight', 1);
   }
@@ -2496,6 +2508,7 @@ export function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: 
   if (how.torch != null) dmg *= torchBlow(foe, how.torch);
   if (foe.kind === 'armor') strikeArmor(g, foe, dmg, guardMul);
   else if (guardsFrom(foe, a + Math.PI)) {
+    if (import.meta.env?.DEV && g.captureImpact && foe.deadT <= 0) captureHit(g, foe, 0);
     foe.guard -= dmg * guardMul * (st?.heavy ? 1.5 : 1); // 連撃の重い段は構えを大きく削る（主人公の重い一撃と同じ。§44）
     g.play('block', foe.x, foe.y, 0.6);
     if (foe.guard <= 0) { foe.guard = 0; foe.staggerT = hit.broke; foe.winding = false; g.play('guard_break', foe.x, foe.y); } // 構えも崩れる（誰が崩しても同じ）
@@ -2506,6 +2519,8 @@ export function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: 
     g.strikeFire = false;
     if (st?.daze) dazeFoe(foe, st.daze); // 棒の二打目
   }
+  // 同じフレームで先に倒れていた敵には記録されないので、残すと次の主人公の一撃がこの者の命中として記録される。
+  if (import.meta.env?.DEV) g.captureImpact = undefined;
 }
 
 /** 弓を引き絞る秒数と、射た後の間（§36）。 */
@@ -3433,9 +3448,10 @@ const SITE_NEAR = 60;
  * r が死ぬ。foe は、夜の敵（屍者・死霊・獣など）に殺されたか（集落が夜襲で人を失ったと数える。感染・老い・飢えで夜に死んでも数えない：
  * 襲撃の和らぎと、騎士の誓いの判定に効く）。numeric は、数字の決まり（数字の夜襲・死霊の分など）で死んだか（その集落で死んだものと
  * する。数字で進む集落の住民の位置は、一人ずつ動いていた頃のままなので測らない。数字の決まりは夜明けに決まるので、人を失った日は
- * 呼ぶ側が記録し、ここで効くのは死霊に奪われた数）。
+ * 呼ぶ側が記録し、ここで効くのは死霊に奪われた数）。祭壇への挑戦は集落の遠近と斬り合いの有無が一致しないので、
+ * 夜襲の判定とは別に、撮影イベントを抽象シミュレーションとして記録するかを呼び出し元が指定する。
  */
-export function die(g: Game, r: Resident, cause: string, infected = false, foe = false, numeric = false): void {
+export function die(g: Game, r: Resident, cause: string, infected = false, foe = false, numeric = false, captureAbstract?: boolean): void {
   if (!r.alive) return;
   // 一人ずつ動かす夜に獣に人を奪われた集落も、主人公が離れた後の夜（数字の夜）に獣を待ち構える。倒れ伏したまま息絶えた人も数える。
   if (!numeric && cause.startsWith('獣に裂かれた')) { const st = sOf(g, r); if (st) Werewolf.noteWolfLoss(st, g.clock.day); }
@@ -3504,7 +3520,13 @@ export function die(g: Game, r: Resident, cause: string, infected = false, foe =
   if (body && s) s.knightGoneDay = g.clock.day;
   // 主人公の一生は、ここで閉じる（§26 C）。
   if (Hero.isHero(g, r)) Hero.ended(g, r, cause);
-  if (s) g.checkFall(s);
+  else if (import.meta.env?.DEV && g.onCapture) {
+    // 飢えや老衰は遠くの集落でも同じ die を通る。止まっている住民の最後の座標を撮影場所にしない。
+    const abstract = captureAbstract ?? (numeric || (!!s && !r.trip && (!g.detailed.has(s.id) || (r.role != null && !Holy.live(g, r)))));
+    const at = abstract && s ? s : r;
+    g.onCapture({ type: 'residentDeath', actor: r.id, kind: cause, x: at.x, y: at.y, sid: r.sid, abstract });
+  }
+  if (s) g.checkFall(s, captureAbstract ?? numeric);
 }
 
 // ---- 夕方・夜明け・季節 ----
@@ -3863,3 +3885,19 @@ function regrowTrees(g: Game): void {
 }
 
 void angleDiff;
+
+/** 復元した住民に移動中の経路やタスクを中断するまでの残り時間を引き継ぐ。 */
+export function copyResidentMemory(g: Game, copy: import('../core/deep-clone').CopyMemory): void {
+  for (const r of g.residents) {
+    copy(r, gaveUp, walkMem, nightCall, tending, noRunUntil, shotWalk, shotGaveUp, shotPrev, dayRefuge,
+      crowWait, crowBlocked, healGaveUp, held, patching, patchSkip);
+    if (r.task) copy(r.task, chaseT);
+    const prev = shotPrev.get(r);
+    if (prev) copy(prev.task, chaseT);
+  }
+  for (const n of g.npcs) copy(n, held);
+  copy(g.body, held);
+  // 片付けを再試行するまでのクールダウンは残骸単位で管理する。
+  for (const b of g.buildings) if (clearGaveUp.has(b)) copy(b, clearGaveUp);
+  copy(g.world, noSpot, noSpotVer);
+}

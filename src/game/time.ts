@@ -9,6 +9,14 @@ export interface Clock {
   day: number;
   /** 夜明けからの経過秒。 */
   t: number;
+  /** 撮影で光だけ変える間、動作が続くかを判定する元の時刻。 */
+  actionT?: number;
+}
+
+// 住民ごとに時刻を使う。ビルドの種別は初期化時に一度だけ調べる。
+const DEV = import.meta.env?.DEV;
+export function actionTime(c: Clock): number {
+  return DEV ? c.actionT ?? c.t : c.t;
 }
 
 /**

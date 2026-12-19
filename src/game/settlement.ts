@@ -494,10 +494,12 @@ export function found(g: Game, x: number, y: number, founders: Resident[], from:
 }
 
 /** 集落が落ちた。跡は廃村になる（湧く場所・漁れる場所）。 */
-export function fall(g: Game, s: Settlement): void {
+export function fall(g: Game, s: Settlement, captureAbstract?: boolean): void {
   if (s.fallen) return;
   s.fallen = true;
   s.fallenDay = g.clock.day;
+  // 近くの村でも、夜明けまでに出現しなかった群れの被害は抽象シミュレーションで決まる。
+  if (import.meta.env?.DEV) g.onCapture?.({ type: 'fall', x: s.x, y: s.y, sid: s.id, abstract: captureAbstract || !g.detailed.has(s.id) });
   // 最後の記録（設計書 §19）：誰がいつ死んだか、最後に死んだのは誰か。
   const dead = g.residents.filter((r) => !r.alive && (r.sid === s.id || r.restSid === s.id)).sort((a, b) => (b.deathDay ?? 0) - (a.deathDay ?? 0));
   const fled = g.residents.filter((r) => r.alive && r.record.some((n) => n.text === `${s.name}が落ちる最後の夜に逃げ延びた。`)).map((r) => r.name);
