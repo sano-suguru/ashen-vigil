@@ -153,6 +153,17 @@ export const RIDER = {
   flameEvery: 12, flameR: 10, flameLife: 8, burn: 4, burnEvery: 0.5,
 };
 
+/**
+ * 守りを率いた者（主の系統。設計書 §51）。see は列が遠くから見える間（ここまで来ると長と列が現れる）、wake は列か長にここまで寄ると起きる間、
+ * front は長から列までの間、gap は列の骸骨兵どうしの間、keep は長が獲物から取る間（列の後ろに立つ）、close はこれより寄られると長が自ら斬る間、
+ * shout は号令を叫ぶ予兆、hold・advance・surround は号令の長さ、ring は囲む輪の半径、far はこれより獲物が列から遠いと押し出す（近いと囲む）、
+ * min・max は列の数（場所の穢れの濃さで増える）、hp は長の体力の倍率。
+ */
+export const WARDEN = {
+  see: 260, wake: 130, front: 34, gap: 15, keep: 78, close: 30, shout: 0.8, hold: 2.6, advance: 2.4, surround: 3.2, ring: 24, far: 70,
+  min: 4, max: 7, hp: 0.9,
+};
+
 export const BEAST = { hopWarn: 0.5, hop: 0.45, hopLen: 30, crouch: 0.5, leap: 0.3, leapSpeed: 170, lunge: 46, bite: 14, back: 0.9, retreat: 0.5, regen: 4, healed: 0.9, dark: 0.12, far: 120, hunt: 260, crowd: 50 };
 
 /** 死者の荷車（設計書 §28）。stop は柵からこれだけ手前で止まる、load は積んだ亡骸の数、drop は一体を降ろす秒、rise は降ろされた亡骸が
@@ -2380,6 +2391,110 @@ function riderBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
   u.moving = moveUndead(g, u, ((t.x - u.x) / d) * speed * dt, ((t.y - u.y) / d) * speed * dt);
 }
 
+/** 列の骸骨兵の、いまの持ち場（長の号令と獲物の所から求める）。 */
+function rankSpot(lord: Undead, slot: number, n: number, prey: { x: number; y: number } | null): { x: number; y: number; face: number } {
+  const off = (slot - (n - 1) / 2) * WARDEN.gap;
+  if (!prey || lord.standing) {
+    const p = lord.post ?? { x: lord.x, y: lord.y, a: lord.heading };
+    const cx = p.x + Math.cos(p.a) * WARDEN.front, cy = p.y + Math.sin(p.a) * WARDEN.front;
+    return { x: cx - Math.sin(p.a) * off, y: cy + Math.cos(p.a) * off, face: p.a };
+  }
+  const a = Math.atan2(prey.y - lord.y, prey.x - lord.x);
+  if (lord.order === 'surround') {
+    // 囲む：獲物のまわりの輪に、長の側から両脇へ回り込む順で散る。
+    const b = a + Math.PI + (slot - (n - 1) / 2) * ((Math.PI * 2) / n);
+    return { x: prey.x + Math.cos(b) * WARDEN.ring, y: prey.y + Math.sin(b) * WARDEN.ring, face: b + Math.PI };
+  }
+  // 押し出す：列ごと獲物の手前まで。組む：長の前、獲物との間。
+  const d = lord.order === 'advance' ? Math.max(WARDEN.front, dist(lord.x, lord.y, prey.x, prey.y) - 14) : WARDEN.front;
+  const cx = lord.x + Math.cos(a) * d, cy = lord.y + Math.sin(a) * d;
+  return { x: cx - Math.sin(a) * off, y: cy + Math.cos(a) * off, face: a };
+}
+
+/** 長が起きる：叫んで名乗り、列を組む（一度だけ）。 */
+function wardenWake(g: Game, u: Undead, t?: { kind: 'body' | 'npc'; id: number }): void {
+  if (t) { u.targetKind = t.kind; u.targetId = t.id; } // 起こした者を狙う（狙いのないまま起きると、すぐ立ち尽くしに戻る）
+  if (!u.standing) return;
+  u.standing = false;
+  u.order = 'hold'; u.orderT = WARDEN.hold * 0.5;
+  const s = g.world.sites[u.leash!];
+  if (s) announceLord(g, u, s);
+}
+
+/**
+ * 守りを率いた者（設計書 §51）：立て籠もりを率いた守備の長。起きる前は、穢れの元の前に骸骨兵が列を組んだまま立っていて、遠くから見える。
+ * 近づくか打たれると叫んで起き、列の後ろに立って号令をかける（叫ぶ予兆の後、列ごと押し出すか、囲ませる）。長を討つと列は崩れる。
+ * 寄られた時だけ、長も自ら斬る（false を返して、ふつうの主の斬り合いに任せる）。
+ */
+function wardenBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
+  const k = g.body;
+  u.anim += dt;
+  u.moving = false;
+  const near = (x: number, y: number) => dist(u.x, u.y, x, y) < WARDEN.wake || g.undead.some((o) => o.rank?.lord === u.id && o.deadT <= 0 && dist(o.x, o.y, x, y) < WARDEN.wake);
+  if (u.standing) {
+    const n = g.npcs.find((n) => n.duel === u.leash && !n.dead && near(n.x, n.y));
+    const hero = preyBody(g, GROUND) && (near(k.x, k.y) || ((u.hp < u.maxHp || g.undead.some((o) => o.rank?.lord === u.id && o.hp < o.maxHp)) && dist(k.x, k.y, u.x, u.y) < WARDEN.wake * 2.5));
+    if (hero) wardenWake(g, u, { kind: 'body', id: 0 });
+    else if (n) wardenWake(g, u, { kind: 'npc', id: n.id });
+    else if (u.hp < u.maxHp || g.undead.some((o) => o.rank?.lord === u.id && o.hp < o.maxHp)) wardenWake(g, u);
+    else { if (u.post) faceTo(u, Math.cos(u.post.a), Math.sin(u.post.a)); return true; }
+  }
+  // 獲物がいなければ、持ち場へ戻って列を組み直し、また立ち尽くす（戻ると傷が癒える）。
+  if (guardBehaviour(g, u, dt, speed)) {
+    if (u.post && dist(u.x, u.y, u.post.x, u.post.y) < 20) u.standing = true;
+    return true;
+  }
+  const t = famishedPrey(g, u);
+  if (!t) return true;
+  const d = dist(u.x, u.y, t.x, t.y);
+  // 号令：叫ぶ予兆の後に、獲物が列から遠ければ押し出し、近ければ囲ませる。号令の後は列を組み直す。
+  if ((u.shoutT ?? 0) > 0) {
+    u.shoutT! -= dt;
+    faceTo(u, t.x - u.x, t.y - u.y);
+    if (u.shoutT! <= 0) {
+      u.shoutT = 0;
+      u.order = d > WARDEN.front + WARDEN.far ? 'advance' : 'surround';
+      u.orderT = u.order === 'advance' ? WARDEN.advance : WARDEN.surround;
+      g.play('skeleton_rattle', u.x, u.y, 1.3);
+    }
+    return true;
+  }
+  u.orderT = (u.orderT ?? 0) - dt;
+  if (u.orderT <= 0) {
+    if (u.order === 'hold') { u.shoutT = WARDEN.shout; g.play('wraith_shriek', u.x, u.y, 0.7); }
+    else { u.order = 'hold'; u.orderT = WARDEN.hold; }
+  }
+  // 寄られたら自ら斬る（ふつうの主の斬り合い）。
+  if (d < WARDEN.close) return false;
+  // 列の後ろ、獲物から決まった間に立つ。
+  faceTo(u, t.x - u.x, t.y - u.y);
+  const gx = t.x + ((u.x - t.x) / (d || 1)) * WARDEN.keep, gy = t.y + ((u.y - t.y) / (d || 1)) * WARDEN.keep;
+  const gd = dist(u.x, u.y, gx, gy);
+  if (gd > 4) u.moving = moveUndead(g, u, ((gx - u.x) / gd) * speed * dt, ((gy - u.y) / gd) * speed * dt);
+  return true;
+}
+
+/** 列の骸骨兵：長の号令の持ち場へ動き、届く獲物は斬る（false を返して、ふつうの一撃に任せる）。長が討たれると崩れる。 */
+function rankBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
+  const lord = g.undead.find((o) => o.id === u.rank!.lord && o.deadT <= 0 && o.burnT <= 0 && o.hp > 0);
+  if (!lord) { kill(g, u, false); return true; }
+  const t = lord.standing ? null : famishedPrey(g, lord);
+  const spot = rankSpot(lord, u.rank!.slot, u.rank!.n, t);
+  // 届く獲物は斬る（列のまま。持ち場を離れて追わない）。囲む号令の間は、輪の持ち場に着いてから斬る（手前で斬り合うと回り込まない）。
+  const atSpot = dist(u.x, u.y, spot.x, spot.y) < 8;
+  if (t && (lord.order !== 'surround' || atSpot) && dist(u.x, u.y, t.x, t.y) < USTATS.skeleton.range + 2 && reaches(g, u, t.x, t.y)) {
+    u.targetKind = lord.targetKind; u.targetId = lord.targetId;
+    return false;
+  }
+  const d = dist(u.x, u.y, spot.x, spot.y);
+  if (d > 2) {
+    const sp = speed * (lord.order === 'hold' ? 1.15 : 1.6) * dt, step = Math.min(sp, d); // 号令の間は駆ける
+    u.moving = moveUndead(g, u, ((spot.x - u.x) / d) * step, ((spot.y - u.y) / d) * step);
+  } else u.moving = false;
+  faceTo(u, t ? t.x - u.x : Math.cos(spot.face), t ? t.y - u.y : Math.sin(spot.face));
+  return true;
+}
+
 /** 道のりのうち、いちばん近い所の番号。 */
 function nearestStop(path: { x: number; y: number }[], x: number, y: number): number {
   let best = 0, bd = Infinity;
@@ -2840,6 +2955,8 @@ export function update(g: Game, dt: number): void {
     if (u.form === 'famished') { famishedBehaviour(g, u, dt, speed); continue; }
     if (u.form === 'plague') { plagueBehaviour(g, u, dt, speed); continue; }
     if (u.form === 'rider') { riderBehaviour(g, u, dt, speed); continue; }
+    if (u.form === 'warden' && wardenBehaviour(g, u, dt, speed)) continue;
+    if (u.rank && rankBehaviour(g, u, dt, speed)) continue;
     if (u.leash != null || u.anchor) {
       // 祭壇の主：体力が半分を切ったら配下を呼ぶ。
       if (u.kind === 'sourcelord' && !u.summoned && u.hp < u.maxHp * 0.5) { u.summoned = true; summonMinions(g, u); }
@@ -3019,6 +3136,7 @@ function homeOf(g: Game, u: Undead): { hx: number; hy: number; R: number; lord: 
   const lord = u.kind === 'sourcelord';
   if (!lord) return { hx: s.x, hy: s.y, R: leashRadius(s), lord };
   if (u.form === 'rider') return { hx: s.x, hy: s.y, R: s.r + 40, lord }; // 騎手は町の通りじゅうを駆ける
+  if (u.form === 'warden' && u.post) return { hx: u.post.x, hy: u.post.y, R: s.r + 60, lord }; // 守りの長は町の中で列を動かす。戻る所は列の持ち場
   const f = hasSourceThing(s) ? g.world.sourceFront(s) : { x: s.sourceX, y: s.sourceY }; // 穢れの元は大きく、その上には立てない
   return { hx: f.x, hy: f.y, R: 150, lord };
 }

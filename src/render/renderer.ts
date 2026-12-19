@@ -42,13 +42,13 @@ import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit
 import type { Sprite } from '../art/kinds';
 import { figureShadow, clearFigureShadows } from './figshadow';
 import { MILL_WHEEL } from '../art/landmarks';
-import { famishedFigure, plagueFigure, riderFigure, knightCorpseFigure, knightFallenFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame, emergeAt, emergeMound, moundFigure, EMERGE_STAND } from '../art/figures';
+import { famishedFigure, plagueFigure, riderFigure, wardenFigure, knightCorpseFigure, knightFallenFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame, emergeAt, emergeMound, moundFigure, EMERGE_STAND } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { sourceUp, sourceGlow, pyreFire, smolder, miasma, blightRadius, ALTAR_AT, RISE_ADD, PYRE_TIME } from '../game/miasma';
 import { hasSourceThing, litByShape, markSource } from '../world/source';
 import { darkness, dayArc, seasonOf, dayLen, nightLen } from '../game/time';
-import { hasBlacksmith, forging as forgingAt, PYRE_LIGHT_TIME, famishedSite, plagueSite, plagueHome, riderSite, lordOf, HEAP_NOTICE } from '../game/expedition';
+import { hasBlacksmith, forging as forgingAt, PYRE_LIGHT_TIME, famishedSite, plagueSite, plagueHome, riderSite, wardenSite, lordOf, HEAP_NOTICE } from '../game/expedition';
 import { lightSources, nextLightFrame, towerFire, TOWER_FIRE_Z, type LightSource } from '../game/light';
 import { PLANTED_Z, BRAZIER_FIRE_Z } from '../game/constants';
 import { fellBy as fellBy_ } from '../game/past';
@@ -3954,13 +3954,13 @@ export class Renderer {
       if (!lifted) this.shadow(rm.x, rm.y + 1, 9 * sc, 0.22);
       // 飢えの獣の骸は、獣の倒れた姿（設計書 §51）。
       const rs = viewStep(worldStep(rm.rot), cam.angle);
-      let sp: Sprite = famishedSite(g) === s ? famishedFigure(rs, 'down', 0, g.siteState[s.id]?.fed ?? 0) : plagueSite(g) === s ? plagueFigure(rs, 'down', 0) : riderSite(g) === s ? riderFigure(rs, 'down', 0) : undeadFigure('sourcelord', rs, 'down', 0);
+      let sp: Sprite = famishedSite(g) === s ? famishedFigure(rs, 'down', 0, g.siteState[s.id]?.fed ?? 0) : plagueSite(g) === s ? plagueFigure(rs, 'down', 0) : riderSite(g) === s ? riderFigure(rs, 'down', 0) : wardenSite(g) === s ? wardenFigure(rs, 'down', 0) : undeadFigure('sourcelord', rs, 'down', 0);
       if (look) sp = tintSprite(sp, rm.boss!, look.tint, look.glow);
       const gone = rm.pyre != null ? clamp((rm.pyre - PYRE_TIME * 0.45) / (PYRE_TIME * 0.4), 0, 1) : 0;
       const z = lifted ? PYRE_BED_Z * sc : 0;
       if (gone >= 1) return;
       // 骸は暗い地面に沈むので、淡い灰の縁取りで形を見せる（狙いの金の縁とは色を分ける）。
-      const ssc = famishedSite(g) === s || plagueSite(g) === s || riderSite(g) === s ? 1 : sc; // 獣と塊の骸はモデルごと大きい（引き伸ばすとピクセルがほかより粗くなる）
+      const ssc = famishedSite(g) === s || plagueSite(g) === s || riderSite(g) === s || wardenSite(g) === s ? 1 : sc; // 獣と塊の骸はモデルごと大きい（引き伸ばすとピクセルがほかより粗くなる）
       this.drawRim(sp, rm.x, rm.y, z, z, ssc, 0.55 * (1 - gone), 'rgb(150,142,126)');
       this.drawSprite(sp, rm.x, rm.y, z, 1 - gone, false, ssc);
     } });
@@ -4440,6 +4440,12 @@ export class Renderer {
         else { fpose = 'guard'; frame = 0; }
       } else if (!dead) frame = Math.floor(u.anim * 2);
     }
+    // 守りを率いた者（設計書 §51）：立ち尽くす間は剣を下げて構え、号令を叫ぶ間は剣を掲げる。
+    const warden = u.form === 'warden';
+    if (warden && !dead) {
+      if ((u.shoutT ?? 0) > 0) { fpose = 'attack'; frame = 0; }
+      else if (u.standing) { fpose = 'guard'; frame = 0; }
+    }
     if (rider && !dead && (u.rearT ?? 0) > 0) {
       // 突進の予兆：駆け抜ける道筋に、暗い赤の帯が先へ伸びていく。
       const p = clamp(1 - (u.rearT ?? 0) / RIDER.rear, 0, 1), len = (u.dashLen ?? 0) * RIDER.dashSpeed * p;
@@ -4506,9 +4512,9 @@ export class Renderer {
     const st = viewStep(this.facing.step(u, worldStep(u.heading), walking, frame, time), this.cam.angle);
     // 騎士が起き上がった屍騎士は、剣と鎧を着けたままなので、住民の姿でなく屍騎士の姿。
     const fed = famished && u.leash != null ? this.game?.siteState[u.leash]?.fed ?? 0 : 0;
-    let sp: Sprite = rider ? riderFigure(st, fpose, frame) : plague ? plagueFigure(st, fpose, frame) : famished ? famishedFigure(st, fpose, frame, fed) : rr && u.kind !== 'deadknight' ? risenFigure(rr.look, st, pose, frame) : undeadFigure(u.kind, st, pose, frame, u.variant, u.gear);
+    let sp: Sprite = warden ? wardenFigure(st, fpose, frame) : rider ? riderFigure(st, fpose, frame) : plague ? plagueFigure(st, fpose, frame) : famished ? famishedFigure(st, fpose, frame, fed) : rr && u.kind !== 'deadknight' ? risenFigure(rr.look, st, pose, frame) : undeadFigure(u.kind, st, pose, frame, u.variant, u.gear);
     if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
-    const scale = famished || rider ? 1 : boss?.scale ?? 1; // 飢えの獣はモデルごと大きく作る（引き伸ばすとピクセルがほかより粗くなる）
+    const scale = famished || rider || warden ? 1 : boss?.scale ?? 1; // 飢えの獣はモデルごと大きく作る（引き伸ばすとピクセルがほかより粗くなる）
     // 枝絡みは、近づくまで木の影に紛れている。
     const swayX = u.hang && !dead ? Math.sin(time * 1.1 + u.id) * 1.2 : 0; // 吊られて、ゆっくり揺れる
     // 主人公が上から狙っている敵は、縁が淡く光る（§36）。

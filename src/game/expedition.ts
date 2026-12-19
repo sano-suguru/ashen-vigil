@@ -21,7 +21,7 @@ import { inRing } from './settlement';
 import { N_FREE as N_FREE_, IRON_PER_PILE as IRON_PER_PILE_ } from '../world/world';
 // world.ts から import した値もローカル変数にコピーする（テストでは world.ts が vi.mock で差し替えられ、参照のたびに Proxy を通るため。AGENTS.md）。
 const N_FREE = N_FREE_, IRON_PER_PILE = IRON_PER_PILE_;
-import { variantFor, applyVariant, hasTree, spawnTree, FAMISHED, PLAGUE, RIDER } from './undead';
+import { variantFor, applyVariant, hasTree, spawnTree, FAMISHED, PLAGUE, RIDER, WARDEN } from './undead';
 import { Rng } from '../core/rng';
 import { townLabel } from '../world/history';
 import * as Miasma from './miasma';
@@ -834,6 +834,15 @@ export function riderSite(g: Game): Site | undefined {
   return unpurified(g, riderHome(g));
 }
 
+/** 守りを率いた者の生まれた場所：夜の群れで落ちた町の跡のうち、世界に一つ（設計書 §51）。浄めた後も同じ場所を返す。 */
+export function wardenHome(g: Game): Site | undefined {
+  return causeHome(g, 'horde', 39373, 571);
+}
+/** 守りを率いた者のいる場所（浄めた後は undefined）。 */
+export function wardenSite(g: Game): Site | undefined {
+  return unpurified(g, wardenHome(g));
+}
+
 /**
  * 騎手が起きる前に巡る道のり：町の跡の通りを一本ずつ、広場から通りの先まで行って広場へ戻る。
  * 通りをなぞるのは、家の跡を突き抜けずに、通りの先から騎手の姿が見えるように。通りのない町は、穢れの元のまわりを回る。
@@ -868,6 +877,10 @@ export function lordName(g: Game, s: Site): string {
   if (famishedSite(g) === s) {
     const t = g.world.history.towns.find((o) => o.id === s.town);
     return t ? `${townLabel(t)}の獣` : '飢えの獣';
+  }
+  if (wardenSite(g) === s) {
+    const t = g.world.history.towns.find((o) => o.id === s.town);
+    return t ? `${townLabel(t)}の守りを率いた者` : '守りを率いた者';
   }
   if (riderSite(g) === s) {
     const t = g.world.history.towns.find((o) => o.id === s.town);
@@ -958,11 +971,11 @@ function updateSites(g: Game): void {
   // 主人公と共に祭壇の主に挑んでいる騎士（場所ごとに騎士の一覧をなめ直さない）。
   let duels: { x: number; y: number; duel: number }[] | null = null;
   for (const n of g.npcs) if (n.duel != null && !n.dead) (duels ??= []).push({ x: n.x, y: n.y, duel: n.duel });
-  const fs = famishedSite(g), ps = plagueSite(g), rs = riderSite(g);
+  const fs = famishedSite(g), ps = plagueSite(g), rs = riderSite(g), ws = wardenSite(g);
   for (const s of g.world.sites) {
     // 番人が起きる所（s.r + 110）と主が起きる所（祭壇から LORD_WAKE）のどちらにも、縦か横に届かない騎士は数えない。
     // 騎手の町は、蹄の音が届く所から騎手が巡りはじめる。
-    const reach = s === rs ? s.r + RIDER.hear : s.r + 110 + LORD_WAKE + Math.hypot(s.sourceX - s.x, s.sourceY - s.y);
+    const reach = s === rs ? s.r + RIDER.hear : s === ws ? s.r + WARDEN.see : s.r + 110 + LORD_WAKE + Math.hypot(s.sourceX - s.x, s.sourceY - s.y);
     let near = false;
     for (const kn of knights) if (Math.abs(kn.x - s.x) < reach && Math.abs(kn.y - s.y) < reach) { near = true; break; }
     if (!near && !duels) continue;
@@ -971,8 +984,8 @@ function updateSites(g: Game): void {
     let dSite = 1e9;
     for (const kn of knights) dSite = Math.min(dSite, dist(kn.x, kn.y, s.x, s.y));
     // 番人：近づいた日に一度だけ出る。前の日の番人は土に還る。飢えの獣は一騎打ちなので番人を出さない（設計書 §51）。
-    const famished = fs === s, plague = ps === s, rider = rs === s;
-    if (dSite < s.r + 110 && st.guardDay !== day && !famished && !plague && !rider) { // 疫病の塊は自分で膨れ屍を生むので、番人を出さない
+    const famished = fs === s, plague = ps === s, rider = rs === s, warden = ws === s;
+    if (dSite < s.r + 110 && st.guardDay !== day && !famished && !plague && !rider && !warden) { // 疫病の塊は自分で膨れ屍を生むので、番人を出さない
       st.guardDay = day;
       for (const u of g.undead) if (u.leash === s.id && u.kind !== 'sourcelord' && u.kind !== 'tree' && u.deadT <= 0) u.deadT = 2.4;
       // 穢れの樹：場所のおよそ半分に一本。倒すまで、昼も夜も立っている（設計書 §28）。
@@ -1015,6 +1028,13 @@ function updateSites(g: Game): void {
       const h = plagueHeap(g, s), d = h ? dist(k.x, k.y, h.x, h.y) : 1e9;
       const n = Math.floor(g.clock.t / HEAP_GROAN);
       if (h && d < HEAP_NOTICE && n !== g.heapGroan) { g.heapGroan = n; g.play('undead_groan', h.x, h.y, 0.5 + 0.6 * (1 - d / HEAP_NOTICE)); }
+    }
+    // 守りを率いた者は、近づく者がいると、穢れの元の前に列を組んだ骸骨兵と長が現れ、遠くから見える（気づける印。設計書 §51）。起きるのは寄った時。
+    if (warden) {
+      const see = (x: number, y: number) => dist(x, y, s.x, s.y) < s.r + WARDEN.see;
+      const come = (!k.dead && see(k.x, k.y)) || !!duels?.some((n) => n.duel === s.id && see(n.x, n.y));
+      if (come && st.lordDownDay !== day && !lordOf(g, s.id)) spawnWarden(g, s, k.dead ? (duels?.find((n) => n.duel === s.id) ?? k) : k);
+      continue;
     }
     // 火を放った騎手は、近づく者がいると焼けた町の通りを巡りはじめ、蹄の音が聞こえる（気づける印。設計書 §51）。起きるのは騎手が見つけた時。
     if (rider) {
@@ -1074,6 +1094,29 @@ function updateSites(g: Game): void {
         if (!lord.feeding) announceLord(g, lord, s);
       }
     }
+  }
+}
+
+/** 守りを率いた者と、その列を穢れの元の前に置く。列は来る者の方を向き、長はその後ろに立つ。 */
+function spawnWarden(g: Game, s: Site, from: { x: number; y: number }): void {
+  const f = g.world.sourceFront(s), pw = sitePower(g, s);
+  const a = Math.atan2(from.y - f.y, from.x - f.x);
+  const lord = spawnAt(g, 'sourcelord', f.x, f.y, s.id, pw) ?? spawnAt(g, 'sourcelord', s.sourceX, s.sourceY, s.id, pw);
+  if (!lord) return;
+  lord.form = 'warden';
+  lord.maxHp = lord.hp = Math.round(lord.maxHp * WARDEN.hp);
+  lord.post = { x: lord.x, y: lord.y, a };
+  lord.standing = true;
+  lord.heading = a;
+  // 列の数は、場所の穢れの濃さで増える（従える主は手下が多い。§51）。
+  const n = Math.max(WARDEN.min, Math.min(WARDEN.max, Math.round(WARDEN.min + (pw - 0.8) * 5)));
+  for (let i = 0; i < n; i++) {
+    const off = (i - (n - 1) / 2) * WARDEN.gap;
+    const x = lord.x + Math.cos(a) * WARDEN.front - Math.sin(a) * off, y = lord.y + Math.sin(a) * WARDEN.front + Math.cos(a) * off;
+    const u = spawnAt(g, 'skeleton', x, y, s.id) ?? spawnAt(g, 'skeleton', lord.x + Math.cos(a) * 12, lord.y + Math.sin(a) * 12, s.id);
+    if (!u) continue;
+    u.rank = { lord: lord.id, slot: i, n };
+    u.heading = a;
   }
 }
 

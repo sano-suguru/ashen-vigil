@@ -5,7 +5,7 @@ import { figures } from '../render/atlas';
 // 角度：ワールドの向き（atan2(dy, dx)）とカメラの回りから、画面の上での向きを 16 方向に丸める。番号 0 がこちら（画面の下）を向く。
 // 焼くのは重いので、1 フレームに新しく焼く数に上限を置く（beginFrame）。上限を越えたら、同じ姿の近い角度の焼いたスプライトで代わりに描く。
 import { bake, clearBakes, bakeTrail, type TrailColor, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
-import { skeleton, skTrail, bannerSkel, bones, boneHeap, SK_POSES, skEmergeGrip } from './stack/skeleton';
+import { skeleton, skTrail, bannerSkel, captainSkel, bones, boneHeap, SK_POSES, skEmergeGrip } from './stack/skeleton';
 import { knight, knTrail, knFlame, knightCorpse, deadKnight, knightWork, knWorkTrail, plantedTorch, PLANTED_FLAME, KN_POSES, hurtPose, type KnPose, type Off, type KnGear, type KnWork } from './stack/knight';
 import { risenEmergeGrip } from './stack/resgear';
 import { resident, corpse, shroud, charred, starved, forsaken, abed, resTrail, RES_POSES, type Hold, type ResPose } from './stack/resident';
@@ -421,6 +421,14 @@ export function plagueFigure(step: number, pose: string, frame: number): Sprite 
   const f = wrap(frame, frames(BLOB_POSES, pose));
   const name = `plague:${pose}:${f}`;
   return figure(name, step, (a) => layers(name, blob(pose as never, f, FAMISHED_RES), a));
+}
+
+/** 守りを率いた者（主の系統。設計書 §51）。列の骸骨兵より一回り大きく、引き伸ばさずにモデルごと大きく作る。 */
+const WARDEN_RES = 1.4;
+export function wardenFigure(step: number, pose: string, frame: number): Sprite {
+  const f = wrap(frame, frames(SK_POSES, pose));
+  const name = `warden:${pose}:${f}`;
+  return figure(name, step, (a) => layers(name, captainSkel(pose as never, f, WARDEN_RES), a));
 }
 
 /** 火を放った騎手（主の系統。設計書 §51）。馬に跨るので、獣と塊より少し小さな解像度で作る（それでも人の倍ほどの高さ）。 */
