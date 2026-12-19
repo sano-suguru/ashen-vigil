@@ -181,12 +181,14 @@ export function update(g: Game, dt: number): void {
     if (r.exposedDay == null && lie) {
       if (!k.dead && k.inside == null && dist(k.x, k.y, lie.x, lie.y) < WOLF.seeHero) expose(g, r, 'hero');
       else {
-        const by = g.residents.find((o) => {
-          if (o === r || !o.alive || o.sid !== r.sid || o.sid < 0 || o.slumberT != null || o.id === g.heroRid || o.age < 15) return false;
+        for (const o of g.residents) {
+          if (o === r || !o.alive || o.sid !== r.sid || o.sid < 0 || o.slumberT != null || o.id === g.heroRid || o.age < 15) continue;
           const at = outdoorsOf(g, o); // 見る側も、騎士は体の所
-          return !!at && Math.abs(at.x - lie.x) < WOLF.seeResident && dist(at.x, at.y, lie.x, lie.y) < WOLF.seeResident;
-        });
-        if (by) expose(g, r, 'resident', by);
+          if (at && Math.abs(at.x - lie.x) < WOLF.seeResident && dist(at.x, at.y, lie.x, lie.y) < WOLF.seeResident) {
+            expose(g, r, 'resident', o);
+            break;
+          }
+        }
       }
     }
     if (r.slumberT <= 0) { r.slumberT = undefined; r.state = 'idle'; }

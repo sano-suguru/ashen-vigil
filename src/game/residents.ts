@@ -524,8 +524,7 @@ export function update(g: Game, dt: number): void {
       r.thinkT = g.rng.range(18, 45);
       // 主人公の近くで、一度に一人だけ話す。
       const near = r.inside == null && dist(r.x, r.y, g.body.x, g.body.y) < 170;
-      const busy = near && g.residents.some((o) => o !== r && o.alive && o.sayT > 0 && dist(o.x, o.y, r.x, r.y) < 260);
-      if (near && !busy) say(g, r, lineFor(g, r));
+      if (near && !talkingNearby(g, r)) say(g, r, lineFor(g, r));
     }
 
     // 手当てを受けている間は、立ち止まって手当てする者の方を向く（§40）。
@@ -550,6 +549,11 @@ export function update(g: Game, dt: number): void {
     }
     dayBehaviour(g, r, dt);
   }
+}
+
+// つぶやく時だけ探索する。更新ループの全員分、コールバック用に r を保持しないようにする。
+function talkingNearby(g: Game, r: Resident): boolean {
+  return g.residents.some((o) => o !== r && o.alive && o.sayT > 0 && dist(o.x, o.y, r.x, r.y) < 260);
 }
 
 /** 住民の一言：感染・実際に起きたこと（シャッフルバッグ）・その時の様子から（設計書 §19）。 */

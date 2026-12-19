@@ -245,6 +245,20 @@ describe('屍者の歩み', () => {
   });
 });
 
+test('倒れて2.5秒たった者だけを取り除き、残った者の順を保つ', () => {
+  const g = newGame();
+  const { x, y } = field(g);
+  g.undead = [];
+  const first = g.spawnUndead('zombie', x, y, -1);
+  const middle = g.spawnUndead('zombie', x, y, -1);
+  const last = g.spawnUndead('zombie', x, y, -1);
+  first.deadT = 1; middle.deadT = 2; last.deadT = 1.75;
+  update(g, 0.25);
+  expect(g.undead).toEqual([first, middle, last]);
+  update(g, 0.25);
+  expect(g.undead).toEqual([first, last]);
+});
+
 test('斜めに押される時、行き先が空いていても、横のマスの壁を抜けない', () => {
   const g = newGame();
   const p = field(g);

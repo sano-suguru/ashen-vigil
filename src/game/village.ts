@@ -102,16 +102,17 @@ export function rebuildNav(g: Game): void {
   let written = previousCells.get(owner);
   if (written) {
     for (const c of written) {
-      for (const k of c.cells) owner[k] = -1;
-      for (const k of c.stair) owner[k] = -1;
+      for (let i = 0; i < c.cells.length; i++) owner[c.cells[i]] = -1;
+      for (let i = 0; i < c.stair.length; i++) owner[c.stair[i]] = -1;
     }
-    written.length = 0;
   } else {
     // 複製した世界など、前回書いたマスが分からない時だけ全体を消す。
     owner.fill(-1);
     previousCells.set(owner, written = []);
   }
   Gate.forgetCells(g);
+  // 毎回ほぼ同じ数の建物を記録するので、先頭から上書きして最後に余りを落とす。
+  let count = 0;
   for (const b of g.buildings) {
     if (b.progress < 1) continue;
     const def = BUILD_DEFS[b.type];
@@ -119,16 +120,24 @@ export function rebuildNav(g: Game): void {
     const line = isLine(b.type);
     if (line && b.broken) continue;
     const c = buildingCells(b);
-    written.push(c);
+    written[count++] = c;
+    const value = line ? N_WALL : N_BUILDING;
+    for (let i = 0; i < c.cells.length; i++) {
+      const k = c.cells[i];
+      nav[k] = value;
+      owner[k] = b.id;
+    }
     if (line) {
-      for (const k of c.cells) { nav[k] = N_WALL; owner[k] = b.id; }
       // 門は、開け閉めの状態で書く（開いていれば誰でも通れる。gate.ts）。
       if (isGate(b.type)) Gate.register(g, b, c.door.slice());
-      for (const k of c.stair) { nav[k] = N_WALL; owner[k] = b.id; }
-      continue;
+      for (let i = 0; i < c.stair.length; i++) {
+        const k = c.stair[i];
+        nav[k] = N_WALL;
+        owner[k] = b.id;
+      }
     }
-    for (const k of c.cells) { nav[k] = N_BUILDING; owner[k] = b.id; }
   }
+  written.length = count;
   Gate.afterRebuild(g);
   w.navVersion++;
 }
