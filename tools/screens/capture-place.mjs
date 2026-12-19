@@ -132,8 +132,8 @@ for (const seed of SEEDS) {
           s.purified = true;
           if (g.siteState[sc.site]) g.siteState[sc.site].miasma = 0;
           // 浄めて変わる地面（穢れの広がりと、焼けた町の燠の粒）を焼き直す。穢れの縁は半径の BLIGHT_REACH（1.5 ほど）倍まで揺れ、
-          // その外に枯れかけた草の帯（40 まで）が出る（Funeral.updateBlight）。燠の粒は場所の半径の BURNT_OUT 倍まで。どちらも 2 倍で覆う。
-          for (const b of g.world.blights) if (b.site === sc.site) g.world.dirty(b.x, b.y, b.r * 2 + 40);
+          // その外に枯れかけた草（WITHER_FAR の 200 まで）が出る（Funeral.updateBlight）。燠の粒は場所の半径の BURNT_OUT 倍まで。どちらも 2 倍に足して覆う。
+          for (const b of g.world.blights) if (b.site === sc.site) g.world.dirty(b.x, b.y, b.r * 2 + 240);
           if (s.source?.cause === 'fire') g.world.dirty(s.x, s.y, s.r * 2);
           g.world.blights = g.world.blights.filter((b) => b.site !== sc.site);
         }

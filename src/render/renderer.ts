@@ -134,6 +134,10 @@ const HERO_FADE = 0.6;
 const MAX_SHADE_LIGHTS = 16;
 /** 物を描くかを見る、画面の外のゆとり。背の高い物（これより大きなゆとりの物）は、物の索引の外から別に拾う（collect）。 */
 const PROP_MARGIN = 40;
+/** 濃い野の上を舞う鴉の群れを置くマスの大きさと、群れが出始める野の濃さ（夜に死者が這い出す濃さより薄い所から）。 */
+const CROW_CELL = 180, CROW_AT = 0.2;
+/** 手前の野の薄い靄が出始める濃さ（死者の出る濃さに対する割合）と、死者の出る濃さでの靄の多さ（濃い野に対する割合）。 */
+const WILD_FAINT = 0.5, FAINT_SHARE = 0.25;
 /** 物の種類ごとの、画面の外のゆとり。目印と町の印は高いので、画面の少し外からでも描く。渡し場の桟橋は長い。 */
 function propMargin(kind: string): number {
   return kind === 'landmark' ? 360 : kind === 'townmark' ? 120 : kind === 'landing' ? 60 : PROP_MARGIN;
@@ -935,6 +939,7 @@ export class Renderer {
     for (const d of list) d.draw();
     pm('物・人物');
     if (!sc) this.drawFx(g, ex.time);
+    if (!sc) this.drawFieldCrows(g, ex.time);
     this.normalsOn = false;
     this.markRects.length = 0;
     pm('効果');
@@ -1492,13 +1497,16 @@ export class Renderer {
     }
     // 濃い野（設計書 §53）：夜は地の下の死者が這い出す濃さの野に、昼はとりわけ濃く死者が残る野に、同じ靄が低く這う。
     // 「ここは歩くと危ない」を地面で分からせる。湧く所は見えている所から乱数で拾い、濃いほど多く湧く。
+    // 死者の出る濃さより薄い野にも、薄い靄が疎らに這い始め、穢れた場所に近づくにつれ濃くなる（§60 の手前の野）。
     {
-      const at = g.night ? WILD_NIGHT : WILD_DAY;
+      const at = (g.night ? WILD_NIGHT : WILD_DAY) * WILD_FAINT;
       let want = dt * 40 * (((view.x1 - view.x0) * (view.y1 - view.y0)) / 600000) * (low ? 0.5 : 1);
       for (; want > 0; want--) {
         if (rng() >= Math.min(1, want)) break;
         const x = view.x0 + rng() * (view.x1 - view.x0), y = view.y0 + rng() * (view.y1 - view.y0);
-        const k = (wildSeen(g, x, y) - at) / (1 - at);
+        const w = wildSeen(g, x, y), full = at / WILD_FAINT;
+        // 死者の出る濃さまでは薄く疎ら、そこから先は今までどおり濃さに合わせて増える。
+        const k = w < full ? ((w - at) / (full - at)) * FAINT_SHARE : FAINT_SHARE + ((w - full) / (1 - full)) * (1 - FAINT_SHARE);
         if (k <= 0 || rng() > k || g.world.groundAt(x, y) === G_WATER) continue;
         const drift = hash2(Math.floor(x / 512), Math.floor(y / 512)) * Math.PI * 2; // 靄の流れる向き（野の一区切りごと）
         this.motes.push({ x, y, z: 1, vx: Math.cos(drift) * (3 + rng() * 3), vy: Math.sin(drift) * (2 + rng() * 2), vz: 0.4 + rng() * 0.8, life: 0, max: 6 + rng() * 5, kind: 'miasma', k, wild: true });
@@ -4966,6 +4974,47 @@ export class Renderer {
     }
   }
 
+  /** 空を飛ぶ鴉を一羽：小さな黒い「く」の字。flap は翼を上げた（1）か下げた（0）か。 */
+  private drawCrow(sx: number, sy: number, flap: number, a: number): void {
+    const ctx = this.ctx, z = this.cam.zoom;
+    ctx.fillStyle = `rgba(16,14,16,${a})`;
+    const x0 = Math.round(sx), y0 = Math.round(sy), w = 1.6 * z;
+    // 胴と、上げ下げする左右の翼（翼の先は一段ずつ折れる）。
+    ctx.fillRect(x0 - w, y0, 2 * w, 1.5 * w);
+    ctx.fillRect(x0 - 3 * w, y0 - flap * w, 2 * w, w);
+    ctx.fillRect(x0 + w, y0 - flap * w, 2 * w, w);
+    ctx.fillRect(x0 - 4 * w, y0 - flap * 2 * w + (1 - flap) * w, w, w);
+    ctx.fillRect(x0 + 3 * w, y0 - flap * 2 * w + (1 - flap) * w, w, w);
+  }
+
+  /**
+   * 濃い野の上を輪になって舞う鴉（設計書 §53・§60 の手前の野の手がかり）。野の濃さが濃いほど群れの出るマスが増え、
+   * 穢れた場所に近づくにつれ空の鴉が増える。昼だけ（夜は塒に帰り、靄が手がかりになる）。
+   * どのマスに群れがいるかは世界のマスごとに決まり（保持しない）、時刻で輪の上を回るだけなので、ゲームの状態にはアクセスしない。
+   */
+  private drawFieldCrows(g: Game, time: number): void {
+    if (g.night) return;
+    const view = this.cam.viewRect(CROW_CELL);
+    const gx0 = Math.floor(view.x0 / CROW_CELL), gx1 = Math.floor(view.x1 / CROW_CELL);
+    const gy0 = Math.floor(view.y0 / CROW_CELL), gy1 = Math.floor(view.y1 / CROW_CELL);
+    for (let gy = gy0; gy <= gy1; gy++)
+      for (let gx = gx0; gx <= gx1; gx++) {
+        const h0 = hash2(gx * 7 + 3, gy * 13 + 5);
+        const cx = (gx + 0.2 + hash2(gx, gy + 91) * 0.6) * CROW_CELL, cy = (gy + 0.2 + hash2(gx + 57, gy) * 0.6) * CROW_CELL;
+        const k = (wildSeen(g, cx, cy) - CROW_AT) / (1 - CROW_AT);
+        // 濃いほど群れの出るマスが多い（一様に散らさない。§15）。
+        if (k <= 0 || h0 > k * 0.5) continue;
+        const n = 3 + Math.floor(hash2(gx + 11, gy + 23) * 4), R = 20 + hash2(gx + 5, gy + 9) * 22;
+        const spin = (hash2(gx + 31, gy + 37) < 0.5 ? -1 : 1) * (0.5 + hash2(gx + 41, gy + 43) * 0.4);
+        for (let i = 0; i < n; i++) {
+          const hi = hash2(gx * 3 + i, gy * 5 + i);
+          const a = time * spin + (i / n) * Math.PI * 2 + hi * 0.8, r = R * (0.75 + hi * 0.5);
+          const q = this.cam.toScreen(cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.8, 70 + hi * 25);
+          this.drawCrow(q.x, q.y, Math.sin(time * 9 + i * 1.7) > 0.3 ? 1 : 0, 0.85);
+        }
+      }
+  }
+
   private drawFx(g: Game, time: number): void {
     const ctx = this.ctx, cam = this.cam, z = cam.zoom;
     for (const f of g.fx) {
@@ -5014,15 +5063,7 @@ export class Renderer {
             const q = cam.toScreen(wx, wy, f.z + Math.min(t, 1.5) * 50 + t * 6);
             const a = Math.min(1, t * 3, (f.life - f.t) / 1.2);
             if (a <= 0) continue;
-            const flap = Math.sin((f.t + h1) * 18) > 0 ? 1 : 0;
-            ctx.fillStyle = `rgba(16,14,16,${a})`;
-            const x0 = Math.round(q.x), y0 = Math.round(q.y), w = 1.4 * z;
-            // 胴と、上げ下げする左右の翼（翼の先は一段ずつ折れる）。
-            ctx.fillRect(x0 - w, y0, 2 * w, 1.5 * w);
-            ctx.fillRect(x0 - 3 * w, y0 - flap * w, 2 * w, w);
-            ctx.fillRect(x0 + w, y0 - flap * w, 2 * w, w);
-            ctx.fillRect(x0 - 4 * w, y0 - flap * 2 * w + (1 - flap) * w, w, w);
-            ctx.fillRect(x0 + 3 * w, y0 - flap * 2 * w + (1 - flap) * w, w, w);
+            this.drawCrow(q.x, q.y, Math.sin((f.t + h1) * 18) > 0 ? 1 : 0, a);
           }
           break;
         }
