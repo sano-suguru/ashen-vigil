@@ -114,7 +114,7 @@ export function fall(g: Game, r: Resident, by: string): void {
   Watch.dropResident(g, r); // 高い所で倒れた者は、登り口に落ちる
   r.hp = 0;
   r.cut = Math.min(100 * (1 - DOWN.minCap), (r.cut ?? 0) + 100 * DOWN.cut);
-  r.down = { t: DOWN.bleed, by, lordSite: lordSiteAt(g, by, r.x, r.y), raise: 0, since: 0, pool: { x: r.x, y: r.y, t: 0, lie: r.heading }, cryT: g.rng.range(4, 8) };
+  g.setResidentDown(r, { t: DOWN.bleed, by, lordSite: lordSiteAt(g, by, r.x, r.y), raise: 0, since: 0, pool: { x: r.x, y: r.y, t: 0, lie: r.heading }, cryT: g.rng.range(4, 8) });
   if (import.meta.env?.DEV) g.onCapture?.({ type: 'residentDown', actor: r.id, kind: by, sid: r.sid, x: r.x, y: r.y });
   trailLast.delete(r); // 前に倒れた時の跡から筋をつながない
   r.task = null;
@@ -169,7 +169,7 @@ export function raise(g: Game, r: Resident, by: number, herb = false): void {
   const d = r.down;
   if (!d) return;
   leavePool(g, d);
-  r.down = undefined;
+  g.setResidentDown(r, undefined);
   r.hp = Math.min(capOf(r), 100 * (herb ? DOWN.herbHp : DOWN.raiseHp));
   r.hurtT = 0;
   const who = by === HERO ? Hero.heroOf(g) : g.resident(by);
@@ -216,7 +216,7 @@ function bodyDies(g: Game, cause: string): void {
 /** 住民の死（倒れたまま）。 */
 function residentDies(g: Game, r: Resident, cause: string): void {
   if (r.down) leavePool(g, r.down);
-  r.down = undefined;
+  g.setResidentDown(r, undefined);
   Residents.die(g, r, cause, false, true); // 倒れ伏したのは敵に打たれたから
 }
 
@@ -270,12 +270,12 @@ export function foeAt(g: Game, x: number, y: number, R: number = DOWN.foeR): boo
 
 /** 倒れた者の血・守り・呼ぶ声と、血の跡の薄れ、「後ろだ！」、囲まれた主人公（Game.update から）。 */
 export function update(g: Game, dt: number): void {
-  for (const r of g.residents) {
+  for (const r of g.downedResidents) {
     const d = r.down;
     if (!d) continue;
-    if (!r.alive) { r.down = undefined; continue; }
+    if (!r.alive) { g.setResidentDown(r, undefined); continue; }
     // 数字で進める集落（主人公が離れた・時が流れる）では、倒れている者は仲間に起こされたことにする。
-    if (!g.detailed.has(r.sid) || g.flowing) { r.down = undefined; r.hp = Math.min(capOf(r), 100 * DOWN.raiseHp); continue; }
+    if (!g.detailed.has(r.sid) || g.flowing) { g.setResidentDown(r, undefined); r.hp = Math.min(capOf(r), 100 * DOWN.raiseHp); continue; }
     d.since += dt;
     bleed(g, d, r.x, r.y, r.heading, dt);
     d.t -= dt;
@@ -453,7 +453,7 @@ export function rescueOf(g: Game, r: Resident): { x: number; y: number; who: Res
     const d = dist(r.x, r.y, k.x, k.y);
     if (d < R && (k.down.who == null || k.down.who === r.id) && !foeAt(g, k.x, k.y) && !walledOff(g, r, k.x, k.y)) { best = { x: k.x, y: k.y, who: null }; bd = d * 0.5; } // 主人公は少し優先
   }
-  for (const o of g.residents) {
+  for (const o of g.downedResidents) {
     const d0 = o.down;
     if (!d0 || o === r || !o.alive || o.sid !== r.sid) continue;
     if (Math.abs(o.x - r.x) > DOWN.seeR || Math.abs(o.y - r.y) > DOWN.seeR) continue;

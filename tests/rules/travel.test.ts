@@ -469,3 +469,22 @@ describe('旅に出る', () => {
   });
 });
 
+
+test('旅人は出発順によらず住民の順に動く。途中で一人が到着しても次の一人を飛ばさない', () => {
+  const g = newGame();
+  toDay(g);
+  const [a, b] = addAdults(g, g.home, 2);
+  const s = fencedOf(g);
+  for (const r of [b, a]) Travel.startTrip(g, r, 'migrant', s, s.x, s.y, { follow: true });
+  expect(g.traveling.filter(r => r === a || r === b)).toEqual([a, b]);
+  const h = reload(g);
+  const first = h.resident(a.id)!, second = h.resident(b.id)!;
+  expect(h.traveling).toContain(first);
+  h.body.x = s.x; h.body.y = s.y;
+  first.x = s.x; first.y = s.y;
+  second.sayT = 2;
+  Travel.update(h, STEP);
+  expect(h.traveling).not.toContain(first);
+  expect(h.rOf(h.settlement(s.id)!)).toContain(first);
+  expect(second.sayT).toBeCloseTo(2 - STEP);
+});

@@ -1,5 +1,6 @@
 // 屍者の歩み：足元のマスが塞がっても（水が上がる・物が建つ）、閉じ込められずに歩き出す。
 import { describe, expect, test } from 'vitest';
+import { separate } from '../../src/game/undead';
 import type { Game } from '../../src/game/game';
 import { newGame, run, noRaids, toDay, fencedOf, teleport, jumpToDusk, setNav } from '../helpers/game';
 import { isWall, isGate } from '../../src/game/buildings';
@@ -225,4 +226,30 @@ describe('屍者の歩み', () => {
     run(g, 2, { each: () => { z.burnT = 0; inner = Math.min(inner, Math.hypot(z.x - s.x, z.y - s.y)); } });
     expect(inner, '内へ置き直されていない').toBeGreaterThan(bd - CELL);
   });
+});
+
+test('大群がマスをまたいで押し合っても、総当たりと一歩ごとの位置が一致する', () => {
+  const g = newGame();
+  g.undead = [];
+  // 先頭の一体が右へ押され、最初のマスから二つ先の相手にも届く。31・32番の境をまたぐ。
+  for (let i = 0; i < 161; i++) {
+    const chain = i >= 28 && i <= 31;
+    const x = i === 0 ? 15.9 : chain ? 14 + (i - 28) * 2 : i === 32 ? 32 : (i * 37) % 61;
+    const y = i === 0 || chain || i === 32 ? 0 : 40 + (i * 11) % 50;
+    const u = g.spawnUndead('wraith', 512 + x, 512 + y, -1);
+    if (i > 32 && i % 13 === 0) u.emerge = 1;
+    if (i > 32 && i % 7 === 0) u.deadT = 1;
+    if (i > 32 && i % 17 === 0) u.kind = 'crow';
+  }
+  const expected = g.undead.map(u => ({ ...u }));
+  const pair = { world: g.world, undead: expected.slice(0, 2) } as Game;
+  for (let step = 0; step < 4; step++) {
+    for (let i = 0; i < expected.length; i++) for (let j = i + 1; j < expected.length; j++) {
+      pair.undead[0] = expected[i]; pair.undead[1] = expected[j];
+      separate(pair);
+    }
+    separate(g);
+    expect(g.undead[32].x).toBeGreaterThan(544);
+    expect(g.undead).toEqual(expected);
+  }
 });

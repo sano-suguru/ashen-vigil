@@ -616,6 +616,8 @@ export class Game {
   private bIndex = new Map<number, Building>();
   private rIndex = new Map<number, Resident>();
   private bBySid = new Map<number, Building[]>();
+  private downedList: Resident[] | null = null;
+  private travelers: Resident[] = [];
   private rBySid = new Map<number, Resident[]>();
   private farmBuildings: Building[] = [];
   private bDirty = true;
@@ -721,18 +723,41 @@ export class Game {
     return this.bBySid.get(s.id) ?? [];
   }
 
+  /** 倒れた者だけを住民の並び順で調べる。救助中に作り直しても、走査中の一覧は変えない。 */
+  get downedResidents(): readonly Resident[] {
+    return this.downedList ??= this.residents.filter((r) => r.down);
+  }
+
+  setResidentDown(r: Resident, down: Resident['down']): void {
+    r.down = down;
+    this.downedList = null;
+  }
+
+  private indexResidents(): void {
+    if (!this.rDirty) return;
+    this.rBySid.clear();
+    // 到着の処理で索引を作り直しても、旅人を順に動かしている途中の一覧は変えない。
+    this.travelers = [];
+    for (const r of this.residents) {
+      if (!r.alive) continue;
+      if (r.trip) { this.travelers.push(r); continue; }
+      if (r.sid < 0) continue;
+      let l = this.rBySid.get(r.sid);
+      if (!l) this.rBySid.set(r.sid, (l = []));
+      l.push(r);
+    }
+    this.rDirty = false;
+  }
+
+  /** 旅の途中の生きている住民。出発順ではなく、住民の並び順で返す。 */
+  get traveling(): readonly Resident[] {
+    this.indexResidents();
+    return this.travelers;
+  }
+
   /** 集落の、生きている住民（旅に出ている者を除く）。 */
   rOf(s: Settlement): Resident[] {
-    if (this.rDirty) {
-      this.rBySid.clear();
-      for (const r of this.residents) {
-        if (!r.alive || r.sid < 0 || r.trip) continue;
-        let l = this.rBySid.get(r.sid);
-        if (!l) this.rBySid.set(r.sid, (l = []));
-        l.push(r);
-      }
-      this.rDirty = false;
-    }
+    this.indexResidents();
     return this.rBySid.get(s.id) ?? [];
   }
 
@@ -750,6 +775,7 @@ export class Game {
 
   forgetResident(id: number): void {
     this.rIndex.delete(id);
+    this.downedList = null;
     this.rDirty = true;
   }
 
@@ -1402,6 +1428,7 @@ export class Game {
     this.buildings = s.buildings;
     this.gone = s.gone;
     this.residents = s.residents;
+    this.downedList = null;
     this.npcs = s.npcs;
     for (const b of this.buildings) this.bIndex.set(b.id, b);
     for (const r of this.residents) this.rIndex.set(r.id, r);

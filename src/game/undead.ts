@@ -3492,22 +3492,70 @@ function hitBuilding(g: Game, u: Undead, b: Building): void {
   }
 }
 
-function separate(g: Game): void {
+function pushes(u: Undead): boolean {
+  return u.deadT <= 0 && u.kind !== 'crow' && u.kind !== 'cart' && u.kind !== 'bell' && u.kind !== 'tree' && u.hitch == null;
+}
+
+const GAP = 10;
+function pushPair(g: Game, a: Undead, b: Undead): boolean {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const d2 = dx * dx + dy * dy;
+  if (d2 === 0 || d2 >= GAP * GAP) return false;
+  const d = Math.sqrt(d2), push = (GAP - d) * 0.25;
+  // 這い出している者は、まだ土の中にいるので押されない。相手だけが離れる。
+  if (!a.emerge) moveUndead(g, a, (-dx / d) * push, (-dy / d) * push);
+  if (!b.emerge) moveUndead(g, b, (dx / d) * push, (dy / d) * push);
+  return true;
+}
+
+// 大群の押し合い。マスの幅は押す距離以上。自分と隣の計9マスに、候補の番号を32体ずつビットで記す。
+// 遠くのマスが同じ場所に重なっても、最後に実際の距離で確かめるので余分に調べるだけで済む。
+const PUSH_CELL = 16, PUSH_ROW = 32, PUSH_SLOTS = 1024;
+let pushBits = new Uint32Array(0);
+function pushCell(u: Undead): number {
+  return Math.floor(u.y / PUSH_CELL) * PUSH_ROW + Math.floor(u.x / PUSH_CELL);
+}
+
+function markPush(cell: number, j: number, stride: number): void {
+  const bit = 1 << (j & 31);
+  for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
+    const slot = (cell + y * PUSH_ROW + x) & (PUSH_SLOTS - 1);
+    pushBits[slot * stride + (j >>> 5)] |= bit;
+  }
+}
+
+export function separate(g: Game): void {
   const us = g.undead;
+  // 少ない時はマスに振り分ける手間を省く。
+  if (us.length < 96) {
+    for (let i = 0; i < us.length; i++) {
+      if (!pushes(us[i])) continue;
+      for (let j = i + 1; j < us.length; j++) if (pushes(us[j])) pushPair(g, us[i], us[j]);
+    }
+    return;
+  }
+
+  const stride = Math.ceil(us.length / 32);
+  const size = PUSH_SLOTS * stride;
+  if (pushBits.length < size) pushBits = new Uint32Array(size);
+  else pushBits.fill(0, 0, size);
+  for (let i = 0; i < us.length; i++) if (pushes(us[i])) markPush(pushCell(us[i]), i, stride);
   for (let i = 0; i < us.length; i++) {
     const a = us[i];
-    if (a.deadT > 0 || a.kind === 'crow' || a.kind === 'cart' || a.kind === 'bell' || a.kind === 'tree' || a.hitch != null) continue;
-    for (let j = i + 1; j < us.length; j++) {
-      const b = us[j];
-      if (b.deadT > 0 || b.kind === 'crow' || b.kind === 'cart' || b.kind === 'bell' || b.kind === 'tree' || b.hitch != null) continue;
-      const dx = b.x - a.x, dy = b.y - a.y;
-      const d2 = dx * dx + dy * dy;
-      if (d2 > 0 && d2 < 100) {
-        const d = Math.sqrt(d2), push = (10 - d) * 0.25;
-        // 這い出している者は、まだ土の中にいるので押されない（押し戻しと同じ。土ごと地面を滑って見える）。相手だけが離れる。
-        if (!a.emerge) moveUndead(g, a, (-dx / d) * push, (-dy / d) * push);
-        if (!b.emerge) moveUndead(g, b, (dx / d) * push, (dy / d) * push);
-      }
+    if (!pushes(a)) continue;
+    // 押すたびに位置が変わるので、総当たりと同じく i より後の相手を小さい番号から一度ずつ見る。
+    let j = i + 1;
+    while (j < us.length) {
+      const word = j >>> 5;
+      const start = (pushCell(a) & (PUSH_SLOTS - 1)) * stride;
+      const bits = pushBits[start + word] & (-1 << (j & 31));
+      if (!bits) { j = (word + 1) * 32; continue; }
+      // 一番下の立ったビットを拾う。a が押されてマスを移った時も、次の番号から新しいマスで続ける。
+      j = word * 32 + 31 - Math.clz32(bits & -bits);
+      const b = us[j], old = pushCell(b);
+      // b は後でほかの相手にも押される。古い印は余分な候補になるだけなので残す。
+      if (pushPair(g, a, b) && pushCell(b) !== old) markPush(pushCell(b), j, stride);
+      j++;
     }
   }
 }
