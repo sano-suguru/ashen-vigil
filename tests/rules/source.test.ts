@@ -109,7 +109,14 @@ describe('穢れの元', () => {
     // 墓所も、真ん中の納骨堂・霊廟が穢れの元で、祭壇は置かない（§51）。
     const graves = w.sites.filter((o) => o.kind === 'graveyard');
     expect(graves.length).toBeGreaterThan(0);
-    for (const s of graves) expect(marks).toContain(s);
+    for (const s of graves) {
+      expect(marks).toContain(s);
+      // 墓と木は、納骨堂・霊廟の形（戸口の前にあふれた骨まで）にめり込まない。
+      const lm = w.props.find((p) => p.kind === 'landmark' && p.x === s.x && p.y === s.y)!;
+      const reach = footprint(`landmark:${lm.variant}`)!.reach;
+      const inside = w.props.filter((p) => (p.kind === 'gravestone' || p.kind === 'tree') && Math.hypot(p.x - s.x, p.y - s.y) < reach);
+      expect(inside, s.name).toEqual([]);
+    }
     // 遊んでいる間の場所でない限り、祭壇はどこにもない。
     expect(w.sites.filter((o) => !Miasma.hasSource(o))).toEqual([]);
   });

@@ -2119,7 +2119,8 @@ export class World {
         if (!rng.chance(0.3)) continue;
         const side = rng.chance(0.5) ? 1 : -1, n = Math.atan2(b.y - a.y, b.x - a.x) + side * Math.PI / 2;
         const x = (a.x + b.x) / 2 + Math.cos(n) * 16, y = (a.y + b.y) / 2 + Math.sin(n) * 16;
-        if (this.sites.some((s) => dist(x, y, s.x, s.y) < s.r + 40)) continue;
+        // 起点も聖都のまわりの人の土地に置かない（物は ok が除くが、物が外にはみ出すと起点だけ内に残る）。
+        if (this.sites.some((s) => dist(x, y, s.x, s.y) < s.r + 40) || this.nearHoly(x, y, HOLY_LAND)) continue;
         placeScenes(rng, bag, [{ kind: 'fork', x, y, dir: n, r: 0, site: -1 }], { where: 'road' }, 1, ok, out, placed);
       }
     }
@@ -2130,7 +2131,7 @@ export class World {
         const p = r.pts[i], side = rng.chance(0.5) ? 1 : -1, f = flowDir(r, i);
         const nx = -f.y * side, ny = f.x * side;
         const x = p.x + nx * (p.w + 20), y = p.y + ny * (p.w + 20);
-        if (this.sites.some((s) => dist(x, y, s.x, s.y) < s.r + 40)) continue;
+        if (this.sites.some((s) => dist(x, y, s.x, s.y) < s.r + 40) || this.nearHoly(x, y, HOLY_LAND)) continue;
         placeScenes(rng, bag, [{ kind: 'water', x, y, dir: Math.atan2(ny, nx), r: 0, site: -1 }], { where: 'water' }, 1, ok, out, placed);
       }
     }
@@ -3136,9 +3137,10 @@ export class World {
    * 墓は納骨堂・霊廟の形の外に置く。
    */
   private graveContents(rng: Rng, s: Site, b: Biome, addProp: (p: Prop) => void, tree: (x: number, y: number, v: number) => void): void {
-    const form = graveForm(b);
-    addProp({ kind: 'landmark', variant: LANDMARKS.length + GRAVE_FORMS.indexOf(form), x: s.x, y: s.y, r: GRAVE_MARK_R, amount: 0 });
-    const clear = GRAVE_MARK_R + 8;
+    const form = graveForm(b), variant = LANDMARKS.length + GRAVE_FORMS.indexOf(form);
+    addProp({ kind: 'landmark', variant, x: s.x, y: s.y, r: GRAVE_MARK_R, amount: 0 });
+    // 墓と木は、霊廟の形（戸口の前にあふれた骨まで）の外に置く。形の届く所（外接する円）から測る。
+    const clear = (footprint(`landmark:${variant}`)?.reach ?? GRAVE_MARK_R) + 8;
     if (form === 'ossuary') {
       for (let i = 0; i < 7; i++) {
         const a = rng.range(0, Math.PI * 2), d = rng.range(clear, s.r * 0.85);
