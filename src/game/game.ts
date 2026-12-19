@@ -1489,12 +1489,24 @@ export class Game {
     if (this.body.inside != null) Hero.unshelter(this);
   }
 
-  persist(): void {
+  /** 自動保存の書き込みを後に回す時も、世界の参照を残さず一時点の記録にする。 */
+  prepareSave(): string | undefined {
+    if (!this.life.lives.length) return;
+    try {
+      return JSON.stringify(this.save());
+    } catch {
+      return;
+    }
+  }
+
+  persist(snapshot?: string): void {
     // 生まれの候補を待っている間（主人公がまだいない）は残さない。読み込むと、主人公のいない世界で遊び始めてしまう。
     if (!this.life.lives.length) return;
     this.persists++;
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(this.save()));
+      const data = snapshot ?? this.prepareSave();
+      if (data === undefined) return;
+      localStorage.setItem(SAVE_KEY, data);
       // 前の世界から託された記録は、この世界を初めて残した時に手放す（records.arriveFromPast）。
       if (this.bequestHeld) { localStorage.removeItem(RECORDS_KEY); this.bequestHeld = false; }
     } catch {

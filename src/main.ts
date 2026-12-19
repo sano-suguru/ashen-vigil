@@ -1,5 +1,6 @@
 // ゲームの本体：初期化と、毎フレームの進行。エントリーポイントの src/loading.ts が、起動の画面を出してから import する。
 import './style.css';
+import { scheduleAutosave } from './autosave';
 import { Game, loadSave } from './game/game';
 import { Renderer } from './render/renderer';
 import { bakeCount } from './render/stack';
@@ -861,9 +862,10 @@ function frame(dt: number): void {
 
   // 自動保存。
   saveT += dt;
-  if (saveT > 15 && !game.flowing && ui.mode !== 'closing') {
+  if (saveT > 15 && canSave()) {
     saveT = 0;
-    game.persist();
+    const current = game;
+    scheduleAutosave(current, () => game === current && canSave());
   }
 }
 
@@ -907,7 +909,10 @@ function onResize(): void {
 window.addEventListener('resize', onResize);
 onResize();
 // これまでの早送りの間は保存しない（続ける人の知らせと、これまでを見せる前の世界を保存しないように。始まる時に保存する）。
-const saveNow = () => { if (game && started && !game.flowing && !memory && ui.mode !== 'closing') game.persist(); };
+function canSave(): boolean {
+  return !!game && started && !game.flowing && !memory && ui.mode !== 'closing';
+}
+const saveNow = () => { if (canSave()) game.persist(); };
 window.addEventListener('pagehide', saveNow);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
 

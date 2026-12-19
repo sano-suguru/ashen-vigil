@@ -222,13 +222,23 @@ export function bake(key: string, m: Model, angle: number, tint?: [number, numbe
   const cosE = Math.sqrt(1 - SQ * SQ);
   const occ = (x: number, y: number, z: number) => x >= 0 && y >= 0 && z >= 0 && x < m.w && y < m.d && z < m.h && m.mat[m.idx(x, y, z)] !== 0;
 
+  // 層を下から順に重ねる。奥行き（手前ほど大きい）と、どのボクセルかも記録する。
+  const sub = [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]];
+  const front = (at: number) => ((at % m.w) + 0.5 - hw) * s + ((Math.floor(at / m.w) % m.d) + 0.5 - hd) * c;
+
   // ボクセルごとの色：面の向き（近所から求める）と光で、4 段のどれかに丸める。くぼみと足元は一段暗く。
   const lit = new Uint32Array(m.mat.length);
-  for (let z = 0; z < m.h; z++)
+  for (let z = 0; z < m.h; z++) {
+    let x0 = W, x1 = -1, y0 = H, y1 = -1;
     for (let y = 0; y < m.d; y++)
       for (let x = 0; x < m.w; x++) {
         const at = m.idx(x, y, z), mt = m.mat[at];
         if (!mt) continue;
+        // 色を決める時に、この層にあるボクセルの中心を画面に映して外枠を取る。
+        const u = x + 0.5 - hw, v = y + 0.5 - hd;
+        const px = ax + u * c - v * s, py = ay - z + (u * s + v * c) * SQ;
+        x0 = Math.min(x0, px); x1 = Math.max(x1, px);
+        y0 = Math.min(y0, py); y1 = Math.max(y1, py);
         const def = m.mats[mt];
         if (def.flat != null) { lit[at] = rgba(def.flat); continue; }
         let nx = 0, ny = 0, nz = 0, filled = 0;
@@ -243,12 +253,12 @@ export function bake(key: string, m: Model, angle: number, tint?: [number, numbe
         lit[at] = rgba(def.r[i]);
       }
 
-  // 層を下から順に重ねる。奥行き（手前ほど大きい）と、どのボクセルかも記録する。
-  const sub = [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]];
-  const front = (at: number) => ((at % m.w) + 0.5 - hw) * s + ((Math.floor(at / m.w) % m.d) + 0.5 - hd) * c;
-  for (let z = 0; z < m.h; z++) {
-    for (let Y = 0; Y < H; Y++) {
-      for (let X = 0; X < W; X++) {
+    // ピクセルの中で試す点がボクセルに届く範囲だけを調べる。中心から角までは回しても 1 未満。
+    if (x1 < x0) continue;
+    const left = Math.max(0, Math.floor(x0 - 1)), right = Math.min(W, Math.ceil(x1 + 1));
+    const top = Math.max(0, Math.floor(y0 - 1)), bottom = Math.min(H, Math.ceil(y1 + 1));
+    for (let Y = top; Y < bottom; Y++) {
+      for (let X = left; X < right; X++) {
         const look = (fx: number, fy: number) => {
           const u = X + fx - ax, v = (Y + fy - ay + z) / SQ;
           const mx = Math.floor(u * c + v * s + hw), my = Math.floor(-u * s + v * c + hd);

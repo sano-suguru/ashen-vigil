@@ -2,7 +2,7 @@
 // このマークで闇の中の死者の目を見分けて光らせる（設計書 §58）。こちらを向いた目だけが画像に出るので、背を向けた者の目は光らない。
 import { describe, expect, test, vi } from 'vitest';
 import { Tile } from '../../src/render/atlas';
-import { bake, GLOW_ALPHA, type Model } from '../../src/art/stack/kit';
+import { bake, GLOW_ALPHA, Model, ramp } from '../../src/art/stack/kit';
 import { skeleton, bones } from '../../src/art/stack/skeleton';
 
 /** 先に別の姿を焼いてあると、新しい canvas は作らず同じページに詰める。切れに書くピクセルを直接見る。 */
@@ -25,6 +25,22 @@ function marked(put: Uint8ClampedArray): number[] {
 }
 
 describe('光るピクセルのマーク', () => {
+  test('空の層を挟んで両端にある細い光も、16 方向すべてで描く', () => {
+    const red = 0xff0000, blue = 0x0000ff;
+    const m = new Model(1, [0, red, blue].map((flat) => ({ flat, r: ramp(flat), glow: true })), 4, 12);
+    // 1 点だけだと角度によって画素の採取点の間に入るので、横に 2 点ずつ並べる。
+    for (let x = 0; x < 2; x++) {
+      const lo = m.idx(x, 0, 0), hi = m.idx(m.w - 1 - x, m.d - 1, m.h - 1);
+      m.mat[lo] = 1;
+      m.mat[hi] = 2;
+      m.thin[lo] = m.thin[hi] = 1;
+    }
+    for (let i = 0; i < 16; i++) {
+      const put = pixels(`glowmark:edge:${i}`, m, i * Math.PI / 8);
+      expect(new Set(marked(put))).toEqual(new Set([red, blue]));
+    }
+  });
+
   test('こちらを向いた骸骨兵の目は、目の色のままマークが付く', () => {
     const put = pixels('glowmark:front', skeleton('walk', 0), 0);
     const m = marked(put);
