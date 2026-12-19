@@ -795,6 +795,7 @@ export class Renderer {
     if (snow) this.warmSpots(g, snow);
     this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE, false, import.meta.env?.DEV && !!control);
     this.builds.clear();
+    this.ghosts.clear();
     this.fallAt.clear(); this.fallSets.clear(); this.fallPieces.clear(); this.pieceCache = new WeakMap(); this.ropeSplits.clear();
     this.sites.clear();
     this.builtAt.clear();
@@ -4354,7 +4355,7 @@ export class Renderer {
     if (b.progress >= 1 && b.hp < b.maxHp && b.maxHp < 9000 && Math.hypot(g.body.x - b.x, g.body.y - b.y) < 140) {
       const s = this.cam.toScreen(b.x, b.y, 6);
       this.bar(s.x, s.y, 18 * this.cam.zoom, b.hp / b.maxHp, '#7a3b2a', b.broken ? '#3a3633' : '#9c8040', `b${b.id}`);
-    }
+    } else this.barGhost(`b${b.id}`, b.hp / b.maxHp);
   }
 
   /** 杭と縄の一辺を、画面の帯ごとにその所の前後で並べる（ropeStrips）。bothEnds：終わりの角の杭もこの辺で打つ。 */
@@ -4904,6 +4905,7 @@ export class Renderer {
   /** 住民の頭上の物を、頭の上から積む（大人・子ども・老人で背丈が違う）：運ぶ荷 → 体力 → 見守りの印。(x, y, z) は描く足元。 */
   private drawOverhead(r: Resident, ex: RenderExtras, x: number, y: number, z0: number): void {
     if (this.photo) return; // 頭の上の印（運ぶ資源の箱・体力の棒・見守る人の三角）は、どれも遊ぶための印
+    if (r.hp >= 60) this.barGhost(`r${r.id}`, r.hp / 100); // 棒を出さない間も覚えておく（棒が出る一撃の減りを淡く残す）
     // 印がなければ、高さを測るためだけの立ち姿を焼かずに済む。
     if (!r.carrying && r.hp >= 60 && ex.tracked !== r.id) return;
     let zt = z0 + residentTopOf(r) + 3;
@@ -5287,13 +5289,12 @@ export class Renderer {
     const barTop = this.cam.toScreen(u.x, u.y, top), above = barTop.y - BAR_H * this.up;
     if (!dead && seen && (u.boss || u.form === 'warden') && u.maxGuard > 0 && u.guard < u.maxGuard) { // 守りの長は掲げた扉の構え
       this.bar(barTop.x, above, 22 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040', `g${u.id}`);
-    }
+    } else if (!dead && (u.kind === 'skeleton' || u.kind === 'deadknight' || u.kind === 'armor') && u.guard < u.maxGuard && seen) {
+      this.bar(barTop.x, above, 10 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040', `g${u.id}`);
+    } else if (!dead && u.maxGuard > 0) this.barGhost(`g${u.id}`, u.guard / u.maxGuard); // 棒を出さない間も覚えておく
     if (!dead && seen && u.hp < u.maxHp) {
       this.bar(barTop.x, barTop.y, (u.kind === 'sourcelord' || u.kind === 'cart' || u.kind === 'bell' || u.kind === 'tree' ? 22 : 10) * this.cam.zoom, u.hp / u.maxHp, '#3a3633', '#8a8f80', `u${u.id}`);
-    }
-    if (!dead && seen && (u.kind === 'skeleton' || u.kind === 'deadknight' || u.kind === 'armor') && u.guard < u.maxGuard) {
-      this.bar(barTop.x, above, 10 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040', `g${u.id}`);
-    }
+    } else if (!dead) this.barGhost(`u${u.id}`, u.hp / u.maxHp);
   }
 
   private drawBody(g: Game, time: number, pass?: FigurePass): void {
@@ -5567,7 +5568,7 @@ export class Renderer {
     if (!n.dead && n.hp < n.maxHp) {
       const s = this.cam.toScreen(n.x, n.y, spriteTop(sp) + 3 + lz);
       this.bar(s.x, s.y, 12 * this.cam.zoom, n.hp / n.maxHp, LIFE_BG, LIFE_FG, `n${n.id}`);
-    }
+    } else if (!n.dead) this.barGhost(`n${n.id}`, n.hp / n.maxHp);
   }
 
   /** 体力などの棒。文字のレイヤーに後で描く。 */
@@ -5583,7 +5584,8 @@ export class Renderer {
   /** key の棒の、減った直後の分として残す長さ（最後に減ってから 0.35 秒待ち、1 秒に 0.8 の速さで縮める）。 */
   private barGhost(key: string, f: number): number {
     const now = this.liveT, g = this.ghosts.get(key);
-    if (!g || f >= g.v) {
+    // 前に見てから間が空いた（画面の外にいた・別の世界の同じ番号）なら、覚えていた長さは使わない。
+    if (!g || f >= g.v || now - g.last > 0.5) {
       this.ghosts.set(key, { v: f, f, hit: now, last: now });
       if (this.ghosts.size > 300) this.ghosts.clear(); // 消えた者の分をためこまない
       return f;
@@ -5599,7 +5601,7 @@ export class Renderer {
     // 中身は HUD の棒と同じく、上の照り・地の色・下の陰の三段。
     const ctx = this.overlay, u = this.up;
     const n = Math.max(8, Math.round(w / u)), H = BAR_H - 4, W = n + 4, T = BAR_H;
-    const x0 = Math.round(x / u - W / 2) * u, y0 = Math.round(y / u) * u;
+    const x0 = Math.round(x / u - W / 2) * u, y0 = Math.round(y / u - T / 2) * u; // y は棒の真ん中
     ctx.fillStyle = '#09080a';
     ctx.fillRect(x0 + u, y0, (W - 2) * u, T * u);
     ctx.fillRect(x0, y0 + u, W * u, (T - 2) * u);
@@ -5608,7 +5610,8 @@ export class Renderer {
     const ix = x0 + 2 * u, iy = y0 + 2 * u;
     ctx.fillStyle = bg;
     ctx.fillRect(ix, iy, n * u, H * u);
-    const k = Math.round(n * clamp(f, 0, 1)), kg = Math.round(n * clamp(ghost, 0, 1));
+    // 少しでも残っていれば一ピクセルは見せる（空の棒は倒れたように見える）。
+    const k = Math.ceil(n * clamp(f, 0, 1)), kg = Math.ceil(n * clamp(ghost, 0, 1));
     if (kg > k) { ctx.fillStyle = 'rgba(232,220,192,0.6)'; ctx.fillRect(ix + k * u, iy, (kg - k) * u, H * u); }
     if (k > 0) {
       ctx.fillStyle = fg;
