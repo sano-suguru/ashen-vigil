@@ -246,6 +246,9 @@ const BIRD_PAL: Record<BirdKind, { back: string; body: string; breast: string; h
   sparrow: { back: '#6c4e34', body: '#a07a52', breast: '#d6d0c2', head: '#6a6a70' },
 };
 
+/** 灰被りの灰と膨れ屍の瘴気の、描く一つ（gatherPalls）。hazard は病を移す瘴気（g.gas）。 */
+interface Pall { kind: 'ash' | 'gas'; x: number; y: number; t: number; life: number; hazard: boolean }
+
 interface Drawable {
   key: number;
   draw: () => void;
@@ -1944,6 +1947,7 @@ export class Renderer {
   private drawGroundMarks(g: Game, time: number): void {
     const ctx = this.ctx, cam = this.cam;
     this.drawDebris(g);
+    this.gatherPalls(g);
     this.drawPalls(g, time);
     // 地面に落ちた血の跡（§38）。人物より下に描く。
     for (const f of g.fx) {
@@ -1992,9 +1996,9 @@ export class Renderer {
     const e = this.post.emission, esc = this.layerW / this.canvas.width;
     // 夜は灯りの計算でも暗くなるので、ここでは少しだけ沈める（ほかの煙と同じ）。
     const shade = 1 - dk * 0.15;
-    for (const f of g.fx) {
+    for (const f of this.pallList) {
       if (f.kind !== 'gas') continue;
-      const p = f.t / f.life, R = GAS.r * gasSpread(p) * 0.8;
+      const p = Math.min(1, f.t / f.life), R = GAS.r * gasSpread(p) * 0.8;
       // 立ちのぼってすぐが濃く、終わりに向けて薄れる。
       const k = Math.min(1, p * 8) * (1 - p * p);
       if (k <= 0) continue;
@@ -2117,16 +2121,32 @@ export class Renderer {
     return any ? out : null;
   }
 
+  /** このフレームの灰と瘴気（drawGroundMarks で集め、collectGas と drawFx も使う）。 */
+  private pallList: Pall[] = [];
+
+  /**
+   * 灰と瘴気を集める。瘴気は効果（Fx）でなく瘴気そのもの（g.gas）から取る：効果は主人公から遠い所や時が流れる間には作られないので、
+   * 効果から描くと、後で歩いて近づいた時に、病の届く瘴気が見えない。膨れ屍が生まれる時の噴き出しは効果だけにあり、病を移さない。
+   */
+  private gatherPalls(g: Game): void {
+    const out = this.pallList;
+    out.length = 0;
+    for (const c of g.gas) out.push({ kind: 'gas', x: c.x, y: c.y, t: c.t, life: c.life, hazard: true });
+    for (const f of g.fx) {
+      if (f.kind === 'ash') out.push({ kind: 'ash', x: f.x, y: f.y, t: f.t, life: f.life, hazard: false });
+      else if (f.kind === 'gas' && !g.gas.some((c) => c.x === f.x && c.y === f.y)) out.push({ kind: 'gas', x: f.x, y: f.y, t: f.t, life: f.life, hazard: false });
+    }
+  }
+
   private drawPalls(g: Game, time: number): void {
     const ctx = this.ctx, cam = this.cam, z = cam.zoom, dk = this.frameDk;
     const e = this.post.emission, esc = this.layerW / this.canvas.width;
     // まわりの地面の粒と同じ 1 ドットのマスで塗る（2 ドットにすると、モザイクを掛けたように粗く見える）。
     const px = Math.max(1, Math.round(z)), cs = px / z, epx = Math.max(1, Math.round(px * esc));
-    for (const f of g.fx) {
-      if (f.kind !== 'ash' && f.kind !== 'gas') continue;
-      const gas = f.kind === 'gas', p = f.t / f.life;
-      // 瘴気の染みは、感染する広がりの目印なので、本当に瘴気が残っている時だけ描く（膨れ屍が生まれる時の噴き出しは靄だけ）。
-      if (gas && !g.gas.some((c) => c.x === f.x && c.y === f.y)) continue;
+    for (const f of this.pallList) {
+      const gas = f.kind === 'gas', p = Math.min(1, f.t / f.life);
+      // 瘴気の染みは、病の届く広がりの目印なので、病を移す瘴気だけに描く（膨れ屍が生まれる時の噴き出しは靄だけ）。
+      if (gas && !f.hazard) continue;
       // 灰はすぐに広がる。瘴気の染みは病と足止めの届く範囲の目印なので、届く半径（updateGas と同じ）で描く。
       // 地面の円が画面でつぶれる割合（SQ）で縦をつぶす。
       const rx = (gas ? GAS.r * gasSpread(p) : (14 + Math.min(1, p * 4) * 46) * 0.8) * z, ry = rx * SQ;
@@ -2135,9 +2155,10 @@ export class Renderer {
       const seed = Math.floor(fxHash(f, 30) * 997);
       // 瘴気は地を這うので、まだらの模様がゆっくり横へずれていく。灰は積もったまま動かない。
       const drift = gas ? time * 0.6 : 0;
-      const fade = 1 - p * p;
-      // 薄れ始めたら、まだらに欠けていく（後半ほど多くのマスが消える）。
-      const cut = Math.max(0, (p - 0.45) / 0.55);
+      // 灰は、薄れ始めたらまだらに欠けていく（後半ほど多くのマスが消える）。瘴気は消えるまで同じ半径で病を移すので、
+      // 欠けさせず、薄くなりすぎないようにする（見えない所で病をもらわないように）。
+      const fade = gas ? Math.max(0.45, 1 - p * p) : 1 - p * p;
+      const cut = gas ? 0 : Math.max(0, (p - 0.45) / 0.55);
       // 濃いまだらほど明るい色（灰は厚く積もった所が白く、瘴気は濃い所が淡く光る）。色は三段、濃さは芯と縁の二段。
       // 塗りの色はこの六つだけにして、同じ色の横の連なりを一つの四角で塗る（マスごとに塗ると、広がりが幾つもある時に重い）。
       const tone = gas ? PALL_GAS : PALL_ASH, amax = (gas ? 0.55 : 0.62) * fade;
@@ -2192,7 +2213,7 @@ export class Renderer {
           if (rim !== glowOn) {
             // 縁の光も、手前の建物や木に重なる所では光らせない（光る物のレイヤーは前後を知らない）。連なりの真ん中で測る。
             if (glowOn && !coveredBy(covers!, cx + (glowX + gx) / 2 * px, y, base0 + gy * px)) {
-              e.rect(Math.round((cx + glowX * px) * esc), Math.round(y * esc), Math.round((gx - glowX) * px * esc), epx, PALL_GLOW, glow);
+              e.rect(Math.round((cx + glowX * px) * esc), Math.round(y * esc), Math.max(1, Math.round((gx - glowX) * px * esc)), epx, PALL_GLOW, glow);
             }
             glowOn = rim; glowX = gx;
           }
@@ -2202,9 +2223,9 @@ export class Renderer {
   }
 
   /** 灰被りの灰の舞い上がる粒と、膨れ屍の瘴気から立つ泡（地面の染みは drawPalls）。粒はドット絵に合わせて 1 ドット。 */
-  private drawPallMotes(f: Fx, time: number): void {
+  private drawPallMotes(f: Pall, time: number): void {
     const ctx = this.ctx, cam = this.cam, z = cam.zoom;
-    const gas = f.kind === 'gas', p = f.t / f.life, fade = 1 - p * p;
+    const gas = f.kind === 'gas', p = Math.min(1, f.t / f.life), fade = 1 - p * p;
     const rx = (gas ? GAS.r * gasSpread(p) * 0.9 : (14 + Math.min(1, p * 4) * 46) * 0.8) * z, ry = rx * SQ;
     const s = cam.toScreen(f.x, f.y, 0);
     const n = gas ? 10 : 22, dot = Math.max(1, Math.round(z));
@@ -5244,6 +5265,7 @@ export class Renderer {
 
   private drawFx(g: Game, time: number): void {
     const ctx = this.ctx, cam = this.cam, z = cam.zoom;
+    for (const c of this.pallList) this.drawPallMotes(c, time);
     for (const f of g.fx) {
       const p = f.t / f.life;
       // 一つ所に出る小さな効果（土埃・火の粉・木屑など）は、手前の持ち上がった台に隠れていれば、台の上に描かない。
@@ -5363,7 +5385,7 @@ export class Renderer {
           ctx.fillStyle = `rgba(${200 + 40 * (1 - p)},${120 * (1 - p) + 60},40,${0.8 * (1 - p)})`;
           ctx.fillRect(s.x - z, s.y - p * 14 * z, z * 2, z * 2);
           break;
-        case 'ash': case 'gas': this.drawPallMotes(f, time); break; // 地面を覆う所は、人物より下に描く（drawPalls）
+        case 'ash': case 'gas': break; // 地面を覆う所は人物より下に（drawPalls）、粒は効果の終わりにまとめて描く（drawPallMotes）
         case 'mud':
           for (let i = 0; i < 7; i++) {
             const a = i * 0.9 + f.x;
