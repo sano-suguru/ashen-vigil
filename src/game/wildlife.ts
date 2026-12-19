@@ -85,6 +85,29 @@ export function populate(g: Game): void {
   }
 }
 
+// 範囲外で止まっている獣は、中心が近づくか狩人に追われるまで、動かす範囲に入らない。
+// 取り除く時と読み込みでは配列が替わり、追加では長さが変わる。倒れた時は仕留めた側で一覧を捨てる。
+const candidates = new WeakMap<Animal[], { x: number; y: number; count: number; hunted: number[]; list: Animal[] }>();
+const MARGIN = 128;
+
+function nearbyAnimals(animals: Animal[], x: number, y: number, hunted: number[]): Animal[] {
+  const last = candidates.get(animals);
+  if (last && last.count === animals.length && Math.abs(x - last.x) <= MARGIN && Math.abs(y - last.y) <= MARGIN
+    && last.hunted.length === hunted.length && hunted.every((id, i) => id === last.hunted[i])) return last.list;
+  // 中心が動く分と丸めの分まで広く拾い、実際に動かすかは毎歩、元の順で調べる。
+  const reach = FAR + MARGIN + 1;
+  const list = animals.filter((a) => a.state === 'down' || (Math.abs(a.x - x) <= reach && Math.abs(a.y - y) <= reach) || hunted.includes(a.id));
+  candidates.set(animals, { x, y, count: animals.length, hunted, list });
+  return list;
+}
+
+/** 遠くの獲物に矢が届いた時も、倒れた時から朽ちるまでの時間を数える。 */
+export function downAnimal(g: Game, a: Animal): void {
+  a.state = 'down';
+  a.t = 0;
+  candidates.delete(g.animals);
+}
+
 export function update(g: Game, dt: number): void {
   const k = g.body, f = detailFocus(g), fx = f.x, fy = f.y;
   // 狩人が追っている獲物は、遠くへ逃げても止めない（追われて FAR を越え、止まったまま射たれないように）。
@@ -116,7 +139,7 @@ export function update(g: Game, dt: number): void {
   const nearLiving = (x: number, y: number): boolean => ringOf(x, y) >= 0;
   const nav = g.world.nav, w = g.world, FREE = N_FREE;
   let rot = false;
-  for (const a of g.animals) {
+  for (const a of nearbyAnimals(g.animals, fx, fy, hunted)) {
     if (a.state === 'down') {
       a.t += dt;
       if (a.t >= 240) rot = true;

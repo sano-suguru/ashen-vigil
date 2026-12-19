@@ -3,7 +3,7 @@ import type { Game, Shot, Strike } from './game';
 import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement, Remains, Gate as GatePos, NpcKnight, Undead, Stock } from './types';
 import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff, awayFrom } from '../core/math';
-import { HUNT_PICK } from './wildlife';
+import { downAnimal, HUNT_PICK } from './wildlife';
 import { findPath, cellCenter as cellCenter_, residentPassable as residentPassable_, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_, outward as outward_ } from '../world/nav';
 /** 見張りが毎フレーム近くのアンデッドごとに呼ぶので、ローカル変数にコピーする（AGENTS.md「テストを書く時」）。 */
 const wallBetween = wallBetween_, residentPassable = residentPassable_, outward = outward_;
@@ -2608,7 +2608,7 @@ export function landShots(g: Game, dt: number): void {
       if (sh.hit) {
         an.hp -= sh.dmg;
         g.addBlood(an.x, an.y, 5, 0.5, awayFrom(an.x, an.y, { x: sh.fx, y: sh.fy }));
-        if (an.hp <= 0) { an.state = 'down'; an.t = 0; }
+        if (an.hp <= 0) downAnimal(g, an);
         else { an.state = 'run'; an.t = 3; }
       } else { an.state = 'run'; an.t = 2; } // 外れた矢がそばに刺さって驚く
     } else {
