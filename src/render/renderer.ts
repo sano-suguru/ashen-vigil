@@ -4902,8 +4902,10 @@ export class Renderer {
       // 手当ての棒を出す間は、上の印と名札を棒の高さ（UI の格子を世界の高さに直した分）だけ上げる。
       const lift = r.down.raise > 0 ? (BAR_H * this.up) / this.cam.zoom + 1 : 0;
       if (r.down.raise > 0) { const s0 = this.cam.toScreen(r.x, r.y, 10); this.bar(s0.x, s0.y, 12 * this.cam.zoom, r.down.raise, LIFE_BG, '#e0c070'); }
-      if (Math.hypot(g.body.x - r.x, g.body.y - r.y) < 120) { const name = r.name; this.deferred.push(() => this.labelAt(r.x, r.y, 14 + lift, `倒れた${name}`, '#e0a890')); }
-      if (ex.tracked === r.id && !this.photo) this.trackMark(r.x, r.y, 12 + lift); // 追っている人の印は、倒れていても出す
+      // 見守る印を出す時は、名札をさらに印の高さ（UI の格子で 8）の上へ積む。
+      const marked = ex.tracked === r.id && !this.photo;
+      if (Math.hypot(g.body.x - r.x, g.body.y - r.y) < 120) { const name = r.name; this.deferred.push(() => this.labelAt(r.x, r.y, 14 + lift + (marked ? ((8 + 2) * this.up) / this.cam.zoom : 0), `倒れた${name}`, '#e0a890')); }
+      if (marked) this.trackMark(r.x, r.y, 12 + lift); // 追っている人の印は、倒れていても出す
       return;
     }
     this.drawOverhead(r, ex, r.x, r.y, this.liftAt(r.x, r.y));
