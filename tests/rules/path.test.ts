@@ -1,7 +1,7 @@
 // 経路探索（負荷対策）：遠回りの道も上限の中で見つかる・遠い道は何フレームかに分けて引ける・畑へ向かう住民は毎フレーム道を引き直さない・
 // 動く的は少し動いただけでは道を引き直さない。
 // アンデッドの進路（フローフィールド）：柵と建物を考えた近さが正しく、1 回の計算が軽い。
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { CLIFF_CELL_REACH, CLIFF_SHADE_REACH } from '../../src/world/cliffs';
 import type { Game } from '../../src/game/game';
 import type { Resident } from '../../src/game/types';
@@ -663,6 +663,29 @@ describe('地図の部分的な直し', () => {
     const R = CLIFF_CELL_REACH + CLIFF_SHADE_REACH;
     expect(w.groundDirty.some((d) => d.x0 <= c!.x - R && d.x1 >= c!.x + R && d.y0 <= c!.y - R && d.y1 >= c!.y + R)).toBe(true);
     sameAsRebuild(g, '崖を片付けた後');
+  });
+
+  test('重なった崖の形は、片付けるたびに開けたマスだけを一度ずつ測る', () => {
+    const g = newGame(), w = g.world;
+    const c = w.props.find((p) => p.kind === 'cliff' && !p.hidden && p.x > 400 && p.y > 400)!;
+    // 同じ崖の並びを少しずつ片付ける。1 回目に測った形を 2 回目に持ち越すと、低くなった崖のマスが開かない。
+    for (const radius of [32, 80]) {
+      landParts(w); // ここからの変更だけが landOpened に残るよう、先に陸のつながりを数える。
+      const at = vi.spyOn(w.cliffs, 'at');
+      try {
+        w.clearAround(c.x, c.y, radius);
+        // 壁の角の検査は別にあるので、真ん中で測った回数だけを数える。
+        const measured = at.mock.calls.filter(([x, y]) => x % CELL === CELL / 2 && y % CELL === CELL / 2)
+          .map(([x, y]) => w.cellOf(x, y));
+        expect(measured.length).toBeGreaterThan(0);
+        expect(new Set(measured).size).toBe(measured.length);
+        const opened = new Set(w.landOpened);
+        expect(measured.every((k) => opened.has(k))).toBe(true);
+      } finally {
+        at.mockRestore();
+      }
+      sameAsRebuild(g, `崖を半径 ${radius} まで片付けた後`);
+    }
   });
 
   /** 比べる相手：左上から順にマスを見て、まだ番号のない空いたマスから上下左右にたどって数えた陸の連結成分。 */
