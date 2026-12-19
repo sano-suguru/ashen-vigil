@@ -1,9 +1,9 @@
 // 守りを率いた者（主の系統の四つ目。設計書 §51）を積み重ねで作る。夜の群れに立て籠もった町で、門を守り続けて破られた守備の長の骸。
-//   死に方の歪み：破られた門の扉を背に負い、扉は背と一体になって甲羅のように反る（正面から打たれても退かなかった）。
-//   扉の閂は左の前腕に食い込んで、腕と一本の棍になっている。扉と体には、最後まで受けた矢と折れた槍が刺さったまま残る。
+//   死に方の歪み：破られた門の扉を、閂が食い込んで一本になった左腕で前に掲げ、死んでもなお門を閉ざしている。
+//   扉は板を縦に並べて鉄の帯で留め、左の縁に蝶番、表に鉄の輪の取っ手。上の縁は割れている。表には正面から受けた矢と折れた槍が刺さったまま。
 //   体は骸骨兵より大きな骨に、錆びた胸甲・肩当て・喉当て・鎖の腰垂れ・脛当て。面頬の細い隙間の奥に赤い目。兜の頂に千切れた赤い飾り毛。
-//   右手に長柄斧（門の衛兵の長の得物）。号令は胸に吊った角笛を、閂の腕で口へ当てて吹く。
-// 姿：歩き 4・攻撃 3（振りかぶる・振り下ろす・振り抜く）・構え 1（斧を突き立てて立ち尽くす）・角笛 2（口へ当てる・吹く）・
+//   右手に長柄斧（門の衛兵の長の得物）。号令は、斧を地に突き立てて、右手で胸の角笛を口へ当てて吹く。
+// 姿：歩き 4・攻撃 3（扉を脇へ開いて振りかぶる・振り下ろす・振り抜く）・構え 1（扉を構えて立ち尽くす）・角笛 2（口へ当てる・吹く）・
 //   よろめき 2・倒れ 1（崩れた骨の上に、扉が伏せて落ちる）。
 import { Model, Part, ramp, hsh, pitch, add, lerp3, type Mat, type V3 } from './kit';
 
@@ -28,7 +28,7 @@ MATS[LEATHER] = { r: ramp(0x4e3824) };
 export type WdPose = 'walk' | 'attack' | 'guard' | 'horn' | 'stagger' | 'down';
 export const WD_POSES: [WdPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['horn', 2], ['stagger', 2], ['down', 1]];
 
-/** 姿のリグ。右手は斧の握り（pole は握りから斧頭への向き）、左手は閂の腕の先。horn は角笛を口へ当てている。 */
+/** 姿のリグ。右手は斧の握り（pole は握りから斧頭への向き）、左手は扉を掲げる閂の腕の先。horn は角笛を口へ当てている（斧は地に突き立てる）。 */
 interface Rig {
   stride: [number, number];
   lift: [number, number];
@@ -56,8 +56,8 @@ function rigOf(pose: WdPose, f: number): Rig {
       return { ...base, tilt: 0.32, crouch: 1.6, stride: [3.2, -2.4], handR: [-2.6, 8.2, 11], pole: norm([0.05, 0.45, -0.89]), handL: [3.6, 6, 13] };
     case 'horn':
       return f === 0
-        ? { ...base, tilt: -0.04, headUp: 0.18, handR: [-6.6, 2.2, 16], pole: norm([0, 0.06, 1]), handL: [3.2, 5.2, 23], horn: 1 }
-        : { ...base, tilt: -0.14, headUp: 0.5, handR: [-6.6, 2.2, 16], pole: norm([0, 0.06, 1]), handL: [2.6, 4.6, 26], horn: 2 };
+        ? { ...base, tilt: -0.04, headUp: 0.18, pole: norm([0, 0.06, 1]), handR: [-3.2, 5.2, 23], handL: [6, 2.6, 14], horn: 1 }
+        : { ...base, tilt: -0.14, headUp: 0.5, pole: norm([0, 0.06, 1]), handR: [-2.6, 4.6, 26], handL: [6, 2.6, 14], horn: 2 };
     case 'stagger':
       return { ...base, tilt: -0.18 - f * 0.08, crouch: f, headUp: 0.2, stride: [0.8, -1.6], lift: [f ? 0 : 1, f ? 1 : 0], handR: [-8, 0.4, 18 - f * 2], pole: norm([-0.35, 0.25, 0.9]), handL: [7.6, 0.4, 17 - f * 2] };
     default: return base;
@@ -118,17 +118,6 @@ function build(g: Rig, r: number): Model {
   m.ell(Part.Body, shR, 2.5, 2.4, 1.8, rust);
   m.ell(Part.Body, shL, 2.5, 2.4, 1.8, rust);
 
-  // 背の扉：肩から膝の上まで、板を縦に並べて鉄の帯で留めた扉。背と一体になって、少し外へ反る。上の縁は割れて不揃い。
-  m.fill(Part.Extra, [-9, -9, hip - 10], [9, 2, top + 7], (x, y, z) => {
-    const [lx, ly, lz] = L(x, y, z);
-    const bow = -3.8 - (lx / 7) ** 2 * 1.2; // 外へ反る
-    if (ly > bow || ly < bow - 1.7 || Math.abs(lx) > 6.8) return 0;
-    const topEdge = top + 4.5 - hsh(Math.floor(lx / 1.7), 0, 0, 35) * 3;
-    if (lz < hip - 7 || lz > topEdge) return 0;
-    if (Math.abs(lz - (hip - 3)) < 0.6 || Math.abs(lz - (hip + 5.5)) < 0.6 || Math.abs(lz - (top + 1.5)) < 0.6) return BAND;
-    return Math.floor((lx + 7) / 1.7) % 2 ? WOOD : WOOD_D;
-  });
-
   // 腕：右は骨と籠手、左は閂が前腕に食い込んで一本の棍になっている。
   const arm = (part: Part, sh: V3, hand: V3, side: number): V3 => {
     const elbow = add(lerp3(sh, hand, 0.5), [side * 0.9, -0.8, 0]);
@@ -142,9 +131,24 @@ function build(g: Rig, r: number): Model {
   const barDir = norm([g.handL[0] - elL[0], g.handL[1] - elL[1], g.handL[2] - elL[2]]);
   m.cap(Part.ArmL, add(elL, scale(barDir, -2.5)), add(g.handL, scale(barDir, 3.5)), 1.15, WOOD_D);
   m.cap(Part.ArmL, add(elL, scale(barDir, 0.3)), add(elL, scale(barDir, 1.3)), 1.4, BAND); // 閂を腕に留めた鉄の金具
+  // 扉：閂の腕で体の前に掲げる。板を縦に並べ、鉄の帯で留め、左の縁に蝶番、表に鉄の輪の取っ手。上の縁は割れて不揃い。
+  const D: V3 = add(g.handL, [-4.2, 2.6, -1]);
+  const dw = 5.8, dz0 = D[2] - 10.5, dz1 = D[2] + 9;
+  m.fill(Part.ItemL, [D[0] - 8, D[1] - 2, dz0 - 1], [D[0] + 8, D[1] + 4, dz1 + 1], (x, y, z) => {
+    const lx = x - D[0], ly = y - D[1];
+    if (Math.abs(lx) > dw || ly < 0 || ly > 1.6 || z < dz0) return 0;
+    const topEdge = dz1 - hsh(Math.floor((lx + dw) / 1.7), 0, 0, 35) * 2.8;
+    if (z > topEdge) return 0;
+    if (Math.abs(z - (dz0 + 3)) < 0.6 || Math.abs(z - (dz0 + 11)) < 0.6 || Math.abs(z - (dz1 - 4)) < 0.6) return BAND;
+    if (lx > dw - 1.3 && ly > 1 && (Math.abs(z - (dz0 + 3)) < 1.2 || Math.abs(z - (dz1 - 4)) < 1.2)) return BAND; // 蝶番
+    return Math.floor((lx + dw) / 1.7) % 2 ? WOOD : WOOD_D;
+  });
+  const ring: V3 = [D[0] - 0.6, D[1] + 1.9, D[2] + 1];
+  m.disk(Part.ItemL, ring, [0, 1, 0], 1.3, 0.5, (_x, _y, _z, rr) => (rr > 0.55 ? RUST : 0));
 
   // 長柄斧：右手で握る。斧頭は柄の先、刃は前へ、反対に鉤、頂に穂先。
-  const p = g.pole, L0 = 34, head = add(g.handR, scale(p, L0 * 0.58)), butt = add(g.handR, scale(p, -L0 * 0.42));
+  const grip: V3 = g.horn ? [-7.4, 3, 16] : g.handR; // 角笛を吹く間は、斧を脇に突き立てる
+  const p = g.horn ? norm([0, 0.04, 1]) : g.pole, L0 = 34, head = add(grip, scale(p, L0 * 0.58)), butt = add(grip, scale(p, -L0 * 0.42));
   m.cap(Part.ItemR, butt, head, 0.48, SHAFT, true);
   const side = norm(cross(p, [1, 0, 0]));
   const edge = side[1] >= 0 ? side : scale(side, -1); // 刃は前（+y）の側へ
@@ -177,16 +181,16 @@ function build(g: Rig, r: number): Model {
   m.cap(Part.Head, c0, c1, 0.7, PLUME);
   m.cap(Part.Head, c1, add(c1, [0.4, -1.4, -4.6]), 0.55, PLUME);
 
-  // 角笛：吹く時は閂の腕で口へ当てる。ふだんは胸に吊る。
+  // 角笛：吹く時は右手で口へ当てる。ふだんは胸に吊る。
   if (g.horn) {
     // 口元から前上へ反り、先ほど太る大きな角笛。閂の腕で中ほどを支える。
     const mouth = add(hc, add(scale(look, 2.6), [0, 0, -1.2]));
-    const bell = add(mouth, add(scale(look, 6.5), [1.2, 0, 2.2 + g.horn * 1.2]));
-    const mid = add(lerp3(mouth, bell, 0.5), [0.8, 0, -0.6]);
+    const bell = add(mouth, add(scale(look, 6.5), [-1.2, 0, 2.2 + g.horn * 1.2]));
+    const mid = add(lerp3(mouth, bell, 0.5), [-0.8, 0, -0.6]);
     m.cap(Part.ItemL, mouth, mid, 0.6, HORN);
     m.cap(Part.ItemL, mid, bell, 1.0, HORN);
     m.ell(Part.ItemL, bell, 1.7, 1.7, 1.7, HORN);
-    m.cap(Part.ArmL, g.handL, mid, 1.0, IRON); // 支える籠手
+    m.cap(Part.ArmR, g.handR, mid, 1.0, IRON); // 支える籠手
   } else {
     const h0 = T([1.8, 3.4, top - 2.6]), h1 = T([3.6, 3.4, top - 4.8]);
     m.cap(Part.Body, T([-3.2, 2.6, top - 0.8]), h0, 0.3, LEATHER); // 吊り紐
@@ -194,18 +198,17 @@ function build(g: Rig, r: number): Model {
     m.ell(Part.Body, h1, 0.9, 0.9, 0.9, HORN);
   }
 
-  // 刺さったままの矢と折れた槍（扉と肩と腿）。
-  const stuck: [V3, V3, number][] = [
-    [[-3.2, -5.6, top + 1], [-0.3, -1, 0.5], 5.5], [[2.4, -5.8, hip + 3], [0.4, -1, 0.2], 6], [[4.6, -5.4, top - 3.5], [0.5, -1, 0.6], 5],
-    [[-1.2, -5.6, hip - 4], [-0.2, -1, -0.3], 4.5], [[5.6, 0.6, top - 0.2], [0.8, 0.4, 0.6], 4.5], [[-2.6, 1.6, hip + 6], [-0.4, 1, 0.3], 4],
-    [[-4.6, -5.2, hip + 6.5], [-0.7, -1, 0.1], 9],
+  // 扉の表に刺さったままの矢と折れた槍（正面から受け続けた）。
+  const stuck: [number, number, V3, number][] = [
+    [-3.2, 6, [-0.3, 1, 0.4], 5.5], [1.8, 2, [0.3, 1, 0.2], 6], [3.6, 7.5, [0.4, 1, 0.5], 5], [-1.4, -4, [-0.2, 1, -0.2], 4.5],
+    [0.6, 4.5, [0.1, 1, 0.3], 4.5], [-4.2, -1, [-0.6, 1, 0.1], 9], [2.8, -6.5, [0.3, 1, -0.3], 5],
   ];
-  stuck.forEach(([at, dir, len]) => {
-    const a = T(at), d = norm(dir), e = add(a, scale(d, len));
+  for (const [ox, oz, dir, len] of stuck) {
+    const a = add(D, [ox, 1.4, oz]), d = norm(dir), e = add(a, scale(d, len));
     m.cap(Part.Extra, a, e, len > 8 ? 0.5 : 0.32, SHAFT, true);
     if (len > 8) m.cap(Part.Extra, e, add(e, scale(d, 0.6)), 0.6, WOOD_D); // 折れた槍の端
     else m.cap(Part.Extra, add(e, scale(d, -1.3)), e, 0.6, FEATHER); // 矢羽
-  });
+  }
   return m;
 }
 

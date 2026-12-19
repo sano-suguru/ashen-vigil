@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Site, Undead } from '../../src/game/types';
 import * as Ex from '../../src/game/expedition';
-import { WARDEN } from '../../src/game/undead';
+import { WARDEN, guardsFrom } from '../../src/game/undead';
 import { newGame, run, teleport, toDay, idle, guardsOf } from '../helpers/game';
 
 /** 守りの町の縁の外へ行き、現れた長と列を返す。 */
@@ -85,6 +85,38 @@ describe('守りを率いた者', () => {
     const quads = new Set(r2.line.filter((o) => o.deadT <= 0).map((o) => Math.floor(((Math.atan2(o.y - g2.body.y, o.x - g2.body.x) + Math.PI) / (Math.PI / 2)) % 4)));
     expect(quads.size).toBeGreaterThanOrEqual(3);
     void line;
+  });
+
+  test('扉を掲げた長は、ゆっくりとしか向き直れない', () => {
+    const g = newGame();
+    const { u } = approach(g);
+    wake(g, u, 60);
+    u.heading = 0;
+    g.body.x = u.x; g.body.y = u.y + 60; // 長の真横（向きから 90 度）
+    run(g, 0.3, { input: () => idle(g) });
+    expect(Math.abs(u.heading)).toBeLessThanOrEqual(WARDEN.turn * 0.3 + 0.05);
+  });
+
+  test('正面の一撃は掲げた扉で受け、横や後ろからの一撃は受けられない', () => {
+    const g = newGame();
+    const { u } = approach(g);
+    expect(u.maxGuard).toBeGreaterThan(0);
+    expect(guardsFrom(u, u.heading)).toBe(true);
+    expect(guardsFrom(u, u.heading + Math.PI / 2)).toBe(false);
+    expect(guardsFrom(u, u.heading + Math.PI)).toBe(false);
+  });
+
+  test('長のまわりを走って回り込むと、扉のない側に出られる', () => {
+    const g = newGame();
+    const { u } = approach(g);
+    wake(g, u, 45);
+    let a = Math.atan2(g.body.y - u.y, g.body.x - u.x), open = false;
+    run(g, 2, { input: () => idle(g), each: () => {
+      a += 2.4 / 20; // 速く回る
+      g.body.x = u.x + Math.cos(a) * 45; g.body.y = u.y + Math.sin(a) * 45;
+      if (!guardsFrom(u, a)) open = true;
+    } });
+    expect(open).toBe(true);
   });
 
   test('長を討つと、列は崩れる', () => {

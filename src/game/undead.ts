@@ -157,11 +157,12 @@ export const RIDER = {
  * 守りを率いた者（主の系統。設計書 §51）。see は列が遠くから見える間（ここまで来ると長と列が現れる）、wake は列か長にここまで寄ると起きる間、
  * front は長から列までの間、gap は列の骸骨兵どうしの間、keep は長が獲物から取る間（列の後ろに立つ）、close はこれより寄られると長が自ら斬る間、
  * shout は号令の角笛を吹く予兆、hold・advance・surround は号令の長さ、ring は囲む輪の半径、far はこれより獲物が列から遠いと押し出す（近いと囲む）、
- * min・max は列の数（場所の穢れの濃さで増える）、hp は長の体力の倍率。
+ * min・max は列の数（場所の穢れの濃さで増える）、hp は長の体力の倍率、turn は扉を掲げた重い体が向き直る速さ（ラジアン毎秒）、
+ * guard は前に掲げた扉で受けられる構え、door は扉で受けられる正面の幅（向きからの角度）。
  */
 export const WARDEN = {
   see: 260, wake: 130, front: 34, gap: 15, keep: 78, close: 30, shout: 0.8, hold: 2.6, advance: 2.4, surround: 3.2, ring: 24, far: 70,
-  min: 4, max: 7, hp: 0.9,
+  min: 4, max: 7, hp: 0.9, turn: 1.4, guard: 160, door: 1.1,
 };
 
 export const BEAST = { hopWarn: 0.5, hop: 0.45, hopLen: 30, crouch: 0.5, leap: 0.3, leapSpeed: 170, lunge: 46, bite: 14, back: 0.9, retreat: 0.5, regen: 4, healed: 0.9, dark: 0.12, far: 120, hunt: 260, crowd: 50 };
@@ -2399,10 +2400,11 @@ function rankSpot(lord: Undead, slot: number, n: number, prey: { x: number; y: n
     const cx = p.x + Math.cos(p.a) * WARDEN.front, cy = p.y + Math.sin(p.a) * WARDEN.front;
     return { x: cx - Math.sin(p.a) * off, y: cy + Math.cos(p.a) * off, face: p.a };
   }
-  const a = Math.atan2(prey.y - lord.y, prey.x - lord.x);
+  // 列は長の向きの前に組む（長は扉を掲げて重く、ゆっくり向き直るので、回り込まれると列の組み直しも遅れる）。
+  const a = lord.heading;
   if (lord.order === 'surround') {
     // 囲む：獲物のまわりの輪に、長の側から両脇へ回り込む順で散る。
-    const b = a + Math.PI + (slot - (n - 1) / 2) * ((Math.PI * 2) / n);
+    const b = Math.atan2(lord.y - prey.y, lord.x - prey.x) + (slot - (n - 1) / 2) * ((Math.PI * 2) / n);
     return { x: prey.x + Math.cos(b) * WARDEN.ring, y: prey.y + Math.sin(b) * WARDEN.ring, face: b + Math.PI };
   }
   // 押し出す：列ごと獲物の手前まで。組む：長の前、獲物との間。
@@ -2430,6 +2432,9 @@ function wardenBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean
   const k = g.body;
   u.anim += dt;
   u.moving = false;
+  if (u.guard < u.maxGuard) u.guard = Math.min(u.maxGuard, u.guard + dt * 6); // 扉の構えは、骸骨兵の盾と同じく戻る
+  // 扉を掲げた重い体は、ゆっくりとしか向き直れない（横や後ろへ回り込めば、扉のない側を打てる）。
+  const turn = (dx: number, dy: number) => { const d = angleDiff(u.heading, Math.atan2(dy, dx)), m = WARDEN.turn * dt; u.heading += Math.max(-m, Math.min(m, d)); };
   const near = (x: number, y: number) => dist(u.x, u.y, x, y) < WARDEN.wake || g.undead.some((o) => o.rank?.lord === u.id && o.deadT <= 0 && dist(o.x, o.y, x, y) < WARDEN.wake);
   if (u.standing) {
     const n = g.npcs.find((n) => n.duel === u.leash && !n.dead && near(n.x, n.y));
@@ -2437,7 +2442,7 @@ function wardenBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean
     if (hero) wardenWake(g, u, { kind: 'body', id: 0 });
     else if (n) wardenWake(g, u, { kind: 'npc', id: n.id });
     else if (u.hp < u.maxHp || g.undead.some((o) => o.rank?.lord === u.id && o.hp < o.maxHp)) wardenWake(g, u);
-    else { if (u.post) faceTo(u, Math.cos(u.post.a), Math.sin(u.post.a)); return true; }
+    else { if (u.post) turn(Math.cos(u.post.a), Math.sin(u.post.a)); return true; }
   }
   // 獲物がいなければ、持ち場へ戻って列を組み直し、また立ち尽くす（戻ると傷が癒える）。
   if (guardBehaviour(g, u, dt, speed)) {
@@ -2450,7 +2455,7 @@ function wardenBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean
   // 号令：角笛を吹く予兆の後に、獲物が列から遠ければ押し出し、近ければ囲ませる。号令の後は列を組み直す。
   if ((u.shoutT ?? 0) > 0) {
     u.shoutT! -= dt;
-    faceTo(u, t.x - u.x, t.y - u.y);
+    turn(t.x - u.x, t.y - u.y);
     if (u.shoutT! <= 0) {
       u.shoutT = 0;
       u.order = d > WARDEN.front + WARDEN.far ? 'advance' : 'surround';
@@ -2464,10 +2469,10 @@ function wardenBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean
     if (u.order === 'hold') { u.shoutT = WARDEN.shout; g.play('horn', u.x, u.y, 1); } // 角笛を吹く（号令の予兆）
     else { u.order = 'hold'; u.orderT = WARDEN.hold; }
   }
-  // 寄られたら自ら斬る（ふつうの主の斬り合い）。
-  if (d < WARDEN.close) return false;
+  turn(t.x - u.x, t.y - u.y);
+  // 寄られたら、扉の前にいる獲物だけを自ら斬る（ふつうの主の斬り合い。横や後ろの獲物には、向き直るまで斬れない）。
+  if (d < WARDEN.close) return Math.abs(angleDiff(u.heading, Math.atan2(t.y - u.y, t.x - u.x))) < WARDEN.door ? false : true;
   // 列の後ろ、獲物から決まった間に立つ。
-  faceTo(u, t.x - u.x, t.y - u.y);
   const gx = t.x + ((u.x - t.x) / (d || 1)) * WARDEN.keep, gy = t.y + ((u.y - t.y) / (d || 1)) * WARDEN.keep;
   const gd = dist(u.x, u.y, gx, gy);
   if (gd > 4) u.moving = moveUndead(g, u, ((gx - u.x) / gd) * speed * dt, ((gy - u.y) / gd) * speed * dt);
@@ -3446,8 +3451,8 @@ function separate(g: Game): void {
  * 打つ者が主人公でも住民・騎士でも同じ（ほかの者と打ち合っている間に横・後ろから打てば通る）。
  */
 export function guardsFrom(u: Undead, toward: number): boolean {
-  if (!(u.kind === 'skeleton' || u.kind === 'deadknight' || (u.boss && u.maxGuard > 0)) || u.guard <= 0 || u.staggerT > 0) return false;
-  return Math.abs(angleDiff(u.heading, toward)) < 1.2;
+  if (!(u.kind === 'skeleton' || u.kind === 'deadknight' || (u.boss && u.maxGuard > 0) || u.form === 'warden') || u.guard <= 0 || u.staggerT > 0) return false;
+  return Math.abs(angleDiff(u.heading, toward)) < (u.form === 'warden' ? WARDEN.door : 1.2); // 守りの長は前に掲げた扉で受ける
 }
 
 /**

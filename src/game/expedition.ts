@@ -1106,6 +1106,7 @@ function spawnWarden(g: Game, s: Site, from: { x: number; y: number }): void {
   lord.form = 'warden';
   lord.maxHp = lord.hp = Math.round(lord.maxHp * WARDEN.hp);
   lord.post = { x: lord.x, y: lord.y, a };
+  lord.guard = lord.maxGuard = WARDEN.guard; // 前に掲げた扉で、正面からの一撃を受ける
   lord.standing = true;
   lord.heading = a;
   // 列の数は、場所の穢れの濃さで増える（従える主は手下が多い。§51）。
