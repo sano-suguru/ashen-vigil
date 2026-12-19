@@ -432,7 +432,7 @@ if (view === 'stack') {
   const k1 = 3.0;
   put(knightSprite('shield', 0, 'idle', 0), 90, 560, k1);
   [[0, '前'], [2, '斜め前'], [4, '横'], [6, '斜め後ろ'], [8, '後ろ']].forEach(([st, n], i) => { put(F.riderFigure(st, 'walk', 0), 330 + i * 300, 560, k1); text(n, 300 + i * 300, 585, DIM); });
-  const poses = [['walk', 1, '駆ける'], ['attack', 0, '嘶く'], ['attack', 1, '駆け抜ける'], ['guard', 0, '止まる'], ['stagger', 0, 'よろめく'], ['down', 0, '倒れ']];
+  const poses = [['walk', 1, '駆ける'], ['rear', 1, '嘶く'], ['attack', 0, '駆け抜ける'], ['guard', 0, '止まる'], ['stagger', 0, 'よろめく'], ['down', 0, '倒れ']];
   poses.forEach(([p, f, n], i) => { put(F.riderFigure(4, p, f), 150 + i * 280, 1100, 2.0); text(n, 110 + i * 280, 1125, DIM); });
 } else if (view === 'warden-look') {
   // 守りを率いた者の見た目を詰める時の大写し：騎士・列の骸骨兵と並べた大きさと向き、姿。
@@ -455,7 +455,7 @@ if (view === 'stack') {
   [[0, '前'], [2, '斜め前'], [4, '横'], [6, '斜め後ろ'], [8, '後ろ']].forEach(([st, n], i) => { put(F.tollerFigure(st, 'walk', 0), 330 + i * 300, 560, k1); text(n, 300 + i * 300, 585, DIM); });
   // 歩く 8 枚（脚運び）を上の段の右に小さく並べる。
   for (let i = 0; i < 8; i++) { put(F.tollerFigure(4, 'walk', i), 130 + i * 205, 820, 1.4); text(`歩き${i}`, 100 + i * 205, 845, DIM); }
-  const poses = [['guard', 0, 'かがむ'], ['heave', 0, '振りかぶる'], ['heave', 1, '鳴らす'], ['attack', 0, '振る'], ['attack', 1, '打つ'], ['stagger', 0, 'よろめく'], ['down', 0, '倒れ']];
+  const poses = [['guard', 0, 'かがむ'], ['heave', 2, '振りかぶる'], ['heave', 3, '鳴らす'], ['bash', 1, '振る'], ['attack', 1, '打つ'], ['stagger', 0, 'よろめく'], ['down', 0, '倒れ']];
   poses.forEach(([p, f, n], i) => { put(F.tollerFigure(4, p, f), 130 + i * 240, 1100, 2.0); text(n, 90 + i * 240, 1125, DIM); });
 } else if (view === 'toller-walk') {
   // 鳴り続ける鐘の脚運びを動画にする時の一枚（?f= の歩きの絵を、斜め前と横から大きく）。
@@ -464,6 +464,36 @@ if (view === 'stack') {
   const f = Number(new URLSearchParams(location.search).get('f') ?? 0);
   put(F.tollerFigure(2, 'walk', f), 230, 480, 5);
   put(F.tollerFigure(4, 'walk', f), 680, 480, 5);
+} else if (view === 'telegraph') {
+  // 主の予兆の絵の並び（?who=rider・toller・plague・famished・warden・lord）。技ごとに一段、予兆の始めから打つまでを左から並べ、
+  // 横（上の段）と斜め前（下の段）の二つの向きで見る。左端は騎士（大きさの見比べ）。
+  const who = new URLSearchParams(location.search).get('who') ?? 'rider';
+  const fig = { rider: F.riderFigure, toller: F.tollerFigure, plague: F.plagueFigure, famished: (s, p, f) => F.famishedFigure(s, p, f, 0), warden: F.wardenFigure, lord: (s, p, f) => F.undeadFigure('sourcelord', s, p, f) }[who];
+  const SEQ = {
+    rider: [['突進', [['guard', 0, '構え'], ['rear', 0, '嘶く'], ['rear', 1, '立ち上がる'], ['rear', 2, '溜める'], ['attack', 0, '駆ける'], ['attack', 1, '駆ける']]],
+      ['踏みつけ', [['guard', 0, '構え'], ['stomp', 0, 'のしかかる'], ['stomp', 1, '振りかぶる'], ['stomp', 2, '踏み下ろす']]]],
+    toller: [['鳴らす', [['guard', 0, 'かがむ'], ['heave', 0, '踏ん張る'], ['heave', 1, '持ち上げる'], ['heave', 2, '反る'], ['heave', 3, '鳴らす']]],
+      ['横打ち', [['walk', 0, '歩き'], ['bash', 0, '傾ける'], ['bash', 1, '溜める'], ['attack', 1, '打つ'], ['attack', 2, '振り抜く']]]],
+    plague: [['掴む', [['walk', 0, '這う'], ['grab', 0, '膨らむ'], ['grab', 1, '膨らみきる'], ['attack', 1, '腕を伸ばす']]],
+      ['のしかかる', [['walk', 0, '這う'], ['slam', 0, '縮む'], ['slam', 1, '伸び上がる'], ['slam', 2, '覆いかぶさる'], ['stagger', 0, '崩れる']]]],
+    famished: [['飛びかかり', [['walk', 0, '歩き'], ['crouch', 0, '肩を落とす'], ['attack', 0, '伏せる'], ['crouch', 1, '溜めきる'], ['attack', 1, '跳ぶ']]],
+      ['鎖', [['walk', 0, '歩き'], ['chain', 2, '振り上げる'], ['chain', 0, 'よじる'], ['chain', 1, '振り抜く']]]],
+    warden: [['斧', [['walk', 0, '歩き'], ['attack', 3, '構える'], ['attack', 0, '振りかぶる'], ['attack', 1, '振り下ろす'], ['attack', 2, '打ち込む']]],
+      ['号令', [['guard', 0, '立ち尽くす'], ['horn', 0, '角笛を当てる'], ['horn', 1, '吹く']]]],
+    lord: [['なぎ払い', [['walk', 0, '歩き'], ['attack', 3, '構える'], ['attack', 0, '振りかぶる'], ['attack', 1, '薙ぐ'], ['attack', 2, '振り下ろす']]]],
+  }[who];
+  const k = Number(new URLSearchParams(location.search).get('k') ?? 2.2), cw = 240 * k / 2.2, rh = 290 * k / 2.2;
+  const cols = Math.max(...SEQ.map(([, l]) => l.length));
+  size(Math.ceil(150 + cols * cw), Math.ceil(40 + SEQ.length * 2 * rh));
+  const put = (sp, x, y) => sp.tile.draw(ctx, x - sp.ax * k, y - sp.ay * k, sp.tile.width * k, sp.tile.height * k);
+  SEQ.forEach(([name, list], r) => {
+    [4, 2].forEach((st, j) => {
+      const y = 40 + (r * 2 + j + 1) * rh - 40;
+      put(knightSprite('shield', 0, 'idle', 0), 60, y);
+      if (!j) text(name, 10, y - rh + 50, GOLD, 1.4);
+      list.forEach(([p, f, n], i) => { put(fig(st, p, f), 150 + i * cw + cw / 2, y); if (!j) text(n, 150 + i * cw + 10, y + 12, DIM); });
+    });
+  });
 } else if (view === 'map') {
   const seeds = [20241, 777, 4242];
   const k = 760 / WORLD_W, mh = WORLD_H * k;

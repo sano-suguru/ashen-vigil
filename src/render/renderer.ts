@@ -4922,7 +4922,11 @@ export class Renderer {
     if (dead) pose = 'down';
     // 空の鎧は、構えが尽きて膝をついた時だけ崩れた姿（弾かれてよろめいただけでは、鎧の固さは崩れない。§44）。
     else if (u.staggerT > 0 && !(u.kind === 'armor' && u.guard > 0)) pose = 'stagger';
-    else if (u.winding) { pose = 'attack'; frame = Motion.undeadSwingFrame(u.attackT, USTATS[u.kind].wind); }
+    else if (u.winding) {
+      pose = 'attack'; frame = Motion.undeadSwingFrame(u.attackT, USTATS[u.kind].wind);
+      // 主（祭壇の主・守りの長）は振りかぶりが長いので、前の三分の一は構え（攻撃 3）を見せ、溜めてから頭上へ振り上げる。
+      if (u.kind === 'sourcelord' && (!u.form || u.form === 'warden') && !frame && u.attackT < USTATS[u.kind].wind * 0.35) frame = 3;
+    }
     else if (u.cooldown > 0.7 && !u.moving) { pose = 'attack'; frame = 2; }
     else if (u.kind === 'skeleton' && !u.moving && u.guard > 0) pose = 'guard';
     if (!dead && u.hang) { pose = 'guard'; frame = 0; } // 吊られ屍：枝に吊られて力なく垂れる（設計書 §28）
@@ -4973,9 +4977,10 @@ export class Renderer {
       // 疫病の塊：膨らむ（腕の予兆）・腹の腕を伸ばす・伸び上がる（のしかかる予兆）・のしかかって崩れた姿。
       fpose = pose === 'down' ? 'down' : 'walk';
       if (!dead) {
-        if ((u.grabT ?? 0) > 0) { fpose = 'attack'; frame = 0; }
+        // 掴む：膨らみながら腕を引き寄せる → 振りかぶる → 伸ばす。のしかかる：押し潰れる → 伸び上がる → 覆いかぶさる（plagueHop で跳ぶ）。
+        if ((u.grabT ?? 0) > 0) { fpose = 'grab'; frame = windStage(u.grabT ?? 0, PLAGUE.grabWind, [0.45]); }
         else if ((u.armT ?? 0) > 0) { fpose = 'attack'; frame = 1; }
-        else if ((u.slamT ?? 0) > 0) { fpose = 'attack'; frame = 2; }
+        else if ((u.slamT ?? 0) > 0) { fpose = 'slam'; frame = windStage(u.slamT ?? 0, PLAGUE.slamWind, [0.3, 0.72]); }
         else if ((u.landT ?? 0) > 0) { fpose = 'stagger'; frame = 0; }
         else if (u.staggerT > 0) { fpose = 'stagger'; frame = 1; }
         else frame = Math.floor(u.anim * 3);
@@ -4984,10 +4989,11 @@ export class Renderer {
     if (famished) {
       fpose = pose === 'down' ? 'down' : u.staggerT > 0 ? 'stagger' : 'walk';
       if (!dead && u.staggerT <= 0) {
-        if ((u.crouchT ?? 0) > 0) { fpose = 'attack'; frame = 0; }
+        // 飛びかかり：肩を落とす → 伏せる → 腰を残して溜めきる → 跳ぶ。鎖：振り上げる → よじる → 振り抜く。
+        if ((u.crouchT ?? 0) > 0) { const w = windStage(u.crouchT ?? 0, FAMISHED.crouch, [0.3, 0.65]); fpose = w === 1 ? 'attack' : 'crouch'; frame = w === 2 ? 1 : 0; }
         else if ((u.leapT ?? 0) > 0) { fpose = 'attack'; frame = 1; }
         else if (u.pin) { fpose = 'attack'; frame = 2; }
-        else if ((u.chainT ?? 0) > 0) { fpose = 'chain'; frame = 0; }
+        else if ((u.chainT ?? 0) > 0) { fpose = 'chain'; frame = windStage(u.chainT ?? 0, FAMISHED.chainWind, [0.5]) ? 0 : 2; }
         else if ((u.chainCd ?? 0) > FAMISHED.chainCd - 0.3) { fpose = 'chain'; frame = 1; }
         else if (u.feeding || (u.eat && !u.moving)) { fpose = 'guard'; frame = 0; }
         else if ((u.landT ?? 0) > 0) { fpose = 'stagger'; frame = 0; }
@@ -4999,8 +5005,11 @@ export class Renderer {
     if (rider) {
       fpose = pose === 'down' ? 'down' : u.staggerT > 0 ? 'stagger' : 'walk';
       if (!dead && u.staggerT <= 0) {
-        if ((u.rearT ?? 0) > 0 || (u.stompT ?? 0) > 0) { fpose = 'attack'; frame = 0; }
-        else if ((u.dashT ?? 0) > 0) { fpose = 'attack'; frame = 1 + (Math.floor(u.anim * 8) % 2); }
+        // 突進：嘶く → 立ち上がる → 低く溜める。踏みつけ：のしかかる → 前脚を突き出す → 踏み下ろした姿。
+        if ((u.rearT ?? 0) > 0) { fpose = 'rear'; frame = windStage(u.rearT ?? 0, RIDER.rear, [0.3, 0.7]); }
+        else if ((u.stompT ?? 0) > 0) { fpose = 'stomp'; frame = windStage(u.stompT ?? 0, RIDER.stomp, [0.4]); }
+        else if ((u.stompHitT ?? 0) > 0) { fpose = 'stomp'; frame = 2; }
+        else if ((u.dashT ?? 0) > 0) { fpose = 'attack'; frame = Math.floor(u.anim * 8) % 2; }
         else if (u.moving) frame = Math.floor(u.anim * 7);
         else { fpose = 'guard'; frame = 0; }
       } else if (!dead) frame = Math.floor(u.anim * 2);
@@ -5016,9 +5025,10 @@ export class Renderer {
     if (toller) {
       fpose = pose === 'down' ? 'down' : u.staggerT > 0 ? 'stagger' : 'walk';
       if (!dead && u.staggerT <= 0) {
-        if ((u.heaveT ?? 0) > 0) { fpose = 'heave'; frame = 0; }
-        else if ((u.rungT ?? 0) > 0) { fpose = 'heave'; frame = 1; }
-        else if ((u.bashT ?? 0) > 0) { fpose = 'attack'; frame = 0; }
+        // 鳴らす：踏ん張る → 持ち上げる → 反る → 叩きつけた姿。横打ち：傾ける → 溜める → 打つ。
+        if ((u.heaveT ?? 0) > 0) { fpose = 'heave'; frame = windStage(u.heaveT ?? 0, TOLLER.toll, [0.3, 0.62]); }
+        else if ((u.rungT ?? 0) > 0) { fpose = 'heave'; frame = 3; }
+        else if ((u.bashT ?? 0) > 0) { fpose = 'bash'; frame = windStage(u.bashT ?? 0, TOLLER.bash, [0.45]); }
         else if ((u.swingT ?? 0) > 0) { fpose = 'attack'; frame = (u.swingT ?? 0) > 0.22 ? 1 : 2; }
         else if (u.moving) frame = Math.floor(u.anim * 6); // 8 枚の脚運びを、重い足取りの速さで
         else { fpose = 'guard'; frame = 0; }
@@ -5108,7 +5118,7 @@ export class Renderer {
       ctx.fill();
     }
     const alpha = undeadAlpha(u);
-    const z = dead ? 0 : undeadZ(u, BEAST.hop, time);
+    const z = dead ? 0 : undeadZ(u, BEAST.hop, time) + (plague ? plagueHop(u) : 0);
     const boss = u.boss ? bossLook(u.boss) : null;
     const rr = u.rid != null ? this.game?.resident(u.rid) : undefined;
     const walking = pose === 'walk' && u.moving && !dead;
@@ -6696,4 +6706,26 @@ function wallUnder(g: Game, b: Building, x: number, y: number): Building {
 
 function copyShadow(c: Scene, src: Target, x: number, y: number, w: number, h: number): void {
   c.image(src.tex, x, y, w, h, x, y, w, h);
+}
+
+/**
+ * 予兆の進み具合から、溜めていく絵の番号を選ぶ（主の予兆。left は予兆の残り、total は予兆の長さ）。
+ * cuts は次の絵へ移る進み具合（0〜1）。最後の絵は打つ直前の溜めきった姿で、打つまで止めて見せる。
+ */
+export function windStage(left: number, total: number, cuts: readonly number[]): number {
+  const p = 1 - left / total;
+  let i = 0;
+  while (i < cuts.length && p >= cuts[i]) i++;
+  return i;
+}
+
+/**
+ * 疫病の塊ののしかかり（§51）は、予兆が尽きた時に落ちる所へ移る。描く時だけ、移る前の一瞬は体を宙へ持ち上げ、
+ * 移った後の一瞬は上から落として、跳んでのしかかったと見せる（当たりの決まりと移る時は変えない）。
+ */
+export function plagueHop(u: Pick<Undead, 'slamT' | 'landT'>): number {
+  const H = 16, up = 0.14, down = 0.12;
+  if ((u.slamT ?? 0) > 0 && u.slamT! < up) return H * (1 - u.slamT! / up);
+  const fall = (u.landT ?? 0) - (PLAGUE.land - down);
+  return fall > 0 ? H * (fall / down) : 0;
 }
