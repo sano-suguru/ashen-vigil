@@ -1188,6 +1188,39 @@ export class Renderer {
     return hidden;
   }
 
+  /**
+   * (x, y) のまわり reach の内に立つ建物と木の、画面の外枠と根元の奥行き（flatY）。光る物のレイヤーはシーンの前後を知らないので、
+   * 地面すれすれの広い光（瘴気）を、手前の物に重なる所で光らせないために使う（一点ずつ paneHidden で見ると、広い光では重い）。
+   */
+  private glowCovers(g: Game, x: number, y: number, reach: number): { x0: number; x1: number; y0: number; y1: number; base: number }[] {
+    const cam = this.cam, out: { x0: number; x1: number; y0: number; y1: number; base: number }[] = [];
+    const box = (cx: number, cy: number, corners: number[][], top: number) => {
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const [dx, dy] of corners) for (const z of [0, top]) {
+        const q = cam.toScreen(cx + dx, cy + dy, z);
+        x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y);
+      }
+      out.push({ x0, x1, y0, y1, base: cam.flatY(cx, cy) });
+    };
+    for (const b of g.buildings) {
+      if (b.type === 'farm' || b.type === 'graveplot' || !isStanding(b)) continue;
+      if (Math.abs(b.x - x) > reach || Math.abs(b.y - y) > reach) continue;
+      const c = Math.cos(b.rot), sn = Math.sin(b.rot), W = b.w / 2, D = b.d / 2;
+      box(b.x, b.y, [[-W, -D], [W, -D], [W, D], [-W, D]].map(([lx, ly]) => [c * lx - sn * ly, sn * lx + c * ly]), this.modelTop(modelOf(b), b.variant));
+    }
+    const season = seasonOf(g.cal, g.clock.day);
+    g.world.eachPropNear(x - reach, y - reach, x + reach, y + reach, (i) => {
+      const t = g.world.props[i];
+      if (t.kind !== 'tree' || t.hidden) return;
+      const v = treeLook(g, t, season);
+      if (v < 0) return; // 切り株は低く、光を隠さない
+      const md = stackModel('tree', v, false), sc = PROP_SCALE.tree * growScale(t.grow);
+      const hw = (md.w / 2) * sc;
+      box(t.x, t.y, [[-hw, -hw], [hw, -hw], [hw, hw], [-hw, hw]], this.modelTop('tree', v) / BUILDING_SCALE * sc);
+    });
+    return out;
+  }
+
   /** 光る物：火の芯・穢れた祭壇の刻印・色ガラスの窓。 */
   private drawGlows(g: Game, time: number): void {
     const cam = this.cam, e = this.post.emission, sc = this.layerW / this.canvas.width, dk = this.frameDk;
@@ -1965,11 +1998,17 @@ export class Renderer {
       // 立ちのぼってすぐが濃く、終わりに向けて薄れる。
       const k = Math.min(1, p * 8) * (1 - p * p);
       if (k <= 0) continue;
+      const covers = dk > 0.05 ? this.glowCovers(g, f.x, f.y, R + 60) : null;
       const puff = (wx: number, wy: number, lift: number, rad: number, d: number, seed: number) => {
-        list.push({ key: cam.flatY(wx, wy), draw: () => this.drawGasPuff(wx, wy, lift, rad, d, seed, shade, time) });
-        // 夜は塊そのものも淡く光らせる（灯りの計算で沈み、縁の光だけが浮いて見える）。
-        if (dk > 0.05) {
+        // 手前の台に丸ごと隠れた塊は描かない（台の上に描かれる）。
+        if (cam.buried(wx, wy, lift) > rad * 1.3) return;
+        const base = cam.flatY(wx, wy);
+        list.push({ key: base, draw: () => this.drawGasPuff(wx, wy, lift, rad, d, seed, shade, time) });
+        // 夜は塊そのものも淡く光らせる（灯りの計算で沈み、縁の光だけが浮いて見える）。光る物のレイヤーは前後を知らないので、
+        // 手前の建物・木・台に隠れた塊は光らせない（壁を透けて光って見える）。
+        if (covers) {
           const s = cam.toScreen(wx, wy, lift + rad * 0.3);
+          if (cam.buried(wx, wy, lift + rad * 0.3) > 0 || coveredBy(covers, s.x, s.y, base)) return;
           e.halo(s.x * esc, s.y * esc, rad * z * esc, [150, 196, 90], 0.16 * d * dk, [0, 0, 0], 0.06 * d * dk);
         }
       };
@@ -2050,6 +2089,25 @@ export class Renderer {
    * （なめらかな楕円を重ねると、縁のくっきりした丸い板に見え、まわりのドット絵から浮く）。人物や木より下に描くので、立つ物の上には掛からない。
    * 薄れる時は、全体を一様に薄くせず、まだらに欠けながら消える。舞う灰と瘴気の泡は、上に重ねて描く（drawPallMotes）。
    */
+  /**
+   * 灰・瘴気の染みのうち、手前の持ち上がった台に隠れる所（PALL_BLOCK マス四方ごと。隠れていれば 1）。地面が平らなら null。
+   * 染みは真ん中の点から画面の上で広げて塗るので、マスの地面の点は、画面のずれを投影の逆で地面に戻して求める。
+   */
+  private pallHidden(x: number, y: number, nx: number, ny: number, px: number): Uint8Array | null {
+    const cam = this.cam;
+    if (!cam.ground) return null;
+    const m = cam.matrix(), det = m[0] * m[3] - m[2] * m[1];
+    const bw = Math.floor((2 * nx) / PALL_BLOCK) + 1, bh = Math.floor((2 * ny) / PALL_BLOCK) + 1;
+    const out = new Uint8Array(bw * bh);
+    let any = false;
+    for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) {
+      const dsx = ((i + 0.5) * PALL_BLOCK - nx) * px, dsy = ((j + 0.5) * PALL_BLOCK - ny) * px;
+      const wx = x + (m[3] * dsx - m[2] * dsy) / det, wy = y + (m[0] * dsy - m[1] * dsx) / det;
+      if (cam.buried(wx, wy) > 0.5) { out[j * bw + i] = 1; any = true; }
+    }
+    return any ? out : null;
+  }
+
   private drawPalls(g: Game, time: number): void {
     const ctx = this.ctx, cam = this.cam, z = cam.zoom, dk = this.frameDk;
     const e = this.post.emission, esc = this.layerW / this.canvas.width;
@@ -2057,7 +2115,6 @@ export class Renderer {
     const px = Math.max(1, Math.round(z)), cs = px / z, epx = Math.max(1, Math.round(px * esc));
     for (const f of g.fx) {
       if (f.kind !== 'ash' && f.kind !== 'gas') continue;
-      if (cam.buried(f.x, f.y) > 0.5) continue; // 手前の台に隠れた地面は、台の上に描かない
       const gas = f.kind === 'gas', p = f.t / f.life;
       // 瘴気の染みは、感染する広がりの目印なので、本当に瘴気が残っている時だけ描く（膨れ屍が生まれる時の噴き出しは靄だけ）。
       if (gas && !g.gas.some((c) => c.x === f.x && c.y === f.y)) continue;
@@ -2077,6 +2134,12 @@ export class Renderer {
       // 夜の瘴気は、縁の近くを淡く光らせる。暗い地面に沈むと、どこまで危ないかが読めない（中まで光らせると、光る水たまりに見える）。
       const glow = gas ? 0.22 * fade * Math.max(0.25, dk) : 0;
       const nx = Math.ceil(rx / px) + 2, ny = Math.ceil(ry / px) + 2;
+      // 手前の持ち上がった台に隠れた所は描かない（台の上に描かれる）。真ん中の一点で決めると、台の縁の向こうに真ん中がある時、
+      // 手前の開けた地面の分まで消えて、瘴気の届く広がりが見えなくなる。BLOCK マス四方ごとに、その真ん中の地面の点で測る。
+      const hid = this.pallHidden(f.x, f.y, nx, ny, px);
+      const bw = Math.floor((2 * nx) / PALL_BLOCK) + 1;
+      const base0 = cam.flatY(f.x, f.y);
+      const covers = glow > 0 ? this.glowCovers(g, f.x, f.y, rx / z + 60) : null;
       // 粗い格子の値をなめらかにつないだノイズ（マスごとの乱数だけだと、縁がざらついた丸のままになる）。格子の値と、列・行ごとの重みは先に求める。
       const lx0 = Math.floor(-nx * cs / 9 + drift), lw = Math.floor(nx * cs / 9 + drift) - lx0 + 2;
       const ly0 = Math.floor(-ny * cs / 6), lh = Math.floor(ny * cs / 6) - ly0 + 2;
@@ -2092,11 +2155,11 @@ export class Renderer {
         if (room <= 0) continue;
         const vy = gy * cs / 6, jy = Math.floor(vy), ty = vy - jy, sy = ty * ty * (3 - 2 * ty), row = (jy - ly0) * lw;
         const span = Math.min(nx, Math.ceil(Math.sqrt(room) * rx / px));
-        const y = cy + gy * px;
+        const y = cy + gy * px, hrow = hid ? Math.floor((gy + ny) / PALL_BLOCK) * bw : 0;
         let runX = 0, runS = -1, glowX = 0, glowOn = false;
         for (let gx = -span; gx <= span + 1; gx++) {
           let st = -1, rim = false;
-          if (gx <= span) {
+          if (gx <= span && !(hid && hid[hrow + Math.floor((gx + nx) / PALL_BLOCK)])) {
             const ex = (gx * px) / rx, d = Math.sqrt(ex * ex + ey * ey);
             const ci = colI[gx + nx], sx = colS[gx + nx], k0 = row + ci, k1 = k0 + lw;
             const coarse = lerp(lerp(lat[k0], lat[k0 + 1], sx), lerp(lat[k1], lat[k1 + 1], sx), sy);
@@ -2114,7 +2177,10 @@ export class Renderer {
             runS = st; runX = gx;
           }
           if (rim !== glowOn) {
-            if (glowOn) e.rect(Math.round((cx + glowX * px) * esc), Math.round(y * esc), Math.round((gx - glowX) * px * esc), epx, PALL_GLOW, glow);
+            // 縁の光も、手前の建物や木に重なる所では光らせない（光る物のレイヤーは前後を知らない）。連なりの真ん中で測る。
+            if (glowOn && !coveredBy(covers!, cx + (glowX + gx) / 2 * px, y, base0 + gy * px)) {
+              e.rect(Math.round((cx + glowX * px) * esc), Math.round(y * esc), Math.round((gx - glowX) * px * esc), epx, PALL_GLOW, glow);
+            }
             glowOn = rim; glowX = gx;
           }
         }
@@ -5880,6 +5946,14 @@ function bossLook(id: SpecialId): BossDef | null {
 const PALL_ASH = [[74, 70, 66], [108, 102, 94], [142, 136, 126]];
 const PALL_GAS = [[92, 110, 56], [122, 140, 70], [156, 170, 88]];
 const PALL_GLOW = [150, 200, 80];
+/** 灰・瘴気の染みが台に隠れるかを測る区切りの大きさ（マス）。マスごとに測ると、広い染みでは重い。 */
+const PALL_BLOCK = 4;
+
+/** 画面の点 (sx, sy) が、根元の奥行きが base より手前の物（glowCovers）の外枠に入るか。 */
+function coveredBy(covers: readonly { x0: number; x1: number; y0: number; y1: number; base: number }[], sx: number, sy: number, base: number): boolean {
+  for (const c of covers) if (c.base > base && sx > c.x0 && sx < c.x1 && sy > c.y0 && sy < c.y1) return true;
+  return false;
+}
 
 /** 整数の組から 0〜1 の値（マスごとに多く引く所で使う。Math.sin を使う fxHash より速い）。 */
 function ihash(a: number, b: number, c: number): number {
