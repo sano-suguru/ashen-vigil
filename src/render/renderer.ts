@@ -1998,6 +1998,9 @@ export class Renderer {
       // 立ちのぼってすぐが濃く、終わりに向けて薄れる。
       const k = Math.min(1, p * 8) * (1 - p * p);
       if (k <= 0) continue;
+      // 画面の外の瘴気は並べない（塊の高さと筋の上る分まで含めて測る）。
+      const c0 = cam.toScreen(f.x, f.y, 0), m = R * 1.3 * z;
+      if (c0.x + m < 0 || c0.x - m > cam.w || c0.y - m - 40 * z > cam.h || c0.y + m < 0) continue;
       const covers = dk > 0.05 ? this.glowCovers(g, f.x, f.y, R + 60) : null;
       const puff = (wx: number, wy: number, lift: number, rad: number, d: number, seed: number) => {
         // 手前の台に丸ごと隠れた塊は描かない（台の上に描かれる）。
@@ -2035,6 +2038,10 @@ export class Renderer {
    * 瘴気の塊を一つ、ほかの煙と同じ粗さの点で描く（smoke.ts と同じく世界の原点に合わせたグリッドなので、カメラが動いても点が泳がない）。
    * (wx, wy) は地面の点、lift は持ち上げる高さ、rad は塊の半径（世界の長さ）。濃さは 4 段に分け、段の間は市松でまぜる。
    */
+  /** drawGasPuff が塊ごとに使い回す、列ごとの値と、濃さの段ごとの色。 */
+  private puffCols = new Float32Array(256);
+  private readonly puffStyles = [0, 1, 2, 3, 4].map((): [number, number, number, number] => [0, 0, 0, 0]);
+
   private drawGasPuff(wx: number, wy: number, lift: number, rad: number, d: number, seed: number, shade: number, time: number): void {
     if (d <= 0.01) return;
     const ctx = this.ctx, cam = this.cam, z = cam.zoom;
@@ -2043,18 +2050,20 @@ export class Renderer {
     const s = cam.toScreen(wx, wy, lift);
     // 塊は横に広い丸屋根の形：中心を地面より上に置き、上は高く、下は平たく（地面に座っているように）。
     const w = rad * z, up = rad * 1.05 * z, down = rad * 0.3 * z, cy = s.y - down;
-    const i0 = Math.floor((s.x - w - ox) / q), i1 = Math.floor((s.x + w - ox) / q);
+    // 上の縁の起伏で、丸屋根は左右にも 1.25 倍まで出る（左右を w で切ると、出っ張りが縦の線で切れる）。
+    const i0 = Math.floor((s.x - w * 1.25 - ox) / q), i1 = Math.floor((s.x + w * 1.25 - ox) / q);
     const j0 = Math.floor((cy - up * 1.25 - oy) / q), j1 = Math.floor((s.y - oy) / q);
     const cols = i1 - i0 + 1;
     // 列ごとの横の位置と、上の縁の丸い起伏（いくつかの小さな丸が盛り上がったように、ゆっくりうねる）。
-    const dxs = new Float32Array(cols), bumps = new Float32Array(cols);
+    if (this.puffCols.length < cols * 2) this.puffCols = new Float32Array(cols * 4);
+    const cs = this.puffCols; // 前半に横の位置、後半に起伏（塊ごとに配列を作らない）
     for (let c = 0; c < cols; c++) {
       const dx = (ox + (i0 + c + 0.5) * q - s.x) / w;
-      dxs[c] = dx;
+      cs[c] = dx;
       const b = 1 + 0.16 * Math.sin(dx * 7 + seed * 2.3 + time * 0.6) + 0.08 * Math.sin(dx * 13 + seed);
-      bumps[c] = 1 / (b * b);
+      cs[cols + c] = 1 / (b * b);
     }
-    const styles = [0, 1, 2, 3, 4].map((): [number, number, number, number] => [0, 0, 0, 0]);
+    const styles = this.puffStyles;
     for (let j = j0; j <= j1; j++) {
       const py = oy + (j + 0.5) * q, dy = py - cy, top = dy < 0;
       const ey = top ? dy / up : dy / down, ey2 = ey * ey;
@@ -2067,7 +2076,7 @@ export class Renderer {
       for (let ci = 0; ci <= cols; ci++) {
         let lv = 0;
         if (ci < cols) {
-          const dx = dxs[ci], t = (dx * dx + ey2) * (top ? bumps[ci] : 1);
+          const dx = cs[ci], t = (dx * dx + ey2) * (top ? cs[cols + ci] : 1);
           if (t < 1) {
             // 濃さ：芯ほど濃く、縁は薄い。4 段に分け、段の間は市松でまぜる。
             const a = 1 - Math.exp(-d * 2.2 * (1 - t)), i = i0 + ci;
@@ -2121,6 +2130,7 @@ export class Renderer {
       // 広がりは前と同じ：灰はすぐに広がり、瘴気は病の届く半径と同じだけ。
       const rx = (gas ? GAS.r * gasSpread(p) * 0.9 : (14 + Math.min(1, p * 4) * 46) * 0.8) * z, ry = rx * 0.55;
       const s = cam.toScreen(f.x, f.y, 0), cx = Math.round(s.x), cy = Math.round(s.y);
+      if (cx + rx * 1.3 < 0 || cx - rx * 1.3 > cam.w || cy + ry * 1.3 < 0 || cy - ry * 1.3 > cam.h) continue; // 画面の外
       const seed = Math.floor(fxHash(f, 30) * 997);
       // 瘴気は地を這うので、まだらの模様がゆっくり横へずれていく。灰は積もったまま動かない。
       const drift = gas ? time * 0.6 : 0;
@@ -2132,8 +2142,9 @@ export class Renderer {
       const tone = gas ? PALL_GAS : PALL_ASH, amax = (gas ? 0.55 : 0.62) * fade;
       const styles = [0, 1, 2, 3, 4, 5].map((i): [number, number, number, number] => { const c = tone[i % 3]; return [c[0] / 255, c[1] / 255, c[2] / 255, amax * (i < 3 ? 1 : 0.65)]; });
       // 夜の瘴気は、縁の近くを淡く光らせる。暗い地面に沈むと、どこまで危ないかが読めない（中まで光らせると、光る水たまりに見える）。
-      const glow = gas ? 0.22 * fade * Math.max(0.25, dk) : 0;
-      const nx = Math.ceil(rx / px) + 2, ny = Math.ceil(ry / px) + 2;
+      const glow = gas && dk > 0.05 ? 0.22 * fade * dk : 0;
+      // 縁はノイズで楕円より外へ 1.3 倍まで出るので、その分まで走査する（楕円で切ると、出っ張りがまっすぐに切れる）。
+      const nx = Math.ceil(rx * 1.3 / px) + 1, ny = Math.ceil(ry * 1.3 / px) + 1;
       // 手前の持ち上がった台に隠れた所は描かない（台の上に描かれる）。真ん中の一点で決めると、台の縁の向こうに真ん中がある時、
       // 手前の開けた地面の分まで消えて、瘴気の届く広がりが見えなくなる。BLOCK マス四方ごとに、その真ん中の地面の点で測る。
       const hid = this.pallHidden(f.x, f.y, nx, ny, px);
