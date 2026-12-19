@@ -84,7 +84,7 @@ export function horse(pose: HsPose, f: number, r = 1): Model {
       // 横倒しの骸：脚を投げ出した立ち姿を、左の脇腹を地に、右の脇腹（裂けた肋）を上へ向けて倒す。
       const lie: Rig = { pitch: 0, drop: 0, feet: [[-FX - 0.6, FY + 2.6, 2], [FX - 0.4, FY + 0.6, 2.6], [-HX - 0.6, HY - 2.4, 2], [HX, HY - 0.4, 2.8]], poll: [0, 14.4, 17.2], headDir: [0, 0.96, -0.28] };
       m = onSide(build(lie, r, 0));
-    } else m = build(rigOf(pose, f), r, f);
+    } else m = build(rigOf(pose, f), r, f, pose === 'rear' ? new Model(r, MATS, 21, 46) : undefined); // 立ち上がると首が高く上がるので、高さを足す
     cache.set(key, m);
   }
   return m;

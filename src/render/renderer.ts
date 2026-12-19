@@ -5144,7 +5144,9 @@ export class Renderer {
         const a = (i / n) * Math.PI * 2, r = R - hash2(i, beat) * 1.5;
         pts.push([u.x + Math.cos(a) * r, u.y + Math.sin(a) * r]);
       }
-      this.pixelDots(pts, [184, 170, 140], 0.55 + 0.35 * p);
+      // 灰の粒の下に暗い影の点を置き、明るい地面（雪）でも暗い地面でも縁が読めるようにする。
+      this.pixelDots(pts, [36, 30, 24], 0.5 + 0.3 * p);
+      this.pixelDots(pts, [184, 170, 140], 0.55 + 0.35 * p, false, 1);
       const dt = this.sinceLast(`heave:${u.id}`);
       for (let k = Renderer.count(30 + 90 * p, dt); k > 0; k--) {
         const a = Math.random() * Math.PI * 2;
@@ -5171,7 +5173,7 @@ export class Renderer {
       // 鐘で横に打つ予兆：鐘を引き絞る脚が地面を掻き、打つ扇の土が舞い上がる（祭壇の主のなぎ払いと同じ見せ方）。
       const p = clamp(1 - (u.bashT ?? 0) / TOLLER.bash, 0, 1), R = TOLLER.bashR, dt = this.sinceLast(`bash:${u.id}`);
       for (let k = Renderer.count(20 + 100 * p, dt); k > 0; k--) {
-        const rr = R * (0.3 + 0.7 * Math.sqrt(Math.random())), a = u.heading + Renderer.mid() * 1.4;
+        const rr = R * (0.3 + 0.7 * Math.sqrt(Math.random())), a = u.heading + (Math.random() * 2 - 1) * 1.4; // 当たる扇の端まで一様に
         this.kickGrit(u.x + Math.cos(a) * rr, u.y + Math.sin(a) * rr, 40 + 30 * p, 6, true);
       }
     }
@@ -5212,7 +5214,7 @@ export class Renderer {
         this.motes.push({ x: cx + Renderer.mid() * r * 1.4, y: cy + Renderer.mid() * r * 1.4, z: 8 + Math.random() * 8, vx: 0, vy: 0, vz: -14 - Math.random() * 10, life: 0, max: 0.5 + Math.random() * 0.3, kind: 'ember' });
       }
       for (let k = Renderer.count(25 + 80 * p, dt); k > 0; k--) {
-        const rr = RIDER.stompR * (0.35 + 0.65 * Math.random()), a = u.heading + Renderer.mid() * 1.3;
+        const rr = RIDER.stompR * (0.35 + 0.65 * Math.random()), a = u.heading + (Math.random() * 2 - 1) * 1.3; // 当たる扇の端まで一様に
         this.kickGrit(u.x + Math.cos(a) * rr, u.y + Math.sin(a) * rr, 45, 6, true);
       }
     }
@@ -5255,11 +5257,11 @@ export class Renderer {
     if (!pass && !dead && u.kind === 'sourcelord' && u.winding && u.sweepA != null) {
       const p = clamp(u.attackT / 1.0, 0, 1), R = 42, dt = this.sinceLast(`sweep:${u.id}`);
       for (let k = Renderer.count(20 + 100 * p, dt); k > 0; k--) {
-        const rr = R * p * (0.3 + 0.7 * Math.sqrt(Math.random())), a = u.sweepA + Renderer.mid() * 1.3;
+        const rr = R * p * (0.3 + 0.7 * Math.sqrt(Math.random())), a = u.sweepA + (Math.random() * 2 - 1) * 1.3; // 当たる扇の端まで一様に
         this.kickGrit(u.x + Math.cos(a) * rr, u.y + Math.sin(a) * rr, 40 + 30 * p, 6, true);
       }
       for (let k = Renderer.count(3 + 12 * p, dt); k > 0; k--) {
-        const rr = R * p * (0.6 + 0.4 * Math.random()), a = u.sweepA + Renderer.mid() * 1.2;
+        const rr = R * p * (0.6 + 0.4 * Math.random()), a = u.sweepA + (Math.random() * 2 - 1) * 1.2;
         this.motes.push({ x: u.x + Math.cos(a) * rr, y: u.y + Math.sin(a) * rr, z: 1, vx: Math.cos(a) * 4, vy: Math.sin(a) * 4, vz: 3, life: 0, max: 0.9 + Math.random() * 0.5, kind: 'build', k: 0 });
       }
     }
