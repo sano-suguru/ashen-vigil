@@ -7,9 +7,9 @@
 import { hypot as hypot_ } from '../core/math';
 import { Rng } from '../core/rng';
 import type { BuildingType } from '../game/types';
-import { type Seg, segDistance } from './place';
+import { type Seg, segDistance as segDistance_ } from './place';
 import { HOLY_DECK } from '../game/constants';
-const hypot = hypot_; // Vitest では import した関数の呼び出しが遅くなるので、ローカル変数にコピーする
+const hypot = hypot_, segDistance = segDistance_; // Vitest では import した関数の呼び出しが遅くなるので、ローカル変数にコピーする
 
 export interface CityPiece {
   type: BuildingType;
@@ -392,7 +392,16 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
     for (let i = 0; i < RN; i++) streets.push({ ax: ring[i].x, ay: ring[i].y, bx: ring[i + 1].x, by: ring[i + 1].y });
     paths.push({ pts: ring, half: STREET_HALF });
   }
-  const allStreets = [...streets, ...avenue, ...lane];
+  // 町家の候補ごとに通りまでの距離を測る。線分を囲む長方形からも遠ければ、垂線の足を求めずに済む。
+  // 端点付近での丸めを見込んで、判定用の長方形を一回り広げる。
+  const bounds = (segs: Seg[], half: number) => segs.map((s) => ({
+    s, half, x0: Math.min(s.ax, s.bx) - 1, x1: Math.max(s.ax, s.bx) + 1,
+    y0: Math.min(s.ay, s.by) - 1, y1: Math.max(s.ay, s.by) + 1,
+  }));
+  const segments = [...bounds(streets, STREET_HALF), ...bounds(avenue, AVENUE_HALF), ...bounds(lane, LANE_HALF)];
+  const allStreets = segments.map((b) => b.s);
+  const farFromStreet = (x: number, y: number, b: typeof segments[number], r: number) =>
+    x < b.x0 - r || x > b.x1 + r || y < b.y0 - r || y > b.y1 + r;
   // 参道の像：二体ずつ向かい合って並ぶ。焼けた所に近い像は首と腕が落ちている。
   const fire = (x: number, y: number) => Math.max(
     Math.exp(-((x - breach.x) ** 2 + (y - breach.y) ** 2) / (2 * (R * 0.42) ** 2)),
@@ -423,9 +432,13 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
     }
   }
   const squares = [{ x: P.x, y: P.y, r: plazaR }, Mk];
-  const onStreet = (x: number, y: number, pad: number) =>
-    streets.some((st) => segDistance(x, y, st) < STREET_HALF + pad) || avenue.some((st) => segDistance(x, y, st) < AVENUE_HALF + pad) ||
-    lane.some((st) => segDistance(x, y, st) < LANE_HALF + pad) || squares.some((q) => hypot(x - q.x, y - q.y) < q.r + pad) || inPrecinct(x, y, -pad - 6) || belowStair(x, y);
+  const onStreet = (x: number, y: number, pad: number) => {
+    for (const b of segments) {
+      const r = b.half + pad;
+      if (!farFromStreet(x, y, b, r) && segDistance(x, y, b.s) < r) return true;
+    }
+    return squares.some((q) => hypot(x - q.x, y - q.y) < q.r + pad) || inPrecinct(x, y, -pad - 6) || belowStair(x, y);
+  };
   /** 広場 q の中心から r0..r1（広場の半径の割合）の所に火刑台を置く。通りの筋（広場を抜けて歩く所）からは外す。 */
   const pyreAt = (q: { x: number; y: number; r: number }, v: number, r0: number, r1: number) => {
     const pl = env.lot('pyre', v);
@@ -522,7 +535,9 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
       const d = hypot(x - q.x, y - q.y) - q.r;
       if (d < bd) { bd = d; const k = q.r / (d + q.r); best = { x: q.x + (x - q.x) * k, y: q.y + (y - q.y) * k }; }
     }
-    for (const s of allStreets) {
+    for (const b of segments) {
+      if (farFromStreet(x, y, b, bd)) continue;
+      const s = b.s;
       const vx = s.bx - s.ax, vy = s.by - s.ay, L2 = vx * vx + vy * vy || 1;
       const t = Math.max(0, Math.min(1, ((x - s.ax) * vx + (y - s.ay) * vy) / L2));
       const qx = s.ax + vx * t, qy = s.ay + vy * t, d = hypot(x - qx, y - qy);
