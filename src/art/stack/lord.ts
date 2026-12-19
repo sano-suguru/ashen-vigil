@@ -2,7 +2,7 @@
 //   角の生えた小さめの兜が、張り出した棘つきの肩当ての間に沈む。胸は厚く、腰でくびれ、腰当てと破れた赤い垂れ布が広がり、
 //   太い脚と広い鉄靴で立つ。背には地へ届く破れた暗い赤の外套。大剣は切っ先を地に引きずる。
 //   暗い黒鉄の体に、明るいのは燠のような目と、刃の縁だけ。
-// 姿：歩き 4・攻撃 3（振りかぶる → 横に大きく薙ぐ＋軌跡 → 振り下ろす）・構え（大剣を立てる）・よろめき 2・倒れ。
+// 姿：歩き 4・攻撃 4（振りかぶる → 横に大きく薙ぐ＋軌跡 → 振り下ろす。3 は振りかぶる前の構え：腰を落として大剣を右肩へ担ぐ）・構え（大剣を立てる）・よろめき 2・倒れ。
 import { Model, Part, hsh, add, lerp3, type Mat, type Ramp, type V3 } from './kit';
 import { laid } from './kit';
 
@@ -26,7 +26,7 @@ MATS[GRIP] = { r: R(0x3e2e22, 0x2e2219, 0x201810, 0x140f0a) };
 MATS[RUST] = { r: rp(0x6a3f2a, 0.18, 0.3) };
 
 export type LdPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
-export const LD_POSES: [LdPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
+export const LD_POSES: [LdPose, number][] = [['walk', 4], ['attack', 4], ['guard', 1], ['stagger', 2], ['down', 1]];
 
 interface Rig { dy: number; lean: number; stride: [number, number]; lift: [number, number]; handR: V3; handL: V3; blade: V3 }
 
@@ -43,6 +43,8 @@ function rigOf(pose: LdPose, f: number): Rig {
       if (f === 0) { r.dy = -0.8; r.lean = -0.08; r.stride = [1, -1.5]; r.handR = [-6.8, -1.2, 37]; r.handL = [-5.2, -0.4, 36]; r.blade = [-0.22, -0.55, 0.8]; }
       if (f === 1) { r.dy = 2; r.lean = 0.12; r.stride = [3.5, -3]; r.handR = [-0.8, 7.2, 20]; r.handL = [1.0, 6.8, 20.4]; r.blade = [0.95, 0.3, -0.06]; }
       if (f === 2) { r.dy = 2; r.lean = 0.14; r.stride = [3.5, -3]; r.handR = [-1.6, 7.6, 15]; r.handL = [0.2, 7.2, 15.4]; r.blade = [0.12, 0.42, -0.9]; }
+      // 振りかぶる前の構え：足を前後に開いて腰を落とし、大剣を右肩へ担いで切っ先を後ろへ向ける（ここから頭上へ振り上げる）。
+      if (f === 3) { r.dy = 1.6; r.lean = 0.04; r.stride = [2.6, -3]; r.handR = [-7.8, -1.4, 27]; r.handL = [-4.6, -0.2, 26]; r.blade = [-0.3, -0.86, 0.42]; }
       break;
     case 'guard': r.dy = 1; r.stride = [1.8, -1.8]; r.handR = [-1.2, 5.6, 24]; r.handL = [0.4, 5.4, 24.4]; r.blade = [0, 0.12, 1]; break;
     case 'stagger': r.dy = 1 + f; r.lean = -0.14 - f * 0.06; r.stride = [-1.5, 1.5]; r.handR = [-14, 0.4, 23]; r.handL = [13, 0.6, 23]; r.blade = [-0.55, 0.25, -0.8]; break;

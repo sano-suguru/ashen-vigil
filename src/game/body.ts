@@ -14,6 +14,7 @@ import * as Hero from './hero';
 import { practice } from './skills';
 import { die } from './residents';
 import { onHuntHit } from './work';
+import { downAnimal } from './wildlife';
 import * as Watch from './watch';
 import * as Hedge from './hedge';
 import { lightAt as lightAt_ } from './light';
@@ -425,10 +426,8 @@ function swingHit(g: Game): void {
     onHuntHit(g);
     hitAny = true;
     g.addBlood(an.x, an.y, 6, 0.6, awayFrom(an.x, an.y, k));
-    if (an.hp <= 0) {
-      an.state = 'down';
-      an.t = 0;
-    } else {
+    if (an.hp <= 0) downAnimal(g, an);
+    else {
       an.state = 'run';
       an.t = 3;
     }

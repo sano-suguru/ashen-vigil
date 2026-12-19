@@ -616,6 +616,8 @@ export interface Undead {
   trailD?: number;
   struck?: boolean;
   stompT?: number;
+  /** 前足で踏み下ろした姿を見せる残り（描く）。 */
+  stompHitT?: number;
   told?: boolean;
   /**
    * 飢えの獣の動き。prowl は獲物のまわりを回る向き（±1）、landT は飛びかかりの後に着地して動けない残り、

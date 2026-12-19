@@ -2,7 +2,9 @@
 //   布に包んで縄で縛った亡骸（疫病の町の穢れの元の前の山と同じ包み）が十数体、腐った肉でつながって丸く盛り上がる。
 //   包みの間から、灰緑に腐った腕が垂れ、頭が突き出し、白く濁った目が光る。下の縁からは黒い水がにじむ。
 //   腹の低い所から一本の長い腕が伸びて、近い者を掴む。
-// 姿：歩き 4（塊がうねって這い寄る）・攻撃 3（膨らむ → 腹の腕を伸ばす → 伸び上がる）・構え・よろめき 2（0 はのしかかって崩れた姿）・倒れ（崩れた包みの山）。
+// 姿：歩き 4（塊がうねって這い寄る）・攻撃 3（膨らむ → 腹の腕を伸ばす → 伸び上がる）・構え・よろめき 2（0 はのしかかって崩れた姿）・倒れ（崩れた包みの山）と、二つの技の予兆。
+//   掴む 2（grab）：膨らみながら腹の腕を胸元へ引き寄せる → 膨らみきって後ろへ反り、腕を高く振りかぶる。
+//   のしかかる 3（slam）：低く押し潰れて溜める → 高く伸び上がり、垂れた腕も上へ掲げる → 上が前へ傾いて、落ちる先へ覆いかぶさる。
 import { Model, Part, hsh, add, lerp3, type Mat, type Ramp, type V3 } from './kit';
 
 const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
@@ -26,11 +28,14 @@ MATS[EYE] = { r: R(0xe8f2d4, 0xe8f2d4, 0xe8f2d4, 0xe8f2d4), flat: 0xe8f2d4, glow
 MATS[BLACK] = { r: rp(0x141418, 0.3, 0.2) }; // にじむ黒い水（照りを強く）
 MATS[NAIL] = { r: rp(0x2a2420, 0.2, 0.3) };
 
-export type BlPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
-export const BLOB_POSES: [BlPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
+export type BlPose = 'walk' | 'attack' | 'grab' | 'slam' | 'guard' | 'stagger' | 'down';
+export const BLOB_POSES: [BlPose, number][] = [['walk', 4], ['attack', 3], ['grab', 2], ['slam', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
 
-/** sx・sy・sz は塊の広がりの倍率（膨らむ・伸び上がる・崩れる）、lean は前への傾き、arm は腹の腕の伸び（0..1）、wob は這う時のうねり。 */
-interface Rig { sx: number; sy: number; sz: number; lean: number; arm: number; wob: number }
+/**
+ * sx・sy・sz は塊の広がりの倍率（膨らむ・伸び上がる・崩れる）、lean は前への傾き、arm は腹の腕の伸び（0..1。負は胸元へ引き寄せて振りかぶる）、
+ * wob は這う時のうねり、raise は包みの間から垂れた腕を上へ掲げる度合い（0..1）。
+ */
+interface Rig { sx: number; sy: number; sz: number; lean: number; arm: number; wob: number; raise?: number }
 
 function rigOf(pose: BlPose, f: number): Rig {
   switch (pose) {
@@ -39,6 +44,13 @@ function rigOf(pose: BlPose, f: number): Rig {
       if (f === 0) return { sx: 1.16, sy: 1.12, sz: 1.12, lean: 0.2, arm: 0.05, wob: 0 }; // 膨らむ（腕を伸ばす予兆）
       if (f === 1) return { sx: 1.02, sy: 1.04, sz: 0.96, lean: 1.2, arm: 1, wob: 1 }; // 腹の腕を伸ばす
       return { sx: 0.86, sy: 0.88, sz: 1.3, lean: -0.6, arm: 0.2, wob: 2 }; // 伸び上がる（のしかかる予兆）
+    case 'grab':
+      if (f === 0) return { sx: 1.1, sy: 1.07, sz: 1.06, lean: 0.15, arm: -0.5, wob: 0 }; // 膨らみはじめ、腹の腕を胸元へ引き寄せる
+      return { sx: 1.22, sy: 1.16, sz: 1.14, lean: -0.6, arm: -1, wob: 0 }; // 膨らみきって後ろへ反り、腕を高く振りかぶる
+    case 'slam':
+      if (f === 0) return { sx: 1.2, sy: 1.18, sz: 0.76, lean: 0.25, arm: 0, wob: 1, raise: 0 }; // 低く押し潰れて溜める
+      if (f === 1) return { sx: 0.86, sy: 0.88, sz: 1.34, lean: -0.55, arm: 0.1, wob: 2, raise: 0.7 }; // 高く伸び上がる
+      return { sx: 0.9, sy: 0.96, sz: 1.42, lean: 3.2, arm: 0.1, wob: 2, raise: 1 }; // 上が前へ傾いて覆いかぶさる
     case 'stagger':
       if (f === 0) return { sx: 1.28, sy: 1.26, sz: 0.62, lean: 0.6, arm: 0.3, wob: 3 }; // のしかかって崩れ、広がる
       return { sx: 1.05, sy: 1, sz: 0.92, lean: -0.8, arm: 0.1, wob: 1 };
@@ -121,8 +133,10 @@ function build(g: Rig, r: number, fallen: boolean): Model {
   for (const a of ARMS) {
     const s = surf(a.lat, a.lon, 0.95);
     const out = norm([s[0], s[1] - shift(s[2]), 0]);
-    const elbow = add(s, add(scale(out, 3.4), [0, 0, a.up * 1.6]));
-    const hand: V3 = add(elbow, add(scale(out, 2.2), [0, 0, a.up > 0.5 ? a.up * 1.8 : -Math.min(elbow[2] - 0.8, 3.6)]));
+    // 掲げる時（raise）は、垂れた腕も肘から上へ伸び、指を天へ広げる。
+    const up = a.up + (g.raise ?? 0) * (2.4 - a.up);
+    const elbow = add(s, add(scale(out, 3.4 - (g.raise ?? 0) * 1.2), [0, 0, up * 1.6]));
+    const hand: V3 = add(elbow, add(scale(out, 2.2 - (g.raise ?? 0) * 1.0), [0, 0, up > 0.5 ? up * 1.8 : -Math.min(elbow[2] - 0.8, 3.6)]));
     m.cap(Part.Extra, s, elbow, 0.6, SKIN);
     m.cap(Part.Extra, elbow, hand, 0.5, SKIN);
     for (const k of [-0.4, 0, 0.4]) m.cap(Part.Extra, hand, add(hand, [k, 0.6, -0.5]), 0.22, NAIL, true);
@@ -130,11 +144,13 @@ function build(g: Rig, r: number, fallen: boolean): Model {
   // 腹の腕：塊の正面の低い所から、一本の長い腕が伸びて掴む（伸びるほど前へ）。
   if (!fallen) {
     const base: V3 = [0, RY * 0.72 + shift(RZ * 0.3), RZ * 0.3];
-    const reach = 3 + g.arm * 14;
-    const mid: V3 = add(base, [0.6, reach * 0.55, -1.2 + g.arm * 1.5]);
-    const hand: V3 = add(base, [0, reach, Math.max(1.2, -2 + g.arm * 1.6)]);
-    m.cap(Part.Extra, base, mid, 1.0, SKIN);
-    m.cap(Part.Extra, mid, hand, 0.85, SKIN);
+    const reach = 3 + Math.max(0, g.arm) * 14, coil = Math.max(0, -g.arm);
+    // 振りかぶる時（arm が負）は、肘を前へ張り出して、手を塊の前の高い所へ引き上げる。
+    // 塊の前の面に沿って腕を立て、手を塊の頂より高く掲げる（前の面に埋もれず、輪郭から突き出て見える）。
+    const mid: V3 = coil ? add(base, [1.8 * coil, 4.6, 7 * coil]) : add(base, [0.6, reach * 0.55, -1.2 + g.arm * 1.5]);
+    const hand: V3 = coil ? add(base, [2.4 * coil, 3.2, 3 + 14 * coil]) : add(base, [0, reach, Math.max(1.2, -2 + g.arm * 1.6)]);
+    m.cap(Part.Extra, base, mid, coil ? 1.3 : 1.0, SKIN);
+    m.cap(Part.Extra, mid, hand, coil ? 1.1 : 0.85, SKIN);
     m.ell(Part.Extra, hand, 1.1, 0.9, 0.7, SKIN);
     for (const k of [-1, -0.35, 0.35, 1]) m.cap(Part.Extra, add(hand, [k * 0.7, 0.6, 0]), add(hand, [k * 1.1, 1.8 + g.arm * 0.6, -0.3]), 0.26, SKIN, true); // 開いた指
   }
