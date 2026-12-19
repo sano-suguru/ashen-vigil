@@ -3735,16 +3735,26 @@ export class World {
         const r0 = clamp(Math.floor((by * CELL * 8 - reach) / PB), 0, PROP_ROWS - 1), r1 = clamp(Math.floor(((by + 1) * CELL * 8 + reach) / PB), 0, PROP_ROWS - 1);
         for (let r = r0; r <= r1; r++) near.fill(1, c0 + r * PROP_COLS, c1 + 1 + r * PROP_COLS);
       }
-    const cand: number[] = [];
-    for (let b = 0; b < near.length; b++) if (near[b]) for (let j = start[b]; j < start[b + 1]; j++) cand.push(items[j]);
-    cand.sort((a, b) => a - b);
-    for (const j of cand) {
-      const q = this.props[j];
-      const qr = (q.kind === 'cliff' ? CLIFF_CELL_REACH : q.r) + far;
-      if (q.x < x0 - qr || q.x > x1 + qr || q.y < y0 - qr || q.y > y1 + qr) continue;
-      if ((skip && skip.has(j)) || !this.propSolid(q)) continue;
-      const fq = q.kind === 'tree' ? null : footprint(`${q.kind}:${q.variant}`);
-      if (touches(q.x, q.y, (q.kind === 'cliff' ? CLIFF_CELL_REACH : Math.max(q.r, fq ? fq.reach : 0)) + CELL)) this.markProp(j, opened);
+    // 同じマスに物が重なる時は番号の若い順に塞ぐ。物の番号に対応するビットを立て、下位から順に読む。
+    // 木を一本切った時など、候補の少ない時は印のない範囲を32個ずつ飛ばせる。
+    const cand = new Uint32Array(Math.ceil(this.props.length / 32));
+    for (let b = 0; b < near.length; b++) if (near[b]) {
+      for (let i = start[b]; i < start[b + 1]; i++) {
+        const j = items[i];
+        cand[j >>> 5] |= 1 << (j & 31);
+      }
+    }
+    for (let i = 0; i < cand.length; i++) {
+      for (let bits = cand[i]; bits; bits &= bits - 1) {
+        // bits & -bits で一番下の 1 を取り出し、次へ進む時に bits &= bits - 1 でその 1 を消す。
+        const j = i * 32 + 31 - Math.clz32(bits & -bits);
+        const q = this.props[j];
+        const qr = (q.kind === 'cliff' ? CLIFF_CELL_REACH : q.r) + far;
+        if (q.x < x0 - qr || q.x > x1 + qr || q.y < y0 - qr || q.y > y1 + qr) continue;
+        if ((skip && skip.has(j)) || !this.propSolid(q)) continue;
+        const fq = q.kind === 'tree' ? null : footprint(`${q.kind}:${q.variant}`);
+        if (touches(q.x, q.y, (q.kind === 'cliff' ? CLIFF_CELL_REACH : Math.max(q.r, fq ? fq.reach : 0)) + CELL)) this.markProp(j, opened);
+      }
     }
     const altar = footprint('altar:0')!;
     for (const s of this.sites) if (touches(s.sourceX, s.sourceY, altar.reach + CELL)) this.blockAltar(s);
