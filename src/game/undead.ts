@@ -3388,7 +3388,7 @@ function chooseTarget(g: Game, u: Undead): void {
     if (d < bestD) { bestD = d; kind = 'npc'; id = n.id; }
   }
   for (const r of g.residents) {
-    if (Math.abs(r.x - u.x) > 150 || !preyOf(u, r) || !preyResident(g, GROUND, r)) continue;
+    if (Math.abs(r.x - u.x) >= bestD || Math.abs(r.y - u.y) >= bestD || !preyOf(u, r) || !preyResident(g, GROUND, r)) continue;
     const d = dist(u.x, u.y, r.x, r.y);
     if (d < bestD) { bestD = d; kind = 'resident'; id = r.id; }
   }

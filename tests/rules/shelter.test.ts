@@ -26,6 +26,30 @@ function homeless(g: Game, s: Settlement = g.home) {
 }
 
 describe('籠もる所のない夜', () => {
+  test('届く範囲の内側だけを見て、同じ距離なら先にいた敵を選ぶ', () => {
+    const g = newGame();
+    const { x, y } = standSpot(g, g.home.x, g.home.y, 80)!;
+    g.undead = [];
+    g.spawnUndead('zombie', x + 10, y, -1);
+    g.spawnUndead('zombie', x + 8, y + 8, -1);
+    expect(Residents.foeNear(g, x, y, 10)).toBeUndefined();
+    const first = g.spawnUndead('zombie', x, y + 5, -1);
+    g.spawnUndead('zombie', x - 5, y, -1);
+    expect(Residents.foeNear(g, x, y, 10)).toBe(first);
+  });
+
+  test('最後の敵がいなくなった時も逃げるのをやめる', () => {
+    const g = newGame();
+    const { r, at } = homeless(g);
+    g.spawnUndead('zombie', at.x + 45, at.y, -1);
+    run(g, 0.1);
+    expect(r.task?.kind).toBe('flee');
+    g.undead = [];
+    run(g, 0.1);
+    expect(r.task).toBeNull();
+    expect(r.moving).toBe(false);
+  });
+
   test('籠もる所がどこにもなく、そばに屍者がいれば、その場で立ち尽くさずに屍者から離れる', () => {
     const g = newGame();
     const { r, at } = homeless(g);
