@@ -145,10 +145,11 @@ async function partB(p) {
     const g = window.__av.game;
     g.home.stock.wood += 120; g.home.stock.stone += 60; g.home.stock.food += 40;
     let guard = 0;
+    let seed = 1; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648); // 撮り直しても同じになるよう、固定シードの乱数を使う
     while (g.clock.day < 5 && guard++ < 200000) {
       g.update(1 / 30, null);
       g.body.hp = g.body.maxHp; g.body.dead = false;
-      if (g.night) for (const u of g.undead) if (u.deadT <= 0 && Math.random() < 0.004) { u.hp = 0; u.deadT = 0.01; }
+      if (g.night) for (const u of g.undead) if (u.deadT <= 0 && rnd() < 0.004) { u.hp = 0; u.deadT = 0.01; }
       if (g.home.stock.wood < 30) g.home.stock.wood += 1;
       if (g.home.stock.stone < 20) g.home.stock.stone += 0.5;
     }
@@ -200,7 +201,8 @@ async function partB(p) {
     const kx = gate.x + ox * 70, ky = gate.y + oy * 70;
     g.body.x = kx; g.body.y = ky; g.body.offhand = 'torch'; g.body.hp = 64;
     g.undead.length = 0;
-    const mk = (kind, d, s) => g.undead.push({ id: g.id(), kind, x: kx - ox * d - oy * s, y: ky - oy * d + ox * s, heading: Math.PI, hp: 50, maxHp: 70, guard: kind === 'skeleton' ? 30 : 0, maxGuard: kind === 'skeleton' ? 64 : 0, staggerT: 0, attackT: 0, winding: false, cooldown: 0, targetKind: 'none', targetId: -1, anim: Math.random() * 3, moving: true, hurtT: 0, siteId: 0, burnT: 0, deadT: 0, stuckT: 0 });
+    let seed = 2; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648); // 撮り直しても同じになるよう、固定シードの乱数を使う
+    const mk = (kind, d, s) => g.undead.push({ id: g.id(), kind, x: kx - ox * d - oy * s, y: ky - oy * d + ox * s, heading: Math.PI, hp: 50, maxHp: 70, guard: kind === 'skeleton' ? 30 : 0, maxGuard: kind === 'skeleton' ? 64 : 0, staggerT: 0, attackT: 0, winding: false, cooldown: 0, targetKind: 'none', targetId: -1, anim: rnd() * 3, moving: true, hurtT: 0, siteId: 0, burnT: 0, deadT: 0, stuckT: 0 });
     mk('zombie', 24, 4); mk('zombie', 34, -22); mk('skeleton', 44, 20); mk('zombie', 62, -6); mk('zombie', 80, 26); mk('wraith', 20, -60);
     mk('bloated', 58, 44);
     mk('banner', 70, 30); // 旗持ちの骸骨（まわりの者の足元に赤い揺らめき）
@@ -244,7 +246,8 @@ async function partB(p) {
     g.body.x = pile.x - 4; g.body.y = pile.y + 8; g.body.offhand = 'shield'; g.body.hp = 80;
     g.body.carrying = { iron: 6 };
     for (let k = 0; k < 10; k++) g.update(1 / 30, null);
-    for (const u of g.undead) if (u.leash === s.id) { const a = Math.random() * 6.28; u.x = pile.x + 50 + Math.cos(a) * 20; u.y = pile.y - 20 + Math.sin(a) * 14; }
+    let seed = 3; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648); // 撮り直しても同じになるよう、固定シードの乱数を使う
+    for (const u of g.undead) if (u.leash === s.id) { const a = rnd() * 6.28; u.x = pile.x + 50 + Math.cos(a) * 20; u.y = pile.y - 20 + Math.sin(a) * 14; }
     window.__ex.startSalvage(g, i);
     g.body.channel.t = 1.8;
     r.cam.frame = 0.093; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = r.cam.aim(); r.cam.x = g.body.x + 20; r.cam.y = g.body.y - 10;
@@ -413,7 +416,8 @@ async function partB(p) {
   // 17. 住民手帳の「古い記録」のページ（いくつか場所を訪ねたことにする）
   await p.evaluate(() => {
     const g = window.__av.game;
-    for (const r of g.world.lore) if (!r.id.startsWith('after:') && Math.random() < 0.6) if (!g.loreSeen.includes(r.id)) g.loreSeen.push(r.id);
+    let seed = 4; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648); // 撮り直しても同じになるよう、固定シードの乱数を使う
+    for (const r of g.world.lore) if (!r.id.startsWith('after:') && rnd() < 0.6) if (!g.loreSeen.includes(r.id)) g.loreSeen.push(r.id);
   });
   await p.keyboard.press('Tab');
   await p.waitForTimeout(400);
@@ -561,7 +565,8 @@ async function partB(p) {
     while (!v.fallen && n++ < 30) life.resolveRaid(g, v, 500, 'large');
     for (const c of g.corpses.filter((o) => o.sid === v.id)) { window.__fu.rise(g, c); }
     g.undead = g.undead.filter((u) => u.rid == null);
-    for (const x of g.residents.filter((o) => o.restSid === v.id)) if (!g.remains.some((m) => m.rid === x.id)) window.__fu.addRemains(g, x.id, v.x + (Math.random() - 0.5) * 120, v.y + (Math.random() - 0.5) * 80);
+    let seed = 5; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648); // 撮り直しても同じになるよう、固定シードの乱数を使う
+    for (const x of g.residents.filter((o) => o.restSid === v.id)) if (!g.remains.some((m) => m.rid === x.id)) window.__fu.addRemains(g, x.id, v.x + (rnd() - 0.5) * 120, v.y + (rnd() - 0.5) * 80);
     g.body.x = v.x + 20; g.body.y = v.y + 70;
     for (let i = 0; i < 4; i++) { g.detailT = 0; g.update(1 / 30, null); }
     g.undead = g.undead.filter((u) => u.leash == null || Math.hypot(u.x - v.x, u.y - v.y) > 400);
