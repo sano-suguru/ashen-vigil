@@ -872,7 +872,7 @@ export function lordName(g: Game, s: Site): string {
   if (riderSite(g) === s) {
     const t = g.world.history.towns.find((o) => o.id === s.town);
     // 大火が人の仕業だったことは、一度倒して分かる（設計書 §51）。それまでは燃える姿だけで呼ぶ。
-    const st = g.siteState[s.id], known = (st?.lordDownDay ?? 0) > 0 || !!st?.remains || !!st?.everPurified; // 日は 1 から数える（0 はまだ倒していない）
+    const known = !!g.siteState[s.id]?.lordKnown;
     const name = known ? '火を放った騎手' : '燃える騎手';
     return t ? `${townLabel(t)}${known ? 'に' : 'の'}${name}` : name;
   }
@@ -1018,13 +1018,20 @@ function updateSites(g: Game): void {
     }
     // 火を放った騎手は、近づく者がいると焼けた町の通りを巡りはじめ、蹄の音が聞こえる（気づける印。設計書 §51）。起きるのは騎手が見つけた時。
     if (rider) {
-      if (dSite < s.r + RIDER.hear && st.lordDownDay !== day && !lordOf(g, s.id)) {
-        const path = riderPatrol(g, s), p0 = path[0] ?? g.world.sourceFront(s);
-        const lord = spawnAt(g, 'sourcelord', p0.x, p0.y, s.id, sitePower(g, s)) ?? spawnAt(g, 'sourcelord', s.sourceX, s.sourceY, s.id, sitePower(g, s));
+      // 現れるのは、主人公か、共に挑む騎士が来た時だけ（巡回の騎士だけでは起きない。ほかの主と同じ）。
+      const hear = (x: number, y: number) => dist(x, y, s.x, s.y) < s.r + RIDER.hear;
+      const come = (!k.dead && hear(k.x, k.y)) || !!duels?.some((n) => n.duel === s.id && hear(n.x, n.y));
+      if (come && st.lordDownDay !== day && !lordOf(g, s.id)) {
+        // 道のりのどこかに立てなければ、穢れの元の前、穢れの元の順に試す（通りの先が塞がれていても現れる）。
+        const path = riderPatrol(g, s), pw = sitePower(g, s);
+        let lord: Undead | null = null, at = 0;
+        for (; at < path.length && !lord; at++) lord = spawnAt(g, 'sourcelord', path[at].x, path[at].y, s.id, pw);
+        const f = g.world.sourceFront(s);
+        lord ??= spawnAt(g, 'sourcelord', f.x, f.y, s.id, pw) ?? spawnAt(g, 'sourcelord', s.sourceX, s.sourceY, s.id, pw);
         if (lord) {
           lord.form = 'rider';
           lord.maxHp = lord.hp = Math.round(lord.maxHp * RIDER.hp);
-          lord.patrol = path.length > 1 ? 1 : 0;
+          lord.patrol = path.length ? at % path.length : 0;
         }
       }
       continue;

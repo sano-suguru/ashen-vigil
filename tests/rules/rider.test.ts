@@ -6,7 +6,8 @@ import type { Site, Undead } from '../../src/game/types';
 import * as Ex from '../../src/game/expedition';
 import { RIDER } from '../../src/game/undead';
 import * as Brawl from '../../src/game/brawl';
-import { newGame, run, teleport, toDay, idle, guardsOf } from '../helpers/game';
+import { newGame, run, teleport, toDay, idle, guardsOf, knightOf, fencedOf } from '../helpers/game';
+import * as M from '../../src/game/miasma';
 
 /** 騎手の町の縁へ行き、巡りはじめた騎手を返す。 */
 function approach(g: Game): { s: Site; u: Undead } {
@@ -33,7 +34,7 @@ describe('火を放った騎手', () => {
     expect(s.source?.cause).toBe('fire');
     expect(Ex.riderSite(newGame())?.id).toBe(s.id);
     expect(Ex.lordName(g, s)).toMatch(/の燃える騎手$/);
-    g.siteState[s.id].lordDownDay = g.clock.day;
+    M.lordFell(g, s, { x: s.sourceX, y: s.sourceY + 30, rot: 0 }, '騎士');
     expect(Ex.lordName(g, s)).toMatch(/に火を放った騎手$/);
   });
 
@@ -212,6 +213,39 @@ describe('火を放った騎手', () => {
     run(g, 4, { input: () => idle(g) });
     expect(u.patrol).toBeDefined();
     expect(u.hp).toBeGreaterThan(u.maxHp * 0.6);
+  });
+
+  test('一度倒した騎手は、骸を送らずに穢れが戻って起き直しても「火を放った騎手」と呼ばれる', () => {
+    const g = newGame();
+    const s = Ex.riderSite(g)!;
+    M.lordFell(g, s, { x: s.sourceX, y: s.sourceY + 30, rot: 0 }, '騎士');
+    M.raiseAltar(g, s);
+    expect(Ex.lordName(g, s)).toMatch(/に火を放った騎手$/);
+  });
+
+  test('主人公がいなければ、巡回の NPC の騎士が通っても騎手は現れない', () => {
+    const g = newGame();
+    toDay(g);
+    const s = Ex.riderSite(g)!;
+    const n = knightOf(g, fencedOf(g))!;
+    teleport(g, g.home.x, g.home.y);
+    n.x = s.x; n.y = s.y + s.r + 60; n.patrol = s.id; n.patrolDay = g.clock.day;
+    run(g, 0.3, { input: () => idle(g), each: () => { n.x = s.x; n.y = s.y + s.r + 60; } });
+    expect(Ex.lordOf(g, s.id)).toBeUndefined();
+  });
+
+  test('一フレームが長くても、突進は柵をすり抜けない', () => {
+    const g = newGame();
+    const { u } = approach(g);
+    face(g, u, 200);
+    // 突進の先に、一マスの壁を斜めに置く。
+    u.dashX = Math.SQRT1_2; u.dashY = Math.SQRT1_2; u.dashT = 1; u.patrol = undefined; u.rearT = 0;
+    const wx = u.x + 30, wy = u.y + 30, c = g.world.cellOf(wx, wy), was = g.world.nav[c];
+    g.world.nav[c] = 1;
+    let passed = false;
+    for (let i = 0; i < 20 && (u.dashT ?? 0) > 0; i++) { g.update(0.05, idle(g)); if ((u.x - wx) * u.dashX! + (u.y - wy) * u.dashY! > 6) passed = true; }
+    g.world.nav[c] = was;
+    expect(passed).toBe(false);
   });
 
   test('ほかの大火の町の跡を浄めても、騎手の場所は移らない', () => {

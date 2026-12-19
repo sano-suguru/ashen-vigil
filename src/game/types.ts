@@ -811,6 +811,8 @@ export interface SiteState {
   everPurified?: boolean;
   /** 飢えの獣が食べた骸の数（食べるほど強い。逃げ帰っても戻らない。設計書 §51）。 */
   fed?: number;
+  /** 主を一度でも倒した（火を放った騎手の正体が知られている。設計書 §51）。穢れが戻っても消えない。 */
+  lordKnown?: boolean;
 }
 
 /** 倒れた主の骸（§51）。 */

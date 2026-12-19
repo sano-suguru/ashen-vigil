@@ -2321,15 +2321,19 @@ function riderBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
     u.anim += dt * 2;
     const dx = u.dashX ?? 0, dy = u.dashY ?? 0, step = RIDER.dashSpeed * dt;
     if (!u.struck && riderStrike(g, u)) { u.struck = true; g.play('claw', u.x, u.y, 1.2); }
-    const nx = u.x + dx * (step + 4), ny = u.y + dy * (step + 4);
-    if (g.world.nav[g.world.cellOf(nx, ny)] !== N_FREE) {
-      u.dashT = 0;
-      u.staggerT = RIDER.wall;
-      g.play('wall_hit', u.x, u.y, 1.1);
-      g.addFx({ kind: 'dust', x: nx, y: ny, z: 8, life: 0.8 });
-      return;
+    // マスの幅より細かく刻んで先を調べる（一フレームが長い時に、一マスの柵や壁の角を飛び越さない）。
+    let moved = 0;
+    for (; moved < step; moved += 3) {
+      const a = Math.min(3, step - moved), nx = u.x + dx * (a + 4), ny = u.y + dy * (a + 4);
+      if (g.world.nav[g.world.cellOf(nx, ny)] !== N_FREE) {
+        u.dashT = 0;
+        u.staggerT = RIDER.wall;
+        g.play('wall_hit', u.x, u.y, 1.1);
+        g.addFx({ kind: 'dust', x: nx, y: ny, z: 8, life: 0.8 });
+        return;
+      }
+      u.x += dx * a; u.y += dy * a;
     }
-    u.x += dx * step; u.y += dy * step;
     u.trailD = (u.trailD ?? 0) + step;
     if (u.trailD >= RIDER.flameEvery) { u.trailD = 0; dropFlame(g, u.x - dx * 8, u.y - dy * 8); }
     if (u.dashT! <= 0) { u.dashT = 0; u.restT = RIDER.rest; u.cooldown = 0; }
