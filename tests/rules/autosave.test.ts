@@ -120,6 +120,12 @@ test('書き込みが確定してから番号を残し、待っている間の�
     expect(localStorage.getItem(AUTOSAVE_KEY)).toBeNull();
     expect(loadSave().save?.clock.t).toBe(g.clock.t);
 
+    // 別のタブで新しい定期保存が確定した時は、遅れて届いた古い応答を無視する。
+    queue();
+    localStorage.setItem(AUTOSAVE_KEY, '4');
+    worker.onmessage!({ data: 3 });
+    expect(localStorage.getItem(AUTOSAVE_KEY)).toBe('4');
+
     // 応答がない場合も、作成時点の記録を即時保存と同じ方法で残す。
     g.clock.t++;
     queue();
@@ -168,4 +174,23 @@ test('定期保存がない時はデータベースを開かず、開けない�
   expect(await readAutosave()).toBeUndefined();
   expect(open).toHaveBeenCalledOnce();
   expect(localStorage.getItem(SAVE_KEY)).toBe('以前の記録');
+});
+
+test('読み込み中に別のタブが定期保存を更新したら新しい番号を読み直す', async () => {
+  const get = vi.fn((key: number) => ({ result: '記録' + key }));
+  vi.stubGlobal('indexedDB', {
+    open() {
+      const tx = { objectStore: () => ({ get }), oncomplete: () => {} };
+      const request = { result: { transaction: () => tx, close() {} }, onsuccess: () => {} };
+      queueMicrotask(() => {
+        request.onsuccess();
+        localStorage.setItem(AUTOSAVE_KEY, '2');
+        tx.oncomplete();
+      });
+      return request;
+    },
+  });
+  localStorage.setItem(AUTOSAVE_KEY, '1');
+  expect(await readAutosave()).toBe('記録2');
+  expect(get.mock.calls).toEqual([[1], [2]]);
 });

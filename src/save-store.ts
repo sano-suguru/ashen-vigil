@@ -55,10 +55,15 @@ export function writeAutosave(snapshot: string, active: number): Promise<IDBVali
 /** 番号がなければ即時保存の方が新しい。読み込み中に即時保存された場合もそちらを使う。 */
 export async function readAutosave(): Promise<string | undefined> {
   try {
-    const key = localStorage.getItem(AUTOSAVE_KEY);
-    if (!key) return;
-    const data = await transaction('readonly', store => store.get(Number(key)));
-    if (typeof data === 'string' && key === localStorage.getItem(AUTOSAVE_KEY)) return data;
+    let key = localStorage.getItem(AUTOSAVE_KEY);
+    // 読み込み中に別タブが番号を更新したら一度だけ読み直す。番号が消えたら即時保存を使う。
+    for (let attempt = 0; key && attempt < 2; attempt++) {
+      const id = Number(key);
+      const data = await transaction('readonly', store => store.get(id));
+      const latest = localStorage.getItem(AUTOSAVE_KEY);
+      if (key === latest) return typeof data === 'string' ? data : undefined;
+      key = latest;
+    }
   } catch { /* 即時保存から再開 */ }
   return;
 }
