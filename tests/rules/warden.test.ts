@@ -5,7 +5,7 @@ import type { Game } from '../../src/game/game';
 import type { Site, Undead } from '../../src/game/types';
 import * as Ex from '../../src/game/expedition';
 import { WARDEN, guardsFrom } from '../../src/game/undead';
-import { newGame, run, teleport, toDay, idle, guardsOf } from '../helpers/game';
+import { newGame, run, teleport, toDay, idle, guardsOf, knightOf, fencedOf } from '../helpers/game';
 
 /** 守りの町の縁の外へ行き、現れた長と列を返す。 */
 function approach(g: Game): { s: Site; u: Undead; line: Undead[] } {
@@ -126,10 +126,13 @@ describe('守りを率いた者', () => {
     u.hp -= 30;
     g.body.x = s.x; g.body.y = s.y + s.r + 400; // 町の外へ去った
     run(g, 6, { input: () => idle(g) });
-    const sounds: string[] = [];
-    run(g, 1, { input: () => idle(g), each: () => { for (const e of g.sfx) sounds.push(e.name); } });
+    // 起き直すたびに、長の名が頭上へ出る（叫びと画面の揺れと共に）。
+    const name = Ex.lordName(g, s);
+    let named = 0;
+    run(g, 1, { input: () => idle(g), each: () => { named += g.fx.filter((f) => f.kind === 'text' && f.text === name && f.t === 0).length; } });
     expect(u.standing).toBe(true);
-    expect(sounds.filter((n) => n === 'wraith_shriek').length).toBe(0);
+    expect(named).toBe(0);
+    expect(u.hp).toBe(u.maxHp);
   });
 
   test('列の数は、場所の穢れが濃いほど多い', () => {
@@ -140,6 +143,33 @@ describe('守りを率いた者', () => {
     };
     expect(count(40)).toBe(WARDEN.min);
     expect(count(100)).toBe(WARDEN.max);
+  });
+
+  test('列の骸骨兵は、動く間は列の向きを向き、横にいる主人公の方へ毎フレーム向き直らない', () => {
+    const g = newGame();
+    const { u, line } = approach(g);
+    wake(g, u, 90);
+    u.heading = Math.PI / 2; u.order = 'hold'; u.orderT = 9;
+    g.body.x = u.x + 90; g.body.y = u.y; // 長の真横
+    run(g, 0.2, { input: () => idle(g), each: () => { u.order = 'hold'; u.orderT = 9; } });
+    const far = line.filter((o) => Math.hypot(o.x - g.body.x, o.y - g.body.y) > 30);
+    expect(far.length).toBeGreaterThan(0);
+    for (const o of far) expect(Math.abs(Math.atan2(Math.sin(o.heading - u.heading), Math.cos(o.heading - u.heading)))).toBeLessThan(0.5);
+  });
+
+  test('立ち尽くす間に、巡回の騎士が列を打つと、長が起き、列の骸骨兵も打ち返す', () => {
+    const g = newGame();
+    const { s, u, line } = approach(g);
+    g.body.x = s.x; g.body.y = s.y + s.r + 400; // 主人公は町の外
+    run(g, 0.2, { input: () => idle(g) });
+    const n = knightOf(g, fencedOf(g))!;
+    const o = line[0];
+    n.x = o.x + Math.cos(o.heading) * 14; n.y = o.y + Math.sin(o.heading) * 14;
+    o.hp -= 10;
+    const hp = n.hp;
+    run(g, 2.5, { input: () => idle(g), each: () => { n.x = o.x + Math.cos(o.heading) * 14; n.y = o.y + Math.sin(o.heading) * 14; n.hp = Math.max(n.hp, 1); } });
+    expect(u.standing).toBe(false);
+    expect(n.hp).toBeLessThan(hp);
   });
 
   test('長を討つと、列は崩れる', () => {

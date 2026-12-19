@@ -2434,6 +2434,17 @@ function rankSpot(lord: Undead, slot: number, n: number, prey: { x: number; y: n
   return { x: cx - Math.sin(a) * off, y: cy + Math.cos(a) * off, face: a };
 }
 
+/** 長と列の体力の合計。 */
+function wardenHp(g: Game, u: Undead): number {
+  let h = u.hp;
+  for (const o of g.undead) if (o.rank?.lord === u.id && o.deadT <= 0) h += o.hp;
+  return h;
+}
+/** 立ち尽くす間に、長か列が打たれたか（前のフレームの体力の合計より減った。列の者が倒れても減る）。 */
+function wardenHurt(g: Game, u: Undead): boolean {
+  return u.patrolHp != null && wardenHp(g, u) < u.patrolHp - 0.01;
+}
+
 /** 長が起きる：叫んで名乗り、列を組む（一度だけ）。 */
 function wardenWake(g: Game, u: Undead, t?: { kind: 'body' | 'npc'; id: number }): void {
   if (t) { u.targetKind = t.kind; u.targetId = t.id; } // 起こした者を狙う（狙いのないまま起きると、すぐ立ち尽くしに戻る）
@@ -2464,17 +2475,25 @@ function wardenBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean
     const hero = preyBody(g, GROUND) && (near(k.x, k.y) || ((u.hp < u.maxHp || g.undead.some((o) => o.rank?.lord === u.id && o.hp < o.maxHp)) && dist(k.x, k.y, u.x, u.y) < WARDEN.wake * 2.5));
     if (hero) wardenWake(g, u, { kind: 'body', id: 0 });
     else if (n) wardenWake(g, u, { kind: 'npc', id: n.id });
-    else {
+    else if (wardenHurt(g, u)) {
+      // 立ち尽くす間に長か列が打たれた（巡回の騎士・住民など、起こす間の外から来た者にも）：町の中のいちばん近い者を狙って起きる。
+      const home = homeOf(g, u), inTown = (x: number, y: number) => !home || dist(x, y, home.hx, home.hy) < home.R;
+      const nn = g.npcs.filter((o) => !o.dead && preyNpc(GROUND, o) && inTown(o.x, o.y)).sort((a, b) => dist(a.x, a.y, u.x, u.y) - dist(b.x, b.y, u.x, u.y))[0];
+      if (preyBody(g, GROUND) && inTown(k.x, k.y) && (!nn || dist(k.x, k.y, u.x, u.y) <= dist(nn.x, nn.y, u.x, u.y))) wardenWake(g, u, { kind: 'body', id: 0 });
+      else if (nn) wardenWake(g, u, { kind: 'npc', id: nn.id });
+      else wardenWake(g, u);
+    } else {
       // 立ち尽くす間に、長と列の傷は癒える（打った者が去った後に、傷だけで起き直さない）。
       u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.15 * dt);
       for (const o of g.undead) if (o.rank?.lord === u.id && o.hp < o.maxHp) o.hp = Math.min(o.maxHp, o.hp + o.maxHp * 0.15 * dt);
       if (u.post) turn(Math.cos(u.post.a), Math.sin(u.post.a));
+      u.patrolHp = wardenHp(g, u); // 癒えた分も含めて、次に打たれたかを測る元にする
       return true;
     }
   }
   // 獲物がいなければ、持ち場へ戻って列を組み直し、また立ち尽くす（戻ると傷が癒える）。
   if (guardBehaviour(g, u, dt, speed)) {
-    if (u.post && dist(u.x, u.y, u.post.x, u.post.y) < 20) { u.standing = true; u.shoutT = 0; }
+    if (u.post && dist(u.x, u.y, u.post.x, u.post.y) < 20) { u.standing = true; u.shoutT = 0; u.patrolHp = wardenHp(g, u); }
     return true;
   }
   const t = famishedPrey(g, u);
@@ -2520,13 +2539,19 @@ function rankBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
   if (!lord) { kill(g, u, false); return true; }
   const t = lord.standing ? null : famishedPrey(g, lord);
   const spot = rankSpot(lord, u.rank!.slot, u.rank!.n, t);
-  // 届く獲物は斬る（列のまま。持ち場を離れて追わない）。囲む号令の間は、輪の持ち場に着いてから斬る（手前で斬り合うと回り込まない）。
+  // 届く獲物は斬る（列のまま。持ち場を離れて追わない）。長の狙いを先に、届かなければ自分を打ちに来た者を。
+  // 囲む号令の間は、輪の持ち場に着いてから長の狙いを斬る（手前で斬り合うと回り込まない）。
   const atSpot = dist(u.x, u.y, spot.x, spot.y) < 8;
-  if (t && (lord.order !== 'surround' || atSpot) && dist(u.x, u.y, t.x, t.y) < USTATS.skeleton.range && reaches(g, u, t.x, t.y)) {
+  const reach = (p: { x: number; y: number } | null) => !!p && dist(u.x, u.y, p.x, p.y) < USTATS.skeleton.range && reaches(g, u, p.x, p.y);
+  const same = u.targetKind === lord.targetKind && (u.targetKind === 'body' || u.targetId === lord.targetId);
+  const own = same ? null : famishedPrey(g, u); // 長の狙いと同じ者は、長の号令に従って打つ
+  const hitLord = t && (lord.order !== 'surround' || atSpot) && reach(t);
+  if (hitLord || reach(own)) {
     // 列のまま、ここで振る（ふつうの番人の処理に任せると、持ち場の測り方が長と違い、狙いを捨てて町の真ん中へ戻る）。
-    u.targetKind = lord.targetKind; u.targetId = lord.targetId;
+    const p = hitLord ? t! : own!;
+    if (hitLord) { u.targetKind = lord.targetKind; u.targetId = lord.targetId; }
     u.moving = false;
-    faceTo(u, t.x - u.x, t.y - u.y);
+    faceTo(u, p.x - u.x, p.y - u.y);
     if (u.cooldown <= 0) { u.winding = true; u.attackT = 0; }
     return true;
   }
@@ -2535,7 +2560,8 @@ function rankBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
     const sp = speed * (lord.order === 'hold' ? 1.15 : 1.6) * dt, step = Math.min(sp, d); // 号令の間は駆ける
     u.moving = moveUndead(g, u, ((spot.x - u.x) / d) * step, ((spot.y - u.y) / d) * step);
   } else u.moving = false;
-  faceTo(u, t ? t.x - u.x : Math.cos(spot.face), t ? t.y - u.y : Math.sin(spot.face));
+  // 動く間は列の向きを向く（獲物の方へ毎フレーム向き直らない。列の横や裏へ回れば、盾のない側を打てる）。
+  faceTo(u, Math.cos(spot.face), Math.sin(spot.face));
   return true;
 }
 

@@ -5070,7 +5070,7 @@ export class Renderer {
       const text = rr ? Funeral.risenName(this.game, rr.id)! : `屍騎士${mk?.name ?? ''}`;
       this.deferred.push(() => this.labelAt(u.x, u.y, top + 6, text, '#b8c890'));
     }
-    if (!dead && seen && u.boss && u.maxGuard > 0 && u.guard < u.maxGuard) {
+    if (!dead && seen && (u.boss || u.form === 'warden') && u.maxGuard > 0 && u.guard < u.maxGuard) { // 守りの長は掲げた扉の構え
       const s = this.cam.toScreen(u.x, u.y, top + 3);
       this.bar(s.x, s.y, 22 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040');
     }
