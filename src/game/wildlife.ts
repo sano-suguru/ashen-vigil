@@ -111,28 +111,51 @@ export function downAnimal(g: Game, a: Animal): void {
 /** 獣が敵から逃げ始める距離と、まとめて近さを調べる敵の数。 */
 const FLEE_RANGE = 100, GROUP = 32;
 
+// 今回の更新の間だけ使う座標。前の歩や別の世界の値を読まないよう、毎回先頭から詰めて数を取り直す。
+let ux = new Float64Array(0), uy = new Float64Array(0), boxes = new Float64Array(0);
+
+function collectThreats(g: Game): number {
+  // 立っているアンデッドの位置（順番はそのまま。逃げる向きの足し合わせの順を変えないため）。
+  if (ux.length < g.undead.length) {
+    const size = Math.max(ux.length * 2, g.undead.length, GROUP);
+    ux = new Float64Array(size);
+    uy = new Float64Array(size);
+    boxes = new Float64Array(Math.ceil(size / GROUP) * 4);
+  }
+  let count = 0;
+  for (let i = 0; i < g.undead.length; i++) {
+    const u = g.undead[i];
+    if (u.deadT <= 0) {
+      ux[count] = u.x;
+      uy[count] = u.y;
+      count++;
+    }
+  }
+  // 配列順にまとめ、各組を囲む長方形の左・右・上・下を順に記す。遠い組は獣ごとにまとめて飛ばせる。
+  if (count >= GROUP) {
+    for (let i = 0, b = 0; i < count; i += GROUP, b += 4) {
+      let x0 = ux[i], x1 = x0, y0 = uy[i], y1 = y0;
+      const end = Math.min(i + GROUP, count);
+      for (let j = i + 1; j < end; j++) {
+        x0 = Math.min(x0, ux[j]); x1 = Math.max(x1, ux[j]);
+        y0 = Math.min(y0, uy[j]); y1 = Math.max(y1, uy[j]);
+      }
+      boxes[b] = x0; boxes[b + 1] = x1; boxes[b + 2] = y0; boxes[b + 3] = y1;
+    }
+  }
+  return count;
+}
+
 export function update(g: Game, dt: number): void {
   const k = g.body, f = detailFocus(g), fx = f.x, fy = f.y;
   // 狩人が追っている獲物は、遠くへ逃げても止めない（追われて FAR を越え、止まったまま射たれないように）。
   const hunted: number[] = [];
   // 肉を運んでいる間（phase 2）の的は倉なので、数えない。
-  for (const r of g.residents) if (r.alive && r.task?.kind === 'hunt' && r.task.phase < 2) hunted.push(r.task.targetId);
-  // 立っているアンデッドの位置（順番はそのまま。逃げる向きの足し合わせの順を変えないため）。
-  const ux: number[] = [], uy: number[] = [];
-  for (const u of g.undead) if (u.deadT <= 0) { ux.push(u.x); uy.push(u.y); }
-  // 配列順にまとめ、各組を囲む長方形の左・右・上・下を順に記す。遠い組は獣ごとにまとめて飛ばせる。
-  const boxes: number[] | null = ux.length >= GROUP ? [] : null;
-  if (boxes) {
-    for (let i = 0; i < ux.length; i += GROUP) {
-      let x0 = ux[i], x1 = x0, y0 = uy[i], y1 = y0;
-      const end = Math.min(i + GROUP, ux.length);
-      for (let j = i + 1; j < end; j++) {
-        x0 = Math.min(x0, ux[j]); x1 = Math.max(x1, ux[j]);
-        y0 = Math.min(y0, uy[j]); y1 = Math.max(y1, uy[j]);
-      }
-      boxes.push(x0, x1, y0, y1);
-    }
+  for (let i = 0; i < g.residents.length; i++) {
+    const r = g.residents[i];
+    if (r.alive && r.task?.kind === 'hunt' && r.task.phase < 2) hunted.push(r.task.targetId);
   }
+  const count = collectThreats(g);
   // 落ちていない集落の中心と半径。獣を動かす範囲にかかる輪の番号も、同じ順に拾う。
   const sx: number[] = [], sy: number[] = [], sr: number[] = [], nearby: number[] = [];
   for (const s of g.settlements) if (!s.fallen) {
@@ -190,10 +213,10 @@ export function update(g: Game, dt: number): void {
         if (d < r) { threatX += (a.x - x) / (d || 1); threatY += (a.y - y) / (d || 1); threat = true; }
       }
     }
-    for (let from = 0, j = 0; from < ux.length; from += GROUP, j += 4) {
-      if (boxes && (boxes[j] - a.x >= FLEE_RANGE || a.x - boxes[j + 1] >= FLEE_RANGE
+    for (let from = 0, j = 0; from < count; from += GROUP, j += 4) {
+      if (count >= GROUP && (boxes[j] - a.x >= FLEE_RANGE || a.x - boxes[j + 1] >= FLEE_RANGE
         || boxes[j + 2] - a.y >= FLEE_RANGE || a.y - boxes[j + 3] >= FLEE_RANGE)) continue;
-      const end = Math.min(from + GROUP, ux.length);
+      const end = Math.min(from + GROUP, count);
       for (let i = from; i < end; i++) {
         const x = ux[i], y = uy[i];
         if (Math.abs(x - a.x) >= FLEE_RANGE || Math.abs(a.y - y) >= FLEE_RANGE) continue;

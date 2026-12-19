@@ -2945,9 +2945,15 @@ function rallyable(u: Undead): boolean {
 export function updateRally(g: Game): void {
   const banners = g.undead.filter((u) => u.kind === 'banner' && u.deadT <= 0 && u.burnT <= 0 && u.hp > 0);
   for (const u of g.undead) {
-    if (!banners.length) { u.rally = false; continue; }
-    u.rally = u.deadT <= 0 && u.burnT <= 0 && rallyable(u) && banners.some((b) => b !== u && Math.abs(b.x - u.x) < RALLY.r && dist(b.x, b.y, u.x, u.y) < RALLY.r);
+    u.rally = banners.length > 0 && u.deadT <= 0 && u.burnT <= 0 && rallyable(u) && nearBanner(u, banners);
   }
+}
+
+function nearBanner(u: Undead, banners: Undead[]): boolean {
+  for (const b of banners) {
+    if (b !== u && Math.abs(b.x - u.x) < RALLY.r && dist(b.x, b.y, u.x, u.y) < RALLY.r) return true;
+  }
+  return false;
 }
 
 /** 旗持ちの骸骨の歩き方：主人公が近ければ下がる。仲間より集落に近ければ、仲間が追い越すまで待つ。動いた（止まった）なら true。 */
@@ -2976,6 +2982,12 @@ function bannerHold(g: Game, u: Undead, dt: number, speed: number): boolean {
     return true;
   }
   return false;
+}
+
+// 枝絡みの時だけ探索する。更新ループの全員分、コールバック用に u を保持しないようにする。
+function preyNearLurker(g: Game, u: Undead): boolean {
+  return (preyBody(g, NEAR) && dist(u.x, u.y, g.body.x, g.body.y) < 70)
+    || g.residents.some((r) => Math.abs(r.x - u.x) < 70 && preyResident(g, NEAR, r) && dist(r.x, r.y, u.x, u.y) < 70);
 }
 
 export function update(g: Game, dt: number): void {
@@ -3058,8 +3070,7 @@ export function update(g: Game, dt: number): void {
     if ((u.kind === 'skeleton' || u.kind === 'deadknight' || u.boss) && u.maxGuard > 0 && u.guard < u.maxGuard) u.guard = Math.min(u.maxGuard, u.guard + dt * 6);
     // 枝絡み：誰かが近づくまで木の間に潜む。
     if (u.lurk) {
-      const near = (preyBody(g, NEAR) && dist(u.x, u.y, k.x, k.y) < 70) || g.residents.some((r) => Math.abs(r.x - u.x) < 70 && preyResident(g, NEAR, r) && dist(r.x, r.y, u.x, u.y) < 70);
-      if (!near) { u.moving = false; continue; }
+      if (!preyNearLurker(g, u)) { u.moving = false; continue; }
       u.lurk = false;
       // 木の間から飛び出す：土埃とうめき声で見せる（文字では書かない）。
       g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 8, life: 0.6 });
@@ -3231,8 +3242,8 @@ export function update(g: Game, dt: number): void {
   if (DEV) entries?.();
   for (const u of g.undead) if (u.segs && u.deadT <= 0) follow(u);
   updateCamp(g);
-  // 倒れた死体を片付ける。
-  g.undead = g.undead.filter((u) => u.deadT < 2.5);
+  // 倒れた者を片付ける歩だけ一覧を作り直す。
+  if (!g.undead.every((u) => u.deadT < 2.5)) g.undead = g.undead.filter((u) => u.deadT < 2.5);
 }
 
 /** 行方知れずの騎士の最期の野営地：夜、主人公が近づくと屍騎士が起き上がる（設計書 §19）。 */
@@ -3403,7 +3414,9 @@ function chooseTarget(g: Game, u: Undead): void {
     const d = dist(u.x, u.y, n.x, n.y);
     if (d < bestD) { bestD = d; kind = 'npc'; id = n.id; }
   }
-  for (const r of g.residents) {
+  const residents = g.residents;
+  for (let i = 0; i < residents.length; i++) {
+    const r = residents[i];
     if (Math.abs(r.x - u.x) >= bestD || Math.abs(r.y - u.y) >= bestD || !preyOf(u, r) || !preyResident(g, GROUND, r)) continue;
     const d = dist(u.x, u.y, r.x, r.y);
     if (d < bestD) { bestD = d; kind = 'resident'; id = r.id; }

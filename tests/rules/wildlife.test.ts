@@ -48,6 +48,27 @@ describe('獣', () => {
     }
   });
 
+  test('群れが減った次の歩では、前の歩の末尾の敵から逃げない', () => {
+    const g = newGame();
+    const { x, y } = openGround(g);
+    g.body.x = x + 200; g.body.y = y;
+    const a: Animal = { id: g.id(), kind: 'deer', x, y, heading: 0, hp: 40, vx: 0, vy: 0, state: 'idle', t: 10, anim: 0, homeX: x, homeY: y };
+    g.animals = [a];
+    g.undead = [];
+    for (let i = 0; i < 32; i++) g.spawnUndead('zombie', x + 200, y, -1);
+    const last = g.spawnUndead('zombie', x + 20, y, -1);
+    Wildlife.update(g, STEP);
+    expect(a.state).toBe('run');
+    last.deadT = 1;
+    a.state = 'idle'; a.t = 10;
+    Wildlife.update(g, STEP);
+    expect(a.state).toBe('idle');
+    g.undead.length = 1;
+    g.undead[0].x = x - 20;
+    Wildlife.update(g, STEP);
+    expect(a.vx).toBeGreaterThan(0);
+  });
+
   test('遠い群れの後ろにいる敵からも逃げる。距離100の敵と倒れた敵は数えない', () => {
     const g = newGame();
     const { x, y } = openGround(g);
