@@ -71,7 +71,9 @@ function horde(g: Game, time: number): CameraSpec {
 /** 梯子の登り口か石段の下端で、登り切った後に足場がある所を選ぶ。 */
 function archer(g: Game, scene: Scene, state: StageState): CameraSpec {
   const distance = (s: Settlement) => Math.hypot(s.x - g.home.x, s.y - g.home.y);
-  const towns = g.settlements.filter(s => !s.fallen && (scene.settlement == null || scene.settlement === s.id));
+  // buildings は先に state.sid の集落に適用済みなので、変えた建物が映るよう、その集落の中だけで探す。
+  const only = scene.settlement ?? (scene.buildings?.length ? state.sid : undefined);
+  const towns = g.settlements.filter(s => !s.fallen && (only == null || only === s.id));
   towns.sort((a, b) => distance(a) - distance(b));
   for (const tower of [true, false]) for (const s of towns) for (const b of g.bOf(s)) {
     if (tower ? b.type !== 'watchtower' : !Watch.hasStair(b)) continue;

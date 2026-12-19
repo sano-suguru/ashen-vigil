@@ -276,6 +276,24 @@ describe('撮影用シーン', () => {
     expect(chooser.game.lifeOver?.rid).toBe(old);
     expect(chooser.game.body.hp).toBe(0);
   });
+
+  test('季節や日付を指定しても、今の日付より前には戻さない', () => {
+    const g = newGame();
+    g.clock.day = g.cal.plan[0] + 3;
+    const before = g.clock.day;
+    new Timeline(g, { name: '春', duration: 1, season: 'spring', time: 'noon' });
+    expect(seasonOf(g.cal, g.clock.day)).toBe(0);
+    expect(g.clock.day).toBeGreaterThan(before);
+    expect(() => new Timeline(g, { name: '前の日', duration: 1, day: 1 })).toThrow(/日付/);
+  });
+
+  test('弓のシーンで建物を変えた時は、その集落の見張り台から射る', () => {
+    const g = newGame();
+    expect(() => new Timeline(g, { name: '弓', duration: 1, preset: 'archer', buildings: [{ build: 'house', op: 'complete' }] }))
+      .toThrow(/見張り台/);
+    const t = new Timeline(newGame(), { name: '弓', duration: 1, preset: 'archer', settlement: 1, buildings: [{ build: 'house', op: 'complete' }] });
+    expect(t.state.stage.sid).toBe(1);
+  });
 });
 
 describe('撮影時の配置と所属', () => {

@@ -163,11 +163,11 @@ describe('撮影中の戦い', () => {
     expect(log).toMatchObject([{ type: 'arrowHit', target: u.id, actor: g.heroRid, damage: 0 }]);
   });
 
-  test('夜の門の破壊と敵の柵内への侵入は別々のイベントとして記録される', () => {
+  test.each([true, false])('門の破壊と敵の柵内への侵入は別々のイベントとして記録される（夜 %s）', (night) => {
     const g = newGame(), s = fencedOf(g);
     noRaids(g);
     teleport(g, s.x, s.y);
-    jumpToDusk(g);
+    if (night) jumpToDusk(g);
     const gate = g.bOf(s).find((b) => isGate(b.type) && !b.broken && b.progress >= 1)!;
     const log = observe(g);
     expect(damageBuilding(g, gate, gate.maxHp)).toBe(true);

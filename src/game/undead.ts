@@ -2535,7 +2535,7 @@ export function update(g: Game, dt: number): void {
   updateRally(g);
   updateSpawning(g, dt);
   updateCrows(g, dt);
-  const entries = DEV && g.onCapture && g.night ? watchEntries(g) : null;
+  const entries = DEV && g.onCapture ? watchEntries(g) : null; // 昼の撮影や大群の日の夕暮れにも、門から入り込む
   const k = g.body;
   for (const u of g.undead) {
     // 打たれた光と押し戻しは、倒れた後も続ける（止めの一撃でも亡骸が打たれた向きへ滑り、光は引く。§38）。
