@@ -9,7 +9,7 @@ import { GRID_W, GRID_H, CELL, RAID_RANGE } from '../../src/game/constants';
 import { findPath, PathJob, residentPassable, cellCenter, standCell, FlowField, N_BUILDING, N_BLOCK, N_WALL, N_GATE, N_FREE, sameLand, landParts } from '../../src/world/nav';
 import * as Residents from '../../src/game/residents';
 import * as Village from '../../src/game/village';
-import { G_WATER } from '../../src/world/world';
+import { G_GRASS, G_WATER } from '../../src/world/world';
 import { Rng } from '../../src/core/rng';
 import { newGame, teleport, toDay, standSpot, adultOf, STEP } from '../helpers/game';
 import { cpuMs } from '../helpers/cpu';
@@ -665,6 +665,23 @@ describe('地図の部分的な直し', () => {
     sameAsRebuild(g, '崖を片付けた後');
   });
 
+  test('区画をまたいで片付けても、円の縁までの物だけを番号順に開ける', () => {
+    const w = newGame().world;
+    w.props.length = w.sites.length = w.sceneItems.length = 0;
+    w.ground.fill(G_GRASS);
+    // 右の木を先に置く。索引は左の区画から渡し、最後の木は同じ区画でも円の外。
+    const x = 132, y = 132, r = 64;
+    for (const dx of [r, -r, r + 16]) w.props.push({ kind: 'tree', x: x + dx, y, r: 4, amount: 1, variant: 0 });
+    w.rebuildBaseNav();
+    landParts(w);
+    w.clearAround(x, y, r);
+    expect(w.props.map((p) => !!p.hidden)).toEqual([true, true, false]);
+    const first = w.landOpened.indexOf(w.cellOf(x + r, y));
+    expect(first).toBeGreaterThanOrEqual(0);
+    expect(w.landOpened.indexOf(w.cellOf(x - r, y))).toBeGreaterThan(first);
+    expect(w.propCell[w.cellOf(x + r + 16, y)]).toBe(2);
+  });
+
   test('重なった崖の形は、片付けるたびに開けたマスだけを一度ずつ測る', () => {
     const g = newGame(), w = g.world;
     const c = w.props.find((p) => p.kind === 'cliff' && !p.hidden && p.x > 400 && p.y > 400)!;
@@ -722,6 +739,25 @@ describe('地図の部分的な直し', () => {
       expect([...got.sizes], mode).toEqual(want.sizes);
       expect(got.lab, mode).toEqual(want.lab);
     }
+  });
+
+  test('何段にもつながる陸の番号が根と一致し、次に塞がったマスには前の番号が残らない', () => {
+    const w = newGame().world;
+    // 右から順に隣の帯とつなぎ、親の先にさらに親がある形を作る。端の小島は独立させる。
+    w.baseNav.fill(N_BLOCK);
+    for (const [y, row] of ['.#.#.#.', '.#.#...', '.#.....', '.......'].entries()) {
+      for (let x = 0; x < row.length; x++) if (row[x] === '.') w.baseNav[x + y * GRID_W] = N_FREE;
+    }
+    w.baseNav[GRID_W - 1] = N_FREE;
+    w.baseVersion++;
+    const got = landParts(w), want = countByWalking(w);
+    expect(got.sizes).toEqual(want.sizes);
+    expect(got.lab).toEqual(want.lab);
+    w.baseNav.fill(N_BLOCK);
+    w.baseVersion++;
+    const empty = landParts(w);
+    expect(empty.sizes).toEqual([]);
+    expect(empty.lab.every((id) => id === -1)).toBe(true);
   });
 
   test('後から場所（落ちた集落の跡）を足しても、陸の連結成分のラベル付けは祭壇のまわりだけを直し、初めから数えた時と同じ連結成分になる', () => {
