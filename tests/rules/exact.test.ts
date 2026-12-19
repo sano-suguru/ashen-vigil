@@ -6,7 +6,7 @@ import { hypot, segDist } from '../../src/core/math';
 import { Rng, valueNoise } from '../../src/core/rng';
 import { selectKth, TCELL, TW, TH } from '../../src/world/terrain';
 import { CELL, GRID_W, GRID_H, WORLD_W, WORLD_H } from '../../src/game/constants';
-import { edt2d, edt2dBox, smoothRiver, WaterField } from '../../src/world/water';
+import { edt2d, edt2dBox, lakeInlets, smoothRiver, WaterField } from '../../src/world/water';
 import { propRoadTest } from '../../src/world/world';
 import { newGame } from '../helpers/game';
 
@@ -128,6 +128,19 @@ test('離れた湖も岸が近い湖も、世界全体で求めた岸からの�
     const expected = Math.fround(Math.min(64, d));
     if (water.lakeEdge[k] !== expected) expect(water.lakeEdge[k], String(k)).toBe(expected);
   }
+});
+
+test('湖ごとに水面より低いマスと外からの流れを集め、水量が同じ入り口はマスの番号順にする', () => {
+  // 窪みの番号と湖の並びは異なる。窪み 3 は湖にならず、7 から 2 にも水が流れる。
+  const comp = Int32Array.of(-1, 2, 2, 7, 7, 3, -1, -1, 7, -1);
+  const rec = Int32Array.of(1, 2, -2, 2, 3, 4, 4, 1, 4, -1);
+  const acc = Float32Array.of(2, 9, 20, 4, 3, 1, 2, 2, 1, 0);
+  const h = Float32Array.of(5, 2, 1, 2, 3, 1, 4, 3, 1, 5);
+  const lake = (comp: number, level: number) => ({ comp, level, x: 0, y: 0, r: 60, seed: 1 });
+  const lakes = [lake(7, 3), lake(2, 2)];
+  const result = lakeInlets(acc, rec, new Int32Array(h.length).fill(-1), h, comp, lakes);
+  expect(result.map((il) => [...il.water])).toEqual([[3, 8], [2]]);
+  expect(result.map((il) => il.entries)).toEqual([[6, 5], [3, 0, 7]]);
 });
 
 test('湖を作り直すと、浅瀬は今の湖の底の高さで決まり、前の浅瀬は残らない', () => {
