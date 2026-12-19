@@ -1,4 +1,5 @@
 // 通常プレイと撮影で、入力の処理順とヒットストップを共通化する。
+import { duskTime } from './time';
 import { STEP } from '../core/ticks';
 import type { Game } from './game';
 import { clampToWorld, type BodyInput } from './body';
@@ -38,4 +39,18 @@ export function advancePlay(game: Game, clock: ReturnType<typeof playClock>, dt:
   }
   clock.lastBlock = !!inp?.block;
   clampToWorld(game.body, WORLD_W, WORLD_H);
+}
+
+/** 休息は描画と入力に時間を残す。区切るのは画面の更新だけで、世界は必ず 1/30 秒ずつ進める。 */
+export function advanceRest(game: Game, budgetMs = 8, now = () => performance.now()): void {
+  const until = game.resting;
+  const end = now() + budgetMs;
+  // 一歩が重い時も最低一歩進め、軽い時も従来の早送りの速さを越えない。
+  for (let i = 0; i < 360 && game.resting; i++) {
+    game.update(1 / 30, null);
+    if (game.lifeOver) game.resting = false;
+    else if (until === 'dusk' && (game.night || game.clock.t >= duskTime(game.cal, game.clock.day))) game.resting = false;
+    else if (until === 'dawn' && !game.night) game.resting = false;
+    if (now() >= end) break;
+  }
 }

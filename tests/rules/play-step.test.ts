@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { advancePlay, playClock, STEP } from '../../src/game/play-step';
+import { duskTime, makeCalendar } from '../../src/game/time';
+import { advanceRest, advancePlay, playClock, STEP } from '../../src/game/play-step';
 import type { BodyInput } from '../../src/game/body';
 import type { Game } from '../../src/game/game';
 
@@ -50,5 +51,39 @@ describe('通常の操作と撮影で同じ世界の進め方を使う', () => {
     expect(inputs).toHaveLength(1);
     step();
     expect(inputs).toHaveLength(2);
+  });
+});
+
+describe('休息の早送り', () => {
+  it('重い時は一歩でも画面に戻り、次の画面も同じ刻みで夕方まで進める', () => {
+    const { game } = setup();
+    const cal = makeCalendar([3, 3, 3, 3], 0);
+    const end = duskTime(cal, 1);
+    Object.assign(game, { cal, clock: { day: 1, t: end - 0.09 }, resting: 'dusk', night: false });
+    let ms = 0;
+    game.update = (dt, input) => {
+      expect(dt).toBe(1 / 30);
+      expect(input).toBeNull();
+      game.clock.t += dt;
+      ms += 10;
+    };
+    advanceRest(game, 8, () => ms);
+    expect(ms).toBe(10);
+    expect(game.resting).toBe('dusk');
+    advanceRest(game, 50, () => ms);
+    expect(ms).toBe(30);
+    expect(game.resting).toBe(false);
+  });
+
+  it('軽い時も一画面で進めるのは360歩まで。夜明けの一歩で休息を終える', () => {
+    const { game } = setup();
+    Object.assign(game, { resting: 'dawn', night: true });
+    let steps = 0;
+    game.update = () => { if (++steps === 362) Object.assign(game, { night: false }); };
+    advanceRest(game, 8, () => 0);
+    expect(steps).toBe(360);
+    advanceRest(game, 8, () => 0);
+    expect(steps).toBe(362);
+    expect(game.resting).toBe(false);
   });
 });
