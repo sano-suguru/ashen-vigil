@@ -32,8 +32,9 @@ const need = (part) => PARTS[part].some(want);
 const done = [];
 
 // 撮り直しても同じ画面になるよう、ページの時計を止めて、フレームを決まった刻みで進める（実時間で待つと、描く速さで住民の位置やセリフが変わる）。
-// 刻みはゲームの 1 フレームの上限（main.ts の loop）の 0.05 秒。元の実時間の待ち 1 秒は 5 フレームにする（ヘッドレスの Chromium は 1 秒に 4〜5 フレームしか描かなかった）。
-const FRAME_MS = 50, FRAMES_PER_SEC = 5, T0 = Date.UTC(2026, 0, 1);
+// 刻みはゲームの 1 フレームの上限（main.ts の loop）の 0.05 秒。待ちは、書いた時間と同じだけゲームの時間を進める
+// （文字を打ち出し終わるまで待つなど、待ち時間はゲームの中で過ぎる時間として書いてある）。
+const FRAME_MS = 50, T0 = Date.UTC(2026, 0, 1);
 /** 新しいページを、止めた時計・固定シードの Math.random・音なし（AudioContext を外すと、音は何もしない）で開く。 */
 async function openPage(b) {
   const p = await b.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: SCALE });
@@ -46,9 +47,9 @@ async function openPage(b) {
   await p.clock.pauseAt(T0 + 1000);
   return p;
 }
-/** 元の実時間の待ち ms ミリ秒の代わりに、決まった数のフレームを進める。 */
+/** ゲームの時間を ms ミリ秒だけ、フレームごとに進める（最低 1 フレーム）。 */
 async function wait(p, ms) {
-  for (let i = Math.max(1, Math.round(ms / 1000 * FRAMES_PER_SEC)); i > 0; i--) await p.clock.fastForward(FRAME_MS);
+  for (let i = Math.max(1, Math.round(ms / FRAME_MS)); i > 0; i--) await p.clock.fastForward(FRAME_MS);
 }
 /** 条件が満たされるまでフレームを進める（最大 frames フレーム）。満たされたら true。 */
 async function until(p, fn, arg, frames = 600) {
@@ -851,11 +852,18 @@ async function oath(b, errs) {
   await p.keyboard.press('KeyF');
   await wait(p, 1200);
   // 聖堂の「誓いを立て、この集落を守る騎士になる」まで選びを動かし、F で誓いの画面を開く。
+  // 選びは一番下（立ち去る）から始まり、端で折り返さないので、誓いの項目のある向きへ動かす。
   for (let i = 0; i < 12; i++) {
-    const at = await p.evaluate(() => (document.querySelector('.opt.sel, .opt.cur, .opt.active')?.textContent ?? ''));
-    if (at.includes('誓いを立て')) break;
-    await p.keyboard.press('KeyS'); await wait(p, 120);
+    const move = await p.evaluate(() => {
+      const opts = [...document.querySelectorAll('.opt')];
+      const at = opts.findIndex((o) => o.classList.contains('sel')), to = opts.findIndex((o) => o.textContent.includes('誓いを立て'));
+      return at < 0 || to < 0 || at === to ? 0 : Math.sign(to - at);
+    });
+    if (!move) break;
+    await p.keyboard.press(move < 0 ? 'KeyW' : 'KeyS'); await wait(p, 120);
   }
+  // 説明文を打ち出している間の F は、決定ではなく打ち出しを最後まで出す（ui.confirm）。出し終わってから決める。
+  await until(p, () => { const t = window.__av.ui.typing; return !t || t.shown >= t.total; });
   await p.keyboard.press('KeyF');
   await wait(p, 5000); // 本文が一文字ずつ出るのを待つ
   if (await shot(p, 'd', '44_oath')) return;
@@ -888,7 +896,7 @@ async function oath(b, errs) {
     for (let i = 0; i < 20; i++) g.update(1 / 30, null);
     r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = g.body.x; r.cam.y = g.body.y;
   });
-  await wait(p, 1200);
+  await wait(p, 300); // 死んだ知らせ（「〜は死んだ」）が薄れ始める前に撮る
   if (await shot(p, 'd', '46_knight_death')) return;
   // 46b. 死んだ瞬間の見せ方を見終える頃（振り返りが開く少し前。亡骸へ寄り、色が抜けきる）。撮影はこま数が少なく、死んでからの秒が実時間より遅れるので、手で進める。
   await p.evaluate(async () => { const D = await import('/src/game/deathmoment.ts'); window.__av.game.lifeOverT = D.DEATH_HOLD * 0.85; });
