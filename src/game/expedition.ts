@@ -853,7 +853,7 @@ export function tollerSite(g: Game): Site | undefined {
 }
 /** 鐘の台の場所（穢れの元の脇の場面の物。なければ穢れの元の前）。鐘を背負う骸はここから起き上がる。 */
 export function tollerFrame(g: Game, s: Site): { x: number; y: number } {
-  const it = g.world.sceneItems.find((o) => o.thing === 'bellframe' && o.site === s.id);
+  const it = g.world.sceneItems.find((o) => o.thing === 'bellframe' && o.site === s.id && !o.cleared); // 集落に覆われて片付いた台は使わない
   return it ? { x: it.x, y: it.y } : g.world.sourceFront(s);
 }
 

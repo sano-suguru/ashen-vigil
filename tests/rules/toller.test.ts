@@ -5,7 +5,9 @@ import type { Game } from '../../src/game/game';
 import type { Site, Undead } from '../../src/game/types';
 import * as Ex from '../../src/game/expedition';
 import { TOLLER, damageUndead } from '../../src/game/undead';
-import { newGame, run, teleport, toDay, idle, guardsOf } from '../helpers/game';
+import { newGame, run, teleport, toDay, idle, guardsOf, knightOf, fencedOf } from '../helpers/game';
+import { hurtNpc } from '../../src/game/npc';
+import * as Downed from '../../src/game/downed';
 
 /** 鐘の台のそばへ行き、起き上がった鐘を返す。 */
 function wake(g: Game): { s: Site; u: Undead } {
@@ -127,6 +129,51 @@ describe('鳴り続ける鐘', () => {
     const hp = g.body.hp;
     run(g, TOLLER.bash + 0.3, { keepKnight: false, input: () => idle(g), each: () => { u.cooldown = Math.max(u.cooldown, 1); } });
     expect(g.body.hp).toBe(hp);
+  });
+
+  test('すくんだまま倒れ伏すと、すくみは消える（起こされた後に、輪もないのにすくまない）', () => {
+    const g = newGame();
+    toDay(g);
+    g.body.cowT = TOLLER.cow;
+    Downed.bodyFall(g, 'zombie');
+    expect(g.body.down).toBeDefined();
+    run(g, 0.05, { input: () => idle(g) });
+    expect(g.body.cowT ?? 0).toBe(0);
+  });
+
+  test('すくむと、していた回避はやめる', () => {
+    const g = newGame();
+    const { u } = wake(g);
+    ready(g, u, TOLLER.R * 0.6);
+    u.heaveT = 0.05;
+    g.body.action = 'dodge'; g.body.actionT = 0.05;
+    run(g, 0.1, { input: () => idle(g), until: () => (g.body.cowT ?? 0) > 0 });
+    expect(g.body.cowT).toBeGreaterThan(0);
+    expect(g.body.action).toBe('none');
+  });
+
+  test('NPC の騎士もすくみ、打たれてもすくみは解けない', () => {
+    const g = newGame();
+    const { u } = wake(g);
+    ready(g, u, TOLLER.R + 60); // 主人公は輪の外
+    const n = knightOf(g, fencedOf(g))!;
+    n.x = u.x + 30; n.y = u.y;
+    u.targetKind = 'npc'; u.targetId = n.id; u.heaveT = 0.05;
+    run(g, 0.1, { input: () => idle(g), each: () => { n.x = u.x + 30; n.y = u.y; } });
+    expect(n.cowT).toBeGreaterThan(0);
+    hurtNpc(g, n, 1, 'wraith');
+    run(g, 0.5, { input: () => idle(g) });
+    expect(n.cowT).toBeGreaterThan(0);
+  });
+
+  test('集落に覆われて片付いた鐘の台は、台の場所に使わない', () => {
+    const g = newGame();
+    const s = Ex.tollerSite(g)!;
+    const it = g.world.sceneItems.find((o) => o.thing === 'bellframe' && o.site === s.id)!;
+    it.cleared = true;
+    const fr = Ex.tollerFrame(g, s), f = g.world.sourceFront(s);
+    it.cleared = undefined;
+    expect(fr).toEqual({ x: f.x, y: f.y });
   });
 
   test('ほかの見捨てられた町の跡を浄めても、鐘の場所は移らない', () => {

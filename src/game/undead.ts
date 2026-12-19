@@ -2430,9 +2430,10 @@ function tollerRing(g: Game, u: Undead): void {
   g.shake = Math.max(g.shake, 0.35);
   u.rungT = 0.5;
   const k = g.body, inRing = (x: number, y: number) => dist(u.x, u.y, x, y) < TOLLER.R;
-  if (preyBody(g, GROUND) && !k.down && inRing(k.x, k.y)) k.cowT = TOLLER.cow;
-  // NPC の騎士もすくむ（打たれてのけぞる間を、すくむ秒だけ延ばす）。
-  for (const n of g.npcs) if (!n.dead && preyNpc(GROUND, n) && inRing(n.x, n.y)) { n.action = 'hurt'; n.actionT = 0.28 - TOLLER.cow; }
+  // すくむと、していた動作（振り・回避・よろめき）はやめる（すくみが解けた後に残りが続かないように）。
+  if (preyBody(g, GROUND) && !k.down && inRing(k.x, k.y)) { k.cowT = TOLLER.cow; k.action = 'none'; k.actionT = 0; }
+  // NPC の騎士もすくむ（振りと回避をやめる）。
+  for (const n of g.npcs) if (!n.dead && preyNpc(GROUND, n) && inRing(n.x, n.y)) { n.cowT = TOLLER.cow; n.action = 'none'; n.actionT = 0; n.dodge = undefined; }
   // 死霊は輪の縁に集まる（連れる数まで）。
   const alive = g.undead.filter((o) => o.kind === 'wraith' && o.leash === u.leash && o.deadT <= 0 && o.burnT <= 0).length;
   for (let i = 0; i < Math.min(TOLLER.wraiths, TOLLER.wraithMax - alive); i++) {

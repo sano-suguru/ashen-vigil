@@ -161,6 +161,8 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   const blockNow = !!input?.block, pressed = (blockNow && !k.blockIn) || !!input?.blockTap;
   k.blockIn = blockNow;
   if (k.comboGapT) k.comboGapT = Math.max(0, k.comboGapT - dt);
+  // すくむ残りは、倒れ伏した・建物の中にいる間も減る（起こされた後や外へ出た後に、輪もないのにすくまない）。
+  if (k.cowT) k.cowT = k.down || k.dead ? 0 : Math.max(0, k.cowT - dt);
   if (k.parryCd) k.parryCd = Math.max(0, k.parryCd - dt);
   // 振りが当たった後の戻りの間は、保持した構えを減らさない（当たりの止まりの間・戻りの間に押した構えは、振り終えた時に弾ける）。
   if (k.parryBuf && !(k.action === 'attack' && k.actionT >= BODY.attackHit)) k.parryBuf = Math.max(0, k.parryBuf - dt);
@@ -183,7 +185,6 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
 
   // 鳴り続ける鐘の音の輪の中で、すくんで動けない（構えも回避もできない。設計書 §51）。
   if ((k.cowT ?? 0) > 0) {
-    k.cowT! -= dt;
     k.blocking = false; k.parryT = 0; k.moving = false;
     return;
   }

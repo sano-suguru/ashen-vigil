@@ -530,6 +530,8 @@ export function update(g: Game, dt: number): void {
     // スタミナは主人公の騎士と同じ速さで戻る。
     if (n.stamina != null) recover(n, KNIGHT_BODY.stamina, dt, brawl().braced(g, { kind: 'npc', id: n.id, x: n.x, y: n.y }) ? STAMINA.guard : 1);
     // 跳び退いている間は、ほかに何もしない（主人公の回避と同じ。§44）。
+    // 鳴り続ける鐘の音の輪の中で、すくんで動けない（主人公と同じ。打たれても縮まない）。
+    if (n.cowT) { n.cowT = Math.max(0, n.cowT - dt); n.moving = false; continue; }
     if (n.dodge) { brawl().step(g, n, dt, (x, y) => residentPassable(g.world, g.world.cellOf(x, y))); n.moving = false; continue; }
     if (n.action !== 'none') {
       const was = n.actionT;

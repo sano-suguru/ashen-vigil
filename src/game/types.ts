@@ -1116,6 +1116,8 @@ export interface NpcKnight {
   action: 'none' | 'attack' | 'hurt' | 'down';
   actionT: number;
   hitDone: boolean;
+  /** 鳴り続ける鐘の音の輪の中で、すくんで動けない残りの秒（打たれても縮まない。設計書 §51）。 */
+  cowT?: number;
   cooldown: number;
   /** 剣の連撃の、今振っている（振った）段と、次の段につなげられる時（nowOf の時。§44） */
   combo?: number;

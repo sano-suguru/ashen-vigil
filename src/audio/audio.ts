@@ -932,7 +932,9 @@ export class AudioEngine {
     if (this.activeVoices >= MAX_VOICES) return;
     const dist = opts.distance ?? 0;
     let att = 1;
-    if (dist > 60) att = dist >= 600 ? 0 : Math.pow((600 - dist) / 540, 2);
+    // 鳴り続ける鐘の音だけは、町の外の遠くまで届く（起きる前に気づける印。§51）。ほかの音は 600 で消える。
+    const far = name === 'great_bell' ? 1100 : 600;
+    if (dist > 60) att = dist >= far ? 0 : Math.pow((far - dist) / (far - 60), name === 'great_bell' ? 1.2 : 2);
     const vol = clamp(opts.volume ?? 1, 0, 2) * att;
     if (vol <= 0.001) return;
     // 遠いほどこもらせ、残響を増やす
