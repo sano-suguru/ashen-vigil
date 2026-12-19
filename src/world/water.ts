@@ -5,10 +5,10 @@ import { Heap } from '../core/heap';
 import { BandNoise, Rng, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { clamp as clamp_, hypot as hypot_ } from '../core/math';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, AREA_K } from '../game/constants';
-import { TCELL as TCELL_, TW as TW_, TH as TH_ } from './terrain';
+import { selectKth as selectKth_, TCELL as TCELL_, TW as TW_, TH as TH_ } from './terrain';
 const hypot = hypot_; // Vitest では import した関数の呼び出しが遅くなるので、ローカル変数にコピーする
 // Vitest は import した値を使うたびにモジュールオブジェクトのプロパティ参照に変換するので、ループの中で使う物はローカル変数にコピーする（tools/README.md）。
-const fbm = fbm_, valueNoise = valueNoise_, clamp = clamp_;
+const selectKth = selectKth_, fbm = fbm_, valueNoise = valueNoise_, clamp = clamp_;
 const WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, TCELL = TCELL_, TW = TW_, TH = TH_;
 
 /** 水の抜ける辺（0 北・1 東・2 南・3 西）と、その辺に沿った低く開いた帯の範囲（辺に沿った座標）。 */
@@ -187,7 +187,9 @@ export function genWater(hIn: Float32Array, rain: Float32Array, outlet: Outlet, 
     if (acc[i] >= cut0) candidates.push(i);
   }
   const inlets = lakeInlets(acc, rec, up, h, comp, lakes);
-  const courses = (cut: number) => riverCourses(acc, rec, up, candidates, cut, inlets);
+  // 筋の番号は形を作り終わると使わない。水の量の境を試すたびに同じ表に書き直す。
+  const owner = new Int32Array(N);
+  const courses = (cut: number) => riverCourses(acc, rec, up, candidates, cut, inlets, owner);
   const sum = (rs: River[]) => rs.reduce((s, r) => s + riverArea(r), 0);
   let rivers: River[];
   for (;;) {
@@ -267,10 +269,12 @@ function findLakes(h: Float32Array, filled: Float32Array, comp: Int32Array, outl
   const cand: Lake[] = [];
   basins.forEach((b, id) => {
     if (b.cells.length * TCELL * TCELL < AMIN || b.depth < 0.012) return;
-    const hs = b.cells.map((c) => h[c]).sort((p, q) => p - q);
+    // 必要なのは広さの上限に当たる高さだけ。マスの並びは保ち、高さのコピーから選ぶ。
+    const hs = new Float64Array(b.cells.length);
+    for (let i = 0; i < hs.length; i++) hs[i] = h[b.cells[i]];
     const maxN = Math.floor(AMAX / (TCELL * TCELL));
     // 縁まで満たさず（浅い縁は湿地のまま）、広さの上限までに収める。
-    const level = Math.min(b.fill - b.depth * 0.35, hs[Math.min(hs.length - 1, maxN)]);
+    const level = Math.min(b.fill - b.depth * 0.35, selectKth(hs, Math.min(hs.length - 1, maxN)));
     let n = 0, sx = 0, sy = 0;
     for (const c of b.cells) if (h[c] < level) { n++; sx += (c % TW + 0.5) * TCELL; sy += (Math.floor(c / TW) + 0.5) * TCELL; }
     if (n * TCELL * TCELL < AMIN) return;
@@ -298,7 +302,7 @@ interface Courses {
 }
 
 /** 集まった水が cut 以上のマスを、源から下流へたどって川の筋にする。 */
-function riverCourses(acc: Float32Array, rec: Int32Array, up: Int32Array, candidates: number[], cut: number, inlets: Inlet[]): Courses {
+function riverCourses(acc: Float32Array, rec: Int32Array, up: Int32Array, candidates: number[], cut: number, inlets: Inlet[], owner: Int32Array): Courses {
   // 境は cut0 以上。上流でいちばん水の多いマスも境に届かなければ、ここが源。
   const heads: number[] = [];
   for (const i of candidates) if (acc[i] >= cut && (up[i] < 0 || acc[up[i]] < cut)) heads.push(i);
@@ -319,7 +323,7 @@ function riverCourses(acc: Float32Array, rec: Int32Array, up: Int32Array, candid
     raws.push({ cells, end: cells[cells.length - 1], mouth });
   }
   // マス → そのマスを本流として通る川。
-  const owner = new Int32Array(acc.length).fill(-1);
+  owner.fill(-1);
   raws.forEach((rw, i) => { const last = rw.mouth ? rw.cells.length : rw.cells.length - 1; for (let j = 0; j < last; j++) owner[rw.cells[j]] = i; });
   // 短い支流（ほかの川が流れ込まない先の、短い川）は、細かい筋が多すぎないように落とす。
   const LMIN = Math.round((380) / TCELL);
@@ -370,18 +374,26 @@ interface Inlet {
  * 湖ごとに、窪みへ流れ込む所を集める。筋は、上流は水のいちばん多い方へ源までさかのぼり、下流は湖の水の中まで進む。
  * 量は少なくても、注ぐ流れのない湖は窪みに水たまりが置いてあるように見え、なぜ水があるのか分からない。
  */
-function lakeInlets(acc: Float32Array, rec: Int32Array, up: Int32Array, h: Float32Array, comp: Int32Array, lakes: readonly Lake[]): Inlet[] {
+export function lakeInlets(acc: Float32Array, rec: Int32Array, up: Int32Array, h: Float32Array, comp: Int32Array, lakes: readonly Lake[]): Inlet[] {
   if (!lakes.length) return [];
   // 探すのは一度に一つの入り口だけ。湖をまたいで作業用の表を使い回す。
   const from = new Int32Array(acc.length), seen = new Int32Array(acc.length);
   let stamp = 0;
   const MIN_LEN = 6, MAX_LEN = Math.round((1400) / TCELL);
-  return lakes.map((l) => {
-    const water = new Set<number>(), entries: number[] = [];
-    for (let i = 0; i < acc.length; i++) {
-      if (comp[i] === l.comp && h[i] < l.level) water.add(i);
-      if (comp[i] !== l.comp && rec[i] >= 0 && comp[rec[i]] === l.comp) entries.push(i);
+  // 窪みの番号で湖を引き、全ての湖の水面と入り口を一度の走査で集める。水量が同じ入り口はマスの番号順。
+  const byComp: { level: number; water: Set<number>; entries: number[] }[] = [];
+  for (const l of lakes) byComp[l.comp] = { level: l.level, water: new Set(), entries: [] };
+  for (let i = 0; i < acc.length; i++) {
+    const id = comp[i];
+    if (id >= 0) {
+      const lake = byComp[id];
+      if (lake && h[i] < lake.level) lake.water.add(i);
     }
+    const next = rec[i];
+    if (next >= 0 && comp[next] >= 0 && comp[next] !== id) byComp[comp[next]]?.entries.push(i);
+  }
+  return lakes.map((l) => {
+    const { water, entries } = byComp[l.comp];
     entries.sort((p, q) => acc[q] - acc[p]);
     // 境を探す間、同じ入り口から何度も作るので、作った筋をキャッシュしておく（筋は境によらない。使う側は書き換えない）。
     const made = new Map<number, number[] | null>();
