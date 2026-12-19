@@ -3524,20 +3524,20 @@ export class World {
     if (g === G_WATER || g === G_FORD) this.riverObstacles.add(k);
   }
 
-  /** 物 i の塞ぐマスを塞ぐ。only を渡せば、そのマスだけ。added を渡せば、塞いだマスを足し、建物を含めた通行（nav）も直す。 */
-  private markProp(i: number, only?: Set<number>, added?: number[]): void {
+  /** 物 i の塞ぐマスを塞ぐ。patch を渡せば、開けたマスだけ。added を渡せば、塞いだマスを足し、建物を含めた通行（nav）も直す。 */
+  private markProp(i: number, patch?: { opened: Set<number>; cliffLevels?: Map<number, number> }, added?: number[]): void {
     const p = this.props[i];
     if (!this.propSolid(p)) return;
     // 崖は取り除けないので、物の番号を付けない（重なった木を取っても、崖のマスは開かない）。
-    const solid = p.kind === 'cliff';
+    const isCliff = p.kind === 'cliff';
     const mark = (k: number) => {
-      if (only && !only.has(k)) return;
+      if (patch && !patch.opened.has(k)) return;
       this.noteRiverObstacle(k);
       // 崖・水など、ほかの理由でも塞がっているマスには物の番号を付けない（付けると、物を取った時に穴が開く）。
-      if (solid) this.propCell[k] = -1;
+      if (isCliff) this.propCell[k] = -1;
       else if (this.baseNav[k] !== N_BLOCK || this.propCell[k] >= 0) this.propCell[k] = i;
       this.baseNav[k] = N_BLOCK;
-      if ((only || added) && this.navOwner[k] < 0) this.nav[k] = N_BLOCK;
+      if ((patch || added) && this.navOwner[k] < 0) this.nav[k] = N_BLOCK;
       if (added) added.push(k);
     };
     // 木は幹の丸、岩と墓石は丸（採る・寄る的の大きさ）。それ以外は丸を使わない。
@@ -3550,7 +3550,22 @@ export class World {
         }
     }
     // 木のほかは、モデルの膝より高い所も塞ぐ（向きも描画と同じ。設計書 §31「見た目とマス」）。
-    if (p.kind === 'cliff') { this.eachCliffCell(p, mark); return; }
+    if (isCliff) {
+      if (!patch) { this.eachCliffCell(p, mark); return; }
+      // 開けなかったマスは形を測る前に外す。隣の崖を片付けると形が変わるので、
+      // 重なる崖どうしで等高線の番号を使い回すのは、今回の塞ぎ直しの中だけ。
+      const levels = patch.cliffLevels ??= new Map<number, number>();
+      this.eachCliffReach(p, (k) => {
+        if (!patch.opened.has(k)) return;
+        let level = levels.get(k);
+        if (level === undefined) {
+          level = this.cliffCellLevel(k);
+          levels.set(k, level);
+        }
+        if (level === p.level) mark(k);
+      });
+      return;
+    }
     const f = p.kind === 'tree' ? null : footprint(`${p.kind}:${p.variant}`);
     if (f) eachFootCell(f, p.x, p.y, propRot(p, i), mark);
   }
@@ -3758,6 +3773,7 @@ export class World {
         cand[j >>> 5] |= 1 << (j & 31);
       }
     }
+    const patch = { opened };
     for (let i = 0; i < cand.length; i++) {
       for (let bits = cand[i]; bits; bits &= bits - 1) {
         // bits & -bits で一番下の 1 を取り出し、次へ進む時に bits &= bits - 1 でその 1 を消す。
@@ -3767,7 +3783,7 @@ export class World {
         if (q.x < x0 - qr || q.x > x1 + qr || q.y < y0 - qr || q.y > y1 + qr) continue;
         if ((skip && skip.has(j)) || !this.propSolid(q)) continue;
         const fq = q.kind === 'tree' ? null : footprint(`${q.kind}:${q.variant}`);
-        if (touches(q.x, q.y, (q.kind === 'cliff' ? CLIFF_CELL_REACH : Math.max(q.r, fq ? fq.reach : 0)) + CELL)) this.markProp(j, opened);
+        if (touches(q.x, q.y, (q.kind === 'cliff' ? CLIFF_CELL_REACH : Math.max(q.r, fq ? fq.reach : 0)) + CELL)) this.markProp(j, patch);
       }
     }
     const altar = footprint('altar:0')!;
