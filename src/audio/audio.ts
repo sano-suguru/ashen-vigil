@@ -49,6 +49,7 @@ export type SfxName =
   | 'bone_step'
   | 'hoof'
   | 'horn'
+  | 'great_bell'
   | 'armor_step'
   | 'hurt'
   | 'knight_down'
@@ -1026,6 +1027,15 @@ export class AudioEngine {
         this.noise(v, { dur: 0.018, type: 'bandpass', f0: 2400 * r, q: 4, gain: 1.2, attack: 0.001 });
         this.noise(v, { start: rand(0.03, 0.06), dur: 0.018, type: 'bandpass', f0: 3200 * r, q: 4, gain: 0.7, attack: 0.001 });
         this.tone(v, { type: 'sine', f0: 150 * r, f1: 95, dur: 0.04, gain: 0.12, attack: 0.002 });
+        break;
+      }
+      case 'great_bell': {
+        // 鳴り続ける鐘：ひびの入った大きな鐘の、低く割れた唸り。打ったところで割れた音が鳴り、長く尾を引いて揺れる。
+        const v = this.voice(bus, o, rv(0.6), lp);
+        this.noise(v, { dur: 0.12, type: 'bandpass', f0: 900 * r, q: 1.5, gain: 0.5, attack: 0.002 });
+        for (const [f, g0, d] of [[58, 0.7, 3.2], [116, 0.4, 2.6], [139, 0.3, 2.2], [187, 0.18, 1.6], [262, 0.12, 1.1]] as const) {
+          this.tone(v, { type: 'sine', f0: f * r, f1: f * r * 0.985, dur: d, gain: g0, attack: 0.004 });
+        }
         break;
       }
       case 'horn': {

@@ -17,6 +17,7 @@ import { bloated, BL_POSES, blEmergeGrip } from './stack/bloat';
 import { horse, HS_POSES } from './stack/horse';
 import { rider, RD_POSES } from './stack/rider';
 import { warden, WD_POSES } from './stack/warden';
+import { toller, TL_POSES } from './stack/toller';
 import { dog, DG_POSES } from './stack/dog';
 import { hyena, HY_POSES } from './stack/hyena';
 import { blob, BLOB_POSES } from './stack/blob';
@@ -430,6 +431,14 @@ export function wardenFigure(step: number, pose: string, frame: number): Sprite 
   const f = wrap(frame, frames(WD_POSES, pose));
   const name = `warden:${pose}:${f}`;
   return figure(name, step, (a) => layers(name, warden(pose as never, f, WARDEN_RES), a));
+}
+
+/** 鳴り続ける鐘（主の系統。設計書 §51）。背の鐘ごと騎士の倍ほどの大きさを、引き伸ばさずにモデルごと大きく作る。 */
+const TOLLER_RES = 2.0;
+export function tollerFigure(step: number, pose: string, frame: number): Sprite {
+  const f = wrap(frame, frames(TL_POSES, pose));
+  const name = `toller:${pose}:${f}`;
+  return figure(name, step, (a) => layers(name, toller(pose as never, f, TOLLER_RES), a));
 }
 
 /** 火を放った騎手（主の系統。設計書 §51）。馬に跨るので、獣と塊より少し小さな解像度で作る（それでも人の倍ほどの高さ）。 */

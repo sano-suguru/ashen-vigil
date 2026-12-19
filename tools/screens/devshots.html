@@ -445,6 +445,16 @@ if (view === 'stack') {
   [[0, '前'], [2, '斜め前'], [4, '横'], [6, '斜め後ろ'], [8, '後ろ']].forEach(([st, n], i) => { put(F.wardenFigure(st, 'walk', 0), 380 + i * 290, 560, k1); text(n, 350 + i * 290, 585, DIM); });
   const poses = [['guard', 0, '立ち尽くす'], ['horn', 0, '角笛を当てる'], ['horn', 1, '吹く'], ['attack', 0, '振りかぶる'], ['attack', 1, '振り下ろす'], ['stagger', 0, 'よろめく'], ['down', 0, '倒れ']];
   poses.forEach(([p, f, n], i) => { put(F.wardenFigure(2, p, f), 130 + i * 240, 1100, 2.2); text(n, 90 + i * 240, 1125, DIM); });
+} else if (view === 'toller-look') {
+  // 鳴り続ける鐘の見た目を詰める時の大写し：騎士と並べた大きさと向き、姿。
+  size(1800, 1200);
+  text('鳴り続ける鐘：向き（前・斜め前・横・斜め後ろ・後ろ）と、姿', 24, 18, GOLD, 2);
+  const put = (sp, x, y, k) => sp.tile.draw(ctx, x - sp.ax * k, y - sp.ay * k, sp.tile.width * k, sp.tile.height * k);
+  const k1 = 3.0;
+  put(knightSprite('shield', 0, 'idle', 0), 70, 560, k1);
+  [[0, '前'], [2, '斜め前'], [4, '横'], [6, '斜め後ろ'], [8, '後ろ']].forEach(([st, n], i) => { put(F.tollerFigure(st, 'walk', 0), 330 + i * 300, 560, k1); text(n, 300 + i * 300, 585, DIM); });
+  const poses = [['guard', 0, 'かがむ'], ['heave', 0, '振りかぶる'], ['heave', 1, '鳴らす'], ['attack', 0, '振る'], ['attack', 1, '打つ'], ['stagger', 0, 'よろめく'], ['down', 0, '倒れ']];
+  poses.forEach(([p, f, n], i) => { put(F.tollerFigure(4, p, f), 130 + i * 240, 1100, 2.0); text(n, 90 + i * 240, 1125, DIM); });
 } else if (view === 'map') {
   const seeds = [20241, 777, 4242];
   const k = 760 / WORLD_W, mh = WORLD_H * k;

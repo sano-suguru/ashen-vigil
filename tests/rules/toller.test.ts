@@ -1,0 +1,115 @@
+// 鳴り続ける鐘（主の系統の五つ目。設計書 §51）：世界に一つ・起きる前は台の鐘がひとりでに鳴って遠くから聞こえる・台に寄ると
+// 綱を握った骸が鐘を背負って起き上がる・振りかぶって鳴らすと、音の輪の中の者はすくみ、死霊が集まる・振りかぶる間に打てば止まる。
+import { describe, expect, test } from 'vitest';
+import type { Game } from '../../src/game/game';
+import type { Site, Undead } from '../../src/game/types';
+import * as Ex from '../../src/game/expedition';
+import { TOLLER, damageUndead } from '../../src/game/undead';
+import { newGame, run, teleport, toDay, idle, guardsOf } from '../helpers/game';
+
+/** 鐘の台のそばへ行き、起き上がった鐘を返す。 */
+function wake(g: Game): { s: Site; u: Undead } {
+  toDay(g);
+  const s = Ex.tollerSite(g)!;
+  const fr = Ex.tollerFrame(g, s);
+  teleport(g, fr.x, fr.y + TOLLER.wake - 30);
+  run(g, 0.2, { input: () => idle(g) });
+  return { s, u: Ex.lordOf(g, s.id)! };
+}
+
+/** 主人公を鐘から d の所に置き、鐘をすぐ鳴らせる状態にする。 */
+function ready(g: Game, u: Undead, d: number): void {
+  g.body.x = u.x; g.body.y = u.y + d;
+  u.heaveT = 0; u.heaveCd = 0; u.bashT = 0; u.cooldown = 0;
+  u.targetKind = 'body';
+}
+
+const wraithsOf = (g: Game, s: Site) => g.undead.filter((o) => o.kind === 'wraith' && o.leash === s.id && o.deadT <= 0).length;
+
+describe('鳴り続ける鐘', () => {
+  test('世界に一つだけ、見捨てられた町の跡にいて、町の名で「〜の鳴り続ける鐘」と呼ばれる', () => {
+    const g = newGame();
+    const s = Ex.tollerSite(g)!;
+    expect(s.source?.cause).toBe('abandoned');
+    expect(Ex.tollerSite(newGame())?.id).toBe(s.id);
+    expect(Ex.lordName(g, s)).toMatch(/の鳴り続ける鐘$/);
+  });
+
+  test('起きる前から、台の鐘がひとりでに鳴って遠くから聞こえる。寄るまでは起き上がらない', () => {
+    const g = newGame();
+    toDay(g);
+    const s = Ex.tollerSite(g)!;
+    const fr = Ex.tollerFrame(g, s);
+    teleport(g, fr.x, fr.y + s.r + TOLLER.hear - 60);
+    const sounds: string[] = [];
+    run(g, TOLLER.every + 0.5, { input: () => idle(g), each: () => { for (const e of g.sfx) sounds.push(e.name); } });
+    expect(sounds).toContain('great_bell');
+    expect(Ex.lordOf(g, s.id)).toBeUndefined();
+  });
+
+  test('台に寄ると、骸が鐘を背負って起き上がる。番人は出さない', () => {
+    const g = newGame();
+    const { s, u } = wake(g);
+    expect(u.form).toBe('toller');
+    expect(guardsOf(g, s).filter((o) => o.kind !== 'wraith')).toEqual([]);
+  });
+
+  test('振りかぶって鳴らすと、音の輪の中の者はすくんで動けず、輪の縁に死霊が集まる', () => {
+    const g = newGame();
+    const { s, u } = wake(g);
+    ready(g, u, TOLLER.R * 0.6);
+    const before = wraithsOf(g, s);
+    run(g, TOLLER.toll + 0.1, { input: () => idle(g), until: () => (g.body.cowT ?? 0) > 0 });
+    expect(g.body.cowT).toBeGreaterThan(0);
+    expect(wraithsOf(g, s)).toBeGreaterThan(before);
+    const at = { x: g.body.x, y: g.body.y };
+    run(g, TOLLER.cow * 0.6, { input: () => ({ ...idle(g), mx: 1 }) });
+    expect(Math.hypot(g.body.x - at.x, g.body.y - at.y)).toBeLessThan(1);
+  });
+
+  test('音の輪の外にいれば、すくまない', () => {
+    const g = newGame();
+    const { u } = wake(g);
+    ready(g, u, TOLLER.R * 0.6);
+    run(g, TOLLER.toll * 0.5, { input: () => idle(g) });
+    expect(u.heaveT).toBeGreaterThan(0);
+    g.body.x = u.x; g.body.y = u.y + TOLLER.R + 20; // 振りかぶりを見て輪の外へ出た
+    run(g, TOLLER.toll, { input: () => idle(g) });
+    expect(g.body.cowT ?? 0).toBe(0);
+  });
+
+  test('振りかぶる間に打てば、鳴らせずによろめく', () => {
+    const g = newGame();
+    const { s, u } = wake(g);
+    ready(g, u, TOLLER.R * 0.6);
+    run(g, TOLLER.toll * 0.4, { input: () => idle(g) });
+    expect(u.heaveT).toBeGreaterThan(0);
+    const before = wraithsOf(g, s);
+    damageUndead(g, u, 5, 0, 0);
+    expect(u.heaveT).toBe(0);
+    expect(u.staggerT).toBeGreaterThan(0);
+    run(g, TOLLER.toll, { input: () => idle(g) });
+    expect(g.body.cowT ?? 0).toBe(0);
+    expect(wraithsOf(g, s)).toBe(before);
+  });
+
+  test('寄った者は、鐘で横に打たれる', () => {
+    const g = newGame();
+    const { u } = wake(g);
+    ready(g, u, 20);
+    u.heaveCd = 99;
+    const hp = g.body.hp;
+    run(g, TOLLER.bash + 0.5, { keepKnight: false, input: () => idle(g), until: () => g.body.hp < hp });
+    expect(g.body.hp).toBeLessThan(hp);
+  });
+
+  test('ほかの見捨てられた町の跡を浄めても、鐘の場所は移らない', () => {
+    const g = newGame();
+    const s = Ex.tollerSite(g)!;
+    for (const o of g.world.sites.filter((o) => o !== s && o.kind === 'ruin' && o.source?.cause === 'abandoned')) {
+      o.purified = true; g.siteState[o.id].everPurified = true;
+      expect(Ex.tollerSite(g)).toBe(s);
+      o.purified = false; g.siteState[o.id].everPurified = false;
+    }
+  });
+});

@@ -204,9 +204,10 @@ export const RELIC = {
   crowpeck: 19, // とまった鴉の、首を下げてついばむ姿（crow と代わる代わる描く）
   bellframe: 20, // 鐘を吊った台と、地に垂れた綱
   barredhut: 21, // 戸を内から閉ざした、屋根の落ちた小さな家
+  bellframebare: 22, // 鐘が引きちぎられた後の台（鳴り続ける鐘が背負って起き上がった。§51）
 } as const;
 export type RelicName = keyof typeof RELIC;
-export const RELIC_COUNT = 22;
+export const RELIC_COUNT = 23;
 
 const RUST = [0x6a3a28, 0x5a3424, 0x74452e, 0x4e3a30];
 const GRAIN = [0x8a7a52, 0x7e6e48, 0x94845a];
@@ -240,6 +241,7 @@ export function relic(v: number): VoxelModel {
     case RELIC.emptysack: return emptySack();
     case RELIC.crowpeck: return crow(true);
     case RELIC.bellframe: return bellFrame();
+    case RELIC.bellframebare: return bellFrame(true);
     case RELIC.barredhut: return barredHut();
     default: return flowers();
   }
@@ -542,7 +544,8 @@ function granary(): VoxelModel {
  * 鐘の台：二本の柱に横木を渡し、真ん中に青銅の鐘を吊る。鐘から綱が地へ垂れ、擦り切れた端が台の前（+y）へ這う。
  * 人と同じ粒で、人の背丈より高く作る（鐘を見上げる高さ）。雨風に褪せた灰色の木。
  */
-function bellFrame(): VoxelModel {
+/** bare は鐘が引きちぎられた後の台（鐘はなく、横木から千切れた綱の端が垂れる）。 */
+function bellFrame(bare = false): VoxelModel {
   const W = 28, D = 18, H = 33, cx = 14, cy = 9;
   const m = new VoxelModel(W, D, H);
   const s = 995;
@@ -557,6 +560,10 @@ function bellFrame(): VoxelModel {
   for (let z = 27; z <= 31; z++) {
     const half = 31 - z + 1;
     for (let x = 4; x < W - 4; x++) for (const y of [cy - half, cy + half - 1]) m.put(x, y, z, jit(shade(pick(C.shingle, x >> 1, z, s + 1), 1.2), x, y, z, 0.06));
+  }
+  if (bare) {
+    for (let z = 21; z <= 24; z++) for (const [x, y] of [[cx, cy], [cx - 1, cy]]) m.put(x + (z % 2), y, z, jit(C.rope, x, y, z, 0.1)); // 千切れた綱の端
+    return m;
   }
   // 鐘：口が下へ開いた青銅の椀。縁は緑青。遠くからも鐘と分かる大きさ。
   for (let z = 15; z <= 24; z++) {

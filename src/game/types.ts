@@ -579,7 +579,15 @@ export interface Undead {
    * 主の系統（設計書 §51）。famished は飢えの町の見世物の獣：回りながら間合いを取り、飛びかかって押し倒し、枷の鎖で払い、
    * 深手を負うと退いて骸を食べる。ないものは黒鉄の騎士（系統ができるまでのつなぎ）。
    */
-  form?: 'famished' | 'plague' | 'rider' | 'warden';
+  form?: 'famished' | 'plague' | 'rider' | 'warden' | 'toller';
+  /**
+   * 鳴り続ける鐘の動き。heaveT は鐘を鳴らす前に背を反らして振りかぶる予兆の残り、heaveCd は次に鳴らせるまで、
+   * rungT は鳴らした音の輪が広がる残り（描く）、bashT は鐘で横に打つ予兆の残り。
+   */
+  heaveT?: number;
+  heaveCd?: number;
+  rungT?: number;
+  bashT?: number;
   /**
    * 守りを率いた者（夜の群れの町の主）と、その列の骸骨兵。post は列の持ち場（長の立つ所と、列の向き）、
    * standing は起きる前に列を組んだまま立っている、order は長の号令（hold は長の前に列を組む、advance は列ごと獲物へ押し出す、
@@ -701,6 +709,8 @@ export interface Body {
   blocking: boolean;
   /** 飢えの獣に押し倒されている（by は獣の ID）。回避で蹴りとばすまで、歩けず振れない（設計書 §51）。 */
   pinned?: { by: number; kick?: boolean };
+  /** 鳴り続ける鐘の音の輪の中で、すくんで動けない残りの秒（設計書 §51）。 */
+  cowT?: number;
   /** 盾を構えた瞬間の、受ければ弾く（パリィ）残り秒と、次に弾けるまでの秒（§44）。 */
   parryT?: number;
   parryCd?: number;

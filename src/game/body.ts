@@ -181,6 +181,13 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
 
   const inp: BodyInput = input ?? { mx: 0, my: 0, aimX: k.x + Math.cos(k.facing), aimY: k.y + Math.sin(k.facing), attack: false, block: false, dodge: false, swap: false, cancelDraw: true }; // 手を離さずに休む・時が流れるなら、引いた弓は放たない
 
+  // 鳴り続ける鐘の音の輪の中で、すくんで動けない（構えも回避もできない。設計書 §51）。
+  if ((k.cowT ?? 0) > 0) {
+    k.cowT! -= dt;
+    k.blocking = false; k.parryT = 0; k.moving = false;
+    return;
+  }
+
   // 飢えの獣に押し倒されている間は、歩けず振れない。回避を押せば、スタミナを大きく使って蹴りとばす（足りなければ押さえられたまま。設計書 §51）。
   if (k.pinned) {
     const by = k.pinned.by;
