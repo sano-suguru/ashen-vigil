@@ -47,6 +47,7 @@ export type SfxName =
   | 'step'
   | 'shuffle'
   | 'bone_step'
+  | 'hoof'
   | 'armor_step'
   | 'hurt'
   | 'knight_down'
@@ -1024,6 +1025,15 @@ export class AudioEngine {
         this.noise(v, { dur: 0.018, type: 'bandpass', f0: 2400 * r, q: 4, gain: 1.2, attack: 0.001 });
         this.noise(v, { start: rand(0.03, 0.06), dur: 0.018, type: 'bandpass', f0: 3200 * r, q: 4, gain: 0.7, attack: 0.001 });
         this.tone(v, { type: 'sine', f0: 150 * r, f1: 95, dur: 0.04, gain: 0.12, attack: 0.002 });
+        break;
+      }
+      case 'hoof': {
+        // 駆ける馬の蹄：焼けた土を打つ、重く短い三つの音（駆け足の拍子）。
+        const v = this.voice(bus, o, rv(0.05), lp);
+        for (const st of [0, 0.09, 0.16]) {
+          this.tone(v, { start: st, type: 'sine', f0: rand(85, 105) * r, f1: 40, dur: 0.08, gain: 0.5, attack: 0.002 });
+          this.noise(v, { start: st, dur: 0.05, type: 'lowpass', f0: rand(700, 1000), f1: 250, q: 0.8, gain: 0.35, attack: 0.002 });
+        }
         break;
       }
       case 'armor_step': {

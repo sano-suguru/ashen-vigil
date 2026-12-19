@@ -169,6 +169,7 @@ const PYRE_STEPS = 3;
  * 穢れが境目より BREAK_SUB - RISE_ADD 以上濃い場所は、送った後も討った時の値のままで、砕いていた頃より低い）。
  */
 export function lordFell(g: Game, s: Site, at: { x: number; y: number; rot: number }, by: string | null | false, byRid?: number, watch = false, sent = false): void {
+  g.siteState[s.id].lordKnown = true; // 一度倒された（穢れが戻って起き直しても、正体は知られたまま）
   const st = g.siteState[s.id];
   if (!sourceUp(g, s)) return;
   for (const u of g.undead) if (u.leash === s.id && u.deadT <= 0) u.burnT = Math.max(u.burnT, 0.01);

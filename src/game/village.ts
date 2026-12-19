@@ -91,27 +91,43 @@ function buildingCells(b: Building): BuildingCells {
 /** 垣の線の端を、敷地の端から縮める長さ（線から 5.7 の内のセルを塞ぐので、それより長く）。 */
 const HEDGE_END = 6;
 
+// navOwner に書くのは rebuildNav だけ。前回の配列を取っておけば、建物が消えたり動いたりしても元のマスを消せる。
+const previousCells = new WeakMap<Int32Array, BuildingCells[]>();
+
 /** 歩行グリッドを地形＋建物から作り直す。 */
 export function rebuildNav(g: Game): void {
   const w = g.world;
   const nav = w.nav, owner = w.navOwner;
   nav.set(w.baseNav);
-  owner.fill(-1);
+  let written = previousCells.get(owner);
+  if (written) {
+    for (const c of written) {
+      for (const k of c.cells) owner[k] = -1;
+      for (const k of c.stair) owner[k] = -1;
+    }
+    written.length = 0;
+  } else {
+    // 複製した世界など、前回書いたマスが分からない時だけ全体を消す。
+    owner.fill(-1);
+    previousCells.set(owner, written = []);
+  }
   Gate.forgetCells(g);
   for (const b of g.buildings) {
     if (b.progress < 1) continue;
     const def = BUILD_DEFS[b.type];
     if (def.walkable) continue;
-    if (isLine(b.type)) {
-      if (b.broken) continue;
-      const c = buildingCells(b);
+    const line = isLine(b.type);
+    if (line && b.broken) continue;
+    const c = buildingCells(b);
+    written.push(c);
+    if (line) {
       for (const k of c.cells) { nav[k] = N_WALL; owner[k] = b.id; }
       // 門は、開け閉めの状態で書く（開いていれば誰でも通れる。gate.ts）。
       if (isGate(b.type)) Gate.register(g, b, c.door.slice());
       for (const k of c.stair) { nav[k] = N_WALL; owner[k] = b.id; }
       continue;
     }
-    for (const k of buildingCells(b).cells) { nav[k] = N_BUILDING; owner[k] = b.id; }
+    for (const k of c.cells) { nav[k] = N_BUILDING; owner[k] = b.id; }
   }
   Gate.afterRebuild(g);
   w.navVersion++;
@@ -375,6 +391,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   const lvs = s.ringGrow != null ? [ringLv(s), s.ringGrow] : [ringLv(s)];
   const outerLv = lvs[lvs.length - 1];
   const baseR = ringR(s);
+  const halfDiagonal = field ? Math.hypot(def.w, def.d) / 2 : 0;
   let best: { x: number; y: number } | null = null, bd = 1e9;
   // 負荷対策：集落の建物は一度だけ集め、田畑（広い所を探す）は目を粗くする。
   const own = g.bOf(s).filter((b) => !isWall(b.type));
@@ -402,23 +419,43 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   // 畑と墓地は坂にも広がる（坂の草の段は、耕すうちにできた景色）。見張り台は輪の線に沿って建つので好みを足さない。
   // 輪の中に坂のない集落（大半）は測らない。
   const sloped = !field && !tower && slopedLand(g, vx, vy, land);
-  for (let y = vy - land; y <= vy + land; y += step)
-    for (let x = vx - land; x <= vx + land; x += step) {
+  // 向きが変わらない建物は、この行の敷地と南北が重なる枠だけを集め、候補ごとには東西だけ比べる。
+  const row = new Float64Array(tower ? 0 : boxes.length / 2);
+  for (let y = vy - land; y <= vy + land; y += step) {
+    let n = 0;
+    if (!tower) for (let i = 0; i < boxes.length; i += 4) {
+      if (Math.abs(boxes[i + 1] - y) >= (boxes[i + 3] + (def.d + 12)) / 2 + margin) continue;
+      row[n++] = boxes[i];
+      row[n++] = (boxes[i + 2] + def.w) / 2 + margin;
+    }
+    candidate: for (let x = vx - land; x <= vx + land; x += step) {
+      for (let i = 0; i < n; i += 2) if (Math.abs(row[i] - x) < row[i + 1]) continue candidate;
+      const center = dist(x, y, vx, vy);
+      let score = center;
+      if (type === 'farm') {
+        // 囲い足した区画には畑を作らない。広げている時は新しい線で測る（設計書 §55）。
+        const out = rimAt(s, x, y, outerLv);
+        if (center < out && out > baseR) continue;
+        // 畑は柵のすぐ外を好む。点はここで決まるので、同点かそれより悪い所は残りの判定を省く。
+        score = Math.abs(center - Math.max(out + 40, Math.min(out + 75, FIELD_R - 70)));
+        if (score >= bd) continue;
+      }
       // 見張り台は輪へ向けて建てるので、柵に向く面の距離で測る（柵の内側にぴったり接する。§36）。
-      const reach = type === 'watchtower' ? dist(x, y, vx, vy) + TOWER_INSET - 1 : Math.hypot(Math.abs(x - vx) + def.w / 2, Math.abs(y - vy) + def.d / 2);
+      const reach = tower ? center + TOWER_INSET - 1 : Math.hypot(Math.abs(x - vx) + def.w / 2, Math.abs(y - vy) + def.d / 2);
       // 建物は柵の線の内に（その向きの線まで）。畑と墓地は集落の土地の内に。
       const rim = field ? land : rimAt(s, x, y);
-      if (reach > rim - (type === 'watchtower' ? 0 : 16)) continue;
-      // 囲い足した区画の内には畑を作らない（手狭になって家を建てるために囲い足した所。設計書 §55）。囲い足している最中は、
-      //   建てている線で見る（閉じた後に区画の内に畑が残らないように）。
-      if (type === 'farm') { const out = rimAt(s, x, y, outerLv); if (dist(x, y, vx, vy) < out && out > baseR) continue; }
+      if (reach > rim - (tower ? 0 : 16)) continue;
       // 畑と墓地は柵をまたがない（内側に収まるか、外側に出るか）。
-      if (field && lvs.some((lv) => { const L = rimAt(s, x, y, lv); return reach > L - 16 && dist(x, y, vx, vy) - Math.hypot(def.w, def.d) / 2 < L + 12; })) continue;
+      if (field) for (const lv of lvs) {
+        const L = rimAt(s, x, y, lv);
+        if (reach > L - 16 && center - halfDiagonal < L + 12) continue candidate;
+      }
       // 見張り台は置いた所で集落の真ん中へ向けて回すので、回した敷地を囲む枠で空きを見る。
       const rot = tower ? towerRot(s, x, y) : 0;
-      let lw = def.w, ld = def.d + 12;
-      if (tower) { const t = turnedHalf(def.w, def.d + 12, rot); lw = t.hw * 2; ld = t.hd * 2; }
-      if (overlapsBox(boxes, x, y, lw, ld, margin)) continue;
+      if (tower) {
+        const { hw, hd } = turnedHalf(def.w, def.d + 12, rot);
+        if (overlapsBox(boxes, x, y, hw * 2, hd * 2, margin)) continue;
+      }
       if ((type !== 'brazier' || among) && onStreet(g, s, x, y, def.w, def.d, ch, rot)) continue;
       // 家々の間の篝火は、戸口の前を塞がない（出入りの道に火を置かない）。
       if (among && nearDoor(doors, x, y)) continue;
@@ -426,11 +463,8 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       if (among && behindAny(backs, x, y)) continue;
       if (!tower && blocked(x, y, def.w, def.d)) continue;
       // 種類ごとの好み。
-      let score = dist(x, y, vx, vy);
-      // 柵のすぐ外の田畑（深く囲い足した向きでも、柵の内に寄せない。囲い足した区画は家を建てる所）。
-      if (type === 'farm') { const rim = rimAt(s, x, y, outerLv); score = Math.abs(dist(x, y, vx, vy) - Math.max(rim + 40, Math.min(rim + 75, FIELD_R - 70))); }
-      if (type === 'watchtower') score = Math.abs(dist(x, y, vx, vy) - (rimAt(s, x, y) - TOWER_INSET)) * 2 + nearestTowerPenalty(g, s, x, y);
-      if (type === 'brazier') score = among ? nearestHouse(own, x, y) + nearestOfType(g, s, 'brazier', x, y) : chapelFire && ch ? Math.min(dist(x, y, ch.doorX - 55, ch.doorY + 30), dist(x, y, ch.doorX + 55, ch.doorY + 30)) + nearestOfType(g, s, 'brazier', x, y) * 0.5 : Math.abs(dist(x, y, vx, vy) - (rimAt(s, x, y) - 42)) + nearestOfType(g, s, 'brazier', x, y);
+      if (tower) score = Math.abs(center - (rim - TOWER_INSET)) * 2 + nearestTowerPenalty(g, s, x, y);
+      if (type === 'brazier') score = among ? nearestHouse(own, x, y) + nearestOfType(g, s, 'brazier', x, y) : chapelFire && ch ? Math.min(dist(x, y, ch.doorX - 55, ch.doorY + 30), dist(x, y, ch.doorX + 55, ch.doorY + 30)) + nearestOfType(g, s, 'brazier', x, y) * 0.5 : Math.abs(center - (rim - 42)) + nearestOfType(g, s, 'brazier', x, y);
       // 墓地は聖堂の裏手（北）に、灰の碑は墓地の脇に（設計書 §19）。
       // 墓地は聖堂の脇（東か西）に。聖堂の真裏だと屋根に隠れて見えない。
       if (type === 'graveplot') score = Math.min(dist(x, y, vx + 125, vy - 40), dist(x, y, vx - 125, vy - 40)) + nearestOfType(g, s, 'house', x, y) * 0.3;
@@ -441,18 +475,19 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       // 家の並べ方は集落の性格で変える（設計書 §17）。環状・一本道沿い・固まって。
       if (type === 'house' || type === 'storehouse' || type === 'smithy') {
         const lay = KIND_LAYOUT[s.kind];
-        if (lay === 'ring') score = Math.abs(dist(x, y, vx, vy) - rimAt(s, x, y) * 0.52) * 1.5 + Math.abs(y - vy) * 0.1;
+        if (lay === 'ring') score = Math.abs(center - rim * 0.52) * 1.5 + Math.abs(y - vy) * 0.1;
         else if (lay === 'street') score = Math.abs(Math.abs(y - (vy + 22)) - 44) * 3 + Math.abs(x - vx) * 0.6;
         else score = dist(x, y, vx, vy - 10) * 1.2;
       }
       // 見張り台の足もとは回した足場で調べ直すと重いので、今までの一番より良い候補だけ調べる。
       if (score >= bd) continue;
       // 罰は 0 以上なので、今までの一番より良い候補だけ測る。
-      if (sloped && (score += footRise(g, x, y, lw, def.d) * SLOPE_W) >= bd) continue;
+      if (sloped && (score += footRise(g, x, y, def.w, def.d) * SLOPE_W) >= bd) continue;
       if (tower && blockedTurned(g, x, y, def.w, def.d, ladder, rot, blocked)) continue;
       bd = score;
       best = { x, y };
     }
+  }
   return best;
 }
 

@@ -164,6 +164,36 @@ describe('木は切り株から生えて育つ', () => {
     expect(p.hidden).toBe(true);
   });
 
+  test('離れた列に中心がある建物でも幹が重なると若木を片付け、ちょうど接する木は残す', () => {
+    const g = newGame();
+    const b = g.addBuilding(g.home, 'farm', 1023, 1024, 0, false);
+    // 建物の対角線の半分が 200、幹の半径が 4。
+    Object.assign(b, { w: 320, d: 240 });
+    const tree = (x: number) => ({ kind: 'tree' as const, x, y: b.y, variant: 0, r: 4, amount: 0, grow: 0.5, hidden: false });
+    const inside = tree(b.x + 203), outside = tree(b.x + 204);
+    g.world.props.push(inside, outside);
+    Growth.onDawn(g);
+    expect(inside.hidden).toBe(true);
+    expect(outside.hidden).toBe(false);
+    g.removeBuilding(b);
+    const next = tree(inside.x);
+    g.world.props.push(next);
+    Growth.onDawn(g);
+    expect(next.hidden).toBe(false);
+  });
+
+  test('広げている柵の輪は囲い足した向きだけ若木を覆い、集落が落ちると覆わない', () => {
+    const g = newGame();
+    const s = g.home;
+    Object.assign(s, { x: 1024, y: 1024, ringLv: 0, ringGrow: 1, ringRadii: [100, 120], ringShapes: [undefined, [200, 120, 120, 120]] });
+    const covered = Residents.regrowCover(g);
+    expect(covered(s.x + 223, s.y, 4)).toBe(true);
+    expect(covered(s.x + 224, s.y, 4)).toBe(false);
+    expect(covered(s.x - 223, s.y, 4)).toBe(false);
+    s.fallen = true;
+    expect(Residents.regrowCover(g)(s.x + 223, s.y, 4)).toBe(false);
+  });
+
   test('建物に覆われて片付けた若木は、保存して読み込んでも片付けたまま（建物が無くなっても生え戻らない）', () => {
     const g = newGame();
     const i = farTree(g);

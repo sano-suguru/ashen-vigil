@@ -2,11 +2,12 @@
 // hypot は Math.hypot と、selectKth は並べた配列と、biomeShare は円の中の点を一つずつ数えた数と、edt2dBox は世界全体の距離変換と比べる。
 import { describe, expect, test } from 'vitest';
 import { Heap } from '../../src/core/heap';
-import { hypot } from '../../src/core/math';
-import { Rng } from '../../src/core/rng';
+import { hypot, segDist } from '../../src/core/math';
+import { Rng, valueNoise } from '../../src/core/rng';
 import { selectKth, TCELL, TW, TH } from '../../src/world/terrain';
-import { CELL, GRID_W, GRID_H } from '../../src/game/constants';
-import { edt2d, edt2dBox, WaterField } from '../../src/world/water';
+import { CELL, GRID_W, GRID_H, WORLD_W, WORLD_H } from '../../src/game/constants';
+import { edt2d, edt2dBox, smoothRiver, WaterField } from '../../src/world/water';
+import { propRoadTest } from '../../src/world/world';
 import { newGame } from '../helpers/game';
 
 describe('二つの値の hypot', () => {
@@ -81,6 +82,17 @@ describe('四角の中だけの距離変換', () => {
     }
   });
 
+  test('水が横に続く列では、両隣と同じ距離でも自分の列の水が一番近い', () => {
+    const f = new Float64Array(21).fill(1e9);
+    f.fill(0, 8, 13);
+    edt2d(f, 7, 3);
+    expect(Array.from(f)).toEqual([
+      2, 1, 1, 1, 1, 1, 2,
+      1, 0, 0, 0, 0, 0, 1,
+      2, 1, 1, 1, 1, 1, 2,
+    ]);
+  });
+
   test('四角の外に 0 がなく、四角の中の値が外の値より遠くない時、世界全体で変換した四角の中の値と同じ', () => {
     const W = 120, H = 80, x0 = 20, y0 = 10, x1 = 90, y1 = 60;
     const rng = new Rng(9);
@@ -118,6 +130,36 @@ test('離れた湖も岸が近い湖も、世界全体で求めた岸からの�
   }
 });
 
+test('湖を作り直すと、浅瀬は今の湖の底の高さで決まり、前の浅瀬は残らない', () => {
+  const water = new WaterField();
+  const comp = new Int32Array(TW * TH).fill(-1);
+  for (let y = 0; y < 8; y++) comp.fill(0, y * TW, y * TW + 8);
+  const h = new Float32Array(TW * TH);
+  const lake = { x: 4 * TCELL, y: 4 * TCELL, r: 50, level: 0.003, comp: 0, seed: 42 };
+  water.build([], [lake], h, comp);
+  // 湖の端で、ずらした位置と浅さをマスごとに求める。湖の底はどこでも高さ 0。
+  const noise = valueNoise;
+  let shallow = 0;
+  for (let gy = 0; gy * CELL < 10 * TCELL; gy++) {
+    for (let gx = 0; gx * CELL < 10 * TCELL; gx++) {
+      const x = (gx + 0.5) * CELL, y = (gy + 0.5) * CELL, k = gy * GRID_W + gx;
+      const wx = x + (noise(x / 37, y / 37, lake.seed + 2) - 0.5) * 3 * TCELL;
+      const wy = y + (noise(x / 37, y / 37, lake.seed + 3) - 0.5) * 3 * TCELL;
+      const level = (noise(x / 40, y / 40, lake.seed) - 0.5) * 0.008 + (noise(x / 13, y / 13, lake.seed + 1) - 0.5) * 0.003;
+      const inside = wx < 8 * TCELL && wy < 8 * TCELL && level < lake.level;
+      const d = lake.level + (noise(x / 31, y / 31, lake.seed + 7) - 0.5) * 0.004;
+      const expected = inside ? Math.fround(Math.min(1, Math.max(0, (0.004 - d) / 0.002 + 0.5))) : 0;
+      if (water.lake[k] !== (inside ? 0 : -1)) expect(water.lake[k], String(k)).toBe(inside ? 0 : -1);
+      if (water.shoal[k] !== expected) expect(water.shoal[k], String(k)).toBe(expected);
+      if (expected > 0 && expected < 1) shallow++;
+    }
+  }
+  expect(shallow).toBeGreaterThan(0);
+  water.build([], [{ ...lake, level: 1 }], h, comp);
+  expect(water.lake.includes(0)).toBe(true);
+  expect(water.shoal.every((v) => v === 0)).toBe(true);
+});
+
 test('川と道筋の探索では優先度が同じ子なら左を選び、親と同じなら入れ替えない', () => {
   const heap = new Heap();
   for (const [tail, order] of [[2, [0, 1, 2, 3]], [1, [0, 3, 2, 1]]] as const) {
@@ -125,6 +167,64 @@ test('川と道筋の探索では優先度が同じ子なら左を選び、親�
     for (const i of order) {
       expect(heap.pop()).toBe(i);
       expect(heap.topPri).toBe([0, 1, 1, tail][i]);
+    }
+  }
+});
+
+test('川の角を落とすたびに別の配列を作る場合と、等間隔に取り直した点と距離が一致する', () => {
+  const rng = new Rng(23);
+  const points = [{ x: 10, y: -60 }, { x: 10, y: -60 }, { x: 46, y: -60 }];
+  for (let i = 0; i < 60; i++) points.push({ x: rng.range(0, 240), y: rng.range(0, 240) });
+  for (const n of [1, 2, 3, 4, points.length]) for (const rounds of [2, 3] as const) {
+    const line = points.slice(0, n);
+    let p = line;
+    for (let t = 0; t < rounds && p.length >= 3; t++) {
+      const q = [p[0]];
+      for (let i = 1; i < p.length; i++) {
+        const a = p[i - 1], b = p[i];
+        q.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 });
+        q.push({ x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+      }
+      p = [...q, p[p.length - 1]];
+    }
+    const expected = [{ ...p[0], s: 0 }];
+    let length = 0, next = 12;
+    for (let i = 1; i < p.length; i++) {
+      const a = p[i - 1], b = p[i], d = Math.hypot(b.x - a.x, b.y - a.y);
+      while (d > 0 && length + d >= next) {
+        const t = (next - length) / d;
+        expected.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, s: next });
+        next += 12;
+      }
+      length += d;
+    }
+    const end = p[p.length - 1], last = expected[expected.length - 1];
+    if (Math.hypot(end.x - last.x, end.y - last.y) > 12 * 0.3) expected.push({ ...end, s: length });
+    expect(smoothRiver(line, rounds)).toEqual(expected);
+  }
+});
+
+test('物と道との近さは、始点が周囲のマスにある区間を一つずつ調べた時と一致する', () => {
+  // マスの境を通る道、同じ点が続く道、端からはみ出す道、隣のマスより遠くまで延びる区間。
+  const roads = [
+    [{ x: 127, y: 128 }, { x: 128, y: 128 }, { x: 128, y: 128 }, { x: 152, y: 110 }],
+    [{ x: 10, y: 512 }, { x: 460, y: 512 }],
+    [{ x: -6, y: 9 }, { x: 4, y: 14 }],
+    [{ x: WORLD_W + 1, y: WORLD_H }, { x: WORLD_W - 12, y: WORLD_H - 20 }],
+  ];
+  const onRoad = propRoadTest(roads);
+  const bin = (v: number, size: number) => Math.min(Math.ceil(size / 128) - 1, Math.max(0, Math.floor(v / 128)));
+  for (const x of [-6, 0, 64, 94, 112, 127, 128, 152, 255.9, 256, 400, WORLD_W]) {
+    for (const y of [-1, 0, 94, 110, 127, 128, 144, 161.9, 162, 512, WORLD_H + 1]) {
+      for (const m of [9, 12, 14, 16, 34] as const) {
+        const near = roads.some((road) => road.some((a, i) => {
+          const b = road[i + 1];
+          return b && Math.abs(bin(a.x, WORLD_W) - Math.floor(x / 128)) <= 1 &&
+            Math.abs(bin(a.y, WORLD_H) - Math.floor(y / 128)) <= 1 &&
+            segDist(x, y, a.x, a.y, b.x, b.y) < m;
+        }));
+        expect(onRoad(x, y, m), [x, y, m].join(',')).toBe(near);
+      }
     }
   }
 });

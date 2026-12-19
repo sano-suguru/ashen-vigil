@@ -579,7 +579,23 @@ export interface Undead {
    * 主の系統（設計書 §51）。famished は飢えの町の見世物の獣：回りながら間合いを取り、飛びかかって押し倒し、枷の鎖で払い、
    * 深手を負うと退いて骸を食べる。ないものは黒鉄の騎士（系統ができるまでのつなぎ）。
    */
-  form?: 'famished' | 'plague';
+  form?: 'famished' | 'plague' | 'rider';
+  /**
+   * 火を放った騎手の動き。突進（rearT・dashT・dashX・dashY・restT）は屍馬と同じ欄を使う。
+   * patrol は起きる前に町の通りを巡っている時の、次に向かう所の番号（起きると消える）。hoofT は次の蹄の音まで、
+   * trailD は前に火を落としてから走った距離、struck はこの突進でもう誰かを打った、stompT は前足で踏みつける予兆の残り、
+   * told は名乗った（起きた知らせを出した）。
+   */
+  patrol?: number;
+  /** 通りを巡りはじめた時の体力（これより減ったら、打たれたと見て起きる）。 */
+  patrolHp?: number;
+  /** 嘶く間に決めた、駆け抜ける長さ（秒）。駆け出す時に dashT へ移す（嘶く間に dashT を入れると、まだ向きが変わるのに駆け出したと読まれる）。 */
+  dashLen?: number;
+  hoofT?: number;
+  trailD?: number;
+  struck?: boolean;
+  stompT?: number;
+  told?: boolean;
   /**
    * 飢えの獣の動き。prowl は獲物のまわりを回る向き（±1）、landT は飛びかかりの後に着地して動けない残り、
    * chainT は鎖を振る予兆の残り（0 で振る）、chainCd は次に鎖を振れるまで、pin は押し倒している的、eat は食べている骸の ID と残り秒、
@@ -795,6 +811,8 @@ export interface SiteState {
   everPurified?: boolean;
   /** 飢えの獣が食べた骸の数（食べるほど強い。逃げ帰っても戻らない。設計書 §51）。 */
   fed?: number;
+  /** 主を一度でも倒した（火を放った騎手の正体が知られている。設計書 §51）。穢れが戻っても消えない。 */
+  lordKnown?: boolean;
 }
 
 /** 倒れた主の骸（§51）。 */

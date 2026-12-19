@@ -2,7 +2,7 @@
 // 川は高さの粗いマス（terrain.ts の TCELL）の上で、水の抜ける辺から高い所へ向かって低い順に満たしていき（priority-flood）、
 // 各マスの水が流れ込む先を決める。その流れに沿って雨を集め、集まった量の多いマスを川にする。抜け道のない窪みは湖になる。
 import { Heap } from '../core/heap';
-import { Rng, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
+import { BandNoise, Rng, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { clamp as clamp_, hypot as hypot_ } from '../core/math';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, AREA_K } from '../game/constants';
 import { TCELL as TCELL_, TW as TW_, TH as TH_ } from './terrain';
@@ -439,8 +439,9 @@ function shapeRivers({ raws, owner, list }: Courses, h: Float32Array, acc: Float
   const idx = new Map<number, number>();
   const rivers: River[] = [];
   const built = new PtHash();
-  /** 細い川を注いだ湖（候補の二本目からは足さない）。 */
+  // すでに川が通る湖と、細い川を注いだ湖にはもう足さない。
   const fed = new Set<Set<number>>();
+  let checked: Set<number> | undefined;
   for (const i of list) {
     const rw = raws[i];
     const parentRaw = rw.mouth || rw.lake ? -1 : owner[rw.end];
@@ -454,7 +455,12 @@ function shapeRivers({ raws, owner, list }: Courses, h: Float32Array, acc: Float
         const tx = Math.floor(x / TCELL), ty = Math.floor(y / TCELL), t = tx + ty * TW;
         return water.has(t) && water.has(t - 1) && water.has(t + 1) && water.has(t - TW) && water.has(t + TW);
       };
-      if (rivers.some((r) => r.pts.some((p) => deep(p.x, p.y)))) continue;
+      // 同じ湖の候補が続き、前の候補を作れなかった時は、調べる川も変わらない。
+      if (checked !== water && rivers.some((r) => r.pts.some((p) => deep(p.x, p.y)))) {
+        fed.add(water);
+        continue;
+      }
+      checked = water;
       // 上流でほかの川に触れるなら、触れる所より下（湖の側）だけにする（触れた所で合流して、湖まで届かなくなるため）。
       // 源はほかの川から歩いて通れるだけ離す。源がほかの川に接すると、川と細い川と湖がつながって、回り込めない壁になる。
       let from = 0;
@@ -471,6 +477,7 @@ function shapeRivers({ raws, owner, list }: Courses, h: Float32Array, acc: Float
     idx.set(i, rivers.length);
     built.add(rivers.length, r.pts);
     rivers.push(r);
+    checked = undefined;
   }
   return rivers;
 }
@@ -502,55 +509,48 @@ class PtHash {
   }
 }
 
-/** 折れ線を角を落としてなめらかにする（両端は動かさない）。 */
-function chaikin(pts: { x: number; y: number }[], iters: number): { x: number; y: number }[] {
-  let p = pts;
-  for (let t = 0; t < iters; t++) {
-    if (p.length < 3) return p;
-    const q: { x: number; y: number }[] = [p[0]];
-    for (let i = 0; i < p.length - 1; i++) {
-      const a = p[i], b = p[i + 1];
-      q.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 }, { x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+/** 両端を動かさずに川の折れ線の角を落とし、等しい間隔で点を取り直す。 */
+export function smoothRiver(pts: { x: number; y: number }[], iters: 2 | 3): { x: number; y: number; s: number }[] {
+  let n = pts.length;
+  if (!n) return [];
+  const rounds = n < 3 ? 0 : iters;
+  // 角を落とすたび点が倍になる。最後の長さを先に取り、後ろから書けば、まだ使う座標を上書きしない。
+  const x = new Float64Array(n * 2 ** rounds), y = new Float64Array(x.length);
+  for (let i = 0; i < n; i++) { x[i] = pts[i].x; y[i] = pts[i].y; }
+  for (let t = 0; t < rounds; t++) {
+    x[2 * n - 1] = x[n - 1]; y[2 * n - 1] = y[n - 1];
+    for (let i = n - 2; i >= 0; i--) {
+      const ax = x[i], ay = y[i], bx = x[i + 1], by = y[i + 1];
+      x[2 * i + 1] = ax * 0.75 + bx * 0.25; y[2 * i + 1] = ay * 0.75 + by * 0.25;
+      x[2 * i + 2] = ax * 0.25 + bx * 0.75; y[2 * i + 2] = ay * 0.25 + by * 0.75;
     }
-    q.push(p[p.length - 1]);
-    p = q;
+    n *= 2;
   }
-  return p;
-}
-
-/** 等しい間隔で取り直す。 */
-function resample(pts: { x: number; y: number }[], step: number): { x: number; y: number; s: number }[] {
-  const out: { x: number; y: number; s: number }[] = [{ x: pts[0].x, y: pts[0].y, s: 0 }];
-  let acc = 0, need = step;
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1], b = pts[i];
-    const len = hypot(b.x - a.x, b.y - a.y);
+  const out = [{ x: x[0], y: y[0], s: 0 }];
+  let acc = 0, need = STEP;
+  for (let i = 1; i < n; i++) {
+    const dx = x[i] - x[i - 1], dy = y[i] - y[i - 1];
+    const len = hypot(dx, dy);
     while (acc + len >= need && len > 0) {
       const t = (need - acc) / len;
-      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, s: need });
-      need += step;
+      out.push({ x: x[i - 1] + dx * t, y: y[i - 1] + dy * t, s: need });
+      need += STEP;
     }
     acc += len;
   }
   const last = pts[pts.length - 1], tail = out[out.length - 1];
-  if (hypot(last.x - tail.x, last.y - tail.y) > step * 0.3) out.push({ x: last.x, y: last.y, s: acc });
+  if (hypot(last.x - tail.x, last.y - tail.y) > STEP * 0.3) out.push({ x: last.x, y: last.y, s: acc });
   return out;
 }
 
 const STEP = 12;
 
 /**
- * 湖の岸の線を決める高さを測る位置（WARPED に入れる）。高さのむらだけでは、高さが一つの向きに同じように傾く所で等高線がまっすぐ続き、
+ * 湖の岸の線を決める高さを測る位置のずれ。高さのむらだけでは、高さが一つの向きに同じように傾く所で等高線がまっすぐ続き、
  * マスの並びのまま直線の岸になる（川の流れ込む口で、川の水と湖の水の境がまっすぐ切れて見える）。測る位置もむらでずらし、傾きによらず岸を曲げる。
  * 窪みの連結成分も同じ位置で見る（連結成分だけずらさずに見ると、連結成分の粗いマスの辺で岸が切れる）。
  */
 const WARP = TCELL * 1.5;
-const WARPED = [0, 0];
-function lakeWarp(x: number, y: number, seed: number): void {
-  WARPED[0] = x + (valueNoise(x / 37, y / 37, seed + 2) - 0.5) * 2 * WARP;
-  WARPED[1] = y + (valueNoise(x / 37, y / 37, seed + 3) - 0.5) * 2 * WARP;
-}
-
 function hSample(h: Float32Array, x: number, y: number): number {
   const fx = clamp(x / TCELL - 0.5, 0, TW - 1.001), fy = clamp(y / TCELL - 0.5, 0, TH - 1.001);
   const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, i = x0 + y0 * TW;
@@ -596,7 +596,7 @@ function shapeRiver(cells: number[], h: Float32Array, acc: Float32Array, accMax:
     raw.push(o);
   }
   const wRaw = cells.map((c) => widthOf(acc[c], accMax));
-  const base = resample(chaikin(raw, 3), STEP);
+  const base = smoothRiver(raw, 3);
   const L = base[base.length - 1].s || 1, nb = base.length;
   // 幅：マスの幅を、長さの割合で対応させて前後でならす。
   const wAt = (s: number) => {
@@ -634,7 +634,7 @@ function shapeRiver(cells: number[], h: Float32Array, acc: Float32Array, accMax:
   const k = new Float32Array(nb).fill(1);
   const build = (): { pts: RiverPt[]; src: Int32Array } => {
     const pts = base.map((p, i) => ({ x: p.x + nx[i] * off[i] * k[i], y: p.y + ny[i] * off[i] * k[i] }));
-    const smooth = resample(chaikin(pts, 2), STEP);
+    const smooth = smoothRiver(pts, 2);
     const Ls = Math.max(1, smooth[smooth.length - 1].s), src = new Int32Array(smooth.length);
     const out = smooth.map((p, i) => {
       const j = (src[i] = clamp(Math.round((p.s / Ls) * (nb - 1)), 0, nb - 1));
@@ -775,25 +775,29 @@ export class WaterField {
         const gx0 = Math.max(0, Math.floor((Math.min(a.x, b.x) - wm - BAND) / CELL)), gx1 = Math.min(GRID_W - 1, Math.ceil((Math.max(a.x, b.x) + wm + BAND) / CELL));
         const gy0 = Math.max(0, Math.floor((Math.min(a.y, b.y) - wm - BAND) / CELL)), gy1 = Math.min(GRID_H - 1, Math.ceil((Math.max(a.y, b.y) + wm + BAND) / CELL));
         const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1;
-        for (let gy = gy0; gy <= gy1; gy++)
+        const dw = b.w - a.w, scale = Math.min(5, a.w * 0.4);
+        for (let gy = gy0; gy <= gy1; gy++) {
+          const y = gy * CELL + CELL / 2, ry = y - a.y, dotY = ry * dy;
           for (let gx = gx0; gx <= gx1; gx++) {
-            const x = gx * CELL + CELL / 2, y = gy * CELL + CELL / 2;
-            const t = clamp(((x - a.x) * dx + (y - a.y) * dy) / l2, 0, 1);
+            const x = gx * CELL + CELL / 2, rx = x - a.x;
+            const t = clamp((rx * dx + dotY) / l2, 0, 1);
             // 岸の線の小さな出入り（細い川ほど小さく）。
             const k = gx + gy * GRID_W;
             let wn = wobs[k];
             if (wobsOf[k] !== ri) { wn = wobs[k] = valueNoise(x / 23, y / 23, r.seed + 5) - 0.5; wobsOf[k] = ri; }
             // hypot は大きい方の差より小さくならないので、それで測っても縮まらないマスは hypot を求めずに飛ばす（結果は同じ）。
-            const ex = x - a.x - dx * t, ey = y - a.y - dy * t, w = a.w + (b.w - a.w) * t, wob = wn * Math.min(5, a.w * 0.4);
-            const ax = ex < 0 ? -ex : ex, ay = ey < 0 ? -ey : ey;
-            if ((ax > ay ? ax : ay) - w - wob >= edge[k]) continue;
+            const ex = rx - dx * t, ey = ry - dy * t, w = a.w + dw * t, wob = wn * scale;
+            if (Math.max(Math.abs(ex), Math.abs(ey)) - w - wob >= edge[k]) continue;
             const d = hypot(ex, ey) - w - wob;
             if (d < edge[k]) { edge[k] = d; near[k] = (ri << 16) | (t < 0.5 ? i : i + 1); }
           }
+        }
       }
     });
     // 湖：水面より低い所（高さを直線でつないで、岸をなめらかに）。岸からの距離は、湖の内と外それぞれの距離の表で。
-    const lakeId = this.lake;
+    const lakeId = this.lake, sh = this.shoal;
+    sh.fill(0);
+    const LAKE_SHALLOW = 0.004, LAKE_SOFT = 0.002;
     const boxes: { x0: number; y0: number; x1: number; y1: number }[] = [];
     const margin = Math.ceil(BAND / CELL) + 2;
     lakes.forEach((l, li) => {
@@ -815,24 +819,33 @@ export class WaterField {
         if (tx < tx0) tx0 = tx; if (tx > tx1) tx1 = tx; if (ty < ty0) ty0 = ty; if (ty > ty1) ty1 = ty;
       }
       if (tx1 < 0) return;
-      // 高さと窪みの連結成分は、むらでずらした位置で見る（lakeWarp）。ずれる分だけ探す範囲も広げる。
+      // 高さと窪みの連結成分は、むらでずらした位置で見る。ずれる分だけ探す範囲も広げる。
       const gx0 = Math.max(0, Math.floor((tx0 * TCELL - WARP) / CELL)), gx1 = Math.min(GRID_W - 1, Math.ceil(((tx1 + 1) * TCELL + WARP) / CELL));
       const gy0 = Math.max(0, Math.floor((ty0 * TCELL - WARP) / CELL)), gy1 = Math.min(GRID_H - 1, Math.ceil(((ty1 + 1) * TCELL + WARP) / CELL));
       let x0 = GRID_W, y0 = GRID_H, x1 = -1, y1 = -1;
-      for (let gy = gy0; gy <= gy1; gy++)
+      // 岸をずらす二つのノイズは、窪みの外も含めて行ごとにまとめて求める。マスの中心に合わせて半マスずらす。
+      const warpX = new BandNoise(l.seed + 2, 37 / CELL, gx0 + 0.5, gx1 - gx0 + 1);
+      const warpY = new BandNoise(l.seed + 3, 37 / CELL, gx0 + 0.5, gx1 - gx0 + 1);
+      for (let gy = gy0; gy <= gy1; gy++) {
+        const dx = warpX.row(gy + 0.5), dy = warpY.row(gy + 0.5);
         for (let gx = gx0; gx <= gx1; gx++) {
           const x = gx * CELL + CELL / 2, y = gy * CELL + CELL / 2;
-          lakeWarp(x, y, l.seed);
-          const wx = WARPED[0], wy = WARPED[1];
+          const wx = x + (dx[gx - gx0] - 0.5) * 2 * WARP, wy = y + (dy[gx - gx0] - 0.5) * 2 * WARP;
           const tc = clamp(Math.floor(wx / TCELL), 0, TW - 1) + clamp(Math.floor(wy / TCELL), 0, TH - 1) * TW;
           if (comp[tc] !== l.comp) continue;
           // 緩い斜面では位置のずれだけでは岸がほとんど動かないので、高さにも二つの大きさのむらを足す（緩いほど大きく出入りする）。
-          if (hSample(h, wx, wy) + (valueNoise(x / 40, y / 40, l.seed) - 0.5) * 0.008 + (valueNoise(x / 13, y / 13, l.seed + 1) - 0.5) * 0.003 < l.level) {
-            lakeId[gx + gy * GRID_W] = li;
+          const floor = hSample(h, wx, wy);
+          if (floor + (valueNoise(x / 40, y / 40, l.seed) - 0.5) * 0.008 + (valueNoise(x / 13, y / 13, l.seed + 1) - 0.5) * 0.003 < l.level) {
+            const k = gx + gy * GRID_W;
+            lakeId[k] = li;
+            // 浅瀬も岸を決める時と同じ位置の高さで測る。湖が重なった所は最後の湖の深さを使う。
+            const d = l.level - floor + (valueNoise(x / 31, y / 31, l.seed + 7) - 0.5) * 0.004;
+            sh[k] = clamp((LAKE_SHALLOW - d) / LAKE_SOFT + 0.5, 0, 1);
             x0 = Math.min(x0, gx); x1 = Math.max(x1, gx);
             y0 = Math.min(y0, gy); y1 = Math.max(y1, gy);
           }
         }
+      }
       if (x1 < 0) return;
       // 湖の周りだけで岸からの距離を測る。余白が重なる湖は近い方の岸を選べるように一緒に測る。
       x0 = Math.max(0, x0 - margin); x1 = Math.min(GRID_W - 1, x1 + margin);
@@ -887,7 +900,7 @@ export class WaterField {
       edge[k] = Math.max(BAND, Math.sqrt(f[k]) * CELL);
       near[k] = 0x7fffffff;
     }
-    this.buildShoal(rivers, lakes, h, lakeId);
+    this.addRiverShoals(rivers, lakeId);
     this.buildDry();
   }
 
@@ -907,22 +920,10 @@ export class WaterField {
   /**
    * 浅い所は、水が運んだ土がたまる所だけ（設計書 §48・§15）。
    * 川の曲がりの内側は流れが遅く州ができる（外側は削られて深いまま。早瀬には州ができない）。
-   * 湖は窪みの底が水面に近い所（なだらかな岸ほど広く、急な岸にはない）と、川が流れ込む口。
+   * 湖の底が水面に近い所は岸と一緒に求めたので、ここでは川が流れ込む口を加える。
    */
-  private buildShoal(rivers: readonly River[], lakes: readonly Lake[], h: Float32Array, lakeId: Int16Array): void {
+  private addRiverShoals(rivers: readonly River[], lakeId: Int16Array): void {
     const edge = this.edge, near = this.near, sh = this.shoal;
-    sh.fill(0);
-    // 湖：底が水面からこの高さより浅い所（高さの差。岸の出入りと同じむらで、浅い所の縁も崩す）。
-    const LAKE_SHALLOW = 0.004, LAKE_SOFT = 0.002;
-    for (let k = 0; k < sh.length; k++) {
-      const li = lakeId[k];
-      if (li < 0) continue;
-      const gx = k % GRID_W, gy = (k - gx) / GRID_W, x = gx * CELL + CELL / 2, y = gy * CELL + CELL / 2, l = lakes[li];
-      // 深さは岸の線を決めた所と同じ、ずらした位置の高さで測る（ずらさずに測ると、岸が内へ寄った所で縁から深くなり、なだらかな岸に入れない）。
-      lakeWarp(x, y, l.seed);
-      const d = l.level - hSample(h, WARPED[0], WARPED[1]) + (valueNoise(x / 31, y / 31, l.seed + 7) - 0.5) * 0.004;
-      sh[k] = clamp((LAKE_SHALLOW - d) / LAKE_SOFT + 0.5, 0, 1);
-    }
     // 曲がりの強さ（前後 3 点の折れ角の和。左に曲がると正）。
     const bends = rivers.map((r) => {
       const P = r.pts, n = P.length, bend = new Float32Array(n);
@@ -1045,6 +1046,8 @@ export function edt2dBox(f: Float64Array, W: number, x0: number, y0: number, x1:
     if (same) { f.fill(buf[0], row, row + width); continue; }
     let k = 0; v[0] = 0; z[0] = -Infinity; z[1] = Infinity;
     for (let q = 1; q < width; q++) {
+      // 両隣の縦の距離がこの列以下なら、左右のマスには隣の列の方が近い。同じ列の距離は最後に比べる。
+      if (q + 1 < width && buf[q - 1] <= buf[q] && buf[q + 1] <= buf[q]) continue;
       let s = ((buf[q] + q * q) - (buf[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
       while (s <= z[k]) { k--; s = ((buf[q] + q * q) - (buf[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]); }
       k++; v[k] = q; z[k] = s; z[k + 1] = Infinity;
@@ -1052,7 +1055,7 @@ export function edt2dBox(f: Float64Array, W: number, x0: number, y0: number, x1:
     k = 0;
     for (let q = 0; q < width; q++) {
       while (z[k + 1] < q) k++;
-      f[row + q] = (q - v[k]) * (q - v[k]) + buf[v[k]];
+      f[row + q] = Math.min(buf[q], (q - v[k]) * (q - v[k]) + buf[v[k]]);
     }
   }
 }

@@ -383,6 +383,52 @@ export const CACHE_LEAN: Record<FallCause | 'road', CacheLean> = {
  */
 export interface Terrace { x: number; y: number; rot: number; w: number; d: number; raise: number }
 
+/**
+ * 物を置く時の距離判定。区間や物が候補に入るマスに先に登録して、置き場を試す時はそのマスだけを見る。
+ * 従来どおり、区間の始点・物の中心から前後 pad マスまで。世界のすぐ外からも端のマスが見える。
+ */
+function placementBins<T>(size: number, pad: number) {
+  const cols = Math.ceil(WORLD_W / size), rows = Math.ceil(WORLD_H / size), stride = cols + 2 * pad;
+  const bins: (T[] | undefined)[] = new Array(stride * (rows + 2 * pad));
+  const empty: T[] = [];
+  return {
+    add(item: T, ax: number, ay: number, bx: number, by: number, margin: number): void {
+      const cx = clamp(Math.floor(ax / size), 0, cols - 1), cy = clamp(Math.floor(ay / size), 0, rows - 1);
+      // 端数の誤差を見込んで 1 だけ広げ、最後は元の座標で判定する。
+      const x0 = Math.max(cx - pad, Math.floor((Math.min(ax, bx) - margin - 1) / size));
+      const x1 = Math.min(cx + pad, Math.floor((Math.max(ax, bx) + margin + 1) / size));
+      const y0 = Math.max(cy - pad, Math.floor((Math.min(ay, by) - margin - 1) / size));
+      const y1 = Math.min(cy + pad, Math.floor((Math.max(ay, by) + margin + 1) / size));
+      for (let y = y0; y <= y1; y++)
+        for (let x = x0; x <= x1; x++) (bins[x + pad + (y + pad) * stride] ??= []).push(item);
+    },
+    at(x: number, y: number): readonly T[] {
+      const cx = Math.floor(x / size) + pad, cy = Math.floor(y / size) + pad;
+      if (cx < 0 || cy < 0 || cx >= stride || cy >= rows + 2 * pad) return empty;
+      return bins[cx + cy * stride] ?? empty;
+    },
+  };
+}
+
+/** 木・岩・崖などを置く時に、道から指定した距離より近いかを調べる。 */
+export function propRoadTest(roads: { x: number; y: number }[][]) {
+  const maxGap = 34; // 崖の物がいちばん道から離れる。
+  const bins = placementBins<{ ax: number; ay: number; bx: number; by: number }>(128, 1);
+  for (const road of roads) for (let i = 1; i < road.length; i++) {
+    const a = road[i - 1], b = road[i];
+    const seg = { ax: a.x, ay: a.y, bx: b.x, by: b.y };
+    bins.add(seg, a.x, a.y, b.x, b.y, maxGap);
+  }
+  return (x: number, y: number, m: 9 | 12 | 14 | 16 | typeof maxGap): boolean => {
+    for (const { ax, ay, bx, by } of bins.at(x, y)) {
+      if (x < Math.min(ax, bx) - m - 1 || x > Math.max(ax, bx) + m + 1 ||
+          y < Math.min(ay, by) - m - 1 || y > Math.max(ay, by) + m + 1) continue;
+      if (segDist(x, y, ax, ay, bx, by) < m) return true;
+    }
+    return false;
+  };
+}
+
 export class World {
   readonly seed: number;
   readonly traits!: TraitId[];
@@ -2770,28 +2816,7 @@ export class World {
   }
 
   private genProps(rng: Rng, roads: { x: number; y: number }[][]): void {
-    // 道の近さは、粗いマスに道の点を入れて引く。
-    const RB = 128, rbW = Math.ceil(WORLD_W / RB), rbH = Math.ceil(WORLD_H / RB);
-    const roadBins: { a: { x: number; y: number }; b: { x: number; y: number } }[][] = Array.from({ length: rbW * rbH }, () => []);
-    roads.forEach((road) => road.forEach((p, i) => {
-      if (i >= road.length - 1) return;
-      const bx = clamp(Math.floor(p.x / RB), 0, rbW - 1), by = clamp(Math.floor(p.y / RB), 0, rbH - 1);
-      roadBins[bx + by * rbW].push({ a: p, b: road[i + 1] });
-    }));
-    const onRoad = (x: number, y: number, m: number) => {
-      const bx = Math.floor(x / RB), by = Math.floor(y / RB);
-      for (let dy = -1; dy <= 1; dy++)
-        for (let dx = -1; dx <= 1; dx++) {
-          const cx = bx + dx, cy = by + dy;
-          if (cx < 0 || cy < 0 || cx >= rbW || cy >= rbH) continue;
-          for (const { a, b } of roadBins[cx + cy * rbW]) {
-            // 区間を囲む四角から m より 1 以上離れていれば、近い点の誤差を見込んでも m より遠い（segDist を求めずに済ます）。
-            if (x < (a.x < b.x ? a.x : b.x) - m - 1 || x > (a.x > b.x ? a.x : b.x) + m + 1 || y < (a.y < b.y ? a.y : b.y) - m - 1 || y > (a.y > b.y ? a.y : b.y) + m + 1) continue;
-            if (segDist(x, y, a.x, a.y, b.x, b.y) < m) return true;
-          }
-        }
-      return false;
-    };
+    const onRoad = propRoadTest(roads);
     const nearStart = (x: number, y: number, m: number) => this.starts.some((s) => Math.abs(x - s.x) < RING_R + m && dist(x, y, s.x, s.y) < RING_R + m);
     const okBase = (x: number, y: number, clear: number) => {
       if (x < 10 || y < 10 || x > WORLD_W - 10 || y > WORLD_H - 10) return false;
@@ -2806,32 +2831,17 @@ export class World {
       if (this.cliffs?.onBand(x, y, CLIFF_PROP_GAP)) return false;
       return true;
     };
-    // 物の重なりは、粗いマスで引く。
-    const PB = 32, pbW = Math.ceil(WORLD_W / PB), pbH = Math.ceil(WORLD_H / PB);
-    const propBins: number[][] = Array.from({ length: pbW * pbH }, () => []);
-    let maxR = 0; // マスに入れた物の r の一番大きい値（重なりを見るマスの幅を決める）
+    const maxGap = 16; // 岩を置く時の間隔。
+    const propBins = placementBins<Prop>(32, 2);
     const addProp = (p: Prop) => {
-      const bx = clamp(Math.floor(p.x / PB), 0, pbW - 1), by = clamp(Math.floor(p.y / PB), 0, pbH - 1);
-      propBins[bx + by * pbW].push(this.props.length);
+      propBins.add(p, p.x, p.y, p.x, p.y, Math.max(maxGap, p.r + 8));
       this.props.push(p);
-      if (p.r > maxR) maxR = p.r;
     };
-    const crowded = (x: number, y: number, m: number) => {
-      const bx = Math.floor(x / PB), by = Math.floor(y / PB);
-      // 重なりうるのは、物の x・y が mm（m と r + 8 の大きい方）より近いマスだけ。前後 2 マスのうち、そこに掛かるマスだけを見る。
-      const reach = m > maxR + 8 ? m : maxR + 8;
-      const dx0 = Math.max(-2, Math.floor((x - reach) / PB) - bx), dx1 = Math.min(2, Math.floor((x + reach) / PB) - bx);
-      const dy0 = Math.max(-2, Math.floor((y - reach) / PB) - by), dy1 = Math.min(2, Math.floor((y + reach) / PB) - by);
-      for (let dy = dy0; dy <= dy1; dy++)
-        for (let dx = dx0; dx <= dx1; dx++) {
-          const cx = bx + dx, cy = by + dy;
-          if (cx < 0 || cy < 0 || cx >= pbW || cy >= pbH) continue;
-          for (const i of propBins[cx + cy * pbW]) {
-            const p = this.props[i];
-            const mm = Math.max(m, p.r + 8);
-            if (Math.abs(p.x - x) < mm && Math.abs(p.y - y) < mm) return true;
-          }
-        }
+    const crowded = (x: number, y: number, m: 10 | 14 | typeof maxGap) => {
+      for (const p of propBins.at(x, y)) {
+        const mm = Math.max(m, p.r + 8);
+        if (Math.abs(p.x - x) < mm && Math.abs(p.y - y) < mm) return true;
+      }
       return false;
     };
     // 渡し場の桟橋のまわりは、人と荷の出入りで開けていた（町の円の外の川べりに置くと、森の木に埋もれて見えなかった）。木・岩・崖・茂みを置かない。
@@ -3725,16 +3735,26 @@ export class World {
         const r0 = clamp(Math.floor((by * CELL * 8 - reach) / PB), 0, PROP_ROWS - 1), r1 = clamp(Math.floor(((by + 1) * CELL * 8 + reach) / PB), 0, PROP_ROWS - 1);
         for (let r = r0; r <= r1; r++) near.fill(1, c0 + r * PROP_COLS, c1 + 1 + r * PROP_COLS);
       }
-    const cand: number[] = [];
-    for (let b = 0; b < near.length; b++) if (near[b]) for (let j = start[b]; j < start[b + 1]; j++) cand.push(items[j]);
-    cand.sort((a, b) => a - b);
-    for (const j of cand) {
-      const q = this.props[j];
-      const qr = (q.kind === 'cliff' ? CLIFF_CELL_REACH : q.r) + far;
-      if (q.x < x0 - qr || q.x > x1 + qr || q.y < y0 - qr || q.y > y1 + qr) continue;
-      if ((skip && skip.has(j)) || !this.propSolid(q)) continue;
-      const fq = q.kind === 'tree' ? null : footprint(`${q.kind}:${q.variant}`);
-      if (touches(q.x, q.y, (q.kind === 'cliff' ? CLIFF_CELL_REACH : Math.max(q.r, fq ? fq.reach : 0)) + CELL)) this.markProp(j, opened);
+    // 同じマスに物が重なる時は番号の若い順に塞ぐ。物の番号に対応するビットを立て、下位から順に読む。
+    // 木を一本切った時など、候補の少ない時は印のない範囲を32個ずつ飛ばせる。
+    const cand = new Uint32Array(Math.ceil(this.props.length / 32));
+    for (let b = 0; b < near.length; b++) if (near[b]) {
+      for (let i = start[b]; i < start[b + 1]; i++) {
+        const j = items[i];
+        cand[j >>> 5] |= 1 << (j & 31);
+      }
+    }
+    for (let i = 0; i < cand.length; i++) {
+      for (let bits = cand[i]; bits; bits &= bits - 1) {
+        // bits & -bits で一番下の 1 を取り出し、次へ進む時に bits &= bits - 1 でその 1 を消す。
+        const j = i * 32 + 31 - Math.clz32(bits & -bits);
+        const q = this.props[j];
+        const qr = (q.kind === 'cliff' ? CLIFF_CELL_REACH : q.r) + far;
+        if (q.x < x0 - qr || q.x > x1 + qr || q.y < y0 - qr || q.y > y1 + qr) continue;
+        if ((skip && skip.has(j)) || !this.propSolid(q)) continue;
+        const fq = q.kind === 'tree' ? null : footprint(`${q.kind}:${q.variant}`);
+        if (touches(q.x, q.y, (q.kind === 'cliff' ? CLIFF_CELL_REACH : Math.max(q.r, fq ? fq.reach : 0)) + CELL)) this.markProp(j, opened);
+      }
     }
     const altar = footprint('altar:0')!;
     for (const s of this.sites) if (touches(s.sourceX, s.sourceY, altar.reach + CELL)) this.blockAltar(s);
