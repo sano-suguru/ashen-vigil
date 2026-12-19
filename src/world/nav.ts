@@ -54,8 +54,6 @@ function landLabels(world: World): Int32Array {
 const runStart = new Int32Array(Math.ceil(GRID_W / 2) * GRID_H);
 const runEnd = new Int32Array(runStart.length);
 const runParent = new Int32Array(runStart.length);
-/** 続きの、連結成分の番号（数え直しのたびに書き直す）。 */
-const runLabel = new Int32Array(runStart.length);
 
 function runRoot(i: number): number {
   const p = runParent;
@@ -82,7 +80,7 @@ function countLand(world: World): void {
   for (let y = 0; y < H; y++) {
     const row = y * W, rowEnd = row + W, cur0 = nr;
     for (let k = row; k < rowEnd; ) {
-      if (base[k] !== FREE) { k++; continue; }
+      if (base[k] !== FREE) { lab[k++] = -1; continue; }
       rs[nr] = k;
       while (k < rowEnd && base[k] === FREE) k++;
       re[nr] = k;
@@ -102,18 +100,18 @@ function countLand(world: World): void {
     }
     prev0 = cur0; prev1 = nr;
   }
-  // 連結成分の番号は、根（その連結成分で先に出会った続き。若い番号を親にしたため）に出会った順。
-  lab.fill(-1);
+  // 親は必ず自分より若い番号か、自分自身。若い順に親の表を連結成分の番号で上書きすると、
+  // 根以外では、親の所にすでに最終的な番号が入っている。番号は左上から根に出会った順。
   const sizes: number[] = [];
-  const rl = runLabel;
   for (let r = 0; r < nr; r++) {
-    const root = runRoot(r);
-    let id: number;
-    if (root === r) { id = sizes.length; sizes.push(0); }
-    else id = rl[root];
-    rl[r] = id;
-    sizes[id] += re[r] - rs[r];
-    lab.fill(id, rs[r], re[r]);
+    const p = parent[r];
+    const id = p === r ? sizes.length : parent[p];
+    if (p === r) sizes.push(0);
+    parent[r] = id;
+    const start = rs[r], end = re[r];
+    sizes[id] += end - start;
+    // 塞がったマスは行を調べた時に -1 にした。短い続きが多いので、区間ごとの fill を避ける。
+    for (let k = start; k < end; k++) lab[k] = id;
   }
   landOf = lab; landSize = sizes; landWorld = world; landVer = world.baseVersion;
   world.landOpened.length = 0;

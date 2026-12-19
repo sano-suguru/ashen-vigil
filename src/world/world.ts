@@ -3219,15 +3219,17 @@ export class World {
 
   /** 円の中の物を片付ける（描かず、通れる）。 */
   clearAround(x: number, y: number, r: number, ragged = false): void {
-    const gone = new Set<number>();
-    for (let i = 0; i < this.props.length; i++) {
+    const gone: number[] = [];
+    this.eachPropNear(x - r, y - r, x + r, y + r, (i) => {
       const p = this.props[i];
-      if (p.hidden || Math.abs(p.x - x) > r || Math.abs(p.y - y) > r) continue;
+      if (p.hidden || Math.abs(p.x - x) > r || Math.abs(p.y - y) > r) return;
       const edge = ragged ? r * (0.78 + valueNoise(p.x / 70, p.y / 70, this.seed + 79) * 0.3) : r;
-      if (dist(p.x, p.y, x, y) > edge) continue;
-      if (this.propSolid(p)) gone.add(i);
+      if (dist(p.x, p.y, x, y) > edge) return;
+      if (this.propSolid(p)) gone.push(i);
       p.hidden = true;
-    }
+    });
+    // 索引は区画ごとに物を返す。開けるマスと描き直す範囲は、これまでどおり物の番号順に記録する。
+    gone.sort((a, b) => a - b);
     // 片付けた物のマスだけを開ける（地図全体は作り直さない）。
     // 崖はマスに番号を付けないので、形のマスをすべて開け、ほかの理由で塞がる所は塞ぎ直しに任せる。
     const opened = new Set<number>();
@@ -3248,7 +3250,7 @@ export class World {
     }
     // 集落の地面に覆われた空の蔵も片付く（描く側も同じく隠す）。
     this.openCoveredSheds(x, y, r, opened);
-    this.remark(opened, gone);
+    this.remark(opened); // 片付けた物は hidden なので、塞ぎ直す時に除かれる。
     this.navVersion++;
     this.noteLand(this.landOpened, opened);
   }
