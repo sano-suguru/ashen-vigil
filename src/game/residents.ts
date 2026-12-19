@@ -2508,7 +2508,7 @@ export function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: 
   if (how.torch != null) dmg *= torchBlow(foe, how.torch);
   if (foe.kind === 'armor') strikeArmor(g, foe, dmg, guardMul);
   else if (guardsFrom(foe, a + Math.PI)) {
-    if (import.meta.env?.DEV && g.captureImpact) captureHit(g, foe, 0);
+    if (import.meta.env?.DEV && g.captureImpact && foe.deadT <= 0) captureHit(g, foe, 0);
     foe.guard -= dmg * guardMul * (st?.heavy ? 1.5 : 1); // 連撃の重い段は構えを大きく削る（主人公の重い一撃と同じ。§44）
     g.play('block', foe.x, foe.y, 0.6);
     if (foe.guard <= 0) { foe.guard = 0; foe.staggerT = hit.broke; foe.winding = false; g.play('guard_break', foe.x, foe.y); } // 構えも崩れる（誰が崩しても同じ）
@@ -2519,6 +2519,8 @@ export function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: 
     g.strikeFire = false;
     if (st?.daze) dazeFoe(foe, st.daze); // 棒の二打目
   }
+  // 同じフレームで先に倒れていた敵には記録されないので、残すと次の主人公の一撃がこの者の命中として記録される。
+  if (import.meta.env?.DEV) g.captureImpact = undefined;
 }
 
 /** 弓を引き絞る秒数と、射た後の間（§36）。 */

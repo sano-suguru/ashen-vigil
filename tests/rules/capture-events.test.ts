@@ -195,6 +195,21 @@ describe('撮影中の戦い', () => {
     expect(log.some((e) => e.type === 'buildingBroken' && e.abstract)).toBe(true);
     expect(log.some((e) => e.type === 'invasion')).toBe(false);
   });
+
+  test.each(['zombie', 'skeleton'])('同じフレームで倒れた %s に住民が当てても、次の主人公の一撃は主人公の命中として記録される', (kind) => {
+    const g = newGame(), k = g.body;
+    g.undead.length = 0;
+    const dead = g.spawnUndead(kind, k.x + 14, k.y, -1), live = g.spawnUndead('zombie', k.x - 14, k.y, -1);
+    dead.heading = Math.PI;
+    dead.deadT = 1;
+    const log = observe(g);
+    g.captureImpact = { type: 'residentHit', actor: 1 };
+    Residents.strikeFoe(g, dead, 10, 0, 'blunt');
+    Undead.strikeByHero(g, true, false, true);
+    Undead.damageUndead(g, live, 5, 0, 0);
+    Undead.strikeByHero(g, false);
+    expect(log).toMatchObject([{ type: 'hit', actor: g.heroRid, target: live.id }]);
+  });
 });
 
 describe('撮影中の暮らし', () => {
@@ -378,4 +393,5 @@ describe('撮影中の暮らし', () => {
     observed.spawnUndead('skeleton', 0, 0, -1);
     expect(log).toHaveLength(n);
   });
+
 });
