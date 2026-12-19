@@ -83,6 +83,18 @@ const DRY: RGB = [120, 108, 60];
 const DRY_K = 0.5;
 
 type RGB = [number, number, number];
+
+/**
+ * 黄ばんだ帯の外の手前の野（設計書 §60）の、枯れかけた塊の黄ばみ（0 なら塊でない）。塊の形はノイズの高い所で決め（一様に散らさない。§15）、
+ * 縁から離れるほど塊は少なく、黄ばみも薄くなる。塊の内はくっきり同じ色にする（ぼかさない）。黄ばみは帯の縁の近くより弱くから始め、
+ * 帯より外で急に濃くならないようにする。
+ */
+function witherPatch(n: number, depth: number): number {
+  const t = Math.min(1, Math.max(0, (-depth - WITHER_FROM) / (WITHER_FAR - WITHER_FROM)));
+  return n > 0.48 + 0.34 * t ? WITHER_Q * (1 - t) : 0;
+}
+/** 塊が出始める縁からの遠さ（帯のいちばん細い幅）と、そこでの黄ばみ。 */
+const WITHER_FROM = 12, WITHER_Q = 0.7;
 /** 草の房が生える地面と、その濃さ（6 ドット四方に一つ置く割合）。 */
 const TUFT_DENSITY = byGround({ [G_GRASS]: 0.42, [G_FOREST]: 0.5, [G_OLDROAD]: 0.14, [G_VILLAGE]: 0.16, [G_SWAMP]: 0.36, [G_GRAVE]: 0.18, [G_BATTLE]: 0.12, [G_FIELD]: 0.2 }, 0);
 const TUFT_GROUND = TUFT_DENSITY.map((d) => d > 0);
@@ -772,24 +784,28 @@ class ChunkBake {
           if (sd < 0) break; // 穢れの入らない所の内：穢れた土も草の帯も描かない。
           // 縁からの深さ（正なら内）。穢れた土に切り替わりきる所より内と、草の帯より外では、細かいノイズを振らずに済ませる。
           // 穢れの入らない所の縁でも、穢れの縁と同じく点の粗さで切り替える（その縁の外の帯は、穢れの入らない所に出るので描かない）。
-          const own = blightDepth_(x, y, bl, seed, -WITHER_FAR, FRINGE, nBlight);
+          const own = blightDepth_(x, y, bl, seed, -BAND_MAX, FRINGE, nBlight);
           const depth = own > 0 ? Math.min(own, sd) : own;
-          if (depth <= -WITHER_FAR) continue;
+          // 帯より外（設計書 §60 の手前の野）は、枯れかけた塊だけ。深さはノイズを途中まで振ったおおよその値で足りる
+          // （塊の黄ばみが縁から離れるほど薄くなるのに使うだけ）。塊にならない所は、塊のノイズ一つで飛ばす。
+          if (depth <= -BAND_MAX) {
+            if (depth <= -WITHER_FAR || !TUFT_GROUND[g]) continue;
+            const q = witherPatch(nWither.at(x / 22, y / 22), depth);
+            if (q > dryQ) dryQ = q;
+            continue;
+          }
           // 枯れかけた草の帯：穢れが草を枯らしながら広がっている。黒い地面のすぐ外の草地が黄ばみ、外へ行くほど元の草の色に戻る。
           // 帯の幅は場所ごとに揺れ、ところどころ途切れる。草の生える地面だけ（灰・岩・道・瓦礫の地面には出さない）。
           // 縁の内に残った枯れかけた草の島は、すっかり黄ばんでいる。
           if (TUFT_GROUND[g] && depth < FRINGE) {
             let q: number;
             if (depth >= 0) q = 1;
-            else if (depth <= -BAND_MAX) {
-              // 帯の外の手前の野（設計書 §60）：草が枯れかけた塊が疎らに散り、縁から離れるほど塊は少なく、黄ばみも薄くなる。
-              // 塊の形はノイズの高い所で決め（一様に散らさない。§15）、塊の内はくっきり同じ色にする（ぼかさない）。
-              const t = (-depth - BAND_MAX) / (WITHER_FAR - BAND_MAX);
-              q = nWither.at(x / 22, y / 22) > 0.48 + 0.34 * t ? 1 - 0.6 * t : 0;
-            } else {
+            else {
               const gap = nGap.at(x / 46, y / 46);
               const w = (12 + nBand.at(x / 70, y / 70) * (BAND_MAX - 12)) * Math.min(1, Math.max(0, (gap - 0.16) / 0.14));
               q = w > 0 ? 1 - -depth / w + (h - 0.5) * 0.3 : 0;
+              // 帯の細い所・途切れた所の外にも塊が出る（帯の外端と塊の間に、元の草の色の輪を残さない）。
+              if (-depth > w) q = Math.max(q, witherPatch(nWither.at(x / 22, y / 22), depth));
             }
             if (q > dryQ) dryQ = q;
           }
