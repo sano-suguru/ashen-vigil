@@ -186,6 +186,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   // 鳴り続ける鐘の音の輪の中で、すくんで動けない（構えも回避もできない。設計書 §51）。
   if ((k.cowT ?? 0) > 0) {
     k.blocking = false; k.parryT = 0; k.moving = false;
+    if (k.action === 'hurt' || k.action === 'stagger') k.action = 'none'; // すくむ間に受けたのけぞりは、すくみの中で終える（解けた後に残さない）
     return;
   }
 

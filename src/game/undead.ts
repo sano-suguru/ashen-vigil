@@ -2431,9 +2431,10 @@ function tollerRing(g: Game, u: Undead): void {
   u.rungT = 0.5;
   const k = g.body, inRing = (x: number, y: number) => dist(u.x, u.y, x, y) < TOLLER.R;
   // すくむと、していた動作（振り・回避・よろめき）はやめる（すくみが解けた後に残りが続かないように）。
-  if (preyBody(g, GROUND) && !k.down && inRing(k.x, k.y)) { k.cowT = TOLLER.cow; k.action = 'none'; k.actionT = 0; }
+  // 回避で跳んでいる最中の者はすくまない（振りかぶりを見て輪の外へ跳ぶ対処を、鳴った瞬間に打ち消さない）。
+  if (preyBody(g, GROUND) && !k.down && k.invulnT <= 0 && k.action !== 'dodge' && inRing(k.x, k.y)) { k.cowT = TOLLER.cow; k.action = 'none'; k.actionT = 0; }
   // NPC の騎士もすくむ（振りと回避をやめる）。
-  for (const n of g.npcs) if (!n.dead && preyNpc(GROUND, n) && inRing(n.x, n.y)) { n.cowT = TOLLER.cow; n.action = 'none'; n.actionT = 0; n.dodge = undefined; }
+  for (const n of g.npcs) if (!n.dead && !n.dodge && preyNpc(GROUND, n) && inRing(n.x, n.y)) { n.cowT = TOLLER.cow; n.action = 'none'; n.actionT = 0; }
   // 死霊は輪の縁に集まる（連れる数まで）。
   const alive = g.undead.filter((o) => o.kind === 'wraith' && o.leash === u.leash && o.deadT <= 0 && o.burnT <= 0).length;
   for (let i = 0; i < Math.min(TOLLER.wraiths, TOLLER.wraithMax - alive); i++) {
@@ -3013,7 +3014,7 @@ export function update(g: Game, dt: number): void {
     if (u.staggerT > 0 && u.pin) unpin(g, u);
     if (u.staggerT > 0 && u.form === 'rider' && (u.dashT || u.rearT || u.stompT)) u.dashT = u.rearT = u.stompT = 0; // よろめいた騎手は突進と踏みつけをやめる
     if (u.staggerT > 0 && u.shoutT) u.shoutT = 0; // よろめいた守りの長は角笛をやめる
-    if (u.staggerT > 0 && u.bashT) u.bashT = 0; // よろめいた鐘は横打ちをやめる
+    if (u.staggerT > 0 && (u.bashT || u.heaveT)) { u.bashT = 0; if (u.heaveT) { u.heaveT = 0; u.heaveCd = Math.max(u.heaveCd ?? 0, TOLLER.tollCd * 0.5); } } // よろめいた鐘は横打ちも鳴らすのもやめる
     if (u.staggerT > 0) {
       if (u.emerge) {
         // 這い出しは、打たれてよろめいても止まらず戻らずに進む（よろめきで止まる・戻ると、土の中へ沈み直して見える）。

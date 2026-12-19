@@ -141,12 +141,12 @@ describe('鳴り続ける鐘', () => {
     expect(g.body.cowT ?? 0).toBe(0);
   });
 
-  test('すくむと、していた回避はやめる', () => {
+  test('すくむと、していた振りはやめる', () => {
     const g = newGame();
     const { u } = wake(g);
     ready(g, u, TOLLER.R * 0.6);
     u.heaveT = 0.05;
-    g.body.action = 'dodge'; g.body.actionT = 0.05;
+    g.body.action = 'attack'; g.body.actionT = 0.05;
     run(g, 0.1, { input: () => idle(g), until: () => (g.body.cowT ?? 0) > 0 });
     expect(g.body.cowT).toBeGreaterThan(0);
     expect(g.body.action).toBe('none');
@@ -174,6 +174,34 @@ describe('鳴り続ける鐘', () => {
     const fr = Ex.tollerFrame(g, s), f = g.world.sourceFront(s);
     it.cleared = undefined;
     expect(fr).toEqual({ x: f.x, y: f.y });
+  });
+
+  test('回避で跳んでいる最中の者は、鐘が鳴ってもすくまない', () => {
+    const g = newGame();
+    const { u } = wake(g);
+    ready(g, u, TOLLER.R * 0.8);
+    u.heaveT = 0.05;
+    run(g, 0.1, { input: () => ({ ...idle(g), dodge: true, my: 1 }) });
+    expect(g.body.cowT ?? 0).toBe(0);
+  });
+
+  test('すくむ間に打たれても、すくみが解けた時にはのけぞりは残らない', () => {
+    const g = newGame();
+    toDay(g);
+    g.body.cowT = 0.3;
+    g.body.action = 'hurt'; g.body.actionT = 0;
+    run(g, 0.35, { input: () => idle(g) });
+    expect(g.body.action).toBe('none');
+  });
+
+  test('鐘を振りかぶる間によろめくと、よろめきが解けても鳴らさない', () => {
+    const g = newGame();
+    const { u } = wake(g);
+    ready(g, u, TOLLER.R * 0.6);
+    u.heaveT = TOLLER.toll * 0.5;
+    u.staggerT = 0.3; // 傷のないよろめき（弾き・盾打ちなど）
+    run(g, TOLLER.toll + 0.3, { input: () => idle(g), each: () => { u.heaveCd = Math.max(u.heaveCd ?? 0, 1); } });
+    expect(g.body.cowT ?? 0).toBe(0);
   });
 
   test('ほかの見捨てられた町の跡を浄めても、鐘の場所は移らない', () => {
