@@ -34,7 +34,7 @@ export type HsPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
 export const HS_POSES: [HsPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
 
 /** 脚：前右・前左・後右・後左の蹄の位置（体に対する前後の動きと、上がり）。 */
-interface Rig {
+export interface Rig {
   pitch: number; drop: number; // 体を前上へ起こす角度（+ で前が上がる）、体の沈み
   feet: [V3, V3, V3, V3]; // 蹄の位置（体の座標）
   poll: V3; // 項（うなじ）
@@ -42,8 +42,8 @@ interface Rig {
   kneel?: boolean;
 }
 
-const FX = 2.2, FY = 6.0, HX = 2.3, HY = -6.4;
-function rigOf(pose: HsPose, f: number): Rig {
+export const FX = 2.2, FY = 6.0, HX = 2.3, HY = -6.4;
+export function rigOf(pose: HsPose, f: number): Rig {
   const st = (fr: number, fl: number, hr: number, hl: number, lift: [number, number, number, number] = [0, 0, 0, 0]): [V3, V3, V3, V3] => [
     [-FX, FY + fr, 1 + lift[0]], [FX, FY + fl, 1 + lift[1]], [-HX, HY + hr, 1 + lift[2]], [HX, HY + hl, 1 + lift[3]],
   ];
@@ -80,8 +80,8 @@ export function horse(pose: HsPose, f: number, r = 1): Model {
   return m;
 }
 
-function build(g: Rig, r: number, f: number): Model {
-  const m = new Model(r, MATS, 21, 34);
+/** 馬を m に作る（m を渡すと、その素材表と高さで作る。騎手の馬は焼けた素材表で、上に騎手を足す）。 */
+export function build(g: Rig, r: number, f: number, m = new Model(r, MATS, 21, 34)): Model {
   const hipC: V3 = [0, HY, 14 - g.drop];
   const P = (p: V3): V3 => pitchUp(add(p, [0, 0, -g.drop]), hipC, g.pitch); // 体の点を世界へ
   const Pi = (x: number, y: number, z: number): V3 => add(pitchUp([x, y, z], hipC, -g.pitch), [0, 0, g.drop]); // 世界の点を体へ
@@ -243,7 +243,7 @@ export function onSide(src: Model): Model {
   return out;
 }
 
-function pitchUp(p: V3, c: V3, a: number): V3 {
+export function pitchUp(p: V3, c: V3, a: number): V3 {
   const dy = p[1] - c[1], dz = p[2] - c[2], co = Math.cos(a), si = Math.sin(a);
   return [p[0], c[1] + dy * co - dz * si, c[2] + dy * si + dz * co];
 }

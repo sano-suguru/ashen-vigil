@@ -192,7 +192,9 @@ const DUEL_NEAR = 400;
 export function heroAtAltar(g: Game, st: Site): boolean {
   if (g.body.dead) return false;
   const lord = lordOf(g, st.id);
-  if (lord && dist(g.body.x, g.body.y, lord.x, lord.y) < DUEL_NEAR) return true;
+  // 通りを巡るだけの騎手は、町の外からそばを通っても挑みに来たのではない（§51）。町の中にいれば、目の前で数字の挑戦に消えないよう、いると見る。
+  if (lord && lord.patrol != null) { if (dist(g.body.x, g.body.y, st.x, st.y) < st.r + 40) return true; }
+  else if (lord && dist(g.body.x, g.body.y, lord.x, lord.y) < DUEL_NEAR) return true;
   return !settlementAt(g, g.body.x, g.body.y) && dist(g.body.x, g.body.y, st.sourceX, st.sourceY) < DUEL_NEAR;
 }
 

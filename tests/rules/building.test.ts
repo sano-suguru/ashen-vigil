@@ -535,6 +535,28 @@ function openLand(g: Game, from: { x: number; y: number }): { x: number; y: numb
 }
 
 describe('建物は重ならない（ほかの集落の建物とも）', () => {
+  test('畑は同点なら北から西の順で選び、回した建物との間隔がちょうど足りる所にも置ける', () => {
+    const g = newGame();
+    const p = openLand(g, g.home);
+    const s = { ...g.home, x: Math.round(p.x), y: Math.round(p.y), ringLv: 0, ringRadii: [205], ringShapes: undefined, ringGrow: undefined, gates: [] };
+    g.world.baseNav.fill(N_FREE);
+    g.world.water.edge.fill(0);
+    // 半径 205 の輪の 75 外。格子の上でちょうど 280 離れた所は東西南北の 4 か所。
+    const spot = () => Village.findSpot(g, s, 'farm', false, { w: 30, d: 40 });
+    const north = { x: s.x, y: s.y - 280 };
+    const other = g.settlements.find((o) => o.id !== s.id)!;
+    const b = g.addBuilding(other, 'farm', north.x, north.y + 56, Math.PI / 2, true);
+    // 回した後の奥行き 40 と、畑の奥行き 40 に 12 を足した分の半分ずつに、間隔 10 を足す。
+    Object.assign(b, { w: 40, d: 20 });
+    expect(spot()).toEqual(north);
+    b.y -= 0.01;
+    expect(spot()).toEqual({ x: s.x - 280, y: s.y });
+    b.x += 35; // 回した後の幅 20 と畑の幅 30 の半分ずつに、間隔 10 を足す。
+    expect(spot()).toEqual(north);
+    b.x -= 0.01;
+    expect(spot()).toEqual({ x: s.x - 280, y: s.y });
+  });
+
   test('置き場所を探す時は、ほかの集落の建物も避ける', () => {
     const g = newGame();
     const s = g.home;
