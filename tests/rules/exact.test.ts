@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import { Heap } from '../../src/core/heap';
 import { hypot, segDist } from '../../src/core/math';
-import { Rng } from '../../src/core/rng';
+import { Rng, valueNoise } from '../../src/core/rng';
 import { selectKth, TCELL, TW, TH } from '../../src/world/terrain';
 import { CELL, GRID_W, GRID_H, WORLD_W, WORLD_H } from '../../src/game/constants';
 import { edt2d, edt2dBox, smoothRiver, WaterField } from '../../src/world/water';
@@ -82,6 +82,17 @@ describe('四角の中だけの距離変換', () => {
     }
   });
 
+  test('水が横に続く列では、両隣と同じ距離でも自分の列の水が一番近い', () => {
+    const f = new Float64Array(21).fill(1e9);
+    f.fill(0, 8, 13);
+    edt2d(f, 7, 3);
+    expect(Array.from(f)).toEqual([
+      2, 1, 1, 1, 1, 1, 2,
+      1, 0, 0, 0, 0, 0, 1,
+      2, 1, 1, 1, 1, 1, 2,
+    ]);
+  });
+
   test('四角の外に 0 がなく、四角の中の値が外の値より遠くない時、世界全体で変換した四角の中の値と同じ', () => {
     const W = 120, H = 80, x0 = 20, y0 = 10, x1 = 90, y1 = 60;
     const rng = new Rng(9);
@@ -117,6 +128,36 @@ test('離れた湖も岸が近い湖も、世界全体で求めた岸からの�
     const expected = Math.fround(Math.min(64, d));
     if (water.lakeEdge[k] !== expected) expect(water.lakeEdge[k], String(k)).toBe(expected);
   }
+});
+
+test('湖を作り直すと、浅瀬は今の湖の底の高さで決まり、前の浅瀬は残らない', () => {
+  const water = new WaterField();
+  const comp = new Int32Array(TW * TH).fill(-1);
+  for (let y = 0; y < 8; y++) comp.fill(0, y * TW, y * TW + 8);
+  const h = new Float32Array(TW * TH);
+  const lake = { x: 4 * TCELL, y: 4 * TCELL, r: 50, level: 0.003, comp: 0, seed: 42 };
+  water.build([], [lake], h, comp);
+  // 湖の端で、ずらした位置と浅さをマスごとに求める。湖の底はどこでも高さ 0。
+  const noise = valueNoise;
+  let shallow = 0;
+  for (let gy = 0; gy * CELL < 10 * TCELL; gy++) {
+    for (let gx = 0; gx * CELL < 10 * TCELL; gx++) {
+      const x = (gx + 0.5) * CELL, y = (gy + 0.5) * CELL, k = gy * GRID_W + gx;
+      const wx = x + (noise(x / 37, y / 37, lake.seed + 2) - 0.5) * 3 * TCELL;
+      const wy = y + (noise(x / 37, y / 37, lake.seed + 3) - 0.5) * 3 * TCELL;
+      const level = (noise(x / 40, y / 40, lake.seed) - 0.5) * 0.008 + (noise(x / 13, y / 13, lake.seed + 1) - 0.5) * 0.003;
+      const inside = wx < 8 * TCELL && wy < 8 * TCELL && level < lake.level;
+      const d = lake.level + (noise(x / 31, y / 31, lake.seed + 7) - 0.5) * 0.004;
+      const expected = inside ? Math.fround(Math.min(1, Math.max(0, (0.004 - d) / 0.002 + 0.5))) : 0;
+      if (water.lake[k] !== (inside ? 0 : -1)) expect(water.lake[k], String(k)).toBe(inside ? 0 : -1);
+      if (water.shoal[k] !== expected) expect(water.shoal[k], String(k)).toBe(expected);
+      if (expected > 0 && expected < 1) shallow++;
+    }
+  }
+  expect(shallow).toBeGreaterThan(0);
+  water.build([], [{ ...lake, level: 1 }], h, comp);
+  expect(water.lake.includes(0)).toBe(true);
+  expect(water.shoal.every((v) => v === 0)).toBe(true);
 });
 
 test('川と道筋の探索では優先度が同じ子なら左を選び、親と同じなら入れ替えない', () => {
