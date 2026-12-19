@@ -18,10 +18,11 @@ import { SAVE_KEY } from './game/constants';
 import { tipSettings } from './game/tips';
 import type { Building } from './game/types';
 import type { BodyInput } from './game/body';
-import { clampToWorld, lightRadius } from './game/body';
+import { lightRadius } from './game/body';
+import { advancePlay, playClock } from './game/play-step';
 import { approachers, groanSources, waterSound } from './audio/sources';
 import { riverLooks } from './render/shore';
-import { WORLD_W, WORLD_H, RING_R } from './game/constants';
+import { RING_R } from './game/constants';
 import { TRAITS } from './world/traits';
 import * as Hero from './game/hero';
 import * as Funeral from './game/funeral';
@@ -203,12 +204,7 @@ function pickSuccessor(c: Review.Successor): void {
   ui.memoryScreen(game, () => { if (text) ui.toast(text); lifeBanner(game); game.persist(); });
 }
 let time = 0;
-let acc = 0;
-/** ヒットストップの間に押された攻撃・身かわし・持ち替え（§38）。 */
-let held = { attack: false, dodge: false, swap: false, blockTap: false };
-/** 前のフレームに構えのボタンが押されていたか（止まりの間に押した瞬間を見つけるため）。 */
-let lastBlock = false;
-const STEP = 1 / 60;
+const clock = playClock();
 
 try {
   ui.volume = Number(localStorage.getItem('lychgate-volume') ?? '0.6');
@@ -732,26 +728,7 @@ function frame(dt: number): void {
         if (until !== 'dusk' && !Werewolf.takeWoke(game)) Hero.unshelter(game);
       }
     } else {
-      const inp = bodyInput();
-      // ヒットストップ（§38）：主人公の一撃が当たった瞬間、世界の進みをわずかに止める。止まっている間に押した攻撃・身かわし・構え（§44）は、動き出す時に使う。
-      if (game.hitStop > 0) {
-        game.hitStop -= dt;
-        held = { attack: held.attack || inp.attack, dodge: held.dodge || inp.dodge, swap: held.swap || inp.swap, blockTap: held.blockTap || (inp.block && !lastBlock) };
-      } else {
-        // 主人公が死んだ瞬間は、世界の進みを遅くする（deathmoment.ts）。
-        acc += dt * DeathMoment.now(game).scale;
-        let first = true;
-        while (acc >= STEP) {
-          const now = first ? { ...inp, attack: inp.attack || held.attack, dodge: inp.dodge || held.dodge, swap: inp.swap || held.swap, blockTap: held.blockTap } : { ...inp, attack: false, dodge: false, swap: false };
-          game.update(STEP, now);
-          if (first) held = { attack: false, dodge: false, swap: false, blockTap: false };
-          first = false;
-          acc -= STEP;
-          if (game.hitStop > 0) { acc = 0; break; } // 当たったフレームで止める
-        }
-      }
-      lastBlock = inp.block;
-      clampToWorld(game.body, WORLD_W, WORLD_H);
+      advancePlay(game, clock, dt, bodyInput());
       target = findTarget(game);
       if (input.wasPressed('KeyF') && target) {
         interact(game, ui, target, hooks);

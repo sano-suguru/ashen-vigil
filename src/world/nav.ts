@@ -827,3 +827,28 @@ function spreadFlow(world: World, buf: FlowBuf, open: Heap, budget: number): num
 }
 
 export { N_FREE, N_BLOCK, N_BUILDING, N_WALL, N_GATE };
+
+/** 旅の経路探索の中間状態。マップ全体で約 18 MiB の作業バッファのうち、この探索で訪問したセルだけを保存する。 */
+export function pathJobState(job?: PathJob) {
+  if (job !== jobOn || !jobBuf) return null;
+  const { stamp, cur, g, came, heap } = jobBuf;
+  const cells: number[] = [];
+  for (let k = 0; k < stamp.length; k++) if (stamp[k] === cur) cells.push(k);
+  return { heap, cells: Int32Array.from(cells), g: Float64Array.from(cells, k => g[k]), came: Int32Array.from(cells, k => came[k]) };
+}
+
+/** 探索途中の経路と候補ヒープを一緒に共有作業バッファに復元する。 */
+export function resumePathJob(job: PathJob | undefined, state: ReturnType<typeof pathJobState>): void {
+  if (!job || !state) { resetPathJobs(); return; }
+  const b = jobBuf ??= newBuf();
+  b.stamp.fill(0);
+  b.cur = 1;
+  b.heap = state.heap;
+  for (let i = 0; i < state.cells.length; i++) {
+    const k = state.cells[i];
+    b.stamp[k] = b.cur;
+    b.g[k] = state.g[i];
+    b.came[k] = state.came[i];
+  }
+  jobOn = job;
+}

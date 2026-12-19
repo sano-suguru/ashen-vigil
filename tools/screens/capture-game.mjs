@@ -30,10 +30,55 @@ const PARTS = {
 };
 const need = (part) => PARTS[part].some(want);
 const done = [];
+
+// 撮り直しても同じ画面になるよう、ページの時計を止めて、フレームを決まった刻みで進める（実時間で待つと、描く速さで住民の位置やセリフが変わる）。
+// 刻みはゲームの 1 フレームの上限（main.ts の loop）の 0.05 秒。待ちは、書いた時間と同じだけゲームの時間を進める
+// （文字を打ち出し終わるまで待つなど、待ち時間はゲームの中で過ぎる時間として書いてある）。
+const FRAME_MS = 50, T0 = Date.UTC(2026, 0, 1);
+/** 新しいページを、止めた時計・固定シードの Math.random・音なし（AudioContext を外すと、音は何もしない）で開く。 */
+async function openPage(b) {
+  const p = await b.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: SCALE });
+  await p.addInitScript(() => {
+    let s = 12345; // mulberry32。新しい世界のシードと、描画・パーティクルの揺れに使われる
+    Math.random = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    window.AudioContext = undefined; window.webkitAudioContext = undefined;
+  });
+  await p.clock.install({ time: T0 });
+  await p.clock.pauseAt(T0 + 1000);
+  return p;
+}
+/** ゲームの時間を ms ミリ秒だけ、フレームごとに進める（最低 1 フレーム）。 */
+async function wait(p, ms) {
+  for (let i = Math.max(1, Math.round(ms / FRAME_MS)); i > 0; i--) await p.clock.fastForward(FRAME_MS);
+}
+/** 条件が満たされるまでフレームを進める（最大 frames フレーム）。満たされたら true。 */
+async function until(p, fn, arg, frames = 600) {
+  for (let i = 0; i < frames; i++) {
+    if (await p.evaluate(fn, arg)) return true;
+    await p.clock.fastForward(FRAME_MS);
+    await new Promise((r) => setTimeout(r, 20)); // 読み込み（フォント・モジュール）は実時間で進むので、その分も待つ
+  }
+  return false;
+}
+async function untilShown(p, selector, gone = false) {
+  if (!await until(p, ([sel, gone]) => !document.querySelector(sel) === gone, [selector, gone])) throw new Error(`${selector} が${gone ? '消え' : '出'}ない`);
+}
+/** ?seed= で開いた世界ができるまで待つ。フレームは進めない（できた直後のフレームの数を、読み込みの速さで変えないため）。 */
+async function ready(p) {
+  for (let i = 0; i < 300; i++) {
+    if (await p.evaluate(() => !!(window.__av && window.__av.game))) return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('世界ができない');
+}
 /** 選んだシーンなら撮る。この部分に、まだ撮るシーンが残っていなければ true（呼んだ側で打ち切る）。 */
 async function shot(p, part, name) {
   if (want(name)) {
-    await p.screenshot({ path: path.join(OUT, `${name}.png`) });
+    // HUD は 0.25 秒ごとにしか書き換わらない。止めた時計では撮る間にフレームが進まないので、書き換えさせる 1 フレームを進めてから撮る。
+    await p.evaluate(() => { window.__av.ui.hudT = 0; });
+    await p.clock.fastForward(FRAME_MS);
+    // CSS のアニメーション（選んでいる項目の矢印の揺れなど）はページの時計に従わず実時間で進むので、止めて撮る。
+    await p.screenshot({ path: path.join(OUT, `${name}.png`), animations: 'disabled' });
     done.push(name);
   }
   const list = PARTS[part];
@@ -58,10 +103,10 @@ async function settleGround(p, name) {
   const froze = await p.evaluate(() => { const g = window.__av.game; if (g.update.length === 0) return false; window.__settleUpd = g.update; g.update = () => {}; return true; });
   // 雪の段の替わり目は、日を替えた後に描くフレームで始まるので、待ち始めてから二フレームは描かれるのを待つ（まだ描いていないと、替わり目も焼き直しもなく、すぐ済んだと見てしまう）。
   const f0 = await p.evaluate(() => window.__av.renderer.ground?.frame ?? 0);
-  const ok = await p.waitForFunction((f0) => {
+  const ok = await until(p, (f0) => {
     const { game: g, renderer: r } = window.__av, G = r.ground;
     return !G || (G.frame >= f0 + 2 && !g.world.groundDirty.length && !G.swap && ![...G.chunks.values()].some((e) => e.stale && e.used === G.frame));
-  }, f0, { timeout: 180000, polling: 500 }).then(() => true, () => false);
+  }, f0, 3000);
   if (!ok) { errs.push(`${name}：地面の焼き直しを待ちきれずに撮った`); console.log(errs.at(-1)); }
   return () => froze ? p.evaluate(() => { window.__av.game.update = window.__settleUpd; }) : undefined;
 }
@@ -69,7 +114,7 @@ async function settleGround(p, name) {
 const b = await chromium.launch();
 const errs = [];
 if (need('a') || need('b')) {
-  const p = await b.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: SCALE });
+  const p = await openPage(b);
   p.on('pageerror', (e) => errs.push(e.message));
   if (need('a')) await partA(p);
   if (need('b')) await partB(p);
@@ -89,22 +134,22 @@ async function partA(p) {
   await p.goto(`${BASE}/`);
   await p.evaluate(() => { try { localStorage.clear(); } catch {} });
   await p.reload();
-  await p.waitForSelector('.howto', { timeout: 30000 });
+  await untilShown(p, '.howto');
   // 起動の画面が閉じるまでは、キーイベントが下の画面に渡らず、スクリーンショットにも覆いが写る。
-  await p.waitForSelector('#loading', { state: 'detached', timeout: 30000 });
-  await p.waitForTimeout(800);
+  await untilShown(p, '#loading', true);
+  await wait(p, 800);
   if (await shot(p, 'a', '01_title')) return;
   // 34a〜35. 生まれの候補・生まれ・これまで（第6段階 §26）
   await p.keyboard.press('KeyF');
-  await p.waitForSelector('.choose', { timeout: 30000 });
-  await p.waitForTimeout(800);
+  await untilShown(p, '.choose');
+  await wait(p, 800);
   if (await shot(p, 'a', '34a_choose')) return;
   await p.keyboard.press('KeyF');
-  await p.waitForSelector('.birth:not(.choose)', { timeout: 30000 });
-  await p.waitForTimeout(2500);
+  await untilShown(p, '.birth:not(.choose)');
+  await wait(p, 2500);
   if (await shot(p, 'a', '34_birth')) return;
-  await p.keyboard.press('KeyF'); await p.waitForTimeout(300); await p.keyboard.press('KeyF');
-  await p.waitForTimeout(2500);
+  await p.keyboard.press('KeyF'); await wait(p, 300); await p.keyboard.press('KeyF');
+  await wait(p, 2500);
   if (await shot(p, 'a', '35_childhood')) return;
 }
 
@@ -112,7 +157,7 @@ async function partA(p) {
 async function partB(p) {
   // ここからの第5段階までのシーンは、始まりの町の聖堂で誓いを立てた騎士の世界で撮る（開発とテストの既定の始まり。§29）。
   await p.goto(`${BASE}/?seed=12345&birth=knight`);
-  await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
+  await ready(p);
   // シーンで使うヘルパー関数をここで用意する。__thawDay（23・32 で使う）は雪のない日にする：冬なら次の春の一日目へ進め、冬でなければ日を変えない
   // （時計は戻さない。戻すと、日付の付いた記録が「先の日」になる）。
   // シーンで選ぶ住民の決まりも置く：主人公は選ばない（主人公も住民の一人で、死なせると一生が終わり、後のシーンが撮れない）。
@@ -139,16 +184,17 @@ async function partB(p) {
       return true;
     };
   });
-  await p.waitForTimeout(500);
+  await wait(p, 500);
   // 数日進めて村を育てる（撮影用に騎士を守り、資材を少し足す）。
   await p.evaluate(() => {
     const g = window.__av.game;
     g.home.stock.wood += 120; g.home.stock.stone += 60; g.home.stock.food += 40;
     let guard = 0;
+    let seed = 1; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648); // 撮り直しても同じになるよう、固定シードの乱数を使う
     while (g.clock.day < 5 && guard++ < 200000) {
       g.update(1 / 30, null);
       g.body.hp = g.body.maxHp; g.body.dead = false;
-      if (g.night) for (const u of g.undead) if (u.deadT <= 0 && Math.random() < 0.004) { u.hp = 0; u.deadT = 0.01; }
+      if (g.night) for (const u of g.undead) if (u.deadT <= 0 && rnd() < 0.004) { u.hp = 0; u.deadT = 0.01; }
       if (g.home.stock.wood < 30) g.home.stock.wood += 1;
       if (g.home.stock.stone < 20) g.home.stock.stone += 0.5;
     }
@@ -162,7 +208,7 @@ async function partB(p) {
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.rotIndex = 1; r.cam.angle = r.cam.aim();
     r.cam.x = g.body.x; r.cam.y = g.body.y - 20;
   });
-  await p.waitForTimeout(1500);
+  await wait(p, 1500);
   if (await shot(p, 'b', '02_village_day')) return;
   // 3. 住民との対話
   await p.evaluate(() => {
@@ -172,16 +218,16 @@ async function partB(p) {
     g.body.x = res.x - 14; g.body.y = res.y + 10;
     r.cam.frame = 0.107; r.cam.fit(innerHeight); r.cam.x = g.body.x; r.cam.y = g.body.y;
   });
-  await p.waitForTimeout(500);
+  await wait(p, 500);
   await p.keyboard.press('KeyF');
-  await p.waitForTimeout(1800);
+  await wait(p, 1800);
   if (await shot(p, 'b', '03_dialog')) return;
   await closeUi(p);
   // 4. 住民手帳
   await p.keyboard.press('Tab');
-  await p.waitForTimeout(400);
+  await wait(p, 400);
   await p.keyboard.press('KeyS');
-  await p.waitForTimeout(300);
+  await wait(p, 300);
   if (await shot(p, 'b', '04_notebook')) return;
   await closeUi(p); // 手帳を閉じる（Tab は集落のページへ移る）
   // 5. 夜の襲撃（門が破られ、騎士が村の中で迎え撃つ）
@@ -200,7 +246,8 @@ async function partB(p) {
     const kx = gate.x + ox * 70, ky = gate.y + oy * 70;
     g.body.x = kx; g.body.y = ky; g.body.offhand = 'torch'; g.body.hp = 64;
     g.undead.length = 0;
-    const mk = (kind, d, s) => g.undead.push({ id: g.id(), kind, x: kx - ox * d - oy * s, y: ky - oy * d + ox * s, heading: Math.PI, hp: 50, maxHp: 70, guard: kind === 'skeleton' ? 30 : 0, maxGuard: kind === 'skeleton' ? 64 : 0, staggerT: 0, attackT: 0, winding: false, cooldown: 0, targetKind: 'none', targetId: -1, anim: Math.random() * 3, moving: true, hurtT: 0, siteId: 0, burnT: 0, deadT: 0, stuckT: 0 });
+    let seed = 2; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648); // 撮り直しても同じになるよう、固定シードの乱数を使う
+    const mk = (kind, d, s) => g.undead.push({ id: g.id(), kind, x: kx - ox * d - oy * s, y: ky - oy * d + ox * s, heading: Math.PI, hp: 50, maxHp: 70, guard: kind === 'skeleton' ? 30 : 0, maxGuard: kind === 'skeleton' ? 64 : 0, staggerT: 0, attackT: 0, winding: false, cooldown: 0, targetKind: 'none', targetId: -1, anim: rnd() * 3, moving: true, hurtT: 0, siteId: 0, burnT: 0, deadT: 0, stuckT: 0 });
     mk('zombie', 24, 4); mk('zombie', 34, -22); mk('skeleton', 44, 20); mk('zombie', 62, -6); mk('zombie', 80, 26); mk('wraith', 20, -60);
     mk('bloated', 58, 44);
     mk('banner', 70, 30); // 旗持ちの骸骨（まわりの者の足元に赤い揺らめき）
@@ -214,7 +261,7 @@ async function partB(p) {
     g.addFx({ kind: 'blood', x: z.x, y: z.y, z: 10, life: 0.8 });
     r.cam.frame = 0.093; r.cam.fit(innerHeight); r.cam.x = kx - ox * 20; r.cam.y = ky - oy * 20;
   });
-  await p.waitForTimeout(150);
+  await wait(p, 150);
   if (await shot(p, 'b', '05_night_raid')) return;
   await p.evaluate(() => window.__cureHero(window.__av.game));
   // 6. 夜の村
@@ -224,7 +271,7 @@ async function partB(p) {
     g.body.x = g.world.vx; g.body.y = g.world.vy + 40;
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = g.body.x; r.cam.y = g.body.y - 30; r.cam.rotIndex = 7; r.cam.angle = r.cam.aim();
   });
-  await p.waitForTimeout(1200);
+  await wait(p, 1200);
   if (await shot(p, 'b', '06_village_night')) return;
   // ---- 第2段階 ----
   // 7. 廃村の遠征（昼。瓦礫を漁る騎士と、番人）
@@ -244,12 +291,13 @@ async function partB(p) {
     g.body.x = pile.x - 4; g.body.y = pile.y + 8; g.body.offhand = 'shield'; g.body.hp = 80;
     g.body.carrying = { iron: 6 };
     for (let k = 0; k < 10; k++) g.update(1 / 30, null);
-    for (const u of g.undead) if (u.leash === s.id) { const a = Math.random() * 6.28; u.x = pile.x + 50 + Math.cos(a) * 20; u.y = pile.y - 20 + Math.sin(a) * 14; }
+    let seed = 3; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648); // 撮り直しても同じになるよう、固定シードの乱数を使う
+    for (const u of g.undead) if (u.leash === s.id) { const a = rnd() * 6.28; u.x = pile.x + 50 + Math.cos(a) * 20; u.y = pile.y - 20 + Math.sin(a) * 14; }
     window.__ex.startSalvage(g, i);
     g.body.channel.t = 1.8;
     r.cam.frame = 0.093; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = r.cam.aim(); r.cam.x = g.body.x + 20; r.cam.y = g.body.y - 10;
   });
-  await p.waitForTimeout(900);
+  await wait(p, 900);
   if (await shot(p, 'b', '07_ruin_salvage')) return;
   // 8. 祭壇の主（なぎ払いの予兆）
   await p.evaluate(() => {
@@ -268,7 +316,7 @@ async function partB(p) {
     r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = f.x; r.cam.y = f.y + 26;
   });
   await p.evaluate(() => { window.__upd2 = window.__av.game.update; window.__av.game.update = () => {}; });
-  await p.waitForTimeout(700);
+  await wait(p, 700);
   if (await shot(p, 'b', '08_altar_lord')) return;
   await p.evaluate(() => { window.__av.game.update = window.__upd2; });
   // 9. 鍛冶場（三段目）で武具を頼む
@@ -298,9 +346,9 @@ async function partB(p) {
     if (at == null) { g.body.x = sm.doorX; g.body.y = sm.doorY - 4; }
     r.cam.frame = 0.107; r.cam.fit(innerHeight); r.cam.x = sm.x; r.cam.y = sm.y + 20;
   });
-  await p.waitForTimeout(600);
+  await wait(p, 600);
   await p.keyboard.press('KeyF');
-  await p.waitForTimeout(1600);
+  await wait(p, 1600);
   if (await shot(p, 'b', '09_smithy')) return;
   await closeUi(p);
   // 10. 浄化した廃村（夕暮れ、畑と回収に来た住民）
@@ -317,7 +365,7 @@ async function partB(p) {
     g.body.x = s.x; g.body.y = s.y + 70; g.body.offhand = 'torch';
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = s.x; r.cam.y = s.y + 20;
   });
-  await p.waitForTimeout(1000);
+  await wait(p, 1000);
   if (await shot(p, 'b', '10_purified')) return;
   // ---- 第3段階：世界の層 ----
   // 11. 騎士のいる柵の村（NPC の騎士と、そこで暮らす住民）
@@ -336,7 +384,7 @@ async function partB(p) {
     if (n) { n.x = g.body.x + 24; n.y = g.body.y - 6; n.patrol = -1; }
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = r.cam.aim(); r.cam.x = v.x + 20; r.cam.y = v.y + 30;
   });
-  await p.waitForTimeout(900);
+  await wait(p, 900);
   if (await shot(p, 'b', '11_other_village')) return;
   // 12. 移り住む住民の道中を守って歩く
   await p.evaluate(() => {
@@ -351,13 +399,13 @@ async function partB(p) {
     for (let i = 0; i < 30; i++) g.update(1 / 30, { mx: 0.6, my: 0.2, aimX: g.body.x + 10, aimY: g.body.y, attack: false, block: false, dodge: false, swap: false });
     r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = g.body.x - 20; r.cam.y = g.body.y;
   });
-  await p.waitForTimeout(800);
+  await wait(p, 800);
   if (await shot(p, 'b', '12_escort')) return;
   // 13. 住民手帳の「集落」のページ
   await p.keyboard.press('Tab');
-  await p.waitForTimeout(400);
+  await wait(p, 400);
   await p.keyboard.press('Tab');
-  await p.waitForTimeout(800);
+  await wait(p, 800);
   if (await shot(p, 'b', '13_settlements')) return;
   await closeUi(p);
   // 14. 騎士のいない聖堂で、誓いを立て直す（仕える集落を移す。§29）
@@ -373,9 +421,9 @@ async function partB(p) {
     for (const x of g.residents) if (x.alive && Math.hypot(x.x - ch.doorX, x.y - ch.doorY) < 60) { x.x += 90; x.y += 40; x.task = null; x.sayText = null; }
     r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = ch.x; r.cam.y = ch.y + 30;
   });
-  await p.waitForTimeout(600);
+  await wait(p, 600);
   await p.keyboard.press('KeyF');
-  await p.waitForTimeout(3500);
+  await wait(p, 3500);
   if (await shot(p, 'b', '14_rite')) return;
   await closeUi(p);
   await p.evaluate(() => { window.__av.game.update = window.__upd3; });
@@ -394,7 +442,7 @@ async function partB(p) {
     for (let i = 0; i < 20; i++) g.update(1 / 30, null);
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = s.x; r.cam.y = (s.y + s.sourceY) / 2 + 20;
   });
-  await p.waitForTimeout(1800);
+  await wait(p, 1800);
   if (await shot(p, 'b', '15_special_place')) return;
   // 16. 目印を調べて、言い伝えを読む
   await p.evaluate(() => {
@@ -405,22 +453,23 @@ async function partB(p) {
     const lm = g.world.props.find((q) => q.kind === 'landmark' && Math.hypot(q.x - s.x, q.y - s.y) < 5);
     g.body.x = lm.x; g.body.y = lm.y + lm.r + 12;
   });
-  await p.waitForTimeout(400);
+  await wait(p, 400);
   await p.keyboard.press('KeyF');
-  await p.waitForTimeout(3500);
+  await wait(p, 3500);
   if (await shot(p, 'b', '16_legend')) return;
   await closeUi(p);
   // 17. 住民手帳の「古い記録」のページ（いくつか場所を訪ねたことにする）
   await p.evaluate(() => {
     const g = window.__av.game;
-    for (const r of g.world.lore) if (!r.id.startsWith('after:') && Math.random() < 0.6) if (!g.loreSeen.includes(r.id)) g.loreSeen.push(r.id);
+    let seed = 4; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648); // 撮り直しても同じになるよう、固定シードの乱数を使う
+    for (const r of g.world.lore) if (!r.id.startsWith('after:') && rnd() < 0.6) if (!g.loreSeen.includes(r.id)) g.loreSeen.push(r.id);
   });
   await p.keyboard.press('Tab');
-  await p.waitForTimeout(400);
+  await wait(p, 400);
   await p.keyboard.press('Tab');
-  await p.waitForTimeout(400);
+  await wait(p, 400);
   await p.keyboard.press('Tab');
-  await p.waitForTimeout(800);
+  await wait(p, 800);
   if (await shot(p, 'b', '17_old_records')) return;
   await closeUi(p);
   // ---- 第5段階：弔いと記憶 ----
@@ -456,7 +505,7 @@ async function partB(p) {
     window.__upd5 = g.update; g.update = () => {};
     r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = r.cam.aim(); r.cam.x = gp.x + 10; r.cam.y = gp.y + 10;
   });
-  await p.waitForTimeout(900);
+  await wait(p, 900);
   if (await shot(p, 'b', '18_funeral')) return;
   // 19. 墓地の墓碑を読む
   await p.evaluate(() => {
@@ -467,7 +516,7 @@ async function partB(p) {
     for (const x of g.residents) if (x.alive && Math.hypot(x.x - g.body.x, x.y - g.body.y) < 60) { x.x += 120; x.task = null; }
   });
   await p.keyboard.press('KeyF');
-  await p.waitForTimeout(6000);
+  await wait(p, 6000);
   if (await shot(p, 'b', '19_epitaphs')) return;
   await closeUi(p);
   await p.evaluate(() => { window.__av.game.update = window.__upd5; });
@@ -487,7 +536,7 @@ async function partB(p) {
     for (let i = 0; i < 20; i++) g.update(1 / 30, { mx: -1, my: 0, aimX: g.body.x - 10, aimY: g.body.y, attack: false, block: false, dodge: false, swap: false });
     r.cam.frame = 0.107; r.cam.fit(innerHeight); r.cam.x = g.body.x; r.cam.y = g.body.y - 6;
   });
-  await p.waitForTimeout(700);
+  await wait(p, 700);
   if (await shot(p, 'b', '20_carry_corpse')) return;
   // 21. 感染した住民（顔が青白く、斑が出る）と、その話
   await p.evaluate(() => {
@@ -502,9 +551,9 @@ async function partB(p) {
     r.cam.frame = 0.113; r.cam.fit(innerHeight); r.cam.x = k.x; r.cam.y = k.y;
     window.__upd6 = g.update; g.update = () => {};
   });
-  await p.waitForTimeout(400);
+  await wait(p, 400);
   await p.keyboard.press('KeyF');
-  await p.waitForTimeout(2600);
+  await wait(p, 2600);
   if (await shot(p, 'b', '21_infected')) return;
   await closeUi(p);
   await p.evaluate(() => { window.__av.game.update = window.__upd6; });
@@ -529,7 +578,7 @@ async function partB(p) {
     window.__upd7 = g.update; g.update = () => {};
     r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = house.doorX; r.cam.y = house.doorY + 30;
   });
-  await p.waitForTimeout(900);
+  await wait(p, 900);
   if (await shot(p, 'b', '22_risen')) return;
   await p.evaluate(() => { window.__av.game.update = window.__upd7; });
   // 23. 穢れの広がり（浄化していない祭壇の周りの黒い地面と、枯れた木）
@@ -545,7 +594,7 @@ async function partB(p) {
     g.body.x = s.x + s.r + 200; g.body.y = s.y + 120;
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = s.x + s.r * 0.9; r.cam.y = s.y + 40;
   });
-  await p.waitForTimeout(1500);
+  await wait(p, 1500);
   // 冬から春へ進めた時は、雪の溶けた地面になるまで待つ。
   const moved23 = await p.evaluate(() => window.__thawed23);
   const thaw23 = moved23 && PARTS.b.slice(PARTS.b.indexOf('23_blight')).some(want) ? await settleGround(p, '23_blight') : () => {};
@@ -561,14 +610,15 @@ async function partB(p) {
     while (!v.fallen && n++ < 30) life.resolveRaid(g, v, 500, 'large');
     for (const c of g.corpses.filter((o) => o.sid === v.id)) { window.__fu.rise(g, c); }
     g.undead = g.undead.filter((u) => u.rid == null);
-    for (const x of g.residents.filter((o) => o.restSid === v.id)) if (!g.remains.some((m) => m.rid === x.id)) window.__fu.addRemains(g, x.id, v.x + (Math.random() - 0.5) * 120, v.y + (Math.random() - 0.5) * 80);
+    let seed = 5; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648); // 撮り直しても同じになるよう、固定シードの乱数を使う
+    for (const x of g.residents.filter((o) => o.restSid === v.id)) if (!g.remains.some((m) => m.rid === x.id)) window.__fu.addRemains(g, x.id, v.x + (rnd() - 0.5) * 120, v.y + (rnd() - 0.5) * 80);
     g.body.x = v.x + 20; g.body.y = v.y + 70;
     for (let i = 0; i < 4; i++) { g.detailT = 0; g.update(1 / 30, null); }
     g.undead = g.undead.filter((u) => u.leash == null || Math.hypot(u.x - v.x, u.y - v.y) > 400);
     window.__fallen = v.id;
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = v.x; r.cam.y = v.y + 20;
   });
-  await p.waitForTimeout(1200);
+  await wait(p, 1200);
   if (await shot(p, 'b', '24_fallen_ruin')) return;
   await p.evaluate(() => {
     const { game: g } = window.__av;
@@ -578,7 +628,7 @@ async function partB(p) {
     window.__upd8 = g.update; g.update = () => {};
   });
   await p.keyboard.press('KeyF');
-  await p.waitForTimeout(6000);
+  await wait(p, 6000);
   if (await shot(p, 'b', '25_fall_record')) return;
   await closeUi(p);
   await p.evaluate(() => { window.__av.game.update = window.__upd8; });
@@ -599,7 +649,7 @@ async function partB(p) {
     window.__upd9 = g.update; g.update = () => {};
     r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = cx; r.cam.y = cy + 30;
   });
-  await p.waitForTimeout(900);
+  await wait(p, 900);
   if (await shot(p, 'b', '26_variants_deadknight')) return;
   await p.evaluate(() => { window.__av.game.update = window.__upd9; });
   // 27. 霧の朝の村
@@ -612,7 +662,7 @@ async function partB(p) {
     g.body.x = g.home.x; g.body.y = g.home.y + 50;
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = g.body.x; r.cam.y = g.body.y - 20;
   });
-  await p.waitForTimeout(1500);
+  await wait(p, 1500);
   if (await shot(p, 'b', '27_fog')) return;
   // 28. 冬、凍った川
   await p.evaluate(async () => {
@@ -628,7 +678,7 @@ async function partB(p) {
     g.body.x = pt.x; g.body.y = pt.y;
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = pt.x; r.cam.y = pt.y;
   });
-  await p.waitForTimeout(1500);
+  await wait(p, 1500);
   // 撮らない時は待たない（雪の地面を焼き上げるのに数分かかる。32 は自分で地面を待つ）。
   const thaw28 = want('28_frozen_river') ? await settleGround(p, '28_frozen_river') : () => {};
   const end28 = await shot(p, 'b', '28_frozen_river');
@@ -636,13 +686,13 @@ async function partB(p) {
   if (end28) return;
   // 29. 住民手帳の「この世界の記録」のページ
   await p.evaluate(() => { const g = window.__av.game; g.fallSeen = g.settlements.filter((s) => s.fallen).map((s) => s.id); });
-  await p.keyboard.press('Tab'); await p.waitForTimeout(300);
-  await p.keyboard.press('Tab'); await p.waitForTimeout(300);
-  await p.keyboard.press('Tab'); await p.waitForTimeout(300);
-  await p.keyboard.press('Tab'); await p.waitForTimeout(800);
+  await p.keyboard.press('Tab'); await wait(p, 300);
+  await p.keyboard.press('Tab'); await wait(p, 300);
+  await p.keyboard.press('Tab'); await wait(p, 300);
+  await p.keyboard.press('Tab'); await wait(p, 800);
   if (await shot(p, 'b', '29_world_record')) return;
   // 30. 手帳の手引き
-  await p.keyboard.press('Tab'); await p.waitForTimeout(800);
+  await p.keyboard.press('Tab'); await wait(p, 800);
   if (await shot(p, 'b', '30_guide')) return;
   await closeUi(p);
   // 32. 祭壇の跡（鎮まりかけ）で、司祭が名もない骨を弔う（§20）
@@ -669,7 +719,7 @@ async function partB(p) {
     window.__sitec = s.id;
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = (b0.x + s.sourceX) / 2; r.cam.y = (b0.y + s.sourceY) / 2 + 10;
   });
-  await p.waitForTimeout(1400);
+  await wait(p, 1400);
   // 28 の冬から次の春の一日目へ進めたので、雪が溶けた地面になるまで待つ（ゲームの更新は上で止めてある）。
   if (want('32_priest_cleansing') || want('33_altar_ruin')) await settleGround(p, '32_priest_cleansing');
   if (await shot(p, 'b', '32_priest_cleansing')) return;
@@ -682,24 +732,24 @@ async function partB(p) {
     for (const x of g.residents) if (x.alive && Math.hypot(x.x - g.body.x, x.y - g.body.y) < 60) x.x += 120;
   });
   await p.keyboard.press('KeyF');
-  await p.waitForTimeout(6000);
+  await wait(p, 6000);
   if (await shot(p, 'b', '33_altar_ruin')) return;
   await closeUi(p);
   await p.evaluate(() => { window.__av.game.update = window.__upd10; });
   // 31. この世界を閉じる：次の世界へ引き継ぐ人を選ぶ（§30：世界が閉じるのは、自分で選んだ時だけ）
   await p.evaluate(() => { window.__av.ui.closeWorld(window.__av.game); });
-  await p.waitForTimeout(1200);
+  await wait(p, 1200);
   if (await shot(p, 'b', '31_close_world')) return;
 }
 
 /** 第6段階（§26）のシーン：騎士でない主人公の暮らし・手帳・仕事・結婚の申し出・新しい職業・振り返り。 */
 async function sixth(b, errs) {
-  const p = await b.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: SCALE });
+  const p = await openPage(b);
   p.on('pageerror', (e) => errs.push('6: ' + e.message));
   await p.goto(`${BASE}/?seed=777&birth=farmer`);
-  await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
+  await ready(p);
   await answerBirth(p);
-  await p.waitForTimeout(600);
+  await wait(p, 600);
   // 36. 騎士でない主人公（ランダムに決めた年齢の大人）の昼の集落
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
@@ -708,11 +758,11 @@ async function sixth(b, errs) {
     const k = g.body;
     r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = k.x; r.cam.y = k.y;
   });
-  await p.waitForTimeout(1500);
+  await wait(p, 1500);
   if (await shot(p, 'c', '36_commoner')) return;
   // 37. 手帳「あなた」のページ
   await p.evaluate(() => { const r = window.__av.game.resident(window.__av.game.body.rid); r.skills = { ...r.skills, farm: 34, gather: 12, carry: 18 }; window.__av.ui.self(window.__av.game); });
-  await p.waitForTimeout(1200);
+  await wait(p, 1200);
   if (await shot(p, 'c', '37_self_page')) return;
   await closeUi(p);
   // 38. 畑の世話をする（大人になった主人公）
@@ -730,7 +780,7 @@ async function sixth(b, errs) {
     W.startFarm(g, farm);
     r.cam.frame = 0.107; r.cam.fit(innerHeight); r.cam.x = g.body.x; r.cam.y = g.body.y;
   });
-  await p.waitForTimeout(1500);
+  await wait(p, 1500);
   if (await shot(p, 'c', '38_work_farm')) return;
   // 39. 結婚の申し出（遊ぶ中で朝に来る。§33 の 25）
   await p.evaluate(() => {
@@ -741,7 +791,7 @@ async function sixth(b, errs) {
     const o = g.rOf(g.settlement(h.sid)).find((x) => x.sex !== h.sex && x.age >= 17 && x.spouseId == null && x.id !== h.id);
     if (o) g.life.proposal = o.id;
   });
-  await p.waitForTimeout(2000);
+  await wait(p, 2000);
   if (await shot(p, 'c', '39_proposal')) return;
   await p.evaluate(() => { window.__av.game.life.proposal = undefined; window.__av.ui.closeModal(); });
   // 42. 新しい職業の住民（墓守・薬師・行商人・鐘つき・祓い手）
@@ -756,28 +806,28 @@ async function sixth(b, errs) {
     g.body.x = s.x; g.body.y = s.y + 110;
     r.cam.frame = 0.113; r.cam.fit(innerHeight); r.cam.x = s.x; r.cam.y = s.y + 80;
   });
-  await p.waitForTimeout(1300);
+  await wait(p, 1300);
   if (await shot(p, 'c', '42_new_jobs')) return;
   await p.evaluate(() => { window.__av.game.update = window.__upd6; });
   // 43. 一生の振り返り
   await p.evaluate(async () => { const g = window.__av.game; const R = await import('/src/game/residents.ts'); R.die(g, g.resident(g.body.rid), '老衰'); });
   // 倒れてから 3 秒（ゲームの時間）で振り返りが開く。撮影は重く、こま数が少ないので、待たずに開く。
-  await p.waitForTimeout(3000);
+  await wait(p, 3000);
   await p.evaluate(() => { if (!document.querySelector('.review')) window.__av.review(); });
-  await p.waitForSelector('.review', { timeout: 30000 });
-  await p.waitForTimeout(900);
+  await untilShown(p, '.review');
+  await wait(p, 900);
   if (await shot(p, 'c', '43_life_review')) return;
   await p.close();
 }
 
 /** 第6段階の手直し（§29）のシーン：聖堂で誓いを立てる・誓った騎士・騎士の死・騎士の一生の振り返り。 */
 async function oath(b, errs) {
-  const p = await b.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: SCALE });
+  const p = await openPage(b);
   p.on('pageerror', (e) => errs.push('d: ' + e.message));
   await p.goto(`${BASE}/?seed=4242&birth=hunter`);
-  await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
+  await ready(p);
   await answerBirth(p);
-  await p.waitForTimeout(600);
+  await wait(p, 600);
   // 44. 大人になった主人公が、自分の集落の聖堂で誓いを立てる（得る物と手放す物）
   await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
@@ -798,17 +848,24 @@ async function oath(b, errs) {
     for (const x of g.residents) if (x.alive && x.id !== h.id && Math.hypot(x.x - ch.doorX, x.y - ch.doorY) < 60) { x.x += 90; x.y += 40; x.task = null; x.sayText = null; }
     r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = ch.x; r.cam.y = ch.y + 30;
   });
-  await p.waitForTimeout(600);
+  await wait(p, 600);
   await p.keyboard.press('KeyF');
-  await p.waitForTimeout(1200);
+  await wait(p, 1200);
   // 聖堂の「誓いを立て、この集落を守る騎士になる」まで選びを動かし、F で誓いの画面を開く。
+  // 選びは一番下（立ち去る）から始まり、端で折り返さないので、誓いの項目のある向きへ動かす。
   for (let i = 0; i < 12; i++) {
-    const at = await p.evaluate(() => (document.querySelector('.opt.sel, .opt.cur, .opt.active')?.textContent ?? ''));
-    if (at.includes('誓いを立て')) break;
-    await p.keyboard.press('KeyS'); await p.waitForTimeout(120);
+    const move = await p.evaluate(() => {
+      const opts = [...document.querySelectorAll('.opt')];
+      const at = opts.findIndex((o) => o.classList.contains('sel')), to = opts.findIndex((o) => o.textContent.includes('誓いを立て'));
+      return at < 0 || to < 0 || at === to ? 0 : Math.sign(to - at);
+    });
+    if (!move) break;
+    await p.keyboard.press(move < 0 ? 'KeyW' : 'KeyS'); await wait(p, 120);
   }
+  // 説明文を打ち出している間の F は、決定ではなく打ち出しを最後まで出す（ui.confirm）。出し終わってから決める。
+  await until(p, () => { const t = window.__av.ui.typing; return !t || t.shown >= t.total; });
   await p.keyboard.press('KeyF');
-  await p.waitForTimeout(5000); // 本文が一文字ずつ出るのを待つ
+  await wait(p, 5000); // 本文が一文字ずつ出るのを待つ
   if (await shot(p, 'd', '44_oath')) return;
   // 45. 誓いを立てた騎士（聖堂の剣と鎧の姿）と、手帳の「あなた」のページ
   await closeUi(p);
@@ -823,7 +880,7 @@ async function oath(b, errs) {
     r.cam.frame = 0.113; r.cam.fit(innerHeight); r.cam.x = g.body.x; r.cam.y = g.body.y;
     window.__av.ui.self(g);
   });
-  await p.waitForTimeout(1500);
+  await wait(p, 1500);
   if (await shot(p, 'd', '45_sworn_knight')) return;
   await closeUi(p);
   // 46. 騎士の死：夜の門で屍者に倒される（もう聖堂では目覚めない）
@@ -839,28 +896,28 @@ async function oath(b, errs) {
     for (let i = 0; i < 20; i++) g.update(1 / 30, null);
     r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = g.body.x; r.cam.y = g.body.y;
   });
-  await p.waitForTimeout(1200);
+  await wait(p, 300); // 死んだ知らせ（「〜は死んだ」）が薄れ始める前に撮る
   if (await shot(p, 'd', '46_knight_death')) return;
   // 46b. 死んだ瞬間の見せ方を見終える頃（振り返りが開く少し前。亡骸へ寄り、色が抜けきる）。撮影はこま数が少なく、死んでからの秒が実時間より遅れるので、手で進める。
   await p.evaluate(async () => { const D = await import('/src/game/deathmoment.ts'); window.__av.game.lifeOverT = D.DEATH_HOLD * 0.85; });
-  await p.waitForTimeout(400);
+  await wait(p, 400);
   if (await shot(p, 'd', '46b_knight_death_late')) return;
   // 47. 騎士として生きた一生の振り返り
-  await p.waitForTimeout(3000);
+  await wait(p, 3000);
   await p.evaluate(() => { if (!document.querySelector('.review')) window.__av.review(); });
-  await p.waitForSelector('.review', { timeout: 30000 });
-  await p.waitForTimeout(900);
+  await untilShown(p, '.review');
+  await wait(p, 900);
   if (await shot(p, 'd', '47_knight_review')) return;
   await p.close();
 }
 
 /** 誰もいない世界（§30）：すべて落ちても世界は続く・廃村に身を寄せる流れ者・住み直し・遠くから流れ着いた誰か。 */
 async function emptyWorld(b, errs) {
-  const p = await b.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: SCALE });
+  const p = await openPage(b);
   p.on('pageerror', (e) => errs.push('e: ' + e.message));
   await p.goto(`${BASE}/?seed=12345`);
-  await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
-  await p.waitForTimeout(600);
+  await ready(p);
+  await wait(p, 600);
   // 48. 生き残りの集落が、すべて落ちた（主人公は家を失って、落ちた集落の跡に立っている）
   await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
@@ -884,7 +941,7 @@ async function emptyWorld(b, errs) {
     for (const o of g.residents) if (o.id === g.body.rid) o.infectedDay = null;
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = home.x; r.cam.y = home.y + 20;
   });
-  await p.waitForTimeout(1500);
+  await wait(p, 1500);
   if (await shot(p, 'e', '48_all_fallen')) return;
   // 49. 廃村に身を寄せた流れ者（地図の外から来て、跡で待っている）
   await p.evaluate(async () => {
@@ -903,7 +960,7 @@ async function emptyWorld(b, errs) {
     g.undead = g.undead.filter((u) => Math.hypot(u.x - s.x, u.y - s.y) > 700);
     r.cam.frame = 0.113; r.cam.fit(innerHeight); r.cam.x = s.x; r.cam.y = s.y + 45;
   });
-  await p.waitForTimeout(1200);
+  await wait(p, 1200);
   if (await shot(p, 'e', '49_ruin_camp')) return;
   // 50. 三人そろった夜明けに、跡に住み直す
   await p.evaluate(async () => {
@@ -918,7 +975,7 @@ async function emptyWorld(b, errs) {
     const s = g.settlement(g.homeSid);
     r.cam.frame = 0.093; r.cam.fit(innerHeight); r.cam.x = s.x; r.cam.y = s.y + 10;
   });
-  await p.waitForTimeout(1500);
+  await wait(p, 1500);
   if (await shot(p, 'e', '50_resettled')) return;
   // 51. 主人公が死に、続けられる人が誰もいない：遠くから流れ着いた誰か
   await p.evaluate(async () => {
@@ -928,33 +985,33 @@ async function emptyWorld(b, errs) {
     for (const o of g.residents) if (o.alive && o.trip) R.die(g, o, '撮影のため');
     R.die(g, g.resident(g.body.rid), '屍者に襲われた');
   });
-  await p.waitForTimeout(3000);
+  await wait(p, 3000);
   await p.evaluate(() => { if (!document.querySelector('.review')) window.__av.review(); });
-  await p.waitForSelector('.review', { timeout: 30000 });
+  await untilShown(p, '.review');
   // 振り返りの一番下（続ける人の一覧）を見せる。
   await p.evaluate(() => { const el = document.querySelector('.review'); if (el) el.scrollTop = el.scrollHeight; });
-  await p.waitForTimeout(900);
+  await wait(p, 900);
   if (await shot(p, 'e', '51_drifter_choice')) return;
   // 52. 流れ着いた誰かとして始まる（朝、廃村の手前に立つ）
   await p.keyboard.press('KeyF');
-  await p.waitForTimeout(400);
+  await wait(p, 400);
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
     for (let i = 0; i < 30; i++) g.update(1 / 30, null);
     r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = g.body.x; r.cam.y = g.body.y - 30;
   });
-  await p.waitForTimeout(1200);
+  await wait(p, 1200);
   if (await shot(p, 'e', '52_drifter_start')) return;
   await p.close();
 }
 
 /** 門の開け閉め（§31）：昼に開いた木の門・夜に閉じた門・夜に人を通すため少し開けた門・石の門の昼と夜。 */
 async function gates(b, errs) {
-  const p = await b.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: SCALE });
+  const p = await openPage(b);
   p.on('pageerror', (e) => errs.push('f: ' + e.message));
   await p.goto(`${BASE}/?seed=12345&birth=knight`);
-  await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
-  await p.waitForTimeout(500);
+  await ready(p);
+  await wait(p, 500);
   // 53. 昼：木の門は開いている（主人公が門の前に立つと「F：門を閉める」）
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
@@ -983,7 +1040,7 @@ async function gates(b, errs) {
     for (let i = 0; i < 4; i++) { g.detailT = 0; g.update(1 / 30, null); }
     r.cam.frame = 0.133; r.cam.fit(innerHeight); r.cam.rotIndex = 2; r.cam.angle = r.cam.aim(); r.cam.x = gate.x; r.cam.y = gate.y;
   });
-  await p.waitForTimeout(1200);
+  await wait(p, 1200);
   if (await shot(p, 'f', '53_gate_day')) return;
   // 54. 夜：門は閉ざされる
   await p.evaluate(() => {
@@ -996,7 +1053,7 @@ async function gates(b, errs) {
     g.body.x = gate.x + ux * 14; g.body.y = gate.y + uy * 14 + 4;
     r.cam.x = gate.x; r.cam.y = gate.y + 6;
   });
-  await p.waitForTimeout(1200);
+  await wait(p, 1200);
   if (await shot(p, 'f', '54_gate_night')) return;
   // 55. 夜に戻る住民のため、見張りが少しだけ開けた門
   await p.evaluate(async () => {
@@ -1010,7 +1067,7 @@ async function gates(b, errs) {
     g.body.x = gate.x + ux * 40 + uy * 30; g.body.y = gate.y + uy * 40 - ux * 30;
     for (let i = 0; i < 24; i++) { Gate.knock(g, gate.id); g.update(1 / 30, null); }
   });
-  await p.waitForTimeout(300);
+  await wait(p, 300);
   if (await shot(p, 'f', '55_gate_ajar')) return;
   // 56・57. 石の門の昼と夜（撮るため、門を石の門に建て替えた姿で描く）
   await p.evaluate(() => {
@@ -1024,7 +1081,7 @@ async function gates(b, errs) {
     g.body.x = gate.x + ux * 16; g.body.y = gate.y + uy * 16 + 4;
     r.cam.x = gate.x; r.cam.y = gate.y + 6;
   });
-  await p.waitForTimeout(1200);
+  await wait(p, 1200);
   if (await shot(p, 'f', '56_stone_gate_day')) return;
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
@@ -1035,7 +1092,7 @@ async function gates(b, errs) {
     const [ux, uy] = window.__out;
     g.body.x = gate.x + ux * 16; g.body.y = gate.y + uy * 16 + 4;
   });
-  await p.waitForTimeout(1200);
+  await wait(p, 1200);
   if (await shot(p, 'f', '57_stone_gate_night')) return;
   await p.close();
 }

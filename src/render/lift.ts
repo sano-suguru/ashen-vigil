@@ -97,8 +97,14 @@ export class LiftField {
   private readonly pads = new Map<number, Pad>();
   private readonly padTiles = new Map<number, Pad[]>();
 
-  constructor(private readonly map: CliffMap, readonly w: number, readonly h: number) {
+  constructor(private map: CliffMap, readonly w: number, readonly h: number) {
     this.cols = Math.ceil(w / TILE) + 1;
+  }
+
+  /** 同じ地形へ撮り直しで戻った時。次に崖を片付けた時の測り直しには、新しい世界の崖を使う。 */
+  rebind(map: CliffMap): void {
+    this.map = map;
+    for (const p of this.pads.values()) p.map = map;
   }
 
   /** (x, y) の地面の高さ（キャッシュした点の間は直線でつなぐ）。 */
@@ -255,7 +261,8 @@ export class LiftField {
     return r;
   }
 
-  private drop(x0: number, y0: number, x1: number, y1: number): void {
+  /** 高さと壁のキャッシュだけを無効化する。土台は更新しない。 */
+  drop(x0: number, y0: number, x1: number, y1: number): void {
     for (let ty = Math.floor(y0 / TILE) - 1; ty <= Math.floor(y1 / TILE) + 1; ty++)
       for (let tx = Math.floor(x0 / TILE) - 1; tx <= Math.floor(x1 / TILE) + 1; tx++) { this.tiles.delete(tx + ty * this.cols); this.walls.delete(tx + ty * this.cols); this.tops.delete(tx + ty * this.cols); }
   }

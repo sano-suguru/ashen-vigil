@@ -11,9 +11,9 @@ import type { Corpse, Resident, Settlement, Building, Site, DeedHero } from './t
 import { dist } from '../core/math';
 import { BUILD_DEFS, GRAVE_SLOTS, isStanding, isHall } from './buildings';
 import { RING_R, RAID_RANGE } from './constants';
-import { REGROW_DAYS as REGROW_DAYS_, SCORCH_REACH as SCORCH_REACH_, RAGGED_OUT as RAGGED_OUT_, BLIGHT_REACH as BLIGHT_REACH_, SAFE_OUT as SAFE_OUT_ } from '../world/world';
+import { REGROW_DAYS as REGROW_DAYS_, SCORCH_REACH as SCORCH_REACH_, RAGGED_OUT as RAGGED_OUT_, BLIGHT_REACH as BLIGHT_REACH_, SAFE_OUT as SAFE_OUT_, WITHER_FAR as WITHER_FAR_ } from '../world/world';
 // world.ts から import した値もローカル変数にコピーする（テストでは world.ts が vi.mock で差し替えられ、参照のたびに Proxy を通るため。AGENTS.md）。
-const REGROW_DAYS = REGROW_DAYS_, SCORCH_REACH = SCORCH_REACH_, RAGGED_OUT = RAGGED_OUT_, BLIGHT_REACH = BLIGHT_REACH_, SAFE_OUT = SAFE_OUT_;
+const REGROW_DAYS = REGROW_DAYS_, SCORCH_REACH = SCORCH_REACH_, RAGGED_OUT = RAGGED_OUT_, BLIGHT_REACH = BLIGHT_REACH_, SAFE_OUT = SAFE_OUT_, WITHER_FAR = WITHER_FAR_;
 import { JOB_NAMES, personLabel } from './lines';
 import { seasonOf } from './time';
 import * as Village from './village';
@@ -204,6 +204,7 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
   if (g.detailed.has(s.id)) g.play('heal', c.x, c.y, 0.4);
   // 主人公とつながりのある人の弔いにだけ、哀歌を鳴らす（ふつうの住民には鳴らさない。§35）。
   if (r && g.detailed.has(s.id) && !g.flowing && !g.resting && !g.lifeOver && Hero.tiedToHero(g, r)) g.music.push('lament');
+  if (import.meta.env?.DEV) g.onCapture?.({ type: 'funeral', kind, actor: by?.id, target: c.rid, x: c.x, y: c.y, sid: s.id, abstract: by == null });
   return true;
 }
 
@@ -430,10 +431,10 @@ export function updateBlight(g: Game, _step = false): void {
     const prev = st.blight ?? s.r;
     const r = Math.round(Miasma.blightRadius(g, s));
     st.blight = r;
-    // 縁は半径の BLIGHT_REACH 倍まで揺れ、そのすぐ外に枯れかけた草の帯（40 まで）が出るので、そこまで焼き直す。
+    // 縁は半径の BLIGHT_REACH 倍まで揺れ、その外に枯れかけた草（WITHER_FAR まで）が出るので、そこまで焼き直す。
     // 半径が変わらなくても、穢れが出た・消えた時は焼き直す（穢れがごく少ないと半径は場所の半径のまま）。
     const shown = Miasma.miasma(g, s) > 0;
-    if (r !== prev || shown !== drawn.has(s.id)) w.dirty(s.x, s.y, Math.max(r, prev) * BLIGHT_REACH + 40);
+    if (r !== prev || shown !== drawn.has(s.id)) w.dirty(s.x, s.y, Math.max(r, prev) * BLIGHT_REACH + WITHER_FAR);
     if (shown) w.blights.push({ x: s.x, y: s.y, r, site: s.id });
   }
 }

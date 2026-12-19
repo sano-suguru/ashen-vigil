@@ -1,0 +1,13 @@
+{
+  "name": "last-duel",
+  "seed": 12345,
+  "duration": 4,
+  "place": "gate",
+  "time": "dusk",
+  "weather": "clear",
+  "clearEnemies": true,
+  "hero": {"dx": 20, "facing": 0, "mode": "fight", "offhand": "shield", "hp": 5},
+  "enemies": {"kinds": ["deadknight"], "distance": 34, "target": "hero"},
+  "camera": {"target": "battle", "radius": 65, "frame": 0.32, "angle": 337.5, "lag": 0.13},
+  "expect": {"events": ["hurt", "down", "death"]}
+}

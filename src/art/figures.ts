@@ -409,7 +409,7 @@ export function wormSegFigure(i: number, step: number, frame: number, down = fal
  * 飢えの獣のモデルの細かさ（ほかの敵の 2.25 倍）。主はほかの敵よりひときわ大きく見せるが、スプライトを引き伸ばすとピクセルがほかの人物より粗くなるので、
  * モデルを細かく作って、ピクセルの大きさはほかと揃えたまま大きくする。
  */
-const FAMISHED_RES = 2.25;
+export const FAMISHED_RES = 2.25;
 /** 飢えの獣（主の系統。設計書 §51）。fed は食べた骸の数（腹が重く垂れる。数段で止める）。 */
 export function famishedFigure(step: number, pose: string, frame: number, fed: number): Sprite {
   const f = wrap(frame, frames(HY_POSES, pose)), fd = Math.min(4, fed);

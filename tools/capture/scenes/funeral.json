@@ -1,0 +1,10 @@
+{
+  "name": "funeral",
+  "duration": 3,
+  "preset": "funeral",
+  "grow": 5,
+  "time": "morning",
+  "weather": "cloudy",
+  "clearEnemies": true,
+  "hero": {"offhand": "shield"}
+}

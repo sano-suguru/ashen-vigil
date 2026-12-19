@@ -27,10 +27,11 @@ await p.evaluate(async () => {
   // 村を数日育てる（撮影用に主人公を守り、資材を足す）。
   g.home.stock.wood += 120; g.home.stock.stone += 60; g.home.stock.food += 40;
   let guard = 0;
+  let seed = 1; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648); // 撮り直しても同じになるよう、固定シードの乱数を使う
   while (g.clock.day < 5 && guard++ < 200000) {
     g.update(1 / 30, null);
     g.body.hp = 100; g.body.dead = false;
-    if (g.night) for (const u of g.undead) if (u.deadT <= 0 && Math.random() < 0.004) { u.hp = 0; u.deadT = 0.01; }
+    if (g.night) for (const u of g.undead) if (u.deadT <= 0 && rnd() < 0.004) { u.hp = 0; u.deadT = 0.01; }
     if (g.home.stock.wood < 30) g.home.stock.wood += 1;
     if (g.home.stock.stone < 20) g.home.stock.stone += 0.5;
   }

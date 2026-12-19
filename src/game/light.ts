@@ -10,7 +10,7 @@ import { CHAPEL_LAMPS, CHAPEL_WINDOWS, BUILDING_SCALE, PLANTED_Z, LAMP_CHAPEL, P
 import { MODEL_DATA } from './footprint-data';
 import { hordeEvening, hordeFires } from './horde';
 import { tendings } from './motion';
-import { darkness } from './time';
+import { actionTime, darkness } from './time';
 import { holdsTorch as holdsTorch_ } from './hands';
 // 人ごとに読むので、ローカル変数にコピーする（AGENTS.md「テストを書く時」）。
 let holdsTorchL: typeof holdsTorch_ | undefined;
@@ -183,13 +183,17 @@ function livedIn(g: Game): Set<number> {
   return lived;
 }
 
-/** 灯りの一覧。rule は決まり（死霊の弱まり）のための広い範囲。 */
-export function lightSources(g: Game, rule = false): LightSource[] {
+/** 光源リスト。rule では死霊の弱体化を判定するために広い範囲を検索する。撮影の画角は描画にのみ使う。 */
+export function lightSources(g: Game, rule = false, shot?: { x0: number; y0: number; x1: number; y1: number }): LightSource[] {
   const L = g.lights;
+  // 別の画角で同じ瞬間を再描画するときは主人公周辺のキャッシュを読み書きしない。
+  const view = shot && !rule && import.meta.env?.DEV ? shot : undefined;
   const c = rule ? L.rule : L.view;
   const f = rule ? L.ruleFrame : L.frame;
-  if (c.frame === f) return c.out;
-  c.frame = f;
+  if (!view) {
+    if (c.frame === f) return c.out;
+    c.frame = f;
+  }
   const reach = rule ? RULE_REACH : VIEW_REACH;
   const scenery = rule ? null : L.scenery;
   const out: LightSource[] = [];
@@ -203,8 +207,11 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   if (!k.dead) out.push({ x: kp?.x ?? pt?.x ?? k.x, y: kp?.y ?? pt?.y ?? k.y, z: kp ? kp.z + 14 : pt ? PLANTED_Z : 14, r: torch || k.offhand !== 'torch' ? lightRadius(k) : lightRadius({ ...k, offhand: 'shield' }), flicker: torch ? 1 : 0.2, warm: torch ? 1 : 0.3, power: torch ? 1.2 : 0.3, fire: torch, person: true, hero: true });
   // 主人公の近く（画面と、その少し外）だけ。これまでの早送りでは景色の真ん中の近く。
   const cx = scenery ? scenery.x : k.x, cy = scenery ? scenery.y : k.y;
-  const near = (x: number, y: number) => Math.abs(x - cx) < reach.x && Math.abs(y - cy) < reach.y;
+  const near = view
+    ? (x: number, y: number) => x > view.x0 && x < view.x1 && y > view.y0 && y < view.y1
+    : (x: number, y: number) => Math.abs(x - cx) < reach.x && Math.abs(y - cy) < reach.y;
   const dark = darkness(g.cal, g.clock) > 0; // 篝火が燃えている頃か（建物ごとに import した関数を呼ばない）
+  const now = g.clock.day * 1e4 + actionTime(g.clock);
   // 火を放った騎手の松明と、駆け抜けた跡の火（設計書 §51）：まわりを照らすが、死霊は弱らせない（見た目だけの灯り。
   // 騎手のそばだけ死霊が弱る理由がない）。跡の火は落とした時に決めた三つに一つだけ灯す（並んだ火の一つずつに灯りを置くと、灯りの数が膨らむ）。
   if (!rule) {
@@ -230,7 +237,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
       // 祈りの場は祭壇の蝋燭だけ（死霊を弱らせる祈りの灯は、木の礼拝堂から。§55）。
       if (chapelTier(b) === SHRINE) { out.push({ x: b.x - Math.sin(b.rot) * SHRINE_CANDLE, y: b.y + Math.cos(b.rot) * SHRINE_CANDLE, z: 16, r: 40, flicker: 1, warm: 1, power: 0, color: [1, 0.62, 0.3], fire: true, night: true }); continue; }
       // 夜の聖堂で手当てしている間は、窓と戸口の灯が強まって揺らぐ（中で手当てしていると外から分かるように。§40）。
-      const tend = g.clock.day * 1e4 + g.clock.t - (g.chapelTend.get(b.id) ?? -1e9) < 0.5;
+      const tend = now - (g.chapelTend.get(b.id) ?? -1e9) < 0.5;
       out.push({ x: b.doorX, y: b.doorY - 6, z: 14, r: tend ? 130 : 105, flicker: tend ? 0.9 : 0.4, warm: 0.8, power: 0.7, color: PRAYER, night: true });
       // 色ガラスの窓と、掛けた灯は石の聖堂だけ（§55）。
       if (chapelTier(b) !== STONE_CHAPEL) continue;
@@ -343,7 +350,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
     const k = 1 - 0.25 * wet;
     for (const l of out) if (l.fire) { l.r *= k; l.power *= k; }
   }
-  c.out = out;
+  if (!view) c.out = out;
   return out;
 }
 

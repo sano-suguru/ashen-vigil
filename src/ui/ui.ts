@@ -7,6 +7,7 @@ import { settlementAt, watchCount } from '../game/settlement';
 import { followers, followMax } from '../game/travel';
 import type { Game } from '../game/game';
 import type { Resident, LogEntry } from '../game/types';
+import { damageBar, LOG_LINES, LOG_SECONDS, TOAST_SECONDS, type HudFrame } from './hud';
 import { phaseName, eraOf, eraText, seasonName, seasonDays, dayOf, dayArc, type Clock, type WorldCalendar } from '../game/time';
 import { yearLabel, settlementAge } from '../game/calendar';
 import { tier, stageLine } from '../game/village';
@@ -307,9 +308,27 @@ export class UI {
 
   // ---- 毎フレーム ----
 
-  update(g: Game, dt: number): void {
+  update(g: Game, dt: number, fixed?: HudFrame): void {
     // 枠の位置は、ほかの表示を書き換える前に読む。
     this.drawMinimap(g);
+    if (import.meta.env?.DEV && fixed) {
+      // 撮影では途中から描画を開始したり、同じフレームを再描画したりする。非表示だった期間の状態も反映する。
+      this.hudT = 0;
+      this.ghostHp = fixed.ghostHp;
+      this.toastEl.textContent = fixed.toast;
+      this.toastEl.style.opacity = '0';
+      this.toastT = fixed.toastT;
+      this.logBox.replaceChildren();
+      for (const entry of fixed.lines) this.pushLog(entry);
+      this.lastLogAt = fixed.logAge > LOG_SECONDS ? -1e9 : performance.now();
+      // 別の世界の同じ番号の人物や所持量を引き継がない。
+      if (!this.hudKey) {
+        delete this.who.dataset.k;
+        delete this.carry.dataset.k;
+      }
+      // 通常プレイでは昼夜をそれぞれ 24 等分してキャッシュする。撮影では開始フレームに依存せず日の弧を同じ位置に描く。
+      this.hudKey = '';
+    }
     // 一生が終わってから続ける人を選ぶまで、下の欄（亡くなった人の体と持ち物）は隠す。
     this.root.classList.toggle('over', !!g.lifeOver);
     this.hudT -= dt;
@@ -320,8 +339,7 @@ export class UI {
     const k = g.body;
     const hpF = Math.max(0, k.hp / k.maxHp);
     // 減った分を白く残してから縮める。
-    this.ghostHp = Math.max(hpF, this.ghostHp - dt * 0.4);
-    if (this.ghostHp < hpF) this.ghostHp = hpF;
+    this.ghostHp = damageBar(hpF, this.ghostHp, dt);
     this.hpFill.style.width = `${hpF * 100}%`;
     this.hpGhost.style.width = `${this.ghostHp * 100}%`;
     // 倒れて減った最大体力は、夜明けまで戻らない（§45）。減っている間は、元の最大を括弧に残す。
@@ -381,7 +399,7 @@ export class UI {
     for (const e of g.newLog) this.pushLog(e);
     g.newLog.length = 0;
     const now = performance.now();
-    this.logBox.classList.toggle('idle', now - this.lastLogAt > 14000 || this.logBox.children.length === 0);
+    this.logBox.classList.toggle('idle', now - this.lastLogAt > LOG_SECONDS * 1000 || this.logBox.children.length === 0);
 
     if (g.banner) {
       if (this.bannerEl.dataset.t !== g.banner.text + g.banner.sub) {
@@ -462,14 +480,14 @@ export class UI {
     });
     line.append(el('span', 'lt', `${e.time}`), lx);
     this.logBox.appendChild(line);
-    while (this.logBox.children.length > 4) this.logBox.firstElementChild!.remove();
+    while (this.logBox.children.length > LOG_LINES) this.logBox.firstElementChild!.remove();
     this.lastLogAt = performance.now();
   }
 
   toast(text: string): void {
     if (!text) return; // 知らせることのない時（下ろす亡骸が見つからない時など）
     this.toastEl.textContent = text;
-    this.toastT = 3.5;
+    this.toastT = TOAST_SECONDS;
     this.toastEl.style.opacity = '1';
   }
 

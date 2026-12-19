@@ -1,0 +1,20 @@
+[
+  {
+    "cmd": "preview", "scene": "archer", "seed": 12345,
+    "camera": { "target": "hero", "angle": 112.5, "frame": 0.2, "anchor": [0.33, 0.266], "keys": [] },
+    "speed": [{ "time": 0.54, "speed": 0.4 }, { "time": 1, "speed": 1 }],
+    "expect": { "events": ["arrow", "arrowHit"], "heroVisible": true, "minEnemies": 4 }
+  },
+  {
+    "cmd": "preview", "scene": "funeral", "seed": 12345, "set": { "weather": "clear" },
+    "camera": {
+      "angle": 186, "frame": 0.266, "anchor": [0.586, 0.59],
+      "keys": [{ "time": 3, "angle": 170, "frame": 0.285 }]
+    },
+    "expect": { "events": ["funeral"], "heroVisible": true, "unobstructed": true }
+  },
+  {
+    "cmd": "preview", "scene": "horde", "seed": 12345, "set": { "light": "morning" },
+    "angle": 67.5, "duration": 3.5, "expect": { "minEnemies": 10 }
+  }
+]

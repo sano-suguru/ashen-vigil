@@ -1,0 +1,10 @@
+{
+  "name": "gallows",
+  "duration": 4,
+  "preset": "gallows",
+  "time": "morning",
+  "weather": "clear",
+  "clearEnemies": true,
+  "hero": {"mode": "fight", "offhand": "shield", "invincible": true, "infiniteStamina": true},
+  "camera": {"target": "battle", "dx": -50, "dy": -60, "lag": 0.13, "frame": 0.17, "keys": [{"time": 4, "frame": 0.19}]}
+}

@@ -1,0 +1,16 @@
+{
+  "name": "spear",
+  "seed": 12345,
+  "duration": 2,
+  "settlement": 2,
+  "time": "noon",
+  "light": "morning",
+  "weather": "clear",
+  "clearEnemies": true,
+  "buildings": [{"build": "hedge", "as": "yard", "op": "complete"}],
+  "hero": {"residentId": 56, "x": 6147.35, "y": 4319.60, "facing": -90},
+  "enemies": {"x": 6147.35, "y": 4299.60, "facing": 90, "target": "built:yard", "attackDelay": 0.27},
+  "actions": [{"at": 0.08, "aim": [6147.35, 4299.60], "attack": true}],
+  "camera": {"target": "built:yard", "frame": 0.36, "angle": 112.5, "anchor": [0.5, 0.57]},
+  "expect": {"heroVisible": true, "unobstructed": "upper", "alive": true, "events": ["hit"]}
+}

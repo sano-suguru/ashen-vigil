@@ -331,6 +331,8 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
 }
 
 function swingHit(g: Game): void {
+  let count = 0;
+  const killed = import.meta.env?.DEV ? g.stats.killed : 0;
   const k = g.body;
   let hitAny = false;
   const wk = Hero.weaponOf(g).kind, spear = wk === 'spear';
@@ -362,6 +364,7 @@ function swingHit(g: Game): void {
     // 空の鎧：どこから斬っても構えで受け、構えが尽きて膝をついた間は倍で通る（設計書 §28）。
     if (u.kind === 'armor') {
       strikeByHero(g, true, k.offhand === 'torch', true);
+      if (import.meta.env?.DEV && u.deadT <= 0) count++;
       strikeArmor(g, u, dmg, bite);
       strikeByHero(g, false);
       continue;
@@ -382,6 +385,7 @@ function swingHit(g: Game): void {
       continue;
     }
     strikeByHero(g, true, k.offhand === 'torch', true);
+    if (import.meta.env?.DEV && u.deadT <= 0) count++;
     if (u.segs) strikeWorm(g, u, dmg, node);
     else damageUndead(g, u, dmg, Math.cos(a) * HIT.melee.knock * st.knock, Math.sin(a) * HIT.melee.knock * st.knock);
     // 棒の二打目：構えのない敵を短くよろめかせる。
@@ -392,6 +396,14 @@ function swingHit(g: Game): void {
       k.slowT = 2.2;
       g.addFx({ kind: 'mud', x: k.x, y: k.y, z: 4, life: 0.8 });
     }
+  }
+  // 一段でも空振りや盾で傷が通らなければ、三段目が当たっても三連撃には数えない。
+  if (import.meta.env?.DEV && g.onCapture) {
+    const step = (k.combo ?? 0) + 1;
+    g.captureComboHits = count && (step === 1 || g.captureComboHits === step - 1) ? step : 0;
+    const swing = { actor: g.heroRid, x: k.x, y: k.y, step, count, kills: g.stats.killed - killed };
+    if (count > 1) g.onCapture({ type: 'multiHit', ...swing });
+    if (g.captureComboHits === 3) g.onCapture({ type: 'combo3', ...swing });
   }
   // 動物も斬れる。
   for (const an of g.animals) {
@@ -487,6 +499,7 @@ function parry(g: Game, fromX: number, fromY: number, by: string): boolean {
   if (!u) return false;
   k.parryT = 0;
   parried(g, u, k.x, k.y);
+  if (import.meta.env?.DEV) g.onCapture?.({ type: 'parry', x: k.x, y: k.y, actor: g.heroRid, target: u.id, kind: by });
   // 主人公の弾きだけ、盾の縁に白い閃光と大きな火花の扇を出す（§44）。住民・騎士の弾きは parried の小さな火花のまま。
   const a = Math.atan2(u.y - k.y, u.x - k.x);
   g.addFx({ kind: 'parry', x: k.x + Math.cos(a) * 8, y: k.y + Math.sin(a) * 8, z: 12, angle: a, life: 0.45 });
@@ -500,6 +513,7 @@ function parry(g: Game, fromX: number, fromY: number, by: string): boolean {
 /** from は打った者の向き。画面は打った者から離れる向きへ押される（§44）。bleedFrom は血が離れる元。 */
 function applyDamage(g: Game, dmg: number, from: number, bleedFrom: { x: number; y: number }): void {
   const k = g.body;
+  if (import.meta.env?.DEV) g.onCapture?.({ type: 'hurt', target: g.heroRid, kind: lastBy, x: k.x, y: k.y, damage: Math.min(k.hp, dmg) });
   k.hp = Math.max(0, k.hp - dmg);
   g.kick(0.3, from + Math.PI);
   if (dmg >= 1) {
@@ -780,6 +794,7 @@ function loose(g: Game, inp: BodyInput, t: Undead | null, bow: boolean): void {
     g.play('heave', p.x, p.y, 0.5);
   }
   g.heroShots.push({ x: tx, y: ty, uid: t ? t.id : null, rid: g.heroRid ?? null, arrow: bow && g.fx.length > n ? g.fx[n] : undefined, t: fly, dmg, stone: !bow, fx: p.x, fy: p.y });
+  if (import.meta.env?.DEV) g.onCapture?.({ type: bow ? 'arrow' : 'stone', x: p.x, y: p.y, actor: g.heroRid, target: t?.id, sid: s.id });
 }
 
 /** 主人公の放った矢・石が着く。狙った敵がまだそこにいれば当たり、離れていれば矢は地面に刺さる。 */
@@ -804,6 +819,7 @@ function updateShots(g: Game, dt: number): void {
       // 主人公の手柄（倒した数・名のある屍の記録）と、戦いの技の伸び（剣で打った時と同じ）。
       // 飛んでいる間に射た者が倒れた・別の一生に移ったなら、手柄にしない。
       const hr = Hero.heroOf(g), mine = !!hr && hr.alive && hr.id === sh.rid && !g.body.dead;
+      if (import.meta.env?.DEV && g.onCapture) g.captureImpact = { type: sh.stone ? 'stoneHit' : 'arrowHit', actor: sh.rid ?? undefined };
       if (mine) strikeByHero(g, true, false);
       strikeFoe(g, foe, sh.dmg, Math.atan2(foe.y - (sh.fy ?? foe.y), foe.x - (sh.fx ?? foe.x)), sh.stone ? 'blunt' : 'pierce');
       if (mine) { strikeByHero(g, false); practice(g, hr!, 'fight', 1.2); }

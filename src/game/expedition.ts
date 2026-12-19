@@ -1123,6 +1123,8 @@ function spawnWarden(g: Game, s: Site, from: { x: number; y: number }): void {
 
 /** 主が起きて、名前と叫びで知らせる。 */
 export function announceLord(g: Game, lord: Undead, s: Site): void {
+  // 飢えの獣では、出現と、食事を止めて主人公に気づく瞬間が異なる。
+  if (import.meta.env?.DEV) g.onCapture?.({ type: 'lordAwake', kind: lord.form ?? lord.boss ?? lord.kind, actor: lord.id, x: lord.x, y: lord.y });
   g.play('wraith_shriek', lord.x, lord.y, 1.2);
   g.shake = Math.max(g.shake, 0.4);
   g.addFx({ kind: 'text', x: lord.x, y: lord.y, z: 48, life: 2, text: lordName(g, s), color: '#c8b0a0' });

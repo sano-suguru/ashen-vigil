@@ -1,0 +1,16 @@
+{
+  "name": "clash",
+  "duration": 3.2,
+  "preset": "siege",
+  "grow": 5,
+  "gate": 0,
+  "inner": 40,
+  "time": "night",
+  "weather": "clear",
+  "clearEnemies": true,
+  "buildings": [{"id": "gate", "op": "break"}],
+  "hero": {"offhand": "shield", "mode": "fight", "rest": 0.9, "invincible": true, "infiniteStamina": true},
+  "enemies": {"kinds": ["skeleton", "zombie", "zombie", "skeleton", "zombie"], "distance": 24, "step": 10,
+    "offsets": [[0,36], [0,12], [0,-12], [0,-36], [0,24], [0,0], [0,-24]]},
+  "camera": {"target": "battle", "radius": 70, "dy": 6, "frame": 0.2, "angle": 337.5, "lag": 0.13, "keys": [{"time": 3.2, "frame": 0.22}]}
+}

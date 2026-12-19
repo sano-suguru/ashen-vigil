@@ -1,0 +1,8 @@
+{
+  "name": "lapse",
+  "duration": 9,
+  "preset": "lapse",
+  "daysPerSecond": 2.5,
+  "light": "noon",
+  "camera": {"target": "home", "dy": 10, "angle": 67.5, "frame": 0.065, "keys": [{"time": 9, "frame": 0.075}]}
+}

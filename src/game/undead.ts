@@ -34,7 +34,7 @@ import * as Hero from './hero';
 
 import { hurtResident, chipResident, evacuate } from './residents';
 import { preyResident as preyResident_, preyBody as preyBody_, preyNpc as preyNpc_, reachOf as reachOf_, reaches as reaches_, hits as hits_, W_HUNT as W_HUNT_, R_GROUND as R_GROUND_, R_AIR as R_AIR_, R_SPIRIT as R_SPIRIT_, R_NEAR as R_NEAR_ } from './height';
-import { heroTorchLit as heroTorchLit_, poseOf as poseOf_, heroPose as heroPose_ } from './watch';
+import { heroTorchLit as heroTorchLit_, poseOf as poseOf_, heroPose as heroPose_, watchEntries } from './watch';
 import { nightLen, dayLen } from './time';
 import { lightAt } from './light';
 import { HOLD as SEEN_HOLD, HERO_REACH as SEEN_HIT_R } from './notice';
@@ -60,6 +60,8 @@ import { hasSourceThing as hasSourceThing_ } from '../world/source';
 const hasSourceThing = hasSourceThing_; // 主ごとに毎フレーム呼ぶので、ローカル変数にコピーする
 /** 人の居場所と高さ（whereabouts.ts）。瘴気ごとに住民の数だけ呼ぶので、ローカル変数にコピーする。 */
 const whereIs = whereIs_, levelOf = levelOf_;
+// Vitest では import.meta.env が Proxy になる。毎フレーム環境変数を読み直さない。
+const DEV = import.meta.env?.DEV;
 
 interface UStat {
   name: string;
@@ -849,6 +851,17 @@ export function wraithsOf(g: Game, s: Settlement, power: number, day = g.clock.d
 }
 
 export function spawn(g: Game, kind: UndeadKind, x: number, y: number, siteId: number): Undead {
+  const u = makeUndead(g, kind, x, y, siteId);
+  if (DEV) captureSpawn(g, u);
+  return u;
+}
+
+/** 荷車の引き手と、鐘や荷車から出る屍者は、立つ位置が決まってから出現を知らせる。 */
+function captureSpawn(g: Game, u: Undead): void {
+  g.onCapture?.({ type: 'spawn', x: u.x, y: u.y, kind: u.kind, actor: u.id });
+}
+
+function makeUndead(g: Game, kind: UndeadKind, x: number, y: number, siteId: number): Undead {
   const st = USTATS[kind];
   const u: Undead = {
     id: g.id(), kind, x, y, heading: Math.PI / 2, hp: st.hp, maxHp: st.hp, guard: st.guard, maxGuard: st.guard,
@@ -1411,13 +1424,18 @@ export function spawnBell(g: Game, st: Settlement, site: { x: number; y: number;
     }
     if (best) { x = best.x; y = best.y; }
   }
-  const u = spawn(g, 'bell', x, y, site.id ?? -1);
+  return spawnBellAt(g, st, x, y, site.id ?? -1);
+}
+
+/** 位置を決めた後に、鐘と番の屍者をひと組で置く。 */
+export function spawnBellAt(g: Game, st: Settlement, x: number, y: number, siteId: number): Undead {
+  const u = spawn(g, 'bell', x, y, siteId);
   u.sid = st.id;
   u.tollT = 0; u.called = 0;
   g.addFx({ kind: 'dust', x, y, z: 6, life: 1.2 });
   for (let i = 0; i < BELL.guards; i++) {
     const ga = (i / BELL.guards) * Math.PI * 2;
-    const z = spawn(g, 'zombie', x + Math.cos(ga) * 22, y + Math.sin(ga) * 22, site.id ?? -1);
+    const z = spawn(g, 'zombie', x + Math.cos(ga) * 22, y + Math.sin(ga) * 22, siteId);
     z.sid = st.id;
     z.anchor = { x, y, r: BELL.guardR };
   }
@@ -1440,13 +1458,14 @@ function bellBehaviour(g: Game, u: Undead, dt: number): void {
   const n = Math.min(BELL.call, BELL.max - (u.called ?? 0));
   for (let i = 0; i < n; i++) {
     const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(18, 34);
-    const z = spawn(g, 'zombie', u.x + Math.cos(a) * d, u.y + Math.sin(a) * d, u.siteId);
+    const z = makeUndead(g, 'zombie', u.x + Math.cos(a) * d, u.y + Math.sin(a) * d, u.siteId);
     if (!passable(g, z, z.x, z.y)) {
       // 外れたら鐘の脇へ。そこも水や壁なら、通れるマスに置いた鐘の足もとから這い出す（水の中で立ち往生させない）。
       z.x = u.x + 14; z.y = u.y + 6;
       if (!passable(g, z, z.x, z.y)) { z.x = u.x; z.y = u.y; }
     }
     z.sid = u.sid;
+    if (DEV) captureSpawn(g, z);
     const now = g.settlement(u.sid ?? -1)?.raid?.now; // 鐘が呼んだ屍者は、今の波に加わる（集落へ向かうので、前線の残りに数える）
     if (now != null && now >= 0) z.wave = now;
     riseFromGround(g, z, 0);
@@ -1465,20 +1484,20 @@ export function cartRoll(g: Game, raid: { carts?: number }, site: { kind?: strin
   return true;
 }
 
-/** 荷車と、それを引く屍者二体を出す。荷車は集落の方を向く。 */
-export function spawnCart(g: Game, st: { id: number; x: number; y: number }, site: { x: number; y: number; id?: number }): Undead {
+/** 荷車と、それを引く屍者二体を出す。向きの指定がなければ集落の方を向く。 */
+export function spawnCart(g: Game, st: { id: number; x: number; y: number }, site: { x: number; y: number; id?: number }, heading?: number): Undead {
   const u = spawn(g, 'cart', site.x, site.y, site.id ?? -1);
   u.sid = st.id;
   u.load = CART.load;
   u.unloadT = 0;
-  u.cartA = Math.atan2(st.y - site.y, st.x - site.x);
+  u.cartA = heading ?? Math.atan2(st.y - site.y, st.x - site.x);
   faceTo(u, Math.cos(u.cartA), Math.sin(u.cartA));
   for (const side of [-1, 1]) {
-    const z = spawn(g, 'zombie', site.x, site.y, site.id ?? -1);
+    const z = makeUndead(g, 'zombie', site.x, site.y, site.id ?? -1);
     z.sid = st.id;
     z.hitch = u.id; z.hitchSide = side;
   }
-  harness(g, u);
+  harness(g, u, true);
   return u;
 }
 
@@ -1490,7 +1509,7 @@ function hitchedTo(g: Game, z: Undead): Undead | undefined {
 }
 
 /** 引き手を轅の先に並べる（荷車の進む向きの前、左右に一体ずつ）。 */
-function harness(g: Game, u: Undead): void {
+function harness(g: Game, u: Undead, first?: boolean): void {
   const a = u.cartA ?? 0, cx = Math.cos(a), cy = Math.sin(a);
   for (const z of g.undead) {
     if (z.hitch !== u.id || z.deadT > 0) continue;
@@ -1499,14 +1518,16 @@ function harness(g: Game, u: Undead): void {
     z.y = u.y + cy * CART.reach + cx * sd;
     if (!z.winding) { faceTo(z, cx, cy); z.moving = u.moving; }
     if (u.moving) z.anim += 1 / 60;
+    if (DEV && first) captureSpawn(g, z);
   }
 }
 
 /** 荷車から亡骸を一体降ろす（荷台の後ろの地面に。うごめいてから屍者として起き上がる）。 */
 function unloadOne(g: Game, u: Undead): Undead {
   const a = (u.cartA ?? 0) + Math.PI + g.rng.range(-0.6, 0.6);
-  const z = spawn(g, 'zombie', u.x + Math.cos(a) * 22, u.y + Math.sin(a) * 22, u.siteId);
+  const z = makeUndead(g, 'zombie', u.x + Math.cos(a) * 22, u.y + Math.sin(a) * 22, u.siteId);
   if (!passable(g, z, z.x, z.y)) { z.x = u.x; z.y = u.y; }
+  if (DEV) captureSpawn(g, z);
   z.sid = u.sid;
   z.wave = u.wave; z.flank = u.flank; // 荷車から降ろされた亡骸も、荷車と同じ波・同じ隊
   z.rising = true;
@@ -2825,6 +2846,7 @@ export function update(g: Game, dt: number): void {
   updateRally(g);
   updateSpawning(g, dt);
   updateCrows(g, dt);
+  const entries = DEV && g.onCapture ? watchEntries(g) : null; // 昼の撮影や大群の日の夕暮れにも、門から入り込む
   const k = g.body;
   for (const u of g.undead) {
     // 打たれた光と押し戻しは、倒れた後も続ける（止めの一撃でも亡骸が打たれた向きへ滑り、光は引く。§38）。
@@ -3067,6 +3089,7 @@ export function update(g: Game, dt: number): void {
     } else u.moving = false;
   }
   separate(g);
+  if (DEV) entries?.();
   for (const u of g.undead) if (u.segs && u.deadT <= 0) follow(u);
   updateCamp(g);
   // 倒れた死体を片付ける。
@@ -3485,8 +3508,20 @@ export function parried(g: Game, u: Undead, x: number, y: number): void {
   for (let i = 0; i < 4; i++) { const b = a + (i - 1.5) * 0.4; g.addFx({ kind: 'spark', x: x + Math.cos(b) * 9, y: y + Math.sin(b) * 9, z: 10 + (i % 2) * 4, life: 0.35 }); }
 }
 
+/** 撃破と同じフレームでも命中イベントを先に発火する。盾で防いだ矢・石・住民の攻撃はダメージ 0 で記録する。 */
+export function captureHit(g: Game, u: Undead, dmg: number): void {
+  const impact = g.captureImpact;
+  if (!impact && !g.heroMelee) return;
+  g.captureImpact = undefined;
+  g.onCapture?.({
+    ...(impact ?? { type: 'hit' as const, actor: g.heroRid, step: (g.body.combo ?? 0) + 1 }),
+    target: u.id, kind: u.kind, x: u.x, y: u.y, damage: Math.min(dmg, u.hp),
+  });
+}
+
 export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: number): void {
   if (u.deadT > 0) return;
+  if (DEV && g.onCapture) captureHit(g, u, dmg);
   u.hp -= dmg;
   u.hurtT = 0.2;
   // 打たれた敵は居場所が知れる（主人公の目に届く所なら。設計書 §10）。
@@ -3775,6 +3810,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   }
   if (byHand) {
     g.stats.killed++;
+    if (DEV) g.onCapture?.({ type: 'kill', actor: byHero ? g.heroRid : undefined, target: u.id, x: u.x, y: u.y, kind: u.kind });
     if (byHero) Hero.mark(g, 'kills');
     if (u.kind !== 'crow' && u.kind !== 'cart' && u.kind !== 'bell' && u.kind !== 'tree') g.play(u.kind === 'skeleton' || u.kind === 'worm' ? 'skeleton_rattle' : u.kind === 'wraith' ? 'wraith_shriek' : 'undead_groan', u.x, u.y, 0.6);
   }
@@ -3786,3 +3822,10 @@ export function threatNear(g: Game, x: number, y: number): number {
   for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0) t += Math.max(0, 1 - dist(x, y, u.x, u.y) / 260);
   return Math.min(1, t / 4);
 }
+
+/** 前の計算の入力を引き継ぐ。引き継がないと、柵が削れた時に一から計算し直す分だけ屍者の道が変わる。 */
+export function copyFlowMemory(g: Game, copy: import('../core/deep-clone').CopyMemory): void {
+  for (const f of g.flows.values()) copy(f, flowInputs);
+}
+
+export { wallCostOf };

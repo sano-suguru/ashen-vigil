@@ -230,6 +230,14 @@ export interface LifeState {
 }
 
 export class Game {
+  /** 開発用の撮影ページだけが登録するイベントハンドラ。セーブ対象外。 */
+  declare onCapture?: (event: import('./capture-event').CaptureEvent) => void;
+  /** 連撃の先頭から連続で命中した段数。撮影用チェックポイントにのみ保存する。 */
+  declare captureComboHits?: number;
+  /** 撮影中に建てた建物のシーン内の名前と、その世界での ID。 */
+  declare captureBuildings?: Map<string, number>;
+  /** 矢・石・住民の攻撃は、盾や鎧による軽減後のダメージが確定するまで攻撃者を保持する。 */
+  declare captureImpact?: { type: 'arrowHit' | 'stoneHit' | 'residentHit'; actor?: number };
   world: World;
   rng: Rng;
   clock: Clock = { day: 1, t: 0 };
@@ -873,6 +881,10 @@ export class Game {
       this.gone.push({ ...b, occupants: [], goneDay: day });
       if (this.gone.length > GONE_MAX) this.gone.splice(0, this.gone.length - GONE_MAX);
     }
+    // 崩れた町の壁が夜明けに消える時は、既に破壊を記録している。残骸の撤去には数えない。
+    if (import.meta.env?.DEV && this.onCapture && isRemnant(b.type) && !b.broken && this.bIndex.get(b.id) === b) {
+      this.onCapture({ type: 'remnantCleared', target: b.id, sid: b.sid, kind: b.type, x: b.x, y: b.y, abstract: !this.detailed.has(b.sid) });
+    }
     this.bIndex.delete(b.id);
     this.bDirty = true;
     this.navDirty = true;
@@ -1157,6 +1169,7 @@ export class Game {
       if (yearStart(this.cal, this.clock.day)) Residents.ageUp(this);
       const s = seasonOf(this.cal, this.clock.day);
       const name = ['春', '夏', '秋', '冬'][s];
+      if (import.meta.env?.DEV) this.onCapture?.({ type: 'season', kind: name, x: this.body.x, y: this.body.y });
       const msg = ['土が緩む。', '夜が短い。', '刈り入れの時だ。', '畑は凍り、夜が長くなる。'][s];
       this.addLog(`${yearStart(this.cal, this.clock.day) ? `${eraText(eraOf(this.cal, this.clock.day))}、` : ''}${name}が来た。${msg}`, 'info', true);
       // 老いが来る人と、最期の季節（§33 の 18）。
@@ -1233,9 +1246,9 @@ export class Game {
    * 住民が全員死んだ集落は陥落する。すべての集落が落ちても世界は終わらない（§30）。
    * 最後の集落が落ちた日を記録し、大きな知らせを出して、そのまま続ける。
    */
-  checkFall(s?: Settlement): void {
+  checkFall(s?: Settlement, captureAbstract?: boolean): void {
     // 聖都は落ちない（いまの段階）。主人公が身を寄せられる所でもまだないので、すべて落ちたかには数えない（§34・§56）。
-    if (s && !s.fallen && !s.holy && this.rOf(s).length === 0) Places.fall(this, s);
+    if (s && !s.fallen && !s.holy && this.rOf(s).length === 0) Places.fall(this, s, captureAbstract);
     if (this.emptySince != null) return;
     if (this.settlements.every((o) => o.fallen || o.holy) && !this.residents.some((r) => r.alive && r.trip?.kind === 'pioneer')) {
       this.emptySince = this.clock.day;

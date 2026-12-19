@@ -371,6 +371,11 @@ export class Scene {
     this.quad(null, 0, 0, 0, 0, x, y, size, size, 1, [r / 255, g / 255, b / 255, a / 255]);
   }
 
+  /** 色を文字列でなく 0〜1 の値の組で渡して、四角を塗る（色を多く替えながら塗る所で、fillStyle の文字列を作って読む手間を省く）。 */
+  tint(x: number, y: number, w: number, h: number, color: Color): void {
+    this.quad(null, 0, 0, 0, 0, x, y, w, h, 1, color);
+  }
+
   beginPath(): void {
     this.path = new MaskPath();
     this.points.length = this.rects.length = 0;

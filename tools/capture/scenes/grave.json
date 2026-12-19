@@ -1,0 +1,9 @@
+{
+  "name": "grave",
+  "duration": 4.5,
+  "preset": "grave",
+  "grow": 5,
+  "time": "morning",
+  "weather": "clear",
+  "clearEnemies": true
+}

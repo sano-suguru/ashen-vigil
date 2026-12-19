@@ -166,6 +166,12 @@ export class Birds {
     return s.st === 'gone' || !s.flock ? null : s;
   }
 
+  /** シミュレーションを進めず、現在の表示範囲にいる群れを取得する。 */
+  shown(key: number): FlockState | null {
+    const s = this.map.get(key);
+    return s && s.st !== 'gone' ? s : null;
+  }
+
   /** このフレームに見なかったマスを破棄する。 */
   sweep(): void {
     for (const [k, s] of this.map) if (s.frame !== this.frame) this.map.delete(k);
