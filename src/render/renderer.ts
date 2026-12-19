@@ -1505,7 +1505,7 @@ export class Renderer {
         if (rng() >= Math.min(1, want)) break;
         const x = view.x0 + rng() * (view.x1 - view.x0), y = view.y0 + rng() * (view.y1 - view.y0);
         const w = wildSeen(g, x, y), full = at / WILD_FAINT;
-        // 死者の出る濃さまでは薄く疎ら、そこから先は今までどおり濃さに合わせて増える。
+        // 死者の出る濃さまでは薄く疎らに FAINT_SHARE まで増え、そこから先は続けて、濃さに合わせて 1 まで増える（境で急に濃くしない）。
         const k = w < full ? ((w - at) / (full - at)) * FAINT_SHARE : FAINT_SHARE + ((w - full) / (1 - full)) * (1 - FAINT_SHARE);
         if (k <= 0 || rng() > k || g.world.groundAt(x, y) === G_WATER) continue;
         const drift = hash2(Math.floor(x / 512), Math.floor(y / 512)) * Math.PI * 2; // 靄の流れる向き（野の一区切りごと）

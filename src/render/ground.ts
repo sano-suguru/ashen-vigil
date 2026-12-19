@@ -790,9 +790,9 @@ class ChunkBake {
           const depth = own > 0 ? Math.min(own, sd) : own;
           // 帯より外（設計書 §60 の手前の野）は、枯れかけた塊だけ。塊にならない所は、塊のノイズ一つで飛ばす。
           // 塊になりうる所だけ、深さをノイズを振りきって求め直す（途中までのおおよその値は振った段の数で円の弧ごとに跳ぶので、
-          // 塊の黄ばみと疎らさがその弧で切れてしまう）。
+          // 塊の黄ばみと疎らさ、塊の出る遠さの端がその弧で切れてしまう）。
           if (depth <= -BAND_MAX) {
-            if (depth <= -WITHER_FAR || !TUFT_GROUND[g]) continue;
+            if (!TUFT_GROUND[g]) continue;
             const n = nWither.at(x / 22, y / 22);
             if (n <= WITHER_N) continue;
             const q = witherPatch(n, blightDepth_(x, y, bl, seed, -WITHER_FAR, -BAND_MAX, nBlight));
