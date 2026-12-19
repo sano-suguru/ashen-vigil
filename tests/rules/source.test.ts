@@ -76,7 +76,8 @@ describe('穢れの元', () => {
     }
     // 目印のどの側から近づいても、主は起きる（前の立てる所の反対側の、北の縁からでも）。
     for (const s of marks) {
-      if (s.special === 'bridge') continue;
+      // 墓所は集落の近くに多く、ここまでの間に近くの騎士が主を討って鎮めていることがある。
+      if (s.special === 'bridge' || !Miasma.sourceUp(g, s)) continue;
       g.undead = g.undead.filter((u) => u.leash !== s.id);
       g.siteState[s.id].lordDownDay = -1;
       let at: { x: number; y: number } | null = null;
@@ -105,8 +106,12 @@ describe('穢れの元', () => {
       run(g, 0.3);
       expect(lordOf(g, s.id), `${s.name}（模型から離れた所）`).toBeFalsy();
     }
-    // 墓所は、まだ祭壇（眠る町の最初の死者の大きな墓を作るまで）。
-    for (const s of w.sites.filter((o) => o.kind === 'graveyard')) expect(Miasma.hasSource(s)).toBe(false);
+    // 墓所も、真ん中の納骨堂・霊廟が穢れの元で、祭壇は置かない（§51）。
+    const graves = w.sites.filter((o) => o.kind === 'graveyard');
+    expect(graves.length).toBeGreaterThan(0);
+    for (const s of graves) expect(marks).toContain(s);
+    // 遊んでいる間の場所でない限り、祭壇はどこにもない。
+    expect(w.sites.filter((o) => !Miasma.hasSource(o))).toEqual([]);
   });
 
   test('名は死に方の言葉と物の名で、同じ落ち方が並ぶと言葉を変える', () => {

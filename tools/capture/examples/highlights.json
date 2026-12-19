@@ -19,7 +19,7 @@
   },
   {
     "cmd": "preview", "scene": "tools/capture/examples/breach.json",
-    "event": "gateBroken", "before": 0.7, "after": 3.5,
+    "event": "gateBroken", "before": 0.7, "after": 4,
     "camera": {
       "angle": 196, "frame": 0.155, "anchor": [0.5, 0.5],
       "keys": [{ "time": 5.95, "angle": 214, "frame": 0.195 }]

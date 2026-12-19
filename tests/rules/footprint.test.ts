@@ -73,7 +73,7 @@ describe('地形の物と祭壇は、モデルの形で塞ぐ（§31「見た目
     const g = newGame();
     const w = g.world;
     const at = clearField(g);
-    const kinds: [Prop['kind'], number, number][] = [['ruin', 6, 30], ['landmark', 14, 30], ['townmark', 10, 26], ['landing', 1, 40], ['camp', 1, 10]];
+    const kinds: [Prop['kind'], number, number][] = [['ruin', 6, 30], ['landmark', 19, 30], ['townmark', 9, 26], ['landing', 1, 40], ['camp', 1, 10]];
     for (const [kind, n, r] of kinds)
       for (let v = 0; v < n; v++) {
         if (kind === 'landmark' && v === 2) continue; // 大橋は川の上にかかる物で、当たりがない（r = 0）
@@ -238,7 +238,10 @@ describe('地形の物と祭壇は、モデルの形で塞ぐ（§31「見た目
   test('場所の祭壇と穢れの元は、住民も主人公もすり抜けない。調べられる距離には立てる', () => {
     const g = newGame();
     const w = g.world;
-    const altar = w.sites.find((s) => !hasSourceThing(s))!;
+    // 祭壇は、聖堂の跡のない集落が落ちた跡にだけ立つ（世界を作った時の場所は、どれも穢れの元を持つ）。
+    const at = clearField(g);
+    const altar = w.addSite('ruin', '跡', at.x, at.y, 0, new Rng(1));
+    expect(hasSourceThing(altar)).toBe(false);
     const k = w.cellOf(altar.sourceX, altar.sourceY);
     expect(w.baseNav[k]).toBe(N_BLOCK);
     expect(residentPassable(w, k)).toBe(false);

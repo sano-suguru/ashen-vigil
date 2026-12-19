@@ -165,8 +165,8 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   altar: 1,
   rubble: 2,
   herb: 2,
-  landmark: 14,
-  townmark: 10,
+  landmark: 19,
+  townmark: 9,
   millwheel: 1,
   // 0 は全体、1 は板とその下、2 からは板の上に出る杭（art/landmarks.ts の ferryPierPart）。
   landing: 2 + PIER_TOPS.length,

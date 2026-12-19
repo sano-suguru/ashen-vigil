@@ -101,6 +101,14 @@ for (const seed of SEEDS) {
       out.push({ name: `special_${s.special}_near`, x: s.x, y: fy - 40, winter: false, site: s.id, keep: true, frame: 0.12, at: { x: s.x, y: fy } });
       out.push({ name: `special_${s.special}_clean`, x: s.x, y: s.y + 20, winter: false, site: s.id, frame: 0.05, at: { x: s.x, y: fy } });
     }
+    // 墓所（設計書 §51）：土地の形（列・森・沈む・岩・焼けた）ごとに一つ。穢れた姿で、穢れの元のそばに寄せる。
+    const forms = new Set();
+    for (const s of W.sites.filter((o) => o.kind === 'graveyard').sort((p, q) => Math.hypot(p.x - W.vx, p.y - W.vy) - Math.hypot(q.x - W.vx, q.y - W.vy))) {
+      const form = s.name.replace(/^.*の/, ''); // 名の末尾が土地の形（墓所・森の墓地・沈む墓所など）
+      if (forms.has(form)) continue;
+      forms.add(form);
+      out.push({ name: `grave_${forms.size - 1}`, x: s.x, y: s.y + 10, winter: false, site: s.id, keep: true, frame: 0.12, at: { x: s.x, y: s.y + 70 } });
+    }
     // 季節の日数は世界ごとに違う（長い冬の世界など）ので、7 日目のように決め打ちせず、ゲームの暦（g.cal）から今の冬（冬でなければ次の冬）の半ばを求める。
     let wd = g.clock.day;
     while (seasonOf(g.cal, wd) !== 3) wd++;

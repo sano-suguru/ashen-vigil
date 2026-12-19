@@ -28,7 +28,7 @@ const density = density_, near = near_;
 const onTownStreet = onTownStreet_;
 import { chooseOutlet, genWater, WaterField, flowDir as flowDir_, type River, type Lake, type Outlet } from './water';
 import { placeScenes, SCENES, type SceneItem, type PlacedScene, type SceneCtx, type SceneThing } from './scenes';
-import { makeSource, markSource as markSource_, hasSourceThing as hasSourceThing_, type SourceCore } from './source';
+import { makeSource, markSource as markSource_, hasSourceThing as hasSourceThing_, graveForm, GRAVE_FORMS, GRAVE_NAMES, type SourceCore } from './source';
 import { planHolyCity, type CityPlan } from './holycity';
 import { makeEnclosure, gateOut, gateIn, onRing, angleGap, DITCH_OUT, MOUND_TOP, MOUND_FOOT, MOUND_H, SEG_W, SEG_D, STAKE_Y, EX_SCALE, EX_FENCE, EX_HEADS, EX_GATE, EX_BREACH, EX_BLOCK, EX_PILLORY, EX_GIBBET, EX_STAKE } from './execution';
 import { cityLot, BUILD_DEFS } from '../game/buildings';
@@ -239,6 +239,8 @@ const LANDING_R = 40;
 export const LANDING_CLEAR = 70;
 /** 特別な場所と歴史の場所の中心を、世界の端からどれだけ離すか（§18）。 */
 const SITE_EDGE = 550;
+/** 墓所の真ん中の納骨堂・霊廟の当たりの広さ（墓と木はこの外に置く）。 */
+const GRAVE_MARK_R = 24;
 /** 錆びた残骸・武具の残骸一つの鉄。 */
 export const IRON_PER_SCRAP = 2;
 /** 昔の町の種類ごとの、廃村の瓦礫の数（§18）。 */
@@ -257,10 +259,9 @@ const FRONT_TURNS_ALL = [...FRONT_TURNS, 1.8, -1.8, 2.3, -2.3, 2.8, -2.8, Math.P
 
 /** 町の目印（townmark）のモデルの並び。 */
 export const TOWN_KINDS: TownKind[] = ['mill', 'inn', 'smith', 'market', 'abbey', 'fort', 'quarry', 'charcoal', 'ferry'];
-/** 目印（landmark）のモデルの並び。 */
+/** 目印（landmark）のモデルの並び。墓所の納骨堂・霊廟（GRAVE_FORMS の並び）がこの後に続く。 */
 export const LANDMARKS: SpecialId[] = [...SPECIAL_IDS, 'knightgrave', 'origin'];
-/** 墓所の形（土地による）。 */
-export type GraveForm = 'rows' | 'grove' | 'sunken' | 'ossuary' | 'charred';
+export { graveForm, type GraveForm } from './source';
 
 /** 集落の門（東西に一つずつ）。lv は柵の輪の段（既定は最も広い輪。道を引く時に使う）。 */
 export function makeGates(x: number, y: number, lv = RING_RADII.length - 1): Gate[] {
@@ -3130,16 +3131,18 @@ export class World {
     }
   }
 
-  /** 墓所の中身：土地で形を変える（沼なら半分沈んだ墓、高地なら岩の納骨堂など）。 */
+  /**
+   * 墓所の中身：真ん中に穢れの元の納骨堂・霊廟（設計書 §51）、まわりに墓。形は土地で変える（沼なら半分沈んだ墓、高地なら岩の納骨堂など）。
+   * 墓は納骨堂・霊廟の形の外に置く。
+   */
   private graveContents(rng: Rng, s: Site, b: Biome, addProp: (p: Prop) => void, tree: (x: number, y: number, v: number) => void): void {
     const form = graveForm(b);
+    addProp({ kind: 'landmark', variant: LANDMARKS.length + GRAVE_FORMS.indexOf(form), x: s.x, y: s.y, r: GRAVE_MARK_R, amount: 0 });
+    const clear = GRAVE_MARK_R + 8;
     if (form === 'ossuary') {
-      addProp({ kind: 'townmark', variant: TOWN_KINDS.length, x: s.x, y: s.y, r: 24, amount: 0 });
       for (let i = 0; i < 7; i++) {
-        const a = rng.range(0, Math.PI * 2), d = rng.range(34, s.r * 0.85);
-        const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
-        if (dist(x, y, s.sourceX, s.sourceY) < 24) continue;
-        addProp({ kind: 'gravestone', variant: rng.int(0, 3), x, y, r: 3, amount: 0 });
+        const a = rng.range(0, Math.PI * 2), d = rng.range(clear, s.r * 0.85);
+        addProp({ kind: 'gravestone', variant: rng.int(0, 3), x: s.x + Math.cos(a) * d, y: s.y + Math.sin(a) * d, r: 3, amount: 0 });
       }
       for (let i = 0; i < 5; i++) {
         const a = rng.range(0, Math.PI * 2), d = rng.range(s.r * 0.8, s.r * 1.2);
@@ -3155,7 +3158,7 @@ export class World {
         const jit = form === 'rows' ? 2 : 5;
         const lx = (c - (cols - 1) / 2) * 22 + rng.range(-jit, jit), ly = (r - (rows - 1) / 2) * 22 + rng.range(-jit, jit);
         const x = s.x + lx * Math.cos(ang) - ly * Math.sin(ang), y = s.y + lx * Math.sin(ang) + ly * Math.cos(ang);
-        if (dist(x, y, s.sourceX, s.sourceY) < 22) continue;
+        if (dist(x, y, s.x, s.y) < clear) continue;
         const variant = form === 'sunken' ? rng.int(4, 5) : form === 'charred' ? 6 : rng.int(0, 3);
         addProp({ kind: 'gravestone', variant, x, y, r: 3, amount: 0 });
       }
@@ -3163,7 +3166,7 @@ export class World {
     for (let i = 0; i < nTrees; i++) {
       const a = rng.range(0, Math.PI * 2), d = form === 'grove' ? rng.range(s.r * 0.3, s.r * 1.1) : rng.range(s.r * 0.7, s.r * 1.1);
       const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
-      if (dist(x, y, s.sourceX, s.sourceY) < 26) continue;
+      if (dist(x, y, s.x, s.y) < clear + 10) continue;
       tree(x, y, form === 'grove' ? rng.int(3, 4) : form === 'charred' ? 7 : rng.int(5, 6));
     }
   }
@@ -3792,17 +3795,8 @@ export class World {
   }
 }
 
-/** 墓所の形（土地による）。 */
-export function graveForm(b: Biome): GraveForm {
-  if (b === B_SWAMP) return 'sunken';
-  if (b === B_HIGH) return 'ossuary';
-  if (b === B_FOREST) return 'grove';
-  if (b === B_ASH || b === B_BATTLE) return 'charred';
-  return 'rows';
-}
-
 function graveName(b: Biome): string {
-  return { rows: '墓所', grove: '森の墓地', sunken: '沈む墓所', ossuary: '岩の納骨堂', charred: '焼けた墓所' }[graveForm(b)];
+  return GRAVE_NAMES[graveForm(b)];
 }
 
 /** 廃村の名前：町の種類から。 */

@@ -459,7 +459,7 @@ function placeLore(g: Game, s: Site, body: string[]): void {
     const def = SPECIALS[s.special as keyof typeof SPECIALS];
     if (def) body.push(`（浄化すれば：${def.rewardText}）`);
   }
-  reveal(g, s.kind === 'special' ? `special:${s.id}` : s.kind === 'knightgrave' ? 'knightgrave' : 'origin');
+  if (s.kind === 'special' || s.kind === 'knightgrave' || s.kind === 'origin') reveal(g, s.kind === 'special' ? `special:${s.id}` : s.kind);
 }
 
 /** 場所の目印を調べる：言い伝えや町の記録を読む（古い記録に書き加えられる）。 */
@@ -479,7 +479,7 @@ function inspectAltar(g: Game, ui: UI, s: Site): void {
   if (!Miasma.sourceUp(g, s)) return inspectAltarRuin(g, ui, s);
   const lordN = lordName(g, s);
   const an = Miasma.sourceName(s);
-  const body = [s.source ? `${s.name}の${s.source.name}。${sourceTell(s.source)}病んだ光が脈打っている。` : markSource(s) ? `${s.name}の${an}。黒い染みが伝い、夜の闇にも沈まずに浮かんでいる。` : `${s.name}の奥に据えられた、穢れた祭壇。黒い染みが石を伝い、刻まれた輪が病んだ光を放っている。`];
+  const body = [s.source ? `${s.name}の${s.source.name}。${sourceTell(s.source)}病んだ光が脈打っている。` : s.kind === 'graveyard' ? `${s.name}の${an}。納めきれなくなった骨が戸口からあふれ、黒い染みが石を伝っている。` : markSource(s) ? `${s.name}の${an}。黒い染みが伝い、夜の闇にも沈まずに浮かんでいる。` : `${s.name}の奥に据えられた、穢れた祭壇。黒い染みが石を伝い、刻まれた輪が病んだ光を放っている。`];
   if (markSource(s)) placeLore(g, s, body);
   const opts: DialogOption[] = [];
   if (lordOf(g, s.id)) body.push(`${lordN}が立ちはだかっている。主を討てば、この地は鎮まる。`);

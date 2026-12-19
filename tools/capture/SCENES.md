@@ -60,7 +60,7 @@ npm run -s capture -- find tools/capture/examples/breach.json --event gateBroken
 npm run -s capture -- save breach-moment
 npm run -s capture -- compare --angles 8 --frame 0.14
 npm run -s capture -- restore breach-moment
-npm run -s capture -- preview --event gateBroken --before 0.7 --after 3.5
+npm run -s capture -- preview --event gateBroken --before 0.7 --after 4
 npm run -s capture -- find --event death --max-ms 120000
 ```
 
