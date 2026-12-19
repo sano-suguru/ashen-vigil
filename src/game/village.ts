@@ -91,27 +91,43 @@ function buildingCells(b: Building): BuildingCells {
 /** 垣の線の端を、敷地の端から縮める長さ（線から 5.7 の内のセルを塞ぐので、それより長く）。 */
 const HEDGE_END = 6;
 
+// navOwner に書くのは rebuildNav だけ。前回の配列を取っておけば、建物が消えたり動いたりしても元のマスを消せる。
+const previousCells = new WeakMap<Int32Array, BuildingCells[]>();
+
 /** 歩行グリッドを地形＋建物から作り直す。 */
 export function rebuildNav(g: Game): void {
   const w = g.world;
   const nav = w.nav, owner = w.navOwner;
   nav.set(w.baseNav);
-  owner.fill(-1);
+  let written = previousCells.get(owner);
+  if (written) {
+    for (const c of written) {
+      for (const k of c.cells) owner[k] = -1;
+      for (const k of c.stair) owner[k] = -1;
+    }
+    written.length = 0;
+  } else {
+    // 複製した世界など、前回書いたマスが分からない時だけ全体を消す。
+    owner.fill(-1);
+    previousCells.set(owner, written = []);
+  }
   Gate.forgetCells(g);
   for (const b of g.buildings) {
     if (b.progress < 1) continue;
     const def = BUILD_DEFS[b.type];
     if (def.walkable) continue;
-    if (isLine(b.type)) {
-      if (b.broken) continue;
-      const c = buildingCells(b);
+    const line = isLine(b.type);
+    if (line && b.broken) continue;
+    const c = buildingCells(b);
+    written.push(c);
+    if (line) {
       for (const k of c.cells) { nav[k] = N_WALL; owner[k] = b.id; }
       // 門は、開け閉めの状態で書く（開いていれば誰でも通れる。gate.ts）。
       if (isGate(b.type)) Gate.register(g, b, c.door.slice());
       for (const k of c.stair) { nav[k] = N_WALL; owner[k] = b.id; }
       continue;
     }
-    for (const k of buildingCells(b).cells) { nav[k] = N_BUILDING; owner[k] = b.id; }
+    for (const k of c.cells) { nav[k] = N_BUILDING; owner[k] = b.id; }
   }
   Gate.afterRebuild(g);
   w.navVersion++;

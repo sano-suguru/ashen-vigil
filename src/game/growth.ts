@@ -6,9 +6,9 @@ import type { Game } from './game';
 import { RING_R as RING_R_ } from './constants';
 import { dist as dist_ } from '../core/math';
 import { seasonOf } from './time';
-import { regrowBlocked as regrowBlocked_, regrowCovered as regrowCovered_ } from './residents';
+import { regrowOccupied as regrowOccupied_, regrowCover as regrowCover_ } from './residents';
 
-const RING_R = RING_R_, dist = dist_, regrowBlocked = regrowBlocked_, regrowCovered = regrowCovered_;
+const RING_R = RING_R_, dist = dist_, regrowOccupied = regrowOccupied_, regrowCover = regrowCover_;
 
 /** 切り株から若木が生える確率（夜明けごと）。 */
 const SPROUT = 0.05;
@@ -35,25 +35,29 @@ export function onDawn(g: Game): void {
 function growTrees(g: Game): void {
   const winter = seasonOf(g.cal, g.clock.day) === 3;
   const props = g.world.props;
+  // 建物と柵の輪はこの間変わらない。最初に木の場所を調べる時にだけ近くの建物を探す準備をする。
+  let covered: ReturnType<typeof regrowCover> | undefined;
   let grown = false;
   for (let i = 0; i < props.length; i++) {
     const p = props[i];
     if (p.hidden) continue;
     if (p.kind === 'stump') {
-      // 建物・生きている集落の柵の輪の内には生やさない（residents.ts の regrowBlocked。§31）。
-      if (!g.rng.chance(SPROUT) || regrowBlocked(g, p.x, p.y, p.r)) continue;
+      if (!g.rng.chance(SPROUT)) continue;
+      covered ??= regrowCover(g);
+      if (covered(p.x, p.y, p.r) || regrowOccupied(g, p.x, p.y, p.r)) continue;
       p.kind = 'tree';
       p.amount = 0;
       p.grow = SAPLING;
       p.variant = regrowVariant(g, p.variant);
     } else if (p.kind === 'tree' && p.grow != null && p.grow < 1) {
       // 若木の上に建物が建った・柵の輪が広がった：若木は片付けられた（描かず、もう生えない）。
-      if (regrowCovered(g, p.x, p.y, p.r)) { p.hidden = true; continue; }
+      covered ??= regrowCover(g);
+      if (covered(p.x, p.y, p.r)) { p.hidden = true; continue; }
       if (winter) continue;
       const next = Math.min(1, p.grow + GROW_PER_DAY);
       if (next < 1) { p.grow = next; continue; }
       // 育ちきった木は、また道を塞ぐ。その間に建物が建った・輪が広がった・人や獣が立っている所では、育ちきるのを待つ。
-      if (regrowBlocked(g, p.x, p.y, p.r)) continue;
+      if (regrowOccupied(g, p.x, p.y, p.r)) continue;
       p.grow = 1;
       p.amount = TREE_AMOUNT;
       // 若木は通れる（amount が 0）。切り株もマスを塞がない。育ちきった時に、その木のマスだけを塞ぐ。
