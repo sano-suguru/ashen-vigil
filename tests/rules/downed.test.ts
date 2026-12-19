@@ -8,7 +8,7 @@ import * as Downed from '../../src/game/downed';
 import * as Height from '../../src/game/height';
 import * as Funeral from '../../src/game/funeral';
 import * as Npc from '../../src/game/npc';
-import { newGame, run, teleport, toDay, noRaids, addAdults, walk, idle, standSpot, fieldSpot, fencedOf } from '../helpers/game';
+import { newGame, reload, run, teleport, toDay, noRaids, addAdults, walk, idle, standSpot, fieldSpot, fencedOf } from '../helpers/game';
 import { wallBetween } from '../../src/world/nav';
 
 /** 主人公の集落を一人ずつ動かし、昼にする。 */
@@ -387,4 +387,19 @@ describe('倒れ伏した姿の向き', () => {
       expect(meanY(m, [Part.Head])).toBeGreaterThan(meanY(m, [Part.LegR, Part.LegL]) + 10);
     }
   });
+});
+
+test('倒れた順によらず住民の順に救助し、読み込み・蘇生・死亡を一覧に反映する', () => {
+  const g = setup();
+  const [a, b] = addAdults(g, g.home, 2);
+  expect(g.downedResidents).toHaveLength(0);
+  Downed.fall(g, b, 'zombie');
+  Downed.fall(g, a, 'zombie');
+  expect(g.downedResidents).toEqual([a, b]);
+  const h = reload(g);
+  expect(h.downedResidents.map(r => r.id)).toEqual([a.id, b.id]);
+  Downed.raise(h, h.resident(a.id)!, b.id);
+  expect(h.downedResidents.map(r => r.id)).toEqual([b.id]);
+  Residents.hurtResident(h, h.resident(b.id)!, 1, 'zombie');
+  expect(h.downedResidents).toHaveLength(0);
 });

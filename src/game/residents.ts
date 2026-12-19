@@ -477,8 +477,7 @@ export function update(g: Game, dt: number): void {
   const hordeToday = !g.night && hordeDay(g);
   const hero = g.heroRid;
   // 倒れ伏した者がいるか（いなければ、起こしに行くかを住民ごとに見ない。§45）。
-  let downed = !!g.body.down;
-  if (!downed) for (const r of g.residents) if (r.down) { downed = true; break; }
+  const downed = !!g.body.down || g.downedResidents.length > 0;
   for (const r of g.residents) {
     if (!r.alive || r.trip) continue;
     // 吹き出しの残りは、下で動かさない人（主人公・騎士・獣の姿・眠っている人狼）でも減らす。残すと出たままになる。

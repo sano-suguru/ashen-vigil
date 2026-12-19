@@ -9,7 +9,7 @@ import { Input } from './input';
 import type { MusicState } from './audio/music';
 import { AudioEngine, WIND_WEATHER } from './audio/audio';
 import { findTarget, promptText, interact, type Target } from './interact';
-import { duskTime, darkness, seasonOf, dayLen, nightLen } from './game/time';
+import { darkness, seasonOf, dayLen, nightLen } from './game/time';
 import { threatNear } from './game/undead';
 import { clamp, dist } from './core/math';
 import { SQ } from './render/stack';
@@ -19,7 +19,7 @@ import { tipSettings } from './game/tips';
 import type { Building } from './game/types';
 import type { BodyInput } from './game/body';
 import { lightRadius } from './game/body';
-import { advancePlay, playClock } from './game/play-step';
+import { advancePlay, advanceRest, playClock } from './game/play-step';
 import { approachers, groanSources, waterSound } from './audio/sources';
 import { riverLooks } from './render/shore';
 import { RING_R } from './game/constants';
@@ -714,14 +714,8 @@ function frame(dt: number): void {
     if (input.wheel && renderer.cam.lift === 0) renderer.cam.zoomBy(input.wheel, window.innerHeight); // 高い所で引いている間はホイールでズームしない（§45）
 
     if (game.resting) {
-      // 夕方まで早送り。
       const until = game.resting;
-      for (let i = 0; i < 360 && game.resting; i++) {
-        game.update(1 / 30, null);
-        if (game.lifeOver) game.resting = false;
-        else if (until === 'dusk' && (game.night || game.clock.t >= duskTime(game.cal, game.clock.day))) game.resting = false;
-        else if (until === 'dawn' && !game.night) game.resting = false;
-      }
+      advanceRest(game);
       if (!game.resting) {
         game.sfx.length = 0;
         // 獣の姿で夜を過ごした主人公は、野で目を覚ます（設計書 §28。werewolf.ts が知らせる）。

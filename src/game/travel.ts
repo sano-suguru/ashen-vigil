@@ -40,7 +40,7 @@ const SPEED = 30;
 export const TRIP_NAMES: Record<TripKind, string> = { pioneer: '開拓者', migrant: '移り住む人', wanderer: '流れ者', peddler: '行商人' };
 
 export function followers(g: Game): Resident[] {
-  return g.residents.filter((r) => r.alive && r.trip?.follow);
+  return g.traveling.filter((r) => r.trip?.follow);
 }
 
 /** 川を渡れずに足止めされた旅人が、行き先を変えるまで待つ日数。 */
@@ -527,8 +527,9 @@ export function update(g: Game, dt: number): void {
   // 1 フレームの量は、フレームの長さに比べる（時を流す間の長いフレームでも、待つ時間が延びないように）。
   const plan = planState;
   // 経路を待つ旅人が多い時は、待つ人数に合わせて（PLAN_SHARE_MAX 人分まで）量を増やす（長い経路探索の後ろで何秒も待たせない）。
+  const travelers = g.traveling;
   let waiting = 0;
-  for (const r of g.residents) {
+  for (const r of travelers) {
     const t = r.trip;
     if (r.pathFor === PLAN && r.alive && t && !t.follow && t.shelter == null && !t.camp) waiting++;
   }
@@ -537,7 +538,7 @@ export function update(g: Game, dt: number): void {
   // 求めかけの経路の持ち主が、もう経路を待っていなければ（死んだ・聖堂に入った・連れられて歩く）、先に放す。
   const owner = g.tripPlan ? g.resident(g.tripPlan.rid) : undefined;
   if (g.tripPlan && (!owner || !owner.alive || !owner.trip || owner.pathFor !== PLAN || owner.trip.shelter != null || owner.trip.follow)) g.tripPlan = null;
-  for (const r of g.residents) {
+  for (const r of travelers) {
     if (!r.alive || !r.trip) continue;
     const t = r.trip;
     if (r.sayT > 0) { r.sayT -= dt; if (r.sayT <= 0) r.sayText = null; }
