@@ -105,7 +105,7 @@ function limb(m: Model, part: Part, root: V3, out: V3, reach: number, kneeUp: nu
 }
 
 function build(g: Rig, r: number): Model {
-  const m = new Model(r, MATS, 28, 44);
+  const m = new Model(r, MATS, 31, 44); // 脚を広げて前後へ運んだ足先も収まる幅
   // 鐘の口の中心と、頂への向き（傾き）。
   const up = norm([Math.sin(g.roll), -Math.sin(g.pitch), Math.cos(g.pitch) * Math.cos(g.roll)]);
   const mouth: V3 = [0, -1, g.lift];
