@@ -763,6 +763,8 @@ export class WaterField {
   readonly near = new Int32Array(GRID_W * GRID_H);
   /** マスがどの湖の中か（-1 は湖の外）。川が湖を抜ける所も湖（見た目で、湖の中に川の筋を描かないため）。 */
   readonly lake = new Int16Array(GRID_W * GRID_H);
+  /** 湖ごとのマスの広がり（両端を含む）。水位が変わった時に地面を描き直す範囲に使う。 */
+  readonly lakeBounds: { x0: number; y0: number; x1: number; y1: number }[] = [];
   /** 湖だけから測った岸からの距離（湖の中は負。湖から BAND より遠い所は BAND）。 */
   readonly lakeEdge = new Float32Array(GRID_W * GRID_H);
   /** 水の浅さ（0 深い..1 歩いて入れる）。水の外は 0。歩ける・水の色・足の沈みが同じ値を読む（設計書 §48）。 */
@@ -808,11 +810,13 @@ export class WaterField {
     });
     // 湖：水面より低い所（高さを直線でつないで、岸をなめらかに）。岸からの距離は、湖の内と外それぞれの距離の表で。
     const lakeId = this.lake, sh = this.shoal;
+    this.lakeBounds.length = 0;
     sh.fill(0);
     const LAKE_SHALLOW = 0.004, LAKE_SOFT = 0.002;
     const boxes: { x0: number; y0: number; x1: number; y1: number }[] = [];
     const margin = Math.ceil(BAND / CELL) + 2;
     lakes.forEach((l, li) => {
+      this.lakeBounds.push({ x0: GRID_W, y0: GRID_H, x1: -1, y1: -1 });
       // 探す範囲は窪みの連結成分の外枠から（細長い湖は半径の何倍かの四角からはみ出し、岸が四角の辺で直線に切れるため）。
       let tx0 = TW, ty0 = TH, tx1 = -1, ty1 = -1;
       for (let k = 0; k < TW * TH; k++) {
@@ -883,6 +887,12 @@ export class WaterField {
       edt2d(fi, width, height);
       for (let j = 0; j < fo.length; j++) {
         const gx = x0 + j % width, gy = y0 + Math.floor(j / width), k = gx + gy * GRID_W;
+        // 重なる湖も最後に付いた番号で数える。川の方が近いマスも湖の範囲には含める。
+        if (lakeId[k] >= 0) {
+          const b = this.lakeBounds[lakeId[k]];
+          b.x0 = Math.min(b.x0, gx); b.x1 = Math.max(b.x1, gx);
+          b.y0 = Math.min(b.y0, gy); b.y1 = Math.max(b.y1, gy);
+        }
         const d = lakeId[k] >= 0 ? -(Math.sqrt(fi[j]) - 0.5) * CELL : (Math.sqrt(fo[j]) - 0.5) * CELL;
         if (d < BAND) this.lakeEdge[k] = d;
         if (d >= BAND || d >= edge[k]) continue;
