@@ -455,8 +455,10 @@ export class Renderer {
   private motes: Mote[] = [];
   /** 鐘ごとの、前に描いた時の rungT（土の粒を、進んだゲームの時間の分だけ跳ねさせる：描く回数や一時停止に左右されない）。 */
   private gritRung = new Map<number, number>();
-  /** sinceLast で、key ごとに前に呼んだ時の描く時間。 */
+  /** sinceLast で、key ごとに前に呼んだ時の liveT。 */
   private readonly lastSeen = new Map<string, number>();
+  /** 止まっている間（一時停止・開いた画面）は進まない、描く時間。パーティクルの寿命と同じ時計で、予兆の粒を出す割合を測る。 */
+  private liveT = 0;
   /** 建物ごとの、前のフレームの姿（建ち上がった・崩れたを見て土煙を上げる）。世界を替えたら作り直す。 */
   private builds = new Map<number, number>();
   /** 崩れ落ちている途中の建物と、崩れ始めた時刻（土煙の中で、瓦礫の高さまで沈んでいく）。 */
@@ -988,6 +990,7 @@ export class Renderer {
     if (frozen) return 0;
     this.birds.step(paused(dt) ? 0 : realDt);
     this.peckT += paused(dt) ? 0 : realDt;
+    this.liveT += paused(dt) ? 0 : realDt;
     return realDt;
   }
 
@@ -3264,7 +3267,7 @@ export class Renderer {
       if (this.scenery || g.flowing?.between || !inView(c.x, c.y)) continue;
       if (c.carrier === BODY_CARRIER && (kn.dead || kn.corpse !== c.id)) continue;
       const carried = c.carrier != null && !(laid && c.carrier === BODY_CARRIER);
-      list.push({ key: keyOf(c.x, c.y) + (carried ? 1 : -1), draw: () => this.drawCorpse(g, c, carried, ex.time) });
+      list.push({ key: keyOf(c.x, c.y) + (carried ? 1 : -1), draw: () => this.drawCorpse(g, c, carried) });
     }
 
     // 建てている途中の建物の脇の、運び込んだ資材の山（使うほど減る）。資材を運び込んでから建て始めるまでの間も積んでおく。
@@ -3495,8 +3498,8 @@ export class Renderer {
     }
   }
 
-  /** 亡骸：横たわる姿。運ばれている時は肩の上。起き上がる晩の亡骸は、かすかに病んだ光を帯びる。 */
-  private drawCorpse(g: Game, c: Corpse, carried: boolean, time: number): void {
+  /** 亡骸：横たわる姿。運ばれている時は肩の上。起き上がる晩の亡骸からは、病んだ燐光が立ちのぼる。 */
+  private drawCorpse(g: Game, c: Corpse, carried: boolean): void {
     // 討たれた屍騎士がまだ滑っている間は、その亡骸を描かない（滑り終えたら、倒れた姿と入れ替わる。drawUndead）。
     if (c.knight && g.undead.some((u) => u.corpse && u.deadT > 0 && (u.kbX != null || u.kbY != null))) return;
     const r = g.resident(c.rid);
@@ -3509,7 +3512,7 @@ export class Renderer {
     this.drawSprite(sp, c.x, c.y, carried ? 15 : 0, 1, false, carried ? 0.8 : 1);
     if (!carried && c.riseDay <= g.clock.day && !c.knight && !c.bones) {
       // 起き上がる日の亡骸：体から病んだ黄緑の燐光が、ゆっくり立ちのぼる。
-      for (let k = Renderer.count(3, this.sinceLast(`rise:${c.id}`, time)); k > 0; k--) {
+      for (let k = Renderer.count(3, this.sinceLast(`rise:${c.id}`)); k > 0; k--) {
         this.motes.push({ x: c.x + Renderer.mid() * 7, y: c.y + Renderer.mid() * 3, z: 2 + Math.random() * 2, vx: (Math.random() - 0.5) * 2, vy: (Math.random() - 0.5) * 2, vz: 4 + Math.random() * 4, life: 0, max: 1.6 + Math.random() * 1.2, kind: 'wisp' });
       }
     }
@@ -4611,13 +4614,14 @@ export class Renderer {
 
   /**
    * key ごとに、前に呼んだ時からの描く時間の進み（秒）。予兆の間に一定の割合でパーティクルを出す時に使う。
+   * パーティクルの寿命と同じく止まっている間は進まない（止めている間に出した粒が、動かずに積もらないように）。
    * 間が空いた時（画面の外にいた・初めて呼んだ）は 0 にし、出しためた分を一度に吐き出さない。
    */
-  private sinceLast(key: string, time: number): number {
-    const last = this.lastSeen.get(key);
-    this.lastSeen.set(key, time);
+  private sinceLast(key: string): number {
+    const last = this.lastSeen.get(key), now = this.liveT;
+    this.lastSeen.set(key, now);
     if (this.lastSeen.size > 400) this.lastSeen.clear(); // 消えた主や亡骸の分をためこまない
-    return last == null ? 0 : clamp(time - last, 0, 0.1);
+    return last == null ? 0 : clamp(now - last, 0, 0.1);
   }
   /** 一秒あたり rate の割合で起きる出来事が、dt 秒の間に起きた数（ポアソン分布を、端数を乱数で丸めて近づける）。 */
   private static count(rate: number, dt: number): number {
@@ -4989,7 +4993,7 @@ export class Renderer {
     else if (!pass && !dead && u.kind !== 'wraith') this.shadow(u.x, u.y, u.form ? 18 : u.kind === 'sourcelord' ? 9 : u.kind === 'cart' ? 14 : u.kind === 'bell' ? 13 : u.kind === 'tree' ? 16 : u.kind === 'beetle' ? 2.5 : 5, u.lurk ? 0.3 * 0.28 : 0.3, u); // 潜む者は、体と同じだけ薄く（足元の影で居場所を見せない）
     if (!pass && !dead && u.rally) {
       // 旗のそばで勢いづいた者：足元から火の粉が立ちのぼって揺らめく（設計書 §28）。
-      for (let k = Renderer.count(7, this.sinceLast(`rally:${u.id}`, time)); k > 0; k--) {
+      for (let k = Renderer.count(7, this.sinceLast(`rally:${u.id}`)); k > 0; k--) {
         this.motes.push({ x: u.x + Renderer.mid() * 6, y: u.y + Renderer.mid() * 3, z: 1 + Math.random() * 3, vx: (Math.random() - 0.5) * 4, vy: (Math.random() - 0.5) * 3, vz: 10 + Math.random() * 10, life: 0, max: 0.6 + Math.random() * 0.6, kind: 'ember' });
       }
     }
@@ -5150,7 +5154,7 @@ export class Renderer {
       }
       this.pixelDots(char, [30, 18, 12], 0.55 + 0.35 * p);
       this.pixelDots(hot, [232, 124, 52], 0.85);
-      const dt = this.sinceLast(`rear:${u.id}`, time), e = this.post.emission, esc = this.layerW / this.canvas.width;
+      const dt = this.sinceLast(`rear:${u.id}`), e = this.post.emission, esc = this.layerW / this.canvas.width;
       for (let k = Renderer.count(60, dt); k > 0; k--) {
         const t = Math.max(0, L - Math.random() ** 2 * Math.min(L, 30)), o = Renderer.mid() * w * 0.6;
         this.motes.push({ x: u.x + dx * t - dy * o, y: u.y + dy * t + dx * o, z: 1, vx: (Math.random() - 0.5) * 6, vy: (Math.random() - 0.5) * 6, vz: 10 + Math.random() * 14, life: 0, max: 0.5 + Math.random() * 0.5, kind: 'ember' });
@@ -5167,7 +5171,11 @@ export class Renderer {
       const cx = u.x + c * RIDER.stompR * 0.55, cy = u.y + sn * RIDER.stompR * 0.55, r = 2 + 4.5 * p;
       // 蹄の影は左右に二つ。
       this.pixelFill(cx, cy, r + 4, (x, y) => Math.hypot(x + sn * 2.8, y - c * 2.8) < r || Math.hypot(x - sn * 2.8, y + c * 2.8) < r, [16, 12, 10], 0.45 + 0.45 * p);
-      const dt = this.sinceLast(`stomp:${u.id}`, time);
+      const dt = this.sinceLast(`stomp:${u.id}`);
+      // 振り上げた焼けた蹄から、踏み下ろす所へ火の粉がこぼれる（夜は影が地面に溶けるが、落ちる火の粉が所を示す）。
+      for (let k = Renderer.count(18 + 30 * p, dt); k > 0; k--) {
+        this.motes.push({ x: cx + Renderer.mid() * r * 1.4, y: cy + Renderer.mid() * r * 1.4, z: 8 + Math.random() * 8, vx: 0, vy: 0, vz: -14 - Math.random() * 10, life: 0, max: 0.5 + Math.random() * 0.3, kind: 'ember' });
+      }
       for (let k = Renderer.count(25 + 80 * p, dt); k > 0; k--) {
         const rr = RIDER.stompR * (0.35 + 0.65 * Math.random()), a = u.heading + Renderer.mid() * 1.3;
         this.kickGrit(u.x + Math.cos(a) * rr, u.y + Math.sin(a) * rr, 45, 6, true);
@@ -5178,23 +5186,26 @@ export class Renderer {
       // 夜は影が暗い地面に溶けるので、滴の落ちる所が病んだ緑にほのかに光る。
       const p = clamp(1 - (u.slamT ?? 0) / PLAGUE.slamWind, 0, 1), R = PLAGUE.slamR * (0.4 + 0.6 * p), sx = u.slamX, sy = u.slamY;
       this.pixelFill(sx, sy, R, (x, y) => Math.hypot(x, y) < R, [14, 16, 12], 0.3 + 0.35 * p);
-      const dt = this.sinceLast(`slam:${u.id}`, time);
+      // 影の縁には、広がった黒い水が濁った緑に照る（暗い地面の上でも、落ちる広がりの縁が読めるように。夜ほど強く照る）。
+      this.pixelRing(sx, sy, R, [118, 140, 92], (0.3 + 0.35 * p) * (0.6 + 0.6 * this.frameDk));
+      const dt = this.sinceLast(`slam:${u.id}`);
       for (let k = Renderer.count(14 + 30 * p, dt); k > 0; k--) {
         const rr = R * 0.85 * Math.sqrt(Math.random()), a = Math.random() * Math.PI * 2;
         this.motes.push({ x: sx + Math.cos(a) * rr, y: sy + Math.sin(a) * rr, z: 24 + Math.random() * 22, vx: 0, vy: 0, vz: -20, life: 0, max: 1.2, kind: 'drip' });
       }
       if (this.frameDk > 0.05) {
         const q = this.cam.toScreen(sx, sy), esc = this.layerW / this.canvas.width;
-        this.post.emission.halo(q.x * esc, q.y * esc, R * this.cam.zoom * esc * 0.7, [120, 160, 80], 0.14 * p * this.frameDk, [90, 130, 60]);
+        this.post.emission.halo(q.x * esc, q.y * esc, R * this.cam.zoom * esc * 0.7, [120, 160, 80], (0.12 + 0.2 * p) * this.frameDk, [90, 130, 60]);
       }
     }
     if (!pass && famished && !dead && (u.chainT ?? 0) > 0) {
       // 鎖を振る予兆：引き上げた枷の鎖が、届く輪の上の地面を擦り、擦り跡が後ろから回り込んでいく。擦る先から土の粒が跳ねる。
-      const p = clamp(1 - (u.chainT ?? 0) / FAMISHED.chainWind, 0, 1), R = FAMISHED.chain * 0.85, a0 = u.heading + Math.PI;
+      // 輪は鎖の当たる遠さ（undead.ts の鎖を振る所と同じ chain + 6）に描く。
+      const p = clamp(1 - (u.chainT ?? 0) / FAMISHED.chainWind, 0, 1), R = FAMISHED.chain + 6, a0 = u.heading + Math.PI;
       const span = Math.PI * 2 * p, n = Math.ceil((span * R) / 0.7), pts: [number, number][] = [];
       for (let i = 0; i <= n; i++) { const a = a0 + (span * i) / Math.max(1, n); pts.push([u.x + Math.cos(a) * R, u.y + Math.sin(a) * R], [u.x + Math.cos(a) * (R - 1), u.y + Math.sin(a) * (R - 1)]); }
       this.pixelDots(pts, [150, 132, 104], 0.6);
-      const dt = this.sinceLast(`chain:${u.id}`, time), end = a0 + span;
+      const dt = this.sinceLast(`chain:${u.id}`), end = a0 + span;
       for (let k = Renderer.count(50, dt); k > 0; k--) {
         const a = end - Math.random() * 0.5, rr = R + Renderer.mid() * 3;
         this.kickGrit(u.x + Math.cos(a) * rr, u.y + Math.sin(a) * rr, 55, 10);
@@ -5207,7 +5218,7 @@ export class Renderer {
     // 祭壇の主（守りの長・特別な場所の主も）のなぎ払いの予兆：振りかぶるにつれて、薙ぐ扇の地面の土が舞い上がる。
     // 粒は扇の向きの芯へ寄せ、振りかぶりが進むほど多く、遠くまで舞う（届く所が土の舞う広がりで分かる）。
     if (!pass && !dead && u.kind === 'sourcelord' && u.winding && u.sweepA != null) {
-      const p = clamp(u.attackT / 1.0, 0, 1), R = 42, dt = this.sinceLast(`sweep:${u.id}`, time);
+      const p = clamp(u.attackT / 1.0, 0, 1), R = 42, dt = this.sinceLast(`sweep:${u.id}`);
       for (let k = Renderer.count(20 + 100 * p, dt); k > 0; k--) {
         const rr = R * p * (0.3 + 0.7 * Math.sqrt(Math.random())), a = u.sweepA + Renderer.mid() * 1.3;
         this.kickGrit(u.x + Math.cos(a) * rr, u.y + Math.sin(a) * rr, 40 + 30 * p, 6, true);
