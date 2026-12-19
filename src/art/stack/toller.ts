@@ -3,7 +3,7 @@
 //   鐘は口を下に宙に浮き、縁の内側から人の腕と脚が八本、蜘蛛の脚のように外へ折れて地に着く（腕の脚は指で地をつかむ）。
 //   綱を握ったまま死んだ者の上半身は、鐘の口の前からヤドカリの頭のように垂れ下がり、綱を巻きつけた長い両腕を前へ垂らす。
 //   鐘は大きな青銅で、緑青が吹き、横腹に一筋のひび。口の奥は暗く、錆びた舌（鐘を打つ玉）が垂れる。
-// 姿：歩き 4（脚を交互に運ぶ）・攻撃 3（鐘を右へ傾ける・左へ振り打つ・振り抜く）・構え 1（脚をたたんで伏せる）・
+// 姿：歩き 8（脚が波のように順に上がって前へ運ばれる）・攻撃 3（鐘を右へ傾ける・左へ振り打つ・振り抜く）・構え 1（脚をたたんで伏せる）・
 //   鳴らす 2（脚で踏ん張って鐘を高く持ち上げる・叩きつけて鳴らす）・よろめき 2・倒れ 1（鐘は横に転がり、脚が丸まる）。
 import { Model, Part, ramp, hsh, add, lerp3, type Mat, type V3 } from './kit';
 
@@ -22,25 +22,25 @@ MATS[HAIR] = { r: ramp(0x8a8478, 0.2, 0.3) };
 MATS[NAIL] = { r: ramp(0x3a3028) };
 
 export type TlPose = 'walk' | 'attack' | 'guard' | 'heave' | 'stagger' | 'down';
-export const TL_POSES: [TlPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['heave', 2], ['stagger', 2], ['down', 1]];
+export const TL_POSES: [TlPose, number][] = [['walk', 8], ['attack', 3], ['guard', 1], ['heave', 2], ['stagger', 2], ['down', 1]];
 
 /**
  * 姿のリグ。lift は鐘の口の高さ、pitch は鐘を後ろ（+）・前（-）へ傾ける角度、roll は左（+）・右（-）へ傾ける角度、
- * gait は脚を運ぶ拍子（どの組の脚を上げるか。-1 で上げない）、spread は脚を外へ広げる量、hang は垂れた上半身の下がり具合。
+ * gait は脚を運ぶ拍子（0〜1 の歩みの位置。-1 で運ばない）、spread は脚を外へ広げる量、hang は垂れた上半身の下がり具合。
  */
 interface Rig { lift: number; pitch: number; roll: number; gait: number; spread: number; hang: number }
 
 function rigOf(pose: TlPose, f: number): Rig {
   const base: Rig = { lift: 14, pitch: 0.05, roll: 0, gait: -1, spread: 1, hang: 0 };
   switch (pose) {
-    case 'walk': return { ...base, lift: 14 + (f % 2) * 0.6, roll: [0.05, 0, -0.05, 0][f], gait: f, hang: (f % 2) * 0.5 };
+    case 'walk': { const t = f / 8; return { ...base, lift: 14 + Math.sin(t * Math.PI * 4) * 0.5, roll: Math.sin(t * Math.PI * 2) * 0.05, gait: t, hang: 0.3 + Math.sin(t * Math.PI * 4) * 0.3 }; }
     case 'guard': return { ...base, lift: 9, spread: 1.15, hang: 1.2 };
     case 'attack':
       if (f === 0) return { ...base, lift: 15, roll: -0.35, spread: 1.05 };
       return f === 1 ? { ...base, lift: 13, roll: 0.4, spread: 1.1, hang: 0.6 } : { ...base, lift: 12.5, roll: 0.5, spread: 1.15, hang: 1 };
     case 'heave':
       return f === 0 ? { ...base, lift: 20, pitch: 0.45, spread: 0.85, hang: -0.6 } : { ...base, lift: 8, pitch: -0.15, spread: 1.3, hang: 1.6 };
-    case 'stagger': return { ...base, lift: 11 - f, roll: f ? -0.3 : 0.3, pitch: 0.25, spread: 1.2, gait: 4 + f, hang: 1 };
+    case 'stagger': return { ...base, lift: 11 - f, roll: f ? -0.3 : 0.3, pitch: 0.25, spread: 1.2, gait: f ? 0.6 : 0.1, hang: 1 };
     default: return base;
   }
 }
@@ -82,8 +82,8 @@ function bell(m: Model, mouth: V3, up: V3): void {
 }
 
 /** 人の手足の脚一本：縁の付け根 root から、外へ上がって膝で折れ、外の地面へ下りる。arm なら先は指を広げた手、でなければ足。 */
-function limb(m: Model, part: Part, root: V3, out: V3, reach: number, kneeUp: number, lift: number, arm: boolean, seed: number): void {
-  const foot: V3 = [root[0] + out[0] * reach, root[1] + out[1] * reach, 0.6 + lift];
+function limb(m: Model, part: Part, root: V3, out: V3, reach: number, kneeUp: number, lift: number, arm: boolean, seed: number, step = 0): void {
+  const foot: V3 = [root[0] + out[0] * reach, root[1] + out[1] * reach + step, 0.6 + lift]; // step は前後へ運んだ量
   const knee: V3 = add(lerp3(root, foot, 0.45), [out[0] * 1.5, out[1] * 1.5, kneeUp]);
   m.cap(part, root, knee, arm ? 1.0 : 1.25, SKIN);
   m.cap(part, knee, foot, arm ? 0.85 : 1.05, SKIN);
@@ -118,10 +118,17 @@ function build(g: Rig, r: number): Model {
     const out: V3 = [Math.cos(a), Math.sin(a), 0];
     if (out[1] > 0.85) continue; // 真ん前は垂れた上半身のために空ける
     const root: V3 = add(mouth, [out[0] * rim, out[1] * rim, 1.5]);
-    const up2 = g.gait >= 0 && (i + g.gait) % 2 === 0 ? 2.2 : 0;
+    // 脚運び：互い違いの二組が半歩ずれ、組の中でも少しずつ遅れて、波のように順に上がる。
+    // 上がった脚（歩みの 35%）は前へ運ばれ、地に着いた脚は後ろへ送られる。
+    let up2 = 0, step = 0;
+    if (g.gait >= 0) {
+      const ph = (g.gait + (i % 2) * 0.5 + Math.floor(i / 2) * 0.125) % 1;
+      if (ph < 0.35) { const k = ph / 0.35; up2 = Math.sin(k * Math.PI) * 2.6; step = -2.2 + k * 4.4; }
+      else step = 2.2 - ((ph - 0.35) / 0.65) * 4.4;
+    }
     const arm = i % 3 !== 1;
     const v = hsh(i, 3, 0, 19); // 一本ずつ長さも膝の高さも違う（死んだ者の手足を寄せ集めた）
-    limb(m, parts[i], root, out, (arm ? 10.5 : 11.5) * (0.88 + v * 0.24) * g.spread, 6 + v * 3 + (arm ? 0 : 1) - (g.spread - 1) * 6, up2, arm, i);
+    limb(m, parts[i], root, out, (arm ? 10.5 : 11.5) * (0.88 + v * 0.24) * g.spread, 6 + v * 3 + (arm ? 0 : 1) + up2 * 0.5 - (g.spread - 1) * 6, up2, arm, i, step);
   }
   // 垂れた上半身：口の前の縁から垂れ下がる。痩せた胸と肋、低く垂れた頭、綱を巻いた長い両腕を前へ垂らす。
   const rimF: V3 = add(mouth, [0, rim + 0.4, 1]);
