@@ -6,7 +6,7 @@ import {
   World, REGROW_DAYS as REGROW_DAYS__, SCORCH_REACH as SCORCH_REACH__, scorchEdge as scorchEdge__, scorchTouches,
   G_GRASS as G_GRASS__, G_ROAD as G_ROAD__, G_FOREST as G_FOREST__, G_WATER as G_WATER__, G_GRAVE as G_GRAVE__, G_RUIN as G_RUIN__, G_VILLAGE as G_VILLAGE__,
   G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_SWAMP as G_SWAMP__, G_WASTE as G_WASTE__, G_ROCK as G_ROCK__, G_BATTLE as G_BATTLE__, G_FIELD as G_FIELD__, G_PAVE as G_PAVE__, G_HOLY as G_HOLY__, G_OLDROAD as G_OLDROAD__, G_TILLED as G_TILLED__,
-  FIELD_AT as FIELD_AT__, fieldNoise as fieldNoise__, BLIGHT_REACH as BLIGHT_REACH__, blightDepth as blightDepth__, SAFE_OUT as SAFE_OUT__, safeDepth as safeDepth__,
+  FIELD_AT as FIELD_AT__, fieldNoise as fieldNoise__, BLIGHT_REACH as BLIGHT_REACH__, WITHER_FAR as WITHER_FAR__, blightDepth as blightDepth__, SAFE_OUT as SAFE_OUT__, safeDepth as safeDepth__,
   blightNoises, safeNoises,
   SHOAL_WALK, SHOAL_LOW,
 } from '../world/world';
@@ -32,7 +32,7 @@ const SHORE = SHORE__, OUT = OUT__, shoreAt = shoreAt__, waterColor = waterColor
 const blightDepth_ = blightDepth__, safeDepth_ = safeDepth__, SAFE_OUT_ = SAFE_OUT__, SCORCH_REACH_ = SCORCH_REACH__, scorchEdge_ = scorchEdge__;
 const G_GRASS = G_GRASS__, G_ROAD = G_ROAD__, G_FOREST = G_FOREST__, G_WATER = G_WATER__, G_GRAVE = G_GRAVE__, G_RUIN = G_RUIN__, G_VILLAGE = G_VILLAGE__;
 const G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, G_SWAMP = G_SWAMP__, G_WASTE = G_WASTE__, G_ROCK = G_ROCK__, G_BATTLE = G_BATTLE__, G_FIELD = G_FIELD__, G_PAVE = G_PAVE__, G_HOLY = G_HOLY__, G_OLDROAD = G_OLDROAD__, G_TILLED = G_TILLED__;
-const REGROW_DAYS = REGROW_DAYS__, FIELD_AT = FIELD_AT__, fieldNoise = fieldNoise__, BLIGHT_REACH = BLIGHT_REACH__, B_ASH = B_ASH__;
+const REGROW_DAYS = REGROW_DAYS__, FIELD_AT = FIELD_AT__, fieldNoise = fieldNoise__, BLIGHT_REACH = BLIGHT_REACH__, WITHER_FAR = WITHER_FAR__, B_ASH = B_ASH__;
 const paintCliff = paintCliff__, cliffShade = cliffShade__, CLIFF_REACH_ = CLIFF_REACH, CLIFF_VMAX_ = CLIFF_VMAX;
 const CELL = CELL__, GRID_W = GRID_W__, GRID_H = GRID_H__, hash2 = hash2__, valueNoise = valueNoise__;
 const BURNT_OUT = BURNT_OUT__, EMBER_SOOT = EMBER_SOOT__;
@@ -83,6 +83,20 @@ const DRY: RGB = [120, 108, 60];
 const DRY_K = 0.5;
 
 type RGB = [number, number, number];
+
+/**
+ * 黄ばんだ帯の外の手前の野（設計書 §60）の、枯れかけた塊の黄ばみ（0 なら塊でない）。塊の形はノイズの高い所で決め（一様に散らさない。§15）、
+ * 縁から離れるほど塊は少なく、黄ばみも薄くなる。塊の内はくっきり同じ色にする（ぼかさない）。黄ばみは帯の縁の近くより弱くから始め、
+ * 帯より外で急に濃くならないようにする。
+ */
+function witherPatch(n: number, depth: number): number {
+  const t = Math.min(1, Math.max(0, (-depth - WITHER_FROM) / (WITHER_FAR - WITHER_FROM)));
+  return n > WITHER_N + 0.34 * t ? WITHER_Q * (1 - t) : 0;
+}
+/** 塊のノイズがこれ以下なら、どの遠さでも塊にならない。 */
+const WITHER_N = 0.48;
+/** 塊が出始める縁からの遠さ（帯のいちばん細い幅）と、そこでの黄ばみ。 */
+const WITHER_FROM = 12, WITHER_Q = 0.7;
 /** 草の房が生える地面と、その濃さ（6 ドット四方に一つ置く割合）。 */
 const TUFT_DENSITY = byGround({ [G_GRASS]: 0.42, [G_FOREST]: 0.5, [G_OLDROAD]: 0.14, [G_VILLAGE]: 0.16, [G_SWAMP]: 0.36, [G_GRAVE]: 0.18, [G_BATTLE]: 0.12, [G_FIELD]: 0.2 }, 0);
 const TUFT_GROUND = TUFT_DENSITY.map((d) => d > 0);
@@ -503,7 +517,7 @@ class ChunkBake {
   // ドットを順に走りながら引くノイズと格子ごとの模様（同じマス・格子の乱数を引き直さない）。
   readonly nCol: BandNoise; readonly nBig: BandNoise; readonly nSpot: BandNoise;
   readonly nHeap: RowNoise; readonly nPud: RowNoise; readonly nCrack: RowNoise; readonly nCrackUp: RowNoise;
-  readonly nGap: RowNoise; readonly nBand: RowNoise; readonly nFringe: RowNoise; readonly nRot: RowNoise;
+  readonly nGap: RowNoise; readonly nBand: RowNoise; readonly nFringe: RowNoise; readonly nRot: RowNoise; readonly nWither: RowNoise;
   readonly nClump: RowNoise; readonly nBlCrack: RowNoise;
   /** 穢れの縁と、穢れの入らない所の縁のノイズ。 */
   readonly nBlight: RowNoise[]; readonly nSafe: RowNoise[];
@@ -528,10 +542,10 @@ class ChunkBake {
     // 第5段階：穢れの広がり・焦げ跡・凍った川と増した浅瀬（設計書 §19）。このチャンクにかかる物だけを見る。
     const X0 = (this.X0 = cx * CHUNK), Y0 = (this.Y0 = cy * CHUNK), X1 = X0 + CHUNK, Y1 = Y0 + CHUNK;
     const hit = (o: { x: number; y: number; r: number }) => o.x + o.r > X0 && o.x - o.r < X1 && o.y + o.r > Y0 && o.y - o.r < Y1;
-    // 穢れの縁は半径の BLIGHT_REACH 倍まで外へ揺れ、そのすぐ外に枯れかけた草の帯が出るので、そこまでを拾う。
+    // 穢れの縁は半径の BLIGHT_REACH 倍まで外へ揺れ、その外に枯れかけた草（WITHER_FAR まで）が出るので、そこまでを拾う。
     this.blights = world.blights
-      .filter((b) => hit({ x: b.x, y: b.y, r: b.r * BLIGHT_REACH + BAND_MAX }))
-      .map((b) => ({ ...b, reach: b.r * BLIGHT_REACH + BAND_MAX }));
+      .filter((b) => hit({ x: b.x, y: b.y, r: b.r * BLIGHT_REACH + WITHER_FAR }))
+      .map((b) => ({ ...b, reach: b.r * BLIGHT_REACH + WITHER_FAR }));
     // 穢れの入らない所の縁は、決まった半径から SAFE_OUT まで外へ揺れる。
     this.safe = world.blightSafe.filter((z) => hit({ x: z.x, y: z.y, r: z.r + SAFE_OUT_ + 30 }));
     // 焦げ跡の縁は半径の SCORCH_REACH 倍まで揺れるので、そこまでを拾う（半径までだと、隣のチャンクにはみ出した所がチャンクの境で直線に切れる）。
@@ -543,7 +557,7 @@ class ChunkBake {
     this.lo = { ox: 0, oy: 0, k: 0, soil: 0, pi: NaN, pj: NaN, c: 0, s: 0, period: 1, si: NaN, sj: NaN, base: 0, vert: false, rk: NaN, len: 1, shift: 0, balk: new RowNoise(seed + 143), bend: new RowNoise(seed + 153) };
     this.nCol = new BandNoise(seed + 5, 23, X0, CHUNK); this.nBig = new BandNoise(seed + 9, 140, X0, CHUNK); this.nSpot = new BandNoise(seed + 7, 6, X0, CHUNK);
     this.nHeap = new RowNoise(seed + 141); this.nPud = new RowNoise(seed + 31); this.nCrack = new RowNoise(seed + 51); this.nCrackUp = new RowNoise(seed + 51);
-    this.nGap = new RowNoise(seed + 198); this.nBand = new RowNoise(seed + 197); this.nFringe = new RowNoise(seed + 199); this.nRot = new RowNoise(seed + 201);
+    this.nGap = new RowNoise(seed + 198); this.nBand = new RowNoise(seed + 197); this.nFringe = new RowNoise(seed + 199); this.nRot = new RowNoise(seed + 201); this.nWither = new RowNoise(seed + 207);
     this.nClump = new RowNoise(seed + 202); this.nBlCrack = new RowNoise(seed + 93);
     this.nBlight = blightNoises(seed); this.nSafe = safeNoises(seed);
     this.micro = new MicroShape(seed, X0); this.ash = new AshDrift(seed, X0);
@@ -559,7 +573,7 @@ class ChunkBake {
   /** チャンクの py 行目を焼く。上の行から順に（0 から）呼ぶ（奇数の行は、上の行で引いた境目のぎざぎざを使う）。 */
   row(py: number): void {
     const { world, seed, cx, cy, X0, Y0, d, blights, safe, scorches, frozen, flood, wedge, shoreTmp, lo, ground, biome, jit, rowBlights, rowSafe, rowScorches } = this;
-    const { nCol, nBig, nSpot, nHeap, nPud, nCrack, nCrackUp, nGap, nBand, nFringe, nRot, nClump, nBlCrack, nBlight, nSafe, micro, ash } = this;
+    const { nCol, nBig, nSpot, nHeap, nPud, nCrack, nCrackUp, nGap, nBand, nFringe, nRot, nWither, nClump, nBlCrack, nBlight, nSafe, micro, ash } = this;
     let low = this.low, sheen = this.sheen, flow = this.flow;
     const y = cy * CHUNK + py;
     rowBlights.length = rowSafe.length = rowScorches.length = 0;
@@ -774,7 +788,17 @@ class ChunkBake {
           // 穢れの入らない所の縁でも、穢れの縁と同じく点の粗さで切り替える（その縁の外の帯は、穢れの入らない所に出るので描かない）。
           const own = blightDepth_(x, y, bl, seed, -BAND_MAX, FRINGE, nBlight);
           const depth = own > 0 ? Math.min(own, sd) : own;
-          if (depth <= -BAND_MAX) continue;
+          // 帯より外（設計書 §60 の手前の野）は、枯れかけた塊だけ。塊にならない所は、塊のノイズ一つで飛ばす。
+          // 塊になりうる所だけ、深さをノイズを振りきって求め直す（途中までのおおよその値は振った段の数で円の弧ごとに跳ぶので、
+          // 塊の黄ばみと疎らさ、塊の出る遠さの端がその弧で切れてしまう）。
+          if (depth <= -BAND_MAX) {
+            if (!TUFT_GROUND[g]) continue;
+            const n = nWither.at(x / 22, y / 22);
+            if (n <= WITHER_N) continue;
+            const q = witherPatch(n, blightDepth_(x, y, bl, seed, -WITHER_FAR, -BAND_MAX, nBlight));
+            if (q > dryQ) dryQ = q;
+            continue;
+          }
           // 枯れかけた草の帯：穢れが草を枯らしながら広がっている。黒い地面のすぐ外の草地が黄ばみ、外へ行くほど元の草の色に戻る。
           // 帯の幅は場所ごとに揺れ、ところどころ途切れる。草の生える地面だけ（灰・岩・道・瓦礫の地面には出さない）。
           // 縁の内に残った枯れかけた草の島は、すっかり黄ばんでいる。
@@ -785,10 +809,12 @@ class ChunkBake {
               const gap = nGap.at(x / 46, y / 46);
               const w = (12 + nBand.at(x / 70, y / 70) * (BAND_MAX - 12)) * Math.min(1, Math.max(0, (gap - 0.16) / 0.14));
               q = w > 0 ? 1 - -depth / w + (h - 0.5) * 0.3 : 0;
+              // 帯の細い所・途切れた所の外にも塊が出る（帯の外端と塊の間に、元の草の色の輪を残さない）。
+              if (-depth > w) q = Math.max(q, witherPatch(nWither.at(x / 22, y / 22), depth));
             }
             if (q > dryQ) dryQ = q;
           }
-          if (depth <= -FRINGE) continue; // 帯だけ。ほかの穢れの内かもしれないので続けて見る。
+          if (depth <= -FRINGE) continue; // 帯と枯れかけた塊だけ。ほかの穢れの内かもしれないので続けて見る。
           // 穢れた土：草地の上に黒を重ねるのではなく、土そのものを病んだ紫黒の土に置き換える（灰の荒野の土と見分けられる色）。
           // 穢れは祭壇から湧くので、場所の真ん中まで穢れた土にする（くり抜かない）。
           // 縁の前後 FRINGE は、小さな塊ごとに穢れた土か草地かを選び、塊の多い少ないで移り変わる（影のようにぼかさない）。
