@@ -48,6 +48,7 @@ export type SfxName =
   | 'shuffle'
   | 'bone_step'
   | 'hoof'
+  | 'horn'
   | 'armor_step'
   | 'hurt'
   | 'knight_down'
@@ -1025,6 +1026,14 @@ export class AudioEngine {
         this.noise(v, { dur: 0.018, type: 'bandpass', f0: 2400 * r, q: 4, gain: 1.2, attack: 0.001 });
         this.noise(v, { start: rand(0.03, 0.06), dur: 0.018, type: 'bandpass', f0: 3200 * r, q: 4, gain: 0.7, attack: 0.001 });
         this.tone(v, { type: 'sine', f0: 150 * r, f1: 95, dur: 0.04, gain: 0.12, attack: 0.002 });
+        break;
+      }
+      case 'horn': {
+        // 守りの長の角笛：割れた低い音が、少し上がってから長く伸びる（列への号令）。
+        const v = this.voice(bus, o, rv(0.4), lp);
+        this.tone(v, { type: 'sawtooth', f0: 98 * r, f1: 110 * r, dur: 0.9, gain: 0.35, attack: 0.08 });
+        this.tone(v, { type: 'sawtooth', f0: 147 * r, f1: 165 * r, dur: 0.85, gain: 0.18, attack: 0.1 });
+        this.noise(v, { dur: 0.9, type: 'bandpass', f0: 420 * r, q: 2, gain: 0.12, attack: 0.1 });
         break;
       }
       case 'hoof': {

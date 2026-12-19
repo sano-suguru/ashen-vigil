@@ -88,7 +88,7 @@ import * as Brawl from '../game/brawl';
 import * as Hands from '../game/hands';
 import { armsOf, DODGE, type Dodge } from '../game/arms';
 import { holdsTorch } from '../game/hands';
-import { bellSwinging, emergeProgress, BEAST, FAMISHED, PLAGUE, RIDER, GAS, gasSpread, threatNear, undeadAlpha, USTATS } from '../game/undead';
+import { bellSwinging, emergeProgress, BEAST, FAMISHED, PLAGUE, RIDER, WARDEN, GAS, gasSpread, threatNear, undeadAlpha, USTATS } from '../game/undead';
 import { undeadZ } from '../game/height';
 import { CLIFF_LIFT_MAX } from '../world/cliffs';
 import { clamp, lerp } from '../core/math';
@@ -4440,10 +4440,10 @@ export class Renderer {
         else { fpose = 'guard'; frame = 0; }
       } else if (!dead) frame = Math.floor(u.anim * 2);
     }
-    // 守りを率いた者（設計書 §51）：立ち尽くす間は剣を下げて構え、号令を叫ぶ間は剣を掲げる。
+    // 守りを率いた者（設計書 §51）：立ち尽くす間は長柄斧を突き立て、号令の前は角笛を口へ当てて吹く。
     const warden = u.form === 'warden';
     if (warden && !dead) {
-      if ((u.shoutT ?? 0) > 0) { fpose = 'attack'; frame = 0; }
+      if ((u.shoutT ?? 0) > 0) { fpose = 'horn'; frame = (u.shoutT ?? 0) > WARDEN.shout * 0.55 ? 0 : 1; }
       else if (u.standing) { fpose = 'guard'; frame = 0; }
     }
     if (rider && !dead && (u.rearT ?? 0) > 0) {

@@ -156,7 +156,7 @@ export const RIDER = {
 /**
  * 守りを率いた者（主の系統。設計書 §51）。see は列が遠くから見える間（ここまで来ると長と列が現れる）、wake は列か長にここまで寄ると起きる間、
  * front は長から列までの間、gap は列の骸骨兵どうしの間、keep は長が獲物から取る間（列の後ろに立つ）、close はこれより寄られると長が自ら斬る間、
- * shout は号令を叫ぶ予兆、hold・advance・surround は号令の長さ、ring は囲む輪の半径、far はこれより獲物が列から遠いと押し出す（近いと囲む）、
+ * shout は号令の角笛を吹く予兆、hold・advance・surround は号令の長さ、ring は囲む輪の半径、far はこれより獲物が列から遠いと押し出す（近いと囲む）、
  * min・max は列の数（場所の穢れの濃さで増える）、hp は長の体力の倍率。
  */
 export const WARDEN = {
@@ -2423,7 +2423,7 @@ function wardenWake(g: Game, u: Undead, t?: { kind: 'body' | 'npc'; id: number }
 
 /**
  * 守りを率いた者（設計書 §51）：立て籠もりを率いた守備の長。起きる前は、穢れの元の前に骸骨兵が列を組んだまま立っていて、遠くから見える。
- * 近づくか打たれると叫んで起き、列の後ろに立って号令をかける（叫ぶ予兆の後、列ごと押し出すか、囲ませる）。長を討つと列は崩れる。
+ * 近づくか打たれると叫んで起き、列の後ろに立って号令をかける（角笛を吹いた後、列ごと押し出すか、囲ませる）。長を討つと列は崩れる。
  * 寄られた時だけ、長も自ら斬る（false を返して、ふつうの主の斬り合いに任せる）。
  */
 function wardenBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
@@ -2447,7 +2447,7 @@ function wardenBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean
   const t = famishedPrey(g, u);
   if (!t) return true;
   const d = dist(u.x, u.y, t.x, t.y);
-  // 号令：叫ぶ予兆の後に、獲物が列から遠ければ押し出し、近ければ囲ませる。号令の後は列を組み直す。
+  // 号令：角笛を吹く予兆の後に、獲物が列から遠ければ押し出し、近ければ囲ませる。号令の後は列を組み直す。
   if ((u.shoutT ?? 0) > 0) {
     u.shoutT! -= dt;
     faceTo(u, t.x - u.x, t.y - u.y);
@@ -2461,7 +2461,7 @@ function wardenBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean
   }
   u.orderT = (u.orderT ?? 0) - dt;
   if (u.orderT <= 0) {
-    if (u.order === 'hold') { u.shoutT = WARDEN.shout; g.play('wraith_shriek', u.x, u.y, 0.7); }
+    if (u.order === 'hold') { u.shoutT = WARDEN.shout; g.play('horn', u.x, u.y, 1); } // 角笛を吹く（号令の予兆）
     else { u.order = 'hold'; u.orderT = WARDEN.hold; }
   }
   // 寄られたら自ら斬る（ふつうの主の斬り合い）。

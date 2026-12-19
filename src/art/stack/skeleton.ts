@@ -23,13 +23,6 @@ MATS[WOOD_D] = { r: ramp(0x5e452a) };
 MATS[RIM] = { r: ramp(0x4a4b51, 0.15, 0.3) };
 MATS[BOSS] = { r: ramp(0x8d93a0, 0.3, 0.36) };
 MATS[LEATHER] = { r: ramp(0x6a4a2f) };
-// 守りを率いた者（設計書 §51）の装い：色の褪せた陣羽織と町の印、兜の飾り毛、角笛、裾の千切れた外套。
-const CLOTH = 16, EMBLEM = 17, PLUME = 18, HORN = 19, CLOAK = 20;
-MATS[CLOTH] = { r: ramp(0x5a4a3a, 0.2, 0.3) };
-MATS[EMBLEM] = { r: ramp(0x7a2e26, 0.2, 0.3) };
-MATS[PLUME] = { r: ramp(0x8a3428, 0.22, 0.3) };
-MATS[HORN] = { r: ramp(0xc8b894, 0.25, 0.34) };
-MATS[CLOAK] = { r: ramp(0x33302c, 0.18, 0.3) };
 
 export type SkPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down' | 'emerge';
 export const SK_POSES: [SkPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1], ['emerge', 6]];
@@ -129,8 +122,8 @@ export function skeleton(pose: SkPose, f: number, r = 1): Model {
   return m;
 }
 
-function build(g: Rig, r: number, banner = false, captain = false): Model {
-  const m = new Model(r, MATS, 16, banner || captain ? 48 : 40);
+function build(g: Rig, r: number, banner = false): Model {
+  const m = new Model(r, MATS, 16, banner ? 48 : 40);
   const hip = 13 - g.crouch, top = hip + 9.5;
   const pelvis: V3 = [0, -0.2, hip];
   const T = (p: V3) => pitch(p, pelvis, g.tilt);
@@ -228,45 +221,6 @@ function build(g: Rig, r: number, banner = false, captain = false): Model {
   m.feature([sc2[0] + 1.5, fy, sc2[2] - 0.1], [0, 1, 0], EYE);
   m.feature([sc2[0] - 0.5, fy, sc2[2] - 2.4], [0, 1, 0], SLIT);
   m.feature([sc2[0] + 0.5, fy, sc2[2] - 2.4], [0, 1, 0], SLIT);
-  if (captain) captainGear(m, g, hip, top, pelvis, sc2, zb);
-  return m;
-}
-
-/**
- * 守りの長の装い：肋骨を覆う陣羽織（破れ目から肋がのぞき、胸に町の印の赤い帯）、肩から背へ垂れる外套、兜の頂から後ろへ流れる飾り毛、
- * 左の腰の角笛（列に号令をかけた物）。
- */
-function captainGear(m: Model, g: Rig, hip: number, top: number, pelvis: V3, head: V3, zb: number): void {
-  const T = (p: V3) => pitch(p, pelvis, g.tilt);
-  m.fill(Part.Body, [-5, -5, hip - 3], [5, 6, top + 1], (x, y, z) => {
-    const [lx, ly, lz] = T2(x, y, z, pelvis, g.tilt);
-    if (lz < hip - 2.6 || lz > top - 0.4) return 0;
-    const e = (lx / 3.4) ** 2 + ((ly - 0.1) / 2.3) ** 2;
-    if (e > 1 || e < 0.6) return 0;
-    if (lz < hip && hsh(lx, 0, 0, 21) < (hip - lz) / 2.6) return 0; // 裾は千切れている
-    if (hsh(lx * 0.8, ly * 0.8, lz * 0.8, 23) < 0.1) return 0; // 破れ目（肋がのぞく）
-    return ly > 1.2 && Math.abs(lx) < 0.9 ? EMBLEM : CLOTH;
-  });
-  // 外套：両肩から背へ、地面近くまで垂れる。裾は不揃い。
-  for (let i = 0; i < 5; i++) {
-    const sx = -2.4 + i * 1.2, a = T([sx, -1.6, top - 0.2]), len = top - 3 - hsh(i, 0, 0, 25) * 4;
-    m.cap(Part.Extra, a, add(a, [sx * 0.3, -2.4, -len]), 0.75, CLOAK);
-  }
-  // 兜の飾り毛：頂の前から後ろへ、後ろでは垂れる。
-  const crest0: V3 = [head[0], head[1] + 1.6, zb + 4.0], crest1: V3 = [head[0], head[1] - 2.2, zb + 4.3];
-  m.cap(Part.Head, crest0, crest1, 0.75, PLUME);
-  m.cap(Part.Head, crest1, add(crest1, [0, -1.2, -4.2]), 0.6, PLUME);
-  // 角笛：左の腰に吊る。
-  const h0 = T([3.4, -0.6, hip + 0.6]), h1 = T([3.9, 1.6, hip - 1.2]);
-  m.cap(Part.Body, h0, h1, 0.55, HORN);
-  m.cap(Part.Body, h1, add(h1, [0.2, 0.9, 0.5]), 0.75, HORN);
-}
-
-/** 守りを率いた者（設計書 §51）。倒れた姿は骨の山。 */
-export function captainSkel(pose: SkPose, f: number, r = 1): Model {
-  const key = `captain:${pose}:${f}:${r}`;
-  let m = cache.get(key);
-  if (!m) cache.set(key, (m = pose === 'down' ? pile(r) : build(rigOf(pose, f), r, false, true)));
   return m;
 }
 
