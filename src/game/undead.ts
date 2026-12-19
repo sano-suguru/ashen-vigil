@@ -60,6 +60,8 @@ import { hasSourceThing as hasSourceThing_ } from '../world/source';
 const hasSourceThing = hasSourceThing_; // 主ごとに毎フレーム呼ぶので、ローカル変数にコピーする
 /** 人の居場所と高さ（whereabouts.ts）。瘴気ごとに住民の数だけ呼ぶので、ローカル変数にコピーする。 */
 const whereIs = whereIs_, levelOf = levelOf_;
+// Vitest では import.meta.env が Proxy になる。毎フレーム環境変数を読み直さない。
+const DEV = import.meta.env?.DEV;
 
 interface UStat {
   name: string;
@@ -822,7 +824,7 @@ export function wraithsOf(g: Game, s: Settlement, power: number, day = g.clock.d
 
 export function spawn(g: Game, kind: UndeadKind, x: number, y: number, siteId: number): Undead {
   const u = makeUndead(g, kind, x, y, siteId);
-  if (import.meta.env?.DEV) captureSpawn(g, u);
+  if (DEV) captureSpawn(g, u);
   return u;
 }
 
@@ -1435,7 +1437,7 @@ function bellBehaviour(g: Game, u: Undead, dt: number): void {
       if (!passable(g, z, z.x, z.y)) { z.x = u.x; z.y = u.y; }
     }
     z.sid = u.sid;
-    if (import.meta.env?.DEV) captureSpawn(g, z);
+    if (DEV) captureSpawn(g, z);
     const now = g.settlement(u.sid ?? -1)?.raid?.now; // 鐘が呼んだ屍者は、今の波に加わる（集落へ向かうので、前線の残りに数える）
     if (now != null && now >= 0) z.wave = now;
     riseFromGround(g, z, 0);
@@ -1488,7 +1490,7 @@ function harness(g: Game, u: Undead, first?: boolean): void {
     z.y = u.y + cy * CART.reach + cx * sd;
     if (!z.winding) { faceTo(z, cx, cy); z.moving = u.moving; }
     if (u.moving) z.anim += 1 / 60;
-    if (import.meta.env?.DEV && first) captureSpawn(g, z);
+    if (DEV && first) captureSpawn(g, z);
   }
 }
 
@@ -1497,7 +1499,7 @@ function unloadOne(g: Game, u: Undead): Undead {
   const a = (u.cartA ?? 0) + Math.PI + g.rng.range(-0.6, 0.6);
   const z = makeUndead(g, 'zombie', u.x + Math.cos(a) * 22, u.y + Math.sin(a) * 22, u.siteId);
   if (!passable(g, z, z.x, z.y)) { z.x = u.x; z.y = u.y; }
-  if (import.meta.env?.DEV) captureSpawn(g, z);
+  if (DEV) captureSpawn(g, z);
   z.sid = u.sid;
   z.wave = u.wave; z.flank = u.flank; // 荷車から降ろされた亡骸も、荷車と同じ波・同じ隊
   z.rising = true;
@@ -2533,7 +2535,7 @@ export function update(g: Game, dt: number): void {
   updateRally(g);
   updateSpawning(g, dt);
   updateCrows(g, dt);
-  const entries = import.meta.env?.DEV && g.onCapture && g.night ? watchEntries(g) : null;
+  const entries = DEV && g.onCapture && g.night ? watchEntries(g) : null;
   const k = g.body;
   for (const u of g.undead) {
     // 打たれた光と押し戻しは、倒れた後も続ける（止めの一撃でも亡骸が打たれた向きへ滑り、光は引く。§38）。
@@ -2772,7 +2774,7 @@ export function update(g: Game, dt: number): void {
     } else u.moving = false;
   }
   separate(g);
-  if (import.meta.env?.DEV) entries?.();
+  if (DEV) entries?.();
   for (const u of g.undead) if (u.segs && u.deadT <= 0) follow(u);
   updateCamp(g);
   // 倒れた死体を片付ける。
@@ -3202,7 +3204,7 @@ export function captureHit(g: Game, u: Undead, dmg: number): void {
 
 export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: number): void {
   if (u.deadT > 0) return;
-  if (import.meta.env?.DEV && g.onCapture) captureHit(g, u, dmg);
+  if (DEV && g.onCapture) captureHit(g, u, dmg);
   u.hp -= dmg;
   u.hurtT = 0.2;
   // 打たれた敵は居場所が知れる（主人公の目に届く所なら。設計書 §10）。
@@ -3491,7 +3493,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   }
   if (byHand) {
     g.stats.killed++;
-    if (import.meta.env?.DEV) g.onCapture?.({ type: 'kill', actor: byHero ? g.heroRid : undefined, target: u.id, x: u.x, y: u.y, kind: u.kind });
+    if (DEV) g.onCapture?.({ type: 'kill', actor: byHero ? g.heroRid : undefined, target: u.id, x: u.x, y: u.y, kind: u.kind });
     if (byHero) Hero.mark(g, 'kills');
     if (u.kind !== 'crow' && u.kind !== 'cart' && u.kind !== 'bell' && u.kind !== 'tree') g.play(u.kind === 'skeleton' || u.kind === 'worm' ? 'skeleton_rattle' : u.kind === 'wraith' ? 'wraith_shriek' : 'undead_groan', u.x, u.y, 0.6);
   }

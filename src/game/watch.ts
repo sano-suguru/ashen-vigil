@@ -87,7 +87,7 @@ export function onWatch(g: Game, r: Resident, assignedOnly?: boolean): boolean {
   // 起きた大人は、噛まれて感染しても深手でも、退くまで（nightWatch が聖堂へ向かわせるまで）は駆けつけた者として扱う。
   if (g.watchRoused.get(s.id)?.has(r.id)) return true;
   // 画面に写った村だけ、ゲームの進みより先に夜番が決まらないようにする。
-  if (import.meta.env?.DEV && assignedOnly) {
+  if (assignedOnly && import.meta.env?.DEV) {
     const duty = g.watchDuty.get(s.id);
     return duty?.day === g.clock.day && duty.rids.includes(r.id);
   }

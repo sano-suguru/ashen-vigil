@@ -187,7 +187,7 @@ function livedIn(g: Game): Set<number> {
 export function lightSources(g: Game, rule = false, shot?: { x0: number; y0: number; x1: number; y1: number }): LightSource[] {
   const L = g.lights;
   // 別の画角で同じ瞬間を再描画するときは主人公周辺のキャッシュを読み書きしない。
-  const view = import.meta.env?.DEV && !rule ? shot : undefined;
+  const view = shot && !rule && import.meta.env?.DEV ? shot : undefined;
   const c = rule ? L.rule : L.view;
   const f = rule ? L.ruleFrame : L.frame;
   if (!view) {

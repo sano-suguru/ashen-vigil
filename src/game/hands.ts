@@ -42,7 +42,7 @@ export function armed(g: Game, r: Resident, shot?: boolean): boolean {
   if (poseOf(g, r)) { const pe = g.watchPerch.get(r.id); if (!pe || pe.perch.fence == null || pe.h < 1) return false; }
   if (g.rescuers.has(r.id) || r.state === 'work') return false;
   if (r.state === 'fight' || r.job === 'watchman') return true;
-  if (import.meta.env?.DEV && shot) return actionTime(g.clock) >= dayLen(g.cal, g.clock.day) && onWatch(g, r, true);
+  if (shot && import.meta.env?.DEV) return actionTime(g.clock) >= dayLen(g.cal, g.clock.day) && onWatch(g, r, true);
   return g.night && onWatch(g, r);
 }
 

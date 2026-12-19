@@ -13,8 +13,10 @@ export interface Clock {
   actionT?: number;
 }
 
+// 住民ごとに時刻を使う。ビルドの種別は初期化時に一度だけ調べる。
+const DEV = import.meta.env?.DEV;
 export function actionTime(c: Clock): number {
-  return import.meta.env?.DEV ? c.actionT ?? c.t : c.t;
+  return DEV ? c.actionT ?? c.t : c.t;
 }
 
 /**
