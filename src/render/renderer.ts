@@ -235,6 +235,8 @@ type RopeSide = { x: number; y: number; rot: number; len: number; seed: number }
 
 /** 人の体力バー：減った所は暗い赤、残りは明るい赤（§40）。 */
 const LIFE_BG = '#3e1d18', LIFE_FG = '#e07a5c';
+/** 頭上の棒の高さ（UI の格子で。上下に外の縁 1・明るい縁 1、中身 3）。重ねる棒の間はこれだけ空ける。 */
+const BAR_H = 7;
 
 
 /** このフレームの日：k 強さ、screen 画面の上での日の向き、idx・unit 影の向きの刻みと高さ 1 あたりの影の伸び、nearA・farA 影の縁（根元に近い所・遠い所）の濃さ。 */
@@ -455,6 +457,8 @@ export class Renderer {
   private motes: Mote[] = [];
   /** 鐘ごとの、前に描いた時の rungT（土の粒を、進んだゲームの時間の分だけ跳ねさせる：描く回数や一時停止に左右されない）。 */
   private gritRung = new Map<number, number>();
+  /** 頭上の棒の、減った直後の分として残している長さ・前の値・最後に減った時・前に見た時（barGhost）。 */
+  private readonly ghosts = new Map<string, { v: number; f: number; hit: number; last: number }>();
   /** sinceLast で、key ごとに前に呼んだ時の liveT。 */
   private readonly lastSeen = new Map<string, number>();
   /** 止まっている間（一時停止・開いた画面）は進まない、描く時間。パーティクルの寿命と同じ時計で、予兆の粒を出す割合を測る。 */
@@ -4349,7 +4353,7 @@ export class Renderer {
     // 傷んだ建物の体力（近くにいる時だけ）。
     if (b.progress >= 1 && b.hp < b.maxHp && b.maxHp < 9000 && Math.hypot(g.body.x - b.x, g.body.y - b.y) < 140) {
       const s = this.cam.toScreen(b.x, b.y, 6);
-      this.bar(s.x, s.y, 18 * this.cam.zoom, b.hp / b.maxHp, '#7a3b2a', b.broken ? '#3a3633' : '#9c8040');
+      this.bar(s.x, s.y, 18 * this.cam.zoom, b.hp / b.maxHp, '#7a3b2a', b.broken ? '#3a3633' : '#9c8040', `b${b.id}`);
     }
   }
 
@@ -4913,7 +4917,7 @@ export class Renderer {
     if (r.hp < 60) {
       const s = this.cam.toScreen(x, y, zt);
       zt += 3;
-      this.bar(s.x, s.y, 10 * this.cam.zoom, r.hp / 100, LIFE_BG, LIFE_FG);
+      this.bar(s.x, s.y, 10 * this.cam.zoom, r.hp / 100, LIFE_BG, LIFE_FG, `r${r.id}`);
     }
     if (ex.tracked === r.id) this.trackMark(x, y, zt + 1);
   }
@@ -4921,11 +4925,13 @@ export class Renderer {
   /** 見守っている人の頭上の印（下向きの小さな三角）。 */
   private trackMark(x: number, y: number, z0: number): void {
     const s = this.cam.toScreen(x, y, z0);
-    const ctx = this.ctx, z = this.cam.zoom;
-    // ゲームのピクセルで、幅 7・5・3・1 の段を積んだ下向きの三角。
-    const px = Math.max(1, Math.round(z)), cx = Math.round(s.x / px), cy = Math.round(s.y / px);
-    ctx.fillStyle = '#c8a860';
-    for (let i = 0; i < 4; i++) ctx.fillRect((cx - 3 + i) * px, (cy - 4 + i) * px, (7 - 2 * i) * px, px);
+    // 頭上の棒と同じく UI の格子で描く：暗い縁取りの下向きの三角（幅 11・9・7・5・3・1）と、上の段の明るい照り。
+    this.deferred.push(() => {
+      const ctx = this.overlay, u = this.up, cx = Math.round(s.x / u), top = Math.round(s.y / u) - 8;
+      ctx.fillStyle = '#09080a';
+      for (let k = 0; k < 8; k++) { const h = 6 - Math.max(0, k - 1); ctx.fillRect((cx - h) * u, (top + k) * u, (2 * h + 1) * u, u); }
+      for (let k = 0; k < 6; k++) { const h = 5 - k; ctx.fillStyle = k ? '#c8a860' : '#ecd28c'; ctx.fillRect((cx - h) * u, (top + 1 + k) * u, (2 * h + 1) * u, u); }
+    });
   }
 
   /**
@@ -5277,17 +5283,16 @@ export class Renderer {
       const text = rr ? Funeral.risenName(this.game, rr.id)! : `屍騎士${mk?.name ?? ''}`;
       this.deferred.push(() => this.labelAt(u.x, u.y, top + 6, text, '#b8c890'));
     }
+    // 構えの棒は体力の棒のすぐ上に、棒の高さ（BAR_H）だけ離して重ねる。
+    const barTop = this.cam.toScreen(u.x, u.y, top), above = barTop.y - BAR_H * this.up;
     if (!dead && seen && (u.boss || u.form === 'warden') && u.maxGuard > 0 && u.guard < u.maxGuard) { // 守りの長は掲げた扉の構え
-      const s = this.cam.toScreen(u.x, u.y, top + 3);
-      this.bar(s.x, s.y, 22 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040');
+      this.bar(barTop.x, above, 22 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040', `g${u.id}`);
     }
     if (!dead && seen && u.hp < u.maxHp) {
-      const s = this.cam.toScreen(u.x, u.y, top);
-      this.bar(s.x, s.y, (u.kind === 'sourcelord' || u.kind === 'cart' || u.kind === 'bell' || u.kind === 'tree' ? 22 : 10) * this.cam.zoom, u.hp / u.maxHp, '#3a3633', '#8a8f80');
+      this.bar(barTop.x, barTop.y, (u.kind === 'sourcelord' || u.kind === 'cart' || u.kind === 'bell' || u.kind === 'tree' ? 22 : 10) * this.cam.zoom, u.hp / u.maxHp, '#3a3633', '#8a8f80', `u${u.id}`);
     }
     if (!dead && seen && (u.kind === 'skeleton' || u.kind === 'deadknight' || u.kind === 'armor') && u.guard < u.maxGuard) {
-      const s = this.cam.toScreen(u.x, u.y, top + 3);
-      this.bar(s.x, s.y, 10 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040');
+      this.bar(barTop.x, above, 10 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040', `g${u.id}`);
     }
   }
 
@@ -5561,26 +5566,58 @@ export class Renderer {
     }
     if (!n.dead && n.hp < n.maxHp) {
       const s = this.cam.toScreen(n.x, n.y, spriteTop(sp) + 3 + lz);
-      this.bar(s.x, s.y, 12 * this.cam.zoom, n.hp / n.maxHp, LIFE_BG, LIFE_FG);
+      this.bar(s.x, s.y, 12 * this.cam.zoom, n.hp / n.maxHp, LIFE_BG, LIFE_FG, `n${n.id}`);
     }
   }
 
   /** 体力などの棒。文字のレイヤーに後で描く。 */
-  private bar(x: number, y: number, w: number, f: number, bg: string, fg: string): void {
-    this.deferred.push(() => this.barNow(x, y, w, f, bg, fg));
+  /**
+   * 頭上の棒（体力・構え・手当ての進み）。棒は世界の中の物でなく操作のための印なので、「話す」の札や HUD の棒と同じ UI の格子（up）で描く。
+   * key を渡すと、減った直後の分を淡く残し、少し遅れて縮める（HUD の体力の棒と同じ見せ方）。
+   */
+  private bar(x: number, y: number, w: number, f: number, bg: string, fg: string, key?: string): void {
+    const shown = key ? this.barGhost(key, f) : f;
+    this.deferred.push(() => this.barNow(x, y, w, f, bg, fg, shown));
   }
 
-  private barNow(x: number, y: number, w: number, f: number, bg: string, fg: string): void {
-    // ゲームのピクセルの格子に揃え、中身は一ピクセルの高さ、まわりに一ピクセルの明るい縁（中身の地は暗い）。
-    // 明るい縁で暗い壁・夜の地面の前でも、暗い地で明るい地面の前でも、棒の形が読める（§40）。減った分も一ピクセル単位で減る。
-    const ctx = this.overlay, px = Math.max(1, Math.round(this.cam.zoom));
-    const n = Math.max(3, Math.round(w / px)), x0 = Math.round(x / px - n / 2) * px, y0 = Math.round(y / px) * px, ww = n * px;
-    ctx.fillStyle = 'rgba(232,220,196,0.55)';
-    ctx.fillRect(x0 - px, y0 - px, ww + 2 * px, 3 * px);
+  /** key の棒の、減った直後の分として残す長さ（最後に減ってから 0.35 秒待ち、1 秒に 0.8 の速さで縮める）。 */
+  private barGhost(key: string, f: number): number {
+    const now = this.liveT, g = this.ghosts.get(key);
+    if (!g || f >= g.v) {
+      this.ghosts.set(key, { v: f, f, hit: now, last: now });
+      if (this.ghosts.size > 300) this.ghosts.clear(); // 消えた者の分をためこまない
+      return f;
+    }
+    if (f < g.f) g.hit = now; // また減ったら、待ち直す
+    if (now - g.hit > 0.35) g.v = Math.max(f, g.v - (now - g.last) * 0.8);
+    g.f = f; g.last = now;
+    return g.v;
+  }
+
+  private barNow(x: number, y: number, w: number, f: number, bg: string, fg: string, ghost = f): void {
+    // 外は角を落とした暗い縁、その内に明るい鉄の縁（暗い壁・夜の地面の前でも棒の形が読める。§40）、
+    // 中身は HUD の棒と同じく、上の照り・地の色・下の陰の三段。
+    const ctx = this.overlay, u = this.up;
+    const n = Math.max(8, Math.round(w / u)), H = BAR_H - 4, W = n + 4, T = BAR_H;
+    const x0 = Math.round(x / u - W / 2) * u, y0 = Math.round(y / u) * u;
+    ctx.fillStyle = '#09080a';
+    ctx.fillRect(x0 + u, y0, (W - 2) * u, T * u);
+    ctx.fillRect(x0, y0 + u, W * u, (T - 2) * u);
+    ctx.fillStyle = '#7a736a';
+    ctx.fillRect(x0 + u, y0 + u, (W - 2) * u, (T - 2) * u);
+    const ix = x0 + 2 * u, iy = y0 + 2 * u;
     ctx.fillStyle = bg;
-    ctx.fillRect(x0, y0, ww, px);
-    ctx.fillStyle = fg;
-    ctx.fillRect(x0, y0, Math.ceil(n * clamp(f, 0, 1)) * px, px);
+    ctx.fillRect(ix, iy, n * u, H * u);
+    const k = Math.round(n * clamp(f, 0, 1)), kg = Math.round(n * clamp(ghost, 0, 1));
+    if (kg > k) { ctx.fillStyle = 'rgba(232,220,192,0.6)'; ctx.fillRect(ix + k * u, iy, (kg - k) * u, H * u); }
+    if (k > 0) {
+      ctx.fillStyle = fg;
+      ctx.fillRect(ix, iy, k * u, H * u);
+      ctx.fillStyle = shade(fg, 0.35);
+      ctx.fillRect(ix, iy, k * u, u);
+      ctx.fillStyle = shade(fg, -0.3);
+      ctx.fillRect(ix, iy + (H - 1) * u, k * u, u);
+    }
   }
 
   // ---- 演出 ----
@@ -6849,3 +6886,9 @@ const TELEGRAPH_POSES: Record<string, readonly (readonly [string, number])[]> = 
   warden: [['attack', 3], ['attack', 0], ['attack', 1], ['attack', 2]],
   lord: [['attack', 3], ['attack', 0], ['attack', 1], ['attack', 2]],
 };
+
+/** #rrggbb の色を、k が正なら白へ、負なら黒へ |k|（0〜1）だけ寄せる。 */
+function shade(hex: string, k: number): string {
+  const n = parseInt(hex.slice(1), 16), ch = (v: number) => Math.round(k >= 0 ? v + (255 - v) * k : v * (1 + k));
+  return `rgb(${ch(n >> 16)},${ch((n >> 8) & 255)},${ch(n & 255)})`;
+}
