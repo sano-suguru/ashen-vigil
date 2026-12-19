@@ -453,6 +453,8 @@ export class Renderer {
   private trailGrid = new Int16Array(0);
   private trailRim = new Uint8Array(0);
   private motes: Mote[] = [];
+  /** 鐘ごとの、前に描いた時の rungT（土の粒を、進んだゲームの時間の分だけ跳ねさせる：描く回数や一時停止に左右されない）。 */
+  private gritRung = new Map<number, number>();
   /** 建物ごとの、前のフレームの姿（建ち上がった・崩れたを見て土煙を上げる）。世界を替えたら作り直す。 */
   private builds = new Map<number, number>();
   /** 崩れ落ちている途中の建物と、崩れ始めた時刻（土煙の中で、瓦礫の高さまで沈んでいく）。 */
@@ -5036,7 +5038,9 @@ export class Renderer {
         this.pixelRing(u.x, u.y, TOLLER.R * k, [214, 220, 226], 0.75 * (1 - k) * (i ? 0.7 : 1), i ? 1 : 2);
       }
       const front = TOLLER.R * clamp(el / 0.42, 0, 1);
-      if (front < TOLLER.R) for (let i = 0; i < 6; i++) {
+      const rung = u.rungT ?? 0, adv = Math.max(0, (this.gritRung.get(u.id) ?? rung) - rung);
+      this.gritRung.set(u.id, rung);
+      if (front < TOLLER.R) for (let i = Math.floor(adv * 360 + Math.random()); i > 0; i--) {
         const a = Math.random() * Math.PI * 2, r = front - Math.random() * 6;
         this.motes.push({ x: u.x + Math.cos(a) * r, y: u.y + Math.sin(a) * r, z: 0.5, vx: Math.cos(a) * 6, vy: Math.sin(a) * 6, vz: 30 + Math.random() * 40, life: 0, max: 0.6 + Math.random() * 0.4, kind: 'grit' });
       }
