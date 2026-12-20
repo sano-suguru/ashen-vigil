@@ -234,6 +234,34 @@ describe('建物の体', () => {
     expect(owned()).toEqual(expected());
   });
 
+  test('建物の重なりが解けた時と地形が変わった時に、歩行格子を全部作り直した場合と一致する', () => {
+    const g = newGame(), w = g.world;
+    const house = buildIn(g, 'house');
+    const k = w.navOwner.indexOf(house.id);
+    expect(k).toBeGreaterThanOrEqual(0);
+    const other = g.addBuilding(g.home, 'house', house.x, house.y, house.rot, true);
+    other.variant = house.variant;
+    Village.rebuildNav(g, 'buildings');
+    expect(w.navOwner[k]).toBe(other.id);
+    other.x += CELL * 10;
+    Village.rebuildNav(g, 'buildings');
+    expect(w.navOwner[k]).toBe(house.id);
+    house.progress = 0;
+    Village.rebuildNav(g, 'buildings');
+    expect(w.navOwner[k]).toBe(-1);
+    expect(w.nav[k]).toBe(N_FREE);
+
+    // 直前に建物がなかった場所にも、新しい地形を反映する。
+    w.baseNav[k] = N_BLOCK;
+    w.baseVersion++;
+    Village.rebuildNav(g, 'buildings');
+    expect(w.nav[k]).toBe(N_BLOCK);
+    const nav = w.nav.slice(), owner = w.navOwner.slice();
+    Village.rebuildNav(g);
+    expect(w.nav.every((v, i) => v === nav[i])).toBe(true);
+    expect(w.navOwner.every((id, i) => id === owner[i])).toBe(true);
+  });
+
   test('小さな体（灰の碑）でも一マスは塞ぐ', () => {
     const g = newGame();
     const b = buildIn(g, 'ashstele');

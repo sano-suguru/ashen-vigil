@@ -91,25 +91,36 @@ function buildingCells(b: Building): BuildingCells {
 /** 垣の線の端を、敷地の端から縮める長さ（線から 5.7 の内のセルを塞ぐので、それより長く）。 */
 const HEDGE_END = 6;
 
-// navOwner に書くのは rebuildNav だけ。前回の配列を取っておけば、建物が消えたり動いたりしても元のマスを消せる。
-const previousCells = new WeakMap<Int32Array, BuildingCells[]>();
+// 門の開閉で書き換えるマスも建物の内側。建物を動かしたり壊したりしても、前の位置を地形に戻せるようにしておく。
+const previousCells = new WeakMap<Game['world'], { written: BuildingCells[]; baseVersion: number }>();
 
-/** 歩行グリッドを地形＋建物から作り直す。 */
-export function rebuildNav(g: Game): void {
+/** 歩行グリッドを地形＋建物から作り直す。通常の更新中は地形の版が同じなら建物のマスだけ直せる。 */
+export function rebuildNav(g: Game, scope: 'all' | 'buildings' = 'all'): void {
   const w = g.world;
-  const nav = w.nav, owner = w.navOwner;
-  nav.set(w.baseNav);
-  let written = previousCells.get(owner);
-  if (written) {
-    for (const c of written) {
-      for (let i = 0; i < c.cells.length; i++) owner[c.cells[i]] = -1;
-      for (let i = 0; i < c.stair.length; i++) owner[c.stair[i]] = -1;
+  const nav = w.nav, owner = w.navOwner, base = w.baseNav;
+  let prev = previousCells.get(w);
+  const local = scope === 'buildings' && prev?.baseVersion === w.baseVersion;
+  if (!local) nav.set(base);
+  if (prev) {
+    for (const c of prev.written) {
+      for (let i = 0; i < c.cells.length; i++) {
+        const k = c.cells[i];
+        owner[k] = -1;
+        if (local) nav[k] = base[k];
+      }
+      for (let i = 0; i < c.stair.length; i++) {
+        const k = c.stair[i];
+        owner[k] = -1;
+        if (local) nav[k] = base[k];
+      }
     }
   } else {
     // 複製した世界など、前回書いたマスが分からない時だけ全体を消す。
     owner.fill(-1);
-    previousCells.set(owner, written = []);
+    prev = { written: [], baseVersion: w.baseVersion };
+    previousCells.set(w, prev);
   }
+  const written = prev.written;
   Gate.forgetCells(g);
   // 毎回ほぼ同じ数の建物を記録するので、先頭から上書きして最後に余りを落とす。
   let count = 0;
@@ -138,6 +149,7 @@ export function rebuildNav(g: Game): void {
     }
   }
   written.length = count;
+  prev.baseVersion = w.baseVersion;
   Gate.afterRebuild(g);
   w.navVersion++;
 }
