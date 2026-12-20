@@ -30,8 +30,9 @@ MATS[HOOF] = { r: rp(0x2a2522, 0.2, 0.3) };
 export const GUM = 16;
 MATS[GUM] = { r: rp(0x7a3a34, 0.18, 0.3) }; // 屍犬のむき出しの歯茎
 
-export type HsPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
-export const HS_POSES: [HsPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
+export type HsPose = 'walk' | 'attack' | 'rear' | 'guard' | 'stagger' | 'down';
+/** 攻撃 3（0 は前脚を上げた姿の名残。1・2 は駆ける）と、突進の予兆 3（rear：首を振り上げて嘶く → 後ろ脚で高く立ち、前脚で宙を掻く → 低く沈んで溜める）。 */
+export const HS_POSES: [HsPose, number][] = [['walk', 4], ['attack', 3], ['rear', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
 
 /** 脚：前右・前左・後右・後左の蹄の位置（体に対する前後の動きと、上がり）。 */
 export interface Rig {
@@ -61,6 +62,13 @@ export function rigOf(pose: HsPose, f: number): Rig {
       return f === 1
         ? { pitch: 0.04, drop: -0.4, feet: st(5.4, 3.6, -3.6, -2.4, [2.2, 0.6, 1.0, 0]), poll: [0, 14.6, 21.0], headDir: [0, 0.86, -0.5] }
         : { pitch: -0.03, drop: 0.3, feet: st(-1.2, 0.6, 2.4, 3.6, [0, 1.4, 0, 1.8]), poll: [0, 14.2, 20.6], headDir: [0, 0.88, -0.48] };
+    case 'rear':
+      // 嘶く：首を振り上げ、前脚が浮きはじめる。
+      if (f === 0) return { pitch: 0.2, drop: 0, feet: st(2.6, 1.2, 0.8, -0.4, [4.2, 1.2, 0, 0]), poll: [0, 13.8, 25.0], headDir: [0, 0.5, 0.62], knee: [[-FX, 9.6, 12.4], null] };
+      // 立ち上がる：後ろ脚を体の下へ踏み込んで高く立ち、折った前脚で宙を掻く（右は前へ伸ばし、左は胸へたたむ）。首は天を仰ぐ。
+      if (f === 1) return { pitch: 0.66, drop: 0, feet: [[-FX, 9.8, 17.6], [FX, 7.0, 14.6], [-HX, HY + 2.2, 1], [HX, HY + 1.0, 1]], poll: [0, 14.6, 24.2], headDir: [0, 0.62, 0.42], knee: [[-FX, 8.8, 21.4], [FX, 8.2, 18.6]] };
+      // 溜める：前脚を前へ広く踏み下ろして低く沈み、後ろ脚を引き寄せ、首を地へ低く前へ突き出す（ここから駆け出す）。
+      return { pitch: -0.1, drop: 1.8, feet: st(4.2, 2.6, 3.0, 2.0), poll: [0, 15.8, 19.4], headDir: [0, 0.93, -0.36] };
     case 'guard': return { pitch: 0, drop: 0.4, feet: st(0.4, -0.3, 0.2, -0.2), poll: low, headDir: lowDir };
     case 'stagger': return { pitch: -0.2 - f * 0.06, drop: 4.2 + f * 0.8, kneel: true, feet: st(1.5, 1.0, 0.4, -0.4), poll: [0, 12.5, 18.5 - f], headDir: [0, 0.7, -0.72] };
     default: return { pitch: 0, drop: 0, feet: st(0, 0, 0, 0), poll: low, headDir: lowDir };
@@ -76,7 +84,7 @@ export function horse(pose: HsPose, f: number, r = 1): Model {
       // 横倒しの骸：脚を投げ出した立ち姿を、左の脇腹を地に、右の脇腹（裂けた肋）を上へ向けて倒す。
       const lie: Rig = { pitch: 0, drop: 0, feet: [[-FX - 0.6, FY + 2.6, 2], [FX - 0.4, FY + 0.6, 2.6], [-HX - 0.6, HY - 2.4, 2], [HX, HY - 0.4, 2.8]], poll: [0, 14.4, 17.2], headDir: [0, 0.96, -0.28] };
       m = onSide(build(lie, r, 0));
-    } else m = build(rigOf(pose, f), r, f);
+    } else m = build(rigOf(pose, f), r, f, pose === 'rear' ? new Model(r, MATS, 21, 46) : undefined); // 立ち上がると首が高く上がるので、高さを足す
     cache.set(key, m);
   }
   return m;

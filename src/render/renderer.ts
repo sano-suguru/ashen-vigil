@@ -88,7 +88,7 @@ import * as Brawl from '../game/brawl';
 import * as Hands from '../game/hands';
 import { armsOf, DODGE, type Dodge } from '../game/arms';
 import { holdsTorch } from '../game/hands';
-import { bellSwinging, emergeProgress, BEAST, FAMISHED, PLAGUE, RIDER, WARDEN, TOLLER, TOLLER_RUNG, GAS, gasSpread, threatNear, undeadAlpha, USTATS } from '../game/undead';
+import { bellSwinging, emergeProgress, BEAST, CHARGE, FAMISHED, PLAGUE, RIDER, WARDEN, TOLLER, TOLLER_RUNG, GAS, gasSpread, threatNear, undeadAlpha, USTATS } from '../game/undead';
 import { undeadZ } from '../game/height';
 import { CLIFF_LIFT_MAX } from '../world/cliffs';
 import { clamp, lerp } from '../core/math';
@@ -5015,7 +5015,7 @@ export class Renderer {
         this.motes.push({ x: u.x + Renderer.mid() * 6, y: u.y + Renderer.mid() * 3, z: 1 + Math.random() * 3, vx: (Math.random() - 0.5) * 4, vy: (Math.random() - 0.5) * 3, vz: 10 + Math.random() * 10, life: 0, max: 0.6 + Math.random() * 0.6, kind: 'ember' });
       }
     }
-    let pose: 'walk' | 'attack' | 'guard' | 'stagger' | 'down' | 'emerge' = 'walk';
+    let pose: 'walk' | 'attack' | 'rear' | 'guard' | 'stagger' | 'down' | 'emerge' = 'walk';
     let frame = Math.floor(u.anim * (u.kind === 'zombie' || u.kind === 'bloated' ? 4 : u.kind === 'dog' || u.kind === 'werewolf' ? 8 : 6));
     if (dead) pose = 'down';
     // 空の鎧は、構えが尽きて膝をついた時だけ崩れた姿（弾かれてよろめいただけでは、鎧の固さは崩れない。§44）。
@@ -5035,14 +5035,16 @@ export class Renderer {
     }
     // 人狼：身を沈める予兆（飛びかかり・柵を跳ぶ前）、跳ぶ姿、一撃の後、闇で癒えている間はかがんで構える（設計書 §28）
     if (!dead && u.kind === 'werewolf' && u.staggerT <= 0) {
-      if ((u.crouchT ?? 0) > 0 || (u.hopWarn ?? 0) > 0) { pose = 'attack'; frame = 0; }
+      // 身を沈めはじめ（攻撃 3）→ 深く溜める（攻撃 0）。
+      if ((u.crouchT ?? 0) > 0) { pose = 'attack'; frame = windStage(u.crouchT ?? 0, BEAST.crouch, [0.4]) ? 0 : 3; }
+      else if ((u.hopWarn ?? 0) > 0) { pose = 'attack'; frame = windStage(u.hopWarn ?? 0, BEAST.hopWarn, [0.4]) ? 0 : 3; }
       else if ((u.leapT ?? 0) > 0 || (u.hopT ?? 0) > 0) { pose = 'attack'; frame = 1; }
       else if ((u.backT ?? 0) > 0) { pose = 'attack'; frame = 2; }
       else if (!u.moving) { pose = 'guard'; frame = 0; }
     }
     // 屍馬：嘶く予兆は前足を上げた姿、突進は駆け足（設計書 §28）
     if (!dead && u.kind === 'horse' && u.staggerT <= 0) {
-      if ((u.rearT ?? 0) > 0) { pose = 'attack'; frame = 0; }
+      if ((u.rearT ?? 0) > 0) { pose = 'rear'; frame = windStage(u.rearT ?? 0, CHARGE.rear, [0.3, 0.7]); } // 嘶く → 立ち上がる → 低く溜める
       else if ((u.dashT ?? 0) > 0) { pose = 'attack'; frame = 1 + (Math.floor(time * 10) % 2); }
     }
     // 死者の荷車：積んでいる間は車輪が回る姿、空になれば空の荷台（設計書 §28）。荷車から降ろされた亡骸は、起き上がるまで地に伏せてうごめく。
@@ -5133,9 +5135,23 @@ export class Renderer {
       } else if (!dead) frame = Math.floor(u.anim * 2);
     }
     if (!pass && toller && !dead && (u.heaveT ?? 0) > 0) {
-      // 鳴らす予兆：音の届く輪の縁が、ゲームのピクセルの点で、暗い赤に濃く太くなっていく（輪の外へ出れば、すくまない）。
-      const p = clamp(1 - (u.heaveT ?? 0) / TOLLER.toll, 0, 1);
-      this.pixelRing(u.x, u.y, TOLLER.R, [150, 40, 30], 0.35 + 0.55 * p, p > 0.5 ? 2 : 1);
+      // 鳴らす予兆：持ち上げた鐘の唸りで、音の届く輪の縁の灰が震えて跳ねる（輪の外へ出れば、すくまない）。
+      // 縁の点は場所ごとに決まった並びから、振りかぶりが進むほど多く選び、細かく入れ替えて震わせる。
+      const p = clamp(1 - (u.heaveT ?? 0) / TOLLER.toll, 0, 1), R = TOLLER.R, n = Math.round((Math.PI * 2 * R) / 1.2);
+      const beat = Math.floor(this.liveT * 14), pts: [number, number][] = [];
+      for (let i = 0; i < n; i++) {
+        if (hash2(i, u.id * 5 + (beat % 3)) > 0.2 + 0.55 * p) continue;
+        const a = (i / n) * Math.PI * 2, r = R - hash2(i, beat) * 1.5;
+        pts.push([u.x + Math.cos(a) * r, u.y + Math.sin(a) * r]);
+      }
+      // 灰の粒の下に暗い影の点を置き、明るい地面（雪）でも暗い地面でも縁が読めるようにする。
+      this.pixelDots(pts, [36, 30, 24], 0.5 + 0.3 * p);
+      this.pixelDots(pts, [184, 170, 140], 0.55 + 0.35 * p, false, 1);
+      const dt = this.sinceLast(`heave:${u.id}`);
+      for (let k = Renderer.count(30 + 90 * p, dt); k > 0; k--) {
+        const a = Math.random() * Math.PI * 2;
+        this.kickGrit(u.x + Math.cos(a) * R, u.y + Math.sin(a) * R, 30 + 40 * p, 3, true);
+      }
     }
     if (!pass && toller && !dead && (u.rungT ?? 0) > 0) {
       // 鳴った音の波：三重の輪が少しずつ遅れて鐘から外へ広がり、輪の届いた地面から土の粒が跳ねる。
@@ -5154,9 +5170,12 @@ export class Renderer {
       }
     }
     if (!pass && toller && !dead && (u.bashT ?? 0) > 0) {
-      // 鐘で横に打つ予兆：前の扇が、ゲームのピクセルの市松の点で満ちていく。
-      const p = clamp(1 - (u.bashT ?? 0) / TOLLER.bash, 0, 1), R = TOLLER.bashR * p;
-      this.pixelFill(u.x, u.y, R, (x, y) => Math.hypot(x, y) < R && Math.abs(Math.atan2(Math.sin(Math.atan2(y, x) - u.heading), Math.cos(Math.atan2(y, x) - u.heading))) < 1.4, [150, 40, 30], 0.3 + 0.4 * p);
+      // 鐘で横に打つ予兆：鐘を引き絞る脚が地面を掻き、打つ扇の土が舞い上がる（祭壇の主のなぎ払いと同じ見せ方）。
+      const p = clamp(1 - (u.bashT ?? 0) / TOLLER.bash, 0, 1), R = TOLLER.bashR, dt = this.sinceLast(`bash:${u.id}`);
+      for (let k = Renderer.count(20 + 100 * p, dt); k > 0; k--) {
+        const rr = R * (0.3 + 0.7 * Math.sqrt(Math.random())), a = u.heading + (Math.random() * 2 - 1) * 1.4; // 当たる扇の端まで一様に
+        this.kickGrit(u.x + Math.cos(a) * rr, u.y + Math.sin(a) * rr, 40 + 30 * p, 6, true);
+      }
     }
     if (!pass && rider && !dead && (u.rearT ?? 0) > 0) {
       // 突進の予兆：駆け抜ける道筋の地面が、蹄の先から焦げはじめ、焦げ跡が火の粉を上げながら先へ走っていく。
@@ -5195,7 +5214,7 @@ export class Renderer {
         this.motes.push({ x: cx + Renderer.mid() * r * 1.4, y: cy + Renderer.mid() * r * 1.4, z: 8 + Math.random() * 8, vx: 0, vy: 0, vz: -14 - Math.random() * 10, life: 0, max: 0.5 + Math.random() * 0.3, kind: 'ember' });
       }
       for (let k = Renderer.count(25 + 80 * p, dt); k > 0; k--) {
-        const rr = RIDER.stompR * (0.35 + 0.65 * Math.random()), a = u.heading + Renderer.mid() * 1.3;
+        const rr = RIDER.stompR * (0.35 + 0.65 * Math.random()), a = u.heading + (Math.random() * 2 - 1) * 1.3; // 当たる扇の端まで一様に
         this.kickGrit(u.x + Math.cos(a) * rr, u.y + Math.sin(a) * rr, 45, 6, true);
       }
     }
@@ -5238,11 +5257,11 @@ export class Renderer {
     if (!pass && !dead && u.kind === 'sourcelord' && u.winding && u.sweepA != null) {
       const p = clamp(u.attackT / 1.0, 0, 1), R = 42, dt = this.sinceLast(`sweep:${u.id}`);
       for (let k = Renderer.count(20 + 100 * p, dt); k > 0; k--) {
-        const rr = R * p * (0.3 + 0.7 * Math.sqrt(Math.random())), a = u.sweepA + Renderer.mid() * 1.3;
+        const rr = R * p * (0.3 + 0.7 * Math.sqrt(Math.random())), a = u.sweepA + (Math.random() * 2 - 1) * 1.3; // 当たる扇の端まで一様に
         this.kickGrit(u.x + Math.cos(a) * rr, u.y + Math.sin(a) * rr, 40 + 30 * p, 6, true);
       }
       for (let k = Renderer.count(3 + 12 * p, dt); k > 0; k--) {
-        const rr = R * p * (0.6 + 0.4 * Math.random()), a = u.sweepA + Renderer.mid() * 1.2;
+        const rr = R * p * (0.6 + 0.4 * Math.random()), a = u.sweepA + (Math.random() * 2 - 1) * 1.2;
         this.motes.push({ x: u.x + Math.cos(a) * rr, y: u.y + Math.sin(a) * rr, z: 1, vx: Math.cos(a) * 4, vy: Math.sin(a) * 4, vz: 3, life: 0, max: 0.9 + Math.random() * 0.5, kind: 'build', k: 0 });
       }
     }

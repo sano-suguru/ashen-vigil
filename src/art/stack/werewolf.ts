@@ -6,7 +6,7 @@
 import { Model, Part, hsh, laid, ramp, type Mat, type V3 } from './kit';
 
 export type WwPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
-export const WW_POSES: [WwPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
+export const WW_POSES: [WwPose, number][] = [['walk', 4], ['attack', 4], ['guard', 1], ['stagger', 2], ['down', 1]];
 
 const FUR = 1, FUR2 = 2, BELLY = 3, CLAW = 4, EYE = 5, MOUTH = 6, TOOTH = 7, RAG = 8, NOSE = 9, PAD = 10;
 const MATS: Mat[] = [];
@@ -51,6 +51,8 @@ function rigOf(pose: WwPose, f: number): Rig {
       };
     }
     case 'attack':
+      // 3 は身を沈めはじめ：頭を下げて獲物を見据え、腰を半ば落として腕を開く（ここから 0 の深い溜めへ）。
+      if (f === 3) return { ...base, hip: [0, -2, 13.5], chest: [0, 4.2, 22], head: [0, 8.6, 24.4], snout: [0, 0.96, -0.2], feet: [[-3.2, 1.0, 0.6], [3.2, -0.4, 0.6]], knee: [4, 4], hands: [[-6.2, 3, 10], [6.2, 3, 10]], mouth: 0.6 };
       // 身を沈める：腰を落とし、腕を後ろへ引く。
       if (f === 0) return { ...base, hip: [0, -2.5, 11.5], chest: [0, 3.5, 19.5], head: [0, 8.0, 21.5], snout: [0, 0.95, -0.25], feet: [[-3.4, 1.5, 0.6], [3.4, -1, 0.6]], knee: [5, 5], hands: [[-5.8, -0.5, 9], [5.8, -0.5, 9]] };
       // 跳ぶ：体を前へ伸ばし、腕を前へ突き出す。

@@ -53,13 +53,7 @@ const hooves = (o: [number, number, number, number], up: [number, number, number
 function horseRig(pose: RdPose, f: number): Rig {
   switch (pose) {
     case 'attack': return rigOf('attack', 1 + f);
-    case 'rear':
-      // 嘶く：首を振り上げ、前脚が浮きはじめる。
-      if (f === 0) return { pitch: 0.2, drop: 0, feet: hooves([2.6, 1.2, 0.8, -0.4], [4.2, 1.2, 0, 0]), poll: [0, 13.8, 25.0], headDir: [0, 0.5, 0.62], knee: [[-FX, 9.6, 12.4], null] };
-      // 立ち上がる：後ろ脚を体の下へ踏み込んで高く立ち、折った前脚で宙を掻く（右は前へ伸ばし、左は胸へたたむ）。首は天を仰ぐ。
-      if (f === 1) return { pitch: 0.66, drop: 0, feet: [[-FX, 9.8, 17.6], [FX, 7.0, 14.6], [-HX, HY + 2.2, 1], [HX, HY + 1.0, 1]], poll: [0, 14.6, 24.2], headDir: [0, 0.62, 0.42], knee: [[-FX, 8.8, 21.4], [FX, 8.2, 18.6]] };
-      // 溜める：前脚を前へ広く踏み下ろして低く沈み、後ろ脚を引き寄せ、首を地へ低く前へ突き出す（ここから駆け出す）。
-      return { pitch: -0.1, drop: 1.8, feet: hooves([4.2, 2.6, 3.0, 2.0]), poll: [0, 15.8, 19.4], headDir: [0, 0.93, -0.36] };
+    case 'rear': return rigOf('rear', f); // 屍馬と同じ嘶きと立ち上がり
     case 'stomp':
       // のしかかる：立ち上がらずに前へ傾き、片方の前脚を胸の高さへ振り上げ、首を弓なりに下げて足元の相手を見る。
       if (f === 0) return { pitch: 0.16, drop: 0.4, feet: [[-FX, 10.4, 7.6], [FX, FY + 1.6, 1], [-HX, HY + 0.6, 1], [HX, HY - 0.4, 1]], poll: [0, 15.2, 21.4], headDir: [0, 0.5, -0.86], knee: [[-FX, 10.6, 13.0], null] };
