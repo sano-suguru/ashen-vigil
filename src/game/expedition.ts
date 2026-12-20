@@ -627,7 +627,7 @@ export function startPyre(g: Game, s: Site): void {
 export function startKindle(g: Game, s: Site): void {
   if (kindleBlocker(g, s)) return;
   const f = g.world.sourceFront(s);
-  Miasma.lordFell(g, s, { x: f.x, y: f.y, rot: 0 }, null);
+  quellBy(g, s, { x: f.x, y: f.y, rot: 0 }, true);
   startPyre(g, s);
 }
 
@@ -872,10 +872,15 @@ export function siteGuards(g: Game, s: Site): Undead[] {
   return g.undead.filter((u) => u.leash === s.id && u.kind !== 'tree' && u.kind !== 'sourcelord' && u.deadT <= 0 && u.burnT <= 0);
 }
 
-/** 主のいない場所で、穢れの元を火に送れない訳（送れれば null）。 */
+/** 主人公が穢れの元の前に木を積める、前の立てる所からの距離。 */
+const KINDLE_REACH = 30;
+
+/** 主のいない場所で、主人公が穢れの元を火に送れない訳（送れれば null）。 */
 export function kindleBlocker(g: Game, s: Site): string | null {
   if (hasLord(g, s) || !Miasma.sourceUp(g, s)) return '火に送る穢れの元はない';
   if (siteGuards(g, s).length) return '番人がまだいる';
+  const f = g.world.sourceFront(s);
+  if (dist(g.body.x, g.body.y, f.x, f.y) > KINDLE_REACH) return `${Miasma.sourceName(s)}の前まで寄る`;
   return null;
 }
 
@@ -1214,22 +1219,29 @@ export function onLordDown(g: Game, u: Undead, at: { x: number; y: number }, byH
   // 同じフレームで鎮まっていれば、骸は残らない（lordFell も何もしない）ので、手柄も知らせも出さない。
   if (!s || !Miasma.sourceUp(g, s)) return;
   g.siteState[s.id].lordDownDay = g.clock.day;
-  // 斬り合いの騎士がいれば、とどめが主人公の手でも、騎士と共に討った手柄にする。
+  quellBy(g, s, { x: at.x, y: at.y, rot: u.heading }, byHero);
+  if (dist(g.body.x, g.body.y, at.x, at.y) < s.r + 200) g.toasts.push(`${lordName(g, s)}の骸が残った。F で火に送れ。`);
+}
+
+/**
+ * 主を討った・番人を退けた場所を鎮まりかけにし、手柄を残す。斬り合いの騎士がいれば、とどめや火を付けはじめたのが主人公の手でも、
+ * 騎士と共に鎮めた手柄にする（主人公が離れていれば、騎士が一人で）。
+ */
+export function quellBy(g: Game, s: Site, at: { x: number; y: number; rot: number }, byHero: boolean): void {
+  const lordful = hasLord(g, s);
   const duel = g.npcs.find((n) => n.duel === s.id && !n.dead);
   const r = duel?.rid != null ? g.resident(duel.rid) : undefined;
-  Miasma.lordFell(g, s, { x: at.x, y: at.y, rot: u.heading }, duel ? duel.name : byHero ? null : false, duel ? r?.id : undefined);
-  if (duel) {
-    if (r) { practice(g, r, 'fight', 200); g.note(r, `${s.name}の主を、共に戦った者と討った。`); }
-    const h = heroOfGame(g);
-    // 斬り合いの途中で主人公が離れていれば、騎士が一人で討ったことにする。
-    if (h && dist(g.body.x, g.body.y, at.x, at.y) < s.r + 500) {
-      heroMark(g, 'altarWith');
-      g.note(h, `騎士${duel.name}と共に、${s.name}の主を討った。`);
-      const d = g.deeds[g.deeds.length - 1];
-      if (d?.kind === 'altar' && d.site === s.id) d.withHero = true;
-    }
+  Miasma.lordFell(g, s, at, duel ? duel.name : byHero ? null : false, duel ? r?.id : undefined);
+  if (!duel) return;
+  const what = lordful ? `${s.name}の主を` : `${s.name}の番人を`, did = lordful ? '討った' : '退けた';
+  if (r) { practice(g, r, 'fight', 200); g.note(r, `${what}、共に戦った者と${did}。`); }
+  const h = heroOfGame(g);
+  if (h && dist(g.body.x, g.body.y, at.x, at.y) < s.r + 500) {
+    heroMark(g, 'altarWith');
+    g.note(h, `騎士${duel.name}と共に、${what}${did}。`);
+    const d = g.deeds[g.deeds.length - 1];
+    if (d?.kind === 'altar' && d.site === s.id) d.withHero = true;
   }
-  if (dist(g.body.x, g.body.y, at.x, at.y) < s.r + 200) g.toasts.push(`${lordName(g, s)}の骸が残った。F で火に送れ。`);
 }
 
 // ---- 浄化した場所の畑 ----

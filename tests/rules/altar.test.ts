@@ -249,6 +249,11 @@ describe('主のいない場所（§51）', () => {
     Ex.startKindle(g, site);
     expect(Miasma.sourceUp(g, site)).toBe(true); // 番人がいる間は積めない
     for (const u of Ex.siteGuards(g, site)) u.deadT = 0.01;
+    teleport(g, f.x, f.y + 80);
+    g.undead = g.undead.filter((u) => u.leash !== site.id);
+    expect(Ex.kindleBlocker(g, site)).toMatch(/の前まで寄る$/); // 離れた所からは積めない
+    teleport(g, f.x, f.y + 12);
+    g.undead = g.undead.filter((u) => u.leash !== site.id);
     expect(Ex.kindleBlocker(g, site)).toBeNull();
     const before = Miasma.miasma(g, site);
     teleport(g, f.x, f.y + 12);

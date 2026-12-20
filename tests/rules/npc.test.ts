@@ -634,6 +634,7 @@ describe('主人公が NPC の騎士の挑戦に加わる（§26 J）', () => {
     toDay(g);
     const { n } = village(g);
     const st = g.world.sites.find((o) => Miasma.sourceUp(g, o) && !Ex.hasLord(g, o))!;
+    for (const o of g.settlements) g.detailed.add(o.id); // できごとの欄に出る時で見る
     g.siteState[st.id].guardDay = g.clock.day;
     const f = g.world.sourceFront(st);
     g.body.x = f.x + 30; g.body.y = f.y + 110;
@@ -648,6 +649,53 @@ describe('主人公が NPC の騎士の挑戦に加わる（§26 J）', () => {
     expect(Miasma.calming(g, st)).toBe(true);
     run(g, Miasma.PYRE_TIME + 1);
     expect(g.deeds.some((d) => d.kind === 'pyre' && d.site === st.id && d.by === `騎士${n.name}`)).toBe(true);
+    // 退けたことと送ったことは、それぞれ一度だけ知らされる。
+    const said = g.log.map((e) => e.text).filter((t) => t.includes(n.name) && t.includes(st.name));
+    expect(said.filter((t) => t.includes('火に送った'))).toHaveLength(1);
+    expect(g.deeds.find((d) => d.kind === 'altar' && d.site === st.id)?.withHero).toBe(true);
+  });
+
+  test('主のいない場所で、手の届かない所に番人が残れば、騎士はそちらへ向かう', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { n } = village(g);
+    const st = g.world.sites.find((o) => Miasma.sourceUp(g, o) && !Ex.hasLord(g, o))!;
+    const f = g.world.sourceFront(st);
+    teleport(g, f.x, f.y + 40);
+    g.undead = g.undead.filter((u) => u.leash !== st.id);
+    n.x = f.x; n.y = f.y + 6;
+    n.duel = st.id;
+    // 番人を一体、持ち場に縛って、騎士の狙う間合いの外に置く。
+    const u = g.spawnUndead('zombie', f.x, f.y, st.id);
+    u.leash = st.id;
+    for (let d = 200; d < 400; d += 10) {
+      const x = f.x + d, y = f.y;
+      if (Residents.canStand(g, x, y)) { u.x = x; u.y = y; break; }
+    }
+    u.anchor = { x: u.x, y: u.y, r: 10 };
+    const d0 = Math.hypot(n.x - u.x, n.y - u.y);
+    run(g, 4);
+    expect(u.deadT > 0 || Math.hypot(n.x - u.x, n.y - u.y) < d0 - 60).toBe(true);
+    expect(Miasma.sourceUp(g, st)).toBe(true);
+  });
+
+  test('主のいない場所で、共に戦う騎士のそばで主人公が火を付けはじめても、騎士と共に鎮めた手柄にする', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { n } = village(g);
+    const st = g.world.sites.find((o) => Miasma.sourceUp(g, o) && !Ex.hasLord(g, o))!;
+    const f = g.world.sourceFront(st);
+    teleport(g, f.x, f.y + 12);
+    g.undead = g.undead.filter((u) => u.leash !== st.id);
+    n.x = f.x + 20; n.y = f.y + 12;
+    n.duel = st.id;
+    Ex.startKindle(g, st);
+    const deed = g.deeds.find((d) => d.kind === 'altar' && d.site === st.id)!;
+    expect(deed.by).toBe(n.name);
+    expect(deed.withHero).toBe(true);
+    expect(g.body.channel?.kind).toBe('pyre');
   });
 
   test('斬り合いで主を討った騎士は、その骸のそばへ行き、木を積んで火に送る（§51）', () => {

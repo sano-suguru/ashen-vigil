@@ -11,7 +11,7 @@ import { RING_R, PROWLING as PROWLING_ } from './constants';
 import { chapelOf, settlementAt } from './settlement';
 import { sourceUp } from './miasma';
 import * as Miasma from './miasma';
-import { leashRadius, lordOf, lordName, hasLord, siteGuards, lordDeathText, lordSiteNear, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, PYRE_LIGHT_TIME, SMITHY_UPGRADE, knightsNeedTier, heroNextIron, KNIGHT_FORGE_SPARE } from './expedition';
+import { leashRadius, lordOf, lordName, hasLord, siteGuards, quellBy, lordDeathText, lordSiteNear, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, PYRE_LIGHT_TIME, SMITHY_UPGRADE, knightsNeedTier, heroNextIron, KNIGHT_FORGE_SPARE } from './expedition';
 import type { Resident, GearSlot, Gear } from './types';
 import { Rng } from '../core/rng';
 import { RAID_RANGE, DETAIL_FAR } from './constants';
@@ -707,18 +707,17 @@ function duel(g: Game, n: NpcKnight, _s: Settlement, dt: number): boolean {
     return true;
   }
   if (!send) {
-    // 主がまだ起きていない：穢れの元へ近づいて起こす。主のいない場所では、番人がいなくなれば穢れの元の前に木を積んで火を付ける
-    // （番人は近づけば斬り合う。斬り合いは duel より先に扱われる）。
+    // 主がまだ起きていない：穢れの元へ近づいて起こす。主のいない場所では、番人がいなくなれば鎮まりかけにし、
+    // 次から穢れの元の前に木を積んで火を付ける（下の、骸を送るのと同じ。番人は近づけば斬り合う。斬り合いは duel より先に扱われる）。
     const f = g.world.sourceFront(st);
-    if (walk(g, n, f.x, f.y + 6, dt, 10) && !hasLord(g, st) && !siteGuards(g, st).length) {
-      n.facing = Math.atan2(f.y - n.y, f.x - n.x);
-      n.pyreT = (n.pyreT ?? 0) + dt;
-      if (n.pyreT >= PYRE_LIGHT_TIME) {
-        n.duel = undefined;
-        n.pyreT = 0;
-        Miasma.kindle(g, st, n.name, n.rid);
-      }
+    // 手の届かない所（持ち場や場所の奥）に残った番人へは、こちらから向かう。
+    const left = hasLord(g, st) ? [] : siteGuards(g, st);
+    if (left.length) {
+      const u = left.reduce((a, b) => (dist(n.x, n.y, a.x, a.y) <= dist(n.x, n.y, b.x, b.y) ? a : b));
+      walk(g, n, u.x, u.y, dt, REACH - 6);
+      return true;
     }
+    if (walk(g, n, f.x, f.y + 6, dt, 10) && !hasLord(g, st)) quellBy(g, st, { x: f.x, y: f.y, rot: 0 }, false);
     return true;
   }
   // 主を討った：骸のそばで木を積み、火を付ける。
