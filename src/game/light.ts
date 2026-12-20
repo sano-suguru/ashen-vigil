@@ -358,8 +358,11 @@ export function lightSources(g: Game, rule = false, shot?: { x0: number; y0: num
 export function lightAt(g: Game, x: number, y: number, fixed = false): number {
   let best = 0;
   for (const l of lightSources(g, true)) {
-    if (fixed && l.person) continue;
-    const d = Math.hypot(l.x - x, l.y - y);
+    // 見た目だけの灯りと、縦か横に届かない灯りは、距離や壁を調べずに済む。
+    if (l.power <= best || (fixed && l.person)) continue;
+    const dx = l.x - x, dy = l.y - y;
+    if (Math.abs(dx) >= l.r || Math.abs(dy) >= l.r) continue;
+    const d = Math.hypot(dx, dy);
     if (d >= l.r) continue;
     const v = (1 - d / l.r) * l.power;
     if (v <= best || behindWall(g, l.x, l.y, x, y)) continue;

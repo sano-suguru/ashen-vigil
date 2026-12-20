@@ -1,6 +1,6 @@
 // 灯りの色：色は光る物ごとに選び、死霊を弱らせるかも光る物ごとに決める。設計書 §10。
 import { describe, expect, test } from 'vitest';
-import { lightSources, lightAt, nextLightFrame, SMITHY_FORGE_X, SMITHY_FORGE_Y, towerFire, TOWER_FIRE_X, TOWER_FIRE_Y, TOWER_FIRE_Z } from '../../src/game/light';
+import { lightSources, lightAt, behindWall, nextLightFrame, SMITHY_FORGE_X, SMITHY_FORGE_Y, towerFire, TOWER_FIRE_X, TOWER_FIRE_Y, TOWER_FIRE_Z } from '../../src/game/light';
 import { findSpot } from '../../src/game/village';
 import { buildModel, MODEL_VARIANTS, WATCHTOWER_PARAPET_TOP, C } from '../../src/art/models';
 import { MAT, matOf, LIT_PANE_HI } from '../../src/render/voxel';
@@ -16,6 +16,28 @@ import { LAMP_GLASS } from '../../src/art/landmarks';
 import { FOOT_MIN_H } from '../../src/game/footprint';
 
 const fresh = (g: Parameters<typeof lightSources>[0]) => { nextLightFrame(g, true); return lightSources(g); };
+
+test('届かない灯りを省いても、範囲の端と重なる所の明るさは全ての灯りを調べた値に等しい', () => {
+  const g = newGame();
+  jumpToDusk(g);
+  nextLightFrame(g, true);
+  const lights = lightSources(g, true);
+  expect(lights.some((l) => l.power > 0 && l.person)).toBe(true);
+  expect(lights.some((l) => l.power > 0 && !l.person)).toBe(true);
+  for (const l of lights.slice(0, 20)) {
+    for (const [x, y] of [[l.x, l.y], [l.x + l.r, l.y], [l.x, l.y - l.r + 0.01], [l.x + l.r * 0.8, l.y + l.r * 0.8]]) {
+      for (const fixed of [false, true]) {
+        let best = 0;
+        for (const a of lights) {
+          if (fixed && a.person) continue;
+          const d = Math.hypot(a.x - x, a.y - y);
+          if (d < a.r && !behindWall(g, a.x, a.y, x, y)) best = Math.max(best, (1 - d / a.r) * a.power);
+        }
+        expect(lightAt(g, x, y, fixed)).toBe(Math.min(1, best));
+      }
+    }
+  }
+});
 
 describe('死者は光の源にならない', () => {
   test('夜の死霊は灯りを出さない（ユーザーと決めた：光らせない方が自然だった）', () => {
