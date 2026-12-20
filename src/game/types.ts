@@ -577,7 +577,7 @@ export interface Undead {
   boss?: SpecialId;
   /**
    * 主の系統（設計書 §51）。famished は飢えの町の見世物の獣：回りながら間合いを取り、飛びかかって押し倒し、枷の鎖で払い、
-   * 深手を負うと退いて骸を食べる。ないものは黒鉄の騎士（系統ができるまでのつなぎ）。
+   * 深手を負うと退いて骸を食べる。ないものは特別な場所・歴史の場所の主。
    */
   form?: 'famished' | 'plague' | 'rider' | 'warden' | 'toller';
   /**
@@ -850,6 +850,8 @@ export interface LordRemains {
   boss?: SpecialId;
   /** 火に送った時に下がる穢れ（討った時に決める。祭壇を砕いていた頃と同じ所まで下がる）。 */
   share: number;
+  /** 主のいない場所で、穢れの元の前に積んだ火（骸はない）。 */
+  bare?: boolean;
   /** 火に送ってからの秒（火を付けるまでは無い）。 */
   pyre?: number;
   /** 火を付けた者の名と住民 ID（NPC の騎士。無ければプレイヤー）。 */

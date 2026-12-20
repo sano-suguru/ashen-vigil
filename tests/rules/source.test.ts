@@ -10,7 +10,7 @@ import { causeOfFall, makeSource, markSource } from '../../src/world/source';
 import * as Miasma from '../../src/game/miasma';
 import { findTarget, interact } from '../../src/interact';
 import { teleport, run, toDay } from '../helpers/game';
-import { lordOf } from '../../src/game/expedition';
+import { lordOf, hasLord } from '../../src/game/expedition';
 import * as Places from '../../src/game/settlement';
 import { newGame } from '../helpers/game';
 import { worldsWithCause, seedWith } from '../helpers/worlds';
@@ -64,9 +64,18 @@ describe('穢れの元', () => {
       const t = findTarget(g);
       expect(t?.kind, s.name).toBe('altar');
     }
-    // 主は、目印の前に立つと起きる（大きな目印の真ん中からは測らない）。
+    // 主は、目印の前に立つと起きる（大きな目印の真ん中からは測らない）。墓所に主はいない（主は名のある場所にだけいる。§51）。
     toDay(g);
-    for (const s of marks) {
+    for (const s of marks.filter((o) => o.kind === 'graveyard')) {
+      g.undead = g.undead.filter((u) => u.leash !== s.id);
+      const f = w.sourceFront(s);
+      teleport(g, f.x, f.y);
+      run(g, 0.5);
+      expect(lordOf(g, s.id), s.name).toBeFalsy();
+    }
+    const lorded = marks.filter((o) => hasLord(g, o));
+    expect(lorded.length).toBeGreaterThan(0);
+    for (const s of lorded) {
       const f = w.sourceFront(s);
       g.undead = g.undead.filter((u) => u.leash !== s.id);
       teleport(g, f.x, f.y);
@@ -75,7 +84,7 @@ describe('穢れの元', () => {
       g.undead = g.undead.filter((u) => u.leash !== s.id);
     }
     // 目印のどの側から近づいても、主は起きる（前の立てる所の反対側の、北の縁からでも）。
-    for (const s of marks) {
+    for (const s of lorded) {
       // 墓所は集落の近くに多く、ここまでの間に近くの騎士が主を討って鎮めていることがある。
       if (s.special === 'bridge' || !Miasma.sourceUp(g, s)) continue;
       g.undead = g.undead.filter((u) => u.leash !== s.id);

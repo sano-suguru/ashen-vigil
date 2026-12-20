@@ -226,30 +226,30 @@ describe('土地の残骸（§17）', () => {
 describe('主に打ち倒された時の死因', () => {
   test('倒した主のいる場所の名前と、その主の名前で書かれる', () => {
     const g = newGame();
-    const source = g.world.sites.find((s) => s.source && !s.special)!;
+    const source = Ex.plagueSite(g)!;
     const special = g.world.sites.find((s) => s.special)!;
-    expect(Ex.lordDeathText(g, Ex.lordSiteNear(g, source.x, source.y))).toBe(`${source.name}の穢れの主に打ち倒された`);
+    expect(Ex.lordDeathText(g, Ex.lordSiteNear(g, source.x, source.y))).toBe(`${source.name}の${Ex.lordName(g, source)}に打ち倒された`);
     expect(Ex.lordName(g, special)).not.toBe('祭壇の主');
     expect(Ex.lordDeathText(g, Ex.lordSiteNear(g, special.x, special.y))).toBe(`${special.name}の${Ex.lordName(g, special)}に打ち倒された`);
   });
 
   test('主人公が主に倒されて、とどめを刺されると、その文が一生の終わりとして残る', () => {
     const g = newGame();
-    const source = g.world.sites.find((s) => s.source && !s.special)!;
+    const source = Ex.plagueSite(g)!;
     teleport(g, source.x + 40, source.y);
     Body.hurtBody(g, 99999, source.x, source.y, 1, 'sourcelord', true, false);
     expect(g.body.down).toBeTruthy();
     Body.hurtBody(g, 99999, source.x, source.y, 1, 'sourcelord', true, false);
-    expect(g.lifeOver?.cause).toBe(`${source.name}の穢れの主に打ち倒された`);
+    expect(g.lifeOver?.cause).toBe(`${source.name}の${Ex.lordName(g, source)}に打ち倒された`);
   });
 
   test('主に倒された住民は、村まで引きずられてから血を流し尽くしても、倒された場所の名前で記録される', () => {
     const g = newGame();
-    const source = g.world.sites.find((s) => s.source && !s.special)!;
+    const source = Ex.plagueSite(g)!;
     const r = g.rOf(g.home).find((x) => x.alive && x.age >= 15 && x.id !== g.heroRid)!;
     r.x = source.x + 40; r.y = source.y;
     Downed.fall(g, r, 'sourcelord');
     r.x = g.home.x; r.y = g.home.y;
-    expect(Downed.causeOf(g, 'sourcelord', true, r.down, r.x, r.y)).toBe(`${source.name}の穢れの主に打ち倒された。倒れたまま、血を流し尽くした`);
+    expect(Downed.causeOf(g, 'sourcelord', true, r.down, r.x, r.y)).toBe(`${source.name}の${Ex.lordName(g, source)}に打ち倒された。倒れたまま、血を流し尽くした`);
   });
 });

@@ -20,6 +20,9 @@ import { seedWith } from '../helpers/worlds';
 /** 崩れた大橋のあるシード（どのシードに架かるかは世界の並びで変わるので、探す）。 */
 const BRIDGE_SEED = seedWith((w) => !!w.brokenBridge);
 
+/** 主のいる場所（主は名のある場所にだけいる。特別な場所の主で見る）。 */
+const lordSite = (g: Game): Site => g.world.sites.find((s) => s.kind === 'special' && s.special !== 'bridge' && Ex.hasLord(g, s))!;
+
 describe('祭壇の主', () => {
   /** 昼に祭壇へ歩いて近づき、主を起こす。 */
   function wake(g: Game, site: Site) {
@@ -33,7 +36,7 @@ describe('祭壇の主', () => {
 
   test('祭壇に近づくと主が現れ、体力が半分を切ると配下を呼ぶ', () => {
     const g = newGame();
-    const site = g.world.sites.find((s) => s.kind === 'ruin')!;
+    const site = lordSite(g);
     const lord = wake(g, site);
     expect(lord).toBeDefined();
     expect(lord!.summoned).toBeFalsy();
@@ -47,7 +50,7 @@ describe('祭壇の主', () => {
 
   test('主人公でも斬り合いの騎士でもない手で主が討たれても、主人公の手柄にしない', () => {
     const g = newGame();
-    const site = g.world.sites.find((s) => s.kind === 'ruin')!;
+    const site = lordSite(g);
     const lord = wake(g, site)!;
     Undead.damageUndead(g, lord, lord.hp + 100, 0, 0);
     expect(g.siteState[site.id].remains).toBeTruthy();
@@ -58,7 +61,7 @@ describe('祭壇の主', () => {
   test('主を倒すと、その地はすぐ鎮まりかけになり、主の骸が残る', () => {
     const g = newGame();
     g.body.gear.sword = 1; // 鍛冶場の鉄の剣を持っている
-    const site = g.world.sites.find((s) => s.kind === 'ruin')!;
+    const site = lordSite(g);
     const lord = wake(g, site)!;
     expect(Ex.canLightPyre(g, site)).toBe(false);
     lord.hp = Math.ceil(lord.maxHp * 0.2); // 戦いの長さを短くする（主の強さは flows/expedition-to-purify で通しで見る）
@@ -229,6 +232,39 @@ describe('主の骸を火に送る', () => {
     run(g, 3);
     expect(guardsOf(g, site)).toHaveLength(0);
     expect(g.undead.every((u) => u.leash !== site.id || u.deadT > 0 || u.burnT > 0)).toBe(true);
+  });
+});
+
+describe('主のいない場所（§51）', () => {
+  test('主は出ない。番人を退けてから穢れの元の前に木を積んで火を付けると、鎮まりかけ、燃え尽きると穢れが下がる', () => {
+    const g = newGame();
+    toDay(g);
+    const site = g.world.sites.find((s) => s.kind === 'ruin' && Miasma.sourceUp(g, s) && !Ex.hasLord(g, s))!;
+    const f = g.world.sourceFront(site);
+    teleport(g, f.x, f.y + 12);
+    run(g, 1);
+    expect(Ex.lordOf(g, site.id)).toBeUndefined();
+    expect(Ex.siteGuards(g, site).length).toBeGreaterThan(0);
+    expect(Ex.kindleBlocker(g, site)).toBe('番人がまだいる');
+    Ex.startKindle(g, site);
+    expect(Miasma.sourceUp(g, site)).toBe(true); // 番人がいる間は積めない
+    for (const u of Ex.siteGuards(g, site)) u.deadT = 0.01;
+    teleport(g, f.x, f.y + 80);
+    g.undead = g.undead.filter((u) => u.leash !== site.id);
+    expect(Ex.kindleBlocker(g, site)).toMatch(/の前まで寄る$/); // 離れた所からは積めない
+    teleport(g, f.x, f.y + 12);
+    g.undead = g.undead.filter((u) => u.leash !== site.id);
+    expect(Ex.kindleBlocker(g, site)).toBeNull();
+    const before = Miasma.miasma(g, site);
+    teleport(g, f.x, f.y + 12);
+    Ex.startKindle(g, site);
+    expect(Miasma.calming(g, site)).toBe(true);
+    expect(g.siteState[site.id].remains?.bare).toBe(true);
+    expect(g.body.channel?.kind).toBe('pyre');
+    run(g, Ex.PYRE_LIGHT_TIME + Miasma.PYRE_TIME + 1, { each: () => { g.undead = g.undead.filter((u) => u.leash !== site.id); } });
+    expect(g.siteState[site.id].remains ?? null).toBeNull();
+    expect(before - Miasma.miasma(g, site)).toBeGreaterThanOrEqual(Math.min(Miasma.BREAK_SUB, before - (Miasma.ALTAR_AT - 1 - Miasma.RISE_ADD)));
+    expect(g.deeds.some((d) => d.kind === 'pyre' && d.site === site.id)).toBe(true);
   });
 });
 
