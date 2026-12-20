@@ -4492,7 +4492,8 @@ export class Renderer {
     // 薪を積んだ割合（0..1）：主人公か、斬り合いで勝った騎士（npc.ts の duel）が積んでいる間に増え、火が付けば積み終えている。
     const ch = g.body.channel;
     const npc = g.npcs.find((n) => n.duel === s.id && (n.pyreT ?? 0) > 0);
-    const laid = rm.pyre != null ? 1 : ch?.kind === 'pyre' && ch.id === s.id ? ch.t / ch.total : npc ? npc.pyreT! / PYRE_LIGHT_TIME : 0;
+    // 主のいない場所の火は骸がないので、積みかけて手を止めた木も残して見せる（何もない所に火に送る案内だけが出ないように）。
+    const laid = Math.max(rm.bare ? 1 / 3 : 0, rm.pyre != null ? 1 : ch?.kind === 'pyre' && ch.id === s.id ? ch.t / ch.total : npc ? npc.pyreT! / PYRE_LIGHT_TIME : 0);
     const lifted = laid > 0;
     const char = rm.pyre != null ? Math.min(0.9, (rm.pyre / PYRE_TIME) * 1.2) : 0; // 燃えるほど薪が焦げる
     const a = cam.angle + rm.rot, msc = sc * PYRE_SCALE;
@@ -4513,7 +4514,7 @@ export class Renderer {
       this.drawModel('lordpyre', 0, rm.x, rm.y, a, char, 1, 1, msc);
       if (vFar >= 0) this.drawModel('lordpyre', vFar, rm.x, rm.y, a, char, 1, 1, msc);
     } });
-    list.push({ key: keyOf(rm.x, rm.y), draw: () => {
+    if (!rm.bare) list.push({ key: keyOf(rm.x, rm.y), draw: () => { // 主のいない場所の火には骸がない
       if (!lifted) this.shadow(rm.x, rm.y + 1, 9 * sc, 0.22);
       // 飢えの獣の骸は、獣の倒れた姿（設計書 §51）。
       const rs = viewStep(worldStep(rm.rot), cam.angle);

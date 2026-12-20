@@ -116,7 +116,7 @@ export const USTATS: Record<UndeadKind, UStat> = {
  * back は一撃の後に下がる秒、retreat は退く体力の割合、regen は闇の中で 1 秒に癒える量、healed は戻ってくる癒え方、dark・far は退いて癒える闇の暗さと、人からの遠さ、
  * hunt は獲物を探す広さ、crowd は獲物のそばの人を数える広さ（一人でいる者を好む）。 */
 /**
- * 飢えの獣（主の系統。設計書 §51）。hp・speed は黒鉄の騎士に掛ける倍率、see は起きる前に食らう姿を見せる穢れの元からの間、
+ * 飢えの獣（主の系統。設計書 §51）。hp・speed は主の元の値（USTATS の sourcelord）に掛ける倍率、see は起きる前に食らう姿を見せる穢れの元からの間、
  * orbit は獲物のまわりを回る間合い、near・far は飛びかかる間合い、crouch は身を沈める予兆、leap・leapSpeed は跳ぶ秒と速さ、bite は当たる間、
  * land は着地して動けない秒（打ち込める隙）、pounceCd は次に飛びかかるまで、pin は押し倒している長さの上限、biteEvery・biteMul は首を噛む間と一撃の倍率、
  * pinAt は押し倒した者から体の中ほどまでの間、kick は蹴りとばすスタミナ、kicked は蹴られてよろめく秒、chain・chainWind・chainCd は鎖の届く間・予兆・次に振れるまで、chainMul は鎖の一撃の倍率、
@@ -129,7 +129,7 @@ export const FAMISHED = {
 };
 
 /**
- * 疫病の塊（主の系統。設計書 §51）。hp・speed は黒鉄の騎士に掛ける倍率。grab は腹から伸ばす腕の届く間、grabWind は膨らむ予兆、grabMul は一撃の倍率、
+ * 疫病の塊（主の系統。設計書 §51）。hp・speed は主の元の値（USTATS の sourcelord）に掛ける倍率。grab は腹から伸ばす腕の届く間、grabWind は膨らむ予兆、grabMul は一撃の倍率、
  * pull は掴んで引き寄せる間、slamNear・slamFar はのしかかる間合い、slamWind は落ちる影の予兆、slamR はのしかかって潰す輪、slamMul は一撃の倍率、
  * land はのしかかった後に崩れて起き上がるまでの秒（打ち込める隙）、slamCd は次にのしかかるまで、infect は受けても打たれても感染する確率、
  * spawnFirst・spawnEvery・spawnMax は膨れ屍を生むまでの秒と、一度に連れる数、gasCd は斬られて瘴気が漏れてから次に漏れるまで、torch は松明の一撃の倍率。
