@@ -6,9 +6,8 @@ export type CopyMemory = <K extends object>(key: K, ...tables: (WeakMap<K, unkno
 interface CopyOptions {
   /** 撮影用の複製では、元の Game を参照する関数をコピー先に再バインドする。 */
   bind?: (key: string) => unknown;
-  /** テスト用キャッシュでは、共有参照と各要素をシャローコピーできる配列を記録する。 */
+  /** テスト用キャッシュでは複数の場所から参照された物を記録する。 */
   shared?: Set<unknown>;
-  flat?: ReadonlySet<unknown>;
 }
 
 /** プロトタイプ、型付き配列、Map、Set、相互参照を保持してディープコピーする。 */
@@ -24,11 +23,7 @@ export function deepClone<T>(v: T, memo = new Map<unknown, unknown>(), options?:
   } else if (Array.isArray(v)) {
     const a: unknown[] = new Array(v.length);
     memo.set(v, a);
-    if (options?.flat?.has(v)) {
-      for (let i = 0; i < v.length; i++) a[i] = { ...v[i] };
-    } else {
-      for (let i = 0; i < v.length; i++) a[i] = deepClone(v[i], memo, options);
-    }
+    for (let i = 0; i < v.length; i++) a[i] = deepClone(v[i], memo, options);
     return a as T;
   } else if (v instanceof Map) {
     const m = new Map();
