@@ -2744,12 +2744,16 @@ function plagueBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
       u.spawnT = PLAGUE.spawnEvery;
       const n = g.undead.filter((o) => o.kind === 'bloated' && o.leash === u.leash && o.deadT <= 0 && o.burnT <= 0).length;
       if (n < PLAGUE.spawnMax) {
-        const a = g.rng.range(0, Math.PI * 2), x = u.x + Math.cos(a) * 26, y = u.y + Math.sin(a) * 18;
-        if (g.world.nav[g.world.cellOf(x, y)] === N_FREE) {
+        // 引いた向きが塞がっていれば（亡骸の山・家の跡など）、向きを回して空いた所に生む（その回を空振りにしない）。
+        const a0 = g.rng.range(0, Math.PI * 2);
+        for (let i = 0; i < 8; i++) {
+          const a = a0 + (i * Math.PI) / 4, x = u.x + Math.cos(a) * 26, y = u.y + Math.sin(a) * 18;
+          if (g.world.nav[g.world.cellOf(x, y)] !== N_FREE) continue;
           const b = g.spawnUndead('bloated', x, y, u.leash);
           b.leash = u.leash;
           g.addFx({ kind: 'gas', x, y, z: 4, life: 1.2 });
           g.play('undead_groan', x, y, 1);
+          break;
         }
       }
     }
@@ -3363,7 +3367,7 @@ function preyOf(u: Undead, r: Resident): boolean {
   return u.sid < 0 || r.sid < 0 || r.sid === u.sid;
 }
 
-function chooseTarget(g: Game, u: Undead): void {
+export function chooseTarget(g: Game, u: Undead): void {
   const k = g.body;
   if (u.leash != null || u.anchor) {
     // 番人は、持ち場に入った主人公と住民だけを狙う。

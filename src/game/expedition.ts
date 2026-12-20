@@ -21,7 +21,7 @@ import { inRing } from './settlement';
 import { N_FREE as N_FREE_, IRON_PER_PILE as IRON_PER_PILE_ } from '../world/world';
 // world.ts から import した値もローカル変数にコピーする（テストでは world.ts が vi.mock で差し替えられ、参照のたびに Proxy を通るため。AGENTS.md）。
 const N_FREE = N_FREE_, IRON_PER_PILE = IRON_PER_PILE_;
-import { variantFor, applyVariant, hasTree, spawnTree, FAMISHED, PLAGUE, RIDER, WARDEN, TOLLER } from './undead';
+import { variantFor, applyVariant, hasTree, spawnTree, chooseTarget, FAMISHED, PLAGUE, RIDER, WARDEN, TOLLER } from './undead';
 import { Rng } from '../core/rng';
 import { townLabel } from '../world/history';
 import * as Miasma from './miasma';
@@ -1170,6 +1170,10 @@ export function announceLord(g: Game, lord: Undead, s: Site): void {
   g.play('wraith_shriek', lord.x, lord.y, 1.2);
   g.shake = Math.max(g.shake, 0.4);
   g.addFx({ kind: 'text', x: lord.x, y: lord.y, z: 48, life: 2, text: lordName(g, s), color: '#c8b0a0' });
+  // 起こした者をすぐ狙う。標的は決まった間ごとに選び直すが、その間の始まりは死者ごとに乱数でずらしてあるので、
+  // 待たせると、起きてから向かってくるまでの間が乱数の流れ次第になる。
+  // 起こした者を先に狙わせた主（騎手・長）は、選び直す間合いの外で見つけた者を追うので、その狙いは消さない。
+  if (lord.targetKind === 'none') chooseTarget(g, lord);
 }
 
 /**

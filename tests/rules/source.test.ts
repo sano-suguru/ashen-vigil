@@ -8,7 +8,7 @@ import type { PlacedScene, SceneItem, SceneThing } from '../../src/world/scenes'
 import { friendlyPassable } from '../../src/world/nav';
 import { causeOfFall, makeSource, markSource } from '../../src/world/source';
 import * as Miasma from '../../src/game/miasma';
-import { findTarget } from '../../src/interact';
+import { findTarget, interact } from '../../src/interact';
 import { teleport, run, toDay } from '../helpers/game';
 import { lordOf } from '../../src/game/expedition';
 import * as Places from '../../src/game/settlement';
@@ -76,7 +76,8 @@ describe('穢れの元', () => {
     }
     // 目印のどの側から近づいても、主は起きる（前の立てる所の反対側の、北の縁からでも）。
     for (const s of marks) {
-      if (s.special === 'bridge') continue;
+      // 墓所は集落の近くに多く、ここまでの間に近くの騎士が主を討って鎮めていることがある。
+      if (s.special === 'bridge' || !Miasma.sourceUp(g, s)) continue;
       g.undead = g.undead.filter((u) => u.leash !== s.id);
       g.siteState[s.id].lordDownDay = -1;
       let at: { x: number; y: number } | null = null;
@@ -105,8 +106,31 @@ describe('穢れの元', () => {
       run(g, 0.3);
       expect(lordOf(g, s.id), `${s.name}（模型から離れた所）`).toBeFalsy();
     }
-    // 墓所は、まだ祭壇（眠る町の最初の死者の大きな墓を作るまで）。
-    for (const s of w.sites.filter((o) => o.kind === 'graveyard')) expect(Miasma.hasSource(s)).toBe(false);
+    // 墓所も、真ん中の納骨堂・霊廟が穢れの元で、祭壇は置かない（§51）。
+    const graves = w.sites.filter((o) => o.kind === 'graveyard');
+    expect(graves.length).toBeGreaterThan(0);
+    for (const s of graves) {
+      expect(marks).toContain(s);
+      // 墓と木は、納骨堂・霊廟の形（戸口の前にあふれた骨まで）にめり込まない。
+      const lm = w.props.find((p) => p.kind === 'landmark' && p.x === s.x && p.y === s.y)!;
+      const reach = footprint(`landmark:${lm.variant}`)!.reach;
+      const inside = w.props.filter((p) => (p.kind === 'gravestone' || p.kind === 'tree') && Math.hypot(p.x - s.x, p.y - s.y) < reach);
+      expect(inside, s.name).toEqual([]);
+    }
+    // 遊んでいる間の場所でない限り、祭壇はどこにもない。
+    expect(w.sites.filter((o) => !Miasma.hasSource(o))).toEqual([]);
+  });
+
+  test('墓所の納骨堂・霊廟を調べると、そこに眠る町の記録を読み、古い記録に書き加えられる', () => {
+    const g = newGame();
+    const s = g.world.sites.find((o) => o.kind === 'graveyard' && o.town != null)!;
+    const rec = g.world.lore.find((r) => r.id === `town:${s.town}`)!;
+    expect(rec).toBeDefined();
+    let body: string[] = [];
+    const ui = { dialog: (_t: string, b: string[]) => { body = b; }, toast: () => {} } as unknown as Parameters<typeof interact>[1];
+    interact(g, ui, { kind: 'altar', s }, { rest: () => {}, shelter: () => {} });
+    expect(body).toContain(rec.text);
+    expect(g.loreSeen).toContain(`town:${s.town}`);
   });
 
   test('名は死に方の言葉と物の名で、同じ落ち方が並ぶと言葉を変える', () => {

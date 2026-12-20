@@ -72,7 +72,7 @@ export function hasSource(s: Site): boolean {
 
 /** 祭壇か穢れの元かの呼び名。 */
 export function sourceName(s: Site): string {
-  return s.source?.name ?? (markSource(s) ? markSourceName(s.special) : '祭壇');
+  return s.source?.name ?? (markSource(s) ? markSourceName(s) : '祭壇');
 }
 
 /** 「◯◯の跡の病み死者の水車」「◯◯の祭壇」。 */

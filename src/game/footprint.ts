@@ -132,7 +132,7 @@ export function footSources(): [string, string, number[], number][] {
   for (let v = 0; v < 7; v++) out.push([`house:${v}`, 'house', [v], B]);
   for (const [m, n] of [['chapel', 100], ['shrine', 1], ['woodchapel', 100], ['handcart', 1], ['storehouse', 1], ['well', 1], ['watchtower', 1], ['brazier', 2], ['noticeboard', 1], ['smithy', 6], ['ashstele', 7], ['wallstair', 1], ['burnthouse', 3], ['wreckcart', 1], ['wallstub', 2], ['deadstock', 2]] as const)
     out.push([m, m, range(n), B]);
-  for (const [m, n, s] of [['rock', 4, 1.3], ['gravestone', 7, 1.3], ['ruin', 6, 2.5], ['landmark', 14, 2.5], ['townmark', 10, 2.5], ['landing', 1, 2.5], ['camp', 1, 1], ['altar', 1, 2.5], ['execution', 8, 2.5]] as const)
+  for (const [m, n, s] of [['rock', 4, 1.3], ['gravestone', 7, 1.3], ['ruin', 6, 2.5], ['landmark', 19, 2.5], ['townmark', 9, 2.5], ['landing', 1, 2.5], ['camp', 1, 1], ['altar', 1, 2.5], ['execution', 8, 2.5]] as const)
     for (let v = 0; v < n; v++) out.push([`${m}:${v}`, m, [v], s]);
   // 人の背丈ほどある場面の物（空の蔵・鐘の台・閉ざした家。art/scatter.ts の RELIC の番号）。人と同じ解像度（1 ボクセル＝1 単位）。
   for (const v of SCENE_SOLIDS) out.push([`relic:${v}`, 'relic', [v], 1]);

@@ -6,7 +6,7 @@ import * as Residents from '../../src/game/residents';
 import { BODY, CARRY_WALK, laidCorpse, priestHeal } from '../../src/game/body';
 import { dayLen, nightLen } from '../../src/game/time';
 import * as Hero from '../../src/game/hero';
-import { newGame, run, teleport, toDay, knockDown, nearestRuin, walk } from '../helpers/game';
+import { newGame, run, teleport, toDay, knockDown, nearestRuin, walk, standSpot } from '../helpers/game';
 import * as Miasma from '../../src/game/miasma';
 
 describe('倒れる（§29：騎士も不死ではない）', () => {
@@ -127,7 +127,9 @@ describe('亡骸を担ぐ重み（§19）', () => {
     const g = newGame();
     toDay(g);
     const ruin = nearestRuin(g);
-    teleport(g, ruin.x - ruin.r - 80, ruin.y);
+    // 東へ歩けるだけ開けた所（歩く速さを測るので、木や岩に止められない所）。
+    const at = standSpot(g, ruin.x, ruin.y, ruin.r + 80, (x, y) => [1, 2, 3, 4, 5, 6].every((i) => Residents.canStand(g, x + i * 10, y)))!;
+    teleport(g, at.x, at.y);
     g.undead = [];
     const v = g.rOf(g.home).find((r) => r.age >= 15 && r.job !== 'priest')!;
     Residents.die(g, v, '屍者に襲われた');

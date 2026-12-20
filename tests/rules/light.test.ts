@@ -115,7 +115,10 @@ describe('祈りと浄めの灯り', () => {
 
   test('浄めた所には青白い光が残り、穢れた祭壇は病んだ緑。穢れの元（目印）には丸い光を置かない（§59）', () => {
     const g = newGame();
-    const altar = g.world.sites.find((o) => o.kind === 'graveyard')!;
+    // 祭壇は、聖堂の跡のない集落が落ちた跡にだけ立つ。
+    const grave = g.world.sites.find((o) => o.kind === 'graveyard')!;
+    const altar = g.world.addSite('ruin', '跡', grave.x, grave.y - 600, 150, new Rng(2));
+    g.siteState[altar.id] = { ...g.siteState[grave.id], miasma: 80, calming: false };
     g.body.x = altar.sourceX + 100; g.body.y = altar.sourceY;
     const sick = fresh(g).find((o) => o.x === altar.sourceX && o.y === altar.sourceY)!;
     expect(sick.color![1]).toBeGreaterThan(sick.color![2]);

@@ -124,12 +124,13 @@ describe('疫病の塊', () => {
 
   test('戦う間、膨れ屍を生む（連れる数まで）', () => {
     const g = newGame();
-    const { u } = wake(g);
+    const { s, u } = wake(g);
     face(g, u, 200);
     u.spawnT = 0.01; u.cooldown = 99;
     const bloated = () => g.undead.filter((o) => o.kind === 'bloated' && o.leash === u.leash && o.deadT <= 0).length;
-    run(g, PLAGUE.spawnEvery * (PLAGUE.spawnMax + 1) + 1, { each: () => { u.cooldown = 99; g.body.x = u.x; g.body.y = u.y + 130; } });
-    expect(bloated()).toBeGreaterThan(0);
-    expect(bloated()).toBeLessThanOrEqual(PLAGUE.spawnMax);
+    // 主人公は持ち場の前に留める（塊について行くと、二人とも持ち場から離れて、塊が狙いを外す）。
+    const f = g.world.sourceFront(s);
+    run(g, PLAGUE.spawnEvery * (PLAGUE.spawnMax + 1) + 1, { each: () => { u.cooldown = 99; g.body.x = f.x; g.body.y = f.y + 100; } });
+    expect(bloated()).toBe(PLAGUE.spawnMax); // 塞がった向きを避けて生むので、空振りせずに連れる数までそろう
   });
 });
