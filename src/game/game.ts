@@ -1046,7 +1046,7 @@ export class Game {
     }
 
     if (this.navDirty) {
-      Village.rebuildNav(this);
+      Village.rebuildNav(this, 'buildings');
       this.navDirty = false;
       this.flowDirty = true;
       tm?.mark('歩行格子');
