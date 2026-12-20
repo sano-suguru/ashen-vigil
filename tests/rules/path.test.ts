@@ -102,6 +102,16 @@ describe('経路探索', () => {
     w.nav[mid] = N_FREE;
     w.navVersion++;
     expect(route()).toEqual([mid, mid + 1]);
+
+    // 壁を戻した後、祭壇の追加のように地形側だけが変わり、出発点から出られなくなった。
+    w.nav[mid] = N_BUILDING;
+    w.navVersion++;
+    expect(route()).toBeNull();
+    expect(stats.nodes).toBe(10001);
+    for (const k of [mid - 2, mid - 1 - W, mid - 1 + W]) w.baseNav[k] = w.nav[k] = N_BLOCK;
+    w.baseVersion++;
+    expect(route()).toBeNull();
+    expect(stats.nodes).toBe(1);
   });
 
   test('地図の両端は行をまたいでつながらず、四隅から斜めに進む時も角を切らない', () => {

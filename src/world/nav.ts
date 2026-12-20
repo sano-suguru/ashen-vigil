@@ -587,7 +587,11 @@ function expand(buf: SearchBuf, world: World, start: number, goal: number, allow
 
 // 遠い仕事場に向かう住民が、同じ道を何度も上限まで探すことがある。
 // 上限に達した探索だけを世界ごとに少数覚える。経路そのものや分割して進める旅の途中の値は持たない。
-const limitedPaths = new WeakMap<World, { version: number; entries: { start: number; goal: number; limit: number; nodes: number }[] }>();
+const limitedPaths = new WeakMap<World, {
+  nav: number;
+  base: number;
+  entries: { start: number; goal: number; limit: number; nodes: number }[];
+}>();
 
 /**
  * A*。始点から終点までのグリッド番号の列を返す（始点を含まない）。
@@ -610,7 +614,9 @@ export function findPath(world: World, sx: number, sy: number, tx: number, ty: n
   // 使い回しても、そのフレームでほかの住民が道を探せる量が変わらないよう、同じ探索数を返す。
   const remember = allowOwner === -1 && maxNodes >= 10000;
   let recent = remember ? limitedPaths.get(world) : undefined;
-  if (recent && recent.version === world.navVersion) {
+  // 集落が落ちて祭壇が加わると、歩行格子を作り直す前に地形側だけが変わる。
+  if (recent && (recent.nav !== world.navVersion || recent.base !== world.baseVersion)) recent = undefined;
+  if (recent) {
     for (const e of recent.entries) {
       if (e.start !== start || e.goal !== goal || e.limit !== maxNodes) continue;
       if (stats) stats.nodes = e.nodes;
@@ -620,8 +626,8 @@ export function findPath(world: World, sx: number, sy: number, tx: number, ty: n
   begin(mainBuf, start, goal);
   const r = expand(mainBuf, world, start, goal, allowOwner, maxNodes, 0, Infinity);
   if (remember && r.nodes > maxNodes) {
-    if (!recent || recent.version !== world.navVersion) {
-      recent = { version: world.navVersion, entries: [] };
+    if (!recent) {
+      recent = { nav: world.navVersion, base: world.baseVersion, entries: [] };
       limitedPaths.set(world, recent);
     }
     if (recent.entries.length === 16) recent.entries.shift();
