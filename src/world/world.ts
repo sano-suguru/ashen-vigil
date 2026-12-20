@@ -3743,12 +3743,33 @@ export class World {
     if (!opened.size) return;
     const BW = Math.ceil(GRID_W / 8), BH = Math.ceil(GRID_H / 8);
     const bins = new Uint8Array(BW * BH);
+    const { start, items, maxR } = this.propIndex();
+    const reach = Math.max(maxR + maxFootReach(), CLIFF_CELL_REACH) + CELL * 2, PB = PROP_BIN;
+    const near = new Uint8Array(PROP_COLS * PROP_ROWS);
+    // 物の番号のビットを立て、後で番号順に塞ぎ直す。重なる区画は一度だけ調べる。
+    const cand = new Uint32Array(Math.ceil(this.props.length / 32));
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const k of opened) {
       const gx = k % GRID_W, gy = Math.floor(k / GRID_W);
-      bins[(gx >> 3) + (gy >> 3) * BW] = 1;
       x0 = Math.min(x0, gx * CELL); x1 = Math.max(x1, gx * CELL + CELL);
       y0 = Math.min(y0, gy * CELL); y1 = Math.max(y1, gy * CELL + CELL);
+      // 木を一本切るたびに全区画を探さず、開けた区画に初めて出会った時に、
+      // 物の丸や形が届きうる周りの区画に印を付ける。
+      const bx = gx >> 3, by = gy >> 3, bin = bx + by * BW;
+      if (bins[bin]) continue;
+      bins[bin] = 1;
+      const c0 = clamp(Math.floor((bx * CELL * 8 - reach) / PB), 0, PROP_COLS - 1), c1 = clamp(Math.floor(((bx + 1) * CELL * 8 + reach) / PB), 0, PROP_COLS - 1);
+      const r0 = clamp(Math.floor((by * CELL * 8 - reach) / PB), 0, PROP_ROWS - 1), r1 = clamp(Math.floor(((by + 1) * CELL * 8 + reach) / PB), 0, PROP_ROWS - 1);
+      for (let r = r0; r <= r1; r++) {
+        for (let b = c0 + r * PROP_COLS; b <= c1 + r * PROP_COLS; b++) {
+          if (near[b]) continue;
+          near[b] = 1;
+          for (let i = start[b]; i < start[b + 1]; i++) {
+            const j = items[i];
+            cand[j >>> 5] |= 1 << (j & 31);
+          }
+        }
+      }
     }
     // 形を引く前に、開けたマスを囲む四角から、どの形でも届かない物を外す。
     const far = maxFootReach() + CELL * 2;
@@ -3759,27 +3780,7 @@ export class World {
         for (let bx = bx0; bx <= bx1; bx++) if (bins[bx + by * BW]) return true;
       return false;
     };
-    // 開けたマスの粗いマスのまわりにある物だけを、番号の若い順に見る（川の様子を変えた時など、開けた所が地図に散らばっていても、
-    // 世界じゅうの物をなめない）。どの形でも届かない遠さ（物の丸のいちばん大きなもの・形の届く長さ）より外の物は見ない。
-    const { start, items, maxR } = this.propIndex();
-    const reach = Math.max(maxR + maxFootReach(), CLIFF_CELL_REACH) + CELL * 2, PB = PROP_BIN;
-    const near = new Uint8Array(PROP_COLS * PROP_ROWS);
-    for (let by = 0; by < BH; by++)
-      for (let bx = 0; bx < BW; bx++) {
-        if (!bins[bx + by * BW]) continue;
-        const c0 = clamp(Math.floor((bx * CELL * 8 - reach) / PB), 0, PROP_COLS - 1), c1 = clamp(Math.floor(((bx + 1) * CELL * 8 + reach) / PB), 0, PROP_COLS - 1);
-        const r0 = clamp(Math.floor((by * CELL * 8 - reach) / PB), 0, PROP_ROWS - 1), r1 = clamp(Math.floor(((by + 1) * CELL * 8 + reach) / PB), 0, PROP_ROWS - 1);
-        for (let r = r0; r <= r1; r++) near.fill(1, c0 + r * PROP_COLS, c1 + 1 + r * PROP_COLS);
-      }
-    // 同じマスに物が重なる時は番号の若い順に塞ぐ。物の番号に対応するビットを立て、下位から順に読む。
     // 木を一本切った時など、候補の少ない時は印のない範囲を32個ずつ飛ばせる。
-    const cand = new Uint32Array(Math.ceil(this.props.length / 32));
-    for (let b = 0; b < near.length; b++) if (near[b]) {
-      for (let i = start[b]; i < start[b + 1]; i++) {
-        const j = items[i];
-        cand[j >>> 5] |= 1 << (j & 31);
-      }
-    }
     const patch = { opened };
     for (let i = 0; i < cand.length; i++) {
       for (let bits = cand[i]; bits; bits &= bits - 1) {

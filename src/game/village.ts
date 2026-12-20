@@ -441,6 +441,11 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   // ほかの集落の建物（浄化した場所に作った畑など）にも重ねない。探す範囲に届きうる物だけを先に選ぶ。
   const others = g.buildings.filter((b) => { if (b.sid === s.id || isWall(b.type)) return false; const { hw, hd } = turnedHalf(b.w, b.d, b.rot); return Math.abs(b.x - vx) < land + hw + reachW / 2 + margin && Math.abs(b.y - vy) < land + hd + reachD / 2 + margin; });
   const boxes = footBoxes([...own, ...others]);
+  // 候補ごとに同じ建物を探し直さず、採点に使う物だけを元の順に集める。
+  const towers = tower ? own.filter((b) => b.type === 'watchtower' && onRing(s, b)) : [];
+  const fires = type === 'brazier' ? own.filter((b) => b.type === 'brazier') : [];
+  const houses = among || type === 'graveplot' ? own.filter((b) => b.type === 'house') : [];
+  const grave = type === 'ashstele' ? own.find((b) => b.type === 'graveplot') : undefined;
   // 家々の間の篝火が避ける戸口（x・y）と建物の裏（x・y・回した敷地を囲む枠の半幅・半奥行き）を、候補ごとに計算し直さないよう格子の前に並べておく。
   const doors: number[] = [], backs: number[] = [];
   if (among) for (const b of own) {
@@ -451,7 +456,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   const step = field ? 10 : 6;
   const ch = chapelOf(g, s) ?? null;
   // 柵を立てない数人の村は、篝火を柵の際でなく、夜に皆が籠もって守る聖堂の戸口の両脇に焚く（戸口の前の道は塞がない）。
-  const chapelFire = type === 'brazier' && !among && !enclosing(g, s);
+  const chapelFire = type === 'brazier' && !among && !enclosing(g, s) ? ch : null;
   // 見張り台の足もとは回した敷地と梯子の下（戸口。体の南の縁から DOOR_OUT 外。Game.addBuilding）で見るので、どの向きでも収まる大きさで先に計算しておく。
   const ladder = tower ? Math.max(0, bodyRect({ type, x: 0, y: 0, w: def.w, d: def.d, variant: 0 }).y1 + DOOR_OUT - def.d / 2) : 0;
   const groundW = tower ? Math.hypot(def.w, def.d + ladder * 2) : def.w, groundD = tower ? groundW : def.d;
@@ -481,10 +486,15 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
         score = Math.abs(center - Math.max(out + 40, Math.min(out + 75, FIELD_R - 70)));
         if (score >= bd) continue;
       }
+      // 見張り台は柵までの距離だけで今の一番に届かなければ、向きや重なりを調べる必要がない。
+      const rim = field ? land : rimAt(s, x, y);
+      if (tower) {
+        score = Math.abs(center - (rim - TOWER_INSET)) * 2;
+        if (score >= bd) continue;
+      }
       // 見張り台は輪へ向けて建てるので、柵に向く面の距離で測る（柵の内側にぴったり接する。§36）。
       const reach = tower ? center + TOWER_INSET - 1 : Math.hypot(Math.abs(x - vx) + def.w / 2, Math.abs(y - vy) + def.d / 2);
       // 建物は柵の線の内に（その向きの線まで）。畑と墓地は集落の土地の内に。
-      const rim = field ? land : rimAt(s, x, y);
       if (reach > rim - (tower ? 0 : 16)) continue;
       // 畑と墓地は柵をまたがない（内側に収まるか、外側に出るか）。
       if (field) for (const lv of lvs) {
@@ -504,15 +514,21 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       if (among && behindAny(backs, x, y)) continue;
       if (!tower && blocked(x, y, def.w, def.d)) continue;
       // 種類ごとの好み。
-      if (tower) score = Math.abs(center - (rim - TOWER_INSET)) * 2 + nearestTowerPenalty(g, s, x, y);
-      if (type === 'brazier') score = among ? nearestHouse(own, x, y) + nearestOfType(g, s, 'brazier', x, y) : chapelFire && ch ? Math.min(dist(x, y, ch.doorX - 55, ch.doorY + 30), dist(x, y, ch.doorX + 55, ch.doorY + 30)) + nearestOfType(g, s, 'brazier', x, y) * 0.5 : Math.abs(center - (rim - 42)) + nearestOfType(g, s, 'brazier', x, y);
-      // 墓地は聖堂の裏手（北）に、灰の碑は墓地の脇に（設計書 §19）。
-      // 墓地は聖堂の脇（東か西）に。聖堂の真裏だと屋根に隠れて見えない。
-      if (type === 'graveplot') score = Math.min(dist(x, y, vx + 125, vy - 40), dist(x, y, vx - 125, vy - 40)) + nearestOfType(g, s, 'house', x, y) * 0.3;
-      if (type === 'ashstele') {
-        const gp = g.bOf(s).find((b) => b.type === 'graveplot');
-        score = gp ? dist(x, y, gp.x + gp.w / 2 + 24, gp.y) : dist(x, y, vx + 70, vy - 100);
+      if (tower) score += proximityPenalty(towers, x, y, 280);
+      if (type === 'brazier') {
+        score = among ? nearestHouse(houses, x, y) : chapelFire
+          ? Math.min(dist(x, y, chapelFire.doorX - 55, chapelFire.doorY + 30), dist(x, y, chapelFire.doorX + 55, chapelFire.doorY + 30))
+          : Math.abs(center - (rim - 42));
+        if (score >= bd) continue;
+        score += proximityPenalty(fires, x, y, 140) * (chapelFire ? 0.5 : 1);
       }
+      // 墓地は聖堂の脇（東か西）、灰の碑は墓地の脇に（設計書 §19）。
+      if (type === 'graveplot') {
+        score = Math.min(dist(x, y, vx + 125, vy - 40), dist(x, y, vx - 125, vy - 40));
+        if (score >= bd) continue;
+        score += proximityPenalty(houses, x, y, 140) * 0.3;
+      }
+      if (type === 'ashstele') score = grave ? dist(x, y, grave.x + grave.w / 2 + 24, grave.y) : dist(x, y, vx + 70, vy - 100);
       // 家の並べ方は集落の性格で変える（設計書 §17）。環状・一本道沿い・固まって。
       if (type === 'house' || type === 'storehouse' || type === 'smithy') {
         const lay = KIND_LAYOUT[s.kind];
@@ -658,22 +674,18 @@ function clampCell(v: number, n: number): number {
   return v < 0 ? 0 : v > n - 1 ? n - 1 : v;
 }
 
-function nearestTowerPenalty(g: Game, s: Settlement, x: number, y: number): number {
+/** 距離が radius 未満の建物ごとに、近いほど点を足す。 */
+function proximityPenalty(buildings: Building[], x: number, y: number, radius: number): number {
   let p = 0;
-  for (const b of g.bOf(s)) if (b.type === 'watchtower' && onRing(s, b)) p += Math.max(0, 280 - dist(x, y, b.x, b.y)) * 3;
+  for (const b of buildings) p += Math.max(0, radius - dist(x, y, b.x, b.y)) * 3;
   return p;
-}
-/** いちばん近い家までの遠さ（家がなければ大きな値）。 */
-function nearestHouse(own: Building[], x: number, y: number): number {
-  let d = 1e4;
-  for (const b of own) if (b.type === 'house') d = Math.min(d, dist(x, y, b.x, b.y));
-  return d;
 }
 
-function nearestOfType(g: Game, s: Settlement, t: BuildingType, x: number, y: number): number {
-  let p = 0;
-  for (const b of g.bOf(s)) if (b.type === t) p += Math.max(0, 140 - dist(x, y, b.x, b.y)) * 3;
-  return p;
+/** いちばん近い家までの遠さ（家がなければ大きな値）。 */
+function nearestHouse(houses: Building[], x: number, y: number): number {
+  let d = 1e4;
+  for (const b of houses) d = Math.min(d, dist(x, y, b.x, b.y));
+  return d;
 }
 
 /** 輪の空き区画を探す。first は有無の確認用。実際に立てる時は best で脅威の方角を優先する。
