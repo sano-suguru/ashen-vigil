@@ -685,6 +685,21 @@ describe('地図の部分的な直し', () => {
     sameAsRebuild(g, '崖を片付けた後');
   });
 
+  test('伐採で複数の区画が開いても、境をまたぐ幹を物の番号順に戻す', () => {
+    const g = newGame(), w = g.world;
+    w.props.length = w.sites.length = w.sceneItems.length = 0;
+    w.ground.fill(G_GRASS);
+    // 128 は開けたマスの区画と物の索引の両方の境。番号の若い木を右下に置く。
+    for (const x of [130, 126, 128]) w.props.push({ kind: 'tree', x, y: x, r: 12, amount: 3, variant: 0 });
+    w.rebuildBaseNav();
+    const k = w.cellOf(128, 128);
+    expect(w.propCell[k]).toBe(2);
+    w.props[2].amount = 0;
+    w.clearProp(2);
+    expect(w.propCell[k]).toBe(1);
+    sameAsRebuild(g, '切った木の両側の幹が残る');
+  });
+
   test('区画をまたいで片付けても、円の縁までの物だけを番号順に開ける', () => {
     const w = newGame().world;
     w.props.length = w.sites.length = w.sceneItems.length = 0;

@@ -331,6 +331,16 @@ describe('置き場所探しの足もと', () => {
     }
   });
 
+  test('見張り台を建てるたびに次の候補を離し、取り除くと元と同じ場所を選ぶ', () => {
+    const g = newGame(), s = fencedOf(g);
+    const first = Village.findSpot(g, s, 'watchtower')!;
+    const tower = g.addBuilding(s, 'watchtower', first.x, first.y, Village.towerRot(s, first.x, first.y), true);
+    const next = Village.findSpot(g, s, 'watchtower')!;
+    expect(Math.hypot(next.x - first.x, next.y - first.y)).toBeGreaterThanOrEqual(280);
+    g.removeBuilding(tower);
+    expect(Village.findSpot(g, s, 'watchtower')).toEqual(first);
+  });
+
   /** 輪の斜めに次の見張り台が建つまで、見つけた所に見張り台を建てていく。under：点が (bx, by) に向き r で建つ見張り台の体の下か。 */
   function diagonalTower() {
     const g = newGame();
