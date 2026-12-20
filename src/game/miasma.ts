@@ -1,7 +1,8 @@
 // 穢れと浄化（設計書 §20・§51）。
 //   - 穢れは、その土地にたまった「弔われない死」の量。場所ごとに 0〜100 で持ち、地面の黒い広がりで見える。
-//   - 穢れが 50 以上の場所には穢れの元（墓所と特別な場所はまだ祭壇）が生きる（主と番人が出て、夜に死者が湧く）。
+//   - 穢れが 50 以上の場所には穢れの元が生きる（番人が出て、夜に死者が湧く。主は名のある場所にだけいる）。
 //   - 主を討つと「鎮まりかけ」（湧かないが、拾えず住めない）。主の骸が残り、火に送ると穢れが大きく下がる。
+//     主のいない場所は、番人を退けて穢れの元を火に送ると、主を討って骸を送ったのと同じに鎮まりかける（kindle）。
 //     骸を送り、穢れが 25 未満になれば「浄化された」。
 //   - 鎮まりかけ・浄化された場所が再び 50 に達すると、穢れの元がまた生きる。
 //   - 増える：弔われずに起き上がった死者（1200 以内に +8）・陥落（跡に +60）・穢れの元の生きる場所は夜ごとに +1。
@@ -16,7 +17,7 @@ import { dist } from '../core/math';
 import { RAID_RANGE } from './constants';
 import { inRing } from './settlement';
 import { landR } from './ring';
-import { rewardOf, sitePower, bossOf, smithyTier, lordName } from './expedition';
+import { rewardOf, sitePower, bossOf, smithyTier, lordName, hasLord } from './expedition';
 import * as Funeral from './funeral';
 import { reveal } from './lore';
 import * as Hero from './hero';
@@ -178,7 +179,8 @@ export function lordFell(g: Game, s: Site, at: { x: number; y: number; rot: numb
   const calm = Math.min(m, ALTAR_AT - 1 - RISE_ADD);
   const end = Math.max(0, Math.min(calm, m - BREAK_SUB));
   st.miasma = calm;
-  st.remains = { x: at.x, y: at.y, rot: at.rot, boss: s.special ?? undefined, share: st.miasma - end };
+  const bare = !hasLord(g, s);
+  st.remains = { x: at.x, y: at.y, rot: at.rot, boss: s.special ?? undefined, share: st.miasma - end, ...(bare ? { bare } : {}) };
   g.wild = null; // 野の濃さ（§53）も作り直させる
   g.flowDirty = true;
   g.play('bell_dawn', at.x, at.y);
@@ -186,7 +188,10 @@ export function lordFell(g: Game, s: Site, at: { x: number; y: number; rot: numb
   g.deeds.push({ kind: 'altar', day: g.clock.day, site: s.id, by: by || undefined, byRid, byWatch: watch || undefined, hero: by === null ? Hero.stamp(g) : undefined });
   if (by === null) Hero.mark(g, 'altar');
   const what = `${s.name}の${lordName(g, s)}`;
-  if (by) g.report(nearestLiving(g, s), `${watch ? '見張りの' : '騎士'}${by}が、${what}を${sent ? '討ち、骸を火に送った' : '討った'}。`, 'good', true);
+  if (bare) {
+    if (by) g.report(nearestLiving(g, s), `${watch ? '見張りの' : '騎士'}${by}が、${s.name}の番人を退け、${sourceName(s)}を火に送った。`, 'good', true);
+    else g.addLog(`${s.name}の番人を退けた。この地からは、もう死者は湧かない。`, 'good', true);
+  } else if (by) g.report(nearestLiving(g, s), `${watch ? '見張りの' : '騎士'}${by}が、${what}を${sent ? '討ち、骸を火に送った' : '討った'}。`, 'good', true);
   else g.addLog(`${what}が崩れ落ちた。この地からは、もう死者は湧かない。`, 'good', true);
   g.markYear(2, `${s.name}の${sourceName(s)}が${quell(s).done}`);
 }
@@ -275,17 +280,17 @@ export function sendRemains(g: Game, s: Site, by: string | null, byRid?: number,
   g.flowDirty = true;
   g.deeds.push({ kind: 'pyre', day: g.clock.day, site: s.id, by: by ?? undefined, byRid });
   const near = dist(rm.x, rm.y, g.body.x, g.body.y) < s.r + 400;
-  const what = `${s.name}の${lordName(g, s)}`;
-  if (by) { if (!told) g.report(nearestLiving(g, s), `${by}が、${what}の骸を火に送った。`, 'good'); }
+  const what = rm.bare ? `${s.name}の${sourceName(s)}` : `${s.name}の${lordName(g, s)}の骸`;
+  if (by) { if (!told) g.report(nearestLiving(g, s), `${by}が、${what}を火に送った。`, 'good'); }
   else if (near) {
     g.play('collapse_wood', rm.x, rm.y, 0.6);
-    g.addLog(`${what}の骸は燃え尽き、灰になった。`, 'good', true);
+    g.addLog(rm.bare ? `${what}を焼く火が燃え尽きた。` : `${what}は燃え尽き、灰になった。`, 'good', true);
   }
   Funeral.updateBlight(g);
   if (s.purified) return;
   if (st.miasma < CLEAN_BELOW) { finishPurify(g, s); return; }
   if (!by && near) {
-    g.banner = { text: '骸を火に送った', sub: `${s.name}はまだ鎮まりきっていない（穢れ ${Math.round(st.miasma)}）。骨を弔い、司祭が清めれば鎮まる。`, t: 0 };
+    g.banner = { text: rm.bare ? `${sourceName(s)}を火に送った` : '骸を火に送った', sub: `${s.name}はまだ鎮まりきっていない（穢れ ${Math.round(st.miasma)}）。骨を弔い、司祭が清めれば鎮まる。`, t: 0 };
     g.addLog(`${s.name}の土には、まだ穢れが残っている（穢れ ${Math.round(st.miasma)}）。骨を弔い、司祭が清めれば鎮まる。`, 'info');
   }
 }
@@ -299,6 +304,17 @@ export function lordFellAndSent(g: Game, s: Site, by: string, byRid?: number, wa
   lordFell(g, s, { x: f.x, y: f.y, rot: 0 }, by, byRid, watch, true);
   // 討った行いは名だけを持ち（読む側で肩書きを付ける）、送った行いは火を付けた者と同じく肩書き付きの名で残す。
   sendRemains(g, s, watch ? `見張りの${by}` : `騎士${by}`, byRid, true);
+}
+
+/**
+ * 主のいない場所で、番人を退けて穢れの元を火に送る（主を討って骸を送るのと同じ区切りで鎮まりかけ、火の分だけ穢れが下がる）。
+ * 火は穢れの元の前に積む。by は送った者（NPC の騎士・見張りは肩書きのない名。null は主人公）。
+ */
+export function kindle(g: Game, s: Site, by: string | null, byRid?: number, watch = false): void {
+  if (!sourceUp(g, s)) return;
+  const f = g.world.sourceFront(s);
+  lordFell(g, s, { x: f.x, y: f.y, rot: 0 }, by, byRid, watch, true);
+  lightPyre(g, s, by ? `${watch ? '見張りの' : '騎士'}${by}` : null, byRid);
 }
 
 /** 浄化された（穢れが 25 を切った）。報酬は、近くにいればプレイヤーが受け取り、いなければ祭壇の跡に残る。 */

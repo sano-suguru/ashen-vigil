@@ -11,7 +11,7 @@ import { RING_R, PROWLING as PROWLING_ } from './constants';
 import { chapelOf, settlementAt } from './settlement';
 import { sourceUp } from './miasma';
 import * as Miasma from './miasma';
-import { leashRadius, lordOf, lordName, lordDeathText, lordSiteNear, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, PYRE_LIGHT_TIME, SMITHY_UPGRADE, knightsNeedTier, heroNextIron, KNIGHT_FORGE_SPARE } from './expedition';
+import { leashRadius, lordOf, lordName, hasLord, siteGuards, lordDeathText, lordSiteNear, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, PYRE_LIGHT_TIME, SMITHY_UPGRADE, knightsNeedTier, heroNextIron, KNIGHT_FORGE_SPARE } from './expedition';
 import type { Resident, GearSlot, Gear } from './types';
 import { Rng } from '../core/rng';
 import { RAID_RANGE, DETAIL_FAR } from './constants';
@@ -237,15 +237,16 @@ function resolveAssault(g: Game, n: NpcKnight, s: Settlement, st: import('./type
   // 連れていった見張りは、負ければ 4 人に 1 人、勝っても 20 人に 1 人が戻らない。
   for (const w of escort) {
     practice(g, w, 'fight', 120);
-    if (g.rng.chance(win ? 0.05 : 0.25)) watchFell(g, w, `騎士${n.name}と${st.name}の主に挑み、斃れた`);
+    if (g.rng.chance(win ? 0.05 : 0.25)) watchFell(g, w, `騎士${n.name}と${st.name}の${lordName(g, st)}に挑み、斃れた`);
   }
   const r = residentOf(g, n);
   if (r) practice(g, r, 'fight', 200);
   if (win) {
+    const lordful = hasLord(g, st); // 討って浄めると系統の主の場所は主のいない場所に変わるので、先に見る
     n.hp = Math.max(20, n.hp - g.rng.range(20, 45));
     g.addFx({ kind: 'impact', x: n.x, y: n.y, z: 12, life: 0.3 });
     Miasma.lordFellAndSent(g, st, n.name, n.rid);
-    if (r) g.note(r, `${Miasma.sourceTitle(st)}を${Miasma.quell(st).did}。主の骸は火に送った。${escort.length ? `見張りの${escort.map((w) => w.name).join('と')}が共にいた。` : ''}`);
+    if (r) g.note(r, `${Miasma.sourceTitle(st)}を${Miasma.quell(st).did}。${lordful ? '主の骸' : Miasma.sourceName(st)}は火に送った。${escort.length ? `見張りの${escort.map((w) => w.name).join('と')}が共にいた。` : ''}`);
   } else lostAssault(g, n, s, st);
 }
 
@@ -290,7 +291,7 @@ export function watchAssault(g: Game): void {
     const win = Miasma.assaultWins(g, power, st);
     for (const w of others) {
       practice(g, w, 'fight', 120);
-      if (g.rng.chance(win ? 0.05 : 0.25)) watchFell(g, w, `見張りの${lead.name}と${st.name}の主に挑み、斃れた`);
+      if (g.rng.chance(win ? 0.05 : 0.25)) watchFell(g, w, `見張りの${lead.name}と${st.name}の${lord}に挑み、斃れた`);
     }
     practice(g, lead, 'fight', 200);
     if (win) {
@@ -611,13 +612,13 @@ export function update(g: Game, dt: number): void {
         n.assaultDay = g.clock.day;
         n.patrol = -1;
         // 出立：騎士が一言残し、近くの住民が見送る（設計書 §41）。
-        n.sayText = `${target.name}の主を討ってくる。門を頼む。`;
+        n.sayText = hasLord(g, target) ? `${target.name}の主を討ってくる。門を頼む。` : `${target.name}の${Miasma.sourceName(target)}を火に送ってくる。門を頼む。`;
         n.sayT = 5;
         const by = seerOff(g, s, n);
         if (by) { by.sayText = '武運を。必ず戻ってくれ。'; by.sayT = 4.5; }
         // 主人公が近くにいれば、ついて行ける（§26 J）。
         if (dist(n.x, n.y, g.body.x, g.body.y) < 400 && !g.body.dead) {
-          g.toasts.push(`騎士${n.name}が${target.name}の主に挑みに出る。後を追えば、共に戦える。`);
+          g.toasts.push(`騎士${n.name}が${target.name}の${lordName(g, target)}に挑みに出る。後を追えば、共に戦える。`);
         }
       }
     }
@@ -706,9 +707,18 @@ function duel(g: Game, n: NpcKnight, _s: Settlement, dt: number): boolean {
     return true;
   }
   if (!send) {
-    // 主がまだ起きていない：穢れの元へ近づいて起こす。
+    // 主がまだ起きていない：穢れの元へ近づいて起こす。主のいない場所では、番人がいなくなれば穢れの元の前に木を積んで火を付ける
+    // （番人は近づけば斬り合う。斬り合いは duel より先に扱われる）。
     const f = g.world.sourceFront(st);
-    walk(g, n, f.x, f.y + 6, dt, 10);
+    if (walk(g, n, f.x, f.y + 6, dt, 10) && !hasLord(g, st) && !siteGuards(g, st).length) {
+      n.facing = Math.atan2(f.y - n.y, f.x - n.x);
+      n.pyreT = (n.pyreT ?? 0) + dt;
+      if (n.pyreT >= PYRE_LIGHT_TIME) {
+        n.duel = undefined;
+        n.pyreT = 0;
+        Miasma.kindle(g, st, n.name, n.rid);
+      }
+    }
     return true;
   }
   // 主を討った：骸のそばで木を積み、火を付ける。

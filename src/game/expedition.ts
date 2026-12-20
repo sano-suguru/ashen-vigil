@@ -623,6 +623,14 @@ export function startPyre(g: Game, s: Site): void {
   g.body.channel = { kind: 'pyre', id: s.id, t: 0, total: PYRE_LIGHT_TIME };
 }
 
+/** 主のいない場所で、穢れの元の前に木を積んで火を付けはじめる（積みはじめた時に番人を退けたとして鎮まりかける）。 */
+export function startKindle(g: Game, s: Site): void {
+  if (kindleBlocker(g, s)) return;
+  const f = g.world.sourceFront(s);
+  Miasma.lordFell(g, s, { x: f.x, y: f.y, rot: 0 }, null);
+  startPyre(g, s);
+}
+
 /** 特別な場所・歴史の場所の報酬（設計書 §17）。浄化の表示に出す一言を返す。 */
 export function rewardOf(g: Game, s: Site): string | null {
   if (!s.special) return null;
@@ -851,6 +859,26 @@ export function tollerHome(g: Game): Site | undefined {
 export function tollerSite(g: Game): Site | undefined {
   return unpurified(g, tollerHome(g));
 }
+/**
+ * 主のいる場所：特別な場所・歴史の場所と、落ち方ごとの系統が生まれた町の跡（どれも世界に一つ。設計書 §51）。
+ * ほかの場所に主はいない。番人を退け、穢れの元を火に送って鎮める（kindleBlocker）。
+ */
+export function hasLord(g: Game, s: Site): boolean {
+  return !!bossOf(s) || s === famishedSite(g) || s === plagueSite(g) || s === riderSite(g) || s === wardenSite(g) || s === tollerSite(g);
+}
+
+/** 主のいない場所の番人（倒れていない者。穢れの樹は数えない）。 */
+export function siteGuards(g: Game, s: Site): Undead[] {
+  return g.undead.filter((u) => u.leash === s.id && u.kind !== 'tree' && u.kind !== 'sourcelord' && u.deadT <= 0 && u.burnT <= 0);
+}
+
+/** 主のいない場所で、穢れの元を火に送れない訳（送れれば null）。 */
+export function kindleBlocker(g: Game, s: Site): string | null {
+  if (hasLord(g, s) || !Miasma.sourceUp(g, s)) return '火に送る穢れの元はない';
+  if (siteGuards(g, s).length) return '番人がまだいる';
+  return null;
+}
+
 /** 鐘の台の場所（穢れの元の脇の場面の物。なければ穢れの元の前）。鐘を背負う骸はここから起き上がる。 */
 export function tollerFrame(g: Game, s: Site): { x: number; y: number } {
   const it = g.world.sceneItems.find((o) => o.thing === 'bellframe' && o.site === s.id && !o.cleared); // 集落に覆われて片付いた台は使わない
@@ -911,6 +939,7 @@ export function lordName(g: Game, s: Site): string {
     const t = g.world.history.towns.find((o) => o.id === s.town);
     return t ? `${townLabel(t)}に積まれた者たち` : '積まれた者たち';
   }
+  if (!hasLord(g, s)) return '番人'; // 主のいない場所で挑む相手
   if (!s.special) return Miasma.hasSource(s) ? '穢れの主' : '祭壇の主';
   return g.world.loreOf(s)?.boss ?? bossOf(s)?.name ?? '祭壇の主';
 }
@@ -1101,7 +1130,7 @@ function updateSites(g: Game): void {
     // 飢えの獣は、起きる前から穢れの元の前で骸を食らっていて、遠くから見える（気づける印。設計書 §51）。
     const seen = famished && dist(k.x, k.y, s.sourceX, s.sourceY) < FAMISHED.see;
     const wake = (!k.dead && nearSource(k.x, k.y)) || !!duels?.some((n) => n.duel === s.id && nearSource(n.x, n.y)) || seen;
-    if (wake && st.lordDownDay !== day && !lordOf(g, s.id)) {
+    if (wake && st.lordDownDay !== day && !lordOf(g, s.id) && hasLord(g, s)) {
       const boss = bossOf(s);
       const pw = sitePower(g, s) * (boss?.dmg ?? 1);
       const f = g.world.sourceFront(s);

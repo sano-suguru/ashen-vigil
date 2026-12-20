@@ -8,7 +8,7 @@ import * as Npc from '../../src/game/npc';
 import * as Funeral from '../../src/game/funeral';
 import { BLIGHT_REACH, SAFE_OUT } from '../../src/world/world';
 import { raidSites } from '../../src/game/undead';
-import { lordName } from '../../src/game/expedition';
+import { hasLord } from '../../src/game/expedition';
 import { newGame, reload, run, teleport, toDay, toDawn, slayLord, fencedOf, knightOf, clearFallen } from '../helpers/game';
 
 /** 生きている集落から 400 より離れた、祭壇のある廃村（自分の集落に近い順）。 */
@@ -155,7 +155,7 @@ describe('誰が浄化するか', () => {
     const g = newGame();
     const home = g.home;
     const site = g.world.sites
-      .filter((o) => M.sourceUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
+      .filter((o) => M.sourceUp(g, o) && !hasLord(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
       .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
     expect(site, '自分の集落の近くに場所がない').toBeDefined();
     slayLord(g, site);
@@ -180,7 +180,7 @@ describe('誰が浄化するか', () => {
     clearFallen(g);
     const home = g.home;
     const site = g.world.sites
-      .filter((o) => M.sourceUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
+      .filter((o) => M.sourceUp(g, o) && !hasLord(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
       .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
     const f = g.world.sourceFront(site);
     M.lordFell(g, site, { x: f.x, y: f.y, rot: 0 }, null);
@@ -207,11 +207,11 @@ describe('誰が浄化するか', () => {
     expect(g.deeds.find((d) => d.kind === 'pyre')!.by).toMatch(/^司祭/);
   });
 
-  test('数字で決まった騎士の勝ちは、討って骸を送ったことを、できごとに一行で出す', () => {
+  test('数字で決まった騎士の勝ちは、主のいない場所では番人を退けて穢れの元を火に送ったことを、できごとに一行で出す', () => {
     const g = newGame();
     const home = g.home;
     const near = g.world.sites
-      .filter((o) => M.sourceUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
+      .filter((o) => M.sourceUp(g, o) && !hasLord(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
       .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
     expect(near).toBeDefined();
     // 集落が近くて詳しく動いている時（できごとの欄に出る時）で見る。
@@ -219,7 +219,7 @@ describe('誰が浄化するか', () => {
     g.log.length = 0;
     M.lordFellAndSent(g, near, 'アラン');
     const lines = g.log.filter((e) => e.text.includes('アラン'));
-    expect(lines.map((e) => e.text)).toEqual([`騎士アランが、${near.name}の${lordName(g, near)}を討ち、骸を火に送った。`]);
+    expect(lines.map((e) => e.text)).toEqual([`騎士アランが、${near.name}の番人を退け、${M.sourceName(near)}を火に送った。`]);
     expect(g.deeds.find((d) => d.kind === 'pyre')!.by).toBe('騎士アラン');
   });
 
@@ -227,7 +227,7 @@ describe('誰が浄化するか', () => {
     const g = newGame();
     const home = g.home;
     const near = g.world.sites
-      .filter((o) => M.sourceUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
+      .filter((o) => M.sourceUp(g, o) && !hasLord(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
       .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
     const f = g.world.sourceFront(near);
     M.lordFell(g, near, { x: f.x, y: f.y, rot: 0 }, null);
@@ -243,7 +243,7 @@ describe('誰が浄化するか', () => {
     const g = newGame();
     const home = g.home;
     const near = g.world.sites
-      .filter((o) => M.sourceUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
+      .filter((o) => M.sourceUp(g, o) && !hasLord(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
       .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
     const f = g.world.sourceFront(near);
     M.lordFell(g, near, { x: f.x, y: f.y, rot: 0 }, null);
@@ -265,7 +265,7 @@ describe('誰が浄化するか', () => {
     const g = newGame();
     const home = g.home;
     const near = g.world.sites
-      .filter((o) => M.sourceUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
+      .filter((o) => M.sourceUp(g, o) && !hasLord(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
       .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
     const f = g.world.sourceFront(near);
     M.lordFell(g, near, { x: f.x, y: f.y, rot: 0 }, null);
@@ -282,7 +282,7 @@ describe('誰が浄化するか', () => {
     const g = newGame();
     const home = g.home;
     const near = g.world.sites
-      .filter((o) => M.sourceUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
+      .filter((o) => M.sourceUp(g, o) && !hasLord(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
       .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
     const f = g.world.sourceFront(near);
     M.lordFell(g, near, { x: f.x, y: f.y, rot: 0 }, null);
@@ -296,7 +296,7 @@ describe('誰が浄化するか', () => {
     const g = newGame();
     const home = g.home;
     const site = g.world.sites
-      .filter((o) => M.sourceUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
+      .filter((o) => M.sourceUp(g, o) && !hasLord(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
       .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
     slayLord(g, site);
     g.siteState[site.id].miasma = 45;

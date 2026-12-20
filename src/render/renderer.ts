@@ -4513,7 +4513,7 @@ export class Renderer {
       this.drawModel('lordpyre', 0, rm.x, rm.y, a, char, 1, 1, msc);
       if (vFar >= 0) this.drawModel('lordpyre', vFar, rm.x, rm.y, a, char, 1, 1, msc);
     } });
-    list.push({ key: keyOf(rm.x, rm.y), draw: () => {
+    if (!rm.bare) list.push({ key: keyOf(rm.x, rm.y), draw: () => { // 主のいない場所の火には骸がない
       if (!lifted) this.shadow(rm.x, rm.y + 1, 9 * sc, 0.22);
       // 飢えの獣の骸は、獣の倒れた姿（設計書 §51）。
       const rs = viewStep(worldStep(rm.rot), cam.angle);

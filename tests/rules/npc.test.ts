@@ -602,13 +602,16 @@ describe('騎士が、集落を出ていく人に付き添う（§26 I）', () =
   });
 });
 
+/** 主のいる場所（主は名のある場所にだけいる。特別な場所の主で見る）。 */
+const lordSite = (g: Game) => g.world.sites.find((o) => Miasma.sourceUp(g, o) && o.kind === 'special' && o.special !== 'bridge')!;
+
 describe('主人公が NPC の騎士の挑戦に加わる（§26 J）', () => {
   test('主人公がそばにいれば、着いた所で本当に斬り合い、主が起きる', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);
     const { s, n } = village(g);
-    const st = g.world.sites.find((o) => Miasma.sourceUp(g, o))!;
+    const st = lordSite(g);
     // 祭壇の前に騎士と主人公を置き、挑ませる。
     g.siteState[st.id].guardDay = g.clock.day;
     const f = g.world.sourceFront(st); // 穢れの元は大きいので、その前の立てる所から測る
@@ -625,12 +628,34 @@ describe('主人公が NPC の騎士の挑戦に加わる（§26 J）', () => {
     expect(Ex.lordOf(g, st.id)).toBeDefined();
   });
 
+  test('主のいない場所では、番人がいなくなると、騎士が穢れの元の前に木を積んで火に送る（§51）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { n } = village(g);
+    const st = g.world.sites.find((o) => Miasma.sourceUp(g, o) && !Ex.hasLord(g, o))!;
+    g.siteState[st.id].guardDay = g.clock.day;
+    const f = g.world.sourceFront(st);
+    g.body.x = f.x + 30; g.body.y = f.y + 110;
+    run(g, 1.5);
+    g.undead = g.undead.filter((u) => u.leash !== st.id);
+    n.x = f.x; n.y = f.y;
+    n.assault = st.id;
+    const lit = run(g, 12, { until: () => g.siteState[st.id].remains?.pyre != null });
+    expect(lit).toBe(true);
+    expect(Ex.lordOf(g, st.id)).toBeUndefined();
+    expect(g.siteState[st.id].remains?.bare).toBe(true);
+    expect(Miasma.calming(g, st)).toBe(true);
+    run(g, Miasma.PYRE_TIME + 1);
+    expect(g.deeds.some((d) => d.kind === 'pyre' && d.site === st.id && d.by === `騎士${n.name}`)).toBe(true);
+  });
+
   test('斬り合いで主を討った騎士は、その骸のそばへ行き、木を積んで火に送る（§51）', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);
     const { n } = village(g);
-    const st = g.world.sites.find((o) => Miasma.sourceUp(g, o))!;
+    const st = lordSite(g);
     g.siteState[st.id].guardDay = g.clock.day;
     const f = g.world.sourceFront(st);
     g.body.x = f.x + 30; g.body.y = f.y + 110;
@@ -656,7 +681,7 @@ describe('主人公が NPC の騎士の挑戦に加わる（§26 J）', () => {
     noRaids(g);
     toDay(g);
     const { n } = village(g);
-    const st = g.world.sites.find((o) => Miasma.sourceUp(g, o))!;
+    const st = lordSite(g);
     g.siteState[st.id].guardDay = g.clock.day;
     const f = g.world.sourceFront(st);
     g.body.x = f.x + 30; g.body.y = f.y + 110;
@@ -679,7 +704,7 @@ describe('主人公が NPC の騎士の挑戦に加わる（§26 J）', () => {
     noRaids(g);
     toDay(g);
     const { n } = village(g);
-    const st = g.world.sites.find((o) => Miasma.sourceUp(g, o))!;
+    const st = lordSite(g);
     g.siteState[st.id].guardDay = g.clock.day;
     const f = g.world.sourceFront(st);
     g.body.x = f.x + 30; g.body.y = f.y + 110;
@@ -703,7 +728,7 @@ describe('主人公が NPC の騎士の挑戦に加わる（§26 J）', () => {
     noRaids(g);
     toDay(g);
     const { n } = village(g);
-    const st = g.world.sites.find((o) => Miasma.sourceUp(g, o))!;
+    const st = lordSite(g);
     g.siteState[st.id].guardDay = g.clock.day;
     const f = g.world.sourceFront(st);
     g.body.x = f.x + 30; g.body.y = f.y + 110;

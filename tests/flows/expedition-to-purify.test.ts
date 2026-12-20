@@ -1,4 +1,4 @@
-// 通しの流れ：遠征 → 落として拾う → 持ち帰る → 鍛冶場で剣を打つ → 祭壇の主を討つ → 浄化（設計書 §5・§20）。
+// 通しの流れ：遠征 → 落として拾う → 持ち帰る → 鍛冶場で剣を打つ → 番人を退けて穢れの元を火に送る → 浄化（設計書 §5・§20・§51）。
 // 一つ一つの決まりは rules/ で確かめる。ここでは、それらが一続きに繋がっているかだけを見る。
 import { expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
@@ -7,7 +7,7 @@ import * as Residents from '../../src/game/residents';
 import { findSpot } from '../../src/game/village';
 import type { Site } from '../../src/game/types';
 import type { Game } from '../../src/game/game';
-import { newGame, run, teleport, toDay, guard, fighter, walk, guardsOf, finishCleanse, sourceApproach } from '../helpers/game';
+import { newGame, run, teleport, toDay, guard, fighter, guardsOf, finishCleanse, sourceApproach } from '../helpers/game';
 
 const STEP = 1 / 30;
 
@@ -39,7 +39,7 @@ test('遠征から浄化まで、一続きに進められる', () => {
   const g = newGame();
   // ほかの集落の騎士や見張りが祭壇に挑みに行けない廃村（夜のうちに先に砕かれないように。§26 J）。そのうち自分の集落にいちばん近い物。
   const ruin = g.world.sites
-    .filter((s) => s.kind === 'ruin' && g.settlements.every((o) => o === g.home || Math.hypot(o.x - s.x, o.y - s.y) >= Miasma.REACH_R))
+    .filter((s) => s.kind === 'ruin' && !Ex.hasLord(g, s) && g.settlements.every((o) => o === g.home || Math.hypot(o.x - s.x, o.y - s.y) >= Miasma.REACH_R))
     .sort((a, b) => Math.hypot(a.x - g.home.x, a.y - g.home.y) - Math.hypot(b.x - g.home.x, b.y - g.home.y))[0];
   const defend = (input?: () => ReturnType<ReturnType<typeof fighter>>) => ({ step: STEP, input: () => { guard(g); return input ? input() : null; } });
 
@@ -93,22 +93,18 @@ test('遠征から浄化まで、一続きに進められる', () => {
   Ex.orderForge(g, g.home, 'sword', 1);
   expect(run(g, 900, { ...defend(), until: () => g.body.gear.sword === 1 })).toBe(true);
 
-  // 剣を手に祭壇の主を討ち、骸を火に送って、浄化まで仕上げる。
+  // 剣を手に番人を退け、穢れの元を火に送って、浄化まで仕上げる（主のいない場所。§51）。
   while (g.night) run(g, 5, defend());
   toDay(g);
   const near = sourceApproach(g, ruin, Ex.LORD_WAKE + 10);
   teleport(g, near.x, near.y);
-  run(g, 3, { step: STEP, input: () => walk(g, near.dx, near.dy, { x: ruin.sourceX, y: ruin.sourceY }), until: () => !!Ex.lordOf(g, ruin.id) });
-  const lord = Ex.lordOf(g, ruin.id)!;
-  expect(lord).toBeDefined();
-  const hit = fighter(g, () => (lord.deadT <= 0 ? lord : null), STEP);
-  expect(run(g, 240, { ...defend(hit), until: () => !Ex.lordOf(g, ruin.id) })).toBe(true);
-  run(g, 60, { ...defend(fighter(g, undefined, STEP)), until: () => !g.undead.some((u) => u.leash === ruin.id && u.deadT <= 0 && u.burnT <= 0) });
   run(g, 1, defend());
+  expect(run(g, 120, { ...defend(fighter(g, undefined, STEP)), until: () => !Ex.siteGuards(g, ruin).length })).toBe(true);
+  expect(Ex.lordOf(g, ruin.id)).toBeUndefined();
+  const f = g.world.sourceFront(ruin);
+  teleport(g, f.x, f.y + 12);
+  Ex.startKindle(g, ruin);
   expect(Miasma.sourceUp(g, ruin)).toBe(false);
-  const rm = g.siteState[ruin.id].remains!;
-  teleport(g, rm.x, rm.y + 12);
-  Ex.startPyre(g, ruin);
   run(g, Ex.PYRE_LIGHT_TIME + Miasma.PYRE_TIME + 2, defend());
   expect(g.siteState[ruin.id].remains ?? null).toBeNull();
   expect(g.siteState[ruin.id].scorch).toHaveLength(1);

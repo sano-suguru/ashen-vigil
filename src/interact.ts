@@ -6,7 +6,7 @@ import { townLabel } from './world/history';
 import type { UI, DialogOption } from './ui/ui';
 import { BUILD_DEFS, costText, isStanding, isLine, bodyDist, isRemnant, isHall, isStore, nameOf, descOf } from './game/buildings';
 import { boardPlans } from './game/village';
-import { GEAR, SLOT_NAMES, canLightPyre, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startPyre, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, deliverText, takeFood, load, carryText, carryMax, carryBlock, dropText, startHerb, lordName, forgeIron, gearName, cacheShown, openCache, startClear } from './game/expedition';
+import { GEAR, SLOT_NAMES, canLightPyre, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startPyre, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, deliverText, takeFood, load, carryText, carryMax, carryBlock, dropText, startHerb, lordName, hasLord, kindleBlocker, startKindle, forgeIron, gearName, cacheShown, openCache, startClear } from './game/expedition';
 import { clearYields } from './game/fallen';
 import { SPECIALS } from './world/specials';
 import { reveal } from './game/lore';
@@ -285,7 +285,7 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
   if (t.kind === 'carcass') return { x: t.x, y: t.y, z: 12, text: 'F：獲物を捌く' + block() };
   if (t.kind === 'gather') return { x: t.x, y: t.y, z: 24, text: (t.rock ? 'F：石を割る' : 'F：木を伐る') + block() };
   if (t.kind === 'place') return { x: t.x, y: t.y, z: 40, text: `F：${t.s.name}を調べる` };
-  if (t.kind === 'lordbody') return { x: t.x, y: t.y, z: 18, text: `F：${lordName(g, t.s)}の骸を火に送る` };
+  if (t.kind === 'lordbody') return { x: t.x, y: t.y, z: 18, text: g.siteState[t.s.id].remains?.bare ? `F：${Miasma.sourceName(t.s)}を火に送る` : `F：${lordName(g, t.s)}の骸を火に送る` };
   if (t.kind === 'altar') {
     // 目印が穢れの元の場所は、目印の名（「処刑場の丘」）で調べる（言い伝えも同じウィンドウで読むので）。崩れた大橋は、案内を目印の上に出す。
     const mk = markSource(t.s);
@@ -488,9 +488,15 @@ function inspectAltar(g: Game, ui: UI, s: Site): void {
   const body = [s.source ? `${s.name}の${s.source.name}。${sourceTell(s.source)}病んだ光が脈打っている。` : s.kind === 'graveyard' ? `${s.name}の${an}。納めきれなくなった骨が戸口からあふれ、黒い染みが石を伝っている。` : markSource(s) ? `${s.name}の${an}。黒い染みが伝い、夜の闇にも沈まずに浮かんでいる。` : `${s.name}の奥に据えられた、穢れた祭壇。黒い染みが石を伝い、刻まれた輪が病んだ光を放っている。`];
   if (markSource(s)) placeLore(g, s, body);
   const opts: DialogOption[] = [];
-  if (lordOf(g, s.id)) body.push(`${lordN}が立ちはだかっている。主を討てば、この地は鎮まる。`);
+  const lordful = hasLord(g, s);
+  if (!lordful) body.push(`番人を退け、${an}を火に送れば、この地は鎮まる。`);
+  else if (lordOf(g, s.id)) body.push(`${lordN}が立ちはだかっている。主を討てば、この地は鎮まる。`);
   else body.push(`近づけば、${lordN}が起き上がるだろう。`);
-  body.push(`（この地の穢れ ${Math.round(Miasma.miasma(g, s))}。主を討ち、その骸を火に送るまでに ${Miasma.BREAK_SUB} 以上減り、${Miasma.CLEAN_BELOW} を切れば鎮まる。）`);
+  body.push(`（この地の穢れ ${Math.round(Miasma.miasma(g, s))}。${lordful ? '主を討ち、その骸' : `${an}`}を火に送るまでに ${Miasma.BREAK_SUB} 以上減り、${Miasma.CLEAN_BELOW} を切れば鎮まる。）`);
+  if (!lordful) {
+    const why = kindleBlocker(g, s);
+    opts.push({ label: `${an}を火に送る`, disabled: !!why, note: why ? `　― ${why}` : '（木を積んで火を付ける）', action: () => { startKindle(g, s); close(ui, g); } });
+  }
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
   ui.dialog(markSource(s) ? s.name : s.source ? an : '穢れた祭壇', body, opts);
 }
@@ -504,11 +510,12 @@ function inspectAltarRuin(g: Game, ui: UI, s: Site): void {
   const body = [s.purified ? `${was}${s.name}は鎮まっている。` : `${was}だが、土にはまだ穢れが残っている。`];
   if (markSource(s)) placeLore(g, s, body);
   const rm = st.remains;
-  if (rm) body.push(rm.pyre != null ? `${lordName(g, s)}の骸が燃えている。` : `${lordName(g, s)}の骸が、まだ倒れたままだ。火に送るまで、この地は鎮まりきらない。`);
+  if (rm?.bare) body.push(rm.pyre != null ? `${Miasma.sourceName(s)}の前に積んだ火が燃えている。` : `${Miasma.sourceName(s)}の前に積んだ木に、まだ火が付いていない。火に送るまで、この地は鎮まりきらない。`);
+  else if (rm) body.push(rm.pyre != null ? `${lordName(g, s)}の骸が燃えている。` : `${lordName(g, s)}の骸が、まだ倒れたままだ。火に送るまで、この地は鎮まりきらない。`);
   body.push(`（この地の穢れ ${m}。${s.purified ? `${Miasma.ALTAR_AT} に戻れば、${Miasma.hasSource(s) ? 'また穢れる' : 'また祭壇ができる'}。` : `${Miasma.CLEAN_BELOW} を切れば鎮まる。骨を弔えば一つ ${Miasma.BONE_SUB}、司祭が清めれば ${Miasma.CLEANSE_SUB} 減る。`}）`);
   if (bones) body.push(`弔われていない骨が、まだ ${bones} つ残っている。担いで集落の墓地へ運べば弔える。`);
   const last = g.deeds.slice().reverse().find((d) => d.kind === 'altar' && d.site === s.id);
-  if (last?.by) body.push(`主を討って${Miasma.sourceName(s)}を${Miasma.quell(s).did}のは、${last.byWatch ? '見張りの' : '騎士'}${last.by}だったという。`);
+  if (last?.by) body.push(`${Miasma.sourceName(s)}を${Miasma.quell(s).did}のは、${last.byWatch ? '見張りの' : '騎士'}${last.by}だったという。`);
   const opts: DialogOption[] = [];
   const cw = Work.cleanseBlocker(g, s);
   if (cw !== '清める穢れはない') opts.push({ label: 'この地を清める', disabled: !!cw, note: cw ? `　― ${cw}` : `（穢れ -${Miasma.CLEANSE_SUB}・しばらく手が離せない）`, action: () => { const w = Work.startCleanse(g, s); if (w) ui.toast(w); close(ui, g); } });
