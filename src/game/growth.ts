@@ -78,24 +78,36 @@ function regrowVariant(g: Game, was: number): number {
 
 /** 数字で進める集落は、採った木材の分だけ、集落に近い育ちきった木から切る。 */
 function fellAbstract(g: Game): void {
+  const props = g.world.props;
+  const nearest: number[] = [], distances: number[] = [];
   for (const s of g.settlements) {
     if (s.fallen || g.detailed.has(s.id) || (s.woodCut ?? 0) < WOOD_PER_TREE) continue;
-    let n = Math.min(FELL_PER_DAY, Math.floor((s.woodCut ?? 0) / WOOD_PER_TREE));
+    const n = Math.min(FELL_PER_DAY, Math.floor((s.woodCut ?? 0) / WOOD_PER_TREE));
     s.woodCut = (s.woodCut ?? 0) - n * WOOD_PER_TREE;
     // 溜めすぎない（切れる木がない間に採った分を、後でまとめて切らない）。
     s.woodCut = Math.min(s.woodCut, WOOD_PER_TREE);
-    while (n-- > 0) {
-      // 近くの物だけを見る（世界じゅうの物をなめない）。同じ遠さなら番号の若い木。
-      let best = -1, bd = FELL_R;
-      const props = g.world.props;
-      g.world.eachPropNear(s.x - FELL_R, s.y - FELL_R, s.x + FELL_R, s.y + FELL_R, (i) => {
-        const p = props[i];
-        if (p.kind !== 'tree' || p.amount <= 0 || p.hidden) return;
-        if (Math.abs(p.x - s.x) > FELL_R || Math.abs(p.y - s.y) > FELL_R) return;
-        const d = dist(p.x, p.y, s.x, s.y);
-        if (d < bd || (d === bd && i < best)) { bd = d; best = i; }
-      });
-      if (best < 0) break;
+    // 集落ごとに近くの物を一度だけ調べ、今日切る本数まで、近い順（同じ遠さなら番号順）に残す。
+    // 先の集落が切った木は、次の集落を調べる時には切り株になっている。
+    let count = 0;
+    g.world.eachPropNear(s.x - FELL_R, s.y - FELL_R, s.x + FELL_R, s.y + FELL_R, (i) => {
+      const p = props[i];
+      if (p.kind !== 'tree' || p.amount <= 0 || p.hidden) return;
+      if (Math.abs(p.x - s.x) > FELL_R || Math.abs(p.y - s.y) > FELL_R) return;
+      const d = dist(p.x, p.y, s.x, s.y);
+      if (d >= FELL_R) return;
+      let j = count;
+      while (j > 0 && (d < distances[j - 1] || (d === distances[j - 1] && i < nearest[j - 1]))) j--;
+      if (j >= n) return;
+      if (count < n) count++;
+      for (let k = count - 1; k > j; k--) {
+        distances[k] = distances[k - 1];
+        nearest[k] = nearest[k - 1];
+      }
+      distances[j] = d;
+      nearest[j] = i;
+    });
+    for (let j = 0; j < count; j++) {
+      const best = nearest[j];
       const p = props[best];
       p.amount = 0;
       p.kind = 'stump';

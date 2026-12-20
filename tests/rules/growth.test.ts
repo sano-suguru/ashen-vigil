@@ -1,5 +1,5 @@
 // 世界に時の流れが見える物（§33 の 32）：切り株から生えて育つ木・数字で進める集落の木切り・空き家・季節の木と雪。
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import * as Growth from '../../src/game/growth';
 import * as Undead from '../../src/game/undead';
 import * as Flow from '../../src/game/flow';
@@ -295,6 +295,28 @@ describe('数字で進める集落も、採った木材の分だけ木を切る'
     expect(g.world.props[before[2]].kind).toBe('tree');
     // 切れる分を溜めすぎない。
     expect(s.woodCut).toBeLessThanOrEqual(Growth.WOOD_PER_TREE);
+  });
+
+  test('同じ遠さなら見つけた順によらず番号の若い木から切り、範囲の端の木は残す', () => {
+    const g = newGame(), w = g.world;
+    const s = g.settlements.find((o) => !o.fallen && !g.detailed.has(o.id))!;
+    for (const t of g.settlements) t.woodCut = 0;
+    s.x = 4096; s.y = 3072;
+    for (const p of w.props) if (p.kind === 'tree') p.hidden = true;
+    const first = w.props.length;
+    // 下の区画の木を先に登録する。区画を上から調べると、番号の大きい木が先に見つかる。
+    for (const [dx, dy] of [[0, 256], [256, 0], [0, -256], [0, RING_R + 320]]) {
+      w.props.push({ kind: 'tree', x: s.x + dx, y: s.y + dy, r: 5, variant: 0, amount: 3 });
+    }
+    const cut = vi.spyOn(w, 'clearProp');
+    s.woodCut = Growth.WOOD_PER_TREE * 2;
+    Growth.onDawn(g);
+    expect(cut.mock.calls).toEqual([[first], [first + 1]]);
+    s.woodCut = Growth.WOOD_PER_TREE * 2;
+    Growth.onDawn(g);
+    expect(cut.mock.calls).toEqual([[first], [first + 1], [first + 2]]);
+    expect(w.props[first + 3].kind).toBe('tree');
+    cut.mockRestore();
   });
 
   test('住民が切っている最中の木を数字で進める集落が切り株にしたら、住民は切るのをやめる（切り株から木材を得ない）', () => {
