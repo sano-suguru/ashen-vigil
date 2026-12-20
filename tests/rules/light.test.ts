@@ -39,6 +39,27 @@ test('届かない灯りを省いても、範囲の端と重なる所の明る�
   }
 });
 
+test('灯りを探す順と壁の遮りは、建物の追加・破損・撤去と昔の景色への切り替えに従う', () => {
+  const g = newGame(), { x, y } = g.body;
+  jumpToDusk(g);
+  const a = g.addBuilding(g.home, 'brazier', x, y, 0, true);
+  const b = g.addBuilding(g.home, 'brazier', x + 10, y, 0, true);
+  const wall = g.addBuilding(g.home, 'wallstub', x + 5, y, Math.PI / 2, true);
+  const fires = () => fresh(g).filter((l) => l.fire && !l.person && l.y === y && (l.x === x || l.x === x + 10)).map((l) => l.x);
+  const shaded = () => behindWall(g, x, y, x + 10, y);
+  expect(fires()).toEqual([x, x + 10]);
+  expect(shaded()).toBe(true);
+  wall.broken = a.broken = true;
+  expect(fires()).toEqual([x + 10]);
+  expect(shaded()).toBe(false);
+  const current = g.swapBuildings([{ ...a, broken: false }]);
+  expect(fires()).toEqual([x]);
+  g.swapBuildings(current);
+  expect(fires()).toEqual([x + 10]);
+  g.removeBuilding(b);
+  expect(fires()).toEqual([]);
+});
+
 describe('死者は光の源にならない', () => {
   test('夜の死霊は灯りを出さない（ユーザーと決めた：光らせない方が自然だった）', () => {
     const g = newGame();
