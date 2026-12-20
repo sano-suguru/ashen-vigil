@@ -79,6 +79,31 @@ describe('経路探索', () => {
     expect(stats.nodes).toBe(24);
   });
 
+  test('上限に達した道をもう一度探しても予算を同じだけ使い、上限や通れる所が変われば道が見つかる', () => {
+    const w = newGame().world, W = GRID_W;
+    w.baseNav.fill(N_FREE);
+    w.baseVersion++;
+    w.nav.fill(N_FREE);
+    w.navOwner.fill(-1);
+    // 長い壁を挟んで向かい合う。真ん中の一枚だけは、建物への立ち入りを許せば通れる。
+    const mid = 300 * W + 300;
+    for (let y = -160; y <= 160; y++) w.nav[mid + y * W] = N_BUILDING;
+    w.navOwner[mid] = 7;
+    const a = cellCenter(mid - 1), b = cellCenter(mid + 1);
+    const stats = { nodes: 0 };
+    const route = (limit = 10000, owner = -1) => findPath(w, a.x, a.y, b.x, b.y, owner, limit, stats);
+    expect(route()).toBeNull();
+    expect(stats.nodes).toBe(10001);
+    stats.nodes = 0;
+    expect(route()).toBeNull();
+    expect(stats.nodes).toBe(10001);
+    expect(route(400000)).not.toBeNull();
+    expect(route(10000, 7)).toEqual([mid, mid + 1]);
+    w.nav[mid] = N_FREE;
+    w.navVersion++;
+    expect(route()).toEqual([mid, mid + 1]);
+  });
+
   test('地図の両端は行をまたいでつながらず、四隅から斜めに進む時も角を切らない', () => {
     const w = newGame().world, W = GRID_W, H = GRID_H;
     w.baseNav.fill(N_FREE);
