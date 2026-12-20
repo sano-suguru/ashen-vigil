@@ -1029,18 +1029,27 @@ function updateSites(g: Game): void {
     // 一騎打ちの騎士は下で別に調べるので、ここで遠い場所を除かない。
     let closest = Infinity;
     if (!duels) {
-      for (const kn of knights) closest = Math.min(closest, Math.max(Math.abs(kn.x - s.x), Math.abs(kn.y - s.y)));
-      if (closest > s.r + far + Math.abs(s.sourceX - s.x) + Math.abs(s.sourceY - s.y)) continue;
+      const x = s.x, y = s.y;
+      for (let i = 0; i < knights.length; i++) {
+        const kn = knights[i];
+        closest = Math.min(closest, Math.max(Math.abs(kn.x - x), Math.abs(kn.y - y)));
+      }
+      if (closest > s.r + far + Math.abs(s.sourceX - x) + Math.abs(s.sourceY - y)) continue;
     }
+    visit(s, closest);
+  }
+
+  // 主の判定で使う関数が場所を参照する。遠い場所にまで毎フレームその参照を残す領域を作らずに済むよう、ここで分ける。
+  function visit(s: Site, closest: number): void {
     const cause = s.kind === 'ruin' ? s.source?.cause : undefined;
     const rider = cause === 'fire' && riderSite(g) === s;
     const warden = cause === 'horde' && wardenSite(g) === s;
     const bell = cause === 'abandoned' && tollerSite(g) === s;
     if (!duels) {
       const reach = rider ? s.r + RIDER.hear : warden ? s.r + WARDEN.see : bell ? s.r + TOLLER.hear : s.r + 110 + LORD_WAKE + Math.hypot(s.sourceX - s.x, s.sourceY - s.y);
-      if (closest >= reach) continue;
+      if (closest >= reach) return;
     }
-    if (!sourceUp(g, s)) continue;
+    if (!sourceUp(g, s)) return;
     const st = g.siteState[s.id];
     let dSite = 1e9;
     for (const kn of knights) dSite = Math.min(dSite, dist(kn.x, kn.y, s.x, s.y));
@@ -1111,7 +1120,7 @@ function updateSites(g: Game): void {
           }
         }
       }
-      continue;
+      return;
     }
     // 守りを率いた者は、近づく者がいると、穢れの元の前に列を組んだ骸骨兵と長が現れ、遠くから見える（気づける印。設計書 §51）。起きるのは寄った時。
     if (warden) {
@@ -1120,7 +1129,7 @@ function updateSites(g: Game): void {
       const comers = [...(!k.dead && see(k.x, k.y) ? [k] : []), ...(duels ?? []).filter((n) => n.duel === s.id && see(n.x, n.y))];
       const from = comers.sort((a, b) => dist(a.x, a.y, s.x, s.y) - dist(b.x, b.y, s.x, s.y))[0];
       if (from && st.lordDownDay !== day && !lordOf(g, s.id)) spawnWarden(g, s, from);
-      continue;
+      return;
     }
     // 火を放った騎手は、近づく者がいると焼けた町の通りを巡りはじめ、蹄の音が聞こえる（気づける印。設計書 §51）。起きるのは騎手が見つけた時。
     if (rider) {
@@ -1140,7 +1149,7 @@ function updateSites(g: Game): void {
           lord.patrol = path.length ? at % path.length : 0;
         }
       }
-      continue;
+      return;
     }
     // 飢えの獣は、起きる前から穢れの元の前で骸を食らっていて、遠くから見える（気づける印。設計書 §51）。
     const seen = famished && dist(k.x, k.y, s.sourceX, s.sourceY) < FAMISHED.see;
