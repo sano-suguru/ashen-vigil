@@ -61,6 +61,21 @@ describe('柵の輪', () => {
     expect(inRing(s, s.x + RING_RADII[0] + 10, s.y)).toBe(false);
   });
 
+  test('同じ区画に柵と石壁が重なっても一つと数え、最後の石壁が建ち上がると石の輪になる', () => {
+    const g = newGame(), s = g.home;
+    clearFallen(g);
+    buildRing(g, s);
+    const first = Village.plan(g, s, 'stonewall')!;
+    for (let b = Village.plan(g, s, 'stonewall'); b; b = Village.plan(g, s, 'stonewall')) b.progress = 1;
+    expect(Village.ringComplete(g, s)).toBe(true);
+    expect(Village.ringComplete(g, s, true)).toBe(false);
+    const fence = walls(g, s, 0).find((b) => b.ring === first.ring && b !== first)!;
+    g.removeBuilding(fence);
+    expect(Village.ringComplete(g, s)).toBe(false);
+    first.progress = 1;
+    expect(Village.ringComplete(g, s, true)).toBe(true);
+  });
+
   test('輪が閉じていて手狭なら、門の外に区画を囲い足し、閉じたら内に入った古い柵だけを取り払って資材の半分が戻る（設計書 §55）', () => {
     const g = newGame();
     clearFallen(g); // 町の壁の残りは柵の線の一部になる（fallen.test.ts）
