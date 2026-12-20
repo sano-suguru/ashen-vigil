@@ -296,6 +296,24 @@ describe('高い所から（§36）', () => {
     expect(Watch.perchAt(g, s, tower.doorX, tower.doorY)?.bid).toBe(tower.id);
   });
 
+  test('同じ登り口では先に建てた見張り台を選び、建て増し・破損・完成・撤去をすぐに反映する', () => {
+    const g = newGame();
+    const s = village(g);
+    const first = g.bOf(s).find((b) => b.type === 'watchtower')!;
+    const climb = () => Watch.perchAt(g, s, first.doorX, first.doorY)?.bid;
+    expect(climb()).toBe(first.id);
+    // 選ぶ順を確かめるため、同じ場所にもう一つ置く。
+    const second = g.addBuilding(s, 'watchtower', first.x, first.y, first.rot, false);
+    first.broken = true;
+    expect(climb()).toBeUndefined();
+    second.progress = 1;
+    expect(climb()).toBe(second.id);
+    first.broken = false;
+    expect(climb()).toBe(first.id);
+    g.removeBuilding(first);
+    expect(climb()).toBe(second.id);
+  });
+
   test('梯子は台の方を向いて縦に登り、石段は進む方を向いて歩いて上がる（描く姿）', () => {
     const g = newGame();
     const s = village(g);

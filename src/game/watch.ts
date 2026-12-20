@@ -5,7 +5,7 @@ import type { Game } from './game';
 import type { Building, Resident, Settlement, Undead } from './types';
 import { dist as dist_, angleDiff } from '../core/math';
 import { Rng } from '../core/rng';
-import { isStanding as isStanding_, isWall, isGate, nameOf } from './buildings';
+import { groupBuildings as groupBuildings_, isStanding as isStanding_, isWall, isGate, nameOf } from './buildings';
 import { ringSegs, ringTier, wallLv, onRing as onRing_, rimPoint, rimR, reachR, rimAt as rimAt_, insideRim as insideRim_ } from './ring';
 /** 屍者ごとに毎フレーム呼ぶのでローカル変数にコピーする（AGENTS.md）。 */
 const rimAt = rimAt_, insideRim = insideRim_;
@@ -25,6 +25,7 @@ export { onTop };
 const isGate_ = isGate;
 // 主人公の F の表示（登れる所を探す）が毎フレーム呼ぶ物も、ローカル変数にコピーする（AGENTS.md）。
 const CELL = CELL_, GRID_W = GRID_W_, N_FREE = N_FREE_, BUILDING_SCALE_ = BUILDING_SCALE;
+const groupBuildings = groupBuildings_;
 const mayStandNear = mayStandNear_, dist = dist_, isStanding = isStanding_, onRing = onRing_, openCell = openCell_, cellCenter = cellCenter_;
 const hits = hits_, W_FOOT = W_FOOT_, residentLevel = residentLevel_, bodyLevel = bodyLevel_, H_PERCH = H_PERCH_;
 
@@ -138,7 +139,7 @@ export function stepAt(g: Game, s: Settlement, at: { x: number; y: number }): bo
 
 /** 立っている踏み台（夜番・主人公が上がる所）。前の柵が破れた・塞がれた台は、上がっても使えない（perchStanding）ので数えない。 */
 function steps(g: Game, s: Settlement): Building[] {
-  return g.bOf(s).filter((b) => b.type === 'fencestep' && isStanding(b) && fenceUp(g, b));
+  return groupBuildings(g.bOf(s)).steps.filter((b) => isStanding(b) && fenceUp(g, b));
 }
 
 /** 踏み台の前の柵が立っていて、塞がれていないか。 */
@@ -266,7 +267,7 @@ function towerSpot(g: Game, b: Building): { x: number; y: number } {
 
 /** 今の輪に接した、立っている見張り台（夜番が上がる所）。 */
 function towers(g: Game, s: Settlement): Building[] {
-  return g.bOf(s).filter((b) => b.type === 'watchtower' && isStanding(b) && onRing(s, b));
+  return groupBuildings(g.bOf(s)).towers.filter((b) => isStanding(b) && onRing(s, b));
 }
 
 /** (x, y) にいちばん近い石段の下（石壁の輪で、近くに石段があれば）。 */
@@ -322,9 +323,11 @@ function stairPerch(g: Game, b: Building): Perch {
  */
 export function perchAt(g: Game, s: Settlement, x: number, y: number): Perch | null {
   const S = BUILDING_SCALE_, range = 8;
-  for (const b of towers(g, s)) {
+  const list = groupBuildings(g.bOf(s));
+  for (const b of list.towers) {
     // 近くの立てるマスへ寄せても届かない登り口では、足元が囲まれていないか調べずに済む。
     if (!mayStandNear(g.world, b.doorX, b.doorY, x, y, range)) continue;
+    if (!isStanding(b) || !onRing(s, b)) continue;
     const p = towerSpot(g, b);
     if (dist(p.x, p.y, x, y) >= range) continue;
     // 梯子は戸口の側の縁。立つ所は台の真ん中より少し柵寄り（胸壁越しに外を見る）。
@@ -338,7 +341,7 @@ export function perchAt(g: Game, s: Settlement, x: number, y: number): Perch | n
       ladder: { lo: on(7 * S + 2.5, 0), hi: on(6 * S + 3, z) },
     };
   }
-  for (const b of g.bOf(s)) {
+  for (const b of list.walls) {
     if (!hasStair(b) || !isStanding(b)) continue;
     const st = stairOf(b);
     if (!mayStandNear(g.world, st.foot.x, st.foot.y, x, y, range)) continue;
@@ -346,8 +349,9 @@ export function perchAt(g: Game, s: Settlement, x: number, y: number): Perch | n
     if (dist(f.x, f.y, x, y) < range) return stairPerch(g, b);
   }
   // 踏み台：踏み段から上がり、柵の側に立つ（柵から胸より上が出る）。
-  for (const b of steps(g, s)) {
+  for (const b of list.steps) {
     if (!mayStandNear(g.world, b.doorX, b.doorY, x, y, range)) continue;
+    if (!isStanding(b) || !fenceUp(g, b)) continue;
     const f = stepFoot(g, b);
     if (dist(f.x, f.y, x, y) >= range) continue;
     const z = STEP_Z * S, nx = -Math.sin(b.rot), ny = Math.cos(b.rot);
