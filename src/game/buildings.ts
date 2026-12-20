@@ -221,6 +221,40 @@ export function isWall(t: BuildingType): boolean {
   return t === 'palisade' || t === 'palisade_gate' || t === 'stonewall' || t === 'stonewall_gate';
 }
 
+// 大工と見張りが何度も調べる建物を種類で分け、集落の一覧と同じ順に保つ。
+// 建物の種類は建てた後は変わらず、Game.bOf の配列は追加・撤去や読み込み、昔の景色への切り替えで替わる。
+// 進み具合や破損、柵の段などはその都度見る。
+export interface BuildingGroups {
+  walls: Building[];
+  others: Building[];
+  towers: Building[];
+  steps: Building[];
+  houses: Building[];
+  hasHedge: boolean;
+  cart?: Building;
+  smithy?: Building;
+}
+const groups = new WeakMap<Building[], BuildingGroups>();
+export function groupBuildings(own: Building[]): BuildingGroups {
+  const had = groups.get(own);
+  if (had) return had;
+  const list: BuildingGroups = { walls: [], others: [], towers: [], steps: [], houses: [], hasHedge: false };
+  for (const b of own) {
+    if (isWall(b.type) || b.type === 'wallstub') list.walls.push(b);
+    else list.others.push(b);
+    switch (b.type) {
+      case 'watchtower': list.towers.push(b); break;
+      case 'fencestep': list.steps.push(b); break;
+      case 'house': list.houses.push(b); break;
+      case 'hedge': list.hasHedge = true; break;
+      case 'handcart': list.cart ??= b; break;
+      case 'smithy': list.smithy ??= b; break;
+    }
+  }
+  groups.set(own, list);
+  return list;
+}
+
 /** 歩行グリッドで線分として塞ぐ建物か（柵・石壁・門と、家ごとの垣。設計書 §55）。垣は村の囲いではないので isWall に入れない。 */
 export function isLine(t: BuildingType): boolean {
   return isWall(t) || t === 'hedge' || t === 'wallstub';

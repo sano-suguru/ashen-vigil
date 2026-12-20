@@ -754,7 +754,10 @@ export class World {
   cellBlocks(k: number, mode: RiverMode = this.riverMode): boolean {
     const g = this.ground[k];
     if (g === G_WATER && this.water.shoal[k] > Math.min(SHOAL_WALK, shoalWalk(mode))) return mode === 'flood';
-    if (g === G_WATER && mode === 'icing' && -this.water.edge[k] < this.iceDepth(k)) return false;
+    if (g === G_WATER && mode === 'icing') {
+      const depth = -this.water.edge[k];
+      if (depth < this.iceBeyond(k, depth)) return false;
+    }
     return this.waterBlocks(g, mode);
   }
 
@@ -764,24 +767,34 @@ export class World {
    * 二つの水が出会う所（支流の口・並んで流れる川の寄った所・湖の口）は凍らない（片方の岸の氷が、もう片方の流れを塞いで渡れてしまわないように）。
    */
   iceDepth(k: number): number {
-    const nr = this.water.near[k];
+    return this.iceBeyond(k, 0);
+  }
+
+  /** 氷が水際から depth を越えていれば、その深さを返す。届き得ないマスは周りの水との合流を調べない。 */
+  private iceBeyond(k: number, depth: number): number {
+    const near = this.water.near, nr = near[k];
     if (nr === 0x7fffffff) return 0;
-    const id = nr < 0 ? nr : nr >> 16, near = this.water.near, gr = this.ground;
+    const id = nr < 0 ? nr : nr >> 16;
+    let limit = LAKE_ICE;
+    if (nr >= 0) {
+      const w = this.rivers[id]?.pts[nr & 0xffff]?.w ?? 0;
+      limit = Math.max(0, Math.min(w * 0.5, w - ICE_OPEN));
+    }
+    if (limit <= depth || limit === 0) return 0;
+    const gr = this.ground;
     for (let r = 1; r <= ICE_MEET; r++)
-      for (const d of NEIGHBORS8) {
-        const j = k + d * r;
+      for (let i = 0; i < NEIGHBORS8.length; i++) {
+        const j = k + NEIGHBORS8[i] * r;
         if (j < 0 || j >= near.length || gr[j] !== G_WATER) continue;
         const o = near[j];
         if (o !== 0x7fffffff && (o < 0 ? o : o >> 16) !== id) return 0;
       }
-    if (nr < 0) return LAKE_ICE;
-    const w = this.rivers[nr >> 16]?.pts[nr & 0xffff]?.w ?? 0;
-    return Math.max(0, Math.min(w * 0.5, w - ICE_OPEN));
+    return limit;
   }
 
   /** (x, y) の水が、凍り始めの岸の縁の氷か（凍り始めの間だけ。e は水際からの距離で、水の中は負）。 */
   onIce(x: number, y: number, e = this.water.at(x, y)): boolean {
-    return this.riverMode === 'icing' && e < 0 && -e < this.iceDepth(this.cellOf(x, y));
+    return this.riverMode === 'icing' && e < 0 && -e < this.iceBeyond(this.cellOf(x, y), -e);
   }
 
   /**

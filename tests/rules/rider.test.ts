@@ -39,6 +39,19 @@ describe('火を放った騎手', () => {
     expect(Ex.lordName(g, s)).toMatch(/に火を放った騎手$/);
   });
 
+  test('蹄の音が届く境を越えた時だけ騎手が現れる', () => {
+    const g = newGame();
+    toDay(g);
+    const s = Ex.riderSite(g)!;
+    g.body.x = s.x;
+    g.body.y = s.y + s.r + RIDER.hear + 0.01;
+    Ex.update(g);
+    expect(Ex.lordOf(g, s.id)).toBeFalsy();
+    g.body.y -= 0.02;
+    Ex.update(g);
+    expect(Ex.lordOf(g, s.id)?.form).toBe('rider');
+  });
+
   test('近づくと、起きる前から町の通りを巡っていて、蹄の音が聞こえる。番人は出さない', () => {
     const g = newGame();
     const { s, u } = approach(g);

@@ -225,6 +225,26 @@ describe('季節の川（§48）', () => {
     expect(ice).toBeGreaterThan(20);
   });
 
+  test('凍り始めの通行と足元の判定は、描画用の氷の深さと一致する', () => {
+    const w = newGame().world;
+    w.setRiverMode('icing');
+    const water = G_WATER, width = GRID_W, cell = CELL;
+    let frozen = 0, open = 0;
+    for (let k = 0; k < w.ground.length; k++) {
+      if (w.ground[k] !== water) continue;
+      const depth = w.iceDepth(k);
+      const blocked = w.cellBlocks(k, 'normal') && -w.water.edge[k] >= depth;
+      if (w.cellBlocks(k) !== blocked) throw new Error(`マス ${k} の通行が氷の深さと異なる`);
+      if (depth === 0) { open++; continue; }
+      frozen++;
+      // 同じマスでも足元は水際からの距離で決まる。氷の端ちょうどは水。
+      const x = (k % width + 0.5) * cell, y = (Math.floor(k / width) + 0.5) * cell;
+      if (w.onIce(x, y, -depth) || !w.onIce(x, y, -depth / 2)) throw new Error(`マス ${k} の氷の端が異なる`);
+    }
+    expect(frozen).toBeGreaterThan(0);
+    expect(open).toBeGreaterThan(0);
+  });
+
   test('冬の初めの岸の氷でも、夏の渇水でも、浅瀬と橋のほかに渡れる所は増えない', () => {
     for (const seed of [12345, 7]) {
       const w = newGame(seed).world;

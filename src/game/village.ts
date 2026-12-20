@@ -3,7 +3,7 @@ import type { Game } from './game';
 import * as Watch from './watch';
 import * as Hedge from './hedge';
 import type { Building, BuildingType, Resource } from './types';
-import { BUILD_DEFS, lotOf, isWall as isWall_, isLine as isLine_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_, DOOR_OUT as DOOR_OUT_, bodyRect, isRemnant, isHall, nameOf, chapelTier, SHRINE, WOOD_CHAPEL, STONE_CHAPEL, CHAPEL_UPGRADE } from './buildings';
+import { type BuildingGroups, groupBuildings as groupBuildings_, BUILD_DEFS, lotOf, isWall as isWall_, isLine as isLine_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_, DOOR_OUT as DOOR_OUT_, bodyRect, isRemnant, isHall, nameOf, chapelTier, SHRINE, WOOD_CHAPEL, STONE_CHAPEL, CHAPEL_UPGRADE } from './buildings';
 import { clearAll } from './fallen';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, GUARD_FROM, CHAPEL_FROM, ANNEX_OVER, FENCE_WORK as FENCE_WORK_ } from './constants';
@@ -27,6 +27,7 @@ import type { Stock, Site, Settlement } from './types';
 // Vitest は import した値を使うたびにモジュールオブジェクトのプロパティ参照に変換し、ループの中で何倍も遅くなるので、
 // 何も import しないファイル（constants・math・rng）の値と関数はローカル変数にコピーして使う（tools/README.md「負荷に気をつける」）。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, FIELD_R = FIELD_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, dist = dist_, segDist = segDist_, angleDiff = angleDiff_;
+const groupBuildings = groupBuildings_;
 const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, turnedHalf = turnedHalf_, isWall = isWall_, isLine = isLine_, isGate = isGate_, wallLv = wallLv_, TOWER_INSET = TOWER_INSET_, DOOR_OUT = DOOR_OUT_, rimAt = rimAt_;
 const stairWall = Watch.stairWall;
 
@@ -166,40 +167,8 @@ export interface Tier {
  * それより少ない村は囲わず、夜は聖堂に籠もる（設計書 §55）。
  */
 export function enclosing(g: Game, s: Settlement): boolean {
-  if (forPlanning(g.bOf(s)).walls.some((b) => isWall(b.type) && !b.winter && b.progress > 0)) return true;
+  if (groupBuildings(g.bOf(s)).walls.some((b) => isWall(b.type) && !b.winter && b.progress > 0)) return true;
   return g.rOf(s).filter((r) => r.age >= 15).length >= GUARD_FROM;
-}
-
-// 大工が何度も調べる建物を種類で分け、集落の一覧と同じ順に保つ。
-// 建物の種類は建てた後は変わらず、Game.bOf の配列は追加・撤去や読み込み、昔の景色への切り替えで替わる。
-// 進み具合や破損、柵の段などはその都度見る。
-interface PlanBuildings {
-  walls: Building[];
-  others: Building[];
-  steps: Building[];
-  houses: Building[];
-  hasHedge: boolean;
-  cart?: Building;
-  smithy?: Building;
-}
-const planBuildings = new WeakMap<Building[], PlanBuildings>();
-function forPlanning(own: Building[]): PlanBuildings {
-  const had = planBuildings.get(own);
-  if (had) return had;
-  const list: PlanBuildings = { walls: [], others: [], steps: [], houses: [], hasHedge: false };
-  for (const b of own) {
-    if (isWall(b.type) || b.type === 'wallstub') list.walls.push(b);
-    else list.others.push(b);
-    switch (b.type) {
-      case 'fencestep': list.steps.push(b); break;
-      case 'house': list.houses.push(b); break;
-      case 'hedge': list.hasHedge = true; break;
-      case 'handcart': list.cart ??= b; break;
-      case 'smithy': list.smithy ??= b; break;
-    }
-  }
-  planBuildings.set(own, list);
-  return list;
 }
 
 /** 柵の輪が閉じているか（lv は輪の段。既定はいまの輪）。 */
@@ -210,7 +179,7 @@ export function ringComplete(g: Game, s: Settlement, stone = false, lv = ringLv(
   for (const i of s.openSegs?.[lv] ?? []) if (!done[i]) { done[i] = 1; left--; }
   if (left === 0) return true;
   const at = wallIndex(s, lv);
-  for (const b of forPlanning(g.bOf(s)).walls) {
+  for (const b of groupBuildings(g.bOf(s)).walls) {
     const i = at(b);
     if (i == null || i >= n || done[i] || b.progress < 1) continue;
     if (stone && !stoneLine(b.type)) continue;
@@ -376,7 +345,7 @@ const STEP_CAP = [1, 2, 3];
  * 踏み台を据えうる柵：叩かれた・破られた、今の輪の丸太の柵（門でない・立っている・まだ踏み台のない物）を、多く叩かれた順に。
  * 内側が塞がった柵（planStep が置けない）は飛ばして次の柵に据えるので、一つに絞らず並べて返す。
  */
-function stepFences(s: Settlement, buildings: PlanBuildings): Building[] {
+function stepFences(s: Settlement, buildings: BuildingGroups): Building[] {
   const list: Building[] = [];
   for (const b of buildings.walls) {
     // 付け柵（凍った水の上。春に取り払う）には据えない。
@@ -415,7 +384,7 @@ function fireCount(own: Building[]): number {
  * 前の柵が無くなった踏み台を片づける（輪を広げた・石壁に建て直した時。石壁には石段がある）。資材の半分が蓄えに戻る。
  */
 export function tidySteps(g: Game, s: Settlement): void {
-  for (const b of forPlanning(g.bOf(s)).steps) {
+  for (const b of groupBuildings(g.bOf(s)).steps) {
     if (b.fence != null && g.building(b.fence)?.type === 'palisade') continue;
     if (b.progress >= 1 || b.supplied) s.stock.wood += Math.floor((BUILD_DEFS.fencestep.cost.wood ?? 0) / 2); // 払い済みの建てかけも
     g.removeBuilding(b);
@@ -710,7 +679,7 @@ function nextRingIndex(g: Game, st: Settlement, stone: boolean, pick: 'first' | 
   const filled = new Uint8Array(n);
   for (const i of st.openSegs?.[lv] ?? []) filled[i] = 1;
   const at = wallIndex(st, lv);
-  for (const b of forPlanning(g.bOf(st)).walls) {
+  for (const b of groupBuildings(g.bOf(st)).walls) {
     const i = at(b);
     if (i == null || i >= n) continue;
     if (!stone || stoneLine(b.type)) filled[i] = 1;
@@ -740,7 +709,7 @@ function nextRingIndex(g: Game, st: Settlement, stone: boolean, pick: 'first' | 
 
 /** 鍛冶場（あれば）。 */
 function smithyOf(g: Game, s: Settlement): Building | undefined {
-  return forPlanning(g.bOf(s)).smithy;
+  return groupBuildings(g.bOf(s)).smithy;
 }
 
 /** 建てる時の費用。鍛冶場がすでにあれば増築の費用、聖堂は建て替えの費用。 */
@@ -924,7 +893,7 @@ export function findHouseSpot(g: Game, s: Settlement): { x: number; y: number; v
 export function housingCapacity(g: Game, s: Settlement): number {
   let cap = 0;
   const beds = BUILD_DEFS.house.capacity!;
-  for (const b of forPlanning(g.bOf(s)).houses) if (b.progress >= 1) cap += beds;
+  for (const b of groupBuildings(g.bOf(s)).houses) if (b.progress >= 1) cap += beds;
   return cap;
 }
 
@@ -1010,7 +979,7 @@ export function tidyIceFences(g: Game, s: Settlement): void {
   if (m === 'icing') return;
   const thaw = m !== 'frozen';
   let gone = 0;
-  for (const b of forPlanning(g.bOf(s)).walls) {
+  for (const b of groupBuildings(g.bOf(s)).walls) {
     if (!b.winter || (!thaw && b.progress >= 1)) continue;
     const wood = BUILD_DEFS[b.type].cost.wood ?? 0;
     if (b.progress >= 1) s.stock.wood += Math.floor(wood / 2);
@@ -1198,7 +1167,7 @@ export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]
   const houses = housingCapacity(g, s);
   let farms = 0, towers = 0, braziers = 0, housefires = 0, plots = 0, graves = 0;
   let evicted = false, store = false;
-  const buildings = forPlanning(own);
+  const buildings = groupBuildings(own);
   for (const b of buildings.others) {
     switch (b.type) {
       case 'farm': if (b.evict) evicted = true; else farms++; break;
@@ -1388,7 +1357,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   if (s.holy) return null;
   tidyIceFences(g, s);
   growRing(g, s);
-  const list = forPlanning(g.bOf(s));
+  const list = groupBuildings(g.bOf(s));
   if (list.steps.length) tidySteps(g, s);
   if (list.hasHedge) Hedge.tidyHedges(g, s);
   if (list.cart) tidyCart(g, s, list.cart);

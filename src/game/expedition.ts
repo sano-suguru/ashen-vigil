@@ -1023,20 +1023,30 @@ function updateSites(g: Game): void {
   // 主人公と共に祭壇の主に挑んでいる騎士（場所ごとに騎士の一覧をなめ直さない）。
   let duels: { x: number; y: number; duel: number }[] | null = null;
   for (const n of g.npcs) if (n.duel != null && !n.dead) (duels ??= []).push({ x: n.x, y: n.y, duel: n.duel });
-  const fs = famishedSite(g), ps = plagueSite(g), rs = riderSite(g), ws = wardenSite(g), bs = tollerSite(g);
+  const far = Math.max(110 + LORD_WAKE, RIDER.hear, WARDEN.see, TOLLER.hear);
   for (const s of g.world.sites) {
-    // 番人が起きる所（s.r + 110）と主が起きる所（祭壇から LORD_WAKE）のどちらにも、縦か横に届かない騎士は数えない。
-    // 騎手の町は、蹄の音が届く所から騎手が巡りはじめる。
-    const reach = s === rs ? s.r + RIDER.hear : s === ws ? s.r + WARDEN.see : s === bs ? s.r + TOLLER.hear : s.r + 110 + LORD_WAKE + Math.hypot(s.sourceX - s.x, s.sourceY - s.y);
-    let near = false;
-    for (const kn of knights) if (Math.abs(kn.x - s.x) < reach && Math.abs(kn.y - s.y) < reach) { near = true; break; }
-    if (!near && !duels) continue;
+    // 騎士が届き得る所だけ、どの主がいるかを調べる。祭壇のずれは縦と横を足せば直線距離を覆える。
+    // 一騎打ちの騎士は下で別に調べるので、ここで遠い場所を除かない。
+    let closest = Infinity;
+    if (!duels) {
+      for (const kn of knights) closest = Math.min(closest, Math.max(Math.abs(kn.x - s.x), Math.abs(kn.y - s.y)));
+      if (closest > s.r + far + Math.abs(s.sourceX - s.x) + Math.abs(s.sourceY - s.y)) continue;
+    }
+    const cause = s.kind === 'ruin' ? s.source?.cause : undefined;
+    const rider = cause === 'fire' && riderSite(g) === s;
+    const warden = cause === 'horde' && wardenSite(g) === s;
+    const bell = cause === 'abandoned' && tollerSite(g) === s;
+    if (!duels) {
+      const reach = rider ? s.r + RIDER.hear : warden ? s.r + WARDEN.see : bell ? s.r + TOLLER.hear : s.r + 110 + LORD_WAKE + Math.hypot(s.sourceX - s.x, s.sourceY - s.y);
+      if (closest >= reach) continue;
+    }
     if (!sourceUp(g, s)) continue;
     const st = g.siteState[s.id];
     let dSite = 1e9;
     for (const kn of knights) dSite = Math.min(dSite, dist(kn.x, kn.y, s.x, s.y));
     // 番人：近づいた日に一度だけ出る。前の日の番人は土に還る。飢えの獣は一騎打ちなので番人を出さない（設計書 §51）。
-    const famished = fs === s, plague = ps === s, rider = rs === s, warden = ws === s, bell = bs === s;
+    const famished = cause === 'famine' && famishedSite(g) === s;
+    const plague = cause === 'plague' && plagueSite(g) === s;
     if (dSite < s.r + 110 && st.guardDay !== day && !famished && !plague && !rider && !warden && !bell) { // 疫病の塊は自分で膨れ屍を生むので、番人を出さない
       st.guardDay = day;
       for (const u of g.undead) if (u.leash === s.id && u.kind !== 'sourcelord' && u.kind !== 'tree' && u.deadT <= 0) u.deadT = 2.4;
