@@ -114,6 +114,31 @@ describe('経路探索', () => {
     expect(stats.nodes).toBe(1);
   });
 
+  test('探索した範囲の外だけ変われば上限まで同じだけ探し、端の隣の壁が開けば通る', () => {
+    const w = newGame().world, W = GRID_W;
+    w.baseNav.fill(N_FREE);
+    w.baseVersion++;
+    w.nav.fill(N_FREE);
+    w.navOwner.fill(-1);
+    // 地図の上端から下端まで続く壁。左側から探すと、壁は候補に入らないが通行を調べている。
+    const gap = 300;
+    for (let k = gap; k < w.nav.length; k += W) w.nav[k] = N_BUILDING;
+    const a = cellCenter(gap - 1), b = cellCenter(gap + 1);
+    const stats = { nodes: 0 };
+    const route = () => findPath(w, a.x, a.y, b.x, b.y, -1, 10000, stats);
+    expect(route()).toBeNull();
+    expect(stats.nodes).toBe(10001);
+    w.nav[w.nav.length - 1] = N_BUILDING;
+    w.navVersion++;
+    stats.nodes = 0;
+    expect(route()).toBeNull();
+    expect(stats.nodes).toBe(10001);
+    w.nav[gap] = N_FREE;
+    w.navVersion++;
+    expect(route()).toEqual([gap, gap + 1]);
+    expect(stats.nodes).toBe(2);
+  });
+
   test('地図の両端は行をまたいでつながらず、四隅から斜めに進む時も角を切らない', () => {
     const w = newGame().world, W = GRID_W, H = GRID_H;
     w.baseNav.fill(N_FREE);

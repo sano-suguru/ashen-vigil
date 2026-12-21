@@ -589,11 +589,46 @@ function expand(buf: SearchBuf, world: World, start: number, goal: number, allow
 
 // 遠い仕事場に向かう住民が、同じ道を何度も上限まで探すことがある。
 // 上限に達した探索だけを世界ごとに少数覚える。経路そのものや分割して進める旅の途中の値は持たない。
+interface PathArea { start: number; width: number; cells: Uint8Array }
 const limitedPaths = new WeakMap<World, {
-  nav: number;
-  base: number;
-  entries: { start: number; goal: number; limit: number; nodes: number }[];
-}>();
+  start: number; goal: number; limit: number; nodes: number;
+  nav: number; base: number; area: PathArea | null;
+}[]>();
+
+/** 上限に達した時だけ、候補に入れたマスを始点の行から上下にたどる。
+ * 候補は隣のマスからしか増えないので、印のない行を越えてはいない。
+ * 通れずに候補に入らなかった隣のマスと、斜めの両脇の分も1マス広げて写す。 */
+function copyArea(nav: Uint8Array, from: number): PathArea | null {
+  const { stamp, cur } = mainBuf;
+  const row = Math.floor(from / GRID_W);
+  let x0 = GRID_W, x1 = 0, y0 = row, y1 = row;
+  for (const step of [-1, 1]) {
+    for (let y = step < 0 ? row : row + 1; y >= 0 && y < GRID_H; y += step) {
+      const line = stamp.subarray(y * GRID_W, (y + 1) * GRID_W);
+      const first = line.indexOf(cur);
+      if (first < 0) break;
+      x0 = Math.min(x0, first);
+      x1 = Math.max(x1, line.lastIndexOf(cur));
+      if (step < 0) y0 = y; else y1 = y;
+    }
+  }
+  x0 = Math.max(0, x0 - 1); x1 = Math.min(GRID_W - 1, x1 + 1);
+  y0 = Math.max(0, y0 - 1); y1 = Math.min(GRID_H - 1, y1 + 1);
+  const width = x1 - x0 + 1, size = width * (y1 - y0 + 1);
+  // 16件で最大1MiB。広すぎる場合は歩行格子が変わるまでだけ使う。
+  if (size > 65536) return null;
+  const start = y0 * GRID_W + x0, cells = new Uint8Array(size);
+  for (let k = start, i = 0; i < size; k += GRID_W, i += width) cells.set(nav.subarray(k, k + width), i);
+  return { start, width, cells };
+}
+
+function unchanged(nav: Uint8Array, area: PathArea): boolean {
+  const { start, width, cells } = area;
+  let i = 0;
+  for (let k = start; i < cells.length; k += GRID_W)
+    for (let x = 0; x < width; x++) if (cells[i++] !== nav[k + x]) return false;
+  return true;
+}
 
 /**
  * A*。始点から終点までのグリッド番号の列を返す（始点を含まない）。
@@ -616,11 +651,19 @@ export function findPath(world: World, sx: number, sy: number, tx: number, ty: n
   // 使い回しても、そのフレームでほかの住民が道を探せる量が変わらないよう、同じ探索数を返す。
   const remember = allowOwner === -1 && maxNodes >= 10000;
   let recent = remember ? limitedPaths.get(world) : undefined;
-  // 集落が落ちて祭壇が加わると、歩行格子を作り直す前に地形側だけが変わる。
-  if (recent && (recent.nav !== world.navVersion || recent.base !== world.baseVersion)) recent = undefined;
   if (recent) {
-    for (const e of recent.entries) {
+    for (let i = 0; i < recent.length; i++) {
+      const e = recent[i];
       if (e.start !== start || e.goal !== goal || e.limit !== maxNodes) continue;
+      // 遠くで格子が変わっても、前に読んだ範囲が同じなら上限まで同じ順に探す。
+      if (e.nav !== world.navVersion || e.base !== world.baseVersion) {
+        if (!e.area || !unchanged(world.nav, e.area)) {
+          recent.splice(i, 1);
+          break;
+        }
+        e.nav = world.navVersion;
+        e.base = world.baseVersion;
+      }
       if (stats) stats.nodes = e.nodes;
       return null;
     }
@@ -629,11 +672,12 @@ export function findPath(world: World, sx: number, sy: number, tx: number, ty: n
   const r = expand(mainBuf, world, start, goal, allowOwner, maxNodes, 0, Infinity);
   if (remember && r.nodes > maxNodes) {
     if (!recent) {
-      recent = { nav: world.navVersion, base: world.baseVersion, entries: [] };
+      recent = [];
       limitedPaths.set(world, recent);
     }
-    if (recent.entries.length === 16) recent.entries.shift();
-    recent.entries.push({ start, goal, limit: maxNodes, nodes: r.nodes });
+    if (recent.length === 16) recent.shift();
+    recent.push({ start, goal, limit: maxNodes, nodes: r.nodes,
+      nav: world.navVersion, base: world.baseVersion, area: copyArea(world.nav, start) });
   }
   if (stats) stats.nodes = r.nodes;
   return r.path;
