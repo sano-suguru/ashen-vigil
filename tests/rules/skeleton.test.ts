@@ -10,6 +10,7 @@ import * as Residents from '../../src/game/residents';
 import * as Npc from '../../src/game/npc';
 import { USTATS } from '../../src/game/undead';
 import { newGame, run, noRaids, toDay, jumpToDusk } from '../helpers/game';
+import { angleDiff } from '../../src/core/math';
 import { N_FREE } from '../../src/world/world';
 
 /** 集落の北西の斜め（330 から外へ）で、まわりの開けた所（木や岩のマスに置かない）。 */
@@ -172,7 +173,7 @@ describe('住民・騎士の一撃と盾（主人公の剣と同じ決まり）'
     };
     hold();
     u.heading = Math.PI / 2; // 動きの向きは南
-    run(g, 0.1, { each: hold });
+    run(g, 1, { each: hold }); // 向き直る速さは種類ごと（USTATS.turn）。90° は 1 秒で回り切る
     expect(Math.abs(u.heading)).toBeLessThan(0.2); // 東へ向き直った
     const hp = u.hp, guard = u.guard;
     Residents.strikeFoe(g, u, 14, 0, 'pierce'); // 西（後ろ）から
@@ -192,5 +193,108 @@ describe('住民・騎士の一撃と盾（主人公の剣と同じ決まり）'
     expect(UndeadSys.guardsFrom(u, Math.PI)).toBe(false);
     u.maxGuard = 0;
     expect(UndeadSys.guardsFrom(u, 0)).toBe(false);
+  });
+});
+
+describe('向き直る速さ（§28）', () => {
+  /** 骸骨兵（kind を替えられる）の位置を止め、主人公を角度 from の側、間 d に置いて狙わせ続ける。 */
+  function facing(kind: 'skeleton' | 'deadknight' | 'zombie', from: number, d: number, cooldown: number) {
+    const g = newGame();
+    const u = skeletonAt(g);
+    if (kind !== 'skeleton') { u.kind = kind; u.hp = USTATS[kind].hp; u.maxGuard = u.guard = USTATS[kind].guard; }
+    const sx = u.x, sy = u.y, k = g.body;
+    u.heading = 0; u.staggerT = 0;
+    const hold = (pin = true) => {
+      u.burnT = 0;
+      if (pin) { u.x = sx; u.y = sy; }
+      k.x = sx + Math.cos(from) * d; k.y = sy + Math.sin(from) * d;
+      u.targetKind = 'body'; u.targetId = 0;
+      if (cooldown > 0) { u.cooldown = cooldown; u.winding = false; }
+    };
+    hold();
+    return { g, u, hold, sx, sy };
+  }
+
+  test('盾を持つ者ほど遅く向き直り、守りの長はどれよりも遅い。身軽な者はすぐ向く', () => {
+    expect(USTATS.skeleton.turn).toBeLessThan(USTATS.zombie.turn);
+    expect(USTATS.deadknight.turn).toBeLessThan(USTATS.skeleton.turn);
+    for (const kind of ['skeleton', 'deadknight', 'armor', 'sourcelord'] as const) expect(UndeadSys.WARDEN.turn).toBeLessThan(USTATS[kind].turn);
+    for (const kind of ['wraith', 'dog', 'werewolf', 'crow'] as const) expect(USTATS[kind].turn).toBe(Infinity);
+  });
+
+  test('背後に回られた骸骨兵は、向き直るまでの間は後ろからの一撃を盾で受けず、向き直れば受ける', () => {
+    const { g, u, hold } = facing('skeleton', Math.PI, 15, 9); // 東を向いた骸骨兵の真後ろ（西）、間合いの中
+    run(g, 0.3, { each: hold });
+    expect(UndeadSys.guardsFrom(u, Math.PI)).toBe(false); // 0.3 秒ではまだ横を向いている
+    expect(Math.abs(angleDiff(u.heading, Math.PI))).toBeGreaterThan(1.2);
+    run(g, 0.7, { each: hold });
+    expect(UndeadSys.guardsFrom(u, Math.PI)).toBe(true); // 1 秒で振り向いた
+  });
+
+  test('屍騎士は骸骨兵より長く背を斬らせる', () => {
+    const left = (kind: 'skeleton' | 'deadknight') => {
+      const { g, u, hold } = facing(kind, Math.PI, 15, 9);
+      let t = 0;
+      while (!UndeadSys.guardsFrom(u, Math.PI) && t < 3) { run(g, 0.05, { each: hold }); t += 0.05; }
+      return t;
+    };
+    expect(left('deadknight')).toBeGreaterThan(left('skeleton') + 0.15);
+  });
+
+  test('背を向けた獲物には、向き直ってから振りかぶる（背を向けたまま振り始めない）', () => {
+    const { g, u, hold } = facing('skeleton', Math.PI, 15, 0);
+    let windAt = -1;
+    for (let t = 0; t < 2 && windAt < 0; t += 0.05) {
+      run(g, 0.05, { each: hold });
+      if (u.winding) windAt = t;
+    }
+    expect(windAt).toBeGreaterThan(0.4); // 180° から WIND_FACE の内まで向き直ってから振る
+    expect(Math.abs(angleDiff(u.heading, Math.PI))).toBeLessThanOrEqual(UndeadSys.WIND_FACE + 1e-6);
+  });
+
+  test('真後ろの獲物を追う時は、その場で向き直ってから歩き出す（後ろ歩きで寄らない）', () => {
+    const { g, u, hold, sx } = facing('skeleton', Math.PI, 60, 9);
+    run(g, 0.2, { each: () => hold(false) });
+    expect(sx - u.x).toBeLessThan(1); // まだほとんど寄っていない
+    run(g, 1, { each: () => hold(false) });
+    expect(sx - u.x).toBeGreaterThan(5); // 向き直った後は寄る
+    expect(Math.abs(angleDiff(u.heading, Math.PI))).toBeLessThan(0.3);
+  });
+
+  /**
+   * 主人公が骸骨兵と 10 秒戦い、背に通った一撃を数える（構えは毎フレーム戻し、回り込みだけを見る）。
+   * rel があれば、振りかぶりを見るたびに、骸骨兵から見て相対角 rel の向きへ跳ぶ。どちらでも、剣の届く所まで寄って斬り続ける。
+   */
+  function backCuts(rel: number | null): number {
+    const g = newGame();
+    const u = skeletonAt(g);
+    const k = g.body;
+    u.hp = u.maxHp = 9999; k.x = u.x + 18; k.y = u.y;
+    u.heading = 0; u.targetKind = 'body'; u.targetId = 0; u.cooldown = 0.5;
+    let cuts = 0, hp = u.hp, wasWind = false, dodge = false;
+    const each = () => {
+      u.burnT = 0; u.targetKind = 'body';
+      if (u.guard >= u.maxGuard && u.hp < hp) cuts++;
+      u.guard = u.maxGuard; u.staggerT = 0; hp = u.hp;
+      k.hp = k.maxHp; k.stamina = k.maxStamina;
+      if (u.winding && !wasWind && rel != null) dodge = true;
+      if (k.action === 'dodge') dodge = false;
+      wasWind = u.winding;
+    };
+    const input = (): BodyInput => {
+      const d = Math.hypot(k.x - u.x, k.y - u.y), r = Math.atan2(k.y - u.y, k.x - u.x);
+      const base = { aimX: u.x, aimY: u.y, block: false, swap: false, dodge: false, attack: false, mx: 0, my: 0 };
+      if (dodge) return { ...base, mx: Math.cos(r + rel!), my: Math.sin(r + rel!), dodge: true };
+      if (d > 30) return { ...base, mx: (u.x - k.x) / d, my: (u.y - k.y) / d };
+      return { ...base, attack: k.action === 'none' && !u.winding };
+    };
+    run(g, 10, { input, each, step: 1 / 60, keepKnight: false });
+    return cuts;
+  }
+
+  test('振りかぶりを見て斜め後ろへ跳び、寄って斬ると、向き直られる前に背へ通る。正面で斬り続けるより多く通る', () => {
+    const front = backCuts(null), behind = backCuts(2.6);
+    expect(behind).toBeGreaterThanOrEqual(2);
+    expect(behind).toBeGreaterThan(front);
   });
 });

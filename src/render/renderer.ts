@@ -5018,6 +5018,8 @@ export class Renderer {
         this.motes.push({ x: u.x + Renderer.mid() * 6, y: u.y + Renderer.mid() * 3, z: 1 + Math.random() * 3, vx: (Math.random() - 0.5) * 4, vy: (Math.random() - 0.5) * 3, vz: 10 + Math.random() * 10, life: 0, max: 0.6 + Math.random() * 0.6, kind: 'ember' });
       }
     }
+    // 骸骨兵が向き直っている最中か。前に見た向きを古くしないよう、どの姿の時も毎回見る（turnSeen）。
+    const turning = u.kind === 'skeleton' && !dead && this.facing.turning(u, u.heading, time);
     let pose: 'walk' | 'attack' | 'rear' | 'guard' | 'stagger' | 'down' | 'emerge' = 'walk';
     let frame = Math.floor(u.anim * (u.kind === 'zombie' || u.kind === 'bloated' ? 4 : u.kind === 'dog' || u.kind === 'werewolf' ? 8 : 6));
     if (dead) pose = 'down';
@@ -5028,8 +5030,11 @@ export class Renderer {
       // 主（祭壇の主・守りの長）は振りかぶりが長いので、前の三分の一は構え（攻撃 3）を見せ、溜めてから頭上へ振り上げる。
       if (u.kind === 'sourcelord' && (!u.form || u.form === 'warden') && !frame && u.attackT < USTATS[u.kind].wind * 0.35) frame = 3;
     }
+    // 盾を構えたまま、その場で向き直る間は足を踏み替える（構えの 1・2 枚目）。振った直後でも、向き直るなら打ち終えた姿より先に選ぶ
+    // （背後へ跳ばれた直後に、打ち終えた姿のまま台に載せて回したように見えないように）。
+    else if (u.kind === 'skeleton' && !u.moving && u.guard > 0 && turning) { pose = 'guard'; frame = [0, 1, 0, 2][Math.floor(time * 8 + u.id) % 4]; }
     else if (u.cooldown > 0.7 && !u.moving) { pose = 'attack'; frame = 2; }
-    else if (u.kind === 'skeleton' && !u.moving && u.guard > 0) pose = 'guard';
+    else if (u.kind === 'skeleton' && !u.moving && u.guard > 0) { pose = 'guard'; frame = 0; }
     if (!dead && u.hang) { pose = 'guard'; frame = 0; } // 吊られ屍：枝に吊られて力なく垂れる（設計書 §28）
     // 屍犬：身を沈める予兆、跳ぶ姿（設計書 §28）
     if (!dead && u.kind === 'dog' && u.staggerT <= 0) {

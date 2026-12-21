@@ -25,7 +25,7 @@ MATS[BOSS] = { r: ramp(0x8d93a0, 0.3, 0.36) };
 MATS[LEATHER] = { r: ramp(0x6a4a2f) };
 
 export type SkPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down' | 'emerge';
-export const SK_POSES: [SkPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1], ['emerge', 6]];
+export const SK_POSES: [SkPose, number][] = [['walk', 4], ['attack', 3], ['guard', 3], ['stagger', 2], ['down', 1], ['emerge', 6]];
 
 /** 姿のリグ。手の位置と剣の向き・盾の向きで決める（右手は -x の側）。 */
 interface Rig {
@@ -60,8 +60,13 @@ function rigOf(pose: SkPose, f: number): Rig {
       if (f === 0) return { ...base, tilt: -0.05, handR: [-3.6, -1.2, 27.5], sword: [0, -0.45, 0.89], handL: [4.2, 2.6, 16], shieldN: [0.5, 0.86, 0] };
       if (f === 1) return { ...base, crouch: 1, tilt: 0.22, stride: [2, -2], handR: [-1.2, 6, 15], sword: [0.4, 0.88, -0.25], handL: [4.2, 2, 15], shieldN: [0.6, 0.8, 0] };
       return { ...base, tilt: 0.12, stride: [1, -1], handR: [-2, 6.2, 11.5], sword: [0.15, 0.6, -0.78], handL: [4.3, 1.8, 15] };
-    case 'guard':
-      return { ...base, crouch: 1, stride: [1, -1], handL: [1.6, 4.2, 18], shieldN: [0.05, 1, 0], handR: [-4.6, 0.5, 13.5], sword: [0, 0.35, -0.94] };
+    case 'guard': {
+      // 1・2 は盾を掲げたまま片足ずつ浮かせて踏み替える姿（その場で向き直る間。体ごと回ると、台に載せて回したように見える）。
+      const g: Rig = { ...base, crouch: 1, stride: [1, -1], handL: [1.6, 4.2, 18], shieldN: [0.05, 1, 0], handR: [-4.6, 0.5, 13.5], sword: [0, 0.35, -0.94] };
+      if (f === 1) return { ...g, stride: [1.8, -1], lift: [1.1, 0], handL: [1.6, 4.2, 18.3] };
+      if (f === 2) return { ...g, stride: [1, -1.8], lift: [0, 1.1], handL: [1.6, 4.2, 18.3] };
+      return g;
+    }
     case 'stagger':
       if (f === 0) return { ...base, tilt: -0.14, head: [0.6, -0.8, 0], lift: [1, 0], handR: [-4.2, -1, 27], sword: [-0.15, -0.3, 0.94], handL: [7.2, 0, 19.5], shieldN: [0.3, 0.6, 0.74] };
       return { ...base, crouch: 1, tilt: -0.22, head: [-0.5, -0.6, -0.8], lift: [0, 1], stride: [0.6, -1.4], handR: [-7.6, 0.6, 19], sword: [-0.9, 0.1, -0.42], handL: [7.6, 0, 19], shieldN: [0.4, 0.4, 0.82] };

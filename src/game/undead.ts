@@ -74,42 +74,48 @@ interface UStat {
   cd: number;
   range: number;
   cost: number;
+  /**
+   * 間合いの中や獲物を追う間に向き直る速さ（ラジアン毎秒）。盾は向いている側だけを受けるので、盾を持つ者ほど遅くし、
+   * 背後へ跳んだ主人公が向き直られる前に背を斬れるようにする（§28）。重い者も遅い。Infinity はすぐ向く
+   * （身軽な死霊・獣・虫と、向きを自分の動きで決める者）。
+   */
+  turn: number;
 }
 
 export const USTATS: Record<UndeadKind, UStat> = {
   // 屍者は柔らかく、多く来る（§44）：一体の硬さでなく、数と囲まれることで怖くする。一晩の強さの目安では半分と数える。
-  zombie: { name: '屍者', hp: 40, guard: 0, speed: 15, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 0.5 },
-  skeleton: { name: '骸骨兵', hp: 70, guard: 64, speed: 21, dmg: 16, bdmg: 4, wind: 0.55, cd: 1.2, range: 20, cost: 2 },
-  wraith: { name: '死霊', hp: 46, guard: 0, speed: 27, dmg: 9, bdmg: 0, wind: 0.45, cd: 1.3, range: 16, cost: 2 },
-  sourcelord: { name: '祭壇の主', hp: 420, guard: 0, speed: 18, dmg: 30, bdmg: 14, wind: 1.0, cd: 1.6, range: 30, cost: 8 },
+  zombie: { name: '屍者', hp: 40, guard: 0, speed: 15, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 0.5, turn: 6 },
+  skeleton: { name: '骸骨兵', hp: 70, guard: 64, speed: 21, dmg: 16, bdmg: 4, wind: 0.55, cd: 1.2, range: 20, cost: 2, turn: 3 },
+  wraith: { name: '死霊', hp: 46, guard: 0, speed: 27, dmg: 9, bdmg: 0, wind: 0.45, cd: 1.3, range: 16, cost: 2, turn: Infinity },
+  sourcelord: { name: '祭壇の主', hp: 420, guard: 0, speed: 18, dmg: 30, bdmg: 14, wind: 1.0, cd: 1.6, range: 30, cost: 8, turn: 2.2 },
   // 行方知れずの騎士の成れの果て（設計書 §19）。盾で構え、重く斬る。
-  deadknight: { name: '屍騎士', hp: 300, guard: 90, speed: 22, dmg: 24, bdmg: 6, wind: 0.6, cd: 1.3, range: 24, cost: 8 },
+  deadknight: { name: '屍騎士', hp: 300, guard: 90, speed: 22, dmg: 24, bdmg: 6, wind: 0.6, cd: 1.3, range: 24, cost: 8, turn: 2.4 },
   // 膨れ屍（設計書 §28）：屍者より硬く遅く、柵や扉を押し破る力が強い。倒れると破れて瘴気を撒く。
-  bloated: { name: '膨れ屍', hp: 110, guard: 0, speed: 10, dmg: 12, bdmg: 7, wind: 0.9, cd: 1.3, range: 18, cost: 2 },
+  bloated: { name: '膨れ屍', hp: 110, guard: 0, speed: 10, dmg: 12, bdmg: 7, wind: 0.9, cd: 1.3, range: 18, cost: 2, turn: 3 },
   // 旗持ちの骸骨（設計書 §28）：自分は弱い。旗のまわりのアンデッドを勢いづかせる。
-  banner: { name: '旗持ちの骸骨', hp: 50, guard: 0, speed: 19, dmg: 6, bdmg: 2, wind: 0.6, cd: 1.4, range: 22, cost: 2 },
+  banner: { name: '旗持ちの骸骨', hp: 50, guard: 0, speed: 19, dmg: 6, bdmg: 2, wind: 0.6, cd: 1.4, range: 22, cost: 2, turn: 6 },
   // 吊られ屍（設計書 §28）：森の木に吊られて待ち、真下に来た者へ落ちてくる。落ちた後は屍者と同じく歩く。
-  hanged: { name: '吊られ屍', hp: 40, guard: 0, speed: 13, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 1 },
+  hanged: { name: '吊られ屍', hp: 40, guard: 0, speed: 13, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 1, turn: 6 },
   // 屍馬（設計書 §28）：ふだんはゆっくり歩き、ひらけた所で獲物を見つけると、嘶いてからまっすぐ突進する。
   // 屍犬（設計書 §28）：一匹は弱く速い。群れで回り込み、身を沈めてから飛びかかる。火を怖がる。
-  dog: { name: '屍犬', hp: 30, guard: 0, speed: 30, dmg: 12, bdmg: 1, wind: 0.3, cd: 1.0, range: 14, cost: 1 },
-  horse: { name: '屍馬', hp: 90, guard: 0, speed: 18, dmg: 12, bdmg: 4, wind: 0.6, cd: 1.4, range: 20, cost: 3 },
+  dog: { name: '屍犬', hp: 30, guard: 0, speed: 30, dmg: 12, bdmg: 1, wind: 0.3, cd: 1.0, range: 14, cost: 1, turn: Infinity },
+  horse: { name: '屍馬', hp: 90, guard: 0, speed: 18, dmg: 12, bdmg: 4, wind: 0.6, cd: 1.4, range: 20, cost: 3, turn: 4 },
   // 屍喰い鴉（設計書 §28）：弔われない亡骸に降りてくる鴉の群れ。一羽は一太刀で落ちる。襲撃には加わらない。
   // 死者の荷車（設計書 §28）：屍者二体が引く。自分では攻撃しない。柵の外で積んだ亡骸を降ろし、それが屍者として起き上がる。
-  cart: { name: '死者の荷車', hp: 160, guard: 0, speed: 9, dmg: 0, bdmg: 6, wind: 1, cd: 1, range: 0, cost: 5 },
+  cart: { name: '死者の荷車', hp: 160, guard: 0, speed: 9, dmg: 0, bdmg: 6, wind: 1, cd: 1, range: 0, cost: 5, turn: Infinity },
   // 弔い鐘（設計書 §28）：動かず、攻撃しない。鳴るたびに地面から屍者を呼び寄せる。
-  bell: { name: '弔い鐘', hp: 200, guard: 0, speed: 0, dmg: 0, bdmg: 0, wind: 1, cd: 1, range: 0, cost: 6 },
+  bell: { name: '弔い鐘', hp: 200, guard: 0, speed: 0, dmg: 0, bdmg: 0, wind: 1, cd: 1, range: 0, cost: 6, turn: Infinity },
   // 背骨の長虫（設計書 §28）：背骨 10 節の低く長い骨の虫。噛みつきは盾の下から来る。胴の途中を斬ると二つに分かれる。
-  worm: { name: '背骨の長虫', hp: 80, guard: 0, speed: 24, dmg: 12, bdmg: 2, wind: 0.45, cd: 1.2, range: 16, cost: 2 },
+  worm: { name: '背骨の長虫', hp: 80, guard: 0, speed: 24, dmg: 12, bdmg: 2, wind: 0.45, cd: 1.2, range: 16, cost: 2, turn: Infinity },
   // 穢れの樹（設計書 §28）：祭壇の場所に根を張る枯れ木。動かず、近づいた者の足元へ根を突き出す。
-  tree: { name: '穢れの樹', hp: 300, guard: 0, speed: 0, dmg: 18, bdmg: 0, wind: 1, cd: 1, range: 0, cost: 0 },
+  tree: { name: '穢れの樹', hp: 300, guard: 0, speed: 0, dmg: 18, bdmg: 0, wind: 1, cd: 1, range: 0, cost: 0, turn: Infinity },
   // 墓虫（設計書 §28）：墓所の土から湧く大きな甲虫の群れ。人より建物を狙い、土台をかじる。噛みつきは溜めずに噛むので、wind は使わない（beetleBehaviour）。
-  beetle: { name: '墓虫', hp: 6, guard: 0, speed: 30, dmg: 3, bdmg: 1, wind: 0.2, cd: 1, range: 10, cost: 1 },
+  beetle: { name: '墓虫', hp: 6, guard: 0, speed: 30, dmg: 3, bdmg: 1, wind: 0.2, cd: 1, range: 10, cost: 1, turn: Infinity },
   // 空の鎧（設計書 §28）：中身のない古い鎧。構えで受けて傷がほとんど通らない。構えが尽きると膝をつく。
-  armor: { name: '空の鎧', hp: 120, guard: 100, speed: 15, dmg: 20, bdmg: 5, wind: 0.9, cd: 1.6, range: 22, cost: 3 },
-  crow: { name: '屍喰い鴉', hp: 8, guard: 0, speed: 60, dmg: 4, bdmg: 0, wind: 0.3, cd: 3, range: 8, cost: 1 },
+  armor: { name: '空の鎧', hp: 120, guard: 100, speed: 15, dmg: 20, bdmg: 5, wind: 0.9, cd: 1.6, range: 22, cost: 3, turn: 2.2 },
+  crow: { name: '屍喰い鴉', hp: 8, guard: 0, speed: 60, dmg: 4, bdmg: 0, wind: 0.3, cd: 3, range: 8, cost: 1, turn: Infinity },
   // 人狼（設計書 §28）：昼は住民、夜に獣になる。柵を跳び越え、一撃離脱で裂く。傷を負うと闇へ退いて癒える。襲撃の枠は使わない。
-  werewolf: { name: '人狼', hp: 140, guard: 0, speed: 26, dmg: 16, bdmg: 0, wind: 0.5, cd: 1.1, range: 18, cost: 0 },
+  werewolf: { name: '人狼', hp: 140, guard: 0, speed: 26, dmg: 16, bdmg: 0, wind: 0.5, cd: 1.1, range: 18, cost: 0, turn: Infinity },
 };
 
 /** 人狼の獣の姿（設計書 §28）。hopWarn は柵を跳ぶ前に身を沈める秒、hop は跳ぶ秒、hopLen は跳ぶ長さ、crouch・leap・leapSpeed・lunge・bite は飛びかかり、
@@ -2658,8 +2664,8 @@ function rankBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
     const p = hitLord ? t! : own!;
     if (hitLord) { u.targetKind = lord.targetKind; u.targetId = lord.targetId; }
     u.moving = false;
-    faceTo(u, p.x - u.x, p.y - u.y);
-    if (u.cooldown <= 0) { u.winding = true; u.attackT = 0; }
+    turnToward(u, p.x - u.x, p.y - u.y, dt);
+    if (u.cooldown <= 0 && facingWithin(u, p.x - u.x, p.y - u.y, WIND_FACE)) { u.winding = true; u.attackT = 0; }
     return true;
   }
   const d = dist(u.x, u.y, spot.x, spot.y);
@@ -3301,7 +3307,8 @@ export function update(g: Game, dt: number): void {
       } else u.targetKind = 'none';
     }
 
-    if (inRange && u.cooldown <= 0) {
+    // 振りかぶるのは、狙う者の方へ向き直ってから（背を向けたまま振り始めて一瞬で振り向くと、遅い向き直りが意味を失う）。
+    if (inRange && u.cooldown <= 0 && (tx == null || ty == null || facingWithin(u, tx - u.x, ty - u.y, WIND_FACE))) {
       u.winding = true;
       u.attackT = 0;
       u.moving = false;
@@ -3312,8 +3319,9 @@ export function update(g: Game, dt: number): void {
       if (u.kind === 'sourcelord') g.play('swing', u.x, u.y, 0.4);
       continue;
     }
-    // 間合いの中で次の一撃を待つ間も、狙う者の方へ向き直る（描く向きと盾の向き。回り込まれても、待つ間に向き直る）。
-    if (inRange) { u.moving = false; if (tx != null && ty != null) faceTo(u, tx - u.x, ty - u.y); continue; }
+    // 間合いの中で次の一撃を待つ間も、狙う者の方へ向き直る（描く向きと盾の向き）。向き直る速さは種類ごと（USTATS.turn）で、
+    // 回り込まれると、向き直るまでの間は盾のない側を打たれる。
+    if (inRange) { u.moving = false; if (tx != null && ty != null) turnToward(u, tx - u.x, ty - u.y, dt); continue; }
     // 荷車の引き手：轅に繋がれているので、自分では歩かない（荷車が動かす）。
     if (u.hitch != null && hitchedTo(g, u)) continue;
 
@@ -3346,11 +3354,15 @@ export function update(g: Game, dt: number): void {
       }
     }
     const l = Math.hypot(mx, my);
-    if (l > 0.5) {
-      const sx = (mx / l) * speed * dt, sy = (my / l) * speed * dt;
+    // 獲物を追う者は、向きを USTATS.turn の速さで変え、行く先から大きく外れて向いている間は足を緩める
+    // （背後へ跳んだ獲物を追う時に、背を向けたまま後ろ歩きで寄らず、向き直ってから歩き出す）。
+    const pace = chasing && l > 0.5 ? turnToward(u, mx, my, dt) : 1;
+    if (l > 0.5 && pace < TURN_STILL) { u.moving = false; }
+    else if (l > 0.5) {
+      const sx = (mx / l) * speed * pace * dt, sy = (my / l) * speed * pace * dt;
       const moved = moveUndead(g, u, sx, sy);
       // 止まっていた所から歩き出す一歩（生まれた時・叩き終えた時）は、ならさずにすぐ向く。前の向きは今の歩みと関係がない。
-      if (onFlow && u.moving) easeFace(u, mx, my, dt); else faceTo(u, mx, my);
+      if (!chasing) { if (onFlow && u.moving) easeFace(u, mx, my, dt); else faceTo(u, mx, my); }
       u.moving = moved;
       if (!moved || (Math.abs(sx) > 0 && !passable(g, u, u.x + sx * 3, u.y + sy * 3))) {
         u.stuckT += dt;
@@ -3413,6 +3425,29 @@ function easeFace(u: Undead, dx: number, dy: number, dt: number): void {
 
 function faceTo(u: Undead, dx: number, dy: number): void {
   if (dx || dy) u.heading = Math.atan2(dy, dx);
+}
+
+/** 振りかぶりを始められる、狙う者からの向きのずれ（ラジアン）。これより外れていれば、先に向き直る。 */
+export const WIND_FACE = 0.4;
+/** 追う間の足の緩め方（turnToward の返す値）がこれより小さければ、その場で向き直るだけにする。 */
+const TURN_STILL = 0.15;
+
+/** 向き（u.heading）が (dx, dy) の向きから within ラジアンの内か。 */
+function facingWithin(u: Undead, dx: number, dy: number, within: number): boolean {
+  return (!dx && !dy) || Math.abs(angleDiff(u.heading, Math.atan2(dy, dx))) <= within;
+}
+
+/**
+ * 向き（u.heading）を (dx, dy) の向きへ、種類ごとの速さ（USTATS.turn）で回す。回した後に残ったずれから、歩く速さに掛ける割合を返す
+ * （向いている方へは 1、真横で 1/2、真後ろで 0）。
+ */
+export function turnToward(u: Undead, dx: number, dy: number, dt: number): number {
+  if (!dx && !dy) return 1;
+  const want = Math.atan2(dy, dx), m = USTATS[u.kind].turn * dt, d = angleDiff(u.heading, want);
+  if (Math.abs(d) <= m) { u.heading = want; return 1; }
+  const h = u.heading + Math.sign(d) * m;
+  u.heading = Math.atan2(Math.sin(h), Math.cos(h));
+  return (1 + Math.cos(d - Math.sign(d) * m)) / 2;
 }
 
 function nearestTargetBuilding(g: Game, u: Undead): Building | null {
