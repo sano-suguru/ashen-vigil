@@ -243,6 +243,14 @@ describe('建物の体', () => {
     other.variant = house.variant;
     Village.rebuildNav(g, 'buildings');
     expect(w.navOwner[k]).toBe(other.id);
+    // 末尾の建物がなくなると、その下の動いていない建物がまたマスを塞ぐ。
+    other.progress = 0;
+    Village.rebuildNav(g, 'buildings');
+    expect(w.navOwner[k]).toBe(house.id);
+    expect(w.nav[k]).toBe(N_BUILDING);
+    other.progress = 1;
+    Village.rebuildNav(g, 'buildings');
+    expect(w.navOwner[k]).toBe(other.id);
     other.x += CELL * 10;
     Village.rebuildNav(g, 'buildings');
     expect(w.navOwner[k]).toBe(house.id);
