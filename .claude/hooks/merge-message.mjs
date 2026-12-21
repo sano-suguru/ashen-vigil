@@ -1,6 +1,6 @@
 // PR をマージする gh api のコマンドに、コミットの件名と本文の指定がなければ止める。
 // 文面を渡さずに squash すると、GitHub が作者の違うコミットを
-// `Co-authored-by: Claude` として本文に書き足すため（AGENTS.md「コミットと PR」）。
+// `Co-authored-by: Claude` として本文に書き足すため（AGENTS.md「レビューと PR」）。
 import { readFileSync } from 'node:fs'
 
 let command = ''
