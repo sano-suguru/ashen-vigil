@@ -76,29 +76,30 @@ function countLand(world: World): void {
   const base = world.baseNav, FREE = N_FREE, W = GRID_W, H = GRID_H;
   // 続きの始まりと終わりは、マスの番号で持つ。
   const rs = runStart, re = runEnd, parent = runParent;
-  let nr = 0, prev0 = 0, prev1 = 0;
+  let nr = 0, prev0 = 0;
   for (let y = 0; y < H; y++) {
     const row = y * W, rowEnd = row + W, cur0 = nr;
+    let i = prev0;
     for (let k = row; k < rowEnd; ) {
       if (base[k] !== FREE) { lab[k++] = -1; continue; }
       rs[nr] = k;
       while (k < rowEnd && base[k] === FREE) k++;
       re[nr] = k;
       parent[nr] = nr;
+      // この続きの真上 [start, end) と重なる続きにつなぐ。左で終わった分だけ読み飛ばす。
+      // 上の長い一本にこの行の何本もが重なることがあるので、重なる間は i を進めない。
+      const start = rs[nr] - W, end = k - W;
+      while (i < cur0 && re[i] <= start) i++;
+      let root = nr;
+      for (let j = i; j < cur0 && rs[j] < end; j++) {
+        const p = runRoot(j);
+        // 先に出会った小さい番号を親にし、この続きの根は次の重なりでも使う。
+        if (p < root) { parent[root] = p; root = p; }
+        else if (p > root) parent[p] = root;
+      }
       nr++;
     }
-    // 上の行の続きのうち、横に重なるものとつなぐ（上下左右のつながり）。どちらも左から並んでいるので、二つのポインタで一度なめる。
-    let i = prev0, j = cur0;
-    while (i < prev1 && j < nr) {
-      const a0 = rs[i] + W, a1 = re[i] + W;
-      if (a1 > rs[j] && re[j] > a0) {
-        const a = runRoot(i), b = runRoot(j);
-        // 若い番号（先に出会った続き）を親にする。
-        if (a < b) parent[b] = a; else if (b < a) parent[a] = b;
-      }
-      if (a1 < re[j]) i++; else j++;
-    }
-    prev0 = cur0; prev1 = nr;
+    prev0 = cur0;
   }
   // 親は必ず自分より若い番号か、自分自身。若い順に親の表を連結成分の番号で上書きすると、
   // 根以外では、親の所にすでに最終的な番号が入っている。番号は左上から根に出会った順。

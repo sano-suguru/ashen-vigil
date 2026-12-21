@@ -49,7 +49,7 @@ import { originCleansed } from './lore';
 import { B_SWAMP, B_FOREST, B_BATTLE, B_ASH, B_HIGH, B_FARM } from '../world/terrain';
 import { seasonOf, seasonEnd, seasonDays, seasonName } from './time';
 import * as Funeral from './funeral';
-import { sourceUp } from './miasma';
+import { sourceUp, miasma as miasmaOf } from './miasma';
 import { ringBell, nearestSettlement as nearestSettlement_ } from './settlement';
 import * as Werewolf from './werewolf';
 import * as Keepsakes from './keepsakes';
@@ -184,6 +184,21 @@ export const TOLLER_RUNG = 0.7;
 export const TOLLER = {
   hp: 1.3, speed: 0.55, hear: 420, every: 7, wake: 110, toll: 1.1, tollCd: 6, R: 95, cow: 1.3, wraiths: 2, wraithMax: 4,
   stun: 1.4, near: 30, bash: 0.7, bashR: 34, bashMul: 1.1,
+};
+
+/**
+ * あふれた骨（墓所の主。設計書 §51）。hear は起きる前に骨の山が崩れ動く音が聞こえる間、every はその間（秒）、wake は山にここまで寄ると起きる間、
+ * stand は骨が寄り集まって立ち上がる秒、hp・speed は体力と歩む速さの倍率。shed は火のない一撃の傷のうち骨として剥がれる割合、
+ * back は剥がれた骨が転がり戻りはじめるまでの秒、roll は転がり戻る秒（戻ると傷が癒える）。
+ * near・slam・slamR・slamArc・slamMul・slamCd は骨の腕を叩きつける間・予兆・届く間・扇の広さ・倍率・次までの秒。
+ * spill・spillR・spillMul・spillCd・spillFirst は骨を撒き散らす予兆・届く間・倍率・次までの秒・起きてから初めて撒けるまでの秒、
+ * rise は撒かれた骨が骸骨兵に立つまでの秒、min・max は一度に立つ数（場所の穢れの濃さで増える）、cap は連れる数。
+ */
+export const OSSUARY = {
+  hear: 240, every: 3.5, wake: 90, stand: 1.6, hp: 1.5, speed: 0.6,
+  shed: 0.5, back: 8, roll: 1.2,
+  near: 34, slam: 0.85, slamR: 40, slamArc: 0.9, slamMul: 1.3, slamCd: 1.8,
+  spill: 1.2, spillR: 80, spillMul: 0.7, spillCd: 8, spillFirst: 4, rise: 3, min: 1, max: 4, cap: 8,
 };
 
 export const BEAST = { hopWarn: 0.5, hop: 0.45, hopLen: 30, crouch: 0.5, leap: 0.3, leapSpeed: 170, lunge: 46, bite: 14, back: 0.9, retreat: 0.5, regen: 4, healed: 0.9, dark: 0.12, far: 120, hunt: 260, crowd: 50 };
@@ -2777,6 +2792,109 @@ function plagueBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
   if (d > PLAGUE.grab * 0.7) u.moving = moveUndead(g, u, ((t.x - u.x) / d) * speed * dt, ((t.y - u.y) / d) * speed * dt);
 }
 
+/** 骨の腕・撒いた骨が届く者を打つ（扇 arc を省くと輪）。 */
+function boneStrike(g: Game, u: Undead, R: number, dmg: number, unblockable: boolean, arc?: number): void {
+  const k = g.body;
+  const inside = (x: number, y: number) => dist(u.x, u.y, x, y) < R && (arc == null || Math.abs(angleDiff(u.heading, Math.atan2(y - u.y, x - u.x))) < arc) && reaches(g, u, x, y);
+  if (preyBody(g, GROUND) && inside(k.x, k.y)) hurtBody(g, dmg, u.x, u.y, 1.6, u.kind, unblockable, false);
+  for (const n of g.npcs) if (preyNpc(GROUND, n) && inside(n.x, n.y)) strikeNpc(g, u, n, dmg, 1.6);
+  for (const r of g.residents) if (r.alive && r.inside == null && preyResident(g, GROUND, r) && inside(r.x, r.y)) strikeResident(g, u, r, dmg, 1.6);
+}
+
+/** 撒き散らした骨から、一度に立つ骸骨兵の数（場所の穢れが濃いほど多い。体の骨の量と戻る速さは変えない）。 */
+export function spillCount(g: Game, u: Undead): number {
+  const s = u.leash != null ? g.world.sites[u.leash] : undefined;
+  const m = s ? miasmaOf(g, s) : 50;
+  return Math.max(OSSUARY.min, Math.min(OSSUARY.max, Math.round(OSSUARY.min + ((m - 40) / 60) * (OSSUARY.max - OSSUARY.min))));
+}
+
+/** 骨を撒き散らす：まわりの輪の中を打ち（盾では受けられない）、撒いた骨の幾つかが骸骨兵に立ちはじめる。 */
+function ossuarySpill(g: Game, u: Undead): void {
+  boneStrike(g, u, OSSUARY.spillR, USTATS.sourcelord.dmg * (u.power ?? 1) * OSSUARY.spillMul, true);
+  g.play('skeleton_rattle', u.x, u.y, 1.3);
+  g.shake = Math.max(g.shake, 0.35);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + g.rng.range(-0.3, 0.3), d = g.rng.range(0.4, 0.9) * OSSUARY.spillR;
+    g.addFx({ kind: 'dust', x: u.x + Math.cos(a) * d, y: u.y + Math.sin(a) * d * 0.8, z: 2, life: 0.8 });
+  }
+  if (u.leash == null) return;
+  const alive = g.undead.filter((o) => o.heap === u.id && o.deadT <= 0 && o.burnT <= 0).length;
+  const n = Math.min(spillCount(g, u), OSSUARY.cap - alive);
+  for (let i = 0; i < n; i++) {
+    for (let t = 0; t < 8; t++) {
+      const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(0.35, 0.85) * OSSUARY.spillR;
+      const x = u.x + Math.cos(a) * d, y = u.y + Math.sin(a) * d;
+      if (g.world.nav[g.world.cellOf(x, y)] !== N_FREE || wallBetween(g.world, u.x, u.y, x, y)) continue;
+      const o = g.spawnUndead('skeleton', x, y, u.leash);
+      o.leash = u.leash;
+      o.heap = u.id;
+      // 散った骨が寄り集まって立つ間は動かない（その間は打てば崩れる。damageUndead）。
+      o.heading = Math.atan2(y - u.y, x - u.x);
+      o.rising = true;
+      o.staggerT = o.emerge = OSSUARY.rise;
+      o.emergeT = 0;
+      break;
+    }
+  }
+}
+
+/** 剥がれた骨の時を進める：決まった間の後に主の方へ転がり戻り、戻りきると傷が癒える（よろめく間も進む）。 */
+function ossuaryShed(g: Game, u: Undead, dt: number): void {
+  const sh = u.shed!;
+  for (let i = sh.length - 1; i >= 0; i--) {
+    const b = sh[i];
+    b.t -= dt;
+    if (b.t > -OSSUARY.roll) continue;
+    u.hp = Math.min(u.maxHp - (u.scar ?? 0), u.hp + b.amt);
+    sh.splice(i, 1);
+    g.play('bone_step', u.x, u.y, 0.6);
+  }
+}
+
+/**
+ * あふれた骨（設計書 §51）：墓所の納骨堂からあふれた骨が寄り集まった、大きな人の形。のろのろと寄り、近い者には骨の腕を振り上げて叩きつける（盾で受けられる）。
+ * まわりに人がいると、身を縮めてから骨を撒き散らし、輪の中を打つ（盾では受けられない）。撒いた骨の幾つかは骸骨兵に立つ。
+ * 火のない刃で斬ると骨が剥がれて落ち、しばらくすると転がり戻って傷が癒える。松明を持った手で打てば、剥がれた骨は焼けて戻らない（damageUndead）。
+ */
+function ossuaryBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
+  u.anim += dt;
+  u.moving = false;
+  if (u.spillCd) u.spillCd = Math.max(0, u.spillCd - dt);
+  // 叩きつけた腕を地面に置いている間は動かず、ほかの技も出さない（打ち込める隙）。
+  if (u.armT) { u.armT = Math.max(0, u.armT - dt); return; }
+  // 骨の腕を叩きつける：振り上げた予兆の後、正面の扇の中を打つ。
+  if ((u.slamT ?? 0) > 0) {
+    u.slamT! -= dt;
+    if (u.slamT! <= 0) {
+      u.slamT = 0;
+      u.armT = 0.5; // 叩きつけた腕を地面に置いた姿を見せる間（打ち込める隙）
+      boneStrike(g, u, OSSUARY.slamR, USTATS.sourcelord.dmg * (u.power ?? 1) * OSSUARY.slamMul, false, OSSUARY.slamArc);
+      g.play('door_break', u.x, u.y, 0.8);
+      g.play('hit_bone', u.x, u.y, 1);
+      g.shake = Math.max(g.shake, 0.3);
+      g.addFx({ kind: 'dust', x: u.x + Math.cos(u.heading) * 26, y: u.y + Math.sin(u.heading) * 26, z: 2, life: 0.7 });
+    }
+    return;
+  }
+  if ((u.spillT ?? 0) > 0) {
+    u.spillT! -= dt;
+    if (u.spillT! <= 0) { u.spillT = 0; u.spillCd = OSSUARY.spillCd; ossuarySpill(g, u); }
+    return;
+  }
+  if (guardBehaviour(g, u, dt, speed)) {
+    // 狙う者がいなくなって持ち場に戻った：撒いた骨から立った骸骨兵のうち、手の空いた者は土に還る（戦いの後に残し続けない）。
+    if (!u.moving) for (const o of g.undead) if (o.heap === u.id && o.deadT <= 0 && o.targetKind === 'none' && !o.emerge) o.deadT = 2.4;
+    return;
+  }
+  const t = famishedPrey(g, u);
+  if (!t) return;
+  const d = dist(u.x, u.y, t.x, t.y);
+  faceTo(u, t.x - u.x, t.y - u.y);
+  if (!u.spillCd && d < OSSUARY.spillR * 0.8) { u.spillT = OSSUARY.spill; g.play('skeleton_rattle', u.x, u.y, 0.9); return; }
+  if (d < OSSUARY.near) { if (u.cooldown <= 0) { u.slamT = OSSUARY.slam; u.cooldown = OSSUARY.slamCd; g.play('creak', u.x, u.y, 0.8); } return; }
+  u.moving = moveUndead(g, u, ((t.x - u.x) / d) * speed * dt, ((t.y - u.y) / d) * speed * dt);
+}
+
 /** 屍馬：古戦場と農地から来る群れの、屍者の枠の 8%。6 日目から。一つの群れに三体まで（設計書 §28）。 */
 export function promoteHorse(g: Game, raid: { horses?: number }, site: { biome?: number }, age: number, kind: UndeadKind): UndeadKind {
   if (kind !== 'zombie' || age < 6 || (raid.horses ?? 0) >= 3) return kind;
@@ -3049,15 +3167,17 @@ export function update(g: Game, dt: number): void {
     // 死者の荷車：引き手に引かれて柵の外まで来て、亡骸を降ろす。自分では攻撃しない。
     if (u.kind === 'cart') { if (u.staggerT > 0) u.staggerT = 0; cartBehaviour(g, u, dt); continue; }
     // よろめいた獣は押し倒していた者を放す（よろめく間は famishedBehaviour が呼ばれず、主人公が起き上がれなくなる）。
+    if (u.shed?.length) ossuaryShed(g, u, dt);
     if (u.staggerT > 0 && u.pin) unpin(g, u);
     if (u.staggerT > 0 && u.form === 'rider' && (u.dashT || u.rearT || u.stompT)) u.dashT = u.rearT = u.stompT = 0; // よろめいた騎手は突進と踏みつけをやめる
     if (u.staggerT > 0 && u.shoutT) u.shoutT = 0; // よろめいた守りの長は角笛をやめる
+    if (u.staggerT > 0 && u.form === 'ossuary' && (u.slamT || u.spillT || u.armT)) { if (u.spillT) u.spillCd = Math.max(u.spillCd ?? 0, OSSUARY.spillCd * 0.5); u.slamT = u.spillT = u.armT = 0; } // よろめいた骨は叩きつけも撒くのもやめる（撒くのは立ち直ってすぐには繰り返さない）
     if (u.staggerT > 0 && (u.bashT || u.heaveT)) { u.bashT = 0; if (u.heaveT) { u.heaveT = 0; u.heaveCd = Math.max(u.heaveCd ?? 0, TOLLER.tollCd * 0.5); } } // よろめいた鐘は横打ちも鳴らすのもやめる
     if (u.staggerT > 0) {
       if (u.emerge) {
         // 這い出しは、打たれてよろめいても止まらず戻らずに進む（よろめきで止まる・戻ると、土の中へ沈み直して見える）。
         const t0 = u.emergeT ?? 0, t1 = t0 + dt;
-        SPRAY_AT.forEach((at, i) => { if (t0 < at * u.emerge! && t1 >= at * u.emerge!) soilSpray(g, u, i + 1); });
+        if (u.heap == null) SPRAY_AT.forEach((at, i) => { if (t0 < at * u.emerge! && t1 >= at * u.emerge!) soilSpray(g, u, i + 1); }); // 撒かれた骨は地面の上から立つ
         if (t1 < u.emerge) { u.emergeT = t1; u.staggerT = Math.max(u.staggerT - dt, u.emerge - t1); continue; }
         u.rising = u.emerge = u.emergeT = undefined;
         // 這い出す間に構えを崩された者は、崩された時のよろめきの残りを続ける（立ち直る時の構えは、ふつうに崩された時と同じ）。
@@ -3142,6 +3262,7 @@ export function update(g: Game, dt: number): void {
     if (u.form === 'plague') { plagueBehaviour(g, u, dt, speed); continue; }
     if (u.form === 'rider') { riderBehaviour(g, u, dt, speed); continue; }
     if (u.form === 'toller') { tollerBehaviour(g, u, dt, speed); continue; }
+    if (u.form === 'ossuary') { ossuaryBehaviour(g, u, dt, speed); continue; }
     if (u.form === 'warden' && wardenBehaviour(g, u, dt, speed)) continue;
     if (u.rank && rankBehaviour(g, u, dt, speed)) continue;
     if (u.leash != null || u.anchor) {
@@ -3390,9 +3511,11 @@ function guardBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean 
   if (u.targetKind === 'building') u.targetKind = 'none';
   if (u.targetKind !== 'none') return false;
   const d = dist(u.x, u.y, hx, hy);
-  if (lord && d < 40 && u.hp < u.maxHp) {
-    u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.15 * dt);
-    if (u.hp >= u.maxHp) u.summoned = false;
+  // 火で負った傷（あふれた骨。設計書 §51）は持ち場でも癒えない。
+  const cap = u.maxHp - (u.scar ?? 0);
+  if (lord && d < 40 && u.hp < cap) {
+    u.hp = Math.min(cap, u.hp + u.maxHp * 0.15 * dt);
+    if (u.hp >= cap) u.summoned = false;
   }
   if (d > (lord ? 16 : R * 0.6)) {
     const mx = hx - u.x, my = hy - u.y;
@@ -3794,6 +3917,8 @@ export function captureHit(g: Game, u: Undead, dmg: number): void {
 export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: number): void {
   if (u.deadT > 0) return;
   if (DEV && g.onCapture) captureHit(g, u, dmg);
+  // 撒かれた骨から立ちかけの骸骨兵は、寄り集まる前なら一撃で崩れる（設計書 §51）。
+  if (u.heap != null && u.emerge) dmg = Math.max(dmg, u.hp);
   u.hp -= dmg;
   u.hurtT = 0.2;
   // 鐘を振りかぶる間に打たれると、鳴らせずによろめく（設計書 §51）。
@@ -3825,6 +3950,17 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
   }
   // 疫病の塊：火のない刃で斬ると、瘴気が漏れる（松明で焼けば漏れない。設計書 §51）。
   if (u.form === 'plague' && !g.strikeFire && !(u.gasCd ?? 0) && u.hp > 0) { u.gasCd = PLAGUE.gasCd; burst(g, u.x, u.y); }
+  // あふれた骨：火のない刃の傷は、一部が骨として剥がれて落ち、後で転がり戻って癒える。松明を持った手の一撃なら、剥がれた骨は焼けて戻らず、その傷は持ち場でも癒えない（誰が打っても。設計書 §51）。
+  if (u.form === 'ossuary' && u.hp > 0) {
+    if (g.strikeFire) {
+      u.scar = Math.min(u.maxHp, (u.scar ?? 0) + dmg);
+      g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 18, life: 0.8 });
+    }
+    else {
+      const a = kx || ky ? Math.atan2(ky, kx) + g.rng.range(-0.8, 0.8) : g.rng.range(0, Math.PI * 2), d = g.rng.range(18, 34);
+      (u.shed ??= []).push({ ox: u.x + Math.cos(a) * d, oy: u.y + Math.sin(a) * d * 0.8, amt: dmg * OSSUARY.shed, t: OSSUARY.back });
+    }
+  }
   // 人狼：松明を持った手の一撃で負った傷は、闇へ退いても癒えない（誰が打っても。設計書 §28）。
   if (u.kind === 'werewolf' && g.strikeFire) {
     u.scar = Math.min(u.maxHp, (u.scar ?? 0) + dmg);
@@ -4057,6 +4193,11 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   // 人狼：獣が倒れると人の姿に戻り、その人の亡骸が残る（獣の姿は残らない）。
   if (u.kind === 'werewolf') { u.deadT = 2.5; Werewolf.slain(g, u); }
   if (u.kind === 'sourcelord' && u.leash != null && byHand) onLordDown(g, u, rest(), byHero);
+  // あふれた骨が崩れると、撒いた骨から立った骸骨兵も崩れる。剥がれた骨はもう戻らない。
+  if (u.form === 'ossuary') {
+    u.shed = undefined;
+    for (const o of g.undead) if (o.heap === u.id && o.deadT <= 0) { g.addFx({ kind: 'dust', x: o.x, y: o.y, z: 6, life: 0.7 }); kill(g, o, false); }
+  }
   // 起き上がった住民：崩れて骨が残り、それで終わり（設計書 §19）。
   if (u.rid != null) {
     const r = g.resident(u.rid);

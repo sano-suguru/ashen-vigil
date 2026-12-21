@@ -581,7 +581,16 @@ export interface Undead {
    * 主の系統（設計書 §51）。famished は飢えの町の見世物の獣：回りながら間合いを取り、飛びかかって押し倒し、枷の鎖で払い、
    * 深手を負うと退いて骸を食べる。ないものは特別な場所・歴史の場所の主。
    */
-  form?: 'famished' | 'plague' | 'rider' | 'warden' | 'toller';
+  form?: 'famished' | 'plague' | 'rider' | 'warden' | 'toller' | 'ossuary';
+  /**
+   * あふれた骨の動き。shed は剣で剥がれて地面に落ちた骨（amt は戻れば癒える体力、t は戻りはじめるまでの残り、
+   * ox・oy は落ちた所）。spillT は骨を撒き散らす予兆の残り、spillCd は次に撒けるまで。
+   * heap は撒かれた骨から立った骸骨兵の、元の主の ID（主が崩れると共に崩れる）。
+   */
+  shed?: { ox: number; oy: number; amt: number; t: number }[];
+  spillT?: number;
+  spillCd?: number;
+  heap?: number;
   /**
    * 鳴り続ける鐘の動き。heaveT は鐘を鳴らす前に背を反らして振りかぶる予兆の残り、heaveCd は次に鳴らせるまで、
    * rungT は鳴らした音の輪が広がる残り（描く）、bashT は鐘で横に打つ予兆の残り。
@@ -658,7 +667,7 @@ export interface Undead {
   lurk?: boolean;
   /** 場所ではなく地点に縛られた番人（行方知れずの騎士の野営地）。 */
   anchor?: { x: number; y: number; r: number };
-  /** 人狼（設計書 §28）：wolf は人の姿の住民 ID、scar は火で負った癒えない傷、retreat は闇へ退いて癒えている、
+  /** 人狼（設計書 §28）：wolf は人の姿の住民 ID、scar は火で負った癒えない傷（あふれた骨も使う）、retreat は闇へ退いて癒えている、
    * backT は一撃の後に下がる残り、hopWarn は柵を跳ぶ前に身を沈める残り、hopT は柵を跳び越える残り、
    * prowlX・prowlY は獲物のいない時にうろつく先、victims はこの夜に襲った者の名前。 */
   wolf?: number;
