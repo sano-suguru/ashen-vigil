@@ -311,11 +311,12 @@ describe('陥落と跡（§14・§19）', () => {
     try {
       const alive = () => g.rOf(s).length;
       const n0 = alive();
-      resolveRaid(g, s, def * 0.2, 'normal');
+      // 死霊に啜られる分は数えない（世界によって死霊の多い土地のそばの集落になる）。
+      resolveRaid(g, s, def * 0.2, 'normal', 0);
       expect(alive(), '押されていない夜は斃れない').toBe(n0);
       const front = g.rOf(s).filter((r) => r.job === 'knight' || r.job === 'watchman');
       expect(front.length, '前に立つ者がいる集落').toBeGreaterThan(0);
-      resolveRaid(g, s, def * 0.9, 'normal');
+      resolveRaid(g, s, def * 0.9, 'normal', 0);
       expect(alive(), '守り切っても一人斃れる').toBe(n0 - 1);
       expect(front.some((r) => !r.alive), '前に立つ者から').toBe(true);
     } finally {

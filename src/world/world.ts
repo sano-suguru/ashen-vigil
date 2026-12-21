@@ -1406,7 +1406,9 @@ export class World {
     }
     const hist: History = { yearsAgo, collapse, span, towns, knights, originSiteId: origin.id, originName, battle: { x: bx, y: by, r: battleR, name: battleName, town: bTown.id } };
     // 墓所：それぞれの町の死者が眠る。一つはプレイヤーの集落の町の死者（近く）。
-    const graveTowns = [towns[0], ...byOrder];
+    // 家の近くに置くことのある二つ目は、二番目に落ちた町の墓所にする。最初に落ちた町の墓所は、その町の近くに置く
+    // （その一つに墓所の主が眠る。家のすぐそばには置かない。§51）。
+    const graveTowns = [towns[0], ...(byOrder.length > 1 ? [byOrder[1], byOrder[0], ...byOrder.slice(2)] : byOrder)];
     for (let n = 0; n < Math.round(this.mods.graves * AREA_K); n++) {
       const tw = graveTowns[n % graveTowns.length];
       const nearHome = n === 0 || (n === 1 && this.sites.filter((s) => dist(s.x, s.y, this.vx, this.vy) < 1000).length < 3);
