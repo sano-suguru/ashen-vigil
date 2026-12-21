@@ -2875,7 +2875,11 @@ function ossuaryBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
     if (u.spillT! <= 0) { u.spillT = 0; u.spillCd = OSSUARY.spillCd; ossuarySpill(g, u); }
     return;
   }
-  if (guardBehaviour(g, u, dt, speed)) return;
+  if (guardBehaviour(g, u, dt, speed)) {
+    // 狙う者がいなくなって持ち場に戻った：撒いた骨から立った骸骨兵のうち、手の空いた者は土に還る（戦いの後に残し続けない）。
+    if (!u.moving) for (const o of g.undead) if (o.heap === u.id && o.deadT <= 0 && o.targetKind === 'none' && !o.emerge) o.deadT = 2.4;
+    return;
+  }
   const t = famishedPrey(g, u);
   if (!t) return;
   const d = dist(u.x, u.y, t.x, t.y);

@@ -141,7 +141,8 @@ describe('あふれた骨', () => {
     expect(a && b).toBeTruthy();
     damageUndead(g, a, 1, 0, 0);
     expect(a.deadT).toBeGreaterThan(0);
-    run(g, OSSUARY.rise + 0.2, { input: () => idle(g), each: () => { u.cooldown = 99; u.spillCd = 99; g.body.x = u.x; g.body.y = u.y + 500; } });
+    // 主人公は輪のそばにいる（去ると、主が持ち場に戻って骸骨兵は土に還る）。
+    run(g, OSSUARY.rise + 0.2, { input: () => idle(g), each: () => { u.cooldown = 99; u.spillCd = 99; g.body.x = u.x; g.body.y = u.y + OSSUARY.spillR * 0.5; } });
     expect(b.emerge).toBeUndefined();
     const hp = b.hp;
     damageUndead(g, b, 1, 0, 0);
@@ -211,16 +212,20 @@ describe('あふれた骨', () => {
     expect(Math.hypot(u.x - x, u.y - y)).toBeLessThan(0.5);
   });
 
-  test('前の日に撒いた骨から立った骸骨兵は、次の日に寄ると土に還っている（主はそのまま）', () => {
+  test('戦っている間は撒いた骨から立った骸骨兵は残り、主人公が去って主が持ち場に戻ると、手の空いた者は土に還る', () => {
     const g = newGame();
-    const { s, u } = wake(g);
+    const { u } = wake(g);
     ready(g, u, OSSUARY.spillR * 0.5);
     u.spillT = 0.01;
     run(g, 0.1, { input: () => idle(g), each: () => { u.cooldown = 99; } });
-    expect(heapOf(g, u).length).toBeGreaterThan(0);
-    g.siteState[s.id].guardDay = g.clock.day - 1; // 前の日に寄った
-    run(g, 0.1, { input: () => idle(g), each: () => { u.cooldown = 99; u.spillCd = 99; } });
-    expect(heapOf(g, u).filter((o) => o.deadT <= 0)).toEqual([]);
+    const n = heapOf(g, u).length;
+    expect(n).toBeGreaterThan(0);
+    run(g, 2, { input: () => idle(g), each: () => { u.cooldown = 99; u.spillCd = 99; g.body.x = u.x; g.body.y = u.y + OSSUARY.spillR * 0.5; } });
+    expect(heapOf(g, u).length).toBe(n);
+    // 主人公が遠くへ去る。
+    const far = { x: u.x, y: u.y + 1500 };
+    run(g, 30, { input: () => idle(g), each: () => { u.spillCd = 99; g.body.x = far.x; g.body.y = far.y; for (const n of g.npcs) n.assault = undefined; } }); // 離れている間に騎士が挑んで討たないように
     expect(u.deadT).toBeLessThanOrEqual(0);
+    expect(heapOf(g, u)).toEqual([]);
   });
 });
