@@ -9,29 +9,31 @@ import * as DeathMoment from './deathmoment';
 export { STEP };
 
 export function playClock() {
-  return { acc: 0, lastBlock: false, held: { attack: false, dodge: false, swap: false, blockTap: false } };
+  return { acc: 0, lastBlock: false, held: { attack: false, dodge: false, swap: false, weapon: false, blockTap: false } };
 }
 
 /** 実時間の経過秒数からゲームの更新回数を求める。入力の方向はカメラに依存しないワールド座標で渡す。 */
 export function advancePlay(game: Game, clock: ReturnType<typeof playClock>, dt: number, inp: BodyInput | null): void {
   const held = clock.held;
+  // 描画だけのフレームやヒットストップ中に押したボタンも、最初の更新で一度だけ使う。
+  if (inp) {
+    held.attack ||= inp.attack;
+    held.dodge ||= inp.dodge;
+    held.swap ||= inp.swap;
+    held.weapon ||= !!inp.weapon;
+    held.blockTap ||= !!inp.blockTap || (game.hitStop > 0 && inp.block && !clock.lastBlock);
+  }
   if (game.hitStop > 0) {
     game.hitStop -= dt;
-    if (inp) {
-      held.attack ||= inp.attack;
-      held.dodge ||= inp.dodge;
-      held.swap ||= inp.swap;
-      held.blockTap ||= inp.block && !clock.lastBlock;
-    }
   } else {
     clock.acc += dt * DeathMoment.now(game).scale;
     let first = true;
     while (clock.acc >= STEP) {
       const now = !inp ? null : first
-        ? { ...inp, attack: inp.attack || held.attack, dodge: inp.dodge || held.dodge, swap: inp.swap || held.swap, blockTap: held.blockTap }
-        : { ...inp, attack: false, dodge: false, swap: false };
+        ? { ...inp, ...held }
+        : { ...inp, attack: false, dodge: false, swap: false, weapon: false, blockTap: false };
       game.update(STEP, now);
-      if (first) held.attack = held.dodge = held.swap = held.blockTap = false;
+      if (first) held.attack = held.dodge = held.swap = held.weapon = held.blockTap = false;
       first = false;
       clock.acc -= STEP;
       if (game.hitStop > 0) { clock.acc = 0; break; }

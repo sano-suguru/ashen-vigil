@@ -1,3 +1,4 @@
+import { returnLoan } from './equipment';
 // 誓い（設計書 §29）。騎士は、聖堂で誓いを立てた戦士。務めの一つ（job === 'knight'）で、不死ではない。
 //   - 得る物：「戦う」が伸びやすい・聖堂の剣と鎧・見張りを率いて祭壇に挑める・敬われる。
 //   - 手放す物：結婚しない・夜は籠もらず守りに立つ・誓った集落を長く離れられない・群れと主に真っ先に立たされる。
@@ -112,6 +113,7 @@ export function breakOath(g: Game, r: Resident, s: Settlement): void {
 /** 騎士の主人公の誓いを解く（自分で解く・聖堂に解かれる）。剣と鎧を返し、務めのない人に戻る。 */
 export function release(g: Game, r: Resident, s: Settlement | undefined): void {
   returnGear(g.body.gear, r.oathGear);
+  returnLoan(r, g.body);
   r.oathGear = undefined;
   r.job = 'none';
   r.look = { ...r.look, job: 'none' };

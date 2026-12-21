@@ -486,14 +486,15 @@ describe('騎士の死（§29：死ねば一生が終わる）', () => {
     expect(Hero.sworn(g)).toBe(false);
   });
 
-  test('鍛冶場で打ち直した物は、聖堂の剣と鎧と違って家族に形見として残る', () => {
+  test('打ち直した剣は故人のもとに残り、家族には自動で渡らない', () => {
     const g = newGame();
     noRaids(g);
     const { r, sib } = withKin(g);
     g.body.gear.sword = Oath.CHAPEL_GEAR.sword + 1; // 聖堂の剣より良い剣に打ち直した
     knockDown(g);
     Review.continueAs(g, r, sib);
-    expect(g.body.gear.sword).toBe(Oath.CHAPEL_GEAR.sword + 1);
+    expect(g.body.gear.sword).toBe(0);
+    expect(r.outfit?.worn.sword?.tier).toBe(Oath.CHAPEL_GEAR.sword + 1);
     expect(g.body.gear.armor).toBe(0);
   });
 
@@ -508,7 +509,7 @@ describe('騎士の死（§29：死ねば一生が終わる）', () => {
     expect(c.gear).toEqual({ sword: Oath.CHAPEL_GEAR.sword + 1, armor: Oath.CHAPEL_GEAR.armor });
   });
 
-  test('家族の NPC の騎士として続けても、打ち直した剣と遺物は形見として残る', () => {
+  test('家族の NPC の騎士として続けても、打ち直した剣は亡骸に、予備の遺物は荷に残る', () => {
     const g = newGame();
     noRaids(g);
     const { r, sib } = withKin(g);
@@ -519,8 +520,10 @@ describe('騎士の死（§29：死ねば一生が終わる）', () => {
     knockDown(g);
     Review.continueAs(g, r, sib);
     expect(Hero.heroOf(g)).toBe(sib);
-    expect(g.body.gear.sword).toBe(Oath.CHAPEL_GEAR.sword + 1);
-    expect(g.body.relics).toContain('headsman');
+    expect(g.body.gear.sword).toBe(Oath.CHAPEL_GEAR.sword);
+    expect(g.body.relics).not.toContain('headsman');
+    expect(g.drops.some(d => d.items?.some(i => i.type === 'headsman'))).toBe(true);
+    expect(r.outfit?.worn.sword?.tier).toBe(Oath.CHAPEL_GEAR.sword + 1);
   });
 
   test('受け継いだ打ち直しの鎧は、NPC の騎士の体に乗り移った後に誓いを解いても返さない', () => {

@@ -254,6 +254,8 @@ export interface Resident {
   lineage?: string;
   /** 身に着けた物（主人公として使った武具。乗り移る時に体へ移す）。 */
   kit?: Kit;
+  /** 務めの初期装備から着替えた人と、弔いを待つ死者の持ち物（§61）。 */
+  outfit?: import('./equipment').Outfit;
   // ---- 人狼（設計書 §28） ----
   /** 人狼の呪いを受けた日。治れば消える。屍者の感染と違い、手帳には出さない。 */
   curseDay?: number;
@@ -732,7 +734,7 @@ export interface Body {
   dead: boolean;
   eatCd: number;
   healedDay: number;
-  /** 運んでいる鉄と食料（合わせて CARRY_MAX まで）。 */
+  /** 運んでいる資源。予備の装備と合わせた重さで数える（§61）。 */
   carrying: Partial<Stock>;
   /** 運んでいる物のうち、礼にもらった物とくれた集落（行商人。くれた集落には納め直せない。§26）。 */
   gifts?: { sid: number; res: keyof Stock; n: number }[];
@@ -786,6 +788,8 @@ export interface Channel {
 
 /** 地面に落ちている物（主人公が倒れて落とした物・空の鎧の鉄くずなど）。 */
 export interface Drop {
+  items?: import('./equipment').Item[];
+  bag?: import('./equipment').Item;
   id: number;
   x: number;
   y: number;

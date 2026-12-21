@@ -130,7 +130,7 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** セーブデータのバージョン（§29：セーブデータの形式を変えたら一つ上げる。バージョンが違うセーブデータは読まずに捨てる）。 */
-export const SAVE_VERSION = 108;
+export const SAVE_VERSION = 109;
 /** 取り払われた建物のコピーを残す年数（主人公の一生より長く）と、数の上限（セーブデータを膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -413,8 +413,11 @@ export class Game {
   startleT = 0;
   startleGap = 0;
   startleA = 0;
+  /** 手持ちの弓の狙いと放った直後の動作。引いたまま保存しても勝手に放たない。 */
+  bowAim: { draw: number; tx: number; ty: number; aim: number | null; animal: number | null; blocked: boolean; ammo: 'bow' } | null = null;
+  bowLoose = 0;
   /** 主人公が放ち、まだ着いていない矢と石（着いた時に、狙った敵がそこにいれば当たる。§36。保存しない）。 */
-  heroShots: { x: number; y: number; uid: number | null; rid: number | null; arrow?: Fx; t: number; dmg: number; stone: boolean; fx?: number; fy?: number }[] = [];
+  heroShots: { x: number; y: number; uid: number | null; ground?: boolean; animal?: number | null; rid: number | null; arrow?: Fx; t: number; dmg: number; stone: boolean; fx?: number; fy?: number }[] = [];
   /**
    * 住民の放った矢・石で、まだ着いていない物（保存しない。residents.ts の landShots）。当たり外れは放つ時に決め、
    * 傷・倒れる・逃げるは着いた時に出す（敵が飛ぶ間に届かない所へ移っていれば、当たる矢・石も効かない）。

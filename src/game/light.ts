@@ -203,7 +203,7 @@ export function lightSources(g: Game, rule = false, shot?: { x0: number; y0: num
   // 梯子と上では弓か石を持ち、松明は持たない（描画と同じ。石段を歩いて上がる間は松明を持ったまま）。
   const torch = heroTorchLit(g);
   // 道具を振る作業の間は、松明を地面に立てる（body.ts の plantedTorch）。灯りはそこから、少し低く出る。
-  const pt = kp ? null : plantedTorch(k);
+  const pt = kp || !torch ? null : plantedTorch(k);
   if (!k.dead) out.push({ x: kp?.x ?? pt?.x ?? k.x, y: kp?.y ?? pt?.y ?? k.y, z: kp ? kp.z + 14 : pt ? PLANTED_Z : 14, r: torch || k.offhand !== 'torch' ? lightRadius(k) : lightRadius({ ...k, offhand: 'shield' }), flicker: torch ? 1 : 0.2, warm: torch ? 1 : 0.3, power: torch ? 1.2 : 0.3, fire: torch, person: true, hero: true });
   // 主人公の近く（画面と、その少し外）だけ。これまでの早送りでは景色の真ん中の近く。
   const cx = scenery ? scenery.x : k.x, cy = scenery ? scenery.y : k.y;

@@ -1,16 +1,14 @@
 // 一生の振り返りと、別の誰かとして続けること（設計書 §26 C）。
 //   - 点数はつけない。歩んだ道・家族・問いと答え・技・珍しい経歴・同じ季節の子を並べる。
 //   - 珍しい経歴は、その世界で何人目かを数えて「この世界で初めて」を拾う。
-//   - 続ける人：子・孫、縁者、縁のある一人（生まれの問いで決まる。§26 K）、同じ集落の誰か、生まれを選ぶ誰か。家族なら形見（身に着けた物）を受け継ぐ。
+//   - 続ける人：子・孫、縁者、縁のある一人（生まれの問いで決まる。§26 K）、同じ集落の誰か、生まれを選ぶ誰か。武具は弔いの後に拾う。
 import type { Game } from './game';
 import type { Resident, BirthKind } from './types';
 import { personLabel } from './lines';
 import { MEMORY_AGE } from './milestones';
 import { SKILLS, SKILL_NAMES, skill } from './skills';
-import { relicName } from './expedition';
 import { BIRTHS, birthName, memories } from './birth';
 import * as Hero from './hero';
-import { returnGear } from './oath';
 import { yearLabel, bornEra } from './calendar';
 import { eraOf, eraText, seasonName, dayLen } from './time';
 import { kanjiNum } from '../world/history';
@@ -190,32 +188,8 @@ export function successors(g: Game, r: Resident): Successor[] {
   return out;
 }
 
-/** 家族か（形見を受け継ぐ）。 */
-export function isFamily(g: Game, dead: Resident, o: Resident): boolean {
-  const { kids, grand } = descendants(g, dead);
-  const { sibs, nieces } = kin(g, dead);
-  return [...kids, ...grand, ...sibs, ...nieces].includes(o) || o.id === dead.spouseId;
-}
-
-/** 選んだ人に乗り移って、一生を続ける。家族なら形見を受け継ぐ。 */
+/** 身に着けた武具は故人のそばに残る（§61）。 */
 export function continueAs(g: Game, dead: Resident, o: Resident): string {
-  const heir = isFamily(g, dead, o);
-  const kit = dead.kit;
-  // 聖堂の剣と鎧は誓いに付いて授かった物なので、亡骸と共に葬られ、家族にも残らない。鍛冶場で打ち直した物は形見に残る。
-  if (kit && dead.oathGear) returnGear(kit.gear, dead.oathGear);
-  let text = '';
-  if (heir && kit && (kit.relics.length || kit.gear.sword + kit.gear.armor + kit.gear.shield > 0)) {
-    const mine = o.kit ?? { gear: { sword: 0, armor: 0, shield: 0 }, relics: [], equip: { sword: null, armor: null, shield: null } };
-    o.kit = {
-      gear: { sword: Math.max(mine.gear.sword, kit.gear.sword), armor: Math.max(mine.gear.armor, kit.gear.armor), shield: Math.max(mine.gear.shield, kit.gear.shield) },
-      relics: [...new Set([...mine.relics, ...kit.relics])],
-      equip: { ...kit.equip },
-    };
-    const names = kit.relics.map((id) => relicName(g, id));
-    text = `${dead.name}の形見${names.length ? `（${names.join('・')}）` : ''}を受け継いだ。`;
-    g.note(o, text);
-    dead.kit = undefined;
-  }
   // これまで（§33 の 31）を記録に残す。生まれを選ぶ誰か（lottery）と同じく、手帳と次の振り返りに出る。
   mergeMemories(g, o);
   g.note(o, `${dead.name}の死の後、その歩みを継いだ。`);
@@ -225,7 +199,7 @@ export function continueAs(g: Game, dead: Resident, o: Resident): string {
   g.life.lives.push(o.id);
   g.life.since = g.clock.day;
   g.addLog(`${o.name}として、一生が続く。`, 'info', true);
-  return text;
+  return dead.outfit ? dead.name + 'の遺品は、弔いを終えた場所で拾える。' : '';
 }
 
 /**

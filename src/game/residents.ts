@@ -1,3 +1,4 @@
+import * as Eq from './equipment';
 // 住民。欲求（満腹・体力・健康）、職業ごとの仕事、夜の籠城、出生と死。設計書 §6。
 import type { Game, Shot, Strike } from './game';
 import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement, Remains, Gate as GatePos, NpcKnight, Undead, Stock } from './types';
@@ -3504,8 +3505,11 @@ export function die(g: Game, r: Resident, cause: string, infected = false, foe =
   // 獣の姿で討たれた騎士は、守って倒れたのではない（§28）。
   if (cause !== BEAST_SLAIN) Keepsakes.knightFell(g, r);
   // 亡骸を残す（弔わなければ翌晩起き上がる。設計書 §19）。聖都の住民は、聖域の墓所に葬られる（§56）。
-  if (!Holy.entomb(g, r)) Funeral.addCorpse(g, r, infected || r.infectedDay != null);
+  const entombed = Holy.entomb(g, r);
+  const at = entombed ? r : Funeral.addCorpse(g, r, infected || r.infectedDay != null);
   r.alive = false;
+  Eq.death(g, r, at);
+  if (entombed) Eq.release(g, r, g.settlement(r.sid)!);
   r.hp = 0;
   r.deathDay = g.clock.day;
   r.deathCause = cause;

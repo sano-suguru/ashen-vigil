@@ -23,6 +23,16 @@ describe('通常の操作と撮影で同じ世界の進め方を使う', () => {
     expect(inputs.map(i => [i?.attack, i?.block])).toEqual([[true, true], [false, true]]);
   });
 
+  it('描画だけのフレームやヒットストップ中の武器の持ち替えを、次の更新で一度だけ使う', () => {
+    const { game, inputs, step } = setup();
+    step({ ...idle, weapon: true }, STEP / 2);
+    step(idle, STEP * 1.5);
+    game.hitStop = STEP;
+    step({ ...idle, weapon: true });
+    step(idle, STEP * 2);
+    expect(inputs.map(i => i?.weapon)).toEqual([true, false, true, false]);
+  });
+
   it('止まっている間に押して離した瞬間を再開時に拾う。構えたままなら押し直しにはしない', () => {
     const { inputs, step, game } = setup();
     game.hitStop = STEP * 2;
