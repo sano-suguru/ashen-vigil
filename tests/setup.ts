@@ -23,11 +23,10 @@ beforeEach(() => store.clear());
 // 同じシードの世界が残っていればコピーを渡す（tests/world-cache.ts）。元の World は RealWorld として残す。
 vi.mock('../src/world/world', async (importOriginal) => {
   const mod = await importOriginal<typeof import('../src/world/world')>();
-  const { deepClone } = await import('./world-cache');
+  const { deepClone, makeRoomForWorld } = await import('./world-cache');
   const Real = mod.World;
-  // ファイルごとに差し替えが作り直されても、同じワーカーでは直近の世界を使えるようにする。
+  // ファイルごとに差し替えが作り直されても、同じワーカーでは作った世界を使えるようにする。
   // シードを順に試す時も、古い世界を際限なく抱え込まない。
-  const WORLD_KEEP = 12;
   const box = globalThis as unknown as { __worldCache?: Map<number, InstanceType<typeof Real>> };
   const made = (box.__worldCache ??= new Map<number, InstanceType<typeof Real>>());
   class World extends Real {
@@ -42,7 +41,7 @@ vi.mock('../src/world/world', async (importOriginal) => {
         made.set(seed, cached);
         return deepClone(cached);
       }
-      if (made.size >= WORLD_KEEP) made.delete(made.keys().next().value!);
+      makeRoomForWorld(made);
       const w = new Real(seed);
       made.set(seed, deepClone(w));
       return w;
