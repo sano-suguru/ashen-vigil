@@ -210,4 +210,17 @@ describe('あふれた骨', () => {
     expect(spilled).toBe(false);
     expect(Math.hypot(u.x - x, u.y - y)).toBeLessThan(0.5);
   });
+
+  test('前の日に撒いた骨から立った骸骨兵は、次の日に寄ると土に還っている（主はそのまま）', () => {
+    const g = newGame();
+    const { s, u } = wake(g);
+    ready(g, u, OSSUARY.spillR * 0.5);
+    u.spillT = 0.01;
+    run(g, 0.1, { input: () => idle(g), each: () => { u.cooldown = 99; } });
+    expect(heapOf(g, u).length).toBeGreaterThan(0);
+    g.siteState[s.id].guardDay = g.clock.day - 1; // 前の日に寄った
+    run(g, 0.1, { input: () => idle(g), each: () => { u.cooldown = 99; u.spillCd = 99; } });
+    expect(heapOf(g, u).filter((o) => o.deadT <= 0)).toEqual([]);
+    expect(u.deadT).toBeLessThanOrEqual(0);
+  });
 });

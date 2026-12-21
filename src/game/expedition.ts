@@ -1125,6 +1125,11 @@ function updateSites(g: Game): void {
     // 番人：近づいた日に一度だけ出る。前の日の番人は土に還る。飢えの獣は一騎打ちなので番人を出さない（設計書 §51）。
     const famished = cause === 'famine' && famishedSite(g) === s;
     const plague = cause === 'plague' && plagueSite(g) === s;
+    // あふれた骨は番人を出さないが、前の日に撒いた骨から立った骸骨兵は土に還す。
+    if (bones && dSite < s.r + 110 && st.guardDay !== day) {
+      st.guardDay = day;
+      for (const u of g.undead) if (u.leash === s.id && u.heap != null && u.deadT <= 0) u.deadT = 2.4;
+    }
     if (dSite < s.r + 110 && st.guardDay !== day && !famished && !plague && !rider && !warden && !bell && !bones) { // 疫病の塊は自分で膨れ屍を生むので、番人を出さない
       st.guardDay = day;
       for (const u of g.undead) if (u.leash === s.id && u.kind !== 'sourcelord' && u.kind !== 'tree' && u.deadT <= 0) u.deadT = 2.4;
