@@ -1167,7 +1167,7 @@ function updateSites(g: Game): void {
         const r = g.rng.next();
         const kind: UndeadKind = day >= 3 && r < pWraith ? 'wraith' : day >= 4 - g.world.mods.earlySkeleton && r < pWraith + pSkel ? 'skeleton' : 'zombie';
         // 柵と堀に囲まれた丘は、番人を門の外・門の内・頂の手前の持ち場に順に置く（設計書 §60 の段階。裏手の切れ目には置かない）。
-        const post = s.enclosure ? guardPosts(s)[i % guardPosts(s).length] : null;
+        const posts = s.enclosure ? guardPosts(s, headsmanSite(g, s)) : null, post = posts ? posts[i % posts.length] : null;
         for (let t = 0; t < 10; t++) {
           // 持ち場の際に物がある時（首切り台・絞首台・水）は、少し離れた所まで探す。
           const a = g.rng.range(0, Math.PI * 2), d = post ? g.rng.range(0, t < 5 ? 14 : 44) : g.rng.range(s.r * 0.2, s.r * 0.7);

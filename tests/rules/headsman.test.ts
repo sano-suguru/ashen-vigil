@@ -107,6 +107,17 @@ describe('首切り役人', () => {
     expect(Ex.lordOf(g, s.id)?.form).not.toBe('headsman');
   });
 
+  test('柵の内に番人を置かない（門の外の番人だけ。門を抜けた先は役人との一騎打ち）', () => {
+    const { g, s } = gallows();
+    toDay(g);
+    const e = s.enclosure!;
+    teleport(g, s.x + Math.cos(e.gate) * (e.r + 150), s.y + Math.sin(e.gate) * (e.r + 150));
+    run(g, 0.3, { input: () => idle(g) });
+    const guards = g.undead.filter((u) => u.leash === s.id && u.kind !== 'sourcelord' && u.kind !== 'tree' && u.deadT <= 0);
+    expect(guards.length).toBeGreaterThan(0);
+    for (const u of guards) expect(Math.hypot(u.anchor!.x - s.x, u.anchor!.y - s.y)).toBeGreaterThan(e.r);
+  });
+
   test('正面からの一撃は大剣で受けてほとんど通らない。背からと、振り終えた隙なら通る', () => {
     const { g, s } = gallows();
     const u = wake(g, s);

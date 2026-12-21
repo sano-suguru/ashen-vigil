@@ -97,17 +97,13 @@ export const POST_R = 140;
  * 正面は番人が並び、裏手の切れ目には置かない（避けて入れる道にする）。
  * 番人の数は日に日に増えるので、少ない日にも門の外・門の内・刑場に一人ずつ立つ順に並べる。
  */
-export function guardPosts(s: { x: number; y: number; enclosure?: Enclosure }): { x: number; y: number }[] {
+export function guardPosts(s: { x: number; y: number; enclosure?: Enclosure }, outsideOnly = false): { x: number; y: number }[] {
   const e = s.enclosure!;
   const g = e.gate;
-  return [
-    onRing(s, g - 0.12, e.r + DITCH_OUT + 34),
-    onRing(s, g, e.r - 40),
-    onRing(s, g - 0.7, PLAZA_R),
-    onRing(s, g + 0.12, e.r + DITCH_OUT + 34),
-    onRing(s, g + 0.7, PLAZA_R),
-    onRing(s, g, e.r + DITCH_OUT + 90),
-  ];
+  const out = [onRing(s, g - 0.12, e.r + DITCH_OUT + 34), onRing(s, g + 0.12, e.r + DITCH_OUT + 34), onRing(s, g, e.r + DITCH_OUT + 90)];
+  // 首切り役人の丘では柵の内に番人を置かない（役人が刑場の番を兼ね、門を抜けた先は一騎打ち。設計書 §51）。
+  if (outsideOnly) return out;
+  return [out[0], onRing(s, g, e.r - 40), onRing(s, g - 0.7, PLAZA_R), out[1], onRing(s, g + 0.7, PLAZA_R), out[2]];
 }
 
 /** NPC の騎士が番人を減らしに行く所：門の外の番人の持ち場の外（番人は門に並ぶので、ほかの向きで待っても出会わない）。 */

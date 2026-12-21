@@ -109,15 +109,18 @@ describe('処刑場の丘へ人が出入りできる', () => {
     expect(Math.hypot(p.x - guardPosts(s)[0].x, p.y - guardPosts(s)[0].y)).toBeLessThan(POST_R);
   });
 
-  test.each(SEEDS)('番人は門の外・門の内・刑場の持ち場に出る（シード %i）', (seed) => {
+  // 首切り役人がいる間は柵の内に番人を置かず（役人が刑場の番を兼ねる。設計書 §51）、浄めた後に再び穢れると門の内・刑場にも置く。
+  test.each(SEEDS.flatMap((seed) => [[seed, false], [seed, true]] as const))('番人は門の外の持ち場に出て、首切り役人のいない時は門の内・刑場にも出る（シード %i・浄めた後 %s）', (seed, after) => {
     const { g, s } = gallowsWorld(seed);
     g.undead.length = 0;
+    if (after) g.siteState[s.id].everPurified = true;
     const o = gateOut(s);
     teleport(g, o.x, o.y + 0);
     run(g, 1);
     const guards = g.undead.filter((u) => u.leash === s.id && u.kind !== 'sourcelord');
     expect(guards.length).toBeGreaterThan(0);
-    const posts = guardPosts(s);
+    const posts = guardPosts(s, !after);
+    expect(posts.length).toBe(after ? 6 : 3);
     for (const u of guards) expect(Math.min(...posts.map((p) => Math.hypot(p.x - u.x, p.y - u.y))), u.kind).toBeLessThan(50);
     // 番人の少ない始めの日にも、門の外・門の内・刑場に一人ずつ立つ。
     for (const p of posts.slice(0, 3)) expect(guards.some((u) => Math.hypot(p.x - u.x, p.y - u.y) < 50)).toBe(true);
