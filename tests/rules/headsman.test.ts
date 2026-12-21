@@ -1,0 +1,162 @@
+// 首切り役人（処刑場の丘の主。設計書 §51）：首の代わりに山羊の頭蓋を載せた首なしの役人。首切り台の前に跪いて待ち、台か目印に寄ると立つ・
+// 首の高さを横に薙ぐ一撃は盾で受けると盾ごと弾かれ、振り下ろしが続く（回避でくぐる）・正面からの一撃は大剣で受けるが、背や横、振り終えた隙なら通る・
+// 刑場の杭の晒し首に見られている者へはすぐ向き直り、首を下ろすとゆっくりとしか向き直れない・穢れが濃いほど速く振る。
+import { describe, expect, test } from 'vitest';
+import type { Game } from '../../src/game/game';
+import type { Site, Undead } from '../../src/game/types';
+import * as Ex from '../../src/game/expedition';
+import * as Miasma from '../../src/game/miasma';
+import { HEADSMAN, damageUndead, headsWatch, poleHeads } from '../../src/game/undead';
+import { angleDiff } from '../../src/core/math';
+import { newGame, run, teleport, toDay, idle } from '../helpers/game';
+
+/** 処刑場の丘のある世界（execution.test.ts と同じシード）。 */
+function gallows(): { g: Game; s: Site } {
+  const g = newGame(2);
+  const s = g.world.sites.find((o) => o.special === 'gallows')!;
+  return { g, s };
+}
+
+/** 番人を出さずに跪いた役人のそばへ行き、立ち上がった役人を返す（立ち上がりきるまで待つ）。 */
+function wake(g: Game, s: Site): Undead {
+  toDay(g);
+  g.siteState[s.id].guardDay = g.clock.day; // 門と刑場の番人は出さない（一騎打ちだけを見る）
+  const kn = Ex.headsmanKneel(g, s);
+  teleport(g, kn.x + Math.cos(kn.a) * (HEADSMAN.wake - 20), kn.y + Math.sin(kn.a) * (HEADSMAN.wake - 20));
+  run(g, 0.1, { input: () => idle(g) });
+  const u = Ex.lordOf(g, s.id)!;
+  run(g, HEADSMAN.stand + 0.1, { input: () => idle(g), each: () => { u.cooldown = 99; } });
+  return u;
+}
+
+/** 主人公を役人の正面 d の所に置き、役人をこちらへ向けて、すぐ技を出せる状態にする。 */
+function front(g: Game, u: Undead, d: number): void {
+  g.body.x = u.x + Math.cos(u.heading) * d; g.body.y = u.y + Math.sin(u.heading) * d;
+  u.sweepT = 0; u.chopT = 0; u.openT = 0; u.cooldown = 0;
+  u.targetKind = 'body';
+}
+
+describe('首切り役人', () => {
+  test('処刑場の丘の刑場の杭に、首が三つか四つ晒されている。主の名は、倒すまで「山羊の頭をした者」、倒すと「首切り役人」', () => {
+    const { g, s } = gallows();
+    const heads = poleHeads(g, s.id);
+    expect(heads.length).toBeGreaterThanOrEqual(3);
+    expect(heads.length).toBeLessThanOrEqual(4);
+    for (const h of heads) expect(Math.hypot(h.x - s.x, h.y - s.y)).toBeLessThan(120);
+    expect(Ex.lordName(g, s)).toBe('山羊の頭をした者');
+    g.siteState[s.id].lordKnown = true;
+    expect(Ex.lordName(g, s)).toBe('首切り役人');
+  });
+
+  test('首切り台の前に跪いていて、寄るまでは立たない。寄ると立ち上がり、立ち上がる間は動かない', () => {
+    const { g, s } = gallows();
+    toDay(g);
+    g.siteState[s.id].guardDay = g.clock.day;
+    const kn = Ex.headsmanKneel(g, s);
+    teleport(g, kn.x + Math.cos(kn.a) * (HEADSMAN.wake + 40), kn.y + Math.sin(kn.a) * (HEADSMAN.wake + 40));
+    run(g, 1, { input: () => idle(g) });
+    expect(Ex.lordOf(g, s.id)).toBeUndefined();
+    teleport(g, kn.x + Math.cos(kn.a) * (HEADSMAN.wake - 20), kn.y + Math.sin(kn.a) * (HEADSMAN.wake - 20));
+    run(g, 0.1, { input: () => idle(g) });
+    const u = Ex.lordOf(g, s.id)!;
+    expect(u.form).toBe('headsman');
+    expect(u.rising).toBe(true);
+    const x = u.x, y = u.y;
+    run(g, HEADSMAN.stand * 0.8, { input: () => idle(g) });
+    expect(Math.hypot(u.x - x, u.y - y)).toBeLessThan(0.5);
+  });
+
+  test('穢れの元（目印）を調べに前へ来た者にも立ち上がる', () => {
+    const { g, s } = gallows();
+    toDay(g);
+    g.siteState[s.id].guardDay = g.clock.day;
+    const f = g.world.sourceFront(s);
+    teleport(g, f.x, f.y);
+    run(g, 0.3, { input: () => idle(g) });
+    expect(Ex.lordOf(g, s.id)?.form).toBe('headsman');
+  });
+
+  test('正面からの一撃は大剣で受けてほとんど通らない。背からと、振り終えた隙なら通る', () => {
+    const { g, s } = gallows();
+    const u = wake(g, s);
+    const hit = (fromAngle: number) => {
+      const hp = u.hp;
+      // 打った者は fromAngle の向きにいて、押す向き（kx, ky）は打った者から役人へ。
+      damageUndead(g, u, 20, -Math.cos(fromAngle) * 4, -Math.sin(fromAngle) * 4);
+      return hp - u.hp;
+    };
+    expect(hit(u.heading)).toBeCloseTo(20 * HEADSMAN.front, 3);
+    expect(hit(u.heading + Math.PI)).toBeCloseTo(20, 3);
+    u.openT = 0.5;
+    expect(hit(u.heading)).toBeCloseTo(20, 3);
+  });
+
+  test('首の高さを薙ぐ一撃を盾で受けると、盾ごと弾かれてよろめき、すぐに振り下ろしが来る', () => {
+    const { g, s } = gallows();
+    const u = wake(g, s);
+    front(g, u, 30);
+    g.body.offhand = 'shield';
+    const face = Math.atan2(u.y - g.body.y, u.x - g.body.x);
+    u.sweepT = 0.05;
+    run(g, 0.2, {
+      input: () => ({ ...idle(g), aimX: g.body.x + Math.cos(face) * 50, aimY: g.body.y + Math.sin(face) * 50, block: true }),
+      each: () => { u.cooldown = 99; },
+      until: () => !u.sweepT,
+    });
+    expect(g.body.action).toBe('stagger');
+    expect(u.chopT).toBeGreaterThan(0);
+  });
+
+  test('首の高さを薙ぐ一撃を盾で受けずに受けると深手を負い、役人は振り終えた隙を見せる', () => {
+    const { g, s } = gallows();
+    const u = wake(g, s);
+    front(g, u, 30);
+    const hp = g.body.hp;
+    u.sweepT = 0.05;
+    run(g, 0.2, { keepKnight: false, input: () => idle(g), each: () => { u.cooldown = 99; }, until: () => !u.sweepT });
+    expect(hp - g.body.hp).toBeGreaterThan(0);
+    expect(u.chopT ?? 0).toBe(0);
+    expect(u.openT).toBeGreaterThan(0);
+  });
+
+  test('晒し首に見られている者へはすぐ向き直る。首を全部下ろすと、背に回った者へゆっくりとしか向き直れない', () => {
+    const turned = (lower: boolean) => {
+      const { g, s } = gallows();
+      const u = wake(g, s);
+      if (lower) for (const h of poleHeads(g, s.id)) Miasma.lowerHead(g, h);
+      const back = u.heading + Math.PI;
+      g.body.x = u.x + Math.cos(back) * 30; g.body.y = u.y + Math.sin(back) * 30;
+      expect(headsWatch(g, u, g.body.x, g.body.y)).toBe(!lower);
+      u.targetKind = 'body'; u.cooldown = 99;
+      const h0 = u.heading;
+      run(g, 0.3, { input: () => idle(g), each: () => { u.cooldown = 99; g.body.x = u.x + Math.cos(back) * 30; g.body.y = u.y + Math.sin(back) * 30; } });
+      return Math.abs(angleDiff(h0, u.heading));
+    };
+    expect(turned(false)).toBeGreaterThan(2);
+    expect(turned(true)).toBeLessThan(0.5);
+  });
+
+  test('下ろした首は、杭の根もとのふつうの骨になり、担いで弔える', () => {
+    const { g, s } = gallows();
+    const h = poleHeads(g, s.id)[0];
+    expect(Miasma.boneName(g, h)).toBe('杭に晒された首');
+    Miasma.lowerHead(g, h);
+    expect(h.head).toBeUndefined();
+    expect(poleHeads(g, s.id)).not.toContain(h);
+    expect(Miasma.bonesOf(g, s)).toContain(h);
+  });
+
+  test('場所の穢れが濃いほど、振りかぶりが短い', () => {
+    const windup = (m: number) => {
+      const { g, s } = gallows();
+      const u = wake(g, s);
+      g.siteState[s.id].miasma = m;
+      front(g, u, 34);
+      run(g, 0.02, { input: () => idle(g), until: () => (u.sweepT ?? 0) > 0 });
+      return u.sweepT ?? 0;
+    };
+    const thin = windup(40), thick = windup(100);
+    expect(thin).toBeGreaterThan(0);
+    expect(thick).toBeLessThan(thin * 0.8);
+  });
+});

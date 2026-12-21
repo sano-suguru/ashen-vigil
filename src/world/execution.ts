@@ -21,9 +21,15 @@ export const SEG_W = 16, SEG_D = 14, STAKE_Y = 4;
 export const EX_SCALE = 2.5;
 /** 柵の一切れの種類：杭の柵・首を晒した杭のある柵・門・崩れた切れ目。 */
 export const EX_FENCE = 0, EX_HEADS = 1, EX_GATE = 2, EX_BREACH = 3;
-/** 中に置く物：首切り台・晒し台・吊り籠・首を晒した杭（一本）。 */
-export const EX_BLOCK = 4, EX_PILLORY = 5, EX_GIBBET = 6, EX_STAKE = 7;
-export const EXECUTION_VARIANTS = 8;
+/**
+ * 中に置く物：首切り台・晒し台・吊り籠・首を晒した杭（一本）・刑場の杭（首は弔える骨として別に載せる。下ろすと杭だけ残る）。
+ */
+export const EX_BLOCK = 4, EX_PILLORY = 5, EX_GIBBET = 6, EX_STAKE = 7, EX_POLE = 8;
+/** 首が載ったままの刑場の杭（置く物ではなく、描く側が首の残る杭をこの姿で描く）。 */
+export const EX_POLE_HEAD = 9;
+export const EXECUTION_VARIANTS = 10;
+/** 刑場の杭の、首を載せる高さ（ワールドの高さ。モデルの杭の先 × EX_SCALE）。 */
+export const POLE_HEAD_Z = 12 * 2.5;
 
 /** 柵の輪の半径。丘の頂の平らな所の縁に近い。 */
 export const ENCLOSURE_R = 130;
@@ -36,6 +42,10 @@ export const DITCH_OUT = 22;
 export const MOUND_TOP = 165, MOUND_FOOT = 285, MOUND_H = 48;
 /** 絞首台のまわりの刑場（真ん中から）。主の縄張りの手前の番人と、打ち捨てられた骨はここに。 */
 export const PLAZA_R = 80;
+/**
+ * 刑場の杭の向き（門の向きから。首切り台のまわりを囲み、吊り籠と刑場の番人の持ち場を避ける）。三本は必ず、四本目はときどき立つ。
+ */
+export const POLE_ANGLES = [1.05, -1.1, 2.9, -1.75];
 
 /**
  * 形を決める。門は、言い伝えの町（罪人を引いてきた町）の方へ開く。
