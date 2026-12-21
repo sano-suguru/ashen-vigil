@@ -779,7 +779,7 @@ export function buildBlocker(g: Game, s: Settlement, type: BuildingType): string
 /**
  * 浄化した場所のまわりの物（木・岩・廃墟。片付けて隠した物も含む）を、マス（SITE_BIN 四方）ごとに分けたもの。
  * 一つの物は、間（+4）を含めた円がかかるすべてのマスに入る。点を調べる時は、その点のマスの物だけを見ればよい。
- * 物は動かず、大きさ（r）も変わらず、増えるだけなので、物の数が変わった時だけ作り直す（物を動かす・大きさを変える時は、ここも直す）。
+ * 畑の候補を絞る時だけ使う。物は増えても、位置と大きさ（r）は変わらない。動かす時は候補も作り直すこと。
  */
 interface SiteProps { x0: number; y0: number; cols: number; rows: number; bins: Float64Array[] }
 const SITE_BIN = 24;
