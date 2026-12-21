@@ -89,7 +89,7 @@ import * as Brawl from '../game/brawl';
 import * as Hands from '../game/hands';
 import { armsOf, DODGE, type Dodge } from '../game/arms';
 import { holdsTorch } from '../game/hands';
-import { bellSwinging, emergeProgress, BEAST, CHARGE, FAMISHED, PLAGUE, RIDER, WARDEN, TOLLER, TOLLER_RUNG, GAS, gasSpread, threatNear, undeadAlpha, USTATS } from '../game/undead';
+import { bellSwinging, emergeProgress, BEAST, CHARGE, FAMISHED, PLAGUE, RIDER, WARDEN, TOLLER, TOLLER_RUNG, GAS, gasSpread, threatNear, turningInPlace, undeadAlpha, USTATS } from '../game/undead';
 import { undeadZ } from '../game/height';
 import { CLIFF_LIFT_MAX } from '../world/cliffs';
 import { clamp, lerp } from '../core/math';
@@ -5029,7 +5029,10 @@ export class Renderer {
       if (u.kind === 'sourcelord' && (!u.form || u.form === 'warden') && !frame && u.attackT < USTATS[u.kind].wind * 0.35) frame = 3;
     }
     else if (u.cooldown > 0.7 && !u.moving) { pose = 'attack'; frame = 2; }
-    else if (u.kind === 'skeleton' && !u.moving && u.guard > 0) pose = 'guard';
+    else if (u.kind === 'skeleton' && !u.moving && u.guard > 0) {
+      // 盾を構えたまま、その場で向き直る間は足を踏み替える（構えの 1・2 枚目）。
+      pose = 'guard'; frame = this.game && turningInPlace(this.game, u) ? [0, 1, 0, 2][Math.floor(time * 8 + u.id) % 4] : 0;
+    }
     if (!dead && u.hang) { pose = 'guard'; frame = 0; } // 吊られ屍：枝に吊られて力なく垂れる（設計書 §28）
     // 屍犬：身を沈める予兆、跳ぶ姿（設計書 §28）
     if (!dead && u.kind === 'dog' && u.staggerT <= 0) {
