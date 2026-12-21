@@ -6,6 +6,7 @@ import * as Hero from '../../src/game/hero';
 import * as Funeral from '../../src/game/funeral';
 import * as Residents from '../../src/game/residents';
 import * as Review from '../../src/game/review';
+import * as Milestones from '../../src/game/milestones';
 import * as Miasma from '../../src/game/miasma';
 
 test('荷を下ろして拾い直すと、予備の盾、食料、礼をくれた集落も戻る', () => {
@@ -119,4 +120,18 @@ test('持ち方は武器の種類で決まり、盾や矢には付かない', ()
   }
   expect(Eq.handsRequired({ type: 'shield' })).toBeUndefined();
   expect(Eq.handsRequired({ type: 'arrow' })).toBeUndefined();
+});
+
+test('狩人が生まれの問いで選んだ補強した盾は、弓に持ち替えても残る', () => {
+  const g = newGame(), r = adultOf(g, g.home)!;
+  r.job = 'hunter';
+  Hero.possess(g, r);
+  const q = Milestones.purposeQuestion(g, r);
+  Milestones.answer(g, r, q, q.choices.findIndex(c => c.gift === 'shield'));
+  expect(g.body.gear.shield).toBe(1);
+  Eq.quickSwap(g);
+  expect(Eq.hasBow(g)).toBe(true);
+  Eq.quickSwap(g);
+  expect(g.body.gear.shield).toBe(1);
+  expect(Ex.gearName(g, 'shield')).toBe('補強した盾');
 });

@@ -197,6 +197,9 @@ function give(g: Game, r: Resident, gift: Gift | undefined): string {
   if (!hero) return '';
   if (gift === 'shield') {
     k.gear.shield = Math.max(k.gear.shield, 1);
+    // 狩人は生まれの問いの前に弓と装備を持つ。持ち替えても補強が残るよう、本人の盾に反映する。
+    const shield = r.outfit?.worn.shield;
+    if (shield?.type === 'shield') shield.tier = k.gear.shield;
     return '補強した盾を持っている。';
   }
   if (gift === 'herb') {
