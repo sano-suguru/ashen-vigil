@@ -23,7 +23,7 @@ function wake(g: Game, s: Site): Undead {
   toDay(g);
   g.siteState[s.id].guardDay = g.clock.day; // 門と刑場の番人は出さない（一騎打ちだけを見る）
   const kn = Ex.headsmanKneel(g, s);
-  teleport(g, kn.x + Math.cos(kn.a) * (HEADSMAN.wake - 20), kn.y + Math.sin(kn.a) * (HEADSMAN.wake - 20));
+  teleport(g, kn.x - Math.cos(kn.a) * (HEADSMAN.wake - 20), kn.y - Math.sin(kn.a) * (HEADSMAN.wake - 20)); // 柵の内（台の奥）から寄る
   run(g, 0.1, { input: () => idle(g) });
   const u = Ex.lordOf(g, s.id)!;
   run(g, HEADSMAN.stand + 0.1, { input: () => idle(g), each: () => { u.cooldown = 99; } });
@@ -59,7 +59,7 @@ describe('首切り役人', () => {
     teleport(g, kn.x + Math.cos(kn.a) * (HEADSMAN.wake + 40), kn.y + Math.sin(kn.a) * (HEADSMAN.wake + 40));
     run(g, 1, { input: () => idle(g) });
     expect(Ex.lordOf(g, s.id)).toBeUndefined();
-    teleport(g, kn.x + Math.cos(kn.a) * (HEADSMAN.wake - 20), kn.y + Math.sin(kn.a) * (HEADSMAN.wake - 20));
+    teleport(g, kn.x - Math.cos(kn.a) * (HEADSMAN.wake - 20), kn.y - Math.sin(kn.a) * (HEADSMAN.wake - 20)); // 柵の内（台の奥）から寄る
     run(g, 0.1, { input: () => idle(g) });
     const u = Ex.lordOf(g, s.id)!;
     expect(u.form).toBe('headsman');
@@ -102,7 +102,7 @@ describe('首切り役人', () => {
     g.siteState[s.id].guardDay = g.clock.day;
     g.siteState[s.id].everPurified = true;
     const kn = Ex.headsmanKneel(g, s);
-    teleport(g, kn.x + Math.cos(kn.a) * (HEADSMAN.wake - 20), kn.y + Math.sin(kn.a) * (HEADSMAN.wake - 20));
+    teleport(g, kn.x - Math.cos(kn.a) * (HEADSMAN.wake - 20), kn.y - Math.sin(kn.a) * (HEADSMAN.wake - 20)); // 柵の内（台の奥）から寄る
     run(g, 0.3, { input: () => idle(g) });
     expect(Ex.lordOf(g, s.id)?.form).not.toBe('headsman');
   });
@@ -116,6 +116,29 @@ describe('首切り役人', () => {
     const guards = g.undead.filter((u) => u.leash === s.id && u.kind !== 'sourcelord' && u.kind !== 'tree' && u.deadT <= 0);
     expect(guards.length).toBeGreaterThan(0);
     for (const u of guards) expect(Math.hypot(u.anchor!.x - s.x, u.anchor!.y - s.y)).toBeGreaterThan(e.r);
+  });
+
+  test('門の外で番人と戦っても役人は立たず、門の外の番人は柵の内まで追ってこない', () => {
+    const { g, s } = gallows();
+    toDay(g);
+    const e = s.enclosure!;
+    // 門の前（柵と堀の外）に立つ。番人が出て、ここで戦いになる。
+    teleport(g, s.x + Math.cos(e.gate) * (e.r + 25), s.y + Math.sin(e.gate) * (e.r + 25));
+    run(g, 0.5, { input: () => idle(g) });
+    expect(Ex.lordOf(g, s.id)).toBeUndefined();
+    // 跪く所の脇へ入ると役人が立つ。番人は柵の内へ入ってこない。
+    const kn = Ex.headsmanKneel(g, s);
+    teleport(g, kn.x - Math.cos(kn.a) * 20, kn.y - Math.sin(kn.a) * 20);
+    let inside = 0;
+    run(g, 6, { input: () => idle(g), each: () => {
+      g.body.hp = g.body.maxHp;
+      for (const u of g.undead) if (u.leash === s.id && u.kind !== 'sourcelord' && u.deadT <= 0 && Math.hypot(u.x - s.x, u.y - s.y) < e.r - 4) inside++;
+    } });
+    expect(inside, '柵の内へ入った番人').toBe(0);
+    expect(Ex.lordOf(g, s.id)?.form).toBe('headsman');
+    const guards = g.undead.filter((u) => u.leash === s.id && u.kind !== 'sourcelord' && u.deadT <= 0);
+    expect(guards.length).toBeGreaterThan(0);
+    for (const u of guards) expect(Math.hypot(u.x - s.x, u.y - s.y)).toBeGreaterThan(e.r - 4);
   });
 
   test('正面からの一撃は大剣で受けてほとんど通らない。背からと、振り終えた隙なら通る', () => {

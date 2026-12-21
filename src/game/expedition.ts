@@ -10,7 +10,7 @@ import type { Game } from './game';
 import type { Building, Gear, GearSlot, Site, Stock, Undead, Settlement, Body, Drop } from './types';
 import { RELICS, SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type BossDef, type RelicDef, type RelicId } from '../world/specials';
 import { B_SWAMP, B_BATTLE } from '../world/terrain';
-import { guardPosts, POST_R, EX_BLOCK, PLAZA_R } from '../world/execution';
+import { guardPosts, POST_R, HEADSMAN_POST_R, EX_BLOCK, PLAZA_R } from '../world/execution';
 import { forgeMul } from './character';
 import { reveal } from './lore';
 import type { UndeadKind } from '../art/kinds';
@@ -1016,7 +1016,7 @@ export function lordName(g: Game, s: Site): string {
     return t ? `${townLabel(t)}の獣` : '飢えの獣';
   }
   // 首切り役人は、首の代わりに山羊の頭蓋を載せていて、倒すまでは悪魔のような姿でしか分からない（正体は一度倒して分かる。設計書 §51）。
-  if (s.special === 'gallows') return g.siteState[s.id]?.lordKnown ? '首切り役人' : '山羊の頭をした者';
+  if (headsmanSite(g, s)) return g.siteState[s.id]?.lordKnown ? '首切り役人' : '山羊の頭をした者';
   if (ossuarySite(g) === s) {
     const t = g.world.history.towns.find((o) => o.id === s.town);
     return t ? `${townLabel(t)}のあふれた骨` : 'あふれた骨';
@@ -1177,7 +1177,8 @@ function updateSites(g: Game): void {
             // 土地ごとの変わり種（枝絡みは番人にはしない。設計書 §19）。
             if (kind === 'zombie') { const v = variantFor(g, s.biome, u.x, u.y); if (v !== 'thorn') applyVariant(g, u, v); }
             // 持ち場の番人は、持ち場のまわりだけを追い、追い終えたら持ち場へ戻る。
-            if (post) u.anchor = { x: post.x, y: post.y, r: POST_R };
+            // 首切り役人の丘の門の外の番人は、柵の手前までしか追わない（門を抜けた先は役人との一騎打ち。設計書 §51）。
+            if (post) u.anchor = { x: post.x, y: post.y, r: headsmanSite(g, s) ? HEADSMAN_POST_R : POST_R };
             break;
           }
         }
@@ -1202,8 +1203,9 @@ function updateSites(g: Game): void {
     if (headsmanSite(g, s)) {
       if (headsmanWaits(g, s)) {
         // 首切り台に寄るか、ほかの主と同じく目印のどの側の縁に寄っても立つ（目印を調べに来た者を見逃さない）。
-        const kn = headsmanKneel(g, s);
-        const wakeBy = (x: number, y: number) => dist(x, y, kn.x, kn.y) < HEADSMAN.wake || nearSource(x, y);
+        // 台に寄るのは柵の内からだけ数える（門の外で番人と戦う間に立たない）。
+        const kn = headsmanKneel(g, s), fenceR = s.enclosure?.r ?? s.r;
+        const wakeBy = (x: number, y: number) => (dist(x, y, kn.x, kn.y) < HEADSMAN.wake && dist(x, y, s.x, s.y) < fenceR) || nearSource(x, y);
         const who = !k.dead && wakeBy(k.x, k.y) ? k : duels?.find((o) => o.duel === s.id && wakeBy(o.x, o.y));
         if (who) {
           const pw = sitePower(g, s);

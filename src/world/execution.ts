@@ -91,6 +91,8 @@ export function angleGap(a: number, b: number): number {
  * 場所の真ん中から追う遠さで決めると、門の番人が丘を回って裏手の切れ目まで追ってきて、切れ目が番人を避ける道にならなかった。
  */
 export const POST_R = 140;
+/** 首切り役人の丘の門の外の番人が追う広さ：持ち場（門の外、柵から DITCH_OUT + 34）から、柵の手前まで。 */
+export const HEADSMAN_POST_R = DITCH_OUT + 26;
 
 /**
  * 番人の持ち場（設計書 §60 の段階）：門の外に並ぶ者、門を入った所、真ん中の手前（主の縄張りの手前）。
