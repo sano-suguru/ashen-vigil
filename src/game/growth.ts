@@ -3,6 +3,7 @@
 // - 数字で進める集落も、採った木材の分だけ、集落に近い木から実際に切る（森の縁が集落から退いていく）。
 // - 家：住む人がいなくなった家は、夜明けごとに空き家の日を数える（描く時に傷んで見せる）。
 import type { Game } from './game';
+import type { Prop, Settlement } from './types';
 import { RING_R as RING_R_ } from './constants';
 import { dist as dist_ } from '../core/math';
 import { seasonOf } from './time';
@@ -40,16 +41,15 @@ function growTrees(g: Game): void {
   let grown = false;
   for (let i = 0; i < props.length; i++) {
     const p = props[i];
-    if (p.hidden) continue;
     if (p.kind === 'stump') {
-      if (!g.rng.chance(SPROUT)) continue;
+      if (p.hidden || !g.rng.chance(SPROUT)) continue;
       covered ??= regrowCover(g);
       if (covered(p.x, p.y, p.r) || regrowOccupied(g, p.x, p.y, p.r)) continue;
       p.kind = 'tree';
       p.amount = 0;
       p.grow = SAPLING;
       p.variant = regrowVariant(g, p.variant);
-    } else if (p.kind === 'tree' && p.grow != null && p.grow < 1) {
+    } else if (p.kind === 'tree' && p.grow != null && p.grow < 1 && !p.hidden) {
       // 若木の上に建物が建った・柵の輪が広がった：若木は片付けられた（描かず、もう生えない）。
       covered ??= regrowCover(g);
       if (covered(p.x, p.y, p.r)) { p.hidden = true; continue; }
@@ -76,44 +76,47 @@ function regrowVariant(g: Game, was: number): number {
   return g.rng.int(5, 6);
 }
 
+// 木と切り株は位置が変わらず、同じ番号のまま生え直す。育ちや残量は毎朝調べる。
+const woods = new WeakMap<Settlement, { props: Prop[]; count: number; x: number; y: number; order: number[] }>();
+
+/** 集落から伐採できる範囲の木と切り株を近い順に。距離が同じなら物の番号が小さい方から。 */
+function nearbyTrees(g: Game, s: Settlement): readonly number[] {
+  const props = g.world.props, { x, y } = s;
+  const old = woods.get(s);
+  if (old && old.props === props && old.count === props.length && old.x === x && old.y === y) return old.order;
+  const trees: { i: number; d: number }[] = [];
+  g.world.eachPropNear(x - FELL_R, y - FELL_R, x + FELL_R, y + FELL_R, (i) => {
+    const p = props[i];
+    if (p.kind !== 'tree' && p.kind !== 'stump') return;
+    const d = dist(p.x, p.y, x, y);
+    if (d < FELL_R) trees.push({ i, d });
+  });
+  trees.sort((a, b) => a.d - b.d || a.i - b.i);
+  const order = trees.map((t) => t.i);
+  woods.set(s, { props, count: props.length, x, y, order });
+  return order;
+}
+
 /** 数字で進める集落は、採った木材の分だけ、集落に近い育ちきった木から切る。 */
 function fellAbstract(g: Game): void {
   const props = g.world.props;
-  const nearest: number[] = [], distances: number[] = [];
   for (const s of g.settlements) {
     if (s.fallen || g.detailed.has(s.id) || (s.woodCut ?? 0) < WOOD_PER_TREE) continue;
     const n = Math.min(FELL_PER_DAY, Math.floor((s.woodCut ?? 0) / WOOD_PER_TREE));
     s.woodCut = (s.woodCut ?? 0) - n * WOOD_PER_TREE;
     // 溜めすぎない（切れる木がない間に採った分を、後でまとめて切らない）。
     s.woodCut = Math.min(s.woodCut, WOOD_PER_TREE);
-    // 集落ごとに近くの物を一度だけ調べ、今日切る本数まで、近い順（同じ遠さなら番号順）に残す。
-    // 先の集落が切った木は、次の集落を調べる時には切り株になっている。
-    let count = 0;
-    g.world.eachPropNear(s.x - FELL_R, s.y - FELL_R, s.x + FELL_R, s.y + FELL_R, (i) => {
+    // 先の集落が切った木はここではもう切り株になっている。
+    let cut = 0;
+    for (const i of nearbyTrees(g, s)) {
       const p = props[i];
-      if (p.kind !== 'tree' || p.amount <= 0 || p.hidden) return;
-      if (Math.abs(p.x - s.x) > FELL_R || Math.abs(p.y - s.y) > FELL_R) return;
-      const d = dist(p.x, p.y, s.x, s.y);
-      if (d >= FELL_R) return;
-      let j = count;
-      while (j > 0 && (d < distances[j - 1] || (d === distances[j - 1] && i < nearest[j - 1]))) j--;
-      if (j >= n) return;
-      if (count < n) count++;
-      for (let k = count - 1; k > j; k--) {
-        distances[k] = distances[k - 1];
-        nearest[k] = nearest[k - 1];
-      }
-      distances[j] = d;
-      nearest[j] = i;
-    });
-    for (let j = 0; j < count; j++) {
-      const best = nearest[j];
-      const p = props[best];
+      if (p.kind !== 'tree' || p.amount <= 0 || p.hidden) continue;
       p.amount = 0;
       p.kind = 'stump';
       p.grow = undefined;
-      g.world.clearProp(best);
+      g.world.clearProp(i);
       g.flowDirty = true; // 屍者の進路も、開いた所を通るよう計算し直す
+      if (++cut === n) break;
     }
   }
 }
