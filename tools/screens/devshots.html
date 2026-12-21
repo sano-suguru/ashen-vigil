@@ -466,8 +466,8 @@ if (view === 'stack') {
   put(knightSprite('shield', 0, 'idle', 0), 70, 560, k1);
   [[0, '前'], [2, '斜め前'], [4, '横'], [6, '斜め後ろ'], [8, '後ろ']].forEach(([st, n], i) => { put(F.headsmanFigure(st, 'guard', 0), 330 + i * 300, 560, k1); text(n, 300 + i * 300, 585, DIM); });
   for (let i = 0; i < 4; i++) { put(F.headsmanFigure(4, 'walk', i), 130 + i * 205, 840, 1.6); text(`歩き${i}`, 100 + i * 205, 865, DIM); }
-  const poses = [['kneel', 0, '跪く'], ['sweep', 0, '引き絞る'], ['sweep', 1, '薙ぐ'], ['sweep', 2, '振り抜く'], ['chop', 0, '振り上げる'], ['chop', 2, '打ち込む'], ['stagger', 0, 'よろめく'], ['down', 0, '倒れ']];
-  poses.forEach(([p, f, n], i) => { put(F.headsmanFigure(4, p, f), 130 + i * 210, 1130, 1.8); text(n, 90 + i * 210, 1155, DIM); });
+  const poses = [['kneel', 0, '跪く'], ['sweep', 0, '引き絞る'], ['sweep', 1, '薙ぐ'], ['sweep', 2, '振り抜く'], ['chop', 0, '振り上げる'], ['chop', 1, '振り下ろす'], ['chop', 2, '打ち込む'], ['stagger', 0, 'よろめく'], ['down', 0, '倒れ']];
+  poses.forEach(([p, f, n], i) => { put(F.headsmanFigure(4, p, f), 110 + i * 190, 1130, 1.6); text(n, 70 + i * 190, 1155, DIM); });
 } else if (view === 'toller-walk') {
   // 鳴り続ける鐘の脚運びを動画にする時の一枚（?f= の歩きの絵を、斜め前と横から大きく）。
   size(900, 520);

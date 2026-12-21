@@ -2,10 +2,11 @@
 //   最後に自分の首を刎ねられた役人が、首の代わりに山羊の頭蓋を、切り口の上へ少し傾けて載せている。角は後ろへ巻いて下がる。
 //   上は裸で、盛り上がった肩と胸と腕の筋の、死んだ肌の灰色に乾いた血の筋。腰から膝の上へ厚い革の前掛け、太い腕に革の手甲。
 //   脚は暗い毛に覆われて山羊のように逆に曲がり（膝が前、かかとが高く後ろ）、細く長い足の先の割れた蹄で立つ。
-//   処刑人の大剣は切っ先がなく（突かずに刎ねるだけの剣）、幅広の刃の先が四角い。
+//   得物は処刑人の大斧：背丈ほどの長い柄の先に、三日月の大きな刃と、背の鉤。両手で振る。刃の縁に乾いた血。
 //   明るいのは頭蓋の白と、眼窩の奥の青白い小さな光、刃の縁だけ。
-// 姿：歩き 4・薙ぐ 3（右肩の後ろへ引き絞る → 首の高さを横に薙ぐ＋軌跡 → 左へ振り抜く）・振り下ろす 3（頭上へ振り上げる → 振り下ろす途中 → 地に打ち込む）・
-//   構え（大剣を斜めに立てる）・よろめき 2・跪く 1（首切り台の前で、自分の番を待つ）・倒れ。
+// 姿：歩き 4（大斧を右肩に担ぐ）・薙ぐ 3（右肩の後ろへ引き絞る → 首の高さを横に薙ぐ＋軌跡 → 左へ振り抜く）・
+//   振り下ろす 3（頭上へ振り上げる → 振り下ろす途中＋軌跡 → 地に打ち込む）・構え（大斧を斜めに立てる）・よろめき 2・
+//   跪く 1（首切り台の前で、柄を地に立てて自分の番を待つ）・倒れ。
 import { Model, Part, hsh, add, lerp3, type Mat, type Ramp, type V3 } from './kit';
 import { laid } from './kit';
 
@@ -37,47 +38,84 @@ MATS[IRON] = { r: rp(0x3a3a3e, 0.24, 0.34) };
 export type HmPose = 'walk' | 'sweep' | 'chop' | 'guard' | 'stagger' | 'kneel' | 'down';
 export const HM_POSES: [HmPose, number][] = [['walk', 4], ['sweep', 3], ['chop', 3], ['guard', 1], ['stagger', 2], ['kneel', 1], ['down', 1]];
 
-interface Rig { dy: number; lean: number; stride: [number, number]; lift: [number, number]; handR: V3; handL: V3; blade: V3; kneel?: boolean }
+/**
+ * 骨組み。axe は手から刃の方への柄の向き、edge は刃の向く側（柄に直交させて使う。振る向きへ刃を向ける）。
+ * 手は柄の上の手（handR）を基準に、もう一方の手を柄の下側に添える（oneHand なら handL を使う）。slide は柄を握る所をずらす（+ で刃が手から遠い）。
+ */
+interface Rig { dy: number; lean: number; stride: [number, number]; lift: [number, number]; handR: V3; handL: V3; axe: V3; edge: V3; slide?: number; oneHand?: boolean; kneel?: boolean }
 
 function rigOf(pose: HmPose, f: number): Rig {
-  const r: Rig = { dy: 0, lean: 0, stride: [0, 0], lift: [0, 0], handR: [-9.6, 2.2, 17], handL: [-6.2, 3.2, 17.6], blade: [-0.2, 0.5, -0.84] };
+  // 歩き：大斧を右肩に担ぐ（柄は肩越しに後ろ上へ、刃は背の上）。
+  const r: Rig = { dy: 0, lean: 0, stride: [0, 0], lift: [0, 0], handR: [-6.5, 5, 23], handL: [0, 0, 0], axe: [-0.15, -0.7, 0.7], edge: [-1, 0, 0.3] };
   switch (pose) {
     case 'walk': {
       const s = [1, 0, -1, 0][f];
       r.stride = [s * 3, -s * 3]; r.lift = [f === 3 ? 1.6 : 0, f === 1 ? 1.6 : 0]; r.dy = f % 2 ? -0.8 : 0;
-      r.handR = add(r.handR, [0, -s * 0.6, 0]); r.handL = add(r.handL, [0, -s * 0.6, 0]);
+      r.handR = add(r.handR, [0, -s * 0.5, f % 2 ? -0.6 : 0]);
       break;
     }
     case 'sweep':
-      // 0：右肩の後ろへ引き絞る（予兆）。1：首の高さを横に薙ぐ。2：左へ振り抜いた姿（隙）。
-      if (f === 0) { r.dy = 1.2; r.lean = -0.04; r.stride = [2.6, -3]; r.handR = [-10.5, -3.6, 27]; r.handL = [-8, -2.4, 26.4]; r.blade = [-0.55, -0.82, 0.1]; }
-      if (f === 1) { r.dy = 1.6; r.lean = 0.08; r.stride = [3.2, -3]; r.handR = [-1.2, 8.4, 26]; r.handL = [0.8, 7.8, 26.4]; r.blade = [0.98, 0.18, 0]; }
-      if (f === 2) { r.dy = 1.8; r.lean = 0.1; r.stride = [3.2, -3]; r.handR = [8.6, 4.6, 24]; r.handL = [7.4, 6, 24.2]; r.blade = [0.62, -0.74, -0.2]; }
+      // 0：右肩の後ろへ引き絞る（予兆）。1：首の高さを横に薙ぐ。2：左へ振り抜いた姿（隙）。刃は振る向き（上から見て右回り）へ向ける。
+      if (f === 0) { r.dy = 1.2; r.lean = -0.04; r.stride = [2.6, -3]; r.handR = [-9, -2, 27]; r.axe = [-0.6, -0.8, 0.12]; }
+      if (f === 1) { r.dy = 1.6; r.lean = 0.08; r.stride = [3.2, -3]; r.handR = [-2, 7, 26]; r.axe = [0.55, 0.83, 0.04]; }
+      if (f === 2) { r.dy = 1.8; r.lean = 0.1; r.stride = [3.2, -3]; r.handR = [7, 4, 23]; r.axe = [0.75, -0.6, -0.25]; }
+      r.edge = [r.axe[1], -r.axe[0], 0];
       break;
     case 'chop':
-      // 0：頭上へ振り上げる（予兆）。1：振り下ろす途中。2：地に打ち込んだ姿（隙）。
-      if (f === 0) { r.dy = -0.6; r.lean = -0.1; r.stride = [1.4, -2]; r.handR = [-1.4, -1, 38]; r.handL = [0.6, -0.6, 37.6]; r.blade = [0, -0.6, 0.8]; }
-      if (f === 1) { r.dy = 1.2; r.lean = 0.1; r.stride = [3, -3]; r.handR = [-0.8, 8.2, 26]; r.handL = [1, 8, 26.4]; r.blade = [0, 0.96, 0.28]; }
-      if (f === 2) { r.dy = 3; r.lean = 0.2; r.stride = [3.8, -3.4]; r.handR = [-0.8, 8.6, 14]; r.handL = [1, 8.4, 14.4]; r.blade = [0, 0.5, -0.86]; }
+      // 0：頭上へ振り上げる（予兆。刃は背の後ろ）。1：振り下ろす途中。2：地に打ち込んだ姿（隙）。刃は振り下ろす向きへ。
+      if (f === 0) { r.dy = -0.6; r.lean = -0.1; r.stride = [1.4, -2]; r.handR = [-1.4, 0, 36]; r.axe = [0, -0.55, 0.83]; }
+      if (f === 1) { r.dy = 1.2; r.lean = 0.1; r.stride = [3, -3]; r.handR = [-0.8, 8, 26]; r.axe = [0, 0.85, 0.53]; }
+      if (f === 2) { r.dy = 3; r.lean = 0.2; r.stride = [3.8, -3.4]; r.handR = [-0.8, 9, 13]; r.axe = [0, 0.82, -0.57]; }
+      r.edge = [0, r.axe[2], -r.axe[1]];
       break;
-    case 'guard': r.dy = 1; r.stride = [1.8, -1.8]; r.handR = [-1.4, 5.6, 22]; r.handL = [0.4, 5.4, 22.4]; r.blade = [0.3, 0.2, 0.93]; break;
-    case 'stagger': r.dy = 1 + f; r.lean = -0.14 - f * 0.06; r.stride = [-1.5, 1.5]; r.handR = [-13, 0.4, 22]; r.handL = [12, 0.6, 22]; r.blade = [-0.55, 0.25, -0.8]; break;
-    // 跪く：両膝を地につけ、大剣は切っ先（四角い先）を地に突き、柄頭に両手を重ねる。背を少し丸めて首の切り口を台へ差し出す。
-    case 'kneel': r.kneel = true; r.dy = 7; r.lean = 0.18; r.handR = [-0.6, 7.2, 17]; r.handL = [0.8, 7, 17.4]; r.blade = [0, 0.12, -1]; break;
+    case 'guard': r.dy = 1; r.stride = [1.8, -1.8]; r.handR = [-3, 6, 21]; r.axe = [0.35, 0.15, 0.92]; r.edge = [0, 1, 0]; break;
+    // よろめき：片手に大斧を垂らし、もう一方の腕を振り上げて踏みとどまる。
+    case 'stagger': r.dy = 1 + f; r.lean = -0.14 - f * 0.06; r.stride = [-1.5, 1.5]; r.handR = [-13, 0.4, 22]; r.handL = [12, 0.6, 22]; r.oneHand = true; r.axe = [-0.5, 0.4, -0.77]; r.edge = [0, 1, 0]; break;
+    // 跪く：両膝を地につけ、大斧の柄を前の地に立てて両手で握る（刃は顔の横に上がる）。背を少し丸めて首の切り口を台へ差し出す。
+    case 'kneel': r.kneel = true; r.dy = 7; r.lean = 0.18; r.handR = [-0.6, 8, 17]; r.axe = [0, 0.04, 1]; r.edge = [-1, 0, 0]; r.slide = -9; break;
     default: break;
   }
   return r;
 }
 
-/** 薙ぐ 1 フレーム目の軌跡：体の前を、首の高さで大きく横に薙ぐ。 */
-export function hmTrail(pose: HmPose, f: number): { p: V3; w: number }[] | null {
-  if (pose !== 'sweep' || f !== 1) return null;
-  const c: V3 = [0, 1.5, 26], out: { p: V3; w: number }[] = [];
-  for (let i = 0; i <= 28; i++) {
-    const t = i / 28, a = -0.35 + t * 3.85, th = 0.8 + 3.2 * Math.sin(t * Math.PI), rr = 20.5 - th / 2;
-    out.push({ p: add(c, [-Math.cos(a) * rr, Math.sin(a) * rr * 0.85, -t * 1.5]), w: th });
+/** 軌跡の一点（p）と、そこでの太さ（w）。 */
+export type HmTrail = { p: V3; w: number }[];
+
+/**
+ * 振った刃の軌跡（薙ぐ 1・振り下ろす 1 のフレーム）。三つ重ねて描く：smear は刃の通った跡の暗い血煙（太い）、
+ * streak はその外寄りの赤い筋、edge は刃の縁の白い筋（細く、いちばん外）。どれも振り抜く先ほど太く、振り始めは細い。
+ * 薙ぐ：体の前を、首の高さで大きく横に（右の後ろから前を通って左へ）。振り下ろす：頭上から前の地面へ縦に。
+ */
+export type HmTrailPart = 'smear' | 'streak' | 'edge';
+const TRAIL_SHAPE: Record<HmTrailPart, { r: number; w0: number; w: number }> = {
+  smear: { r: 28.5, w0: 1.2, w: 9 },
+  streak: { r: 30, w0: 0.8, w: 4.2 },
+  edge: { r: 31.5, w0: 0.5, w: 1.5 },
+};
+export function hmTrail(pose: HmPose, f: number, part: HmTrailPart): HmTrail | null {
+  const out: HmTrail = [], n = 32, sh = TRAIL_SHAPE[part];
+  const at = (t: number) => {
+    const swell = Math.sin(Math.min(1, t * 1.25) * (Math.PI / 2)) * (1 - Math.max(0, t - 0.85) * 3);
+    const th = sh.w0 + sh.w * swell;
+    return { th, rr: sh.r - th / 2 };
+  };
+  if (pose === 'sweep' && f === 1) {
+    const c: V3 = [0, 1.5, 27];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, a = -0.35 + t * 3.85, { th, rr } = at(t);
+      out.push({ p: add(c, [-Math.cos(a) * rr, Math.sin(a) * rr * 0.85, -t * 2]), w: th });
+    }
+    return out;
   }
-  return out;
+  if (pose === 'chop' && f === 1) {
+    const c: V3 = [-0.8, 3, 26];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, a = 2.2 - t * 2.75, { th, rr } = at(t);
+      out.push({ p: add(c, [0, Math.cos(a) * rr, Math.sin(a) * rr]), w: th });
+    }
+    return out;
+  }
+  return null;
 }
 
 const cache = new Map<string, Model>();
@@ -85,16 +123,16 @@ export function headsman(pose: HmPose, f: number, r = 1): Model {
   const key = `${pose}:${f}:${r}`;
   let m = cache.get(key);
   if (!m) {
-    // 倒れ：大剣を下げた歩きの姿を仰向けに寝かせる（頭蓋は切り口から外れて脇へ転がる）。
-    m = pose === 'down' ? laid(build({ ...rigOf('walk', 1), blade: [0, 0.1, -1], handR: [-9.5, 1.2, 16] }, r, true), 16) : build(rigOf(pose, f), r, false);
+    // 倒れ：大斧を体の脇に下げた姿を仰向けに寝かせる（頭蓋は切り口から外れて脇へ転がる）。
+    m = pose === 'down' ? laid(build({ ...rigOf('walk', 1), axe: [-0.25, 0.1, -0.96], edge: [0, 1, 0], handR: [-9.5, 1.2, 24] }, r, true), 16) : build(rigOf(pose, f), r, false);
     cache.set(key, m);
   }
   return m;
 }
 
 function build(g: Rig, r: number, fallen: boolean): Model {
-  // 箱は大剣の先まで入る大きさ（振り上げた先が高さ 53、振り下ろす途中の先が前へ 26、よろめいて垂らした先が横へ 23）。地に打ち込んだ先は地面の下で切れる。
-  const m = new Model(r, MATS, 28, 56);
+  // 箱は大斧の先まで入る大きさ（振り上げた先が高さ 64、振り下ろす途中の先が前へ 36、引き絞った刃が横へ 32）。地に打ち込んだ刃は地面の下で切れる。
+  const m = new Model(r, MATS, 38, 66);
   const dy = -g.dy; // + で上がる
   const hip = 16 + dy, waist = hip + 4, ys = 31 + dy, sho = ys - 3;
   const pivot: V3 = [0, 0, hip];
@@ -179,10 +217,19 @@ function build(g: Rig, r: number, fallen: boolean): Model {
     const pts: V3[] = [[sd * 1.4, 0.2, 2.2], [sd * 2.4, -1.2, 3.6], [sd * 3.6, -3.2, 3.8], [sd * 4.4, -4.6, 2.4], [sd * 4.4, -4.2, 0.4], [sd * 3.8, -2.8, -0.8]];
     for (let i = 0; i + 1 < pts.length; i++) m.cap(Part.Head, sk(pts[i]), sk(pts[i + 1]), 1.0 - i * 0.12, HORN);
   }
+  // 大斧の向き：ad は手から刃の方への柄、ed は刃の向く側（柄に直交）、nd は刃の面の厚みの向き。
+  const ad = norm(g.axe), hd = g.handR, sl = g.slide ?? 0;
+  let ed = sub(g.edge, scale(ad, dot(g.edge, ad)));
+  if (Math.hypot(...ed) < 0.2) ed = norm(cross(ad, [0, 0, 1]));
+  ed = norm(ed);
+  const nd = norm(cross(ad, ed));
+  const at = (u: number, e = 0): V3 => add(hd, add(scale(ad, u + sl), scale(ed, e)));
+  // もう一方の手は、柄の下側に添える（両手で振る）。
+  const handL = g.oneHand ? g.handL : add(hd, scale(ad, -5.5));
   // 腕：太い裸の腕に、肘から先は革の手甲。
   for (const [i, sd] of [[0, -1], [1, 1]] as const) {
     const part = i === 0 ? Part.ArmR : Part.ArmL;
-    const sh = T([sd * 8.8, 0, sho]), hand = i === 0 ? g.handR : g.handL;
+    const sh = T([sd * 8.8, 0, sho]), hand = i === 0 ? hd : handL;
     const elbow = add(lerp3(sh, hand, 0.5), [sd * 0.9, -0.8, 0]);
     m.ell(part, sh, 3.4, 3.0, 3.0, SKIN); // 盛り上がった肩
     m.cap(part, sh, elbow, 2.3, i === 0 ? SKIN : SKIN_D);
@@ -190,24 +237,31 @@ function build(g: Rig, r: number, fallen: boolean): Model {
     m.cap(part, elbow, hand, 2.0, APRON_D);
     m.box(part, hand[0] - 1.5, hand[1] - 1.5, hand[2] - 1.5, hand[0] + 1.5, hand[1] + 1.5, hand[2] + 1.5, SKIN_D);
   }
-  // 処刑人の大剣：幅広の刃（幅 3.6）、先は四角く断つ（切っ先がない）、まっすぐな鍔、長い握り。刃の面は柄と水平に寝かせる。
-  const bd = norm(g.blade), hd = g.handR;
-  let wd = cross(bd, [0, 0, 1]);
-  if (Math.hypot(...wd) < 0.3) wd = [1, 0, 0];
-  wd = norm(wd);
-  const nd = norm(cross(bd, wd));
-  m.cap(Part.ItemR, add(hd, scale(bd, -4.4)), add(hd, scale(bd, 0.4)), 0.7, GRIP);
-  m.ell(Part.ItemR, add(hd, scale(bd, -5.0)), 0.9, 0.9, 0.9, IRON);
-  m.cap(Part.ItemR, add(hd, add(scale(bd, 1.2), scale(wd, -3.0))), add(hd, add(scale(bd, 1.2), scale(wd, 3.0))), 0.7, IRON); // 鍔
-  const b0 = add(hd, scale(bd, 1.8));
-  m.fill(Part.ItemR, add(b0, [-21, -21, -21]), add(b0, [21, 21, 21]), (x, y, z) => {
-    const d = sub([x, y, z], b0), u = dot(d, bd), w = dot(d, wd), a = dot(d, nd);
-    if (u < 0 || u > 17 || Math.abs(a) > 0.62) return 0;
-    if (Math.abs(w) > 1.8) return 0;
-    if (u > 16.2) return BLADE_D; // 四角く断った先
-    if (Math.abs(w) < 0.5 && u < 11) return BLADE_D; // 血溝
-    if (w > 0.8 && hsh(u, 3, 0, 79) < 0.12) return 0; // 刃こぼれ
-    return w < -0.6 ? BLADE : BLADE_D;
+  // 処刑人の大斧：柄の尻（u -8、鉄の石突き）から先の鉄の突起（u 33）まで。刃は u 15〜29.5 に、刃の向く側へ三日月に張り出す
+  //   （真ん中で 11.5、上下の角は柄に沿って尖る。柄に付く首は細い）。背には鉤。刃の縁は明るく、乾いた血がこびりつく。
+  m.cap(Part.ItemR, at(-8), at(31), 0.8, GRIP);
+  m.ell(Part.ItemR, at(-8), 1.1, 1.1, 1.1, IRON); // 石突き
+  for (const u of [-2.5, 15, 28.5]) m.cap(Part.ItemR, at(u - 0.5), at(u + 0.5), 1.05, IRON); // 鉄の帯
+  m.cap(Part.ItemR, at(31), at(33.5), 0.7, IRON); // 先の突起
+  const ac = at(22.5);
+  const eOut = (u: number) => (u < 15 || u > 29.5 ? -1 : 3 + 8.5 * Math.pow(Math.sin((Math.PI * (u - 15)) / 14.5), 0.6));
+  m.fill(Part.ItemR, add(ac, [-15, -15, -15]), add(ac, [15, 15, 15]), (x, y, z) => {
+    const d = sub([x, y, z], at(0)), u = dot(d, ad), e = dot(d, ed), n = Math.abs(dot(d, nd));
+    // 背の鉤：柄の反対側へ、先細りに尖る。
+    if (e < -0.9) {
+      const k = (-e - 0.9) / 4.5;
+      return k < 1 && Math.abs(u - 22.8) < 1.7 * (1 - k) && n < 0.6 ? IRON : 0;
+    }
+    const out = eOut(u);
+    if (out < 0 || e > out) return 0;
+    const neck = u >= 19 && u <= 26.5; // 柄に付く首（刃の内の縁は、首の上下でえぐれる）
+    if (e < 4.2 && !neck) return 0;
+    const rim = out - e; // 刃の縁からの深さ
+    if (n > (rim < 1.6 ? 0.42 : 0.78)) return 0; // 縁へ向けて薄く
+    if (rim < 0.5 && hsh(u, 9, 0, 61) < 0.06) return 0; // 刃こぼれ
+    if (e < 1.6) return IRON; // 柄を通す目
+    if (rim < 3.2 && hsh(u, e, 0, 83) < 0.3) return BLOOD; // 縁にこびりついた血
+    return rim < 1.4 ? BLADE : BLADE_D;
   });
   return m;
 }

@@ -5185,8 +5185,17 @@ export class Renderer {
     }
     if (!pass && headsman && !dead) {
       if ((u.sweepT ?? 0) > 0) {
-        // 薙ぐ予兆：大剣の届く扇の縁で、刑場の土が刃の風に震えて跳ねる（盾では受けきれない。回避でくぐる）。
+        // 薙ぐ予兆：大斧の届く扇の縁で、刑場の土が刃の風に震えて跳ねる（盾では受けきれない。回避でくぐる）。
         const p = clamp(1 - (u.sweepT ?? 0) / HEADSMAN.sweep, 0, 1), R = HEADSMAN.sweepR, n = Math.round((HEADSMAN.sweepArc * 2 * R) / 1.2);
+        // 振りかぶる間に、薙ぐ扇の地面が暗く翳っていく（どこまで届くかが見える）。
+        const span = HEADSMAN.sweepArc;
+        this.pixelFill(u.x, u.y, R, (x, y) => {
+          const d = Math.hypot(x, y);
+          if (d > R || d < 10) return false;
+          let da = Math.atan2(y, x) - u.heading;
+          da = Math.atan2(Math.sin(da), Math.cos(da));
+          return Math.abs(da) < span;
+        }, [20, 10, 8], 0.12 + 0.3 * p * p);
         const beat = Math.floor(this.liveT * 16), pts: [number, number][] = [];
         for (let i = 0; i <= n; i++) {
           if (hash2(i, u.id * 7 + (beat % 3)) > 0.25 + 0.6 * p) continue;
@@ -5197,7 +5206,7 @@ export class Renderer {
         this.pixelDots(pts, [190, 176, 150], 0.55 + 0.35 * p, false, 1);
       }
       if ((u.chopT ?? 0) > 0) {
-        // 振り下ろす予兆：振り上げた大剣の影が、落ちる所に細く濃くなる（盾で受けられる）。
+        // 振り下ろす予兆：振り上げた大斧の影が、落ちる所に細く濃くなる（盾で受けられる）。
         const p = clamp(1 - (u.chopT ?? 0) / HEADSMAN.chop, 0, 1), c = Math.cos(u.heading), sn = Math.sin(u.heading);
         for (let i = 0; i < 6; i++) {
           const d = HEADSMAN.chopR * (0.35 + i * 0.11), r = 1.6 + 1.6 * p;
@@ -5998,16 +6007,50 @@ export class Renderer {
       const fall = f.fall != null && f.fall < f.z ? f.fall : f.z + lift;
       switch (f.kind) {
         case 'sweep': {
-          // 祭壇の主のなぎ払い・鐘の横打ちの跡：得物が通った腰の高さに、ゲームのピクセルの点で赤黒い弧を残す。
-          // 振り抜いた先ほど太く、消える時は弧の根元から細っていく。
-          const a0 = f.angle! - 1.3, span = 2.6, pts: [number, number][] = [], n = Math.ceil((span * 40) / 0.7);
+          // 祭壇の主のなぎ払い・鐘の横打ち・首切り役人の大斧の跡：得物が通った高さに、ゲームのピクセルの点で赤黒い弧を残す。
+          // 振り抜いた先ほど太く、消える時は弧の根元から細っていく。span が負なら、角度の小さい側が振り抜いた先。
+          const R = f.r ?? 40, span = f.span ?? 2.6, a0 = f.angle! - span / 2, n = Math.ceil((Math.abs(span) * R) / 0.7);
+          const wide = f.r != null, thick = wide ? Math.max(2, Math.round(R / 12)) : 3;
+          const body: [number, number][] = [], edge: [number, number][] = [], wake: [number, number][] = [];
           for (let i = 0; i <= n; i++) {
             const t = i / n;
             if (t < p * 0.8) continue;
-            const a = a0 + span * t;
-            for (let k = 0; k < (t > 0.5 ? 3 : 2); k++) pts.push([f.x + Math.cos(a) * (40 - k), f.y + Math.sin(a) * (40 - k)]);
+            const a = a0 + span * t, c = Math.cos(a), sn = Math.sin(a);
+            if (!wide) {
+              for (let k = 0; k < (t > 0.5 ? 3 : 2); k++) body.push([f.x + c * (R - k), f.y + sn * (R - k)]);
+              continue;
+            }
+            // 大きな得物：刃の外縁は白く細く、その内に赤黒い帯、さらに内へ風に巻かれた淡い点が抜けていく。
+            const w = Math.max(1, Math.round(thick * (0.3 + 0.7 * t) * (1 - p * 0.6)));
+            edge.push([f.x + c * R, f.y + sn * R]);
+            for (let k = 1; k <= w; k++) body.push([f.x + c * (R - k), f.y + sn * (R - k)]);
+            if (hash2(i, 31) < 0.45 * t) wake.push([f.x + c * (R - w - 1 - hash2(i, 7) * w), f.y + sn * (R - w - 1 - hash2(i, 7) * w)]);
           }
-          this.pixelDots(pts, [190, 90, 70], 0.85 * (1 - p), false, 12);
+          if (!wide) { this.pixelDots(body, [190, 90, 70], 0.85 * (1 - p), false, 12); break; }
+          const h = f.z ?? 0, al = 1 - p;
+          // 大斧そのものの跡は主の姿に重ねて描くので、こちらは届いた所を示す薄い弧に留める。
+          this.pixelDots(wake, [120, 104, 92], 0.4 * al, false, h);
+          this.pixelDots(body, [96, 26, 20], 0.55 * al, true, h);
+          this.pixelDots(edge, [226, 206, 176], 0.75 * al * al, false, h);
+          break;
+        }
+        case 'crack': {
+          // 大斧が打ち込まれた地面の割れ目：芯から暗いひびが一瞬で走り、ゆっくり土に埋もれていく。
+          const grow = clamp(f.t / 0.12, 0, 1), al = p < 0.7 ? 1 : (1 - p) / 0.3, pts: [number, number][] = [], lips: [number, number][] = [];
+          for (let j = 0; j < 7; j++) {
+            let a = (f.angle ?? 0) + (j / 7) * Math.PI * 2 + (fxHash(f, j) - 0.5) * 0.7, x = f.x, y = f.y;
+            const len = (10 + fxHash(f, j + 9) * 14) * grow;
+            for (let d = 0; d < len; d += 0.7) {
+              a += (fxHash(f, j * 31 + Math.floor(d / 3)) - 0.5) * 0.5;
+              x += Math.cos(a) * 0.7; y += Math.sin(a) * 0.7;
+              pts.push([x, y]);
+              if (d < len * 0.4) pts.push([x + 0.7, y]);
+              if (d < len * 0.6) lips.push([x + 1, y + 1]);
+            }
+          }
+          this.pixelFill(f.x, f.y, 6, (x, y) => Math.hypot(x * 0.8, y) < 4.5, [14, 10, 8], 0.85 * al);
+          this.pixelDots(lips, [150, 132, 106], 0.45 * al);
+          this.pixelDots(pts, [16, 11, 9], 0.9 * al);
           break;
         }
         case 'heat':
@@ -6914,7 +6957,7 @@ interface ShadowDraws {
 /** 影のある所を囲むマスの一辺（画面の 1 倍のピクセル）。 */
 const SHADOW_TILE = 64;
 /** 台に隠れたかを一つ所で測らない効果（drawFx）。 */
-const WIDE_FX: ReadonlySet<string> = new Set(['sweep', 'ash', 'gas', 'flock', 'arrow', 'stone', 'heat', 'wind', 'stain']);
+const WIDE_FX: ReadonlySet<string> = new Set(['sweep', 'crack', 'ash', 'gas', 'flock', 'arrow', 'stone', 'heat', 'wind', 'stain']);
 
 function sameDraws(a: ShadowDraws, b: ShadowDraws): boolean {
   if (a.cvs.length !== b.cvs.length) return false;

@@ -67,13 +67,16 @@ export type Shot = ({ aid: number; uid?: undefined; w?: undefined } | { uid: num
   & { t: number; rid?: number; hit: boolean; dmg: number; style: 'pierce' | 'blunt'; fx: number; fy: number; fly?: Fx };
 
 export interface Fx {
-  kind: 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'herb' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow' | 'stone' | 'chips' | 'impact' | 'stain' | 'flock' | 'wind' | 'heat' | 'parry';
+  kind: 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'herb' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow' | 'stone' | 'chips' | 'impact' | 'stain' | 'flock' | 'wind' | 'heat' | 'parry' | 'crack';
   x: number;
   y: number;
   z: number;
   t: number;
   life: number;
   angle?: number;
+  /** なぎ払いの跡（'sweep'）の半径と、弧の広さ（負なら、振り抜く先が角の小さい側）。なければ 40 と 2.6。 */
+  r?: number;
+  span?: number;
   text?: string;
   color?: string;
   /** 当たりの閃きの形（§38）：斬る（剣・斧）・突く（槍・矢）・打つ（棒・槌・石）。 */

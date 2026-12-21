@@ -64,7 +64,7 @@ export const SPECIALS: Record<Exclude<SpecialId, 'knightgrave' | 'origin'>, Spec
     reward: { kind: 'gear', relic: 'headsman' }, rewardText: '処刑人の大剣：重く振りは遅いが、一太刀が深い。',
     // 山羊の頭をした者が、首を刎ねられた役人だったことは、倒して浄めた後の続き（after）で明かす（設計書 §51）。
     lore: '{town}の領主は、疫病を「罪の報い」と呼び、噛まれた者の首をこの丘で刎ねさせた。役人は最後の一人まで刎ね、それきり誰も役人を見ていない。',
-    after: '役人は最後に、自分の首を台に載せさせていた。その大剣は、刃こぼれ一つしていなかった。数えきれぬ首を落とした重みが、まだ柄に残っている。',
+    after: '役人は最後に、自分の首を台に載せさせていた。その大斧は、刃こぼれ一つしていなかった。数えきれぬ首を落とした重みが、まだ柄に残っている。',
   },
   bridge: {
     id: 'bridge', name: '崩れた大橋', biomes: ['river'], rarity: 'common', r: 120,

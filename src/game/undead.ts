@@ -204,16 +204,16 @@ export const OSSUARY = {
 /**
  * 首切り役人（処刑場の丘の主。設計書 §51）。wake は首切り台から起きる遠さ、stand は跪いた姿から立ち上がる秒、hp・speed は体力と歩む速さの倍率。
  * see は刑場の杭の晒し首が見る遠さ（首のどれかの内にいる者へは turnSeen、いなければ turnBlind（ラジアン毎秒）で向き直る）。
- * front・frontArc は正面からの一撃を大剣の腹で受けて通す割合と、正面の扇の広さ（半分）。open は振り終えた隙の秒。
+ * front・frontArc は正面からの一撃を大斧の刃と柄で受けて通す割合と、正面の扇の広さ（半分）。open は振り終えた隙の秒。
  * near は技を出す間合い、sweep・sweepR・sweepArc・sweepMul は首の高さを横に薙ぐ振りかぶり・届く間・扇の広さ・倍率、
- * chop・chopR・chopArc・chopMul は振り下ろす振りかぶり・届く間・扇・倍率、follow は盾を弾いた後の振り下ろしの振りかぶりの縮み、
+ * chop・chopR・chopArc・chopMul は振り下ろす振りかぶり・届く間・扇・倍率、chopLand は振り下ろした大斧が地に食い込む所までの遠さ、follow は盾を弾いた後の振り下ろしの振りかぶりの縮み、
  * cd は次の技までの秒。haste は場所の穢れが濃いほど振りかぶりが縮む割合（濃さ 40 から 100 で 0 から haste）。
  */
 export const HEADSMAN = {
   wake: 70, stand: 1.4, hp: 1.6, speed: 0.75,
   see: 130, turnSeen: 9, turnBlind: 1.1,
   front: 0.12, frontArc: 1.0, open: 0.8,
-  near: 44, sweep: 0.95, sweepR: 52, sweepArc: 1.6, sweepMul: 1.3, chop: 0.75, chopR: 42, chopArc: 0.55, chopMul: 1.7, follow: 0.55, cd: 1.3,
+  near: 44, sweep: 0.95, sweepR: 52, sweepArc: 1.6, sweepMul: 1.3, chop: 0.75, chopR: 42, chopArc: 0.55, chopMul: 1.7, chopLand: 18, follow: 0.55, cd: 1.3,
   haste: 0.3,
 };
 
@@ -2930,7 +2930,7 @@ export function headsWatch(g: Game, u: Undead, x: number, y: number): boolean {
   return false;
 }
 
-/** 大剣の一振り：正面の扇の中の者を打つ。盾で受けた時の息の減りの倍率は blockMul（大きいと盾ごと弾かれる）。弾くことはできない。 */
+/** 大斧の一振り：正面の扇の中の者を打つ。盾で受けた時の息の減りの倍率は blockMul（大きいと盾ごと弾かれる）。弾くことはできない。 */
 function headsmanStrike(g: Game, u: Undead, R: number, arc: number, dmg: number, blockMul: number): void {
   const k = g.body;
   const inside = (x: number, y: number) => dist(u.x, u.y, x, y) < R && Math.abs(angleDiff(u.heading, Math.atan2(y - u.y, x - u.x))) < arc && reaches(g, u, x, y);
@@ -2942,13 +2942,13 @@ function headsmanStrike(g: Game, u: Undead, R: number, arc: number, dmg: number,
 /**
  * 首切り役人（設計書 §51）：首を刎ねられた役人が、首の代わりに山羊の頭蓋を載せている。手下を連れない一騎打ち。
  * 首の高さを横に薙ぐ一撃は、盾で受けると盾ごと弾かれ（息が尽きてよろめく）、そこへ振り下ろしが来る。回避でくぐるのが正しい。
- * 正面からの一撃は大剣の腹で受けてほとんど通さず（damageUndead）、背や横、振り終えた隙なら通る。
+ * 正面からの一撃は大斧の刃と柄で受けてほとんど通さず（damageUndead）、背や横、振り終えた隙なら通る。
  * 刑場の杭の晒し首に見られている者へはすぐ向き直り、見られていなければゆっくりとしか向き直れない（首を下ろすと背を取れる）。
  */
 function headsmanBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
   u.anim += dt;
   u.moving = false;
-  // 振り終えた隙：大剣を戻す間は動かず、向きも変えない。
+  // 振り終えた隙：大斧を戻す間は動かず、向きも変えない。
   if (u.openT) { u.openT = Math.max(0, u.openT - dt); return; }
   const dmg = USTATS.sourcelord.dmg * (u.power ?? 1), k = g.body;
   if ((u.sweepT ?? 0) > 0) {
@@ -2959,6 +2959,13 @@ function headsmanBehaviour(g: Game, u: Undead, dt: number, speed: number): void 
     u.lastSwing = 'sweep';
     headsmanStrike(g, u, HEADSMAN.sweepR, HEADSMAN.sweepArc, dmg * HEADSMAN.sweepMul, 60);
     g.play('swing', u.x, u.y, 1.4);
+    // 首の高さに大斧が通った弧と、届く縁に土埃を残す（右から左へ振り抜くので、太くなる先は向きの左）。
+    g.addFx({ kind: 'sweep', x: u.x, y: u.y, z: 14, life: 0.6, angle: u.heading, r: HEADSMAN.sweepR - 4, span: -HEADSMAN.sweepArc * 2 });
+    for (const k of [-0.75, 0, 0.75]) {
+      const a = u.heading + k * HEADSMAN.sweepArc;
+      g.addFx({ kind: 'dust', x: u.x + Math.cos(a) * (HEADSMAN.sweepR - 6), y: u.y + Math.sin(a) * (HEADSMAN.sweepR - 6), z: 3, life: 0.7 });
+    }
+    g.shake = Math.max(g.shake, 0.12);
     // 盾ごと弾かれてよろめいた者へは、間を置かずに振り下ろす。
     if (held && !k.blocking && k.action === 'stagger') { u.chopT = HEADSMAN.chop * HEADSMAN.follow * headsmanHaste(g, u); return; }
     u.openT = HEADSMAN.open;
@@ -2971,8 +2978,13 @@ function headsmanBehaviour(g: Game, u: Undead, dt: number, speed: number): void 
     u.lastSwing = 'chop';
     headsmanStrike(g, u, HEADSMAN.chopR, HEADSMAN.chopArc, dmg * HEADSMAN.chopMul, 1.6);
     g.play('door_break', u.x, u.y, 0.7);
-    g.shake = Math.max(g.shake, 0.25);
-    g.addFx({ kind: 'dust', x: u.x + Math.cos(u.heading) * 30, y: u.y + Math.sin(u.heading) * 30, z: 2, life: 0.6 });
+    // 大斧が地に食い込む所：土くれと火花が弾け、地面が割れて、しばらく割れ目が残る。
+    const hx = u.x + Math.cos(u.heading) * HEADSMAN.chopLand, hy = u.y + Math.sin(u.heading) * HEADSMAN.chopLand;
+    g.shake = Math.max(g.shake, 0.4);
+    g.addFx({ kind: 'impact', x: hx, y: hy, z: 2, life: 0.9, angle: u.heading + Math.PI, style: 'blunt', big: true });
+    g.addFx({ kind: 'crack', x: hx, y: hy, z: 0, life: 3.5, angle: u.heading });
+    for (const k of [-1, 0, 1]) g.addFx({ kind: 'chips', x: hx, y: hy, z: 1, life: 0.8, color: 'soil', angle: u.heading + Math.PI + k * 1.1 });
+    g.addFx({ kind: 'dust', x: hx, y: hy, z: 2, life: 1.1 });
     u.openT = HEADSMAN.open;
     return;
   }
@@ -4012,7 +4024,7 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
   if (DEV && g.onCapture) captureHit(g, u, dmg);
   // 撒かれた骨から立ちかけの骸骨兵は、寄り集まる前なら一撃で崩れる（設計書 §51）。
   if (u.heap != null && u.emerge) dmg = Math.max(dmg, u.hp);
-  // 首切り役人：正面からの一撃は大剣の腹で受けて、ほとんど通さない。背や横から、振り終えた隙、立ち上がる前、よろめく間なら通る（設計書 §51）。
+  // 首切り役人：正面からの一撃は大斧の刃と柄で受けて、ほとんど通さない。背や横から、振り終えた隙、立ち上がる前、よろめく間なら通る（設計書 §51）。
   if (u.form === 'headsman' && (kx || ky) && !u.openT && !u.rising && u.staggerT <= 0 && Math.abs(angleDiff(u.heading, Math.atan2(-ky, -kx))) < HEADSMAN.frontArc) {
     dmg *= HEADSMAN.front;
     g.play('block', u.x, u.y);

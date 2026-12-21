@@ -595,7 +595,7 @@ export interface Undead {
   shed?: { ox: number; oy: number; amt: number; t: number }[];
   /**
    * 首切り役人の動き。sweepT は首の高さを横に薙ぐ振りかぶりの残り、chopT は振り下ろす振りかぶりの残り、
-   * openT は振り終えて大剣を戻すまでの隙（この間は正面からも斬れる）。
+   * openT は振り終えて大斧を戻すまでの隙（この間は正面からも斬れる）。
    */
   sweepT?: number;
   chopT?: number;
