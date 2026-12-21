@@ -197,4 +197,17 @@ describe('あふれた骨', () => {
     run(g, 1.5, { input: () => idle(g), each: () => { u.cooldown = 99; g.body.x = u.x; g.body.y = u.y + OSSUARY.spillR * 0.5; if (u.staggerT <= 0 && u.spillT) again = true; } });
     expect(again).toBe(false);
   });
+
+  test('叩きつけた腕を地面に置いている間は、動かず、ほかの技も出さない（打ち込める隙）', () => {
+    const g = newGame();
+    const { u } = wake(g);
+    ready(g, u, 20);
+    u.spillCd = 99;
+    run(g, OSSUARY.slam + 0.3, { input: () => idle(g), each: () => { g.body.x = u.x; g.body.y = u.y + 20; }, until: () => (u.armT ?? 0) > 0 });
+    const x = u.x, y = u.y;
+    let spilled = false;
+    run(g, 0.4, { input: () => idle(g), each: () => { u.spillCd = 0; g.body.x = x; g.body.y = y + OSSUARY.spillR * 0.6; if (u.spillT) spilled = true; } });
+    expect(spilled).toBe(false);
+    expect(Math.hypot(u.x - x, u.y - y)).toBeLessThan(0.5);
+  });
 });
