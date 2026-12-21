@@ -21,7 +21,7 @@ import { inRing } from './settlement';
 import { N_FREE as N_FREE_, IRON_PER_PILE as IRON_PER_PILE_ } from '../world/world';
 // world.ts から import した値もローカル変数にコピーする（テストでは world.ts が vi.mock で差し替えられ、参照のたびに Proxy を通るため。AGENTS.md）。
 const N_FREE = N_FREE_, IRON_PER_PILE = IRON_PER_PILE_;
-import { variantFor, applyVariant, hasTree, spawnTree, chooseTarget, FAMISHED, PLAGUE, RIDER, WARDEN, TOLLER } from './undead';
+import { variantFor, applyVariant, hasTree, spawnTree, chooseTarget, FAMISHED, PLAGUE, RIDER, WARDEN, TOLLER, OSSUARY } from './undead';
 import { Rng } from '../core/rng';
 import { townLabel } from '../world/history';
 import * as Miasma from './miasma';
@@ -859,12 +859,39 @@ export function tollerHome(g: Game): Site | undefined {
 export function tollerSite(g: Game): Site | undefined {
   return unpurified(g, tollerHome(g));
 }
+/** 家からこれより近い墓所には、墓所の主を置かない（暮らしはじめてすぐの近場に、主を置かない）。 */
+const OSSUARY_HOME_R = 1100;
+const ossuaryOf = new WeakMap<object, Site | null>();
 /**
- * 主のいる場所：特別な場所・歴史の場所と、落ち方ごとの系統が生まれた町の跡（どれも世界に一つ。設計書 §51）。
+ * あふれた骨の眠る墓所：最初に落ちた町の墓所のうち、家の近くでないものから、シードで一つを選ぶ（世界に一つ。設計書 §51）。
+ * その町の墓所がどれも家の近くなら、次に落ちた町の墓所から選ぶ。浄めた後も同じ場所を返す。
+ */
+export function ossuaryHome(g: Game): Site | undefined {
+  const w = g.world;
+  let s = ossuaryOf.get(w);
+  if (s === undefined) {
+    s = null;
+    const gen = w.sites.slice(0, w.genSiteCount);
+    for (const t of w.history.towns.filter((o) => !o.home).sort((a, b) => a.order - b.order)) {
+      const all = gen.filter((o) => o.kind === 'graveyard' && o.town === t.id && dist(o.x, o.y, w.vx, w.vy) > OSSUARY_HOME_R);
+      if (!all.length) continue;
+      s = all[new Rng((w.seed * 22861 + 419) >>> 0).int(0, all.length - 1)];
+      break;
+    }
+    ossuaryOf.set(w, s);
+  }
+  return s ?? undefined;
+}
+/** あふれた骨のいる場所（浄めた後は undefined）。 */
+export function ossuarySite(g: Game): Site | undefined {
+  return unpurified(g, ossuaryHome(g));
+}
+/**
+ * 主のいる場所：特別な場所・歴史の場所と、落ち方ごとの系統が生まれた町の跡と、あふれた骨の墓所（どれも世界に一つ。設計書 §51）。
  * ほかの場所に主はいない。番人を退け、穢れの元を火に送って鎮める（kindleBlocker）。
  */
 export function hasLord(g: Game, s: Site): boolean {
-  return !!bossOf(s) || s === famishedSite(g) || s === plagueSite(g) || s === riderSite(g) || s === wardenSite(g) || s === tollerSite(g);
+  return !!bossOf(s) || s === famishedSite(g) || s === plagueSite(g) || s === riderSite(g) || s === wardenSite(g) || s === tollerSite(g) || s === ossuarySite(g);
 }
 
 /** 主のいない場所の番人（倒れていない者。穢れの樹は数えない）。 */
@@ -924,6 +951,10 @@ export function lordName(g: Game, s: Site): string {
   if (famishedSite(g) === s) {
     const t = g.world.history.towns.find((o) => o.id === s.town);
     return t ? `${townLabel(t)}の獣` : '飢えの獣';
+  }
+  if (ossuarySite(g) === s) {
+    const t = g.world.history.towns.find((o) => o.id === s.town);
+    return t ? `${townLabel(t)}のあふれた骨` : 'あふれた骨';
   }
   if (tollerSite(g) === s) {
     const t = g.world.history.towns.find((o) => o.id === s.town);
@@ -1023,7 +1054,7 @@ function updateSites(g: Game): void {
   // 主人公と共に祭壇の主に挑んでいる騎士（場所ごとに騎士の一覧をなめ直さない）。
   let duels: { x: number; y: number; duel: number }[] | null = null;
   for (const n of g.npcs) if (n.duel != null && !n.dead) (duels ??= []).push({ x: n.x, y: n.y, duel: n.duel });
-  const far = Math.max(110 + LORD_WAKE, RIDER.hear, WARDEN.see, TOLLER.hear);
+  const far = Math.max(110 + LORD_WAKE, RIDER.hear, WARDEN.see, TOLLER.hear, OSSUARY.hear);
   for (const s of g.world.sites) {
     // 騎士が届き得る所だけ、どの主がいるかを調べる。祭壇のずれは縦と横を足せば直線距離を覆える。
     // 一騎打ちの騎士は下で別に調べるので、ここで遠い場所を除かない。
@@ -1036,8 +1067,9 @@ function updateSites(g: Game): void {
     const rider = cause === 'fire' && riderSite(g) === s;
     const warden = cause === 'horde' && wardenSite(g) === s;
     const bell = cause === 'abandoned' && tollerSite(g) === s;
+    const bones = s.kind === 'graveyard' && ossuarySite(g) === s;
     if (!duels) {
-      const reach = rider ? s.r + RIDER.hear : warden ? s.r + WARDEN.see : bell ? s.r + TOLLER.hear : s.r + 110 + LORD_WAKE + Math.hypot(s.sourceX - s.x, s.sourceY - s.y);
+      const reach = rider ? s.r + RIDER.hear : warden ? s.r + WARDEN.see : bell ? s.r + TOLLER.hear : bones ? s.r + OSSUARY.hear + Math.hypot(s.sourceX - s.x, s.sourceY - s.y) : s.r + 110 + LORD_WAKE + Math.hypot(s.sourceX - s.x, s.sourceY - s.y);
       if (closest >= reach) continue;
     }
     if (!sourceUp(g, s)) continue;
@@ -1047,7 +1079,7 @@ function updateSites(g: Game): void {
     // 番人：近づいた日に一度だけ出る。前の日の番人は土に還る。飢えの獣は一騎打ちなので番人を出さない（設計書 §51）。
     const famished = cause === 'famine' && famishedSite(g) === s;
     const plague = cause === 'plague' && plagueSite(g) === s;
-    if (dSite < s.r + 110 && st.guardDay !== day && !famished && !plague && !rider && !warden && !bell) { // 疫病の塊は自分で膨れ屍を生むので、番人を出さない
+    if (dSite < s.r + 110 && st.guardDay !== day && !famished && !plague && !rider && !warden && !bell && !bones) { // 疫病の塊は自分で膨れ屍を生むので、番人を出さない
       st.guardDay = day;
       for (const u of g.undead) if (u.leash === s.id && u.kind !== 'sourcelord' && u.kind !== 'tree' && u.deadT <= 0) u.deadT = 2.4;
       // 穢れの樹：場所のおよそ半分に一本。倒すまで、昼も夜も立っている（設計書 §28）。
@@ -1107,6 +1139,37 @@ function updateSites(g: Game): void {
             lord.maxHp = lord.hp = Math.round(lord.maxHp * TOLLER.hp);
             lord.spd = TOLLER.speed;
             lord.heaveCd = 1.5; // 起き上がってすぐには鳴らさない
+            announceLord(g, lord, s);
+          }
+        }
+      }
+      continue;
+    }
+    // あふれた骨は、起きる前、霊廟の戸口からあふれた骨の山が、近くに人がいるとときどき崩れ動き、乾いた骨の音を立てる（気づける印。設計書 §51）。
+    // 山に寄ると、骨が寄り集まって大きな人の形に立ち上がる。
+    if (bones) {
+      const f = g.world.sourceFront(s);
+      if (st.lordDownDay !== day && !lordOf(g, s.id)) {
+        const d = k.dead ? 1e9 : dist(k.x, k.y, f.x, f.y), n = Math.floor(g.clock.t / OSSUARY.every);
+        if (d < OSSUARY.hear && n !== g.boneRattle) {
+          g.boneRattle = n;
+          g.play('skeleton_rattle', f.x, f.y, 0.4 + 0.6 * (1 - d / OSSUARY.hear));
+          g.addFx({ kind: 'dust', x: f.x + g.rng.range(-8, 8), y: f.y + g.rng.range(-3, 3), z: 2, life: 0.7 });
+        }
+        const wakeBy = (x: number, y: number) => dist(x, y, f.x, f.y) < OSSUARY.wake;
+        if ((!k.dead && wakeBy(k.x, k.y)) || duels?.some((o) => o.duel === s.id && wakeBy(o.x, o.y))) {
+          const pw = sitePower(g, s);
+          const lord = spawnAt(g, 'sourcelord', f.x, f.y, s.id, pw) ?? spawnAt(g, 'sourcelord', s.x, s.y, s.id, pw);
+          if (lord) {
+            lord.form = 'ossuary';
+            lord.maxHp = lord.hp = Math.round(lord.maxHp * OSSUARY.hp);
+            lord.spd = OSSUARY.speed;
+            lord.spillCd = OSSUARY.spillFirst;
+            // 骨が寄り集まって立ち上がる間は動かない。
+            lord.rising = true;
+            lord.staggerT = OSSUARY.stand;
+            g.play('skeleton_rattle', f.x, f.y, 1.2);
+            g.addFx({ kind: 'dust', x: f.x, y: f.y, z: 4, life: 1.1 });
             announceLord(g, lord, s);
           }
         }

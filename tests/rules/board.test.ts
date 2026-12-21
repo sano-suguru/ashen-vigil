@@ -31,7 +31,11 @@ describe('掲示板の予定', () => {
     }
     // 篝火と倉庫もあることにし、主人公の誓いを解く（騎士の鍛冶場を望まないように）。
     Oath.release(g, g.resident(g.heroRid)!, s);
-    for (const t of ['brazier', 'brazier', 'storehouse'] as const) { const at = Village.findSpot(g, s, t)!; g.addBuilding(s, t, at.x, at.y, 0, true); }
+    for (const t of ['brazier', 'brazier', 'storehouse'] as const) {
+      // 輪に空きがなくても、あることにする（置き場所はこの試しに関わらない）。
+      const at = Village.findSpot(g, s, t) ?? { x: s.x, y: s.y + 1000 };
+      g.addBuilding(s, t, at.x, at.y, 0, true);
+    }
     const houses = Village.wishes(g, s, g.bOf(s)).wants.slice(0, 3).filter((w) => w.t === 'house').length;
     expect(houses).toBeGreaterThan(1);
     const names = Village.boardPlans(g, s).next.map((l) => l.split(' ― ')[0]);

@@ -18,6 +18,7 @@ import { horse, HS_POSES } from './stack/horse';
 import { rider, RD_POSES } from './stack/rider';
 import { warden, WD_POSES } from './stack/warden';
 import { toller, TL_POSES } from './stack/toller';
+import { ossuary, OS_POSES } from './stack/ossuary';
 import { dog, DG_POSES } from './stack/dog';
 import { hyena, HY_POSES } from './stack/hyena';
 import { blob, BLOB_POSES } from './stack/blob';
@@ -466,6 +467,14 @@ export function tollerFigure(step: number, pose: string, frame: number): Sprite 
   const f = wrap(frame, frames(TL_POSES, pose));
   const name = `toller:${pose}:${f}`;
   return figure(name, step, (a) => layers(name, toller(pose as never, f, TOLLER_RES), a));
+}
+
+/** あふれた骨（墓所の主。設計書 §51）。騎士の倍ほどの大きさを、引き伸ばさずにモデルごと大きく作る。 */
+const OSSUARY_RES = 3.0;
+export function ossuaryFigure(step: number, pose: string, frame: number): Sprite {
+  const f = wrap(frame, frames(OS_POSES, pose));
+  const name = `ossuary:${pose}:${f}`;
+  return figure(name, step, (a) => layers(name, ossuary(pose as never, f, OSSUARY_RES), a));
 }
 
 /** 火を放った騎手（主の系統。設計書 §51）。馬に跨るので、獣と塊より少し小さな解像度で作る（それでも人の倍ほどの高さ）。 */

@@ -7,6 +7,7 @@ import * as Ex from '../../src/game/expedition';
 import * as Hero from '../../src/game/hero';
 import { PLAGUE, damageUndead, strikeByHero } from '../../src/game/undead';
 import { newGame, run, teleport, toDay, idle, guardsOf } from '../helpers/game';
+import { N_FREE } from '../../src/world/world';
 
 /** 塊を起こす（疫病の町の穢れの元のそばへ行き、起きた塊を返す）。 */
 function wake(g: Game): { s: Site; u: Undead } {
@@ -17,10 +18,12 @@ function wake(g: Game): { s: Site; u: Undead } {
   return { s, u: Ex.lordOf(g, s.id)! };
 }
 
-/** 主人公を塊の正面 d に、塊の方を向けて置き、塊の動きを止めておく。 */
+/** 主人公を塊の正面 d に、塊の方を向けて置き、塊の動きを止めておく。間がひらけている向きを選ぶ（のしかかりは物を越えない）。 */
 function face(g: Game, u: Undead, d: number): void {
-  g.body.x = u.x; g.body.y = u.y + d; g.body.facing = -Math.PI / 2;
-  u.heading = Math.PI / 2; u.grabT = 0; u.slamT = 0; u.landT = 0; u.cooldown = 0; u.spawnT = 99;
+  const w = g.world, open = (a: number) => { for (let t = 0; t <= d + 10; t += 4) if (w.nav[w.cellOf(u.x + Math.cos(a) * t, u.y + Math.sin(a) * t)] !== N_FREE) return false; return true; };
+  const a = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => Math.PI / 2 + (i * Math.PI) / 4).find(open) ?? Math.PI / 2;
+  g.body.x = u.x + Math.cos(a) * d; g.body.y = u.y + Math.sin(a) * d; g.body.facing = a + Math.PI;
+  u.heading = a; u.grabT = 0; u.slamT = 0; u.landT = 0; u.cooldown = 0; u.spawnT = 99;
   g.undead = g.undead.filter((o) => o === u || o.leash !== u.leash);
 }
 
