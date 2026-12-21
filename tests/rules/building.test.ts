@@ -70,6 +70,23 @@ describe('大工が調べる建物', () => {
 });
 
 describe('置き場所探し', () => {
+  test('畑を探し直す条件は浄化した場所の数だけでなく、場所の入れ替わりと集落の陥落も見る', () => {
+    const g = newGame(), s = g.home;
+    const [a, b, c] = g.world.sites;
+    a.purified = b.purified = true;
+    c.purified = false;
+    const key = () => Village.failKey(g, s, g.bOf(s));
+    const first = key();
+    const farm = first('sitefarm');
+    b.purified = false;
+    c.purified = true;
+    const next = key()('sitefarm');
+    expect(next).not.toBe(farm);
+    g.settlements.find((o) => o !== s && !o.fallen)!.fallen = true;
+    expect(key()('sitefarm')).not.toBe(next);
+    expect(key()('house')).toBe(first('house'));
+  });
+
   test('置き場所の見つからなかった計画は、その日は探し直さない。自分の集落の建物が変わった時と、日が変わった時は探し直す', () => {
     const g = newGame();
     const s = g.home;
@@ -647,6 +664,8 @@ describe('建物は重ならない（ほかの集落の建物とも）', () => {
     expect(first).not.toBeNull();
     w.water.edge.fill(-1);
     expect(choose()).toBeNull();
+    // 大工の残した記録を、掲示板と同じキーで引ける。
+    expect(g.planFail.get(Village.failKey(g, s, g.bOf(s))('sitefarm'))).toBe(g.clock.day);
     w.water.edge.fill(0);
     expect(choose()).toEqual(first);
     w.props.push({ ...first, kind: 'rock', variant: 0, r: 12, amount: 1 });

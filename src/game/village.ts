@@ -1233,7 +1233,7 @@ export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]
   const fences = ring ? stepFences(s, buildings) : [];
   if (fences.length && buildings.steps.length < STEP_CAP[ringTier(s)]) want('step', '叩かれた柵の内側から突けるように');
   // 人が増えたら、柵より先に、夜に皆で籠もれる木の礼拝堂を建てる（§55）。
-  const chNext = chapelNext(g, s);
+  const chNext = chapelNext(g, s, ring);
   if (chNext === WOOD_CHAPEL) want('chapelup', '夜に皆で籠もれる礼拝堂を建てる');
   // 柵は、夜に見張りと夜番を立てて守れる人数になってから立て始める。一度立て始めた柵は、人が減っても立て続ける。
   // 閉じた輪に空きはない。広げている時だけ、次の輪に空きがあるか調べる。
@@ -1275,14 +1275,22 @@ export function failKey(g: Game, s: Settlement, own: Building[]): (t: Wish['t'])
   // 建物の番号は建つたびに増えるので、一つ壊れて一つ建った（数が同じ）時も、一番大きい番号が変わる。
   let lastId = -1, done = 0;
   for (const b of own) { if (b.id > lastId) lastId = b.id; if (b.progress >= 1) done++; }
-  const ownState = `${own.length}:${lastId}:${done}:${ringLv(s)}:${s.ringGrow ?? -1}`;
+  return planKeys(g, s, own.length, lastId, done);
+}
+
+function planKeys(g: Game, s: Settlement, count: number, lastId: number, done: number): (t: Wish['t']) => string {
+  const ownState = `${count}:${lastId}:${done}:${ringLv(s)}:${s.ringGrow ?? -1}`;
   let siteState: string | null = null;
   const siteFarmState = () => {
     if (siteState != null) return siteState;
     const farms = g.farms();
     let farmId = -1;
     for (const b of farms) if (b.id > farmId) farmId = b.id;
-    return (siteState = `${farms.length}:${farmId}:${g.world.sites.filter((o) => o.purified).map((o) => o.id).join(',')}:${g.settlements.length}:${g.settlements.filter((o) => o.fallen).length}`);
+    // 浄化した場所の順番はそのまま。畑を探さずに済む時も毎回呼ぶので、途中の配列を作らない。
+    let sites = '', fallen = 0;
+    for (const o of g.world.sites) if (o.purified) sites += (sites ? ',' : '') + o.id;
+    for (const o of g.settlements) if (o.fallen) fallen++;
+    return (siteState = `${farms.length}:${farmId}:${sites}:${g.settlements.length}:${fallen}`);
   };
   return (t) => `${s.id}:${t}:${ownState}${t === 'sitefarm' ? `:${siteFarmState()}` : ''}`;
 }
@@ -1331,12 +1339,12 @@ export function boardPlans(g: Game, s: Settlement): { doing: string[]; next: str
  * 聖堂を次の格に建て替えるなら、その格（資材は見ない。§55）：祈りの場は大人が CHAPEL_FROM 人になったら木の礼拝堂に、
  * 木の礼拝堂は柵の輪が閉じて倉庫が建ったら石の聖堂に。建て替えの最中・壊れている間・石の聖堂は null。
  */
-export function chapelNext(g: Game, s: Settlement): number | null {
+export function chapelNext(g: Game, s: Settlement, ring?: boolean): number | null {
   const ch = chapelOf(g, s);
   if (!ch || !isStanding(ch) || ch.upgrade) return null;
   const t = chapelTier(ch);
   if (t === SHRINE) return g.rOf(s).filter((r) => r.age >= 15).length >= CHAPEL_FROM ? WOOD_CHAPEL : null;
-  if (t === WOOD_CHAPEL) return ringComplete(g, s) && g.bOf(s).some((b) => b.type === 'storehouse' && isStanding(b)) ? STONE_CHAPEL : null;
+  if (t === WOOD_CHAPEL) return (ring ?? ringComplete(g, s)) && g.bOf(s).some((b) => b.type === 'storehouse' && isStanding(b)) ? STONE_CHAPEL : null;
   return null;
 }
 
@@ -1401,7 +1409,9 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   const own = g.bOf(s);
   // 修理、資材のそろった建てかけ（増築を含む）、資材待ちを一度に探す。同じ優先度なら先に建てた物から。
   let repair: Building | undefined, started: Building | undefined, waiting: Building | undefined;
+  let lastId = -1;
   for (const b of own) {
+    if (b.id > lastId) lastId = b.id;
     if (b.progress >= 1 && (b.broken || b.plug || b.hp < b.maxHp * 0.75) && b.maxHp < 9000 && !(b.broken && b.type === 'wallstub')) {
       if (!repair || repairUrgency(b) > repairUrgency(repair)) repair = b;
     }
@@ -1426,7 +1436,8 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   const day = g.clock.day;
   // 記録はその日の分だけ（日が変わったら捨てる。キーがバージョンで変わるので、残すと際限なく増える）。
   if (g.planFailDay !== day) { g.planFail.clear(); g.planFailDay = day; }
-  const keyOf = failKey(g, s, own);
+  // 建てかけがあれば waiting で戻っている。修理を探す時に見た最大の番号と、全棟が完成した数を使う。
+  const keyOf = planKeys(g, s, own.length, lastId, own.length);
   for (const { t } of wants) {
     // 置き場所が見つからなかった物は、その日はもう探さない（負荷対策。§26 で一生が長くなったため）。
     // 自分の集落が変わった時（建物が建った・無くなった・建ち上がった、柵の輪が広がった）だけ、同じ日でも探し直す。
