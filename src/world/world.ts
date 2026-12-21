@@ -3386,28 +3386,36 @@ export class World {
    * （物は動かず、増えるだけ。物を動かす・取り除く処理を足す時は、ここも直す）。配列そのものが差し替わった時も作り直す。
    * 近くの物を探すたびに、世界じゅうの物をなめないため。
    */
-  private propBins: { of: Prop[]; count: number; start: Int32Array; items: Int32Array; maxR: number } | null = null;
+  private propBins: { of: Prop[]; count: number; start: Int32Array; items: Int32Array; maxR: number; herbIndices: number[] } | null = null;
 
   /** 物の索引（物の数が変わった・配列が差し替わったら作り直す）。maxR は物の丸の半径のいちばん大きなもの。 */
-  private propIndex(): { start: Int32Array; items: Int32Array; maxR: number } {
+  private propIndex(): { start: Int32Array; items: Int32Array; maxR: number; herbIndices: number[] } {
     const B = PROP_BIN, cols = PROP_COLS, rows = PROP_ROWS;
     let pb = this.propBins;
     if (!pb || pb.of !== this.props || pb.count !== this.props.length) {
       const props = this.props, n = props.length;
       const binOf = new Int32Array(n), start = new Int32Array(cols * rows + 1);
+      const herbIndices: number[] = [];
       let maxR = 0;
       for (let i = 0; i < n; i++) {
         const c = clamp(Math.floor(props[i].x / B), 0, cols - 1), r = clamp(Math.floor(props[i].y / B), 0, rows - 1);
         binOf[i] = c + r * cols;
         start[binOf[i] + 1]++;
+        if (props[i].kind === 'herb') herbIndices.push(i);
         if (props[i].r > maxR) maxR = props[i].r;
       }
       for (let b = 0; b < cols * rows; b++) start[b + 1] += start[b];
       const fill = start.slice(0, cols * rows), items = new Int32Array(n);
       for (let i = 0; i < n; i++) items[fill[binOf[i]]++] = i;
-      pb = this.propBins = { of: props, count: n, start, items, maxR };
+      pb = this.propBins = { of: props, count: n, start, items, maxR, herbIndices };
     }
     return pb;
+  }
+
+  /** 夜明けの生え直しで乱数を引くので、薬草の番号は元の順に返す。
+   * 採っても量だけが変わる。ほかの物と薬草が入れ替わる処理を足す時は、物の索引を作り直すこと。 */
+  herbIndices(): readonly number[] {
+    return this.propIndex().herbIndices;
   }
 
   /** 物の丸の半径のいちばん大きなものを返す（eachPropNear で、丸が四角にかかる物まで拾うには、四角をこれだけ広げる）。 */

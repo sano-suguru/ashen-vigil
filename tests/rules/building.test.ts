@@ -243,6 +243,14 @@ describe('建物の体', () => {
     other.variant = house.variant;
     Village.rebuildNav(g, 'buildings');
     expect(w.navOwner[k]).toBe(other.id);
+    // 末尾の建物がなくなると、その下の動いていない建物がまたマスを塞ぐ。
+    other.progress = 0;
+    Village.rebuildNav(g, 'buildings');
+    expect(w.navOwner[k]).toBe(house.id);
+    expect(w.nav[k]).toBe(N_BUILDING);
+    other.progress = 1;
+    Village.rebuildNav(g, 'buildings');
+    expect(w.navOwner[k]).toBe(other.id);
     other.x += CELL * 10;
     Village.rebuildNav(g, 'buildings');
     expect(w.navOwner[k]).toBe(house.id);
@@ -611,6 +619,40 @@ function openLand(g: Game, from: { x: number; y: number }): { x: number; y: numb
 }
 
 describe('建物は重ならない（ほかの集落の建物とも）', () => {
+  test('浄化した場所の畑は、水が引けば同じ所を選び、岩が増えれば避ける', () => {
+    const g = newGame(), w = g.world, s = g.home;
+    const site = w.sites[0];
+    for (const o of w.sites) o.purified = o === site;
+    Object.assign(site, { x: s.x + 850, y: s.y, r: 130, sourceX: s.x + 850, sourceY: s.y });
+    for (const p of w.props) if (Math.hypot(p.x - site.x, p.y - site.y) < 350) p.r = 0;
+    w.baseNav.fill(N_FREE);
+    w.water.edge.fill(0);
+    for (const b of g.bOf(s)) {
+      if (b.progress < 1) g.removeBuilding(b);
+      else b.hp = b.maxHp;
+    }
+    s.stock.wood = 100;
+    // ほかの計画は今日置けなかったことにして、浄化した場所を毎日調べる。
+    const choose = () => {
+      g.planFailDay = ++g.clock.day;
+      const key = Village.failKey(g, s, g.bOf(s));
+      for (const { t } of Village.wishes(g, s, g.bOf(s)).wants) if (t !== 'sitefarm') g.planFail.set(key(t), g.clock.day);
+      const b = Village.chooseConstruction(g, s);
+      if (!b) return null;
+      expect(b.type).toBe('farm');
+      g.removeBuilding(b);
+      return { x: b.x, y: b.y };
+    };
+    const first = choose()!;
+    expect(first).not.toBeNull();
+    w.water.edge.fill(-1);
+    expect(choose()).toBeNull();
+    w.water.edge.fill(0);
+    expect(choose()).toEqual(first);
+    w.props.push({ ...first, kind: 'rock', variant: 0, r: 12, amount: 1 });
+    expect(choose()).not.toEqual(first);
+  });
+
   test('畑は同点なら北から西の順で選び、回した建物との間隔がちょうど足りる所にも置ける', () => {
     const g = newGame();
     const p = openLand(g, g.home);
@@ -630,6 +672,11 @@ describe('建物は重ならない（ほかの集落の建物とも）', () => {
     b.x += 35; // 回した後の幅 20 と畑の幅 30 の半分ずつに、間隔 10 を足す。
     expect(spot()).toEqual(north);
     b.x -= 0.01;
+    expect(spot()).toEqual({ x: s.x - 280, y: s.y });
+    // 西から続けて何マスも塞いだ時も、間隔がちょうど足りる最初の候補を飛ばさない。
+    b.x = north.x - 35;
+    expect(spot()).toEqual(north);
+    b.x += 0.01;
     expect(spot()).toEqual({ x: s.x - 280, y: s.y });
   });
 

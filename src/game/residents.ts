@@ -3578,7 +3578,7 @@ export function onDawn(g: Game): void {
     births(g, s);
     assignJobs(g, s, true);
   }
-  regrowTrees(g);
+  regrowHerbs(g);
 }
 
 export function assignHomes(g: Game, s: Settlement): void {
@@ -3903,9 +3903,12 @@ export function regrowCover(g: Game): (x: number, y: number, r: number) => boole
   };
 }
 
-function regrowTrees(g: Game): void {
+function regrowHerbs(g: Game): void {
   // 薬草は生え直す。木は切り株から若木が生えて育つ（growth.ts）。
-  for (const p of g.world.props) if (p.kind === 'herb' && p.amount <= 0 && g.rng.chance(0.12)) p.amount = 2;
+  for (const i of g.world.herbIndices()) {
+    const p = g.world.props[i];
+    if (p.amount <= 0 && g.rng.chance(0.12)) p.amount = 2;
+  }
 }
 
 void angleDiff;

@@ -36,19 +36,22 @@ const stairWall = Watch.stairWall;
  * cells は塞ぐマス、door は門の戸のマス、stair は石段のマス。
  */
 interface BuildingCells {
+  id: number; value: number;
   type: BuildingType; x: number; y: number; rot: number; w: number;
   shape: string | boolean;
   cells: number[]; door: number[]; stair: number[];
 }
 const cellsOf = new WeakMap<Building, BuildingCells>();
 
-function buildingCells(b: Building): BuildingCells {
-  const wall = isLine(b.type);
+function buildingCells(b: Building, wall: boolean): BuildingCells {
   // 再構築のたびに全ての建物の座標を文字列に変換せず、形と位置を直接比べる。
   const shape = wall ? stairWall(b) : bodyFootKey(b);
   const had = cellsOf.get(b);
-  if (had && had.type === b.type && had.x === b.x && had.y === b.y && had.rot === b.rot && had.w === b.w && had.shape === shape) return had;
-  const out: BuildingCells = { type: b.type, x: b.x, y: b.y, rot: b.rot, w: b.w, shape, cells: [], door: [], stair: [] };
+  if (had && had.id === b.id && had.type === b.type && had.x === b.x && had.y === b.y && had.rot === b.rot && had.w === b.w && had.shape === shape) return had;
+  const out: BuildingCells = {
+    id: b.id, value: wall ? N_WALL : N_BUILDING,
+    type: b.type, x: b.x, y: b.y, rot: b.rot, w: b.w, shape, cells: [], door: [], stair: [],
+  };
   if (wall) {
     const gate = isGate(b.type);
     // 門で開け閉めするのは戸の幅だけ。両脇の門柱・杭・石積みは柵と同じく通れない。
@@ -102,20 +105,17 @@ export function rebuildNav(g: Game, scope: 'all' | 'buildings' = 'all'): void {
   let prev = previousCells.get(w);
   const local = scope === 'buildings' && prev?.baseVersion === w.baseVersion;
   if (!local) nav.set(base);
-  if (prev) {
-    for (const c of prev.written) {
-      for (let i = 0; i < c.cells.length; i++) {
-        const k = c.cells[i];
-        owner[k] = -1;
-        if (local) nav[k] = base[k];
-      }
-      for (let i = 0; i < c.stair.length; i++) {
-        const k = c.stair[i];
-        owner[k] = -1;
-        if (local) nav[k] = base[k];
-      }
+  function clear(c: BuildingCells): void {
+    for (const k of c.cells) {
+      owner[k] = -1;
+      if (local) nav[k] = base[k];
     }
-  } else {
+    for (const k of c.stair) {
+      owner[k] = -1;
+      if (local) nav[k] = base[k];
+    }
+  }
+  if (!prev) {
     // 複製した世界など、前回書いたマスが分からない時だけ全体を消す。
     owner.fill(-1);
     prev = { written: [], baseVersion: w.baseVersion };
@@ -131,25 +131,27 @@ export function rebuildNav(g: Game, scope: 'all' | 'buildings' = 'all'): void {
     if (def.walkable) continue;
     const line = isLine(b.type);
     if (line && b.broken) continue;
-    const c = buildingCells(b);
+    const c = buildingCells(b, line);
+    // 前回と同じ枠に同じマスの記録があれば、必ず後から上書きするので消さなくてよい。
+    if (count < written.length && written[count] !== c) clear(written[count]);
     written[count++] = c;
-    const value = line ? N_WALL : N_BUILDING;
+    if (line && isGate(b.type)) Gate.register(g, b, c.door.slice());
+  }
+  for (let i = count; i < written.length; i++) clear(written[i]);
+  written.length = count;
+  // 消したマスには別の建物が重なることがある。全部消し終えてから、変わらない物も元の順で書く。
+  for (const c of written) {
     for (let i = 0; i < c.cells.length; i++) {
       const k = c.cells[i];
-      nav[k] = value;
-      owner[k] = b.id;
+      nav[k] = c.value;
+      owner[k] = c.id;
     }
-    if (line) {
-      // 門は、開け閉めの状態で書く（開いていれば誰でも通れる。gate.ts）。
-      if (isGate(b.type)) Gate.register(g, b, c.door.slice());
-      for (let i = 0; i < c.stair.length; i++) {
-        const k = c.stair[i];
-        nav[k] = N_WALL;
-        owner[k] = b.id;
-      }
+    for (let i = 0; i < c.stair.length; i++) {
+      const k = c.stair[i];
+      nav[k] = N_WALL;
+      owner[k] = c.id;
     }
   }
-  written.length = count;
   prev.baseVersion = w.baseVersion;
   Gate.afterRebuild(g);
   w.navVersion++;
@@ -460,6 +462,9 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   // 向きが変わらない建物は、この行の敷地と南北が重なる枠だけを集め、候補ごとには東西だけ比べる。
   const row = new Float64Array(tower ? 0 : boxes.length / 2);
   for (let y = vy - land; y <= vy + land; y += step) {
+    // 見張り台以外は、敷地の端が南北だけで土地の外に出る行を丸ごと省く。東西も同じ。
+    const dy = Math.abs(y - vy) + def.d / 2;
+    if (!tower && dy > land - 16) continue;
     let n = 0;
     if (!tower) for (let i = 0; i < boxes.length; i += 4) {
       if (Math.abs(boxes[i + 1] - y) >= (boxes[i + 3] + (def.d + 12)) / 2 + margin) continue;
@@ -467,7 +472,15 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       row[n++] = (boxes[i + 2] + def.w) / 2 + margin;
     }
     candidate: for (let x = vx - land; x <= vx + land; x += step) {
-      for (let i = 0; i < n; i += 2) if (Math.abs(row[i] - x) < row[i + 1]) continue candidate;
+      for (let i = 0; i < n; i += 2) {
+        const bx = row[i], gap = row[i + 1];
+        if (Math.abs(bx - x) >= gap) continue;
+        // 同じ建物に重なる間は他の枠を調べない。境目の丸めと同点の順を保つため、一歩ずつ足す。
+        while (x + step <= vx + land && Math.abs(bx - (x + step)) < gap) x += step;
+        continue candidate;
+      }
+      const dx = Math.abs(x - vx) + def.w / 2;
+      if (!tower && dx > land - 16) continue;
       const center = dist(x, y, vx, vy);
       let score = center;
       if (type === 'farm') {
@@ -478,14 +491,29 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
         score = Math.abs(center - Math.max(out + 40, Math.min(out + 75, FIELD_R - 70)));
         if (score >= bd) continue;
       }
-      // 見張り台は柵までの距離だけで今の一番に届かなければ、向きや重なりを調べる必要がない。
+      // 後で足す点はすべて 0 以上。ここで一番に届かない候補は、柵や道、足もとを調べない。
       const rim = field ? land : rimAt(s, x, y);
-      if (tower) {
-        score = Math.abs(center - (rim - TOWER_INSET)) * 2;
-        if (score >= bd) continue;
+      if (tower) score = Math.abs(center - (rim - TOWER_INSET)) * 2;
+      if (type === 'brazier') {
+        score = among ? nearestHouse(houses, x, y) : chapelFire
+          ? Math.min(dist(x, y, chapelFire.doorX - 55, chapelFire.doorY + 30), dist(x, y, chapelFire.doorX + 55, chapelFire.doorY + 30))
+          : Math.abs(center - (rim - 42));
       }
+      // 墓地は聖堂の脇（東か西）、灰の碑は墓地の脇に（設計書 §19）。
+      if (type === 'graveplot') {
+        score = Math.min(dist(x, y, vx + 125, vy - 40), dist(x, y, vx - 125, vy - 40));
+      }
+      if (type === 'ashstele') score = grave ? dist(x, y, grave.x + grave.w / 2 + 24, grave.y) : dist(x, y, vx + 70, vy - 100);
+      // 家の並べ方は集落の性格で変える（設計書 §17）。環状・一本道沿い・固まって。
+      if (type === 'house' || type === 'storehouse' || type === 'smithy') {
+        const lay = KIND_LAYOUT[s.kind];
+        if (lay === 'ring') score = Math.abs(center - rim * 0.52) * 1.5 + Math.abs(y - vy) * 0.1;
+        else if (lay === 'street') score = Math.abs(Math.abs(y - (vy + 22)) - 44) * 3 + Math.abs(x - vx) * 0.6;
+        else score = dist(x, y, vx, vy - 10) * 1.2;
+      }
+      if (score >= bd) continue;
       // 見張り台は輪へ向けて建てるので、柵に向く面の距離で測る（柵の内側にぴったり接する。§36）。
-      const reach = tower ? center + TOWER_INSET - 1 : Math.hypot(Math.abs(x - vx) + def.w / 2, Math.abs(y - vy) + def.d / 2);
+      const reach = tower ? center + TOWER_INSET - 1 : Math.hypot(dx, dy);
       // 建物は柵の線の内に（その向きの線まで）。畑と墓地は集落の土地の内に。
       if (reach > rim - (tower ? 0 : 16)) continue;
       // 畑と墓地は柵をまたがない（内側に収まるか、外側に出るか）。
@@ -505,29 +533,9 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       // 建物のすぐ裏（北）も避ける（屋根の陰に隠れ、屋根の上で燃えているように見える）。回して建てた建物は回した敷地を囲む枠で。
       if (among && behindAny(backs, x, y)) continue;
       if (!tower && blocked(x, y, def.w, def.d)) continue;
-      // 種類ごとの好み。
       if (tower) score += proximityPenalty(towers, x, y, 280);
-      if (type === 'brazier') {
-        score = among ? nearestHouse(houses, x, y) : chapelFire
-          ? Math.min(dist(x, y, chapelFire.doorX - 55, chapelFire.doorY + 30), dist(x, y, chapelFire.doorX + 55, chapelFire.doorY + 30))
-          : Math.abs(center - (rim - 42));
-        if (score >= bd) continue;
-        score += proximityPenalty(fires, x, y, 140) * (chapelFire ? 0.5 : 1);
-      }
-      // 墓地は聖堂の脇（東か西）、灰の碑は墓地の脇に（設計書 §19）。
-      if (type === 'graveplot') {
-        score = Math.min(dist(x, y, vx + 125, vy - 40), dist(x, y, vx - 125, vy - 40));
-        if (score >= bd) continue;
-        score += proximityPenalty(houses, x, y, 140) * 0.3;
-      }
-      if (type === 'ashstele') score = grave ? dist(x, y, grave.x + grave.w / 2 + 24, grave.y) : dist(x, y, vx + 70, vy - 100);
-      // 家の並べ方は集落の性格で変える（設計書 §17）。環状・一本道沿い・固まって。
-      if (type === 'house' || type === 'storehouse' || type === 'smithy') {
-        const lay = KIND_LAYOUT[s.kind];
-        if (lay === 'ring') score = Math.abs(center - rim * 0.52) * 1.5 + Math.abs(y - vy) * 0.1;
-        else if (lay === 'street') score = Math.abs(Math.abs(y - (vy + 22)) - 44) * 3 + Math.abs(x - vx) * 0.6;
-        else score = dist(x, y, vx, vy - 10) * 1.2;
-      }
+      if (type === 'brazier') score += proximityPenalty(fires, x, y, 140) * (chapelFire ? 0.5 : 1);
+      if (type === 'graveplot') score += proximityPenalty(houses, x, y, 140) * 0.3;
       // 見張り台の足もとは回した足場で調べ直すと重いので、今までの一番より良い候補だけ調べる。
       if (score >= bd) continue;
       // 罰は 0 以上なので、今までの一番より良い候補だけ測る。
@@ -771,18 +779,13 @@ export function buildBlocker(g: Game, s: Settlement, type: BuildingType): string
 /**
  * 浄化した場所のまわりの物（木・岩・廃墟。片付けて隠した物も含む）を、マス（SITE_BIN 四方）ごとに分けたもの。
  * 一つの物は、間（+4）を含めた円がかかるすべてのマスに入る。点を調べる時は、その点のマスの物だけを見ればよい。
- * 物は動かず、大きさ（r）も変わらず、増えるだけなので、物の数が変わった時だけ作り直す（物を動かす・大きさを変える時は、ここも直す）。
+ * 畑の候補を絞る時だけ使う。物は増えても、位置と大きさ（r）は変わらない。動かす時は候補も作り直すこと。
  */
-interface SiteProps { count: number; reach: number; x0: number; y0: number; cols: number; rows: number; bins: Float64Array[] }
+interface SiteProps { x0: number; y0: number; cols: number; rows: number; bins: Float64Array[] }
 const SITE_BIN = 24;
-const sitePropsOf = new WeakMap<object, Map<number, SiteProps>>();
 
 function siteProps(g: Game, s: Site, reach: number): SiteProps {
   const w = g.world;
-  let byWorld = sitePropsOf.get(w);
-  if (!byWorld) { byWorld = new Map(); sitePropsOf.set(w, byWorld); }
-  const had = byWorld.get(s.id);
-  if (had && had.count === w.props.length && had.reach === reach) return had;
   const def = BUILD_DEFS.farm;
   // 世界の物は数万あるので、すべてをなめずに、物の索引から場所のまわりのマスの物だけを拾う（丸が届く物まで拾うよう、いちばん大きな丸の分だけ広げる）。
   const near: { x: number; y: number; r: number }[] = [];
@@ -801,9 +804,7 @@ function siteProps(g: Game, s: Site, reach: number): SiteProps {
     const r0 = Math.max(0, Math.floor((p.y - R - y0) / SITE_BIN)), r1 = Math.min(rows - 1, Math.floor((p.y + R - y0) / SITE_BIN));
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) lists[c + r * cols].push(p.x, p.y, R);
   }
-  const sp: SiteProps = { count: w.props.length, reach, x0, y0, cols, rows, bins: lists.map((l) => Float64Array.from(l)) };
-  byWorld.set(s.id, sp);
-  return sp;
+  return { x0, y0, cols, rows, bins: lists.map((l) => Float64Array.from(l)) };
 }
 
 /** 点が、浄化した場所のまわりの物の円（間を含む）にかかるか。マスの外の点は物から遠い。 */
@@ -818,26 +819,50 @@ function nearSiteProp(sp: SiteProps, x: number, y: number): boolean {
   return false;
 }
 
+interface FarmCandidates {
+  props: Game['world']['props']; count: number;
+  x: number; y: number; r: number; sourceX: number; sourceY: number;
+  spots: { x: number; y: number }[];
+}
+const farmCandidates = new WeakMap<Site, FarmCandidates>();
+
+/** 祭壇と物に近すぎる候補を元の順で除き、物を調べたマスの代わりに残った座標だけを覚える。 */
+function siteFarmCandidates(g: Game, s: Site, reach: number): FarmCandidates['spots'] {
+  const props = g.world.props;
+  const had = farmCandidates.get(s);
+  if (had && had.props === props && had.count === props.length && had.x === s.x && had.y === s.y
+    && had.r === s.r && had.sourceX === s.sourceX && had.sourceY === s.sourceY) return had.spots;
+  const def = BUILD_DEFS.farm;
+  const sp = siteProps(g, s, reach);
+  const spots: FarmCandidates['spots'] = [];
+  for (let t = 0; t < 60; t++) {
+    const a = (t * 2.399) % (Math.PI * 2), d = s.r * (0.2 + (t % 7) * 0.2);
+    const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
+    if (Math.hypot(x - s.sourceX, y - s.sourceY) < 40) continue;
+    // 木・岩・廃墟からは少し離す（片付けて隠した物も含む）。
+    if (anyFootPoint(x, y, def.w, def.d, (xx, yy) => nearSiteProp(sp, xx, yy))) continue;
+    spots.push({ x, y });
+  }
+  farmCandidates.set(s, { props, count: props.length, x: s.x, y: s.y, r: s.r, sourceX: s.sourceX, sourceY: s.sourceY, spots });
+  return spots;
+}
+
 /** 浄化した場所に畑を置く場所を探す（柵の外）。 */
 function findSiteSpot(g: Game, st: Settlement, s: Site): { x: number; y: number } | null {
   const def = BUILD_DEFS.farm;
   // 畑は人の背丈に合わせて大きいので、廃墟の間に収まらなければ場所の縁の外まで探す。
   // 候補はどれも場所の中心から s.r * 1.4 以内なので、畑の範囲に届きうる物と畑だけを先に選んでおく（世界中を毎回なめない）。
   const reach = s.r * 1.4 + 1;
-  const sp = siteProps(g, s, reach);
+  const spots = siteFarmCandidates(g, s, reach);
+  if (!spots.length) return null;
   const farms = g.farms().filter((b) => Math.abs(b.x - s.x) < reach + def.w + 10 && Math.abs(b.y - s.y) < reach + def.d + 20);
   // 自分の集落の建物だけでなく、ほかの集落の建物（住み直した集落の聖堂や墓地など）にも重ねない。
   const own = g.buildings.filter((b) => { if (isWall(b.type)) return false; const { hw, hd } = turnedHalf(b.w, b.d, b.rot); return Math.abs(b.x - s.x) < reach + hw + def.w / 2 + 10 && Math.abs(b.y - s.y) < reach + hd + (def.d + 12) / 2 + 10; });
-  // 軽いチェックから先に行う（どれか一つでも当たれば、その候補は使えない）。
-  for (let t = 0; t < 60; t++) {
-    const a = (t * 2.399) % (Math.PI * 2), d = s.r * (0.2 + (t % 7) * 0.2);
-    const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
-    if (Math.hypot(x - s.sourceX, y - s.sourceY) < 40) continue;
+  // 建物と畑、地面と水辺はそのつど変わり得る。
+  for (const { x, y } of spots) {
     if (overlapsAny(g, st, x, y, def.w, def.d + 12, 10, own)) continue;
     if (farms.some((b) => Math.abs(b.x - x) < def.w + 10 && Math.abs(b.y - y) < def.d + 20)) continue;
     if (blockedGround(g, x, y, def.w, def.d)) continue;
-    // 物（木・岩・廃墟）からは、少し間を空ける（片付けて隠した物も含む）。
-    if (anyFootPoint(x, y, def.w, def.d, (xx, yy) => nearSiteProp(sp, xx, yy))) continue;
     return { x, y };
   }
   return null;
