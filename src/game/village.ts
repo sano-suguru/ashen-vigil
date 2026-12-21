@@ -36,19 +36,22 @@ const stairWall = Watch.stairWall;
  * cells は塞ぐマス、door は門の戸のマス、stair は石段のマス。
  */
 interface BuildingCells {
+  id: number; value: number;
   type: BuildingType; x: number; y: number; rot: number; w: number;
   shape: string | boolean;
   cells: number[]; door: number[]; stair: number[];
 }
 const cellsOf = new WeakMap<Building, BuildingCells>();
 
-function buildingCells(b: Building): BuildingCells {
-  const wall = isLine(b.type);
+function buildingCells(b: Building, wall: boolean): BuildingCells {
   // 再構築のたびに全ての建物の座標を文字列に変換せず、形と位置を直接比べる。
   const shape = wall ? stairWall(b) : bodyFootKey(b);
   const had = cellsOf.get(b);
-  if (had && had.type === b.type && had.x === b.x && had.y === b.y && had.rot === b.rot && had.w === b.w && had.shape === shape) return had;
-  const out: BuildingCells = { type: b.type, x: b.x, y: b.y, rot: b.rot, w: b.w, shape, cells: [], door: [], stair: [] };
+  if (had && had.id === b.id && had.type === b.type && had.x === b.x && had.y === b.y && had.rot === b.rot && had.w === b.w && had.shape === shape) return had;
+  const out: BuildingCells = {
+    id: b.id, value: wall ? N_WALL : N_BUILDING,
+    type: b.type, x: b.x, y: b.y, rot: b.rot, w: b.w, shape, cells: [], door: [], stair: [],
+  };
   if (wall) {
     const gate = isGate(b.type);
     // 門で開け閉めするのは戸の幅だけ。両脇の門柱・杭・石積みは柵と同じく通れない。
@@ -102,20 +105,17 @@ export function rebuildNav(g: Game, scope: 'all' | 'buildings' = 'all'): void {
   let prev = previousCells.get(w);
   const local = scope === 'buildings' && prev?.baseVersion === w.baseVersion;
   if (!local) nav.set(base);
-  if (prev) {
-    for (const c of prev.written) {
-      for (let i = 0; i < c.cells.length; i++) {
-        const k = c.cells[i];
-        owner[k] = -1;
-        if (local) nav[k] = base[k];
-      }
-      for (let i = 0; i < c.stair.length; i++) {
-        const k = c.stair[i];
-        owner[k] = -1;
-        if (local) nav[k] = base[k];
-      }
+  function clear(c: BuildingCells): void {
+    for (const k of c.cells) {
+      owner[k] = -1;
+      if (local) nav[k] = base[k];
     }
-  } else {
+    for (const k of c.stair) {
+      owner[k] = -1;
+      if (local) nav[k] = base[k];
+    }
+  }
+  if (!prev) {
     // 複製した世界など、前回書いたマスが分からない時だけ全体を消す。
     owner.fill(-1);
     prev = { written: [], baseVersion: w.baseVersion };
@@ -131,25 +131,27 @@ export function rebuildNav(g: Game, scope: 'all' | 'buildings' = 'all'): void {
     if (def.walkable) continue;
     const line = isLine(b.type);
     if (line && b.broken) continue;
-    const c = buildingCells(b);
+    const c = buildingCells(b, line);
+    // 前回と同じ枠に同じマスの記録があれば、必ず後から上書きするので消さなくてよい。
+    if (count < written.length && written[count] !== c) clear(written[count]);
     written[count++] = c;
-    const value = line ? N_WALL : N_BUILDING;
+    if (line && isGate(b.type)) Gate.register(g, b, c.door.slice());
+  }
+  for (let i = count; i < written.length; i++) clear(written[i]);
+  written.length = count;
+  // 消したマスには別の建物が重なることがある。全部消し終えてから、変わらない物も元の順で書く。
+  for (const c of written) {
     for (let i = 0; i < c.cells.length; i++) {
       const k = c.cells[i];
-      nav[k] = value;
-      owner[k] = b.id;
+      nav[k] = c.value;
+      owner[k] = c.id;
     }
-    if (line) {
-      // 門は、開け閉めの状態で書く（開いていれば誰でも通れる。gate.ts）。
-      if (isGate(b.type)) Gate.register(g, b, c.door.slice());
-      for (let i = 0; i < c.stair.length; i++) {
-        const k = c.stair[i];
-        nav[k] = N_WALL;
-        owner[k] = b.id;
-      }
+    for (let i = 0; i < c.stair.length; i++) {
+      const k = c.stair[i];
+      nav[k] = N_WALL;
+      owner[k] = c.id;
     }
   }
-  written.length = count;
   prev.baseVersion = w.baseVersion;
   Gate.afterRebuild(g);
   w.navVersion++;
