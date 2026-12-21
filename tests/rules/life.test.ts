@@ -80,16 +80,17 @@ describe('一生の振り返り（§26 C）', () => {
     expect(c.length).toBeLessThanOrEqual(5);
   });
 
-  test('子として続けると、その子に乗り移り、形見（身に着けた物）を受け継ぐ。世界は続いている', () => {
+  test('子として続けても形見は親の亡骸に残り、世界は続いている', () => {
     const g = commoner();
     const { r, kid } = grownWithFamily(g);
     g.body.gear.sword = 1;
     const day = g.clock.day;
     knockDown(g);
     const text = Review.continueAs(g, r, kid);
-    expect(text).toContain('形見');
+    expect(text).not.toContain('形見');
     expect(g.heroRid).toBe(kid.id);
-    expect(g.body.gear.sword).toBe(1);
+    expect(g.body.gear.sword).toBe(0);
+    expect(r.outfit?.worn.sword?.tier).toBe(1);
     expect(g.lifeOver).toBeNull();
     expect(g.life.lives).toEqual([r.id, kid.id]);
     expect(g.clock.day).toBe(day);

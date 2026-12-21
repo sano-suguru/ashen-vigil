@@ -1,7 +1,7 @@
 import type { FxLevel } from '../render/renderer';
 // 画面の文字と枠（DOM）。ドット絵の枠・アイコン・▶カーソルで、ゲームらしい手触りにする。
 // 上部の時刻と資源、下部の体力、できごと、ミニマップ、手帳、メニュー、対話。
-import { carryMax, load } from '../game/expedition';
+import { carryMax, load, RES_NAMES, RES_ORDER, pickDrop } from '../game/expedition';
 import * as Watch from '../game/watch';
 import { settlementAt, watchCount } from '../game/settlement';
 import { followers, followMax } from '../game/travel';
@@ -19,14 +19,13 @@ import { kanjiNum } from '../world/history';
 import { TRAITS } from '../world/traits';
 import { KIND_NAMES } from '../world/names';
 import { BIOME_NAMES } from '../world/terrain';
-import { RELICS, type RelicId } from '../world/specials';
-import { GEAR, SLOT_NAMES, gearName, relicName, equipRelic } from '../game/expedition';
+import * as Eq from '../game/equipment';
 import { setMap } from './png';
 import { MapPixels, buildGround, drawMinimap, drawFullMap, prepareAtlas, type Ground } from './map';
 import * as Funeral from '../game/funeral';
 import * as Records from '../game/records';
 import * as Miasma from '../game/miasma';
-import type { GearSlot } from '../game/types';
+import type { Drop } from '../game/types';
 import * as Hero from '../game/hero';
 import * as Birth from '../game/birth';
 import * as Cands from '../game/candidates';
@@ -51,7 +50,7 @@ const WEATHER_ICON: Record<string, string> = { clear: 'sun', cloudy: 'cloudy', r
 /** 手帳の手引き（Tab で開く最後のページ）。 */
 const GUIDE: [string, string][] = [
   ['暦', '一年は春・夏・秋・冬と巡り、季節はおよそ五日で移る。人は年が変わるたびに一つ歳を取る。年は、疫病が始まった大崩れの年から数える。終わった年は、その年のいちばん大きな出来事で呼ばれる（年代記）。画面上部の丸は、いまの季節の日。塗られた丸のうち、いちばん右が今日。最後の菱形の日の夜は、死者が群れて来る（冬の終わりの晩がいちばん多い）。'],
-  ['一生', 'あなたはこの世界に生きる一人。何人かの候補から、誰として生まれるかを選ぶ。死ねば一生を振り返り、同じ世界の子・縁者・縁のある人・同じ集落の誰か・生まれを選ぶ誰かとして続ける。家族として続ければ、形見を受け継ぐ。大崩れの後、この地で四十を越えて生きる者は少ない。'],
+  ['一生', 'あなたはこの世界に生きる一人。何人かの候補から、誰として生まれるかを選ぶ。死ねば一生を振り返り、同じ世界の子・縁者・縁のある人・同じ集落の誰か・生まれを選ぶ誰かとして続ける。死ねば荷はその場に残り、身に着けた物は弔いの後に拾える。聖堂の剣と鎧は共に葬る。大崩れの後、この地で四十を越えて生きる者は少ない。'],
   ['技', '耕す・集める・狩る・建てる・鍛える・治す・弔う・戦う・運ぶ・話す。手を動かすほど育ち、上がるほど伸びにくい。技が 30 と 60 に届くと、できることが増える（手帳の最初のページ）。'],
   ['働く', '畑・木・岩・建てかけの建物・仕留めた獣を F で調べると、自分で働ける。鍛える 30 で武具を自分で打ち、治す 30 で手当て、弔う 30 で亡骸を自分で弔える。'],
   ['務め', '15 歳で、家の仕事を継ぐか、別の務めか、旅か、修道院かを選ぶ。務めは掲示板で変えられる。墓守・薬師・行商人・鐘つき・祓い手は、それぞれ得る物と手放す物がある。'],
@@ -61,7 +60,8 @@ const GUIDE: [string, string][] = [
   ['共に戦う', 'NPC の騎士は、集落へ死者を送ってくる祭壇に挑みに出る。そばにいれば、共に主と斬り合える。'],
   ['守る', '夜は墓所と廃村から死者が来る。夕方の見張りの言葉で、静かな夜か大きな群れかが分かる。'],
   ['建てる', '何を建てるかは住民が決める。掲示板に、次に建てる物とその理由が出る。'],
-  ['鉄と武具', '廃村の瓦礫・灰の荒野の錆びた残骸・古戦場の武具の残骸から鉄を拾う。運べるのは鉄・食料・薬草を合わせて 10 まで。鍛冶場で鉄を払って頼むと、昼のうちに打ち上がる。'],
+  ['狩り弓', '自分の集落の倉庫か聖堂で木材から弓と矢を作る。X で予備の武器に持ち替える。左ボタンで引き、狙いの印が明るくなったら離す。右ボタンで中断する。弓を手にしている間は盾も松明も使えない。'],
+  ['鉄と武具', '廃村の瓦礫・灰の荒野の錆びた残骸・古戦場の武具の残骸から鉄を拾う。I で「装備と持ち物」を開く。運べる重さは背中の装備と「運ぶ」の技で決まる。鍛冶場で鉄を払って頼むと、昼のうちに打ち上がる。'],
   ['穢れ', '穢れは、その土地にたまった弔われない死。黒い地面の広さで濃さが分かり、その上の畑は実らない。穢れが 50 以上の地には祭壇ができ（廃村では町の目印や聖堂の跡、特別な場所と歴史の場所では真ん中の目印が穢れの元になる）、主と番人が出て、夜に死者が湧く。祭壇と穢れの元は夜ごとに穢れを育てる。'],
   ['浄化', 'その地の主を討てば死者は湧かなくなり（鎮まりかけ）、残った骸を火に送るまでに穢れが 40 以上減る。主のいない地では、番人を退けて穢れの元を火に送れば同じになる。残りは骨を弔い（一つ 5）、司祭が清めて（5）、25 を切れば鎮まる。浄化した地は住民が資材を拾い、畑を作り、住み直せる。'],
   ['皆で鎮める', '集落の司祭は、近くの祭壇のない地へ出向いて骨を弔い清める。騎士のいる集落では、その騎士が見張りを率いて近くの弱い祭壇に挑む。騎士がいなくても、「戦う」60 の見張りがいれば挑む。誰が鎮めても、恵みは世界に効く。報いの武具や記録は祭壇の跡に残る。'],
@@ -364,31 +364,41 @@ export class UI {
         if (sick) this.who.append(el('span', 'small warn', '感染'));
       }
     }
-    const oh = k.offhand;
-    if (this.offhand.dataset.k !== oh) {
-      this.offhand.dataset.k = oh;
+    const oh = Eq.activeOffhand(g), outfit = hr?.outfit;
+    const aloft = Watch.heroAloft(g);
+    const bow = !aloft && outfit?.worn.sword?.type === 'bow';
+    const arrows = bow ? Eq.arrowCount(outfit.pack) : 0;
+    const spare = !aloft ? Eq.spare(outfit) : undefined;
+    const next = spare && Eq.nameOf(g, spare);
+    const ohKey = [oh, bow, arrows, next].join('|');
+    if (this.offhand.dataset.k !== ohKey) {
+      this.offhand.dataset.k = ohKey;
       this.offhand.innerHTML = '';
-      this.offhand.append(icon(oh), el('span', '', oh === 'shield' ? '盾' : '松明'), el('span', 'small', '［R］'));
-      this.offhand.classList.toggle('torch', oh === 'torch');
+      if (bow) this.offhand.append(icon('arrow'), el('span', arrows ? '' : 'warn', '矢 ' + arrows));
+      else if (oh === 'both') this.offhand.append(el('span', '', '両手'));
+      else this.offhand.append(icon(oh), el('span', '', oh === 'shield' ? '盾' : '松明'), el('span', 'small', '［R］'));
+      if (next) this.offhand.append(el('span', 'small', '［X］' + next));
+      this.offhand.classList.toggle('torch', !bow && oh === 'torch');
     }
 
     const iron = k.carrying.iron ?? 0, food = k.carrying.food ?? 0, herb = k.carrying.herb ?? 0, wood = k.carrying.wood ?? 0, stone = k.carrying.stone ?? 0;
     const fl = followers(g).length;
     const cc = Funeral.corpseOf(g, k.corpse);
     const corpse = cc ? (cc.bones ? Funeral.corpseName(g, cc) : `${Funeral.corpseName(g, cc)}の亡骸`) : '';
-    const ck = `${iron}|${food}|${herb}|${wood}|${stone}|${fl}|${corpse}`;
+    const weight = load(g), limit = carryMax(g);
+    const ck = `${weight}|${limit}|${iron}|${food}|${herb}|${wood}|${stone}|${fl}|${corpse}`;
     if (this.carry.dataset.k !== ck) {
       this.carry.dataset.k = ck;
       this.carry.innerHTML = '';
-      const any = iron + food + herb + wood + stone + fl > 0 || !!corpse;
+      const any = weight + fl > 0 || !!corpse;
       this.carry.style.display = any ? '' : 'none';
-      if (iron + food + herb + wood + stone > 0) {
+      if (weight > 0) {
         if (iron) this.carry.append(icon('iron'), el('span', '', String(iron)));
         if (food) this.carry.append(icon('food'), el('span', '', String(food)));
         if (herb) this.carry.append(icon('herb'), el('span', '', String(herb)));
         if (wood) this.carry.append(icon('wood'), el('span', '', String(wood)));
         if (stone) this.carry.append(icon('stone'), el('span', '', String(stone)));
-        this.carry.append(el('span', 'small', `運ぶ ${load(g)}/${carryMax(g)}`));
+        this.carry.append(el('span', 'small', `荷 ${weight}/${limit} ［I］`));
       }
       if (corpse) this.carry.append(icon('corpse'), el('span', 'small', `${corpse}を担いでいる`));
       if (fl) this.carry.append(icon('people'), el('span', 'small', `連れ ${fl}/${followMax(g)}`));
@@ -1053,7 +1063,7 @@ export class UI {
     p.appendChild(this.optionList([
       { label: '再開する', action: () => this.closeModal() },
       { label: '世界の年代記', action: () => this.chronicle(g) },
-      ...(g.body.relics.length ? [{ label: '武具を持ち替える', note: '（特別な場所で手に入れた物）', action: () => this.gearMenu(g) }] : []),
+      { label: '装備と持ち物', note: '［I］', disabled: g.body.dead, action: () => this.gearMenu(g) },
       ...(this.onPhoto ? [{ label: '写真モード', note: '（P でも入る・戻る）', action: () => { this.closeModal(); this.onPhoto?.(); } }] : []),
       { label: '遊び方', action: () => this.howto(false, () => this.menu(g)) },
       { label: '設定', action: () => this.settings(g) },
@@ -1065,23 +1075,92 @@ export class UI {
     p.appendChild(el('div', 'hint small', `${where}　討った数 ${g.stats.killed}　生き残りの集落 ${living}${g.emptySince != null ? `（灯が消えて${g.clock.day - g.emptySince}日）` : ''}`));
   }
 
-  /** 武具の持ち替え：特別な場所で手に入れた物と、鍛冶場の物（設計書 §17）。 */
-  gearMenu(g: Game): void {
+  gearMenu(g: Game, message = ''): void {
+    const hero = Hero.heroOf(g);
+    if (g.body.dead || !hero) return;
     this.mode = 'menu';
-    const p = this.openPanel('menu');
-    p.appendChild(el('h2', '', '武具を持ち替える'));
-    const k = g.body;
-    p.appendChild(el('div', 'small', `いま：${(['sword', 'armor', 'shield'] as GearSlot[]).map((sl) => `${SLOT_NAMES[sl]} ${gearName(g, sl)}`).join('　')}`));
+    const o = Eq.outfit(g, hero);
+    const p = this.openPanel('equipment');
+    const title = el('h2', '', '装備と持ち物');
+    title.append(el('span', '', '荷の重さ　' + load(g) + ' / ' + carryMax(g)));
+    p.append(title);
     const opts: DialogOption[] = [];
-    for (const id of k.relics as RelicId[]) {
-      const r = RELICS[id];
-      const on = k.equip[r.slot] === id;
-      opts.push({ label: `${on ? '◆' : ''}${relicName(g, id)}`, note: `　${SLOT_NAMES[r.slot]}・${r.desc}`, disabled: on, action: () => { equipRelic(g, r.slot, id); this.gearMenu(g); } });
-      const forged = GEAR[r.slot][k.gear[r.slot]];
-      if (on) opts.push({ label: `${forged.name}に戻す`, note: `　${SLOT_NAMES[r.slot]}・${forged.desc}`, action: () => { equipRelic(g, r.slot, null); this.gearMenu(g); } });
+    const spare = Eq.spare(o);
+    const itemRow = (item: Eq.Item, where: 'worn' | 'pack' | Drop, label: string): DialogOption => {
+      const grip = Eq.gripLabel(item);
+      return {
+        label: (item === spare ? '［X］' : '') + label + (grip ? '（' + grip + '）' : ''),
+        note: item.former ? item.former + 'の遺品' : undefined, desc: Eq.details(item),
+        action: () => this.itemMenu(g, item, where),
+      };
+    };
+    const both = Eq.activeOffhand(g) === 'both';
+    for (const key of Object.keys(Eq.slots) as Eq.Slot[]) {
+      const item = o.worn[key];
+      const stowed = key === 'shield' && both;
+      const label = Eq.slots[key] + '　' + (item ? Eq.nameOf(g, item) + (stowed ? '（使用不可）' : '') : '―');
+      opts.push(item ? itemRow(item, 'worn', label) : { label, disabled: true, action: () => {} });
     }
-    opts.push({ label: '戻る', action: () => this.menu(g) });
-    p.appendChild(this.optionList(opts, 0));
+    const split = opts.length;
+    for (const res of RES_ORDER) {
+      const n = g.body.carrying[res];
+      if (n) opts.push({ label: RES_NAMES[res] + ' × ' + n, note: '（重さ ' + n * Eq.weights[res] + '）', disabled: Eq.busy(g),
+        desc: '選ぶと、この種類の荷をまとめて足元に置く。',
+        action: () => { Eq.setDown(g, res); this.gearMenu(g, RES_NAMES[res] + 'を置いた。'); } });
+    }
+    const items = (list: Eq.Item[], drop?: Drop) => {
+      for (const i of list) if (i.type !== 'arrow') opts.push(itemRow(i, drop ?? 'pack', Eq.nameOf(g, i)));
+      const n = Eq.arrowCount(list);
+      if (n) opts.push({ label: '矢 × ' + n, note: '（重さ ' + n + '）', disabled: Eq.busy(g),
+        desc: drop ? '持てるだけ矢を拾う。' : '選ぶと、矢をまとめて足元に置く。',
+        action: () => this.gearMenu(g, Eq.moveArrows(g, drop)) });
+    };
+    items(o.pack);
+    const floor = opts.length;
+    for (const d of g.drops) {
+      if (!Eq.nearby(g, d)) continue;
+      if (d.bag) opts.push(itemRow(d.bag, d, Eq.nameOf(g, d.bag)));
+      items(d.items ?? [], d);
+      const contents = RES_ORDER.filter(r => d.load[r]).map(r => RES_NAMES[r] + ' ' + d.load[r]);
+      if (contents.length) opts.push({ label: '荷を拾う', note: contents.join('・'), disabled: Eq.busy(g),
+        action: () => this.gearMenu(g, pickDrop(g, d.id, true)) });
+    }
+    opts.push({ label: '閉じる', action: () => this.closeModal() });
+    const list = this.optionList(opts, opts.findIndex(x => !x.disabled));
+    const rows = Array.from(list.children);
+    const grid = el('div', 'gear-grid');
+    const column = (label: string, first: number, last: number) => {
+      const col = el('div', 'gear-col');
+      col.append(el('h4', '', label), ...rows.slice(first, last));
+      if (first === last) col.append(el('div', 'small', 'なし'));
+      grid.append(col);
+    };
+    column('身に着けている物', 0, split);
+    column(Eq.contentsHeading(o.worn.back), split, floor);
+    column('足元', floor, opts.length - 1);
+    list.prepend(grid);
+    p.append(list, el('div', 'gear-msg small', message || (Eq.busy(g) ? '今は持ち替えられない。' : '品を選んで操作　　上下で選択　F で決定　I で閉じる')));
+  }
+
+  private itemMenu(g: Game, item: Eq.Item, where: 'worn' | 'pack' | Drop): void {
+    const p = this.openPanel('equipment item');
+    const slot = Eq.definition(item).slot;
+    if (!slot) return;
+    p.append(el('h2', '', Eq.nameOf(g, item)), el('p', '', Eq.slots[slot]), el('p', 'small', Eq.details(item)));
+    if (Eq.handsRequired(item) === 2) p.append(el('p', 'small', '盾と松明は使えない。片手武器に戻すと、また使える。'));
+    if (slot === 'shield' && Eq.activeOffhand(g) === 'both') p.append(el('p', 'small', '両手武器を使う間は盾の効果もなくなる。'));
+    const opts: DialogOption[] = [];
+    const add = (label: string, act: () => string) => opts.push({ label, disabled: Eq.busy(g), action: () => this.gearMenu(g, act()) });
+    if (typeof where !== 'string') add('拾う', () => Eq.take(g, where, item));
+    else {
+      if (where === 'pack') {
+        add('装備する', () => Eq.switchItem(g, item, 'wear'));
+        if (slot === 'sword' && Eq.spare(Hero.heroOf(g)?.outfit) !== item) add('予備にする［X］', () => Eq.readyWeapon(g, item));
+      } else add('外してしまう', () => Eq.switchItem(g, slot, 'remove'));
+      if (!item.chapel) add(where === 'worn' && slot === 'back' ? '中身ごと下ろす' : '足元に置く', () => Eq.switchItem(g, where === 'worn' ? slot : item, 'drop'));
+    }
+    opts.push({ label: '戻る', action: () => this.gearMenu(g) });
+    p.append(this.optionList(opts, 0));
   }
 
   chronicle(g: Game): void {
@@ -1222,8 +1301,8 @@ export class UI {
     p.appendChild(story);
     const keys = el('div', 'keys');
     const rows: [string, string][] = [
-      ['WASD', '歩く'], ['左クリック', '斬る'], ['右クリック', '盾で守る'], ['Space', '身をかわす'],
-      ['F', '調べる・話す・働く'], ['R', '盾と松明'], ['Q / E', 'カメラを回す'], ['ホイール', 'ズーム'],
+      ['WASD', '歩く'], ['左クリック', '攻撃・長押しで弓を引く'], ['右クリック', '防御・弓を下ろす'], ['Space', '身をかわす'],
+      ['F', '調べる・話す・働く'], ['R', '盾と松明'], ['X', '予備の武器と持ち替える'], ['I', '装備と持ち物'], ['Q / E', 'カメラを回す'], ['ホイール', 'ズーム'],
       ['Tab', '手帳（あなた・住民…）'], ['P', '写真モード（画面の文字を消す）'], ['Esc', 'メニュー'],
     ];
     for (const [k, v] of rows) {

@@ -377,3 +377,16 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .lapse-line.big.birth { color: #e0cc90; }
 .lapse-hint { margin-top: calc(var(--s) * 4px); text-align: center; color: var(--text-dim); }
 .lapse-skip { color: var(--gold, #c8a860); cursor: pointer; pointer-events: auto; text-decoration: underline; }
+
+/* 装備と持ち物。選択中の品の説明は、長い一覧でも見えるよう下端に置く。 */
+.panel.equipment { width: calc(var(--u) * 710); padding: calc(10 * var(--u)); }
+.equipment h2 { display: flex; justify-content: space-between; border-bottom: var(--u) solid #625334; padding-bottom: calc(5 * var(--u)); }
+.gear-grid { display: grid; grid-template-columns: 1.32fr 1.12fr 1fr; gap: calc(6 * var(--u)); }
+.gear-col { background: #12121680; padding: calc(4 * var(--u)); min-width: 0; max-height: 52vh; overflow-y: auto; scrollbar-width: thin; }
+.gear-col .opt { padding-block: var(--u); }
+.gear-col .opt.sel { background: #c8a86018; }
+.gear-col .opt .lbl { white-space: normal; flex-shrink: 1; }
+.equipment .opt-desc { height: auto; white-space: normal; color: var(--gold); min-height: calc(2 * var(--lh)); }
+.equipment .gear-msg { color: #c0b7a1; text-align: right; }
+.panel.equipment.item { width: calc(330 * var(--u)); }
+@media (max-width: 540px) { .gear-grid { grid-template-columns: 1fr; } }

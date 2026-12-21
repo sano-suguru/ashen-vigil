@@ -258,9 +258,10 @@ export function sameLand(world: World, x0: number, y0: number, x1: number, y1: n
 
 /**
  * 二点の間に柵・石壁・閉じた門があるか（設計書 §31：攻撃は柵や壁を越えて当たらない）。開いた門・壊れた柵は遮らない。
+ * 地上で射る矢は、建物や木・岩にも遮られる。
  * 両端のマスそのものは見ない（柵に取りついている者の足元が柵のマスに掛かっていても、手前側は当たる）。
  */
-export function wallBetween(world: World, x0: number, y0: number, x1: number, y1: number): boolean {
+export function wallBetween(world: World, x0: number, y0: number, x1: number, y1: number, groundArrow = false): boolean {
   const k0 = world.cellOf(x0, y0), k1 = world.cellOf(x1, y1);
   if (k0 === k1) return false;
   const n = Math.ceil(hypot(x1 - x0, y1 - y0) / (CELL / 3));
@@ -270,7 +271,7 @@ export function wallBetween(world: World, x0: number, y0: number, x1: number, y1
     const k = world.cellOf(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
     if (k === k0 || k === k1) continue;
     const v = nav[k];
-    if (v === N_WALL || v === N_GATE) return true;
+    if (v === N_WALL || v === N_GATE || (groundArrow && (v === N_BUILDING || v === N_BLOCK))) return true;
   }
   return false;
 }

@@ -126,7 +126,7 @@ describe('漁る・拾う・納める', () => {
     expect(d.load).toEqual({ iron: 4, wood: 6 });
     expect(Ex.dropText(d)).toEqual({ what: '荷', amount: '鉄 4・木材 6' });
     // 袋に空きが少ないと、持てる分だけ拾い、残りはその場に残る。
-    g.body.carrying = { food: Ex.carryMax(g) - 5 };
+    g.body.carrying = { food: Ex.carryMax(g) - 10 };
     Ex.pickDrop(g, d.id);
     expect(Ex.load(g)).toBe(Ex.carryMax(g));
     expect(g.body.carrying.iron).toBe(4);
@@ -141,7 +141,7 @@ describe('漁る・拾う・納める', () => {
     g.body.gifts = [{ sid: 77, res: 'iron', n: 2 }];
     Ex.dropCarried(g);
     const d = g.drops[0];
-    g.body.carrying = { food: Ex.carryMax(g) - 5 };
+    g.body.carrying = { food: Ex.carryMax(g) - 10 };
     expect(Ex.pickDrop(g, d.id)).toContain('鉄 5を拾った');
     expect(g.body.carrying.iron).toBe(5);
     expect(g.body.gifts).toEqual([{ sid: 77, res: 'iron', n: 1 }]);
