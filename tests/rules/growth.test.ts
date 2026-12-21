@@ -13,6 +13,27 @@ import { seasonOf, dayLen, nightLen } from '../../src/game/time';
 import type { Game } from '../../src/game/game';
 import type { Resident } from '../../src/game/types';
 
+test('採った薬草は物の順に生え直し、後から増えた薬草にも同じ順で抽選する', () => {
+  const g = newGame(), w = g.world;
+  const other = newGame();
+  const herbs = w.props.filter((p) => p.kind === 'herb');
+  expect(herbs.length).toBeGreaterThan(2);
+  for (const p of herbs) p.amount = 0;
+  herbs[1].amount = 1;
+  w.herbIndices();
+  const last = { ...herbs[0], x: 10, y: 10 };
+  w.props.push(last);
+  herbs.push(last);
+
+  // もう一方では採らずに夜明けまで進め、物を先頭から見た時の抽選と照合する。
+  for (const p of other.world.props) if (p.kind === 'herb') p.amount = 2;
+  Residents.onDawn(other);
+  const expected = herbs.map((p) => p.amount <= 0 && other.rng.chance(0.12) ? 2 : p.amount);
+  Residents.onDawn(g);
+  expect(herbs.map((p) => p.amount)).toEqual(expected);
+  expect(g.rng.state).toBe(other.rng.state);
+});
+
 /** 集落から遠い、育ちきった木を一本。 */
 function farTree(g: Game): number {
   return g.world.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && g.settlements.every((s) => Math.hypot(p.x - s.x, p.y - s.y) > RING_R + 600));
