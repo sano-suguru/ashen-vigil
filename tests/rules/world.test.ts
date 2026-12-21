@@ -436,7 +436,14 @@ describe('岩・茂み・薬草・壺と木箱・獣の種類は原因から（�
   /** 一番近い同じ物までの平均の距離と、同じ数を一様に散らした時のそれとの比（小さいほど群れている）。 */
   const clump = (a: { x: number; y: number }[], area: number): number => {
     let sum = 0;
-    for (const p of a) { let best = 1e9; for (const q of a) if (q !== p) best = Math.min(best, Math.hypot(q.x - p.x, q.y - p.y)); sum += best; }
+    for (const p of a) {
+      let best = 1e9;
+      for (const q of a) {
+        if (q === p || Math.abs(q.x - p.x) >= best || Math.abs(q.y - p.y) >= best) continue;
+        best = Math.min(best, Math.hypot(q.x - p.x, q.y - p.y));
+      }
+      sum += best;
+    }
     return sum / a.length / (0.5 / Math.sqrt(a.length / area));
   };
   /** 世界のグリッド点のうち、条件に合う割合（一様な点の目安）。 */
@@ -475,12 +482,18 @@ describe('岩・茂み・薬草・壺と木箱・獣の種類は原因から（�
   });
 
   test('壺か木箱か・中身が残るかは、町が落ちた訳で変わる（飢えた町の壺は空、火の町は壺が多く、疫病の町は蓄えが残る）', () => {
+    const g = new World(12345);
     const tally = (lean: typeof CACHE_LEAN.famine) => {
-      const g = new World(12345), rng = new Rng(7);
+      const rng = new Rng(7), caches: typeof g.caches = [];
       g.caches.length = 0;
-      for (let y = 200; y < WORLD_H - 200; y += 37) for (let x = 200; x < WORLD_W - 200; x += 41) g.placeCaches(rng, x, y, 1, false, undefined, lean);
-      const pots = g.caches.filter((c) => c.kind === 'pot');
-      return { n: g.caches.length, pot: pots.length / g.caches.length, potFull: pots.filter((c) => c.res).length / pots.length, full: g.caches.filter((c) => c.res).length / g.caches.length };
+      // 中心から最大12ずれても、隣の行とは37 − 12 × 2 = 13以上離れ、置く時の間隔9を満たす。
+      for (let y = 200; y < WORLD_H - 200; y += 37) {
+        for (let x = 200; x < WORLD_W - 200; x += 41) g.placeCaches(rng, x, y, 1, false, undefined, lean);
+        caches.push(...g.caches);
+        g.caches.length = 0;
+      }
+      const pots = caches.filter((c) => c.kind === 'pot');
+      return { n: caches.length, pot: pots.length / caches.length, potFull: pots.filter((c) => c.res).length / pots.length, full: caches.filter((c) => c.res).length / caches.length };
     };
     const famine = tally(CACHE_LEAN.famine), plague = tally(CACHE_LEAN.plague), fire = tally(CACHE_LEAN.fire), horde = tally(CACHE_LEAN.horde);
     expect(famine.n).toBeGreaterThan(200);
