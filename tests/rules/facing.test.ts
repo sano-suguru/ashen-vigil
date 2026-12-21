@@ -3,7 +3,7 @@
 // 動きの角度が揺れても、描く向きが細かく行き来してはいけない。
 import { describe, expect, test } from 'vitest';
 import type { Dir } from '../../src/art/kinds';
-import { steadyDir, turnSeen, FACE_HOLD, TURN_HOLD, type FaceState } from '../../src/render/facing';
+import { steadyDir, turnSeen, FACE_HOLD, TURN_HOLD, TURN_RATE, type FaceState } from '../../src/render/facing';
 import { worldStep, viewStep, FIG_STEPS } from '../../src/art/figures';
 import * as UndeadSys from '../../src/game/undead';
 import { newGame, run, noRaids, jumpToDusk, STEP } from '../helpers/game';
@@ -207,5 +207,16 @@ describe('向き直っている最中', () => {
   test('ゲームの 1 歩が挟まらず、向きの変わらない描きが一度入っても、踏み替えは途切れない', () => {
     const out = seen([0, 0.05, 0.05, 0.1, 0.1, 0.15]);
     expect(out.slice(1).every(Boolean)).toBe(true);
+  });
+
+  test('ゆっくり動く獲物を目で追う程度の向きの変わり（TURN_RATE より遅い）では、踏み替えない', () => {
+    const slow = Array.from({ length: 40 }, (_, i) => (i / 60) * TURN_RATE * 0.5);
+    expect(seen(slow).some(Boolean)).toBe(false);
+  });
+
+  test('しばらく見ていなかった間（振りかぶり・歩き）に溜まった向きの差は、その間の長さで割って速さを見る', () => {
+    const st: FaceState<number> = { dir: 0, want: 0, since: 0, frame: 0 };
+    turnSeen(st, 0, 0);
+    expect(turnSeen(st, 0.4, 1)).toBe(false); // 1 秒で 0.4 ラジアン：向き直りではない
   });
 });
