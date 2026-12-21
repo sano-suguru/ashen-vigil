@@ -631,6 +631,11 @@ describe('建物は重ならない（ほかの集落の建物とも）', () => {
     expect(spot()).toEqual(north);
     b.x -= 0.01;
     expect(spot()).toEqual({ x: s.x - 280, y: s.y });
+    // 西から続けて何マスも塞いだ時も、間隔がちょうど足りる最初の候補を飛ばさない。
+    b.x = north.x - 35;
+    expect(spot()).toEqual(north);
+    b.x += 0.01;
+    expect(spot()).toEqual({ x: s.x - 280, y: s.y });
   });
 
   test('置き場所を探す時は、ほかの集落の建物も避ける', () => {
