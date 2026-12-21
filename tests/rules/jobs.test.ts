@@ -235,6 +235,22 @@ describe('行商人の主人公', () => {
 });
 
 describe('鐘つき', () => {
+  test('鐘が鳴っても日暮れの70秒前までは昼の仕事を続け、過ぎると籠もる', () => {
+    const g = newGame();
+    toDay(g);
+    const r = withJob(g, 'farmer');
+    const hall = chapelOf(g, g.home)!;
+    g.home.belledDay = g.clock.day;
+    g.clock.t = dayLen(g.cal, g.clock.day) - 70;
+    r.inside = hall.id;
+    Residents.update(g, 1 / 60);
+    expect(r.inside).toBeNull();
+    g.clock.t += 1 / 60;
+    r.inside = hall.id;
+    Residents.update(g, 1 / 60);
+    expect(r.inside).toBe(hall.id);
+  });
+
   test('夕方に鐘を鳴らし、皆が早く籠もる。鐘の音は死者を寄せる（その夜の襲撃が少し強い）', () => {
     const g = newGame();
     const s = g.home;
