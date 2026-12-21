@@ -779,18 +779,13 @@ export function buildBlocker(g: Game, s: Settlement, type: BuildingType): string
 /**
  * 浄化した場所のまわりの物（木・岩・廃墟。片付けて隠した物も含む）を、マス（SITE_BIN 四方）ごとに分けたもの。
  * 一つの物は、間（+4）を含めた円がかかるすべてのマスに入る。点を調べる時は、その点のマスの物だけを見ればよい。
- * 物は動かず、大きさ（r）も変わらず、増えるだけなので、物の数が変わった時だけ作り直す（物を動かす・大きさを変える時は、ここも直す）。
+ * 畑の候補を絞る時だけ使う。物は増えても、位置と大きさ（r）は変わらない。動かす時は候補も作り直すこと。
  */
-interface SiteProps { count: number; reach: number; x0: number; y0: number; cols: number; rows: number; bins: Float64Array[] }
+interface SiteProps { x0: number; y0: number; cols: number; rows: number; bins: Float64Array[] }
 const SITE_BIN = 24;
-const sitePropsOf = new WeakMap<object, Map<number, SiteProps>>();
 
 function siteProps(g: Game, s: Site, reach: number): SiteProps {
   const w = g.world;
-  let byWorld = sitePropsOf.get(w);
-  if (!byWorld) { byWorld = new Map(); sitePropsOf.set(w, byWorld); }
-  const had = byWorld.get(s.id);
-  if (had && had.count === w.props.length && had.reach === reach) return had;
   const def = BUILD_DEFS.farm;
   // 世界の物は数万あるので、すべてをなめずに、物の索引から場所のまわりのマスの物だけを拾う（丸が届く物まで拾うよう、いちばん大きな丸の分だけ広げる）。
   const near: { x: number; y: number; r: number }[] = [];
@@ -809,9 +804,7 @@ function siteProps(g: Game, s: Site, reach: number): SiteProps {
     const r0 = Math.max(0, Math.floor((p.y - R - y0) / SITE_BIN)), r1 = Math.min(rows - 1, Math.floor((p.y + R - y0) / SITE_BIN));
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) lists[c + r * cols].push(p.x, p.y, R);
   }
-  const sp: SiteProps = { count: w.props.length, reach, x0, y0, cols, rows, bins: lists.map((l) => Float64Array.from(l)) };
-  byWorld.set(s.id, sp);
-  return sp;
+  return { x0, y0, cols, rows, bins: lists.map((l) => Float64Array.from(l)) };
 }
 
 /** 点が、浄化した場所のまわりの物の円（間を含む）にかかるか。マスの外の点は物から遠い。 */
@@ -826,26 +819,50 @@ function nearSiteProp(sp: SiteProps, x: number, y: number): boolean {
   return false;
 }
 
+interface FarmCandidates {
+  props: Game['world']['props']; count: number;
+  x: number; y: number; r: number; sourceX: number; sourceY: number;
+  spots: { x: number; y: number }[];
+}
+const farmCandidates = new WeakMap<Site, FarmCandidates>();
+
+/** 祭壇と物に近すぎる候補を元の順で除き、物を調べたマスの代わりに残った座標だけを覚える。 */
+function siteFarmCandidates(g: Game, s: Site, reach: number): FarmCandidates['spots'] {
+  const props = g.world.props;
+  const had = farmCandidates.get(s);
+  if (had && had.props === props && had.count === props.length && had.x === s.x && had.y === s.y
+    && had.r === s.r && had.sourceX === s.sourceX && had.sourceY === s.sourceY) return had.spots;
+  const def = BUILD_DEFS.farm;
+  const sp = siteProps(g, s, reach);
+  const spots: FarmCandidates['spots'] = [];
+  for (let t = 0; t < 60; t++) {
+    const a = (t * 2.399) % (Math.PI * 2), d = s.r * (0.2 + (t % 7) * 0.2);
+    const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
+    if (Math.hypot(x - s.sourceX, y - s.sourceY) < 40) continue;
+    // 木・岩・廃墟からは少し離す（片付けて隠した物も含む）。
+    if (anyFootPoint(x, y, def.w, def.d, (xx, yy) => nearSiteProp(sp, xx, yy))) continue;
+    spots.push({ x, y });
+  }
+  farmCandidates.set(s, { props, count: props.length, x: s.x, y: s.y, r: s.r, sourceX: s.sourceX, sourceY: s.sourceY, spots });
+  return spots;
+}
+
 /** 浄化した場所に畑を置く場所を探す（柵の外）。 */
 function findSiteSpot(g: Game, st: Settlement, s: Site): { x: number; y: number } | null {
   const def = BUILD_DEFS.farm;
   // 畑は人の背丈に合わせて大きいので、廃墟の間に収まらなければ場所の縁の外まで探す。
   // 候補はどれも場所の中心から s.r * 1.4 以内なので、畑の範囲に届きうる物と畑だけを先に選んでおく（世界中を毎回なめない）。
   const reach = s.r * 1.4 + 1;
-  const sp = siteProps(g, s, reach);
+  const spots = siteFarmCandidates(g, s, reach);
+  if (!spots.length) return null;
   const farms = g.farms().filter((b) => Math.abs(b.x - s.x) < reach + def.w + 10 && Math.abs(b.y - s.y) < reach + def.d + 20);
   // 自分の集落の建物だけでなく、ほかの集落の建物（住み直した集落の聖堂や墓地など）にも重ねない。
   const own = g.buildings.filter((b) => { if (isWall(b.type)) return false; const { hw, hd } = turnedHalf(b.w, b.d, b.rot); return Math.abs(b.x - s.x) < reach + hw + def.w / 2 + 10 && Math.abs(b.y - s.y) < reach + hd + (def.d + 12) / 2 + 10; });
-  // 軽いチェックから先に行う（どれか一つでも当たれば、その候補は使えない）。
-  for (let t = 0; t < 60; t++) {
-    const a = (t * 2.399) % (Math.PI * 2), d = s.r * (0.2 + (t % 7) * 0.2);
-    const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
-    if (Math.hypot(x - s.sourceX, y - s.sourceY) < 40) continue;
+  // 建物と畑、地面と水辺はそのつど変わり得る。
+  for (const { x, y } of spots) {
     if (overlapsAny(g, st, x, y, def.w, def.d + 12, 10, own)) continue;
     if (farms.some((b) => Math.abs(b.x - x) < def.w + 10 && Math.abs(b.y - y) < def.d + 20)) continue;
     if (blockedGround(g, x, y, def.w, def.d)) continue;
-    // 物（木・岩・廃墟）からは、少し間を空ける（片付けて隠した物も含む）。
-    if (anyFootPoint(x, y, def.w, def.d, (xx, yy) => nearSiteProp(sp, xx, yy))) continue;
     return { x, y };
   }
   return null;
