@@ -1,11 +1,11 @@
 // 主人公（騎士でない住民が戦う姿。ドット絵の heroSprite）を積み重ねで作る。体と道具は住民の組み立て（resident.ts・
-// resgear.ts）のまま、姿は騎士と同じ（立つ 2・歩き 4・攻撃 3・受ける・回避 4（跳び退く 2・前へ踏み込む 2）・怯む・倒れ）。左手に丸盾か松明。
+// resgear.ts）のまま、姿は騎士と同じ（立つ 2・歩き 4・攻撃 3・受ける・回避 4（跳び退く 2・前へ踏み込む 2）・怯む・倒れ）。片手武器なら左手に丸盾か松明。
 import { laid, add, swingTrail, thrustTrail, type Model, type V3 } from './kit';
 import { buildRes, sickSpots, wounded, fitRig } from './resident';
-import { rigHero } from './resgear';
+import { rigHero, swordLength } from './resgear';
 import type { Look } from './resmats';
 
-export type HeroOff = 'shield' | 'torch';
+export type HeroOff = import('./knight').Off;
 export const HERO_POSES: [string, number][] = [['idle', 2], ['walk', 4], ['attack', 4], ['attack2', 4], ['attack3', 4], ['block', 1], ['dodge', 4], ['hurt', 1], ['down', 1]];
 
 const cache = new Map<string, Model>();
@@ -29,14 +29,14 @@ export function hero(l: Look, off: HeroOff, pose: string, f: number, r = 1, weap
 export function heroTrail(l: Look, off: HeroOff, weapon: HeroWeapon, pose: string, f: number): { p: V3; w: number }[] | null {
   if (!pose.startsWith('attack') || f !== 1) return null;
   const a = fitRig(l, rigHero(l, off, pose, 0, weapon)), b = fitRig(l, rigHero(l, off, pose, 1, weapon));
-  if (b.thrust) return thrustTrail(b.handR, b.tool, heroTip(l, weapon));
-  return swingTrail(a.handR, a.tool, b.handR, b.tool, heroTip(l, weapon), pose === 'attack3' ? 6 : 3.2); // 三段目の薙ぎは太く（§44）
+  if (b.thrust) return thrustTrail(b.handR, b.tool, heroTip(l, weapon, off));
+  return swingTrail(a.handR, a.tool, b.handR, b.tool, heroTip(l, weapon, off), pose === 'attack3' ? 6 : 3.2); // 三段目の薙ぎは太く（§44）
 }
 
 /** 主人公の手の物の先までの長さ（resgear の heroGear で描く物と同じ）。 */
-function heroTip(l: Look, weapon: HeroWeapon): number {
+function heroTip(l: Look, weapon: HeroWeapon, off: HeroOff): number {
   const kid = l.age === 'child';
-  if (weapon === 'sword') return kid ? 6.7 : 9.6;
+  if (weapon === 'sword') return swordLength(kid, off);
   if (weapon === 'spear') return 12.6;
   // 棒は resgear の stick：子どもは 9、大人は既定の 11.6（行商人の杖も同じ）。
   if (weapon === 'stick' || kid) return kid ? 9 : 11.6;

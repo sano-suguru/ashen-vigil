@@ -1,3 +1,4 @@
+import * as Eq from './game/equipment';
 // F キー：調べる・拾う・話す。近くの対象を選び、対話を開く。
 import * as Downed from './game/downed';
 import type { Game } from './game/game';
@@ -119,7 +120,11 @@ function findTargetInner(g: Game): Target | null {
   const k = g.body;
   let best: Target | null = null, bd = 22;
   // 満ちていれば落とし物は拾えないので狙わない（拾えない落とし物が、倉庫・戸口・人を隠さないように）。
-  if (load(g) < carryMax(g)) for (const d of g.drops) {
+  for (const d of g.drops) {
+    if (Math.abs(k.x - d.x) >= bd || Math.abs(k.y - d.y) >= bd) continue;
+    const room = carryMax(g) - load(g);
+    if (!(d.bag && Eq.bareBack(g)) && !d.items?.some(i => Eq.definition(i).weight <= room)
+      && !Object.keys(d.load).some(res => Eq.weights[res as keyof typeof Eq.weights] <= room)) continue;
     const dd = dist(k.x, k.y, d.x, d.y);
     if (dd < bd) { bd = dd; best = { kind: 'drop', d }; }
   }
@@ -268,7 +273,13 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
     return { x: k.x, y: k.y, z: 20, text: (k.down?.callT ?? 0) > 0 ? 'F：助けを呼んだ…' : 'F：助けを呼ぶ（這うには移動キー）' };
   }
   // 漁る・摘む・捌く・伐る前に、満ちていて持てないなら言葉に添える（押してから断られないように）。
-  const block = (): string => { const why = carryBlock(g); return why ? `（${why}）` : ''; };
+  const block = (): string => { const why = carryBlock(g, t.kind === 'pile' ? 'iron' : t.kind === 'herb' ? 'herb' : t.kind === 'gather' ? t.rock ? 'stone' : 'wood' : 'food'); return why ? `（${why}）` : ''; };
+  if (t.kind === 'drop' && (t.d.items?.length || t.d.bag)) {
+    const room = carryMax(g) - load(g);
+    const item = t.d.bag && Eq.bareBack(g) ? t.d.bag : t.d.items?.find(i => Eq.definition(i).weight <= room);
+    const label = !item ? '荷' : item.former ? item.former + 'の遺品' : Eq.nameOf(g, item);
+    return { x: t.d.x, y: t.d.y, z: 14, text: 'F：' + label + 'を拾う　I：中身を見る' };
+  }
   if (t.kind === 'drop') { const { what, amount } = dropText(t.d); return { x: t.d.x, y: t.d.y, z: 14, text: `F：落とした${what}を拾う（${amount}）` }; }
   if (t.kind === 'corpse') return { x: t.c.x, y: t.c.y, z: 12, text: t.c.bones ? `F：${Funeral.corpseName(g, t.c)}を調べる` : `F：${Funeral.corpseName(g, t.c)}の亡骸を調べる` };
   if (t.kind === 'remains') return { x: t.r.x, y: t.r.y, z: 10, text: `F：骨を調べる` };
@@ -299,7 +310,11 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
   }
   if (t.kind === 'gate') return { x: t.b.x, y: t.b.y, z: 24, text: t.b.open ? 'F：門を閉める' : mustKnock(g, t.b) ? 'F：門を叩く' : 'F：門を開ける' };
   // 落ちた町の跡は片付ける（§55）。何も出ない跡は、手がふさがっていても片付けられる。
-  if (isRemnant(t.b.type)) return { x: t.b.x, y: t.b.y, z: 20, text: `F：${nameOf(t.b)}を片付ける` + (clearYields(t.b) ? block() : '') };
+  if (isRemnant(t.b.type)) {
+    const res = clearYields(t.b);
+    const why = res && carryBlock(g, res);
+    return { x: t.b.x, y: t.b.y, z: 20, text: `F：${nameOf(t.b)}を片付ける` + (why ? `（${why}）` : '') };
+  }
   // 運んでいる間に、納められる倉庫・聖堂へ近づいたら、何ができるかの言葉にする（§31）。
   if (canDeliverAt(g, t.b)) return { x: t.b.x, y: t.b.y, z: 20, text: `F：${nameOf(t.b)}に納める` };
   return { x: t.b.x, y: t.b.y, z: 20, text: `F：${nameOf(t.b)}を調べる` };
@@ -749,6 +764,17 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
         note: `（運んでいる物 ${carryText(g)}・蓄え ${Math.floor(s.stock.food)}）`,
         disabled: room <= 0 || s.stock.food < 1,
         action: () => { ui.toast(takeFood(g, s, 5)); close(ui, g); },
+      });
+    }
+  }
+  if (bound && usable && (b.type === 'storehouse' || b.type === 'chapel')) {
+    for (const bow of [true, false]) {
+      const cost = bow ? Eq.BOW_WOOD : 1;
+      opts.push({
+        label: bow ? '狩り弓を作る' : '矢を作る（' + Eq.ARROW_BATCH + '本）',
+        note: '（木材 ' + cost + '・蓄え ' + Math.floor(s.stock.wood) + '）',
+        disabled: s.stock.wood < cost || Eq.busy(g),
+        action: () => { ui.toast(Eq.makeArchery(g, s, bow)); close(ui, g); },
       });
     }
   }

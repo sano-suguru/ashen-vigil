@@ -80,6 +80,7 @@ const FOE_RIM_DARK = 0.35;
 /** 打たれてのけぞる姿のある者（よろめきの姿が後ろへ反る形の者。鎧の亡者のよろめきは崩れた姿なので除く）。 */
 const RECOIL = new Set<Undead['kind']>(['zombie', 'skeleton', 'bloated', 'dog', 'deadknight']); // 人狼は打たれても止まらないので、のけぞる姿も見せない
 import * as Hero from '../game/hero';
+import { activeOffhand } from '../game/equipment';
 import * as Oath from '../game/oath';
 import * as DeathMoment from '../game/deathmoment';
 import * as Funeral from '../game/funeral';
@@ -96,7 +97,7 @@ import { homeWindowLight } from './windows';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
 import { SUN_DIR, SUN_ELEV, SUN_TUNE } from './sun';
 import type { ModelName } from '../art/models';
-import { pileLeft, load, carryMax, cacheShown, dropMain } from '../game/expedition';
+import { pileLeft, load, carryMax, cacheShown, dropMain, dropAmount } from '../game/expedition';
 import { B_SWAMP, B_FOREST, B_ASH, B_HIGH, B_BATTLE } from '../world/terrain';
 import { SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type SpecialId, type BossDef } from '../world/specials';
 import { SteadyFacing } from './facing';
@@ -2233,7 +2234,7 @@ export class Renderer {
     }
     this.drawTrails(g);
     this.drawPrints(g);
-    const ha = heroAloft(g);
+    const ha = heroAloft(g) ?? g.bowAim;
     if (ha && ha.draw > 0 && ha.tx != null && !this.photo) this.drawLanding(g);
   }
 
@@ -2642,7 +2643,7 @@ export class Renderer {
    * 狙う敵がいればその足元に寄る。人物より下に描くので、敵の足が印に重なる。
    */
   private drawLanding(g: Game): void {
-    const e = heroAloft(g)!, ctx = this.ctx;
+    const e = (heroAloft(g) ?? g.bowAim)!, ctx = this.ctx;
     const wind = e.ammo === 'stone' ? Motion.DROP_WIND : Motion.BOW_DRAW; // 引き始めた時の矢・石で
     const ready = e.draw >= wind;
     const k = clamp(e.draw / wind, 0, 1);
@@ -2662,7 +2663,7 @@ export class Renderer {
     ctx.globalAlpha = ready ? 0.95 : 0.8;
     ctx.fillStyle = '#09080a';
     for (const [x, y, px] of shown) for (const [i, j] of px) ctx.fillRect(x + (i - 1) * q, y + (j - 1) * q, q * 3, q * 3);
-    ctx.fillStyle = ready ? '#e0c070' : '#b89c62';
+    ctx.fillStyle = 'blocked' in e && e.blocked ? '#d66954' : ready ? '#e0c070' : '#b89c62';
     for (const [x, y, px] of shown) for (const [i, j] of px) ctx.fillRect(x + i * q, y + j * q, q, q);
     ctx.restore();
   }
@@ -3249,7 +3250,7 @@ export class Renderer {
     // 世界に向きを固めず、いつも見る側へ中身を向ける。
     for (const d of g.drops) {
       if (this.scenery || !inView(d.x, d.y)) continue;
-      const kind = Math.max(0, DROP_KINDS.indexOf(dropMain(d) as (typeof DROP_KINDS)[number])); // こぼして見せるのは、いちばん多い物
+      const kind = DROP_KINDS.indexOf(dropAmount(d) ? dropMain(d) : 'equipment'); // こぼして見せるのは、いちばん多い物
       list.push({
         key: keyOf(d.x, d.y),
         // 日の影のない夜も地に着いて見えるよう、足元の小さな影も敷く。
@@ -3486,6 +3487,7 @@ export class Renderer {
           const frame = Math.floor(a.anim);
           const st = this.facing.step(a, worldStep(a.heading), pose === 'walk' || pose === 'run', frame, this.now);
           const sp = animalFigure(a.kind, viewStep(st, cam.angle), pose, frame);
+          if (!pass && g.bowAim?.animal === a.id && !this.photo) this.drawRim(sp, a.x, a.y, this.liftAt(a.x, a.y), 0, 1);
           if (!pass) this.drawSprite(sp, a.x, a.y);
           this.rememberCast(a, sp, pose !== 'down');
         },
@@ -3498,7 +3500,7 @@ export class Renderer {
     if (!lapsing && inView(k.x, k.y) && k.inside == null && (!k.dead || k.action === 'down') && !(g.lifeOver && k.dead && g.corpses.some((c) => c.rid === k.rid))) {
       list.push({ key: kKey, draw: (pass) => { this.figTint = XRAY_HERO; this.figHero = true; this.drawBody(g, ex.time, pass); this.figTint = null; this.figHero = false; }, figure: k });
       // 作業の間に地面に立てた松明は、主人公とは別の物として、その場所の奥行きで描く（主人公の透けた輪郭を付けない）。
-      const pt = !lapsing ? plantedTorch(k) : null;
+      const pt = !lapsing && heroTorchLit(g) ? plantedTorch(k) : null;
       if (pt) list.push({ key: keyOf(pt.x, pt.y), draw: () => {
         this.shadow(pt.x, pt.y, 1.5, 0.3);
         this.drawSprite(plantedTorchFigure(viewStep(worldStep(k.facing), cam.angle), Math.floor(ex.time * 8)), pt.x, pt.y, 0);
@@ -5285,7 +5287,7 @@ export class Renderer {
     const tremble = toller && !dead && (u.heaveCd ?? 0) > TOLLER.tollCd - TOLLER.cow;
     const swayX = u.hang && !dead ? Math.sin(time * 1.1 + u.id) * 1.2 : tremble ? (Math.floor(time * 30) % 2 ? 0.6 : -0.6) : 0;
     // 主人公が上から狙っている敵は、縁が淡く光る（§36）。
-    const hp = this.game ? heroAloft(this.game) : null;
+    const hp = this.game ? heroAloft(this.game) ?? this.game.bowAim : null;
     const wade = u.kind !== 'wraith' && u.kind !== 'crow', lz = z + this.liftAt(u.x + swayX, u.y, z, wade, scale);
     // 這い出す者は、姿ごとに決まった深さまでスプライトを沈める（土の縁をつかむ間は、両手が土の線に着く深さ）。
     const md = emerging ? emergeMound(u.kind, rise) : null;
@@ -5355,6 +5357,12 @@ export class Renderer {
     // 深手（4 割未満）は前かがみ、手当てを受けた日は包帯（§40）。
     const deep = !k.dead && !k.down && k.hp < k.maxHp * 0.4;
     const body = heroBody(g, deep);
+    if (hr?.outfit?.worn.sword?.type === 'bow' && !k.dead && !k.down && !hw) {
+      if (pose === 'hurt') pose = 'bowHurt';
+      else if (g.bowAim) { pose = 'aim'; frame = g.bowAim.draw < Motion.BOW_DRAW * 0.3 ? 0 : 1; }
+      else if (g.bowLoose) { pose = 'aim'; frame = g.bowLoose < 0.22 ? 2 : 3; }
+      else pose = k.moving ? 'bowWalk' : 'bowIdle';
+    }
     const attacking = pose === 'attack' || pose === 'attack2' || pose === 'attack3';
     const aim = attacking && body.kind === 'armed' && body.weapon === 'spear' ? Motion.aimAt(g, k.x, k.y, k.facing, BODY.spearRange + comboStep(g).range + 4) : undefined; // 深く突く段は、届く所まで狙う
     // 攻撃の終わりに引き戻すフレーム（3）がある体は、それも見せる（槍は突き切った姿から立ち姿へつなぐ。§38）。
@@ -6534,8 +6542,10 @@ const KNIGHT_TOP = 34;
 /** 主人公の体：騎士は聖堂の剣と鎧の体、騎士でない主人公はその人の体のまま、手の武器と左手の丸盾か松明（§26）。 */
 function heroBody(g: Game, deep: boolean): Body {
   const k = g.body, hr = g.resident(k.rid ?? null);
-  if (!hr || hr.job === 'knight') return { kind: 'knight', off: k.offhand, gear: k.gear };
-  return { kind: 'armed', look: hr.look, off: k.offhand, weapon: Hero.weaponOf(g).kind, armor: k.gear.armor, sick: hr.infectedDay != null, mark: { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day } };
+  const weapon = Hero.weaponOf(g).kind, off = activeOffhand(g);
+  if (!hr || (hr.job === 'knight' && (weapon === 'sword' || weapon === 'bow'))) return { kind: 'knight', off, gear: k.gear };
+  const base = { look: hr.look, armor: k.gear.armor, sick: hr.infectedDay != null, mark: { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day } };
+  return weapon === 'bow' ? { ...base, kind: 'plain' } : { ...base, kind: 'armed', off, weapon };
 }
 /** 務めの道具を持つ住民の体。 */
 function plainBody(r: Resident, mark: Wound): Body {

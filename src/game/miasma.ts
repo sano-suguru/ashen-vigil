@@ -1,3 +1,4 @@
+import * as Eq from './equipment';
 // 穢れと浄化（設計書 §20・§51）。
 //   - 穢れは、その土地にたまった「弔われない死」の量。場所ごとに 0〜100 で持ち、地面の黒い広がりで見える。
 //   - 穢れが 50 以上の場所には穢れの元が生きる（番人が出て、夜に死者が湧く。主は名のある場所にだけいる）。
@@ -498,9 +499,10 @@ export function boneLaid(g: Game, site: number | undefined, who: string, byRid?:
 
 /** 司祭がその場で骨を一つ弔う。 */
 export function buryBoneHere(g: Game, r: Remains, by: Resident | null): void {
+  if (!g.remains.includes(r)) return;
   g.remains = g.remains.filter((o) => o !== r);
   const res = g.resident(r.rid);
-  if (res) { res.rest = 'buried'; res.restDay = g.clock.day; }
+  if (res) { Eq.release(g, res, r); res.rest = 'buried'; res.restDay = g.clock.day; }
   boneLaid(g, r.site, by ? `司祭${by.name}` : '司祭', by?.id);
 }
 

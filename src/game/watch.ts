@@ -2,6 +2,7 @@
 // 夜番の動き（持ち場に立つ・戦う・継ぎはぎ）は residents.ts。どれも住民一人ずつ動かしている集落の中だけで、
 // 数字で進める集落の夜襲（life.ts）は変えない。割り当て・警鐘は保存しない（読み込み直したら、その場で選び直す）。
 import type { Game } from './game';
+import { activeOffhand } from './equipment';
 import type { Building, Resident, Settlement, Undead } from './types';
 import { dist as dist_, angleDiff } from '../core/math';
 import { Rng } from '../core/rng';
@@ -1347,8 +1348,7 @@ export function heroPerchOf(g: Game): Perch | null {
  * 石段を歩いて上がる間は、騎士は松明を持ったまま、騎士でない主人公は住民の歩く姿（松明を持たない）。
  */
 export function heroTorchLit(g: Game): boolean {
-  const k = g.body;
-  if (k.offhand !== 'torch') return false;
+  if (activeOffhand(g) !== 'torch') return false;
   if (!heroAloft(g)) return true;
   if (heroPerchOf(g) || heroLook(g)?.ladder != null) return false;
   const hr = g.heroRid != null ? g.resident(g.heroRid) : undefined;

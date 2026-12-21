@@ -38,14 +38,14 @@ describe('届ける', () => {
     expect(hm.stock.food).toBe(15);
   });
 
-  test('鉄と食料を合わせて 10 までで、上限を超えては受け取れない', () => {
+  test('鉄と食料を重さ 20 までで、上限を超えては受け取れない', () => {
     const g = newGame();
     const hm = g.home;
     hm.stock.food = 20;
-    g.body.carrying = { iron: 7 };
+    g.body.carrying = { iron: 8 };
     Ex.takeFood(g, hm, 5);
-    expect(Ex.load(g)).toBe(10);
-    expect(g.body.carrying.food).toBe(3);
+    expect(Ex.load(g)).toBe(20);
+    expect(g.body.carrying.food).toBe(4);
     expect(Ex.takeFood(g, hm, 5)).toMatch(/^これ以上/);
   });
 });
