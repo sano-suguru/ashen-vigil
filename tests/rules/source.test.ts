@@ -64,9 +64,9 @@ describe('穢れの元', () => {
       const t = findTarget(g);
       expect(t?.kind, s.name).toBe('altar');
     }
-    // 主は、目印の前に立つと起きる（大きな目印の真ん中からは測らない）。墓所に主はいない（主は名のある場所にだけいる。§51）。
+    // 主は、目印の前に立つと起きる（大きな目印の真ん中からは測らない）。墓所の主は、あふれた骨の一体だけ（主は名のある場所にだけいる。§51）。
     toDay(g);
-    for (const s of marks.filter((o) => o.kind === 'graveyard')) {
+    for (const s of marks.filter((o) => o.kind === 'graveyard' && !hasLord(g, o))) {
       g.undead = g.undead.filter((u) => u.leash !== s.id);
       const f = w.sourceFront(s);
       teleport(g, f.x, f.y);
@@ -378,7 +378,9 @@ describe('穢れの元', () => {
   test('集落の輪を広げて塗り足した土が空の蔵にかかっても、蔵は片付いて歩けるようになる（片付けの前に塗った所だけでなく）', () => {
     const w = new World(famineWorlds()[0].seed);
     const it = w.sceneItems.find((o) => o.thing === 'granary')!;
-    const inside = w.cellOf(it.x + Math.sin(it.rot) * 5, it.y - Math.cos(it.rot) * 5);
+    // 蔵の真ん中で見る（塗り足すだけでは、まわりの木や岩は払わない。壁の際は、そばの木の幹がかかって塞がることがある）。
+    const inside = w.cellOf(it.x, it.y);
+    expect(w.baseNav[inside]).toBe(N_BLOCK);
     w.paintVillage(it.x, it.y, 40);
     expect(w.shedCovered(it)).toBe(true);
     expect(w.baseNav[inside]).not.toBe(N_BLOCK);

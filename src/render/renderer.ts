@@ -42,13 +42,13 @@ import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit
 import type { Sprite } from '../art/kinds';
 import { figureShadow, clearFigureShadows } from './figshadow';
 import { MILL_WHEEL } from '../art/landmarks';
-import { famishedFigure, plagueFigure, riderFigure, wardenFigure, tollerFigure, knightCorpseFigure, knightFallenFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame, emergeAt, emergeMound, moundFigure, EMERGE_STAND } from '../art/figures';
+import { famishedFigure, plagueFigure, riderFigure, wardenFigure, tollerFigure, ossuaryFigure, knightCorpseFigure, knightFallenFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame, emergeAt, emergeMound, moundFigure, EMERGE_STAND } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { sourceUp, sourceGlow, pyreFire, smolder, miasma, blightRadius, ALTAR_AT, RISE_ADD, PYRE_TIME } from '../game/miasma';
 import { hasSourceThing, litByShape, markSource } from '../world/source';
 import { actionTime, darkness, dayArc, seasonOf, dayLen, nightLen } from '../game/time';
-import { hasBlacksmith, forging as forgingAt, PYRE_LIGHT_TIME, famishedSite, plagueSite, plagueHome, riderSite, wardenSite, tollerHome, tollerFrame, tollerSite, lordOf, HEAP_NOTICE } from '../game/expedition';
+import { hasBlacksmith, forging as forgingAt, PYRE_LIGHT_TIME, famishedSite, plagueSite, plagueHome, riderSite, wardenSite, tollerHome, tollerFrame, tollerSite, ossuarySite, lordOf, HEAP_NOTICE } from '../game/expedition';
 import { lightSources, nextLightFrame, towerFire, TOWER_FIRE_Z, type LightSource } from '../game/light';
 import { PLANTED_Z, BRAZIER_FIRE_Z } from '../game/constants';
 import { fellBy as fellBy_ } from '../game/past';
@@ -89,7 +89,7 @@ import * as Brawl from '../game/brawl';
 import * as Hands from '../game/hands';
 import { armsOf, DODGE, type Dodge } from '../game/arms';
 import { holdsTorch } from '../game/hands';
-import { bellSwinging, emergeProgress, BEAST, CHARGE, FAMISHED, PLAGUE, RIDER, WARDEN, TOLLER, TOLLER_RUNG, GAS, gasSpread, threatNear, undeadAlpha, USTATS } from '../game/undead';
+import { bellSwinging, emergeProgress, BEAST, CHARGE, FAMISHED, PLAGUE, RIDER, WARDEN, TOLLER, TOLLER_RUNG, OSSUARY, GAS, gasSpread, threatNear, undeadAlpha, USTATS } from '../game/undead';
 import { undeadZ } from '../game/height';
 import { CLIFF_LIFT_MAX } from '../world/cliffs';
 import { clamp, lerp } from '../core/math';
@@ -4520,13 +4520,13 @@ export class Renderer {
       if (!lifted) this.shadow(rm.x, rm.y + 1, 9 * sc, 0.22);
       // 飢えの獣の骸は、獣の倒れた姿（設計書 §51）。
       const rs = viewStep(worldStep(rm.rot), cam.angle);
-      let sp: Sprite = famishedSite(g) === s ? famishedFigure(rs, 'down', 0, g.siteState[s.id]?.fed ?? 0) : plagueSite(g) === s ? plagueFigure(rs, 'down', 0) : riderSite(g) === s ? riderFigure(rs, 'down', 0) : wardenSite(g) === s ? wardenFigure(rs, 'down', 0) : tollerSite(g) === s ? tollerFigure(rs, 'down', 0) : undeadFigure('sourcelord', rs, 'down', 0);
+      let sp: Sprite = famishedSite(g) === s ? famishedFigure(rs, 'down', 0, g.siteState[s.id]?.fed ?? 0) : plagueSite(g) === s ? plagueFigure(rs, 'down', 0) : riderSite(g) === s ? riderFigure(rs, 'down', 0) : wardenSite(g) === s ? wardenFigure(rs, 'down', 0) : tollerSite(g) === s ? tollerFigure(rs, 'down', 0) : ossuarySite(g) === s ? ossuaryFigure(rs, 'down', 0) : undeadFigure('sourcelord', rs, 'down', 0);
       if (look) sp = tintSprite(sp, rm.boss!, look.tint, look.glow);
       const gone = rm.pyre != null ? clamp((rm.pyre - PYRE_TIME * 0.45) / (PYRE_TIME * 0.4), 0, 1) : 0;
       const z = lifted ? PYRE_BED_Z * sc : 0;
       if (gone >= 1) return;
       // 骸は暗い地面に沈むので、淡い灰の縁取りで形を見せる（狙いの金の縁とは色を分ける）。
-      const ssc = famishedSite(g) === s || plagueSite(g) === s || riderSite(g) === s || wardenSite(g) === s || tollerSite(g) === s ? 1 : sc; // 獣と塊の骸はモデルごと大きい（引き伸ばすとピクセルがほかより粗くなる）
+      const ssc = famishedSite(g) === s || plagueSite(g) === s || riderSite(g) === s || wardenSite(g) === s || tollerSite(g) === s || ossuarySite(g) === s ? 1 : sc; // 獣と塊の骸はモデルごと大きい（引き伸ばすとピクセルがほかより粗くなる）
       this.drawRim(sp, rm.x, rm.y, z, z, ssc, 0.55 * (1 - gone), 'rgb(150,142,126)');
       this.drawSprite(sp, rm.x, rm.y, z, 1 - gone, false, ssc);
     } });
@@ -4977,7 +4977,7 @@ export class Renderer {
   /** 敵の姿のスプライト（系統と特別な場所の色まで含めて）。p・f は姿と絵の番号（系統のない者は undeadFigure の姿）。 */
   private undeadLook(u: Undead, st: number, p: string, f: number, fed: number): Sprite {
     const rr = u.rid != null ? this.game?.resident(u.rid) : undefined;
-    const s = u.form === 'toller' ? tollerFigure(st, p, f) : u.form === 'warden' ? wardenFigure(st, p, f) : u.form === 'rider' ? riderFigure(st, p, f)
+    const s = u.form === 'ossuary' ? ossuaryFigure(st, p, f) : u.form === 'toller' ? tollerFigure(st, p, f) : u.form === 'warden' ? wardenFigure(st, p, f) : u.form === 'rider' ? riderFigure(st, p, f)
       : u.form === 'plague' ? plagueFigure(st, p, f) : u.form === 'famished' ? famishedFigure(st, p, f, fed)
       : rr && u.kind !== 'deadknight' ? risenFigure(rr.look, st, p as never, f) : undeadFigure(u.kind, st, p as never, f, u.variant, u.gear);
     const boss = u.boss ? bossLook(u.boss) : null;
@@ -5006,7 +5006,7 @@ export class Renderer {
     }
     // 屍喰い鴉は、飛ぶ高さに応じて小さく薄い影を地面に落とす（設計書 §28）。
     // 地面の下から這い出している者（rise は 0 で土の下、1 で這い出しきる）。足元に影は落とさない（まだ土の中にいる）。
-    const emerging = !dead && !!u.rising && !!u.emerge;
+    const emerging = !dead && !!u.rising && !!u.emerge && u.heap == null; // 撒かれた骨から立つ骸骨兵は、土からでなく地面の骨の山から立つ（伏せた姿）
     const rise = emergeProgress(u);
     if (!pass && !dead && u.kind === 'crow') this.shadow(u.x, u.y, 3, clamp(0.34 - (u.fly ?? 0) * 0.003, 0.14, 0.34));
     // 這い出す者：形の影は、地面より上に出た体と足元の土から落とす（rememberCast）。足元の丸い影は、立ち上がる間に濃くなる（土の中の者に丸い影はなく、立ちきった時に急に現れないように）。
@@ -5136,6 +5136,57 @@ export class Renderer {
         else if (u.moving) frame = Math.floor(u.anim * 6); // 8 枚の脚運びを、重い足取りの速さで
         else { fpose = 'guard'; frame = 0; }
       } else if (!dead) frame = Math.floor(u.anim * 2);
+    }
+    // あふれた骨（設計書 §51）：骨の山から寄り集まって立つ・腕を振り上げて叩きつける・身を縮めてから骨を撒き散らす。
+    const ossuary = u.form === 'ossuary';
+    if (ossuary) {
+      fpose = pose === 'down' ? 'down' : u.staggerT > 0 ? 'stagger' : 'walk';
+      if (!dead && u.rising && u.staggerT > 0) { fpose = 'rise'; frame = windStage(u.staggerT, OSSUARY.stand, [0.35, 0.7]); }
+      else if (!dead && u.staggerT <= 0) {
+        if ((u.slamT ?? 0) > 0) { fpose = 'slam'; frame = 0; }
+        else if ((u.armT ?? 0) > 0) { fpose = 'slam'; frame = (u.armT ?? 0) > 0.38 ? 1 : 2; }
+        else if ((u.spillT ?? 0) > 0) { fpose = 'spill'; frame = 0; }
+        else if ((u.spillCd ?? 0) > OSSUARY.spillCd - 0.4) { fpose = 'spill'; frame = 1; }
+        else if (u.moving) frame = Math.floor(u.anim * 3);
+        else { fpose = 'guard'; frame = 0; }
+      } else if (!dead) frame = Math.floor(u.anim * 2);
+    }
+    if (!pass && ossuary && !dead) {
+      // 剥がれた骨：落ちた所に散らばり、戻る時は主の足もとへ転がる（松明で焼けた骨は残らない）。
+      for (const b of u.shed ?? []) {
+        const k = b.t < 0 ? clamp(-b.t / OSSUARY.roll, 0, 1) : 0, e = k * k;
+        const x = b.ox + (u.x - b.ox) * e, y = b.oy + (u.y - b.oy) * e;
+        const jig = b.t < 0 ? Math.sin(this.liveT * 30 + b.ox) * 0.6 : 0;
+        this.drawSprite(bonesFigure(viewStep(worldStep(b.ox * 0.7 + this.liveT * k * 6), this.cam.angle)), x, y, Math.abs(jig), undeadAlpha(u), false, 0.8);
+      }
+      if ((u.slamT ?? 0) > 0) {
+        // 叩きつけの予兆：振り上げた拳の影が、落ちる所に濃くなり、打つ扇の土が舞い上がる（盾を向ければ受けられる）。
+        const p = clamp(1 - (u.slamT ?? 0) / OSSUARY.slam, 0, 1), c = Math.cos(u.heading), sn = Math.sin(u.heading);
+        const cx = u.x + c * OSSUARY.slamR * 0.6, cy = u.y + sn * OSSUARY.slamR * 0.6, r = 3 + 7 * p;
+        this.pixelFill(cx, cy, r + 2, (x, y) => Math.hypot(x, y) < r, [16, 12, 10], 0.35 + 0.5 * p);
+        const dt = this.sinceLast(`oslam:${u.id}`);
+        for (let k = Renderer.count(20 + 80 * p, dt); k > 0; k--) {
+          const rr = OSSUARY.slamR * (0.3 + 0.7 * Math.sqrt(Math.random())), a = u.heading + (Math.random() * 2 - 1) * OSSUARY.slamArc;
+          this.kickGrit(u.x + Math.cos(a) * rr, u.y + Math.sin(a) * rr, 40 + 30 * p, 6, true);
+        }
+      }
+      if ((u.spillT ?? 0) > 0) {
+        // 撒き散らしの予兆：骨の届く輪の縁で、地面の小さな骨がかたかたと震え、輪の内の土が跳ねる（盾では受けられない。輪の外へ出る）。
+        const p = clamp(1 - (u.spillT ?? 0) / OSSUARY.spill, 0, 1), R = OSSUARY.spillR, n = Math.round((Math.PI * 2 * R) / 1.2);
+        const beat = Math.floor(this.liveT * 16), pts: [number, number][] = [];
+        for (let i = 0; i < n; i++) {
+          if (hash2(i, u.id * 3 + (beat % 3)) > 0.2 + 0.6 * p) continue;
+          const a = (i / n) * Math.PI * 2, r = R - hash2(i, beat) * 1.5;
+          pts.push([u.x + Math.cos(a) * r, u.y + Math.sin(a) * r]);
+        }
+        this.pixelDots(pts, [36, 30, 24], 0.5 + 0.3 * p);
+        this.pixelDots(pts, [214, 208, 190], 0.6 + 0.35 * p, false, 1);
+        const dt = this.sinceLast(`spill:${u.id}`);
+        for (let k = Renderer.count(30 + 90 * p, dt); k > 0; k--) {
+          const a = Math.random() * Math.PI * 2, rr = R * Math.sqrt(Math.random());
+          this.kickGrit(u.x + Math.cos(a) * rr, u.y + Math.sin(a) * rr, 25 + 35 * p, 3, true);
+        }
+      }
     }
     if (!pass && toller && !dead && (u.heaveT ?? 0) > 0) {
       // 鳴らす予兆：持ち上げた鐘の唸りで、音の届く輪の縁の灰が震えて跳ねる（輪の外へ出れば、すくまない）。
@@ -5281,7 +5332,8 @@ export class Renderer {
     const sp = this.undeadLook(u, st, fpose, frame, fed); // 系統のない者は fpose が pose のまま
     // 主の予兆の姿は、構えていない間（歩く・立ち止まる）に先に焼いておく。
     if (!pass && !dead && u.kind === 'sourcelord' && (fpose === 'walk' || fpose === 'guard')) this.warmTelegraphs(u, st, fed);
-    const scale = famished || rider || warden || toller ? 1 : boss?.scale ?? 1; // 飢えの獣はモデルごと大きく作る（引き伸ばすとピクセルがほかより粗くなる）
+    // あふれた骨は、骨が剥がれ焼けるほど体が縮む（剥がれた骨が戻れば、また大きくなる）。
+    const scale = ossuary ? 0.72 + 0.28 * clamp(u.hp / u.maxHp, 0, 1) : famished || rider || warden || toller ? 1 : boss?.scale ?? 1; // 飢えの獣はモデルごと大きく作る（引き伸ばすとピクセルがほかより粗くなる）
     // 枝絡みは、近づくまで木の影に紛れている。
     // 吊られて、ゆっくり揺れる。鳴らした後の鐘は、すくませている間だけ細かく震える。
     const tremble = toller && !dead && (u.heaveCd ?? 0) > TOLLER.tollCd - TOLLER.cow;
@@ -6943,6 +6995,7 @@ export function plagueHop(u: Pick<Undead, 'slamT' | 'landT'>): number {
 const TELEGRAPH_POSES: Record<string, readonly (readonly [string, number])[]> = {
   rider: [['rear', 0], ['rear', 1], ['rear', 2], ['attack', 0], ['attack', 1], ['stomp', 0], ['stomp', 1], ['stomp', 2]],
   toller: [['heave', 0], ['heave', 1], ['heave', 2], ['heave', 3], ['bash', 0], ['bash', 1], ['attack', 1], ['attack', 2]],
+  ossuary: [['slam', 0], ['slam', 1], ['slam', 2], ['spill', 0], ['spill', 1], ['stagger', 0], ['stagger', 1]],
   plague: [['grab', 0], ['grab', 1], ['attack', 1], ['slam', 0], ['slam', 1], ['slam', 2], ['stagger', 0]],
   famished: [['crouch', 0], ['attack', 0], ['crouch', 1], ['attack', 1], ['chain', 2], ['chain', 0], ['chain', 1]],
   warden: [['attack', 3], ['attack', 0], ['attack', 1], ['attack', 2]],
