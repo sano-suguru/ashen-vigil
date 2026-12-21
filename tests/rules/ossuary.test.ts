@@ -173,4 +173,18 @@ describe('あふれた骨', () => {
     expect(heapOf(g, u)).toEqual([]);
     expect(g.siteState[s.id].remains).toBeDefined();
   });
+  test('松明で焼いた傷は、主人公が離れて主が持ち場で癒えても戻らない。剣の傷は戻る', () => {
+    const g = newGame();
+    const { u } = wake(g);
+    strikeByHero(g, true, true, true);
+    damageUndead(g, u, 60, 0, 0);
+    strikeByHero(g, false);
+    strikeByHero(g, true, false, true);
+    damageUndead(g, u, 40, 0, 0);
+    strikeByHero(g, false);
+    g.body.x = u.x; g.body.y = u.y + 400; // 持ち場の外へ離れる
+    u.targetKind = 'none';
+    run(g, 15, { input: () => idle(g), each: () => { u.spillCd = 99; g.body.x = u.x; g.body.y = u.y + 400; } });
+    expect(u.hp).toBeCloseTo(u.maxHp - 60, 3);
+  });
 });

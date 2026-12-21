@@ -2839,7 +2839,7 @@ function ossuaryShed(g: Game, u: Undead, dt: number): void {
     const b = sh[i];
     b.t -= dt;
     if (b.t > -OSSUARY.roll) continue;
-    u.hp = Math.min(u.maxHp, u.hp + b.amt);
+    u.hp = Math.min(u.maxHp - (u.scar ?? 0), u.hp + b.amt);
     sh.splice(i, 1);
     g.play('bone_step', u.x, u.y, 0.6);
   }
@@ -3458,9 +3458,11 @@ function guardBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean 
   if (u.targetKind === 'building') u.targetKind = 'none';
   if (u.targetKind !== 'none') return false;
   const d = dist(u.x, u.y, hx, hy);
-  if (lord && d < 40 && u.hp < u.maxHp) {
-    u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.15 * dt);
-    if (u.hp >= u.maxHp) u.summoned = false;
+  // 火で負った傷（あふれた骨。設計書 §51）は持ち場でも癒えない。
+  const cap = u.maxHp - (u.scar ?? 0);
+  if (lord && d < 40 && u.hp < cap) {
+    u.hp = Math.min(cap, u.hp + u.maxHp * 0.15 * dt);
+    if (u.hp >= cap) u.summoned = false;
   }
   if (d > (lord ? 16 : R * 0.6)) {
     const mx = hx - u.x, my = hy - u.y;
@@ -3895,9 +3897,12 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
   }
   // 疫病の塊：火のない刃で斬ると、瘴気が漏れる（松明で焼けば漏れない。設計書 §51）。
   if (u.form === 'plague' && !g.strikeFire && !(u.gasCd ?? 0) && u.hp > 0) { u.gasCd = PLAGUE.gasCd; burst(g, u.x, u.y); }
-  // あふれた骨：火のない刃の傷は、一部が骨として剥がれて落ち、後で転がり戻って癒える。松明を持った手の一撃なら、剥がれた骨は焼けて戻らない（誰が打っても。設計書 §51）。
+  // あふれた骨：火のない刃の傷は、一部が骨として剥がれて落ち、後で転がり戻って癒える。松明を持った手の一撃なら、剥がれた骨は焼けて戻らず、その傷は持ち場でも癒えない（誰が打っても。設計書 §51）。
   if (u.form === 'ossuary' && u.hp > 0) {
-    if (g.strikeFire) g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 18, life: 0.8 });
+    if (g.strikeFire) {
+      u.scar = Math.min(u.maxHp, (u.scar ?? 0) + dmg);
+      g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 18, life: 0.8 });
+    }
     else {
       const a = kx || ky ? Math.atan2(ky, kx) + g.rng.range(-0.8, 0.8) : g.rng.range(0, Math.PI * 2), d = g.rng.range(18, 34);
       (u.shed ??= []).push({ ox: u.x + Math.cos(a) * d, oy: u.y + Math.sin(a) * d * 0.8, amt: dmg * OSSUARY.shed, t: OSSUARY.back });

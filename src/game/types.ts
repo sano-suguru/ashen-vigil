@@ -667,7 +667,7 @@ export interface Undead {
   lurk?: boolean;
   /** 場所ではなく地点に縛られた番人（行方知れずの騎士の野営地）。 */
   anchor?: { x: number; y: number; r: number };
-  /** 人狼（設計書 §28）：wolf は人の姿の住民 ID、scar は火で負った癒えない傷、retreat は闇へ退いて癒えている、
+  /** 人狼（設計書 §28）：wolf は人の姿の住民 ID、scar は火で負った癒えない傷（あふれた骨も使う）、retreat は闇へ退いて癒えている、
    * backT は一撃の後に下がる残り、hopWarn は柵を跳ぶ前に身を沈める残り、hopT は柵を跳び越える残り、
    * prowlX・prowlY は獲物のいない時にうろつく先、victims はこの夜に襲った者の名前。 */
   wolf?: number;
