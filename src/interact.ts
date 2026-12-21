@@ -458,7 +458,7 @@ function inspectRemains(g: Game, ui: UI, rm: Remains): void {
 /** 処刑場の丘の刑場の杭に晒された首（設計書 §51）。下ろすと首切り役人の目でなくなり、根もとの骨になる。 */
 function inspectHead(g: Game, ui: UI, rm: Remains): void {
   const t = g.world.history.towns.find((o) => o.id === rm.town);
-  ui.dialog(Miasma.boneName(g, rm), [`${t ? `${townLabel(t)}から引かれてきた者の首。` : ''}役人が最後に刎ね、刑場の内へ向けて晒した。乾いた目が、まだ刑場を見ている。`], [
+  ui.dialog(Miasma.boneName(g, rm), [`${t ? `${townLabel(t)}から引かれてきた者の首。` : ''}この丘で最後に刎ねられ、刑場の内へ向けて晒された。乾いた目が、まだ刑場を見ている。`], [
     { label: '首を下ろす', note: '（杭の根もとに置く。担いで弔える）', action: () => { Miasma.lowerHead(g, rm); ui.toast('首を杭から下ろした。'); close(ui, g); } },
     { label: '立ち去る', action: () => close(ui, g) },
   ]);

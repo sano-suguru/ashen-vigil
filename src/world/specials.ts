@@ -62,8 +62,9 @@ export const SPECIALS: Record<Exclude<SpecialId, 'knightgrave' | 'origin'>, Spec
     id: 'gallows', name: '処刑場の丘', biomes: [B_FARM], rarity: 'common', r: 300,
     boss: { name: '首切り役人', hp: 1.15, dmg: 1.35, speed: 0.85, summon: 'zombie', summonN: 2, scale: 1.15, tint: [1.05, 0.7, 0.66] },
     reward: { kind: 'gear', relic: 'headsman' }, rewardText: '処刑人の大剣：重く振りは遅いが、一太刀が深い。',
-    lore: '{town}の領主は、疫病を「罪の報い」と呼び、噛まれた者の首をこの丘で刎ねさせた。役人は最後の一人まで刎ね、最後に自分の番が来た。',
-    after: '役人の大剣は、刃こぼれ一つしていなかった。数えきれぬ首を落とした重みが、まだ柄に残っている。',
+    // 山羊の頭をした者が、首を刎ねられた役人だったことは、倒して浄めた後の続き（after）で明かす（設計書 §51）。
+    lore: '{town}の領主は、疫病を「罪の報い」と呼び、噛まれた者の首をこの丘で刎ねさせた。役人は最後の一人まで刎ね、それきり誰も役人を見ていない。',
+    after: '役人は最後に、自分の首を台に載せさせていた。その大剣は、刃こぼれ一つしていなかった。数えきれぬ首を落とした重みが、まだ柄に残っている。',
   },
   bridge: {
     id: 'bridge', name: '崩れた大橋', biomes: ['river'], rarity: 'common', r: 120,

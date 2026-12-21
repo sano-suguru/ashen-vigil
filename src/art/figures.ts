@@ -124,10 +124,11 @@ function compose(layers: Layer[]): Sprite {
 }
 
 /** 立体ひとつ（と、軌跡・炎）のレイヤー。 */
-function layers(name: string, m: Model, a: number, opt: { tint?: [number, number] | [number, number, boolean]; trail?: { p: V3; w: number }[] | null; arc?: TrailColor; flame?: V3 | null; phase?: number } = {}): Layer[] {
+function layers(name: string, m: Model, a: number, opt: { tint?: [number, number] | [number, number, boolean]; trail?: { p: V3; w: number }[] | null; arc?: TrailColor; flame?: V3 | null; phase?: number; ppu?: number } = {}): Layer[] {
   const out: Layer[] = [{ b: bake(name, m, a, opt.tint), dx: 0, dy: 0 }];
   if (opt.flame) { const [px, py] = project(opt.flame, a); out.push({ b: flameSprite(opt.phase ?? 0), dx: Math.round(px), dy: Math.round(py) }); }
-  if (opt.trail) out.push({ b: bakeTrail(name, opt.trail, a, 1, opt.arc ?? FOE_ARC), dx: 0, dy: 0 });
+  // 軌跡の座標はモデルと同じ単位なので、モデルを大きく作った時（解像度 ppu）は同じ倍率で焼く。
+  if (opt.trail) out.push({ b: bakeTrail(name, opt.trail, a, opt.ppu ?? 1, opt.arc ?? FOE_ARC), dx: 0, dy: 0 });
   return out;
 }
 
@@ -483,7 +484,7 @@ const HEADSMAN_RES = 1.35;
 export function headsmanFigure(step: number, pose: string, frame: number): Sprite {
   const f = wrap(frame, frames(HM_POSES, pose));
   const name = `headsman:${pose}:${f}`;
-  return figure(name, step, (a) => layers(name, headsman(pose as never, f, HEADSMAN_RES), a, { trail: hmTrail(pose as never, f) }));
+  return figure(name, step, (a) => layers(name, headsman(pose as never, f, HEADSMAN_RES), a, { trail: hmTrail(pose as never, f), ppu: HEADSMAN_RES }));
 }
 
 /** 火を放った騎手（主の系統。設計書 §51）。馬に跨るので、獣と塊より少し小さな解像度で作る（それでも人の倍ほどの高さ）。 */

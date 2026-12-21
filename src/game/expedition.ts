@@ -1183,12 +1183,12 @@ function updateSites(g: Game): void {
       if (h && d < HEAP_NOTICE && n !== g.heapGroan) { g.heapGroan = n; g.play('undead_groan', h.x, h.y, 0.5 + 0.6 * (1 - d / HEAP_NOTICE)); }
     }
     // 首切り役人は、起きる前から首切り台の前に跪いて自分の番を待っていて、遠くから見える（気づける印。設計書 §51）。
-    // 台に寄ると立ち上がる。手下は呼ばない一騎打ち（門と刑場の番人は持ち場に残る）。
+    // 台か目印に寄ると立ち上がる。手下は呼ばない一騎打ち（門と刑場の番人は持ち場に残る）。
     if (s.special === 'gallows' && hasLord(g, s)) {
       if (st.lordDownDay !== day && !lordOf(g, s.id)) {
-        // 首切り台に寄るか、穢れの元（目印）の前に来ると立つ（目印を調べに来た者を見逃さない）。
-        const kn = headsmanKneel(g, s), sf = g.world.sourceFront(s);
-        const wakeBy = (x: number, y: number) => dist(x, y, kn.x, kn.y) < HEADSMAN.wake || dist(x, y, sf.x, sf.y) < HEADSMAN.wake * 0.5;
+        // 首切り台に寄るか、ほかの主と同じく目印のどの側の縁に寄っても立つ（目印を調べに来た者を見逃さない）。
+        const kn = headsmanKneel(g, s);
+        const wakeBy = (x: number, y: number) => dist(x, y, kn.x, kn.y) < HEADSMAN.wake || nearSource(x, y);
         const who = !k.dead && wakeBy(k.x, k.y) ? k : duels?.find((o) => o.duel === s.id && wakeBy(o.x, o.y));
         if (who) {
           const pw = sitePower(g, s);

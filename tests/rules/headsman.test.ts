@@ -8,6 +8,7 @@ import * as Ex from '../../src/game/expedition';
 import * as Miasma from '../../src/game/miasma';
 import { HEADSMAN, damageUndead, headsWatch, poleHeads } from '../../src/game/undead';
 import { angleDiff } from '../../src/core/math';
+import { friendlyPassable } from '../../src/world/nav';
 import { newGame, run, teleport, toDay, idle } from '../helpers/game';
 
 /** 処刑場の丘のある世界（execution.test.ts と同じシード）。 */
@@ -72,6 +73,23 @@ describe('首切り役人', () => {
     g.siteState[s.id].guardDay = g.clock.day;
     const f = g.world.sourceFront(s);
     teleport(g, f.x, f.y);
+    run(g, 0.3, { input: () => idle(g) });
+    expect(Ex.lordOf(g, s.id)?.form).toBe('headsman');
+  });
+
+  test('目印の裏の縁に寄っても立ち上がる（台から遠い側からでも、目印を調べに来た者を見逃さない）', () => {
+    const { g, s } = gallows();
+    toDay(g);
+    g.siteState[s.id].guardDay = g.clock.day;
+    const w = g.world, mi = w.markIndex(s), R = w.markReach(s), kn = Ex.headsmanKneel(g, s), f = w.sourceFront(s);
+    let at: { x: number; y: number } | null = null;
+    for (let a = 0; a < 6.3 && !at; a += 0.1)
+      for (let d = R * 0.5; d < R + 40 && !at; d += 2) {
+        const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
+        if (friendlyPassable(w.nav[w.cellOf(x, y)]) && w.nearProp(mi, x, y, 20) && Math.hypot(x - kn.x, y - kn.y) > HEADSMAN.wake + 10 && Math.hypot(x - f.x, y - f.y) > HEADSMAN.wake) at = { x, y };
+      }
+    expect(at, '台から遠い目印の縁').not.toBeNull();
+    teleport(g, at!.x, at!.y);
     run(g, 0.3, { input: () => idle(g) });
     expect(Ex.lordOf(g, s.id)?.form).toBe('headsman');
   });
