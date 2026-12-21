@@ -35,7 +35,10 @@ export function has(g: Game, s: Settlement, job: Job): boolean {
 export function wantSpecial(g: Game, s: Settlement, n: number, count: (j: Job) => number): Job | null {
   const graves = g.bOf(s).filter((b) => b.type === 'graveplot').reduce((a, b) => a + (b.graves?.length ?? 0), 0);
   if (n >= 7 && count('gravekeeper') < 1 && (graves >= 3 || Funeral.corpsesOf(g, s).length >= 2)) return 'gravekeeper';
-  const swampy = s.biome === B_SWAMP || s.kind === 'stilt' || g.world.props.some((p) => p.kind === 'herb' && Math.abs(p.x - s.x) < 900 && Math.abs(p.y - s.y) < 900);
+  const swampy = s.biome === B_SWAMP || s.kind === 'stilt' || g.world.herbIndices().some((i) => {
+    const p = g.world.props[i];
+    return Math.abs(p.x - s.x) < 900 && Math.abs(p.y - s.y) < 900;
+  });
   if (n >= 6 && count('herbalist') < 1 && swampy) return 'herbalist';
   const others = g.settlements.some((o) => !o.fallen && o !== s && dist(o.x, o.y, s.x, s.y) < 2600);
   if (n >= 8 && count('peddler') < 1 && others) return 'peddler';
