@@ -1,3 +1,4 @@
+import * as Eq from './equipment';
 // 主人公（設計書 §26）。世界に生まれた一人に「乗り移って」動かす。
 //   - 名前・家族・記録・年齢・技は乗り移った住民の物。体（位置・体力・スタミナ・武具・運ぶ物）は g.body を主人公の体として使う。
 //   - 乗り移った住民は、住民の自動の動き・仕事の割り当て・夜襲の的から外す（体の方が狙われる）。
@@ -11,7 +12,6 @@ import { dist } from '../core/math';
 import { seasonOf, mendRate } from './time';
 import { winterHunger } from './character';
 import { die, assignHomes, assignJobs } from './residents';
-import { dropCarried } from './expedition';
 import { lowerCorpse } from './funeral';
 import * as Npc from './npc';
 import * as Travel from './travel';
@@ -100,20 +100,36 @@ export function bodyOf(r: Resident): { hp: number; stamina: number } {
 
 export type { WeaponKind };
 
-/** 手にしている物（§26 F）：剣 1.0。剣がなければ、生まれと務めで決まる物（arms.ts）。 */
-export function weaponOf(g: Game): { kind: WeaponKind; mul: number } {
+/** 利き手の武器。装備を選ぶまでは務めと年齢で決まる（§26 F・§61）。 */
+export function weaponOf(g: Game): { kind: WeaponKind | 'bow'; mul: number } {
+  return Eq.hasBow(g) ? { kind: 'bow', mul: 1 } : meleeWeapon(g);
+}
+
+/** 近接攻撃の連撃表に使う武器。 */
+export function meleeWeapon(g: Game): { kind: WeaponKind; mul: number } {
   const k = g.body;
   const r = heroOf(g);
   if (k.gear.sword > 0 || k.equip.sword) return { kind: 'sword', mul: 1 };
+  if (r?.outfit) {
+    const type = r.outfit.worn.sword?.type;
+    if (type === 'spear') return armsOf('watchman', 20);
+    if (type === 'tool') return armsOf('farmer', 20);
+    return armsOf('none', r.age);
+  }
   return armsOf(r?.job ?? 'none', r?.age ?? 0);
 }
 
 /** 攻撃の倍率（剣の出来は別に掛ける）。見張りと騎士は 1.15（§29：騎士の上乗せは見張りと同じ）。 */
 export function attackMul(g: Game): number {
+  return weaponOf(g).mul * fightMul(g);
+}
+
+/** 飛び道具にも効く、技と務めによる倍率。 */
+export function fightMul(g: Game): number {
   const r = heroOf(g);
   const f = 0.6 + skill(r, 'fight') / 250;
   const role = r?.job === 'watchman' || r?.job === 'knight' ? 1.15 : 1;
-  return weaponOf(g).mul * f * role;
+  return f * role;
 }
 
 /** 振りの速さ（「戦う」が高いほど速い）。 */
@@ -137,7 +153,7 @@ export function stashKit(g: Game, r: Resident): void {
  */
 function endOath(g: Game, r: Resident, s: Settlement | undefined): void {
   const granted = r.oathGear?.sword != null || r.oathGear?.armor != null;
-  if (r.kit) returnGear(r.kit.gear, r.oathGear);
+  if (r.kit) { returnGear(r.kit.gear, r.oathGear); Eq.returnLoan(r, r.kit); }
   r.oathGear = undefined;
   r.job = 'none';
   r.look = { ...r.look, job: 'none' };
@@ -176,7 +192,7 @@ export function possess(g: Game, r: Resident, place = true): void {
   // NPC の騎士に乗り移る：その体（位置・武具）を引き継ぐ。
   const npcBody = r.job === 'knight' ? g.npcs.find((n) => n.rid === r.id && !n.gone) : undefined;
   if (npcBody) {
-    // 受け継いだ形見（家族として続けた時の continueAs）があれば、体の武具と枠ごとに良い方を取り、遺物も残す。
+    // 本人が誓う前に持っていた私物と騎士の体に残る武具を合わせる。
     const had = r.kit;
     const gear = had ? { sword: Math.max(had.gear.sword, npcBody.gear.sword), armor: Math.max(had.gear.armor, npcBody.gear.armor), shield: Math.max(had.gear.shield, npcBody.gear.shield) } : { ...npcBody.gear };
     r.kit = { gear, relics: had?.relics ?? [], equip: had?.equip ?? { sword: null, armor: null, shield: null } };
@@ -192,6 +208,8 @@ export function possess(g: Game, r: Resident, place = true): void {
     g.npcs = g.npcs.filter((n) => n !== npcBody);
   }
   k.rid = r.id;
+  g.bowAim = null;
+  g.bowLoose = 0;
   // 前の主人公の最期の日と、答えていない申し出は持ち越さない（新しい主人公の最期の日は residents.lastDays が決め直す）。
   if (old !== r) { g.life.lastDay = undefined; g.life.proposal = undefined; }
   const body = bodyOf(r);
@@ -199,6 +217,8 @@ export function possess(g: Game, r: Resident, place = true): void {
   k.gear = { ...kit.gear };
   k.relics = [...kit.relics];
   k.equip = { ...kit.equip };
+  if (r.job === 'hunter' && r.age >= 15) Eq.own(g);
+  k.offhand = r.outfit && !r.outfit.worn.shield ? 'torch' : 'shield';
   k.maxHp = body.hp;
   k.maxStamina = body.stamina;
   k.hp = Math.max(1, Math.round(body.hp * Math.min(1, r.hp / 100)));
@@ -241,6 +261,7 @@ export function refreshBody(g: Game): void {
   const r = heroOf(g);
   if (!r) return;
   const k = g.body;
+  if (r.alive && r.job === 'hunter' && r.age >= 15 && !r.outfit) Eq.own(g);
   const body = bodyOf(r);
   if (body.hp === k.maxHp && body.stamina === k.maxStamina) return;
   const f = k.maxHp > 0 ? k.hp / k.maxHp : 1;
@@ -337,7 +358,7 @@ export function restPlace(g: Game): { x: number; y: number; id: number } | undef
 /** 主人公が死んだ（residents.die から）。体を倒し、運んでいた物を落とし、振り返りを待つ（§26 C）。 */
 export function ended(g: Game, r: Resident, cause: string): void {
   const k = g.body;
-  stashKit(g, r);
+  r.kit = undefined; // 遺品は本人の outfit に残っている。
   if (!k.dead) {
     k.dead = true;
     k.action = 'down';
@@ -350,7 +371,6 @@ export function ended(g: Game, r: Resident, cause: string): void {
     if (b) { k.x = b.doorX; k.y = b.doorY + 6; }
     k.inside = null;
   }
-  dropCarried(g);
   if (k.corpse != null) lowerCorpse(g);
   g.lifeOver = { rid: r.id, day: g.clock.day, cause };
   if (import.meta.env?.DEV) g.onCapture?.({ type: 'death', actor: r.id, kind: cause, x: k.x, y: k.y, sid: r.sid });

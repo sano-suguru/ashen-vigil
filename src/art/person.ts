@@ -46,7 +46,7 @@ const KNIGHT: Table<'knight'> = {
   climb: kn('climb'),
   stairs: kn('walk'), // 抜け：段を上る素手の姿がなく、剣と盾で歩く姿で代える
   bowIdle: kn('bowIdle'), aim: kn('aim'), bowHurt: kn('bowHurt'),
-  bowWalk: kn('walk'), // 抜け：弓を持って歩く姿がなく、剣と盾で歩く姿で代える
+  bowWalk: kn('bowWalk'),
   stoneIdle: kn('stoneIdle'), heave: kn('heave'), stoneHurt: kn('stoneHurt'),
   stoneWalk: kn('walk'), // 抜け：石を抱えて歩く姿がなく、剣と盾で歩く姿で代える
 };
@@ -105,7 +105,7 @@ export function heroAloftPose(s: { ladder: boolean; climbing: boolean; shooting:
 
 /** 剣の三段目の薙ぎの残像（§44。軌跡だけのスプライト）。三段目を振る体でなければ null。 */
 export function heavyTrail(b: Body, step: number): Sprite | null {
-  if (b.kind === 'knight') return knightHeavyTrail(step, b.gear);
+  if (b.kind === 'knight') return knightHeavyTrail(step, b.gear, b.off);
   if (b.kind === 'armed') return heroHeavyTrail(b.look, b.off, b.weapon, step, b.armor);
   return null;
 }

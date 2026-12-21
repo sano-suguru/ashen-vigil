@@ -2,7 +2,8 @@
 //   名前・家族・年齢・技は乗り移った住民の物（hero.ts）。ここは位置・体力・スタミナ・武具・運ぶ物と、動き・戦い。
 import { STAND as STAND_ } from './constants';
 import type { Game } from './game';
-import type { Body, Undead, Settlement, Resident } from './types';
+import * as Eq from './equipment';
+import type { Animal, Body, Undead, Settlement, Resident } from './types';
 import { clamp, angleDiff, dist as dist_, awayFrom } from '../core/math';
 import { friendlyPassable, wallBetween, outward as outward_ } from '../world/nav';
 import { damageUndead, strikeByHero, strikeWith, torchBlow, nearestNode, wormNode, strikeWorm, strikeArmor, guardsFrom, dazeFoe, parried, FAMISHED } from './undead';
@@ -41,7 +42,7 @@ export interface BodyInput {
   aimX: number;
   aimY: number;
   attack: boolean;
-  /** 攻撃のボタンを押し続けている（高い所で弓を引く。§36）。 */
+  /** 攻撃のボタンを押し続けている（弓を引く。§36・§61）。 */
   draw?: boolean;
   /** 引いている弓を、放たずにやめる（時が止まっていて、ボタンを離したのが見えなかった時など）。 */
   cancelDraw?: boolean;
@@ -50,6 +51,7 @@ export interface BodyInput {
   blockTap?: boolean;
   dodge: boolean;
   swap: boolean;
+  weapon?: boolean;
 }
 
 export const BODY = {
@@ -85,7 +87,7 @@ const PARRIABLE = PARRIABLE_;
 
 /** 今の連撃の段。 */
 export function comboStep(g: Game): ComboStep {
-  const steps = COMBO[Hero.weaponOf(g).kind];
+  const steps = COMBO[Hero.meleeWeapon(g).kind];
   return steps[Math.min(steps.length - 1, g.body.combo ?? 0)];
 }
 
@@ -157,6 +159,11 @@ export function moveFriendly(g: Game, o: { x: number; y: number }, dx: number, d
 export function update(g: Game, dt: number, input: BodyInput | null): void {
   const k = g.body;
   updateShots(g, dt);
+  if (g.bowLoose > 0) {
+    g.bowLoose += dt;
+    if (g.bowLoose >= LOOSE_T) g.bowLoose = 0;
+  }
+  if (g.bowAim && (Eq.busy(g) || k.grip != null || Watch.heroAloft(g) || !Eq.hasBow(g))) g.bowAim = null;
   // 構えの入力と連撃のつなぎの間・続けて弾けない間は、早く戻る時（倒れた・建物の中・高い所・手作業）も進める（§44）。
   //   戻った最初のフレームに、押していない構えで弾いたり、前の振りの続きの段が出たりしないように。
   const blockNow = !!input?.block, pressed = (blockNow && !k.blockIn) || !!input?.blockTap;
@@ -180,7 +187,10 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   if (k.slowT) k.slowT = Math.max(0, k.slowT - dt);
   k.invulnT = Math.max(0, k.invulnT - dt);
   if (k.staminaDelay > 0) k.staminaDelay -= dt;
-  else k.stamina = Math.min(k.maxStamina, k.stamina + BODY.regen * (gearDef(k, 'armor').regen ?? 1) * (gearDef(k, 'shield').regen ?? 1) * (k.blocking ? STAMINA.guard : 1) * dt);
+  else {
+    const shield = Eq.activeOffhand(g) === 'both' ? undefined : gearDef(k, 'shield');
+    k.stamina = Math.min(k.maxStamina, k.stamina + BODY.regen * (gearDef(k, 'armor').regen ?? 1) * (shield?.regen ?? 1) * (k.blocking ? STAMINA.guard : 1) * dt);
+  }
 
   const inp: BodyInput = input ?? { mx: 0, my: 0, aimX: k.x + Math.cos(k.facing), aimY: k.y + Math.sin(k.facing), attack: false, block: false, dodge: false, swap: false, cancelDraw: true }; // 手を離さずに休む・時が流れるなら、引いた弓は放たない
 
@@ -210,7 +220,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   if (Watch.heroAloft(g) && perchUpdate(g, dt, inp)) return;
 
   // 倒れた住民をつかんでいる間は、止まれば傷を縛り、歩けば引きずる。打つ・守る・避ける・持ち替えると放す（§45）。
-  if (k.grip != null && Downed.gripUpdate(g, dt, inp.mx, inp.my, inp.attack || inp.block || inp.dodge || inp.swap || k.action !== 'none')) return;
+  if (k.grip != null && Downed.gripUpdate(g, dt, inp.mx, inp.my, inp.attack || inp.block || inp.dodge || inp.swap || !!inp.weapon || k.action !== 'none')) return;
 
   // 手を動かす作業（漁る・祭壇を壊す）。動く・斬る・守る・避ける・傷を負うと止まる。
   if (k.channel) {
@@ -220,9 +230,16 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   }
 
   // 亡骸を担いだまま戦わない：斬る・盾を構えると、その場に下ろす。戦いは禁じず、拾い直す手間を負わせる。
-  if (k.corpse != null && (inp.attack || (inp.block && k.offhand === 'shield'))) g.toasts.push(lowerCorpse(g));
+  if (k.corpse != null && (inp.attack || (inp.block && Eq.activeOffhand(g) === 'shield'))) g.toasts.push(lowerCorpse(g));
 
-  if (inp.swap && k.action === 'none') {
+  if (inp.weapon) Eq.quickSwap(g);
+  const outfit = Hero.heroOf(g)?.outfit;
+  const bow = outfit?.worn.sword?.type === 'bow';
+  const both = Eq.activeOffhand(g) === 'both';
+  if (both) {
+    k.parryBuf = k.parryT = 0;
+    if (inp.swap) g.toasts.push('両手がふさがっている。片手武器に持ち替えよう。');
+  } else if (inp.swap && k.action === 'none' && (!outfit || outfit.worn.shield)) {
     k.offhand = k.offhand === 'shield' ? 'torch' : 'shield';
     g.play('torch_swap');
   }
@@ -237,7 +254,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     k.actionT += k.action === 'attack' ? (dt * Hero.swingSpeed(g)) / ((gearDef(k, 'sword').slow ?? 1) * comboStep(g).t) : dt;
     if (k.action === 'attack') {
       // 風を切る音は、溜めの後に振り出す瞬間に（住民の振りと同じ）。
-      if (was < BODY.attackWind && k.actionT >= BODY.attackWind) g.play(Hero.weaponOf(g).kind === 'spear' ? 'thrust' : 'swing', k.x, k.y, comboStep(g).heavy ? 1.25 : 1);
+      if (was < BODY.attackWind && k.actionT >= BODY.attackWind) g.play(Hero.meleeWeapon(g).kind === 'spear' ? 'thrust' : 'swing', k.x, k.y, comboStep(g).heavy ? 1.25 : 1);
       if (!k.hitDone && k.actionT >= BODY.attackHit) {
         k.hitDone = true;
         swingHit(g);
@@ -262,7 +279,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   // 防御。構えた瞬間だけ、受ければ弾ける（パリィ。§44）。構え直しを連打しても続けては弾けない。
   // 弾けるのは構えを押した瞬間（少し早く押した分は保持する）だけ（押したまま振り終えて・打たれて構えが戻った時は弾かない）。
   //   押してすぐ離しても、弾ける間は弾く（構えた瞬間の盾で受ける）。
-  const canGuard = k.offhand === 'shield' && k.action === 'none' && k.stamina > 0;
+  const canGuard = !both && k.offhand === 'shield' && k.action === 'none' && k.stamina > 0;
   k.blocking = inp.block && canGuard;
   if (canGuard && k.parryBuf && !k.parryCd) { k.parryT = PARRY.window; k.parryCd = PARRY.cd; k.parryBuf = 0; }
   if (!canGuard) k.parryT = 0;
@@ -275,11 +292,12 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
 
   // 攻撃。武器ごとの連撃（§44）：振っている間に押しておくか、振り終えてすぐ押せば次の段。最後の段の後は初めから。
   // 構えを押している・押したのを保持している・弾ける間が開いている時は構えている（松明では構えられないので、連撃も切らない）。
-  const guarding = k.offhand === 'shield' && (inp.block || (k.parryBuf ?? 0) > 0 || (k.parryT ?? 0) > 0);
+  const guarding = !both && k.offhand === 'shield' && (inp.block || (k.parryBuf ?? 0) > 0 || (k.parryT ?? 0) > 0);
   if (guarding || inp.dodge) { k.comboQ = false; if (guarding) k.comboGapT = 0; } // 構えている間・回避を押した時は、溜めた次の段を出さない（盾を下ろして振らない・回避を呑まない）。構えたら連撃は切れる
   const queued = k.action === 'none' && k.comboQ;
-  if ((inp.attack || queued) && !inp.dodge && k.action === 'none' && k.stamina >= STAMINA.min) {
-    const wk = Hero.weaponOf(g).kind, steps = COMBO[wk];
+  if (bow) updateBow(g, dt, inp, outfit);
+  else if ((inp.attack || queued) && !inp.dodge && k.action === 'none' && k.stamina >= STAMINA.min) {
+    const wk = Hero.meleeWeapon(g).kind, steps = COMBO[wk];
     // 持ち替えた時は、新しい武器の一段目から（前の武器の段の続きにしない）。
     const next = (k.comboQ || (k.comboGapT ?? 0) > 0) && k.comboW === wk ? (k.combo ?? 0) + 1 : 0;
     k.comboW = wk;
@@ -312,7 +330,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     k.action = 'dodge';
     k.actionT = 0;
     k.invulnT = DODGE.invuln;
-    k.stamina -= BODY.dodgeCost * (gearDef(k, 'shield').dodgeCost ?? 1);
+    k.stamina -= BODY.dodgeCost * (both ? 1 : gearDef(k, 'shield').dodgeCost ?? 1);
     k.staminaDelay = DODGE.delay;
     g.play('dodge', k.x, k.y);
     g.addFx({ kind: 'dust', x: k.x, y: k.y, z: 0, life: 0.5 });
@@ -320,7 +338,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
 
   // 移動。
   k.moving = false;
-  if (k.action === 'none' || (k.action === 'attack' && k.actionT < BODY.attackWind)) {
+  if (!g.bowAim && (k.action === 'none' || (k.action === 'attack' && k.actionT < BODY.attackWind))) {
     const len = Math.hypot(inp.mx, inp.my);
     if (len > 0.01) {
       let sp = (k.blocking ? BODY.blockSpeed : BODY.speed) * g.world.walkMul(k.x, k.y);
@@ -340,12 +358,24 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   }
 }
 
+function hitAnimal(g: Game, an: Animal, dmg: number, from: { x: number; y: number }, mine: boolean): void {
+  an.hp -= dmg;
+  if (mine) onHuntHit(g);
+  g.addBlood(an.x, an.y, 6, 0.6, awayFrom(an.x, an.y, from));
+  if (an.hp <= 0) downAnimal(g, an);
+  else {
+    an.state = 'run';
+    an.t = 3;
+  }
+}
+
 function swingHit(g: Game): void {
   let count = 0;
   const killed = import.meta.env?.DEV ? g.stats.killed : 0;
   const k = g.body;
   let hitAny = false;
-  const wk = Hero.weaponOf(g).kind, spear = wk === 'spear';
+  const torch = Eq.activeOffhand(g) === 'torch';
+  const wk = Hero.meleeWeapon(g).kind, spear = wk === 'spear';
   // 騎士・剣・務めの道具は斬る、槍は突く、棒は打つ（当たりの閃きの形。§38）。
   strikeWith(spear ? 'pierce' : wk === 'stick' ? 'blunt' : 'cut');
   const st = comboStep(g);
@@ -369,11 +399,11 @@ function swingHit(g: Game): void {
     const sw = gearDef(k, 'sword');
     const bite = GUARD_BITE[wk] * (sw.guardDmg ?? 1); // 構えを削る強さは手の物と剣の出来で決まる（住民・騎士と同じ）
     let dmg = BODY.damage * (sw.dmg ?? 1) * Hero.attackMul(g) * st.dmg;
-    dmg *= torchBlow(u, k.offhand === 'torch'); // 死霊・荷車・穢れの樹・凍え屍には火が効く（住民・騎士と同じ）
+    dmg *= torchBlow(u, torch); // 死霊・荷車・穢れの樹・凍え屍には火が効く（住民・騎士と同じ）
     if (u.kind === 'wraith') dmg *= sw.wraith ?? 1;
     // 空の鎧：どこから斬っても構えで受け、構えが尽きて膝をついた間は倍で通る（設計書 §28）。
     if (u.kind === 'armor') {
-      strikeByHero(g, true, k.offhand === 'torch', true);
+      strikeByHero(g, true, torch, true);
       if (import.meta.env?.DEV && u.deadT <= 0) count++;
       strikeArmor(g, u, dmg, bite);
       strikeByHero(g, false);
@@ -394,7 +424,7 @@ function swingHit(g: Game): void {
       } else g.play('block', u.x, u.y);
       continue;
     }
-    strikeByHero(g, true, k.offhand === 'torch', true);
+    strikeByHero(g, true, torch, true);
     if (import.meta.env?.DEV && u.deadT <= 0) count++;
     if (u.segs) strikeWorm(g, u, dmg, node);
     else damageUndead(g, u, dmg, Math.cos(a) * HIT.melee.knock * st.knock, Math.sin(a) * HIT.melee.knock * st.knock);
@@ -422,15 +452,8 @@ function swingHit(g: Game): void {
     if (d > range) continue;
     const a = Math.atan2(an.y - k.y, an.x - k.x);
     if (d > 8 && Math.abs(angleDiff(k.facing, a)) > arc) continue;
-    an.hp -= BODY.damage * (gearDef(k, 'sword').dmg ?? 1) * Hero.attackMul(g) * st.dmg;
-    onHuntHit(g);
+    hitAnimal(g, an, BODY.damage * (gearDef(k, 'sword').dmg ?? 1) * Hero.attackMul(g) * st.dmg, k, true);
     hitAny = true;
-    g.addBlood(an.x, an.y, 6, 0.6, awayFrom(an.x, an.y, k));
-    if (an.hp <= 0) downAnimal(g, an);
-    else {
-      an.state = 'run';
-      an.t = 3;
-    }
   }
   strikeWith('cut');
   if (hitAny) {
@@ -455,6 +478,7 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
   if (!Height.reaches(Height.reachOf(by), Height.bodyLevel(g))) return;
   // 倒れ伏している間にまた打たれたら、死ぬ（§45）。
   if (k.down) { Downed.bodyStruckDown(g, by); return; }
+  g.bowAim = null;
   lastBy = by;
   dmg *= gearDef(k, 'armor').take ?? 1;
   const a = Math.atan2(fromY - k.y, fromX - k.x);
@@ -667,8 +691,8 @@ const LOOSE_T = 0.45;
 const STONE_DMG = 1.5;
 
 /** 狙える敵か（倒れていない・上から射て届く高さにいる。吊られた屍・高く舞う鴉・潜む枝絡みには届かない）。 */
-function shootable(u: Undead): boolean {
-  return u.deadT <= 0 && u.burnT <= 0 && hits(W_BOW, u);
+function shootable(u: Undead, ground = false): boolean {
+  return u.deadT <= 0 && u.burnT <= 0 && hits(ground ? Height.W_HUNT : W_BOW, u);
 }
 
 /** 高い所から射る（落とす）矢・石が届く広さ。矢が尽きていれば石の届く広さ。 */
@@ -768,9 +792,13 @@ function perchUpdate(g: Game, dt: number, inp: BodyInput): boolean {
 
 /** 矢・石の落ちる所：狙う敵がいればその足元、いなければマウスの指す地面の点（届く広さまでに縮める）。 */
 function landing(g: Game, inp: BodyInput, t: Undead | null, bow: boolean): { x: number; y: number } {
-  const p = Watch.heroAloft(g)!.perch, reach = bow ? p.reach : Watch.DROP_REACH;
+  const p = Watch.heroAloft(g)!.perch;
+  return aimPoint(p, bow ? p.reach : Watch.DROP_REACH, inp, t);
+}
+
+function aimPoint(p: { x: number; y: number }, reach: number, inp: BodyInput, t: Undead | Animal | null) {
   let x = t ? t.x : inp.aimX, y = t ? t.y : inp.aimY;
-  if (t && t.moving) {
+  if (t && ('moving' in t ? t.moving : t.state !== 'idle')) {
     // 先を読む（§36）：マウスが動く敵の進む先にあれば、その分だけ前に落とす（後ろ・横へのずれは使わない）。
     const hx = Math.cos(t.heading), hy = Math.sin(t.heading);
     const lead = Math.min(AIM_SNAP, Math.max(0, (inp.aimX - t.x) * hx + (inp.aimY - t.y) * hy));
@@ -778,6 +806,61 @@ function landing(g: Game, inp: BodyInput, t: Undead | null, bow: boolean): { x: 
   }
   const d = dist(p.x, p.y, x, y);
   return d > reach ? { x: p.x + ((x - p.x) / d) * reach, y: p.y + ((y - p.y) / d) * reach } : { x, y };
+}
+
+// 手持ちの弓。鹿が逃げ出す距離より遠く、見張り台の射程より近い。
+export const BOW_REACH = 140;
+
+function groundAim(g: Game, inp: BodyInput, draw: number): NonNullable<Game['bowAim']> {
+  const k = g.body;
+  const choice: { target: Animal | Undead | null; best: number } = { target: null, best: AIM_SNAP };
+  function consider(t: Animal | Undead): void {
+    if (Math.abs(t.x - inp.aimX) >= choice.best || Math.abs(t.y - inp.aimY) >= choice.best) return;
+    const d = dist(t.x, t.y, inp.aimX, inp.aimY);
+    if (d >= choice.best || dist(k.x, k.y, t.x, t.y) > BOW_REACH) return;
+    if (g.night && lightAt(g, t.x, t.y) < 0.1) return;
+    if (wallBetween(g.world, k.x, k.y, t.x, t.y, true)) return;
+    choice.best = d;
+    choice.target = t;
+  }
+  for (const u of g.undead) if (shootable(u, true)) consider(u);
+  for (const a of g.animals) if (a.state !== 'down') consider(a);
+  const t = choice.target;
+  const at = aimPoint(k, BOW_REACH, inp, t);
+  return {
+    draw, tx: at.x, ty: at.y, ammo: 'bow', blocked: wallBetween(g.world, k.x, k.y, at.x, at.y, true),
+    aim: t && 'deadT' in t ? t.id : null, animal: t && 'state' in t ? t.id : null,
+  };
+}
+
+function updateBow(g: Game, dt: number, inp: BodyInput, o: Eq.Outfit): void {
+  const k = g.body;
+  if (inp.cancelDraw || inp.dodge || inp.block || inp.blockTap || inp.weapon || k.action !== 'none' || g.bowLoose) {
+    g.bowAim = null;
+    return;
+  }
+  if (!g.bowAim && !inp.attack) return;
+  const i = o.pack.findIndex(item => item.type === 'arrow');
+  if (i < 0 || k.stamina < STAMINA.min) {
+    if (inp.attack && i < 0) g.toasts.push('矢がない。自分の集落の倉庫か聖堂で作れる。');
+    g.bowAim = null;
+    return;
+  }
+  const aim = groundAim(g, inp, (g.bowAim?.draw ?? 0) + dt);
+  k.facing = Math.atan2(aim.ty - k.y, aim.tx - k.x);
+  g.bowAim = inp.draw ? aim : null;
+  if (inp.draw || aim.draw < BOW_DRAW) return;
+  if (aim.blocked) { g.toasts.push('射線が遮られている。'); return; }
+  o.pack.splice(i, 1);
+  k.stamina = Math.max(0, k.stamina - BODY.attackCost);
+  k.staminaDelay = STAMINA.delay;
+  g.bowLoose = 0.001;
+  const { tx, ty } = aim;
+  const fly = 0.08 + dist(k.x, k.y, tx, ty) / 420, n = g.fx.length;
+  g.addFx({ kind: 'arrow', x: k.x, y: k.y, z: 14, tx, ty, tz: aim.animal != null ? 5 : aim.aim != null ? 8 : 0, life: fly + 0.15, fly });
+  g.play('bow', k.x, k.y, 0.6);
+  g.heroShots.push({ x: tx, y: ty, uid: aim.aim, animal: aim.animal, ground: true, rid: g.heroRid, arrow: g.fx[n],
+    t: fly, dmg: BODY.damage * Hero.fightMul(g), stone: false, fx: k.x, fy: k.y });
 }
 
 /** 放つ（落とす）。 */
@@ -789,7 +872,7 @@ function loose(g: Game, inp: BodyInput, t: Undead | null, bow: boolean): void {
   k.staminaDelay = STAMINA.delay;
   e.loose = 0.001;
   // 台に備えた弓・石で射るので、手にしている武器の強さは掛けない（技と生まれの強さだけ）。
-  const dmg = BODY.damage * (Hero.attackMul(g) / Hero.weaponOf(g).mul) * (bow ? 1 : STONE_DMG);
+  const dmg = BODY.damage * Hero.fightMul(g) * (bow ? 1 : STONE_DMG);
   const fly = bow ? 0.12 + d / 420 : 0.45;
   const n = g.fx.length;
   if (bow) {
@@ -813,25 +896,45 @@ function updateShots(g: Game, dt: number): void {
   if (!done.length) return;
   g.heroShots = g.heroShots.filter((sh) => sh.t > 0);
   for (const sh of done) {
+    const hr = Hero.heroOf(g), mine = !!hr && hr.alive && hr.id === sh.rid && !g.body.dead;
+    const clear = (at: { x: number; y: number }) => !sh.ground || !wallBetween(g.world, sh.fx!, sh.fy!, at.x, at.y, true);
+    if (sh.ground && sh.animal != null) {
+      const an = g.animals.find(a => a.id === sh.animal);
+      if (an && an.state !== 'down' && dist(an.x, an.y, sh.x, sh.y) <= SHOT_HIT_R && clear(an)) {
+        hitAnimal(g, an, Residents.HUNT_DMG, { x: sh.fx!, y: sh.fy! }, mine);
+        continue;
+      }
+    }
     let foe: Undead | null = null;
     if (sh.uid != null) {
       const u = g.undead.find((o) => o.id === sh.uid);
-      if (u && shootable(u) && dist(u.x, u.y, sh.x, sh.y) <= SHOT_HIT_R) foe = u;
+      if (u && shootable(u, sh.ground) && clear(u) && dist(u.x, u.y, sh.x, sh.y) <= SHOT_HIT_R) foe = u;
     }
     if (!foe) {
       // 狙った敵でなくても（狙いを付けずに射た矢も）、着いた所に敵がいれば当たる。
       let bd = SHOT_HIT_R * 0.8;
-      for (const u of g.undead) if (shootable(u)) { const d = dist(u.x, u.y, sh.x, sh.y); if (d < bd) { bd = d; foe = u; } }
+      for (const u of g.undead) if (shootable(u, sh.ground)) { const d = dist(u.x, u.y, sh.x, sh.y); if (d < bd && clear(u)) { bd = d; foe = u; } }
     }
     if (foe) {
       // 主人公の手柄（倒した数・名のある屍の記録）と、戦いの技の伸び（剣で打った時と同じ）。
       // 飛んでいる間に射た者が倒れた・別の一生に移ったなら、手柄にしない。
-      const hr = Hero.heroOf(g), mine = !!hr && hr.alive && hr.id === sh.rid && !g.body.dead;
+      if (sh.ground) {
+        if (foe.kind === 'wraith') continue;
+        if (foe.kind === 'armor' || guardsFrom(foe, Math.atan2(sh.fy! - foe.y, sh.fx! - foe.x))) {
+          g.play('block', foe.x, foe.y);
+          g.addFx({ kind: 'spark', x: foe.x, y: foe.y, z: 12, life: 0.25 });
+          continue;
+        }
+      }
       if (import.meta.env?.DEV && g.onCapture) g.captureImpact = { type: sh.stone ? 'stoneHit' : 'arrowHit', actor: sh.rid ?? undefined };
       if (mine) strikeByHero(g, true, false);
       strikeFoe(g, foe, sh.dmg, Math.atan2(foe.y - (sh.fy ?? foe.y), foe.x - (sh.fx ?? foe.x)), sh.stone ? 'blunt' : 'pierce');
       if (mine) { strikeByHero(g, false); practice(g, hr!, 'fight', 1.2); }
     } else if (!sh.stone) {
+      if (sh.ground) {
+        const a = g.animals.find(a => a.state !== 'down' && Math.abs(a.x - sh.x) < SHOT_HIT_R && dist(a.x, a.y, sh.x, sh.y) < SHOT_HIT_R * 0.8 && clear(a));
+        if (a) { hitAnimal(g, a, Residents.HUNT_DMG, { x: sh.fx!, y: sh.fy! }, mine); continue; }
+      }
       // 外れた矢（狙った敵が動いた・闇へ当てずっぽうに射た）は、落ちた所の地面に刺さって残る。飛んできた矢は、刺さった矢に入れ替える。
       if (sh.arrow) sh.arrow.life = sh.arrow.t;
       g.addFx({ kind: 'arrow', x: sh.fx ?? sh.x, y: sh.fy ?? sh.y, z: 30, tx: sh.x, ty: sh.y, tz: 0, life: ARROW_STUCK, fly: 0.0001 });

@@ -553,6 +553,11 @@ input.onKey = (code) => {
     else if (ui.mode !== 'closing' && ui.mode !== 'intro') { ui.closeModal(); uiSound('ui_close'); }
     return true;
   }
+  if (code === 'KeyI' && !game.lifeOver) {
+    if (ui.mode === 'none') { ui.gearMenu(game); uiSound('ui_open'); }
+    else if (ui.panel.startsWith('equipment')) { ui.closeModal(); uiSound('ui_close'); }
+    return true;
+  }
   if (code === 'Tab') {
     if (ui.mode === 'none') { ui.self(game); uiSound('ui_open'); }
     else if (ui.mode === 'notebook' && ui.notebookPage === 'self') { ui.notebook(game); uiSound('ui_open'); }
@@ -568,7 +573,10 @@ input.onKey = (code) => {
 };
 ui.onPhoto = () => { photo.enter(photoCtx()); syncPhoto(); };
 ui.onSound = (kind) => audio.play(kind === 'move' ? 'ui_select' : 'ui_open', { volume: kind === 'move' ? 0.7 : 0.6 });
-ui.onClose = () => input.clear();
+ui.onClose = () => {
+  input.clear();
+  clock.held = playClock().held;
+};
 
 function startRest(): void {
   if (game.night) return;
@@ -608,6 +616,7 @@ function bodyInput(): BodyInput {
     block: input.rmb,
     dodge: input.wasPressed('Space'),
     swap: input.wasPressed('KeyR'),
+    weapon: input.wasPressed('KeyX'),
   };
 }
 

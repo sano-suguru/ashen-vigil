@@ -173,20 +173,31 @@ export function enclosing(g: Game, s: Settlement): boolean {
 
 /** 柵の輪が閉じているか（lv は輪の段。既定はいまの輪）。 */
 export function ringComplete(g: Game, s: Settlement, stone = false, lv = ringLv(s)): boolean {
+  const material = ringMaterial(g, s, lv);
+  return stone ? material === 'stone' : material !== 'open';
+}
+
+/** 大工は輪が閉じたかと、すべて石になったかを続けて調べる。建て替え中は同じ区画に柵と石壁があるので、まとめて数える。 */
+function ringMaterial(g: Game, s: Settlement, lv: number): 'open' | 'wood' | 'stone' {
   const n = ringSegs(s, lv);
-  const done = new Uint8Array(n);
-  let left = n;
-  for (const i of s.openSegs?.[lv] ?? []) if (!done[i]) { done[i] = 1; left--; }
-  if (left === 0) return true;
+  const done = new Uint8Array(n); // 0 は空き、1 は柵、2 は石壁か建てなくてよい区画
+  let left = n, stoneLeft = n;
+  const open = s.openSegs?.[lv];
+  if (open) for (const i of open) if (!done[i]) { done[i] = 2; left--; stoneLeft--; }
+  if (left === 0) return 'stone';
+  const walls = groupBuildings(g.bOf(s)).walls;
+  if (walls.length < left) return 'open';
   const at = wallIndex(s, lv);
-  for (const b of groupBuildings(g.bOf(s)).walls) {
+  for (const b of walls) {
     const i = at(b);
-    if (i == null || i >= n || done[i] || b.progress < 1) continue;
-    if (stone && !stoneLine(b.type)) continue;
-    done[i] = 1;
-    if (--left === 0) return true;
+    if (i == null || i >= n || done[i] === 2 || b.progress < 1) continue;
+    if (!done[i]) left--;
+    if (stoneLine(b.type)) {
+      done[i] = 2;
+      if (--stoneLeft === 0) return 'stone';
+    } else done[i] = 1;
   }
-  return left === 0;
+  return left === 0 ? 'wood' : 'open';
 }
 
 /**
@@ -1179,7 +1190,8 @@ export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]
       case 'graveplot': plots++; graves += b.graves?.length ?? 0; break;
     }
   }
-  const ring = ringComplete(g, s);
+  const material = ringMaterial(g, s, ringLv(s));
+  const ring = material !== 'open';
   const wants: Wish[] = [];
   const want = (t: Wish['t'], why: string) => wants.push({ t, why });
   // 岸が凍り始めたら、水の側に付け柵を立てる。全部が凍るまでに立て切らなければ、その冬は破れ目が残るので、建てたい物の先頭に（設計書 §55）。
@@ -1215,7 +1227,7 @@ export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]
   // 鉄掘りの野営地は鍛冶場を早く建てる。石切りの里は石壁を急ぐ。
   if (s.kind === 'ironcamp' && alive >= 4 && !smithy) want('smithy', '鉄を打つ鍛冶場がない');
   // 石壁が建てかけなら石の輪は未完成でも、その区画はもう建て替えの候補にならない。
-  const stone = ring && ringComplete(g, s, true);
+  const stone = material === 'stone';
   const replace = ring && !stone && (store || s.kind === 'stonefort') && nextRingIndex(g, s, true, 'first') != null;
   if (s.kind === 'stonefort' && replace) want('stonewall', '柵を石で築き直す');
   // 見張り台と篝火の数は、柵の輪の広さに合わせる（小さな輪に並べると住まいの場所がなくなる）。

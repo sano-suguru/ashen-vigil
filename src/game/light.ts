@@ -147,8 +147,8 @@ function wallLines(g: Game): number[] {
   if (L.wallFrame === L.frame) return L.walls;
   L.wallFrame = L.frame;
   const out: number[] = (L.walls = []);
-  for (const b of g.buildings) {
-    if (b.type !== 'wallstub' || b.broken) continue;
+  for (const b of g.lightWalls()) {
+    if (b.broken) continue;
     const hx = (Math.cos(b.rot) * b.w) / 2, hy = (Math.sin(b.rot) * b.w) / 2;
     out.push(b.x - hx, b.y - hy, b.x + hx, b.y + hy);
   }
@@ -203,7 +203,7 @@ export function lightSources(g: Game, rule = false, shot?: { x0: number; y0: num
   // 梯子と上では弓か石を持ち、松明は持たない（描画と同じ。石段を歩いて上がる間は松明を持ったまま）。
   const torch = heroTorchLit(g);
   // 道具を振る作業の間は、松明を地面に立てる（body.ts の plantedTorch）。灯りはそこから、少し低く出る。
-  const pt = kp ? null : plantedTorch(k);
+  const pt = kp || !torch ? null : plantedTorch(k);
   if (!k.dead) out.push({ x: kp?.x ?? pt?.x ?? k.x, y: kp?.y ?? pt?.y ?? k.y, z: kp ? kp.z + 14 : pt ? PLANTED_Z : 14, r: torch || k.offhand !== 'torch' ? lightRadius(k) : lightRadius({ ...k, offhand: 'shield' }), flicker: torch ? 1 : 0.2, warm: torch ? 1 : 0.3, power: torch ? 1.2 : 0.3, fire: torch, person: true, hero: true });
   // 主人公の近く（画面と、その少し外）だけ。これまでの早送りでは景色の真ん中の近く。
   const cx = scenery ? scenery.x : k.x, cy = scenery ? scenery.y : k.y;
@@ -218,8 +218,8 @@ export function lightSources(g: Game, rule = false, shot?: { x0: number; y0: num
     for (const u of g.undead) if (u.form === 'rider' && u.deadT <= 0 && u.burnT <= 0 && near(u.x, u.y)) out.push({ x: u.x, y: u.y, z: 70, r: 115, flicker: 1, warm: 1, power: 0, color: [1, 0.5, 0.22], fire: true, person: true });
     for (const f of g.flames) { if (f.lit && near(f.x, f.y)) out.push({ x: f.x, y: f.y, z: 4, r: 60 * Math.min(1, (f.life - f.t) * 0.5), flicker: 1, warm: 1, power: 0, fire: true, person: true }); }
   }
-  for (const b of g.buildings) {
-    if (!isStanding(b) || !near(b.x, b.y)) continue;
+  for (const b of g.lightCandidates()) {
+    if (!near(b.x, b.y) || !isStanding(b)) continue;
     if (b.type === 'brazier') { if (dark && !b.unlit) out.push({ x: b.x, y: b.y, z: BRAZIER_FIRE_Z[b.variant === 1 ? 1 : 0] + 1, r: 115, flicker: 1, warm: 1, power: 1, fire: true }); }
     else if (b.type === 'watchtower') { if (dark && !b.unlit) { const f = towerFire(b); out.push({ x: f.x, y: f.y, z: TOWER_FIRE_Z, r: 140, flicker: 0.8, warm: 1, power: 0.8, fire: true }); } }
     else if (b.type === 'smithy') {
@@ -324,7 +324,8 @@ export function lightSources(g: Game, rule = false, shot?: { x0: number; y0: num
     const rm = g.siteState[s.id]?.remains, fire = pyreFire(rm);
     if (fire > 0 && near(rm!.x, rm!.y)) out.push({ x: rm!.x, y: rm!.y, z: 10, r: 120 * (0.4 + 0.6 * fire), flicker: 1, warm: 1, power: 0.9 * fire, fire: true, pyre: true });
     // 燃え尽きた後の燻る燠は、赤く低い灯り（死霊を弱らせるほどの火ではない）。
-    for (const a of g.siteState[s.id]?.scorch ?? []) {
+    const scorch = g.siteState[s.id]?.scorch;
+    if (scorch) for (const a of scorch) {
       const k = smolder(g, a);
       if (k > 0 && near(a.x, a.y)) out.push({ x: a.x, y: a.y, z: 4, r: 30 + 30 * k, flicker: 0.7, warm: 1, power: 0, color: [0.9 * k, 0.32 * k, 0.1 * k], fire: true });
     }

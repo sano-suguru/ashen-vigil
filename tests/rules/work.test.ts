@@ -83,7 +83,7 @@ describe('主人公の仕事（§26 E）', () => {
       && !g.world.sites.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < o.r + 40) && Residents.canStand(g, p.x, p.y + 10));
     const tree = g.world.props[i];
     g.body.x = tree.x; g.body.y = tree.y + 10;
-    g.body.carrying = { iron: Ex.carryMax(g) - 1 };
+    g.body.carrying = { iron: Ex.carryMax(g) / 2 - 1 };
     const before = tree.amount;
     expect(Work.startGather(g, i)).toBeNull();
     finish(g);
@@ -113,7 +113,7 @@ describe('主人公の仕事（§26 E）', () => {
     finish(g);
     expect(g.body.carrying.wood).toBeGreaterThan(0);
     g.body.corpse = null;
-    g.body.carrying = { iron: Ex.carryMax(g) };
+    g.body.carrying = { iron: Ex.carryMax(g) / 2 };
     expect(promptText({ kind: 'herb', i: 0, x: 0, y: 0 }, g).text).toBe('F：薬草を摘む（これ以上は持てない）');
     expect(promptText({ kind: 'pile', i: 0, x: 0, y: 0 }, g).text).toMatch(/を漁る（これ以上は持てない）$/);
     // 倒れて落とした薬草も、名前で出る。
@@ -290,10 +290,12 @@ describe('主人公の仕事（§26 E）', () => {
     const a = g.animals[0];
     a.state = 'down';
     // 柵の内でも納まらない食料で袋を埋める（鉄は柵の内で蓄えに納まってしまう）。
-    g.body.carrying = { food: Ex.carryMax(g) - 1 };
+    const room = Ex.roomFor(g, 'food'); // 狩り弓と矢も運んでいる。
+    g.body.carrying = { food: room - 1 };
     expect(Work.startButcher(g, a.id)).toBeNull();
     finish(g);
-    expect(g.body.carrying.food).toBe(Ex.carryMax(g));
+    expect(g.body.carrying.food).toBe(room);
+    expect(Ex.load(g)).toBe(Ex.carryMax(g));
     expect(g.drops.length).toBe(0);
   });
 
@@ -438,11 +440,11 @@ describe('主人公の仕事（§26 E）', () => {
     const g = adult();
     const r = Hero.heroOf(g)!;
     r.skills = { ...r.skills, carry: 0 }; // 生まれた時の技の振れ（世界の乱数）によらず、育つ前から見る
-    expect(Ex.carryMax(g)).toBe(10);
+    expect(Ex.carryMax(g)).toBe(20);
     r.skills = { ...r.skills, carry: 31 };
-    expect(Ex.carryMax(g)).toBe(12);
+    expect(Ex.carryMax(g)).toBe(24);
     r.skills.carry = 61;
-    expect(Ex.carryMax(g)).toBe(15);
+    expect(Ex.carryMax(g)).toBe(30);
   });
 
   test('戦えば「戦う」が育ち、攻撃が強くなる', () => {

@@ -81,6 +81,19 @@ describe('落ちた町の跡', () => {
     expect(g.navDirty).toBe(true);
   });
 
+  test('焼けた家から木材を拾うときは重さで上限を守る', () => {
+    const g = newGame(), s = g.settlements[0];
+    const house = remnantsOf(g, s).find(o => o.type === 'burnthouse')!;
+    standAt(g, house);
+    house.left = { wood: 3 };
+    g.body.carrying = { food: Ex.carryMax(g) - 3 };
+    expect(Ex.startClear(g, house)).toBeNull();
+    workOff(g);
+    expect(g.body.carrying.wood).toBe(1);
+    expect(house.left.wood).toBe(2);
+    expect(Ex.startClear(g, house)).toContain('持てない');
+  });
+
   test('手がふさがっていると木と石の出る跡は片付けられないが、何も出ない死んだ家畜は片付けられる', () => {
     const g = newGame(), s0 = g.settlements[0];
     const house = remnantsOf(g, s0).find((o) => o.type === 'burnthouse')!;

@@ -655,6 +655,20 @@ describe('主人公が NPC の騎士の挑戦に加わる（§26 J）', () => {
     expect(g.deeds.find((d) => d.kind === 'altar' && d.site === st.id)?.withHero).toBe(true);
   });
 
+  test('主人公のそばの廃村が浄化済みでも、別の廃村に挑む騎士の前には番人が現れる', () => {
+    const g = newGame();
+    const { n } = village(g);
+    const [first, next] = g.world.sites.filter((o) => o.kind === 'ruin' && Miasma.sourceUp(g, o) && !Ex.hasLord(g, o));
+    first.purified = true;
+    teleport(g, first.x, first.y);
+    n.duel = next.id;
+    n.x = next.x; n.y = next.y;
+    expect(Ex.siteGuards(g, next)).toHaveLength(0);
+    Ex.update(g);
+    expect(Ex.siteGuards(g, first)).toHaveLength(0);
+    expect(Ex.siteGuards(g, next).length).toBeGreaterThan(0);
+  });
+
   test('主のいない場所で、手の届かない所に番人が残れば、騎士はそちらへ向かう', () => {
     const g = newGame();
     noRaids(g);

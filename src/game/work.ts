@@ -1,3 +1,4 @@
+import * as Eq from './equipment';
 // 主人公が、住民の仕事を自分でする（設計書 §26 E）。行いそのものが技を育てる。
 //   耕す（畑の世話・刈り入れ）・集める（木を伐る・石を割る）・狩る（獲物を捌く）・建てる（建てる・直す）・
 //   鍛える（自分で武具を打つ）・治す（手当て）・弔う（自分で弔う・清める）・墓守の見守り・鐘つきの鐘。
@@ -10,7 +11,7 @@ import { seasonOf } from './time';
 import { BUILD_DEFS, isStanding, isHall, nameOf } from './buildings';
 import { workMul } from './character';
 import { practice, skill, yieldMul } from './skills';
-import { GEAR, forgeIron, smithyTier, load, carryMax, carryText, RES_NAMES, trimGifts, knightForgeIron, postponeKnightForge, smithy } from './expedition';
+import { GEAR, forgeIron, smithyTier, roomFor, carryText, RES_NAMES, trimGifts, knightForgeIron, postponeKnightForge, smithy } from './expedition';
 import { chapelOf, chapelStanding, hallOf, settlementAt, ringBell } from './settlement';
 import * as Hero from './hero';
 import * as Funeral from './funeral';
@@ -95,7 +96,7 @@ function finishFarm(g: Game, b: Building | undefined, harvest: boolean): void {
 export function startGather(g: Game, i: number): string | null {
   const p = g.world.props[i];
   if (!p || p.amount <= 0) return 'もう何も取れない。';
-  if (load(g) >= carryMax(g)) return `これ以上は持てない。（${carryText(g)}）`;
+  if (!roomFor(g, p.kind === 'rock' ? 'stone' : 'wood')) return `これ以上は持てない。（${carryText(g)}）`;
   // 幹（岩）の方を向いて振る。
   g.body.facing = Math.atan2(p.y - g.body.y, p.x - g.body.x);
   start(g, p.kind === 'rock' ? 'mine' : 'chop', i);
@@ -110,7 +111,7 @@ function finishGather(g: Game, i: number, rock: boolean): void {
   const base = rock ? 3 : 5;
   const m = (s ? workMul(g, s, rock ? 'stone' : 'wood') : 1) * yieldMul(r, 'gather') * (skill(r, 'gather') >= 30 ? 1.5 : 1);
   // 持ちきれない分は置いていく（木は一振り分減る）。満ちていれば伐り始められない（startGather）。
-  const amt = Math.min(carryMax(g) - load(g), Math.max(1, Math.round(base * m)));
+  const amt = Math.min(roomFor(g, rock ? 'stone' : 'wood'), Math.max(1, Math.round(base * m)));
   if (amt <= 0) return;
   p.amount--;
   if (p.amount <= 0) {
@@ -132,7 +133,7 @@ function finishGather(g: Game, i: number, rock: boolean): void {
 export function startButcher(g: Game, id: number): string | null {
   const a = g.animals.find((o) => o.id === id);
   if (!a || a.state !== 'down') return '獲物はもうない。';
-  if (load(g) >= carryMax(g)) return `これ以上は持てない。（${carryText(g)}）`;
+  if (!roomFor(g, 'food')) return `これ以上は持てない。（${carryText(g)}）`;
   face(g, a.x, a.y);
   start(g, 'butcher', id);
   return null;
@@ -145,7 +146,7 @@ function finishButcher(g: Game, id: number): void {
   const s = settlementOf(g);
   const base = a.kind === 'boar' ? 10 : a.kind === 'deer' ? 8 : 3;
   const m = (s ? workMul(g, s, 'hunt') : 1) * yieldMul(r, 'hunt') * (skill(r, 'hunt') >= 30 ? 1.4 : 1);
-  const amt = Math.min(carryMax(g) - load(g), Math.max(1, Math.round(base * m))); // 持ちきれない分は置いていく
+  const amt = Math.min(roomFor(g, 'food'), Math.max(1, Math.round(base * m))); // 持ちきれない分は置いていく
   if (amt <= 0) return;
   g.animals = g.animals.filter((o) => o !== a);
   g.body.carrying.food = (g.body.carrying.food ?? 0) + amt;
@@ -156,7 +157,7 @@ function finishButcher(g: Game, id: number): void {
   first(g, r, 'hunt', `初めて、自分の手で獲物を仕留めた。（${a.kind === 'boar' ? '猪' : a.kind === 'deer' ? '鹿' : '兎'}）`);
 }
 
-/** 獲物を斬った（knight.ts から）：「狩る」が少し育つ。 */
+/** 獲物に攻撃を当てた（body.ts から）：「狩る」が少し育つ。 */
 export function onHuntHit(g: Game): void {
   const r = hero(g);
   if (r) practice(g, r, 'hunt', 4);
@@ -252,8 +253,7 @@ function finishForge(g: Game, s: Settlement | undefined, slot: GearSlot | undefi
   // 蔵の鉄で足りなければ、打ち上がる時に騎士の物を後回しにして（その鉄は蔵に戻る）払う。
   if (s.stock.iron < selfIron(g, s, slot, level)) postponeKnightForge(g, s);
   s.stock.iron -= selfIron(g, s, slot, level);
-  g.body.gear[slot] = Math.max(g.body.gear[slot], level);
-  g.body.equip[slot] = null;
+  if (!Eq.receive(g, { type: slot, tier: level, maker: r.name })) g.toasts.push('荷に入らず、足元に置いた。');
   practice(g, r, 'smith', 300);
   Hero.mark(g, 'forged');
   g.note(r, `自分の手で${GEAR[slot][level].name}を打った。`);
@@ -465,9 +465,11 @@ function finishSwear(g: Game, s: Settlement | undefined): void {
   if (old) {
     // 誓いを立て直す：前の聖堂の剣と鎧は返し、新しい聖堂の物を授かる。住む集落も移る。
     Oath.returnGear(k.gear, r.oathGear);
+    Eq.returnLoan(r, k);
     old.knightGoneDay = g.clock.day;
   }
   r.oathGear = Oath.grantGear(k.gear);
+  Eq.takeLoan(g, r);
   r.job = 'knight';
   r.look = { ...r.look, job: 'knight' };
   if (r.sid !== s.id) {

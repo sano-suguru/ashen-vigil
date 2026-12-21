@@ -230,16 +230,16 @@ export const CLEAR_TAKE = 5;
  */
 export function clearStep(g: Game, b: Building, room: number): { res: Resource; amt: number } | null {
   const left = b.left ?? {};
-  const res: Resource | null = (left.wood ?? 0) > 0 ? 'wood' : (left.stone ?? 0) > 0 ? 'stone' : null;
+  const res = clearYields(b);
   const amt = res ? Math.min(room, left[res]!) : 0;
   if (res && amt > 0) left[res]! -= amt;
   if (!((left.wood ?? 0) > 0 || (left.stone ?? 0) > 0)) g.removeBuilding(b);
   return res && amt > 0 ? { res, amt } : null;
 }
 
-/** 片付けて何か出る物が残っているか（何も出ない跡は、手ぶらでも片付けられる）。 */
-export function clearYields(b: Building): boolean {
-  return (b.left?.wood ?? 0) > 0 || (b.left?.stone ?? 0) > 0;
+/** 片付けて次に出る物（何も出ない跡は、手ぶらでも片付けられる）。 */
+export function clearYields(b: Building): Resource | null {
+  return (b.left?.wood ?? 0) > 0 ? 'wood' : (b.left?.stone ?? 0) > 0 ? 'stone' : null;
 }
 
 /** 跡を一度に取り払い、残りの木と石を集落の蓄えに入れる（数字で進める片付けの仕上げと、新しい柵の線にかかった時）。 */

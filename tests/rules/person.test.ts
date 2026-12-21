@@ -12,6 +12,8 @@ import { Part, type Model } from '../../src/art/stack/kit';
 const look = { sex: 'f', age: 'adult', job: 'watchman', hair: 2, skin: 1, cloth: 3 } as const;
 const kid = { sex: 'm', age: 'child', job: 'none', hair: 1, skin: 2, cloth: 0 } as const;
 const BODIES: [string, Body][] = [
+  ['騎士（大剣）', { kind: 'knight', off: 'both', gear: { sword: 0, armor: 1 } }],
+  ['大剣を持つ人', { kind: 'armed', look, off: 'both', weapon: 'sword', armor: 1, sick: false, mark: {} }],
   ['騎士（盾）', { kind: 'knight', off: 'shield', gear: { sword: 1, armor: 0 } }],
   ['騎士（松明）', { kind: 'knight', off: 'torch', gear: { sword: 2, armor: 2 } }],
   ['武器を持つ人', { kind: 'armed', look, off: 'shield', weapon: 'spear', armor: 1, sick: false, mark: { hurt: true } }],
@@ -21,6 +23,14 @@ const BODIES: [string, Body][] = [
 ];
 
 describe('人の姿', () => {
+  test('大剣を構えて振る間は盾や松明を描かない', () => {
+    for (const pose of ['idle', 'walk', 'attack', 'attack2', 'attack3'] as const) {
+      for (const model of [knight('both', pose, 1), hero(look, 'both', pose, 1, 1, 'sword')]) {
+        expect(model.part.includes(Part.ItemR)).toBe(true);
+        expect(model.part.includes(Part.ItemL)).toBe(false);
+      }
+    }
+  });
   test.each(BODIES)('%s は、すべての姿をどのフレームでも描ける', (_name, b) => {
     for (const pose of PERSON_POSES) for (let frame = 0; frame < 4; frame++) {
       const sp = personFigure(b, pose, { frame, step: frame * 3, hold: pose === 'work' ? 'axe' : undefined });

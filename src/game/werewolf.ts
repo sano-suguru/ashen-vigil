@@ -1,3 +1,4 @@
+import * as Eq from './equipment';
 // 人狼（設計書 §28 の十三体目）。昼は住民として暮らし、夜に獣になって集落の中から出てくる。
 //   - 呪い：獣の姿の人狼に傷を負わされると 3 割で呪われる。呪われた流れ者が門に来ることもある。手帳には出ない。
 //   - 変わる夜：呪われた日を 1 日目として、3 日目の夜から一晩おき。夕暮れから少しして、その場で獣になる（家の中なら戸を内から破る）。
@@ -436,7 +437,7 @@ function leaveOath(g: Game, r: Resident, s: Settlement): void {
     if (f && f.npc === n.id) { s.stock.iron += forgeIron(s, f.slot, f.level); s.forge = null; }
     g.npcs = g.npcs.filter((o) => o !== n);
   }
-  if (r.kit) returnGear(r.kit.gear, r.oathGear); // 聖堂の剣と鎧は返す
+  if (r.kit) { returnGear(r.kit.gear, r.oathGear); Eq.returnLoan(r, r.kit); } // 聖堂の剣と鎧は返す
   r.oathGear = undefined;
   r.job = 'none';
   r.look = { ...r.look, job: 'none' };

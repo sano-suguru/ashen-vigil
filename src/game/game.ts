@@ -18,7 +18,7 @@ import type { Building, BuildingType, Resident, Undead, Animal, Body, LogEntry, 
 import { kanjiNum, type LoreRecord } from '../world/history';
 import type { UndeadKind } from '../art/kinds';
 import type { Weapon } from './height';
-import { BUILD_DEFS, lotOf, isRemnant, isStore, placeDoor } from './buildings';
+import { BUILD_DEFS, lotOf, isLine as isLine_, isRemnant, isStore, placeDoor } from './buildings';
 import type { SfxName } from '../audio/audio';
 import type { Wards } from './holywards';
 import * as Holy from './holy';
@@ -130,7 +130,7 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** セーブデータのバージョン（§29：セーブデータの形式を変えたら一つ上げる。バージョンが違うセーブデータは読まずに捨てる）。 */
-export const SAVE_VERSION = 109;
+export const SAVE_VERSION = 110;
 /** 取り払われた建物のコピーを残す年数（主人公の一生より長く）と、数の上限（セーブデータを膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -413,8 +413,11 @@ export class Game {
   startleT = 0;
   startleGap = 0;
   startleA = 0;
+  /** 手持ちの弓の狙いと放った直後の動作。引いたまま保存しても勝手に放たない。 */
+  bowAim: { draw: number; tx: number; ty: number; aim: number | null; animal: number | null; blocked: boolean; ammo: 'bow' } | null = null;
+  bowLoose = 0;
   /** 主人公が放ち、まだ着いていない矢と石（着いた時に、狙った敵がそこにいれば当たる。§36。保存しない）。 */
-  heroShots: { x: number; y: number; uid: number | null; rid: number | null; arrow?: Fx; t: number; dmg: number; stone: boolean; fx?: number; fy?: number }[] = [];
+  heroShots: { x: number; y: number; uid: number | null; ground?: boolean; animal?: number | null; rid: number | null; arrow?: Fx; t: number; dmg: number; stone: boolean; fx?: number; fy?: number }[] = [];
   /**
    * 住民の放った矢・石で、まだ着いていない物（保存しない。residents.ts の landShots）。当たり外れは放つ時に決め、
    * 傷・倒れる・逃げるは着いた時に出す（敵が飛ぶ間に届かない所へ移っていれば、当たる矢・石も効かない）。
@@ -620,6 +623,8 @@ export class Game {
   private travelers: Resident[] = [];
   private rBySid = new Map<number, Resident[]>();
   private farmBuildings: Building[] = [];
+  private lightBuildings: Building[] = [];
+  private wallStubs: Building[] = [];
   private bDirty = true;
   private rDirty = true;
 
@@ -696,13 +701,18 @@ export class Game {
     return this.rOf(this.home);
   }
 
-  // 建物の追加・削除・読み込み・昔の景色への差し替えで、集落別の一覧と畑を一緒に更新する。
+  // 建物の追加・削除・読み込み・昔の景色への差し替えで、集落別の一覧・畑・灯りの候補を一緒に更新する。
   private indexBuildings(): void {
     if (this.bDirty) {
       this.bBySid.clear();
       this.farmBuildings = [];
+      this.lightBuildings = [];
+      this.wallStubs = [];
+      const isLine = isLine_;
       for (const b of this.buildings) {
         if (b.type === 'farm') this.farmBuildings.push(b);
+        else if (b.type === 'wallstub') this.wallStubs.push(b);
+        else if (!isLine(b.type)) this.lightBuildings.push(b);
         let l = this.bBySid.get(b.sid);
         if (!l) this.bBySid.set(b.sid, (l = []));
         l.push(b);
@@ -715,6 +725,18 @@ export class Game {
   farms(): readonly Building[] {
     this.indexBuildings();
     return this.farmBuildings;
+  }
+
+  /** 灯りを探す建物。畑、柵・門・石壁・垣、町の壁の残りを除き、元の順で返す。 */
+  lightCandidates(): readonly Building[] {
+    this.indexBuildings();
+    return this.lightBuildings;
+  }
+
+  /** 灯りを遮る町の壁の残り。破損は灯りの更新時に調べる。 */
+  lightWalls(): readonly Building[] {
+    this.indexBuildings();
+    return this.wallStubs;
   }
 
   /** 集落の建物。 */

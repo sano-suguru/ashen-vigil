@@ -1,3 +1,4 @@
+import * as Eq from './equipment';
 // 弔いと記憶（設計書 §19）。
 //   - 死んだ住民は、死んだ場所に亡骸として残る。弔わなければ、死んだ後の最初の夜明けを越えた次の夕暮れに起き上がる。
 //   - 司祭（いなければ大人が火葬だけ）が埋葬（墓地の区画）か火葬（木材 10）で弔う。感染で死んだ人は必ず火葬。
@@ -156,6 +157,7 @@ export function ensureGraveplot(g: Game, s: Settlement): void {
 
 /** 弔いを終える。できなければ false。 */
 export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | null): boolean {
+  if (!g.corpses.includes(c)) return false;
   const priest = !!by && by.job === 'priest' || (!by && g.rOf(s).some((r) => r.job === 'priest' && r.age >= 15));
   const kind = riteKind(g, s, c, priest);
   if (!kind) return false;
@@ -163,6 +165,7 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
   const r = g.resident(c.rid);
   if (kind === 'burial') {
     const gp = freePlot(g, s)!;
+    if (r) Eq.release(g, r, { x: gp.x, y: gp.y + gp.d / 2 + 6 });
     (gp.graves ??= []).push(c.knight ? -1 : c.bones && c.rid < 0 ? -2 : c.rid);
     // 土を盛る：土くれが跳ね、土埃が上がる。墓標は墓地の描画に立つ（設計書 §41）。
     for (let i = 0; i < 3; i++) g.addFx({ kind: 'chips', x: gp.x + (i - 1) * 6, y: gp.y + 2, z: 1, life: 0.6, color: 'soil', angle: i * 2.1 });
@@ -177,6 +180,7 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
     }
     if (st) (st.names ??= []).push(c.knight ? -1 : c.bones && c.rid < 0 ? -2 : c.rid);
     const p = riteSpot(g, s, 'cremation');
+    if (r) Eq.release(g, r, p);
     scorch(g, p.x, p.y, 12);
     g.addFx({ kind: 'burn', x: p.x, y: p.y, z: 6, life: 1.6 });
     g.play('torch_swap', p.x, p.y, 0.6);
@@ -339,7 +343,10 @@ const RISEN_POWER = 2;
 /** 骨を残す（調べると名前が分かる）。 */
 export function addRemains(g: Game, rid: number, x: number, y: number): void {
   g.remains.push({ id: g.id(), rid, x, y, site: Miasma.siteOfPoint(g, x, y)?.id });
-  if (g.remains.length > 160) g.remains.shift();
+  if (g.remains.length > 160) {
+    const i = g.remains.findIndex(b => !g.resident(b.rid)?.outfit);
+    if (i >= 0) g.remains.splice(i, 1);
+  }
 }
 
 // ---- 感染 ----

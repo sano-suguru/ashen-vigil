@@ -126,8 +126,8 @@ export function crate(v: number): VoxelModel {
   return m;
 }
 
-/** 落とし物の中身の並び（drop の変わり種の番号。Stock の物と同じ名）。 */
-export const DROP_KINDS = ['iron', 'food', 'wood', 'stone', 'herb'] as const;
+/** 落とし物の中身の並び（末尾は資源の入っていない荷）。 */
+export const DROP_KINDS = ['iron', 'food', 'wood', 'stone', 'herb', 'equipment'] as const;
 
 /**
  * 落とし物：口を縄で縛って立てた麻袋と、手前にこぼれた中身ひとつ（鉄の棒・包み・薪・石・薬草）。
@@ -152,7 +152,11 @@ export function dropSack(v: number): VoxelModel {
   m.put(5, 5.8, 10, shade(cloth(5, 6, 10), 1.12));
   // 手前（南）にこぼれた中身。地面に紛れないよう、袋より明るいか色の違う物にする。
   const kind = DROP_KINDS[v] ?? 'iron';
-  if (kind === 'iron') {
+  if (kind === 'equipment') {
+    // 遺品や下ろした袋や背負い箱。口に幅のある金色の帯を結ぶ。
+    m.cyl(5, 5, 7, 7, 1.8, () => 0xb18a45);
+    m.beam([5, 7, 7], [6, 9, 2], 0.6, () => 0xd2aa62);
+  } else if (kind === 'iron') {
     m.beam([7, 10, 0], [12, 8, 0], 0.8, (x, y, z) => (hh(x, y, z, s) < 0.5 ? jit(pick(BRIGHT_RUST, x, y, s), x, y, z, 0.08) : jit(0x74747c, x, y, z, 0.1, s))); // 錆びた鉄の棒
     m.put(12, 8, 1, 0x9a9aa2);
   } else if (kind === 'food') {

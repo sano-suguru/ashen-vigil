@@ -145,17 +145,17 @@ export function knightFigure(off: Off, step: number, pose: KnPose, frame: number
   const sag = hurt && (pose === 'idle' || pose === 'walk'); // 深手は立つ・歩く時に体を沈め、剣と盾を下げる（§40）
   const name = `kn:${off}:${pose}:${f}:${g}${sag ? ':w' : ''}`;
   return figure(`${name}:${phase}`, step, (a) => layers(name, knight(off, pose, f, 1, gear, sag), a, {
-    tint: hurtPose(pose) ? HURT : undefined, trail: knTrail(pose, f, gear), arc: arcOf(pose), flame: knFlame(off, pose, f), phase,
+    tint: hurtPose(pose) ? HURT : undefined, trail: knTrail(pose, f, gear, off), arc: arcOf(pose), flame: knFlame(off, pose, f), phase,
   }));
 }
 
 /**
  * 三段目の薙ぎの残像（§44）：打つフレームの軌跡だけのスプライト。振り終えた後の姿に重ね、薄れさせて描く（描く側が不透明度を決める）。
  */
-export function knightHeavyTrail(step: number, gear: KnGear): Sprite | null {
-  const tr = knTrail('attack3', 1, gear);
+export function knightHeavyTrail(step: number, gear: KnGear, off: Off): Sprite | null {
+  const tr = knTrail('attack3', 1, gear, off);
   if (!tr) return null;
-  const name = `kntr:${gearKey(gear)}`;
+  const name = `kntr:${off}:${gearKey(gear)}`;
   return figure(name, step, (a) => [{ b: bakeTrail(name, tr, a, 1, HEAVY_ARC), dx: 0, dy: 0 }]);
 }
 

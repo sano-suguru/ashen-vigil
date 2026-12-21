@@ -1,5 +1,6 @@
+import * as Eq from './equipment';
 // 第2段階：遠征・鉄・鍛冶場・浄化。設計書 §5・§6・§7。第3段階で、運ぶ・届ける・儀式を足した（§14）。
-//   - 主人公は廃村の瓦礫を漁って鉄を運び（鉄・食料・薬草を合わせて最大 CARRY_MAX）、自分の集落の柵の内側に入ると蓄えに納める。
+//   - 主人公は廃村の瓦礫を漁って鉄を運び（装備以外の荷の重さは §61）、自分の集落の柵の内側に入ると蓄えに納める。
 //   - ほかの集落には、聖堂か倉庫で手渡しで納める。
 //   - 倒れると運んでいた物をその場に落とす。拾いに戻れる。
 //   - 浄化していない場所には、昼も番人（アンデッド数体）がいる。祭壇（穢れの元）に近づくと主が現れる。
@@ -43,13 +44,14 @@ const npcAfoot = npcAfoot_;
 const dist = dist_;
 let sourceUp_: typeof Miasma.sourceUp | undefined;
 
-/** 運べる量の基本（鉄・食料・薬草・木材・石を合わせて）。 */
+/** 布袋に鉄だけを詰めた時の基本量。 */
 export const CARRY_MAX = 10;
 
-/** 主人公が運べる量（「運ぶ」の技で増える。30 で 12、60 で 15。§26 E）。 */
+/** 主人公が運べる重さ（§61）。 */
 export function carryMax(g: Game): number {
-  const v = skill(heroOfGame(g), 'carry');
-  return v >= 60 ? 15 : v >= 30 ? 12 : CARRY_MAX;
+  const r = heroOfGame(g);
+  const v = skill(r, 'carry');
+  return Eq.capacity(r) + (v >= 60 ? 10 : v >= 30 ? 4 : 0);
 }
 /** 聖堂を移す儀式にかかる秒。 */
 
@@ -121,27 +123,33 @@ export function relicName(g: Game, id: RelicId): string {
 
 /** 武具の名前（いま使っている物）。 */
 export function gearName(g: Game, slot: GearSlot): string {
-  const r = g.body.equip?.[slot];
-  if (r) return relicName(g, r);
-  // 誓いで授かった聖堂の剣と鎧（§29）。
-  const hr = heroOfGame(g);
-  if (hr?.job === 'knight' && (slot === 'sword' || slot === 'armor') && hr.oathGear?.[slot] != null && g.body.gear[slot] === 1) return slot === 'sword' ? '聖堂の剣' : '聖堂の鎧';
-  return GEAR[slot][g.body.gear[slot]].name;
+  const r = heroOfGame(g);
+  if (!r) return '';
+  const item = Eq.outfit(g, r).worn[slot];
+  return item ? Eq.nameOf(g, item) : 'なし';
 }
 
 /** 特別な武具を手に入れる（すぐに持ち替える）。 */
 export function grantRelic(g: Game, id: RelicId): void {
-  const k = g.body;
-  if (!k.relics.includes(id)) k.relics.push(id);
-  k.equip[RELICS[id].slot] = id;
+  if (g.body.dead) {
+    Eq.ground(g, g.body.x, g.body.y, [{ type: id, quality: '傑作' }]);
+    return;
+  }
+  if (g.body.relics.includes(id)) return;
   const name = relicName(g, id);
+  if (!Eq.receive(g, { type: id, quality: '傑作' })) {
+    g.toasts.push(name + 'は荷に入らず、足元に置いた。');
+    return;
+  }
   g.addLog(`${name}を手に入れ、身に着けた。（${RELICS[id].desc}）`, 'good', true);
-  g.toasts.push(`${name}を手に入れた。持ち替えは一時停止のメニューから。`);
+  g.toasts.push(`${name}を手に入れた。I で装備を持ち替える。`);
 }
 
 /** 持ち替える（null で鍛冶場の武具に戻す）。 */
 export function equipRelic(g: Game, slot: GearSlot, id: RelicId | null): void {
-  g.body.equip[slot] = id;
+  const o = Eq.own(g);
+  const item = o.pack.find(i => id ? i.type === id : !(i.type in RELICS) && Eq.definition(i).slot === slot);
+  if (item) Eq.switchItem(g, item, 'wear');
 }
 
 /** 鍛冶場の増築（to 段目へ）の費用。 */
@@ -295,8 +303,15 @@ export function forgeWork(g: Game, s: Settlement, dt: number): boolean {
     if (n) { n.gear[f.slot] = Math.max(n.gear[f.slot], f.level); g.report(s, `${s.name}の鍛冶屋が、騎士${n.name}の${def.name}を打ち上げた。`, 'good', true); }
     return true;
   }
-  g.body.gear[f.slot] = Math.max(g.body.gear[f.slot], f.level);
-  g.body.equip[f.slot] = null;
+  const made = { type: f.slot, tier: f.level, maker: g.rOf(s).find(r => r.job === 'blacksmith')?.name };
+  if (g.body.dead) {
+    Eq.ground(g, s.x, s.y, [made]);
+    return true;
+  }
+  if (!Eq.receive(g, made)) {
+    g.toasts.push(def.name + 'は荷に入らず、足元に置いた。');
+    return true;
+  }
   g.addLog(`${s.id === g.homeSid ? '' : s.name + 'で、'}${def.name}が打ち上がり、身に着けた。`, 'good', true);
   g.toasts.push(`${def.name}が打ち上がった。（${def.desc}）`);
   return true;
@@ -313,15 +328,25 @@ export function carried(g: Game): number {
   return g.body.carrying.iron ?? 0;
 }
 
-/** 運んでいる量（鉄と食料を合わせて）。 */
+/** 資源と身に着けていない道具の重さ。 */
 export function load(g: Game): number {
-  const c = g.body.carrying;
-  return (c.iron ?? 0) + (c.food ?? 0) + (c.herb ?? 0) + (c.wood ?? 0) + (c.stone ?? 0);
+  let weight = Eq.packedWeight(heroOfGame(g));
+  for (const res of RES_ORDER) weight += (g.body.carrying[res] ?? 0) * Eq.weights[res];
+  return weight;
+}
+
+export function roomFor(g: Game, res: keyof Stock): number {
+  return Math.max(0, Math.floor((carryMax(g) - load(g)) / Eq.weights[res]));
 }
 
 export function carryText(g: Game): string {
   const c = g.body.carrying;
   const parts: string[] = [];
+  const items = heroOfGame(g)?.outfit?.pack;
+  const arrows = Eq.arrowCount(items);
+  if (arrows) parts.push('矢 ' + arrows);
+  const count = (items?.length ?? 0) - arrows;
+  if (count) parts.push('装備 ' + count);
   if (c.iron) parts.push(`鉄 ${c.iron}`);
   if (c.food) parts.push(`食料 ${c.food}`);
   if (c.herb) parts.push(`薬草 ${c.herb}`);
@@ -372,23 +397,33 @@ export function dropCarried(g: Game): void {
 }
 
 /** 新しく物を持てない理由（満ちている）。持てるなら null。伐る・割る・摘む・捌く・漁る前の言葉に添える（interact.ts）。 */
-export function carryBlock(g: Game): string | null {
-  if (load(g) >= carryMax(g)) return 'これ以上は持てない';
+export function carryBlock(g: Game, res: keyof Stock): string | null {
+  if (!roomFor(g, res)) return 'これ以上は持てない';
   return null;
 }
 
 /** 落とした物を拾う（運ぶ欄の並びで、持てるだけ。持ちきれない分は袋に残る）。 */
-export function pickDrop(g: Game, id: number): string {
+export function pickDrop(g: Game, id: number, resourcesOnly = false): string {
   const d = g.drops.find((o) => o.id === id);
   if (!d) return '';
-  let room = carryMax(g) - load(g);
-  if (room <= 0) return 'これ以上は持てない。';
   const took: string[] = [];
+  if (!resourcesOnly) {
+    const items = [...(d.items ?? [])];
+    if (d.bag && Eq.bareBack(g)) items.unshift(d.bag);
+    let arrows = 0;
+    for (const item of items) if (Eq.pickItem(g, d, item)) {
+      if (item.type === 'arrow') arrows++;
+      else took.push(Eq.nameOf(g, item));
+    }
+    if (arrows) took.push('矢 ' + arrows + '本');
+  }
+  let room = carryMax(g) - load(g);
   for (const res of RES_ORDER) {
     const have = d.load[res] ?? 0;
     if (!have || room <= 0) continue;
-    const t = Math.min(room, have);
-    room -= t;
+    const t = Math.min(Math.floor(room / Eq.weights[res]), have);
+    if (!t) continue;
+    room -= t * Eq.weights[res];
     if (have - t > 0) d.load[res] = have - t; else delete d.load[res];
     g.body.carrying[res] = (g.body.carrying[res] ?? 0) + t;
     // 礼の分は袋に残しておき、礼でない分から先に拾う（拾った礼の分は、くれた集落を記録したまま持つ）。
@@ -405,7 +440,8 @@ export function pickDrop(g: Game, id: number): string {
   }
   d.gifts = d.gifts?.filter((e) => e.n > 0);
   if (!d.gifts?.length) d.gifts = undefined;
-  if (dropAmount(d) <= 0) g.drops = g.drops.filter((o) => o !== d);
+  if (!took.length) return 'これ以上は持てない。';
+  if (!d.items?.length && !d.bag && dropAmount(d) <= 0) g.drops = g.drops.filter((o) => o !== d);
   g.play('pick_up', d.x, d.y);
   return `${took.join('・')}を拾った。（運んでいる物 ${carryText(g)}）`;
 }
@@ -483,14 +519,14 @@ export function deliver(g: Game, s: Settlement): string {
   }
   // 手放した分の礼の記録を消す（この集落にもらった分は手に残る）。
   trimGifts(g, s.id);
-  if (!parts.length) return load(g) ? `${s.name}から礼にもらった物は、納め直せない。` : '納める物を持っていない。';
+  if (!parts.length) return Object.values(c).some(Boolean) ? `${s.name}から礼にもらった物は、納め直せない。` : '納める物を持っていない。';
   const hr = heroOfGame(g);
   if (hr && s.id !== hr.sid) { practice(g, hr, 'carry', 60); heroMark(g, 'deliver'); }
   // 行商人なら、礼の物を受け取る（§26 G）。
   if (hr && hr.job === 'peddler' && s.id !== hr.sid) {
     const gift = Jobs.gift(g, s, 'food', Math.max(4, total));
     if (gift) {
-      const n = Math.min(gift.amt, carryMax(g) - load(g));
+      const n = Math.min(gift.amt, roomFor(g, gift.res));
       if (n > 0) {
         s.stock[gift.res] -= n;
         g.body.carrying[gift.res] = (g.body.carrying[gift.res] ?? 0) + n;
@@ -508,7 +544,7 @@ export function deliver(g: Game, s: Settlement): string {
 /** 主人公の集落の蓄えから食料を受け取る。 */
 export function takeFood(g: Game, s: Settlement, want: number): string {
   if (s.id !== g.homeSid) return '自分の集落の蓄えからしか受け取れない。';
-  const room = carryMax(g) - load(g);
+  const room = roomFor(g, 'food');
   if (room <= 0) return 'これ以上は持てない。';
   const n = Math.min(room, want, Math.floor(s.stock.food));
   if (n <= 0) return '蓄えに食料がない。';
@@ -526,7 +562,7 @@ export function pileLeft(g: Game, i: number): number {
 
 export function startSalvage(g: Game, i: number): string | null {
   if (pileLeft(g, i) <= 0) return 'もう何も残っていない。';
-  if (load(g) >= carryMax(g)) return `これ以上は持てない。（${carryText(g)}）`;
+  if (!roomFor(g, 'iron')) return `これ以上は持てない。（${carryText(g)}）`;
   // 山の方を向いて掘る（住民と同じつるはしの姿。updateChannel）。
   const p = g.world.piles[i];
   g.body.facing = Math.atan2(p.y - g.body.y, p.x - g.body.x);
@@ -536,7 +572,7 @@ export function startSalvage(g: Game, i: number): string | null {
 
 function finishSalvage(g: Game, i: number): void {
   const p = g.world.piles[i];
-  const take = Math.min(pileLeft(g, i), Math.max(IRON_PER_PILE, p.iron ?? 0), carryMax(g) - load(g));
+  const take = Math.min(pileLeft(g, i), Math.max(IRON_PER_PILE, p.iron ?? 0), roomFor(g, 'iron'));
   if (take <= 0) return;
   g.piles[i] -= take;
   g.body.carrying.iron = carried(g) + take;
@@ -554,7 +590,8 @@ export const CLEAR_TIME = 3.2;
 
 export function startClear(g: Game, b: Building): string | null {
   if (!isRemnant(b.type) || !g.building(b.id)) return null;
-  if (clearYields(b) && load(g) >= carryMax(g)) return `これ以上は持てない。（${carryText(g)}）`;
+  const yields = clearYields(b);
+  if (yields && !roomFor(g, yields)) return `これ以上は持てない。（${carryText(g)}）`;
   g.body.facing = Math.atan2(b.y - g.body.y, b.x - g.body.x);
   g.body.channel = { kind: 'clear', id: b.id, t: 0, total: CLEAR_TIME };
   return null;
@@ -565,9 +602,9 @@ function finishClear(g: Game, id: number): void {
   if (!b || !isRemnant(b.type)) return;
   const name = BUILD_DEFS[b.type].name;
   const yields = clearYields(b);
-  const room = carryMax(g) - load(g);
-  if (yields && room <= 0) return;
-  const got = clearStep(g, b, yields ? room : 0);
+  const room = yields ? roomFor(g, yields) : 0;
+  if (yields && !room) return;
+  const got = clearStep(g, b, room);
   if (!got) { g.play('pick_up', b.x, b.y, 0.5); g.toasts.push(`${name}を片付けた。`); return; }
   g.body.carrying[got.res] = (g.body.carrying[got.res] ?? 0) + got.amt;
   g.play('pick_up', b.x, b.y);
@@ -593,7 +630,7 @@ export function openCache(g: Game, i: number): string {
   const what = c.kind === 'pot' ? '壺' : '木箱';
   if (c.res) {
     // 中身を全部持てる時だけ開ける（一度開けたら戻らないので、持ちきれない分を失わないように）。
-    if (carryMax(g) - load(g) < c.amt) return `これ以上は持てない。（${carryText(g)}）`;
+    if (roomFor(g, c.res) < c.amt) return `これ以上は持てない。（${carryText(g)}）`;
     const take = c.amt;
     g.cacheOpen[i] = true;
     g.play(c.kind === 'pot' ? 'pot_break' : 'crate_break', c.x, c.y);
@@ -1060,9 +1097,18 @@ function updateSites(g: Game): void {
     // 一騎打ちの騎士は下で別に調べるので、ここで遠い場所を除かない。
     let closest = Infinity;
     if (!duels) {
-      for (const kn of knights) closest = Math.min(closest, Math.max(Math.abs(kn.x - s.x), Math.abs(kn.y - s.y)));
-      if (closest > s.r + far + Math.abs(s.sourceX - s.x) + Math.abs(s.sourceY - s.y)) continue;
+      const x = s.x, y = s.y;
+      for (let i = 0; i < knights.length; i++) {
+        const kn = knights[i];
+        closest = Math.min(closest, Math.max(Math.abs(kn.x - x), Math.abs(kn.y - y)));
+      }
+      if (closest > s.r + far + Math.abs(s.sourceX - x) + Math.abs(s.sourceY - y)) continue;
     }
+    visit(s, closest);
+  }
+
+  // 主の判定で使う関数が場所を参照する。遠い場所にまで毎フレームその参照を残す領域を作らずに済むよう、ここで分ける。
+  function visit(s: Site, closest: number): void {
     const cause = s.kind === 'ruin' ? s.source?.cause : undefined;
     const rider = cause === 'fire' && riderSite(g) === s;
     const warden = cause === 'horde' && wardenSite(g) === s;
@@ -1070,9 +1116,9 @@ function updateSites(g: Game): void {
     const bones = s.kind === 'graveyard' && ossuarySite(g) === s;
     if (!duels) {
       const reach = rider ? s.r + RIDER.hear : warden ? s.r + WARDEN.see : bell ? s.r + TOLLER.hear : bones ? s.r + OSSUARY.hear + Math.hypot(s.sourceX - s.x, s.sourceY - s.y) : s.r + 110 + LORD_WAKE + Math.hypot(s.sourceX - s.x, s.sourceY - s.y);
-      if (closest >= reach) continue;
+      if (closest >= reach) return;
     }
-    if (!sourceUp(g, s)) continue;
+    if (!sourceUp(g, s)) return;
     const st = g.siteState[s.id];
     let dSite = 1e9;
     for (const kn of knights) dSite = Math.min(dSite, dist(kn.x, kn.y, s.x, s.y));
@@ -1143,7 +1189,7 @@ function updateSites(g: Game): void {
           }
         }
       }
-      continue;
+      return;
     }
     // あふれた骨は、起きる前、霊廟の戸口からあふれた骨の山が、近くに人がいるとときどき崩れ動き、乾いた骨の音を立てる（気づける印。設計書 §51）。
     // 山に寄ると、骨が寄り集まって大きな人の形に立ち上がる。
@@ -1174,7 +1220,7 @@ function updateSites(g: Game): void {
           }
         }
       }
-      continue;
+      return;
     }
     // 守りを率いた者は、近づく者がいると、穢れの元の前に列を組んだ骸骨兵と長が現れ、遠くから見える（気づける印。設計書 §51）。起きるのは寄った時。
     if (warden) {
@@ -1183,7 +1229,7 @@ function updateSites(g: Game): void {
       const comers = [...(!k.dead && see(k.x, k.y) ? [k] : []), ...(duels ?? []).filter((n) => n.duel === s.id && see(n.x, n.y))];
       const from = comers.sort((a, b) => dist(a.x, a.y, s.x, s.y) - dist(b.x, b.y, s.x, s.y))[0];
       if (from && st.lordDownDay !== day && !lordOf(g, s.id)) spawnWarden(g, s, from);
-      continue;
+      return;
     }
     // 火を放った騎手は、近づく者がいると焼けた町の通りを巡りはじめ、蹄の音が聞こえる（気づける印。設計書 §51）。起きるのは騎手が見つけた時。
     if (rider) {
@@ -1203,7 +1249,7 @@ function updateSites(g: Game): void {
           lord.patrol = path.length ? at % path.length : 0;
         }
       }
-      continue;
+      return;
     }
     // 飢えの獣は、起きる前から穢れの元の前で骸を食らっていて、遠くから見える（気づける印。設計書 §51）。
     const seen = famished && dist(k.x, k.y, s.sourceX, s.sourceY) < FAMISHED.see;
