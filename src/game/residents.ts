@@ -484,12 +484,14 @@ export function say(_g: Game, r: Resident, text: string): void {
 
 export function update(g: Game, dt: number): void {
   if (g.watchMove.length) moveForAlarm(g);
-  const dl = dayLen(g.cal, g.clock.day);
-  const evening = !g.night && g.clock.t > dl - 35;
+  // 住民を一巡する間は時計が進まない。鐘で早く籠もる時刻かどうかも先に調べる。
+  const dl = dayLen(g.cal, g.clock.day), night = g.night;
+  const bellTime = g.clock.t > dl - 70;
+  const evening = !night && g.clock.t > dl - 35;
   // 大群の日の午後（子どもを家に入れる。§33 の 29）。繰り返しの前に一度だけ見る。
   const hordeEve = hordeEvening(g);
   // 大群の日は、見張りは日暮れの 100 秒前に持ち場へ、大人は 70 秒前に籠もり始める（鐘を鳴らした日と同じ早さ）。
-  const hordeToday = !g.night && hordeDay(g);
+  const hordeToday = !night && hordeDay(g);
   const hero = g.heroRid;
   // 倒れ伏した者がいるか（いなければ、起こしに行くかを住民ごとに見ない。§45）。
   const downed = !!g.body.down || g.downedResidents.length > 0;
@@ -535,16 +537,16 @@ export function update(g: Game, dt: number): void {
     if (downed && rescue(g, r, dt)) continue;
     else if (g.rescuers.size) g.rescuers.delete(r.id);
     // 鐘つきが鐘を鳴らした集落では、皆が早めに籠もる（§26 G）。大群の日は、午後のうちに子どもを家に入れる（§33 の 29）。
-    const ev = evening || (Jobs.belled(g, sOf(g, r)) && g.clock.t > dl - 70) || (r.age < 15 && hordeEve)
+    const ev = evening || (bellTime && Jobs.belled(g, sOf(g, r))) || (r.age < 15 && hordeEve)
       || (hordeToday && g.clock.t > dl - (r.job === 'watchman' ? 100 : 70));
     if (r.job === 'watchman' && r.age >= 15) {
       if (watchman(g, r, dt, ev)) continue;
     }
     // 夜番（§36）：日暮れの鐘から持ち場へ。昨夜の夜番は朝のうち眠る。夜番を終えた者は、高い所から降りてから。
-    if ((g.night || ev) && nightWatch(g, r, dt)) continue;
+    if ((night || ev) && nightWatch(g, r, dt)) continue;
     if (g.watchPerch.size && climbDown(g, r, dt)) continue;
-    if (!g.night && !ev && sleepAfterWatch(g, r, dt)) continue;
-    if (g.night || ev) {
+    if (!night && !ev && sleepAfterWatch(g, r, dt)) continue;
+    if (night || ev) {
       nightBehaviour(g, r, dt);
       continue;
     }
@@ -909,8 +911,8 @@ function dayBehaviour(g: Game, r: Resident, dt: number): void {
   // 鴉の群がる亡骸を避けて仕事をやめた後は、少しその場で様子を見る（同じ仕事を選び直し続けないように）。
   if (!r.task && (crowWait.get(r) ?? 0) > nowOf(g)) { r.moving = false; r.state = 'idle'; return; }
   if (!r.task) pickDayTask(g, r);
-  if (r.task) avoidCrows(g, r);
-  if (r.task) runTask(g, r, dt);
+  if (r.task && g.corpses.length) avoidCrows(g, r);
+  if (r.task) runTask(g, r, dt, s);
 }
 
 /** 狩人が鴉を射る遠さ（鴉の輪の外）と、気づく遠さ、一矢の傷（鴉は一矢で落ちる）。 */
@@ -1559,9 +1561,8 @@ export function workSpot(g: Game, b: Building): { x: number; y: number } {
   return { x: b.doorX, y: b.doorY };
 }
 
-function runTask(g: Game, r: Resident, dt: number): void {
+function runTask(g: Game, r: Resident, dt: number, home = sOf(g, r)!): void {
   const t = r.task!;
-  const home = sOf(g, r)!;
   r.state = 'walk';
   switch (t.kind) {
     case 'wander':
