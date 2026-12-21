@@ -811,6 +811,20 @@ describe('地図の部分的な直し', () => {
     }
   });
 
+  test('上の長い陸に下の複数の陸がつながり、斜めに接するだけの陸は分かれる', () => {
+    const w = newGame().world;
+    w.baseNav.fill(N_BLOCK);
+    // 上の一本から下の三本へ。右端は斜めだけ、空行の下も別の陸。
+    const rows = ['.......#', '.##.#.#.', '########', '........'];
+    for (const [y, row] of rows.entries()) {
+      for (let x = 0; x < row.length; x++) if (row[x] === '.') w.baseNav[x + y * GRID_W] = N_FREE;
+    }
+    w.baseVersion++;
+    const got = landParts(w);
+    expect(got.sizes).toEqual([10, 1, 8]);
+    expect(got.lab).toEqual(countByWalking(w).lab);
+  });
+
   test('何段にもつながる陸の番号が根と一致し、次に塞がったマスには前の番号が残らない', () => {
     const w = newGame().world;
     // 右から順に隣の帯とつなぎ、親の先にさらに親がある形を作る。端の小島は独立させる。
