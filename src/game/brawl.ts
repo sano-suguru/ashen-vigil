@@ -154,6 +154,11 @@ const PATH_W = 18;
 function aimsAt(u: Undead, t: Tell, me: Fighter): boolean {
   if (targetsMe(u, me)) return true;
   if (u.hang || u.kind === 'tree') return Math.hypot(t.x - me.x, t.y - me.y) < t.reach;
+  // 首切り役人の大斧は、狙った者だけでなく、振る扇の内にいる者を皆打つ。
+  if (u.form === 'headsman') {
+    const H = tellK().HEADSMAN, arc = (u.sweepT ?? 0) > 0 ? H.sweepArc : H.chopArc;
+    return Math.hypot(me.x - u.x, me.y - u.y) < t.reach && Math.abs(angleDiff(u.heading, Math.atan2(me.y - u.y, me.x - u.x))) < arc + 0.2;
+  }
   if (t.side && (u.dashX || u.dashY)) {
     const dx = u.dashX ?? 0, dy = u.dashY ?? 0, rx = me.x - u.x, ry = me.y - u.y;
     const along = rx * dx + ry * dy;

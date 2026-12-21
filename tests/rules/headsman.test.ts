@@ -193,6 +193,8 @@ describe('首切り役人', () => {
       const { g, s } = gallows();
       const u = wake(g, s);
       if (lower) for (const h of poleHeads(g, s.id)) Miasma.lowerHead(g, h);
+      // 広場の真ん中（どの首にも見える所）に背を向けさせ、背に回る。
+      u.heading = Math.atan2(u.y - s.y, u.x - s.x);
       const back = u.heading + Math.PI;
       g.body.x = u.x + Math.cos(back) * 30; g.body.y = u.y + Math.sin(back) * 30;
       expect(headsWatch(g, u, g.body.x, g.body.y)).toBe(!lower);
@@ -203,6 +205,18 @@ describe('首切り役人', () => {
     };
     expect(turned(false)).toBeGreaterThan(2);
     expect(turned(true)).toBeLessThan(0.5);
+  });
+
+  test('首を一つ下ろすと、その杭の手前の脇が見えない所になる（広場の真ん中はほかの首が見ている）', () => {
+    const { g, s } = gallows();
+    const u = wake(g, s);
+    const heads = poleHeads(g, s.id), h = heads[0];
+    // 杭から刑場の内へ 25、少し脇へ寄った所。
+    const f = h.head!.rot + Math.PI / 2, x = h.x + Math.cos(f) * 25 - Math.sin(f) * 8, y = h.y + Math.sin(f) * 25 + Math.cos(f) * 8;
+    expect(headsWatch(g, u, x, y)).toBe(true);
+    Miasma.lowerHead(g, h);
+    expect(headsWatch(g, u, x, y)).toBe(false);
+    expect(headsWatch(g, u, s.x, s.y)).toBe(true);
   });
 
   test('下ろした首は、杭の根もとのふつうの骨になり、担いで弔える', () => {

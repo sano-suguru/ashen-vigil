@@ -203,7 +203,8 @@ export const OSSUARY = {
 
 /**
  * 首切り役人（処刑場の丘の主。設計書 §51）。wake は首切り台から起きる遠さ、stand は跪いた姿から立ち上がる秒、hp・speed は体力と歩む速さの倍率。
- * see は刑場の杭の晒し首が見る遠さ（首のどれかの内にいる者へは turnSeen、いなければ turnBlind（ラジアン毎秒）で向き直る）。
+ * see・seeArc は刑場の杭の晒し首が見る遠さと、顔の向きから見える扇の広さ（半分）（首のどれかに見られている者へは turnSeen、いなければ turnBlind（ラジアン毎秒）で向き直る）。
+ * 首は刑場の内を向くので、どの首も広場の真ん中は見ているが、杭の手前の脇は、その杭の首にしか見えない（下ろすとそこが見えない所になる）。
  * front・frontArc は正面からの一撃を大斧の刃と柄で受けて通す割合と、正面の扇の広さ（半分）。open は振り終えた隙の秒。
  * near は技を出す間合い、sweep・sweepR・sweepArc・sweepMul は首の高さを横に薙ぐ振りかぶり・届く間・扇の広さ・倍率、
  * chop・chopR・chopArc・chopMul は振り下ろす振りかぶり・届く間・扇・倍率、chopLand は振り下ろした大斧が地に食い込む所までの遠さ、follow は盾を弾いた後の振り下ろしの振りかぶりの縮み、
@@ -211,7 +212,7 @@ export const OSSUARY = {
  */
 export const HEADSMAN = {
   wake: 70, stand: 1.4, hp: 1.6, speed: 0.75,
-  see: 130, turnSeen: 9, turnBlind: 1.1,
+  see: 100, seeArc: 1.4, turnSeen: 9, turnBlind: 1.1,
   front: 0.12, frontArc: 1.0, open: 0.8,
   near: 44, sweep: 0.95, sweepR: 52, sweepArc: 1.6, sweepMul: 1.3, chop: 0.75, chopR: 42, chopArc: 0.55, chopMul: 1.7, chopLand: 18, follow: 0.55, cd: 1.3,
   haste: 0.3,
@@ -2926,7 +2927,11 @@ function headsmanHaste(g: Game, u: Undead): number {
 /** x, y が、首切り役人の場所の晒し首のどれかに見られているか。 */
 export function headsWatch(g: Game, u: Undead, x: number, y: number): boolean {
   if (u.leash == null) return false;
-  for (const r of g.remains) if (r.head && r.site === u.leash && dist(r.x, r.y, x, y) < HEADSMAN.see) return true;
+  for (const r of g.remains) {
+    if (!r.head || r.site !== u.leash || dist(r.x, r.y, x, y) >= HEADSMAN.see) continue;
+    // 顔はモデルの +y、ワールドでは rot + π/2 の向き（刑場の杭の決め）。
+    if (Math.abs(angleDiff(r.head.rot + Math.PI / 2, Math.atan2(y - r.y, x - r.x))) < HEADSMAN.seeArc) return true;
+  }
   return false;
 }
 

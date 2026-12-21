@@ -695,6 +695,9 @@ describe('予兆を読んで跳び退く（§44・§47）', () => {
     u.sweepT = 0.05; // 振りかぶりの終わり（技の高い者なら気づいている）
     expect(Brawl.threatOf(g, me(35, 0, 7, 'npc'), 100)).toBe(u);
     expect(Brawl.blockable(u)).toBe(false);
+    // 狙われていない者も、薙ぐ扇の内にいれば気づく。背の側にいる者は応じない。
+    expect(Brawl.threatOf(g, me(Math.cos(1.2) * 35, Math.sin(1.2) * 35, 8, 'npc'), 100)).toBe(u);
+    expect(Brawl.threatOf(g, me(-35, 0, 8, 'npc'), 100)).toBeNull();
     u.sweepT = 0; u.chopT = 0.05;
     expect(Brawl.threatOf(g, me(30, 0, 7, 'npc'), 100)).toBe(u);
     expect(Brawl.blockable(u)).toBe(true);
