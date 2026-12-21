@@ -11,6 +11,7 @@ const RealWorld = (WorldMod as unknown as { RealWorld: typeof WorldMod.World }).
 
 test.each([12345, 1, 2])('シード %i：コピーは作り直した世界と同じ中身と形を持つ', (seed) => {
   new WorldMod.World(seed); // キャッシュを作る
+  new WorldMod.World(seed); // 一度写し、二度目以降のコピーを作り直した世界と比べる
   const copy = new WorldMod.World(seed);
   const fresh = new RealWorld(seed);
   expect(Object.getPrototypeOf(copy)).toBe(Object.getPrototypeOf(fresh));
@@ -31,6 +32,19 @@ test('コピーを書き換えても、キャッシュと次のコピーには�
   expect(b.props.length).toBe(a.props.length - 1);
   expect(b.terrain.biome[0]).not.toBe(99);
   expect(b.history.towns[0].name).not.toBe('書き換え');
+});
+
+test('何度世界を写しても、崖はその世界の物を参照し、物を書き換えても次の世界には漏れない', () => {
+  const first = new WorldMod.World(12345);
+  const x = first.props[0].x;
+  // キャッシュから一度写した後は、ほかで個々の物を参照していない配列をまとめて写す。
+  for (let i = 0; i < 3; i++) {
+    const w = new WorldMod.World(12345);
+    expect(w.cliffs.props).toBe(w.props);
+    expect(w.props[0].x).toBe(x);
+    w.props[0].x++;
+    expect(first.props[0].x).toBe(x);
+  }
 });
 
 test('コピーの世界で始めたゲームは、作り直した世界で始めたゲームと同じ状態で始まる', () => {

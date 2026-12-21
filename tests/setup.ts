@@ -23,12 +23,13 @@ beforeEach(() => store.clear());
 // 同じシードの世界が残っていればコピーを渡す（tests/world-cache.ts）。元の World は RealWorld として残す。
 vi.mock('../src/world/world', async (importOriginal) => {
   const mod = await importOriginal<typeof import('../src/world/world')>();
-  const { deepClone, makeRoomForWorld } = await import('./world-cache');
+  const { copier, deepClone, makeRoomForWorld } = await import('./world-cache');
   const Real = mod.World;
   // ファイルごとに差し替えが作り直されても、同じワーカーでは作った世界を使えるようにする。
   // シードを順に試す時も、古い世界を際限なく抱え込まない。
-  const box = globalThis as unknown as { __worldCache?: Map<number, InstanceType<typeof Real>> };
-  const made = (box.__worldCache ??= new Map<number, InstanceType<typeof Real>>());
+  type Copy = () => InstanceType<typeof Real>;
+  const box = globalThis as unknown as { __worldCache?: Map<number, Copy> };
+  const made = (box.__worldCache ??= new Map<number, Copy>());
   class World extends Real {
     // 派生クラスの constructor がオブジェクトを返すと、それが new の結果になる（super は呼ばない）。
     // @ts-expect-error super を呼ばずにコピーを返す
@@ -39,11 +40,12 @@ vi.mock('../src/world/world', async (importOriginal) => {
       if (cached) {
         made.delete(seed);
         made.set(seed, cached);
-        return deepClone(cached);
+        return cached();
       }
       makeRoomForWorld(made);
       const w = new Real(seed);
-      made.set(seed, deepClone(w));
+      // 初回は作った世界をそのまま渡す。手元の複製だけを、次からのコピーの元にする。
+      made.set(seed, copier(deepClone(w)));
       return w;
     }
   }
