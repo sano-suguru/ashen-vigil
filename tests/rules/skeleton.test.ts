@@ -261,16 +261,6 @@ describe('向き直る速さ（§28）', () => {
     expect(Math.abs(angleDiff(u.heading, Math.PI))).toBeLessThan(0.3);
   });
 
-  test('その場で向き直る間だけ、向き直っている最中とみなす（描く側が足を踏み替える姿を選ぶ）', () => {
-    const { g, u, hold } = facing('skeleton', Math.PI, 15, 9);
-    run(g, 0.2, { each: hold });
-    expect(UndeadSys.turningInPlace(g, u)).toBe(true);
-    run(g, 1.2, { each: hold });
-    expect(UndeadSys.turningInPlace(g, u)).toBe(false); // 向き直り終えた
-    u.kind = 'wraith'; u.heading = 0;
-    expect(UndeadSys.turningInPlace(g, u)).toBe(false); // すぐ向く者は踏み替えない
-  });
-
   /**
    * 主人公が骸骨兵と 10 秒戦い、背に通った一撃を数える（構えは毎フレーム戻し、回り込みだけを見る）。
    * rel があれば、振りかぶりを見るたびに、骸骨兵から見て相対角 rel の向きへ跳ぶ。どちらでも、剣の届く所まで寄って斬り続ける。

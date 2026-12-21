@@ -3,7 +3,7 @@
 // 動きの角度が揺れても、描く向きが細かく行き来してはいけない。
 import { describe, expect, test } from 'vitest';
 import type { Dir } from '../../src/art/kinds';
-import { steadyDir, FACE_HOLD, type FaceState } from '../../src/render/facing';
+import { steadyDir, turnSeen, FACE_HOLD, TURN_HOLD, type FaceState } from '../../src/render/facing';
 import { worldStep, viewStep, FIG_STEPS } from '../../src/art/figures';
 import * as UndeadSys from '../../src/game/undead';
 import { newGame, run, noRaids, jumpToDusk, STEP } from '../helpers/game';
@@ -175,5 +175,37 @@ describe('16 方向の描く向き', () => {
       });
     }
     expect(checked).toBeGreaterThan(10);
+  });
+});
+
+// その場で向き直る骸骨兵は、盾を構えたまま足を踏み替えて描く（renderer.ts）。向き直っている最中かは、実際の向きの変わりで見る。
+describe('向き直っている最中', () => {
+  /** 向きの角度の並びを 1/60 秒ごとに見せ、向き直っている最中とみなした並びを返す。 */
+  function seen(hs: number[]): boolean[] {
+    const st: FaceState<number> = { dir: 0, want: 0, since: 0, frame: 0 };
+    return hs.map((h, i) => turnSeen(st, h, i / 60));
+  }
+
+  test('向きが変わり続ける間は向き直っているとみなし、止まって TURN_HOLD たてばみなさない', () => {
+    const hs = [0, 0.05, 0.1, 0.15, 0.2, ...Array(30).fill(0.2)];
+    const out = seen(hs);
+    expect(out.slice(1, 5).every(Boolean)).toBe(true);
+    expect(out[4 + Math.ceil(TURN_HOLD * 60) + 1]).toBe(false);
+  });
+
+  test('狙う者がどの方角にいても、向きの変わらない者（持ち場の向きを守って立つ列・行く手を塞がれた者）は踏み替えない', () => {
+    expect(seen(Array(20).fill(1.3)).some(Boolean)).toBe(false);
+  });
+
+  test('同じ時刻に何度描いても（影と姿）、前の描きと比べて取りこぼさない', () => {
+    const st: FaceState<number> = { dir: 0, want: 0, since: 0, frame: 0 };
+    turnSeen(st, 0, 0);
+    expect(turnSeen(st, 0.05, 1 / 60)).toBe(true);
+    expect(turnSeen(st, 0.05, 1 / 60)).toBe(true); // 二度目の描き（同じ時刻）でも向き直っているまま
+  });
+
+  test('ゲームの 1 歩が挟まらず、向きの変わらない描きが一度入っても、踏み替えは途切れない', () => {
+    const out = seen([0, 0.05, 0.05, 0.1, 0.1, 0.15]);
+    expect(out.slice(1).every(Boolean)).toBe(true);
   });
 });

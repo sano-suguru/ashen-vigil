@@ -9,6 +9,7 @@
 //     二つの向きに何分の一秒ずつ交互に留まり、FACE_MIN・FACE_HOLD を越えるので、留まりだけ見ていると行き来が残る。
 //   - 歩いていない時（立ち止まる・攻撃・よろめくなど）は、すぐその向きにする。
 import type { Dir } from '../art/kinds';
+import { angleDiff } from '../core/math';
 
 /** 新しい向きが、これだけ続かないと切り替えない（1 フレームだけの跳ねを無視する）。 */
 export const FACE_MIN = 0.1;
@@ -29,6 +30,11 @@ export interface FaceState<T extends number = Dir> {
   /** 最後の切り替えの前に描いていた向きと、切り替えた時刻（歩いている間の切り替えだけ）。 */
   prev?: T;
   switchedAt?: number;
+  /** 最後に見た向きの角度（u.heading）と、見た時刻。向きが変わり続けている間を turnSeen で見分ける。 */
+  h?: number;
+  hAt?: number;
+  /** この時刻までは、向き直っている最中とみなす。 */
+  turnUntil?: number;
 }
 
 /** 描く向きを返す（st は描くたびに引き継ぐ。初めは undefined）。now は秒。 */
@@ -53,6 +59,25 @@ export function steadyDir<T extends number>(st: FaceState<T> | undefined, want: 
   return st;
 }
 
+/**
+ * 向きを変えてから、これだけの間は向き直っている最中とみなす（秒）。描く間隔とゲームの 1 歩がずれ、向きの変わらない描きが
+ * 挟まっても、足の踏み替えが途切れないように。
+ */
+export const TURN_HOLD = 0.15;
+
+/**
+ * 向きの角度 heading が、前に見た時から変わり続けているか（その場で向き直る者の足を踏み替えさせるのに読む）。
+ * 狙う者の方角でなく実際の向きの変わりを見るので、持ち場の向きを守って立つ者や、行く手を塞がれて立つ者は踏み替えない。
+ * 同じ時刻に何度描いても（影と姿）、時刻が進んだ時だけ比べる。
+ */
+export function turnSeen(st: FaceState<number>, heading: number, now: number): boolean {
+  if (st.hAt === undefined || now > st.hAt) {
+    if (st.h !== undefined && Math.abs(angleDiff(st.h, heading)) > 1e-4) st.turnUntil = now + TURN_HOLD;
+    st.h = heading; st.hAt = now;
+  }
+  return now < (st.turnUntil ?? -Infinity);
+}
+
 /** 描く物ごとに、描く向きを保持しておく（物が消えれば一緒に消える）。 */
 export class SteadyFacing {
   private states = new WeakMap<object, FaceState<number>>();
@@ -63,6 +88,12 @@ export class SteadyFacing {
   resume(state: ReturnType<SteadyFacing['motion']>, owners: object[]): void {
     this.states = new WeakMap();
     structuredClone(state).forEach((s, i) => { if (s && owners[i]) this.states.set(owners[i], s); });
+  }
+
+  /** owner がその場で向き直っている最中か（turnSeen）。初めて描く物は、向き直っていないとみなす。 */
+  turning(owner: object, heading: number, now: number): boolean {
+    const st = this.states.get(owner);
+    return !!st && turnSeen(st, heading, now);
   }
 
   /** スプライトスタッキングのモデルの 16 方向（ワールドの角度の番号 0..15）。 */

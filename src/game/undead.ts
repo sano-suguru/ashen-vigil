@@ -3427,19 +3427,6 @@ function faceTo(u: Undead, dx: number, dy: number): void {
   if (dx || dy) u.heading = Math.atan2(dy, dx);
 }
 
-/**
- * その場で向き直っている最中か（描く側が、足を踏み替える姿を選ぶのに読む）。立ち止まって、人を狙い、向き直る速さに限りのある者が、
- * 狙う者の方からまだ外れて向いている間。状態を持たず、今の向きと狙う者の居場所だけから決める。
- */
-export function turningInPlace(g: Game, u: Undead): boolean {
-  if (u.moving || u.winding || u.staggerT > 0 || u.deadT > 0 || !Number.isFinite(USTATS[u.kind].turn)) return false;
-  const t = u.targetKind === 'body' ? g.body : u.targetKind === 'npc' ? g.npc(u.targetId) : u.targetKind === 'resident' ? g.resident(u.targetId) : null;
-  if (!t || (t.x === u.x && t.y === u.y)) return false;
-  return Math.abs(angleDiff(u.heading, Math.atan2(t.y - u.y, t.x - u.x))) > TURN_SETTLED;
-}
-/** これより小さいずれは、向き直り終えたとみなす。 */
-const TURN_SETTLED = 0.05;
-
 /** 振りかぶりを始められる、狙う者からの向きのずれ（ラジアン）。これより外れていれば、先に向き直る。 */
 export const WIND_FACE = 0.4;
 /** 追う間の足の緩め方（turnToward の返す値）がこれより小さければ、その場で向き直るだけにする。 */
