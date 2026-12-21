@@ -340,6 +340,43 @@ describe('数字で進める集落も、採った木材の分だけ木を切る'
     cut.mockRestore();
   });
 
+  test('近くの切り株が育つ、木が増える、集落の中心が移ると、次に切る木が変わる', () => {
+    const g = newGame(), w = g.world;
+    const s = g.settlements.find((o) => !o.fallen && !g.detailed.has(o.id))!;
+    for (const t of g.settlements) t.woodCut = 0;
+    s.x = 4096; s.y = 3072;
+    for (const p of w.props) if (p.kind === 'tree') p.hidden = true;
+    const add = (dx: number) => {
+      const i = w.props.push({ kind: 'tree', x: s.x + dx, y: s.y, r: 5, variant: 0, amount: 3 });
+      return w.props[i - 1];
+    };
+    const cut = () => {
+      s.woodCut = Growth.WOOD_PER_TREE;
+      Growth.onDawn(g);
+    };
+    const near = add(400), far = add(-450), last = add(500);
+    near.kind = 'stump';
+    near.amount = 0;
+    cut();
+    expect(far.kind).toBe('stump');
+    near.kind = 'tree';
+    near.amount = 3;
+    near.grow = 1;
+    cut();
+    expect(near.kind).toBe('stump');
+    const added = add(-380);
+    cut();
+    expect(added.kind).toBe('stump');
+    expect(last.kind).toBe('tree');
+    far.kind = 'tree';
+    far.amount = 3;
+    far.grow = 1;
+    s.x += 100;
+    cut();
+    expect(last.kind).toBe('stump');
+    expect(far.kind).toBe('tree');
+  });
+
   test('住民が切っている最中の木を数字で進める集落が切り株にしたら、住民は切るのをやめる（切り株から木材を得ない）', () => {
     const g = newGame();
     toDay(g);

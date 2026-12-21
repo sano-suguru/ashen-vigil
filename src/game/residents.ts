@@ -3891,7 +3891,8 @@ export function regrowCover(g: Game): (x: number, y: number, r: number) => boole
       const buildings = columns[i];
       if (!buildings) continue;
       for (const b of buildings) {
-        if (Math.abs(b.x - x) >= Math.max(b.w, b.d) + r) continue;
+        const reach = Math.max(b.w, b.d) + r;
+        if (Math.abs(b.x - x) >= reach || Math.abs(b.y - y) >= reach) continue;
         const m = Math.hypot(b.w, b.d) / 2 + r;
         if (Math.abs(b.x - x) < m && Math.abs(b.y - y) < m && dist(b.x, b.y, x, y) < m) return true;
       }
