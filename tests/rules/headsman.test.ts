@@ -150,7 +150,11 @@ describe('首切り役人', () => {
       damageUndead(g, u, 20, -Math.cos(fromAngle) * 4, -Math.sin(fromAngle) * 4);
       return hp - u.hp;
     };
+    const kb = [u.kbX ?? 0, u.kbY ?? 0], blood = g.fx.filter((f) => f.kind === 'blood').length;
     expect(hit(u.heading)).toBeCloseTo(20 * HEADSMAN.front, 3);
+    // 受けた一撃は通ったように見せない：押し戻されず、血も出ない。
+    expect([u.kbX ?? 0, u.kbY ?? 0]).toEqual(kb);
+    expect(g.fx.filter((f) => f.kind === 'blood').length).toBe(blood);
     expect(hit(u.heading + Math.PI)).toBeCloseTo(20, 3);
     u.openT = 0.5;
     expect(hit(u.heading)).toBeCloseTo(20, 3);

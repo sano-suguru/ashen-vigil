@@ -4021,15 +4021,22 @@ export function captureHit(g: Game, u: Undead, dmg: number): void {
 
 export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: number): void {
   if (u.deadT > 0) return;
+  // 首切り役人：正面からの一撃は大斧の刃と柄で受けて、ほとんど通さない。背や横から、振り終えた隙、立ち上がる前、よろめく間なら通る（設計書 §51）。
+  // 受けた一撃は鉄に当たった音と火花だけにし、血も肉を打つ音も出さず、押し戻されもしない（通ったように見せない）。
+  if (u.form === 'headsman' && (kx || ky) && !u.openT && !u.rising && u.staggerT <= 0 && Math.abs(angleDiff(u.heading, Math.atan2(-ky, -kx))) < HEADSMAN.frontArc) {
+    dmg *= HEADSMAN.front;
+    if (DEV && g.onCapture) captureHit(g, u, dmg);
+    u.hp -= dmg;
+    if (Math.hypot(u.x - g.body.x, u.y - g.body.y) < SEEN_HIT_R) g.foeSeen.set(u.id, SEEN_HOLD);
+    g.play('block', u.x, u.y);
+    const a = Math.atan2(-ky, -kx);
+    for (let i = 0; i < 3; i++) { const b = a + (i - 1) * 0.4; g.addFx({ kind: 'spark', x: u.x + Math.cos(b) * 10, y: u.y + Math.sin(b) * 10, z: 18, life: 0.3 }); }
+    if (u.hp <= 0) kill(g, u, true);
+    return;
+  }
   if (DEV && g.onCapture) captureHit(g, u, dmg);
   // 撒かれた骨から立ちかけの骸骨兵は、寄り集まる前なら一撃で崩れる（設計書 §51）。
   if (u.heap != null && u.emerge) dmg = Math.max(dmg, u.hp);
-  // 首切り役人：正面からの一撃は大斧の刃と柄で受けて、ほとんど通さない。背や横から、振り終えた隙、立ち上がる前、よろめく間なら通る（設計書 §51）。
-  if (u.form === 'headsman' && (kx || ky) && !u.openT && !u.rising && u.staggerT <= 0 && Math.abs(angleDiff(u.heading, Math.atan2(-ky, -kx))) < HEADSMAN.frontArc) {
-    dmg *= HEADSMAN.front;
-    g.play('block', u.x, u.y);
-    g.addFx({ kind: 'spark', x: u.x + Math.cos(u.heading) * 10, y: u.y + Math.sin(u.heading) * 10, z: 18, life: 0.25 });
-  }
   u.hp -= dmg;
   u.hurtT = 0.2;
   // 鐘を振りかぶる間に打たれると、鳴らせずによろめく（設計書 §51）。
