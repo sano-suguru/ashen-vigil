@@ -476,11 +476,11 @@ export function placeBones(g: Game): void {
 
 /**
  * 杭に晒された首を下ろす（設計書 §51）。首切り役人の目でなくなり、杭の根もとのふつうの骨になる（担いで弔える）。
- * 骨が杭に重なって隠れないよう、根もとの刑場の内の側へずらして置く（杭は細く、道端の杭と同じく通り抜けられる）。
+ * 骨が杭に重なって隠れないよう、根もとの刑場の内の側へずらして置く。
  */
 export function lowerHead(g: Game, r: Remains): void {
   if (!r.head) return;
-  const a = r.head.rot;
+  const a = r.head.rot + Math.PI / 2; // 首の顔の向き（モデルの +y）＝刑場の内
   r.x += Math.cos(a) * 8; r.y += Math.sin(a) * 8;
   r.head = undefined;
   g.play('pick_up', r.x, r.y);

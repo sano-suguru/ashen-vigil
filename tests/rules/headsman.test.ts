@@ -44,6 +44,8 @@ describe('首切り役人', () => {
     expect(heads.length).toBeGreaterThanOrEqual(3);
     expect(heads.length).toBeLessThanOrEqual(4);
     for (const h of heads) expect(Math.hypot(h.x - s.x, h.y - s.y)).toBeLessThan(120);
+    // 首は刑場の内（首切り台と広場）を向く。モデルの +y（顔）は、ワールドでは rot + π/2 の向き（柵の切れと同じ決め）。
+    for (const h of heads) expect(Math.abs(angleDiff(h.head!.rot + Math.PI / 2, Math.atan2(s.y - h.y, s.x - h.x)))).toBeLessThan(0.3);
     expect(Ex.lordName(g, s)).toBe('山羊の頭をした者');
     g.siteState[s.id].lordKnown = true;
     expect(Ex.lordName(g, s)).toBe('首切り役人');
@@ -167,9 +169,10 @@ describe('首切り役人', () => {
 
   test('下ろした首は、杭の根もとのふつうの骨になり、担いで弔える', () => {
     const { g, s } = gallows();
-    const h = poleHeads(g, s.id)[0];
+    const h = poleHeads(g, s.id)[0], d0 = Math.hypot(h.x - s.x, h.y - s.y);
     expect(Miasma.boneName(g, h)).toBe('杭に晒された首');
     Miasma.lowerHead(g, h);
+    expect(Math.hypot(h.x - s.x, h.y - s.y)).toBeLessThan(d0 - 5); // 杭の根もとの、刑場の内の側に置く
     expect(h.head).toBeUndefined();
     expect(poleHeads(g, s.id)).not.toContain(h);
     expect(Miasma.bonesOf(g, s)).toContain(h);

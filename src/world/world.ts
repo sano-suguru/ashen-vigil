@@ -3151,7 +3151,7 @@ export class World {
     const poles = POLE_ANGLES.slice(0, 3 + (rng.chance(0.5) ? 1 : 0));
     for (const pa of poles) {
       const a = e.gate + pa + rng.range(-0.12, 0.12);
-      put(EX_POLE, onRing(s, a, PLAZA_R + 12), a + Math.PI, 3);
+      put(EX_POLE, onRing(s, a, PLAZA_R + 12), a + Math.PI / 2, 3); // モデルの +y（首の顔）を刑場の内（a + π）へ向ける
     }
   }
 
