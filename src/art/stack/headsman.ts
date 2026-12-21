@@ -93,7 +93,8 @@ export function headsman(pose: HmPose, f: number, r = 1): Model {
 }
 
 function build(g: Rig, r: number, fallen: boolean): Model {
-  const m = new Model(r, MATS, 22, 50);
+  // 箱は大剣の先まで入る大きさ（振り上げた先が高さ 53、振り下ろす途中の先が前へ 26、よろめいて垂らした先が横へ 23）。地に打ち込んだ先は地面の下で切れる。
+  const m = new Model(r, MATS, 28, 56);
   const dy = -g.dy; // + で上がる
   const hip = 16 + dy, waist = hip + 4, ys = 31 + dy, sho = ys - 3;
   const pivot: V3 = [0, 0, hip];

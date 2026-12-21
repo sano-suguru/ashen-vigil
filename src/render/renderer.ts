@@ -49,7 +49,7 @@ import { poolSize, DOWN, type Trail } from '../game/downed';
 import { sourceUp, sourceGlow, pyreFire, smolder, miasma, blightRadius, ALTAR_AT, RISE_ADD, PYRE_TIME } from '../game/miasma';
 import { hasSourceThing, litByShape, markSource } from '../world/source';
 import { actionTime, darkness, dayArc, seasonOf, dayLen, nightLen } from '../game/time';
-import { hasBlacksmith, forging as forgingAt, PYRE_LIGHT_TIME, famishedSite, plagueSite, plagueHome, riderSite, wardenSite, tollerHome, tollerFrame, tollerSite, ossuarySite, headsmanKneel, lordOf, HEAP_NOTICE } from '../game/expedition';
+import { hasBlacksmith, forging as forgingAt, PYRE_LIGHT_TIME, famishedSite, plagueSite, plagueHome, riderSite, wardenSite, tollerHome, tollerFrame, tollerSite, ossuarySite, headsmanKneel, headsmanWaits, headsmanSite, lordOf, HEAP_NOTICE } from '../game/expedition';
 import { lightSources, nextLightFrame, towerFire, TOWER_FIRE_Z, type LightSource } from '../game/light';
 import { PLANTED_Z, BRAZIER_FIRE_Z } from '../game/constants';
 import { fellBy as fellBy_ } from '../game/past';
@@ -3276,8 +3276,7 @@ export class Renderer {
     // 首切り役人は、起きる前から首切り台の前に跪いて自分の番を待っていて、遠くから見える（気づける印。設計書 §51）。
     for (const s of g.world.sites) {
       if (s.special !== 'gallows' || !inView(s.x, s.y, s.r)) continue;
-      const st = g.siteState[s.id];
-      if (s.purified || st?.calming || st?.remains || st?.lordDownDay === g.clock.day || lordOf(g, s.id)) continue;
+      if (!headsmanWaits(g, s)) continue;
       const kn = headsmanKneel(g, s), sp = headsmanFigure(viewStep(worldStep(kn.a + Math.PI), cam.angle), 'kneel', 0);
       list.push({ key: keyOf(kn.x, kn.y), draw: () => { this.figFoe = true; this.drawSprite(sp, kn.x, kn.y); this.figFoe = false; } });
     }
@@ -4503,6 +4502,8 @@ export class Renderer {
   private pushLordRemains(g: Game, s: Site, rm: LordRemains, time: number, list: Drawable[], keyOf: (x: number, y: number) => number): void {
     const cam = this.cam;
     const fire = pyreFire(rm);
+    // 首切り役人の骸は、生きていた時と同じく色を変えずに描く（大きさは処刑場の丘の主の薪の枠のまま）。
+    const headsman = headsmanSite(g, s);
     const look = rm.boss ? bossLook(rm.boss) : null, sc = look?.scale ?? 1;
     // 薪を積んだ割合（0..1）：主人公か、斬り合いで勝った騎士（npc.ts の duel）が積んでいる間に増え、火が付けば積み終えている。
     const ch = g.body.channel;
@@ -4533,13 +4534,13 @@ export class Renderer {
       if (!lifted) this.shadow(rm.x, rm.y + 1, 9 * sc, 0.22);
       // 飢えの獣の骸は、獣の倒れた姿（設計書 §51）。
       const rs = viewStep(worldStep(rm.rot), cam.angle);
-      let sp: Sprite = famishedSite(g) === s ? famishedFigure(rs, 'down', 0, g.siteState[s.id]?.fed ?? 0) : plagueSite(g) === s ? plagueFigure(rs, 'down', 0) : riderSite(g) === s ? riderFigure(rs, 'down', 0) : wardenSite(g) === s ? wardenFigure(rs, 'down', 0) : tollerSite(g) === s ? tollerFigure(rs, 'down', 0) : ossuarySite(g) === s ? ossuaryFigure(rs, 'down', 0) : s.special === 'gallows' ? headsmanFigure(rs, 'down', 0) : undeadFigure('sourcelord', rs, 'down', 0);
-      if (look) sp = tintSprite(sp, rm.boss!, look.tint, look.glow);
+      let sp: Sprite = famishedSite(g) === s ? famishedFigure(rs, 'down', 0, g.siteState[s.id]?.fed ?? 0) : plagueSite(g) === s ? plagueFigure(rs, 'down', 0) : riderSite(g) === s ? riderFigure(rs, 'down', 0) : wardenSite(g) === s ? wardenFigure(rs, 'down', 0) : tollerSite(g) === s ? tollerFigure(rs, 'down', 0) : ossuarySite(g) === s ? ossuaryFigure(rs, 'down', 0) : headsman ? headsmanFigure(rs, 'down', 0) : undeadFigure('sourcelord', rs, 'down', 0);
+      if (look && !headsman) sp = tintSprite(sp, rm.boss!, look.tint, look.glow);
       const gone = rm.pyre != null ? clamp((rm.pyre - PYRE_TIME * 0.45) / (PYRE_TIME * 0.4), 0, 1) : 0;
       const z = lifted ? PYRE_BED_Z * sc : 0;
       if (gone >= 1) return;
       // 骸は暗い地面に沈むので、淡い灰の縁取りで形を見せる（狙いの金の縁とは色を分ける）。
-      const ssc = famishedSite(g) === s || plagueSite(g) === s || riderSite(g) === s || wardenSite(g) === s || tollerSite(g) === s || ossuarySite(g) === s || s.special === 'gallows' ? 1 : sc; // 獣と塊の骸はモデルごと大きい（引き伸ばすとピクセルがほかより粗くなる）
+      const ssc = famishedSite(g) === s || plagueSite(g) === s || riderSite(g) === s || wardenSite(g) === s || tollerSite(g) === s || ossuarySite(g) === s || headsman ? 1 : sc; // 獣と塊の骸はモデルごと大きい（引き伸ばすとピクセルがほかより粗くなる）
       this.drawRim(sp, rm.x, rm.y, z, z, ssc, 0.55 * (1 - gone), 'rgb(150,142,126)');
       this.drawSprite(sp, rm.x, rm.y, z, 1 - gone, false, ssc);
     } });

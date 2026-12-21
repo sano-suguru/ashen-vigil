@@ -94,6 +94,17 @@ describe('首切り役人', () => {
     expect(Ex.lordOf(g, s.id)?.form).toBe('headsman');
   });
 
+  test('浄めた後にまた穢れても、跪いた役人は戻らない（骸はもう火に送られている）', () => {
+    const { g, s } = gallows();
+    toDay(g);
+    g.siteState[s.id].guardDay = g.clock.day;
+    g.siteState[s.id].everPurified = true;
+    const kn = Ex.headsmanKneel(g, s);
+    teleport(g, kn.x + Math.cos(kn.a) * (HEADSMAN.wake - 20), kn.y + Math.sin(kn.a) * (HEADSMAN.wake - 20));
+    run(g, 0.3, { input: () => idle(g) });
+    expect(Ex.lordOf(g, s.id)?.form).not.toBe('headsman');
+  });
+
   test('正面からの一撃は大剣で受けてほとんど通らない。背からと、振り終えた隙なら通る', () => {
     const { g, s } = gallows();
     const u = wake(g, s);

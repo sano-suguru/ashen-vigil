@@ -948,6 +948,21 @@ export function kindleBlocker(g: Game, s: Site): string | null {
   return null;
 }
 
+/** s の主が首切り役人か：処刑場の丘で、まだ一度も浄めていない間（浄めた後は骸がもう火に送られている。unpurified と同じ）。 */
+export function headsmanSite(g: Game, s: Site): boolean {
+  return s.special === 'gallows' && !s.purified && !g.siteState[s.id]?.everPurified;
+}
+
+/**
+ * 首切り役人が首切り台の前に跪いて、自分の番を待っているか（寄れば立つ。描く時も同じ決めで見る）。
+ */
+export function headsmanWaits(g: Game, s: Site): boolean {
+  if (!headsmanSite(g, s)) return false;
+  const st = g.siteState[s.id];
+  if (st?.calming || st?.remains || st?.lordDownDay === g.clock.day) return false;
+  return hasLord(g, s) && Miasma.sourceUp(g, s) && !lordOf(g, s.id);
+}
+
 /**
  * 首切り役人の跪く所：首切り台の門の側（自分の番を待つ罪人の位置。設計書 §51）。台がなければ穢れの元の前。
  * a は台から跪く所への向き（役人は台の方を向いて跪く）。
@@ -1184,8 +1199,8 @@ function updateSites(g: Game): void {
     }
     // 首切り役人は、起きる前から首切り台の前に跪いて自分の番を待っていて、遠くから見える（気づける印。設計書 §51）。
     // 台か目印に寄ると立ち上がる。手下は呼ばない一騎打ち（門と刑場の番人は持ち場に残る）。
-    if (s.special === 'gallows' && hasLord(g, s)) {
-      if (st.lordDownDay !== day && !lordOf(g, s.id)) {
+    if (headsmanSite(g, s)) {
+      if (headsmanWaits(g, s)) {
         // 首切り台に寄るか、ほかの主と同じく目印のどの側の縁に寄っても立つ（目印を調べに来た者を見逃さない）。
         const kn = headsmanKneel(g, s);
         const wakeBy = (x: number, y: number) => dist(x, y, kn.x, kn.y) < HEADSMAN.wake || nearSource(x, y);
