@@ -187,4 +187,14 @@ describe('あふれた骨', () => {
     run(g, 15, { input: () => idle(g), each: () => { u.spillCd = 99; g.body.x = u.x; g.body.y = u.y + 400; } });
     expect(u.hp).toBeCloseTo(u.maxHp - 60, 3);
   });
+  test('撒き散らしの身構えをよろめきで止めると、立ち直ってすぐには撒き直さない', () => {
+    const g = newGame();
+    const { u } = wake(g);
+    ready(g, u, OSSUARY.spillR * 0.5);
+    u.spillT = 0.8;
+    u.staggerT = 0.5;
+    let again = false;
+    run(g, 1.5, { input: () => idle(g), each: () => { u.cooldown = 99; g.body.x = u.x; g.body.y = u.y + OSSUARY.spillR * 0.5; if (u.staggerT <= 0 && u.spillT) again = true; } });
+    expect(again).toBe(false);
+  });
 });

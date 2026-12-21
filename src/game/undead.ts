@@ -3160,7 +3160,7 @@ export function update(g: Game, dt: number): void {
     if (u.staggerT > 0 && u.pin) unpin(g, u);
     if (u.staggerT > 0 && u.form === 'rider' && (u.dashT || u.rearT || u.stompT)) u.dashT = u.rearT = u.stompT = 0; // よろめいた騎手は突進と踏みつけをやめる
     if (u.staggerT > 0 && u.shoutT) u.shoutT = 0; // よろめいた守りの長は角笛をやめる
-    if (u.staggerT > 0 && u.form === 'ossuary' && (u.slamT || u.spillT)) u.slamT = u.spillT = 0; // よろめいた骨は叩きつけも撒くのもやめる
+    if (u.staggerT > 0 && u.form === 'ossuary' && (u.slamT || u.spillT)) { if (u.spillT) u.spillCd = Math.max(u.spillCd ?? 0, OSSUARY.spillCd * 0.5); u.slamT = u.spillT = 0; } // よろめいた骨は叩きつけも撒くのもやめる（撒くのは立ち直ってすぐには繰り返さない）
     if (u.staggerT > 0 && (u.bashT || u.heaveT)) { u.bashT = 0; if (u.heaveT) { u.heaveT = 0; u.heaveCd = Math.max(u.heaveCd ?? 0, TOLLER.tollCd * 0.5); } } // よろめいた鐘は横打ちも鳴らすのもやめる
     if (u.staggerT > 0) {
       if (u.emerge) {
