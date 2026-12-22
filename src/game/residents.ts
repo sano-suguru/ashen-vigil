@@ -2390,9 +2390,11 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   const cur = g.watchFoe.get(r.id) ?? -1;
   const skip = g.watchFoeSkip.get(r.id), now = nowOf(g);
   let foe = null as Game['undead'][number] | null, fd = 1e9, best = 1e9;
+  const range = Watch.POST_R;
   for (const u of g.undead) {
+    if (Math.abs(u.x - at.x) > range || Math.abs(u.y - at.y) > range) continue;
     if (u.deadT > 0 || u.burnT > 0 || !hits(W_FOOT, u)) continue; // 吊られている屍・高く舞う鴉・潜む枝絡みには届かない
-    if (dist(u.x, u.y, at.x, at.y) > Watch.POST_R) continue;
+    if (dist(u.x, u.y, at.x, at.y) > range) continue;
     if (wallBetween(g.world, r.x, r.y, u.x, u.y) && !overHedge(g, r, u, SPEAR_FAR)) continue;
     const d = dist(u.x, u.y, r.x, r.y);
     // 少し前に寄る経路が見つからなかった敵は、しばらく狙わない。ただし槍の間合いまで来た敵は狙い、狙っている間は狙い続ける（袋から出てきて
@@ -2691,6 +2693,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
   const fenceLvH = fenceLv(g, home); // 輪を広げている間は、一番外の柵から測る
   let foe = null as Game['undead'][number] | null, fd = reach, cover = false, held: Game['undead'][number] | null = null;
   for (const u of g.undead) {
+    if (Math.abs(u.x - p.x) >= reach || Math.abs(u.y - p.y) >= reach) continue;
     if (u.deadT > 0 || u.burnT > 0 || !hits(W_BOW, u)) continue; // 吊られている屍・高く舞う鴉・潜む枝絡みには届かない
     const d = dist(u.x, u.y, p.x, p.y);
     if (d < reach && doomed(g, u)) continue; // ほかの射手の飛んでいる矢で倒れる見込みの敵は狙わない
@@ -2765,9 +2768,10 @@ function alliesOutside(g: Game, s: Settlement): { x: number; y: number }[] {
   const near = reachR(s, lv) + Watch.TOWER_REACH + VOLLEY_COVER;
   // 外で戦う騎士も守る（騎士は体の所。whereabouts.ts）。
   for (const r of g.residents) {
-    if (r.hidden || r.id === g.heroRid || aloftL(g, r)) continue; // 壁や台の上の射手は外の人でない（獣の姿で出ている人は outdoorsOf が外さない）
+    if (r.hidden || r.id === g.heroRid) continue;
     const at = outdoorsOf(g, r);
     if (!at || Math.abs(at.x - s.x) > near || Math.abs(at.y - s.y) > near) continue;
+    if (aloftL(g, r)) continue; // 壁や台の上の射手は外の人でない（獣の姿で出ている人は outdoorsOf が外さない）
     const d = dist(at.x, at.y, s.x, s.y);
     if (d > rimAt(s, at.x, at.y, lv) + OUT_MARGIN && d < near) out.push(at); // 柵の上・門の中に立つ守り手は数えない
   }

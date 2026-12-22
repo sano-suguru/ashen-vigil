@@ -157,6 +157,24 @@ describe('獣', () => {
     expect(a.x === x0 && a.y === y0).toBe(false);
   });
 
+  test('集落のすぐそばの短い一歩でも、遠くからの大きな一歩でも、輪に入る向きだけ引き返す', () => {
+    const g = newGame(), p = openGround(g), a = farAnimal(g), s = g.home;
+    g.animals = [a];
+    g.undead = [];
+    g.body.x = p.x - 200; g.body.y = p.y;
+    for (const gap of [1, 6]) {
+      a.x = p.x; a.y = p.y;
+      a.vx = 20; a.vy = 2;
+      s.x = p.x + landR(s) + 20 + gap;
+      s.y = p.y;
+      Wildlife.update(g, (gap + 1) / 20);
+      expect(a.x).toBe(p.x);
+      expect(a.vx).toBe(-20);
+      expect(a.y).toBeGreaterThan(p.y);
+      expect(a.vy).toBe(2);
+    }
+  });
+
   test('一歩で動かす範囲を越える時も、追われて遠くまで逃げた時も、集落の輪に入らない', () => {
     const g = newGame();
     const p = openGround(g);
