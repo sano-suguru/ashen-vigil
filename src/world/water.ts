@@ -142,7 +142,7 @@ export function genWater(hIn: Float32Array, rain: Float32Array, outlet: Outlet, 
       seen[i] = 1; filled[i] = h[i]; rec[i] = -2;
       heap.push(i, h[i]);
     }
-  // 流れを決める揺らぎは全マスを一度ずつ使う。高さの順に読む前に、行ごとにまとめて作る。
+  // 流れを決める揺らぎは、水の抜け口を除く各マスで一度使う。高さの順に読む前に行ごとに作る。
   const noise = new BandNoise(seed + 5, 3, 0, TW), wobble = new Float64Array(N);
   for (let y = 0; y < TH; y++) wobble.set(noise.row(y), y * TW);
   let n = 0;
