@@ -802,19 +802,20 @@ describe('地図の部分的な直し', () => {
 
   /** 比べる相手：左上から順にマスを見て、まだ番号のない空いたマスから上下左右にたどって数えた陸の連結成分。 */
   function countByWalking(w: Game['world']): { lab: Int32Array; sizes: number[] } {
-    const n = GRID_W * GRID_H, lab = new Int32Array(n).fill(-1), sizes: number[] = [];
+    const width = GRID_W, free = N_FREE;
+    const n = width * GRID_H, lab = new Int32Array(n).fill(-1), sizes: number[] = [];
     const stack: number[] = [];
     for (let k0 = 0; k0 < n; k0++) {
-      if (lab[k0] >= 0 || w.baseNav[k0] !== N_FREE) continue;
+      if (lab[k0] >= 0 || w.baseNav[k0] !== free) continue;
       const id = sizes.length;
       let size = 0;
       lab[k0] = id;
       stack.push(k0);
       while (stack.length) {
-        const k = stack.pop()!, x = k % GRID_W;
+        const k = stack.pop()!, x = k % width;
         size++;
-        for (const j of [x > 0 ? k - 1 : -1, x < GRID_W - 1 ? k + 1 : -1, k - GRID_W, k + GRID_W]) {
-          if (j < 0 || j >= n || lab[j] >= 0 || w.baseNav[j] !== N_FREE) continue;
+        for (const j of [x > 0 ? k - 1 : -1, x < width - 1 ? k + 1 : -1, k - width, k + width]) {
+          if (j < 0 || j >= n || lab[j] >= 0 || w.baseNav[j] !== free) continue;
           lab[j] = id;
           stack.push(j);
         }
@@ -834,6 +835,23 @@ describe('地図の部分的な直し', () => {
       expect([...got.sizes], mode).toEqual(want.sizes);
       expect(got.lab, mode).toEqual(want.lab);
     }
+  });
+
+  test('4マスのどこで陸が途切れても、行末の陸と次の行頭の陸をつながない', () => {
+    const w = newGame().world;
+    const base = w.baseNav;
+    base.fill(N_BLOCK);
+    // 先頭の1マスと4マスを過ぎた後、0〜3マス先で塞がる。右端でも残りの長さを変える。
+    for (let i = 0; i < 4; i++) {
+      const row = 3 * i * GRID_W;
+      base.fill(N_FREE, row, row + 5 + i);
+      base.fill(N_FREE, row + GRID_W - 5 - i, row + GRID_W + 1);
+    }
+    base.fill(N_FREE, base.length - 3);
+    w.baseVersion++;
+    const got = landParts(w), want = countByWalking(w);
+    expect(got.sizes).toEqual(want.sizes);
+    expect(got.lab).toEqual(want.lab);
   });
 
   test('上の長い陸に下の複数の陸がつながり、斜めに接するだけの陸は分かれる', () => {
