@@ -96,6 +96,18 @@ export function fieldNoiseRow(seed: number): { at(x: number, y: number): number 
   return { at: (x, y) => f.at(x / FIELD_SCALE, y / FIELD_SCALE) };
 }
 
+/** 地面を塗る時の3段の fbm。マスの中心の値を行ごとに求め、必要な所だけ3段を合わせる。
+ * CELL も周波数も2のべき乗なので、マス単位に直しても元と同じ座標になる。 */
+export function groundNoise(seed: number, scale: number) {
+  const low = new BandNoise(seed, scale / CELL, 0.5, GRID_W);
+  const mid = new BandNoise(seed + 101, scale / CELL / 2, 0.5, GRID_W);
+  const high = new BandNoise(seed + 202, scale / CELL / 4, 0.5, GRID_W);
+  return {
+    setRow(gy: number) { low.row(gy + 0.5); mid.row(gy + 0.5); high.row(gy + 0.5); },
+    at(gx: number) { return (low.out[gx] * 0.5 + mid.out[gx] * 0.25 + high.out[gx] * 0.125) / 0.875; },
+  };
+}
+
 /** グリッドの通行状態。 */
 export const N_FREE = 0, N_BLOCK = 1, N_BUILDING = 2, N_WALL = 3, N_GATE = 4;
 
@@ -2632,18 +2644,18 @@ export class World {
 
   private paintGround(roads: { x: number; y: number }[][], oldRoads: { x: number; y: number }[][]): void {
     const BASE: Record<number, number> = { [B_FARM]: G_GRASS, [B_FOREST]: G_FOREST, [B_SWAMP]: G_SWAMP, [B_ASH]: G_WASTE, [B_HIGH]: G_ROCK, [B_BATTLE]: G_BATTLE };
-    const fField = fieldNoiseRow(this.seed), fWood = new RowFbm(this.seed + 21, 3), fGlade = new RowFbm(this.seed + 25, 3);
+    const field = groundNoise(this.seed + 33, FIELD_SCALE), wood = groundNoise(this.seed + 21, 300), glade = groundNoise(this.seed + 25, 200);
     for (let gy = 0; gy < GRID_H; gy++) {
+      field.setRow(gy); wood.setRow(gy); glade.setRow(gy);
       for (let gx = 0; gx < GRID_W; gx++) {
-        const x = gx * CELL + CELL / 2, y = gy * CELL + CELL / 2;
         const b = this.terrain.biome[gx + gy * GRID_W];
         let g = BASE[b] ?? G_GRASS;
         // 農地には、捨てられた畑の跡と、ところどころの林。
         if (b === B_FARM) {
-          if (fField.at(x, y) > FIELD_AT) g = G_FIELD;
-          else if (fWood.at(x / 300, y / 300) > 0.66) g = G_FOREST;
+          if (field.at(gx) > FIELD_AT) g = G_FIELD;
+          else if (wood.at(gx) > 0.66) g = G_FOREST;
         }
-        if (b === B_FOREST && fGlade.at(x / 200, y / 200) < 0.3) g = G_GRASS; // 森の中の空き地
+        if (b === B_FOREST && glade.at(gx) < 0.3) g = G_GRASS; // 森の中の空き地
         this.ground[gx + gy * GRID_W] = g;
       }
     }
