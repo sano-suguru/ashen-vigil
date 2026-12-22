@@ -3,6 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import { valueNoise, fbm, RowNoise, RowFbm, BandNoise } from '../../src/core/rng';
 import { fieldNoise, fieldNoiseRow } from '../../src/world/world';
+import { TCELL, TW, TH } from '../../src/world/terrain';
 
 // 小さなシードと、ゲームが選び得る大きなシード（乱数の計算が 2^53 を超えて丸まる）。
 const SEEDS = [7, 1987654321 + 9];
@@ -46,4 +47,16 @@ describe('BandNoise', () => {
           expect([...n.row(y)]).toEqual(Array.from({ length: 256 }, (_, i) => valueNoise((x0 + i) / scale, y / scale, seed)));
       }
   });
+});
+
+test('川の流れと道路のうねりを行ごとに求めても、各マスで直接引く値と一致する', () => {
+  for (const seed of SEEDS) {
+    const river = new BandNoise(seed + 5, 3, 0, TW);
+    const road = new BandNoise(seed + 13, 260 / TCELL, 0.5, TW);
+    for (const y of [0, 1, 3, 16, TH - 1]) {
+      expect([...river.row(y)]).toEqual(Array.from({ length: TW }, (_, x) => valueNoise(x / 3, y / 3, seed + 5)));
+      expect([...road.row(y + 0.5)]).toEqual(Array.from({ length: TW }, (_, x) =>
+        valueNoise((x * TCELL + TCELL / 2) / 260, (y * TCELL + TCELL / 2) / 260, seed + 13)));
+    }
+  }
 });

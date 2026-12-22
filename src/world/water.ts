@@ -105,6 +105,7 @@ export function pointAt(edge: Outlet['edge'], a: number, d: number): { x: number
 }
 
 const NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const;
+const NEIGHBOR = Int32Array.from(NB, ([x, y]) => x + y * TW);
 
 /** 水の流れを作る時の調整（性格「水の世界」で増える）。 */
 export interface WaterOpts {
@@ -141,19 +142,25 @@ export function genWater(hIn: Float32Array, rain: Float32Array, outlet: Outlet, 
       seen[i] = 1; filled[i] = h[i]; rec[i] = -2;
       heap.push(i, h[i]);
     }
+  // 流れを決める揺らぎは、水の抜け口を除く各マスで一度使う。高さの順に読む前に行ごとに作る。
+  const noise = new BandNoise(seed + 5, 3, 0, TW), wobble = new Float64Array(N);
+  for (let y = 0; y < TH; y++) wobble.set(noise.row(y), y * TW);
   let n = 0;
   while (heap.size) {
     const c = heap.pop();
     order[n++] = c;
     const cx = c % TW, cy = (c - cx) / TW;
+    const edge = cx === 0 || cy === 0 || cx === TW - 1 || cy === TH - 1;
     for (let j = 0; j < 8; j++) {
-      const nx = cx + NB[j][0], ny = cy + NB[j][1];
-      if (nx < 0 || ny < 0 || nx >= TW || ny >= TH) continue;
-      const k = nx + ny * TW;
+      if (edge) {
+        const nx = cx + NB[j][0], ny = cy + NB[j][1];
+        if (nx < 0 || ny < 0 || nx >= TW || ny >= TH) continue;
+      }
+      const k = c + NEIGHBOR[j];
       if (seen[k]) continue;
       seen[k] = 1;
       // 平らな所（満たした窪み）では、わずかな揺らぎで流れの筋をまっすぐにしない。
-      const eps = 1e-5 * (j < 4 ? 1 : 1.41) * (0.5 + valueNoise(nx / 3, ny / 3, seed + 5));
+      const eps = 1e-5 * (j < 4 ? 1 : 1.41) * (0.5 + wobble[k]);
       filled[k] = Math.max(h[k], filled[c] + eps);
       rec[k] = c;
       heap.push(k, filled[k]);
@@ -900,15 +907,15 @@ export class WaterField {
         // 近い湖の番号：湖の中はその湖、外はまわりで一番近い湖のマス。
         let id = lakeId[k];
         if (id < 0) {
-          const r = Math.ceil(d / CELL) + 1;
-          let bd = Infinity;
-          for (let yy = Math.max(0, gy - r); yy <= Math.min(GRID_H - 1, gy + r); yy++)
-            for (let xx = Math.max(0, gx - r); xx <= Math.min(GRID_W - 1, gx + r); xx++) {
-              const v = lakeId[xx + yy * GRID_W];
-              if (v < 0) continue;
-              const dd = (xx - gx) ** 2 + (yy - gy) ** 2;
-              if (dd < bd) { bd = dd; id = v; }
-            }
+          // 距離変換で二乗距離は分かっている。その距離にあるマスだけ、上の行から左を先に見る。
+          const r = Math.floor(Math.sqrt(fo[j]));
+          for (let yy = Math.max(0, gy - r); yy <= Math.min(GRID_H - 1, gy + r); yy++) {
+            const dx = Math.sqrt(fo[j] - (yy - gy) ** 2);
+            if (!Number.isInteger(dx)) continue;
+            if (gx >= dx) id = lakeId[gx - dx + yy * GRID_W];
+            if (id < 0 && gx + dx < GRID_W) id = lakeId[gx + dx + yy * GRID_W];
+            if (id >= 0) break;
+          }
         }
         near[k] = -(id + 1);
       }
