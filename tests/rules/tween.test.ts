@@ -74,6 +74,17 @@ describe('前の歩と今の歩の間の位置で描く', () => {
     expect([worm, ...worm.segs].map((p) => p.x)).toEqual([101, 91, 81]);
   });
 
+  it('鴉の飛ぶ高さと、人狼の跳ぶ高さも間を補う。跳び始めの一歩は補わない', () => {
+    const { game, raw } = fake(), tween = new Tween();
+    const crow = { x: 0, y: 0, fly: 40 }, wolf = { x: 0, y: 0, hopT: 0.3 }, start = { x: 0, y: 0, hopT: 0 };
+    (raw.undead as object[]).push(crow, wolf, start);
+    tween.before(game);
+    crow.fly = 38; wolf.hopT = 0.28; start.hopT = 0.5;
+    // 跳び始めは 0 から跳ぶ長さへ変わる。間を取ると、一瞬だけ跳ぶ途中の高さに見える。
+    tween.draw(game, 0.5, () => { expect(crow.fly).toBeCloseTo(39); expect(wolf.hopT).toBeCloseTo(0.29); expect(start.hopT).toBe(0.5); });
+    expect([crow.fly, wolf.hopT, start.hopT]).toEqual([38, 0.28, 0.5]);
+  });
+
   it('一歩で遠くへ移された物と、覚えていない世界・捨てた後は、今の位置で描く', () => {
     const { game, body } = fake(), other = fake(), tween = new Tween();
     const seen = (g: Game, b: { x: number }) => { let x = NaN; tween.draw(g, 0.5, () => { x = b.x; }); return x; };
