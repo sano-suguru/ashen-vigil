@@ -64,6 +64,15 @@ describe('前の歩と今の歩の間の位置で描く', () => {
     expect(heroPose(g)!.x).toBe(top.x + 1);
   });
 
+  it.each(['residents', 'npcs', 'undead', 'animals', 'corpses'] as const)('%s も間の位置で描き、元に戻す', (list) => {
+    const { game, raw } = fake(), tween = new Tween(), o = { x: 100, y: 200 };
+    (raw[list] as object[]).push(o);
+    tween.before(game);
+    o.x += 1; o.y -= 2;
+    tween.draw(game, 0.25, () => expect(o).toEqual({ x: 100.25, y: 199.5 }));
+    expect(o).toEqual({ x: 101, y: 198 });
+  });
+
   it('長虫は、頭と胴の節が同じだけ補われる', () => {
     const { game, raw } = fake(), tween = new Tween();
     const worm = { x: 100, y: 100, segs: [{ x: 90, y: 100 }, { x: 80, y: 100 }] };

@@ -2,6 +2,8 @@
 // ゲームは 1/60 秒ずつ進むので、画面の更新とずれると、進まないフレームと二歩進むフレームが混ざり、fps が足りていても動きがガタつく。
 // 描く間だけ Game の位置を間の値に差し替え、描き終えたら元に戻す。影・灯り・名札・カメラのどれも同じ位置を読むので、互いにずれない。
 // 決まりの計算（Game.update）は差し替えた値を見ない。
+// 描画は Game を読むだけにする決まり（AGENTS.md）の例外で、差し替えは draw の間に限り、途中で投げても戻す。
+// 描画の中で読んだ位置は間の値なので、Game に書き戻したり、次の歩の計算に使ったりしない。
 import type { Game } from '../game/game';
 
 /** 一歩でこれより遠くへ動いた物は、歩いたのではなく移された（瞬間移動・目覚めた所へ移るなど）とみて、間を補わない（世界の長さ）。 */
@@ -28,8 +30,7 @@ export class Tween {
   /** 一歩進める直前に呼び、動く物の位置を覚える。 */
   before(g: Game): void {
     this.game = g;
-    this.spots.length = this.nums.length = this.keys.length = 0;
-    this.spotWas.length = this.numWas.length = 0;
+    this.forget();
     this.add(g.body);
     for (const r of g.residents) this.add(r);
     for (const n of g.npcs) this.add(n);
@@ -63,6 +64,12 @@ export class Tween {
   /** 覚えた位置を捨てる（早送りなど、before を呼ばずにゲームが進んだ時）。 */
   clear(): void {
     this.game = null;
+    this.forget();
+  }
+
+  private forget(): void {
+    this.spots.length = this.nums.length = this.keys.length = 0;
+    this.spotWas.length = this.numWas.length = 0;
   }
 
   /** 前の歩から今の歩へ k（0〜1）だけ進んだ位置に差し替えて draw を呼び、元に戻す。 */
