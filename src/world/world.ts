@@ -5,7 +5,7 @@
 // 地形はシードから毎回同じに生成される。変化する物（伐られた木など）は Prop の amount として保存する。
 // 集落の誕生・陥落で後から変わる地面と場所（廃村）は、Game が保存して読み込み時に描き直す。
 import { Heap } from '../core/heap';
-import { Rng, RowNoise, RowFbm, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
+import { BandNoise, Rng, RowNoise, RowFbm, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { dist as dist_, segDist as segDist_, clamp as clamp_, hypot as hypot_ } from '../core/math';
 import { footprint as footprint_, eachFootCell as eachFootCell_, maxFootReach as maxFootReach_, footBox as footBox_ } from '../game/footprint';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, AREA_K as AREA_K_, FENCE_WORK as FENCE_WORK_, HOLY_R, HOLY_WALL as HOLY_WALL_, HOLY_LAND } from '../game/constants';
@@ -2360,7 +2360,10 @@ export class World {
   /** 道を引くコスト（高さの粗いマスごと。湖と崩れた大橋のまわりの水は通れない＝無限）。 */
   private roadCost(): Float32Array {
     const c = new Float32Array(TW * TH), h = this.terrain.h, bb = this.brokenBridge;
-    for (let ty = 0; ty < TH; ty++)
+    // マスの中心で測るうねりは、行ごとにノイズの四隅を使い回す。
+    const noise = new BandNoise(this.seed + 13, 260 / TCELL, 0.5, TW);
+    for (let ty = 0; ty < TH; ty++) {
+      const wave = noise.row(ty + 0.5);
       for (let tx = 0; tx < TW; tx++) {
         const i = tx + ty * TW, x = tx * TCELL + TCELL / 2, y = ty * TCELL + TCELL / 2;
         const e = this.water.at(x, y);
@@ -2368,13 +2371,14 @@ export class World {
         const gx = h[Math.min(TW - 1, tx + 1) + ty * TW] - h[Math.max(0, tx - 1) + ty * TW];
         const gy = h[tx + Math.min(TH - 1, ty + 1) * TW] - h[tx + Math.max(0, ty - 1) * TW];
         // 坂を嫌い、ゆるいうねり（道が少しだけ寄り道する）。水は渡るほど高い（狭い所を直角に渡る）。
-        let v = 1 + hypot(gx, gy) * 160 + (valueNoise(x / 260, y / 260, this.seed + 13) - 0.5) * 0.6;
+        let v = 1 + hypot(gx, gy) * 160 + (wave[tx] - 0.5) * 0.6;
         if (e < 0) v += 9;
         else if (e < 14) v += 2;
         // 湖の口のそばの水は、ほとんど渡らない（湖の広さは窪みの形で決まり、nearLake の外まで伸びることがある。橋を湖の縁に架けない）。
         if (e < 0 && this.water.lakeAt(x, y) < 60) v += 400;
         c[i] = v;
       }
+    }
     return c;
   }
 

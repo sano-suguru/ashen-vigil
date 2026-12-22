@@ -134,11 +134,21 @@ test('離れた湖も岸が近い湖も、世界全体で求めた岸からの�
   const inside = Float64Array.from(water.lake, (i) => i < 0 ? 0 : 1e9);
   edt2d(outside, GRID_W, GRID_H);
   edt2d(inside, GRID_W, GRID_H);
-  const cell = CELL;
+  const cell = CELL, height = GRID_H;
   for (let k = 0; k < water.lake.length; k++) {
     const d = water.lake[k] >= 0 ? -(Math.sqrt(inside[k]) - 0.5) * cell : (Math.sqrt(outside[k]) - 0.5) * cell;
     const expected = Math.fround(Math.min(64, d));
     if (water.lakeEdge[k] !== expected) expect(water.lakeEdge[k], String(k)).toBe(expected);
+    // 湖の外では最も近い湖の番号も全候補から選んだ結果と一致する。同じ距離なら上、次に左。
+    if (d <= 0 || d >= 64) continue;
+    const x = k % width, y = Math.floor(k / width), radius = Math.ceil(d / cell) + 1;
+    let best = Infinity, lake = -1;
+    for (let yy = Math.max(0, y - radius); yy <= Math.min(height - 1, y + radius); yy++)
+      for (let xx = Math.max(0, x - radius); xx <= Math.min(width - 1, x + radius); xx++) {
+        const id = water.lake[xx + yy * width], dist = (xx - x) ** 2 + (yy - y) ** 2;
+        if (id >= 0 && dist < best) { best = dist; lake = id; }
+      }
+    expect(water.nearLake((x + 0.5) * cell, (y + 0.5) * cell), String(k)).toBe(lake);
   }
 });
 
