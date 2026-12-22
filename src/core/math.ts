@@ -7,12 +7,16 @@ export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
  * （ほかのブラウザの Math.hypot とは最後の桁が食い違いうるので、そこでは前と世界が少し変わりうる）。
  */
 export function hypot(x: number, y: number): number {
+  if (Math.abs(x) === Infinity || Math.abs(y) === Infinity) return Infinity;
+  return hypotFinite(x, y);
+}
+
+/** 有限な座標の差専用。川と岸の距離を測る内側のループで、無限大の検査を省く。 */
+export function hypotFinite(x: number, y: number): number {
   const a = Math.abs(x), b = Math.abs(y);
-  if (a === Infinity || b === Infinity) return Infinity;
-  if (a !== a || b !== b) return NaN;
-  const m = a > b ? a : b;
+  const m = Math.max(a, b);
   if (m === 0) return 0;
-  const r = (a > b ? b : a) / m;
+  const r = Math.min(a, b) / m;
   return Math.sqrt(1 + r * r) * m;
 }
 export const dist = (ax: number, ay: number, bx: number, by: number): number => hypot(bx - ax, by - ay);
