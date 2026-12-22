@@ -344,7 +344,7 @@ const RISEN_POWER = 2;
 export function addRemains(g: Game, rid: number, x: number, y: number): void {
   g.remains.push({ id: g.id(), rid, x, y, site: Miasma.siteOfPoint(g, x, y)?.id });
   if (g.remains.length > 160) {
-    const i = g.remains.findIndex(b => !g.resident(b.rid)?.outfit);
+    const i = g.remains.findIndex(b => !b.head && !g.resident(b.rid)?.outfit); // 杭に晒された首は首切り役人の目なので消さない（設計書 §51）
     if (i >= 0) g.remains.splice(i, 1);
   }
 }

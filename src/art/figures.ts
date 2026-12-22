@@ -19,6 +19,7 @@ import { rider, RD_POSES } from './stack/rider';
 import { warden, WD_POSES } from './stack/warden';
 import { toller, TL_POSES } from './stack/toller';
 import { ossuary, OS_POSES } from './stack/ossuary';
+import { headsman, hmTrail, HM_POSES, type HmTrailPart } from './stack/headsman';
 import { dog, DG_POSES } from './stack/dog';
 import { hyena, HY_POSES } from './stack/hyena';
 import { blob, BLOB_POSES } from './stack/blob';
@@ -475,6 +476,23 @@ export function ossuaryFigure(step: number, pose: string, frame: number): Sprite
   const f = wrap(frame, frames(OS_POSES, pose));
   const name = `ossuary:${pose}:${f}`;
   return figure(name, step, (a) => layers(name, ossuary(pose as never, f, OSSUARY_RES), a));
+}
+
+/** 首切り役人（処刑場の丘の主。設計書 §51）。人の倍近い背丈の体を、引き伸ばさずにモデルごと大きく作る。薙ぐ時は首の高さの軌跡を描く。 */
+const HEADSMAN_RES = 1.35;
+const HM_TRAILS: [HmTrailPart, TrailColor][] = [['smear', [54, 20, 18, 150]], ['streak', [150, 52, 36, 190]], ['edge', [246, 236, 214, 230]]];
+export function headsmanFigure(step: number, pose: string, frame: number): Sprite {
+  const f = wrap(frame, frames(HM_POSES, pose));
+  const name = `headsman:${pose}:${f}`;
+  return figure(name, step, (a) => {
+    const out = layers(name, headsman(pose as never, f, HEADSMAN_RES), a);
+    // 振った大斧の軌跡は、暗い血煙・赤い筋・刃の白い縁を重ねる（一色の弧だと軽く見える）。座標はモデルと同じ単位なので、モデルと同じ倍率で焼く。
+    for (const [part, col] of HM_TRAILS) {
+      const tr = hmTrail(pose as never, f, part);
+      if (tr) out.push({ b: bakeTrail(`${name}:${part}`, tr, a, HEADSMAN_RES, col), dx: 0, dy: 0 });
+    }
+    return out;
+  });
 }
 
 /** 火を放った騎手（主の系統。設計書 §51）。馬に跨るので、獣と塊より少し小さな解像度で作る（それでも人の倍ほどの高さ）。 */

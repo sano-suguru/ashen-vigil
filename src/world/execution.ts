@@ -21,9 +21,15 @@ export const SEG_W = 16, SEG_D = 14, STAKE_Y = 4;
 export const EX_SCALE = 2.5;
 /** 柵の一切れの種類：杭の柵・首を晒した杭のある柵・門・崩れた切れ目。 */
 export const EX_FENCE = 0, EX_HEADS = 1, EX_GATE = 2, EX_BREACH = 3;
-/** 中に置く物：首切り台・晒し台・吊り籠・首を晒した杭（一本）。 */
-export const EX_BLOCK = 4, EX_PILLORY = 5, EX_GIBBET = 6, EX_STAKE = 7;
-export const EXECUTION_VARIANTS = 8;
+/**
+ * 中に置く物：首切り台・晒し台・吊り籠・首を晒した杭（一本）・刑場の杭（首は弔える骨として別に載せる。下ろすと杭だけ残る）。
+ */
+export const EX_BLOCK = 4, EX_PILLORY = 5, EX_GIBBET = 6, EX_STAKE = 7, EX_POLE = 8;
+/** 首が載ったままの刑場の杭（置く物ではなく、描く側が首の残る杭をこの姿で描く）。 */
+export const EX_POLE_HEAD = 9;
+export const EXECUTION_VARIANTS = 10;
+/** 刑場の杭の、首を載せる高さ（ワールドの高さ。モデルの杭の先 × EX_SCALE）。 */
+export const POLE_HEAD_Z = 12 * 2.5;
 
 /** 柵の輪の半径。丘の頂の平らな所の縁に近い。 */
 export const ENCLOSURE_R = 130;
@@ -36,6 +42,10 @@ export const DITCH_OUT = 22;
 export const MOUND_TOP = 165, MOUND_FOOT = 285, MOUND_H = 48;
 /** 絞首台のまわりの刑場（真ん中から）。主の縄張りの手前の番人と、打ち捨てられた骨はここに。 */
 export const PLAZA_R = 80;
+/**
+ * 刑場の杭の向き（門の向きから。首切り台のまわりを囲み、吊り籠と刑場の番人の持ち場を避ける）。三本は必ず、四本目はときどき立つ。
+ */
+export const POLE_ANGLES = [1.05, -1.1, 2.9, -1.75];
 
 /**
  * 形を決める。門は、言い伝えの町（罪人を引いてきた町）の方へ開く。
@@ -81,23 +91,21 @@ export function angleGap(a: number, b: number): number {
  * 場所の真ん中から追う遠さで決めると、門の番人が丘を回って裏手の切れ目まで追ってきて、切れ目が番人を避ける道にならなかった。
  */
 export const POST_R = 140;
+/** 首切り役人の丘の門の外の番人が追う広さ：持ち場（門の外、柵から DITCH_OUT + 34）から、柵の手前まで。 */
+export const HEADSMAN_POST_R = DITCH_OUT + 26;
 
 /**
  * 番人の持ち場（設計書 §60 の段階）：門の外に並ぶ者、門を入った所、真ん中の手前（主の縄張りの手前）。
  * 正面は番人が並び、裏手の切れ目には置かない（避けて入れる道にする）。
  * 番人の数は日に日に増えるので、少ない日にも門の外・門の内・刑場に一人ずつ立つ順に並べる。
  */
-export function guardPosts(s: { x: number; y: number; enclosure?: Enclosure }): { x: number; y: number }[] {
+export function guardPosts(s: { x: number; y: number; enclosure?: Enclosure }, outsideOnly = false): { x: number; y: number }[] {
   const e = s.enclosure!;
   const g = e.gate;
-  return [
-    onRing(s, g - 0.12, e.r + DITCH_OUT + 34),
-    onRing(s, g, e.r - 40),
-    onRing(s, g - 0.7, PLAZA_R),
-    onRing(s, g + 0.12, e.r + DITCH_OUT + 34),
-    onRing(s, g + 0.7, PLAZA_R),
-    onRing(s, g, e.r + DITCH_OUT + 90),
-  ];
+  const out = [onRing(s, g - 0.12, e.r + DITCH_OUT + 34), onRing(s, g + 0.12, e.r + DITCH_OUT + 34), onRing(s, g, e.r + DITCH_OUT + 90)];
+  // 首切り役人の丘では柵の内に番人を置かない（役人が刑場の番を兼ね、門を抜けた先は一騎打ち。設計書 §51）。
+  if (outsideOnly) return out;
+  return [out[0], onRing(s, g, e.r - 40), onRing(s, g - 0.7, PLAZA_R), out[1], onRing(s, g + 0.7, PLAZA_R), out[2]];
 }
 
 /** NPC の騎士が番人を減らしに行く所：門の外の番人の持ち場の外（番人は門に並ぶので、ほかの向きで待っても出会わない）。 */

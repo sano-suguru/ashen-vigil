@@ -30,7 +30,7 @@ import { chooseOutlet, genWater, WaterField, flowDir as flowDir_, type River, ty
 import { placeScenes, SCENES, type SceneItem, type PlacedScene, type SceneCtx, type SceneThing } from './scenes';
 import { makeSource, markSource as markSource_, hasSourceThing as hasSourceThing_, graveForm, GRAVE_FORMS, GRAVE_NAMES, type SourceCore } from './source';
 import { planHolyCity, type CityPlan } from './holycity';
-import { makeEnclosure, gateOut, gateIn, onRing, angleGap, DITCH_OUT, MOUND_TOP, MOUND_FOOT, MOUND_H, SEG_W, SEG_D, STAKE_Y, EX_SCALE, EX_FENCE, EX_HEADS, EX_GATE, EX_BREACH, EX_BLOCK, EX_PILLORY, EX_GIBBET, EX_STAKE } from './execution';
+import { makeEnclosure, gateOut, gateIn, onRing, angleGap, DITCH_OUT, MOUND_TOP, MOUND_FOOT, MOUND_H, SEG_W, SEG_D, STAKE_Y, EX_SCALE, EX_FENCE, EX_HEADS, EX_GATE, EX_BREACH, EX_BLOCK, EX_PILLORY, EX_GIBBET, EX_STAKE, EX_POLE, POLE_ANGLES, PLAZA_R } from './execution';
 import { cityLot, BUILD_DEFS } from '../game/buildings';
 const hypot = hypot_; // Vitest では import した関数の呼び出しが遅くなるので、ローカル変数にコピーする
 const markSource = markSource_, hasSourceThing = hasSourceThing_; // 場所ごとに毎フレーム参照される（前の立てる所・目印の大きさ）
@@ -3148,6 +3148,14 @@ export class World {
         next += 24 + rng.range(-4, 6);
       }
       along += L;
+    }
+    // 刑場の杭：首切り役人が最後に刎ねた者たちの首を、刑場の内へ向けて晒した（首は弔える骨として miasma.ts が載せる。
+    // 役人の目になり、下ろすと死角ができる。設計書 §51）。吊り籠の間を避け、首切り台のまわりを囲む。
+    // 乱数は柵と晒しの道の後で引く（ほかの物の並びを変えない）。
+    const poles = POLE_ANGLES.slice(0, 3 + (rng.chance(0.5) ? 1 : 0));
+    for (const pa of poles) {
+      const a = e.gate + pa + rng.range(-0.12, 0.12);
+      put(EX_POLE, onRing(s, a, PLAZA_R + 12), a + Math.PI / 2, 3); // モデルの +y（首の顔）を刑場の内（a + π）へ向ける
     }
   }
 

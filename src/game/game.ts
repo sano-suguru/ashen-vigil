@@ -67,13 +67,16 @@ export type Shot = ({ aid: number; uid?: undefined; w?: undefined } | { uid: num
   & { t: number; rid?: number; hit: boolean; dmg: number; style: 'pierce' | 'blunt'; fx: number; fy: number; fly?: Fx };
 
 export interface Fx {
-  kind: 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'herb' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow' | 'stone' | 'chips' | 'impact' | 'stain' | 'flock' | 'wind' | 'heat' | 'parry';
+  kind: 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'herb' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow' | 'stone' | 'chips' | 'impact' | 'stain' | 'flock' | 'wind' | 'heat' | 'parry' | 'crack';
   x: number;
   y: number;
   z: number;
   t: number;
   life: number;
   angle?: number;
+  /** なぎ払いの跡（'sweep'）の半径と、弧の広さ（負なら、振り抜く先が角の小さい側）。なければ 40 と 2.6。 */
+  r?: number;
+  span?: number;
   text?: string;
   color?: string;
   /** 当たりの閃きの形（§38）：斬る（剣・斧）・突く（槍・矢）・打つ（棒・槌・石）。 */
@@ -130,7 +133,7 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** セーブデータのバージョン（§29：セーブデータの形式を変えたら一つ上げる。バージョンが違うセーブデータは読まずに捨てる）。 */
-export const SAVE_VERSION = 110;
+export const SAVE_VERSION = 111;
 /** 取り払われた建物のコピーを残す年数（主人公の一生より長く）と、数の上限（セーブデータを膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 

@@ -282,7 +282,7 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
   }
   if (t.kind === 'drop') { const { what, amount } = dropText(t.d); return { x: t.d.x, y: t.d.y, z: 14, text: `F：落とした${what}を拾う（${amount}）` }; }
   if (t.kind === 'corpse') return { x: t.c.x, y: t.c.y, z: 12, text: t.c.bones ? `F：${Funeral.corpseName(g, t.c)}を調べる` : `F：${Funeral.corpseName(g, t.c)}の亡骸を調べる` };
-  if (t.kind === 'remains') return { x: t.r.x, y: t.r.y, z: 10, text: `F：骨を調べる` };
+  if (t.kind === 'remains') return { x: t.r.x, y: t.r.y, z: t.r.head ? 36 : 10, text: t.r.head ? 'F：晒された首を調べる' : 'F：骨を調べる' };
   if (t.kind === 'camp') return { x: t.x, y: t.y, z: 20, text: 'F：野営の跡を調べる' };
   if (t.kind === 'sword') return { x: t.x, y: t.y, z: 22, text: 'F：地に立つ剣を調べる' };
   if (t.kind === 'lower') return { x: g.body.x, y: g.body.y, z: 34, text: t.s ? `F：亡骸を下ろす（${t.s.name}で弔ってもらう）` : 'F：亡骸を下ろす' };
@@ -429,6 +429,7 @@ function inspectCorpse(g: Game, ui: UI, c: Corpse): void {
 }
 
 function inspectRemains(g: Game, ui: UI, rm: Remains): void {
+  if (rm.head) { inspectHead(g, ui, rm); return; }
   const r = g.resident(rm.rid);
   const t = g.world.history.towns.find((o) => o.id === rm.town);
   const body = r ? [`${r.name}の骨。${personLabel(r.age, r.job, r.sex, r.role)}だった。${r.deathDay}日目に死んだ。`, Funeral.restText(g, r) || '弔われないまま、ここで崩れた。']
@@ -450,6 +451,15 @@ function inspectRemains(g: Game, ui: UI, rm: Remains): void {
         close(ui, g);
       },
     },
+    { label: '立ち去る', action: () => close(ui, g) },
+  ]);
+}
+
+/** 処刑場の丘の刑場の杭に晒された首（設計書 §51）。下ろすと首切り役人の目でなくなり、根もとの骨になる。 */
+function inspectHead(g: Game, ui: UI, rm: Remains): void {
+  const t = g.world.history.towns.find((o) => o.id === rm.town);
+  ui.dialog(Miasma.boneName(g, rm), [`${t ? `${townLabel(t)}から引かれてきた者の首。` : ''}この丘で最後に刎ねられ、刑場の内へ向けて晒された。乾いた目が、まだ刑場を見ている。`], [
+    { label: '首を下ろす', note: '（杭の根もとに置く。担いで弔える）', action: () => { Miasma.lowerHead(g, rm); ui.toast('首を杭から下ろした。'); close(ui, g); } },
     { label: '立ち去る', action: () => close(ui, g) },
   ]);
 }

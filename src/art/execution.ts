@@ -7,7 +7,7 @@
 // (SEG_D / 2 - STAKE_Y) マスずらす（world.ts）。
 import { VoxelModel, pick, MAT, withMat } from '../render/voxel';
 import { C, hh, jit, mix, timberC, woodC, ironC } from './models';
-import { SEG_W, SEG_D, STAKE_Y, EX_FENCE, EX_HEADS, EX_GATE, EX_BREACH, EX_BLOCK, EX_PILLORY, EX_GIBBET } from '../world/execution';
+import { SEG_W, SEG_D, STAKE_Y, EX_FENCE, EX_HEADS, EX_GATE, EX_BREACH, EX_BLOCK, EX_PILLORY, EX_GIBBET, EX_POLE, EX_POLE_HEAD } from '../world/execution';
 
 export { EXECUTION_VARIANTS } from '../world/execution';
 
@@ -186,6 +186,24 @@ function headStake(): VoxelModel {
   return m;
 }
 
+/** 刑場の杭：首切り役人が最後に刎ねた者たちの首を晒した杭。首は弔える骨として上に載せて描き、下ろすと杭だけが残る。先に乾いた血の染み。 */
+function pole(): VoxelModel {
+  const m = new VoxelModel(4, 4, 16);
+  m.put(1, 1, 0, pick(C.soil, 1, 1, 0));
+  m.put(2, 2, 0, pick(C.soil, 2, 2, 0));
+  stake(m, 1, 1, 0, 11);
+  m.put(1, 1, 10, mix(pick(STAKE, 1, 1, 10), 0x3a1612, 0.55));
+  return m;
+}
+
+/** 首の残る刑場の杭：杭の先に、刑場の内（モデルの +y）を向けた首。 */
+function poleHead(): VoxelModel {
+  const m = pole();
+  head(m, 1, 1, 12);
+  m.put(1, 2, 12, mix(C.bone, C.stain, 0.25));
+  return m;
+}
+
 export function executionPiece(v: number): VoxelModel {
   switch (v) {
     case EX_FENCE: return fence(false);
@@ -195,6 +213,8 @@ export function executionPiece(v: number): VoxelModel {
     case EX_BLOCK: return block();
     case EX_PILLORY: return pillory();
     case EX_GIBBET: return gibbet();
+    case EX_POLE: return pole();
+    case EX_POLE_HEAD: return poleHead();
     default: return headStake();
   }
 }

@@ -10,7 +10,7 @@ import type { Game } from './game';
 import type { Building, Gear, GearSlot, Site, Stock, Undead, Settlement, Body, Drop } from './types';
 import { RELICS, SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type BossDef, type RelicDef, type RelicId } from '../world/specials';
 import { B_SWAMP, B_BATTLE } from '../world/terrain';
-import { guardPosts, POST_R } from '../world/execution';
+import { guardPosts, POST_R, HEADSMAN_POST_R, EX_BLOCK, PLAZA_R } from '../world/execution';
 import { forgeMul } from './character';
 import { reveal } from './lore';
 import type { UndeadKind } from '../art/kinds';
@@ -22,7 +22,7 @@ import { inRing } from './settlement';
 import { N_FREE as N_FREE_, IRON_PER_PILE as IRON_PER_PILE_ } from '../world/world';
 // world.ts から import した値もローカル変数にコピーする（テストでは world.ts が vi.mock で差し替えられ、参照のたびに Proxy を通るため。AGENTS.md）。
 const N_FREE = N_FREE_, IRON_PER_PILE = IRON_PER_PILE_;
-import { variantFor, applyVariant, hasTree, spawnTree, chooseTarget, FAMISHED, PLAGUE, RIDER, WARDEN, TOLLER, OSSUARY } from './undead';
+import { variantFor, applyVariant, hasTree, spawnTree, chooseTarget, FAMISHED, PLAGUE, RIDER, WARDEN, TOLLER, OSSUARY, HEADSMAN } from './undead';
 import { Rng } from '../core/rng';
 import { townLabel } from '../world/history';
 import * as Miasma from './miasma';
@@ -948,6 +948,32 @@ export function kindleBlocker(g: Game, s: Site): string | null {
   return null;
 }
 
+/** s の主が首切り役人か：処刑場の丘で、まだ一度も浄めていない間（浄めた後は骸がもう火に送られている。unpurified と同じ）。 */
+export function headsmanSite(g: Game, s: Site): boolean {
+  return s.special === 'gallows' && !s.purified && !g.siteState[s.id]?.everPurified;
+}
+
+/**
+ * 首切り役人が首切り台の前に跪いて、自分の番を待っているか（寄れば立つ。描く時も同じ決めで見る）。
+ */
+export function headsmanWaits(g: Game, s: Site): boolean {
+  if (!headsmanSite(g, s)) return false;
+  const st = g.siteState[s.id];
+  if (st?.calming || st?.remains || st?.lordDownDay === g.clock.day) return false;
+  return hasLord(g, s) && Miasma.sourceUp(g, s) && !lordOf(g, s.id);
+}
+
+/**
+ * 首切り役人の跪く所：首切り台の門の側（自分の番を待つ罪人の位置。設計書 §51）。台がなければ穢れの元の前。
+ * a は台から跪く所への向き（役人は台の方を向いて跪く）。
+ */
+export function headsmanKneel(g: Game, s: Site): { x: number; y: number; a: number } {
+  const b = g.world.props.find((p) => p.kind === 'execution' && p.variant === EX_BLOCK && dist(p.x, p.y, s.x, s.y) < s.r);
+  if (!b || !s.enclosure) { const f = g.world.sourceFront(s); return { ...f, a: Math.PI / 2 }; }
+  const a = s.enclosure.gate;
+  return { x: b.x + Math.cos(a) * 16, y: b.y + Math.sin(a) * 16, a };
+}
+
 /** 鐘の台の場所（穢れの元の脇の場面の物。なければ穢れの元の前）。鐘を背負う骸はここから起き上がる。 */
 export function tollerFrame(g: Game, s: Site): { x: number; y: number } {
   const it = g.world.sceneItems.find((o) => o.thing === 'bellframe' && o.site === s.id && !o.cleared); // 集落に覆われて片付いた台は使わない
@@ -989,6 +1015,8 @@ export function lordName(g: Game, s: Site): string {
     const t = g.world.history.towns.find((o) => o.id === s.town);
     return t ? `${townLabel(t)}の獣` : '飢えの獣';
   }
+  // 首切り役人は、首の代わりに山羊の頭蓋を載せていて、倒すまでは悪魔のような姿でしか分からない（正体は一度倒して分かる。設計書 §51）。
+  if (headsmanSite(g, s)) return g.siteState[s.id]?.lordKnown ? '首切り役人' : '山羊の頭をした者';
   if (ossuarySite(g) === s) {
     const t = g.world.history.towns.find((o) => o.id === s.town);
     return t ? `${townLabel(t)}のあふれた骨` : 'あふれた骨';
@@ -1091,7 +1119,7 @@ function updateSites(g: Game): void {
   // 主人公と共に祭壇の主に挑んでいる騎士（場所ごとに騎士の一覧をなめ直さない）。
   let duels: { x: number; y: number; duel: number }[] | null = null;
   for (const n of g.npcs) if (n.duel != null && !n.dead) (duels ??= []).push({ x: n.x, y: n.y, duel: n.duel });
-  const far = Math.max(110 + LORD_WAKE, RIDER.hear, WARDEN.see, TOLLER.hear, OSSUARY.hear);
+  const far = Math.max(110 + LORD_WAKE, RIDER.hear, WARDEN.see, TOLLER.hear, OSSUARY.hear, HEADSMAN.wake + PLAZA_R);
   for (const s of g.world.sites) {
     // 騎士が届き得る所だけ、どの主がいるかを調べる。祭壇のずれは縦と横を足せば直線距離を覆える。
     // 一騎打ちの騎士は下で別に調べるので、ここで遠い場所を除かない。
@@ -1139,7 +1167,7 @@ function updateSites(g: Game): void {
         const r = g.rng.next();
         const kind: UndeadKind = day >= 3 && r < pWraith ? 'wraith' : day >= 4 - g.world.mods.earlySkeleton && r < pWraith + pSkel ? 'skeleton' : 'zombie';
         // 柵と堀に囲まれた丘は、番人を門の外・門の内・頂の手前の持ち場に順に置く（設計書 §60 の段階。裏手の切れ目には置かない）。
-        const post = s.enclosure ? guardPosts(s)[i % guardPosts(s).length] : null;
+        const posts = s.enclosure ? guardPosts(s, headsmanSite(g, s)) : null, post = posts ? posts[i % posts.length] : null;
         for (let t = 0; t < 10; t++) {
           // 持ち場の際に物がある時（首切り台・絞首台・水）は、少し離れた所まで探す。
           const a = g.rng.range(0, Math.PI * 2), d = post ? g.rng.range(0, t < 5 ? 14 : 44) : g.rng.range(s.r * 0.2, s.r * 0.7);
@@ -1149,7 +1177,8 @@ function updateSites(g: Game): void {
             // 土地ごとの変わり種（枝絡みは番人にはしない。設計書 §19）。
             if (kind === 'zombie') { const v = variantFor(g, s.biome, u.x, u.y); if (v !== 'thorn') applyVariant(g, u, v); }
             // 持ち場の番人は、持ち場のまわりだけを追い、追い終えたら持ち場へ戻る。
-            if (post) u.anchor = { x: post.x, y: post.y, r: POST_R };
+            // 首切り役人の丘の門の外の番人は、柵の手前までしか追わない（門を抜けた先は役人との一騎打ち。設計書 §51）。
+            if (post) u.anchor = { x: post.x, y: post.y, r: headsmanSite(g, s) ? HEADSMAN_POST_R : POST_R };
             break;
           }
         }
@@ -1168,6 +1197,33 @@ function updateSites(g: Game): void {
       const h = plagueHeap(g, s), d = h ? dist(k.x, k.y, h.x, h.y) : 1e9;
       const n = Math.floor(g.clock.t / HEAP_GROAN);
       if (h && d < HEAP_NOTICE && n !== g.heapGroan) { g.heapGroan = n; g.play('undead_groan', h.x, h.y, 0.5 + 0.6 * (1 - d / HEAP_NOTICE)); }
+    }
+    // 首切り役人は、起きる前から首切り台の前に跪いて自分の番を待っていて、遠くから見える（気づける印。設計書 §51）。
+    // 台か目印に寄ると立ち上がる。手下は呼ばない一騎打ち（門と刑場の番人は持ち場に残る）。
+    if (headsmanSite(g, s)) {
+      if (headsmanWaits(g, s)) {
+        // 首切り台に寄るか、ほかの主と同じく目印のどの側の縁に寄っても立つ（目印を調べに来た者を見逃さない）。
+        // 台に寄るのは柵の内からだけ数える（門の外で番人と戦う間に立たない）。
+        const kn = headsmanKneel(g, s), fenceR = s.enclosure?.r ?? s.r;
+        const wakeBy = (x: number, y: number) => (dist(x, y, kn.x, kn.y) < HEADSMAN.wake && dist(x, y, s.x, s.y) < fenceR) || nearSource(x, y);
+        const who = !k.dead && wakeBy(k.x, k.y) ? k : duels?.find((o) => o.duel === s.id && wakeBy(o.x, o.y));
+        if (who) {
+          const pw = sitePower(g, s);
+          const lord = spawnAt(g, 'sourcelord', kn.x, kn.y, s.id, pw) ?? spawnAt(g, 'sourcelord', g.world.sourceFront(s).x, g.world.sourceFront(s).y, s.id, pw);
+          if (lord) {
+            lord.form = 'headsman';
+            lord.maxHp = lord.hp = Math.round(lord.maxHp * HEADSMAN.hp);
+            lord.spd = HEADSMAN.speed;
+            lord.heading = Math.atan2(who.y - lord.y, who.x - lord.x);
+            // 跪いた姿から立ち上がる間は動かない。
+            lord.rising = true;
+            lord.staggerT = HEADSMAN.stand;
+            g.play('creak', lord.x, lord.y, 1);
+            announceLord(g, lord, s);
+          }
+        }
+      }
+      return;
     }
     // 鳴り続ける鐘は、起きる前から台の鐘がひとりでに決まった間で鳴り、遠くから聞こえる（気づける印。設計書 §51）。
     // 台に寄ると、綱を握ったまま倒れていた骸が、鐘を背負って起き上がる。

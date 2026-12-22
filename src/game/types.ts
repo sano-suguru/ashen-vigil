@@ -372,6 +372,11 @@ export interface Remains {
   town?: number;
   /** 飢えの町の跡で力尽きた骸（場面の飾りだった骸を弔えるようにした物）。描く向き（rot）と、元の場面の物の番号（scene）を持つ。 */
   starved?: { rot: number; scene: number };
+  /**
+   * 処刑場の丘の刑場の杭に晒した首（設計書 §51）。rot は首の向く向き（刑場の内）。杭の上にある間は首切り役人の目になり、
+   * 下ろすと（消すと）杭の根もとのふつうの骨になる。
+   */
+  head?: { rot: number };
 }
 
 /** 焦げた地面・穢れの染み・草の戻る跡（設計書 §19）。 */
@@ -581,13 +586,22 @@ export interface Undead {
    * 主の系統（設計書 §51）。famished は飢えの町の見世物の獣：回りながら間合いを取り、飛びかかって押し倒し、枷の鎖で払い、
    * 深手を負うと退いて骸を食べる。ないものは特別な場所・歴史の場所の主。
    */
-  form?: 'famished' | 'plague' | 'rider' | 'warden' | 'toller' | 'ossuary';
+  form?: 'famished' | 'plague' | 'rider' | 'warden' | 'toller' | 'ossuary' | 'headsman';
   /**
    * あふれた骨の動き。shed は剣で剥がれて地面に落ちた骨（amt は戻れば癒える体力、t は戻りはじめるまでの残り、
    * ox・oy は落ちた所）。spillT は骨を撒き散らす予兆の残り、spillCd は次に撒けるまで。
    * heap は撒かれた骨から立った骸骨兵の、元の主の ID（主が崩れると共に崩れる）。
    */
   shed?: { ox: number; oy: number; amt: number; t: number }[];
+  /**
+   * 首切り役人の動き。sweepT は首の高さを横に薙ぐ振りかぶりの残り、chopT は振り下ろす振りかぶりの残り、
+   * openT は振り終えて大斧を戻すまでの隙（この間は正面からも斬れる）。
+   */
+  sweepT?: number;
+  chopT?: number;
+  openT?: number;
+  /** 首切り役人が最後に振った技（振り終えた隙の姿を描き分ける）。 */
+  lastSwing?: 'sweep' | 'chop';
   spillT?: number;
   spillCd?: number;
   heap?: number;

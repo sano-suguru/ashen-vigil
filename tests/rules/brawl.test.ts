@@ -687,6 +687,22 @@ describe('予兆を読んで跳び退く（§44・§47）', () => {
     expect(Brawl.threatOf(g, me(-60, 0, 7, 'npc'), 100)).toBeNull();
   });
 
+  test('首切り役人の首の高さの横薙ぎには気づいて、盾で受けずに跳ぶ。振り下ろしは盾で受けられる', () => {
+    const g = newGame();
+    const u = UndeadSys.spawn(g, 'sourcelord', 0, 0, -1);
+    u.form = 'headsman'; u.heading = 0;
+    u.targetKind = 'npc'; u.targetId = 7;
+    u.sweepT = 0.05; // 振りかぶりの終わり（技の高い者なら気づいている）
+    expect(Brawl.threatOf(g, me(35, 0, 7, 'npc'), 100)).toBe(u);
+    expect(Brawl.blockable(u)).toBe(false);
+    // 狙われていない者も、薙ぐ扇の内にいれば気づく。背の側にいる者は応じない。
+    expect(Brawl.threatOf(g, me(Math.cos(1.2) * 35, Math.sin(1.2) * 35, 8, 'npc'), 100)).toBe(u);
+    expect(Brawl.threatOf(g, me(-35, 0, 8, 'npc'), 100)).toBeNull();
+    u.sweepT = 0; u.chopT = 0.05;
+    expect(Brawl.threatOf(g, me(30, 0, 7, 'npc'), 100)).toBe(u);
+    expect(Brawl.blockable(u)).toBe(true);
+  });
+
   test('穢れの樹の根は、盛り上がった土の上にいる者が気づき、盾では受けず、根の出る所から離れて跳ぶ', () => {
     const g = newGame();
     const tree = UndeadSys.spawn(g, 'tree', 0, 0, -1);

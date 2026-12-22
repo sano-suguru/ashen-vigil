@@ -101,7 +101,8 @@ describe('穢れの元', () => {
     // 縁はモデルの形で見る：外接する円の内でも、モデルから離れた所（細長い目印の短い辺の側など）を通り過ぎても起きない。
     for (const s of marks) {
       const i = w.markIndex(s), R = w.markReach(s);
-      if (i < 0) continue;
+      // 首切り役人は、目印から離れた刑場の首切り台に寄っても起きる（headsman.test.ts で確かめる）。
+      if (i < 0 || s.special === 'gallows') continue;
       g.undead = g.undead.filter((u) => u.leash !== s.id);
       g.siteState[s.id].lordDownDay = -1;
       const f = w.sourceFront(s);

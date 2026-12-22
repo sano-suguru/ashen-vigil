@@ -25,7 +25,7 @@ import * as Hero from './hero';
 import { skill } from './skills';
 import { JOB_NAMES } from './lines';
 import * as Keepsakes from './keepsakes';
-import { PLAZA_R } from '../world/execution';
+import { PLAZA_R, EX_POLE } from '../world/execution';
 
 export const MIASMA_MAX = 100;
 /** これ以上で祭壇ができる。 */
@@ -464,6 +464,26 @@ export function placeBones(g: Game): void {
     if (it.thing !== 'starved' || !s || s.purified) return;
     g.remains.push({ id: g.id(), rid: -1, x: it.x, y: it.y, site: s.id, town: s.town, starved: { rot: it.rot, scene: i } });
   });
+  // 処刑場の丘の刑場の杭には、首切り役人が最後に刎ねた者たちの首が晒されている（役人の目になる。設計書 §51）。乱数は使わない。
+  for (const s of g.world.sites.slice(0, g.world.genSiteCount)) {
+    if (!s.enclosure || s.purified) continue;
+    for (const p of g.world.props) {
+      if (p.kind !== 'execution' || p.variant !== EX_POLE || dist(p.x, p.y, s.x, s.y) > s.r) continue;
+      g.remains.push({ id: g.id(), rid: -1, x: p.x, y: p.y, site: s.id, town: s.town, head: { rot: p.rot ?? 0 } });
+    }
+  }
+}
+
+/**
+ * 杭に晒された首を下ろす（設計書 §51）。首切り役人の目でなくなり、杭の根もとのふつうの骨になる（担いで弔える）。
+ * 骨が杭に重なって隠れないよう、根もとの刑場の内の側へずらして置く。
+ */
+export function lowerHead(g: Game, r: Remains): void {
+  if (!r.head) return;
+  const a = r.head.rot + Math.PI / 2; // 首の顔の向き（モデルの +y）＝刑場の内
+  r.x += Math.cos(a) * 8; r.y += Math.sin(a) * 8;
+  r.head = undefined;
+  g.play('pick_up', r.x, r.y);
 }
 
 /** 骨がどの場所の物か（近くの場所）。 */
@@ -476,8 +496,9 @@ export function siteOfPoint(g: Game, x: number, y: number): Site | undefined {
  * at（骨のある場所）を渡し、それがその町の跡や墓所なら、場所の名がもう町を名指しているので町を繰り返さない
  * （「シュタイン修道院跡の名もない骨」。場所の名と並べて書く所で使う）。
  */
-export function boneName(g: Game, r: Pick<Remains, 'rid' | 'town' | 'starved'>, at?: Site): string {
+export function boneName(g: Game, r: Pick<Remains, 'rid' | 'town' | 'starved' | 'head'>, at?: Site): string {
   if (r.starved) return '飢えて力尽きた者の骸';
+  if (r.head) return '杭に晒された首';
   const res = g.resident(r.rid);
   if (res) return `${res.name}の骨`;
   const t = g.world.history.towns.find((o) => o.id === r.town);
