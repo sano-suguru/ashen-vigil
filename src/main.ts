@@ -5,6 +5,7 @@ import { scheduleAutosave } from './autosave';
 import { Game, loadSave } from './game/game';
 import { Renderer } from './render/renderer';
 import { bakeCount } from './render/stack';
+import { Tween } from './render/tween';
 import { UI } from './ui/ui';
 import { PhotoMode, type PhotoContext } from './ui/photo';
 import { Input } from './input';
@@ -21,7 +22,7 @@ import { tipSettings } from './game/tips';
 import type { Building } from './game/types';
 import type { BodyInput } from './game/body';
 import { lightRadius } from './game/body';
-import { advancePlay, advanceRest, playClock } from './game/play-step';
+import { advancePlay, advanceRest, playClock, stepPart } from './game/play-step';
 import { approachers, groanSources, waterSound } from './audio/sources';
 import { riverLooks } from './render/shore';
 import { RING_R } from './game/constants';
@@ -207,6 +208,8 @@ function pickSuccessor(c: Review.Successor): void {
 }
 let time = 0;
 const clock = playClock();
+const tween = new Tween();
+const beforeStep = (g: Game) => tween.before(g);
 
 try {
   ui.volume = Number(localStorage.getItem('lychgate-volume') ?? '0.6');
@@ -690,11 +693,50 @@ function memoryFrame(dt: number): void {
   if (mem.m.done) endMemory();
 }
 
+/** 遊んでいる間（と時が流れる間）の 1 フレームを描く：カメラを追わせ、世界と文字を描く。 */
+function drawPlay(dt: number, paused: boolean): void {
+  // カメラ。倒れている間は聖堂を映す。
+  const k = game.body;
+  const { x: fx, y: fy } = follow(game);
+  // 主人公が死んだ瞬間は、亡骸へ寄せる（deathmoment.ts。遊んでいる間と早送りの間は 0）。その場で次の一生へ移る時（流れ着いた誰か・生まれを選ぶ誰か）は、跳ばずに引き戻す（早送りへ移る時は beginLapse・beginMemory で 0 にする）。
+  const close = DeathMoment.now(game).close, cam0 = renderer.cam.close;
+  renderer.cam.closeTo(close >= cam0 || cam0 - close < 0.002 ? close : cam0 + (close - cam0) * (1 - Math.exp(-dt * 3)), window.innerHeight);
+  if (lapse) {
+    // 早送りの間は、亡くなった人の集落を引きの絵で（寄せ具合も、ゆっくり引いていく）。
+    const cam = renderer.cam;
+    cam.frame += (lapseFrame(lapse.r) - cam.frame) * (1 - Math.exp(-dt * 1.5));
+    cam.fit(window.innerHeight);
+    cam.x += (lapse.x - cam.x) * (1 - Math.exp(-dt * 1.5));
+    cam.y += (lapse.y - cam.y) * (1 - Math.exp(-dt * 1.5));
+  } else {
+    // 見張り台・石壁の上（登り降りの途中も）では、描いている所（高い所）と、その下の射る地面との間を画面の真ん中に。
+    const hp = Watch.heroPose(game);
+    // 登っている間は、射手の目で見渡せるよう自動で引く（§45）。
+    renderer.cam.liftTo(!!hp && !k.dead, dt, window.innerHeight);
+    if (hp && !k.dead) {
+      const up = renderer.cam.screenDirToWorld(0, -hp.z * 0.5 / SQ);
+      renderer.cam.update(dt, hp.x + up.x, hp.y + up.y);
+    } else renderer.cam.update(dt, fx, fy);
+  }
+
+  let prompt = null;
+  if (target && !paused && !game.resting) {
+    const p = promptText(target, game);
+    prompt = p;
+  }
+  // F で開いた対話などを、このフレームから見せる。
+  photo.update(photoCtx());
+  syncPhoto();
+  renderer.render(game, paused && !lapse ? 0 : dt, { prompt, tracked: ui.tracked, time });
+}
+
 function frame(dt: number): void {
   // 早送りの景色の間は下の描画まで来ないので、ここでも写真モードから戻す。
   photo.update(photoCtx());
   syncPhoto();
   time += dt;
+  // 遊んでいる間のほかは、一歩ずつ覚えた位置から補わない（早送りや、読み込んだ別の世界で、古い位置から動いて見えないように）。
+  if (memory || !started || lapse || game.resting) tween.clear();
   if (memory) {
     memoryFrame(dt);
     // 新しい世界の始まり（題字の間）なら、環境音は消したまま（§35）。
@@ -733,7 +775,7 @@ function frame(dt: number): void {
         if (until !== 'dusk' && !Werewolf.takeWoke(game)) Hero.unshelter(game);
       }
     } else {
-      advancePlay(game, clock, dt, bodyInput());
+      advancePlay(game, clock, dt, bodyInput(), beforeStep);
       target = findTarget(game);
       if (input.wasPressed('KeyF') && target) {
         interact(game, ui, target, hooks);
@@ -742,43 +784,13 @@ function frame(dt: number): void {
     }
   }
 
-  // カメラ。倒れている間は聖堂を映す。
-  const k = game.body;
-  const { x: fx, y: fy } = follow(game);
-  // 主人公が死んだ瞬間は、亡骸へ寄せる（deathmoment.ts。遊んでいる間と早送りの間は 0）。その場で次の一生へ移る時（流れ着いた誰か・生まれを選ぶ誰か）は、跳ばずに引き戻す（早送りへ移る時は beginLapse・beginMemory で 0 にする）。
-  const close = DeathMoment.now(game).close, cam0 = renderer.cam.close;
-  renderer.cam.closeTo(close >= cam0 || cam0 - close < 0.002 ? close : cam0 + (close - cam0) * (1 - Math.exp(-dt * 3)), window.innerHeight);
-  if (lapse) {
-    // 早送りの間は、亡くなった人の集落を引きの絵で（寄せ具合も、ゆっくり引いていく）。
-    const cam = renderer.cam;
-    cam.frame += (lapseFrame(lapse.r) - cam.frame) * (1 - Math.exp(-dt * 1.5));
-    cam.fit(window.innerHeight);
-    cam.x += (lapse.x - cam.x) * (1 - Math.exp(-dt * 1.5));
-    cam.y += (lapse.y - cam.y) * (1 - Math.exp(-dt * 1.5));
-  } else {
-    // 見張り台・石壁の上（登り降りの途中も）では、描いている所（高い所）と、その下の射る地面との間を画面の真ん中に。
-    const hp = Watch.heroPose(game);
-    // 登っている間は、射手の目で見渡せるよう自動で引く（§45）。
-    renderer.cam.liftTo(!!hp && !k.dead, dt, window.innerHeight);
-    if (hp && !k.dead) {
-      const up = renderer.cam.screenDirToWorld(0, -hp.z * 0.5 / SQ);
-      renderer.cam.update(dt, hp.x + up.x, hp.y + up.y);
-    } else renderer.cam.update(dt, fx, fy);
-  }
-
-  let prompt = null;
-  if (target && !paused && !game.resting) {
-    const p = promptText(target, game);
-    prompt = p;
-  }
-  // F で開いた対話などを、このフレームから見せる。
-  photo.update(photoCtx());
-  syncPhoto();
-  renderer.render(game, paused && !lapse ? 0 : dt, { prompt, tracked: ui.tracked, time });
+  // カメラも同じ補った位置を追う（主人公だけを補うと、カメラとの差で主人公が画面の中で揺れる）。
+  tween.draw(game, stepPart(clock), () => drawPlay(dt, paused));
   ui.camAngle = renderer.cam.angle;
   ui.update(game, dt);
 
   // 音。
+  const k = game.body;
   const panOf = (x: number, y: number) => clamp((renderer.cam.toScreen(x, y).x - renderer.cam.w / 2) / (renderer.cam.w / 2), -1, 1);
   for (const s of game.sfx) {
     const opts = s.x == null || s.y == null ? { volume: s.volume } : { volume: s.volume, pan: panOf(s.x, s.y), distance: dist(s.x, s.y, k.x, k.y) };
