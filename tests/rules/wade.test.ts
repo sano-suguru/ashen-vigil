@@ -3,8 +3,9 @@
 // 水が運んだ土のたまる浅い所（川の曲がりの内・湖のなだらかな岸・川が湖へ流れ込む口）は歩いて入れ、
 // 浸かると足が重く、スプライトは浸かった深さだけ沈む（world.soakAt）。浅瀬・橋・凍った川の上は渡れる。増水の時は浅い所も入れない。
 import { describe, expect, test } from 'vitest';
-import { newGame, run, teleport, walk, noRaids, toDay } from '../helpers/game';
-import { G_WATER, SHOAL_WALK } from '../../src/world/world';
+import { newGame, run, teleport, walk, noRaids, toDay, setNav } from '../helpers/game';
+import { moveFriendly } from '../../src/game/residents';
+import { G_WATER, N_FREE, SHOAL_WALK } from '../../src/world/world';
 import { separate } from '../../src/game/undead';
 import { blockedGround } from '../../src/game/village';
 import { CELL, GRID_W, GRID_H } from '../../src/game/constants';
@@ -82,6 +83,28 @@ describe('浅い所（設計書 §48）', () => {
       expect(w.cellBlocks(w.cellOf(p.x, p.y))).toBe(true);
       w.setRiverMode('normal');
     }
+  });
+
+  test('住民は浅瀬では足が重く、横に進んだ先の深い水には縦に踏み込まない', () => {
+    const g = newGame(), w = g.world, r = g.rOf(g.home).find((o) => o.id !== g.heroRid)!;
+    w.setRiverMode('normal');
+    const { x, y } = shoalSpot(w, true)!;
+    r.x = x; r.y = y;
+    setNav(g, w.cellOf(x, y), N_FREE);
+    const speed = w.wadeSpeed(x, y);
+    expect(speed).toBeLessThan(1);
+    moveFriendly(g, r, 1, 1);
+    expect([r.x, r.y]).toEqual([x + speed, y + speed]);
+
+    // 増水した浅瀬の手前を陸にする。歩行マスは通れても、最後の縦の移動は水深で止まる。
+    w.setRiverMode('flood');
+    const k = w.cellOf(x, y);
+    for (const i of [k - GRID_W - 1, k - GRID_W, k]) setNav(g, i, N_FREE);
+    w.water.dry[k - GRID_W - 1] = w.water.dry[k - GRID_W] = 1;
+    expect(w.wadeDepth(x, y)).toBeGreaterThan(2);
+    r.x = x - CELL; r.y = y - CELL;
+    moveFriendly(g, r, CELL, CELL);
+    expect([r.x, r.y]).toEqual([x, y - CELL]);
   });
 
   test('浅い水の中で押される時、屍者は足が重くなるが死霊はそのまま動く', () => {

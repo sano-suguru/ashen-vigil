@@ -184,18 +184,32 @@ export function canStand(g: Game, x: number, y: number): boolean {
 export function moveFriendly(g: Game, r: Resident, dx: number, dy: number, dt = 0): void {
   const w = g.world;
   // 水の中では足が重い。
-  const sp = w.wadeSpeed(r.x, r.y);
+  const foot = w.cellOf(r.x, r.y), dry = w.water.dry;
+  const sp = dry[foot] ? 1 : w.wadeSpeed(r.x, r.y);
   dx *= sp; dy *= sp;
   // 足元に建物が建って閉じ込められた時は、外へ出られるようにする。行き先へ向かったままだと塞がったマスを歩き続け、
   // 増水した川を渡り切ってしまうので、いちばん近い立てるマスへ向きを変える。
-  const trapped = !residentPassable(w, w.cellOf(r.x, r.y));
+  const trapped = !residentPassable(w, foot);
   if (trapped) { const o = outward(w, r.x, r.y, dx, dy); if (o) [dx, dy] = o; } // 近くに立てるマスがなければ、行き先へ向かって出る
   // 閉じた門に突き当たったら、開けてもらう（設計書 §31）。
   if (dt > 0) Gate.knockAhead(g, r.x, r.y, dx, dy, dt);
   const x0 = r.x, y0 = r.y;
   let wet = false; // 水際で止められた（壁ではなく）
-  if (dx !== 0 && (trapped || residentPassable(w, w.cellOf(r.x + dx, r.y)))) { if (trapped || w.canWade(r.x, r.y, r.x + dx, r.y)) r.x += dx; else wet = true; }
-  if (dy !== 0 && (trapped || residentPassable(w, w.cellOf(r.x, r.y + dy)))) { if (trapped || w.canWade(r.x, r.y, r.x, r.y + dy)) r.y += dy; else wet = true; }
+  // 通行を調べたマスが確実に陸なら、水の深さも 0。横に動いた後の位置から縦を調べる。
+  if (dx !== 0) {
+    const x = r.x + dx, k = w.cellOf(x, r.y);
+    if (trapped || residentPassable(w, k)) {
+      if (trapped || dry[k] || w.canWade(r.x, r.y, x, r.y)) r.x = x;
+      else wet = true;
+    }
+  }
+  if (dy !== 0) {
+    const y = r.y + dy, k = w.cellOf(r.x, y);
+    if (trapped || residentPassable(w, k)) {
+      if (trapped || dry[k] || w.canWade(r.x, r.y, r.x, y)) r.y = y;
+      else wet = true;
+    }
+  }
   // 水際で止められたら、水際に沿って進む（world.shoreSlide）。
   if (wet && r.x === x0 && r.y === y0) {
     const s = w.shoreSlide(r.x, r.y, dx, dy);
