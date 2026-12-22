@@ -1,6 +1,7 @@
 // テストツールのテスト：世界のキャッシュ（tests/world-cache.ts・tests/setup.ts）が、作り直した世界と同じ物を渡すか。
 // コピーが元とまったく同じ中身・同じクラスで、コピーを書き換えてもキャッシュに響かなければ、
 // 世界の関数は中身だけを見て動くので、遊びの結果も作り直した時と同じになる。
+import { deepStrictEqual } from 'node:assert/strict';
 import { expect, test, vi } from 'vitest';
 import * as WorldMod from '../../src/world/world';
 import * as GameMod from '../../src/game/game';
@@ -16,7 +17,8 @@ test.each([12345, 1, 2])('シード %i：コピーは作り直した世界と同
   const fresh = new RealWorld(seed);
   expect(Object.getPrototypeOf(copy)).toBe(Object.getPrototypeOf(fresh));
   expect(Object.getPrototypeOf(copy.terrain)).toBe(Object.getPrototypeOf(fresh.terrain));
-  expect(copy).toStrictEqual(fresh);
+  // 地形などの大きな型付き配列も含め、世界全体を Node の厳密比較で調べる。
+  deepStrictEqual(copy, fresh);
 });
 
 test('コピーを書き換えても、キャッシュと次のコピーには響かない', () => {

@@ -67,10 +67,12 @@ describe('崖（§17）', () => {
 test('崖の縁から足元までの帯には、ほかの物（木・岩・茂みなど）を置かない', () => {
   for (const seed of [SEED, SEED + 1, SEED + 2]) {
     const w = newGame(seed).world;
+    const gap = CLIFF_PROP_GAP - 0.5, bad = new Misses();
     for (const p of w.props) {
       if (p.kind === 'cliff') continue;
-      expect(w.cliffs.onBand(p.x, p.y, CLIFF_PROP_GAP - 0.5), `シード ${seed} の ${p.kind} (${p.x | 0},${p.y | 0})`).toBe(false);
+      if (w.cliffs.onBand(p.x, p.y, gap) !== false) bad.add(`${p.kind} (${p.x | 0},${p.y | 0})`);
     }
+    bad.expectNone(`シード ${seed} の崖の帯にある物`);
   }
 });
 
