@@ -12,8 +12,11 @@ export function playClock() {
   return { acc: 0, lastBlock: false, held: { attack: false, dodge: false, swap: false, weapon: false, blockTap: false } };
 }
 
-/** 実時間の経過秒数からゲームの更新回数を求める。入力の方向はカメラに依存しないワールド座標で渡す。 */
-export function advancePlay(game: Game, clock: ReturnType<typeof playClock>, dt: number, inp: BodyInput | null): void {
+/**
+ * 実時間の経過秒数からゲームの更新回数を求める。入力の方向はカメラに依存しないワールド座標で渡す。
+ * before は一歩ごとに、進める直前に呼ぶ（描画が前の歩の位置を覚える。render/tween.ts）。
+ */
+export function advancePlay(game: Game, clock: ReturnType<typeof playClock>, dt: number, inp: BodyInput | null, before?: (game: Game) => void): void {
   const held = clock.held;
   // 描画だけのフレームやヒットストップ中に押したボタンも、最初の更新で一度だけ使う。
   if (inp) {
@@ -32,6 +35,7 @@ export function advancePlay(game: Game, clock: ReturnType<typeof playClock>, dt:
       const now = !inp ? null : first
         ? { ...inp, ...held }
         : { ...inp, attack: false, dodge: false, swap: false, weapon: false, blockTap: false };
+      before?.(game);
       game.update(STEP, now);
       if (first) held.attack = held.dodge = held.swap = held.weapon = held.blockTap = false;
       first = false;
@@ -41,6 +45,11 @@ export function advancePlay(game: Game, clock: ReturnType<typeof playClock>, dt:
   }
   clock.lastBlock = !!inp?.block;
   clampToWorld(game.body, WORLD_W, WORLD_H);
+}
+
+/** 次の一歩までの進み（0〜1）。描画が、前の歩と今の歩の間のどこを描くかに使う。 */
+export function stepPart(clock: ReturnType<typeof playClock>): number {
+  return Math.min(1, Math.max(0, clock.acc / STEP));
 }
 
 /** 休息は描画と入力に時間を残す。区切るのは画面の更新だけで、世界は必ず 1/30 秒ずつ進める。 */
