@@ -64,6 +64,19 @@ function runRoot(i: number): number {
   return i;
 }
 
+/** 空いたマスの続きがこの行のどこで途切れるか。k は空きと分かった最初のマスの次。 */
+function freeEnd(view: DataView, base: Uint8Array, k: number, rowEnd: number): number {
+  // N_FREE は 0。先のマスを上位にして4マスずつ読み、先頭の 0 ビットの数を 8 で割ると、
+  // 先頭から何マスが空きか分かる。行末の4マスに満たない分は一つずつ見る。
+  while (k + 4 <= rowEnd) {
+    const bits = view.getUint32(k);
+    if (bits !== 0) return k + (Math.clz32(bits) >>> 3);
+    k += 4;
+  }
+  while (k < rowEnd && base[k] === N_FREE) k++;
+  return k;
+}
+
 /**
  * 陸の連結成分を初めから数える。マスを一つずつたどらず、行ごとの空いたマスの続きを、上の行の重なる続きとつなぐ
  * （季節や嵐で川の様子が変わるたびに数え直すので、軽く。たどるマスの数ではなく続きの数で済む）。
@@ -74,6 +87,7 @@ function countLand(world: World): void {
   const lab = landOf && landOf.length === n ? landOf : new Int32Array(n);
   // import した値はローカル変数にコピーする（全マスを回るループのため。AGENTS.md）。
   const base = world.baseNav, FREE = N_FREE, W = GRID_W, H = GRID_H;
+  const view = new DataView(base.buffer, base.byteOffset, base.byteLength);
   // 続きの始まりと終わりは、マスの番号で持つ。
   const rs = runStart, re = runEnd, parent = runParent;
   let nr = 0, prev0 = 0;
@@ -83,7 +97,7 @@ function countLand(world: World): void {
     for (let k = row; k < rowEnd; ) {
       if (base[k] !== FREE) { lab[k++] = -1; continue; }
       rs[nr] = k;
-      while (k < rowEnd && base[k] === FREE) k++;
+      k = freeEnd(view, base, k + 1, rowEnd);
       re[nr] = k;
       parent[nr] = nr;
       // この続きの真上 [start, end) と重なる続きにつなぐ。左で終わった分だけ読み飛ばす。
