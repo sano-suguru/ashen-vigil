@@ -2,7 +2,7 @@
 // hypot は Math.hypot と、selectKth は並べた配列と、biomeShare は円の中の点を一つずつ数えた数と、edt2dBox は世界全体の距離変換と比べる。
 import { describe, expect, test } from 'vitest';
 import { Heap } from '../../src/core/heap';
-import { hypot, segDist } from '../../src/core/math';
+import { hypot, hypotFinite, segDist } from '../../src/core/math';
 import { Rng, valueNoise } from '../../src/core/rng';
 import { selectKth, TCELL, TW, TH } from '../../src/world/terrain';
 import { CELL, GRID_W, GRID_H, WORLD_W, WORLD_H } from '../../src/game/constants';
@@ -13,7 +13,11 @@ import { newGame } from '../helpers/game';
 describe('二つの値の hypot', () => {
   test('端の値（0・-0・無限・NaN・とても小さい値・とても大きい値・同じ値）で Math.hypot と同じ', () => {
     const vals = [0, -0, 1, -1, 3, 4, 0.1, 1e-200, 1e-320, 5e-324, 1e308, -1e308, Infinity, -Infinity, NaN];
-    for (const a of vals) for (const b of vals) expect(Object.is(hypot(a, b), Math.hypot(a, b)), `${a}, ${b}`).toBe(true);
+    for (const a of vals) for (const b of vals) {
+      const ref = Math.hypot(a, b);
+      expect(Object.is(hypot(a, b), ref), `${a}, ${b}`).toBe(true);
+      if (Number.isFinite(a) && Number.isFinite(b)) expect(hypotFinite(a, b)).toBe(ref);
+    }
   });
 
   test('いろいろな大きさの値で Math.hypot と同じ', () => {
@@ -194,6 +198,27 @@ test('湖を作り直すと、浅瀬は今の湖の底の高さで決まり、�
   expect(water.lakeBounds).toHaveLength(1);
   expect(water.lake.includes(0)).toBe(true);
   expect(water.shoal.every((v) => v === 0)).toBe(true);
+});
+
+test('水面の上下と岸の近くで、高さのむらを常に足した時と同じ湖になる', () => {
+  const water = new WaterField(), h = new Float32Array(TW * TH);
+  const comp = new Int32Array(h.length).fill(-1);
+  const lake = { x: 18 * TCELL, y: 4 * TCELL, r: 50, level: 0.5, comp: 0, seed: 42 };
+  // 高さの違う平らな帯を並べる。位置をずらしても同じ高さにとどまる、帯の真ん中を調べる。
+  const offsets = [-0.0061, -0.0059, 0, 0.0059, 0.0061, 0];
+  for (let y = 0; y < 8; y++) {
+    comp.fill(0, y * TW, y * TW + offsets.length * 6);
+    offsets.forEach((v, i) => h.fill(lake.level + v, y * TW + 6 * i, y * TW + 6 * (i + 1)));
+  }
+  water.build([], [lake], h, comp);
+  for (let i = 0; i < offsets.length; i++) {
+    const floor = h[6 * i + 3];
+    for (let gy = 5; gy < 11; gy++) {
+      const gx = (6 * i + 3) * TCELL / CELL, x = (gx + 0.5) * CELL, y = (gy + 0.5) * CELL;
+      const level = floor + (valueNoise(x / 40, y / 40, lake.seed) - 0.5) * 0.008 + (valueNoise(x / 13, y / 13, lake.seed + 1) - 0.5) * 0.003;
+      expect(water.lake[gx + gy * GRID_W]).toBe(level < lake.level ? 0 : -1);
+    }
+  }
 });
 
 test('川と道筋の探索では優先度が同じ子なら左を選び、親と同じなら入れ替えない', () => {

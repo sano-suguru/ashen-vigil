@@ -3,10 +3,10 @@
 // 各マスの水が流れ込む先を決める。その流れに沿って雨を集め、集まった量の多いマスを川にする。抜け道のない窪みは湖になる。
 import { Heap } from '../core/heap';
 import { BandNoise, Rng, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
-import { clamp as clamp_, hypot as hypot_ } from '../core/math';
+import { clamp as clamp_, hypot as hypot_, hypotFinite as hypotFinite_ } from '../core/math';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, AREA_K } from '../game/constants';
 import { selectKth as selectKth_, TCELL as TCELL_, TW as TW_, TH as TH_ } from './terrain';
-const hypot = hypot_; // Vitest では import した関数の呼び出しが遅くなるので、ローカル変数にコピーする
+const hypot = hypot_, hypotFinite = hypotFinite_; // Vitest では import した関数の呼び出しが遅くなるので、ローカル変数にコピーする
 // Vitest は import した値を使うたびにモジュールオブジェクトのプロパティ参照に変換するので、ループの中で使う物はローカル変数にコピーする（tools/README.md）。
 const selectKth = selectKth_, fbm = fbm_, valueNoise = valueNoise_, clamp = clamp_;
 const WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, TCELL = TCELL_, TW = TW_, TH = TH_;
@@ -809,7 +809,7 @@ export class WaterField {
             // hypot は大きい方の差より小さくならないので、それで測っても縮まらないマスは hypot を求めずに飛ばす（結果は同じ）。
             const ex = rx - dx * t, ey = ry - dy * t, w = a.w + dw * t, wob = wn * scale;
             if (Math.max(Math.abs(ex), Math.abs(ey)) - w - wob >= edge[k]) continue;
-            const d = hypot(ex, ey) - w - wob;
+            const d = hypotFinite(ex, ey) - w - wob;
             if (d < edge[k]) { edge[k] = d; near[k] = (ri << 16) | (t < 0.5 ? i : i + 1); }
           }
         }
@@ -820,6 +820,8 @@ export class WaterField {
     this.lakeBounds.length = 0;
     sh.fill(0);
     const LAKE_SHALLOW = 0.004, LAKE_SOFT = 0.002;
+    // 岸の高さのむらは最大 0.008 / 2 + 0.003 / 2 = 0.0055。丸めの余裕も残す。
+    const shoreMargin = 0.006;
     const boxes: { x0: number; y0: number; x1: number; y1: number }[] = [];
     const margin = Math.ceil(BAND / CELL) + 2;
     lakes.forEach((l, li) => {
@@ -831,11 +833,11 @@ export class WaterField {
         const tx = k % TW, ty = (k - tx) / TW;
         // hSample は隣り合う高さの間の値を返す。岸のむらで下がるのは最大 0.0055 なので、
         // 周囲 8 マスも含めて水面より十分高い所は、ずらした先がこのマスでも水にならない。
-        if (h[k] > l.level + 0.006) {
+        if (h[k] > l.level + shoreMargin) {
           let low = false;
           for (let j = 0; j < 8; j++) {
             const x = tx + NB[j][0], y = ty + NB[j][1];
-            if (x >= 0 && y >= 0 && x < TW && y < TH && h[x + y * TW] <= l.level + 0.006) { low = true; break; }
+            if (x >= 0 && y >= 0 && x < TW && y < TH && h[x + y * TW] <= l.level + shoreMargin) { low = true; break; }
           }
           if (!low) continue;
         }
@@ -858,7 +860,9 @@ export class WaterField {
           if (comp[tc] !== l.comp) continue;
           // 緩い斜面では位置のずれだけでは岸がほとんど動かないので、高さにも二つの大きさのむらを足す（緩いほど大きく出入りする）。
           const floor = hSample(h, wx, wy);
-          if (floor + (valueNoise(x / 40, y / 40, l.seed) - 0.5) * 0.008 + (valueNoise(x / 13, y / 13, l.seed + 1) - 0.5) * 0.003 < l.level) {
+          // 水面から十分に離れた所は、むらを足しても水の内外は変わらない。
+          if (floor > l.level + shoreMargin) continue;
+          if (floor < l.level - shoreMargin || floor + (valueNoise(x / 40, y / 40, l.seed) - 0.5) * 0.008 + (valueNoise(x / 13, y / 13, l.seed + 1) - 0.5) * 0.003 < l.level) {
             const k = gx + gy * GRID_W;
             lakeId[k] = li;
             // 浅瀬も岸を決める時と同じ位置の高さで測る。湖が重なった所は最後の湖の深さを使う。
