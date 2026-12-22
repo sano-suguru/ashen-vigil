@@ -226,6 +226,8 @@ export function isWall(t: BuildingType): boolean {
 // 進み具合や破損、柵の段などはその都度見る。
 export interface BuildingGroups {
   walls: Building[];
+  /** 付け柵の印は planIceFence が追加直後、最初に一覧を引く前に付け、撤去まで変わらない。 */
+  winterWalls: Building[];
   others: Building[];
   towers: Building[];
   steps: Building[];
@@ -238,10 +240,12 @@ const groups = new WeakMap<Building[], BuildingGroups>();
 export function groupBuildings(own: Building[]): BuildingGroups {
   const had = groups.get(own);
   if (had) return had;
-  const list: BuildingGroups = { walls: [], others: [], towers: [], steps: [], houses: [], hasHedge: false };
+  const list: BuildingGroups = { walls: [], winterWalls: [], others: [], towers: [], steps: [], houses: [], hasHedge: false };
   for (const b of own) {
-    if (isWall(b.type) || b.type === 'wallstub') list.walls.push(b);
-    else list.others.push(b);
+    if (isWall(b.type) || b.type === 'wallstub') {
+      list.walls.push(b);
+      if (b.winter) list.winterWalls.push(b);
+    } else list.others.push(b);
     switch (b.type) {
       case 'watchtower': list.towers.push(b); break;
       case 'fencestep': list.steps.push(b); break;

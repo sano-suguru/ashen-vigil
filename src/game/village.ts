@@ -978,13 +978,13 @@ export function iceWorkSpot(g: Game, s: Settlement, x: number, y: number): { x: 
  * 輪の内から歩いて立てる所のない区画（二つの流れの出会う所など、岸が凍らない所）は、付け柵を立てられないので数えない。
  */
 function iceGaps(g: Game, s: Settlement, own: Building[]): number[] {
-  const lv = ringLv(s), has = new Set(own.filter((b) => b.winter && wallLv(b, s) === lv).map((b) => b.ring));
+  const lv = ringLv(s), has = new Set(groupBuildings(own).winterWalls.filter((b) => wallLv(b, s) === lv).map((b) => b.ring));
   return waterSegs(g, s).filter((i) => { if (has.has(i)) return false; const p = g.ringPos(s, i, lv); return !!iceWorkSpot(g, s, p.x, p.y); });
 }
 
 /** 付け柵を立てたいか：岸が凍り始めていて、柵を立てた村で（柵のない村は聖堂に籠もる。§55）、立てていない水の側がある。 */
 function wantsIceFence(g: Game, s: Settlement, own: Building[]): boolean {
-  return g.world.riverMode === 'icing' && own.some((b) => isWall(b.type) && !b.winter && b.progress >= 1) && iceGaps(g, s, own).length > 0;
+  return g.world.riverMode === 'icing' && groupBuildings(own).walls.some((b) => isWall(b.type) && !b.winter && b.progress >= 1) && iceGaps(g, s, own).length > 0;
 }
 
 /** 付け柵を一つ計画する（wantsIceFence の時だけ呼ぶ）。 */
@@ -1002,7 +1002,7 @@ function planIceFence(g: Game, s: Settlement, own: Building[]): Building {
  */
 export function iceBreach(g: Game, s: Settlement): boolean {
   if (g.world.riverMode !== 'frozen') return false;
-  const lv = ringLv(s), stood = new Set(g.bOf(s).filter((b) => b.winter && b.progress >= 1 && isStanding(b) && wallLv(b, s) === lv).map((b) => b.ring));
+  const lv = ringLv(s), stood = new Set(groupBuildings(g.bOf(s)).winterWalls.filter((b) => b.progress >= 1 && isStanding(b) && wallLv(b, s) === lv).map((b) => b.ring));
   return waterSegs(g, s).some((i) => !stood.has(i));
 }
 
@@ -1015,8 +1015,8 @@ export function tidyIceFences(g: Game, s: Settlement): void {
   if (m === 'icing') return;
   const thaw = m !== 'frozen';
   let gone = 0;
-  for (const b of groupBuildings(g.bOf(s)).walls) {
-    if (!b.winter || (!thaw && b.progress >= 1)) continue;
+  for (const b of groupBuildings(g.bOf(s)).winterWalls) {
+    if (!thaw && b.progress >= 1) continue;
     const wood = BUILD_DEFS[b.type].cost.wood ?? 0;
     if (b.progress >= 1) s.stock.wood += Math.floor(wood / 2);
     else if (b.supplied) s.stock.wood += wood;
@@ -1424,8 +1424,9 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   if (g.world.riverMode === 'icing') {
     // 計画した後に立つ所がなくなった付け柵（岸の所に建物が建った）へは、大工を向けない。
     const reach = (b: Building) => !!iceWorkSpot(g, s, b.x, b.y);
-    const unpaid = own.find((b) => b.winter && b.progress < 1 && !b.supplied);
-    const going = own.find((b) => b.winter && b.progress < 1 && b.supplied && reach(b)) ?? (unpaid && reach(unpaid) && canAfford(g, s, 'palisade') ? unpaid : undefined);
+    const { winterWalls } = groupBuildings(own);
+    const unpaid = winterWalls.find((b) => b.progress < 1 && !b.supplied);
+    const going = winterWalls.find((b) => b.progress < 1 && b.supplied && reach(b)) ?? (unpaid && reach(unpaid) && canAfford(g, s, 'palisade') ? unpaid : undefined);
     if (going) return going;
     if (!unpaid && wantsIceFence(g, s, own) && canAfford(g, s, 'palisade')) return planIceFence(g, s, own);
   }

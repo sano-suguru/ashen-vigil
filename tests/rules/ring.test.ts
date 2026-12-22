@@ -478,6 +478,30 @@ describe('冬の付け柵（設計書 §55）', () => {
     g.world.setRiverMode('normal');
   });
 
+  test('付け柵の一覧は、建て始めと撤去で入れ替わり、建ち上がりや破損はその場で反映する', () => {
+    const { g, s } = setup();
+    g.world.setRiverMode('icing');
+    finish(g, s);
+    g.world.setRiverMode('frozen');
+    const [first, second] = ice(g, s);
+    expect(Village.iceBreach(g, s)).toBe(false);
+    first.broken = true;
+    expect(Village.iceBreach(g, s)).toBe(true);
+    first.broken = false;
+    expect(Village.iceBreach(g, s)).toBe(false);
+    g.removeBuilding(second);
+    expect(Village.iceBreach(g, s)).toBe(true);
+    g.world.setRiverMode('icing');
+    const next = Village.chooseConstruction(g, s)!;
+    expect(next.winter).toBe(true);
+    expect(next.ring).toBe(second.ring);
+    g.world.setRiverMode('frozen');
+    expect(Village.iceBreach(g, s)).toBe(true);
+    next.progress = 1;
+    expect(Village.iceBreach(g, s)).toBe(false);
+    g.world.setRiverMode('normal');
+  });
+
   test('全部が凍るまでに建て切れなかった付け柵はやめて払った木材を戻し、解けたら（大工がいなくても）付け柵を取り払って木材の半分を戻す', () => {
     const { g, s } = setup();
     g.world.setRiverMode('icing');
