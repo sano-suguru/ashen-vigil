@@ -2,7 +2,8 @@
 // 地面の見た目を変えないため、どんな順に引いても valueNoise と寸分違わない値を返すこと。
 import { describe, expect, test } from 'vitest';
 import { valueNoise, fbm, RowNoise, RowFbm, BandNoise } from '../../src/core/rng';
-import { fieldNoise, fieldNoiseRow } from '../../src/world/world';
+import { fieldNoise, fieldNoiseRow, groundNoise } from '../../src/world/world';
+import { CELL, GRID_W, GRID_H } from '../../src/game/constants';
 import { TCELL, TW, TH } from '../../src/world/terrain';
 
 // 小さなシードと、ゲームが選び得る大きなシード（乱数の計算が 2^53 を超えて丸まる）。
@@ -59,4 +60,18 @@ test('川の流れと道路のうねりを行ごとに求めても、各マス�
         valueNoise((x * TCELL + TCELL / 2) / 260, (y * TCELL + TCELL / 2) / 260, seed + 13)));
     }
   }
+});
+
+test('古い畑・林・森の空き地のノイズは、行や列を飛ばしてもマスの中心で引いた fbm と同じ', () => {
+  const cell = CELL, width = GRID_W, height = GRID_H, sample = fbm;
+  const columns = Array.from({ length: width }, (_, i) => (i * 5) % width);
+  for (const seed of SEEDS)
+    for (const scale of [260, 300, 200]) {
+      const noise = groundNoise(seed, scale);
+      for (const y of [0, 1, 37, height - 1, 1]) {
+        noise.setRow(y);
+        expect(columns.map((x) => noise.at(x))).toEqual(columns.map((x) =>
+          sample((x * cell + cell / 2) / scale, (y * cell + cell / 2) / scale, seed, 3)));
+      }
+    }
 });
