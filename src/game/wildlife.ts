@@ -163,19 +163,22 @@ export function update(g: Game, dt: number): void {
     if (Math.abs(s.x - fx) <= FAR + r && Math.abs(s.y - fy) <= FAR + r) nearby.push(sx.length);
     sx.push(s.x); sy.push(s.y); sr.push(r);
   }
-  /** (x, y) が入っている輪の番号。どの輪にも入っていなければ -1。 */
+  // 輪から余裕を持って離れていれば、短い一歩の先では調べ直さない。
+  // 動かす範囲の端は、近くの輪の一覧にない集落に踏み込むことがあるので毎回調べる。
+  const margin = 4, CLEAR = -2;
+  /** 入っている輪の番号。輪の外なら -1、余白の中にも輪がなければ CLEAR。 */
   const ringOf = (x: number, y: number): number => {
-    // 追われて遠くへ逃げた獲物や、一歩で範囲を出る時の移動先では、遠くの集落も見る。
-    const far = Math.abs(x - fx) > FAR || Math.abs(y - fy) > FAR;
+    const dx = Math.abs(x - fx), dy = Math.abs(y - fy), far = dx > FAR || dy > FAR;
     const n = far ? sx.length : nearby.length;
+    let clear = dx < FAR - margin && dy < FAR - margin;
     for (let j = 0; j < n; j++) {
       const i = far ? j : nearby[j], r = sr[i];
-      if (Math.abs(x - sx[i]) >= r || Math.abs(y - sy[i]) >= r) continue;
+      if (Math.abs(x - sx[i]) > r + margin || Math.abs(y - sy[i]) > r + margin) continue;
       if (dist(x, y, sx[i], sy[i]) < r) return i;
+      clear = false;
     }
-    return -1;
+    return clear ? CLEAR : -1;
   };
-  const nearLiving = (x: number, y: number): boolean => ringOf(x, y) >= 0;
   const nav = g.world.nav, w = g.world, FREE = N_FREE;
   let rot = false;
   for (const a of nearbyAnimals(g.animals, fx, fy, hunted)) {
@@ -186,7 +189,8 @@ export function update(g: Game, dt: number): void {
     }
     if ((Math.abs(a.x - fx) > FAR || Math.abs(a.y - fy) > FAR) && (!hunted.length || !hunted.includes(a.id))) continue;
     // 足元が塞がった（水が上がった・物が建った）獣は、どの向きへも一歩目が塞がれて足踏みし続けるので、いちばん近い立てるマスへまっすぐ出る。
-    if (nav[w.cellOf(a.x, a.y)] !== FREE) {
+    const foot = w.cellOf(a.x, a.y);
+    if (nav[foot] !== FREE) {
       const out = standCell(w, a.x, a.y);
       if (out < 0) continue;
       const c = cellCenter(out), d = dist(a.x, a.y, c.x, c.y), step = RUN[a.kind] * dt;
@@ -258,10 +262,14 @@ export function update(g: Game, dt: number): void {
       }
     }
     if (a.state === 'walk' || a.state === 'run') {
-      const sp = w.wadeSpeed(a.x, a.y), nx = a.x + a.vx * dt * sp, ny = a.y + a.vy * dt * sp;
-      if (nav[w.cellOf(nx, a.y)] === FREE && w.canWade(a.x, a.y, nx, a.y) && (inside || !nearLiving(nx, a.y))) a.x = nx;
+      // 陸と分かるマスでは、歩けるかを調べた時のマス番号で水深の計算も済む。
+      const sp = w.water.dry[foot] ? 1 : w.wadeSpeed(a.x, a.y), nx = a.x + a.vx * dt * sp, ny = a.y + a.vy * dt * sp;
+      const skipRing = inside || (ring === CLEAR && Math.abs(nx - a.x) < margin && Math.abs(ny - a.y) < margin);
+      const xCell = w.cellOf(nx, a.y);
+      if (nav[xCell] === FREE && (w.water.dry[xCell] || w.canWade(a.x, a.y, nx, a.y)) && (skipRing || ringOf(nx, a.y) < 0)) a.x = nx;
       else { a.vx = -a.vx; turned = true; }
-      if (nav[w.cellOf(a.x, ny)] === FREE && w.canWade(a.x, a.y, a.x, ny) && (inside || !nearLiving(a.x, ny))) a.y = ny;
+      const yCell = w.cellOf(a.x, ny);
+      if (nav[yCell] === FREE && (w.water.dry[yCell] || w.canWade(a.x, a.y, a.x, ny)) && (skipRing || ringOf(a.x, ny) < 0)) a.y = ny;
       else { a.vy = -a.vy; turned = true; }
       a.anim += dt * (a.state === 'run' ? 10 : 5);
       if (turned && (a.vx || a.vy)) a.heading = Math.atan2(a.vy, a.vx);
