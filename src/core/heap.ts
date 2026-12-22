@@ -38,7 +38,8 @@ export class Heap {
       while (i * 2 + 1 < n) {
         const l = i * 2 + 1, r = l + 1;
         // 同点では左の子を選び、親と同じなら動かさない（川や道筋の選択に影響する）。
-        const m = r < n && p[r] < p[l] ? r : l;
+        // 左右は予測しにくい。右を選ぶ時だけ 1 を足すと、V8 では分岐を減らせる。
+        const m = l + +(r < n && p[r] < p[l]);
         if (p[m] >= lp) break;
         k[i] = k[m]; p[i] = p[m];
         i = m;

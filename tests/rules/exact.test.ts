@@ -207,6 +207,17 @@ test('川と道筋の探索では優先度が同じ子なら左を選び、親�
   }
 });
 
+test('探索の候補を取り出す時、右の子が軽ければ右へ下り、左しかない段でも順を保つ', () => {
+  const heap = new Heap();
+  const priorities = [0, 3, 1, 4, 5, 2];
+  priorities.forEach((p, i) => heap.push(i, p));
+  for (const i of [0, 2, 5, 1, 3, 4]) {
+    expect(heap.pop()).toBe(i);
+    expect(heap.topPri).toBe(priorities[i]);
+  }
+  expect(heap.size).toBe(0);
+});
+
 test('川の角を落とすたびに別の配列を作る場合と、等間隔に取り直した点と距離が一致する', () => {
   const rng = new Rng(23);
   const points = [{ x: 10, y: -60 }, { x: 10, y: -60 }, { x: 46, y: -60 }];
