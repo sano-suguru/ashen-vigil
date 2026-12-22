@@ -38,6 +38,7 @@ export class Tween {
     for (const c of g.corpses) this.add(c); // 運ばれている亡骸
     for (const e of g.watchPerch.values()) {
       this.add(e.at);
+      this.add(e.perch); // 登り切った主人公は、上を歩く位置をここに持つ（body.ts）
       this.climbs.push(e);
       this.climbWas.push(e.h);
     }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Tween, TWEEN_JUMP } from '../../src/render/tween';
 import { advancePlay, playClock, stepPart, STEP } from '../../src/game/play-step';
-import { heroPose } from '../../src/game/watch';
+import { heroPose, type HeroAloft, type Perch } from '../../src/game/watch';
 import { lightSources, nextLightFrame } from '../../src/game/light';
 import type { Game } from '../../src/game/game';
 import { newGame, walk } from '../helpers/game';
@@ -12,7 +12,7 @@ function fake() {
   const body = { x: 500, y: 500 };
   const game = {
     hitStop: 0, body, residents: [], npcs: [], undead: [], animals: [], corpses: [], fx: [] as { t: number }[],
-    watchPerch: new Map<number, { at: { x: number; y: number }; h: number }>(),
+    watchPerch: new Map<number, { at: { x: number; y: number }; perch: { x: number; y: number }; h: number }>(),
     update(dt: number) { body.x += SPEED * dt; },
   };
   return { game: game as unknown as Game, raw: game, body };
@@ -40,7 +40,7 @@ describe('前の歩と今の歩の間の位置で描く', () => {
 
   it('描き終えたら元の値に戻す。描く途中で投げても、同じ物を二度数えても', () => {
     const { game, raw, body } = fake(), tween = new Tween();
-    raw.watchPerch.set(1, { at: body, h: 0.2 });
+    raw.watchPerch.set(1, { at: body, perch: { x: 0, y: 0 }, h: 0.2 });
     raw.fx.push({ t: 0.1 });
     tween.before(game);
     body.x = 501.1; raw.watchPerch.get(1)!.h = 0.4; raw.fx[0].t = 0.2;
@@ -51,6 +51,17 @@ describe('前の歩と今の歩の間の位置で描く', () => {
       throw new Error('描けない');
     })).toThrow('描けない');
     expect([body.x, body.y, raw.watchPerch.get(1)!.h, raw.fx[0].t]).toEqual([501.1, 500, 0.4, 0.2]);
+  });
+
+  it('見張り台・石壁の上を歩く主人公も、描く位置（heroPose）が前の歩と今の歩の間になる', () => {
+    const g = newGame(), tween = new Tween(), k = g.body;
+    const foot = { x: k.x, y: k.y, z: 0 }, top = { x: k.x + 10, y: k.y, z: 40 };
+    const perch = { bid: -1, x: top.x, y: top.y, z: 40, time: 1, foot, top } as unknown as Perch;
+    g.watchPerch.set(g.heroRid, { at: { x: k.x, y: k.y }, perch, h: 1, up: true, hero: true, sid: g.homeSid, draw: 0, loose: 0 } as HeroAloft);
+    tween.before(g);
+    perch.x += 1; // body.ts は上を歩く主人公の位置を perch に持つ
+    tween.draw(g, 0.5, () => { expect(heroPose(g)!.x).toBeCloseTo(top.x + 0.5); });
+    expect(heroPose(g)!.x).toBe(top.x + 1);
   });
 
   it('一歩で遠くへ移された物と、覚えていない世界・捨てた後は、今の位置で描く', () => {
