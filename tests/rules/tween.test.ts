@@ -64,6 +64,16 @@ describe('前の歩と今の歩の間の位置で描く', () => {
     expect(heroPose(g)!.x).toBe(top.x + 1);
   });
 
+  it('長虫は、頭と胴の節が同じだけ補われる', () => {
+    const { game, raw } = fake(), tween = new Tween();
+    const worm = { x: 100, y: 100, segs: [{ x: 90, y: 100 }, { x: 80, y: 100 }] };
+    (raw.undead as object[]).push(worm);
+    tween.before(game);
+    for (const p of [worm, ...worm.segs]) p.x += 1;
+    tween.draw(game, 0.5, () => expect([worm, ...worm.segs].map((p) => p.x)).toEqual([100.5, 90.5, 80.5]));
+    expect([worm, ...worm.segs].map((p) => p.x)).toEqual([101, 91, 81]);
+  });
+
   it('一歩で遠くへ移された物と、覚えていない世界・捨てた後は、今の位置で描く', () => {
     const { game, body } = fake(), other = fake(), tween = new Tween();
     const seen = (g: Game, b: { x: number }) => { let x = NaN; tween.draw(g, 0.5, () => { x = b.x; }); return x; };

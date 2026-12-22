@@ -33,7 +33,10 @@ export class Tween {
     this.add(g.body);
     for (const r of g.residents) this.add(r);
     for (const n of g.npcs) this.add(n);
-    for (const u of g.undead) this.add(u);
+    for (const u of g.undead) {
+      this.add(u);
+      if (u.segs) for (const p of u.segs) this.add(p); // 長虫の胴の節
+    }
     for (const a of g.animals) this.add(a);
     for (const c of g.corpses) this.add(c); // 運ばれている亡骸
     for (const e of g.watchPerch.values()) {
