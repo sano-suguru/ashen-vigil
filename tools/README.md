@@ -2,6 +2,16 @@
 
 ゲーム本体には含まれない、確かめるためのツールをまとめる。
 
+- [テスト](#テスト)
+- [画面なしで流す（`sim:*`・`bench:world`）](#画面なしで流すsimbenchworld)
+- [ブラウザのメモリ（`mem:play`）](#ブラウザのメモリmemplay)
+- [モデルから作るテーブル（`gen:footprints`）](#モデルから作るテーブルgenfootprints)
+- [スクリーンショット（`shots:*`）](#スクリーンショットshots)
+- [AI によるシーンの撮影（`tools/capture/`）](#ai-によるシーンの撮影toolscapture)
+- [告知の予告編（`tools/trailer/`）](#告知の予告編toolstrailer)
+- [開発時だけ使えるもの](#開発時だけ使えるもの)
+- [クラウドの作業場所を整える（`cloud-setup.sh`）](#クラウドの作業場所を整えるcloud-setupsh)
+
 ## テスト
 
 ゲームの規則が守られているかを、Vitest のテスト（`tests/`）で確かめる。ゲームの状態部分は画面なしで動くので、node の上で走らせる。
@@ -41,7 +51,12 @@
 - セットアップは `tests/helpers/game.ts` にある物を使う（世界を作る・時を進める・瞬間移動・祭壇を砕く・セーブしてロードし直す など）。
 - ①〜③で同時に走らせるワーカーは利用できる CPU 数の4分の3（切り上げ）を目安にする。メモリの4分の3に1ワーカーあたり 2 GiB が収まる数までに抑え、最低1つは動かす。条件をそろえて測る時は `npm test -- --maxWorkers=3` のように指定する。
 - ブラウザ API の最小限のモック（`document` と `localStorage`）は `tests/setup.ts`。`localStorage` はテストごとに空にする。
-- ワーカーごとに最大12個の世界を残し（条件に合う世界を探す時に繰り返し使うシード1〜8を優先し、ほかは最近使った順）、同じシードならコピーを渡す（`tests/world-cache.ts`。テストのコードの中だけで、ゲームの中身は変えない）。同じシード・同じ始め方（`new Game(seed, undefined, opts)`）の新しいゲームも最近使った6個を残してコピーする（一度目からコピーを渡すので、どのテストも作りたてのゲームのコピーを受け取る）。ロード・世界を渡して作るゲーム・`localStorage` に何かある時（前の世界からの記録）はコピーせず作り直す。コピーが作り直した物と同じことは `tests/seeds/world-cache.test.ts` で確かめている。そのため、ゲームの始まりで、シードと始め方と `localStorage` のほかの物（モジュールの値など）を読まない。コピーでは、ゲームの始まりに呼ばれる関数（`setupNew` など）は呼ばれないので、それを `vi.spyOn` で見るテストは、`globalThis.__gameCacheForget(seed, opts)` でキャッシュを消してから作る。
+- 同じシードの世界とゲームは、テストの間だけキャッシュしてコピーを渡す（`tests/world-cache.ts`。ゲームの中身は変えない）。コピーが作り直した物と同じことは `tests/seeds/world-cache.test.ts` で確かめている。
+  - 世界はワーカーごとに最大12個残す。条件に合う世界を探す時に繰り返し使うシード1〜8を優先し、ほかは最近使った順にする。
+  - 同じシード・同じ始め方（`new Game(seed, undefined, opts)`）の新しいゲームは、最近使った6個を残す。一度目からコピーを渡すので、どのテストも作りたてのゲームのコピーを受け取る。
+  - ロード・世界を渡して作るゲーム・`localStorage` に何かある時（前の世界からの記録）は、コピーせず作り直す。
+  - ゲームの始まりで、シードと始め方と `localStorage` のほかの物（モジュールの値など）を読まない。コピーに反映されない。
+  - コピーでは、ゲームの始まりに呼ばれる関数（`setupNew` など）は呼ばれない。それを `vi.spyOn` で見るテストは、`globalThis.__gameCacheForget(seed, opts)` でキャッシュを消してから作る。
 - 負荷に気をつける：Vitest は、import した値や関数（`GRID_W`・`clamp` など）を使うたびに、モジュールオブジェクトのプロパティ参照に変換する。何十万回も回るループの中で使うと、ゲームより何倍も遅くなり、テストが遅くなるうえ、負荷のテストが本当の負荷を映さなくなる。そうした箇所では、ファイルの先頭やループに入る前にローカル変数にコピーしておく。`src/world/world.ts` から import する値（`N_FREE` など）は特に重い：テストでは生成済みの世界をキャッシュするために `tests/setup.ts` が world.ts を `vi.mock` で差し替えるので、参照のたびに Proxy を通る（`src/game/game.ts` も同じく差し替えるので、src からは型以外を import しない）。
 - 何万もの点や組を確かめる時は、ループの中で `expect` を呼ばず、失敗した物を `tests/helpers/misses.ts` の `Misses` に集めて、終わりに一度だけ確かめる。`expect` は一回に数マイクロ秒かかり、百万回呼ぶと数秒になる。`Misses` は初めの数件だけを記録するので、大きく壊れた時にも何十万もの行を出さない。
 
@@ -82,14 +97,6 @@
 
 ## スクリーンショット（`shots:*`）
 
-`node tools/screens/check-layers.mjs` は、開発サーバーの WebGL2 で仕上げ前のピクセルを読み、灯りの重なり・人物と地面の印・目印の隠れ方・光る物の重ね順と、切り抜きの重なりや地面のテクスチャ・描画先の解放を確かめる。
-
-`node tools/screens/check-fx.mjs` は、古い設定での起動、描画に使う canvas の枚数、写真モードでのミニマップの非表示、設定画面で高と低を切り替えた時のピクセル比、再読み込み後の値を確かめる。
-
-`node tools/screens/check-overlay.mjs` は、文字の色・アトラスの再利用と解放・アイコンと地図のピクセルを確かめる。
-
-`node tools/screens/logo.mjs` で、起動と遊び方に使うタイトルロゴの画像（`src/assets/logo.png`）を焼き直せる。
-
 先に `npm run dev` で開発サーバーを起動しておく。Playwright は devDependencies に入っている（`npm ci` で入る）。ブラウザは別に要るので、初めてスクリーンショットを撮る時と Playwright のバージョンを上げた時は `npx playwright install chromium` で入れる（バージョンとブラウザが合わないと起動できない）。開発サーバーが別の URL なら `BASE_URL=http://localhost:5174 npm run shots:game` のように指定する。
 
 ```bash
@@ -118,6 +125,13 @@ npm run shots:game -- --light 41 43     # 組み合わせてもよい
 
 - `shots:dev` は、引数で撮る画面を絞れる（`npm run shots:dev -- motions`）。動きの一覧は、`npm run dev` の間に `/tools/screens/devshots.html?view=motions&cols=tend,stand,hurt,bandage` のように開くと、列（`cols`）と職業（`jobs`）を絞って見られる。倒れ伏した姿と亡骸の見比べ（`view=fallen`。§45）もある。回避の姿の一覧（`view=dodge`）は、`&all=1` を付けるとほかの姿も並べ、`&z=6` で大きくできる。
 - `shots:atmos` の負荷は、GPU のない環境ではソフトウェアで描くため、段階どうしの比較にしか使えない。実際の fps は、URL に `?fps` を付けて確かめる。
+
+画面を一つの用途で確かめるツールは、npm のコマンドを通さずに走らせる。
+
+- `node tools/screens/check-layers.mjs`：開発サーバーの WebGL2 で仕上げ前のピクセルを読み、灯りの重なり・人物と地面の印・目印の隠れ方・光る物の重ね順と、切り抜きの重なりや地面のテクスチャ・描画先の解放を確かめる。
+- `node tools/screens/check-fx.mjs`：古い設定での起動、描画に使う canvas の枚数、写真モードでのミニマップの非表示、設定画面で高と低を切り替えた時のピクセル比、再読み込み後の値を確かめる。
+- `node tools/screens/check-overlay.mjs`：文字の色・アトラスの再利用と解放・アイコンと地図のピクセルを確かめる。
+- `node tools/screens/logo.mjs`：起動と遊び方に使うタイトルロゴの画像（`src/assets/logo.png`）を焼き直せる。
 
 ## AI によるシーンの撮影（`tools/capture/`）
 
