@@ -230,7 +230,7 @@ function keepPath(g: Game, pathFor: string | undefined, x: number, y: number, d:
 }
 
 /**
- * 住民の経路探索で、昼の 1 フレームに調べてよいマスの数（Game.pathBudget。Game.update が毎フレーム満たす。夜は限らない）。朝に何人もが一斉に仕事へ
+ * 住民の経路探索で、昼の 1 フレームに調べてよいマスの数（Game.pathBudget。Game.update が毎フレーム満たす。夜は、夜襲の最中に守り手が経路を待って固まらないよう限らない）。朝に何人もが一斉に仕事へ
  * 向かう時など、経路探索が1 フレームに重なると重いので、使い切ったら残りの人は次のフレームで経路を求める。
  */
 export const PATH_BUDGET = 6000;
@@ -1524,7 +1524,8 @@ function quitHunt(r: Resident, id: number): void {
 
 /**
  * 獲物を追う経路探索のマスの上限。狩人は集落からの直線の遠さで獲物を選ぶので、川や森を大回りしないと届かない獲物を選ぶと、
- * 獲物が動いて経路を求め直すたびに大きな経路探索になる（1 フレームが重くなる）。上限の中で届かない獲物は狙わない。
+ * 獲物が動いて経路を求め直すたびに大きな経路探索になる（1 フレームが重くなる）。上限の中で届かない獲物は狙わない
+ * （遠回りして追い続ける狩人は、暮らしの上でも不自然に見える）。
  */
 const HUNT_PATH = 4000;
 
@@ -3073,6 +3074,7 @@ function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
   if (!spot) { skipPlug(g, r, b); return false; }
   if (climbDown(g, r, dt)) return true;
   tookGiveUp(r);
+  // 破れ目は動かず、探すのは一度きりなので、敵へ寄る時のような小さい上限は置かない。
   const arrived = walkTo(g, r, spot.x, spot.y, dt, 6, false);
   // 着けない破れ目（経路がない・門の向こう）は、その夜は選ばない。
   if (!arrived && tookGiveUp(r)) { skipPlug(g, r, b); return false; }
