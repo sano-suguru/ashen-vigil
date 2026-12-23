@@ -48,10 +48,12 @@ fi
 CF_BIN="$(npm prefix -g)/bin/cf"
 if [ -x "$CF_BIN" ]; then ln -sf "$CF_BIN" "$BIN/"; fi
 
-# フォントを使う文字だけに絞る時（scripts/subset-fonts.py）に使う。
-# OS の Python に入れるのを pip が断る環境（PEP 668）でも入るようにする
-PIP_BREAK_SYSTEM_PACKAGES=1 PIP_ROOT_USER_ACTION=ignore python3 -m pip install -q --disable-pip-version-check "fonttools==${FONTTOOLS_VER}" "brotli==${BROTLI_VER}"
-
 # 依存を lock ファイルどおりに入れる
 cd "$ROOT"
 npm ci
+
+# フォントを使う文字だけに絞る時（scripts/subset-fonts.py）に使う。
+# OS の Python に入れるのを pip が断る環境（PEP 668）でも入るようにする。
+# ふだんの開発には要らないので、入らなくても知らせるだけで続ける
+PIP_BREAK_SYSTEM_PACKAGES=1 PIP_ROOT_USER_ACTION=ignore python3 -m pip install -q --disable-pip-version-check "fonttools==${FONTTOOLS_VER}" "brotli==${BROTLI_VER}" \
+  || echo "fonttools と brotli を入れられなかった（フォントを絞る時だけ要る）" >&2
