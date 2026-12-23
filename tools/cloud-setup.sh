@@ -6,9 +6,9 @@
 set -euo pipefail
 
 # 版を固定する（latest だと作り直すたびにふるまいが変わりうる）。NODE_VER は手で .nvmrc の版の範囲に保つ
-NODE_VER=v26.13.1
+NODE_VER=v26.15.1
 NPM_VER=12.2.3
-CF_VER=1.0.0
+CF_VER=1.3.0
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN="$HOME/.local/bin"
