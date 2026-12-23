@@ -141,4 +141,4 @@ npm run shots:game -- --light 41 43     # 組み合わせてもよい
 
 ## クラウドの作業場所を整える（`cloud-setup.sh`）
 
-Claude Code のクラウドや Codex Cloud などで、Node・npm・Cloudflare の CLI（`cf`）をバージョンを固定して入れ、`npm ci` まで済ませる。手順の基準はこのファイルで、各サービスの環境のセットアップスクリプトには呼び出しの一行だけを書く（例：`bash ashen-vigil/tools/cloud-setup.sh`。呼ぶ場所からリポジトリへのパスはサービスごとに違う）。バージョンを上げる時はこのファイルだけを直す。
+Claude Code のクラウドや Codex Cloud などで、Node・npm・Cloudflare の CLI（`cf`）・フォントを絞るための Python パッケージ（`fonttools`・`brotli`）をバージョンを固定して入れ、`npm ci` まで済ませる。手順の基準はこのファイルで、各サービスの環境のセットアップスクリプトには呼び出しの一行だけを書く（例：`bash ashen-vigil/tools/cloud-setup.sh`。呼ぶ場所からリポジトリへのパスはサービスごとに違う）。バージョンを上げる時はこのファイルだけを直す。

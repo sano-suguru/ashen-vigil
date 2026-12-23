@@ -9,6 +9,8 @@ set -euo pipefail
 NODE_VER=v26.15.1
 NPM_VER=12.2.3
 CF_VER=1.3.0
+FONTTOOLS_VER=4.69.1
+BROTLI_VER=1.2.1
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN="$HOME/.local/bin"
@@ -45,6 +47,10 @@ if [ "$(cf --version 2>/dev/null || true)" != "$CF_VER" ]; then
 fi
 CF_BIN="$(npm prefix -g)/bin/cf"
 if [ -x "$CF_BIN" ]; then ln -sf "$CF_BIN" "$BIN/"; fi
+
+# フォントを使う文字だけに絞る時（scripts/subset-fonts.py）に使う。
+# OS の Python に入れるのを pip が断る環境（PEP 668）でも入るようにする
+PIP_BREAK_SYSTEM_PACKAGES=1 PIP_ROOT_USER_ACTION=ignore python3 -m pip install -q --disable-pip-version-check "fonttools==${FONTTOOLS_VER}" "brotli==${BROTLI_VER}"
 
 # 依存を lock ファイルどおりに入れる
 cd "$ROOT"
