@@ -18,6 +18,7 @@ const MAX_SOURCES = 12;
 
 /**
  * 夜のうめき声を鳴らせる亡者（灯りの外の闇にいて、うめく種類）の、左右と遠さ。近い順。
+ * 本物の亡者から鳴らす（左から聞こえて右から来る、とならないように）。いなければ鳴らさず、静かな夜は本当に静かにする。
  * panOf は世界の位置を画面の左右（-1..1）に直す（main.ts の効果音と同じ向き）。
  */
 export function groanSources(undead: readonly Undead[], x: number, y: number, light: number, panOf: (x: number, y: number) => number): GroanSource[] {
@@ -72,7 +73,7 @@ export const STEP_NEAR = 60, STEP_FAR = 350;
 /** 足音を鳴らすのは、近い順にこの数まで（襲撃で何十体も歩く夜に、足音の塊にしない）。 */
 export const MAX_STEPPERS = 2;
 
-/** 主人公の方へ歩いてくる亡者のうち、近い MAX_STEPPERS 体の足音。 */
+/** 主人公の方へ歩いてくる亡者のうち、近い MAX_STEPPERS 体の足音（灯りの外から黙って来て殴られないように。昼の番人も）。 */
 export function approachers(undead: readonly Undead[], x: number, y: number, panOf: (x: number, y: number) => number): Approacher[] {
   const out: Approacher[] = [];
   for (const u of undead) {

@@ -107,7 +107,8 @@ export function lightRadius(k: Body): number {
 
 /**
  * 手作業の間は、松明を足元の脇（打つ先と反対の後ろ、左手の側寄り）の地面に立てる。
- * 明かりと、死霊を退ける力はそこから出る。作業をやめると手に戻る。立てていなければ null。
+ * 明かりと、死霊を退ける力はそこから出る（明かりだけ手元に残すと見た目と合わず、消すと夜の作業が急に危うくなるため）。
+ * 作業をやめると手に戻る。立てていなければ null。
  */
 export function plantedTorch(k: Body): { x: number; y: number } | null {
   if (k.dead || k.offhand !== 'torch' || !plantsTorch(k.channel)) return null;
