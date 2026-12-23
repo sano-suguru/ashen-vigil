@@ -230,7 +230,7 @@ function keepPath(g: Game, pathFor: string | undefined, x: number, y: number, d:
 }
 
 /**
- * 住民の経路探索で、昼の 1 フレームに調べてよいマスの数（Game.pathBudget。Game.update が毎フレーム満たす。夜は限らない）。朝に何人もが一斉に仕事へ
+ * 住民の経路探索で、昼の 1 フレームに調べてよいマスの数（Game.pathBudget。Game.update が毎フレーム満たす。夜は、夜襲の最中に守り手が経路を待って固まらないよう限らない）。朝に何人もが一斉に仕事へ
  * 向かう時など、経路探索が1 フレームに重なると重いので、使い切ったら残りの人は次のフレームで経路を求める。
  */
 export const PATH_BUDGET = 6000;
@@ -1524,7 +1524,8 @@ function quitHunt(r: Resident, id: number): void {
 
 /**
  * 獲物を追う経路探索のマスの上限。狩人は集落からの直線の遠さで獲物を選ぶので、川や森を大回りしないと届かない獲物を選ぶと、
- * 獲物が動いて経路を求め直すたびに大きな経路探索になる（1 フレームが重くなる）。上限の中で届かない獲物は狙わない。
+ * 獲物が動いて経路を求め直すたびに大きな経路探索になる（1 フレームが重くなる）。上限の中で届かない獲物は狙わない
+ * （遠回りして追い続ける狩人は、暮らしの上でも不自然に見える）。
  */
 const HUNT_PATH = 4000;
 
@@ -2620,7 +2621,8 @@ function stick(g: Game, sh: Shot): void {
 }
 
 /**
- * 住民の放った矢・石が着く（主人公の矢は body.ts の updateShots）。当たり外れは放つ時に決めてあり、ここでは効き目だけを出す。
+ * 住民の放った矢・石が着く（主人公の矢は body.ts の updateShots）。当たり外れは放つ時に決めてあり、ここでは効き目だけを出す
+ * （着いた時に的がいるかで決め直すと、当たる割合と集落の食料のバランスが変わる）。
  * 矢より先に獲物が倒れて見えないように、傷・血・倒れる・驚いて逃げるを着くまで待たせる。当たる矢・石は、飛んでいる間に
  * 動いた的へ着くよう行き先を合わせ直す。着く前に的が倒れていた（ほかの矢・主人公の剣）・いなくなった・届かない所へ移ったなら、
  * 傷は与えない（狙う時と同じく、届くかを確かめ直す）。
@@ -2665,7 +2667,7 @@ export function landShots(g: Game, dt: number): void {
 /**
  * 狩りの一矢が外れる確率：見張りの矢と同じく遠さ・闇・天気で外れやすくなり、
  * 獲物は人より小さく、気づけば跳ねるので、見張りの矢より外れやすい。小さな兎は外れやすく、大きな猪は当てやすい。
- * 「狩る」の技が育つほど当たる。晴れた昼に並の腕（技 25 ほど）で放てば、前と同じく 6 割ほど当たる。
+ * 「狩る」の技が育つほど当たる。晴れた昼に並の腕（技 25 ほど）で放てば 6 割ほど当たる（集落の食料のバランスがこの割合に合わせてある）。
  */
 export function huntMiss(g: Game, r: Resident, d: number, an: { x: number; y: number; kind: string }): number {
   const k = Math.min(1, d / HUNT_REACH);
@@ -3073,6 +3075,7 @@ function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
   if (!spot) { skipPlug(g, r, b); return false; }
   if (climbDown(g, r, dt)) return true;
   tookGiveUp(r);
+  // 破れ目は動かず、探すのは一度きりなので、敵へ寄る時のような小さい上限は置かない。
   const arrived = walkTo(g, r, spot.x, spot.y, dt, 6, false);
   // 着けない破れ目（経路がない・門の向こう）は、その夜は選ばない。
   if (!arrived && tookGiveUp(r)) { skipPlug(g, r, b); return false; }

@@ -72,7 +72,7 @@ export default {
 
 // ---- 開発者に送る記録（送る側は src/report） ----
 // 一回の送信は { v: 1, sid, build, <種類>: … }。種類ごとに読む関数を足す（いまは perf：負荷の記録。src/perf）。
-// Analytics Engine の 1 データポイントの形式（データセット lychgate_report）。blob1 が種類で、列の意味は種類で変わる。index1 はセッションの ID、blob2 はビルド。
+// Analytics Engine の 1 データポイントの形式（データセット lychgate_report）。一点ずつ書けて SQL で集計でき、無料の範囲で足りるので使う。blob1 が種類で、列の意味は種類で変わる。index1 はセッションの ID、blob2 はビルド。
 //   perf.frame（重かったフレーム）
 //     blob2 ビルド  blob3 GPU  blob4 エフェクトの段階  blob5 何をしている間か  blob6 描画でいちばん重い段  blob7 ゲームでいちばん重いシステム
 //     blob8 描画の段（名前:ms,…）  blob9 ゲームのシステム（同じ形）  blob10 night・day

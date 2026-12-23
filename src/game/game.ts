@@ -748,7 +748,7 @@ export class Game {
     return this.bBySid.get(s.id) ?? [];
   }
 
-  /** 倒れた者だけを住民の並び順で調べる。救助中に作り直しても、走査中の一覧は変えない。 */
+  /** 倒れた者だけを住民の並び順で調べる。同じ距離に倒れた二人は、並びの先の人から助ける。救助中に作り直しても、走査中の一覧は変えない。 */
   get downedResidents(): readonly Resident[] {
     return this.downedList ??= this.residents.filter((r) => r.down);
   }
