@@ -1,4 +1,4 @@
-// 水の見た目の値：速さと色の寄り（設計書 §48「見た目」。render/shore.ts）。
+// 水の見た目の値：速さと色の寄り（render/shore.ts）。
 import { describe, expect, test } from 'vitest';
 import { riverLooks, shoreAt, newShore, waterColor, bankColor, iceColor, moonSheen, flowTexel, OUT } from '../../src/render/shore';
 import { Ground } from '../../src/render/ground';
@@ -296,7 +296,7 @@ describe('水の見た目の値', () => {
   });
 });
 
-describe('水の流れの動き（§48）', () => {
+describe('水の流れの動き', () => {
   const w = newGame(7).world;
   const L = riverLooks(w);
   // 川の点の、流れのテクスチャの 1 ピクセル（R・G を -1..1 の流れに戻す）。

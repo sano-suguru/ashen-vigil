@@ -1,5 +1,5 @@
 import * as Eq from './equipment';
-// 穢れと浄化（設計書 §20・§51）。
+// 穢れと浄化。
 //   - 穢れは、その土地にたまった「弔われない死」の量。場所ごとに 0〜100 で持ち、地面の黒い広がりで見える。
 //   - 穢れが 50 以上の場所には穢れの元が生きる（番人が出て、夜に死者が湧く。主は名のある場所にだけいる）。
 //   - 主を討つと「鎮まりかけ」（湧かないが、拾えず住めない）。主の骸が残り、火に送ると穢れが大きく下がる。
@@ -67,7 +67,7 @@ export function stateName(g: Game, s: Site): string {
   return s.purified ? '浄化された' : calming(g, s) ? '鎮まりかけ' : hasSource(s) ? '穢れている' : '祭壇がある';
 }
 
-/** 祭壇でなく穢れの元を持つ場所か（設計書 §51。廃村は町の目印か聖堂の跡、特別な場所と歴史の場所は目印。墓所はまだ祭壇）。 */
+/** 祭壇でなく穢れの元を持つ場所か（廃村は町の目印か聖堂の跡、特別な場所と歴史の場所は目印。墓所はまだ祭壇）。 */
 export function hasSource(s: Site): boolean {
   return hasSourceThing(s);
 }
@@ -82,12 +82,12 @@ export function sourceTitle(s: Site): string {
   return `${s.name}の${sourceName(s)}`;
 }
 
-/** 主を討って場所を鎮めた時の言葉（祭壇も穢れの元も、もう打ち砕かない。主を討てば鎮まる。§51）。 */
+/** 主を討って場所を鎮めた時の言葉（祭壇も穢れの元も、もう打ち砕かない。主を討てば鎮まる）。 */
 export function quell(_s: Site): { now: string; did: string; can: string; done: string } {
   return { now: '鎮める', did: '鎮めた', can: '鎮められる', done: '鎮められた' };
 }
 
-/** 最初の濃さ（始まる前の歴史から。§20）。 */
+/** 最初の濃さ（始まる前の歴史から）。 */
 export function initialMiasma(g: Game, s: Site): number {
   let m = 50;
   if (s.kind === 'origin') m = 100;
@@ -124,7 +124,7 @@ export function add(g: Game, s: Site, amt: number): void {
   const st = g.siteState[s.id];
   if (!st) return;
   st.miasma = Math.max(0, Math.min(MIASMA_MAX, (st.miasma ?? 0) + amt));
-  g.wild = null; // 野の濃さ（§53）は場所の穢れから作るので、作り直させる
+  g.wild = null; // 野の濃さは場所の穢れから作るので、作り直させる
   if (amt > 0 && !sourceUp(g, s) && st.miasma >= ALTAR_AT) raiseAltar(g, s);
   // 主の骸が火に送られるまでは浄化に届かない（骸はその地で一番大きな、弔われていない死）。
   else if (calming(g, s) && st.miasma < CLEAN_BELOW && !st.remains) finishPurify(g, s);
@@ -182,7 +182,7 @@ export function lordFell(g: Game, s: Site, at: { x: number; y: number; rot: numb
   st.miasma = calm;
   const bare = !hasLord(g, s);
   st.remains = { x: at.x, y: at.y, rot: at.rot, boss: s.special ?? undefined, share: st.miasma - end, ...(bare ? { bare } : {}) };
-  g.wild = null; // 野の濃さ（§53）も作り直させる
+  g.wild = null; // 野の濃さも作り直させる
   g.flowDirty = true;
   g.play('bell_dawn', at.x, at.y);
   g.shake = Math.max(g.shake, 0.4);
@@ -259,7 +259,7 @@ export function updatePyres(g: Game, dt: number): void {
   if (redraw) Funeral.updateBlight(g);
 }
 
-/** 燃えている骸を、すぐに燃え尽きさせる（時を流す前に。§33）。 */
+/** 燃えている骸を、すぐに燃え尽きさせる（時を流す前に）。 */
 export function settlePyres(g: Game): void {
   for (const s of g.world.sites) { const rm = g.siteState[s.id]?.remains; if (rm?.pyre != null) sendRemains(g, s, rm.by ?? null, rm.byRid); }
 }
@@ -314,7 +314,7 @@ export function finishPurify(g: Game, s: Site): void {
   st.calming = false;
   if (!st.everPurified) {
     st.everPurified = true;
-    // 鎮まった祭壇は一つにつき一度だけ数える（穢れて鎮まり直しても、灯は増えない。§32）。
+    // 鎮まった祭壇は一つにつき一度だけ数える（穢れて鎮まり直しても、灯は増えない）。
     Keepsakes.cleansedNear(g, nearestLiving(g, s));
     st.wood = s.kind === 'ruin' ? 60 : 20;
     st.stone = s.kind === 'ruin' ? 80 : 40;
@@ -325,7 +325,7 @@ export function finishPurify(g: Game, s: Site): void {
   // 恵みは誰が浄化しても世界に効く。崩れた大橋は渡れるようになる。
   if (s.special === 'bridge') { g.world.repairBridge(); g.navDirty = true; }
   Funeral.startRegrow(g, s);
-  // 疫病の出どころの奥に、行方知れずの騎士の亡骸（設計書 §19）。
+  // 疫病の出どころの奥に、行方知れずの騎士の亡骸。
   const mk = g.world.history.knights.find((k) => k.fate === 'missing');
   if (s.kind === 'origin' && mk?.end === 'origin' && !g.missingRest) {
     // 穢れの元（黒い井戸）は大きく、その上には置けないので、前の立てる所の脇に。前の立てる所から 30 の内は穢れの元を調べる所なので、
@@ -407,8 +407,8 @@ function nearestLiving(g: Game, s: Site): Settlement | undefined {
 // ---- 骨 ----
 
 /**
- * 名もない骨を置く（落ちた町の跡・古戦場・墓所。§20）。何が起きたかが読めるよう、町の跡では戸口の前・広場・祭壇のまわりに、
- * 墓所では墓石のそばに寄せ、古戦場では真ん中ほど濃くする（設計書 §15 の置き場所の決まり 1）。
+ * 名もない骨を置く（落ちた町の跡・古戦場・墓所）。何が起きたかが読めるよう、町の跡では戸口の前・広場・祭壇のまわりに、
+ * 墓所では墓石のそばに寄せ、古戦場では真ん中ほど濃くする。
  */
 export function placeBones(g: Game): void {
   const rng = g.rng;
@@ -450,21 +450,21 @@ export function placeBones(g: Game): void {
       const spots = g.world.props.filter((p) => p.kind === 'gravestone' && dist(p.x, p.y, s.x, s.y) < s.r).map((p) => ({ x: p.x, y: p.y, dir: 0, front: false, w: 1 }));
       put(s.id, s.x, s.y, s.r, spots.length ? nearAnchors(s.id, spots, 4, s.town) : 4, s.town);
     } else if (s.enclosure) {
-      // 処刑場の丘：刑を受けた者は弔われず、頂の絞首台のまわりに打ち捨てられた（設計書 §60 の中ほどの段階で、運び出せる骨）。
+      // 処刑場の丘：刑を受けた者は弔われず、頂の絞首台のまわりに打ち捨てられた（番人の目を盗んで運び出せる骨）。
       put(s.id, s.x, s.y, PLAZA_R + 30, 6, s.town);
     }
   }
   const b = g.world.history.battle;
   const near = g.world.sites.slice().sort((p, q) => dist(p.x, p.y, b.x, b.y) - dist(q.x, q.y, b.x, b.y))[0];
   if (near) put(near.id, b.x, b.y, b.r * 0.7, 10, b.town, true);
-  // 飢えの町の跡で力尽きた骸は、弔える骨にする（飢えの主が食べて肥える物で、先に弔えば主が弱まる。設計書 §51）。
+  // 飢えの町の跡で力尽きた骸は、弔える骨にする（飢えの主が食べて肥える物で、先に弔えば主が弱まる）。
   // 乱数は使わない（後ろで作る物の並びを、飢えの町のある世界だけずらさないため）。
   g.world.sceneItems.forEach((it, i) => {
     const s = g.world.sites[it.site];
     if (it.thing !== 'starved' || !s || s.purified) return;
     g.remains.push({ id: g.id(), rid: -1, x: it.x, y: it.y, site: s.id, town: s.town, starved: { rot: it.rot, scene: i } });
   });
-  // 処刑場の丘の刑場の杭には、首切り役人が最後に刎ねた者たちの首が晒されている（役人の目になる。設計書 §51）。乱数は使わない。
+  // 処刑場の丘の刑場の杭には、首切り役人が最後に刎ねた者たちの首が晒されている（役人の目になる）。乱数は使わない。
   for (const s of g.world.sites.slice(0, g.world.genSiteCount)) {
     if (!s.enclosure || s.purified) continue;
     for (const p of g.world.props) {
@@ -475,7 +475,7 @@ export function placeBones(g: Game): void {
 }
 
 /**
- * 杭に晒された首を下ろす（設計書 §51）。首切り役人の目でなくなり、杭の根もとのふつうの骨になる（担いで弔える）。
+ * 杭に晒された首を下ろす。首切り役人の目でなくなり、杭の根もとのふつうの骨になる（担いで弔える）。
  * 骨が杭に重なって隠れないよう、根もとの刑場の内の側へずらして置く。
  */
 export function lowerHead(g: Game, r: Remains): void {
@@ -571,7 +571,7 @@ export function abstractCleanse(g: Game, s: Settlement): void {
 
 /** NPC の騎士の強さ（武具と、その集落の鍛冶場）。 */
 export function npcPower(g: Game, s: Settlement, gear: { sword: number; armor: number; shield: number }, n?: { rid?: number; escort?: number }): number {
-  // 祓い手がいれば、主は弱る（§26 G）。騎士の「戦う」の技と、連れていく見張りも効く（§26 J）。
+  // 祓い手がいれば、主は弱る。騎士の「戦う」の技と、連れていく見張りも効く。
   const exo = g.rOf(s).some((r) => r.job === 'exorcist' && r.age >= 15) ? 0.15 : 0;
   const fight = n?.rid != null ? skill(g.resident(n.rid), 'fight') / 200 : 0;
   return 1 + 0.15 * (gear.sword + gear.armor + gear.shield) + 0.1 * smithyTier(g, s) + exo + fight + 0.08 * (n?.escort ?? 0);
@@ -584,7 +584,7 @@ export function lordPower(g: Game, s: Site): number {
 }
 
 /**
- * NPC の騎士が挑む祭壇（自分の集落から 900 以内で、主が自分より弱い）。§26 J：勝てるかだけでなく、
+ * NPC の騎士が挑む祭壇（自分の集落から 900 以内で、主が自分より弱い）。勝てるかだけでなく、
  * 必要か（自分の集落へ死者を送ってくる祭壇か・穢れが濃いか）で選ぶ。
  */
 export function assaultTarget(g: Game, s: Settlement, power: number): Site | undefined {

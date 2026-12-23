@@ -1,4 +1,4 @@
-// 主人公の手作業の姿と音（設計書 §37）：住民の同じ仕事と同じ物を持ち、同じ拍子で動き、打つ瞬間に同じ音と屑を出す。
+// 主人公の手作業の姿と音：住民の同じ仕事と同じ物を持ち、同じ拍子で動き、打つ瞬間に同じ音と屑を出す。
 // 打つ先の方を向き、打つ先がなくなれば手を止める。金槌の音を時間で鳴らす使い回しはしない。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
@@ -250,7 +250,7 @@ describe('手作業の音と向き', () => {
     expect(g.sfx.filter((e) => e.name === 'bell_strike')).toHaveLength(Places.RINGS.ring.strikes);
   });
 
-  test('主の骸を火に送る：骸の方を向いてかがみ、木を積むたびに木屑が出て、積み終えると火が付く（§51）', () => {
+  test('主の骸を火に送る：骸の方を向いてかがみ、木を積むたびに木屑が出て、積み終えると火が付く', () => {
     const g = new Game(12345);
     toDay(g);
     const site = g.world.sites.find((s) => s.source)!;

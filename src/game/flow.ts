@@ -1,6 +1,6 @@
-// 時が流れる（設計書 §26 D）。一人の人生の中で年を飛ばすことはやめた（§33 の 1）。ここに残るのは、数年を流す仕組みそのもの
-//   （テストとツールが使う。人生と人生の間の早送り（§33 の 7・20）の土台になる）と、結婚の申し出・申し込み・務めの決まり。
-//   - 流れる間は、どの集落も数字で進める（LODで、すべてを畳む）。主人公は自分の家に籠もっている（騎士も同じ。§29）。
+// 時が流れる。一人の人生の中で年を飛ばすことはやめた。ここに残るのは、数年を流す仕組みそのもの
+//   （テストとツールが使う。人生と人生の間の早送りの土台になる）と、結婚の申し出・申し込み・務めの決まり。
+//   - 流れる間は、どの集落も数字で進める（LODで、すべてを畳む）。主人公は自分の家に籠もっている（騎士も同じ）。
 //   - 代償：流れる間に起きることに立ち会えない。親の死・集落の陥落・夜襲の被害は止めずに、後でまとめて知る。
 //   - 自分の人生の分かれ目（子の誕生・結婚の申し出・年齢の問い・騎士の儀式の機会・老いの最期）では必ず止めて見せる。
 //   - 流れる間、主人公は死なない。自分の集落が落ちたら、逃げ延びた一人として近くの集落で戻る。
@@ -38,7 +38,7 @@ interface Snap {
   family: Map<number, { name: string; alive: boolean; rel: string; age: number; spouse: number | null; sid: number }>;
   sid: number;
   pop: number;
-  /** 時が流れる前の段階（§32）。落ちていれば -1。 */
+  /** 時が流れる前の段階。落ちていれば -1。 */
   stage: number;
   buildings: Map<string, number>;
   skills: Record<string, number>;
@@ -46,7 +46,7 @@ interface Snap {
   purified: Set<number>;
 }
 
-/** 流れる間に起きたことの一行。big は、早送りの景色でゆっくりにして読ませる大きな出来事（家族の死・子の誕生・集落の陥落。§33 の 32）。 */
+/** 流れる間に起きたことの一行。big は、早送りの景色でゆっくりにして読ませる大きな出来事（家族の死・子の誕生・集落の陥落）。 */
 export interface FlowLine {
   day: number;
   text: string;
@@ -54,7 +54,7 @@ export interface FlowLine {
 }
 
 export interface FlowState {
-  /** 流し終えるまでに残っている年（年が変わるたびに一つ減る。§27）。 */
+  /** 流し終えるまでに残っている年（年が変わるたびに一つ減る）。 */
   left: number;
   years: number;
   startDay: number;
@@ -67,7 +67,7 @@ export interface FlowState {
   done: boolean;
   chronicleAt: number;
   snap: Snap;
-  /** 人生と人生の間の流れか（§33 の 20）。主人公はもういないので、止まらずに流し切る。 */
+  /** 人生と人生の間の流れか。主人公はもういないので、止まらずに流し切る。 */
   between?: boolean;
   /** 人生と人生の間：もう行にした家族の死と誕生（住民の番号）と、亡くなった人の集落の陥落。 */
   told?: number[];
@@ -92,7 +92,7 @@ function familyOf(g: Game, r: Resident): Resident[] {
   return ids.map((id) => (id == null ? undefined : g.resident(id))).filter((o): o is Resident => !!o);
 }
 
-/** 一年のふつうの日数（日数で決める待ち時間のため）。流す年数そのものは、年が変わった回数で数える（§27）。 */
+/** 一年のふつうの日数（日数で決める待ち時間のため）。流す年数そのものは、年が変わった回数で数える。 */
 function yearDays(_g: Game): number {
   return AGE_DAYS;
 }
@@ -121,7 +121,7 @@ function snap(g: Game, r: Resident): Snap {
 }
 
 /**
- * 人生と人生の間に流れる年数（§33 の 20）：3〜8 年、4〜5 年が出やすい（§15：一様にしない）。
+ * 人生と人生の間に流れる年数：3〜8 年、4〜5 年が出やすい（一様にしない）。
  * 亡くなった人と世界のシードから決まる（同じ死なら同じ年数）。
  */
 const BETWEEN_YEARS: [number, number][] = [[3, 12], [4, 25], [5, 25], [6, 17], [7, 12], [8, 9]];
@@ -133,7 +133,7 @@ export function betweenYears(g: Game, deadRid: number): number {
 }
 
 /**
- * 人生と人生の間に時を流し始める（§33 の 7・20）。主人公はもう死んでいるので、家に籠もらず、止まらずに流し切る。
+ * 人生と人生の間に時を流し始める。主人公はもう死んでいるので、家に籠もらず、止まらずに流し切る。
  * 流れる間はどの集落も数字で進める（life.ts）。流れる行には年代記を拾い、終わりに亡くなった人の家族の消息をまとめる。
  */
 export function startBetween(g: Game, years: number): FlowState {
@@ -157,7 +157,7 @@ export function runBetween(g: Game, years: number): FlowState {
   return f;
 }
 
-/** 流し始める。主人公は自分の家に籠もる（騎士も同じ。§29）。 */
+/** 流し始める。主人公は自分の家に籠もる（騎士も同じ）。 */
 export function start(g: Game, years: number): FlowState {
   const r = Hero.heroOf(g)!;
   const place = Hero.restPlace(g);
@@ -197,7 +197,7 @@ export function step(g: Game, budgetMs = 12): boolean {
 }
 
 /**
- * 早送りの景色の速さで進める（§33 の 32）：世界の時を、およそ gameSec 秒ぶんだけ（budgetMs の内で）進め、進めた秒を返す。
+ * 早送りの景色の速さで進める：世界の時を、およそ gameSec 秒ぶんだけ（budgetMs の内で）進め、進めた秒を返す。
  * 1 フレームの長さは世界の状態だけで決まる（step と同じ）ので、画面の速さが変わっても、流れた結果は同じになる。
  */
 export function advance(g: Game, budgetMs: number, gameSec: number): number {
@@ -290,7 +290,7 @@ function onDawn(g: Game, f: FlowState): void {
   // 狩人が諦めた獲物・司祭が諦めた骨と向かう骨は、その日の内だけ（Game.onDawn・Residents.onDawn と同じ）。
   g.boneSkip.clear(); g.boneAim.clear();
   for (const r of g.residents) r.huntGaveUp = undefined;
-  // 人生と人生の間は、主人公がいないので、年を数えるだけ（§33 の 20）。
+  // 人生と人生の間は、主人公がいないので、年を数えるだけ。
   if (f.between) {
     if (yearStart(g.cal, g.clock.day)) f.left--;
     return;
@@ -298,7 +298,7 @@ function onDawn(g: Game, f: FlowState): void {
   const r = Hero.heroOf(g);
   if (!r) return;
   if (yearStart(g.cal, g.clock.day)) f.left--;
-  // 流れる間も、その時の仕事の技は少しずつ育つ（§26 E）。
+  // 流れる間も、その時の仕事の技は少しずつ育つ。
   const main = JOB_SKILL[r.job];
   if (main) practice(g, r, main, 150);
   // 自分の集落が落ちた（自分しか残っていない）：逃げ延びた一人として、近くの集落へ。
@@ -310,7 +310,7 @@ function onDawn(g: Game, f: FlowState): void {
   // 子の誕生。
   const baby = r.children.map((id) => g.resident(id)).find((c) => c && c.alive && (c.bornDay ?? -1e9) > f.startDay && !f.snap.family.has(c.id));
   if (baby) { f.stop = { kind: 'birth', rid: baby.id, text: `子が生まれた。名は${baby.name}。` }; return; }
-  // 誓いの機会：自分の集落の騎士がいなくなり、聖堂に空きがある（§26 D・§29）。
+  // 誓いの機会：自分の集落の騎士がいなくなり、聖堂に空きがある。
   const riteKey = s ? `${s.id}:${s.knightGoneDay ?? 0}` : '';
   if (!isKnight(r) && s && !s.fallen && oathRoom(g, s) && !swearerBlocker(g, r) && !(g.life.riteSeen ?? []).includes(riteKey)) {
     g.life.riteSeen = [...(g.life.riteSeen ?? []), riteKey];
@@ -324,7 +324,7 @@ function onDawn(g: Game, f: FlowState): void {
 
 
 function flee(g: Game, r: Resident, s: Settlement, f: FlowState): void {
-  // 聖都には身を寄せない（主人公はまだ聖都に住まない。設計書 §13・§56）。
+  // 聖都には身を寄せない（主人公はまだ聖都に住まない）。
   const to = nearestSettlement(g, s.x, s.y, (o) => !o.fallen && !o.holy && o !== s);
   g.note(r, `${s.name}が落ちる最後の夜に逃げ延びた。`);
   Hero.mark(g, 'fled');
@@ -346,7 +346,7 @@ function flee(g: Game, r: Resident, s: Settlement, f: FlowState): void {
   g.checkFall(s);
 }
 
-/** 結婚の申し出：同じ集落の、連れ合いのいない年の近い大人から（三年に一度ほど。一年は二十日なので六十日に一度ほど。§33 の 35）。§26 B。 */
+/** 結婚の申し出：同じ集落の、連れ合いのいない年の近い大人から（三年に一度ほど。一年は二十日なので六十日に一度ほど）。 */
 export function proposal(g: Game, r: Resident): Resident | undefined {
   if (isKnight(r) || r.vow || r.spouseId != null || r.age < 17 || r.greyDay != null || r.sid < 0) return undefined;
   // 三年（年齢）に一度ほど。断った後も、しばらくは来ない。
@@ -383,7 +383,7 @@ export function summary(g: Game, f: FlowState): { title: string; lines: string[]
   const lines: string[] = [];
   if (!r) return { title: '', lines };
   const days = g.clock.day - s0.day;
-  // 年は、年が変わった回数で数える（長い冬の世界でも、年齢と同じ数になる。§27）。
+  // 年は、年が変わった回数で数える（長い冬の世界でも、年齢と同じ数になる）。
   const years = Math.max(0, eraOf(g.cal, g.clock.day) - eraOf(g.cal, s0.day));
   const yText = years >= 1 ? `${years}年` : `${days}日`;
   lines.push(`${yText}が過ぎた。いまは${calendarText(g.cal, g.clock.day).replace('・', '、')}。世界の${g.clock.day}日目。${r.name}は${Math.floor(r.age)}歳になった。`);
@@ -408,7 +408,7 @@ export function summary(g: Game, f: FlowState): { title: string; lines: string[]
   if (s && !s.fallen) {
     const pop = g.rOf(s).length;
     const t = tier(g, s);
-    // 段階の名前は文の中の言葉として使う（§32）。
+    // 段階の名前は文の中の言葉として使う。
     const grew = s0.sid === s.id && s0.stage >= 0 && t.index > s0.stage ? `。${stageName(s.kind, s0.stage)}だった${s.name}が、${t.name}になった` : '';
     lines.push(`${s.name}：住民 ${s0.sid === s.id ? `${s0.pop}人 → ` : ''}${pop}人${grew}。`);
     const added: string[] = [];
@@ -433,7 +433,7 @@ export function summary(g: Game, f: FlowState): { title: string; lines: string[]
 }
 
 /**
- * 人生と人生の間に流れた時の結び（§33 の 7・20）：「◯年後……」と、亡くなった人の家族の消息・集落・世界。
+ * 人生と人生の間に流れた時の結び：「◯年後……」と、亡くなった人の家族の消息・集落・世界。
  * 幼くてまだ続ける人に選べない子の消息も、ここで伝える（次の人生の中で出会うことがある）。
  */
 export function betweenSummary(g: Game, f: FlowState): InterludeResult {
@@ -507,7 +507,7 @@ export function marry(g: Game, r: Resident, o: Resident): void {
   if (s) Residents.assignHomes(g, s);
 }
 
-// ---- 結婚・務め・話す（§26 B・E） ----
+// ---- 結婚・務め・話す ----
 
 /** 連れ合いに申し込めるか。 */
 export function canPropose(_g: Game, r: Resident, o: Resident): boolean {

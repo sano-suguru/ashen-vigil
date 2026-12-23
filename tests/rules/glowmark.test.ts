@@ -1,5 +1,5 @@
 // 光る材質（目など）のピクセルは、焼いた画像でアルファを GLOW_ALPHA にしてマークを付ける。描く側（scene の figureShader）は、
-// このマークで闇の中の死者の目を見分けて光らせる（設計書 §58）。こちらを向いた目だけが画像に出るので、背を向けた者の目は光らない。
+// このマークで闇の中の死者の目を見分けて光らせる。こちらを向いた目だけが画像に出るので、背を向けた者の目は光らない。
 import { describe, expect, test, vi } from 'vitest';
 import { Tile } from '../../src/render/atlas';
 import { bake, GLOW_ALPHA, Model, ramp } from '../../src/art/stack/kit';

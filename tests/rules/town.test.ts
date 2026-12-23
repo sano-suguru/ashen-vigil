@@ -1,4 +1,4 @@
-// 町の跡のレイアウト（設計書 §15「置き場所の決まり」の 1）：通り・広場・聖堂の跡・通りに沿った家・家の跡の瓦礫・その種類らしい所の目印。
+// 町の跡のレイアウト（設計書「置き場所の決まり」）：通り・広場・聖堂の跡・通りに沿った家・家の跡の瓦礫・その種類らしい所の目印。
 import { describe, expect, test } from 'vitest';
 import { World, G_ROAD, RUIN_CHAPEL, TOWN_KINDS, LANDING_CLEAR } from '../../src/world/world';
 import { segDistance } from '../../src/world/place';
@@ -22,7 +22,7 @@ const towns = worlds.flatMap((w) => w.towns.map((t) => ({ w, t, s: w.sites[t.sit
 const streetDist = (t: (typeof towns)[number]['t'], x: number, y: number) => Math.min(...t.streets.map((st) => segDistance(x, y, st)));
 
 describe('町の跡のレイアウト', () => {
-  test('どの町の跡にもレイアウトがあり、聖堂の跡は奥の広場に、穢れの元は町の種類の目印（§51）', () => {
+  test('どの町の跡にもレイアウトがあり、聖堂の跡は奥の広場に、穢れの元は町の種類の目印', () => {
     expect(towns.length).toBeGreaterThanOrEqual(6);
     for (const { w, t, s } of towns) {
       expect(Math.hypot(t.chapel.x - t.square.x, t.chapel.y - t.square.y)).toBeLessThan(t.square.r + 40);
@@ -441,7 +441,7 @@ describe('町の跡のレイアウト', () => {
   });
 });
 
-describe('町の跡の名もない骨（§20）', () => {
+describe('町の跡の名もない骨', () => {
   test('戸口の前・広場・祭壇のまわりに寄る（何が起きたかが読めるように）', async () => {
     const { newGame } = await import('../helpers/game');
     const g = newGame();

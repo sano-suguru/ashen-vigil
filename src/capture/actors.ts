@@ -20,7 +20,7 @@ import type { StageState } from './stage';
 
 export const DEG = Math.PI / 180;
 
-/** 町の壁の残りは、石が取れる残骸であると同時に、崩れるまでは破壊も修理もできる防壁（§55）。 */
+/** 町の壁の残りは、石が取れる残骸であると同時に、崩れるまでは破壊も修理もできる防壁。 */
 export function checkRemnant(b: Building) {
   if (!isRemnant(b.type)) return;
   if (b.type !== 'wallstub') throw new Error(`残骸 ${b.id} は修理・攻撃できません。ほかの建物を指定してください。`);

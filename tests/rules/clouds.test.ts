@@ -1,4 +1,4 @@
-// 地面を流れる雲の影（設計書 §24「空」）：雲の量は天候と日で決まり、晴れでも雲ひとつない日がある。描画の側の決まりだが、量の決め方と、
+// 地面を流れる雲の影：雲の量は天候と日で決まり、晴れでも雲ひとつない日がある。描画の側の決まりだが、量の決め方と、
 // 日の影を薄める雲の影のテクスチャ（sunMask）が地面の雲の影と同じ所・同じ幅で薄め、使い回しても毎フレーム作ったテクスチャと同じに見えることを確かめる。
 import { describe, expect, test } from 'vitest';
 import { coverCut, daySky, windAngle, texData, CLOUD_MIX, CLOUD_TEX, CLOUD_SOFT, CLOUD_SHARP, SKY, Clouds } from '../../src/render/clouds';

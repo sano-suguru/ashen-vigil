@@ -1,4 +1,4 @@
-// 水の音（設計書 §48「音」）：近づくと聞こえ、早瀬は大きく、淀みと湖は静か。凍った水は鳴らない。
+// 水の音：近づくと聞こえ、早瀬は大きく、淀みと湖は静か。凍った水は鳴らない。
 import { describe, expect, test } from 'vitest';
 import { waterSound, WATER_FAR } from '../../src/audio/sources';
 import { riverLooks } from '../../src/render/shore';

@@ -1,4 +1,4 @@
-// 柵の輪：小さく始まり、手狭になると一方に区画を囲い足す（設計書 §6・§55）。
+// 柵の輪：小さく始まり、手狭になると一方に区画を囲い足す。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Building, Settlement } from '../../src/game/types';
@@ -76,7 +76,7 @@ describe('柵の輪', () => {
     expect(Village.ringComplete(g, s, true)).toBe(true);
   });
 
-  test('輪が閉じていて手狭なら、門の外に区画を囲い足し、閉じたら内に入った古い柵だけを取り払って資材の半分が戻る（設計書 §55）', () => {
+  test('輪が閉じていて手狭なら、門の外に区画を囲い足し、閉じたら内に入った古い柵だけを取り払って資材の半分が戻る', () => {
     const g = newGame();
     clearFallen(g); // 町の壁の残りは柵の線の一部になる（fallen.test.ts）
     const s = g.home;
@@ -156,7 +156,7 @@ describe('柵の輪', () => {
     }
   });
 
-  test('新しい柵の線にかかる落ちた町の跡は、残りの木と石を蓄えに入れて取り払う（§55）', () => {
+  test('新しい柵の線にかかる落ちた町の跡は、残りの木と石を蓄えに入れて取り払う', () => {
     const g = newGame();
     clearFallen(g);
     const s = g.home;
@@ -256,7 +256,7 @@ describe('柵の輪', () => {
   });
 });
 
-describe('水と崖の側の柵（設計書 §55）', () => {
+describe('水と崖の側の柵', () => {
   test('柵を立てない区画（深い水・崖の上）には柵を計画せず、輪が閉じたかと石壁の数はその区画を除いて見る', () => {
     const g = newGame();
     clearFallen(g); // 町の壁の残りは柵の線の一部になる（fallen.test.ts）
@@ -323,7 +323,7 @@ describe('水と崖の側の柵（設計書 §55）', () => {
   });
 });
 
-describe('柵の線を向きで問う（設計書 §55 の囲い足しの土台）', () => {
+describe('柵の線を向きで問う（囲い足しの土台）', () => {
   test('線の上の点・内か外か・その向きの半径が、同じ線を指す', () => {
     const g = newGame();
     const s = g.home;
@@ -340,7 +340,7 @@ describe('柵の線を向きで問う（設計書 §55 の囲い足しの土台�
   });
 });
 
-describe('囲い足し（設計書 §55）', () => {
+describe('囲い足し', () => {
   test('二段目の輪から始まる柵の村も、門の外に区画を囲い足せる', () => {
     const g = newGame();
     const s = fencedOf(g);
@@ -352,7 +352,7 @@ describe('囲い足し（設計書 §55）', () => {
   });
 });
 
-describe('囲い足した区画と畑（設計書 §55）', () => {
+describe('囲い足した区画と畑', () => {
   test('囲い足した区画の内には畑を作らない（家を建てるために囲い足した所）', () => {
     const g = newGame();
     const s = fencedOf(g);
@@ -373,7 +373,7 @@ describe('囲い足した区画と畑（設計書 §55）', () => {
 });
 
 
-describe('冬の付け柵（設計書 §55）', () => {
+describe('冬の付け柵', () => {
   // シード 12 の八つ目の集落（沼の高床の村）は、輪の二区画が湖の深い水の上で、柵を立てない。
   const setup = () => {
     const g = newGame(12);

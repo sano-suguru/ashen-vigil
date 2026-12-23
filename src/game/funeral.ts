@@ -1,8 +1,8 @@
 import * as Eq from './equipment';
-// 弔いと記憶（設計書 §19）。
+// 弔いと記憶。
 //   - 死んだ住民は、死んだ場所に亡骸として残る。弔わなければ、死んだ後の最初の夜明けを越えた次の夕暮れに起き上がる。
 //   - 司祭（いなければ大人が火葬だけ）が埋葬（墓地の区画）か火葬（木材 10）で弔う。感染で死んだ人は必ず火葬。
-//   - 弔われずに起き上がった死者は、近くの場所の穢れを増やす。浄化した場所の穢れが祭壇の境目に戻ると、再び穢れる（§20）。
+//   - 弔われずに起き上がった死者は、近くの場所の穢れを増やす。浄化した場所の穢れが祭壇の境目に戻ると、再び穢れる。
 //   - 噛まれた住民は 4 割で感染し、3 日目の夕暮れに死んで、その夜のうちに起き上がる。司祭と薬草で治る。
 //   - 浄化していない祭壇の周りは日ごとに黒く広がり（穢れの広がり）、浄化すると引いていく。
 //   - 焦げた地面（火葬の跡・壊れた建物・陥落した集落の荒れた跡）は、日がたつと草が戻る。
@@ -120,7 +120,7 @@ export function ashStele(g: Game, s: Settlement): Building | undefined {
   return g.bOf(s).find((b) => b.type === 'ashstele');
 }
 
-/** 亡骸に塩を撒いた瞬間：白い粒が散り、祈りの音がする（設計書 §41）。塩の輪は描画の側が c.kept を見て描く。 */
+/** 亡骸に塩を撒いた瞬間：白い粒が散り、祈りの音がする。塩の輪は描画の側が c.kept を見て描く。 */
 export function saltFx(g: Game, c: Corpse): void {
   for (let i = 0; i < 3; i++) g.addFx({ kind: 'chips', x: c.x, y: c.y, z: 6, life: 0.6, color: 'salt', angle: (i * Math.PI * 2) / 3 });
   g.play('heal', c.x, c.y, 0.3);
@@ -167,7 +167,7 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
     const gp = freePlot(g, s)!;
     if (r) Eq.release(g, r, { x: gp.x, y: gp.y + gp.d / 2 + 6 });
     (gp.graves ??= []).push(c.knight ? -1 : c.bones && c.rid < 0 ? -2 : c.rid);
-    // 土を盛る：土くれが跳ね、土埃が上がる。墓標は墓地の描画に立つ（設計書 §41）。
+    // 土を盛る：土くれが跳ね、土埃が上がる。墓標は墓地の描画に立つ。
     for (let i = 0; i < 3; i++) g.addFx({ kind: 'chips', x: gp.x + (i - 1) * 6, y: gp.y + 2, z: 1, life: 0.6, color: 'soil', angle: i * 2.1 });
     g.addFx({ kind: 'dust', x: gp.x, y: gp.y + 2, z: 1, life: 1.2 });
     g.play('hoe', gp.x, gp.y, 0.5);
@@ -200,13 +200,13 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
   const where = s.id === g.homeSid ? '' : `${s.name}で、`;
   // 主人公が運んだ亡骸と騎士の弔いだけを年代記に残す。できごとには出さない（墓標と灰の碑で見える）。
   if (c.byBody || c.knight) g.addChronicle(`${where}${c.bones ? name : name + 'の亡骸'}を${kind === 'burial' ? '墓地に葬った' : '荼毘に付し、灰の碑に名を刻んだ'}。`, 'info');
-  // 骨を弔えば、元の場所の穢れが減る（§20）。
+  // 骨を弔えば、元の場所の穢れが減る。
   if (c.bones) Miasma.boneLaid(g, c.site, c.byBody ? Hero.heroCall(g) : by ? by.name : s.name + 'の者', c.byBody ? undefined : by?.id);
   if (c.byBody && r) g.deeds.push({ kind: 'buried', day: g.clock.day, rid: r.id, sid: s.id, hero: Hero.stamp(g) });
   if (c.byBody) Hero.mark(g, 'carried');
   if (c.knight) missingLaidToRest(g, s);
   if (g.detailed.has(s.id)) g.play('heal', c.x, c.y, 0.4);
-  // 主人公とつながりのある人の弔いにだけ、哀歌を鳴らす（ふつうの住民には鳴らさない。§35）。
+  // 主人公とつながりのある人の弔いにだけ、哀歌を鳴らす（ふつうの住民には鳴らさない）。
   if (r && g.detailed.has(s.id) && !g.flowing && !g.resting && !g.lifeOver && Hero.tiedToHero(g, r)) g.music.push('lament');
   if (import.meta.env?.DEV) g.onCapture?.({ type: 'funeral', kind, actor: by?.id, target: c.rid, x: c.x, y: c.y, sid: s.id, abstract: by == null });
   return true;
@@ -321,7 +321,7 @@ export function rise(g: Game, c: Corpse): void {
     u.sid = target?.id ?? -1;
     // 見張りだった者は少し手強い。
     if (r.job === 'watchman' && r.age >= 15) { u.maxHp = u.hp = Math.round(u.maxHp * 1.25); u.power = 1.15; }
-    // 数字で進むようになったら（畳む時に）、遠くで起き上がった時と同じだけその夜の襲撃を強める（§44）。
+    // 数字で進むようになったら（畳む時に）、遠くで起き上がった時と同じだけその夜の襲撃を強める。
     //   一人ずつ動かす間は襲撃の枠に入れない（波の割り振りを変えない）。
     u.adds = power;
     // 亡骸の伏せた姿のまま、うごめいてから立ち上がる（荷車から降ろされた亡骸と同じ見せ方）。
@@ -344,7 +344,7 @@ const RISEN_POWER = 2;
 export function addRemains(g: Game, rid: number, x: number, y: number): void {
   g.remains.push({ id: g.id(), rid, x, y, site: Miasma.siteOfPoint(g, x, y)?.id });
   if (g.remains.length > 160) {
-    const i = g.remains.findIndex(b => !b.head && !g.resident(b.rid)?.outfit); // 杭に晒された首は首切り役人の目なので消さない（設計書 §51）
+    const i = g.remains.findIndex(b => !b.head && !g.resident(b.rid)?.outfit); // 杭に晒された首は首切り役人の目なので消さない
     if (i >= 0) g.remains.splice(i, 1);
   }
 }
@@ -381,7 +381,7 @@ export function infectionLeft(g: Game, r: Resident): number {
 /** 司祭が感染を診る。薬草があれば治り、なければ一日だけ延びる（一度の感染につき一度だけ）。 */
 export function treatInfection(g: Game, s: Settlement, r: Resident, by: Resident | null): 'cured' | 'delayed' | 'none' {
   if (r.infectedDay == null) return 'none';
-  // 薬師のいる集落では、薬草一つで二人を治せる（§26 G）。
+  // 薬師のいる集落では、薬草一つで二人を治せる。
   const cost = Jobs.herbCost(g, s);
   if (s.stock.herb >= cost) {
     s.stock.herb -= cost;
@@ -390,7 +390,7 @@ export function treatInfection(g: Game, s: Settlement, r: Resident, by: Resident
     r.treatedDay = undefined;
     g.note(r, `${by ? by.name : '司祭'}が薬草を煎じ、感染を治した。`);
     if (r.id === g.heroRid) Hero.mark(g, 'cured');
-    // 傷に包帯を巻き、薬草の緑の湯気を見せる（§40）。
+    // 傷に包帯を巻き、薬草の緑の湯気を見せる。
     if (g.detailed.has(s.id)) {
       g.bandaged.set(r.id, g.clock.day);
       const at = whereIs(g, r) ?? r; // 主人公・騎士は体の所
@@ -409,7 +409,7 @@ export function treatInfection(g: Game, s: Settlement, r: Resident, by: Resident
 
 // ---- 再び穢れること ----
 
-// ---- 夜明け：穢れが育つ・引く（§20）・草が戻る ----
+// ---- 夜明け：穢れが育つ・引く・草が戻る ----
 
 export function onDawn(g: Game): void {
   Miasma.onDawn(g);
@@ -417,12 +417,12 @@ export function onDawn(g: Game): void {
   ageScorches(g);
 }
 
-/** 地面に描く穢れの広がりを、場所ごとの穢れの数から作り直す（§20）。 */
+/** 地面に描く穢れの広がりを、場所ごとの穢れの数から作り直す。 */
 export function updateBlight(g: Game, _step = false): void {
   const w = g.world;
   const drawn = new Set(w.blights.map((b) => b.site));
   w.blights = [];
-  // 生きている集落の柵の内側には、穢れは入らない（聖堂の灯が退ける。灯のない祈りの場の村には入る。§55）。
+  // 生きている集落の柵の内側には、穢れは入らない（聖堂の灯が退ける。灯のない祈りの場の村には入る）。
   const safe = g.settlements.filter((s) => !s.fallen && (s.holy || g.bOf(s).some(isHall))).map((s) => ({ x: s.x, y: s.y, r: landR(s) + 40 }));
   if (JSON.stringify(safe) !== JSON.stringify(w.blightSafe)) {
     // 変わった所だけ焼き直す（縁は SAFE_OUT まで外へ揺れるので範囲が広く、変わらない集落まで焼き直すと重い）。
@@ -529,7 +529,7 @@ function softCause(c: string): string {
   return c;
 }
 
-/** 起き上がった住民を討った主人公（記録が残っていれば。§31）。 */
+/** 起き上がった住民を討った主人公（記録が残っていれば）。 */
 export function slainBy(g: Game, r: Resident): DeedHero | undefined {
   return g.deeds.find((d) => d.kind === 'slain' && d.rid === r.id)?.hero;
 }
@@ -550,7 +550,7 @@ export function restText(g: Game, r: Resident): string {
   }
 }
 
-// ---- 行方知れずの騎士（設計書 §19） ----
+// ---- 行方知れずの騎士 ----
 
 /** 弔った：結末の記録と報酬。 */
 function missingLaidToRest(g: Game, s: Settlement): void {

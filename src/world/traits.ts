@@ -1,6 +1,6 @@
-// 世界の性格（設計書 §16・§17）。世界ごとに一つ（3 割の確率で二つ）引く。
+// 世界の性格。世界ごとに一つ（3 割の確率で二つ）引く。
 import { DAYS_PER_SEASON, LONG_WINTER_DAYS } from '../game/constants';
-// 性格は地形の生成の最初に効かせ、土地の広さと数字の両方を変える（§15 の 1・5：原因から結果を作る）。
+// 性格は地形の生成の最初に効かせ、土地の広さと数字の両方を変える（原因から結果を作る）。
 import type { Rng } from '../core/rng';
 
 export type TraitId = 'longwinter' | 'fog' | 'wraiths' | 'rich' | 'ashfall' | 'legion' | 'water' | 'quiet';
@@ -35,7 +35,7 @@ export interface WorldMods {
   swampShare: number;
   ashShare: number;
   forestShare: number;
-  /** 支流・湖・浅瀬の多さの倍率（1 = ふつう。設計書 §48）。 */
+  /** 支流・湖・浅瀬の多さの倍率（1 = ふつう）。 */
   wet: number;
   /** 古戦場の半径。 */
   battleR: number;

@@ -1,4 +1,4 @@
-// 屍喰い鴉（設計書 §28）：弔われない亡骸が 30 秒ほど野ざらしになると、三〜五羽の群れが降りてくる（昼でも夜でも）。
+// 屍喰い鴉：弔われない亡骸が 30 秒ほど野ざらしになると、三〜五羽の群れが降りてくる（昼でも夜でも）。
 // 亡骸をついばむと、その晩に起き上がる。亡骸のまわりに来た者へ急降下してつつく（感染しない）。
 // 一羽は一太刀で落ち、斬られると残りは散って舞う。亡骸が弔われると飛び去る。
 import { bodyOf } from '../../src/game/arms';
@@ -115,7 +115,7 @@ describe('屍喰い鴉', () => {
     });
     expect(r.hp).toBeLessThan(100);
     expect(r.alive).toBe(true);
-    expect(worst).toBeLessThanOrEqual(CROW.hit * 100 / bodyOf(r.job, r.age).hp + 1e-9); // 健康は体の大きさに対する割合（§44）
+    expect(worst).toBeLessThanOrEqual(CROW.hit * 100 / bodyOf(r.job, r.age).hp + 1e-9); // 健康は体の大きさに対する割合
     expect(r.infectedDay).toBeUndefined();
   });
 
@@ -213,7 +213,7 @@ function crowedAtHome(g: Game): Corpse {
   return c;
 }
 
-describe('住民が鴉から身を守る（§28）', () => {
+describe('住民が鴉から身を守る', () => {
   test('鴉につつかれたら、亡骸から離れる向きへ、鴉の輪の外まで逃げる', () => {
     const g = newGame();
     noRaids(g);
@@ -293,7 +293,7 @@ describe('住民が鴉から身を守る（§28）', () => {
   });
 });
 
-describe('高い所の者をつつく（§36）', () => {
+describe('高い所の者をつつく', () => {
   // 登り切って立つ者（h = 1）と、梯子の途中の者（h = 0.5。体は登り口、描く所は梯子の途中）。
   for (const h of [1, 0.5]) {
     test(`鴉は、見張り台の${h >= 1 ? '上に立つ' : '梯子を登る途中の'}者の描く所とその高さまで降りてつつく`, () => {

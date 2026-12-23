@@ -1,4 +1,4 @@
-// 世界の中の聖都（設計書 §34）：古い街道の交わる所に一つ。まわりは人の土地で、穢れた場所を置かない。夜襲は来ず、落ちない。
+// 世界の中の聖都：古い街道の交わる所に一つ。まわりは人の土地で、穢れた場所を置かない。夜襲は来ず、落ちない。
 import { describe, expect, test } from 'vitest';
 import { newGame, jumpToDusk, jumpToDawn, reload } from '../helpers/game';
 import { G_HOLY, G_PAVE } from '../../src/world/world';

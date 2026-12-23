@@ -1,4 +1,4 @@
-// 人狼（設計書 §28 の十三体目）：昼は住民、呪われた日から 3 日目の夜から一晩おきに獣になる。
+// 人狼：昼は住民、呪われた日から 3 日目の夜から一晩おきに獣になる。
 // 呪い（3 割・同時に 2 人まで）、変わる夜と戻る朝、正体が知られる、治す・追い出す、呪われた流れ者の間隔、
 // 獣の姿（一人でいる者を狙う・柵を跳ぶ・闇へ退いて癒える・火の傷は癒えない・討たれると人の亡骸になる）を確かめる。
 import { describe, expect, test } from 'vitest';
@@ -360,7 +360,7 @@ describe('人狼：変わる夜と戻る朝', () => {
   });
 });
 
-describe('人狼：呪われた NPC の騎士（§28）', () => {
+describe('人狼：呪われた NPC の騎士', () => {
   /** 主人公のそばの柵の村の騎士を、今夜変わるように呪う。記録の位置は体から遠くへ離しておく（記録は誓った時のまま動かない）。 */
   function cursedKnight(): { g: Game; s: Settlement; n: NpcKnight; kr: Resident } {
     const g = newGame();
@@ -563,7 +563,7 @@ describe('人狼：呪われた NPC の騎士（§28）', () => {
   });
 });
 
-describe('人狼：獣の姿で出ている人を継ぐ（§28）', () => {
+describe('人狼：獣の姿で出ている人を継ぐ', () => {
   /** 獣の姿で出ている人に乗り移ったら、人へ戻して引き継ぐ：獣は消え、獣のいた所で人として目を覚ます。 */
   function expectWokeAsPerson(g: Game, r: Resident, at: { x: number; y: number }): void {
     expect(r.beast).toBeUndefined();

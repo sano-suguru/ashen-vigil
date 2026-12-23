@@ -2,7 +2,7 @@
 import type { Job } from '../art/kinds';
 import type { Rng } from '../core/rng';
 
-// 名のある騎士の名前（world/names.ts の KNIGHT_NAMES）とは重ねない（設計書 §32）。
+// 名のある騎士の名前（world/names.ts の KNIGHT_NAMES）とは重ねない。
 export const MALE_NAMES = [
   'ハインツ', 'ヨハン', 'ルーカス', 'マティアス', 'オスヴァルト', 'ベルント', 'エミール', 'フリッツ', 'グスタフ', 'ヘルマン',
   'イーヴォ', 'ヤコプ', 'クレメンス', 'ルドルフ', 'ニクラス', 'オットー', 'パウル', 'ジーモン', 'テオ', 'ヴァルター',
@@ -45,7 +45,7 @@ export const JOB_NAMES: Record<Job, string> = {
   none: '',
 };
 
-/** 聖都の役目の呼び名（設計書 §56）。 */
+/** 聖都の役目の呼び名。 */
 export const ROLE_NAMES: Record<import('./holy').HolyRole, string> = {
   archbishop: '大司教', priest: '司祭', monk: '修道士', bellringer: '鐘つき', gravekeeper: '墓守', templar: '聖騎士', guard: '衛兵',
   merchant: '商人', baker: 'パン焼き', smith: '鍛冶屋', carpenter: '大工', weaver: '織り手', townsfolk: '町の人', newcomer: '門前の流れ者',
@@ -59,11 +59,11 @@ export function personLabel(age: number, job: Job, sex: 'm' | 'f', role?: import
   return JOB_NAMES[job];
 }
 
-/** 集落の騎士についての言葉。その集落に騎士がいる時だけ言う（§31）。 */
+/** 集落の騎士についての言葉。その集落に騎士がいる時だけ言う。 */
 const KNIGHT_HERE_LINE = '騎士様がいなければ、とうに終わっていた。';
-/** 主人公が戦えることを前提にした見張りの言葉。主人公が騎士か、「戦う」がその見張りより高い時だけ言う（§31）。 */
+/** 主人公が戦えることを前提にした見張りの言葉。主人公が騎士か、「戦う」がその見張りより高い時だけ言う。 */
 const SPEAR_LINE = '槍はあんたほど上手くは振れないがね。';
-/** 子ども・老人が主人公にせがむ言葉。{you} を主人公の呼び方に替える（§31）。 */
+/** 子ども・老人が主人公にせがむ言葉。{you} を主人公の呼び方に替える。 */
 const TALES_LINE = '{you}、外の話を聞かせて。';
 
 const COMMON_DAY = [
@@ -81,7 +81,7 @@ const COMMON_DAY = [
 const COMMON_NIGHT = ['扉に閂を。早く。', '灯りを絶やすな。', '…聞こえる。外を何かが歩いてる。', '朝まで、朝までだ。'];
 const HUNGRY = ['腹が鳴って眠れない。', '蓄えはあとどれだけある？', 'パンの匂いを忘れそうだ。'];
 const HURT = ['傷が熱い。', '司祭様に診てもらわないと。', '腕が上がらない…'];
-/** 髪が白くなった人（最期の季節。§33）。体の衰えは語らず、残りの日を思う。 */
+/** 髪が白くなった人（最期の季節）。体の衰えは語らず、残りの日を思う。 */
 const GREY = ['髪が白くなった。この季節が、最後の季節になるだろう。', '若い者に、教えられることは教えておかないと。', 'あと幾つ、朝を迎えられるかね。', '思えば、短いようで長かった。'];
 const GRIEF = ['あいつの分まで生きる。そう決めた。', '墓に花を。せめてそれくらいは。', '昨日まで隣にいたのに。'];
 
@@ -109,13 +109,13 @@ export interface LineContext {
   hungry: boolean;
   hurt: boolean;
   grieving: boolean;
-  /** 髪が白くなっているか（最期の季節。§33）。 */
+  /** 髪が白くなっているか（最期の季節）。 */
   grey?: boolean;
-  /** その集落ならではの言葉（土地・性格・近くの歴史。設計書 §17）。 */
+  /** その集落ならではの言葉（土地・性格・近くの歴史）。 */
   local?: string[];
   /** 話し手の集落に騎士がいるか（主人公が誓っていれば主人公も数える）。 */
   knightHere?: boolean;
-  /** 話しかけている主人公（§31）。無ければ、主人公に触れる言葉は言わない。 */
+  /** 話しかけている主人公。無ければ、主人公に触れる言葉は言わない。 */
   hero?: {
     /** 住民が呼びかける時の呼び方（騎士なら「騎士様」、そうでなければ名前）。 */
     call: string;
@@ -124,7 +124,7 @@ export interface LineContext {
   };
 }
 
-/** その場で言える言葉だけに絞り、主人公の呼び方を入れる（§31）。 */
+/** その場で言える言葉だけに絞り、主人公の呼び方を入れる。 */
 function usable(list: string[], c: LineContext): string[] {
   const out: string[] = [];
   for (const line of list) {

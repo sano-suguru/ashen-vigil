@@ -1,4 +1,4 @@
-// 死と一生の振り返り、別の誰かとして続ける（設計書 §26 C）。
+// 死と一生の振り返り、別の誰かとして続ける。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import * as Hero from '../../src/game/hero';
@@ -14,7 +14,7 @@ import * as Life from '../../src/game/life';
 import { WORLD_W, WORLD_H } from '../../src/game/constants';
 import * as UndeadSys from '../../src/game/undead';
 
-/** 主人公を屍者の一撃で倒し、倒れ伏したところへもう一撃（§45：体力が尽きるとまず倒れ伏し、倒れている間に打たれると死ぬ）。 */
+/** 主人公を屍者の一撃で倒し、倒れ伏したところへもう一撃（体力が尽きるとまず倒れ伏し、倒れている間に打たれると死ぬ）。 */
 function knockDown(g: Game): void {
   g.body.hp = 1;
   g.body.invulnT = 0;
@@ -44,7 +44,7 @@ function grownWithFamily(g: Game) {
   return { r, sp, kid, s };
 }
 
-describe('一生の振り返り（§26 C）', () => {
+describe('一生の振り返り', () => {
   test('振り返りには、歩んだ道・家族・技・珍しい経歴が並ぶ。点数はない', () => {
     const g = commoner('orphan');
     const { r } = grownWithFamily(g);
@@ -109,7 +109,7 @@ describe('一生の振り返り（§26 C）', () => {
     expect(g.body.gear.sword).toBe(0);
   });
 
-  test('生まれを選ぶ誰か（型を決めて）：いまの世界の集落の、15〜40 歳の誰かになる。時は流れない（§33 の 23）', () => {
+  test('生まれを選ぶ誰か（型を決めて）：いまの世界の集落の、15〜40 歳の誰かになる。時は流れない', () => {
     const g = commoner();
     knockDown(g);
     const day = g.clock.day;
@@ -132,7 +132,7 @@ describe('一生の振り返り（§26 C）', () => {
   });
 });
 
-describe('寿命：白髪と最期の季節（§33 の 15・18）', () => {
+describe('寿命：白髪と最期の季節', () => {
   test('老いは 38〜42 歳のどこかで来る（人ごとのくじ。季節も決まっている）', () => {
     const g = commoner();
     const ages = new Set<number>();
@@ -183,7 +183,7 @@ describe('寿命：白髪と最期の季節（§33 の 15・18）', () => {
   });
 });
 
-describe('生まれのランダムに決める年齢（§33 の 21）', () => {
+describe('生まれのランダムに決める年齢', () => {
   test('最初の一生は 18〜25 歳。ふだんは 15〜40 歳で、若い方が出やすい。親がそばにいて成り立つ生まれは 15〜19 歳', () => {
     const rng = new Rng(7);
     const first = Array.from({ length: 300 }, () => Birth.drawAge(rng, true, 'farmer'));
@@ -216,7 +216,7 @@ describe('生まれのランダムに決める年齢（§33 の 21）', () => {
     }
   });
 
-  test('世界は終わらない：生き残りがいなくなっても進み続け、続ける人は「遠くから流れ着いた誰か」だけになる（§30）', () => {
+  test('世界は終わらない：生き残りがいなくなっても進み続け、続ける人は「遠くから流れ着いた誰か」だけになる', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
     knockDown(g);
@@ -283,7 +283,7 @@ describe('数字で進める集落の働き手', () => {
   });
 });
 
-describe('数字の夜襲の死霊（§36）', () => {
+describe('数字の夜襲の死霊', () => {
   /** 死霊の来る頃の、主人公から遠い柵の村。 */
   function farVillage(lit: boolean) {
     const g = newGame();

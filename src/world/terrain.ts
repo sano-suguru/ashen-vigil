@@ -1,6 +1,6 @@
-// 高さと湿り気、土地の種類（バイオーム）。設計書 §15 の 1・§17。
+// 高さと湿り気、土地の種類（バイオーム）。
 // まず高さを決め、川は低い所をたどる（world.ts）。湿り気は雨の模様に、川の近さと低さを足して決める。
-// 土地の種類は高さと湿り気の「順位」で決める（割合が世界ごとにぶれすぎないよう、§15 の 3）。
+// 土地の種類は高さと湿り気の「順位」で決める（割合が世界ごとにぶれすぎないよう）。
 import { hypot as hypot_ } from '../core/math';
 import { RowNoise, RowFbm, valueNoise as valueNoise_, hash2 as hash2_ } from '../core/rng';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from '../game/constants';
@@ -50,7 +50,7 @@ export class Terrain {
   }
 
   /**
-   * 水の抜ける辺を開ける（設計書 §48）：その辺の帯では、まわりの山の縁を取り払って低くし、世界全体をその辺へ向けてゆるく傾ける。
+   * 水の抜ける辺を開ける：その辺の帯では、まわりの山の縁を取り払って低くし、世界全体をその辺へ向けてゆるく傾ける。
    * 川は低い所を流れて、ここから世界の外へ出る。傾けるので、高地は水の抜ける辺から遠い側に寄る（上流は山、下流は開けた低地）。
    */
   openOutlet(edge: 0 | 1 | 2 | 3, a0: number, a1: number): void {
@@ -145,7 +145,7 @@ export class Terrain {
   }
 
   /** 古戦場を塗る（歴史が決めた戦いの場所。沼と高地の上は避ける）。 */
-  /** 古戦場を塗る。avoid の円（町の跡）の中は塗らない（町の土地が後から変わらないように。§18）。 */
+  /** 古戦場を塗る。avoid の円（町の跡）の中は塗らない（町の土地が後から変わらないように）。 */
   paintBattle(cx: number, cy: number, r: number, avoid: { x: number; y: number; r: number }[] = []): void {
     this.rowCount = null;
     const kept = (x: number, y: number) => avoid.some((a) => hypot(x - a.x, y - a.y) < a.r);

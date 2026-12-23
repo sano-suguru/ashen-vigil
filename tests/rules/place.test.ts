@@ -1,4 +1,4 @@
-// 置き場所の部品（設計書 §15「置き場所の決まり」）：場面の設計図・重みつきのシャッフルバッグ・密度の地図・群れの広がり・焦点のまわりを空ける。
+// 置き場所の部品：場面の設計図・重みつきのシャッフルバッグ・密度の地図・群れの広がり・焦点のまわりを空ける。
 import { describe, expect, test } from 'vitest';
 import { Rng } from '../../src/core/rng';
 import { placeBlueprint, WeightedBag, density, growCluster, Clearing, near, type Anchor, type Blueprint } from '../../src/world/place';

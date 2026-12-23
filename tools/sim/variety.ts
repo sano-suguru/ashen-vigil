@@ -1,4 +1,4 @@
-// 世界の骨組みのばらつきを数える（設計書 §15 の「並べる試し」の数字版）。
+// 世界の骨組みのばらつきを数える（設計書「並べる試し」の数字版）。
 // 使い方：npm run sim:variety -- [シード...]（省略時は 1〜20）
 // シードごとに骨組み（プレイヤーの集落の性格・騎士の数と役・二つ名と名前・疫病の出どころ・落ちた町の数と最後の季節・鉄の総量）を取り出し、
 // 項目ごとに「何通り出たか」「一番多い物がどれだけを占めたか」と内訳を表にする。
@@ -68,7 +68,7 @@ console.log('| シード | プレイヤーの集落 | 騎士 | 疫病の出ど�
 console.log('|---|---|---|---|---|---|---|');
 for (const r of rows) console.log(r);
 
-// ---- 第6段階（設計書 §26）：生まれ・務め・経歴のばらつき ----
+// ---- 第6段階：生まれ・務め・経歴のばらつき ----
 import * as Birth from '../../src/game/birth';
 import * as Hero from '../../src/game/hero';
 import * as Flow from '../../src/game/flow';
@@ -104,7 +104,7 @@ let livesN = 0;
 for (const seed of seeds.slice(0, 8)) {
   const g = new Game(seed, undefined, { birth: 'lottery' });
   const r = Hero.heroOf(g)!;
-  // 生まれの問い（§26 K）は始める時だけ。答えはシードで散らす。15 歳で始まった人生は、続けて分かれ道。
+  // 生まれの問いは始める時だけ。答えはシードで散らす。15 歳で始まった人生は、続けて分かれ道。
   Milestones.answer(g, r, Milestones.memoryQuestion(g, r), seed % 4);
   Milestones.answer(g, r, Milestones.purposeQuestion(g, r), (seed >> 2) % 4);
   if (r.age < 16 && r.job !== 'knight') { const cs = Events.pathChoices(g, r); Events.choosePath(g, r, cs[seed % cs.length]); if (r.job === 'none') Flow.setHeroJob(g, 'gatherer'); }

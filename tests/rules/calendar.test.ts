@@ -1,4 +1,4 @@
-// 暦（設計書 §27・§33）：一年は春夏秋冬の四季で、季節は 5 日。紀年は「大崩れから◯年」。年の出来事の名前・集落の数え方。
+// 暦：一年は春夏秋冬の四季で、季節は 5 日。紀年は「大崩れから◯年」。年の出来事の名前・集落の数え方。
 import * as Miasma from '../../src/game/miasma';
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
@@ -14,7 +14,7 @@ import * as Review from '../../src/game/review';
 import { World } from '../../src/world/world';
 import { SEED, newGame, reload, noRaids, addAdults, jumpToDawn, jumpToDusk, nearestRuin, slayLord } from '../helpers/game';
 
-describe('紀年と季節（§27・§33）', () => {
+describe('紀年と季節', () => {
   test('世界の一日目は「大崩れから（歴史の◯年前）年」の春。季節は 5 日で、四季で一年（20 日）', () => {
     const g = newGame();
     const base = g.world.history.yearsAgo;
@@ -79,7 +79,7 @@ describe('紀年と季節（§27・§33）', () => {
   });
 });
 
-describe('始まる前の歴史の年（§27）', () => {
+describe('始まる前の歴史の年', () => {
   test('町が落ちた年は紀年で語られ、最後の町は始まりの前の年に落ちた', () => {
     const g = newGame();
     const h = g.world.history;
@@ -91,7 +91,7 @@ describe('始まる前の歴史の年（§27）', () => {
   });
 });
 
-describe('年の出来事の名前（§27）', () => {
+describe('年の出来事の名前', () => {
   test('終わった年だけ、いちばん大きな出来事で呼ばれる。同じ大きさなら早い方', () => {
     const g = newGame();
     const era = eraOf(g.cal, g.clock.day);
@@ -155,7 +155,7 @@ describe('年の出来事の名前（§27）', () => {
   });
 });
 
-describe('集落の数え方（§27）', () => {
+describe('集落の数え方', () => {
   test('「今年開かれた」から「開かれて◯年」へ。落ちれば「開かれて◯年で落ちた」、跡に住み直せば「住み直された」', () => {
     const g = newGame();
     noRaids(g);
@@ -177,7 +177,7 @@ describe('集落の数え方（§27）', () => {
   });
 });
 
-describe('生まれた年（§27）', () => {
+describe('生まれた年', () => {
   test('生まれた年は、いまの年齢から逆に数える。生まれの場面と振り返りに出る', () => {
     const g = new Game(12345, undefined, { birth: 'farmer' });
     const r = Hero.heroOf(g)!;

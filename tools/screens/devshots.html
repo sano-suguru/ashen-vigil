@@ -132,9 +132,9 @@ if (view === 'stack') {
     text(`${n}${MODEL_VARIANTS[n] > 1 ? ':' + v : ''}`, x - cw / 2 + 8, y + 12, DIM);
   });
 } else if (view === 'keepsakes') {
-  // 中心の建物に積もる物（設計書 §32）：鐘楼の祈りの帯・聖堂の灯・灰の碑の高さ・壁の継ぎはぎ・守って倒れた騎士の剣。
+  // 中心の建物に積もる物：鐘楼の祈りの帯・聖堂の灯・灰の碑の高さ・壁の継ぎはぎ・守って倒れた騎士の剣。
   size(1500, 1180);
-  text('積もる物（設計書 §32）', 24, 18, GOLD, 2);
+  text('積もる物', 24, 18, GOLD, 2);
   text('聖堂：祈りの帯 0〜3 段（上）と、灯 0〜4（下）', 24, 70, INK);
   [0, 1, 2, 3].forEach((r, i) => { drawBaked('chapel', r, 0.6, 190 + i * 360, 400, 1.25); text(`帯 ${r}`, 60 + i * 360, 416, DIM); });
   [4, 8, 12, 19].forEach((v, i) => { drawBaked('chapel', v, 0.6, 190 + i * 360, 740, 1.25); text(`灯 ${Math.floor(v / 4)}・帯 ${v % 4}`, 60 + i * 360, 756, DIM); });
@@ -145,7 +145,7 @@ if (view === 'stack') {
   text('地に立つ剣', 1330, 780, INK);
   drawBaked('keepsword', 0, 0.6, 1420, 1080, 2.2);
 } else if (view === 'place') {
-  // 置き場所の作り直し（設計書 §15）：場面の小物と聖堂の跡。人物の背丈（騎士 30）と並べる。
+  // 置き場所の作り直し：場面の小物と聖堂の跡。人物の背丈（騎士 30）と並べる。
   const RL = ['倒れた騎士の骸', '折れた剣', '錆びた兜', 'とまった鴉', 'ひっくり返った壺', '打ちつけた木箱', '折れた槍', '倒れた荷車', '外れた車輪', '裂けた麻袋', '枯れた花束', '燃え尽きた蝋燭', '花の咲いた草むら'];
   const items = RL.map((l, v) => ['relic', v, l, 4]);
   items.push(['bonebits', 0, '骨', 4], ['pot', 0, '調べられる壺', 4], ['crate', 0, '調べられる木箱', 4], ['ruin', 5, '聖堂の跡', 1.2]);
@@ -209,7 +209,7 @@ if (view === 'stack') {
   put(animalSprite('boar', 2, 'run', 1), 1220, 880);
   put(animalSprite('rabbit', 1, 'idle', 0), 1360, 880);
 } else if (view === 'holy') {
-  // 聖都の役目の装い（設計書 §56）：大司教・修道士・聖騎士・衛兵・商人・パン焼き・織り手を 4 方向で。
+  // 聖都の役目の装い：大司教・修道士・聖騎士・衛兵・商人・パン焼き・織り手を 4 方向で。
   const z = 5, W = 30 * z, H = 40 * z;
   const garbs = [['archbishop', 'priest', 'm'], ['monk', 'priest', 'm'], ['templar', 'watchman', 'm'], ['templar', 'watchman', 'f'], ['guard', 'watchman', 'm'], ['merchant', 'none', 'f'], ['baker', 'none', 'm'], ['weaver', 'none', 'f']];
   size(160 + 5 * W, 80 + garbs.length * H);
@@ -232,9 +232,9 @@ if (view === 'stack') {
   const extra = [];
   for (const h of ['axe', 'pick', 'hammer']) for (let f = 0; f < 4; f++) extra.push(['work', f, { label: h, hold: h }]);
   for (const h of ['bow', 'stone']) for (let f = 0; f < 4; f++) extra.push(['attack', f, { label: h, hold: h }]);
-  // 槍を突く高さ（§38）：低い敵へ斜め下・宙の鴉へ斜め上（見張りのほかは水平のまま）。
+  // 槍を突く高さ：低い敵へ斜め下・宙の鴉へ斜め上（見張りのほかは水平のまま）。
   for (const [lab, aim] of [['low', -1], ['high', 1]]) for (let f = 0; f < 4; f++) extra.push(['attack', f, { label: lab, aim }]);
-  // 手当て・深手・包帯（§40）。
+  // 手当て・深手・包帯。
   for (let f = 0; f < 4; f++) extra.push(['work', f, { label: 'tend', hold: 'tend' }]);
   // 矢を作る（小刀で矢柄を削る）。
   for (let f = 0; f < 4; f++) extra.push(['work', f, { label: 'knife', hold: 'knife' }]);
@@ -267,14 +267,14 @@ if (view === 'stack') {
     cols.forEach(([p, f, o], i) => put(F.residentFigure(look, step, p, f, false, o.hold, o.aim, o.mark), 160 + i * W + W / 2, 80 + row * H + H - 10));
   });
 } else if (view === 'fallen') {
-  // 倒れ伏した姿（§45）と亡骸の見比べ：務めごとに、亡骸・倒れ伏す 2 コマを、4 つの向きで並べる。
+  // 倒れ伏した姿と亡骸の見比べ：務めごとに、亡骸・倒れ伏す 2 コマを、4 つの向きで並べる。
   const q = new URLSearchParams(location.search);
   const z = Number(q.get('z') ?? 4), W = 34 * z, H = 26 * z;
   const jobs = ['farmer', 'watchman', 'carpenter', 'hunter', 'herbalist', 'none'];
   const cols = [['亡骸', null, 0], ['倒れ伏す 0', 'fallen', 0], ['倒れ伏す 1', 'fallen', 1]];
   const steps = (q.get('all') ? [0, 2, 4, 6, 8, 10, 12, 14] : [0, 4, 8, 12]);
   size(140 + cols.length * steps.length * W, 80 + jobs.length * H);
-  text('倒れ伏した姿と亡骸（§45）', 24, 14, GOLD, 2);
+  text('倒れ伏した姿と亡骸', 24, 14, GOLD, 2);
   cols.forEach(([lab], i) => text(lab, 140 + i * steps.length * W, 56, DIM));
   const put = (sp, x, y) => sp.tile.draw(ctx, x - sp.ax * z, y - sp.ay * z, sp.tile.width * z, sp.tile.height * z);
   jobs.forEach((j, row) => {
@@ -314,7 +314,7 @@ if (view === 'stack') {
     }));
   });
 } else if (view === 'stage6') {
-  // 第6段階：足した職業（墓守・薬師・行商人・鐘つき・祓い手）と、騎士でない主人公の戦う姿（§26）。
+  // 第6段階：足した職業（墓守・薬師・行商人・鐘つき・祓い手）と、騎士でない主人公の戦う姿。
   const z = 4;
   size(1520, 1080);
   const put = (sp, x, y) => sp.tile.draw(ctx, x - sp.ax * z, y - sp.ay * z, sp.tile.width * z, sp.tile.height * z);
@@ -367,7 +367,7 @@ if (view === 'stack') {
   for (let v = 0; v <= 3; v++) drawBaked('ashstele', v, 0.6, 140 + v * 200, 1080, 2.4);
   drawBaked('camp', 0, 0.6, 1100, 1080, 2.4);
 } else if (view === 'werewolf') {
-  // 人狼（設計書 §28）：騎士・住民と並べた背丈、姿ごとの 4 つの向き、夜明けに倒れて眠る人の姿。
+  // 人狼：騎士・住民と並べた背丈、姿ごとの 4 つの向き、夜明けに倒れて眠る人の姿。
   const z = 5;
   size(1480, 1300);
   text('人狼（十三体目）：背丈の比べ（騎士・住民・屍犬）と、姿ごとの向き（前・左・右・後ろ）', 24, 18, GOLD, 2);
@@ -386,7 +386,7 @@ if (view === 'stack') {
     for (let d = 0; d < 4; d++) put(undeadSprite('werewolf', d, p, f), 90 + i * 175, 540 + d * 220);
   });
 } else if (view === 'famished') {
-  // 飢えの獣（設計書 §51）：騎士・人狼と並べた大きさ（ゲームと同じ倍率）、姿ごとの 4 つの向き、骸を食べて腹が垂れた姿。
+  // 飢えの獣：騎士・人狼と並べた大きさ（ゲームと同じ倍率）、姿ごとの 4 つの向き、骸を食べて腹が垂れた姿。
   const z = 4, BIG = 1; // 獣はモデルごと大きいので、ほかと同じ倍率で並べる
   size(1800, 1500);
   text('飢えの獣：大きさの比べ（騎士・人狼）と、姿ごとの向き（前・左・右・後ろ）', 24, 18, GOLD, 2);

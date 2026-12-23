@@ -1,10 +1,10 @@
-// 頭の上の吹き出し（設計書 §41）：言わせた台詞は、言った人がどう動いていても、時が過ぎれば消える。
+// 頭の上の吹き出し：言わせた台詞は、言った人がどう動いていても、時が過ぎれば消える。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import * as Hero from '../../src/game/hero';
 import { noRaids, run } from '../helpers/game';
 
-describe('吹き出しは時が過ぎれば消える（§41）', () => {
+describe('吹き出しは時が過ぎれば消える', () => {
   test('自分では動かない住民（主人公・騎士・眠っている人狼）の吹き出しも消える', () => {
     const g = new Game(12345, undefined, { birth: 'farmer' });
     noRaids(g);

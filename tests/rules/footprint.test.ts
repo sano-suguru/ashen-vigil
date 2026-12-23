@@ -1,4 +1,4 @@
-// モデルの上から見た形（足あと）の表が、いまのモデルと合っているか（設計書 §31「見た目とマス」）。
+// モデルの上から見た形（足あと）の表が、いまのモデルと合っているか。
 // モデルを作り直して食い違ったら、npm run gen:footprints で表（src/game/footprint-data.ts）を作り直す。
 import { hasSourceThing } from '../../src/world/source';
 import { describe, expect, test } from 'vitest';
@@ -68,7 +68,7 @@ describe('モデルの上から見た形', () => {
   });
 });
 
-describe('地形の物と祭壇は、モデルの形で塞ぐ（§31「見た目とマス」）', () => {
+describe('地形の物と祭壇は、モデルの形で塞ぐ', () => {
   test('廃墟・目印・町の印・渡し場の桟橋・野営地は、真ん中が膝より高い所の上にあるマスだけを、描く向きで塞ぐ', () => {
     const g = newGame();
     const w = g.world;
@@ -92,7 +92,7 @@ describe('地形の物と祭壇は、モデルの形で塞ぐ（§31「見た目
       }
   });
 
-  test('崖は、等高線をはさむ帯（壁とその上下の縁）を塞ぎ、崖の物のそばでは帯を斜めにもすり抜けられない（§17）', () => {
+  test('崖は、等高線をはさむ帯（壁とその上下の縁）を塞ぎ、崖の物のそばでは帯を斜めにもすり抜けられない', () => {
     const g = newGame();
     const w = g.world;
     const levels = w.terrain.cliffLevels;

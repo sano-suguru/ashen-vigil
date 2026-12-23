@@ -140,7 +140,7 @@ describe('切り方', () => {
   });
 });
 
-describe('坂の石壁の石段（§36）', () => {
+describe('坂の石壁の石段', () => {
   const S = BUILDING_SCALE, W = 32, WALL_Z = 15 * S;
   const lift = (x: number, y: number) => 0.3 * x - 0.12 * y;
   const wall = { x: 400, y: 300, rot: 0.25, w: W * S, type: 'stonewall' } as Building;

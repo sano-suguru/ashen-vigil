@@ -1,7 +1,7 @@
-// 生まれ（設計書 §26 A）。新しく始めるたびに、世界のどこかの集落の誰かとして生まれる。誰になるかは、候補（candidates.ts）からプレイヤーが選ぶ。
+// 生まれ。新しく始めるたびに、世界のどこかの集落の誰かとして生まれる。誰になるかは、候補（candidates.ts）からプレイヤーが選ぶ。
 //   - ここは、生まれの型（農夫の子・孤児など）の人を世界に置く所。親・集落は、その世界にいる人と集落から選ぶ
 //     （いなければ、その集落の暮らしに加える。架空の物語だけで終わらせない）。
-//   - 年齢はランダムに決まる（15〜40 歳。最初の一生は 18〜25 歳。設計書 §33 の 21）。子どもとして遊ぶ人生はない。
+//   - 年齢はランダムに決まる（15〜40 歳。最初の一生は 18〜25 歳）。子どもとして遊ぶ人生はない。
 //   - 新しい世界の最初の一生は「始まる前の歴史」の中で生まれ、その年齢で世界の一日目を迎える（幼いころは物語として見せる）。
 //   - 死んだ後に「生まれを選ぶ誰か」を選ぶと、いまの世界のどこかの集落の誰かの候補が出る。
 import * as Miasma from './miasma';
@@ -64,7 +64,7 @@ export function isStartBirth(k: string): k is StartBirth {
   return (START_BIRTHS as readonly string[]).includes(k);
 }
 
-/** 出やすさ（§26 A）：よくある 6・たまに 3・まれ 1。 */
+/** 出やすさ：よくある 6・たまに 3・まれ 1。 */
 function weightOf(k: Exclude<BirthKind, 'legacy'>): number {
   return BIRTHS[k].rarity === 'common' ? 6 : BIRTHS[k].rarity === 'uncommon' ? 3 : 1;
 }
@@ -73,7 +73,7 @@ function weightOf(k: Exclude<BirthKind, 'legacy'>): number {
 const YOUNG: BirthKind[] = ['priest', 'pioneer', 'infected', 'foundling'];
 
 /**
- * ランダムに決める年齢（設計書 §33 の 21）。一様にせず、15〜24 歳 45%・25〜34 歳 35%・35〜40 歳 20%。
+ * ランダムに決める年齢。一様にせず、15〜24 歳 45%・25〜34 歳 35%・35〜40 歳 20%。
  * 最初の一生（初めて遊ぶプレイヤー）は 18〜25 歳。親がそばにいて成り立つ生まれは 15〜19 歳。
  */
 export function drawAge(rng: Rng, first: boolean, kind: BirthKind): number {
@@ -124,7 +124,7 @@ function isCamp(g: Game, s: Settlement): boolean {
   return g.bOf(s).filter((b) => b.type === 'house' && b.progress >= 1).length <= 1 && !g.bOf(s).some((b) => b.type === 'palisade' && b.progress >= 1);
 }
 
-/** 一年のふつうの日数（§27）。 */
+/** 一年のふつうの日数。 */
 function yearDays(_g: Game): number {
   return AGE_DAYS;
 }
@@ -163,7 +163,7 @@ function addAdult(g: Game, s: Settlement, sex: 'm' | 'f', job: Job, age: number)
 export type PastCause = '疫病で死んだ' | '夜の襲撃で死んだ' | '冬を越せずに死んだ' | '噛まれて死んだ' | '産褥で死んだ';
 
 /**
- * 生まれる前に亡くなった人の死に方を、その集落の土地と歴史から選ぶ（§15 の 5：別々に引かず、一つの歴史から）。
+ * 生まれる前に亡くなった人の死に方を、その集落の土地と歴史から選ぶ（別々に引かず、一つの歴史から）。
  * 沼は疫病、高地は冬、灰の荒野と古戦場は夜の襲撃、森は噛まれることが多い。近くの町が落ちた訳（疫病・死者の群れと火・飢え）も同じ死に方を増やす。
  * その頃にその集落で本当に死んだ人がいれば、その死に方をいちばん重く見る（同じ冬・同じ疫病で亡くなった、と読めるように）。
  * pool は、その人に起こりうる死に方（産褥は連れ合いだけなど）。
@@ -401,10 +401,10 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
     }
   }
   r.birth = kind;
-  // 老いが来るのは、少なくとも一年は先（もう老いの頃を越えた年で始まる人生は作らない。§33 の 21）。
+  // 老いが来るのは、少なくとも一年は先（もう老いの頃を越えた年で始まる人生は作らない）。
   if (Residents.oldAgeOf(g, r).age <= age) r.oldAge = Math.floor(age) + 1;
   if (age >= 16) {
-    // 大人として始まる：家の仕事をしてきた（15 歳ちょうどなら、成人の節目で分かれ道を選ぶ。§33 の 22）。
+    // 大人として始まる：家の仕事をしてきた（15 歳ちょうどなら、成人の節目で分かれ道を選ぶ）。
     const j = place.job ?? Events.familyJob(g, r) ?? 'gatherer';
     r.job = j;
     r.look = { ...r.look, job: j };
@@ -425,7 +425,7 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
 }
 
 /**
- * 大人で生まれた人生の家族（§33 の 25：家族は自分で作るより先に、生まれとともにランダムに与えられる）。
+ * 大人で生まれた人生の家族（家族は自分で作るより先に、生まれとともにランダムに与えられる）。
  * 年の近い連れ合いと、年に応じた子。連れ合いを先に亡くしていることもある。
  */
 function family(g: Game, r: Resident, rng: Rng): void {
@@ -502,7 +502,7 @@ export function birthScene(g: Game, r: Resident): { title: string; lines: string
 
 /**
  * これまでの歩み（生まれてから、この人生が始まるまで）の物語。本当に起きたこと（歴史の町の陥落・親の死・兄弟と子の誕生）から作る。
- * 人生はもう 15〜40 歳から始まるので、新しく時を流さず、過ぎた時として見せる（§33 の 31）。
+ * 人生はもう 15〜40 歳から始まるので、新しく時を流さず、過ぎた時として見せる。
  */
 export function childhood(g: Game, r: Resident): StoryLine[] {
   const out: StoryLine[] = [];
@@ -568,7 +568,7 @@ export function childhood(g: Game, r: Resident): StoryLine[] {
   return out;
 }
 
-// ---- 年代記から作るこれまで（§33 の 31。C3） ----
+// ---- 年代記から作るこれまで（C3） ----
 
 /** 思い出の行の多さの上限（「初めて歩いた」など、どの人にもある行は数えない）。 */
 const MEMORY_MAX = 8;
@@ -591,7 +591,7 @@ export function kinLabel(g: Game, r: Resident, o: Resident): string | undefined 
 }
 
 /**
- * これまでの歩み（§33 の 31）。始まる前の歴史から作る行（childhood）に、遊んでいる間に本当に起きたこと（年代記）を足す。
+ * これまでの歩み。始まる前の歴史から作る行（childhood）に、遊んでいる間に本当に起きたこと（年代記）を足す。
  * 選ぶ順（ユーザーと決めた）：家族の出来事 → 前の主人公の行い → 自分の集落の出来事 → 世界の大きな出来事。一つの年に一つ、MEMORY_MAX 行まで。
  * 前の主人公は続き柄で呼ぶ（「祖父の◯◯が、◯◯の祭壇を鎮めた」）。縁がなければ「騎士◯◯が」。
  */
@@ -665,7 +665,7 @@ function byAge(r: Resident): void {
 
 // ---- 世界の一日目に生まれを置く ----
 
-/** 世界の一日目の支度：この辺りで最後まで持ちこたえた町の聖堂には、誓いを立てた騎士がいる（§26）。生まれの候補を作る前に置く。 */
+/** 世界の一日目の支度：この辺りで最後まで持ちこたえた町の聖堂には、誓いを立てた騎士がいる。生まれの候補を作る前に置く。 */
 export function prepareWorld(g: Game, first: boolean): void {
   const home = g.settlements[0];
   if (home && !Oath.knightsOf(g, home).length) Npc.create(g, home);
@@ -684,17 +684,17 @@ export function pickByLot(cands: Candidate[], seed: number): Candidate | undefin
   return cands.length ? cands[new Rng(seed ^ 0x3c6ef372).int(0, cands.length - 1)] : undefined;
 }
 
-/** 世界の一日目の候補（§26 A）。prepareWorld の後に呼ぶ。 */
+/** 世界の一日目の候補。prepareWorld の後に呼ぶ。 */
 export function firstCandidates(g: Game): Candidate[] {
   return Cands.candidates(g, !!g.life.gentle, Cands.firstSeed(g));
 }
 
-/** 死んだ後に「生まれを選ぶ誰か」を選んだ時の候補（§33 の 23）。 */
+/** 死んだ後に「生まれを選ぶ誰か」を選んだ時の候補。 */
 export function laterCandidates(g: Game): Candidate[] {
   return Cands.candidates(g, false, Cands.laterSeed(g));
 }
 
-/** 選んだ候補として一生を始める。世界の一日目なら始まる前の歴史から、そうでなければ年代記から、これまでを記す（§33 の 31）。 */
+/** 選んだ候補として一生を始める。世界の一日目なら始まる前の歴史から、そうでなければ年代記から、これまでを記す。 */
 export function beginAs(g: Game, c: Candidate): Resident {
   return beginAt(g, Cands.realizeCandidate(g, c));
 }
@@ -729,7 +729,7 @@ export function lotteryLife(g: Game, force?: Exclude<BirthKind, 'legacy'>): Resi
   return beginAt(g, realize(g, kind, drawAge(rng, false, kind), rng));
 }
 
-/** 同じ季節に生まれた子を、ほかの集落から三人まで選ぶ（いなければ、その集落の夫婦の子として）（§26 K）。 */
+/** 同じ季節に生まれた子を、ほかの集落から三人まで選ぶ（いなければ、その集落の夫婦の子として）。 */
 export function pickPeers(g: Game, r: Resident): void {
   const born = r.bornDay ?? g.clock.day;
   const yd = yearDays(g);
@@ -765,7 +765,7 @@ export function birthName(k: BirthKind | undefined): string {
 }
 
 /**
- * 開発とテストの既定の始まり：始まりの町の聖堂で誓いを立てた、身寄りのない大人の騎士（§29）。
+ * 開発とテストの既定の始まり：始まりの町の聖堂で誓いを立てた、身寄りのない大人の騎士。
  * 乱数で引く生まれには無い（遊ぶ時は、いつも乱数で生まれを引く）。世界の成り行き（g.rng）を変えないよう、自分の乱数で決める。
  */
 export function startKnight(g: Game): Resident {
@@ -777,7 +777,7 @@ export function startKnight(g: Game): Resident {
   const k = g.body;
   const r = g.makeResident(s.id, sex, 25, 'knight', 'founder', k.x, k.y, rng.pick(pool.length ? pool : MALE_NAMES), rng);
   r.skills = { ...r.skills, fight: 25 };
-  // 開発とテストの始まりなので、生まれの問いは問わない（§26 K）。
+  // 開発とテストの始まりなので、生まれの問いは問わない。
   r.answers = [{ age: 5, q: '', a: '' }];
   r.purpose = 'duty';
   g.note(r, `${s.name}の焼け残った聖堂で誓いを立て、騎士となった。`);

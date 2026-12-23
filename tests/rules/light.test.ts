@@ -1,4 +1,4 @@
-// 灯りの色：色は光る物ごとに選び、死霊を弱らせるかも光る物ごとに決める。設計書 §10。
+// 灯りの色：色は光る物ごとに選び、死霊を弱らせるかも光る物ごとに決める。
 import { describe, expect, test } from 'vitest';
 import { lightSources, lightAt, behindWall, nextLightFrame, SMITHY_FORGE_X, SMITHY_FORGE_Y, towerFire, TOWER_FIRE_X, TOWER_FIRE_Y, TOWER_FIRE_Z } from '../../src/game/light';
 import { findSpot } from '../../src/game/village';
@@ -156,7 +156,7 @@ describe('祈りと浄めの灯り', () => {
     });
   });
 
-  test('浄めた所には青白い光が残り、穢れた祭壇は病んだ緑。穢れの元（目印）には丸い光を置かない（§59）', () => {
+  test('浄めた所には青白い光が残り、穢れた祭壇は病んだ緑。穢れの元（目印）には丸い光を置かない', () => {
     const g = newGame();
     // 祭壇は、聖堂の跡のない集落が落ちた跡にだけ立つ。
     const grave = g.world.sites.find((o) => o.kind === 'graveyard')!;
@@ -183,7 +183,7 @@ describe('祈りと浄めの灯り', () => {
   });
 });
 
-describe('灯りと死霊（§19・§36）', () => {
+describe('灯りと死霊', () => {
   test('灯りの中では、死霊の啜る力が弱まる', () => {
     expect(wraithDim(0)).toBe(1);
     expect(wraithDim(1)).toBeLessThan(0.3);
@@ -375,7 +375,7 @@ test('石の小屋の煙は、平らな笠石の上の面から出る', () => {
   expect(ch.z).toBe(top + 1);
 });
 
-describe('人の住む家の窓の灯り（§10）', () => {
+describe('人の住む家の窓の灯り', () => {
   test('どの家も、表の部屋に夜明けまで灯る窓を持ち、灯るのはガラスだけ（継ぎはぎの小屋は窓がない）', () => {
     for (let v = 0; v < MODEL_VARIANTS.house; v++) {
       const m = buildModel('house', v);
@@ -446,7 +446,7 @@ describe('人の住む家の窓の灯り（§10）', () => {
   });
 });
 
-describe('人の住む家の窓の明るさ（§10）', () => {
+describe('人の住む家の窓の明るさ', () => {
   test('ほかの部屋は夜半に消え、表の部屋は夜半を過ぎても灯り続けて明け方に弱まる', () => {
     const early = homeWindowLight({ night: true, at: 0.2 }, 1);
     const mid = homeWindowLight({ night: true, at: 0.6 }, 1);

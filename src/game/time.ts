@@ -1,7 +1,7 @@
 import { DAY_LEN, NIGHT_LEN, DAYS_PER_SEASON, SEASON_NAMES } from './constants';
 import { clamp } from '../core/math';
 
-/** 一年のふつうの日数。一年は春夏秋冬の四季（設計書 §33 の 3）。日数で決める待ち時間（申し出の間隔など）は、長い冬の世界でもこれで数える。 */
+/** 一年のふつうの日数。一年は春夏秋冬の四季。日数で決める待ち時間（申し出の間隔など）は、長い冬の世界でもこれで数える。 */
 export const AGE_DAYS = DAYS_PER_SEASON * 4;
 
 export interface Clock {
@@ -20,8 +20,8 @@ export function actionTime(c: Clock): number {
 }
 
 /**
- * 世界の暦。季節ごとの日数（春・夏・秋・冬。世界の性格「長い冬」では冬が長い。設計書 §17・§33 の 35）と、
- * 世界の一日目の紀年（大崩れから何年か。始まる前の歴史の「◯年前」。§27。世界の一日目は春の一日目）。
+ * 世界の暦。季節ごとの日数（春・夏・秋・冬。世界の性格「長い冬」では冬が長い）と、
+ * 世界の一日目の紀年（大崩れから何年か。始まる前の歴史の「◯年前」。世界の一日目は春の一日目）。
  * 世界ごとに違うので Game が持つ（g.cal）。モジュールに置くと、同時にある別のシードのゲームと食い違う。
  */
 export interface WorldCalendar {
@@ -82,7 +82,7 @@ export function yearsSinceStart(cal: WorldCalendar, day: number): number {
   return Math.floor((day - 1) / cal.yearLen);
 }
 
-/** その日の紀年（大崩れから何年か。満で数え、疫病が始まった年が 0）。§27。 */
+/** その日の紀年（大崩れから何年か。満で数え、疫病が始まった年が 0）。 */
 export function eraOf(cal: WorldCalendar, day: number): number {
   return cal.eraBase + yearsSinceStart(cal, day);
 }
@@ -105,7 +105,7 @@ export function nightLen(cal: WorldCalendar, day: number): number {
   return NIGHT_LEN[seasonOf(cal, day)];
 }
 /**
- * 傷の癒える速さ（腹が満ちている時。最大体力に対する割合／秒。設計書 §39）。
+ * 傷の癒える速さ（腹が満ちている時。最大体力に対する割合／秒）。
  * 外は遅く、家の中の昼は外の倍ほど、家で籠もる夜は一晩（季節で長さが違う）でおよそ 3 割。
  */
 export const MEND = { out: 0.00012, inDay: 0.00025, night: 0.3 };
@@ -138,7 +138,7 @@ export function duskTime(cal: WorldCalendar, day: number): number {
   return dayLen(cal, day) - 40;
 }
 
-/** 昼と夜の中のどこにいるか（0..1。昼は夜明けから日没まで、夜は日没から夜明けまで）。画面上部の日の弧に使う（§33 の 28。数字の時刻は出さない）。 */
+/** 昼と夜の中のどこにいるか（0..1。昼は夜明けから日没まで、夜は日没から夜明けまで）。画面上部の日の弧に使う（数字の時刻は出さない）。 */
 export function dayArc(cal: WorldCalendar, c: Clock): { night: boolean; at: number } {
   const dl = dayLen(cal, c.day), nl = nightLen(cal, c.day);
   if (c.t < dl) return { night: false, at: clamp(c.t / dl, 0, 1) };

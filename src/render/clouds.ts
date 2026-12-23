@@ -1,4 +1,4 @@
-// 空を流れる雲の影（設計書 §24「空」）。雲そのものは描かず、地面に落ちる影だけをポストプロセス（post.ts）でかける。
+// 空を流れる雲の影。雲そのものは描かず、地面に落ちる影だけをポストプロセス（post.ts）でかける。
 // 模様は繰り返す小さなテクスチャ（二つのレイヤー）を地面に貼り付け、風で流す。量と濃さは天候と季節で決まり、夜は消える。
 // 雲の量は日ごとに変わる：晴れの日は雲ひとつない日もあり、そうでなければ少ない日が多く、多い日はまれ。
 // 春と夏の晴れは、日が高くなるにつれ雲が湧き、昼過ぎに最も多くなる。
@@ -75,7 +75,7 @@ export function daySky(seed: number, day: number, w: Weather, season: number, da
   return { cov: base.cov + (hash01(seed, day, 2) - 0.5) * 0.24, speed };
 }
 
-/** 風の向き（ラジアン）：世界ごとに決まった吹きやすい向きがあり、日ごとにそのまわりで振れる（§15。一様には決めない）。 */
+/** 風の向き（ラジアン）：世界ごとに決まった吹きやすい向きがあり、日ごとにそのまわりで振れる（一様には決めない）。 */
 export function windAngle(seed: number, day: number): number {
   const prevail = hash01(seed, 0, 7) * Math.PI * 2;
   // 振れは小さい日が多く、大きい日はまれ（二つの和で真ん中に寄せる。おおよそ ±70°まで）。
@@ -109,7 +109,7 @@ export class Clouds {
     return this.ang;
   }
   /**
-   * その日の風の向き（windAngle）。windDir と違って移り変わりの間も回らず、冷たい風（§41）にも引かれない。
+   * その日の風の向き（windAngle）。windDir と違って移り変わりの間も回らず、冷たい風にも引かれない。
    * 時が流れる間や早送りの景色の間は、空と同じく止まる。灰の筋のように、回ると形が入れ替わる物が使う。
    */
   get dayWind(): number {
@@ -140,7 +140,7 @@ export class Clouds {
 
   /** 風で流し、天候の移り変わりにゆっくり追いつかせる。dt は止まっている間 0。
    * hold の間（これまでの早送りの景色や、時が流れる間：日が何日も駆け足で過ぎる）は、空と風を追わず、いまの空のまま流す。
-   * gust は冷たい風（§41）の吹く向き。吹いている間は、雲もその向きへ流れる（二つの風が食い違わないように）。 */
+   * gust は冷たい風の吹く向き。吹いている間は、雲もその向きへ流れる（二つの風が食い違わないように）。 */
   step(g: Game, dt: number, dk: number, hold = false, gust?: number): void {
     // 夜は消える（早送りの景色でも）。
     this.night = Math.pow(Math.max(0, 1 - dk * 1.6), 2);
@@ -149,7 +149,7 @@ export class Clouds {
       this.drift(dt);
       return;
     }
-    // 荒れる前は先の天気の空へ寄せる（雲が厚くなる。§49）。
+    // 荒れる前は先の天気の空へ寄せる（雲が厚くなる）。
     const w = Wx.sky(g);
     const base = SKY[w] ?? SKY.clear;
     const season = seasonOf(g.cal, g.clock.day);

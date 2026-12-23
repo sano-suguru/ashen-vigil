@@ -1,4 +1,4 @@
-// 踏み台（設計書 §36）：叩かれた丸太の柵の内側に大工が据え、上に立つ守り手は柵に取りついた敵を柵越しに手の武器で突く。
+// 踏み台：叩かれた丸太の柵の内側に大工が据え、上に立つ守り手は柵に取りついた敵を柵越しに手の武器で突く。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Building, Settlement } from '../../src/game/types';
@@ -62,7 +62,7 @@ function out(s: Settlement, b: { x: number; y: number }, d: number): { x: number
   return { x: b.x + (ox / l) * d, y: b.y + (oy / l) * d };
 }
 
-describe('踏み台を据える（§36）', () => {
+describe('踏み台を据える', () => {
   test('夜に叩かれた柵は、叩かれた夜の数を記録する（一晩に一度）', () => {
     const g = newGame();
     const s = village(g);
@@ -279,7 +279,7 @@ describe('踏み台を据える（§36）', () => {
 
 });
 
-describe('踏み台の上から戦う（§36）', () => {
+describe('踏み台の上から戦う', () => {
   test('叩かれている柵に踏み台があれば、夜番はその上に立ち、柵に取りついた敵を柵越しに手の武器で突く（矢を使わない）', () => {
     const g = newGame();
     const s = village(g);
@@ -299,7 +299,7 @@ describe('踏み台の上から戦う（§36）', () => {
     expect(p?.fence, '踏み台の上に立っている').toBe(f.id);
     expect(u.hp).toBeLessThan(hp);
     expect(s.arrows ?? 0).toBe(arrows);
-    // 上に立つ者に、柵の外の屍者の爪は届かない（柵が人の背ほどあるので。§36）。
+    // 上に立つ者に、柵の外の屍者の爪は届かない（柵が人の背ほどあるので）。
     expect(Height.preyResident(g, Height.R_GROUND, r)).toBe(false);
   });
 

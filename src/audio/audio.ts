@@ -11,11 +11,11 @@ export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'fog';
 export interface AmbientState {
   night: number; // 0 = 昼, 1 = 深夜
   weather: Weather;
-  /** 雨音の強さ（嵐 1・雨 0.6）。天気の移る途中は、前の天気との間（§49）。省くと weather から決める。 */
+  /** 雨音の強さ（嵐 1・雨 0.6）。天気の移る途中は、前の天気との間。省くと weather から決める。 */
   rainAmt?: number;
-  /** 風の強さの倍率。移る途中は前の天気との間（§49）。省くと weather から決める。 */
+  /** 風の強さの倍率。移る途中は前の天気との間。省くと weather から決める。 */
   windMul?: number;
-  /** 主人公のいる土地の種類（world/terrain の B_*）。土地ごとの環境音に使う（設計書 §19）。 */
+  /** 主人公のいる土地の種類（world/terrain の B_*）。土地ごとの環境音に使う。 */
   biome?: number;
   /** 冬か（凍えた静けさ）。 */
   winter?: boolean;
@@ -122,9 +122,9 @@ const rand = (a: number, b: number): number => a + Math.random() * (b - a);
 
 /** 水の音の大きさ（岸に立った早瀬で）。同じ形の風の音（0.05〜0.1）と同じほどにする。 */
 const WATER_VOL = 0.06;
-// 雨の録音（設計書 §19）。ループの始まりと終わり（秒）・大きさ・削る低い帯域。
+// 雨の録音。ループの始まりと終わり（秒）・大きさ・削る低い帯域。
 // 大きさは合成の雨（高い帯域＋低いざわめき）と帯域ごとに比べて決めた：300Hz より下は同じ、300Hz〜1kHz は 2dB 大きく、
-// 1〜3kHz は 6dB、3〜8kHz は 8dB 小さい（設計書 §37「雨音の強さ」より大きくしない）。
+// 1〜3kHz は 6dB、3〜8kHz は 8dB 小さい（設計書「雨音の強さ」より大きくしない）。
 /** 天気ごとの風の強さの倍率。 */
 export const WIND_WEATHER: Partial<Record<Weather, number>> = { cloudy: 1.15, storm: 1.9, rain: 1.2, snow: 0.75 };
 const RAIN_URL = new URL('../assets/ambience/rain.mp3', import.meta.url).href;
@@ -207,11 +207,11 @@ export class AudioEngine {
   private thunderTimer = rand(10, 25);
   private bellTimer = rand(40, 90);
   private groanTimer = rand(6, 14);
-  // 土地ごとの環境音（設計書 §19）。
+  // 土地ごとの環境音。
   private landTimer = rand(2, 5);
   private land2Timer = rand(4, 9);
   private dripTimer = rand(1, 3);
-  // 鳥と虫の波：鳴く 20〜60 秒と黙る 10〜40 秒を交互に（設計書 §19）。
+  // 鳥と虫の波：鳴く 20〜60 秒と黙る 10〜40 秒を交互に。
   private birdOn = Math.random() < 0.5;
   private birdWave = rand(5, 30);
   private bugOn = Math.random() < 0.5;
@@ -255,13 +255,13 @@ export class AudioEngine {
     void this.ctx.resume().catch(() => undefined);
   }
 
-  /** 音楽の音量（環境音・効果音と分ける。0 で切る。設計書 §35）。 */
+  /** 音楽の音量（環境音・効果音と分ける。0 で切る）。 */
   setMusicVolume(v: number): void {
     this.musicVolume = clamp(Number.isFinite(v) ? v : 0.7, 0, 1);
     this.musicEngine?.setVolume(this.musicVolume);
   }
 
-  /** 人生の出来事を音楽に知らせる（弔い・主人公の死・継ぐ人。§35）。 */
+  /** 人生の出来事を音楽に知らせる（弔い・主人公の死・継ぐ人）。 */
   musicCue(kind: 'lament' | 'death' | 'heir'): void {
     if (this.ctx?.state === 'running') this.musicEngine?.cue(kind);
   }
@@ -406,7 +406,7 @@ export class AudioEngine {
     this.rainLowGain.connect(this.ambBus);
     rainLow.start(t);
 
-    // 夜の重いうねり（設計書 §35）：150Hz より下の低い音が、息をするように膨らんでは引く。
+    // 夜の重いうねり：150Hz より下の低い音が、息をするように膨らんでは引く。
     // 雑音は混ぜない（マイクに息を吹きかけた音に聞こえた）。音程のある低い音を少しずらして、うなりで揺らす。
     this.droneFilter = ctx.createBiquadFilter();
     this.droneFilter.type = 'lowpass';
@@ -455,7 +455,7 @@ export class AudioEngine {
     this.musicWetMuffle.frequency.value = 18000;
     this.musicWetMuffle.connect(this.reverbIn);
     this.musicEngine = new Music(ctx, this.ambMuffle, this.musicWetMuffle, this.musicVolume);
-    // 雨の録音は、音楽のはじめの組を読み終えてから読む（遅い回線で音楽の鳴り始めを遅らせない。設計書 §35）。
+    // 雨の録音は、音楽のはじめの組を読み終えてから読む（遅い回線で音楽の鳴り始めを遅らせない）。
     void this.musicEngine.firstLoaded.then(() => this.loadRain());
   }
 
@@ -480,7 +480,7 @@ export class AudioEngine {
     return P;
   }
 
-  /** 雨の録音を読んで、合成の雨と入れ替える。読めなければ合成のまま（設計書 §19）。 */
+  /** 雨の録音を読んで、合成の雨と入れ替える。読めなければ合成のまま。 */
   private async loadRain(): Promise<void> {
     const ctx = this.ctx!;
     try {
@@ -492,7 +492,7 @@ export class AudioEngine {
       // 前後 0.1 秒はループの続きの余白（mp3 の詰め物を避ける。src/assets/ambience/LICENSE.md）。
       src.loopStart = RAIN_LOOP[0];
       src.loopEnd = RAIN_LOOP[1];
-      // 足音や仕事の音と重なる一番低い帯域は少し削る（設計書 §37「雨音の強さ」）。
+      // 足音や仕事の音と重なる一番低い帯域は少し削る。
       const hp = ctx.createBiquadFilter();
       hp.type = 'highpass';
       hp.frequency.value = RAIN_REC_HP;
@@ -591,7 +591,7 @@ export class AudioEngine {
       }
     }
     // 帯域（600Hz〜8.5kHz）を通した後で、雨の録音と同じバランスにそろえる：前の帯域で切った白色ノイズより
-    // 300Hz〜1kHz は 2dB 大きく、1〜3kHz は 6dB・3〜8kHz は 8dB 小さい（設計書 §37「雨音の強さ」を超えない）。
+    // 300Hz〜1kHz は 2dB 大きく、1〜3kHz は 6dB・3〜8kHz は 8dB 小さい（設計書「雨音の強さ」を超えない）。
     let sum = 0;
     for (let ch = 0; ch < 2; ch++) {
       const d = buf.getChannelData(ch);
@@ -638,7 +638,7 @@ export class AudioEngine {
     const threat = clamp(Number(state.threat) || 0, 0, 1);
     const weather = state.weather;
 
-    // 一時停止／屋内。霧の日は音がこもる（設計書 §19）。
+    // 一時停止／屋内。霧の日は音がこもる。
     this.ambBus.gain.setTargetAtTime(state.paused ? 0 : state.indoors ? 0.45 : 1, t, state.paused ? 0.12 : 0.6);
     const muffle = state.indoors ? 550 : weather === 'fog' ? 2600 : weather === 'snow' ? 6000 : 18000;
     this.ambMuffle!.frequency.setTargetAtTime(muffle, t, 0.8);
@@ -679,8 +679,8 @@ export class AudioEngine {
       this.windLow!.frequency.setTargetAtTime(snow ? 700 : 1200 + 900 * g, t, 0.5);
       this.windPan!.pan.setTargetAtTime(Math.sin(t * 0.07) * 0.5, t, 1);
 
-      // 水の音（設計書 §48「音」）：早瀬は大きく高く荒く、淀みと湖は低く静かなせせらぎ。近づくほど大きい。
-      // 大きさは風と同じほどに留め、足音とうめき声を埋めない（§37）。
+      // 水の音：早瀬は大きく高く荒く、淀みと湖は低く静かなせせらぎ。近づくほど大きい。
+      // 大きさは風と同じほどに留め、足音とうめき声を埋めない。
       const wt = state.water, wl = wt?.loud ?? 0, wr = wt?.rush ?? 0, gu = this.gurgle;
       this.waterGain!.gain.setTargetAtTime(wl * WATER_VOL * (0.55 + 0.45 * wr) * (1 - (1 - wr) * 0.35 * (1 - gu)), t, 0.25);
       this.waterBand!.frequency.setTargetAtTime(380 + 1300 * wr + 260 * (gu - 0.5) * (1 - wr), t, 0.15);
@@ -688,7 +688,7 @@ export class AudioEngine {
       this.waterLow!.frequency.setTargetAtTime(1600 + 4200 * wr, t, 0.3);
       this.waterPan!.pan.setTargetAtTime((wt?.pan ?? 0) * 0.7, t, 0.4);
 
-      // 雨音は背景で一番大きいが、仕事や戦いの音を埋めない強さに（設計書 §37「雨音の強さ」）。
+      // 雨音は背景で一番大きいが、仕事や戦いの音を埋めない強さに。
       const rainAmt = state.rainAmt ?? (storm ? 1 : rain ? 0.6 : 0);
       // 風が強まると雨脚も少し強まり、音の面がゆっくり揺れる。
       // 録音が読めていれば録音で、読めるまでは合成の雨で鳴らす。
@@ -735,7 +735,7 @@ export class AudioEngine {
       }
     }
 
-    // 夜：闇からのうめき声。脅威が高いほど頻繁に。声は闇の中にいる本物の亡者の一体から、その方向と遠さで鳴る（設計書 §37）。
+    // 夜：闇からのうめき声。脅威が高いほど頻繁に。声は闇の中にいる本物の亡者の一体から、その方向と遠さで鳴る。
     if (night > 0.45) {
       this.groanTimer -= dt;
       if (this.groanTimer <= 0) {
@@ -757,7 +757,7 @@ export class AudioEngine {
     }
   }
 
-  /** 鳥と虫の波を進め、脅威で虫を黙らせる（設計書 §19）。 */
+  /** 鳥と虫の波を進め、脅威で虫を黙らせる。 */
   private waves(dt: number, threat: number): void {
     this.birdWave -= dt;
     if (this.birdWave <= 0) { this.birdOn = !this.birdOn; this.birdWave = this.birdOn ? rand(20, 60) : rand(10, 40); }
@@ -782,7 +782,7 @@ export class AudioEngine {
   }
 
   /**
-   * 土地と天候の環境音（設計書 §19）。短い音を間をあけて鳴らす。
+   * 土地と天候の環境音。短い音を間をあけて鳴らす。
    *   沼：蛙の声・泡・夜の虫　森：鳥（昼）・梟（夜）・葉擦れ　荒野：燠の爆ぜる音・乾いた低い風
    *   高地：岩笛のような風・遠い落石　古戦場：錆びた金属の触れ合う音・鴉　農地：雲雀（昼）・こおろぎ（夜）
    *   霧：滴の音　雨：軒の滴
@@ -901,7 +901,7 @@ export class AudioEngine {
   /** 近づいてくる亡者の一体ごとの、次の足音までの秒。 */
   private stepTimers = new Map<number, number>();
 
-  /** 近づいてくる亡者の足音（sources.ts の approachers。設計書 §37）。一体ごとに、種類の歩みの拍子で鳴らす。 */
+  /** 近づいてくる亡者の足音（sources.ts の approachers）。一体ごとに、種類の歩みの拍子で鳴らす。 */
   updateSteps(list: readonly Approacher[], dt: number): void {
     if (!(dt > 0) || !Number.isFinite(dt)) return;
     dt = Math.min(dt, 0.25);
@@ -932,7 +932,7 @@ export class AudioEngine {
     if (this.activeVoices >= MAX_VOICES) return;
     const dist = opts.distance ?? 0;
     let att = 1;
-    // 鳴り続ける鐘の音だけは、町の外の遠くまで届く（起きる前に気づける印。§51）。ほかの音は 600 で消える。
+    // 鳴り続ける鐘の音だけは、町の外の遠くまで届く（起きる前に気づける印）。ほかの音は 600 で消える。
     const far = name === 'great_bell' ? 1100 : 600;
     if (dist > 60) att = dist >= far ? 0 : Math.pow((far - dist) / (far - 60), name === 'great_bell' ? 1.2 : 2);
     const vol = clamp(opts.volume ?? 1, 0, 2) * att;
@@ -968,7 +968,7 @@ export class AudioEngine {
         break;
       }
       case 'finish': {
-        // とどめの一撃（§44）：当たりの音に重ねる、低く重い打ちと、少し遅れて亡骸が地に落ちる鈍い音。
+        // とどめの一撃：当たりの音に重ねる、低く重い打ちと、少し遅れて亡骸が地に落ちる鈍い音。
         const v = this.voice(bus, o, rv(0.15), lp);
         this.tone(v, { type: 'sine', f0: 95 * r, f1: 32, dur: 0.38, gain: 0.9, attack: 0.002 });
         this.noise(v, { dur: 0.16, type: 'lowpass', f0: 900 * r, f1: 180, q: 1, gain: 0.6, attack: 0.002 });
@@ -1076,7 +1076,7 @@ export class AudioEngine {
         break;
       }
       case 'startle': {
-        // すぐそばの敵にはっとする（設計書 §10）：胸を打つような低い一打と、鋭く吸い込む息。
+        // すぐそばの敵にはっとする：胸を打つような低い一打と、鋭く吸い込む息。
         const v = this.voice(bus, o, rv(0.2), lp);
         this.tone(v, { type: 'sine', f0: 62 * r, f1: 38, dur: 0.45, gain: 0.8, attack: 0.004 });
         this.tone(v, { type: 'triangle', f0: 124 * r, f1: 70, dur: 0.2, gain: 0.15, attack: 0.004 });
@@ -1127,7 +1127,7 @@ export class AudioEngine {
       case 'gate_ajar':
       case 'gate_shut':
       case 'gate_latch': {
-        // 門の開け閉め（§31）：重い戸が蝶番を軋ませてゆっくり動く。開ける時は閂を外す音から、閉める時は戸が合わさる
+        // 門の開け閉め：重い戸が蝶番を軋ませてゆっくり動く。開ける時は閂を外す音から、閉める時は戸が合わさる
         // 鈍い響きと閂を落とす音で終わる。戸が動く長さは gate.ts の SWING と揃える（両開きは長く、片戸だけは短い）。
         const opening = name === 'gate_open' || name === 'gate_ajar';
         const dur = name === 'gate_open' || name === 'gate_shut' ? 1.3 : 0.7;
@@ -1417,7 +1417,7 @@ export class AudioEngine {
         break;
       }
       case 'howl': {
-        // 人狼の遠吠え：低く始まって長く上がり、震えながら下がる。喉の唸りが混じる（設計書 §28）。
+        // 人狼の遠吠え：低く始まって長く上がり、震えながら下がる。喉の唸りが混じる。
         const v = this.voice(bus, o, rv(0.7), lp || 3000);
         const d = rand(2.0, 2.6);
         const up = d * 0.55;
@@ -1430,7 +1430,7 @@ export class AudioEngine {
         break;
       }
       case 'heartbeat': {
-        // 呪われた傷の疼き（設計書 §28）：低い鼓動が三つ（どくん、どくん）。下に、聞き取れるかどうかの獣の唸りがごく小さく混じる。
+        // 呪われた傷の疼き：低い鼓動が三つ（どくん、どくん）。下に、聞き取れるかどうかの獣の唸りがごく小さく混じる。
         const v = this.voice(bus, o, rv(0.15), lp || 900);
         for (let i = 0; i < 3; i++) {
           const t0 = i * HEART_BEAT;

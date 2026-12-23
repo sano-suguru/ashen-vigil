@@ -1,4 +1,4 @@
-// 主人公の呼び方（設計書 §31）：住民の言葉と案内の文は、主人公が騎士かどうかで呼び方を変える。
+// 主人公の呼び方：住民の言葉と案内の文は、主人公が騎士かどうかで呼び方を変える。
 // 集落の騎士の言葉はその集落に騎士がいる時だけ、主人公が戦える前提の言葉は戦える時だけ言う。
 import * as Miasma from '../../src/game/miasma';
 import { describe, expect, test } from 'vitest';
@@ -51,7 +51,7 @@ function lines(c: LineContext): Set<string> {
   return out;
 }
 
-describe('住民のつぶやき（§31）', () => {
+describe('住民のつぶやき', () => {
   const base: LineContext = { job: 'watchman', age: 30, night: false, hungry: false, hurt: false, grieving: false };
 
   test('集落の騎士の言葉は、その集落に騎士がいる時だけ言う', () => {
@@ -65,7 +65,7 @@ describe('住民のつぶやき（§31）', () => {
     expect(lines({ ...base, hero: { call: 'ハインツ', outfights: true } })).toContain(SPEAR);
   });
 
-  test('白髪の人だけが最期の季節を思う言葉を言う。体の衰え（「膝が痛む」）は誰も語らない（§33 の 18）', () => {
+  test('白髪の人だけが最期の季節を思う言葉を言う。体の衰え（「膝が痛む」）は誰も語らない', () => {
     const GREY = '髪が白くなった。この季節が、最後の季節になるだろう。';
     expect(lines({ ...base })).not.toContain(GREY);
     expect(lines({ ...base, grey: true })).toContain(GREY);
@@ -118,7 +118,7 @@ describe('住民のつぶやき（§31）', () => {
   });
 });
 
-describe('主人公のした事を語る言葉（§31）', () => {
+describe('主人公のした事を語る言葉', () => {
   /** 亡骸を担いで墓地まで運び、弔わせる。 */
   function carryHome(g: Game): Resident {
     g.home.stock.wood = 40;
@@ -184,7 +184,7 @@ describe('主人公のした事を語る言葉（§31）', () => {
     expect(story).not.toContain('騎士');
   });
 
-  test('流れ者の噂では、討たれた騎士を屍騎士と語る（騎士は屍騎士として起き上がる。§29）', () => {
+  test('流れ者の噂では、討たれた騎士を屍騎士と語る（騎士は屍騎士として起き上がる）', () => {
     const g = village();
     const v = adultOf(g, g.home)!;
     v.job = 'knight';
@@ -210,7 +210,7 @@ describe('主人公のした事を語る言葉（§31）', () => {
   });
 });
 
-describe('案内の文と助言（§31）', () => {
+describe('案内の文と助言', () => {
   test('人を連れていく文は、騎士なら「騎士」、そうでなければ主人公の名前で書く', () => {
     const g = village();
     const hr = Hero.heroOf(g)!;

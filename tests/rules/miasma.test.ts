@@ -1,4 +1,4 @@
-// 穢れ（設計書 §20）：最初の濃さ・骨・夜ごとに育つ・砕くと鎮まりかけ・起き上がった死者で増える・祭壇が戻る・
+// 穢れ：最初の濃さ・骨・夜ごとに育つ・砕くと鎮まりかけ・起き上がった死者で増える・祭壇が戻る・
 // 骨と清めで減る・浄化・近くの集落で減る・司祭が出向く・NPC の騎士が挑む・黒い広がり。
 import { describe, expect, it, test } from 'vitest';
 import type { Game } from '../../src/game/game';
@@ -64,7 +64,7 @@ describe('はじめの穢れ', () => {
     for (const o of g.world.sites.filter((s) => s.kind === 'ruin')) expect(M.bonesOf(g, o).length, o.name).toBeGreaterThanOrEqual(4);
   });
 
-  test('飢えの町の跡で力尽きた骸は、同じ所と向きで弔える骨になり、弔うと穢れが下がる（§51）', () => {
+  test('飢えの町の跡で力尽きた骸は、同じ所と向きで弔える骨になり、弔うと穢れが下がる', () => {
     const g = newGame();
     const items = g.world.sceneItems.map((it, i) => ({ it, i })).filter(({ it }) => it.thing === 'starved' && !g.world.sites[it.site].purified);
     expect(items.length).toBeGreaterThan(0); // このシードには飢えの町がある
@@ -175,7 +175,7 @@ describe('誰が浄化するか', () => {
     expect(g.deeds.some((d) => (d.kind === 'cleanse' || d.kind === 'bones') && d.site != null && M.sourceUp(g, g.world.sites[d.site]))).toBe(false);
   });
 
-  test('主の骸が残った場所へ清めに出向いた司祭は、骸を火に送る（§51）', () => {
+  test('主の骸が残った場所へ清めに出向いた司祭は、骸を火に送る', () => {
     const g = newGame();
     clearFallen(g);
     const home = g.home;

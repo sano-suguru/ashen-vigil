@@ -1,4 +1,4 @@
-// 亡者の声と足音の出どころ（設計書 §37「夜のうめき声」「近づく亡者の足音」）：本物の亡者の方向と遠さから鳴る。
+// 亡者の声と足音の出どころ：本物の亡者の方向と遠さから鳴る。
 import { describe, expect, test } from 'vitest';
 import { approachers, groanSources, pickGroan, GROAN_FAR, MAX_STEPPERS, STEP_FAR } from '../../src/audio/sources';
 import * as Undead from '../../src/game/undead';

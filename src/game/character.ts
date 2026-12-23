@@ -1,4 +1,4 @@
-// 集落の性格と、土地の種類・世界の性格・特別な場所の恵みが、仕事の取れ高や危険に効く所。設計書 §17。
+// 集落の性格と、土地の種類・世界の性格・特別な場所の恵みが、仕事の取れ高や危険に効く所。
 // 数字はすべてここに集め、ほかの所はここを呼ぶ（どこで何が変わるかを一か所で見られるように）。
 import type { Game } from './game';
 import type { Settlement } from './types';
@@ -23,7 +23,7 @@ export function kindFor(biome: Biome, leader: Job | null): SettlementKind {
 }
 
 /**
- * プレイヤーの集落の性格：土地と、昔その町が何だったかから（設計書 §18）。
+ * プレイヤーの集落の性格：土地と、昔その町が何だったかから。
  * 農地 → 畑の村、森 → 狩人の里（炭焼きの町なら木こりの村）、高地 → 石切りの里、沼 → 高床の村。修道院の町ならどこでも修道院の村。
  */
 export function homeKindFor(biome: Biome, townKind: TownKind | undefined): SettlementKind {
@@ -145,7 +145,7 @@ export function animalMul(g: Game, x: number, y: number): number {
   return m;
 }
 
-/** その集落ならではの言葉：性格・土地・近くの滅んだ町と、名のある騎士（設計書 §17）。 */
+/** その集落ならではの言葉：性格・土地・近くの滅んだ町と、名のある騎士。 */
 export function localLines(g: Game, s: Settlement | undefined): string[] {
   if (!s) return [];
   const out = [...KIND_LINES[s.kind], ...(BIOME_LINES[s.biome] ?? [])];
@@ -161,7 +161,7 @@ export function localLines(g: Game, s: Settlement | undefined): string[] {
   if (fk && ft) out.push(`${townLabel(ft)}が落ちた夜、騎士${fk.name}様は聖堂の前から退かなかったそうだ。`);
   const home = h.towns.find((t) => t.home);
   if (home && dist(home.x, home.y, s.x, s.y) < 300) out.push(`${townLabel(home)}の鐘は、昔は町じゅうに響いてたんだ。`);
-  // 段階の名前は、人の言葉の中で使う（§32）。自分の集落が育っていれば、それを。近くの集落が始まりより育っていれば、その噂を。
+  // 段階の名前は、人の言葉の中で使う。自分の集落が育っていれば、それを。近くの集落が始まりより育っていれば、その噂を。
   const reached = (o: Settlement) => o.stages.at(-1)?.i ?? 0;
   const now = reached(s), first = s.stages[0]?.i ?? now;
   if (now > first) out.push(`${stageName(s.kind, first)}だった頃を思えば、ここも${stageName(s.kind, now)}と呼べるようになった。`);

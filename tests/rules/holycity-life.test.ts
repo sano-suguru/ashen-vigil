@@ -1,4 +1,4 @@
-// 聖都の暮らし（設計書 §56）：区画・住民と役目・区画ごとの LOD・時課の鐘・門前の流れ者・弔い・寄りかかる村の運び込み・人の土地の畑と道。
+// 聖都の暮らし：区画・住民と役目・区画ごとの LOD・時課の鐘・門前の流れ者・弔い・寄りかかる村の運び込み・人の土地の畑と道。
 import { describe, expect, test } from 'vitest';
 import { newGame, run, teleport, reload } from '../helpers/game';
 import * as Holy from '../../src/game/holy';
@@ -486,7 +486,7 @@ describe('レビューで見つかった食い違い', () => {
     expect(m.homeId).toBe(f.homeId);
   });
 
-  test('時が流れる間に自分の集落が落ちても、主人公は聖都に身を寄せない（まだ迎えない。§13）', () => {
+  test('時が流れる間に自分の集落が落ちても、主人公は聖都に身を寄せない（まだ迎えない）', () => {
     const g = newGame(12345), s = Holy.holyOf(g)!;
     const hero = g.residents.find((o) => o.id === g.heroRid)!;
     for (const o of g.rOf(g.home)) if (o.id !== hero.id) Residents.die(g, o, '病');

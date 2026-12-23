@@ -76,7 +76,7 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 
 .ui { position: absolute; inset: 0; pointer-events: none; }
 .ui > * { pointer-events: none; }
-/* 写真モード（設計書 §57）：HUD を丸ごと隠す。 */
+/* 写真モード：HUD を丸ごと隠す。 */
 .ui.photo { visibility: hidden; }
 .shadowed { text-shadow: var(--shadow); }
 
@@ -271,7 +271,7 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .key { color: var(--gold); flex: none; width: calc(var(--s) * 72px); }
 .howto-more { text-align: center; }
 .start-row { margin-top: calc(var(--s) * 6px); display: flex; justify-content: center; }
-/* 生まれの候補（§26 A）：選んでいる人の中身を、一覧の下に。高さをそろえて、カーソルを動かしても一覧が跳ねないように */
+/* 生まれの候補：選んでいる人の中身を、一覧の下に。高さをそろえて、カーソルを動かしても一覧が跳ねないように */
 .panel.howto.choose { width: calc(var(--s) * 560px); }
 .panel.howto.choose .cand { margin-top: calc(var(--s) * 6px); height: calc(var(--lh) * 10.5); overflow: hidden; }
 .cand-row { display: flex; gap: calc(var(--s) * 6px); }
@@ -340,16 +340,16 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .panel.closing { width: calc(var(--s) * 400px); text-align: center; }
 .center { text-align: center; }
 
-/* 第5段階：感染の警告と、人物の記録の書き出し・読み込み（設計書 §19）。 */
+/* 第5段階：感染の警告と、人物の記録の書き出し・読み込み。 */
 .nb-sub.warn { color: #9a3a2a; }
 .rec-io { display: flex; gap: calc(var(--s) * 4px); margin: calc(var(--s) * 2px) 0 calc(var(--s) * 4px); }
 .rec-io .track-btn { margin: 0; }
-/* 手帳「あなた」の技の行（§26）：名前と数・棒・30 と 60 でできること。 */
+/* 手帳「あなた」の技の行：名前と数・棒・30 と 60 でできること。 */
 .sk-row { display: grid; grid-template-columns: calc(var(--s) * 72px) calc(var(--s) * 80px) 1fr; align-items: center; gap: calc(var(--s) * 6px); }
 .sk-row .nb-bar { width: 100%; }
 .sk-row .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-dim); }
 
-/* ---- 人生と人生の間の早送りの景色（§33 の 32） ----
+/* ---- 人生と人生の間の早送りの景色 ----
  * 景色を隠さないよう、ページは開かず、画面の下に年代記の行を重ねる。下の欄・記録・地図・告知は隠す。 */
 .lapsing .hud-bottom, .lapsing .log, .lapsing .minimap, .lapsing .toast { display: none; }
 /* 一生が終わってから続ける人を選ぶまで、下の欄は隠す（ui.ts の update で .over を付ける）。 */
@@ -361,7 +361,7 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
   text-shadow: var(--shadow); color: var(--text);
 }
 .lapsing .lapse { display: block; }
-/* これまでの早送り（§33 の 31）：いまの暦は過去の景色と合わないので隠し、景色の中の年を行の上に出す。 */
+/* これまでの早送り：いまの暦は過去の景色と合わないので隠し、景色の中の年を行の上に出す。 */
 .remembering .hud-top { display: none; }
 .lapse-head { display: none; text-align: center; color: var(--text-dim); margin-bottom: calc(var(--s) * 4px); }
 .remembering .lapse-head { display: block; }

@@ -1,4 +1,4 @@
-// 処刑場の丘（設計書 §60）：柵と堀が丘を囲み、入れるのは正面の門と裏手の崩れた切れ目だけ。
+// 処刑場の丘：柵と堀が丘を囲み、入れるのは正面の門と裏手の崩れた切れ目だけ。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Site } from '../../src/game/types';
@@ -109,7 +109,7 @@ describe('処刑場の丘へ人が出入りできる', () => {
     expect(Math.hypot(p.x - guardPosts(s)[0].x, p.y - guardPosts(s)[0].y)).toBeLessThan(POST_R);
   });
 
-  // 首切り役人がいる間は柵の内に番人を置かず（役人が刑場の番を兼ねる。設計書 §51）、浄めた後に再び穢れると門の内・刑場にも置く。
+  // 首切り役人がいる間は柵の内に番人を置かず（役人が刑場の番を兼ねる）、浄めた後に再び穢れると門の内・刑場にも置く。
   test.each(SEEDS.flatMap((seed) => [[seed, false], [seed, true]] as const))('番人は門の外の持ち場に出て、首切り役人のいない時は門の内・刑場にも出る（シード %i・浄めた後 %s）', (seed, after) => {
     const { g, s } = gallowsWorld(seed);
     g.undead.length = 0;

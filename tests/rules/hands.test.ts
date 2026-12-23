@@ -1,4 +1,4 @@
-// 盾か松明か（設計書 §44）：住民の守り手と騎士は、立つ所の明るさで持ち替える。松明を持つ手では弾けず、盾で受けられない（主人公と同じ）。
+// 盾か松明か：住民の守り手と騎士は、立つ所の明るさで持ち替える。松明を持つ手では弾けず、盾で受けられない（主人公と同じ）。
 // 盾で受けた一撃は、主人公と同じくスタミナと引き換えに少しだけ通り、スタミナが尽きると構えが崩れる。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
@@ -51,7 +51,7 @@ function decide(g: Game, key: string): boolean {
   return Hands.holdsTorch(g, key);
 }
 
-describe('盾か松明か（§44）', () => {
+describe('盾か松明か', () => {
   test('騎士は暗がりで松明を取り、明るい所で戦う時だけ盾に替える。駆けつける間（戦っていない間）は松明のまま', () => {
     const { g, s } = night();
     const n = knightOf(g, s)!;
@@ -144,7 +144,7 @@ describe('盾か松明か（§44）', () => {
   });
 });
 
-describe('盾で受ける（§44）', () => {
+describe('盾で受ける', () => {
   /** 柵の内の夜番と、その夜番を狙って振りかぶる屍者。夜番はその振りかぶりに気づいていて、弾かないと決めている。 */
   function guardFacing(torch: boolean, kind: 'zombie' | 'worm' = 'zombie') {
     const { g, s } = night();
@@ -223,7 +223,7 @@ describe('盾で受ける（§44）', () => {
   });
 });
 
-describe('松明と盾の効き目は主人公と同じ（§44）', () => {
+describe('松明と盾の効き目は主人公と同じ', () => {
   test('松明を持つ騎士の一振りは、死霊・死者の荷車・凍え屍に深く通り、穢れの樹に火を移す。火のない刃は凍え屍に通りにくい', () => {
     const { g, s } = night();
     const n = knightOf(g, s)!;

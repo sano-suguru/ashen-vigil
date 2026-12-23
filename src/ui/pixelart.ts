@@ -328,7 +328,7 @@ const ICONS: Record<string, string[]> = {
   ],
 };
 
-/** アイコンを 1 ピクセル = 1 単位のピクセル配列で返す（画面の上のレイヤーに描く行き先の印で使う。§31）。 */
+/** アイコンを 1 ピクセル = 1 単位のピクセル配列で返す（画面の上のレイヤーに描く行き先の印で使う）。 */
 export function iconPixels(name: string): ImageData | null {
   const rows = ICONS[name];
   if (!rows) return null;

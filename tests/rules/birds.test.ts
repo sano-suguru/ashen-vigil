@@ -1,4 +1,4 @@
-// 地面の小鳥（設計書 §10「地面の小鳥」）：昼、畑の跡・森の縁の草地・集落の地面に群れがいて、近づくと飛び立ち、しばらくして誰もいなければ降りてくる。
+// 地面の小鳥：昼、畑の跡・森の縁の草地・集落の地面に群れがいて、近づくと飛び立ち、しばらくして誰もいなければ降りてくる。
 // 描画の側の決まりだが、置き場所の決め方と、飛び立つ・降りる流れだけを確かめる。
 import { describe, expect, test } from 'vitest';
 import { birdSky, flockAt, Birds, FLY, SHY, type BirdLand, type Flock, type Shy } from '../../src/render/birds';

@@ -1,4 +1,4 @@
-// 一つの世界の生成と負荷対策（設計書 §3・§14・§17）：地図・最初の三つの集落・墓所と廃村・地面は見えている所だけ焼く・
+// 一つの世界の生成と負荷対策：地図・最初の三つの集落・墓所と廃村・地面は見えている所だけ焼く・
 // 進路は集落の周りだけ・集落の性格と名前・古い記録と目印。いくつものシードでの約束は seeds/worldgen.test.ts。
 import { describe, expect, test, vi } from 'vitest';
 import { tier } from '../../src/game/village';
@@ -16,7 +16,7 @@ import { valueNoise } from '../../src/core/rng';
 import { CELL, RING_R, AREA_K } from '../../src/game/constants';
 
 describe('世界のはじまり', () => {
-  test('地図は 12288×6144（§3）', () => {
+  test('地図は 12288×6144', () => {
     expect(WORLD_W).toBe(12288);
     expect(WORLD_H).toBe(6144);
     expect(AREA_K).toBe(4);
@@ -26,14 +26,14 @@ describe('世界のはじまり', () => {
     const g = newGame();
     const village = fencedOf(g);
     const camp = campOf(g);
-    // ほかに聖都が一つ（§34）。聖都に寄せた村は二つとも小屋だけの集落なので、騎士のいる村は一つ減る。
+    // ほかに聖都が一つ。聖都に寄せた村は二つとも小屋だけの集落なので、騎士のいる村は一つ減る。
     expect(g.settlements.filter((s) => !s.holy)).toHaveLength(1 + 2 * AREA_K);
     expect(g.settlements.filter((s) => s.holy)).toHaveLength(1);
     const others = g.settlements.slice(1).filter((s) => !s.holy);
     expect(others.filter((s) => !!knightOf(g, s))).toHaveLength(AREA_K - 1);
     expect(village).toBeDefined();
     expect(camp).toBeDefined();
-    expect(g.rOf(g.home).filter((r) => r.id !== g.heroRid)).toHaveLength(4); // 主人公の騎士も住民の一人（§29）
+    expect(g.rOf(g.home).filter((r) => r.id !== g.heroRid)).toHaveLength(4); // 主人公の騎士も住民の一人
     expect(knightOf(g, village!)).toBeTruthy();
     expect(tier(g, village!).index).toBeGreaterThanOrEqual(1);
     // 聖都に寄りかかる二つの村は、聖都の市壁のすぐ外に寄り合うので、ほかより近くてよい（聖都との間は rules/holycity-world.test.ts）。
@@ -50,22 +50,22 @@ describe('世界のはじまり', () => {
     expect([5, 6, 7].map((n) => n * AREA_K)).toContain(g.world.sites.filter((s) => s.kind === 'ruin').length);
   });
 
-  test('集落の門の前は水に掛からず、門から出る道は陸から始まる（§48「門の前」）', () => {
+  test('集落の門の前は水に掛からず、門から出る道は陸から始まる', () => {
     // シード 2 では、プレイヤーの集落の西の門と道の始まりの間を細い川が切っていた。
     expect(wetGateFronts(new World(2))).toEqual([]);
   });
 
-  test('道は集落の一番内側の門まで届く（§48「門と道」）', () => {
+  test('道は集落の一番内側の門まで届く', () => {
     // シード 2 では、小屋だけの集落の西の門の手前で道が切れていた。
     expect(roadsShortOfGate(new World(2))).toEqual([]);
   });
 
-  test('道は集落の輪の内を門の線からしか通らない（§48「門と道」）', () => {
+  test('道は集落の輪の内を門の線からしか通らない', () => {
     // シード 1 では、集落の東の門を出た道が門のすぐ外で西へ引き返し、輪の内を通って北の橋へ向かっていた。
     expect(roadsThroughVillages(new World(1))).toEqual([]);
   });
 
-  test('森の集落は、川べりに置かれていれば木こりの村になる（設計書 §55）', () => {
+  test('森の集落は、川べりに置かれていれば木こりの村になる', () => {
     // シード 7 の三つ目の集落は、川べりの森。
     const g = newGame(7);
     const st = g.world.starts[2];
@@ -81,8 +81,8 @@ describe('世界のはじまり', () => {
   });
 });
 
-describe('起動の画面のための、段ごとの生成（§9）', () => {
-  test('段ごとに作っても、一気に作った世界と同じになり、段は §17 の順に返る', () => {
+describe('起動の画面のための、段ごとの生成', () => {
+  test('段ごとに作っても、一気に作った世界と同じになり、段は原因から結果の順に返る', () => {
     const whole = new World(11);
     const step = new World(11, true);
     const stages = [...step.build()];
@@ -300,7 +300,7 @@ describe('地面のチャンクを何フレームかに分けて焼く', () => {
   });
 });
 
-describe('負荷対策（§14）', () => {
+describe('負荷対策', () => {
   test('地面は見えている所だけを焼く', () => {
     const g = newGame();
     const ground = new Ground(g.world);
@@ -324,7 +324,7 @@ describe('負荷対策（§14）', () => {
   });
 });
 
-describe('崩れた大橋の置き場所（§48）', () => {
+describe('崩れた大橋の置き場所', () => {
   test('太くまっすぐな所の上位に場所がなくても、置ける所があれば架かる', () => {
     // 乱数で大橋が選ばれるかは世界の形で変わるので、大橋を直に置かせる。太さの上位30か所を、どれも始まりの集落の上
     // （置けない所）にして、その後ろに本当の候補を並べる。キャッシュの世界は汚さないよう、世界は新しく作る。
@@ -357,7 +357,7 @@ describe('崩れた大橋の置き場所（§48）', () => {
   });
 });
 
-describe('古い記録と目印（§17）', () => {
+describe('古い記録と目印', () => {
   test('始まりに古い記録が開いている', () => {
     expect(newGame().loreSeen).toContain('start');
   });
@@ -430,7 +430,7 @@ describe('物の索引（近くの物だけを探す）', () => {
   });
 });
 
-describe('岩・茂み・薬草・壺と木箱・獣の種類は原因から（§15）', () => {
+describe('岩・茂み・薬草・壺と木箱・獣の種類は原因から', () => {
   const w = new World(12345);
   const of = (k: string) => w.props.filter((p) => p.kind === k);
   /** 一番近い同じ物までの平均の距離と、同じ数を一様に散らした時のそれとの比（小さいほど群れている）。 */
@@ -518,7 +518,7 @@ describe('岩・茂み・薬草・壺と木箱・獣の種類は原因から（�
   });
 });
 
-describe('森の中の水辺の開け（§48・§15）', () => {
+describe('森の中の水辺の開け', () => {
   test('森の中の川は所々で開け（曲がりの内側の州と、ところどころの水飲み場）、ほかは森が水際まで来る', () => {
     const w = new World(12345);
     const trees = w.props.filter((p) => p.kind === 'tree');

@@ -2,7 +2,7 @@
 # 招待リンク（?key=合言葉）を開いた人にだけ見せる（worker/index.ts）。
 # 要る Secrets：CLOUDFLARE_API_TOKEN（Workers の編集権限）・STAGING_KEY（合言葉）。公開先のアカウントは wrangler.jsonc の account_id（秘密ではないので Secrets に置かない）。
 # 合言葉は公開のたびに Worker の secret へ入れ直す。変えた時は Secrets を書き換え、この Actions を手で走らせる。
-# 開発者に送る記録（docs/DESIGN.md §43）を読むには、もう一つ CLOUDFLARE_ANALYTICS_TOKEN を Secrets に入れる。
+# 開発者に送る記録を読むには、もう一つ CLOUDFLARE_ANALYTICS_TOKEN を Secrets に入れる。
 #   作り方：Cloudflare の管理画面の「API トークン」→「カスタムトークンを作成」で、権限を Account / Account Analytics / Read の一つだけにする
 #   （読み取りだけ。CLOUDFLARE_API_TOKEN とは別のトークンにする）。アカウントは wrangler.jsonc の account_id と同じものに絞る。
 #   公開のたびに Worker の secret へ入れる（アカウントは wrangler.jsonc の vars で Worker に渡る）。ない間も記録は溜まり、集計のエンドポイント（/__report）は「まだ鍵がない」と答える。

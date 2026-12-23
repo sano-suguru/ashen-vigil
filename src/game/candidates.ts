@@ -1,4 +1,4 @@
-// 生まれの候補（設計書 §26 A）。新しく始める時と、死んだ後に「生まれを選ぶ誰か」を選んだ時に、三、四人の候補を出す。
+// 生まれの候補。新しく始める時と、死んだ後に「生まれを選ぶ誰か」を選んだ時に、三、四人の候補を出す。
 //   - 先に取り組み方の向き（戦う・村を育てる・弔う・運ぶ）を重ならないように引き、その向きに合う生まれ・務め・集落を選ぶ。
 //   - 務めは土地の条件だけで決める（墓・近くの集落・穢れ・修道院・聖堂）。住民の決まりの人数の条件まで見ると、
 //     世界の一日目にはどこにも墓守・行商人・祓い手がいないので、弔う・運ぶの候補がほとんど出ない（ユーザーと決めた）。
@@ -133,7 +133,7 @@ function plan(g: Game, rng: Rng, lean: Lean, kind: Kind, first: boolean, used: S
   for (const s of pool) {
     const job = leanJob(g, s, lean, kind, rng);
     if (job === null) continue;
-    // 重み（§15：一様にしない）：まだ候補のいない集落、戦う向きは穢れの近い集落、弔う向きは修道院を重く。
+    // 重み（一様にしない）：まだ候補のいない集落、戦う向きは穢れの近い集落、弔う向きは修道院を重く。
     let w = used.has(s.id) ? 0.25 : 1;
     if (lean === 'fight' && taintNear(g, s, 1500)) w *= 2;
     if (lean === 'rite' && s.kind === 'abbey') w *= 2;
@@ -157,7 +157,7 @@ function sheltered(g: Game, s: Settlement | undefined): boolean {
 /** 候補の置き方を決める（まだ世界に置かない）。 */
 function plans(g: Game, rng: Rng, first: boolean): Plan[] {
   const leans = rng.shuffle([...LEANS]);
-  // たまに・まれは一つの画面に一人まで（§26 A）。初めての時は、よくある生まれだけ。
+  // たまに・まれは一つの画面に一人まで。初めての時は、よくある生まれだけ。
   const rare = !first && available(g, 'scion') && rng.chance(0.1);
   const uncommon = !first && !rare && rng.chance(0.5);
   const odd: Kind[] = (Object.keys(BIRTHS) as Kind[]).filter((k) => BIRTHS[k].rarity === (rare ? 'rare' : 'uncommon') && available(g, k));

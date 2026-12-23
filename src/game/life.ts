@@ -1,4 +1,4 @@
-// 世界の暮らし：LOD、遠くの集落を数字で進めること、開拓者・移り住み・流れ者、数字の襲撃。設計書 §3・§14。
+// 世界の暮らし：LOD、遠くの集落を数字で進めること、開拓者・移り住み・流れ者、数字の襲撃。
 //   - 主人公の近く（DETAIL_NEAR）の集落は、住民一人ずつ歩いて暮らす（residents.ts）。
 //   - 遠く（DETAIL_FAR より遠い）の集落は、住民の位置を止め、仕事の量・食べる量・建てる早さ・夜襲の被害を数字で進める。
 //     住民の名前・家族・記録はそのまま残るので、近づけばまた一人ずつ動き出す。
@@ -33,7 +33,7 @@ import * as Keepsakes from './keepsakes';
 import * as Watch from './watch';
 import * as Holy from './holy';
 
-/** 一人ずつ動かす住民の、全体での目安（設計書 §14）。 */
+/** 一人ずつ動かす住民の、全体での目安。 */
 const DETAIL_CAP = 100;
 /** 遠くの集落を進める間隔（秒）。 */
 const ABSTRACT_STEP = 5;
@@ -53,7 +53,7 @@ export function detailFocus(g: Game): { x: number; y: number } {
 }
 
 export function updateDetail(g: Game, force: boolean): void {
-  // 時が流れている間は、すべての集落を数字で進める（§26 D）。
+  // 時が流れている間は、すべての集落を数字で進める。
   if (g.flowing) {
     for (const s of g.settlements) if (g.detailed.has(s.id)) fold(g, s);
     Holy.setLive(g, Holy.holyOf(g), new Set());
@@ -67,7 +67,7 @@ export function updateDetail(g: Game, force: boolean): void {
     .sort((a, b) => a.d - b.d);
   let total = 0;
   const want = new Set<number>();
-  // 聖都は、主人公のいる区画と隣だけを一人ずつ動かす（設計書 §56）。数えるのも、その区画の住民だけ。
+  // 聖都は、主人公のいる区画と隣だけを一人ずつ動かす。数えるのも、その区画の住民だけ。
   let wards = new Set<number>();
   cands.forEach(({ s, d }, i) => {
     const on = g.detailed.has(s.id);
@@ -93,14 +93,14 @@ export function updateDetail(g: Game, force: boolean): void {
 /** 数字に畳む。 */
 function fold(g: Game, s: Settlement): void {
   g.detailed.delete(s.id);
-  // 外にいる人狼は、人の姿に戻って家へ帰る（設計書 §28）。
+  // 外にいる人狼は、人の姿に戻って家へ帰る。
   Werewolf.fold(g, s);
   Npc.fold(g, s);
   foldRaid(g, s);
   for (const r of g.rOf(s)) {
-    // 高い所の見張りは、登り口に下ろす（数字で進める間は高い所の記録を持たない。§36）。
+    // 高い所の見張りは、登り口に下ろす（数字で進める間は高い所の記録を持たない）。
     Watch.dropResident(g, r);
-    // 聖都の市へ運んでいた農夫は、荷を村へ戻して家に入る（聖都の市に立ったまま止めない。§56）。
+    // 聖都の市へ運んでいた農夫は、荷を村へ戻して家に入る（聖都の市に立ったまま止めない）。
     const toMarket = r.task?.kind === 'market';
     if (r.carrying) Residents.deposit(g, r);
     if (toMarket) { const home = Residents.shelterOf(g, r, s); if (home) Residents.enter(g, r, home); }
@@ -149,7 +149,7 @@ export function update(g: Game, dt: number): void {
   const step = g.abstractT;
   g.abstractT = 0;
   for (const s of g.settlements) {
-    // 聖都は区画ごとに進め、数字の分は夜明けに holy.ts で進める（設計書 §56）。
+    // 聖都は区画ごとに進め、数字の分は夜明けに holy.ts で進める。
     if (s.fallen || s.holy || g.detailed.has(s.id)) continue;
     abstractTick(g, s, step);
   }
@@ -164,7 +164,7 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
   }
   if (g.night || s.fallen) return;
   // 主人公は自分の体で動くので、数字の働き手に数えない（遠くにいる間も、務めの分だけ稼いでしまう）。時が流れる間は、自分の集落で
-  //   暮らしている（家に籠もって死なないだけ。§33 の 7）ので、務めの分だけ働く。数えないと、主人公のほかに働ける大人のいない家は、
+  //   暮らしている（家に籠もって死なないだけ）ので、務めの分だけ働く。数えないと、主人公のほかに働ける大人のいない家は、
   //   早送りが明けると飢えている。
   // 技の平均や大工の仕事は、元の住民の順で計算する。
   const farmers: Resident[] = [], hunters: Resident[] = [], carps: Resident[] = [];
@@ -204,7 +204,7 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
   s.stock.food += hunters.length * HUNT_FOOD * dt * workMul(g, s, 'hunt') * Math.min(1.5, animalMul(g, s.x, s.y)) * avgMul(hunters, 'hunt');
   if (!farms.length) gatherers += farmers.length;
   const ratio = s.kind === 'stonefort' ? 0.8 : s.kind === 'woodcut' ? 2.6 : 1.6;
-  // 落ちた町の跡が残る間は、採集に出る者は採集の代わりに跡を片付ける（一人ずつ動く時も、採集より先に片付ける。§55）。
+  // 落ちた町の跡が残る間は、採集に出る者は採集の代わりに跡を片付ける（一人ずつ動く時も、採集より先に片付ける）。
   const short = stoneShort(g, s);
   const clearing = remnantsOf(g, s).some((b) => clearable(g, s, b, short)) ? gatherers : 0;
   for (let i = 0; i < gatherers - clearing; i++) {
@@ -229,19 +229,19 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
   abstractClear(g, s, idleCarps + clearing, dt);
   // 鍛冶屋が、主人公の頼んだ武具と NPC の騎士の武具を打つ。
   if (forging && smiths) forgeWork(g, s, dt);
-  // 司祭（と薬師）が傷を癒し、感染を診る（設計書 §19・§26 G）。
+  // 司祭（と薬師）が傷を癒し、感染を診る。
   Jobs.abstractHerbalist(g, s, dt);
   if (healer) {
     const sick = g.rOf(s).find((r) => r.infectedDay != null && (s.stock.herb >= Jobs.herbCost(g, s) || r.treatedDay == null));
     if (sick) Funeral.treatInfection(g, s, sick, null);
-    // 傷のいちばん深い一人（騎士は体の体力の割合で比べる。§39）を診る。
+    // 傷のいちばん深い一人（騎士は体の体力の割合で比べる）を診る。
     const hurt = g.rOf(s).filter((r) => r.hp < 70 && r.job !== 'knight').sort((a, b) => a.hp - b.hp)[0];
     const kn = knightsOf(g, s).filter((n) => !n.dead && n.hp < n.maxHp * 0.7).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
     const mul = 0.04 * dt * workMul(g, s, 'heal');
     if (kn && (!hurt || kn.hp / kn.maxHp < hurt.hp / 100)) kn.hp = Math.min(kn.maxHp, kn.hp + kn.maxHp * mul);
     else if (hurt) hurt.hp = Math.min(capOf(hurt), hurt.hp + 100 * mul);
   }
-  // 亡骸を弔う。司祭は近くの祭壇のない場所へ清めに出向く（§20）。
+  // 亡骸を弔う。司祭は近くの祭壇のない場所へ清めに出向く。
   Funeral.abstractRites(g, s, dt);
   Miasma.abstractCleanse(g, s);
 }
@@ -270,7 +270,7 @@ function buildAbstract(g: Game, s: Settlement, b: Building, dt: number): void {
 
 // ---- 数字の襲撃 ----
 
-/** 守り手一人の値（§29）：2 ＋ 戦う÷30 ＋ 武具の段×0.5。騎士も見張りも、主人公も同じ式。 */
+/** 守り手一人の値：2 ＋ 戦う÷30 ＋ 武具の段×0.5。騎士も見張りも、主人公も同じ式。 */
 export function guardValue(r: Resident | undefined, gear?: { sword: number; armor: number; shield: number }): number {
   const lv = gear ? gear.sword + gear.armor + gear.shield : 0;
   return 2 + skill(r, 'fight') / 30 + lv * 0.5;
@@ -279,7 +279,7 @@ export function guardValue(r: Resident | undefined, gear?: { sword: number; armo
 /** 集落の守りの強さ（数字の襲撃で使う）。 */
 export function defenseOf(g: Game, s: Settlement): number {
   const own = g.bOf(s);
-  // 水が凍っている間、付け柵の立っていない水の側は破れ目（輪が閉じていないのと同じ。設計書 §55）。
+  // 水が凍っている間、付け柵の立っていない水の側は破れ目（輪が閉じていないのと同じ）。
   const ring = Village.ringComplete(g, s) && !Village.iceBreach(g, s);
   const stone = Village.stoneCount(g, s);
   const towers = own.filter((b) => b.type === 'watchtower' && isStanding(b)).length;
@@ -287,7 +287,7 @@ export function defenseOf(g: Game, s: Settlement): number {
   const fires = litFires(g, s);
   const adults = g.rOf(s).filter((r) => r.age >= 15).length;
   let d = 2 + adults * 0.4 + (ring ? 5 : 0) + (stone / wallSegs(s)) * 10 + towers * 1.1 + fires * 0.4;
-  // 守り手：見張りと騎士（§29：騎士も見張りと同じ「守り手の一人」として、技と武具で数える）。主人公も 15 歳以上で、近くにいて自分の体で戦っていない時は一人に数える（heroGuards）。
+  // 守り手：見張りと騎士（騎士も見張りと同じ「守り手の一人」として、技と武具で数える）。主人公も 15 歳以上で、近くにいて自分の体で戦っていない時は一人に数える（heroGuards）。
   for (const r of g.rOf(s)) if (r.job === 'watchman' && r.age >= 15 && r.hp > 30 && r.id !== g.heroRid) d += guardValue(r);
   for (const n of knightsOf(g, s)) if (!n.dead) d += guardValue(Npc.residentOf(g, n), n.gear);
   const hr = g.heroRid >= 0 ? g.resident(g.heroRid) : undefined;
@@ -421,7 +421,7 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
     b.hp = 0;
     b.broken = true;
     b.plug = undefined;
-    if (isWall(b.type)) b.struckNights = (b.struckNights ?? 0) + 1; // 数字で進める夜も、破られた柵を記録する（踏み台を据える所。§36）
+    if (isWall(b.type)) b.struckNights = (b.struckNights ?? 0) + 1; // 数字で進める夜も、破られた柵を記録する（踏み台を据える所）
     fell.push(b);
     if (b.occupants.length) Residents.evacuate(g, b);
     if (!isWall(b.type)) Funeral.scorch(g, b.x, b.y, Math.max(b.w, b.d) / 2 + 10);
@@ -439,20 +439,20 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   }
   if (import.meta.env?.DEV && g.onCapture) for (const b of fell) Village.captureBreak(g, b, true);
   Village.collapseSound(g, fell);
-  // 死者。騎士から、次に見張りから倒れる（§29：群れと主に真っ先に立たされる）。
-  // 鐘で早く籠もった集落は、死者が一人少ない（§26 G）。
+  // 死者。騎士から、次に見張りから倒れる（群れと主に真っ先に立たされる）。
+  // 鐘で早く籠もった集落は、死者が一人少ない。
   const lost = excess > 0 ? Math.floor(excess / 9 + g.rng.next() * 0.7) : 0;
   let deaths = Math.max(0, Math.max(lost, holdLoss ? 1 : 0) - (s.belledDay === g.clock.day - 1 || s.belledDay === g.clock.day ? 1 : 0));
   // 大群の夜は、騎士が倒れる確率が上がる。
-  // 大群は季節ごとに必ず来るので、前のまれな「大きな群れ」（35%）より確率を下げる（§33 の 13）。
+  // 大群は季節ごとに必ず来るので、前のまれな「大きな群れ」（35%）より確率を下げる。
   if (size === 'horde' && deaths === 0 && knightsOf(g, s).length && excess > 4 && g.rng.chance(0.12)) deaths = 1;
-  // 主人公の体は、その場にいる（数字の夜襲の的にはならない。§26）。
+  // 主人公の体は、その場にいる（数字の夜襲の的にはならない）。
   const front = (r: Resident) => (r.job === 'knight' ? 2 : r.job === 'watchman' ? 1 : 0);
   const pool = g.rOf(s).filter((r) => r.id !== g.heroRid).sort((a, b) => front(b) - front(a) || g.rng.next() - 0.5);
   // 守り切った夜に斃れるのは、前に立つ騎士か見張りだけ（いなければ誰も斃れない）。最後の一人は残す（守り切った夜に集落は落ちない）。
   if (excess <= 0) deaths = Math.min(deaths, pool.length - 1, pool.filter((r) => front(r) > 0).length);
   let victims: Resident[] = pool.slice(0, Math.min(deaths, pool.length));
-  // 最後の夜：0〜2 人が逃げ延び、本物の流れ者になる（設計書 §19）。
+  // 最後の夜：0〜2 人が逃げ延び、本物の流れ者になる。
   if (victims.length && victims.length >= pool.length) {
     const n = Math.min(g.rng.int(0, 2), victims.filter((r) => r.age >= 12).length);
     const able = victims.filter((r) => r.age >= 12);
@@ -465,14 +465,14 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   }
   // 生き残った者のうち、噛まれた者は感染することがある。
   for (const r of pool) if (!victims.includes(r) && r.alive && !r.trip && g.rng.chance(Math.min(0.25, excess * 0.02))) Funeral.infect(g, r);
-  // 大群は「季節の終わりの晩」と、ふつうの言葉で書く（決まった呼び名は作らない。§33 の 29）。
+  // 大群は「季節の終わりの晩」と、ふつうの言葉で書く（決まった呼び名は作らない）。
   const text = `${size === 'horde' ? `${seasonName(g.cal, g.clock.day - 1)}の終わりの晩、死者の群れが${s.name}に押し寄せた` : `${s.name}が夜襲を受けた`}。${lines.join('、')}${lines.length ? '。' : ''}${victims.length ? `${victims.length}人が死んだ。` : ''}`;
   if (lines.length || victims.length) g.report(s, text, 'bad', true);
   // 人を失ったのはその夜（夜明けに決まるので前の日。夜明けの日付で記録すると、騎士の誓いがその夜の被害と数えず、和らぎも一晩長くなる）。
   if (victims.length) s.lossDay = g.clock.day - 1;
   for (const r of victims) {
     if (!r.alive) continue;
-    // 数字の夜襲は夜明けに決まる（もう夜ではない）。騎士は門で真っ先に立って倒れたので、剣を立てる（§32）。
+    // 数字の夜襲は夜明けに決まる（もう夜ではない）。騎士は門で真っ先に立って倒れたので、剣を立てる。
     Keepsakes.knightFell(g, r, '門');
     Residents.die(g, r, r.job === 'knight' ? '夜襲で真っ先に立ち、斃れた' : r.job === 'watchman' ? '夜襲で持ち場を守って斃れた' : '夜襲で屍者に襲われた', false, true, true);
   }
@@ -482,14 +482,14 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
 
 export function onDawn(g: Game): void {
   for (const s of g.settlements) {
-    // 聖都からは開拓者も移り住む人も出ない（迎えるだけ。設計書 §56）。
+    // 聖都からは開拓者も移り住む人も出ない（迎えるだけ）。
     if (s.fallen || s.holy) continue;
     maybePioneer(g, s);
     maybeMigrate(g, s);
   }
   const wanderers = g.residents.filter((r) => r.alive && r.trip?.kind === 'wanderer').length;
   beaconNews(g);
-  // 誰もいない世界の流れ者と住み直し（§30）。生き残りの集落があれば、今までの流れ者。
+  // 誰もいない世界の流れ者と住み直し。生き残りの集落があれば、今までの流れ者。
   ruinDawn(g);
   if (g.clock.day >= 2 && wanderers < 4 && g.settlements.some((s) => !s.fallen && !s.holy) && g.rng.chance(0.45 * g.world.mods.wandererMul)) spawnWanderer(g);
   updateSeen(g);
@@ -497,7 +497,7 @@ export function onDawn(g: Game): void {
 
 /** r が集落を出てよいか。leaving は一緒に出ていく人（欠かせない役目の残りを数える時に除く）。 */
 function canLeave(g: Game, s: Settlement, r: Resident, leaving: Resident[] = []): boolean {
-  // 騎士は誓った集落を離れない（§29）。感染した人・外の小屋の人・匿われている人・匿うかを問われている人・主人公への申し出の相手も出ていかない。
+  // 騎士は誓った集落を離れない。感染した人・外の小屋の人・匿われている人・匿うかを問われている人・主人公への申し出の相手も出ていかない。
   if (r.age < 15 || r.greyDay != null || r.trip || r.inside != null && g.night || r.id === g.heroRid || r.job === 'knight') return false;
   if (r.infectedDay != null || r.exiled != null || r.hidden || g.pendingHide.includes(r.id) || g.life.proposal === r.id) return false;
   // 主人公の家族（連れ合い・親・子・孫・兄弟）、主人公が手当てしている人も、自分からは出ていかない
@@ -510,7 +510,7 @@ function canLeave(g: Game, s: Settlement, r: Resident, leaving: Resident[] = [])
   return true;
 }
 
-/** 開拓者が出る（設計書 §14：人口 8 人以上で食料に余裕のある集落から、季節に一度ほど）。 */
+/** 開拓者が出る（人口 8 人以上で食料に余裕のある集落から、季節に一度ほど）。 */
 function maybePioneer(g: Game, s: Settlement): void {
   const day = g.clock.day;
   const living = g.settlements.filter((o) => !o.fallen && !o.holy).length;
@@ -559,7 +559,7 @@ function maybeMigrate(g: Game, s: Settlement): void {
     .filter((o) => !o.fallen && !o.holy && o !== s && dist(o.x, o.y, s.x, s.y) < 2600 && canReach(g, s.x, s.y, o))
     .filter((o) => g.rOf(o).length <= pop - 4 && (Village.housingCapacity(g, o) > g.rOf(o).length || g.rOf(o).length < 6))
     .sort((a, b) => dist(a.x, a.y, s.x, s.y) - dist(b.x, b.y, s.x, s.y))[0]
-    // 移り住む先のない混んだ集落からは、近くの聖都へ移り住む（聖都は迎えるだけ。§56）。
+    // 移り住む先のない混んだ集落からは、近くの聖都へ移り住む（聖都は迎えるだけ）。
     ?? (crowded ? g.settlements.find((o) => o.holy && dist(o.x, o.y, s.x, s.y) < 2600 && Holy.hasRoom(g, o) && canReach(g, s.x, s.y, o)) : undefined);
   if (!target) return;
   if (!crowded && !g.rng.chance(0.25)) return;

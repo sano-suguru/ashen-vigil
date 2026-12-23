@@ -1,4 +1,4 @@
-// 地図を描く（設計書 §42）。ミニマップは主人公のまわりだけ、手帳の地図は歩いた所の広さに合わせた縮尺で描く。
+// 地図を描く。ミニマップは主人公のまわりだけ、手帳の地図は歩いた所の広さに合わせた縮尺で描く。
 // どちらも踏んだ所だけを描き、世界の端も枠も描かない（世界全体の大きさが分からないように）。
 // 手帳の地図の地面は、起動の画面の地図と同じドット絵（src/ui/atlas.ts）で描く。
 import { followers } from '../game/travel';
@@ -102,7 +102,7 @@ function fogField(g: Game, gd: Ground): Float32Array {
       }
     [a, t] = [t, a];
   }
-  // 世界の端は霧に溶かす（まっすぐな切れ目で世界の果てが分からないように。§42）。
+  // 世界の端は霧に溶かす（まっすぐな切れ目で世界の果てが分からないように）。
   if (!gd.edge) gd.edge = edgeField(g);
   for (let i = 0; i < W * H; i++) a[i] *= gd.edge[i];
   gd.fog = a;
@@ -111,7 +111,7 @@ function fogField(g: Game, gd: Ground): Float32Array {
 
 /**
  * 世界の端の霧（踏んだ所のマスごと）。端から離れるほど 1 に近づき、端では 0。
- * 霧の入り込む深さは土地で決める（§15）：低い所ほど、まわりより窪んだ谷ほど深く入り込む（霧は低い所に溜まる）。
+ * 霧の入り込む深さは土地で決める：低い所ほど、まわりより窪んだ谷ほど深く入り込む（霧は低い所に溜まる）。
  * 高さが端に沿ってあまり変わらない所（高地が続く端など）でもまっすぐにならないよう、霧の舌（なめらかなノイズ）で深さを揺らす。
  * 端から晴れ始めるまで（start）はおよそ 40〜400、そこから晴れきるまで（depth）は 200〜600。
  */
@@ -306,7 +306,7 @@ function drawMarks(ctx: MapPixels, g: Game, v: View, tracked: number | null, loc
       if (Math.hypot(d.x - g.body.x, d.y - g.body.y) > 600) continue;
       dot(d.x, d.y, 2, '#c84030');
     }
-    // 技で見えるようになる物（§26 E）：「集める」60 で近くの薬草、「狩る」60 で近くの獣。
+    // 技で見えるようになる物：「集める」60 で近くの薬草、「狩る」60 で近くの獣。
     const hr = Hero.heroOf(g);
     if (Skills.skill(hr, 'gather') >= 60) {
       for (const p of g.world.props) if (p.kind === 'herb' && p.amount > 0 && Math.abs(p.x - g.body.x) < 900 && Math.abs(p.y - g.body.y) < 900) dot(p.x, p.y, 1, '#8cc070');
@@ -366,7 +366,7 @@ export function drawMinimap(ctx: MapPixels, g: Game, ground: Ground, tracked: nu
 const screenUp = (a: number) => ({ x: -Math.sin(a), y: -Math.cos(a) });
 
 /**
- * 見ている向きの扇形（§42）：主人公から画面の上の向きへ、薄い光の扇（ドットで。遠いほど淡く）。
+ * 見ている向きの扇形：主人公から画面の上の向きへ、薄い光の扇（ドットで。遠いほど淡く）。
  * ミニマップは北が上のまま回さないので、カメラを回した時に、画面の上が地図のどちらかをこれで示す。
  */
 function viewFan(ctx: MapPixels, cx: number, cy: number, a: number): void {
@@ -383,7 +383,7 @@ function viewFan(ctx: MapPixels, cx: number, cy: number, a: number): void {
   ctx.globalAlpha = 1;
 }
 
-/** 見えた目印（★）がミニマップの外にあれば、縁のその方向に薄く出す（地平線の向こうに見えている物。§42）。 */
+/** 見えた目印（★）がミニマップの外にあれば、縁のその方向に薄く出す（地平線の向こうに見えている物）。 */
 function edgeStars(ctx: MapPixels, g: Game, v: View): void {
   const stars = starMap(g);
   const cx = v.w / 2, cy = v.h / 2, m = 4;

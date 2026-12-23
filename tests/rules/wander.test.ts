@@ -22,7 +22,7 @@ function wildSpot(g: Game, at: number, below = 2, gap = 300, ok: (x: number, y: 
 
 const wanderers = (g: Game) => g.undead.filter((u) => u.wander && u.deadT <= 0);
 
-describe('野の穢れ（§53）', () => {
+describe('野の穢れ', () => {
   it('場所の穢れから染み出し、集落の柵の内では 0、場所を浄めると薄まる', () => {
     const g = newGame();
     expect(Wander.wildAt(g, g.home.x, g.home.y)).toBe(0);
@@ -50,7 +50,7 @@ describe('野の穢れ（§53）', () => {
   });
 });
 
-describe('さまよう死者（§53）', () => {
+describe('さまよう死者', () => {
   it('夜の濃い野では、主人公の画面の外に這い出し、上限を超えない。集落へは向かわない', () => {
     const g = newGame();
     const p = wildSpot(g, 0.8);
@@ -224,7 +224,7 @@ describe('さまよう死者（§53）', () => {
   });
 });
 
-describe('さまよう死者の顔ぶれ（§53）', () => {
+describe('さまよう死者の顔ぶれ', () => {
   const ruinWithTown = (g: Game) => {
     const s = g.world.sites.find((o) => o.kind === 'ruin' && o.town != null)!;
     return { s, town: g.world.history.towns.find((t) => t.id === s.town)! };

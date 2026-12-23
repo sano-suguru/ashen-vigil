@@ -1,5 +1,5 @@
-// 人の側の戦い方（設計書 §47）：狙う敵を選ぶ・予兆を見て弾くか跳び退くか盾で受ける・まわりを分け合い、技の高い人は構えの後ろへ回り込む・
-// 技と傷で振りの間が変わる。住民の守り手と騎士が同じ決め方で戦う。乱数を振るのは予兆ごとの応じ方だけ（§44）。
+// 人の側の戦い方：狙う敵を選ぶ・予兆を見て弾くか跳び退くか盾で受ける・まわりを分け合い、技の高い人は構えの後ろへ回り込む・
+// 技と傷で振りの間が変わる。住民の守り手と騎士が同じ決め方で戦う。乱数を振るのは予兆ごとの応じ方だけ。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Resident, Settlement } from '../../src/game/types';
@@ -43,7 +43,7 @@ function openSpot(g: Game, s: Settlement, room = 40): { x: number; y: number } {
 
 const me = (x: number, y: number, id = 1, kind: 'resident' | 'npc' = 'resident'): Brawl.Fighter => ({ kind, id, x, y });
 
-describe('狙う敵を選ぶ（§47）', () => {
+describe('狙う敵を選ぶ', () => {
   test('倒れた者を襲っている敵を、自分のそばの敵より先に狙う', () => {
     const g = newGame();
     const s = village(g);
@@ -80,7 +80,7 @@ describe('狙う敵を選ぶ（§47）', () => {
   });
 });
 
-describe('予兆を見て応じる（§47）', () => {
+describe('予兆を見て応じる', () => {
   test('気づくまでの間は技が高いほど短く、気づく前と振り下ろした後は気づかない', () => {
     const g = newGame();
     expect(Brawl.reactOf(g, 90, 0, 0)).toBeLessThan(Brawl.reactOf(g, 0, 0, 0));
@@ -134,7 +134,7 @@ describe('予兆を見て応じる（§47）', () => {
   });
 });
 
-describe('まわりを分け合い、回り込む（§47）', () => {
+describe('まわりを分け合い、回り込む', () => {
   test('同じ敵に寄る味方のいる向きを避けて寄る', () => {
     const g = newGame();
     const z = UndeadSys.spawn(g, 'zombie', 0, 0, -1);
@@ -160,14 +160,14 @@ describe('まわりを分け合い、回り込む（§47）', () => {
   });
 });
 
-describe('振りの間（§47）', () => {
+describe('振りの間', () => {
   test('技が高いほど短く、深手で長い', () => {
     expect(Brawl.swingGap(1.25, 90, false)).toBeLessThan(Brawl.swingGap(1.25, 0, false));
     expect(Brawl.swingGap(1.25, 50, true)).toBeGreaterThan(Brawl.swingGap(1.25, 50, false));
   });
 });
 
-describe('騎士（§47）', () => {
+describe('騎士', () => {
   test('騎士は、近くの敵より倒れた住民を襲う敵へ向かう', () => {
     const g = newGame();
     const s = village(g);
@@ -230,7 +230,7 @@ describe('騎士（§47）', () => {
   });
 });
 
-describe('パリィ（§44・§47）', () => {
+describe('パリィ', () => {
   test('弾きにいく確率は、技が高いほど・気づいてからの余裕があるほど高く、深手では低い。乱数で選ぶ重みは原因から決まり、いつも弾くことはない', () => {
     expect(parryChance(90, 0.3, false)).toBeGreaterThan(parryChance(20, 0.3, false));
     expect(parryChance(60, 0.4, false)).toBeGreaterThan(parryChance(60, 0.05, false));
@@ -348,7 +348,7 @@ describe('パリィ（§44・§47）', () => {
   });
 });
 
-describe('連撃（§44）', () => {
+describe('連撃', () => {
   test('人の側の連撃は、中の段を詰め、最後の段の後は一振りずつの間に戻る', () => {
     for (const wk of ['sword', 'spear', 'stick', 'tool'] as const) {
       const steps = COMBO[wk];
@@ -462,7 +462,7 @@ describe('連撃（§44）', () => {
   });
 });
 
-describe('道の見つからない敵（§46）', () => {
+describe('道の見つからない敵', () => {
   /** 柵の村の夜番を一人、持ち場の近くの開けた所に立たせる。f1・f2 は持ち場をはさんで夜番から遠い所と、持ち場の横の所（どちらも開けている）。 */
   function scene() {
     const g = newGame();
@@ -547,7 +547,7 @@ describe('道の見つからない敵（§46）', () => {
     // 囲みが解け、届く敵がいなくなっても、間が過ぎるまでは狙わず、過ぎた後にまた狙って向かう。
     const until = g.watchFoeSkip.get(r.id)!.get(z1.id)!;
     g.undead.splice(g.undead.indexOf(z2), 1);
-    // 間の内でも、槍の間合いまで来た敵は狙う（§46）。持ち場へ戻る道筋がたまたま敵のそばを通ると、そこで狙うことがある。
+    // 間の内でも、槍の間合いまで来た敵は狙う。持ち場へ戻る道筋がたまたま敵のそばを通ると、そこで狙うことがある。
     let early = false, aimedNear = false;
     run(g, 8, {
       each: () => {
@@ -625,7 +625,7 @@ describe('道の見つからない敵（§46）', () => {
   });
 });
 
-describe('予兆を読んで跳び退く（§44・§47）', () => {
+describe('予兆を読んで跳び退く', () => {
   test('跳ぶ確率は、技が高いほど・余裕があるほど高く、深手では低い。いつも跳べることはない', () => {
     expect(dodgeChance(90, 0.3, false)).toBeGreaterThan(dodgeChance(20, 0.3, false));
     expect(dodgeChance(60, 0.4, false)).toBeGreaterThan(dodgeChance(60, 0.05, false));
@@ -914,7 +914,7 @@ describe('予兆を読んで跳び退く（§44・§47）', () => {
   });
 });
 
-describe('一撃の当たり方は打つ者で変えない（§28）', () => {
+describe('一撃の当たり方は打つ者で変えない', () => {
   test('手の武器の同じ段は、騎士が振っても住民が振っても同じだけ押し戻し、構えを崩せば同じだけよろめかせる', () => {
     const g = newGame();
     const s = village(g);
@@ -959,7 +959,7 @@ describe('騎士の一撃は持っている剣で決まる（主人公と同じ�
   });
 });
 
-describe('どの一撃にも予兆か打った後の隙（§28）', () => {
+describe('どの一撃にも予兆か打った後の隙', () => {
   test('今いる敵の一撃は、どれも予兆か打った後の隙を持つ', () => {
     for (const [kind, st] of Object.entries(UndeadSys.USTATS)) {
       expect(st.wind + st.cd, kind).toBeGreaterThan(0);

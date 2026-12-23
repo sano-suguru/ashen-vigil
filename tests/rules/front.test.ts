@@ -1,4 +1,4 @@
-// 夜の戦いを群れと決戦にする（設計書 §44）：屍者は柔らかく多く、波は一つの場所からまとまって来る。
+// 夜の戦いを群れと決戦にする：屍者は柔らかく多く、波は一つの場所からまとまって来る。
 // 見張りが群れの方角を叫び、夜番はその方角の柵の内側に並ぶ。波を倒し切れば声を上げて持ち場へ戻る。主人公がそばで戦えば踏みとどまる。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
@@ -14,7 +14,7 @@ import * as Downed from '../../src/game/downed';
 import { STAND } from '../../src/game/constants';
 import { addAdults, fencedOf, jumpToDusk, newGame, noRaids, place, run, teleport } from '../helpers/game';
 
-/** 主人公のそばの（住民を一人ずつ動かす）柵の村。夜の襲撃は止める。騎士は置かない（騎士が柵の外の敵へ打って出ると、前線の夜番がついて行くため。§45）。 */
+/** 主人公のそばの（住民を一人ずつ動かす）柵の村。夜の襲撃は止める。騎士は置かない（騎士が柵の外の敵へ打って出ると、前線の夜番がついて行くため）。 */
 function village(g: Game): Settlement {
   noRaids(g);
   const s = fencedOf(g);
@@ -41,7 +41,7 @@ function comer(g: Game, s: Settlement, a: number, d: number) {
   return u;
 }
 
-describe('屍者と波（§44）', () => {
+describe('屍者と波', () => {
   test('屍者は一晩の強さの目安では半分と数え、柔らかい', () => {
     expect(UndeadSys.USTATS.zombie.cost).toBe(0.5);
     expect(UndeadSys.USTATS.zombie.hp).toBeLessThan(UndeadSys.USTATS.skeleton.hp);
@@ -131,7 +131,7 @@ describe('屍者と波（§44）', () => {
   });
 });
 
-describe('数字の夜襲に畳む時（§44）', () => {
+describe('数字の夜襲に畳む時', () => {
   test('払った分だけ返し、払っていない者（鐘が呼んだ屍者・荷車から降ろされた亡骸など）の分は返さない', () => {
     const g = newGame();
     const s = g.home;
@@ -161,7 +161,7 @@ describe('数字の夜襲に畳む時（§44）', () => {
   });
 });
 
-describe('前線（§44）', () => {
+describe('前線', () => {
   test('群れが近づくと、鐘つきか見張りが方角を叫び、夜番はその方角の柵の内側へ寄る', () => {
     const g = newGame();
     const s = village(g);
@@ -361,7 +361,7 @@ describe('前線（§44）', () => {
   });
 });
 
-describe('別働隊（§44）', () => {
+describe('別働隊', () => {
   test('別働隊には前線を作らず、見張りが方角を「も」で叫ぶ。本隊を倒し切れば、別働隊が残っていても声を上げる', () => {
     const g = newGame();
     const s = village(g);
@@ -404,7 +404,7 @@ describe('別働隊（§44）', () => {
   });
 });
 
-describe('前の波の残り（§44）', () => {
+describe('前の波の残り', () => {
   test('前の波の残りがいる間は、次の波が見えても前線を向け直さない。前の波を倒し切ったら、声を上げずに次の波へ向ける', () => {
     const g = newGame();
     const s = village(g);
@@ -430,7 +430,7 @@ describe('前の波の残り（§44）', () => {
   });
 });
 
-describe('来ない者は数えない（§44）', () => {
+describe('来ない者は数えない', () => {
   test('木に潜む枝絡みは、倒し切るまでの数に入れない（前線が朝まで解けなくならない）', () => {
     const g = newGame();
     const s = village(g);
@@ -447,7 +447,7 @@ describe('来ない者は数えない（§44）', () => {
   });
 });
 
-describe('前線でも動かない持ち場（§44）', () => {
+describe('前線でも動かない持ち場', () => {
   test('前の夜に破られた所の持ち場の夜番は、前線へ行かない', () => {
     const g = newGame();
     const s = village(g);
@@ -479,7 +479,7 @@ describe('前線でも動かない持ち場（§44）', () => {
   });
 });
 
-describe('遅い者（§44）', () => {
+describe('遅い者', () => {
   test('波の湧く場所の遠さまでにいる同じ波の者は、まだ道の途中として数える', () => {
     const g = newGame();
     const s = village(g);
@@ -546,7 +546,7 @@ describe('遅い者（§44）', () => {
   });
 });
 
-describe('主人公がそばで戦うと踏みとどまる（§44）', () => {
+describe('主人公がそばで戦うと踏みとどまる', () => {
   test('退く体力を少し切った夜番も、主人公がそばで斬っている間は聖堂へ退かない', () => {
     const g = newGame();
     const s = village(g);

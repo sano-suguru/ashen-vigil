@@ -1,4 +1,4 @@
-// 攻撃は柵・石壁・閉じた門を越えて当たらない（設計書 §31）。
+// 攻撃は柵・石壁・閉じた門を越えて当たらない。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Building, Settlement } from '../../src/game/types';
@@ -21,7 +21,7 @@ function side(s: Settlement, b: Building, d: number): { x: number; y: number } {
   return { x: b.x + (ox / l) * d, y: b.y + (oy / l) * d };
 }
 
-describe('壁越しの攻撃（§31）', () => {
+describe('壁越しの攻撃', () => {
   test('柵を挟んだ二点の間には壁がある。同じ側の二点にはない', () => {
     const g = newGame();
     const { s, b } = fenceOf(g);

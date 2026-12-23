@@ -1,8 +1,8 @@
-// 集落の柵の輪（設計書 §6）。輪は小さく始まり、手狭になると外へ広げる。
+// 集落の柵の輪。輪は小さく始まり、手狭になると外へ広げる。
 // 集落の土地（RING_R）は輪が最も広がった時の広さで、世界の置き方はそちらで決める。
 // 輪の大きさは集落ごとに持つ（ringRadii：これまでに立てた輪の半径を、小さい順に。ringLv・ringGrow・壁の ringLv はその添え字）。
 // 輪の形（区画・門・見張り台の数など）は、すべてこのファイルの関数で求める。
-// 柵の線は、集落の真ん中から見た向きごとの半径（rimR）で表す。手狭になると一方に区画を囲い足すので（設計書 §55）、
+// 柵の線は、集落の真ん中から見た向きごとの半径（rimR）で表す。手狭になると一方に区画を囲い足すので、
 // 線の上の点・内か外か・線までの近さは、向きを添えて rimR から求め、ringR（輪の丸い所の半径）を直に使わない。
 import { RING_R, RING_RADII, RING_SEGMENTS, HOLY_R, HOLY_WALL } from './constants';
 import type { Building, Gate, Settlement } from './types';
@@ -19,7 +19,7 @@ export function ringR(s: Settlement, lv = ringLv(s)): number {
 
 /**
  * 段 lv の、土台の輪の区画ごとの半径（丸い輪なら undefined）。土台の区画は segsOf(土台の半径) 個で、区画 k は向き
- * [k, k + 1) × 2π / n。囲い足すと、門の向きの何区画かの半径が大きくなる（設計書 §55）。
+ * [k, k + 1) × 2π / n。囲い足すと、門の向きの何区画かの半径が大きくなる。
  */
 export function ringCells(s: Settlement, lv = ringLv(s)): number[] | undefined {
   return s.holy ? undefined : s.ringShapes?.[lv];
@@ -165,7 +165,7 @@ export function ringSegs(s: Settlement, lv = ringLv(s)): number {
   return lineOf(s, lv).length;
 }
 
-/** 段 lv の区画 i に柵を立てないか（ふだん渡れない深さの水・崖の上。設計書 §55）。輪が閉じたかは、ここを除いて見る。 */
+/** 段 lv の区画 i に柵を立てないか（ふだん渡れない深さの水・崖の上）。輪が閉じたかは、ここを除いて見る。 */
 export function isOpenSeg(s: Settlement, i: number, lv = ringLv(s)): boolean {
   return !!s.openSegs?.[lv]?.includes(i);
 }
@@ -198,7 +198,7 @@ export function wallLv(b: Building, s: Settlement): number {
   return b.ringLv ?? ringLv(s);
 }
 
-/** 見張り台の真ん中から柵の線までの距離（柵の内側にぴったり接して建てる。設計書 §36）。 */
+/** 見張り台の真ん中から柵の線までの距離（柵の内側にぴったり接して建てる）。 */
 export const TOWER_INSET = 28;
 
 /** 今の輪に接した見張り台か（輪を広げた後の古い見張り台は、灯りとして残るだけ）。 */

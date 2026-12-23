@@ -1,4 +1,4 @@
-// 住民の夜の守り（設計書 §36）：夜番の割り当てと交代、見張り台・石段から登って弓で射る、警鐘、大工の継ぎはぎ、夜番の朝。
+// 住民の夜の守り：夜番の割り当てと交代、見張り台・石段から登って弓で射る、警鐘、大工の継ぎはぎ、夜番の朝。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Building, Resident, Settlement } from '../../src/game/types';
@@ -43,7 +43,7 @@ function setDuty(g: Game, s: Settlement, rs: Resident[]): void {
   g.watchDuty.set(s.id, { day: g.clock.day, rids: rs.map((r) => r.id) });
 }
 
-describe('夜番の割り当て（§36）', () => {
+describe('夜番の割り当て', () => {
   test('柵の村では、輪の段に応じた数から見張りを引いた数の大人が夜番に立つ', () => {
     const g = newGame();
     const s = village(g);
@@ -70,7 +70,7 @@ describe('夜番の割り当て（§36）', () => {
     for (const id of second) expect(first).not.toContain(id);
   });
 
-  test('子ども・感染した人・見張りは夜番に立たない。白髪の人は立つ（§33：老いても体は衰えない）', () => {
+  test('子ども・感染した人・見張りは夜番に立たない。白髪の人は立つ（老いても体は衰えない）', () => {
     const g = newGame();
     const s = village(g);
     const r = g.rOf(s).find((o) => Watch.canWatch(g, o))!;
@@ -101,7 +101,7 @@ function dummy(g: Game, at: { x: number; y: number }): Game['undead'][number] {
   return u;
 }
 
-describe('日暮れの鐘で持ち場へ（§36）', () => {
+describe('日暮れの鐘で持ち場へ', () => {
   test('夜番・見張りは、持ち場に就いたら昼の仕事（建てる・弔うなど）を置き、その道具を持ったまま持ち場へ行かない。逃げる仕事は残す', () => {
     const g = newGame();
     const s = village(g, 6);
@@ -134,7 +134,7 @@ describe('日暮れの鐘で持ち場へ（§36）', () => {
   });
 });
 
-describe('荷を担いだまま（§36）', () => {
+describe('荷を担いだまま', () => {
   test('運んでいた荷を担いだまま持ち場に就いた夜番は、持ち場に着いたら下ろして蓄えに足し、頭上に荷を載せたまま立たない', () => {
     const g = newGame();
     const s = village(g, 6);
@@ -238,7 +238,7 @@ describe('荷を担いだまま（§36）', () => {
   });
 });
 
-describe('高い所から（§36）', () => {
+describe('高い所から', () => {
   test('見張り台は柵の内側にぴったり接して建ち、梯子は集落の真ん中を向く', () => {
     const g = newGame();
     const s = village(g);
@@ -251,7 +251,7 @@ describe('高い所から（§36）', () => {
     const g = newGame();
     const s = village(g);
     const { r, tower } = atTower(g, s);
-    const out = side(s, tower, 60); // 柵に近づいた敵（遠くの敵は引きつけて待つ。§45）
+    const out = side(s, tower, 60); // 柵に近づいた敵（遠くの敵は引きつけて待つ）
     const u = dummy(g, out);
     const hp0 = u.hp;
     let arrows = 0;
@@ -438,7 +438,7 @@ function standXY(g: Game, p: { x: number; y: number }): [number, number] {
   return [c.x, c.y];
 }
 
-describe('矢と石（§36）', () => {
+describe('矢と石', () => {
   test('矢の外れは原因から決まる：遠い・灯りの外・悪い天気ほど外れやすく、狩人は当てやすい', () => {
     const g = newGame();
     const s = village(g);
@@ -549,7 +549,7 @@ describe('矢と石（§36）', () => {
   });
 });
 
-describe('高い所にいる者を襲う敵（§36）', () => {
+describe('高い所にいる者を襲う敵', () => {
   /** 見張り台の上に立った夜番。 */
   function perched(g: Game): { s: Settlement; r: Resident } {
     const s = village(g);
@@ -596,7 +596,7 @@ describe('高い所にいる者を襲う敵（§36）', () => {
   });
 });
 
-describe('警鐘（§36）', () => {
+describe('警鐘', () => {
   test('夜に柵が破られると警鐘が鳴り、夜番は破れ目へ駆けつけ、近くの家の子どもは聖堂へ移る', () => {
     const g = newGame();
     const s = village(g);
@@ -959,7 +959,7 @@ describe('警鐘（§36）', () => {
   });
 });
 
-describe('大工の継ぎはぎと、夜番の朝（§36）', () => {
+describe('大工の継ぎはぎと、夜番の朝', () => {
   test('夜番の大工は、傷んだ柵を内側から直し、木材を使う', () => {
     const g = newGame();
     const s = village(g);
@@ -1057,7 +1057,7 @@ function sleepersInHouse(g: Game): { a: Resident; b: Resident; house: Building }
   return { a, b, house };
 }
 
-describe('家の中で死霊に襲われたら（§36）', () => {
+describe('家の中で死霊に襲われたら', () => {
   test('家の中で死霊に啜られたら、同じ屋根の下の人と聖堂へ逃げ、叫びは近くの夜番と騎士にだけ届く', () => {
     const g = newGame();
     noRaids(g);
@@ -1092,7 +1092,7 @@ describe('家の中で死霊に襲われたら（§36）', () => {
   });
 });
 
-describe('叩かれている柵へ寄る（§36）', () => {
+describe('叩かれている柵へ寄る', () => {
   /** 柵を一枚ずつ叩いてみて、寄る所が条件に合う最初の柵（叩いた記録は毎回消す）。 */
   function struckWhere(g: Game, s: Settlement, ok: (at: { x: number; y: number }, b: Building) => boolean): { b: Building; at: { x: number; y: number } } {
     for (const b of g.bOf(s)) {
@@ -1192,7 +1192,7 @@ describe('叩かれている柵へ寄る（§36）', () => {
   });
 });
 
-describe('破れ目ふさぎ（§36）', () => {
+describe('破れ目ふさぎ', () => {
   /** 夜番を一人決め、破られた柵のそばに立たせる。 */
   function breach(g: Game, s: Settlement, wood = 50): { r: Resident; b: Building } {
     const b = fenceOf(g, s);
@@ -1287,7 +1287,7 @@ describe('破れ目ふさぎ（§36）', () => {
   });
 });
 
-describe('着けない持ち場（§36）', () => {
+describe('着けない持ち場', () => {
   /** 夜番を一人決める（大工は傷んだ柵を継ぎはぎしに行くので外す）。 */
   function onDuty(g: Game, s: Settlement): Resident {
     jumpToDusk(g);
@@ -1456,7 +1456,7 @@ describe('着けない持ち場（§36）', () => {
   });
 });
 
-describe('柵のない村の夜（§55）', () => {
+describe('柵のない村の夜', () => {
   test('警鐘が鳴ると、起きた大人は聖堂の戸口の前に集まり、ほかの者は家から聖堂へ移る', () => {
     const g = newGame();
     noRaids(g);

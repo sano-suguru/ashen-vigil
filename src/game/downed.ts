@@ -1,5 +1,5 @@
 /**
- * 倒れ伏す・助け起こす（設計書 §45）。
+ * 倒れ伏す・助け起こす。
  *
  * 体力が尽きた主人公と住民は、すぐには死なずにその場に倒れ伏す。起こされなければ血を流し尽くして死に、倒れている間に
  * また打たれても死ぬ。屍者は立っている者を先に狙い、そばに立っている味方がいなければ倒れた者を襲う（前線が持てば生き、
@@ -56,7 +56,7 @@ export function bodyCap(g: Game): number {
 // ---- 血の跡 ----
 
 /**
- * 引きずった跡・這った跡・倒れた所の血だまり（§45）。見せるだけの物で、保存しない。夜は消えず、朝の光の中で薄れる。
+ * 引きずった跡・這った跡・倒れた所の血だまり。見せるだけの物で、保存しない。夜は消えず、朝の光の中で薄れる。
  * a は筋が進んだ向き、血だまりでは倒れていた体の向き（血は体に沿って広がる）。len は筋の、前の跡までの長さ。flow は、這い出す・引きずられて血だまりを離れた向き（血だまりがその向きへ尾を引く）。
  */
 export interface Trail { x: number; y: number; a: number; kind: 'drag' | 'crawl' | 'pool'; size: number; alpha: number; len?: number; flow?: number }
@@ -319,7 +319,7 @@ export function claim(d: Down, rid: number): void {
 /** 血の跡：夜のうちは消さず、朝の光の中で薄れて昼のうちに消える。雨の日は早く流れる。 */
 function fadeTrails(g: Game, dt: number): void {
   if (!g.trails.length || g.night) return;
-  const wet = 1 + 1.5 * Wx.wet(g); // 降り始めは、前の天気との間（§49）
+  const wet = 1 + 1.5 * Wx.wet(g); // 降り始めは、前の天気との間
   const rate = (dt * wet) / (dayLen(g.cal, g.clock.day) * 0.45);
   let n = 0;
   for (const t of g.trails) { t.alpha -= rate; if (t.alpha > 0) g.trails[n++] = t; }
@@ -434,7 +434,7 @@ export function gripUpdate(g: Game, dt: number, mx: number, my: number, act: boo
 // ---- 住民が起こしに行く（residents.ts から） ----
 
 let hedgesOnly: typeof Hedge.hedgesOnly | undefined;
-/** 住民 r から倒れた者 (x, y) が、柵・石壁・閉じた門に隔てられているか。腰ほどの垣は見通せて両端から回り込めるので、隔てない（§55）。 */
+/** 住民 r から倒れた者 (x, y) が、柵・石壁・閉じた門に隔てられているか。腰ほどの垣は見通せて両端から回り込めるので、隔てない。 */
 function walledOff(g: Game, r: { x: number; y: number }, x: number, y: number): boolean {
   if (!wallBetween(g.world, r.x, r.y, x, y)) return false;
   hedgesOnly ??= Hedge.hedgesOnly; // import が循環するので、初めて呼ぶ時にローカル変数にコピーする（AGENTS.md）
@@ -486,7 +486,7 @@ const BEHIND = ['後ろだ！', '後ろ！', '後ろから来るぞ！', '振り
 const RIGHT = ['右だ！', '右から来るぞ！', '右！'];
 const LEFT = ['左だ！', '左から来るぞ！', '左！'];
 const WARN_R = 70, WATCHER_R = 170, WARN_GAP = 5;
-/** 柵・石壁に止められない者（壁を抜ける死霊・柵を跳び越える人狼。§28）。 */
+/** 柵・石壁に止められない者（壁を抜ける死霊・柵を跳び越える人狼）。 */
 const overWall = (u: Undead): boolean => u.kind === 'wraith' || u.kind === 'werewolf';
 
 /** 主人公が向いていない側から屍者が近づいたら、主人公を見ている守り手が向きを叫ぶ（向きは主人公の向きから言う）。 */
@@ -500,8 +500,8 @@ function warnHero(g: Game, dt: number): void {
     if (Math.abs(u.x - k.x) > WARN_R || Math.abs(u.y - k.y) > WARN_R || g.warned.has(u.id)) continue;
     const d = dist(u.x, u.y, k.x, k.y);
     const a = angleDiff(k.facing, Math.atan2(u.y - k.y, u.x - k.x));
-    // 柵・石壁・閉じた門の向こうの者は打って来られないので叫ばない（§31）。記録にも入れず、破って入って来たら叫ぶ。
-    //   柵を跳び越える人狼は叫ぶ（§28）。
+    // 柵・石壁・閉じた門の向こうの者は打って来られないので叫ばない。記録にも入れず、破って入って来たら叫ぶ。
+    //   柵を跳び越える人狼は叫ぶ。
     if (d < fd && Math.abs(a) > 1.2 && (overWall(u) || !wallBetween(g.world, k.x, k.y, u.x, u.y))) { fd = d; foe = u; rel = a; }
   }
   if (!foe) return;
@@ -541,7 +541,7 @@ function beset(g: Game): void {
     if (u.deadT > 0 || u.burnT > 0 || u.hp <= 0 || !hits(W_FOOT, u)) continue;
     if (Math.abs(u.x - k.x) > 90 || Math.abs(u.y - k.y) > 90) continue;
     const d = dist(u.x, u.y, k.x, k.y);
-    // 柵の向こうの者には囲まれていない（§31）。壁を抜ける死霊・柵を跳び越える人狼（§28）は数える。
+    // 柵の向こうの者には囲まれていない。壁を抜ける死霊・柵を跳び越える人狼は数える。
     if (d >= 90 || (!overWall(u) && wallBetween(g.world, k.x, k.y, u.x, u.y))) continue;
     near++;
     if (d < 45) close++;

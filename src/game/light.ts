@@ -99,7 +99,7 @@ export interface LightSource {
   forest?: boolean;
 }
 
-// 灯りの色（設計書 §10）：色は光る物ごとに選ぶ。人の火は橙、祈りの灯りは金色、浄めた祭壇は青白。
+// 灯りの色：色は光る物ごとに選ぶ。人の火は橙、祈りの灯りは金色、浄めた祭壇は青白。
 /** 聖堂と消えない礼拝堂の、蝋燭の金色。 */
 const PRAYER: [number, number, number] = [1, 0.8, 0.42];
 /** 浄めた祭壇に残る、静かな青白い光。 */
@@ -156,7 +156,7 @@ function wallLines(g: Game): number[] {
 }
 
 /**
- * (x0, y0) と (x1, y1) の間に町の壁の残りが立っているか。壁は背が高く上に立てないので、向こうは見えず、灯りも届かない（§55）。
+ * (x0, y0) と (x1, y1) の間に町の壁の残りが立っているか。壁は背が高く上に立てないので、向こうは見えず、灯りも届かない。
  * 柵は隙間から透けて見えるので遮らない。
  */
 export function behindWall(g: Game, x0: number, y0: number, x1: number, y1: number): boolean {
@@ -198,7 +198,7 @@ export function lightSources(g: Game, rule = false, shot?: { x0: number; y0: num
   const scenery = rule ? null : L.scenery;
   const out: LightSource[] = [];
   const k = g.body;
-  // 見張り台・石壁の上の主人公は、上で灯る（住民と同じ。§36）。
+  // 見張り台・石壁の上の主人公は、上で灯る（住民と同じ）。
   const kp = heroPose(g);
   // 梯子と上では弓か石を持ち、松明は持たない（描画と同じ。石段を歩いて上がる間は松明を持ったまま）。
   const torch = heroTorchLit(g);
@@ -212,7 +212,7 @@ export function lightSources(g: Game, rule = false, shot?: { x0: number; y0: num
     : (x: number, y: number) => Math.abs(x - cx) < reach.x && Math.abs(y - cy) < reach.y;
   const dark = darkness(g.cal, g.clock) > 0; // 篝火が燃えている頃か（建物ごとに import した関数を呼ばない）
   const now = g.clock.day * 1e4 + actionTime(g.clock);
-  // 火を放った騎手の松明と、駆け抜けた跡の火（設計書 §51）：まわりを照らすが、死霊は弱らせない（見た目だけの灯り。
+  // 火を放った騎手の松明と、駆け抜けた跡の火：まわりを照らすが、死霊は弱らせない（見た目だけの灯り。
   // 騎手のそばだけ死霊が弱る理由がない）。跡の火は落とした時に決めた三つに一つだけ灯す（並んだ火の一つずつに灯りを置くと、灯りの数が膨らむ）。
   if (!rule) {
     for (const u of g.undead) if (u.form === 'rider' && u.deadT <= 0 && u.burnT <= 0 && near(u.x, u.y)) out.push({ x: u.x, y: u.y, z: 70, r: 115, flicker: 1, warm: 1, power: 0, color: [1, 0.5, 0.22], fire: true, person: true });
@@ -234,12 +234,12 @@ export function lightSources(g: Game, rule = false, shot?: { x0: number; y0: num
       out.push({ x: b.x + c * SMITHY_FORGE_X - sn * SMITHY_FORGE_Y, y: b.y + sn * SMITHY_FORGE_X + c * SMITHY_FORGE_Y, z: 10, r: lit ? 90 : 55, flicker: 1, warm: 1, power: 0.5, color: [1, 0.5, 0.22], fire: lit, night: true });
     }
     else if (b.type === 'chapel') {
-      // 祈りの場は祭壇の蝋燭だけ（死霊を弱らせる祈りの灯は、木の礼拝堂から。§55）。
+      // 祈りの場は祭壇の蝋燭だけ（死霊を弱らせる祈りの灯は、木の礼拝堂から）。
       if (chapelTier(b) === SHRINE) { out.push({ x: b.x - Math.sin(b.rot) * SHRINE_CANDLE, y: b.y + Math.cos(b.rot) * SHRINE_CANDLE, z: 16, r: 40, flicker: 1, warm: 1, power: 0, color: [1, 0.62, 0.3], fire: true, night: true }); continue; }
-      // 夜の聖堂で手当てしている間は、窓と戸口の灯が強まって揺らぐ（中で手当てしていると外から分かるように。§40）。
+      // 夜の聖堂で手当てしている間は、窓と戸口の灯が強まって揺らぐ（中で手当てしていると外から分かるように）。
       const tend = now - (g.chapelTend.get(b.id) ?? -1e9) < 0.5;
       out.push({ x: b.doorX, y: b.doorY - 6, z: 14, r: tend ? 130 : 105, flicker: tend ? 0.9 : 0.4, warm: 0.8, power: 0.7, color: PRAYER, night: true });
-      // 色ガラスの窓と、掛けた灯は石の聖堂だけ（§55）。
+      // 色ガラスの窓と、掛けた灯は石の聖堂だけ。
       if (chapelTier(b) !== STONE_CHAPEL) continue;
       // 色ガラスの窓から落ちる赤と青（死霊は弱らない）。内から灯る尖頭窓ごとに、窓のすぐ外の地面へ小さく落とす。
       const c = Math.cos(b.rot), sn = Math.sin(b.rot);
@@ -250,7 +250,7 @@ export function lightSources(g: Game, rule = false, shot?: { x0: number; y0: num
         const x = b.x + c * px - sn * py, y = b.y + sn * px + c * py;
         out.push({ x: x + nx * 12, y: y + ny * 12, z: 4, r: tend ? 34 : 26, flicker: tend ? 0.7 : 0.2, warm: 0, power: 0, color: hue ? [0.3, 0.42, 0.95] : [0.85, 0.28, 0.24], night: true, pane: { x, y, z: 8.5 * BUILDING_SCALE, nx, ny } });
       }
-      // 鎮まった祭壇の数だけ掛けた灯（§32）。描画の灯と同じ所（モデルの位置を、建物の中心からの向きと大きさに直す）。
+      // 鎮まった祭壇の数だけ掛けた灯。描画の灯と同じ所（モデルの位置を、建物の中心からの向きと大きさに直す）。
       const lamps = lampCount(g.settlement(b.sid), scenery?.day);
       for (const [mx, my] of CHAPEL_LAMPS.slice(0, lamps)) {
         const ox = (mx + 0.5 - CHAPEL_MODEL.w / 2) * BUILDING_SCALE, oy = (my + 0.5 - CHAPEL_MODEL.d / 2) * BUILDING_SCALE;
@@ -290,7 +290,7 @@ export function lightSources(g: Game, rule = false, shot?: { x0: number; y0: num
     else if (b.type === 'wayshrine') { if (dark && !b.unlit) { const p = modelLight(b, WAYSHRINE); out.push({ ...p, r: 34, flicker: 0.6, warm: 1, power: 0, color: PRAYER, core: 4 }); } }
     else if (b.type === 'saint') { if (dark && !b.unlit) { const p = modelLight(b, SAINT); out.push({ ...p, r: 28, flicker: 0.6, warm: 1, power: 0, color: PRAYER, core: 3.5 }); } }
     else if (b.type === 'townhouse') { if (!b.unlit) out.push({ ...atModel(b, townhouseLamp(b.variant % TOWNHOUSE_FRONT.length)), r: 52, flicker: 0.5, warm: 1, power: 0, core: 4.5, home: true, homeId: b.id }); }
-    // 家の灯り：中に人がいる家。数字で進めている集落（早送りの間も）は、人の住む家に灯す（§33 の 32）。
+    // 家の灯り：中に人がいる家。数字で進めている集落（早送りの間も）は、人の住む家に灯す。
     // これまでの早送りでは、その年に建っていた家すべてに灯す（いまの住民はその年の家とは限らない）。
     else if (scenery ? b.type === 'house' && !fellBy(g, b, scenery.day) : (b.type === 'house' || b.type === 'storehouse') && (b.occupants.length > 0 || (b.type === 'house' && !g.detailed.has(b.sid) && livedIn(g).has(b.id)))) {
       // 早送りの間は引いた眺めなので、灯りを大きく強く（人影のない景色で、人の住む家が分かるように）。
@@ -298,7 +298,7 @@ export function lightSources(g: Game, rule = false, shot?: { x0: number; y0: num
       out.push({ x: b.doorX, y: b.doorY - 8, z: 12, r: far ? 90 : 62, flicker: 0.3, warm: 0.9, power: far ? 0.75 : 0.35, home: true, homeId: b.type === 'house' ? b.id : undefined });
     }
   }
-  // 大群の日の午後から夜明けまで、門の内側に篝火を足す（§33 の 29）。
+  // 大群の日の午後から夜明けまで、門の内側に篝火を足す。
   if (hordeEvening(g)) for (const p of hordeFires(g)) if (near(p.x, p.y)) out.push({ x: p.x, y: p.y, z: 12, r: 110, flicker: 1, warm: 1, power: 0.9, fire: true });
   for (const n of g.npcs) {
     if (!npcAfoot(g, n) || !near(n.x, n.y)) continue;
@@ -313,7 +313,7 @@ export function lightSources(g: Game, rule = false, shot?: { x0: number; y0: num
       out.push({ x: r.x, y: r.y, z: 12, r: 62, flicker: 0.9, warm: 1, power: 0.6, fire: true, person: true });
     }
   }
-  // 手当ての光（§40）：かざした手から受ける者へかけて、祈りの金色が淡く灯る。灯り始めは小さく、0.6 秒で満ちる。死霊は弱らない。
+  // 手当ての光：かざした手から受ける者へかけて、祈りの金色が淡く灯る。灯り始めは小さく、0.6 秒で満ちる。死霊は弱らない。
   for (const t of tendings(g)) {
     if (!near(t.x, t.y)) continue;
     out.push({ x: t.x + (t.px - t.x) * 0.6, y: t.y + (t.py - t.y) * 0.6, z: 13, r: 22 + 18 * Math.min(1, t.t / 0.6), flicker: 0.35, warm: 0.8, power: 0, color: PRAYER });
@@ -330,12 +330,12 @@ export function lightSources(g: Game, rule = false, shot?: { x0: number; y0: num
       if (k > 0 && near(a.x, a.y)) out.push({ x: a.x, y: a.y, z: 4, r: 30 + 30 * k, flicker: 0.7, warm: 1, power: 0, color: [0.9 * k, 0.32 * k, 0.1 * k], fire: true });
     }
     if (!near(s.sourceX, s.sourceY)) continue;
-    // モデルの穢れの元（町の目印・場所の目印）には丸い光を置かず、描く側でモデルそのものを明るく見せる（設計書 §59）。
+    // モデルの穢れの元（町の目印・場所の目印）には丸い光を置かず、描く側でモデルそのものを明るく見せる。
     const glow = sourceGlow(g, s);
     if (glow > 0) { if (!litByShape(s)) out.push({ x: s.sourceX, y: s.sourceY, z: 10, r: 80 * (0.3 + 0.7 * glow), flicker: 0.5, warm: 0, power: 0, color: [0.55 * glow, 0.75 * glow, 0.35 * glow], pulse: true }); }
     else if (s.purified) out.push({ x: s.sourceX, y: s.sourceY, z: 10, r: 70, flicker: 0.15, warm: 0, power: 0, color: CLEANSED, night: true });
   }
-  // 特別な場所の灯り：消えない礼拝堂の窓、狼煙、沈んだ宿場の篝火、燻る館（設計書 §17）。
+  // 特別な場所の灯り：消えない礼拝堂の窓、狼煙、沈んだ宿場の篝火、燻る館。
   // 狼煙の高さは、目印のモデル（landmarks.ts の beaconFort）の灯り（52 段 × 目印の大きさ 2.5）に合わせる。煙の出る所（renderer.ts の ventOf）も同じ所。
   // 燻る館の灯りは、モデル（burntManor）の床に散らした燠火の真ん中（54×46 のモデルの (25, 29) 辺り × 2.5）に置く。
   for (const s of g.world.sites) {
@@ -345,7 +345,7 @@ export function lightSources(g: Game, rule = false, shot?: { x0: number; y0: num
     else if (s.special === 'inn') out.push({ x: s.x + 30, y: s.y + 24, z: 10, r: 110, flicker: 1, warm: 1, power: 0.7, fire: true });
     else if (s.special === 'manor') out.push({ x: s.x - 4, y: s.y + 16, z: 6, r: 120, flicker: 0.8, warm: 1, power: 0.3, color: [1, 0.45, 0.2], fire: true });
   }
-  // 雨と嵐の夜は、篝火と松明が弱る（照らす範囲と死霊を弱らせる力が 0.75 倍。設計書 §19）。降り始めと上がりぎわは、その間（§49）。
+  // 雨と嵐の夜は、篝火と松明が弱る（照らす範囲と死霊を弱らせる力が 0.75 倍）。降り始めと上がりぎわは、その間。
   const wet = Wx.wet(g);
   if (wet > 0) {
     const k = 1 - 0.25 * wet;

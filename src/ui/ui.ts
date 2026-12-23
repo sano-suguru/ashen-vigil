@@ -123,7 +123,7 @@ interface Typing {
   total: number;
 }
 
-/** 季節の日を並べた印（過ぎた日は塗り、今日は縁取り、最後の日だけ形を変える）。言葉は添えない（§33 の 28）。 */
+/** 季節の日を並べた印（過ぎた日は塗り、今日は縁取り、最後の日だけ形を変える）。言葉は添えない。 */
 function seasonPips(cal: WorldCalendar, day: number): HTMLElement {
   const box = el('span', 'pips');
   const n = seasonDays(cal, day), d = dayOf(cal, day);
@@ -184,19 +184,19 @@ export class UI {
   /** 始まりの画面に出す、この世界の一言（性格）。 */
   worldIntro: string | null = null;
   tracked: number | null = null;
-  /** 人生と人生の間の早送りの景色（§33 の 32）：画面の下に重ねる年代記の行。 */
+  /** 人生と人生の間の早送りの景色：画面の下に重ねる年代記の行。 */
   private lapseEl: HTMLElement;
   private lapseLines: HTMLElement;
   private lapseHint: HTMLElement;
   private flowShown = 0;
   /** 早送りを飛ばす（「飛ばす」を押した・Enter）。 */
   onLapseSkip: (() => void) | null = null;
-  /** これまでを早送りの景色で見せる（main が景色とカメラを受け持つ。§33 の 31）。無ければ羊皮紙のページで見せる。 */
+  /** これまでを早送りの景色で見せる（main が景色とカメラを受け持つ）。無ければ羊皮紙のページで見せる。 */
   onMemories: ((onStart: () => void) => void) | null = null;
-  /** 一時停止のメニューの「写真モード」（main が持つ写真モードに入る。§57）。メニューを閉じてから呼ぶ。 */
+  /** 一時停止のメニューの「写真モード」（main が持つ写真モードに入る）。メニューを閉じてから呼ぶ。 */
   onPhoto: (() => void) | null = null;
 
-  /** 写真モード（§57）の間は HUD を丸ごと隠す。状態は main が持つ（ui/photo.ts）。 */
+  /** 写真モードの間は HUD を丸ごと隠す。状態は main が持つ（ui/photo.ts）。 */
   set photo(on: boolean) {
     this.root.classList.toggle('photo', on);
   }
@@ -213,13 +213,13 @@ export class UI {
   fxLevel: FxLevel = 'high';
   showFps = false;
   tipsOn = true;
-  /** 開発者に記録を送るか（設計書 §43）。 */
+  /** 開発者に記録を送るか。 */
   reportOn = true;
   onClose: (() => void) | null = null;
   /** カーソルを動かした・決めた時の音。 */
   onSound: ((kind: 'move' | 'select') => void) | null = null;
   volume = 0.6;
-  /** 音楽の音量（環境音・効果音と分ける。§35）。 */
+  /** 音楽の音量（環境音・効果音と分ける）。 */
   musicVolume = 0.7;
   scale = 2;
 
@@ -342,12 +342,12 @@ export class UI {
     this.ghostHp = damageBar(hpF, this.ghostHp, dt);
     this.hpFill.style.width = `${hpF * 100}%`;
     this.hpGhost.style.width = `${this.ghostHp * 100}%`;
-    // 倒れて減った最大体力は、夜明けまで戻らない（§45）。減っている間は、元の最大を括弧に残す。
+    // 倒れて減った最大体力は、夜明けまで戻らない。減っている間は、元の最大を括弧に残す。
     // 倒れている間は何も書かない。倒れたことは画面の闇と鼓動ともがく姿で伝わり、棒の文字は読まれない。
     const cap = Math.round(k.maxHp - (k.cut ?? 0));
     this.hpText.textContent = k.dead || k.down ? '' : cap < k.maxHp ? `${Math.ceil(k.hp)}/${cap}（${k.maxHp}）` : `${Math.ceil(k.hp)}/${k.maxHp}`;
     this.stFill.style.width = `${Math.max(0, k.stamina / k.maxStamina) * 100}%`;
-    // 主人公（名・年齢・生き方）と、空腹と感染（§26）。
+    // 主人公（名・年齢・生き方）と、空腹と感染。
     const hr = Hero.heroOf(g);
     if (hr) {
       this.fdFill.style.width = `${Math.max(0, Math.min(100, hr.satiety))}%`;
@@ -427,14 +427,14 @@ export class UI {
       this.toastEl.style.opacity = this.toastT > 0.3 ? '1' : '0';
     }
     this.restEl.style.opacity = g.resting ? '1' : '0';
-    // 獣の姿で夜を過ごしている主人公（設計書 §28）：休んでいるのではない。
+    // 獣の姿で夜を過ごしている主人公：休んでいるのではない。
     // メニューを開いている間の F は選ぶ方なので、起きる案内は出さない。
     const restText = g.body.inside === PROWLING ? '……' : this.mode === 'none' ? '休んでいる……　F：起きる' : '休んでいる……';
     if (this.restEl.textContent !== restText) this.restEl.textContent = restText;
     this.updateTyping(dt);
   }
 
-  /** 上部に出す集落：いまいる集落、外にいれば主人公の集落。家のない主人公（§30）が外にいれば、なし。 */
+  /** 上部に出す集落：いまいる集落、外にいれば主人公の集落。家のない主人公が外にいれば、なし。 */
   private hudSettlement(g: Game) {
     return settlementAt(g, g.body.x, g.body.y, 80) ?? (Hero.housed(g) ? g.home : undefined);
   }
@@ -452,7 +452,7 @@ export class UI {
     this.top.innerHTML = '';
     const sep = () => el('div', 'sep');
     const when = el('div', 'grp');
-    // 暦：年と季節、季節の日を印で（最後の印だけ形が違う。§33 の 28）、日の弧と時間帯の名前。数字の時刻は出さない。
+    // 暦：年と季節、季節の日を印で（最後の印だけ形が違う）、日の弧と時間帯の名前。数字の時刻は出さない。
     when.append(el('span', 'day', `${eraText(eraOf(g.cal, c.day))}　${seasonName(g.cal, c.day)}`), seasonPips(g.cal, c.day), el('span', 'vsep'), dayArcEl(g.cal, c), el('span', 'time', phaseName(g.cal, c)));
     const wx = el('div', 'grp');
     wx.append(icon(WEATHER_ICON[g.weather]), el('span', '', WEATHER_NAMES[g.weather]));
@@ -473,7 +473,7 @@ export class UI {
     r('stone', s.stone, false);
     r('iron', s.iron, false);
     if (s.herb >= 1) r('herb', s.herb, false);
-    // 見張り台・石段のある集落は、射手の矢の数も（尽きかけたら赤く。§36）。
+    // 見張り台・石段のある集落は、射手の矢の数も（尽きかけたら赤く）。
     if (Watch.hasPerch(g, place) || (place.arrows ?? 0) > 0) r('arrow', place.arrows ?? 0, (place.arrows ?? 0) < Watch.ARROW_LOW);
     this.top.append(when, sep(), wx, sep(), vil, sep(), res);
     this.fitTop();
@@ -506,7 +506,7 @@ export class UI {
     this.hudKey = '';
     this.logBox.innerHTML = '';
   }
-  // ---- ミニマップ（主人公のまわりの、踏み入れた所だけ。§42） ----
+  // ---- ミニマップ（主人公のまわりの、踏み入れた所だけ） ----
 
   private drawMinimap(g: Game): void {
     if (!this.miniBase) {
@@ -757,7 +757,7 @@ export class UI {
     p.appendChild(el('div', 'hint small', 'W/S：選択　F：位置を示す　Tab：集落のページ　Esc：閉じる'));
   }
 
-  /** 住民手帳の「あなた」のページ：技・大事にしていること・問いと答え・同じ季節の子・この世界で生きた一生（§26）。 */
+  /** 住民手帳の「あなた」のページ：技・大事にしていること・問いと答え・同じ季節の子・この世界で生きた一生。 */
   self(g: Game): void {
     this.mode = 'notebook';
     this.notebookPage = 'self';
@@ -813,7 +813,7 @@ export class UI {
     p.appendChild(el('div', 'hint small', 'Tab：住民のページ　Esc：閉じる'));
   }
 
-  /** 住民手帳の「この世界の記録」のページ：陥落した集落の最後と、遊んでいる間に起きたこと（設計書 §19）。 */
+  /** 住民手帳の「この世界の記録」のページ：陥落した集落の最後と、遊んでいる間に起きたこと。 */
   worldRecord(g: Game): void {
     this.mode = 'notebook';
     this.notebookPage = 'world';
@@ -848,7 +848,7 @@ export class UI {
       d.append(el('span', 'd small', '再び穢れた地'), el('span', '', defiled.map((s) => `${s.name}${s.purified ? '（再び浄化）' : ''}`).join('、')));
       box.appendChild(d);
     }
-    // 祭壇のない場所の穢れ（§20）。50 に戻れば、また祭壇ができる。
+    // 祭壇のない場所の穢れ。50 に戻れば、また祭壇ができる。
     const quiet = g.world.sites.filter((s) => !Miasma.sourceUp(g, s) && g.seen(s.x, s.y));
     if (quiet.length) {
       const d = el('div', 'chron-line info');
@@ -887,11 +887,11 @@ export class UI {
       box.appendChild(line);
       if (!seen?.fallen) {
         const sub = el('div', 'chron-line info');
-        // 段階は表示にせず、文の中の言葉として書く（§32）。ほかの集落は、最後に見た時の段階。
+        // 段階は表示にせず、文の中の言葉として書く。ほかの集落は、最後に見た時の段階。
         const now = here ? tier(g, s).index : seen?.stage ?? 0;
         sub.append(el('span', 'd small', ''), el('span', 'small', `${KIND_NAMES[s.kind]}・${BIOME_NAMES[s.biome] ?? ''}・${settlementAge(g, s, true)}。${stageLine(s, now)}。`));
         box.appendChild(sub);
-        // 守って倒れた騎士（聖堂の前の剣は三本までだが、手帳には皆を残す。§32）。
+        // 守って倒れた騎士（聖堂の前の剣は三本までだが、手帳には皆を残す）。
         if (s.swords.length) {
           const fell = el('div', 'chron-line info');
           fell.append(el('span', 'd small', ''), el('span', 'small', `守って倒れた騎士：${s.swords.map((w) => `${w.name}（${w.day}日目）`).join('、')}`));
@@ -906,7 +906,7 @@ export class UI {
     p.appendChild(el('div', 'hint small', 'Tab：地図のページ　Esc：閉じる'));
   }
 
-  /** 住民手帳の「地図」のページ：歩いた所だけを、その広さに合わせた縮尺で（§42）。 */
+  /** 住民手帳の「地図」のページ：歩いた所だけを、その広さに合わせた縮尺で。 */
   mapPage(g: Game): void {
     this.mode = 'notebook';
     this.notebookPage = 'map';
@@ -925,7 +925,7 @@ export class UI {
     p.appendChild(el('div', 'hint small', 'Tab：古い記録のページ　Esc：閉じる'));
   }
 
-  /** 住民手帳の「古い記録」のページ：この世界の性格と、訪ねて分かった始まる前の歴史（設計書 §17）。 */
+  /** 住民手帳の「古い記録」のページ：この世界の性格と、訪ねて分かった始まる前の歴史。 */
   lore(g: Game): void {
     this.mode = 'notebook';
     this.notebookPage = 'lore';
@@ -1039,7 +1039,7 @@ export class UI {
     if (fam.children.length === 1) fam.appendChild(el('div', 'nb-none', '身寄りはない。'));
     d.appendChild(fam);
     d.appendChild(el('h4', '', '人物の記録'));
-    // 世界の外へ持ち出せる形式でエクスポート・インポートする（設計書 §19。第9段階の下準備）。
+    // 世界の外へ持ち出せる形式でエクスポート・インポートする（第9段階の下準備）。
     const io = el('div', 'rec-io');
     const ex = el('div', 'track-btn', 'ファイルに保存');
     ex.onclick = () => { Records.download(Records.makeRecord(g, r)); this.toast(`${r.name}の記録をファイルに保存した。`); };
@@ -1070,7 +1070,7 @@ export class UI {
     ], 0));
     const home = g.home;
     const living = g.settlements.filter((s) => !s.fallen && !s.holy).length; // 聖都は落ちないので数えない（灯が消えた知らせと食い違わないように）
-    // 家のない主人公（住んでいた集落が落ちた・流れ着いた。§30）。
+    // 家のない主人公（住んでいた集落が落ちた・流れ着いた）。
     const where = Hero.housed(g) ? `${home.name}　${home.raidsSurvived}夜を越えた` : '家はない（流れ者）';
     p.appendChild(el('div', 'hint small', `${where}　討った数 ${g.stats.killed}　生き残りの集落 ${living}${g.emptySince != null ? `（灯が消えて${g.clock.day - g.emptySince}日）` : ''}`));
   }
@@ -1170,7 +1170,7 @@ export class UI {
     const box = el('div', 'chron parch');
     const items = g.chronicle.slice().reverse();
     if (!items.length) box.appendChild(el('p', '', 'まだ何も記されていない。'));
-    // 年ごとに見出し（紀年・年の名前・終わった年は出来事の名前。§27）。
+    // 年ごとに見出し（紀年・年の名前・終わった年は出来事の名前）。
     let era: number | null = null;
     for (const e of items) {
       const y = eraOf(g.cal, e.day);
@@ -1184,7 +1184,7 @@ export class UI {
   }
 
   /**
-   * 設定。一行に名前と今の値を並べ、その行で値を変える（設計書 §9）。決定で切り替え、音量は ←→ か目盛りを押して上げ下げする。
+   * 設定。一行に名前と今の値を並べ、その行で値を変える。決定で切り替え、音量は ←→ か目盛りを押して上げ下げする。
    */
   settings(g: Game): void {
     this.mode = 'menu';
@@ -1233,7 +1233,7 @@ export class UI {
       }, '光・にじみ・箱庭のぼかし・霧'),
       toggle('fps の表示', () => (this.showFps ? '表示する' : '表示しない'), () => { this.showFps = !this.showFps; this.onFps?.(this.showFps); }),
       toggle('住民の助言', () => (this.tipsOn ? '表示する' : '表示しない'), () => { this.tipsOn = !this.tipsOn; this.onTips?.(this.tipsOn); }, '初めての場面で教わる'),
-      // 説明は、送っている中身と食い違わないよう、記録の種類を足したら一緒に直す（設計書 §43）。
+      // 説明は、送っている中身と食い違わないよう、記録の種類を足したら一緒に直す。
       toggle('動作レポート', () => (this.reportOn ? '送る' : '送らない'), () => { this.reportOn = !this.reportOn; this.onReport?.(this.reportOn); },
         '動作が重くなった時の様子を開発者に送ります。名前や遊んだ内容は送りません'),
       { label: 'クレジット', note: '（音源とフォント）', action: () => this.credits(g) },
@@ -1249,7 +1249,7 @@ export class UI {
     p.appendChild(this.optionList(opts, -1));
   }
 
-  /** クレジット：借りた音源とフォントの作者とライセンス（設計書 §35。出どころの詳しいことは src/assets の LICENSE.md）。 */
+  /** クレジット：借りた音源とフォントの作者とライセンス（出どころの詳しいことは src/assets の LICENSE.md）。 */
   private credits(g: Game): void {
     this.mode = 'menu';
     const p = this.openPanel('settings credits');
@@ -1329,10 +1329,10 @@ export class UI {
     p.appendChild(row);
   }
 
-  // ---- 生まれ（設計書 §26 A・B） ----
+  // ---- 生まれ ----
 
   /**
-   * 生まれの候補を選ぶ（§26 A）。一覧で一人ずつ選び、選んでいる人の集落の様子・家族・務め・伸びやすい技を下に出す。
+   * 生まれの候補を選ぶ。一覧で一人ずつ選び、選んでいる人の集落の様子・家族・務め・伸びやすい技を下に出す。
    * 引き直しはない。back があれば「戻る」を並べる（続ける人の一覧から来た時）。
    */
   chooseBirth(cands: Cands.Candidate[], onPick: (c: Cands.Candidate) => void, back?: () => void): void {
@@ -1398,7 +1398,7 @@ export class UI {
   }
 
   /**
-   * 続ける人のこれまで（§33 の 31・C3）：生まれのくじの誰かでなくても（子・縁者・同じ集落の誰か）、
+   * 続ける人のこれまで：生まれのくじの誰かでなくても（子・縁者・同じ集落の誰か）、
    * その人が今までどう生きてきたかを、年代記から組み立てて見せてから始める。
    */
   memoryScreen(g: Game, onStart: () => void): void {
@@ -1417,7 +1417,7 @@ export class UI {
     this.onMemories(onStart);
   }
 
-  /** これまでの早送りの景色を始める（§33 の 31）。人生の間の早送りと同じ並べ方で、画面上部の暦も隠し、景色の中の年を見出しに出す。 */
+  /** これまでの早送りの景色を始める。人生の間の早送りと同じ並べ方で、画面上部の暦も隠し、景色の中の年を見出しに出す。 */
   memoryLapse(): void {
     this.mode = 'intro';
     this.root.classList.add('lapsing', 'remembering');
@@ -1452,7 +1452,7 @@ export class UI {
     while (this.lapseLines.children.length > keep) this.lapseLines.firstChild!.remove();
   }
 
-  /** いちばん古い記憶の問い（§26 K）。景色を止めて聞き、答えたら続ける。閉じて逃げられないようにする。 */
+  /** いちばん古い記憶の問い。景色を止めて聞き、答えたら続ける。閉じて逃げられないようにする。 */
   memoryAsk(g: Game, onAnswered: () => void): void {
     const r = Hero.heroOf(g);
     if (!r) { onAnswered(); return; }
@@ -1486,7 +1486,7 @@ export class UI {
     this.startLife(onStart);
   }
 
-  /** これまで：生まれてから今の年まで、本当に起きたことを年ごとに。5 歳の問いを挟む（§26 K）。 */
+  /** これまで：生まれてから今の年まで、本当に起きたことを年ごとに。5 歳の問いを挟む。 */
   private childhoodScreen(g: Game, onStart: () => void, answered = false): void {
     const r = Hero.heroOf(g)!;
     this.mode = 'intro';
@@ -1534,7 +1534,7 @@ export class UI {
     onStart();
   }
 
-  // ---- 生まれの問いと分かれ道（設計書 §26 K） ----
+  // ---- 生まれの問いと分かれ道 ----
 
   /**
    * まだ答えていない生まれの問い。古い記憶はこれまでの早送りの中で聞くので、ここに来るのは早送りの無かった人だけ。
@@ -1586,7 +1586,7 @@ export class UI {
     })), 0);
   }
 
-  /** 感染した家族を匿うか（§26 K）。 */
+  /** 感染した家族を匿うか。 */
   hideChoice(g: Game, rid: number, onDone: () => void): void {
     const o = g.resident(rid);
     const r = Hero.heroOf(g);
@@ -1602,7 +1602,7 @@ export class UI {
     ], 0);
   }
 
-  // ---- 結婚の申し出（設計書 §26 B・§33 の 25） ----
+  // ---- 結婚の申し出 ----
 
   /** 結婚の申し出：受けるか、断るか。正解のない選択。 */
   proposalChoice(g: Game, onDone: () => void): void {
@@ -1617,14 +1617,14 @@ export class UI {
     ], 0);
   }
 
-  // ---- 一生の振り返り（設計書 §26 C） ----
+  // ---- 一生の振り返り ----
 
   /** 一生の振り返り：点数はつけず、歩んだ道・家族・問いと答え・技・珍しい経歴・同じ季節の子。続けて、誰として続けるかを選ぶ。 */
   lifeReview(g: Game, onPick: (s: Review.Successor) => void, onFlow: () => void): void {
     const over = g.lifeOver;
     const r = over ? g.resident(over.rid) : undefined;
     if (!r) return;
-    // 人生と人生の間の時をもう流し終えていれば（ロードし直した時）、続ける人を選ぶ所から（§33 の 20）。
+    // 人生と人生の間の時をもう流し終えていれば（ロードし直した時）、続ける人を選ぶ所から。
     if (g.life.interlude?.done) { this.successorList(g, onPick, onFlow, g.life.interlude.done); return; }
     this.mode = 'intro';
     const p = this.openPanel('notebook review');
@@ -1659,7 +1659,7 @@ export class UI {
     }
     p.appendChild(box);
     p.appendChild(el('p', 'center small', '世界は続く。'));
-    // 時を流す（ふつう）か、すぐに続けるか（§33 の 20）。
+    // 時を流す（ふつう）か、すぐに続けるか。
     const opts: DialogOption[] = [
       { label: '時を流す', note: '　（何年かが過ぎた後の世界で、続ける人を選ぶ）', action: onFlow },
       { label: '時を流さず、すぐに続ける', note: '　（いまの顔ぶれから、続ける人を選ぶ）', action: () => this.successorList(g, onPick, onFlow, null) },
@@ -1684,7 +1684,7 @@ export class UI {
     };
   }
 
-  /** 続ける人を選ぶ。時を流した後なら、「◯年後……」の結び（家族の消息・集落・世界）を先に見せる（§33 の 7・20）。 */
+  /** 続ける人を選ぶ。時を流した後なら、「◯年後……」の結び（家族の消息・集落・世界）を先に見せる。 */
   successorList(g: Game, onPick: (s: Review.Successor) => void, onFlow: () => void, after: Flow.InterludeResult | null): void {
     const r = g.resident(g.lifeOver?.rid ?? null);
     if (!r) return;
@@ -1701,7 +1701,7 @@ export class UI {
       p.appendChild(box);
     }
     p.appendChild(el('p', 'center small', '世界は続く。誰として、この先を生きるか。'));
-    // 生まれを選ぶ誰か：候補の画面を開く（戻ると、この一覧へ。§26 C）。
+    // 生まれを選ぶ誰か：候補の画面を開く（戻ると、この一覧へ）。
     const open = (c: Review.Successor) => c.kind === 'lottery'
       ? this.chooseBirth(Birth.laterCandidates(g), (cand) => onPick({ ...c, cand }), () => this.successorList(g, onPick, onFlow, after))
       : onPick(c);
@@ -1714,7 +1714,7 @@ export class UI {
   }
 
   /**
-   * 人生と人生の間の早送りの景色を始める（§33 の 32）。景色を隠さないようページは開かず、画面の下に年代記の行を重ね、
+   * 人生と人生の間の早送りの景色を始める。景色を隠さないようページは開かず、画面の下に年代記の行を重ね、
    * 下の欄・記録・地図を隠す（亡くなった人の欄も消える）。画面上部の暦は残す。
    */
   timelapse(): void {
@@ -1761,7 +1761,7 @@ export class UI {
     this.lapseLines.innerHTML = '';
   }
 
-  /** この世界を閉じる（§30：世界が閉じるのは、主人公が自分で選んだ時だけ）。人物の記録を一人選んで、新しい世界へ。 */
+  /** この世界を閉じる（世界が閉じるのは、主人公が自分で選んだ時だけ）。人物の記録を一人選んで、新しい世界へ。 */
   closeWorld(g: Game): void {
     if (this.mode === 'closing') return;
     this.mode = 'closing';
@@ -1769,7 +1769,7 @@ export class UI {
     p.appendChild(el('h1', 'title', '世界を閉じる'));
     p.appendChild(el('p', 'center', g.emptySince != null ? 'この世界の灯は、もう消えている。それでも世界は続く。だが、あなたはここで目を閉じる。' : 'この世界の灯は、まだ消えていない。だが、あなたはここで目を閉じる。'));
     p.appendChild(el('p', 'center small', `${g.clock.day}日目。${g.stats.killed}体の死者を討った。生まれた子は${g.stats.births}人、失った命は${g.stats.deaths}人。集落は${g.settlements.length}を数えた。`));
-    // 人物の記録の引き継ぎ（設計書 §19）：最後まで生きていた人から一人を選ぶ。
+    // 人物の記録の引き継ぎ：最後まで生きていた人から一人を選ぶ。
     const cands = Records.endCandidates(g);
     const start = (r: Resident | undefined) => { Records.bequeath(g, r); this.mode = 'none'; this.onNewWorld?.(); };
     const opts: DialogOption[] = [];

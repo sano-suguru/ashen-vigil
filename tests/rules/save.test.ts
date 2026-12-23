@@ -1,4 +1,4 @@
-// 保存と読み込み（設計書 §8・§19・§29）：仕組みごとの保存・落ちた跡・直した橋・保存のバージョン（違うバージョンは捨てる）。
+// 保存と読み込み：仕組みごとの保存・落ちた跡・直した橋・保存のバージョン（違うバージョンは捨てる）。
 import { describe, expect, test } from 'vitest';
 import { Game, loadSave, SAVE_VERSION } from '../../src/game/game';
 import { SAVE_KEY } from '../../src/game/constants';
@@ -121,7 +121,7 @@ describe('保存と読み込み', () => {
   });
 });
 
-describe('保存のバージョン（§29：開発中は古い保存との互換を持たない）', () => {
+describe('保存のバージョン（開発中は古い保存との互換を持たない）', () => {
   test('保存には、いまのバージョンが書かれる', () => {
     const g = newGame();
     expect(g.save().version).toBe(SAVE_VERSION);
@@ -144,7 +144,7 @@ describe('保存のバージョン（§29：開発中は古い保存との互換
   });
 });
 
-describe('主人公の保存（§26・§29）', () => {
+describe('主人公の保存', () => {
   test('騎士でない主人公も、保存して読み込むと同じ人に乗り移ったまま', () => {
     const g = new Game(12345, undefined, { birth: 'hunter' });
     const r = g.resident(g.heroRid)!;

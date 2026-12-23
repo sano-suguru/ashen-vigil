@@ -1,4 +1,4 @@
-// 主人公＝世界に生まれた一人への乗り移り（設計書 §26）。
+// 主人公＝世界に生まれた一人への乗り移り。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import * as Hero from '../../src/game/hero';
@@ -14,8 +14,8 @@ function commoner(seed = 12345): Game {
   return g;
 }
 
-describe('乗り移り（§26）', () => {
-  test('騎士の主人公も集落の人数に数え、年を取る。体は見張りと同じ（§29）', () => {
+describe('乗り移り', () => {
+  test('騎士の主人公も集落の人数に数え、年を取る。体は見張りと同じ', () => {
     const g = newGame();
     const r = Hero.heroOf(g)!;
     expect(r.job).toBe('knight');
@@ -63,7 +63,7 @@ describe('乗り移り（§26）', () => {
     expect(g.body.dead).toBe(true);
   });
 
-  test('騎士の主人公も、倒れ伏してとどめを刺されれば死ぬ。鐘が鳴っても聖堂では目覚めない（§29）', () => {
+  test('騎士の主人公も、倒れ伏してとどめを刺されれば死ぬ。鐘が鳴っても聖堂では目覚めない', () => {
     const g = newGame();
     const r = Hero.heroOf(g)!;
     knockDown(g);
@@ -73,7 +73,7 @@ describe('乗り移り（§26）', () => {
     expect(g.body.dead).toBe(true);
   });
 
-  test('屍者に噛まれると感染することがある。騎士も同じ（§29）', () => {
+  test('屍者に噛まれると感染することがある。騎士も同じ', () => {
     for (const g of [commoner(), newGame()]) {
       const r = Hero.heroOf(g)!;
       g.body.maxHp = 1e6; g.body.hp = 1e6;
@@ -82,7 +82,7 @@ describe('乗り移り（§26）', () => {
     }
   });
 
-  test('騎士の主人公も腹が減り、蓄えから食べる。食べなければ飢える（§29）', () => {
+  test('騎士の主人公も腹が減り、蓄えから食べる。食べなければ飢える', () => {
     const g = newGame();
     noRaids(g);
     const r = Hero.heroOf(g)!;
@@ -174,7 +174,7 @@ describe('乗り移り（§26）', () => {
     expect(g.toasts.some((t) => t.includes('一つ食べた'))).toBe(false);
   });
 
-  test('家に籠もって夜を明かすと、傷が最大体力のおよそ 3 割塞がる（§39）', () => {
+  test('家に籠もって夜を明かすと、傷が最大体力のおよそ 3 割塞がる', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
     const s = g.settlement(r.sid)!;
@@ -239,7 +239,7 @@ describe('乗り移り（§26）', () => {
     expect([g.body.x, g.body.y]).toEqual([x, y]);
   });
 
-  test('獣の姿で夜を過ごしている間は、目を覚ませない（§28）', () => {
+  test('獣の姿で夜を過ごしている間は、目を覚ませない', () => {
     const g = commoner();
     g.body.inside = PROWLING;
     g.resting = 'dawn';
@@ -322,7 +322,7 @@ describe('乗り移り（§26）', () => {
     expect(g.npcs.some((n) => n.rid === r.id && !n.gone)).toBe(true);
   });
 
-  test('戦いの強さ：騎士の上乗せは見張りと同じ 1.15 倍。務めのない人は棒で弱い（§29）', () => {
+  test('戦いの強さ：騎士の上乗せは見張りと同じ 1.15 倍。務めのない人は棒で弱い', () => {
     const g = newGame();
     // 騎士・「戦う」25・剣：30 ×（剣 1.0）×（0.6 ＋ 25÷250）× 1.15。
     expect(Hero.attackMul(g)).toBeCloseTo(0.7 * 1.15, 5);

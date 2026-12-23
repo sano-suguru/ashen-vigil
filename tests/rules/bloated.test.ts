@@ -1,4 +1,4 @@
-// 膨れ屍（設計書 §28）：硬く遅い。手で倒すと破れて瘴気を撒き、中の住民が感染しうる。火で焼けば破れない。
+// 膨れ屍：硬く遅い。手で倒すと破れて瘴気を撒き、中の住民が感染しうる。火で焼けば破れない。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import * as UndeadSys from '../../src/game/undead';

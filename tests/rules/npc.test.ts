@@ -1,4 +1,4 @@
-// NPC の騎士と、プレイヤーだけの役目を NPC にも広げること（設計書 §26 I・J・§29）。
+// NPC の騎士と、プレイヤーだけの役目を NPC にも広げること。
 import { chapelOf } from '../../src/game/settlement';
 import { setChapelTier, WOOD_CHAPEL, STONE_CHAPEL } from '../../src/game/buildings';
 import { describe, expect, test } from 'vitest';
@@ -26,8 +26,8 @@ function village(g: Game) {
   return { s, n: knightOf(g, s)! };
 }
 
-describe('NPC の騎士も、名前と身の上を持つ住民（§26 I）', () => {
-  test('始まりからの騎士は、誓いを立てた住民として世界にいる。集落の人数に数える（§29）', () => {
+describe('NPC の騎士も、名前と身の上を持つ住民', () => {
+  test('始まりからの騎士は、誓いを立てた住民として世界にいる。集落の人数に数える', () => {
     const g = newGame();
     const { s, n } = village(g);
     const r = Npc.residentOf(g, n)!;
@@ -65,7 +65,7 @@ describe('NPC の騎士も、名前と身の上を持つ住民（§26 I）', () 
   });
 });
 
-describe('騎士の傷の癒え方（§39）', () => {
+describe('騎士の傷の癒え方', () => {
   test('騎士の傷も、腹が満ちていれば少しずつ癒える（司祭がいなくても）', () => {
     const g = newGame();
     noRaids(g);
@@ -124,12 +124,12 @@ describe('騎士の傷の癒え方（§39）', () => {
   });
 });
 
-describe('儀式で騎士になる住民（§26 I）', () => {
+describe('儀式で騎士になる住民', () => {
   test('騎士のいない集落では、戦う技の高い独り身の大人が、まれに自分から誓いを立てる', () => {
     const g = newGame();
     noRaids(g);
     const s = campOf(g);
-    setChapelTier(chapelOf(g, s)!, WOOD_CHAPEL); // 祈りの場では誓えない（§55）
+    setChapelTier(chapelOf(g, s)!, WOOD_CHAPEL); // 祈りの場では誓えない
     const [w] = addAdults(g, s, 6);
     for (const o of g.rOf(s)) o.skills = { ...o.skills, fight: 5 };
     w.skills = { ...w.skills, fight: 45 };
@@ -149,7 +149,7 @@ describe('儀式で騎士になる住民（§26 I）', () => {
     const g = newGame();
     noRaids(g);
     const s = campOf(g);
-    setChapelTier(chapelOf(g, s)!, WOOD_CHAPEL); // 祈りの場では誓えない（§55）
+    setChapelTier(chapelOf(g, s)!, WOOD_CHAPEL); // 祈りの場では誓えない
     const [w] = addAdults(g, s, 6);
     for (const o of g.rOf(s)) o.skills = { ...o.skills, fight: 5 };
     w.skills = { ...w.skills, fight: 45 };
@@ -177,7 +177,7 @@ describe('儀式で騎士になる住民（§26 I）', () => {
     expect(w.y).toBe(foot.y);
   });
 
-  test('聖堂に誓えるのは、大人 8 人ごとに一人まで。主人公が騎士でも、空きがあれば住民も誓う（§29）', () => {
+  test('聖堂に誓えるのは、大人 8 人ごとに一人まで。主人公が騎士でも、空きがあれば住民も誓う', () => {
     const g = newGame();
     noRaids(g);
     addAdults(g, g.home, 6);
@@ -197,7 +197,7 @@ describe('儀式で騎士になる住民（§26 I）', () => {
   });
 });
 
-describe('NPC の騎士が強くなる（§26 J）', () => {
+describe('NPC の騎士が強くなる', () => {
   test('鍛冶場のある集落は、鉄が余れば騎士の武具を打つ', () => {
     const g = newGame();
     const { s, n } = village(g);
@@ -269,7 +269,7 @@ describe('NPC の騎士が強くなる（§26 J）', () => {
   });
 });
 
-describe('騎士のいない集落の見張りも祭壇に挑む（§29）', () => {
+describe('騎士のいない集落の見張りも祭壇に挑む', () => {
   test('「戦う」60 以上の見張りがいれば、ほかの見張りを率いて挑み、勝てば祭壇を砕く', () => {
     const g = newGame();
     const s = campOf(g);
@@ -345,7 +345,7 @@ describe('騎士のいない集落の見張りも祭壇に挑む（§29）', () 
   });
 });
 
-describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () => {
+describe('鉄を運ぶのはプレイヤーだけではない', () => {
   /** 騎士のいる集落のうち、取りに行ける範囲（RAID_RANGE）に廃村があるもの（どの集落かは世界の並びで変わる）。 */
   const ironVillage = (g: Game) => {
     const nearestRuinD = (o: Settlement) => Math.min(...g.world.sites.filter((t) => t.kind === 'ruin').map((t) => Math.hypot(t.x - o.x, t.y - o.y)));
@@ -503,7 +503,7 @@ describe('掘る姿', () => {
   });
 });
 
-describe('騎士のいる集落は、鍛冶場を自分で建てて育てる（§26 J）', () => {
+describe('騎士のいる集落は、鍛冶場を自分で建てて育てる', () => {
   test('倉があって人が足りれば鍛冶場を建てる', () => {
     const g = newGame();
     const { s } = village(g);
@@ -578,7 +578,7 @@ describe('騎士のいる集落は、鍛冶場を自分で建てて育てる（�
   });
 });
 
-describe('騎士が、集落を出ていく人に付き添う（§26 I）', () => {
+describe('騎士が、集落を出ていく人に付き添う', () => {
   test('手の空いた騎士は、その日に出た行商人のそばを歩き、集落から離れた所まで来たら戻る', () => {
     const g = newGame();
     noRaids(g);
@@ -605,7 +605,7 @@ describe('騎士が、集落を出ていく人に付き添う（§26 I）', () =
 /** 主のいる場所（主は名のある場所にだけいる。特別な場所の主で見る）。 */
 const lordSite = (g: Game) => g.world.sites.find((o) => Miasma.sourceUp(g, o) && o.kind === 'special' && o.special !== 'bridge')!;
 
-describe('主人公が NPC の騎士の挑戦に加わる（§26 J）', () => {
+describe('主人公が NPC の騎士の挑戦に加わる', () => {
   test('主人公がそばにいれば、着いた所で本当に斬り合い、主が起きる', () => {
     const g = newGame();
     noRaids(g);
@@ -628,7 +628,7 @@ describe('主人公が NPC の騎士の挑戦に加わる（§26 J）', () => {
     expect(Ex.lordOf(g, st.id)).toBeDefined();
   });
 
-  test('主のいない場所では、番人がいなくなると、騎士が穢れの元の前に木を積んで火に送る（§51）', () => {
+  test('主のいない場所では、番人がいなくなると、騎士が穢れの元の前に木を積んで火に送る', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);
@@ -712,7 +712,7 @@ describe('主人公が NPC の騎士の挑戦に加わる（§26 J）', () => {
     expect(g.body.channel?.kind).toBe('pyre');
   });
 
-  test('斬り合いで主を討った騎士は、その骸のそばへ行き、木を積んで火に送る（§51）', () => {
+  test('斬り合いで主を討った騎士は、その骸のそばへ行き、木を積んで火に送る', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);
@@ -809,7 +809,7 @@ describe('主人公が NPC の騎士の挑戦に加わる（§26 J）', () => {
   });
 });
 
-describe('NPC の騎士は、近づけない敵を諦める（§31）', () => {
+describe('NPC の騎士は、近づけない敵を諦める', () => {
   /** 夜の柵の村。 */
   function night(g: Game) {
     const { s, n } = village(g);
@@ -891,7 +891,7 @@ describe('止まった騎士の姿（描く姿を引きずらない）', () => {
   });
 });
 
-describe('出立する騎士を見送る人（§41）', () => {
+describe('出立する騎士を見送る人', () => {
   test('主人公・騎士・倒れ伏した人は見送らない', () => {
     const g = newGame();
     const { s, n } = village(g);

@@ -1,4 +1,4 @@
-// 主人公が住民の仕事をする（設計書 §26 E）。手を動かす作業で、技が育つ。
+// 主人公が住民の仕事をする。手を動かす作業で、技が育つ。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import * as Hero from '../../src/game/hero';
@@ -36,7 +36,7 @@ function finish(g: Game): void {
   workOff(g);
 }
 
-describe('主人公の仕事（§26 E）', () => {
+describe('主人公の仕事', () => {
   test('畑の世話で実りが進み、刈り入れると集落の蓄えが増え、「耕す」が育つ', () => {
     const g = adult();
     const r = Hero.heroOf(g)!;
@@ -459,7 +459,7 @@ describe('主人公の仕事（§26 E）', () => {
   });
 });
 
-describe('狩りの矢の当たり外れ（§15・§36）', () => {
+describe('狩りの矢の当たり外れ', () => {
   test('遠いほど・闇と悪い天気・小さな兎ほど外れ、狩りの腕が育つほど当たる。晴れた昼に並の腕なら約 6 割当たる', () => {
     const g = adult('hunter');
     const r = Hero.heroOf(g)!;

@@ -45,7 +45,7 @@ import * as Report from './report/report';
 import { PerfRecorder, type FrameCtx } from './perf/record';
 import * as Wx from './game/weather';
 
-/** 風の音の強さの倍率：天気の移る途中は、前の天気との間（§49）。 */
+/** 風の音の強さの倍率：天気の移る途中は、前の天気との間。 */
 function windMul(g: Game): number {
   const w = Wx.weights(g);
   let m = 0;
@@ -81,7 +81,7 @@ let started = false;
 let saveT = 0;
 
 /**
- * 振り返りの後、時を流す（§33 の 7・20）。流す前の状態を保存しておき、途中で閉じられたら、
+ * 振り返りの後、時を流す。流す前の状態を保存しておき、途中で閉じられたら、
  * 次に開いた時に流した後まで一気に進めて、続ける人を選ぶ所から始める。
  */
 function startInterlude(): void {
@@ -94,7 +94,7 @@ function startInterlude(): void {
 }
 
 /**
- * 早送りの景色（§33 の 32）。速さは一日 1 秒ほど。大きな出来事（家族の死・子の誕生・集落の陥落）の行では
+ * 早送りの景色。速さは一日 1 秒ほど。大きな出来事（家族の死・子の誕生・集落の陥落）の行では
  * しばらくゆっくりにし、Space を押している間は速く、飛ばすと残りを急いで流す（流れた結果は変わらない）。
  */
 const LAPSE = { daysPerSec: 1, fast: 5, slow: 0.2, slowFor: 3.5, budget: 14, skipBudget: 200 };
@@ -119,20 +119,20 @@ function beginLapse(years: number): void {
   Flow.startBetween(game, years);
   // 亡くなった人の集落を映す（落ちていても、その場所を映したまま）。
   const v = lapseView(game.flowing!.snap.sid);
-  renderer.cam.lift = 0; // 高い所で引いていた分は持ち越さない（§45）
+  renderer.cam.lift = 0; // 高い所で引いていた分は持ち越さない
   renderer.cam.close = 0; // 死んだ瞬間の寄せも持ち越さない（引きの絵がウィンドウに収まるように。fit は毎フレーム呼ばれる）
   lapse = { credit: 0, slowT: 0, skip: false, last: performance.now(), ...v, frame0: renderer.cam.frame };
   ui.timelapse();
 }
 
 /**
- * これまでの早送り（§33 の 31・C3b）。世界の時は進めず、今の集落の景色に季節だけを巡らせ、年ごとに思い出の行を重ねる。
+ * これまでの早送り。世界の時は進めず、今の集落の景色に季節だけを巡らせ、年ごとに思い出の行を重ねる。
  * 一年はおよそ 2 秒、思い出の行が出た年はしばらく止まる。5 歳の所で止めて問いを出す。Space で速く、Enter で飛ばす。
  */
 let memory: { m: Memory.MemoryLapse; onStart: () => void; last: number; x: number; y: number; r: number; frame0: number; plan: Map<number, number>; pastDay?: number; pastList?: Building[] } | null = null;
 
 
-/** 写真モード（§57）。見せ方の状態なので Game に置かず、セーブデータにも入れない（ui/photo.ts）。 */
+/** 写真モード。見せ方の状態なので Game に置かず、セーブデータにも入れない（ui/photo.ts）。 */
 const photo = new PhotoMode();
 function photoCtx(): PhotoContext {
   return { started, uiIdle: ui.mode === 'none', busy: !!lapse || !!memory || !!game.flowing || !!game.lifeOver || Loading.isOpen() };
@@ -147,7 +147,7 @@ function beginMemory(onStart: () => void): void {
   const hero = Hero.heroOf(game);
   const m = hero ? Memory.start(game, hero) : null;
   if (!hero || !m) { ui.memoryEnd(onStart); return; }
-  renderer.cam.lift = 0; // 高い所で引いていた分は持ち越さない（§45）
+  renderer.cam.lift = 0; // 高い所で引いていた分は持ち越さない
   renderer.cam.close = 0; // 死んだ瞬間の寄せも持ち越さない（引きの絵がウィンドウに収まるように。fit は毎フレーム呼ばれる）
   memory = { m, onStart, last: performance.now(), ...lapseView(hero.sid), frame0: renderer.cam.frame, plan: Past.pastPlan(game) };
   ui.memoryLapse();
@@ -203,7 +203,7 @@ function pickSuccessor(c: Review.Successor): void {
   const text = Review.continueAs(game, dead, o);
   ui.tracked = null;
   game.lifeOverT = 0;
-  // 続ける人のこれまでを、年代記から見せてから始める（§33 の 31）。知らせは、早送りが終わって遊び始める時に出す。
+  // 続ける人のこれまでを、年代記から見せてから始める。知らせは、早送りが終わって遊び始める時に出す。
   ui.memoryScreen(game, () => { if (text) ui.toast(text); lifeBanner(game); game.persist(); });
 }
 let time = 0;
@@ -219,7 +219,7 @@ ui.onVolume = (v) => {
   audio.setVolume(v);
   try { localStorage.setItem('lychgate-volume', String(v)); } catch { /* なし */ }
 };
-// 音楽の音量は環境音・効果音と分ける（設計書 §35）。
+// 音楽の音量は環境音・効果音と分ける。
 try {
   const mv = localStorage.getItem('lychgate-music');
   if (mv != null && Number.isFinite(Number(mv))) ui.musicVolume = clamp(Number(mv), 0, 1);
@@ -232,7 +232,7 @@ ui.onMusicVolume = (v) => {
 input.onGesture = () => audio.unlock();
 
 // 画面エフェクト（光・にじみ・箱庭のぼかし・霧）と fps の表示。URL に ?fps を付けても fps が出る。
-// 選んだことがなければ、WebGL を CPU で描く環境（GPU がない）では「低」から始める（設計書 §10）。
+// 選んだことがなければ、WebGL を CPU で描く環境（GPU がない）では「低」から始める。
 // ツール（Playwright のスクリーンショット・計測）が動かす時は除く（「高」の見た目でスクリーンショットを撮る・比べるため）。
 if (renderer.post.software && !navigator.webdriver) ui.fxLevel = 'low';
 try {
@@ -257,7 +257,7 @@ ui.onFps = (on) => {
   renderer.showFps = on;
   try { localStorage.setItem('lychgate-fps', on ? '1' : '0'); } catch { /* なし */ }
 };
-// 開発者に送る記録（§43）。送るのはステージングのビルドだけ（report/report.ts）。いまは負荷の記録（perf/record.ts）だけ。
+// 開発者に送る記録。送るのはステージングのビルドだけ（report/report.ts）。いまは負荷の記録（perf/record.ts）だけ。
 let perf: PerfRecorder | null = null;
 function setReport(on: boolean): void {
   if (on && Report.available && !perf) {
@@ -293,17 +293,17 @@ function newSeed(): number {
   return (Math.random() * 2 ** 31) | 0;
 }
 
-/** 新しい世界を作り、生まれの候補を待つ。初めて遊ぶプレイヤーの候補は、よくある生まれだけ（設計書 §26 A）。 */
+/** 新しい世界を作り、生まれの候補を待つ。初めて遊ぶプレイヤーの候補は、よくある生まれだけ。 */
 function newGame(seed: number, world?: World): Game {
   let first = true;
   try { first = localStorage.getItem(LIVED_KEY) !== '1'; } catch { /* なし */ }
-  // 候補を選ぶまでは保存しないので、世界のシードだけを残す。リロードしても同じ世界・同じ候補が出る（引き直しはない。§26 A）。
+  // 候補を選ぶまでは保存しないので、世界のシードだけを残す。リロードしても同じ世界・同じ候補が出る（引き直しはない）。
   try { localStorage.setItem(PENDING_KEY, String(seed)); } catch { /* なし */ }
   return new Game(seed, undefined, { birth: 'choose', first }, world);
 }
 
 /**
- * 世界の一日目に、生まれの候補を選んでから生まれの場面へ（§26 A・B）。初めて遊んだフラグと、選びかけの世界のシードは、
+ * 世界の一日目に、生まれの候補を選んでから生まれの場面へ。初めて遊んだフラグと、選びかけの世界のシードは、
  * 遊び始めて世界を初めて残した時に片付ける（それまでにリロードしたら、同じ世界の同じ候補から、まだ初めてのまま選び直す）。
  */
 function chooseFirstLife(onStart: () => void): void {
@@ -343,7 +343,7 @@ function lifeBanner(g: Game): void {
 const PROGRESS: Record<WorldStage | 'people' | 'light' | 'lamp', number> = {
   land: 0.04, rivers: 0.1, biomes: 0.12, settle: 0.22, history: 0.28, roads: 0.34, things: 0.46, dead: 0.56, people: 0.6, light: 0.68, lamp: 0.94,
 };
-/** 地図のレイヤーと一緒に出す語り（世界を作る段の順。§17 の「原因から結果」）。 */
+/** 地図のレイヤーと一緒に出す語り（世界を作る段の順＝原因から結果）。 */
 const NARRATION: Record<MapLayer, string> = {
   land: '大地が盛り上がり、谷が刻まれる……',
   rivers: '川が、低い所をたどって流れる……',
@@ -451,7 +451,7 @@ async function boot(): Promise<void> {
     started = true;
     game.banner = { text: `${game.clock.day}日目`, sub: '鐘の音が、ふたたび一日を告げる。', t: 0 };
   } else {
-    // バージョンの違うセーブデータは捨てた（§29：開発中は古いセーブデータとの互換性を持たない）。
+    // バージョンの違うセーブデータは捨てた（開発中は古いセーブデータとの互換性を持たない）。
     // 知らせは起動の画面が閉じてから出す（オーバーレイの下で時間が過ぎないように）。
     if (loaded.discarded) void Loading.closed.then(() => ui.toast('ゲームの更新で前のセーブデータが使えなくなったので、新しい世界から始める。'));
     ui.worldIntro = worldIntro(game);
@@ -480,7 +480,7 @@ if (import.meta.env.DEV) {
     get memory() { return memory; },
     /** これまでにスプライトスタッキングの画像を焼いた数（カメラを回した時の焼き直しを数える）。 */
     get bakeCount() { return bakeCount; },
-    /** 写真モード（§57。スクリーンショットのツールが使う）。入れない時（対話が開いている・早送りの間）は false のまま。 */
+    /** 写真モード（スクリーンショットのツールが使う）。入れない時（対話が開いている・早送りの間）は false のまま。 */
     get photo() { return photo.on; },
     set photo(on: boolean) { if (on) photo.enter(photoCtx()); else photo.on = false; syncPhoto(); },
     /** 1 フレームの描画の内訳を、コピーできるテキストで（?prof を付けて開いた時。render/prof.ts）。 */
@@ -535,7 +535,7 @@ input.onKey = (code) => {
     if (code === 'Enter') { ui.onLapseSkip?.(); return true; }
     return code !== 'Space';
   }
-  // 写真モード（§57）：P で入る・戻る。入っている間の Esc は戻るだけ。
+  // 写真モード：P で入る・戻る。入っている間の Esc は戻るだけ。
   if (photo.key(code, photoCtx())) { syncPhoto(); return true; }
   // 開始画面・陥落画面は、始まる前でも操作できる。
   const menuLike = ui.mode !== 'none';
@@ -625,12 +625,12 @@ function bodyInput(): BodyInput {
 
 let target: Target | null = null;
 
-/** 音楽に渡す状態（§35）。時刻の音楽は遊んでいる間だけ（時が流れる間・一生の終わり・眠っている間は黙る）。 */
+/** 音楽に渡す状態。時刻の音楽は遊んでいる間だけ（時が流れる間・一生の終わり・眠っている間は黙る）。 */
 function musicState(): MusicState {
   return {
     started,
     time: !game.flowing && !game.lifeOver && !game.resting && !memory,
-    // これまでの早送り（§33 の 31）も、人生の間の早送りと同じ音楽（持続音と主題の欠片）。いまの時刻の音楽は鳴らさない。
+    // これまでの早送りも、人生の間の早送りと同じ音楽（持続音と主題の欠片）。いまの時刻の音楽は鳴らさない。
     // 新しい世界の最初の一生（題字の間）では、題字の一曲のまま。
     between: !!game.flowing?.between || (!!memory && started),
     paused: document.hidden,
@@ -711,7 +711,7 @@ function drawPlay(dt: number, paused: boolean): void {
   } else {
     // 見張り台・石壁の上（登り降りの途中も）では、描いている所（高い所）と、その下の射る地面との間を画面の真ん中に。
     const hp = Watch.heroPose(game);
-    // 登っている間は、射手の目で見渡せるよう自動で引く（§45）。
+    // 登っている間は、射手の目で見渡せるよう自動で引く。
     renderer.cam.liftTo(!!hp && !k.dead, dt, window.innerHeight);
     if (hp && !k.dead) {
       const up = renderer.cam.screenDirToWorld(0, -hp.z * 0.5 / SQ);
@@ -739,7 +739,7 @@ function frame(dt: number): void {
   if (memory || !started || lapse || game.resting) tween.clear();
   if (memory) {
     memoryFrame(dt);
-    // 新しい世界の始まり（題字の間）なら、環境音は消したまま（§35）。
+    // 新しい世界の始まり（題字の間）なら、環境音は消したまま。
     audio.update({ night: 0, weather: 'clear', threat: 0, indoors: false, paused: !started }, dt);
     audio.updateMusic(musicState());
     // 早送りの間のキーやクリックを、遊び始めた時に持ち越さない（Space の回避・クリックの攻撃）。
@@ -751,7 +751,7 @@ function frame(dt: number): void {
     renderer.render(game, dt, { prompt: null, tracked: null, time });
     // ui.update は遊び始めてから呼ぶので、生まれの場面の本文は、ここで打ち進める（呼ばないと空の羊皮紙のまま止まる）。
     ui.typingTick(dt);
-    // 題字の間はタイトルの一曲だけ（§35）。前の世界の環境音（風・夜のうねり・虫）は消す。
+    // 題字の間はタイトルの一曲だけ。前の世界の環境音（風・夜のうねり・虫）は消す。
     audio.update({ night: 0, weather: 'clear', threat: 0, indoors: false, paused: true }, dt);
     audio.updateMusic(musicState());
     return;
@@ -764,14 +764,14 @@ function frame(dt: number): void {
   if (!paused) {
     if (input.wasPressed('KeyQ')) { renderer.cam.rotate(1); perfSeen.rotate = performance.now(); }
     if (input.wasPressed('KeyE')) { renderer.cam.rotate(-1); perfSeen.rotate = performance.now(); }
-    if (input.wheel && renderer.cam.lift === 0) renderer.cam.zoomBy(input.wheel, window.innerHeight); // 高い所で引いている間はホイールでズームしない（§45）
+    if (input.wheel && renderer.cam.lift === 0) renderer.cam.zoomBy(input.wheel, window.innerHeight); // 高い所で引いている間はホイールでズームしない
 
     if (game.resting) {
       const until = game.resting;
       advanceRest(game);
       if (!game.resting) {
         game.sfx.length = 0;
-        // 獣の姿で夜を過ごした主人公は、野で目を覚ます（設計書 §28。werewolf.ts が知らせる）。
+        // 獣の姿で夜を過ごした主人公は、野で目を覚ます（werewolf.ts が知らせる）。
         if (until !== 'dusk' && !Werewolf.takeWoke(game)) Hero.unshelter(game);
       }
     } else {
@@ -799,11 +799,11 @@ function frame(dt: number): void {
   }
   const night = darkness(game.cal, game.clock);
   game.sfx.length = 0;
-  // 近づいてくる亡者の足音（§37）。止まっている間・休む間・主人公の死と時が流れる間は鳴らさない。
+  // 近づいてくる亡者の足音。止まっている間・休む間・主人公の死と時が流れる間は鳴らさない。
   audio.updateSteps(paused || game.resting || game.lifeOver || game.flowing ? [] : approachers(game.undead, k.x, k.y, panOf), dt);
   audio.update({
     night,
-    weather: Wx.main(game), // 音色・滴る音・こもりは、見た目で勝っている天気で（§49）
+    weather: Wx.main(game), // 音色・滴る音・こもりは、見た目で勝っている天気で
     rainAmt: Wx.amount(game, 'storm') + 0.6 * Wx.amount(game, 'rain'),
     windMul: windMul(game),
     biome: game.world.biomeAt(k.x, k.y),
@@ -812,22 +812,22 @@ function frame(dt: number): void {
     dayT: game.clock.t,
     dayLen: dayLen(game.cal, game.clock.day),
     threat: threatNear(game, k.x, k.y),
-    // 夜のうめき声は、闇の中にいる本物の亡者から（§37）。昼は数えない。
+    // 夜のうめき声は、闇の中にいる本物の亡者から。昼は数えない。
     groans: night > 0.45 ? groanSources(game.undead, k.x, k.y, lightRadius(k), panOf) : [],
-    // 近くの水の音（§48）。速さは白波の描画と同じ値で、見た目の早瀬と音の大きい所をそろえる。
+    // 近くの水の音。速さは白波の描画と同じ値で、見た目の早瀬と音の大きい所をそろえる。
     water: waterSound(game.world, k.x, k.y, panOf, waterSpeedOf(game.world)),
     indoors: !!game.resting || (ui.mode === 'menu' && !ui.panel.startsWith('settings')) || ui.mode === 'notebook',
     paused: document.hidden,
-    // 主人公の死と、時が流れる間は重いうねりを鳴らさない（§35。悲しみの場面に恐怖の音は混ぜない）。
+    // 主人公の死と、時が流れる間は重いうねりを鳴らさない（悲しみの場面に恐怖の音は混ぜない）。
     calm: !!game.lifeOver || !!game.flowing,
   }, dt);
-  // 音楽（§35）：時刻の音楽は遊んでいる間だけ（時が流れる間・一生の終わり・眠っている間は黙る）。
+  // 音楽：時刻の音楽は遊んでいる間だけ（時が流れる間・一生の終わり・眠っている間は黙る）。
   // 人生の出来事（弔い・死・継ぐ人）は game.music から拾う。人生と人生の間の早送りには持続音と主題の欠片。
   for (const c of game.music) audio.musicCue(c);
   game.music.length = 0;
   audio.updateMusic(musicState());
 
-  // 生まれの問いと、感染した家族を匿うか（§26 K）。
+  // 生まれの問いと、感染した家族を匿うか。
   if (started && ui.mode === 'none' && !game.flowing && !game.lifeOver && !game.resting) {
     const q = Milestones.pendingQuestion(game);
     if (q) ui.birthQuestion(game, q, () => { input.clear(); game.persist(); });
@@ -838,7 +838,7 @@ function frame(dt: number): void {
     }
   }
 
-  // 人生と人生の間に時が流れている（§33 の 20・32）：景色を見せながら、一日 1 秒ほどで進める。
+  // 人生と人生の間に時が流れている：景色を見せながら、一日 1 秒ほどで進める。
   if (game.flowing?.between && lapse) {
     const f = game.flowing;
     // 1 フレームの長さは 0.05 秒で切られている（loop）ので、遅いマシンでも一日 1 秒になるよう、本当に過ぎた時間で測る。
@@ -869,7 +869,7 @@ function frame(dt: number): void {
     }
   }
 
-  // 一生の終わり（§26 C）：振り返り、誰として続けるかを選ぶ。
+  // 一生の終わり：振り返り、誰として続けるかを選ぶ。
   if (game.lifeOver) {
     if (game.lifeOverT === 0 && !game.flowing) game.persist();
     game.lifeOverT += dt;

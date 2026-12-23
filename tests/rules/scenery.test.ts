@@ -1,4 +1,4 @@
-// 文の代わりに見せる物（設計書 §41）：倒した屍者の跡・揺れる鐘・刈り入れ・荒らされた畑。
+// 文の代わりに見せる物：倒した屍者の跡・揺れる鐘・刈り入れ・荒らされた畑。
 import { describe, expect, test } from 'vitest';
 import * as Undead from '../../src/game/undead';
 import * as Places from '../../src/game/settlement';
@@ -7,7 +7,7 @@ import * as Residents from '../../src/game/residents';
 import * as Ex from '../../src/game/expedition';
 import { newGame, noRaids, run, toDay, jumpToDusk, jumpToDawn } from '../helpers/game';
 
-describe('倒した屍者の跡（§41）', () => {
+describe('倒した屍者の跡', () => {
   test('手で倒した屍者は骨を残し、次の日のうちに片付いて消える', () => {
     const g = newGame();
     noRaids(g);
@@ -101,7 +101,7 @@ describe('倒した屍者の跡（§41）', () => {
   });
 });
 
-describe('揺れる鐘（§41）', () => {
+describe('揺れる鐘', () => {
   test('自分の集落の聖堂の鐘が鳴ると、鐘が左右へ揺れ、打ち終えたら収まって外れる', () => {
     const g = newGame();
     const s = g.home;
@@ -263,7 +263,7 @@ describe('揺れる鐘（§41）', () => {
   });
 });
 
-describe('刈り入れ・荒らされた畑（§41）', () => {
+describe('刈り入れ・荒らされた畑', () => {
   test('刈り入れた瞬間に、刈った穂が舞う', () => {
     const g = newGame();
     const n = g.fx.length;

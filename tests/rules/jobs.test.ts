@@ -1,4 +1,4 @@
-// 第6段階で足した職業（設計書 §26 G）：墓守・薬師・行商人・鐘つき・祓い手。
+// 第6段階で足した職業：墓守・薬師・行商人・鐘つき・祓い手。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import type { Settlement } from '../../src/game/types';
@@ -517,7 +517,7 @@ describe('務めの割り当て', () => {
   });
 });
 
-/** 祈りの場の村には穢れが入る（§55）。畑の実りを確かめるため、木の礼拝堂にして穢れを退ける。 */
+/** 祈りの場の村には穢れが入る。畑の実りを確かめるため、木の礼拝堂にして穢れを退ける。 */
 function holdBlight(g: Game, s: Settlement): void {
   setChapelTier(chapelOf(g, s)!, WOOD_CHAPEL);
   Funeral.updateBlight(g);
@@ -535,7 +535,7 @@ describe('畑の数', () => {
     for (let n = 0; n < 200; n++) {
       const b = Village.chooseConstruction(g, s);
       if (!b) break;
-      if (b.upgrade) { Residents.tierUp(g, b); continue; } // 聖堂の建て替え（§55）は済んだことにする
+      if (b.upgrade) { Residents.tierUp(g, b); continue; } // 聖堂の建て替えは済んだことにする
       b.progress = 1; b.hp = b.maxHp;
     }
     return { farms: g.bOf(s).filter((b) => b.type === 'farm').length, alive: g.rOf(s).length };

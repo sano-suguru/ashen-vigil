@@ -1,4 +1,4 @@
-// 集落と建物は平らな所を少し好む（設計書 §17「平らな所を少し好む」）。
+// 集落と建物は平らな所を少し好む。
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { findSpot } from '../../src/game/village';
 import { rampLift, CLIFF_RISE, CLIFF_RAMP } from '../../src/world/cliffs';
@@ -6,7 +6,7 @@ import { RING_RADII } from '../../src/game/constants';
 import { lotOf } from '../../src/game/buildings';
 import { newGame } from '../helpers/game';
 
-describe('平らな所を少し好む（§17）', () => {
+describe('平らな所を少し好む', () => {
   const g = newGame();
   const w = g.world, s = g.home;
   afterEach(() => { vi.restoreAllMocks(); });

@@ -579,7 +579,7 @@ describe('騎士が木を伐る・石を割る姿', () => {
   });
 });
 
-describe('槍の突き（§38）', () => {
+describe('槍の突き', () => {
   const near = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const tip = (h: number[], d: number[], len: number) => { const l = Math.hypot(d[0], d[1], d[2]); return h.map((v, i) => v + (d[i] / l) * len); };
   const watch = { sex: 'm', age: 'adult', job: 'watchman', hair: 0, skin: 0, cloth: 0 } as const;

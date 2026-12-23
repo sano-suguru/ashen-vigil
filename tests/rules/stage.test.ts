@@ -1,4 +1,4 @@
-// 集落の段階と名前と記録（設計書 §32 の 2）：性格ごとの段階の名前、段階は表示にせず文で伝える、
+// 集落の段階と名前と記録：性格ごとの段階の名前、段階は表示にせず文で伝える、
 // 開いた人の名・近くの滅んだ町の名、頂を決める記録。
 import { describe, expect, test } from 'vitest';
 import type { Rng } from '../../src/core/rng';
@@ -42,7 +42,7 @@ function closeRing(g: Game, s: Settlement): void {
   Residents.completed(g, last!, null);
 }
 
-describe('段階の名前（§32）', () => {
+describe('段階の名前', () => {
   test('性格ごとに三つの段階と頂の候補があり、性格の名前と紛れない', () => {
     for (const k of KINDS) {
       expect(STAGE_NAMES[k].length).toBe(3);
@@ -112,7 +112,7 @@ function foundingSpot(g: Game, from: Settlement): { x: number; y: number } {
   throw new Error('開ける土地がない');
 }
 
-describe('集落の名前の決まり（§32）', () => {
+describe('集落の名前の決まり', () => {
   test('開拓の道中で仲間が倒れると、着いた地にその名を付け、理由を知らせる', () => {
     const g = newGame();
     const [a, b] = addAdults(g, g.home, 2);
@@ -154,7 +154,7 @@ describe('集落の名前の決まり（§32）', () => {
   });
 });
 
-describe('頂を決める記録（§32）', () => {
+describe('頂を決める記録', () => {
   function village(): Game {
     const g = newGame();
     addAdults(g, g.home, 6);
@@ -219,7 +219,7 @@ describe('頂を決める記録（§32）', () => {
   });
 });
 
-describe('中心の建物に積もる物（§32）', () => {
+describe('中心の建物に積もる物', () => {
   test('夜に自分の集落のそばで倒れた騎士は、聖堂の前に剣が立ち、刻まれた言葉が読める', async () => {
     const Keepsakes = await import('../../src/game/keepsakes');
     const g = newGame();

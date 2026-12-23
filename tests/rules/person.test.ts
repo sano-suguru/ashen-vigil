@@ -104,7 +104,7 @@ describe('高い所の主人公の姿', () => {
   });
 });
 
-describe('倒れ伏した姿（§45）', () => {
+describe('倒れ伏した姿', () => {
   test('騎士でない主人公は、倒れ伏しても鍛冶場の鎧と包帯をそのまま着ている', () => {
     const mark = { bandage: true };
     const b: Body = { kind: 'armed', look, off: 'shield', weapon: 'sword', armor: 2, sick: false, mark };
@@ -142,7 +142,7 @@ describe('屍騎士の姿', () => {
   });
 });
 
-describe('職業の体つき（§54）', () => {
+describe('職業の体つき', () => {
   // 同じ身なり（綿入れと鍋兜）で体つきだけが違う組：見張りは大柄、騎士の務めの住民は既定の体。務めのない人も既定の体。
   const as = (job: 'watchman' | 'knight' | 'blacksmith' | 'none', sex: 'm' | 'f') => ({ sex, age: 'adult', job, hair: 1, skin: 1, cloth: 0 }) as const;
   /** 胴（Part.Body）の、その高さでの左右の幅（ボクセル）。 */

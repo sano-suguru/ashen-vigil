@@ -1,4 +1,4 @@
-// 人の歩き方（設計書 §31）：行き先は、いつも人が立てる場所で渡す（建物の中を指せば、そばの立てる所へずらす）・
+// 人の歩き方：行き先は、いつも人が立てる場所で渡す（建物の中を指せば、そばの立てる所へずらす）・
 // 長く近づけなければ諦める・建物の角や柵をすり抜けない・戸口の前の立つ所から中に入る・うろつく行き先は立てる所から選ぶ。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
@@ -86,7 +86,7 @@ function walkFor(g: Game, r: Resident, x: number, y: number, sec: number, near =
   return { end: 'walking' as const, t, passedWall };
 }
 
-describe('人の歩き方（§31）', () => {
+describe('人の歩き方', () => {
   test('同じ仕事で目標が少し動いた後も、地面が変われば今の位置へ経路を求め直す', () => {
     const g = newGame();
     const { gx, gy } = openCell(g);
@@ -604,7 +604,7 @@ describe('人の歩き方（§31）', () => {
   });
 });
 
-describe('木と岩をすり抜けない（§31「見た目とマス」）', () => {
+describe('木と岩をすり抜けない', () => {
   /** 木を一本立てて、歩けるマスを作り直す。物の番号を返す。 */
   function addTree(g: Game, x: number, y: number): number {
     g.world.props.push({ kind: 'tree', variant: 0, x, y, r: 4, amount: 3 });

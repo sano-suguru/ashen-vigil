@@ -1,10 +1,10 @@
 import * as Eq from './equipment';
-// 第2段階：遠征・鉄・鍛冶場・浄化。設計書 §5・§6・§7。第3段階で、運ぶ・届ける・儀式を足した（§14）。
-//   - 主人公は廃村の瓦礫を漁って鉄を運び（装備以外の荷の重さは §61）、自分の集落の柵の内側に入ると蓄えに納める。
+// 第2段階：遠征・鉄・鍛冶場・浄化。第3段階で、運ぶ・届ける・儀式を足した。
+//   - 主人公は廃村の瓦礫を漁って鉄を運び、自分の集落の柵の内側に入ると蓄えに納める。
 //   - ほかの集落には、聖堂か倉庫で手渡しで納める。
 //   - 倒れると運んでいた物をその場に落とす。拾いに戻れる。
 //   - 浄化していない場所には、昼も番人（アンデッド数体）がいる。祭壇（穢れの元）に近づくと主が現れる。
-//   - 主を討つと場所は鎮まりかけになり、骸が残る。骸を火に送って穢れが引けば浄化。その場所からは湧かず、住民が資材を回収し畑を作れる（§51）。
+//   - 主を討つと場所は鎮まりかけになり、骸が残る。骸を火に送って穢れが引けば浄化。その場所からは湧かず、住民が資材を回収し畑を作れる。
 //   - 鍛冶場は三段。主人公が鉄を払って頼むと、鍛冶屋が半日かけて打つ。
 import type { Game } from './game';
 import type { Building, Gear, GearSlot, Site, Stock, Undead, Settlement, Body, Drop } from './types';
@@ -47,7 +47,7 @@ let sourceUp_: typeof Miasma.sourceUp | undefined;
 /** 布袋に鉄だけを詰めた時の基本量。 */
 export const CARRY_MAX = 10;
 
-/** 主人公が運べる重さ（§61）。 */
+/** 主人公が運べる重さ。 */
 export function carryMax(g: Game): number {
   const r = heroOfGame(g);
   const v = skill(r, 'carry');
@@ -101,7 +101,7 @@ export const GEAR: Record<GearSlot, GearDef[]> = {
 
 export const SLOT_NAMES: Record<GearSlot, string> = { sword: '剣', armor: '鎧', shield: '盾' };
 
-/** いま使っている武具（特別な場所の武具を持ち替えていればそれ）。設計書 §17。 */
+/** いま使っている武具（特別な場所の武具を持ち替えていればそれ）。 */
 export function gearDef(k: Body, slot: GearSlot): GearDef & Partial<RelicDef> {
   const r = k.equip?.[slot];
   if (r) return { ...RELICS[r], tier: 0, iron: 0 };
@@ -164,7 +164,7 @@ export function smithy(g: Game, s: Settlement): Building | undefined {
 }
 
 /**
- * 集落の騎士の次の武具に、鍛冶場の上の段が要るか：今の段で打てる物がなく、上の段なら打てる物がある（設計書 §26 J）。
+ * 集落の騎士の次の武具に、鍛冶場の上の段が要るか：今の段で打てる物がなく、上の段なら打てる物がある。
  * 騎士が増築の鉄を取りに行くか（npc の ironWanted）で使う。
  */
 export function knightsNeedTier(g: Game, s: Settlement): boolean {
@@ -297,7 +297,7 @@ export function forgeWork(g: Game, s: Settlement, dt: number): boolean {
   const def = GEAR[f.slot][f.level];
   s.forge = null;
   tally(s, 'forged');
-  // NPC の騎士のための武具（§26 J）。
+  // NPC の騎士のための武具。
   if (f.npc != null) {
     const n = g.npc(f.npc);
     if (n) { n.gear[f.slot] = Math.max(n.gear[f.slot], f.level); g.report(s, `${s.name}の鍛冶屋が、騎士${n.name}の${def.name}を打ち上げた。`, 'good', true); }
@@ -466,7 +466,7 @@ function depositIfHome(g: Game): void {
   g.addFx({ kind: 'text', x: k.x, y: k.y, z: 34, life: 1.4, text: parts.join(' ') });
 }
 
-/** 運んでいる物のうち、この集落から礼にもらった量（手に残っている分まで）。くれた集落には納め直せない（§26）。 */
+/** 運んでいる物のうち、この集落から礼にもらった量（手に残っている分まで）。くれた集落には納め直せない。 */
 export function giftedFrom(g: Game, sid: number, res: keyof Stock): number {
   const k = g.body;
   const n = (k.gifts ?? []).reduce((a, e) => a + (e.sid === sid && e.res === res ? e.n : 0), 0);
@@ -522,7 +522,7 @@ export function deliver(g: Game, s: Settlement): string {
   if (!parts.length) return Object.values(c).some(Boolean) ? `${s.name}から礼にもらった物は、納め直せない。` : '納める物を持っていない。';
   const hr = heroOfGame(g);
   if (hr && s.id !== hr.sid) { practice(g, hr, 'carry', 60); heroMark(g, 'deliver'); }
-  // 行商人なら、礼の物を受け取る（§26 G）。
+  // 行商人なら、礼の物を受け取る。
   if (hr && hr.job === 'peddler' && s.id !== hr.sid) {
     const gift = Jobs.gift(g, s, 'food', Math.max(4, total));
     if (gift) {
@@ -580,10 +580,10 @@ function finishSalvage(g: Game, i: number): void {
   g.addFx({ kind: 'text', x: p.x, y: p.y, z: 20, life: 1.4, text: `鉄 +${take}` });
   g.toasts.push(`${p.kind === 'scrap' ? '錆びた残骸から' : p.kind === 'arms' ? '武具の残骸から' : '瓦礫から'}鉄を掘り出した。（運んでいる物 ${carryText(g)}）`);
   const site = g.world.sites[p.siteId];
-  if (site && g.world.piles.every((q, j) => q.siteId !== p.siteId || g.piles[j] <= 0)) g.addChronicle(`${site.name}の鉄は掘り尽くした。`, 'info'); // 山が消えるので、できごとには出さない（§41）
+  if (site && g.world.piles.every((q, j) => q.siteId !== p.siteId || g.piles[j] <= 0)) g.addChronicle(`${site.name}の鉄は掘り尽くした。`, 'info'); // 山が消えるので、できごとには出さない
 }
 
-// ---- 落ちた町の跡（設計書 §55） ----
+// ---- 落ちた町の跡 ----
 
 /** 跡を一度片付けるのにかかる秒。 */
 export const CLEAR_TIME = 3.2;
@@ -613,7 +613,7 @@ function finishClear(g: Game, id: number): void {
   g.toasts.push(`${name}${done ? 'を片付けた' : 'を片付けている'}。（運んでいる物 ${carryText(g)}）`);
 }
 
-// ---- 壺と木箱（設計書 §10） ----
+// ---- 壺と木箱 ----
 
 /** 壺・木箱が見えているか（あとから建った集落の柵の中に呑まれたものは、片付けられて無い）。 */
 export function cacheShown(g: Game, i: number): boolean {
@@ -644,7 +644,7 @@ export function openCache(g: Game, i: number): string {
   return `${what}は空だった。`;
 }
 
-// ---- 主の骸を火に送る（§51） ----
+// ---- 主の骸を火に送る ----
 
 /** 主の骸に火を付けられるか（骸があり、まだ火を付けていない）。 */
 export function canLightPyre(g: Game, s: Site): boolean {
@@ -668,7 +668,7 @@ export function startKindle(g: Game, s: Site): void {
   startPyre(g, s);
 }
 
-/** 特別な場所・歴史の場所の報酬（設計書 §17）。浄化の表示に出す一言を返す。 */
+/** 特別な場所・歴史の場所の報酬。浄化の表示に出す一言を返す。 */
 export function rewardOf(g: Game, s: Site): string | null {
   if (!s.special) return null;
   reveal(g, `after:${s.id}`);
@@ -696,7 +696,7 @@ export function rewardOf(g: Game, s: Site): string | null {
   return `${s.name}は静まった。${def.rewardText}`;
 }
 
-// ---- 薬草（沼地。設計書 §17） ----
+// ---- 薬草（沼地） ----
 
 export const HERB_TIME = 2;
 
@@ -728,7 +728,7 @@ function finishChannel(g: Game): void {
   else if (c.kind === 'clear') finishClear(g, c.id);
   else if (c.kind === 'herb') finishHerb(g, c.id);
   else if (Work.finish(g, c)) {
-    /* 住民の仕事（§26 E） */
+    /* 住民の仕事 */
   } else {
     const s = g.world.sites[c.id];
     if (s && canLightPyre(g, s)) Miasma.lightPyre(g, s);
@@ -852,7 +852,7 @@ function unpurified(g: Game, s: Site | undefined): Site | undefined {
   return s && !s.purified && !g.siteState[s.id]?.everPurified ? s : undefined;
 }
 
-/** 飢えの獣の生まれた場所：飢えで落ちた町の跡のうち、世界に一つ（設計書 §51）。浄めた後も同じ場所を返す。 */
+/** 飢えの獣の生まれた場所：飢えで落ちた町の跡のうち、世界に一つ。浄めた後も同じ場所を返す。 */
 export function famishedHome(g: Game): Site | undefined {
   return causeHome(g, 'famine', 48271, 977);
 }
@@ -861,7 +861,7 @@ export function famishedSite(g: Game): Site | undefined {
   return unpurified(g, famishedHome(g));
 }
 
-/** 疫病の塊の生まれた場所：疫病で落ちた町の跡のうち、世界に一つ（設計書 §51）。浄めた後も同じ場所を返す。 */
+/** 疫病の塊の生まれた場所：疫病で落ちた町の跡のうち、世界に一つ。浄めた後も同じ場所を返す。 */
 export function plagueHome(g: Game): Site | undefined {
   return causeHome(g, 'plague', 69621, 383);
 }
@@ -870,7 +870,7 @@ export function plagueSite(g: Game): Site | undefined {
   return unpurified(g, plagueHome(g));
 }
 
-/** 火を放った騎手の生まれた場所：大火で落ちた町の跡のうち、世界に一つ（設計書 §51）。浄めた後も同じ場所を返す。 */
+/** 火を放った騎手の生まれた場所：大火で落ちた町の跡のうち、世界に一つ。浄めた後も同じ場所を返す。 */
 export function riderHome(g: Game): Site | undefined {
   return causeHome(g, 'fire', 16807, 211);
 }
@@ -879,7 +879,7 @@ export function riderSite(g: Game): Site | undefined {
   return unpurified(g, riderHome(g));
 }
 
-/** 守りを率いた者の生まれた場所：夜の群れで落ちた町の跡のうち、世界に一つ（設計書 §51）。浄めた後も同じ場所を返す。 */
+/** 守りを率いた者の生まれた場所：夜の群れで落ちた町の跡のうち、世界に一つ。浄めた後も同じ場所を返す。 */
 export function wardenHome(g: Game): Site | undefined {
   return causeHome(g, 'horde', 39373, 571);
 }
@@ -888,7 +888,7 @@ export function wardenSite(g: Game): Site | undefined {
   return unpurified(g, wardenHome(g));
 }
 
-/** 鳴り続ける鐘の生まれた場所：見捨てられた町の跡のうち、世界に一つ（設計書 §51）。浄めた後も同じ場所を返す。 */
+/** 鳴り続ける鐘の生まれた場所：見捨てられた町の跡のうち、世界に一つ。浄めた後も同じ場所を返す。 */
 export function tollerHome(g: Game): Site | undefined {
   return causeHome(g, 'abandoned', 44497, 727);
 }
@@ -900,7 +900,7 @@ export function tollerSite(g: Game): Site | undefined {
 const OSSUARY_HOME_R = 1100;
 const ossuaryOf = new WeakMap<object, Site | null>();
 /**
- * あふれた骨の眠る墓所：最初に落ちた町の墓所のうち、家の近くでないものから、シードで一つを選ぶ（世界に一つ。設計書 §51）。
+ * あふれた骨の眠る墓所：最初に落ちた町の墓所のうち、家の近くでないものから、シードで一つを選ぶ（世界に一つ）。
  * その町の墓所がどれも家の近くなら、次に落ちた町の墓所から選ぶ。浄めた後も同じ場所を返す。
  */
 export function ossuaryHome(g: Game): Site | undefined {
@@ -924,7 +924,7 @@ export function ossuarySite(g: Game): Site | undefined {
   return unpurified(g, ossuaryHome(g));
 }
 /**
- * 主のいる場所：特別な場所・歴史の場所と、落ち方ごとの系統が生まれた町の跡と、あふれた骨の墓所（どれも世界に一つ。設計書 §51）。
+ * 主のいる場所：特別な場所・歴史の場所と、落ち方ごとの系統が生まれた町の跡と、あふれた骨の墓所（どれも世界に一つ）。
  * ほかの場所に主はいない。番人を退け、穢れの元を火に送って鎮める（kindleBlocker）。
  */
 export function hasLord(g: Game, s: Site): boolean {
@@ -964,7 +964,7 @@ export function headsmanWaits(g: Game, s: Site): boolean {
 }
 
 /**
- * 首切り役人の跪く所：首切り台の門の側（自分の番を待つ罪人の位置。設計書 §51）。台がなければ穢れの元の前。
+ * 首切り役人の跪く所：首切り台の門の側（自分の番を待つ罪人の位置）。台がなければ穢れの元の前。
  * a は台から跪く所への向き（役人は台の方を向いて跪く）。
  */
 export function headsmanKneel(g: Game, s: Site): { x: number; y: number; a: number } {
@@ -1015,7 +1015,7 @@ export function lordName(g: Game, s: Site): string {
     const t = g.world.history.towns.find((o) => o.id === s.town);
     return t ? `${townLabel(t)}の獣` : '飢えの獣';
   }
-  // 首切り役人は、首の代わりに山羊の頭蓋を載せていて、倒すまでは悪魔のような姿でしか分からない（正体は一度倒して分かる。設計書 §51）。
+  // 首切り役人は、首の代わりに山羊の頭蓋を載せていて、倒すまでは悪魔のような姿でしか分からない（正体は一度倒して分かる）。
   if (headsmanSite(g, s)) return g.siteState[s.id]?.lordKnown ? '首切り役人' : '山羊の頭をした者';
   if (ossuarySite(g) === s) {
     const t = g.world.history.towns.find((o) => o.id === s.town);
@@ -1031,7 +1031,7 @@ export function lordName(g: Game, s: Site): string {
   }
   if (riderSite(g) === s) {
     const t = g.world.history.towns.find((o) => o.id === s.town);
-    // 大火が人の仕業だったことは、一度倒して分かる（設計書 §51）。それまでは燃える姿だけで呼ぶ。
+    // 大火が人の仕業だったことは、一度倒して分かる。それまでは燃える姿だけで呼ぶ。
     const known = !!g.siteState[s.id]?.lordKnown;
     const name = known ? '火を放った騎手' : '燃える騎手';
     return t ? `${townLabel(t)}${known ? 'に' : 'の'}${name}` : name;
@@ -1150,23 +1150,23 @@ function updateSites(g: Game): void {
     const st = g.siteState[s.id];
     let dSite = 1e9;
     for (const kn of knights) dSite = Math.min(dSite, dist(kn.x, kn.y, s.x, s.y));
-    // 番人：近づいた日に一度だけ出る。前の日の番人は土に還る。飢えの獣は一騎打ちなので番人を出さない（設計書 §51）。
+    // 番人：近づいた日に一度だけ出る。前の日の番人は土に還る。飢えの獣は一騎打ちなので番人を出さない。
     const famished = cause === 'famine' && famishedSite(g) === s;
     const plague = cause === 'plague' && plagueSite(g) === s;
     if (dSite < s.r + 110 && st.guardDay !== day && !famished && !plague && !rider && !warden && !bell && !bones) { // 疫病の塊は自分で膨れ屍を生むので、番人を出さない
       st.guardDay = day;
       for (const u of g.undead) if (u.leash === s.id && u.kind !== 'sourcelord' && u.kind !== 'tree' && u.deadT <= 0) u.deadT = 2.4;
-      // 穢れの樹：場所のおよそ半分に一本。倒すまで、昼も夜も立っている（設計書 §28）。
+      // 穢れの樹：場所のおよそ半分に一本。倒すまで、昼も夜も立っている。
       if (hasTree(g, s) && !st.treeDown && !g.undead.some((u) => u.kind === 'tree' && u.leash === s.id && u.deadT <= 0)) spawnTree(g, s);
       const n = Math.min(5, 2 + Math.floor(day / 3)) + (s.special ? 1 : 0);
       const b = s.biome ?? -1;
-      // 古戦場は骸骨兵が、沼は死霊が多い（設計書 §17）。
+      // 古戦場は骸骨兵が、沼は死霊が多い。
       const pSkel = (b === B_BATTLE || s.special === 'swords' ? 0.7 : 0.35) * Math.min(1.6, g.world.mods.skeletonMul);
       const pWraith = b === B_SWAMP || s.special === 'lamp' || s.special === 'hangtree' ? 0.25 : 0;
       for (let i = 0; i < n; i++) {
         const r = g.rng.next();
         const kind: UndeadKind = day >= 3 && r < pWraith ? 'wraith' : day >= 4 - g.world.mods.earlySkeleton && r < pWraith + pSkel ? 'skeleton' : 'zombie';
-        // 柵と堀に囲まれた丘は、番人を門の外・門の内・頂の手前の持ち場に順に置く（設計書 §60 の段階。裏手の切れ目には置かない）。
+        // 柵と堀に囲まれた丘は、番人を門の外・門の内・頂の手前の持ち場に順に置く（裏手の切れ目には置かない）。
         const posts = s.enclosure ? guardPosts(s, headsmanSite(g, s)) : null, post = posts ? posts[i % posts.length] : null;
         for (let t = 0; t < 10; t++) {
           // 持ち場の際に物がある時（首切り台・絞首台・水）は、少し離れた所まで探す。
@@ -1174,17 +1174,17 @@ function updateSites(g: Game): void {
           const cx = post ? post.x : s.x, cy = post ? post.y : s.y;
           const u = spawnAt(g, kind, cx + Math.cos(a) * d, cy + Math.sin(a) * d, s.id);
           if (u) {
-            // 土地ごとの変わり種（枝絡みは番人にはしない。設計書 §19）。
+            // 土地ごとの変わり種（枝絡みは番人にはしない）。
             if (kind === 'zombie') { const v = variantFor(g, s.biome, u.x, u.y); if (v !== 'thorn') applyVariant(g, u, v); }
             // 持ち場の番人は、持ち場のまわりだけを追い、追い終えたら持ち場へ戻る。
-            // 首切り役人の丘の門の外の番人は、柵の手前までしか追わない（門を抜けた先は役人との一騎打ち。設計書 §51）。
+            // 首切り役人の丘の門の外の番人は、柵の手前までしか追わない（門を抜けた先は役人との一騎打ち）。
             if (post) u.anchor = { x: post.x, y: post.y, r: headsmanSite(g, s) ? HEADSMAN_POST_R : POST_R };
             break;
           }
         }
       }
     }
-    // 祭壇の主：祭壇に近づくと現れる（倒した日のうちは現れない）。主人公と共に挑む NPC の騎士が近づいても（§26 J）。
+    // 祭壇の主：祭壇に近づくと現れる（倒した日のうちは現れない）。主人公と共に挑む NPC の騎士が近づいても。
     // 場所の目印は大きく（巨人の肋骨は半径が LORD_WAKE を超える）、その真ん中からは測れない。目印のどの側から近づいても、
     // 縁に寄れば起きる（調べるのも、どの側の縁からでもできる）。前の立てる所（主が現れる所）に近づいても起きる。
     // 縁は外接する円でなくモデルの形で見る（細長い目印の短い辺の側では、外接する円は形よりずっと外にある）。
@@ -1192,13 +1192,13 @@ function updateSites(g: Game): void {
     const nearSource = (x: number, y: number) => front
       ? (dist(x, y, s.x, s.y) < mReach + MARK_WAKE && g.world.nearProp(mi, x, y, MARK_WAKE)) || dist(x, y, front.x, front.y) < LORD_WAKE
       : dist(x, y, s.sourceX, s.sourceY) < LORD_WAKE;
-    // 疫病の塊の山は、起きる前、近づく者に低く呻く（夜、灯りの外でも気づける印。設計書 §51）。山の方から、決まった間で聞こえる。
+    // 疫病の塊の山は、起きる前、近づく者に低く呻く（夜、灯りの外でも気づける印）。山の方から、決まった間で聞こえる。
     if (plague && !k.dead && !lordOf(g, s.id) && st.lordDownDay !== day) {
       const h = plagueHeap(g, s), d = h ? dist(k.x, k.y, h.x, h.y) : 1e9;
       const n = Math.floor(g.clock.t / HEAP_GROAN);
       if (h && d < HEAP_NOTICE && n !== g.heapGroan) { g.heapGroan = n; g.play('undead_groan', h.x, h.y, 0.5 + 0.6 * (1 - d / HEAP_NOTICE)); }
     }
-    // 首切り役人は、起きる前から首切り台の前に跪いて自分の番を待っていて、遠くから見える（気づける印。設計書 §51）。
+    // 首切り役人は、起きる前から首切り台の前に跪いて自分の番を待っていて、遠くから見える（気づける印）。
     // 台か目印に寄ると立ち上がる。手下は呼ばない一騎打ち（門と刑場の番人は持ち場に残る）。
     if (headsmanSite(g, s)) {
       if (headsmanWaits(g, s)) {
@@ -1225,7 +1225,7 @@ function updateSites(g: Game): void {
       }
       return;
     }
-    // 鳴り続ける鐘は、起きる前から台の鐘がひとりでに決まった間で鳴り、遠くから聞こえる（気づける印。設計書 §51）。
+    // 鳴り続ける鐘は、起きる前から台の鐘がひとりでに決まった間で鳴り、遠くから聞こえる（気づける印）。
     // 台に寄ると、綱を握ったまま倒れていた骸が、鐘を背負って起き上がる。
     if (bell) {
       const fr = tollerFrame(g, s);
@@ -1247,7 +1247,7 @@ function updateSites(g: Game): void {
       }
       return;
     }
-    // あふれた骨は、起きる前、霊廟の戸口からあふれた骨の山が、近くに人がいるとときどき崩れ動き、乾いた骨の音を立てる（気づける印。設計書 §51）。
+    // あふれた骨は、起きる前、霊廟の戸口からあふれた骨の山が、近くに人がいるとときどき崩れ動き、乾いた骨の音を立てる（気づける印）。
     // 山に寄ると、骨が寄り集まって大きな人の形に立ち上がる。
     if (bones) {
       const f = g.world.sourceFront(s);
@@ -1278,7 +1278,7 @@ function updateSites(g: Game): void {
       }
       return;
     }
-    // 守りを率いた者は、近づく者がいると、穢れの元の前に列を組んだ骸骨兵と長が現れ、遠くから見える（気づける印。設計書 §51）。起きるのは寄った時。
+    // 守りを率いた者は、近づく者がいると、穢れの元の前に列を組んだ骸骨兵と長が現れ、遠くから見える（気づける印）。起きるのは寄った時。
     if (warden) {
       const see = (x: number, y: number) => dist(x, y, s.x, s.y) < s.r + WARDEN.see;
       // 列は、来た者のうち町にいちばん近い者の方を向く（主人公が遠くにいて、挑む騎士だけが来た時も）。
@@ -1287,7 +1287,7 @@ function updateSites(g: Game): void {
       if (from && st.lordDownDay !== day && !lordOf(g, s.id)) spawnWarden(g, s, from);
       return;
     }
-    // 火を放った騎手は、近づく者がいると焼けた町の通りを巡りはじめ、蹄の音が聞こえる（気づける印。設計書 §51）。起きるのは騎手が見つけた時。
+    // 火を放った騎手は、近づく者がいると焼けた町の通りを巡りはじめ、蹄の音が聞こえる（気づける印）。起きるのは騎手が見つけた時。
     if (rider) {
       // 現れるのは、主人公か、共に挑む騎士が来た時だけ（巡回の騎士だけでは起きない。ほかの主と同じ）。
       const hear = (x: number, y: number) => dist(x, y, s.x, s.y) < s.r + RIDER.hear;
@@ -1307,7 +1307,7 @@ function updateSites(g: Game): void {
       }
       return;
     }
-    // 飢えの獣は、起きる前から穢れの元の前で骸を食らっていて、遠くから見える（気づける印。設計書 §51）。
+    // 飢えの獣は、起きる前から穢れの元の前で骸を食らっていて、遠くから見える（気づける印）。
     const seen = famished && dist(k.x, k.y, s.sourceX, s.sourceY) < FAMISHED.see;
     const wake = (!k.dead && nearSource(k.x, k.y)) || !!duels?.some((n) => n.duel === s.id && nearSource(n.x, n.y)) || seen;
     if (wake && st.lordDownDay !== day && !lordOf(g, s.id) && hasLord(g, s)) {
@@ -1360,7 +1360,7 @@ function spawnWarden(g: Game, s: Site, from: { x: number; y: number }): void {
   lord.guard = lord.maxGuard = WARDEN.guard; // 前に掲げた扉で、正面からの一撃を受ける
   lord.standing = true;
   lord.heading = a;
-  // 列の数は、場所の穢れの濃さで増える（従える主は手下が多い。§51）。
+  // 列の数は、場所の穢れの濃さで増える（従える主は手下が多い）。
   const n = Math.max(WARDEN.min, Math.min(WARDEN.max, Math.round(WARDEN.min + ((Miasma.miasma(g, s) - 40) / 60) * (WARDEN.max - WARDEN.min))));
   for (let i = 0; i < n; i++) {
     const off = (i - (n - 1) / 2) * WARDEN.gap;
@@ -1436,7 +1436,7 @@ export function trampleOutsideFarms(g: Game, st: Settlement, spawned: number): v
     if (!g.rng.chance(0.3)) continue;
     b.growth = Math.max(0, (b.growth ?? 0) - 0.6);
     b.hp = Math.max(1, b.hp - b.maxHp * 0.4);
-    // 踏み荒らした跡を、次の日の終わりまで畑に残す（設計書 §41）。
+    // 踏み荒らした跡を、次の日の終わりまで畑に残す。
     b.trampledDay = g.clock.day;
     n++;
   }

@@ -19,7 +19,7 @@ const DC = [1, 1, 1, 1, 1.414, 1.414, 1.414, 1.414];
 // A* の隣のマスまでの番号差。フローフィールドは幅が違うので使わない。
 const STEP = Int32Array.from(DX, (dx, i) => dx + DY[i] * GRID_W);
 
-/** 味方（住民・主人公）が通れるか。開いている門（N_FREE）は通れ、閉じた門（N_GATE）は通れない（設計書 §31）。 */
+/** 味方（住民・主人公）が通れるか。開いている門（N_FREE）は通れ、閉じた門（N_GATE）は通れない。 */
 export function friendlyPassable(v: number): boolean {
   return v === N_FREE;
 }
@@ -27,7 +27,7 @@ export function friendlyPassable(v: number): boolean {
 // ---- 陸のつながり ----
 // 水・崖・世界の端・物（木・岩・廃墟など）で切られた陸の連結成分に番号を振る（建物は数えない。建物は通れない所を
 // 増やすだけなので、連結成分が違えば、建物がどうであっても行けない）。届かない所への経路探索が地図全体をなめて重くならないように。
-// 物も、住民・主人公・獣・アンデッドの誰もすり抜けないので、連結成分を切る（設計書 §31「見た目とマス」）。
+// 物も、住民・主人公・獣・アンデッドの誰もすり抜けないので、連結成分を切る（設計書「見た目とマス」）。
 let landOf: Int32Array | null = null;
 /** 連結成分ごとのマスの数。 */
 let landSize: number[] = [];
@@ -272,7 +272,7 @@ export function sameLand(world: World, x0: number, y0: number, x1: number, y1: n
 }
 
 /**
- * 二点の間に柵・石壁・閉じた門があるか（設計書 §31：攻撃は柵や壁を越えて当たらない）。開いた門・壊れた柵は遮らない。
+ * 二点の間に柵・石壁・閉じた門があるか（攻撃は柵や壁を越えて当たらない）。開いた門・壊れた柵は遮らない。
  * 地上で射る矢は、建物や木・岩にも遮られる。
  * 両端のマスそのものは見ない（柵に取りついている者の足元が柵のマスに掛かっていても、手前側は当たる）。
  */
@@ -293,7 +293,7 @@ export function wallBetween(world: World, x0: number, y0: number, x1: number, y1
 
 /**
  * 住民がいま立てる・踏み込めるか。主人公と同じく、建物・柵・閉じた門・木・岩・廃墟などの物は通れない
- * （閉じた門は突き当たれば開けてもらえる。game/gate.ts。設計書 §31「見た目とマス」）。
+ * （閉じた門は突き当たれば開けてもらえる。game/gate.ts）。
  */
 export function residentPassable(world: World, k: number): boolean {
   return world.nav[k] === N_FREE;
@@ -321,7 +321,7 @@ let jobOn: PathJob | null = null;
 
 /**
  * 経路探索が目指すマス。(tx, ty) のマスが通れればそのマス、塞がっていれば（建物の中など）近くの最も近い通れるマス。
- * 近くに通れるマスがなければ -1。歩く側は、ここに着いたら着いたとみなす（設計書 §31）。
+ * 近くに通れるマスがなければ -1。歩く側は、ここに着いたら着いたとみなす。
  */
 export function standCell(world: World, tx: number, ty: number, allowOwner = -1): number {
   // 木の幹の間の小さな隙間は、立てても出入りできないので選ばない。

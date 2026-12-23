@@ -1,5 +1,5 @@
-// 野の穢れとさまよう死者（設計書 §53）。
-//   - 野の濃さは場所の穢れ（§20）から計算し、別の数としては持たない。場所から遠いほど薄く、生きている集落のまわりは清めで薄い。
+// 野の穢れとさまよう死者。
+//   - 野の濃さは場所の穢れから計算し、別の数としては持たない。場所から遠いほど薄く、生きている集落のまわりは清めで薄い。
 //   - 濃い野では、夜に地の下の名もない死者が這い出し、持ち場のまわりをさまよって、入ってきた人を追う。集落は襲わない。
 //   - 夜明けにはほとんど土に沈み、とりわけ濃い野では昼も鈍く残る。倒しても穢れは下がらない。
 //   - 姿を出すのは主人公の近くだけ（目の前では湧かせない）。遠くの旅人が夜に死ぬ確率も、この濃さに合わせる（travel.ts）。
@@ -32,7 +32,7 @@ export const CAP_NIGHT = 12;
 export const CAP_DAY = 3;
 /**
  * 野の区切りごとに、一晩（昼なら一日）に這い出せる数：BUDGET_MIN〜BUDGET_MIN+BUDGET_ADD（濃いほど多い）。
- * 倒し尽くせばその夜は静まり、次の夕暮れ（夜明け）に元に戻る。限りがないと、濃い野で一晩じゅう狩り続けられ、夜を越す軸の外の遊びになる（§22 の 5）。
+ * 倒し尽くせばその夜は静まり、次の夕暮れ（夜明け）に元に戻る。限りがないと、濃い野で一晩じゅう狩り続けられ、夜を越す軸の外の遊びになる。
  */
 export const BUDGET_MIN = 6, BUDGET_ADD = 18;
 /** 湧く所の遠さ（主人公から。画面の外）と、遠ざかったら消す遠さ。 */
@@ -67,7 +67,7 @@ function rebuild(g: Game): Float32Array {
   for (let k = 0; k < v.length; k++) v[k] = 1 - clear[k];
   for (const s of g.settlements) {
     if (s.fallen) continue;
-    // 聖都のまわりの人の土地には、死者が出ない（聖都の清めがいちばん広く効く。§53）。
+    // 聖都のまわりの人の土地には、死者が出ない（聖都の清めがいちばん広く効く）。
     const R = s.holy ? HOLY_WALL + HOLY_LAND : RING_R;
     box(s.x, s.y, R + CLEANSE, (k, x, y) => {
       const d = dist(x, y, s.x, s.y) - R;
@@ -156,7 +156,7 @@ export function update(g: Game, dt: number): void {
   const left = Math.round(BUDGET_MIN + BUDGET_ADD * Math.min(1, mid)) - (spent.used.get(region) ?? 0);
   if (left <= 0) return;
   const roster = rosterAt(g, src, x, y);
-  // 強さは出どころの場所の手強さ（遠さと穢れの濃さ。§51）。
+  // 強さは出どころの場所の手強さ（遠さと穢れの濃さ）。
   const power = sitePower(g, src) * (0.85 + 0.3 * miasma(g, src) / 100);
   // ごくまれに、その野の強敵が一体だけさまよう（濃い野の夜だけ）。
   if (night && roster.elite && w >= ELITE_AT && g.rng.chance(ELITE_CHANCE)) {
@@ -164,7 +164,7 @@ export function update(g: Game, dt: number): void {
     spent.used.set(region, (spent.used.get(region) ?? 0) + 1);
     return;
   }
-  // 濃いほど群れが大きい（濃い野の奥では、夜襲と同じくまとまって来る。§44）。
+  // 濃いほど群れが大きい（濃い野の奥では、夜襲と同じくまとまって来る）。
   const n = Math.min(left, night ? 1 + Math.floor(kk * 4.5 + g.rng.next() * 1.5) : 1);
   const spread = 30 + n * 6;
   for (let i = 0; i < n; i++) {
@@ -201,7 +201,7 @@ function rise(g: Game, kind: UndeadKind, x: number, y: number, power: number, hx
   return u;
 }
 
-// ---- 顔ぶれ（§53：出どころの場所の死に方と土地から） ----
+// ---- 顔ぶれ（出どころの場所の死に方と土地から） ----
 
 /** 向きを出どころの側に寄せる割合、強敵が出る濃さと確率。 */
 const TOWARD = 0.7, ELITE_AT = 0.7, ELITE_CHANCE = 0.04;
@@ -233,7 +233,7 @@ export interface Roster {
  * 出どころの場所 s から (x, y) の野に這い出す者の顔ぶれ。
  * 死に方：疫病の町は膨れ屍、群れに呑まれた町と砦は骸骨兵、焼けた町は灰被り、見捨てられた町と修道院は死霊。
  * 場所：古戦場と千の剣の野は骸骨兵・旗持ち・空の鎧、宿場と畑の跡は屍馬。
- * 吊られ屍は入れない：木に吊られて真下に来た者へ落ちる者（§28）で、地面から這い出す者ではない。
+ * 吊られ屍は入れない：木に吊られて真下に来た者へ落ちる者で、地面から這い出す者ではない。
  * 土地：沼は死霊と膨れ屍。世界の性格（死霊・骸骨兵の多い世界）も掛ける。区切りごとに一つの種類を多くする。
  */
 export function rosterAt(g: Game, s: Site, x: number, y: number): Roster {
@@ -290,7 +290,7 @@ export function sinksAtDawn(g: Game, u: Undead): boolean {
   return wildAt(g, u.x, u.y) < DAY_AT;
 }
 
-/** 遠くの旅人が夜に襲われる確率の倍率（§53。野の濃さから。旅人がふだん歩く野でおよそ 1）。 */
+/** 遠くの旅人が夜に襲われる確率の倍率（野の濃さから。旅人がふだん歩く野でおよそ 1）。 */
 export function nightRisk(w: number): number {
   return 0.3 + 2 * w;
 }

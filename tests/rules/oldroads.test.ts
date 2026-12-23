@@ -1,4 +1,4 @@
-// 古い街道（設計書 §52）：昔の町と疫病の出どころを結び、今の道より先に引く。草に埋もれかけ、橋は石のアーチ。
+// 古い街道：昔の町と疫病の出どころを結び、今の道より先に引く。草に埋もれかけ、橋は石のアーチ。
 import { describe, expect, test } from 'vitest';
 import { G_OLDROAD, G_ROAD } from '../../src/world/world';
 import { RING_RADII } from '../../src/game/constants';

@@ -1,4 +1,4 @@
-// 建てている建物の脇の、資材の山を置く所（設計書 §33 普請の見た目。src/render/pilespot.ts）。
+// 建てている建物の脇の、資材の山を置く所（src/render/pilespot.ts）。
 import { describe, expect, it } from 'vitest';
 import { PILE_GAP, PileSpots, pileFree, pileSpot, type PileSurround, type PileWorld } from '../../src/render/pilespot';
 import { G_ROAD, type World } from '../../src/world/world';

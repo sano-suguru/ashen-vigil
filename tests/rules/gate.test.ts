@@ -1,4 +1,4 @@
-// 門は昼に開き、夜に閉ざす（設計書 §31）。
+// 門は昼に開き、夜に閉ざす。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Building, Settlement } from '../../src/game/types';
@@ -41,7 +41,7 @@ function away(g: Game, s: Settlement): void {
   g.body.y = s.y;
 }
 
-describe('門の開け閉め（§31）', () => {
+describe('門の開け閉め', () => {
   test('門は夜明けに開き、日暮れに閉まる。開いている門のマスは誰でも通れ、閉じた門のマスは通れない', () => {
     const g = newGame();
     noRaids(g);
@@ -208,7 +208,7 @@ describe('門の開け閉め（§31）', () => {
     u.sid = s.id;
     u.hp = 1e6;
     const hp = b.hp;
-    // 主人公が門のそばの内にいる間は開いたまま（離れれば見張りが閉める。§45）。門の戸口からはどいて立つ。
+    // 主人公が門のそばの内にいる間は開いたまま（離れれば見張りが閉める）。門の戸口からはどいて立つ。
     const by = side(s, b, -40);
     g.body.x = by.x; g.body.y = by.y;
     // 門のそばの見張りは真ん中へどける（屍者が戸口で見張りと斬り合って止まらず、通り抜けるかを見る）。
@@ -224,7 +224,7 @@ describe('門の開け閉め（§31）', () => {
     expect(cellsOf(g, b).every((v) => v === N_GATE)).toBe(true);
   });
 
-  test('夜に主人公が開けた門は、主人公が門から離れたら見張りが閉める（§45）', () => {
+  test('夜に主人公が開けた門は、主人公が門から離れたら見張りが閉める', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);

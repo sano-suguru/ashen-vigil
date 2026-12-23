@@ -59,7 +59,7 @@ export function npcPresent(n: NpcKnight): boolean {
   return !n.dead && !n.gone && n.inside !== PROWLING;
 }
 
-/** NPC の騎士の体が、その場に立って動けるか（体があり、夜明けに人へ戻って眠り込んでいない。§28）。加勢・灯り・話しかける…はここを通す。 */
+/** NPC の騎士の体が、その場に立って動けるか（体があり、夜明けに人へ戻って眠り込んでいない）。加勢・灯り・話しかける…はここを通す。 */
 export function npcAfoot(g: Game, n: NpcKnight): boolean {
   return npcPresent(n) && (n.rid == null || g.resident(n.rid)?.slumberT == null);
 }

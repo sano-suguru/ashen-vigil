@@ -312,7 +312,7 @@ describe('経路探索', () => {
 describe('何フレームかに分ける経路探索（遠い旅の道）', () => {
   /** 遠く離れた二つの集落（世界の端から端なので、旅の上限より多く探してよい）。 */
   const far = (g: Game) => {
-    const ss = g.settlements.filter((s) => !s.fallen && !s.holy); // 聖都へは旅をしない（§34）
+    const ss = g.settlements.filter((s) => !s.fallen && !s.holy); // 聖都へは旅をしない
     let best = [ss[0], ss[1]], bd = 0;
     for (const a of ss) for (const b of ss) { const d = Math.hypot(a.x - b.x, a.y - b.y); if (d > bd && sameLand(g.world, a.x, a.y, b.x, b.y)) { bd = d; best = [a, b]; } }
     return best;

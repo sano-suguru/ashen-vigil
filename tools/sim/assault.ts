@@ -1,7 +1,8 @@
 // 穢れた場所を、主人公が自動で攻めた時の数字を出す（場所のレイアウトを、人が遊ばずに確かめるためのツール。合否は判定しない）。
 // 場所の外（いちばん近い集落の側、縁から少し外）に主人公を置き、昼の始めから、祭壇の主の前まで歩かせる。
 // 途中で近くの敵と戦い、主も討つ。主を討つ・倒れる・日が暮れる・時間切れ・動けなくなる、のどれかで終える。
-// 使い方は tools/README.md を参照。
+// 場所ごとに、まっすぐの距離と道の長さ・結果・縁を越えてから主が現れるまでの秒・戦った敵の数・受けた傷を出し、最後に縁から主までの秒の最短・中央・最長を出す。
+// 使い方：npm run sim:assault -- [シード…] [--sites=] [--gear=] [--limit=] [--mortal] [--entry=]（中身は下のそれぞれの変数）
 import { Game } from '../../src/game/game';
 import { gameOpts } from './opts';
 import type { BodyInput } from '../../src/game/body';
@@ -25,7 +26,7 @@ const which = flag('sites') ?? 'special';
 const gearArg = flag('gear');
 const gear = gearArg == null ? null : Number(gearArg);
 /**
- * 柵と堀に囲まれた丘（処刑場の丘。設計書 §60）で、どの入口から入るか：gate（正面の門）・breach（裏手の切れ目）。
+ * 柵と堀に囲まれた丘（処刑場の丘）で、どの入口から入るか：gate（正面の門）・breach（裏手の切れ目）。
  * 付けなければ、いちばん近い道を通る（どちらから入るかは、置いた所しだい）。
  */
 const entry = flag('entry');

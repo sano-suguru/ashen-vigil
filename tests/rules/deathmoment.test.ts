@@ -1,4 +1,4 @@
-// 主人公が死んだ瞬間の見せ方（設計書 §26 C）：時が遅くなり、亡骸へ寄り、色が抜ける。
+// 主人公が死んだ瞬間の見せ方：時が遅くなり、亡骸へ寄り、色が抜ける。
 import { describe, expect, test } from 'vitest';
 import * as DeathMoment from '../../src/game/deathmoment';
 import * as Residents from '../../src/game/residents';

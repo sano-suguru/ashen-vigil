@@ -1,4 +1,4 @@
-// 高さと届く範囲（設計書 §36「高さと届く範囲」）。
+// 高さと届く範囲。
 // ゲームに高さの軸はなく、歩く・当たる・道は平面のまま。高さは場所ではなく状態で持ち、ここの一つの判定にまとめる。
 // 届くかもここの表だけで決める。狙いを選ぶ時も当てる時も、主人公も住民も、同じ判定を使う。
 // 状態は持たない（読むのは Game にある g.watchPerch と、体・住民・屍者の値だけ）。
@@ -107,14 +107,14 @@ export function reachOf(by: string): Reach {
  */
 export function preyResident(g: Game, reach: Reach, r: Resident): boolean {
   if (r.id === g.heroRid || r.job === 'knight') return false;
-  // 倒れ伏した者は、そばに立っている味方がいる間は狙わない（立っている者が先。§45）。
+  // 倒れ伏した者は、そばに立っている味方がいる間は狙わない（立っている者が先）。
   if (r.down?.safe) return false;
   return reaches(reach, residentLevel(g, r));
 }
 
 /** 屍者などが主人公の体を狙える・数えるか。 */
 export function preyBody(g: Game, reach: Reach): boolean {
-  if (g.body.down?.safe) return false; // 倒れ伏した主人公も同じ（§45）
+  if (g.body.down?.safe) return false; // 倒れ伏した主人公も同じ
   return reaches(reach, bodyLevel(g));
 }
 

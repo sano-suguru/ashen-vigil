@@ -1,4 +1,4 @@
-// 生まれのくじ（設計書 §26 A）：どの生まれも世界の中の本当の人と集落の上に置かれ、乗り移った主人公として遊べる。
+// 生まれのくじ：どの生まれも世界の中の本当の人と集落の上に置かれ、乗り移った主人公として遊べる。
 import { beforeAll, describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import { Rng } from '../../src/core/rng';
@@ -19,7 +19,7 @@ function born(kind: BirthKind | 'lottery', seed = SEED, first = false): Game {
   return new Game(seed, undefined, { birth: kind, first });
 }
 
-describe('生まれ（§26 A）', () => {
+describe('生まれ', () => {
   test.each(KINDS.filter((k) => k !== 'foundling'))('%s：世界の集落に置かれ、主人公として乗り移っている', (kind) => {
     const g = born(kind);
     const r = Hero.heroOf(g)!;
@@ -30,7 +30,7 @@ describe('生まれ（§26 A）', () => {
     const s = g.settlement(r.sid)!;
     expect(s && !s.fallen).toBe(true);
     expect(Hero.sworn(g)).toBe(false);
-    // 年齢もくじ（§33 の 21）。子どもとして始まる人生はない。
+    // 年齢もくじ。子どもとして始まる人生はない。
     expect(r.age).toBeGreaterThanOrEqual(15);
     expect(r.age).toBeLessThanOrEqual(['priest', 'pioneer', 'infected'].includes(kind) ? 19 : 40);
     expect(g.body.maxHp).toBe(60);
@@ -133,7 +133,7 @@ describe('生まれ（§26 A）', () => {
     for (const k of ['bound', 'legacy', '', 'Farmer']) expect(Birth.isStartBirth(k)).toBe(false);
   });
 
-  test('生まれのくじに「生まれつき縛られた者」はない。くじで最初から騎士として生まれることはない（§29）', () => {
+  test('生まれのくじに「生まれつき縛られた者」はない。くじで最初から騎士として生まれることはない', () => {
     expect(Object.keys(Birth.BIRTHS)).not.toContain('bound');
     const g = born('farmer');
     const rng = new Rng(3);
@@ -162,7 +162,7 @@ describe('生まれ（§26 A）', () => {
   });
 });
 
-describe('生まれる前に亡くなった人の死に方（§15 の 5）', () => {
+describe('生まれる前に亡くなった人の死に方', () => {
   const ALL: Birth.PastCause[] = ['疫病で死んだ', '夜の襲撃で死んだ', '冬を越せずに死んだ'];
   const tally = (g: Game, s: Game['settlements'][number], yearsAgo = 6) => {
     const rng = new Rng(11), c: Record<string, number> = {};
@@ -215,7 +215,7 @@ describe('生まれる前に亡くなった人の死に方（§15 の 5）', () 
   });
 });
 
-describe('生まれの候補（§26 A）', () => {
+describe('生まれの候補', () => {
   /** 候補を待つ世界（主人公はまだいない）。 */
   function waiting(seed = SEED, first = false): Game {
     return new Game(seed, undefined, { birth: 'choose', first });

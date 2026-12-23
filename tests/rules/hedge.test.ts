@@ -1,4 +1,4 @@
-// 家ごとの垣（設計書 §55「囲いのない村の夜」）：柵で囲わない数人の村で、大工が家の菜園の側に腰ほどの垣をめぐらす。
+// 家ごとの垣：柵で囲わない数人の村で、大工が家の菜園の側に腰ほどの垣をめぐらす。
 // 屍者は越えられず叩き、攻撃は垣を越えないが、長い槍だけが越えて届く。死霊・人狼・膨れ屍の瘴気には効かない。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
@@ -87,7 +87,7 @@ function strikes(g: Game, d: number): boolean {
   return hit;
 }
 
-describe('垣を立てる・片づける（§55）', () => {
+describe('垣を立てる・片づける', () => {
   test('柵のない村では、大工が家の北（菜園の側）に、家から離して垣を立てる。垣は村の囲いに数えない', () => {
     const g = newGame();
     const { s, h, b } = hedged(g);
@@ -202,7 +202,7 @@ describe('垣を立てる・片づける（§55）', () => {
   });
 });
 
-describe('垣越しの攻め（§55）', () => {
+describe('垣越しの攻め', () => {
   test('槍を持つ主人公は垣越しに突けるが、仕事道具は垣を越えない', () => {
     const spear = heroAt('watchman');
     expect(Hero.weaponOf(spear).kind).toBe('spear');

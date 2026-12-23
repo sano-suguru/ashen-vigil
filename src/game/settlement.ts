@@ -1,4 +1,4 @@
-// 集落：誕生（最初の三つ・開拓者が開く集落・再入植）と陥落。設計書 §3・§14。
+// 集落：誕生（最初の三つ・開拓者が開く集落・再入植）と陥落。
 import type { Game } from './game';
 import type { SfxName } from '../audio/audio';
 import type { Building, Resident, Settlement, BuildingType } from './types';
@@ -29,7 +29,7 @@ import { townLabel } from '../world/history';
 import { causeOfFall } from '../world/source';
 
 /**
- * 鐘の鳴らし方（設計書 §41）：打つ数・一打の間（秒。左右の端で一度ずつ打つ）・音の高さ・音量。
+ * 鐘の鳴らし方：打つ数・一打の間（秒。左右の端で一度ずつ打つ）・音の高さ・音量。
  * cold は、引き上げた鐘がひとりでに鳴った時（誰も触れないのに、ゆっくり小さく揺れる）。near は、鐘のそばでだけ聞こえる音。
  * whole は、揺らす鐘が見えない時（聖堂がない・壊れた・遠い集落・休んでいる間）に、代わりに鳴らす音。
  */
@@ -65,7 +65,7 @@ function wholeBell(g: Game, s: Settlement | undefined, ring: Ring): void {
 /** 鐘楼の鐘を揺らし始める（主人公の近くの集落だけ）。揺らせたか（後に回したのも含む）。 */
 export function swingBell(g: Game, s: Settlement | undefined, ring: Ring): boolean {
   if (!s || s.fallen || (s.id !== g.homeSid && !g.detailed.has(s.id))) return false;
-  // 祈りの場には鐘がない（§55）。
+  // 祈りの場には鐘がない。
   if (!hallOf(g, s)) return false;
   // 人が鳴らしている鐘の揺れの最中に、ひとりでに鳴る鐘が来たら、揺れが収まってから揺らす（大きな揺れを上書きしない）。
   const cur = g.bells.get(s.id);
@@ -131,7 +131,7 @@ export function chapelOf(g: Game, s: Settlement | undefined): Building | undefin
   return g.bOf(s).find((b) => b.type === 'chapel');
 }
 
-/** 籠もれる聖堂（木の礼拝堂から。§55）が立っていれば、それ。祈りの場と、壊れた聖堂は返さない。 */
+/** 籠もれる聖堂（木の礼拝堂から）が立っていれば、それ。祈りの場と、壊れた聖堂は返さない。 */
 export function hallOf(g: Game, s: Settlement | undefined): Building | undefined {
   const ch = chapelOf(g, s);
   return ch && isHall(ch) && isStanding(ch) ? ch : undefined;
@@ -191,20 +191,20 @@ function snapshot(g: Game, s: Settlement): NonNullable<Settlement['seen']> {
   };
 }
 
-/** 狼煙の砦の恵み：狼煙が見える集落の様子が、毎朝手帳に届く（設計書 §17）。 */
+/** 狼煙の砦の恵み：狼煙が見える集落の様子が、毎朝手帳に届く。 */
 export function beaconNews(g: Game): void {
   for (const s of g.settlements) {
     if (blessed(g, s, 'beacon', BEACON_R)) s.seen = snapshot(g, s);
   }
 }
 
-/** 滅んだ町の名を借りる近さ（町の跡のすぐそば。§32）。 */
+/** 滅んだ町の名を借りる近さ（町の跡のすぐそば）。 */
 export const NEAR_TOWN = 1100;
 /** 近くの滅んだ町の名を借りる確率（和語の名前が多いままにする）。 */
 const NEAR_TOWN_CHANCE = 0.4;
 
 /**
- * 名前を作る（設計書 §17・§32）。歴史の町の跡なら、その町の名を受け継ぐ。
+ * 名前を作る。歴史の町の跡なら、その町の名を受け継ぐ。
  * 新しい集落は和語の名前（土地の頭と性格の尾）。カタカナが入るのは本当の事実がある時だけ：
  * 開いた人の名（honor）と、すぐそばの滅んだ町の名（「ハルデ外れの里」）。
  */
@@ -230,7 +230,7 @@ export function makeName(g: Game, rng: Rng, x: number, y: number, kind: Settleme
   return settlementName(rng, biome, kind, used);
 }
 
-/** 家族が多い（子と孫が 3 人以上生きている）開拓者は、慕われた人として集落に名を残すことがある（§32）。 */
+/** 家族が多い（子と孫が 3 人以上生きている）開拓者は、慕われた人として集落に名を残すことがある。 */
 const HONOR_KIN = 3;
 const HONOR_CHANCE = 0.5;
 
@@ -292,12 +292,12 @@ function fledFrom(g: Game, s: Settlement): string {
   return t ? townLabel(t) : '村';
 }
 
-/** 始まりの集落の性格：森の村は、川べりに置かれたら木こりの村（設計書 §55）。 */
+/** 始まりの集落の性格：森の村は、川べりに置かれたら木こりの村。 */
 function startKind(st: WorldStart, k: SettlementKind): SettlementKind {
   return k === 'hunter' && st.edge === 'water' ? 'woodcut' : k;
 }
 
-/** 最初の世界：プレイヤーの集落と、ほかに二つ（設計書 §6・§14。広い世界では面積に合わせて増える）。 */
+/** 最初の世界：プレイヤーの集落と、ほかに二つ（広い世界では面積に合わせて増える）。 */
 export function setupWorld(g: Game): void {
   const rng = new Rng(g.world.seed ^ 0x2c1b3c6d);
   const [st0, ...others] = g.world.starts;
@@ -339,7 +339,7 @@ export function setupWorld(g: Game): void {
   // ほかの集落は、騎士のいる柵の輪が閉じた集落と、騎士のいない小屋だけの集落を代わる代わる（広い世界では最初の集落が増える）。
   // 聖都のそばに寄せた村は、聖都に寄りかかって暮らす小屋だけの集落。
   others.forEach((st, i) => (st.holy || i % 2 !== 0 ? hutStart : walledStart)(g, st, rng));
-  // どの集落も、聖堂のそばに墓地を最初から持つ（設計書 §19）。始まりの段階を記録する（§32）。
+  // どの集落も、聖堂のそばに墓地を最初から持つ。始まりの段階を記録する。
   for (const s of g.settlements) {
     Funeral.ensureGraveplot(g, s);
     s.stages = [{ day: s.foundedDay, i: Village.tier(g, s).index }];
@@ -351,7 +351,7 @@ export function setupWorld(g: Game): void {
 }
 
 /**
- * 聖都（設計書 §34）：世界のレイアウト（world.holy）のとおりに建物を置き、住民を置く（§56）。地面は世界を作る時に塗ってある。
+ * 聖都：世界のレイアウト（world.holy）のとおりに建物を置き、住民を置く。地面は世界を作る時に塗ってある。
  * 灯る物（町家・門・塔・祠）はレイアウトの決めた所だけ灯す。火の鉢は聖域の者が絶やさない。
  */
 function holyStart(g: Game): void {
@@ -370,7 +370,7 @@ function holyStart(g: Game): void {
   Holy.populate(g, s);
 }
 
-/** 祈りの場の村の最初の小屋と荷車（§55）。荷車は祈りの場の脇、倉庫か礼拝堂が建つまでの食料の置き場。 */
+/** 祈りの場の村の最初の小屋と荷車。荷車は祈りの場の脇、倉庫か礼拝堂が建つまでの食料の置き場。 */
 function firstCamp(g: Game, s: Settlement): void {
   done(Village.plan(g, s, 'house'));
   const spot = Village.findSpot(g, s, 'handcart') ?? { x: s.x + 60, y: s.y - 30 };
@@ -381,7 +381,7 @@ function firstCamp(g: Game, s: Settlement): void {
 function walledStart(g: Game, st: WorldStart, rng: Rng): void {
   const s = createSettlement(g, null, st.x, st.y, -9, null, rng, startKind(st, kindFor(g.world.terrain.biomeAround(st.x, st.y, RING_R), null)));
   s.raidsSurvived = 10;
-  // 幾つもの夜を越えた柵の村も、聖堂はまだ木の礼拝堂（石を貯めて建て替える前。§55）。
+  // 幾つもの夜を越えた柵の村も、聖堂はまだ木の礼拝堂（石を貯めて建て替える前）。
   setChapelTier(g.addBuilding(s, 'chapel', s.x, s.y - 45, 0, true), WOOD_CHAPEL);
   g.addBuilding(s, 'well', s.x + 70, s.y + 40, 0, true);
   g.addBuilding(s, 'noticeboard', s.x - 62, s.y + 20, 0, true);
@@ -395,7 +395,7 @@ function walledStart(g: Game, st: WorldStart, rng: Rng): void {
   for (let i = 0; i < ringSegs(s); i++) done(Village.plan(g, s, 'palisade'));
   done(Village.plan(g, s, 'watchtower'));
   s.stock = { food: 40, wood: 30, stone: 20, iron: 4, herb: 2 };
-  s.arrows = 30; // 見張り台の射手の矢（§36）
+  s.arrows = 30; // 見張り台の射手の矢
   const jobs: Job[] = ['priest', 'carpenter', 'farmer', 'farmer', 'gatherer', 'gatherer', 'hunter', 'watchman', 'watchman', 'none'];
   const sp = KIND_JOB[s.kind];
   if (sp !== 'blacksmith' && sp !== 'gatherer') jobs[5] = sp;
@@ -407,7 +407,7 @@ function walledStart(g: Game, st: WorldStart, rng: Rng): void {
 /** 騎士のいない、小屋だけの集落（一の段。住民 3 人ほど）。 */
 function hutStart(g: Game, st: WorldStart, rng: Rng): void {
   const s = createSettlement(g, null, st.x, st.y, 1, null, rng, startKind(st, kindFor(g.world.terrain.biomeAround(st.x, st.y, RING_R), null)));
-  // 前の夜に逃れてきた人々は、祈りの場と小屋一軒と荷車から始める（§55）。
+  // 前の夜に逃れてきた人々は、祈りの場と小屋一軒と荷車から始める。
   setChapelTier(g.addBuilding(s, 'chapel', s.x, s.y - 45, 0, true), SHRINE);
   g.addBuilding(s, 'noticeboard', s.x - 62, s.y + 20, 0, true);
   firstCamp(g, s);
@@ -419,7 +419,7 @@ function hutStart(g: Game, st: WorldStart, rng: Rng): void {
 
 /**
  * 集落を開く（開拓者が着いた）。浄化した廃村なら、そこに住み直す。
- * drifters：誰もいない世界で、廃村に集まった流れ者が住み直す（浄化していなくてもよい。§30）。
+ * drifters：誰もいない世界で、廃村に集まった流れ者が住み直す（浄化していなくてもよい）。
  */
 export function found(g: Game, x: number, y: number, founders: Resident[], from: Settlement | undefined, siteId?: number, drifters = false): Settlement {
   const rng = new Rng((g.world.seed ^ g.clock.day * 7919) + g.settlements.length);
@@ -427,7 +427,7 @@ export function found(g: Game, x: number, y: number, founders: Resident[], from:
   // どの跡の建物も片付ける（一つ目の跡だけを片付けると、後で落ちた集落の掲示板などが重なって残った）。
   const olds = g.settlements.filter((o) => o.fallen && dist(o.x, o.y, x, y) < RING_R);
   const old = olds.reduce<Settlement | undefined>((a, o) => (!a || (o.fallenDay ?? 0) > (a.fallenDay ?? 0) ? o : a), undefined);
-  // 石の聖堂は落ちた夜を越えて残り、直して使う。木の礼拝堂と祈りの場は焼けて残らない（§55）。
+  // 石の聖堂は落ちた夜を越えて残り、直して使う。木の礼拝堂と祈りの場は焼けて残らない。
   // 世界ができる前に落ちた廃村には、どれも石の聖堂の跡が残る。
   const oldChapel = old && g.bOf(old).find((b) => b.type === 'chapel');
   const stoneLeft = old ? !!oldChapel && chapelTier(oldChapel) === STONE_CHAPEL : siteId != null;
@@ -453,14 +453,14 @@ export function found(g: Game, x: number, y: number, founders: Resident[], from:
   const ch = g.addBuilding(s, 'chapel', x, y - 45, 0, true);
   ch.hp = Math.round(ch.maxHp * 0.4);
   g.addBuilding(s, 'noticeboard', x - 62, y + 20, 0, true);
-  // 空いた土地や木の聖堂の跡に開く村は、祈りの場と、運んできた木材で建てた小屋一軒と、食料を積んだ荷車から始める（§55）。
+  // 空いた土地や木の聖堂の跡に開く村は、祈りの場と、運んできた木材で建てた小屋一軒と、食料を積んだ荷車から始める。
   if (!stoneLeft) {
     setChapelTier(ch, SHRINE);
     ch.hp = ch.maxHp;
     firstCamp(g, s);
   }
   s.stock = { food: 10 + founders.length * 10, wood: 30, stone: 8, iron: 0, herb: 0 };
-  // 最初に畑を一面、耕すつもりで縄を張る。墓地は最初から（設計書 §19）。どちらも続くフレームで一つずつ（Village.update）。
+  // 最初に畑を一面、耕すつもりで縄を張る。墓地は最初から。どちらも続くフレームで一つずつ（Village.update）。
   s.startPlans = ['graveplot', 'farm'];
   s.stages = [{ day: g.clock.day, i: 0 }];
   for (const r of founders) {
@@ -485,7 +485,7 @@ export function found(g: Game, x: number, y: number, founders: Resident[], from:
   if (siteId != null && !drifters) g.addChronicle(`${g.world.sites[siteId]?.name ?? '廃村'}に、再び人の火がともった。`, 'good');
   g.navDirty = true;
   g.flowDirty = true;
-  // 生き残りの集落が、また一つできた（§30）。
+  // 生き残りの集落が、また一つできた。
   if (g.emptySince != null) {
     g.addChronicle(`灯の消えた土地に、${name}の火がともった。${g.clock.day - g.emptySince}日ぶりの灯だった。`, 'good');
     g.emptySince = null;
@@ -500,7 +500,7 @@ export function fall(g: Game, s: Settlement, captureAbstract?: boolean): void {
   s.fallenDay = g.clock.day;
   // 近くの村でも、夜明けまでに出現しなかった群れの被害は抽象シミュレーションで決まる。
   if (import.meta.env?.DEV) g.onCapture?.({ type: 'fall', x: s.x, y: s.y, sid: s.id, abstract: captureAbstract || !g.detailed.has(s.id) });
-  // 最後の記録（設計書 §19）：誰がいつ死んだか、最後に死んだのは誰か。
+  // 最後の記録：誰がいつ死んだか、最後に死んだのは誰か。
   const dead = g.residents.filter((r) => !r.alive && (r.sid === s.id || r.restSid === s.id)).sort((a, b) => (b.deathDay ?? 0) - (a.deathDay ?? 0));
   const fled = g.residents.filter((r) => r.alive && r.record.some((n) => n.text === `${s.name}が落ちる最後の夜に逃げ延びた。`)).map((r) => r.name);
   s.fallRecord = {
@@ -528,14 +528,14 @@ export function fall(g: Game, s: Settlement, captureAbstract?: boolean): void {
   Village.collapseSound(g, fell);
   // 跡は廃村になる。蓄えの鉄は瓦礫に埋もれる。
   const rng = new Rng(g.world.seed ^ (s.id * 104729 + g.clock.day));
-  // 穢れの元は、最後に人が籠もる聖堂の跡。落ち方は最後の死因から読む（設計書 §51）。
+  // 穢れの元は、最後に人が籠もる聖堂の跡。落ち方は最後の死因から読む。
   const ch = g.bOf(s).find((b) => b.type === 'chapel');
   const core = ch ? { x: ch.doorX, y: ch.doorY, core: 'chapel' as const, cause: causeOfFall(s.fallRecord.lastCause, s.fallRecord.deaths) } : undefined;
   const site = g.world.addSite('ruin', `${s.name}の跡`, s.x, s.y, 150, rng, core);
-  // 陥落の跡は穢れて始まる（§20）。
+  // 陥落の跡は穢れて始まる。
   const pileCount = Math.max(3, Math.min(10, 3 + Math.floor(s.stock.iron / IRON_PER_PILE)));
   const before = g.world.piles.length;
-  // 瓦礫は崩れた家の脇（壁ぎわ）に寄せる（設計書 §15 の置き場所の決まり 1）。
+  // 瓦礫は崩れた家の脇（壁ぎわ）に寄せる（何が起きたかが読めるように）。
   const spots: { x: number; y: number }[] = [];
   for (const b of rng.shuffle(g.bOf(s).filter((o) => o.broken && !isLine(o.type)))) {
     const r = bodyRect(b), side = rng.chance(0.5) ? 1 : -1;
@@ -543,7 +543,7 @@ export function fall(g: Game, s: Settlement, captureAbstract?: boolean): void {
   }
   g.world.placePiles(rng, site, pileCount, 'rubble', undefined, spots);
   for (let i = before; i < g.world.piles.length; i++) g.piles.push(IRON_PER_PILE);
-  // 崩れた家のそばに、残された壺と木箱（設計書 §10）。壺か木箱か・中身が残るかは、落ちた時の蓄えから（§15 の 5）：
+  // 崩れた家のそばに、残された壺と木箱。壺か木箱か・中身が残るかは、落ちた時の蓄えから：
   //   食料の尽きて落ちた集落の壺は空で、蓄えを抱えたまま破られた集落には残る。
   const { food, wood } = s.stock;
   const lean = { pot: food >= wood ? 0.65 : 0.4, food: Math.min(0.8, food / 30), wood: Math.min(0.8, wood / 40), amt: [1, food + wood > 40 ? 3 : 2] as const };
@@ -554,7 +554,7 @@ export function fall(g: Game, s: Settlement, captureAbstract?: boolean): void {
     for (let i = 0; i < n; i++) g.cacheOpen.push(false);
   }
   g.siteState.push({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0, miasma: FALL_ADD });
-  g.wild = null; // 清めが止まり、跡が穢れる：野の濃さ（§53）を作り直させる
+  g.wild = null; // 清めが止まり、跡が穢れる：野の濃さを作り直させる
   s.ruinSiteId = site.id;
   s.stock = { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 };
   g.world.burnSettlement(s.x, s.y);
@@ -580,10 +580,10 @@ export function roomFor(g: Game, x: number, y: number): boolean {
     if (!s.fallen && d < 760) return false;
     if (s.fallen && d < 400 && d > 10) return false;
   }
-  // 聖都のまわりの人の土地には、新しい集落を開かない（寄りかかって暮らす村は、世界の始まりに寄せた二つだけ。§34）。
+  // 聖都のまわりの人の土地には、新しい集落を開かない（寄りかかって暮らす村は、世界の始まりに寄せた二つだけ）。
   if (g.world.nearHoly(x, y, HOLY_LAND)) return false;
   for (const st of g.world.sites) {
-    // 処刑場の丘は、浄めた後も柵と堀と盛り土の丘が残るので、その上には集落を開かない（設計書 §60）。
+    // 処刑場の丘は、浄めた後も柵と堀と盛り土の丘が残るので、その上には集落を開かない。
     if (st.purified && !st.enclosure) continue;
     // 新しい集落は小さな輪から始まるので、その広さで離れていればよい。
     if (dist(x, y, st.x, st.y) < st.r + RING_RADII[0] + 140) return false;
@@ -591,7 +591,7 @@ export function roomFor(g: Game, x: number, y: number): boolean {
   return g.world.settlementRoom(x, y);
 }
 
-/** 開拓の行き先を探す。浄化した廃村を空いた土地より優先する（設計書 §14）。 */
+/** 開拓の行き先を探す。浄化した廃村を空いた土地より優先する。 */
 export function pickFoundingSpot(g: Game, from: Settlement): { x: number; y: number; siteId?: number } | null {
   // 出発する集落から歩いて行ける所だけ（川向こうの、渡れない陸には開かない）。
   const gate = from.gates[0] ?? { x: from.x, y: from.y };
@@ -613,7 +613,7 @@ export function pickFoundingSpot(g: Game, from: Settlement): { x: number; y: num
     // 平らな所を少し好む（坂の一段が 300 遠いのと同じくらい。浄化していない場所の近さよりずっと弱い）。測るのが重いので、一番を置き換えうる所だけ測る。
     let score = near * 1000 + d;
     if (score < bs) score += g.world.slopeCost(x, y) * FOUND_SLOPE;
-    // 門の前が水に掛かる所には開かない（設計書 §48「門の前」）。いまの一番を置き換える所だけ見ればよい。
+    // 門の前が水に掛かる所には開かない。いまの一番を置き換える所だけ見ればよい。
     if (score < bs && g.world.gateFrontDry(x, y)) { bs = score; best = { x, y }; }
   }
   return best;

@@ -1,8 +1,8 @@
 import * as Eq from './equipment';
-// 主人公が、住民の仕事を自分でする（設計書 §26 E）。行いそのものが技を育てる。
+// 主人公が、住民の仕事を自分でする。行いそのものが技を育てる。
 //   耕す（畑の世話・刈り入れ）・集める（木を伐る・石を割る）・狩る（獲物を捌く）・建てる（建てる・直す）・
 //   鍛える（自分で武具を打つ）・治す（手当て）・弔う（自分で弔う・清める）・墓守の見守り・鐘つきの鐘。
-//   誓いを立てる・立て直す・解く（§29）もここ。どれも手を動かす作業（チャンネル）で、動くと止まる。
+//   誓いを立てる・立て直す・解くもここ。どれも手を動かす作業（チャンネル）で、動くと止まる。
 import { capOf } from './downed';
 import type { Game } from './game';
 import type { Building, Settlement, Corpse, GearSlot, Resident, Site } from './types';
@@ -345,7 +345,7 @@ function finishBury(g: Game, s: Settlement | undefined, id: number | undefined):
   }
 }
 
-/** 祭壇のない地を清められるか（「弔う」60、司祭・祓い手なら誰でも。§20 の司祭の清めと同じ）。 */
+/** 祭壇のない地を清められるか（「弔う」60、司祭・祓い手なら誰でも。司祭の清めと同じ）。 */
 export function cleanseBlocker(g: Game, site: Site): string | null {
   const r = hero(g);
   if (!r) return '';
@@ -375,7 +375,7 @@ function finishCleanse(g: Game, site: Site | undefined): void {
 
 // ---- 墓守・鐘つき ----
 
-/** 墓守：弔いを待つ亡骸を見守って、起き上がりを一晩遅らせる（一人一度。§26 G）。 */
+/** 墓守：弔いを待つ亡骸を見守って、起き上がりを一晩遅らせる（一人一度）。 */
 export function keepBlocker(g: Game, c: Corpse): string | null {
   const r = hero(g);
   if (!r) return '';
@@ -431,7 +431,7 @@ function finishBell(g: Game, s: Settlement | undefined): void {
   ringBell(g, s, 'ring');
 }
 
-// ---- 誓いを立てる・立て直す・解く（§29） ----
+// ---- 誓いを立てる・立て直す・解く ----
 
 /** この聖堂で誓いを立てられるか（騎士なら、立て直して仕える集落を移せるか）。 */
 export function swearBlocker(g: Game, s: Settlement): string | null {
@@ -559,7 +559,7 @@ function settlementOf(g: Game): Settlement | undefined {
   return settlementAt(g, g.body.x, g.body.y, 200) ?? g.settlement(hero(g)?.sid ?? null);
 }
 
-/** 初めての出来事を記録する（§26 K）。 */
+/** 初めての出来事を記録する。 */
 export function first(g: Game, r: Resident, key: string, text: string): void {
   Events.first(g, r, key, text);
 }

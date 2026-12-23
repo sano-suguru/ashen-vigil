@@ -1,4 +1,4 @@
-// 獣（設計書 §17）：一人ずつ動かす集落を選ぶ中心から遠い獣は、動かさずに置いておく（画面にも狩りにも出ないため）。
+// 獣：一人ずつ動かす集落を選ぶ中心から遠い獣は、動かさずに置いておく（画面にも狩りにも出ないため）。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Animal } from '../../src/game/types';

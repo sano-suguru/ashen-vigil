@@ -1,4 +1,4 @@
-// 冬の地面の雪と、雪の上の足跡（設計書 §50）：冬の進みで深さが変わる・原因のある所で薄い・水と氷には積もらない・
+// 冬の地面の雪と、雪の上の足跡：冬の進みで深さが変わる・原因のある所で薄い・水と氷には積もらない・
 // 足跡は雪の上にだけ残り、すぐに消える。
 import { describe, expect, test, vi } from 'vitest';
 import { buildModel, snowCover } from '../../src/art/models';

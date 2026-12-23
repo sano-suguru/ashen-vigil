@@ -1,4 +1,4 @@
-// 主人公の体（プレイヤーが動かす体。騎士でも騎士でなくても）。設計書 §5・§26。
+// 主人公の体（プレイヤーが動かす体。騎士でも騎士でなくても）。
 //   名前・家族・年齢・技は乗り移った住民の物（hero.ts）。ここは位置・体力・スタミナ・武具・運ぶ物と、動き・戦い。
 import { STAND as STAND_ } from './constants';
 import type { Game } from './game';
@@ -42,7 +42,7 @@ export interface BodyInput {
   aimX: number;
   aimY: number;
   attack: boolean;
-  /** 攻撃のボタンを押し続けている（弓を引く。§36・§61）。 */
+  /** 攻撃のボタンを押し続けている（弓を引く）。 */
   draw?: boolean;
   /** 引いている弓を、放たずにやめる（時が止まっていて、ボタンを離したのが見えなかった時など）。 */
   cancelDraw?: boolean;
@@ -64,7 +64,7 @@ export const BODY = {
   attackEnd: 0.64,
   attackRange: 34,
   attackArc: 1.05,
-  /** 槍（見張り生まれの主人公）は突く：幅を狭く（左右 26 度ほど）、少し遠くまで届く（§38）。 */
+  /** 槍（見張り生まれの主人公）は突く：幅を狭く（左右 26 度ほど）、少し遠くまで届く。 */
   spearRange: 44,
   spearArc: 0.45,
   damage: 30,
@@ -164,7 +164,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     if (g.bowLoose >= LOOSE_T) g.bowLoose = 0;
   }
   if (g.bowAim && (Eq.busy(g) || k.grip != null || Watch.heroAloft(g) || !Eq.hasBow(g))) g.bowAim = null;
-  // 構えの入力と連撃のつなぎの間・続けて弾けない間は、早く戻る時（倒れた・建物の中・高い所・手作業）も進める（§44）。
+  // 構えの入力と連撃のつなぎの間・続けて弾けない間は、早く戻る時（倒れた・建物の中・高い所・手作業）も進める。
   //   戻った最初のフレームに、押していない構えで弾いたり、前の振りの続きの段が出たりしないように。
   const blockNow = !!input?.block, pressed = (blockNow && !k.blockIn) || !!input?.blockTap;
   k.blockIn = blockNow;
@@ -181,7 +181,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   if (k.dead || k.inside != null || k.channel || Watch.heroAloft(g)) { k.comboQ = false; k.comboGapT = 0; k.combo = 0; k.parryT = 0; k.parryBuf = 0; }
   if (k.dead) { Watch.dropHero(g); return; }
   if (k.inside != null) { Watch.dropHero(g); if (k.grip != null) Downed.release(g); return; }
-  // 倒れ伏している間は、這う・呼ぶだけ（§45）。
+  // 倒れ伏している間は、這う・呼ぶだけ。
   if (k.down) { k.comboQ = false; k.combo = 0; k.parryT = 0; k.parryBuf = 0; Downed.bodyUpdate(g, dt, input?.mx ?? 0, input?.my ?? 0); return; }
   k.eatCd = Math.max(0, k.eatCd - dt);
   if (k.slowT) k.slowT = Math.max(0, k.slowT - dt);
@@ -194,14 +194,14 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
 
   const inp: BodyInput = input ?? { mx: 0, my: 0, aimX: k.x + Math.cos(k.facing), aimY: k.y + Math.sin(k.facing), attack: false, block: false, dodge: false, swap: false, cancelDraw: true }; // 手を離さずに休む・時が流れるなら、引いた弓は放たない
 
-  // 鳴り続ける鐘の音の輪の中で、すくんで動けない（構えも回避もできない。設計書 §51）。
+  // 鳴り続ける鐘の音の輪の中で、すくんで動けない（構えも回避もできない）。
   if ((k.cowT ?? 0) > 0) {
     k.blocking = false; k.parryT = 0; k.moving = false;
     if (k.action === 'hurt' || k.action === 'stagger') k.action = 'none'; // すくむ間に受けたのけぞりは、すくみの中で終える（解けた後に残さない）
     return;
   }
 
-  // 飢えの獣に押し倒されている間は、歩けず振れない。回避を押せば、スタミナを大きく使って蹴りとばす（足りなければ押さえられたまま。設計書 §51）。
+  // 飢えの獣に押し倒されている間は、歩けず振れない。回避を押せば、スタミナを大きく使って蹴りとばす（足りなければ押さえられたまま）。
   if (k.pinned) {
     const by = k.pinned.by;
     if (!g.undead.some((o) => o.id === by && o.deadT <= 0 && o.burnT <= 0)) k.pinned = undefined;
@@ -216,10 +216,10 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     }
   }
 
-  // 見張り台・石壁の上（登り降りの途中も）では、歩かず斬らず、弓で射る（§36）。
+  // 見張り台・石壁の上（登り降りの途中も）では、歩かず斬らず、弓で射る。
   if (Watch.heroAloft(g) && perchUpdate(g, dt, inp)) return;
 
-  // 倒れた住民をつかんでいる間は、止まれば傷を縛り、歩けば引きずる。打つ・守る・避ける・持ち替えると放す（§45）。
+  // 倒れた住民をつかんでいる間は、止まれば傷を縛り、歩けば引きずる。打つ・守る・避ける・持ち替えると放す。
   if (k.grip != null && Downed.gripUpdate(g, dt, inp.mx, inp.my, inp.attack || inp.block || inp.dodge || inp.swap || !!inp.weapon || k.action !== 'none')) return;
 
   // 手を動かす作業（漁る・祭壇を壊す）。動く・斬る・守る・避ける・傷を負うと止まる。
@@ -249,7 +249,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   if (k.parryT) k.parryT = Math.max(0, k.parryT - dt);
   // 行動の進行。
   if (k.action !== 'none') {
-    // 重い剣は振りが遅い（攻撃の時だけ時間をゆっくり進める）。連撃の段ごとに振りの長さが違う（§44）。
+    // 重い剣は振りが遅い（攻撃の時だけ時間をゆっくり進める）。連撃の段ごとに振りの長さが違う。
     const was = k.actionT;
     k.actionT += k.action === 'attack' ? (dt * Hero.swingSpeed(g)) / ((gearDef(k, 'sword').slow ?? 1) * comboStep(g).t) : dt;
     if (k.action === 'attack') {
@@ -276,7 +276,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     }
   }
 
-  // 防御。構えた瞬間だけ、受ければ弾ける（パリィ。§44）。構え直しを連打しても続けては弾けない。
+  // 防御。構えた瞬間だけ、受ければ弾ける（パリィ）。構え直しを連打しても続けては弾けない。
   // 弾けるのは構えを押した瞬間（少し早く押した分は保持する）だけ（押したまま振り終えて・打たれて構えが戻った時は弾かない）。
   //   押してすぐ離しても、弾ける間は弾く（構えた瞬間の盾で受ける）。
   const canGuard = !both && k.offhand === 'shield' && k.action === 'none' && k.stamina > 0;
@@ -290,7 +290,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     if (ax * ax + ay * ay > 4) k.facing = Math.atan2(ay, ax);
   }
 
-  // 攻撃。武器ごとの連撃（§44）：振っている間に押しておくか、振り終えてすぐ押せば次の段。最後の段の後は初めから。
+  // 攻撃。武器ごとの連撃：振っている間に押しておくか、振り終えてすぐ押せば次の段。最後の段の後は初めから。
   // 構えを押している・押したのを保持している・弾ける間が開いている時は構えている（松明では構えられないので、連撃も切らない）。
   const guarding = !both && k.offhand === 'shield' && (inp.block || (k.parryBuf ?? 0) > 0 || (k.parryT ?? 0) > 0);
   if (guarding || inp.dodge) { k.comboQ = false; if (guarding) k.comboGapT = 0; } // 構えている間・回避を押した時は、溜めた次の段を出さない（盾を下ろして振らない・回避を呑まない）。構えたら連撃は切れる
@@ -342,9 +342,9 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     const len = Math.hypot(inp.mx, inp.my);
     if (len > 0.01) {
       let sp = (k.blocking ? BODY.blockSpeed : BODY.speed) * g.world.walkMul(k.x, k.y);
-      // 溺れ屍の泥で足が重い（設計書 §19）。
+      // 溺れ屍の泥で足が重い。
       if (k.slowT) sp *= 0.6;
-      // 深手（体力 4 割未満）は歩みが重い（§40）。
+      // 深手（体力 4 割未満）は歩みが重い。
       if (k.hp < k.maxHp * 0.4) sp *= 0.85;
       if (k.corpse != null) sp *= CARRY_WALK;
       if (k.action === 'attack') sp *= 0.3;
@@ -376,14 +376,14 @@ function swingHit(g: Game): void {
   let hitAny = false;
   const torch = Eq.activeOffhand(g) === 'torch';
   const wk = Hero.meleeWeapon(g).kind, spear = wk === 'spear';
-  // 騎士・剣・務めの道具は斬る、槍は突く、棒は打つ（当たりの閃きの形。§38）。
+  // 騎士・剣・務めの道具は斬る、槍は突く、棒は打つ（当たりの閃きの形）。
   strikeWith(spear ? 'pierce' : wk === 'stick' ? 'blunt' : 'cut');
   const st = comboStep(g);
   const range = (spear ? BODY.spearRange : BODY.attackRange) + st.range, arc = (spear ? BODY.spearArc : BODY.attackArc) * st.arc;
   // 斬って分かれた長虫の後ろ半分を、同じ一振りでまた斬らないように、振った時のアンデッドだけを見る。
   for (const u of [...g.undead]) {
     if (u.hp <= 0 || !hits(W_HERO, u)) continue; // 吊られている屍・高く舞う鴉・潜む枝絡みには届かない（height.ts）
-    // 背骨の長虫は、一番近い節を斬る（設計書 §28）。
+    // 背骨の長虫は、一番近い節を斬る。
     const node = u.segs ? nearestNode(u, k.x + Math.cos(k.facing) * 10, k.y + Math.sin(k.facing) * 10) : 0;
     const at = u.segs ? wormNode(u, node) : u;
     const d = dist(k.x, k.y, at.x, at.y);
@@ -391,7 +391,7 @@ function swingHit(g: Game): void {
     if (d > reach) continue;
     const a = Math.atan2(at.y - k.y, at.x - k.x);
     if (d > 8 && Math.abs(angleDiff(k.facing, a)) > arc) continue;
-    // 柵・石壁・閉じた門の向こうには当たらない（§31）。腰ほどの垣は、長い槍だけが越えて届く（§55）。
+    // 柵・石壁・閉じた門の向こうには当たらない。腰ほどの垣は、長い槍だけが越えて届く。
     if (wallBetween(g.world, k.x, k.y, at.x, at.y) && !(spear && Hedge.hedgesOnly(g, k.x, k.y, at.x, at.y))) continue;
     hitAny = true;
     g.heroFightT = STAND_HOLD; // 構えや鎧に受けられた一撃も、そばで戦っている
@@ -401,7 +401,7 @@ function swingHit(g: Game): void {
     let dmg = BODY.damage * (sw.dmg ?? 1) * Hero.attackMul(g) * st.dmg;
     dmg *= torchBlow(u, torch); // 死霊・荷車・穢れの樹・凍え屍には火が効く（住民・騎士と同じ）
     if (u.kind === 'wraith') dmg *= sw.wraith ?? 1;
-    // 空の鎧：どこから斬っても構えで受け、構えが尽きて膝をついた間は倍で通る（設計書 §28）。
+    // 空の鎧：どこから斬っても構えで受け、構えが尽きて膝をついた間は倍で通る。
     if (u.kind === 'armor') {
       strikeByHero(g, true, torch, true);
       if (import.meta.env?.DEV && u.deadT <= 0) count++;
@@ -458,9 +458,9 @@ function swingHit(g: Game): void {
   strikeWith('cut');
   if (hitAny) {
     g.kick(st.heavy ? 0.3 : 0.15, k.facing); // 振った向きへ押す
-    // 当たった瞬間、画面の進みをわずかに止める（主人公の一撃だけ。住民・騎士の一撃では止めない。§38）。重い一撃は長く止める。
+    // 当たった瞬間、画面の進みをわずかに止める（主人公の一撃だけ。住民・騎士の一撃では止めない）。重い一撃は長く止める。
     g.hitStop = Math.max(g.hitStop, st.heavy ? 0.1 : 0.06);
-    // 戦うほど「戦う」の技が育つ（§26 E）。
+    // 戦うほど「戦う」の技が育つ。
     const r = Hero.heroOf(g);
     if (r) practice(g, r, 'fight', 1.2);
   }
@@ -472,11 +472,11 @@ function swingHit(g: Game): void {
  */
 export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1, by = 'zombie', unblockable = false, parriable = true, bleedFrom: { x: number; y: number } = { x: fromX, y: fromY }): void {
   const k = g.body;
-  // 時が流れている間、主人公は死なない（§26 D）。
+  // 時が流れている間、主人公は死なない。
   if (k.invulnT > 0 || g.flowing) return;
-  // 届くかは、狙う時と同じ高さの表で決める（住民と同じ。台の上には鴉と死霊だけ。§36）。
+  // 届くかは、狙う時と同じ高さの表で決める（住民と同じ。台の上には鴉と死霊だけ）。
   if (!Height.reaches(Height.reachOf(by), Height.bodyLevel(g))) return;
-  // 倒れ伏している間にまた打たれたら、死ぬ（§45）。
+  // 倒れ伏している間にまた打たれたら、死ぬ。
   if (k.down) { Downed.bodyStruckDown(g, by); return; }
   g.bowAim = null;
   lastBy = by;
@@ -500,24 +500,24 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
   }
   const aloft = Watch.heroAloft(g) != null;
   applyDamage(g, dmg, a, bleedFrom);
-  // 屍者に噛まれると、住民と同じく感染することがある（§26 F。騎士も同じ。§29）。
+  // 屍者に噛まれると、住民と同じく感染することがある（騎士も同じ）。
   if (!k.dead && (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog')) {
     const r = Hero.heroOf(g);
     if (r) maybeInfect(g, r, gearDef(k, 'armor').take ?? 1); // 鎧が牙を通しにくい
   }
-  // 獣の姿の人狼に裂かれると、住民と同じく 3 割で呪われる（設計書 §28）。
+  // 獣の姿の人狼に裂かれると、住民と同じく 3 割で呪われる。
   if (!k.dead && by === 'werewolf') Werewolf.maybeCurse(g, Hero.heroOf(g));
   if (k.action !== 'dodge' && !k.dead) {
     k.action = 'hurt';
     k.actionT = 0;
   }
-  // 高い所から打ち落とされた時は、登り口に倒れ伏したままにする（押し退けると登り口から離れる。§36）。
+  // 高い所から打ち落とされた時は、登り口に倒れ伏したままにする（押し退けると登り口から離れる）。
   if (aloft && Watch.heroAloft(g) == null) return;
   moveFriendly(g, k, -Math.cos(a) * 6, -Math.sin(a) * 6);
 }
 
 /**
- * パリィ（§44）：構えた瞬間に受けた一撃を弾く。スタミナも体力も減らず、打った敵はよろめいて構えも崩れる（その間は正面からも斬れる）。
+ * パリィ：構えた瞬間に受けた一撃を弾く。スタミナも体力も減らず、打った敵はよろめいて構えも崩れる（その間は正面からも斬れる）。
  * 打った敵が見つからなければ弾かない（ふつうに盾で受ける）。
  */
 function parry(g: Game, fromX: number, fromY: number, by: string): boolean {
@@ -532,7 +532,7 @@ function parry(g: Game, fromX: number, fromY: number, by: string): boolean {
   k.parryT = 0;
   parried(g, u, k.x, k.y);
   if (import.meta.env?.DEV) g.onCapture?.({ type: 'parry', x: k.x, y: k.y, actor: g.heroRid, target: u.id, kind: by });
-  // 主人公の弾きだけ、盾の縁に白い閃光と大きな火花の扇を出す（§44）。住民・騎士の弾きは parried の小さな火花のまま。
+  // 主人公の弾きだけ、盾の縁に白い閃光と大きな火花の扇を出す。住民・騎士の弾きは parried の小さな火花のまま。
   const a = Math.atan2(u.y - k.y, u.x - k.x);
   g.addFx({ kind: 'parry', x: k.x + Math.cos(a) * 8, y: k.y + Math.sin(a) * 8, z: 12, angle: a, life: 0.45 });
   g.kick(0.2, a);
@@ -542,7 +542,7 @@ function parry(g: Game, fromX: number, fromY: number, by: string): boolean {
   return true;
 }
 
-/** from は打った者の向き。画面は打った者から離れる向きへ押される（§44）。bleedFrom は血が離れる元。 */
+/** from は打った者の向き。画面は打った者から離れる向きへ押される。bleedFrom は血が離れる元。 */
 function applyDamage(g: Game, dmg: number, from: number, bleedFrom: { x: number; y: number }): void {
   const k = g.body;
   if (import.meta.env?.DEV) g.onCapture?.({ type: 'hurt', target: g.heroRid, kind: lastBy, x: k.x, y: k.y, damage: Math.min(k.hp, dmg) });
@@ -550,7 +550,7 @@ function applyDamage(g: Game, dmg: number, from: number, bleedFrom: { x: number;
   g.kick(0.3, from + Math.PI);
   if (dmg >= 1) {
     g.play('hurt', k.x, k.y);
-    // 見張り台・石壁の上（登り降りの途中も）なら、描く所の高さで血が散る（§36）。血は描く所から、打った者から離れる向きへ飛ぶ。
+    // 見張り台・石壁の上（登り降りの途中も）なら、描く所の高さで血が散る。血は描く所から、打った者から離れる向きへ飛ぶ。
     const at = Watch.heroBleed(g);
     g.addBlood(at.x, at.y, at.z + 10, 0.5, awayFrom(at.x, at.y, bleedFrom), at.surface, at.foot, at.perch);
   }
@@ -563,12 +563,12 @@ const DEATH_BY: Record<string, string> = {
 };
 
 function bodyDown(g: Game): void {
-  // 体力が尽きた主人公は、その場に倒れ伏す。起こされなければ血を流し尽くして死ぬ（§45。騎士も同じ）。
+  // 体力が尽きた主人公は、その場に倒れ伏す。起こされなければ血を流し尽くして死ぬ（騎士も同じ）。
   if (Downed.bodyCanFall(g)) { Downed.bodyFall(g, lastBy); return; }
   heroDies(g, lastBy === 'sourcelord' ? lordDeathText(g, lordSiteNear(g, g.body.x, g.body.y)) : DEATH_BY[lastBy] ?? '倒れた'); // 主は場所と主の名前で言う
 }
 
-/** 主人公の死（§26 F。騎士も同じ。§29）。一生はここで閉じる。 */
+/** 主人公の死（騎士も同じ）。一生はここで閉じる。 */
 export function heroDies(g: Game, cause: string): void {
   const k = g.body;
   // 高い所で倒れたら、登り口に落ちる（亡骸を建物の上に残さない）。
@@ -611,10 +611,10 @@ export function eat(g: Game, s: Settlement | null): string {
   return `干し肉と黒パンを口にした。（腹が満ちた${hurt ? '・体力 +8' : ''}・食料 -1）`;
 }
 
-/** 司祭の治療。感染・獣の呪いを治し、傷を癒す（傷の手当ては一日に一度。§40）。蓄えに薬草があればよく治る（設計書 §17）。 */
+/** 司祭の治療。感染・獣の呪いを治し、傷を癒す（傷の手当ては一日に一度）。蓄えに薬草があればよく治る。 */
 export function priestHeal(g: Game, s?: Settlement): string {
   const k = g.body;
-  // 一日に一度なのは傷の手当てだけ。感染・呪いの治療は、傷を診てもらった日でも受けられる（§40）。
+  // 一日に一度なのは傷の手当てだけ。感染・呪いの治療は、傷を診てもらった日でも受けられる。
   // 感染を治してもらう（薬草があれば治る）。
   const hr = Hero.heroOf(g);
   if (hr && hr.infectedDay != null && s) {
@@ -623,12 +623,12 @@ export function priestHeal(g: Game, s?: Settlement): string {
     if (res === 'cured') return `司祭が薬草を煎じ、黒ずんだ傷に当てた。感染が引いていく。（薬草 -${cost}）`;
     if (res === 'delayed') return '「薬草がない……祈りで一日だけ遅らせた。沼で薬草を摘んでくるのだ。」';
   }
-  // 獣の呪いも、初めて変わる前なら、司祭が薬草で祓う（設計書 §28）。
+  // 獣の呪いも、初めて変わる前なら、司祭が薬草で祓う。
   const wolf = Werewolf.heroCure(g, s);
   if (wolf) return wolf;
   if (k.hp >= Downed.bodyCap(g)) return '「あなたに癒すべき傷はない。」';
   if (k.healedDay === g.clock.day) return '「今日はもう、これ以上はできぬ。休みなされ。」';
-  // 夜に聖堂で司祭に診てもらった（residents.ts の夜の手当て）。傷の手当ては一日に一度（§40）。
+  // 夜に聖堂で司祭に診てもらった（residents.ts の夜の手当て）。傷の手当ては一日に一度。
   if (hr && g.nightTended.get(hr.id) === g.clock.day) return '「今夜はもう手当てをした。休みなされ。」';
   k.healedDay = g.clock.day;
   const herb = !!s && s.stock.herb >= 1;
@@ -637,14 +637,14 @@ export function priestHeal(g: Game, s?: Settlement): string {
   k.hp = Math.min(Downed.bodyCap(g), k.hp + amt);
   g.play('heal', k.x, k.y);
   g.addFx({ kind: 'heal', x: k.x, y: k.y, z: 10, life: 1.2 });
-  // 包帯を巻き、薬草を煎じた時は緑の湯気（§40）。
+  // 包帯を巻き、薬草を煎じた時は緑の湯気。
   if (hr) g.bandaged.set(hr.id, g.clock.day);
   if (herb) g.addFx({ kind: 'herb', x: k.x, y: k.y, z: 10, life: 1.6 });
   return herb ? `司祭が薬草を煎じ、傷に当てて祈りを唱えた。（体力 +${amt}・薬草 -1）` : `司祭が傷に手を当て、祈りを唱えた。（体力 +${amt}）`;
 }
 
 /**
- * 薬師に主人公の感染を治してもらう（§40。司祭のいない集落でも、村人と同じく薬師が治す。§26 G）。
+ * 薬師に主人公の感染を治してもらう（司祭のいない集落でも、村人と同じく薬師が治す）。
  * 薬草を使うのは柵のそばにいる時だけ（沼へ摘みに出ている薬師は、蓄えを持っていない）。薬師は祈らないので、薬草がなければ遅らせもしない。
  */
 export function herbalistCure(g: Game, s: Settlement, by: Resident): string {
@@ -658,7 +658,7 @@ export function herbalistCure(g: Game, s: Settlement, by: Resident): string {
   return `${by.name}が薬草を煎じ、黒ずんだ傷に当てた。感染が引いていく。（薬草 -${cost}）`;
 }
 
-/** 解けた川・増した浅瀬の上にいたら、近くの岸へ寄せる（設計書 §19）。 */
+/** 解けた川・増した浅瀬の上にいたら、近くの岸へ寄せる。 */
 export function unstick(g: Game): void {
   const k = g.body;
   const w = g.world;
@@ -677,7 +677,7 @@ export function clampToWorld(k: Body, w: number, h: number): void {
 }
 
 // ---------------------------------------------------------------------------------------------
-// 高い所から射る（§36）：左クリックを押している間に引き、離して放つ。狙いはマウスの指す地面の点で、
+// 高い所から射る：左クリックを押している間に引き、離して放つ。狙いはマウスの指す地面の点で、
 // いちばん近い（灯りの届く所の）敵に少し吸い付く。矢は狙った時の敵の場所へ飛び、着いた時にそこにいれば当たる。
 // ---------------------------------------------------------------------------------------------
 
@@ -799,7 +799,7 @@ function landing(g: Game, inp: BodyInput, t: Undead | null, bow: boolean): { x: 
 function aimPoint(p: { x: number; y: number }, reach: number, inp: BodyInput, t: Undead | Animal | null) {
   let x = t ? t.x : inp.aimX, y = t ? t.y : inp.aimY;
   if (t && ('moving' in t ? t.moving : t.state !== 'idle')) {
-    // 先を読む（§36）：マウスが動く敵の進む先にあれば、その分だけ前に落とす（後ろ・横へのずれは使わない）。
+    // 先を読む：マウスが動く敵の進む先にあれば、その分だけ前に落とす（後ろ・横へのずれは使わない）。
     const hx = Math.cos(t.heading), hy = Math.sin(t.heading);
     const lead = Math.min(AIM_SNAP, Math.max(0, (inp.aimX - t.x) * hx + (inp.aimY - t.y) * hy));
     x += hx * lead; y += hy * lead;

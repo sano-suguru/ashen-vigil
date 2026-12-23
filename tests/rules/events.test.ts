@@ -1,4 +1,4 @@
-// 人生の節目と小さな出来事（設計書 §26 K）。
+// 人生の節目と小さな出来事。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import type { Resident } from '../../src/game/types';
@@ -35,7 +35,7 @@ function livingParent(g: Game): Resident {
   return m;
 }
 
-describe('生まれの問い（§26 K）', () => {
+describe('生まれの問い', () => {
   test('始めた人は二つの問いを待つ。古い記憶が先、答えると何のために生きるか', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
@@ -141,7 +141,7 @@ describe('生まれの問い（§26 K）', () => {
   });
 });
 
-describe('15 歳の分かれ道（§26 K2）', () => {
+describe('15 歳の分かれ道', () => {
   test('家の仕事を継ぐ・旅に出る・修道の誓い', () => {
     const g = commoner('apprentice');
     const r = Hero.heroOf(g)!;
@@ -162,7 +162,7 @@ describe('15 歳の分かれ道（§26 K2）', () => {
   });
 });
 
-describe('感染した家族を匿うか（§26 K2）', () => {
+describe('感染した家族を匿うか', () => {
   test('薬草のない集落の感染者は、外へ出されるか匿われる。主人公の家族なら、主人公が決める', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
@@ -280,7 +280,7 @@ describe('感染した家族を匿うか（§26 K2）', () => {
   });
 });
 
-describe('匿われた感染者から移らない人（§26 K2・§40）', () => {
+describe('匿われた感染者から移らない人', () => {
   /** 主人公の集落の、主人公の家でない家に、匿われた感染者を一人。 */
   function hiddenSick() {
     const g = commoner();
@@ -365,7 +365,7 @@ describe('匿われた感染者から移らない人（§26 K2・§40）', () =>
   });
 });
 
-describe('初めての出来事と小さな日常（§26 K3）', () => {
+describe('初めての出来事と小さな日常', () => {
   test('住民も、初めて歩いた・言葉を話した・大人になった日が記録に残る', () => {
     const g = commoner();
     const s = g.settlement(Hero.heroOf(g)!.sid)!;
@@ -393,7 +393,7 @@ describe('初めての出来事と小さな日常（§26 K3）', () => {
     expect(n).toBeGreaterThan(2);
   });
 
-  test('小さな出来事は、その場にいる家族や見張りが主人公のそばで台詞にする。できごとには出さない（§41）', () => {
+  test('小さな出来事は、その場にいる家族や見張りが主人公のそばで台詞にする。できごとには出さない', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
     const s = g.settlement(r.sid)!;
@@ -415,7 +415,7 @@ describe('初めての出来事と小さな日常（§26 K3）', () => {
   });
 });
 
-describe('同じ季節の子（§26 K4）', () => {
+describe('同じ季節の子', () => {
   test('同じ季節に生まれた者と出会うと、互いの記録に残る', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
@@ -430,7 +430,7 @@ describe('同じ季節の子（§26 K4）', () => {
     expect(p.record.some((n) => n.text.includes(r.name))).toBe(true);
   });
 
-  test('獣の姿で出ている者には、変わった所へ行っても出会わない（人の体はどこにもいない。§28）', () => {
+  test('獣の姿で出ている者には、変わった所へ行っても出会わない（人の体はどこにもいない）', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
     const p = g.resident(g.life.peers.find((id) => g.resident(id)!.sid !== r.sid)!)!;

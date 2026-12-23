@@ -1,4 +1,4 @@
-// 場面の設計図（設計書 §15「置き場所の決まり」の 2）：役目を持った物の組を、アンカーのそばに関係の条件で組ごと置く。
+// 場面の設計図（設計書「置き場所の決まり」）：役目を持った物の組を、アンカーのそばに関係の条件で組ごと置く。
 // どの場面を置くかは、その場所の歴史と土地から選び（fit）、重みつきのシャッフルバッグで同じ場面を続けない。
 // 場面の物はどれも飾り（調べられず、セーブもしない）。シードから毎回同じに決まる。ただし飢えた骸は、ゲームを始める時に弔える骨に移す（miasma.ts の placeBones）。当たらないが、人の背丈ほどある空の蔵だけは歩けるマスを塞ぐ（world.ts）。
 import { hypot as hypot_ } from '../core/math';
@@ -75,7 +75,7 @@ export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
     fit: (c) => (c.where === 'grave' ? 1 : 0),
   },
   {
-    // 疫病の穢れの元（§51）：移るのを恐れた生き残りが、布に包んだ死者を穢れの元の前へ運んで積んだ山と、にじむ黒い水。
+    // 疫病の穢れの元：移るのを恐れた生き残りが、布に包んだ死者を穢れの元の前へ運んで積んだ山と、にじむ黒い水。
     // 山は穢れの元の前に寄せ、外へ行くほどまばらに（そこから外へ薄くなる。運びきれずに置かれた亡骸）。
     id: 'plagueHeap', rarity: 'common', anchors: ['source'], clear: 40,
     parts: [
@@ -87,7 +87,7 @@ export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
     fit: (c) => (c.where === 'source' && c.cause === 'plague' ? 1 : 0),
   },
   {
-    // 死者の群れの穢れの元（§51）：最後に人々が穢れの元に立て籠もり、戸口の前に家具を積んだが、外から破られた。
+    // 死者の群れの穢れの元：最後に人々が穢れの元に立て籠もり、戸口の前に家具を積んだが、外から破られた。
     // 内には立て籠もった者の骨が折り重なり、破られた囲いの外へ、逃げ出そうとした者の骨と折れた武器が散る。
     id: 'hordeBreach', rarity: 'common', anchors: ['source'], clear: 40,
     parts: [
@@ -100,7 +100,7 @@ export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
     fit: (c) => (c.where === 'source' && c.cause === 'horde' ? 1 : 0),
   },
   {
-    // 大火の穢れの元（§51）：逃げ込んだ人ごと焼けた所。灰はいまも燻り、焦げた骸が二人ずつ抱き合ったまま残る。
+    // 大火の穢れの元：逃げ込んだ人ごと焼けた所。灰はいまも燻り、焦げた骸が二人ずつ抱き合ったまま残る。
     // 焼け落ちた梁が倒れかかり、外へ、燃えながら逃げ出して倒れた骸が少し。
     id: 'fireAsh', rarity: 'common', anchors: ['source'], clear: 40,
     parts: [
@@ -112,7 +112,7 @@ export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
     fit: (c) => (c.where === 'source' && c.cause === 'fire' ? 1 : 0),
   },
   {
-    // 飢えの穢れの元（§51）：蓄えの尽きた冬、人々は空になった蔵のそばの穢れの元に集まり、そこで一人ずつ力尽きた。
+    // 飢えの穢れの元：蓄えの尽きた冬、人々は空になった蔵のそばの穢れの元に集まり、そこで一人ずつ力尽きた。
     // 弔う者も残らず、骸には鴉が群がる（鴉は骸ごとに world.ts で足す）。食べ物を探しに出て倒れた骸と空けた麻袋が、外へ行くほどまばらに残る。
     // 蔵は穢れの元の脇に寄せ（穢れの元の光の内に入れ、夜も見えるように）、建たなければ前の奥に建てる。
     id: 'famineStore', rarity: 'common', anchors: ['source'], clear: 40,
@@ -127,7 +127,7 @@ export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
     fit: (c) => (c.where === 'source' && c.cause === 'famine' ? 1 : 0),
   },
   {
-    // 見捨てられた穢れの元（§51）：人々は町を捨てて散り、残った者は助けを呼んで鐘を鳴らし続けたが、誰も戻らなかった。
+    // 見捨てられた穢れの元：人々は町を捨てて散り、残った者は助けを呼んで鐘を鳴らし続けたが、誰も戻らなかった。
     // 穢れの元の脇に鐘の台が立ち、綱の端を握ったまま倒れた骸が足もとに残る（骸は world.ts で台に合わせて置く）。
     // まわりには、戸を内から閉ざした小さな家が、穢れの元から外へ行くほどまばらに残り、中で一人ずつ寝床のまま死んでいる（寝床の骸は描く側が家に合わせて描く）。
     id: 'forsakenBell', rarity: 'common', anchors: ['source'], clear: 40,

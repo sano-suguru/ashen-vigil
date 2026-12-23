@@ -1,4 +1,4 @@
-// 橋の並べ方と、橋の上の人を持ち上げる高さ（設計書 §48「渡る所」。render/bridges.ts）。
+// 橋の並べ方と、橋の上の人を持ち上げる高さ（render/bridges.ts）。
 import { describe, expect, test } from 'vitest';
 import { bridgePieces, brokenBridgeOf, deckLift } from '../../src/render/bridges';
 import { BRIDGE_SCALE, DECK_H, SPAN_LEN } from '../../src/art/bridges';

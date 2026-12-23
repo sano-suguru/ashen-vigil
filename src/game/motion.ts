@@ -126,13 +126,13 @@ export function holdOf(g: Game, r: Resident): Hold | undefined {
   if (pe && onTop(pe)) {
     const s = g.settlement(r.sid);
     if (!s) return undefined;
-    // 踏み台の上で柵越しに突いている間・矢が尽きた時は、手の武器（§36）。
+    // 踏み台の上で柵越しに突いている間・矢が尽きた時は、手の武器。
     if (pe.perch.fence != null) return g.watchFoe.has(r.id) || (s.arrows ?? 0) < 1 ? undefined : 'bow';
     return (s.arrows ?? 0) >= 1 ? 'bow' : s.stock.stone >= 1 ? 'stone' : undefined;
   }
-  // 昼に鴉を射る狩人は弓（§28）。
+  // 昼に鴉を射る狩人は弓。
   if ((g.crowShot.get(r.id) ?? -1) > g.clock.day * 1e4 + actionTime(g.clock)) return 'bow';
-  // 倒れた者のそばで傷を縛る（§45）：手当てと同じく、両手をかざす。
+  // 倒れた者のそばで傷を縛る：手当てと同じく、両手をかざす。
   if (g.rescuers.has(r.id)) return 'tend';
   const t = r.task;
   if (!t || t.phase >= 2) return undefined;
@@ -143,7 +143,7 @@ export function holdOf(g: Game, r: Resident): Hold | undefined {
   }
   if (t.kind === 'mine' || t.kind === 'salvage' || t.kind === 'clear') return 'pick';
   if (t.kind === 'build') return 'hammer';
-  // 手当て：相手のそばで、両手をかざす（§40）。
+  // 手当て：相手のそばで、両手をかざす。
   if (t.kind === 'heal' && t.phase === 1) return 'tend';
   // 司祭のいない集落で弔う者は、亡骸の前に片膝をつき、手を合わせて祈る（司祭は司祭の祈りの姿のまま）。
   if (t.kind === 'rite' && t.phase === 1 && r.job !== 'priest') return 'pray';
@@ -176,7 +176,7 @@ export function groundPose(g: Game, r: Resident): { pose: GroundPose; frame: num
   const hold = holdOf(g, r);
   const af = r.state === 'fight' ? attackFrame(r, hold) : -1;
   if (af >= 0) return { pose: 'attack', frame: af, hold };
-  // 振りかぶりを弾こうと構えている間は、武器を振り上げた溜めの姿で待つ（§44）。
+  // 振りかぶりを弾こうと構えている間は、武器を振り上げた溜めの姿で待つ。
   if (r.state === 'fight' && !hold && parrying(g, { kind: 'resident', id: r.id, x: r.x, y: r.y })) return { pose: 'attack', frame: 0, hold };
   // 打たれた直後は、のけぞる（振っている最中・構えている間は、騎士と同じく振りを止めない）。
   if (recoiling(r)) return { pose: 'hurt', frame: 0, hold };
@@ -185,7 +185,7 @@ export function groundPose(g: Game, r: Resident): { pose: GroundPose; frame: num
 }
 
 /**
- * 倒れ伏した者のもがくフレーム（§45）：上体を沈める（0）と、片肘で持ち上げて手を伸ばす（1）を、ゆっくり行き来する。
+ * 倒れ伏した者のもがくフレーム：上体を沈める（0）と、片肘で持ち上げて手を伸ばす（1）を、ゆっくり行き来する。
  * 血が減る（left が 0 へ近づく）ほど、持ち上げる間が短く、沈んでいる間が長くなる（弱っていく）。主人公も同じ。
  */
 export function fallenFrame(since: number, left: number): 0 | 1 {
@@ -205,10 +205,10 @@ export function undeadSwingFrame(attackT: number, wind: number): 0 | 1 {
   return attackT < wind - Math.min(UNDEAD_STRIKE, wind * 0.4) ? 0 : 1;
 }
 
-/** 地を這う・背の低い敵（槍は斜め下へ突く。§38）。 */
+/** 地を這う・背の低い敵（槍は斜め下へ突く）。 */
 const LOW = new Set(['dog', 'beetle', 'worm']);
 /**
- * 槍を突く高さ（§38。描くためだけで、当たりの決まりは変えない）：(x, y) から向き heading の前、reach 以内でいちばん近い敵が、
+ * 槍を突く高さ（描くためだけで、当たりの決まりは変えない）：(x, y) から向き heading の前、reach 以内でいちばん近い敵が、
  * 低い敵なら -1（斜め下）、宙を舞う鴉なら 1（斜め上）、ほかは undefined（胸の高さで水平）。
  */
 export function aimAt(g: Game, x: number, y: number, heading: number, reach: number): -1 | 1 | undefined {
@@ -227,7 +227,7 @@ export function aimAt(g: Game, x: number, y: number, heading: number, reach: num
 }
 
 /**
- * いま手当てしている所（§40。描くためだけ）：手当てする者のいる所 (x, y)、受ける者の体 (px, py)、手当ての経った秒 t。
+ * いま手当てしている所（描くためだけ）：手当てする者のいる所 (x, y)、受ける者の体 (px, py)、手当ての経った秒 t。
  * 近くに敵がいて待っている間（t が 0）は数えない。
  */
 export function tendings(g: Game): { x: number; y: number; px: number; py: number; t: number }[] {

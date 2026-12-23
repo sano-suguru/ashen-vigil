@@ -1,4 +1,4 @@
-// 倒れ伏す・助け起こす（設計書 §45）。
+// 倒れ伏す・助け起こす。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Resident } from '../../src/game/types';
@@ -34,7 +34,7 @@ function fell(g: Game, r: Resident): void {
   Residents.hurtResident(g, r, r.hp + 5, 'zombie');
 }
 
-describe('倒れ伏す（§45）', () => {
+describe('倒れ伏す', () => {
   test('一人ずつ動かす集落の大人は、体力が尽きると死なずに倒れ伏し、最大体力が減る', () => {
     const g = setup();
     const r = lone(g);
@@ -113,7 +113,7 @@ describe('倒れ伏す（§45）', () => {
   });
 });
 
-describe('助け起こす（§45）', () => {
+describe('助け起こす', () => {
   test('倒れた住民を、そばの住民が傷を縛って起こす。起きた体力は少なく、最大体力は減ったまま', () => {
     const g = setup();
     const spot = standSpot(g, g.home.x, g.home.y, 60)!;
@@ -237,7 +237,7 @@ describe('助け起こす（§45）', () => {
   });
 });
 
-describe('起こしに来る印と、倒れた時の手の物（§45）', () => {
+describe('起こしに来る印と、倒れた時の手の物', () => {
   test('倒れた主人公のもとへ向かっていた住民が向かうのをやめたら、印が外れ、主人公はまた這える', () => {
     const g = setup();
     for (const o of g.rOf(g.home)) if (o.id !== g.heroRid) { o.x = g.home.x - 300; o.y = g.home.y; }
@@ -288,7 +288,7 @@ describe('起こしに来る印と、倒れた時の手の物（§45）', () => 
   });
 });
 
-describe('仲間が主人公を見ている（§45）', () => {
+describe('仲間が主人公を見ている', () => {
   test('主人公の後ろから屍者が来ると、そばの住民が「後ろだ」と叫ぶ', () => {
     const g = setup();
     const o = g.rOf(g.home).find((p) => p.id !== g.heroRid && p.age >= 15 && p.inside == null)!;
@@ -301,7 +301,7 @@ describe('仲間が主人公を見ている（§45）', () => {
     expect(g.residents.some((p) => (p.sayText ?? '').includes('後ろ'))).toBe(true);
   });
 
-  test('柵の向こうの屍者には「後ろだ」と叫ばず、囲まれたとも見ない（柵越しには打って来られない。§31）', () => {
+  test('柵の向こうの屍者には「後ろだ」と叫ばず、囲まれたとも見ない（柵越しには打って来られない）', () => {
     const g = setup();
     const s = fencedOf(g);
     // 柵の一枚の内と外に、主人公と屍者を置く。主人公は柵に背を向ける。

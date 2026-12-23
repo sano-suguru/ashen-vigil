@@ -1,5 +1,5 @@
 import * as Eq from './equipment';
-// 人狼（設計書 §28 の十三体目）。昼は住民として暮らし、夜に獣になって集落の中から出てくる。
+// 人狼。昼は住民として暮らし、夜に獣になって集落の中から出てくる。
 //   - 呪い：獣の姿の人狼に傷を負わされると 3 割で呪われる。呪われた流れ者が門に来ることもある。手帳には出ない。
 //   - 変わる夜：呪われた日を 1 日目として、3 日目の夜から一晩おき。夕暮れから少しして、その場で獣になる（家の中なら戸を内から破る）。
 //   - 夜明け：人へ戻り、その場に倒れて眠る。眠っている所を見られると、正体が知られる。祓い手は、近くに寄れば見抜く。
@@ -102,7 +102,7 @@ export function curse(g: Game, r: Resident): boolean {
   // 手帳には出さない。主人公だけは、傷の様子に気づく（何の傷かは書かない）。
   if (r.id === g.heroRid) {
     g.addLog('裂かれた傷が、妙に熱を持っている。', 'bad');
-    // 主人公だけは、傷が鼓動に合わせて暗い赤に疼くのを見て、聞く（何の呪いかは見せない。住民には出さない：誰が呪われたかが分かってしまう。設計書 §28）。
+    // 主人公だけは、傷が鼓動に合わせて暗い赤に疼くのを見て、聞く（何の呪いかは見せない。住民には出さない：誰が呪われたかが分かってしまう）。
     g.addFx({ kind: 'heat', x: g.body.x, y: g.body.y, z: 10, life: 2 });
     g.play('heartbeat', g.body.x, g.body.y, 0.9);
   }
@@ -211,7 +211,7 @@ export function update(g: Game, dt: number): void {
 /** 一人ずつ動かしている所にいるか（その夜、本当に獣になる）。 */
 function here(g: Game, r: Resident): boolean {
   if (r.id === g.heroRid) return !g.body.dead && !g.flowing;
-  // 聖都の住民は、その人の区画を一人ずつ動かしている時だけ（§56）。
+  // 聖都の住民は、その人の区画を一人ずつ動かしている時だけ。
   return !r.trip && r.sid >= 0 && g.detailed.has(r.sid) && (r.role == null || Holy.live(g, r));
 }
 
@@ -222,7 +222,7 @@ export function turn(g: Game, r: Resident): Undead {
   if (r.turnedDay == null) r.turnedDay = day;
   const isHero = r.id === g.heroRid;
   const k = g.body;
-  // 高い所の上で変われば、登り口に下りてから（獣を建物の上に出さない。§36）。
+  // 高い所の上で変われば、登り口に下りてから（獣を建物の上に出さない）。
   if (isHero) Watch.dropHero(g); else Watch.dropResident(g, r);
   const at = whereIs(g, r) ?? r;
   const inside = at.inside;
@@ -358,7 +358,7 @@ function unturn(g: Game, r: Resident, u: Undead, slumber: boolean): void {
   if (slumber) r.slumberT = WOLF.slumber;
 }
 
-/** 獣の姿で出ている人を、獣のいた所で人へ戻す（主人公がその人を継ぐ時。眠り込まずに目を覚ます。§28）。 */
+/** 獣の姿で出ている人を、獣のいた所で人へ戻す（主人公がその人を継ぐ時。眠り込まずに目を覚ます）。 */
 export function wake(g: Game, r: Resident): void {
   const u = r.beast == null ? undefined : g.undead.find((o) => o.id === r.beast);
   if (!u) { r.beast = undefined; if (r.inside === PROWLING) r.inside = null; return; }
@@ -419,7 +419,7 @@ export function banish(g: Game, r: Resident): string {
 }
 
 /**
- * 追い出された騎士は、誓いを終えて務めのない人に戻る（§28）。体を集落に残さない（同じ人が二人にならない）。
+ * 追い出された騎士は、誓いを終えて務めのない人に戻る。体を集落に残さない（同じ人が二人にならない）。
  * 聖堂の剣と鎧は聖堂に返し、ほかの武具は持っていく。仕える集落が落ちた騎士の誓いの終わり方（hero.ts の endOath）にならう。
  */
 function leaveOath(g: Game, r: Resident, s: Settlement): void {

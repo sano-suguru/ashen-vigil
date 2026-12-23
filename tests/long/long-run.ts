@@ -22,7 +22,7 @@ import { MAX_SETTLEMENTS, WORLD_W, WORLD_H } from '../../src/game/constants';
 import { STEP, guard, reload, overlappingBuildings } from '../helpers/game';
 import { cpuMs, recordLoad } from '../helpers/cpu';
 
-// 世界を作る時間は、一辺を倍にした広さ（設計書 §3）で、テストの中（import がプロパティ参照に変換されて遅い）でもこれに収まる所に置く。
+// 世界を作る時間は、一辺を倍にした広さで、テストの中（import がプロパティ参照に変換されて遅い）でもこれに収まる所に置く。
 export const LIMIT = { chooseMs: 20, dayMs: 4000, tickMs: 500, genMs: 5000, saveBytes: 1 << 20, loadMs: 2000 };
 const now = cpuMs;
 /** 測る前のウォームアップの日数。 */
