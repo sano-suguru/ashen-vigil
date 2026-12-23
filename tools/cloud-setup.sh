@@ -6,9 +6,11 @@
 set -euo pipefail
 
 # 版を固定する（latest だと作り直すたびにふるまいが変わりうる）。NODE_VER は手で .nvmrc の版の範囲に保つ
-NODE_VER=v26.13.1
+NODE_VER=v26.15.1
 NPM_VER=12.2.3
-CF_VER=1.0.0
+CF_VER=1.3.0
+FONTTOOLS_VER=4.69.1
+BROTLI_VER=1.2.1
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN="$HOME/.local/bin"
@@ -49,3 +51,9 @@ if [ -x "$CF_BIN" ]; then ln -sf "$CF_BIN" "$BIN/"; fi
 # 依存を lock ファイルどおりに入れる
 cd "$ROOT"
 npm ci
+
+# フォントを使う文字だけに絞る時（scripts/subset-fonts.py）に使う。
+# OS の Python に入れるのを pip が断る環境（PEP 668）でも入るようにする。
+# ふだんの開発には要らないので、入らなくても知らせるだけで続ける
+PIP_BREAK_SYSTEM_PACKAGES=1 PIP_ROOT_USER_ACTION=ignore python3 -m pip install -q --disable-pip-version-check "fonttools==${FONTTOOLS_VER}" "brotli==${BROTLI_VER}" \
+  || echo "fonttools と brotli を入れられなかった（フォントを絞る時だけ要る）" >&2
