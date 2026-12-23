@@ -57,7 +57,7 @@ function buildingCells(b: Building, wall: boolean): BuildingCells {
     // 門で開け閉めするのは戸の幅だけ。両脇の門柱・杭・石積みは柵と同じく通れない。
     const door = isGate(b.type) ? Gate.DOOR_HALF[b.type] : 0;
     // 柵は隣の区画と継ぎ目なくつながるよう線を少し延ばす。垣は逆に縮め、塞ぐセルを垣の敷地の内に収める
-    //   （敷地の外まで塞ぐと、隣に建った建物と合わせて垣の両端が閉じ、家との間に入れなくなる。§55）。
+    //   （敷地の外まで塞ぐと、隣に建った建物と合わせて垣の両端が閉じ、家との間に入れなくなる）。
     const half = b.type === 'hedge' ? b.w / 2 - HEDGE_END : b.w / 2 + 2;
     const ca = Math.cos(b.rot), sa = Math.sin(b.rot);
     const ax = b.x - ca * half, ay = b.y - sa * half, bx = b.x + ca * half, by = b.y + sa * half;
@@ -72,7 +72,7 @@ function buildingCells(b: Building, wall: boolean): BuildingCells {
           if (gate && Math.abs((cx - b.x) * ca + (cy - b.y) * sa) <= door) out.door.push(k);
         }
       }
-    // 石壁の内側の石段（一枚おき。§36）：段の膝より高い所は壁の一部として塞ぐ。低い登り口は通れる。
+    // 石壁の内側の石段（一枚おき）：段の膝より高い所は壁の一部として塞ぐ。低い登り口は通れる。
     if (stairWall(b)) {
       const st = Watch.stairOf(b).mid;
       eachFootCell(footprint('wallstair')!, st.x, st.y, b.rot, (k) => { out.stair.push(k); });
@@ -166,7 +166,7 @@ export interface Tier {
 
 /**
  * 村を柵で囲うか：柵か石壁がもう一枚でも立っているか、夜に見張りと夜番を立てて守れる大人の数（主人公も入れる）がいるか。
- * それより少ない村は囲わず、夜は聖堂に籠もる（設計書 §55）。
+ * それより少ない村は囲わず、夜は聖堂に籠もる。
  */
 export function enclosing(g: Game, s: Settlement): boolean {
   if (groupBuildings(g.bOf(s)).walls.some((b) => isWall(b.type) && !b.winter && b.progress > 0)) return true;
@@ -204,7 +204,7 @@ function ringMaterial(g: Game, s: Settlement, lv: number): 'open' | 'wood' | 'st
 
 /**
  * 柵・石壁 b が段 lv の線のどの区画に立つか（立たなければ null）。囲い足している段では、今の段の柵のうち
- * 土台のままの所に立つ物も、その段の区画に立つ物として数える（建て直さずに使い続ける。設計書 §55）。
+ * 土台のままの所に立つ物も、その段の区画に立つ物として数える（建て直さずに使い続ける）。
  */
 function wallIndex(s: Settlement, lv: number): (b: Building) => number | null {
   const shared = lv === s.ringGrow ? reverse(sharedSegs(s, ringLv(s), lv)) : null;
@@ -233,7 +233,7 @@ export function stoneCount(g: Game, s: Settlement): number {
 }
 
 /**
- * 集落の段階（設計書 §32）：一の段（小屋）→ 二の段（柵の輪が閉じた）→ 三の段（石壁が輪の半分・見張り台 2）→ 四の段（頂）。
+ * 集落の段階：一の段（小屋）→ 二の段（柵の輪が閉じた）→ 三の段（石壁が輪の半分・見張り台 2）→ 四の段（頂）。
  * 名前は性格ごとに違う（world/names.ts の STAGE_NAMES）。段階は表示にせず、文の中の言葉として使う。
  */
 export function tier(g: Game, s: Settlement): Tier {
@@ -282,7 +282,7 @@ export function stageLine(s: Settlement, now: number): string {
   return first < now ? `${stageName(s.kind, first)}から始まり、いまは${nowName}` : `いまは${nowName}`;
 }
 
-/** 段階が上がった時の知らせ（名札ではなく、起きたことの文。§32）。 */
+/** 段階が上がった時の知らせ（名札ではなく、起きたことの文）。 */
 export function stageRiseText(s: Settlement, from: number, to: number): { head: string; body: string } {
   const prev = stageName(s.kind, from), next = stageName(s.kind, to);
   const what = to >= 3 ? '石の壁が輪を巡った' : to === 2 ? '石垣が立ち始めた' : '柵が巡った';
@@ -412,7 +412,7 @@ const DOOR_CLEAR = 50;
 const BEHIND_CLEAR = 44;
 
 /** 新しい建物の置き場所を探す。聖堂に近い空き地から。 */
-/** among：篝火を、柵の際ではなく家々の間に置く（死霊に人を奪われた集落。§36）。 */
+/** among：篝火を、柵の際ではなく家々の間に置く（死霊に人を奪われた集落）。 */
 /** lot：敷地の大きさ（家は型ごとに違う。lotOf）。省くと BUILD_DEFS の大きさ。 */
 export function findSpot(g: Game, s: Settlement, type: BuildingType, among = false, lot?: { w: number; d: number }): { x: number; y: number } | null {
   const def = lot ?? BUILD_DEFS[type];
@@ -422,7 +422,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   // 建物は柵の輪の内側に。畑と墓地は柵の外（集落の土地の内）にも作る。
   const field = type === 'farm' || type === 'graveplot';
   const R = reachR(s), land = field ? FIELD_R : R;
-  // 輪を広げている間は、新しい輪の線もまたがない（設計書 §6）。田畑の好みも新しい輪のすぐ外に。
+  // 輪を広げている間は、新しい輪の線もまたがない。田畑の好みも新しい輪のすぐ外に。
   const lvs = s.ringGrow != null ? [ringLv(s), s.ringGrow] : [ringLv(s)];
   const outerLv = lvs[lvs.length - 1];
   const baseR = ringR(s);
@@ -484,7 +484,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       const center = dist(x, y, vx, vy);
       let score = center;
       if (type === 'farm') {
-        // 囲い足した区画には畑を作らない。広げている時は新しい線で測る（設計書 §55）。
+        // 囲い足した区画には畑を作らない。広げている時は新しい線で測る。
         const out = rimAt(s, x, y, outerLv);
         if (center < out && out > baseR) continue;
         // 畑は柵のすぐ外を好む。点はここで決まるので、同点かそれより悪い所は残りの判定を省く。
@@ -499,12 +499,12 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
           ? Math.min(dist(x, y, chapelFire.doorX - 55, chapelFire.doorY + 30), dist(x, y, chapelFire.doorX + 55, chapelFire.doorY + 30))
           : Math.abs(center - (rim - 42));
       }
-      // 墓地は聖堂の脇（東か西）、灰の碑は墓地の脇に（設計書 §19）。
+      // 墓地は聖堂の脇（東か西）、灰の碑は墓地の脇に。
       if (type === 'graveplot') {
         score = Math.min(dist(x, y, vx + 125, vy - 40), dist(x, y, vx - 125, vy - 40));
       }
       if (type === 'ashstele') score = grave ? dist(x, y, grave.x + grave.w / 2 + 24, grave.y) : dist(x, y, vx + 70, vy - 100);
-      // 家の並べ方は集落の性格で変える（設計書 §17）。環状・一本道沿い・固まって。
+      // 家の並べ方は集落の性格で変える。環状・一本道沿い・固まって。
       if (type === 'house' || type === 'storehouse' || type === 'smithy') {
         const lay = KIND_LAYOUT[s.kind];
         if (lay === 'ring') score = Math.abs(center - rim * 0.52) * 1.5 + Math.abs(y - vy) * 0.1;
@@ -512,7 +512,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
         else score = dist(x, y, vx, vy - 10) * 1.2;
       }
       if (score >= bd) continue;
-      // 見張り台は輪へ向けて建てるので、柵に向く面の距離で測る（柵の内側にぴったり接する。§36）。
+      // 見張り台は輪へ向けて建てるので、柵に向く面の距離で測る（柵の内側にぴったり接する）。
       const reach = tower ? center + TOWER_INSET - 1 : Math.hypot(dx, dy);
       // 建物は柵の線の内に（その向きの線まで）。畑と墓地は集落の土地の内に。
       if (reach > rim - (tower ? 0 : 16)) continue;
@@ -883,7 +883,7 @@ function planSiteFarm(g: Game, st: Settlement): Building | null {
   return null;
 }
 
-/** (x, y) に建てる見張り台の向き。梯子（モデルの南面）を集落の真ん中へ向ける（§36）。 */
+/** (x, y) に建てる見張り台の向き。梯子（モデルの南面）を集落の真ん中へ向ける。 */
 export function towerRot(s: Settlement, x: number, y: number): number {
   return Math.atan2(y - s.y, x - s.x) + Math.PI / 2;
 }
@@ -934,7 +934,7 @@ export function housingCapacity(g: Game, s: Settlement): number {
 }
 
 /**
- * 段 lv の柵の線で、柵を立てない区画を記録する（設計書 §55）：区画の柵の長さの全体が、ふだん渡れない深さの水か崖の上に乗る所。
+ * 段 lv の柵の線で、柵を立てない区画を記録する：区画の柵の長さの全体が、ふだん渡れない深さの水か崖の上に乗る所。
  * 一部だけ深い水にかかる区画には柵を立てる（浅瀬にも立て、守りの弱い所として残る）。段の線を決めた時に一度だけ測る（水も崖も動かない）。
  */
 export function markOpenSegs(g: Game, s: Settlement, lv: number): void {
@@ -982,7 +982,7 @@ function iceGaps(g: Game, s: Settlement, own: Building[]): number[] {
   return waterSegs(g, s).filter((i) => { if (has.has(i)) return false; const p = g.ringPos(s, i, lv); return !!iceWorkSpot(g, s, p.x, p.y); });
 }
 
-/** 付け柵を立てたいか：岸が凍り始めていて、柵を立てた村で（柵のない村は聖堂に籠もる。§55）、立てていない水の側がある。 */
+/** 付け柵を立てたいか：岸が凍り始めていて、柵を立てた村で（柵のない村は聖堂に籠もる）、立てていない水の側がある。 */
 function wantsIceFence(g: Game, s: Settlement, own: Building[]): boolean {
   return g.world.riverMode === 'icing' && groupBuildings(own).walls.some((b) => isWall(b.type) && !b.winter && b.progress >= 1) && iceGaps(g, s, own).length > 0;
 }
@@ -1008,7 +1008,7 @@ export function iceBreach(g: Game, s: Settlement): boolean {
 
 /**
  * 付け柵を片付ける：全部が凍った後は、建て切れなかった付け柵をやめる（その冬は破れ目のまま。払った木材は使っていないので戻す）。
- * 氷が解けたら、付け柵を取り払い、建っていた物の木材の半分を蔵に戻す（設計書 §55）。川の様子が変わった時と、大工が建てる物を選ぶ時に呼ぶ。
+ * 氷が解けたら、付け柵を取り払い、建っていた物の木材の半分を蔵に戻す。川の様子が変わった時と、大工が建てる物を選ぶ時に呼ぶ。
  */
 export function tidyIceFences(g: Game, s: Settlement): void {
   const m = g.world.riverMode;
@@ -1058,7 +1058,7 @@ export function annexShape(s: Settlement, gate: { angle: number }): number[] | n
 }
 
 /**
- * 柵の輪を広げる（設計書 §6・§55）。輪が閉じていて手狭なら、門の外の側に区画を囲い足し始める（ふさがれていれば、
+ * 柵の輪を広げる。輪が閉じていて手狭なら、門の外の側に区画を囲い足し始める（ふさがれていれば、
  * もう一つの門の側）。囲い足した区画の柵が閉じたら、区画の内に入った古い柵を取り払って資材の半分を蓄えに戻し、
  * 土台のままの所の柵は新しい段の柵として使い続ける。
  */
@@ -1086,7 +1086,7 @@ export function growRing(g: Game, s: Settlement): void {
     // 村の土も、囲い足した区画まで（丸く塗ると、囲い足していない側の柵の外まで村の土になる）。
     for (const sg of annex) g.world.paintVillage(s.x + Math.cos(sg.a) * (sg.r - 40), s.y + Math.sin(sg.a) * (sg.r - 40), 75);
     g.navDirty = true;
-    g.addChronicle(`${where}囲い足した柵が閉じ、内に入った古い柵を取り払った。`, 'good'); // 見た目で分かるので、できごとには出さない（§41）
+    g.addChronicle(`${where}囲い足した柵が閉じ、内に入った古い柵を取り払った。`, 'good'); // 見た目で分かるので、できごとには出さない
     return;
   }
   if (!s.cramped || !ringComplete(g, s)) return;
@@ -1101,7 +1101,7 @@ export function growRing(g: Game, s: Settlement): void {
     const next = s.ringRadii.length - 1;
     markOpenSegs(g, s, next);
     const keep = sharedSegs(s, lv, next);
-    // 門の区画には柵を立てない所がない（門の立たない側ができない）。町の壁の残りの区画は動かさない（壁を背にしたまま。§55）。
+    // 門の区画には柵を立てない所がない（門の立たない側ができない）。町の壁の残りの区画は動かさない（壁を背にしたまま）。
     const kept = new Set(keep.values());
     let ok = !s.openSegs![next]?.some((i) => isGateSeg(s, i, next))
       && !g.bOf(s).some((b) => b.type === 'wallstub' && !b.broken && b.ring != null && wallLv(b, s) === lv && !kept.has(b.ring));
@@ -1118,13 +1118,13 @@ export function growRing(g: Game, s: Settlement): void {
     }
     if (!ok) { s.ringRadii.pop(); s.ringShapes.length = s.ringRadii.length; s.openSegs!.length = Math.min(s.openSegs!.length, s.ringRadii.length); continue; }
     s.ringGrow = next;
-    g.addChronicle(`${where}柵の内が手狭になった。門の外に区画を囲い足し始める。`, 'info'); // 見た目で分かるので、できごとには出さない（§41）
+    g.addChronicle(`${where}柵の内が手狭になった。門の外に区画を囲い足し始める。`, 'info'); // 見た目で分かるので、できごとには出さない
     markLineFarms(g, s);
     return;
   }
 }
 
-// ---- 新しい柵の線にかかる畑（設計書 §6） ----
+// ---- 新しい柵の線にかかる畑 ----
 // 輪を広げ始めたら、新しい輪の線に縄を張る。線にかかる畑は、代わりの畑を先に外へ作り、
 // 次の刈り入れを済ませてから取り払う（冬に入ったら刈り入れを待たずに取り払う）。その区画の柵は畑が無くなってから立てる。
 
@@ -1152,7 +1152,7 @@ function markLineFarms(g: Game, s: Settlement): void {
   if (lv == null) return;
   const where = s.id === g.homeSid ? '' : `${s.name}で`;
   let marked = 0;
-  // 新しい柵の線にかかる落ちた町の跡は、焼け残りを蔵へ移して取り払う（§55。片付け切っていなくても柵を通す）。
+  // 新しい柵の線にかかる落ちた町の跡は、焼け残りを蔵へ移して取り払う（片付け切っていなくても柵を通す）。
   for (const b of g.bOf(s)) {
     if (!isRemnant(b.type) || (b.type === 'wallstub' && b.ring != null)) continue; // 輪の線の上の町の壁は、線の一部
     let on = false;
@@ -1197,7 +1197,7 @@ export function afterHarvest(g: Game, b: Building): void {
 
 export type Wish = { t: BuildingType | 'sitefarm' | 'smithyup' | 'chapelup' | 'housefire' | 'step' | 'icefence'; why: string };
 
-/** 住民が次に建てたい物と、その理由（建てたい順）。chooseConstruction が建て、掲示板が理由を出す（§5）。 */
+/** 住民が次に建てたい物と、その理由（建てたい順）。chooseConstruction が建て、掲示板が理由を出す。 */
 export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]; fences: Building[] } {
   const alive = g.rOf(s).length;
   const houses = housingCapacity(g, s);
@@ -1207,7 +1207,7 @@ export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]
   for (const b of buildings.others) {
     switch (b.type) {
       case 'farm': if (b.evict) evicted = true; else farms++; break;
-      // 輪を広げたら、新しい輪に接して建て直す（§36）。
+      // 輪を広げたら、新しい輪に接して建て直す。
       case 'watchtower': if (onRing(s, b)) towers++; break;
       // 家々の間の篝火は柵の際の数に入れない。
       case 'brazier': if (b.amongHouses) housefires++; else braziers++; break;
@@ -1219,7 +1219,7 @@ export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]
   const ring = material !== 'open';
   const wants: Wish[] = [];
   const want = (t: Wish['t'], why: string) => wants.push({ t, why });
-  // 岸が凍り始めたら、水の側に付け柵を立てる。全部が凍るまでに立て切らなければ、その冬は破れ目が残るので、建てたい物の先頭に（設計書 §55）。
+  // 岸が凍り始めたら、水の側に付け柵を立てる。全部が凍るまでに立て切らなければ、その冬は破れ目が残るので、建てたい物の先頭に。
   if (wantsIceFence(g, s, own)) want('icefence', '凍り始めた川の側に付け柵を立てる');
   // 鍛冶場は、打つ鉄が蓄えにあれば建てる。騎士のいる集落は、騎士の武具を打つので鉄がなくても建てる（騎士が鉄を取りに行く）。
   const smithy = smithyOf(g, s);
@@ -1228,11 +1228,11 @@ export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]
   const farmNeed = Math.ceil(alive / (3 * Math.min(1, workMul(g, s, 'farm'))));
   if (evicted && farms < Math.max(1, farmNeed)) want('farm', '柵の線にかかる畑の代わりを、外に作る');
   if (houses < alive) want('house', '住む家が足りない');
-  // 叩かれた・破られた丸太の柵の内側に、踏み台を据える（柵越しに突けるように。§36）。安く早く据えられるので、夜を越すための物として
+  // 叩かれた・破られた丸太の柵の内側に、踏み台を据える（柵越しに突けるように）。安く早く据えられるので、夜を越すための物として
   //   住まいの次に置く。数を抑え、夜の火の薪を残す。
   const fences = ring ? stepFences(s, buildings) : [];
   if (fences.length && buildings.steps.length < STEP_CAP[ringTier(s)]) want('step', '叩かれた柵の内側から突けるように');
-  // 人が増えたら、柵より先に、夜に皆で籠もれる木の礼拝堂を建てる（§55）。
+  // 人が増えたら、柵より先に、夜に皆で籠もれる木の礼拝堂を建てる。
   const chNext = chapelNext(g, s, ring);
   if (chNext === WOOD_CHAPEL) want('chapelup', '夜に皆で籠もれる礼拝堂を建てる');
   // 柵は、夜に見張りと夜番を立てて守れる人数になってから立て始める。一度立て始めた柵は、人が減っても立て続ける。
@@ -1243,9 +1243,9 @@ export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]
   if (s.stock.wood >= 14 && g.world.sites.some((o) => o.purified)) want('sitefarm', '浄めた土地に畑を広げる');
   if (houses < alive + 2 && s.stock.food > alive * 3) want('house', '食料に余裕があり、子を迎える家を建てる');
   if (braziers < 2) want('brazier', '夜の灯りが足りない');
-  // 死霊に人を奪われた集落は、家々の間に篝火を足す（灯りが死霊を弱らせる。設計書 §36）。
+  // 死霊に人を奪われた集落は、家々の間に篝火を足す（灯りが死霊を弱らせる）。
   if (housefires < Math.min(HOUSEFIRE_MAX, s.wraithDead ?? 0)) want('housefire', '死霊に人を奪われ、家々の間に灯りを足す');
-  // 柵で囲わない村は、家の菜園の側に垣をめぐらす（屍者は越えられず、長い槍だけが越えて届く。設計書 §55）。
+  // 柵で囲わない村は、家の菜園の側に垣をめぐらす（屍者は越えられず、長い槍だけが越えて届く）。
   if (Hedge.hedging(g, s) && Hedge.hedgeless(own).length) want('hedge', '家の菜園の側に垣をめぐらす');
   if (!store && alive >= 5) want('storehouse', '蓄えを置く倉庫がない');
   if (!smithy && store && alive >= 6 && (s.stock.iron > 0 || knightGears(g, s).length)) want('smithy', '鉄を打つ鍛冶場がない');
@@ -1260,12 +1260,12 @@ export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]
   if (ring && towers < Math.min(2, lvNow + 1)) want('watchtower', '高い所から見張る');
   if (houses < alive + 2) want('house', '空き家を用意しておく');
   if (braziers < [2, 3, 5][lvNow] && ring) want('brazier', '柵の際の灯りを足す');
-  // 石の聖堂と石壁は、倉庫の石を取り合う。先に石がそろった方から建つ（§55）。
+  // 石の聖堂と石壁は、倉庫の石を取り合う。先に石がそろった方から建つ。
   if (chNext === STONE_CHAPEL) want('chapelup', '蓄えた石で、礼拝堂を石の聖堂に建て替える');
   if (store && replace) want('stonewall', '柵を石で築き直す');
   if (stone && towers < [1, 3, 4][lvNow]) want('watchtower', '石壁の見張りを増やす');
   if (smithy) want('smithyup', '蓄えの鉄で、鍛冶場を増築する');
-  // 墓地が埋まりかけたら広げる（設計書 §19）。
+  // 墓地が埋まりかけたら広げる。
   if (plots && graves >= plots * 6 - 1 && plots < 4) wants.splice(Math.min(2, wants.length), 0, { t: 'graveplot', why: '墓地が埋まりかけている' });
   return { wants, fences };
 }
@@ -1295,7 +1295,7 @@ function planKeys(g: Game, s: Settlement, count: number, lastId: number, done: n
   return (t) => `${s.id}:${t}:${ownState}${t === 'sitefarm' ? `:${siteFarmState()}` : ''}`;
 }
 
-/** 掲示板に出す村の予定：建てている物と、次に建てたい物（三つまで。一つの建物は一度だけ）とその理由（§5）。 */
+/** 掲示板に出す村の予定：建てている物と、次に建てたい物（三つまで。一つの建物は一度だけ）とその理由。 */
 export function boardPlans(g: Game, s: Settlement): { doing: string[]; next: string[]; stalled: boolean } {
   const own = g.bOf(s);
   // 建てている物：同じ物はまとめて数を添え、資材が届かず手を付けられない物には印を付ける（大工はそれを先に建てる）。
@@ -1336,7 +1336,7 @@ export function boardPlans(g: Game, s: Settlement): { doing: string[]; next: str
 }
 
 /**
- * 聖堂を次の格に建て替えるなら、その格（資材は見ない。§55）：祈りの場は大人が CHAPEL_FROM 人になったら木の礼拝堂に、
+ * 聖堂を次の格に建て替えるなら、その格（資材は見ない）：祈りの場は大人が CHAPEL_FROM 人になったら木の礼拝堂に、
  * 木の礼拝堂は柵の輪が閉じて倉庫が建ったら石の聖堂に。建て替えの最中・壊れている間・石の聖堂は null。
  */
 export function chapelNext(g: Game, s: Settlement, ring?: boolean): number | null {
@@ -1386,7 +1386,7 @@ function upgradeReady(g: Game, s: Settlement, sm = smithyOf(g, s)): boolean {
 /** 柵の内に置けなかった時、輪を広げるきっかけにする物（住まいと仕事場。見張り台や篝火の置き場がないだけでは広げない）。 */
 const NEEDS_ROOM: ReadonlySet<string> = new Set(['house', 'storehouse', 'smithy']);
 
-/** 倉庫か木の礼拝堂が建ったら、開拓者の荷車は要らない（食料はそちらに納める。§55）。荷車の板は蔵の木材に戻る。 */
+/** 倉庫か木の礼拝堂が建ったら、開拓者の荷車は要らない（食料はそちらに納める）。荷車の板は蔵の木材に戻る。 */
 function tidyCart(g: Game, s: Settlement, cart: Building): void {
   if (!g.bOf(s).some((b) => isStanding(b) && (b.type === 'storehouse' || isHall(b)))) return;
   g.removeBuilding(cart);
@@ -1419,7 +1419,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
     if (!started && (b.upgrade || (b.progress < 1 && (b.supplied || canAfford(g, s, b.type))))) started = b;
   }
   if (repair) return repair;
-  // 付け柵は、岸だけが凍る数日のうちに立て切らないと間に合わないので、建てかけ・資材待ちの物より先に（設計書 §55）。
+  // 付け柵は、岸だけが凍る数日のうちに立て切らないと間に合わないので、建てかけ・資材待ちの物より先に。
   // 建てかけの付け柵を続け、払えていない付け柵があるうちは次を計画しない（木材一つ分で二つ計画すると、払えない方が大工を止める）。
   if (g.world.riverMode === 'icing') {
     // 計画した後に立つ所がなくなった付け柵（岸の所に建物が建った）へは、大工を向けない。
@@ -1440,7 +1440,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   // 建てかけがあれば waiting で戻っている。修理を探す時に見た最大の番号と、全棟が完成した数を使う。
   const keyOf = planKeys(g, s, own.length, lastId, own.length);
   for (const { t } of wants) {
-    // 置き場所が見つからなかった物は、その日はもう探さない（負荷対策。§26 で一生が長くなったため）。
+    // 置き場所が見つからなかった物は、その日はもう探さない（負荷対策。一生が長いため）。
     // 自分の集落が変わった時（建物が建った・無くなった・建ち上がった、柵の輪が広がった）だけ、同じ日でも探し直す。
     // 木や地形の変わりでは探し直さず、次の日を待つ（世界のどこかで木が切られるたびに探し直すと、同じ失敗を何度も繰り返す）。
     // 浄化した場所の畑は、ほかの集落の畑と、場所に住み直した集落も見るので、それらが変わった時も探し直す。
@@ -1480,7 +1480,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
       continue;
     }
     if (t === 'chapelup') {
-      // 木の礼拝堂のまわりに石を積むので、建て替えの間も籠もれる（§55）。始めた時に払う。
+      // 木の礼拝堂のまわりに石を積むので、建て替えの間も籠もれる。始めた時に払う。
       const ch = chapelOf(g, s), to = chapelNext(g, s);
       if (!ch || to == null || !canAfford(g, s, 'chapel')) continue;
       const cost = CHAPEL_UPGRADE[to].cost;
@@ -1577,7 +1577,7 @@ export function kindleIfDue(g: Game): void {
 }
 
 /**
- * 夕暮れ（暗くなり始めた時）：篝火と見張り台の火籠に一晩分の薪をくべて火を入れる（設計書 §6）。柵の際の火（篝火と見張り台）から先に、木材が足りなければ残りは灯さない。
+ * 夕暮れ（暗くなり始めた時）：篝火と見張り台の火籠に一晩分の薪をくべて火を入れる。柵の際の火（篝火と見張り台）から先に、木材が足りなければ残りは灯さない。
  * 家々の間の篝火は後回し（木材を家や修理に回すか、火に回すかのトレードオフ）。
  */
 export function onDusk(g: Game): void {
@@ -1660,14 +1660,14 @@ export function damageBuilding(g: Game, b: Building, amt: number): boolean {
     g.report(s, `${s && s.id !== g.homeSid ? s.name + 'の' : ''}${name}が破られた！`, 'bad', b.type === 'chapel' || b.type === 'house');
     g.play(isLine(b.type) ? 'wall_hit' : 'door_break', b.x, b.y, 1.3);
     collapseSound(g, [b]);
-    // 壊れた家のまわりに焦げ跡が残る（日がたつと草が戻る。設計書 §19）。
+    // 壊れた家のまわりに焦げ跡が残る（日がたつと草が戻る）。
     if (!isLine(b.type)) scorch(g, b.x, b.y, Math.max(b.w, b.d) / 2 + 10);
     g.shake = Math.max(g.shake, 0.4);
-    // 夜に破られたら、警鐘を鳴らす（設計書 §36）。
+    // 夜に破られたら、警鐘を鳴らす。
     Watch.onBroken(g, b, plugged);
     return true;
   }
-  // 夜に外から叩かれている柵へ、夜番と見張りが寄る（設計書 §36）。
+  // 夜に外から叩かれている柵へ、夜番と見張りが寄る。
   if (g.night && (isWall(b.type) || b.type === 'wallstub')) (onStruck_ ??= Watch.onStruck)(g, b);
   return false;
 }

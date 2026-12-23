@@ -15,28 +15,28 @@ const MAIL_C = 0x5d636d, PLATE_C = 0x8b9098;
 export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' | 'priest' | 'watchman' | 'gravekeeper' | 'herbalist' | 'peddler' | 'bellringer' | 'exorcist' | 'knight' | 'none';
 export interface Look {
   sex: 'm' | 'f'; age: 'adult' | 'child' | 'elder'; job: Job; hair: number; skin: number; cloth: number;
-  /** 老いが来て髪が白い（§33 の 18）。姿と務めの装いはそのまま、髪の色だけが変わる。 */
+  /** 老いが来て髪が白い。姿と務めの装いはそのまま、髪の色だけが変わる。 */
   grey?: boolean;
-  /** 聖都の役目の装い（§56）。 */
+  /** 聖都の役目の装い。 */
   garb?: import('../kinds').HolyGarb;
   sick?: boolean; risen?: boolean; zombie?: boolean; hanged?: boolean;
-  /** 屍者の変わり種（設計書 §19。ドット絵の VARIANT_G）：溺れ屍・灰被り・凍え屍・枝絡み。 */
+  /** 屍者の変わり種（ドット絵の VARIANT_G）：溺れ屍・灰被り・凍え屍・枝絡み。 */
   variant?: 'drowned' | 'ashen' | 'frost' | 'thorn';
   /** 鍛冶場で打った鎧（主人公）：1 は鎖帷子、2 は板金。服の上に見え、前掛けと長衣は外す（ドット絵の heroSprite と同じ）。 */
   armor?: number;
   /**
    * 務めの道具の代わりに手にする物（どの務めでも）：木を切る斧・石を割るつるはし・建てる槌、
-   * 見張り台・石壁の上の弓と、矢が尽きた時に落とす石（設計書 §36）。
+   * 見張り台・石壁の上の弓と、矢が尽きた時に落とす石。
    */
   hold?: Hold;
-  /** 槍を突く高さ（§38）：-1 は低い敵へ斜め下、1 は宙の敵へ斜め上。決めなければ胸の高さで水平に。 */
+  /** 槍を突く高さ：-1 は低い敵へ斜め下、1 は宙の敵へ斜め上。決めなければ胸の高さで水平に。 */
   aim?: -1 | 1;
-  /** 深手（体力 4 割未満）：前かがみで、片手で脇腹を押さえる（§40）。 */
+  /** 深手（体力 4 割未満）：前かがみで、片手で脇腹を押さえる。 */
   hurt?: boolean;
-  /** 手当てを受けた：左の二の腕に包帯（§40）。 */
+  /** 手当てを受けた：左の二の腕に包帯。 */
   bandage?: boolean;
 }
-/** tend は手当て：両手を相手へかざす（§40）。 */
+/** tend は手当て：両手を相手へかざす。 */
 export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone' | 'tend' | 'knife' | 'pluck' | 'pray' | 'reap' | 'hoe' | 'smith' | 'butcher' | 'rope';
 
 // 素材の番号（0 は空き）。
@@ -48,9 +48,9 @@ export const HOOD = 32, HOOD_D = 33, GOLD = 34, BRONZE = 35, HOT = 36, EMBER = 3
 export const ROBE = 42, ROBE_D = 43, SHAWL = 44, SHAWL_D = 45, FEATHER = 46, STICK_W = 47, SICK_SPOT = 48, ZEYE = 49, BLOOD = 50, SOCKET = 51;
 // 屍者の変わり種の仕上げ：凍え屍の霜・灰被りの灰・溺れ屍の濡れた光・枝絡みの小枝と葉。
 export const FROST = 52, ASH = 53, WET = 54, TWIG = 55, TWIG_G = 56;
-/** 手当ての包帯（§40）。 */
+/** 手当ての包帯。 */
 export const BANDAGE = 57;
-/** 聖騎士団の陣羽織の赤い十字（§56）。 */
+/** 聖騎士団の陣羽織の赤い十字。 */
 export const MARK = 58;
 
 /** 務めの装い。前のドット絵の lookGarb と同じ選び方。 */
@@ -86,7 +86,7 @@ export interface Garb3 {
   pack?: boolean;
   /** 背の矢筒（狩人）。 */
   quiver?: boolean;
-  /** 胸の赤い十字（聖騎士団の白い陣羽織。§56）。 */
+  /** 胸の赤い十字（聖騎士団の白い陣羽織）。 */
   cross?: boolean;
 }
 
@@ -122,7 +122,7 @@ export function garbOf(l: Look): Garb3 {
 }
 
 /**
- * 聖都の役目の装い（§56）。務めの装いの上に重ねる。
+ * 聖都の役目の装い。務めの装いの上に重ねる。
  * 大司教は白い長衣に冠と緋の肩掛け、修道士は茶の長衣と頭巾、聖騎士団は白い陣羽織に赤い十字と兜、
  * 衛兵は都の青い綿入れ、商人は背負子を下ろして赤いつばの帽子と前掛け、パン焼きは白い頭巾と前掛け、織り手は青い前掛けと三角巾。
  */
@@ -139,7 +139,7 @@ function holyGarb(g: Garb3, k: import('../kinds').HolyGarb): void {
 }
 
 /**
- * 体つき（設計書 §54）：職業ごとの背丈・肩幅・胴の厚み・腕と脚の太さ。身なりと合わせて、遠目の形で職業が分かるようにする。
+ * 体つき：職業ごとの背丈・肩幅・胴の厚み・腕と脚の太さ。身なりと合わせて、遠目の形で職業が分かるようにする。
  * 性別と年齢の体つきの上に重ね、同じ職業なら誰でも同じ（人ごとの差は付けない）。子どもは務めがないので、どれも重ねない。
  */
 export interface Frame {
@@ -163,7 +163,7 @@ const FRAMES: Record<Job, Frame> = {
   knight: PLAIN, none: PLAIN,
   blacksmith: { leg: -0.3, torso: 0, wide: 1.25, deep: 1.2, arm: 1.3, thigh: 1 }, // 炉の前の厚い胸と太い腕
   priest: { leg: 1.2, torso: 0.9, wide: 0.82, deep: 0.88, arm: 0.88, thigh: 1 }, // 細く背が高く、背筋が伸びる
-  watchman: { leg: 0.5, torso: 0.5, wide: 1.15, deep: 1.12, arm: 1.15, thigh: 1 }, // 大柄でがっしり（§26 F：見張りの体は大きい）
+  watchman: { leg: 0.5, torso: 0.5, wide: 1.15, deep: 1.12, arm: 1.15, thigh: 1 }, // 大柄でがっしり（見張りの体は大きい）
   gravekeeper: { leg: 0, torso: -0.3, wide: 0.8, deep: 0.85, arm: 0.85, thigh: 1 }, // 痩せて、立つ・歩く時は背を丸める（resgear の posture）
   farmer: { leg: -0.5, torso: -0.2, wide: 1.12, deep: 1.12, arm: 1.1, thigh: 1.22 }, // 畑で踏ん張る、ずんぐりした体と太い脚
   gatherer: { leg: 0, torso: 0, wide: 1.06, deep: 1.04, arm: 1.28, thigh: 1 }, // 斧を振る太い腕。立つ・歩く時は少し前かがみ（resgear の posture）

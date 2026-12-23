@@ -1,4 +1,4 @@
-// 多くのシードでの約束（設計書 §18・§51）。歴史と廃村の跡を同じ40の世界で調べる。
+// 多くのシードでの約束。歴史と廃村の跡を同じ40の世界で調べる。
 import { beforeAll, expect, test } from 'vitest';
 import * as WorldMod from '../../src/world/world';
 
@@ -16,7 +16,7 @@ beforeAll(() => {
   }
 }, 600_000); // 40 の世界を作る（一つ数秒。既定の 2 分では足りない）
 
-test('行方知れずの騎士は約 7 割で、騎士の人数の出やすさは §18 のまま、結末は二通り出る', () => {
+test('行方知れずの騎士は約 7 割で、騎士の人数の出やすさは決まりどおり、結末は二通り出る', () => {
   let missing = 0, risen = 0, origin = 0;
   const counts = [0, 0, 0, 0, 0];
   for (const knights of histories) {

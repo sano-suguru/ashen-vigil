@@ -1,5 +1,5 @@
 // 第3段階：世界を画面なしで何日分も流し、集落が生まれる・育つ・人が行き来する・落ちる様子を日ごとに出す。
-// 世界は終わらない（§30）ので、いつも指定の日数まで流し、すべて落ちた日と住み直しの数を最後に出す。
+// 世界は終わらないので、いつも指定の日数まで流し、すべて落ちた日と住み直しの数を最後に出す。
 // 使い方：npm run sim:world -- [シード] [日数] [fight|idle|roam|away]
 //   fight：主人公（誓いを立てた騎士）は自分の集落に近い敵へ向かって斬るだけの単純な自動操作で戦う（npm run sim と同じ）。
 //   idle：主人公は自分の集落の中に立っているだけ。
@@ -56,7 +56,7 @@ function line(): void {
   });
   const trav = g.residents.filter((r) => r.alive && r.trip);
   const tk = (k: string) => trav.filter((r) => r.trip!.kind === k).length;
-  // 第5段階：弔いを待つ亡骸・感染・起き上がった者（§19）と、場所の状態（祭壇・鎮まりかけ・浄化。§20）。
+  // 第5段階：弔いを待つ亡骸・感染・起き上がった者と、場所の状態（祭壇・鎮まりかけ・浄化）。
   const dead = g.residents.filter((r) => !r.alive);
   const rest = (k: string) => dead.filter((r) => r.rest === k).length;
   const sick = g.residents.filter((r) => r.alive && r.infectedDay != null).length;
@@ -67,7 +67,7 @@ function line(): void {
 
 if (mode === 'away') place(g, 150, 150);
 line();
-// 世界は終わらない（§30）：生き残りの集落がすべて落ちた日と、そこから住み直された日を数える。
+// 世界は終わらない：生き残りの集落がすべて落ちた日と、そこから住み直された日を数える。
 const emptied: number[] = [], relit: number[] = [];
 let wasEmpty: number | null = null;
 const knownIds = new Set(g.settlements.map((s) => s.id));
@@ -100,7 +100,7 @@ console.log('--- 年代記 ---');
 for (const e of g.chronicle) console.log(`${e.day}日目 ${e.text}`);
 const counts = { births: g.stats.births, deaths: g.stats.deaths };
 console.log(`集落 ${g.settlements.length}（生き残り ${g.settlements.filter((s) => !s.fallen).length}）　一人ずつ動かした住民の最大 ${maxDetailed}人　旅人の最大 ${travelersMax}人　生まれた ${counts.births}・死んだ ${counts.deaths}`);
-// 第5段階：世界に残ったもの（設計書 §19）。
+// 第5段階：世界に残ったもの。
 console.log('--- 世界に残ったもの ---');
 for (const s of g.settlements) {
   const plots = Funeral.graveplots(g, s);

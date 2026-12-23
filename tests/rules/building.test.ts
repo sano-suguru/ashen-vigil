@@ -558,7 +558,7 @@ describe('門から聖堂への通り道', () => {
   });
 });
 
-describe('篝火（§6・§36）', () => {
+describe('篝火', () => {
   test('死霊に人を奪われた集落は、家々の間に篝火を足す', () => {
     const g = newGame();
     const s = fencedOf(g);

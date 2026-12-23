@@ -1,4 +1,4 @@
-// 灯りのゆらぎ（設計書 §10「灯りのゆらぎ」）：火は不規則にゆらいで風で強まり、穢れた祭壇はゆっくり脈打ち、祈りの灯りや家の灯りはほとんど揺れない。
+// 灯りのゆらぎ：火は不規則にゆらいで風で強まり、穢れた祭壇はゆっくり脈打ち、祈りの灯りや家の灯りはほとんど揺れない。
 import { describe, expect, test } from 'vitest';
 import { flame, breath, waver, seedAt } from '../../src/render/flicker';
 import type { LightSource } from '../../src/game/light';

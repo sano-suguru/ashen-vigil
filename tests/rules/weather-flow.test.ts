@@ -1,4 +1,4 @@
-// 天気の移り変わり（設計書 §49）。
+// 天気の移り変わり。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Weather } from '../../src/game/types';

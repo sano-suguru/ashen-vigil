@@ -1,4 +1,4 @@
-// 行き先の印（設計書 §31）。
+// 行き先の印。
 // 運んでいる資源・担いでいる亡骸・連れている人を、どこへ持っていけば終わるかを返す。描くのは renderer。
 //   - 資源：納められる倉庫・聖堂。自分の集落では柵の門にも（柵に入れば食料のほかは納まる。柵のない集落では聖堂）。
 //   - 亡骸・骨：弔ってもらえる集落の墓地の入り口・灰の碑（どちらもなければ聖堂）。
@@ -78,7 +78,7 @@ export function canDeliverAt(g: Game, b: Building): boolean {
   return b.sid !== g.homeSid || res.includes('food');
 }
 
-/** この集落に納められる物（礼にもらった物は、くれた集落には納め直せない。§26）。 */
+/** この集落に納められる物（礼にもらった物は、くれた集落には納め直せない）。 */
 export function deliverableRes(g: Game, sid: number): (keyof Stock)[] {
   return RES_ORDER.filter((r) => deliverable(g, sid, r) > 0);
 }

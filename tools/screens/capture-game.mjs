@@ -1,7 +1,7 @@
 // 人に見せるためのゲーム画面のスクショを撮る（第1〜第6段階のシーン）。
 // 先に npm run dev を起動しておく（開発時だけある window.__av を使う）。出力は tools/screens/out/game/。
 // 見栄えのため、資材を足して数日分早送りし、夜の襲撃はアンデッドと騎士の位置を並べて撮る。
-// シーンごとの寄せは、ゲームと同じ「騎士の背丈が画面の高さに占める割合」（cam.frame。ゲームで選べる 0.09〜0.15 の中）で決め、fit で寄せ具合に直す（設計書 §10）。
+// シーンごとの寄せは、ゲームと同じ「騎士の背丈が画面の高さに占める割合」（cam.frame。ゲームで選べる 0.09〜0.15 の中）で決め、fit で寄せ具合に直す。
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,7 +19,7 @@ const SCALE = LIGHT ? 1 : 2;
 const [VW, VH] = (process.env.SHOTS_SIZE || '1600x900').split('x').map(Number);
 const PICK = ARGS.filter((a) => !a.startsWith('--'));
 const want = (n) => !PICK.length || PICK.some((t) => n.startsWith(t) || n.includes(t));
-// 部分ごとのシーン（撮る順）。a：タイトルから新しく始める・b：誓いを立てた騎士の世界・c：第6段階の騎士でない主人公の世界・d：誓いと騎士の死（§29）・e：誰もいない世界（§30）・f：門の開け閉め（§31）。
+// 部分ごとのシーン（撮る順）。a：タイトルから新しく始める・b：誓いを立てた騎士の世界・c：第6段階の騎士でない主人公の世界・d：誓いと騎士の死・e：誰もいない世界・f：門の開け閉め。
 const PARTS = {
   a: ['01_title', '34a_choose', '34_birth', '35_childhood'],
   b: ['02_village_day', '03_dialog', '04_notebook', '05_night_raid', '06_village_night', '07_ruin_salvage', '08_altar_lord', '09_smithy', '10_purified', '11_other_village', '12_escort', '13_settlements', '14_rite', '15_special_place', '16_legend', '17_old_records', '18_funeral', '19_epitaphs', '20_carry_corpse', '21_infected', '22_risen', '23_blight', '24_fallen_ruin', '25_fall_record', '26_variants_deadknight', '27_fog', '28_frozen_river', '29_world_record', '30_guide', '32_priest_cleansing', '33_altar_ruin', '31_close_world'],
@@ -139,7 +139,7 @@ async function partA(p) {
   await untilShown(p, '#loading', true);
   await wait(p, 800);
   if (await shot(p, 'a', '01_title')) return;
-  // 34a〜35. 生まれの候補・生まれ・これまで（第6段階 §26）
+  // 34a〜35. 生まれの候補・生まれ・これまで（第6段階）
   await p.keyboard.press('KeyF');
   await untilShown(p, '.choose');
   await wait(p, 800);
@@ -155,7 +155,7 @@ async function partA(p) {
 
 /** 第1〜第5段階のシーン（始まりの町で誓いを立てた騎士の世界）。 */
 async function partB(p) {
-  // ここからの第5段階までのシーンは、始まりの町の聖堂で誓いを立てた騎士の世界で撮る（開発とテストの既定の始まり。§29）。
+  // ここからの第5段階までのシーンは、始まりの町の聖堂で誓いを立てた騎士の世界で撮る（開発とテストの既定の始まり）。
   await p.goto(`${BASE}/?seed=12345&birth=knight`);
   await ready(p);
   // シーンで使うヘルパー関数をここで用意する。__thawDay（23・32 で使う）は雪のない日にする：冬なら次の春の一日目へ進め、冬でなければ日を変えない
@@ -251,7 +251,7 @@ async function partB(p) {
     mk('zombie', 24, 4); mk('zombie', 34, -22); mk('skeleton', 44, 20); mk('zombie', 62, -6); mk('zombie', 80, 26); mk('wraith', 20, -60);
     mk('bloated', 58, 44);
     mk('banner', 70, 30); // 旗持ちの骸骨（まわりの者の足元に赤い揺らめき）
-    // 膨れ屍が破れた跡の瘴気（設計書 §28）
+    // 膨れ屍が破れた跡の瘴気
     { const gx = kx - ox * 40 + oy * 46, gy = ky - oy * 40 - ox * 46; g.gas.push({ x: gx, y: gy, r: 40, t: 2, life: 8, hit: [] }); g.addFx({ kind: 'gas', x: gx, y: gy, z: 4, life: 8 }); }
     for (let i = 0; i < 20; i++) g.update(1 / 30, null);
     const z = g.undead[0];
@@ -408,7 +408,7 @@ async function partB(p) {
   await wait(p, 800);
   if (await shot(p, 'b', '13_settlements')) return;
   await closeUi(p);
-  // 14. 騎士のいない聖堂で、誓いを立て直す（仕える集落を移す。§29）
+  // 14. 騎士のいない聖堂で、誓いを立て直す（仕える集落を移す）
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
     for (const x of g.residents) if (x.trip && x.trip.follow) { x.trip.follow = false; }
@@ -695,7 +695,7 @@ async function partB(p) {
   await p.keyboard.press('Tab'); await wait(p, 800);
   if (await shot(p, 'b', '30_guide')) return;
   await closeUi(p);
-  // 32. 祭壇の跡（鎮まりかけ）で、司祭が名もない骨を弔う（§20）
+  // 32. 祭壇の跡（鎮まりかけ）で、司祭が名もない骨を弔う
   await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
     const M = window.__mi ?? (window.__mi = await import('/src/game/miasma.ts'));
@@ -736,13 +736,13 @@ async function partB(p) {
   if (await shot(p, 'b', '33_altar_ruin')) return;
   await closeUi(p);
   await p.evaluate(() => { window.__av.game.update = window.__upd10; });
-  // 31. この世界を閉じる：次の世界へ引き継ぐ人を選ぶ（§30：世界が閉じるのは、自分で選んだ時だけ）
+  // 31. この世界を閉じる：次の世界へ引き継ぐ人を選ぶ（世界が閉じるのは、自分で選んだ時だけ）
   await p.evaluate(() => { window.__av.ui.closeWorld(window.__av.game); });
   await wait(p, 1200);
   if (await shot(p, 'b', '31_close_world')) return;
 }
 
-/** 第6段階（§26）のシーン：騎士でない主人公の暮らし・手帳・仕事・結婚の申し出・新しい職業・振り返り。 */
+/** 第6段階のシーン：騎士でない主人公の暮らし・手帳・仕事・結婚の申し出・新しい職業・振り返り。 */
 async function sixth(b, errs) {
   const p = await openPage(b);
   p.on('pageerror', (e) => errs.push('6: ' + e.message));
@@ -782,7 +782,7 @@ async function sixth(b, errs) {
   });
   await wait(p, 1500);
   if (await shot(p, 'c', '38_work_farm')) return;
-  // 39. 結婚の申し出（遊ぶ中で朝に来る。§33 の 25）
+  // 39. 結婚の申し出（遊ぶ中で朝に来る）
   await p.evaluate(() => {
     const g = window.__av.game;
     g.body.channel = null;
@@ -820,7 +820,7 @@ async function sixth(b, errs) {
   await p.close();
 }
 
-/** 第6段階の手直し（§29）のシーン：聖堂で誓いを立てる・誓った騎士・騎士の死・騎士の一生の振り返り。 */
+/** 第6段階の手直しのシーン：聖堂で誓いを立てる・誓った騎士・騎士の死・騎士の一生の振り返り。 */
 async function oath(b, errs) {
   const p = await openPage(b);
   p.on('pageerror', (e) => errs.push('d: ' + e.message));
@@ -911,7 +911,7 @@ async function oath(b, errs) {
   await p.close();
 }
 
-/** 誰もいない世界（§30）：すべて落ちても世界は続く・廃村に身を寄せる流れ者・住み直し・遠くから流れ着いた誰か。 */
+/** 誰もいない世界：すべて落ちても世界は続く・廃村に身を寄せる流れ者・住み直し・遠くから流れ着いた誰か。 */
 async function emptyWorld(b, errs) {
   const p = await openPage(b);
   p.on('pageerror', (e) => errs.push('e: ' + e.message));
@@ -1005,7 +1005,7 @@ async function emptyWorld(b, errs) {
   await p.close();
 }
 
-/** 門の開け閉め（§31）：昼に開いた木の門・夜に閉じた門・夜に人を通すため少し開けた門・石の門の昼と夜。 */
+/** 門の開け閉め：昼に開いた木の門・夜に閉じた門・夜に人を通すため少し開けた門・石の門の昼と夜。 */
 async function gates(b, errs) {
   const p = await openPage(b);
   p.on('pageerror', (e) => errs.push('f: ' + e.message));
@@ -1097,7 +1097,7 @@ async function gates(b, errs) {
   await p.close();
 }
 
-/** ?birth= で始めた主人公の、生まれの問い（§26 K）に先に答えておく（問いのウィンドウがシーンを覆わないように）。 */
+/** ?birth= で始めた主人公の、生まれの問いに先に答えておく（問いのウィンドウがシーンを覆わないように）。 */
 async function answerBirth(p) {
   await p.evaluate(async () => {
     const g = window.__av.game;

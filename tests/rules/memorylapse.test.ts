@@ -1,4 +1,4 @@
-// これまでの早送り（設計書 §33 の 31・C3b）：世界の時は進めず、季節を巡らせながら、年ごとに思い出の行を重ねる。
+// これまでの早送り：世界の時は進めず、季節を巡らせながら、年ごとに思い出の行を重ねる。
 // 一年はおよそ 2 秒、行の出た年は止まる、5 歳で止めて問う、Space で速く、Enter で飛ばす（ユーザーと決めた）。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
@@ -32,7 +32,7 @@ function runThrough(m: Memory.MemoryLapse, dt = 0.1, fast = false): { lines: num
   return { lines, asks, sec };
 }
 
-describe('これまでの早送り（§33 の 31）', () => {
+describe('これまでの早送り', () => {
   test('世界の時は進めず、思い出の行をすべて年の順に出して終わる', () => {
     const g = newGame();
     const kid = kidOf(g);

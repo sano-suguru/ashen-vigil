@@ -75,6 +75,5 @@ npm run -s capture -- batch tools/capture/examples/samples.json
 - [シーンの一覧と作成方法](SCENES.md) で、冬の夜襲、弓、弔い、村の発展のタイムラプスなどの設定を調べられます。
 - [下見とカメラ](CAMERA.md) で、石橋・聖都の下見、回り込み、追従、構図の比較、遮蔽の確認方法を調べられます。
 - [コマンドと再現性](REFERENCE.md) に Node.js API、探索、時間制御、検証、キャッシュ、復旧、計測の手順があります。`capture help` と `capture help compare` は起動前にも使えます。`capture catalog` で現在のゲームの敵・職業・装備・イベントを調べられます。
-- [計測と撮影結果](RESULTS.md) に比較条件と確認済みの制約があります。
 - [予告編](../trailer/README.md) に既存の連番、字幕、音、編集の手順があります。
 - [撮影機能のメンテナンス](MAINTAINING.md) に機能別のファイルと、ゲームを拡張した後のチェック項目があります。

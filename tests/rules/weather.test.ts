@@ -1,4 +1,4 @@
-// 天候と川・季節・アンデッドの変わり種（設計書 §17・§19）。
+// 天候と川・季節・アンデッドの変わり種。
 import { describe, expect, test } from 'vitest';
 import { ICING_SHARE, type Game } from '../../src/game/game';
 import { lightSources, nextLightFrame } from '../../src/game/light';
@@ -36,7 +36,7 @@ function crossings(w: World, mode: RiverMode): Set<string> {
     if (i % 6 || i < 6 || i > r.pts.length - 7) return;
     // 源の先を回り込むのは、川を渡るのではない（箱に源が入る点は見ない）。
     if (Math.hypot(p.x - r.pts[0].x, p.y - r.pts[0].y) < 90 + 30) return;
-    if (w.fords.some((f) => Math.hypot(f.x - p.x, f.y - p.y) < 160) || w.bridges.some((b) => Math.hypot(b.x - p.x, b.y - p.y) < 160) || w.water.lakeAt(p.x, p.y) < 90 + p.w * 3 + 24) return; // 湖の口の浅い所（川幅の 3 倍ほど広がる）は歩いて渡れる（§48）
+    if (w.fords.some((f) => Math.hypot(f.x - p.x, f.y - p.y) < 160) || w.bridges.some((b) => Math.hypot(b.x - p.x, b.y - p.y) < 160) || w.water.lakeAt(p.x, p.y) < 90 + p.w * 3 + 24) return; // 湖の口の浅い所（川幅の 3 倍ほど広がる）は歩いて渡れる
     const q = r.pts[i + 3], o = r.pts[i - 3], fl = Math.hypot(q.x - o.x, q.y - o.y) || 1, nx = -(q.y - o.y) / fl, ny = (q.x - o.x) / fl;
     const bank = (s: number) => {
       for (let d = p.w + 6; d < p.w + 50; d += 2) { const k = w.cellOf(p.x + nx * s * d, p.y + ny * s * d); if (w.ground[k] !== G_WATER && !w.cellBlocks(k) && w.nav[k] === 0) return k; }
@@ -202,7 +202,7 @@ describe('川', () => {
   });
 });
 
-describe('季節の川（§48）', () => {
+describe('季節の川', () => {
   test('冬の初めの日は岸の縁だけ凍って歩け、川の真ん中は流れていて渡れない', () => {
     const g = newGame();
     g.clock.day = dayIn(g, 3, 0); g.weather = 'cloudy'; g.applyWeather();

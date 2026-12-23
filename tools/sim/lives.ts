@@ -1,4 +1,4 @@
-// 一生をいくつも流す（設計書 §26）。npm run sim:lives -- <シード> <日数>
+// 一生をいくつも流す。npm run sim:lives -- <シード> <日数>
 //   主人公は家で時を流し続け（5 年ずつ）、問いには一つ目で答え、申し出は受け、死んだら一人目の候補として続ける。
 //   世界がどれくらい続くか（集落の数・人口）と、一日あたりの負荷を見る。合否は判定しない。
 import { Game } from '../../src/game/game';
@@ -28,7 +28,7 @@ while (g.clock.day < days) {
     lives++;
     continue;
   }
-  // 家のない主人公（流れ着いた誰か。§30）は時を流せないので、その場で一日暮らす。
+  // 家のない主人公（流れ着いた誰か）は時を流せないので、その場で一日暮らす。
   if (!Hero.housed(g)) { run(g, 600); if (g.clock.day - last >= 20) { last = g.clock.day; line(); } continue; }
   const place = Hero.restPlace(g);
   if (place) { g.body.x = place.x; g.body.y = place.y; }

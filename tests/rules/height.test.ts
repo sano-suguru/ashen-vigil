@@ -1,4 +1,4 @@
-// 高さと届く範囲（設計書 §36「高さと届く範囲」。src/game/height.ts）。
+// 高さと届く範囲（src/game/height.ts）。
 // 届く・届かないは一つの表で決まり、狙いを選ぶ時も当てる時も、主人公も住民も同じ判定を使う。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
@@ -68,7 +68,7 @@ describe('高さの表', () => {
   });
 });
 
-describe('台の上・登る途中（§36）', () => {
+describe('台の上・登る途中', () => {
   test('台の上の住民と主人公には、地上の屍者・獣・犬・根・棘が届かず、鴉と死霊は届く', () => {
     const g = newGame();
     const { s, p } = towerOf(g);
@@ -230,7 +230,7 @@ describe('跳躍・亡骸・建物の中（前と同じ）', () => {
   });
 });
 
-describe('上へ向けた攻撃（§36）', () => {
+describe('上へ向けた攻撃', () => {
   test('吊られ屍と潜む枝絡みには誰も届かない。宙の鴉には攻撃ごとの高さまで届く', () => {
     const g = newGame();
     const hang = g.spawnUndead('zombie', 0, 0, -1);
@@ -265,7 +265,7 @@ describe('上へ向けた攻撃（§36）', () => {
   });
 });
 
-describe('主人公と住民の記録は一つ（§36）', () => {
+describe('主人公と住民の記録は一つ', () => {
   test('主人公の高い所の記録は、住民と同じ記録の、主人公である住民の所にある', () => {
     const g = newGame();
     const { p } = towerOf(g);

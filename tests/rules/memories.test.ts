@@ -1,4 +1,4 @@
-// 年代記から作るこれまで（設計書 §33 の 31・C3）：二度目からの人生の子ども時代を、遊んでいる間に本当に起きたことから組み立てる。
+// 年代記から作るこれまで：二度目からの人生の子ども時代を、遊んでいる間に本当に起きたことから組み立てる。
 // 選ぶ順は 家族 → 前の主人公の行い → 自分の集落 → 世界。一つの年に一つ、上限まで。15 歳で始まる人生は成人の場面から。
 import * as Miasma from '../../src/game/miasma';
 import { describe, expect, test } from 'vitest';
@@ -27,7 +27,7 @@ function fell(g: Game, day: number, name: string): void {
   g.yearMarks.push({ day, rank: 1, text: `${name}が落ちた` });
 }
 
-describe('年代記から作るこれまで（§33 の 31）', () => {
+describe('年代記から作るこれまで', () => {
   test('前の主人公の行いが、続き柄で思い出に出る', () => {
     const g = newGame();
     const { hero, kid } = family(g);
@@ -223,7 +223,7 @@ describe('年代記から作るこれまで（§33 の 31）', () => {
   });
 });
 
-describe('15 歳の人生は成人の節目から（§33 の 22）', () => {
+describe('15 歳の人生は成人の節目から', () => {
   test('始まった日に 15 歳なら、成人の場面で迎えられる（司祭と、生きている親の名で）', () => {
     const g = newGame();
     const { hero, kid } = family(g);

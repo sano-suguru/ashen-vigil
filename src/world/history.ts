@@ -1,5 +1,5 @@
-// 始まる前の歴史（設計書 §16・§17）。「世界がどう滅びたか」を一つ作り、
-// 廃村の名前・墓所・特別な場所の言い伝え・流れ者の身の上・古い記録を、すべてここから導く（§15 の 5）。
+// 始まる前の歴史。「世界がどう滅びたか」を一つ作り、
+// 廃村の名前・墓所・特別な場所の言い伝え・流れ者の身の上・古い記録を、すべてここから導く。
 // 生成は world.ts が地形の上で行い（町は水と畑に向いた所に置く）、ここには型と文の組み立てを置く。
 import type { Rng } from '../core/rng';
 import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, type Biome } from './terrain';
@@ -7,7 +7,7 @@ import { eraText } from '../game/time';
 
 export type TownKind = 'mill' | 'inn' | 'smith' | 'market' | 'abbey' | 'fort' | 'quarry' | 'charcoal' | 'ferry';
 export type FallCause = 'plague' | 'horde' | 'fire' | 'famine' | 'abandoned';
-/** 崩れ方（設計書 §18）：一気に・じわじわ・二度の波・街道沿いに。 */
+/** 崩れ方：一気に・じわじわ・二度の波・街道沿いに。 */
 export type Collapse = 'swift' | 'slow' | 'waves' | 'road';
 export type KnightFate = 'battle' | 'grave' | 'missing' | 'fell';
 
@@ -54,7 +54,7 @@ export interface Town {
   biome: Biome;
   /** 落ちた順番（1 から）。プレイヤーの集落の町は最後。 */
   order: number;
-  /** 大崩れの何年目に落ちたか（1 から。満の紀年はこれより一つ少ない。§27）。 */
+  /** 大崩れの何年目に落ちたか（1 から。満の紀年はこれより一つ少ない）。 */
   year: number;
   cause: FallCause;
   /** 廃村になった場所 ID（プレイヤーの集落の町は -1）。 */
@@ -71,7 +71,7 @@ export interface HistKnight {
   town: number;
   /** 墓のある場所 ID（墓の騎士のみ）。 */
   siteId: number;
-  /** 行方知れずの騎士の結末（設計書 §19）：道半ばで倒れて起き上がった・出どころの祭壇を抑えて息絶えた。 */
+  /** 行方知れずの騎士の結末：道半ばで倒れて起き上がった・出どころの祭壇を抑えて息絶えた。 */
   end?: 'risen' | 'origin';
 }
 
@@ -146,7 +146,7 @@ export function whenText(_h: History, t: Town): string {
   return eraText(townEra(t), kanjiNum);
 }
 
-/** 疫病の出どころの名前の候補（出どころの土地ごと。§18）。 */
+/** 疫病の出どころの名前の候補（出どころの土地ごと）。 */
 export const ORIGIN_NAMES: Record<number, string[]> = {
   [B_SWAMP]: ['腐れ泉', '黒い溜め池', '沈んだ施療院', '葦の死体置き場'],
   [B_FOREST]: ['病み小屋', '隠者の庵', '黒い炭窯', '森の隔離所'],
@@ -155,7 +155,7 @@ export const ORIGIN_NAMES: Record<number, string[]> = {
   [B_HIGH]: ['古い坑道', '岩屋の隔離所', '凍った湧き水'],
 };
 
-/** 名のある騎士の二つ名の候補。守っていた町の種類と、最期から（§18）。 */
+/** 名のある騎士の二つ名の候補。守っていた町の種類と、最期から。 */
 const TITLE_BY_KIND: Record<TownKind, string[]> = {
   smith: ['鉄の誓いの', '鎚の', '炉端の'],
   mill: ['粉挽きの', '水車の'],
@@ -232,7 +232,7 @@ export function loreRecords(h: History): LoreRecord[] {
   return out;
 }
 
-/** 行方知れずの騎士の手がかり（設計書 §19）。結末の記録は弔った時に Game が書く。 */
+/** 行方知れずの騎士の手がかり。結末の記録は弔った時に Game が書く。 */
 export function missingLore(h: History): LoreRecord[] {
   const mk = h.knights.find((k) => k.fate === 'missing');
   if (!mk || !mk.end) return [];

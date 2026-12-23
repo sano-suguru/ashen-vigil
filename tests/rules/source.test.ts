@@ -1,4 +1,4 @@
-// 穢れの元（設計書 §51）：穢れの元は場所が持つ物、穢し方は落ち方。名は死に方の言葉＋物の名。
+// 穢れの元：穢れの元は場所が持つ物、穢し方は落ち方。名は死に方の言葉＋物の名。
 import { describe, expect, test } from 'vitest';
 import { footprint, footBox, SCENE_SOLIDS } from '../../src/game/footprint';
 import '../../src/art/models'; // scatter は models から import される形で import する（単独で import すると、循環 import の順で値がまだない）
@@ -44,7 +44,7 @@ function segSeg(a: Seg, b: Seg): number {
 const axisGap = segSeg;
 
 describe('穢れの元', () => {
-  test('特別な場所・歴史の場所は、真ん中の目印が穢れの元で、祭壇は置かない（§59）', () => {
+  test('特別な場所・歴史の場所は、真ん中の目印が穢れの元で、祭壇は置かない', () => {
     const g = newGame();
     const w = g.world;
     const marks = w.sites.filter((s) => markSource(s));
@@ -64,7 +64,7 @@ describe('穢れの元', () => {
       const t = findTarget(g);
       expect(t?.kind, s.name).toBe('altar');
     }
-    // 主は、目印の前に立つと起きる（大きな目印の真ん中からは測らない）。墓所の主は、あふれた骨の一体だけ（主は名のある場所にだけいる。§51）。
+    // 主は、目印の前に立つと起きる（大きな目印の真ん中からは測らない）。墓所の主は、あふれた骨の一体だけ（主は名のある場所にだけいる）。
     toDay(g);
     for (const s of marks.filter((o) => o.kind === 'graveyard' && !hasLord(g, o))) {
       g.undead = g.undead.filter((u) => u.leash !== s.id);
@@ -116,7 +116,7 @@ describe('穢れの元', () => {
       run(g, 0.3);
       expect(lordOf(g, s.id), `${s.name}（模型から離れた所）`).toBeFalsy();
     }
-    // 墓所も、真ん中の納骨堂・霊廟が穢れの元で、祭壇は置かない（§51）。
+    // 墓所も、真ん中の納骨堂・霊廟が穢れの元で、祭壇は置かない。
     const graves = w.sites.filter((o) => o.kind === 'graveyard');
     expect(graves.length).toBeGreaterThan(0);
     for (const s of graves) {

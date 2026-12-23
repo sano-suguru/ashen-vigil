@@ -209,7 +209,7 @@ console.log(report.join('\n'));
 console.log(errs.join('\n') || 'no errors');
 await b.close();
 
-/** ?birth= で始めた主人公の、生まれの問い（§26 K）に先に答えておく（問いのウィンドウがシーンを覆わないように）。 */
+/** ?birth= で始めた主人公の、生まれの問いに先に答えておく（問いのウィンドウがシーンを覆わないように）。 */
 async function answerBirth(p) {
   await p.evaluate(async () => {
     const g = window.__av.game;

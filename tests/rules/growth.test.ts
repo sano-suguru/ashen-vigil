@@ -1,4 +1,4 @@
-// 世界に時の流れが見える物（§33 の 32）：切り株から生えて育つ木・数字で進める集落の木切り・空き家・季節の木と雪。
+// 世界に時の流れが見える物：切り株から生えて育つ木・数字で進める集落の木切り・空き家・季節の木と雪。
 import { describe, expect, test, vi } from 'vitest';
 import * as Growth from '../../src/game/growth';
 import * as Undead from '../../src/game/undead';
@@ -69,7 +69,7 @@ describe('木は切り株から生えて育つ', () => {
     expect(Growth.growScale(p.grow)).toBe(1);
   });
 
-  test('遠くで止まっている獣（倒れた獲物も）の立つ所には、木が育ちきらない（§31。主人公が近づき、獣がどけば育つ）', () => {
+  test('遠くで止まっている獣（倒れた獲物も）の立つ所には、木が育ちきらない（主人公が近づき、獣がどけば育つ）', () => {
     const g = newGame();
     notWinter(g);
     const w = g.world;
@@ -486,7 +486,7 @@ describe('季節の木と雪（見た目）', () => {
     expect(winter).toBeLessThan(summer * 0.5);
   });
 
-  test('雪は上を向いた面に積もり、ところどころ地が覗く（一様に塗らない。§15）', () => {
+  test('雪は上を向いた面に積もり、ところどころ地が覗く（一様に塗らない）', () => {
     const m = buildModel('house', 0);
     const before = Uint32Array.from(m.vox);
     snowCover(m, 7);

@@ -1,4 +1,4 @@
-// 誰もいない世界（設計書 §30）：世界は終わらない。流れ者が地図の外から来て廃村に身を寄せ、そろえば住み直す。
+// 誰もいない世界：世界は終わらない。流れ者が地図の外から来て廃村に身を寄せ、そろえば住み直す。
 // 主人公が死んで続けられる人がいなければ、遠くから流れ着いた誰かとして続ける。
 import { describe, expect, test, vi } from 'vitest';
 import type { Game } from '../../src/game/game';
@@ -37,7 +37,7 @@ const siteOf = (g: Game, s: Settlement) => g.world.sites[s.ruinSiteId!];
 /** 夜明けに流れ者が来ないようにする（ほかのテストに混ざらないように）。 */
 const noDrifters = (g: Game) => { g.world.mods.wandererMul = 0; };
 
-describe('世界は終わらない（§30）', () => {
+describe('世界は終わらない', () => {
   test('誰も生きていなくても、日は進み、保存と読み込みもできる', () => {
     const g = newGame();
     emptyWorld(g);
@@ -64,7 +64,7 @@ describe('世界は終わらない（§30）', () => {
   });
 });
 
-describe('誰もいない世界の流れ者（§30）', () => {
+describe('誰もいない世界の流れ者', () => {
   test('生き残りの集落がなければ、夜明けに地図の外から流れ者が来て、廃村へ向かう', () => {
     const g = newGame();
     emptyWorld(g);
@@ -132,7 +132,7 @@ describe('誰もいない世界の流れ者（§30）', () => {
   });
 });
 
-describe('廃村に住み直す（§30）', () => {
+describe('廃村に住み直す', () => {
   test('同じ廃村に 15 歳以上が 3 人そろった夜明けに、浄化していなくても住み直す', () => {
     const g = newGame();
     emptyWorld(g);
@@ -228,7 +228,7 @@ describe('廃村に住み直す（§30）', () => {
   });
 });
 
-describe('遠くから流れ着いた誰か（§30）', () => {
+describe('遠くから流れ着いた誰か', () => {
   test('続けられる人がいなければ、一覧はそれだけ。選ぶと、朝に廃村の手前に立つ大人の流れ者として始まる', () => {
     const g = newGame();
     const dead = Hero.heroOf(g)!;

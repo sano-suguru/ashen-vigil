@@ -1,4 +1,4 @@
-// 町の跡のレイアウト（設計書 §15「置き場所の決まり」の 1）。生前の町の形から、大きい物から順に決める：
+// 町の跡のレイアウト（設計書「置き場所の決まり」）。生前の町の形から、大きい物から順に決める：
 //   入ってくる道 → 本通り（と、町によっては横の通り）→ 広場と聖堂の跡（祭壇はここに立つ）→ 町の目印 →
 //   通りに沿った家の区画（戸口は通りへ向く）→ 家の跡の瓦礫の置き場所。
 // 骨は戸口・広場・祭壇のまわりに寄せる（アンカーとして返し、場面と地面の小物が使う）。
@@ -155,7 +155,7 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
       if (nearA) { s.bx = nx; s.by = ny; } else { s.ax = nx; s.ay = ny; }
     }
   }
-  // 町の目印。穢れて、穢れの元になる（設計書 §51）。
+  // 町の目印。穢れて、穢れの元になる。
   const mark = offStreet(markSpot(rng, kind, cx, cy, R, entry, M, chapel, market, streets, env), kind, cx, cy, R, chapel, streets, env);
   // 渡し場の町は、川べりに桟橋を置き、町の通りから道を下ろす（川が町の円の外にあっても）。
   const ferry = kind === 'ferry' ? ferryLanding(cx, cy, R, mark, chapel, { x: Q.x, y: Q.y, r: sqR }, market, streets, env) : null;
@@ -598,7 +598,7 @@ function streetFacing(streets: Seg[]): (x: number, y: number) => number {
 /** 目印の置き場所と向き。 */
 interface MarkSpot { x: number; y: number; rot: number }
 
-/** 町の目印の置き場所（その種類らしい所。§15 の置き場所の決まり 1）。 */
+/** 町の目印の置き場所（その種類らしい所）。 */
 function markSpot(
   rng: Rng, kind: TownKind, cx: number, cy: number, R: number, entry: number,
   M: { x: number; y: number }, chapel: TownPlan['chapel'], market: TownPlan['market'], streets: Seg[], env: TownEnv,

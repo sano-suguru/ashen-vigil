@@ -23,14 +23,14 @@ export function hero(l: Look, off: HeroOff, pose: string, f: number, r = 1, weap
 }
 
 /**
- * 攻撃 2 フレーム目の軌跡：振りかぶった姿から打つ姿まで、手の物の先が通った跡（騎士と同じ考え。設計書 §38）。
+ * 攻撃 2 フレーム目の軌跡：振りかぶった姿から打つ姿まで、手の物の先が通った跡（騎士と同じ考え）。
  * 長さは手の物ごと（剣・槍・棒・務めの道具）。
  */
 export function heroTrail(l: Look, off: HeroOff, weapon: HeroWeapon, pose: string, f: number): { p: V3; w: number }[] | null {
   if (!pose.startsWith('attack') || f !== 1) return null;
   const a = fitRig(l, rigHero(l, off, pose, 0, weapon)), b = fitRig(l, rigHero(l, off, pose, 1, weapon));
   if (b.thrust) return thrustTrail(b.handR, b.tool, heroTip(l, weapon, off));
-  return swingTrail(a.handR, a.tool, b.handR, b.tool, heroTip(l, weapon, off), pose === 'attack3' ? 6 : 3.2); // 三段目の薙ぎは太く（§44）
+  return swingTrail(a.handR, a.tool, b.handR, b.tool, heroTip(l, weapon, off), pose === 'attack3' ? 6 : 3.2); // 三段目の薙ぎは太く
 }
 
 /** 主人公の手の物の先までの長さ（resgear の heroGear で描く物と同じ）。 */

@@ -1,4 +1,4 @@
-// 灯りに寄る蛾（設計書 §10「灯りに寄る蛾」）：夕暮れから夜、据え置きの火と人の住む家の灯りに寄る。数は季節・天気・土地・亡者の近さで決まる。描画の側の決まりだが、数の決め方だけを確かめる。
+// 灯りに寄る蛾：夕暮れから夜、据え置きの火と人の住む家の灯りに寄る。数は季節・天気・土地・亡者の近さで決まる。描画の側の決まりだが、数の決め方だけを確かめる。
 import { describe, expect, test } from 'vitest';
 import { mothSky, mothCount } from '../../src/render/moths';
 import type { LightSource } from '../../src/game/light';

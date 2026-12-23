@@ -1,4 +1,4 @@
-// 写真モード（設計書 §57）：入り方・戻り方と、対話や時の流れが始まった時に戻ること。
+// 写真モード：入り方・戻り方と、対話や時の流れが始まった時に戻ること。
 import { describe, expect, test } from 'vitest';
 import { PhotoMode, type PhotoContext } from '../../src/ui/photo';
 

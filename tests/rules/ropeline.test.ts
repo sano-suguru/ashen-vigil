@@ -1,4 +1,4 @@
-// 新しい柵の線にかかる畑の杭と縄のモデル（設計書 §6。src/art/ropeline.ts）。
+// 新しい柵の線にかかる畑の杭と縄のモデル（src/art/ropeline.ts）。
 import { describe, expect, it } from 'vitest';
 import { ropeLine, ropeLineVariant, ROPE_TIE } from '../../src/art/ropeline';
 import type { VoxelModel } from '../../src/render/voxel';

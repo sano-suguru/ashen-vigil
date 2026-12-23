@@ -1,4 +1,4 @@
-// 古い記録（始まる前の歴史）と、遠くから見える目印。設計書 §17。
+// 古い記録（始まる前の歴史）と、遠くから見える目印。
 //   - 場所を訪ねると、その場所にまつわる歴史が手帳の「古い記録」に書き加えられる。
 //   - 特別な場所と歴史の場所の目印は高いので、近くまで来れば（足を踏み入れていなくても）ミニマップに載る。
 import type { Game } from './game';
@@ -45,7 +45,7 @@ export function update(g: Game, dt: number): void {
   const mk = g.world.history.knights.find((o) => o.fate === 'missing');
   const mt = mk && g.world.history.towns.find((t) => t.id === mk.town);
   if (mt && dist(k.x, k.y, mt.x, mt.y) < 220) reveal(g, 'missing');
-  // 最期の野営地（設計書 §19）。
+  // 最期の野営地。
   const camp = g.world.camp;
   if (camp && dist(k.x, k.y, camp.x, camp.y) < 120) {
     reveal(g, 'missing');

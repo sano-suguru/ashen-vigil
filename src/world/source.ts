@@ -1,4 +1,4 @@
-// 穢れの元（設計書 §51）：祭壇に代わり、その場所がもともと持つ物を穢れた姿にする。
+// 穢れの元：祭壇に代わり、その場所がもともと持つ物を穢れた姿にする。
 // 廃村は、穢れの元を町の種類の目印から、穢し方を落ち方から決める（二つに分けると、作るのは目印と穢し方の数だけで済む）。
 // 遊んでいる間に落ちた集落の跡には町の種類がないので、最後に人が籠もる聖堂の跡を穢れの元にする。
 import type { FallCause, TownKind } from './history';
@@ -21,7 +21,7 @@ const CORE_NAME: Record<SourceCore, string> = {
   quarry: '滑車の櫓', charcoal: '炭焼き窯', ferry: '渡し舟', chapel: '聖堂',
 };
 
-/** 死に方の言葉。同じ落ち方の場所が並んでも同じ名にならないよう、世界の中で順に使う（§15 の 4）。 */
+/** 死に方の言葉。同じ落ち方の場所が並んでも同じ名にならないよう、世界の中で順に使う。 */
 const CAUSE_WORDS: Record<FallCause, readonly string[]> = {
   plague: ['病み死者の', '膿んだ'],
   horde: ['骨積みの', '破られた'],
@@ -36,7 +36,7 @@ export function makeSource(core: SourceCore, cause: FallCause, used: number): Mi
   return { core, cause, name: words[used % words.length] + CORE_NAME[core] };
 }
 
-/** 落ちた集落の、最後の死因の言葉から落ち方を読む（設計書 §51。記録に落ち方そのものは持たないので）。 */
+/** 落ちた集落の、最後の死因の言葉から落ち方を読む（記録に落ち方そのものは持たないので）。 */
 export function causeOfFall(lastCause: string, deaths: number): FallCause {
   if (deaths === 0) return 'abandoned';
   if (/感染|病/.test(lastCause)) return 'plague';
@@ -59,7 +59,7 @@ export function sourceTell(src: MiasmaSource): string {
 }
 
 /**
- * 特別な場所・歴史の場所・墓所は、真ん中に立つ目印そのものが穢れの元（設計書 §51・§59）。祭壇は置かない。
+ * 特別な場所・歴史の場所・墓所は、真ん中に立つ目印そのものが穢れの元。祭壇は置かない。
  * 墓所の目印は、土地で形の変わる納骨堂・霊廟。
  * 崩れた大橋は目印が川の上にあるので、鎮める所（sourceX/sourceY）だけ岸辺に置く。
  */
@@ -82,7 +82,7 @@ export function graveForm(b: Biome): GraveForm {
 /** 墓所の名（「〇〇の墓所」の〇〇の後ろ）。 */
 export const GRAVE_NAMES: Record<GraveForm, string> = { rows: '墓所', grove: '森の墓地', sunken: '沈む墓所', ossuary: '岩の納骨堂', charred: '焼けた墓所' };
 
-/** 墓所の穢れの元の呼び名。墓所の死者の骨を納めた堂が穢れ、戸口から骨があふれている（§51）。 */
+/** 墓所の穢れの元の呼び名。墓所の死者の骨を納めた堂が穢れ、戸口から骨があふれている。 */
 const GRAVE_SOURCE_NAME: Record<GraveForm, string> = {
   rows: '骨のあふれる霊廟', grove: '根に裂かれた霊廟', sunken: '沈みかけた霊廟', ossuary: '骨を吐く納骨堂', charred: '煤けた納骨堂',
 };
@@ -93,7 +93,7 @@ export function hasSourceThing(s: { kind: SiteKind; source?: MiasmaSource }): bo
 }
 
 /**
- * 穢れの元がモデル（場所の目印・町の目印）で、描く側でモデルを明るく見せる物か（設計書 §59）。丸い光は置かない。
+ * 穢れの元がモデル（場所の目印・町の目印）で、描く側でモデルを明るく見せる物か。丸い光は置かない。
  * 遊んでいる間に落ちた集落の聖堂の跡は建物として描くので、祭壇と同じ丸い光を残す（崩れた大橋の岸辺も）。
  */
 export function litByShape(s: { kind: SiteKind; source?: MiasmaSource; x: number; y: number; sourceX: number; sourceY: number }): boolean {
@@ -102,7 +102,7 @@ export function litByShape(s: { kind: SiteKind; source?: MiasmaSource; x: number
   return !!s.source && s.source.core !== 'chapel';
 }
 
-/** 目印の穢れの元の呼び名（手で作った場所ごとに、死に方の言葉と物の名を組む。§51）。 */
+/** 目印の穢れの元の呼び名（手で作った場所ごとに、死に方の言葉と物の名を組む）。 */
 const MARK_SOURCE_NAME: Record<SpecialId, string> = {
   bell: '傾いだ鐘楼', gallows: '吊るし続けた絞首台', bridge: '途切れたアーチ', giant: '巨人の肋骨', lamp: '消えない灯塔',
   manor: '煙を吐く塔', swords: '破れた軍旗', hangtree: '吊られた者たちの巨木', quarry: '奈落の滑車の塔', stars: '星読みの塔',

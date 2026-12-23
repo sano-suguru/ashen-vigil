@@ -1,4 +1,4 @@
-// 遠征と鉄：瓦礫・番人・漁る・落とした物を拾う・蓄えに納める・荒野と古戦場の残骸（設計書 §5・§17・§18）。
+// 遠征と鉄：瓦礫・番人・漁る・落とした物を拾う・蓄えに納める・荒野と古戦場の残骸。
 import { describe, expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
 import { PILES_PER_RUIN, IRON_PER_PILE } from '../../src/world/world';
@@ -51,7 +51,7 @@ describe('瓦礫と番人', () => {
     teleport(g, at.x, at.y);
     // 番人を主人公の前に寄せる（廃村の壁の間に番人がいると、試しの操作は回り道を探さないので届かない）。
     guardsOf(g, ruin).forEach((u, i) => { u.x = at.x + Math.cos(i * 2.1) * 36; u.y = at.y + Math.sin(i * 2.1) * 36; });
-    // 番人だけを狙う（濃い野では昼もさまよう死者がいる。§53）。
+    // 番人だけを狙う（濃い野では昼もさまよう死者がいる）。
     const nearestGuard = () => {
       const gs = guardsOf(g, ruin).filter((u) => u.deadT <= 0);
       return gs.sort((a, b) => Math.hypot(a.x - g.body.x, a.y - g.body.y) - Math.hypot(b.x - g.body.x, b.y - g.body.y))[0] ?? null;
@@ -170,7 +170,7 @@ describe('漁る・拾う・納める', () => {
   });
 });
 
-describe('土地の残骸（§17）', () => {
+describe('土地の残骸', () => {
   test('灰の荒野に錆びた残骸があり、鉄 2 を拾える', () => {
     const g = newGame();
     toDay(g);

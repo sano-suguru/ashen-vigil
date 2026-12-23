@@ -57,7 +57,7 @@ export interface Approacher {
 }
 
 /**
- * 足音を立てる亡者と、その足音（設計書 §37「近づく亡者の足音」）。屍者は足を引きずり、膨れ屍はもっと遅く重く、
+ * 足音を立てる亡者と、その足音。屍者は足を引きずり、膨れ屍はもっと遅く重く、
  * 骸骨は骨が鳴り、屍騎士は鎧が鳴る。死霊は浮いているので音がない。獣・鴉・荷車などは今の音のまま。
  */
 const STEPPERS: Partial<Record<string, { sound: StepSound; every: number; volume: number }>> = {
@@ -88,7 +88,7 @@ export function approachers(undead: readonly Undead[], x: number, y: number, pan
   return out.length > MAX_STEPPERS ? out.slice(0, MAX_STEPPERS) : out;
 }
 
-/** 近くの水の音（設計書 §48「音」）：大きさ 0..1、速さ 0..1（早瀬ほど高く荒い音）、左右 -1..1。 */
+/** 近くの水の音：大きさ 0..1、速さ 0..1（早瀬ほど高く荒い音）、左右 -1..1。 */
 export interface WaterSound {
   loud: number;
   rush: number;

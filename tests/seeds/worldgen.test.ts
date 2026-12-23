@@ -1,4 +1,4 @@
-// 多くのシードでの約束：世界の生成の「下限と上限」（設計書 §15・§17・§18）。シード 1〜8 で、どの世界でも守られるかを見る。
+// 多くのシードでの約束：世界の生成の「下限と上限」。シード 1〜8 で、どの世界でも守られるかを見る。
 import { describe, expect, test } from 'vitest';
 import { World, G_WATER } from '../../src/world/world';
 import { TRAITS, type TraitId } from '../../src/world/traits';
@@ -126,7 +126,7 @@ describe.each(SEEDS)('シード %i', (sd) => {
     expect(hr / nr).toBeLessThan(ha / na);
   });
 
-  test('水は世界のおよそ 2〜4.5%、湖はその半分まで（太い川と大きな湖ばかりの世界にしない。§48）', () => {
+  test('水は世界のおよそ 2〜4.5%、湖はその半分まで（太い川と大きな湖ばかりの世界にしない）', () => {
     const w = world(sd);
     let water = 0;
     for (let k = 0; k < w.ground.length; k++) if (w.ground[k] === G_WATER) water++;
@@ -137,7 +137,7 @@ describe.each(SEEDS)('シード %i', (sd) => {
     expect(lake).toBeLessThanOrEqual(share * 0.6);
   });
 
-  test('川はどれも、支流なら本流へ、湖へ注ぐ川なら湖の水の中へ、本流なら水の抜ける辺の低い帯へ流れ着く（§48）', () => {
+  test('川はどれも、支流なら本流へ、湖へ注ぐ川なら湖の水の中へ、本流なら水の抜ける辺の低い帯へ流れ着く', () => {
     const w = world(sd);
     const o = w.outlet;
     for (const r of w.rivers) {
@@ -158,7 +158,7 @@ describe.each(SEEDS)('シード %i', (sd) => {
     }
   });
 
-  test('川沿いに歩けば、遠くないうちに橋か浅瀬がある（§48「越えられる壁」）', () => {
+  test('川沿いに歩けば、遠くないうちに橋か浅瀬がある', () => {
     const w = world(sd);
     const wide: string[] = [];
     w.rivers.forEach((r, ri) => {
@@ -189,7 +189,7 @@ describe.each(SEEDS)('シード %i', (sd) => {
     expect(unreachable).toEqual([]);
   });
 
-  test('増水して浅瀬が渡れない時も、すべての場所と集落へ橋を通って歩いて行ける（§19・§48）', () => {
+  test('増水して浅瀬が渡れない時も、すべての場所と集落へ橋を通って歩いて行ける', () => {
     const w = world(sd);
     w.setRiverMode('flood');
     try {
@@ -205,19 +205,19 @@ describe.each(SEEDS)('シード %i', (sd) => {
     }
   });
 
-  test('集落の門の前は水に掛からず、門から出る道は陸から始まる（§48「門の前」）', () => {
+  test('集落の門の前は水に掛からず、門から出る道は陸から始まる', () => {
     expect(wetGateFronts(world(sd))).toEqual([]);
   });
 
-  test('道は集落の一番内側の門まで届く（§48「門と道」）', () => {
+  test('道は集落の一番内側の門まで届く', () => {
     expect(roadsShortOfGate(world(sd))).toEqual([]);
   });
 
-  test('道は集落の輪の内を門の線からしか通らない（§48「門と道」）', () => {
+  test('道は集落の輪の内を門の線からしか通らない', () => {
     expect(roadsThroughVillages(world(sd))).toEqual([]);
   });
 
-  test('道の上に木が生えていない（幹は誰もすり抜けないので、道を塞ぐ。§31「見た目とマス」）', () => {
+  test('道の上に木が生えていない（幹は誰もすり抜けないので、道を塞ぐ）', () => {
     const w = world(sd);
     const roads = (w as unknown as { roads: { x: number; y: number }[][] }).roads;
     const on = new Set<number>();
@@ -249,21 +249,21 @@ describe.each(SEEDS)('シード %i', (sd) => {
     }
   });
 
-  test('川の注がない湖はない（§48「湖」）', () => {
+  test('川の注がない湖はない', () => {
     const w = world(sd);
     const fed = w.lakes.map(() => false);
     for (const r of w.rivers) for (const p of r.pts) { const li = w.water.lake[w.cellOf(p.x, p.y)]; if (li >= 0) fed[li] = true; }
     expect(fed).toEqual(w.lakes.map(() => true));
   });
 
-  test('川と湖の水の広さは上限に収まり、上限の半分より少なくはない（§48「水の量に上限を置く」）', () => {
+  test('川と湖の水の広さは上限に収まり、上限の半分より少なくはない', () => {
     const w = world(sd);
     const area = waterArea(w), limit = waterLimit(w.mods.wet);
     expect(area).toBeLessThanOrEqual(limit);
     expect(area).toBeGreaterThan(limit * 0.5);
   });
 
-  test('川は交わらず、合流の口のほかで岸が重ならない（§48「源と合流」）', () => {
+  test('川は交わらず、合流の口のほかで岸が重ならない', () => {
     const R = world(sd).rivers;
     const arc = R.map((r) => { const s = [0]; for (let i = 1; i < r.pts.length; i++) s.push(s[i - 1] + Math.hypot(r.pts[i].x - r.pts[i - 1].x, r.pts[i].y - r.pts[i - 1].y)); return s; });
     const len = (i: number) => arc[i][arc[i].length - 1];
@@ -293,7 +293,7 @@ describe.each(SEEDS)('シード %i', (sd) => {
   });
 });
 
-describe.each(SEEDS)('シード %i：生業に合う地形（設計書 §55）', (sd) => {
+describe.each(SEEDS)('シード %i：生業に合う地形', (sd) => {
   test('水辺・崖に寄せた集落は、その側が北か南（門は東西で岸・崖に沿う）で、真ん中は乾き、崖は輪の外の背の側に立つ', () => {
     const w = world(sd);
     for (const st of w.starts.filter((o) => o.edge)) {
@@ -311,7 +311,7 @@ describe.each(SEEDS)('シード %i：生業に合う地形（設計書 §55）',
 });
 
 describe('並べた世界', () => {
-  test('畑の村と高床の村の多くは水辺に、石切りの里のいくつかは崖を背に置かれる（設計書 §55）', () => {
+  test('畑の村と高床の村の多くは水辺に、石切りの里のいくつかは崖を背に置かれる', () => {
     let wet = 0, wetAll = 0, cliff = 0;
     for (const sd of SEEDS) for (const st of world(sd).starts) {
       if (st.holy) continue;

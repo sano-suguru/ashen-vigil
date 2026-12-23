@@ -1,4 +1,4 @@
-// 宙を舞う塵と降る灰の濃さ（設計書 §15「置き場所の決まり」の 3）：一様に散らさず、原因のある所に濃く出す。
+// 宙を舞う塵と降る灰の濃さ（設計書「置き場所の決まり」）：一様に散らさず、原因のある所に濃く出す。
 import { describe, expect, test } from 'vitest';
 import { ashAt as ashAt_, dustAt as dustAt_ } from '../../src/render/airborne';
 import { B_ASH } from '../../src/world/terrain';

@@ -1,4 +1,4 @@
-// 誓い（設計書 §29）：騎士は聖堂で誓いを立てた戦士。不死ではなく、得る物と手放す物がある。
+// 誓い：騎士は聖堂で誓いを立てた戦士。不死ではなく、得る物と手放す物がある。
 // 誓う・解く・立て直す・誓える身と人数・誓いを破る・剣と鎧の行方・掲示板と迎え入れ・守りの計算・NPC の騎士の暮らし。
 import { chapelOf } from '../../src/game/settlement';
 import { setChapelTier, WOOD_CHAPEL } from '../../src/game/buildings';
@@ -29,7 +29,7 @@ function commoner(): Game {
   r.age = 25;
   r.job = 'farmer';
   r.spouseId = null;
-  // 生まれのくじで与えられた家族（§33 の 25）は外しておく（幼い子がいると誓えない）。
+  // 生まれのくじで与えられた家族は外しておく（幼い子がいると誓えない）。
   r.children = [];
   Hero.refreshBody(g);
   const s = g.settlement(r.sid)!;
@@ -55,7 +55,7 @@ function swear(g: Game, s = g.home): void {
   finish(g);
 }
 
-describe('誓いを立てる（§29）', () => {
+describe('誓いを立てる', () => {
   test('誓えば騎士になり、聖堂の剣と鎧を授かる。体は見張りと同じで、集落の一人として数え、年を取る', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
@@ -159,7 +159,7 @@ describe('誓いを立てる（§29）', () => {
   });
 });
 
-describe('誓いの中身：手放す物（§29）', () => {
+describe('誓いの中身：手放す物', () => {
   test('騎士は結婚しない：申し込めず、申し出も来ない。誓いを解けば、また結ばれる', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
@@ -188,7 +188,7 @@ describe('誓いの中身：手放す物（§29）', () => {
   });
 });
 
-describe('誓いを解く・立て直す（§29）', () => {
+describe('誓いを解く・立て直す', () => {
   test('誓った聖堂で誓いを解くと、剣と鎧を返し、務めのない人に戻る', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
@@ -228,7 +228,7 @@ describe('誓いを解く・立て直す（§29）', () => {
     const from = g.home;
     swear(g);
     const to = campOf(g);
-    setChapelTier(chapelOf(g, to)!, WOOD_CHAPEL); // 祈りの場では誓えない（§55）
+    setChapelTier(chapelOf(g, to)!, WOOD_CHAPEL); // 祈りの場では誓えない
     for (const n of Oath.knightsOf(g, to)) Npc.fall(g, n, '確かめのため');
     swear(g, to);
     expect(r.sid).toBe(to.id);
@@ -241,7 +241,7 @@ describe('誓いを解く・立て直す（§29）', () => {
   });
 });
 
-describe('誓いを破る（§29）', () => {
+describe('誓いを破る', () => {
   /** 夜に誓った集落を遠く離れて過ごし、その夜に集落に被害を出させる。 */
   function awayNight(g: Game, harm: boolean): void {
     const s = g.home;
@@ -455,7 +455,7 @@ describe('誓いを破る（§29）', () => {
   });
 });
 
-describe('騎士の死（§29：死ねば一生が終わる）', () => {
+describe('騎士の死（死ねば一生が終わる）', () => {
   /** 騎士の主人公に、家族（兄弟）とよその人を用意する。 */
   function withKin(g: Game): { r: Resident; sib: Resident; other: Resident } {
     const r = Hero.heroOf(g)!;
@@ -574,7 +574,7 @@ describe('騎士の死（§29：死ねば一生が終わる）', () => {
 });
 
 
-describe('守りの計算：騎士も見張りと同じ「守り手の一人」（§29）', () => {
+describe('守りの計算：騎士も見張りと同じ「守り手の一人」', () => {
   test('守り手一人の値は「2 ＋ 戦う÷30 ＋ 武具の段×0.5」。騎士も見張りも同じ式で、騎士だけの上乗せはない', () => {
     const g = newGame();
     const s = fencedOf(g);
@@ -625,7 +625,7 @@ describe('守りの計算：騎士も見張りと同じ「守り手の一人」�
   });
 });
 
-describe('NPC の騎士の暮らし（§29：消えた特別扱い）', () => {
+describe('NPC の騎士の暮らし（消えた特別扱い）', () => {
   test('NPC の騎士も年を取る', () => {
     const g = newGame();
     const kr = Npc.residentOf(g, knightOf(g, fencedOf(g))!)!;

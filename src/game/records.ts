@@ -1,5 +1,5 @@
-// 人物の記録（設計書 §8・§19）と、遊んでいる間に起きたことから作る身の上・住民の言葉（§15 の 5）。
-//   - 世界を閉じる時に一人を選ぶと、その人の記録が次の世界へ引き継がれ、流れ者として門に来る（§30）。
+// 人物の記録と、遊んでいる間に起きたことから作る身の上・住民の言葉。
+//   - 世界を閉じる時に一人を選ぶと、その人の記録が次の世界へ引き継がれ、流れ者として門に来る。
 //   - 生き残りがいなければ、亡くなった人の一人が新しい世界の「古い記録」に言い伝えとして残る。
 //   - 記録は世界の外へ持ち出せる形式（小さな JSON）。エクスポート・インポートができる。第9段階でそのままサーバーへ送る。
 import * as Miasma from './miasma';
@@ -128,7 +128,7 @@ export function importText(g: Game, text: string): string {
   return `${rec.name}の記録を読み込んだ。次の朝、流れ者として門に来る。`;
 }
 
-// ---- この世界を閉じる時と、次の世界（§30：世界は終わらない。閉じるのは主人公が選んだ時だけ） ----
+// ---- この世界を閉じる時と、次の世界（世界は終わらない。閉じるのは主人公が選んだ時だけ） ----
 
 /** 世界を閉じる時に選べる人：いま生きている、名前を知っている人。 */
 export function endCandidates(g: Game): Resident[] {
@@ -204,7 +204,7 @@ function wrapN(v: number, n: number): number {
   return ((Math.trunc(v) % n) + n) % n;
 }
 
-// ---- 遊んでいる間に起きたことから作る、流れ者の身の上（§15 の 5・§19） ----
+// ---- 遊んでいる間に起きたことから作る、流れ者の身の上 ----
 
 /** 年代記の事実から身の上を一つ作る（シャッフルバッグ：同じ出来事を続けて使わない）。なければ null。 */
 export function eventStory(g: Game): string | null {
@@ -216,14 +216,14 @@ export function eventStory(g: Game): string | null {
   return f.text;
 }
 
-/** 記録に残った主人公を、話しかけている今の主人公に向けて呼ぶ（§31）。今の主人公なら「騎士様」か「あんた」。 */
+/** 記録に残った主人公を、話しかけている今の主人公に向けて呼ぶ。今の主人公なら「騎士様」か「あんた」。 */
 function heroToYou(g: Game, h: DeedHero): string {
   const now = g.body.rid === h.rid;
   if (h.knight) return now ? '騎士様' : `騎士${h.name}様`;
   return now ? 'あんた' : h.name;
 }
 
-/** 噂で聞いた主人公（流れ者の身の上。§31）：騎士なら「騎士」、そうでなければ「○○という人」。 */
+/** 噂で聞いた主人公（流れ者の身の上）：騎士なら「騎士」、そうでなければ「○○という人」。 */
 function heroRumor(h: DeedHero | undefined): string {
   if (!h) return '誰か';
   return h.knight ? '騎士' : `${h.name}という人`;
@@ -276,7 +276,7 @@ export function fledStory(s: Settlement, others: Resident[]): string {
   return `${s.name}が落ちた夜、私は門から逃げた。${names.length ? `${names.join('と')}は、間に合わなかった。` : ''}振り返ったら、聖堂の灯が消えるところだった。`;
 }
 
-// ---- 実在の人と出来事に触れる住民の言葉（§19） ----
+// ---- 実在の人と出来事に触れる住民の言葉 ----
 
 const EMPTY_AFTER: Record<string, string> = {
   farmer: '畑が広く感じる', gatherer: '薪の山が減るばかりだ', hunter: '森へ行く足音がひとつ足りない', carpenter: '槌の音がしない日が増えた',
@@ -351,7 +351,7 @@ export function memoryLines(g: Game, s: Settlement | undefined, speaker?: Reside
 /** 感染した人のつぶやき。 */
 export const SICK_LINES = ['傷が黒ずんできた。熱い……', '司祭様は、薬草さえあればって。', '夢の中で、誰かが土の下から呼ぶんだ。', '噛まれた所が、自分のものじゃないみたいだ。'];
 
-/** 同じ言葉が続かないように選ぶ（シャッフルバッグ。§15 の 4）。 */
+/** 同じ言葉が続かないように選ぶ（シャッフルバッグ）。 */
 export function pickFresh(g: Game, lines: string[]): string | null {
   const fresh = lines.filter((l) => !g.lineBag.includes(l));
   if (!fresh.length) return null;

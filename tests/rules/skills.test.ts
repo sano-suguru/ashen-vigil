@@ -1,4 +1,4 @@
-// 技（設計書 §26 E）：行いで育ち、上がるほど伸びにくい。住民も同じ仕組みで、取れ高と務め選びに効く。
+// 技：行いで育ち、上がるほど伸びにくい。住民も同じ仕組みで、取れ高と務め選びに効く。
 import { describe, expect, test } from 'vitest';
 import * as Skills from '../../src/game/skills';
 import { Game } from '../../src/game/game';
@@ -13,7 +13,7 @@ function fresh(g: Game, job: Parameters<Game['makeResident']>[3] = 'farmer', age
   return r;
 }
 
-describe('技の育ち方（§26 E）', () => {
+describe('技の育ち方', () => {
   test('毎日その仕事をすると、20 まで数日・50 は 8 日（年齢で 4 年）ほど・80 は 60 日（年齢で 30 年）ほど', () => {
     const g = newGame();
     const r = fresh(g, 'none');
@@ -44,7 +44,7 @@ describe('技の育ち方（§26 E）', () => {
     expect(Skills.skill(a, 'build')).toBeCloseTo(Skills.skill(b, 'build'), 5);
   });
 
-  test('子どもは伸びやすい。老いても伸びにくくはならない（§33 の 18）。職業と生まれで伸びやすい技・伸びにくい技がある', () => {
+  test('子どもは伸びやすい。老いても伸びにくくはならない。職業と生まれで伸びやすい技・伸びにくい技がある', () => {
     const g = newGame();
     const child = fresh(g, 'none', 10), adult = fresh(g, 'none', 30), old = fresh(g, 'none', 41);
     old.greyDay = g.clock.day;
@@ -118,7 +118,7 @@ describe('連れ合いの申し込み', () => {
     expect(Flow.acceptChance(g, r)).toBeLessThan(base);
   });
 
-  test('技の一覧に「話す」はない（話しかけて上げる技は置かない。§26 E）', () => {
+  test('技の一覧に「話す」はない（話しかけて上げる技は置かない）', () => {
     expect(Skills.SKILLS).toHaveLength(9);
     expect(Object.values(Skills.SKILL_NAMES)).not.toContain('話す');
   });

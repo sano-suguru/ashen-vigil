@@ -1,4 +1,4 @@
-// アンデッド。設計書 §7。夜ごとに墓所と廃村から湧き、近くの集落を襲う。
+// アンデッド。夜ごとに墓所と廃村から湧き、近くの集落を襲う。
 // 主人公の近くの集落（住民一人ずつ動かしている集落）にだけ実際に湧く。遠くの集落の襲撃は数字で決める（life.ts）。
 import type { Game, Strike } from './game';
 import type { Undead, Building, Resident, Settlement, RaidSize, NpcKnight, Corpse, Remains } from './types';
@@ -76,53 +76,53 @@ interface UStat {
   cost: number;
   /**
    * 間合いの中や獲物を追う間に向き直る速さ（ラジアン毎秒）。盾は向いている側だけを受けるので、盾を持つ者ほど遅くし、
-   * 背後へ跳んだ主人公が向き直られる前に背を斬れるようにする（§28）。重い者も遅い。Infinity はすぐ向く
+   * 背後へ跳んだ主人公が向き直られる前に背を斬れるようにする。重い者も遅い。Infinity はすぐ向く
    * （身軽な死霊・獣・虫と、向きを自分の動きで決める者）。
    */
   turn: number;
 }
 
 export const USTATS: Record<UndeadKind, UStat> = {
-  // 屍者は柔らかく、多く来る（§44）：一体の硬さでなく、数と囲まれることで怖くする。一晩の強さの目安では半分と数える。
+  // 屍者は柔らかく、多く来る：一体の硬さでなく、数と囲まれることで怖くする。一晩の強さの目安では半分と数える。
   zombie: { name: '屍者', hp: 40, guard: 0, speed: 15, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 0.5, turn: 6 },
   skeleton: { name: '骸骨兵', hp: 70, guard: 64, speed: 21, dmg: 16, bdmg: 4, wind: 0.55, cd: 1.2, range: 20, cost: 2, turn: 3 },
   wraith: { name: '死霊', hp: 46, guard: 0, speed: 27, dmg: 9, bdmg: 0, wind: 0.45, cd: 1.3, range: 16, cost: 2, turn: Infinity },
   sourcelord: { name: '祭壇の主', hp: 420, guard: 0, speed: 18, dmg: 30, bdmg: 14, wind: 1.0, cd: 1.6, range: 30, cost: 8, turn: 2.2 },
-  // 行方知れずの騎士の成れの果て（設計書 §19）。盾で構え、重く斬る。
+  // 行方知れずの騎士の成れの果て。盾で構え、重く斬る。
   deadknight: { name: '屍騎士', hp: 300, guard: 90, speed: 22, dmg: 24, bdmg: 6, wind: 0.6, cd: 1.3, range: 24, cost: 8, turn: 2.4 },
-  // 膨れ屍（設計書 §28）：屍者より硬く遅く、柵や扉を押し破る力が強い。倒れると破れて瘴気を撒く。
+  // 膨れ屍：屍者より硬く遅く、柵や扉を押し破る力が強い。倒れると破れて瘴気を撒く。
   bloated: { name: '膨れ屍', hp: 110, guard: 0, speed: 10, dmg: 12, bdmg: 7, wind: 0.9, cd: 1.3, range: 18, cost: 2, turn: 3 },
-  // 旗持ちの骸骨（設計書 §28）：自分は弱い。旗のまわりのアンデッドを勢いづかせる。
+  // 旗持ちの骸骨：自分は弱い。旗のまわりのアンデッドを勢いづかせる。
   banner: { name: '旗持ちの骸骨', hp: 50, guard: 0, speed: 19, dmg: 6, bdmg: 2, wind: 0.6, cd: 1.4, range: 22, cost: 2, turn: 6 },
-  // 吊られ屍（設計書 §28）：森の木に吊られて待ち、真下に来た者へ落ちてくる。落ちた後は屍者と同じく歩く。
+  // 吊られ屍：森の木に吊られて待ち、真下に来た者へ落ちてくる。落ちた後は屍者と同じく歩く。
   hanged: { name: '吊られ屍', hp: 40, guard: 0, speed: 13, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 1, turn: 6 },
-  // 屍馬（設計書 §28）：ふだんはゆっくり歩き、ひらけた所で獲物を見つけると、嘶いてからまっすぐ突進する。
-  // 屍犬（設計書 §28）：一匹は弱く速い。群れで回り込み、身を沈めてから飛びかかる。火を怖がる。
+  // 屍馬：ふだんはゆっくり歩き、ひらけた所で獲物を見つけると、嘶いてからまっすぐ突進する。
+  // 屍犬：一匹は弱く速い。群れで回り込み、身を沈めてから飛びかかる。火を怖がる。
   dog: { name: '屍犬', hp: 30, guard: 0, speed: 30, dmg: 12, bdmg: 1, wind: 0.3, cd: 1.0, range: 14, cost: 1, turn: Infinity },
   horse: { name: '屍馬', hp: 90, guard: 0, speed: 18, dmg: 12, bdmg: 4, wind: 0.6, cd: 1.4, range: 20, cost: 3, turn: 4 },
-  // 屍喰い鴉（設計書 §28）：弔われない亡骸に降りてくる鴉の群れ。一羽は一太刀で落ちる。襲撃には加わらない。
-  // 死者の荷車（設計書 §28）：屍者二体が引く。自分では攻撃しない。柵の外で積んだ亡骸を降ろし、それが屍者として起き上がる。
+  // 屍喰い鴉：弔われない亡骸に降りてくる鴉の群れ。一羽は一太刀で落ちる。襲撃には加わらない。
+  // 死者の荷車：屍者二体が引く。自分では攻撃しない。柵の外で積んだ亡骸を降ろし、それが屍者として起き上がる。
   cart: { name: '死者の荷車', hp: 160, guard: 0, speed: 9, dmg: 0, bdmg: 6, wind: 1, cd: 1, range: 0, cost: 5, turn: Infinity },
-  // 弔い鐘（設計書 §28）：動かず、攻撃しない。鳴るたびに地面から屍者を呼び寄せる。
+  // 弔い鐘：動かず、攻撃しない。鳴るたびに地面から屍者を呼び寄せる。
   bell: { name: '弔い鐘', hp: 200, guard: 0, speed: 0, dmg: 0, bdmg: 0, wind: 1, cd: 1, range: 0, cost: 6, turn: Infinity },
-  // 背骨の長虫（設計書 §28）：背骨 10 節の低く長い骨の虫。噛みつきは盾の下から来る。胴の途中を斬ると二つに分かれる。
+  // 背骨の長虫：背骨 10 節の低く長い骨の虫。噛みつきは盾の下から来る。胴の途中を斬ると二つに分かれる。
   worm: { name: '背骨の長虫', hp: 80, guard: 0, speed: 24, dmg: 12, bdmg: 2, wind: 0.45, cd: 1.2, range: 16, cost: 2, turn: Infinity },
-  // 穢れの樹（設計書 §28）：祭壇の場所に根を張る枯れ木。動かず、近づいた者の足元へ根を突き出す。
+  // 穢れの樹：祭壇の場所に根を張る枯れ木。動かず、近づいた者の足元へ根を突き出す。
   tree: { name: '穢れの樹', hp: 300, guard: 0, speed: 0, dmg: 18, bdmg: 0, wind: 1, cd: 1, range: 0, cost: 0, turn: Infinity },
-  // 墓虫（設計書 §28）：墓所の土から湧く大きな甲虫の群れ。人より建物を狙い、土台をかじる。噛みつきは溜めずに噛むので、wind は使わない（beetleBehaviour）。
+  // 墓虫：墓所の土から湧く大きな甲虫の群れ。人より建物を狙い、土台をかじる。噛みつきは溜めずに噛むので、wind は使わない（beetleBehaviour）。
   beetle: { name: '墓虫', hp: 6, guard: 0, speed: 30, dmg: 3, bdmg: 1, wind: 0.2, cd: 1, range: 10, cost: 1, turn: Infinity },
-  // 空の鎧（設計書 §28）：中身のない古い鎧。構えで受けて傷がほとんど通らない。構えが尽きると膝をつく。
+  // 空の鎧：中身のない古い鎧。構えで受けて傷がほとんど通らない。構えが尽きると膝をつく。
   armor: { name: '空の鎧', hp: 120, guard: 100, speed: 15, dmg: 20, bdmg: 5, wind: 0.9, cd: 1.6, range: 22, cost: 3, turn: 2.2 },
   crow: { name: '屍喰い鴉', hp: 8, guard: 0, speed: 60, dmg: 4, bdmg: 0, wind: 0.3, cd: 3, range: 8, cost: 1, turn: Infinity },
-  // 人狼（設計書 §28）：昼は住民、夜に獣になる。柵を跳び越え、一撃離脱で裂く。傷を負うと闇へ退いて癒える。襲撃の枠は使わない。
+  // 人狼：昼は住民、夜に獣になる。柵を跳び越え、一撃離脱で裂く。傷を負うと闇へ退いて癒える。襲撃の枠は使わない。
   werewolf: { name: '人狼', hp: 140, guard: 0, speed: 26, dmg: 16, bdmg: 0, wind: 0.5, cd: 1.1, range: 18, cost: 0, turn: Infinity },
 };
 
-/** 人狼の獣の姿（設計書 §28）。hopWarn は柵を跳ぶ前に身を沈める秒、hop は跳ぶ秒、hopLen は跳ぶ長さ、crouch・leap・leapSpeed・lunge・bite は飛びかかり、
+/** 人狼の獣の姿。hopWarn は柵を跳ぶ前に身を沈める秒、hop は跳ぶ秒、hopLen は跳ぶ長さ、crouch・leap・leapSpeed・lunge・bite は飛びかかり、
  * back は一撃の後に下がる秒、retreat は退く体力の割合、regen は闇の中で 1 秒に癒える量、healed は戻ってくる癒え方、dark・far は退いて癒える闇の暗さと、人からの遠さ、
  * hunt は獲物を探す広さ、crowd は獲物のそばの人を数える広さ（一人でいる者を好む）。 */
 /**
- * 飢えの獣（主の系統。設計書 §51）。hp・speed は主の元の値（USTATS の sourcelord）に掛ける倍率、see は起きる前に食らう姿を見せる穢れの元からの間、
+ * 飢えの獣（主の系統）。hp・speed は主の元の値（USTATS の sourcelord）に掛ける倍率、see は起きる前に食らう姿を見せる穢れの元からの間、
  * orbit は獲物のまわりを回る間合い、near・far は飛びかかる間合い、crouch は身を沈める予兆、leap・leapSpeed は跳ぶ秒と速さ、bite は当たる間、
  * land は着地して動けない秒（打ち込める隙）、pounceCd は次に飛びかかるまで、pin は押し倒している長さの上限、biteEvery・biteMul は首を噛む間と一撃の倍率、
  * pinAt は押し倒した者から体の中ほどまでの間、kick は蹴りとばすスタミナ、kicked は蹴られてよろめく秒、chain・chainWind・chainCd は鎖の届く間・予兆・次に振れるまで、chainMul は鎖の一撃の倍率、
@@ -135,7 +135,7 @@ export const FAMISHED = {
 };
 
 /**
- * 疫病の塊（主の系統。設計書 §51）。hp・speed は主の元の値（USTATS の sourcelord）に掛ける倍率。grab は腹から伸ばす腕の届く間、grabWind は膨らむ予兆、grabMul は一撃の倍率、
+ * 疫病の塊（主の系統）。hp・speed は主の元の値（USTATS の sourcelord）に掛ける倍率。grab は腹から伸ばす腕の届く間、grabWind は膨らむ予兆、grabMul は一撃の倍率、
  * pull は掴んで引き寄せる間、slamNear・slamFar はのしかかる間合い、slamWind は落ちる影の予兆、slamR はのしかかって潰す輪、slamMul は一撃の倍率、
  * land はのしかかった後に崩れて起き上がるまでの秒（打ち込める隙）、slamCd は次にのしかかるまで、infect は受けても打たれても感染する確率、
  * spawnFirst・spawnEvery・spawnMax は膨れ屍を生むまでの秒と、一度に連れる数、gasCd は斬られて瘴気が漏れてから次に漏れるまで、torch は松明の一撃の倍率。
@@ -146,7 +146,7 @@ export const PLAGUE = {
 };
 
 /**
- * 火を放った騎手（主の系統。設計書 §51）。hp・trot は体力と、起きる前に通りを巡る速さの倍率、hear は蹄の音が届き騎手が町を巡りはじめる間、
+ * 火を放った騎手（主の系統）。hp・trot は体力と、起きる前に通りを巡る速さの倍率、hear は蹄の音が届き騎手が町を巡りはじめる間、
  * hoof は蹄の音の間、see は通りの先に獲物を見つける間（見通せる時）、close はそれより近ければ見通せなくても気づく間、
  * rear は嘶いて前足を上げる突進の予兆、dash・dashSpeed は駆け抜ける長さ（秒）と速さ、over は獲物を越えてから駆け抜ける距離、
  * hit は突進が当たる間、dmgMul は突進の一撃の倍率、knock は盾で受けた者が弾き飛ばされる距離、push は受けなかった者が押される距離、
@@ -162,7 +162,7 @@ export const RIDER = {
 };
 
 /**
- * 守りを率いた者（主の系統。設計書 §51）。see は列が遠くから見える間（ここまで来ると長と列が現れる）、wake は列か長にここまで寄ると起きる間、
+ * 守りを率いた者（主の系統）。see は列が遠くから見える間（ここまで来ると長と列が現れる）、wake は列か長にここまで寄ると起きる間、
  * front は長から列までの間、gap は列の骸骨兵どうしの間、keep は長が獲物から取る間（列の後ろに立つ）、close はこれより寄られると長が自ら斬る間、
  * shout は号令の角笛を吹く予兆、hold・advance・surround は号令の長さ、ring は囲む輪の半径、far はこれより獲物が列から遠いと押し出す（近いと囲む）、
  * min・max は列の数（場所の穢れの濃さで増える）、hp は長の体力の倍率、turn は扉を掲げた重い体が向き直る速さ（ラジアン毎秒）、
@@ -174,7 +174,7 @@ export const WARDEN = {
 };
 
 /**
- * 鳴り続ける鐘（主の系統。設計書 §51）。hp・speed は体力と歩む速さの倍率、hear は起きる前に台の鐘がひとりでに鳴るのが聞こえる間、
+ * 鳴り続ける鐘（主の系統）。hp・speed は体力と歩む速さの倍率、hear は起きる前に台の鐘がひとりでに鳴るのが聞こえる間、
  * every はその鳴る間（秒）、wake は台にここまで寄ると綱を握った骸が鐘を背負って起き上がる間、toll は鳴らす前に背を反らす予兆、
  * tollCd は鳴らす間、R は音の輪の半径、cow は輪の中ですくむ秒、wraiths・wraithMax は一度に呼び寄せる死霊の数と連れる数、
  * stun は予兆の間に打たれて止められた時によろめく秒、near・bash・bashR・bashMul は寄った者を鐘で横に打つ間・予兆・届く間・倍率。
@@ -187,7 +187,7 @@ export const TOLLER = {
 };
 
 /**
- * あふれた骨（墓所の主。設計書 §51）。hear は起きる前に骨の山が崩れ動く音が聞こえる間、every はその間（秒）、wake は山にここまで寄ると起きる間、
+ * あふれた骨（墓所の主）。hear は起きる前に骨の山が崩れ動く音が聞こえる間、every はその間（秒）、wake は山にここまで寄ると起きる間、
  * stand は骨が寄り集まって立ち上がる秒、hp・speed は体力と歩む速さの倍率。shed は火のない一撃の傷のうち骨として剥がれる割合、
  * back は剥がれた骨が転がり戻りはじめるまでの秒、roll は転がり戻る秒（戻ると傷が癒える）。
  * near・slam・slamR・slamArc・slamMul・slamCd は骨の腕を叩きつける間・予兆・届く間・扇の広さ・倍率・次までの秒。
@@ -202,7 +202,7 @@ export const OSSUARY = {
 };
 
 /**
- * 首切り役人（処刑場の丘の主。設計書 §51）。wake は首切り台から起きる遠さ、stand は跪いた姿から立ち上がる秒、hp・speed は体力と歩む速さの倍率。
+ * 首切り役人（処刑場の丘の主）。wake は首切り台から起きる遠さ、stand は跪いた姿から立ち上がる秒、hp・speed は体力と歩む速さの倍率。
  * see・seeArc は刑場の杭の晒し首が見る遠さと、顔の向きから見える扇の広さ（半分）（首のどれかに見られている者へは turnSeen、いなければ turnBlind（ラジアン毎秒）で向き直る）。
  * 首は刑場の内を向くので、どの首も広場の真ん中は見ているが、杭の手前の脇は、その杭の首にしか見えない（下ろすとそこが見えない所になる）。
  * front・frontArc は正面からの一撃を大斧の刃と柄で受けて通す割合と、正面の扇の広さ（半分）。open は振り終えた隙の秒。
@@ -220,11 +220,11 @@ export const HEADSMAN = {
 
 export const BEAST = { hopWarn: 0.5, hop: 0.45, hopLen: 30, crouch: 0.5, leap: 0.3, leapSpeed: 170, lunge: 46, bite: 14, back: 0.9, retreat: 0.5, regen: 4, healed: 0.9, dark: 0.12, far: 120, hunt: 260, crowd: 50 };
 
-/** 死者の荷車（設計書 §28）。stop は柵からこれだけ手前で止まる、load は積んだ亡骸の数、drop は一体を降ろす秒、rise は降ろされた亡骸が
+/** 死者の荷車。stop は柵からこれだけ手前で止まる、load は積んだ亡骸の数、drop は一体を降ろす秒、rise は降ろされた亡骸が
  * うごめいてから起き上がるまでの秒、reach は荷車の中心から引き手までの間、torch は松明を持った主人公の一撃の倍率、push は空の荷車が柵を押す一秒あたりの傷。 */
 export const CART = { stop: 60, load: 4, drop: 4, rise: 2, reach: 24, torch: 2, push: 4, chance: 0.04, from: 6 };
 
-/** 弔い鐘（設計書 §28）。chance はその夜に出る確率、from は集落が何日目から、near・far は柵から外へ置く間、every は鳴る間、
+/** 弔い鐘。chance はその夜に出る確率、from は集落が何日目から、near・far は柵から外へ置く間、every は鳴る間、
  * warn は鳴る前に揺れはじめる秒、call は一度に呼び寄せる数、max は一晩に呼べる数、guards は番の屍者の数（呼ばれた屍者は EMERGE_SECONDS かけて這い出す）。 */
 /** 土の下から這い出しきるまでの秒（片手が出てから、前かがみに立つまで）。 */
 export const EMERGE_SECONDS = 2.4;
@@ -289,48 +289,48 @@ function soilSpray(g: Game, u: Undead, k: number): void {
 
 export const BELL = { chance: 0.1, from: 7, near: 250, far: 350, every: 20, warn: 2, call: 2, max: 12, guards: 3, guardR: 80 };
 
-/** 背骨の長虫（設計書 §28）。segs は節の数（頭を含む）、gap は節の間、segHp は一節の体力、minSplit はこれより短いと分かれない、
+/** 背骨の長虫。segs は節の数（頭を含む）、gap は節の間、segHp は一節の体力、minSplit はこれより短いと分かれない、
  * end は頭と尾からこれだけ離れた節でだけ分かれる、head は頭とみなす節の数、headMul は頭に当てた一撃の倍率。 */
 export const WORM = { segs: 10, gap: 4, segHp: 8, minSplit: 6, end: 3, head: 2, headMul: 2, chance: 0.1, from: 5, max: 2 };
 
-/** 穢れの樹（設計書 §28）。share は樹のある場所の割合、r は根の届く半径、warn は根が突き出る前の予兆、every は根の間、
+/** 穢れの樹。share は樹のある場所の割合、r は根の届く半径、warn は根が突き出る前の予兆、every は根の間、
  * hold は根に当たった主人公が足を取られる秒、spike は根が当たる幅、torch は松明の一撃の倍率、burn・burnDmg は幹に移った火の秒と傷、bones はこぼれる骨の数。 */
 export const TREE = { share: 0.5, r: 60, warn: 0.8, every: 2, hold: 1, spike: 10, torch: 2, burn: 5, burnDmg: 20, bones: 3 };
-/** 穢れの樹の、物の裏の輪郭（設計書 §28）：最後の予兆からこの秒だけ出し続け（予兆どうしの間は warn＋every 秒なので、攻めている間は途切れない）、fade 秒で現れて消える。 */
+/** 穢れの樹の、物の裏の輪郭：最後の予兆からこの秒だけ出し続け（予兆どうしの間は warn＋every 秒なので、攻めている間は途切れない）、fade 秒で現れて消える。 */
 export const TREE_SEEN = { hold: TREE.warn + TREE.every + 2, fade: 0.4 };
 
-/** 墓虫（設計書 §28）。chance は墓所の群れの屍者の枠が群れになる確率、from は何日目から、max は一つの襲撃の群れの数、
+/** 墓虫。chance は墓所の群れの屍者の枠が群れになる確率、from は何日目から、max は一つの襲撃の群れの数、
  * min・most は一つの群れの数、graves・night は集落の墓地から湧く墓の数と確率、after は夕暮れから湧くまでの秒、
  * gnaw は一匹が一秒に建物へ与える傷、bite は人に噛みつく間合い。 */
 export const BEETLE = { chance: 0.1, from: 4, max: 2, min: 6, most: 10, graves: 6, night: 1 / 3, after: 20, gnaw: 1, bite: 14 };
 
-/** 空の鎧（設計書 §28）。through は構えが残る間に通る傷の割合、down は膝をつく秒、brokenMul は膝をついた間の傷の倍率、iron は残る鉄くず。 */
+/** 空の鎧。through は構えが残る間に通る傷の割合、down は膝をつく秒、brokenMul は膝をついた間の傷の倍率、iron は残る鉄くず。 */
 export const ARMOR = { chance: 0.08, from: 6, max: 1, through: 0.1, down: 3, brokenMul: 2, iron: 2 };
 
-/** 屍喰い鴉（設計書 §28）。wait は亡骸が野ざらしになってから群れが降りてくるまでの秒、flocks は一つの集落のまわりの群れの数の上限、
+/** 屍喰い鴉。wait は亡骸が野ざらしになってから群れが降りてくるまでの秒、flocks は一つの集落のまわりの群れの数の上限、
  * r は亡骸のまわりの、人を襲う半径、warn は急降下の前に舞い上がる予兆、dive は急降下の速さ、hit は一撃、cd は次の急降下までの秒、
  * scatter は斬られた時に群れが散って舞う秒、rot は亡骸が傷むまでにかかる、ついばむ鴉一羽あたりの秒、leave は飛び去るのにかかる秒、
  * near はこれより主人公に近い亡骸（か住民一人ずつ動かしている集落の亡骸）にだけ降りてくる。 */
 export const CROW = { wait: 30, flocks: 3, min: 3, max: 5, r: 70, warn: 0.35, dive: 120, hit: 4, cd: [2.5, 5] as const, scatter: 3, high: 44, rot: 40, leave: 4, near: 1100 };
 
-/** 旗持ちの骸骨の旗（設計書 §28）：まわりのアンデッドが勢いづく。 */
+/** 旗持ちの骸骨の旗：まわりのアンデッドが勢いづく。 */
 export const RALLY = { r: 90, speed: 1.2, dmg: 1.25, shaken: 1.5, keepBack: 40, flee: 70 };
 
-/** 屍犬の群れ（設計書 §28）。ring は回り込む半径、lunge は飛びかかる間合い、light はこれより明るい所に入らない。 */
+/** 屍犬の群れ。ring は回り込む半径、lunge は飛びかかる間合い、light はこれより明るい所に入らない。 */
 export const PACK = { ring: 46, lunge: 40, crouch: 0.3, leap: 0.25, leapSpeed: 150, bite: 10, light: 0.3, torchKeep: 64, flankMax: 3, fleeTime: 6 };
 
-/** 屍馬の突進（設計書 §28）。dmgMul は屍者（12）の倍、wallDmg は突っ込んだ柵や建物への傷。 */
+/** 屍馬の突進。dmgMul は屍者（12）の倍、wallDmg は突っ込んだ柵や建物への傷。 */
 export const CHARGE = { min: 60, max: 140, rear: 0.7, speed: 4, time: 1.5, dmgMul: 2, hit: 12, knock: 28, down: 2.5, rest: 1.5, cd: 3, wallDmg: 60, blockMul: 2.5 };
 
-/** 吊られ屍（設計書 §28）：真下に来たら予兆の後に落ち、落ちた所の者に重い一撃。外れると起き上がれない。 */
+/** 吊られ屍：真下に来たら予兆の後に落ち、落ちた所の者に重い一撃。外れると起き上がれない。 */
 export const HANG = { r: 30, warn: 0.6, hit: 12, dmgMul: 2, missDown: 2 };
 
-/** 膨れ屍の瘴気（設計書 §28）。 */
+/** 膨れ屍の瘴気。 */
 export const GAS = { r: 40, life: 8, infect: 0.4 };
 
 /** 枝絡み（一体で待ち伏せる屍者）の、一晩の強さの目安での負荷。 */
 const THORN_COST = 1;
-/** 変わり種の名前（設計書 §19）。 */
+/** 変わり種の名前。 */
 export const VARIANT_NAMES: Record<UndeadVariant, string> = { drowned: '溺れ屍', ashen: '灰被り', frost: '凍え屍', thorn: '枝絡み' };
 
 /** 土地と季節から、屍者の変わり種を選ぶ（なければ undefined）。 */
@@ -388,7 +388,7 @@ function footOnWall(g: Game, u: Undead): boolean {
 /** (x, y) の柵・石壁を建てた集落の真ん中（垣はめぐらせた家。持ち主の分からない壁なら、いちばん近い集落）。外は、ここから遠い側。 */
 function wallHome(g: Game, x: number, y: number): { x: number; y: number } | undefined {
   const b = g.building(g.world.navOwner[g.world.cellOf(x, y)]);
-  // 家ごとの垣の内は、村の真ん中の側ではなく、めぐらせた家の側（§55）。
+  // 家ごとの垣の内は、村の真ん中の側ではなく、めぐらせた家の側。
   if (b?.type === 'hedge') { const h = g.building(b.house ?? null); if (h) return h; }
   return g.settlement(b?.sid) ?? nearestSettlement(g, x, y, (o) => !o.fallen);
 }
@@ -682,9 +682,9 @@ export function growth(age: number): number {
 
 /** 夜ごとの揺らぎの倍率。大群（horde）はここに入れず、季節で変わる hordeMul で決める。 */
 const SIZE_MUL: Record<Exclude<RaidSize, 'horde'>, number> = { quiet: 0.5, normal: 1, restless: 1.3 };
-/** 季節の終わりの大群の倍率（一年の最後の夜はもっと大きい）。最初の一生の最初の大群は、ふつうより少し強い程度に抑える（§33 の 30）。 */
+/** 季節の終わりの大群の倍率（一年の最後の夜はもっと大きい）。最初の一生の最初の大群は、ふつうより少し強い程度に抑える。 */
 export const HORDE = { season: 1.6, yearEnd: 2.0, first: 1.3, young: 6, afterLoss: 0.6, bell: 0.8 } as const;
-/** 夜ごとの揺らぎ（§33 の 14 と「B を作った」）。騒がしい夜の確率は、3% に近くの浄化していない場所一つにつき 1.5% を足し、15% まで。静かな夜は 2 割。 */
+/** 夜ごとの揺らぎ。騒がしい夜の確率は、3% に近くの浄化していない場所一つにつき 1.5% を足し、15% まで。静かな夜は 2 割。 */
 const RESTLESS = { base: 0.03, perSite: 0.015, max: 0.15, quiet: 0.2 } as const;
 
 /** 季節の終わりの大群の倍率（その夜が季節の最後の夜の時）。 */
@@ -695,9 +695,9 @@ export function hordeMul(g: Game, s: Settlement): number {
   if (g.life.gentle && day <= seasonDays(g.cal, 1)) m = HORDE.first;
   // 開いたばかりの集落にも、最初の大群は越えられる強さで来る（まだ柵も守り手も揃っていない）。
   if (ageOf(g, s) <= HORDE.young) m = Math.min(m, HORDE.first);
-  // 人を失った直後は、来なくするのではなく弱める（大群で崩れた集落が、次の変わり目で必ず落ちる流れを避ける。§33 の 13）。
+  // 人を失った直後は、来なくするのではなく弱める（大群で崩れた集落が、次の変わり目で必ず落ちる流れを避ける）。
   if (s.lossDay != null && day - s.lossDay <= 1) m = Math.max(1, m * HORDE.afterLoss);
-  // 鐘の恵みは、群れを和らげる（§17：前は大きな群れの確率を半分にした）。
+  // 鐘の恵みは、群れを和らげる（前は大きな群れの確率を半分にした）。
   if (blessed(g, s, 'bell')) m = Math.max(1, m * HORDE.bell);
   return m;
 }
@@ -712,34 +712,34 @@ const RAID_SCALE = 0.65;
 const POP_DRAW = 0.185;
 
 /**
- * 今夜の襲撃の強さ（アンデッドの数の目安。屍者 1・骸骨兵と死霊 2）。設計書 §7・§14。
- * 生き延びた日数と近くの浄化していない場所の数で増える。季節の最後の夜は必ず大群が来て（§33 の 13）、
- * ほかの夜は静かな夜・ふつう・騒がしい夜の小さな揺らぎがある（§33 の 14）。
+ * 今夜の襲撃の強さ（アンデッドの数の目安。屍者 1・骸骨兵と死霊 2）。
+ * 生き延びた日数と近くの浄化していない場所の数で増える。季節の最後の夜は必ず大群が来て、
+ * ほかの夜は静かな夜・ふつう・騒がしい夜の小さな揺らぎがある。
  */
 export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSize } {
   const near = raidSites(g, s).length;
   if (near === 0) return { budget: 0, size: 'quiet' };
   const age = ageOf(g, s);
   // はじめの 10 日は第2段階と同じ伸び方。その後はゆっくり強くなり、40 日を過ぎると頭打ちに近づく
-  // （世界は何世代も続くので、強さが際限なく伸びないように。§26「世界が長く続くように」）。
+  // （世界は何世代も続くので、強さが際限なく伸びないように）。
   const base = (2 + growth(age) + near * 0.5) * RAID_SCALE;
   const pop = g.rOf(s).length;
   // 死者は生きた者に引き寄せられるので、人の少ない集落ほど寄る群れも小さい。数人の村には、聖堂に籠もって夜明けまで持ちこたえられる
   //   ほどしか来ない（大きな村と同じほど来ると、柵のない数人の村はただ落ちる）。5 人からは前と同じ。
   const popF = Math.min(Math.max(0.75, Math.min(1.3, 0.55 + pop * 0.075)), pop * POP_DRAW);
-  // 騒がしい夜の確率（§33 の 14）。季節の終わりの大群が主役になるよう、前の「大きな群れ」の半分ほどにする。
+  // 騒がしい夜の確率。季節の終わりの大群が主役になるよう、前の「大きな群れ」の半分ほどにする。
   const pRestless = age <= 2 ? 0 : Math.min(RESTLESS.max, RESTLESS.base + RESTLESS.perSite * near);
   const pQuiet = age <= 2 ? 0 : RESTLESS.quiet;
-  // 世界の性格・疫病の出どころ・鐘の恵み（設計書 §17）。
+  // 世界の性格・疫病の出どころ・鐘の恵み。
   const mods = g.world.mods;
   let mul = mods.raidMul * (originCleansed(g) ? 0.85 : 1);
   let restless = pRestless * mods.largeMul * (blessed(g, s, 'bell') ? 0.5 : 1);
   if (s.biome === B_SWAMP) mul *= 1.08;
-  // 鐘の音は死者も寄せる（§26 G）。
+  // 鐘の音は死者も寄せる。
   if (s.belledDay === g.clock.day) mul *= 1.1;
-  // 季節の最後の夜は、必ず大群が来る（§33 の 13）。揺らぎの乱数は引かない。
+  // 季節の最後の夜は、必ず大群が来る。揺らぎの乱数は引かない。
   if (seasonEnd(g.cal, g.clock.day)) return { budget: Math.floor(base * popF * hordeMul(g, s) * mul), size: 'horde' };
-  // 前の晩に人を失った集落には、騒がしい夜は来ず、襲撃も和らぐ（§15 の 6：緊張と休みの波。失った日はその夜の日付）。
+  // 前の晩に人を失った集落には、騒がしい夜は来ず、襲撃も和らぐ（緊張と休みの波。失った日はその夜の日付）。
   if (s.lossDay != null && g.clock.day - s.lossDay <= 1) { mul *= 0.6; restless = 0; }
   // 大群の前の晩も、騒がしい夜は来ない（二晩続けて山場にすると、予告の意味が薄れる）。
   if (seasonEnd(g.cal, g.clock.day + 1)) restless = 0;
@@ -749,12 +749,12 @@ export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSi
   return { budget: Math.floor(base * popF * SIZE_MUL[size] * mul), size };
 }
 
-/** 夕方の兆し。「」で始まる物は見張りの台詞（吹き出しで言う。設計書 §41）、ほかは地の文。 */
+/** 夕方の兆し。「」で始まる物は見張りの台詞（吹き出しで言う）、ほかは地の文。 */
 const OMEN: Record<RaidSize, string[]> = {
   quiet: ['「今夜の風は凪いでいる。静かな夜になりそうだ」', '墓所の方角が、妙に静まり返っている。'],
   normal: [],
   restless: ['「墓所の方がざわついている。今夜は少し多いぞ」', '遠くで鴉が飛び立った。今夜は騒がしくなりそうだ。'],
-  // 大群は夕方の知らせを出さない。前の日からの住民の言葉と、当日の午後の世界の様子で伝える（§33 の 29）。
+  // 大群は夕方の知らせを出さない。前の日からの住民の言葉と、当日の午後の世界の様子で伝える。
   horde: [],
 };
 
@@ -774,7 +774,7 @@ function omen(g: Game, s: Settlement, text: string, kind: 'info' | 'bad'): void 
   if (!heard) g.report(s, `${where}見張り${w ? w.name : ''}が言う。${text}`, kind);
 }
 
-/** 騒がしい夜の兆し：いちばん近い墓所の方から鴉の群れが飛び立ち、集落の上を渡っていく（設計書 §41）。 */
+/** 騒がしい夜の兆し：いちばん近い墓所の方から鴉の群れが飛び立ち、集落の上を渡っていく。 */
 function crowOmen(g: Game, s: Settlement): void {
   const sites = raidSites(g, s);
   const site = sites.sort((a, b) => dist(a.x, a.y, s.x, s.y) - dist(b.x, b.y, s.x, s.y))[0];
@@ -793,23 +793,23 @@ const OMEN_HEAR = 320;
 export function beginNight(g: Game): void {
   g.killedAtDusk = g.stats.killed;
   g.deathsAtDusk = g.stats.deaths;
-  // 明け方に霧の出る夜も、夕方には分かっている（§49）。
+  // 明け方に霧の出る夜も、夕方には分かっている。
   const fog = Wx.foggyNight(g);
   for (const s of g.settlements) {
-    // 聖都には夜襲も大群も来ない（厚い市壁と聖域の清め。§34）。
+    // 聖都には夜襲も大群も来ない（厚い市壁と聖域の清め）。
     if (s.fallen || s.holy) { s.raid = null; continue; }
     const { budget, size } = rollRaid(g, s);
     s.raid = { budget, spawned: 0, size, wraithShare: budget > 0 ? wraithsOf(g, s, budget) / budget : 0 };
     // 夕方に見張りが兆しを知らせる（主人公の近くの集落だけ）。
-    // 鐘の恵みがあれば見張りがいなくても鐘が知らせ、深い森の集落では見張りが掴みそこねることがある（設計書 §17）。
+    // 鐘の恵みがあれば見張りがいなくても鐘が知らせ、深い森の集落では見張りが掴みそこねることがある。
     const bell = blessed(g, s, 'bell');
-    // 霧の夜も、見張りは兆しを掴みにくい（設計書 §19）。
-    // 季節の終わりの大群は前もって分かっているので、見えなくても見張りが取り違えることはない（§33 の 13）。
+    // 霧の夜も、見張りは兆しを掴みにくい。
+    // 季節の終わりの大群は前もって分かっているので、見えなくても見張りが取り違えることはない。
     const blind = size !== 'horde' && (s.biome === B_FOREST || fog) && !bell && s.belledDay !== g.clock.day && g.rng.chance(0.5);
     if (budget > 0 && (g.detailed.has(s.id) || s.id === g.homeSid) && blind && s.id === g.homeSid) {
       if (size !== 'normal') g.addLog(fog ? '霧が濃い。見張りにも、何が来るのか見えない。' : '森が静まり返っている。見張りにも、何が来るのか見えない。', 'info');
     } else if (budget > 0 && bell && (g.detailed.has(s.id) || s.id === g.homeSid) && (size === 'quiet' || size === 'restless')) {
-      // 誰も触れない鐘が、ゆっくり揺れて低く鳴る（設計書 §41）。
+      // 誰も触れない鐘が、ゆっくり揺れて低く鳴る。
       ringBell(g, s, size === 'restless' ? 'restless' : 'quiet');
       g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}引き上げた鐘が、ひとりでに低く鳴った。${size === 'restless' ? '今夜は騒がしい。' : '今夜は静かだろう。'}`, size === 'restless' ? 'bad' : 'info');
     } else if (budget > 0 && (g.detailed.has(s.id) || s.id === g.homeSid) && OMEN[size].length && g.rOf(s).some((r) => r.job === 'watchman')) {
@@ -820,7 +820,7 @@ export function beginNight(g: Game): void {
   const age = ageOf(g, home);
   if (age === 4) {
     g.addLog('墓所の土が蠢いている。今夜は骸骨兵も来るだろう。', 'bad');
-    // 近くの墓所の土が盛り上がり、土くれが跳ねる（設計書 §41）。
+    // 近くの墓所の土が盛り上がり、土くれが跳ねる。
     for (const st of raidSites(g, home)) {
       if (dist(st.x, st.y, g.body.x, g.body.y) > 1200) continue;
       for (let i = 0; i < 6; i++) {
@@ -833,7 +833,7 @@ export function beginNight(g: Game): void {
   }
   if (age === 6) {
     g.addLog('冷たい風が吹く。死霊が彷徨い出る夜だ。', 'bad');
-    // 一陣の冷たい風が吹き抜ける（設計書 §41）：霜の粒と枯れ葉が飛び、煙がなびく（描画の側がこのフラグを見て描く）。
+    // 一陣の冷たい風が吹き抜ける：霜の粒と枯れ葉が飛び、煙がなびく（描画の側がこのフラグを見て描く）。
     g.addFx({ kind: 'wind', x: g.body.x, y: g.body.y, z: 10, life: 6, angle: (home.id * 1.7) % (Math.PI * 2) });
   }
   g.flowDirty = true;
@@ -853,7 +853,7 @@ export function endNight(g: Game): string {
     if (!raid || s.fallen) continue;
     const left = raid.budget - raid.spawned;
     if (left > 0) resolveRaid(g, s, left, raid.size, raid.wraithShare, raid.wraithBack);
-    // 一人ずつ戦った大群の夜も、年代記にふつうの言葉で残す（数字で決めた夜襲は resolveRaid が書く。§33 の 29）。
+    // 一人ずつ戦った大群の夜も、年代記にふつうの言葉で残す（数字で決めた夜襲は resolveRaid が書く）。
     else if (raid.size === 'horde' && raid.budget > 0) g.addChronicle(`${seasonName(g.cal, g.clock.day - 1)}の終わりの晩、死者の群れが${s.name}に押し寄せた。`, 'bad');
     if (s.fallen) continue;
     s.raidsSurvived++;
@@ -865,7 +865,7 @@ export function endNight(g: Game): string {
   return t;
 }
 
-/** 旗持ちの骸骨：骸骨兵の枠から、古戦場の群れでは 15%、ほかでは 5%。一つの群れに二体まで（設計書 §28）。 */
+/** 旗持ちの骸骨：骸骨兵の枠から、古戦場の群れでは 15%、ほかでは 5%。一つの群れに二体まで。 */
 export function promoteBanner(g: Game, raid: { banners?: number }, site: { biome?: number }, kind: UndeadKind): UndeadKind {
   if (kind !== 'skeleton' || (raid.banners ?? 0) >= 2 || !g.rng.chance(site.biome === B_BATTLE ? 0.15 : 0.05)) return kind;
   raid.banners = (raid.banners ?? 0) + 1;
@@ -876,13 +876,13 @@ export function promoteBanner(g: Game, raid: { banners?: number }, site: { biome
 function planOdds(g: Game, s: Settlement, site?: { biome?: number }, day = g.clock.day): { w: number; sk: number; bl: number } {
   const age = day - s.foundedDay + 1;
   const mods = g.world.mods;
-  // 沼から来る群れには死霊が、古戦場から来る群れには骸骨兵が多い。灯りの恵みがあれば死霊は入りにくい（設計書 §17）。
+  // 沼から来る群れには死霊が、古戦場から来る群れには骸骨兵が多い。灯りの恵みがあれば死霊は入りにくい。
   let pW = 0.2 * mods.wraithMul * (site?.biome === B_SWAMP ? 1.8 : 1);
   if (blessed(g, s, 'lamp')) pW *= 0.15;
   const pS = 0.25 * mods.skeletonMul * (site?.biome === B_BATTLE ? 2 : 1);
   const w = age >= 6 - mods.earlyWraith ? Math.min(0.6, pW) : 0;
   const sk = age >= 4 - mods.earlySkeleton ? Math.min(0.85, Math.min(0.6, pW) + pS) : w;
-  // 膨れ屍：沼から来る群れでは屍者の枠の 2 割、ほかの土地でも 6 日目からまれに（設計書 §28）。
+  // 膨れ屍：沼から来る群れでは屍者の枠の 2 割、ほかの土地でも 6 日目からまれに。
   const bl = site?.biome === B_SWAMP ? 0.2 : age >= 6 ? 0.05 : 0;
   return { w, sk: Math.max(w, sk), bl };
 }
@@ -937,14 +937,14 @@ function makeUndead(g: Game, kind: UndeadKind, x: number, y: number, siteId: num
 }
 
 /**
- * 波の出方（§44）。rate は波の間に一秒あたり湧かせる確率（前は 4 で、少しずつ湧いた）、spread は場所の半径に対する散らばり、
+ * 波の出方。rate は波の間に一秒あたり湧かせる確率（前は 4 で、少しずつ湧いた）、spread は場所の半径に対する散らばり、
  * near は波の場所を選ぶ時、前の夜に破られた方角に寄せる倍率。
  * flank は波の枠のうち別働隊に回す割合、apart は別働隊の場所が本隊の場所から離れているべき向きの差（集落から見て）。
  */
 export const WAVE = { rate: 14, spread: 0.3, near: 2, flank: 0.2, apart: Math.PI / 3 } as const;
 
 /**
- * 波 w が来る場所を一つ選ぶ（§44。§15：大きな場所ほど眠る死者が多く、前の夜に破った方角はまた狙われやすい）。
+ * 波 w が来る場所を一つ選ぶ（大きな場所ほど眠る死者が多く、前の夜に破った方角はまた狙われやすい）。
  * 選んだ場所は raid.waves に記録し、その波の間は変えない。
  */
 function waveSite(g: Game, st: Settlement, raid: NonNullable<Settlement['raid']>, w: number, sites: ReturnType<typeof raidSites>): (typeof sites)[number] | null {
@@ -968,7 +968,7 @@ function waveSite(g: Game, st: Settlement, raid: NonNullable<Settlement['raid']>
 }
 
 /**
- * 波 w の別働隊が来る場所を一つ選ぶ（§44）。本隊の場所 main と集落から見て向きの離れた、まわりの別の場所から（§15：眠る場所が
+ * 波 w の別働隊が来る場所を一つ選ぶ。本隊の場所 main と集落から見て向きの離れた、まわりの別の場所から（眠る場所が
  * ほかになければ来ない）。大きな場所ほど選ばれやすい。選んだ場所は raid.flanks に記録する（来ない波は -1）。
  */
 function flankSite(g: Game, st: Settlement, raid: NonNullable<Settlement['raid']>, w: number, sites: ReturnType<typeof raidSites>, main: (typeof sites)[number]): (typeof sites)[number] | null {
@@ -995,9 +995,9 @@ function flankSite(g: Game, st: Settlement, raid: NonNullable<Settlement['raid']
 /** 打たれて血でなく骨の火花が散る者。 */
 const boneOf = (u: Undead): boolean => u.kind === 'skeleton' || u.kind === 'worm' || u.kind === 'armor';
 
-/** 場所 s の中で湧く所。集落に面した側に寄る（§15：一様に散らさない。群れは集落の方から歩き出す）。歩けない所なら場所の真ん中（死霊は歩けない所でもよい）。 */
+/** 場所 s の中で湧く所。集落に面した側に寄る（一様に散らさない。群れは集落の方から歩き出す）。歩けない所なら場所の真ん中（死霊は歩けない所でもよい）。 */
 export function spawnSpot(g: Game, st: Settlement, s: { x: number; y: number; r: number; enclosure?: Enclosure }, anywhere: boolean): { x: number; y: number } {
-  // 柵と堀に囲まれた丘は、柵の外で湧く（内で湧くと、群れが門を探して丘の内に溜まる。設計書 §60）。
+  // 柵と堀に囲まれた丘は、柵の外で湧く（内で湧くと、群れが門を探して丘の内に溜まる）。
   const e = s.enclosure, d0 = e ? e.r + DITCH_OUT + 20 : 0, d1 = e ? Math.max(d0 + 20, s.r * 0.8) : s.r * WAVE.spread;
   const a = Math.atan2(st.y - s.y, st.x - s.x) + g.rng.range(-1, 1), d = g.rng.range(d0, d1);
   const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
@@ -1005,7 +1005,7 @@ export function spawnSpot(g: Game, st: Settlement, s: { x: number; y: number; r:
   return e ? gateOut(s) : { x: s.x, y: s.y };
 }
 
-/** n0 番目から後に湧いた者を、波 wave に入れる（§44）。 */
+/** n0 番目から後に湧いた者を、波 wave に入れる。 */
 function tagWave(g: Game, n0: number, wave: number, flank: boolean): void {
   for (let i = n0; i < g.undead.length; i++) { g.undead[i].wave = wave; if (flank) g.undead[i].flank = true; }
 }
@@ -1026,7 +1026,7 @@ function updateSpawning(g: Game, dt: number): void {
   const waveShare = [0.4, 0.35, 0.25];
   let allowed = 0;
   waveTimes.forEach((t, i) => { if (sinceDusk >= t) allowed += waveShare[i]; });
-  // 墓虫：墓が多いのに墓守のいない集落では、夜に墓地の土から一群れ湧く（設計書 §28）。
+  // 墓虫：墓が多いのに墓守のいない集落では、夜に墓地の土から一群れ湧く。
   if (sinceDusk >= BEETLE.after) for (const st of g.settlements) {
     const raid = st.raid;
     if (!raid || raid.graveRolled || st.fallen || !g.detailed.has(st.id)) continue;
@@ -1043,17 +1043,17 @@ function updateSpawning(g: Game, dt: number): void {
     if (!raid || st.fallen || !g.detailed.has(st.id) || raid.spawned >= raid.budget) continue;
     const target = Math.round(raid.budget * Math.min(1, allowed + 1e-6));
     if (raid.spawned >= target) continue;
-    // 波は一つの場所からまとめて出る（§44）：少しずつ湧くと「来た」が分からないので、短い間に続けて出す。
+    // 波は一つの場所からまとめて出る：少しずつ湧くと「来た」が分からないので、短い間に続けて出す。
     if (!g.rng.chance(dt * WAVE.rate)) continue;
     const all = raidSites(g, st);
     if (!all.length) continue;
     const ws = waveSite(g, st, raid, wave, all);
-    // 別働隊（§44）：本隊は一つの場所から濃く来るが、まわりに別の眠る場所があれば、そこから少しだけ同じ頃に来る。
+    // 別働隊：本隊は一つの場所から濃く来るが、まわりに別の眠る場所があれば、そこから少しだけ同じ頃に来る。
     const fs = ws ? flankSite(g, st, raid, wave, all, ws) : null;
     const flank = !!fs && g.rng.chance(WAVE.flank);
     const sites = flank ? [fs!] : ws ? [ws] : all;
     const s = g.rng.pick(sites);
-    // 屍者を引いた時に借りた一体（下の、屍者の数を倍にする分）は、次に湧く拍子に一体だけで出す（連れ立たせない。§44）。
+    // 屍者を引いた時に借りた一体（下の、屍者の数を倍にする分）は、次に湧く拍子に一体だけで出す（連れ立たせない）。
     if (raid.owed && USTATS.zombie.cost <= raid.budget - raid.spawned) {
       raid.owed--;
       const at = spawnSpot(g, st, s, false);
@@ -1097,17 +1097,17 @@ function updateSpawning(g: Game, dt: number): void {
     if (kind === 'zombie' && USTATS.cart.cost <= raid.budget - raid.spawned && cartRoll(g, raid, s, ageOf(g, st))) {
       const n0 = g.undead.length;
       spawnCart(g, st, s);
-      tagWave(g, n0, wave, flank); // 荷車と引き手も同じ波（§44。鐘はその場を動かないので波に数えない）
+      tagWave(g, n0, wave, flank); // 荷車と引き手も同じ波（鐘はその場を動かないので波に数えない）
       payFor(g, n0, USTATS.cart.cost);
       raid.spawned += USTATS.cart.cost;
       continue;
     }
-    // 吊られ屍：深い森から来る群れの、屍者の枠の 2 割。場所と集落の間の森の木に吊られて待つ（設計書 §28）。
+    // 吊られ屍：深い森から来る群れの、屍者の枠の 2 割。場所と集落の間の森の木に吊られて待つ。
     kind = promoteHorse(g, raid, s, ageOf(g, st), kind);
     if (USTATS[kind].cost > raid.budget - raid.spawned) { if (kind === 'horse') raid.horses = (raid.horses ?? 1) - 1; kind = 'zombie'; } // 屍馬は重いので、残りの枠に収まらなければ屍者のまま
     // 屍犬：三〜四匹の群れで、まとめて出る。
     // 墓虫：墓所から来る群れの、屍者の枠の 1 割が一つの群れになる。
-    // 屍者は前の半分と数えるので、残りが屍者一体分しかない時に、それより重い物（墓虫の群れ・犬の群れ・吊られ屍）へ変えない（§44）。
+    // 屍者は前の半分と数えるので、残りが屍者一体分しかない時に、それより重い物（墓虫の群れ・犬の群れ・吊られ屍）へ変えない。
     const room = raid.budget - raid.spawned;
     const swarmN = kind === 'zombie' ? swarmSize(g, raid, s, ageOf(g, st)) : 0;
     if (swarmN > 0 && room < 1) raid.swarms = (raid.swarms ?? 1) - 1; // 枠に収まらず湧かせなかった群れは、今夜の数に入れない
@@ -1146,11 +1146,11 @@ function updateSpawning(g: Game, dt: number): void {
     applyVariant(g, u, v);
     // 墓所から来る者は、墓所の土から這い出す（木に吊られた者と、木の間で待つ枝絡みは除く）。
     if (s.kind === 'graveyard' && EMERGE_KINDS.has(kind) && !hangAt && v !== 'thorn') riseFromGround(g, u, 0);
-    // 枝絡みは連れ立たず一体で待つので、吊られ屍と同じく前の一体分（§44）。
+    // 枝絡みは連れ立たず一体で待つので、吊られ屍と同じく前の一体分。
     const cost = v === 'thorn' ? THORN_COST : USTATS[kind].cost;
     raid.spawned += cost;
     u.paid = cost;
-    // 屍者は前の倍の数で来る（§44）：屍者を一体引くたびに、もう一体を借りておく（一体で前の半分と数える）。種類を引く割合を変えずに、
+    // 屍者は前の倍の数で来る：屍者を一体引くたびに、もう一体を借りておく（一体で前の半分と数える）。種類を引く割合を変えずに、
     //   屍者の数だけを倍にする。借りた一体は、その場に並べず、次に湧く拍子に別の所から一体で出す（二体ずつ連れ立って見えないように）。
     if (kind === 'zombie' && v !== 'thorn' && raid.spawned + USTATS.zombie.cost <= target) raid.owed = (raid.owed ?? 0) + 1; // 借りる一体も、その波の分の内で
 
@@ -1173,7 +1173,7 @@ export function foldRaid(g: Game, s: Settlement): void {
   g.undead = g.undead.filter((u) => !(u.sid === s.id && u.leash == null && u.deadT >= 2.5));
 }
 
-// ---- 空の鎧（設計書 §28） ----
+// ---- 空の鎧 ----
 
 /** 骸骨兵の枠から、古戦場と廃村の群れでは 8% ほどが空の鎧になる。6 日目から。一つの群れに一体まで。 */
 export function promoteArmor(g: Game, raid: { armors?: number }, site: { biome?: number; kind?: string }, age: number, kind: UndeadKind): UndeadKind {
@@ -1188,7 +1188,7 @@ export function promoteArmor(g: Game, raid: { armors?: number }, site: { biome?:
 export function strikeArmor(g: Game, u: Undead, dmg: number, guardMul = 1): void {
   if (u.deadT > 0) return;
   if (u.staggerT > 0 && u.guard <= 0) {
-    // 膝をついた間：留め具が外れて、傷がそのまま（倍で）通る（弾かれてよろめいただけの間は、構えのまま受ける。§44）。
+    // 膝をついた間：留め具が外れて、傷がそのまま（倍で）通る（弾かれてよろめいただけの間は、構えのまま受ける）。
     g.addFx({ kind: 'spark', x: u.x, y: u.y, z: 8, life: 0.3 });
     damageUndead(g, u, dmg * ARMOR.brokenMul, 0, 0);
     return;
@@ -1206,7 +1206,7 @@ export function strikeArmor(g: Game, u: Undead, dmg: number, guardMul = 1): void
   }
 }
 
-// ---- 墓虫（設計書 §28） ----
+// ---- 墓虫 ----
 
 /** 墓所から来る群れの屍者の枠が、墓虫の群れになるなら、その数（4 日目から。一つの襲撃に二つまで）。ならなければ 0。 */
 export function swarmSize(g: Game, raid: { swarms?: number }, site: { kind?: string }, age: number): number {
@@ -1308,7 +1308,7 @@ function beetleBehaviour(g: Game, u: Undead, dt: number): void {
   } else u.stuckT = Math.max(0, u.stuckT - dt * 0.5);
 }
 
-// ---- 穢れの樹（設計書 §28） ----
+// ---- 穢れの樹 ----
 
 /** その場所に穢れの樹があるか（浄化していない墓所と廃村の、およそ半分。世界ごとに決まる）。 */
 export function hasTree(g: Game, s: { id: number; kind: string; special?: string | null }): boolean {
@@ -1327,7 +1327,7 @@ export function spawnTree(g: Game, s: { id: number; x: number; y: number; r: num
   const a0 = hash01(g.world.seed + 7, s.id) * Math.PI * 2;
   const e = s.enclosure;
   for (let t = 0; t < 16; t++) {
-    // 柵と堀に囲まれた丘は、柵の内の刑場の外れに根を張る（柵の外に立つと、番人のいない裏手の切れ目を塞いだ。設計書 §60）。
+    // 柵と堀に囲まれた丘は、柵の内の刑場の外れに根を張る（柵の外に立つと、番人のいない裏手の切れ目を塞いだ）。
     const a = a0 + t * 0.7, d = e ? PLAZA_R + 10 + (t % 3) * ((e.r - PLAZA_R - 40) / 2) : s.r * (0.45 + (t % 3) * 0.12);
     if (e && (Math.abs(angleDiff(a, e.gate)) < 0.5 || Math.abs(angleDiff(a, e.breach)) < 0.5)) continue;
     const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
@@ -1397,7 +1397,7 @@ function treeBehaviour(g: Game, u: Undead, dt: number): void {
   g.play('wall_hit', p.x, p.y, 0.3);
 }
 
-// ---- 背骨の長虫（設計書 §28） ----
+// ---- 背骨の長虫 ----
 
 /** 骸骨兵の枠から、古戦場の群れでは 1 割ほどが背骨の長虫になる。5 日目から。一つの群れに二体まで。 */
 export function promoteWorm(g: Game, raid: { worms?: number }, site: { biome?: number }, age: number, kind: UndeadKind): UndeadKind {
@@ -1460,7 +1460,7 @@ export function strikeWorm(g: Game, u: Undead, dmg: number, i: number): Undead |
   return o;
 }
 
-// ---- 弔い鐘（設計書 §28） ----
+// ---- 弔い鐘 ----
 
 /** その夜に弔い鐘が出るなら、元になる墓所を返す（墓所から来る群れがある夜の 1 割。7 日目から。一夜に一つまで）。 */
 export function bellRoll(g: Game, raid: { bellRolled?: boolean }, sites: readonly { kind?: string; x: number; y: number }[], age: number): { x: number; y: number; id?: number } | null {
@@ -1536,7 +1536,7 @@ function bellBehaviour(g: Game, u: Undead, dt: number): void {
   u.called = (u.called ?? 0) + n;
 }
 
-// ---- 死者の荷車（設計書 §28） ----
+// ---- 死者の荷車 ----
 
 /** 死者の荷車が出るか：墓所と廃村から来る群れの、屍者の枠の 4%。6 日目から。一つの襲撃に一台まで。 */
 export function cartRoll(g: Game, raid: { carts?: number }, site: { kind?: string }, age: number): boolean {
@@ -1642,7 +1642,7 @@ function cartBehaviour(g: Game, u: Undead, dt: number): void {
   harness(g, u);
 }
 
-// ---- 屍喰い鴉（設計書 §28） ----
+// ---- 屍喰い鴉 ----
 
 /** 亡骸に鴉が寄りつかない（運ばれている・弔いの場に下ろされた・骨）。 */
 function crowShy(c: Corpse): boolean {
@@ -1659,12 +1659,12 @@ export function hasFlock(g: Game, c: Corpse): boolean {
   return g.undead.some((u) => liveCrow(u) && u.flock === c.id);
 }
 
-/** 弓で狙える鴉：亡骸に群がって低く飛んでいる物（散って高く舞う・飛び去る鴉は狙えない。§28）。 */
+/** 弓で狙える鴉：亡骸に群がって低く飛んでいる物（散って高く舞う・飛び去る鴉は狙えない）。 */
 export function lowCrows(g: Game, c: Corpse): Undead[] {
   return g.undead.filter((u) => liveCrow(u) && u.flock === c.id && !((u.scatterT ?? 0) > 0) && hits(W_HUNT, u)); // 狩人の弓が届く高さ（height.ts）
 }
 
-/** 鴉の群れが降りている亡骸のうち、(x, y) が襲われる輪（と pad）の内にある物（住民が近づかないように。§28）。skip はその亡骸を見ない（運ぶ・弔う亡骸）。 */
+/** 鴉の群れが降りている亡骸のうち、(x, y) が襲われる輪（と pad）の内にある物（住民が近づかないように）。skip はその亡骸を見ない（運ぶ・弔う亡骸）。 */
 export function crowedCorpse(g: Game, x: number, y: number, pad = 0, skip = -1): Corpse | null {
   const R = CROW.r + pad;
   for (const c of g.corpses) {
@@ -1712,7 +1712,7 @@ export function spawnFlock(g: Game, c: Corpse, n: number): Undead[] {
 /** 鴉の獲物：亡骸のまわり（半径 70）にいる生きた者のうち、鴉に一番近い者。 */
 /**
  * 鴉がつつく獲物。z は獲物の立つ高さ（見張り台・石壁の上や梯子の途中なら、その高さ。地面なら 0）。
- * 体の場所（x, y）は上の立つ所なので、高さも合わせないと、塔の中ほどをつつくように見える（§36）。
+ * 体の場所（x, y）は上の立つ所なので、高さも合わせないと、塔の中ほどをつつくように見える。
  */
 function crowPrey(g: Game, u: Undead, c: Corpse): { x: number; y: number; z: number; hit: () => void } | null {
   let best: { x: number; y: number; z: number; hit: () => void } | null = null, bd = 1e9;
@@ -1937,7 +1937,7 @@ function dogBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
   return true;
 }
 
-// ---- 人狼の獣の姿（設計書 §28） ----
+// ---- 人狼の獣の姿 ----
 
 interface WolfPrey { x: number; y: number; name: string; hit: (dmg: number) => void }
 
@@ -1990,7 +1990,7 @@ function chooseWolfPrey(g: Game, u: Undead): void {
   u.targetId = id;
 }
 
-/** 人狼が跳び越える物：木戸の柵（石壁でない柵）と、家ごとの垣（§55）。石壁は越えない。 */
+/** 人狼が跳び越える物：木戸の柵（石壁でない柵）と、家ごとの垣。石壁は越えない。 */
 export function wolfHops(b: Building): boolean {
   return b.type === 'palisade' || b.type === 'palisade_gate' || b.type === 'hedge';
 }
@@ -2168,7 +2168,7 @@ function unpin(g: Game, u: Undead): void {
 }
 
 /**
- * 飢えの獣（設計書 §51）：起きる前は骸を食らう。起きると獲物のまわりを回りながら間合いを取り、身を沈めてから飛びかかる。
+ * 飢えの獣：起きる前は骸を食らう。起きると獲物のまわりを回りながら間合いを取り、身を沈めてから飛びかかる。
  * 盾で受けた主人公は押し倒されて首を噛まれ続け、回避で蹴りとばすまで起き上がれない。寄りすぎた者は枷の鎖で足元から払う（盾では受けられない）。
  * 深手を負うたびに退いて近くの骸を食べ、食べている間は背が空き、食べ終えると一撃が重くなる。
  */
@@ -2221,7 +2221,7 @@ function famishedBehaviour(g: Game, u: Undead, dt: number, speed: number): void 
       u.landT = FAMISHED.land;
       u.cooldown = FAMISHED.pounceCd;
       g.play('claw', u.x, u.y, 1.1);
-      // 盾で受けた（構えた瞬間の弾きも）主人公は、重さに押し倒される。押し倒す一撃は弾けない（§44 の重すぎる一撃）。
+      // 盾で受けた（構えた瞬間の弾きも）主人公は、重さに押し倒される。押し倒す一撃は弾けない（重すぎる一撃）。
       const guarded = t.body && k.invulnT <= 0 && (k.blocking || (k.parryT ?? 0) > 0) && Math.abs(angleDiff(k.facing, Math.atan2(u.y - k.y, u.x - k.x))) < 1.25;
       if (guarded) {
         k.pinned = { by: u.id };
@@ -2324,7 +2324,7 @@ export function updateFlames(g: Game, dt: number): void {
   const fireAt = (x: number, y: number) => g.flames.find((f) => Math.abs(f.x - x) < RIDER.flameR && dist(f.x, f.y, x, y) < RIDER.flameR);
   const k = g.body;
   // 主人公は、火に入るとすぐに焼かれ、出るまで間ごとに焼かれ続ける（焼く間を皆で共にすると、間の合間に横切れば焼かれない）。
-  // 倒れ伏した主人公は焼かない（火の中に倒れても、起こされるのを待てる。§45）。
+  // 倒れ伏した主人公は焼かない（火の中に倒れても、起こされるのを待てる）。
   const hf = g.flameHurtT <= 0 && !k.down && preyBody(g, GROUND) ? fireAt(k.x, k.y) : undefined;
   if (hf) {
     g.flameHurtT = RIDER.burnEvery;
@@ -2349,8 +2349,8 @@ function riderStrike(g: Game, u: Undead): boolean {
   const dx = u.dashX ?? 0, dy = u.dashY ?? 0;
   if (preyBody(g, GROUND) && k.invulnT <= 0 && dist(u.x, u.y, k.x, k.y) < RIDER.hit && reaches(g, u, k.x, k.y)) {
     const guarded = k.blocking && Math.abs(angleDiff(k.facing, Math.atan2(u.y - k.y, u.x - k.x))) < 1.25; // 弾けない一撃なので、弾きの間だけでは受けたことにならない
-    hurtBody(g, dmg, u.x, u.y, 1, u.kind, false, false); // 突進は弾けない（重すぎる一撃。§44）
-    if (k.down || k.dead) return true; // 倒れ伏した者は飛ばさない（倒れた所に血だまりが残る。§45）
+    hurtBody(g, dmg, u.x, u.y, 1, u.kind, false, false); // 突進は弾けない（重すぎる一撃）
+    if (k.down || k.dead) return true; // 倒れ伏した者は飛ばさない（倒れた所に血だまりが残る）
     const far = guarded ? RIDER.knock : RIDER.push;
     for (let d = 4; d <= far; d += 4) if (!moveFriendly(g, k, dx * 4, dy * 4)) break;
     if (guarded) { k.blocking = false; k.action = 'hurt'; k.actionT = 0; g.shake = Math.max(g.shake, 0.4); }
@@ -2381,7 +2381,7 @@ function riderWake(g: Game, u: Undead, t?: { kind: 'body' | 'npc'; id: number })
 }
 
 /**
- * 火を放った騎手（設計書 §51）：燃える屍馬に跨り、起きる前は焼けた町の通りを巡っていて、蹄の音で居ることが分かる。
+ * 火を放った騎手：燃える屍馬に跨り、起きる前は焼けた町の通りを巡っていて、蹄の音で居ることが分かる。
  * 通りの先に獲物を見つけると嘶いて突進し、獲物を越えて駆け抜け、通った跡に火を残す（戦うほど立てる所が狭まる）。
  * 駆け抜けた後は馬首を返すまで止まる（打ち込める隙）。盾で受けると大きく弾き飛ばされる。寄りすぎた者は前足で踏みつける。手下は連れない。
  */
@@ -2500,7 +2500,7 @@ function tollerRing(g: Game, u: Undead): void {
 }
 
 /**
- * 鳴り続ける鐘（設計書 §51）：綱を握ったまま死んだ者が、鐘を背負って起き上がった姿。重く、ゆっくり歩む。
+ * 鳴り続ける鐘：綱を握ったまま死んだ者が、鐘を背負って起き上がった姿。重く、ゆっくり歩む。
  * 背を反らして鐘を振りかぶる予兆の後、鳴らすと音の輪が広がり、中の者はすくんで動けず、死霊が集まる。振りかぶる間に打てば止められる。
  * 寄った者は、鐘で横に打つ（盾で受けられる）。
  */
@@ -2588,7 +2588,7 @@ function wardenWake(g: Game, u: Undead, t?: { kind: 'body' | 'npc'; id: number }
 }
 
 /**
- * 守りを率いた者（設計書 §51）：立て籠もりを率いた守備の長。起きる前は、穢れの元の前に骸骨兵が列を組んだまま立っていて、遠くから見える。
+ * 守りを率いた者：立て籠もりを率いた守備の長。起きる前は、穢れの元の前に骸骨兵が列を組んだまま立っていて、遠くから見える。
  * 近づくか打たれると叫んで起き、列の後ろに立って号令をかける（角笛を吹いた後、列ごと押し出すか、囲ませる）。長を討つと列は崩れる。
  * 寄られた時だけ、長も自ら斬る（false を返して、ふつうの主の斬り合いに任せる）。
  */
@@ -2702,7 +2702,7 @@ function nearestStop(path: { x: number; y: number }[], x: number, y: number): nu
   return best;
 }
 
-/** 疫病の塊に打たれた主人公・住民は、盾で受けても感染しうる（病んだ亡骸に触れる。設計書 §51）。 */
+/** 疫病の塊に打たれた主人公・住民は、盾で受けても感染しうる（病んだ亡骸に触れる）。 */
 function plagueTouch(g: Game, r: Resident | null | undefined, take = 1): void {
   if (r && r.alive && r.infectedDay == null && g.rng.chance(PLAGUE.infect * take)) Funeral.infect(g, r);
 }
@@ -2729,7 +2729,7 @@ function plagueStrike(g: Game, u: Undead, R: number, dmg: number, unblockable: b
 }
 
 /**
- * 疫病の塊（設計書 §51）：運び積まれた亡骸が溶け合った塊。のろのろと寄り、近い者には膨らんでから腹の腕を伸ばして掴み、引き寄せる。
+ * 疫病の塊：運び積まれた亡骸が溶け合った塊。のろのろと寄り、近い者には膨らんでから腹の腕を伸ばして掴み、引き寄せる。
  * 離れた者には、落ちる影を見せてから跳んでのしかかり、輪の中をまとめて潰す（盾では受けられない）。のしかかった後は崩れて隙ができる。
  * 戦う間、膨れ屍を生む。打たれても受けても感染しうるので、避けるのが基本。剣で斬ると瘴気が漏れ、松明で焼けば漏れない（damageUndead）。
  */
@@ -2869,7 +2869,7 @@ function ossuaryShed(g: Game, u: Undead, dt: number): void {
 }
 
 /**
- * あふれた骨（設計書 §51）：墓所の納骨堂からあふれた骨が寄り集まった、大きな人の形。のろのろと寄り、近い者には骨の腕を振り上げて叩きつける（盾で受けられる）。
+ * あふれた骨：墓所の納骨堂からあふれた骨が寄り集まった、大きな人の形。のろのろと寄り、近い者には骨の腕を振り上げて叩きつける（盾で受けられる）。
  * まわりに人がいると、身を縮めてから骨を撒き散らし、輪の中を打つ（盾では受けられない）。撒いた骨の幾つかは骸骨兵に立つ。
  * 火のない刃で斬ると骨が剥がれて落ち、しばらくすると転がり戻って傷が癒える。松明を持った手で打てば、剥がれた骨は焼けて戻らない（damageUndead）。
  */
@@ -2917,7 +2917,7 @@ export function poleHeads(g: Game, siteId: number): Remains[] {
   return g.remains.filter((r) => r.head && r.site === siteId);
 }
 
-/** 首切り役人の振りかぶりの縮み（場所の穢れが濃いほど速く振る。設計書 §51 の、一騎打ちの主は自身が激しくなる）。 */
+/** 首切り役人の振りかぶりの縮み（場所の穢れが濃いほど速く振る。一騎打ちの主は自身が激しくなる）。 */
 function headsmanHaste(g: Game, u: Undead): number {
   const s = u.leash != null ? g.world.sites[u.leash] : undefined;
   const m = s ? miasmaOf(g, s) : 50;
@@ -2945,7 +2945,7 @@ function headsmanStrike(g: Game, u: Undead, R: number, arc: number, dmg: number,
 }
 
 /**
- * 首切り役人（設計書 §51）：首を刎ねられた役人が、首の代わりに山羊の頭蓋を載せている。手下を連れない一騎打ち。
+ * 首切り役人：首を刎ねられた役人が、首の代わりに山羊の頭蓋を載せている。手下を連れない一騎打ち。
  * 首の高さを横に薙ぐ一撃は、盾で受けると盾ごと弾かれ（息が尽きてよろめく）、そこへ振り下ろしが来る。回避でくぐるのが正しい。
  * 正面からの一撃は大斧の刃と柄で受けてほとんど通さず（damageUndead）、背や横、振り終えた隙なら通る。
  * 刑場の杭の晒し首に見られている者へはすぐ向き直り、見られていなければゆっくりとしか向き直れない（首を下ろすと背を取れる）。
@@ -3016,7 +3016,7 @@ function headsmanBehaviour(g: Game, u: Undead, dt: number, speed: number): void 
   if (Math.abs(gap) < 1.0) u.moving = moveUndead(g, u, Math.cos(u.heading) * speed * dt, Math.sin(u.heading) * speed * dt);
 }
 
-/** 屍馬：古戦場と農地から来る群れの、屍者の枠の 8%。6 日目から。一つの群れに三体まで（設計書 §28）。 */
+/** 屍馬：古戦場と農地から来る群れの、屍者の枠の 8%。6 日目から。一つの群れに三体まで。 */
 export function promoteHorse(g: Game, raid: { horses?: number }, site: { biome?: number }, age: number, kind: UndeadKind): UndeadKind {
   if (kind !== 'zombie' || age < 6 || (raid.horses ?? 0) >= 3) return kind;
   if (site.biome !== B_BATTLE && site.biome !== B_FARM) return kind;
@@ -3170,7 +3170,7 @@ export function drop(g: Game, u: Undead): void {
   let hit = false;
   const k = g.body;
   const under = (x: number, y: number) => dist(x, y, u.x, u.y) < HANG.hit;
-  if (preyBody(g, GROUND) && under(k.x, k.y) && k.invulnT <= 0) { hurtBody(g, dmg, u.x, u.y - 1, 1, u.kind, false, false, u); hit = true; } // 上から落ちてくるので、盾で受けられても弾き返せない（§44）。血は落ちてきた者から離れる向きへ（真下なら向きがない）
+  if (preyBody(g, GROUND) && under(k.x, k.y) && k.invulnT <= 0) { hurtBody(g, dmg, u.x, u.y - 1, 1, u.kind, false, false, u); hit = true; } // 上から落ちてくるので、盾で受けられても弾き返せない。血は落ちてきた者から離れる向きへ（真下なら向きがない）
   for (const r of g.residents) {
     if (!under(r.x, r.y) || !preyResident(g, GROUND, r) || dodgeSafe(r.dodge)) continue;
     strikeResident(g, u, r, dmg); // 上から落ちてくるので弾けない（予兆で弾くとは決めない）
@@ -3190,7 +3190,7 @@ function rallyable(u: Undead): boolean {
   return u.kind !== 'sourcelord' && u.kind !== 'deadknight' && !u.boss && u.leash == null;
 }
 
-/** 旗のまわりのアンデッドに、勢いづいているかのフラグを付け直す（設計書 §28）。 */
+/** 旗のまわりのアンデッドに、勢いづいているかのフラグを付け直す。 */
 export function updateRally(g: Game): void {
   const banners = g.undead.filter((u) => u.kind === 'banner' && u.deadT <= 0 && u.burnT <= 0 && u.hp > 0);
   for (const u of g.undead) {
@@ -3246,7 +3246,7 @@ export function update(g: Game, dt: number): void {
   const entries = DEV && g.onCapture ? watchEntries(g) : null; // 昼の撮影や大群の日の夕暮れにも、門から入り込む
   const k = g.body;
   for (const u of g.undead) {
-    // 打たれた光と押し戻しは、倒れた後も続ける（止めの一撃でも亡骸が打たれた向きへ滑り、光は引く。§38）。
+    // 打たれた光と押し戻しは、倒れた後も続ける（止めの一撃でも亡骸が打たれた向きへ滑り、光は引く）。
     u.hurtT = Math.max(0, u.hurtT - dt);
     // 押し戻し：残りの多くを始めの数フレームで滑り、0.2 秒ほどで止まる。
     // 這い出している者は、まだ土の中にいるので押し戻されない（土ごと地面を滑って見える）。
@@ -3312,7 +3312,7 @@ export function update(g: Game, dt: number): void {
       }
       u.staggerT -= dt;
       if (u.staggerT <= 0) {
-        // 空の鎧は立ち直ると構えも戻る。弾かれてよろめいた者は、弾かれる前の構えに戻る（§44）。
+        // 空の鎧は立ち直ると構えも戻る。弾かれてよろめいた者は、弾かれる前の構えに戻る。
         u.guard = u.parryGuard != null ? u.parryGuard : u.kind === 'armor' ? (u.guard > 0 ? u.guard : u.maxGuard) : u.maxGuard * 0.5;
         u.parryGuard = undefined;
         u.rising = undefined;
@@ -3338,7 +3338,7 @@ export function update(g: Game, dt: number): void {
     // 沼では屍者も足を取られる（死霊は浮いているので遅くならない）。
     let speed = USTATS[u.kind].speed * (u.spd ?? 1) * (u.kind === 'wraith' ? 1 : g.world.walkMul(u.x, u.y));
     if (u.rally) speed *= RALLY.speed;
-    // 昼も残ったさまよう死者は、日の下で鈍る（§53）。
+    // 昼も残ったさまよう死者は、日の下で鈍る。
     if (u.wander && !g.night) speed *= Wander.DAY_SPEED;
     // 屍犬：群れで回り込み、身を沈めて飛びかかる。火を怖がり、群れが半分倒れると逃げる。
     // 群れの動き（回り込む・跳ぶ・火から退く・逃げる）に移ったら、ふつうの攻撃の構え（建物をかじる時など）は解く
@@ -3359,7 +3359,7 @@ export function update(g: Game, dt: number): void {
         if (u.hp <= 0) { kill(g, u, true); continue; }
       }
     }
-    // 凍え屍は火に弱い（設計書 §19）。
+    // 凍え屍は火に弱い。
     if (u.variant === 'frost') {
       const light = lightAt(g, u.x, u.y);
       if (light > 0.3) {
@@ -3411,7 +3411,7 @@ export function update(g: Game, dt: number): void {
           const b = g.building(r.inside);
           if (b) { tx = b.doorX; ty = b.doorY; inRange = dist(u.x, u.y, b.doorX, b.doorY) < 16; }
         } else if (!preyResident(g, reachOf(u.kind), r)) {
-          // 高い所に登り切った者には地上から届かないので、狙いを捨てて選び直す（§36）。
+          // 高い所に登り切った者には地上から届かないので、狙いを捨てて選び直す。
           u.targetKind = 'none';
         } else {
           tx = r.x; ty = r.y;
@@ -3506,7 +3506,7 @@ export function update(g: Game, dt: number): void {
   if (!g.undead.every((u) => u.deadT < 2.5)) g.undead = g.undead.filter((u) => u.deadT < 2.5);
 }
 
-/** 行方知れずの騎士の最期の野営地：夜、主人公が近づくと屍騎士が起き上がる（設計書 §19）。 */
+/** 行方知れずの騎士の最期の野営地：夜、主人公が近づくと屍騎士が起き上がる。 */
 function updateCamp(g: Game): void {
   const camp = g.world.camp;
   if (!camp || !g.night || g.missingRest || g.campNight === g.clock.day) return;
@@ -3621,7 +3621,7 @@ function guardBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean 
   if (u.targetKind === 'building') u.targetKind = 'none';
   if (u.targetKind !== 'none') return false;
   const d = dist(u.x, u.y, hx, hy);
-  // 火で負った傷（あふれた骨。設計書 §51）は持ち場でも癒えない。
+  // 火で負った傷（あふれた骨）は持ち場でも癒えない。
   const cap = u.maxHp - (u.scar ?? 0);
   if (lord && d < 40 && u.hp < cap) {
     u.hp = Math.min(cap, u.hp + u.maxHp * 0.15 * dt);
@@ -3641,7 +3641,7 @@ function guardBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean 
 }
 
 /**
- * 夜襲の死者が狙ってよい住民：向かった集落の住民と、旅の途中の人だけ（設計書 §14）。
+ * 夜襲の死者が狙ってよい住民：向かった集落の住民と、旅の途中の人だけ。
  * ほかの集落は、その集落自身の夜襲で襲われる。向かう先のない死者は誰でも狙う。
  */
 function preyOf(u: Undead, r: Resident): boolean {
@@ -3715,7 +3715,7 @@ export function chooseTarget(g: Game, u: Undead): void {
     const b = g.building(u.targetId);
     if (b && isStanding(b) && dist(u.x, u.y, b.x, b.y) < Math.max(b.w, b.d) + 20) return;
   }
-  // 起き上がった住民は、家族の家を目指す（設計書 §19）。
+  // 起き上がった住民は、家族の家を目指す。
   if (u.rid != null) {
     const r = g.resident(u.rid);
     const fam = r ? [r.spouseId, ...r.children, ...r.parents].map((id) => g.resident(id)).filter((o): o is Resident => !!o && o.alive && !o.trip) : [];
@@ -3733,7 +3733,7 @@ function nearNpc(g: Game, u: Undead, r: number): NpcKnight | undefined {
   return g.npcs.find((n) => preyNpc(SPIRIT, n) && dist(u.x, u.y, n.x, n.y) < r);
 }
 
-/** 柵・石壁・閉じた門の向こうには、爪も刃も届かない（§31）。死霊だけは壁を抜けて命を啜る。 */
+/** 柵・石壁・閉じた門の向こうには、爪も刃も届かない。死霊だけは壁を抜けて命を啜る。 */
 function reaches(g: Game, u: Undead, x: number, y: number): boolean {
   return u.kind === 'wraith' || !wallBetween(g.world, u.x, u.y, x, y);
 }
@@ -3755,7 +3755,7 @@ function resolveAttack(g: Game, u: Undead): void {
   u.winding = false;
   u.cooldown = st.cd;
   const k = g.body;
-  // 死霊は灯りの中では、啜る力も弱まる（設計書 §19）。
+  // 死霊は灯りの中では、啜る力も弱まる。
   const dim = u.kind === 'wraith' ? wraithDim(lightAt(g, u.x, u.y)) : 1;
   const dmg = st.dmg * (u.power ?? 1) * (u.rally ? RALLY.dmg : 1) * dim;
   if (u.kind === 'sourcelord') {
@@ -3787,7 +3787,7 @@ function resolveAttack(g: Game, u: Undead): void {
   if (u.targetKind === 'npc') {
     const n = g.npc(u.targetId);
     if (n && preyNpc(GROUND, n) && dist(u.x, u.y, n.x, n.y) < st.range + 6 && reaches(g, u, n.x, n.y)) {
-      // 構えて待っていた騎士は、正面から受けた一撃を弾き、すぐ斬り返す（§44）。
+      // 構えて待っていた騎士は、正面から受けた一撃を弾き、すぐ斬り返す。
       strikeNpc(g, u, n, dmg);
     }
     else g.play(u.kind === 'skeleton' || u.kind === 'deadknight' ? 'swing' : 'claw', u.x, u.y, 0.5);
@@ -3808,7 +3808,7 @@ function resolveAttack(g: Game, u: Undead): void {
       return;
     }
     if (dist(u.x, u.y, r.x, r.y) < st.range + 6 && reaches(g, u, r.x, r.y)) {
-      // 構えて待っていた守り手は、正面から受けた一撃を盾で弾き、すぐ打ち返す（§44）。
+      // 構えて待っていた守り手は、正面から受けた一撃を盾で弾き、すぐ打ち返す。
       strikeResident(g, u, r, dmg);
       if (u.kind === 'wraith') g.play('wraith_shriek', u.x, u.y, 0.7);
     }
@@ -3821,7 +3821,7 @@ function resolveAttack(g: Game, u: Undead): void {
 }
 
 /**
- * 気づいていた一撃を、盾で受ける（§44。主人公の盾と同じ決まり）：受けた傷の重さだけスタミナが減り、傷は少しだけ通る。
+ * 気づいていた一撃を、盾で受ける（主人公の盾と同じ決まり）：受けた傷の重さだけスタミナが減り、傷は少しだけ通る。
  * スタミナが尽きると構えが崩れ、半分の傷を受けてよろめく。松明を持つ手・気づかなかった一撃・横や後ろからの一撃・下から来る長虫は受けられない。
  * blockMul は重い一撃ほど大きい（祭壇の主のなぎ払い）。受ければ 'held'、崩れれば 'broke'、受けなければ null。
  */
@@ -3842,7 +3842,7 @@ function shieldBlow(g: Game, u: Undead, me: Brawl.Fighter, facing: number, o: Ti
 const GUARD_BROKE = 1;
 
 /**
- * 人の側（騎士・住民）に届いた敵の一撃（§44）：跳び退いている間は当たらず、弾こうと構えていれば弾き（すぐ打ち返せる）、
+ * 人の側（騎士・住民）に届いた敵の一撃：跳び退いている間は当たらず、弾こうと構えていれば弾き（すぐ打ち返せる）、
  * 予兆に気づいていれば盾で受け、どれでもなければそのまま受ける。blockMul は盾で受けた時のスタミナの減りの倍率。主人公の hurtBody と同じ順。
  */
 export function strikeNpc(g: Game, u: Undead, n: NpcKnight, dmg: number, blockMul = 1): void {
@@ -3974,7 +3974,7 @@ export function separate(g: Game): void {
 
 /**
  * 構え（盾）で一撃を受ける者か：骸骨兵・屍騎士・構えを持つ主で、構えが残り、よろめいていない。
- * toward は受ける者から打った者への向き。盾は向いている側（u.heading。描く向きと同じ）の左右およそ 69° から来る一撃だけを受ける（§28）。
+ * toward は受ける者から打った者への向き。盾は向いている側（u.heading。描く向きと同じ）の左右およそ 69° から来る一撃だけを受ける。
  * 向きは、歩けば動きの向き、間合いの中では狙う者の方、振りかぶれば振る先。
  * 打つ者が主人公でも住民・騎士でも同じ（ほかの者と打ち合っている間に横・後ろから打てば通る）。
  */
@@ -3984,7 +3984,7 @@ export function guardsFrom(u: Undead, toward: number): boolean {
 }
 
 /**
- * 棒の二打目（§44）：構えのない敵を sec 秒よろめかせる（主人公・住民・騎士とも）。よろめくのは弾ける者と同じ（祭壇の主・屍馬・人狼など
+ * 棒の二打目：構えのない敵を sec 秒よろめかせる（主人公・住民・騎士とも）。よろめくのは弾ける者と同じ（祭壇の主・屍馬・人狼など
  * 重い者は止まらない）。跳ぶ最中の獣は、その跳びを打ち切る（よろめきの後に続きを跳ばない）。
  */
 export function dazeFoe(u: Undead, sec: number): void {
@@ -3996,9 +3996,9 @@ export function dazeFoe(u: Undead, sec: number): void {
 }
 
 /**
- * 弾かれた（§44。主人公・住民・騎士とも）：敵はよろめいて構えも崩れ、弾いた者（x, y）から押し離される。
+ * 弾かれた（主人公・住民・騎士とも）：敵はよろめいて構えも崩れ、弾いた者（x, y）から押し離される。
  * 構えは弾かれている間だけ崩れ、立ち直れば弾かれる前の構えに戻る（削った構えが、弾いたことで満ちて戻らないように）。
- * 空の鎧はよろめくだけで、鎧の固さは崩れない（弾いただけで膝をつかせず、構えを削る手順を飛ばさない。§28）。
+ * 空の鎧はよろめくだけで、鎧の固さは崩れない（弾いただけで膝をつかせず、構えを削る手順を飛ばさない）。
  */
 export function parried(g: Game, u: Undead, x: number, y: number): void {
   u.staggerT = Math.max(u.staggerT, PARRY.stagger);
@@ -4009,7 +4009,7 @@ export function parried(g: Game, u: Undead, x: number, y: number): void {
   u.kbX = (u.kbX ?? 0) + Math.cos(a) * 14;
   u.kbY = (u.kbY ?? 0) + Math.sin(a) * 14;
   g.play('guard_break', u.x, u.y);
-  // 火花は盾（武器）の縁に沿って、打った者の方へ扇に並べる（§15：散らさず、弾いた所と向きが分かる形に）。
+  // 火花は盾（武器）の縁に沿って、打った者の方へ扇に並べる（散らさず、弾いた所と向きが分かる形に）。
   for (let i = 0; i < 4; i++) { const b = a + (i - 1.5) * 0.4; g.addFx({ kind: 'spark', x: x + Math.cos(b) * 9, y: y + Math.sin(b) * 9, z: 10 + (i % 2) * 4, life: 0.35 }); }
 }
 
@@ -4026,7 +4026,7 @@ export function captureHit(g: Game, u: Undead, dmg: number): void {
 
 export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: number): void {
   if (u.deadT > 0) return;
-  // 首切り役人：正面からの一撃は大斧の刃と柄で受けて、ほとんど通さない。背や横から、振り終えた隙、立ち上がる前、よろめく間なら通る（設計書 §51）。
+  // 首切り役人：正面からの一撃は大斧の刃と柄で受けて、ほとんど通さない。背や横から、振り終えた隙、立ち上がる前、よろめく間なら通る。
   // 受けた一撃は鉄に当たった音と火花だけにし、血も肉を打つ音も出さず、押し戻されもしない（通ったように見せない）。
   if (u.form === 'headsman' && (kx || ky) && !u.openT && !u.rising && u.staggerT <= 0 && Math.abs(angleDiff(u.heading, Math.atan2(-ky, -kx))) < HEADSMAN.frontArc) {
     dmg *= HEADSMAN.front;
@@ -4040,13 +4040,13 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
     return;
   }
   if (DEV && g.onCapture) captureHit(g, u, dmg);
-  // 撒かれた骨から立ちかけの骸骨兵は、寄り集まる前なら一撃で崩れる（設計書 §51）。
+  // 撒かれた骨から立ちかけの骸骨兵は、寄り集まる前なら一撃で崩れる。
   if (u.heap != null && u.emerge) dmg = Math.max(dmg, u.hp);
   u.hp -= dmg;
   u.hurtT = 0.2;
-  // 鐘を振りかぶる間に打たれると、鳴らせずによろめく（設計書 §51）。
+  // 鐘を振りかぶる間に打たれると、鳴らせずによろめく。
   if (u.form === 'toller' && (u.heaveT ?? 0) > 0) { u.heaveT = 0; u.heaveCd = TOLLER.tollCd * 0.5; u.staggerT = Math.max(u.staggerT, TOLLER.stun); g.play('wall_hit', u.x, u.y, 1); }
-  // 打たれた敵は居場所が知れる（主人公の目に届く所なら。設計書 §10）。
+  // 打たれた敵は居場所が知れる（主人公の目に届く所なら）。
   if (Math.hypot(u.x - g.body.x, u.y - g.body.y) < SEEN_HIT_R) g.foeSeen.set(u.id, SEEN_HOLD);
   if ((u.kind === 'zombie' || u.kind === 'hanged') && !u.rally) u.winding = false; // 屍者は怯む（旗のそばで勢いづいていれば怯まない）
   if (u.kind === 'tree') {
@@ -4071,9 +4071,9 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
     if (u.hp <= 0) kill(g, u, true);
     return;
   }
-  // 疫病の塊：火のない刃で斬ると、瘴気が漏れる（松明で焼けば漏れない。設計書 §51）。
+  // 疫病の塊：火のない刃で斬ると、瘴気が漏れる（松明で焼けば漏れない）。
   if (u.form === 'plague' && !g.strikeFire && !(u.gasCd ?? 0) && u.hp > 0) { u.gasCd = PLAGUE.gasCd; burst(g, u.x, u.y); }
-  // あふれた骨：火のない刃の傷は、一部が骨として剥がれて落ち、後で転がり戻って癒える。松明を持った手の一撃なら、剥がれた骨は焼けて戻らず、その傷は持ち場でも癒えない（誰が打っても。設計書 §51）。
+  // あふれた骨：火のない刃の傷は、一部が骨として剥がれて落ち、後で転がり戻って癒える。松明を持った手の一撃なら、剥がれた骨は焼けて戻らず、その傷は持ち場でも癒えない（誰が打っても）。
   if (u.form === 'ossuary' && u.hp > 0) {
     if (g.strikeFire) {
       u.scar = Math.min(u.maxHp, (u.scar ?? 0) + dmg);
@@ -4084,16 +4084,16 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
       (u.shed ??= []).push({ ox: u.x + Math.cos(a) * d, oy: u.y + Math.sin(a) * d * 0.8, amt: dmg * OSSUARY.shed, t: OSSUARY.back });
     }
   }
-  // 人狼：松明を持った手の一撃で負った傷は、闇へ退いても癒えない（誰が打っても。設計書 §28）。
+  // 人狼：松明を持った手の一撃で負った傷は、闇へ退いても癒えない（誰が打っても）。
   if (u.kind === 'werewolf' && g.strikeFire) {
     u.scar = Math.min(u.maxHp, (u.scar ?? 0) + dmg);
     g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 14, life: 0.7 });
   }
-  // 押し戻しは一度に動かさず、打たれた向きへ数フレームかけて滑らせる（§38）。
+  // 押し戻しは一度に動かさず、打たれた向きへ数フレームかけて滑らせる。
   if (kx || ky) { u.kbX = (u.kbX ?? 0) + kx; u.kbY = (u.kbY ?? 0) + ky; }
   const bone = boneOf(u);
   g.play(bone ? 'hit_bone' : 'hit_flesh', u.x, u.y);
-  // 血・骨の火花は、打った向きの先へ飛ぶ。血の幾粒かは地面に落ちて少し残る。閃きは当たり方で形を変える（§38）。
+  // 血・骨の火花は、打った向きの先へ飛ぶ。血の幾粒かは地面に落ちて少し残る。閃きは当たり方で形を変える。
   const angle = kx || ky ? Math.atan2(ky, kx) : undefined;
   if (bone) g.addFx({ kind: 'spark', x: u.x, y: u.y, z: 10, life: 0.5, angle });
   else g.addBlood(u.x, u.y, 10, 0.5, angle);
@@ -4103,12 +4103,12 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
   if (u.hp <= 0) kill(g, u, true);
 }
 
-/** 今の一撃の当たり方（閃きの形。打つ側が damageUndead の前に決め、後で戻す。§38）。 */
+/** 今の一撃の当たり方（閃きの形。打つ側が damageUndead の前に決め、後で戻す）。 */
 let strikeStyle: Strike = 'cut';
 export function strikeWith(style: Strike): void { strikeStyle = style; }
 
 /**
- * 手の武器の一撃が、松明を持つ手か（torch）で変わる倍率。主人公・住民・騎士で同じ（設計書 §28・§19）：死霊・死者の荷車（木）・
+ * 手の武器の一撃が、松明を持つ手か（torch）で変わる倍率。主人公・住民・騎士で同じ：死霊・死者の荷車（木）・
  * 穢れの樹（枯れ木。火が幹に移る）には火が効き、凍え屍は火に弱く、火のない刃は通りにくい。矢・石には掛けない。
  */
 export function torchBlow(u: Undead, torch: boolean): number {
@@ -4139,7 +4139,7 @@ export function gasSpread(p: number): number {
   return (16 + Math.min(1, p * 6) * 26) / 42;
 }
 
-/** 膨れ屍が破れて、瘴気が広がる（設計書 §28）。 */
+/** 膨れ屍が破れて、瘴気が広がる。 */
 export function burst(g: Game, x: number, y: number): void {
   g.gas.push({ x, y, r: GAS.r, t: 0, life: GAS.life, hit: [] });
   g.addFx({ kind: 'gas', x, y, z: 4, life: GAS.life });
@@ -4163,7 +4163,7 @@ export function updateGas(g: Game, dt: number): void {
     const k = g.body;
     if (preyBody(g, AIR) && dist(k.x, k.y, c.x, c.y) < reach) { // 建物の中の主人公には届かない（住民と同じ）
       k.slowT = Math.max(k.slowT ?? 0, 0.3);
-      // 主人公も住民と同じく感染することがある（§26 F。騎士も同じ。§29）。
+      // 主人公も住民と同じく感染することがある（騎士も同じ）。
       if (hero && hero.infectedDay == null && !c.hit.includes(hero.id)) {
         c.hit.push(hero.id);
         if (g.rng.chance(GAS.infect)) Funeral.infect(g, hero);
@@ -4178,7 +4178,7 @@ const DEBRIS_KINDS: ReadonlySet<UndeadKind> = new Set(['zombie', 'skeleton', 'ba
 /** 残しておく跡の数の上限（古い物から消える）。 */
 const DEBRIS_CAP = 160;
 
-/** 手で倒した屍者の跡を、地面に残す（主人公の近くだけ。設計書 §41）。翌日の朝のうちに、住民が片付ける。 */
+/** 手で倒した屍者の跡を、地面に残す（主人公の近くだけ）。翌日の朝のうちに、住民が片付ける。 */
 function leaveDebris(g: Game, u: Undead, at: () => { x: number; y: number }, byHand: boolean): void {
   if (!byHand || u.rid != null || !DEBRIS_KINDS.has(u.kind) || u.variant === 'ashen') return;
   if (Math.abs(u.x - g.body.x) > 1600 || Math.abs(u.y - g.body.y) > 1200) return;
@@ -4191,7 +4191,7 @@ function leaveDebris(g: Game, u: Undead, at: () => { x: number; y: number }, byH
 }
 
 /**
- * 主人公のとどめの一撃（§44）：ふつうの当たりとはっきり違って見えるようにする。止めを長く、画面を打った向きへ強く押し、
+ * 主人公のとどめの一撃：ふつうの当たりとはっきり違って見えるようにする。止めを長く、画面を打った向きへ強く押し、
  * 亡骸を遠くへ滑らせ、火の粉と血を多く遠くまで散らし、倒れた所に血の溜まりを残す。重く鈍い音を重ねる。
  */
 export const FINISH = { stop: 0.16, shake: 0.4, knock: 1.8 };
@@ -4321,7 +4321,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
     u.shed = undefined;
     for (const o of g.undead) if (o.heap === u.id && o.deadT <= 0) { g.addFx({ kind: 'dust', x: o.x, y: o.y, z: 6, life: 0.7 }); kill(g, o, false); }
   }
-  // 起き上がった住民：崩れて骨が残り、それで終わり（設計書 §19）。
+  // 起き上がった住民：崩れて骨が残り、それで終わり。
   if (u.rid != null) {
     const r = g.resident(u.rid);
     if (r) {
@@ -4339,7 +4339,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
     g.addFx({ kind: 'ash', x: u.x, y: u.y, z: 6, life: 5 });
     g.play('dodge', u.x, u.y, 0.6);
   }
-  // 行方知れずの騎士の屍騎士：亡骸が残る。弔えば終わる（設計書 §19）。集落の騎士が起き上がった屍騎士は、ほかの起き上がった住民と同じく骨が残る（上）。
+  // 行方知れずの騎士の屍騎士：亡骸が残る。弔えば終わる。集落の騎士が起き上がった屍騎士は、ほかの起き上がった住民と同じく骨が残る（上）。
   if (u.kind === 'deadknight' && u.rid == null && byHand) {
     if (Funeral.addKnightCorpse(g, rest().x, rest().y)) u.corpse = true;
     const mk = g.world.history.knights.find((o) => o.fate === 'missing');

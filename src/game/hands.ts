@@ -1,4 +1,4 @@
-// 盾か松明か（設計書 §44）：利き手と反対の手に、丸盾か松明のどちらかを持つ。主人公は自分で持ち替え、
+// 盾か松明か：利き手と反対の手に、丸盾か松明のどちらかを持つ。主人公は自分で持ち替え、
 // 住民の守り手と NPC の騎士は、立つ所の明るさで持ち替える。松明を持つ手では、弾くことも盾で受けることもできない（主人公と同じ）。
 // 明るさは置いてある灯り（篝火・見張り台・家の窓など）だけで測る。人の松明を数えると、自分の松明で明るいから盾に替える、を繰り返す。
 import type { Game } from './game';
@@ -38,7 +38,7 @@ export function torchOf(g: Game, me: Fighter): boolean {
 export function armed(g: Game, r: Resident, shot?: boolean): boolean {
   if (!r.alive || r.inside != null || r.down || r.slumberT != null || r.trip || r.id === g.heroRid || r.job === 'knight') return false;
   if (r.sid < 0 || !g.detailed.has(r.sid)) return false;
-  // 高い所の上（射る者）は武器を持たない。踏み台の上に立ち切った者だけは、柵越しに手の武器で突く（§36）。
+  // 高い所の上（射る者）は武器を持たない。踏み台の上に立ち切った者だけは、柵越しに手の武器で突く。
   if (poseOf(g, r)) { const pe = g.watchPerch.get(r.id); if (!pe || pe.perch.fence == null || pe.h < 1) return false; }
   if (g.rescuers.has(r.id) || r.state === 'work') return false;
   if (r.state === 'fight' || r.job === 'watchman') return true;

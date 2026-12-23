@@ -1,4 +1,4 @@
-// 傷の手当て（設計書 §40）：祈りをやめて診る・夜の聖堂の手当て（一人一晩に一度・夜番は持ち場へ戻る・聖堂の前の騎士）・
+// 傷の手当て：祈りをやめて診る・夜の聖堂の手当て（一人一晩に一度・夜番は持ち場へ戻る・聖堂の前の騎士）・
 // 主人公も夜に診てもらえる・手当ての間は相手が立ち止まる・追うのは 20 秒まで・包帯。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
@@ -24,7 +24,7 @@ function village(g: Game): Settlement {
 
 const priestOf = (g: Game, s: Settlement) => g.rOf(s).find((r) => r.job === 'priest' && r.age >= 15)!;
 
-describe('司祭の手当て（§40）', () => {
+describe('司祭の手当て', () => {
   test('祈っている司祭も、傷ついた人がいれば祈りをやめて診に行く', () => {
     const g = newGame();
     const s = village(g);
@@ -206,7 +206,7 @@ describe('司祭の手当て（§40）', () => {
     expect(p.task?.kind === 'heal' && p.task.phase === 1).toBe(false);
   });
 
-  test('感染した人を追って諦めた司祭は、しばらくその人を選び直さない（§40）', () => {
+  test('感染した人を追って諦めた司祭は、しばらくその人を選び直さない', () => {
     const g = newGame();
     const s = village(g);
     toDay(g);
@@ -242,7 +242,7 @@ describe('司祭の手当て（§40）', () => {
   });
 });
 
-describe('夜の手当て（§40）', () => {
+describe('夜の手当て', () => {
   test('司祭は夜を聖堂で明かす', () => {
     const g = newGame();
     const s = village(g);
@@ -361,7 +361,7 @@ describe('夜の手当て（§40）', () => {
   });
 });
 
-describe('聖堂に籠もった主人公（§40）', () => {
+describe('聖堂に籠もった主人公', () => {
   /** 夜、司祭のいる聖堂に主人公が籠もる。 */
   function shelteredInChapel(): { g: Game; s: Settlement; ch: NonNullable<ReturnType<typeof chapelOf>> } {
     const g = newGame();
@@ -418,7 +418,7 @@ describe('聖堂に籠もった主人公（§40）', () => {
   });
 });
 
-describe('話しかけて感染を治してもらう（§40）', () => {
+describe('話しかけて感染を治してもらう', () => {
   test('昼に司祭に傷を診てもらった日でも、話しかければ感染は治してもらえる（傷の手当てだけが一日に一度）', () => {
     const g = newGame();
     const s = g.home;
@@ -459,7 +459,7 @@ describe('話しかけて感染を治してもらう（§40）', () => {
     expect(msg).toContain(h.name);
     expect(msg).toContain('感染');
     expect(r.infectedDay).toBeUndefined();
-    // 薬師のいる集落では、薬草一つで二人を治せる（§26 G）。知らせも使った分を言う。
+    // 薬師のいる集落では、薬草一つで二人を治せる。知らせも使った分を言う。
     expect(s.stock.herb).toBe(2.5);
     expect(msg).toContain('薬草 -0.5');
     expect(g.log.some((l) => l.text.includes('の感染を治した。（薬草 -0.5）'))).toBe(true);
@@ -503,7 +503,7 @@ describe('話しかけて感染を治してもらう（§40）', () => {
   });
 });
 
-describe('深手の姿（§40）', () => {
+describe('深手の姿', () => {
   test('深手（体力 4 割未満）の主人公は、歩みが 0.85 倍に重い', () => {
     const g = newGame();
     noRaids(g);

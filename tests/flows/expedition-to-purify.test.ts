@@ -1,4 +1,4 @@
-// 通しの流れ：遠征 → 落として拾う → 持ち帰る → 鍛冶場で剣を打つ → 番人を退けて穢れの元を火に送る → 浄化（設計書 §5・§20・§51）。
+// 通しの流れ：遠征 → 落として拾う → 持ち帰る → 鍛冶場で剣を打つ → 番人を退けて穢れの元を火に送る → 浄化。
 // 一つ一つの決まりは rules/ で確かめる。ここでは、それらが一続きに繋がっているかだけを見る。
 import { expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
@@ -37,7 +37,7 @@ function openApproach(g: Game, s: Site): { x: number; y: number } {
 
 test('遠征から浄化まで、一続きに進められる', () => {
   const g = newGame();
-  // ほかの集落の騎士や見張りが祭壇に挑みに行けない廃村（夜のうちに先に砕かれないように。§26 J）。そのうち自分の集落にいちばん近い物。
+  // ほかの集落の騎士や見張りが祭壇に挑みに行けない廃村（夜のうちに先に砕かれないように）。そのうち自分の集落にいちばん近い物。
   const ruin = g.world.sites
     .filter((s) => s.kind === 'ruin' && !Ex.hasLord(g, s) && g.settlements.every((o) => o === g.home || Math.hypot(o.x - s.x, o.y - s.y) >= Miasma.REACH_R))
     .sort((a, b) => Math.hypot(a.x - g.home.x, a.y - g.home.y) - Math.hypot(b.x - g.home.x, b.y - g.home.y))[0];
@@ -93,7 +93,7 @@ test('遠征から浄化まで、一続きに進められる', () => {
   Ex.orderForge(g, g.home, 'sword', 1);
   expect(run(g, 900, { ...defend(), until: () => g.body.gear.sword === 1 })).toBe(true);
 
-  // 剣を手に番人を退け、穢れの元を火に送って、浄化まで仕上げる（主のいない場所。§51）。
+  // 剣を手に番人を退け、穢れの元を火に送って、浄化まで仕上げる（主のいない場所）。
   while (g.night) run(g, 5, defend());
   toDay(g);
   const near = sourceApproach(g, ruin, Ex.LORD_WAKE + 10);

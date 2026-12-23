@@ -1,4 +1,4 @@
-// 地面に散らす小物のボクセルモデル（設計書 §10）：草むら・石・骨（飾り）と、調べられる壺・木箱。
+// 地面に散らす小物のボクセルモデル：草むら・石・骨（飾り）と、調べられる壺・木箱。
 // どれも 1 ボクセル＝ワールドの 1 単位で描く小さな物（騎士の背丈 30 に対して、壺と木箱は膝ほど）。
 import { VoxelModel, shade, pick } from '../render/voxel';
 import { C, hh, jit, mix } from './models';
@@ -181,7 +181,7 @@ const BRIGHT_RUST = [0xa25a34, 0x965230, 0xae6640];
 const PALE_STONE = [0x9a968c, 0x8e8a80, 0xa6a296];
 const HERB_GREEN = [0x5a8a3c, 0x66983f, 0x4e7c36];
 
-// ---- 場面の小物（設計書 §15 の置き場所の決まり 2）----
+// ---- 場面の小物----
 // どれも飾り（当たらず、調べられず、保存もしない）。調べられる壺・木箱と紛れないよう、倒れた・壊れた・打ちつけた姿にする。
 
 /** 場面の小物の並び（relic の変わり種の番号）。 */
@@ -208,7 +208,7 @@ export const RELIC = {
   crowpeck: 19, // とまった鴉の、首を下げてついばむ姿（crow と代わる代わる描く）
   bellframe: 20, // 鐘を吊った台と、地に垂れた綱
   barredhut: 21, // 戸を内から閉ざした、屋根の落ちた小さな家
-  bellframebare: 22, // 鐘が引きちぎられた後の台（鳴り続ける鐘が背負って起き上がった。§51）
+  bellframebare: 22, // 鐘が引きちぎられた後の台（鳴り続ける鐘が背負って起き上がった）
 } as const;
 export type RelicName = keyof typeof RELIC;
 export const RELIC_COUNT = 23;
@@ -601,7 +601,7 @@ function barredHut(): VoxelModel {
   const x0 = 2, x1 = 35, y0 = 3, y1 = 36, dx0 = 16, dx1 = 21, wall = HUT_WALL_Z;
   // 土の床。
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) m.put(x, y, 0, jit(pick(C.soil, x, y, s + 3), x, y, 0, 0.08));
-  // 膝より高い石壁（上の縁は不揃い。膝より高い物は通れない：設計書 §31「見た目とマス」）。戸口だけ抜く。
+  // 膝より高い石壁（上の縁は不揃い。膝より高い物は通れない：設計書「見た目とマス」）。戸口だけ抜く。
   // 壁は二つの厚みにする（一つだと、1 単位を 1 ピクセルで焼く時に、縮めた行から落ちて壁が消える）。
   for (let x = x0; x <= x1; x++)
     for (const [y, yi] of [[y0, y0 + 1], [y1, y1 - 1]]) {
@@ -689,7 +689,7 @@ function flowers(): VoxelModel {
   return m;
 }
 
-// ---- 水辺の飾り（設計書 §48。置き場所は render/scatter.ts の水辺の決まり）----
+// ---- 水辺の飾り（置き場所は render/scatter.ts の水辺の決まり）----
 
 const REED = [0x4a5230, 0x535a34, 0x42492b, 0x5a5e38];
 const REED_TIP = [0x7a7448, 0x6e6a42, 0x847a4e];

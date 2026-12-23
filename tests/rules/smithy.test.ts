@@ -1,4 +1,4 @@
-// 鍛冶場：建つ・鍛冶屋が決まる・頼める物と頼めない物・打ち上がる・増築・特別な武具の持ち替え（設計書 §5・§17）。
+// 鍛冶場：建つ・鍛冶屋が決まる・頼める物と頼めない物・打ち上がる・増築・特別な武具の持ち替え。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Settlement } from '../../src/game/types';
@@ -99,7 +99,7 @@ describe('武具を頼む', () => {
   });
 });
 
-describe('特別な武具（§17）', () => {
+describe('特別な武具', () => {
   test('処刑人の大剣で攻撃が強くなり（振りは遅い）、鍛冶場の剣に持ち替えられる', () => {
     const g = newGame();
     const before = Ex.gearDef(g.body, 'sword').dmg ?? 1;
@@ -112,7 +112,7 @@ describe('特別な武具（§17）', () => {
   });
 });
 
-describe('騎士の武具と主人公の頼み（§26 J）', () => {
+describe('騎士の武具と主人公の頼み', () => {
   test('主人公の集落でも騎士の武具を打つ。主人公が頼めば、騎士の物を後回しにして先に打ち、騎士の物の鉄は蔵に戻る', () => {
     const g = newGame();
     const n = knightOf(g, fencedOf(g))!;

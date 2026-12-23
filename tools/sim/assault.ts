@@ -26,7 +26,7 @@ const which = flag('sites') ?? 'special';
 const gearArg = flag('gear');
 const gear = gearArg == null ? null : Number(gearArg);
 /**
- * 柵と堀に囲まれた丘（処刑場の丘。設計書 §60）で、どの入口から入るか：gate（正面の門）・breach（裏手の切れ目）。
+ * 柵と堀に囲まれた丘（処刑場の丘）で、どの入口から入るか：gate（正面の門）・breach（裏手の切れ目）。
  * 付けなければ、いちばん近い道を通る（どちらから入るかは、置いた所しだい）。
  */
 const entry = flag('entry');

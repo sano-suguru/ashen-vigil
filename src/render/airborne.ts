@@ -1,4 +1,4 @@
-// 宙を舞う塵と降る灰を、どこに濃く出すか（設計書 §15「置き場所の決まり」の 3：原因から密度の地図を作る）。
+// 宙を舞う塵と降る灰を、どこに濃く出すか（設計書「置き場所の決まり」：原因から密度の地図を作る）。
 // 描く側（renderer.ts の stepMotes）は、画面の中で引いた点をこの濃さ（0..1）の割合で残し、数は画面の平均の濃さに比例させる。
 import { valueNoise as valueNoise_ } from '../core/rng';
 import { G_ROAD, G_FIELD, G_WASTE, G_VILLAGE, G_BATTLE, G_RUIN, G_ROCK, G_GRASS, G_GRAVE, G_OLDROAD, G_TILLED, type World } from '../world/world';

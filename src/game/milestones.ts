@@ -1,7 +1,7 @@
-// 生まれの問い（設計書 §26 K）。一生を始める時に二つだけ問う。年齢を迎えて問う形はやめた（人生の途中の問いが強さに効くと、答えが損得の計算になる）。
+// 生まれの問い。一生を始める時に二つだけ問う。年齢を迎えて問う形はやめた（人生の途中の問いが強さに効くと、答えが損得の計算になる）。
 //   - 「いちばん古い記憶は？」（これまでの早送りの五つの年）：向き（戦う・村を育てる・弔う・運ぶ）一つに一つの選択肢で、伸びやすい技が一つ決まる。
 //   - 「何のために生きる？」（今の年に着いた所。15 歳は成人の日）：家族・旅は縁の一人、守る・祈りは始まりの持ち物。
-//   選択肢の文は、その人の一生で本当にあったこと（家族・集落・歴史）から作る（§15 の 5）。
+//   選択肢の文は、その人の一生で本当にあったこと（家族・集落・歴史）から作る。
 //   答えは何を大事にするか（家族・祈り・務め・旅）に数え、小さな出来事の出方と手帳に効く。
 import type { Game } from './game';
 import type { Resident, SkillId, ValueId } from './types';
@@ -65,7 +65,7 @@ function elder(g: Game, r: Resident): { who: string; job: Job; id?: number } | n
   return p ? { who: `${p.sex === 'f' ? '母' : '父'}の${p.name}`, job: p.job, id: p.id } : null;
 }
 
-/** 「いちばん古い記憶は？」。向き一つに一つ（§26 K）。 */
+/** 「いちばん古い記憶は？」。向き一つに一つ。 */
 export function memoryQuestion(g: Game, r: Resident): Question {
   const ch: Choice[] = [];
   // 村を育てる：幼い日に見た大人の仕事。技はその仕事の技（なければ集める）。
@@ -88,7 +88,7 @@ export function memoryQuestion(g: Game, r: Resident): Question {
   return { id: 'memory', age: MEMORY_AGE, q: 'いちばん古い記憶は？', choices: ch };
 }
 
-/** 「何のために生きる？」（§26 K）。 */
+/** 「何のために生きる？」。 */
 export function purposeQuestion(g: Game, r: Resident): Question {
   const { parents } = family(g, r);
   const home = g.settlement(r.sid)?.name ?? 'この集落';
@@ -174,7 +174,7 @@ export function answer(g: Game, r: Resident, q: Question, i: number): string {
   return give(g, r, c.gift);
 }
 
-/** 「何のために」の答えの物を渡す。知らせる文を返す。縁の人がいなければ、代わりの持ち物にする（§26 K）。 */
+/** 「何のために」の答えの物を渡す。知らせる文を返す。縁の人がいなければ、代わりの持ち物にする。 */
 function give(g: Game, r: Resident, gift: Gift | undefined): string {
   const hero = r.id === g.heroRid;
   const k = g.body;
@@ -233,14 +233,14 @@ export function mainValue(r: Resident): ValueId | undefined {
 export const VALUE_NAMES: Record<ValueId, string> = { family: '家族', faith: '祈り', duty: '務め', wander: '旅' };
 
 /**
- * 15 歳で始まり、まだ務めを選んでいない人生か。成人の節目の場面から始め、分かれ道を選ぶ（§33 の 22）。
+ * 15 歳で始まり、まだ務めを選んでいない人生か。成人の節目の場面から始め、分かれ道を選ぶ。
  * 始まった日では見ない（夜明け前に始まった人生は、生まれの問いに答える前に日が変わる）。
  */
 export function startsAtAdulthood(r: Resident): boolean {
   return r.age < 16 && r.job === 'none';
 }
 
-/** 成人の節目の場面：集落の人に迎えられ、大人と認められる。いま生きている人の名前で書く（§15 の 5）。 */
+/** 成人の節目の場面：集落の人に迎えられ、大人と認められる。いま生きている人の名前で書く。 */
 export function comingOfAge(g: Game, r: Resident): string[] {
   const s = g.settlement(r.sid);
   const out = [`${s ? s.name + 'の' : ''}聖堂の前に、集落の人たちが集まった。`];

@@ -1,4 +1,4 @@
-// 人物の名前と家の名（設計書 §32）：一覧は重ならず、家の名は親から子へ受け継がれ、表示と墓碑に添えられる。
+// 人物の名前と家の名：一覧は重ならず、家の名は親から子へ受け継がれ、表示と墓碑に添えられる。
 import { describe, expect, test } from 'vitest';
 import { MALE_NAMES, FEMALE_NAMES } from '../../src/game/lines';
 import { KNIGHT_NAMES, TOWN_NAMES } from '../../src/world/names';
@@ -10,7 +10,7 @@ import * as Hero from '../../src/game/hero';
 import * as Residents from '../../src/game/residents';
 import { SEED, newGame, reload } from '../helpers/game';
 
-describe('名前の一覧（§32）', () => {
+describe('名前の一覧', () => {
   test('男女それぞれ 80 個以上あり、重なりがない', () => {
     expect(MALE_NAMES.length).toBeGreaterThanOrEqual(80);
     expect(FEMALE_NAMES.length).toBeGreaterThanOrEqual(80);
@@ -24,7 +24,7 @@ describe('名前の一覧（§32）', () => {
   });
 });
 
-describe('家の名（§32）', () => {
+describe('家の名', () => {
   test('始まりの住民は、みな家の名を持っている', () => {
     const g = newGame();
     const living = g.residents.filter((r) => r.alive);

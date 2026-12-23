@@ -20,7 +20,7 @@ export interface BuildDef {
   walkable?: boolean;
   /** 住める人数。 */
   capacity?: number;
-  /** 落ちた町の跡（設計書 §55）：片付けると出る木と石。片付ける手間は work。 */
+  /** 落ちた町の跡：片付けると出る木と石。片付ける手間は work。 */
   salvage?: Partial<Stock>;
   desc: string;
 }
@@ -111,7 +111,7 @@ export function bodyFootKey(b: Pick<Building, 'type' | 'variant' | 'tier'>): str
   return m === 'house' ? `house:${Math.max(0, Math.min(6, b.variant ?? 0))}` : m;
 }
 
-/** 聖堂の格（設計書 §55）：祈りの場・木の礼拝堂・石の聖堂。格を持たない聖堂（聖都の外の古い聖堂など）は石。 */
+/** 聖堂の格：祈りの場・木の礼拝堂・石の聖堂。格を持たない聖堂（聖都の外の古い聖堂など）は石。 */
 export const SHRINE = 1, WOOD_CHAPEL = 2, STONE_CHAPEL = 3;
 export const CHAPEL_TIER_NAMES = ['', '祈りの場', '木の礼拝堂', '聖堂'] as const;
 
@@ -130,7 +130,7 @@ export function nameOf(b: Pick<Building, 'type' | 'tier'>): string {
   return b.type === 'chapel' ? CHAPEL_TIER_NAMES[chapelTier(b)] : BUILD_DEFS[b.type].name;
 }
 
-/** 格ごとの丈夫さ（木の礼拝堂は石より壊れやすい。§55）と、建て替えの資材と手間。 */
+/** 格ごとの丈夫さ（木の礼拝堂は石より壊れやすい）と、建て替えの資材と手間。 */
 const CHAPEL_HP = [0, 400, 500, 1000] as const;
 export const CHAPEL_UPGRADE: Record<number, { cost: Partial<Stock>; work: number }> = {
   [WOOD_CHAPEL]: { cost: { wood: 24 }, work: 60 },
@@ -154,12 +154,12 @@ export function descOf(b: Pick<Building, 'type' | 'tier'>): string {
   return (b.type === 'chapel' && CHAPEL_DESCS[chapelTier(b)]) || BUILD_DEFS[b.type].desc;
 }
 
-/** 食料を納める所：倉庫・木の礼拝堂から上の聖堂・開拓者の荷車（§55）。立っているかは見ない。 */
+/** 食料を納める所：倉庫・木の礼拝堂から上の聖堂・開拓者の荷車。立っているかは見ない。 */
 export function isStore(b: Pick<Building, 'type' | 'tier'>): boolean {
   return b.type === 'storehouse' || b.type === 'handcart' || isHall(b);
 }
 
-/** 籠もれる・食料を納められる・鐘を吊る聖堂か（木の礼拝堂から。祈りの場ではできない。§55）。立っているかは見ない。 */
+/** 籠もれる・食料を納められる・鐘を吊る聖堂か（木の礼拝堂から。祈りの場ではできない）。立っているかは見ない。 */
 export function isHall(b: Pick<Building, 'type' | 'tier'>): boolean {
   return b.type === 'chapel' && chapelTier(b) >= WOOD_CHAPEL;
 }
@@ -259,12 +259,12 @@ export function groupBuildings(own: Building[]): BuildingGroups {
   return list;
 }
 
-/** 歩行グリッドで線分として塞ぐ建物か（柵・石壁・門と、家ごとの垣。設計書 §55）。垣は村の囲いではないので isWall に入れない。 */
+/** 歩行グリッドで線分として塞ぐ建物か（柵・石壁・門と、家ごとの垣）。垣は村の囲いではないので isWall に入れない。 */
 export function isLine(t: BuildingType): boolean {
   return isWall(t) || t === 'hedge' || t === 'wallstub';
 }
 
-/** 落ちた町の跡か（片付けると消え、木と石が出る。設計書 §55）。 */
+/** 落ちた町の跡か（片付けると消え、木と石が出る）。 */
 export function isRemnant(t: BuildingType): boolean {
   return t === 'burnthouse' || t === 'wreckcart' || t === 'wallstub' || t === 'deadstock';
 }
@@ -286,5 +286,5 @@ export function costText(cost: Partial<Stock>): string {
   return parts.length ? parts.join('・') : 'なし';
 }
 
-/** 墓地一つの区画の数（設計書 §19）。 */
+/** 墓地一つの区画の数。 */
 export const GRAVE_SLOTS = 6;

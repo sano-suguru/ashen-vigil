@@ -617,7 +617,7 @@ interface HomeDoor {
 }
 
 /**
- * 人の住む家の窓。ガラスは空の色。灯る窓（lit を false にしない）は、人の住む夜だけ描く時に室内の色を重ねる（設計書 §10）。
+ * 人の住む家の窓。ガラスは空の色。灯る窓（lit を false にしない）は、人の住む夜だけ描く時に室内の色を重ねる。
  * 戸口と同じ面で戸口の高さまでの窓（炉のある表の部屋）は夜明けまで、ほかの部屋の窓は夜半まで灯る。上段の左の一枚だけ、ガラスも灯りも明るい。
  */
 function homeWindow(m: VoxelModel, door: HomeDoor, face: Face, x: number, y: number, z: number, o: WinOpt = {}): void {
@@ -785,7 +785,7 @@ function sack(m: VoxelModel, cx: number, cy: number, z: number): void {
 }
 
 /**
- * 主の骸を送る火（設計書 §51）。長い向きは x（骸の頭から足の向き）。どの型も同じ大きさの箱で、真ん中が骸の場所。
+ * 主の骸を送る火。長い向きは x（骸の頭から足の向き）。どの型も同じ大きさの箱で、真ん中が骸の場所。
  * 一つのマスを 2 倍に描く（renderer.ts の PYRE_SCALE）。1 倍の細かいマスでは、主の骸のスプライトより細かくなり、薪が粒の散らばりに見える。
  * v0 は骸の下に井桁に組んだ薪（骸は上に重ねて描く。高さは renderer.ts の PYRE_BED_Z）。
  * v1 は燃え尽きた後の焼け跡（焦げた薪の残りと灰と骨のかけらが、地面に低く広がる）。
@@ -1425,8 +1425,8 @@ function spireCourses(m: VoxelModel, r: RoofSpec, info: RoofInfo, s: number): vo
 }
 
 /**
- * 聖堂。v % 20 は積もる物（設計書 §32。game/keepsakes.ts の chapelLook）：v % 4 が鐘楼の祈りの帯の段、Math.floor(v % 20 / 4) が掛けた灯の数。
- * Math.floor(v / 20) は鐘の傾き（CHAPEL_BELL_TILT。鳴っている間だけ使う。設計書 §41）。
+ * 聖堂。v % 20 は積もる物（game/keepsakes.ts の chapelLook）：v % 4 が鐘楼の祈りの帯の段、Math.floor(v % 20 / 4) が掛けた灯の数。
+ * Math.floor(v / 20) は鐘の傾き（CHAPEL_BELL_TILT。鳴っている間だけ使う）。
  */
 function chapel(v = 0): VoxelModel {
   const tilt = CHAPEL_BELL_TILT[Math.floor(v / 20)] ?? 0;
@@ -1517,7 +1517,7 @@ function chapel(v = 0): VoxelModel {
   m.box(tx0 + 1, ty0 + 1, tH, tx1 - 1, ty1 - 1, tH, C.stoneDark[0]);
   // 帯石（下の帯と、鐘楼のアーチの下の台）
   for (const z of [13, 23]) walls(m, tx0 - 1, ty0 - 1, tx1 + 1, ty1 + 1, z, z, (u, zz, _l, _f, x, y) => jit(C.stoneLight[1], x, y, zz + u, 0.05));
-  // 鐘楼のアーチ：各面に大きく一つ。角の柱だけを残して開け、上から見下ろしても中の鐘がまるごと見えるようにする（設計書 §41）。
+  // 鐘楼のアーチ：各面に大きく一つ。角の柱だけを残して開け、上から見下ろしても中の鐘がまるごと見えるようにする。
   for (const face of ['s', 'n', 'e', 'w'] as Face[]) {
     const at = (u: number): [number, number] => [face === 'e' ? tx1 : face === 'w' ? tx0 : tx0 + u, face === 's' ? ty1 : face === 'n' ? ty0 : ty0 + u];
     for (let u = 2; u <= 10; u++) {
@@ -1625,7 +1625,7 @@ function chapel(v = 0): VoxelModel {
 }
 
 /**
- * 祈りの場（設計書 §55）：開いたばかりの村の、木の十字架と祭壇の石。籠もれる屋根はない。
+ * 祈りの場：開いたばかりの村の、木の十字架と祭壇の石。籠もれる屋根はない。
  * 石の聖堂と同じ大きさのモデルの真ん中に置く（格が上がると、同じ所に木の礼拝堂・石の聖堂が建つ）。
  */
 function shrine(): VoxelModel {
@@ -1651,7 +1651,7 @@ function shrine(): VoxelModel {
 }
 
 /**
- * 木の礼拝堂（設計書 §55）：人が増えた村が木材で建てる、板壁と板屋根の小さな礼拝堂。東の妻に鐘を吊る小さな鐘架を載せる。
+ * 木の礼拝堂：人が増えた村が木材で建てる、板壁と板屋根の小さな礼拝堂。東の妻に鐘を吊る小さな鐘架を載せる。
  * 石の聖堂と同じ大きさのモデルの中に、石の聖堂の身廊の内に収まるように建てる（石は木のまわりに積んで建て替える）。
  * Math.floor(v / 20) は鐘の傾き（石の聖堂と同じ。鳴っている間だけ使う）。
  */
@@ -1716,7 +1716,7 @@ function woodChapel(v = 0): VoxelModel {
   return m;
 }
 
-/** 荷車：開拓者が引いてきた、食料の袋と樽を積んだ荷車（設計書 §55。倉庫か礼拝堂が建つまでの食料の置き場）。 */
+/** 荷車：開拓者が引いてきた、食料の袋と樽を積んだ荷車（倉庫か礼拝堂が建つまでの食料の置き場）。 */
 function handcart(): VoxelModel {
   const m = new VoxelModel(28, 16, 12);
   const S = 151;
@@ -1746,7 +1746,7 @@ function handcart(): VoxelModel {
 }
 
 /**
- * 聖堂に積もる物（§32）。鐘で越えた夜の祈りの帯（鐘楼の開口の下に垂らす白い布）と、鎮まった祭壇の数だけの灯（鉄の腕に吊った角灯）。
+ * 聖堂に積もる物。鐘で越えた夜の祈りの帯（鐘楼の開口の下に垂らす白い布）と、鎮まった祭壇の数だけの灯（鉄の腕に吊った角灯）。
  * 聖堂の形そのものは変えず、外側に足すだけにする（様式・頂の形は第7段階で作るため）。
  */
 function chapelKeepsakes(m: VoxelModel, ribbons: number, lamps: number, tx0: number, tx1: number, ty0: number, ty1: number): void {
@@ -2076,7 +2076,7 @@ function stake(m: VoxelModel, cx: number, cy: number, top: number, r: number, s:
 }
 
 /**
- * 夜に破られた所を、住民が急ごしらえで塞いだ山（§36）：横倒しの荷車・木箱・樽・薪の束・立てかけた戸板。
+ * 夜に破られた所を、住民が急ごしらえで塞いだ山：横倒しの荷車・木箱・樽・薪の束・立てかけた戸板。
  * x0〜x1 の幅、奥行き 0〜d-1、z0 から積む。
  */
 function barricade(m: VoxelModel, x0: number, x1: number, d: number, z0: number, s: number): void {
@@ -2111,8 +2111,8 @@ function barricade(m: VoxelModel, x0: number, x1: number, d: number, z0: number,
 }
 
 /**
- * 柵。v = 1 は破られて建て直した継ぎはぎ（新しい白っぽい杭と、縛り直した縄。§32）。v = 2 は破れ目を急ごしらえで塞いだ山（§36）。
- * v = 3 は冬の付け柵（§55）：凍った水に打ち込んだ細い杭に、横木を二段縄で縛り、筋交いを渡しただけの軽い柵。
+ * 柵。v = 1 は破られて建て直した継ぎはぎ（新しい白っぽい杭と、縛り直した縄）。v = 2 は破れ目を急ごしらえで塞いだ山。
+ * v = 3 は冬の付け柵：凍った水に打ち込んだ細い杭に、横木を二段縄で縛り、筋交いを渡しただけの軽い柵。
  */
 function palisade(v = 0): VoxelModel {
   if (v === 3) return iceFence();
@@ -2316,7 +2316,7 @@ function crenels(m: VoxelModel, x0: number, x1: number, ys: number[], zWalk: num
   }
 }
 
-/** 石壁。v = 1 は破られて建て直した継ぎはぎ（色の違う新しい石と、木の当て板。§32）。v = 2 は崩れた所を急ごしらえで塞いだ山（§36）。 */
+/** 石壁。v = 1 は破られて建て直した継ぎはぎ（色の違う新しい石と、木の当て板）。v = 2 は崩れた所を急ごしらえで塞いだ山。 */
 function stonewall(v = 0): VoxelModel {
   const m = new VoxelModel(32, 6, 20);
   const S = 601;
@@ -2363,7 +2363,7 @@ function stonewall(v = 0): VoxelModel {
   return m;
 }
 
-/** 石壁の内側に沿って上る石段（一枚おきの石壁に付く。設計書 §36）。+x へ上り、端で壁の上の通路の高さになる。 */
+/** 石壁の内側に沿って上る石段（一枚おきの石壁に付く）。+x へ上り、端で壁の上の通路の高さになる。 */
 function wallStair(): VoxelModel {
   const m = new VoxelModel(16, 3, 16);
   const S = 611;
@@ -2463,11 +2463,11 @@ function stonewallGate(look: number): VoxelModel {
 // 見張り櫓
 // ---------------------------------------------------------------------------
 
-/** 踏み台の床の高さ（モデルのマス）。上に立つと、丸太の柵から胸より上が出る（§36）。 */
+/** 踏み台の床の高さ（モデルのマス）。上に立つと、丸太の柵から胸より上が出る。 */
 export const FENCESTEP_DECK = 5;
 
 /**
- * 踏み台（§36）：丸太の柵の内側に据え付ける、角材を組んだ低くがっしりした台。+y が集落の内側（柵と同じ向きで置く）。
+ * 踏み台：丸太の柵の内側に据え付ける、角材を組んだ低くがっしりした台。+y が集落の内側（柵と同じ向きで置く）。
  * 普請の足場（細い柱・板・梯子）に似せない：建てかけに見えないよう、太い角材の脚と厚い板の床、内側の踏み段だけにする。
  */
 function fencestep(): VoxelModel {
@@ -2485,7 +2485,7 @@ function fencestep(): VoxelModel {
 }
 
 /**
- * 家ごとの垣（設計書 §55）：杭を打ち、しなる枝を横に編んだ腰ほどの高さの垣。柵（人の背ほど）より低く、上から長い槍が越える。
+ * 家ごとの垣：杭を打ち、しなる枝を横に編んだ腰ほどの高さの垣。柵（人の背ほど）より低く、上から長い槍が越える。
  * バリエーション v は編み方と杭の高さの違い（家ごとに決まる）。
  */
 function hedge(v: number): VoxelModel {
@@ -2514,7 +2514,7 @@ function hedge(v: number): VoxelModel {
 }
 
 /**
- * 家の裏（戸口の反対の北の側）の、軒の下の小さな菜園（設計書 §55：家ごとの垣は菜園の側にめぐらす）。膝より低い畝なので、建物の当たり判定には入らない。
+ * 家の裏（戸口の反対の北の側）の、軒の下の小さな菜園（家ごとの垣は菜園の側にめぐらす）。膝より低い畝なので、建物の当たり判定には入らない。
  * バリエーションごとに空いたボクセルだけに置き、ほかの小物は上書きしない。
  */
 function kitchenGarden(m: VoxelModel, v: number): VoxelModel {
@@ -2597,7 +2597,7 @@ function watchtower(): VoxelModel {
   for (const [x, y] of [[7, 1], [8, 1], [1, 7], [1, 8], [14, 7], [14, 8]]) for (let z = pz + 3; z <= pz + 4; z++) m.put(x, y, z, 0);
   // 南面は梯子の口
   for (let x = 6; x <= 9; x++) for (let z = pz + 1; z <= pz + 3; z++) m.put(x, 14, z, 0);
-  // 屋根はない（夜に台の上の射手が見えるように。設計書 §36）。警鐘は、梯子の口の脇に立てた柱から腕木で吊る。
+  // 屋根はない（夜に台の上の射手が見えるように）。警鐘は、梯子の口の脇に立てた柱から腕木で吊る。
   m.box(12, 13, pz + 1, 12, 13, pz + 11, C.timber[0]);
   m.box(9, 13, pz + 11, 12, 13, pz + 11, C.timber[1]);
   m.box(10, 13, pz + 9, 10, 13, pz + 10, C.iron);
@@ -2915,7 +2915,7 @@ function salvagePile(variant = 0): VoxelModel {
 // 墓地の区画
 // ---------------------------------------------------------------------------
 
-/** 墓地の区画（設計書 §19）。v は埋まった墓の数（0..6、北に三つ・南に三つ）。 */
+/** 墓地の区画。v は埋まった墓の数（0..6、北に三つ・南に三つ）。 */
 function graveplot(v: number): VoxelModel {
   const m = new VoxelModel(28, 20, 6);
   const S = 1001;
@@ -2959,7 +2959,7 @@ function graveplot(v: number): VoxelModel {
   return m;
 }
 
-/** 灰の碑。v は刻まれた名の多さの段（0〜6）。名が増えるほど、石を継ぎ足して高くなる（§32）。 */
+/** 灰の碑。v は刻まれた名の多さの段（0〜6）。名が増えるほど、石を継ぎ足して高くなる。 */
 function ashStele(v: number): VoxelModel {
   const m = new VoxelModel(12, 8, 26);
   const S = 1101;
@@ -2985,7 +2985,7 @@ function ashStele(v: number): VoxelModel {
   return m;
 }
 
-/** 集落を守って倒れた騎士の剣（聖堂の前に立てる。§32）：小石を積んだ根元に、切っ先を地に刺した剣と、結んだ布。 */
+/** 集落を守って倒れた騎士の剣（聖堂の前に立てる）：小石を積んだ根元に、切っ先を地に刺した剣と、結んだ布。 */
 function keepSword(): VoxelModel {
   const m = new VoxelModel(10, 8, 18);
   const S = 1151;
@@ -3008,7 +3008,7 @@ function keepSword(): VoxelModel {
   return m;
 }
 
-/** 行方知れずの騎士の最期の野営地：倒れた天幕・冷えた焚き火・地に刺した剣（設計書 §19）。 */
+/** 行方知れずの騎士の最期の野営地：倒れた天幕・冷えた焚き火・地に刺した剣。 */
 function knightCamp(): VoxelModel {
   const m = new VoxelModel(30, 24, 12);
   const S = 1201;
@@ -3076,7 +3076,7 @@ function foliage(m: VoxelModel, cx: number, cy: number, cz: number, rx: number, 
 }
 
 /**
- * 季節の木の姿（§33 の 32）：広葉樹だけ、春は明るい若葉と花、夏は濃い緑、秋は紅葉、冬は裸の枝になる。
+ * 季節の木の姿：広葉樹だけ、春は明るい若葉と花、夏は濃い緑、秋は紅葉、冬は裸の枝になる。
  * 針葉樹・枯れ木・焼けた木は季節で変わらない（冬の雪は、どの物にも焼く時に積もらせる。snowCover）。
  */
 export function treeVariant(base: number, season: number): number {

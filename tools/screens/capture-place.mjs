@@ -1,4 +1,4 @@
-// 置き場所の見比べ（設計書 §15「置き場所の決まり」）：同じシーン（町の跡・飢えの町の穢れの元・渡し場の町・冬の村・野原）を、同じ寄せと時刻で撮る。
+// 置き場所の見比べ：同じシーン（町の跡・飢えの町の穢れの元・渡し場の町・冬の村・野原）を、同じ寄せと時刻で撮る。
 // 先に npm run dev を起動しておく。出力は tools/screens/out/place/。ウィンドウは 1920×1080 の等倍が既定（SHOTS_SIZE で変えられる）。
 // 使い方：npm run shots:place                       （シード 12345・7・99 の町の跡と、飢えの町の穢れの元・冬の村・野原・特別な場所）
 //        npm run shots:place -- --seeds 3,4 ruin    （シードを選ぶ・シーンの名前の一部で絞る）
@@ -80,7 +80,7 @@ for (const seed of SEEDS) {
     if (edge) out.push({ name: 'forest_edge', ...edge, winter: false });
     const b = W.history.battle;
     out.push({ name: 'battle', x: b.x, y: b.y, winter: false });
-    // 古い街道（設計書 §52）：草に埋もれかけた筋の見える所（地面の種類 16）。穢れの暗さで読めなくならないよう、場所から離れた所。PLACE_OLDROAD=x,y で場所を決めて撮れる（前後の見比べ）。
+    // 古い街道：草に埋もれかけた筋の見える所（地面の種類 16）。穢れの暗さで読めなくならないよう、場所から離れた所。PLACE_OLDROAD=x,y で場所を決めて撮れる（前後の見比べ）。
     const fixed = (globalThis.PLACE_OLDROAD ?? '').split(',').map(Number);
     const old = fixed.length === 2 ? { x: fixed[0], y: fixed[1] } : (W.oldRoads ?? []).flat().filter((q) => away(q.x, q.y) && W.groundAt(q.x, q.y) === 16 && !W.sites.some((s) => Math.hypot(s.x - q.x, s.y - q.y) < s.r + 600))
       .sort((p, q) => Math.hypot(p.x - W.vx, p.y - W.vy) - Math.hypot(q.x - W.vx, q.y - W.vy))[0];
@@ -92,7 +92,7 @@ for (const seed of SEEDS) {
       const sc = (g.world.scenes ?? []).find((o) => o.id === id);
       if (sc) out.push({ name: `scene_${id}`, x: sc.x, y: sc.y, winter: false, site: sc.site >= 0 ? sc.site : undefined, frame: 0.15, hero: 60 });
     }
-    // 特別な場所（設計書 §60）：引いて全体と、寄って縁から真ん中を。穢れた姿と、浄めた姿（形を読むため）で撮る。
+    // 特別な場所：引いて全体と、寄って縁から真ん中を。穢れた姿と、浄めた姿（形を読むため）で撮る。
     // 主人公は場所の真ん中の目印から少し手前に置く（カメラは主人公を追うので、遠くに置くと場所が画面から外れる）。
     for (const s of W.sites.filter((o) => o.kind === 'special')) {
       const fy = s.y + Math.min(140, s.r * 0.5);
@@ -101,7 +101,7 @@ for (const seed of SEEDS) {
       out.push({ name: `special_${s.special}_near`, x: s.x, y: fy - 40, winter: false, site: s.id, keep: true, frame: 0.12, at: { x: s.x, y: fy } });
       out.push({ name: `special_${s.special}_clean`, x: s.x, y: s.y + 20, winter: false, site: s.id, frame: 0.05, at: { x: s.x, y: fy } });
     }
-    // 墓所（設計書 §51）：土地の形（列・森・沈む・岩・焼けた）ごとに一つ。穢れた姿で、穢れの元のそばに寄せる。
+    // 墓所：土地の形（列・森・沈む・岩・焼けた）ごとに一つ。穢れた姿で、穢れの元のそばに寄せる。
     const forms = new Set();
     for (const s of W.sites.filter((o) => o.kind === 'graveyard').sort((p, q) => Math.hypot(p.x - W.vx, p.y - W.vy) - Math.hypot(q.x - W.vx, q.y - W.vy))) {
       const form = s.name.replace(/^.*の/, ''); // 名の末尾が土地の形（墓所・森の墓地・沈む墓所など）

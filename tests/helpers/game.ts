@@ -207,13 +207,13 @@ export function campOf(g: Game): Settlement {
   return g.settlements.find((s) => s.id !== g.homeSid && Oath.knightsOf(g, s).length === 0)!;
 }
 
-/** 主人公を倒す（体力を 1 にして、そばに屍者を置く）。倒れたら屍者を片付ける。騎士でも、その場で死ぬ（§29）。 */
+/** 主人公を倒す（体力を 1 にして、そばに屍者を置く）。倒れたら屍者を片付ける。騎士でも、その場で死ぬ。 */
 export function knockDown(g: Game, leash = -1): boolean {
   g.body.hp = 1;
   const z = g.spawnUndead('zombie', g.body.x + 8, g.body.y, leash);
   if (leash >= 0) z.leash = leash;
-  // 体力が尽きた主人公は倒れ伏す（§45）。そばに味方が立っていれば屍者は狙わないので、倒れたらとどめを刺す。
-  //   そばの住民が倒れ伏すと（§45）屍者が倒されることがあるので、屍者は主人公だけを狙い続け、倒されない。
+  // 体力が尽きた主人公は倒れ伏す。そばに味方が立っていれば屍者は狙わないので、倒れたらとどめを刺す。
+  //   そばの住民が倒れ伏すと屍者が倒されることがあるので、屍者は主人公だけを狙い続け、倒されない。
   run(g, 20, { keepKnight: false, each: () => { if (g.body.down) Downed.bodyStruckDown(g); z.targetKind = 'body'; z.hp = Math.max(z.hp, 1); z.deadT = 0; }, until: () => g.body.dead });
   g.undead = g.undead.filter((u) => u !== z);
   return g.body.dead;
@@ -249,7 +249,7 @@ export function killAll(g: Game, s: Settlement): void {
 }
 
 /**
- * 誰もいない世界にする（§30）：すべての集落の住民と旅人を死なせ、どの集落も落とす。
+ * 誰もいない世界にする：すべての集落の住民と旅人を死なせ、どの集落も落とす。
  * keepHero なら主人公だけは生かし、家のない身（住んでいた集落が落ちた）にする。でなければ主人公も死ぬ（振り返りを待つ）。
  */
 export function emptyWorld(g: Game, keepHero = false): void {
@@ -265,7 +265,7 @@ export function emptyWorld(g: Game, keepHero = false): void {
 }
 
 /**
- * 落ちた町の跡（§55）を取り払う：片付ける跡と、昨夜倒れた町の人の亡骸。
+ * 落ちた町の跡を取り払う：片付ける跡と、昨夜倒れた町の人の亡骸。
  * 一日目の弔いや住民の仕事を見るテストで、跡の片付けと町の死者の弔いが割り込まないように。
  */
 export function clearFallen(g: Game): void {
@@ -391,7 +391,7 @@ export function overlappingBuildings(g: Game): string[] {
   const out: string[] = [];
   for (let i = 0; i < bs.length; i++)
     for (let j = i + 1; j < bs.length; j++) {
-      // 輪の線の上の町の壁の残りは、柵と同じく隣と重ねて線をつなぐ（§55）。
+      // 輪の線の上の町の壁の残りは、柵と同じく隣と重ねて線をつなぐ。
       if (bs[i].type === 'wallstub' && bs[j].type === 'wallstub') continue;
       const a = rs[i], b = rs[j];
       const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
@@ -404,7 +404,7 @@ export function overlappingBuildings(g: Game): string[] {
 const makeGates = makeGates_, ROAD_IN = ROAD_IN_, ROAD_OUT = ROAD_OUT_;
 
 /**
- * 最初の集落の門の前が水に掛かっている所（設計書 §48「門の前」）。東西の門ごとに、いまの門（一番内側の輪）から
+ * 最初の集落の門の前が水に掛かっている所。東西の門ごとに、いまの門（一番内側の輪）から
  * 輪を広げた先の門を通り、道を探し始める門の外の点までと、門から出入りする道（一番内側の門から、一番外の門を出て門から ROAD_IN 離れるまで）を見る。
  * その先の道は、川を渡るなら橋を架けるので見ない。
  */
@@ -442,7 +442,7 @@ export function wetGateFronts(w: World): string[] {
 }
 
 /**
- * 道が集落の一番外の輪の内を、門の線（一番内側の門から一番外の門まで）から外れて通る所（§48「門と道」）。
+ * 道が集落の一番外の輪の内を、門の線（一番内側の門から一番外の門まで）から外れて通る所。
  * 輪の内は、輪を広げると柵と家が建つ所で、そこを通る道は柵を門以外で横切る。
  */
 export function roadsThroughVillages(w: World): string[] {

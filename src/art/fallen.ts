@@ -1,4 +1,4 @@
-// 落ちた町の跡（設計書 §55「落ちた町から始める時」）：昨夜、群れに門を破られて落ちた町の、焼け落ちた家・焼けた荷車・
+// 落ちた町の跡：昨夜、群れに門を破られて落ちた町の、焼け落ちた家・焼けた荷車・
 // 古い町の壁の残り・死んだ家畜。何年も前に落ちた町の跡（ruin・landmarks.ts）と違い、苔も草もなく、煤と燠がまだ新しい。
 import { VoxelModel, shade, pick } from '../render/voxel';
 import { C, hh, jit, mix, masonry, rubble, charBeam, ashFloor, sootStone } from './models';

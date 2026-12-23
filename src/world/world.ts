@@ -1,5 +1,5 @@
 // 世界のプロシージャル生成と、歩行判定のグリッド。
-// 生成は §15 の決まりに従い、原因から結果の順に作る（設計書 §17）：
+// 生成は設計書「生成の決まり（意味のあるランダム）」に従い、原因から結果の順に作る：
 //   世界の性格 → 高さ → 川（低い所をたどる）→ 湿り気 → 土地の種類 → 最初の集落 →
 //   始まる前の歴史（町・疫病の出どころ・大きな戦い・名のある騎士）→ 廃村・墓所・歴史の場所 → 特別な場所 → 道 → 地面と物。
 // 地形はシードから毎回同じに生成される。変化する物（伐られた木など）は Prop の amount として保存する。
@@ -58,7 +58,7 @@ interface CliffCand { x: number; y: number; li: number; variant: number; cell: n
 const WADE = 1.5;
 /** 水の浅さ（water.shoal）がこれを超えると歩いて入れる。 */
 export const SHOAL_WALK = 0.5;
-/** 夏の渇水の間は水が引き、これより浅い所まで歩いて入れる（州が広がる。設計書 §48「季節」）。 */
+/** 夏の渇水の間は水が引き、これより浅い所まで歩いて入れる（州が広がる）。 */
 export const SHOAL_LOW = 0.3;
 /** 夏の渇水の間、水の浅さがこれを超える所は干上がって州になる（足が水に沈まない）。 */
 export const SHOAL_DRY = 0.66;
@@ -79,9 +79,9 @@ export const G_SWAMP = 9, G_WASTE = 10, G_ROCK = 11, G_BATTLE = 12, G_FIELD = 13
 export const G_PAVE = 14;
 /** 白い敷石（聖都の聖域の台の上。下の町の擦り減った灰色の石畳と色で分ける。試作）。 */
 export const G_HOLY = 15;
-/** 古い街道（設計書 §52）：草に埋もれかけた、踏み固められた土の筋。 */
+/** 古い街道：草に埋もれかけた、踏み固められた土の筋。 */
 export const G_OLDROAD = 16;
-/** 耕された畑（聖都のまわりの人の土地。§56）：畝の筋に作物が並ぶ、手入れの行き届いた土。捨てられた畑の跡（G_FIELD）と分ける。 */
+/** 耕された畑（聖都のまわりの人の土地）：畝の筋に作物が並ぶ、手入れの行き届いた土。捨てられた畑の跡（G_FIELD）と分ける。 */
 export const G_TILLED = 17;
 /** 農地のうち、この値を超える所が古い畑の跡になる（fieldNoise）。 */
 export const FIELD_AT = 0.6;
@@ -112,7 +112,7 @@ export function groundNoise(seed: number, scale: number) {
 export const N_FREE = 0, N_BLOCK = 1, N_BUILDING = 2, N_WALL = 3, N_GATE = 4;
 
 /**
- * 川の様子（設計書 §19・§48）：ふだん・増水（浅瀬が渡れない）・凍結（どこでも渡れる）・
+ * 川の様子：ふだん・増水（浅瀬が渡れない）・凍結（どこでも渡れる）・
  * 渇水（夏。水が引いて浅く入れる所が広がる）・凍り始め（冬の初め。岸の縁だけ凍って歩け、真ん中は流れていて渡れない）。
  */
 export type RiverMode = 'normal' | 'flood' | 'frozen' | 'low' | 'icing';
@@ -168,7 +168,7 @@ export function safeDepth(x: number, y: number, z: { x: number; y: number; r: nu
 /** 穢れの広がりの縁が、半径の何倍まで外へ揺れるか。地面を焼く時やチャンクごとに拾う時は、ここまでを見る。 */
 export const BLIGHT_REACH = 1 + BL_OUT;
 /**
- * 穢れの縁の外で、草が枯れかけた塊が疎らに散る遠さ（縁から。設計書 §60 の手前の野）。縁のすぐ外の黄ばんだ帯より外まで、
+ * 穢れの縁の外で、草が枯れかけた塊が疎らに散る遠さ（縁から。穢れた場所の手前の野）。縁のすぐ外の黄ばんだ帯より外まで、
  * 外へ行くほど疎らに薄くなる。地面を焼き直す範囲は、縁の揺れの外にこれを足した所まで。
  */
 export const WITHER_FAR = 200;
@@ -216,7 +216,7 @@ const HOLY_ROADS = 4;
 const HOLY_GATE_OUT = 60;
 /**
  * 最初からある集落の置き場。edge は生業に合う地形（水辺・崖）へ寄せた時の、その地形の側（edgeA はその向き、edgeR は探し始めた中心からの遠さ）。
- * 門は東西に開くので、その側は北か南にあり、門は岸・崖の線に沿う（設計書 §55）。
+ * 門は東西に開くので、その側は北か南にあり、門は岸・崖の線に沿う。
  */
 export interface WorldStart { x: number; y: number; biome: Biome; holy?: boolean; edge?: 'water' | 'cliff'; edgeA?: number; edgeR?: number }
 /** 生業に合う地形を探す、ランダムに決めた置き場からの遠さ。 */
@@ -240,28 +240,28 @@ const EDGE_CLIFF_SPREAD = 0.7;
 const CLIFF_PASS = 0.42;
 /** 柵一枚の長さの半分（集落の置き場を選ぶ時に候補ごとに何百回も読むので、初回の呼び出し時にローカル変数にコピーする。循環 import なのでファイルの先頭ではコピーしない）。 */
 let palisadeHalf = 0;
-/** 聖都：一つの世界に一つ、古い街道の交わる所に持ちこたえている大きな古い町（設計書 §34）。 */
+/** 聖都：一つの世界に一つ、古い街道の交わる所に持ちこたえている大きな古い町。 */
 export interface HolyCity { x: number; y: number; name: string; plan: CityPlan }
 export const IRON_PER_PILE = 3;
-/** 町の土地を数える半径（町の跡・説明はすべてこの半径の答えを使う。§18）。 */
+/** 町の土地を数える半径（町の跡・説明はすべてこの半径の答えを使う）。 */
 const TOWN_LAND_R = 200;
 /** 渡し場の桟橋の当たりの広さ（モデルの真ん中から、陸の端・水の上の先までほど）。 */
 const LANDING_R = 40;
 /** 渡し場の桟橋のまわりの、木と岩と崖と茂みを置かない開けた所の半径。 */
 export const LANDING_CLEAR = 70;
-/** 特別な場所と歴史の場所の中心を、世界の端からどれだけ離すか（§18）。 */
+/** 特別な場所と歴史の場所の中心を、世界の端からどれだけ離すか。 */
 const SITE_EDGE = 550;
 /** 墓所の真ん中の納骨堂・霊廟の当たりの広さ（墓と木はこの外に置く）。 */
 const GRAVE_MARK_R = 24;
 /** 錆びた残骸・武具の残骸一つの鉄。 */
 export const IRON_PER_SCRAP = 2;
-/** 昔の町の種類ごとの、廃村の瓦礫の数（§18）。 */
+/** 昔の町の種類ごとの、廃村の瓦礫の数。 */
 /** 聖堂の跡のモデル（崩れた家の変わり種）。 */
 export const RUIN_CHAPEL = 5;
 const RUIN_PILES: Record<TownKind, number> = { smith: 15, fort: 13, quarry: 12, mill: 10, inn: 10, market: 10, ferry: 10, charcoal: 9, abbey: 7 };
 /** プレイヤーの近くの廃村の瓦礫の最低数（鉄 30）。 */
 const NEAR_RUIN_PILES = 10;
-/** 鉄の総量の下限と上限（§18）。 */
+/** 鉄の総量の下限と上限。 */
 export const IRON_MIN = Math.round(190 * AREA_K), IRON_MAX = Math.round(290 * AREA_K);
 
 /** 穢れの元の前の立てる所を探す向き（真ん中へ向かう向きからのずれ）。真ん中に立つ目印は、ぐるりと全部の向きを見る。 */
@@ -280,7 +280,7 @@ export function makeGates(x: number, y: number, lv = RING_RADII.length - 1): Gat
   return ringGates(x, y, RING_RADII[lv]);
 }
 
-/** 橋（設計書 §48）。ang は橋の向き（流れに直角）、half は半分の長さ。i は架かる川の点。 */
+/** 橋。ang は橋の向き（流れに直角）、half は半分の長さ。i は架かる川の点。 */
 export interface Bridge {
   x: number;
   y: number;
@@ -380,7 +380,7 @@ export interface SiteLore {
 export type WorldStage = 'land' | 'rivers' | 'biomes' | 'settle' | 'history' | 'roads' | 'things' | 'dead';
 
 /**
- * 壺・木箱の偏り（§15 の 5。町が落ちた訳から）：pot は壺である確率、food・wood は壺に食料・木箱に木材が残る確率、amt は残る量。
+ * 壺・木箱の偏り（町が落ちた訳から）：pot は壺である確率、food・wood は壺に食料・木箱に木材が残る確率、amt は残る量。
  * 飢えた町の壺は空で、慌てて逃げた疫病の町には蓄えが残る。火に包まれた町では木箱が焼け、焼き物の壺が残る。
  * 見捨てられた町からは、持ち出せる物を持って出た。死者の群れに破られた町は、蓄えを抱えたまま落ちた。
  */
@@ -469,24 +469,24 @@ export class World {
   readonly piles: Pile[] = [];
   /** 調べられる壺・木箱（世界のシードから決まる。調べたかは Game.cacheOpen）。 */
   readonly caches: Cache[] = [];
-  /** 町の跡のレイアウト（通り・広場・聖堂の跡・区画。設計書 §15 の置き場所の決まり）。シードから決まり、保存しない。 */
+  /** 町の跡のレイアウト（通り・広場・聖堂の跡・区画）。シードから決まり、保存しない。 */
   readonly towns: TownPlan[] = [];
   /** 場面と小物を寄せるアンカー（戸口・広場・祭壇など）。シードから決まり、保存しない。 */
   readonly anchors: Anchor[] = [];
-  /** 場面（倒れた騎士・逃げ遅れた者など）の物と、置いた場面。シードから決まり、保存しない（設計書 §15 の置き場所の決まり 2）。 */
+  /** 場面（倒れた騎士・逃げ遅れた者など）の物と、置いた場面。シードから決まり、保存しない。 */
   readonly sceneItems: SceneItem[] = [];
   readonly scenes: PlacedScene[] = [];
   /** 最初からある集落の位置（0 番がプレイヤーの集落）。 */
   readonly starts: WorldStart[] = [];
-  /** 聖都（設計書 §34）。置き場は最初の集落の後に、レイアウト（門の向き）は古い街道を引く前に決める。 */
+  /** 聖都。置き場は最初の集落の後に、レイアウト（門の向き）は古い街道を引く前に決める。 */
   readonly holy!: HolyCity;
   /** 聖都の置き場（レイアウトを作る前。ほかの物の置き場は、これから離す）。 */
   private holyAt: { x: number; y: number } | null = null;
   private holyName = '';
-  /** プレイヤーが最初に主人公の集落の位置（祭壇の強さの基準。設計書 §7）。 */
+  /** プレイヤーが最初に主人公の集落の位置（祭壇の強さの基準）。 */
   readonly vx!: number;
   readonly vy!: number;
-  /** 水の抜ける辺（設計書 §48）。 */
+  /** 水の抜ける辺。 */
   readonly outlet!: Outlet;
   readonly rivers: River[] = [];
   readonly lakes: Lake[] = [];
@@ -529,7 +529,7 @@ export class World {
   /** 地面のテクスチャを焼き直す範囲（描画が拾う）。 */
   groundDirty: { x0: number; y0: number; x1: number; y1: number }[] = [];
   private roads: { x: number; y: number }[][] = [];
-  /** 古い街道（設計書 §52）。今の道のネットワーク（roads）には入れない。 */
+  /** 古い街道。今の道のネットワーク（roads）には入れない。 */
   readonly oldRoads: { x: number; y: number }[][] = [];
   /** 川の様子（Game が毎朝決める）。 */
   riverMode: RiverMode = 'normal';
@@ -640,7 +640,7 @@ export class World {
     // 場面。ほかの生成に影響しないよう、別の乱数で。
     this.genScenes(new Rng(seed ^ 0x5ce4e5));
     this.townStreetCells.clear();
-    // 7. 行方知れずの騎士の結末と、最期の野営地（設計書 §19）。ほかの生成に影響しないよう、別の乱数で。
+    // 7. 行方知れずの騎士の結末と、最期の野営地。ほかの生成に影響しないよう、別の乱数で。
     yield 'dead';
     this.genMissingEnd(new Rng(seed ^ 0x6d15c4));
     this.lore.push(...missingLore(this.history));
@@ -654,7 +654,7 @@ export class World {
     this.rebuildBaseNav();
   }
 
-  // ---- 水の流れ（設計書 §48） ----
+  // ---- 水の流れ ----
 
   private genRivers(rng: Rng): void {
     // 水の抜ける辺を開けてから、低い所を満たす流れで川と湖を作る（water.ts）。
@@ -670,7 +670,7 @@ export class World {
   }
 
   /**
-   * 柵の一区画（集落の真ん中 (sx, sy)・区画の真ん中 (px, py)・柵の向き rot）の下の地面（設計書 §55）。
+   * 柵の一区画（集落の真ん中 (sx, sy)・区画の真ん中 (px, py)・柵の向き rot）の下の地面。
    * 'open'：柵の長さの全体が深い水か崖の上（柵を立てない）。'cliff'：一部が崖にかかる（岩肌に柵が重なるので、その線にはしない）。
    * 'reach'：輪の内から建てに立つ所がない（fenceWorkSpot）。'wall'：立てる（一部が深い水にかかっても、端が水に入るだけ）。
    */
@@ -710,7 +710,7 @@ export class World {
     return true;
   }
 
-  /** 柵を立てない所か：ふだん渡れない深さの水と、崖の帯の上（設計書 §55）。浅瀬には立てる。 */
+  /** 柵を立てない所か：ふだん渡れない深さの水と、崖の帯の上。浅瀬には立てる。 */
   noFenceAt(x: number, y: number): boolean {
     if (x < 0 || y < 0 || x >= WORLD_W || y >= WORLD_H) return false;
     const k = this.cellOf(x, y);
@@ -896,7 +896,7 @@ export class World {
     return true;
   }
 
-  // ---- 聖都（設計書 §34） ----
+  // ---- 聖都 ----
 
   /** (x, y) が聖都の市壁のいちばん外から m の内か（聖都を置く前は、どこも内でない）。 */
   nearHoly(x: number, y: number, m: number): boolean {
@@ -905,7 +905,7 @@ export class World {
   }
 
   /**
-   * 聖都の置き場：始まりの集落から遠い（聖都は遠くでまだ持ちこたえている。§34）、水の入らない平らな農地を好む。
+   * 聖都の置き場：始まりの集落から遠い（聖都は遠くでまだ持ちこたえている）、水の入らない平らな農地を好む。
    * 一つの世界に必ず一つ置く（どこも濡れていれば、いちばん濡れの少ない所）。
    */
   private pickHoly(rng: Rng): { x: number; y: number } {
@@ -985,7 +985,7 @@ export class World {
   // ---- 最初の集落 ----
 
   /**
-   * プレイヤーの集落：土地を先に引く（荒れた農地・深い森・高地の縁・沼の縁。出やすさ 3・3・2・2。§18）。
+   * プレイヤーの集落：土地を先に引く（荒れた農地・深い森・高地の縁・沼の縁。出やすさ 3・3・2・2）。
    * 中央寄りの、水から遠すぎない所。その土地に置けなければ次の土地、最後は農地。
    */
   private pickHome(rng: Rng): WorldStart {
@@ -1011,7 +1011,7 @@ export class World {
         // 農地と森はまとまった土地の中。高地と沼は「縁」：柵の内はその土地で、すぐ外にほかの土地がある。
         if (!edge && this.terrain.biomeAround(x, y, RING_R + 80) !== b) continue;
         if (edge && share < 0.6) continue;
-        // 生業に合う地形の縁（川べり・水辺・崖を背に）を好む（設計書 §55）。森は狩人の里が多いので寄せず、たまたま川べりなら木こりの村になる。
+        // 生業に合う地形の縁（川べり・水辺・崖を背に）を好む。森は狩人の里が多いので寄せず、たまたま川べりなら木こりの村になる。
         // 水辺に寄せた集落のほかは、柵の輪が水から離れた所（settlementRoom の既定）。乱数を引く前に除く（寄せない集落の置き場を変えない）。
         const e = this.edgeAt(x, y, b, 0), dry = this.settlementRoom(x, y);
         if (!e && !dry) continue;
@@ -1046,10 +1046,10 @@ export class World {
   }
 
   private genStarts(rng: Rng): void {
-    // ほかに二つ（騎士のいる、柵の輪が閉じた集落・騎士のいない小屋だけの集落）。設計書 §14。
-    // プレイヤーの集落とは別の土地を選び、最初の旅で違いが見えるようにする（§17）。
+    // ほかに二つ（騎士のいる、柵の輪が閉じた集落・騎士のいない小屋だけの集落）。
+    // プレイヤーの集落とは別の土地を選び、最初の旅で違いが見えるようにする。
     // 広い世界では面積に合わせて増やし、増えた分は世界の空いた所に散らす（プレイヤーの近くに固めない）。
-    // 増やした分のうち二つは、聖都のまわりの人の土地に寄せる（聖都に寄りかかって暮らす小さな村。§34）。
+    // 増やした分のうち二つは、聖都のまわりの人の土地に寄せる（聖都に寄りかかって暮らす小さな村）。
     const spread = this.mods.startSpread;
     const count = Math.round(2 * AREA_K), h = this.holyAt, nearRng = new Rng(this.seed ^ 0x3a7e2);
     for (let n = 0; n < count; n++) {
@@ -1076,7 +1076,7 @@ export class World {
         const gap = this.starts.reduce((m, o) => Math.min(m, dist(o.x, o.y, x, y)), Infinity);
         if (gap < (toHoly ? 650 : 1050 * spread)) continue;
         const b = this.terrain.biomeAround(x, y, RING_R);
-        // 生業に合う地形の縁か（設計書 §55。聖都の村は聖都の畑に寄せるので見ない）。好むのは土地を決めた後（下）。
+        // 生業に合う地形の縁か（聖都の村は聖都の畑に寄せるので見ない）。好むのは土地を決めた後（下）。
         // 水辺に寄せた集落のほかは、柵の輪が水から離れた所（settlementRoom の既定）。乱数を引く前に除く（寄せない集落の置き場を変えない）。
         const e = toHoly ? null : this.edgeAt(x, y, b, lv), dry = this.settlementRoom(x, y);
         if (!e && !dry) continue;
@@ -1113,7 +1113,7 @@ export class World {
     }
   }
 
-  // ---- 生業に合う地形（設計書 §55） ----
+  // ---- 生業に合う地形 ----
 
   /**
    * (x, y) が土地 b の生業に合う地形の縁なら、その地形と向き。農地・森は川べり（水辺）、沼は水辺、高地は崖を背に。
@@ -1233,7 +1233,7 @@ export class World {
     const names = rng.shuffle([...TOWN_NAMES]);
     const towns: Town[] = [];
     const usedKinds: TownKind[] = [];
-    // 町の土地は一度だけ決め、跡・町の種類・説明はすべてこの答えを使う（§18）。
+    // 町の土地は一度だけ決め、跡・町の種類・説明はすべてこの答えを使う。
     const mkTown = (x: number, y: number, home: boolean, biome: Biome): Town => {
       const kind = townKindFor(rng, biome, this.waterEdge(x, y) < TOWN_NEAR_RIVER, usedKinds);
       usedKinds.push(kind);
@@ -1243,9 +1243,9 @@ export class World {
     };
     // プレイヤーの集落は、この辺りで最後まで持ちこたえた町の跡（聖堂だけが焼け残った）。
     mkTown(this.vx, this.vy, true, this.starts[0].biome);
-    // 落ちた町（廃村）の数：いまの広さで 5〜7（§18）。広い世界では面積に合わせて増やす。
+    // 落ちた町（廃村）の数：いまの広さで 5〜7。広い世界では面積に合わせて増やす。
     const ruinCount = Math.round(weighted(rng, [[5, 2], [6, 5], [7, 2]]) * AREA_K);
-    // 崩れ方：静かな世界はじわじわ、穢れや死霊の濃い世界は一気に、に寄る（§15 の 5）。
+    // 崩れ方：静かな世界はじわじわ、穢れや死霊の濃い世界は一気に、に寄る。
     const collapse = weighted<Collapse>(rng, [
       ['swift', this.traits.includes('rich') || this.traits.includes('wraiths') ? 4 : 2],
       ['slow', this.traits.includes('quiet') || this.traits.includes('longwinter') ? 4 : 2],
@@ -1268,13 +1268,13 @@ export class World {
         if (towns.some((o) => dist(o.x, o.y, x, y) < (n === 0 ? 500 : 850))) continue;
         const { biome: b, share } = this.terrain.biomeShare(x, y, TOWN_LAND_R);
         if (share < (t < 900 ? 0.75 : 0.6)) continue;
-        // 町は水と畑に向いた所に（§15 の 1）。
+        // 町は水と畑に向いた所に。
         let s = rng.range(0, 1.5);
         if (b === B_FARM) s += 1.2;
         if (b === B_FOREST || b === B_HIGH) s += 1;
         if (b === B_ASH) s += 0.6;
         if (b === B_SWAMP) s += 0.2;
-        // 同じ土地の町ばかりにしない（§15 の 3）。
+        // 同じ土地の町ばかりにしない。
         s -= towns.filter((o) => !o.home && o.biome === b).length * 0.8;
         const rd = this.waterEdge(x, y);
         if (rd < 600) s += 1.2;
@@ -1287,9 +1287,9 @@ export class World {
       site.biome = tw.biome;
       tw.siteId = site.id;
     }
-    // 聖都の名も大崩れの前からの町の名（カタカナ。§32）。
+    // 聖都の名も大崩れの前からの町の名（カタカナ）。
     this.holyName = names.pop()!;
-    // 疫病の出どころ：プレイヤーの集落から遠い所。沼や森をやや好むが、それだけには偏らない（§18）。
+    // 疫病の出どころ：プレイヤーの集落から遠い所。沼や森をやや好むが、それだけには偏らない。
     let ox = 0, oy = 0, os = -1e9;
     for (let t = 0; t < 900; t++) {
       const x = rng.range(SITE_EDGE, WORLD_W - SITE_EDGE), y = rng.range(SITE_EDGE, WORLD_H - SITE_EDGE);
@@ -1324,7 +1324,7 @@ export class World {
         cx = t.x; cy = t.y;
       }
     } else order.push(...left.sort((a, b) => dist(a.x, a.y, ox, oy) - dist(b.x, b.y, ox, oy)));
-    // 落ちた季節：崩れ方から（§18）。最後の廃村は最後の年に落ちる。
+    // 落ちた季節：崩れ方から。最後の廃村は最後の年に落ちる。
     const def = COLLAPSE_DEF[collapse];
     const span = rng.int(def.years[0], def.years[1]);
     // 最後の廃村が落ちた季節：じわじわは飢えの来る秋か冬、二度の波は死者が戻る春から秋、ほかはどの季節でも。
@@ -1374,10 +1374,10 @@ export class World {
     const byBattle = ruinTowns.slice().sort((a, b) => dist(a.x, a.y, bx, by) - dist(b.x, b.y, bx, by));
     const bTown = byBattle[0] ?? towns[0];
     const battleName = `${bTown.name}の${rng.pick(['野', '原', '平原'])}`;
-    // 名のある騎士 2〜4 人（§18）：墓の騎士 1・戦死 1〜2・行方知れず 0〜1・町と共に倒れた 0〜1。それぞれ別の町を守っていた。
+    // 名のある騎士 2〜4 人：墓の騎士 1・戦死 1〜2・行方知れず 0〜1・町と共に倒れた 0〜1。それぞれ別の町を守っていた。
     // 人数はシードだけで決める（地形や置き方の作りが変わっても、出やすさが崩れないように）。
     const knightCount = weighted(new Rng(Math.imul(this.seed, 2654435761) ^ 0x6b1d7a3), [[2, 3], [3, 5], [4, 2]]);
-    // 人数の出やすさ（§18）は変えず、3 人・4 人の世界には必ず行方知れずの騎士を出す（約 7 割。§20）。
+    // 人数の出やすさは変えず、3 人・4 人の世界には必ず行方知れずの騎士を出す（約 7 割）。
     const missing = knightCount >= 3;
     const fates: KnightFate[] = ['battle', 'grave', ...(missing ? (['missing'] as KnightFate[]) : []), ...rng.shuffle<KnightFate>(['battle', 'fell']).slice(0, knightCount - 2 - (missing ? 1 : 0))];
     const kn = rng.shuffle([...KNIGHT_NAMES]);
@@ -1419,7 +1419,7 @@ export class World {
     const hist: History = { yearsAgo, collapse, span, towns, knights, originSiteId: origin.id, originName, battle: { x: bx, y: by, r: battleR, name: battleName, town: bTown.id } };
     // 墓所：それぞれの町の死者が眠る。一つはプレイヤーの集落の町の死者（近く）。
     // 家の近くに置くことのある二つ目は、二番目に落ちた町の墓所にする。最初に落ちた町の墓所は、その町の近くに置く
-    // （その一つに墓所の主が眠る。家のすぐそばには置かない。§51）。
+    // （その一つに墓所の主が眠る。家のすぐそばには置かない）。
     const graveTowns = [towns[0], ...(byOrder.length > 1 ? [byOrder[1], byOrder[0], ...byOrder.slice(2)] : byOrder)];
     for (let n = 0; n < Math.round(this.mods.graves * AREA_K); n++) {
       const tw = graveTowns[n % graveTowns.length];
@@ -1444,7 +1444,7 @@ export class World {
     return hist;
   }
 
-  // ---- 行方知れずの騎士の結末（設計書 §19） ----
+  // ---- 行方知れずの騎士の結末 ----
 
   private genMissingEnd(rng: Rng): void {
     const h = this.history;
@@ -1482,7 +1482,7 @@ export class World {
     mk.end = 'origin';
   }
 
-  // ---- 川・穢れの広がり・焦げ跡（設計書 §19） ----
+  // ---- 川・穢れの広がり・焦げ跡 ----
 
   /** 水が通れないか（凍った川は渡れ、増水した浅瀬は渡れない）。 */
   waterBlocks(g: number, mode: RiverMode = this.riverMode): boolean {
@@ -1608,7 +1608,7 @@ export class World {
   private genSpecials(rng: Rng): void {
     const shares = this.terrain.shares();
     const r0 = rng.next();
-    // 面積に合わせて増やすと、種類（SPECIAL_IDS）が少ないうちは毎回ほぼすべてが出るので、少しだけ増やす（設計書 §3）。
+    // 面積に合わせて増やすと、種類（SPECIAL_IDS）が少ないうちは毎回ほぼすべてが出るので、少しだけ増やす。
     const want = r0 < 0.15 ? 3 : r0 > 0.85 ? 5 : 4;
     const pool = SPECIAL_IDS.filter((id) => SPECIALS[id].biomes.some((b) => b === 'river' || shares[b] > 0.02));
     let rare = 0, placed = 0;
@@ -1699,7 +1699,7 @@ export class World {
       if (d > 1 && d < nd) { nd = d; nx = s.x; ny = s.y; }
     }
     const ang = Math.atan2(y - ny, x - nx);
-    // 特別な場所・歴史の場所は、真ん中の目印そのものが穢れの元（設計書 §51・§59）。
+    // 特別な場所・歴史の場所は、真ん中の目印そのものが穢れの元。
     if (markSource({ kind })) return { id, kind, name, x, y, r, purified: false, sourceX: x, sourceY: y };
     return { id, kind, name, x, y, r, purified: false, sourceX: x + Math.cos(ang) * r * 0.55, sourceY: y + Math.sin(ang) * r * 0.55 };
   }
@@ -1730,7 +1730,7 @@ export class World {
   }
 
   /**
-   * 町の跡のレイアウトを作る（設計書 §15 の置き場所の決まり 1）。本通りは、いちばん近い集落から入ってくる道の続きにし、
+   * 町の跡のレイアウトを作る。本通りは、いちばん近い集落から入ってくる道の続きにし、
    * 祭壇は奥の広場（聖堂の跡の前）に立てる。
    */
   private planTowns(rng: Rng): void {
@@ -1763,7 +1763,7 @@ export class World {
         height: (x, y) => this.terrain.hAt(x, y),
         free: (x, y, roads = true) => this.townOutskirtFree(s, x, y, roads),
       });
-      // 穢れの元は、町の種類の目印（設計書 §51）。
+      // 穢れの元は、町の種類の目印。
       s.sourceX = plan.mark.x;
       s.sourceY = plan.mark.y;
       s.source = makeSource(tw.kind, tw.cause, this.sites.filter((o) => o.source?.cause === tw.cause).length);
@@ -1773,7 +1773,7 @@ export class World {
   }
 
   /**
-   * 鉄を置く（§18）。廃村の瓦礫の数は昔の町の種類で変わり、灰の荒野の錆びた残骸は荒野の広さに、
+   * 鉄を置く。廃村の瓦礫の数は昔の町の種類で変わり、灰の荒野の錆びた残骸は荒野の広さに、
    * 古戦場の武具の残骸は戦いの大きさと、そこで倒れた騎士の数に比例する。合計は 190〜290 に収め、
    * プレイヤーの近くの廃村には鉄 30 以上を置く。
    */
@@ -1831,7 +1831,7 @@ export class World {
   }
 
   /**
-   * 調べられる壺・木箱（設計書 §10）。町の跡では崩れた家のそばに寄せて、道ばたにはまれに。
+   * 調べられる壺・木箱。町の跡では崩れた家のそばに寄せて、道ばたにはまれに。
    * 壺なら食料・木箱なら木材が入る。壺か木箱か・中身が残るか・量は、町が落ちた訳から（CACHE_LEAN）。
    */
   private genCaches(rng: Rng): void {
@@ -1843,7 +1843,7 @@ export class World {
       // 崩れた家の脇か裏の壁ぎわに寄せる（戸口の前と通りは空ける）。
       const plan = this.towns.find((t) => t.siteId === s.id);
       const onStreet = (x: number, y: number) => this.groundAt(x, y) === G_ROAD || !!plan?.streets.some((st) => segDistance(x, y, st) < STREET_HALF + 6);
-      // 壺か木箱か、中身が残るかは、町が落ちた訳から（§15 の 5）。
+      // 壺か木箱か、中身が残るかは、町が落ちた訳から。
       const lean = CACHE_LEAN[this.history.towns.find((t) => t.id === s.town)?.cause ?? 'horde'];
       for (const l of plan?.lots ?? []) {
         if (!l.house) continue;
@@ -1874,7 +1874,7 @@ export class World {
   }
 
   /**
-   * 場面を置く（設計書 §15 の置き場所の決まり 2）。町の跡は戸口と通りの脇、墓所は墓石の前、古戦場は野、道ばた、
+   * 場面を置く。町の跡は戸口と通りの脇、墓所は墓石の前、古戦場は野、道ばた、
    * 水辺と浄めた祭壇のまわり（花）。どの場面かは場所の歴史と土地から、重みつきのシャッフルバッグで選ぶ。
    */
   private genScenes(rng: Rng): void {
@@ -1927,7 +1927,7 @@ export class World {
       return true;
     };
     const ok = (x: number, y: number): boolean => okAt(x, y);
-    // 穢れの元（§51）：穢れの元の前に落ち方の跡を寄せ、外へ行くほどまばらにする。目印の形の上には置かない。
+    // 穢れの元：穢れの元の前に落ち方の跡を寄せ、外へ行くほどまばらにする。目印の形の上には置かない。
     for (const t of this.towns) {
       const s = this.sites[t.siteId], a = this.anchors.find((o) => o.kind === 'source' && o.site === t.siteId);
       const mark = this.props.find((p) => p.kind === 'townmark' && p.x === t.mark.x && p.y === t.mark.y);
@@ -2255,7 +2255,7 @@ export class World {
   }
 
   /**
-   * 道（折れ線）。集落の門から近くの場所へ、また集落どうしを結ぶ（設計書 §48）。
+   * 道（折れ線）。集落の門から近くの場所へ、また集落どうしを結ぶ。
    * 道は坂と水を避けたコストの低い道筋を通る：湖は回り込み、川は狭い所を渡り、先にある道には相乗りする（橋を分け合う）。
    * 渡る所には、流れに直角に橋を架け、道を橋の向きにそろえる。
    */
@@ -2285,7 +2285,7 @@ export class World {
       // 輪の内の分は、橋を架ける・相乗りの道筋には数えない（柵の内に橋を架けたり、ほかの道を輪の内へ引き込んだりしない）。
       roads.push([...from.inner, ...pts, ...tail]);
     };
-    // 古い街道を先に：今の道は、重なる所では古い街道に相乗りする（設計書 §52）。
+    // 古い街道を先に：今の道は、重なる所では古い街道に相乗りする。
     this.genOldRoads(cost, used, nearestGate);
     // 集落どうし（門から門へ）を先に：大きな道に、場所への小道が相乗りする。結ぶのは近い集落どうしだけ（startLinks）。
     const links = this.startLinks();
@@ -2308,7 +2308,7 @@ export class World {
         if (dist(st.x, st.y, s.x, s.y) > 1300) continue;
         // 崩れた大橋は川の真ん中なので、岸の祭壇へ引く（真ん中へ引くと、渡れない水の手前で道が切れて橋が架かる）。
         const at = s.special === 'bridge' && this.brokenBridge ? { x: s.sourceX, y: s.sourceY } : s;
-        // 柵と堀に囲まれた丘は、門の外へ引き、門から真ん中へ延ばす（柵を越えて真ん中へ引かない。設計書 §60）。
+        // 柵と堀に囲まれた丘は、門の外へ引き、門から真ん中へ延ばす（柵を越えて真ん中へ引かない）。
         if (s.enclosure) {
           const o = gateOut(s), n = gateIn(s);
           road(nearestGate(st.x, st.y, o.x, o.y), o.x, o.y, false, [n, { x: s.x, y: s.y }]);
@@ -2333,7 +2333,7 @@ export class World {
   }
 
   /**
-   * 古い街道（設計書 §52）：昔の町（廃村とプレイヤーの集落の町）と疫病の出どころを、近いどうしで結ぶ（nearLinks）。
+   * 古い街道：昔の町（廃村とプレイヤーの集落の町）と疫病の出どころを、近いどうしで結ぶ（nearLinks）。
    * 街道沿いに崩れた世界では、落ちた順に隣の町へ続く道も結ぶ（死者は街道をたどって町から町へ来た）。
    * プレイヤーの集落の町へは、今の道と同じく門へ引く。橋は石のアーチ。
    */
@@ -2341,7 +2341,7 @@ export class World {
     const h = this.history, origin = this.sites[h.originSiteId];
     const nodes: { x: number; y: number; home: boolean; holy?: boolean }[] = h.towns.map((t) => ({ x: t.x, y: t.y, home: t.home }));
     if (origin) nodes.push({ x: origin.x, y: origin.y, home: false });
-    // 聖都は街道の交わり：近い昔の町のいくつもから、街道が聖都の門へ集まる（§34）。
+    // 聖都は街道の交わり：近い昔の町のいくつもから、街道が聖都の門へ集まる。
     const hc = nodes.length;
     nodes.push({ x: this.holy.x, y: this.holy.y, home: false, holy: true });
     const n = nodes.length, links = nearLinks(nodes);
@@ -2408,7 +2408,7 @@ export class World {
         for (let tx = x0; tx <= x1; tx++)
           if (dist((tx + 0.5) * TCELL, (ty + 0.5) * TCELL, st.x, st.y) < R) cost[tx + ty * TW] += RING_ROAD_COST;
     }
-    // 処刑場の丘の柵と堀の内も。道は門の外の点へ引く（設計書 §60）。
+    // 処刑場の丘の柵と堀の内も。道は門の外の点へ引く。
     for (const s of this.sites) {
       if (!s.enclosure) continue;
       const R = s.enclosure.r + DITCH_OUT + 8;
@@ -2565,7 +2565,7 @@ export class World {
   }
 
   /**
-   * 橋の種類を決める（設計書 §48）：細い流れと奥地は丸太、集落どうしの道は木、太い本流と古い町のそばは石のアーチ。
+   * 橋の種類を決める：細い流れと奥地は丸太、集落どうしの道は木、太い本流と古い町のそばは石のアーチ。
    */
   private nameBridges(): void {
     for (const b of this.bridges) {
@@ -2576,7 +2576,7 @@ export class World {
   }
 
   /**
-   * 浅瀬：川沿いに歩けば、遠くないうちに渡れる所（橋か浅瀬）が見つかるように置く（設計書 §48）。
+   * 浅瀬：川沿いに歩けば、遠くないうちに渡れる所（橋か浅瀬）が見つかるように置く。
    * 渡れる所の間が空いた所に、広く浅く遅く、まっすぐな所を選んで置く。源のそばは回り込めるので数えない。
    */
   private placeFords(): void {
@@ -2691,7 +2691,7 @@ export class World {
             const k = gx + gy * GRID_W, cur = this.ground[k];
             if (cur === G_VILLAGE || cur === G_GRAVE || cur === G_RUIN || cur === G_OLDROAD) continue;
             const x = gx * CELL + CELL / 2, y = gy * CELL + CELL / 2;
-            // 聖都の人の土地では、古い街道も今の人が通い、踏み固められた道のまま途切れない（§56）。
+            // 聖都の人の土地では、古い街道も今の人が通い、踏み固められた道のまま途切れない。
             if (this.holy && dist(x, y, this.holy.x, this.holy.y) < HOLY_WALL + HOLY_LAND_) {
               if (segDist(x, y, a.x, a.y, b.x, b.y) < 11) this.ground[k] = G_ROAD;
               continue;
@@ -2751,8 +2751,8 @@ export class World {
   }
 
   /**
-   * 聖都の地面（§34）：市壁の内は村の土。聖域の台の上は一面の白い敷石（上の神の都）、下の町の通りと広場は擦り減った石畳、
-   * 小路は踏み固めた道（人の町）。まわりの人の土地は森と荒れ地を開いた草地にし、そこに耕された畑を開く（§56。残りは牧草地）。
+   * 聖都の地面：市壁の内は村の土。聖域の台の上は一面の白い敷石（上の神の都）、下の町の通りと広場は擦り減った石畳、
+   * 小路は踏み固めた道（人の町）。まわりの人の土地は森と荒れ地を開いた草地にし、そこに耕された畑を開く（残りは牧草地）。
    * 畑は都から外へ伸びる細長い短冊で、短冊の間には畦の草が残る。壁と道に近いほど多く開かれ、遠いほど牧草地が多い。
    */
   private paintHoly(): void {
@@ -2782,7 +2782,7 @@ export class World {
 
   /**
    * 聖都のまわりの、耕された畑の短冊か。短冊は都の真ん中から外へ伸び、輪ごと・角ごとにランダムに開くかを決める。
-   * 開かれやすさは、壁に近いほど・道に近いほど高い（畑へ通う手間の少ない所から開く。§15）。
+   * 開かれやすさは、壁に近いほど・道に近いほど高い（畑へ通う手間の少ない所から開く）。
    */
   private holyTilled(x: number, y: number, d: number, wr: number, segs: Seg[], strips: Map<number, boolean>): boolean {
     const h = this.holy, seed = this.seed;
@@ -2840,7 +2840,7 @@ export class World {
     this.rebuildBaseNav();
   }
 
-  /** 崩れた大橋が再び穢れた：直した所を水に戻す（設計書 §19）。 */
+  /** 崩れた大橋が再び穢れた：直した所を水に戻す。 */
   breakBridge(): void {
     const bb = this.brokenBridge;
     if (!bb || !this.bridgeCells.length) return;
@@ -2885,7 +2885,7 @@ export class World {
     const landings = this.towns.flatMap((t) => (t.landing ? [t.landing] : []));
     const nearLanding = (x: number, y: number) => landings.some((m) => Math.abs(x - m.x) < LANDING_CLEAR && dist(x, y, m.x, m.y) < LANDING_CLEAR);
     const tree = (x: number, y: number, variant: number) => { if (!nearLanding(x, y)) addProp({ kind: 'tree', variant, x, y, r: 4, amount: 3 }); };
-    // 場所のまわりの木は、場所へ入る道の上には生えない（幹は誰もすり抜けないので、道を塞ぐ。設計書 §31「見た目とマス」）。
+    // 場所のまわりの木は、場所へ入る道の上には生えない（幹は誰もすり抜けないので、道を塞ぐ）。
     // 乱数は呼ぶ側で引き終えているので、場所の中身を置く間の乱数列は変わらない（後で置く物は、すでにある物を避けて
     // 置くので、生やさなかった木のそばでは置き方が変わりうる）。
     const siteTree = (x: number, y: number, variant: number) => { if (!onRoad(x, y, 14)) tree(x, y, variant); };
@@ -2913,7 +2913,7 @@ export class World {
             if (!l.house) continue;
             addProp({ kind: 'ruin', variant: b === B_HIGH ? rng.pick([1, 3]) : b === B_SWAMP ? rng.pick([0, 4]) : rng.int(0, 2), x: l.x, y: l.y, r: HOUSE_R, amount: 0, rot: doorRot(l.door) });
           }
-          // 木は町の外れに、入口と反対の側から林のように群れて生える（通りと広場には生えない。§15 の 4）。
+          // 木は町の外れに、入口と反対の側から林のように群れて生える（通りと広場には生えない）。
           const entry = Math.atan2(plan.streets[0].ay - s.y, plan.streets[0].ax - s.x);
           for (let g = 0; g < 2; g++) {
             const a = entry + Math.PI + rng.range(-1.2, 1.2), d = s.r * rng.range(1.0, 1.15);
@@ -2986,7 +2986,7 @@ export class World {
     for (const c of this.keepCliffs(cand)) addProp({ kind: 'cliff', variant: c.variant, x: c.x, y: c.y, r: 9, amount: 0, level: c.li });
     this.cliffs = new CliffMap(this.terrain, levels, this.props, WORLD_W);
     this.cliffs.mounds = this.sites.filter((s) => s.enclosure).map((s) => ({ x: s.x, y: s.y, top: MOUND_TOP, foot: MOUND_FOOT, h: MOUND_H }));
-    // 森の中の水辺の開け（設計書 §48・§15）：曲がりの内側の州は増水のたびに洗われて木が根づかず、
+    // 森の中の水辺の開け：曲がりの内側の州は増水のたびに洗われて木が根づかず、
     //   ほかにも獣が水を飲みに降りる所が、大きなむらで所々に開く。開けていない所は森が水際まで来る。
     const waterOpen = (x: number, y: number): boolean => {
       const e = this.waterEdge(x, y);
@@ -3033,7 +3033,7 @@ export class World {
       else variant = rng.chance(0.06) ? rng.int(5, 6) : fbm(x / 300, y / 300, this.seed + 41, 2) > 0.6 ? rng.int(3, 4) : rng.int(0, 2);
       tree(x, y, variant);
     }
-    // 岩：高地の岩場と崖の足元、町の跡の外れ（崩れた石垣・切り出した石）に寄せ、群れで置く（§15 の置き場所の決まり 3・4）。
+    // 岩：高地の岩場と崖の足元、町の跡の外れ（崩れた石垣・切り出した石）に寄せ、群れで置く。
     //   沼の泥には沈んでほとんどなく、大きなうねりで岩の多い所と何もない所を分ける。
     const cliffs = new Clearing(96);
     for (const p of this.props) if (p.kind === 'cliff') cliffs.add(p.x, p.y, 0);
@@ -3067,7 +3067,7 @@ export class World {
         addProp(rock ? { kind: 'rock', variant: rng.int(0, 2), x, y, r: 6, amount: 4 } : { kind: 'tree', variant: b === B_HIGH ? rng.int(3, 4) : rng.int(0, 4), x, y, r: 4, amount: 3 });
       }
     }
-    // 茂み（通れる飾り）：沼は葦、荒野は枯れ藪。水辺と沼に濃く、畑の跡は生け垣の名残でやや濃い。群れで置く（§15 の置き場所の決まり 3・4）。
+    // 茂み（通れる飾り）：沼は葦、荒野は枯れ藪。水辺と沼に濃く、畑の跡は生け垣の名残でやや濃い。群れで置く。
     const BUSH_BASE: Record<number, number> = { [B_SWAMP]: 0.55, [B_FOREST]: 0.3, [B_FARM]: 0.22, [B_HIGH]: 0.12, [B_ASH]: 0.16, [B_BATTLE]: 0.16 };
     const wet: Layer = { w: 0.6, at: (x, y) => near(this.waterEdge(x, y), 6, 90) };
     const bushSwell: Swell = { scale: 180, seed: this.seed + 5400, lo: 0.3, hi: 0.6 };
@@ -3090,7 +3090,7 @@ export class World {
       if (this.biomeAt(x, y) !== B_BATTLE || !okBase(x, y, 20) || nearSite(x, y, 10) || nearLanding(x, y) || onRoad(x, y, 12)) continue;
       addProp({ kind: 'wreck', variant: rng.int(0, 4), x, y, r: 0, amount: 0 });
     }
-    // 薬草（沼地。設計書 §17）：沼の中でも水際に寄せ、二つ三つの株で生える（§15 の置き場所の決まり 3・4）。
+    // 薬草（沼地）：沼の中でも水際に寄せ、二つ三つの株で生える。
     let herbs = 0;
     const herbOk = (x: number, y: number) => this.biomeAt(x, y) === B_SWAMP && okBase(x, y, 30) && !nearSite(x, y, 0) && !nearLanding(x, y) && !crowded(x, y, 10);
     for (let i = 0; i < 20000 * AREA_K && herbs < 90 * AREA_K; i++) {
@@ -3107,7 +3107,7 @@ export class World {
   }
 
   /**
-   * 処刑場の丘の中身（設計書 §60）：輪に沿って杭の柵と堀を巡らせ、正面に門、裏手に崩れた切れ目を置く。
+   * 処刑場の丘の中身：輪に沿って杭の柵と堀を巡らせ、正面に門、裏手に崩れた切れ目を置く。
    * 晒した首は門の側ほど多い（門へ向かう者に見せるために晒した）。門を出た道の両脇には、首を晒した杭が外へ向かって疎らになりながら並ぶ。
    * 丘の頂の絞首台（目印）の前に首切り台、頂の縁に吊り籠、門の外の道の脇に晒し台。
    * 乱数は呼ぶ側が別に用意する（ほかの生成に影響しないよう）。
@@ -3138,7 +3138,7 @@ export class World {
     put(EX_GIBBET, onRing(s, e.gate + 2.1, 96), e.gate + 2.1, 8);
     put(EX_GIBBET, onRing(s, e.gate - 2.3, 92), e.gate - 2.3, 8);
     put(EX_PILLORY, onRing(s, e.gate + 0.42, e.r + DITCH_OUT + 26), e.gate + Math.PI / 2, 8, true);
-    // 晒しの道：門を出た道をたどり、両脇に首の杭を立てる。門から離れるほど疎らにする（§15）。
+    // 晒しの道：門を出た道をたどり、両脇に首の杭を立てる。門から離れるほど疎らにする。
     const o = gateOut(s);
     const road = this.roads.find((r) => r.some((p) => dist(p.x, p.y, o.x, o.y) < 4));
     const pts: { x: number; y: number }[] = [];
@@ -3162,7 +3162,7 @@ export class World {
       along += L;
     }
     // 刑場の杭：首切り役人が最後に刎ねた者たちの首を、刑場の内へ向けて晒した（首は弔える骨として miasma.ts が載せる。
-    // 役人の目になり、下ろすと死角ができる。設計書 §51）。吊り籠の間を避け、首切り台のまわりを囲む。
+    // 役人の目になり、下ろすと死角ができる）。吊り籠の間を避け、首切り台のまわりを囲む。
     // 乱数は柵と晒しの道の後で引く（ほかの物の並びを変えない）。
     const poles = POLE_ANGLES.slice(0, 3 + (rng.chance(0.5) ? 1 : 0));
     for (const pa of poles) {
@@ -3172,7 +3172,7 @@ export class World {
   }
 
   /**
-   * 墓所の中身：真ん中に穢れの元の納骨堂・霊廟（設計書 §51）、まわりに墓。形は土地で変える（沼なら半分沈んだ墓、高地なら岩の納骨堂など）。
+   * 墓所の中身：真ん中に穢れの元の納骨堂・霊廟、まわりに墓。形は土地で変える（沼なら半分沈んだ墓、高地なら岩の納骨堂など）。
    * 墓は納骨堂・霊廟の形の外に置く。
    */
   private graveContents(rng: Rng, s: Site, b: Biome, addProp: (p: Prop) => void, tree: (x: number, y: number, v: number) => void): void {
@@ -3395,7 +3395,7 @@ export class World {
     return this.ground[gx + gy * GRID_W];
   }
 
-  /** 歩く速さの倍率（沼地は遅い。設計書 §17）。 */
+  /** 歩く速さの倍率（沼地は遅い）。 */
   walkMul(x: number, y: number): number {
     return (this.groundAt(x, y) === G_SWAMP ? 0.75 : 1) * this.snowMul;
   }
@@ -3524,7 +3524,7 @@ export class World {
 
   /**
    * 建物の場面の物（空の蔵・鐘の台・閉ざした家。場面の物で人の背丈ほどあるもの）が塞ぐマス：モデルの膝より高い壁・柱・脚の立つ所
-   * （ほかの物と同じフットプリントのテーブル。設計書 §31「見た目とマス」）。地に伏した物（倒れた戸など）は塞がない。人や死者が壁をすり抜けると、建物に見えなくなる。
+   * （ほかの物と同じフットプリントのテーブル）。地に伏した物（倒れた戸など）は塞がない。人や死者が壁をすり抜けると、建物に見えなくなる。
    */
   private eachShedCell(it: SceneItem, fn: (k: number) => void): void {
     const solid = SOLID_SCENE[it.thing], f = solid && footprint(solid.foot);
@@ -3603,7 +3603,7 @@ export class World {
           mark(this.cellOf(x, y));
         }
     }
-    // 木のほかは、モデルの膝より高い所も塞ぐ（向きも描画と同じ。設計書 §31「見た目とマス」）。
+    // 木のほかは、モデルの膝より高い所も塞ぐ（向きも描画と同じ）。
     if (isCliff) {
       if (!patch) { this.eachCliffCell(p, mark); return; }
       // 開けなかったマスは形を測る前に外す。隣の崖を片付けると形が変わるので、
@@ -4023,7 +4023,7 @@ const PAIR_GAP = 5;
 /** 積む亡骸の厚み（積んだ時に一段上がる高さ）と、積む段の数。 */
 const PILE: Partial<Record<SceneThing, { layer: number; layers: number }>> = { shrouded: { layer: 5, layers: 3 } };
 /**
- * 運んで積んだ亡骸（疫病の穢れの元。設計書 §51）：先に置いた亡骸に重なる亡骸は、その上に積む。
+ * 運んで積んだ亡骸（疫病の穢れの元）：先に置いた亡骸に重なる亡骸は、その上に積む。
  * 平らに並べると、亡骸を寝かせて並べた弔いの場に見え、恐れて投げ積んだ山に見えない。
  */
 function stackBodies(items: SceneItem[]): Set<SceneItem> {

@@ -1,13 +1,13 @@
-// 世界と時間の定数。設計書 §3・§4 に対応。
+// 世界と時間の定数。
 
-/** 世界の広さ（設計書 §3）。 */
+/** 世界の広さ。 */
 export const WORLD_W = 12288;
 export const WORLD_H = 6144;
 /** 経路探索のグリッドの大きさ。 */
 export const CELL = 8;
 export const GRID_W = WORLD_W / CELL;
 export const GRID_H = WORLD_H / CELL;
-/** 世界の面積の、基準の広さ（6144×3072。数の目安はこの広さで合わせてきた）に対する倍率。集落・場所・物の数を、広さに合わせて増やす（設計書 §3）。 */
+/** 世界の面積の、基準の広さ（6144×3072。数の目安はこの広さで合わせてきた）に対する倍率。集落・場所・物の数を、広さに合わせて増やす。 */
 export const AREA_K = (WORLD_W * WORLD_H) / (6144 * 3072);
 
 /** 柵の輪。 */
@@ -24,11 +24,11 @@ export const CLIFF_HALF_W = 9;
 
 /** 集落の土地の広さ（柵の輪が最も広がった時の半径）。世界の置き方はこれで決める。 */
 export const RING_R = 330;
-/** 柵の輪の段ごとの半径。小さく始まり、手狭になると外へ広げる（設計書 §6）。 */
+/** 柵の輪の段ごとの半径。小さく始まり、手狭になると外へ広げる。 */
 export const RING_RADII = [200, 265, 330];
 /** 柵を建てる大工が、柵から輪の内へ入って立つ遠さ。 */
 export const FENCE_WORK = 16;
-/** 囲い足した区画が、集落の土地（RING_R）の縁を越えてよい幅（設計書 §55）。 */
+/** 囲い足した区画が、集落の土地（RING_R）の縁を越えてよい幅。 */
 export const ANNEX_OVER = 30;
 /** 最も広い輪の区画の数。 */
 export const RING_SEGMENTS = 32;
@@ -39,11 +39,11 @@ export const FIELD_R = RING_R + 80;
 export const DAY_LEN = [360, 420, 360, 240];
 export const NIGHT_LEN = [240, 180, 240, 360];
 export const SEASON_NAMES = ['春', '夏', '秋', '冬'];
-/** 一つの季節は 5 日。一年は春夏秋冬の四季で 20 日（設計書 §33 の 3・12）。 */
+/** 一つの季節は 5 日。一年は春夏秋冬の四季で 20 日。 */
 export const DAYS_PER_SEASON = 5;
-/** 世界の性格「長い冬」の冬の日数（§33 の 35）。 */
+/** 世界の性格「長い冬」の冬の日数。 */
 export const LONG_WINTER_DAYS = 8;
-/** 老いが来る年齢の幅（その人ごとに乱数で決める）。老いが来た季節が最期の季節になる（§33 の 15・18）。 */
+/** 老いが来る年齢の幅（その人ごとに乱数で決める）。老いが来た季節が最期の季節になる。 */
 export const OLD_AGE_MIN = 38;
 export const OLD_AGE_MAX = 42;
 
@@ -52,7 +52,7 @@ export const EXPLORE_CELL = 32;
 export const EXPLORE_W = WORLD_W / EXPLORE_CELL;
 export const EXPLORE_H = WORLD_H / EXPLORE_CELL;
 
-/** LOD（設計書 §14）：この距離より近い集落を住民一人ずつ動かし、遠ざかったら数字に畳む。 */
+/** LOD：この距離より近い集落を住民一人ずつ動かし、遠ざかったら数字に畳む。 */
 export const DETAIL_NEAR = 900;
 export const DETAIL_FAR = 1100;
 /** 集落の数の上限。 */
@@ -66,11 +66,11 @@ export const SAVE_KEY = 'lychgate-save';
 export const AUTOSAVE_KEY = 'lychgate-autosave';
 export const RECORDS_KEY = 'lychgate-records';
 
-/** 住民の inside に入れる特別な値：獣の姿で外にいる人狼（人の体はどこにもいない。設計書 §28）。建物 ID は正の数なので重ならない。 */
+/** 住民の inside に入れる特別な値：獣の姿で外にいる人狼（人の体はどこにもいない）。建物 ID は正の数なので重ならない。 */
 export const PROWLING = -9;
 
 /**
- * 聖堂のモデル（56×40 ボクセル）に掛ける灯の位置（モデルの x・y。§32）。塔の扉の両脇、それから身廊の控え壁。
+ * 聖堂のモデル（56×40 ボクセル）に掛ける灯の位置（モデルの x・y）。塔の扉の両脇、それから身廊の控え壁。
  * モデル（art/models.ts の聖堂）と夜の灯り（game/light.ts）が同じ並びを使う。
  */
 export const CHAPEL_LAMPS: readonly (readonly [number, number])[] = [[42, 28], [50, 28], [31, 32], [17, 32]];
@@ -111,7 +111,7 @@ export const CATHEDRAL_ROSE = { x: 37, y: 104, z: 43 } as const;
 export const HOLY_R = 500;
 /** 聖都の市壁のいちばん外。 */
 export const HOLY_WALL = Math.ceil(HOLY_R * 1.085);
-/** 聖都のまわりの人の土地（畑と村）の、市壁からの幅。穢れた場所・古戦場を置かず、死者も出ない（聖都の清めがいちばん広く効く。§53）。 */
+/** 聖都のまわりの人の土地（畑と村）の、市壁からの幅。穢れた場所・古戦場を置かず、死者も出ない（聖都の清めがいちばん広く効く）。 */
 export const HOLY_LAND = 700;
 export const HOLY_DECK = { outer: 30, inner: 25 } as const;
 /** 台へ上る大階段の型ごとの大きさ（モデルのマス。袖壁を含む）。v=0 は地面から外の台へ、v=1 は外の台から大聖堂の台へ。 */
@@ -147,22 +147,22 @@ export const LAMP_CHAPEL = {
   graves: [[27, 24], [31, 25], [35, 23]] as const,
   front: 26,
 };
-/** 呪われた傷の鼓動の間（秒。設計書 §28）。音の鼓動と、描画の脈打ちを合わせる。 */
+/** 呪われた傷の鼓動の間（秒）。音の鼓動と、描画の脈打ちを合わせる。 */
 export const HEART_BEAT = 0.55;
-/** 聖堂の鐘の傾き（ラジアン）。聖堂のモデルの Math.floor(v / 20) 番目。0 が真っすぐ、1・2 が片側、3・4 が反対側（設計書 §41）。 */
+/** 聖堂の鐘の傾き（ラジアン）。聖堂のモデルの Math.floor(v / 20) 番目。0 が真っすぐ、1・2 が片側、3・4 が反対側。 */
 export const CHAPEL_BELL_TILT = [0, 0.16, 0.32, -0.16, -0.32] as const;
 
-/** 夜番（と警鐘で起きた大人）が持ち場を離れて聖堂へ退く体力（見張りは 30 まで踏みとどまる。§36）。 */
+/** 夜番（と警鐘で起きた大人）が持ち場を離れて聖堂へ退く体力（見張りは 30 まで踏みとどまる）。 */
 export const WATCH_RETREAT = 60;
 /**
- * 見張りを置き、柵の輪を立て始める大人の数（主人公も入れる。設計書 §55）。これより少ない村は、夜に見張りと夜番を立てると
+ * 見張りを置き、柵の輪を立て始める大人の数（主人公も入れる）。これより少ない村は、夜に見張りと夜番を立てると
  * 働き手が残らず、柵を建てても守れないので、村を囲わずに夜は聖堂に籠もる。
  */
 export const GUARD_FROM = 5;
-/** 祈りの場の村が木の礼拝堂を建てる大人の数（柵で囲う GUARD_FROM より少ない。§55）。 */
+/** 祈りの場の村が木の礼拝堂を建てる大人の数（柵で囲う GUARD_FROM より少ない）。 */
 export const CHAPEL_FROM = 4;
 /**
- * 主人公がそばで戦っていると、夜の守り手が踏みとどまる（§44）。r はその近さ、hold は主人公が最後に斬ってから効き続ける秒、
+ * 主人公がそばで戦っていると、夜の守り手が踏みとどまる。r はその近さ、hold は主人公が最後に斬ってから効き続ける秒、
  * retreat は夜番・起きた大人の退く体力、watch は見張りの退く体力（ふだんは WATCH_RETREAT と 30）。
  */
 export const STAND = { r: 110, hold: 8, retreat: 35, watch: 15 } as const;
@@ -173,5 +173,5 @@ export const PLANTED_Z = 11;
 /** 人狼が獣の姿のまま討たれた死に方（werewolf.ts。守って倒れた騎士の剣を立てない。residents.ts の die）。 */
 export const BEAST_SLAIN = '獣の姿のまま討たれた';
 
-/** 倒れ伏した住民・主人公が、起こされずに血を流し尽くすまでの秒（§45。downed.ts と、もがく姿の motion.ts が使う）。 */
+/** 倒れ伏した住民・主人公が、起こされずに血を流し尽くすまでの秒（downed.ts と、もがく姿の motion.ts が使う）。 */
 export const DOWN_BLEED = 70, DOWN_HERO_BLEED = 60;

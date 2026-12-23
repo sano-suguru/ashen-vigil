@@ -1,4 +1,4 @@
-// 川を流れてくる物（設計書 §48「季節」）：秋は岸の広葉樹から落ちた葉が下流へ流れ、増水の間は枝が流れる。
+// 川を流れてくる物：秋は岸の広葉樹から落ちた葉が下流へ流れ、増水の間は枝が流れる。
 // 流れ方は場所から決まり（曲がりの外へ寄る・岸と淀みに捕まってやがて離れる）、新しい物は画面の外から流れ込む。
 import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } from 'vitest';
 import { Drift, EDGE, type Where } from '../../src/render/drift';

@@ -1,4 +1,4 @@
-// 聖堂の育ち方（設計書 §55「聖堂の育ち方」）：祈りの場 → 木の礼拝堂 → 石の聖堂。格ごとにできることが違う。
+// 聖堂の育ち方：祈りの場 → 木の礼拝堂 → 石の聖堂。格ごとにできることが違う。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Building, Settlement } from '../../src/game/types';

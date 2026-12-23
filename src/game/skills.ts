@@ -1,4 +1,4 @@
-// 技（設計書 §26 E）。行動そのもので育ち、上がるほど伸びにくい。住民も主人公も同じ仕組み。
+// 技。行動そのもので育ち、上がるほど伸びにくい。住民も主人公も同じ仕組み。
 //   伸び方：一回の練習で dv = A ×（1 − v/100）^3 × 倍率。目安は 20 まで数日・50 で 1 年ほど・80 で 10 年ほど（毎日その仕事をした時）。
 //   倍率：子ども 1.5・老い 0.7、生まれと職業で伸びやすい技 1.5・伸びにくい技 0.6。使わない技は落ちない。
 import type { Game } from './game';
@@ -42,7 +42,7 @@ const JOB_APT: Partial<Record<Job, { up: SkillId[]; down: SkillId[] }>> = {
   knight: { up: ['fight'], down: [] },
 };
 
-/** 生まれで伸びやすい技・伸びにくい技（§26 A）。 */
+/** 生まれで伸びやすい技・伸びにくい技。 */
 const BIRTH_APT: Partial<Record<BirthKind, { up: SkillId[]; down: SkillId[] }>> = {
   farmer: { up: ['farm'], down: [] },
   hunter: { up: ['hunt'], down: [] },
@@ -85,7 +85,7 @@ export function aptitude(r: Resident, id: SkillId): number {
   const b = r.birth ? BIRTH_APT[r.birth] : undefined;
   if (b?.up.includes(id)) m *= 1.5;
   else if (b?.down.includes(id)) m *= 0.6;
-  // いちばん古い記憶の答え（§26 K）。
+  // いちばん古い記憶の答え。
   if (r.aptPlus === id) m *= 1.5;
   return m;
 }

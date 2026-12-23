@@ -1,4 +1,4 @@
-// 名前の材料（設計書 §17）。どれもシャッフルバッグとして使い、同じ物が続かないようにする（§15 の 4）。
+// 名前の材料。どれもシャッフルバッグとして使い、同じ物が続かないようにする。
 import type { Rng } from '../core/rng';
 import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from './terrain';
 
@@ -9,7 +9,7 @@ export const TOWN_NAMES = [
   'アイヒ', 'ゾルム', 'クライン', 'ラウエン', 'ヴェルダ', 'オーベル', 'ミュール', 'ハーゲン', 'シュタイン', 'ローテン', 'ゲルダ', 'イルム',
 ];
 
-/** 名のある騎士の名前（一つの世界の中では重ねない。§18）。二つ名は history.ts で町と最期から選ぶ。 */
+/** 名のある騎士の名前（一つの世界の中では重ねない）。二つ名は history.ts で町と最期から選ぶ。 */
 export const KNIGHT_NAMES = [
   'ガラン', 'ウルリク', 'エドラ', 'セルヴァン', 'オーデン', 'リーゼロッテ', 'ベルトラム', 'イゾルデ', 'ヴォルフラム', 'アーデルハイト', 'ローラント', 'ジークリンデ',
   'ハルトムート', 'ギーゼラ', 'ディートマル', 'ブリュンヒルト', 'コンラート', 'マティルデ', 'ラインハルト', 'ヘートヴィヒ', 'エッケハルト', 'クニグンデ', 'ゴットフリート', 'ウタ',
@@ -27,12 +27,12 @@ export const PLACE_PREFIX: Record<Biome, string[]> = {
 
 export type SettlementKind = 'farm' | 'hunter' | 'stilt' | 'ironcamp' | 'stonefort' | 'abbey' | 'woodcut';
 
-/** 集落の性格の名前。手帳の集落のページにだけ出す（段階の名前が性格を言うので、名前の表示には並べない。§32）。 */
+/** 集落の性格の名前。手帳の集落のページにだけ出す（段階の名前が性格を言うので、名前の表示には並べない）。 */
 export const KIND_NAMES: Record<SettlementKind, string> = {
   farm: '畑の村', hunter: '狩人の里', stilt: '高床の村', ironcamp: '鉄掘りの里', stonefort: '石切りの里', abbey: '修道院の村', woodcut: '木こりの村',
 };
 
-/** 集落の名前の尾。段階の名前（小屋・砦・僧院など）と紛れる言葉は使わない（§32）。 */
+/** 集落の名前の尾。段階の名前（小屋・砦・僧院など）と紛れる言葉は使わない。 */
 export const KIND_SUFFIX: Record<SettlementKind, string[]> = {
   farm: ['村', 'の里', '畑'],
   hunter: ['の里', '谷', 'の狩場'],
@@ -44,7 +44,7 @@ export const KIND_SUFFIX: Record<SettlementKind, string[]> = {
 };
 
 /**
- * 段階の名前（一の段・二の段・三の段）。性格ごとに手で書く（§32）。
+ * 段階の名前（一の段・二の段・三の段）。性格ごとに手で書く。
  * 名前の表示には出さず、文の中の言葉として使う（「開墾地から始まり、いまは石垣の郷」）。
  */
 export const STAGE_NAMES: Record<SettlementKind, readonly [string, string, string]> = {
@@ -58,7 +58,7 @@ export const STAGE_NAMES: Record<SettlementKind, readonly [string, string, strin
 };
 
 /**
- * 四の段（頂）の候補。どれになるかは歴史で決める（§32 の 3）。
+ * 四の段（頂）の候補。どれになるかは歴史で決める。
  * 頂の選び方を作るまでは、一つ目の候補を四の段の名前として使う。
  */
 export const PEAK_NAMES: Record<SettlementKind, readonly string[]> = {

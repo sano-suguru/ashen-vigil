@@ -1,4 +1,4 @@
-// 建てている建物の脇に積む資材の山（art/buildpile.ts）を置く所（設計書 §33 普請の見た目）。
+// 建てている建物の脇に積む資材の山（art/buildpile.ts）を置く所。
 import { SCAFFOLD_REACH as SCAFFOLD_REACH_ } from '../art/scaffold';
 import { PILE_DEPTH as PILE_DEPTH_, PILE_LENGTH as PILE_LENGTH_ } from '../art/buildpile';
 import { bodyRect as bodyRect_, isWall as isWall_ } from '../game/buildings';

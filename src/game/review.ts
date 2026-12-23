@@ -1,7 +1,7 @@
-// 一生の振り返りと、別の誰かとして続けること（設計書 §26 C）。
+// 一生の振り返りと、別の誰かとして続けること。
 //   - 点数はつけない。歩んだ道・家族・問いと答え・技・珍しい経歴・同じ季節の子を並べる。
 //   - 珍しい経歴は、その世界で何人目かを数えて「この世界で初めて」を拾う。
-//   - 続ける人：子・孫、縁者、縁のある一人（生まれの問いで決まる。§26 K）、同じ集落の誰か、生まれを選ぶ誰か。武具は弔いの後に拾う。
+//   - 続ける人：子・孫、縁者、縁のある一人（生まれの問いで決まる）、同じ集落の誰か、生まれを選ぶ誰か。武具は弔いの後に拾う。
 import type { Game } from './game';
 import type { Resident, BirthKind } from './types';
 import { personLabel } from './lines';
@@ -26,7 +26,7 @@ export interface Title {
 export interface Review {
   name: string;
   head: string;
-  /** 生まれた年（「大崩れから二年――灰原村が落ちた年に生まれた。」）。§27。 */
+  /** 生まれた年（「大崩れから二年――灰原村が落ちた年に生まれた。」）。 */
   born: string;
   death: string;
   path: { age: number | null; day: number; text: string }[];
@@ -91,7 +91,7 @@ function titlesOf(g: Game, r: Resident): { id: string; text: string }[] {
   return out;
 }
 
-/** 暮らした集落が、その人の一生の間に育っていれば一文にする（「柵もない開墾地だった麦の里が、石垣の郷になるまで生きた」。§32）。 */
+/** 暮らした集落が、その人の一生の間に育っていれば一文にする（「柵もない開墾地だった麦の里が、石垣の郷になるまで生きた」）。 */
 function grewWith(g: Game, r: Resident): string {
   const s = g.settlement(r.sid) ?? g.settlement(r.restSid);
   if (!s || !s.stages.length) return '';
@@ -149,12 +149,12 @@ export interface Successor {
   rid: number;
   label: string;
   note: string;
-  /** 生まれを選ぶ誰か：選んだ候補（§26 A。選ばずに来たら、ランダムに一人）。 */
+  /** 生まれを選ぶ誰か：選んだ候補（選ばずに来たら、ランダムに一人）。 */
   cand?: import('./candidates').Candidate;
 }
 
 function usable(g: Game, o: Resident | undefined): o is Resident {
-  // 聖都の住民は続けられない（主人公はまだ聖都に住まない。設計書 §13・§56）。
+  // 聖都の住民は続けられない（主人公はまだ聖都に住まない）。
   const s = o && o.sid >= 0 ? g.settlement(o.sid) : undefined;
   return !!o && o.alive && o.age >= 15 && !!s && !s.fallen && !s.holy && !o.trip;
 }
@@ -183,14 +183,14 @@ export function successors(g: Game, r: Resident): Successor[] {
   const pool = s ? g.rOf(s).filter((o) => usable(g, o) && !seen.has(o.id) && o.age >= 15) : [];
   if (pool.length) add('neighbor', pool[(r.id * 7) % pool.length], `${s!.name}`);
   if (g.settlements.some((o) => !o.fallen && !o.holy)) out.push({ kind: 'lottery', rid: -1, label: '生まれを選ぶ誰か', note: 'この世界のどこかの集落の、まだ知らない誰か（候補から選ぶ）' });
-  // 続けられる人が誰もいない：遠くから流れ着いた誰かとして続ける（§30）。
+  // 続けられる人が誰もいない：遠くから流れ着いた誰かとして続ける。
   if (!out.length) out.push({ kind: 'drifter', rid: -1, label: '遠くから流れ着いた誰か', note: '滅びた土地に、ひとりで来た大人の流れ者' });
   return out;
 }
 
-/** 身に着けた武具は故人のそばに残る（§61）。 */
+/** 身に着けた武具は故人のそばに残る。 */
 export function continueAs(g: Game, dead: Resident, o: Resident): string {
-  // これまで（§33 の 31）を記録に残す。生まれを選ぶ誰か（lottery）と同じく、手帳と次の振り返りに出る。
+  // これまでを記録に残す。生まれを選ぶ誰か（lottery）と同じく、手帳と次の振り返りに出る。
   mergeMemories(g, o);
   g.note(o, `${dead.name}の死の後、その歩みを継いだ。`);
   Hero.possess(g, o);
@@ -203,7 +203,7 @@ export function continueAs(g: Game, dead: Resident, o: Resident): string {
 }
 
 /**
- * 世界で暮らしてきた人の記録に、これまで（§33 の 31）を年の順に差し込む。後ろに足すと、本当に記した行（同じ季節の生まれ・務め・誓い）より
+ * 世界で暮らしてきた人の記録に、これまでを年の順に差し込む。後ろに足すと、本当に記した行（同じ季節の生まれ・務め・誓い）より
  * 幼い年の行が後に並ぶ。本当に記した行と重なる行と、本当の務めがあるのに「いまの務めに十五でついた」とする行は入れない。
  */
 function mergeMemories(g: Game, o: Resident): void {
@@ -233,7 +233,7 @@ function mergeMemories(g: Game, o: Resident): void {
 export const DRIFTER_FOOD = 4;
 
 /**
- * 遠くから流れ着いた誰かとして続ける（§30）。生まれの乱数は引かない。他人なので形見は受け継がない。
+ * 遠くから流れ着いた誰かとして続ける。生まれの乱数は引かない。他人なので形見は受け継がない。
  * 夜や夕方なら、次の朝まで時を進めてから着く（最初の夜にすぐ倒れないよう、一日分の明るさを渡す）。
  */
 export function continueAsDrifter(g: Game, dead: Resident): Resident {
@@ -244,7 +244,7 @@ export function continueAsDrifter(g: Game, dead: Resident): Resident {
   Hero.possess(g, o);
   g.body.carrying = { food: DRIFTER_FOOD };
   g.body.gifts = undefined;
-  // これまでを持たないので、いちばん古い記憶は問わない（何のために生きるかだけ、着いた日に問う。§26 K）。
+  // これまでを持たないので、いちばん古い記憶は問わない（何のために生きるかだけ、着いた日に問う）。
   o.answers = [{ age: MEMORY_AGE, q: '', a: '' }];
   g.lifeOver = null;
   g.life.interlude = undefined;

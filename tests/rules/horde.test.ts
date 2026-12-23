@@ -1,4 +1,4 @@
-// 季節の終わりの大群（設計書 §33 の B）：季節の最後の夜に必ず大群が来て、一年の最後の夜がいちばん大きい。
+// 季節の終わりの大群：季節の最後の夜に必ず大群が来て、一年の最後の夜がいちばん大きい。
 // 夜ごとの揺らぎは小さく（静かな夜・ふつう・騒がしい夜）、大群は住民の言葉と当日の午後の世界の様子で伝える。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
@@ -47,7 +47,7 @@ function rolls(g: Game, s: Settlement, n = 400): { sizes: Record<string, number>
   return { sizes, budget: budget / n };
 }
 
-describe('季節の終わりの大群（§33 の 13・14）', () => {
+describe('季節の終わりの大群', () => {
   test('季節の最後の夜は必ず大群で、ほかの夜には大群は来ない', () => {
     const g = newGame();
     const s = sourcesNear(g, fencedOf(g));
@@ -68,7 +68,7 @@ describe('季節の終わりの大群（§33 の 13・14）', () => {
     expect(Object.keys(r.sizes).sort()).toEqual(['normal', 'quiet', 'restless']);
   });
 
-  test('騒がしい夜は 15% まで、静かな夜は 2 割ほど（前の「大きな群れ」の半分ほど。§33 の 14）', () => {
+  test('騒がしい夜は 15% まで、静かな夜は 2 割ほど（前の「大きな群れ」の半分ほど）', () => {
     const g = newGame();
     const s = sourcesNear(g, fencedOf(g));
     g.clock.day = midDay(g, 31);
@@ -131,7 +131,7 @@ describe('季節の終わりの大群（§33 の 13・14）', () => {
   });
 });
 
-describe('大群を世界の中から伝える（§33 の 29）', () => {
+describe('大群を世界の中から伝える', () => {
   test('前の日と当日は、住民が大群のことを話す', () => {
     const g = newGame();
     const last = lastOf(g, 1);
@@ -232,7 +232,7 @@ describe('大群を世界の中から伝える（§33 の 29）', () => {
     throw new Error('見張りの台詞の兆しが出なかった');
   }
 
-  test('夕方の見張りの兆しは、見張りの吹き出しで言う。そばで聞ける時はできごとに出さない（§41）', () => {
+  test('夕方の見張りの兆しは、見張りの吹き出しで言う。そばで聞ける時はできごとに出さない', () => {
     const { g, w, before } = omenEvening(true);
     expect(w.sayText).toMatch(/夜/);
     expect(g.log.slice(before).some((e) => e.text.includes('見張り'))).toBe(false);

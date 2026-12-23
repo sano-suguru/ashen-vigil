@@ -70,7 +70,7 @@ export default {
   },
 };
 
-// ---- 開発者に送る記録（docs/DESIGN.md §43。送る側は src/report） ----
+// ---- 開発者に送る記録（送る側は src/report） ----
 // 一回の送信は { v: 1, sid, build, <種類>: … }。種類ごとに読む関数を足す（いまは perf：負荷の記録。src/perf）。
 // Analytics Engine の 1 データポイントの形式（データセット lychgate_report）。blob1 が種類で、列の意味は種類で変わる。index1 はセッションの ID、blob2 はビルド。
 //   perf.frame（重かったフレーム）

@@ -1,4 +1,4 @@
-// カメラの寄せ具合（設計書 §10）：騎士の背丈が画面の高さに占める割合で決める。
+// カメラの寄せ具合：騎士の背丈が画面の高さに占める割合で決める。
 import { describe, expect, test } from 'vitest';
 import { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX, inView } from '../../src/render/camera';
 import { SUN_DIR } from '../../src/render/sun';

@@ -1,4 +1,4 @@
-// 行き先の印（設計書 §31）：運んでいる資源・担いでいる亡骸・連れている人の届け先・画面端の矢印・F の表示・初めて拾った時の助言。
+// 行き先の印：運んでいる資源・担いでいる亡骸・連れている人の届け先・画面端の矢印・F の表示・初めて拾った時の助言。
 import { describe, expect, test } from 'vitest';
 import * as Marks from '../../src/game/marks';
 import * as Funeral from '../../src/game/funeral';

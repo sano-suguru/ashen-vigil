@@ -1,4 +1,4 @@
-// 落ちた町から始める（設計書 §55「落ちた町から始める時」）：跡の置き場・昨夜倒れた人の亡骸・片付け・保存。
+// 落ちた町から始める：跡の置き場・昨夜倒れた人の亡骸・片付け・保存。
 import { describe, expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
 import { remnantsOf, FALL_NIGHT_CAUSE, layWall, clearable, stoneShort, onDawn as fallenDawn } from '../../src/game/fallen';
@@ -183,7 +183,7 @@ function buildRing(g: Game, s: Settlement): void {
 }
 const stubs = (g: Game, s: Settlement) => g.bOf(s).filter((b) => b.type === 'wallstub');
 
-describe('古い壁に寄り添う村（設計書 §55）', () => {
+describe('古い壁に寄り添う村', () => {
   test('壁の残りの区画には柵を立てず、輪が閉じたかに壁を数える。屍者は壁を越えられない', () => {
     const g = newGame(), s = g.home;
     const ws = stubs(g, s);

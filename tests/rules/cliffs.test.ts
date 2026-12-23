@@ -1,4 +1,4 @@
-// 崖の置き方と形（設計書 §17）：崖は高地の大きな縁にだけ続き、形は地形の等高線に沿う。
+// 崖の置き方と形：崖は高地の大きな縁にだけ続き、形は地形の等高線に沿う。
 import { describe, expect, test, vi } from 'vitest';
 import { CLIFF_MIN_CHAIN, CLIFF_MIN_HILL, CLIFF_PROP_GAP, N_FREE } from '../../src/world/world';
 import { CELL, GRID_W, GRID_H } from '../../src/game/constants';
@@ -11,7 +11,7 @@ import { Misses } from '../helpers/misses';
 const CELL_ = CELL, CLIFF_WALL_ = CLIFF_WALL, inWall = CliffMap.inWall, N_FREE_ = N_FREE, GRID_W_ = GRID_W, GRID_H_ = GRID_H, CLIFF_RISE_ = CLIFF_RISE;
 import { newGame, SEED } from '../helpers/game';
 
-describe('崖（§17）', () => {
+describe('崖', () => {
   const g = newGame();
   const w = g.world, t = w.terrain, levels = t.cliffLevels;
   const cliffs = w.props.filter((p) => p.kind === 'cliff');
@@ -182,7 +182,7 @@ test('壁の向きと等高線からの距離で、壁の上と下の折れ目�
   expect(worst).toBeLessThan(0.25);
 });
 
-test('崖の高さと形は崖ごとに違い、違いには原因がある（奥の盛り上がり・岩の硬さ。§17）', () => {
+test('崖の高さと形は崖ごとに違い、違いには原因がある（奥の盛り上がり・岩の硬さ）', () => {
   const g = newGame();
   const m = g.world.cliffs, t = m.terrain;
   const rows: { rise: number; jut: number; fall: number; behind: number }[] = [];
@@ -206,7 +206,7 @@ test('崖の高さと形は崖ごとに違い、違いには原因がある（�
   expect(fallen).toBeLessThan(0.4);
 });
 
-test('裾は柔らかい崖の足元にだけあり、硬い崖の足元は平らなまま（全部の崖に付けない。§17）', () => {
+test('裾は柔らかい崖の足元にだけあり、硬い崖の足元は平らなまま（全部の崖に付けない）', () => {
   const g = newGame();
   const m = g.world.cliffs;
   let withApron = 0, bare = 0, n = 0;

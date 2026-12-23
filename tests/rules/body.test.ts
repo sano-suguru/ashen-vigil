@@ -1,4 +1,4 @@
-// 主人公の体：倒れる・落とす・歩み・運べる上限・作業（設計書 §5・§14・§17・§19・§29）。
+// 主人公の体：倒れる・落とす・歩み・運べる上限・作業。
 import { describe, expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
 import * as Funeral from '../../src/game/funeral';
@@ -9,7 +9,7 @@ import * as Hero from '../../src/game/hero';
 import { newGame, run, teleport, toDay, knockDown, nearestRuin, walk, standSpot } from '../helpers/game';
 import * as Miasma from '../../src/game/miasma';
 
-describe('倒れる（§29：騎士も不死ではない）', () => {
+describe('倒れる（騎士も不死ではない）', () => {
   test('昼に倒れると、運んでいた物をその場に落とし、騎士でもその一生が終わる', () => {
     const g = newGame();
     toDay(g);
@@ -77,7 +77,7 @@ describe('運ぶ・作業', () => {
       expect(Ex.startSalvage(g, i)).toBeNull();
       run(g, Ex.SALVAGE_TIME + 0.5, { each: () => { g.undead = []; } });
     }
-    expect(Ex.CARRY_MAX).toBe(10); // 設計書 §5：主人公が運べる鉄は 10 まで
+    expect(Ex.CARRY_MAX).toBe(10); // 主人公が運べる鉄は 10 まで
     expect(Ex.carried(g)).toBe(10); // 鉄を運べる（上限まで）
     expect(Ex.startSalvage(g, piles[5].i)).not.toBeNull(); // 上限なら漁れない
   });
@@ -121,7 +121,7 @@ describe('運ぶ・作業', () => {
   });
 });
 
-describe('亡骸を担ぐ重み（§19）', () => {
+describe('亡骸を担ぐ重み', () => {
   /** 野で亡骸を一体担いだ主人公。 */
   function carrying() {
     const g = newGame();

@@ -1,4 +1,4 @@
-// 夜に籠もる所（家・倉・聖堂）を失った住民（§26・§31）。
+// 夜に籠もる所（家・倉・聖堂）を失った住民。
 import { describe, expect, test } from 'vitest';
 import { isStanding } from '../../src/game/buildings';
 import * as Watch from '../../src/game/watch';

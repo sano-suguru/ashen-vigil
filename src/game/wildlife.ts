@@ -1,4 +1,4 @@
-// 野生動物。シカ・ウサギ・イノシシ。人を襲わない狩りの獲物。設計書 §6。
+// 野生動物。シカ・ウサギ・イノシシ。人を襲わない狩りの獲物。
 import type { Game } from './game';
 import type { Animal } from './types';
 import type { AnimalKind } from '../art/kinds';
@@ -34,7 +34,7 @@ function nearSettlement(g: Game, x: number, y: number, m: number): boolean {
 }
 
 /**
- * 獣の種類の重み（鹿・兎・猪）を土地から（§15）：深い森は猪がどんぐりを漁り、鹿も多い。畑の跡と草地は兎。
+ * 獣の種類の重み（鹿・兎・猪）を土地から：深い森は猪がどんぐりを漁り、鹿も多い。畑の跡と草地は兎。
  * 沼は泥浴びの猪と、葦の兎。高地の岩場は鹿。灰の荒野と古戦場は、しぶとい兎と猪がわずかに。
  * 狩りの実り（猪 10・鹿 8・兎 3）の確率は、多くの集落が建つ畑の跡で前（どこでも同じ割合だった頃）とほぼ同じにする。森は少し多い。
  */
@@ -66,7 +66,7 @@ export function populate(g: Game): void {
     const x = g.rng.range(40, WORLD_W - 40), y = g.rng.range(40, WORLD_H - 40);
     const gr = g.world.groundAt(x, y);
     if (gr === G_WATER || gr === G_ROAD || gr === G_VILLAGE) continue;
-    // 森に多く、灰の荒野と古戦場には少ない（設計書 §17）。
+    // 森に多く、灰の荒野と古戦場には少ない。
     if (!g.rng.chance(Math.min(1, animalMul(g, x, y) / (2.6 * g.world.mods.animalMul)))) continue;
     if (g.world.nav[g.world.cellOf(x, y)] !== N_FREE) continue;
     if (nearSettlement(g, x, y, 120)) continue;

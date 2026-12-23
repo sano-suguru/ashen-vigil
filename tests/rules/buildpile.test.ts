@@ -1,4 +1,4 @@
-// 建てている建物の脇の、資材の山のモデル（設計書 §33 普請の見た目。src/art/buildpile.ts）。
+// 建てている建物の脇の、資材の山のモデル（src/art/buildpile.ts）。
 import { describe, expect, it } from 'vitest';
 import { buildPile, buildPileVariant, BUILD_PILE_VARIANTS, PILE_LOGS, PILE_STONES, PILE_SEEDS } from '../../src/art/buildpile';
 import type { VoxelModel } from '../../src/render/voxel';

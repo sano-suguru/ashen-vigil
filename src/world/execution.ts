@@ -1,4 +1,4 @@
-// 処刑場の丘の配置（設計書 §60）：場所の真ん中の丘を、見物人を入れない杭の柵と堀が囲み、
+// 処刑場の丘の配置：場所の真ん中の丘を、見物人を入れない杭の柵と堀が囲み、
 // 入れるのは、罪人を引き入れた正面の門と、裏手の崩れた柵の切れ目だけ。
 // 形は場所ごとにここで決め（Site.enclosure）、世界の生成（world.ts）・番人の持ち場（expedition.ts）・群れの湧く所（undead.ts）が読む。
 import type { Rng } from '../core/rng';
@@ -49,7 +49,7 @@ export const POLE_ANGLES = [1.05, -1.1, 2.9, -1.75];
 
 /**
  * 形を決める。門は、言い伝えの町（罪人を引いてきた町）の方へ開く。
- * 切れ目は門の裏手に寄る：見張りの目が門に向き、裏の杭は手入れされずに朽ちて倒れた（§15 の原因から結果）。
+ * 切れ目は門の裏手に寄る：見張りの目が門に向き、裏の杭は手入れされずに朽ちて倒れた。
  */
 export function makeEnclosure(rng: Rng, x: number, y: number, town: { x: number; y: number }): Enclosure {
   const gate = Math.atan2(town.y - y, town.x - x);
@@ -95,7 +95,7 @@ export const POST_R = 140;
 export const HEADSMAN_POST_R = DITCH_OUT + 26;
 
 /**
- * 番人の持ち場（設計書 §60 の段階）：門の外に並ぶ者、門を入った所、真ん中の手前（主の縄張りの手前）。
+ * 番人の持ち場：門の外に並ぶ者、門を入った所、真ん中の手前（主の縄張りの手前）。
  * 正面は番人が並び、裏手の切れ目には置かない（避けて入れる道にする）。
  * 番人の数は日に日に増えるので、少ない日にも門の外・門の内・刑場に一人ずつ立つ順に並べる。
  */
@@ -103,7 +103,7 @@ export function guardPosts(s: { x: number; y: number; enclosure?: Enclosure }, o
   const e = s.enclosure!;
   const g = e.gate;
   const out = [onRing(s, g - 0.12, e.r + DITCH_OUT + 34), onRing(s, g + 0.12, e.r + DITCH_OUT + 34), onRing(s, g, e.r + DITCH_OUT + 90)];
-  // 首切り役人の丘では柵の内に番人を置かない（役人が刑場の番を兼ね、門を抜けた先は一騎打ち。設計書 §51）。
+  // 首切り役人の丘では柵の内に番人を置かない（役人が刑場の番を兼ね、門を抜けた先は一騎打ち）。
   if (outsideOnly) return out;
   return [out[0], onRing(s, g, e.r - 40), onRing(s, g - 0.7, PLAZA_R), out[1], onRing(s, g + 0.7, PLAZA_R), out[2]];
 }

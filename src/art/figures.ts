@@ -1,5 +1,5 @@
 import { figures } from '../render/atlas';
-// スプライトスタッキングのモデルで描く人物・アンデッド・動物（設計書 §10：16 方向）。立体を角度ごとに焼き、振りの軌跡と松明の炎を重ねて、
+// スプライトスタッキングのモデルで描く人物・アンデッド・動物（16 方向）。立体を角度ごとに焼き、振りの軌跡と松明の炎を重ねて、
 // ドット絵と同じ形の Sprite（画像と足元の位置）にして返す。1 単位＝1 ピクセルなので、ドット絵と同じ拡大率で描ける。
 //
 // 角度：ワールドの向き（atan2(dy, dx)）とカメラの回りから、画面の上での向きを 16 方向に丸める。番号 0 がこちら（画面の下）を向く。
@@ -143,7 +143,7 @@ const gearKey = (g: KnGear) => `${Math.max(0, Math.min(2, g.sword))}${Math.max(0
 /** 騎士（主人公の騎士・NPC の騎士）。松明の炎は止まった姿勢でも生の frame でゆらぐ（ドット絵と同じ）。flick を渡せば炎はそれでゆらぐ（体のフレームと別に）。 */
 export function knightFigure(off: Off, step: number, pose: KnPose, frame: number, gear: KnGear, hurt = false, flick?: number): Sprite {
   const f = wrap(frame, frames(KN_POSES, pose)), phase = off === 'torch' ? wrap(flick ?? frame, 4) : 0, g = gearKey(gear);
-  const sag = hurt && (pose === 'idle' || pose === 'walk'); // 深手は立つ・歩く時に体を沈め、剣と盾を下げる（§40）
+  const sag = hurt && (pose === 'idle' || pose === 'walk'); // 深手は立つ・歩く時に体を沈め、剣と盾を下げる
   const name = `kn:${off}:${pose}:${f}:${g}${sag ? ':w' : ''}`;
   return figure(`${name}:${phase}`, step, (a) => layers(name, knight(off, pose, f, 1, gear, sag), a, {
     tint: hurtPose(pose) ? HURT : undefined, trail: knTrail(pose, f, gear, off), arc: arcOf(pose), flame: knFlame(off, pose, f), phase,
@@ -151,7 +151,7 @@ export function knightFigure(off: Off, step: number, pose: KnPose, frame: number
 }
 
 /**
- * 三段目の薙ぎの残像（§44）：打つフレームの軌跡だけのスプライト。振り終えた後の姿に重ね、薄れさせて描く（描く側が不透明度を決める）。
+ * 三段目の薙ぎの残像：打つフレームの軌跡だけのスプライト。振り終えた後の姿に重ね、薄れさせて描く（描く側が不透明度を決める）。
  */
 export function knightHeavyTrail(step: number, gear: KnGear, off: Off): Sprite | null {
   const tr = knTrail('attack3', 1, gear, off);
@@ -190,7 +190,7 @@ export function knightCorpseFigure(step: number): Sprite {
 const lookKey = (l: Look, appearance = `${l.hair}.${l.skin}.${l.cloth}`) => `${l.sex}${l.age}${l.job}${appearance}${l.garb ?? ''}${l.grey ? 'g' : ''}${l.sick ? 's' : ''}${l.armor ?? ''}${l.aim ?? ''}${l.hurt ? 'w' : ''}${l.bandage ? 'b' : ''}`;
 const toLook = (l: ResidentLook, extra: Partial<Look> = {}): Look => ({ sex: l.sex, age: l.age, job: l.job, hair: l.hair, skin: l.skin, cloth: l.cloth, ...(l.grey ? { grey: true } : {}), ...(l.garb ? { garb: l.garb } : {}), ...extra });
 
-/** 傷の姿（§40）：深手（前かがみ）と包帯。 */
+/** 傷の姿：深手（前かがみ）と包帯。 */
 export interface Wound { hurt?: boolean; bandage?: boolean }
 /** 深手の前かがみは立つ・歩く時だけ（ほかの姿で見た目の組み合わせを増やさない）。倒れには包帯も描かない。 */
 const woundOf = (w: Wound, pose: string): Partial<Look> => ({
@@ -214,7 +214,7 @@ function standingFigure(l: Look, pose: 'idle' | 'walk', f: number, step: number,
 
 /** 住民（立つ・歩き・働く・攻撃・倒れ・梯子を登る）。感染していれば病の色。hold は務めの道具の代わりに手にする物（斧・つるはし・槌・弓・石）。 */
 export function residentFigure(look: ResidentLook, step: number, pose: ResPose, frame: number, sick = false, hold?: Hold, aim?: -1 | 1, mark: Wound = {}, armorTier = 0): Sprite {
-  // armorTier は騎士でない主人公が高い所で住民の姿（弓・石・梯子）になる時の、鍛冶場の鎧（§36）。
+  // armorTier は騎士でない主人公が高い所で住民の姿（弓・石・梯子）になる時の、鍛冶場の鎧。
   const extra: Partial<Look> = { ...(sick ? { sick: true } : {}), ...(hold && look.age !== 'child' ? { hold } : {}), ...(aim && pose === 'attack' ? { aim } : {}), ...woundOf(mark, pose), ...(armorTier > 0 ? { armor: Math.min(2, armorTier) } : {}) };
   const l = toLook(look, extra), n = frames(RES_POSES, pose), f = wrap(frame, n);
   const base = `res:${l.hold ?? ''}${lookKey(l)}:${pose}:`, name = base + f;
@@ -269,35 +269,35 @@ export function corpseFigure(look: ResidentLook, step: number, sick = false): Sp
   return figure(name, step, (a) => layers(name, corpse(l), a, { tint: CORPSE_TINT }));
 }
 
-/** 布に包んだ亡骸（疫病の穢れの元のまわり。§51）。体つきだけが見た目に出る。 */
+/** 布に包んだ亡骸（疫病の穢れの元のまわり）。体つきだけが見た目に出る。 */
 export function shroudFigure(sex: 'm' | 'f', age: 'child' | 'adult' | 'elder', step: number, eyes = false): Sprite {
   const l: Look = { sex, age, job: 'none', hair: 0, skin: 0, cloth: 0 };
   const name = `shroud:${sex}${age}${eyes ? ':eyes' : ''}`;
   return figure(name, step, (a) => layers(name, shroud(l, 1, eyes), a, { tint: SHROUD_TINT }));
 }
 
-/** 焼けた骸（大火の穢れの元のまわり。§51）。体つきだけが見た目に出る。 */
+/** 焼けた骸（大火の穢れの元のまわり）。体つきだけが見た目に出る。 */
 export function charredFigure(sex: 'm' | 'f', age: 'child' | 'adult' | 'elder', step: number): Sprite {
   const l: Look = { sex, age, job: 'none', hair: 0, skin: 0, cloth: 0 };
   const name = `charred:${sex}${age}`;
   return figure(name, step, (a) => layers(name, charred(l), a));
 }
 
-/** 飢えて死んだ骸（飢えの穢れの元のまわり。§51）。体つきだけが見た目に出る。 */
+/** 飢えて死んだ骸（飢えの穢れの元のまわり）。体つきだけが見た目に出る。 */
 export function starvedFigure(sex: 'm' | 'f', age: 'child' | 'adult' | 'elder', step: number): Sprite {
   const l: Look = { sex, age, job: 'none', hair: 0, skin: 0, cloth: 0 };
   const name = `starved:${sex}${age}`;
   return figure(name, step, (a) => layers(name, starved(l), a));
 }
 
-/** 見捨てられて一人で死んだ者の、野ざらしの骸（見捨てられた町の穢れの元。§51）。 */
+/** 見捨てられて一人で死んだ者の、野ざらしの骸（見捨てられた町の穢れの元）。 */
 export function forsakenFigure(sex: 'm' | 'f', age: 'child' | 'adult' | 'elder', step: number): Sprite {
   const l: Look = { sex, age, job: 'none', hair: 0, skin: 0, cloth: 0 };
   const name = `forsaken:${sex}${age}`;
   return figure(name, step, (a) => layers(name, forsaken(l), a));
 }
 
-/** 寝床で毛布をかけたまま骨になった者（見捨てられた町の、閉ざした家の中。§51）。 */
+/** 寝床で毛布をかけたまま骨になった者（見捨てられた町の、閉ざした家の中）。 */
 export function abedFigure(sex: 'm' | 'f', age: 'child' | 'adult' | 'elder', step: number): Sprite {
   const l: Look = { sex, age, job: 'none', hair: 0, skin: 0, cloth: 0 };
   const name = `abed:${sex}${age}`;
@@ -350,7 +350,7 @@ export function undeadFigure(kind: UndeadKind, step: number, pose: string, frame
   return figure(name, step, (a) => layers(name, kg ? deadKnight(pose as never, f, 1, kg) : d.model(pose, f, v), a, { trail: kg ? knTrail(pose as never, f, kg) : d.trail?.(pose, f), arc: d.arc }));
 }
 
-// ---- 土の下から這い出す（設計書 §7） ----
+// ---- 土の下から這い出す ----
 
 /** 前かがみに立つ姿（最後の姿）になる、這い出した割合。 */
 export const EMERGE_STAND = EMERGE_ENDS[4];
@@ -440,21 +440,21 @@ export function wormSegFigure(i: number, step: number, frame: number, down = fal
  * モデルを細かく作って、ピクセルの大きさはほかと揃えたまま大きくする。
  */
 export const FAMISHED_RES = 2.25;
-/** 飢えの獣（主の系統。設計書 §51）。fed は食べた骸の数（腹が重く垂れる。数段で止める）。 */
+/** 飢えの獣（主の系統）。fed は食べた骸の数（腹が重く垂れる。数段で止める）。 */
 export function famishedFigure(step: number, pose: string, frame: number, fed: number): Sprite {
   const f = wrap(frame, frames(HY_POSES, pose)), fd = Math.min(4, fed);
   const name = `famished:${pose}:${f}:${fd}`;
   return figure(name, step, (a) => layers(name, hyena(pose as never, f, fd, FAMISHED_RES), a));
 }
 
-/** 疫病の塊（主の系統。設計書 §51）。飢えの獣と同じく、引き伸ばさずにモデルごと大きく作る。 */
+/** 疫病の塊（主の系統）。飢えの獣と同じく、引き伸ばさずにモデルごと大きく作る。 */
 export function plagueFigure(step: number, pose: string, frame: number): Sprite {
   const f = wrap(frame, frames(BLOB_POSES, pose));
   const name = `plague:${pose}:${f}`;
   return figure(name, step, (a) => layers(name, blob(pose as never, f, FAMISHED_RES), a));
 }
 
-/** 守りを率いた者（主の系統。設計書 §51）。騎士の倍近い大きさを、引き伸ばさずにモデルごと大きく作る。 */
+/** 守りを率いた者（主の系統）。騎士の倍近い大きさを、引き伸ばさずにモデルごと大きく作る。 */
 const WARDEN_RES = 2.1;
 export function wardenFigure(step: number, pose: string, frame: number): Sprite {
   const f = wrap(frame, frames(WD_POSES, pose));
@@ -462,7 +462,7 @@ export function wardenFigure(step: number, pose: string, frame: number): Sprite 
   return figure(name, step, (a) => layers(name, warden(pose as never, f, WARDEN_RES), a));
 }
 
-/** 鳴り続ける鐘（主の系統。設計書 §51）。背の鐘ごと騎士の倍ほどの大きさを、引き伸ばさずにモデルごと大きく作る。 */
+/** 鳴り続ける鐘（主の系統）。背の鐘ごと騎士の倍ほどの大きさを、引き伸ばさずにモデルごと大きく作る。 */
 const TOLLER_RES = 2.0;
 export function tollerFigure(step: number, pose: string, frame: number): Sprite {
   const f = wrap(frame, frames(TL_POSES, pose));
@@ -470,7 +470,7 @@ export function tollerFigure(step: number, pose: string, frame: number): Sprite 
   return figure(name, step, (a) => layers(name, toller(pose as never, f, TOLLER_RES), a));
 }
 
-/** あふれた骨（墓所の主。設計書 §51）。騎士の倍ほどの大きさを、引き伸ばさずにモデルごと大きく作る。 */
+/** あふれた骨（墓所の主）。騎士の倍ほどの大きさを、引き伸ばさずにモデルごと大きく作る。 */
 const OSSUARY_RES = 3.0;
 export function ossuaryFigure(step: number, pose: string, frame: number): Sprite {
   const f = wrap(frame, frames(OS_POSES, pose));
@@ -478,7 +478,7 @@ export function ossuaryFigure(step: number, pose: string, frame: number): Sprite
   return figure(name, step, (a) => layers(name, ossuary(pose as never, f, OSSUARY_RES), a));
 }
 
-/** 首切り役人（処刑場の丘の主。設計書 §51）。人の倍近い背丈の体を、引き伸ばさずにモデルごと大きく作る。薙ぐ時は首の高さの軌跡を描く。 */
+/** 首切り役人（処刑場の丘の主）。人の倍近い背丈の体を、引き伸ばさずにモデルごと大きく作る。薙ぐ時は首の高さの軌跡を描く。 */
 const HEADSMAN_RES = 1.35;
 const HM_TRAILS: [HmTrailPart, TrailColor][] = [['smear', [54, 20, 18, 150]], ['streak', [150, 52, 36, 190]], ['edge', [246, 236, 214, 230]]];
 export function headsmanFigure(step: number, pose: string, frame: number): Sprite {
@@ -495,7 +495,7 @@ export function headsmanFigure(step: number, pose: string, frame: number): Sprit
   });
 }
 
-/** 火を放った騎手（主の系統。設計書 §51）。馬に跨るので、獣と塊より少し小さな解像度で作る（それでも人の倍ほどの高さ）。 */
+/** 火を放った騎手（主の系統）。馬に跨るので、獣と塊より少し小さな解像度で作る（それでも人の倍ほどの高さ）。 */
 const RIDER_RES = 1.8;
 export function riderFigure(step: number, pose: string, frame: number): Sprite {
   const f = wrap(frame, frames(RD_POSES, pose));

@@ -1,5 +1,5 @@
 // 祭壇と浄化：主が出る・配下を呼ぶ・主の骸を火に送る・番人が消える・特別な場所と歴史の場所の主と報酬・崩れた大橋
-// （設計書 §5・§17・§20）。穢れの数そのものは miasma.test.ts。
+// 。穢れの数そのものは miasma.test.ts。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import { findPath, standCell, cellCenter } from '../../src/world/nav';
@@ -235,7 +235,7 @@ describe('主の骸を火に送る', () => {
   });
 });
 
-describe('主のいない場所（§51）', () => {
+describe('主のいない場所', () => {
   test('主は出ない。番人を退けてから穢れの元の前に木を積んで火を付けると、鎮まりかけ、燃え尽きると穢れが下がる', () => {
     const g = newGame();
     toDay(g);
@@ -297,7 +297,7 @@ describe('浄化した後', () => {
   });
 });
 
-describe('特別な場所と歴史の場所（§17）', () => {
+describe('特別な場所と歴史の場所', () => {
   test('特別な場所には固有の主が出て、浄化すると言い伝えの続きと報酬が残る', () => {
     const g = newGame();
     const target = g.world.sites.find((s) => s.kind === 'special')!;

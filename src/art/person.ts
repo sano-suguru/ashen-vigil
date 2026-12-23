@@ -1,4 +1,4 @@
-// 人の姿（主人公・騎士・住民）を、体によらない一つの名前で頼む（設計書 §54）。
+// 人の姿（主人公・騎士・住民）を、体によらない一つの名前で頼む。
 // 描く側は姿を一度だけ決め、どの体でもこの名前で頼む。体ごとの表は、すべての姿を持たないと型で通らない。
 // その体にまだない姿は、表の中で今の代わりの姿を明示して埋め、「抜け」と書いておく。
 import { knightFigure, knightWorkFigure, heroFigure, heroWorkFigure, residentFigure, knightHeavyTrail, heroHeavyTrail, type Wound } from './figures';
@@ -9,7 +9,7 @@ import type { Sprite, ResidentLook } from './kinds';
 
 /**
  * 人の姿。地面：立つ・歩く・連撃の三段・受ける・跳び退く・のけぞる・仰向けに倒れる（亡骸・眠り）・倒れ伏してもがく・働く（手の物は hold）。
- * 高い所（§36）：梯子を登る・石段や通路を歩く（手の物なし）・弓（構える・射る・のけぞる・持って歩く）・石（抱える・落とす・のけぞる・抱えて歩く）。
+ * 高い所：梯子を登る・石段や通路を歩く（手の物なし）・弓（構える・射る・のけぞる・持って歩く）・石（抱える・落とす・のけぞる・抱えて歩く）。
  */
 export const PERSON_POSES = [
   'idle', 'walk', 'attack', 'attack2', 'attack3', 'block', 'dodge', 'hurt', 'down', 'fallen', 'work',
@@ -19,7 +19,7 @@ export type PersonPose = (typeof PERSON_POSES)[number];
 
 /**
  * 体：騎士（聖堂の剣と鎧）・武器を手に戦う人（騎士でない主人公・武器を持つ住民。左手に丸盾か松明）・務めの道具を持つ住民。
- * mark は深手（前かがみ）と包帯（§40）、armor は鍛冶場の鎧の段。
+ * mark は深手（前かがみ）と包帯、armor は鍛冶場の鎧の段。
  */
 export type Body =
   | { kind: 'knight'; off: Off; gear: KnGear }
@@ -28,8 +28,8 @@ export type Body =
 type Of<K extends Body['kind']> = Extract<Body, { kind: K }>;
 
 /**
- * 姿ごとに変わる物。hold は働く・素手の住民の手の物、aim は槍・弓の高さ（§38）、flick は松明の炎の揺らぎ、
- * sag は騎士の深手の沈み（§40。立つ・歩く時だけ効く）。
+ * 姿ごとに変わる物。hold は働く・素手の住民の手の物、aim は槍・弓の高さ、flick は松明の炎の揺らぎ、
+ * sag は騎士の深手の沈み（立つ・歩く時だけ効く）。
  */
 export interface PoseArgs { frame: number; step: number; hold?: Hold; aim?: -1 | 1; flick?: number; sag?: boolean }
 
@@ -57,7 +57,7 @@ const up = (p: ResPose, hold?: Hold) => (b: Of<'armed'>, a: PoseArgs): Sprite =>
 const ARMED: Table<'armed'> = {
   idle: hf('idle'), walk: hf('walk'), attack: hf('attack'), attack2: hf('attack2'), attack3: hf('attack3'),
   block: hf('block'), dodge: hf('dodge'), hurt: hf('hurt'), down: hf('down'),
-  fallen: up('fallen'), // 住民と同じもがく姿（§45）。鍛冶場の鎧と包帯はそのまま
+  fallen: up('fallen'), // 住民と同じもがく姿。鍛冶場の鎧と包帯はそのまま
   work: (b, a) => heroWorkFigure(b.look, a.hold, a.step, a.frame, b.armor, b.sick, b.mark),
   climb: up('climb'), stairs: up('walk'),
   bowIdle: up('idle', 'bow'), aim: up('attack', 'bow'), bowHurt: up('hurt', 'bow'), bowWalk: up('walk', 'bow'),
@@ -85,13 +85,13 @@ export function personFigure(b: Body, pose: PersonPose, a: PoseArgs): Sprite {
   }
 }
 
-/** 攻撃の姿のフレームの数（武器を持つ人の住民の体は、突き切った姿から立ち姿へ引き戻す 4 つ目を持つ。§38）。 */
+/** 攻撃の姿のフレームの数（武器を持つ人の住民の体は、突き切った姿から立ち姿へ引き戻す 4 つ目を持つ）。 */
 export function attackFrames(b: Body): number {
   return b.kind === 'knight' ? 3 : 4;
 }
 
 /**
- * 見張り台・石壁の上の主人公の姿（§36）：梯子を登る・石段を歩く・弓や石を射る・のけぞる・上を歩く・構えて立つ。
+ * 見張り台・石壁の上の主人公の姿：梯子を登る・石段を歩く・弓や石を射る・のけぞる・上を歩く・構えて立つ。
  * のけぞりは歩くより先（地面と同じ）、射る最中より後（射る手は止めない）。
  */
 export function heroAloftPose(s: { ladder: boolean; climbing: boolean; shooting: boolean; hurt: boolean; walking: boolean; stone: boolean }): PersonPose {
@@ -103,7 +103,7 @@ export function heroAloftPose(s: { ladder: boolean; climbing: boolean; shooting:
   return s.stone ? 'stoneIdle' : 'bowIdle';
 }
 
-/** 剣の三段目の薙ぎの残像（§44。軌跡だけのスプライト）。三段目を振る体でなければ null。 */
+/** 剣の三段目の薙ぎの残像（軌跡だけのスプライト）。三段目を振る体でなければ null。 */
 export function heavyTrail(b: Body, step: number): Sprite | null {
   if (b.kind === 'knight') return knightHeavyTrail(step, b.gear, b.off);
   if (b.kind === 'armed') return heroHeavyTrail(b.look, b.off, b.weapon, step, b.armor);

@@ -1,4 +1,4 @@
-// 主人公が見張り台・石段に登って射る（設計書 §36）：F で登り降り、上では下から届かない、引いて放つ、狙った時の場所へ飛ぶ矢。
+// 主人公が見張り台・石段に登って射る：F で登り降り、上では下から届かない、引いて放つ、狙った時の場所へ飛ぶ矢。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Settlement } from '../../src/game/types';
@@ -64,7 +64,7 @@ function outward(s: Settlement, p: { x: number; y: number }, d: number): { x: nu
   return { x: p.x + (ox / l) * d, y: p.y + (oy / l) * d };
 }
 
-describe('主人公が登る（§36）', () => {
+describe('主人公が登る', () => {
   test('梯子の下で登れ、登るには時間がかかり、登り切るまで高い所に立っていない', () => {
     const g = newGame();
     atTowerFoot(g);
@@ -216,7 +216,7 @@ describe('主人公が登る（§36）', () => {
     Body.hurtBody(g, 50, g.body.x + 5, g.body.y, 1, 'crow');
     run(g, 0.1);
     expect(Watch.heroAloft(g)).toBeNull();
-    // 体力が尽きると、まず登り口に倒れ伏す（§45）。倒れている間にまた打たれれば死ぬ。
+    // 体力が尽きると、まず登り口に倒れ伏す。倒れている間にまた打たれれば死ぬ。
     expect(g.body.down).toBeTruthy();
     expect(Math.hypot(g.body.x - at.x, g.body.y - at.y)).toBeLessThan(0.01);
     Body.hurtBody(g, 50, g.body.x + 5, g.body.y, 1, 'crow');
@@ -307,7 +307,7 @@ describe('主人公が登る（§36）', () => {
   });
 });
 
-describe('主人公が上から射る（§36）', () => {
+describe('主人公が上から射る', () => {
   test('引き切ってから離すと、狙った敵へ矢が飛んで当たり、集落の矢が一本減る', () => {
     const g = newGame();
     const { s } = atTowerFoot(g);
@@ -470,7 +470,7 @@ describe('主人公が上から射る（§36）', () => {
   });
 });
 
-describe('石段の登り口（§36）', () => {
+describe('石段の登り口', () => {
   /** 石壁の輪の村で、石段のある壁と石段の向き。 */
   function stairVillage() {
     const g = newGame();
@@ -637,7 +637,7 @@ describe('石段の登り口（§36）', () => {
   });
 });
 
-describe('高い所の上を歩く（§36）', () => {
+describe('高い所の上を歩く', () => {
   /** 移動の向き (mx, my) の入力。 */
   const walk = (mx: number, my: number): BodyInput => ({ mx, my, aimX: g0.x, aimY: g0.y, attack: false, block: false, dodge: false, swap: false });
   const g0 = { x: 0, y: 0 };

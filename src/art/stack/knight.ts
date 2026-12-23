@@ -12,7 +12,7 @@ import { PLANTED_Z } from '../../game/constants';
 
 const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
 const IRON = 1, IRON_HI = 2, TAB = 3, CAPE = 4, PLUME = 5, GOLD = 6, BLADE = 7, BLADE_TIP = 8, SLIT = 9, RIM = 10, FIELD = 11, WOOD = 12, LEATHER = 13, RIVET = 14, BELT = 15;
-// 16 は鎖帷子（geared）。17 からは高い所で手にする物（§36）：石・弦・明るい弓の木。
+// 16 は鎖帷子（geared）。17 からは高い所で手にする物：石・弦・明るい弓の木。
 const STONE = 17, STRING = 18, BOW_WOOD = 19;
 const MATS: Mat[] = [];
 MATS[IRON] = { r: R(0x5d626e, 0x363944, 0x25272e, 0x17181d) };
@@ -35,7 +35,7 @@ MATS[STRING] = { r: R(0xd8d0bc, 0xd8d0bc, 0xa8a090, 0x807868) };
 MATS[BOW_WOOD] = { r: R(0xa47c4c, 0x7e5e38, 0x5c4428, 0x3e2e1c) };
 
 export type KnPose = 'idle' | 'walk' | 'attack' | 'attack2' | 'attack3' | 'block' | 'dodge' | 'hurt' | 'down' | 'climb' | 'bowIdle' | 'bowWalk' | 'aim' | 'stoneIdle' | 'heave' | 'bowHurt' | 'stoneHurt';
-// 見張り台・石壁の上（§36）：梯子を登る 4・弓を下げて立つ・弓を射る 4（つがえる → 引き絞る → 放つ → 下ろす）・
+// 見張り台・石壁の上：梯子を登る 4・弓を下げて立つ・弓を射る 4（つがえる → 引き絞る → 放つ → 下ろす）・
 // 石を抱えて立つ・石を落とす 4（持ち上げる → 投げ下ろす → 振り下ろし切る → 戻る）・弓・石を持ったままのけぞる。剣は腰に下げ、盾・松明は持たない。
 export const KN_POSES: [KnPose, number][] = [['idle', 2], ['walk', 4], ['attack', 3], ['attack2', 3], ['attack3', 3], ['block', 1], ['dodge', 4], ['hurt', 1], ['down', 1], ['climb', 4], ['bowIdle', 1], ['bowWalk', 4], ['aim', 4], ['stoneIdle', 1], ['heave', 4], ['bowHurt', 1], ['stoneHurt', 1]];
 /** 高い所の姿か（剣を腰に下げ、盾・松明を持たない）。 */
@@ -60,7 +60,7 @@ interface Rig {
   block: boolean;
   /** マントの裾が後ろへなびく量。 */
   sway: number;
-  /** 手にする物（高い所。§36）：なし（梯子）・弓・石。決めなければ剣と盾（松明）。 */
+  /** 手にする物（高い所）：なし（梯子）・弓・石。決めなければ剣と盾（松明）。 */
   item?: 'none' | 'bow' | 'stone';
   /** 弓の腹の向き（弦から弓の背へ。弓の上の端への向きは toolL）。弓を引いているか。 */
   belly?: V3; drawn?: boolean;
@@ -79,7 +79,7 @@ interface Rig {
 }
 
 /**
- * 高い所の姿（§36）。手の高さは住民の弓・石の姿（resgear.ts の rigHold）に、騎士の肩の高さ（住民より 2.8 高い）を足した物。
+ * 高い所の姿。手の高さは住民の弓・石の姿（resgear.ts の rigHold）に、騎士の肩の高さ（住民より 2.8 高い）を足した物。
  * 梯子は台の方を向き、両手で梯子を握って手と反対の足を代わる代わる上げる（住民の rigClimb と同じ考え）。
  */
 function rigAloft(pose: KnPose, f: number): Rig {
@@ -138,7 +138,7 @@ function rigAloft(pose: KnPose, f: number): Rig {
 /** 騎士の手作業で手にする物（住民の Hold のうち、主人公の手作業で使う物）。 */
 export type KnWork = Exclude<Hold, 'bow' | 'stone' | 'knife'>;
 
-/** 深手の騎士（§40）：体を沈め、剣先を地へ垂らし、盾を下げる。 */
+/** 深手の騎士：体を沈め、剣先を地へ垂らし、盾を下げる。 */
 function sagged(off: Off, g: Rig): Rig {
   if (off === 'both') return { ...g, bob: g.bob + 1.1, handR: add(g.handR, [0, 0, -1.6]), handL: add(g.handL, [0, 0, -1.6]) };
   return {
@@ -176,7 +176,7 @@ export function rigOf(off: Off, pose: KnPose, f: number): Rig {
       if (f === 1) { r.handR = [-0.6, 6.4, 16]; r.sword = [0.62, 0.78, -0.08]; r.stride = [2.6, -2]; r.bob = 1; r.sway = 1; }
       if (f === 2) { r.handR = [2.4, 5.2, 13.5]; r.sword = [0.75, 0.25, -0.6]; r.stride = [2, -2]; r.sway = 0.6; }
       break;
-    // 連撃の二段目（§44）：振り下ろした低い所から、手首を返して左下から右上へ斬り上げる。
+    // 連撃の二段目：振り下ろした低い所から、手首を返して左下から右上へ斬り上げる。
     case 'attack2':
       if (f === 0) { r.handR = [3.0, 2.0, 12.5]; r.sword = [0.7, -0.2, -0.68]; r.stride = [2, -1.8]; r.bob = 1; r.lean = 0.12; }
       if (f === 1) { r.handR = [-2.6, 6.0, 21]; r.sword = [-0.55, 0.6, 0.58]; r.stride = [2.6, -2.2]; r.sway = 1; r.lean = -0.04; }
@@ -195,7 +195,7 @@ export function rigOf(off: Off, pose: KnPose, f: number): Rig {
       else { r.handR = [-3, 3, 17]; r.sword = [0.55, 0.2, 0.81]; }
       break;
     case 'dodge':
-      // 回避（騎士でない主人公と同じ型）。体は敵を向いたまま動くので、跳ぶ向きで姿を分ける（設計書 §5）。
+      // 回避（騎士でない主人公と同じ型）。体は敵を向いたまま動くので、跳ぶ向きで姿を分ける。
       if (f < 2) {
         // 0・1：後ろと横へ跳び退く。盾を前に上げたまま、0 は両足が浮いて後ろ足を伸ばし、1 は低く着地して踏ん張る。
         if (f === 0) { r.bob = -0.8; r.stride = [2, -3.8]; r.lift = [2.2, 3.4]; r.sway = -1; }
@@ -232,12 +232,12 @@ export function rigOf(off: Off, pose: KnPose, f: number): Rig {
 
 /**
  * 攻撃 2 フレーム目の軌跡：振りかぶった姿（1 フレーム目）から打つ姿（2 フレーム目）まで、剣先が通った跡。
- * 前は体の前を水平に薙ぐ決まった形で、剣の動き（頭の上から前へ振り下ろす）と合っていなかった（設計書 §38）。
+ * 前は体の前を水平に薙ぐ決まった形で、剣の動き（頭の上から前へ振り下ろす）と合っていなかった。
  */
 export function knTrail(pose: KnPose, f: number, gear: KnGear = DEFAULT_GEAR, off: Off = 'shield'): { p: V3; w: number }[] | null {
   if (!pose.startsWith('attack') || f !== 1) return null;
   const a = rigOf(off, pose, 0), b = rigOf(off, pose, 1);
-  return swingTrail(a.handR, a.sword, b.handR, b.sword, bladeLen(gear, off) + 0.6, pose === 'attack3' ? 6.6 : 3.8); // 剣先（刃の長さの少し先）。三段目の薙ぎは太く（§44）
+  return swingTrail(a.handR, a.sword, b.handR, b.sword, bladeLen(gear, off) + 0.6, pose === 'attack3' ? 6.6 : 3.8); // 剣先（刃の長さの少し先）。三段目の薙ぎは太く
 }
 
 /** 剣の段ごとの刃の長さ（ドット絵と同じく段ごとに 2 ずつ。既定の剣 1 で 12）。 */
@@ -544,7 +544,7 @@ function build(off: Off, g: Rig, r: number, f: number, bl = 12): Model {
 }
 
 /**
- * 高い所で手にする物（§36）：剣は鞘に納めて左の腰に下げ、盾・松明は持たない。弓は左手で握り（引けば弦を右手まで引いて矢をつがえる）、
+ * 高い所で手にする物：剣は鞘に納めて左の腰に下げ、盾・松明は持たない。弓は左手で握り（引けば弦を右手まで引いて矢をつがえる）、
  * 石は両手で抱える。弓の形は住民の弓（resgear.ts）と同じ。
  */
 function aloftItems(m: Model, g: Rig, waist: number, bl: number): void {

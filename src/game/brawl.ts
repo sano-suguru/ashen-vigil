@@ -1,7 +1,7 @@
-// 人の側（住民の守り手と NPC の騎士）の戦い方（設計書 §47）：狙う敵を選ぶ・敵の予兆を見て弾くか跳び退くか盾で受けるか・
+// 人の側（住民の守り手と NPC の騎士）の戦い方：狙う敵を選ぶ・敵の予兆を見て弾くか跳び退くか盾で受けるか・
 // 同じ敵のまわりを分け合い、技の高い人は構えを持つ敵の後ろへ回り込む・技と傷で振りの間が変わる。
-// 違いは「戦う」の技・傷・灯り・場の形・敵が誰を狙っているかから出す（§15）。乱数を引くのは、予兆ごとの応じ方の決めだけで、
-// その重みも同じ原因から決める（§47）。
+// 違いは「戦う」の技・傷・灯り・場の形・敵が誰を狙っているかから出す。乱数を引くのは、予兆ごとの応じ方の決めだけで、
+// その重みも同じ原因から決める。
 import type { Game } from './game';
 import { actionTime as actionTime_ } from './time';
 import type { Settlement, Undead } from './types';
@@ -30,7 +30,7 @@ const bodyLevel: typeof bodyLevel_ = (g) => (bodyLevelL ??= bodyLevel_)(g);
 /** 戦う者：住民（守り手）か NPC の騎士。 */
 export interface Fighter { kind: 'resident' | 'npc'; id: number; x: number; y: number }
 
-/** 回り込める「戦う」の技（中ほどを越えた人）。騎士は技に関わらず、この技の人と同じに下がり回り込む（§47）。 */
+/** 回り込める「戦う」の技（中ほどを越えた人）。騎士は技に関わらず、この技の人と同じに下がり回り込む。 */
 export const FLANK_SKILL = 55;
 
 /**
@@ -96,7 +96,7 @@ export function reactOf(g: Game, skill: number, x: number, y: number): number {
 }
 
 /**
- * 敵の一撃の予兆（§28：どの一撃にも予兆か、打った後の隙がある）。elapsed は予兆が始まってからの秒、total は予兆の始まりから一撃が届くまでの秒
+ * 敵の一撃の予兆（どの一撃にも予兆か、打った後の隙がある）。elapsed は予兆が始まってからの秒、total は予兆の始まりから一撃が届くまでの秒
  * （気づくのがこれに間に合わなければ応じられない）、after は届いた後も決めを保持する秒、reach は気づける遠さ。
  * parry は弾ける形の一撃か、block は盾で受けられるか、side は横へ跳ばないとよけられないか（まっすぐ来る突進）。x・y は一撃の来る所（跳ぶ時に離れる所）。
  * 振りかぶり・身を沈める（屍犬・人狼の飛びかかり）・前脚を上げて嘶く（屍馬の突進）・縄がきしむ（吊られ屍の落下）・地面が盛り上がる（穢れの樹の根）。
@@ -113,7 +113,7 @@ export function tellOf(u: Undead): Tell | null {
     const elapsed = (u.crouchT ?? 0) > 0 ? c.crouch - u.crouchT! : c.crouch + c.leap - u.leapT!;
     return { elapsed, total: c.crouch + c.leap, after: 0.2, reach: c.lunge + 20, parry: u.kind === 'dog', block: true, side: false, x: u.x, y: u.y };
   }
-  // 火を放った騎手（§51）：嘶いて前足を上げ、駆け抜けるまでが屍馬と同じくまっすぐ来る一撃。前足の踏みつけは盾で受けられる。
+  // 火を放った騎手：嘶いて前足を上げ、駆け抜けるまでが屍馬と同じくまっすぐ来る一撃。前足の踏みつけは盾で受けられる。
   if (u.form === 'rider') {
     const R = K.RIDER;
     if ((u.rearT ?? 0) > 0 || (u.dashT ?? 0) > 0) {
@@ -123,7 +123,7 @@ export function tellOf(u: Undead): Tell | null {
     if ((u.stompT ?? 0) > 0) return { elapsed: R.stomp - u.stompT!, total: R.stomp, after: 0.1, reach: R.stompR + 10, parry: false, block: true, side: false, x: u.x, y: u.y };
     return null;
   }
-  // 首切り役人（§51）：首の高さの横薙ぎは盾ごと弾かれるので、受けずにくぐる。振り下ろしは盾で受けられる。
+  // 首切り役人：首の高さの横薙ぎは盾ごと弾かれるので、受けずにくぐる。振り下ろしは盾で受けられる。
   // 穢れが濃いと振りかぶりが縮む分は、予兆の始まりが遅れたものとして数える（速く振られるほど気づくのが間に合いにくい）。
   if (u.form === 'headsman') {
     const H = K.HEADSMAN;
@@ -293,7 +293,7 @@ export function approach(u: Undead, me: Fighter, skill: number, others: readonly
   return { x: u.x + Math.cos(a) * reach, y: u.y + Math.sin(a) * reach, flank: flank && Math.abs(turn) > 0.35 };
 }
 
-/** 振りの間：技が高いほど短く、深手で長い（§26 E・§47）。base は前の（誰でも同じだった）間。 */
+/** 振りの間：技が高いほど短く、深手で長い。base は前の（誰でも同じだった）間。 */
 export function swingGap(base: number, skill: number, hurt: boolean): number {
   return base * (1.15 - 0.3 * Math.min(100, skill) / 100) * (hurt ? 1.15 : 1);
 }
@@ -317,7 +317,7 @@ export function matesNear(g: Game, s: Settlement, u: Undead, me: Fighter, R = 60
 }
 
 /**
- * 気づいた予兆への応じ方の決め（§44）。一人の守り手について、予兆ごとに一度だけ決めた物（foe・start は予兆が始まった時・parry・dodge・
+ * 気づいた予兆への応じ方の決め。一人の守り手について、予兆ごとに一度だけ決めた物（foe・start は予兆が始まった時・parry・dodge・
  * end はその一撃が届き終えるまで・jumped はもう跳んだ）と、前に弾いた時 last（nowOf の時）を持つ。何体にも狙われていても、予兆ごとに決めは一つ。
  */
 export interface ParryPlan { last: number; plans: { foe: number; start: number; parry: boolean; dodge: boolean; end: number; jumped?: boolean }[] }
@@ -350,7 +350,7 @@ export function canParry(u: Undead): boolean {
 export type Answer = 'parry' | 'dodge' | 'guard';
 
 /**
- * 気づいた予兆 u にどう応じるか（§44）。弾ける一撃なら弾きにいくか（arms.ts の parryChance）、弾かなければ跳び退くか（dodgeChance）を、
+ * 気づいた予兆 u にどう応じるか。弾ける一撃なら弾きにいくか（arms.ts の parryChance）、弾かなければ跳び退くか（dodgeChance）を、
  * どちらも技・気づいてから一撃までの余裕・傷から重みを付け、一つの予兆に一度だけ決める（毎フレーム振り直すと、いつかは必ず弾く・跳ぶことになるため）。
  * どちらでもなければ盾で受ける。盾で受けられない時は跳ぶ方へ寄せる。ほかの敵の振りかぶりを弾こうと構えている間は、その構えのまま待つ。
  * 前に弾いてから PARRY.cd の間は弾きにいかず、松明を持つ手では弾かない（主人公と同じ）。
@@ -378,7 +378,7 @@ export function decide(g: Game, me: Fighter, u: Undead, skill: number, hurt: boo
 }
 
 /**
- * 自分に来る一撃の予兆に気づいていれば応じる（住民の守り手と騎士で同じ。§44・§47）。弾く・盾で受けるならその場で構えて待ち、
+ * 自分に来る一撃の予兆に気づいていれば応じる（住民の守り手と騎士で同じ）。弾く・盾で受けるならその場で構えて待ち、
  * 跳ぶなら跳び始める（突進は向きが決まるまで身構えて待つ）。跳べなければ盾で受ける。
  * 足を止めて向き合う敵を返す（呼ぶ側はその敵を向いて、ほかに何もしない）。応じなくてよい（予兆に気づいていない・
  * 松明の手や下から来る根で受けられない）なら null で、そのまま戦う。max はスタミナの上限。
@@ -440,12 +440,12 @@ export function torchHand(g: Game, me: Fighter): boolean {
   return (holdsTorchL ??= holdsTorch_)(g, planKey(me));
 }
 
-/** 盾を構えているか（構えている間はスタミナの戻りが遅い。主人公と同じ。§44）。松明の手には盾がない。 */
+/** 盾を構えているか（構えている間はスタミナの戻りが遅い。主人公と同じ）。松明の手には盾がない。 */
 export function braced(g: Game, me: Fighter): boolean {
   return guarding(g, me) && !torchHand(g, me);
 }
 
-/** その一撃の予兆に気づいていたか（跳ばずに間合いに残っていれば、盾で受ける。§44）。 */
+/** その一撃の予兆に気づいていたか（跳ばずに間合いに残っていれば、盾で受ける）。 */
 export function noticed(g: Game, u: Undead, me: Fighter): boolean {
   const now = nowOf(g);
   return !!g.parryPlan.get(planKey(me))?.plans.some((o) => sameBlow(u, o, now));
@@ -460,7 +460,7 @@ export function parrying(g: Game, me: Fighter): boolean {
 }
 
 /**
- * 弾こうと構えていた者が、その一撃を正面から受けて弾く（§44）。弾けば true（傷は受けない）。facing はその者の向き。
+ * 弾こうと構えていた者が、その一撃を正面から受けて弾く。弾けば true（傷は受けない）。facing はその者の向き。
  * 弾いた敵はよろめき、構えも崩れる（主人公のパリィと同じ。画面の揺れと止めは主人公の時だけ）。
  */
 export function parryBlow(g: Game, u: Undead, me: Fighter, facing: number): boolean {

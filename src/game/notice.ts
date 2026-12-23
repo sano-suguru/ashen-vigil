@@ -1,4 +1,4 @@
-// 敵に気づく（設計書 §10）。物の裏や闇の中の亡者は、主人公か見張りが気づいた時だけ赤い輪郭で見せる。
+// 敵に気づく。物の裏や闇の中の亡者は、主人公か見張りが気づいた時だけ赤い輪郭で見せる。
 // 気づく距離は、明るさ・天気・木の茂り・向き・敵の種類・動きで大きく変わり、その中にいる間、近いほど早く気づく確率が高まる。
 // 気づいたかは見え方だけに使い、ほかの決まりは読まない。乱数は世界の乱数とは別に引く（sim の成り行きを変えない）。
 import type { Game } from './game';
@@ -37,7 +37,7 @@ const LOUD: Partial<Record<UndeadKind, number>> = {
   skeleton: 1.4, banner: 1.4, armor: 1.4, deadknight: 1.3, horse: 1.3, cart: 1.5, bell: 1.5,
   wraith: 0.55, dog: 0.6, werewolf: 0.6, hanged: 0.6, worm: 0.75,
 };
-/** いつも見せる者：祭壇の主は自分から挑む相手、穢れの樹は攻めている間だけ姿が出る（§28）。 */
+/** いつも見せる者：祭壇の主は自分から挑む相手、穢れの樹は攻めている間だけ姿が出る。 */
 const ALWAYS: Partial<Record<UndeadKind, true>> = { sourcelord: true, tree: true };
 
 /** この亡者に、いま誰かが気づいているか（描画が輪郭と体力バーを出すかに使う）。 */
@@ -88,7 +88,7 @@ export function update(g: Game, dt: number): void {
   g.noticeT = 0;
   const k = g.body;
   const dark = darkness(g.cal, g.clock);
-  // 天気の見えにくさ（霧・嵐・雨と雪）。移る途中は、前の天気との間（§49）。
+  // 天気の見えにくさ（霧・嵐・雨と雪）。移る途中は、前の天気との間。
   const sky = 1 - 0.5 * Wx.amount(g, 'fog') - 0.35 * Wx.amount(g, 'storm') - 0.2 * (Wx.amount(g, 'rain') + Wx.amount(g, 'snow'));
   // 見張り台・石壁の上に立っている見張り（主人公が上にいる時は主人公の目で見る）。
   const eyes: { x: number; y: number }[] = [];
@@ -106,7 +106,7 @@ export function update(g: Game, dt: number): void {
       if (left > 0) seen.set(u.id, left - step);
       continue;
     }
-    // 潜む枝絡み・吊られて待つ吊られ屍は、待ち伏せを明かさない（§28）。
+    // 潜む枝絡み・吊られて待つ吊られ屍は、待ち伏せを明かさない。
     if (u.lurk || u.hang) { if (left > 0) seen.set(u.id, left - step); continue; }
     const m = sightMul(g, u, dark, sky);
     let noticed = false, keep = false, byHero = false;

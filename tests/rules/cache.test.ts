@@ -1,4 +1,4 @@
-// 壺と木箱：町の跡と道ばたに置かれ、調べると少しの食料か木材が出るか空で、一度きり（設計書 §10）。
+// 壺と木箱：町の跡と道ばたに置かれ、調べると少しの食料か木材が出るか空で、一度きり。
 import { describe, expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
 import { findTarget } from '../../src/interact';

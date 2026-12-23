@@ -13,7 +13,7 @@ const hash3 = hash3_, matOf = matOf_, shade = shade_, MAT = { ...MAT_ } as typeo
 export const SQ = 0.5;
 // 焼き込みの細かさ：焼いた画像の 1 ピクセルが、ワールドの 1 単位（人物のドット 1 つ）になるように焼く。
 // 1 ボクセルを scale 単位の大きさで描くモデル（建物は 2.5）は、1 ボクセルを scale ピクセルで焼く。
-// こうして、建物・木・人物のドットの太さを画面の上でそろえる（設計書 §10）。
+// こうして、建物・木・人物のドットの太さを画面の上でそろえる。
 export const ANGLE_STEPS = 16;
 
 /** 灯るガラスのマスクの一枚（灯るピクセルを囲む四角）。src の (sx, sy) から w × h の所を、画像の左上から (ox, oy) ずらして重ねる。 */
@@ -222,7 +222,7 @@ const MAX_PENDING = 600;
 export let bakeCount = 0;
 
 /**
- * 冬の間は、どの物にも上に雪を積もらせて焼く（§33 の 32）。値は地面と同じ雪の深さの段（0 は雪がない。snow.ts）で、
+ * 冬の間は、どの物にも上に雪を積もらせて焼く。値は地面と同じ雪の深さの段（0 は雪がない。snow.ts）で、
  * 地面が薄い雪の時は物の上も薄い。renderer が毎フレーム決める。
  */
 let snow = 0;
@@ -1069,7 +1069,7 @@ export function hasShadeMask(name: ModelName, variant: number, rotIn: number, sc
 }
 
 /**
- * 建物が冬の地面に落とす陰の形（雪の残る所。§50）。モデルの柱ごとに、上の端の高さの分だけ日と反対へ (dx, dy)（高さ 1 あたりの伸び）掃く。
+ * 建物が冬の地面に落とす陰の形（雪の残る所）。モデルの柱ごとに、上の端の高さの分だけ日と反対へ (dx, dy)（高さ 1 あたりの伸び）掃く。
  * 雪の残り方は一日の日の当たり方で決まるので、時刻で動く影ではなく、昼の影と同じ向きと長さで決めておく。
  */
 export function shadeMask(name: ModelName, variant: number, rotIn: number, scale: number, dx: number, dy: number): ShadeMask {
@@ -1335,7 +1335,7 @@ const PANE_HI = rgba(0xffbc67), PANE_LO = rgba(0xe69249);
 
 /**
  * 板葺きの小屋。木目と欠けは板ごとに、雨だれは段をまたいで同じ位置に描く。
- * 割れと雨だれは、雨水と日を長く受ける所に寄せる（§15）：軒に近い段ほど、ずり下がった板（すき間から水が回る）ほど多い。
+ * 割れと雨だれは、雨水と日を長く受ける所に寄せる：軒に近い段ほど、ずり下がった板（すき間から水が回る）ほど多い。
  */
 function shingleShade(u: number, v: number, course: number, plank: number, side: number, along: number, slipped: boolean, seed: number): number {
   if (course === 0 && v < 2) return v === 0 ? 1.32 : 0.8;
@@ -1467,7 +1467,7 @@ function stonePat(U: number, V: number): void {
 }
 /** 小屋の切石。目地を浅くし、窓まわりの短い壁にも数枚の石を見せる。 */
 function smallStonePat(u: number, v: number): void {
-  // 欠けと継ぎ直した石は、泥はねや物の当たる足元に寄せる（§15）。上を向いた面（v が負）は足元に数えない。
+  // 欠けと継ぎ直した石は、泥はねや物の当たる足元に寄せる。上を向いた面（v が負）は足元に数えない。
   const low = v > 0 ? Math.max(0, 1 - v / 24) : 0;
   // 積む段ごとに目地をずらし、幅の広い石の一部だけ小石二つで継ぐ。
   // 12ピクセルを高さ 5・3・4 の三段に積み、横に長い目地を揃えすぎない。

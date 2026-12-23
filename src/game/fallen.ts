@@ -1,4 +1,4 @@
-// 落ちた町から始める（設計書 §55「落ちた町から始める時」）。プレイヤーの集落は、昨夜、群れに門を破られて落ちた町の跡に開く。
+// 落ちた町から始める。プレイヤーの集落は、昨夜、群れに門を破られて落ちた町の跡に開く。
 // 焼け残った聖堂のまわりの柵の輪の外、田畑の内に、町の跡を落ち方から置く：群れの来た側（疫病の出どころの側）の古い町の壁は破られ、
 // 門の通り沿いの家々は焼け落ち、破れ目から聖堂へ逃げる途中で荷車が倒れ、壁の内の囲いの家畜が死んでいる。
 // 跡は建物として持ち（保存され、道を塞ぎ、ほかの建物の置き場から外れる）、住民と主人公が片付けると消えて木と石が戻る。
@@ -94,7 +94,7 @@ export function layFallenTown(g: Game, s: Settlement): void {
     if (houses >= HOUSES) break;
     if (place(g, rng, s, 'burnthouse', p.x, p.y, 0, 18, rng.int(0, 2))) houses++;
   }
-  // 焼けた家の脇と倒れた荷車のそばに、持ち出せずに散らばった家財（壺と木箱。§10）。蓄えを抱えたまま破られた町なので、中身が残りやすい。
+  // 焼けた家の脇と倒れた荷車のそばに、持ち出せずに散らばった家財（壺と木箱）。蓄えを抱えたまま破られた町なので、中身が残りやすい。
   // 建物の体の下と、柵の輪のそば（夜に守り手と篝火が立つ所）には置かない。
   const ringIn = ringR(s) + RING_GAP * 2;
   const under = (x: number, y: number) => dist(x, y, s.x, s.y) < ringIn
@@ -107,7 +107,7 @@ export function layFallenTown(g: Game, s: Settlement): void {
     for (let i = 0; i < n; i++) g.cacheOpen.push(false);
   }
   layDead(g, rng, s, under);
-  // 昨夜の群れに踏み荒らされた畑（踏み跡は次の日の終わりまで残る。§41）。
+  // 昨夜の群れに踏み荒らされた畑（踏み跡は次の日の終わりまで残る）。
   for (const b of g.bOf(s)) if (b.type === 'farm') b.trampledDay = g.clock.day;
   g.navDirty = true;
 }
@@ -116,7 +116,7 @@ export function layFallenTown(g: Game, s: Settlement): void {
 const WALL_SEGS = [-2, -1, 1];
 
 /**
- * 破られた古い町の壁：村が最初に囲う輪の線の上に、群れの来た側の破れ目を挟んで置く（§55「古い壁に寄り添う村」）。
+ * 破られた古い町の壁：村が最初に囲う輪の線の上に、群れの来た側の破れ目を挟んで置く。
  * 壁のある区画には柵を立てず、破れ目だけを柵でふさぐ。破れ目が門の向きにかかれば、破れ目を門の区画にする。
  */
 export function layWall(g: Game, s: Settlement, breach: number): void {
@@ -156,7 +156,7 @@ function wallFits(g: Game, s: Settlement, x: number, y: number, rot: number): bo
 }
 
 /**
- * 住民が町の壁の残りを崩してよいか：資材を待っている建てかけの物に、石が足りない時だけ（§55）。
+ * 住民が町の壁の残りを崩してよいか：資材を待っている建てかけの物に、石が足りない時だけ。
  * ふだんは、後で背にする壁として残す。
  */
 export function stoneShort(g: Game, s: Settlement): boolean {
@@ -168,7 +168,7 @@ export function clearable(g: Game, s: Settlement, b: Building, short = stoneShor
   return isRemnant(b.type) && (b.type !== 'wallstub' || short);
 }
 
-/** 夜明け：破られて崩れ切った町の壁の残りを取り払う。戻らないので、その区画は柵でふさぐことになる（§55）。 */
+/** 夜明け：破られて崩れ切った町の壁の残りを取り払う。戻らないので、その区画は柵でふさぐことになる。 */
 export function onDawn(g: Game): void {
   for (const b of g.buildings.filter((o) => o.type === 'wallstub' && o.broken)) g.removeBuilding(b);
 }
@@ -181,7 +181,7 @@ export const FALL_NIGHT_CAUSE = '町が落ちた夜、屍者の群れに襲わ�
 
 /**
  * 昨夜倒れた町の人を、名と記録を持つ亡骸として置く。焼けた家の戸口と倒れた荷車のそば、破れ目から聖堂へ逃げる途中に倒れている。
- * 最初の昼に弔わなければ、その夜に起き上がる（§19）。
+ * 最初の昼に弔わなければ、その夜に起き上がる。
  */
 function layDead(g: Game, rng: Rng, s: Settlement, under: (x: number, y: number) => boolean): void {
   const spots = rng.shuffle(remnantsOf(g, s).filter((b) => b.type === 'burnthouse' || b.type === 'wreckcart'));

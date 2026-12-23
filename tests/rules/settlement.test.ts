@@ -1,4 +1,4 @@
-// 集落（設計書 §3・§6・§14・§19）：LOD・NPC の騎士・開拓・移り住み・育つ・陥落と跡・最後の記録・
+// 集落：LOD・NPC の騎士・開拓・移り住み・育つ・陥落と跡・最後の記録・
 // 住み直し・世界の終わり・集落の性格。
 import { describe, expect, test, vi } from 'vitest';
 import type { Game } from '../../src/game/game';
@@ -31,7 +31,7 @@ function skipTrip(r: Resident): void {
   r.x = t.tx; r.y = t.ty + 1; r.path = [];
 }
 
-describe('LOD（§14）', () => {
+describe('LOD', () => {
   test('はじめは近くの集落だけが一人ずつ動き、遠くの集落は住民が止まったまま数字で暮らしが進む', () => {
     const g = newGame();
     const vs = fenced(g), camp = campOf(g);
@@ -59,7 +59,7 @@ describe('LOD（§14）', () => {
   });
 });
 
-describe('NPC の騎士（§14）', () => {
+describe('NPC の騎士', () => {
   test('夜になると、主人公の近くの集落に襲撃の計画が立ち、NPC の騎士が戦う', () => {
     const g = newGame();
     const vs = fenced(g);
@@ -103,7 +103,7 @@ describe('NPC の騎士（§14）', () => {
   });
 });
 
-describe('開拓と移り住み（§14）', () => {
+describe('開拓と移り住み', () => {
   test('人が多く食料に余裕のある集落から開拓者が出ていき、着いた所に新しい集落が開かれる', () => {
     const g = newGame();
     away(g);
@@ -168,7 +168,7 @@ describe('開拓と移り住み（§14）', () => {
     expect(g.rOf(donor).some((r) => r.job === 'carpenter')).toBe(true);
   });
 
-  test('騎士は誓った集落を離れず、開拓者に選ばれない（§29）', () => {
+  test('騎士は誓った集落を離れず、開拓者に選ばれない', () => {
     const g = newGame();
     const donor = pioneerReady(g);
     const n = knightOf(g, donor)!;
@@ -179,7 +179,7 @@ describe('開拓と移り住み（§14）', () => {
     expect(kr.sid).toBe(donor.id);
   });
 
-  test('主人公がそばにいて一人ずつ動かしている主人公の集落からも、住民が自分から移り住む（§3：近くと遠くで決まりは同じ）', () => {
+  test('主人公がそばにいて一人ずつ動かしている主人公の集落からも、住民が自分から移り住む（近くと遠くで決まりは同じ）', () => {
     const g = newGame();
     const from = g.home;
     for (const s of g.settlements) { s.nextPioneerDay = 1e9; s.nextMigrantDay = s === from ? 0 : 1e9; }
@@ -247,7 +247,7 @@ describe('開拓と移り住み（§14）', () => {
     expect(tier(g, camp).index).toBeGreaterThan(t0);
   });
 
-  test('開拓で空いた土地に開く時は、門の前が水に掛かる所を選ばない（§48「門の前」）', () => {
+  test('開拓で空いた土地に開く時は、門の前が水に掛かる所を選ばない', () => {
     const g = newGame();
     const from = fencedOf(g);
     const st = g.rng.state;
@@ -269,7 +269,7 @@ describe('開拓と移り住み（§14）', () => {
   });
 });
 
-describe('陥落と跡（§14・§19）', () => {
+describe('陥落と跡', () => {
   test('住民が全員死んだ集落は廃村になり、跡は湧く場所・漁れる場所になる', () => {
     const g = newGame();
     const s = campOf(g);
@@ -396,7 +396,7 @@ describe('陥落と跡（§14・§19）', () => {
   });
 });
 
-describe('世界は終わらない（§30）', () => {
+describe('世界は終わらない', () => {
   test('すべての集落が落ちても世界は続く：最後の集落が落ちた日を記録し、知らせを出す', () => {
     const g = newGame(12346);
     // 主人公の死の知らせは上書きしないので、ここでは主人公の死を待たずに確かめる。
@@ -413,7 +413,7 @@ describe('世界は終わらない（§30）', () => {
     expect(g.emptySince).toBe(day);
   });
 
-  test('主人公が倒れても世界は続く。主人公の集落が落ちても、ほかの集落があれば世界は終わらない（§26 C・§29）', () => {
+  test('主人公が倒れても世界は続く。主人公の集落が落ちても、ほかの集落があれば世界は終わらない', () => {
     const g = newGame(12347);
     const hero = g.resident(g.heroRid)!;
     knockDown(g);
@@ -427,7 +427,7 @@ describe('世界は終わらない（§30）', () => {
   });
 });
 
-describe('集落の性格（§17）', () => {
+describe('集落の性格', () => {
   test('畑の村は畑の実りが多い', () => {
     const g = newGame();
     const farm = g.settlements.find((s) => s.kind === 'farm');

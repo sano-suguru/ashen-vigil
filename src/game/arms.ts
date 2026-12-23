@@ -1,9 +1,9 @@
-// 手にする武器と、武器ごとの連撃・パリィ（設計書 §44）。主人公（body.ts）と、人の側（住民・騎士。residents.ts・npc.ts・brawl.ts）で同じ表を使う。
+// 手にする武器と、武器ごとの連撃・パリィ。主人公（body.ts）と、人の側（住民・騎士。residents.ts・npc.ts・brawl.ts）で同じ表を使う。
 // ほかのモジュールを import しない（どこからでも import できるように）。
 
 export type WeaponKind = 'stick' | 'tool' | 'spear' | 'sword';
 
-/** 体の大きさ（§26 F・§29）：子ども 40・大人 60・見張りと騎士 70。主人公も住民も騎士も同じ（§44）。 */
+/** 体の大きさ：子ども 40・大人 60・見張りと騎士 70。主人公も住民も騎士も同じ。 */
 export function bodyOf(job: string, age: number): { hp: number; stamina: number } {
   if (age < 15) return { hp: 40, stamina: 60 };
   if (job === 'watchman' || job === 'knight') return { hp: 70, stamina: 85 };
@@ -11,10 +11,10 @@ export function bodyOf(job: string, age: number): { hp: number; stamina: number 
 }
 
 /**
- * スタミナ（§5・§44）：主人公・住民・騎士で同じ。振る・射るたびに attack（連撃の段の cost を掛ける）を使い、min より少なければ振れない。
+ * スタミナ：主人公・住民・騎士で同じ。振る・射るたびに attack（連撃の段の cost を掛ける）を使い、min より少なければ振れない。
  * 使ってから delay 秒たつと、毎秒 regen ずつ戻る。
  */
-/** guard は盾を構えている間のスタミナの戻りの倍率（主人公・住民・騎士で同じ。§44）。 */
+/** guard は盾を構えている間のスタミナの戻りの倍率（主人公・住民・騎士で同じ）。 */
 export const STAMINA = { attack: 22, regen: 24, delay: 0.8, min: 10, guard: 0.35 } as const;
 
 /** スタミナを持つ者（住民・騎士）。stamina がなければ満ちている。 */
@@ -39,7 +39,7 @@ export function spend(o: Tiring, max: number, cost: number): void {
   o.staminaDelay = STAMINA.delay;
 }
 
-/** 剣を持たない者の手にしている物（§26 F）：子どもは棒 0.4、見張りは槍 0.8、務めの道具のない者は棒 0.5、ほかは仕事道具 0.7。 */
+/** 剣を持たない者の手にしている物：子どもは棒 0.4、見張りは槍 0.8、務めの道具のない者は棒 0.5、ほかは仕事道具 0.7。 */
 export function armsOf(job: string, age: number): { kind: WeaponKind; mul: number } {
   if (age < 15) return { kind: 'stick', mul: 0.4 };
   if (job === 'watchman') return { kind: 'spear', mul: 0.8 };
@@ -75,13 +75,13 @@ export const COMBO: Record<WeaponKind, ComboStep[]> = {
 
 /**
  * 武器ごとの、盾の構え（と空の鎧）を削る強さの倍率。弾いて崩すのは腕（「戦う」の技）で、構えを削るのは武器で分ける：
- * 剣が最も削り、見張りの槍が次ぎ、仕事道具と棒は削りにくい（骸骨兵には剣を持つ者が強い。夜の守りの務めの見張りは弱めない。§28）。剣の出来（鍛えた長剣など）はこの上に掛ける。
+ * 剣が最も削り、見張りの槍が次ぎ、仕事道具と棒は削りにくい（骸骨兵には剣を持つ者が強い。夜の守りの務めの見張りは弱めない）。剣の出来（鍛えた長剣など）はこの上に掛ける。
  */
 export const GUARD_BITE: Record<WeaponKind, number> = { sword: 1, spear: 0.9, tool: 0.6, stick: 0.45 };
 
 /**
  * 一撃が敵に当たった時の押し戻しの強さ（knock。連撃の段の knock を掛ける）と、構えを崩した時に敵がよろめく秒（broke）。
- * 打つ者で変えない（§28）：手の武器は誰が振っても同じで、武器ごとの違いは連撃の段で付ける。矢・石は手の武器より軽い。
+ * 打つ者で変えない：手の武器は誰が振っても同じで、武器ごとの違いは連撃の段で付ける。矢・石は手の武器より軽い。
  */
 export const HIT = { melee: { knock: 10, broke: 2.4 }, shot: { knock: 5, broke: 2 } } as const;
 
@@ -111,7 +111,7 @@ export function nextStep(steps: readonly ComboStep[], prev: number | undefined, 
 /**
  * 人の側が、気づいた振りかぶりを弾こうとする確率。気づいてから振り下ろしまでの残り slack（秒）が長いほど・
  * 「戦う」の技が高いほど弾きにいき、深手では落ち着いて構えられない。
- * 一様な乱れにはせず、原因（技・間合いの余裕・傷）で重みを付ける（§15・§47）。
+ * 一様な乱れにはせず、原因（技・間合いの余裕・傷）で重みを付ける。
  */
 export function parryChance(skill: number, slack: number, hurt: boolean): number {
   const s = Math.min(100, Math.max(0, skill)) / 100;
@@ -133,7 +133,7 @@ export function dodgeChance(skill: number, slack: number, hurt: boolean, noGuard
 }
 
 /**
- * 回避（跳び退き）：主人公・住民・騎士で同じ決まり（§44）。cost はスタミナ、time は跳ぶ秒、speed は跳び始めの速さ（だんだん落ちる）、
+ * 回避（跳び退き）：主人公・住民・騎士で同じ決まり。cost はスタミナ、time は跳ぶ秒、speed は跳び始めの速さ（だんだん落ちる）、
  * invuln は跳び始めから打たれない秒、delay はスタミナが戻り始めるまでの秒。
  */
 export const DODGE = { cost: 26, time: 0.4, speed: 175, invuln: 0.3, delay: 0.7 } as const;

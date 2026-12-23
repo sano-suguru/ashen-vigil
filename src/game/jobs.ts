@@ -1,4 +1,4 @@
-// 第6段階で足した職業（設計書 §26 G）：墓守・薬師・行商人・鐘つき・祓い手。
+// 第6段階で足した職業：墓守・薬師・行商人・鐘つき・祓い手。
 //   どれも、見た目・できること・育つ技・手放す物をそろえる。住民（NPC）も主人公も同じ決まりで動く。
 //   - 墓守：夕暮れに、今夜起き上がるはずの亡骸を見守って一晩遅らせる（一人一度）。皆に少し避けられる（結ばれにくい）。
 //   - 薬師：沼の薬草を遠くまで摘みに出て、煎じて使う。薬師のいる集落では薬草一つで二人を治せる。遠出の危険。
@@ -77,7 +77,7 @@ export function keepVigil(g: Game): void {
 export function ringBells(g: Game): void {
   if (g.night) return;
   const dl = dayLen(g.cal, g.clock.day);
-  // 大群の日は、午後のうちに早鐘を打つ（§33 の 29）。
+  // 大群の日は、午後のうちに早鐘を打つ。
   const horde = hordeDay(g);
   if (g.clock.t < dl - (horde ? HORDE_WARN : 75)) return;
   for (const s of g.settlements) {
@@ -101,7 +101,7 @@ export function belled(g: Game, s: Settlement | undefined): boolean {
 
 // ---- 薬師 ----
 
-/** 感染を治すのに要る薬草（薬師がいれば半分。§26 G）。 */
+/** 感染を治すのに要る薬草（薬師がいれば半分）。 */
 export function herbCost(g: Game, s: Settlement): number {
   return has(g, s, 'herbalist') ? 0.5 : 1;
 }

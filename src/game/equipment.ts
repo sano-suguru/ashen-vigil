@@ -1,4 +1,4 @@
-// 身に着けた物と荷（§61）。同じ種類でも、別々に受け渡せる一品として扱う。
+// 身に着けた物と荷。同じ種類でも、別々に受け渡せる一品として扱う。
 import type { Game } from './game';
 import type { Drop, GearSlot, Resident, Resource, Kit, Settlement } from './types';
 import { armsOf } from './arms';

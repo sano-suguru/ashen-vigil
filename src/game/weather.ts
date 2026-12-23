@@ -1,4 +1,4 @@
-// 天気の移り変わり（設計書 §49）。天気は種類ごとに続く長さを持ち、次の天気は今の天気から決まる。
+// 天気の移り変わり。天気は種類ごとに続く長さを持ち、次の天気は今の天気から決まる。
 // 現実の気象を再現するのではなく、それらしく見えて面白い流れにする。
 import type { Game } from './game';
 import type { Weather } from './types';
@@ -472,7 +472,7 @@ export function coming(g: Game): Weather | null {
   return best;
 }
 
-/** 今夜（または今）霧か：夕方の見張りが兆しを掴みにくい（§19）。 */
+/** 今夜（または今）霧か：夕方の見張りが兆しを掴みにくい。 */
 export function foggyNight(g: Game): boolean {
   if (g.wx.now === 'fog') return true;
   const toDawn = dayLen(g.cal, g.clock.day) + nightLen(g.cal, g.clock.day) - g.clock.t;

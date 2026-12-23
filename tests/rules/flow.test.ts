@@ -1,4 +1,4 @@
-// 時が流れる（設計書 §26 D）。一人の人生の中では流さなくなった（§33 の 1）。ここで確かめるのは、数年を流す仕組みそのもの（ツールと、人生の間の早送りの土台）と、結婚の申し出。
+// 時が流れる。一人の人生の中では流さなくなった。ここで確かめるのは、数年を流す仕組みそのもの（ツールと、人生の間の早送りの土台）と、結婚の申し出。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import * as Hero from '../../src/game/hero';
@@ -15,7 +15,7 @@ function atHome(birth: 'farmer' | 'knight' = 'farmer', age?: number): Game {
   noRaids(g);
   const r = Hero.heroOf(g)!;
   if (age != null) r.age = age;
-  // 生まれのくじで与えられた連れ合い（§33 の 25）は外しておく（子の誕生や誓いで止まらないように）。
+  // 生まれのくじで与えられた連れ合いは外しておく（子の誕生や誓いで止まらないように）。
   const sp = g.resident(r.spouseId);
   if (sp) sp.spouseId = null;
   r.spouseId = null;
@@ -24,7 +24,7 @@ function atHome(birth: 'farmer' | 'knight' = 'farmer', age?: number): Game {
   // 結婚の申し出で止まらないように（申し出のテストでは戻す）。
   g.life.proposalDay = 1e9;
   toDay(g);
-  // 家のない騎士には、家を一つ建てておく（騎士も自分の家で流す。§29）。
+  // 家のない騎士には、家を一つ建てておく（騎士も自分の家で流す）。
   if (!Hero.restPlace(g)) { const s = g.settlement(r.sid)!; g.addBuilding(s, 'house', s.x + 90, s.y - 90, 0, true); r.homeId = null; Residents.assignHomes(g, s); }
   const p = Hero.restPlace(g)!;
   g.body.x = p.x;
@@ -32,7 +32,7 @@ function atHome(birth: 'farmer' | 'knight' = 'farmer', age?: number): Game {
   return g;
 }
 
-describe('流れる（§26 D）', () => {
+describe('流れる', () => {
   test('三年を流すと、三季節が過ぎて三つ年を取り、家から出て戻る。流れる間のことは「◯年後」にまとまる', () => {
     const g = atHome('farmer', 20);
     const r = Hero.heroOf(g)!;
@@ -49,7 +49,7 @@ describe('流れる（§26 D）', () => {
     expect(sm.lines[0]).toContain(`${age + 3}歳`);
   });
 
-  test('長い冬の世界（冬が 8 日）でも、二年を流せば年が二回変わり、ちょうど二つ年を取る（§27）', () => {
+  test('長い冬の世界（冬が 8 日）でも、二年を流せば年が二回変わり、ちょうど二つ年を取る', () => {
     const g = atHome('farmer', 20);
     g.cal = makeCalendar([5, 5, 5, 8], g.world.history.yearsAgo);
     const r = Hero.heroOf(g)!;
@@ -81,7 +81,7 @@ describe('流れる（§26 D）', () => {
     const sp = g.makeResident(s.id, r.sex === 'm' ? 'f' : 'm', 25, 'gatherer', 'founder', r.x, r.y);
     // ほかの夫婦を解いておく（子は一つの集落で一夜に一人。一年は二十日なので、待つと長くなる）。
     for (const o of g.residents) if (o.spouseId != null && o !== r && o !== sp) o.spouseId = null;
-    // 獣の呪いを受けた人がいると、夜に家族が裂かれることがある（§28）。このテストでは外しておく。
+    // 獣の呪いを受けた人がいると、夜に家族が裂かれることがある。このテストでは外しておく。
     for (const o of g.residents) o.curseDay = undefined;
     (g.world.mods as { wandererMul: number }).wandererMul = 0;
     // 連れ合いが開拓者として発つと子は生まれないので、このテストでは開拓者を出さない。
@@ -140,7 +140,7 @@ describe('流れる（§26 D）', () => {
     void o;
   });
 
-  test('申し出は三年（六十日）に一度ほどで、白髪の人や老いが来た主人公には来ない（§33 の 35）', () => {
+  test('申し出は三年（六十日）に一度ほどで、白髪の人や老いが来た主人公には来ない', () => {
     const g = atHome('farmer', 22);
     const r = Hero.heroOf(g)!;
     const s = g.settlement(r.sid)!;
@@ -152,7 +152,7 @@ describe('流れる（§26 D）', () => {
     for (let d = 0; d < 300; d++) { g.clock.day++; expect(Flow.proposal(g, r)).toBeUndefined(); }
   });
 
-  test('遊ぶ中で、申し出は朝に来て、受けるか断るかを選ぶ（時を流さない。§33 の 1・25）', () => {
+  test('遊ぶ中で、申し出は朝に来て、受けるか断るかを選ぶ（時を流さない）', () => {
     const g = atHome('farmer', 26);
     const r = Hero.heroOf(g)!;
     const s = g.settlement(r.sid)!;

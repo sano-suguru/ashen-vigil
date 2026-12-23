@@ -1,4 +1,4 @@
-// 掲示板：何を建てるかは住民が決め、掲示板にはその予定と理由が出る（設計書 §5）。
+// 掲示板：何を建てるかは住民が決め、掲示板にはその予定と理由が出る。
 import { chapelOf } from '../../src/game/settlement';
 import { setChapelTier, STONE_CHAPEL } from '../../src/game/buildings';
 import { describe, expect, test } from 'vitest';

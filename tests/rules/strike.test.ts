@@ -1,4 +1,4 @@
-// 主人公の一撃（src/game/body.ts の swingHit）：槍は幅を狭く遠くまで突き、剣・道具は広く薙ぐ（設計書 §38）。
+// 主人公の一撃（src/game/body.ts の swingHit）：槍は幅を狭く遠くまで突き、剣・道具は広く薙ぐ。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import * as Hero from '../../src/game/hero';
@@ -49,7 +49,7 @@ describe('槍と剣の届き方', () => {
   });
 });
 
-describe('当たりの手応え（§38）', () => {
+describe('当たりの手応え', () => {
   test('当たった敵は、打たれた向きへ一度にではなく数フレームかけて滑り、0.3 秒ほどで止まる', () => {
     const g = hero('farmer');
     const k = g.body;
@@ -60,7 +60,7 @@ describe('当たりの手応え（§38）', () => {
     k.action = 'attack'; k.actionT = BODY.attackHit - 0.01; k.hitDone = false;
     g.update(1 / 30, null);
     const x1 = u.x;
-    expect(x1 - x0).toBeLessThan(8 * comboStep(g).knock); // 当たったフレームで全部は動かない（仕事道具は重い一振りで、押し戻しも大きい。§44）
+    expect(x1 - x0).toBeLessThan(8 * comboStep(g).knock); // 当たったフレームで全部は動かない（仕事道具は重い一振りで、押し戻しも大きい）
     const xs: number[] = [];
     for (let i = 0; i < 10; i++) { g.update(1 / 30, null); xs.push(u.x); }
     expect(xs[2]).toBeGreaterThan(x1 + 2); // 続くフレームで滑る

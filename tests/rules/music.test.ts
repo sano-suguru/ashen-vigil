@@ -1,4 +1,4 @@
-// 音楽の一日の予定（設計書 §35「場面ごとの鳴り方」）：時刻だけで性格を変え、一節鳴らしたら長く黙る。
+// 音楽の一日の予定：時刻だけで性格を変え、一節鳴らしたら長く黙る。
 import { describe, expect, test } from 'vitest';
 import { Rng } from '../../src/core/rng';
 import { AEOLIAN, DORIAN, DUSK_LEAD, PHRYGIAN, planDay, vary, type Note } from '../../src/audio/music';
@@ -89,7 +89,7 @@ function family() {
 }
 
 // つながりのある人の弔いで哀歌が鳴ることは、弔いのテスト（funeral.test.ts）にある。
-describe('人生の出来事の音楽（§35）', () => {
+describe('人生の出来事の音楽', () => {
   test('つながりのある人：家族（連れ合い・子・親・孫・兄弟姉妹）だけ', () => {
     const { g, r, sp, kid, stranger, s } = family();
     expect(Hero.tiedToHero(g, sp)).toBe(true);

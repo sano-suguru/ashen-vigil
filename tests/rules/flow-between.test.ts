@@ -1,4 +1,4 @@
-// 人生と人生の間の早送り（設計書 §33 の 7・20）。時を流す仕組み（flow.test.ts）を、一生の終わりから次の人生へ渡す所で使う。
+// 人生と人生の間の早送り。時を流す仕組み（flow.test.ts）を、一生の終わりから次の人生へ渡す所で使う。
 // 重いテストが多く、一つのファイルにまとめると CI で分けて走らせる時に一台だけ遅れるので、flow.test.ts から分けている。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
@@ -10,7 +10,7 @@ import { reload } from '../helpers/game';
 import * as Review from '../../src/game/review';
 import * as Life from '../../src/game/life';
 
-describe('人生と人生の間（§33 の 7・20）', () => {
+describe('人生と人生の間', () => {
   /** 主人公に幼い娘を持たせてから死なせる。 */
   function diedWithChild(seed = 12345): { g: Game; dead: ReturnType<typeof Hero.heroOf> & object; kid: ReturnType<Game['makeResident']> } {
     const g = new Game(seed, undefined, { birth: 'farmer' });
@@ -26,7 +26,7 @@ describe('人生と人生の間（§33 の 7・20）', () => {
     return { g, dead, kid };
   }
 
-  test('流れる年は 3〜8 年で、4〜5 年が出やすい（一様にしない。§15）', () => {
+  test('流れる年は 3〜8 年で、4〜5 年が出やすい（一様にしない）', () => {
     const g = new Game(12345, undefined, { birth: 'farmer' });
     const count = new Map<number, number>();
     for (let id = 0; id < 2000; id++) { const y = Flow.betweenYears(g, id); count.set(y, (count.get(y) ?? 0) + 1); }
@@ -107,7 +107,7 @@ describe('人生と人生の間（§33 の 7・20）', () => {
     expect(Flow.endBetween(b)).toEqual(Flow.endBetween(a.g));
   });
 
-  test('早送りの景色の速さで刻んで進めても、一息に流した時と同じ結果になる（§33 の 32）', () => {
+  test('早送りの景色の速さで刻んで進めても、一息に流した時と同じ結果になる', () => {
     // 前のゲームの刻みの余りを、次のゲームに持ち越さない（読み込み直すと、同じページで新しいゲームを作る）。
     // 別のゲームを先に半端に刻んでおく。刻みの余りが Game の外（モジュール）にあると、ここで a と b の結果が食い違う。
     Life.update(new Game(1, undefined, { birth: 'farmer' }), 2.9);
