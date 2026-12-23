@@ -7,7 +7,7 @@
 </style></head>
 <body><canvas id="c"></canvas>
 <script type="module">
-import { buildModel, MODEL_VARIANTS } from '/src/art/models.ts';
+import { buildModel, MODEL_VARIANTS, treeVariant } from '/src/art/models.ts';
 import { getBaked, beginBakeFrame, setSnow, SQ } from '/src/render/stack.ts';
 import { CAM_BASE } from '/src/render/camera.ts';
 import { BUILDING_SCALE, PROP_SCALE } from '/src/game/constants.ts';
@@ -29,6 +29,10 @@ import { Game } from '/src/game/game.ts';
 import { computeFlow } from '/src/game/undead.ts';
 import { rebuildNav } from '/src/game/village.ts';
 import { GRID_W, GRID_H, CELL, WORLD_W, WORLD_H } from '/src/game/constants.ts';
+// 描ける姿の番号。木は季節の番号に欠番がある（季節で変わるのは広葉樹の 0〜2 だけ。treeVariant）。
+const variantsOf = (name) => name === 'tree'
+  ? [...Array(8).keys(), ...[0, 1, 2, 3].flatMap((season) => [0, 1, 2].map((base) => treeVariant(base, season)))]
+  : [...Array(MODEL_VARIANTS[name] ?? 1).keys()];
 
 await document.fonts.load('14px Shinonome');
 const view = new URLSearchParams(location.search).get('view');
@@ -117,7 +121,7 @@ if (view === 'stack') {
   const names = ['chapel', 'house', 'storehouse', 'watchtower', 'well', 'farm', 'palisade', 'palisade_gate', 'stonewall', 'stonewall_gate', 'brazier', 'noticeboard', 'smithy', 'graveplot', 'altar', 'tree', 'rock', 'gravestone', 'ruin', 'bush', 'stump', 'reeds', 'wetrock', 'driftwood', 'snag', 'boulder'];
   const items = [];
   // 聖堂の積もる物の姿（20 通り）は keepsakes のページで見る。
-  for (const n of names) for (let v = 0; v < (n === 'chapel' ? 1 : MODEL_VARIANTS[n]); v++) items.push([n, v]);
+  for (const n of names) for (const v of n === 'chapel' ? [0] : variantsOf(n)) items.push([n, v]);
   const cols = 9, cw = 165, ch = 190;
   size(cols * cw + 40, Math.ceil(items.length / cols) * ch + 90);
   text(`ボクセルモデル一覧（${items.length} 種・すべてコードで組み立て）`, 20, 18, GOLD, 2);
@@ -539,7 +543,7 @@ if (view === 'stack') {
   // 灯る窓のあるモデルは、夜に暗くして窓を灯した姿も並べる（夜の光の当たり方そのものではない）。
   const q = new URLSearchParams(location.search);
   const name = q.get('model') ?? 'house';
-  const vs = !q.get('v') || q.get('v') === 'all' ? [...Array(MODEL_VARIANTS[name] ?? 1).keys()] : q.get('v').split(',').map(Number);
+  const vs = !q.get('v') || q.get('v') === 'all' ? variantsOf(name) : q.get('v').split(',').map(Number);
   const k = Number(q.get('k') ?? 3), snow = Number(q.get('snow') ?? 0);
   setSnow(snow);
   const sc = PROP_SCALE[name] ?? BUILDING_SCALE;
