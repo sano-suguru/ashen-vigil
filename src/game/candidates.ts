@@ -4,6 +4,8 @@
 //     世界の一日目にはどこにも墓守・行商人・祓い手がいないので、弔う・運ぶの候補がほとんど出ない（ユーザーと決めた）。
 //   - 候補は一人ずつ本当に世界に置いて（birth.realize）見せる物を拾い、すぐに置く前の世界へ戻す。選んだ候補は、同じシードから置き直すので、見せた人と同じになる。
 //   - 候補は世界の状態とシードから決まるので、開き直しても同じ顔ぶれになる（引き直しはない）。
+//   - 向きを生まれだけで分けると、よくある生まれはどれも村を育てる向きなので、たまに・まれの生まれが毎回出る。務めと集落にも向きを載せる。
+//   - 世界に合う務めや集落がない向きは抜く（候補のために作ると、世界の成り行きと食い違う）。
 import type { Game } from './game';
 import type { Resident, Settlement, BirthKind } from './types';
 import type { Job } from '../art/kinds';
@@ -149,7 +151,7 @@ function plan(g: Game, rng: Rng, lean: Lean, kind: Kind, first: boolean, used: S
   return { kind, lean, sid: pick.s.id, job: pick.job, age, seed: rng.int(1, 0x7fffffff) };
 }
 
-/** 初めての人向けの印を付けられる集落（柵が閉じ、騎士がいる）。 */
+/** 初めての人向けの印を付けられる集落（柵が閉じ、騎士がいる。昼の仕事から仕組みを覚え、最初の夜と大群を住民と越えられる）。 */
 function sheltered(g: Game, s: Settlement | undefined): boolean {
   return !!s && palisaded(g, s) && Oath.knightsOf(g, s).length > 0;
 }
@@ -157,7 +159,8 @@ function sheltered(g: Game, s: Settlement | undefined): boolean {
 /** 候補の置き方を決める（まだ世界に置かない）。 */
 function plans(g: Game, rng: Rng, first: boolean): Plan[] {
   const leans = rng.shuffle([...LEANS]);
-  // たまに・まれは一つの画面に一人まで。初めての時は、よくある生まれだけ。
+  // たまに・まれは一つの画面に一人まで（候補ごとに重みで引くと、型の数が多いたまにの方が、よくある生まれより目につく）。
+  // 初めての時は、よくある生まれだけ（厳しい始まりでつまずかせない。選ぶ楽しさは向きと集落の違いで残す）。
   const rare = !first && available(g, 'scion') && rng.chance(0.1);
   const uncommon = !first && !rare && rng.chance(0.5);
   const odd: Kind[] = (Object.keys(BIRTHS) as Kind[]).filter((k) => BIRTHS[k].rarity === (rare ? 'rare' : 'uncommon') && available(g, k));

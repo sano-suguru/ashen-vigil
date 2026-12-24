@@ -80,7 +80,8 @@ export interface InterludeResult {
   lines: string[];
 }
 
-/** 人生と人生の間の時（g.life.interlude に保存する）。done が無いうちは、流す前の状態のまま保存されている。 */
+/** 人生と人生の間の時（g.life.interlude に保存する）。done が無いうちは、流す前の状態のまま保存されていて、
+ *  途中で閉じられたら同じ年数を流し直す（同じシードなら、閉じずに流した時と同じ結果になる）。 */
 export interface Interlude {
   years: number;
   done?: InterludeResult;

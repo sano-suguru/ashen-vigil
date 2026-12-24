@@ -446,7 +446,7 @@ export function pickDrop(g: Game, id: number, resourcesOnly = false): string {
   return `${took.join('・')}を拾った。（運んでいる物 ${carryText(g)}）`;
 }
 
-/** 主人公の集落の柵の内側に入ると、運んできた鉄と薬草を自動で納める（食料は手渡しだけ）。 */
+/** 主人公の集落の柵の内側に入ると、運んできた物を自動で納める。食料は手渡しだけ（蓄えから受け取った食料が、柵の内側で勝手に戻らないように）。 */
 function depositIfHome(g: Game): void {
   const k = g.body;
   if (k.dead || (!carried(g) && !k.carrying.herb && !k.carrying.wood && !k.carrying.stone)) return;

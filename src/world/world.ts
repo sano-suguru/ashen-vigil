@@ -221,7 +221,10 @@ const HOLY_GATE_OUT = 60;
 export interface WorldStart { x: number; y: number; biome: Biome; holy?: boolean; edge?: 'water' | 'cliff'; edgeA?: number; edgeR?: number }
 /** 生業に合う地形を探す、ランダムに決めた置き場からの遠さ。 */
 const EDGE_SEEK = 520;
-/** 水辺・崖の側の向きが、真北・真南からずれてよい幅（門は東西に開き、岸・崖の線に沿う。陸の側に開く）。 */
+/**
+ * 水辺・崖の側の向きが、真北・真南からずれてよい幅（門は東西に開き、岸・崖の線に沿う。陸の側に開く）。門の方を回すと、
+ * 決まった所に建つ聖堂などの並びと食い違い、門から聖堂への道が村の真ん中を通って建てる所がなくなる。
+ */
 const EDGE_TILT = (40 * Math.PI) / 180;
 /**
  * 水辺の集落で、真ん中から水まで空ける遠さ（集落を開く時に決まった所に建つ物の届く所より外）。
@@ -249,7 +252,7 @@ const TOWN_LAND_R = 200;
 const LANDING_R = 40;
 /** 渡し場の桟橋のまわりの、木と岩と崖と茂みを置かない開けた所の半径。 */
 export const LANDING_CLEAR = 70;
-/** 特別な場所と歴史の場所の中心を、世界の端からどれだけ離すか。 */
+/** 特別な場所と歴史の場所の中心を、世界の端からどれだけ離すか（場所が画面に収まり、主との戦いが壁際にならないように）。 */
 const SITE_EDGE = 550;
 /** 墓所の真ん中の納骨堂・霊廟の当たりの広さ（墓と木はこの外に置く）。 */
 const GRAVE_MARK_R = 24;
@@ -259,7 +262,7 @@ export const IRON_PER_SCRAP = 2;
 /** 聖堂の跡のモデル（崩れた家の変わり種）。 */
 export const RUIN_CHAPEL = 5;
 const RUIN_PILES: Record<TownKind, number> = { smith: 15, fort: 13, quarry: 12, mill: 10, inn: 10, market: 10, ferry: 10, charcoal: 9, abbey: 7 };
-/** プレイヤーの近くの廃村の瓦礫の最低数（鉄 30）。 */
+/** プレイヤーの近くの廃村の瓦礫の最低数（鉄 30。町の種類にかかわらず、鍛冶場を三段まで増築できるように）。 */
 const NEAR_RUIN_PILES = 10;
 /** 鉄の総量の下限と上限。 */
 export const IRON_MIN = Math.round(190 * AREA_K), IRON_MAX = Math.round(290 * AREA_K);
@@ -879,6 +882,7 @@ export class World {
    * 集落の門の前が水から離れているか。始まりの三つの集落は満たす所を先に選び（なければ濡れた所も使う）、開拓で空いた土地に開く集落は満たす所にだけ開く。
    * 東西の門ごとに、いまの門から輪を広げた先の門を通り、道筋を探し始める一番外の門の外の点まで（genRoads の道もこの線をたどる）。
    * そこが水の中だと、道は門とつながらずに水から始まる。道を引かない開拓の集落では、そこが一番外の門を出てすぐの所になる。
+   * 見るのは門の向きだけにし、川のそばの集落を減らさない。ほかの向きの水は、輪を広げる時に新しい柵の線で見る（village.ts の growRing）。
    */
   gateFrontDry(x: number, y: number): boolean {
     const lvs = RING_RADII.map((_, lv) => makeGates(x, y, lv)), last = lvs.length - 1;
@@ -990,6 +994,7 @@ export class World {
    */
   private pickHome(rng: Rng): WorldStart {
     const lands: Biome[] = [];
+    // 灰の荒野からは始めない（実りが少なく、始まりが苦しすぎる）。
     const bag: [Biome, number][] = [[B_FARM, 3], [B_FOREST, 3], [B_HIGH, 2], [B_SWAMP, 2]];
     while (bag.length) {
       const b = weighted(rng, bag);
@@ -2396,7 +2401,7 @@ export class World {
 
   /**
    * 集落の一番外の輪の内（輪を広げると柵と家が建つ所）を、道がほとんど通れないコストにする。道は門の線から出入りし、
-   * 門の向きと違う行き先へは輪の外を回る。通れなくはしない（湖と輪に挟まれた行き先へも、道が切れずに引ける）。
+   * 門の向きと違う行き先へは輪の外を回る（輪の内を通すと、道が門以外で柵を横切って見える）。通れなくはしない（湖と輪に挟まれた行き先へも、道が切れずに引ける）。
    * 道筋を探し始める点は門の外 ROAD_OUT にあり、その点のマスは輪の内に入らない。
    */
   private keepRoadsOutOfRings(cost: Float32Array): void {
@@ -3045,6 +3050,7 @@ export class World {
     ];
     const rockSwell: Swell = { scale: 280, seed: this.seed + 5300, lo: 0.32, hi: 0.62 };
     const rockOk = (x: number, y: number) => okBase(x, y, 60) && !nearSite(x, y, 0) && !nearLanding(x, y) && !onRoad(x, y, 16) && !crowded(x, y, 16);
+    // 数は、置き方を変えても採れる岩の総数が変わらないように決める（石の手に入り方のバランスを保つ）。
     for (let i = 0; i < 1550 * area; i++) {
       const x = rng.range(0, WORLD_W), y = rng.range(0, WORLD_H);
       const b = this.biomeAt(x, y);
@@ -4007,7 +4013,7 @@ export function layStarved(items: readonly SceneItem[], scene: SceneMemo): void 
     it.rot = o.rot;
   }
 }
-/** 飢えた骸どうしの、真ん中の間（体の長さほど。これだけあれば、向きを回して重ならない向きが見つかる）。 */
+/** 飢えた骸どうしの、真ん中の間（重ねると、運んで積んだ疫病の山と紛れる。体の長さほど。これだけあれば、向きを回して重ならない向きが見つかる）。 */
 const STARVED_GAP = 20;
 /** 二つの体の軸（両端の点）の間の近さ。交わる時も、軸に沿って刻んだ点で見るので小さく出る。 */
 function axisGap(a: Axis, b: Axis): number {

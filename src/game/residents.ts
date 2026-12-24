@@ -663,7 +663,8 @@ const TEND_SECONDS = 4;
 const tending = new WeakMap<Resident, { id: number; t: number }>();
 
 /**
- * 夜の司祭：聖堂に籠もり、退いてきた人を一人一晩に一度診る。聖堂の前に退いた騎士は、戸口から出て診て戻る。
+ * 夜の司祭：聖堂に籠もり、退いてきた人を一人一晩に一度診る（何度でも診ると、夜番が深手と持ち場を行き来するだけになる）。
+ * 聖堂の前に退いた騎士は、戸口から出て診て戻る。
  * 聖堂の中にいる（か、騎士を診に出ている）間は true。
  */
 function nightPriest(g: Game, r: Resident, dt: number): boolean {
@@ -1051,7 +1052,7 @@ const CROW_BLOCK = 60;
 
 /**
  * 鴉の群がる亡骸のそばを避ける：行き先が鴉の輪の内なら、その仕事はやめる。歩く途中で輪に近づいたら、亡骸から離れる向きへ引き返す。
- * その亡骸を運ぶ・弔う人は別（運び出せば鴉は去る）。
+ * その亡骸を運ぶ・弔う人は別（運び出せば鴉は去る）。避けないと、亡骸のそばを通る住民が昼につつき殺される。
  */
 function avoidCrows(g: Game, r: Resident): void {
   const t = r.task!;
@@ -1126,6 +1127,7 @@ export function heldBy(g: Game, who: object): { x: number; y: number } | null {
  */
 function healAt(g: Game, o: Resident): { x: number; y: number; kb: NpcKnight | undefined } | null {
   // 主人公は、騎士でもそうでなくても追わない。司祭・薬師に話しかけて診てもらう（body.ts の priestHeal・herbalistCure）。
+  //   騎士かどうかで分けると、同じ感染でも診に来たり来なかったりして、決まりに見えない。
   if (o.id === g.heroRid) return null;
   if (!outdoorsOf(g, o)) return null;
   // 騎士は体の傷を診る。祭壇へ挑みに出た騎士は診ない。
@@ -2374,7 +2376,8 @@ function guardPost(g: Game, home: Settlement, r: Resident, base: { x: number; y:
 /**
  * 夜の守り手（見張り・夜番）が、持ち場（警鐘の間は破れ目）の近くの敵と戦う。戦っていれば true。
  * 見張り台・石壁の上に登り切っていれば、そこから弓で射る。登り降りの間は戦わない。
- * 地面では、柵・石壁・閉じた門の向こうの敵には届かない。柵の外の敵のために門を開けさせはしない（打って出るのは騎士だけ）。
+ * 地面では、柵・石壁・閉じた門の向こうの敵には届かない。柵の外の敵のために門を開けさせはしない（打って出るのは騎士だけ。
+ * 開けさせると、外の屍者を追うたびに門が開いて屍者が入り込み、集落が早く落ちた）。
  */
 function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: number; y: number }, dmg: number, crowd = false, base = post): boolean {
   if (Watch.aloft(g, r)) {
@@ -2566,7 +2569,8 @@ export function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: 
 const BOW_DRAW = BOW_DRAW_, BOW_CD = 1.3;
 
 /**
- * 矢の外れる確率：原因から決める。遠いほど・狙う敵が灯りの外にいるほど・雨や嵐や霧の日ほど外れやすい。
+ * 矢の外れる確率：原因から決める。遠いほど・狙う敵が灯りの外にいるほど・雨や嵐や霧の日ほど外れやすい
+ * （篝火を焚く理由が、守りの側にも見えるように）。
  * 狩人は当てやすく、見張りが次ぐ。reach は届く広さ（その遠さで外れが最も多い）。
  */
 export function arrowMiss(g: Game, job: string, d: number, reach: number, foe: { x: number; y: number }): number {
@@ -3191,7 +3195,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   if (r.inside != null) { if (r.hp < WATCH_RETREAT && restingInChapel(g, r, home)) { r.state = 'inside'; return true; } leave(g, r); }
   if (r.hp < hold) {
     if (g.sortieOut.has(r.id)) Sortie.drop(g, r); // 打って出ていれば、深手で柵の内へ戻る
-    // 傷を負ったら聖堂へ退く。戦い慣れていないので、見張りより早く退く。高い所にいれば、まず降りる。担いでいた荷は置いて退く。
+    // 傷を負ったら聖堂へ退く。戦い慣れていないので、見張りより早く退く（長く斬り合うと、噛まれて感染で死ぬ人が増えた）。高い所にいれば、まず降りる。担いでいた荷は置いて退く。
     g.watchFalling.add(r.id); // 前線の並びから外す（残りの者が詰める）
     if (climbDown(g, r, dt)) return true;
     deposit(g, r);
@@ -3362,6 +3366,7 @@ export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: num
 
 /**
  * 盾で受けきれた一撃の、少しだけ通った傷：踏みとどまるので、退くフラグも逃げ出しもしない（NPC の騎士の chipNpc と同じ）。
+ * 下がらせると、受けたのでなくやられたように見え、前に並んで持ちこたえる姿が消える。
  * その傷で体力が尽きるなら、打たれた時と同じに倒れる。
  */
 export function chipResident(g: Game, r: Resident, dmg: number, by: string, from?: { x: number; y: number }): void {

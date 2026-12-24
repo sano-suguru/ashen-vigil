@@ -100,6 +100,7 @@ export function findTarget(g: Game): Target | null {
     || (t.kind === 'resident' && g.night && (t.r.job === 'watchman' || Watch.onWatch(g, t.r))) // onWatch は夜にだけ呼ぶ（夜番を選んでしまう）
     || (g.night && (t.kind === 'corpse' || t.kind === 'remains' || t.kind === 'drop')); // 上で倒れた見張りは梯子の下に落ちる。夜は登るのが先
   if (c && climbFirst) return { kind: 'perch', up: true, x: c.perch.foot.x, y: c.perch.foot.y };
+  // 亡骸を下ろすのも F にする（下ろすためだけのキーを増やさない）。
   // 亡骸を担いでいる時：集落の墓地・灰の碑・聖堂のそばでは、下ろして弔いを頼むのが先。
   //   ほかの所では目の前の物（拾う・漁る・調べる）が先で、何もなければその場に下ろす。
   if (k.corpse != null) {

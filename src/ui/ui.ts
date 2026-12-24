@@ -1184,7 +1184,7 @@ export class UI {
   }
 
   /**
-   * 設定。一行に名前と今の値を並べ、その行で値を変える。決定で切り替え、音量は ←→ か目盛りを押して上げ下げする。
+   * 設定。一行に名前と今の値を並べ、その行で値を変える（値の欄と操作の欄を分けると、押した結果を目で探しに戻ることになる）。決定で切り替え、音量は ←→ か目盛りを押して上げ下げする。
    */
   settings(g: Game): void {
     this.mode = 'menu';
@@ -1701,7 +1701,7 @@ export class UI {
       p.appendChild(box);
     }
     p.appendChild(el('p', 'center small', '世界は続く。誰として、この先を生きるか。'));
-    // 生まれを選ぶ誰か：候補の画面を開く（戻ると、この一覧へ）。
+    // 生まれを選ぶ誰か：候補の画面を開く（戻ると、この一覧へ）。候補の様子をこの一覧に並べると、家族と縁の行が埋もれる。
     const open = (c: Review.Successor) => c.kind === 'lottery'
       ? this.chooseBirth(Birth.laterCandidates(g), (cand) => onPick({ ...c, cand }), () => this.successorList(g, onPick, onFlow, after))
       : onPick(c);

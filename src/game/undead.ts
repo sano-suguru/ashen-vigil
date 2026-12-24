@@ -232,6 +232,7 @@ export const EMERGE_SECONDS = 2.4;
 /**
  * 地面から這い出させる。土の下から這い出せる者（這い出す姿のある者）は EMERGE_SECONDS かけて這い出し、
  * それ以外の者は secs の間、伏せた姿から起き上がる。どちらもその間は動かない。
+ * 湧く所を見せるのは、墓所が死者の眠る場所だと伝えるため。
  * 向かう集落があればそちら、なければ（野の死者）いちばん近い生きた集落の方を向いて出る。一体ごとに少しずつ向きがずれ、群れが一斉に同じ向きで出ない。
  */
 export function riseFromGround(g: Game, u: Undead, secs: number): void {
@@ -1265,7 +1266,7 @@ function beetleTarget(g: Game, u: Undead): Building | null {
 
 function beetleBehaviour(g: Game, u: Undead, dt: number): void {
   u.anim += dt;
-  // 噛みつき：すぐそばの者に（盾では受けられない）。
+  // 噛みつき：すぐそばの者に（盾では受けられない）。群れでは一匹ずつの予兆を見分けられないので、予兆は出さず、噛んだ後の休みを隙にする。
   const p = u.cooldown <= 0 ? beetlePrey(g, u) : null;
   if (p) {
     u.cooldown = USTATS.beetle.cd;
@@ -3976,7 +3977,7 @@ export function separate(g: Game): void {
  * 構え（盾）で一撃を受ける者か：骸骨兵・屍騎士・構えを持つ主で、構えが残り、よろめいていない。
  * toward は受ける者から打った者への向き。盾は向いている側（u.heading。描く向きと同じ）の左右およそ 69° から来る一撃だけを受ける。
  * 向きは、歩けば動きの向き、間合いの中では狙う者の方、振りかぶれば振る先。
- * 打つ者が主人公でも住民・騎士でも同じ（ほかの者と打ち合っている間に横・後ろから打てば通る）。
+ * 打つ者が主人公でも住民・騎士でも、矢・石でも同じ（ほかの者と打ち合っている間に横・後ろから打てば通る）。
  */
 export function guardsFrom(u: Undead, toward: number): boolean {
   if (!(u.kind === 'skeleton' || u.kind === 'deadknight' || (u.boss && u.maxGuard > 0) || u.form === 'warden') || u.guard <= 0 || u.staggerT > 0) return false;
@@ -4193,6 +4194,7 @@ function leaveDebris(g: Game, u: Undead, at: () => { x: number; y: number }, byH
 /**
  * 主人公のとどめの一撃：ふつうの当たりとはっきり違って見えるようにする。止めを長く、画面を打った向きへ強く押し、
  * 亡骸を遠くへ滑らせ、火の粉と血を多く遠くまで散らし、倒れた所に血の溜まりを残す。重く鈍い音を重ねる。
+ * 手の武器だけで、矢・石では出さない（上から続けて射倒すたびに止まると、もたつく）。
  */
 export const FINISH = { stop: 0.16, shake: 0.4, knock: 1.8 };
 function finishing(g: Game, u: Undead): void {

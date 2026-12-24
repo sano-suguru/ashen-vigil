@@ -64,7 +64,7 @@ export const BODY = {
   attackEnd: 0.64,
   attackRange: 34,
   attackArc: 1.05,
-  /** 槍（見張り生まれの主人公）は突く：幅を狭く（左右 26 度ほど）、少し遠くまで届く。 */
+  /** 槍（見張り生まれの主人公）は突く：幅を狭く（左右 26 度ほど）、少し遠くまで届く（槍と剣の違いが遊び方にも出るように）。 */
   spearRange: 44,
   spearArc: 0.45,
   damage: 30,
@@ -459,7 +459,7 @@ function swingHit(g: Game): void {
   strikeWith('cut');
   if (hitAny) {
     g.kick(st.heavy ? 0.3 : 0.15, k.facing); // 振った向きへ押す
-    // 当たった瞬間、画面の進みをわずかに止める（主人公の一撃だけ。住民・騎士の一撃では止めない）。重い一撃は長く止める。
+    // 当たった瞬間、画面の進みをわずかに止める（主人公の一撃だけ。住民・騎士の一撃でも止めると、大群の夜に時間が途切れ続ける）。重い一撃は長く止める。
     g.hitStop = Math.max(g.hitStop, st.heavy ? 0.1 : 0.06);
     // 戦うほど「戦う」の技が育つ。
     const r = Hero.heroOf(g);
@@ -533,7 +533,8 @@ function parry(g: Game, fromX: number, fromY: number, by: string): boolean {
   k.parryT = 0;
   parried(g, u, k.x, k.y);
   if (import.meta.env?.DEV) g.onCapture?.({ type: 'parry', x: k.x, y: k.y, actor: g.heroRid, target: u.id, kind: by });
-  // 主人公の弾きだけ、盾の縁に白い閃光と大きな火花の扇を出す。住民・騎士の弾きは parried の小さな火花のまま。
+  // 主人公の弾きだけ、盾の縁に白い閃光と大きな火花の扇を出す。住民・騎士の弾きは parried の小さな火花のまま
+  // （前線で弾きの続く夜に、画面が光り続けないように）。
   const a = Math.atan2(u.y - k.y, u.x - k.x);
   g.addFx({ kind: 'parry', x: k.x + Math.cos(a) * 8, y: k.y + Math.sin(a) * 8, z: 12, angle: a, life: 0.45 });
   g.kick(0.2, a);
@@ -615,7 +616,7 @@ export function eat(g: Game, s: Settlement | null): string {
 /** 司祭の治療。感染・獣の呪いを治し、傷を癒す（傷の手当ては一日に一度）。蓄えに薬草があればよく治る。 */
 export function priestHeal(g: Game, s?: Settlement): string {
   const k = g.body;
-  // 一日に一度なのは傷の手当てだけ。感染・呪いの治療は、傷を診てもらった日でも受けられる。
+  // 一日に一度なのは傷の手当てだけ。感染・呪いの治療は、傷を診てもらった日でも受けられる（命に関わる治療を、手当ての回数で断らない）。
   // 感染を治してもらう（薬草があれば治る）。
   const hr = Hero.heroOf(g);
   if (hr && hr.infectedDay != null && s) {
@@ -680,6 +681,7 @@ export function clampToWorld(k: Body, w: number, h: number): void {
 // ---------------------------------------------------------------------------------------------
 // 高い所から射る：左クリックを押している間に引き、離して放つ。狙いはマウスの指す地面の点で、
 // いちばん近い（灯りの届く所の）敵に少し吸い付く。矢は狙った時の敵の場所へ飛び、着いた時にそこにいれば当たる。
+// 住民の矢の外れの乱数は使わず、動く敵の先も自動では読まない（当たり外れがプレイヤーの腕と間合いで決まるように）。
 // ---------------------------------------------------------------------------------------------
 
 /** 狙いが吸い付く広さ（マウスの指す地面の点から）。 */

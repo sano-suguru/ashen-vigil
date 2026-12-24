@@ -49,7 +49,7 @@ function walk(r: Rig, l: Look, f: number, swingR = true): number {
 
 /**
  * 職業の姿勢の癖（体つき）を、立つ・歩く姿のリグに付ける。ほかの姿（働く・攻撃・倒れる）や、
- * 立ち姿から作る姿（のけぞる・倒れ伏す・攻撃の戻り）には付けない（resident.ts の rigOf0）。務めのない老人には付けない。
+ * 立ち姿から作る姿（のけぞる・倒れ伏す・攻撃の戻り）には付けない（resident.ts の rigOf0。付けると、横たわる頭が地面に着かず、道具が届かない）。務めのない老人には付けない。
  */
 export function posture(l: Look, r: Rig): Rig {
   if (l.age !== 'adult') return r;

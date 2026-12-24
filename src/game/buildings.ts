@@ -111,7 +111,10 @@ export function bodyFootKey(b: Pick<Building, 'type' | 'variant' | 'tier'>): str
   return m === 'house' ? `house:${Math.max(0, Math.min(6, b.variant ?? 0))}` : m;
 }
 
-/** 聖堂の格：祈りの場・木の礼拝堂・石の聖堂。格を持たない聖堂（聖都の外の古い聖堂など）は石。 */
+/**
+ * 聖堂の格：祈りの場・木の礼拝堂・石の聖堂。格を持たない聖堂（聖都の外の古い聖堂など）は石。
+ * 夜襲で破られても格は下げず、同じ格で直す（何世代もかけた石の聖堂が一夜で木に戻ると、村の育ちの印が軽くなる）。
+ */
 export const SHRINE = 1, WOOD_CHAPEL = 2, STONE_CHAPEL = 3;
 export const CHAPEL_TIER_NAMES = ['', '祈りの場', '木の礼拝堂', '聖堂'] as const;
 

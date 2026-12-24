@@ -25,7 +25,10 @@ const RING_GAP = 30;
 /** 跡どうし・ほかの建物との間。 */
 const GAP = 12;
 
-/** 跡の置き場：中心 (x, y)・向き rot の、型 type の跡が置けるか。 */
+/**
+ * 跡の置き場：中心 (x, y)・向き rot の、型 type の跡が置けるか。柵の輪の外、田畑の内だけ
+ * （輪の内は最初の建物の置き場をふさぎ、田畑の外では町の跡に見えない）。
+ */
 function fits(g: Game, s: Settlement, type: BuildingType, x: number, y: number, rot: number): boolean {
   const { w, d } = lotOf(type);
   const { hw, hd } = turnedHalf(w, d, rot);
@@ -118,6 +121,7 @@ const WALL_SEGS = [-2, -1, 1];
 /**
  * 破られた古い町の壁：村が最初に囲う輪の線の上に、群れの来た側の破れ目を挟んで置く。
  * 壁のある区画には柵を立てず、破れ目だけを柵でふさぐ。破れ目が門の向きにかかれば、破れ目を門の区画にする。
+ * 輪より外に置くと、柵の線が届かず、壁を背にできない。
  */
 export function layWall(g: Game, s: Settlement, breach: number): void {
   const lv = 0, n = ringSegs(s, lv);
@@ -163,7 +167,7 @@ export function stoneShort(g: Game, s: Settlement): boolean {
   return g.bOf(s).some((b) => b.progress < 1 && !b.supplied && !b.upgrade && (buildCost(g, s, b.type).stone ?? 0) > s.stock.stone);
 }
 
-/** 住民がいま片付けてよい跡か（町の壁の残りは、石が足りない時だけ）。 */
+/** 住民がいま片付けてよい跡か（町の壁の残りは、石が足りない時だけ）。主人公一人に任せると、最初の昼に弔いと重なって手が足りない。 */
 export function clearable(g: Game, s: Settlement, b: Building, short = stoneShort(g, s)): boolean {
   return isRemnant(b.type) && (b.type !== 'wallstub' || short);
 }
@@ -181,7 +185,7 @@ export const FALL_NIGHT_CAUSE = '町が落ちた夜、屍者の群れに襲わ�
 
 /**
  * 昨夜倒れた町の人を、名と記録を持つ亡骸として置く。焼けた家の戸口と倒れた荷車のそば、破れ目から聖堂へ逃げる途中に倒れている。
- * 最初の昼に弔わなければ、その夜に起き上がる。
+ * 最初の昼に弔わなければ、その夜に起き上がる。名のない骸にはしない（弔う理由が薄れる）。
  */
 function layDead(g: Game, rng: Rng, s: Settlement, under: (x: number, y: number) => boolean): void {
   const spots = rng.shuffle(remnantsOf(g, s).filter((b) => b.type === 'burnthouse' || b.type === 'wreckcart'));

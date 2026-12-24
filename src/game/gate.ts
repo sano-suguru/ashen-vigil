@@ -225,6 +225,7 @@ export function called(g: Game, b: Building): boolean {
  * 何人が同時に突き当たっても待つ時間は同じ（このフレームに突き当たったことだけを記録し、待った時間は update が足す）。
  * sally（打って出る者の立つ所）が門の内側で、門のすぐ外に群れがいれば開けない。少し開けた間に群れがまとめて入り、守りの数で
  * 勝っている夜でも柵の内で人が斬られる。出たい者は柵の内で待ち、群れが入るか散るのを待つ。
+ * 外から戻る者には、群れがいても開ける（締め出すと外で死ぬ）。
  */
 export function knock(g: Game, id: number, sally?: { x: number; y: number }): void {
   const b = g.building(id);

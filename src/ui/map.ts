@@ -1,6 +1,8 @@
 // 地図を描く。ミニマップは主人公のまわりだけ、手帳の地図は歩いた所の広さに合わせた縮尺で描く。
 // どちらも踏んだ所だけを描き、世界の端も枠も描かない（世界全体の大きさが分からないように）。
 // 手帳の地図の地面は、起動の画面の地図と同じドット絵（src/ui/atlas.ts）で描く。
+// ミニマップには木や山の記号を描かない（近くの死者や薬草の点が埋もれる）。範囲の外を指す矢印も出さない
+// （選んだ住民と届け先は、画面の端の矢印で示している）。
 import { followers } from '../game/travel';
 import { personAt } from '../game/whereabouts';
 import type { Game } from '../game/game';
@@ -13,7 +15,7 @@ import * as Skills from '../game/skills';
 import { fbm } from '../core/rng';
 import { Atlas, PX as A_PX, D as A_D, AW, AH, shadeOf, level } from './atlas';
 
-/** 地図の下地（まだ踏んでいない所）の色。真っ黒にせず、枠の鉄に合う灰の積もったような暗い灰茶にする。 */
+/** 地図の下地（まだ踏んでいない所）の色。真っ黒にするとマスの境目がくっきり出て塗り残しに見えるので、枠の鉄に合う灰の積もったような暗い灰茶にする。 */
 export const MAP_BG = '#1d1a16';
 const BG = [29, 26, 22];
 /** ミニマップの 1 ピクセルが表す広さ（地面のマス 1 つ）。180×106 で、画面のおよそ 2.6 倍の広さが見える。 */
@@ -368,6 +370,7 @@ const screenUp = (a: number) => ({ x: -Math.sin(a), y: -Math.cos(a) });
 /**
  * 見ている向きの扇形：主人公から画面の上の向きへ、薄い光の扇（ドットで。遠いほど淡く）。
  * ミニマップは北が上のまま回さないので、カメラを回した時に、画面の上が地図のどちらかをこれで示す。
+ * 主人公の向き（マウスの方）ではなく、W で進む向き。
  */
 function viewFan(ctx: MapPixels, cx: number, cy: number, a: number): void {
   const u = screenUp(a), R = 22, half = (34 * Math.PI) / 180, cosH = Math.cos(half);

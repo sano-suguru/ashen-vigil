@@ -133,7 +133,8 @@ export function dodgeChance(skill: number, slack: number, hurt: boolean, noGuard
 }
 
 /**
- * 回避（跳び退き）：主人公・住民・騎士で同じ決まり。cost はスタミナ、time は跳ぶ秒、speed は跳び始めの速さ（だんだん落ちる）、
+ * 回避（跳び退き）：主人公・住民・騎士で同じ決まり。転がりにしないのは、体が敵を向いたまま動くので、転がる姿だと向きと動きが食い違うため。
+ * cost はスタミナ、time は跳ぶ秒、speed は跳び始めの速さ（だんだん落ちる）、
  * invuln は跳び始めから打たれない秒、delay はスタミナが戻り始めるまでの秒。
  */
 export const DODGE = { cost: 26, time: 0.4, speed: 175, invuln: 0.3, delay: 0.7 } as const;

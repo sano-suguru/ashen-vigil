@@ -34,7 +34,7 @@ const ROLE_GARB: Partial<Record<HolyRole, HolyGarb>> = {
   archbishop: 'archbishop', monk: 'monk', templar: 'templar', guard: 'guard', merchant: 'merchant', baker: 'baker', weaver: 'weaver',
 };
 
-/** 誓いを立てて独り身で仕える役目（修道士・司祭・大司教・聖騎士団）。結婚の相手にならない。 */
+/** 誓いを立てて独り身で仕える役目（修道士・司祭・大司教・聖騎士団）。結婚の相手にならない（結婚すると、聖域と町家に分かれて住む夫婦ができる）。 */
 const VOWED: ReadonlySet<HolyRole> = new Set(['archbishop', 'priest', 'monk', 'templar']);
 
 /** 聖都の役目を外す（聖都を出てほかの集落に住んだ人）。聖都の誓いも解く。 */
@@ -614,7 +614,7 @@ function roleWant(g: Game): [HolyRole, number][] {
 }
 
 /**
- * 夜明け：欠けた役目を埋める。大司教は司祭から、司祭は修道士から上がり、ほかは若い町の人から就く。
+ * 夜明け：欠けた役目を埋める。大司教は司祭から、司祭は修道士から上がり、ほかは若い町の人から就く（埋めないと、何十年かで修道士も大工もいない都になる）。
  * 聖域の役目に就いた人は、家を出て聖域に住む（修道士は小礼拝堂、騎士と司祭は大聖堂、鐘つきは鐘楼、墓守は納骨堂）。
  */
 function refill(g: Game, s: Settlement): void {
@@ -732,7 +732,7 @@ export function births(g: Game, s: Settlement): void {
   }
 }
 
-/** 門前で家を待つ流れ者が、もういっぱいか。 */
+/** 門前で家を待つ流れ者が、もういっぱいか（限りがないと、家が空くより速く人が来て門前に溜まり続ける）。 */
 export function gateFull(g: Game, s: Settlement): boolean {
   return g.rOf(s).filter((o) => o.role === 'newcomer').length >= NEWCOMER_CAP;
 }

@@ -30,7 +30,7 @@ import { PLAZA_R, EX_POLE } from '../world/execution';
 export const MIASMA_MAX = 100;
 /** これ以上で祭壇ができる。 */
 export const ALTAR_AT = 50;
-/** これ未満で浄化された。 */
+/** これ未満で浄化された。ALTAR_AT と分けるのは、境目が一つだと、その上下で祭壇ができたり消えたりを繰り返すから。 */
 export const CLEAN_BELOW = 25;
 export const RISE_ADD = 8;
 export const RISE_R = 1200;
@@ -67,7 +67,7 @@ export function stateName(g: Game, s: Site): string {
   return s.purified ? '浄化された' : calming(g, s) ? '鎮まりかけ' : hasSource(s) ? '穢れている' : '祭壇がある';
 }
 
-/** 祭壇でなく穢れの元を持つ場所か（廃村は町の目印か聖堂の跡、特別な場所と歴史の場所は目印。墓所はまだ祭壇）。 */
+/** 祭壇でなく穢れの元を持つ場所か（廃村は町の目印か聖堂の跡、特別な場所と歴史の場所は目印、墓所は納骨堂・霊廟）。 */
 export function hasSource(s: Site): boolean {
   return hasSourceThing(s);
 }

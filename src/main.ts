@@ -549,7 +549,7 @@ input.onKey = (code) => {
     if (/^Digit[1-9]$/.test(code)) { ui.pickOption(Number(code.slice(5))); return true; }
   }
   if (!started) return menuLike;
-  // 休んでいる・籠もっている間は、F で目を覚ます（F をゲームに渡さないので、起きた所で戸にもう一度触れない）。Esc はいつもどおりメニューを開いて止める。
+  // 休んでいる・籠もっている間は、F で目を覚ます（F をゲームに渡さないので、起きた所で戸にもう一度触れない）。Esc はいつもどおりメニューを開いて止める（設定や手帳を見るために、起きて外へ出なくてよいように）。
   if (game.resting && ui.mode === 'none' && code === 'KeyF' && Hero.wake(game)) return true;
   if (code === 'Escape') {
     if (ui.mode === 'none') { ui.menu(game); uiSound('ui_open'); }
