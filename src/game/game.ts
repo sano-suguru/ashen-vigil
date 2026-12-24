@@ -1,5 +1,7 @@
 // 遊びの状態のすべてと、一更新の順番。描画・UI・音は、ここを読むだけにする。
 // 同じシードと同じ操作なら同じ結果になる：乱数は rng、時刻は update の回数だけから進む。
+import { WINGS, WING_CUT } from '../world/gen/sites/wing';
+import { tickHunts, huntDown } from './hunting';
 import { Rng } from '../core/rng';
 import { STEP } from '../core/ticks';
 import { hypot as hypot_ } from '../core/math';
@@ -18,7 +20,7 @@ import { MOD_IDS } from './mods';
 import { xpNeed, LEVEL_CAP, HARDNESS, DEPTH, foeDmg } from './scale';
 import { DAY_LEN, DUSK, HORDE_AT, MIDNIGHT, darkness } from './clock';
 import { updateBase, paintStruct, rescale, BUILD_REACH } from './base';
-import { planHorde, resolveAway, startHorde, updateHorde, type Horde, type HordePlan } from './hordes';
+import { planHorde, pressed, resolveAway, startHorde, updateHorde, type Horde, type HordePlan } from './hordes';
 import { buildZone, WORLD, LANDS } from './places';
 import { useSpot, usablePortal, onZoneEnter, rewardHorde, onBossDead, spotShown } from './spots';
 import { mechOf, type Mech } from './mechanisms';
@@ -134,6 +136,8 @@ export class Game {
   private mech: Mech | undefined;
   /** 仕掛けの途中の様子（時間・波の数など。区画を出ると消える）。 */
   mechState: Record<string, number> = {};
+  /** 頼まれた相手を立たせた時の zoneStamp。倒れて起き上がるまでの間に、もう一人立たせない。 */
+  readonly stood: Record<string, number> = {};
 
   constructor(o: GameOpts) {
     this.seed = o.seed >>> 0; this.rng = new Rng(this.seed ^ 0x9e37); this.hard = o.hard ?? 1; this.origin = o.origin ?? 'knight';
@@ -183,7 +187,7 @@ export class Game {
     if (post && this.flags[`post:${z.id}`] === 2 && !z.packs.some((p) => p.guard === `post:${z.id}`)) z.packs.push({ x: post.x, y: post.y + 20, r: 60, guard: `post:${z.id}`, foes: z.packs.filter((p) => !p.boss && !p.guard && p.foes.length > 2)[0]?.foes ?? ['zombie', 'zombie', 'zombie'] });
     z.packs.forEach((p, i) => {
       const day = done[i];
-      if (p.boss) { if (this.flags[`slain:${p.boss}`]) return; } else if (day !== undefined && (p.guard ? this.flags[p.guard] === 1 : this.day - day < REPOP_DAYS)) return;
+      if (p.boss) { if (this.flags[`slain:${p.boss}`]) return; } else if (day !== undefined && (p.guard ? this.flags[p.guard] === 1 || p.guard.includes('/') && this.flags[`won:${p.guard}`] === 1 : this.day - day < REPOP_DAYS)) return;
       if (p.wake) return;
       // 灯した前哨のまわりには戻らない。門から着いた途端に囲まれると、前哨の意味がない。
       if (post && !p.boss && this.flags[`post:${z.id}`] === 1 && (p.guard === `post:${z.id}` || !p.guard && hypot(p.x - post.x, p.y - post.y) < 320 + p.r)) return;
@@ -199,6 +203,7 @@ export class Game {
       const lead = j === 0 && !p.boss ? p.rank ?? (this.rng.chance(0.11) ? 1 : this.rng.chance(0.03) ? 2 : 0) : 0;
       const f = makeFoe(this, k, q.x, q.y, lv, p.boss ? { boss: p.boss } : { rank: lead || (this.rng.chance(0.03) ? 1 : 0) });
       f.pack = i + 1;
+      if (p.boss) f.hp = this.bossFull(f);
       if (j === 0 && p.name) f.name = p.name;
       if (up) { f.state = 'rise'; f.stateT = this.rng.range(0.7, 1.4); f.pose = 'emerge'; f.poseDur = f.stateT; }
       this.foes.push(f); out.push(f);
@@ -232,6 +237,7 @@ export class Game {
     hf.step(this.zone, 2600);
     if (this.horde) { const lf = this.hordeFlow; if (!lf.busy && lf.stamp !== this.zone.navStamp) lf.begin(this.zone, this.horde.x, this.horde.y); lf.step(this.zone, 2600); }
     this.mech?.tick?.(this, dt);
+    tickHunts(this);
     updateFoes(this, dt);
     this.updateAllies(dt);
     this.updateShots(dt);
@@ -654,20 +660,23 @@ export class Game {
     this.fx({ k: 'rise', x: p.x, y: p.y });
     return f;
   }
+  /** 主の初めの体力。支える者（wing.ts）を先に倒していれば、その分だけ欠けている。 */
+  bossFull(f: Foe): number { return f.max * (this.flags[`won:${this.zone.id}/wing`] ? 1 - WING_CUT : 1); }
   /** 主人公が主の間を離れた・倒れた：主は元の所へ戻って癒える。 */
   bossReset(f: Foe): void {
-    this.stopScript(f); f.x = f.homeX; f.y = f.homeY; f.hp = f.max; f.phase = 0; f.guard = 0; f.away = 0; f.state = 'sleep'; f.think = 1; f.pose = 'idle'; f.poise = f.poiseMax; f.speed = FOES[f.kind].speed;
+    this.stopScript(f); f.x = f.homeX; f.y = f.homeY; f.hp = this.bossFull(f); f.phase = 0; f.guard = 0; f.away = 0; f.state = 'sleep'; f.think = 1; f.pose = 'idle'; f.poise = f.poiseMax; f.speed = FOES[f.kind].speed;
     for (const q of this.foes) if (q.pack === f.pack && q !== f) q.state = 'dead';
     this.boss = null; this.patches = this.patches.filter((p) => p.team !== 'foe'); this.tells = [];
     this.fx({ k: 'bossreset', x: f.x, y: f.y });
   }
   onFoeDead(f: Foe): void {
+    if (f.hunt) huntDown(this, f);
     if (f.rank === 3 && f.boss) { this.tally.bosses++; onBossDead(this, f); this.boss = null; for (const q of this.foes) if (q !== f && q.pack === f.pack && q.state !== 'dead') { q.hp = 0; q.state = 'dead'; this.fx({ k: 'vanish', x: q.x, y: q.y }); } this.patches = this.patches.filter((p) => p.team !== 'foe'); this.tells = []; }
     if (f.rank === 2 && !f.horde) { const q = { x: f.x, y: f.y, n: f.level }; (this.named[this.zone.id] ??= []).push(q); this.drops.push({ id: this.nextId(), ...q, t: 0, key: 'remains' }); }
     if (f.pack && !f.horde && !this.foes.some((q) => q !== f && q.pack === f.pack && q.state !== 'dead' && !q.noLoot)) {
       const i = f.pack - 1, p = this.zone.packs[i];
       (this.cleared[this.zone.id] ??= {})[i] = this.day;
-      if (p?.guard) { this.flags[`won:${p.guard}`] = 1; this.fx({ k: 'guarddown', x: f.x, y: f.y, text: p.guard }); this.mech?.won?.(this, p.guard); }
+      if (p?.guard) { this.flags[`won:${p.guard}`] = 1; this.fx({ k: 'guarddown', x: f.x, y: f.y, text: p.guard }); this.mech?.won?.(this, p.guard); if (p.guard === `${this.zone.id}/wing`) { this.note(`${WINGS[this.zone.id].fell}`, 'place'); for (const q of this.foes) if (q.boss && q.state === 'sleep') q.hp = this.bossFull(q); } }
     }
   }
 
@@ -741,9 +750,9 @@ export class Game {
     this.near = null;
     if (h.dead > 0) return;
     let bd = 1e9;
-    for (const s of z.spots) { const d = hypot(s.x - h.x, s.y - h.y); if (d < s.r + 8 && d < bd && spotShown(this, s)) { bd = d; this.near = { spot: s }; } }
+    for (const s of z.spots) { const d = hypot(s.x - h.x, s.y - h.y); if (d < s.r + 8 && d < bd && spotShown(this, s) && !(s.kind === 'rest' && pressed(this))) { bd = d; this.near = { spot: s }; } }
     for (const d of this.drops) if (d.key) { const q = hypot(d.x - h.x, d.y - h.y); if (q < 30 && q < bd) { bd = q; this.near = { drop: d }; } }
-    if (z.id === 'home' && !this.horde) for (const b of this.structs) if (b.kind === 'smithy' || b.kind === 'herbs' || b.hp <= 0) { const d = hypot(b.x - h.x, b.y - h.y) - b.r * 0.6; if (d < 24 && d < bd) { bd = d; this.near = { struct: b }; } }
+    if (z.id === 'home' && !pressed(this)) for (const b of this.structs) if (b.kind === 'smithy' || b.kind === 'herbs' || b.hp <= 0) { const d = hypot(b.x - h.x, b.y - h.y) - b.r * 0.6; if (d < 24 && d < bd) { bd = d; this.near = { struct: b }; } }
     for (const p of z.portals) { const d = hypot(p.x - h.x, p.y - h.y); if (d < p.r && d < bd) { bd = d; this.near = { portal: p }; } }
     if (this.recall > 0) {
       // 門へ帰る：動く・打たれると途切れる。

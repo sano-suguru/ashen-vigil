@@ -51,7 +51,7 @@ export class Effects {
       case 'hit': {
         const big = !!e.r, z = e.z ?? 14, wound = e.type as Wound;
         const f = g.foes.find((q) => q.id === e.id), kind = f?.kind ?? '';
-        const dry = kind === 'skeleton' || kind === 'archer' || kind === 'banner' || kind === 'bones' || kind === 'reliquary' || kind === 'horse' || kind === 'ferryman', metal = kind === 'armor' || kind === 'bell' || kind === 'deadknight' || kind === 'swordheap' || kind === 'foreman' || kind === 'turnkey', wood = kind === 'tree' || kind === 'cart' || kind === 'root', ghost = kind === 'wraith' || kind === 'lampkeeper' || kind === 'undersong' || kind === 'nurse' || kind === 'fallenstar';
+        const dry = kind === 'skeleton' || kind === 'archer' || kind === 'banner' || kind === 'bones' || kind === 'reliquary' || kind === 'horse' || kind === 'ferryman' || kind === 'swordchild' || kind === 'heartward', metal = kind === 'armor' || kind === 'bell' || kind === 'deadknight' || kind === 'swordheap' || kind === 'foreman' || kind === 'pierman' || kind === 'turnkey', wood = kind === 'tree' || kind === 'cart' || kind === 'root', ghost = kind === 'wraith' || kind === 'lampkeeper' || kind === 'undersong' || kind === 'nurse' || kind === 'fallenstar';
         const body: Color = dry ? [206, 196, 168] : metal ? [255, 214, 140] : wood ? [130, 98, 62] : ghost ? [150, 176, 196] : [98, 26, 24];
         this.puff(x, y, z, big ? 12 : 6, body, { dir: a, spread: 0.7, v: big ? 170 : 110, up: 55, s: big ? 1.6 : 1.1, life: 0.42, glow: metal ? 0.6 : 0 });
         if (wound === 'fire' || wound === 'holy' || wound === 'taint') this.puff(x, y, z, 5, rgb, { v: 60, up: 60, life: 0.4, glow: 0.8, grav: -10 });
@@ -113,6 +113,8 @@ export class Effects {
       case 'itemdrop': this.puff(x, y, 3, 5 + (e.n ?? 0) * 6, RANK_RGB[e.n ?? 0], { v: 30, up: 90, life: 0.6, glow: 1, grav: 60 }); break;
       case 'post': case 'hordewon': this.mark('pillar', x, y, [255, 196, 110], { r: 44, life: 1.3, a: 0.6, glow: 1 }); this.puff(x, y, 2, 44, [255, 196, 110], { v: 90, up: 150, life: 1.4, glow: 1, grav: -6 }); this.flash = this.calm ? 0.1 : 0.35; break;
       case 'bossdead': this.flash = this.calm ? 0.15 : 0.6; this.quake(1); this.puff(x, y, 14, 60, [220, 210, 180], { v: 160, up: 140, s: 1.8, life: 1.6, glow: 0.7, grav: 10 }); break;
+      case 'lull': this.mark('ring', x, y, [255, 196, 110], { r: 30, r0: 22, life: 1.6, a: 0.5, grow: 90, glow: 0.6 }); break;
+      case 'snuff': this.puff(x, y, 10, 10, [120, 116, 112], { v: 16, up: 70, s: 1.8, life: 1.4, grav: -20 }); break;
       case 'bossstart': this.quake(0.5); break;
       case 'phase': this.quake(0.8); this.mark('ring', x, y, [220, 90, 66], { r: 24, r0: 14, life: 0.6, a: 0.7, grow: 260, glow: 0.5 }); break;
       case 'lamphit': this.puff(x, y, 14, 8, [255, 180, 90], { v: 80, up: 60, life: 0.5, glow: 1 }); break;

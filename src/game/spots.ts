@@ -44,7 +44,7 @@ export function useSpot(g: Game, s: Spot): void {
     }
     case 'note': g.flags[`read:${s.data}`] = 1; if (NOTES[s.data!]) g.ask({ kind: 'note', id: s.data! }); return;
     case 'npc': g.ask({ kind: 'talk', id: s.data! }); return;
-    case 'rest': g.ask({ kind: 'rest', id: 'lamp' }); return;
+    case 'rest': if (g.horde) { if (g.horde.lull > 1) g.horde.lull = 1; return; } g.ask({ kind: 'rest', id: 'lamp' }); return;
     case 'gate': if (g.horde || g.boss) { g.note(g.horde ? '大群の間は、ここを離れられない' : '主が道を塞いでいる', 'warn'); return; } g.ask({ kind: 'travel', id: 'gate' }); return;
     case 'remains': g.ask({ kind: 'remains', id: s.data! }); return;
     case 'post':
@@ -66,7 +66,7 @@ export function useSpot(g: Game, s: Spot): void {
 }
 /** 仕掛けで起きる群れを、地から起こす。 */
 export function wakeBy(g: Game, id: string): void {
-  g.zone.packs.forEach((p, i) => { if (p.wake === id && g.cleared[g.zone.id]?.[i] === undefined) g.spawnPack(i, true); });
+  g.zone.packs.forEach((p, i) => { if (p.wake === id && g.cleared[g.zone.id]?.[i] === undefined && !g.foes.some((f) => f.pack === i + 1 && f.state !== 'dead')) g.spawnPack(i, true); });
 }
 
 export function usablePortal(g: Game, p: Portal): string {
@@ -103,11 +103,13 @@ export const RITE: Record<string, readonly [StatKey, number]> = {
   headsman: ['critDmg', 12], warden: ['armor', 25], swordheap: ['dmg', 5], rider: ['move', 3], toller: ['spiritRegen', 10], plague: ['heal', 12], root: ['hpPct', 5], lampkeeper: ['spirit', 12],
   quarry: ['poiseDmg', 12], bones: ['hp', 40], stargazer: ['area', 5], manor: ['speed', 4], reliquary: ['resist', 6], bishop: ['dmg', 6], firstkeeper: ['hpPct', 6],
   turnkey: ['poise', 6], undersong: ['resist', 5], ferryman: ['regen', 1], broodmother: ['dmg', 4], foreman: ['blunt', 10], fallenstar: ['crit', 3], nurse: ['burn', 15], nameless: ['critDmg', 15],
+  ropewife: ['cost', 4], swordchild: ['cut', 8], pierman: ['armor', 20], wickman: ['fire', 10], heartward: ['hp', 35],
 };
 /** 主ごとに、宿せる穢れ。 */
 export const BOSS_TAINT: Record<string, string> = {
   headsman: 'rage', warden: 'weight', swordheap: 'grudge', rider: 'fever', toller: 'cold', plague: 'hunger', root: 'root', lampkeeper: 'voices', quarry: 'weight', bones: 'voices', stargazer: 'cold', manor: 'hunger', reliquary: 'voices', bishop: 'cold', firstkeeper: 'rage',
   turnkey: 'weight', undersong: 'voices', ferryman: 'cold', broodmother: 'hunger', foreman: 'weight', fallenstar: 'fever', nurse: 'grudge', nameless: 'voices',
+  ropewife: 'root', swordchild: 'grudge', pierman: 'weight', wickman: 'fever', heartward: 'hunger',
 };
 /** 亡骸を弔う：消えない小さな力と、その者がもう大群に加わらない安心。宿せる力は失う。 */
 export function buryBoss(g: Game, id: string): void {

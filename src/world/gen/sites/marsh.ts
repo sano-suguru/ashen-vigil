@@ -15,13 +15,13 @@ export const MARSH: SiteDef = {
   stages: {
     home: [3780, 2160, 170], dike: [3260, 2060, 260, 1.2], fork: [2660, 2240, 230], landing: [2320, 2860, 210], stilts: [1820, 2620, 320, 1.1],
     toabbey: [2940, 3480, 190], flat: [2140, 3520, 260, 1.2], toinn: [1240, 3500, 180], drowned: [820, 2740, 230], sluice: [3420, 2940, 200],
-    wood: [2780, 1340, 290], charcoal: [3480, 1120, 220], totree: [2380, 560, 190], hollow: [1760, 1500, 250], tochapel: [760, 1240, 190], graves: [1100, 1960, 230], den: [1480, 760, 190], eelway: [3700, 3560, 130], sunkenway: [420, 1880, 130], singway: [760, 640, 130], charway: [3160, 560, 130],
+    wood: [2780, 1340, 290], charcoal: [3480, 1120, 220], totree: [2380, 560, 190], hollow: [1760, 1500, 250], tochapel: [760, 1240, 190], graves: [1100, 1960, 230], den: [1480, 760, 190], eelway: [3700, 3560, 130], sunkenway: [420, 1880, 130], singway: [760, 640, 130], charway: [3160, 560, 130], saltway: [480, 3560, 130], watchway: [3800, 1560, 130], candleway: [370, 1370, 130], snareway: [1170, 490, 130],
   },
   links: [['home', 'dike', 78], ['dike', 'fork', 68], ['fork', 'landing', 58], ['landing', 'stilts', 60], ['landing', 'toabbey', 54], ['toabbey', 'flat', 50], ['landing', 'flat', 54], ['flat', 'toinn', 58], ['toinn', 'drowned', 46], ['drowned', 'stilts', 48], ['dike', 'sluice', 48], ['sluice', 'toabbey', 46],
-    ['fork', 'wood', 60], ['dike', 'charcoal', 48], ['charcoal', 'wood', 48], ['wood', 'totree', 58], ['wood', 'hollow', 54], ['fork', 'hollow', 52], ['hollow', 'graves', 52], ['graves', 'stilts', 50], ['graves', 'tochapel', 56], ['hollow', 'den', 44], ['totree', 'den', 44], ['sluice', 'eelway', 40], ['graves', 'sunkenway', 40], ['tochapel', 'singway', 40], ['charcoal', 'charway', 40]],
+    ['fork', 'wood', 60], ['dike', 'charcoal', 48], ['charcoal', 'wood', 48], ['wood', 'totree', 58], ['wood', 'hollow', 54], ['fork', 'hollow', 52], ['hollow', 'graves', 52], ['graves', 'stilts', 50], ['graves', 'tochapel', 56], ['hollow', 'den', 44], ['totree', 'den', 44], ['sluice', 'eelway', 40], ['graves', 'sunkenway', 40], ['tochapel', 'singway', 40], ['charcoal', 'charway', 40], ['toinn', 'saltway', 40], ['charcoal', 'watchway', 40], ['tochapel', 'candleway', 40], ['den', 'snareway', 40]],
   regions: [['wood', 1.8, B_FOREST], ['charcoal', 1.8, B_FOREST], ['totree', 2, B_FOREST], ['den', 1.8, B_FOREST], ['hollow', 1.4, B_FOREST], ['tochapel', 1.7, B_FOREST]],
   exits: [{ at: 'home', to: 'home', label: '聖堂へ戻る', look: 'gate' }, { at: 'toabbey', to: 'abbey', label: '鐘の沈んだ修道院へ' }, { at: 'toinn', to: 'inn', label: '沈んだ宿場へ' }, { at: 'totree', to: 'tree', label: '首吊りの巨木へ' }, { at: 'tochapel', to: 'chapel', label: '灯の消えない礼拝堂へ' },
-    { at: 'den', to: 'wolfden', label: '獣の穴へ', look: 'stair' }, { at: 'drowned', to: 'saltcellar', label: '塩蔵の跡へ', look: 'stair' }, { at: 'eelway', to: 'eelhouse', label: '鰻番の小屋へ' }, { at: 'sunkenway', to: 'sunkway', label: '沈み道へ' }, { at: 'singway', to: 'singinghole', label: '洞へ', look: 'stair' }, { at: 'charway', to: 'charcoaltown', label: '炭焼きの村へ' }],
+    { at: 'den', to: 'wolfden', label: '獣の穴へ', look: 'stair' }, { at: 'drowned', to: 'saltcellar', label: '塩蔵の跡へ', look: 'stair' }, { at: 'eelway', to: 'eelhouse', label: '鰻番の小屋へ' }, { at: 'sunkenway', to: 'sunkway', label: '沈み道へ' }, { at: 'singway', to: 'singinghole', label: '洞へ', look: 'stair' }, { at: 'charway', to: 'charcoaltown', label: '炭焼きの村へ' }, { at: 'saltway', to: 'saltpans', label: '釜場へ', look: 'stair' }, { at: 'watchway', to: 'watchpost', label: '見張り小屋へ' }, { at: 'candleway', to: 'candlehouse', label: '蝋燭造りの家へ', look: 'stair' }, { at: 'snareway', to: 'snarewood', label: '罠師の森へ' }],
   build(b) {
     const { rng } = b, dk = b.stage('dike'), fk = b.stage('fork'), st = b.stage('stilts'), ld = b.stage('landing'), sl = b.stage('sluice'), wd = b.stage('wood');
     wetEdge(b, ['dike', 'fork', 'landing', 'flat', 'drowned', 'sluice', 'stilts', 'graves']);
@@ -60,7 +60,7 @@ export const MARSH: SiteDef = {
 /** 鐘の沈んだ修道院：水に囲まれた三つの鐘楼。決まった順に鳴らすと、沈んだ堂の水が引く。 */
 export const ABBEY: SiteDef = {
   id: 'abbey', name: '鐘の沈んだ修道院', land: 'marsh', level: 11, biome: B_SWAMP, barrier: 'water', road: G_PAVE,
-  exits: [{ at: 'in', to: 'marsh', label: '沼へ戻る' }, down('nave', 'abbeydeep', 'toller', '堂の底へ下りる')],
+  exits: [{ at: 'in', to: 'marsh', label: '沼へ戻る' }, down('nave', 'abbeymid', 'toller', '回廊へ下りる')],
   stages: { in: [3660, 3400, 180], jetty: [3080, 3240, 230, 1.2], court: [2400, 2760, 330, 1.1], low: [2960, 2220, 210], garth: [1560, 3140, 260], thin: [860, 2820, 210], dorm: [1420, 2200, 250, 1.2], crack: [2040, 1720, 220], scriptorium: [820, 1720, 200], locks: [1420, 1140, 180], nave: [2280, 760, 340, 1.1] },
   links: [['in', 'jetty', 66], ['jetty', 'court', 58], ['court', 'low', 46], ['court', 'garth', 52], ['garth', 'thin', 44], ['garth', 'dorm', 48], ['court', 'dorm', 50], ['thin', 'scriptorium', 38], ['dorm', 'scriptorium', 42], ['dorm', 'crack', 46], ['low', 'crack', 40], ['scriptorium', 'locks', 42], ['crack', 'locks', 46], ['locks', 'nave', 60, 0.02]],
   ground(b) { for (const id of ['court', 'dorm', 'nave', 'crack', 'low', 'thin']) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.8, G_RUIN, [G_PAVE]); } },
@@ -90,7 +90,7 @@ export const ABBEY: SiteDef = {
 /** 沈んだ宿場：毒の霧。灯籠をつなぐ所だけが息のできる道になる。 */
 export const INN: SiteDef = {
   id: 'inn', name: '沈んだ宿場', land: 'marsh', level: 13, biome: B_SWAMP, barrier: 'thicket', dark: 0.42, road: G_ROAD,
-  exits: [{ at: 'in', to: 'marsh', label: '沼へ戻る' }, down('hall', 'inndeep', 'plague', '水路へ下りる')],
+  exits: [{ at: 'in', to: 'marsh', label: '沼へ戻る' }, down('hall', 'innmid', 'plague', '帳場の下へ')],
   stages: { in: [440, 640, 170], street: [1000, 900, 230, 1.2], stable: [1640, 620, 210], well: [1560, 1400, 260], mews: [820, 1840, 210], tannery: [2300, 960, 220], square: [2280, 1960, 300], bath: [3060, 1420, 210], cemetery: [1520, 2560, 240], stores: [3160, 2320, 220], lane: [2620, 2800, 180], hall: [2900, 3460, 330] },
   links: [['in', 'street', 66], ['street', 'stable', 50], ['street', 'well', 56], ['street', 'mews', 46], ['mews', 'well', 44], ['stable', 'tannery', 46], ['well', 'tannery', 46], ['well', 'square', 58], ['tannery', 'bath', 44], ['bath', 'square', 46], ['mews', 'cemetery', 46], ['cemetery', 'square', 48], ['square', 'stores', 48], ['stores', 'lane', 44], ['square', 'lane', 54], ['lane', 'hall', 62, 0.02]],
   ground(b) { b.z.fog = 2.6; for (const id of ['street', 'well', 'square', 'hall']) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.8, G_VILLAGE, [G_ROAD]); } },
@@ -116,7 +116,7 @@ export const INN: SiteDef = {
 /** 首吊りの巨木：どの道も幹へ集まる。根の心を三つ断つまで、幹のまわりの根は解けない。 */
 export const TREE: SiteDef = {
   id: 'tree', name: '首吊りの巨木', land: 'marsh', level: 14, biome: B_FOREST, barrier: 'forest', dark: 0.3,
-  exits: [{ at: 'in', to: 'marsh', label: '森の外へ戻る' }, down('trunk', 'treedeep', 'root', '根の下へ潜る')],
+  exits: [{ at: 'in', to: 'marsh', label: '森の外へ戻る' }, down('trunk', 'treemid', 'root', '洞へ潜る')],
   stages: { in: [2060, 3760, 170], glade: [2100, 3180, 260, 1.2], ropes: [1320, 2860, 230], heart0: [700, 2240, 220], bog: [2900, 2820, 220], heart1: [3480, 2180, 220], ring: [2080, 2380, 270], nests: [1000, 1400, 210], heart2: [2180, 760, 230], thorn: [3220, 1200, 220], roots: [2780, 1960, 150], trunk: [1790, 1540, 315] },
   links: [['in', 'glade', 68], ['glade', 'ropes', 52], ['glade', 'bog', 50], ['glade', 'ring', 58], ['ropes', 'heart0', 48], ['ropes', 'ring', 46], ['bog', 'heart1', 48], ['bog', 'ring', 46], ['heart0', 'nests', 44], ['nests', 'heart2', 44, 0.04], ['heart2', 'thorn', 46], ['thorn', 'heart1', 44], ['ring', 'roots', 50], ['thorn', 'roots', 42], ['roots', 'trunk', 58, 0.01]],
   build(b) {
@@ -142,7 +142,7 @@ export const TREE: SiteDef = {
 /** 灯の消えない礼拝堂：五つの灯のうち三つを消すと奥が開く。消すほど暗く、死者は強くなる。 */
 export const CHAPEL: SiteDef = {
   id: 'chapel', name: '灯の消えない礼拝堂', land: 'marsh', level: 16, biome: B_FOREST, barrier: 'thicket', dark: 0.35, road: G_PAVE,
-  exits: [{ at: 'in', to: 'marsh', label: '森の外へ戻る' }],
+  exits: [{ at: 'in', to: 'marsh', label: '森の外へ戻る' }, down('sanctum', 'chapelmid', 'lampkeeper', '寮へ下りる')],
   stages: { in: [3700, 760, 170], approach: [3180, 1080, 240, 1.2], lych: [2560, 1380, 240], north: [1840, 760, 220], yard: [1760, 1720, 330, 1.1], cells: [820, 1240, 220], east: [2780, 2220, 230], south: [1900, 2700, 250], charnel: [900, 2340, 220], cloister: [2820, 3160, 220], porch: [1360, 3260, 170], sanctum: [2300, 3660, 290] },
   links: [['in', 'approach', 66], ['approach', 'lych', 58], ['lych', 'north', 46], ['lych', 'yard', 60], ['north', 'cells', 44], ['yard', 'cells', 46], ['lych', 'east', 48], ['east', 'south', 48], ['yard', 'south', 54], ['yard', 'charnel', 48], ['cells', 'charnel', 42], ['east', 'cloister', 44], ['cloister', 'south', 42], ['charnel', 'porch', 48], ['south', 'porch', 52], ['porch', 'sanctum', 60, 0.02]],
   ground(b) { for (const id of ['yard', 'lych', 'south', 'porch']) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.8, G_GRAVE, [G_PAVE]); } },

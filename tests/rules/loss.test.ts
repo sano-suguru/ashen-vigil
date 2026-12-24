@@ -29,9 +29,9 @@ test('倒れている間に大群が終わっても、報いは残る', () => {
   expect(g.drops.length).toBe(1);
 });
 test('大群は、出てくる途中の者と起き上がる者がいる間は終わらない', () => {
-  const g = home(); g.schedule(0); const h = (g.horde = startHorde(g, g.plan!)); h.wave = 4; h.spawnT = 0; h.left.length = 12;
+  const g = home(); g.schedule(0); const h = (g.horde = startHorde(g, g.plan!)); h.left = Array(12).fill('zombie'); h.bout = h.bouts.length - 1; h.wave = 2; h.led = true; h.spawnT = 0;
   updateHorde(g, 1 / 60); expect(g.horde).toBe(h); expect(h.coming + g.foes.length).toBe(12);
-  const q = home(); q.schedule(0); const w = (q.horde = startHorde(q, q.plan!)); w.wave = 5; w.left.length = 0;
+  const q = home(); q.schedule(0); const w = (q.horde = startHorde(q, q.plan!)); w.bout = w.bouts.length - 1; w.wave = 3; w.left = [];
   const f = makeFoe(q, 'zombie', q.hero.x + 40, q.hero.y, 1, { horde: true }); f.traits = ['unquiet']; q.foes.push(f); kill(q, f, { dmg: 1, type: 'cut' }, 0);
   updateHorde(q, 1 / 60); expect(q.horde).toBe(w); run(q, 60 * 2); expect(q.foes.some((e) => e.horde && e.state !== 'dead')).toBe(true);
 });

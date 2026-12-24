@@ -29,8 +29,9 @@ export interface Plan {
 }
 
 /** 人並みの反応：予兆に気づくまでの秒と、見落とす割合（大群の乱戦では増える）。 */
-const REACT = 0.3, MISS = 28;
-const missed = (id: number, crowd: number): boolean => ((id * 2654435761) >>> 0) % 100 < MISS + Math.min(25, crowd * 2);
+export interface Pace { react: number; miss: number; /** 打てる間のうち、実際に打っている割合。 */ press: number }
+/** 慣れた人と、初めての人。初めての人は気づくのが遅く、予兆の半分近くを見落とし、様子を見て手が止まる。 */
+export const USED: Pace = { react: 0.3, miss: 28, press: 1 }, NEW: Pace = { react: 0.5, miss: 45, press: 0.65 };
 
 export class Bot {
   private flow = new Flow(false, 60000);
@@ -45,7 +46,8 @@ export class Bot {
   private foe: Foe | null = null;
   private readonly skip = new Map<number, number>();
   private side = 1;
-  constructor(readonly g: Game, readonly plan: Plan) {}
+  constructor(readonly g: Game, readonly plan: Plan, readonly pace: Pace = USED) {}
+  private missed(id: number): boolean { return ((id * 2654435761) >>> 0) % 100 < this.pace.miss + Math.min(25, this.crowd * 2); }
 
   /** 同じ所で続けて倒れた数。人と同じく、守りの装備へ寄せていく。 */
   falls = 0;
@@ -106,7 +108,7 @@ export class Bot {
     let best: Tell | null = null;
     const safe = this.g.tells.filter((t) => t.safe && inShape(t, x, y, -6));
     for (const t of this.g.tells) {
-      if (t.safe || missed(t.id, this.crowd) || t.t < REACT || t.t > t.dur || !inShape(t, x, y, r)) continue;
+      if (t.safe || this.missed(t.id) || t.t < this.pace.react || t.t > t.dur || !inShape(t, x, y, r)) continue;
       if (safe.length && t.shape === 'circle' && t.r > 200) continue;
       if (!best || t.dur - t.t < best.dur - best.t) best = t;
     }
@@ -151,6 +153,8 @@ export class Bot {
       }
     } else for (const p of g.patches) if (p.team === 'foe' && hypot(p.x - h.x, p.y - h.y) < p.r) { const a = Math.atan2(h.y - p.y, h.x - p.x); mx = Math.cos(a); my = Math.sin(a); }
     for (const s of g.shots) if (s.team === 'foe') { const d = hypot(s.x - h.x, s.y - h.y); if (d < 46 && (h.x - s.x) * s.vx + (h.y - s.y) * s.vy > 0 && d / hypot(s.vx, s.vy) < 0.13 && h.dodges > 0 && g.tick - this.lastDodge > 20) { it.dodge = true; this.lastDodge = g.tick; const a = Math.atan2(s.vy, s.vx) + 1.57 * this.side; mx = Math.cos(a); my = Math.sin(a); } }
+    // 三秒ごとの初めだけ打つ。ばらばらに抜くと、溜めや連撃が途切れて別の戦い方になる。
+    if ((g.tick % 180) / 180 >= this.pace.press) { it.attack = false; it.skills = 0; }
     it.mx = mx; it.my = my;
     return it;
   }

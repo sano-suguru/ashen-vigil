@@ -6,8 +6,7 @@ import { Player } from './lib/play';
 
 const [seed, which, hard] = [+(process.argv[2] ?? 42), process.argv[3] ?? 'counter', +(process.argv[4] ?? 1)];
 for (const plan of PLANS.filter((p) => which === 'all' || p.id === which)) {
-  const g = new Game({ seed, origin: plan.origin, hard }), p = new Player(g, plan), ms: number[] = [], t0 = performance.now();
-  p.explore = !!process.env.EXPLORE;
+  const g = new Game({ seed, origin: plan.origin, hard }), p = new Player(g, plan, !!process.env.EXPLORE, process.env.EXPLORE === 'fresh'), ms: number[] = [], t0 = performance.now();
   g.enter('home'); p.onStep = (t) => { ms.push(t); };
   p.live = (t) => { if (process.env.LOG) console.log(t); };
   const ok = p.campaign();

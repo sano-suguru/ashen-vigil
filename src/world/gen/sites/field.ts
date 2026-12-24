@@ -16,7 +16,7 @@ function stakeRing(b: Build, id: string, r: number, gates: readonly number[]): v
 }
 
 export const EXECUTION: SiteDef = {
-  exits: [{ at: 'in', to: 'field', label: '街道へ戻る' }],
+  exits: [{ at: 'in', to: 'field', label: '街道へ戻る' }, down('hill', 'gallowsmid', 'headsman', '横穴へ下りる')],
   id: 'gallows', name: '処刑場の丘', land: 'field', level: 3, biome: B_BATTLE, barrier: 'forest',
   stages: {
     in: [420, 3500, 170], cart: [900, 3060, 190, 1.3], camp: [1560, 3260, 230], west: [1080, 2240, 240], pit: [560, 1640, 210],
@@ -109,14 +109,14 @@ export const FIELD: SiteDef = {
   stages: {
     home: [330, 2280, 170], farm: [880, 2180, 300, 1.2], mill: [1000, 3010, 240], cross: [1640, 2060, 230], hamlet: [1500, 1180, 280, 1.15],
     togallows: [860, 520, 180], barrow: [2240, 700, 200], tofort: [3200, 520, 190], ridge: [2560, 1330, 260],
-    plain: [2020, 3020, 380, 1.2], toswords: [2180, 3780, 170], cellar: [1080, 3730, 170], market: [2920, 2260, 310, 1.1], tobridge: [3760, 2380, 160], ford: [3060, 3200, 210], orchardway: [420, 3240, 130], shutway: [1560, 520, 130], taxway: [3640, 3460, 140], pitway: [3500, 1420, 140],
+    plain: [2020, 3020, 380, 1.2], toswords: [2180, 3780, 170], cellar: [1080, 3730, 170], market: [2920, 2260, 310, 1.1], tobridge: [3760, 2380, 160], ford: [3060, 3200, 210], orchardway: [420, 3240, 130], shutway: [1560, 520, 130], taxway: [3640, 3460, 140], pitway: [3500, 1420, 140], shepway: [3780, 940, 130], wellway: [400, 1080, 130], beeway: [690, 3730, 130], wagonway: [3730, 2770, 130],
   },
   links: [['home', 'farm', 76], ['farm', 'cross', 72], ['farm', 'mill', 50], ['farm', 'hamlet', 52], ['cross', 'hamlet', 60], ['hamlet', 'togallows', 60], ['hamlet', 'barrow', 48], ['cross', 'ridge', 62], ['ridge', 'tofort', 60], ['barrow', 'tofort', 44],
-    ['cross', 'plain', 66], ['plain', 'toswords', 62], ['mill', 'cellar', 46], ['mill', 'plain', 48], ['cross', 'market', 72, 0.06], ['market', 'tobridge', 70, 0.05], ['plain', 'ford', 52], ['ford', 'market', 50], ['ridge', 'market', 48], ['mill', 'orchardway', 42], ['hamlet', 'shutway', 42], ['ford', 'taxway', 42], ['ridge', 'pitway', 42]],
+    ['cross', 'plain', 66], ['plain', 'toswords', 62], ['mill', 'cellar', 46], ['mill', 'plain', 48], ['cross', 'market', 72, 0.06], ['market', 'tobridge', 70, 0.05], ['plain', 'ford', 52], ['ford', 'market', 50], ['ridge', 'market', 48], ['mill', 'orchardway', 42], ['hamlet', 'shutway', 42], ['tofort', 'shepway', 40], ['togallows', 'wellway', 40], ['cellar', 'beeway', 40], ['tobridge', 'wagonway', 40], ['ford', 'taxway', 42], ['ridge', 'pitway', 42]],
   river: { pts: [[2700, 40], [2360, 1050], [2300, 1900], [2520, 2700], [2620, 3400], [2900, 4060]], w: 26 },
   regions: [['plain', 1.7, B_BATTLE], ['toswords', 2.2, B_BATTLE], ['ridge', 1.4, B_BATTLE], ['ford', 1.3, B_BATTLE], ['togallows', 1.8, B_FOREST], ['barrow', 1.6, B_FOREST]],
   exits: [{ at: 'home', to: 'home', label: '聖堂へ戻る', look: 'gate' }, { at: 'togallows', to: 'gallows', label: '処刑場の丘へ' }, { at: 'tofort', to: 'fort', label: '狼煙の砦へ' }, { at: 'toswords', to: 'swords', label: '千の剣の野へ' }, { at: 'tobridge', to: 'bridge', label: '崩れた大橋へ' },
-    { at: 'barrow', to: 'barrows', label: '塚の下へ', look: 'stair' }, { at: 'cellar', to: 'cellars', label: '酒蔵の跡へ', look: 'stair' }, { at: 'orchardway', to: 'orchard', label: '果樹園へ' }, { at: 'shutway', to: 'shutvillage', label: '戸の開かない村へ' }, { at: 'taxway', to: 'taxcamp', label: '野営地へ' }, { at: 'pitway', to: 'bonepit', label: '骨穴へ', look: 'stair' }],
+    { at: 'barrow', to: 'barrows', label: '塚の下へ', look: 'stair' }, { at: 'cellar', to: 'cellars', label: '酒蔵の跡へ', look: 'stair' }, { at: 'orchardway', to: 'orchard', label: '果樹園へ' }, { at: 'shutway', to: 'shutvillage', label: '戸の開かない村へ' }, { at: 'shepway', to: 'sheepfold', label: '羊の囲いへ' }, { at: 'wellway', to: 'drywell', label: '井戸の村へ' }, { at: 'beeway', to: 'beehives', label: '養蜂場へ' }, { at: 'wagonway', to: 'wagonyard', label: '荷駅へ' }, { at: 'taxway', to: 'taxcamp', label: '野営地へ' }, { at: 'pitway', to: 'bonepit', label: '骨穴へ', look: 'stair' }],
   build(b) {
     const { rng } = b, farm = b.stage('farm'), mk = b.stage('market'), ham = b.stage('hamlet'), cr = b.stage('cross'), mill = b.stage('mill');
     // 畑と農家：父を納屋に閉めた家。
@@ -175,7 +175,7 @@ export const FIELD: SiteDef = {
 /** 狼煙の砦：三つの火が揃うまで開かない門。火を入れるたびに、守備隊が持ち場へ戻る。 */
 export const FORT: SiteDef = {
   id: 'fort', name: '狼煙の砦', land: 'field', level: 5, biome: B_BATTLE, barrier: 'forest',
-  exits: [{ at: 'in', to: 'field', label: '街道へ戻る' }, down('keep', 'fortdeep', 'warden', '地下牢へ下りる')],
+  exits: [{ at: 'in', to: 'field', label: '街道へ戻る' }, down('keep', 'fortmid', 'warden', '水牢へ下りる')],
   stages: {
     in: [2080, 3820, 170], works: [2040, 3180, 260, 1.4], breach: [2060, 2640, 150], ward: [2060, 2060, 420, 1.15],
     west: [980, 2120, 210], armory: [760, 1420, 190], east: [3140, 1980, 210], stable: [3380, 2700, 220, 1.2], north: [1340, 1200, 200], gate: [2100, 1290, 170], keep: [2140, 660, 320], pit: [900, 2960, 180],
@@ -224,7 +224,7 @@ export const FORT: SiteDef = {
 /** 千の剣の野：広い野の真ん中に剣の塚。名のある三本を抜くと、塚が起き上がる。 */
 export const SWORDS: SiteDef = {
   id: 'swords', name: '千の剣の野', land: 'field', level: 6, biome: B_BATTLE, barrier: 'thicket',
-  exits: [{ at: 'in', to: 'field', label: '街道へ戻る' }],
+  exits: [{ at: 'in', to: 'field', label: '街道へ戻る' }, down('heap', 'swordsmid', 'swordheap', '墓坑へ下りる')],
   stages: { in: [2100, 380, 170], heap: [2080, 2060, 430, 1.1], van: [2060, 1180, 260, 1.4], left: [900, 1900, 280], right: [3240, 2100, 280], rear: [1980, 3260, 290, 1.3], ditch: [900, 3060, 220], tents: [3260, 3160, 240], horses: [3240, 1040, 220], chapel: [900, 860, 200] },
   links: [['in', 'van', 90], ['van', 'heap', 110, 0.03], ['heap', 'left', 80], ['heap', 'right', 80], ['heap', 'rear', 90], ['left', 'ditch', 52], ['ditch', 'rear', 50], ['right', 'tents', 54], ['tents', 'rear', 52], ['van', 'horses', 54], ['horses', 'right', 48], ['van', 'chapel', 52], ['chapel', 'left', 48]],
   build(b) {
@@ -255,7 +255,7 @@ export const SWORDS: SiteDef = {
 /** 崩れた大橋：川の中州をつなぐ長い一本道。二つの巻上機を回す間、寄せてくる者をしのぐ。 */
 export const BRIDGE: SiteDef = {
   id: 'bridge', name: '崩れた大橋', land: 'field', level: 8, biome: B_FARM, barrier: 'water', road: G_PAVE,
-  exits: [{ at: 'in', to: 'field', label: '市へ戻る' }],
+  exits: [{ at: 'in', to: 'field', label: '市へ戻る' }, down('far', 'bridgemid', 'rider', '詰所へ下りる')],
   stages: { in: [360, 2060, 190], bank: [880, 2060, 280], toll: [1420, 2060, 170], isle: [1960, 1500, 230, 1.2], isle2: [1980, 2660, 240, 1.2], pier: [2420, 2060, 200], wreck: [2520, 3240, 190], shrine: [2540, 880, 180], gate: [2960, 2060, 150], far: [3560, 2060, 340] },
   links: [['in', 'bank', 90], ['bank', 'toll', 64, 0.02], ['toll', 'pier', 52, 0.02], ['toll', 'isle', 44], ['toll', 'isle2', 44], ['isle', 'pier', 40], ['isle2', 'pier', 40], ['isle', 'shrine', 38], ['isle2', 'wreck', 38], ['pier', 'gate', 56, 0.02], ['gate', 'far', 62, 0.01]],
   ground(b) { for (const [p, q] of [['bank', 'toll'], ['toll', 'pier'], ['pier', 'gate'], ['gate', 'far']] as const) b.c.road(b.link(p, q), 40, G_PAVE); },

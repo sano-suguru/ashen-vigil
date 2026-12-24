@@ -1,6 +1,8 @@
 // 本拠地と大群（設計書「拠点と大群」）。
+import { FOES } from '../../src/game/foes';
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
+import { useSpot } from '../../src/game/spots';
 import { HORDES, planHorde } from '../../src/game/hordes';
 import { addStruct, build, cannotBuild, repairAll, scrap } from '../../src/game/base';
 import { DAY_LEN, HORDE_AT, MIDNIGHT } from '../../src/game/clock';
@@ -13,6 +15,10 @@ function home(seed = 3): Game { const g = new Game({ seed }); g.enter('home'); g
 const place = (g: Game, k: BuildKind, x: number, y: number, rot = 0): void => { expect(cannotBuild(g, k, x, y, rot), k).toBe(''); build(g, k, x, y, rot); };
 /** 大群の夜を始める。 */
 function begin(g: Game, kind = 'herd'): void { g.schedule(0); g.plan!.kind = kind; g.time = HORDE_AT - 0.01; run(g, 2); expect(g.horde).not.toBeNull(); }
+/** いまの寄せの者を、すべて倒したことにする。 */
+const clearBout = (g: Game): void => { g.horde!.left = []; g.horde!.coming = 0; g.foes = []; run(g, 2); };
+/** 最後の寄せまで退ける。 */
+const beat = (g: Game): void => { for (let i = 0; i < 9 && g.horde; i++) { if (g.horde.lull > 0) { g.horde.lull = 0.01; run(g, 2); } clearBout(g); } };
 
 test('最初の大群は三日目に来て、前の日には兆しが分かる', () => {
   const g = home(); g.time = DAY_LEN - 0.01; run(g, 2);
@@ -21,9 +27,19 @@ test('最初の大群は三日目に来て、前の日には兆しが分かる',
 
 test('退けると報酬と能力が増え、次は同じ性格では来ない', () => {
   const g = home(); begin(g);
-  const pts = g.points, kind = g.plan!.kind; g.horde!.left = []; g.foes = []; run(g, 2);
+  const pts = g.points, kind = g.plan!.kind; beat(g);
   expect(g.horde).toBeNull(); expect(g.points).toBeGreaterThan(pts); expect(g.drops.filter((d) => d.item).length).toBeGreaterThanOrEqual(3);
   for (let i = 0; i < 20; i++) expect(planHorde(g, 9).kind).not.toBe(kind);
+});
+
+test('寄せの間は静まり、その間だけ直して置ける。灯に触れると次を早められ、道が変わる', () => {
+  const g = home(); g.level = 12; g.flags['slain:rider'] = g.flags['land:marsh'] = 1; place(g, 'palisade', C + 420, C + 60, 1.57); begin(g, 'breakers');
+  const hd = g.horde!, road = hd.roads[0], w = g.structs[0]; expect(hd.bouts.length).toBe(3); w.hp = 1;
+  expect(cannotBuild(g, 'spikes', C + 300, C + 200, 0)).not.toBe(''); repairAll(g); expect(w.hp).toBe(1);
+  hd.hp = hd.max * 0.5; clearBout(g); expect(hd.lull).toBeGreaterThan(20); expect(hd.hp).toBeGreaterThan(hd.max * 0.5);
+  place(g, 'spikes', C + 300, C + 200); repairAll(g); expect(w.hp).toBe(w.max); expect(g.foes.length).toBe(0);
+  useSpot(g, g.zone.spots.find((s) => s.kind === 'rest')!); run(g, 130); expect(hd.bout).toBe(1); expect(hd.roads[0]).not.toBe(road); expect(g.foes.length + hd.coming).toBeGreaterThan(0);
+  beat(g); expect(g.horde).toBeNull(); expect(g.tally.hordes).toBe(1);
 });
 
 test('敗れると置いた物は壊れて報酬はないが、進み具合は失わず、直して再び挑める', () => {
@@ -76,5 +92,23 @@ test('主人公は置いた壁を通れず、門は通れる', () => {
     const g = home(), L = g.zone.mark('lamp'); g.hero.x = L.x - 70; g.hero.y = L.y;
     for (let i = -4; i <= 4; i++) addStruct(g, kind, L.x - 120, L.y + i * 30, 1.5708, 1);
     run(g, 100, { mx: -1 }); run(g, 40, { mx: -1, attack: true }); expect(g.hero.x < L.x - 140, kind).toBe(ok);
+  }
+});
+
+test('灯が尽きたら、最後の一人が倒れても静まっていても、その場で敗れる', () => {
+  for (const lull of [0, 20]) { const g = home(); begin(g); const h = g.horde!; h.left = []; h.coming = 0; g.foes = []; h.lull = lull; h.hp = -5; run(g, 1); expect(g.horde).toBeNull(); expect(g.tally.hordes).toBe(0); }
+});
+test('縄の輪に一つ掛かっても、見てから離れれば続きは抜けられる', () => {
+  for (const phase of [0, 1]) {
+    const g = home(); g.level = 6; const f = makeFoe(g, 'ropewife', C, C + 500, 6, { boss: 'ropewife' }); f.phase = phase; g.hero.x = C + 100; g.hero.y = C + 500;
+    const it = FOES.ropewife.moves.find((m) => m.id === 'nooses')!.run(g, f) as Generator<number>;
+    let hits = 0, last = 0, wait = 0, tells = 0;
+    for (let i = 0; i < 60 * 14; i++) {
+      if (wait < 1e8 && (wait -= 1 / 60) <= 0) { const n = it.next(); wait = n.done ? 1e9 : n.value; tells++; }
+      g.foes = []; g.hero.hp = 9999; const w = g.tells.filter((t) => t.t > 0.3).at(-1), a = w ? Math.atan2(g.hero.y - w.y, g.hero.x - w.x) : 0; // 0.3 秒で気づいて、輪の中心から離れる
+      g.update(act(hits && w ? { mx: Math.cos(a), my: Math.sin(a), dodge: i % 2 === 0 } : {}, g));
+      const r = g.hero.statuses.root; if (r > last) hits++; last = r;
+    }
+    expect(tells).toBeGreaterThan(4); expect(hits, `${phase}`).toBeGreaterThan(0); expect(hits, `${phase}`).toBeLessThanOrEqual(2);
   }
 });
