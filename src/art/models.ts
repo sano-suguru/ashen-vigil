@@ -150,7 +150,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   bridge: BRIDGE_VARIANTS,
   reeds: 6,
   wetrock: 3,
-  driftwood: 6,
+  driftwood: 3,
   snag: 3,
   boulder: 3,
   cathedral: 1,
@@ -1898,7 +1898,7 @@ function stake(m: VoxelModel, cx: number, cy: number, top: number, r: number, s:
 }
 
 /**
- * 夜に破られた所を、住民が急ごしらえで塞いだ山：横倒しの荷車・木箱・樽・薪の束・立てかけた戸板。
+ * 破られた所を急ごしらえで塞いだ山：横倒しの荷車・木箱・樽・薪の束・立てかけた戸板。
  * x0〜x1 の幅、奥行き 0〜d-1、z0 から積む。
  */
 function barricade(m: VoxelModel, x0: number, x1: number, d: number, z0: number, s: number): void {
@@ -2490,8 +2490,7 @@ function smithy(tier = 0): VoxelModel {
   for (let i = 0; i < 4; i++) m.box(5 + i, 13, 1, 5 + i, 13, 6, hh(i, 0, 0, S) < 0.5 ? C.rust : C.iron);
   woodpile(m, 32, 12, 9, 2, 4, 'y');
   barrel(m, 16, 7, 0, 4, 1.6);
-  // 廃村の瓦礫から担いで戻った鉄くずの山（庭の手前、日の当たる所）。錆びた板や折れた刃の束で、鉄が廃村から来て打ち直されると分かる。
-  // 看板は掲げない：お金も商いもなく、皆が顔見知りの集落では、客に知らせる印が要らない。
+  // 持ち帰った鉄くずの山（庭の手前、日の当たる所）。錆びた板や折れた刃の束で、拾った鉄が打ち直されると分かる。
   m.ell(23, 21, 0, 2.8, 1.8, 2.4, (x, y, z) => {
     const r = hh(x, y, z, S + 8);
     return r < 0.45 ? jit(C.rust, x, y, z, 0.12) : r < 0.75 ? shade(C.rust, 0.7) : ironC(x, y, z);
@@ -2525,7 +2524,7 @@ function smithy(tier = 0): VoxelModel {
 }
 
 // ---------------------------------------------------------------------------
-// 廃村の瓦礫（主人公が鉄を漁る）。variant 1 は漁り尽くした跡。
+// 崩れた建物の瓦礫。variant 1 は低く崩れきった山。
 // ---------------------------------------------------------------------------
 
 function salvagePile(variant = 0): VoxelModel {
@@ -2554,7 +2553,7 @@ function salvagePile(variant = 0): VoxelModel {
 // 墓地の区画
 // ---------------------------------------------------------------------------
 
-/** 集落を守って倒れた騎士の剣（聖堂の前に立てる）：小石を積んだ根元に、切っ先を地に刺した剣と、結んだ布。 */
+/** 地に立てた剣：小石を積んだ根元に、切っ先を地に刺した剣と、結んだ布。 */
 function keepSword(): VoxelModel {
   const m = new VoxelModel(10, 8, 18);
   const S = 1151;

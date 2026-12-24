@@ -1,4 +1,4 @@
-// 聖都の試作のモデル（大聖堂・市壁・壁の塔・大門）。集落の聖堂・石壁より一回り大きく、高さで都の大きさを見せる。
+// 聖都のモデル（大聖堂・市壁・壁の塔・大門）。ほかの土地の聖堂・石壁より一回り大きく、高さで都の大きさを見せる。
 // 向きの決まりは models.ts と同じ（x 東、y 南、z 上。戸口は南面。壁は x 方向に伸びる）。
 import { VoxelModel, shade, pick, withMat, matOf, MAT } from '../render/voxel';
 import { CATHEDRAL_ROSE, CATHEDRAL_BODY, CATHEDRAL_LANCETS, HOLY_DECK, BUILDING_SCALE, TOWNHOUSE_FLOORS, TOWNHOUSE_FRONT, TOWNHOUSE_DEPTH, TOWNHOUSE_JET } from '../game/constants';

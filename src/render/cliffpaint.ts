@@ -36,7 +36,7 @@ export function cliffProps(props: readonly Prop[]): readonly Prop[] {
   return all;
 }
 
-/** チャンクにかかる崖の物（集落を開いて片付けた崖は描かない）。 */
+/** チャンクにかかる崖の物。 */
 export function cliffsNear(props: readonly Prop[], x0: number, y0: number, x1: number, y1: number): Prop[] {
   const out: Prop[] = [];
   for (const p of cliffProps(props)) {

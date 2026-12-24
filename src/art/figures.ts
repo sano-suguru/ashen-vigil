@@ -222,12 +222,10 @@ const UNDEAD: Record<UndeadKind, UndeadDef> = {
 };
 
 /** アンデッド一体（変わり種は屍者だけ）。 */
-export function undeadFigure(kind: UndeadKind, step: number, pose: string, frame: number, variant?: UndeadVariant, gear?: KnGear): Sprite {
+export function undeadFigure(kind: UndeadKind, step: number, pose: string, frame: number, variant?: UndeadVariant): Sprite {
   const d = UNDEAD[kind], v = kind === 'zombie' ? variant : undefined, f = wrap(frame, frames(d.poses, pose));
-  // 集落の騎士が起き上がった屍騎士は、亡骸と共にあった剣と鎧の段で描く（夜ごとに起き上がる行方知れずの騎士と見分けられ、自分たちの騎士だったと分かるように）。
-  const kg = kind === 'deadknight' ? gear : undefined;
-  const name = `ud:${kind}:${v ?? ''}:${kg ? gearKey(kg) : ''}:${pose}:${f}`;
-  return figure(name, step, (a) => layers(name, kg ? deadKnight(pose as never, f, 1, kg) : d.model(pose, f, v), a, { trail: kg ? knTrail(pose as never, f, kg) : d.trail?.(pose, f), arc: d.arc }));
+  const name = `ud:${kind}:${v ?? ''}:${pose}:${f}`;
+  return figure(name, step, (a) => layers(name, d.model(pose, f, v), a, { trail: d.trail?.(pose, f), arc: d.arc }));
 }
 
 // ---- 土の下から這い出す ----

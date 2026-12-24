@@ -366,33 +366,22 @@ function yaw(p: V3, a: number): V3 {
  * 死せる騎士（行方知れずの騎士の成れの果て。ドット絵の deadKnightSprite・DEAD_PAL）：騎士の立体を、黒ずんだ鉄・色の抜けた
  * 陣羽織・暗い外套の色に替え、鎧に錆の斑、外套と陣羽織に破れ、羽根飾りは根元だけ残して折り、目の切れ込みの両端に
  * 緑に灯る目を置く。盾の縁は鉄、印は褪せる。姿は騎士と同じ（構え＝受ける・よろめき＝怯む）。
- * gear は集落の騎士が弔われずに起き上がった時に、亡骸と共にあった剣と鎧の段：段の色と鎖帷子の目を残したまま黒ずませ、
- * 錆と破れを重ねる（行方知れずの騎士と見分けられ、自分たちの騎士だと分かる。強さは変えない）。
  */
 export type DkPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
-export function deadKnight(pose: DkPose, f: number, r = 1, gear?: KnGear): Model {
-  const s = gear ? Math.max(0, Math.min(2, gear.sword)) : 1, a = gear ? Math.max(0, Math.min(2, gear.armor)) : 0;
-  const key = `dead:${pose}:${f}:${r}:${gear ? `${s}${a}` : ''}`;
+export function deadKnight(pose: DkPose, f: number, r = 1): Model {
+  const key = `dead:${pose}:${f}:${r}`;
   let m = cache.get(key);
   if (m) return m;
   const kp: KnPose = pose === 'guard' ? 'block' : pose === 'stagger' ? 'hurt' : pose;
   const g = kp === 'down' ? { ...rigOf('shield', 'idle', 0), handR: [-4.6, 0.6, 13.5] as V3, sword: [0, 0.08, -1] as V3, handL: [4.6, 1.8, 15] as V3, shieldN: [0.15, 1, 0] as V3 } : rigOf('shield', kp, f);
-  const src = gear ? geared(build('shield', g, r, f, bladeLen(gear)), s, a) : build('shield', g, r, f);
+  const src = build('shield', g, r, f);
   const helmB = 23.6 - g.bob;
   const mats = src.mats.slice();
-  if (gear) {
-    // 段の色のまま、土に汚れて黒ずむ。
-    const dull = (k: number, to: number, t: number) => { mats[k] = { r: mats[k].r.map((v) => mix(v, to, t)) as Ramp }; };
-    for (const k of [IRON, IRON_HI, MAIL]) dull(k, 0x2a2622, 0.35);
-    dull(TAB, 0x1e1614, 0.35); mats[FIELD] = mats[TAB];
-    dull(BLADE, 0x4c4943, 0.35); dull(BLADE_TIP, 0x34322e, 0.35);
-  } else {
-    mats[IRON] = { r: R(0x5e5a55, 0x3b3835, 0x282624, 0x191817) };
-    mats[IRON_HI] = { r: R(0x6c6862, 0x4a4743, 0x302e2b, 0x1e1d1b) };
-    mats[TAB] = mats[FIELD] = { r: R(0x4a2e29, 0x36231f, 0x261917, 0x191110) };
-    mats[BLADE] = { r: R(0x8e8a80, 0x8e8a80, 0x6a665e, 0x4c4943) };
-    mats[BLADE_TIP] = { r: R(0x6a665e, 0x6a665e, 0x4c4943, 0x34322e) };
-  }
+  mats[IRON] = { r: R(0x5e5a55, 0x3b3835, 0x282624, 0x191817) };
+  mats[IRON_HI] = { r: R(0x6c6862, 0x4a4743, 0x302e2b, 0x1e1d1b) };
+  mats[TAB] = mats[FIELD] = { r: R(0x4a2e29, 0x36231f, 0x261917, 0x191110) };
+  mats[BLADE] = { r: R(0x8e8a80, 0x8e8a80, 0x6a665e, 0x4c4943) };
+  mats[BLADE_TIP] = { r: R(0x6a665e, 0x6a665e, 0x4c4943, 0x34322e) };
   mats[CAPE] = { r: R(0x2e2a26, 0x221f1c, 0x181614, 0x100e0d) };
   mats[PLUME] = { r: R(0x5a4440, 0x45332f, 0x332623, 0x221a18) };
   mats[RIM] = mats[IRON_HI];

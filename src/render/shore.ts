@@ -499,7 +499,7 @@ export function bankColor(s: Shore, x: number, y: number, h: number, seed: numbe
       let cr = gravel ? 98 : 124, cg = gravel ? 96 : 110, cb = gravel ? 88 : 84;
       if (h > (gravel ? 0.7 : 0.93)) { const k = 0.75 + h * 0.4; cr = 92 * k; cg = 90 * k; cb = 84 * k; } // 小石
       else if (h < 0.06) { cr *= 0.8; cg *= 0.8; cb *= 0.8; }
-      // 増水の跡：水際に沿って、流れ着いた枯れ草と小枝の細い筋が何本か残る。
+      // 水かさの引いた跡：水際に沿って、流れ着いた枯れ草と小枝の細い筋が何本か残る。
       else if (!gravel && e > 2 && (e + valueNoise(x / 20, y / 20, seed + 92) * 5) % 3.4 < 0.5 && h > 0.3) { cr *= 0.78; cg *= 0.76; cb *= 0.72; }
       if (e < 1.5) { cr *= 0.82; cg *= 0.84; cb *= 0.86; } // 濡れた縁
       OUT[0] = r + (cr - r) * fade; OUT[1] = g + (cg - g) * fade; OUT[2] = b + (cb - b) * fade;
