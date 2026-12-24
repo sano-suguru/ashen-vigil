@@ -179,17 +179,19 @@ export class Effects {
 
   /** 敵の予兆。縁は最初から全部見せ、内側が満ちた時に当たる。 */
   drawTells(ctx: Scene, cam: Camera, px: number, tells: readonly Tell[], time: number): void {
-    for (const t of tells) {
-      const k = Math.min(1, t.t / Math.max(0.01, t.dur)), c: Color = t.safe ? [150, 206, 232] : [226, 62, 44], late = t.dur - t.t < 0.13;
+    // 立っていてよい所は、危険な所の上に描く。色のほかに、二重の縁でも見分けられるようにする。
+    for (const t of [...tells.filter((q) => !q.safe), ...tells.filter((q) => q.safe)]) {
+      const k = Math.min(1, t.t / Math.max(0.01, t.dur)), c: Color = t.safe ? [44, 120, 190] : [226, 62, 44], late = !t.safe && t.dur - t.t < 0.13;
       const e = k * (2 - k);
       let out: number[], inn: number[];
       if (t.shape === 'arc') { out = project(cam, arcPts(t.x, t.y, t.dir, t.r, t.w)); inn = project(cam, arcPts(t.x, t.y, t.dir, t.r * e, t.w)); } else if (t.shape === 'line') { out = project(cam, linePts(t.x, t.y, t.dir, t.r, t.w)); inn = project(cam, linePts(t.x, t.y, t.dir, t.r * e, t.w)); } else if (t.shape === 'ring') {
         out = project(cam, arcPts(t.x, t.y, 0, t.r, 6.2831, t.w)); inn = project(cam, arcPts(t.x, t.y, 0, t.w + (t.r - t.w) * e, 6.2831, t.w));
       } else { out = project(cam, circlePts(t.x, t.y, t.r)); inn = project(cam, circlePts(t.x, t.y, t.r * e)); }
       if (offscreen(out, ctx)) continue;
-      fillPoly(ctx, out, px, c[0], c[1], c[2], t.safe ? 0.16 : 0.12);
+      fillPoly(ctx, out, px, c[0], c[1], c[2], t.safe ? 0.5 : 0.12);
       fillPoly(ctx, inn, px, late ? 255 : c[0], late ? 150 : c[1], late ? 110 : c[2], late ? 0.42 : 0.2);
       strokePoly(ctx, out, px, Math.min(255, c[0] + 26), c[1] + 40, c[2] + 34, 0.75 + 0.2 * Math.sin(time * 18));
+      if (t.safe) { strokePoly(ctx, project(cam, circlePts(t.x, t.y, t.r * 1.08)), px * 2, 8, 26, 52, 0.95); strokePoly(ctx, project(cam, circlePts(t.x, t.y, t.r * 0.86)), px * 2, 190, 232, 255, 0.95); } // 雪の上でも闇の中でも、どちらかの縁が見える
     }
   }
 

@@ -16,7 +16,7 @@ export function makeFoe(g: Game, kind: string, x: number, y: number, level: numb
   const traits = o.traits ?? (rank === 1 ? g.rng.shuffle([...TRAIT_IDS]).slice(0, 1) : rank === 2 ? g.rng.shuffle([...TRAIT_IDS]).slice(0, 2) : []);
   const max = def.hp * foeHp(L) * hpK * hard.hp * (1 + g.depth * DEPTH.hp) * (o.horde ? 0.75 : 1);
   const f: Foe = {
-    id: g.nextId(), kind, x, y, vx: 0, vy: 0, r: def.r * big, heading: g.rng.range(-3.14, 3.14), hp: max, max, level: L, rank, traits, phase: 0,
+    id: g.nextId(), kind, x, y, vx: 0, vy: 0, r: def.r * big, heading: g.rng.range(-3.14, 3.14), hp: max, max, level: L, rank, traits, phase: 0, pace: 1,
     state: 'sleep', pose: 'idle', poseT: 0, poseDur: 1, poseHit: 1, script: null, wait: 0, stateT: 0,
     poise: 0, poiseMax: def.poise * [1, 1.7, 2.6, 1][rank], stop: 0, hitT: 0, hitDir: 0, deadT: 0, cds: {}, think: g.rng.range(0, 0.3), tx: x, ty: y, moving: false, walk: g.rng.range(0, 1),
     speed: def.speed * g.rng.range(0.92, 1.08) * (traits.includes('swift') ? 1.35 : 1), burn: 0, burnT: 0, bleed: 0, bleedT: 0, rot: 0, rotT: 0, oil: 0, slow: 0, root: 0, mark: 0, guard: 0,
@@ -73,6 +73,8 @@ const usable = (g: Game, f: Foe, m: Move, d: number): boolean => d >= m.min - 4 
 function choose(g: Game, f: Foe, d: number): Move | null {
   const list = FOES[f.kind].moves.filter((m) => usable(g, f, m, d));
   if (!list.length) return null;
+  // 死に際の形は、初めの一度を必ず見せる。
+  if (f.boss && f.cds.last === undefined) { const m = list.find((q) => q.id === 'last'); if (m) return m; }
   let sum = 0;
   for (const m of list) sum += m.w ?? 1;
   let r = g.rng.next() * sum;
@@ -90,7 +92,8 @@ export function updateFoes(g: Game, dt: number): void {
   for (const f of g.foes) {
     if (f.state === 'dead') continue;
     const def = FOES[f.kind];
-    if (f.stop > 0) { f.stop--; continue; }
+    f.pace = 1;
+    if (f.stop > 0) { f.stop--; f.pace = 0; continue; }
     if (f.hitT > 0) f.hitT -= dt;
     dots(g, f, dt);
     if ((f.state as string) === 'dead') continue;
@@ -114,7 +117,7 @@ export function updateFoes(g: Game, dt: number): void {
     if (f.poise < f.poiseMax) f.poise = Math.min(f.poiseMax, f.poise + f.poiseMax * 0.12 * dt);
     if (f.state === 'act') {
       const quick = (f.traits.includes('swift') ? 1.2 : 1) * (f.k > 0 && !f.boss ? 1.15 : 1) * (f.slow > 0 ? 0.75 : 1);
-      f.wait -= dt * quick;
+      f.pace = quick; f.wait -= dt * quick;
       let guard = 0;
       while (f.wait <= 0 && f.script && guard++ < 8) {
         const r = f.script.next();
@@ -187,8 +190,8 @@ function dots(g: Game, f: Foe, dt: number): void {
 function phase(g: Game, f: Foe): void {
   const def = BOSSES[f.boss!], n = def.phases.filter((p) => f.hp <= f.max * p).length;
   if (n <= f.phase) return;
-  f.phase = n; f.poise = f.poiseMax;
-  def.onPhase?.(g, f, n);
+  const from = f.phase; f.phase = n; f.poise = f.poiseMax;
+  for (let k = from + 1; k <= n; k++) def.onPhase?.(g, f, k); // 一度に二つ割れても、間の変化を飛ばさない
   g.fx({ k: 'phase', x: f.x, y: f.y, id: f.id, n });
 }
 

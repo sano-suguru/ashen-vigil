@@ -117,10 +117,10 @@ export function kill(g: Game, f: Foe, h: Hit, dir: number): void {
 }
 
 /** 敵の一打の相手（主人公・仲間・置いた物）。 */
-export function foeStrike(g: Game, f: Foe | null, s: Shape, dmg: number, type: Wound, o: { push?: number; heavy?: boolean; slow?: number; burn?: number; rot?: number; root?: number; walls?: number } = {}): boolean {
+export function foeStrike(g: Game, f: Foe | null, s: Shape, dmg: number, type: Wound, o: { push?: number; heavy?: boolean; slow?: number; burn?: number; rot?: number; root?: number; walls?: number; /** 主人公には当てない（同じ一打をもう受けた、印の内にいる）。 */ spare?: boolean } = {}): boolean {
   let any = false;
   const h = g.hero, k = (f?.dmgK ?? 1);
-  if (h.dead <= 0 && inShape(s, h.x, h.y, h.r - 1)) any = hurtHero(g, dmg * k, type, s.x, s.y, { ...o, foe: f });
+  if (!o.spare && h.dead <= 0 && inShape(s, h.x, h.y, h.r - 1)) any = hurtHero(g, dmg * k, type, s.x, s.y, { ...o, foe: f });
   for (const a of g.allies) if (inShape(s, a.x, a.y, a.r)) { hurtAlly(g, a, dmg * k); any = true; }
   if (f?.horde || o.walls) for (const b of g.structsNear(s.x, s.y, s.r + 50)) if (inShape(s, b.x, b.y, Math.max(14, b.r))) { hurtStruct(g, b, dmg * k * (o.walls ?? 1)); any = true; }
   if (f?.horde && g.horde && inShape(s, g.horde.x, g.horde.y, 40)) { g.hurtLamp(dmg * k); any = true; }
@@ -131,7 +131,7 @@ export function hurtHero(g: Game, raw: number, type: Wound, fx: number, fy: numb
   const h = g.hero, st = g.stats;
   if (h.dead > 0) return false;
   if (!o.dot && h.ghost > 0) { g.dodged(o.foe ?? null); return false; }
-  const hard = HARDNESS[g.hard], lvl = o.foe?.level ?? g.zone.level;
+  const hard = HARDNESS[g.hard], lvl = o.foe?.level ?? g.zoneLevel();
   let d = raw * hard.dmg * (1 + g.depth * DEPTH.dmg) * (1 + st.taken / 100);
   if (o.dot) d *= 1 - Math.min(0.6, st.resist / 100);
   else {

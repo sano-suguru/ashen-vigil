@@ -18,7 +18,7 @@ import { hourName, DAY_LEN } from '../game/clock';
 import { HARDNESS, xpNeed } from '../game/scale';
 import { skillReady } from '../game/hero';
 import { goal } from '../game/goals';
-import { WORLD } from '../game/places';
+import { WORLD, levelFor } from '../game/places';
 import { openHunts } from '../game/hunting';
 import { BOSS_TAINT, buryBoss, bindBoss, affordable, posts, RITE, settleNamed, talk, choose, type Said } from '../game/spots';
 import { NOTES, REMAINS } from '../game/story';
@@ -144,7 +144,7 @@ export class Ui {
   private drain(): void {
     const g = this.g!;
     for (const n of g.notes.splice(0)) {
-      if (n.kind === 'place' && n.text === g.zone.name) { this.bigTitle(n.text, WORLD[g.zone.id] ? `段階 ${g.zone.level} ほど` : ''); continue; }
+      if (n.kind === 'place' && n.text === g.zone.name) { this.bigTitle(n.text, WORLD[g.zone.id] ? `段階 ${g.zoneLevel()} ほど` : ''); continue; }
       const e = el('div', `toast ${n.kind}`, n.text); this.toast.append(e); while (this.toast.children.length > 4) this.toast.firstChild!.remove();
       setTimeout(() => e.remove(), n.kind === 'info' ? 3200 : 6500);
     }
@@ -413,7 +413,7 @@ export class Ui {
     this.show('small', '門', (body) => {
       const g = this.g!, to = posts(g).filter((p) => p !== g.zone.id);
       if (g.zone.id !== 'home') body.append(btn('聖堂の門へ', () => { this.closePanel(); g.enter('home'); }, 'main'));
-      for (const p of to) if (WORLD[p]) body.append(btn([el('span', 'nm', WORLD[p].name, el('span', 'small', `段階 ${WORLD[p].level}`))], () => { this.closePanel(); g.enter(p, 'post'); }));
+      for (const p of to) if (WORLD[p]) body.append(btn([el('span', 'nm', WORLD[p].name, el('span', 'small', `段階 ${levelFor(WORLD[p], g.level)}`))], () => { this.closePanel(); g.enter(p, 'post'); }));
       if (!to.length) body.append(el('div', 'small', g.zone.id === 'home' ? '土地の前哨に灯をともすと、ここから行けるようになる。' : 'ほかに灯のともった前哨はない。'));
       if (g.flags['slain:firstkeeper'] && g.zone.id === 'home') body.append(btn('棺を覗く', () => this.ending(), ''));
     });

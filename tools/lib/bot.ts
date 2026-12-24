@@ -108,7 +108,7 @@ export class Bot {
     let best: Tell | null = null;
     const safe = this.g.tells.filter((t) => t.safe && inShape(t, x, y, -6));
     for (const t of this.g.tells) {
-      if (t.safe || this.missed(t.id) || t.t < this.pace.react || t.t > t.dur || !inShape(t, x, y, r)) continue;
+      if (t.safe || this.missed(t.id) || t.t < this.pace.react || t.t > t.dur + (t.stay ?? 0) || !inShape(t, x, y, r)) continue;
       if (safe.length && t.shape === 'circle' && t.r > 200) continue;
       if (!best || t.dur - t.t < best.dur - best.t) best = t;
     }
@@ -182,6 +182,7 @@ export class Bot {
       if (!s.tags.includes('self') && (gap > r || !sees)) continue;
       if (s.tags.includes('self') && gap > 74) continue;
       switch (q.id) {
+        case 'volley': if (gap > 110 && crowd < 4) continue; break; // 扇に散るので、離れた一体には貫き矢を使う
         case 'vault': if (gap > 55 || !this.threat(h.x, h.y)) continue; break;
         case 'riposte': { const t = this.threat(h.x, h.y); if (!t || t.dur - t.t > 0.3) continue; break; }
         case 'raise': if (!g.corpses(h.x, h.y, 200).length || g.allies.filter((a) => a.kind === 'thrall').length >= 4 || h.hp < g.stats.hp * 0.55) continue; break;

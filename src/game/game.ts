@@ -412,8 +412,8 @@ export class Game {
       } else if (h.dead <= 0 && inShape(s, h.x, h.y, -3) && h.ghost <= 0) this.heroDot(p.hit.dmg, p.hit.type);
     }
     this.patches = this.patches.filter((p) => p.t < p.life);
-    for (const t of this.tells) t.t += dt;
-    if (this.tells.length) this.tells = this.tells.filter((t) => t.t < t.dur + 0.06);
+    for (const t of this.tells) t.t += dt * (t.foe ? (this.foes.find((f) => f.id === t.foe)?.pace ?? 1) : 1);
+    if (this.tells.length) this.tells = this.tells.filter((t) => t.t < t.dur + (t.stay ?? 0) + 0.06);
     for (const t of this.traps) { t.t += dt; if (t.t < 0.35) continue; for (const f of this.foesNear(t.x, t.y, t.r + 20)) if (f.state !== 'dead' && f.state !== 'sleep' && !f.hidden && f.z < 14 && hypot(f.x - t.x, f.y - t.y) < t.r * 0.7 + f.r) { t.life = -1; t.fire(); break; } }
     this.traps = this.traps.filter((t) => t.t < t.life);
     for (const k of this.kegs) k.t -= dt;
@@ -646,7 +646,7 @@ export class Game {
     // 崩された敵の予兆は消える（もう打ってこない）。
     if (this.tells.some((t) => t.foe === f.id)) this.tells = this.tells.filter((t) => t.foe !== f.id);
   }
-  tell(f: Foe | null, s: Shape, dur: number, loose = false, safe = false): void { this.tells.push({ id: this.nextId(), foe: loose || !f ? 0 : f.id, shape: s.shape, x: s.x, y: s.y, dir: s.dir, r: s.r, w: s.w, t: 0, dur, ...(safe ? { safe } : {}) }); }
+  tell(f: Foe | null, s: Shape, dur: number, loose = false, safe = false): Tell { const t: Tell = { id: this.nextId(), foe: loose || !f ? 0 : f.id, shape: s.shape, x: s.x, y: s.y, dir: s.dir, r: s.r, w: s.w, t: 0, dur, ...(safe ? { safe } : {}) }; this.tells.push(t); return t; }
   foeShot(f: Foe, dir: number, speed: number, dmg: number, type: Wound, look: string, o: { home?: number; slow?: number; rot?: number; burn?: number; r?: number } = {}): void {
     this.shots.push({ id: this.nextId(), team: 'foe', x: f.x + Math.cos(dir) * 8, y: f.y + Math.sin(dir) * 8, z: 13, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed, r: o.r ?? 5, hit: { dmg, type, ...(o.slow ? { slow: o.slow } : {}), ...(o.rot ? { rot: o.rot } : {}), ...(o.burn ? { burn: o.burn } : {}) }, t: 0, life: 420 / speed, pierce: 0, chain: 0, ret: false, back: false, look, home: o.home ?? 0, seen: new Set(), from: f.id });
     this.fx({ k: 'foeshot', x: f.x, y: f.y, a: dir, text: look });
@@ -664,7 +664,7 @@ export class Game {
   bossFull(f: Foe): number { return f.max * (this.flags[`won:${this.zone.id}/wing`] ? 1 - WING_CUT : 1); }
   /** 主人公が主の間を離れた・倒れた：主は元の所へ戻って癒える。 */
   bossReset(f: Foe): void {
-    this.stopScript(f); f.x = f.homeX; f.y = f.homeY; f.hp = this.bossFull(f); f.phase = 0; f.guard = 0; f.away = 0; f.state = 'sleep'; f.think = 1; f.pose = 'idle'; f.poise = f.poiseMax; f.speed = FOES[f.kind].speed;
+    this.stopScript(f); f.x = f.homeX; f.y = f.homeY; f.hp = this.bossFull(f); f.phase = 0; delete f.cds.last; f.guard = 0; f.away = 0; f.state = 'sleep'; f.think = 1; f.pose = 'idle'; f.poise = f.poiseMax; f.speed = FOES[f.kind].speed;
     for (const q of this.foes) if (q.pack === f.pack && q !== f) q.state = 'dead';
     this.boss = null; this.patches = this.patches.filter((p) => p.team !== 'foe'); this.tells = [];
     this.fx({ k: 'bossreset', x: f.x, y: f.y });
