@@ -5,7 +5,6 @@ import {
   G_GRASS, G_ROAD, G_FOREST, G_GRAVE, G_RUIN, G_VILLAGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, G_OLDROAD, G_TILLED,
   REGROW_DAYS as REGROW_DAYS__,
 } from '../world/surface';
-import { valueNoise } from '../core/rng';
 // 焼く時の重いループから呼ぶので、world.ts の値はローカル変数にコピーする（AGENTS.md）。
 const REGROW_DAYS = REGROW_DAYS__;
 
@@ -34,11 +33,6 @@ export const SNOW_DOT_SEED = 313;
 export const DRIFT_SEED = 311, DRIFT_FINE_SEED = 312;
 export const DRIFT_X = 46, DRIFT_Y = 30, DRIFT_FINE = 9;
 
-/** 吹き溜まりのむら（0..1）。 */
-export function driftAt(x: number, y: number, seed: number): number {
-  return valueNoise(x / DRIFT_X, y / DRIFT_Y, seed + DRIFT_SEED) * 0.75 + valueNoise(x / DRIFT_FINE, y / DRIFT_FINE, seed + DRIFT_FINE_SEED) * 0.25;
-}
-
 /**
  * 焦げ跡が雪を溶かす強さ（0..1）：焦げの残るうちは雪がなく、草が戻るにつれて雪がかぶる（焼く側と足跡が同じ値を使う）。
  * 浄めた集落の跡に草が戻るのを待つ所（regrow）は、焦げを描かないので雪も溶かさない（理由の見えない丸い穴にしない）。
@@ -50,18 +44,6 @@ export function scorchMelt(sc: { age: number; regrow?: boolean }): number {
 /** 暖かい所（人の住む家・炉）：そのまわりは雪が溶けて地面が見える。 */
 export type Warm = { x: number; y: number; r: number };
 
-/** 暖かい所からの溶け方（0..1）。 */
-export function warmthAt(warm: readonly Warm[], x: number, y: number): number {
-  let k = 0;
-  for (const w of warm) {
-    const dx = x - w.x, dy = y - w.y;
-    if (Math.abs(dx) > w.r || Math.abs(dy) > w.r) continue;
-    const d = Math.sqrt(dx * dx + dy * dy);
-    if (d < w.r) k = Math.max(k, 1 - d / w.r);
-  }
-  return k;
-}
-
 /**
  * 建物が地面に落とす陰の形（建物の中心からの、1 単位ごとのマス。値は 0..255 で、255 がすっかり陰。縁はぼかしてある）。
  * 日の向きは世界に決まっているので、建物の形と向きごとに一度作れば変わらない（stack.ts の shadeMask）。
@@ -69,17 +51,6 @@ export function warmthAt(warm: readonly Warm[], x: number, y: number): number {
 export type ShadeMask = { key: string; x0: number; y0: number; w: number; h: number; k: Uint8Array };
 /** 建物の陰：その建物の中心と、陰の形。向きと長さは昼の影に合わせ、雪の白い所と影を食い違わせない。 */
 export type Shade = { x: number; y: number; m: ShadeMask };
-
-/** 建物の陰の濃さ（0..1）。 */
-export function shadeAt(shade: readonly Shade[], x: number, y: number): number {
-  let k = 0;
-  for (const s of shade) {
-    const ix = Math.floor(x - s.x) - s.m.x0, iy = Math.floor(y - s.y) - s.m.y0;
-    if (ix < 0 || iy < 0 || ix >= s.m.w || iy >= s.m.h) continue;
-    k = Math.max(k, s.m.k[ix + iy * s.m.w] / 255);
-  }
-  return k;
-}
 
 /**
  * 雪の厚さ（0..1。0 は地面が見える）。level は雪の深さの段を 0..1 にした値、drift は吹き溜まりのむら、warm は暖かさ、shade は建物の陰。

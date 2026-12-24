@@ -86,23 +86,3 @@ function headDown(r: number): Model {
 // 節の画像
 // ---------------------------------------------------------------------------------------------
 
-export const SEG_POSES: [string, number][] = [['seg', 2], ['stain', 2], ['segdown', 1]];
-/** 節：椎骨（丸い椎体と上へ突き出た棘）と、脚のような肋骨一対。stain で古い血の黒ずみ、down で崩れた骨。 */
-export function wormSeg(kind: string, f: number, r = 1): Model {
-  const key = `s:${kind}:${f}:${r}`;
-  let m = cache.get(key);
-  if (m) return m;
-  m = new Model(r, MATS, 8, 8);
-  if (kind === 'segdown') {
-    m.cap(Part.Body, [-1.2, 0, 0.7], [1.2, 0.4, 0.7], 0.7, BONE);
-    m.cap(Part.LegR, [-1.4, 0.5, 0.5], [-3.6, 1.4, 0.4], 0.42, BONE_D);
-    m.cap(Part.LegL, [1.4, -0.4, 0.5], [3.4, -1.2, 0.4], 0.42, BONE_D);
-  } else {
-    m.box(Part.Body, -1.3, -1.1, 2.0, 1.3, 1.1, 4.0, (_x, _y, z) => (z > 3.5 ? BONE : BONE)); // 椎体
-    m.cap(Part.Body, [0, 0, 4.0], [0, -0.3, 5.4], 0.5, BONE); // 棘
-    if (kind === 'stain') m.ell(Part.Body, [0.9, 0.6, 3.2], 0.6, 0.6, 0.6, STAIN);
-    ribLegs(m, [0, 0, 3.0], f % 2, 4.0, Part.LegR);
-  }
-  cache.set(key, m);
-  return m;
-}

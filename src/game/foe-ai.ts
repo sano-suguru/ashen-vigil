@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import type { Foe, Structure } from './types';
 import { FOES, TRAIT_IDS, TRAITS, type Move } from './foes';
-import { BOSSES } from './bosses';
+import { BOSSES } from './deep-bosses';
 import { kill } from './combat';
 import { foeHp, foeDmg, HARDNESS, DEPTH, BOSS_HP } from './scale';
 import { hypot as hypot_ } from '../core/math';

@@ -6,9 +6,7 @@
 // 姿：立つ 2・歩き 4・攻撃 3（振りかぶる・横に薙ぐ＋軌跡・振り抜く）・受ける・回避 4（後ろへ跳び退く 宙・着地、前へ踏み込む 宙・着地）・怯む（赤み）・倒れ（仰向け）。
 import { Model, Part, laid, hsh, add, lerp3, mix, ramp, swingTrail, type Mat, type Ramp, type V3 } from './kit';
 import { axeTool, pickTool, hammerTool, hoeTool, tongsTool, knifeTool, herbTool, sheafTool, ropeTool, type ToolMats } from './resgear';
-import { workRig } from './resident';
 import type { Hold } from './resmats';
-import { PLANTED_Z } from '../../game/constants';
 
 const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
 const IRON = 1, IRON_HI = 2, TAB = 3, CAPE = 4, PLUME = 5, GOLD = 6, BLADE = 7, BLADE_TIP = 8, SLIT = 9, RIM = 10, FIELD = 11, WOOD = 12, LEATHER = 13, RIVET = 14, BELT = 15;
@@ -246,46 +244,6 @@ function bladeLen(gear: KnGear, off: Off = 'shield'): number {
   return 10 + Math.max(0, Math.min(2, gear.sword)) * 2;
 }
 
-/**
- * 手作業の姿（住民と同じ 4 フレーム・同じ拍子）：住民の大人の男の働く姿（resident.ts の workRig）を、騎士の体の大きさへリターゲットする。
- * 手の位置は、肩からの隔たりを腕の長さの比で伸ばす（騎士は背が高く腕が長い）。しゃがみは体の沈みに、前への倒れとひねりはそのまま。
- */
-export function rigWork(hold: KnWork, f: number): Rig {
-  const rr = workRig({ ...WORKER, hold }, f);
-  const bob = rr.crouch * 1.15, lean = rr.lean, tw = rr.twist ?? 0;
-  // 住民の肩（resident.ts の build：腰 11・肩の付け根 18.4）と、騎士の肩（腰 12・肩の付け根 21.2）。
-  const resSh = (side: number) => yawRot([side * 3.9, 0, 18.4 - rr.crouch], [0, 0, 11 - rr.crouch], lean, tw);
-  const knSh = (side: number) => yawRot([side * 3.9, 0, 21.2 - bob], [0, 0, 12 - bob], lean, tw);
-  // 右手（柄の頭の側）を右肩を基準にリターゲットし、両手で握る道具の左手は柄に沿って同じ比で下げる（左肩を基準にリターゲットすると、肩幅の差だけ柄から外れる）。
-  // ほかの物（片手で振る槌・鍬・小刀、手を合わせる・かざす、綱を握る）は、左手も左肩を基準にリターゲットする。
-  // 手に付いた物（薬草・穂の束・綱）は、握る手からの隔たりを同じ比で伸ばす。
-  const map = (h: V3, side: number): V3 => add(knSh(side), scale(sub(h, resSh(side)), ARM_K));
-  const handR = map(rr.handR, -1);
-  const gap = Math.hypot(...sub(rr.handR, rr.handL)) * ARM_K;
-  const handL = hold === 'axe' || hold === 'pick' ? add(handR, scale(norm(rr.tool), -gap)) : map(rr.handL, 1);
-  const near = (p: V3 | undefined, from: V3, to: V3): V3 | undefined => (p ? add(to, scale(sub(p, from), ARM_K)) : undefined);
-  return {
-    bob, stride: [rr.stride[0] * 1.15, rr.stride[1] * 1.15], lift: [0, 0],
-    handR, handL, sword: [0, 0, -1], shieldN: [0.45, 0.89, 0], block: false, sway: 0.2,
-    hold, tool: rr.tool, blade: rr.blade, toolL: rr.toolL, lean, twist: tw,
-    herb: near(rr.herb, rr.handR, handR), sheaf: near(rr.sheaf, rr.handL, handL),
-    rope: rr.rope ? lerp3(handR, handL, 0.5) : undefined,
-    elbowR: rr.elbowR && map(rr.elbowR, -1), elbowL: rr.elbowL && map(rr.elbowL, 1),
-  };
-}
-const WORKER = { sex: 'm', age: 'adult', job: 'gatherer', hair: 0, skin: 0, cloth: 0 } as const;
-const ARM_K = 1.2; // 騎士の腕の長さ ÷ 住民の腕の長さ
-
-/** 働く姿の「打つ」フレームの軌跡：振り上げ切った姿から打つ姿まで、道具の頭が通った跡。 */
-export function knWorkTrail(hold: KnWork, f: number): { p: V3; w: number }[] | null {
-  if (f !== 2 || !(hold in TOOL_TIP)) return null;
-  const a = rigWork(hold, 1), b = rigWork(hold, 2);
-  return swingTrail(a.handR, a.tool!, b.handR, b.tool!, TOOL_TIP[hold]!, 3.2);
-}
-/** 手から道具の頭の先までの長さ（resgear の axeTool・pickTool・hammerTool）。 */
-/** 振る道具だけ（祈る・手当て・摘む・刈る・綱・小刀には軌跡を描かない。住民と同じ）。 */
-const TOOL_TIP: Partial<Record<KnWork, number>> = { axe: 7.6, pick: 7.2, hammer: 5.4, hoe: 8.2, smith: 5.8 };
-
 /** 松明の炎の根元（立体の座標）。 */
 export function knFlame(off: Off, pose: KnPose, f: number): V3 | null {
   if (off !== 'torch' || pose === 'down' || aloftPose(pose)) return null;
@@ -313,36 +271,6 @@ export function knight(off: Off, pose: KnPose, f: number, r = 1, gear: KnGear = 
   }
   return m;
 }
-
-/** 木を伐る・石を割る・建てる騎士（f は住民と同じ働く姿の 4 フレーム）。 */
-export function knightWork(hold: KnWork, f: number, gear: KnGear = DEFAULT_GEAR, r = 1): Model {
-  const s = Math.max(0, Math.min(2, gear.sword)), a = Math.max(0, Math.min(2, gear.armor));
-  const key = `work:${hold}:${f}:${r}:${s}${a}`;
-  let m = cache.get(key);
-  if (!m) {
-    m = build('shield', rigWork(hold, f), r, f, bladeLen(gear));
-    if (s !== 1 || a !== 0) m = geared(m, s, a);
-    cache.set(key, m);
-  }
-  return m;
-}
-
-/**
- * 地面に立てた松明（木を伐る・石を割る間。game/body.ts の plantedTorch）：手に持つ松明と同じ柄と焦げた頭を、少し傾けて地に挿す。
- * 炎の根元は PLANTED_FLAME（灯りの高さ PLANTED_Z と同じ。game/constants.ts）。
- */
-export function plantedTorch(r = 1): Model {
-  const key = `planted:${r}`;
-  let m = cache.get(key);
-  if (!m) {
-    m = new Model(r, MATS, 3, 14);
-    const top: V3 = [0.5, 0.2, PLANTED_FLAME[2] - 0.6];
-    m.cap(Part.ItemL, [0, 0, 0], top, 0.7, (_x, _y, z) => (z > top[2] - 1.6 ? 0x10 : WOOD));
-    cache.set(key, m);
-  }
-  return m;
-}
-export const PLANTED_FLAME: V3 = [0.55, 0.2, PLANTED_Z];
 
 // 武具の段の色（ドット絵の IRONS・TABS・BLADES）。
 const IRONS: Ramp[] = [R(0x5d626e, 0x363944, 0x25272e, 0x17181d), R(0x76818f, 0x46505e, 0x2a313c, 0x181c23), R(0xb0b6c0, 0x6a707c, 0x3c414a, 0x22252b)];
@@ -616,32 +544,6 @@ function yaw(p: V3, a: number): V3 {
   if (!a) return p;
   const co = Math.cos(a), si = Math.sin(a);
   return [p[0] * co - p[1] * si, p[0] * si + p[1] * co, p[2]];
-}
-/** 腰より上の点を、ひねって（肩でいっぱいに）から倒す（rigWork で肩の位置を求める）。 */
-function yawRot(p: V3, pivot: V3, lean: number, tw: number): V3 { return rotX(yaw(p, tw), pivot, lean); }
-
-/**
- * 騎士の亡骸（ドット絵の knightCorpseSprite）：倒れの姿の立体を、亡骸の色（錆びた茶の鎧・色の抜けた陣羽織と飾り布・
- * 茶ばんだ刃。前のドット絵の CORPSE_PAL）に替える。色の灰への寄せ（#6c6a64 へ 2 割 2 分）は焼く時の tint。
- */
-export function knightCorpse(r = 1): Model {
-  const key = `corpse:${r}`;
-  let m = cache.get(key);
-  if (!m) {
-    const src = knight('shield', 'down', 0, r);
-    const mats = MATS.slice();
-    mats[IRON] = { r: R(0x6c5a4c, 0x4a3c33, 0x352b25, 0x221c18) };
-    mats[IRON_HI] = { r: R(0x7a6656, 0x5a4a3e, 0x3e3229, 0x28201a) };
-    mats[TAB] = { r: R(0x4a3a34, 0x3a2e2a, 0x2a2220, 0x1c1715) }; // 盾の面・縁・十字は替えない（ドット絵も盾は騎士のまま）
-    mats[PLUME] = { r: R(0x6a5a50, 0x544840, 0x3e3530, 0x2a2420) };
-    mats[BLADE] = { r: R(0x8c7a66, 0x8c7a66, 0x6e5e4e, 0x4e4238) };
-    mats[BLADE_TIP] = { r: R(0x6e5e4e, 0x6e5e4e, 0x4e4238, 0x3a3029) };
-    m = new Model(src.r, mats, src.w / 2 / src.r, src.h / src.r);
-    m.mat.set(src.mat); m.thin.set(src.thin); m.part.set(src.part);
-    m.features.push(...src.features);
-    cache.set(key, m);
-  }
-  return m;
 }
 
 /**

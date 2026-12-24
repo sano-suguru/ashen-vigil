@@ -42,9 +42,9 @@ export const WEAPONS: Record<Family, Weapon> = {
     { wind: 0.183, next: 0.24, end: 0.56, mult: 2.2, shape: 'circle', reach: 42, w: 20, lunge: 150, push: 200, poise: 60, stop: 5, pose: 'attack3' },
   ] },
   bow: { type: 'pierce', look: 'sword', range: 330, swings: [
-    { wind: 0.1, next: 0.2, end: 0.4, mult: 1.05, shape: 'shot', reach: 420, w: 0, lunge: 0, push: 60, poise: 8, stop: 2, pose: 'shoot' },
-    { wind: 0.1, next: 0.2, end: 0.4, mult: 1.05, shape: 'shot', reach: 420, w: 0, lunge: 0, push: 60, poise: 8, stop: 2, pose: 'shoot' },
-    { wind: 0.133, next: 0.3, end: 0.5, mult: 1.1, shape: 'shot', reach: 420, w: 0.12, lunge: 0, push: 90, poise: 12, stop: 2, pose: 'shoot', n: 2 },
+    { wind: 0.1, next: 0.2, end: 0.4, mult: 1.25, shape: 'shot', reach: 420, w: 0, lunge: 0, push: 60, poise: 8, stop: 2, pose: 'shoot' },
+    { wind: 0.1, next: 0.2, end: 0.4, mult: 1.25, shape: 'shot', reach: 420, w: 0, lunge: 0, push: 60, poise: 8, stop: 2, pose: 'shoot' },
+    { wind: 0.133, next: 0.3, end: 0.5, mult: 1.25, shape: 'shot', reach: 420, w: 0.12, lunge: 0, push: 90, poise: 12, stop: 2, pose: 'shoot', n: 2 },
   ] },
   rite: { type: 'holy', look: 'stick', range: 230, swings: [
     { wind: 0.1, next: 0.18, end: 0.4, mult: 0.95, shape: 'shot', reach: 270, w: 0, lunge: 0, push: 50, poise: 8, stop: 1, pose: 'cast' },
@@ -52,4 +52,3 @@ export const WEAPONS: Record<Family, Weapon> = {
     { wind: 0.133, next: 0.25, end: 0.5, mult: 1.5, shape: 'circle', reach: 58, w: 0, lunge: 0, push: 170, poise: 24, stop: 3, pose: 'cast2' },
   ] },
 };
-export const FAMILIES = Object.keys(WEAPONS) as Family[];

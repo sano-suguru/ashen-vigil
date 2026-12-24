@@ -20,7 +20,7 @@ import { goal } from '../game/goals';
 import { WORLD } from '../game/places';
 import { BOSS_TAINT, buryBoss, bindBoss, affordable, posts, RITE, settleNamed, talk, choose, type Said } from '../game/spots';
 import { NOTES, REMAINS } from '../game/story';
-import { BOSSES } from '../game/bosses';
+import { BOSSES } from '../game/deep-bosses';
 import { btn, cls, el, img, text, width } from './dom';
 import { baseIcon, miscIcon, skillIcon } from './icons';
 import { costRow, itemCard, itemIcon, skillFacts } from './describe';

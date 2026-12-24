@@ -1,8 +1,8 @@
 // 鍛冶場と薬草台：狙った効果の装備を作る・鍛え直す・効果を替える・穢れを宿す。運だけで決まる物を置かない（設計書「成長と装備」）。
 import type { Game } from './game';
-import type { Item, ItemKind, Mat, Mats, StatKey, SlotName } from './types';
+import type { Item, ItemKind, Mat, Mats, StatKey } from './types';
 import { Rng } from '../core/rng';
-import { AFFIXES, BASES, itemIds, makeItem, rollAffix, rollValue, SLOTS } from './gear';
+import { AFFIXES, BASES, itemIds, makeItem, rollAffix, rollValue } from './gear';
 import { MOD_IDS } from './mods';
 import { UNIQUES, UNIQUE_IDS } from './uniques';
 import { TAINTS } from './taints';
@@ -113,4 +113,3 @@ export function buy(g: Game, w: Ware): boolean {
   if (w.item) { g.addItem({ ...w.item, id: itemIds.next() }); if (w.item.unique) g.found.add(w.item.unique); } else if (w.mod) g.mods.add(w.mod); else g.gain(w.mats!, w.n!);
   return true;
 }
-export const itemOf = (g: Game, id: number): { it: Item; slot?: SlotName } | null => { for (const s of SLOTS) if (g.gear[s.slot]?.id === id) return { it: g.gear[s.slot]!, slot: s.slot }; const it = g.items.find((q) => q.id === id); return it ? { it } : null; };

@@ -8,15 +8,12 @@ import { lychgate, chest, spikes, firepot, ballista, holylamp, herbbench } from 
 import { VoxelModel, hash3, shade, pick, MAT, matOf, withMat, LIT_PANE_HI } from '../render/voxel';
 import { CHAPEL_LAMPS, CHAPEL_WINDOWS, CHAPEL_BELL_TILT } from '../game/constants';
 import { tuft, stones, bonebits, pot, crate as crateModel, dropSack, DROP_KINDS, relic, RELIC_COUNT, reeds, wetRock, driftwood, snag, boulder } from './scatter';
-import { scaffold, SCAFFOLD_VARIANTS } from './scaffold';
 import { burntHouse, burntCart, wallStub, carcass, BURNT_HOUSE_VARIANTS, WALL_STUB_VARIANTS, CARCASS_VARIANTS } from './fallen';
-import { ropeLine, ROPE_LINE_VARIANTS } from './ropeline';
-import { buildPile, BUILD_PILE_VARIANTS } from './buildpile';
 import { buildBridge, BRIDGE_VARIANTS } from './bridges';
 import { PIER_TOPS } from './pier';
-import { herb, landmark, townmark, millWheel, ferryPier, ferryPierPart, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
+import { landmark, townmark, millWheel, ferryPier, ferryPierPart, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
 import { executionPiece, EXECUTION_VARIANTS } from './execution';
-import { cathedral, cityWall, wallTower, cityGate, townhouse, marketHall, fountain, stall, sanctumWall, oratory, belltower, saint, ossuary, cryptGate, tomb, barricade as cityBarricade, gibbet, TOMB_VARIANTS, grandStair, colossus, colonnade, wayShrine, pyre, holyFireBowl, TOWNHOUSE_VARIANTS } from './holycity';
+import { cathedral, cityWall, wallTower, cityGate, townhouse, marketHall, fountain, stall, sanctumWall, oratory, belltower, saint, ossuary, cryptGate, tomb, barricade as cityBarricade, gibbet, TOMB_VARIANTS, colossus, colonnade, wayShrine, pyre, holyFireBowl, TOWNHOUSE_VARIANTS } from './holycity';
 
 export type ModelName =
   | 'burnthouse'
@@ -34,16 +31,11 @@ export type ModelName =
   | 'palisade'
   | 'palisade_gate'
   | 'stonewall'
-  | 'stonewall_gate'
-  | 'wallstair'
-  | 'fencestep'
   | 'hedge'
   | 'watchtower'
   | 'brazier'
   | 'noticeboard'
   | 'smithy'
-  | 'graveplot'
-  | 'ashstele'
   | 'camp'
   | 'tree'
   | 'rock'
@@ -53,7 +45,6 @@ export type ModelName =
   | 'ruin'
   | 'altar'
   | 'rubble'
-  | 'herb'
   | 'landmark'
   | 'townmark'
   | 'millwheel'
@@ -70,16 +61,12 @@ export type ModelName =
   | 'drop'
   | 'relic'
   | 'keepsword'
-  | 'scaffold'
-  | 'ropeline'
-  | 'buildpile'
   | 'bridge'
   | 'reeds'
   | 'wetrock'
   | 'driftwood'
   | 'snag'
   | 'boulder'
-  | 'wallpiece'
   | 'cathedral'
   | 'citywall'
   | 'walltower'
@@ -97,12 +84,10 @@ export type ModelName =
   | 'tomb'
   | 'barricade'
   | 'gibbet'
-  | 'grandstair'
   | 'colossus'
   | 'colonnade'
   | 'wayshrine'
   | 'pyre'
-  | 'lordpyre'
   | 'lychgate'
   | 'chest'
   | 'spikes'
@@ -110,26 +95,6 @@ export type ModelName =
   | 'ballista'
   | 'holylamp'
   | 'herbbench';
-
-/**
- * 長さの向き（x）に n 等分して坂に立てる物（柵・石壁・柵の踏み台と、石壁の内側の石段）。坂の上では一枚の画像の両端で地面の高さが大きく違い、
- * 高い側が手前の地面に沈んで切り落とされる。切れごとにその所の地面に立てれば、どのカメラの向きでも沈まない。
- * 石段は地面ではなく、隣の石壁の切れの高さに立てる（render/pieces.ts の stairParts）。
- */
-export const PIECE_BASES = ['palisade', 'stonewall', 'fencestep', 'wallstair', 'hedge'] as const;
-export type PieceBase = (typeof PIECE_BASES)[number];
-/**
- * 切る数（1 は切らない）。切れ目が地面に立つ所（杭・脚・踏み段）を縦に割らない数だけにする：割ると、半分ずつ違う高さに立つ。
- * 柵の杭は 2 列ごと、踏み台の脚と踏み段は 3 等分の内に収まる。石壁は坂で段々に積んだ形になる。
- */
-export const PIECE_COUNTS: Record<PieceBase, readonly number[]> = { palisade: [1, 2, 4, 8], stonewall: [1, 2, 4, 8], fencestep: [1, 3], wallstair: [1, 2, 4], hedge: [1, 2, 4] };
-
-/** 切る物の姿の数の上限（柵は、ふつう・継ぎはぎ・塞いだ山・冬の付け柵の四つ）。 */
-export const PIECE_LOOKS = 4;
-
-/** 切れの番号の表（切る数 n と、何番目の切れ p）。 */
-const PIECE_CODES: readonly (readonly [number, number])[] = [...new Set(Object.values(PIECE_COUNTS).flat())].filter((n) => n > 1).sort((a, b) => a - b)
-  .flatMap((n) => Array.from({ length: n }, (_, p) => [n, p] as const));
 
 /** 垣のモデルの長さ（ボクセル）とバリエーションの数。 */
 const HEDGE_W = 22, HEDGE_LOOKS = 3;
@@ -152,16 +117,11 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   palisade: 4,
   palisade_gate: 3 + GATE_FRAMES * 2,
   stonewall: 3,
-  stonewall_gate: 3 + GATE_FRAMES * 2,
-  wallstair: 1,
-  fencestep: 1,
   hedge: HEDGE_LOOKS,
   watchtower: 1,
   brazier: 2,
   noticeboard: 1,
   smithy: 6,
-  graveplot: 7,
-  ashstele: 7,
   camp: 1,
   // 0..7 は基の姿（季節なし）。8.. は広葉樹の季節の姿（8 + 基 + 季節 × 8。treeVariant）。
   tree: 40,
@@ -172,7 +132,6 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   ruin: 6,
   altar: 1,
   rubble: 2,
-  herb: 2,
   landmark: 19,
   townmark: 9,
   millwheel: 1,
@@ -190,12 +149,6 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   drop: DROP_KINDS.length,
   relic: RELIC_COUNT,
   keepsword: 1,
-  // 建物ごとに大きさから組む（番号に大きさ・高さ・向きを詰める。scaffold.ts）。
-  scaffold: SCAFFOLD_VARIANTS,
-  // 畑の一辺の長さと揃わなさのシードから組む（ropeline.ts）。
-  ropeline: ROPE_LINE_VARIANTS,
-  // 資材の山：残った丸太と石の数 × 揃わなさのシード（buildpile.ts の buildPileVariant）。
-  buildpile: BUILD_PILE_VARIANTS,
   // 橋の種類 × 部品（bridges.ts の bridgeVariant）。
   bridge: BRIDGE_VARIANTS,
   reeds: 6,
@@ -203,8 +156,6 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   driftwood: 6,
   snag: 3,
   boulder: 3,
-  // 柵・石壁・踏み台を長さの向きに切った一切れ（pieceVariant）。
-  wallpiece: PIECE_BASES.length * PIECE_LOOKS * PIECE_CODES.length * 2,
   cathedral: 1,
   citywall: 6,
   walltower: 2,
@@ -222,12 +173,10 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   tomb: TOMB_VARIANTS,
   barricade: 2,
   gibbet: 1,
-  grandstair: 2,
   colossus: 3,
   colonnade: 2,
   wayshrine: 3,
   pyre: 2,
-  lordpyre: 10,
   // 1 は蓋の開いた棺が載っている。
   lychgate: 2,
   // 木の櫃・鉄帯の櫃と、それぞれの開いた姿。
@@ -276,12 +225,10 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'tomb': return tomb(v);
     case 'barricade': return cityBarricade(v);
     case 'gibbet': return gibbet();
-    case 'grandstair': return grandStair(v);
     case 'colossus': return colossus(v);
     case 'colonnade': return colonnade(v);
     case 'wayshrine': return wayShrine(v);
     case 'pyre': return pyre(v);
-    case 'lordpyre': return lordPyre(v);
     case 'house': return kitchenGarden(v >= 4 ? houseExtra(v) : house(v), v);
     case 'storehouse': return storehouse();
     case 'well': return well();
@@ -289,16 +236,11 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'palisade': return palisade(v);
     case 'palisade_gate': return palisadeGate(v);
     case 'stonewall': return stonewall(v);
-    case 'stonewall_gate': return stonewallGate(v);
-    case 'wallstair': return wallStair();
-    case 'fencestep': return fencestep();
     case 'hedge': return hedge(v);
     case 'watchtower': return watchtower();
     case 'brazier': return v === 1 ? holyFireBowl() : brazier();
     case 'noticeboard': return noticeboard();
     case 'smithy': return smithy(v);
-    case 'graveplot': return graveplot(v);
-    case 'ashstele': return ashStele(v);
     case 'camp': return knightCamp();
     case 'tree': return v >= 8 ? broadleaf((v - 8) & 7, (v - 8) >> 3) : v === 7 ? charredTree() : tree(v);
     case 'rock': return v === 3 ? crag() : rock(v);
@@ -308,7 +250,6 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'ruin': return v >= 3 ? ruinExtra(v) : ruin(v);
     case 'altar': return altar();
     case 'rubble': return salvagePile(v);
-    case 'herb': return herb(v);
     case 'landmark': return landmark(v);
     case 'townmark': return townmark(v);
     case 'millwheel': return millWheel();
@@ -325,79 +266,14 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'drop': return dropSack(v);
     case 'relic': return relic(v);
     case 'keepsword': return keepSword();
-    case 'scaffold': return scaffold(v);
-    case 'ropeline': return ropeLine(v);
-    case 'buildpile': return buildPile(v);
     case 'bridge': return buildBridge(v);
     case 'reeds': return reeds(v);
     case 'wetrock': return wetRock(v);
     case 'driftwood': return driftwood(v);
     case 'snag': return snag(v);
     case 'boulder': return boulder(v);
-    case 'wallpiece': { const pc = pieceOf(v); return cutPiece(buildModel(pc.base, pc.v), pc.base, pc.n, pc.p, pc.tight); }
   }
   return new VoxelModel(1, 1, 1);
-}
-
-/** n 等分した p 番目の切れの、モデルの x の範囲（x0 から x1 の手前まで）。 */
-export function pieceSpan(w: number, n: number, p: number): [number, number] {
-  return [Math.round((w * p) / n), Math.round((w * (p + 1)) / n)];
-}
-
-/** base の型 v を n 等分した p 番目の切れの、wallpiece の番号。tight は継ぎ目を重ねない切れ（pieceRange）。 */
-export function pieceVariant(base: PieceBase, v: number, n: number, p: number, tight = false): number {
-  const k = PIECE_CODES.findIndex(([a, b]) => a === n && b === p);
-  if (k < 0) throw new Error(`切る数 ${n} の ${p} 番目の切れはない`);
-  return ((PIECE_BASES.indexOf(base) * PIECE_LOOKS + v) * PIECE_CODES.length + k) * 2 + (tight ? 1 : 0);
-}
-
-/** wallpiece の番号から、元の物・型・切る数・何番目の切れ・継ぎ目を重ねないか。 */
-export function pieceOf(code: number): { base: PieceBase; v: number; n: number; p: number; tight: boolean } {
-  const all = MODEL_VARIANTS.wallpiece, c = ((Math.trunc(code) % all) + all) % all, k = c >> 1;
-  const bv = Math.floor(k / PIECE_CODES.length), [n, p] = PIECE_CODES[k % PIECE_CODES.length];
-  return { base: PIECE_BASES[Math.floor(bv / PIECE_LOOKS)], v: bv % PIECE_LOOKS, n, p, tight: (c & 1) === 1 };
-}
-
-/**
- * base を n 等分した p 番目の切れの、焼くモデルの x の範囲（x0 から x1 の手前まで）。切れ目ごとに片側の切れを一列だけ隣へ延ばして重ねる：
- * 切れごとに焼いた画像はピクセルの揃い方が違い、重ねないと継ぎ目に隙間が透ける。延ばすのは地面に立つ所（脚・踏み段）のない列の側
- * （立つ所の列を隣の切れの高さで重ねると、その所だけ段が割れて見える）。どちらにもあれば右の切れの列へ延ばす。
- * 柵は重ねない（どの列にも杭が立ち、重ねると隣の高さに杭の半分が残る。杭と杭の間の細い隙間は、もともと杭の境に見える）。
- * 石段も重ねない（どの列も踏み面で、重ねると隣の高さに踏み面が二重に出る。切れ目はもともと踏み面の段の境）。
- * 透けて描く時（tight）も重ねない（重ねた列だけ二度塗られて濃くなる）。
- */
-export function pieceRange(base: PieceBase, n: number, p: number, tight = false): [number, number] {
-  if (tight || base === 'palisade' || base === 'wallstair') return pieceSpan(MODEL_W[base], n, p);
-  const key = `${base}:${n}:${p}`;
-  let r = ranges.get(key);
-  if (!r) {
-    const m = buildModel(base, 0);
-    const stands = (x: number) => { for (let y = 0; y < m.d; y++) if (m.vox[m.idx(x, y, 0)]) return true; return false; };
-    /** 切れ目 x（左の切れの終わり）を、左の切れが右へ延ばして覆うか（でなければ右の切れが左へ延ばす）。 */
-    const leftCovers = (x: number) => !stands(x) || stands(x - 1);
-    let [x0, x1] = pieceSpan(m.w, n, p);
-    if (p > 0 && !leftCovers(x0)) x0--;
-    if (p < n - 1 && leftCovers(x1)) x1++;
-    r = [x0, x1];
-    ranges.set(key, r);
-  }
-  return r;
-}
-const ranges = new Map<string, [number, number]>();
-/** 切る物のモデルの幅（ボクセル）。 */
-export const MODEL_W: Record<PieceBase, number> = { palisade: 32, stonewall: 32, fencestep: 24, wallstair: 16, hedge: HEDGE_W };
-
-/** 元のモデル src（base の型）を n 等分した p 番目の切れ（pieceRange の範囲）。 */
-export function cutPiece(src: VoxelModel, base: PieceBase, n: number, p: number, tight = false): VoxelModel {
-  const [x0, x1] = pieceRange(base, n, p, tight);
-  const m = new VoxelModel(x1 - x0, src.d, src.h);
-  for (let z = 0; z < src.h; z++)
-    for (let y = 0; y < src.d; y++)
-      for (let x = x0; x < x1; x++) m.vox[m.idx(x - x0, y, z)] = src.vox[src.idx(x, y, z)];
-  m.smallStones = src.smallStones;
-  m.ox = x0;
-  m.src = src;
-  return m;
 }
 
 // ---------------------------------------------------------------------------
@@ -806,72 +682,6 @@ function crate(m: VoxelModel, x0: number, y0: number, z0: number, sx: number, sy
 function sack(m: VoxelModel, cx: number, cy: number, z: number): void {
   m.ell(cx, cy, z + 1.2, 1.4, 1.2, 1.6, (x, y, zz) => jit(0x6e6450, x, y, zz, 0.08));
   m.put(cx, cy, z + 3, C.rope);
-}
-
-/**
- * 主の骸を送る火。長い向きは x（骸の頭から足の向き）。どの型も同じ大きさの箱で、真ん中が骸の場所。
- * 一つのマスを 2 倍に描く（renderer.ts の PYRE_SCALE）。1 倍の細かいマスでは、主の骸のスプライトより細かくなり、薪が粒の散らばりに見える。
- * v0 は骸の下に井桁に組んだ薪（骸は上に重ねて描く。高さは renderer.ts の PYRE_BED_Z）。
- * v1 は燃え尽きた後の焼け跡（焦げた薪の残りと灰と骨のかけらが、地面に低く広がる）。
- * v2〜v9 は骸を囲む薪の枠（下に詳しく）。
- * 骸の上には積まない：暗い骸の上に渡した薪は骸の模様に見え、外形も骸のままで、積んだことが伝わらない。
- * 周りに積めば骸と薪が並んで見え、明るい木口で薪と分かり、外形が骸より一回り広がる。
- */
-function lordPyre(v: number): VoxelModel {
-  const W = 33, D = 27, OX = 4, OY = 5, BW = 25, BD = 17;
-  const m = new VoxelModel(W, D, 6);
-  const cx = (W - 1) / 2, cy = (D - 1) / 2;
-  // 薪の色は粒立てず、丸太一本ごとに決めて長さに沿って変えない。木口だけ明るい一色にする（マスごとに揺らすと、この大きさでは土くれに見える）。
-  const LOGS = [0x7e5c3a, 0x93704a, 0x6e5032];
-  const CUT = 0xd6ae72;
-  if (v === 0) {
-    // 長い薪（x 向き）と短い薪（y 向き）を一段ずつ交互に渡す。
-    for (let layer = 0; layer < 2; layer++) {
-      const along = layer === 0;
-      for (let k = 0; k < (along ? 5 : 7); k++) {
-        const off = 1 + k * 4;
-        for (let t = 0; t < (along ? BW : BD); t++) {
-          const x = OX + (along ? t : off), y = OY + (along ? off : t);
-          if (x >= OX + BW || y >= OY + BD) continue;
-          const end = t === 0 || t === (along ? BW : BD) - 1;
-          m.put(x, y, layer, end ? CUT : LOGS[(k + layer) % 3]);
-        }
-      }
-    }
-    return m;
-  }
-  if (v === 1) {
-    // 焼け跡：焦げた土の上に、燃え残った薪が途切れ途切れに残り、白い灰が吹き溜まり、骨のかけらがのぞく。
-    for (let y = 0; y < D; y++)
-      for (let x = 0; x < W; x++) {
-        const d = Math.hypot((x - cx) / 15, (y - cy) / 11.5);
-        if (d > 1 || (d > 0.8 && hh(x, y, 0, 3300) < (d - 0.8) * 5)) continue;
-        const n = hh(x, y, 0, 3301);
-        m.put(x, y, 0, n < 0.45 ? 0x4a423a : n < 0.6 ? pick(C.char, x, y, 0) : n < 0.85 ? 0x7a756c : 0xaaa498); // 地を炭一色にすると、骸がまだ残る黒い塊に見える
-      }
-    for (let k = 0; k < 5; k++) {
-      const y = OY + 1 + k * 4;
-      for (let x = OX + 1; x < OX + BW - 1; x++) if (hh(x >> 1, k, 1, 3303) >= 0.4) m.put(x, y, 1, C.char[2]); // 燃え落ちて途切れる
-    }
-    for (const [x, y] of [[11, 10], [19, 14], [15, 8], [13, 15]]) m.put(x, y, 1, C.bone);
-    return m;
-  }
-  // 骸を囲む薪：骸の両脇に沿って長い丸太を積み、頭と足もとに横木を渡す枠。積む一振りごとに一本ずつ増える。
-  // 長い平行の丸太は、この大きさでも薪と読める（短い薪を外へ向けて並べると、手前からは市松の粒にしか見えない）。
-  // 奥の脇（n）・手前の脇（s）・頭と足もとの横木（ends）を別の型にする（描く側が、骸の前後に分けて描く）。
-  // v2〜v4 は n の脇の丸太 1〜3 本、v5〜v7 は s の脇の丸太 1〜3 本、v8〜v9 は横木 1〜2 本。
-  const logX = (y0: number, z0: number, k: number) => {
-    for (let x = OX - 1; x <= OX + BW; x++)
-      for (const dy of [0, 1]) for (const dz of [0, 1]) m.put(x, y0 + dy, z0 + dz, x === OX - 1 || x === OX + BW ? CUT : dz === 1 ? LOGS[k % 3] : shade(LOGS[k % 3], 0.8));
-  };
-  const logY = (x0: number, z0: number, k: number) => {
-    for (let y = OY - 3; y <= OY + BD + 2; y++)
-      for (const dx of [0, 1]) for (const dz of [0, 1]) m.put(x0 + dx, y, z0 + dz, y === OY - 3 || y === OY + BD + 2 ? CUT : dz === 1 ? LOGS[(k + 1) % 3] : shade(LOGS[(k + 1) % 3], 0.8));
-  };
-  if (v <= 4) for (let k = 0; k < v - 1; k++) logX(OY - 3, k * 2, k);
-  else if (v <= 7) for (let k = 0; k < v - 4; k++) logX(OY + BD + 1, k * 2, k + 1);
-  else for (let k = 0; k < v - 7; k++) logY(k === 0 ? OX + BW + 1 : OX - 3, 2, k);
-  return m;
 }
 
 /** 薪の山。axis に沿って丸太を積む。 */
@@ -2387,126 +2197,9 @@ function stonewall(v = 0): VoxelModel {
   return m;
 }
 
-/** 石壁の内側に沿って上る石段（一枚おきの石壁に付く）。+x へ上り、端で壁の上の通路の高さになる。 */
-function wallStair(): VoxelModel {
-  const m = new VoxelModel(16, 3, 16);
-  const S = 611;
-  for (let x = 0; x < 16; x++) {
-    const top = Math.min(15, x + 1);
-    m.box(x, 0, 0, x, 2, top - 1, (xx, y, z) => masonry(xx + y, z, S, xx, y, { moss: z < 3 ? 1 : 0, dark: true }));
-    // 踏み面は明るい板石。
-    m.box(x, 0, top, x, 2, top, (xx, y, z) => jit(pick(C.stoneLight, xx >> 1, y, S), xx, y, z, 0.05));
-  }
-  return m;
-}
-
-function stonewallGate(look: number): VoxelModel {
-  let m = new VoxelModel(32, 8, 27);
-  const S = 611;
-  const zWalk = 21;
-  m.box(0, 0, 0, 31, 7, 1, (x, y, z) => masonry(x + y, z, S + 1, x, y, { moss: 1, dark: true }));
-  m.box(0, 0, 2, 31, 7, zWalk, (x, y, z) => {
-    let c = masonry(x + (y === 0 || y === 7 ? 0 : 2) + (x === 0 || x === 31 ? y : 0), z, S, x, y, { moss: 0.6, soot: 0.08 });
-    // 隅石
-    if ((x <= 1 || x >= 30) && (y === 0 || y === 7)) c = jit(pick(Math.floor(z / 2) % 2 ? C.stoneLight : C.stone, z >> 1, 0, S), x, y, z, 0.05);
-    return c;
-  });
-  // アーチの通路
-  const archTop = (x: number): number => {
-    const dx = (x - 15.5) / 6.6;
-    return Math.abs(dx) > 1 ? -1 : 11 + Math.sqrt(1 - dx * dx) * 5;
-  };
-  for (let x = 8; x <= 23; x++) {
-    const t = archTop(x);
-    if (t < 0) continue;
-    for (let y = 0; y <= 7; y++)
-      for (let z = 0; z <= t + 1.2; z++) {
-        if (z <= t) m.put(x, y, z, y === 3 || y === 4 ? 0 : 0);
-        else if (y === 0 || y === 7) m.put(x, y, z, jit(C.stoneLight[(x + z) % 3], x, y, z, 0.05)); // 迫り石
-      }
-    // 通路の床
-    for (let y = 0; y <= 7; y++) m.put(x, y, 0, jit(pick(C.stoneDark, x >> 1, y >> 1, S), x, y, 0, 0.06));
-  }
-  // 木の扉（奥まった位置、両開き）。開いた門では内側へ振れる（後で描く）。
-  for (let x = 9; x <= 22 && look === 0; x++) {
-    const t = archTop(x);
-    if (t < 0) continue;
-    for (let z = 1; z <= t; z++) {
-      let c = jit(shade(pick(C.wood, x, 0, S), 0.74), x, 4, z, 0.06);
-      if (x === 15 || x === 16) c = x === 15 ? 0x241d17 : shade(c, 0.9);
-      if (z === 3 || z === 9) c = ironC(x, 4, z);
-      if ((z === 6 || z === 12) && x % 2 === 0) c = C.ironDark;
-      m.put(x, 4, z, c);
-      m.put(x, 3, z, jit(shade(pick(C.wood, x, 2, S), 0.65), x, 3, z, 0.06));
-    }
-  }
-  // 落とし格子の歯（外側に少し下がっている）
-  for (let x = 9; x <= 22; x += 2) {
-    const t = Math.floor(archTop(x));
-    for (let z = t - 1; z <= t; z++) m.put(x, 1, z, C.ironDark);
-  }
-  m.box(9, 1, Math.floor(archTop(15.5)), 22, 1, Math.floor(archTop(15.5)), 0);
-  for (let x = 9; x <= 22; x++) { const t = Math.floor(archTop(x)); m.put(x, 1, t, x % 2 === 1 ? C.ironDark : 0); }
-  // 通路の天井
-  for (let x = 8; x <= 23; x++) {
-    const t = archTop(x);
-    if (t < 0) continue;
-    for (let y = 1; y <= 6; y++) m.put(x, y, Math.floor(t) + 1, jit(C.stoneDark[0], x, y, t, 0.05));
-  }
-  // 要石と紋の痕
-  m.box(15, 0, 17, 16, 0, 18, C.stoneLight[2]);
-  m.box(15, 7, 17, 16, 7, 18, C.stoneLight[2]);
-  // 矢狭間
-  for (const x of [4, 27])
-    for (const y of [0, 7]) for (let z = 10; z <= 14; z++) m.put(x, y, z, z === 14 ? C.stoneLight[0] : 0x1d1c1a);
-  // 胸壁と通路
-  m.box(0, 1, zWalk, 31, 6, zWalk, (x, y, z) => jit(pick(C.stoneDark, x >> 1, y, S), x, y, z, 0.05));
-  // 張り出した石の持ち送りと胸壁
-  for (let x = 0; x <= 31; x++) for (const y of [0, 7]) if (x % 3 === 1) m.put(x, y, zWalk - 1, jit(C.stoneLight[1], x, y, zWalk, 0.06));
-  crenels(m, 0, 31, [0, 7], zWalk, S + 2);
-  // 門の両脇に松明受け
-  for (const x of [6, 25]) for (const y of [-1, 8]) { const yy = y < 0 ? 0 : 7; m.put(x, yy, 9, C.iron); m.put(x, yy, 10, C.char[0]); }
-  mossTops(m, 0.15, S + 4);
-  if (look !== 0) {
-    const off = 5;
-    m = deepen(m, off);
-    const leafC = (x: number, z: number): number => {
-      let c = jit(shade(pick(C.wood, x, 0, S), 0.74), x, 4, z, 0.06);
-      if (z === 3 || z === 9) c = ironC(x, 4, z);
-      if ((z === 6 || z === 12) && x % 2 === 0) c = C.ironDark;
-      return c;
-    };
-    const [aL, aR] = gateAngles(look, Math.PI * 0.45, Math.PI * 0.47, 0.66)!;
-    swungLeaf(m, 8.6, 4 + off, 1, aL, 6.8, (t) => Math.floor(archTop(9 + t)), (t, z) => leafC(9 + Math.round(t), z));
-    swungLeaf(m, 22.4, 4 + off, -1, aR, 6.8, (t) => Math.floor(archTop(22 - t)), (t, z) => leafC(22 - Math.round(t), z));
-  }
-  return m;
-}
-
 // ---------------------------------------------------------------------------
 // 見張り櫓
 // ---------------------------------------------------------------------------
-
-/** 踏み台の床の高さ（モデルのマス）。上に立つと、丸太の柵から胸より上が出る。 */
-export const FENCESTEP_DECK = 5;
-
-/**
- * 踏み台：丸太の柵の内側に据え付ける、角材を組んだ低くがっしりした台。+y が集落の内側（柵と同じ向きで置く）。
- * 普請の足場（細い柱・板・梯子）に似せない：建てかけに見えないよう、太い角材の脚と厚い板の床、内側の踏み段だけにする。
- */
-function fencestep(): VoxelModel {
-  const m = new VoxelModel(24, 6, FENCESTEP_DECK + 1);
-  const S = 721, z = FENCESTEP_DECK;
-  // 太い角材の脚（柵の側と内側に三本ずつ）と、脚をつなぐ梁。
-  for (const x of [0, 11, 22]) for (const y of [0, 4]) m.box(x, y, 0, x + 1, y + 1, z - 1, (xx, yy, zz) => timberC(xx, yy, zz));
-  for (const y of [0, 5]) m.box(0, y, z - 2, 23, y, z - 1, (xx, yy, zz) => woodC(xx, yy, zz, C.timber));
-  // 厚い板の床（板の継ぎ目と、踏まれて明るくなった真ん中）。
-  m.box(0, 0, z, 23, 5, z, (x, y, zz) => { const c = boards(x, zz, S, x, y, C.wood); return y >= 2 && y <= 3 ? shade(c, 1.12) : c; });
-  // 内側の踏み段（二段）。
-  m.box(8, 5, 0, 15, 5, 1, (x, y, zz) => boards(x, zz, S + 1, x, y, C.woodGrey));
-  m.box(8, 5, 2, 15, 5, 3, (x, y, zz) => boards(x, zz, S + 2, x, y, C.wood));
-  return m;
-}
 
 /**
  * 家ごとの垣：杭を打ち、しなる枝を横に編んだ腰ほどの高さの垣。柵（人の背ほど）より低く、上から長い槍が越える。
@@ -2939,76 +2632,6 @@ function salvagePile(variant = 0): VoxelModel {
 // 墓地の区画
 // ---------------------------------------------------------------------------
 
-/** 墓地の区画。v は埋まった墓の数（0..6、北に三つ・南に三つ）。 */
-function graveplot(v: number): VoxelModel {
-  const m = new VoxelModel(28, 20, 6);
-  const S = 1001;
-  for (let y = 0; y < m.d; y++)
-    for (let x = 0; x < m.w; x++) {
-      const inside = x > 0 && x < m.w - 1 && y > 0 && y < m.d - 1;
-      const c = inside ? pick([0x3a3f2c, 0x353a28, 0x404530, 0x3b3626], x, y, S) : mix(pick(C.soil, x, y, S), 0x3a3f2c, 0.5);
-      m.put(x, y, 0, jit(c, x, y, 0, 0.08));
-    }
-  const slots: [number, number][] = [[6, 6], [14, 6], [22, 6], [6, 13.5], [14, 13.5], [22, 13.5]];
-  slots.forEach(([cx, cy], i) => {
-    if (i >= v) {
-      // 空いた区画：草の間に、杭と縄の跡だけ。
-      m.put(Math.round(cx - 2), Math.round(cy - 1), 1, C.wood[3]);
-      m.put(Math.round(cx + 2), Math.round(cy - 1), 1, C.wood[3]);
-      return;
-    }
-    // 盛り土の墓と、木の墓標（新しい墓ほど土の色が明るい）。
-    const fresh = i === v - 1;
-    m.ell(cx, cy + 0.5, 0.3, 1.6, 2.8, 1.4, (x, y, z) => jit(pick(fresh ? [0x4e4032, 0x54453a] : [0x3d3227, 0x43372b, 0x382e24], x, y, z), x, y, z, 0.08));
-    const mx = Math.round(cx), my = Math.round(cy - 3.5);
-    const stone = i % 3 === 1;
-    if (stone) {
-      m.box(mx - 1, my, 1, mx + 1, my, 4, (x, y, z) => jit(pick(C.stone, x, y, z), x, y, z, 0.06));
-      m.put(mx, my, 5, jit(C.stone[1], mx, my, 5, 0.06));
-    } else {
-      m.box(mx, my, 1, mx, my, 5, (x, y, z) => woodC(x, y, z, C.woodGrey));
-      m.box(mx - 1, my, 4, mx + 1, my, 4, (x, y, z) => woodC(x, y, z, C.woodGrey));
-    }
-    if (fresh) for (let k = 0; k < 3; k++) m.put(cx - 1 + k, cy + 2, 1, 0x6a5a3a); // 供えた花
-  });
-  // 柵（南に入り口）
-  for (let x = 0; x < m.w; x++)
-    for (const y of [0, m.d - 1]) {
-      if (y === m.d - 1 && x >= 12 && x <= 15) continue;
-      graveFence(m, x, y, x % 4 === 0, S);
-    }
-  for (let y = 1; y < m.d - 1; y++) for (const x of [0, m.w - 1]) graveFence(m, x, y, y % 4 === 0, S);
-  m.box(11, m.d - 1, 1, 11, m.d - 1, 4, C.timber[0]);
-  m.box(16, m.d - 1, 1, 16, m.d - 1, 4, C.timber[0]);
-  return m;
-}
-
-/** 灰の碑。v は刻まれた名の多さの段（0〜6）。名が増えるほど、石を継ぎ足して高くなる。 */
-function ashStele(v: number): VoxelModel {
-  const m = new VoxelModel(12, 8, 26);
-  const S = 1101;
-  // 継ぎ足した石の段（四段目から一段ごとに 3 高くなる）。
-  const extra = Math.max(0, v - 3) * 3;
-  const top = 11 + extra;
-  // 煤けた台石と、焼き場の黒い跡。
-  for (let y = 0; y < m.d; y++) for (let x = 0; x < m.w; x++) m.put(x, y, 0, jit(pick(C.char, x, y, S), x, y, 0, 0.1));
-  m.box(2, 2, 1, 9, 5, 1, (x, y, z) => jit(pick(C.stoneDark, x, y, z), x, y, z, 0.05));
-  m.box(4, 3, 2, 7, 4, top, (x, y, z) => masonry(x, z, S, x, y, { soot: z > 11 ? 0.2 : 0.5 }));
-  // 継ぎ目（新しい石は煤が薄い）。
-  for (let z = 12; z <= top; z += 3) m.box(4, 3, z, 7, 4, z, (x, y, zz) => jit(C.stoneDark[1], x, y, zz, 0.05));
-  m.box(4, 3, top + 1, 7, 4, top + 1, (x, y, z) => jit(C.stoneLight[0], x, y, z, 0.05));
-  // 刻まれた名（南の面に、明るい刻み）。
-  const rows = Math.min(3, v) * 3 + extra;
-  for (let r = 0; r < rows; r++) {
-    const z = top - 1 - r;
-    if (z < 2) break;
-    for (let x = 4; x <= 7; x++) if (hh(x, r, 3, S) < 0.6) m.put(x, 5, z, 0x8e887a);
-  }
-  // 灰の小山
-  m.put(1, 6, 1, C.ash[0]); m.put(2, 6, 1, C.ash[1]); m.put(10, 1, 1, C.ash[2]);
-  return m;
-}
-
 /** 集落を守って倒れた騎士の剣（聖堂の前に立てる）：小石を積んだ根元に、切っ先を地に刺した剣と、結んだ布。 */
 function keepSword(): VoxelModel {
   const m = new VoxelModel(10, 8, 18);
@@ -3069,15 +2692,6 @@ function knightCamp(): VoxelModel {
   return m;
 }
 
-function graveFence(m: VoxelModel, x: number, y: number, post: boolean, s: number): void {
-  if (post) {
-    m.box(x, y, 1, x, y, 3, (xx, yy, z) => timberC(xx, yy, z));
-    return;
-  }
-  if (hh(x, y, 0, s) < 0.08) return;
-  m.put(x, y, 2, jit(shade(C.wood[(x + y) % 5], 0.85), x, y, 2, 0.08));
-}
-
 // ---------------------------------------------------------------------------
 // 木
 // ---------------------------------------------------------------------------
@@ -3097,14 +2711,6 @@ function foliage(m: VoxelModel, cx: number, cy: number, cz: number, rx: number, 
         if (m.get(x, y, z) && hh(x, y, z, s + 1) < 0.5) continue;
         m.put(x, y, z, color(x, y, z, dz));
       }
-}
-
-/**
- * 季節の木の姿：広葉樹だけ、春は明るい若葉と花、夏は濃い緑、秋は紅葉、冬は裸の枝になる。
- * 針葉樹・枯れ木・焼けた木は季節で変わらない（冬の雪は、どの物にも焼く時に積もらせる。snowCover）。
- */
-export function treeVariant(base: number, season: number): number {
-  return base <= 2 ? 8 + base + season * 8 : base;
 }
 
 /**

@@ -160,7 +160,6 @@ export const FOOTPRINT_DATA: Record<string, readonly [number, number, number, st
   'palisade:1': [32, 4, 2.5, 'qvq/qv///////////////w=='],
   'palisade:2': [32, 4, 2.5, 'APw/AP/8P////D////w//w=='],
   'palisade:3': [32, 4, 2.5, 'AAAAAIIQhKD/////AAAAAA=='],
-  'stonewall_gate:0': [32, 8, 2.5, '//////////////////////////////////////////8='],
   'palisade_gate:0': [32, 6, 2.5, 'AAAAAPD//x///////////3BVVR0gAAAI'],
   'lychgate:0': [30, 20, 2.5, '8v//n/z//+f////5//9//v//nz//vyf////J//9//v//n////+f////5/P9//v//kv//v+TP///5//9/zv//n/P//+f////5//9/'],
   'herbbench:0': [34, 20, 1, 'AAAAAAAAAAAAAAAAAP///z/4////4P///4P///8HAAAAAAAEABwAfABwAPABwAHgDwAAAB8AAAB8AAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=='],

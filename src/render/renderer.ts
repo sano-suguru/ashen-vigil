@@ -56,6 +56,8 @@ export interface View {
   hint?: boolean;
   /** タイムラプス：主人公と敵を描かず、引いて見る。 */
   scenery?: boolean;
+  /** scenery でも、立っている主人公だけは描く（門の番を続ける結末）。 */
+  keeper?: boolean;
   /** 遊びの時刻のかわりに見せる暗さと天気。 */
   dark?: number;
   weather?: Weather;
@@ -305,7 +307,7 @@ export class Renderer {
     this.collectSpots(g, view, out, hk, v);
     if (z.id === 'home') for (const b of g.structs) if (inView(view, b.x, b.y, 170)) this.pushStruct(out, b, hk, v.time);
     if (v.ghost) { const q = v.ghost, d = BUILDS[q.kind]; out.push({ key: cam.flatY(q.x, q.y), draw: () => { this.normals = false; this.model(this.structModel(q.kind), d.variant, q.x, q.y, cam.angle + q.rot, 0, 1, propScale(d.model), q.ok ? 0.75 : 0.35); this.normals = true; } }); }
-    if (v.scenery) return out;
+    if (v.scenery) { if (v.keeper) this.pushFigure(out, h, () => ({ sp: heroShown(g, cam.angle, v.time), scale: 1 }), h.x, h.y, 0, null, 0); return out; }
     for (const b of g.bodies) if (inView(view, b.x, b.y, 60)) {
       const slide = b.t < 0.22 ? (1 - b.t / 0.22) ** 2 * 13 : 0, x = b.x - Math.cos(b.dir) * slide, y = b.y - Math.sin(b.dir) * slide;
       out.push({ key: cam.flatY(x, y) - 6, draw: () => { const s = bodyShown(g, b, cam.angle); this.mark = 'plain'; this.sprite(s.sp, x, y, 0, 1, b.t < 0.05 ? 0.9 : 0, s.scale); this.mark = 'person'; } });
@@ -348,7 +350,7 @@ export class Renderer {
       if (s.kind === 'post' && g.flags[`post:${s.data}`] === 1) out.push({ key: cam.flatY(s.x, s.y) + 0.2, draw: () => this.flame(s.x, s.y, m === 'brazier' ? 11 : 20, v.time, 1.6) });
       if (used && s.kind === 'light') out.push({ key: cam.flatY(s.x, s.y) + 0.2, draw: () => this.flame(s.x, s.y, m === 'brazier' ? 11 : 14, v.time, 1.7) });
     }
-    if (z.id === 'home') {
+    if (z.id === 'home' && z.marks.has('lamp')) {
       const l = z.mark('lamp'), k = g.horde ? Math.max(0.3, g.horde.hp / g.horde.max) : 1;
       this.pushModel(out, 'holylamp', 0, l.x, l.y, 0, 1.5, 0, hk, false);
       out.push({ key: cam.flatY(l.x, l.y) + 0.2, draw: () => this.flame(l.x, l.y, 22, v.time, 1.2 + k) });

@@ -182,13 +182,6 @@ export class Tile {
     }
   }
 
-  tinted(src: Tile, tint: [number, number, number], glow?: number[]): void {
-    this.bits = src.bits;
-    this.paint(c => {
-      c.image(src.normal.tex!, src.sx, src.sy, src.width, src.height, 0, 0, src.width, src.height, 5, [...tint, 1]);
-      c.flush(glow);
-    });
-  }
 }
 
 export class Atlas {

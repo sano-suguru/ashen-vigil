@@ -74,27 +74,6 @@ export function footprint(key: string): Footprint | null {
   return f;
 }
 
-let maxReach = -1;
-
-/** どの形の reach も超えない長さ（形をデコードせずに、表の大きさから見積もる）。 */
-export function maxFootReach(): number {
-  if (maxReach < 0) {
-    maxReach = 0;
-    for (const e of Object.values(FOOTPRINT_DATA)) maxReach = Math.max(maxReach, (Math.hypot(e[0], e[1]) / 2 + 0.71) * e[2]);
-  }
-  return maxReach;
-}
-
-/**
- * フットプリントの形を囲む四角（モデルの真ん中から、向きに沿った横 u と前後 v の範囲。ワールドの単位）。
- * 人と同じ解像度の小さなモデル（壁が 2 単位ほど）は、マスの真ん中だけで見ると壁の行を飛ばすので、この四角で塞ぐ（world.ts の場面の建物）。
- */
-export function footBox(f: Footprint): [number, number, number, number] {
-  let x0 = f.w, x1 = -1, y0 = f.d, y1 = -1;
-  for (let y = 0; y < f.d; y++) for (let x = 0; x < f.w; x++) if (f.bits[x + y * f.w]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-  return [(x0 - f.w / 2) * f.s, (x1 + 1 - f.w / 2) * f.s, (y0 - f.d / 2) * f.s, (y1 + 1 - f.d / 2) * f.s];
-}
-
 /**
  * (x, y) に向き rot で置いた形が覆うマスを、一つずつ渡す。マスの真ん中が膝より高い柱の上にあるマスだけ
  * （建物の体と同じ決まり。マスより細い物は、マスの真ん中にかかった時だけ塞ぐ）。渡した数を返す。
@@ -119,7 +98,7 @@ export function eachFootCell(f: Footprint, x: number, y: number, rot: number, ea
 }
 
 /** 道や広場をまたぐ物と、踏み越えて歩ける物（塞がない）。 */
-export const WALK_THROUGH = new Set(['graveplot', 'farm', 'herb', 'rubble', 'tuft', 'stones', 'bonebits', 'scrap', 'arms', 'drop', 'reeds', 'bush', 'relic', 'grandstair', 'keepsword', 'ashstele', 'spikes', 'firepot']);
+export const WALK_THROUGH = new Set(['farm', 'rubble', 'tuft', 'stones', 'bonebits', 'scrap', 'arms', 'reeds', 'bush', 'relic', 'keepsword', 'spikes', 'firepot']);
 /** 木と小さな物は、幹のまわりの円だけを塞ぐ（枝の広がりは塞がない）。 */
 export const ROUND: Record<string, number> = { tree: 6, stump: 5, pot: 4, crate: 6, brazier: 6, noticeboard: 7, saint: 8, wayshrine: 7, snag: 6, boulder: 9, wetrock: 6, driftwood: 0, gibbet: 5, ballista: 9, holylamp: 6, chest: 7 };
 
@@ -134,7 +113,7 @@ export function footSources(): [string, string, number, number][] {
   add('house', 7, B); add('townhouse', 24, B); add('burnthouse', 3, 1); add('smithy', 6, B); add('ruin', 6, B); add('landmark', 19, B); add('townmark', 9, B); add('execution', 9, B);
   for (const m of ['chapel', 'shrine', 'woodchapel', 'handcart', 'storehouse', 'well', 'watchtower', 'cathedral', 'citygate', 'markethall', 'fountain', 'belltower', 'ossuary', 'cryptgate', 'landing', 'camp', 'altar', 'wreckcart']) add(m, 1, m === 'camp' || m === 'wreckcart' ? 1 : B);
   add('citywall', 6, B); add('walltower', 2, B); add('sanctumwall', 2, B); add('stall', 4, B); add('oratory', 2, B); add('tomb', 8, B); add('barricade', 2, B); add('colossus', 3, B); add('colonnade', 2, B); add('pyre', 2, B);
-  add('rock', 4, 1.3); add('gravestone', 7, 1.3); add('wreck', 5, 1.3); add('stonewall', 3, B); add('palisade', 4, B); add('stonewall_gate', 1, B); add('palisade_gate', 1, B);
+  add('rock', 4, 1.3); add('gravestone', 7, 1.3); add('wreck', 5, 1.3); add('stonewall', 3, B); add('palisade', 4, B); add('palisade_gate', 1, B);
   add('lychgate', 1, B); add('herbbench', 1, 1);
   return out;
 }

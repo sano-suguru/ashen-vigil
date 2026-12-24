@@ -11,7 +11,6 @@ import { hypot } from '../core/math';
 
 /** 置ける範囲（聖堂の灯からの距離）。大群の来る道の端までは届かない。 */
 export const BUILD_REACH = 620;
-export const structKind = (b: { kind: BuildKind }): 'wall' | 'gate' | undefined => BUILDS[b.kind].walls;
 export const structMax = (g: Game, kind: BuildKind, level: number): number => BUILDS[kind].hp * foeDmg(Math.max(2, g.level)) * (1 + (level - 1) * 0.45);
 /** 罠と弩の一打の強さ。主人公の段階とともに伸びる。 */
 export const trapPower = (g: Game, level: number): number => 13 * foeHp(Math.max(2, g.level)) * (1 + (level - 1) * 0.3) * (1 + g.stats.ally / 250);

@@ -40,6 +40,8 @@ export interface GameOpts { seed: number; origin?: OriginId; hard?: number; name
 /** 画面に開いてほしい物（会話・鍛冶場・選択）。UI が読んで消す。 */
 export type Ask = { kind: 'talk' | 'smith' | 'herbs' | 'trade' | 'build' | 'remains' | 'travel' | 'choice' | 'note' | 'ending' | 'lapse' | 'rest' | 'grave'; id: string; data?: string };
 
+/** 角をよける時に試す横のずれ（近い順）。 */
+const ROUND = [3, -3, 6, -6, 9, -9, 12, -12] as const;
 export class Game {
   readonly seed: number;
   readonly rng: Rng;
@@ -194,6 +196,7 @@ export class Game {
       const lead = j === 0 && !p.boss ? p.rank ?? (this.rng.chance(0.11) ? 1 : this.rng.chance(0.03) ? 2 : 0) : 0;
       const f = makeFoe(this, k, q.x, q.y, lv, p.boss ? { boss: p.boss } : { rank: lead || (this.rng.chance(0.03) ? 1 : 0) });
       f.pack = i + 1;
+      if (j === 0 && p.name) f.name = p.name;
       if (up) { f.state = 'rise'; f.stateT = this.rng.range(0.7, 1.4); f.pose = 'emerge'; f.poseDur = f.stateT; }
       this.foes.push(f); out.push(f);
     });
@@ -201,7 +204,7 @@ export class Game {
   }
   /** 区画の強さ。クリア後の深い夜では、どこも主人公に合わせて強くなる。 */
   zoneLevel(): number { const z = this.zone; return this.depth > 0 ? Math.max(z.level, this.level) : z.cap ? Math.max(z.level, Math.min(z.cap, this.level)) : z.level; }
-  landLevel(): number { return LANDS[Math.min(LANDS.length - 1, this.landsWon)].horde; }
+  landLevel(): number { const n = LANDS[Math.min(LANDS.length - 1, this.landsWon)].horde; return this.depth ? Math.max(n, this.level) : n; }
   /** 倒した土地の主の数。 */
   lordDown(): number { let n = 0; for (const l of LANDS) if (l.lord && this.flags[`slain:${l.lord}`]) n++; return n; }
 
@@ -218,9 +221,9 @@ export class Game {
     if (this.spans.length) { for (const s of this.spans) { s.t -= dt; s.f(); } this.spans = this.spans.filter((s) => s.t > 0); }
     updateHero(this, it, dt);
     const h = this.hero;
-    // 敵の道しるべ：主人公の動いたマスが変わったら作り直す。
+    // 敵の道しるべ：主人公の動いたマスが変わり、見えない敵が道を尋ねていれば作り直す。
     const gx = Math.floor(h.x / 8), gy = Math.floor(h.y / 8), hf = this.heroFlow;
-    if (!hf.busy && this.foes.length && (Math.abs(hf.gx - gx) + Math.abs(hf.gy - gy) > 1 || hf.stamp !== this.zone.navStamp)) hf.begin(this.zone, h.x, h.y);
+    if (!hf.busy && hf.asked && (Math.abs(hf.gx - gx) + Math.abs(hf.gy - gy) > 1 || hf.stamp !== this.zone.navStamp)) hf.begin(this.zone, h.x, h.y);
     hf.step(this.zone, 2600);
     if (this.horde) { const lf = this.hordeFlow; if (!lf.busy && lf.stamp !== this.zone.navStamp) lf.begin(this.zone, this.horde.x, this.horde.y); lf.step(this.zone, 2600); }
     this.mech?.tick?.(this, dt);
@@ -484,13 +487,17 @@ export class Game {
     // 速い動きで壁を抜けないよう、細かく刻む。
     const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 4));
     for (let i = 0; i < n; i++) {
-      const sx = dx / n, sy = dy / n;
+      const sx = dx / n, sy = dy / n, l = Math.hypot(sx, sy) || 1;
       if (z.passes(h.x + sx, h.y + sy, 4)) { h.x += sx; h.y += sy; continue; }
-      if (z.passes(h.x + sx, h.y, 4)) { h.x += sx; continue; }
-      if (z.passes(h.x, h.y + sy, 4)) { h.y += sy; continue; }
-      // 角に引っかかったら、空いている側へ少しずらす。
-      const l = Math.hypot(sx, sy) || 1, ox = -sy / l, oy = sx / l;
-      if (z.passes(h.x + sx + ox * 5, h.y + sy + oy * 5, 4)) { h.x += ox * l * 0.8; h.y += oy * l * 0.8; } else if (z.passes(h.x + sx - ox * 5, h.y + sy - oy * 5, 4)) { h.x -= ox * l * 0.8; h.y -= oy * l * 0.8; } else break;
+      // 壁に沿って滑る。壁へほぼまっすぐ向かう時は、沿う分がないに等しいので、下の角よけに回す。
+      if (Math.abs(sx) > l * 0.2 && z.passes(h.x + sx, h.y, 4)) { h.x += sx; continue; }
+      if (Math.abs(sy) > l * 0.2 && z.passes(h.x, h.y + sy, 4)) { h.y += sy; continue; }
+      // 角に引っかかったら、先の空いている近い側へずらす。
+      const ox = -sy / l, oy = sx / l, m = l * 0.8;
+      let k = 0;
+      for (const o of ROUND) if (z.passes(h.x + sx + ox * o, h.y + sy + oy * o, 4) && z.passes(h.x + ox * m * Math.sign(o), h.y + oy * m * Math.sign(o), 4)) { k = Math.sign(o); break; }
+      if (!k) break;
+      h.x += ox * m * k; h.y += oy * m * k;
     }
     if (!z.passes(h.x, h.y, 2)) { const p = z.near(h.x, h.y, 4, 60); h.x += (p.x - h.x) * 0.3; h.y += (p.y - h.y) * 0.3; }
     h.wet = z.wade(h.x, h.y);
@@ -717,7 +724,6 @@ export class Game {
     computeStats(this);
     this.fx({ k: 'equip', x: this.hero.x, y: this.hero.y });
   }
-  unequip(slot: SlotName): void { const it = this.gear[slot]; if (!it || slot === 'weapon') return; delete this.gear[slot]; this.items.push(it); computeStats(this); }
   refresh(): void { computeStats(this); }
 
   // ───── 触れる・話す・道

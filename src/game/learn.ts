@@ -7,8 +7,6 @@ const AT: Record<string, number> = {
   volley: 1, longshot: 3, snare: 6, rain: 10, sending: 1, orbit: 3, rope: 6, knell: 10,
   oil: 1, torch: 1, firewalk: 5, keg: 9, smoke: 12, smite: 1, nova: 4, aegis: 8, hammers: 13, warden: 17, raise: 1, lance: 1, mire: 5, bones: 8, corpseburst: 11, shadow: 15, shroud: 19,
 };
-/** 人の残る場所で教わる技（段階を待たずに覚えられる）。 */
-export const TAUGHT: Record<string, readonly string[]> = { field: ['keg', 'warcry'], marsh: ['smoke', 'corpseburst'], high: ['hammers', 'shroud'], city: ['warden', 'shadow'] };
 export const learnAt = (id: string): number => AT[id];
 export const knows = (g: Game, id: string): boolean => g.level >= AT[id] || !!g.flags[`learn:${id}`];
 /** 段階ごとの、技を入れられる欄の数。 */

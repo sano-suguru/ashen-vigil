@@ -43,16 +43,6 @@ export class Overlay {
     this.mini = undefined;
   }
 
-  /** UI の枠の内側に、ポストプロセスやぼかしの掛からないミニマップを重ねる。 */
-  minimap(img: ImageData, box: DOMRect, scale: number): void {
-    const { width: w, height: h } = img;
-    const mini = this.mini ??= new TexturePage(w, h);
-    mini.put(0, 0, w, h, img.data);
-    this.scene.image(mini.tex!, 0, 0, w, h, Math.round(box.left * scale), Math.round(box.top * scale),
-      Math.round(box.width * scale), Math.round(box.height * scale));
-    this.scene.flush();
-  }
-
   private page(): Page {
     const gl = this.gl;
     const texture = gl.createTexture()!;

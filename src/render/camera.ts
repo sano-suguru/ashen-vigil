@@ -18,7 +18,6 @@ const FRAME_WHEEL = 0.0075;
  * ホイールで決めた寄せ具合は変えず、それより引いた所まで寄せ具合を移す（降りれば戻る）。LIFT_RATE は移る速さ。
  */
 export const FRAME_PERCH = 0.075;
-const LIFT_RATE = 2.5;
 /** カメラが目当てに合わせる残り（ワールドの単位）。いちばん寄せても画面の 0.02 ピクセルほど。 */
 const SETTLE = 0.002;
 /** 画面の点に投影される地面を探す時の、高さの刻み（ワールドの単位）。崖の壁（幅 6）の高さの変わりより細かく。 */
@@ -66,26 +65,9 @@ export class Camera {
     this.zoom = (f * (1 + this.close) * viewH) / KNIGHT_TALL;
   }
 
-  /** 高い所に登っているか（aloft）で、引いている度合いを滑らかに移す。 */
-  liftTo(aloft: boolean, dt: number, viewH: number): void {
-    const to = aloft ? 1 : 0;
-    if (this.lift === to) return;
-    const k = 1 - Math.exp(-dt * LIFT_RATE);
-    this.lift += (to - this.lift) * k;
-    if (Math.abs(to - this.lift) < 0.002) this.lift = to;
-    this.fit(viewH);
-  }
-
   /** 箱庭のぼかしの強さ 0..1：標準より引いた分だけ強くなり、いちばん引くと最大。標準とそれより寄せた時は 0（敵の見え方を優先する）。 */
   miniature(): number {
     return clamp((FRAME_STD - this.frame) / (FRAME_STD - FRAME_MIN), 0, 1);
-  }
-
-  /** 死んだ瞬間の寄せ（close）を移す。 */
-  closeTo(close: number, viewH: number): void {
-    if (this.close === close) return;
-    this.close = close;
-    this.fit(viewH);
   }
 
   /** ホイールで寄せ・引き（d > 0 で引く）。 */

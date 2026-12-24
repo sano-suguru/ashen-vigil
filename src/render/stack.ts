@@ -3,9 +3,9 @@ import { ColorPage, TexturePage, Shelf, shades, nextAtlasFrame, resetAtlases, ty
 // スプライトスタッキング。ボクセルモデルを層ごとに回して重ね、1 枚の画像に焼き込む。
 // 角度（16 方向）・傷み・建設の進み具合ごとにキャッシュする。焼いた画像は、大きな画像（アトラス）に敷き詰めて持つ。
 import { VoxelModel, hash3 as hash3_, shade as shade_, matOf as matOf_, MAT as MAT_, LIT_PANE_HI } from './voxel';
-import { buildModel, snowCover, pieceOf, cutPiece, type ModelName } from '../art/models';
+import { buildModel, snowCover, type ModelName } from '../art/models';
 import { ferryPierPart } from '../art/landmarks';
-import { SNOW_STEPS, type ShadeMask } from './snow';
+import { SNOW_STEPS } from './snow';
 // 焼く処理の重いループで使うので、import した値はローカル変数にコピーする（Vitest では import した値を使うたびにプロパティ参照に変換され、何倍も遅くなる）。
 const hash3 = hash3_, matOf = matOf_, shade = shade_, MAT = { ...MAT_ } as typeof MAT_;
 
@@ -54,9 +54,6 @@ export interface Baked {
 }
 
 const models = new Map<string, VoxelModel>();
-/** 足場のモデル（最近使った順。焼き直す時にまた組めばよいので、多くは持たない）。 */
-const scaffoldModels = new Map<string, VoxelModel>();
-const MAX_SCAFFOLD_MODELS = 12;
 /** 焼いた画像（キー → 画像と、入っているアトラス）。 */
 const baked = new Map<string, { b: Baked; page: Page }>();
 /** 崩れ落ちる途中の画像は一秒ほどしか使わないので、アトラスに入れず、別の小さな置き場に一枚ずつ持つ（長く使う画像を押し出さないように）。影も同じ。 */
@@ -139,7 +136,6 @@ export function beginBakeFrame(): void {
   nextAtlasFrame();
   frameNo++;
   swapMs = 0;
-  overlayMs = 0;
   // 上限を越えた分は、まだ何も描いていないフレームの始めに捨てる。
   while (pages.length > MAX_PAGES) {
     // 天井までは、しばらく描いても先に焼いてもいないものだけ捨てる。天井を越えたら、前のフレームに描いた物の入ったものだけ残す
@@ -231,8 +227,6 @@ let snowWas = 0;
 /** 雪の段が変わった後、前の段の画像があるのに新しい段を焼くのに、一フレームで使ってよい時間（ms）と、このフレームで使った時間。 */
 const SNOW_SWAP_MS = 3;
 let swapMs = 0, swapBaking = false;
-/** このフレームに、雪の段の替わり目に重ねる画像を焼くのに使った時間（bakedFor）。 */
-let overlayMs = 0;
 export function setSnow(step: number): void {
   if (step === snow) return;
   snowWas = snow;
@@ -244,71 +238,20 @@ export function setSnow(step: number): void {
   }
 }
 
-/**
- * 雪の段 sn の画像（いまの段の画像と同じキーの、雪だけ違う画像）。焼いてあれば返し、なければ一フレーム SNOW_SWAP_MS まで焼いて、間に合わなければ null。
- * 重ねない物（崩れ落ちる途中）は false。
- * 地面の雪の段の替わり目に、前の段の画像の上へ新しい段の画像を重ねて溶かす時と、溶かし始める前に新しい段の画像を焼いておく時に使う（renderer.ts の drawModel）。
- * 焼く時間は、いまの段の画像を焼き直す分（SNOW_SWAP_MS）と別に数える（重ねる画像を焼いて、いまの段の画像が二つ前の段の画像のまま残らないように）。
- * 雪は色だけで形を変えないので、二つの画像は同じ所に重なる。
- */
-export function bakedFor(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number, sn: number): Baked | null | false {
-  if (sn === snow || name === 'drop') return getBaked(name, variant, angle, ruin, cut, scale);
-  // 崩れ落ちる途中の画像は短い間しか描かないので、重ねない（false）。足場はモデルを最近使った幾つかしか持たず、
-  // 二つの段のモデルを交互に組み直すことになるので、重ねない（替わり目を終えた時に替わる）。
-  if (ruinCode(ruin) > 4 || name === 'scaffold') return false;
-  const key = bakedKey(name, variant, angleIndex(angle), ruin, cut, scale, sn);
-  const e = baked.get(key);
-  if (e) { touch(e.page); return e.b; }
-  const big = bigBaked.get(key);
-  if (big) { bigBaked.delete(key); bigBaked.set(key, big); return big; }
-  if (overlayMs >= SNOW_SWAP_MS) return null;
-  // いまの段を一時 sn にして焼く（焼く時のキーとモデルが sn になる）。前の段の画像を探す分かれ道には入らない。
-  const t0 = performance.now(), keep = snow;
-  snow = sn;
-  swapBaking = true;
-  try {
-    return lookupOrBake(name, variant, angle, ruin, cut, scale);
-  } finally {
-    snow = keep;
-    swapBaking = false;
-    overlayMs += performance.now() - t0;
-  }
-}
-
-/** いまの雪の段と一つ前の段（雪の段を変えるテストが、始めに記録して終わりに restoreSnow で戻す）。 */
-export function snowState(): { snow: number; was: number } {
-  return { snow, was: snowWas };
-}
-export function restoreSnow(st: { snow: number; was: number }): void {
-  snow = st.snow;
-  snowWas = st.was;
-}
-
 /** モデル。snowy は雪の深さの段（false は雪なし。影の形や煙突の位置のように、雪で変わらない所を見る時）。 */
 export function model(name: ModelName, variant: number, snowy: number | false = snow): VoxelModel {
-  // 落とし物には雪を積もらせない（落ちて間もなく、雪で中身の色が消えると何が落ちているか分からない）。冬も同じモデルを使う。
-  const sn = name === 'drop' ? 0 : snowy || 0;
+  const sn = snowy || 0;
   const key = `${name}:${variant}${sn ? ':s' + sn : ''}`;
-  // 足場は建物ごと・段ごと・向きごとに組む大きなモデルなので、決まったモデルと分けて、最近使った幾つかだけを持つ。
-  const store = name === 'scaffold' ? scaffoldModels : models;
-  let m = store.get(key);
-  if (m) {
-    if (store === scaffoldModels) { store.delete(key); store.set(key, m); }
-    return m;
-  }
-  if (name === 'wallpiece') {
-    // 切れは、雪を積もらせた元のモデルから切る（雪の吹き溜まりが切れ目で途切れず、切る数が変わっても同じ所に積もる）。
-    const pc = pieceOf(variant);
-    m = cutPiece(model(pc.base, pc.v, snowy), pc.base, pc.n, pc.p, pc.tight);
-  } else if (name === 'landing' && variant > 0) {
+  let m = models.get(key);
+  if (m) return m;
+  if (name === 'landing' && variant > 0) {
     // 桟橋の分けた型も、雪を積もらせた全体から切る（art/landmarks.ts の ferryPierPart）。
     m = ferryPierPart(model('landing', 0, snowy), variant);
   } else {
     m = buildModel(name, variant);
     if (sn) snowCover(m, name.length * 131 + variant, sn / SNOW_STEPS);
   }
-  store.set(key, m);
-  if (store === scaffoldModels && store.size > MAX_SCAFFOLD_MODELS) store.delete(store.keys().next().value!);
+  models.set(key, m);
   return m;
 }
 
@@ -441,24 +384,7 @@ function ruinCode(ruin: number): number {
   }
   return ruin >= 0.95 ? 4 : Math.min(3, Math.floor(ruin * 4));
 }
-/** 崩れ落ち始めてから、途中の段の画像を焼き上げるまで待つ秒（数フレーム。焼けていない段を描く所で焼くと、引っかかる）。 */
-export const FALL_BAKE = 0.06;
-/**
- * 崩れ落ちる途中の傷みの値（1 を超える値）。sec は崩れ始めてからの秒、total は崩れ落ちるのにかかる秒。
- * 破られた一撃のすぐ後に一段大きく沈み、あとは崩れ落ちる間じゅうゆっくり沈んで瓦礫に落ち着く
- * （初めにゆっくりだと、破られて通れるのに立って見える。途中で沈み切ると、終わりまで止まって見える）。
- */
-export function fallingRuin(sec: number, total: number): number {
-  if (sec < FALL_BAKE) return 1.01;
-  const k = Math.min(1, (sec - FALL_BAKE) / (total - FALL_BAKE));
-  return 1.26 + 0.5 * k;
-}
 
-/**
- * 崩さずに焦げだけをかける傷み（火で落ちた町の目印・壺・木箱など。崩すと何の物か分からなくなる物に）。
- * 負の値なので崩れの決まり（正の傷みだけを見る）にかからず、段も 0〜4 と重ならない。
- */
-export const SCORCHED = -1;
 /** 焦げだけの時の、焦げの広さ（傷みの段の焦げと同じ式に入れる値）。 */
 const SCORCH_BURN = 0.8;
 
@@ -493,46 +419,6 @@ export function prefetchBaked(name: ModelName, variant: number, angle: number, r
 
 /** 崩れ落ちる途中の画像の待ち行列（崩れ始めてから使うまでの短い間に焼く。浅い段から先に。期限を過ぎた物は焼かない）。 */
 const fallPending: { key: string; code: number; until: number; fn: () => void }[] = [];
-
-/**
- * 崩れ落ちる途中の画像を、崩れ始めた時に頼む。カメラが動いていても毎フレーム fallIdle で焼く（ふつうの先焼きの行列に並べると、
- * 隣の向きの物の後ろで待たされたり、溢れて捨てられたりして、結局描く所で焼くことになった）。
- */
-export function prefetchFall(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number, untilMs: number): void {
-  const key = bakedKey(name, variant, angleIndex(angle), ruin, cut, scale);
-  if (fallBaked.has(key) || fallPending.some((p) => p.key === key)) return;
-  const snowy = snow;
-  fallPending.push({ key, code: ruinCode(ruin), until: untilMs, fn: () => { if (!fallBaked.has(key) && snowy === snow) getBaked(name, variant, angle, ruin, cut, scale); } });
-}
-
-/**
- * 崩れ落ちる途中の傷みの値を、もう焼けている段に下げる（まだ焼けていない段は一つ浅い段で描き、描く所で焼いて引っかからない）。
- * 集落が落ちて一度にいくつも崩れると、焼くのが沈む速さに追いつかないことがある。
- */
-export function bakedFall(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number): number {
-  const ai = angleIndex(angle);
-  // 欲しい段が焼けていなければ、先に焼く物に入れる（崩れ始めた後にカメラを回した時も、すぐ焼ける）。
-  if (ruinCode(ruin) > 4 && !fallBaked.has(bakedKey(name, variant, ai, ruin, cut, scale))) prefetchFall(name, variant, angle, ruin, cut, scale, performance.now() + 1000);
-  let r = ruin;
-  while (ruinCode(r) > 4 && !fallBaked.has(bakedKey(name, variant, ai, r, cut, scale))) r = Math.max(1.01, r - 0.25); // 1 ちょうどは瓦礫の段
-  return r;
-}
-
-/** 崩れ落ちる途中の画像を、budgetMs ミリ秒まで焼く（毎フレーム）。 */
-export function fallIdle(budgetMs: number): void {
-  const t0 = performance.now();
-  while (fallPending.length && performance.now() - t0 < budgetMs) {
-    let best = 0;
-    for (let i = 1; i < fallPending.length; i++) if (fallPending[i].code < fallPending[best].code) best = i;
-    const [p] = fallPending.splice(best, 1);
-    if (t0 <= p.until) aheadOf(p.fn);
-  }
-}
-
-/** 描く傷みの値（崩れ落ちる途中は、焼いて持つ段の値に直す）。影や付きものを、建物の画像と同じ段で描くのに使う。 */
-export function shownRuin(ruin: number): number {
-  return ruin > 1 ? ruinOfCode(ruinCode(ruin)) : ruin;
-}
 
 /** 先に焼く物を、budgetMs ミリ秒まで焼く。 */
 export function bakeIdle(budgetMs: number): void {
@@ -1043,95 +929,10 @@ export interface Shadow {
 const shadows = new Map<string, Shadow>();
 // 見えている物と、その隣の向きの分（アトラスに入る物の画像の数ほど）。少ないと、見えている物の影を追い出して作り直し続ける。
 const MAX_SHADOWS = 1600;
-/** 先に作る影が、待ち行列に入れてよい数。 */
-const MAX_PENDING_SHADOWS = MAX_PENDING / 2;
 /** 縁のうち、根元からこのピクセル数より遠い所を「遠い縁」とする。 */
 const RIM_FAR = 10;
 /** 影のピクセルの種類：なし・中・根元に近い縁・遠い縁。 */
 const S_NONE = 0, S_CORE = 1, S_NEAR = 2, S_FAR = 3;
-
-const shadeMasks = new Map<string, ShadeMask>();
-/** 陰の縁をぼかす幅（単位）と、陰の形を作り分ける向きの刻み。 */
-const SHADE_BLUR = 2, SHADE_ROT = (Math.PI * 2) / 64;
-
-/** 作った陰の形を捨てる（世界が変わった時。建物の形と向きは世界ごとに違う）。 */
-export function clearShadeMasks(): void {
-  shadeMasks.clear();
-}
-
-function shadeMaskKey(name: ModelName, variant: number, rotIn: number, scale: number, dx: number, dy: number): string {
-  return `${name}:${variant}:${Math.round(rotIn / SHADE_ROT)}:${scale}:${dx.toFixed(3)}:${dy.toFixed(3)}`;
-}
-
-/** その陰の形をもう作ってあるか（冬の前に一つずつ作っておく時に、作っていない物を探す）。 */
-export function hasShadeMask(name: ModelName, variant: number, rotIn: number, scale: number, dx: number, dy: number): boolean {
-  return shadeMasks.has(shadeMaskKey(name, variant, rotIn, scale, dx, dy));
-}
-
-/**
- * 建物が冬の地面に落とす陰の形（雪の残る所）。モデルの柱ごとに、上の端の高さの分だけ日と反対へ (dx, dy)（高さ 1 あたりの伸び）掃く。
- * 雪の残り方は一日の日の当たり方で決まるので、時刻で動く影ではなく、昼の影と同じ向きと長さで決めておく。
- */
-export function shadeMask(name: ModelName, variant: number, rotIn: number, scale: number, dx: number, dy: number): ShadeMask {
-  // 向きは刻みに丸める（柵と壁は一本ずつ向きが違うので、丸めないと本数だけ形を作って持つことになる）。
-  const rot = Math.round(rotIn / SHADE_ROT) * SHADE_ROT;
-  const key = shadeMaskKey(name, variant, rotIn, scale, dx, dy);
-  const had = shadeMasks.get(key);
-  if (had) return had;
-  const m = model(name, variant, false);
-  const c = Math.cos(rot), s = Math.sin(rot), hw = m.w / 2, hd = m.d / 2;
-  const tops = new Float32Array(m.w * m.d);
-  let maxTop = 0;
-  for (let y = 0; y < m.d; y++)
-    for (let x = 0; x < m.w; x++) {
-      let z = m.h - 1;
-      while (z >= 0 && !m.get(x, y, z)) z--;
-      tops[x + y * m.w] = (z + 1) * scale;
-      maxTop = Math.max(maxTop, (z + 1) * scale);
-    }
-  const R = Math.hypot(hw, hd) * scale, pad = SHADE_BLUR * 2 + 2;
-  const ex = dx * maxTop, ey = dy * maxTop;
-  const x0 = Math.floor(Math.min(-R, -R + ex)) - pad, y0 = Math.floor(Math.min(-R, -R + ey)) - pad;
-  const w = Math.ceil(Math.max(R, R + ex)) + pad - x0, h = Math.ceil(Math.max(R, R + ey)) + pad - y0;
-  const k = new Float32Array(w * h);
-  const len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len, sub = Math.max(1, Math.ceil(scale));
-  for (let y = 0; y < m.d; y++)
-    for (let x = 0; x < m.w; x++) {
-      const top = tops[x + y * m.w];
-      if (top <= 0) continue;
-      const reach = top * len;
-      for (let v = 0; v < sub; v++)
-        for (let u = 0; u < sub; u++) {
-          const X = x + (u + 0.5) / sub - hw, Y = y + (v + 0.5) / sub - hd;
-          const ox = (X * c - Y * s) * scale, oy = (X * s + Y * c) * scale;
-          for (let t = 0; t <= reach; t += 1) {
-            const ix = Math.floor(ox + ux * t) - x0, iy = Math.floor(oy + uy * t) - y0;
-            k[ix + iy * w] = 1;
-          }
-        }
-    }
-  // 縁をぼかす（横と縦に箱で二度ずつ）。陰の縁で雪がくっきり切れず、まだらにほどける。
-  const tmp = new Float32Array(w * h);
-  for (let pass = 0; pass < 2; pass++) {
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        let sum = 0;
-        for (let i = -SHADE_BLUR; i <= SHADE_BLUR; i++) { const xx = x + i; if (xx >= 0 && xx < w) sum += k[xx + y * w]; }
-        tmp[x + y * w] = sum / (SHADE_BLUR * 2 + 1);
-      }
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        let sum = 0;
-        for (let i = -SHADE_BLUR; i <= SHADE_BLUR; i++) { const yy = y + i; if (yy >= 0 && yy < h) sum += tmp[x + yy * w]; }
-        k[x + y * w] = sum / (SHADE_BLUR * 2 + 1);
-      }
-  }
-  const k8 = new Uint8Array(w * h);
-  for (let i = 0; i < k.length; i++) k8[i] = Math.round(k[i] * 255);
-  const out = { key, x0, y0, w, h, k: k8 };
-  shadeMasks.set(key, out);
-  return out;
-}
 
 /**
  * 影の画像を返す。sunIdx は日の向き（画面の上での向き。カメラの向きの刻み）を表すキーで、(ux, uy) はその時の、高さ 1 あたりに影が地面へ伸びる量（寄せ具合 1 の画面のピクセル）。
@@ -1165,16 +966,6 @@ function sunSuffix(sunIdx: number, ux: number, uy: number): string {
   let e = sunSuffixes.get(i);
   if (!e || e.ux !== ux || e.uy !== uy) sunSuffixes.set(i, (e = { ux, uy, s: `:${i}:${ux.toFixed(3)}:${uy.toFixed(3)}` }));
   return e.s;
-}
-
-/** 影の画像を先に作っておく物として登録する（prefetchBaked と同じく、時間の余った時に bakeIdle で作る）。 */
-export function prefetchShadow(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number, sunIdx: number, ux: number, uy: number): void {
-  if (ruinCode(ruin) > 4) return;
-  const key = shadowKey(name, variant, angleIndex(angle), ruin, cut, scale, sunIdx, ux, uy);
-  if (shadows.has(key) || shadowPending.has(key) || shadowPending.size >= MAX_PENDING_SHADOWS) return;
-  shadowPending.set(key, () => {
-    if (!shadows.has(key)) getShadow(name, variant, angle, ruin, cut, scale, sunIdx, ux, uy);
-  });
 }
 
 function buildShadow(m: VoxelModel, angle: number, ruin: number, cut: number, res: number, ux: number, uy: number): Shadow {

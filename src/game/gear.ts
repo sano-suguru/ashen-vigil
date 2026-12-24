@@ -1,6 +1,6 @@
 // 装備：土台・効果・作り方。固有装備の効きは uniques.ts。
 import type { Rng } from '../core/rng';
-import type { Family, Item, ItemKind, SlotName, StatKey, Wound } from './types';
+import type { Family, Item, ItemKind, SlotName, StatKey } from './types';
 import { armorPower, weaponPower } from './scale';
 import { UNIQUES } from './uniques';
 
@@ -141,4 +141,3 @@ export function itemScore(it: Item, want: Partial<Record<StatKey, number>> = {})
   }
   return s;
 }
-export const WOUND_KEYS: readonly Wound[] = ['cut', 'pierce', 'blunt', 'fire', 'holy', 'taint'];

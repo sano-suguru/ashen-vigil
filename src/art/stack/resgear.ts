@@ -541,12 +541,6 @@ function emergeRisen(r: Rig, f: number, dz: number): void {
   }
 }
 
-/** 這い出す姿 f で、両手が土の縁に着いている高さ（手の下の面。1〜3 の姿で画像をこれだけ沈める）。 */
-export function risenEmergeGrip(l: Look, f: number): number {
-  const g = rigRisen(l, 'emerge', f);
-  return Math.min(g.handR[2], g.handL[2]) - 0.8;
-}
-
 /**
  * 吊られ屍の首の縄：首に巻いた輪と結び目。吊られている間は結び目から真上へ（体の上の外まで）まっすぐ伸び、
  * 落ちた後は切れた端が胸へ垂れて揺れる（ドット絵の noose）。

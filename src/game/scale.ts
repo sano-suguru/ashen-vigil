@@ -1,15 +1,17 @@
 // 段階の強さの曲線。敵・武器・素材のすべてがここから決まる。
+/** 手に入る技・変化・能力が噛み合い始める段階 4〜12 で、敵も一段手強くする（0〜1）。始めの場所は易しいまま残す。 */
+const grown = (l: number): number => Math.min(1, Math.max(0, (l - 4) / 8));
 /** 敵の体力の倍率。 */
-export const foeHp = (l: number): number => 1.35 * (1 + 0.15 * (l - 1)) * 1.045 ** (l - 1);
+export const foeHp = (l: number): number => 1.35 * (1 + 0.4 * grown(l)) * (1 + 0.15 * (l - 1)) * 1.066 ** (l - 1);
 /** 主の体力の倍率。二つ目・三つ目の形を見せ切る長さ（一戦 1〜2 分）にする。 */
-export const BOSS_HP = 1.9;
+export const BOSS_HP = 2.7;
 /** 敵の傷の倍率。主人公の体力と守りの伸びに合わせる。 */
-export const foeDmg = (l: number): number => 2.05 * (1 + 0.105 * (l - 1)) * 1.014 ** (l - 1);
+export const foeDmg = (l: number): number => 2.05 * (1 + 0.25 * grown(l)) * (1 + 0.105 * (l - 1)) * 1.018 ** (l - 1);
 /** 武器の強さ。敵の体力との差は、能力・効果・技の組み合わせで埋める。 */
 export const weaponPower = (l: number): number => 10 * (1 + 0.1 * (l - 1)) * 1.03 ** (l - 1);
 export const armorPower = (l: number): number => 6 * (1 + 0.16 * (l - 1));
 /** 次の段階までの経験。 */
-export const xpNeed = (l: number): number => Math.round(78 * l ** 1.55 + 50 * l);
+export const xpNeed = (l: number): number => Math.round(92 * l ** 1.58 + 50 * l);
 export const foeXp = (l: number, rank: number): number => (6 + l * 2.2) * [1, 3.2, 8, 45][rank];
 export const LEVEL_CAP = 50;
 /** 守りが傷を減らす割合。 */

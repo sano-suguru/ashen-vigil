@@ -210,7 +210,6 @@ export const RELIC = {
   barredhut: 21, // 戸を内から閉ざした、屋根の落ちた小さな家
   bellframebare: 22, // 鐘が引きちぎられた後の台（鳴り続ける鐘が背負って起き上がった）
 } as const;
-export type RelicName = keyof typeof RELIC;
 export const RELIC_COUNT = 23;
 
 const RUST = [0x6a3a28, 0x5a3424, 0x74452e, 0x4e3a30];

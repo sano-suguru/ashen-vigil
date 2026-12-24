@@ -16,15 +16,6 @@ export const available = import.meta.env.VITE_REPORT === '1';
 /** 記録の種類ごとの、溜めた分を取り出して空にする関数。送る物がなければ null。 */
 export type Source = () => unknown;
 
-/** 設定（初めは入れておく）。 */
-export function loadSetting(): boolean {
-  try {
-    return localStorage.getItem(SETTING) !== '0';
-  } catch {
-    return true;
-  }
-}
-
 export function saveSetting(on: boolean): void {
   try { localStorage.setItem(SETTING, on ? '1' : '0'); } catch { /* なし */ }
 }

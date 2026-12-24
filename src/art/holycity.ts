@@ -689,7 +689,6 @@ function thDims(i: number) {
   return { floors, fw, dep, jet, D: dep + jet + 4, wallTop: TH_GF - 1 + (floors - 1) * TH_FH, lean: floors > 1 ? TH_LEAN[i] : 0 };
 }
 
-
 /**
  * 都の町家。狭い間口を通り（南）へ向け、妻を通りに見せる。一階は石で店の戸口、上の階は木組みで、
  * 階ごとに通りの側へせり出し、上ほど左右へ傾く。型ごとに階の数・間口・屋根・漆喰の色・傾きが違う。
@@ -1023,7 +1022,7 @@ export function stall(v: number): VoxelModel {
 // ---------------------------------------------------------------------------
 
 /** 台の高さ（ボクセル）。 */
-const DECK_OUT = Math.round(HOLY_DECK.outer / BUILDING_SCALE), DECK_IN = Math.round(HOLY_DECK.inner / BUILDING_SCALE);
+const DECK_OUT = Math.round(HOLY_DECK / BUILDING_SCALE);
 /** 白い石（聖域の石）。 */
 const pale = (u: number, z: number, s: number, x: number, y: number, moss = 0.4, soot = 0.12) => masonry(u, z, s, x, y, { moss, soot, pale: true });
 /** 白い石の笠石・踏み面（積み目のない明るい面）。 */
@@ -1064,37 +1063,6 @@ export function sanctumWall(v: number): VoxelModel {
     rubble(m, 9, 3, 5, 2, 2, S + 1, 0);
   }
   mossTops(m, 0.15, S + 6);
-  return m;
-}
-
-function stairDims(v: number): { W: number; D: number } {
-  const T = v ? DECK_IN : DECK_OUT;
-  return { W: v ? 36 : 44, D: T * 2 + 4 };
-}
-
-/**
- * 台へ上る大階段。奥（-y）が上。v=0 は地面から外の台へ（DECK_OUT）、v=1 は外の台から大聖堂の台へ（DECK_IN）。
- * 両脇の袖壁は段に沿って下り、下の端に台座を立てる。踏み面の縁は、長く踏まれて欠けた所がある。
- */
-export function grandStair(v: number): VoxelModel {
-  const { W, D } = stairDims(v), T = v ? DECK_IN : DECK_OUT, side = 3;
-  const m = new VoxelModel(W + side * 2, D, T + 6);
-  const S = 2201 + v;
-  const hAt = (y: number) => Math.min(T, Math.ceil((D - y) / 2));
-  for (let y = 0; y < D; y++) {
-    const h = hAt(y), tread = (D - y) % 2 === 1 || y < 4;
-    for (let x = side; x < W + side; x++)
-      for (let z = 0; z < h; z++) {
-        if (z === h - 1 && tread && y >= 4 && hh(x, y, 3, S) < 0.05) continue; // 欠けた縁
-        m.put(x, y, z, z === h - 1 ? paleTop(x, y, z, S) : pale(x, z, S + 1, x, y, 0.5, 0.08));
-      }
-    // 袖壁：段の高さより 2 高く、下の端は台座。
-    for (const x0 of [0, W + side]) {
-      const top = y >= D - 5 ? Math.max(h + 2, 6) : h + 2;
-      m.box(x0, y, 0, x0 + side - 1, y, top - 1, (x, yy, z) => (z === top - 1 ? paleTop(x, yy, z, S + 2) : pale(yy + x, z, S + 3, x, yy, 0.6)));
-    }
-  }
-  mossTops(m, 0.1, S + 4);
   return m;
 }
 

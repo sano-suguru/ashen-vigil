@@ -19,6 +19,8 @@ export interface Prop {
   r: number;
   rot?: number;
   hidden?: boolean;
+  /** 芽生える時（0〜1。regrow.ts の再生が、この時を過ぎたら見せる）。 */
+  born?: number;
   /** 崖の物の、等高線の番号。 */
   level?: number;
   /** 崩れ具合（0〜1。描くだけ）。 */
@@ -29,7 +31,7 @@ export interface Prop {
 
 export interface Portal { id: string; x: number; y: number; r: number; to: string; at: string; label: string; need?: string; look: 'road' | 'stair' | 'gate' }
 /** 敵の群れの置き場。wake の印が立つまで眠る（仕掛けで起きる）。 */
-export interface Pack { x: number; y: number; r: number; foes: string[]; rank?: number; wake?: string; boss?: string; guard?: string }
+export interface Pack { x: number; y: number; r: number; foes: string[]; rank?: number; wake?: string; boss?: string; guard?: string; /** 群れの長の名（道中の名のある敵）。 */ name?: string }
 /** 触れて動かす物・話す相手。 */
 export interface Spot { id: string; kind: string; x: number; y: number; r: number; label: string; data?: string; look?: [string, number, number]; when?: string; unless?: string }
 
@@ -141,6 +143,16 @@ export class Zone {
     this.props.push(p);
     this.block(p, SOLID);
     return p;
+  }
+
+  /** 物の塞ぐ所が、cells のどれかに掛かるか。 */
+  covers(p: Prop, cells: ReadonlySet<number>): boolean {
+    if (WALK_THROUGH.has(p.kind) || p.kind === 'cliff' || ROUND[p.kind] === 0) return false;
+    const f = footprint(`${p.kind}:${p.variant}`) ?? footprint(`${p.kind}:0`), round = ROUND[p.kind] ?? 0;
+    let on = false;
+    if (!round && f) eachFootCell(f, p.x, p.y, p.rot ?? 0, (k) => { if (cells.has(k)) on = true; });
+    else for (const k of cells) if (Math.hypot((k % GRID_W) * CELL + 4 - p.x, Math.floor(k / GRID_W) * CELL + 4 - p.y) <= (round || 4) + 4) { on = true; break; }
+    return on;
   }
 
   /** 物の塞ぐマスを塗る（FREE で空ける）。 */

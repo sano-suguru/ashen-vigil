@@ -3,6 +3,11 @@ import type { Zone } from '../world/zone';
 import { buildSite, type SiteDef } from '../world/gen/site';
 import { buildHome } from '../world/gen/home';
 import { FIELD_SITES } from '../world/gen/sites/field';
+import { MARSH_SITES } from '../world/gen/sites/marsh';
+import { HIGH_SITES } from '../world/gen/sites/high';
+import { BYWAY_SITES } from '../world/gen/sites/byway';
+import { DEEP_SITES } from '../world/gen/sites/deep';
+import { CITY_SITES } from '../world/gen/sites/city';
 
 export interface Land { id: string; name: string; /** 土地の主と、その主のいる場所。 */ lord: string | null; at: string; sites: readonly string[]; /** この土地にいる間の大群の強さの上限。 */ horde: number }
 export const LANDS: readonly Land[] = [
@@ -16,7 +21,7 @@ const hash = (s: string): number => { let h = 2166136261; for (let i = 0; i < s.
 const site = (d: SiteDef): [string, Place] => [d.id, { name: d.name, land: d.land, level: d.level, build: (seed) => buildSite(d, seed) }];
 export const WORLD: Record<string, Place> = {
   home: { name: '聖堂', land: 'home', level: 1, build: buildHome },
-  ...Object.fromEntries([...FIELD_SITES].map(site)),
+  ...Object.fromEntries([...FIELD_SITES, ...MARSH_SITES, ...HIGH_SITES, ...CITY_SITES, ...BYWAY_SITES, ...DEEP_SITES].map(site)),
 };
 /** 区画を作る。同じ種と名前なら同じ区画になる。 */
 export function buildZone(id: string, seed: number): Zone {

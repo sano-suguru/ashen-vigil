@@ -7,8 +7,6 @@ export const WORLD_H = 4096;
 export const CELL = 8;
 export const GRID_W = WORLD_W / CELL;
 export const GRID_H = WORLD_H / CELL;
-/** 水の量を決める、面積の倍率（6144×3072 を 1 とする）。 */
-export const AREA_K = (WORLD_W * WORLD_H) / (6144 * 3072);
 
 /**
  * 建物（壁を含む）を描く倍率。人物のドット絵 1 ピクセル = 1 単位に対し、
@@ -36,16 +34,6 @@ export const CHAPEL_LAMPS: readonly (readonly [number, number])[] = [[42, 28], [
  */
 export const TOWNHOUSE_FLOORS = [2, 2, 3, 2, 1, 2, 2, 3], TOWNHOUSE_FRONT = [15, 17, 13, 15, 17, 13, 15, 13], TOWNHOUSE_DEPTH = [20, 22, 20, 18, 22, 20, 22, 18];
 export const TOWNHOUSE_JET = 2;
-/** 町家のモデルの大きさ（一階の間口・奥行き。モデルのマス）。並べる時に使う。傾いた上の階は隣の敷地へはみ出してよい（軒が重なり合う）。 */
-export function townhouseSize(v: number): { w: number; d: number } {
-  const i = v % TOWNHOUSE_FRONT.length;
-  return { w: TOWNHOUSE_FRONT[i] + 2, d: TOWNHOUSE_DEPTH[i] + TOWNHOUSE_JET * (TOWNHOUSE_FLOORS[i] - 1) + 4 };
-}
-/** 町家の吊り灯（一階の表の壁の、戸口の左の柱の前。せり出した上の階の下）の、モデルの真ん中からのずれと高さ（モデルのマス）。 */
-export function townhouseLamp(shape: number): { x: number; y: number; z: number } {
-  const fw = TOWNHOUSE_FRONT[shape], dep = TOWNHOUSE_DEPTH[shape], jet = TOWNHOUSE_JET * (TOWNHOUSE_FLOORS[shape] - 1);
-  return { x: 1.5 - fw / 2, y: (dep - jet) / 2 + 0.5, z: 5.5 };
-}
 
 /**
  * 篝火の炎の根元の高さ（ワールドの単位。型ごと）。0 は村の低い石の台の鉄の鉢、1 は聖都の白い台座の青銅の大鉢
@@ -59,12 +47,7 @@ export const CATHEDRAL_ROSE = { x: 37, y: 104, z: 43 } as const;
  * 聖都の聖域を持ち上げる高さ（ワールドの単位。ボクセル BUILDING_SCALE の倍数）。outer は地面から外の台まで、inner は外の台から大聖堂の台まで。
  * 台は world/holycity.ts が置き、縁の擁壁と大階段のモデル（art/holycity.ts）は、この高さまで積む。
  */
-export const HOLY_DECK = { outer: 30, inner: 25 } as const;
-/** 台へ上る大階段の型ごとの大きさ（モデルのマス。袖壁を含む）。v=0 は地面から外の台へ、v=1 は外の台から大聖堂の台へ。 */
-export function grandStairSize(v: number): { w: number; d: number } {
-  const T = Math.round((v ? HOLY_DECK.inner : HOLY_DECK.outer) / BUILDING_SCALE);
-  return { w: (v ? 36 : 44) + 6, d: T * 2 + 4 };
-}
+export const HOLY_DECK = 30;
 /** 聖都の大聖堂のモデルで、建物の体（基壇と大階段を除いた所）の置き場所（モデルのマス。基壇の張り出しと高さ）。 */
 export const CATHEDRAL_BODY = { x: 4, y: 4, z: 7 } as const;
 /**
@@ -97,7 +80,4 @@ export const LAMP_CHAPEL = {
 export const HEART_BEAT = 0.55;
 /** 聖堂の鐘の傾き（ラジアン）。聖堂のモデルの Math.floor(v / 20) 番目。0 が真っすぐ、1・2 が片側、3・4 が反対側。 */
 export const CHAPEL_BELL_TILT = [0, 0.16, 0.32, -0.16, -0.32] as const;
-
-/** 地面に立てた松明（作業の間。body.ts の plantedTorch）の炎の高さ。灯り（light.ts）と描く松明（art/stack/knight.ts）で同じにする。 */
-export const PLANTED_Z = 11;
 
