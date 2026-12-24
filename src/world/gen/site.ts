@@ -2,7 +2,7 @@
 // 同じ場所でも、始めたゲームごとに左右・上下の反転と縁の揺れ、物と敵の細かな位置が変わる。
 import { Rng, valueNoise } from '../../core/rng';
 import { WORLD_W, WORLD_H, CELL, GRID_W } from '../../game/constants';
-import { Zone, type Prop, type Pack, FREE, SOLID, WATERY } from '../zone';
+import { Zone, type Prop, type Pack, FREE, SOLID, WATERY, SHUT } from '../zone';
 import { Carver, plainGround, bridgeCells, GROUND_OF, TREES, type Barrier, type Pt } from './carve';
 import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from '../terrain';
 import { G_ROAD, G_OLDROAD, G_PAVE, G_GRAVE, G_RUIN, G_ROCK, G_VILLAGE, G_BRIDGE, G_WATER, G_HOLY, G_FOREST, G_SWAMP, G_GRASS, G_FIELD, G_WASTE, G_BATTLE, G_TILLED, fieldNoise, FIELD_AT } from '../surface';
@@ -37,7 +37,7 @@ export interface SiteDef {
 }
 
 /** 場面の小物の番号（src/art/scatter.ts の RELIC と同じ並び）。 */
-export const RELICS = { remains: 0, sword: 1, helm: 2, crow: 3, potspill: 4, barricade: 5, spear: 6, cart: 7, wheel: 8, sack: 9, bouquet: 10, candles: 11, flowers: 12, blackwater: 13, breach: 14, ashbed: 15, charbeam: 16, granary: 17, emptysack: 18, bellframe: 20, barredhut: 21 } as const;
+export const RELICS = { remains: 0, sword: 1, helm: 2, crow: 3, spear: 6, wheel: 8, sack: 9, bouquet: 10, candles: 11, flowers: 12, blackwater: 13, ashbed: 15, charbeam: 16, emptysack: 18 } as const;
 
 export class Build {
   readonly rng: Rng;
@@ -149,7 +149,7 @@ export class Build {
       for (let j = 0; j < n; j++) {
         if (this.rng.chance(o.gap ?? 0)) continue;
         const t = (j + 0.5) / n, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
-        this.z.put(kind, o.v ?? this.rng.int(0, kind === 'palisade' ? 3 : kind === 'citywall' ? 5 : kind === 'sanctumwall' ? 1 : 2), x, y, ang, o.tag ? { tag: o.tag } : {});
+        this.z.put(kind, o.v ?? this.rng.int(0, kind === 'palisade' ? 3 : kind === 'citywall' ? 5 : kind === 'sanctumwall' ? 0 : 2), x, y, ang, o.tag ? { tag: o.tag } : {});
       }
     }
   }
@@ -240,16 +240,84 @@ export function dress(z: Zone, c: Carver, k = 1, far = 60): void {
   }
 }
 
-/** 部屋どうしの道を塞いでしまった物を退ける。飾りの置き方しだいで、奥へ行けない区画を作らないための守り。 */
+/** 場所の目玉になる物。道が通らない時も、ほかの物を退けてだめだった時だけ退ける。 */
+const KEEP = new Set(['landmark', 'townmark', 'belltower', 'markethall', 'woodchapel', 'oratory', 'cryptgate', 'lychgate', 'fountain', 'watchtower', 'altar', 'well']);
+
+/**
+ * 部屋どうしの道を塞いでしまった物を退ける。飾りの置き方しだいで、奥へ行けない区画を作らないための守り。
+ * 道は部屋の中心どうしを結ぶので、線に掛かるだけで退けると、中心に据えた館や吊り台がいつも消える。脇を回れるなら残す。
+ */
 function clearLinks(b: Build): void {
-  const { z } = b, { nav } = z, hit = new Set<number>();
-  for (const l of b.links.values()) for (let i = 1; i < l.length; i++) {
-    const p = l[i - 1], q = l[i], n = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 6));
-    for (let j = 0; j < n; j++) { const x = p.x + ((q.x - p.x) * j) / n, y = p.y + ((q.y - p.y) * j) / n; for (const [dx, dy] of [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9]]) { const k = z.cellOf(x + dx, y + dy); if (nav[k] === 1 && b.c.open[k]) hit.add(k); } }
+  const { z } = b, { nav } = z, { open } = b.c, shut = nav.slice(), gate = new Set<number>(), fires = new Set(z.props.filter((p) => p.kind === 'brazier').map((p) => `${p.x},${p.y}`));
+  const pass = (p: Prop): boolean => !!p.tag || p.kind === 'citygate';
+  const block = (gates: boolean): void => { for (const p of z.props) if (pass(p) === gates && p.kind !== 'tree') z.block(p, SOLID); };
+  // 奥の門は仕掛けで開き、大門は真ん中を通り抜けるので、どちらも無い物として確かめる（門の帯の印 SHUT は、開くまで残す）。
+  for (const p of z.props) if (pass(p)) z.block(p, FREE);
+  block(false);
+  for (let k = 0; k < nav.length; k++) if (shut[k] === SOLID && nav[k] === FREE) gate.add(k);
+  nav.set(shut);
+  const free = (k: number): boolean => open[k] === 1 && (nav[k] === FREE || nav[k] === SHUT || gate.has(k));
+  const take = (gone: readonly Prop[]): void => {
+    const set = new Set(gone);
+    for (let i = z.props.length - 1; i >= 0; i--) if (set.has(z.props[i])) z.props.splice(i, 1);
+    for (const p of gone) z.block(p, FREE);
+    block(false); block(true); // 退けた物に重なっていた物と門を、塞ぎ直す
+    // 部屋と道の外も、空けない（部屋の縁に掛かっていた物を退けると、外まで空いてしまう）。
+    for (let k = 0; k < nav.length; k++) if (shut[k] === SHUT || !open[k]) nav[k] = shut[k];
+  };
+  const drop = (hit: ReadonlySet<number>, main: boolean): Prop[] => {
+    const gone = z.props.filter((p) => !pass(p) && p.kind !== 'cliff' && main === KEEP.has(p.kind) && z.covers(p, hit));
+    if (gone.length) take(gone);
+    return gone;
+  };
+  for (const [id, l] of b.links) {
+    const [a, e] = id.split('>').map((n) => b.stage(n)), near = linkCells(z, l, a, e);
+    // 体が通る幅（3 マス）で、部屋から部屋へ、この二部屋と間の道の中だけを通って行けるか。遠回りでつながるのは、近道が塞がったのと同じ。
+    // 幅は、退けられる物との間だけで見る。橋の両脇の水や部屋の縁は、何を退けても広がらない。
+    const clear = (k: number): boolean => !open[k] || nav[k] !== SOLID || gate.has(k);
+    const wide = (k: number): boolean => near.has(k) && free(k) && clear(k + 1) && clear(k - 1) && clear(k + GRID_W) && clear(k - GRID_W);
+    const through = (): boolean => {
+      const from = nearest(z, a, wide), to = nearest(z, e, wide);
+      if (from < 0 || to < 0) return false;
+      const seen = new Set([from]), stack = [from];
+      while (stack.length) { const k = stack.pop()!; if (k === to) return true; for (const d of [1, -1, GRID_W, -GRID_W]) { const n = k + d; if (!seen.has(n) && wide(n)) { seen.add(n); stack.push(n); } } }
+      return false;
+    };
+    if (through()) continue;
+    drop(blocked(z, l, open), false);
+    if (through()) continue;
+    // 目玉の建物を退けても通れないなら、塞いでいるのは別の物なので、元へ戻す。
+    const main = drop(blocked(z, l, open), true);
+    if (main.length && !through()) { z.props.push(...main); for (const p of main) z.block(p, SOLID); }
   }
-  if (!hit.size) return;
-  for (let i = z.props.length - 1; i >= 0; i--) { const p = z.props[i]; if (!p.tag && p.kind !== 'citygate' && z.covers(p, hit)) { z.props.splice(i, 1); z.block(p, FREE); } }
-  for (const p of z.props) if (!p.tag && p.kind !== 'tree') z.block(p, SOLID);
+  // 篝火を退けたら、灯も消す。
+  const lit = z.props.filter((p) => p.kind === 'brazier');
+  for (let i = z.lights.length - 1; i >= 0; i--) { const q = z.lights[i]; if (fires.has(`${q.x},${q.y}`) && !lit.some((p) => p.x === q.x && p.y === q.y)) z.lights.splice(i, 1); }
+}
+
+/** 道の線の上（体の幅だけ左右も）で、塞がっているマス。 */
+function blocked(z: Zone, l: readonly Pt[], open: Uint8Array): Set<number> {
+  const hit = new Set<number>();
+  for (let i = 1; i < l.length; i++) {
+    const p = l[i - 1], q = l[i], n = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 6));
+    for (let j = 0; j < n; j++) { const x = p.x + ((q.x - p.x) * j) / n, y = p.y + ((q.y - p.y) * j) / n; for (const [dx, dy] of [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9]]) { const k = z.cellOf(x + dx, y + dy); if (z.nav[k] === SOLID && open[k]) hit.add(k); } }
+  }
+  return hit;
+}
+
+/** 二つの部屋と、その間の道のマス。 */
+function linkCells(z: Zone, l: readonly Pt[], a: Pt & { r: number }, e: Pt & { r: number }): Set<number> {
+  const out = new Set<number>();
+  const disc = (x: number, y: number, r: number): void => { for (let dy = -r; dy <= r; dy += CELL) for (let dx = -r; dx <= r; dx += CELL) if (dx * dx + dy * dy <= r * r) out.add(z.cellOf(x + dx, y + dy)); };
+  for (const s of [a, e]) disc(s.x, s.y, s.r * 1.2);
+  for (const p of l) disc(p.x, p.y, 80);
+  return out;
+}
+
+/** p に最も近い、条件を満たすマス。なければ -1。 */
+function nearest(z: Zone, p: Pt & { r: number }, ok: (k: number) => boolean): number {
+  for (let d = 0; d <= p.r; d += CELL) for (let i = 0, n = d ? 24 : 1; i < n; i++) { const k = z.cellOf(p.x + Math.cos(i * 0.2618) * d, p.y + Math.sin(i * 0.2618) * d); if (ok(k)) return k; }
+  return -1;
 }
 
 /** 出入口を開く。着く所は部屋の側に置き、道は部屋の外の縁まで延ばす。 */

@@ -151,7 +151,7 @@ export const FIELD: SiteDef = {
     // 古い戦場。
     const pl = b.stage('plain');
     for (let i = 0; i < 26; i++) { const p = b.spotIn('plain', 0, 1); b.relic(rng.pick(['sword', 'spear', 'helm', 'crow', 'wheel'] as const), p.x, p.y); }
-    b.put('landmark', 12, pl.x + 40, pl.y - 60, 0); b.put('wreckcart', 0, pl.x - 200, pl.y + 80, 0.7); b.put('wreckcart', 0, pl.x + 230, pl.y + 110, 2.2);
+    b.put('landmark', 2, pl.x + 40, pl.y - 60, 0); b.put('wreckcart', 0, pl.x - 200, pl.y + 80, 0.7); b.put('wreckcart', 0, pl.x + 230, pl.y + 110, 2.2);
     b.pack('plain', ['skeleton*5'], { k0: 0.1 }); b.pack('plain', ['skeleton*3', 'banner'], { k0: 0.5 }); b.pack('plain', ['dog*5'], { k0: 0.5 }); b.pack('plain', ['zombie*4', 'horse'], { k0: 0.5 }); b.chest('plain', 1); b.chest('plain', 2);
     b.packOn('plain', 'toswords', 0.5, ['skeleton*4', 'archer']); b.packOn('mill', 'plain', 0.5, ['zombie*4']);
     b.pack('cellar', ['zombie*3', 'dog*2'], { k0: 0.3 });
@@ -246,7 +246,7 @@ export const SWORDS: SiteDef = {
     b.spot('keep', b.spotIn('ditch', 0, 0.4), '指輪を拾う', { id: 'ring', data: 'ring', look: ['relic', 0, 0] });
     const t = b.stage('tents'); for (const [dx, dy] of [[-80, -40], [70, -60], [0, 70]] as const) { b.put('camp', 0, t.x + dx, t.y + dy, rng.range(0, 6)); b.light(t.x + dx + 4, t.y + dy + 8, 140); } b.pack('tents', ['skeleton*4', 'archer*3'], { k0: 0.3 }); b.pack('tents', ['deadknight*2'], { k0: 0.2, rank: 2 }); b.chest('tents', 2); b.pots('tents', 8);
     b.pack('horses', ['horse*3'], { k0: 0.2 }); b.pack('horses', ['dog*5'], { k0: 0.4 }); b.chest('horses', 1); for (let i = 0; i < 5; i++) { const p = b.spotIn('horses', 0.2, 0.9); b.decor('deadstock', rng.int(0, 1), p.x, p.y); }
-    const c = b.stage('chapel'); b.face('woodchapel', 1, { x: c.x, y: c.y - 40 }, 1.57, { ruin: 0.5 }); b.graves({ x: c.x + 20, y: c.y + 90 }, 5, 2); b.note({ x: c.x - 70, y: c.y + 30 }, 'swords-list'); b.pack('chapel', ['wraith*3'], { k0: 0.4 }); b.chest('chapel', 1);
+    const c = b.stage('chapel'); b.face('woodchapel', 0, { x: c.x, y: c.y - 40 }, 1.57, { ruin: 0.5 }); b.graves({ x: c.x + 20, y: c.y + 90 }, 5, 2); b.note({ x: c.x - 70, y: c.y + 30 }, 'swords-list'); b.pack('chapel', ['wraith*3'], { k0: 0.4 }); b.chest('chapel', 1);
     b.packOn('left', 'ditch', 0.5, ['zombie*4']); b.packOn('right', 'tents', 0.5, ['skeleton*4', 'crow*2']); b.packOn('chapel', 'left', 0.5, ['dog*4']); b.packOn('horses', 'right', 0.5, ['archer*3', 'skeleton']);
     b.pack({ x: h.x, y: h.y + 80 }, ['swordheap'], { boss: 'swordheap', r: 4, wake: 'all' });
   },
@@ -271,7 +271,7 @@ export const BRIDGE: SiteDef = {
     b.packOn('toll', 'pier', 0.5, ['cart*2', 'skeleton*3']); b.put('wreckcart', 0, (t.x + b.stage('pier').x) / 2, t.y - 24, 0.3);
     (['isle', 'isle2'] as const).forEach((id, i) => {
       const s = b.stage(id); b.empty(id, 0.5); b.put('watchtower', 0, s.x - 60, s.y - 50, 0);
-      b.spot('crank', { x: s.x, y: s.y + 10 }, '巻上機を回す', { id: `crank${i}`, data: `crank${i}`, r: 38, look: ['townmark', 6, 0] });
+      b.spot('crank', { x: s.x, y: s.y + 10 }, '巻上機を回す', { id: `crank${i}`, data: `crank${i}`, r: 38, look: ['townmark', 1, 0] });
       b.pack(id, i ? ['zombie*4', 'bloated*2'] : ['skeleton*4', 'archer*2'], { k0: 0.3 });
       for (let w = 0; w < 3; w++) b.pack({ x: s.x + rng.range(-120, 120), y: s.y + rng.range(-120, 120) }, [['zombie*6'], ['skeleton*4', 'deadknight'], ['horse', 'deadknight*2', 'archer*2']][w], { wake: `crank${i}w${w}`, r: 100 });
     });

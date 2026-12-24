@@ -32,8 +32,6 @@ const MASK_FINE = 4; // 偶数（細かい点の真ん中が粗い点の間に�
 const ON = new Uint32Array(new Uint8Array([0, 0, 0, 255]).buffer)[0];
 /** やわらかく切った値がこれ以下なら、縁を狭めると 0、これ以上なら 1 になる。 */
 const SHARP_LO = 0.5 - 0.5 / CLOUD_SHARP, SHARP_HI = 0.5 + 0.5 / CLOUD_SHARP;
-/** その日の風が替わった時に、前の日の風から移り終えるまでの秒（降っている灰が入れ替わるくらい）。 */
-const DAY_WIND_SHIFT = 20;
 /** 二枚目の模様は、一枚目の流れの LAYER2_ALONG 倍と、LAYER2_ACROSS 倍の横向きに流れる（形が崩れては生まれるように見せる）。 */
 const LAYER2_ALONG = 1.13, LAYER2_ACROSS = 0.2;
 function layer2(ox: number, oy: number): [number, number] {
@@ -110,35 +108,9 @@ export class Clouds {
   get windDir(): number {
     return this.ang;
   }
-  /**
-   * その日の風の向き（windAngle）。windDir と違って移り変わりの間も回らず、冷たい風にも引かれない。
-   * 時が流れる間や早送りの景色の間は、空と同じく止まる。灰の筋のように、回ると形が入れ替わる物が使う。
-   */
-  get dayWind(): number {
-    return this.dayAng;
-  }
-  /** 日が替わった時の、前の日の風と、前の日の風から移り終えた割合（0..1。1 で dayWind だけ）。 */
-  get prevDayWind(): number {
-    return this.prevDayAng;
-  }
-  get dayWindMix(): number {
-    return this.dayMix;
-  }
-  private dayAng = 0;
-  private prevDayAng = 0;
-  private dayMix = 1;
-  /** 前の step が、時が流れる間などで止まっていたか。 */
-  private held = false;
   private started = false;
   /** ポストプロセスに渡す濃さ（雲の量が少ない時は引いたもの）。 */
   private shown = 0;
-
-  /** 雲の移動状態だけを保存し、画面に合わせて生成した影マップは再生成する。 */
-  motion() {
-    return { offX: this.offX, offY: this.offY, cov: this.cov, k: this.k, night: this.night,
-      ang: this.ang, spd: this.spd, dayAng: this.dayAng, prevDayAng: this.prevDayAng,
-      dayMix: this.dayMix, held: this.held, started: this.started, shown: this.shown };
-  }
 
   /** 風で流し、天候の移り変わりにゆっくり追いつかせる。dt は止まっている間 0。
    * hold の間（これまでの早送りの景色や、時が流れる間：日が何日も駆け足で過ぎる）は、空と風を追わず、いまの空のまま流す。
@@ -147,7 +119,6 @@ export class Clouds {
     // 夜は消える（早送りの景色でも）。
     this.night = Math.pow(Math.max(0, 1 - dk * 1.6), 2);
     if (hold && this.started) {
-      this.held = true;
       this.drift(dt);
       return;
     }
@@ -156,16 +127,7 @@ export class Clouds {
     const cov = sky.cov;
     // 風の向きは世界と日で決まり、日が変わるとゆっくり向きを変える。
     const day = windAngle(g.seed, g.day);
-    // その日の風が替わったら、前の日の風からしばらくかけて移る（灰の筋と流れが一度に向きを変えないように）。
-    // 初めてと、時が流れた後（何日も前の風から移らないように）は、移らずにその日の風にする。
-    if (!this.started || this.held) { this.dayAng = this.prevDayAng = day; this.dayMix = 1; this.held = false; }
-    else if (day !== this.dayAng) {
-      // 移る途中にまた替わったら、いま重く見えている方の風から移る（軽い方を捨てる）。
-      if (this.dayMix >= 0.5) this.prevDayAng = this.dayAng;
-      this.dayAng = day; this.dayMix = 0;
-    }
-    this.dayMix = Math.min(1, this.dayMix + dt / DAY_WIND_SHIFT);
-    const a = gust ?? this.dayAng;
+    const a = gust ?? day;
     if (!this.started) {
       this.started = true;
       this.cov = cov; this.k = k; this.ang = a; this.spd = sky.speed;

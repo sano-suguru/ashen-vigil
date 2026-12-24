@@ -42,124 +42,9 @@ export interface Lake {
 
 const NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const;
 
-/** 湖へ流れ込む流れの候補。water は湖の水面の下のマス、entries は窪みの外から窪みへ流れ込むマス（水の多い順）、make は入り口から筋を作る。 */
-interface Inlet {
-  water: Set<number>;
-  entries: number[];
-  make: (k: number) => number[] | null;
-}
 
-/**
- * 湖ごとに、窪みへ流れ込む所を集める。筋は、上流は水のいちばん多い方へ源までさかのぼり、下流は湖の水の中まで進む。
- * 量は少なくても、注ぐ流れのない湖は窪みに水たまりが置いてあるように見え、なぜ水があるのか分からない。
- */
-export function lakeInlets(acc: Float32Array, rec: Int32Array, up: Int32Array, h: Float32Array, comp: Int32Array, lakes: readonly Lake[]): Inlet[] {
-  if (!lakes.length) return [];
-  // 探すのは一度に一つの入り口だけ。湖をまたいで作業用の表を使い回す。
-  const from = new Int32Array(acc.length), seen = new Int32Array(acc.length);
-  let stamp = 0;
-  const MIN_LEN = 6, MAX_LEN = Math.round((1400) / TCELL);
-  // 窪みの番号で湖を引き、全ての湖の水面と入り口を一度の走査で集める。水量が同じ入り口はマスの番号順。
-  const byComp: { level: number; water: Set<number>; entries: number[] }[] = [];
-  for (const l of lakes) byComp[l.comp] = { level: l.level, water: new Set(), entries: [] };
-  for (let i = 0; i < acc.length; i++) {
-    const id = comp[i];
-    if (id >= 0) {
-      const lake = byComp[id];
-      if (lake && h[i] < lake.level) lake.water.add(i);
-    }
-    const next = rec[i];
-    if (next >= 0 && comp[next] >= 0 && comp[next] !== id) byComp[comp[next]]?.entries.push(i);
-  }
-  return lakes.map((l) => {
-    const { water, entries } = byComp[l.comp];
-    entries.sort((p, q) => acc[q] - acc[p]);
-    // 境を探す間、同じ入り口から何度も作るので、作った筋をキャッシュしておく（筋は境によらない。使う側は書き換えない）。
-    const made = new Map<number, number[] | null>();
-    const make = (k: number): number[] | null => {
-      let m = made.get(k);
-      if (m === undefined) made.set(k, (m = trace(k)));
-      return m;
-    };
-    const trace = (k: number): number[] | null => {
-      const st = ++stamp;
-      // 源へ：水が入り口の 1 割を切る所まで（尾根の近くの湧き水）。
-      const cells: number[] = [];
-      for (let c = up[k]; c >= 0 && acc[c] >= acc[k] * 0.1 && cells.length < MAX_LEN; c = up[c]) cells.push(c);
-      cells.reverse().push(k);
-      // 湖の水の中まで：窪みの中の流れはあふれ口へ向かい、湖の水を避けて通ることがあるので、窪みの中をいちばん近い水面の下のマスへ進む。
-      seen[k] = st; from[k] = -1;
-      const queue = [k];
-      let hit = -1;
-      for (let q = 0; q < queue.length && hit < 0; q++) {
-        const c = queue[q], cx = c % TW, cy = (c - cx) / TW;
-        for (let j = 0; j < 8 && hit < 0; j++) {
-          const nx = cx + NB[j][0], ny = cy + NB[j][1];
-          if (nx < 0 || ny < 0 || nx >= TW || ny >= TH) continue;
-          const n = nx + ny * TW;
-          if (comp[n] !== l.comp || seen[n] === st) continue;
-          seen[n] = st; from[n] = c; queue.push(n);
-          if (h[n] < l.level) hit = n;
-        }
-      }
-      if (hit < 0) return null;
-      const inner: number[] = [];
-      for (let c = hit; c !== k; c = from[c]) inner.push(c);
-      cells.push(...inner.reverse());
-      // 岸の線は粗いマスより細かく出入りするので、低い方へ何マスか奥まで入れる。
-      for (let t = 0, c = hit; t < 3; t++) {
-        let low = -1;
-        const cx = c % TW, cy = (c - cx) / TW;
-        for (let j = 0; j < 8; j++) {
-          const nx = cx + NB[j][0], ny = cy + NB[j][1];
-          if (nx < 0 || ny < 0 || nx >= TW || ny >= TH) continue;
-          const n = nx + ny * TW;
-          if (water.has(n) && !cells.includes(n) && (low < 0 || h[n] < h[low])) low = n;
-        }
-        if (low < 0) break;
-        cells.push(low); c = low;
-      }
-      return cells.length >= MIN_LEN ? cells : null;
-    };
-    return { water, entries, make };
-  });
-}
 
-/** 両端を動かさずに川の折れ線の角を落とし、等しい間隔で点を取り直す。 */
-export function smoothRiver(pts: { x: number; y: number }[], iters: 2 | 3): { x: number; y: number; s: number }[] {
-  let n = pts.length;
-  if (!n) return [];
-  const rounds = n < 3 ? 0 : iters;
-  // 角を落とすたび点が倍になる。最後の長さを先に取り、後ろから書けば、まだ使う座標を上書きしない。
-  const x = new Float64Array(n * 2 ** rounds), y = new Float64Array(x.length);
-  for (let i = 0; i < n; i++) { x[i] = pts[i].x; y[i] = pts[i].y; }
-  for (let t = 0; t < rounds; t++) {
-    x[2 * n - 1] = x[n - 1]; y[2 * n - 1] = y[n - 1];
-    for (let i = n - 2; i >= 0; i--) {
-      const ax = x[i], ay = y[i], bx = x[i + 1], by = y[i + 1];
-      x[2 * i + 1] = ax * 0.75 + bx * 0.25; y[2 * i + 1] = ay * 0.75 + by * 0.25;
-      x[2 * i + 2] = ax * 0.25 + bx * 0.75; y[2 * i + 2] = ay * 0.25 + by * 0.75;
-    }
-    n *= 2;
-  }
-  const out = [{ x: x[0], y: y[0], s: 0 }];
-  let acc = 0, need = STEP;
-  for (let i = 1; i < n; i++) {
-    const dx = x[i] - x[i - 1], dy = y[i] - y[i - 1];
-    const len = hypot(dx, dy);
-    while (acc + len >= need && len > 0) {
-      const t = (need - acc) / len;
-      out.push({ x: x[i - 1] + dx * t, y: y[i - 1] + dy * t, s: need });
-      need += STEP;
-    }
-    acc += len;
-  }
-  const last = pts[pts.length - 1], tail = out[out.length - 1];
-  if (hypot(last.x - tail.x, last.y - tail.y) > STEP * 0.3) out.push({ x: last.x, y: last.y, s: acc });
-  return out;
-}
 
-const STEP = 12;
 
 /**
  * 湖の岸の線を決める高さを測る位置のずれ。高さのむらだけでは、高さが一つの向きに同じように傾く所で等高線がまっすぐ続き、
@@ -174,7 +59,7 @@ function hSample(h: Float32Array, x: number, y: number): number {
   return a + (b - a) * ty;
 }
 
-/** 曲がりの内の州の先から向こう岸までに残す、深い帯の幅（歩くマスの斜めの幅に、渇水で州が広がる分を足す）。 */
+/** 曲がりの内の州の先から向こう岸までに残す、深い帯の幅（歩くマスの斜めの幅に、少し足す）。 */
 const DEEP_MIN = CELL * Math.SQRT2 + 2;
 
 /** 水辺の表で、ほかの物まで正確に測る幅（それより遠い所は、水のマスからの距離で埋める）。 */
@@ -450,13 +335,6 @@ export class WaterField {
     const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, i = x0 + y0 * GRID_W, e = this.lakeEdge;
     const a = e[i] + (e[i + 1] - e[i]) * tx, b = e[i + GRID_W] + (e[i + GRID_W + 1] - e[i + GRID_W]) * tx;
     return a + (b - a) * ty;
-  }
-
-  /** (x, y) にいちばん近い湖の番号（縁の近くだけ）。 */
-  nearLake(x: number, y: number): number {
-    const gx = clamp(Math.floor(x / CELL), 0, GRID_W - 1), gy = clamp(Math.floor(y / CELL), 0, GRID_H - 1);
-    const v = this.near[gx + gy * GRID_W];
-    return v < 0 ? -v - 1 : -1;
   }
 }
 

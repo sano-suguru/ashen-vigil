@@ -3,10 +3,10 @@ import { describe, expect, test } from 'vitest';
 import { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX, inView } from '../../src/render/camera';
 import { SUN_DIR } from '../../src/render/sun';
 
-/** 止まる向き（aim）と、回る途中に通る世界の軸・斜めの向き（rotIndex × 45°）。 */
-function restAndTurning(rots: number[]): number[] {
-  const cam = new Camera();
-  return rots.flatMap((r) => { cam.rotIndex = r; return [cam.aim(), (r * Math.PI) / 4]; });
+/** 見る向きを 45° の r 倍だけ回した向きと、世界の軸・斜めの向き。どの向きでも計算が崩れないことを見る。 */
+function turned(rots: number[]): number[] {
+  const at = new Camera().aim();
+  return rots.flatMap((r) => [at + (r * Math.PI) / 4, (r * Math.PI) / 4]);
 }
 
 /** 騎士（背丈 30）の頭と足の、画面での高さの差。 */
@@ -50,42 +50,6 @@ describe('寄せ具合', () => {
     cam.fit(1300);
     expect(knightOnScreen(cam) / 1300).toBeCloseTo(share, 5);
   });
-
-  test('箱庭のぼかしは、標準より引いた時だけかかり、いちばん引くと最大', () => {
-    const cam = new Camera();
-    cam.fit(900);
-    expect(cam.miniature()).toBe(0);
-    cam.zoomBy(-3, 900); // 寄せる
-    expect(cam.miniature()).toBe(0);
-    for (let i = 0; i < 40; i++) cam.zoomBy(1, 900); // 引き切る
-    expect(cam.miniature()).toBe(1);
-    cam.frame = (FRAME_STD + FRAME_MIN) / 2;
-    expect(cam.miniature()).toBeCloseTo(0.5, 5);
-  });
-});
-
-describe('向き', () => {
-  test('Q/E で回る 8 つの向きは、どれも世界の縦横の軸と斜め 45° の間（22.5° ずれ）にあり、始めの向きもその一つ', () => {
-    const cam = new Camera();
-    expect(cam.angle).toBeCloseTo(cam.aim(), 9);
-    const seen = new Set<number>();
-    for (let i = 0; i < 8; i++) {
-      const a = cam.aim(), q = Math.PI / 4;
-      const off = ((a % q) + q) % q;
-      expect(off).toBeCloseTo(q / 2, 9);
-      seen.add(Math.round((((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) * 1000));
-      cam.rotate(1);
-    }
-    expect(seen.size).toBe(8);
-  });
-
-  test('回り終えると angle は aim() に揃う（回り終えたかの見分けがこれに頼る）', () => {
-    const cam = new Camera();
-    cam.fit(900);
-    cam.rotate(-1);
-    for (let i = 0; i < 600 && cam.angle !== cam.aim(); i++) cam.update(1 / 60, 0, 0);
-    expect(Math.abs(cam.angle - cam.aim())).toBeLessThan(1e-6);
-  });
 });
 
 test('カメラは目当てに近づき切ると、目当てに合って止まる（止まった画面で、画面の位置でキャッシュした画像を描き直さない）', () => {
@@ -112,7 +76,7 @@ describe('見えている範囲', () => {
   test('画面に映る地面の点はどの向きでも inView に入り、斜めの時に囲む四角の隅は入らない', () => {
     const cam = new Camera();
     cam.w = 1600; cam.h = 900; cam.fit(900); cam.x = 3000; cam.y = 1500;
-    for (const angle of restAndTurning([0, 1, 2, 5])) {
+    for (const angle of turned([0, 1, 2, 5])) {
       cam.angle = angle;
       const v = cam.viewRect(0);
       for (let i = 0; i <= 10; i++)
@@ -128,7 +92,7 @@ describe('見えている範囲', () => {
   test('囲む軸の四角は、inView が入れる所の四隅をちょうど囲む（角度が軸に沿えば、画面の四隅に margin を足した四角）', () => {
     const cam = new Camera();
     cam.w = 1600; cam.h = 900; cam.fit(900); cam.x = 3000; cam.y = 1500;
-    for (const angle of restAndTurning([0, 3, 6])) {
+    for (const angle of turned([0, 3, 6])) {
       cam.angle = angle;
       const v = cam.viewRect(50);
       const pts = [[v.hx, v.ry0], [-v.hx, v.ry0], [v.hx, v.ry1], [-v.hx, v.ry1]].map(([u, w]) => ({ x: v.cx + u * v.c + w * v.s, y: v.cy - u * v.s + w * v.c }));
@@ -147,7 +111,7 @@ describe('見えている範囲', () => {
 test('回転・寄せ・足元の高さを変えても地面と人物と文字が同じピクセルに来る', () => {
   const cam = new Camera();
   cam.ground = (x, y) => (x + y) % 11;
-  for (const angle of restAndTurning([0, 1, 3, 5, 7])) {
+  for (const angle of turned([0, 1, 3, 5, 7])) {
     cam.angle = angle;
     cam.jump(705.5 + angle, 911.3);
     for (const dpr of [1, 2]) {

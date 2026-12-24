@@ -17,9 +17,7 @@ export interface Look {
   sex: 'm' | 'f'; age: 'adult' | 'child' | 'elder'; job: Job; hair: number; skin: number; cloth: number;
   /** 老いが来て髪が白い。姿と務めの装いはそのまま、髪の色だけが変わる。 */
   grey?: boolean;
-  /** 聖都の役目の装い。 */
-  garb?: import('../kinds').HolyGarb;
-  sick?: boolean; risen?: boolean; zombie?: boolean; hanged?: boolean;
+  risen?: boolean; zombie?: boolean; hanged?: boolean;
   /** 屍者の変わり種（ドット絵の VARIANT_G）：溺れ屍・灰被り・凍え屍・枝絡み。 */
   variant?: 'drowned' | 'ashen' | 'frost' | 'thorn';
   /** 鍛冶場で打った鎧（主人公）：1 は鎖帷子、2 は板金。服の上に見え、前掛けと長衣は外す（ドット絵の heroSprite と同じ）。 */
@@ -29,15 +27,9 @@ export interface Look {
    * 見張り台・石壁の上の弓と、矢が尽きた時に落とす石。
    */
   hold?: Hold;
-  /** 槍を突く高さ：-1 は低い敵へ斜め下、1 は宙の敵へ斜め上。決めなければ胸の高さで水平に。 */
-  aim?: -1 | 1;
-  /** 深手（体力 4 割未満）：前かがみで、片手で脇腹を押さえる。 */
-  hurt?: boolean;
-  /** 手当てを受けた：左の二の腕に包帯。 */
-  bandage?: boolean;
 }
-/** tend は手当て：両手を相手へかざす。 */
-export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone' | 'tend' | 'knife' | 'pluck' | 'pray' | 'reap' | 'hoe' | 'smith' | 'butcher' | 'rope';
+/** 務めの道具の代わりに手にする物。 */
+export type Hold = 'bow';
 
 // 素材の番号（0 は空き）。
 export const SKIN = 1, SKIN_SH = 2, HAIR = 3, CLOTH = 4, CLOTH_D = 5, PANTS_M = 6, BOOTS = 7, BELT = 8, STRAW = 9, STRAW_D = 10, WOOD = 11, IRON = 12, BUCKLE = 14;
@@ -45,7 +37,7 @@ export const APRON = 15, APRON_D = 16, SCARF = 17, SCARF_D = 18, ROPE = 19, HERB
 // 務めの装い（採集人から先）。上着の色を務めの色に替える時は SHIRT・SHIRT_D を使う（CLOTH はいつも服の色）。
 export const SHIRT = 23, SHIRT_D = 24, ROPE_D = 25, HAIR_D = 26, IRON_D = 27, LEATHER = 28, LEATHER_D = 29, LINEN = 30, LINEN_D = 31;
 export const HOOD = 32, HOOD_D = 33, GOLD = 34, BRONZE = 35, HOT = 36, EMBER = 37, SMOKE = 38, STRING = 39, CAPE = 40, CAPE_D = 41;
-export const ROBE = 42, ROBE_D = 43, SHAWL = 44, SHAWL_D = 45, FEATHER = 46, STICK_W = 47, SICK_SPOT = 48, ZEYE = 49, BLOOD = 50, SOCKET = 51;
+export const ROBE = 42, ROBE_D = 43, SHAWL = 44, SHAWL_D = 45, FEATHER = 46, STICK_W = 47, ZEYE = 49, BLOOD = 50, SOCKET = 51;
 // 屍者の変わり種の仕上げ：凍え屍の霜・灰被りの灰・溺れ屍の濡れた光・枝絡みの小枝と葉。
 export const FROST = 52, ASH = 53, WET = 54, TWIG = 55, TWIG_G = 56;
 /** 手当ての包帯。 */
@@ -116,26 +108,8 @@ export function garbOf(l: Look): Garb3 {
     case 'knight': g.shirt = 0x6e6349; g.sleeve = 'shirt'; g.quilt = true; g.hat = 'kettle'; g.skirt = false; break; // 騎士の務めの住民を住民の体で描く時（騎士の体と屍騎士の姿で描かない所）：綿入れ・鍋兜
     default: break;
   }
-  if (!child && l.garb) holyGarb(g, l.garb);
   if (l.armor) { g.shirt = l.armor >= 2 ? PLATE_C : MAIL_C; g.sleeve = 'shirt'; g.apron = undefined; g.robe = false; }
   return g;
-}
-
-/**
- * 聖都の役目の装い。務めの装いの上に重ねる。
- * 大司教は白い長衣に冠と緋の肩掛け、修道士は茶の長衣と頭巾、聖騎士団は白い陣羽織に赤い十字と兜、
- * 衛兵は都の青い綿入れ、商人は背負子を下ろして赤いつばの帽子と前掛け、パン焼きは白い頭巾と前掛け、織り手は青い前掛けと三角巾。
- */
-function holyGarb(g: Garb3, k: import('../kinds').HolyGarb): void {
-  switch (k) {
-    case 'archbishop': g.robe = true; g.shirt = 0xd6cfbc; g.sleeve = 'shirt'; g.skirt = false; g.hat = 'mitre'; g.symbol = true; g.capelet = CAPE; g.belt = 'none'; break;
-    case 'monk': g.robe = true; g.shirt = 0x5a4632; g.sleeve = 'shirt'; g.skirt = false; g.hat = 'hood'; g.hatCol = 0x5a4632; g.symbol = false; g.belt = 'rope'; break;
-    case 'templar': g.shirt = 0xd2cbb7; g.sleeve = 'shirt'; g.quilt = false; g.hat = 'kettle'; g.skirt = false; g.cross = true; break;
-    case 'guard': g.shirt = 0x3e4a5c; g.sleeve = 'shirt'; g.quilt = true; g.hat = 'kettle'; g.skirt = false; break;
-    case 'merchant': g.pack = false; g.hat = 'brim'; g.hatCol = 0x6b2f2a; g.apron = 'short'; g.apronCol = 0x7a6a4a; break;
-    case 'baker': g.hat = 'cap'; g.hatCol = 0xd6cfbd; g.apron = 'short'; g.apronCol = 0xd6cfbd; break;
-    case 'weaver': g.hat = 'scarf'; g.apron = 'short'; g.apronCol = 0x4a5a7a; break;
-  }
 }
 
 /**
@@ -194,14 +168,6 @@ export function matsOf(l: Look): Mat[] {
   const hairC = l.grey ? mix(HAIRS[l.hair % 6], WHITE_HAIR, 0.82) : l.age === 'elder' ? mix(HAIRS[l.hair % 6], GREY_HAIR, 0.7) : HAIRS[l.hair % 6];
   M[SKIN] = { r: ramp(skin, 0.2, 0.3) };
   M[SKIN_SH] = { r: ramp(mix(skin, 0x1a120e, 0.3), 0.15, 0.3) }; // つばの影に入った顔
-  if (l.sick) {
-    // 病（感染）：顔が青白くなり、灰緑の斑が出る（前のドット絵の sickRecolor と同じ式）。斑は resident.ts で散らす。
-    const zs = ramp(0x7b8868, 0.2, 0.32), pale = (c: number, i: number) => mix(mix(c, 0xd0d4c8, 0.3), zs[i], 0.55);
-    const sk = ramp(skin, 0.2, 0.3), sh = ramp(mix(skin, 0x1a120e, 0.3), 0.15, 0.3);
-    M[SKIN] = { r: [pale(sk[0], 0), pale(sk[1], 1), pale(sk[2], 2), pale(sk[3], 3)] };
-    M[SKIN_SH] = { r: [pale(sh[0], 0), pale(sh[1], 1), pale(sh[2], 2), pale(sh[3], 3)] };
-  }
-  M[SICK_SPOT] = { r: ramp(0x5d6a4c, 0.15, 0.3) };
   M[ZEYE] = { r: ramp(0xcdc68e), flat: 0xcdc68e, glow: true }; // 屍者の淡く光る目
   M[SOCKET] = { r: ramp(0x2a1a14), flat: 0x2a1a14 }; // 暗い眼窩・口
   M[BLOOD] = { r: ramp(0x4a2620, 0.15, 0.3) }; // 古い血の染み
@@ -246,7 +212,7 @@ export function matsOf(l: Look): Mat[] {
   M[ROBE] = M[CLOTH]; M[ROBE_D] = M[CLOTH_D];
   const G = garbOf(l);
   if (G.hatCol != null) setPair(M, HOOD, G.hatCol, 0.22, 0.34);
-  if (G.capelet === CAPE) setPair(M, CAPE, l.garb === 'archbishop' ? 0x7a2a26 : 0x4d3b52, 0.22, 0.3); // 鐘つきのくすんだ紫（大司教は緋）
+  if (G.capelet === CAPE) setPair(M, CAPE, 0x4d3b52, 0.22, 0.3); // 鐘つきのくすんだ紫
   M[MARK] = { r: ramp(0x8e2a24, 0.22, 0.3) };
   if (G.apronCol != null) setPair(M, APRON, G.apronCol, 0.22, 0.34);
   if (G.shirt != null) setPair(M, SHIRT, G.shirt, 0.22, 0.34);

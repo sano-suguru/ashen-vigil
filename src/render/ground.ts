@@ -6,15 +6,13 @@ import {
   REGROW_DAYS as REGROW_DAYS__, SCORCH_REACH as SCORCH_REACH__, scorchEdge as scorchEdge__, scorchTouches,
   G_GRASS as G_GRASS__, G_ROAD as G_ROAD__, G_FOREST as G_FOREST__, G_WATER as G_WATER__, G_GRAVE as G_GRAVE__, G_RUIN as G_RUIN__, G_VILLAGE as G_VILLAGE__,
   G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_SWAMP as G_SWAMP__, G_WASTE as G_WASTE__, G_ROCK as G_ROCK__, G_BATTLE as G_BATTLE__, G_FIELD as G_FIELD__, G_PAVE as G_PAVE__, G_HOLY as G_HOLY__, G_OLDROAD as G_OLDROAD__, G_TILLED as G_TILLED__,
-  FIELD_AT as FIELD_AT__, fieldNoise as fieldNoise__, BLIGHT_REACH as BLIGHT_REACH__, WITHER_FAR as WITHER_FAR__, blightDepth as blightDepth__, SAFE_OUT as SAFE_OUT__, safeDepth as safeDepth__,
-  blightNoises, safeNoises,
-  SHOAL_WALK, SHOAL_LOW,
+  FIELD_AT as FIELD_AT__, fieldNoise as fieldNoise__,
 } from '../world/surface';
 import type { Zone } from '../world/zone';
 import { WORLD_W, WORLD_H, CELL as CELL__, GRID_W as GRID_W__, GRID_H as GRID_H__ } from '../game/constants';
 import { hash2 as hash2__, valueNoise as valueNoise__, RowNoise, BandNoise } from '../core/rng';
 import { B_ASH as B_ASH__ } from '../world/terrain';
-import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, iceColor as iceColor__, dryBarColor as dryBarColor__, moonSheen as moonSheen__, flowTexel as flowTexel__, newShore, type Shore } from './shore';
+import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, moonSheen as moonSheen__, flowTexel as flowTexel__, newShore, type Shore } from './shore';
 import { CHUNK } from './chunk';
 import { CAM_BASE } from './camera';
 import { cliffsNear, paintCliff as paintCliff__, cliffShade as cliffShade__, CLIFF_REACH, CLIFF_VMAX } from './cliffpaint';
@@ -28,16 +26,14 @@ import { snowDepth as snowDepth__, scorchMelt as scorchMelt__, SNOW_DOT_SEED as 
 
 export { CHUNK };
 // チャンクを焼く重いループで使うので、import した値をローカル変数にコピーする（Vitest が import した値をプロパティ参照に変換して遅くならないように）。
-const SHORE = SHORE__, OUT = OUT__, shoreAt = shoreAt__, waterColor = waterColor__, bankColor = bankColor__, iceColor = iceColor__, dryBarColor = dryBarColor__, moonSheen = moonSheen__, flowTexel = flowTexel__;
-const blightDepth_ = blightDepth__, safeDepth_ = safeDepth__, SAFE_OUT_ = SAFE_OUT__, SCORCH_REACH_ = SCORCH_REACH__, scorchEdge_ = scorchEdge__;
+const SHORE = SHORE__, OUT = OUT__, shoreAt = shoreAt__, waterColor = waterColor__, bankColor = bankColor__, moonSheen = moonSheen__, flowTexel = flowTexel__;
+const SCORCH_REACH_ = SCORCH_REACH__, scorchEdge_ = scorchEdge__;
 const G_GRASS = G_GRASS__, G_ROAD = G_ROAD__, G_FOREST = G_FOREST__, G_WATER = G_WATER__, G_GRAVE = G_GRAVE__, G_RUIN = G_RUIN__, G_VILLAGE = G_VILLAGE__;
 const G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, G_SWAMP = G_SWAMP__, G_WASTE = G_WASTE__, G_ROCK = G_ROCK__, G_BATTLE = G_BATTLE__, G_FIELD = G_FIELD__, G_PAVE = G_PAVE__, G_HOLY = G_HOLY__, G_OLDROAD = G_OLDROAD__, G_TILLED = G_TILLED__;
-const REGROW_DAYS = REGROW_DAYS__, FIELD_AT = FIELD_AT__, fieldNoise = fieldNoise__, BLIGHT_REACH = BLIGHT_REACH__, WITHER_FAR = WITHER_FAR__, B_ASH = B_ASH__;
+const REGROW_DAYS = REGROW_DAYS__, FIELD_AT = FIELD_AT__, fieldNoise = fieldNoise__, B_ASH = B_ASH__;
 const paintCliff = paintCliff__, cliffShade = cliffShade__, CLIFF_REACH_ = CLIFF_REACH, CLIFF_VMAX_ = CLIFF_VMAX;
 const CELL = CELL__, GRID_W = GRID_W__, GRID_H = GRID_H__, hash2 = hash2__, valueNoise = valueNoise__;
 const snowDepth = snowDepth__, scorchMelt_ = scorchMelt__, SNOW_DOT_SEED_ = SNOW_DOT_SEED__, DRIFT_X = DRIFT_X__, DRIFT_Y = DRIFT_Y__, DRIFT_FINE = DRIFT_FINE__;
-/** 火で落ちた跡の煤が半径の何倍まで広がるかと、燠の粒の多さ。 */
-const BURNT_OUT = 1.2, EMBER_SOOT = 0.55;
 /** 雪の明るい所と、薄い所・吹き溜まりの陰の青みがかった色。 */
 const SNOW_LIT: RGB = [192, 198, 208];
 const SNOW_SHADE: RGB = [150, 160, 180];
@@ -67,37 +63,9 @@ function byGround<T>(rec: Record<number, T>, none: T): T[] {
   return Array.from({ length: 256 }, (_, g) => rec[g] ?? none);
 }
 
-/**
- * 穢れた土と草地が混ざり合う帯の、縁から片側の幅。縁の外には小さな穢れのしみが散り（縁に近いほど多い）、縁の内には枯れかけた草の島が残る（奥ほど少ない）。
- * 色はくっきりした塊のまま、塊の多い少ないで移り変わる（影のようにぼかさない）。縁取りの線は引かない（踏み跡の道と見分けがつかない）。
- */
-export const FRINGE = 22;
-/** 穢れた土の色（病んだ紫黒。灰の荒野の土と見分けられるように）と、その上で枯れた草の房の色。 */
-const BL_PAL: RGB[] = [[38, 33, 39], [33, 29, 35], [44, 38, 44], [30, 26, 32]];
-const WITHER: RGB = [76, 66, 54];
-/** 穢れた土の中に残る、元の地面の名残（踏み固められた道・広場・墓の区画・瓦礫の地面）。 */
-// 名残の地面では、その地面の色を少し残す（踏み固められた土の色。草地の色は残さない）。形はその地面の境のままくっきり。
-const REMNANT = byGround({ [G_ROAD]: 0.42, [G_OLDROAD]: 0.3, [G_VILLAGE]: 0.36, [G_GRAVE]: 0.3, [G_RUIN]: 0.2, [G_BATTLE]: 0.18 }, 0);
-/** 穢れの縁のすぐ外の、枯れかけた草の帯の幅のいちばん広い所と、黄ばんだ草の色・まぜる強さ。 */
-const BAND_MAX = 40;
-const DRY: RGB = [120, 108, 60];
-const DRY_K = 0.5;
 
 type RGB = [number, number, number];
 
-/**
- * 黄ばんだ帯の外の手前の野の、枯れかけた塊の黄ばみ（0 なら塊でない）。塊の形はノイズの高い所で決め（一様に散らさない）、
- * 縁から離れるほど塊は少なく、黄ばみも薄くなる。塊の内はくっきり同じ色にする（ぼかさない）。黄ばみは帯の縁の近くより弱くから始め、
- * 帯より外で急に濃くならないようにする。
- */
-function witherPatch(n: number, depth: number): number {
-  const t = Math.min(1, Math.max(0, (-depth - WITHER_FROM) / (WITHER_FAR - WITHER_FROM)));
-  return n > WITHER_N + 0.34 * t ? WITHER_Q * (1 - t) : 0;
-}
-/** 塊のノイズがこれ以下なら、どの遠さでも塊にならない。 */
-const WITHER_N = 0.48;
-/** 塊が出始める縁からの遠さ（帯のいちばん細い幅）と、そこでの黄ばみ。 */
-const WITHER_FROM = 12, WITHER_Q = 0.7;
 /** 草の房が生える地面と、その濃さ（6 ドット四方に一つ置く割合）。 */
 const TUFT_DENSITY = byGround({ [G_GRASS]: 0.42, [G_FOREST]: 0.5, [G_OLDROAD]: 0.14, [G_VILLAGE]: 0.16, [G_SWAMP]: 0.36, [G_GRAVE]: 0.18, [G_BATTLE]: 0.12, [G_FIELD]: 0.2 }, 0);
 const TUFT_GROUND = TUFT_DENSITY.map((d) => d > 0);
@@ -375,7 +343,7 @@ const PAL: Record<number, RGB[]> = {
   [G_OLDROAD]: [[100, 94, 74], [94, 89, 70], [106, 98, 78], [88, 85, 66]],
   [G_WATER]: [[38, 50, 58], [42, 56, 64], [34, 46, 54]],
   [G_GRAVE]: [[78, 74, 64], [72, 68, 58], [84, 80, 68], [66, 64, 56]],
-  // 廃村と落ちた集落の跡：踏み荒らされた暗い土（灰ではない）。瓦礫の欠片と焦げの点は下で足す。
+  // 廃村の跡：踏み荒らされた暗い土（灰ではない）。瓦礫の欠片と焦げの点は下で足す。
   [G_RUIN]: [[70, 61, 49], [63, 55, 45], [77, 67, 53], [57, 51, 43]],
   [G_VILLAGE]: [[96, 88, 70], [88, 84, 64], [80, 84, 62], [102, 94, 74], [76, 80, 58]],
   [G_FORD]: [[62, 72, 74], [70, 78, 78], [56, 66, 70]],
@@ -429,32 +397,17 @@ const PRIME_PER_FRAME = 2;
 /** 地面の新しいテクスチャが揃ってから、物の新しい段の画像が揃うのを待つ長さの上限（ms）。 */
 const SNOW_OBJECTS_WAIT_MS = 1500;
 
-type Blight = Zone['blights'][number] & { reach: number };
-type Safe = Zone['blightSafe'][number];
 type Scorch = Zone['scorches'][number];
 
 /** 地面に焼く雪：深さの段（0 は雪がない）と、まわりの雪が溶ける暖かい所と、雪の残る建物の陰。 */
 export type GroundSnow = { step: number; warm: readonly Warm[]; shade: readonly Shade[] };
 
 /** 一つのチャンクを焼く間の値と、一行を焼く処理。 */
-class ChunkBake {
+export class ChunkBake {
   readonly seed: number;
   readonly X0: number;
   readonly Y0: number;
-  readonly blights: Blight[];
-  readonly safe: Safe[];
   readonly scorches: Scorch[];
-  /** 火で落ちた廃村（荒れた土を、消えない煤と灰で描く）。 */
-  readonly burnt: { x: number; y: number; r: number; }[];
-  readonly frozen: boolean;
-  readonly flood: boolean;
-  /** 冬の初め：岸の縁だけ凍っている（world.iceDepth）。 */
-  readonly icing: boolean;
-  /** 夏の渇水：歩いて入れる浅さが下がった分（テクスチャの浅い水の色を、歩ける所にそろえる）。 */
-  readonly lowWalk: number;
-  /** 直前に見たマスと、その氷の深さ（iceDepth はまわりのマスを見るので、同じマスの点で数え直さない）。 */
-  private iceK = -1;
-  private iceD = 0;
   readonly wedge: Zone['water']['edge'];
   readonly shoreTmp: Shore = newShore();
   /** 畑の跡のゆっくり変わる値の表は、チャンクの中で初めて畑の跡のドットを描く時に作る。 */
@@ -463,22 +416,18 @@ class ChunkBake {
   sheen: Pixels | null = null;
   /** 崖の日の影の形（影の濃さを不透明さに。cliffpaint.ts の cliffShade）。影のないチャンクでは null。 */
   shadeImg: Pixels | null = null;
-  /** 流れのテクスチャ（FLOW_STEP 分の 1 の細かさ）。凍っていない水のかかるチャンクでだけ作る。 */
+  /** 流れのテクスチャ（FLOW_STEP 分の 1 の細かさ）。水のかかるチャンクでだけ作る。 */
   flow: Pixels | null = null;
   readonly lo: FieldLow;
   // ドットを順に走りながら引くノイズと格子ごとの模様（同じマス・格子の乱数を引き直さない）。
   readonly nCol: BandNoise; readonly nBig: BandNoise; readonly nSpot: BandNoise;
   readonly nHeap: RowNoise; readonly nPud: RowNoise; readonly nCrack: RowNoise; readonly nCrackUp: RowNoise;
-  readonly nGap: RowNoise; readonly nBand: RowNoise; readonly nFringe: RowNoise; readonly nRot: RowNoise; readonly nWither: RowNoise;
-  readonly nClump: RowNoise; readonly nBlCrack: RowNoise;
-  /** 穢れの縁と、穢れの入らない所の縁のノイズ。 */
-  readonly nBlight: RowNoise[]; readonly nSafe: RowNoise[];
   readonly micro: MicroShape; readonly ash: AshDrift;
   readonly ground: Zone['ground']; readonly biome: Zone['terrain']['biome'];
   /** 境目のぎざぎざは 2 ドット四方ごとに同じなので、2 行に一度、行の分をまとめて引く（[x の揺れ, y の揺れ] の並び）。 */
   readonly jit = new Float64Array(CHUNK);
-  /** この行にかかる穢れ・穢れの入らない所・焦げ跡（ドットごとに縦の距離を見ずに済むよう、行ごとに拾い直す）。 */
-  readonly rowBlights: Blight[] = []; readonly rowSafe: Safe[] = []; readonly rowScorches: Scorch[] = [];
+  /** この行にかかる焦げ跡（ドットごとに縦の距離を見ずに済むよう、行ごとに拾い直す）。 */
+  readonly rowScorches: Scorch[] = [];
   /** 地面に描く崖の段差（cliffpaint.ts）：チャンクにかかる崖の物と、その行にかかる物。形は cliffMap で測る。 */
   readonly cliffs: Prop[]; readonly rowCliffs: Prop[] = []; readonly cliffMap: CliffMap; readonly rgb = [0, 0, 0];
   /** 雪の深さ（0..1。0 なら冬ではない）と、このチャンク・この行にかかる暖かい所。 */
@@ -491,27 +440,15 @@ class ChunkBake {
 
   constructor(readonly world: Zone, readonly cx: number, readonly cy: number, readonly d: Uint8ClampedArray, snow: GroundSnow) {
     const seed = (this.seed = world.seed);
-    // 第5段階：穢れの広がり・焦げ跡・凍った川と増した浅瀬。このチャンクにかかる物だけを見る。
+    // このチャンクにかかる物だけを見る。
     const X0 = (this.X0 = cx * CHUNK), Y0 = (this.Y0 = cy * CHUNK), X1 = X0 + CHUNK, Y1 = Y0 + CHUNK;
     const hit = (o: { x: number; y: number; r: number }) => o.x + o.r > X0 && o.x - o.r < X1 && o.y + o.r > Y0 && o.y - o.r < Y1;
-    // 穢れの縁は半径の BLIGHT_REACH 倍まで外へ揺れ、その外に枯れかけた草（WITHER_FAR まで）が出るので、そこまでを拾う。
-    this.blights = world.blights
-      .filter((b) => hit({ x: b.x, y: b.y, r: b.r * BLIGHT_REACH + WITHER_FAR }))
-      .map((b) => ({ ...b, reach: b.r * BLIGHT_REACH + WITHER_FAR }));
-    // 穢れの入らない所の縁は、決まった半径から SAFE_OUT まで外へ揺れる。
-    this.safe = world.blightSafe.filter((z) => hit({ x: z.x, y: z.y, r: z.r + SAFE_OUT_ + 30 }));
     // 焦げ跡の縁は半径の SCORCH_REACH 倍まで揺れるので、そこまでを拾う（半径までだと、隣のチャンクにはみ出した所がチャンクの境で直線に切れる）。
     this.scorches = world.scorches.filter((s) => scorchTouches(s, X0, Y0, X1, Y1));
-    this.burnt = world.burnt.filter((s) => hit({ x: s.x, y: s.y, r: s.r * BURNT_OUT }));
-    this.frozen = world.riverMode === 'frozen'; this.flood = world.riverMode === 'flood'; this.icing = world.riverMode === 'icing';
-    this.lowWalk = world.riverMode === 'low' ? SHOAL_WALK - SHOAL_LOW : 0;
     this.wedge = world.water.edge;
     this.lo = { ox: 0, oy: 0, k: 0, soil: 0, pi: NaN, pj: NaN, c: 0, s: 0, period: 1, si: NaN, sj: NaN, base: 0, vert: false, rk: NaN, len: 1, shift: 0, balk: new RowNoise(seed + 143), bend: new RowNoise(seed + 153) };
     this.nCol = new BandNoise(seed + 5, 23, X0, CHUNK); this.nBig = new BandNoise(seed + 9, 140, X0, CHUNK); this.nSpot = new BandNoise(seed + 7, 6, X0, CHUNK);
     this.nHeap = new RowNoise(seed + 141); this.nPud = new RowNoise(seed + 31); this.nCrack = new RowNoise(seed + 51); this.nCrackUp = new RowNoise(seed + 51);
-    this.nGap = new RowNoise(seed + 198); this.nBand = new RowNoise(seed + 197); this.nFringe = new RowNoise(seed + 199); this.nRot = new RowNoise(seed + 201); this.nWither = new RowNoise(seed + 207);
-    this.nClump = new RowNoise(seed + 202); this.nBlCrack = new RowNoise(seed + 93);
-    this.nBlight = blightNoises(seed); this.nSafe = safeNoises(seed);
     this.micro = new MicroShape(seed, X0); this.ash = new AshDrift(seed, X0);
     this.ground = world.ground; this.biome = world.terrain.biome;
     this.cliffs = cliffsNear(world.props, X0, Y0, X1, Y1);
@@ -524,13 +461,11 @@ class ChunkBake {
 
   /** チャンクの py 行目を焼く。上の行から順に（0 から）呼ぶ（奇数の行は、上の行で引いた境目のぎざぎざを使う）。 */
   row(py: number): void {
-    const { world, seed, cx, cy, X0, Y0, d, blights, safe, scorches, frozen, flood, wedge, shoreTmp, lo, ground, biome, jit, rowBlights, rowSafe, rowScorches } = this;
-    const { nCol, nBig, nSpot, nHeap, nPud, nCrack, nCrackUp, nGap, nBand, nFringe, nRot, nWither, nClump, nBlCrack, nBlight, nSafe, micro, ash } = this;
+    const { world, seed, cx, cy, X0, Y0, d, scorches, wedge, shoreTmp, lo, ground, biome, jit, rowScorches } = this;
+    const { nCol, nBig, nSpot, nHeap, nPud, nCrack, nCrackUp, micro, ash } = this;
     let low = this.low, sheen = this.sheen, flow = this.flow;
     const y = cy * CHUNK + py;
-    rowBlights.length = rowSafe.length = rowScorches.length = 0;
-    for (const bl of blights) if (!(Math.abs(y - bl.y) > bl.reach)) rowBlights.push(bl);
-    for (const z of safe) if (Math.abs(y - z.y) < z.r + SAFE_OUT_ + 30) rowSafe.push(z);
+    rowScorches.length = 0;
     for (const sc of scorches) if (!(Math.abs(y - sc.y) > sc.r * SCORCH_REACH_)) rowScorches.push(sc);
     const rowCliffs = this.rowCliffs, rgb = this.rgb;
     rowCliffs.length = 0;
@@ -541,7 +476,7 @@ class ChunkBake {
     const rowShade = this.rowShade;
     rowShade.length = 0;
     for (const s of this.shade) { const iy = Math.floor(y - s.y) - s.m.y0; if (iy >= 0 && iy < s.m.h) rowShade.push(s); }
-    const marked = rowBlights.length > 0 || rowScorches.length > 0; // この行に穢れか焦げ跡がかかるか
+    const marked = rowScorches.length > 0; // この行に焦げ跡がかかるか
     const colRow = nCol.row(y), bigRow = nBig.row(y), spotRow = nSpot.row(y);
     const holy = this.world.holy;
     micro.row(y);
@@ -632,50 +567,25 @@ class ChunkBake {
       // 形のある細かい模様：草の房と小石（明るい上の縁と、下に落ちる影）。
       const f = micro.at(g, px, y);
       if (f !== 1) { r *= f; gg *= f; b *= f; if (f > 1 && TUFT_GROUND[g]) { gg += 4; b -= 3; } }
-      // 火で落ちた廃村の荒れた土：煤の固まりと、その間の灰（焦げ跡と違って草は戻らない。浄めて緑が戻れば荒れた土ではなくなる）。
-      if (g === G_RUIN && this.burnt.length) for (const bt of this.burnt) {
-        const dx = x - bt.x, dy = y - bt.y, R = bt.r * BURNT_OUT;
-        if (dx * dx + dy * dy > R * R) continue;
-        const n = valueNoise(x / 16, y / 16, seed + 311);
-        if (n > 0.4) { const k = Math.min(0.7, (n - 0.4) * 3.5); r = r * (1 - k) + 34 * k; gg = gg * (1 - k) + 30 * k; b = b * (1 - k) + 27 * k; }
-        else if (n < 0.22 && h > 0.6) { r = r * 0.6 + 43; gg = gg * 0.6 + 42; b = b * 0.6 + 40; }
-        break;
-      }
       // 水と岸：深さの色、曲がりの内の砂州・礫州と外の削れた岸、早瀬の泡、浅瀬の石。橋の下も水（橋はモデルで描く）。
       const wk = Math.min(GRID_W - 1, (x / CELL) | 0) + Math.min(GRID_H - 1, (y / CELL) | 0) * GRID_W;
       const inWater = g === G_WATER || g === G_FORD || g === G_BRIDGE;
       if (inWater || wedge[wk] < SHORE) {
         const sh = shoreAt(world, x, y, shoreTmp);
-        // 増水の間は浅瀬も深く濁る（歩いて入れない）。
-        if (flood) { sh.walk = 0; sh.flood = true; }
-        else if (this.lowWalk) sh.walk += this.lowWalk;
         if (inWater) {
-          // 冬の初めは岸から氷の深さまでが氷。氷の縁（流れに接する所）は白く欠ける。
-          let ice = frozen, rim = false;
-          if (this.icing) {
-            if (wk !== this.iceK) { this.iceK = wk; this.iceD = world.iceDepth(wk); }
-            const dd = this.iceD + sh.e;
-            ice = dd > 0; rim = ice && dd < 1.6 + valueNoise(x / 5, y / 5, seed + 227) * 1.2;
-          }
-          // 夏は浅い所が干上がって州になる（州は流れも照り返しもない）。
-          const bar = this.lowWalk > 0 && g === G_WATER && dryBarColor(sh, sh.walk - this.lowWalk, x, y, h, seed);
-          if (!bar) {
-            if (ice) iceColor(sh, x, y, h, seed);
-            else waterColor(sh, g === G_FORD && !flood, x, y, h, seed);
-          }
-          if (rim) { OUT[0] = 176 + h * 10; OUT[1] = 186 + h * 10; OUT[2] = 192 + h * 8; }
+          waterColor(sh, g === G_FORD, x, y, h, seed);
           r = OUT[0]; gg = OUT[1]; b = OUT[2];
           // 橋の下は橋の影なので照り返さない。
-          if (g !== G_BRIDGE && !bar && !((px | py) & 1)) {
-            const k = moonSheen(sh, x, y, ice, seed);
+          if (g !== G_BRIDGE && !((px | py) & 1)) {
+            const k = moonSheen(sh, x, y, seed);
             if (k > 0.02) {
               sheen ??= pixels(CHUNK / 2, CHUNK / 2);
               const j = ((px >> 1) + (py >> 1) * (CHUNK / 2)) * 4;
               sheen.data[j] = SHEEN[0] * k; sheen.data[j + 1] = SHEEN[1] * k; sheen.data[j + 2] = SHEEN[2] * k; sheen.data[j + 3] = 255;
             }
           }
-          // 流れ：凍った水と橋の下（持ち上げて描く床が水の上に重なる所も）は動かさない。
-          if (!ice && !bar && !(px % FLOW_STEP) && !(py % FLOW_STEP) && g !== G_BRIDGE && ground[wk - FLOW_DECK] !== G_BRIDGE && ground[wk + FLOW_DECK] !== G_BRIDGE) {
+          // 流れ：橋の下（持ち上げて描く床が水の上に重なる所も）は動かさない。
+          if (!(px % FLOW_STEP) && !(py % FLOW_STEP) && g !== G_BRIDGE && ground[wk - FLOW_DECK] !== G_BRIDGE && ground[wk + FLOW_DECK] !== G_BRIDGE) {
             flow ??= pixels(CHUNK / FLOW_STEP, CHUNK / FLOW_STEP);
             const j = (px / FLOW_STEP + (py / FLOW_STEP) * (CHUNK / FLOW_STEP)) * 4;
             flowTexel(sh, flow.data, j);
@@ -717,100 +627,9 @@ class ChunkBake {
         else if (h < 0.012) { r = 110; gg = 56; b = 36; } // 錆
       }
       const wet = g === G_WATER || g === G_FORD;
-      // 穢れの入らない所からの距離（負なら内）。縁は揺れているので、穢れた土はその縁でも千切れた形で切れる。
-      // 穢れのかからないチャンク・水・橋の下（水。橋はモデルで描く）では、ノイズを振らずに済ませる。
-      // 距離は、この点がどれかの穢れの届く所に入った時に初めて測る（穢れのかかるチャンクの中でも、届かない点ではノイズを振らない）。
-      let sd = NaN;
-      // 穢れた土には雪を積もらせない（危ない所が雪の下に隠れないように）。焦げ跡は、焦げの残るうちは積もらず、草が戻るにつれて
-      // 雪がかぶる（scorchMelt。焦げが消えたのに、丸く雪のない所だけが残らないように）。
-      let bare = false, scorchMelt = 0;
+      // 焦げ跡は、焦げの残るうちは雪が積もらず、草が戻るにつれて雪がかぶる（scorchMelt。焦げが消えたのに、丸く雪のない所だけが残らないように）。
+      let scorchMelt = 0;
       if (marked && !wet && g !== G_BRIDGE) {
-        // 枯れかけた草の黄ばみは、重なった穢れのうちいちばん強いものを、穢れた土にならなかった時だけ最後にまぜる。
-        let dryQ = 0, soiled = false;
-        for (const bl of rowBlights) {
-          if (Math.abs(x - bl.x) > bl.reach) continue;
-          if (sd !== sd) {
-            sd = Infinity;
-            for (const z of rowSafe) {
-              if (Math.abs(x - z.x) < z.r + SAFE_OUT_ + 30) sd = Math.min(sd, safeDepth_(x, y, z, seed, nSafe));
-            }
-          }
-          if (sd < 0) break; // 穢れの入らない所の内：穢れた土も草の帯も描かない。
-          // 縁からの深さ（正なら内）。穢れた土に切り替わりきる所より内と、草の帯より外では、細かいノイズを振らずに済ませる。
-          // 穢れの入らない所の縁でも、穢れの縁と同じく点の粗さで切り替える（その縁の外の帯は、穢れの入らない所に出るので描かない）。
-          const own = blightDepth_(x, y, bl, seed, -BAND_MAX, FRINGE, nBlight);
-          const depth = own > 0 ? Math.min(own, sd) : own;
-          // 帯より外（穢れた場所の手前の野）は、枯れかけた塊だけ。塊にならない所は、塊のノイズ一つで飛ばす。
-          // 塊になりうる所だけ、深さをノイズを振りきって求め直す（途中までのおおよその値は振った段の数で円の弧ごとに跳ぶので、
-          // 塊の黄ばみと疎らさ、塊の出る遠さの端がその弧で切れてしまう）。
-          if (depth <= -BAND_MAX) {
-            if (!TUFT_GROUND[g]) continue;
-            const n = nWither.at(x / 22, y / 22);
-            if (n <= WITHER_N) continue;
-            const q = witherPatch(n, blightDepth_(x, y, bl, seed, -WITHER_FAR, -BAND_MAX, nBlight));
-            if (q > dryQ) dryQ = q;
-            continue;
-          }
-          // 枯れかけた草の帯：穢れが草を枯らしながら広がっている。黒い地面のすぐ外の草地が黄ばみ、外へ行くほど元の草の色に戻る。
-          // 帯の幅は場所ごとに揺れ、ところどころ途切れる。草の生える地面だけ（灰・岩・道・瓦礫の地面には出さない）。
-          // 縁の内に残った枯れかけた草の島は、すっかり黄ばんでいる。
-          if (TUFT_GROUND[g] && depth < FRINGE) {
-            let q: number;
-            if (depth >= 0) q = 1;
-            else {
-              const gap = nGap.at(x / 46, y / 46);
-              const w = (12 + nBand.at(x / 70, y / 70) * (BAND_MAX - 12)) * Math.min(1, Math.max(0, (gap - 0.16) / 0.14));
-              q = w > 0 ? 1 - -depth / w + (h - 0.5) * 0.3 : 0;
-              // 帯の細い所・途切れた所の外にも塊が出る（帯の外端と塊の間に、元の草の色の輪を残さない）。
-              if (-depth > w) q = Math.max(q, witherPatch(nWither.at(x / 22, y / 22), depth));
-            }
-            if (q > dryQ) dryQ = q;
-          }
-          if (depth <= -FRINGE) continue; // 帯と枯れかけた塊だけ。ほかの穢れの内かもしれないので続けて見る。
-          // 穢れた土：草地の上に黒を重ねるのではなく、土そのものを病んだ紫黒の土に置き換える（灰の荒野の土と見分けられる色）。
-          // 穢れは祭壇から湧くので、場所の真ん中まで穢れた土にする（くり抜かない）。
-          // 縁の前後 FRINGE は、小さな塊ごとに穢れた土か草地かを選び、塊の多い少ないで移り変わる（影のようにぼかさない）。
-          const p = (depth + FRINGE) / (2 * FRINGE) * 1.1 - 0.05;
-          // 縁から FRINGE より内は p が 1 を超えて必ず穢れた土になるので、ノイズを振らない。
-          if (depth < FRINGE && nFringe.at(x / 4, y / 4) * 0.75 + h * 0.25 >= p) continue;
-          const si = cn * (BL_PAL.length - 1), s0 = Math.floor(si), st = si - s0;
-          const or = r, og = gg, ob = b; // 元の地面の色（名残に使う）
-          const sa = BL_PAL[s0], sb = BL_PAL[Math.min(BL_PAL.length - 1, s0 + 1)];
-          // 腐って湿ったように黒ずんだ所と、乾いて白っぽくなった所のむら（土が一様に塗られて見えないように）。
-          const rot = nRot.at(x / 13, y / 13);
-          const sm = m * (rot < 0.32 ? 0.78 : rot > 0.7 ? 1.12 : 1);
-          r = (sa[0] + (sb[0] - sa[0]) * st) * sm; gg = (sa[1] + (sb[1] - sa[1]) * st) * sm; b = (sa[2] + (sb[2] - sa[2]) * st) * sm;
-          // 元の地面の名残：踏み固められた道と広場、墓の区画は、穢れた土の中でも少し明るく形が残る。廃村の瓦礫の欠片も残る。
-          const rem = REMNANT[g];
-          if (rem) { r = r * (1 - rem) + or * rem; gg = gg * (1 - rem) + og * rem; b = b * (1 - rem) + ob * rem; }
-          if (g === G_RUIN) {
-            const heap = nHeap.at(x / 34, y / 34);
-            const hk = heap > 0.6 ? 2.6 : heap > 0.45 ? 1 : 0.25;
-            if (h > 1 - 0.025 * hk) { r += 22; gg += 20; b += 18; } // 石と漆喰の欠片
-            else if (h < 0.015 * hk) { r *= 0.6; gg *= 0.6; b *= 0.6; } // 焦げた木の欠片
-          }
-          if (TUFT_GROUND[g]) {
-            // 草の房は、ほとんど朽ちて土だけになる。残るのは、穢れが届いたばかりの縁の近くに多く、奥ほど少ない（原因から結果）。
-            // 残り方は大きなむらで固まりにし、一様には散らさない。残るかは房を置くマスごとに決める（房の形が途中で切れないように）。
-            // 深さは奥では細かいノイズを振らないおおよその値だが、残る割合を決めるだけなので足りる。
-            if (f !== 1) {
-              const ci = Math.floor(x / 6), cj = Math.floor(y / 6);
-              const clump = nClump.at(ci / 8, cj / 8);
-              const keep = (0.06 + 0.55 * Math.max(0, 1 - depth / 70)) * (clump > 0.55 ? 1.5 : clump > 0.4 ? 0.6 : 0.1);
-              if (hash2(ci, cj, seed + 203) < keep) {
-                if (f > 1) { r = WITHER[0] * (f - 0.2); gg = WITHER[1] * (f - 0.2); b = WITHER[2] * (f - 0.2); }
-                else { r *= f; gg *= f; b *= f; }
-              }
-            }
-          } else if (f !== 1) { r *= f; gg *= f; b *= f; }
-          if (crack(nBlCrack, x, y)) { r = r * 0.5 + 62 * 0.5; gg = gg * 0.5 + 34 * 0.5; b = b * 0.5 + 58 * 0.5; }
-          soiled = bare = true;
-          break;
-        }
-        if (!soiled && dryQ > 0) {
-          const k = DRY_K * Math.min(1, dryQ) ** 2;
-          r = r * (1 - k) + DRY[0] * k; gg = gg * (1 - k) + DRY[1] * k; b = b * (1 - k) + DRY[2] * k;
-        }
         for (const sc of rowScorches) {
           const dx = x - sc.x, dy = y - sc.y;
           if (Math.abs(dx) > sc.r * SCORCH_REACH_) continue;
@@ -819,21 +638,13 @@ class ChunkBake {
           if (dd >= edge) continue;
           const grown = Math.min(1, sc.age / REGROW_DAYS);
           scorchMelt = Math.max(scorchMelt, scorchMelt_(sc));
-          if (!sc.regrow) {
+          {
             // 焦げた地面：日がたつほど薄れ、草の芽が増える。
             const k = 0.85 * (1 - grown) * Math.min(1, (edge - dd) / 6 + 0.3);
             r = r * (1 - k) + 30 * k; gg = gg * (1 - k) + 26 * k; b = b * (1 - k) + 22 * k;
           }
-          if (h > 1 - grown * (sc.regrow ? 0.55 : 0.3)) { r = 70 + h * 18; gg = 86 + h * 18; b = 50 + h * 8; }
+          if (h > 1 - grown * 0.3) { r = 70 + h * 18; gg = 86 + h * 18; b = 50 + h * 8; }
         }
-      }
-      // 火で落ちた廃村の煤の濃い所には、浄められるまで熾火の粒が残る（燻るのは穢れのせい）。穢れた土の上にも見えるよう、穢れの後に描く。
-      // 浄めると穢れが消えて地面が焼き直され、粒も消える。
-      if (g === G_RUIN && h < 0.03 && this.burnt.length) for (const bt of this.burnt) {
-        const dx = x - bt.x, dy = y - bt.y, R = bt.r * BURNT_OUT;
-        if (dx * dx + dy * dy > R * R) continue;
-        if (valueNoise(x / 16, y / 16, seed + 311) > EMBER_SOOT) { const e = h < 0.01 ? 1 : 0.7; r = 150 * e; gg = 58 * e; b = 26 * e; }
-        break;
       }
       if (rowCliffs.length) {
         let near = false;
@@ -858,7 +669,7 @@ class ChunkBake {
           const sm = s.m, ix = Math.floor(x - s.x) - sm.x0;
           if (ix >= 0 && ix < sm.w) { const v = sm.k[ix + (Math.floor(y - s.y) - sm.y0) * sm.w]; if (v > shadeK) shadeK = v; }
         }
-        const depth = bare ? 0 : snowDepth(g, snow, drift, warmK, shadeK / 255) * (1 - scorchMelt);
+        const depth = snowDepth(g, snow, drift, warmK, shadeK / 255) * (1 - scorchMelt);
         // 薄い所は、雪の点と地面の点がまだらに混ざる（くっきりした点のまま。ぼかして灰色にしない）。草の房は薄い雪から顔を出す。
         const lay = depth >= 1 || (depth > 0 && hash2(x, y, seed + SNOW_DOT_SEED_) < depth * 1.25);
         if (lay && !(f > 1 && TUFT_GROUND[g] && depth < 0.7)) {
@@ -921,10 +732,6 @@ export class Ground {
   private glList: (GlChunk & { e: Chunk })[] = [];
   /** 描き直す範囲を受け取った回数（その範囲のメッシュを作り直させるので、キャッシュした画像はもう使えない。drawStill のキー）。 */
   private netGen = 0;
-  /** 地面の見た目の高さが変わった回数（崖を片付けた・土台を据え直した）。高さから決めた物のキャッシュを捨てる合図。 */
-  get liftGen(): number {
-    return this.netGen;
-  }
   /** いま焼く雪（setSnow で変える）。 */
   private snow: GroundSnow = { step: 0, warm: [], shade: [] };
   /**
@@ -935,8 +742,6 @@ export class Ground {
   private swap: { from: number; old: GroundSnow; fade: number; quick: boolean; ms: number; wait: number } | null = null;
   /** 替わり目を終えて新しいテクスチャを描き始めた回数（チャンクの番号は変えずにテクスチャを入れ替えるので、キャッシュした地面の画像のキーに入れる）。 */
   private swaps = 0;
-  /** 替わり目に、物に重ねる新しい段の画像の濃さ（draw で決める）。 */
-  private fadeA = 0;
   /** 替わり目に、見えているチャンクの新しいテクスチャが揃った時刻（物の画像を待ち始めた時刻。NaN はまだ）。 */
   private readyAt = NaN;
 
@@ -1121,26 +926,6 @@ export class Ground {
     return this.chunks.size;
   }
 
-  /** いま描いている地面の雪の段（替わり目の間は、前の段と新しい段の浅い方。足跡を、雪の見えない所に残さないように）。 */
-  get snowShown(): number {
-    return this.swap ? Math.min(this.swap.from, this.snow.step) : this.snow.step;
-  }
-
-  /**
-   * 物（屋根・柵など）に積もらせる雪の段：替わり目の間は前の段（新しい段の画像は snowFade で重ねる）。
-   * 物も地面と一緒に溶かして替え、地面と物の雪を食い違わせない。
-   */
-  get snowObjects(): number {
-    return this.swap ? this.swap.from : this.snow.step;
-  }
-
-  /**
-   * 替わり目の間の、物に重ねる新しい段（to）と、その濃さ（a。新しい画像が揃うのを待つ間は 0 で、重ねずに焼いておくだけ）。替わり目でなければ null。
-   */
-  get snowFade(): { to: number; a: number } | null {
-    return this.swap ? { to: this.snow.step, a: this.fadeA } : null;
-  }
-
   /**
    * 物の新しい段の画像がまだ焼けていない（renderer が前のフレームに数えて渡す）。地面のテクスチャが揃っても、これが揃うまで溶かし始めない。
    * 物の画像を焼く置き場が足りずに揃わない時に止まらないよう、地面が揃ってから SNOW_OBJECTS_WAIT_MS までしか待たない。
@@ -1176,7 +961,6 @@ export class Ground {
     this.swap = null;
     this.swaps++;
     this.readyAt = NaN;
-    this.fadeA = 0;
     // 前の段の雪で焼きかけのチャンクは、焼き上がると前の段のテクスチャのまま残るので捨てる（替わり目の外では、輪の焼き直し待ちは焼かない）。
     if (this.job?.old) this.job = null;
   }
@@ -1442,7 +1226,6 @@ export class Ground {
         else fade = Math.min(1, Math.max(fade, 1e-3));
       }
     }
-    this.fadeA = fade;
     // 待つ間に、焼けた新しいテクスチャを少しずつ WebGL へ渡しておく（溶かし始めのフレームに、見えているチャンクの分をまとめて渡さない）。
     if (this.post && this.holding) {
       let sent = 0;

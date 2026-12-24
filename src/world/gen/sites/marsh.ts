@@ -31,7 +31,7 @@ export const MARSH: SiteDef = {
     b.pack('dike', ['zombie*5'], { k0: 0.2 }); b.pack('dike', ['hanged*3'], { k0: 0.5 }); b.packOn('dike', 'fork', 0.55, ['zombie*3', 'bloated']);
     b.post({ x: fk.x + 20, y: fk.y - 40 }, ['hanged*3', 'zombie*3']); b.note({ x: fk.x - 70, y: fk.y + 10 }, 'marsh-fork', ['noticeboard', 0, 0]);
     // 渡し場と、沼の上の集落。杭の上の家が輪になり、真ん中に沈め場がある。
-    b.face('townmark', 8, { x: ld.x + 40, y: ld.y - 70 }, 1.57); b.put('landing', 0, ld.x - 110, ld.y + 70, 0.2); b.put('wreck', rng.int(0, 4), ld.x + 120, ld.y + 100, rng.range(0, 6.28)); b.ring('flat', 'driftwood', () => rng.int(0, 5), 6, 0.8, false); b.pack('landing', ['zombie*4', 'worm'], { k0: 0.5 }); b.pots('landing', 5);
+    b.face('townmark', 3, { x: ld.x + 40, y: ld.y - 70 }, 1.57); b.put('landing', 0, ld.x - 110, ld.y + 70, 0.2); b.put('wreck', rng.int(0, 4), ld.x + 120, ld.y + 100, rng.range(0, 6.28)); b.ring('flat', 'driftwood', () => rng.int(0, 2), 6, 0.8, false); b.pack('landing', ['zombie*4', 'worm'], { k0: 0.5 }); b.pots('landing', 5);
     b.c.patch(st.x, st.y, 240, G_VILLAGE, [G_ROAD]);
     b.houses(st, 8, 236, { kind: 'storehouse', v: () => 0, a0: 0.35 }); b.put('stall', 2, st.x + 90, st.y + 50, 0.1); b.put('stall', 1, st.x - 100, st.y + 40, -0.1);
     b.relic('blackwater', st.x, st.y - 40); b.relic('blackwater', st.x + 26, st.y - 24); b.ring('stilts', 'reeds', 0, 7, 0.18, false);
@@ -47,7 +47,7 @@ export const MARSH: SiteDef = {
     b.pack('drowned', ['zombie*5', 'hanged*2'], { k0: 0.3 }); b.pack('drowned', ['wraith*3'], { k0: 0.5 }); b.chest('drowned', 2); b.houses(b.stage('drowned'), 3, 170, { kind: 'burnthouse', v: () => rng.int(0, 2), a0: 0.2 });
     b.pack('toabbey', ['zombie*4', 'bell'], { k0: 0.4 });
     // 森：炭焼きの窯と、獣の通り道。
-    b.put('townmark', 7, b.stage('charcoal').x, b.stage('charcoal').y - 40, 1.57); b.pack('charcoal', ['tree*2', 'zombie*3'], { k0: 0.5 }); b.chest('charcoal', 2); b.pots('charcoal', 7); b.note({ x: b.stage('charcoal').x + 80, y: b.stage('charcoal').y + 40 }, 'marsh-kiln');
+    b.put('townmark', 2, b.stage('charcoal').x, b.stage('charcoal').y - 40, 1.57); b.pack('charcoal', ['tree*2', 'zombie*3'], { k0: 0.5 }); b.chest('charcoal', 2); b.pots('charcoal', 7); b.note({ x: b.stage('charcoal').x + 80, y: b.stage('charcoal').y + 40 }, 'marsh-kiln');
     b.pack('wood', ['tree*3'], { k0: 0.4 }); b.pack('wood', ['dog*6'], { k0: 0.2 }); b.pack('wood', ['hanged*4', 'crow*3'], { k0: 0.5 }); b.chest('wood', 1);
     b.put('oratory', 1, wd.x, wd.y - 60, 1.57);
     b.pack('hollow', ['werewolf', 'dog*3'], { k0: 0.1, rank: 1 }); b.pack('hollow', ['tree*2', 'wraith*2'], { k0: 0.5 }); b.chest('hollow', 2);

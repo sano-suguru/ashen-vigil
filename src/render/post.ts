@@ -22,13 +22,6 @@ export interface PostParams {
   veilA: number;
   /** 霧の模様を地面に貼り付けるための変換（fogMap）。 */
   fogMap: FogMap;
-  /** 穢れの場所（画面座標 px と半径 px と、場所の番号）。最大 6。番号は霧の縁の模様を場所ごとにずらすのに使う（画面に入る場所が変わっても形が跳ばないように）。 */
-  taint: { x: number; y: number; r: number; id: number }[];
-  /**
-   * 穢れの元の目印の形（renderer の drawMark。法線マップと同じ細かさ）。手前の物に隠れた所は抜いてある。形の上は暗さを底上げし、穢れの霧を薄くする。
-   * null なら画面に目印がない。
-   */
-  markShape: WebGLTexture | null;
   emisOn: boolean;
   /** 雷の閃き 0..1。 */
   flash: number;
@@ -41,7 +34,7 @@ export interface PostParams {
   grade: number;
   /** 明るい所を暖色へ寄せる強さ 0..1（冬は 0：雪が黄ばまないように）。 */
   gradeWarm: number;
-  /** 色を抜く強さ 0..1（主人公が死んだ瞬間。src/game/deathmoment.ts）。周辺も暗くする。 */
+  /** 色を抜く強さ 0..1（主人公が死んだ瞬間）。周辺も暗くする。 */
   grey: number;
   /** 地面に落ちる雲の影（clouds.ts）。 */
   cloud: CloudParams;
@@ -64,15 +57,6 @@ import { SQ } from './stack';
 import { CHUNK } from './chunk';
 import { ZCODE_R } from './groundgl';
 
-const MAX_TAINT = 6;
-/** 穢れの元の目印の形の上に残す、穢れの霧の割合。 */
-const MARK_FOG_KEEP = 0.35;
-/**
- * 穢れの元の目印の明るさの底（灯りの地図と同じく半分にした値。昼の灯りのない所の明るさがおよそ 0.5）。病んだ灰緑に少し寄せる。
- * MARK_PULSE は、そのうち穢れの元の鼓動で揺れる割合。
- */
-const MARK_LIT = [0.4, 0.47, 0.34];
-const MARK_PULSE = 0.25;
 /** 周辺の暗さの網点のマス（画面のピクセル）。地面の点のふだんの大きさに近くする。 */
 const VIG_PX = 4;
 /** 法線で照らす灯りの数（renderer.ts の MAX_SHADE_LIGHTS と同じ）。 */
@@ -184,7 +168,7 @@ export const FOG_SPAN = 85;
  * カメラの位置（模様のマス。大きくてよい：fogOffsets が周期に巻き戻す）。模様は地面の上で縦横同じ細かさなので、画面では縦に潰れ、カメラを回すと一緒に回る。
  */
 export interface FogMap {
-  m: [number, number, number, number]; x: number; y: number; /** カメラの回転の cos・sin（穢れの霧の縁を地面に貼り付ける）。 */ rot: [number, number]; /** 地面の 1 点が画面で何ピクセルか。 */ zoom: number;
+  m: [number, number, number, number]; x: number; y: number; /** 地面の 1 点が画面で何ピクセルか。 */ zoom: number;
   /** 画面の真ん中の地面の高さ（camera.ts の gz）と、高さ 1 が画面の縦の何割か（高さ L の地面は、平らに投影した所より (L − gz) だけ上に投影される）。 */
   gz: number; lz: number;
 }
@@ -196,7 +180,7 @@ export interface FogMap {
 export function fogMap(cam: { x: number; y: number; angle: number; zoom: number; gz?: number }, W: number, H: number): FogMap {
   const c = Math.cos(cam.angle), s = Math.sin(cam.angle);
   const ax = W / cam.zoom / FOG_SPAN, ay = H / (cam.zoom * SQ) / FOG_SPAN;
-  return { m: [ax * c, ay * s, -ax * s, ay * c], x: cam.x / FOG_SPAN, y: cam.y / FOG_SPAN, rot: [c, s], zoom: cam.zoom, gz: cam.gz ?? 0, lz: cam.zoom / H };
+  return { m: [ax * c, ay * s, -ax * s, ay * c], x: cam.x / FOG_SPAN, y: cam.y / FOG_SPAN, zoom: cam.zoom, gz: cam.gz ?? 0, lz: cam.zoom / H };
 }
 
 /**
@@ -266,10 +250,10 @@ const WATER = `
     }`;
 
 /** 霧の模様（G）と穢れの霧のむら（B）のずれ。カメラの位置（模様のマス）と流れ（time は巻き戻さない）から。 */
-export function fogOffsets(time: number, camX: number, camY: number): { oG01: number[]; oG23: number[]; oB01: number[]; oB23: number[] } {
+export function fogOffsets(time: number, camX: number, camY: number): { oG01: number[]; oG23: number[] } {
   const fx = camX + time * 0.03, fy = camY + time * 0.008;
-  const [oG01, oG23] = octaves(fx, fy), [oB01, oB23] = octaves(fx * 1.7 + time * 0.05, fy * 1.7 + time * 0.05);
-  return { oG01, oG23, oB01, oB23 };
+  const [oG01, oG23] = octaves(fx, fy);
+  return { oG01, oG23 };
 }
 
 const FS: Record<string, string> = {
@@ -311,7 +295,7 @@ const FS: Record<string, string> = {
     }`,
   // 空と霧の模様：雲の影（R）、霧の模様（G）、穢れの霧のむら（B）。どれもなめらかに変わるので縮めたテクスチャで求め、ポストプロセスでは一度読むだけにする
   // （画面のピクセルごとにノイズを重ねると、ポストプロセスでいちばん重い所になる）。水の模様はドットに揃えるので、ここではなくポストプロセスで求める（WATER）。
-  sky: `${HIGH}precision mediump float; in vec2 uv; out vec4 color; uniform sampler2D cloud; uniform vec3 cU, cV, cU2, cV2; uniform float cCut, cK, tainted; uniform vec4 fogM; uniform HP vec4 oG01, oG23, oB01, oB23;${NOISE}
+  sky: `${HIGH}precision mediump float; in vec2 uv; out vec4 color; uniform sampler2D cloud; uniform vec3 cU, cV, cU2, cV2; uniform float cCut, cK; uniform vec4 fogM; uniform HP vec4 oG01, oG23;${NOISE}
     void main(){
       vec2 sv = uv;
       // 雲の影 0..1：地面に貼り付けた二枚の模様を重ね、影に入る割合で切る（縁はやわらかく）。
@@ -324,7 +308,7 @@ const FS: Record<string, string> = {
       // 霧：地面に貼り付いて流れる雲の模様。画面の真ん中からのずれを地面の上のずれに移し、カメラと流れのずれ（JS で巻き戻してある oG・oB）を足す。
       vec2 d = sv - 0.5;
       vec2 s = vec2(dot(fogM.xy, d), dot(fogM.zw, d));
-      color = vec4(cs, fbm(s, oG01, oG23), tainted > 0. ? fbm(s * 1.7, oB01, oB23) : 0., 0.);
+      color = vec4(cs, fbm(s, oG01, oG23), 0., 0.);
     }`,
   // 灯りの地図（0..2 を半分にして入れてある）を掛け、光る物を足す。縮めたテクスチャを作る時に使う（4 点の平均）。
   // 雲の影は、ポストプロセスと同じく灯りのない所の明るさ（日と空の光）の分だけにかける。灯りの光・光る物・雷にはかけない。
@@ -382,14 +366,12 @@ const FS: Record<string, string> = {
     uniform sampler2D scene, light, emis, soft, bloom, nrm, ldir, sky;
     // 光る物のテクスチャと灯りの向きのテクスチャを読むか（空のテクスチャ・照らす灯りがない時は読まない。読んでも 0 と「向きなし」なので同じ。三項の式では両方を読む GPU があるので if で分ける）。
     uniform float emisOn, ldOn;
-    uniform float mini, dk, fogK, flash, moon, sunK, grade, gradeWarm, grey, cK, taintN, rim, grainK, foeRim, foeEye;
-    uniform HP vec4 tF01, tF23;
+    uniform float mini, dk, fogK, flash, moon, sunK, grade, gradeWarm, grey, cK, rim, grainK, foeRim, foeEye;
     uniform vec4 grain;
     uniform vec3 sun;
     uniform vec3 amb;
     uniform vec3 fogDay;
-    uniform vec4 taint[${MAX_TAINT}]; uniform vec2 tRot;${VEIL}${SHADE}
-    uniform sampler2D markShape; uniform float markOn;
+    ${VEIL}${SHADE}
 ${NOISE}
     // なめらかなむら（雲の影・光のにじみ・周辺の暗さ）は、数段の濃さに分け、段の間を地面の点ごとの網点（4×4 の Bayer）で混ぜる
     // （なめらかなグラデーションが、ドットで描いた地面や物の上で作った絵のように見えた）。網点は地面の点に張り付ける（dM・dCam。
@@ -471,9 +453,6 @@ ${WATER}
       }
       // 穢れの元の目印：夜や穢れの暗さに沈めず、モデルの色のまま明るく見せる（光らせるのでなく、暗さを取り除く）。
       // 法線による明暗は昼の光で付いた分を残し、暗い所だけを底上げする。底は病んだ灰緑に少し寄せ、穢れの元の鼓動（色の所に書いてある）でゆっくり揺らす。
-      float mka = 0., mkp = 1.;
-      if (markOn > 0.) { vec4 mt = texture(markShape, uv); mka = mt.a; mkp = mt.a > 0.004 ? mt.r / mt.a : 1.; }
-      if (mka > 0.) lit = mix(lit, max(lit, vec3(${MARK_LIT.map((v) => v.toFixed(3)).join(', ')}) * (${(1 - MARK_PULSE).toFixed(3)} + ${MARK_PULSE.toFixed(3)} * mkp)), mka);
       // 人物の縁の光：人物のピクセルで、灯りの側（夜は月の側＝左上も）の隣が人物でなければ、縁として明るくする。
       if (isFigure(N)) {
         vec2 step = 1. / res;
@@ -509,32 +488,6 @@ ${WATER}
       // 霧は形のない空気なので網点にしない（網点にすると、建物や人の上にまで地面の点の格子が網目のように乗った）。
       float fog = (smoothstep(0.35, 0.85, sk.g) * mix(0.34, 0.1, sv.y) + 0.035) * fogK;
       vec3 fogc = mix(fogDay, vec3(0.13, 0.17, 0.27), dk);
-      // 穢れの場所：濃く、病んだ色の霧。
-      float tn = 0.;
-      for (int i = 0; i < ${MAX_TAINT}; i++) {
-        // 画面に入る場所の数で打ち切る（空の分まで回すと、場所がない時でも重い GPU がある）。
-        if (float(i) >= taintN) break;
-        vec4 t = taint[i];
-        if (t.z <= 0.) continue;
-        vec2 d = (px - t.xy) / vec2(t.z, t.z * 0.62);
-        // 下の揺れでは、縁は楕円の 1.72 倍（1 ÷ 0.58）より外へは出ないので、それより外ではノイズを振らない。
-        if (length(d) > 1.75) continue;
-        // 縁を、場所に貼り付いたノイズでちぎれた形にする（きれいな楕円にしない）。模様の大きさは霧の大きさに合わせる。
-        // ノイズはゆっくり流れ、霧の縁が少しずつ形を変える（流れは JS で求めた tF。1000 秒で一周する円の上を動く）。
-        // 場所ごとに模様をずらす分（t.w。JS で周期に巻き戻した値）は、オクターブごとに先に周期へ巻き戻す（16 ビットの精度でも細かい形が震えないように）。
-        // ノイズは、カメラの回転を戻した地面の向きで引く（中のむらと一緒に、カメラを回すと地面と回るように）。
-        float ci = t.w;
-        // 縦は画面で 0.62 に潰した楕円で測っているので、地面の潰れ（SQ）に直して縦横を揃えてから回す（回す間に形が歪まないように）。
-        vec2 de = vec2(d.x, d.y * ${(0.62 / SQ).toFixed(4)});
-        vec2 dr = vec2(tRot.x * de.x + tRot.y * de.y, tRot.x * de.y - tRot.y * de.x);
-        float w = fbm(dr * 1.8, mod(mod(vec4(ci, 0., ci * ${OCT[1]}, 0.), ${NOISE_P}.) + tF01, ${NOISE_P}.), mod(mod(vec4(ci * ${OCT[2]}, 0., ci * ${OCT[3]}, 0.), ${NOISE_P}.) + tF23, ${NOISE_P}.));
-        tn = max(tn, 1. - smoothstep(0.35, 1.0, length(d) * max(0.58, 0.3 + w * 1.4)));
-      }
-      // 穢れの元の目印は、形の上の穢れの霧を薄くする。
-      tn *= mix(1., ${MARK_FOG_KEEP.toFixed(3)}, mka);
-      float tf = tn * (0.25 + 0.3 * sk.b);
-      fog = max(fog, tf);
-      fogc = mix(fogc, mix(vec3(0.30, 0.33, 0.24), vec3(0.10, 0.14, 0.09), dk), tn);
       c = mix(c, fogc, clamp(fog, 0., 0.85));
       // 色調：彩度を少し落とし、暗部を青く、明部を温かく。軽く締める。
       float l = dot(c, vec3(0.299, 0.587, 0.114));
@@ -773,7 +726,7 @@ export class Post {
     const sky = this.target('sky', Math.ceil(W / 4), Math.ceil(H / 4));
     const flow = p.flow;
     this.pass('sky', sky, { cloud: this.cloudTex }, {
-      cU: cl.u, cV: cl.v, cU2: cl.u2, cV2: cl.v2, cCut: cl.cut, cK: cl.k, tainted: p.taint.length ? 1 : 0, fogM: p.fogMap.m, ...fogOffsets(p.time, p.fogMap.x, p.fogMap.y),
+      cU: cl.u, cV: cl.v, cU2: cl.u2, cV2: cl.v2, cCut: cl.cut, cK: cl.k, fogM: p.fogMap.m, ...fogOffsets(p.time, p.fogMap.x, p.fogMap.y),
     });
     const inputs = { scene: this.targets.scene.tex, light: light.tex, emis: emis.tex, sky: sky.tex };
     const emisOn = p.emisOn ? 1 : 0;
@@ -793,19 +746,13 @@ export class Post {
       this.pass('blur', b2, { src: b1.tex }, { dir: [1.5 / w8, 0] });
       this.pass('blur', b1, { src: b2.tex }, { dir: [0, 1.5 / h8] });
     }
-    const taint: number[] = [];
-    for (let i = 0; i < MAX_TAINT; i++) {
-      const t = p.taint[i];
-      taint.push(t ? t.x : 0, t ? t.y : 0, t ? t.r : 0, t ? (t.id * 5.1) % NOISE_P : 0);
-    }
     const la: number[] = [], lb: number[] = [];
     for (let i = 0; i < MAX_LIGHTS; i++) {
       const o = i * 5, have = o + 4 < p.lights.length;
       la.push(have ? p.lights[o] : 0, have ? p.lights[o + 1] : 0, have ? p.lights[o + 2] : 0);
       lb.push(have ? p.lights[o + 3] : 1, have ? p.lights[o + 4] : 0, 0);
     }
-    // 穢れの霧の縁の流れ：1000 秒で一周する円の上を動く。粒のずれはフレームごとに変える。
-    const ta = (p.time % 1000) * 0.0062832, [tF01, tF23] = octaves(Math.cos(ta) * 5.4, Math.sin(ta) * 5.4);
+    // 粒のずれはフレームごとに変える。
     // zw は区画ごとのずらし（奇数：区画ごとに違う所を引く）。
     const gs = Math.floor((p.time % 1) * 997), grain = [gs % NOISE_P, Math.floor(gs / NOISE_P), 1 + 2 * ((gs * 7) % 16), 1 + 2 * ((gs * 13) % 16)];
     // 灯りの向き：照らす灯りが一つもなければ（昼など）、どこも「向きなし」の 1 ピクセルのテクスチャで足りる。
@@ -817,13 +764,13 @@ export class Post {
     }
     this.pass('final', low, {
       ...inputs, soft: s1.tex, bloom: b1.tex, nrm: nrm.tex, ldir: ldTex,
-      flow: flow ?? this.noLight, markShape: p.markShape ?? this.noLight,
+      flow: flow ?? this.noLight,
     }, {
       cK: cl.k, emisOn, ldOn: ldTex === this.noLight ? 0 : 1,
       amb: p.amb,
       flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, grey: p.grey, mini: p.mini, dk: p.dk, fogK: p.fog,
-      fogDay: p.fogDay, res: [W, H], taint: { vec4: taint }, taintN: Math.min(MAX_TAINT, p.taint.length), tRot: p.fogMap.rot, veil: p.veil, veilA: p.veilA, tF01, tF23, grain, rim: p.rim, grainK: p.grainK, foeRim: p.foeRim, foeEye: p.foeEye,
-      flowOn: flow ? 1 : 0, ...flowParams(p.time, p.fogMap), markOn: p.markShape ? 1 : 0,
+      fogDay: p.fogDay, res: [W, H], veil: p.veil, veilA: p.veilA, grain, rim: p.rim, grainK: p.grainK, foeRim: p.foeRim, foeEye: p.foeEye,
+      flowOn: flow ? 1 : 0, ...flowParams(p.time, p.fogMap),
       ...dotParams(p.fogMap, cw / W), outRes: [cw, ch], nrmRes: [nrm.w, nrm.h],
     });
     if (low) {

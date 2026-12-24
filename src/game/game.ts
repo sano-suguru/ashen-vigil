@@ -5,7 +5,7 @@ import { tickHunts, huntDown } from './hunting';
 import { Rng } from '../core/rng';
 import { STEP } from '../core/ticks';
 import { hypot as hypot_ } from '../core/math';
-import { WORLD_W, WORLD_H } from './constants';
+import { CELL, WORLD_W, WORLD_H } from './constants';
 import type { Ally, Body, BuildKind, Drop, Family, Foe, Fx, Hero, Hit, Intent, Item, Keg, Mat, Mats, Orbit, Patch, Power, Shot, SkillSlot, SlotName, StatKey, Stats, Structure, Tell, Trap, Wound } from './types';
 import { NO_INTENT } from './types';
 import type { Zone, Portal, Spot } from '../world/zone';
@@ -505,6 +505,10 @@ export class Game {
       if (Math.abs(sy) > l * 0.2 && z.passes(h.x, h.y + sy, 4)) { h.y += sy; continue; }
       // 角に引っかかったら、先の空いている近い側へずらす。
       const ox = -sy / l, oy = sx / l, m = l * 0.8;
+      // 幅が一マスの隙間は、体が真ん中に揃わないと通れない。手で揃えるのは無理なので、進む向きの隙間へ吸い寄せる。
+      const cx = (Math.floor(h.x / CELL) + 0.5) * CELL, cy = (Math.floor(h.y / CELL) + 0.5) * CELL;
+      if (Math.abs(sy) >= Math.abs(sx) && h.x !== cx && z.passes(cx, h.y + sy, 4)) { h.x += Math.max(-m, Math.min(m, cx - h.x)); continue; }
+      if (Math.abs(sx) >= Math.abs(sy) && h.y !== cy && z.passes(h.x + sx, cy, 4)) { h.y += Math.max(-m, Math.min(m, cy - h.y)); continue; }
       let k = 0;
       for (const o of ROUND) if (z.passes(h.x + sx + ox * o, h.y + sy + oy * o, 4) && z.passes(h.x + ox * m * Math.sign(o), h.y + oy * m * Math.sign(o), 4)) { k = Math.sign(o); break; }
       if (!k) break;

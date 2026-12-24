@@ -4,6 +4,7 @@ import type { Game } from '../game/game';
 import type { Foe, Patch, Shot, Structure } from '../game/types';
 import type { LightSource } from '../game/light';
 import type { Prop, Zone } from '../world/zone';
+import type { Bridge } from '../world/surface';
 import { propScale } from '../world/zone';
 import { BRAZIER_FIRE_Z, WORLD_W, WORLD_H } from '../game/constants';
 import { BUILDS } from '../game/builds';
@@ -21,7 +22,7 @@ import { SmokeField } from './smoke';
 import { clearFigureShadows, figureShadow } from './figshadow';
 import { FLOW_STEP, Ground } from './ground';
 import { ZCODE_R } from './groundgl';
-import { bridgePieces, brokenBridgeOf, deckLift, type BridgePiece, type LiftBridge } from './bridges';
+import { bridgePieces, deckLift, type BridgePiece } from './bridges';
 import { BRIDGE_SCALE } from '../art/bridges';
 import { ANGLE_STEPS, SQ, beginBakeFrame, bakeIdle, getBaked, prefetchBaked, resetBakes, setSnow } from './stack';
 import { waver } from './flicker';
@@ -84,7 +85,7 @@ export class Renderer {
   private layerW = 1;
   private layerH = 1;
   private bins: Placed[][] = [];
-  private bridges: LiftBridge[] = [];
+  private bridges: Bridge[] = [];
   private bridgeParts: BridgePiece[][] = [];
   private lamps: LightSource[] = [];
   private waves: number[] = [];
@@ -241,15 +242,14 @@ export class Renderer {
     this.lightMap(z, w);
     const flow = this.flowMap();
     pm('灯り');
-    const taint = z.blights.map((b, id) => { const c = cam.toScreen(b.x, b.y); return { x: c.x, y: c.y, r: b.r * 0.9 * cam.zoom, id }; }).filter((t) => t.x > -t.r * 1.8 && t.y > -t.r * 1.1 && t.x < W + t.r * 1.8 && t.y < H + t.r * 1.1).slice(0, 6);
     const rainy = w === 'rain' || w === 'storm' ? 1 : 0, vk = Math.min(1, Math.max(0, (dk - 0.4) / 0.2));
     p.render({
       emisOn, dk, time: v.time, mini: v.scenery ? 0.5 : 0, amb: this.amb, lights: this.lit,
       fog: (z.indoor ? 0.4 : FOG[w]) * this.air.fog,
       fogDay: mixRgb(mixRgb(z.snow ? [0.84, 0.86, 0.9] : mixRgb([0.8, 0.78, 0.72], [0.66, 0.68, 0.7], rainy), [0.56, 0.62, 0.52], this.air.green), [0.5, 0.48, 0.46], this.air.haze * 0.7),
-      fogMap: fogMap(cam, W, H), taint, flash: Math.max(this.lightning * 0.6, this.fx.flash),
+      fogMap: fogMap(cam, W, H), flash: Math.max(this.lightning * 0.6, this.fx.flash),
       moon: z.indoor ? 0 : dk * (MOON[w] ?? 0) * (1 - this.air.forest), sun: this.sun.screen, sunK: this.sun.k * SUN_TUNE.face,
-      grade: 1 - dk, gradeWarm: z.snow ? 0 : 1, grey: h.dead > 0 && !v.scenery ? Math.min(1, (3 - h.dead) * 1.2) : 0, markShape: null,
+      grade: 1 - dk, gradeWarm: z.snow ? 0 : 1, grey: h.dead > 0 && !v.scenery ? Math.min(1, (3 - h.dead) * 1.2) : 0,
       veil: mixRgb([0.77, 0.78, 0.76], [0.27, 0.3, 0.35], vk), veilA: w === 'fog' && !z.indoor ? 0.4 - 0.1 * vk : 0,
       cloud: this.cloudShade(W, H), flow,
       rim: Math.max(3 * this.viewK, 1 / this.nrmK), grainK: Math.min(1, this.viewK),
@@ -279,10 +279,8 @@ export class Renderer {
   // ───── 物を並べる
 
   private gatherBridges(view: ReturnType<Camera['viewRect']>): void {
-    const z = this.zone, shown: LiftBridge[] = [], parts: BridgePiece[][] = [];
+    const z = this.zone, shown: Bridge[] = [], parts: BridgePiece[][] = [];
     for (const b of z.bridges) if (inView(view, b.x, b.y, b.half + 40)) { shown.push(b); parts.push(bridgePieces(b)); }
-    const bb = z.brokenBridge;
-    if (bb && inView(view, bb.x, bb.y, bb.half + 40)) { const br = brokenBridgeOf(bb), open = z.marks.has('bridge-open'); shown.push(open ? br.as : br.asShut); parts.push(open ? br.open : br.shut); }
     for (const ps of parts) for (const q of ps) if (q.part === 'pier') this.model('bridge', q.variant, q.x, q.y, this.cam.angle + q.ang, 0, 1, BRIDGE_SCALE);
     this.bridges = shown; this.bridgeParts = parts;
   }
@@ -669,7 +667,6 @@ export class Renderer {
     const h = g.hero;
     if (h.buffs && Object.values(h.buffs).some((t) => t > 0) && Math.random() < rate * 0.6) fx.ember(h.x, h.y, 5, 1, [255, 220, 150], 7);
     if (h.ward > 0 && Math.random() < rate) fx.ember(h.x, h.y, 4, 1, [255, 236, 180], 10);
-    for (const b of this.zone.blights) if (inView(view, b.x, b.y, b.r) && Math.random() < rate * 0.8) { const a = Math.random() * 6.28, d = Math.sqrt(Math.random()) * b.r; fx.fume(b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, 2, 1, [104, 118, 70], 8); }
     if (this.air.haze > 0.5 && !this.zone.indoor && Math.random() < v.dt * 20) { const w = this.clouds.windDir; fx.motes.push({ x: view.x0 + Math.random() * (view.x1 - view.x0), y: view.y0 + Math.random() * (view.y1 - view.y0), z: 60 + Math.random() * 60, vx: Math.cos(w) * 26, vy: Math.sin(w) * 26, vz: -8, t: 0, life: 6, s: 1, r: 176, g: 172, b: 166, a: 0.5, glow: 0, grav: 0, drag: 0 }); }
   }
 

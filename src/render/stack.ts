@@ -4,7 +4,6 @@ import { ColorPage, TexturePage, Shelf, shades, nextAtlasFrame, resetAtlases, ty
 // 角度（16 方向）・傷み・建設の進み具合ごとにキャッシュする。焼いた画像は、大きな画像（アトラス）に敷き詰めて持つ。
 import { VoxelModel, hash3 as hash3_, shade as shade_, matOf as matOf_, MAT as MAT_, LIT_PANE_HI } from './voxel';
 import { buildModel, snowCover, type ModelName } from '../art/models';
-import { ferryPierPart } from '../art/landmarks';
 import { SNOW_STEPS } from './snow';
 // 焼く処理の重いループで使うので、import した値はローカル変数にコピーする（Vitest では import した値を使うたびにプロパティ参照に変換され、何倍も遅くなる）。
 const hash3 = hash3_, matOf = matOf_, shade = shade_, MAT = { ...MAT_ } as typeof MAT_;
@@ -244,13 +243,8 @@ export function model(name: ModelName, variant: number, snowy: number | false = 
   const key = `${name}:${variant}${sn ? ':s' + sn : ''}`;
   let m = models.get(key);
   if (m) return m;
-  if (name === 'landing' && variant > 0) {
-    // 桟橋の分けた型も、雪を積もらせた全体から切る（art/landmarks.ts の ferryPierPart）。
-    m = ferryPierPart(model('landing', 0, snowy), variant);
-  } else {
-    m = buildModel(name, variant);
-    if (sn) snowCover(m, name.length * 131 + variant, sn / SNOW_STEPS);
-  }
+  m = buildModel(name, variant);
+  if (sn) snowCover(m, name.length * 131 + variant, sn / SNOW_STEPS);
   models.set(key, m);
   return m;
 }

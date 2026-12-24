@@ -15,9 +15,7 @@ export const EX_FENCE = 0, EX_HEADS = 1, EX_GATE = 2, EX_BREACH = 3;
  * 中に置く物：首切り台・晒し台・吊り籠・首を晒した杭（一本）・刑場の杭（首は弔える骨として別に載せる。下ろすと杭だけ残る）。
  */
 export const EX_BLOCK = 4, EX_PILLORY = 5, EX_GIBBET = 6, EX_STAKE = 7, EX_POLE = 8;
-/** 首が載ったままの刑場の杭（置く物ではなく、描く側が首の残る杭をこの姿で描く）。 */
-export const EX_POLE_HEAD = 9;
-export const EXECUTION_VARIANTS = 10;
+export const EXECUTION_VARIANTS = 9;
 
 /**
  * 丘：頂の平らな所の半径・裾の半径・高さ（見た目だけ。歩く・当たるは平らなまま。world/cliffs.ts の lift）。
