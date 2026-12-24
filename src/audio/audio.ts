@@ -2,7 +2,6 @@
 // 環境音（風・雨・雷・遠くの鐘・夜のうめき・夜の重いうねり）と効果音を扱う。音楽は music.ts。
 // 鳴らせる前（ブラウザが許すまで・AudioContext が無い環境）は、すべての呼び出しが何もしない。
 
-import { HEART_BEAT } from '../game/constants';
 import { DUSK_LEAD, Music, type MusicState } from './music';
 import { GROAN_FAR, pickGroan, type Approacher, type GroanSource, type WaterSound } from './sources';
 
@@ -47,7 +46,6 @@ export type SfxName =
   | 'step'
   | 'shuffle'
   | 'bone_step'
-  | 'hoof'
   | 'horn'
   | 'great_bell'
   | 'armor_step'
@@ -62,7 +60,6 @@ export type SfxName =
   | 'gate_open'
   | 'gate_ajar'
   | 'gate_shut'
-  | 'gate_latch'
   | 'wall_hit'
   | 'build'
   | 'chop'
@@ -80,21 +77,16 @@ export type SfxName =
   | 'ui_open'
   | 'ui_close'
   | 'ui_select'
-  | 'undead_groan'
   | 'wraith_shriek'
   | 'skeleton_rattle'
   | 'death'
   | 'birth'
-  | 'thunder'
-  | 'eat'
   | 'heal'
   | 'torch_swap'
   | 'crow_caw'
   | 'startle'
   | 'bell_toll'
-  | 'wings'
   | 'howl'
-  | 'heartbeat'
   | 'collapse_wood'
   | 'collapse_stone'
   | 'pot_break'
@@ -262,6 +254,8 @@ export class AudioEngine {
   }
 
   /** 音楽を時刻に合わせて進める（毎フレーム）。 */
+  /** 主を弔った時の哀歌。 */
+  mourn(): void { this.musicEngine?.mourn(); }
   updateMusic(state: MusicState): void {
     const ctx = this.ctx;
     if (!ctx || !this.musicEngine || ctx.state !== 'running') return;
@@ -1043,15 +1037,6 @@ export class AudioEngine {
         this.noise(v, { dur: 0.9, type: 'bandpass', f0: 420 * r, q: 2, gain: 0.12, attack: 0.1 });
         break;
       }
-      case 'hoof': {
-        // 駆ける馬の蹄：焼けた土を打つ、重く短い三つの音（駆け足の拍子）。
-        const v = this.voice(bus, o, rv(0.05), lp);
-        for (const st of [0, 0.09, 0.16]) {
-          this.tone(v, { start: st, type: 'sine', f0: rand(85, 105) * r, f1: 40, dur: 0.08, gain: 0.5, attack: 0.002 });
-          this.noise(v, { start: st, dur: 0.05, type: 'lowpass', f0: rand(700, 1000), f1: 250, q: 0.8, gain: 0.35, attack: 0.002 });
-        }
-        break;
-      }
       case 'armor_step': {
         // 屍騎士の歩み：重い鉄靴の音と、鎧の板が触れ合う金属の鳴り。
         const v = this.voice(bus, o, rv(0.08), lp);
@@ -1121,35 +1106,6 @@ export class AudioEngine {
       case 'gate_open':
       case 'gate_ajar':
       case 'gate_shut':
-      case 'gate_latch': {
-        // 門の開け閉め：重い戸が蝶番を軋ませてゆっくり動く。開ける時は閂を外す音から、閉める時は戸が合わさる
-        // 鈍い響きと閂を落とす音で終わる。戸が動く長さは gate.ts の SWING と揃える（両開きは長く、片戸だけは短い）。
-        const opening = name === 'gate_open' || name === 'gate_ajar';
-        const dur = name === 'gate_open' || name === 'gate_shut' ? 1.3 : 0.7;
-        const v = this.voice(bus, o, rv(0.3), lp);
-        const clank = (at: number, g: number): void => {
-          this.tone(v, { start: at, type: 'triangle', f0: 520 * r, f1: 380 * r, dur: 0.09, gain: 0.22 * g, attack: 0.001 });
-          this.noise(v, { start: at, dur: 0.05, type: 'bandpass', f0: 2400 * r, q: 4, gain: 0.35 * g, attack: 0.001 });
-          this.tone(v, { start: at, type: 'sine', f0: 120 * r, f1: 70, dur: 0.12, gain: 0.35 * g, attack: 0.002 });
-        };
-        const s0 = opening ? 0.22 : 0;
-        if (opening) clank(0, 1); // 閂を外す
-        // 低い軋み：ゆっくり揺れる鋸歯の唸りと、擦れる木の音。
-        this.tone(v, { start: s0, type: 'sawtooth', f0: 62 * r, f1: 88 * r, dur, gain: 0.1, attack: dur * 0.25, vibrato: [4.5, 6] });
-        this.tone(v, { start: s0 + dur * 0.15, type: 'sawtooth', f0: 170 * r, f1: 140 * r, dur: dur * 0.6, gain: 0.04, attack: dur * 0.2, vibrato: [9, 12] });
-        this.noise(v, { start: s0, dur, type: 'bandpass', f0: 380 * r, f1: 620 * r, q: 5, gain: 0.16, attack: dur * 0.3 });
-        if (opening) {
-          // 開き切って止まる、柔らかな当たり。
-          this.tone(v, { start: s0 + dur, type: 'sine', f0: 80 * r, f1: 45, dur: 0.2, gain: 0.25, attack: 0.004 });
-        } else {
-          // 戸が合わさる重い響き、続いて閂を落とす。
-          this.tone(v, { start: dur, type: 'sine', f0: 72 * r, f1: 28, dur: 0.55, gain: 1.0, attack: 0.003 });
-          this.noise(v, { start: dur, dur: 0.18, type: 'lowpass', f0: 700, f1: 120, q: 1, gain: 0.7, attack: 0.002 });
-          this.noise(v, { start: dur + 0.01, dur: 0.08, type: 'bandpass', f0: 1200 * r, f1: 500, q: 2, gain: 0.3, attack: 0.001 });
-          clank(dur + 0.32, 0.8);
-        }
-        break;
-      }
       case 'door_break':
       case 'wall_hit': {
         const door = name === 'door_break';
@@ -1334,12 +1290,6 @@ export class AudioEngine {
         this.tone(v, { type: 'sine', f0: 880 * r, f1: 820 * r, dur: 0.045, gain: 0.08, attack: 0.002 });
         break;
       }
-      case 'undead_groan': {
-        if (this.activeGroans >= MAX_GROANS + 2) return;
-        const v = this.voice(bus, o, rv(0.35), lp || 2400);
-        this.groan(v, r, rand(1.0, 1.8));
-        break;
-      }
       case 'wraith_shriek': {
         const v = this.voice(bus, o, rv(0.6), lp);
         const d = rand(1.1, 1.5);
@@ -1370,18 +1320,6 @@ export class AudioEngine {
         this.tone(v, { type: 'sine', f0: f, dur: 2.0, gain: 0.12, attack: 0.01 });
         this.tone(v, { start: 0.18, type: 'sine', f0: f * 1.25, dur: 1.8, gain: 0.09, attack: 0.01 });
         this.tone(v, { start: 0.36, type: 'sine', f0: f * 1.5 * 1.002, dur: 1.8, gain: 0.08, attack: 0.01 });
-        break;
-      }
-      case 'thunder': {
-        const v = this.voice(bus, o, rv(0.35), lp);
-        this.thunder(v, 1);
-        break;
-      }
-      case 'eat': {
-        const v = this.voice(bus, o, rv(0.03), lp);
-        for (let i = 0; i < 3; i++) {
-          this.noise(v, { start: i * rand(0.11, 0.15), dur: 0.05, type: 'lowpass', f0: rand(1200, 1900) * r, f1: 500, q: 1.5, gain: 0.25, attack: 0.003 });
-        }
         break;
       }
       case 'heal': {
@@ -1422,27 +1360,6 @@ export class AudioEngine {
         this.tone(v, { start: up * 0.95, type: 'sine', f0: 525 * r, f1: 305 * r, dur: d - up, gain: 0.22, attack: 0.03, vibrato: [6.5, 20] });
         this.noise(v, { dur: d * 0.9, type: 'bandpass', f0: 700 * r, f1: 1300 * r, f2: 600, q: 6, gain: 0.18, attack: 0.3 });
         this.tone(v, { type: 'square', f0: 70 * r, f1: 60 * r, dur: 0.5, gain: 0.05, attack: 0.02 });
-        break;
-      }
-      case 'heartbeat': {
-        // 呪われた傷の疼き：低い鼓動が三つ（どくん、どくん）。下に、聞き取れるかどうかの獣の唸りがごく小さく混じる。
-        const v = this.voice(bus, o, rv(0.15), lp || 900);
-        for (let i = 0; i < 3; i++) {
-          const t0 = i * HEART_BEAT;
-          this.tone(v, { start: t0, type: 'sine', f0: 62 * r, f1: 40, dur: 0.16, gain: 0.85, attack: 0.008 });
-          this.tone(v, { start: t0 + 0.17, type: 'sine', f0: 52 * r, f1: 36, dur: 0.13, gain: 0.55, attack: 0.008 });
-        }
-        this.noise(v, { start: 0.1, dur: HEART_BEAT * 3, type: 'bandpass', f0: 140 * r, f1: 110 * r, f2: 120, q: 3, gain: 0.05, attack: 0.4 });
-        this.tone(v, { start: 0.1, type: 'sawtooth', f0: 74 * r, f1: 66 * r, dur: HEART_BEAT * 3, gain: 0.025, attack: 0.4, vibrato: [9, 3] });
-        break;
-      }
-      case 'wings': {
-        // 羽ばたき（散る・降りてくる・飛び去る）。
-        const v = this.voice(bus, o, rv(0.1), lp);
-        const n = 4 + Math.floor(Math.random() * 3);
-        for (let i = 0; i < n; i++) {
-          this.noise(v, { start: i * rand(0.07, 0.1), dur: 0.06, type: 'lowpass', f0: 900 * r, f1: 400, q: 0.8, gain: rand(0.25, 0.4), attack: 0.01 });
-        }
         break;
       }
       case 'torch_swap': {

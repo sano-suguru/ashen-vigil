@@ -27,7 +27,7 @@ import { ORIGINS, type OriginId } from './origins';
 
 const hypot = hypot_;
 /** セーブの形が変わったら 1 上げる（開発中は、違う版のセーブを捨てる）。 */
-export const SAVE_VERSION = 201;
+export const SAVE_VERSION = 202;
 const BIN = 64, BW = Math.ceil(WORLD_W / BIN), BH = Math.ceil(WORLD_H / BIN);
 /** 主人公から遠い敵は動かさない（眠ったまま待つ）。 */
 export const FOE_CAP = 130;
@@ -51,6 +51,8 @@ export class Game {
   hard: number;
   /** クリア後の夜の深さ（0 は初回）。 */
   depth = 0;
+  /** 弔いも宿しもせずに残した、名のある敵の亡骸（区画ごと）。離れても読み直しても残る。 */
+  named: Record<string, { x: number; y: number; n: number }[]> = {};
   origin: OriginId;
 
   zone!: Zone;
@@ -165,6 +167,7 @@ export class Game {
     if (id === 'home') { this.deposit(); for (const b of this.structs) if (b.hp > 0) paintStruct(this, b, true); h.hp = this.stats.hp; h.flasks = this.stats.flask; }
     this.populate();
     if (this.lost?.zone === id) this.drops.push({ id: this.nextId(), x: this.lost.x, y: this.lost.y, t: 0, n: 0, key: 'lost' });
+    for (const q of this.named[id] ?? []) this.drops.push({ id: this.nextId(), ...q, t: 0, key: 'remains' });
     this.mech = mechOf(z.id); this.mechState = {};
     onZoneEnter(this);
     this.zoneStamp++;
@@ -205,7 +208,6 @@ export class Game {
   /** 区画の強さ。クリア後の深い夜では、どこも主人公に合わせて強くなる。 */
   zoneLevel(): number { const z = this.zone; return this.depth > 0 ? Math.max(z.level, this.level) : z.cap ? Math.max(z.level, Math.min(z.cap, this.level)) : z.level; }
   landLevel(): number { const n = this.land().horde; return this.depth ? Math.max(n, this.level) : n; }
-  /** 倒した土地の主の数。 */
   /** 主を倒したのに、まだ大群を退けておらず、先の道が開いていない土地の次。なければ null。 */
   nextLand(): (typeof LANDS)[number] | null { for (let i = 0; i < LANDS.length - 1; i++) if (this.flags[`slain:${LANDS[i].lord}`] && !this.flags[`land:${LANDS[i + 1].id}`]) return LANDS[i + 1]; return null; }
   /** いま向き合っている土地：主の残る最初の土地。深い夜では、どの順に倒してもよい。 */
@@ -661,7 +663,7 @@ export class Game {
   }
   onFoeDead(f: Foe): void {
     if (f.rank === 3 && f.boss) { this.tally.bosses++; onBossDead(this, f); this.boss = null; for (const q of this.foes) if (q !== f && q.pack === f.pack && q.state !== 'dead') { q.hp = 0; q.state = 'dead'; this.fx({ k: 'vanish', x: q.x, y: q.y }); } this.patches = this.patches.filter((p) => p.team !== 'foe'); this.tells = []; }
-    if (f.rank === 2 && !f.horde) this.drops.push({ id: this.nextId(), x: f.x, y: f.y, t: 0, n: f.level, key: 'remains' });
+    if (f.rank === 2 && !f.horde) { const q = { x: f.x, y: f.y, n: f.level }; (this.named[this.zone.id] ??= []).push(q); this.drops.push({ id: this.nextId(), ...q, t: 0, key: 'remains' }); }
     if (f.pack && !f.horde && !this.foes.some((q) => q !== f && q.pack === f.pack && q.state !== 'dead' && !q.noLoot)) {
       const i = f.pack - 1, p = this.zone.packs[i];
       (this.cleared[this.zone.id] ??= {})[i] = this.day;
@@ -712,9 +714,9 @@ export class Game {
     if (d.orb === 'hp') { this.heal(this.stats.hp * 0.14); this.gainSpirit(14); } else if (d.orb) { h.flasks = Math.min(this.stats.flask, h.flasks + 1); this.fx({ k: 'takeflask', x: h.x, y: h.y }); }
     if (d.mod) { this.mods.add(d.mod); this.fx({ k: 'takemod', x: h.x, y: h.y, text: d.mod }); }
   }
-  /** 持ち物に入れる。溢れた分は、いちばん弱い並の物から残滓に変わる（持ち物の整理をさせない）。 */
   /** 持ち物の番号。題の裏や早送りの舞台にも別の Game があるので、世界ごとに数える。 */
   itemSeq = 1;
+  /** 持ち物に入れる。溢れた分は、いちばん弱い並の物から残滓に変わる（持ち物の整理をさせない）。 */
   addItem(it: Item): void {
     it.id = this.itemSeq++;
     this.items.push(it);

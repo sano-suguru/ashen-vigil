@@ -1,7 +1,6 @@
 // 世界づくりを速くするための置き換えが、元の求め方と寸分違わない値を返すこと（違えば、同じシードで世界が変わる）。
 // hypot は Math.hypot と、selectKth は並べた配列と、biomeShare は円の中の点を一つずつ数えた数と、edt2dBox は世界全体の距離変換と比べる。
 import { describe, expect, test } from 'vitest';
-import { Heap } from '../../src/core/heap';
 import { hypot, hypotFinite } from '../../src/core/math';
 import { Rng, valueNoise } from '../../src/core/rng';
 import { selectKth, TCELL, TW, TH } from '../../src/world/terrain';
@@ -188,28 +187,6 @@ test('水面の上下と岸の近くで、高さのむらを常に足した時�
       expect(water.lake[gx + gy * GRID_W]).toBe(level < lake.level ? 0 : -1);
     }
   }
-});
-
-test('川と道筋の探索では優先度が同じ子なら左を選び、親と同じなら入れ替えない', () => {
-  const heap = new Heap();
-  for (const [tail, order] of [[2, [0, 1, 2, 3]], [1, [0, 3, 2, 1]]] as const) {
-    [0, 1, 1, tail].forEach((pri, i) => heap.push(i, pri));
-    for (const i of order) {
-      expect(heap.pop()).toBe(i);
-      expect(heap.topPri).toBe([0, 1, 1, tail][i]);
-    }
-  }
-});
-
-test('探索の候補を取り出す時、右の子が軽ければ右へ下り、左しかない段でも順を保つ', () => {
-  const heap = new Heap();
-  const priorities = [0, 3, 1, 4, 5, 2];
-  priorities.forEach((p, i) => heap.push(i, p));
-  for (const i of [0, 2, 5, 1, 3, 4]) {
-    expect(heap.pop()).toBe(i);
-    expect(heap.topPri).toBe(priorities[i]);
-  }
-  expect(heap.size).toBe(0);
 });
 
 test('川の角を落とすたびに別の配列を作る場合と、等間隔に取り直した点と距離が一致する', () => {

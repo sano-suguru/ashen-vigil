@@ -3,7 +3,7 @@ import { emptyMats, Game, SAVE_VERSION } from './game';
 import type { Structure } from './types';
 import { addStruct } from './base';
 
-const KEEP = ['time', 'day', 'hard', 'depth', 'flags', 'cleared', 'level', 'xp', 'points', 'gear', 'items', 'skillBar', 'skillMods', 'talents', 'rites', 'taints', 'bag', 'store', 'lost', 'plan', 'recentHordes', 'itemSeq', 'tally', 'tick'] as const;
+const KEEP = ['time', 'day', 'hard', 'depth', 'flags', 'cleared', 'named', 'level', 'xp', 'points', 'gear', 'items', 'skillBar', 'skillMods', 'talents', 'rites', 'taints', 'bag', 'store', 'lost', 'plan', 'recentHordes', 'itemSeq', 'tally', 'tick'] as const;
 export interface SaveData { v: number; seed: number; origin: string; rng: number; zone: string; mods: string[]; found: string[]; structs: Pick<Structure, 'kind' | 'x' | 'y' | 'rot' | 'level' | 'hp' | 'max'>[]; s: Record<string, unknown> }
 
 /** 大群と主の戦いの間は残さない（途中の状態は書けないので、直前の記録を保つ）。 */

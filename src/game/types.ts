@@ -128,7 +128,6 @@ export interface Hero {
   dodges: number;
   cds: Record<string, number>;
   flasks: number;
-  flaskPart: number;
   buffs: Record<string, number>;
   statuses: { slow: number; burn: number; burnDps: number; rot: number; rotDps: number; root: number };
   moving: boolean;

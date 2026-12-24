@@ -2,9 +2,13 @@
 import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import { act, arena, run } from '../helpers/game';
-import { bindBoss, buryBoss, choose, deepen, onBossDead, talk, usablePortal, useSpot } from '../../src/game/spots';
+import { bindBoss, buryBoss, choose, deepen, onBossDead, settleNamed, spotShown, talk, usablePortal, useSpot } from '../../src/game/spots';
 import { hitFoe } from '../../src/game/combat';
 import { makeFoe } from '../../src/game/foe-ai';
+import { HORDES } from '../../src/game/hordes';
+import { loadGame, saveGame } from '../../src/game/save';
+import { addStruct, scrap } from '../../src/game/base';
+import { WALLED } from '../../src/world/zone';
 import { MODS } from '../../src/game/mods';
 import { buy, purse, wares, forge, temper, change, forgeCost, commission, commissions } from '../../src/game/craft';
 import { PEOPLE } from '../../src/game/story';
@@ -135,3 +139,34 @@ test('同じ主を何度弔っても、力は際限なく増えない', () => {
   const g = at('gallows'); for (let i = 0; i < 20; i++) { delete g.flags['done:headsman']; buryBoss(g, 'headsman'); }
   const first = g.rites[0][1]; expect(g.rites.reduce((a, r) => a + r[1], 0)).toBeLessThan(first * 1.7);
 });
+
+test('名のある敵の亡骸は、離れても読み直しても残り、始末をつけると消える', () => {
+  const g = at('field'), f = makeFoe(g, 'zombie', g.hero.x + 30, g.hero.y, 3, { rank: 2 }); f.state = 'dead'; g.onFoeDead(f);
+  const left = (q: Game): number => q.drops.filter((d) => d.key === 'remains').length;
+  expect(left(g)).toBe(1); g.enter('home'); expect(left(g)).toBe(0); g.enter('field'); expect(left(g)).toBe(1);
+  const q = loadGame(JSON.parse(JSON.stringify(saveGame(g))))!; expect(left(q)).toBe(1);
+  settleNamed(q, q.drops.find((d) => d.key === 'remains')!.id, true); q.enter('home'); q.enter('field'); expect(left(q)).toBe(0);
+});
+
+test('礼拝堂の灯を消した代償は、入り直しても残る', () => {
+  const mean = (snuffed: number): number => { const g = at('home'); for (let i = 0; i < snuffed; i++) g.flags[`chapel/snuff${i}`] = 1; g.enter('chapel'); const l = g.foes.filter((f) => !f.boss); return l.reduce((n, f) => n + f.dmgK, 0) / l.length; };
+  expect(mean(2) / mean(0)).toBeCloseTo(1.21, 1);
+});
+
+test('角度を付けて重ねた柵の一枚を片付けても、残りの当たりは欠けない', () => {
+  const g = at('home'), a = addStruct(g, 'palisade', 2378, 1990, 0, 1, 1), z = g.zone, had = [...z.nav.keys()].filter((k) => z.nav[k] === WALLED);
+  const b = addStruct(g, 'palisade', a.x + 14, a.y + 8, 0.7, 1, 1); scrap(g, b);
+  expect([...z.nav.keys()].filter((k) => z.nav[k] === WALLED)).toEqual(had);
+});
+
+test('剣を抜き終えた塚に入り直しても、近づくまで主は眠っている', () => {
+  const g = at('swords'); for (const i of [0, 1, 2]) useSpot(g, g.zone.spots.find((s) => s.id === `sword${i}`)!);
+  g.enter('home'); g.enter('swords'); run(g, 120); expect(g.foes.some((f) => f.boss)).toBe(true); expect(g.boss).toBeNull();
+});
+
+test('渡し終えた頼まれ品は、深い夜でも二つは出ない', () => {
+  const g = at('fort'), s = g.zone.spots.find((q) => q.kind === 'keep')!; expect(s).toBeTruthy(); useSpot(g, s); deepen(g); g.enter('fort');
+  expect(spotShown(g, g.zone.spots.find((q) => q.id === s.id)!)).toBe(false);
+});
+
+test('見張りの言葉に、遊びの側の用語が出ない', () => { for (const h of HORDES) expect(h.hint + h.sign).not.toMatch(/主人公|プレイヤー|敵/); });

@@ -65,7 +65,7 @@ export const DORIAN = [2, 4, 5, 7, 9, 11, 0];
 export const AEOLIAN = [2, 4, 5, 7, 9, 10, 0];
 export const PHRYGIAN = [2, 3, 5, 7, 9, 10, 0];
 
-// 時刻ごとに別の材料を持つ（同じ主題を時刻の音楽に使い回さない。主題は人生の出来事だけ）。
+// 時刻ごとに別の材料を持つ（同じ主題を時刻の音楽に使い回さない。主題は哀歌と早送りだけ）。
 // 一節＝問いの行（主音以外で終わる）＋答えの行（D で終わる）。続けて同じ行は使わない。
 // 夜明け：ハープだけ、高めで上がっていく明るい行（ドリア。B の音が明るさ）。
 const DAWN_ASK = [
@@ -131,9 +131,8 @@ const CHORDS = [['D3', 'A3', 'D4', 'F4'], ['C3', 'G3', 'C4', 'E4'], ['D3', 'A3',
 const DUSK_CHORDS = [['D3', 'A3', 'D4', 'F4'], ['As2', 'F3', 'As3', 'D4'], ['C3', 'G3', 'C4', 'E4'], ['A2', 'E3', 'A3', 'C4']].map((c) => c.map(midi));
 // 夜の低い一音は、重いうねり（150Hz より下）の上に出るよう F3〜E4 に置く。
 const LOW = ['D4', 'A3', 'F3', 'E4', 'C4', 'G3'].map(midi);
-// 主人公の主題（はじめは全員が同じ）と、継ぐ人の主題（前半を受け継ぐ）。人生の出来事とタイトルだけで鳴らす。
+// 主題。哀歌と早送り、題字の間だけで鳴らす。
 const MOTIF = N('A4:1 D5:1.5 C5:.5 A4:1 G4:1 D4:3');
-const HEIR = N('A4:1 D5:1.5 E5:.5 D5:1 A4:1 C5:1 A4:3');
 
 const oct = (ph: Note[], d: number, k = 1): Note[] => ph.map(([m, b]): Note => [m === null ? null : m + d, b * k]);
 /** 旋法の中で m より上（dir 1）か下（-1）の、いちばん近い音。 */
@@ -186,9 +185,9 @@ export function vary(ph: Note[], mode: number[], rnd: () => number = Math.random
 export interface MusicState {
   /** 遊び始めたか（題字の間は何も鳴らさない）。 */
   started: boolean;
-  /** 時刻の音楽を鳴らしてよいか（時が流れる間・一生の終わり・眠っている間は黙る）。 */
+  /** 時刻の音楽を鳴らしてよいか（主との戦い・倒れている間は黙る）。 */
   time: boolean;
-  /** 人生と人生の間の早送り（持続音の上を主題の欠片が通り過ぎる）。 */
+  /** 時の早送り（持続音の上を主題の欠片が通り過ぎる）。 */
   between: boolean;
   paused: boolean;
   day: number;
@@ -204,10 +203,10 @@ export class Music {
   private readonly vol: GainNode; // 音楽の音量（設定）
   private readonly wet: GainNode; // 残響へのセンド。音量の後ろに置き、消した音が残響だけ鳴り続けないようにする
   private readonly duskDrone: GainNode;
-  /** 今鳴っている節のレイヤー。主人公の死では、鳴っている節をここで断ち切る。 */
+  /** 今鳴っている節のレイヤー。題へ出入りする時は、鳴っている節をここで断ち切る。 */
   private layer: GainNode;
-  /** 人生の出来事の、鳴らすのを待っている知らせ（前の一節が終わるまで待つ。死だけは待たない）。 */
-  private pending: Array<'lament' | 'heir'> = [];
+  /** 哀歌を鳴らすのを待っているか（前の一節が終わるまで待つ）。 */
+  private pending = false;
   /** 弔いの持続音を止める時刻。 */
   private lamentUntil = 0;
   private nextFrag = 0;
@@ -297,22 +296,8 @@ export class Music {
     this.layer = this.newLayer();
   }
 
-  /** 人生の出来事を知らせる（game.music から）。 */
-  cue(kind: 'lament' | 'death' | 'heir'): void {
-    if (!this.loaded) return;
-    if (kind === 'death') {
-      // 主人公の死：鳴っている節も待っている知らせも断ち、主題を最後の一音の手前で止める。少し黙る。
-      this.pending = [];
-      this.cutLayer();
-      const t = this.ctx.currentTime + 0.3;
-      const e = this.phrase('harp', t, MOTIF, 0.85, 0, true);
-      this.phrase('recorder', t, MOTIF, 0.45, 0, true);
-      this.busyUntil = e + 8;
-      this.lamentUntil = 0;
-      return;
-    }
-    this.pending.push(kind);
-  }
+  /** 主を弔った：前の一節が終わってから、哀歌を鳴らす。 */
+  mourn(): void { if (this.loaded) this.pending = true; }
 
   setVolume(v: number): void {
     const t = this.ctx.currentTime;
@@ -359,7 +344,7 @@ export class Music {
     // 題字に戻った（新しい世界）：鳴っている節も待っている知らせも断ち、消え切ってからタイトルの一曲を始める。
     if (!s.started && this.wasStarted) {
       this.cutLayer(0.7);
-      this.pending = [];
+      this.pending = false;
       this.busyUntil = 0;
       this.lamentUntil = 0;
       this.titleNext = now + 3;
@@ -370,7 +355,7 @@ export class Music {
       this.bus.gain.setTargetAtTime(on ? 1 : 0, now, on ? 1.5 : 0.4);
       this.wet.gain.setTargetAtTime(on ? 1 : 0, now, on ? 1.5 : 0.4);
     }
-    // 低い持続音：夕暮れ・弔いの間・人生と人生の間の早送り。出入りは 30 秒ほどかけてゆっくり（弔いは少し早く）。
+    // 低い持続音：夕暮れ・弔いの間・時の早送り。出入りは 30 秒ほどかけてゆっくり（弔いは少し早く）。
     const dusk = s.time && s.t >= s.dayLen - DUSK_LEAD && s.t < s.dayLen;
     const lament = now < this.lamentUntil;
     const title = !s.started && now < this.titleUntil;
@@ -386,10 +371,10 @@ export class Music {
       for (const e of this.events) e.done = e.t < s.t - 1;
     }
     if (!on || !this.loaded) {
-      // 黙っている間に来た時刻の出来事は捨てる（戻った時にまとめて鳴らさない）。人生の出来事は、
+      // 黙っている間に来た時刻の出来事は捨てる（戻った時にまとめて鳴らさない）。哀歌は、
       // 画面を隠していた間も待たせておく（題字に戻った時だけ捨てる）。
       for (const e of this.events) if (e.t <= s.t) e.done = true;
-      if (!s.started) this.pending = [];
+      if (!s.started) this.pending = false;
       this.wasOn = false;
       return;
     }
@@ -404,12 +389,9 @@ export class Music {
       return;
     }
     this.titleNext = 0;
-    // 人生の出来事は、前の一節が鳴り終わってから（曲の途中で切り替えない）。
-    if (this.pending.length && now >= this.busyUntil) {
-      const k = this.pending.shift()!;
-      this.busyUntil = k === 'lament' ? this.lament(now + 0.2) : this.heir(now + 0.5);
-    }
-    // 人生と人生の間：主題の欠片が、ときどき通り過ぎる。
+    // 哀歌は、前の一節が鳴り終わってから（曲の途中で切り替えない）。
+    if (this.pending && now >= this.busyUntil) { this.pending = false; this.busyUntil = this.lament(now + 0.2); }
+    // 早送りの間：主題の欠片が、ときどき通り過ぎる。
     if (s.between) {
       if (now >= this.nextFrag && now >= this.busyUntil) {
         const n = 3 + Math.floor(Math.random() * 2);
@@ -439,7 +421,7 @@ export class Music {
   }
 
   /**
-   * 主人公とつながりのある人の弔い：低い弔いの鐘を二つ、そのあと哀歌。チェロが主題を低くゆっくり弾き、
+   * 主の弔い：低い弔いの鐘を二つ、そのあと哀歌。チェロが主題を低くゆっくり弾き、
    * ヴィオラがフリギアの行で応える（チェロは D を低く伸ばして支える）。持続音を下に敷き、鳴り終わったあとも少し黙らせる。
    */
   private lament(t: number): number {
@@ -452,12 +434,6 @@ export class Music {
     for (let z = y; z < x; z += 5) this.note('cello', z, midi('D3'), Math.min(5.4, x - z + 1), 0.4, -0.15);
     this.lamentUntil = x + 4;
     return x + 20;
-  }
-
-  /** 継ぐ人として始まる時：新しい主題の一節（ハープ、続いてリコーダーが五度下で応える。録音した音域 C4 より下に出ない）。 */
-  private heir(t: number): number {
-    this.phrase('harp', t, HEIR, 0.6);
-    return this.phrase('recorder', t + BEAT * 8.5, oct(HEIR, -7), 0.5) + 10;
   }
 
   /**

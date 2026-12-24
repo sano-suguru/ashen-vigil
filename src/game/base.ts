@@ -24,6 +24,8 @@ export function paintStruct(g: Game, b: Structure, on: boolean): void {
   const z = g.homeZone, w = BUILDS[b.kind].walls, to = w === 'gate' ? GATED : w === 'wall' ? WALLED : SOLID;
   if (!z) return;
   cells(b.kind, b.x, b.y, b.rot, (k) => { if (on) { if (z.nav[k] === FREE) z.nav[k] = to; } else if (z.nav[k] === to) z.nav[k] = FREE; });
+  // 重なっていた隣の壁の分まで空けてしまうので、残った物を塗り直す。
+  if (!on) for (const q of g.structs) if (q !== b && q.hp > 0 && Math.hypot(q.x - b.x, q.y - b.y) < 160) paintStruct(g, q, true);
   z.navStamp++;
 }
 

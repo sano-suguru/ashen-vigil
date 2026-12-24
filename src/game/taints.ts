@@ -1,4 +1,4 @@
-// 強敵の亡骸に残った穢れ。弔えば眠り、装備に宿せば力と代わりの重さを負う（設計書「倒した強敵の扱い」）。
+// 強敵の亡骸に残った穢れ。弔えば眠り、装備に宿せば力と代わりの重さを負う（設計書「弔いと穢れ」）。
 import type { StatKey } from './types';
 
 export interface Taint { id: string; name: string; gain: string; loss: string; stats: readonly (readonly [StatKey, number])[]; flags?: Record<string, number> }

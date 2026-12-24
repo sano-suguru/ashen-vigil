@@ -76,7 +76,8 @@ const MECHS: Record<string, Mech> = {
   gallows: all(['hang0', 'hang1', 'hang2']),
   fort: all(['fire0', 'fire1', 'fire2']),
   swords: {
-    enter(g) { if (done(g, SWORDS) >= 3) spawnWake(g, 'all'); },
+    // 入り直した時は、近づくまで眠らせておく。起こして置くと、入口で主の戦いが始まってしまう。
+    enter(g) { if (done(g, SWORDS) >= 3) g.zone.packs.forEach((p, i) => { if (p.wake === 'all' && g.cleared[g.zone.id]?.[i] === undefined) g.spawnPack(i); }); },
     use(g, s) { if (!SWORDS.includes(s.id)) return; const n = done(g, SWORDS); if (n < 3) { g.note(`あと ${3 - n} 本。`, 'info'); return; } g.note('野の真ん中で、剣が鳴っている。', 'warn'); const m = g.zone.mark('heap'); g.fx({ k: 'gateopen', x: m.x, y: m.y }); spawnWake(g, 'all'); },
   },
   bridge: BRIDGE,
@@ -118,7 +119,7 @@ const MECHS: Record<string, Mech> = {
   }),
   // 灯を消すほど暗くなり、死者が強くなる。三つで奥が開く。すべて消せば、隠した櫃が見つかる。
   chapel: {
-    enter(g) { shade(g); if (done(g, SNUFFS) >= 3) openGate(g, true); },
+    enter(g) { shade(g); for (const f of g.foes) if (!f.boss) f.dmgK *= 1.1 ** done(g, SNUFFS); if (done(g, SNUFFS) >= 3) openGate(g, true); },
     use(g, s) {
       if (!SNUFFS.includes(s.id)) return;
       const n = done(g, SNUFFS); shade(g); g.fx({ k: 'snuff', x: s.x, y: s.y });

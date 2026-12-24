@@ -243,7 +243,7 @@ export const PEOPLE: Record<string, { name: string; look: number; talk: readonly
 };
 /** 拾って人に渡す物・名残の品。 */
 export const KEEPS: Record<string, string> = {
-  ledger: '砦の名簿', ring: '名の彫られた指輪', doll: '布の人形', key: '水門の鍵', tooth: '巨人の歯', lens: '星見の硝子', bell: '小さな手鈴', seal: '市門の印',
+  ledger: '砦の名簿', ring: '名の彫られた指輪', doll: '布の人形', key: '水門の鍵', tooth: '巨人の歯', lens: '星見の硝子', seal: '市門の印',
 };
 /** 主を倒した後に、亡骸から分かること。 */
 export const REMAINS: Record<string, string> = {

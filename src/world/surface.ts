@@ -55,7 +55,7 @@ export function groundNoise(seed: number, scale: number) {
 }
 
 /** グリッドの通行状態。 */
-export const N_FREE = 0, N_BLOCK = 1, N_BUILDING = 2, N_WALL = 3, N_GATE = 4;
+export const N_BLOCK = 1, N_BUILDING = 2, N_WALL = 3, N_GATE = 4;
 
 /**
  * 川の様子：ふだん・増水（浅瀬が渡れない）・凍結（どこでも渡れる）・

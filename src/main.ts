@@ -5,7 +5,7 @@ import { NO_INTENT, type BuildKind, type Intent } from './game/types';
 import { STEP } from './core/ticks';
 import { ORIGINS, ORIGIN_IDS, type OriginId } from './game/origins';
 import { HARDNESS } from './game/scale';
-import { DAY_LEN, DUSK } from './game/clock';
+import { DAY_LEN, DUSK, HORDE_AT } from './game/clock';
 import { BUILDS } from './game/builds';
 import { build, cannotBuild, scrap } from './game/base';
 import { snapWall } from './game/snap';
@@ -203,6 +203,8 @@ export function tick(g: Game, real: number): void {
   if (!settings.shake) renderer.fx.shake = 0;
   cues.on(g, list, t, pan);
   clock += pause ? 0 : real; saveT += real;
+  // 大群の間は記録できないので、来る直前に残しておく。
+  if (g.plan?.day === g.day && !g.horde && !g.flags[`horde:${g.day}`] && g.time > HORDE_AT - 3 && saveT > 5) saveT = 1e9;
   if (saveT > 90 && writeSlot(slot, g)) saveT = 0;
   const h = g.hero, moving = !pause;
   if (moving) smooth.apply(g, acc / STEP);
