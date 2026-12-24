@@ -9,19 +9,16 @@
 // 三体目：男の子（髪 1＝短い髪・肌 1・服 0。務めなし）。背丈 16 のうち頭が 5（ドット絵の RIG_CHILD）。首はなく頭が肩に乗る。
 //   細い胴（大人の 3 分の 2 の幅）・腰までの短い上着（裾は広がらない）・革の帯・細い脚。帽子も道具もない。
 //   働く：深くしゃがみ、両手を代わる代わる前の低い所へ伸ばす。攻撃：拳を胸へ引く → 右足を踏み込んで突く → 腕を下ろす。
-import { Model, Part, laid, laidProne, hsh, add, lerp3, thrustTrail, ramp, type Mat, type V3 } from './kit';
+import { Model, Part, laid, hsh, add, lerp3, thrustTrail, type V3 } from './kit';
 
-import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW_D, WOOD, IRON, BUCKLE, APRON, APRON_D, SCARF, SCARF_D, ROPE, HERB, HERB_L, STEEL, SHIRT, SHIRT_D, SICK_SPOT, BLOOD, FROST, ASH, WET, TWIG, TWIG_G, BANDAGE, matsOf, garbOf, frameOf, backShift, type Look, type Garb3, type Frame } from './resmats';
-import { gearOf, holdGear, hoeTool, RES_TOOL, rigHold, headOf, rigJob, posture, rigRisen, risenFace, armMat, torsoOf, beltOf, girlHead, greyHead } from './resgear';
+import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW_D, WOOD, IRON, BUCKLE, APRON, APRON_D, SCARF, SCARF_D, ROPE, HERB, HERB_L, STEEL, SHIRT, SHIRT_D, BLOOD, FROST, ASH, WET, TWIG, TWIG_G, matsOf, garbOf, frameOf, backShift, type Look, type Garb3, type Frame } from './resmats';
+import { gearOf, holdGear, hoeTool, rigHold, headOf, rigJob, posture, rigRisen, risenFace, armMat, torsoOf, beltOf, girlHead, greyHead } from './resgear';
 export type { Look, Hold } from './resmats';
 
-export type ResPose = 'idle' | 'walk' | 'work' | 'attack' | 'down' | 'climb' | 'fallen' | 'hurt';
+export type ResPose = 'idle' | 'walk' | 'work' | 'attack' | 'down';
 // 働く・攻撃は 4 フレーム。働く：振り上げる途中 → 振り上げ切る（溜め） → 打つ → 跳ね返り。攻撃：溜め → 打つ → 振り抜く → 戻る。
 // 務めごとの姿は 2 フレーム（働く）・3 フレーム（攻撃）で作ってあり、足りないフレームは前後の姿の間を取って作る（rigOf）。
-// 梯子を登るは 4 フレーム：右手を上の段へ伸ばし左足を上げる → 両手両足が揃う → 左右を入れ替える → 揃う。
-// 倒れ伏すは 2 フレーム（うつ伏せのほふく前進）：右の肘を前へ出す → 左の肘を前へ出す（ゆっくり行き来させ、這う・もがく姿にする）。
-// 打たれた（のけぞる）は 1 フレーム：立つ姿から上体を後ろへ反らし、腰を落として両手を後ろへ跳ね上げる。
-export const RES_POSES: [ResPose, number][] = [['idle', 2], ['walk', 4], ['work', 4], ['attack', 4], ['down', 1], ['climb', 4], ['fallen', 2], ['hurt', 1]];
+export const RES_POSES: [ResPose, number][] = [['idle', 2], ['walk', 4], ['work', 4], ['attack', 4]];
 
 export interface Rig {
   crouch: number;
@@ -33,8 +30,6 @@ export interface Rig {
   handR: V3; handL: V3;
   /** 道具の柄の向き（手から先へ）。 */
   tool: V3;
-  /** 背の籠を下ろしている（倒れ：籠を背負ったまま寝かせると、籠に体が乗り上げる）。 */
-  noBasket?: boolean;
   /** 左手の道具の向き（鍛冶屋の火ばさみ・狩人の弓など）。 */
   toolL?: V3;
   /** 弓の腹の向き（弦から弓の背へ。弓の面は toolL とこの向きで決まる）。 */
@@ -61,16 +56,6 @@ export interface Rig {
   stoop?: number;
   /** 槍を突いている（主人公の槍は、構えていない時は穂先を上へ立てるが、突く間は寝かせたまま）。 */
   thrust?: boolean;
-  /** 両手で持った石の真ん中（矢が尽きて落とす石）。 */
-  stone?: V3;
-  /** 摘み取った薬草の束（右手に握る）。 */
-  herb?: V3;
-  /** 刈り入れで抱えている穂の束（左手）。 */
-  sheaf?: V3;
-  /** 斧の刃の向き（柄から刃先へ）。決めなければ柄の向きから求める（振り下ろす向きの前）。 */
-  blade?: V3;
-  /** 鐘の綱を握る所（両手の間。綱は上から垂れてここを通る）。 */
-  rope?: V3;
   /** 胴をひねる角度（上から見て、正は胸が右を向き、右の肩が後ろへ下がる）。肩でいっぱいに回し、帯から下と頭は回さない。 */
   twist?: number;
   /** 手の物が地面や台（畑・金床・木の根元）へ届く姿（働く）。体つきで背が違っても、膝で高さを合わせて同じ所へ届かせる（fitRig）。 */
@@ -80,27 +65,13 @@ export interface Rig {
 /** quirk は職業の姿勢の癖（立つ・歩く姿だけ。resgear の posture）を付けるか。立ち姿から別の姿を作る時は付けない。 */
 function rigOf(l: Look, pose: ResPose, f: number, quirk = true): Rig {
   const r0 = rigOf0(l, pose, f, quirk), r = pose === 'work' && workReachesDown(l) ? { ...r0, low: true } : r0;
-  return l.hurt ? wounded(l, pose, r) : r;
+  return r;
 }
 
-/** 手の物で打つ・摘む・刈る・手当てする物（地面・金床・木の根元・倒れた人）。祈る・綱を引く・弓・石は届かせない。 */
-const DOWN_HOLDS: ReadonlySet<NonNullable<Look['hold']>> = new Set(['hoe', 'smith', 'axe', 'pick', 'hammer', 'reap', 'pluck', 'tend', 'butcher', 'knife']);
 /** 務めの道具で働く姿が、地面や台へ届かない務め（司祭の祈り・見張りの稽古・狩人の弓・鐘つきと祓い手の振る物・行商人の杖）。 */
 const UPRIGHT_WORK: ReadonlySet<Look['job']> = new Set(['priest', 'watchman', 'hunter', 'bellringer', 'exorcist', 'peddler']);
 function workReachesDown(l: Look): boolean {
-  return l.hold ? DOWN_HOLDS.has(l.hold) : !UPRIGHT_WORK.has(l.job);
-}
-
-/**
- * 深手の姿：立つ・歩く時に少し前かがみになり、空いた左手で脇腹を押さえる
- * （左手に物を持つ姿・主人公の盾と松明はそのまま）。
- */
-export function wounded(l: Look, pose: string, g: Rig): Rig {
-  // 子どもの主人公の姿は大人の数を縮めて作る（resgear の rigHero）ので、沈みも同じ割合で縮める。
-  if (pose !== 'idle' && pose !== 'walk') return g;
-  const kid = l.age === 'child', r: Rig = { ...g, lean: g.lean + 0.2, crouch: g.crouch + (kid && g.hero ? 0.48 : 0.8), stoop: (g.stoop ?? 0) + 0.6 };
-  if (!r.toolL && !r.stone && !r.drawn && !r.hero) r.handL = kid ? [1.1, 1.9, 6.8] : [1.6, 2.8, 12.4 - r.crouch];
-  return r;
+  return !l.hold && !UPRIGHT_WORK.has(l.job);
 }
 
 function rigOf0(l: Look, pose: ResPose, f: number, quirk = true): Rig {
@@ -110,11 +81,7 @@ function rigOf0(l: Look, pose: ResPose, f: number, quirk = true): Rig {
 
 /** 姿のリグ（職業の姿勢の癖を付ける前）。 */
 function rigPose(l: Look, pose: ResPose, f: number): Rig {
-  if (pose === 'climb') return rigClimb(l, f);
-  if (pose === 'hurt') return recoil(l, rigPose(l, 'idle', 0));
   if (l.risen) return rigRisen(l, pose, f);
-  // 鍬（畑の世話）・火ばさみと大槌（鍛える）は、その務めの働く姿を借りる（農夫・鍛冶屋でない主人公も同じ姿で振る）。
-  if ((l.hold === 'hoe' || l.hold === 'smith') && l.age !== 'child') return rigPose({ ...l, hold: undefined, job: l.hold === 'hoe' ? 'farmer' : 'blacksmith' }, pose, f);
   if (l.hold && l.age !== 'child') return rigHold(l, pose, f);
   // 狩人の働く姿（狩り）は、振る道具の拍子ではなく、弓を引いて放つ 4 フレーム（resgear.ts の rigHunter）。
   if (pose === 'work' && l.job === 'hunter' && l.age === 'adult') return rigBase(l, pose, f);
@@ -127,43 +94,7 @@ function rigPose(l: Look, pose: ResPose, f: number): Rig {
   return rigBase(l, pose, f);
 }
 
-/**
- * のけぞる姿：手にする物（務めの道具・抱えた荷）はそのままに、立つ姿の上体を後ろへ反らし、腰を落として両手を後ろ上へ跳ね上げる。
- * 子どもは体の大きさに縮める。
- */
-function recoil(l: Look, g: Rig): Rig {
-  const k = l.age === 'child' ? 0.6 : 1;
-  const back = (h: V3, side: number): V3 => [h[0] + side * 1.6 * k, h[1] - 1.8 * k, h[2] + 2.4 * k];
-  const tilt = (v: V3): V3 => { const w: V3 = [v[0], v[1] - 0.45, v[2]], n = Math.hypot(w[0], w[1], w[2]); return [w[0] / n, w[1] / n, w[2] / n]; };
-  return {
-    ...g, lean: g.lean - 0.24, crouch: g.crouch + 1 * k, bob: 0.8 * k, stride: [-1.2 * k, 0.8 * k],
-    handR: back(g.handR, -1), handL: back(g.handL, 1), tool: tilt(g.tool), ...(g.toolL ? { toolL: tilt(g.toolL) } : {}),
-  };
-}
 
-/**
- * 梯子を登る：梯子の方（前）を向き、両手で前の段を握る。手と反対の足を上の段へ上げ、左右を代わる代わる。
- * 手の物は持たない（両手は梯子に）。務めの道具・弓は、登り切ってから持つ（描画側が hold を渡さない）。
- */
-function rigClimb(l: Look, f: number): Rig {
-  const fem = l.sex === 'f', crouch = 0.4;
-  const hip = (l.age === 'child' ? 6 : l.age === 'elder' ? 10 : 11) - crouch;
-  // 肩の付け根（build と同じ）。手は腕の長さ（付け根から 6 ほど）の内に置く。
-  const shz = hip + torsoLen(l) - 0.8, shx = fem ? 3.5 : 3.9;
-  // 0 右手が上・左足が上 → 1 揃う → 2 左手が上・右足が上 → 3 揃う。
-  const s = [1, 0, -1, 0][f];
-  // 上の手は肩より外へ開いて頭の脇の高さ（後ろから見ても、頭と帽子に隠れずに手が上下するのが見えるように）。
-  // 下の手は胸の前で、肘を外へ張って曲げる。
-  const hand = (k: number, side: number): V3 => [side * (shx + 0.5), 2.6, shz + 3.6 + k * 2];
-  const elbow = (k: number, side: number): V3 => {
-    const t = (k + 1) / 2, lo: V3 = [side * (shx + 1.7), 1.4, shz - 1.4], hi: V3 = [side * (shx + 0.9), 1.3, shz + 2.8];
-    return lerp3(lo, hi, t);
-  };
-  return {
-    crouch, bob: 0, lean: 0.08, stride: [1.6, 1.6], lift: [s < 0 ? 3.6 : s ? 0 : 1.8, s > 0 ? 3.6 : s ? 0 : 1.8],
-    handR: hand(s, -1), handL: hand(-s, 1), elbowR: elbow(s, -1), elbowL: elbow(-s, 1), tool: [0, 0, -1], bare: true,
-  };
-}
 
 /** 二つの姿の間（t＝0 で a、1 で b）。手と道具の向きは間を取り、向きは長さをそろえ直す。 */
 export function between(a: Rig, b: Rig, t: number): Rig {
@@ -186,8 +117,7 @@ export function between(a: Rig, b: Rig, t: number): Rig {
 
 /** 道具の先の長さ（振りの軌跡を描くため）。弓・素手は軌跡を描かない。 */
 function tipLen(l: Look): number {
-  if (l.hold) return l.hold === 'axe' || l.hold === 'pick' ? 7.5 : l.hold === 'hammer' ? 5.6 : 0;
-  if (l.age === 'child') return 0;
+  if (l.hold || l.age === 'child') return 0;
   switch (l.job) {
     case 'watchman': return 13;
     case 'hunter': case 'priest': return 0;
@@ -199,13 +129,12 @@ function tipLen(l: Look): number {
 }
 
 /**
- * 振りの軌跡（立体の座標）：攻撃の「打つ」フレームと、斧・つるはし・槌で打つフレームに、溜めの姿から打つ姿までの道具の先の跡を描く。
+ * 振りの軌跡（立体の座標）：攻撃の「打つ」フレームに、溜めの姿から打つ姿までの道具の先の跡を描く。
  * この大きさでは道具そのものの動きが読みにくいので、跡で振った向きと速さを見せる（騎士・主人公の剣の弧と同じ考え）。
  */
 export function resTrail(l: Look, pose: ResPose, f: number): { p: V3; w: number }[] | null {
   if (l.risen) return null;
-  const strike = (pose === 'attack' && f === 1) || (pose === 'work' && f === 2 && !!l.hold && l.hold !== 'bow' && l.hold !== 'stone');
-  if (!strike) return null;
+  if (pose !== 'attack' || f !== 1) return null;
   const len = tipLen(l);
   if (len <= 0) return null;
   const a = fitRig(l, rigOf(l, pose, f - 1)), b = fitRig(l, rigOf(l, pose, f));
@@ -324,251 +253,23 @@ function rigFarmer(pose: ResPose, f: number): Rig {
   return r;
 }
 
-/**
- * 亡骸（ドット絵の corpseSprite）：倒れの姿から手の物を外し、仰向けに寝かせる（色の灰への寄せは焼く時の tint）。
- * 感染していれば病の色と斑。
- */
-export function corpse(l: Look, r = 1): Model {
-  const key = `corpse:${JSON.stringify(l)}:${r}`;
-  let m = cache.get(key);
-  if (!m) {
-    m = laid(build(l, { ...downRig(l), bare: true }, r), 12);
-    if (l.sick) sickSpots(m);
-    cache.set(key, m);
-  }
-  return m;
-}
 
-/**
- * 布に包んで縄で縛った亡骸（疫病の穢れの元のまわりの死の跡）：亡骸の形を一回り太らせて手足の隙間を埋め、
- * 全体を布にし、体の長さに沿って三か所を縄で縛る。人の大きさは亡骸と同じなので、まわりの人と並べても縮まない。
- */
-export function shroud(l: Look, r = 1, eyes = false): Model {
-  const key = `shroud:${l.sex}${l.age}:${r}:${eyes ? 1 : 0}`;
-  let m = cache.get(key);
-  if (m) return m;
-  const c = corpse({ ...l, hold: undefined }, r);
-  m = new Model(c.r, SHROUD_MATS, c.w / 2 / c.r, c.h / c.r);
-  const solid = (i: number, j: number, k: number) => i >= 0 && j >= 0 && k >= 0 && i < c.w && j < c.d && k < c.h && c.mat[c.idx(i, j, k)] !== 0;
-  let jlo = 1e9, jhi = 0;
-  for (let k = 0; k < m.h; k++)
-    for (let j = 0; j < m.d; j++)
-      for (let i = 0; i < m.w; i++) {
-        // 手足の間の隙間だけを布で埋める（両側に体がある所）。太らせると、人ではなく俵に見える。
-        const on = solid(i, j, k) || (solid(i - 1, j, k) && (solid(i + 1, j, k) || solid(i + 2, j, k))) || (solid(i, j, k + 1) && solid(i, j, k - 1));
-        if (!on) continue;
-        m.mat[m.idx(i, j, k)] = SH_CLOTH;
-        jlo = Math.min(jlo, j); jhi = Math.max(jhi, j);
-      }
-  const len = Math.max(1, jhi - jlo);
-  const bands = [0.24, 0.5, 0.78].map((t) => Math.round(jlo + t * len));
-  for (let k = 0; k < m.h; k++)
-    for (let j = 0; j < m.d; j++)
-      for (let i = 0; i < m.w; i++) {
-        const at = m.idx(i, j, k);
-        if (!m.mat[at]) continue;
-        // 縄は二列で締め、布は体を横切る皺で明暗を分け、大きめの斑の染みを置く（細かく散らすとノイズに見える）。
-        m.mat[at] = bands.some((b) => j === b || j === b + 1) ? SH_ROPE : hsh(i * 0.3, j * 0.3, k * 0.5, 91) < 0.26 ? SH_STAIN : (j + (i >> 2)) % 4 === 0 ? SH_FOLD : SH_CLOTH;
-      }
-  // 疫病の塊になる山の包み：頭の所の布が裂け、白く濁った目が二つ光る（夜、灯りの外でも山に何かがいると気づける印）。
-  if (eyes) {
-    let si = 0, sj = 0, n = 0, top = 0;
-    for (let k = 0; k < c.h; k++) for (let j = 0; j < c.d; j++) for (let i = 0; i < c.w; i++) if (c.part[c.idx(i, j, k)] === Part.Head && c.mat[c.idx(i, j, k)]) { si += i; sj += j; n++; top = Math.max(top, k); }
-    if (n) {
-      // 目は一つ 2×2 の大きさにする（1 ピクセルだと、夜の画面で見えなかった）。
-      const ci = Math.round(si / n), cj = Math.round(sj / n), gap = Math.max(2, Math.round(2 * r));
-      for (const di of [-gap, gap - 1]) {
-        for (const [ei, ej] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-          for (let k = m.h - 1; k >= 0; k--) {
-            const at = m.idx(ci + di + ei, cj + ej, k);
-            if (m.mat[at]) { m.mat[at] = SH_EYE; break; }
-          }
-        }
-      }
-    }
-  }
-  cache.set(key, m);
-  return m;
-}
-/**
- * 包んだ布の色：暗い灰の布に、明るい麻縄の縛り目と、黒ずんだ染み。死者の群れの骨の山（白く晒した骨）と明るさで分かれるよう、
- * 布は暗くし、縛った縄を明るく浮かせて「縄で縛った包み」と読ませる（布と骨がどちらも淡いと、穢れの元の光で同じ黄色い塊になる）。
- */
-const SH_CLOTH = 1, SH_FOLD = 2, SH_STAIN = 3, SH_ROPE = 4, SH_EYE = 5;
-const SHROUD_MATS: Mat[] = [
-  { r: ramp(0) },
-  { r: ramp(0x4a4842, 0.16, 0.34) },
-  { r: ramp(0x393833, 0.14, 0.34) },
-  { r: ramp(0x241f18, 0.12, 0.3) },
-  { r: ramp(0xa08c5e, 0.2, 0.3) },
-  { r: ramp(0xe8f2d4), flat: 0xe8f2d4, glow: true }, // 布の裂け目から光る、白く濁った目
-];
 
-/**
- * 焼けた骸（大火で落ちた町の穢れの元のまわり）：亡骸の形のまま炭になり、上の面に灰が積もり、ひびに残り火が光る。
- * 人の大きさは亡骸と同じ（まわりの人と並べても縮まない）。
- */
-export function charred(l: Look, r = 1): Model {
-  const key = `charred:${l.sex}${l.age}:${r}`;
-  let m = cache.get(key);
-  if (m) return m;
-  const c = corpse({ ...l, hold: undefined }, r);
-  m = new Model(c.r, CHAR_MATS, c.w / 2 / c.r, c.h / c.r);
-  for (let k = 0; k < m.h; k++)
-    for (let j = 0; j < m.d; j++)
-      for (let i = 0; i < m.w; i++) {
-        if (c.mat[c.idx(i, j, k)] === 0) continue;
-        const top = k + 1 >= c.h || c.mat[c.idx(i, j, k + 1)] === 0;
-        // 炭の黒を主にし、上の面に灰を少し（灰が多いと骨の淡い色に寄り、焼けた人の黒い形が読めない）。炭の面に、まれに残り火のひび（細かく散らすとノイズに見えるので少なく）。
-        m.mat[m.idx(i, j, k)] = top && hsh(i * 0.5, j * 0.5, k, 77) < 0.18 ? CH_ASH : hsh(i * 0.4, j * 0.4, k * 0.5, 78) < 0.03 ? CH_EMBER : (i + j + k) % 3 === 0 ? CH_CHAR2 : CH_CHAR;
-      }
-  cache.set(key, m);
-  return m;
-}
-/**
- * 飢えて死んだ骸（飢えで落ちた町の穢れの元のまわり）：亡骸の形から胴の両脇を削って痩せさせ、腹をへこませ、
- * 服は色の抜けたぼろにして、胸の裂け目から肋の浮いた肌を覗かせる。人の大きさは亡骸と同じ（まわりの人と並べても縮まない）。
- */
-export function starved(l: Look, r = 1, bones = false): Model {
-  const key = `${bones ? 'forsaken' : 'starved'}:${l.sex}${l.age}:${r}`;
-  let m = cache.get(key);
-  if (m) return m;
-  const c = corpse({ ...l, hold: undefined }, r);
-  m = new Model(c.r, bones ? FORSAKEN_MATS : STARVED_MATS, c.w / 2 / c.r, c.h / c.r);
-  // 胴の長さ（寝かせた形なので、体の長さは j、頭が小さい j の側、上が k）。胴は首（頭の下の端）から肩と腰の間の長さまで。
-  // 帯から下のスカートと子どもの衣も胴と同じ部位なので、部位だけで測ると裾まで胴に数えてしまう。
-  let neck = -1;
-  for (let k = 0; k < c.h; k++)
-    for (let j = 0; j < c.d; j++)
-      for (let i = 0; i < c.w; i++) if (c.mat[c.idx(i, j, k)] && c.part[c.idx(i, j, k)] === Part.Head) neck = Math.max(neck, j);
-  const jlo = neck + 1, jhi = jlo + Math.round(torsoLen(l) * r) - 1, jmid = (jlo + jhi) / 2;
-  const inTorso = (j: number) => j >= jlo && j <= jhi;
-  // 胴の幅は段（j）ごとに測る（肩と腰で幅が違う）。
-  const ilo = new Int16Array(c.d).fill(9999), ihi = new Int16Array(c.d).fill(-1);
-  for (let k = 0; k < c.h; k++)
-    for (let j = jlo; j <= Math.min(jhi, c.d - 1); j++)
-      for (let i = 0; i < c.w; i++) if (c.mat[c.idx(i, j, k)] && c.part[c.idx(i, j, k)] === Part.Body) { ilo[j] = Math.min(ilo[j], i); ihi[j] = Math.max(ihi[j], i); }
-  const open = (i: number, j: number, k: number) => k + 1 >= c.h || c.mat[c.idx(i, j, k + 1)] === 0;
-  for (let k = 0; k < c.h; k++)
-    for (let j = 0; j < c.d; j++)
-      for (let i = 0; i < c.w; i++) {
-        const at = c.idx(i, j, k), src = c.mat[at];
-        if (!src) continue;
-        const torso = c.part[at] === Part.Body && inTorso(j);
-        // 胴の両脇を削る（子どもの細い胴は削ると途切れるので削らない）。
-        if (torso && ihi[j] - ilo[j] >= 5 && (i === ilo[j] || i === ihi[j])) continue;
-        // 腹（胴の下半分）の上の面を一段削って、へこませる。
-        if (torso && j > jmid && k > 1 && open(i, j, k)) continue;
-        const to = m.idx(i, j, k);
-        m.part[to] = c.part[at];
-        if (src === SKIN || src === SKIN_SH) m.mat[to] = src === SKIN ? ST_SKIN : ST_SKIN_D;
-        else if (src === HAIR) m.mat[to] = ST_HAIR;
-        // 胸（胴の上半分）の上の面は、ぼろが裂けて肌が覗き、肋が横の筋になって浮く。
-        else if (torso && j <= jmid && j > jlo + 1 && open(i, j, k) && hsh(i * 0.5, j * 0.3, k, 83) < 0.6) m.mat[to] = j % 2 ? ST_SKIN : ST_RIB;
-        else m.mat[to] = hsh(i * 0.4, j * 0.4, k * 0.5, 84) < 0.3 ? ST_RAG_D : ST_RAG;
-      }
-  cache.set(key, m);
-  return m;
-}
 /** 腰から肩までの胴の長さ（体を作る所と、飢えた骸で胴を測る所で同じ値を使う）。女の胴は一段短い。 */
 export function torsoLen(l: Look): number {
   return l.age === 'child' ? 5.6 : l.sex === 'f' ? 7.3 : 8.2;
 }
-/**
- * 見捨てられて一人で死んだ者の骸（見捨てられた町の穢れの元のまわり）：飢えた骸と同じ痩せた形を、
- * 何年も野ざらしで骨になった色にする。肌は褪せた骨、肋の間は暗い隙、ぼろは色の抜けた毛織り。
- */
-export function forsaken(l: Look, r = 1): Model {
-  return starved(l, r, true);
-}
 
-/**
- * 寝床で毛布をかけたまま骨になった者（見捨てられた町の、戸を内から閉ざした家の中）：亡骸の形の手足の隙間を
- * 毛布で埋め（布の亡骸と同じ）、頭だけが骨で出る。毛布は褪せた赤茶の毛織りに、体を横切る折り目。
- */
-export function abed(l: Look, r = 1): Model {
-  const key = `abed:${l.sex}${l.age}:${r}`;
-  let m = cache.get(key);
-  if (m) return m;
-  const c = corpse({ ...l, hold: undefined }, r);
-  m = new Model(c.r, ABED_MATS, c.w / 2 / c.r, c.h / c.r);
-  const solid = (i: number, j: number, k: number) => i >= 0 && j >= 0 && k >= 0 && i < c.w && j < c.d && k < c.h && c.mat[c.idx(i, j, k)] !== 0;
-  for (let k = 0; k < m.h; k++)
-    for (let j = 0; j < m.d; j++)
-      for (let i = 0; i < m.w; i++) {
-        const at = c.idx(i, j, k);
-        if (solid(i, j, k) && c.part[at] === Part.Head) {
-          // 頭蓋：目と鼻の穴は、上を向いた顔の面の暗い窪み。
-          const top = k + 1 >= c.h || c.mat[c.idx(i, j, k + 1)] === 0;
-          m.mat[m.idx(i, j, k)] = top && hsh(i, j, k, 85) < 0.18 ? AB_HOLE : AB_BONE;
-          continue;
-        }
-        const on = solid(i, j, k) || (solid(i - 1, j, k) && (solid(i + 1, j, k) || solid(i + 2, j, k))) || (solid(i, j, k + 1) && solid(i, j, k - 1));
-        if (!on) continue;
-        m.mat[m.idx(i, j, k)] = (j + (i >> 2)) % 5 === 0 ? AB_FOLD : AB_WOOL;
-      }
-  cache.set(key, m);
-  return m;
-}
-/** 寝床の骸の色：褪せた骨と目の穴、褪せた赤茶の毛布と折り目。 */
-const AB_BONE = 1, AB_HOLE = 2, AB_WOOL = 3, AB_FOLD = 4;
-const ABED_MATS: Mat[] = [
-  { r: ramp(0) },
-  { r: ramp(0xa8a290, 0.18, 0.34) },
-  { r: ramp(0x2a2620, 0.1, 0.3) },
-  { r: ramp(0x6a4638, 0.16, 0.34) },
-  { r: ramp(0x50342a, 0.14, 0.32) },
-];
-/** 野ざらしの骸の色（STARVED_MATS と同じ並び）：褪せた骨、骨の影、肋の間の隙、灰色の髪、色の抜けた毛織りのぼろ。 */
-const FORSAKEN_MATS: Mat[] = [
-  { r: ramp(0) },
-  { r: ramp(0xa8a290, 0.18, 0.34) },
-  { r: ramp(0x86806e, 0.16, 0.34) },
-  { r: ramp(0x2a2620, 0.1, 0.3) },
-  { r: ramp(0x6a6862, 0.14, 0.34) },
-  { r: ramp(0x4a4e50, 0.14, 0.32) },
-  { r: ramp(0x363a3c, 0.12, 0.3) },
-];
 
-/**
- * 飢えた骸の色：血の気の失せた灰色の肌と、肋の影、灰色の髪、暗いぼろ。肌は明るい黄土色にしない（穢れの元の光を受けて黄色い塊に飛ぶ）。
- * 肌とぼろの明暗の差で、横たわる人の形と肋を読ませる。
- */
-const ST_SKIN = 1, ST_SKIN_D = 2, ST_RIB = 3, ST_HAIR = 4, ST_RAG = 5, ST_RAG_D = 6;
-const STARVED_MATS: Mat[] = [
-  { r: ramp(0) },
-  { r: ramp(0x86847a, 0.16, 0.34) },
-  { r: ramp(0x6c6a60, 0.14, 0.34) },
-  { r: ramp(0x3a3830, 0.12, 0.3) },
-  { r: ramp(0x5a5a56, 0.14, 0.34) },
-  { r: ramp(0x3e3a32, 0.14, 0.32) },
-  { r: ramp(0x2e2a24, 0.12, 0.3) },
-];
 
-/** 焼けた骸の色：炭の黒と焦げ茶、上に積もった灰、ひびの残り火（夜に光る）。 */
-const CH_CHAR = 1, CH_CHAR2 = 2, CH_ASH = 3, CH_EMBER = 4;
-const CHAR_MATS: Mat[] = [
-  { r: ramp(0) },
-  { r: ramp(0x1e1a17, 0.14, 0.3) },
-  { r: ramp(0x2c221a, 0.14, 0.3) },
-  { r: ramp(0x6a665e, 0.16, 0.34) },
-  { r: ramp(0xc8642a), flat: 0xc8642a, glow: true },
-];
-
-/** 姿のリグ（倒れは寝かせる前の立ち姿・倒れ伏しは這う姿）。体つきを重ねる前（fitRig の前）。 */
-export function rigFor(l: Look, pose: ResPose, f: number): Rig {
-  return pose === 'down' ? downRig(l) : pose === 'fallen' ? fallenRig(l, f) : rigOf(l, pose, f);
-}
 
 const cache = new Map<string, Model>();
 export function resident(l: Look, pose: ResPose, f: number, r = 1): Model {
-  const key = `${l.hold ?? ''}${l.aim ?? ''}${l.sex}${l.age}${l.job}${l.hair}${l.skin}${l.cloth}${l.grey ? 'g' : ''}${l.sick ? 's' : ''}${l.risen ? 'z' : ''}${l.zombie ? 'Z' : ''}${l.hanged ? 'h' : ''}${l.armor ?? ''}${l.variant ?? ''}${l.garb ?? ''}${l.hurt ? 'w' : ''}${l.bandage ? 'b' : ''}:${pose}:${f}:${r}`;
+  const key = `${l.hold ?? ''}${l.sex}${l.age}${l.job}${l.hair}${l.skin}${l.cloth}${l.grey ? 'g' : ''}${l.risen ? 'z' : ''}${l.zombie ? 'Z' : ''}${l.hanged ? 'h' : ''}${l.armor ?? ''}${l.variant ?? ''}:${pose}:${f}:${r}`;
   let m = cache.get(key);
   if (!m) {
-    // 倒れ：道具を体に沿わせた立ち姿を、仰向けに寝かせる（薬師の籠は下ろす）。
-    const g = rigFor(l, pose, f);
-    m = pose === 'down' ? laid(build(l, g, r), 12) : pose === 'fallen' ? laidProne(build(l, g, r), FALLEN_H) : build(l, g, r);
-    if (l.sick) sickSpots(m);
+    // 倒れ（屍者）：腕を体に沿わせた立ち姿を、仰向けに寝かせる。
+    m = pose === 'down' ? laid(build(l, rigJob(l, 'down', 0), r), 12) : build(l, rigOf(l, pose, f), r);
     if (l.risen) risenRot(m);
     if (l.variant) variantDetail(m, l.variant, f);
     cache.set(key, m);
@@ -628,46 +329,6 @@ function variantDetail(m: Model, v: NonNullable<Look['variant']>, f: number): vo
   }
 }
 
-/** 病の斑：肌のボクセルの 4 分の 1 ほどを灰緑の斑にする（ドット絵の sickRecolor と同じ割合）。 */
-export function sickSpots(m: Model): void {
-  for (let i = 0; i < m.mat.length; i++) {
-    if (m.mat[i] !== SKIN && m.mat[i] !== SKIN_SH) continue;
-    const x = i % m.w, y = Math.floor(i / m.w) % m.d, z = Math.floor(i / (m.w * m.d));
-    if (hsh(x * 0.5, y * 0.5, z * 0.5, 77) < 0.24) m.mat[i] = SICK_SPOT;
-  }
-}
-
-/** 倒れ伏した者を寝かせた時の高さ（上体を起こすので、亡骸より高い）。 */
-const FALLEN_H = 16;
-/**
- * 倒れ伏した姿（寝かせる前の立ち姿で作り、うつ伏せに寝かせる）：亡骸（仰向けに伸び切って手の物もない）と見分けられ、
- * 這う姿に見えるよう、ほふく前進の形にする。胴はわずかに反らせて（うつ伏せに寝かせると胸が少し浮く）、両肘を地につき、
- * 前腕を地に這わせる。片方の肘を頭の脇まで前へ出し、もう片方は胸の脇へ引いて、フレームごとに左右を入れ替える（腕立てのように伸ばさない）。
- * 手の物は落としている。前（+y）が地面の側、上（+z）が頭の先。
- */
-function fallenRig(l: Look, f: number): Rig {
-  const kid = l.age === 'child';
-  const k = kid ? 0.6 : 1;
-  const r: Rig = { ...rigOf(l, 'idle', 0, false), bare: true, noBasket: true, bob: 0, crouch: 0, stride: [0.3, -0.3], lift: [0, 0] };
-  r.lean = f ? -0.34 : -0.28; // 肘で胸と頭を持ち上げ、前を見る（亡骸のように伸び切らない）
-  // 肩の高さ（build の sho と同じ割り出し）から、肘と手を置く。地面の側（+y）は胸の前の面のすぐ外。
-  const sho = (kid ? 6 : l.age === 'elder' ? 10 : 11) + torsoLen(l);
-  const ground = 2.6 * k;
-  const fwd = (side: number): [V3, V3] => [[side * 3.0 * k, ground, sho + 3.2 * k], [side * 1.7 * k, ground + 0.4, sho + 7.4 * k]];
-  const back = (side: number): [V3, V3] => [[side * 3.8 * k, ground, sho - 3.0 * k], [side * 2.6 * k, ground + 0.4, sho + 1.0 * k]];
-  const [eR, hR] = f ? back(-1) : fwd(-1), [eL, hL] = f ? fwd(1) : back(1);
-  r.elbowR = eR; r.handR = hR; r.elbowL = eL; r.handL = hL;
-  return r;
-}
-
-/** 倒れの姿（道具を体に沿わせた立ち姿。寝かせる前）。 */
-function downRig(l: Look): Rig {
-  const old = l.age !== 'elder' && (l.job === 'herbalist' || l.job === 'farmer' || (l.age === 'child' && l.sex === 'm'));
-  return l.age === 'child' && !old ? rigOf(l, 'idle', 0, false) : !old ? rigJob(l, 'down', 0)
-    : l.job === 'herbalist'
-    ? { ...rigOf(l, 'idle', 0, false), handR: [-3.9, 0.4, 12], tool: [0, 0.06, -1], noBasket: true }
-    : { ...rigOf(l, 'idle', 0, false), handR: [-4.4, 0.6, 12], tool: [0, 0.06, -1] };
-}
 
 export interface Ctx {
   m: Model; l: Look; G: Garb3; F: Frame; g: Rig; r: number; fem: boolean; kid: boolean; elder: boolean;
@@ -703,7 +364,7 @@ export function fitRig(l: Look, g: Rig): Rig {
   if (g.low && !rest) return { ...g, crouch: g.crouch + dz };
   const up = (p: V3): V3 => [p[0], p[1], p[2] + rest];
   const o = (p: V3 | undefined): V3 | undefined => (p ? up(p) : undefined);
-  return { ...g, crouch: g.crouch + lift, handR: up(g.handR), handL: up(g.handL), elbowR: o(g.elbowR), elbowL: o(g.elbowL), stone: o(g.stone), herb: o(g.herb), sheaf: o(g.sheaf), rope: o(g.rope) };
+  return { ...g, crouch: g.crouch + lift, handR: up(g.handR), handL: up(g.handL), elbowR: o(g.elbowR), elbowL: o(g.elbowL) };
 }
 
 function build(l: Look, g0: Rig, r: number): Model {
@@ -913,12 +574,6 @@ function build(l: Look, g0: Rig, r: number): Model {
   };
   arm(Part.ArmR, shR, g.handR, -1);
   arm(Part.ArmL, shL, g.handL, 1);
-  // 手当てを受けた人は、左の二の腕に白い包帯を巻く。
-  if (l.bandage) {
-    const elbow = kid ? add(lerp3(shL, g.handL, 0.5), [0.3, -0.45, 0]) : g.elbowL ?? add(lerp3(shL, g.handL, 0.5), [0.5, -0.6, 0]);
-    m.cap(Part.ArmL, lerp3(shL, elbow, 0.3), lerp3(shL, elbow, 0.65), kid ? 0.95 : 1.15, BANDAGE);
-  }
-
   if (kid) {
     if (fem) girlHead(ctx); else boyHead(m, g, T, sho);
     // 子どもの主人公も、右手の物と左手の丸盾か松明を持つ（前は頭を作ったところで返し、素手のままだった）。
@@ -977,33 +632,31 @@ function build(l: Look, g0: Rig, r: number): Model {
   if (herb) {
     // 背の籠：肩の上から背の半ばまで。平たい楕円の筒で、口は少し広い。編み目は斜めの暗い筋、口の縁と底は暗い。
     // 口からは摘んだ薬草がのぞく。籠の負い紐は肩に掛かり、正面から肩の上に見える。
-    if (!g.noBasket) {
-      // 籠の大きさは体つきで変えず、背の面に沿うよう前後だけを動かす。
-      const bt = sho + 0.8, bb = sho - 4.9, bc: V3 = [0, -3.25 + backShift(F), 0];
-      m.fill(Part.Extra, ...B([-4, -6, bb - 0.5], [4, 0, bt + 3]), (x, y, z) => {
-        const [lx, ly, lz] = Ti(x, y, z);
-        if (lz > bt || lz < bb) return 0;
-        const tz = (lz - bb) / (bt - bb);
-        const rx = 2.45 + tz * 0.35, ry = 1.45 + tz * 0.2;
-        const q = (lx / rx) ** 2 + ((ly - bc[1]) / ry) ** 2;
-        if (q > 1) return 0;
-        if (lz > bt - 0.8) return q < 0.45 ? (hsh(lx, ly, 0, 8) < 0.25 ? HERB_L : HERB) : STRAW_D; // 口の縁と、中の薬草
-        if (lz < bb + 0.7) return STRAW_D;
-        const u = Math.atan2(ly - bc[1], lx) * 2.2; // 周りの長さに近い
-        return (((u + lz) % 2.4) + 2.4) % 2.4 < 0.75 ? STRAW_D : STRAW;
-      });
-      // 口からのぞく薬草の茎と葉。三角巾と色が続かないよう、真ん中を避けて左右と奥に、暗い緑を多く。
-      for (const [dx, dy, h, c] of [[-1.5, -3.0, 1.6, HERB], [1.4, -3.2, 1.9, HERB], [-0.3, -4.0, 1.4, HERB_L], [0.7, -3.9, 1.0, HERB]] as [number, number, number, number][]) {
-        const a = T([dx, dy + backShift(F), bt - 0.5]), b2 = T([dx * 1.3, dy - 0.4 + backShift(F), bt + h]);
-        m.cap(Part.Extra, a, b2, 0.5, c);
-        m.ell(Part.Extra, b2, 0.7, 0.7, 0.55, c);
-      }
-      // 負い紐：籠の口から肩を越え、脇の前へ。
-      for (const sd of [-1, 1]) {
-        const p0 = T([sd * 1.6, -2.0 + backShift(F), bt - 0.4]), p1 = Tb([sd * 2.3, 0.1, sho + 0.75]), p2 = Tb([sd * 2.7, 1.6, sho - 2.6]);
-        m.cap(Part.Extra, p0, p1, 0.45, STRAW_D);
-        m.cap(Part.Extra, p1, p2, 0.45, STRAW_D);
-      }
+    // 籠の大きさは体つきで変えず、背の面に沿うよう前後だけを動かす。
+    const bt = sho + 0.8, bb = sho - 4.9, bc: V3 = [0, -3.25 + backShift(F), 0];
+    m.fill(Part.Extra, ...B([-4, -6, bb - 0.5], [4, 0, bt + 3]), (x, y, z) => {
+      const [lx, ly, lz] = Ti(x, y, z);
+      if (lz > bt || lz < bb) return 0;
+      const tz = (lz - bb) / (bt - bb);
+      const rx = 2.45 + tz * 0.35, ry = 1.45 + tz * 0.2;
+      const q = (lx / rx) ** 2 + ((ly - bc[1]) / ry) ** 2;
+      if (q > 1) return 0;
+      if (lz > bt - 0.8) return q < 0.45 ? (hsh(lx, ly, 0, 8) < 0.25 ? HERB_L : HERB) : STRAW_D; // 口の縁と、中の薬草
+      if (lz < bb + 0.7) return STRAW_D;
+      const u = Math.atan2(ly - bc[1], lx) * 2.2; // 周りの長さに近い
+      return (((u + lz) % 2.4) + 2.4) % 2.4 < 0.75 ? STRAW_D : STRAW;
+    });
+    // 口からのぞく薬草の茎と葉。三角巾と色が続かないよう、真ん中を避けて左右と奥に、暗い緑を多く。
+    for (const [dx, dy, h, c] of [[-1.5, -3.0, 1.6, HERB], [1.4, -3.2, 1.9, HERB], [-0.3, -4.0, 1.4, HERB_L], [0.7, -3.9, 1.0, HERB]] as [number, number, number, number][]) {
+      const a = T([dx, dy + backShift(F), bt - 0.5]), b2 = T([dx * 1.3, dy - 0.4 + backShift(F), bt + h]);
+      m.cap(Part.Extra, a, b2, 0.5, c);
+      m.ell(Part.Extra, b2, 0.7, 0.7, 0.55, c);
+    }
+    // 負い紐：籠の口から肩を越え、脇の前へ。
+    for (const sd of [-1, 1]) {
+      const p0 = T([sd * 1.6, -2.0 + backShift(F), bt - 0.4]), p1 = Tb([sd * 2.3, 0.1, sho + 0.75]), p2 = Tb([sd * 2.7, 1.6, sho - 2.6]);
+      m.cap(Part.Extra, p0, p1, 0.45, STRAW_D);
+      m.cap(Part.Extra, p1, p2, 0.45, STRAW_D);
     }
     if (g.hero) gearOf(ctx); // 主人公：左手の丸盾か松明（右手は務めの道具のまま、ほかの武器ならそれ）
     if (g.bare || (g.hero && g.weapon && g.weapon !== 'tool')) return m;
@@ -1061,7 +714,7 @@ function build(l: Look, g0: Rig, r: number): Model {
   if (g.bare || (g.hero && g.weapon && g.weapon !== 'tool')) return m;
   if (l.hold) { holdGear(ctx); return m; }
   // 鍬（農夫の務めの道具）。
-  hoeTool(m, g.handR, g.tool, RES_TOOL);
+  hoeTool(m, g.handR, g.tool);
   return m;
 }
 

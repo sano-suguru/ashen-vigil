@@ -5,8 +5,8 @@ import { rafterHold, rafters, shingleCourses } from '../../src/render/stack';
 import { BUILDING_SCALE, CATHEDRAL_BODY } from '../../src/game/constants';
 
 describe('斜面に削って焼く板屋根', () => {
-  // 板屋根を斜面に削って焼くモデル（南北の棟の家と、東西の棟の倉庫・こけら葺きの鍛冶場（段 1、火の落ちた 4））。
-  const fine: [ModelName, number][] = [...[...Array(7).keys()].map((v): [ModelName, number] => ['house', v]), ['storehouse', 0], ['smithy', 1], ['smithy', 4]];
+  // 板屋根を斜面に削って焼くモデル（南北の棟の家と、東西の棟の倉庫・こけら葺きの鍛冶場（段 1））。
+  const fine: [ModelName, number][] = [...[...Array(7).keys()].map((v): [ModelName, number] => ['house', v]), ['storehouse', 0], ['smithy', 1]];
   // 粉挽きの町の水車小屋（町の印の 0）も削る屋根だが、北の屋根が崩れ落ちていて、崩れた縁は板が一層しか残らないので、ここには入れない。
 
   test('妻壁は屋根の板の層まで上がらない（削った板の間から壁の角が段ごとに覗かない）', () => {
@@ -30,8 +30,8 @@ describe('斜面に削って焼く板屋根', () => {
           }
       expect(gable, `${name}:${v}`).toBeGreaterThan(0);
     }
-    // 型1の民家・倉庫・こけら葺きの鍛冶場の二つ（どれかが削る屋根でなくなったら気づく）。
-    expect(models).toBe(4);
+    // 型1の民家・倉庫・こけら葺きの鍛冶場（どれかが削る屋根でなくなったら気づく）。
+    expect(models).toBe(3);
   });
 
   test('棟が東西に通る倉庫の屋根も、棟を横切る向きを y に取り、棟に沿って屋根の端から端まで削る', () => {

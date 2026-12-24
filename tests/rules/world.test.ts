@@ -2,7 +2,9 @@
 import { describe, expect, test } from 'vitest';
 import { WORLD, LANDS, buildZone } from '../../src/game/places';
 import { Flow } from '../../src/game/flow';
-import { FREE, SHUT, type Zone } from '../../src/world/zone';
+import { FREE, SHUT, SOLID, type Zone } from '../../src/world/zone';
+import { Game } from '../../src/game/game';
+import { makeLapse } from '../../src/lapse';
 import { FOES } from '../../src/game/foes';
 import { BOSSES } from '../../src/game/deep-bosses';
 import { MODEL_VARIANTS, type ModelName } from '../../src/art/models';
@@ -34,6 +36,35 @@ describe.each(Object.keys(WORLD))('%s', (id) => {
     const key = (s: number): string => { const z = buildZone(id, s); return JSON.stringify([z.props.slice(0, 400), z.packs]); };
     expect(key(5)).toBe(key(5)); expect(key(5)).not.toBe(key(6));
   });
+});
+
+// 場所の目玉（landmark の型と数）。部屋の道は中心どうしを結ぶので、道に掛かる物をただ退けると、中心に据えた目玉から消える。
+test.each([['gallows', 1, 3], ['fort', 11, 1], ['swords', 6, 1], ['abbey', 0, 1], ['inn', 10, 1], ['tree', 7, 1], ['chapel', 4, 1], ['quarry', 8, 1], ['valley', 3, 4], ['tower', 9, 1], ['manor', 5, 1]] as const)('%s の目玉の建物は、どのシードでも残る', (id, v, n) => {
+  for (const seed of [1, 2, 3, 4, 5, 6]) expect(buildZone(id, seed).props.filter((p) => p.kind === 'landmark' && p.variant === v).length, `シード ${seed}`).toBe(n);
+});
+
+test('塚の石の入口と騎士の墓は、道に橋が掛かるシードでも残る', () => {
+  // 橋の両脇は水で、何を退けても道は広がらない。その道に掛かっただけの建物まで退けない。
+  for (const seed of [5, 7, 9, 26]) { const z = buildZone('field', seed), gate = z.portals.find((p) => p.to === 'barrows')!; expect(z.props.some((p) => p.kind === 'landmark' && p.variant === 2), `墓 ${seed}`).toBe(true); expect(z.props.some((p) => p.kind === 'cryptgate' && Math.hypot(p.x - gate.x, p.y - gate.y) < 60), `入口 ${seed}`).toBe(true); }
+});
+
+test('退けた篝火の灯は残らない', () => {
+  for (const [id, seed] of [['oldmine', 1], ['city', 3], ['watchpost', 2]] as const) { const z = buildZone(id, seed); for (const l of z.lights) if (l.fire && l.z === 11) expect(z.props.some((p) => Math.hypot(p.x - l.x, p.y - l.y) < 40), `${id} ${l.x},${l.y}`).toBe(true); }
+});
+
+test('タイムラプスに置く物は、どの時も実在する姿になる', () => {
+  // 描く側は番号を姿の数で割った余りで引くので、姿を減らすと、秋に実るはずの畑が芽に戻るような誤りが黙って起きる。
+  const real = new Game({ seed: 1 }), fx = new Proxy({}, { get: () => () => {} }) as never, bad = new Set<string>();
+  for (const kind of ['fall', 'rider', 'lampkeeper', 'manor', 'sleep', 'keep'] as const) { const at = LANDS.find((q) => q.lord === kind)?.at; if (at) real.enter(at); const l = makeLapse(kind, real), z = l.g.zone; for (let t = 0; t <= 1; t += 0.02) { l.step(t, l.secs * 0.02, fx); for (const p of [...z.props, ...z.decor]) if (p.kind !== 'cliff' && !(p.variant < (MODEL_VARIANTS[p.kind as ModelName] ?? 0))) bad.add(`${kind} ${p.kind}:${p.variant}`); } }
+  expect([...bad]).toEqual([]);
+});
+
+// 幅が一マスの隙間は、体が真ん中に揃わないと通れない。敵も主人公の仲間も自動プレイも通れると数えるので、押し続ければ抜けられないと、目の前で止まる。
+test('一マスの隙間は、進む向きへ押し続ければ抜けられる', () => {
+  const g = new Game({ seed: 1 }), h = g.hero; g.enter('fort'); g.foes = [];
+  const z = g.zone, x0 = 2080, y0 = 3400;
+  for (let j = -6; j <= 6; j++) for (let i = -12; i <= 12; i++) z.nav[z.cellOf(x0 + i * 8, y0 + j * 8)] = j === 0 && i !== 0 ? SOLID : FREE;
+  for (const off of [-3.4, -1, 0.7, 3.2]) { h.x = x0 + 4 + off; h.y = y0 - 20; for (let i = 0; i < 40; i++) g.heroMove(0, 1.7); expect(h.y, `ずれ ${off}`).toBeGreaterThan(y0 + 12); }
 });
 
 test('出入口は往復できる', () => {

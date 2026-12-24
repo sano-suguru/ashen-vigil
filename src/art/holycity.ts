@@ -1034,19 +1034,16 @@ const peeledGold = (x: number, y: number, z: number, s: number) => (vn(x, y, z, 
  * 聖域の擁壁：持ち上げた台の縁を、地面から台の上まで白い石で積み、上に手すり壁を立てる。x 方向に 24。外の面は +y（台は -y の側）。
  * 地面から積むので、モデルの真ん中を台の縁のすぐ外に置く。v=1 は押し寄せた群れに崩された区画（手すりが落ち、外へ瓦礫がこぼれる）。
  */
-export function sanctumWall(v: number): VoxelModel {
+export function sanctumWall(): VoxelModel {
   const T = DECK_OUT;
   const m = new VoxelModel(24, 10, T + 5);
-  const S = 1401 + v;
+  const S = 1401;
   for (let x = 0; x < 24; x++) {
-    // 崩れた区画は、真ん中が台の高さの半ばまで欠ける。
-    const gap = v === 1 ? Math.max(0, 1 - Math.abs(x - 11.5) / 9) : 0;
-    const top = Math.round(T - 1 - gap * T * 0.5 + (v === 1 ? (hh(x, 0, 1, S) - 0.5) * 2 : 0));
+    const top = T - 1;
     for (let z = 0; z <= top; z++) {
       const y1 = z < 3 ? 8 : 7; // 根石は外へ一段張り出す
-      for (let y = 0; y <= y1; y++) m.put(x, y, z, z === top && gap === 0 ? paleTop(x, y, z, S) : pale(x + (y === y1 ? 0 : 3), z, S, x, y, 0.6, 0.15));
+      for (let y = 0; y <= y1; y++) m.put(x, y, z, z === top ? paleTop(x, y, z, S) : pale(x + (y === y1 ? 0 : 3), z, S, x, y, 0.6, 0.15));
     }
-    if (gap > 0) continue;
     // 縁の蛇腹（台の上の面の縁を外へ張り出す）と、手すり壁（親柱の間に細い手すり子）。
     m.put(x, 8, T - 1, paleTop(x, 8, T - 1, S + 1));
     const post = x % 6 === 0 || x === 23;
@@ -1057,11 +1054,7 @@ export function sanctumWall(v: number): VoxelModel {
     if (post) m.put(x, 5, T + 4, paleTop(x, 5, T + 4, S + 4));
   }
   // 付け柱（外の面を区切る）
-  for (const x of [0, 12, 23]) if (v === 0 || x !== 12) m.box(x, 8, 0, x, 9, T - 2, (xx, y, z) => pale(y + xx, z, S + 5, xx, y, 0.7));
-  if (v === 1) {
-    rubble(m, 12, 8, 7, 2, 3, S, 0);
-    rubble(m, 9, 3, 5, 2, 2, S + 1, 0);
-  }
+  for (const x of [0, 12, 23]) m.box(x, 8, 0, x, 9, T - 2, (xx, y, z) => pale(y + xx, z, S + 5, xx, y, 0.7));
   mossTops(m, 0.15, S + 6);
   return m;
 }
@@ -1480,25 +1473,16 @@ export function gibbet(): VoxelModel {
  * v0 は石の柱の上に小さな切妻の龕と聖者、v1 は木の小屋根の下に粗い聖者の像、v2 は焼けて倒れた祠。
  * 足もとに溶けた蝋燭と手向けの物（今も誰かが灯す）。
  */
-export function wayShrine(v: number): VoxelModel {
+export function wayShrine(): VoxelModel {
   const m = new VoxelModel(12, 12, 32);
-  const S = 2301 + v * 7;
+  const S = 2301;
   const st = (x: number, y: number, z: number) => masonry(x + y, z, S, x, y, { moss: 0.8, soot: 0.2 });
-  const fig = (x: number, y: number, z: number) => jit(pick(C.stoneLight, x, z, S + 1), x, y, z, 0.05);
   m.box(2, 2, 0, 9, 9, 0, (x, y, z) => masonry(x + y, z, S + 2, x, y, { moss: 1, dark: true }));
-  if (v === 2) {
-    // 倒れた柱と、割れた龕。蝋燭は消えたまま。
-    m.box(3, 3, 1, 8, 8, 2, (x, y, z) => mix(st(x, y, z), pick(C.char, x, y, z), 0.5));
-    m.beam([5, 6, 3], [11, 1, 1.5], 1.2, (x, y, z) => mix(st(Math.round(x), Math.round(y), Math.round(z)), pick(C.char, x, y, 0), 0.6));
-    m.ell(2, 10, 1.5, 1.4, 1.2, 1.2, fig);
-    for (const [x, y] of [[9, 9], [1, 6]]) m.put(x, y, 1, 0x5a554a);
-    return m;
-  }
   const candles = (z: number, pts: number[][]) => {
     for (const [x, y] of pts) { m.put(x, y, z, 0x9a9280); m.put(x, y, z + 1, C.emberHot); }
     m.light(5, 10, z + 1, 24); // 真ん中の蝋燭の火（夜の灯りの所。light.ts）
   };
-  if (v === 0) {
+  {
     m.box(4, 4, 1, 7, 7, 12, st); // 柱
     m.box(2, 2, 13, 9, 9, 14, st); // 龕の台
     // 龕：南に大きく口を開け、奥を暗くして、色の淡い聖者を立てる（遠くからも祠と分かる）。
@@ -1511,19 +1495,6 @@ export function wayShrine(v: number): VoxelModel {
     m.box(5, 5, 29, 6, 6, 31, C.ironDark); // 鉄の十字
     m.box(4, 5, 30, 7, 6, 30, C.ironDark);
     candles(1, [[3, 9], [8, 9], [5, 10]]);
-  } else {
-    // 木の小屋根：二本の柱と、粗い石の台に載る像。
-    m.box(3, 4, 1, 8, 7, 6, st);
-    m.box(2, 3, 7, 9, 8, 7, (x, y, z) => woodC(x, y, z, C.woodGrey));
-    m.ell(5.5, 5.5, 10, 1.4, 1.2, 3, fig);
-    m.ell(5.5, 5.5, 14, 1, 1, 1, fig);
-    for (const x of [2, 9]) m.box(x, 3, 8, x, 3, 17, (xx, y, z) => woodC(xx, y, z, C.woodGrey));
-    for (let z = 18; z <= 21; z++) {
-      const k = z - 18;
-      m.box(1 + k, 1, z, 10 - k, 9, z, (x, y, zz) => (x === 1 + k || x === 10 - k ? woodC(x, y, zz) : jit(pick(C.shingle, x, y, zz), x, y, zz, 0.06)));
-    }
-    m.box(4, 8, 2, 5, 8, 3, 0x4a3a30); // 手向けの枯れた花
-    candles(8, [[3, 8], [8, 8]]);
   }
   mossTops(m, 0.12, S + 9);
   return m;

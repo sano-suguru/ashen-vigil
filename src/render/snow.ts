@@ -35,10 +35,9 @@ export const DRIFT_X = 46, DRIFT_Y = 30, DRIFT_FINE = 9;
 
 /**
  * 焦げ跡が雪を溶かす強さ（0..1）：焦げの残るうちは雪がなく、草が戻るにつれて雪がかぶる（焼く側と足跡が同じ値を使う）。
- * 浄めた集落の跡に草が戻るのを待つ所（regrow）は、焦げを描かないので雪も溶かさない（理由の見えない丸い穴にしない）。
  */
-export function scorchMelt(sc: { age: number; regrow?: boolean }): number {
-  return sc.regrow ? 0 : 1 - Math.min(1, sc.age / REGROW_DAYS);
+export function scorchMelt(sc: { age: number }): number {
+  return 1 - Math.min(1, sc.age / REGROW_DAYS);
 }
 
 /** 暖かい所（人の住む家・炉）：そのまわりは雪が溶けて地面が見える。 */

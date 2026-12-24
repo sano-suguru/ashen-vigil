@@ -4,7 +4,7 @@ import { footprint, eachFootCell, WALK_THROUGH, ROUND } from '../game/footprint'
 import { CliffMap } from './cliffs';
 import { Terrain } from './terrain';
 import { WaterField, type River, type Lake } from './water';
-import { SHOAL_WALK, type Blight, type Bridge, type BrokenBridge, type RiverMode, type Scorch, G_WATER, G_BRIDGE } from './surface';
+import { SHOAL_WALK, type Bridge, type Scorch, G_WATER, G_BRIDGE } from './surface';
 import type { LightSource } from '../game/light';
 
 // Vitest でループの中の import した値が遅くならないよう、ローカル変数にコピーする（AGENTS.md）。
@@ -65,12 +65,6 @@ export class Zone {
   lakes: Lake[] = [];
   readonly props: Prop[] = [];
   readonly bridges: Bridge[] = [];
-  readonly blights: Blight[] = [];
-  readonly blightSafe: Blight[] = [];
-  /** 火で落ちた跡（煤と燠）。 */
-  readonly burnt: Blight[] = [];
-  /** 真ん中の落ちた大橋。 */
-  brokenBridge: BrokenBridge | null = null;
   /** 聖都の真ん中（耕された畑の畝が囲む向き）。 */
   holy = { x: WORLD_W / 2, y: WORLD_H / 2 };
   scorches: Scorch[] = [];
@@ -84,7 +78,6 @@ export class Zone {
   readonly spots: Spot[] = [];
   /** 名前のある場所（着く所・主の間・仕掛けの真ん中など）。 */
   readonly marks = new Map<string, { x: number; y: number }>();
-  riverMode: RiverMode = 'normal';
   /** 描き直す地面の範囲（描画が読んで空にする）。 */
   readonly groundDirty: { x0: number; y0: number; x1: number; y1: number }[] = [];
   /** 塞いだマスが変わるたびに増える（道を引き直す合図）。 */
@@ -97,8 +90,6 @@ export class Zone {
     this.cliffs = new CliffMap(this.terrain, [], this.props, WORLD_W);
   }
 
-  /** 川の凍り方（この作りでは凍らない）。地面の描画が読む。 */
-  iceDepth(_k: number): number { return 0; }
 
   cellOf(x: number, y: number): number {
     const gx = x <= 0 ? 0 : x >= WORLD_W ? GRID_W - 1 : Math.floor(x / CELL), gy = y <= 0 ? 0 : y >= WORLD_H ? GRID_H - 1 : Math.floor(y / CELL);
@@ -150,8 +141,8 @@ export class Zone {
     if (WALK_THROUGH.has(p.kind) || p.kind === 'cliff' || ROUND[p.kind] === 0) return false;
     const f = footprint(`${p.kind}:${p.variant}`) ?? footprint(`${p.kind}:0`), round = ROUND[p.kind] ?? 0;
     let on = false;
-    if (!round && f) eachFootCell(f, p.x, p.y, p.rot ?? 0, (k) => { if (cells.has(k)) on = true; });
-    else for (const k of cells) if (Math.hypot((k % GRID_W) * CELL + 4 - p.x, Math.floor(k / GRID_W) * CELL + 4 - p.y) <= (round || 4) + 4) { on = true; break; }
+    // マスの真ん中に一つも掛からない小さな物は、block と同じく小さな丸で見る。
+    if (round || !f || !eachFootCell(f, p.x, p.y, p.rot ?? 0, (k) => { if (cells.has(k)) on = true; })) for (const k of cells) if (Math.hypot((k % GRID_W) * CELL + 4 - p.x, Math.floor(k / GRID_W) * CELL + 4 - p.y) <= (round || 4) + 4) { on = true; break; }
     return on;
   }
 
@@ -220,7 +211,6 @@ export class Zone {
     return m;
   }
 
-  dirty(x: number, y: number, r: number): void { this.groundDirty.push({ x0: x - r, y0: y - r, x1: x + r, y1: y + r }); }
 }
 
 /** 物を描く倍率。人の大きさで作ったモデル（場面の小物）は 1、建物は BUILDING_SCALE。 */

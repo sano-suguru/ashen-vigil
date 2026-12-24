@@ -1,11 +1,11 @@
 // 世界づくりを速くするための置き換えが、元の求め方と寸分違わない値を返すこと（違えば、同じシードで世界が変わる）。
-// hypot は Math.hypot と、selectKth は並べた配列と、biomeShare は円の中の点を一つずつ数えた数と、edt2dBox は世界全体の距離変換と比べる。
+// hypot は Math.hypot と、biomeShare は円の中の点を一つずつ数えた数と、edt2dBox は世界全体の距離変換と比べる。
 import { describe, expect, test } from 'vitest';
 import { hypot, hypotFinite } from '../../src/core/math';
 import { Rng, valueNoise } from '../../src/core/rng';
-import { selectKth, TCELL, TW, TH } from '../../src/world/terrain';
+import { TCELL, TW, TH } from '../../src/world/terrain';
 import { CELL, GRID_W, GRID_H } from '../../src/game/constants';
-import { edt2d, edt2dBox, lakeInlets, smoothRiver, WaterField } from '../../src/world/water';
+import { edt2d, edt2dBox, WaterField } from '../../src/world/water';
 
 describe('二つの値の hypot', () => {
   test('端の値（0・-0・無限・NaN・とても小さい値・とても大きい値・同じ値）で Math.hypot と同じ', () => {
@@ -22,19 +22,6 @@ describe('二つの値の hypot', () => {
     for (let i = 0; i < 200000; i++) {
       const a = (rng.next() - 0.5) * 10 ** rng.range(-4, 8), b = i % 7 === 0 ? -a : (rng.next() - 0.5) * 10 ** rng.range(-4, 8);
       if (!Object.is(hypot(a, b), Math.hypot(a, b))) expect([a, b, hypot(a, b)]).toEqual([a, b, Math.hypot(a, b)]);
-    }
-  });
-});
-
-describe('k 番目の値を選ぶ', () => {
-  test('並べ替えた配列の k 番目と同じ（同じ値が多い時・並んだ時も）', () => {
-    const rng = new Rng(5);
-    for (const make of [() => rng.next(), () => Math.floor(rng.next() * 4), () => 1]) {
-      const src = Float64Array.from({ length: 2001 }, make);
-      const sorted = Float64Array.from(src).sort();
-      for (const k of [0, 1, 500, 1000, 1999, 2000]) expect(selectKth(Float64Array.from(src), k)).toBe(sorted[k]);
-      const asc = Float64Array.from(sorted);
-      expect(selectKth(asc, 777)).toBe(sorted[777]);
     }
   });
 });
@@ -106,35 +93,12 @@ test('離れた湖も岸が近い湖も、世界全体で求めた岸からの�
   const inside = Float64Array.from(water.lake, (i) => i < 0 ? 0 : 1e9);
   edt2d(outside, GRID_W, GRID_H);
   edt2d(inside, GRID_W, GRID_H);
-  const cell = CELL, height = GRID_H;
+  const cell = CELL;
   for (let k = 0; k < water.lake.length; k++) {
     const d = water.lake[k] >= 0 ? -(Math.sqrt(inside[k]) - 0.5) * cell : (Math.sqrt(outside[k]) - 0.5) * cell;
     const expected = Math.fround(Math.min(64, d));
     if (water.lakeEdge[k] !== expected) expect(water.lakeEdge[k], String(k)).toBe(expected);
-    // 湖の外では最も近い湖の番号も全候補から選んだ結果と一致する。同じ距離なら上、次に左。
-    if (d <= 0 || d >= 64) continue;
-    const x = k % width, y = Math.floor(k / width), radius = Math.ceil(d / cell) + 1;
-    let best = Infinity, lake = -1;
-    for (let yy = Math.max(0, y - radius); yy <= Math.min(height - 1, y + radius); yy++)
-      for (let xx = Math.max(0, x - radius); xx <= Math.min(width - 1, x + radius); xx++) {
-        const id = water.lake[xx + yy * width], dist = (xx - x) ** 2 + (yy - y) ** 2;
-        if (id >= 0 && dist < best) { best = dist; lake = id; }
-      }
-    expect(water.nearLake((x + 0.5) * cell, (y + 0.5) * cell), String(k)).toBe(lake);
   }
-});
-
-test('湖ごとに水面より低いマスと外からの流れを集め、水量が同じ入り口はマスの番号順にする', () => {
-  // 窪みの番号と湖の並びは異なる。窪み 3 は湖にならず、7 から 2 にも水が流れる。
-  const comp = Int32Array.of(-1, 2, 2, 7, 7, 3, -1, -1, 7, -1);
-  const rec = Int32Array.of(1, 2, -2, 2, 3, 4, 4, 1, 4, -1);
-  const acc = Float32Array.of(2, 9, 20, 4, 3, 1, 2, 2, 1, 0);
-  const h = Float32Array.of(5, 2, 1, 2, 3, 1, 4, 3, 1, 5);
-  const lake = (comp: number, level: number) => ({ comp, level, x: 0, y: 0, r: 60, seed: 1 });
-  const lakes = [lake(7, 3), lake(2, 2)];
-  const result = lakeInlets(acc, rec, new Int32Array(h.length).fill(-1), h, comp, lakes);
-  expect(result.map((il) => [...il.water])).toEqual([[3, 8], [2]]);
-  expect(result.map((il) => il.entries)).toEqual([[6, 5], [3, 0, 7]]);
 });
 
 test('湖を作り直すと、浅瀬は今の湖の底の高さで決まり、前の浅瀬は残らない', () => {
@@ -186,39 +150,6 @@ test('水面の上下と岸の近くで、高さのむらを常に足した時�
       const level = floor + (valueNoise(x / 40, y / 40, lake.seed) - 0.5) * 0.008 + (valueNoise(x / 13, y / 13, lake.seed + 1) - 0.5) * 0.003;
       expect(water.lake[gx + gy * GRID_W]).toBe(level < lake.level ? 0 : -1);
     }
-  }
-});
-
-test('川の角を落とすたびに別の配列を作る場合と、等間隔に取り直した点と距離が一致する', () => {
-  const rng = new Rng(23);
-  const points = [{ x: 10, y: -60 }, { x: 10, y: -60 }, { x: 46, y: -60 }];
-  for (let i = 0; i < 60; i++) points.push({ x: rng.range(0, 240), y: rng.range(0, 240) });
-  for (const n of [1, 2, 3, 4, points.length]) for (const rounds of [2, 3] as const) {
-    const line = points.slice(0, n);
-    let p = line;
-    for (let t = 0; t < rounds && p.length >= 3; t++) {
-      const q = [p[0]];
-      for (let i = 1; i < p.length; i++) {
-        const a = p[i - 1], b = p[i];
-        q.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 });
-        q.push({ x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
-      }
-      p = [...q, p[p.length - 1]];
-    }
-    const expected = [{ ...p[0], s: 0 }];
-    let length = 0, next = 12;
-    for (let i = 1; i < p.length; i++) {
-      const a = p[i - 1], b = p[i], d = Math.hypot(b.x - a.x, b.y - a.y);
-      while (d > 0 && length + d >= next) {
-        const t = (next - length) / d;
-        expected.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, s: next });
-        next += 12;
-      }
-      length += d;
-    }
-    const end = p[p.length - 1], last = expected[expected.length - 1];
-    if (Math.hypot(end.x - last.x, end.y - last.y) > 12 * 0.3) expected.push({ ...end, s: length });
-    expect(smoothRiver(line, rounds)).toEqual(expected);
   }
 });
 

@@ -13,11 +13,6 @@ const KNIGHT_TALL = 30;
 /** 寄せ具合：騎士の背丈が画面の高さに占める割合の標準・下限・上限と、ホイール 1 目盛りの変化。 */
 export const FRAME_STD = 0.098, FRAME_MIN = 0.07, FRAME_MAX = 0.13;
 const FRAME_WHEEL = 0.0075;
-/**
- * 見張り台・石壁の上に登っている間の寄せ具合。射手の目で、矢の届く所とその先から来る群れを見渡せるよう、自動で引く。
- * ホイールで決めた寄せ具合は変えず、それより引いた所まで寄せ具合を移す（降りれば戻る）。LIFT_RATE は移る速さ。
- */
-export const FRAME_PERCH = 0.075;
 /** カメラが目当てに合わせる残り（ワールドの単位）。いちばん寄せても画面の 0.02 ピクセルほど。 */
 const SETTLE = 0.002;
 /** 画面の点に投影される地面を探す時の、高さの刻み（ワールドの単位）。崖の壁（幅 6）の高さの変わりより細かく。 */
@@ -33,8 +28,7 @@ export class Camera {
   x = 0;
   y = 0;
   /** 0..7（45° 刻み）。 */
-  rotIndex = 0;
-  /** 向きの基準のずれ（ラジアン）。rotIndex 0 の時に見る向き。 */
+  /** 見る向き（ラジアン）。 */
   readonly base = CAM_BASE;
   angle = this.base;
   /** 1 単位を何 CSS ピクセルで描くか。frame とウィンドウの高さから fit で決める。 */
@@ -43,10 +37,6 @@ export class Camera {
   frame = FRAME_STD;
   w = 800;
   h = 600;
-  /** 高い所に登って引いている度合い 0..1。 */
-  lift = 0;
-  /** 主人公が死んだ時に寄せる度合い（寄せ具合をこの割合だけ大きくする。src/game/deathmoment.ts）。ホイールで決めた寄せ具合は変えない。 */
-  close = 0;
   /**
    * 地面の見た目の高さ（崖の高い側が持ち上がる。world/cliffs.ts の lift）。null なら地面は平ら。
    * 画面に投影する点は、どれもその場所の地面の高さだけ持ち上げる。
@@ -59,15 +49,9 @@ export class Camera {
   /** 画面の真ん中に投影する地面の高さ（追う相手の足元の高さへ、位置と同じ速さで寄せる）。 */
   gz = 0;
 
-  /** ウィンドウの高さ（CSS ピクセル）に合わせて寄せ具合を決め直す。高い所では引いた寄せ具合へ移る。 */
+  /** ウィンドウの高さ（CSS ピクセル）に合わせて寄せ具合を決め直す。 */
   fit(viewH: number): void {
-    const f = this.frame + (Math.min(this.frame, FRAME_PERCH) - this.frame) * this.lift;
-    this.zoom = (f * (1 + this.close) * viewH) / KNIGHT_TALL;
-  }
-
-  /** 箱庭のぼかしの強さ 0..1：標準より引いた分だけ強くなり、いちばん引くと最大。標準とそれより寄せた時は 0（敵の見え方を優先する）。 */
-  miniature(): number {
-    return clamp((FRAME_STD - this.frame) / (FRAME_STD - FRAME_MIN), 0, 1);
+    this.zoom = (this.frame * viewH) / KNIGHT_TALL;
   }
 
   /** ホイールで寄せ・引き（d > 0 で引く）。 */
@@ -76,13 +60,9 @@ export class Camera {
     this.fit(viewH);
   }
 
-  /** rotIndex の向きの角度（回り終えた時の angle）。 */
+  /** 落ち着く向き。 */
   aim(): number {
-    return (this.rotIndex * Math.PI) / 4 + this.base;
-  }
-
-  rotate(d: number): void {
-    this.rotIndex = (this.rotIndex + d + 8) % 8;
+    return this.base;
   }
 
   /** 目当てへ一度に跳ぶ。見ている地面の高さ（gz）も合わせる（残すと、画面全体が上下へ滑って追いつく）。 */

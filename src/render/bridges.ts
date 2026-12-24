@@ -2,7 +2,7 @@
 // 歩く決まりは平面のままなので、桁の高さの分だけ橋の上の人を持ち上げて描く（deckLift）。
 // 描く順：橋脚は水の高さなので地面のすぐ後。桁とたもとは奥の縁をソートキーにし、桁の上の人も、橋の向こうの物も正しく前後する。
 // 欄干は一本ずつ自分の位置をソートキーにするので、奥の欄干は人の後ろ、手前の欄干は人の足の前に来る。
-import type { Bridge, BrokenBridge } from '../world/surface';
+import type { Bridge } from '../world/surface';
 import { BRIDGE_SCALE, DECK_H, DECK_W, END_LEN, SPAN_LEN, bridgeVariant, type BridgePart } from '../art/bridges';
 
 export interface BridgePiece {
@@ -28,8 +28,6 @@ function joint(b: Bridge): number {
 }
 
 /** 持ち上げない区間（崩れた大橋の落ちた所。橋に沿った距離 at から ±half）。 */
-export interface LiftGap { at: number; half: number }
-export type LiftBridge = Bridge & { gap?: LiftGap };
 
 const cache = new WeakMap<Bridge, BridgePiece[]>();
 
@@ -58,7 +56,7 @@ export function bridgePieces(b: Bridge): BridgePiece[] {
 }
 
 /** (x, y) に立つ人を、橋の上なら桁の高さだけ持ち上げる（ワールドの単位）。たもとでは坂に沿って下がる。 */
-export function deckLift(bridges: readonly LiftBridge[], x: number, y: number): number {
+export function deckLift(bridges: readonly Bridge[], x: number, y: number): number {
   for (let i = 0; i < bridges.length; i++) {
     const b = bridges[i];
     const dx = x - b.x, dy = y - b.y, reach = b.half + END;
@@ -67,7 +65,6 @@ export function deckLift(bridges: readonly LiftBridge[], x: number, y: number): 
     const across = -dx * ay + dy * ax;
     if (across > HALF_W || across < -HALF_W) continue;
     const a = dx * ax + dy * ay;
-    if (b.gap && Math.abs(a - b.gap.at) < b.gap.half) continue; // 落ちた所（凍った川の上を歩く人は、水の高さのまま）
     const along = Math.abs(a), j = joint(b), h = DECK_H[b.kind] * BRIDGE_SCALE;
     if (along <= j) return h;
     if (along < j + END) return h * (1 - (along - j) / END);
@@ -75,41 +72,3 @@ export function deckLift(bridges: readonly LiftBridge[], x: number, y: number): 
   return 0;
 }
 
-interface Broken { as: LiftBridge; asShut: LiftBridge; open: BridgePiece[]; shut: BridgePiece[] }
-const brokenCache = new WeakMap<BrokenBridge, Broken>();
-
-/**
- * 崩れた大橋：石のアーチ橋と同じ部品で、川幅に合わせて組み、真ん中の一区間を落とす。
- * 落ちた所の両側の桁は崩れかけた姿で、胸壁もない。浄化して渡れるようになると（open）、落ちた所に板を渡す。
- * as・asShut は、桁の上の人を持ち上げる時（deckLift）に使う、ふつうの橋としての形（崩れている間は、落ちた所と崩れかけた桁を除く）。
- * 大橋の half は川の半分の幅 + 30 で、道の橋（+ 12）より長い：岸の上にも石の桁が続く（大きな橋の取り付けの道）。
- * 落ちた所の両隣に崩れかけた桁を置けるよう、桁は三区間以上になる。
- */
-export function brokenBridgeOf(bb: BrokenBridge): Broken {
-  const got = brokenCache.get(bb);
-  if (got) return got;
-  const as: LiftBridge = { x: bb.x, y: bb.y, ang: bb.ang, half: bb.half, kind: 'stone', river: -1, i: -1 };
-  const all = bridgePieces(as);
-  cache.delete(as);
-  const spans = all.filter((p) => p.part === 'span'), n = spans.length, m = Math.floor(n / 2), gap = spans[m];
-  const half = gap.hl, ax = Math.cos(bb.ang), ay = Math.sin(bb.ang);
-  // 落ちた区間からの、橋に沿った距離（どの区間の物かを見分ける）。
-  const from = (p: BridgePiece) => (p.x - gap.x) * ax + (p.y - gap.y) * ay;
-  const shut: BridgePiece[] = [];
-  for (const p of all) {
-    const d = from(p);
-    if ((p.part === 'span' || p.part === 'rail') && Math.abs(d) < half) continue; // 落ちた区間
-    if (p.part === 'rail' && Math.abs(d) < half * 3) continue; // 両隣の胸壁も落ちた
-    if (p.part === 'span' && Math.abs(d) < half * 3 && n >= 3) {
-      // 崩れかけた桁：崩れた側（+x）を落ちた所へ向ける。
-      shut.push({ ...p, part: 'broken', variant: bridgeVariant('stone', 'broken'), ang: d < 0 ? bb.ang : bb.ang + Math.PI });
-      continue;
-    }
-    shut.push(p);
-  }
-  const open = [...shut, { ...gap, part: 'patch' as const, variant: bridgeVariant('stone', 'patch') }];
-  const asShut: LiftBridge = { ...as, gap: { at: (gap.x - bb.x) * ax + (gap.y - bb.y) * ay, half: half * (n >= 3 ? 3 : 1) } };
-  const out = { as, asShut, open, shut };
-  brokenCache.set(bb, out);
-  return out;
-}

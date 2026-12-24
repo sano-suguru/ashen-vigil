@@ -1,7 +1,5 @@
 import type { Tile } from '../render/atlas';
 // 人物の種類と見た目の型（スプライトスタッキングのモデルと、ゲームの規則が共に使う）。
-/** 門の戸が動いている途中のフレームの数（開け放つ・少し開ける、それぞれ。art/models.ts の門と game/gate.ts の gateLook）。 */
-export const GATE_FRAMES = 6;
 /** 描くスプライト：画像と、足元（地面の中心）が来るピクセル位置。 */
 export interface Sprite {
   tile: Tile; ax: number; ay: number;
@@ -10,8 +8,7 @@ export interface Sprite {
 }
 export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' | 'priest' | 'watchman' | 'gravekeeper' | 'herbalist' | 'peddler' | 'bellringer' | 'exorcist' | 'knight' | 'none';
 /** 聖都の役目の装い。務めの姿（job）の上に重ねて、聖都にしかない役目を見分ける。 */
-export type HolyGarb = 'archbishop' | 'monk' | 'templar' | 'guard' | 'merchant' | 'baker' | 'weaver';
-export interface ResidentLook { sex: 'm' | 'f'; age: 'child' | 'adult' | 'elder'; job: Job; hair: number; skin: number; cloth: number; /** 老いが来て髪が白い。務めの姿はそのまま。 */ grey?: boolean; garb?: HolyGarb }
+export interface ResidentLook { sex: 'm' | 'f'; age: 'child' | 'adult' | 'elder'; job: Job; hair: number; skin: number; cloth: number; /** 老いが来て髪が白い。務めの姿はそのまま。 */ grey?: boolean }
 export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'sourcelord' | 'deadknight' | 'bloated' | 'banner' | 'hanged' | 'horse' | 'dog' | 'crow' | 'cart' | 'bell' | 'worm' | 'tree' | 'beetle' | 'armor' | 'werewolf';
 /** 土の下から這い出す姿のある者（立って歩く人の形の屍）。死霊は宙を漂い、獣・鎧・荷は土の下から出てこない。 */
 export const EMERGE_KINDS: ReadonlySet<UndeadKind> = new Set<UndeadKind>(['zombie', 'skeleton', 'bloated']);

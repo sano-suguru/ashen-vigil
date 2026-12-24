@@ -46,15 +46,15 @@ export function heroShown(g: Game, cam: number, time: number): Sprite {
   } else if (h.hurtT > 0.12) { pose = 'hurt'; f = 0; }
   const step = viewStep(worldStep(dir), cam);
   if (fam === 'bow') {
-    if (pose === 'shoot' || pose.startsWith('attack')) return residentFigure(base, step, 'attack', Math.min(3, f), false, 'bow', undefined, {}, tier);
-    if (pose === 'idle' || pose === 'walk') return residentFigure(base, step, pose, f, false, 'bow', undefined, {}, tier);
+    if (pose === 'shoot' || pose.startsWith('attack')) return residentFigure(base, step, 'attack', Math.min(3, f), 'bow', tier);
+    if (pose === 'idle' || pose === 'walk') return residentFigure(base, step, pose, f, 'bow', tier);
     return heroFigure(base, 'shield', 'stick', step, pose as never, f, tier);
   }
   if (pose === 'shoot') pose = 'attack';
   const p = pose as Parameters<typeof knightFigure>[2];
   if (g.origin === 'knight' && (fam === 'sword' || fam === 'great')) return knightFigure(fam === 'great' ? 'both' : 'shield', step, p, Math.min(f, pose.startsWith('attack') ? 2 : 3), { sword: Math.min(2, 1 + (g.level >= 15 ? 1 : 0)), armor: tier });
   const weapon = fam === 'sword' || fam === 'great' ? 'sword' : fam === 'spear' ? 'spear' : fam === 'mace' ? 'mace' : 'staff', off = fam === 'great' ? 'both' : fam === 'rite' ? 'torch' : 'shield';
-  return heroFigure(base, off, weapon, step, p, f, tier, false, undefined, {}, flick);
+  return heroFigure(base, off, weapon, step, p, f, tier, flick);
 }
 
 /** 土地（terrain.ts の B_*）ごとの屍者の変わり種。 */

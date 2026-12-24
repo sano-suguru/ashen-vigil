@@ -19,20 +19,20 @@ export const HIGH: SiteDef = {
     b.put('wreckcart', 0, ft.x - 110, ft.y + 40, 0.4); b.pack('foot', ['skeleton*5', 'archer*2'], { k0: 0.3 }); b.pack('foot', ['deadknight*2', 'dog*3'], { k0: 0.5 }); b.note({ x: ft.x + 80, y: ft.y - 60 }, 'high-foot', ['noticeboard', 0, 0]);
     b.post({ x: ps.x, y: ps.y - 40 }, ['deadknight*2', 'skeleton*4', 'archer*2']);
     // 坑口の集落：入口を荷車で塞ぎ、外の者を入れたがらない。
-    b.c.patch(mn.x, mn.y, 200, G_VILLAGE, [G_ROAD]); b.face('cryptgate', 0, { x: mn.x, y: mn.y - 150 }, 1.57); b.put('townmark', 6, mn.x - 150, mn.y - 60, 1.57); b.put('handcart', 0, mn.x + 60, mn.y - 90, 0.3); b.put('handcart', 0, mn.x - 56, mn.y - 96, 1.2);
+    b.c.patch(mn.x, mn.y, 200, G_VILLAGE, [G_ROAD]); b.face('cryptgate', 0, { x: mn.x, y: mn.y - 150 }, 1.57); b.put('townmark', 1, mn.x - 150, mn.y - 60, 1.57); b.put('handcart', 0, mn.x + 60, mn.y - 90, 0.3); b.put('handcart', 0, mn.x - 56, mn.y - 96, 1.2);
     b.houses(mn, 5, 210, { kind: 'storehouse', v: () => 0, a0: 0.5 }); b.put('stall', 3, mn.x + 110, mn.y + 20, 0.1); b.light(mn.x + 108, mn.y + 36, 150); b.brazier(mn.x - 30, mn.y + 50); b.empty('mine', 0.9); b.pots({ x: mn.x + 150, y: mn.y + 70 }, 5);
     b.spot('trade', { x: mn.x + 110, y: mn.y + 56 }, '品を見る', { data: 'mine', r: 30 }); b.spot('npc', { x: mn.x + 6, y: mn.y - 96 }, '話す', { data: 'foreman', r: 32 }); b.spot('npc', { x: mn.x - 96, y: mn.y + 70 }, '話す', { data: 'cook', r: 28 });
     // 坑から締め出された者は、峠の祠にいる。
     b.put('oratory', 0, sh.x, sh.y - 40, 0); b.put('shrine', 0, sh.x - 96, sh.y + 40, 0); b.put('ruin', rng.int(0, 5), as.x + as.r * 0.6, as.y - as.r * 0.5, rng.range(0, 6.28)); b.light(sh.x + 60, sh.y + 20, 150); b.spot('npc', { x: sh.x + 56, y: sh.y + 36 }, '話す', { id: 'vera', data: 'vera', r: 30, unless: 'join:miner' }); b.pack('shrine', ['wraith*3', 'skeleton*3'], { k0: 0.7 }); b.chest('shrine', 1);
     b.pack('ledge', ['beetle*5'], { k0: 0.3 }); b.pack('ledge', ['armor', 'skeleton*3'], { k0: 0.5 }); b.chest('ledge', 1); b.packOn('ledge', 'mine', 0.4, ['skeleton*4', 'archer*2']); b.packOn('foot', 'ledge', 0.5, ['dog*5']);
-    b.pack('pass', ['horse*2', 'deadknight*2'], { k0: 0.5 }); b.pack('saddle', ['armor*2', 'archer*3'], { k0: 0.3 }); b.pack('saddle', ['werewolf*2'], { k0: 0.5, rank: 2 }); b.chest('saddle', 2); b.put('landmark', 12, b.stage('saddle').x + 60, b.stage('saddle').y - 60, 0);
+    b.pack('pass', ['horse*2', 'deadknight*2'], { k0: 0.5 }); b.pack('saddle', ['armor*2', 'archer*3'], { k0: 0.3 }); b.pack('saddle', ['werewolf*2'], { k0: 0.5, rank: 2 }); b.chest('saddle', 2); b.put('landmark', 2, b.stage('saddle').x + 60, b.stage('saddle').y - 60, 0);
     b.pack('tovalley', ['skeleton*6', 'banner'], { k0: 0.4 }); b.pack('toquarry', ['beetle*4', 'worm*2'], { k0: 0.4 }); b.pack('totower', ['wraith*4'], { k0: 0.4 }); b.pack('tocity', ['armor*2', 'deadknight*3', 'banner'], { k0: 0.4, rank: 2 }); b.pack('shaft', ['beetle*4'], { k0: 0.4 });
     // 灰の野：弔いの火を焚き続けた野。焼いた物の灰が、野になった。
     for (const s of [as, py, b.stage('cinder')]) { b.z.scorches.push({ x: s.x, y: s.y, r: s.r * 0.9, age: 120 }); for (let i = 0; i < 9; i++) b.relic(rng.pick(['ashbed', 'charbeam', 'emptysack'] as const), s.x + rng.range(-0.8, 0.8) * s.r, s.y + rng.range(-0.8, 0.8) * s.r); }
     for (let i = 0; i < 5; i++) { const a = i * 1.257 + 0.3; b.put('pyre', i % 2, py.x + Math.cos(a) * 110, py.y + Math.sin(a) * 110, a); }
     b.pack('ash', ['zombie*8'], { k0: 0.1 }); b.pack('ash', ['armor*2', 'skeleton*4'], { k0: 0.5 }); b.pack('ash', ['wraith*4', 'bloated*2'], { k0: 0.5 }); b.chest('ash', 1); b.pack('pyres', ['zombie*6', 'deadknight*2'], { k0: 0.5, rank: 1 }); b.chest('pyres', 2); b.note({ x: py.x, y: py.y + 20 }, 'high-pyre', ['gravestone', 1, 0]);
     b.pack('cinder', ['dog*7'], { k0: 0.3 }); b.pack('cinder', ['armor*2', 'horse*2'], { k0: 0.5, rank: 2 }); b.houses(b.stage('cinder'), 4, 200, { kind: 'burnthouse', v: () => rng.int(0, 2), a0: 0.4 }); b.chest('cinder', 2);
-    b.put('townmark', 7, kl.x, kl.y - 60, 1.57); b.pack('kiln', ['bloated*3', 'zombie*4'], { k0: 0.4 }); b.pack('kiln', ['deadknight*3'], { k0: 0.5 }); b.chest('kiln', 1); b.pots('kiln', 7);
+    b.put('townmark', 2, kl.x, kl.y - 60, 1.57); b.pack('kiln', ['bloated*3', 'zombie*4'], { k0: 0.4 }); b.pack('kiln', ['deadknight*3'], { k0: 0.5 }); b.chest('kiln', 1); b.pots('kiln', 7);
     b.pack('tomanor', ['dog*5', 'werewolf'], { k0: 0.4 }); b.pack('burrow', ['zombie*5', 'wraith*2'], { k0: 0.4 });
     b.packOn('ash', 'cinder', 0.5, ['skeleton*6']); b.packOn('foot', 'ash', 0.5, ['zombie*5', 'archer*2']); b.packOn('shrine', 'saddle', 0.5, ['armor', 'wraith*2']); b.packOn('kiln', 'saddle', 0.5, ['deadknight*2', 'archer*2']); b.packOn('tomanor', 'tocity', 0.5, ['armor*2', 'dog*3']);
   },
@@ -48,7 +48,7 @@ export const QUARRY: SiteDef = {
   build(b) {
     const { rng } = b, pt = b.stage('pit'), lp = b.stage('lip'), cr = b.stage('crane');
     b.post(b.off('in', b.dir('in', 'rim') + 1.3, 70)); b.note(b.off('in', b.dir('in', 'rim') - 0.9, 80), 'quarry-list', ['noticeboard', 0, 0]);
-    b.put('townmark', 6, cr.x, cr.y - 60, 1.57); b.put('handcart', 0, cr.x + 90, cr.y + 40, 0.5);
+    b.put('townmark', 1, cr.x, cr.y - 60, 1.57); b.put('handcart', 0, cr.x + 90, cr.y + 40, 0.5);
     b.pack('rim', ['skeleton*5', 'archer*3'], { k0: 0.3 }); b.pack('rim', ['beetle*5'], { k0: 0.5 }); b.pack('crane', ['armor*2', 'skeleton*2'], { k0: 0.3 }); b.chest('crane', 1); b.pots('crane', 6);
     (['prop0', 'prop1', 'prop2'] as const).forEach((id, i) => {
       const s = b.stage(id); b.empty(id, 0.6); b.put('watchtower', 0, s.x, s.y - 44, 0); b.spot('break', { x: s.x, y: s.y + 8 }, '支えを外す', { id, data: id, r: 36 });

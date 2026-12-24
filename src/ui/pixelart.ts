@@ -143,209 +143,21 @@ const PAL: Record<string, string> = {
   p: '#c8c0e0', // 淡い花
 };
 
-const ICONS: Record<string, string[]> = {
-  food: [
-    '..kkkkk..',
-    '.kooooOk.',
-    'kooyoooOk',
-    'koooyooOk',
-    'kOooooOOk',
-    '.kOOOOOk.',
-    '..kkkkk..',
-  ],
-  wood: [
-    '.kkkkkkk.',
-    'kbbbbbBBk',
-    'kbbbbBYBk',
-    'kbbbbbBBk',
-    'kbbbbBYBk',
-    'kbbbbbBBk',
-    '.kkkkkkk.',
-  ],
-  stone: [
-    '...kkk...',
-    '..kgggk..',
-    '.kggwggk.',
-    'kgggggGk.',
-    'kggGgGGGk',
-    '.kGGGGGk.',
-    '..kkkkk..',
-  ],
-  herb: [
-    '...kpk...',
-    '..kpwpk..',
-    '.kk.kvkk.',
-    'kvvkkvvVk',
-    '.kvvvvVk.',
-    '..kVvVk..',
-    '...kkk...',
-  ],
-  arrow: [
-    '......kk.',
-    '.....kwk.',
-    '....kssk.',
-    '...kbk...',
-    '..kbk....',
-    'kkbk.....',
-    'kYkk.....',
-  ],
-  iron: [
-    '...kkkkk.',
-    '..kssssSk',
-    '.kswsssSk',
-    'kkkkkkSSk',
-    'kssssSkk.',
-    'kSSSSSk..',
-    'kkkkkk...',
-  ],
-  heart: [
-    '.kk...kk.',
-    'krrk.krrk',
-    'kwrrkrrRk',
-    'krrrrrrRk',
-    '.krrrrRk.',
-    '..krrRk..',
-    '...kRk...',
-    '....k....',
-  ],
-  people: [
-    '..kk..kk.',
-    '.kwwkkwwk',
-    '.kwwkkwwk',
-    '..kk..kk.',
-    '.kYYkkYYk',
-    'kYYYkYYYk',
-    'kYYYkYYYk',
-  ],
-  sun: [
-    '...k.k...',
-    '.k.kyk.k.',
-    '..kyyyk..',
-    'kkyyyyykk',
-    '..kyyyk..',
-    '.k.kyk.k.',
-    '...k.k...',
-  ],
-  moon: [
-    '..kkkk...',
-    '.kmmmk...',
-    'kmmmk....',
-    'kmmmk....',
-    'kmmmmk..k',
-    '.kmmmmkk.',
-    '..kkkk...',
-  ],
-  cloudy: [
-    '...kkk...',
-    '..kCCCk..',
-    '.kkCCCCkk',
-    'kCCCCCCCk',
-    'kcCCCCCck',
-    '.kkkkkkk.',
-  ],
-  rain: [
-    '...kkk...',
-    '.kkCCCkk.',
-    'kCCCCCCCk',
-    'kcccccccK',
-    '.kkkkkkk.',
-    '.u..u..u.',
-    'u..u..u..',
-  ],
-  storm: [
-    '...kkk...',
-    '.kkcccKk.',
-    'kcccccccK',
-    'kccyccccK',
-    '.kkykkkk.',
-    '...yy....',
-    '....y....',
-  ],
-  fog: [
-    '.........',
-    'CCCCC.cc.',
-    '.........',
-    '.cCCCCCC.',
-    '.........',
-    'cc.CCCCCc',
-    '.........',
-  ],
-  corpse: [
-    '.........',
-    '..kkkkk..',
-    'kkwwwwwkk',
-    'kgwwwwwwk',
-    'kkwwwwwkk',
-    '..kkkkk..',
-  ],
-  snow: [
-    '....w....',
-    '.w..w..w.',
-    '..w.w.w..',
-    'wwwwwwwww',
-    '..w.w.w..',
-    '.w..w..w.',
-    '....w....',
-  ],
-  cursor: [
-    'kk....',
-    'kyk...',
-    'kyyk..',
-    'kyyyk.',
-    'kyyk..',
-    'kyk...',
-    'kk....',
-  ],
-  stamina: [
-    '....kk...',
-    '...kyk...',
-    '..kyyk...',
-    '.kyyyykk.',
-    '..kkyyyk.',
-    '...kyyk..',
-    '...kyk...',
-    '...kk....',
-  ],
-  shield: [
-    'kkkkkkk',
-    'ksssSSk',
-    'ksYYYSk',
-    'ksYsYSk',
-    '.ksYSk.',
-    '.kssSk.',
-    '..kSk..',
-    '...k...',
-  ],
-  torch: [
-    '..y.y..',
-    '.yryy..',
-    '.yrrry.',
-    '..yry..',
-    '..kOk..',
-    '..kbk..',
-    '..kbk..',
-    '..kbk..',
-  ],
-};
+const CURSOR = [
+  'kk....',
+  'kyk...',
+  'kyyk..',
+  'kyyyk.',
+  'kyyk..',
+  'kyk...',
+  'kk....',
+];
 
-/** アイコンを 1 ピクセル = 1 単位のピクセル配列で返す（画面の上のレイヤーに描く行き先の印で使う）。 */
-export function iconPixels(name: string): ImageData | null {
-  const rows = ICONS[name];
-  if (!rows) return null;
-  const w = Math.max(...rows.map((r) => r.length)), h = rows.length;
-  const ctx = new ImageData(w, h);
-  rows.forEach((row, y) => {
-    for (let x = 0; x < row.length; x++) {
-      const col = row[x] === '.' ? null : PAL[row[x]] ?? (row[x] === 'K' ? '#3a3a44' : null);
-      if (col) px(ctx, x, y, col);
-    }
-  });
-  return ctx;
-}
-
-export function iconURL(name: keyof typeof ICONS | string): string {
-  const img = iconPixels(name);
-  return img ? pixelURL(img) : '';
+/** 選んでいる項目の脇の三角。 */
+function cursorMark(): string {
+  const ctx = new ImageData(Math.max(...CURSOR.map((r) => r.length)), CURSOR.length);
+  CURSOR.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] !== '.') px(ctx, x, y, PAL[row[x]]); });
+  return pixelURL(ctx);
 }
 
 /** 照準（マウスカーソル）。 */
@@ -365,7 +177,7 @@ export function installPixelArt(): void {
   root.setProperty('--frame-thin', `url(${thin.url})`);
   root.setProperty('--fill-iron', `url(${ironFill()})`);
   root.setProperty('--fill-parch', `url(${parchFill()})`);
-  root.setProperty('--icon-cursor', `url(${iconURL('cursor')})`);
+  root.setProperty('--icon-cursor', `url(${cursorMark()})`);
   // カーソルは 2 倍で出す（ブラウザのカーソルは拡大されないため、自前で大きく描く）。
   root.setProperty('--crosshair', `url(${crosshair()}) 11 11, crosshair`);
 }

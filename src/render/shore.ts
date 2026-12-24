@@ -4,7 +4,6 @@
 // 遅い所は曲がりの内と合流の角に澱み（泡と落ち葉が溜まる）。水の色は流れてきた土地の色を帯び（沼の水は茶色い）、
 // 支流の水は合流の後しばらく本流の片側に色を残す。岸は場所で姿を変える（泥・草が水際まで張り出す・石の岸・崩れ）。
 // 流れの動きそのものは第3段階で見せるので、ここでは焼かない。
-import { SHOAL_DRY as SHOAL_DRY_ } from '../world/surface';
 import type { Zone } from '../world/zone';
 import type { River } from '../world/water';
 import { B_SWAMP as B_SWAMP_, B_FOREST as B_FOREST_, B_HIGH as B_HIGH_, B_ASH as B_ASH_, B_BATTLE as B_BATTLE_ } from '../world/terrain';
@@ -13,7 +12,6 @@ import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from '../game/con
 // 地面のチャンクを焼く重いループで使うので、import した値をローカル変数にコピーする。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, hash2 = hash2_, valueNoise = valueNoise_;
 const B_SWAMP = B_SWAMP_, B_FOREST = B_FOREST_, B_HIGH = B_HIGH_, B_ASH = B_ASH_, B_BATTLE = B_BATTLE_;
-const SHOAL_DRY = SHOAL_DRY_;
 
 /** 岸の色を付ける、水の縁からの幅（これより外の地面は元のまま）。 */
 export const SHORE = 18;
@@ -41,8 +39,6 @@ export interface Shore {
   lake: boolean;
   /** 歩いて入れる浅さ（water.shoal。0..1、0.5 を超えると入れる）。増水の時は 0。 */
   walk: number;
-  /** 増水しているか（水が濁り、流れが速まり、州が水をかぶる）。 */
-  flood: boolean;
   /** 土の運ばれてくる量（湖の口ほど多い。water.shoal。増水の濁りの濃さに使う。増水でも 0 にしない）。 */
   silt: number;
   /** 湖の中（と湖に触れる川の水）で、川の出入り口から続く川の水の濃さ（0..1。口で 1、湖の奥へ離れるほど 0）。増水の濁りを川から湖へ続ける。 */
@@ -55,7 +51,7 @@ export interface Shore {
 
 /** ループの中で使い回す Shore を作る。 */
 export function newShore(): Shore {
-  return { e: 0, inner: 0, v: 0, fx: 0, fy: 0, pool: 0, eddy: 0, tr: 0, tg: 0, tb: 0, deep: 1, lake: false, walk: 0, flood: false, silt: 0, mouth: 0, mAcross: 0, lk: 0 };
+  return { e: 0, inner: 0, v: 0, fx: 0, fy: 0, pool: 0, eddy: 0, tr: 0, tg: 0, tb: 0, deep: 1, lake: false, walk: 0, silt: 0, mouth: 0, mAcross: 0, lk: 0 };
 }
 
 /** 色の受け渡し（チャンクを焼くループの中で物を作らないように）。 */
@@ -373,7 +369,6 @@ export function shoreAt(world: Zone, x: number, y: number, o: Shore): Shore {
   const wf = world.water;
   o.e = wf.at(x, y);
   o.walk = o.silt = wf.shoalAt(x, y);
-  o.flood = false;
   const fx = Math.max(0, Math.min(GRID_W - 1.001, x / CELL - 0.5)), fy = Math.max(0, Math.min(GRID_H - 1.001, y / CELL - 0.5));
   const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, k0 = x0 + y0 * GRID_W;
   const near = wf.near, lake = wf.lake, L = looksOf(world);
@@ -424,21 +419,16 @@ export function shoreAt(world: Zone, x: number, y: number, o: Shore): Shore {
 
 // 水は地面（暗い緑）と明るさが近いので、青みを強くして色で分ける。深い所も黒くしない。
 const SHALLOW = [76, 88, 80], MID = [44, 64, 76], DEEP = [26, 42, 60], WALK = [54, 82, 88];
-/** 増水の濁った水（土を運ぶ茶色）。道や土と見分けられるよう、それより明るく黄みの強い、乳を混ぜたような色。 */
-const FLOOD = [118, 98, 64];
 
 /** 水の色。ford は川底の石が見える浅瀬。 */
 export function waterColor(s: Shore, ford: boolean, x: number, y: number, h: number, seed: number): void {
-  // 増水した川は速く波立つ（湖は流れが変わらない）。
-  const d = Math.max(0, -s.e), v = s.flood ? Math.min(1, s.v + 0.12 * (1 - s.lk)) : s.v;
+  const d = Math.max(0, -s.e), v = s.v;
   // 曲がりの内は浅く（砂州が水の下に続く）、外は深く掘れている（淵）。
   const shoal = s.inner > 0 ? s.inner * (1 - v * 0.6) : 0;
   let t = Math.min(1, d / s.deep) * (1 - 0.6 * shoal);
   if (s.inner < 0) t = Math.min(1, t * (1 - s.inner * 0.7));
   // 川と湖の深さの見え方を、湖の水らしさ（lk）で混ぜる（湖と川の水が触れる所で、暗さが境の線で切れないように）。
-  // 増水の時、湖の口の浅い水は濁りに沈んで見えず、川の深い芯がそのまま湖へ続いて見える（口で暗さが切れないように）。
-  let tL = t;
-  if (s.flood && s.mouth > 0) tL += (Math.min(1, (1 - s.mAcross) * 1.1) - tL) * s.mouth;
+  const tL = t;
   // 瀬と淵：曲がりの間で流れの速い所は川幅いっぱい浅く明るく、曲がりの頂は深く暗い。川に沿って明るさが入れ替わる。
   const riffle = Math.max(0, 1 - s.pool * 2) * Math.min(1, v * 1.6);
   const tR = Math.min(1, t * (1 - 0.35 * riffle) * (1 + 0.45 * s.pool));
@@ -458,28 +448,6 @@ export function waterColor(s: Shore, ford: boolean, x: number, y: number, h: num
   // 流れてきた土地の色（浅いほどよく見える）。
   const tk = 0.3 + 0.7 * (1 - t);
   r += s.tr * tk; g += s.tg * tk; b += s.tb * tk;
-  // 増水の濁り：川は土を運んで茶色く濁る。湖は流れ込む口から濁りが広がり、岸寄りほど濃く、沖は澄んだまま残る。
-  // 川は岸寄りの浅い所ほど濃く濁り、深い芯は暗い水のまま残す（川じゅうを茶にすると、青と混ざった灰色で道や石に見える）。
-  if (s.flood) {
-    const plume = valueNoise(x / 46, y / 46, seed + 211);
-    const rough = 0.75 + (plume - 0.5) * 0.3;
-    let turbL = Math.min(0.85, 0.1 + 0.5 * Math.max(0, 1 - d / 70) * (0.5 + plume) + 0.6 * s.silt);
-    // 川の口から湖へ続く水は、川と同じ濁り方（縁ほど濁り、真ん中は暗い）から、奥へ離れるほど湖の濁り方へ移る。
-    if (s.mouth > 0) turbL += (rough * Math.max(0, Math.min(1, 1.6 * s.mAcross - 0.6)) - turbL) * s.mouth;
-    const turbR = rough * Math.max(0, 1 - t * 1.6);
-    const k = Math.max(0, Math.min(1, turbR + (turbL - turbR) * s.lk));
-    r += (FLOOD[0] - r) * k; g += (FLOOD[1] - g) * k; b += (FLOOD[2] - b) * k;
-    // 川は流れに沿った筋で、水だと分かるようにする：泡と流れてきた枯れ草の明るい筋と、波の谷の暗い筋。速いほど多い。
-    // 湖へ移る所では筋も薄れる（湖の中に筋を引くと、水を横切る光の筋に見える）。
-    const sk = 1 - s.lk;
-    if (sk > 0) {
-      const st = valueNoise((x * s.fx + y * s.fy) / 15, (-x * s.fy + y * s.fx) / 1.7, seed + 213);
-      if (st > 0.82 - 0.06 * v) { const q = Math.min(0.45, (st - 0.82 + 0.06 * v) * 5) * sk; r += (150 + h * 12 - r) * q; g += (140 + h * 12 - g) * q; b += (116 + h * 8 - b) * q; }
-      else if (st < 0.2) { const q = 1 - 0.1 * sk; r *= q; g *= q; b *= 1 - 0.08 * sk; }
-    }
-    // 岸を越えかけた水は、岸際で暗く沈んで見える（土の上の明るい帯にならないように）。
-    if (d < 3) { const e = 0.78 + 0.22 * (d / 3); r *= e; g *= e; b *= e; }
-  }
   // 砂州の続きは砂の色が透ける。
   if (shoal > 0.3 && t < 0.3) { const k = (shoal - 0.3) * (0.3 - t) * 2.2; r += 30 * k; g += 22 * k; b += 8 * k; }
   // 浅い所は草の緑と見分けられるよう青緑に寄せ、底の小石のむらを薄く透かす。
@@ -568,26 +536,9 @@ function lily(s: Shore, eddy: number, d: number, x: number, y: number, seed: num
 export function bankColor(s: Shore, x: number, y: number, h: number, seed: number, r: number, g: number, b: number): boolean {
   const e = s.e;
   const wob = 0.45 + valueNoise(x / 9, y / 9, seed + 76) * 0.5 + valueNoise(x / 37, y / 37, seed + 91) * 0.6;
-  if (s.flood && !(s.inner > 0.25)) {
-    // 増水：水が岸を越えて、低い所から草地へ泥水が広がる。広がり方は土地の起伏のむらで決まり、入り江のように入り込む所と、すぐ切れる所がある。
-    const over = (2 + 9 * valueNoise(x / 26, y / 26, seed + 214)) * wob * (s.lake ? 0.6 : 1);
-    if (e < over) {
-      const k = Math.min(1, (over - e) / 2.5) * 0.8;
-      OUT[0] = r * 0.7 + (FLOOD[0] * 0.85 - r * 0.7) * k; OUT[1] = g * 0.7 + (FLOOD[1] * 0.85 - g * 0.7) * k; OUT[2] = b * 0.7 + (FLOOD[2] * 0.88 - b * 0.7) * k;
-      return true;
-    }
-  }
   if (s.inner > 0.25) {
     // 曲がりの内：砂州（緩い流れ）か礫州（速い流れ）。曲がりが強いほど広い。
     const w = (3 + 13 * (s.inner - 0.25) * (1.2 - s.v)) * wob;
-    if (e < w && s.flood) {
-      // 増水：州は低いので水をかぶる。水際に近いほど濁った水の膜が厚く、奥は泥の中に水たまりが残る。
-      const sheet = Math.min(1, (w - e) / (w * 0.7)) * (0.55 + valueNoise(x / 8, y / 8, seed + 212) * 0.6);
-      const k = sheet > 0.6 ? 0.85 : sheet * 0.9;
-      const fr = FLOOD[0] * 0.92, fg = FLOOD[1] * 0.92, fb = FLOOD[2] * 0.95;
-      OUT[0] = r * 0.7 + (fr - r * 0.7) * k; OUT[1] = g * 0.7 + (fg - g * 0.7) * k; OUT[2] = b * 0.7 + (fb - b * 0.7) * k;
-      return true;
-    }
     if (e < w) {
       const gravel = s.v > 0.5;
       const fade = Math.min(1, (w - e) / 3);
@@ -653,59 +604,15 @@ export function bankColor(s: Shore, x: number, y: number, h: number, seed: numbe
   return false;
 }
 
-/** 氷の上の雪（明るい青白）。 */
-const SNOW_ON_ICE = [196, 204, 212];
+
+
 
 /**
- * 凍った水の色（OUT に入る）。雪の積もった地面と見分けられるよう、氷は暗い青灰色にする。
- * 深い所ほど透き通って暗く（底の暗さが透ける）、岸寄りは白く濁る。風に運ばれた雪は岸の近くに吹き寄せられ、沖には筋で残る。
- * ひびは深い所ほど多く、川では流れの向きに伸びる。深い所には閉じこめられた泡が固まって白く見える。
- */
-export function iceColor(s: Shore, x: number, y: number, h: number, seed: number): void {
-  const d = Math.max(0, -s.e), t = Math.min(1, d / Math.max(4, s.deep * 0.8));
-  let r = 120 - 52 * t, g = 136 - 48 * t, b = 150 - 38 * t;
-  const m = 0.94 + valueNoise(x / 25, y / 25, seed + 221) * 0.12;
-  r *= m; g *= m; b *= m;
-  // 縁：岸に凍りついた白い縁。
-  if (d < 1.4) { OUT[0] = 168 + h * 10; OUT[1] = 178 + h * 10; OUT[2] = 184 + h * 8; return; }
-  // 吹き寄せられた雪：岸に近いほど多く、沖は風の筋に沿って細く残る。
-  const drift = valueNoise(x / 38, y / 22, seed + 222) * 0.65 + valueNoise(x / 9, y / 9, seed + 223) * 0.35;
-  const snowK = Math.max(0, Math.min(1, (drift - 0.42 - t * 0.3) * 4));
-  if (snowK > 0) { r += (SNOW_ON_ICE[0] - r) * snowK; g += (SNOW_ON_ICE[1] - g) * snowK; b += (SNOW_ON_ICE[2] - b) * snowK; }
-  if (snowK < 0.5) {
-    // ひび：流れの向きの座標で伸ばす（湖は流れがないので、どの向きにも伸びる網の目）。
-    const fu = x * s.fx + y * s.fy, fw = -x * s.fy + y * s.fx;
-    const c = s.lake || (s.fx === 0 && s.fy === 0) ? valueNoise(x / 30, y / 30, seed + 224) : valueNoise(fu / 40, fw / 7, seed + 224);
-    const near = Math.abs(c - 0.5);
-    if (near < 0.006 + 0.012 * t) { r *= 0.7; g *= 0.74; b *= 0.8; }
-    else if (near < 0.012 + 0.014 * t && valueNoise(x / 3, y / 3, seed + 225) > 0.5) { r += 26; g += 28; b += 28; }
-    // 閉じこめられた泡：深い所の固まりに、白い点。
-    else if (t > 0.5 && valueNoise(x / 16, y / 16, seed + 226) > 0.66 && h > 0.86) { r += 46; g += 48; b += 46; }
-  }
-  OUT[0] = r; OUT[1] = g; OUT[2] = b;
-}
-
-/**
- * 夏に干上がった州の色（OUT に書く。shoal は水の浅さ water.shoal）。流れの速い所は礫、緩い所は砂で、水際に近いほど濡れて暗い。
- * 色を書いたら true。
- */
-export function dryBarColor(s: Shore, shoal: number, x: number, y: number, h: number, seed: number): boolean {
-  const dry = (shoal - SHOAL_DRY) / 0.12 + (valueNoise(x / 11, y / 11, seed + 228) - 0.5) * 0.9;
-  if (dry <= 0) return false;
-  const gravel = s.v > 0.5;
-  let cr = gravel ? 98 : 124, cg = gravel ? 96 : 110, cb = gravel ? 88 : 84;
-  if (h > (gravel ? 0.7 : 0.93)) { const k = 0.75 + h * 0.4; cr = 92 * k; cg = 90 * k; cb = 84 * k; } // 小石
-  const wet = Math.max(0, 1 - dry) * 0.28;
-  OUT[0] = cr * (1 - wet); OUT[1] = cg * (1 - wet); OUT[2] = cb * (1 - wet * 0.8);
-  return true;
-}
-
-/**
- * 水の模様の流れる速さ（0..1。ポストプロセスで模様を下流へ動かす速さ）。湖と澱みはほとんど動かず、早瀬ほど速く、増水の間は速まる。
+ * 水の模様の流れる速さ（0..1。ポストプロセスで模様を下流へ動かす速さ）。湖と澱みはほとんど動かず、早瀬ほど速い。
  */
 export function flowSpeed(o: Shore): number {
   if (o.lake) return 0;
-  return Math.min(1, (0.08 + 0.92 * o.v) * (o.flood ? 1.3 : 1));
+  return Math.min(1, (0.08 + 0.92 * o.v));
 }
 
 /**
@@ -723,12 +630,11 @@ export function flowTexel(o: Shore, d: Uint8ClampedArray, j: number): void {
  * 夜、水面が月の光を照り返す強さ（0..1）。水面全体を明るくすると、暗い陸の中で光る板に見えるので、
  * 全体はごく弱く、さざ波の所々が月を拾う小さな光の粒で水と分かるようにする。湖のさざ波は短く横に、川は流れの向きに伸びる。
  * 粒は開けた静かな水ほど多く、多い所と少ない所が大きなむらで分かれる（一様に散らさない）。速い流れは砕けて点々と光り、
- * 岸のすぐ際は岸の影で暗い。凍った水はさざ波がなく、くすんで鈍く光るだけ。
+ * 岸のすぐ際は岸の影で暗い。
  */
-export function moonSheen(s: Shore, x: number, y: number, frozen: boolean, seed: number): number {
+export function moonSheen(s: Shore, x: number, y: number, seed: number): number {
   const d = Math.max(0, -s.e);
   const shade = Math.min(1, d / 6);
-  if (frozen) return 0.12 * shade;
   const calm = s.lake ? 1 : Math.max(0.35, 1 - s.v * 0.9);
   // 全体のごく弱い明るさ（水面が空を映す）。
   const base = 0.16 * calm * shade;

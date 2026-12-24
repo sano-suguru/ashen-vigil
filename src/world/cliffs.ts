@@ -188,15 +188,6 @@ export class CliffMap {
     return best;
   }
 
-  /**
-   * 崖の通れない帯：壁を真ん中に、両側へ HT まで（壁とその上下の縁）。描く壁の高さ（rise に、崖の高さ f の 2 乗をかける。崖の消える先で、
-   * 壁が坂へなだらかに変わる）が、人がまたいで見える高さ（CLIFF_STEP）より高い所だけ塞ぐ。壁は帯の真ん中に立つので、帯の外に立つ人は壁にかからない。
-   * v・f・rise は at で測った値。
-   */
-  static blocks(v: number, f: number, rise: number): boolean {
-    return CliffMap.tall(f, rise) && v >= -HT && v <= HT;
-  }
-
   /** 描く壁の高さ（rise に崖の高さ f の 2 乗をかける）が、人がまたいで見える高さ（CLIFF_STEP）より高いか。 */
   static tall(f: number, rise: number): boolean {
     return f * f * rise > CLIFF_STEP;
@@ -206,7 +197,7 @@ export class CliffMap {
    * 地面の見た目の高さ（ワールドの単位。描くだけで、歩く・当たるは平らなまま）。等高線ごとに、高い側を CLIFF_RISE 持ち上げる。
    * 崖のある所は等高線の上で切り立った壁（幅 CLIFF_WALL）、崖のない所（峠・崖の消える先・片付けた崖）は等高線をまたぐ
    * なだらかな坂（幅 CLIFF_RAMP の 2 倍）にし、その間は崖の高さで混ぜる。通れる所どうしで高さが跳ばないように、
-   * 跳ぶのは塞いだ帯の中だけにする（blocks）。
+   * 跳ぶのは塞いだ帯の中だけにする。
    */
   lift(x: number, y: number, wall?: CliffWall): number {
     const t = this.terrain;

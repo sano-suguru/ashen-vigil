@@ -23,7 +23,7 @@ test('ずれはオクターブごとに倍率を掛けてから周期に巻き�
 });
 
 test('時が長く流れても、霧の模様は跳ばずになめらかに流れる（1000 秒ごとの巻き戻りもない）', () => {
-  const at = (t: number) => { const f = fogOffsets(t, 24, 21); return [...f.oG01, ...f.oG23, ...f.oB01, ...f.oB23]; };
+  const at = (t: number) => { const f = fogOffsets(t, 24, 21); return [...f.oG01, ...f.oG23]; };
   for (const t of [999.95, 1999.95, 86399.95, 1e6 + 0.95]) {
     const a = at(t), b = at(t + 0.1);
     // 0.1 秒で動くのは、いちばん細かいオクターブでもマスの数分の一。
@@ -46,20 +46,6 @@ test('霧の模様は地面に貼り付く：カメラが動いても回って�
     const o = at(x, y, angle, zoom);
     expect(o[0]).toBeCloseTo(base[0], 9);
     expect(o[1]).toBeCloseTo(base[1], 9);
-  }
-});
-
-test('穢れの霧の縁を回す向き（rot）は、画面の向きを地面の向きへ戻すカメラの計算と同じ', () => {
-  const cam = new Camera();
-  for (const angle of [0, Math.PI / 4, Math.PI * 0.75, Math.PI * 1.5]) {
-    Object.assign(cam, { angle });
-    const [c, s] = fogMap(cam, 1600, 900).rot;
-    for (const [x, y] of [[1, 0], [0, 1], [0.6, -0.8]]) {
-      const w = cam.screenDirToWorld(x, y);
-      // シェーダーの dg と同じ式。
-      expect(c * x + s * y).toBeCloseTo(w.x, 9);
-      expect(c * y - s * x).toBeCloseTo(w.y, 9);
-    }
   }
 });
 
