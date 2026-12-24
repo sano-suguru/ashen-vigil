@@ -41,3 +41,15 @@ test('死に際の形は、立ち尽くせば当たり、見てから動けば�
     expect(sum(stay), id).toBeGreaterThan(1); expect(sum(seen), `${id} ${seen.map((r) => r.hits).join()}`).toBeLessThanOrEqual(2); expect(seen[0].secs, id).toBeLessThan(13);
   }
 });
+
+test('巨木の根に一度掛かっても、次の列は抜けられる', () => {
+  // 掛かるまで立ち尽くし、その後は根の筋を横へ外れる。
+  const g = new Game({ seed: 2 }); g.enter('tree'); g.level = 40; g.refresh(); const f = g.spawnPack(g.zone.packs.findIndex((p) => p.boss === 'root')).find((q) => q.boss)!; f.phase = 1; const p = g.zone.near(f.x, f.y + 120, 8); g.hero.x = p.x; g.hero.y = p.y;
+  const it = FOES.root.moves.find((m) => m.id === 'roots')!.run(g, f); let wait = 0, hits = 0, done = false;
+  for (let i = 0; i < 60 * 9; i++) {
+    g.hero.hp = g.stats.hp; if (!done && (wait -= 1 / 60) <= 0) { const n = it.next(); if (n.done) done = true; else wait += n.value; }
+    const a = Math.atan2(g.hero.y - f.y, g.hero.x - f.x) + 1.571, seen = g.tells.some((t) => t.t > 0.25 && inShape(t, g.hero.x, g.hero.y, g.hero.r + 3)); g.foes = [];
+    g.update(act(hits && seen ? { mx: Math.cos(a), my: Math.sin(a), dodge: i % 2 === 0 } : {}, g)); if (g.hero.hp < g.stats.hp - 1) hits++;
+  }
+  expect(hits).toBe(1);
+});

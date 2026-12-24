@@ -14,6 +14,8 @@ import { DEEP_LIST, MID_LIST } from '../../src/world/gen/sites/deep';
 import { NOTES } from '../../src/game/story';
 import type { BuildKind } from '../../src/game/types';
 
+/** 地図のマスの数・大きさと、霧が晴れる半径（src/ui/map.ts と同じ）。 */
+const MAP_N = 256, CELL = 4096 / MAP_N, MAP_SEE = 25;
 export interface SiteRun { id: string; level: number; secs: number; deaths: number; done: boolean; bossSecs: number }
 export interface HordeRun { day: number; kind: string; level: number; won: boolean; keep: number; secs: number }
 export class Player {
@@ -60,19 +62,20 @@ export class Player {
         const h = g.hero; if (this.explore) for (const m of marks()) if (Math.hypot(m.x - h.x, m.y - h.y) < 150) this.seen.add(m.id);
         const list = [...bot.todo(), ...(this.explore ? marks() : [])].filter((s) => !bad.has(s.id) && (this.explore || !s.id.endsWith('/wing')));
         if (navAt !== g.zone.navStamp || g.tick - openAt > 3600) { const f = new Flow(false, 60000); navAt = g.zone.navStamp; openAt = g.tick; f.begin(g.zone, h.x, h.y); f.step(g.zone, 1e9); open = new Set(list.filter((s) => { const p = g.zone.near(s.x, s.y, 5, 60); return f.dist(p.x, p.y) < 65535; }).map((s) => s.id)); }
-        const near = list.filter((s) => open.has(s.id)).sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0] ?? null;
+        const near = list.filter((s) => open.has(s.id) && (!this.fresh || this.known(s))).sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0] ?? (this.fresh && !g.boss && (list.some((s) => open.has(s.id) && !this.known(s)) || (boss() && !this.known(boss()!))) ? (aim?.id.startsWith('端:') && !this.known(aim) ? aim : this.edge(bad)) : null);
         if (!near && bad.size && !boss()) bad.clear(); // 行けなかった所を、もう一度試す
         if (!near && bad.size && this.g.zone.marks.has('bossgate') && !g.flags[`${id}/open`]) bad.clear();
         none = !near;
         if (near?.id !== aim?.id) { aim = near; aimT = 0; }
       }
+      if (this.fresh && g.tick % 15 === 0) this.see();
       if (this.fresh && !g.boss && g.tick % 30 === 0) this.look();
       if (aim && (aimT += 1 / 60) > 75) { bad.add(aim.id); aim = null; aimT = 0; }
       // 巻上機のように、その場でしのぐ仕掛け。
       const hold = g.mechState.on ? { x: g.mechState.x, y: g.mechState.y } : null;
       const b = boss(), end = g.flags[`slain:${this.lord(id)}`] || (!b && !aim && none);
       if (end && !g.boss && (!aim || g.tally.time - t0 > limit * 0.8)) { if (this.lord(id) && g.zone.id === id && !g.flags[`done:${this.lord(id)}`]) buryBoss(g, this.lord(id)!); r.done = true; break; }
-      if (hold && !g.boss) this.tick(hold, false, 60); else this.tick(g.boss ?? aim ?? b, !!aim && !g.boss && !aim.id.startsWith('見る:'), aim ? 14 : 30);
+      if (hold && !g.boss) this.tick(hold, false, 60); else this.tick(g.boss ?? aim ?? b, !!aim && !g.boss && !/^(見る|端):/.test(aim.id), aim ? 14 : 30);
     }
     bot.falls = r.done ? 0 : bot.falls;
     r.secs = Math.round(g.tally.time - t0); r.deaths = g.tally.deaths - d0; r.bossSecs = bossAt ? Math.round(g.tally.time - bossAt) : 0;
@@ -81,6 +84,21 @@ export class Player {
   }
   private readonly seen = new Set<string>();
   private readonly rooms = new Set<string>();
+  /** 歩いて見えた所（区画ごと）。初めての人は、見えていない物の場所を知らない。広さは地図の霧が晴れる所と同じ（src/ui/map.ts）。 */
+  private readonly sight = new Map<string, Uint8Array>();
+  private known(p: { x: number; y: number }): boolean { return !!this.sight.get(this.g.zone.id)?.[Math.floor(p.x / CELL) + Math.floor(p.y / CELL) * MAP_N]; }
+  private see(): void {
+    const { zone, hero } = this.g; let m = this.sight.get(zone.id); if (!m) this.sight.set(zone.id, (m = new Uint8Array(MAP_N * MAP_N)));
+    const cx = Math.floor(hero.x / CELL), cy = Math.floor(hero.y / CELL);
+    for (let y = Math.max(0, cy - MAP_SEE); y <= Math.min(MAP_N - 1, cy + MAP_SEE); y++) for (let x = Math.max(0, cx - MAP_SEE); x <= Math.min(MAP_N - 1, cx + MAP_SEE); x++) if ((x - cx) ** 2 + (y - cy) ** 2 < MAP_SEE * MAP_SEE) m[x + y * MAP_N] = 1;
+  }
+  /** 歩いて行ける、いちばん近い未踏の端。 */
+  private edge(bad: ReadonlySet<string>): { x: number; y: number; id: string } | null {
+    const { zone, hero } = this.g, f = new Flow(false, 60000); f.begin(zone, hero.x, hero.y); f.step(zone, 1e9);
+    let best: { x: number; y: number; id: string } | null = null, bd = 65535;
+    for (let y = 0; y < MAP_N; y++) for (let x = 0; x < MAP_N; x++) { const p = { x: (x + 0.5) * CELL, y: (y + 0.5) * CELL }, d = f.dist(p.x, p.y), id = `端:${x},${y}`; if (d < bd && !this.known(p) && !bad.has(id)) { bd = d; best = { ...p, id }; } }
+    return best;
+  }
   /** 初めて入った部屋で、三秒だけ辺りを見る。 */
   private look(): void {
     const { g } = this, h = g.hero;
