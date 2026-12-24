@@ -50,8 +50,10 @@ export class Player {
     const marks = (): { x: number; y: number; id: string }[] => [...[...g.zone.marks].filter(([k]) => k !== 'bossgate' && !g.zone.packs.some((p) => p.boss && Math.hypot(p.x - g.zone.mark(k).x, p.y - g.zone.mark(k).y) < 260)).map(([k, p]) => ({ ...p, id: `見る:${g.zone.id}/${k}` })), ...g.zone.spots.filter((s) => s.kind === 'note' && !g.flags[`read:${s.data}`]).map((s) => ({ x: s.x, y: s.y, id: s.id }))].filter((m) => !this.seen.has(m.id));
     const boss = (): { x: number; y: number } | null => g.zone.packs.find((p) => p.boss && !g.flags[`slain:${p.boss}`]) ?? null;
     while (g.tally.time - t0 < limit) {
-      if (g.hero.dead <= 0 && g.zone.id !== id) { if (this.hordeDue()) break; g.enter(id, g.flags[`post:${id}`] === 1 ? 'post' : 'in'); }
+      // 主と相打ちになった後は、起き上がるまで待つ。前の場所のままで片付いたと数えないため。
       if (g.tally.deaths > dead) { dead = g.tally.deaths; bot.falls++; }
+      if (g.hero.dead > 0) { this.tick(null, false, 30); continue; }
+      if (g.zone.id !== id) { if (this.hordeDue()) break; g.enter(id, g.flags[`post:${id}`] === 1 ? 'post' : 'in'); }
       if (g.zoneStamp !== zone) { zone = g.zoneStamp; aim = null; bad = new Set(); navAt = -1; }
       if (g.boss && !bossAt) bossAt = g.tally.time;
       if (g.tick % 30 === 0 || !aim) {
