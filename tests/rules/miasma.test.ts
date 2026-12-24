@@ -10,7 +10,8 @@ import * as Funeral from '../../src/game/funeral';
 import { BLIGHT_REACH, SAFE_OUT } from '../../src/world/world';
 import { raidSites } from '../../src/game/undead';
 import { hasLord } from '../../src/game/expedition';
-import { newGame, reload, run, teleport, toDay, toDawn, slayLord, fencedOf, knightOf, clearFallen } from '../helpers/game';
+import * as Places from '../../src/game/settlement';
+import { campOf, newGame, reload, run, teleport, toDay, toDawn, slayLord, fencedOf, knightOf, clearFallen } from '../helpers/game';
 
 /** 生きている集落から 400 より離れた、祭壇のある廃村（自分の集落に近い順）。 */
 function lonelyRuin(g: Game): Site {
@@ -81,6 +82,13 @@ describe('はじめの穢れ', () => {
     expect(sitePower(g, s)).toBeCloseTo(first);
     M.add(g, s, -M.BONE_SUB); // 戻った後に骨を弔えば、そこから弱まる
     expect(sitePower(g, s)).toBeLessThan(first);
+  });
+
+  test('遊んでいる間に落ちた集落の跡は、同じ落ち方の始まりの町の跡と、同じ濃さから始まる', () => {
+    const g = newGame(), s = campOf(g);
+    Places.fall(g, s);
+    const site = g.world.sites[s.ruinSiteId!];
+    expect(M.miasma(g, site)).toBe(M.initialMiasma(g, site));
   });
 
   test('遊んでいる間に落ちた集落の跡も、落ち方で主の強さが変わる', () => {

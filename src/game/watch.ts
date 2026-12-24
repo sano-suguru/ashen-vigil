@@ -8,6 +8,7 @@ import { dist as dist_, angleDiff } from '../core/math';
 import { Rng } from '../core/rng';
 import { groupBuildings as groupBuildings_, isStanding as isStanding_, isWall, isGate, nameOf } from './buildings';
 import { shutInner } from './gate';
+import { iceBreach } from './village';
 import { innerWall, ringSegs, ringTier, wallLv, onRing as onRing_, rimPoint, rimR, reachR, rimAt as rimAt_, insideRim as insideRim_ } from './ring';
 /** 屍者ごとに毎フレーム呼ぶのでローカル変数にコピーする（AGENTS.md）。 */
 const rimAt = rimAt_, insideRim = insideRim_;
@@ -722,8 +723,8 @@ export function raise(g: Game, s: Settlement, x: number, y: number, cause?: Buil
   //   叫びは破れた所を言うので、破れた所（x, y）はそのまま使い、駆けつける所だけを戸口の前にする。
   const ch0 = fenced(g, s) ? undefined : hallOf(g, s);
   const rally = ch0 ? { x: ch0.doorX, y: ch0.doorY + DOOR_GUARD } : { x, y };
-  // 外の囲いが破られていれば、内に残した門を閉ざす（囲いが無傷なら、夜番が行き来できるよう開けておく）。
-  if ((cause && (isWall(cause.type) || cause.type === 'wallstub')) || g.bOf(s).some((b) => isWall(b.type) && b.broken && !b.plug && !innerWall(b, s))) shutInner(g, s.id);
+  // 外の囲いが破られているか、凍った水の側が空いていれば、内に残した門を閉ざす（囲いが無傷なら、夜番が行き来できるよう開けておく）。
+  if ((cause && (isWall(cause.type) || cause.type === 'wallstub')) || g.bOf(s).some((b) => isWall(b.type) && b.broken && !b.plug && !innerWall(b, s)) || iceBreach(g, s)) shutInner(g, s.id);
   const cur = g.watchAlarm.get(s.id);
   const a = { ...cur, x: rally.x, y: rally.y, quiet: 0 };
   g.watchAlarm.set(s.id, a);

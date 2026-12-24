@@ -7,7 +7,7 @@ import { type BuildingGroups, groupBuildings as groupBuildings_, BUILD_DEFS, pla
 import { clearAll } from './fallen';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, GUARD_FROM, CHAPEL_FROM, ANNEX_OVER, FENCE_WORK as FENCE_WORK_ } from './constants';
-import { innerWall, insideRim, ringLv, ringR, ringSegs, wallSegs, isOpenSeg, segAngle, ringTier, ringCells, cellOf, lineOf, sharedSegs, wallLv as wallLv_, isGateSeg, makeGates, onRing, reachR, rimAt as rimAt_, TOWER_INSET as TOWER_INSET_ } from './ring';
+import { innerWall, insideRim as insideRim_, ringLv, ringR, ringSegs, wallSegs, isOpenSeg, segAngle, ringTier, ringCells, cellOf, lineOf, sharedSegs, wallLv as wallLv_, isGateSeg, makeGates, onRing, reachR, rimAt as rimAt_, TOWER_INSET as TOWER_INSET_ } from './ring';
 import { N_BUILDING as N_BUILDING_, N_WALL as N_WALL_, N_FREE as N_FREE_, G_WATER as G_WATER_, G_FORD, G_BRIDGE } from '../world/world';
 /** 付け柵の大工の立つ所と、水の上の区画を、建てる物を選ぶたびに探すのでローカル変数にコピーする（AGENTS.md）。 */
 const FENCE_WORK = FENCE_WORK_, N_FREE = N_FREE_, G_WATER = G_WATER_;
@@ -28,7 +28,7 @@ import type { Stock, Site, Settlement } from './types';
 // 何も import しないファイル（constants・math・rng）の値と関数はローカル変数にコピーして使う（tools/README.md「負荷に気をつける」）。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, FIELD_R = FIELD_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, dist = dist_, segDist = segDist_, angleDiff = angleDiff_;
 const groupBuildings = groupBuildings_;
-const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, turnedHalf = turnedHalf_, isWall = isWall_, isLine = isLine_, isGate = isGate_, wallLv = wallLv_, TOWER_INSET = TOWER_INSET_, DOOR_OUT = DOOR_OUT_, rimAt = rimAt_;
+const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, turnedHalf = turnedHalf_, isWall = isWall_, isLine = isLine_, isGate = isGate_, wallLv = wallLv_, insideRim = insideRim_, TOWER_INSET = TOWER_INSET_, DOOR_OUT = DOOR_OUT_, rimAt = rimAt_;
 const stairWall = Watch.stairWall;
 
 /**
@@ -418,60 +418,62 @@ const BEHIND_CLEAR = 44;
 /** lot：敷地の大きさ（家は型ごとに違う。lotOf）。省くと BUILD_DEFS の大きさ。 */
 export function findSpot(g: Game, s: Settlement, type: BuildingType, among = false, lot?: { w: number; d: number }, variant = 0): { x: number; y: number } | null {
   if (!g.bOf(s).some((b) => isWall(b.type) && innerWall(b, s))) return bestSpot(g, s, type, among, lot);
-  // 内に残した石壁と外の囲いの間は細長いので、建てた物で道がふさがり、戸口へ行けなくなることがある。そういう所は避けて選び直す。
+  // 内に残した石壁と外の囲いの間は細長いので、建てた物で道がふさがり、戸口へ行けなくなることがある。そういう所は選ばない。
+  const own = g.bOf(s).filter((b) => !BUILD_DEFS[b.type].walkable), size = lot ?? lotOf(type, variant);
+  const before = walkFrom(g, s, own);
+  const made = (x: number, y: number): Building => {
+    const b = { type, x, y, ...size, variant, id: -1, rot: type === 'watchtower' ? towerRot(s, x, y) : 0 } as Building;
+    placeDoor(b);
+    return b;
+  };
   const avoid: { x: number; y: number }[] = [];
+  const open = (x: number, y: number) => !avoid.some((a) => Math.abs(a.x - x) < AVOID_R && Math.abs(a.y - y) < AVOID_R)
+    && (BUILD_DEFS[type].walkable || doorReached(g, made(x, y), before));
   for (let n = 0; n < SPOT_TRIES; n++) {
-    const spot = bestSpot(g, s, type, among, lot, avoid);
-    if (!spot || !cutsOff(g, s, type, spot, lot ?? lotOf(type, variant), variant)) return spot;
+    const spot = bestSpot(g, s, type, among, lot, open);
+    if (!spot || BUILD_DEFS[type].walkable) return spot;
+    // 建てた後も、その戸口と、いま行けるほかの戸口へ行けるか。
+    const b = made(spot.x, spot.y), after = walkFrom(g, s, [...own, b]);
+    if (doorReached(g, b, after) && !own.some((o) => !isLine(o.type) && !doorReached(g, o, after) && doorReached(g, o, before))) return spot;
     avoid.push(spot);
   }
   return null;
 }
 
-/** 戸口へ行けない所を避けて、置き場所を選び直す回数と、避ける広さ。 */
-const SPOT_TRIES = 8, AVOID_R = 20;
+/** 建てると道をふさぐ所を避けて、置き場所を選び直す回数と、避ける広さ。 */
+const SPOT_TRIES = 12, AVOID_R = 20;
 
-/** spot に建てると、その建物かほかの建物の戸口が、聖堂（なければ集落の真ん中）から、囲いの内だけを歩いて行けなくなるか。門は通れるものとする。 */
-function cutsOff(g: Game, s: Settlement, type: BuildingType, spot: { x: number; y: number }, lot: { w: number; d: number }, variant: number): boolean {
-  if (BUILD_DEFS[type].walkable) return false;
-  const w = g.world, own = g.bOf(s).filter((b) => !BUILD_DEFS[b.type].walkable);
-  const it = { type, ...spot, ...lot, variant, id: -1, rot: type === 'watchtower' ? towerRot(s, spot.x, spot.y) : 0, doorX: spot.x, doorY: spot.y } as Building;
-  placeDoor(it);
-  const from = chapelOf(g, s);
-  const start = from ? { x: from.doorX, y: from.doorY } : s;
-  /** 戸口（ふさがっていれば、その隣のマス）のマス。 */
-  const cellsAt = (x: number, y: number) => {
-    const k = w.cellOf(x, y);
-    return [k, k - 1, k + 1, k - GRID_W, k + GRID_W];
-  };
-  const walk = (list: Building[]): Set<number> => {
-    const solid = new Set<number>(), seen = new Set<number>();
-    for (const b of list) {
-      const c = buildingCells(b, isLine(b.type));
-      for (const k of c.cells) solid.add(k);
-      for (const k of c.stair) solid.add(k);
-    }
-    for (const b of list) if (isGate(b.type)) for (const k of buildingCells(b, true).door) solid.delete(k);
-    const stack = cellsAt(start.x, start.y);
-    while (stack.length) {
-      const k = stack.pop()!, gx = k % GRID_W, gy = (k - gx) / GRID_W;
-      if (seen.has(k) || solid.has(k) || w.baseNav[k] !== N_FREE || !insideRim(s, (gx + 0.5) * CELL, (gy + 0.5) * CELL)) continue;
-      seen.add(k);
-      stack.push(k - 1, k + 1, k - GRID_W, k + GRID_W);
-    }
-    return seen;
-  };
-  const after = walk([...own, it]);
-  const reached = (b: Building, seen: Set<number>) => cellsAt(b.doorX, b.doorY).some((k) => seen.has(k));
-  if (!reached(it, after)) return true;
-  const lost = own.filter((b) => !isLine(b.type) && !reached(b, after));
-  if (!lost.length) return false;
-  const before = walk(own);
-  return lost.some((b) => reached(b, before)); // もとから行けない戸口は、この建物のせいではない
+/** 建物 list が建っている時に、聖堂（なければ集落の真ん中）から囲いの内だけを歩いて行けるマス。門は通れるものとする。 */
+function walkFrom(g: Game, s: Settlement, list: Building[]): Set<number> {
+  const w = g.world, solid = new Set<number>(), seen = new Set<number>(), from = chapelOf(g, s);
+  for (const b of list) {
+    const c = buildingCells(b, isLine(b.type));
+    for (const k of c.cells) solid.add(k);
+    for (const k of c.stair) solid.add(k);
+  }
+  for (const b of list) if (isGate(b.type)) for (const k of buildingCells(b, true).door) solid.delete(k);
+  const stack = from ? around(w.cellOf(from.doorX, from.doorY)) : around(w.cellOf(s.x, s.y));
+  while (stack.length) {
+    const k = stack.pop()!, gx = k % GRID_W, gy = (k - gx) / GRID_W;
+    if (seen.has(k) || solid.has(k) || w.baseNav[k] !== N_FREE || !insideRim(s, (gx + 0.5) * CELL, (gy + 0.5) * CELL)) continue;
+    seen.add(k);
+    stack.push(k - 1, k + 1, k - GRID_W, k + GRID_W);
+  }
+  return seen;
 }
 
-/** 点のいちばん良い、空いた置き場所。avoid のそばは選ばない。 */
-function bestSpot(g: Game, s: Settlement, type: BuildingType, among: boolean, lot?: { w: number; d: number }, avoid: readonly { x: number; y: number }[] = []): { x: number; y: number } | null {
+/** マス k とその四方の隣（戸口のマスは、体や小物でふさがっていることがある）。 */
+function around(k: number): number[] {
+  return [k, k - 1, k + 1, k - GRID_W, k + GRID_W];
+}
+
+/** 建物 b の戸口が、歩いて行けるマス seen にあるか。 */
+function doorReached(g: Game, b: Building, seen: Set<number>): boolean {
+  return around(g.world.cellOf(b.doorX, b.doorY)).some((k) => seen.has(k));
+}
+
+/** 点のいちばん良い、空いた置き場所。open が偽の所は選ばない。 */
+function bestSpot(g: Game, s: Settlement, type: BuildingType, among: boolean, lot?: { w: number; d: number }, open?: (x: number, y: number) => boolean): { x: number; y: number } | null {
   const def = lot ?? BUILD_DEFS[type];
   const { x: vx, y: vy } = s;
   // 篝火は、まわりの建物から少し離す（木の壁のすぐ脇で火が燃えないように、屋根に重なって見えないように）。
@@ -545,7 +547,6 @@ function bestSpot(g: Game, s: Settlement, type: BuildingType, among: boolean, lo
       }
       const dx = Math.abs(x - vx) + def.w / 2;
       if (!tower && dx > land - 16) continue;
-      if (avoid.length && avoid.some((a) => Math.abs(a.x - x) < AVOID_R && Math.abs(a.y - y) < AVOID_R)) continue;
       const center = dist(x, y, vx, vy);
       let score = center;
       if (type === 'farm') {
@@ -610,6 +611,7 @@ function bestSpot(g: Game, s: Settlement, type: BuildingType, among: boolean, lo
       // 罰は 0 以上なので、今までの一番より良い候補だけ測る。
       if (sloped && (score += footRise(g, x, y, def.w, def.d) * SLOPE_W) >= bd) continue;
       if (tower && blockedTurned(g, x, y, def.w, def.d, ladder, rot, blocked)) continue;
+      if (open && !open(x, y)) continue;
       bd = score;
       best = { x, y };
     }
@@ -1119,6 +1121,7 @@ export function annexShape(s: Settlement, gate: { angle: number }, deep = false)
   }
   // 囲い足した区画の続き（門の区画と同じ半径の区画）を両脇へ一区画ずつ広げる。
   const r = cur[k];
+  if (deep && r - base < ANNEX_DEEP) return null; // 浅い区画を広げても石壁は残せない（ほかの門の側を先に試す）
   let lo = k, hi = k;
   while (cur[(lo - 1 + n) % n] === r && (lo - 1 + n) % n !== k) lo = (lo - 1 + n) % n;
   while (cur[(hi + 1) % n] === r && (hi + 1) % n !== lo) hi = (hi + 1) % n;
@@ -1142,26 +1145,47 @@ function onBaseArc(s: Settlement, i: number): boolean {
 function keepsInner(g: Game, s: Settlement, keep: Map<number, number>): boolean {
   const lv = ringLv(s), own = g.bOf(s), base = ringR(s);
   const to = ringCells(s, s.ringGrow)!, n = to.length, cur = ringCells(s) ?? new Array<number>(n).fill(base);
-  const kept = new Set(own.filter((b) => isWall(b.type) && innerWall(b, s)).map((b) => cellOf(Math.atan2(b.y - s.y, b.x - s.x), n)));
+  const kept = innerCells(g, s, n);
   for (let k = 0; k < n; k++) {
     if (to[k] <= cur[k]) continue;
     if (to[k] - base < ANNEX_DEEP) return false; // 浅い区画に残すと、家が建たない
     // 前に囲い足した区画の脇へ広げる時は、その区画の内の線の続きになる。そこに線が残っていなければ、切れ端だけを残さない。
     for (const d of [-1, 1]) {
-      let j = (k + d + n) % n;
+      let j = (k + d + n) % n, left = n;
       if (cur[j] === base) continue;
-      while (cur[j] !== base && !kept.has(j)) j = (j + d + n) % n;
-      if (cur[j] === base) return false;
+      while (left-- > 0 && cur[j] !== base && !kept.has(j)) j = (j + d + n) % n;
+      if (!kept.has(j)) return false;
     }
   }
   const stone = new Set(own.filter((b) => isWall(b.type) && stoneLine(b.type) && b.progress >= 1 && wallLv(b, s) === lv).map((b) => b.ring));
+  const water = waterSegs(g, s);
   let any = false;
   for (let i = 0; i < ringSegs(s); i++) {
-    if (keep.has(i) || !onBaseArc(s, i) || isOpenSeg(s, i)) continue;
+    if (keep.has(i) || !onBaseArc(s, i)) continue;
+    if (isOpenSeg(s, i)) {
+      if (water.includes(i)) return false; // 付け柵は今の輪にしか立てないので、冬に凍ると内の線の抜け道になる
+      continue; // 崖は、いつも渡れない
+    }
     if (!stone.has(i)) return false;
     any = true;
   }
   return any;
+}
+
+/** 内に残した石壁のある、土台の区画（n は土台の区画の数）。 */
+function innerCells(g: Game, s: Settlement, n: number): Set<number> {
+  return new Set(g.bOf(s).filter((b) => isWall(b.type) && innerWall(b, s)).map((b) => cellOf(Math.atan2(b.y - s.y, b.x - s.x), n)));
+}
+
+/** 新しく内に入る石壁を残さない時に、その区画とつながる、前に内に残した石壁も取り払う（端が開いた線になり、門を閉めても回り込まれるため）。 */
+function dropInner(g: Game, s: Settlement): Building[] {
+  const base = ringR(s), to = ringCells(s, s.ringGrow)!, n = to.length, cur = ringCells(s) ?? new Array<number>(n).fill(base);
+  const joined = new Set<number>();
+  for (let k = 0; k < n; k++) {
+    if (to[k] <= cur[k]) continue;
+    for (const d of [-1, 1]) for (let j = k, left = n; left > 0 && to[j] !== base; left--, j = (j + d + n) % n) joined.add(j);
+  }
+  return g.bOf(s).filter((b) => isWall(b.type) && innerWall(b, s) && joined.has(cellOf(Math.atan2(b.y - s.y, b.x - s.x), n)));
 }
 
 /**
@@ -1179,15 +1203,19 @@ export function growRing(g: Game, s: Settlement): void {
     const keep = reverse(sharedSegs(s, lv, next));
     const annex = lineOf(s, next).filter((_, i) => ![...keep.values()].includes(i));
     const inner = keepsInner(g, s, keep);
+    const refund = (b: Building) => {
+      const c = BUILD_DEFS[b.type].cost;
+      if (b.progress >= 1) { s.stock.wood += Math.floor((c.wood ?? 0) / 2); s.stock.stone += Math.floor((c.stone ?? 0) / 2); }
+      g.removeBuilding(b);
+    };
+    if (!inner) for (const b of dropInner(g, s)) refund(b);
     for (const b of g.bOf(s)) {
       if (!(isWall(b.type) || b.type === 'wallstub') || b.ring == null || wallLv(b, s) !== lv) continue;
       const to = keep.get(b.ring);
       if (to != null) { b.ringLv = next; b.ring = to; continue; }
       if (b.type === 'wallstub') { clearAll(g, s, b); continue; }
       if (inner && stoneLine(b.type) && onBaseArc(s, b.ring)) { b.ringLv = lv; continue; }
-      const c = BUILD_DEFS[b.type].cost;
-      if (b.progress >= 1) { s.stock.wood += Math.floor((c.wood ?? 0) / 2); s.stock.stone += Math.floor((c.stone ?? 0) / 2); }
-      g.removeBuilding(b);
+      refund(b);
     }
     s.ringLv = next;
     s.ringGrow = undefined;

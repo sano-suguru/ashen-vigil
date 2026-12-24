@@ -24,7 +24,7 @@ import * as Holy from './holy';
 import * as Npc from './npc';
 import { swornCount } from './oath';
 import * as Funeral from './funeral';
-import { sourceUp, FALL_ADD } from './miasma';
+import { sourceUp, initialMiasma } from './miasma';
 import { townLabel } from '../world/history';
 import { causeOfFall } from '../world/source';
 
@@ -553,7 +553,7 @@ export function fall(g: Game, s: Settlement, captureAbstract?: boolean): void {
     const n = g.world.placeCaches(rng, b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, rng.int(1, 2), true, undefined, lean);
     for (let i = 0; i < n; i++) g.cacheOpen.push(false);
   }
-  g.siteState.push({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0, miasma: FALL_ADD });
+  g.siteState.push({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0, miasma: initialMiasma(g, site) });
   g.wild = null; // 清めが止まり、跡が穢れる：野の濃さを作り直させる
   s.ruinSiteId = site.id;
   s.stock = { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 };

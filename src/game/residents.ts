@@ -84,7 +84,7 @@ const watchStandAt: typeof Watch.standAt = (g, x, y) => (standAtL ??= Watch.stan
 let climbsAtFrontL: typeof Watch.climbsAtFront | undefined;
 const climbsAtFront: typeof Watch.climbsAtFront = (g, s, r) => (climbsAtFrontL ??= Watch.climbsAtFront)(g, s, r);
 import { footprint as footprint_ } from './footprint';
-import { ringLv, wallLv as wallLv_, rimAt as rimAt_, reachR as reachR_, rimPoint, insideRim as insideRim_ } from './ring';
+import { innerWall, ringLv, wallLv as wallLv_, rimAt as rimAt_, reachR as reachR_, rimPoint, insideRim as insideRim_ } from './ring';
 // 守り手ごとに毎フレーム使うのでローカル変数にコピーする（AGENTS.md）。
 const rimAt = rimAt_, reachR = reachR_, insideRim = insideRim_;
 import * as Village from './village';
@@ -3064,7 +3064,8 @@ function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
   let b: Building | undefined, bd = Infinity;
   for (const o of g.bOf(s)) {
     if (!o.broken || !isWall(o.type) || isGate(o.type) || o.progress < 1 || skip?.has(o.id)) continue;
-    const d = Math.hypot(o.x - foot.x, o.y - foot.y);
+    // 内に残した石壁の破れ目は、外の破れ目がある間は後に回す。
+    const d = Math.hypot(o.x - foot.x, o.y - foot.y) + (innerWall(o, s) ? 1e5 : 0);
     if (d >= bd) continue;
     let foe = false;
     for (const u of g.undead) {

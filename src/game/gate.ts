@@ -198,7 +198,7 @@ export function innerGate(g: Game, b: Building): boolean {
 export function shutInner(g: Game, sid: number): void {
   const s = g.settlement(sid);
   if (!s || s.fallen) return;
-  for (const b of g.bOf(s)) if (workingGate(b) && b.open && innerGate(g, b)) setOpen(g, b, false);
+  for (const b of g.bOf(s)) if (workingGate(b) && b.open && openable(g, b) && innerGate(g, b)) setOpen(g, b, false);
 }
 
 /** 主人公が開ける・閉める（F）。 */

@@ -5,6 +5,8 @@ import type { Building, Settlement } from '../../src/game/types';
 import { seasonOf } from '../../src/game/time';
 import * as Village from '../../src/game/village';
 import { isWall, turnedHalf } from '../../src/game/buildings';
+import { G_WATER } from '../../src/world/world';
+import { toggleGate } from '../../src/interact';
 import * as Gate from '../../src/game/gate';
 import * as Watch from '../../src/game/watch';
 import { findPath } from '../../src/world/nav';
@@ -256,9 +258,55 @@ describe('柵の輪', () => {
     annex(h, t);
     expect(h.bOf(t).filter((b) => innerWall(b, t))).toHaveLength(0);
     stoneRing(h, t);
-    t.gates.reverse();
-    annex(h, t);
+    annex(h, t); // 浅い区画の両脇へ広げるより、深い区画の置けるもう一方の門を先に選ぶ
     expect(h.bOf(t).filter((b) => innerWall(b, t)).length).toBeGreaterThan(0);
+  });
+
+  /** 囲い足した形を cells に決めて（ふつうの広げ方では遠回りになる形を直に作る）、柵を閉じる。 */
+  function growTo(g: Game, s: Settlement, cells: number[]): void {
+    s.ringRadii.push(ringR(s));
+    s.ringShapes![s.ringRadii.length - 1] = cells;
+    s.ringGrow = s.ringRadii.length - 1;
+    for (const b of g.bOf(s).filter((b) => b.type === 'farm')) g.removeBuilding(b);
+    buildRing(g, s);
+    Village.growRing(g, s);
+    expect(s.ringGrow).toBeUndefined();
+  }
+
+  test('石壁を残せない広げ方をしたら、つながる所に前に残した石壁も取り払う。輪を一周しても止まらずに終わる', () => {
+    const { g, s } = innerVillage();
+    const base = ringR(s), cells = s.ringShapes![ringLv(s)]!;
+    growTo(g, s, cells.map((r) => Math.max(r, base + 95)));
+    expect(g.bOf(s).filter((b) => innerWall(b, s))).toHaveLength(0);
+    growTo(g, s, cells.map((_, i) => base + (i < 10 ? 135 : 95)));
+    expect(g.bOf(s).filter((b) => innerWall(b, s))).toHaveLength(0);
+  });
+
+  test('内に入る弧に水の側があれば、石壁は残さない（冬に凍ると、門を閉めても入られる）', () => {
+    const g = newGame(), s = g.home;
+    clearFallen(g);
+    noRaids(g);
+    buildRing(g, s);
+    stoneRing(g, s);
+    const i = s.gates[0].ring! + 1, p = g.ringPos(s, i);
+    g.world.ground[g.world.cellOf(p.x, p.y)] = G_WATER;
+    s.openSegs = [[i]];
+    g.removeBuilding(g.bOf(s).find((b) => isWall(b.type) && b.ring === i)!);
+    annex(g, s);
+    expect(g.bOf(s).filter((b) => innerWall(b, s))).toHaveLength(0);
+  });
+
+  test('夜に内に残した門を開けても、警鐘が鳴っていなければ、離れた後も開いたまま', () => {
+    const { g, s, gate } = innerVillage();
+    teleport(g, s.x, s.y);
+    jumpToDusk(g);
+    run(g, 3);
+    toggleGate(g, gate);
+    expect(gate.open).toBe(false);
+    toggleGate(g, gate);
+    expect(gate.open).toBe(true);
+    run(g, 20);
+    expect(gate.open).toBe(true);
   });
 
   test('石壁を残した集落でも、建てた家と見張り台の戸口へは、囲いの内を歩いて行ける', () => {
@@ -289,6 +337,13 @@ describe('柵の輪', () => {
     run(g, 3);
     Watch.raise(g, s, s.x, s.y + 60);
     expect(gate.open).toBe(true);
+    // 囲いの水の側が凍って空いていれば、そこが破れ目なので閉める。
+    (s.openSegs ??= [])[ringLv(s)] = [0];
+    const p = g.ringPos(s, 0);
+    g.world.ground[g.world.cellOf(p.x, p.y)] = G_WATER;
+    g.world.riverMode = 'frozen';
+    Watch.raise(g, s, s.x, s.y + 60);
+    expect(gate.open).toBe(false);
   });
 
   test('内に残した石壁が叩かれたら、守り手はその石壁の石段に上がって射る', () => {
@@ -301,6 +356,21 @@ describe('柵の輪', () => {
     g.watchStruck.clear();
     Watch.onStruck(g, wall);
     expect(g.watchStruck.get(s.id)![0].perch).toBe(true);
+  });
+
+  test('夜に外の柵と内の石壁が両方破られたら、守り手は遠くても外の柵から塞ぐ', () => {
+    const { g, s } = innerVillage();
+    teleport(g, s.x, s.y);
+    jumpToDusk(g);
+    const r = g.rOf(s).find((o) => o.id !== g.heroRid && Watch.canWatch(g, o))!;
+    g.watchDuty.set(s.id, { day: g.clock.day, rids: [r.id] });
+    const inner = g.bOf(s).find((b) => innerWall(b, s) && b.type === 'stonewall')!;
+    const outer = g.bOf(s).find((b) => b.type === 'palisade' && !innerWall(b, s))!;
+    s.stock.wood = 50;
+    for (const b of [inner, outer]) Village.damageBuilding(g, b, b.hp + 1);
+    r.x = s.x + (inner.x - s.x) * 0.8; r.y = s.y + (inner.y - s.y) * 0.8;
+    run(g, 90, { until: () => !inner.broken || !outer.broken });
+    expect([outer.broken, inner.broken]).toEqual([false, true]);
   });
 
   test('外の柵と内の石壁が両方破られたら、外の柵から直す', () => {
