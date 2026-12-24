@@ -92,7 +92,7 @@ Object.assign(FOES, {
     M('blank', 0, 900, 12, function* (g, f) { const { x, y } = heart(g, f); pose(f, 'guard', 2.6); for (let i = 0; i < 4; i++) { const s = i % 2 ? circle(x, y, 150) : ring(x, y, 330, 150); g.tell(f, s, 0.95, true); yield 0.95; foeStrike(g, f, s, dmgOf(f) * 1.1, 'taint', { push: 90 }); g.fx({ k: 'ring', x, y, r: i % 2 ? 150 : 330, type: 'taint' }); } yield 0.9; }, { when: P(1) }),
   ] }),
   // 吊り縄の列が部屋を横切る。切れ目を見つけて潜る。
-  ropewife: def({ name: '縄綯いのマルタ', hp: 1750, dmg: 20, speed: 62, r: 12, poise: 290, weak: { fire: 0.25, cut: 0.1 }, near: 60, sound: 'flesh', moves: [
+  ropewife: def({ name: '縄綯いのヒルデ', hp: 1750, dmg: 20, speed: 62, r: 12, poise: 290, weak: { fire: 0.25, cut: 0.1 }, near: 60, sound: 'flesh', moves: [
     M('lash', 0, 140, 2, (g, f) => blow(g, f, { wind: 0.58, rec: 0.45, shape: 'line', reach: 150, w: 14, type: 'blunt', push: 140 })),
     M('knot', 0, 96, 3.4, (g, f) => blow(g, f, { wind: 0.7, rec: 0.55, shape: 'circle', reach: 90, type: 'blunt', push: 220 })),
     // 首に掛かる輪。捕まると、次の一つまで動けない。
@@ -187,7 +187,7 @@ for (const b of [
   { id: 'foreman', title: '掘りやめぬ頭', line: 'もう一段だけ。', phases: [0.5] },
   { id: 'fallenstar', title: '落ちて来た光', line: '見上げていたのは、どちらだったか。', phases: [0.55] },
   { id: 'nurse', title: '子守りのドロテ', line: '起こさないで。', phases: [0.5] },
-  { id: 'ropewife', title: '縄綯いのマルタ', line: '丈は、もう測ってある。', phases: [0.5] },
+  { id: 'ropewife', title: '縄綯いのヒルデ', line: '丈は、もう測ってある。', phases: [0.5] },
   { id: 'swordchild', title: '剣拾いの子', line: 'まだ、一本足りない。', phases: [0.5] },
   { id: 'pierman', title: '橋脚の人柱', line: '重いのは、上の者たちだ。', phases: [0.5] },
   { id: 'wickman', title: '灯芯になった者', line: '消えていない。まだ。', phases: [0.5] },
