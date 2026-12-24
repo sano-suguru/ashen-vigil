@@ -213,9 +213,12 @@ function lunge(g: Game, a: Act, dt: number, it: Intent): void {
   g.heroMove(Math.cos(a.dir) * a.lunge * dt, Math.sin(a.dir) * a.lunge * dt);
 }
 
+/** 振る間はのけぞらず、傷も軽い系統。鈍器は間合いが短く遅いので、打ち合って押し勝てるようにする。 */
+const HEAVY: ReadonlySet<string> = new Set(['mace']);
+
 function startSwing(g: Game): void {
   const h = g.hero, fam = g.family(), w = WEAPONS[fam], i = h.comboT > 0 ? h.combo % 3 : 0, s = w.swings[i];
-  h.act = act({ kind: 'attack', dur: s.end, hitAt: s.wind, freeAt: s.wind + s.next, dir: h.aim, pose: s.pose, step: i, lunge: s.lunge, lungeT: s.wind, fire: () => swing(g, s, i) });
+  h.act = act({ kind: 'attack', dur: s.end, hitAt: s.wind, freeAt: s.wind + s.next, dir: h.aim, pose: s.pose, step: i, lunge: s.lunge, lungeT: s.wind, ...(HEAVY.has(fam) ? { armor: true } : {}), fire: () => swing(g, s, i) });
   h.combo = (i + 1) % 3; h.comboT = s.end + 0.5;
   g.fx({ k: 'swingstart', x: h.x, y: h.y, a: h.aim, n: i, type: fam });
 }
@@ -269,7 +272,7 @@ export function useSkill(g: Game, slot: number, it: Intent, quiet = false): bool
   const c: Cast = { g, id: q.id, P, x: h.x, y: h.y, dir: h.aim, ax: p.x, ay: p.y, k, first: true };
   const wind = s.wind * (s.id === 'keg' ? 1 : P.wind), end = Math.max(wind + 0.12, s.end);
   h.combo = 0;
-  h.act = act({ kind: 'skill', dur: end, hitAt: wind, freeAt: wind + (end - wind) * (s.tags.includes('move') ? 0.45 : 0.4), dir: h.aim, pose: s.pose, skill: q.id, slot, ...(s.walk !== undefined ? { walk: s.walk } : {}), ...(s.armor ? { armor: true } : {}), fire: () => release(g, s, c) });
+  h.act = act({ kind: 'skill', dur: end, hitAt: wind, freeAt: wind + (end - wind) * (s.tags.includes('move') ? 0.45 : 0.4), dir: h.aim, pose: s.pose, skill: q.id, slot, ...(s.walk !== undefined ? { walk: s.walk } : {}), ...(s.armor || (s.fam && HEAVY.has(s.fam)) ? { armor: true } : {}), fire: () => release(g, s, c) });
   g.fx({ k: 'cast', x: h.x, y: h.y, type: P.type, text: s.id, a: h.aim });
   s.begin?.(c);
   return true;
