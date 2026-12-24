@@ -3,7 +3,6 @@ import { Game } from '../../src/game/game';
 import { Bot, type Plan } from './bot';
 import { Flow } from '../../src/game/flow';
 import { WORLD, LANDS } from '../../src/game/places';
-import { SKILLS } from '../../src/game/skills';
 import { AIMS, canAim, commission, commissions, forge, forgeCost, temper, temperCost, engrave, affixRoom } from '../../src/game/craft';
 import { afford, build, cannotBuild, repairAll } from '../../src/game/base';
 import { buryBoss, settleNamed } from '../../src/game/spots';
@@ -99,6 +98,12 @@ export class Player {
       // 武器が段階に置いていかれたら、人と同じく狙いを決めて打ち直す。素材は壁と罠の分を残す。
       const w = AIMS.find((q) => aim.includes(q.id) && canAim(q, 'weapon'));
       for (let i = 0; w && i < 3 && g.gear.weapon!.level < g.level - 1 && Object.entries(forgeCost(g)).every(([m, n]) => g.store[m as 'wood'] >= n! * 3); i++) { forge(g, g.gear.weapon!.base, w.id); bot.outfit(); }
+      // 続けて倒されたら、余った素材で武器と身につける物を打ち直し、良い方を選ぶ。
+      const spare = (): boolean => Object.entries(forgeCost(g)).every(([m, n]) => g.store[m as 'wood'] >= n! * 4);
+      if (bot.falls > 0) {
+        for (let i = 0; w && i < 6 && spare(); i++) forge(g, g.gear.weapon!.base, w.id);
+        for (const { kind } of SLOTS) { if (kind === 'weapon' || !spare()) continue; const a = AIMS.find((q) => (q.id === 'wall' || aim.includes(q.id)) && canAim(q, kind)); if (a) forge(g, baseOf(kind), a.id); }
+      }
     }
     bot.outfit();
     g.hero.hp = g.stats.hp; g.hero.flasks = g.stats.flask;
@@ -150,6 +155,8 @@ export class Player {
           if (g.tally.deaths > limitDeaths) return this.stop('倒れすぎた');
           if (this.hordeDue()) this.night(); else this.home();
           this.clear(s);
+          // 二度続けて退けられたら、行ける奥の階を先に回り、段階と装備を上げて戻る。
+          if (k >= 1 && !g.flags[`slain:${g_lord(s)}`]) { const d = DEEP_LIST.find((q) => g.flags[`slain:${g_lord(q.up!)}`] && !g.flags[`slain:${g_lord(q.id)}`] && q.level >= g.level - 6); if (d) { if (this.hordeDue()) this.night(); else this.home(); this.clear(d.id); } }
         }
         if (!g.flags[`slain:${g_lord(s)}`]) return this.stop(`${s} の主を倒せない`);
         // 奥の階は寄り道なので、全部を見て回る時だけ。
@@ -167,4 +174,3 @@ const LORD: Record<string, string> = { gallows: 'headsman', fort: 'warden', swor
 const g_lord = (id: string): string | undefined => LORD[id];
 const small = (land: string): string[] => Object.keys(WORLD).filter((k) => WORLD[k].land === land && !LORD[k] && !LANDS.some((l) => l.id === k));
 const baseOf = (kind: string): string => ({ head: 'hood', body: 'mail', hands: 'gauntlets', feet: 'boots', ring: 'ring', amulet: 'charm' } as Record<string, string>)[kind];
-void SKILLS;

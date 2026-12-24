@@ -178,7 +178,7 @@ Object.assign(FOES, {
     M('hymn', 0, 900, 6, function* (g, f) { pose(f, 'rise', 1.5, 0.6); drops(g, f, { n: 14, r: 32, wind: 0.85, every: 0.14, spread: 150, type: 'holy', fx: 'beam' }); yield 1.7; }),
     M('spokes', 0, 500, 6, (g, f) => spokes(g, f, { n: 6, len: 280, w: 12, wind: 0.75, rec: 0.6, times: 3, turn: 0.35, type: 'holy', pose: 'slam', fx: 'starline' })),
   ] }),
-  bishop: def({ name: '眠らせぬ大司教', hp: 2700, dmg: 27, speed: 56, r: 13, poise: 360, weak: { holy: -0.4, taint: 0.15 }, near: 140, ai: 'fly', sound: 'ghost', nobody: true, moves: [
+  bishop: def({ name: '眠らせぬ大司教', hp: 2150, dmg: 27, speed: 56, r: 13, poise: 360, weak: { holy: -0.4, taint: 0.15 }, near: 140, ai: 'fly', sound: 'ghost', nobody: true, moves: [
     M('halo', 0, 700, 5, function* (g, f) { pose(f, 'attack', 1.4, 0.6); rings(g, f, { n: 5, step: 62, every: 0.36, wide: 32, from: 20, type: 'holy' }); yield 2.3; }),
     M('pillars', 0, 900, 4, function* (g, f) { pose(f, 'attack', 1.3, 0.7); drops(g, f, { n: f.phase ? 16 : 10, r: 32, wind: 0.8, every: 0.15, spread: 140, type: 'holy', fx: 'beam', lead: 0.5 }); yield 1.6; }),
     M('cross', 0, 700, 7, (g, f) => spokes(g, f, { n: 4, len: 420, w: 15, wind: 0.85, rec: 0.6, times: f.phase ? 4 : 2, turn: 0.4, type: 'holy', fx: 'starline' })),
@@ -186,7 +186,7 @@ Object.assign(FOES, {
     M('wake', 0, 900, 14, (g, f) => call(g, f, ['deadknight', 'deadknight', 'wraith', 'wraith'], { r: 180 })),
   ] }),
   // 最初の番人：主人公と同じ間合いで動き、回避と踏み込みを使う。
-  firstkeeper: def({ name: '最初の番人', hp: 3300, dmg: 27, speed: 98, r: 10, poise: 330, weak: {}, near: 46, sound: 'armor', moves: [
+  firstkeeper: def({ name: '最初の番人', hp: 2850, dmg: 27, speed: 98, r: 10, poise: 330, weak: {}, near: 46, sound: 'armor', moves: [
     M('combo', 0, 66, 1.6, function* (g, f) { yield* blow(g, f, { wind: 0.4, rec: 0.06, reach: 60, w: 2, type: 'cut', lunge: 170, dmg: 0.8 }); yield* blow(g, f, { wind: 0.26, rec: 0.06, reach: 60, w: 2, type: 'cut', lunge: 170, dmg: 0.8 }); yield* blow(g, f, { wind: 0.5, rec: 0.7, reach: 72, w: 2.8, type: 'cut', lunge: 260, dmg: 1.3, heavy: true }); }),
     M('lunge', 60, 330, 2.6, function* (g, f) { const n = f.phase ? 2 : 1; for (let i = 0; i < n; i++) yield* charge(g, f, { wind: i ? 0.3 : 0.45, dist: 260, speed: 720, rec: i === n - 1 ? 0.6 : 0.08, dmg: 1.1, w: 15, type: 'cut' }); }),
     M('leap', 100, 460, 5, (g, f) => leapTo(g, f, { r: 64, air: 0.42, rec: 0.7, type: 'cut', rings: f.phase ? 3 : 1 })),
