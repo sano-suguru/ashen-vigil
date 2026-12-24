@@ -66,7 +66,7 @@ export function useSpot(g: Game, s: Spot): void {
 }
 /** 仕掛けで起きる群れを、地から起こす。 */
 export function wakeBy(g: Game, id: string): void {
-  g.zone.packs.forEach((p, i) => { if (p.wake === id && g.cleared[g.zone.id]?.[i] === undefined) g.spawnPack(i, true); });
+  g.zone.packs.forEach((p, i) => { if (p.wake === id && g.cleared[g.zone.id]?.[i] === undefined && !g.foes.some((f) => f.pack === i + 1 && f.state !== 'dead')) g.spawnPack(i, true); });
 }
 
 export function usablePortal(g: Game, p: Portal): string {

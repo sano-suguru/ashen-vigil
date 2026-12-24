@@ -90,7 +90,7 @@ const MECHS: Record<string, Mech> = {
       if (n === done(g, BELLS) - 1) { if (n === 2) { openGate(g); g.note('水が引き、沈んだ堂へ下りられる。', 'place'); } else g.note('水が、一段引いた。', 'info'); return; }
       for (const b of BELLS) delete g.flags[`${g.zone.id}/${b}`];
       g.note('音が濁った。水の中で、何かが数え直している。', 'warn');
-      for (let i = 0; i < 6; i++) { const a = i * 1.047; g.rise(i % 2 ? 'hanged' : 'zombie', s.x + Math.cos(a) * 90, s.y + Math.sin(a) * 90, g.zoneLevel(), undefined, true); }
+      for (let i = 0; i < 6; i++) { const a = i * 1.047; g.rise(i % 2 ? 'hanged' : 'zombie', s.x + Math.cos(a) * 90, s.y + Math.sin(a) * 90, g.zoneLevel(), undefined, true).noLoot = true; }
     },
     wait: (g, id) => BELLS.includes(id) && BELLS[done(g, BELLS)] !== id,
   },
@@ -212,7 +212,7 @@ const WAYS: Record<Trick, Mech> = {
       if (s.id === `key${o[n - 1]}`) { g.fx({ k: 'bell', x: s.x, y: s.y, r: 160 }); if (n >= 4) openGate(g); else g.note(`石が、低く鳴った。あと ${4 - n}。`, 'info'); return; }
       for (const k of KEYS4) delete g.flags[`${g.zone.id}/${k}`];
       g.note('順が違う。……誰かが、土を掻いている。', 'warn');
-      for (let i = 0; i < 6; i++) { const a = i * 1.047; g.rise(i % 2 ? 'skeleton' : 'zombie', s.x + Math.cos(a) * 95, s.y + Math.sin(a) * 95, g.zoneLevel(), undefined, true); }
+      for (let i = 0; i < 6; i++) { const a = i * 1.047; g.rise(i % 2 ? 'skeleton' : 'zombie', s.x + Math.cos(a) * 95, s.y + Math.sin(a) * 95, g.zoneLevel(), undefined, true).noLoot = true; }
     },
     wait: (g, id) => { const o = ORDER[g.zone.id]; return KEYS4.includes(id) && id !== `key${o?.[done(g, KEYS4)]}`; },
   },

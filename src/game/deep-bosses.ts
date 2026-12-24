@@ -95,8 +95,8 @@ Object.assign(FOES, {
   ropewife: def({ name: '縄綯いのヒルデ', hp: 1750, dmg: 20, speed: 62, r: 12, poise: 290, weak: { fire: 0.25, cut: 0.1 }, near: 60, sound: 'flesh', moves: [
     M('lash', 0, 140, 2, (g, f) => blow(g, f, { wind: 0.58, rec: 0.45, shape: 'line', reach: 150, w: 14, type: 'blunt', push: 140 })),
     M('knot', 0, 96, 3.4, (g, f) => blow(g, f, { wind: 0.7, rec: 0.55, shape: 'circle', reach: 90, type: 'blunt', push: 220 })),
-    // 首に掛かる輪。捕まると、次の一つまで動けない。
-    M('nooses', 0, 700, 6, function* (g, f) { pose(f, 'attack', 1.8, 0.7); for (let i = 0; i < 4 + f.phase * 3; i++) { const h = g.hero, c = circle(h.x + h.wx * 0.35, h.y + h.wy * 0.35, 34); g.tell(f, c, 0.7, true); g.after(0.7, () => { if (f.state === 'dead') return; foeStrike(g, f, c, dmgOf(f) * 0.7, 'blunt', { root: 0.5 }); g.fx({ k: 'rootring', x: c.x, y: c.y, r: 34 }); }); yield 0.42; } yield 0.9; }),
+    // 首に掛かる輪。歩く先を狙うので、まっすぐ歩き続けると捕まる。捕まると、次の一つまで動けない。
+    M('nooses', 0, 700, 6, function* (g, f) { pose(f, 'attack', 1.8, 0.7); for (let i = 0; i < 4 + f.phase * 3; i++) { const h = g.hero, held = h.statuses.root > 0; while (h.statuses.root > 0) yield 0.1; /* 掛かっている間は次を投げず、解けた直後は足元を狙う。抜ける隙がなくなる */ const lead = held ? 0 : 0.35, c = circle(h.x + h.wx * lead, h.y + h.wy * lead, 34); g.tell(f, c, 0.7, true); g.after(0.7, () => { if (f.state === 'dead') return; foeStrike(g, f, c, dmgOf(f) * 0.7, 'blunt', { root: 0.5 }); g.fx({ k: 'rootring', x: c.x, y: c.y, r: 34 }); }); yield 0.42; } yield 0.9; }),
     M('row', 0, 900, 9, function* (g, f) {
       const { x, y } = heart(g, f), a = g.rng.range(0, 6.28), nx = Math.cos(a), ny = Math.sin(a);
       pose(f, 'guard', 3.4, 0.8); g.fx({ k: 'horn', x: f.x, y: f.y });
@@ -122,7 +122,9 @@ Object.assign(FOES, {
       const ls = at.map((p) => ({ l: line(p.x, p.y, Math.atan2(f.y - p.y, f.x - p.x), Math.hypot(f.x - p.x, f.y - p.y), 12) }));
       for (const { l } of ls) g.tell(f, l, 0.9, true);
       yield 0.9;
-      for (const { l } of ls) { foeStrike(g, f, l, dmgOf(f), 'cut'); g.fx({ k: 'thrust', x: l.x, y: l.y, a: l.dir, r: l.r, type: 'cut' }); }
+      // 筋は主の所で重なる。密着していても、受けるのは一本だけにする。
+      let cut = false;
+      for (const { l } of ls) { const on = inShape(l, g.hero.x, g.hero.y, 10); if (!on || !cut) foeStrike(g, f, l, dmgOf(f), 'cut'); cut ||= on; g.fx({ k: 'thrust', x: l.x, y: l.y, a: l.dir, r: l.r, type: 'cut' }); }
       yield 0.9;
     }, { w: 1.4 }),
     M('dart', 80, 460, 3.5, function* (g, f) { const n = 2 + f.phase; for (let i = 0; i < n; i++) yield* charge(g, f, { wind: i ? 0.34 : 0.5, dist: 260, speed: 760, rec: i === n - 1 ? 0.8 : 0.1, dmg: 0.95, w: 13, type: 'cut' }); }),

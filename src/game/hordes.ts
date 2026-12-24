@@ -99,6 +99,9 @@ function deal(kind: HordeKind, n: number): string[] {
 /** 大群の最中で、手を離せないか（静まっている間は違う）。 */
 export const pressed = (g: Game): boolean => !!g.horde && g.horde.lull <= 0;
 
+/** 次の寄せの来る道。一つずつずらし、三本とも使った後は二本に絞って押し寄せる。 */
+export const nextRoads = (h: Horde): number[] => h.roads.map((r) => (r + 1) % 3).slice(0, 2);
+
 const WAVES = 3, SHARES = [0.28, 0.34, 1];
 /** 静まる長さ。壊れた壁を直し、二つ三つ置き足して、灯の前へ戻れるだけ。 */
 export const LULL = 32;
@@ -106,11 +109,11 @@ export function updateHorde(g: Game, dt: number): void {
   const h = g.horde;
   if (!h) return;
   h.t += dt;
+  if (h.hp <= 0) { g.endHorde(false); return; }
   if (h.lull > 0) {
     if ((h.lull -= dt) > 0) return;
     h.lull = 0; h.bout++; h.left = h.bouts[h.bout]; h.total = h.left.length; h.wave = 0; h.spawnT = 0.5; h.last = 0;
-    // 寄せごとに、来る道を一つずらす。
-    h.roads = h.roads.map((r) => (r + 1) % 3);
+    h.roads = nextRoads(h);
     g.fx({ k: 'hordestart', x: 0, y: 0, text: h.kind, n: h.bout + 1 });
   }
   const alive = g.foes.reduce((n, f) => n + (f.horde && f.state !== 'dead' ? 1 : 0), 0);
@@ -134,7 +137,6 @@ export function updateHorde(g: Game, dt: number): void {
     h.lull = LULL; h.hp = Math.min(h.max, h.hp + h.max * 0.15); g.hero.flasks = g.stats.flask;
     g.fx({ k: 'lull', x: h.x, y: h.y }); g.note('静まった。次の足音まで、少しある。', 'info');
   }
-  if (h.hp <= 0) g.endHorde(false);
 }
 function roadEnd(g: Game, i: number): { x: number; y: number } { return g.zone.mark(`road${i}`); }
 function spawnWave(g: Game, h: Horde, list: string[], road: number): void {

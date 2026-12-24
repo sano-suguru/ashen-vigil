@@ -1,3 +1,4 @@
+import { kill } from '../../src/game/combat';
 import { WINGS } from '../../src/world/gen/sites/wing';
 import type { Foe } from '../../src/game/types';
 import { HUNTS } from '../../src/game/hunts';
@@ -186,6 +187,21 @@ test('順のある印は、違えると初めからになる。順は、その�
     const g = at(b.id), n = (): number => [0, 1, 2, 3].filter((i) => g.flags[`${b.id}/key${i}`]).length;
     press(g, b.order![0]); expect(n()).toBe(1); press(g, b.order![2]); expect(n(), b.id).toBe(0); expect(g.flags[`${b.id}/open`]).toBeUndefined();
   }
+});
+
+test('眠らぬ頼みの相手は一人だけ立ち、敵が溢れていても起き上がって片づく', () => {
+  for (const id of ['suitor', 'floater', 'potwatcher', 'knocker']) {
+    const h = HUNTS.find((q) => q.id === id)!, g = at(h.land); g.flags[`hunt:${id}`] = 1; g.time = 350; g.hero.ghost = 1e9;
+    const m = g.zone.mark(h.at), far = [...g.zone.marks.values()].sort((a, b) => Math.hypot(b.x - m.x, b.y - m.y) - Math.hypot(a.x - m.x, a.y - m.y))[0]; g.hero.x = far.x; g.hero.y = far.y;
+    while (g.foes.length < 140) g.foes.push(makeFoe(g, 'zombie', far.x, far.y, 1)); run(g, 62);
+    const live = (): Foe[] => g.foes.filter((f) => f.hunt === id && f.state !== 'dead');
+    expect(live().length, id).toBe(1); kill(g, live()[0], { dmg: 1, type: 'cut' }, 0); run(g, 150); expect(live().length, id).toBe(1);
+    kill(g, live()[0], { dmg: 1, type: 'cut' }, 0); run(g, 150); expect(live().length, id).toBe(0); expect(g.flags[`won:hunt/${id}`], id).toBe(1);
+  }
+});
+
+test('火をつけ直しても、起きた群れは重ならない', () => {
+  const g = at('drywell'); g.foes = []; press(g, 0); const n = g.foes.length; expect(n).toBeGreaterThan(0); delete g.flags['drywell/key0']; press(g, 0); expect(g.foes.length).toBe(n);
 });
 
 test('そろえる火は、間に合わなければ消える', () => {

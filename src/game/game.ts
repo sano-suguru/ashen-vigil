@@ -136,6 +136,8 @@ export class Game {
   private mech: Mech | undefined;
   /** 仕掛けの途中の様子（時間・波の数など。区画を出ると消える）。 */
   mechState: Record<string, number> = {};
+  /** 頼まれた相手を立たせた時の zoneStamp。倒れて起き上がるまでの間に、もう一人立たせない。 */
+  readonly stood: Record<string, number> = {};
 
   constructor(o: GameOpts) {
     this.seed = o.seed >>> 0; this.rng = new Rng(this.seed ^ 0x9e37); this.hard = o.hard ?? 1; this.origin = o.origin ?? 'knight';
@@ -748,7 +750,7 @@ export class Game {
     this.near = null;
     if (h.dead > 0) return;
     let bd = 1e9;
-    for (const s of z.spots) { const d = hypot(s.x - h.x, s.y - h.y); if (d < s.r + 8 && d < bd && spotShown(this, s)) { bd = d; this.near = { spot: s }; } }
+    for (const s of z.spots) { const d = hypot(s.x - h.x, s.y - h.y); if (d < s.r + 8 && d < bd && spotShown(this, s) && !(s.kind === 'rest' && pressed(this))) { bd = d; this.near = { spot: s }; } }
     for (const d of this.drops) if (d.key) { const q = hypot(d.x - h.x, d.y - h.y); if (q < 30 && q < bd) { bd = q; this.near = { drop: d }; } }
     if (z.id === 'home' && !pressed(this)) for (const b of this.structs) if (b.kind === 'smithy' || b.kind === 'herbs' || b.hp <= 0) { const d = hypot(b.x - h.x, b.y - h.y) - b.r * 0.6; if (d < 24 && d < bd) { bd = d; this.near = { struct: b }; } }
     for (const p of z.portals) { const d = hypot(p.x - h.x, p.y - h.y); if (d < p.r && d < bd) { bd = d; this.near = { portal: p }; } }

@@ -13,7 +13,8 @@ export const huntHour = (g: Game): boolean => g.time > DUSK;
 export function tickHunts(g: Game): void {
   if (g.tick % 60 || !huntHour(g)) return;
   for (const h of openHunts(g)) {
-    if (h.land !== g.zone.id || g.foes.some((f) => f.hunt === h.id)) continue;
+    if (h.land !== g.zone.id || g.stood[h.id] === g.zoneStamp) continue;
+    g.stood[h.id] = g.zoneStamp;
     const m = g.zone.mark(h.at), near = hypot(m.x - g.hero.x, m.y - g.hero.y) < 420, lv = g.zoneLevel() + 1;
     [h.kind, ...h.with].forEach((k, i) => {
       const a = i * 2.1, d = i ? 60 + (i % 3) * 22 : 0, p = g.zone.near(m.x + Math.cos(a) * d, m.y + Math.sin(a) * d, 6);

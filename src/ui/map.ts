@@ -1,5 +1,6 @@
 // 地図：歩いて見えた所だけを描く。小さな地図（画面の隅）と、広げた地図で同じ絵を使う。
 import type { Game } from '../game/game';
+import { nextRoads } from '../game/hordes';
 import { openHunts } from '../game/hunting';
 import { GRID_W, WORLD_W } from '../game/constants';
 import { FREE, SOLID, SHUT, WATERY } from '../world/zone';
@@ -59,7 +60,7 @@ export class MapView {
     for (const q of z.spots) if (this.known(q.x, q.y) && spotShown(g, q)) dot(q.x, q.y, u + 0.5, q.kind === 'npc' ? '#8fb4d0' : q.kind === 'chest' ? '#f0c860' : q.kind === 'post' || q.kind === 'gate' ? '#e08a34' : '#e8dcc0');
     for (const h of openHunts(g)) if (h.land === z.id) { const m = z.mark(h.at); dot(m.x, m.y, 2 * u, '#c98ad0', true); }
     if (g.lost?.zone === z.id) dot(g.lost.x, g.lost.y, 2 * u, '#ffe08a', true);
-    if (z.id === 'home') { const l = z.mark('lamp'); dot(l.x, l.y, 2 * u, '#f0c860', true); if (g.plan && g.plan.day - g.day <= 1) for (const r of g.plan.roads) { const e = z.mark(`road${r}`); dot(e.x, e.y, 2 * u, '#c4452f', true); } }
+    if (z.id === 'home') { const l = z.mark('lamp'); dot(l.x, l.y, 2 * u, '#f0c860', true); if (g.plan && g.plan.day - g.day <= 1) for (const r of !g.horde ? g.plan.roads : g.horde.lull > 0 ? nextRoads(g.horde) : g.horde.roads) { const e = z.mark(`road${r}`); dot(e.x, e.y, 2 * u, '#c4452f', true); } }
     for (const f of g.foes) { if (f.state === 'dead' || f.hidden) continue; if (f.horde || (f.state !== 'sleep' && Math.hypot(f.x - g.hero.x, f.y - g.hero.y) < 420)) dot(f.x, f.y, f.rank === 3 ? 2 * u : u * 0.7, '#c4452f', f.rank === 3); }
     const a = g.hero.aim, X = (hx - x0) * s, Y = (hy - y0) * s, r = 4 * u;
     ctx.fillStyle = '#fff6dc'; ctx.strokeStyle = '#120f0e'; ctx.beginPath(); ctx.moveTo(X + Math.cos(a) * r, Y + Math.sin(a) * r); ctx.lineTo(X + Math.cos(a + 2.5) * r, Y + Math.sin(a + 2.5) * r); ctx.lineTo(X + Math.cos(a - 2.5) * r, Y + Math.sin(a - 2.5) * r); ctx.closePath(); ctx.fill(); ctx.stroke();
