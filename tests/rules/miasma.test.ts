@@ -3,6 +3,7 @@
 import { describe, expect, it, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Site } from '../../src/game/types';
+import { sitePower } from '../../src/game/expedition';
 import * as M from '../../src/game/miasma';
 import * as Npc from '../../src/game/npc';
 import * as Funeral from '../../src/game/funeral';
@@ -51,6 +52,33 @@ describe('はじめの穢れ', () => {
     expect(init('graveyard').every((v) => v >= 50)).toBe(true);
     expect(init('ruin').every((v) => v >= 60 && v <= 80)).toBe(true);
     expect(g.world.sites.every((o) => o.purified || M.miasma(g, o) >= M.initialMiasma(g, o))).toBe(true);
+  });
+
+  test('場所の強さは遠さでなく穢れから決まる：濃く落ちた所ほど強く、骨を弔って薄めれば弱まり、時が経っても差が残る', () => {
+    const g = newGame();
+    const at = (v: number) => g.world.sites.find((o) => M.sourceUp(g, o) && M.initialMiasma(g, o) === v)!;
+    const grave = at(50), plague = at(80);
+    expect(sitePower(g, grave)).toBeCloseTo(0.8);
+    expect(sitePower(g, plague)).toBeGreaterThan(sitePower(g, grave));
+    const x = plague.x, before = sitePower(g, plague);
+    plague.x = g.world.vx; // 集落のそばでも変わらない
+    expect(sitePower(g, plague)).toBe(before);
+    plague.x = x;
+    M.add(g, plague, -M.BONE_SUB);
+    expect(sitePower(g, plague)).toBeLessThan(before);
+    for (const s of [grave, plague]) M.add(g, s, 100);
+    expect(sitePower(g, plague)).toBeGreaterThan(sitePower(g, grave));
+    expect(sitePower(g, grave)).toBeGreaterThan(0.8);
+  });
+
+  test('再び穢れた場所の主は、始まりの主より弱くならない', () => {
+    const g = newGame();
+    const s = g.world.sites.find((o) => M.sourceUp(g, o) && M.initialMiasma(g, o) === 80)!;
+    const first = sitePower(g, s);
+    M.add(g, s, -30);
+    expect(sitePower(g, s)).toBeLessThan(first);
+    g.siteState[s.id].defiled = 1;
+    expect(sitePower(g, s)).toBeCloseTo(first);
   });
 
   test('はじめはどの場所にも祭壇がある', () => {

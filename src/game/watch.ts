@@ -7,7 +7,8 @@ import type { Building, Resident, Settlement, Undead } from './types';
 import { dist as dist_, angleDiff } from '../core/math';
 import { Rng } from '../core/rng';
 import { groupBuildings as groupBuildings_, isStanding as isStanding_, isWall, isGate, nameOf } from './buildings';
-import { ringSegs, ringTier, wallLv, onRing as onRing_, rimPoint, rimR, reachR, rimAt as rimAt_, insideRim as insideRim_ } from './ring';
+import { shutInner } from './gate';
+import { innerWall, ringSegs, ringTier, wallLv, onRing as onRing_, rimPoint, rimR, reachR, rimAt as rimAt_, insideRim as insideRim_ } from './ring';
 /** 屍者ごとに毎フレーム呼ぶのでローカル変数にコピーする（AGENTS.md）。 */
 const rimAt = rimAt_, insideRim = insideRim_;
 import { hallOf } from './settlement';
@@ -124,7 +125,7 @@ export function armed(s: Settlement): boolean {
 
 /** 集落に、射手の上がる所（今の輪に接した見張り台・石段）があるか。 */
 export function hasPerch(g: Game, s: Settlement): boolean {
-  return g.bOf(s).some((b) => isStanding(b) && ((b.type === 'watchtower' && onRing(s, b)) || hasStair(b) || (b.type === 'fencestep' && fenceUp(g, b))));
+  return g.bOf(s).some((b) => isStanding(b) && ((b.type === 'watchtower' && onRing(s, b)) || guardStair(s, b) || (b.type === 'fencestep' && fenceUp(g, b))));
 }
 
 /** 踏み台の上り口（集落の内側の、踏み段の前の地面）。 */
@@ -227,6 +228,11 @@ export function hasStair(b: Building): boolean {
   return stairWall(b) && !b.plug;
 }
 
+/** 守り手が持ち場に使う石段か（囲い足した時に内に残した石壁の石段は、外の囲いに届かないので使わない）。 */
+function guardStair(s: Settlement, b: Building): boolean {
+  return hasStair(b) && !innerWall(b, s);
+}
+
 /** 石段の付く石壁か（塞いだ山で上がれなくても。描く時に崩れた石段を描くため）。 */
 export function stairWall(b: Building): boolean {
   return b.type === 'stonewall' && b.ring != null && b.ring % 2 === 0;
@@ -275,7 +281,7 @@ function towers(g: Game, s: Settlement): Building[] {
 function nearStair(g: Game, s: Settlement, x: number, y: number, max = 140): { x: number; y: number } | null {
   let best: { x: number; y: number } | null = null, bd = max;
   for (const b of g.bOf(s)) {
-    if (!hasStair(b) || !isStanding(b)) continue;
+    if (!guardStair(s, b) || !isStanding(b)) continue;
     const f = stairOf(b).foot;
     const d = dist(f.x, f.y, x, y);
     if (d < bd) { bd = d; best = standAt(g, f.x, f.y); }
@@ -647,7 +653,7 @@ function struckSpot(g: Game, s: Settlement, b: Building): { at: { x: number; y: 
   if (Math.hypot(inside.x - s.x, inside.y - s.y) > rimAt(s, inside.x, inside.y) - 8) inside = ringPost(g, s, Math.atan2(oy, ox));
   let best: { x: number; y: number } | null = null, bd = PERCH_WALK;
   const feet = towers(g, s).map((t) => towerSpot(g, t));
-  for (const o of g.bOf(s)) if (hasStair(o) && isStanding(o)) { const st = stairOf(o); feet.push(standAt(g, st.foot.x, st.foot.y)); }
+  for (const o of g.bOf(s)) if (guardStair(s, o) && isStanding(o)) { const st = stairOf(o); feet.push(standAt(g, st.foot.x, st.foot.y)); }
   // 叩かれている柵の踏み台は、どの高い所より先に（柵越しに突ける）。
   for (const o of steps(g, s)) if (o.fence === b.id) { const f = stepFoot(g, o); if (perchAt(g, s, f.x, f.y)?.fence === b.id) return { at: f, perch: true }; }
   for (const f of feet) {
@@ -715,6 +721,7 @@ export function raise(g: Game, s: Settlement, x: number, y: number, cause?: Buil
   //   叫びは破れた所を言うので、破れた所（x, y）はそのまま使い、駆けつける所だけを戸口の前にする。
   const ch0 = fenced(g, s) ? undefined : hallOf(g, s);
   const rally = ch0 ? { x: ch0.doorX, y: ch0.doorY + DOOR_GUARD } : { x, y };
+  shutInner(g, s.id);
   const cur = g.watchAlarm.get(s.id);
   const a = { ...cur, x: rally.x, y: rally.y, quiet: 0 };
   g.watchAlarm.set(s.id, a);
@@ -1116,7 +1123,7 @@ export function frontPost(g: Game, s: Settlement, r: Resident): { x: number; y: 
   if (f.shapeAt !== now) {
     f.shapeAt = now;
     let stairs = 0, line = 0;
-    for (const b of g.bOf(s)) if (hasStair(b) && isStanding(b)) stairs++;
+    for (const b of g.bOf(s)) if (guardStair(s, b) && isStanding(b)) stairs++;
     for (const id of dutyOf(g, s)) if (onLine(g, id)) line = line * 31 + id + 1 >>> 0; // 外にいる夜番の顔ぶれ（退いた・戻ったら並び直す）
     const shape = ((stairs * 64 + towers(g, s).length) * 2 + (g.watchBreach.has(s.id) ? 1 : 0)) * 4294967296 + line;
     if (shape !== f.shape) { f.shape = shape; f.posts?.clear(); f.climber = undefined; }

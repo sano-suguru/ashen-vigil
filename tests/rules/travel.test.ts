@@ -2,6 +2,7 @@
 // 流れ者の道中を守る・連れていける人数。道を歩いて連れていく所は flows/escort.test.ts。
 import { describe, expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
+import * as UndeadSys from '../../src/game/undead';
 import * as Travel from '../../src/game/travel';
 import * as Jobs from '../../src/game/jobs';
 import { canReach, inRing } from '../../src/game/settlement';
@@ -100,6 +101,22 @@ describe('道中を守る', () => {
     expect(w.sid).toBe(-1);
     expect(w.trip?.follow).toBeFalsy();
     expect(w.trip?.to).not.toBe(g.home.id);
+  });
+
+  test('屍者は旅の途中の人も狙う（ほかの集落へ向かう夜襲の死者も。その集落の住民でない人は狙わない）', () => {
+    const g = newGame();
+    toDay(g);
+    teleport(g, 60, 60);
+    const w = Travel.spawnWanderer(g)!;
+    const raider = UndeadSys.spawn(g, 'zombie', w.x + 30, w.y, -1);
+    raider.sid = g.home.id;
+    UndeadSys.chooseTarget(g, raider);
+    expect([raider.targetKind, raider.targetId]).toEqual(['resident', w.id]);
+    const other = fencedOf(g);
+    w.sid = other.id;
+    raider.targetKind = 'none';
+    UndeadSys.chooseTarget(g, raider);
+    expect([raider.targetKind, raider.targetId]).not.toEqual(['resident', w.id]);
   });
 
   test('行き先のない旅・行き先へ歩いて行けない旅は、守れない', () => {

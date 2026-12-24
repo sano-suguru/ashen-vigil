@@ -157,7 +157,7 @@ export function update(g: Game, dt: number): void {
   const left = Math.round(BUDGET_MIN + BUDGET_ADD * Math.min(1, mid)) - (spent.used.get(region) ?? 0);
   if (left <= 0) return;
   const roster = rosterAt(g, src, x, y);
-  // 強さは出どころの場所の手強さ（遠さと穢れの濃さ）。
+  // 強さは出どころの場所の手強さ（始まりの濃さといまの濃さ）に、いまの濃さをもう少し重ねる。
   const power = sitePower(g, src) * (0.85 + 0.3 * miasma(g, src) / 100);
   // ごくまれに、その野の強敵が一体だけさまよう（濃い野の夜だけ）。
   if (night && roster.elite && w >= ELITE_AT && g.rng.chance(ELITE_CHANCE)) {

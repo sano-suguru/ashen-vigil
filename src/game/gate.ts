@@ -8,6 +8,7 @@
 import type { Game } from './game';
 import type { Building } from './types';
 import { isGate, type GateType } from './buildings';
+import { innerWall } from './ring';
 import { N_FREE as N_FREE_, N_GATE as N_GATE_ } from '../world/world';
 // world.ts から import した値もローカル変数にコピーする（テストでは world.ts が vi.mock で差し替えられ、参照のたびに Proxy を通るため。AGENTS.md）。
 const N_FREE = N_FREE_, N_GATE = N_GATE_;
@@ -187,6 +188,19 @@ export function afterRebuild(g: Game): void {
   for (const id of g.gateCells.keys()) sync(g, g.building(id)!);
 }
 
+/** 囲い足した時に内に残した門か。ふだんは夜も開けておき、外の囲いが破られたら閉める（shutInner）。 */
+export function innerGate(g: Game, b: Building): boolean {
+  const s = g.settlement(b.sid);
+  return !!s && isGate(b.type) && innerWall(b, s);
+}
+
+/** 外の囲いが破られた夜（警鐘が鳴った時）：内に残した門を閉め、聖堂のまわりに籠もる。夜明けにほかの門と一緒に開く。 */
+export function shutInner(g: Game, sid: number): void {
+  const s = g.settlement(sid);
+  if (!s || s.fallen) return;
+  for (const b of g.bOf(s)) if (workingGate(b) && b.open && innerGate(g, b)) setOpen(g, b, false);
+}
+
 /** 主人公が開ける・閉める（F）。 */
 export function setOpen(g: Game, b: Building, open: boolean): void {
   b.open = open;
@@ -277,12 +291,17 @@ export function knockAhead(g: Game, x: number, y: number, dx: number, dy: number
   const w = g.world;
   for (const d of [3, 8, 14]) {
     const k = w.cellOf(x + (dx / l) * d, y + (dy / l) * d);
-    if (w.nav[k] === N_GATE) { knock(g, w.navOwner[k], sally ? { x, y } : undefined); return; }
+    if (w.nav[k] === N_GATE) {
+      // 内に残した門は、敵を追う者でなくても、すぐ外に群れがいる間は内から開けない（最後に籠もる線なので）。
+      const gate = g.building(w.navOwner[k]);
+      knock(g, w.navOwner[k], sally || (gate && innerGate(g, gate)) ? { x, y } : undefined);
+      return;
+    }
     const id = w.navOwner[k];
     if (id >= 0 && g.gateAjar.has(id)) {
       // ほかの者のために少し開けた門も、群れの前へ打って出る者のためには開けたままにしない（閉まるのを待たせる）。
       const b = g.building(id);
-      if (sally && b && !outside(g, b, x, y) && besieged(g, b)) return;
+      if (b && (sally || innerGate(g, b)) && !outside(g, b, x, y) && besieged(g, b)) return;
       hold(g, id);
       return;
     }
@@ -360,6 +379,8 @@ export function onDawn(g: Game): void {
 export function onDusk(g: Game): void {
   for (const b of g.buildings) {
     if (!isGate(b.type) || !openable(g, b)) continue;
+    // 内に残した門は開けておく（夜番が外の囲いの持ち場へ行き来する）。
+    if (innerGate(g, b)) continue;
     b.open = false;
     sync(g, b);
   }

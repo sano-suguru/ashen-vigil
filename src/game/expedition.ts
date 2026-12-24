@@ -824,10 +824,15 @@ export function lordOf(g: Game, siteId: number): Undead | undefined {
   return g.undead.find((u) => u.kind === 'sourcelord' && u.leash === siteId && u.deadT <= 0 && u.burnT <= 0);
 }
 
-/** 場所の強さ：最初の集落から遠いほど強い（0.8..1.4）。 */
+/**
+ * 場所の強さ（0.8..1.4）：穢れの濃さで決める（遠さでは決めない）。始まりの濃さ（町の落ち方・古戦場・特別な場所）と、いまの濃さを半分ずつ効かせる。
+ * 穢れは夜ごとに増えるので、いまの濃さだけで決めると、しばらく経った世界ではどの場所も一番強くなり、危なさが歴史から読めなくなる。
+ * 再び穢れた場所は、始まりの濃さを下回る分を数えない（戻った主が、始まりの主より弱くならないように）。
+ */
 export function sitePower(g: Game, s: Site): number {
-  const d = dist(s.x, s.y, g.world.vx, g.world.vy);
-  return 0.8 + 0.6 * Math.max(0, Math.min(1, (d - 520) / 930));
+  const from = Miasma.initialMiasma(g, s), now = Miasma.miasma(g, s);
+  const over = (m: number) => Math.max(0, Math.min(1, (m - Miasma.ALTAR_AT) / (Miasma.MIASMA_MAX - Miasma.ALTAR_AT)));
+  return 0.8 + 0.3 * over(from) + 0.3 * over(g.siteState[s.id]?.defiled ? Math.max(from, now) : now);
 }
 
 /** 場所の祭壇の主（特別な場所・歴史の場所は固有の主）。 */

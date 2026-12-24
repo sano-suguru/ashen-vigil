@@ -4,13 +4,16 @@ import type { Game } from '../../src/game/game';
 import type { Building, Settlement } from '../../src/game/types';
 import { seasonOf } from '../../src/game/time';
 import * as Village from '../../src/game/village';
-import { isWall } from '../../src/game/buildings';
+import { isWall, turnedHalf } from '../../src/game/buildings';
+import * as Gate from '../../src/game/gate';
+import * as Watch from '../../src/game/watch';
+import { findPath } from '../../src/world/nav';
 import { RING_RADII, FIELD_R } from '../../src/game/constants';
-import { ringLv, ringR, ringSegs, wallLv, rimPoint, rimR, rimAt, insideRim, reachR, sharedSegs, lineOf, wallSegs } from '../../src/game/ring';
+import { innerWall, ringLv, ringR, ringSegs, wallLv, rimPoint, rimR, rimAt, insideRim, reachR, sharedSegs, lineOf, wallSegs } from '../../src/game/ring';
 import { defenseOf } from '../../src/game/life';
 import { inRing } from '../../src/game/settlement';
 import { isOutsideFarm } from '../../src/game/expedition';
-import { newGame, fencedOf, run, toDay, noRaids, clearFallen } from '../helpers/game';
+import { jumpToDawn, jumpToDusk, newGame, fencedOf, reload, run, teleport, toDay, noRaids, clearFallen } from '../helpers/game';
 
 /** いま建てている輪（広げている最中ならその輪）の柵を、残らず建て終える。 */
 function buildRing(g: Game, s: Settlement): void {
@@ -117,6 +120,126 @@ describe('柵の輪', () => {
     // 囲い足した区画は、内に入る。
     const deep = rimPoint(s, gate.angle, 20);
     expect(inRing(s, deep.x, deep.y)).toBe(true);
+  });
+
+  /** 柵の輪を、残らず石に建て替える。 */
+  function stoneRing(g: Game, s: Settlement): void {
+    for (let b = Village.plan(g, s, 'stonewall'); b; b = Village.plan(g, s, 'stonewall')) {
+      for (const o of walls(g, s, ringLv(s))) if (o !== b && o.ring === b.ring) g.removeBuilding(o);
+      b.progress = 1;
+    }
+    expect(Village.ringComplete(g, s, true)).toBe(true);
+  }
+  /** 区画を一度囲い足し、柵を閉じる。 */
+  function annex(g: Game, s: Settlement): void {
+    for (const b of g.bOf(s).filter((b) => b.type === 'farm')) g.removeBuilding(b);
+    s.cramped = true;
+    Village.growRing(g, s);
+    expect(s.ringGrow).toBeDefined();
+    buildRing(g, s);
+    Village.growRing(g, s);
+    expect(s.ringGrow).toBeUndefined();
+  }
+  /** 石の輪の村を、一度囲い足した所まで進める。 */
+  function innerVillage(): { g: Game; s: Settlement; gate: Building } {
+    const g = newGame(), s = g.home;
+    clearFallen(g);
+    noRaids(g);
+    buildRing(g, s);
+    stoneRing(g, s);
+    annex(g, s);
+    Village.rebuildNav(g);
+    return { g, s, gate: g.bOf(s).find((b) => b.type === 'stonewall_gate' && innerWall(b, s))! };
+  }
+
+  test('石壁の輪を囲い足すと、内に入る石壁と門は隙間なく残り、保存しても残る', () => {
+    const { g, s, gate } = innerVillage();
+    const keep = new Set(sharedSegs(s, 0, 1).values());
+    const old = [...Array(ringSegs(s, 0)).keys()].filter((i) => !keep.has(i));
+    const left = g.bOf(s).filter((b) => innerWall(b, s));
+    expect(left.map((b) => b.ring).sort((a, b) => a! - b!)).toEqual(old);
+    expect(left.every((b) => b.type.startsWith('stonewall'))).toBe(true);
+    expect(gate).toBeDefined();
+    const h = reload(g);
+    expect(h.bOf(h.home).filter((b) => innerWall(b, h.home))).toHaveLength(left.length);
+  });
+
+  test('内に入る線に木の柵が混じれば、石壁も取り払う（途切れた線では籠もれない）', () => {
+    const g = newGame(), s = g.home;
+    clearFallen(g);
+    buildRing(g, s);
+    stoneRing(g, s);
+    const w = walls(g, s, 0).find((b) => b.ring === s.gates[0].ring)!;
+    g.removeBuilding(w);
+    buildRing(g, s);
+    annex(g, s);
+    expect(g.bOf(s).filter((b) => innerWall(b, s))).toHaveLength(0);
+  });
+
+  test('石壁を残して囲い足しを重ねても、脇の線は残さず、囲い足した所のどこへも内から歩いて行ける', () => {
+    const { g, s } = innerVillage();
+    for (let n = 0; n < 2; n++) { stoneRing(g, s); annex(g, s); }
+    Village.rebuildNav(g);
+    for (const b of g.bOf(s).filter((b) => innerWall(b, s))) expect(lineOf(s, b.ringLv)[b.ring!].side).toBe(false);
+    const from = rimPoint(s, s.gates[1].angle, 40);
+    let tried = 0;
+    for (const seg of lineOf(s)) {
+      if (seg.side || seg.r <= ringR(s)) continue;
+      const to = rimPoint(s, seg.a, 45);
+      if (g.world.nav[g.world.cellOf(to.x, to.y)] !== 0) continue;
+      tried++;
+      expect(findPath(g.world, from.x, from.y, to.x, to.y), `向き ${seg.a}`).toBeTruthy();
+    }
+    expect(tried).toBeGreaterThan(3);
+  });
+
+  test('内に残した石壁と門の前後には家を建てず、囲い足した区画にはまだ家が建つ', () => {
+    const { g, s } = innerVillage();
+    const inner = g.bOf(s).filter((b) => innerWall(b, s));
+    let out = 0;
+    for (let n = 0; n < 40; n++) {
+      const h = Village.plan(g, s, 'house');
+      if (!h) break;
+      h.progress = 1;
+      if (Math.hypot(h.x - s.x, h.y - s.y) > ringR(s)) out++;
+      for (const w of inner) {
+        const { hw, hd } = turnedHalf(w.w, w.d, w.rot);
+        expect(Math.abs(w.x - h.x) < hw + h.w / 2 && Math.abs(w.y - h.y) < hd + h.d / 2).toBe(false);
+      }
+    }
+    expect(out).toBeGreaterThan(0);
+  });
+
+  test('石の輪でも、土地に深い区画が収まらない大きな輪は、石壁を取り払ってふつうに囲い足す', () => {
+    const g = newGame(), s = fencedOf(g);
+    clearFallen(g);
+    expect(ringR(s)).toBe(RING_RADII[1]);
+    buildRing(g, s);
+    stoneRing(g, s);
+    s.cramped = true;
+    Village.growRing(g, s);
+    expect(s.ringGrow).toBeDefined();
+    for (const b of g.bOf(s).filter((b) => b.type === 'farm')) g.removeBuilding(b);
+    buildRing(g, s);
+    Village.growRing(g, s);
+    expect(s.ringGrow).toBeUndefined();
+    expect(g.bOf(s).filter((b) => innerWall(b, s))).toHaveLength(0);
+  });
+
+  test('内に残した門は夜も開いていて、外の囲いが破られて警鐘が鳴ると閉まり、夜明けにまた開く', () => {
+    const { g, s, gate } = innerVillage();
+    teleport(g, s.x, s.y);
+    jumpToDusk(g);
+    run(g, 3);
+    const outer = g.bOf(s).find((b) => b.type.endsWith('_gate') && !innerWall(b, s))!;
+    expect(outer.open).toBe(false);
+    expect(gate.open).toBe(true);
+    Watch.raise(g, s, outer.x, outer.y, outer);
+    run(g, 5);
+    expect(gate.open).toBe(false);
+    expect(Gate.innerGate(g, gate)).toBe(true);
+    jumpToDawn(g);
+    expect(gate.open).toBe(true);
   });
 
   test('囲い足しを重ねると、同じ門の外の区画が両脇へ広がる', () => {

@@ -7,7 +7,7 @@ import { type BuildingGroups, groupBuildings as groupBuildings_, BUILD_DEFS, lot
 import { clearAll } from './fallen';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, GUARD_FROM, CHAPEL_FROM, ANNEX_OVER, FENCE_WORK as FENCE_WORK_ } from './constants';
-import { ringLv, ringR, ringSegs, wallSegs, isOpenSeg, segAngle, ringTier, ringCells, cellOf, lineOf, sharedSegs, wallLv as wallLv_, isGateSeg, makeGates, onRing, reachR, rimAt as rimAt_, TOWER_INSET as TOWER_INSET_ } from './ring';
+import { innerWall, ringLv, ringR, ringSegs, wallSegs, isOpenSeg, segAngle, ringTier, ringCells, cellOf, lineOf, sharedSegs, wallLv as wallLv_, isGateSeg, makeGates, onRing, reachR, rimAt as rimAt_, TOWER_INSET as TOWER_INSET_ } from './ring';
 import { N_BUILDING as N_BUILDING_, N_WALL as N_WALL_, N_FREE as N_FREE_, G_WATER as G_WATER_, G_FORD, G_BRIDGE } from '../world/world';
 /** 付け柵の大工の立つ所と、水の上の区画を、建てる物を選ぶたびに探すのでローカル変数にコピーする（AGENTS.md）。 */
 const FENCE_WORK = FENCE_WORK_, N_FREE = N_FREE_, G_WATER = G_WATER_;
@@ -406,6 +406,8 @@ export function tidySteps(g: Game, s: Settlement): void {
 
 /** 死霊に人を奪われた集落が、家々の間に足す篝火の数の上限。 */
 const HOUSEFIRE_MAX = 3;
+/** 内に残した石の門の前後に空けておく幅。 */
+const INNER_GATE_CLEAR = 26;
 /** 家々の間の篝火と、建物の戸口との間。 */
 const DOOR_CLEAR = 50;
 /** 家々の間の篝火を置かない、建物の裏の奥行き。 */
@@ -435,6 +437,13 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   // ほかの集落の建物（浄化した場所に作った畑など）にも重ねない。探す範囲に届きうる物だけを先に選ぶ。
   const others = g.buildings.filter((b) => { if (b.sid === s.id || isWall(b.type)) return false; const { hw, hd } = turnedHalf(b.w, b.d, b.rot); return Math.abs(b.x - vx) < land + hw + reachW / 2 + margin && Math.abs(b.y - vy) < land + hd + reachD / 2 + margin; });
   const boxes = footBoxes([...own, ...others]);
+  // 内に残した石壁にも重ねない。門の前後は、人が行き来できるように広く空ける。
+  const inner: number[] = [];
+  for (const b of g.bOf(s)) if (isWall(b.type) && innerWall(b, s)) {
+    const { hw, hd } = turnedHalf(b.w, b.d, b.rot), gap = isGate(b.type) ? INNER_GATE_CLEAR : 4;
+    inner.push(b.x, b.y, (hw + gap) * 2, (hd + gap) * 2);
+  }
+  const innerBox = Float64Array.from(inner);
   // 候補ごとに同じ建物を探し直さず、採点に使う物だけを元の順に集める。
   const towers = tower ? own.filter((b) => b.type === 'watchtower' && onRing(s, b)) : [];
   const fires = type === 'brazier' ? own.filter((b) => b.type === 'brazier') : [];
@@ -526,6 +535,10 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       if (tower) {
         const { hw, hd } = turnedHalf(def.w, def.d + 12, rot);
         if (overlapsBox(boxes, x, y, hw * 2, hd * 2, margin)) continue;
+      }
+      if (innerBox.length) {
+        const { hw, hd } = turnedHalf(def.w, def.d, rot);
+        if (overlapsBox(innerBox, x, y, hw * 2, hd * 2, 0)) continue;
       }
       if ((type !== 'brazier' || among) && onStreet(g, s, x, y, def.w, def.d, ch, rot)) continue;
       // 家々の間の篝火は、戸口の前を塞がない（出入りの道に火を置かない）。
@@ -1028,20 +1041,22 @@ export function tidyIceFences(g: Game, s: Settlement): void {
 
 /** 囲い足す区画の奥行き（家一軒が、隣との間と戸口の前の空きを入れて建つ奥行き）。 */
 const ANNEX_DEPTH = 95;
+/** 古い線の石壁を内に残す時の奥行き（家が古い線をまたげないので、線の外に丸ごと一軒が建つだけ深くする）。 */
+const ANNEX_DEEP = 135;
 /** 一度に囲い足す土台の区画の数（家二、三軒が並ぶ幅）。 */
 const ANNEX_CELLS = 5;
 
 /**
  * 門 gate の外の側へ囲い足した形（土台の区画ごとの半径）。まだ囲い足していなければ門の向きの ANNEX_CELLS 区画を
- * ANNEX_DEPTH だけ外へ出し、囲い足してあれば、その区画を両脇へ一区画ずつ広げる。広げられなければ null。
+ * ANNEX_DEPTH（deep なら ANNEX_DEEP）だけ外へ出し、囲い足してあれば、その区画を両脇へ一区画ずつ広げる。広げられなければ null。
  */
-export function annexShape(s: Settlement, gate: { angle: number }): number[] | null {
+export function annexShape(s: Settlement, gate: { angle: number }, deep = false): number[] | null {
   const base = ringR(s), cur = ringCells(s) ?? new Array<number>(lineOf(s).length).fill(base);
   const n = cur.length, k = cellOf(gate.angle, n), out = cur.slice();
   if (cur[k] === base) {
     // 囲い足しは、集落の土地（RING_R）の縁を少し越えてよい（世界を作る時、物や場面は土地からさらに離して置く。
     //   柵の線が水や物にかかれば growRing が取り下げる）。越えてよい幅がないと、二段目の輪（265）から始まる柵の村が広げられない。
-    const r = base + ANNEX_DEPTH;
+    const r = base + (deep ? ANNEX_DEEP : ANNEX_DEPTH);
     if (r > RING_R + ANNEX_OVER) return null;
     for (let j = -Math.floor(ANNEX_CELLS / 2); j <= Math.floor(ANNEX_CELLS / 2); j++) out[(k + j + n) % n] = Math.max(out[(k + j + n) % n], r);
     return out;
@@ -1057,10 +1072,36 @@ export function annexShape(s: Settlement, gate: { angle: number }): number[] | n
   return out;
 }
 
+/** 今の段の区画 i が、囲い足していない所の弧か（囲い足した区画の外の弧と脇の線でない）。 */
+function onBaseArc(s: Settlement, i: number): boolean {
+  const seg = lineOf(s)[i];
+  return !seg.side && seg.r === ringR(s);
+}
+
+/**
+ * 囲い足した区画の内に入る石壁を、取り払わずに残すか。外が破られた夜に、聖堂のまわりへ最後に籠もる線にする（門は gate.ts）。
+ * 残すのは、内に入る弧が隙間なく石の時だけ（途切れた線では籠もれず、家を建てる所をふさぐだけになる）。
+ * 前に囲い足した区画の脇の線は石でも残さない（門のない区切りができ、中へ入れなくなる）。
+ */
+function keepsInner(g: Game, s: Settlement, keep: Map<number, number>): boolean {
+  const lv = ringLv(s), own = g.bOf(s);
+  if (reachR(s, s.ringGrow) - ringR(s) < ANNEX_DEEP) return false; // 浅い区画に残すと、家が建たない
+  // 両脇へ広げる時は、前に囲い足した時の内の線の続きになる。その線がなければ、切れ端だけを残さない。
+  if (lineOf(s).some((seg) => seg.side) && !own.some((b) => isWall(b.type) && innerWall(b, s))) return false;
+  const stone = new Set(own.filter((b) => isWall(b.type) && stoneLine(b.type) && b.progress >= 1 && wallLv(b, s) === lv).map((b) => b.ring));
+  let any = false;
+  for (let i = 0; i < ringSegs(s); i++) {
+    if (keep.has(i) || !onBaseArc(s, i) || isOpenSeg(s, i)) continue;
+    if (!stone.has(i)) return false;
+    any = true;
+  }
+  return any;
+}
+
 /**
  * 柵の輪を広げる。輪が閉じていて手狭なら、門の外の側に区画を囲い足し始める（ふさがれていれば、
  * もう一つの門の側）。囲い足した区画の柵が閉じたら、区画の内に入った古い柵を取り払って資材の半分を蓄えに戻し、
- * 土台のままの所の柵は新しい段の柵として使い続ける。
+ * 土台のままの所の柵は新しい段の柵として使い続ける。古い線が石壁なら内に残す（keepsInner）。
  */
 export function growRing(g: Game, s: Settlement): void {
   const lv = ringLv(s);
@@ -1071,11 +1112,13 @@ export function growRing(g: Game, s: Settlement): void {
     const next = s.ringGrow;
     const keep = reverse(sharedSegs(s, lv, next));
     const annex = lineOf(s, next).filter((_, i) => ![...keep.values()].includes(i));
+    const inner = keepsInner(g, s, keep);
     for (const b of g.bOf(s)) {
       if (!(isWall(b.type) || b.type === 'wallstub') || b.ring == null || wallLv(b, s) !== lv) continue;
       const to = keep.get(b.ring);
       if (to != null) { b.ringLv = next; b.ring = to; continue; }
       if (b.type === 'wallstub') { clearAll(g, s, b); continue; }
+      if (inner && stoneLine(b.type) && onBaseArc(s, b.ring)) { b.ringLv = lv; continue; }
       const c = BUILD_DEFS[b.type].cost;
       if (b.progress >= 1) { s.stock.wood += Math.floor((c.wood ?? 0) / 2); s.stock.stone += Math.floor((c.stone ?? 0) / 2); }
       g.removeBuilding(b);
@@ -1086,15 +1129,18 @@ export function growRing(g: Game, s: Settlement): void {
     // 村の土も、囲い足した区画まで（丸く塗ると、囲い足していない側の柵の外まで村の土になる）。
     for (const sg of annex) g.world.paintVillage(s.x + Math.cos(sg.a) * (sg.r - 40), s.y + Math.sin(sg.a) * (sg.r - 40), 75);
     g.navDirty = true;
-    g.addChronicle(`${where}囲い足した柵が閉じ、内に入った古い柵を取り払った。`, 'good'); // 見た目で分かるので、できごとには出さない
+    g.addChronicle(`${where}囲い足した柵が閉じ、${inner ? '古い石壁は内に残した' : '内に入った古い柵を取り払った'}。`, 'good'); // 見た目で分かるので、できごとには出さない
     return;
   }
   if (!s.cramped || !ringComplete(g, s)) return;
   s.cramped = false;
+  const stone = ringComplete(g, s, true);
   // 門の外の側から試し、柵を立てる区画が崖・世界の端・道の渡る所にかかるなら、もう一つの門の側を試す。どちらもだめなら広げない。
   // 全体が深い水・崖の上に乗る区画には柵を立てない（markOpenSegs）。
-  for (const gate of s.gates) {
-    const shape = annexShape(s, gate);
+  // 石の輪なら、まず石壁を内に残せる深い区画を試し、どちらの側にも置けなければ、ふつうの奥行きで試す（石壁は取り払う）。
+  const tries = (stone ? [true, false] : [false]).flatMap((deep) => s.gates.map((gate) => ({ gate, deep })));
+  for (const { gate, deep } of tries) {
+    const shape = annexShape(s, gate, deep);
     if (!shape) continue;
     s.ringRadii.push(ringR(s));
     (s.ringShapes ??= [])[s.ringRadii.length - 1] = shape;
