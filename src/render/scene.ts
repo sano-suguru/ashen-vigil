@@ -367,8 +367,9 @@ export class Scene {
     this.quad(null, 0, 0, 0, 0, x + Math.min(0, w), y + Math.min(0, h), Math.abs(w), Math.abs(h), 1, this.ink);
   }
 
+  /** 一粒の四角。色も濃さも 0〜1 で渡す。 */
   dot(x: number, y: number, size: number, r: number, g: number, b: number, a: number): void {
-    this.quad(null, 0, 0, 0, 0, x, y, size, size, 1, [r / 255, g / 255, b / 255, a / 255]);
+    this.quad(null, 0, 0, 0, 0, x, y, size, size, 1, [r, g, b, a]);
   }
 
   /** 色を文字列でなく 0〜1 の値の組で渡して、四角を塗る（色を多く替えながら塗る所で、fillStyle の文字列を作って読む手間を省く）。 */

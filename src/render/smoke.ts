@@ -83,7 +83,7 @@ export class SmokeField {
         px[1] = rgb[k * 3 + 1] / d;
         px[2] = rgb[k * 3 + 2] / d;
         px[3] = Math.min(1, lv) * 0.85 * 255;
-        ctx.dot(Math.round(this.ox) + i * this.q, Math.round(this.oy) + j * this.q, this.q, px[0], px[1], px[2], px[3]);
+        ctx.dot(Math.round(this.ox) + i * this.q, Math.round(this.oy) + j * this.q, this.q, px[0] / 255, px[1] / 255, px[2] / 255, px[3] / 255);
       }
       const g = gl[k] / d;
       if (g > 0.02 && lv > 0) {

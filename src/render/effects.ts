@@ -181,7 +181,7 @@ export class Effects {
   drawTells(ctx: Scene, cam: Camera, px: number, tells: readonly Tell[], time: number): void {
     // 立っていてよい所は、危険な所の上に描く。色のほかに、二重の縁でも見分けられるようにする。
     for (const t of [...tells.filter((q) => !q.safe), ...tells.filter((q) => q.safe)]) {
-      const k = Math.min(1, t.t / Math.max(0.01, t.dur)), c: Color = t.safe ? [150, 206, 232] : [226, 62, 44], late = !t.safe && t.dur - t.t < 0.13;
+      const k = Math.min(1, t.t / Math.max(0.01, t.dur)), c: Color = t.safe ? [44, 120, 190] : [226, 62, 44], late = !t.safe && t.dur - t.t < 0.13;
       const e = k * (2 - k);
       let out: number[], inn: number[];
       if (t.shape === 'arc') { out = project(cam, arcPts(t.x, t.y, t.dir, t.r, t.w)); inn = project(cam, arcPts(t.x, t.y, t.dir, t.r * e, t.w)); } else if (t.shape === 'line') { out = project(cam, linePts(t.x, t.y, t.dir, t.r, t.w)); inn = project(cam, linePts(t.x, t.y, t.dir, t.r * e, t.w)); } else if (t.shape === 'ring') {
@@ -191,7 +191,7 @@ export class Effects {
       fillPoly(ctx, out, px, c[0], c[1], c[2], t.safe ? 0.5 : 0.12);
       fillPoly(ctx, inn, px, late ? 255 : c[0], late ? 150 : c[1], late ? 110 : c[2], late ? 0.42 : 0.2);
       strokePoly(ctx, out, px, Math.min(255, c[0] + 26), c[1] + 40, c[2] + 34, 0.75 + 0.2 * Math.sin(time * 18));
-      if (t.safe) for (const q of [1.12, 0.8]) strokePoly(ctx, project(cam, circlePts(t.x, t.y, t.r * q)), px, 214, 240, 255, 0.95);
+      if (t.safe) { strokePoly(ctx, project(cam, circlePts(t.x, t.y, t.r * 1.08)), px * 2, 8, 26, 52, 0.95); strokePoly(ctx, project(cam, circlePts(t.x, t.y, t.r * 0.86)), px * 2, 190, 232, 255, 0.95); } // 雪の上でも闇の中でも、どちらかの縁が見える
     }
   }
 
