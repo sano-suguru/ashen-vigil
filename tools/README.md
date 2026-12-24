@@ -28,7 +28,7 @@
 
 | コマンド | 中身 |
 |---|---|
-| `npm run sim:play -- 42 counter 1` | シード 42、組み立て `counter`、難しさ 1 で、始まりから通す。`all` で全部の組み立て。`LOG=1` で起きたことを逐一出す |
+| `npm run sim:play -- 42 counter 1` | シード 42、組み立て `counter`、難しさ 1 で、始まりから通す。`all` で全部の組み立て。`LOG=1` で起きたことを逐一出す。`EXPLORE=1` で寄り道と奥の階も回り、読む・身支度する時間を足した所要時間の見積もりを出す |
 | `npm run sim:site -- gallows 42 archer 5` | 場所を一つだけ、段階 5 で。`horde` か `horde:dogs` で大群の夜だけ |
 | `npm run sim:load -- 100` | 敵 100 体と戦う時の一更新の時間 |
 
