@@ -20,7 +20,7 @@ export const LANDS: readonly Land[] = [
 export interface Place { name: string; land: string; level: number; build(seed: number): Zone }
 const hash = (s: string): number => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 /** 寄り道をした人ほど奥の主が軽くなる、を防ぐ。場所の強さは、主人公に合わせて上限まで上がる。 */
-const CAP = 6;
+const CAP = 4;
 const keepUp = (d: SiteDef): SiteDef => ({ ...d, cap: d.cap ?? d.level + CAP });
 const site = (d: SiteDef): [string, Place] => [d.id, { name: d.name, land: d.land, level: d.level, build: (seed) => buildSite(d, seed) }];
 export const WORLD: Record<string, Place> = {

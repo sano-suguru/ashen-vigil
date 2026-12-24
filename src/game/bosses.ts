@@ -16,10 +16,12 @@ export function drops(g: Game, f: Foe, o: { n: number; r: number; wind: number; 
     g.after(o.wind, () => { if (f.state === 'dead') return; foeStrike(g, f, circle(x, y, o.r), dmgOf(f) * (o.dmg ?? 0.9), o.type ?? 'blunt', { push: 130 }); g.fx({ k: o.fx ?? 'thud', x, y, r: o.r, type: o.type ?? 'blunt' }); if (o.leave) g.foePatch(o.leave, x, y, o.r * 0.8, 5, dmgOf(f) * 0.25); });
   });
 }
+/** 最初の輪が来るまで。これより短いと、見てから動く人には間に合わない。 */
+const FIRST = 0.6;
 /** 外へ広がる輪。輪の間へ飛び込むか、回避で抜ける。 */
 export function rings(g: Game, f: Foe, o: { n: number; step: number; every: number; wide: number; dmg?: number; type?: Wound; from?: number }): void {
   const { x, y } = f;
-  for (let i = 0; i < o.n; i++) { const r1 = (o.from ?? 0) + (i + 1) * o.step, s = ring(x, y, r1, r1 - o.wide); g.after(i * o.every * 0.4, () => { if (f.state !== 'dead') g.tell(f, s, 0.35 + i * o.every * 0.6, true); }); g.after(0.35 + i * o.every, () => { if (f.state === 'dead') return; foeStrike(g, f, s, dmgOf(f) * (o.dmg ?? 0.9), o.type ?? 'blunt', { push: 160 }); g.fx({ k: 'ring', x, y, r: r1, type: o.type ?? 'blunt' }); }); }
+  for (let i = 0; i < o.n; i++) { const r1 = (o.from ?? 0) + (i + 1) * o.step, s = ring(x, y, r1, r1 - o.wide); g.after(i * o.every * 0.4, () => { if (f.state !== 'dead') g.tell(f, s, FIRST + i * o.every * 0.6, true); }); g.after(FIRST + i * o.every, () => { if (f.state === 'dead') return; foeStrike(g, f, s, dmgOf(f) * (o.dmg ?? 0.9), o.type ?? 'blunt', { push: 160 }); g.fx({ k: 'ring', x, y, r: r1, type: o.type ?? 'blunt' }); }); }
 }
 /** まわりへ伸びる筋。 */
 export function* spokes(g: Game, f: Foe, o: { n: number; len: number; w: number; wind: number; rec: number; turn?: number; times?: number; dmg?: number; type?: Wound; pose?: string; fx?: string; leave?: 'fire' | 'rot' }): Script {
@@ -89,12 +91,14 @@ Object.assign(FOES, {
   ] }),
   warden: def({ name: '門扉の守備長', hp: 1900, dmg: 22, speed: 50, r: 14, poise: 380, weak: { blunt: 0.2, pierce: -0.12 }, near: 46, sound: 'armor', moves: [
     M('bash', 0, 70, 2, (g, f) => blow(g, f, { wind: 0.62, rec: 0.5, reach: 74, w: 2, dmg: 1, push: 300, heavy: f.phase === 0, lunge: 160 })),
-    M('ram', 90, 420, 5, (g, f) => charge(g, f, { wind: 0.85, dist: 420, speed: 390, rec: 0.7, dmg: 1.4, w: 26, heavy: true }), { when: (_g, f) => f.phase === 0 }),
-    M('gate', 0, 170, 6, function* (g, f) { yield* blow(g, f, { wind: 0.95, rec: 0.1, shape: 'circle', ahead: 34, reach: 60, dmg: 1.5, heavy: true }); rings(g, f, { n: 3, step: 74, every: 0.42, wide: 38, from: 20 }); f.guard = 0; yield 1.4; if (!f.phase) f.guard = 0.85; }),
+    // 駆け抜けた後は、しばらく立ち直れない。離れて戦う者は、これを誘う。
+    M('ram', 90, 420, 5, function* (g, f) { yield* charge(g, f, { wind: 0.85, dist: 420, speed: 390, rec: 0.05, dmg: 1.4, w: 26, heavy: true }); pose(f, 'stagger', 1.6); yield 1.6; }, { when: (_g, f) => f.phase === 0 }),
+    M('gate', 0, 170, 6, function* (g, f) { yield* blow(g, f, { wind: 0.95, rec: 0.1, shape: 'circle', ahead: 34, reach: 60, dmg: 1.5, heavy: true }); rings(g, f, { n: 3, step: 74, every: 0.42, wide: 38, from: 20 }); yield 1.4; }),
     M('horn', 0, 600, 14, (g, f) => call(g, f, ['archer', 'archer', 'skeleton', 'skeleton'], { pose: 'horn', r: 190 }), { w: 0.8 }),
     M('fury', 0, 90, 3, function* (g, f) { for (let i = 0; i < 4; i++) yield* blow(g, f, { wind: i ? 0.3 : 0.5, rec: i === 3 ? 0.8 : 0.08, reach: 70, w: 2.2, type: 'blunt', lunge: 200, dmg: 0.8 }); }, { when: P(1), w: 1.6 }),
     M('cross', 60, 500, 6, (g, f) => leapTo(g, f, { r: 58, air: 0.45, rec: 0.5, rings: 2 }), { when: P(1) }),
-  ], onUpdate(_g, f) { if (f.phase === 0 && f.state === 'chase') f.guard = 0.85; } }),
+  ], // 盾は、歩いて寄る間だけ上がっている。打つ時は下がるので、崩せない弓にも打ちどきがある。
+  onUpdate(_g, f) { if (f.phase === 0) f.guard = f.state === 'chase' ? 0.8 : 0; } }),
   swordheap: def({ name: '剣塚の骸', hp: 1950, dmg: 22, speed: 48, r: 15, poise: 340, weak: { blunt: 0.25, holy: 0.1 }, near: 50, sound: 'metal', moves: [
     M('slam', 0, 74, 2, (g, f) => blow(g, f, { wind: 0.7, rec: 0.55, shape: 'circle', ahead: 34, reach: 48, type: 'cut', push: 200, pose: 'slam' })),
     // 地に刺さった剣が、まわりから順に突き上げる。
