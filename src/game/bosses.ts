@@ -204,7 +204,7 @@ Object.assign(FOES, {
 
 export const BOSSES: Record<string, BossDef> = Object.fromEntries(([
   { id: 'headsman', title: '首切り役人', line: '列は、まだ終わっていない。', phases: [0.5] },
-  { id: 'warden', title: '門扉の守備長', line: '開けろと言ったのは、内の者だった。', phases: [0.5], onPhase(g: Game, f: Foe, n: number) { if (n > 1) return; f.guard = 0; f.speed *= 1.55; g.fx({ k: 'doorbreak', x: f.x, y: f.y }); } },
+  { id: 'warden', title: '門扉の守備長', line: '開けろと言ったのは、内の者だった。', phases: [0.5], onPhase(g: Game, f: Foe, n: number) { if (n !== 1) return; f.guard = 0; f.speed *= 1.55; g.fx({ k: 'doorbreak', x: f.x, y: f.y }); } },
   { id: 'swordheap', title: '剣塚の骸', line: '持ち主は、もう決まっていない。', phases: [0.55] },
   { id: 'rider', title: '橋を焼いた騎手', line: '渡り終えた者から、火を放った。', phases: [0.5] },
   { id: 'toller', title: '鐘守り', line: '鳴らさなければ、忘れられる。', phases: [0.55] },

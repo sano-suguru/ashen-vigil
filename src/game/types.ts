@@ -158,6 +158,8 @@ export interface Foe {
   name?: string;
   boss?: string;
   phase: number;
+  /** 技の進む速さ。鈍った・止まった分だけ、予兆も一緒に遅らせる（予兆が消えた後に当たるのを防ぐ）。 */
+  pace: number;
   state: 'sleep' | 'chase' | 'act' | 'stagger' | 'rise' | 'dead';
   /** 姿と、その進み（描画が読む）。 */
   pose: string;

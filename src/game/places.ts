@@ -17,14 +17,16 @@ export const LANDS: readonly Land[] = [
   { id: 'high', name: '高地と灰の荒野', lord: 'manor', at: 'manor', sites: ['quarry', 'valley', 'tower', 'manor'], horde: 26 },
   { id: 'city', name: '聖都', lord: 'firstkeeper', at: 'cathedral', sites: ['crypt', 'cathedral'], horde: 40 },
 ];
-export interface Place { name: string; land: string; level: number; build(seed: number): Zone }
+export interface Place { name: string; land: string; level: number; cap: number; build(seed: number): Zone }
 const hash = (s: string): number => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 /** 寄り道をした人ほど奥の主が軽くなる、を防ぐ。場所の強さは、主人公に合わせて上限まで上がる。 */
 const CAP = 4;
 const keepUp = (d: SiteDef): SiteDef => ({ ...d, cap: d.cap ?? d.level + CAP });
-const site = (d: SiteDef): [string, Place] => [d.id, { name: d.name, land: d.land, level: d.level, build: (seed) => buildSite(d, seed) }];
+/** 段階 l の者が入った時の、場所の強さ。 */
+export const levelFor = (p: { level: number; cap: number }, l: number): number => Math.max(p.level, Math.min(p.cap, l));
+const site = (d: SiteDef): [string, Place] => [d.id, { name: d.name, land: d.land, level: d.level, cap: d.cap ?? d.level, build: (seed) => buildSite(d, seed) }];
 export const WORLD: Record<string, Place> = {
-  home: { name: '聖堂', land: 'home', level: 1, build: buildHome },
+  home: { name: '聖堂', land: 'home', level: 1, cap: 1, build: buildHome },
   ...Object.fromEntries([...FIELD_SITES, ...MARSH_SITES, ...HIGH_SITES, ...CITY_SITES, ...BYWAY_SITES, ...DEEP_SITES].map(withWing).map(keepUp).map(site)),
 };
 /** 区画を作る。同じ種と名前なら同じ区画になる。 */

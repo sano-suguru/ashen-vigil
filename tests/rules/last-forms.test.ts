@@ -53,3 +53,16 @@ test('巨木の根に一度掛かっても、次の列は抜けられる', () =>
   }
   expect(hits).toBe(1);
 });
+
+test('形態が一度に二つ進んでも、間の変化は掛かり、死に際の形が次に出る', () => {
+  const g = new Game({ seed: 3 }); g.enter('fort'); const i = g.zone.packs.findIndex((p) => p.boss); g.foes = []; const f = g.spawnPack(i).find((q) => q.boss)!, v = f.speed; g.hero.x = f.x + 120; g.hero.y = f.y;
+  f.state = 'chase'; f.hp = f.max * 0.2; let first = ''; const w = f.cds;
+  for (let k = 0; k < 600 && !first; k++) { g.hero.hp = g.stats.hp; g.update(act({}, g)); first = FOES.warden.moves.map((m) => m.id).find((id) => w[id] !== undefined) ?? ''; }
+  expect(f.phase).toBe(2); expect(f.speed / v).toBeCloseTo(1.55); expect(first).toBe('last');
+});
+test('敵が鈍っても、予兆が消えるのと当たるのは同時', () => {
+  const g = new Game({ seed: 3 }); g.enter('gallows'); g.foes = []; const f = g.spawnPack(g.zone.packs.findIndex((p) => p.boss)).find((q) => q.boss)!; g.foes = [f]; g.hero.x = f.x + 60; g.hero.y = f.y;
+  f.state = 'act'; f.script = FOES.headsman.moves.find((m) => m.id === 'sweep')!.run(g, f); f.wait = 0; f.slow = 9; let left = 9;
+  for (let k = 0; k < 200; k++) { if (k % 9 === 0) f.stop = 3; g.hero.hp = g.stats.hp; g.update(act({}, g)); if (g.hero.hp < g.stats.hp - 1) break; const t = g.tells.find((q) => q.foe === f.id); if (t) left = t.dur - t.t; }
+  expect(g.hero.hp).toBeLessThan(g.stats.hp); expect(Math.abs(left)).toBeLessThan(0.05);
+});
