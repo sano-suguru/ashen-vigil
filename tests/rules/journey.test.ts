@@ -6,7 +6,7 @@ import { bindBoss, buryBoss, choose, deepen, onBossDead, talk, usablePortal, use
 import { hitFoe } from '../../src/game/combat';
 import { makeFoe } from '../../src/game/foe-ai';
 import { MODS } from '../../src/game/mods';
-import { buy, purse, wares, forge, temper, change, forgeCost, commission } from '../../src/game/craft';
+import { buy, purse, wares, forge, temper, change, forgeCost, commission, commissions } from '../../src/game/craft';
 import { PEOPLE } from '../../src/game/story';
 import { BYWAY_LIST, type Trick } from '../../src/world/gen/sites/byway';
 import { DEEP_LIST } from '../../src/world/gen/sites/deep';
@@ -63,7 +63,7 @@ test('鍛冶場では、狙った効果が必ず付き、名のある品も選�
   const g = arena(); g.homeZone = g.zone; g.level = 12; g.store = { wood: 0, stone: 0, iron: 9999, dust: 9999 };
   for (let i = 0; i < 12; i++) { const it = forge(g, 'sword', 'fire')!; expect(it.affixes.filter(([k]) => ['fire', 'burn', 'dur', 'dmg'].includes(k)).length).toBeGreaterThanOrEqual(2); }
   const it = forge(g, 'sword', 'steel')!; g.level = 16; const v = it.affixes[0][1]; temper(g, it); expect(it.level).toBe(16); expect(it.affixes[0][1]).toBeGreaterThanOrEqual(v); expect(change(g, it, 0, 'steel')).toBe(true);
-  expect(commission(g, 'headsman')).toBeNull(); g.flags['slain:headsman'] = 1; expect(commission(g, 'headsman')!.unique).toBe('headsman');
+  expect(commission(g, 'headsman')).toBeNull(); g.flags['known:headsman'] = 1; expect(commission(g, 'headsman')!.unique).toBe('headsman');
   g.store.iron = 0; expect(forge(g, 'sword', 'fire')).toBeNull(); expect(forgeCost(g).iron).toBeGreaterThan(0);
 });
 
@@ -117,4 +117,21 @@ test('深い夜へ進むと主と仕掛けは戻り、身につけた物と本�
   expect(g.depth).toBe(1); expect(g.flags['slain:headsman']).toBeUndefined(); expect(g.flags['gallows/open']).toBeUndefined();
   expect(g.gear).toEqual(it); expect(g.level).toBe(20); expect(g.rites.length).toBe(rites); expect(g.flags['post:field']).toBe(1);
   g.enter('gallows'); expect(g.foes.some((f) => f.boss === 'headsman') || g.zone.packs.some((p) => p.boss === 'headsman')).toBe(true);
+});
+
+test('主の間から一歩出ただけでは主は癒えず、離れ続けると元へ戻る', () => {
+  const g = at('gallows'), i = g.zone.packs.findIndex((p) => p.boss); if (!g.foes.some((f) => f.boss)) g.spawnPack(i);
+  const f = g.foes.find((q) => q.boss)!; g.foes = [f]; f.state = 'chase'; g.boss = f; f.hp = f.max * 0.4;
+  const q = Array.from({ length: 64 }, (_, k) => ({ x: f.homeX + Math.cos(k / 10) * 640, y: f.homeY + Math.sin(k / 10) * 640 })).find((o) => g.zone.passes(o.x, o.y, 5))!, out = (n: number): void => { for (let k = 0; k < n; k++) { f.cds = Object.fromEntries(Object.keys(f.cds).map((c) => [c, 9])); g.hero.x = q.x; g.hero.y = q.y; g.hero.hp = g.stats.hp; g.update(act({}, g)); } };
+  out(120); expect(f.hp).toBeLessThan(f.max * 0.5); out(240); expect(f.hp).toBe(f.max);
+});
+
+test('深い夜でも、灯した前哨のまわりには敵が戻らず、主の品は鍛冶場で打てる', () => {
+  const g = at('home'); g.level = 30; g.flags['known:headsman'] = g.flags['slain:headsman'] = 1; for (const l of ['field', 'marsh', 'high', 'city']) g.flags[`post:${l}`] = 1;
+  const n = commissions(g).length; deepen(g); expect(commissions(g).length).toBe(n);
+  for (const l of ['field', 'marsh', 'high', 'city']) { g.enter(l, 'post'); expect(g.foes.filter((f) => Math.hypot(f.x - g.hero.x, f.y - g.hero.y) < 240).length, l).toBe(0); }
+});
+test('同じ主を何度弔っても、力は際限なく増えない', () => {
+  const g = at('gallows'); for (let i = 0; i < 20; i++) { delete g.flags['done:headsman']; buryBoss(g, 'headsman'); }
+  const first = g.rites[0][1]; expect(g.rites.reduce((a, r) => a + r[1], 0)).toBeLessThan(first * 1.7);
 });

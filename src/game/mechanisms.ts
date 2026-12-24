@@ -35,6 +35,8 @@ const all = (ids: readonly string[]): Mech => ({
   use(g, s) { if (!ids.includes(s.id)) return; const n = done(g, ids); if (n >= ids.length) openGate(g); else g.note(`あと ${ids.length - n}。`, 'info'); },
 });
 const flagged = (g: Game, id: string): boolean => !!g.flags[`${g.zone.id}/${id}`];
+/** 波を起こす。途中で離れて回し直した時は、経験も物も持たない（出入りで稼げるのを無くす）。 */
+const wave = (g: Game, id: string): void => { const key = `${g.zone.id}/came:${id}`, again = !!g.flags[key], from = g.foes.length; g.flags[key] = 1; spawnWake(g, id); if (again) for (const f of g.foes.slice(from)) f.noLoot = true; };
 const spawnWake = (g: Game, id: string): void => { g.zone.packs.forEach((p, i) => { if (p.wake === id && !(p.boss && g.flags[`slain:${p.boss}`])) g.spawnPack(i, true); }); };
 /** 巻上機：回し始めてから橋が下りるまで、寄せる群れをしのぐ。途中で離れると、回し直しになる。 */
 const CRANK = 26;
@@ -49,7 +51,7 @@ const BRIDGE: Mech = {
     if (h.dead > 0) { g.mechState = {}; return; }
     if (near) crank.t += dt;
     if (g.tick % 60 === 0) g.fx({ k: 'crank', x: crank.x, y: crank.y, n: crank.t / CRANK });
-    if (crank.wave < 3 && crank.t >= [0.5, 8, 16][crank.wave]) { spawnWake(g, `${id}w${crank.wave}`); crank.wave++; }
+    if (crank.wave < 3 && crank.t >= [0.5, 8, 16][crank.wave]) { wave(g, `${id}w${crank.wave}`); crank.wave++; }
     if (crank.t < CRANK) return;
     g.flags[`${g.zone.id}/${id}`] = 1; g.mechState = {};
     const n = done(g, ['crank0', 'crank1']);
@@ -191,13 +193,13 @@ const WAYS: Record<Trick, Mech> = {
   // 継いだ灯に、死者が寄ってくる。
   lamps: {
     enter(g) { for (const s of g.zone.spots) if (KEYS4.includes(s.id) && flagged(g, s.id)) lantern(g, s); if (done(g, KEYS4) >= 4) openGate(g, true); },
-    use(g, s) { if (!KEYS4.includes(s.id)) return; lantern(g, s); spawnWake(g, s.id); const n = done(g, KEYS4); if (n >= 4) openGate(g); else g.note(`灯がついた。あと ${4 - n}。`, 'info'); },
+    use(g, s) { if (!KEYS4.includes(s.id)) return; lantern(g, s); const n = done(g, KEYS4); if (n >= 4) openGate(g); else g.note(`灯がついた。あと ${4 - n}。`, 'info'); },
   },
   wards: guards(KEYS3, () => undefined),
   // 四つの墓の一つに、奥の鍵がある。どれかは区画の種で決まり、違う墓の者は怒って起きる。
   graves: {
     enter(g) { if (flagged(g, `key${g.zone.seed % 4}`)) openGate(g, true); },
-    use(g, s) { if (!KEYS4.includes(s.id)) return; if (s.id === `key${g.zone.seed % 4}`) { g.note('棺の底に、鍵があった。', 'info'); openGate(g); } else { g.note('違う。……中の者が、目を開けた。', 'warn'); spawnWake(g, s.id); } },
+    use(g, s) { if (!KEYS4.includes(s.id)) return; if (s.id === `key${g.zone.seed % 4}`) { g.note('棺の底に、鍵があった。', 'info'); openGate(g); } else { g.note('違う。……中の者が、目を開けた。', 'warn'); } },
     wait: (g, id) => KEYS4.includes(id) && flagged(g, 'open'),
   },
   // 鐘のそばに留まり、集まる者を凌ぎ切ると、奥の閂が落ちる。
@@ -210,7 +212,7 @@ const WAYS: Record<Trick, Mech> = {
       if (Math.hypot(h.x - m.x, h.y - m.y) < 230) m.t += dt;
       if (g.tick % 180 === 0) g.fx({ k: 'bell', x: m.x, y: m.y, r: 200 });
       if (g.tick % 60 === 0) g.fx({ k: 'crank', x: m.x, y: m.y, n: m.t / CALL });
-      if (m.wave < 3 && m.t >= [0.5, 7, 14][m.wave]) { spawnWake(g, `call${m.wave}`); m.wave++; }
+      if (m.wave < 3 && m.t >= [0.5, 7, 14][m.wave]) { wave(g, `call${m.wave}`); m.wave++; }
       if (m.t < CALL) return;
       g.mechState = {}; g.flags[`${g.zone.id}/key0`] = 1; openGate(g);
     },

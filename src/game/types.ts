@@ -200,6 +200,8 @@ export interface Foe {
   tint: number;
   immune: number;
   leash: number;
+  /** 主の間の外に、主人公が居続けた秒数。 */
+  away: number;
   noLoot?: boolean;
   /** 狙っている相手（主人公・仲間・置いた物・灯）。 */
   tgt: { x: number; y: number; r: number } | null;

@@ -1,8 +1,13 @@
 // 奥の階の主。上の主とは違う読み合いを一つずつ持つ。
+import type { Game } from './game';
+import type { Foe } from './types';
 import type { FoeDef } from './foes';
 import { FOES, blow, bolt, charge, pose, face, dmgOf, reachOf } from './foes';
 import { BOSSES, M, P, def, drops, rings, spokes, leapTo, call, sweepBeam, type BossDef } from './bosses';
 import { circle, line, ring, foeStrike, inShape } from './combat';
+
+/** 部屋じゅうの技の中心。大群を率いて来た時は部屋がないので、主人公のいる所にする。 */
+const heart = (g: Game, f: Foe): { x: number; y: number } => (f.horde ? { x: g.hero.x, y: g.hero.y } : { x: f.homeX, y: f.homeY });
 
 Object.assign(FOES, {
   // 鎖で引き寄せる。離れても安全ではなく、引かれる前に横へ出る。
@@ -24,7 +29,7 @@ Object.assign(FOES, {
   undersong: def({ name: '水の下の聖歌隊', hp: 1950, dmg: 23, speed: 58, r: 13, poise: 300, weak: { holy: 0.25, taint: -0.3 }, near: 120, ai: 'fly', sound: 'ghost', nobody: true, moves: [
     M('reach', 0, 90, 2.5, (g, f) => blow(g, f, { wind: 0.62, rec: 0.5, shape: 'circle', ahead: 40, reach: 54, type: 'taint', push: 150 })),
     M('verse', 0, 900, 7, function* (g, f) {
-      const x = f.homeX, y = f.homeY, a = g.rng.range(0, 6.28), n = 4 + f.phase * 2;
+      const { x, y } = heart(g, f), a = g.rng.range(0, 6.28), n = 4 + f.phase * 2;
       pose(f, 'attack', n * 0.85, 0.8);
       for (let i = 0; i < n; i++) { const d = a + (i % 2) * Math.PI + Math.floor(i / 2) * 0.8, l = line(x + Math.cos(d) * 10, y + Math.sin(d) * 10, d, 330, 165); g.tell(f, l, 0.8, true); g.fx({ k: 'bell', x, y, r: 120 }); yield 0.8; foeStrike(g, f, l, dmgOf(f) * 0.95, 'taint', { slow: 0.8 }); g.fx({ k: 'gore', x: x + Math.cos(d) * 165, y: y + Math.sin(d) * 165, r: 160, type: 'taint' }); }
       yield 0.9;
@@ -41,7 +46,7 @@ Object.assign(FOES, {
     M('coins', 0, 900, 9, function* (g, f) { pose(f, 'attack', 1.5, 0.7); drops(g, f, { n: f.phase ? 13 : 8, r: 30, wind: 0.85, every: 0.14, spread: 160, type: 'taint', leave: 'rot' }); yield 1.7; }),
     M('fares', 0, 900, 17, (g, f) => call(g, f, ['zombie', 'zombie', 'bloated'], { r: 150 }), { w: 0.6 }),
   ] }),
-  // 殻に入ると傷が通らない。卵から孵る子を先に片づけると、殻を開く。
+  // 殻に入ると正面からは傷が通らない。卵から孵る子を先に片づけると、殻を開く。
   broodmother: def({ name: '根を食う母', hp: 2000, dmg: 23, speed: 74, r: 17, poise: 420, weak: { fire: 0.25, blunt: 0.25, cut: -0.12 }, near: 48, sound: 'flesh', moves: [
     M('bite', 0, 78, 1.9, (g, f) => blow(g, f, { wind: 0.55, rec: 0.45, reach: 80, w: 1.9, type: 'pierce', lunge: 170, rot: 0.1 })),
     M('rush', 80, 520, 4.5, (g, f) => charge(g, f, { wind: 0.7, dist: 420, speed: 440, rec: 0.9, dmg: 1.3, w: 26, heavy: true })),
@@ -65,7 +70,7 @@ Object.assign(FOES, {
     M('spin', 0, 900, 9, (g, f) => spokes(g, f, { n: 4, len: 340, w: 13, wind: 0.62, rec: 0.7, times: 4, turn: 0.4, type: 'holy', fx: 'starline' }), { when: P(1) }),
   ] }),
   // 子を庇うように抱え込む。火の中を歩き、消えては別の寝台の脇に出る。
-  nurse: def({ name: '子守りのイルゼ', hp: 2100, dmg: 25, speed: 78, r: 12, poise: 300, weak: { holy: 0.2, fire: -0.6 }, near: 90, ai: 'fly', sound: 'ghost', nobody: true, moves: [
+  nurse: def({ name: '子守りのドロテ', hp: 2100, dmg: 25, speed: 78, r: 12, poise: 300, weak: { holy: 0.2, fire: -0.6 }, near: 90, ai: 'fly', sound: 'ghost', nobody: true, moves: [
     M('hush', 0, 92, 2, (g, f) => blow(g, f, { wind: 0.5, rec: 0.45, reach: 94, w: 2.4, type: 'fire', lunge: 150, burn: 0.2 })),
     M('cradle', 0, 170, 6, function* (g, f) { const s = ring(f.x, f.y, 175, 62); pose(f, 'attack', 1.7, 1); g.tell(f, s, 1); yield 1; foeStrike(g, f, s, dmgOf(f) * 1.1, 'fire', { push: -240 }); g.fx({ k: 'ring', x: f.x, y: f.y, r: 175, type: 'fire' }); yield* blow(g, f, { wind: 0.6, rec: 0.9, shape: 'circle', reach: 66, type: 'fire', dmg: 1.4, heavy: true }); }),
     M('beds', 50, 900, 6, function* (g, f) { for (let k = 0; k < 2 + f.phase; k++) { g.fx({ k: 'vanish', x: f.x, y: f.y }); const a = g.rng.range(0, 6.28), h = g.hero, p = g.zone.near(h.x + Math.cos(a) * 96, h.y + Math.sin(a) * 96, 8); f.x = p.x; f.y = p.y; yield* blow(g, f, { wind: 0.58, rec: 0.12, shape: 'line', reach: 170, w: 20, type: 'fire', dmg: 1, burn: 0.2 }); g.foePatch('fire', f.x, f.y, 34, 5, dmgOf(f) * 0.25); } yield 1.1; }),
@@ -84,7 +89,7 @@ Object.assign(FOES, {
     }),
     M('page', 0, 900, 8, (g, f) => spokes(g, f, { n: 4, len: 360, w: 20, wind: 0.75, rec: 0.7, times: 2 + f.phase, type: 'taint' })),
     M('fall', 110, 480, 6, (g, f) => leapTo(g, f, { r: 70, air: 0.45, rec: 0.8, type: 'cut', rings: 1 + f.phase * 2 })),
-    M('blank', 0, 900, 12, function* (g, f) { const x = f.homeX, y = f.homeY; pose(f, 'guard', 2.6); for (let i = 0; i < 4; i++) { const s = i % 2 ? circle(x, y, 150) : ring(x, y, 330, 150); g.tell(f, s, 0.95, true); yield 0.95; foeStrike(g, f, s, dmgOf(f) * 1.1, 'taint', { push: 90 }); g.fx({ k: 'ring', x, y, r: i % 2 ? 150 : 330, type: 'taint' }); } yield 0.9; }, { when: P(1) }),
+    M('blank', 0, 900, 12, function* (g, f) { const { x, y } = heart(g, f); pose(f, 'guard', 2.6); for (let i = 0; i < 4; i++) { const s = i % 2 ? circle(x, y, 150) : ring(x, y, 330, 150); g.tell(f, s, 0.95, true); yield 0.95; foeStrike(g, f, s, dmgOf(f) * 1.1, 'taint', { push: 90 }); g.fx({ k: 'ring', x, y, r: i % 2 ? 150 : 330, type: 'taint' }); } yield 0.9; }, { when: P(1) }),
   ] }),
 } satisfies Record<string, FoeDef>);
 
@@ -95,7 +100,7 @@ for (const b of [
   { id: 'broodmother', title: '根を食う母', line: '縄は、よく肥える。', phases: [0.55] },
   { id: 'foreman', title: '掘りやめぬ頭', line: 'もう一段だけ。', phases: [0.5] },
   { id: 'fallenstar', title: '落ちて来た光', line: '見上げていたのは、どちらだったか。', phases: [0.55] },
-  { id: 'nurse', title: '子守りのイルゼ', line: '起こさないで。', phases: [0.5] },
+  { id: 'nurse', title: '子守りのドロテ', line: '起こさないで。', phases: [0.5] },
   { id: 'nameless', title: '名を消された番人', line: '次の者か。', phases: [0.5] },
 ] as BossDef[]) BOSSES[b.id] = b;
 export { BOSSES };

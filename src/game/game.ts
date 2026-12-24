@@ -9,11 +9,11 @@ import { NO_INTENT } from './types';
 import type { Zone, Portal, Spot } from '../world/zone';
 import { circle, foeStrike, hitFoe, hurtHero, inShape, strike, type Shape } from './combat';
 import { computeStats, emptyStats, newHero, powerOf, updateHero } from './hero';
-import { makeFoe, updateFoes, wakePack, foeIds } from './foe-ai';
+import { makeFoe, updateFoes, wakePack } from './foe-ai';
 import { FOES } from './foes';
 import { Flow } from './flow';
 import { SKILLS, type Params, type Tag } from './skills';
-import { familyOf, itemIds, makeItem, SLOTS } from './gear';
+import { familyOf, makeItem, SLOTS } from './gear';
 import { MOD_IDS } from './mods';
 import { xpNeed, LEVEL_CAP, HARDNESS, DEPTH, foeDmg } from './scale';
 import { DAY_LEN, DUSK, HORDE_AT, MIDNIGHT, darkness } from './clock';
@@ -27,7 +27,7 @@ import { ORIGINS, type OriginId } from './origins';
 
 const hypot = hypot_;
 /** セーブの形が変わったら 1 上げる（開発中は、違う版のセーブを捨てる）。 */
-export const SAVE_VERSION = 200;
+export const SAVE_VERSION = 201;
 const BIN = 64, BW = Math.ceil(WORLD_W / BIN), BH = Math.ceil(WORLD_H / BIN);
 /** 主人公から遠い敵は動かさない（眠ったまま待つ）。 */
 export const FOE_CAP = 130;
@@ -105,7 +105,6 @@ export class Game {
   horde: Horde | null = null;
   plan: HordePlan | null = null;
   recentHordes: string[] = [];
-  landsWon = 0;
   /** いま戦っている主。 */
   boss: Foe | null = null;
 
@@ -136,7 +135,6 @@ export class Game {
 
   constructor(o: GameOpts) {
     this.seed = o.seed >>> 0; this.rng = new Rng(this.seed ^ 0x9e37); this.hard = o.hard ?? 1; this.origin = o.origin ?? 'knight';
-    foeIds.reset(); itemIds.reset();
     this.hero = newHero(0, 0);
     const org = ORIGINS[this.origin];
     for (const [base, slot] of org.gear) this.gear[slot] = makeItem(this.rng, { level: 1, base, kind: SLOTS.find((s) => s.slot === slot)!.kind, rank: 0 });
@@ -184,6 +182,8 @@ export class Game {
       const day = done[i];
       if (p.boss) { if (this.flags[`slain:${p.boss}`]) return; } else if (day !== undefined && (p.guard ? this.flags[p.guard] === 1 : this.day - day < REPOP_DAYS)) return;
       if (p.wake) return;
+      // 灯した前哨のまわりには戻らない。門から着いた途端に囲まれると、前哨の意味がない。
+      if (post && !p.boss && this.flags[`post:${z.id}`] === 1 && (p.guard === `post:${z.id}` || !p.guard && hypot(p.x - post.x, p.y - post.y) < 320 + p.r)) return;
       this.spawnPack(i);
     });
   }
@@ -204,9 +204,12 @@ export class Game {
   }
   /** 区画の強さ。クリア後の深い夜では、どこも主人公に合わせて強くなる。 */
   zoneLevel(): number { const z = this.zone; return this.depth > 0 ? Math.max(z.level, this.level) : z.cap ? Math.max(z.level, Math.min(z.cap, this.level)) : z.level; }
-  landLevel(): number { const n = LANDS[Math.min(LANDS.length - 1, this.landsWon)].horde; return this.depth ? Math.max(n, this.level) : n; }
+  landLevel(): number { const n = this.land().horde; return this.depth ? Math.max(n, this.level) : n; }
   /** 倒した土地の主の数。 */
-  lordDown(): number { let n = 0; for (const l of LANDS) if (l.lord && this.flags[`slain:${l.lord}`]) n++; return n; }
+  /** 主を倒したのに、まだ大群を退けておらず、先の道が開いていない土地の次。なければ null。 */
+  nextLand(): (typeof LANDS)[number] | null { for (let i = 0; i < LANDS.length - 1; i++) if (this.flags[`slain:${LANDS[i].lord}`] && !this.flags[`land:${LANDS[i + 1].id}`]) return LANDS[i + 1]; return null; }
+  /** いま向き合っている土地：主の残る最初の土地。深い夜では、どの順に倒してもよい。 */
+  land(): (typeof LANDS)[number] { const i = LANDS.findIndex((l) => !this.flags[`slain:${l.lord}`]), next = this.nextLand(); return next ? LANDS[LANDS.indexOf(next) - 1] : LANDS[i < 0 ? LANDS.length - 1 : i]; }
 
   deposit(): void { let n = 0; for (const k in this.bag) { n += this.bag[k as Mat]; this.store[k as Mat] += this.bag[k as Mat]; this.bag[k as Mat] = 0; } if (n) this.fx({ k: 'deposit', x: this.hero.x, y: this.hero.y, n }); }
 
@@ -651,7 +654,7 @@ export class Game {
   }
   /** 主人公が主の間を離れた・倒れた：主は元の所へ戻って癒える。 */
   bossReset(f: Foe): void {
-    this.stopScript(f); f.x = f.homeX; f.y = f.homeY; f.hp = f.max; f.phase = 0; f.guard = 0; f.state = 'sleep'; f.think = 1; f.pose = 'idle'; f.poise = f.poiseMax; f.speed = FOES[f.kind].speed;
+    this.stopScript(f); f.x = f.homeX; f.y = f.homeY; f.hp = f.max; f.phase = 0; f.guard = 0; f.away = 0; f.state = 'sleep'; f.think = 1; f.pose = 'idle'; f.poise = f.poiseMax; f.speed = FOES[f.kind].speed;
     for (const q of this.foes) if (q.pack === f.pack && q !== f) q.state = 'dead';
     this.boss = null; this.patches = this.patches.filter((p) => p.team !== 'foe'); this.tells = [];
     this.fx({ k: 'bossreset', x: f.x, y: f.y });
@@ -710,7 +713,10 @@ export class Game {
     if (d.mod) { this.mods.add(d.mod); this.fx({ k: 'takemod', x: h.x, y: h.y, text: d.mod }); }
   }
   /** 持ち物に入れる。溢れた分は、いちばん弱い並の物から残滓に変わる（持ち物の整理をさせない）。 */
+  /** 持ち物の番号。題の裏や早送りの舞台にも別の Game があるので、世界ごとに数える。 */
+  itemSeq = 1;
   addItem(it: Item): void {
+    it.id = this.itemSeq++;
     this.items.push(it);
     if (this.items.length > 60) { const pool = this.items.filter((q) => !q.lock && q.rank < 3 && !q.taint).sort((a, b) => a.rank * 12 + a.level - b.rank * 12 - b.level); if (pool[0]) this.salvage(pool[0]); }
   }

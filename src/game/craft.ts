@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import type { Item, ItemKind, Mat, Mats, StatKey } from './types';
 import { Rng } from '../core/rng';
-import { AFFIXES, BASES, itemIds, makeItem, rollAffix, rollValue } from './gear';
+import { AFFIXES, BASES, makeItem, rollAffix, rollValue } from './gear';
 import { MOD_IDS } from './mods';
 import { UNIQUES, UNIQUE_IDS } from './uniques';
 import { TAINTS } from './taints';
@@ -73,7 +73,7 @@ export function engrave(g: Game, it: Item, aimId: string): boolean {
   return true;
 }
 /** 名のある品を打つ。出会ったことのない物も作れるので、戦い方を選んでから揃えられる。主の品は、その主を倒した後に。 */
-export const canCommission = (g: Game, id: string): boolean => { const u = UNIQUES[id]; return u.from <= g.level && (!u.boss || !!g.flags[`slain:${u.boss}`]); };
+export const canCommission = (g: Game, id: string): boolean => { const u = UNIQUES[id]; return u.from <= g.level && (!u.boss || !!g.flags[`known:${u.boss}`]); };
 export const commissions = (g: Game): string[] => UNIQUE_IDS.filter((id) => canCommission(g, id));
 export function commission(g: Game, id: string): Item | null {
   if (!canCommission(g, id) || !spend(g, uniqueCost(g))) return null;
@@ -97,11 +97,9 @@ export function wares(g: Game, shop: string): Ware[] {
   const half = Math.floor(g.day / 2), rng = new Rng((g.seed ^ (half * 7919) ^ (shop.charCodeAt(0) * 65537 + shop.charCodeAt(1) * 257)) >>> 0), lv = Math.max(g.zone.level, Math.min(g.level, g.zone.cap || 99)), out: Ware[] = [], key = (i: number): string => `sold:${shop}:${half}:${i}`;
   const add = (w: Omit<Ware, 'id'>): void => { const id = key(out.length + gone); if (g.flags[id]) gone++; else out.push({ ...w, id }); };
   let gone = 0;
-  const keep = itemIds.mark();
   for (let i = 0; i < 4; i++) { const rank = i === 0 ? 2 : rng.chance(0.5) ? 2 : 1; add({ item: makeItem(rng, { level: lv, rank }), cost: Math.round((rank === 2 ? 14 : 7) * (1 + lv * 0.07)) }); }
   const u = rng.pick(UNIQUE_IDS.filter((q) => !UNIQUES[q].boss)); add({ item: makeItem(rng, { level: lv, unique: u }), cost: Math.round(46 * (1 + lv * 0.05)) });
   const m = rng.pick(MOD_IDS); if (!g.mods.has(m)) add({ mod: m, cost: 24 });
-  itemIds.back(keep);
   for (const [k, n] of [['iron', 6], ['stone', 16], ['wood', 20]] as const) out.push({ id: '', mats: k, n, cost: 5 });
   return out;
 }
@@ -110,6 +108,6 @@ export function payDust(g: Game, n: number): boolean { if (purse(g) < n) return 
 export function buy(g: Game, w: Ware): boolean {
   if (!payDust(g, w.cost)) return false;
   if (w.id) g.flags[w.id] = 1;
-  if (w.item) { g.addItem({ ...w.item, id: itemIds.next() }); if (w.item.unique) g.found.add(w.item.unique); } else if (w.mod) g.mods.add(w.mod); else g.gain(w.mats!, w.n!);
+  if (w.item) { g.addItem({ ...w.item }); if (w.item.unique) g.found.add(w.item.unique); } else if (w.mod) g.mods.add(w.mod); else g.gain(w.mats!, w.n!);
   return true;
 }

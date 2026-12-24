@@ -71,7 +71,8 @@ function begin(g: Game, at: number): void {
   game = g; slot = at; acc = 0; saveT = 0; zoneSeen = -1; input.clear();
   ui.setGame(g);
 }
-function leave(): void { game = null; ui.setGame(null); titleScreen(); }
+function leave(): void { game = null; backdrop = null; // 描く側はいた区画の地面を持っているので、題の裏も作り直す
+  ui.setGame(null); titleScreen(); }
 function titleScreen(): void {
   ui.custom('title-screen', '', (b) => {
     b.append(el('div', 'logo', makeLogo()), el('div', 'small sub', '― 灰の世に生まれ、灰に還る ―'));

@@ -156,8 +156,8 @@ export class Player {
         const below = DEEP_LIST.find((d) => d.up === s)?.id;
         for (let k = 0; this.explore && below && k < 3 && !g.flags[`slain:${g_lord(below)}`]; k++) { if (this.hordeDue()) this.night(); else this.home(); this.clear(below); }
       }
-      if (land.id !== 'city') for (let k = 0; k < 8 && g.landsWon < g.lordDown(); k++) this.night();
-      if (g.landsWon < g.lordDown() && land.id !== 'city') return this.stop(`${land.id} の後の大群を守れない`);
+      if (land.id !== 'city') for (let k = 0; k < 8 && g.nextLand(); k++) this.night();
+      if (g.nextLand() && land.id !== 'city') return this.stop(`${land.id} の後の大群を守れない`);
     }
     return !!g.flags['slain:firstkeeper'];
   }

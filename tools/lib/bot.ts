@@ -135,7 +135,7 @@ export class Bot {
       const reach = want * 0.8;
       const sees = g.zone.sees(h.x, h.y, f.x, f.y);
       if (gap > reach || !sees) { const w = sees && d < 200 ? { mx: dx / d, my: dy / d } : this.walkTo(f.x, f.y, 10); if (w) { mx = w.mx; my = w.my; } }
-      else if (want > 100 && gap < want * 0.45) { mx = -dx / d; my = -dy / d; if (!g.zone.passes(h.x + mx * 30, h.y + my * 30, 5)) { const s = this.side; mx = (-dy / d) * s; my = (dx / d) * s; if (!g.zone.passes(h.x + mx * 30, h.y + my * 30, 5)) this.side = -s; } }
+      else if (want > 100 && gap < want * 0.45) { mx = -dx / d; my = -dy / d; const hx = f.homeX - h.x, hy = f.homeY - h.y, hd = hypot(hx, hy); if (g.boss && hd > 380) { const s = -dy * hx + dx * hy > 0 ? 1 : -1; mx = (-dy / d) * s; my = (dx / d) * s; } if (!g.zone.passes(h.x + mx * 30, h.y + my * 30, 5)) { const s = this.side; mx = (-dy / d) * s; my = (dx / d) * s; if (!g.zone.passes(h.x + mx * 30, h.y + my * 30, 5)) this.side = -s; } }
       else if (f.state === 'act' && want < 100) { mx = (-dy / d) * this.side * 0.5; my = (dx / d) * this.side * 0.5; }
       if (gap < want * 1.02 && sees && !f.hidden) it.attack = true;
       it.skills = this.skills(f, gap, near.length, sees);
