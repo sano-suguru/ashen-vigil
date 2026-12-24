@@ -66,3 +66,9 @@ test('敵が鈍っても、予兆が消えるのと当たるのは同時', () =>
   for (let k = 0; k < 200; k++) { if (k % 9 === 0) f.stop = 3; g.hero.hp = g.stats.hp; g.update(act({}, g)); if (g.hero.hp < g.stats.hp - 1) break; const t = g.tells.find((q) => q.foe === f.id); if (t) left = t.dur - t.t; }
   expect(g.hero.hp).toBeLessThan(g.stats.hp); expect(Math.abs(left)).toBeLessThan(0.05);
 });
+test('突進の印は、走り抜けるまで残る（走っている者の先に、いつも見えている）', () => {
+  const g = new Game({ seed: 3 }); g.enter('fort'); const f = g.spawnPack(g.zone.packs.findIndex((p) => p.boss)).find((q) => q.boss)!; g.foes = [f]; const p = g.zone.near(f.x + 200, f.y, 8); g.hero.x = p.x; g.hero.y = p.y;
+  f.state = 'act'; f.script = FOES.warden.moves.find((m) => m.id === 'ram')!.run(g, f); f.wait = 0; let ran = 0;
+  for (let k = 0; k < 200; k++) { const x = f.x, y = f.y; g.hero.hp = g.stats.hp; g.update(act({}, g)); if (f.state === 'act' && Math.hypot(f.x - x, f.y - y) > 5) { ran++; expect(g.tells.some((t) => t.foe === f.id && Math.hypot(t.x - f.x, t.y - f.y) < 1)).toBe(true); } }
+  expect(ran).toBeGreaterThan(20); expect(g.tells.filter((t) => t.foe === f.id)).toHaveLength(0);
+});

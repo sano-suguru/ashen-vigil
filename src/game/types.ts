@@ -272,6 +272,8 @@ export interface Tell {
   w: number;
   t: number;
   dur: number;
+  /** 打ち始めてからも危ない間（突進が走り抜けるまで）。印を残す。 */
+  stay?: number;
   safe?: boolean;
 }
 
