@@ -1,0 +1,17 @@
+// 自動プレイ：人並みの反応をする操作だけで、始まりから最後の主まで通す。npm run sim:play -- [seed] [組み立て|all] [難しさ 0〜2]
+import { Game } from '../src/game/game';
+import { PLANS } from './lib/bot';
+import { Player } from './lib/play';
+
+const [seed, which, hard] = [+(process.argv[2] ?? 42), process.argv[3] ?? 'counter', +(process.argv[4] ?? 1)];
+for (const plan of PLANS.filter((p) => which === 'all' || p.id === which)) {
+  const g = new Game({ seed, origin: plan.origin, hard }), p = new Player(g, plan), ms: number[] = [], t0 = performance.now();
+  g.enter('home'); p.onStep = (t) => { ms.push(t); };
+  p.live = (t) => { if (process.env.LOG) console.log(t); };
+  const ok = p.campaign();
+  console.log(`${plan.name}（${plan.id}） ${ok ? '最後の主まで' : `途中まで：${p.why}`}`);
+  for (const r of p.sites) console.log(`  ${r.id.padEnd(9)} 段階${r.level} ${r.secs}秒 主${r.bossSecs}秒 倒れた${r.deaths} ${r.done ? '済' : '未'}`);
+  for (const h of p.hordes) console.log(`  大群 ${h.day}日 ${h.kind} 段階${h.level} ${h.won ? '守った' : '敗れた'} 灯${(h.keep * 100).toFixed(0)}% ${h.secs}秒`);
+  ms.sort((a, b) => a - b);
+  console.log(`  遊び ${(g.tally.time / 60).toFixed(0)}分 ${g.day}日 段階${g.level} 倒れた${g.tally.deaths} 倒した${g.tally.kills} 固有${g.found.size} 変化${g.mods.size} 蔵${JSON.stringify(g.store)} 計算${((performance.now() - t0) / 1000).toFixed(0)}秒 1更新 p99 ${ms[Math.floor(ms.length * 0.99)].toFixed(2)}ms 最大${ms.at(-1)!.toFixed(1)}ms`);
+}

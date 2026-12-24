@@ -1,0 +1,235 @@
+// 区画を彫る：歩ける所を部屋と道で開け、その外を土地にふさわしい物（森・崖・水）で塞ぐ。
+// 開けた所からの距離（sd）を一度だけ測り、塞ぐ物も草むらもこの距離から決める。
+import { Rng, valueNoise as valueNoise_, fbm as fbm_ } from '../../core/rng';
+import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, WORLD_W, WORLD_H } from '../../game/constants';
+import { CliffMap } from '../cliffs';
+import { edt2d } from '../water';
+import { TCELL, TW, TH, type Biome, B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE } from '../terrain';
+import { G_GRASS, G_FOREST, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, G_PAVE, G_HOLY, G_ROAD, G_OLDROAD, G_VILLAGE, G_GRAVE, G_RUIN, G_WATER, G_BRIDGE, G_TILLED, fieldNoise, FIELD_AT, type Bridge } from '../surface';
+import { Zone, SOLID, FREE, SHUT, WATERY, type Prop } from '../zone';
+
+const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, valueNoise = valueNoise_, fbm = fbm_;
+export interface Pt { x: number; y: number }
+/** 塞ぐ物：森・崖・水・石壁の闇（地下）・崩れた町。 */
+export type Barrier = 'forest' | 'cliff' | 'water' | 'thicket';
+
+/** 土地の種類ごとの、何もない所の地面。 */
+export const GROUND_OF: Record<Biome, number> = { [B_FARM]: G_GRASS, [B_FOREST]: G_FOREST, [B_SWAMP]: G_SWAMP, [B_ASH]: G_WASTE, [B_HIGH]: G_ROCK, [B_BATTLE]: G_BATTLE };
+/** 土地の種類ごとの木（src/art/models.ts の tree の型）。24〜26 は紅葉、32〜34 は裸の広葉樹、3・4 は針葉樹、5・6 は枯れ木、7 は焼けた木。 */
+export const TREES: Record<Biome, readonly number[]> = {
+  [B_FARM]: [24, 25, 26, 32, 33, 5], [B_FOREST]: [3, 4, 3, 4, 33, 34, 5, 24], [B_SWAMP]: [5, 6, 34, 5, 6, 32], [B_ASH]: [7, 7, 6, 5, 7], [B_HIGH]: [3, 4, 4, 6], [B_BATTLE]: [5, 6, 32, 7],
+};
+
+export class Carver {
+  readonly open = new Uint8Array(GRID_W * GRID_H);
+  /** 開けた所の縁からの距離（ワールドの単位。外が正、内が負）。measure の後に使う。 */
+  sd = new Float32Array(0);
+  constructor(readonly z: Zone, readonly rng: Rng) {}
+
+  /** 縁の揺れた丸い部屋。sq は横長さ（1 が丸）。 */
+  room(x: number, y: number, r: number, wob = 0.22, sq = 1): void {
+    const s = this.z.seed, R = r * (1 + wob) * Math.max(1, sq);
+    this.cells(x - R, y - R, x + R, y + R, (px, py, k) => {
+      const dx = (px - x) / sq, dy = py - y, d = Math.sqrt(dx * dx + dy * dy);
+      const e = r * (1 + (valueNoise(px / 90, py / 90, s + 41) - 0.5) * wob * 1.5 + (valueNoise(px / 34, py / 34, s + 42) - 0.5) * wob * 0.7);
+      if (d < e) this.open[k] = 1;
+    });
+  }
+
+  box(x: number, y: number, w: number, h: number, rot = 0, wob = 0): void {
+    const c = Math.cos(rot), sn = Math.sin(rot), R = Math.hypot(w, h) / 2 + wob, s = this.z.seed;
+    this.cells(x - R, y - R, x + R, y + R, (px, py, k) => {
+      const dx = px - x, dy = py - y, u = Math.abs(dx * c + dy * sn), v = Math.abs(-dx * sn + dy * c), j = wob ? (valueNoise(px / 30, py / 30, s + 43) - 0.5) * 2 * wob : 0;
+      if (u < w / 2 + j && v < h / 2 + j) this.open[k] = 1;
+    });
+  }
+
+  /** 曲がりながら続く道（折れ線の間を揺らす）。通った点を返す。 */
+  path(a: Pt, b: Pt, w: number, bend = 0.16): Pt[] {
+    const L = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(2, Math.ceil(L / 60)), out: Pt[] = [];
+    const ux = (b.x - a.x) / (L || 1), uy = (b.y - a.y) / (L || 1), k = this.rng.range(-1, 1) * bend * L, k2 = this.rng.range(-1, 1) * bend * 0.5 * L;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, o = Math.sin(t * Math.PI) * k + Math.sin(t * Math.PI * 2) * k2;
+      out.push({ x: a.x + ux * L * t - uy * o, y: a.y + uy * L * t + ux * o });
+    }
+    this.along(out, w);
+    return out;
+  }
+
+  along(pts: readonly Pt[], w: number): void {
+    const s = this.z.seed;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1, R = w * 1.3;
+      this.cells(Math.min(a.x, b.x) - R, Math.min(a.y, b.y) - R, Math.max(a.x, b.x) + R, Math.max(a.y, b.y) + R, (px, py, k) => {
+        const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / l2)), ex = px - a.x - dx * t, ey = py - a.y - dy * t;
+        const e = w * (0.8 + valueNoise(px / 70, py / 70, s + 44) * 0.5);
+        if (ex * ex + ey * ey < e * e) this.open[k] = 1;
+      });
+    }
+  }
+
+  cells(x0: number, y0: number, x1: number, y1: number, f: (x: number, y: number, k: number) => void): void {
+    const gx0 = Math.max(2, Math.floor(x0 / CELL)), gx1 = Math.min(GRID_W - 3, Math.floor(x1 / CELL)), gy0 = Math.max(2, Math.floor(y0 / CELL)), gy1 = Math.min(GRID_H - 3, Math.floor(y1 / CELL));
+    for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) f(gx * CELL + 4, gy * CELL + 4, gx + gy * GRID_W);
+  }
+
+  measure(): void {
+    const N = GRID_W * GRID_H, out = new Float64Array(N), inn = new Float64Array(N);
+    for (let k = 0; k < N; k++) { out[k] = this.open[k] ? 0 : 1e9; inn[k] = this.open[k] ? 1e9 : 0; }
+    edt2d(out, GRID_W, GRID_H); edt2d(inn, GRID_W, GRID_H);
+    this.sd = new Float32Array(N);
+    for (let k = 0; k < N; k++) this.sd[k] = (this.open[k] ? 0.5 - Math.sqrt(inn[k]) : Math.sqrt(out[k]) - 0.5) * CELL;
+  }
+
+  at(x: number, y: number): number { return this.sd[this.z.cellOf(x, y)]; }
+
+  /** 崖で塞ぐ：開けた所の外を高くし、縁に岩肌の壁を立てる。 */
+  cliffs(gap = 12): void {
+    const z = this.z, t = z.terrain, L = 0.5;
+    t.fill((x, y) => {
+      // 粗いマスの間は直線でつなぐので、まわりの sd をならしてから使う（縁が階段にならないように）。
+      let s = 0;
+      for (const [dx, dy] of [[0, 0], [10, 0], [-10, 0], [0, 10], [0, -10]] as const) s += this.at(Math.max(4, Math.min(WORLD_W - 4, x + dx)), Math.max(4, Math.min(WORLD_H - 4, y + dy)));
+      return L + Math.max(-120, Math.min(220, s / 5 - gap)) / 900;
+    });
+    t.cliffLevels = [L];
+    for (let ty = 1; ty < TH - 2; ty++) for (let tx = 1; tx < TW - 2; tx++) {
+      const i = tx + ty * TW, a = t.h[i] - L;
+      for (const [d, ox, oy] of [[1, TCELL, 0], [TW, 0, TCELL]] as const) {
+        const b = t.h[i + d] - L;
+        if (a < 0 === b < 0) continue;
+        const u = a / (a - b);
+        z.props.push({ kind: 'cliff', variant: 0, x: (tx + 0.5) * TCELL + ox * u, y: (ty + 0.5) * TCELL + oy * u, r: 0, rot: 0, level: 0 });
+      }
+    }
+    z.cliffs = new CliffMap(t, t.cliffLevels, z.props, WORLD_W);
+  }
+
+  /** 水で塞ぐ：開けた所の外を一つの沼にし、離れた所には葦の島を残す。 */
+  flood(depth = 10): void {
+    const z = this.z, t = z.terrain, L = 0.5, s = z.seed;
+    t.fill((x, y) => {
+      const d = this.at(Math.max(4, Math.min(WORLD_W - 4, x)), Math.max(4, Math.min(WORLD_H - 4, y)));
+      const isle = d > 90 ? Math.max(0, fbm(x / 210, y / 210, s + 71, 3) - 0.56) * 1.6 * Math.min(1, (d - 90) / 120) : 0;
+      return L + Math.max(-60, Math.min(80, depth - d)) / 1400 + isle;
+    });
+    const comp = new Int32Array(TW * TH);
+    z.lakes = [{ x: WORLD_W / 2, y: WORLD_H / 2, r: WORLD_W / 2, level: L, comp: 0, seed: s + 9 }];
+    z.water.build(z.rivers, z.lakes, t.h, comp);
+  }
+
+  /** 開けた所の外を通れなくする（水のほか）。川と湖も塞ぐ。 */
+  shut(): void {
+    const nav = this.z.nav;
+    for (let k = 0; k < nav.length; k++) if (!this.open[k]) nav[k] = SOLID;
+  }
+
+  paint(f: (x: number, y: number, k: number, sd: number) => number): void {
+    const g = this.z.ground;
+    for (let gy = 0; gy < GRID_H; gy++) for (let gx = 0; gx < GRID_W; gx++) { const k = gx + gy * GRID_W; g[k] = f(gx * CELL + 4, gy * CELL + 4, k, this.sd[k]); }
+  }
+
+  /** 折れ線に沿って地面を塗る。half の外へ縁を揺らす。 */
+  road(pts: readonly Pt[], half: number, g: number): void {
+    const s = this.z.seed, ground = this.z.ground;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1, R = half * 1.6;
+      this.cells(Math.min(a.x, b.x) - R, Math.min(a.y, b.y) - R, Math.max(a.x, b.x) + R, Math.max(a.y, b.y) + R, (px, py, k) => {
+        const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / l2)), ex = px - a.x - dx * t, ey = py - a.y - dy * t;
+        const e = half * (0.7 + valueNoise(px / 30, py / 30, s + 45) * 0.6);
+        if (ex * ex + ey * ey < e * e && ground[k] !== G_WATER && ground[k] !== G_BRIDGE && ground[k] !== G_PAVE) ground[k] = g;
+      });
+    }
+  }
+
+  patch(x: number, y: number, r: number, g: number, keep: readonly number[] = []): void {
+    const s = this.z.seed, ground = this.z.ground;
+    this.cells(x - r * 1.3, y - r * 1.3, x + r * 1.3, y + r * 1.3, (px, py, k) => {
+      const d = Math.hypot(px - x, py - y), e = r * (0.72 + valueNoise(px / 44, py / 44, s + 46) * 0.5);
+      if (d < e && ground[k] !== G_WATER && ground[k] !== G_BRIDGE && !keep.includes(ground[k])) ground[k] = g;
+    });
+  }
+
+  tree(x: number, y: number, b: Biome): Prop { return this.z.put('tree', this.rng.pick(TREES[b]), x, y, this.rng.range(0, 6.28)); }
+
+  /**
+   * 開けた所の外を木と岩で埋める。縁は木を詰めて越えられない列に見せ、奥は疎らにする（奥は画面の縁にしか入らない）。
+   * 数を一様に散らさず、湿りの模様で木立と空き地に分ける。
+   */
+  thicket(biome: (x: number, y: number) => Biome, o: { near?: number; far?: number; deep?: number; rocks?: number } = {}): void {
+    const { near = 25, far = 50, deep = 470, rocks = 0.12 } = o, rng = this.rng, z = this.z, s = z.seed;
+    for (let y = 20; y < WORLD_H - 20; y += near) for (let x = 20; x < WORLD_W - 20; x += near) {
+      const px = x + rng.range(-0.42, 0.42) * near, py = y + rng.range(-0.42, 0.42) * near, d = this.at(px, py);
+      if (d < 9 || d > deep) continue;
+      const clump = valueNoise(px / 120, py / 120, s + 51);
+      const keep = d < 46 ? 0.92 : ((near * near) / (far * far)) * (0.35 + clump * 1.5);
+      if (!rng.chance(keep)) continue;
+      const k = z.cellOf(px, py), b = biome(px, py);
+      if (z.ground[k] === G_WATER || z.nav[k] === WATERY || z.ground[k] === G_BRIDGE) continue;
+      if (rng.chance(rocks)) z.put('rock', rng.int(0, 2), px, py, rng.range(0, 6.28));
+      else if (rng.chance(d < 30 ? 0.24 : 0.12)) z.put('bush', rng.int(0, 3), px, py, rng.range(0, 6.28));
+      else this.tree(px, py, b);
+    }
+  }
+
+  /** 岩を縁に沿って置く（崖の足元の転石）。 */
+  rubble(chance: number, kinds: readonly string[] = ['rock']): void {
+    const rng = this.rng, z = this.z;
+    for (let y = 20; y < WORLD_H - 20; y += 26) for (let x = 20; x < WORLD_W - 20; x += 26) {
+      const px = x + rng.range(-11, 11), py = y + rng.range(-11, 11), d = this.at(px, py);
+      if (d < -30 || d > -4 || !rng.chance(chance) || !z.free(px, py)) continue;
+      const g = z.ground[z.cellOf(px, py)];
+      if (g === G_ROAD || g === G_PAVE || g === G_BRIDGE || g === G_OLDROAD) continue;
+      z.put(rng.pick(kinds), rng.int(0, 2), px, py, rng.range(0, 6.28));
+    }
+  }
+
+  /** 開けた所の中に、木立・岩・茂みを塊で置く。道と、物の置き場（clear）は空ける。 */
+  groves(density: number, clear: readonly { x: number; y: number; r: number }[], biome: (x: number, y: number) => Biome): void {
+    const rng = this.rng, z = this.z, s = z.seed;
+    for (let y = 30; y < WORLD_H; y += 34) for (let x = 30; x < WORLD_W; x += 34) {
+      const px = x + rng.range(-15, 15), py = y + rng.range(-15, 15), d = this.at(px, py);
+      if (d > -26) continue;
+      const n = valueNoise(px / 150, py / 150, s + 61);
+      if (n < 0.62 || !rng.chance(density * (n - 0.56) * 5)) continue;
+      const g = z.ground[z.cellOf(px, py)];
+      if (g === G_ROAD || g === G_OLDROAD || g === G_PAVE || g === G_HOLY || g === G_VILLAGE || g === G_WATER || g === G_BRIDGE || g === G_TILLED) continue;
+      if (clear.some((c) => Math.hypot(px - c.x, py - c.y) < c.r) || !z.fits(px, py, 12)) continue;
+      const u = rng.next();
+      if (u < 0.58) this.tree(px, py, biome(px, py));
+      else if (u < 0.72) z.put('rock', rng.int(0, 2), px, py, rng.range(0, 6.28));
+      else if (u < 0.78) z.put('stump', rng.int(0, 1), px, py, rng.range(0, 6.28));
+      else z.put('bush', rng.int(0, 3), px, py, rng.range(0, 6.28));
+    }
+  }
+
+  /** 着く所から歩いて行けない開けたマスを塞ぐ（閉じた門の先は、開けば行けるので残す）。行けるマスの数を返す。 */
+  reach(from: Pt): number {
+    const nav = this.z.nav, seen = new Uint8Array(nav.length), stack = [this.z.cellOf(from.x, from.y)];
+    seen[stack[0]] = 1;
+    let n = 0;
+    while (stack.length) {
+      const k = stack.pop()!; n++;
+      for (const d of [1, -1, GRID_W, -GRID_W]) { const j = k + d; if (!seen[j] && (nav[j] === FREE || nav[j] === SHUT)) { seen[j] = 1; stack.push(j); } }
+    }
+    for (let k = 0; k < nav.length; k++) if (nav[k] === FREE && !seen[k]) nav[k] = SOLID;
+    return n;
+  }
+}
+
+/** 種類の境を揺らした地面：開けた所は inn、外は out。畑の跡は農地にだけ現れる。 */
+export function plainGround(z: Zone, b: Biome): (x: number, y: number) => number {
+  const base = GROUND_OF[b], s = z.seed;
+  return (x, y) => b === B_FARM && fieldNoise(x, y, s) > FIELD_AT ? G_FIELD : base;
+}
+
+/** 橋のマス。幅は人が三人並べる程度。 */
+export function bridgeCells(z: Zone, b: Pick<Bridge, 'x' | 'y' | 'ang' | 'half'>, f: (k: number) => void, wide = 12): void {
+  const c = Math.cos(b.ang), s = Math.sin(b.ang), R = b.half + 40;
+  for (let y = b.y - R; y <= b.y + R; y += CELL) for (let x = b.x - R; x <= b.x + R; x += CELL) {
+    const px = Math.floor(x / CELL) * CELL + 4, py = Math.floor(y / CELL) * CELL + 4, dx = px - b.x, dy = py - b.y;
+    if (Math.abs(dx * c + dy * s) <= b.half + 22 && Math.abs(-dx * s + dy * c) <= wide) f(z.cellOf(px, py));
+  }
+}
+
+export { G_GRAVE, G_RUIN, G_WASTE };

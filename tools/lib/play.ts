@@ -1,0 +1,149 @@
+// 自動プレイの進め方：場所を順に巡り、仕掛けを動かして主を倒し、大群の夜は本拠地で守る。
+import { Game } from '../../src/game/game';
+import { Bot, type Plan } from './bot';
+import { Flow } from '../../src/game/flow';
+import { WORLD, LANDS } from '../../src/game/places';
+import { SKILLS } from '../../src/game/skills';
+import { AIMS, canAim, commission, commissions, forge, forgeCost, temper, temperCost, engrave, affixRoom } from '../../src/game/craft';
+import { afford, build, cannotBuild, repairAll } from '../../src/game/base';
+import { buryBoss, settleNamed } from '../../src/game/spots';
+import { SLOTS } from '../../src/game/gear';
+import { UNIQUES } from '../../src/game/uniques';
+import { DUSK, HORDE_AT } from '../../src/game/clock';
+import type { BuildKind } from '../../src/game/types';
+
+export interface SiteRun { id: string; level: number; secs: number; deaths: number; done: boolean; bossSecs: number }
+export interface HordeRun { day: number; kind: string; level: number; won: boolean; keep: number; secs: number }
+export class Player {
+  readonly bot: Bot;
+  readonly sites: SiteRun[] = [];
+  readonly hordes: HordeRun[] = [];
+  /** 起きたことを、その場で知らせる先。 */
+  live: ((t: string) => void) | null = null;
+  /** 一歩ごとに呼ぶ（計測用）。 */
+  onStep: ((ms: number) => void) | null = null;
+  /** 途中で止まった訳。 */
+  why = '';
+  constructor(readonly g: Game, readonly plan: Plan) { this.bot = new Bot(g, plan); }
+
+  tick(goal: { x: number; y: number } | null, use = false, near = 14): void {
+    const { g } = this;
+    if (g.tick % 60 === 0) this.bot.outfit();
+    const it = this.bot.step(goal, use, near);
+    if (this.onStep) { const t = performance.now(); g.update(it); this.onStep(performance.now() - t); } else g.update(it);
+    g.takeFx();
+    for (const n of g.notes.splice(0)) this.live?.(`${g.day}日 ${g.zone.id} ${n.text}`);
+    for (const a of g.asks.splice(0)) if (a.kind === 'remains') { if (a.id === 'named') settleNamed(g, +a.data!, true); else buryBoss(g, a.id); }
+  }
+
+  /** 今いる場所を、主を倒すまで進める。limit は秒。 */
+  clear(id: string, limit = 1500): SiteRun {
+    const { g, bot } = this, t0 = g.tally.time, d0 = g.tally.deaths, r: SiteRun = { id, level: g.level, secs: 0, deaths: 0, done: false, bossSecs: 0 };
+    let bossAt = 0, zone = -1, open = new Set<string>(), bad = new Set<string>(), aim = null as { x: number; y: number; id: string } | null, aimT = 0, navAt = -1, openAt = 0;
+    const boss = (): { x: number; y: number } | null => g.zone.packs.find((p) => p.boss) ?? null;
+    while (g.tally.time - t0 < limit) {
+      if (g.hero.dead <= 0 && g.zone.id !== id) { if (this.hordeDue()) break; g.enter(id, g.flags[`post:${id}`] === 1 ? 'post' : 'in'); }
+      if (g.zoneStamp !== zone) { zone = g.zoneStamp; aim = null; bad = new Set(); navAt = -1; }
+      if (g.boss && !bossAt) bossAt = g.tally.time;
+      if (g.tick % 30 === 0 || !aim) {
+        const h = g.hero; const list = bot.todo().filter((s) => !bad.has(s.id));
+        if (navAt !== g.zone.navStamp || g.tick - openAt > 3600) { const f = new Flow(false, 60000); navAt = g.zone.navStamp; openAt = g.tick; f.begin(g.zone, h.x, h.y); f.step(g.zone, 1e9); open = new Set(list.filter((s) => { const p = g.zone.near(s.x, s.y, 5, 60); return f.dist(p.x, p.y) < 65535; }).map((s) => s.id)); }
+        const near = list.filter((s) => open.has(s.id)).sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0] ?? null;
+        if (!near && bad.size && !boss()) bad.clear(); // 行けなかった所を、もう一度試す
+        if (!near && bad.size && this.g.zone.marks.has('bossgate') && !g.flags[`${id}/open`]) bad.clear();
+        if (near?.id !== aim?.id) { aim = near; aimT = 0; }
+      }
+      if (aim && (aimT += 1 / 60) > 75) { bad.add(aim.id); aim = null; aimT = 0; }
+      // 巻上機のように、その場でしのぐ仕掛け。
+      const hold = g.mechState.on ? { x: g.mechState.x, y: g.mechState.y } : null;
+      const b = boss(), end = g.flags[`slain:${this.lord(id)}`] || (!b && !aim);
+      if (end && !g.boss && (!aim || g.tally.time - t0 > limit * 0.8)) { if (b && g.zone.id === id && !g.flags[`done:${this.lord(id)}`]) buryBoss(g, this.lord(id)!); r.done = true; break; }
+      if (hold && !g.boss) this.tick(hold, false, 60); else this.tick(g.boss ? null : aim ?? b, !!aim && !g.boss, aim ? 14 : 30);
+    }
+    r.secs = Math.round(g.tally.time - t0); r.deaths = g.tally.deaths - d0; r.bossSecs = bossAt ? Math.round(g.tally.time - bossAt) : 0;
+    this.sites.push(r); this.live?.(`== ${JSON.stringify(r)} 遊び${(g.tally.time / 60).toFixed(0)}分`);
+    return r;
+  }
+  private lord(id: string): string | undefined { return g_lord(id); }
+  hordeDue(): boolean { const { g } = this; return !!g.plan && g.plan.day === g.day && !g.flags[`horde:${g.day}`] && g.time > DUSK - 40; }
+
+  /** 本拠地での身支度：鍛冶・建てる・直す。 */
+  home(): void {
+    const { g, bot, plan } = this;
+    if (g.zone.id !== 'home') g.enter('home');
+    this.construct();
+    if (g.structs.some((b) => b.kind === 'smithy' && b.hp > 0)) {
+      const pref = [...plan.lines], aim = pref.map((l) => ({ blade: 'steel', weight: 'steel', string: 'steel', ash: 'fire', light: 'holy', rot: 'taint', bone: 'wall', wind: 'breath' } as Record<string, string>)[l]).filter(Boolean);
+      const want = commissions(g).find((id) => { const u = UNIQUES[id]; return !g.found.has(id) && plan.skills.some(([s]) => s === u.skill) && (u.kind !== 'weapon' || u.base === g.gear.weapon!.base || g.level > 8); });
+      if (want) commission(g, want);
+      for (const { slot, kind } of SLOTS) {
+        const it = g.gear[slot], base = kind === 'weapon' ? g.gear.weapon!.base : undefined;
+        if (it && it.level < g.level - 3 && it.rank >= 2 && afford(g.store, temperCost(g, it))) temper(g, it);
+        else if ((!it || it.level < g.level - 4) && afford(g.store, forgeCost(g))) { const a = AIMS.find((q) => aim.includes(q.id) && canAim(q, kind)); if (a) forge(g, base ?? baseOf(kind), a.id); }
+        if (it && !it.unique && affixRoom(it) > 0 && it.level > g.level - 4) { const a = AIMS.find((q) => aim.includes(q.id) && canAim(q, kind)); if (a) engrave(g, it, a.id); }
+      }
+    }
+    bot.outfit();
+    g.hero.hp = g.stats.hp; g.hero.flasks = g.stats.flask;
+  }
+  /** 灯のまわりに、道の側から置いていく。 */
+  construct(): void {
+    const { g } = this, L = g.zone.mark('lamp');
+    repairAll(g);
+    const has = (k: BuildKind): number => g.structs.filter((b) => b.kind === k).length;
+    const put = (k: BuildKind, x: number, y: number, rot = 0): boolean => { for (let i = 0; i < 26; i++) { const a = i * 2.4, d = i * 7, px = x + Math.cos(a) * d, py = y + Math.sin(a) * d; if (!cannotBuild(g, k, px, py, rot)) return !!build(g, k, px, py, rot); } return false; };
+    if (!has('smithy')) put('smithy', L.x + 250, L.y + 40);
+    if (!has('smithy')) return;
+    if (!has('herbs')) put('herbs', L.x - 170, L.y - 30);
+    const roads = [0, 1, 2].map((i) => { const m = g.zone.mark(`road${i}`); return Math.atan2(m.y - L.y, m.x - L.x); });
+    const want: [BuildKind, number][] = [['spikes', 6], ['ballista', 3], ['firepot', 5], ['holylamp', 2], ['spikes', 12], ['ballista', 6], ['firepot', 9], ['holylamp', 4]];
+    for (const [k, n] of want) while (has(k) < n) { const i = has(k), a = roads[i % 3] + (k === 'ballista' ? 0.35 : 0), d = k === 'ballista' ? 95 : k === 'holylamp' ? 120 : 150 + Math.floor(i / 3) * 44; if (!put(k, L.x + Math.cos(a) * d, L.y + Math.sin(a) * d)) return; }
+  }
+  /** 今夜の大群を守る（plan があれば、その日の夜まで進める）。 */
+  night(): HordeRun | null {
+    const { g } = this;
+    this.home();
+    if (!g.plan) return null;
+    if (g.flags[`horde:${g.day}`]) { g.waitTo('dawn'); this.tick(null); } // 今夜の分が済んでいれば、次の日に呼ぶ
+    if (g.plan.day !== g.day) g.callHorde();
+    g.time = Math.max(g.time, HORDE_AT - 2);
+    const L = g.zone.mark('lamp'), t0 = g.tally.time, kind = g.plan.kind, day = g.day, won0 = g.tally.hordes;
+    let keep = 1, lv = 0;
+    for (let i = 0; i < 60 * 420; i++) {
+      if (g.horde) { keep = g.horde.hp / g.horde.max; lv = g.horde.level; } else if (lv) break;
+      this.tick(L, false, 60);
+    }
+    const r = { day, kind, level: lv, won: g.tally.hordes > won0, keep: Math.max(0, keep), secs: Math.round(g.tally.time - t0) };
+    this.hordes.push(r); this.live?.(`== ${JSON.stringify(r)}`);
+    for (let i = 0; i < 240; i++) this.tick(g.zone.mark('in'), false, 20);
+    this.home();
+    return r;
+  }
+  private stop(why: string): false { this.why = why; return false; }
+  /** 最初から最後の主まで。 */
+  campaign(limitDeaths = 60): boolean {
+    const { g } = this;
+    this.home();
+    for (const land of LANDS) {
+      if (!WORLD[land.id]) return this.stop(`${land.id} がない`);
+      if (land.id !== 'home' && WORLD[land.id]) this.clear(land.id, 1100);
+      for (const s of small(land.id)) this.clear(s, 500);
+      for (const s of land.sites) {
+        for (let k = 0; k < 6 && !g.flags[`slain:${g_lord(s)}`]; k++) {
+          if (g.tally.deaths > limitDeaths) return this.stop('倒れすぎた');
+          if (this.hordeDue()) this.night(); else this.home();
+          this.clear(s);
+        }
+        if (!g.flags[`slain:${g_lord(s)}`]) return this.stop(`${s} の主を倒せない`);
+      }
+      if (land.id !== 'city') for (let k = 0; k < 8 && g.landsWon < g.lordDown(); k++) this.night();
+      if (g.landsWon < g.lordDown() && land.id !== 'city') return this.stop(`${land.id} の後の大群を守れない`);
+    }
+    return !!g.flags['slain:firstkeeper'];
+  }
+}
+const LORD: Record<string, string> = { gallows: 'headsman', fort: 'warden', swords: 'swordheap', bridge: 'rider', abbey: 'toller', inn: 'plague', tree: 'root', chapel: 'lampkeeper', quarry: 'quarry', valley: 'bones', tower: 'stargazer', manor: 'manor', crypt: 'reliquary', cathedral: 'firstkeeper' };
+const g_lord = (id: string): string | undefined => LORD[id];
+const small = (land: string): string[] => Object.keys(WORLD).filter((k) => WORLD[k].land === land && !LORD[k] && k !== land);
+const baseOf = (kind: string): string => ({ head: 'hood', body: 'mail', hands: 'gauntlets', feet: 'boots', ring: 'ring', amulet: 'charm' } as Record<string, string>)[kind];
+void SKILLS;

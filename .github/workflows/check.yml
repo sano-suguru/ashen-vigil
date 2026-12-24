@@ -1,8 +1,8 @@
 # PR ごとの確かめ。ジョブを並べて走らせる。
-#   check：型チェックを含むステージング向けビルドと速いテスト（fast。規則の確かめと通しの流れ）が全部通ったかをまとめる。main の保護（ルールセット）がこれを必須にし、
-#          main より遅れた PR はマージできない。ほかの PR が入るたびに遅れた PR は check をやり直すので、速いテストは 4 台に分けて同時に走らせ、待ちを短くする。
-#   slow：多くのシードでの約束と長く流すテスト（tests/seeds・tests/long）。負荷の上限が GitHub の機械で揺れずに通るかを見ている間は、必須にしない。
-#         測った負荷と上限は、実行の要約（Summary）に表で出る（tests/helpers/cpu.ts の recordLoad）。文書だけの PR でも走るが、必須でないので止めはしない。
+#   check：型チェックを含むステージング向けビルドと速いテスト（fast。規則の確かめ）が全部通ったかをまとめる。main の保護（ルールセット）がこれを必須にし、
+#          main より遅れた PR はマージできない。ほかの PR が入るたびに遅れた PR は check をやり直すので、速いテストだけを必須にして待ちを短くする。
+#   slow：自動プレイで最後まで通す検査と負荷（tests/plays・tests/load）。負荷の上限が GitHub の機械で揺れずに通るかを見ている間は、必須にしない。
+#         測った負荷と上限は、実行の要約（Summary）に表で出る。文書だけの PR でも走るが、必須でないので止めはしない。
 name: Check
 
 on:
@@ -34,10 +34,6 @@ jobs:
 
   fast:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -45,7 +41,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm test -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      - run: npm test
 
   # 必須の確かめはこの名前で登録してある。前のジョブが落ちると、always() がなければこのジョブは飛ばされ、
   # 飛ばされた必須の確かめは通った扱いになるので、結果を自分で見て落とす。
@@ -72,7 +68,7 @@ jobs:
       - run: |
           LOAD_REPORT="$RUNNER_TEMP/load.md" npm run test:slow && ok=0 || ok=$?
           {
-            echo "### 負荷と上限（時間はメインスレッドの CPU の時間）"
+            echo "### 負荷と上限"
             echo "| 測った所 | 値 | 上限 | 上限に対して |"
             echo "|---|---|---|---|"
             if [ -s "$RUNNER_TEMP/load.md" ]; then sort "$RUNNER_TEMP/load.md"; else echo "| 測った値がない（テストが途中で止まった） | | | |"; fi

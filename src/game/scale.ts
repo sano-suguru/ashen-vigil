@@ -1,0 +1,23 @@
+// 段階の強さの曲線。敵・武器・素材のすべてがここから決まる。
+/** 敵の体力の倍率。 */
+export const foeHp = (l: number): number => 1.35 * (1 + 0.15 * (l - 1)) * 1.045 ** (l - 1);
+/** 主の体力の倍率。二つ目・三つ目の形を見せ切る長さ（一戦 1〜2 分）にする。 */
+export const BOSS_HP = 1.9;
+/** 敵の傷の倍率。主人公の体力と守りの伸びに合わせる。 */
+export const foeDmg = (l: number): number => 2.05 * (1 + 0.105 * (l - 1)) * 1.014 ** (l - 1);
+/** 武器の強さ。敵の体力との差は、能力・効果・技の組み合わせで埋める。 */
+export const weaponPower = (l: number): number => 10 * (1 + 0.1 * (l - 1)) * 1.03 ** (l - 1);
+export const armorPower = (l: number): number => 6 * (1 + 0.16 * (l - 1));
+/** 次の段階までの経験。 */
+export const xpNeed = (l: number): number => Math.round(78 * l ** 1.55 + 50 * l);
+export const foeXp = (l: number, rank: number): number => (6 + l * 2.2) * [1, 3.2, 8, 45][rank];
+export const LEVEL_CAP = 50;
+/** 守りが傷を減らす割合。 */
+export const armorCut = (armor: number, l: number): number => armor / (armor + 90 + 34 * l);
+/** 難しさ（設定でいつでも変えられる）と、クリア後の夜の深さ。 */
+export const HARDNESS = [
+  { name: '静かな夜', desc: '敵の傷が軽い。物語と探索を主に遊ぶ人へ。', hp: 0.8, dmg: 0.6, luck: 0 },
+  { name: '長い夜', desc: '本来の難しさ。', hp: 1, dmg: 1, luck: 0 },
+  { name: '月のない夜', desc: '敵が硬く、傷が重い。良い物が少し出やすい。', hp: 1.3, dmg: 1.4, luck: 0.25 },
+] as const;
+export const DEPTH = { hp: 0.32, dmg: 0.16, level: 3, luck: 0.15 } as const;

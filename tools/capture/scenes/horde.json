@@ -1,9 +1,0 @@
-{
-  "name": "horde",
-  "duration": 5,
-  "preset": "horde",
-  "time": "night",
-  "weather": "clear",
-  "light": "dusk",
-  "clearEnemies": true
-}

@@ -2,7 +2,7 @@
 // 歩く決まりは平面のままなので、桁の高さの分だけ橋の上の人を持ち上げて描く（deckLift）。
 // 描く順：橋脚は水の高さなので地面のすぐ後。桁とたもとは奥の縁をソートキーにし、桁の上の人も、橋の向こうの物も正しく前後する。
 // 欄干は一本ずつ自分の位置をソートキーにするので、奥の欄干は人の後ろ、手前の欄干は人の足の前に来る。
-import type { Bridge } from '../world/world';
+import type { Bridge, BrokenBridge } from '../world/surface';
 import { BRIDGE_SCALE, DECK_H, DECK_W, END_LEN, SPAN_LEN, bridgeVariant, type BridgePart } from '../art/bridges';
 
 export interface BridgePiece {
@@ -75,7 +75,6 @@ export function deckLift(bridges: readonly LiftBridge[], x: number, y: number): 
   return 0;
 }
 
-type BrokenBridge = NonNullable<import('../world/world').World['brokenBridge']>;
 interface Broken { as: LiftBridge; asShut: LiftBridge; open: BridgePiece[]; shut: BridgePiece[] }
 const brokenCache = new WeakMap<BrokenBridge, Broken>();
 
@@ -89,7 +88,7 @@ const brokenCache = new WeakMap<BrokenBridge, Broken>();
 export function brokenBridgeOf(bb: BrokenBridge): Broken {
   const got = brokenCache.get(bb);
   if (got) return got;
-  const as: LiftBridge = { x: bb.x, y: bb.y, ang: bb.ang, half: bb.half, kind: 'stone', river: -1, i: -1, roads: 0, link: false };
+  const as: LiftBridge = { x: bb.x, y: bb.y, ang: bb.ang, half: bb.half, kind: 'stone', river: -1, i: -1 };
   const all = bridgePieces(as);
   cache.delete(as);
   const spans = all.filter((p) => p.part === 'span'), n = spans.length, m = Math.floor(n / 2), gap = spans[m];

@@ -1,0 +1,22 @@
+// 本拠地に置く物。強さは主人公の段階に合わせて伸び、素材で一段ずつ鍛えられる。
+import type { BuildKind, Mats } from './types';
+
+export interface BuildDef { name: string; desc: string; cost: Partial<Mats>; hp: number; model: string; variant: number; r: number; limit?: number; walls?: 'wall' | 'gate'; near?: boolean; from?: string }
+export const BUILDS: Record<BuildKind, BuildDef> = {
+  palisade: { name: '柵', desc: '安く立てられる木の壁。敵は壊して通る。', cost: { wood: 6 }, hp: 170, model: 'palisade', variant: 0, r: 16, walls: 'wall' },
+  wall: { name: '石壁', desc: '重い石の壁。壁を壊す者にもしばらく耐える。', cost: { stone: 14 }, hp: 520, model: 'stonewall', variant: 0, r: 16, walls: 'wall' },
+  gate: { name: '門', desc: '自分と仲間だけが通れる。敵は最も柔らかい所として狙う。', cost: { wood: 10, iron: 3 }, hp: 300, model: 'palisade_gate', variant: 0, r: 16, walls: 'gate' },
+  spikes: { name: '杭の床', desc: '踏んだ敵を刺し、足を鈍らせる。壁の前に。', cost: { wood: 5, iron: 1 }, hp: 260, model: 'spikes', variant: 0, r: 22 },
+  firepot: { name: '油火', desc: '近づく敵に油を浴びせて燃やす。群れに強く、霊には効かない。', cost: { wood: 5, iron: 3, dust: 3 }, hp: 140, model: 'firepot', variant: 0, r: 12 },
+  ballista: { name: '弩', desc: '遠くの敵を射抜く。大きな敵と、空の敵に強い。', cost: { wood: 14, iron: 9 }, hp: 160, model: 'ballista', variant: 0, r: 14, limit: 6 },
+  holylamp: { name: '聖灯', desc: 'まわりの霊を焼き、死者の足を重くする。壁を抜ける者への備え。', cost: { stone: 6, iron: 3, dust: 10 }, hp: 150, model: 'holylamp', variant: 0, r: 10, limit: 6 },
+  brazier: { name: '篝火', desc: '夜を照らす。近くで戦うと気力の戻りが増す。', cost: { wood: 6, iron: 2 }, hp: 140, model: 'brazier', variant: 0, r: 8, limit: 8 },
+  smithy: { name: '鍛冶場', desc: '装備を作り、鍛え、穢れを宿す。', cost: { wood: 20, stone: 20, iron: 6 }, hp: 420, model: 'smithy', variant: 0, r: 34, limit: 1 },
+  herbs: { name: '薬草台', desc: '薬の数と効きを増やす。夜明けごとに薬煙の草が採れる。', cost: { wood: 16, dust: 12 }, hp: 160, model: 'herbbench', variant: 0, r: 14, limit: 1 },
+  tower: { name: '見張り台', desc: '射手が登り、まわりの敵を射る。大群の来る道を早く知らせる。', cost: { wood: 30, stone: 16 }, hp: 420, model: 'watchtower', variant: 0, r: 22, limit: 3 },
+  grave: { name: '墓', desc: '弔った強敵を葬る。墓が多いほど、夜明けに得る残滓が増える。', cost: { stone: 6 }, hp: 200, model: 'gravestone', variant: 0, r: 8, limit: 20 },
+};
+export const BUILD_KINDS = Object.keys(BUILDS) as BuildKind[];
+export const MAX_BUILD_LEVEL = 5;
+/** 段を上げる代金。 */
+export const upgradeCost = (k: BuildKind, level: number): Partial<Mats> => Object.fromEntries(Object.entries(BUILDS[k].cost).map(([m, n]) => [m, Math.ceil((n as number) * (0.8 + level * 0.7))])) as Partial<Mats>;

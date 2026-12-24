@@ -1,6 +1,0 @@
-{
-  "name": "title",
-  "duration": 4.6,
-  "preset": "title",
-  "expect": {"allowStatic": true}
-}

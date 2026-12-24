@@ -1,0 +1,229 @@
+// 自動プレイ：画面なしの Game を、人と同じ操作（Intent）だけで遊ぶ。予兆は、出てから少し経って気づく。
+import type { Game } from '../../src/game/game';
+import type { Foe, Intent, Tell, StatKey, Item } from '../../src/game/types';
+import { NO_INTENT } from '../../src/game/types';
+import { Flow } from '../../src/game/flow';
+import { inShape } from '../../src/game/combat';
+import { SKILLS } from '../../src/game/skills';
+import { skillReady } from '../../src/game/hero';
+import { WEAPONS } from '../../src/game/weapons';
+import { itemScore, SLOTS, familyOf } from '../../src/game/gear';
+import { TALENT_LIST, TALENTS, canTake } from '../../src/game/talents';
+import { knows, setSkill, skillSlots } from '../../src/game/learn';
+import { MODS, modSlots } from '../../src/game/mods';
+import { spotShown, flagOf } from '../../src/game/spots';
+import { hypot } from '../../src/core/math';
+
+export interface Plan {
+  id: string;
+  name: string;
+  origin: import('../../src/game/origins').OriginId;
+  fam: import('../../src/game/types').Family;
+  /** 欄の順に入れたい技（使えるようになった物から）と、その変化。 */
+  skills: readonly (readonly [string, ...string[]])[];
+  /** 伸ばす能力の筋（先の物ほど優先）。 */
+  lines: readonly string[];
+  want: Partial<Record<StatKey, number>>;
+  /** 保ちたい間合い（なければ武器の届く所）。 */
+  range?: number;
+}
+
+/** 人並みの反応：予兆に気づくまでの秒と、見落とす割合（大群の乱戦では増える）。 */
+const REACT = 0.3, MISS = 28;
+const missed = (id: number, crowd: number): boolean => ((id * 2654435761) >>> 0) % 100 < MISS + Math.min(25, crowd * 2);
+
+export class Bot {
+  private flow = new Flow(false, 60000);
+  private goal = { x: -1, y: -1, zone: '' };
+  private stuck = 0;
+  private lx = 0;
+  private ly = 0;
+  private lastDodge = 0;
+  private crowd = 0;
+  private dealt = 0;
+  private dealtAt = 0;
+  private foe: Foe | null = null;
+  private readonly skip = new Map<number, number>();
+  private side = 1;
+  constructor(readonly g: Game, readonly plan: Plan) {}
+
+  /** 段階が上がった・拾った後の身支度。 */
+  outfit(): void {
+    const { g, plan } = this;
+    for (let guard = 0; g.points > 0 && guard < 99; guard++) {
+      const t = plan.lines.flatMap((l) => TALENT_LIST.filter((q) => q.line === l)).filter((q) => canTake(g.talents, q)).sort((a, b) => plan.lines.indexOf(a.line) - plan.lines.indexOf(b.line) || b.tier - a.tier)[0] ?? TALENT_LIST.find((q) => canTake(g.talents, q));
+      if (!t) break;
+      g.talents[t.id] = (g.talents[t.id] ?? 0) + 1; g.points--;
+    }
+    const value = (it: Item): number => {
+      let v = itemScore(it, plan.want);
+      if (it.unique) v += plan.skills.some(([s]) => uniqueSkill(it) === s) ? 14 : 0;
+      return v;
+    };
+    for (const { slot, kind } of SLOTS) {
+      const pool = g.items.filter((i) => i.kind === kind && (kind !== 'weapon' || familyOf(i) === plan.fam));
+      const best = pool.sort((a, b) => value(b) - value(a))[0], cur = g.gear[slot];
+      if (best && (!cur || value(best) > value(cur) + 0.01 || (kind === 'weapon' && familyOf(cur) !== plan.fam))) g.equip(best, slot);
+    }
+    let n = 0;
+    for (const [id, ...mods] of plan.skills) {
+      if (n >= skillSlots(g.level)) break;
+      if (!knows(g, id)) continue;
+      const list = mods.filter((m) => g.mods.has(m) && MODS[m].fit(SKILLS[id])).slice(0, modSlots(g.level));
+      g.skillMods[id] = list;
+      if (g.skillBar[n]?.id !== id) setSkill(g, n, id);
+      g.skillBar[n] = { id, mods: list };
+      n++;
+    }
+    g.refresh();
+  }
+
+  /** (x, y) へ歩く向き。着いたら null。 */
+  walkTo(x: number, y: number, near = 16): { mx: number; my: number } | null {
+    const { g } = this, h = g.hero, d = hypot(x - h.x, y - h.y);
+    if (d < near) return null;
+    const far = hypot(this.goal.x - x, this.goal.y - y);
+    // 動く相手を追う時は、少し動いただけでは道を測り直さない。
+    if (far > (d > 200 ? 60 : 24) || (far > 0 && near >= 14) || this.goal.zone !== `${g.zone.id}:${g.zoneStamp}` || this.flow.stamp !== g.zone.navStamp) {
+      this.goal = { x, y, zone: `${g.zone.id}:${g.zoneStamp}` };
+      const p = g.zone.near(x, y, 4); this.flow.begin(g.zone, p.x, p.y); this.flow.until(g.zone, h.x, h.y);
+    }
+    if (this.flow.dist(h.x, h.y) >= 65535) this.goal.x = -1; // 測った範囲から外れた
+    const a = d < 40 ? Math.atan2(y - h.y, x - h.x) : this.flow.dir(h.x, h.y) ?? Math.atan2(y - h.y, x - h.x);
+    // 引っかかったら少し横へ。
+    if (hypot(h.x - this.lx, h.y - this.ly) < 0.4) this.stuck++; else this.stuck = Math.max(0, this.stuck - 2);
+    this.lx = h.x; this.ly = h.y;
+    const b = this.stuck > 25 ? a + (this.side = this.stuck % 60 < 30 ? 1.4 : -1.4) : a;
+    if (this.stuck > 90) this.stuck = 0;
+    return { mx: Math.cos(b), my: Math.sin(b) };
+  }
+
+  /** 当たる予兆のうち、いちばん早く来る物。 */
+  private threat(x: number, y: number, r = 8): Tell | null {
+    let best: Tell | null = null;
+    const safe = this.g.tells.filter((t) => t.safe && inShape(t, x, y, -6));
+    for (const t of this.g.tells) {
+      if (t.safe || missed(t.id, this.crowd) || t.t < REACT || t.t > t.dur || !inShape(t, x, y, r)) continue;
+      if (safe.length && t.shape === 'circle' && t.r > 200) continue;
+      if (!best || t.dur - t.t < best.dur - best.t) best = t;
+    }
+    return best;
+  }
+
+  /** 戦う。相手がいなければ null。 */
+  fight(range = 330): Intent | null {
+    const { g, plan } = this, h = g.hero, it: Intent = { ...NO_INTENT, ax: h.x + Math.cos(h.aim) * 50, ay: h.y + Math.sin(h.aim) * 50 };
+    const near = g.foesNear(h.x, h.y, range).filter((f) => f.state !== 'dead' && f.state !== 'sleep' && !(f.state === 'rise'));
+    this.crowd = near.length;
+    // 打っても減らない相手（塞がりの向こうにいる者）は、しばらく放っておく。
+    if (g.tally.dealt !== this.dealt) { this.dealt = g.tally.dealt; this.dealtAt = g.tick; }
+    if (this.foe && g.tick - this.dealtAt > 480) { this.skip.set(this.foe.id, g.tick + 1800); this.dealtAt = g.tick; }
+    let f: Foe | null = null, bd = 1e9;
+    for (const q of near) { if ((this.skip.get(q.id) ?? 0) > g.tick) continue; const d = hypot(q.x - h.x, q.y - h.y) * (q.kind === 'banner' ? 0.7 : 1) * (q.hidden ? 3 : 1) + (g.zone.sees(h.x, h.y, q.x, q.y) ? 0 : 260); if (d < bd) { bd = d; f = q; } }
+    if (f !== this.foe) { this.foe = f; this.dealtAt = g.tick; }
+    if (!f && !this.threat(h.x, h.y)) return null;
+    if (h.hp < g.stats.hp * 0.48 && h.flasks > 0) it.flask = g.tick % 2 === 0;
+    const want = plan.range ?? WEAPONS[plan.fam].range;
+    let mx = 0, my = 0;
+    if (f) {
+      const dx = f.x - h.x, dy = f.y - h.y, d = hypot(dx, dy), gap = d - f.r;
+      const lead = want > 100 ? d / 620 : 0;
+      it.ax = f.x + (f.moving ? Math.cos(f.moveDir) * f.speed * lead : 0); it.ay = f.y + (f.moving ? Math.sin(f.moveDir) * f.speed * lead : 0);
+      const reach = want * 0.8;
+      const sees = g.zone.sees(h.x, h.y, f.x, f.y);
+      if (gap > reach || !sees) { const w = sees && d < 200 ? { mx: dx / d, my: dy / d } : this.walkTo(f.x, f.y, 10); if (w) { mx = w.mx; my = w.my; } }
+      else if (want > 100 && gap < want * 0.45) { mx = -dx / d; my = -dy / d; if (!g.zone.passes(h.x + mx * 30, h.y + my * 30, 5)) { const s = this.side; mx = (-dy / d) * s; my = (dx / d) * s; if (!g.zone.passes(h.x + mx * 30, h.y + my * 30, 5)) this.side = -s; } }
+      else if (f.state === 'act' && want < 100) { mx = (-dy / d) * this.side * 0.5; my = (dx / d) * this.side * 0.5; }
+      if (gap < want * 1.02 && sees && !f.hidden) it.attack = true;
+      it.skills = this.skills(f, gap, near.length, sees);
+    }
+    // 予兆から出る：間に合うなら歩いて、間に合わなければ回避で。
+    const t = this.threat(h.x, h.y);
+    if (t) {
+      const left = t.dur - t.t, out = this.escape(t);
+      if (out !== null) {
+        mx = Math.cos(out); my = Math.sin(out);
+        if (left < 0.17 && h.dodges > 0) { it.dodge = g.tick - this.lastDodge > 8; if (it.dodge) this.lastDodge = g.tick; }
+        if (left < 0.5) { it.attack = false; }
+      }
+    } else for (const p of g.patches) if (p.team === 'foe' && hypot(p.x - h.x, p.y - h.y) < p.r) { const a = Math.atan2(h.y - p.y, h.x - p.x); mx = Math.cos(a); my = Math.sin(a); }
+    for (const s of g.shots) if (s.team === 'foe') { const d = hypot(s.x - h.x, s.y - h.y); if (d < 46 && (h.x - s.x) * s.vx + (h.y - s.y) * s.vy > 0 && d / hypot(s.vx, s.vy) < 0.13 && h.dodges > 0 && g.tick - this.lastDodge > 20) { it.dodge = true; this.lastDodge = g.tick; const a = Math.atan2(s.vy, s.vx) + 1.57 * this.side; mx = Math.cos(a); my = Math.sin(a); } }
+    it.mx = mx; it.my = my;
+    return it;
+  }
+  private escape(t: Tell): number | null {
+    const { g } = this, h = g.hero;
+    let best: number | null = null, bs = -1e9;
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * 6.283;
+      let s = 0, ok = true;
+      for (const d of [22, 50, 86]) { const x = h.x + Math.cos(a) * d, y = h.y + Math.sin(a) * d; if (!g.zone.passes(x, y, 5)) { ok = false; s -= 60 - d * 0.4; break; } if (!inShape(t, x, y, 9)) s += 40 - d * 0.2; if (this.threat(x, y)) s -= 14; }
+      if (ok) for (const f of g.foesNear(h.x + Math.cos(a) * 70, h.y + Math.sin(a) * 70, 40)) if (f.state !== 'dead') s -= 4;
+      if (t.safe) s = 0;
+      if (s > bs) { bs = s; best = a; }
+    }
+    const safe = g.tells.filter((q) => q.safe);
+    if (t.r > 200 && safe.length) { const q = safe.sort((a, b) => hypot(a.x - h.x, a.y - h.y) - hypot(b.x - h.x, b.y - h.y))[0]; return Math.atan2(q.y - h.y, q.x - h.x); }
+    return best;
+  }
+  private skills(f: Foe, gap: number, crowd: number, sees: boolean): number {
+    const { g } = this, h = g.hero;
+    for (let i = 0; i < g.skillBar.length; i++) {
+      const q = g.skillBar[i]; if (!q || skillReady(g, i)) continue;
+      const s = SKILLS[q.id], P = g.params[i]!, melee = s.tags.includes('melee') && !s.tags.includes('move'), r = s.tags.includes('shot') ? 260 : s.tags.includes('aim') ? 270 : melee ? 60 * P.area : 100;
+      if (g.toggles[q.id]) continue;
+      if (!s.tags.includes('self') && (gap > r || !sees)) continue;
+      if (s.tags.includes('self') && gap > 74) continue;
+      switch (q.id) {
+        case 'vault': if (gap > 55) continue; break;
+        case 'riposte': { const t = this.threat(h.x, h.y); if (!t || t.dur - t.t > 0.3) continue; break; }
+        case 'raise': if (!g.corpses(h.x, h.y, 200).length || g.allies.filter((a) => a.kind === 'thrall').length >= 4 || h.hp < g.stats.hp * 0.55) continue; break;
+        case 'corpseburst': if (!g.corpses(f.x, f.y, 70).length) continue; break;
+        case 'lance': if (h.hp < g.stats.hp * 0.5) continue; break;
+        case 'warcry': case 'rain': case 'keg': case 'orbit': case 'tremor': if (crowd < 3 && f.rank < 2) continue; break;
+        case 'aegis': if (h.ward > 0) continue; break;
+        case 'smoke': if (h.hp > g.stats.hp * 0.8) continue; break;
+        case 'shroud': if (g.toggles.shroud) continue; break;
+        case 'firewalk': case 'shadow': case 'lunge': case 'leap': if (gap < 20 && q.id !== 'leap' && q.id !== 'lunge') continue; break;
+        default:
+      }
+      if (P.hp && h.hp < g.stats.hp * 0.4) continue;
+      return g.tick % 2 ? 1 << i : 0;
+    }
+    return 0;
+  }
+
+  /** 一歩ぶんの操作。goal は、戦っていない時に向かう所。 */
+  step(goal: { x: number; y: number } | null, use = false, near = 14): Intent {
+    const { g } = this, h = g.hero, fight = this.fight(g.horde ? 420 : 330);
+    if (fight) return fight;
+    const it: Intent = { ...NO_INTENT, ax: h.x + Math.cos(h.heading) * 50, ay: h.y + Math.sin(h.heading) * 50 };
+    if (h.hp < g.stats.hp * 0.4 && h.flasks > 1) it.flask = g.tick % 2 === 0;
+    if (!goal) return it;
+    const w = this.walkTo(goal.x, goal.y, near);
+    if (w) { it.mx = w.mx; it.my = w.my; it.ax = h.x + w.mx * 60; it.ay = h.y + w.my * 60; } else if (use) it.use = g.tick % 2 === 0;
+    return it;
+  }
+  /** この区画で、まだ触れていない物のうち行ける物。 */
+  todo(): { x: number; y: number; id: string }[] {
+    const { g } = this;
+    return g.zone.spots.filter((s) => !['npc', 'note', 'trade', 'gate', 'rest', 'remains'].includes(s.kind) && spotShown(g, s) && !g.flags[flagOf(g, s)] && !(s.kind === 'post' && g.flags[`post:${s.data}`] === 1)).map((s) => ({ x: s.x, y: s.y, id: s.id }));
+  }
+}
+const uniqueSkill = (it: Item): string | undefined => (it.unique ? UNIQUES[it.unique].skill : undefined);
+import { UNIQUES } from '../../src/game/uniques';
+void TALENTS;
+
+const D = (id: string, name: string, origin: Plan['origin'], fam: Plan['fam'], skills: Plan['skills'], lines: string[], want: Plan['want'], range?: number): Plan => ({ id, name, origin, fam, skills, lines, want, ...(range ? { range } : {}) });
+/** 遊び方のはっきり違う組み立て。 */
+export const PLANS: readonly Plan[] = [
+  D('counter', '騎士の返し', 'knight', 'sword', [['bash', 'hammer', 'wide'], ['lunge', 'thirst', 'around', 'burst'], ['riposte', 'wide', 'hallow'], ['whirl', 'pull', 'wound'], ['aegis', 'linger'], ['smite', 'echo']], ['blade', 'bone', 'wind'], { cut: 2, crit: 1.4, armor: 1.4, hp: 1.5, speed: 1.5, melee: 1.5, dmg: 2 }),
+  D('leaper', '跳び割り', 'herbalist', 'great', [['leap', 'swift', 'wide', 'embers'], ['wave', 'split', 'thirst'], ['sweep', 'wide', 'pull'], ['warcry', 'linger'], ['oil', 'wide'], ['smoke']], ['blade', 'bone', 'weight'], { cut: 2, dmg: 2, area: 2, hp: 1.6, leech: 1.6, cdr: 1.6, armor: 1.3, melee: 1.4 }),
+  D('javelin', '投げ槍', 'watch', 'spear', [['hurl', 'chain', 'wound', 'thirst'], ['vault', 'wide', 'swift'], ['pierce', 'echo', 'around'], ['flurry', 'thirst'], ['torch', 'embers'], ['aegis']], ['string', 'blade', 'wind'], { pierce: 2, shot: 2, crit: 1.6, critDmg: 1.6, hp: 1.2, dmg: 2 }, 130),
+  D('breaker', '崩し', 'sexton', 'mace', [['crush', 'hammer', 'echo', 'wide'], ['break', 'burst', 'wide'], ['toll', 'pull', 'wide'], ['tremor', 'linger'], ['nova', 'thirst'], ['raise']], ['weight', 'bone', 'wind'], { blunt: 2, poiseDmg: 2.2, armor: 1.5, hp: 1.6, dmg: 2, leech: 1.4 }),
+  D('archer', '遠矢', 'hunter', 'bow', [['volley', 'chain', 'seek', 'thirst'], ['longshot', 'echo', 'return'], ['snare', 'split', 'linger'], ['rain', 'wide', 'pull'], ['shadow'], ['smite']], ['string', 'wind', 'bone'], { pierce: 2, shot: 2, crit: 1.8, critDmg: 1.6, speed: 1.6, dmg: 2, hp: 1.1 }),
+  D('lantern', '巡る灯', 'cleanser', 'rite', [['orbit', 'split', 'wide', 'linger'], ['sending', 'chain', 'thirst'], ['nova', 'echo', 'pull'], ['knell', 'wide', 'pull'], ['smite', 'echo'], ['aegis', 'linger']], ['light', 'wind', 'bone'], { holy: 2, rite: 2, area: 1.6, spiritRegen: 1.6, dmg: 2, hp: 1.4, cdr: 1.5 }, 90),
+  D('pyre', '火と油', 'herbalist', 'great', [['torch', 'split', 'wide', 'thirst'], ['oil', 'wide', 'linger'], ['firewalk', 'linger', 'wide'], ['keg', 'echo', 'pull'], ['smoke', 'linger'], ['leap', 'embers']], ['ash', 'bone', 'wind'], { fire: 2.2, burn: 2, area: 1.6, dmg: 2, spirit: 1.4, spiritRegen: 1.8, hp: 1.4 }, 150),
+  D('choir', '骸起こし', 'sexton', 'mace', [['raise', 'split', 'linger'], ['mire', 'linger', 'wide'], ['corpseburst', 'wide', 'split'], ['bones', 'thirst', 'echo'], ['warden', 'split'], ['crush']], ['rot', 'bone', 'light'], { taint: 2, ally: 2.4, hp: 1.8, regen: 1.8, dmg: 1.6, armor: 1.2, heal: 1.2 }, 100),
+  D('blood', '血の槍', 'hunter', 'bow', [['lance', 'thirst', 'split', 'chain'], ['bones', 'thirst', 'wide'], ['shroud', 'wide'], ['shadow', 'burst'], ['nova', 'thirst'], ['mire']], ['rot', 'bone', 'string'], { taint: 2.2, hp: 2, regen: 2, leech: 2, dmg: 2, shot: 1.6, heal: 1.4 }, 170),
+];

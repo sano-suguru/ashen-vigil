@@ -2,12 +2,14 @@
 // 模様は繰り返す小さなテクスチャ（二つのレイヤー）を地面に貼り付け、風で流す。量と濃さは天候と季節で決まり、夜は消える。
 // 雲の量は日ごとに変わる：晴れの日は雲ひとつない日もあり、そうでなければ少ない日が多く、多い日はまれ。
 // 春と夏の晴れは、日が高くなるにつれ雲が湧き、昼過ぎに最も多くなる。
-import type { Game } from '../game/game';
-import type { Weather } from '../game/types';
 import type { Camera } from './camera';
-import { seasonOf, dayLen } from '../game/time';
 import { SQ } from './stack';
-import * as Wx from '../game/weather';
+
+export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'fog';
+/** 空を決める物：区画のシードと日、日の進み（0〜1）、天気。 */
+export interface SkyNow { seed: number; day: number; t: number; weather: Weather }
+/** 季節は秋の終わりに止めてある（世界は冬の手前から動かない）。 */
+const SEASON = 2;
 
 /** 模様のテクスチャの一辺（ピクセル）と、一枚が覆うワールドの広さ。二枚目は大きさを変えて重ね、繰り返しを目立たせない。 */
 export const CLOUD_TEX = 128;
@@ -141,7 +143,7 @@ export class Clouds {
   /** 風で流し、天候の移り変わりにゆっくり追いつかせる。dt は止まっている間 0。
    * hold の間（これまでの早送りの景色や、時が流れる間：日が何日も駆け足で過ぎる）は、空と風を追わず、いまの空のまま流す。
    * gust は冷たい風の吹く向き。吹いている間は、雲もその向きへ流れる（二つの風が食い違わないように）。 */
-  step(g: Game, dt: number, dk: number, hold = false, gust?: number): void {
+  step(g: SkyNow, dt: number, dk: number, hold = false, gust?: number): void {
     // 夜は消える（早送りの景色でも）。
     this.night = Math.pow(Math.max(0, 1 - dk * 1.6), 2);
     if (hold && this.started) {
@@ -149,16 +151,11 @@ export class Clouds {
       this.drift(dt);
       return;
     }
-    // 荒れる前は先の天気の空へ寄せる（雲が厚くなる）。
-    const w = Wx.sky(g);
-    const base = SKY[w] ?? SKY.clear;
-    const season = seasonOf(g.cal, g.clock.day);
-    // 冬は日が弱いので影も淡い。
-    const k = base.k * (season === 3 ? 0.7 : 1);
-    const sky = daySky(g.world.seed, g.clock.day, w, season, g.clock.t / dayLen(g.cal, g.clock.day));
+    const base = SKY[g.weather], k = base.k;
+    const sky = daySky(g.seed, g.day, g.weather, SEASON, g.t);
     const cov = sky.cov;
     // 風の向きは世界と日で決まり、日が変わるとゆっくり向きを変える。
-    const day = windAngle(g.world.seed, g.clock.day);
+    const day = windAngle(g.seed, g.day);
     // その日の風が替わったら、前の日の風からしばらくかけて移る（灰の筋と流れが一度に向きを変えないように）。
     // 初めてと、時が流れた後（何日も前の風から移らないように）は、移らずにその日の風にする。
     if (!this.started || this.held) { this.dayAng = this.prevDayAng = day; this.dayMix = 1; this.held = false; }

@@ -5,7 +5,7 @@
 // 高い側の地面ごと持ち上げて描く。岩の壁のモデルを立てると、どちらが高いかが形から読めず、ただの長い壁に見えた。地面のテクスチャに
 // 段差を描くだけだと、高い壁は手前の地面を覆い、人が壁の途中に立って見えるので、すねの高さの段にしかできず、越えられないのが不自然だった。
 import { CELL as CELL_, CLIFF_HALF_W as CLIFF_HALF_W_ } from '../game/constants';
-import type { Prop } from '../game/types';
+import type { Prop } from './zone';
 import { fbm as fbm_ } from '../core/rng';
 import type { Terrain } from './terrain';
 // 重いループで使うので、import した値はローカル変数にコピーする（tools/README.md「負荷に気をつける」）。

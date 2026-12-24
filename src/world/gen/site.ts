@@ -1,0 +1,327 @@
+// 探索場所の組み立て。場所ごとの定義（gen/sites/*）が、手で決めた部屋のつながりと、段階ごとの物・敵・仕掛けを持つ。
+// 同じ場所でも、始めたゲームごとに左右・上下の反転と縁の揺れ、物と敵の細かな位置が変わる。
+import { Rng, valueNoise } from '../../core/rng';
+import { WORLD_W, WORLD_H, CELL, GRID_W } from '../../game/constants';
+import { Zone, type Prop, type Pack } from '../zone';
+import { Carver, plainGround, bridgeCells, GROUND_OF, TREES, type Barrier, type Pt } from './carve';
+import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from '../terrain';
+import { G_ROAD, G_OLDROAD, G_PAVE, G_GRAVE, G_RUIN, G_ROCK, G_VILLAGE, G_BRIDGE, G_WATER, G_HOLY, G_FOREST, G_SWAMP, G_GRASS, G_FIELD, G_WASTE, G_BATTLE, G_TILLED, fieldNoise, FIELD_AT } from '../surface';
+
+export interface SiteDef {
+  id: string;
+  name: string;
+  land: string;
+  level: number;
+  biome: Biome;
+  barrier: Barrier;
+  dark?: number;
+  snow?: number;
+  indoor?: boolean;
+  /** 部屋：[x, y, 半径, 横長さ]。0〜4096 の座標で書き、作る時に反転する。 */
+  stages: Record<string, readonly [number, number, number, number?]>;
+  /** 部屋どうしの道：[から, まで, 半分の幅, 曲がり]。 */
+  links: readonly (readonly [string, string, number?, number?])[];
+  /** 道に塗る地面（なければ古い街道）。 */
+  road?: number;
+  /** 主人公に合わせて強くなる上限（土地の区画だけ。戻るたびに弱すぎないように）。 */
+  cap?: number;
+  /** 出入口：部屋の外側の縁に道を開く。need は通るのに要る印。 */
+  exits?: readonly { at: string; to: string; label: string; look?: 'road' | 'stair' | 'gate'; need?: string }[];
+  /** 川：上流から下流への折れ線。道が横切る所には橋が架かる。 */
+  river?: { pts: readonly (readonly [number, number])[]; w: number };
+  /** 部屋のまわりだけ、土地の種類を変える：[部屋, 半径の倍率, 種類]。 */
+  regions?: readonly (readonly [string, number, Biome])[];
+  /** 物を置く前の、地面の塗り足し。 */
+  ground?(b: Build): void;
+  build(b: Build): void;
+}
+
+/** 場面の小物の番号（src/art/scatter.ts の RELIC と同じ並び）。 */
+export const RELICS = { remains: 0, sword: 1, helm: 2, crow: 3, potspill: 4, barricade: 5, spear: 6, cart: 7, wheel: 8, sack: 9, bouquet: 10, candles: 11, flowers: 12, blackwater: 13, breach: 14, ashbed: 15, charbeam: 16, granary: 17, emptysack: 18, bellframe: 20, barredhut: 21 } as const;
+
+export class Build {
+  readonly rng: Rng;
+  readonly c: Carver;
+  readonly links = new Map<string, Pt[]>();
+  private readonly fx: boolean;
+  private readonly fy: boolean;
+  /** 木立や茂みを置かない所。 */
+  readonly clear: { x: number; y: number; r: number }[] = [];
+  private uid = 0;
+
+  constructor(readonly z: Zone, readonly def: Pick<SiteDef, 'stages' | 'biome'>, flip = true) {
+    this.rng = new Rng(z.seed ^ 0x51f7);
+    this.c = new Carver(z, this.rng);
+    this.fx = flip && this.rng.chance(0.5); this.fy = flip && this.rng.chance(0.5);
+  }
+
+  /** 定義の座標を、反転した区画の座標へ。 */
+  pt(x: number, y: number): Pt { return { x: this.fx ? WORLD_W - x : x, y: this.fy ? WORLD_H - y : y }; }
+  stage(id: string): { x: number; y: number; r: number } {
+    const s = this.def.stages[id];
+    if (!s) throw new Error(`部屋 ${id} がない`);
+    return { ...this.pt(s[0], s[1]), r: s[2] };
+  }
+  link(a: string, b: string): Pt[] { return this.links.get(`${a}>${b}`) ?? [...this.links.get(`${b}>${a}`)!].reverse(); }
+  /** 部屋 a の真ん中から向き ang へ d だけ離れた所。 */
+  off(id: string, ang: number, d: number): Pt { const s = this.stage(id); return { x: s.x + Math.cos(ang) * d, y: s.y + Math.sin(ang) * d }; }
+  /** 部屋 a から b への向き。 */
+  dir(a: string, b: string): number { const p = this.stage(a), q = this.stage(b); return Math.atan2(q.y - p.y, q.x - p.x); }
+  name(): string { return `s${this.uid++}`; }
+
+  put(kind: string, v: number, x: number, y: number, rot = 0, o: Partial<Prop> = {}): Prop { return this.z.put(kind, v, x, y, rot, o); }
+  /** 戸口（モデルの南面）を ang へ向けて置く。 */
+  face(kind: string, v: number, p: Pt, ang: number, o: Partial<Prop> = {}): Prop { return this.z.put(kind, v, p.x, p.y, ang - Math.PI / 2, o); }
+  decor(kind: string, v: number, x: number, y: number, rot = this.rng.range(0, 6.28)): void { this.z.decor.push({ kind, variant: v, x, y, r: 0, rot }); }
+  relic(name: keyof typeof RELICS, x: number, y: number, rot?: number): void { this.decor('relic', RELICS[name], x, y, rot); }
+
+  /** 部屋の中の、立てる所を選ぶ。 */
+  spotIn(id: string, k0 = 0, k1 = 0.8, r = 12): Pt {
+    const s = this.stage(id);
+    for (let i = 0; i < 60; i++) {
+      const a = this.rng.range(0, 6.283), d = s.r * Math.sqrt(this.rng.range(k0 * k0, k1 * k1)), x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
+      if (this.z.fits(x, y, r)) return { x, y };
+    }
+    return this.z.near(s.x, s.y, 8);
+  }
+
+  /** 敵の群れ。foes は 'zombie*4' のように数を付けられる。 */
+  pack(at: string | Pt, foes: readonly string[], o: Partial<Pack> & { k0?: number; k1?: number } = {}): Pack {
+    const p = typeof at === 'string' ? this.spotIn(at, o.k0 ?? 0.2, o.k1 ?? 0.8) : this.z.near(at.x, at.y, 8);
+    const list = foes.flatMap((f) => { const [k, n] = f.split('*'); return Array<string>(n ? +n : 1).fill(k); });
+    const pack: Pack = { x: p.x, y: p.y, r: o.r ?? 26 + list.length * 5, foes: list };
+    if (o.rank) pack.rank = o.rank;
+    if (o.wake) pack.wake = o.wake;
+    if (o.boss) pack.boss = o.boss;
+    if (o.guard) pack.guard = o.guard;
+    this.z.packs.push(pack);
+    return pack;
+  }
+
+  /** 道の途中（t は 0〜1）に群れを置く。 */
+  packOn(a: string, b: string, t: number, foes: readonly string[], o: Partial<Pack> = {}): Pack {
+    const pts = this.link(a, b), p = pts[Math.min(pts.length - 1, Math.round(t * (pts.length - 1)))];
+    return this.pack(p, foes, o);
+  }
+
+  spot(kind: string, at: Pt, label: string, o: { id?: string; r?: number; data?: string; look?: [string, number, number]; when?: string; unless?: string } = {}): string {
+    const id = o.id ?? this.name();
+    this.z.spots.push({ id, kind, x: at.x, y: at.y, r: o.r ?? 26, label, ...(o.data !== undefined ? { data: o.data } : {}), ...(o.look ? { look: o.look } : {}), ...(o.when ? { when: o.when } : {}), ...(o.unless ? { unless: o.unless } : {}) });
+    return id;
+  }
+  /** 宝の櫃。tier が高いほど良い物が入る。 */
+  chest(at: string | Pt, tier = 1, o: { when?: string; id?: string } = {}): void {
+    const p = typeof at === 'string' ? this.spotIn(at, 0.55, 0.92, 14) : at;
+    this.spot('chest', p, '櫃を開ける', { data: String(tier), look: ['chest', tier > 1 ? 1 : 0, this.rng.range(-0.4, 0.4)], ...o });
+    this.z.disc(p.x, p.y, 7, 1);
+  }
+  /** 言い残し。data は story.ts の文の名前。 */
+  note(at: string | Pt, id: string, look: [string, number, number] = ['relic', RELICS.remains, 0]): void {
+    const p = typeof at === 'string' ? this.spotIn(at, 0.5, 0.9, 10) : at;
+    this.spot('note', p, '調べる', { data: id, look });
+  }
+  pots(at: string | Pt, n: number, spread = 26): void {
+    const p = typeof at === 'string' ? this.spotIn(at, 0.6, 0.95, 10) : at;
+    for (let i = 0; i < n; i++) {
+      const x = p.x + this.rng.range(-spread, spread), y = p.y + this.rng.range(-spread, spread);
+      if (!this.z.fits(x, y, 6) || this.z.pots.some((q) => Math.hypot(q.x - x, q.y - y) < 11)) continue;
+      this.z.pots.push({ kind: this.rng.chance(0.6) ? 'pot' : 'crate', variant: this.rng.int(0, 1), x, y, r: 5, rot: this.rng.range(0, 6.28) });
+    }
+  }
+  light(x: number, y: number, r = 150, z = 14, rgb: readonly [number, number, number] = [1, 0.62, 0.3], o: Partial<{ k: number; flicker: number; fire: boolean; pulse: boolean }> = {}): void {
+    this.z.lights.push({ x, y, r, z, rgb, k: o.k ?? 1, flicker: o.flicker ?? 1, fire: o.fire ?? true, ...(o.pulse ? { pulse: true } : {}) });
+  }
+  brazier(x: number, y: number, r = 170): void { this.z.put('brazier', 0, x, y, 0); this.light(x, y, r, 11); }
+
+  /** 壁を折れ線に沿って立てる。gap の割合で崩れて抜ける。len は一切れの長さ。 */
+  wall(kind: 'stonewall' | 'palisade' | 'citywall' | 'sanctumwall', pts: readonly Pt[], o: { gap?: number; v?: number; tag?: string } = {}): void {
+    const len = kind === 'citywall' ? 78 : kind === 'sanctumwall' ? 78 : 76;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], L = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.round(L / len)), ang = Math.atan2(b.y - a.y, b.x - a.x);
+      for (let j = 0; j < n; j++) {
+        if (this.rng.chance(o.gap ?? 0)) continue;
+        const t = (j + 0.5) / n, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
+        this.z.put(kind, o.v ?? this.rng.int(0, kind === 'palisade' ? 3 : kind === 'citywall' ? 5 : kind === 'sanctumwall' ? 1 : 2), x, y, ang, o.tag ? { tag: o.tag } : {});
+      }
+    }
+  }
+  /** 輪に沿った折れ線（a0 から a1 まで）。 */
+  arc(p: Pt, r: number, a0: number, a1: number, n = 12): Pt[] {
+    return Array.from({ length: n + 1 }, (_, i) => { const a = a0 + ((a1 - a0) * i) / n; return { x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r }; });
+  }
+
+  /** 墓を列にして並べる。列はわずかに乱れ、ところどころ掘り返されている。 */
+  graves(p: Pt, cols: number, rows: number, rot = 0, broken = 0.25): void {
+    const c = Math.cos(rot), s = Math.sin(rot);
+    this.c.patch(p.x, p.y, Math.max(cols * 20, rows * 26) * 0.75, G_GRAVE, [G_PAVE, G_ROAD, G_OLDROAD]);
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      if (this.rng.chance(0.18)) continue;
+      const u = (i - (cols - 1) / 2) * 38 + this.rng.range(-4, 4), v = (j - (rows - 1) / 2) * 50 + this.rng.range(-4, 4), x = p.x + u * c - v * s, y = p.y + u * s + v * c;
+      if (!this.z.fits(x, y, 6)) continue;
+      this.z.put('gravestone', this.rng.chance(broken) ? this.rng.int(4, 6) : this.rng.int(0, 3), x, y, rot + this.rng.range(-0.12, 0.12));
+      if (this.rng.chance(0.3)) this.decor('bonebits', this.rng.int(0, 2), x + this.rng.range(-8, 8), y + 14);
+    }
+  }
+
+  /** 部屋のまわりに物を点々と置く（柱・像・篝火など）。 */
+  ring(id: string, kind: string, v: number | (() => number), n: number, k: number, faceIn = true, skip: readonly number[] = []): void {
+    const s = this.stage(id), a0 = this.rng.range(0, 6.28);
+    for (let i = 0; i < n; i++) {
+      const a = a0 + (i / n) * 6.283;
+      if (skip.some((q) => Math.abs(Math.atan2(Math.sin(a - q), Math.cos(a - q))) < 0.4)) continue;
+      this.z.put(kind, typeof v === 'number' ? v : v(), s.x + Math.cos(a) * s.r * k, s.y + Math.sin(a) * s.r * k, faceIn ? a + Math.PI / 2 : this.rng.range(0, 6.28));
+    }
+  }
+  /** 前哨：灯すと、門から行き来できる。guard の群れを倒すまで灯せない。 */
+  post(at: Pt, guard?: readonly string[]): void {
+    const p = this.z.near(at.x, at.y, 14);
+    this.z.put('wayshrine', 0, p.x, p.y - 16, 0);
+    this.z.marks.set('post', { x: p.x, y: p.y + 26 });
+    this.spot('post', { x: p.x, y: p.y }, '灯をともす', { id: 'post', data: this.z.id, r: 32 });
+    this.clear.push({ x: p.x, y: p.y, r: 70 });
+    if (guard) this.pack({ x: p.x, y: p.y + 40 }, guard, { guard: `post:${this.z.id}` });
+  }
+  /** 人の住む一角の家：中の広場（at）を囲み、戸口を広場へ向ける。 */
+  houses(at: Pt, n: number, r: number, o: { kind?: string; v?: () => number; a0?: number; span?: number; ruin?: number } = {}): void {
+    for (let i = 0; i < n; i++) {
+      const a = (o.a0 ?? 0) + ((o.span ?? 6.283) * i) / Math.max(1, (o.span ? n - 1 : n)) + this.rng.range(-0.07, 0.07), x = at.x + Math.cos(a) * r, y = at.y + Math.sin(a) * r;
+      if (this.nearRoad(x, y, 62)) continue;
+      this.face(o.kind ?? 'house', o.v?.() ?? this.rng.int(0, 6), { x, y }, a + Math.PI, o.ruin ? { ruin: o.ruin * this.rng.range(0.4, 1) } : {});
+    }
+  }
+  nearRoad(x: number, y: number, r: number): boolean { for (const l of this.links.values()) for (const q of l) if (Math.hypot(q.x - x, q.y - y) < r) return true; return false; }
+  /** 畑：畝の向きを揃えた区画。hedge なら生け垣で囲む。 */
+  field(x: number, y: number, w: number, h: number, rot: number, hedge = false): void {
+    const c = Math.cos(rot), s = Math.sin(rot), g = this.z.ground;
+    this.c.cells(x - w, y - w - h, x + w, y + w + h, (px, py, k) => { const dx = px - x, dy = py - y, u = Math.abs(dx * c + dy * s), v = Math.abs(-dx * s + dy * c); if (u < w / 2 && v < h / 2 && (g[k] === G_GRASS || g[k] === G_FIELD)) g[k] = G_TILLED; });
+    if (!hedge) return;
+    for (const [du, dv, r0, L] of [[0, -h / 2, 0, w], [0, h / 2, 0, w], [-w / 2, 0, 1.5708, h], [w / 2, 0, 1.5708, h]] as const) for (let t = -L / 2 + 27; t < L / 2; t += 54) {
+      if (this.rng.chance(0.4)) continue;
+      const u = du + (r0 ? 0 : t), v = dv + (r0 ? t : 0), px = x + u * c - v * s, py = y + u * s + v * c;
+      if (this.z.fits(px, py, 10) && !this.nearRoad(px, py, 46)) this.put('hedge', this.rng.int(0, 2), px, py, rot + r0);
+    }
+  }
+  /** 奥の扉を閉ざす物：side の向きに直角な線で塞ぎ、仕掛けが解けるまで通さない。 */
+  shutGate(from: string, to: string, kind = 'barricade', t = 0.5, v = 0, w = 90): Pt {
+    const pts = this.link(from, to), i = Math.max(1, Math.min(pts.length - 2, Math.round(t * (pts.length - 1)))), p = pts[i], q = pts[i + 1], a = Math.atan2(q.y - p.y, q.x - p.x), n = Math.max(1, Math.round((w * 2) / 54));
+    for (let k = 0; k < n; k++) { const o = (k - (n - 1) / 2) * 54; this.z.put(kind, v, p.x - Math.sin(a) * o, p.y + Math.cos(a) * o, a + Math.PI / 2, { tag: 'bossgate' }); }
+    // 塞ぐ物の間をすり抜けないよう、帯のマスも閉じる（開く時に、まとめて空ける）。
+    this.z.disc(p.x, p.y, 44, 3);
+    this.c.cells(p.x - w * 1.6, p.y - w * 1.6, p.x + w * 1.6, p.y + w * 1.6, (px, py, k) => { const dx = px - p.x, dy = py - p.y; if (Math.abs(dx * Math.cos(a) + dy * Math.sin(a)) < 13 && this.z.nav[k] === 0) this.z.nav[k] = 3; });
+    this.z.marks.set('bossgate', p);
+    return p;
+  }
+  empty(id: string, k = 1): void { const s = this.stage(id); this.clear.push({ x: s.x, y: s.y, r: s.r * k }); }
+}
+
+const DRESS: Record<number, readonly [string, number, number][]> = {
+  [G_GRASS]: [['tuft', 6, 0.26], ['stones', 3, 0.03]], [G_FIELD]: [['tuft', 6, 0.2]], [G_FOREST]: [['tuft', 6, 0.2], ['stones', 3, 0.05]],
+  [G_SWAMP]: [['tuft', 6, 0.22], ['reeds', 6, 0.08]], [G_ROCK]: [['stones', 3, 0.16], ['tuft', 6, 0.04]], [G_WASTE]: [['stones', 3, 0.08], ['bonebits', 3, 0.03]],
+  [G_BATTLE]: [['tuft', 6, 0.1], ['arms', 2, 0.05], ['bonebits', 3, 0.05]], [G_GRAVE]: [['tuft', 6, 0.12], ['bonebits', 3, 0.05]], [G_RUIN]: [['stones', 3, 0.12], ['scrap', 2, 0.04]],
+};
+/** 小さな飾りを、地面の種類ごとの多さで、塊になるように撒く。 */
+export function dress(z: Zone, c: Carver, k = 1, far = 60): void {
+  const rng = new Rng(z.seed ^ 0x77a1), step = 22;
+  for (let y = 24; y < WORLD_H - 24; y += step) for (let x = 24; x < WORLD_W - 24; x += step) {
+    const px = x + rng.range(-10, 10), py = y + rng.range(-10, 10), d = c.sd.length ? c.at(px, py) : 0;
+    if (d > far) continue;
+    const list = DRESS[z.ground[z.cellOf(px, py)]];
+    if (!list) continue;
+    const n = valueNoise(px / 75, py / 75, z.seed + 81) * 2;
+    for (const [kind, vs, p] of list) if (rng.chance(p * n * k)) { z.decor.push({ kind, variant: rng.int(0, vs - 1), x: px, y: py, r: 0, rot: rng.range(0, 6.28) }); break; }
+  }
+}
+
+/** 出入口を開く。着く所は部屋の側に置き、道は部屋の外の縁まで延ばす。 */
+function exits(b: Build, def: SiteDef): void {
+  for (const e of def.exits ?? []) {
+    const s = b.stage(e.at), l = def.links.find(([p, q]) => p === e.at || q === e.at), other = l ? (l[0] === e.at ? l[1] : l[0]) : e.at, a = b.dir(e.at, other) + Math.PI;
+    const p = { x: s.x + Math.cos(a) * s.r * 0.72, y: s.y + Math.sin(a) * s.r * 0.72 };
+    b.c.road([s, p], 14, def.road ?? G_OLDROAD);
+    b.z.portals.push({ id: e.to, x: p.x, y: p.y, r: 46, to: e.to, at: def.land === 'home' && e.to !== 'home' ? 'in' : e.to === 'home' ? `road${['field', 'marsh', 'high'].indexOf(def.id)}` : def.id, label: e.label, look: e.look ?? 'road', ...(e.need ? { need: e.need } : {}) });
+    b.z.marks.set(e.to, { x: s.x + Math.cos(a) * s.r * 0.2, y: s.y + Math.sin(a) * s.r * 0.2 });
+    if (!def.indoor) for (const o of [-1, 1]) { const q = { x: p.x - Math.sin(a) * 40 * o, y: p.y + Math.cos(a) * 40 * o }; if (b.z.free(q.x, q.y)) b.put(e.look === 'stair' ? 'saint' : 'brazier', e.look === 'stair' ? 0 : 1, q.x, q.y, 0); }
+    if (e.look === 'stair') b.face('cryptgate', 0, { x: p.x + Math.cos(a) * 46, y: p.y + Math.sin(a) * 46 }, a + Math.PI);
+    b.clear.push({ x: p.x, y: p.y, r: 80 });
+  }
+}
+/** 部屋のまわりの土地の種類を変える。縁は揺らす。 */
+function region(b: Build, id: string, k: number, bio: Biome): void {
+  const s = b.stage(id), z = b.z, R = s.r * k;
+  b.c.cells(s.x - R * 1.3, s.y - R * 1.3, s.x + R * 1.3, s.y + R * 1.3, (x, y, i) => {
+    if (Math.hypot(x - s.x, y - s.y) > R * (0.74 + valueNoise(x / 170, y / 170, z.seed + 47) * 0.52)) return;
+    z.terrain.biome[i] = bio; z.ground[i] = bio === B_FARM && fieldNoise(x, y, z.seed) > FIELD_AT ? G_FIELD : GROUND_OF[bio];
+  });
+}
+/** 川を流し、道が横切る所に橋を架ける。 */
+function river(b: Build, def: SiteDef): void {
+  const z = b.z, r = def.river!, src = r.pts.map(([x, y]) => b.pt(x, y)), pts: { x: number; y: number; w: number; v: number }[] = [];
+  for (let i = 1; i < src.length; i++) { const p = src[i - 1], q = src[i], n = Math.max(1, Math.round(Math.hypot(q.x - p.x, q.y - p.y) / 56)); for (let k = i === 1 ? 0 : 1; k <= n; k++) { const t = k / n, x = p.x + (q.x - p.x) * t, y = p.y + (q.y - p.y) * t; pts.push({ x: x + Math.sin(y / 290 + 1) * 34 + Math.sin(y / 120) * 10, y: y + Math.sin(x / 270) * 26, w: r.w * (0.9 + 0.2 * Math.sin((x + y) / 230)), v: 0.75 }); } }
+  z.rivers = [{ pts, parent: -1, mouth: true, seed: z.seed + 5 }];
+  z.water.build(z.rivers, [], z.terrain.h, new Int32Array(z.terrain.h.length));
+  for (const l of b.links.values()) {
+    let hit: { x: number; y: number; ang: number; i: number } | null = null;
+    for (let i = 1; i < l.length && !hit; i++) for (let j = 1; j < pts.length; j++) {
+      const a = l[i - 1], q = l[i], c = pts[j - 1], d = pts[j], den = (q.x - a.x) * (d.y - c.y) - (q.y - a.y) * (d.x - c.x); if (!den) continue;
+      const t = ((c.x - a.x) * (d.y - c.y) - (c.y - a.y) * (d.x - c.x)) / den, u = ((c.x - a.x) * (q.y - a.y) - (c.y - a.y) * (q.x - a.x)) / den;
+      if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+      hit = { x: a.x + (q.x - a.x) * t, y: a.y + (q.y - a.y) * t, ang: Math.atan2(q.y - a.y, q.x - a.x), i: j }; break;
+    }
+    if (!hit) continue;
+    const br = { ...hit, half: r.w + 22, kind: 'stone' as const, river: 0 };
+    z.bridges.push(br); bridgeCells(z, br, (k) => { z.ground[k] = G_BRIDGE; b.c.open[k] = 1; });
+    b.clear.push({ x: br.x, y: br.y, r: 90 });
+  }
+}
+
+export function buildSite(def: SiteDef, seed: number): Zone {
+  const z = new Zone({ id: def.id, seed, name: def.name, level: def.level, ...(def.dark !== undefined ? { dark: def.dark } : {}), ...(def.snow !== undefined ? { snow: def.snow } : {}), ...(def.indoor ? { indoor: true } : {}) });
+  if (def.cap) z.cap = def.cap;
+  const b = new Build(z, def), c = b.c;
+  for (const id of Object.keys(def.stages)) { const s = b.stage(id), sq = def.stages[id][3]; c.room(s.x, s.y, s.r, 0.2, sq ?? 1); z.marks.set(id, { x: s.x, y: s.y }); }
+  for (const [a, e, w, bend] of def.links) b.links.set(`${a}>${e}`, c.path(b.stage(a), b.stage(e), w ?? 60, bend ?? 0.14));
+  c.measure();
+  z.terrain.biome.fill(def.biome);
+  const plain = plainGround(z, def.biome);
+  c.paint((x, y) => plain(x, y));
+  for (const [id, k, bio] of def.regions ?? []) region(b, id, k, bio);
+  if (def.barrier === 'water') c.flood();
+  else if (def.barrier === 'cliff') { c.cliffs(); z.water.build([], [], z.terrain.h, new Int32Array(z.terrain.h.length)); }
+  else { z.terrain.h.fill(0.4); z.water.build([], [], z.terrain.h, new Int32Array(z.terrain.h.length)); }
+  if (def.river) river(b, def);
+  z.wet();
+  c.shut();
+  for (const [a, e] of def.links) c.road(b.link(a, e), 15, def.road ?? G_OLDROAD);
+  def.ground?.(b);
+  exits(b, def);
+  def.build(b);
+  const biome = (x: number, y: number): Biome => z.terrain.biome[z.cellOf(x, y)] as Biome;
+  if (def.barrier === 'forest' || def.barrier === 'thicket') c.thicket(biome, def.barrier === 'thicket' ? { rocks: 0.3 } : {});
+  else if (def.barrier === 'cliff' && !def.indoor) { c.thicket(biome, { near: 40, far: 95, rocks: 0.45 }); c.rubble(0.1); }
+  else if (def.barrier === 'cliff') c.rubble(0.13);
+  else swampEdge(z, c);
+  if (!def.indoor) c.groves(0.5, [...b.clear, ...z.spots.map((s) => ({ x: s.x, y: s.y, r: 44 }))], biome);
+  dress(z, c, 1, 60);
+  const start = z.marks.get('in') ?? [...z.marks.values()][0];
+  const at = z.near(start.x, start.y, 7);
+  z.marks.set('in', at);
+  c.reach(at);
+  return z;
+}
+
+/** 沼の縁：葦と、水から突き出た枯れ木。 */
+export function swampEdge(z: Zone, c: Carver): void {
+  const rng = c.rng;
+  for (let y = 20; y < WORLD_H - 20; y += 24) for (let x = 20; x < WORLD_W - 20; x += 24) {
+    const px = x + rng.range(-11, 11), py = y + rng.range(-11, 11), d = c.at(px, py);
+    if (d < -14 || d > 420) continue;
+    const k = z.cellOf(px, py), wet = z.ground[k] === G_WATER, n = valueNoise(px / 80, py / 80, z.seed + 91);
+    if (d < 40) { if (rng.chance(n * 0.6)) z.decor.push({ kind: 'reeds', variant: rng.int(0, 5), x: px, y: py, r: 0, rot: 0 }); else if (wet && rng.chance(0.05)) z.decor.push({ kind: 'wetrock', variant: rng.int(0, 2), x: px, y: py, r: 0, rot: rng.range(0, 6.28) }); continue; }
+    if (wet) { if (rng.chance(0.012)) z.decor.push({ kind: 'snag', variant: rng.int(0, 2), x: px, y: py, r: 0, rot: rng.range(0, 6.28) }); }
+    else if (rng.chance(0.3 * n)) z.props.push({ kind: 'tree', variant: rng.pick(TREES[B_SWAMP]), x: px, y: py, r: 0, rot: rng.range(0, 6.28) });
+    else if (rng.chance(0.2)) z.decor.push({ kind: 'tuft', variant: rng.int(0, 5), x: px, y: py, r: 0, rot: 0 });
+  }
+}
+
+export { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, G_ROAD, G_OLDROAD, G_PAVE, G_GRAVE, G_RUIN, G_ROCK, G_VILLAGE, G_BRIDGE, G_HOLY, G_WASTE, G_BATTLE, G_FIELD, G_GRASS, G_TILLED, G_SWAMP, G_FOREST, CELL, GRID_W };
+export type { Pt, Zone };

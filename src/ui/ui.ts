@@ -1,1795 +1,473 @@
-import type { FxLevel } from '../render/renderer';
-// 画面の文字と枠（DOM）。ドット絵の枠・アイコン・▶カーソルで、ゲームらしい手触りにする。
-// 上部の時刻と資源、下部の体力、できごと、ミニマップ、手帳、メニュー、対話。
-import { carryMax, load, RES_NAMES, RES_ORDER, pickDrop } from '../game/expedition';
-import * as Watch from '../game/watch';
-import { settlementAt, watchCount } from '../game/settlement';
-import { followers, followMax } from '../game/travel';
-import type { Game } from '../game/game';
-import type { Resident, LogEntry } from '../game/types';
-import { damageBar, LOG_LINES, LOG_SECONDS, TOAST_SECONDS, type HudFrame } from './hud';
-import { phaseName, eraOf, eraText, seasonName, seasonDays, dayOf, dayArc, type Clock, type WorldCalendar } from '../game/time';
-import { yearLabel, settlementAge } from '../game/calendar';
-import { tier, stageLine } from '../game/village';
-import { personLabel } from '../game/lines';
-import { BUILD_DEFS, nameOf } from '../game/buildings';
-import { PROWLING, SEASON_NAMES } from '../game/constants';
-import { iconURL, iconSize, installPixelArt, uiScale } from './pixelart';
-import { kanjiNum } from '../world/history';
-import { TRAITS } from '../world/traits';
-import { KIND_NAMES } from '../world/names';
-import { BIOME_NAMES } from '../world/terrain';
-import * as Eq from '../game/equipment';
-import { setMap } from './png';
-import { MapPixels, buildGround, drawMinimap, drawFullMap, prepareAtlas, type Ground } from './map';
-import * as Funeral from '../game/funeral';
-import * as Records from '../game/records';
-import * as Miasma from '../game/miasma';
-import type { Drop } from '../game/types';
-import * as Hero from '../game/hero';
-import * as Birth from '../game/birth';
-import * as Cands from '../game/candidates';
-import * as Milestones from '../game/milestones';
-import * as Memory from '../game/memorylapse';
-import * as Review from '../game/review';
-import type * as Flow from '../game/flow';
-import * as Skills from '../game/skills';
-import * as Events from '../game/events';
-import { jobBoard } from '../interact';
-import { JOB_NAMES } from '../game/lines';
-import * as Kin from '../game/kin';
-import * as Oath from '../game/oath';
-import { makeLogo } from './logo';
+// 画面の上の情報と、開いて使う画面。Game の値を読み、変える時は規則の関数（craft・base・learn など）だけを呼ぶ。
+import type { Ask, Game } from '../game/game';
+import type { BuildKind, Fx, Item, SlotName, StatKey, Structure } from '../game/types';
+import { FAMILY_NAMES, MAT_NAMES } from '../game/types';
+import { affixText, BASES, itemName, itemScore, SLOTS } from '../game/gear';
+import { SKILLS } from '../game/skills';
+import { MODS, modSlots } from '../game/mods';
+import { knows, learnAt, setSkill, skillSlots } from '../game/learn';
+import { canDrop, canTake, LINES, TALENT_LIST, TIER_NEED, lineCount } from '../game/talents';
+import { TAINTS } from '../game/taints';
+import { UNIQUES, UNIQUE_IDS } from '../game/uniques';
+import { AIMS, affixRoom, bind, canAim, change, changeCost, commission, commissions, engrave, forge, forgeCost, temper, temperCost, buy, purse, wares, unbind, uniqueCost } from '../game/craft';
+import { BUILDS, BUILD_KINDS, MAX_BUILD_LEVEL, upgradeCost } from '../game/builds';
+import { afford, repairAll, repairCost, upgrade } from '../game/base';
+import { hordeKind } from '../game/hordes';
+import { hourName, DAY_LEN } from '../game/clock';
+import { HARDNESS, xpNeed } from '../game/scale';
+import { skillReady } from '../game/hero';
+import { goal } from '../game/goals';
+import { WORLD } from '../game/places';
+import { BOSS_TAINT, buryBoss, bindBoss, posts, RITE, settleNamed, talk, choose, type Said } from '../game/spots';
+import { NOTES, REMAINS } from '../game/story';
+import { BOSSES } from '../game/bosses';
+import { btn, cls, el, img, text, width } from './dom';
+import { baseIcon, miscIcon, skillIcon } from './icons';
+import { costRow, itemCard, itemIcon, skillFacts } from './describe';
+import { MapView } from './map';
+import { ACTIONS, keyName, resetKeys, saveSettings, type Action, type Settings } from '../settings';
 
-/** UI の幅（UI のピクセル）がこれより狭ければ、HUD を狭い並びにする。1280 で今の並びのまま、1240 なら記録と下の欄がまだぶつからない。 */
-const NARROW_UI_W = 1240;
-const WEATHER_NAMES: Record<string, string> = { clear: '晴れ', cloudy: '曇り', rain: '雨', storm: '雷雨', snow: '雪', fog: '霧' };
-const WEATHER_ICON: Record<string, string> = { clear: 'sun', cloudy: 'cloudy', rain: 'rain', storm: 'storm', snow: 'snow', fog: 'fog' };
-
-/** 遊び方の画面の心得（第1〜第5段階の行動）。 */
-/** 手帳の手引き（Tab で開く最後のページ）。 */
-const GUIDE: [string, string][] = [
-  ['暦', '一年は春・夏・秋・冬と巡り、季節はおよそ五日で移る。人は年が変わるたびに一つ歳を取る。年は、疫病が始まった大崩れの年から数える。終わった年は、その年のいちばん大きな出来事で呼ばれる（年代記）。画面上部の丸は、いまの季節の日。塗られた丸のうち、いちばん右が今日。最後の菱形の日の夜は、死者が群れて来る（冬の終わりの晩がいちばん多い）。'],
-  ['一生', 'あなたはこの世界に生きる一人。何人かの候補から、誰として生まれるかを選ぶ。死ねば一生を振り返り、同じ世界の子・縁者・縁のある人・同じ集落の誰か・生まれを選ぶ誰かとして続ける。死ねば荷はその場に残り、身に着けた物は弔いの後に拾える。聖堂の剣と鎧は共に葬る。大崩れの後、この地で四十を越えて生きる者は少ない。'],
-  ['技', '耕す・集める・狩る・建てる・鍛える・治す・弔う・戦う・運ぶ・話す。手を動かすほど育ち、上がるほど伸びにくい。技が 30 と 60 に届くと、できることが増える（手帳の最初のページ）。'],
-  ['働く', '畑・木・岩・建てかけの建物・仕留めた獣を F で調べると、自分で働ける。鍛える 30 で武具を自分で打ち、治す 30 で手当て、弔う 30 で亡骸を自分で弔える。'],
-  ['務め', '15 歳で、家の仕事を継ぐか、別の務めか、旅か、修道院かを選ぶ。務めは掲示板で変えられる。墓守・薬師・行商人・鐘つき・祓い手は、それぞれ得る物と手放す物がある。'],
-  ['騎士になる', '騎士を求める聖堂で誓いを立てれば、その集落を守る騎士になる。聖堂の剣と鎧を授かり、「戦う」が伸びやすく、皆に敬われる。代わりに、結ばれず子を持たず、夜は籠もらず門に立つ。夜に集落を空けて被害が出れば信頼を失い、重ねれば誓いを解かれる。倒れれば、ほかの人と同じく最期になる。誓いは聖堂で解け（剣と鎧は返す）、ほかの聖堂で立て直せば仕える集落を移せる。'],
-  ['戦う', '攻撃・防御・回避はスタミナを使う。体力が尽きればその場で死ぬ（騎士も同じ）。屍者に噛まれれば感染もする。武器と「戦う」の技で強さが違う。松明は闇を払い、死霊と凍え屍を弱らせるが、盾は持てない。骸骨兵と屍騎士は盾で身を守る。構えを崩せ。'],
-  ['食べる・休む', '腹の具合は、画面下のパンのアイコンのゲージ。減ると、自分の集落の中なら蓄えから、外なら運んでいる食料から勝手に食べる。遠出の前は聖堂か倉庫で食料を受け取っておけ。腹が空になると体力が減っていく。食べていれば傷は少しずつ癒える。昼なら家か聖堂で夕方まで休める。騎士でなければ、夜は家に籠もって朝を待てる。'],
-  ['共に戦う', 'NPC の騎士は、集落へ死者を送ってくる祭壇に挑みに出る。そばにいれば、共に主と斬り合える。'],
-  ['守る', '夜は墓所と廃村から死者が来る。夕方の見張りの言葉で、静かな夜か大きな群れかが分かる。'],
-  ['建てる', '何を建てるかは住民が決める。掲示板に、次に建てる物とその理由が出る。'],
-  ['狩り弓', '自分の集落の倉庫か聖堂で木材から弓と矢を作る。X で予備の武器に持ち替える。左ボタンで引き、狙いの印が明るくなったら離す。右ボタンで中断する。弓を手にしている間は盾も松明も使えない。'],
-  ['鉄と武具', '廃村の瓦礫・灰の荒野の錆びた残骸・古戦場の武具の残骸から鉄を拾う。I で「装備と持ち物」を開く。運べる重さは背中の装備と「運ぶ」の技で決まる。鍛冶場で鉄を払って頼むと、昼のうちに打ち上がる。'],
-  ['穢れ', '穢れは、その土地にたまった弔われない死。黒い地面の広さで濃さが分かり、その上の畑は実らない。穢れが 50 以上の地には祭壇ができ（廃村では町の目印や聖堂の跡、特別な場所と歴史の場所では真ん中の目印が穢れの元になる）、主と番人が出て、夜に死者が湧く。祭壇と穢れの元は夜ごとに穢れを育てる。'],
-  ['浄化', 'その地の主を討てば死者は湧かなくなり（鎮まりかけ）、残った骸を火に送るまでに穢れが 40 以上減る。主のいない地では、番人を退けて穢れの元を火に送れば同じになる。残りは骨を弔い（一つ 5）、司祭が清めて（5）、25 を切れば鎮まる。浄化した地は住民が資材を拾い、畑を作り、住み直せる。'],
-  ['皆で鎮める', '集落の司祭は、近くの祭壇のない地へ出向いて骨を弔い清める。騎士のいる集落では、その騎士が見張りを率いて近くの弱い祭壇に挑む。騎士がいなくても、「戦う」60 の見張りがいれば挑む。誰が鎮めても、恵みは世界に効く。報いの武具や記録は祭壇の跡に残る。'],
-  ['弔い', '亡骸は司祭が運んで弔う。墓地に空きがあれば埋葬、なければ木材 10 で火葬。感染で死んだ者は必ず焼く。弔わなければ、死んだ後の最初の夜明けを越えた次の夕暮れに、その人の姿のまま起き上がる。'],
-  ['担ぐ', '亡骸と骨は F で担げる。担いでいる間は歩みが遅く、跳んでかわせない。斬る・盾を構えるとその場に下ろす。集落の墓地・灰の碑・聖堂のそばで F を押せば下ろして弔ってもらえる。周りに何もない所で F を押すと、その場に下ろす。'],
-  ['感染', '屍者に噛まれた者は、約 4 割で感染する。感染した日から数えて三日目の夕暮れに死に、その夜のうちに起き上がる。司祭が薬草を使えば治る。薬草がなければ一度だけ一日延びる。'],
-  ['再び穢れる', '弔われずに起き上がった死者は、1200 歩以内の地の穢れを 8 濃くする。集落が落ちれば、その跡は穢れた地になる。祭壇のない地も、穢れが 50 に戻れば祭壇ができる。近くに生きている集落があれば、穢れは日に 1 ずつ引く。'],
-  ['運ぶ・守る', 'ほかの集落の聖堂か倉庫で、運んできた物を納められる。「道中を守る」を選べば、旅の者や移り住む者を数人まで（「運ぶ」の技で増える）行き先まで守って歩ける。'],
-  ['天候', '雨と嵐の夜は篝火と松明が弱る。霧の夜は見張りも兆しを掴みにくい。雪の日は足取りが重い。春と嵐の日は浅瀬が渡れず、冬は川が凍ってどこでも渡れる。'],
-  ['変わり種', '沼の溺れ屍は斬ると泥を撒いて足を遅くする。灰の荒野の灰被りは倒れる時に灰を撒く。高地と冬の凍え屍は硬いが火に弱い。森の枝絡みは木の間で待ち伏せる。'],
-  ['住民の助言', '初めての場面（夕方・亡骸・感染・深い傷・廃村・祭壇・ほかの集落）では、近くの住民が一度だけ教えてくれる。言葉はできごとにも残る。設定で切り替えられる。'],
-  ['手帳', 'ページは、住民・知っている集落・地図・古い記録・この世界の記録・手引き。陥落した集落の跡を調べれば、その最後が記録に残る。'],
-  ['人物の記録', '住民のページから、その人の記録をファイルに保存・読み込みできる。読み込んだ人は流れ者として門に来る。世界が終わる時に選んだ一人は、次の世界へ引き継がれる。'],
-];
-
-export interface DialogOption {
-  label: string;
-  action: () => void;
-  disabled?: boolean;
-  note?: string;
-  /** 行の右に並べる今の値（設定の一覧）。 */
-  value?: string | HTMLElement;
-  /** ←→ で値を上げ下げする行（音量）。この行は決定では何もしない。 */
-  adjust?: (d: number) => void;
-  /** 選んでいる時だけ、一覧の下に一行出す説明。 */
-  desc?: string;
-  /** カーソルが来た時に呼ぶ（生まれの候補の詳しい中身を出す）。 */
-  onFocus?: () => void;
+export interface UiHost {
+  settings: Settings;
+  applySettings(): void;
+  save(): void;
+  quit(): void;
+  sound(name: 'open' | 'close' | 'select' | 'deny'): void;
+  ending(choice: 'sleep' | 'keep'): void;
 }
+type Page = 'gear' | 'skills' | 'talents' | 'map' | 'notes';
+const PAGES: readonly [Page, string, Action | null][] = [['gear', '装備', 'bag'], ['skills', '技', 'skills'], ['talents', '能力', 'talents'], ['map', '地図', 'map'], ['notes', '手記', null]];
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text != null) e.textContent = text;
-  return e;
-}
+export class Ui {
+  readonly root = el('div', 'ui');
+  readonly map = new MapView();
+  g: Game | null = null;
+  /** 開いている画面（開いている間、遊びの時は止まる）。 */
+  private panel: HTMLElement | null = null;
+  private redraw: (() => void) | null = null;
+  private page: Page = 'gear';
+  private pickSlot: SlotName = 'weapon';
+  private pickItem: Item | null = null;
+  private pickSkill = 0;
+  private forgeTab: 'make' | 'mend' | 'named' | 'bind' = 'make';
+  private forgeBase = 'sword';
+  private speech: { name: string; lines: readonly string[]; i: number; x: number; y: number } | null = null;
+  /** 建てる画面：置く物と向き。 */
+  building: { kind: BuildKind; rot: number } | null = null;
+  hover: Structure | null = null;
+  why = '';
+  private waitKey: Action | null = null;
+  private lastText = '';
+  private hintsDone = new Set<string>();
 
-const iconCache = new Map<string, string>();
-function icon(name: string): HTMLImageElement {
-  let url = iconCache.get(name);
-  if (!url) {
-    url = iconURL(name);
-    iconCache.set(name, url);
-  }
-  const img = el('img', 'icon');
-  img.src = url;
-  const [w, h] = iconSize(name);
-  // アイコンは文字の高さに合わせて 2 倍で描く。
-  img.style.width = `calc(var(--s) * ${w * 2}px)`;
-  img.style.height = `calc(var(--s) * ${h * 2}px)`;
-  img.alt = '';
-  return img;
-}
+  private top = el('div', 'top'); private clock = el('div', 'clock'); private goalE = el('div', 'goal'); private mats = el('div', 'mats');
+  private side = el('div', 'side'); private placeE = el('div', 'place-name');
+  private bars = el('div', 'bars'); private hp = el('div', 'fill hp'); private hpLate = el('div', 'fill late'); private wardE = el('div', 'fill ward'); private hpT = el('div', 'num'); private sp = el('div', 'fill sp'); private spT = el('div', 'num'); private xp = el('div', 'fill xp');
+  private slots: { e: HTMLElement; im: HTMLImageElement; cd: HTMLElement; key: HTMLElement; id: string }[] = [];
+  private flask = el('div', 'slot flask', img(miscIcon('flask'))); private flaskN = el('div', 'n'); private lv = el('div', 'lv');
+  private big = el('div', 'bossbar'); private bigName = el('div', 'nm'); private bigFill = el('div', 'fill hp'); private bigNote = el('div', 'sub');
+  private toast = el('div', 'toasts'); private log = el('div', 'log'); private prompt = el('div', 'prompt'); private say = el('div', 'speech iron');
+  private hint = el('div', 'hint'); private build = el('div', 'buildbar'); private veil = el('div', 'veil'); private hurt = el('div', 'hurt'); private title = el('div', 'bigtitle');
+  private late = 1;
 
-/** 少しずつ文字を出す（タイプライター）。 */
-interface Typing {
-  nodes: { el: HTMLElement; text: string }[];
-  shown: number;
-  total: number;
-}
-
-/** 季節の日を並べた印（過ぎた日は塗り、今日は縁取り、最後の日だけ形を変える）。言葉は添えない。 */
-function seasonPips(cal: WorldCalendar, day: number): HTMLElement {
-  const box = el('span', 'pips');
-  const n = seasonDays(cal, day), d = dayOf(cal, day);
-  for (let i = 1; i <= n; i++) box.appendChild(el('span', `pip${i < d ? ' past' : i === d ? ' now' : ''}${i === n ? ' last' : ''}`));
-  return box;
-}
-
-/** 日の弧：昼は日が、夜は月が、弧の上を左から右へ渡る。 */
-function dayArcEl(cal: WorldCalendar, c: Clock): HTMLElement {
-  const a = dayArc(cal, c);
-  const ang = Math.PI * (1 - a.at);
-  const x = 13 + Math.cos(ang) * 10, y = 13 - Math.sin(ang) * 10;
-  const box = el('span', `arc${a.night ? ' night' : ''}`);
-  box.innerHTML = `<svg viewBox="0 0 26 15" width="26" height="15"><path d="M3 13 A10 10 0 0 1 23 13" fill="none" stroke="currentColor" stroke-width="1" opacity="0.45"/><line x1="1" y1="13.5" x2="25" y2="13.5" stroke="currentColor" stroke-width="1" opacity="0.3"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.6" class="orb"/></svg>`;
-  return box;
-}
-
-export class UI {
-  readonly root: HTMLElement;
-  private top: HTMLElement;
-  private hpFill: HTMLElement;
-  private hpGhost: HTMLElement;
-  private hpText: HTMLElement;
-  private stFill: HTMLElement;
-  private fdBar: HTMLElement;
-  private fdFill: HTMLElement;
-  private offhand: HTMLElement;
-  private carry: HTMLElement;
-  private who: HTMLElement;
-  private logBox: HTMLElement;
-  private mini: HTMLElement;
-  // style.css の .map-area と同じ大きさ。高さは自分の集落の柵の輪が収まるまで取る。
-  private miniPixels = new MapPixels(180, 106);
-  private miniBase: Ground | null = null;
-  /** カメラの向き（ラジアン。main.ts が毎フレーム渡す）。ミニマップに画面の上の向きを出すのに使う。 */
-  camAngle = 0;
-  private modal: HTMLElement;
-  private bannerEl: HTMLElement;
-  private toastEl: HTMLElement;
-  private restEl: HTMLElement;
-  private toastT = 0;
-  private hudT = 0;
-  private hudKey = '';
-  private ghostHp = 1;
-  private lastLogAt = -1e9;
-  private typing: Typing | null = null;
-  private opts: { el: HTMLElement; opt: DialogOption }[] = [];
-  private cursor = 0;
-  /** 遊んでいる最中から対話を開いた時刻（開いた直後の決定を受けないため。ウィンドウからウィンドウへ移った時は 0）。 */
-  private optsAt = 0;
-  private static readonly OPEN_GUARD_MS = 250;
-  /** 選んでいる行の説明を出す所（説明のある一覧の時だけ）。 */
-  private optDesc: HTMLElement | null = null;
-  /** 開いている画面の種類。 */
-  mode: 'none' | 'dialog' | 'notebook' | 'menu' | 'intro' | 'closing' = 'none';
-  /** 住民手帳のページ（住民・集落）。 */
-  notebookPage: 'self' | 'people' | 'places' | 'map' | 'lore' | 'world' | 'guide' = 'people';
-  /** 始まりの画面に出す、この世界の一言（性格）。 */
-  worldIntro: string | null = null;
-  tracked: number | null = null;
-  /** 人生と人生の間の早送りの景色：画面の下に重ねる年代記の行。 */
-  private lapseEl: HTMLElement;
-  private lapseLines: HTMLElement;
-  private lapseHint: HTMLElement;
-  private flowShown = 0;
-  /** 早送りを飛ばす（「飛ばす」を押した・Enter）。 */
-  onLapseSkip: (() => void) | null = null;
-  /** これまでを早送りの景色で見せる（main が景色とカメラを受け持つ）。無ければ羊皮紙のページで見せる。 */
-  onMemories: ((onStart: () => void) => void) | null = null;
-  /** 一時停止のメニューの「写真モード」（main が持つ写真モードに入る）。メニューを閉じてから呼ぶ。 */
-  onPhoto: (() => void) | null = null;
-
-  /** 写真モードの間は HUD を丸ごと隠す。状態は main が持つ（ui/photo.ts）。 */
-  set photo(on: boolean) {
-    this.root.classList.toggle('photo', on);
-  }
-  private lapseHead: HTMLElement;
-  private notebookSel: number | null = null;
-  private notebookGame: Game | null = null;
-  onNewWorld: (() => void) | null = null;
-  onVolume: ((v: number) => void) | null = null;
-  onMusicVolume: ((v: number) => void) | null = null;
-  onFx: ((level: FxLevel) => void) | null = null;
-  onFps: ((on: boolean) => void) | null = null;
-  onTips: ((on: boolean) => void) | null = null;
-  onReport: ((on: boolean) => void) | null = null;
-  fxLevel: FxLevel = 'high';
-  showFps = false;
-  tipsOn = true;
-  /** 開発者に記録を送るか。 */
-  reportOn = true;
-  onClose: (() => void) | null = null;
-  /** カーソルを動かした・決めた時の音。 */
-  onSound: ((kind: 'move' | 'select') => void) | null = null;
-  volume = 0.6;
-  /** 音楽の音量（環境音・効果音と分ける）。 */
-  musicVolume = 0.7;
-  scale = 2;
-
-  constructor(parent: HTMLElement, private showMap: (img: ImageData, box: DOMRect) => void) {
-    installPixelArt();
-    this.root = el('div', 'ui');
-    parent.appendChild(this.root);
-
-    this.top = el('div', 'hud-top iron');
-    this.root.appendChild(this.top);
-
-    const bottom = el('div', 'hud-bottom iron');
-    const hpM = el('div', 'meter');
-    const hp = el('div', 'bar hp thin');
-    this.hpGhost = el('div', 'ghost');
-    this.hpFill = el('div', 'fill');
-    this.hpText = el('div', 'bar-text');
-    hp.append(this.hpGhost, this.hpFill, el('div', 'ticks'), this.hpText);
-    hpM.append(icon('heart'), hp);
-    const stM = el('div', 'meter');
-    const st = el('div', 'bar st thin');
-    this.stFill = el('div', 'fill');
-    st.append(this.stFill);
-    stM.append(icon('stamina'), st);
-    // 満腹。勝手に食べる分、腹の具合はいつも見えるようにする。
-    const fdM = el('div', 'meter');
-    this.fdBar = el('div', 'bar fd thin');
-    this.fdFill = el('div', 'fill');
-    this.fdBar.append(this.fdFill);
-    fdM.append(icon('food'), this.fdBar);
-    this.offhand = el('div', 'offhand');
-    this.carry = el('div', 'carry');
-    this.who = el('div', 'who');
-    bottom.append(this.who, hpM, stM, fdM, this.offhand, this.carry);
-    this.root.appendChild(bottom);
-
-    this.logBox = el('div', 'log iron idle');
-    this.root.appendChild(this.logBox);
-
-    const miniWrap = el('div', 'minimap iron');
-    this.mini = el('div', 'map-area');
-    miniWrap.appendChild(this.mini);
-    this.root.appendChild(miniWrap);
-
-    this.bannerEl = el('div', 'banner');
-    this.root.appendChild(this.bannerEl);
-    this.toastEl = el('div', 'toast iron');
-    this.root.appendChild(this.toastEl);
-    this.restEl = el('div', 'resting', '休んでいる……');
-    this.root.appendChild(this.restEl);
-
-    this.lapseEl = el('div', 'lapse');
-    this.lapseLines = el('div', 'lapse-lines');
-    this.lapseHint = el('div', 'lapse-hint small');
-    this.lapseHead = el('div', 'lapse-head');
-    this.lapseEl.append(this.lapseHead, this.lapseLines, this.lapseHint);
-    this.root.appendChild(this.lapseEl);
-
-    this.modal = el('div', 'modal');
-    this.root.appendChild(this.modal);
-    this.resize();
+  constructor(private host: UiHost) {
+    this.top.append(this.clock, this.goalE, this.mats);
+    this.side.append(this.placeE, this.map.mini);
+    const skills = el('div', 'slots');
+    for (let i = 0; i < 6; i++) { const im = img(''), cd = el('div', 'cd'), key = el('div', 'key'), e = el('div', 'slot', im, cd, key); this.slots.push({ e, im, cd, key, id: '' }); skills.append(e); }
+    this.flask.append(this.flaskN, el('div', 'key'));
+    this.bars.append(el('div', 'bar', this.hpLate, this.hp, this.wardE, this.hpT), el('div', 'bar thin', this.sp, this.spT), el('div', 'row', this.lv, skills, this.flask), el('div', 'xpbar', this.xp));
+    this.big.append(this.bigName, el('div', 'bar', this.bigFill), this.bigNote);
+    this.root.append(this.hurt, this.top, this.side, this.big, this.log, this.toast, this.title, this.hint, this.prompt, this.say, this.bars, this.build, this.veil);
   }
 
-  /** 画面の大きさが変わったら拡大率を決め直す。 */
-  resize(): void {
-    this.scale = uiScale();
-    document.documentElement.style.setProperty('--s', String(this.scale));
-    // UI の幅（ウィンドウの幅 ÷ 拡大率）が狭い時は、記録と告知を下の欄にぶつからない並びにする（style.css の .narrow）。
-    document.documentElement.classList.toggle('narrow', window.innerWidth / this.scale < NARROW_UI_W);
-    this.fitTop();
+  setGame(g: Game | null): void {
+    this.g = g; this.closePanel(true); this.speech = null; this.building = null; this.toast.replaceChildren(); this.log.replaceChildren(); this.map.forget(); this.late = 1; this.title.replaceChildren(); this.hintsDone.clear();
+    cls(this.root, 'off', !g);
   }
+  get paused(): boolean { return !!this.panel || !!this.building; }
+  get open(): boolean { return !!this.panel; }
+  /** 会話を送っている間は、触れるキーを会話が受ける。 */
+  get talking(): boolean { return !!this.speech; }
 
-  /** 上の欄が二段に折り返した時、行の端に来た区切りの線を隠す。 */
-  private fitTop(): void {
-    const seps = [...this.top.querySelectorAll<HTMLElement>(':scope > .sep')];
-    for (const sp of seps) sp.style.display = '';
-    for (const sp of seps) {
-      const a = sp.previousElementSibling as HTMLElement | null, b = sp.nextElementSibling as HTMLElement | null;
-      if (a && b && a.offsetTop !== b.offsetTop) sp.style.display = 'none';
-    }
-  }
+  // ───── 毎フレーム
 
-  get blocking(): boolean {
-    return this.mode !== 'none';
-  }
-
-  // ---- 毎フレーム ----
-
-  update(g: Game, dt: number, fixed?: HudFrame): void {
-    // 枠の位置は、ほかの表示を書き換える前に読む。
-    this.drawMinimap(g);
-    if (import.meta.env?.DEV && fixed) {
-      // 撮影では途中から描画を開始したり、同じフレームを再描画したりする。非表示だった期間の状態も反映する。
-      this.hudT = 0;
-      this.ghostHp = fixed.ghostHp;
-      this.toastEl.textContent = fixed.toast;
-      this.toastEl.style.opacity = '0';
-      this.toastT = fixed.toastT;
-      this.logBox.replaceChildren();
-      for (const entry of fixed.lines) this.pushLog(entry);
-      this.lastLogAt = fixed.logAge > LOG_SECONDS ? -1e9 : performance.now();
-      // 別の世界の同じ番号の人物や所持量を引き継がない。
-      if (!this.hudKey) {
-        delete this.who.dataset.k;
-        delete this.carry.dataset.k;
-      }
-      // 通常プレイでは昼夜をそれぞれ 24 等分してキャッシュする。撮影では開始フレームに依存せず日の弧を同じ位置に描く。
-      this.hudKey = '';
-    }
-    // 一生が終わってから続ける人を選ぶまで、下の欄（亡くなった人の体と持ち物）は隠す。
-    this.root.classList.toggle('over', !!g.lifeOver);
-    this.hudT -= dt;
-    if (this.hudT <= 0) {
-      this.hudT = 0.25;
-      this.renderTop(g);
-    }
-    const k = g.body;
-    const hpF = Math.max(0, k.hp / k.maxHp);
-    // 減った分を白く残してから縮める。
-    this.ghostHp = damageBar(hpF, this.ghostHp, dt);
-    this.hpFill.style.width = `${hpF * 100}%`;
-    this.hpGhost.style.width = `${this.ghostHp * 100}%`;
-    // 倒れて減った最大体力は、夜明けまで戻らない。減っている間は、元の最大を括弧に残す。
-    // 倒れている間は何も書かない。倒れたことは画面の闇と鼓動ともがく姿で伝わり、棒の文字は読まれない。
-    const cap = Math.round(k.maxHp - (k.cut ?? 0));
-    this.hpText.textContent = k.dead || k.down ? '' : cap < k.maxHp ? `${Math.ceil(k.hp)}/${cap}（${k.maxHp}）` : `${Math.ceil(k.hp)}/${k.maxHp}`;
-    this.stFill.style.width = `${Math.max(0, k.stamina / k.maxStamina) * 100}%`;
-    // 主人公（名・年齢・生き方）と、空腹と感染。
-    const hr = Hero.heroOf(g);
-    if (hr) {
-      this.fdFill.style.width = `${Math.max(0, Math.min(100, hr.satiety))}%`;
-      const hungry = hr.satiety <= 0 ? 'starving' : hr.satiety < 30 ? 'hungry' : '';
-      this.fdBar.classList.toggle('low', hungry !== '');
-      const sick = hr.infectedDay != null;
-      const wk = `${hr.id}|${Math.floor(hr.age)}|${hr.job}|${Hero.sworn(g)}|${hungry}|${sick}`;
-      if (this.who.dataset.k !== wk) {
-        this.who.dataset.k = wk;
-        this.who.innerHTML = '';
-        this.who.append(el('span', '', hr.name), el('span', 'small', `${Math.floor(hr.age)}歳・${Hero.sworn(g) ? '騎士' : personLabel(hr.age, hr.job, hr.sex, hr.role)}`));
-        // 腹が空になると体力が減っていくので、ただの空腹と言い分ける。
-        if (hungry) this.who.append(el('span', 'small warn', hungry === 'starving' ? '飢え' : '空腹'));
-        if (sick) this.who.append(el('span', 'small warn', '感染'));
-      }
-    }
-    const oh = Eq.activeOffhand(g), outfit = hr?.outfit;
-    const aloft = Watch.heroAloft(g);
-    const bow = !aloft && outfit?.worn.sword?.type === 'bow';
-    const arrows = bow ? Eq.arrowCount(outfit.pack) : 0;
-    const spare = !aloft ? Eq.spare(outfit) : undefined;
-    const next = spare && Eq.nameOf(g, spare);
-    const ohKey = [oh, bow, arrows, next].join('|');
-    if (this.offhand.dataset.k !== ohKey) {
-      this.offhand.dataset.k = ohKey;
-      this.offhand.innerHTML = '';
-      if (bow) this.offhand.append(icon('arrow'), el('span', arrows ? '' : 'warn', '矢 ' + arrows));
-      else if (oh === 'both') this.offhand.append(el('span', '', '両手'));
-      else this.offhand.append(icon(oh), el('span', '', oh === 'shield' ? '盾' : '松明'), el('span', 'small', '［R］'));
-      if (next) this.offhand.append(el('span', 'small', '［X］' + next));
-      this.offhand.classList.toggle('torch', !bow && oh === 'torch');
-    }
-
-    const iron = k.carrying.iron ?? 0, food = k.carrying.food ?? 0, herb = k.carrying.herb ?? 0, wood = k.carrying.wood ?? 0, stone = k.carrying.stone ?? 0;
-    const fl = followers(g).length;
-    const cc = Funeral.corpseOf(g, k.corpse);
-    const corpse = cc ? (cc.bones ? Funeral.corpseName(g, cc) : `${Funeral.corpseName(g, cc)}の亡骸`) : '';
-    const weight = load(g), limit = carryMax(g);
-    const ck = `${weight}|${limit}|${iron}|${food}|${herb}|${wood}|${stone}|${fl}|${corpse}`;
-    if (this.carry.dataset.k !== ck) {
-      this.carry.dataset.k = ck;
-      this.carry.innerHTML = '';
-      const any = weight + fl > 0 || !!corpse;
-      this.carry.style.display = any ? '' : 'none';
-      if (weight > 0) {
-        if (iron) this.carry.append(icon('iron'), el('span', '', String(iron)));
-        if (food) this.carry.append(icon('food'), el('span', '', String(food)));
-        if (herb) this.carry.append(icon('herb'), el('span', '', String(herb)));
-        if (wood) this.carry.append(icon('wood'), el('span', '', String(wood)));
-        if (stone) this.carry.append(icon('stone'), el('span', '', String(stone)));
-        this.carry.append(el('span', 'small', `荷 ${weight}/${limit} ［I］`));
-      }
-      if (corpse) this.carry.append(icon('corpse'), el('span', 'small', `${corpse}を担いでいる`));
-      if (fl) this.carry.append(icon('people'), el('span', 'small', `連れ ${fl}/${followMax(g)}`));
-    }
-    for (const t of g.toasts) this.toast(t);
-    g.toasts.length = 0;
-
-    for (const e of g.newLog) this.pushLog(e);
-    g.newLog.length = 0;
-    const now = performance.now();
-    this.logBox.classList.toggle('idle', now - this.lastLogAt > LOG_SECONDS * 1000 || this.logBox.children.length === 0);
-
-    if (g.banner) {
-      if (this.bannerEl.dataset.t !== g.banner.text + g.banner.sub) {
-        this.bannerEl.dataset.t = g.banner.text + g.banner.sub;
-        this.bannerEl.innerHTML = '';
-        this.bannerEl.append(el('div', 'b-title', g.banner.text), el('div', 'b-sub', g.banner.sub));
-      }
-      const t = g.banner.t;
-      // 段階的に出す（ドットらしく、なめらかにしない）。
-      this.bannerEl.style.opacity = String(Math.round(Math.min(1, t * 1.5, (5 - t) * 0.8) * 4) / 4);
-    } else this.bannerEl.style.opacity = '0';
-
-    if (this.toastT > 0) {
-      this.toastT -= dt;
-      this.toastEl.style.opacity = this.toastT > 0.3 ? '1' : '0';
-    }
-    this.restEl.style.opacity = g.resting ? '1' : '0';
-    // 獣の姿で夜を過ごしている主人公：休んでいるのではない。
-    // メニューを開いている間の F は選ぶ方なので、起きる案内は出さない。
-    const restText = g.body.inside === PROWLING ? '……' : this.mode === 'none' ? '休んでいる……　F：起きる' : '休んでいる……';
-    if (this.restEl.textContent !== restText) this.restEl.textContent = restText;
-    this.updateTyping(dt);
-  }
-
-  /** 上部に出す集落：いまいる集落、外にいれば主人公の集落。家のない主人公が外にいれば、なし。 */
-  private hudSettlement(g: Game) {
-    return settlementAt(g, g.body.x, g.body.y, 80) ?? (Hero.housed(g) ? g.home : undefined);
-  }
-
-  private renderTop(g: Game): void {
-    const c = g.clock;
-    const place = this.hudSettlement(g);
-    const s = place?.stock ?? { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 };
-    const t = place ? tier(g, place) : null;
-    const pop = !place || place.fallen ? 0 : g.rOf(place).length;
-    const arc = dayArc(g.cal, c);
-    const key = [c.day, Math.floor(arc.at * 24), phaseName(g.cal, c), g.weather, place?.id, place?.name, t?.name, pop, Math.floor(s.food), Math.floor(s.wood), Math.floor(s.stone), Math.floor(s.iron), Math.floor(s.herb), place?.arrows ?? 0, g.night, g.homeSid].join('|');
-    if (key === this.hudKey) return;
-    this.hudKey = key;
-    this.top.innerHTML = '';
-    const sep = () => el('div', 'sep');
-    const when = el('div', 'grp');
-    // 暦：年と季節、季節の日を印で（最後の印だけ形が違う）、日の弧と時間帯の名前。数字の時刻は出さない。
-    when.append(el('span', 'day', `${eraText(eraOf(g.cal, c.day))}　${seasonName(g.cal, c.day)}`), seasonPips(g.cal, c.day), el('span', 'vsep'), dayArcEl(g.cal, c), el('span', 'time', phaseName(g.cal, c)));
-    const wx = el('div', 'grp');
-    wx.append(icon(WEATHER_ICON[g.weather]), el('span', '', WEATHER_NAMES[g.weather]));
-    const vil = el('div', 'grp');
-    if (!place || !t) {
-      vil.append(el('span', 'tier', '家はない（流れ者）'));
-      this.top.append(when, sep(), wx, sep(), vil);
-      this.fitTop();
-      return;
-    }
-    vil.append(el('span', 'tier', `${place.id === g.homeSid ? '◆' : ''}${place.name}`), icon('people'), el('span', 'num', String(pop)));
-    const res = el('div', 'grp');
-    const r = (name: string, v: number, low: boolean) => {
-      res.append(icon(name), el('span', `num${low ? ' low' : ''}`, String(Math.floor(v))));
-    };
-    r('food', s.food, s.food < pop * 2);
-    r('wood', s.wood, false);
-    r('stone', s.stone, false);
-    r('iron', s.iron, false);
-    if (s.herb >= 1) r('herb', s.herb, false);
-    // 見張り台・石段のある集落は、射手の矢の数も（尽きかけたら赤く）。
-    if (Watch.hasPerch(g, place) || (place.arrows ?? 0) > 0) r('arrow', place.arrows ?? 0, (place.arrows ?? 0) < Watch.ARROW_LOW);
-    this.top.append(when, sep(), wx, sep(), vil, sep(), res);
-    this.fitTop();
-  }
-
-  private pushLog(e: LogEntry): void {
-    const line = el('div', `log-line ${e.kind}`);
-    // 短い括弧書き（「（食料 +19）」など）は途中で折り返さず、まとめて次の行へ送る。
-    const lx = el('span', 'lx');
-    // split は捕まえた括弧書きを奇数番目に入れる（偶数番目はそのほかの文。長い括弧書きの切れ端もこちら）。
-    e.text.split(/(（[^（）]{1,12}）)/).forEach((part, i) => {
-      if (!part) return;
-      lx.appendChild(i % 2 ? el('span', 'nobr', part) : document.createTextNode(part));
+  frame(real: number, screen: (x: number, y: number, z?: number) => { x: number; y: number }): void {
+    const g = this.g; if (!g) return;
+    const h = g.hero, st = g.stats, k = this.host.settings.keys, day = g.plan ? g.plan.day - g.day : null;
+    text(this.clock, `${g.day} 日目・${hourName(g.time)}${g.horde ? '' : day === null ? '' : day <= 0 && !g.flags[`horde:${g.day}`] ? '　今夜、大群' : day > 0 ? `　大群まで ${day} 日` : ''}`);
+    cls(this.clock, 'warn', day !== null && day <= 0 && !g.flags[`horde:${g.day}`]);
+    text(this.goalE, goal(g));
+    const home = g.zone.id === 'home', m = home ? g.store : g.bag, mt = `${home}${m.wood},${m.stone},${m.iron},${m.dust}`;
+    if (this.mats.dataset.k !== mt) { this.mats.dataset.k = mt; this.mats.replaceChildren(el('span', 'small', home ? '蔵' : '荷'), ...(['wood', 'stone', 'iron', 'dust'] as const).flatMap((q) => [img(miscIcon(q), 'mi'), el('span', '', String(m[q]))])); }
+    text(this.placeE, g.zone.name);
+    this.map.update(g);
+    const hk = h.hp / st.hp; this.late = hk > this.late ? hk : Math.max(hk, this.late - real * 0.45);
+    width(this.hp, hk); width(this.hpLate, this.late); width(this.wardE, h.ward / st.hp); text(this.hpT, `${Math.ceil(h.hp)}/${Math.round(st.hp)}`);
+    width(this.sp, h.spirit / st.spirit); text(this.spT, String(Math.floor(h.spirit))); width(this.xp, g.xp / xpNeed(g.level));
+    text(this.lv, String(g.level)); cls(this.lv, 'more', g.points > 0); this.lv.title = '段階';
+    cls(this.hurt, 'on', hk < 0.3 && h.dead <= 0);
+    const keys = ['右', keyName(k.s2), keyName(k.s3), keyName(k.s4), keyName(k.s5), keyName(k.s6)], open = skillSlots(g.level);
+    this.slots.forEach((s, i) => {
+      const q = g.skillBar[i], id = q?.id ?? '';
+      cls(s.e, 'shut', i >= open);
+      if (s.id !== id) { s.id = id; s.im.src = id ? skillIcon(id) : ''; s.im.hidden = !id; }
+      text(s.key, keys[i]);
+      if (!q) { s.cd.style.height = '0'; cls(s.e, 'no', false); return; }
+      const P = g.params[i], cd = h.cds[id] ?? 0, full = Math.max(0.4, P?.cd ?? 1);
+      s.cd.style.height = `${Math.min(100, (cd / full) * 100).toFixed(0)}%`;
+      const r = skillReady(g, i); cls(s.e, 'no', r === 'spirit' || r === 'hp' || r === 'weapon');
+      cls(s.e, 'on', id === 'shroud' && !!g.toggles.shroud);
     });
-    line.append(el('span', 'lt', `${e.time}`), lx);
-    this.logBox.appendChild(line);
-    while (this.logBox.children.length > LOG_LINES) this.logBox.firstElementChild!.remove();
-    this.lastLogAt = performance.now();
+    text(this.flaskN, String(h.flasks)); text(this.flask.lastElementChild as HTMLElement, keyName(k.flask)); cls(this.flask, 'no', h.flasks <= 0);
+    // 主と大群の棒。
+    const b = g.boss, hd = g.horde;
+    this.big.hidden = !b && !hd;
+    if (hd) { text(this.bigName, hordeKind(hd.kind).name); width(this.bigFill, hd.hp / hd.max); cls(this.bigFill, 'lamp', true); text(this.bigNote, `灯の残り　／　残る死者 ${hd.left.length + g.foes.filter((f) => f.horde && f.state !== 'dead').length}`); } else if (b) { text(this.bigName, b.name ?? BOSSES[b.boss!]?.title ?? ''); width(this.bigFill, b.hp / b.max); cls(this.bigFill, 'lamp', false); text(this.bigNote, ''); }
+    // 触れる物の案内。
+    const n = g.near, at = n?.spot ?? n?.portal ?? n?.struct ?? n?.drop;
+    if (at && !this.paused && !this.speech && h.dead <= 0) {
+      const label = n!.spot?.label ?? n!.portal?.label ?? (n!.struct ? (n!.struct.hp <= 0 ? '直す' : n!.struct.kind === 'smithy' ? '鍛冶場を使う' : '薬草台を使う') : n!.drop?.key === 'lost' ? '落とした荷を拾う' : '亡骸の前に立つ');
+      const p = n!.portal ? screen(h.x, h.y, 44) : screen(at.x, at.y, 40), t = `${keyName(k.use)}|${label}`;
+      if (this.prompt.dataset.k !== t) { this.prompt.dataset.k = t; this.prompt.replaceChildren(el('span', 'kbd', keyName(k.use)), label); }
+      this.prompt.style.transform = `translate(${Math.round(Math.max(80, Math.min(innerWidth - 80, p.x)))}px,${Math.round(Math.max(40, p.y))}px) translate(-50%,-100%)`; this.prompt.hidden = false;
+    } else this.prompt.hidden = true;
+    if (this.speech && Math.hypot(this.speech.x - h.x, this.speech.y - h.y) > 110) this.speech = null;
+    this.say.hidden = !this.speech;
+    cls(this.veil, 'on', h.dead > 0); if (h.dead > 0) text(this.veil, h.dead < 2.4 ? '倒れた' : ''); else text(this.veil, '');
+    this.drain();
+    this.guide();
+    this.buildBar();
   }
-
-  toast(text: string): void {
-    if (!text) return; // 知らせることのない時（下ろす亡骸が見つからない時など）
-    this.toastEl.textContent = text;
-    this.toastT = TOAST_SECONDS;
-    this.toastEl.style.opacity = '1';
-  }
-
-  resetWorld(): void {
-    this.miniBase = null;
-    this.hudKey = '';
-    this.logBox.innerHTML = '';
-  }
-  // ---- ミニマップ（主人公のまわりの、踏み入れた所だけ） ----
-
-  private drawMinimap(g: Game): void {
-    if (!this.miniBase) {
-      const base = (this.miniBase = buildGround(g));
-      // 手帳の地図のドット絵は、ゲームの空いている時に先に作っておく（開いた時に引っかからないように）。
-      const later = (globalThis as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
-      const make = () => { if (this.miniBase === base) prepareAtlas(g, base); };
-      if (later) later(make, { timeout: 3000 });
-      else setTimeout(make, 1000);
+  private drain(): void {
+    const g = this.g!;
+    for (const n of g.notes.splice(0)) {
+      if (n.kind === 'place' && n.text === g.zone.name) { this.bigTitle(n.text, WORLD[g.zone.id] ? `段階 ${g.zone.level} ほど` : ''); continue; }
+      const e = el('div', `toast ${n.kind}`, n.text); this.toast.append(e); while (this.toast.children.length > 4) this.toast.firstChild!.remove();
+      setTimeout(() => e.remove(), n.kind === 'info' ? 3200 : 6500);
     }
-    const box = this.mini.getBoundingClientRect();
-    if (!box.width || getComputedStyle(this.mini).visibility === 'hidden') return;
-    drawMinimap(this.miniPixels, g, this.miniBase, this.tracked, this.camAngle);
-    this.showMap(this.miniPixels.image, box);
+    if (!this.panel && !this.speech) { const a = g.asks.shift(); if (a) this.answer(a); }
+  }
+  bigTitle(t: string, sub = ''): void { const e = el('div', 'bt', el('div', 'a', t), sub && el('div', 'b', sub)); this.title.replaceChildren(e); setTimeout(() => e.remove(), 3800); }
+  line(icon: string | null, t: string, c = ''): void { const e = el('div', `ln ${c}`, icon ? img(icon, 'mi') : null, t); this.log.append(e); while (this.log.children.length > 7) this.log.firstChild!.remove(); setTimeout(() => e.remove(), 5200); }
+  /** 遊びの合図のうち、文字で残す物。 */
+  on(e: Fx): void {
+    const g = this.g!;
+    if (e.k === 'takeitem') { const it = g.items.find((q) => q.id === e.id); if (it) this.line(baseIcon(it.base), itemName(it), `rank${it.rank}`); }
+    if (e.k === 'takemat' && e.text && e.text !== 'lost') this.line(miscIcon(e.text), `${MAT_NAMES[e.text as never]} +${e.n}`, 'small');
+    if (e.k === 'takemod') this.line(miscIcon('mod'), `変化「${MODS[e.text!].name}」`, 'rank3');
+    if (e.k === 'takeflask') this.line(miscIcon('flask'), '薬を補った', 'small');
+    if (e.k === 'levelup') { this.bigTitle(`段階 ${e.n}`, this.learned(e.n!)); }
+    if (e.k === 'bossstart') this.bigTitle(BOSSES[e.text!].title, BOSSES[e.text!].line);
+    if (e.k === 'hordestart') this.bigTitle(hordeKind(e.text!).name, '灯を守れ');
+    if (e.k === 'hordewon') this.bigTitle('夜が明ける', '大群を退けた。能力を一つ多く選べる。');
+    if (e.k === 'deny' && e.text === 'spirit') this.flash(this.bars.children[1] as HTMLElement);
+    if (e.k === 'bossdead') this.bigTitle(BOSSES[e.text!].title, '……動かなくなった');
+  }
+  private flash(e: HTMLElement): void { e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash'); }
+  private learned(n: number): string { const got = Object.values(SKILLS).filter((s) => learnAt(s.id) === n && (!(s.fam in { sword: 1, great: 1, spear: 1, mace: 1, bow: 1, rite: 1 }) || s.fam === this.g!.family())).map((s) => s.name); return got.length ? `使えるようになった技：${got.join('、')}` : skillSlots(n) > skillSlots(n - 1) ? '技の欄が一つ増えた' : modSlots(n) > modSlots(n - 1) ? '技に付けられる変化が一つ増えた' : '能力を一つ選べる'; }
+
+  /** 初めての間だけ、いま要る操作を一つずつ出す。できたら消える。 */
+  private guide(): void {
+    const g = this.g!, k = this.host.settings.keys, d = this.hintsDone, h = g.hero, f = g.flags;
+    if (!this.host.settings.hints) { this.hint.hidden = true; return; }
+    if (h.moving) d.add('move'); if (h.act?.kind === 'attack') d.add('attack'); if (h.act?.kind === 'dodge') d.add('dodge'); if (h.act?.kind === 'skill') d.add('skill'); if (h.act?.kind === 'drink') d.add('flask');
+    if (this.building) d.add('build'); if (g.recall > 0) d.add('recall');
+    const danger = g.foes.some((q) => q.state === 'chase' || q.state === 'act');
+    const list: [string, boolean, string][] = [
+      ['move', !danger, `${keyName(k.up)}${keyName(k.left)}${keyName(k.down)}${keyName(k.right)} で歩く`],
+      ['attack', g.zone.id !== 'home', '左ボタンを押している間、マウスの方へ攻撃し続ける'],
+      ['skill', danger, `右ボタンと ${keyName(k.s2)} で技を出す。技は気力を使い、通常攻撃を当てると気力が戻る`],
+      ['dodge', danger && d.has('attack'), `赤い印は敵の攻撃の届く所。${keyName(k.dodge)} で回避する（攻撃の途中でも出せる）`],
+      ['flask', h.hp < g.stats.hp * 0.5 && h.flasks > 0, `${keyName(k.flask)} で薬を飲む`],
+      ['gear', g.items.some((i) => !i.seen && itemScore(i) > itemScore0(g.gear[SLOTS.find((s) => s.kind === i.kind)!.slot])), `${keyName(k.bag)} で装備を替える`],
+      ['points', g.points > 0, `${keyName(k.talents)} で能力を選ぶ。いつでも選び直せる`],
+      ['mods', g.mods.size > 0 && !g.skillBar.some((s) => s?.mods.length), `${keyName(k.skills)} で、見つけた「変化」を技に付ける`],
+      ['build', g.zone.id === 'home' && !g.horde && !!f['seen:gallows'] && !f['built:smithy'] && afford(g.store, BUILDS.smithy.cost), `${keyName(k.build)} で本拠地に物を置く`],
+      ['recall', g.zone.id !== 'home' && g.zone.portals.length > 0 && !danger && (g.hero.flasks === 0 || !!f['slain:headsman']), `${keyName(k.recall)} で門へ帰る。持ち帰った素材は、倒れても失わない`],
+    ];
+    if (d.has('gearseen')) d.add('gear');
+    const now = list.find(([id, on]) => on && !d.has(id) && !f[`hint:${id}`]);
+    for (const id of d) if (f[`hint:${id}`] === undefined) f[`hint:${id}`] = 1;
+    this.hint.hidden = !now || this.paused || h.dead > 0;
+    if (now) text(this.hint, now[2]);
   }
 
-  // ---- ウィンドウ ----
+  // ───── キー
 
-  closeModal(): void {
-    if (this.mode === 'intro' || this.mode === 'closing') return;
-    this.modal.innerHTML = '';
-    this.modal.classList.remove('open');
-    this.mode = 'none';
-    this.typing = null;
-    this.opts = [];
-    this.onClose?.();
+  /** UI が使うキーなら true。 */
+  key(code: string): boolean {
+    const g = this.g, k = this.host.settings.keys;
+    if (this.waitKey) { if (code !== 'Escape') { for (const a of ACTIONS) if (k[a.id] === code) k[a.id] = k[this.waitKey]; k[this.waitKey] = code; saveSettings(this.host.settings); } this.waitKey = null; this.redraw?.(); return true; }
+    if (!g) { if (code === 'Escape' && this.panel) { this.back(); return true; } return !!this.panel; }
+    if (code === 'Escape') { if (this.panel) this.back(); else if (this.building) this.building = null; else if (this.speech) this.speech = null; else this.menu(); return true; }
+    const page = PAGES.find(([, , a]) => a && k[a] === code)?.[0] ?? (code === 'Tab' ? 'gear' : undefined);
+    if (page && g.hero.dead <= 0) { if (this.panel?.classList.contains('book') && this.page === page) this.closePanel(); else if (!this.panel || this.panel.classList.contains('book')) { this.building = null; this.book(page); } return true; }
+    if (this.panel) { if (code === k.use || code === 'Enter' || code === 'Space') { const e = document.activeElement; if (!(e instanceof HTMLButtonElement)) this.panel.querySelector<HTMLButtonElement>('button.main:not(.off)')?.click(); else if (code === k.use) e.click(); else return false; } return code !== 'Enter' && code !== 'Space'; }
+    if (code === k.build && g.zone.id === 'home' && !g.horde && g.hero.dead <= 0) { this.building = this.building ? null : { kind: 'palisade', rot: 0 }; this.speech = null; return true; }
+    if (this.building) {
+      const n = /^Digit(\d)$/.exec(code), i = n ? (+n[1] + 9) % 10 : -1;
+      if (i >= 0 && BUILD_KINDS[i]) { this.building.kind = BUILD_KINDS[i]; return true; }
+      if (code === k.s4) { this.building.rot += Math.PI / 8; return true; }
+      if (code === k.s2 && this.hover) { if (!upgrade(g, this.hover)) this.host.sound('deny'); return true; }
+      if (code === k.s6) { repairAll(g); return true; }
+      return false;
+    }
+    if (this.speech && code === k.use) { this.nextLine(); return true; }
+    return false;
   }
+  private back(): void { if (this.panel?.dataset.back === 'menu') this.menu(); else if (this.panel?.dataset.stay) return; else this.closePanel(); }
 
-  /** 開いているページ（設定とクレジットを開いている間は音をこもらせない。音量を確かめられるように）。 */
-  panel = '';
+  // ───── 会話と、触れた物への答え
 
-  private openPanel(cls: string): HTMLElement {
-    this.panel = cls;
-    this.modal.innerHTML = '';
-    this.modal.classList.add('open');
-    this.opts = [];
-    this.optDesc = null;
-    this.typing = null;
-    const panel = el('div', `panel iron ${cls}`);
-    this.modal.appendChild(panel);
-    return panel;
+  private nextLine(): void { const s = this.speech!; if (++s.i >= s.lines.length) { this.speech = null; return; } this.showLine(); }
+  private showLine(): void { const s = this.speech!; this.say.replaceChildren(el('div', 'who', s.name), el('div', 'tx', s.lines[s.i]), el('div', 'kbd', keyName(this.host.settings.keys.use))); this.host.sound('select'); }
+  speak(name: string, lines: readonly string[]): void { const h = this.g!.hero; this.speech = { name, lines, i: 0, x: h.x, y: h.y }; this.showLine(); }
+  private answer(a: Ask): void {
+    const g = this.g!;
+    switch (a.kind) {
+      case 'talk': { const t = talk(g, a.id); if (t.choose) this.choice(t); else this.speak(t.name, t.lines); return; }
+      case 'trade': this.trade(a.id); return;
+      case 'note': { const n = NOTES[a.id]; if (n) this.sheet(n.title, n.text); return; }
+      case 'rest': this.rest(); return;
+      case 'travel': this.travel(); return;
+      case 'remains': this.remains(a); return;
+      case 'smith': this.smith(); return;
+      case 'herbs': this.herbs(+a.id); return;
+      case 'build': repairAll(g); return;
+      case 'ending': this.ending(); return;
+      default: this.onAsk?.(a);
+    }
   }
+  /** 時の早送りなど、画面全体を使う答え。 */
+  onAsk: ((a: Ask) => void) | null = null;
 
-  /** ▶ で選ぶ選択肢の並びを作る。def は最初にカーソルを置く位置。 */
-  private optionList(options: DialogOption[], def: number): HTMLElement {
-    const box = el('div', 'options');
-    this.opts = [];
-    this.optsAt = 0; // 対話の外のウィンドウでは待たない（前の対話の時刻を持ち越さない）。dialog() が並べた後に立て直す
-    this.optDesc = null;
-    options.forEach((o, i) => {
-      const row = el('div', `opt${o.disabled ? ' disabled' : ''}`);
-      row.append(el('span', 'lbl', o.label));
-      if (o.note) row.append(el('span', 'note small', o.note));
-      if (o.value != null) {
-        row.classList.add('has-val');
-        const v = el('span', 'opt-val');
-        v.append(o.value);
-        row.append(v);
+  private choice(t: Said): void {
+    this.show('sheet', t.name, (b) => b.append(...t.lines.map((l) => el('div', 'tx', l)), ...t.choose!.map((c, k) => btn(c.label, () => { this.closePanel(true); const l = choose(this.g!, t, k); if (l.length) this.speak(t.name, l); }))));
+  }
+  private trade(shop: string): void {
+    this.show('trade', '売り買い', (b) => {
+      const g = this.g!, list = el('div', 'scroll list');
+      b.append(el('div', '', '持っている残滓：', el('span', 'gold', String(purse(g))), el('span', 'small', '　並ぶ物は二日ごとに替わる')), list);
+      for (const w of wares(g, shop)) {
+        const nm = w.item ? el('span', `nm rank${w.item.rank}`, itemName(w.item), el('span', 'small', `段階 ${w.item.level}`)) : el('span', 'nm', w.mod ? `変化「${MODS[w.mod].name}」` : `${MAT_NAMES[w.mats!]} ${w.n}`, el('span', 'small', w.mod ? MODS[w.mod].desc : ''));
+        const now = w.item ? g.gear[SLOTS.find((s) => s.kind === w.item!.kind)!.slot] : null;
+        list.append(el('div', 'ware', btn([w.item ? itemIcon(w.item) : img(miscIcon(w.mod ? 'mod' : w.mats!), 'mi'), nm, el('span', 'gold', `残滓 ${w.cost}`)], () => this.pay(buy(g, w)), '', purse(g) < w.cost), w.item ? itemCard(w.item, now ?? null) : null));
       }
-      row.onmouseenter = () => {
-        if (!o.disabled) this.setCursor(i);
-      };
-      row.onclick = () => {
-        if (o.disabled) return;
-        this.setCursor(i);
-        // 選択肢を押したら、選んだものとして扱う。文字送りの途中でも、出し切ってそのまま進む（キーの決定は、まず全文を出す）。
-        this.finishTyping();
-        this.confirm();
-      };
-      box.appendChild(row);
-      this.opts.push({ el: row, opt: o });
     });
-    if (options.some((o) => o.desc)) {
-      this.optDesc = el('div', 'opt-desc small');
-      box.appendChild(this.optDesc);
-    }
-    let start = Math.min(Math.max(0, def < 0 ? options.length + def : def), options.length - 1);
-    while (start > 0 && options[start]?.disabled) start--;
-    this.setCursor(start, true);
-    return box;
   }
 
-  private setCursor(i: number, silent = false): void {
-    if (!this.opts.length) return;
-    if (i !== this.cursor && !silent) this.onSound?.('move');
-    this.cursor = i;
-    this.opts.forEach((o, j) => o.el.classList.toggle('sel', j === i));
-    if (this.optDesc) this.optDesc.textContent = this.opts[i]?.opt.desc ?? '';
-    this.opts[i]?.opt.onFocus?.();
-    this.opts[i]?.el.scrollIntoView({ block: 'nearest' });
+  // ───── 開いて使う画面
+
+  private show(kind: string, title: string, draw: (body: HTMLElement) => void, o: { back?: string; stay?: boolean } = {}): void {
+    const first = !this.panel;
+    this.panel?.remove();
+    const body = el('div', 'body'), p = el('div', `panel iron ${kind}`, title && el('h2', '', title), body);
+    if (o.back) p.dataset.back = o.back; if (o.stay) p.dataset.stay = '1';
+    if (!o.stay) { const x = btn('閉じる（Esc）', () => this.back(), 'close'); p.append(x); }
+    this.redraw = () => { const top = body.scrollTop, tops = [...body.querySelectorAll('.scroll')].map((q) => q.scrollTop); body.replaceChildren(); draw(body); body.scrollTop = top; body.querySelectorAll('.scroll').forEach((q, i) => { q.scrollTop = tops[i] ?? 0; }); };
+    draw(body);
+    this.panel = p; this.root.append(p); cls(this.root, 'modal', true);
+    if (first) this.host.sound('open');
   }
+  closePanel(quiet = false): void { if (!this.panel) return; this.panel.remove(); this.panel = null; this.redraw = null; this.waitKey = null; cls(this.root, 'modal', false); if (!quiet) this.host.sound('close'); }
+  private again(): void { this.redraw?.(); }
+  refresh(): void { this.again(); }
+  private pay(ok: unknown): void { this.host.sound(ok ? 'select' : 'deny'); this.again(); }
 
-  /** 上下でカーソルを動かす。 */
-  moveCursor(d: number): void {
-    if (!this.opts.length) return;
-    let i = this.cursor;
-    for (let n = 0; n < this.opts.length; n++) {
-      i += d;
-      // 端で反対側へ回り込まない（「立ち去る」から下へ押して、いちばん上の取り返しのつかない行へ跳ばないように）。
-      if (i < 0 || i >= this.opts.length) return;
-      if (!this.opts[i].opt.disabled) break;
-    }
-    this.setCursor(i);
-  }
-
-  /** 決定。文字送りの途中なら、まず全文を出す。 */
-  confirm(): boolean {
-    if (this.typing && this.typing.shown < this.typing.total) {
-      this.finishTyping();
-      return true;
-    }
-    const o = this.opts[this.cursor];
-    if (!o || o.opt.disabled || o.opt.adjust) return false;
-    if (this.justOpened()) return true;
-    this.onSound?.('select');
-    o.opt.action();
-    return true;
-  }
-
-  /** ←→ で、選んでいる行の値を上げ下げする（設定の音量）。上げ下げできる行でなければ false。 */
-  adjust(d: number): boolean {
-    const o = this.opts[this.cursor];
-    if (!o?.opt.adjust || o.opt.disabled) return false;
-    o.opt.adjust(d);
-    return true;
-  }
-
-  /**
-   * 遊んでいる最中から対話を開いた直後か。その間の決定は受けない（身かわしの Space・攻撃のクリックの続きで、見ないまま選ばないように）。
-   * ウィンドウからウィンドウへ移った時は、前のウィンドウで選んだ続きの押し方なので止めない。
-   */
-  private justOpened(): boolean {
-    return this.optsAt > 0 && performance.now() - this.optsAt < UI.OPEN_GUARD_MS;
-  }
-
-  /** 数字キーで選ぶ。 */
-  pickOption(n: number): boolean {
-    const o = this.opts[n - 1];
-    if (!o || o.opt.disabled || this.justOpened()) return false;
-    this.setCursor(n - 1, true);
-    return this.confirm();
-  }
-
-  private startTyping(nodes: { el: HTMLElement; text: string }[]): void {
-    for (const n of nodes) n.el.textContent = '';
-    this.typing = { nodes, shown: 0, total: nodes.reduce((a, n) => a + n.text.length, 0) };
-  }
-
-  private updateTyping(dt: number): void {
-    const t = this.typing;
-    if (!t || t.shown >= t.total) return;
-    t.shown = Math.min(t.total, t.shown + dt * 70);
-    this.renderTyping();
-  }
-
-  private finishTyping(): void {
-    if (!this.typing) return;
-    this.typing.shown = this.typing.total;
-    this.renderTyping();
-  }
-
-  private renderTyping(): void {
-    const t = this.typing!;
-    let left = Math.floor(t.shown);
-    for (const n of t.nodes) {
-      const k = Math.min(n.text.length, Math.max(0, left));
-      n.el.textContent = n.text.slice(0, k);
-      left -= n.text.length;
-    }
-  }
-
-  /** 対話。話し手の名札、羊皮紙の本文、▶ の選択肢。カーソルは最後（立ち去る）に置く。 */
-  dialog(title: string, body: (string | HTMLElement)[], options: DialogOption[], cursorAt = -1, hint = 'W/S：選択　F/Space：決定　Esc：閉じる'): void {
-    const fromPlay = this.mode === 'none';
-    this.mode = 'dialog';
-    const p = this.openPanel('dialog');
-    p.appendChild(el('div', 'nametag iron', title));
-    const b = el('div', 'body parch');
-    const typed: { el: HTMLElement; text: string }[] = [];
-    for (const t of body) {
-      if (typeof t === 'string') {
-        const para = el('p', t.startsWith('（') ? 'note' : '');
-        typed.push({ el: para, text: t });
-        b.appendChild(para);
-      } else b.appendChild(t);
-    }
-    p.appendChild(b);
-    p.appendChild(this.optionList(options, cursorAt));
-    if (fromPlay) this.optsAt = performance.now();
-    p.appendChild(el('div', 'hint small', hint));
-    this.startTyping(typed);
-  }
-
-  /**
-   * 閉じられない問い（答えるしかない）。'intro' にして Esc で閉じず、一生の終わりの間に main が閉じて振り返りを開き直すこともない。
-   * 案内からも Esc を外す。
-   */
-  ask(title: string, body: (string | HTMLElement)[], options: DialogOption[], cursorAt = 0, hint = 'W/S：選択　F/Space：決定'): void {
-    this.dialog(title, body, options, cursorAt, hint);
-    this.mode = 'intro';
-  }
-
-  // ---- 住民手帳 ----
-
-  /** 手帳に載せる人：主人公の集落の住民（と、そこで亡くなった人）と、連れている人。 */
-  private notebookPeople(g: Game): { living: Resident[]; dead: Resident[] } {
-    const mine = (r: Resident) => r.sid === g.homeSid || !!r.trip?.follow;
-    const living = g.residents.filter((r) => r.alive && mine(r)).sort((a, b) => b.age - a.age);
-    const dead = g.residents.filter((r) => !r.alive && mine(r)).sort((a, b) => (b.deathDay ?? 0) - (a.deathDay ?? 0));
-    return { living, dead };
-  }
-
-  notebook(g: Game, select?: number): void {
-    this.mode = 'notebook';
-    this.notebookPage = 'people';
-    this.notebookGame = g;
-    if (select != null) this.notebookSel = select;
-    const p = this.openPanel('notebook');
-    p.appendChild(el('h2', '', `住民手帳　― ${g.home.name}`));
-    const wrap = el('div', 'nb');
-    const list = el('div', 'nb-list');
-    const detail = el('div', 'nb-detail parch');
-    const { living, dead } = this.notebookPeople(g);
-    if (this.notebookSel == null || !g.resident(this.notebookSel)) this.notebookSel = living[0]?.id ?? dead[0]?.id ?? null;
-    const order = [...living, ...dead];
-    const rows: DialogOption[] = order.map((r) => ({ label: r.name, action: () => this.toggleTrack(g, r) }));
-    const box = this.optionList(rows, Math.max(0, order.findIndex((r) => r.id === this.notebookSel)));
-    // 名前の横に職業と年齢、見出しを差し込む。
-    this.opts.forEach((o, i) => {
-      const r = order[i];
-      o.el.classList.add('nb-row');
-      if (!r.alive) o.el.classList.add('dead');
-      o.el.innerHTML = '';
-      o.el.append(el('span', 'nm', r.name), el('span', 'jb small', r.alive ? personLabel(r.age, r.job, r.sex, r.role) : '故人'), el('span', 'jb small', `${Math.floor(r.age)}`));
-      if (this.tracked === r.id) o.el.append(el('span', 'small', '◆'));
-      o.el.onmouseenter = () => this.setCursor(i);
+  book(page: Page): void {
+    this.page = page;
+    this.show('book', '', (body) => {
+      const g = this.g!, k = this.host.settings.keys;
+      body.append(el('div', 'tabs', ...PAGES.map(([id, name, a]) => btn([name, a ? el('span', 'kbd', keyName(k[a])) : null], () => this.book(id), id === this.page ? 'sel' : ''))));
+      const box = el('div', `page ${this.page}`); body.append(box);
+      if (this.page === 'gear') this.gearPage(g, box); else if (this.page === 'skills') this.skillPage(g, box); else if (this.page === 'talents') this.talentPage(g, box); else if (this.page === 'map') this.mapPage(g, box); else this.notesPage(g, box);
     });
-    const head = (text: string) => el('div', 'nb-head small', text);
-    list.appendChild(head(`生きている者 ${living.length}人`));
-    Array.from(box.children).forEach((c, i) => {
-      if (i === living.length && dead.length) list.appendChild(head(`亡き者 ${dead.length}人`));
-      list.appendChild(c);
-    });
-    const r = g.resident(this.notebookSel);
-    if (r) this.renderPerson(g, r, detail);
-    wrap.append(list, detail);
-    p.appendChild(wrap);
-    p.appendChild(el('div', 'hint small', 'W/S：選択　F：位置を示す　Tab：集落のページ　Esc：閉じる'));
   }
-
-  /** 住民手帳の「あなた」のページ：技・大事にしていること・問いと答え・同じ季節の子・この世界で生きた一生。 */
-  self(g: Game): void {
-    this.mode = 'notebook';
-    this.notebookPage = 'self';
-    const r = Hero.heroOf(g);
-    const p = this.openPanel('notebook');
-    p.appendChild(el('h2', '', `住民手帳　― ${r ? Kin.fullName(r) : 'あなた'}`));
-    const box = el('div', 'chron parch');
-    const line = (d: string, text: string, cls = 'info') => {
-      const l = el('div', `chron-line ${cls}`);
-      l.append(el('span', 'd small', d), el('span', '', text));
-      box.appendChild(l);
-    };
-    if (r) {
-      const s = g.settlement(r.sid);
-      const role = Hero.sworn(g) ? `${g.home.name}の聖堂で誓いを立てた騎士` : `${s?.name ?? '旅の空'}の${personLabel(r.age, r.job, r.sex, r.role)}`;
-      // 開発の既定の騎士（startKnight）には生まれが無いので、その時は生まれを書かない。
-      const born = Birth.birthName(r.birth);
-      line('', `${Math.floor(r.age)}歳・${r.sex === 'm' ? '男' : '女'}・${role}。${born ? `${born}。` : ''}`, 'good');
-      line('', `満腹 ${Math.round(r.satiety)}　${r.infectedDay != null ? `感染している（あと${Funeral.infectionLeft(g, r)}日。薬草で治る）` : ''}${Oath.distrusted(g, r) ? '　誓いを破り、信頼を失っている' : (r.stigmaUntil ?? -1) > g.clock.day ? '　周りから怖がられている' : ''}`);
-      box.appendChild(el('div', 'nb-head small', '技（30 と 60 で、できることが増える）'));
-      for (const id of Skills.SKILLS) {
-        const v = Skills.skill(r, id);
-        const row = el('div', 'sk-row');
-        const bar = el('div', 'nb-bar');
-        const f = el('div', 'nb-fill');
-        f.style.width = `${Math.min(100, v)}%`;
-        bar.appendChild(f);
-        const [a, b] = Skills.SKILL_UNLOCKS[id];
-        row.append(el('span', '', `${Skills.SKILL_NAMES[id]} ${Math.floor(v)}`), bar, el('span', 'small', `${v >= 30 ? '◆' : '◇'}${a}　${v >= 60 ? '◆' : '◇'}${b}`));
-        box.appendChild(row);
+  private gearPage(g: Game, box: HTMLElement): void {
+    this.hintsDone.add('gearseen');
+    const kind = SLOTS.find((s) => s.slot === this.pickSlot)!.kind, now = g.gear[this.pickSlot];
+    const worn = el('div', 'worn', ...SLOTS.map((s) => { const it = g.gear[s.slot]; return btn([it ? itemIcon(it) : el('span', 'cell'), el('span', 'nm', el('span', 'small', s.name), it ? el('span', `rank${it.rank}`, itemName(it)) : el('span', 'small', 'なし'))], () => { this.pickSlot = s.slot; this.pickItem = null; this.again(); }, s.slot === this.pickSlot ? 'sel' : ''); }));
+    const list = g.items.filter((i) => i.kind === kind).sort((a, b) => itemScore(b) - itemScore(a));
+    if (!this.pickItem || !list.includes(this.pickItem)) this.pickItem = list[0] ?? null;
+    const have = el('div', 'scroll list', ...(list.length ? list.map((it) => { const fresh = !it.seen; return btn([itemIcon(it), el('span', 'nm', el('span', `rank${it.rank}`, itemName(it)), el('span', 'small', `段階 ${it.level}${fresh ? '　新しい' : ''}`))], () => { it.seen = true; if (this.pickItem === it) { g.equip(it, this.pickSlot); this.pickItem = null; } else this.pickItem = it; this.again(); }, it === this.pickItem ? 'sel' : ''); }) : [el('div', 'small', '替えられる物を持っていない')]));
+    const cards = el('div', 'cards', now ? el('div', '', el('div', 'small', '身に着けている物'), itemCard(now)) : null, this.pickItem ? el('div', '', el('div', 'small', '選んでいる物'), itemCard(this.pickItem, now ?? null), el('div', 'acts', btn('身に着ける', () => { g.equip(this.pickItem!, this.pickSlot); this.pickItem = null; this.host.sound('select'); this.again(); }, 'main'), btn(`残滓にする（+${[1, 3, 8, 24][this.pickItem.rank]}）`, () => { g.salvage(this.pickItem!); this.pickItem = null; this.again(); }))) : null);
+    const weak = g.items.filter((i) => i.rank < 2 && !i.taint && i.level <= g.level && itemScore(i) < itemScore0(g.gear[SLOTS.find((s) => s.kind === i.kind)!.slot]));
+    box.append(worn, el('div', 'mid', el('h3', '', SLOTS.find((s) => s.slot === this.pickSlot)!.name), have, weak.length ? btn(`弱い物をまとめて残滓にする（${weak.length}）`, () => { for (const i of weak) g.salvage(i); this.again(); }) : null), cards, this.statBox(g));
+  }
+  private statBox(g: Game): HTMLElement {
+    const s = g.stats, row = (a: string, b: string): HTMLElement => el('div', 'st', el('span', '', a), el('span', '', b)), out = el('div', 'stats scroll', el('h3', '', '力'));
+    out.append(row('武器の強さ', String(Math.round(s.wpn))), row('体力', String(Math.round(s.hp))), row('気力', String(Math.round(s.spirit))), row('守り', String(Math.round(s.armor))), row('急所', `${Math.round(s.crit)}%`), row('薬', String(s.flask)));
+    for (const k of ['dmg', 'cut', 'pierce', 'blunt', 'fire', 'holy', 'taint', 'melee', 'shot', 'ally', 'critDmg', 'speed', 'area', 'dur', 'cdr', 'cost', 'spiritRegen', 'spiritHit', 'resist', 'move', 'leech', 'regen', 'thorns', 'heal', 'poiseDmg', 'taken'] as StatKey[]) if (Math.abs(s[k]) > 0.05) out.append(el('div', 'small', affixText(k, s[k])));
+    return out;
+  }
+  private skillPage(g: Game, box: HTMLElement): void {
+    const open = skillSlots(g.level), k = this.host.settings.keys, keys = ['右', ...(['s2', 's3', 's4', 's5', 's6'] as const).map((a) => keyName(k[a]))], cur = g.skillBar[this.pickSkill];
+    const bar = el('div', 'skillbar', ...g.skillBar.map((s, i) => btn([el('span', 'kbd', keys[i]), s ? img(skillIcon(s.id), 'ic') : el('span', 'cell'), el('span', 'nm', i >= open ? `段階 ${[1, 1, 2, 4, 8, 14][i]} で開く` : s ? SKILLS[s.id].name : '空き')], () => { if (i < open) { this.pickSkill = i; this.again(); } }, i === this.pickSkill ? 'sel' : '', i >= open)));
+    const fams = [g.family(), 'fire', 'prayer', 'taint'] as const, list = el('div', 'scroll list');
+    for (const f of fams) {
+      list.append(el('h3', '', FAMILY_NAMES[f]));
+      for (const s of Object.values(SKILLS).filter((q) => q.fam === f)) { const ok = knows(g, s.id), on = g.skillBar.findIndex((q) => q?.id === s.id); list.append(btn([img(skillIcon(s.id), 'ic'), el('span', 'nm', el('span', '', s.name, on >= 0 ? el('span', 'kbd', keys[on]) : null), el('span', 'small', ok ? s.desc : `段階 ${learnAt(s.id)} で使える`), ok ? el('span', 'small gold', skillFacts(g, s.id, g.skillMods[s.id] ?? [])) : null)], () => { setSkill(g, this.pickSkill, s.id); this.host.sound('select'); this.again(); }, cur?.id === s.id ? 'sel' : '', !ok)); }
+    }
+    const side = el('div', 'mods scroll');
+    if (cur) {
+      const s = SKILLS[cur.id], cap = modSlots(g.level);
+      side.append(el('h3', '', s.name), el('div', '', s.desc), el('div', 'gold', skillFacts(g, cur.id, cur.mods)), el('h3', '', `変化 ${cur.mods.length}/${cap}`), el('div', 'small', '見つけた変化は無くならない。いくつの技にも付けられ、いつでも替えられる。'));
+      const set = (mods: string[]): void => { cur.mods = mods; g.skillMods[cur.id] = mods; g.refresh(); this.host.sound('select'); this.again(); };
+      const got = [...g.mods].map((m) => MODS[m]).filter((m) => m.fit(s));
+      if (!got.length) side.append(el('div', 'small', 'この技に合う変化を、まだ見つけていない'));
+      for (const m of got) { const on = cur.mods.includes(m.id); side.append(btn([img(miscIcon('mod'), 'mi'), el('span', 'nm', m.name, el('span', 'small', m.desc))], () => set(on ? cur.mods.filter((q) => q !== m.id) : [...cur.mods, m.id].slice(-cap)), on ? 'sel' : '')); }
+      const other = [...g.mods].map((m) => MODS[m]).filter((m) => !m.fit(s)); if (other.length) side.append(el('div', 'small', `この技に合わない：${other.map((m) => m.name).join('、')}`));
+      side.append(btn('この技を外す', () => { setSkill(g, this.pickSkill, null); this.again(); }));
+    } else side.append(el('div', 'small', '技を選ぶと、この欄に入る'));
+    box.append(bar, list, side);
+  }
+  private talentPage(g: Game, box: HTMLElement): void {
+    box.append(el('div', 'pts', `選べる数：${g.points}`, el('span', 'small', '　右ボタンで外す。選び直すのに代わりは要らない'), btn('すべて外す', () => { g.points += Object.values(g.talents).reduce((a, b) => a + b, 0); g.talents = {}; g.refresh(); this.again(); })));
+    const grid = el('div', 'lines scroll'); box.append(grid);
+    for (const l of LINES) {
+      const col = el('div', 'line', el('h3', '', `${l.name} ${lineCount(g.talents, l.id)}`), el('div', 'small', l.desc));
+      let tier = -1;
+      for (const t of TALENT_LIST.filter((q) => q.line === l.id)) {
+        if (t.tier !== tier) { tier = t.tier; if (tier) col.append(el('div', 'tier small', `この筋に ${TIER_NEED[tier]} つ`)); }
+        const n = g.talents[t.id] ?? 0, ok = canTake(g.talents, t) && g.points > 0;
+        const b = btn(el('span', 'nm', el('span', n ? 'gold' : '', `${t.name}${t.max > 1 ? ` ${n}/${t.max}` : ''}`), el('span', 'small', t.text)), () => { if (!ok) return; g.talents[t.id] = n + 1; g.points--; g.refresh(); this.host.sound('select'); this.again(); }, n ? 'sel' : '', !ok && !n);
+        b.addEventListener('contextmenu', (e) => { e.preventDefault(); if (canDrop(g.talents, t)) { g.talents[t.id]--; g.points++; g.refresh(); this.again(); } });
+        col.append(b);
       }
-      const mv = Milestones.mainValue(r);
-      if (mv) line('大事なもの', Object.entries(r.values ?? {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${Milestones.VALUE_NAMES[k as keyof typeof Milestones.VALUE_NAMES]}（${n}）`).join('・'));
-      for (const a of (r.answers ?? []).filter((x) => x.q).sort((x, y) => x.age - y.age)) line(`${a.age}歳`, `${a.q}――${a.a}`);
-      const bond = g.resident(r.bondId ?? null);
-      if (bond) line('縁のある人', `${bond.name}（${bond.alive ? `${g.settlement(bond.sid)?.name ?? '旅の空'}の${personLabel(bond.age, bond.job, bond.sex, bond.role)}・${Math.floor(bond.age)}歳` : '故人'}）`);
-      const peers = g.life.peers.filter((id) => id !== r.id).map((id) => g.resident(id)).filter((o): o is Resident => !!o);
-      if (peers.length) {
-        box.appendChild(el('div', 'nb-head small', '同じ季節に生まれた者'));
-        for (const o of peers) {
-          const os = g.settlement(o.sid);
-          line(o.name, o.alive ? `${os?.name ?? '旅の空'}の${personLabel(o.age, o.job, o.sex, o.role)}・${Math.floor(o.age)}歳${Hero.marked(r, `p${o.id}`) ? '（会ったことがある）' : ''}` : `${o.deathDay}日目に死んだ。${o.deathCause ?? ''}`, o.alive ? 'info' : 'death');
-        }
-      }
-    }
-    const lives = g.life.lives.map((id) => g.resident(id)).filter((o): o is Resident => !!o);
-    if (lives.length > 1) {
-      box.appendChild(el('div', 'nb-head small', 'この世界で生きた一生'));
-      for (const o of lives) line(o.alive ? 'いま' : `享年${Math.floor(o.age)}`, `${o.name}　${Birth.birthName(o.birth)}${o.alive ? '' : `・${o.deathCause ?? ''}`}`, o.alive ? 'good' : 'info');
-    }
-    p.appendChild(box);
-    p.appendChild(this.optionList([{ label: '住民のページへ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
-    p.appendChild(el('div', 'hint small', 'Tab：住民のページ　Esc：閉じる'));
-  }
-
-  /** 住民手帳の「この世界の記録」のページ：陥落した集落の最後と、遊んでいる間に起きたこと。 */
-  worldRecord(g: Game): void {
-    this.mode = 'notebook';
-    this.notebookPage = 'world';
-    const p = this.openPanel('notebook');
-    p.appendChild(el('h2', '', '住民手帳　― この世界の記録'));
-    const box = el('div', 'chron parch');
-    const fallen = g.settlements.filter((s) => s.fallen && g.fallSeen.includes(s.id));
-    for (const s of fallen) {
-      const fr = s.fallRecord;
-      const line = el('div', 'chron-line death');
-      line.append(el('span', 'd small', `${s.name}の跡`), el('span', '', fr
-        ? `${fr.founded > 0 ? fr.founded + '日目に開かれ、' : ''}${s.fallenDay}日目に落ちた（${settlementAge(g, s)}）。死んだ者 ${fr.deaths}人。${fr.last ? `最後に死んだのは${fr.last}（${fr.lastCause}）。` : ''}${fr.fled.length ? `${fr.fled.join('と')}が逃げ延びた。` : '逃げ延びた者はいない。'}`
-        : `${s.fallenDay}日目に落ちた（${settlementAge(g, s)}）。`));
-      box.appendChild(line);
-      if (fr?.names.length) {
-        const sub = el('div', 'chron-line info');
-        sub.append(el('span', 'd small', ''), el('span', 'small', fr.names.map((n) => `${n.name}（${n.day}日目・${n.cause}）`).join('、')));
-        box.appendChild(sub);
-      }
-    }
-    const left = g.settlements.filter((s) => s.fallen && !g.fallSeen.includes(s.id)).length;
-    if (left) box.appendChild(el('p', 'small', `まだ訪ねていない陥落の跡が${left}つある。跡の瓦礫を調べれば、その集落の最後が分かる。`));
-    // 弔いと蘇り：この世界で死んだ者の行く末を数える。
-    const dead = g.residents.filter((r) => !r.alive);
-    const count = (k: string) => dead.filter((r) => r.rest === k).length;
-    const sum = el('div', 'chron-line info');
-    sum.append(el('span', 'd small', '死者の行く末'), el('span', '', `死んだ者 ${dead.length}人　埋葬 ${count('buried')}・火葬 ${count('burned')}・起き上がった ${count('risen') + count('slain')}（うち討たれた ${count('slain')}）・弔いを待つ ${g.corpses.filter((c) => !c.knight).length}`));
-    box.appendChild(sum);
-    const defiled = g.world.sites.filter((s) => (g.siteState[s.id]?.defiled ?? 0) > 0);
-    if (defiled.length) {
-      const d = el('div', 'chron-line bad');
-      d.append(el('span', 'd small', '再び穢れた地'), el('span', '', defiled.map((s) => `${s.name}${s.purified ? '（再び浄化）' : ''}`).join('、')));
-      box.appendChild(d);
-    }
-    // 祭壇のない場所の穢れ。50 に戻れば、また祭壇ができる。
-    const quiet = g.world.sites.filter((s) => !Miasma.sourceUp(g, s) && g.seen(s.x, s.y));
-    if (quiet.length) {
-      const d = el('div', 'chron-line info');
-      d.append(el('span', 'd small', '祭壇のない地'), el('span', '', quiet.map((s) => `${s.name}（${Miasma.stateName(g, s)}・穢れ ${Math.round(Miasma.miasma(g, s))}）`).join('、')));
-      box.appendChild(d);
-    }
-    if (!fallen.length && !dead.length) box.appendChild(el('p', '', 'まだ、何も刻まれていない。'));
-    p.appendChild(box);
-    p.appendChild(el('div', 'small', '弔われずに起き上がった死者は、近くの場所の穢れを濃くする。穢れが 50 に達すれば、その地にまた祭壇ができる。'));
-    p.appendChild(this.optionList([{ label: '手引きのページへ', action: () => this.guide(g) }, { label: '住民のページへ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
-    p.appendChild(el('div', 'hint small', 'Tab：手引きのページ　Esc：閉じる'));
-  }
-
-  /** 住民手帳の「集落」のページ：訪れた集落の、最後に見た時の様子。 */
-  places(g: Game): void {
-    this.mode = 'notebook';
-    this.notebookPage = 'places';
-    const p = this.openPanel('notebook');
-    p.appendChild(el('h2', '', '住民手帳　― 知っている集落'));
-    const box = el('div', 'chron parch');
-    const known = g.settlements.filter((s) => s.seen || s.id === g.homeSid).sort((a, b) => (a.id === g.homeSid ? -1 : 0) - (b.id === g.homeSid ? -1 : 0) || a.id - b.id);
-    for (const s of known) {
-      const seen = s.seen;
-      const knights = Oath.knightsOf(g, s).map((n) => n.name);
-      const here = s.id === g.homeSid;
-      const hr = Hero.heroOf(g);
-      if (here && Hero.sworn(g) && hr) knights.unshift(`あなた（${hr.name}）`);
-      const line = el('div', `chron-line ${seen?.fallen ? 'death' : here ? 'good' : 'info'}`);
-      const name = `${here ? '◆' : ''}${s.name}`;
-      let text: string;
-      if (seen?.fallen) text = `廃村（${s.fallenDay ?? seen.day}日目に落ちた。${settlementAge(g, s)}）`;
-      else if (here && !s.fallen) text = `住民 ${g.rOf(s).length}人・見張り ${watchCount(g, s)}人・騎士：${knights.length ? knights.join('、') : 'いない'}（自分の集落）`;
-      else if (seen) text = `住民 ${seen.pop}人・見張り ${seen.watch}人・騎士：${seen.knight ? (knights.length ? knights.join('、') : 'いる') : 'いない'}　（${seen.day}日目に${seen.heard ? '行商人から聞いた' : '見た'}）`;
-      else text = '';
-      line.append(el('span', 'd small', name), el('span', '', text));
-      box.appendChild(line);
-      if (!seen?.fallen) {
-        const sub = el('div', 'chron-line info');
-        // 段階は表示にせず、文の中の言葉として書く。ほかの集落は、最後に見た時の段階。
-        const now = here ? tier(g, s).index : seen?.stage ?? 0;
-        sub.append(el('span', 'd small', ''), el('span', 'small', `${KIND_NAMES[s.kind]}・${BIOME_NAMES[s.biome] ?? ''}・${settlementAge(g, s, true)}。${stageLine(s, now)}。`));
-        box.appendChild(sub);
-        // 守って倒れた騎士（聖堂の前の剣は三本までだが、手帳には皆を残す）。
-        if (s.swords.length) {
-          const fell = el('div', 'chron-line info');
-          fell.append(el('span', 'd small', ''), el('span', 'small', `守って倒れた騎士：${s.swords.map((w) => `${w.name}（${w.day}日目）`).join('、')}`));
-          box.appendChild(fell);
-        }
-      }
-    }
-    if (!known.length) box.appendChild(el('p', '', 'まだどの集落も訪れていない。'));
-    p.appendChild(box);
-    p.appendChild(el('div', 'small', '数字は最後に訪れた時のもの。いまは人が増えているかもしれないし、集落ごと落ちているかもしれない。'));
-    p.appendChild(this.optionList([{ label: '地図のページへ', action: () => this.mapPage(g) }, { label: '住民のページへ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
-    p.appendChild(el('div', 'hint small', 'Tab：地図のページ　Esc：閉じる'));
-  }
-
-  /** 住民手帳の「地図」のページ：歩いた所だけを、その広さに合わせた縮尺で。 */
-  mapPage(g: Game): void {
-    this.mode = 'notebook';
-    this.notebookPage = 'map';
-    const p = this.openPanel('notebook');
-    p.appendChild(el('h2', '', '住民手帳　― 地図'));
-    const c = el('img', 'nb-map');
-    c.width = 560;
-    c.height = 280;
-    if (!this.miniBase) this.miniBase = buildGround(g);
-    const map = new MapPixels(c.width, c.height);
-    drawFullMap(map, g, this.miniBase, this.tracked);
-    setMap(c, map.image);
-    p.appendChild(c);
-    p.appendChild(el('div', 'small', '歩いた所だけが描かれている。遠くまで歩くほど、地図は広がっていく。'));
-    p.appendChild(this.optionList([{ label: '古い記録のページへ', action: () => this.lore(g) }, { label: '住民のページへ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
-    p.appendChild(el('div', 'hint small', 'Tab：古い記録のページ　Esc：閉じる'));
-  }
-
-  /** 住民手帳の「古い記録」のページ：この世界の性格と、訪ねて分かった始まる前の歴史。 */
-  lore(g: Game): void {
-    this.mode = 'notebook';
-    this.notebookPage = 'lore';
-    const p = this.openPanel('notebook');
-    p.appendChild(el('h2', '', '住民手帳　― 古い記録'));
-    const box = el('div', 'chron parch');
-    for (const t of g.world.traits) {
-      const line = el('div', 'chron-line bad');
-      line.append(el('span', 'd small', 'この世界'), el('span', '', `${TRAITS[t].name}。${TRAITS[t].desc}`));
-      box.appendChild(line);
-    }
-    const recs = [...g.world.lore, ...g.extraLore].filter((r) => g.loreSeen.includes(r.id));
-    for (const r of recs) {
-      const line = el('div', 'chron-line info');
-      line.append(el('span', 'd small', r.title), el('span', '', r.text));
-      box.appendChild(line);
-    }
-    const left = g.world.lore.length - recs.length;
-    if (left > 0) box.appendChild(el('p', 'small', `まだ知らない記録が${left}つある。墓所や廃村、遠くに見える場所を訪ねれば、何が起きたのかが分かるかもしれない。`));
-    p.appendChild(box);
-    p.appendChild(this.optionList([{ label: 'この世界の記録のページへ', action: () => this.worldRecord(g) }, { label: '住民のページへ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
-    p.appendChild(el('div', 'hint small', 'Tab：この世界の記録のページ　Esc：閉じる'));
-  }
-
-  /** 住民手帳の「手引き」のページ：できることを、事柄ごとに（第3〜第5段階）。 */
-  guide(g: Game): void {
-    this.mode = 'notebook';
-    this.notebookPage = 'guide';
-    const p = this.openPanel('notebook');
-    p.appendChild(el('h2', '', '住民手帳　― 手引き'));
-    const box = el('div', 'chron parch');
-    for (const [head, text] of GUIDE) {
-      const line = el('div', 'chron-line info');
-      line.append(el('span', 'd small', head), el('span', '', text));
-      box.appendChild(line);
-    }
-    p.appendChild(box);
-    p.appendChild(this.optionList([{ label: '住民のページへ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
-    p.appendChild(el('div', 'hint small', 'Tab/Esc：閉じる'));
-  }
-
-  /** 手帳でカーソルが動いたら、その人の詳細に切り替える。 */
-  notebookCursorChanged(): void {
-    if (this.mode !== 'notebook' || !this.notebookGame) return;
-    const g = this.notebookGame;
-    if (this.notebookPage !== 'people') return;
-    const { living, dead } = this.notebookPeople(g);
-    const order = [...living, ...dead];
-    const r = order[this.cursor];
-    if (!r || r.id === this.notebookSel) return;
-    this.notebookSel = r.id;
-    const detail = this.modal.querySelector('.nb-detail') as HTMLElement | null;
-    if (!detail) return;
-    detail.innerHTML = '';
-    this.renderPerson(g, r, detail);
-  }
-
-  private toggleTrack(g: Game, r: Resident): void {
-    if (!r.alive) return;
-    this.tracked = this.tracked === r.id ? null : r.id;
-    this.notebook(g, r.id);
-  }
-
-  private renderPerson(g: Game, r: Resident, d: HTMLElement): void {
-    d.appendChild(el('h3', '', Kin.fullName(r)));
-    const sub = r.alive
-      ? `${personLabel(r.age, r.job, r.sex, r.role)}・${Math.floor(r.age)}歳・${r.sex === 'm' ? '男' : '女'}`
-      : `${r.deathDay}日目に死去・享年${Math.floor(r.age)}`;
-    d.appendChild(el('div', 'nb-sub', sub));
-    if (!r.alive && r.deathCause) d.appendChild(el('div', 'nb-sub', r.deathCause));
-    if (!r.alive) {
-      const rest = Funeral.restText(g, r);
-      if (rest) d.appendChild(el('div', 'nb-sub', rest));
-    }
-    if (r.alive && r.infectedDay != null) {
-      const left = Funeral.infectionLeft(g, r);
-      d.appendChild(el('div', 'nb-sub warn', `感染している（${left <= 1 ? '今日の夕暮れに死んで起き上がる' : `あと${left}日`}）。司祭が薬草を使えば治る。`));
-    }
-    if (r.legacy) d.appendChild(el('div', 'nb-sub', `遠い土地（${r.legacy.world.settlement}）から来た人。`));
-    if (r.alive) {
-      const st = (name: string, v: number) => {
-        const s = el('div', 'nb-stat');
-        const bar = el('div', 'nb-bar');
-        const f = el('div', `nb-fill${v < 35 ? ' low' : ''}`);
-        f.style.width = `${Math.max(0, Math.min(100, v))}%`;
-        bar.appendChild(f);
-        s.append(el('span', '', name), bar);
-        return s;
-      };
-      d.append(st('健康', r.hp), st('満腹', r.satiety), st('体力', r.energy));
-      const home = g.building(r.homeId);
-      const where = r.inside != null ? `${nameOf(g.building(r.inside) ?? { type: 'house' })}の中` : '外';
-      d.appendChild(el('div', 'nb-line', r.trip ? `旅の途中（${g.settlement(r.trip.to)?.name ?? '行き先を探している'}へ）` : `住まい：${home ? BUILD_DEFS[home.type].name : '聖堂'}　いま：${where}`));
-      const tb = el('div', 'track-btn', this.tracked === r.id ? '位置を示すのをやめる' : '位置を示す');
-      tb.onclick = () => this.toggleTrack(g, r);
-      d.appendChild(tb);
-    }
-    const fam = el('div', 'nb-family');
-    fam.appendChild(el('h4', '', '家系'));
-    const link = (id: number | null, rel: string) => {
-      const o = g.resident(id);
-      if (!o) return;
-      const a = el('span', `fam ${o.alive ? '' : 'dead'}`, `${rel}：${o.name}${o.alive ? '' : '（故）'}`);
-      a.onclick = () => this.notebook(g, o.id);
-      fam.appendChild(a);
-    };
-    link(r.parents[0], '父');
-    link(r.parents[1], '母');
-    link(r.spouseId, r.sex === 'm' ? '妻' : '夫');
-    for (const c of r.children) link(c, g.resident(c)?.sex === 'm' ? '息子' : '娘');
-    if (fam.children.length === 1) fam.appendChild(el('div', 'nb-none', '身寄りはない。'));
-    d.appendChild(fam);
-    d.appendChild(el('h4', '', '人物の記録'));
-    // 世界の外へ持ち出せる形式でエクスポート・インポートする（第9段階の下準備）。
-    const io = el('div', 'rec-io');
-    const ex = el('div', 'track-btn', 'ファイルに保存');
-    ex.onclick = () => { Records.download(Records.makeRecord(g, r)); this.toast(`${r.name}の記録をファイルに保存した。`); };
-    const im = el('div', 'track-btn', 'ファイルから読み込む');
-    im.onclick = () => Records.pickFile((text) => this.toast(text ? Records.importText(g, text) : 'ファイルを読み込めなかった。'));
-    io.append(ex, im);
-    d.appendChild(io);
-    for (const n of r.record.slice().reverse()) {
-      const line = el('div', 'rec');
-      line.append(el('span', 'd small', `${n.day}日目`), el('span', '', n.text));
-      d.appendChild(line);
-    }
-  }
-
-  // ---- メニュー ----
-
-  menu(g: Game): void {
-    this.mode = 'menu';
-    const p = this.openPanel('menu');
-    p.appendChild(el('h2', '', '一時停止'));
-    p.appendChild(this.optionList([
-      { label: '再開する', action: () => this.closeModal() },
-      { label: '世界の年代記', action: () => this.chronicle(g) },
-      { label: '装備と持ち物', note: '［I］', disabled: g.body.dead, action: () => this.gearMenu(g) },
-      ...(this.onPhoto ? [{ label: '写真モード', note: '（P でも入る・戻る）', action: () => { this.closeModal(); this.onPhoto?.(); } }] : []),
-      { label: '遊び方', action: () => this.howto(false, () => this.menu(g)) },
-      { label: '設定', action: () => this.settings(g) },
-    ], 0));
-    const home = g.home;
-    const living = g.settlements.filter((s) => !s.fallen && !s.holy).length; // 聖都は落ちないので数えない（灯が消えた知らせと食い違わないように）
-    // 家のない主人公（住んでいた集落が落ちた・流れ着いた）。
-    const where = Hero.housed(g) ? `${home.name}　${home.raidsSurvived}夜を越えた` : '家はない（流れ者）';
-    p.appendChild(el('div', 'hint small', `${where}　討った数 ${g.stats.killed}　生き残りの集落 ${living}${g.emptySince != null ? `（灯が消えて${g.clock.day - g.emptySince}日）` : ''}`));
-  }
-
-  gearMenu(g: Game, message = ''): void {
-    const hero = Hero.heroOf(g);
-    if (g.body.dead || !hero) return;
-    this.mode = 'menu';
-    const o = Eq.outfit(g, hero);
-    const p = this.openPanel('equipment');
-    const title = el('h2', '', '装備と持ち物');
-    title.append(el('span', '', '荷の重さ　' + load(g) + ' / ' + carryMax(g)));
-    p.append(title);
-    const opts: DialogOption[] = [];
-    const spare = Eq.spare(o);
-    const itemRow = (item: Eq.Item, where: 'worn' | 'pack' | Drop, label: string): DialogOption => {
-      const grip = Eq.gripLabel(item);
-      return {
-        label: (item === spare ? '［X］' : '') + label + (grip ? '（' + grip + '）' : ''),
-        note: item.former ? item.former + 'の遺品' : undefined, desc: Eq.details(item),
-        action: () => this.itemMenu(g, item, where),
-      };
-    };
-    const both = Eq.activeOffhand(g) === 'both';
-    for (const key of Object.keys(Eq.slots) as Eq.Slot[]) {
-      const item = o.worn[key];
-      const stowed = key === 'shield' && both;
-      const label = Eq.slots[key] + '　' + (item ? Eq.nameOf(g, item) + (stowed ? '（使用不可）' : '') : '―');
-      opts.push(item ? itemRow(item, 'worn', label) : { label, disabled: true, action: () => {} });
-    }
-    const split = opts.length;
-    for (const res of RES_ORDER) {
-      const n = g.body.carrying[res];
-      if (n) opts.push({ label: RES_NAMES[res] + ' × ' + n, note: '（重さ ' + n * Eq.weights[res] + '）', disabled: Eq.busy(g),
-        desc: '選ぶと、この種類の荷をまとめて足元に置く。',
-        action: () => { Eq.setDown(g, res); this.gearMenu(g, RES_NAMES[res] + 'を置いた。'); } });
-    }
-    const items = (list: Eq.Item[], drop?: Drop) => {
-      for (const i of list) if (i.type !== 'arrow') opts.push(itemRow(i, drop ?? 'pack', Eq.nameOf(g, i)));
-      const n = Eq.arrowCount(list);
-      if (n) opts.push({ label: '矢 × ' + n, note: '（重さ ' + n + '）', disabled: Eq.busy(g),
-        desc: drop ? '持てるだけ矢を拾う。' : '選ぶと、矢をまとめて足元に置く。',
-        action: () => this.gearMenu(g, Eq.moveArrows(g, drop)) });
-    };
-    items(o.pack);
-    const floor = opts.length;
-    for (const d of g.drops) {
-      if (!Eq.nearby(g, d)) continue;
-      if (d.bag) opts.push(itemRow(d.bag, d, Eq.nameOf(g, d.bag)));
-      items(d.items ?? [], d);
-      const contents = RES_ORDER.filter(r => d.load[r]).map(r => RES_NAMES[r] + ' ' + d.load[r]);
-      if (contents.length) opts.push({ label: '荷を拾う', note: contents.join('・'), disabled: Eq.busy(g),
-        action: () => this.gearMenu(g, pickDrop(g, d.id, true)) });
-    }
-    opts.push({ label: '閉じる', action: () => this.closeModal() });
-    const list = this.optionList(opts, opts.findIndex(x => !x.disabled));
-    const rows = Array.from(list.children);
-    const grid = el('div', 'gear-grid');
-    const column = (label: string, first: number, last: number) => {
-      const col = el('div', 'gear-col');
-      col.append(el('h4', '', label), ...rows.slice(first, last));
-      if (first === last) col.append(el('div', 'small', 'なし'));
       grid.append(col);
-    };
-    column('身に着けている物', 0, split);
-    column(Eq.contentsHeading(o.worn.back), split, floor);
-    column('足元', floor, opts.length - 1);
-    list.prepend(grid);
-    p.append(list, el('div', 'gear-msg small', message || (Eq.busy(g) ? '今は持ち替えられない。' : '品を選んで操作　　上下で選択　F で決定　I で閉じる')));
-  }
-
-  private itemMenu(g: Game, item: Eq.Item, where: 'worn' | 'pack' | Drop): void {
-    const p = this.openPanel('equipment item');
-    const slot = Eq.definition(item).slot;
-    if (!slot) return;
-    p.append(el('h2', '', Eq.nameOf(g, item)), el('p', '', Eq.slots[slot]), el('p', 'small', Eq.details(item)));
-    if (Eq.handsRequired(item) === 2) p.append(el('p', 'small', '盾と松明は使えない。片手武器に戻すと、また使える。'));
-    if (slot === 'shield' && Eq.activeOffhand(g) === 'both') p.append(el('p', 'small', '両手武器を使う間は盾の効果もなくなる。'));
-    const opts: DialogOption[] = [];
-    const add = (label: string, act: () => string) => opts.push({ label, disabled: Eq.busy(g), action: () => this.gearMenu(g, act()) });
-    if (typeof where !== 'string') add('拾う', () => Eq.take(g, where, item));
-    else {
-      if (where === 'pack') {
-        add('装備する', () => Eq.switchItem(g, item, 'wear'));
-        if (slot === 'sword' && Eq.spare(Hero.heroOf(g)?.outfit) !== item) add('予備にする［X］', () => Eq.readyWeapon(g, item));
-      } else add('外してしまう', () => Eq.switchItem(g, slot, 'remove'));
-      if (!item.chapel) add(where === 'worn' && slot === 'back' ? '中身ごと下ろす' : '足元に置く', () => Eq.switchItem(g, where === 'worn' ? slot : item, 'drop'));
     }
-    opts.push({ label: '戻る', action: () => this.gearMenu(g) });
-    p.append(this.optionList(opts, 0));
+  }
+  private mapPage(g: Game, box: HTMLElement): void {
+    const cv = document.createElement('canvas'); cv.className = 'bigmap'; cv.width = cv.height = 512; this.map.draw(g, cv, 0, true);
+    const seen = Object.keys(WORLD).filter((id) => g.flags[`seen:${id}`]);
+    box.append(cv, el('div', 'scroll legend', el('h3', '', g.zone.name), el('div', '', goal(g)), el('div', 'small', '金の印は道、橙は前哨と門、黄は櫃、青は人。'), el('h3', '', '歩いた所'), ...seen.map((id) => el('div', id === g.zone.id ? 'gold' : '', `${WORLD[id].name}${g.flags[`site:${id}`] ? '　主は眠った' : id === 'home' ? '' : `　段階 ${WORLD[id].level}`}`)), g.zone.id === 'home' ? null : btn('門へ帰る', () => { this.closePanel(); g.startRecall(); }, 'main')));
+  }
+  private notesPage(g: Game, box: HTMLElement): void {
+    const l = el('div', 'scroll parch'); box.append(l);
+    const read = Object.keys(NOTES).filter((n) => g.flags[`read:${n}`]);
+    if (!read.length) l.append(el('p', '', 'まだ何も書き留めていない。'));
+    for (const n of read) l.append(el('h3', '', NOTES[n].title), el('p', 'pre', NOTES[n].text));
+    const f = [...g.found]; const u = el('div', 'scroll', el('h3', '', `固有装備 ${f.length}/${UNIQUE_IDS.length}`), ...UNIQUE_IDS.map((id) => (g.found.has(id) ? el('div', '', el('span', 'rank3', UNIQUES[id].name), el('span', 'small', `　${UNIQUES[id].text}`)) : el('div', 'small', '？？？')))); box.append(u);
   }
 
-  chronicle(g: Game): void {
-    this.mode = 'menu';
-    const p = this.openPanel('chronicle');
-    p.appendChild(el('h2', '', '世界の年代記'));
-    const box = el('div', 'chron parch');
-    const items = g.chronicle.slice().reverse();
-    if (!items.length) box.appendChild(el('p', '', 'まだ何も記されていない。'));
-    // 年ごとに見出し（紀年・年の名前・終わった年は出来事の名前）。
-    let era: number | null = null;
-    for (const e of items) {
-      const y = eraOf(g.cal, e.day);
-      if (y !== era) { era = y; box.appendChild(el('div', 'nb-head small', yearLabel(g, y))); }
-      const line = el('div', `chron-line ${e.kind}`);
-      line.append(el('span', 'd small', `${e.day}日目`), el('span', '', e.text));
-      box.appendChild(line);
-    }
-    p.appendChild(box);
-    p.appendChild(this.optionList([{ label: '戻る', action: () => this.menu(g) }], 0));
-  }
-
-  /**
-   * 設定。一行に名前と今の値を並べ、その行で値を変える（値の欄と操作の欄を分けると、押した結果を目で探しに戻ることになる）。決定で切り替え、音量は ←→ か目盛りを押して上げ下げする。
-   */
-  settings(g: Game): void {
-    this.mode = 'menu';
-    const p = this.openPanel('settings');
-    p.appendChild(el('h2', '', '設定'));
-    const steps = 10;
-    // 音量の行（10 段の目盛り）。目盛りの一段目をもう一度押すと 0（切る）。
-    const volOpt = (label: string, get: () => number, set: (v: number) => void, desc?: string): DialogOption => {
-      const vol = el('div', 'vol');
-      const paint = () => Array.from(vol.children).forEach((c, i) => c.classList.toggle('on', i < Math.round(get() * steps)));
-      for (let i = 0; i < steps; i++) {
-        const b = el('i');
-        b.onclick = (e) => {
-          e.stopPropagation();
-          set((i + 1) / steps === get() && i === 0 ? 0 : (i + 1) / steps);
-          paint();
-        };
-        vol.appendChild(b);
+  private smith(): void {
+    this.show('smith', '鍛冶場', (body) => {
+      const g = this.g!, tabs = [['make', '作る'], ['mend', '鍛え直す'], ['named', '名のある品'], ['bind', '穢れを宿す']] as const;
+      body.append(el('div', 'tabs', ...tabs.map(([id, n]) => btn(n, () => { this.forgeTab = id; this.again(); }, id === this.forgeTab ? 'sel' : ''))), el('div', 'have', costRow(g.store, g.store)));
+      const box = el('div', 'page two'); body.append(box);
+      if (this.forgeTab === 'make') {
+        const cost = forgeCost(g), kind = BASES[this.forgeBase].kind;
+        box.append(el('div', 'scroll list', ...Object.entries(BASES).map(([id, b]) => btn([img(baseIcon(id)), el('span', 'nm', b.name)], () => { this.forgeBase = id; this.again(); }, id === this.forgeBase ? 'sel' : ''))),
+          el('div', 'scroll list', el('div', '', `${BASES[this.forgeBase].name}・段階 ${g.level}・逸品`), el('div', 'small', '選んだ向きの効果が二つ付く。残りの二つは打ってみるまで分からない。'), costRow(cost, g.store), ...AIMS.filter((a) => canAim(a, kind)).map((a) => btn([el('span', 'nm', a.name, el('span', 'small', a.keys.map((q) => affixText(q, 0).replace(/[+\-]?0%?/, '').trim()).join('・')))], () => { const it = forge(g, this.forgeBase, a.id); this.pay(it); if (it) this.sheetItem(it); }, '', !afford(g.store, cost)))));
+      } else if (this.forgeTab === 'mend') {
+        const all = [...SLOTS.map((s) => g.gear[s.slot]).filter((i): i is Item => !!i), ...g.items.filter((i) => i.rank > 0).sort((a, b) => itemScore(b) - itemScore(a))];
+        if (!this.pickItem || !all.includes(this.pickItem)) this.pickItem = all[0] ?? null;
+        const it = this.pickItem;
+        box.append(el('div', 'scroll list', ...all.map((i) => btn([itemIcon(i), el('span', 'nm', el('span', `rank${i.rank}`, itemName(i)), el('span', 'small', `段階 ${i.level}`))], () => { this.pickItem = i; this.again(); }, i === it ? 'sel' : ''))));
+        if (it) {
+          const cc = changeCost(g, it), side = el('div', 'scroll list', itemCard(it));
+          if (it.level < g.level) side.append(btn([el('span', 'nm', `段階 ${g.level} まで鍛える`), costRow(temperCost(g, it), g.store)], () => this.pay(temper(g, it)), 'main', !afford(g.store, temperCost(g, it))));
+          if (!it.unique) {
+            side.append(el('h3', '', '効果を替える'), costRow(cc, g.store));
+            const aims = AIMS.filter((a) => canAim(a, it.kind));
+            it.affixes.forEach(([q, v], i) => side.append(el('div', 'swap', el('span', '', affixText(q, v)), el('span', 'chips', ...aims.map((a) => btn(a.name, () => this.pay(change(g, it, i, a.id)), 'chip', !afford(g.store, cc)))))));
+            if (affixRoom(it) > 0) side.append(el('div', 'swap', el('span', 'gold', '効果を足す'), el('span', 'chips', ...aims.map((a) => btn(a.name, () => this.pay(engrave(g, it, a.id)), 'chip', !afford(g.store, cc))))));
+          }
+          box.append(side);
+        }
+      } else if (this.forgeTab === 'named') {
+        const cost = uniqueCost(g);
+        box.append(el('div', 'scroll list', el('div', 'small', '話に聞いた品を、似せて打つ。段階が上がり、主を倒すたびに、打てる物が増える。'), costRow(cost, g.store), ...commissions(g).map((id) => { const u = UNIQUES[id]; return btn([img(baseIcon(u.base)), el('span', 'nm', el('span', 'rank3', u.name, g.found.has(id) ? el('span', 'small', '　持ったことがある') : null), el('span', 'small', u.text))], () => { const it = commission(g, id); this.pay(it); if (it) this.sheetItem(it); }, '', !afford(g.store, cost)); })));
+      } else {
+        const worn = SLOTS.map((s) => g.gear[s.slot]).filter((i): i is Item => !!i);
+        if (!this.pickItem || !worn.includes(this.pickItem)) this.pickItem = worn[0] ?? null;
+        const it = this.pickItem;
+        box.append(el('div', 'scroll list', ...worn.map((i) => btn([itemIcon(i), el('span', 'nm', el('span', `rank${i.rank}`, itemName(i)), i.taint ? el('span', 'taint', `「${TAINTS[i.taint].name}」`) : null)], () => { this.pickItem = i; this.again(); }, i === it ? 'sel' : ''))),
+          el('div', 'scroll list', el('div', 'small', '一つの装備に一つ。いつでも外せる。'), it?.taint ? btn('外す', () => { unbind(g, it); this.again(); }) : null, ...(g.taints.length ? [...new Set(g.taints)].map((t) => btn([img(miscIcon('taint')), el('span', 'nm', `${TAINTS[t].name}${g.taints.filter((q) => q === t).length > 1 ? ` ×${g.taints.filter((q) => q === t).length}` : ''}`, el('span', 'small up', TAINTS[t].gain), el('span', 'small down', TAINTS[t].loss))], () => { if (it) this.pay(bind(g, it, t)); })) : [el('div', '', '宿す穢れがない。強い敵の亡骸に残る。')])));
       }
-      paint();
-      return {
-        label,
-        value: vol,
-        desc,
-        action: () => {},
-        adjust: (d) => {
-          const v = Math.max(0, Math.min(1, Math.round((get() + d / steps) * steps) / steps));
-          if (v === get()) return;
-          set(v);
-          paint();
-          this.onSound?.('select');
-        },
-      };
-    };
-    // 決定で値を切り替える行。開き直さずに、その場で値の表示だけを書き換える。
-    const toggle = (label: string, show: () => string, flip: () => void, desc?: string): DialogOption => {
-      const v = el('span', '', show());
-      return { label, value: v, desc, action: () => { flip(); v.textContent = show(); } };
-    };
-    const opts: DialogOption[] = [
-      volOpt('音量', () => this.volume, (v) => { this.volume = v; this.onVolume?.(v); }),
-      volOpt('音楽', () => this.musicVolume, (v) => { this.musicVolume = v; this.onMusicVolume?.(v); }, 'いちばん小さくすると切る'),
-      toggle('画面エフェクト', () => this.fxLevel === 'high' ? '高' : '低（軽くする）', () => {
-        this.fxLevel = this.fxLevel === 'high' ? 'low' : 'high';
-        this.onFx?.(this.fxLevel);
-      }, '光・にじみ・箱庭のぼかし・霧'),
-      toggle('fps の表示', () => (this.showFps ? '表示する' : '表示しない'), () => { this.showFps = !this.showFps; this.onFps?.(this.showFps); }),
-      toggle('住民の助言', () => (this.tipsOn ? '表示する' : '表示しない'), () => { this.tipsOn = !this.tipsOn; this.onTips?.(this.tipsOn); }, '初めての場面で教わる'),
-      // 説明は、送っている中身と食い違わないよう、記録の種類を足したら一緒に直す。
-      toggle('動作レポート', () => (this.reportOn ? '送る' : '送らない'), () => { this.reportOn = !this.reportOn; this.onReport?.(this.reportOn); },
-        '動作が重くなった時の様子を開発者に送ります。名前や遊んだ内容は送りません'),
-      { label: 'クレジット', note: '（音源とフォント）', action: () => this.credits(g) },
-      {
-        label: '新しい世界を始める',
-        action: () => this.dialog('新しい世界', ['いまの世界は失われる。集落も、住民も、年代記も。', '本当に始めるか。'], [
-          { label: '始める', action: () => { this.mode = 'none'; this.onNewWorld?.(); } },
-          { label: 'やめる', action: () => this.settings(g) },
-        ]),
-      },
-      { label: '戻る', action: () => this.menu(g) },
-    ];
-    p.appendChild(this.optionList(opts, -1));
+    });
+  }
+  private sheetItem(it: Item): void { this.host.sound('open'); const e = el('div', 'gotitem iron', itemCard(it)); this.panel?.append(e); setTimeout(() => e.remove(), 2600); }
+  private herbs(id: number): void {
+    this.show('small', '薬草台', (body) => {
+      const g = this.g!, b = g.structs.find((q) => q.id === id); if (!b) return;
+      const c = upgradeCost('herbs', b.level);
+      body.append(el('div', '', `段 ${b.level}　薬 ${g.stats.flask} つ・癒し +${Math.round(g.stats.heal)}%`), b.level < MAX_BUILD_LEVEL ? btn([el('span', 'nm', '台を整える', el('span', 'small', b.level === 3 ? '薬がもう一つ増え、癒しの強さ +10%' : '癒しの強さ +10%')), costRow(c, g.store)], () => this.pay(upgrade(g, b)), 'main', !afford(g.store, c)) : el('div', 'small', 'これ以上は良くならない'));
+    });
+  }
+  private rest(): void {
+    this.show('small', '灯の前', (body) => {
+      const g = this.g!, due = g.plan?.day === g.day && !g.flags[`horde:${g.day}`], done = !!g.flags[`horde:${g.day}`];
+      body.append(btn('日暮れまで休む', () => { this.closePanel(); g.waitTo('dusk'); }, '', g.time >= DAY_LEN * 0.6), btn(['夜明けまで眠る', due ? el('span', 'small', '　今夜は眠れない') : null], () => { this.closePanel(); g.waitTo('dawn'); this.host.save(); }, 'main', due),
+        btn([el('span', 'nm', '灯を高く上げる', el('span', 'small', done ? '今夜の大群は、もう去った' : due ? 'すぐに大群を迎える' : '次の大群を、今夜に呼ぶ'))], () => { this.closePanel(); g.callHorde(); }, '', done || !g.plan));
+      const c = repairCost(g); if (Object.keys(c).length) body.append(btn([el('span', 'nm', '置いた物をすべて直す'), costRow(c, g.store)], () => { repairAll(g); this.again(); }));
+    });
+  }
+  private travel(): void {
+    this.show('small', '門', (body) => {
+      const g = this.g!, to = posts(g).filter((p) => p !== g.zone.id);
+      if (g.zone.id !== 'home') body.append(btn('聖堂の門へ', () => { this.closePanel(); g.enter('home'); }, 'main'));
+      for (const p of to) if (WORLD[p]) body.append(btn([el('span', 'nm', WORLD[p].name, el('span', 'small', `段階 ${WORLD[p].level}`))], () => { this.closePanel(); g.enter(p, 'post'); }));
+      if (!to.length) body.append(el('div', 'small', g.zone.id === 'home' ? '土地の前哨に灯をともすと、ここから行けるようになる。' : 'ほかに灯のともった前哨はない。'));
+      if (g.flags['slain:firstkeeper'] && g.zone.id === 'home') body.append(btn('棺を覗く', () => this.ending(), ''));
+    });
+  }
+  private remains(a: Ask): void {
+    const g = this.g!, boss = a.id !== 'named', drop = g.drops.find((d) => String(d.id) === a.data);
+    if (!boss && !drop) return;
+    this.show('small remains', '', (body) => {
+      const t = boss ? TAINTS[BOSS_TAINT[a.id]] : null, r = boss ? RITE[a.id] : null;
+      body.append(el('p', 'pre', boss ? REMAINS[a.id] ?? `${BOSSES[a.id].title}は、もう動かない。` : 'もう動かない。まだ、少し温い。'),
+        btn(el('span', 'nm', '土に還す', el('span', 'small up', boss ? `${affixText(r![0], r![1])}（消えない）` : '経験と残滓を得て、薬が満ちる'), el('span', 'small down', boss ? 'この者の力は使えない' : '穢れは得られない')), () => { this.closePanel(); if (boss) buryBoss(g, a.id); else settleNamed(g, drop!.id, true); }),
+        btn(el('span', 'nm', '穢れを取る', ...(boss ? [el('span', 'small up', `「${t!.name}」：${t!.gain}`), el('span', 'small down', `${t!.loss}。この者は、いつか大群を率いて戻る`)] : [el('span', 'small up', '装備に宿せる穢れを一つ得る'), el('span', 'small down', '体力の半分を失う')])), () => { this.closePanel(); if (boss) bindBoss(g, a.id); else settleNamed(g, drop!.id, false); }),
+        el('div', 'small', '閉じれば、後で決められる。'));
+    });
+  }
+  sheet(title: string, body: string): void { this.show('sheet', '', (b) => b.append(el('div', 'parch', el('h3', '', title), el('p', 'pre', body)))); }
+  private ending(): void {
+    this.show('small remains', '', (b) => b.append(el('p', 'pre', '棺は空いている。\n底に、自分の形の窪みがある。'), btn(el('span', 'nm', '横になる', el('span', 'small', '眠る')), () => { this.closePanel(); this.host.ending('sleep'); }), btn(el('span', 'nm', '蓋を閉める', el('span', 'small', '門の番を続ける')), () => { this.closePanel(); this.host.ending('keep'); })));
   }
 
-  /** クレジット：借りた音源とフォントの作者とライセンス（出どころの詳しいことは src/assets の LICENSE.md）。 */
-  private credits(g: Game): void {
-    this.mode = 'menu';
-    const p = this.openPanel('settings credits');
-    p.appendChild(el('h2', '', 'クレジット'));
-    const box = el('div', 'story parch');
-    // どの項目も同じ形：一行目に名前とライセンス（右寄せ）、二行目に中身か作者を短く。
-    const sections: [string, [string, string, string][]][] = [
-      ['音楽', [
-        ['Versilian Studios Chamber Library', 'CC0', 'ハープ・リコーダー・オルガン'],
-        ['VSCO 2 Community Edition', 'CC0', 'チェロ・ヴィオラ'],
-      ]],
-      ['環境音', [
-        ['Rain (loopable)', 'CC0', '雨・Ylmir'],
-      ]],
-      ['フォント', [
-        ['JFドット東雲明朝14', 'パブリックドメイン', '東雲ビットマップフォント・自家製フォント工房'],
-        ['JFドットk12x10', 'パブリックドメイン', 'ぞろよし・自家製フォント工房'],
-        ['美咲明朝', '自由に利用可', 'Num Kadoma'],
-        ['Cinzel Decorative', 'SIL OFL 1.1', 'Natanael Gama'],
-      ]],
-    ];
-    for (const [head, rows] of sections) {
-      box.appendChild(el('h4', 'credit-head', head));
-      for (const [name, license, what] of rows) {
-        const r = el('div', 'credit');
-        const top = el('div', 'credit-top');
-        top.append(el('span', 'credit-name', name), el('span', 'credit-lic small', license));
-        r.append(top, el('div', 'small', what));
-        box.appendChild(r);
-      }
-    }
-    p.appendChild(box);
-    p.appendChild(this.optionList([{ label: '戻る', action: () => this.settings(g) }], 0));
+  // ───── 建てる
+
+  private buildBar(): void {
+    const g = this.g!, b = this.building; this.build.hidden = !b; if (!b) { this.hover = null; return; }
+    const k = this.host.settings.keys, h = this.hover, key = `${b.kind}|${Object.values(g.store).join()}|${this.why}|${h?.id}|${h?.level}|${h?.hp}`;
+    if (this.lastText === key) return; this.lastText = key;
+    const d = BUILDS[b.kind];
+    this.build.replaceChildren(el('div', 'pal', ...BUILD_KINDS.map((q, i) => { const e = btn([el('span', 'kbd', i < 10 ? String((i + 1) % 10) : ''), el('span', '', BUILDS[q].name)], () => { b.kind = q; }, q === b.kind ? 'sel' : '', !afford(g.store, BUILDS[q].cost)); e.onclick = () => { b.kind = q; }; return e; })),
+      el('div', 'inf', el('div', '', el('b', '', d.name), `　${d.desc}`), el('div', '', costRow(d.cost, g.store), this.why ? el('span', 'down', `　${this.why}`) : null),
+        h ? el('div', 'gold', `${BUILDS[h.kind].name}　段 ${h.level}　`, h.level < MAX_BUILD_LEVEL ? `${keyName(k.s2)} で鍛える ` : '', h.level < MAX_BUILD_LEVEL ? costRow(upgradeCost(h.kind, h.level), g.store) : null, '　右ボタンで片付ける') : null,
+        el('div', 'small', `左ボタンで置く（押したまま動かすと続けて置く）　${keyName(k.s4)}・ホイールで回す　${keyName(k.s6)} ですべて直す　${keyName(k.build)} で終える`)));
   }
 
-  /** 遊び方。first でなければメニューから開いたので、「戻る」はメニューへ（onStart にメニューを開き直す関数を渡す）。 */
-  howto(first: boolean, onStart?: () => void): void {
-    this.mode = first ? 'intro' : 'menu';
-    const p = this.openPanel('howto');
-    p.appendChild(makeLogo());
-    p.appendChild(el('div', 'subtitle small', '― 灰の世に生まれ、灰に還る ―'));
-    const story = el('div', 'story parch');
-    for (const t of [
-      '死者が起き上がり、国は滅んだ。焼け残った聖堂のまわりに、生き残りたちが身を寄せている。',
-      'あなたは、この世界に生まれた一人。どこの誰として生まれるかは、選べない。',
-      '畑を耕しても、旅に出ても、聖堂で誓いを立てて騎士になってもいい。あなたが倒れても、世は続く。次は、子か、縁者か、見知らぬ誰かとして。',
-    ]) story.appendChild(el('p', '', t));
-    if (this.worldIntro) story.appendChild(el('p', '', this.worldIntro));
-    p.appendChild(story);
-    const keys = el('div', 'keys');
-    const rows: [string, string][] = [
-      ['WASD', '歩く'], ['左クリック', '攻撃・長押しで弓を引く'], ['右クリック', '防御・弓を下ろす'], ['Space', '身をかわす'],
-      ['F', '調べる・話す・働く'], ['R', '盾と松明'], ['X', '予備の武器と持ち替える'], ['I', '装備と持ち物'], ['Q / E', 'カメラを回す'], ['ホイール', 'ズーム'],
-      ['Tab', '手帳（あなた・住民…）'], ['P', '写真モード（画面の文字を消す）'], ['Esc', 'メニュー'],
-    ];
-    for (const [k, v] of rows) {
-      const r = el('div', 'key-row');
-      r.append(el('span', 'key', k), el('span', '', v));
-      keys.appendChild(r);
-    }
-    p.appendChild(keys);
-    p.appendChild(el('div', 'howto-more small', '詳しいことは、住民手帳（Tab）の最後のページ「手引き」に。'));
-    const row = el('div', 'start-row');
-    row.appendChild(this.optionList([{
-      label: first ? '生まれる' : '戻る',
-      action: () => {
-        if (first) {
-          this.mode = 'none';
-          this.modal.innerHTML = '';
-          this.modal.classList.remove('open');
-          this.opts = [];
-          onStart?.();
-        } else if (onStart) onStart();
-        else this.closeModal();
-      },
-    }], 0));
-    p.appendChild(row);
+  // ───── 休止と設定
+
+  menu(): void {
+    this.show('small', '休止', (b) => {
+      const g = this.g!;
+      b.append(btn('続ける', () => this.closePanel(), 'main'), btn('設定', () => this.settings('menu')), btn('操作', () => this.keys('menu')),
+        btn([el('span', 'nm', `難しさ：${HARDNESS[g.hard].name}`, el('span', 'small', HARDNESS[g.hard].desc))], () => { g.hard = (g.hard + 1) % HARDNESS.length; this.again(); }),
+        btn('記録して題へ戻る', () => { this.closePanel(); this.host.quit(); }));
+    });
   }
-
-  // ---- 生まれ ----
-
-  /**
-   * 生まれの候補を選ぶ。一覧で一人ずつ選び、選んでいる人の集落の様子・家族・務め・伸びやすい技を下に出す。
-   * 引き直しはない。back があれば「戻る」を並べる（続ける人の一覧から来た時）。
-   */
-  chooseBirth(cands: Cands.Candidate[], onPick: (c: Cands.Candidate) => void, back?: () => void): void {
-    this.mode = 'intro';
-    const p = this.openPanel('howto birth choose');
-    p.appendChild(el('h1', 'title', '生まれ'));
-    p.appendChild(el('div', 'subtitle small', '― 誰として生まれるか ―'));
-    const card = el('div', 'story parch cand');
-    const show = (c: Cands.Candidate | null) => {
-      card.innerHTML = '';
-      if (!c) { card.append(el('p', 'note', '候補を選ばずに、続ける人の一覧へ戻る。')); return; }
-      const d = c.card;
-      const rare = d.rarity === 'rare' ? '・まれな生まれ' : d.rarity === 'uncommon' ? '・やや珍しい生まれ' : '';
-      const row = (head: string, text: string) => {
-        const l = el('p', 'cand-row');
-        l.append(el('span', 'small cand-head', head), el('span', '', text));
-        card.append(l);
-      };
-      row('向き', `${Cands.LEAN_NAMES[c.lean]}`);
-      row('生まれ', `${d.birth}（始まりは${d.hard}）${rare}`);
-      row('務め', d.job);
-      row('集落', `${d.place}。${d.defense}${d.taint}。`);
-      row('家族', d.family.join('・') || '身寄りはない');
-      row('伸びやすい技', d.apt.join('・') || 'とくにない');
-      if (c.mark) card.append(el('p', 'note', 'はじめての人向け：昼の仕事から覚えられ、夜は柵と騎士に守られている。'));
-    };
-    const opts: DialogOption[] = cands.map((c) => ({
-      label: `${c.card.name}　${c.card.age}歳・${c.card.sex === 'm' ? '男' : '女'}`,
-      note: `　${c.card.birth}・${c.card.place}${c.mark ? '　〔はじめての人向け〕' : ''}`,
-      onFocus: () => show(c),
-      action: () => onPick(c),
-    }));
-    if (back) opts.push({ label: '戻る', note: '　（続ける人の一覧へ）', onFocus: () => show(null), action: back });
-    p.appendChild(this.optionList(opts, Math.max(0, cands.findIndex((c) => c.mark))));
-    p.appendChild(card);
-    p.appendChild(el('div', 'hint small', 'W/S：選択　F/Space：決定'));
+  settings(back = ''): void {
+    const s = this.host.settings, set = (): void => { saveSettings(s); this.host.applySettings(); this.again(); };
+    this.show('small', '設定', (b) => {
+      const vol = (name: string, k: 'vol' | 'music'): HTMLElement => { const i = document.createElement('input'); i.type = 'range'; i.min = '0'; i.max = '1'; i.step = '0.05'; i.value = String(s[k]); i.oninput = () => { s[k] = +i.value; saveSettings(s); this.host.applySettings(); }; return el('label', 'opt', el('span', 'nm', name), i); };
+      const flip = (name: string, k: 'shake' | 'calm' | 'numbers' | 'hints' | 'report', desc = ''): HTMLElement => btn([el('span', 'nm', name, desc && el('span', 'small', desc)), el('span', s[k] ? 'gold' : 'small', s[k] ? '入' : '切')], () => { s[k] = !s[k]; set(); });
+      b.append(vol('音の大きさ', 'vol'), vol('音楽の大きさ', 'music'), flip('画面の揺れ', 'shake'), flip('光の点滅を抑える', 'calm'), flip('傷の数字', 'numbers'), flip('操作の案内', 'hints'),
+        btn([el('span', 'nm', '描画の細かさ'), el('span', 'gold', { auto: '自動', high: '細かい', low: '軽い' }[s.quality])], () => { s.quality = s.quality === 'auto' ? 'high' : s.quality === 'high' ? 'low' : 'auto'; set(); }), btn('操作のキーを替える', () => this.keys(back)), this.reportRow ? flip('動作の記録を送る', 'report', 'この試作版の、重さと不具合だけを送る') : '');
+    }, back ? { back } : {});
   }
-
-  /** 生まれた場面：土地・集落・家族・生まれた時を一枚で。続けて、これまでの歩みを辿る。 */
-  birth(g: Game, onStart: () => void): void {
-    const r = Hero.heroOf(g);
-    if (!r) { onStart(); return; }
-    this.mode = 'intro';
-    const p = this.openPanel('howto birth');
-    const scene = Birth.birthScene(g, r);
-    p.appendChild(el('h1', 'title', '生まれ'));
-    p.appendChild(el('div', 'subtitle small', `― ${scene.title} ―`));
-    const story = el('div', 'story parch');
-    const typed: { el: HTMLElement; text: string }[] = [];
-    for (const t of scene.lines) {
-      const para = el('p', t.startsWith('（') ? 'note' : '');
-      typed.push({ el: para, text: t });
-      story.appendChild(para);
-    }
-    p.appendChild(story);
-    const row = el('div', 'start-row');
-    const young = Birth.memories(g, r);
-    row.appendChild(this.optionList([young.length
-      ? { label: 'これまでを辿る', action: () => this.toMemories(g, onStart) }
-      : { label: '今日を生きる', action: () => this.startLife(onStart) }], 0));
-    p.appendChild(row);
-    this.startTyping(typed);
+  reportRow = false;
+  keys(back = ''): void {
+    const s = this.host.settings;
+    this.show('keys', '操作', (b) => b.append(el('div', 'small', '左ボタン：攻撃　右ボタン：技 1　マウス：狙い'), el('div', 'keygrid scroll', ...ACTIONS.map((a) => btn([el('span', 'nm', a.name), el('span', 'kbd', this.waitKey === a.id ? '……' : keyName(s.keys[a.id]))], () => { this.waitKey = a.id; this.again(); }))), btn('初めに戻す', () => { resetKeys(s); saveSettings(s); this.again(); })), back ? { back } : {});
   }
-
-  /**
-   * 続ける人のこれまで：生まれのくじの誰かでなくても（子・縁者・同じ集落の誰か）、
-   * その人が今までどう生きてきたかを、年代記から組み立てて見せてから始める。
-   */
-  memoryScreen(g: Game, onStart: () => void): void {
-    const r = Hero.heroOf(g);
-    if (!r || !Birth.memories(g, r).length) { onStart(); return; }
-    this.toMemories(g, onStart);
-  }
-
-  /** これまでを見せる：早送りの景色で（main が受け持つ）。景色を出せない時（テストのツールなど）は羊皮紙のページで。 */
-  private toMemories(g: Game, onStart: () => void): void {
-    if (!this.onMemories) { this.childhoodScreen(g, onStart); return; }
-    this.modal.innerHTML = '';
-    this.modal.classList.remove('open');
-    this.opts = [];
-    this.mode = 'intro';
-    this.onMemories(onStart);
-  }
-
-  /** これまでの早送りの景色を始める。人生の間の早送りと同じ並べ方で、画面上部の暦も隠し、景色の中の年を見出しに出す。 */
-  memoryLapse(): void {
-    this.mode = 'intro';
-    this.root.classList.add('lapsing', 'remembering');
-    this.lapseLines.innerHTML = '';
-    this.lapseHead.textContent = '';
-    this.lapseHint.innerHTML = '';
-    const skip = el('span', 'lapse-skip', '飛ばす');
-    skip.addEventListener('click', () => this.onLapseSkip?.());
-    this.lapseHint.append(el('span', '', 'Space 長押し：速く　Enter：'), skip);
-  }
-
-  /** 景色の中の年（「大崩れの二年前・春　七つ」）。 */
-  memoryHead(era: number, season: number, age: number): void {
-    const text = `${eraText(era, kanjiNum)}・${SEASON_NAMES[season]}　${age < 1 ? '生まれた年' : age < 10 ? `${kanjiNum(age)}つ` : `${kanjiNum(age)}歳`}`;
-    if (this.lapseHead.textContent !== text) this.lapseHead.textContent = text;
-  }
-
-  /** 文字を打つ動き（ui.update を呼ばない場面で進める）。 */
-  typingTick(dt: number): void {
-    this.updateTyping(dt);
-  }
-
-  /** 思い出の行を重ねる（行の先頭は「七つの年」）。 */
-  memoryLines(lines: Birth.StoryLine[]): void {
-    for (const l of lines) {
-      const line = el('div', 'lapse-line');
-      line.append(el('span', 'd', ageYear(l.age)), el('span', '', l.text));
-      this.lapseLines.appendChild(line);
-    }
-    // ふだんは新しい 5 行だけ。飛ばした時などに一度に出た行は、すべて読めるように残す。
-    const keep = Math.max(5, lines.length);
-    while (this.lapseLines.children.length > keep) this.lapseLines.firstChild!.remove();
-  }
-
-  /** いちばん古い記憶の問い。景色を止めて聞き、答えたら続ける。閉じて逃げられないようにする。 */
-  memoryAsk(g: Game, onAnswered: () => void): void {
-    const r = Hero.heroOf(g);
-    if (!r) { onAnswered(); return; }
-    const q = Milestones.memoryQuestion(g, r);
-    // 速めるために押していた Space では答えない（main.ts）ので、案内も F/Enter に。
-    this.ask('五つの年', [q.q], q.choices.map((c, i) => ({
-      label: c.label,
-      note: c.skill ? `　（${Skills.SKILL_NAMES[c.skill]}が伸びやすい）` : '',
-      action: () => {
-        Milestones.answer(g, r, q, i);
-        this.modal.innerHTML = '';
-        this.modal.classList.remove('open');
-        this.opts = [];
-        this.mode = 'intro';
-        onAnswered();
-      },
-    })), 0, 'W/S：選択　F/Enter：決定');
-    // 取り消せない問いなので、開いた直後は選べなくする（速めたり飛ばしたりするために続けて押した手で答えないように。キーもクリックも）。
-    const opts = this.opts;
-    for (const o of opts) { o.opt.disabled = true; o.el.classList.add('disabled'); }
-    setTimeout(() => {
-      for (const o of opts) { o.opt.disabled = false; o.el.classList.remove('disabled'); }
-    }, Memory.ASK_GUARD_MS);
-  }
-
-  /** これまでの早送りを終えて、遊び始める。 */
-  memoryEnd(onStart: () => void): void {
-    this.root.classList.remove('lapsing', 'remembering');
-    this.lapseLines.innerHTML = '';
-    this.lapseHead.textContent = '';
-    this.startLife(onStart);
-  }
-
-  /** これまで：生まれてから今の年まで、本当に起きたことを年ごとに。5 歳の問いを挟む。 */
-  private childhoodScreen(g: Game, onStart: () => void, answered = false): void {
-    const r = Hero.heroOf(g)!;
-    this.mode = 'intro';
-    const p = this.openPanel('howto birth');
-    p.appendChild(el('h1', 'title', 'これまで'));
-    const box = el('div', 'chron parch');
-    const lines = Birth.memories(g, r);
-    // 5 歳の問いに答えていない人だけ、5 歳の前で一度止める。
-    const asked = Milestones.rememberedOldest(r);
-    const upto = answered || asked ? lines : lines.filter((l) => l.age < 5);
-    const typed: { el: HTMLElement; text: string }[] = [];
-    for (const l of upto) {
-      const line = el('div', 'chron-line info');
-      const tx = el('span', '');
-      line.append(el('span', 'd small', `${l.age}歳`), tx);
-      typed.push({ el: tx, text: l.text });
-      box.appendChild(line);
-    }
-    p.appendChild(box);
-    const row = el('div', 'start-row');
-    if (!answered && !asked && r.age >= 5) {
-      const q = Milestones.memoryQuestion(g, r);
-      p.appendChild(el('p', 'center', `五つの年。${q.q}`));
-      row.appendChild(this.optionList(q.choices.map((c, i) => ({ label: c.label, action: () => { Milestones.answer(g, r, q, i); this.childhoodScreen(g, onStart, true); } })), 0));
-    } else {
-      row.appendChild(this.optionList([{ label: '今日を生きる', action: () => this.startLife(onStart) }], 0));
-    }
-    p.appendChild(row);
-    this.startTyping(typed);
-  }
-
-  /** 振り返りなど、閉じられない画面を閉じる。 */
-  startLifeQuiet(): void {
-    this.mode = 'none';
-    this.modal.innerHTML = '';
-    this.modal.classList.remove('open');
-    this.opts = [];
-  }
-
-  private startLife(onStart: () => void): void {
-    this.mode = 'none';
-    this.modal.innerHTML = '';
-    this.modal.classList.remove('open');
-    this.opts = [];
-    onStart();
-  }
-
-  // ---- 生まれの問いと分かれ道 ----
-
-  /**
-   * まだ答えていない生まれの問い。古い記憶はこれまでの早送りの中で聞くので、ここに来るのは早送りの無かった人だけ。
-   * 何のために生きるかは、今の年に着いた所で聞く。15 歳で始まった人生は、成人の日の場面で聞き、続けて分かれ道。
-   */
-  birthQuestion(g: Game, id: Milestones.QuestionId, onDone: () => void): void {
-    const r = Hero.heroOf(g);
-    if (!r) { onDone(); return; }
-    if (id === 'memory') {
-      const q = Milestones.memoryQuestion(g, r);
-      this.ask('いちばん古い記憶', [q.q], q.choices.map((c, i) => ({
-        label: c.label,
-        note: c.skill ? `　（${Skills.SKILL_NAMES[c.skill]}が伸びやすい）` : '',
-        action: () => { Milestones.answer(g, r, q, i); this.startLifeQuiet(); onDone(); },
-      })), 0);
-      return;
-    }
-    const q = Milestones.purposeQuestion(g, r);
-    const adult = Milestones.startsAtAdulthood(r);
-    const body = adult ? [...Milestones.comingOfAge(g, r), q.q] : [`${r.name}、${Math.floor(r.age)}歳。`, q.q];
-    this.ask(adult ? '成人の日' : '今日を生きる前に', body, q.choices.map((c, i) => ({
-      label: c.label,
-      note: `　（${Milestones.giftNote(g, r, c.gift!)}）`,
-      action: () => {
-        const text = Milestones.answer(g, r, q, i);
-        if (text) this.toast(text);
-        if (adult && !Hero.sworn(g)) this.pathChoice(g, onDone);
-        else { this.startLifeQuiet(); onDone(); }
-      },
-    })), 0);
-  }
-
-
-  /** 15 歳の分かれ道：家の仕事を継ぐ・別の務め・旅に出る・修道院に入る。 */
-  pathChoice(g: Game, onDone: () => void): void {
-    const r = Hero.heroOf(g)!;
-    const body = ['大人になった。これから、何をして生きていくか。', '（務めは、あとで掲示板からも変えられる。）'];
-    this.ask('分かれ道', body, Events.pathChoices(g, r).map((c) => ({
-      label: c.label,
-      note: `　${c.note}`,
-      action: () => {
-        Events.choosePath(g, r, c);
-        // 務めを選ぶ画面も、選ぶまで閉じられない（分かれ道はもう選んだので、戻れない）。
-        if (c.path === 'other') { jobBoard(g, this, () => { this.startLifeQuiet(); onDone(); }); return; }
-        this.startLifeQuiet();
-        this.toast(`${r.name}は${JOB_NAMES[r.job] || '村人'}として生きることにした。`);
-        onDone();
-      },
-    })), 0);
-  }
-
-  /** 感染した家族を匿うか。 */
-  hideChoice(g: Game, rid: number, onDone: () => void): void {
-    const o = g.resident(rid);
-    const r = Hero.heroOf(g);
-    if (!o || !r || !o.alive || o.infectedDay == null) { onDone(); return; }
-    const s = g.settlement(o.sid);
-    this.ask('皆の目', [
-      `${s?.name ?? ''}の住民たちが言う。薬草はもうない。感染した${o.name}を、柵の外の小屋へ移せ、と。`,
-      `匿えば家族のそばに置けるが、同じ家の誰かに移るおそれがある。皆にも、しばらく怖がられる。外へ出せば、${o.name}は夜を一人で越えねばならない。`,
-      `（${o.name}は${Funeral.infectionLeft(g, o) <= 1 ? '今日の夕暮れに死ぬ' : `あと${Funeral.infectionLeft(g, o)}日`}。薬草があれば治る。）`,
-    ], [
-      { label: `${o.name}を匿う`, action: () => { Events.hide(g, o, true); this.startLifeQuiet(); onDone(); } },
-      { label: '外の小屋へ出す', action: () => { Events.exile(g, o); this.startLifeQuiet(); onDone(); } },
-    ], 0);
-  }
-
-  // ---- 結婚の申し出 ----
-
-  /** 結婚の申し出：受けるか、断るか。正解のない選択。 */
-  proposalChoice(g: Game, onDone: () => void): void {
-    const o = Events.pendingProposal(g);
-    if (!o) { onDone(); return; }
-    const s = g.settlement(o.sid);
-    const body = [`${o.name}（${Math.floor(o.age)}歳・${personLabel(o.age, o.job, o.sex, o.role)}）が、連れ合いにと申し出てきた。`];
-    if (s) body.push(`（結ばれれば、${s.name}のひとつ屋根の下で暮らす。守るものが増える。）`);
-    this.ask('申し出', body, [
-      { label: `${o.name}と結ばれる`, action: () => { Events.answerProposal(g, true); this.startLifeQuiet(); onDone(); } },
-      { label: '断る', action: () => { Events.answerProposal(g, false); this.startLifeQuiet(); onDone(); } },
-    ], 0);
-  }
-
-  // ---- 一生の振り返り ----
-
-  /** 一生の振り返り：点数はつけず、歩んだ道・家族・問いと答え・技・珍しい経歴・同じ季節の子。続けて、誰として続けるかを選ぶ。 */
-  lifeReview(g: Game, onPick: (s: Review.Successor) => void, onFlow: () => void): void {
-    const over = g.lifeOver;
-    const r = over ? g.resident(over.rid) : undefined;
-    if (!r) return;
-    // 人生と人生の間の時をもう流し終えていれば（ロードし直した時）、続ける人を選ぶ所から。
-    if (g.life.interlude?.done) { this.successorList(g, onPick, onFlow, g.life.interlude.done); return; }
-    this.mode = 'intro';
-    const p = this.openPanel('notebook review');
-    const rv = Review.review(g, r);
-    p.appendChild(el('h2', '', `一生　― ${rv.name}`));
-    const box = el('div', 'chron parch');
-    const sec = (head: string) => box.appendChild(el('div', 'nb-head small', head));
-    const line = (d: string, text: string, cls = 'info') => {
-      const l = el('div', `chron-line ${cls}`);
-      l.append(el('span', 'd small', d), el('span', '', text));
-      box.appendChild(l);
-    };
-    line('', rv.head, 'good');
-    line('', rv.born);
-    line('', rv.death, 'death');
-    sec('歩んだ道');
-    for (const n of rv.path) line(n.age != null ? `${n.age}歳` : `${n.day}日目`, n.text);
-    if (rv.answers.length) {
-      sec('問いと答え');
-      for (const a of rv.answers) line(`${a.age}歳`, `${a.q}――${a.a}`);
-    }
-    sec('家族');
-    for (const f of rv.family) line('', f);
-    if (rv.skills.length) { sec('身についた技'); line('', rv.skills.join('・')); }
-    if (rv.titles.length) {
-      sec('珍しい経歴');
-      for (const t of rv.titles) line(Review.nthText(t.nth), t.text, t.nth <= 1 ? 'good' : 'info');
-    }
-    if (rv.peers.length) {
-      sec('同じ季節に生まれた者');
-      for (const t of rv.peers) line('', t);
-    }
-    p.appendChild(box);
-    p.appendChild(el('p', 'center small', '世界は続く。'));
-    // 時を流す（ふつう）か、すぐに続けるか。
-    const opts: DialogOption[] = [
-      { label: '時を流す', note: '　（何年かが過ぎた後の世界で、続ける人を選ぶ）', action: onFlow },
-      { label: '時を流さず、すぐに続ける', note: '　（いまの顔ぶれから、続ける人を選ぶ）', action: () => this.successorList(g, onPick, onFlow, null) },
-      this.closeWorldOption(g, () => this.lifeReview(g, onPick, onFlow)),
-    ];
-    p.appendChild(this.optionList(opts, 0));
-    p.appendChild(el('div', 'hint small', 'W/S：選択　F/Space：決定'));
-  }
-
-  /** 「この世界を閉じる」の選び（確かめてから閉じる）。 */
-  private closeWorldOption(g: Game, back: () => void): DialogOption {
-    return {
-      label: 'この世界を閉じる',
-      note: '　（人物の記録を一人選んで、新しい世界へ）',
-      action: () => {
-        // 一生の終わりの間、main は 'dialog' のウィンドウを閉じて振り返りを開き直すので、振り返りと同じ閉じられないウィンドウにする（戻るのは「やめる」で）。
-        this.ask('この世界を閉じる', ['この世界の集落も、住民も、年代記も、もう見ることはない。', '本当に閉じるか。'], [
-          { label: '閉じる', action: () => { this.mode = 'none'; this.closeWorld(g); } },
-          { label: 'やめる', action: back },
-        ], -1);
-      },
-    };
-  }
-
-  /** 続ける人を選ぶ。時を流した後なら、「◯年後……」の結び（家族の消息・集落・世界）を先に見せる。 */
-  successorList(g: Game, onPick: (s: Review.Successor) => void, onFlow: () => void, after: Flow.InterludeResult | null): void {
-    const r = g.resident(g.lifeOver?.rid ?? null);
-    if (!r) return;
-    this.mode = 'intro';
-    const p = this.openPanel('notebook review');
-    p.appendChild(el('h2', '', after ? after.title : '誰として続けるか'));
-    if (after) {
-      const box = el('div', 'chron parch');
-      for (const t of after.lines) {
-        const l = el('div', `chron-line ${t.includes('死んだ') || t.includes('落ちた') ? 'death' : 'info'}`);
-        l.append(el('span', 'd small', ''), el('span', '', t));
-        box.appendChild(l);
-      }
-      p.appendChild(box);
-    }
-    p.appendChild(el('p', 'center small', '世界は続く。誰として、この先を生きるか。'));
-    // 生まれを選ぶ誰か：候補の画面を開く（戻ると、この一覧へ）。候補の様子をこの一覧に並べると、家族と縁の行が埋もれる。
-    const open = (c: Review.Successor) => c.kind === 'lottery'
-      ? this.chooseBirth(Birth.laterCandidates(g), (cand) => onPick({ ...c, cand }), () => this.successorList(g, onPick, onFlow, after))
-      : onPick(c);
-    const opts: DialogOption[] = Review.successors(g, r).map((c) => ({ label: c.label, note: `　${c.note}`, action: () => open(c) }));
-    // すぐに続ける時は、振り返りに戻って時を流すこともできる。
-    if (!after) opts.push({ label: '戻る', note: '　（振り返りへ）', action: () => this.lifeReview(g, onPick, onFlow) });
-    opts.push(this.closeWorldOption(g, () => this.successorList(g, onPick, onFlow, after)));
-    p.appendChild(this.optionList(opts, 0));
-    p.appendChild(el('div', 'hint small', 'W/S：選択　F/Space：決定'));
-  }
-
-  /**
-   * 人生と人生の間の早送りの景色を始める。景色を隠さないようページは開かず、画面の下に年代記の行を重ね、
-   * 下の欄・記録・地図を隠す（亡くなった人の欄も消える）。画面上部の暦は残す。
-   */
-  timelapse(): void {
-    // 振り返りのページを閉じる（intro の間は closeModal が閉じないので、ここで直に）。
-    this.modal.innerHTML = '';
-    this.modal.classList.remove('open');
-    this.opts = [];
-    this.mode = 'intro';
-    this.root.classList.add('lapsing');
-    this.lapseLines.innerHTML = '';
-    this.flowShown = 0;
-    this.lapseHint.innerHTML = '';
-    const skip = el('span', 'lapse-skip', '飛ばす');
-    skip.addEventListener('click', () => this.onLapseSkip?.());
-    this.lapseHint.append(el('span', '', 'Space 長押し：速く　Enter：'), skip);
-  }
-
-  /** 早送りの間、毎フレーム呼ぶ：新しく流れた行を足す。大きな出来事の行が来たら、その種類を返す（ゆっくりにするため）。 */
-  timelapseTick(g: Game): Flow.FlowLine['big'] | null {
-    const f = g.flowing;
-    if (!f) return null;
-    let big: Flow.FlowLine['big'] | null = null;
-    // 古い行は前から捨てられるので、配列の位置ではなく、流れ始めてからの通し番号で数える。
-    this.flowShown = Math.max(this.flowShown, f.dropped);
-    for (; this.flowShown < f.dropped + f.lines.length; this.flowShown++) {
-      const e = f.lines[this.flowShown - f.dropped];
-      const l = el('div', `lapse-line${e.big ? ` big ${e.big}` : ''}`);
-      l.append(el('span', 'd', `${eraOf(g.cal, e.day)}年${seasonName(g.cal, e.day)}`), el('span', '', e.text));
-      this.lapseLines.appendChild(l);
-      if (e.big && big !== 'death' && big !== 'fall') big = e.big;
-    }
-    while (this.lapseLines.children.length > 5) this.lapseLines.firstChild!.remove();
-    return big;
-  }
-
-  /** 飛ばしている間の知らせ。 */
-  timelapseSkipping(): void {
-    this.lapseHint.textContent = '時を急いでいる……';
-  }
-
-  /** 早送りの景色を終える。 */
-  timelapseEnd(): void {
-    this.root.classList.remove('lapsing');
-    this.lapseLines.innerHTML = '';
-  }
-
-  /** この世界を閉じる（世界が閉じるのは、主人公が自分で選んだ時だけ）。人物の記録を一人選んで、新しい世界へ。 */
-  closeWorld(g: Game): void {
-    if (this.mode === 'closing') return;
-    this.mode = 'closing';
-    const p = this.openPanel('closing');
-    p.appendChild(el('h1', 'title', '世界を閉じる'));
-    p.appendChild(el('p', 'center', g.emptySince != null ? 'この世界の灯は、もう消えている。それでも世界は続く。だが、あなたはここで目を閉じる。' : 'この世界の灯は、まだ消えていない。だが、あなたはここで目を閉じる。'));
-    p.appendChild(el('p', 'center small', `${g.clock.day}日目。${g.stats.killed}体の死者を討った。生まれた子は${g.stats.births}人、失った命は${g.stats.deaths}人。集落は${g.settlements.length}を数えた。`));
-    // 人物の記録の引き継ぎ：最後まで生きていた人から一人を選ぶ。
-    const cands = Records.endCandidates(g);
-    const start = (r: Resident | undefined) => { Records.bequeath(g, r); this.mode = 'none'; this.onNewWorld?.(); };
-    const opts: DialogOption[] = [];
-    if (cands.length) {
-      p.appendChild(el('p', 'center', '次の世界へ、誰の記録を引き継ぐか。選んだ人は、新しい世界に流れ者として現れる。'));
-      for (const r of cands) opts.push({ label: r.name, note: `　${Records.personLine(r)}・${g.settlement(r.sid)?.name ?? '旅の空'}`, action: () => start(r) });
-      opts.push({ label: '誰も引き継がずに始める', action: () => start(undefined) });
-    } else {
-      const legend = Records.legendCandidate(g);
-      p.appendChild(el('p', 'center', legend ? `生き残った者はいない。${legend.name}の名が、新しい世界の言い伝えとして残る。` : '生き残った者はいない。'));
-      opts.push({ label: '新しい世界を始める', action: () => start(legend) });
-    }
-    const row = el('div', 'start-row');
-    row.appendChild(this.optionList(opts, 0));
-    p.appendChild(row);
-  }
+  /** 題の画面など、外から組み立てる画面。 */
+  custom(kind: string, title: string, draw: (b: HTMLElement) => void, o: { back?: string; stay?: boolean } = {}): void { this.show(kind, title, draw, o); }
 }
+const itemScore0 = (it: Item | undefined): number => (it ? itemScore(it) : 0);
 
-/** 思い出の行の先頭（「七つの年」「十二の年」）。 */
-function ageYear(a: number): string {
-  if (a < 1) return '生まれた年';
-  return a < 10 ? `${kanjiNum(a)}つの年` : `${kanjiNum(a)}の年`;
-}

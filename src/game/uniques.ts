@@ -1,0 +1,85 @@
+// 固有装備。強さではなく、技の動きを変える。tweak はその技の値を書き換え、flag は規則のほかの所（triggers.ts など）が見る。
+import type { Params } from './skills';
+import type { ItemKind, StatKey } from './types';
+
+export interface Unique {
+  id: string;
+  name: string;
+  kind: ItemKind;
+  base: string;
+  /** 効きの説明（画面に出す）。 */
+  text: string;
+  lore: string;
+  stats: readonly (readonly [StatKey, number])[];
+  skill?: string;
+  tweak?(P: Params): void;
+  flags?: Record<string, number>;
+  /** 落ち始める段階。 */
+  from: number;
+  /** この主だけが落とす。 */
+  boss?: string;
+}
+const U = (u: Unique): Unique => u;
+const f = (P: Params, name: string): void => { P.f.add(name); };
+
+const LIST: Unique[] = [
+  // ───── 剣と盾
+  U({ id: 'thousand', name: '千の剣の柄', kind: 'weapon', base: 'sword', skill: 'whirl', text: '「旋回斬り」が六度回り、敵を退けず引き込む。', lore: '抜いた数を、誰も数えていない。', stats: [['cut', 25], ['speed', 6]], tweak: (P) => { P.n += 3; P.pull = 110; P.push = 0; }, from: 5, boss: 'swordheap' }),
+  U({ id: 'gatekeeper', name: '門扉の欠片', kind: 'hands', base: 'gauntlets', skill: 'bash', text: '「盾打ち」が全方位に広がり、壁のように敵を押し返す。', lore: '砦は落ちた。扉は最後まで開かなかった。', stats: [['armor', 30], ['poiseDmg', 20]], tweak: (P) => { P.ring += 3; P.area *= 1.15; P.push *= 1.6; }, from: 4, boss: 'warden' }),
+  U({ id: 'mirror', name: '割れた鏡の手甲', kind: 'hands', base: 'gauntlets', skill: 'riposte', text: '「返し刃」の構えが倍の間続き、弾くたびに三方へ聖なる跡を残す。', lore: '映った顔が、先に目を閉じる。', stats: [['holy', 18], ['crit', 5]], tweak: (P) => { P.dur *= 2; P.leave = 'holy'; P.area *= 1.3; }, from: 9 }),
+  U({ id: 'procession', name: '葬列の靴', kind: 'feet', base: 'boots', skill: 'lunge', text: '「踏み込み斬り」が通った跡に火を残し、倒した敵が爆ぜる。', lore: '先を歩いた者の足跡だけが、今も乾かない。', stats: [['move', 8], ['fire', 15]], tweak: (P) => { P.leave = 'fire'; P.burst += 1.2; }, from: 7 }),
+  // ───── 両手武器
+  U({ id: 'headsman', name: '首切りの大刃', kind: 'weapon', base: 'great', skill: 'sweep', text: '「薙ぎ払い」が一回りする。血を流す敵の体力を大きく削る。', lore: '研いだ跡が、柄より深い。', stats: [['cut', 30], ['bleed', 40]], tweak: (P) => { f(P, 'full'); P.bleed += 0.6; }, from: 3, boss: 'headsman' }),
+  U({ id: 'abyss', name: '奈落の底石', kind: 'amulet', base: 'charm', skill: 'leap', text: '「大割り」の落ちた所から、三つの揺れが外へ広がる。', lore: '落とした石の音を、まだ誰も聞いていない。', stats: [['area', 12], ['blunt', 20]], tweak: (P) => f(P, 'quake'), from: 16, boss: 'quarry' }),
+  U({ id: 'furrow', name: '畝起こし', kind: 'weapon', base: 'great', skill: 'wave', text: '「地走り」が三筋に分かれ、跡に油が染み出す。', lore: '畑を耕す道具だった。いまも耕している。', stats: [['cut', 20], ['fire', 20]], tweak: (P) => { P.n += 2; P.leave = 'oil'; }, from: 6 }),
+  U({ id: 'hoarse', name: '嗄れた角笛', kind: 'amulet', base: 'charm', skill: 'warcry', text: '「鬨の声」が三度続けて響き、間が半分になる。', lore: '助けは来なかった。それでも吹いた。', stats: [['hp', 30], ['poise', 20]], tweak: (P) => { P.echo += 2; P.cd *= 0.5; }, from: 8 }),
+  // ───── 槍
+  U({ id: 'hedge', name: '千本垣', kind: 'weapon', base: 'spear', skill: 'flurry', text: '「槍衾」が四方へも突き出す。', lore: '列の最後の一人が、列のまま立っていた。', stats: [['pierce', 25], ['speed', 5]], tweak: (P) => { P.ring += 3; }, from: 6 }),
+  U({ id: 'tether', name: '帰り縄', kind: 'hands', base: 'gauntlets', skill: 'hurl', text: '「投げ槍」が一度に三本飛び、手元の槍が六本まで増える。', lore: '投げた者より、槍の方が帰りたがった。', stats: [['pierce', 18], ['shot', 15]], tweak: (P) => { f(P, 'volley'); P.n += 3; }, from: 5 }),
+  U({ id: 'longnail', name: '棺の長釘', kind: 'weapon', base: 'spear', skill: 'pierce', text: '「貫き」が倍の長さに届き、貫いた敵をその場に縫い止める。', lore: '蓋を閉じるには、長すぎた。', stats: [['pierce', 30]], tweak: (P) => { P.area *= 1.7; P.root += 1.3; }, from: 11 }),
+  U({ id: 'heel', name: '鳥影の靴', kind: 'feet', base: 'boots', skill: 'vault', text: '「跳び退き突き」の間がなくなり、跳ぶたびに矢じりが三方へ散る。', lore: '地に着いた跡がない。', stats: [['move', 6], ['crit', 6]], tweak: (P) => { P.cd = 0; P.ring += 2; }, from: 13 }),
+  // ───── 鈍器
+  U({ id: 'clapper', name: '鐘守りの舌', kind: 'weapon', base: 'mace', skill: 'toll', text: '「鐘鳴らし」の輪が五つになり、外の敵を内へ引き込む。', lore: '沈んだ鐘の中で、いまも揺れている。', stats: [['blunt', 28], ['holy', 12]], tweak: (P) => { P.n += 2; f(P, 'inward'); }, from: 8, boss: 'toller' }),
+  U({ id: 'marrow', name: '髄啜り', kind: 'hands', base: 'gauntlets', skill: 'break', text: '「骨割り」で爆ぜた所に穢れが残り、体力を啜る。', lore: '巨人の骨にも、歯形があった。', stats: [['blunt', 16], ['taint', 18]], tweak: (P) => { P.leave = 'rot'; P.leech += 0.04; P.area *= 1.2; }, from: 17, boss: 'bones' }),
+  U({ id: 'anvil', name: '歩く金床', kind: 'feet', base: 'boots', skill: 'tremor', text: '「震え足」が倍の間続き、踏んだ所から炎が立つ。', lore: '運べる重さではないと、皆が言った。', stats: [['armor', 40], ['move', -4]], tweak: (P) => { P.dur *= 2; P.leave = 'fire'; }, from: 10 }),
+  U({ id: 'judge', name: '裁き手の槌', kind: 'weapon', base: 'mace', skill: 'crush', text: '「砕き」が二度落ちる。二度目は光の鐘となって、広く深く。', lore: '一度目は問い。二度目は答え。', stats: [['blunt', 22], ['holy', 22]], tweak: (P) => { P.echo += 1; f(P, 'heavyecho'); P.leave = 'holy'; }, from: 20 }),
+  // ───── 弓
+  U({ id: 'murder', name: '鴉の群れ', kind: 'weapon', base: 'bow', skill: 'volley', text: '「連ね矢」の矢が敵を追い、二度まで飛び移る。', lore: '羽根はすべて、同じ一羽から抜かれた。', stats: [['pierce', 18], ['shot', 20]], tweak: (P) => { P.home += 5; P.chain += 2; }, from: 6 }),
+  U({ id: 'weather', name: '降り続く雨', kind: 'amulet', base: 'charm', skill: 'rain', text: '「雨矢」が狙った所ではなく、自分のまわりに降り続ける。', lore: '埋めた日から、止んでいない。', stats: [['shot', 18], ['area', 10]], tweak: (P) => { f(P, 'follow'); P.n += 4; P.area *= 1.35; }, from: 9 }),
+  U({ id: 'starfall', name: '星見の大弓', kind: 'weapon', base: 'bow', skill: 'longshot', text: '「貫き矢」が端まで行くと戻り、通った先に星の火を残す。', lore: '射たのは敵ではなく、消えかけた星だった。', stats: [['pierce', 25], ['holy', 20]], tweak: (P) => { P.ret = true; P.leave = 'holy'; }, from: 18, boss: 'stargazer' }),
+  U({ id: 'poacher', name: '密猟者の手袋', kind: 'hands', base: 'gauntlets', skill: 'snare', text: '「虎挟み」が三つずつ投げられ、挟まれた敵は必ず深手を負う。', lore: '指が一本、足りない。', stats: [['far', 25], ['crit', 4]], tweak: (P) => { P.n += 2; P.crit += 1; }, from: 4 }),
+  // ───── 祭具
+  U({ id: 'vigil', name: '寝ずの灯', kind: 'weapon', base: 'rite', skill: 'orbit', text: '「巡る灯」が六つになり、狙った所に留まって巡る。', lore: '消す者がいないだけだった。', stats: [['holy', 25], ['spirit', 10]], tweak: (P) => { P.n += 3; f(P, 'stay'); P.area *= 1.2; }, from: 5 }),
+  U({ id: 'moths', name: '蛾の数珠', kind: 'ring', base: 'ring', skill: 'sending', text: '「送り火」が九つになり、敵を貫いて飛び続ける。', lore: '灯を数えていた。いつからか、灯に数えられていた。', stats: [['rite', 14], ['holy', 10]], tweak: (P) => { P.n += 4; P.pierce += 2; P.dmg *= 0.85; }, from: 7 }),
+  U({ id: 'handbell', name: '逆さの手鈴', kind: 'weapon', base: 'rite', skill: 'knell', text: '「鐘の結界」が自分について回り、倍の速さで鳴る。', lore: '振らないほど、よく鳴る。', stats: [['holy', 20], ['cdr', 8]], tweak: (P) => { f(P, 'carry'); f(P, 'fast'); }, from: 12 }),
+  U({ id: 'hangrope', name: '巨木の縄', kind: 'amulet', base: 'charm', skill: 'rope', text: '「縛り縄」が四方の敵をまとめて引き寄せ、束ねた敵を長く縛る。', lore: 'ほどいた数だけ、結び目が増える。', stats: [['taint', 12], ['cdr', 6]], tweak: (P) => { P.ring += 3; P.root += 1.2; }, from: 9, boss: 'root' }),
+  // ───── 火
+  U({ id: 'slick', name: '油問屋の印', kind: 'ring', base: 'ring', skill: 'oil', text: '「油壺」が落ちた時に自ら火がつく。', lore: '帳簿だけが、よく燃えた。', stats: [['fire', 16], ['burn', 25]], tweak: (P) => { P.leave = 'fire'; P.area *= 1.2; }, from: 3 }),
+  U({ id: 'kiln', name: '窯番の手', kind: 'hands', base: 'gauntlets', skill: 'torch', text: '「火壺」が三つに分かれ、落ちた所でもう一度弾む。', lore: '熱いと言ったのは、最初の日だけだった。', stats: [['fire', 22]], tweak: (P) => { P.n += 2; P.echo += 1; P.dmg *= 0.8; }, from: 6 }),
+  U({ id: 'pyrewalk', name: '野辺の火の靴', kind: 'feet', base: 'boots', skill: 'firewalk', text: '「燃え道」の間がほとんどなくなり、炎が倍の間残る。', lore: '煙の行く方へ、歩くだけでよかった。', stats: [['move', 7], ['burn', 20]], tweak: (P) => { P.cd *= 0.25; P.dur *= 2; }, from: 9 }),
+  U({ id: 'magazine', name: '崩れた火薬庫の鍵', kind: 'amulet', base: 'charm', skill: 'keg', text: '「火薬樽」が三つ並び、火がなくとも早く爆ぜる。', lore: '橋を落としたのは、敵ではない。', stats: [['fire', 20], ['area', 10]], tweak: (P) => { P.n += 2; P.wind *= 0.35; P.dmg *= 0.75; }, from: 6, boss: 'rider' }),
+  U({ id: 'censer', name: '疫病医の嘴', kind: 'head', base: 'helm', skill: 'smoke', text: '「薬煙」が敵を腐らせるようになり、倍の間残る。', lore: '治せないと知っていて、通い続けた。', stats: [['heal', 20], ['rot', 30]], tweak: (P) => { f(P, 'rotsmoke'); P.dur *= 2; }, from: 9, boss: 'plague' }),
+  // ───── 祈り
+  U({ id: 'finger', name: '指さす聖者の指', kind: 'ring', base: 'ring', skill: 'smite', text: '「裁きの光」が、さらに三体へ飛び移る。', lore: '石の指は、いつも誰かの方を向いている。', stats: [['holy', 16], ['crit', 4]], tweak: (P) => { P.chain += 3; }, from: 5 }),
+  U({ id: 'thorncoat', name: '茨の祈祷衣', kind: 'body', base: 'robe', skill: 'aegis', text: '「護りの祈り」をまとった時にも爆ぜ、受けた傷を三倍にして返す。', lore: '内側に、棘を向けて着る。', stats: [['hp', 40], ['holy', 14]], tweak: (P) => f(P, 'burst'), flags: { thornward: 1 }, from: 8 }),
+  U({ id: 'lampoil', name: '礼拝堂の灯芯', kind: 'amulet', base: 'charm', skill: 'nova', text: '「巡りの祈り」が三度広がり、敵を手元へ寄せる。', lore: '消してはならないと、消した者が書き残した。', stats: [['prayer', 22], ['spiritRegen', 15]], tweak: (P) => { P.echo += 2; P.pull = 170; f(P, 'fullecho'); }, from: 10, boss: 'lampkeeper' }),
+  U({ id: 'ringer', name: '降鐘の綱', kind: 'hands', base: 'gauntlets', skill: 'hammers', text: '「降る鐘」が敵を選んで落ちる。', lore: '引けば落ちる。それだけの仕掛け。', stats: [['holy', 18], ['prayer', 12]], tweak: (P) => { f(P, 'seek'); P.n += 1; }, from: 14 }),
+  U({ id: 'roll', name: '眠る者の名簿', kind: 'head', base: 'helm', skill: 'warden', text: '「守り人の影」が三人現れる。', lore: '最後の頁に、自分の名がある。', stats: [['ally', 30], ['hp', 25]], tweak: (P) => { P.n += 2; P.dmg *= 0.8; }, from: 12 }),
+  // ───── 穢れ
+  U({ id: 'crown', name: '骸の冠', kind: 'head', base: 'helm', skill: 'raise', text: '「骸起こし」で起こせる数が大きく増え、骸が倒れる時に爆ぜる。', lore: '誰も跪かなかった。だから皆、倒した。', stats: [['ally', 35], ['taint', 15]], tweak: (P) => { P.n += 2; }, flags: { thrallburst: 1 }, from: 8 }),
+  U({ id: 'leechring', name: '蛭の指輪', kind: 'ring', base: 'ring', skill: 'lance', text: '「血の槍」が三本に分かれ、当たると体力が戻る。', lore: '外すと、跡が笑っている。', stats: [['taint', 16], ['hp', 25]], tweak: (P) => { P.n += 2; P.leech += 0.035; P.dmg *= 0.75; }, from: 6 }),
+  U({ id: 'bogheart', name: '沼の心の臓', kind: 'amulet', base: 'charm', skill: 'mire', text: '「穢れ沼」が自分について回る。', lore: '底のない所ほど、よく脈を打つ。', stats: [['taint', 18], ['rot', 25]], tweak: (P) => { f(P, 'carry'); P.dur *= 1.4; }, from: 10 }),
+  U({ id: 'ribcage', name: '肋の籠', kind: 'body', base: 'mail', skill: 'bones', text: '「骨の輪」が渦を巻いて二周する。', lore: '中身は、先に出て行った。', stats: [['armor', 45], ['taint', 14]], tweak: (P) => { f(P, 'spiral'); P.n += 3; }, from: 13 }),
+  U({ id: 'twin', name: '影の双子', kind: 'body', base: 'leather', skill: 'shadow', text: '「影渡り」で残した影が、敵を引き付けて立ち続ける。', lore: 'どちらが残ったのか、もう確かめられない。', stats: [['move', 5], ['dodge', 1]], tweak: (P) => { f(P, 'decoy'); P.cd *= 0.6; }, from: 11 }),
+  U({ id: 'charnel', name: '納骨堂の鍵', kind: 'ring', base: 'ring', skill: 'corpseburst', text: '「骸爆ぜ」が、まわりの骸すべてを一度に爆ぜさせる。', lore: '開ける扉は、内側にしかない。', stats: [['taint', 20], ['area', 8]], tweak: (P) => f(P, 'all'), from: 15 }),
+  U({ id: 'pall', name: '棺覆い', kind: 'body', base: 'robe', skill: 'shroud', text: '「穢れの衣」が体力を減らさなくなり、大きく広がる。', lore: '掛けられていた布を、着て歩いている。', stats: [['taint', 16], ['resist', 12]], tweak: (P) => { f(P, 'painless'); P.area *= 1.35; }, from: 9 }),
+  // ───── 技を選ばない物
+  U({ id: 'lychkey', name: '門の閂', kind: 'amulet', base: 'charm', text: '回避した跡に影が残り、敵の一打を一度だけ引き受ける。', lore: '内から掛けるようにできている。', stats: [['hp', 35], ['dodge', 1]], flags: { dodgeshade: 1 }, from: 10 }),
+  U({ id: 'lastmeal', name: '最後の匙', kind: 'ring', base: 'ring', text: '薬を飲むと、まわりの敵が一斉に燃え上がる。', lore: '誰かが、皿まで洗ってあった。', stats: [['flask', 1], ['heal', 15]], flags: { flaskburn: 1 }, from: 5 }),
+  U({ id: 'riderboot', name: '焼けた騎手の拍車', kind: 'feet', base: 'boots', text: '回避が長い突進になり、触れた敵を焼いて弾く。', lore: '馬はもう、いない。', stats: [['move', 9], ['fire', 14]], flags: { dodgecharge: 1 }, from: 7, boss: 'rider' }),
+  U({ id: 'hound', name: '館の猟犬の首輪', kind: 'amulet', base: 'charm', text: '通常攻撃の三段目が、獣の影となって前へ走る。', lore: '名は削り取られている。噛み跡で。', stats: [['melee', 18], ['speed', 8]], flags: { houndstrike: 1 }, from: 20, boss: 'manor' }),
+  U({ id: 'firstwatch', name: '最初の番人の兜', kind: 'head', base: 'helm', text: '体力が尽きる一打を受けた時、一度だけ踏みとどまり、まわりの時が止まる（夜が明けるまで一度）。', lore: '内側に、数え切れない夜の傷。', stats: [['hp', 60], ['resist', 10]], flags: { laststand: 1 }, from: 28, boss: 'firstkeeper' }),
+  U({ id: 'ballast', name: '沈んだ宿の碇', kind: 'weapon', base: 'mace', text: '通常攻撃が敵を退けず引き寄せ、三段目で水が渦を巻く。', lore: '川上にはない。海の物だ。', stats: [['blunt', 30], ['area', 8]], flags: { anchor: 1 }, from: 10 }),
+];
+export const UNIQUES: Record<string, Unique> = Object.fromEntries(LIST.map((u) => [u.id, u]));
+export const UNIQUE_IDS: readonly string[] = LIST.map((u) => u.id);

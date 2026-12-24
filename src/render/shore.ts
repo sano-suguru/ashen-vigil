@@ -4,7 +4,8 @@
 // 遅い所は曲がりの内と合流の角に澱み（泡と落ち葉が溜まる）。水の色は流れてきた土地の色を帯び（沼の水は茶色い）、
 // 支流の水は合流の後しばらく本流の片側に色を残す。岸は場所で姿を変える（泥・草が水際まで張り出す・石の岸・崩れ）。
 // 流れの動きそのものは第3段階で見せるので、ここでは焼かない。
-import { SHOAL_DRY as SHOAL_DRY_, type World } from '../world/world';
+import { SHOAL_DRY as SHOAL_DRY_ } from '../world/surface';
+import type { Zone } from '../world/zone';
 import type { River } from '../world/water';
 import { B_SWAMP as B_SWAMP_, B_FOREST as B_FOREST_, B_HIGH as B_HIGH_, B_ASH as B_ASH_, B_BATTLE as B_BATTLE_ } from '../world/terrain';
 import { hash2 as hash2_, valueNoise as valueNoise_ } from '../core/rng';
@@ -118,7 +119,7 @@ interface Looks {
 }
 const looks = new WeakMap<readonly River[], Looks>();
 
-function biomeAt(world: World, x: number, y: number): number {
+function biomeAt(world: Zone, x: number, y: number): number {
   const gx = Math.max(0, Math.min(GRID_W - 1, Math.floor(x / CELL))), gy = Math.max(0, Math.min(GRID_H - 1, Math.floor(y / CELL)));
   return world.terrain.biome[gx + gy * GRID_W];
 }
@@ -128,7 +129,7 @@ function biomeAt(world: World, x: number, y: number): number {
  * 速さ：傾き（world の v）を世界の中で比べた値に、川幅の狭まりと瀬と淵（曲がりの間は浅く速い瀬、曲がりの頂は深く遅い淵）を足す。
  * 色：源の土地の色から始め、流れる土地の色へ少しずつ寄り、合流では支流の色を幅の割合で混ぜる。
  */
-export function riverLooks(world: World): Looks {
+export function riverLooks(world: Zone): Looks {
   const rivers = world.rivers;
   let L = looks.get(rivers);
   if (L) return L;
@@ -229,7 +230,7 @@ const SEAM_CAP = 64;
  * 湖の水と川の水が触れる所（口だけでなく、川が湖の縁に沿って流れる所も）で 0 を通り、湖の側で正、川の側で負になる。
  * 距離は水の中だけを通って測る（細い陸を挟んで並ぶだけの川と湖は、混ぜない）。陸のマスは隣の水から値を受け取るだけ（岸で直線でつなぐため）。
  */
-function seamField(world: World): { seam: Float32Array; dry: Float32Array } {
+function seamField(world: Zone): { seam: Float32Array; dry: Float32Array } {
   const wf = world.water, edge = wf.edge, lake = wf.lake, N = GRID_W * GRID_H;
   const dL = new Float32Array(N).fill(SEAM_CAP), dR = new Float32Array(N).fill(SEAM_CAP), dry = new Float32Array(N).fill(SEAM_CAP), wet = new Uint8Array(N);
   // 測るのは湖のまわりだけ（湖から SEAM_CAP より遠い所は、川なら -SEAM_CAP のまま。湖のまわりの四角から出る道は SEAM_CAP より長い）。
@@ -322,13 +323,13 @@ function mouthAt(mouths: readonly Mouth[], x: number, y: number, o: Shore, seed:
 
 /** 点ごとに呼ぶ所で、直前の世界の見た目の値を引き直さずに使う（地面のチャンクを焼く間は同じ世界が続く）。 */
 let lastRivers: readonly River[] | null = null, lastLooks: Looks | null = null;
-function looksOf(world: World): Looks {
+function looksOf(world: Zone): Looks {
   if (world.rivers !== lastRivers) { lastLooks = riverLooks(world); lastRivers = world.rivers; }
   return lastLooks!;
 }
 
 /** 一つのマスの近くの川の点（か湖）から見た、(x, y) の曲がり・速さ・深さ。cell に入れて返す。 */
-function cellShore(world: World, L: Looks, nv: number, x: number, y: number, c: Cell): void {
+function cellShore(world: Zone, L: Looks, nv: number, x: number, y: number, c: Cell): void {
   c.inner = 0; c.v = 0.3; c.deep = 16; c.lake = 0; c.pool = 0; c.fx = 0; c.fy = 0; c.eddy = 0; c.tr = 0; c.tg = 0; c.tb = 0;
   if (nv === 0x7fffffff) return;
   if (nv < 0) {
@@ -368,7 +369,7 @@ const CELLS: Cell[] = [0, 1, 2, 3].map(() => ({ inner: 0, v: 0, deep: 0, lake: 0
  * (x, y) の岸の様子。近くの川の点はマス（CELL）ごとに一つなので、まわりの四つのマスから見た値を、
  * 水の縁の距離（water.at）と同じく直線でつなぐ（マスの境で色が段になって切れないように）。
  */
-export function shoreAt(world: World, x: number, y: number, o: Shore): Shore {
+export function shoreAt(world: Zone, x: number, y: number, o: Shore): Shore {
   const wf = world.water;
   o.e = wf.at(x, y);
   o.walk = o.silt = wf.shoalAt(x, y);

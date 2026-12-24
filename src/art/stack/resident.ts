@@ -48,7 +48,7 @@ export interface Rig {
   /** 主人公（騎士でない住民が戦う姿）：片手武器なら左手に丸盾か松明。 */
   hero?: import('./knight').Off;
   /** 主人公の右手の物（ドット絵の heroSprite の weapon）：剣・槍・杖・務めの道具。 */
-  weapon?: 'sword' | 'spear' | 'stick' | 'tool';
+  weapon?: 'sword' | 'spear' | 'stick' | 'mace' | 'staff' | 'tool';
   /** 丸盾の面の向き（外側）。 */
   shieldN?: V3;
   /** 手の物を持たない（亡骸。帽子や背の物は残す）。 */

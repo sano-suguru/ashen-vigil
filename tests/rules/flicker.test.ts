@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { flame, breath, waver, seedAt } from '../../src/render/flicker';
 import type { LightSource } from '../../src/game/light';
 
-const fire: LightSource = { x: 300, y: 420, z: 12, r: 115, flicker: 1, warm: 1, power: 1, fire: true };
+const fire: LightSource = { x: 300, y: 420, z: 12, r: 115, k: 1, rgb: [1, 0.6, 0.3], flicker: 1, fire: true };
 /** t0 から dt ごとに n 回の値。 */
 const series = (f: (t: number) => number, n = 2000, dt = 1 / 60, t0 = 10) => Array.from({ length: n }, (_, i) => f(t0 + i * dt));
 const spread = (v: number[]) => { const m = v.reduce((a, b) => a + b, 0) / v.length; return Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length); };
@@ -34,7 +34,7 @@ describe('灯りのゆらぎ', () => {
   });
 
   test('穢れた祭壇はゆっくり脈打つ（細かく揺れない）', () => {
-    const altar: LightSource = { x: 50, y: 60, z: 10, r: 80, flicker: 0.5, warm: 0, power: 0, color: [0.55, 0.75, 0.35], pulse: true };
+    const altar: LightSource = { x: 50, y: 60, z: 10, r: 80, k: 1, flicker: 0.5, rgb: [0.55, 0.75, 0.35], pulse: true };
     const v = series((t) => waver(altar, t, 1.4, 0), 600);
     expect(Math.max(...v) - Math.min(...v)).toBeGreaterThan(0.2);
     // 1/60 秒ごとの変わり方は、火よりずっと小さい。
@@ -44,9 +44,9 @@ describe('灯りのゆらぎ', () => {
   });
 
   test('祈りの灯り・浄めた祭壇・家の灯りは、火よりずっと揺れない', () => {
-    const prayer: LightSource = { x: 10, y: 10, z: 14, r: 105, flicker: 0.4, warm: 0.8, power: 0.7, color: [1, 0.8, 0.42], night: true };
-    const cleansed: LightSource = { ...prayer, flicker: 0.15, color: [0.66, 0.82, 1] };
-    const home: LightSource = { x: 10, y: 10, z: 12, r: 62, flicker: 0.3, warm: 0.9, power: 0.35, home: true };
+    const prayer: LightSource = { x: 10, y: 10, z: 14, r: 105, k: 1, flicker: 0.4, rgb: [1, 0.8, 0.42] };
+    const cleansed: LightSource = { ...prayer, flicker: 0.15, rgb: [0.66, 0.82, 1] };
+    const home: LightSource = { x: 10, y: 10, z: 12, r: 62, k: 1, rgb: [1, 0.8, 0.5], flicker: 0.3 };
     const f = spread(series((t) => waver(fire, t, 0.5, 0)));
     for (const l of [prayer, cleansed, home]) expect(spread(series((t) => waver(l, t, 1.4, 0)))).toBeLessThan(f * 0.5);
   });

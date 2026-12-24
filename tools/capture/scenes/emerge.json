@@ -1,9 +1,0 @@
-{
-  "name": "emerge",
-  "duration": 4,
-  "preset": "emerge",
-  "time": "night",
-  "weather": "clear",
-  "light": "dusk",
-  "clearEnemies": true
-}

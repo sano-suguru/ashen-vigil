@@ -1,5 +1,6 @@
 // 世界の中の、音の出どころを選ぶ（音の側。ゲームの状態を読むだけで、乱数は Math.random でよい。AGENTS.md）。
-import type { Undead } from '../game/types';
+/** 音の出どころになる敵の、要る所だけ。 */
+export interface Undead { id: number; kind: string; x: number; y: number; heading: number; moving: boolean; deadT: number; lurk?: boolean }
 
 /** 夜のうめき声の出どころ：左右（-1..1）と、主人公からの遠さ。 */
 export interface GroanSource {
@@ -24,8 +25,8 @@ const MAX_SOURCES = 12;
 export function groanSources(undead: readonly Undead[], x: number, y: number, light: number, panOf: (x: number, y: number) => number): GroanSource[] {
   const out: GroanSource[] = [];
   for (const u of undead) {
-    // 潜む枝絡みと、枝に吊られて待つ吊られ屍は黙っている（待ち伏せを声で明かさない。予兆は縄のきしみ）。
-    if (u.deadT > 0 || u.burnT > 0 || u.lurk || u.hang || !GROANERS.has(u.kind)) continue;
+    // 潜む者は黙っている（待ち伏せを声で明かさない）。
+    if (u.deadT > 0 || u.lurk || !GROANERS.has(u.kind)) continue;
     const d = Math.hypot(u.x - x, u.y - y);
     if (d <= light + DARK_MARGIN || d > GROAN_FAR) continue;
     out.push({ pan: panOf(u.x, u.y), d });
@@ -78,7 +79,7 @@ export function approachers(undead: readonly Undead[], x: number, y: number, pan
   const out: Approacher[] = [];
   for (const u of undead) {
     const st = STEPPERS[u.kind];
-    if (!st || !u.moving || u.deadT > 0 || u.burnT > 0 || u.lurk || u.hang || u.rising) continue;
+    if (!st || !u.moving || u.deadT > 0 || u.lurk) continue;
     const d = Math.hypot(u.x - x, u.y - y);
     if (d < STEP_NEAR || d > STEP_FAR) continue;
     // こちらへ向かって歩いている（向きと、主人公への向きの差が 60 度より小さい）。

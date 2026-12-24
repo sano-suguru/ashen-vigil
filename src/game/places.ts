@@ -1,0 +1,26 @@
+// 世界のつながり：区画の名前・強さ・作り方と、土地の順番。
+import type { Zone } from '../world/zone';
+import { buildSite, type SiteDef } from '../world/gen/site';
+import { buildHome } from '../world/gen/home';
+import { FIELD_SITES } from '../world/gen/sites/field';
+
+export interface Land { id: string; name: string; /** 土地の主と、その主のいる場所。 */ lord: string | null; at: string; sites: readonly string[]; /** この土地にいる間の大群の強さの上限。 */ horde: number }
+export const LANDS: readonly Land[] = [
+  { id: 'field', name: '農地と古戦場', lord: 'rider', at: 'bridge', sites: ['gallows', 'fort', 'swords', 'bridge'], horde: 10 },
+  { id: 'marsh', name: '沼と森', lord: 'lampkeeper', at: 'chapel', sites: ['abbey', 'inn', 'tree', 'chapel'], horde: 18 },
+  { id: 'high', name: '高地と灰の荒野', lord: 'manor', at: 'manor', sites: ['quarry', 'valley', 'tower', 'manor'], horde: 26 },
+  { id: 'city', name: '聖都', lord: 'firstkeeper', at: 'cathedral', sites: ['crypt', 'cathedral'], horde: 40 },
+];
+export interface Place { name: string; land: string; level: number; build(seed: number): Zone }
+const hash = (s: string): number => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+const site = (d: SiteDef): [string, Place] => [d.id, { name: d.name, land: d.land, level: d.level, build: (seed) => buildSite(d, seed) }];
+export const WORLD: Record<string, Place> = {
+  home: { name: '聖堂', land: 'home', level: 1, build: buildHome },
+  ...Object.fromEntries([...FIELD_SITES].map(site)),
+};
+/** 区画を作る。同じ種と名前なら同じ区画になる。 */
+export function buildZone(id: string, seed: number): Zone {
+  const p = WORLD[id];
+  if (!p) throw new Error(`区画 ${id} はない`);
+  return p.build((seed ^ hash(id)) >>> 0);
+}

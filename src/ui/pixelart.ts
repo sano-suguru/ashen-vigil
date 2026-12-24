@@ -377,6 +377,6 @@ export function installPixelArt(): void {
 
 /** 画面の大きさから UI の拡大率（整数）を決める。 */
 export function uiScale(): number {
-  // 960×540 を UI の 1 倍の画面とみなす（1080p で 2 倍、ノート PC の画面で 1 倍）。
-  return Math.max(1, Math.min(4, Math.floor(Math.min(window.innerWidth / 900, window.innerHeight / 520))));
+  // 760×420 を UI の 1 倍の画面とみなす（900p で 2 倍、1440p で 3 倍）。
+  return Math.max(1, Math.min(4, Math.floor(Math.min(window.innerWidth / 760, window.innerHeight / 420))));
 }

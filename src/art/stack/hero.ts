@@ -9,7 +9,7 @@ export type HeroOff = import('./knight').Off;
 export const HERO_POSES: [string, number][] = [['idle', 2], ['walk', 4], ['attack', 4], ['attack2', 4], ['attack3', 4], ['block', 1], ['dodge', 4], ['hurt', 1], ['down', 1]];
 
 const cache = new Map<string, Model>();
-export type HeroWeapon = 'sword' | 'spear' | 'stick' | 'tool';
+export type HeroWeapon = 'sword' | 'spear' | 'stick' | 'mace' | 'staff' | 'tool';
 export function hero(l: Look, off: HeroOff, pose: string, f: number, r = 1, weapon: HeroWeapon = 'tool'): Model {
   const key = `${JSON.stringify(l)}:${off}:${pose}:${f}:${r}:${weapon}`;
   let m = cache.get(key);
@@ -38,6 +38,8 @@ function heroTip(l: Look, weapon: HeroWeapon, off: HeroOff): number {
   const kid = l.age === 'child';
   if (weapon === 'sword') return swordLength(kid, off);
   if (weapon === 'spear') return 12.6;
+  if (weapon === 'mace') return 10;
+  if (weapon === 'staff') return 12;
   // 棒は resgear の stick：子どもは 9、大人は既定の 11.6（行商人の杖も同じ）。
   if (weapon === 'stick' || kid) return kid ? 9 : 11.6;
   switch (l.job) {

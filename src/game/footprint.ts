@@ -63,7 +63,7 @@ function fillInside(f: Footprint): void {
   for (let i = 0; i < w * d; i++) if (!out[i]) bits[i] = 1;
 }
 
-/** 形の名前：家は型ごと（`house:2`）、ほかの建物は型を通した一つ（`chapel`）、地形の物は型ごと（`ruin:3`）。 */
+/** 形の名前：モデルの名前と型（`house:2`）。 */
 export function footprint(key: string): Footprint | null {
   let f = cache.get(key);
   if (f !== undefined) return f;
@@ -118,24 +118,23 @@ export function eachFootCell(f: Footprint, x: number, y: number, rot: number, ea
   return n;
 }
 
-/** 歩けるマスを塞ぐ場面の物のモデル（relic の変わり種の番号：空の蔵・鐘の台・閉ざした家）。world.ts の SOLID_SCENE と合わせる。 */
-export const SCENE_SOLIDS = [17, 20, 21] as const;
+/** 道や広場をまたぐ物と、踏み越えて歩ける物（塞がない）。 */
+export const WALK_THROUGH = new Set(['graveplot', 'farm', 'herb', 'rubble', 'tuft', 'stones', 'bonebits', 'scrap', 'arms', 'drop', 'reeds', 'bush', 'relic', 'grandstair', 'keepsword', 'ashstele', 'spikes', 'firepot']);
+/** 木と小さな物は、幹のまわりの円だけを塞ぐ（枝の広がりは塞がない）。 */
+export const ROUND: Record<string, number> = { tree: 6, stump: 5, pot: 4, crate: 6, brazier: 6, noticeboard: 7, saint: 8, wayshrine: 7, snag: 6, boulder: 9, wetrock: 6, driftwood: 0, gibbet: 5, ballista: 9, holylamp: 6, chest: 7 };
 
 /**
- * 表に入れる形：[形の名前, モデルの名前, 型（いくつかなら重ねた形）, モデルのマス一つの大きさ]。
+ * 表に入れる形：[形の名前, モデルの名前, 型, モデルのマス一つの大きさ]。
  * 建物は BUILDING_SCALE、地形の物は PROP_SCALE（constants.ts）で描くのと同じ大きさ。
  */
-export function footSources(): [string, string, number[], number][] {
-  const range = (n: number) => Array.from({ length: n }, (_, i) => i);
+export function footSources(): [string, string, number, number][] {
+  const out: [string, string, number, number][] = [];
   const B = 2.5;
-  const out: [string, string, number[], number][] = [];
-  for (let v = 0; v < 7; v++) out.push([`house:${v}`, 'house', [v], B]);
-  for (const [m, n] of [['chapel', 100], ['shrine', 1], ['woodchapel', 100], ['handcart', 1], ['storehouse', 1], ['well', 1], ['watchtower', 1], ['brazier', 2], ['noticeboard', 1], ['smithy', 6], ['ashstele', 7], ['wallstair', 1], ['burnthouse', 3], ['wreckcart', 1], ['wallstub', 2], ['deadstock', 2]] as const)
-    out.push([m, m, range(n), B]);
-  // execution は刑場の杭（EX_POLE＝8）まで。首の残る杭（9）は描くだけの型で、置く物は 8 のまま。
-  for (const [m, n, s] of [['rock', 4, 1.3], ['gravestone', 7, 1.3], ['ruin', 6, 2.5], ['landmark', 19, 2.5], ['townmark', 9, 2.5], ['landing', 1, 2.5], ['camp', 1, 1], ['altar', 1, 2.5], ['execution', 9, 2.5]] as const)
-    for (let v = 0; v < n; v++) out.push([`${m}:${v}`, m, [v], s]);
-  // 人の背丈ほどある場面の物（空の蔵・鐘の台・閉ざした家。art/scatter.ts の RELIC の番号）。人と同じ解像度（1 ボクセル＝1 単位）。
-  for (const v of SCENE_SOLIDS) out.push([`relic:${v}`, 'relic', [v], 1]);
+  const add = (m: string, n: number, s: number) => { for (let v = 0; v < n; v++) out.push([`${m}:${v}`, m, v, s]); };
+  add('house', 7, B); add('townhouse', 24, B); add('burnthouse', 3, 1); add('smithy', 6, B); add('ruin', 6, B); add('landmark', 19, B); add('townmark', 9, B); add('execution', 9, B);
+  for (const m of ['chapel', 'shrine', 'woodchapel', 'handcart', 'storehouse', 'well', 'watchtower', 'cathedral', 'citygate', 'markethall', 'fountain', 'belltower', 'ossuary', 'cryptgate', 'landing', 'camp', 'altar', 'wreckcart']) add(m, 1, m === 'camp' || m === 'wreckcart' ? 1 : B);
+  add('citywall', 6, B); add('walltower', 2, B); add('sanctumwall', 2, B); add('stall', 4, B); add('oratory', 2, B); add('tomb', 8, B); add('barricade', 2, B); add('colossus', 3, B); add('colonnade', 2, B); add('pyre', 2, B);
+  add('rock', 4, 1.3); add('gravestone', 7, 1.3); add('wreck', 5, 1.3); add('stonewall', 3, B); add('palisade', 4, B); add('stonewall_gate', 1, B); add('palisade_gate', 1, B);
+  add('lychgate', 1, B); add('herbbench', 1, 1);
   return out;
 }

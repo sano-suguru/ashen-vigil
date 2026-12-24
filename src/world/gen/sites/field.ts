@@ -1,0 +1,290 @@
+// 農地と古戦場の四つの場所。
+import { type SiteDef, type Build, B_BATTLE, B_FARM, B_FOREST, G_BATTLE, G_GRAVE, G_VILLAGE, G_ROAD, G_PAVE, G_RUIN, G_OLDROAD } from '../site';
+import { smallSite } from './small';
+import { EX_BLOCK, EX_PILLORY, EX_GIBBET, EX_STAKE, EX_POLE, EX_FENCE, EX_HEADS, EX_GATE, EX_BREACH, SEG_W, EX_SCALE, MOUND_TOP, MOUND_FOOT, MOUND_H } from '../../execution';
+
+/** 杭の柵を輪に立てる。gate の向きだけ門にして空ける。 */
+function stakeRing(b: Build, id: string, r: number, gates: readonly number[]): void {
+  const s = b.stage(id), step = (SEG_W * EX_SCALE) / r, n = Math.round(6.283 / step);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * 6.283, near = Math.min(...gates.map((g) => Math.abs(Math.atan2(Math.sin(a - g), Math.cos(a - g)))));
+    if (near < step * 1.1) continue;
+    const broken = near < step * 2.2;
+    b.put('execution', broken ? EX_BREACH : b.rng.chance(0.2) ? EX_HEADS : EX_FENCE, s.x + Math.cos(a) * r, s.y + Math.sin(a) * r, a - Math.PI / 2);
+  }
+}
+
+export const EXECUTION: SiteDef = {
+  exits: [{ at: 'in', to: 'field', label: '街道へ戻る' }],
+  id: 'gallows', name: '処刑場の丘', land: 'field', level: 3, biome: B_BATTLE, barrier: 'forest',
+  stages: {
+    in: [420, 3500, 170], cart: [900, 3060, 190, 1.3], camp: [1560, 3260, 230], west: [1080, 2240, 240], pit: [560, 1640, 210],
+    cross: [1880, 2360, 250], east: [2620, 2840, 250], pens: [3300, 2420, 230, 1.2], north: [1720, 1420, 250], ash: [980, 880, 200],
+    gate: [2540, 1660, 220], hill: [3080, 900, 330],
+  },
+  links: [['in', 'cart', 70], ['cart', 'camp', 62], ['cart', 'west', 58], ['west', 'pit', 48], ['camp', 'cross', 66], ['west', 'cross', 56], ['cross', 'east', 60], ['east', 'pens', 52], ['cross', 'north', 62], ['north', 'ash', 46], ['north', 'gate', 60], ['cross', 'gate', 58, 0.05], ['gate', 'hill', 74, 0.04]],
+  ground(b) {
+    b.z.cliffs.mounds = [{ ...b.stage('hill'), top: MOUND_TOP + 90, foot: MOUND_FOOT + 110, h: MOUND_H }];
+    for (const id of ['cross', 'gate', 'hill']) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.8, G_BATTLE); }
+    const p = b.stage('pit'); b.c.patch(p.x, p.y, p.r * 0.7, G_GRAVE);
+  },
+  build(b) {
+    const { rng } = b;
+    b.post(b.off('in', b.dir('in', 'cart') - 1.2, 70));
+    // 入口：処刑を見に来た荷車の列。
+    const cart = b.stage('cart');
+    for (let i = 0; i < 3; i++) b.put('wreckcart', 0, cart.x + (i - 1) * 90 + rng.range(-14, 14), cart.y + rng.range(-70, 70), rng.range(0, 6.28));
+    b.pack('cart', ['zombie*4']);
+    b.packOn('in', 'cart', 0.6, ['zombie*2']);
+    b.note(b.off('in', b.dir('in', 'cart') + 0.9, 80), 'gallows-road');
+    // 野営：刑吏の天幕と焚き火。
+    const camp = b.stage('camp');
+    b.put('camp', 0, camp.x, camp.y, 0);
+    b.light(camp.x + 4, camp.y + 8, 170);
+    b.pots('camp', 6); b.pots('camp', 4);
+    b.pack('camp', ['skeleton*3', 'archer*2'], { k0: 0.5 });
+    b.pack('camp', ['zombie*3', 'dog*2'], { k0: 0.5 });
+    b.chest('camp', 1);
+    // 三つの吊り台。下ろすたびに群れが起きる。三つとも下ろすと丘の門が開く。
+    const gallows = ['west', 'east', 'north'] as const;
+    gallows.forEach((id, i) => {
+      const s = b.stage(id);
+      b.empty(id, 0.5);
+      b.face('landmark', 1, { x: s.x, y: s.y - 10 }, Math.PI / 2);
+      b.spot('lower', { x: s.x, y: s.y + 46 }, '吊られた者を下ろす', { id: `hang${i}`, data: `hang${i}`, r: 40 });
+      b.ring(id, 'execution', () => rng.pick([EX_POLE, EX_STAKE, EX_GIBBET]), 5, 0.7);
+      b.pack({ x: s.x + 70, y: s.y + 60 }, ['hanged*3', i === 2 ? 'deadknight' : 'zombie*2'], { wake: `hang${i}`, r: 90 });
+      b.pack({ x: s.x - 90, y: s.y + 40 }, i === 1 ? ['skeleton*4', 'banner'] : ['skeleton*3', 'archer'], { wake: `hang${i}`, r: 80 });
+    });
+    b.pack('west', ['zombie*4', 'crow*3'], { k0: 0.55 });
+    b.pack('east', ['skeleton*3', 'archer*2'], { k0: 0.55 });
+    b.pack('north', ['zombie*3', 'bloated'], { k0: 0.55 });
+    b.pack('north', ['dog*4'], { k0: 0.6 });
+    // 首を埋めた穴。
+    const pit = b.stage('pit');
+    b.graves({ x: pit.x, y: pit.y + 20 }, 5, 4, 0.1, 0.6);
+    b.pack('pit', ['zombie*5'], { k0: 0.1 });
+    b.pack('pit', ['wraith*2'], { k0: 0.3 });
+    b.chest('pit', 2);
+    b.note('pit', 'gallows-pit', ['gravestone', 5, 0]);
+    // 十字路：晒し台。
+    const cr = b.stage('cross');
+    b.put('execution', EX_PILLORY, cr.x + 60, cr.y - 40, 0.3); b.put('execution', EX_PILLORY, cr.x - 70, cr.y + 30, -0.2); b.put('execution', EX_GIBBET, cr.x - 40, cr.y - 90, 0);
+    b.pack('cross', ['skeleton*4', 'deadknight']);
+    b.packOn('camp', 'cross', 0.5, ['zombie*3', 'archer']);
+    b.packOn('cross', 'north', 0.5, ['dog*3']);
+    b.packOn('cross', 'east', 0.5, ['zombie*4']);
+    b.packOn('west', 'cross', 0.5, ['skeleton*2', 'crow*2']);
+    // 獣の檻。
+    const pens = b.stage('pens');
+    b.wall('palisade', b.arc(pens, 120, 0.4, 3.6, 5), { gap: 0.3 });
+    b.pack('pens', ['dog*5'], { k0: 0 }); b.pack('pens', ['dog*3', 'horse'], { k0: 0.4 });
+    b.chest('pens', 2); b.pots('pens', 6);
+    const ash = b.stage('ash');
+    b.put('pyre', 0, ash.x, ash.y, 0); b.pack('ash', ['zombie*3', 'wraith'], { rank: 1 }); b.chest('ash', 2);
+    // 門と丘。
+    const g = b.stage('gate'), h = b.stage('hill'), a = b.dir('gate', 'hill');
+    b.pack('gate', ['deadknight*2', 'skeleton*3', 'archer*2']);
+    b.pack('gate', ['zombie*4', 'banner'], { k0: 0.4 });
+    b.brazier(g.x + Math.cos(a + 1.2) * 110, g.y + Math.sin(a + 1.2) * 110); b.brazier(g.x + Math.cos(a - 1.2) * 110, g.y + Math.sin(a - 1.2) * 110);
+    const back = a + Math.PI, R = 262, gx = h.x + Math.cos(back) * R, gy = h.y + Math.sin(back) * R;
+    stakeRing(b, 'hill', R, [back]);
+    for (const o of [-0.075, 0.075]) b.put('execution', EX_GATE, h.x + Math.cos(back + o) * R, h.y + Math.sin(back + o) * R, back - Math.PI / 2, { tag: 'bossgate' });
+    // 柵の輪は、板の隙間もすべて塞ぐ。門の前だけは、開くまで閉じる印にする。
+    b.c.cells(h.x - R - 20, h.y - R - 20, h.x + R + 20, h.y + R + 20, (x, y, k) => { const d = Math.hypot(x - h.x, y - h.y); if (Math.abs(d - R) < 9 && b.z.nav[k] !== 2) b.z.nav[k] = Math.hypot(x - gx, y - gy) < 44 ? 3 : 1; });
+    b.z.marks.set('bossgate', { x: gx, y: gy });
+    b.empty('hill', 0.95);
+    b.put('execution', EX_BLOCK, h.x + Math.cos(a) * 150, h.y + Math.sin(a) * 150, 0);
+    for (let i = 0; i < 5; i++) { const q = a - 1.6 + i * 0.8; b.put('execution', EX_POLE, h.x + Math.cos(q) * 205, h.y + Math.sin(q) * 205, 0); }
+    b.brazier(h.x + Math.cos(a + 0.9) * 215, h.y + Math.sin(a + 0.9) * 215); b.brazier(h.x + Math.cos(a - 0.9) * 215, h.y + Math.sin(a - 0.9) * 215);
+    b.pack({ x: h.x + Math.cos(a) * 80, y: h.y + Math.sin(a) * 80 }, ['headsman'], { boss: 'headsman', r: 4 });
+  },
+};
+
+
+/** 農地と古戦場：聖堂の東。人の住んだ畑が西に、昔の戦場が南に、川と大橋の市が東にある。 */
+export const FIELD: SiteDef = {
+  id: 'field', name: '農地と古戦場', land: 'home', level: 1, cap: 9, biome: B_FARM, barrier: 'forest', road: G_ROAD,
+  stages: {
+    home: [330, 2280, 170], farm: [880, 2180, 300, 1.2], mill: [1000, 3010, 240], cross: [1640, 2060, 230], hamlet: [1500, 1180, 280, 1.15],
+    togallows: [860, 520, 180], barrow: [2240, 700, 200], tofort: [3200, 520, 190], ridge: [2560, 1330, 260],
+    plain: [2020, 3020, 380, 1.2], toswords: [2180, 3780, 170], cellar: [1080, 3730, 170], market: [2920, 2260, 310, 1.1], tobridge: [3760, 2380, 160], ford: [3060, 3200, 210],
+  },
+  links: [['home', 'farm', 76], ['farm', 'cross', 72], ['farm', 'mill', 50], ['farm', 'hamlet', 52], ['cross', 'hamlet', 60], ['hamlet', 'togallows', 60], ['hamlet', 'barrow', 48], ['cross', 'ridge', 62], ['ridge', 'tofort', 60], ['barrow', 'tofort', 44],
+    ['cross', 'plain', 66], ['plain', 'toswords', 62], ['mill', 'cellar', 46], ['mill', 'plain', 48], ['cross', 'market', 72, 0.06], ['market', 'tobridge', 70, 0.05], ['plain', 'ford', 52], ['ford', 'market', 50], ['ridge', 'market', 48]],
+  river: { pts: [[2700, 40], [2360, 1050], [2300, 1900], [2520, 2700], [2620, 3400], [2900, 4060]], w: 26 },
+  regions: [['plain', 1.7, B_BATTLE], ['toswords', 2.2, B_BATTLE], ['ridge', 1.4, B_BATTLE], ['ford', 1.3, B_BATTLE], ['togallows', 1.8, B_FOREST], ['barrow', 1.6, B_FOREST]],
+  exits: [{ at: 'home', to: 'home', label: '聖堂へ戻る', look: 'gate' }, { at: 'togallows', to: 'gallows', label: '処刑場の丘へ' }, { at: 'tofort', to: 'fort', label: '狼煙の砦へ' }, { at: 'toswords', to: 'swords', label: '千の剣の野へ' }, { at: 'tobridge', to: 'bridge', label: '崩れた大橋へ' },
+    { at: 'barrow', to: 'barrows', label: '塚の下へ', look: 'stair' }, { at: 'cellar', to: 'cellars', label: '酒蔵の跡へ', look: 'stair' }],
+  build(b) {
+    const { rng } = b, farm = b.stage('farm'), mk = b.stage('market'), ham = b.stage('hamlet'), cr = b.stage('cross'), mill = b.stage('mill');
+    // 畑と農家：父を納屋に閉めた家。
+    for (const [dx, dy, w, h, r] of [[-150, -150, 190, 120, 0.1], [90, -175, 170, 110, -0.08], [-120, 170, 210, 120, -0.05], [140, 165, 170, 130, 0.12]] as const) b.field(farm.x + dx, farm.y + dy, w, h, r, true);
+    b.face('farm', 1, { x: farm.x + 40, y: farm.y + 30 + (b.dir('farm', 'mill') > 0 ? -110 : 110) }, 1.57, { ruin: 0.3 });
+    b.put('storehouse', 0, farm.x - 190, farm.y + 20, 1.5); b.put('well', 0, farm.x + 90, farm.y + 60);
+    b.note({ x: farm.x + 96, y: farm.y + 8 }, 'field-farm', ['noticeboard', 0, 0]);
+    b.pots('farm', 5); b.pack('farm', ['zombie*3'], { k0: 0.5 }); b.pack('farm', ['crow*3'], { k0: 0.6 });
+    b.packOn('farm', 'cross', 0.6, ['zombie*3']);
+    // 風車小屋の跡。
+    b.face('townmark', 0, { x: mill.x, y: mill.y - 40 }, 1.57); b.field(mill.x - 60, mill.y + 110, 220, 100, 0.06, true);
+    b.pack('mill', ['zombie*4', 'dog*2'], { k0: 0.4 }); b.chest('mill', 1); b.pots('mill', 6);
+    // 四つ辻の前哨。
+    b.post({ x: cr.x + 20, y: cr.y - 60 }, ['skeleton*3', 'zombie*2']);
+    b.note({ x: cr.x - 60, y: cr.y - 26 }, 'field-cross', ['noticeboard', 0, 0]);
+    b.put('execution', 6, cr.x + 110, cr.y + 70, 0.3);
+    // 焼けた小村。
+    b.c.patch(ham.x, ham.y, 170, G_VILLAGE, [G_ROAD]);
+    b.houses(ham, 7, 185, { kind: 'burnthouse', v: () => rng.int(0, 2), a0: 0.3 }); b.put('well', 0, ham.x + 10, ham.y + 6);
+    b.z.scorches.push({ x: ham.x, y: ham.y, r: 190, age: 90 });
+    b.pack('hamlet', ['zombie*5'], { k0: 0.1 }); b.pack('hamlet', ['skeleton*3', 'archer'], { k0: 0.5 }); b.pack('hamlet', ['zombie*3', 'bloated'], { rank: 2, k0: 0.4 });
+    b.chest('hamlet', 2); b.pots('hamlet', 7);
+    b.packOn('hamlet', 'togallows', 0.5, ['skeleton*4']); b.packOn('hamlet', 'barrow', 0.5, ['dog*4']);
+    b.graves(b.stage('barrow'), 4, 3, 0.1, 0.4); b.pack('barrow', ['zombie*4', 'wraith'], { k0: 0.4 });
+    b.pack('togallows', ['zombie*3', 'crow*2'], { k0: 0.4 });
+    // 尾根：陣の跡。
+    const rg = b.stage('ridge'); b.put('camp', 0, rg.x - 60, rg.y, 0.2); b.light(rg.x - 56, rg.y + 8, 150);
+    b.wall('palisade', b.arc(rg, 170, 0.2, 2.6, 5), { gap: 0.35 });
+    b.pack('ridge', ['skeleton*4', 'archer*2'], { k0: 0.2 }); b.pack('ridge', ['deadknight', 'skeleton*2'], { k0: 0.5, rank: 1 }); b.chest('ridge', 1);
+    b.packOn('ridge', 'tofort', 0.5, ['archer*3', 'zombie*2']);
+    // 古い戦場。
+    const pl = b.stage('plain');
+    for (let i = 0; i < 26; i++) { const p = b.spotIn('plain', 0, 1); b.relic(rng.pick(['sword', 'spear', 'helm', 'crow', 'wheel'] as const), p.x, p.y); }
+    b.put('landmark', 12, pl.x + 40, pl.y - 60, 0); b.put('wreckcart', 0, pl.x - 200, pl.y + 80, 0.7); b.put('wreckcart', 0, pl.x + 230, pl.y + 110, 2.2);
+    b.pack('plain', ['skeleton*5'], { k0: 0.1 }); b.pack('plain', ['skeleton*3', 'banner'], { k0: 0.5 }); b.pack('plain', ['dog*5'], { k0: 0.5 }); b.pack('plain', ['zombie*4', 'horse'], { k0: 0.5 }); b.chest('plain', 1); b.chest('plain', 2);
+    b.packOn('plain', 'toswords', 0.5, ['skeleton*4', 'archer']); b.packOn('mill', 'plain', 0.5, ['zombie*4']);
+    b.pack('cellar', ['zombie*3', 'dog*2'], { k0: 0.3 });
+    b.pack('ford', ['zombie*3', 'skeleton*2'], { k0: 0.2 }); b.pack('ford', ['deadknight*2'], { k0: 0.4, rank: 2 }); b.chest('ford', 2);
+    b.packOn('cross', 'plain', 0.5, ['skeleton*3', 'crow*2']); b.packOn('cross', 'ridge', 0.5, ['zombie*4']);
+    // 橋のたもとの市：通行料を取り、死者の持ち物も売り買いする。
+    b.c.patch(mk.x, mk.y, 230, G_VILLAGE, [G_ROAD]);
+    b.houses(mk, 9, 235, { a0: 0.35, v: () => rng.int(0, 6), ruin: 0.12 });
+    b.face('markethall', 0, { x: mk.x - 6, y: mk.y - 96 }, 1.57);
+    for (const [i, dx, dy] of [[0, -110, 30], [1, 96, 26], [2, -92, 96], [3, 60, 104]] as const) b.put('stall', i, mk.x + dx, mk.y + dy, rng.range(-0.2, 0.2));
+    b.light(mk.x - 96, mk.y + 40, 150); b.light(mk.x + 100, mk.y + 40, 150); b.brazier(mk.x, mk.y + 60);
+    b.pots({ x: mk.x + 150, y: mk.y - 40 }, 5); b.empty('market', 0.9);
+    b.spot('trade', { x: mk.x + 96, y: mk.y + 62 }, '品を見る', { data: 'market', r: 30 });
+    b.spot('npc', { x: mk.x + 126, y: mk.y + 76 }, '話す', { data: 'broker', r: 26 });
+    b.spot('npc', { x: mk.x - 66, y: mk.y + 70 }, '話す', { data: 'widow', r: 28 });
+    const tl = b.off('market', b.dir('market', 'cross'), 215); b.spot('npc', { x: tl.x, y: tl.y + 34 }, '話す', { data: 'tollboy', r: 34 }); b.put('barricade', 0, tl.x, tl.y - 60, 1.57);
+    b.packOn('market', 'tobridge', 0.75, ['zombie*2', 'skeleton*2']);
+  },
+};
+
+/** 狼煙の砦：三つの火が揃うまで開かない門。火を入れるたびに、守備隊が持ち場へ戻る。 */
+export const FORT: SiteDef = {
+  id: 'fort', name: '狼煙の砦', land: 'field', level: 5, biome: B_BATTLE, barrier: 'forest',
+  exits: [{ at: 'in', to: 'field', label: '街道へ戻る' }],
+  stages: {
+    in: [2080, 3820, 170], works: [2040, 3180, 260, 1.4], breach: [2060, 2640, 150], ward: [2060, 2060, 420, 1.15],
+    west: [980, 2120, 210], armory: [760, 1420, 190], east: [3140, 1980, 210], stable: [3380, 2700, 220, 1.2], north: [1340, 1200, 200], gate: [2100, 1290, 170], keep: [2140, 660, 320], pit: [900, 2960, 180],
+  },
+  links: [['in', 'works', 72], ['works', 'breach', 66, 0.04], ['breach', 'ward', 70, 0.02], ['ward', 'west', 54], ['west', 'armory', 46], ['armory', 'north', 44], ['ward', 'north', 48], ['ward', 'east', 54], ['east', 'stable', 50], ['works', 'pit', 46], ['pit', 'west', 40], ['stable', 'works', 42], ['ward', 'gate', 64, 0.02], ['gate', 'keep', 66, 0.02]],
+  ground(b) { for (const id of ['ward', 'keep', 'gate']) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.85, G_RUIN); } b.c.road(b.link('breach', 'ward'), 26, G_PAVE); b.c.road(b.link('ward', 'gate'), 26, G_PAVE); },
+  build(b) {
+    const { rng } = b, w = b.stage('works'), wd = b.stage('ward'), k = b.stage('keep'), g = b.stage('gate'), out = b.dir('ward', 'breach');
+    b.post(b.off('in', b.dir('in', 'works') + 1.1, 70));
+    b.note(b.off('in', b.dir('in', 'works') - 0.9, 80), 'fort-order', ['noticeboard', 0, 0]);
+    // 攻め手の残した外の柵と荷車。
+    for (let i = 0; i < 6; i++) b.put('barricade', i % 2, w.x + (i - 2.5) * 100 + rng.range(-10, 10), w.y + (i % 2 ? 40 : -50), rng.range(-0.3, 0.3));
+    b.put('wreckcart', 0, w.x - 220, w.y + 30, 0.4);
+    b.pack('works', ['zombie*5'], { k0: 0.1 }); b.pack('works', ['archer*3', 'skeleton*2'], { k0: 0.5 }); b.packOn('in', 'works', 0.6, ['dog*4']);
+    b.pack('breach', ['skeleton*3', 'deadknight'], { k0: 0 });
+    // 城壁：攻められた側だけが崩れている。
+    b.wall('stonewall', b.arc(wd, 395, out + 0.34, out + 2.1, 9), { gap: 0.12 }); b.wall('stonewall', b.arc(wd, 395, out - 2.1, out - 0.34, 9), { gap: 0.3 });
+    b.face('landmark', 11, { x: wd.x - Math.cos(out) * 40, y: wd.y - Math.sin(out) * 90 }, 1.57);
+    b.put('camp', 0, wd.x + 170, wd.y + 90, 0.3); b.light(wd.x + 174, wd.y + 98, 160);
+    b.pack('ward', ['skeleton*4', 'archer*2'], { k0: 0.3 }); b.pack('ward', ['deadknight*2', 'skeleton*2'], { k0: 0.3 }); b.pack('ward', ['zombie*6'], { k0: 0.5 }); b.pack('ward', ['skeleton*3', 'banner'], { k0: 0.5, rank: 2 });
+    b.pots('ward', 7); b.pots('ward', 5); b.note('ward', 'fort-wall', ['wallstub', 0, 0]);
+    // 三つの火。
+    (['west', 'east', 'north'] as const).forEach((id, i) => {
+      const s = b.stage(id); b.empty(id, 0.5);
+      b.put('watchtower', 0, s.x, s.y - 40, 0); b.wall('palisade', b.arc(s, 130, rng.range(0, 6), rng.range(8, 10), 5), { gap: 0.4 });
+      b.spot('light', { x: s.x, y: s.y + 26 }, '狼煙に火を入れる', { id: `fire${i}`, data: `fire${i}`, r: 36, look: ['pyre', 0, 0] });
+      b.pack(id, [['archer*3', 'skeleton*2'], ['zombie*4', 'dog*3'], ['deadknight', 'archer*2']][i], { k0: 0.4 });
+      b.pack({ x: s.x + 80, y: s.y + 70 }, ['skeleton*4', 'deadknight'], { wake: `fire${i}`, r: 90, rank: i }); b.pack({ x: s.x - 90, y: s.y + 60 }, i === 1 ? ['horse*2', 'skeleton*2'] : ['archer*3', 'banner'], { wake: `fire${i}`, r: 80 });
+    });
+    const ar = b.stage('armory'); b.houses(ar, 3, 120, { kind: 'storehouse', v: () => 0, a0: 0.4 }); b.pack('armory', ['deadknight*2', 'archer'], { k0: 0 }); b.chest('armory', 2); b.chest('armory', 1);
+    b.spot('keep', b.spotIn('armory', 0.2, 0.5), '名簿を拾う', { id: 'ledger', data: 'ledger', look: ['relic', 9, 0] });
+    b.pack('stable', ['horse*2'], { k0: 0.1 }); b.pack('stable', ['horse', 'zombie*4'], { k0: 0.4 }); b.put('storehouse', 0, b.stage('stable').x, b.stage('stable').y - 90, 0); b.chest('stable', 1); b.pots('stable', 5);
+    b.graves(b.stage('pit'), 4, 3, 0.3, 0.6); b.pack('pit', ['zombie*4', 'bloated*2'], { k0: 0.2 }); b.chest('pit', 2);
+    // 牢に残った脱走兵。
+    const cell = b.off('west', b.dir('west', 'ward') + Math.PI, 120); b.spot('npc', cell, '話す', { id: 'tobias', data: 'tobias', r: 30, unless: 'join:deserter' }); b.put('gibbet', 0, cell.x + 24, cell.y - 14, 0);
+    b.packOn('ward', 'gate', 0.4, ['deadknight*2', 'archer*2']); b.packOn('ward', 'east', 0.5, ['zombie*4']); b.packOn('stable', 'works', 0.5, ['skeleton*4']);
+    // 内の門と、守備長の間。
+    b.shutGate('gate', 'keep', 'barricade', 0.35, 1);
+    b.brazier(g.x - 90, g.y); b.brazier(g.x + 90, g.y);
+    const back = b.dir('keep', 'gate'); b.wall('stonewall', b.arc(k, 300, back + 0.4, back + 5.88, 16)); b.empty('keep', 1);
+    for (const q of [1.2, 2.4, 3.9, 5.1]) b.brazier(k.x + Math.cos(back + q) * 230, k.y + Math.sin(back + q) * 230);
+    b.pack({ x: k.x - Math.cos(back) * 90, y: k.y - Math.sin(back) * 90 }, ['warden'], { boss: 'warden', r: 4 });
+  },
+};
+
+/** 千の剣の野：広い野の真ん中に剣の塚。名のある三本を抜くと、塚が起き上がる。 */
+export const SWORDS: SiteDef = {
+  id: 'swords', name: '千の剣の野', land: 'field', level: 6, biome: B_BATTLE, barrier: 'thicket',
+  exits: [{ at: 'in', to: 'field', label: '街道へ戻る' }],
+  stages: { in: [2100, 380, 170], heap: [2080, 2060, 430, 1.1], van: [2060, 1180, 260, 1.4], left: [900, 1900, 280], right: [3240, 2100, 280], rear: [1980, 3260, 290, 1.3], ditch: [900, 3060, 220], tents: [3260, 3160, 240], horses: [3240, 1040, 220], chapel: [900, 860, 200] },
+  links: [['in', 'van', 90], ['van', 'heap', 110, 0.03], ['heap', 'left', 80], ['heap', 'right', 80], ['heap', 'rear', 90], ['left', 'ditch', 52], ['ditch', 'rear', 50], ['right', 'tents', 54], ['tents', 'rear', 52], ['van', 'horses', 54], ['horses', 'right', 48], ['van', 'chapel', 52], ['chapel', 'left', 48]],
+  build(b) {
+    const { rng } = b, h = b.stage('heap');
+    b.post(b.off('in', b.dir('in', 'van') + 1.1, 70)); b.note(b.off('in', b.dir('in', 'van') - 0.8, 90), 'swords-letter');
+    // 倒れた者の数だけ剣が立つ。塚に近いほど密に。
+    for (const id of ['van', 'heap', 'left', 'right', 'rear', 'ditch']) { const s = b.stage(id); for (let i = 0; i < (id === 'heap' ? 190 : 70); i++) { const p = b.spotIn(id, id === 'heap' ? 0.18 : 0, 1.05, 4); b.relic(rng.pick(['sword', 'sword', 'sword', 'spear', 'helm'] as const), p.x, p.y); } b.c.patch(s.x, s.y, s.r * 0.8, G_BATTLE); }
+    b.put('landmark', 6, h.x, h.y - 30, 0); b.empty('heap', 1); b.z.marks.set('heap', { x: h.x, y: h.y + 80 });
+    b.pack('van', ['skeleton*5'], { k0: 0.1 }); b.pack('van', ['skeleton*3', 'archer*3'], { k0: 0.5 }); b.pack('van', ['deadknight', 'banner', 'skeleton*3'], { k0: 0.5 });
+    (['left', 'right', 'rear'] as const).forEach((id, i) => {
+      const s = b.stage(id); b.empty(id, 0.5);
+      b.spot('pull', { x: s.x, y: s.y }, '剣を抜く', { id: `sword${i}`, data: `sword${i}`, r: 34, look: ['keepsword', 0, 0] });
+      b.ring(id, 'stonewall', 2, 5, 0.5); b.brazier(s.x + 60, s.y - 60);
+      b.pack(id, [['skeleton*5', 'banner'], ['deadknight*2', 'archer*2'], ['horse*2', 'skeleton*3']][i], { k0: 0.4 });
+      b.pack({ x: s.x, y: s.y + 60 }, [['deadknight', 'skeleton*6'], ['armor', 'skeleton*4'], ['deadknight*2', 'archer*4']][i], { wake: `sword${i}`, r: 120, rank: 2 });
+    });
+    b.pack('heap', ['crow*6'], { k0: 0.2, k1: 0.6 }); b.pack('heap', ['skeleton*6', 'banner'], { k0: 0.6 }); b.pack('heap', ['skeleton*4', 'deadknight*2'], { k0: 0.7 });
+    b.pack('ditch', ['zombie*6', 'bloated'], { k0: 0.1 }); b.pack('ditch', ['worm*2'], { k0: 0.4 }); b.chest('ditch', 2);
+    b.spot('keep', b.spotIn('ditch', 0, 0.4), '指輪を拾う', { id: 'ring', data: 'ring', look: ['relic', 0, 0] });
+    const t = b.stage('tents'); for (const [dx, dy] of [[-80, -40], [70, -60], [0, 70]] as const) { b.put('camp', 0, t.x + dx, t.y + dy, rng.range(0, 6)); b.light(t.x + dx + 4, t.y + dy + 8, 140); } b.pack('tents', ['skeleton*4', 'archer*3'], { k0: 0.3 }); b.pack('tents', ['deadknight*2'], { k0: 0.2, rank: 2 }); b.chest('tents', 2); b.pots('tents', 8);
+    b.pack('horses', ['horse*3'], { k0: 0.2 }); b.pack('horses', ['dog*5'], { k0: 0.4 }); b.chest('horses', 1); for (let i = 0; i < 5; i++) { const p = b.spotIn('horses', 0.2, 0.9); b.decor('deadstock', rng.int(0, 1), p.x, p.y); }
+    const c = b.stage('chapel'); b.face('woodchapel', 1, { x: c.x, y: c.y - 40 }, 1.57, { ruin: 0.5 }); b.graves({ x: c.x + 20, y: c.y + 90 }, 5, 2); b.note({ x: c.x - 70, y: c.y + 30 }, 'swords-list'); b.pack('chapel', ['wraith*3'], { k0: 0.4 }); b.chest('chapel', 1);
+    b.packOn('left', 'ditch', 0.5, ['zombie*4']); b.packOn('right', 'tents', 0.5, ['skeleton*4', 'crow*2']); b.packOn('chapel', 'left', 0.5, ['dog*4']); b.packOn('horses', 'right', 0.5, ['archer*3', 'skeleton']);
+    b.pack({ x: h.x, y: h.y + 80 }, ['swordheap'], { boss: 'swordheap', r: 4, wake: 'all' });
+  },
+};
+
+/** 崩れた大橋：川の中州をつなぐ長い一本道。二つの巻上機を回す間、寄せてくる者をしのぐ。 */
+export const BRIDGE: SiteDef = {
+  id: 'bridge', name: '崩れた大橋', land: 'field', level: 8, biome: B_FARM, barrier: 'water', road: G_PAVE,
+  exits: [{ at: 'in', to: 'field', label: '市へ戻る' }],
+  stages: { in: [360, 2060, 190], bank: [880, 2060, 280], toll: [1420, 2060, 170], isle: [1960, 1500, 230, 1.2], isle2: [1980, 2660, 240, 1.2], pier: [2420, 2060, 200], wreck: [2520, 3240, 190], shrine: [2540, 880, 180], gate: [2960, 2060, 150], far: [3560, 2060, 340] },
+  links: [['in', 'bank', 90], ['bank', 'toll', 64, 0.02], ['toll', 'pier', 52, 0.02], ['toll', 'isle', 44], ['toll', 'isle2', 44], ['isle', 'pier', 40], ['isle2', 'pier', 40], ['isle', 'shrine', 38], ['isle2', 'wreck', 38], ['pier', 'gate', 56, 0.02], ['gate', 'far', 62, 0.01]],
+  ground(b) { for (const [p, q] of [['bank', 'toll'], ['toll', 'pier'], ['pier', 'gate'], ['gate', 'far']] as const) b.c.road(b.link(p, q), 40, G_PAVE); },
+  build(b) {
+    const { rng } = b, bk = b.stage('bank'), t = b.stage('toll'), f = b.stage('far'), gt = b.stage('gate');
+    b.post(b.off('in', b.dir('in', 'bank') + 1.1, 80));
+    b.note(b.off('bank', b.dir('bank', 'toll') + 0.8, 150), 'bridge-toll', ['noticeboard', 0, 0]);
+    b.houses(bk, 5, 200, { a0: 0.8, v: () => rng.int(0, 2), kind: 'burnthouse' }); b.pack('bank', ['zombie*5'], { k0: 0.1 }); b.pack('bank', ['skeleton*3', 'archer*2'], { k0: 0.4 }); b.pots('bank', 7); b.chest('bank', 1);
+    // 橋の欄干と、渡れずに残った荷車。
+    for (const [p, q] of [['bank', 'toll'], ['toll', 'pier'], ['pier', 'gate']] as const) { const l = b.link(p, q); for (let i = 1; i < l.length - 1; i++) { const a = Math.atan2(l[i + 1].y - l[i].y, l[i + 1].x - l[i].x); for (const o of [-1, 1]) if (rng.chance(0.75)) b.put('stonewall', rng.int(0, 2), l[i].x - Math.sin(a) * 58 * o, l[i].y + Math.cos(a) * 58 * o, a); } }
+    b.put('walltower', 0, t.x, t.y - 110, 0); b.put('walltower', 1, t.x, t.y + 110, 0); b.brazier(t.x - 70, t.y - 60); b.brazier(t.x - 70, t.y + 60);
+    b.pack('toll', ['deadknight*2', 'archer*3'], { k0: 0.1 }); b.packOn('bank', 'toll', 0.5, ['cart', 'zombie*3']);
+    b.packOn('toll', 'pier', 0.5, ['cart*2', 'skeleton*3']); b.put('wreckcart', 0, (t.x + b.stage('pier').x) / 2, t.y - 24, 0.3);
+    (['isle', 'isle2'] as const).forEach((id, i) => {
+      const s = b.stage(id); b.empty(id, 0.5); b.put('watchtower', 0, s.x - 60, s.y - 50, 0);
+      b.spot('crank', { x: s.x, y: s.y + 10 }, '巻上機を回す', { id: `crank${i}`, data: `crank${i}`, r: 38, look: ['townmark', 6, 0] });
+      b.pack(id, i ? ['zombie*4', 'bloated*2'] : ['skeleton*4', 'archer*2'], { k0: 0.3 });
+      for (let w = 0; w < 3; w++) b.pack({ x: s.x + rng.range(-120, 120), y: s.y + rng.range(-120, 120) }, [['zombie*6'], ['skeleton*4', 'deadknight'], ['horse', 'deadknight*2', 'archer*2']][w], { wake: `crank${i}w${w}`, r: 100 });
+    });
+    const sh = b.stage('shrine'); b.put('oratory', 0, sh.x, sh.y - 30, 0); b.pack('shrine', ['wraith*3', 'hanged*2'], { k0: 0.3 }); b.chest('shrine', 2); b.note({ x: sh.x + 70, y: sh.y + 40 }, 'bridge-fire');
+    const wr = b.stage('wreck'); for (let i = 0; i < 4; i++) b.put('wreckcart', 0, wr.x + rng.range(-100, 100), wr.y + rng.range(-90, 90), rng.range(0, 6)); b.pack('wreck', ['zombie*5', 'worm'], { k0: 0.2 }); b.pack('wreck', ['deadknight*2'], { k0: 0.3, rank: 2 }); b.chest('wreck', 2); b.pots('wreck', 6);
+    b.pack('pier', ['deadknight*2', 'banner', 'skeleton*3'], { k0: 0.1 }); b.pack('pier', ['archer*4'], { k0: 0.5 });
+    b.shutGate('gate', 'far', 'barricade', 0.3, 0); b.brazier(gt.x - 60, gt.y - 70); b.brazier(gt.x - 60, gt.y + 70);
+    b.empty('far', 1); b.c.patch(f.x, f.y, 260, G_OLDROAD, [G_PAVE]); b.z.scorches.push({ x: f.x, y: f.y, r: 260, age: 60 });
+    b.ring('far', 'stonewall', 2, 9, 0.93); for (const q of [0.8, 2.3, 4, 5.5]) b.brazier(f.x + Math.cos(q) * 260, f.y + Math.sin(q) * 260);
+    b.pack({ x: f.x + 60, y: f.y }, ['rider'], { boss: 'rider', r: 4 });
+  },
+};
+
+export const FIELD_SMALL: readonly SiteDef[] = [
+  smallSite({ id: 'barrows', name: '七人塚', land: 'field', level: 4, look: 'tomb', foes: [['zombie*4'], ['skeleton*3', 'archer*2'], ['wraith*2', 'zombie*3'], ['worm', 'zombie*2']], last: ['deadknight*2', 'skeleton*4'], note: 'barrow-name' }),
+  smallSite({ id: 'cellars', name: '塞がれた酒蔵', land: 'field', level: 3, look: 'cellar', foes: [['zombie*5'], ['dog*4'], ['bloated*2', 'zombie*3'], ['beetle*4']], last: ['bloated*2', 'zombie*7'] }),
+];
+export const FIELD_SITES: readonly SiteDef[] = [FIELD, EXECUTION, FORT, SWORDS, BRIDGE, ...FIELD_SMALL];

@@ -4,6 +4,7 @@
 // 壊れた姿・焼けた姿は描画側で作るので、ここでは無傷の姿だけを組む。
 
 import { GATE_FRAMES } from './kinds';
+import { lychgate, chest, spikes, firepot, ballista, holylamp, herbbench } from './works';
 import { VoxelModel, hash3, shade, pick, MAT, matOf, withMat, LIT_PANE_HI } from '../render/voxel';
 import { CHAPEL_LAMPS, CHAPEL_WINDOWS, CHAPEL_BELL_TILT } from '../game/constants';
 import { tuft, stones, bonebits, pot, crate as crateModel, dropSack, DROP_KINDS, relic, RELIC_COUNT, reeds, wetRock, driftwood, snag, boulder } from './scatter';
@@ -101,7 +102,14 @@ export type ModelName =
   | 'colonnade'
   | 'wayshrine'
   | 'pyre'
-  | 'lordpyre';
+  | 'lordpyre'
+  | 'lychgate'
+  | 'chest'
+  | 'spikes'
+  | 'firepot'
+  | 'ballista'
+  | 'holylamp'
+  | 'herbbench';
 
 /**
  * 長さの向き（x）に n 等分して坂に立てる物（柵・石壁・柵の踏み台と、石壁の内側の石段）。坂の上では一枚の画像の両端で地面の高さが大きく違い、
@@ -220,6 +228,15 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   wayshrine: 3,
   pyre: 2,
   lordpyre: 10,
+  // 1 は蓋の開いた棺が載っている。
+  lychgate: 2,
+  // 木の櫃・鉄帯の櫃と、それぞれの開いた姿。
+  chest: 4,
+  spikes: 1,
+  firepot: 1,
+  ballista: 1,
+  holylamp: 1,
+  herbbench: 1,
 };
 
 /** モデルを組む。純粋・決定的（呼び出し側でキャッシュする）。 */
@@ -227,6 +244,13 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
   const n = MODEL_VARIANTS[name] ?? 1;
   const v = ((Math.trunc(variant) % n) + n) % n;
   switch (name) {
+    case 'lychgate': return lychgate(v);
+    case 'chest': return chest(v);
+    case 'spikes': return spikes();
+    case 'firepot': return firepot();
+    case 'ballista': return ballista();
+    case 'holylamp': return holylamp();
+    case 'herbbench': return herbbench();
     case 'chapel': return chapel(v);
     case 'shrine': return shrine();
     case 'woodchapel': return woodChapel(v);

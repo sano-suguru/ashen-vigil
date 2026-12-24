@@ -1,496 +1,297 @@
-import * as Eq from './equipment';
-// 主人公。世界に生まれた一人に「乗り移って」動かす。
-//   - 名前・家族・記録・年齢・技は乗り移った住民の物。体（位置・体力・スタミナ・武具・運ぶ物）は g.body を主人公の体として使う。
-//   - 乗り移った住民は、住民の自動の動き・仕事の割り当て・夜襲の的から外す（体の方が狙われる）。
-//   - 騎士（聖堂で誓いを立てた者）も、ほかの人と同じく倒れればその場で死に、年を取り、腹が減り、病む。
+// 主人公：能力の計算、入力から動作まで。操作の決まり（回避は次の更新で出る・先行入力・押し続け）はここに集める。
 import type { Game } from './game';
-import type { Resident, Settlement, Kit, DeedHero } from './types';
-import { skill } from './skills';
-import { nearestSettlement, inRing, settlementAt, canReach } from './settlement';
-import { isKnight, AWAY_RANGE, returnGear, CHAPEL_GEAR } from './oath';
-import { dist } from '../core/math';
-import { seasonOf, mendRate } from './time';
-import { winterHunger } from './character';
-import { die, assignHomes, assignJobs } from './residents';
-import { lowerCorpse } from './funeral';
-import * as Npc from './npc';
-import * as Travel from './travel';
-import { PROWLING } from './constants';
-import { WOLF } from './werewolf';
-import * as Werewolf from './werewolf';
-import { dropResident, dropHero } from './watch';
-import { bodyCap } from './downed';
-import { personAt } from './whereabouts';
-import { armsOf, bodyOf as bodyOf_, type WeaponKind } from './arms';
+import type { Act, Hero, Intent, Stats, StatKey, Wound, Family, Power } from './types';
+import { WEAPONS, type Swing } from './weapons';
+import { SKILLS, baseParams, hitOf, type Cast, type Params, type Skill, type Tag } from './skills';
+import { MODS } from './mods';
+import { UNIQUES } from './uniques';
+import { TAINTS } from './taints';
+import { TALENTS } from './talents';
+import { BASES, baseStats, familyOf } from './gear';
+import { arc, circle, line, strike } from './combat';
+import { hypot } from '../core/math';
 
+/** 足の速さと、回避の速さ・長さ・無敵の間（秒）。 */
+export const WALK = 108, DODGE_SPEED = 330, DODGE_LEN = 0.3, DODGE_GHOST = 0.22, DODGE_GAP = 0.12;
+/** 先行入力を覚えておく秒。 */
+export const BUFFER = 0.2;
 
+const KEYS: readonly StatKey[] = ['dmg', 'cut', 'pierce', 'blunt', 'fire', 'holy', 'taint', 'melee', 'shot', 'far', 'sword', 'great', 'spear', 'mace', 'bow', 'rite', 'prayer', 'crit', 'critDmg', 'speed', 'hp', 'hpPct', 'regen', 'spirit', 'spiritRegen', 'spiritHit', 'armor', 'resist', 'move', 'leech', 'cdr', 'area', 'dur', 'ally', 'thorns', 'heal', 'flask', 'poise', 'poiseDmg', 'cost', 'burn', 'bleed', 'rot', 'dodge', 'luck', 'taken', 'wpn'];
+export const emptyStats = (): Stats => Object.fromEntries(KEYS.map((k) => [k, 0])) as Stats;
 
-/** 乗り移っている住民。 */
-export function heroOf(g: Game): Resident | undefined {
-  const id = g.body.rid;
-  return id == null ? undefined : g.resident(id);
+export function newHero(x: number, y: number): Hero {
+  return { x, y, vx: 0, vy: 0, wx: 0, wy: 0, z: 0, heading: 1.57, aim: 1.57, r: 6, hp: 1, spirit: 1, ward: 0, wardT: 0, act: null, buffer: null, combo: 0, comboT: 0, stop: 0, ghost: 0, dodgeCd: 0, dodges: 1, cds: {}, flasks: 3, flaskPart: 0, buffs: {}, statuses: { slow: 0, burn: 0, burnDps: 0, rot: 0, rotDps: 0, root: 0 }, moving: false, walk: 0, hurtT: 0, lastHitT: 9, dead: 0, wet: 0 };
 }
 
-/**
- * 主人公とつながりのある人か（家族：連れ合い・親・子・孫・兄弟姉妹）。弔いの音楽はこの人たちにだけ鳴らす。
- * 縁の人・弟子は、その仕組みが決まったら加える。
- */
-export function tiedToHero(g: Game, r: Resident): boolean {
-  const h = heroOf(g);
-  if (!h || h.id === r.id) return false;
-  if (h.spouseId === r.id || h.parents.includes(r.id) || h.children.includes(r.id)) return true;
-  if (h.children.some((c) => g.resident(c)?.children.includes(r.id))) return true;
-  return r.parents.some((p) => p != null && h.parents.includes(p));
-}
-
-export function isHero(g: Game, r: Resident): boolean {
-  return r.id === g.body.rid;
-}
-
-/** 主人公に家（住んでいる、落ちていない集落）があるか。ない主人公は、住み直す仲間に数え、時を流せない。 */
-export function housed(g: Game): boolean {
-  const r = heroOf(g);
-  const s = r ? g.settlement(r.sid) : undefined;
-  return !!s && !s.fallen;
-}
-
-/** 家のない主人公が、生き残りの集落の柵の中に入った：その集落に身を寄せ、住民になる。 */
-function settleIn(g: Game, r: Resident): void {
-  const k = g.body;
-  const s = settlementAt(g, k.x, k.y, -20);
-  // 聖都にはまだ身を寄せられない（流れ者は迎えるが、主人公を迎えるかは未決）。
-  if (!s || s.holy) return;
-  r.sid = s.id;
-  r.homeId = null;
-  g.homeSid = s.id;
-  g.residentsChanged();
-  assignHomes(g, s);
-  assignJobs(g, s);
-  g.note(r, `${s.name}に身を寄せ、住民になった。`);
-  g.addLog(`${r.name}は${s.name}に身を寄せ、住民になった。`, 'good', true);
-}
-
-/** 聖堂で誓いを立てた騎士として生きているか。 */
-export function sworn(g: Game): boolean {
-  return isKnight(heroOf(g));
-}
-
-/** 住民が主人公に語りかける時の呼び方：騎士なら「騎士様」、そうでなければ「あんた」。 */
-export function youCall(g: Game): string {
-  return sworn(g) ? '騎士様' : 'あんた';
-}
-
-/** 案内の文や記録での主人公の呼び方：騎士なら「騎士」、そうでなければ名前。 */
-export function heroCall(g: Game): string {
-  const r = heroOf(g);
-  if (!r) return '旅の者';
-  return isKnight(r) ? '騎士' : r.name;
-}
-
-/** 主人公のした事の記録に添える、その時の主人公。 */
-export function stamp(g: Game): DeedHero | undefined {
-  const r = heroOf(g);
-  return r ? { rid: r.id, name: r.name, knight: isKnight(r) } : undefined;
-}
-
-/** 体の大きさ（arms.ts。住民・騎士と同じ）。 */
-export function bodyOf(r: Resident): { hp: number; stamina: number } {
-  return bodyOf_(r.job, r.age);
-}
-
-export type { WeaponKind };
-
-/** 利き手の武器。装備を選ぶまでは務めと年齢で決まる。 */
-export function weaponOf(g: Game): { kind: WeaponKind | 'bow'; mul: number } {
-  return Eq.hasBow(g) ? { kind: 'bow', mul: 1 } : meleeWeapon(g);
-}
-
-/** 近接攻撃の連撃表に使う武器。 */
-export function meleeWeapon(g: Game): { kind: WeaponKind; mul: number } {
-  const k = g.body;
-  const r = heroOf(g);
-  if (k.gear.sword > 0 || k.equip.sword) return { kind: 'sword', mul: 1 };
-  if (r?.outfit) {
-    const type = r.outfit.worn.sword?.type;
-    if (type === 'spear') return armsOf('watchman', 20);
-    if (type === 'tool') return armsOf('farmer', 20);
-    return armsOf('none', r.age);
+/** 装備・能力・弔いから能力を計算し直す。 */
+export function computeStats(g: Game): void {
+  const s = emptyStats(), flags: Record<string, number> = {};
+  const add = (list: readonly (readonly [StatKey, number])[], n = 1): void => { for (const [k, v] of list) s[k] += v * n; };
+  const flag = (o: Record<string, number> | undefined, n = 1): void => { if (o) for (const k in o) flags[k] = (flags[k] ?? 0) + o[k] * n; };
+  for (const it of Object.values(g.gear)) {
+    if (!it) continue;
+    add(baseStats(it)); add(it.affixes);
+    if (it.unique) flag(UNIQUES[it.unique].flags);
+    if (it.taint) { add(TAINTS[it.taint].stats); flag(TAINTS[it.taint].flags); }
   }
-  return armsOf(r?.job ?? 'none', r?.age ?? 0);
+  for (const id in g.talents) { const t = TALENTS[id], n = g.talents[id]; if (!t || !n) continue; if (t.stats) add(t.stats, n); flag(t.flags, n); }
+  add(g.rites);
+  if (!s.wpn) s.wpn = 5;
+  s.hp = (100 + 13 * (g.level - 1) + s.hp) * (1 + s.hpPct / 100);
+  s.spirit += 60 + g.level * 0.8;
+  s.armor *= 1 + (flags.armorpct ?? 0) / 100;
+  // 薬草台：薬の数が一つ増え、鍛えるほど効きも伸びる。
+  const bench = g.structs.find((b) => b.kind === 'herbs' && b.hp > 0);
+  if (bench) { s.flask += bench.level >= 4 ? 2 : 1; s.heal += 10 * (bench.level - 1); }
+  s.crit += 5; s.flask += 3; s.dodge = Math.min(3, 1 + s.dodge);
+  s.cdr = Math.min(50, s.cdr); s.cost = Math.min(50, s.cost); s.move = Math.min(45, s.move); s.speed = Math.min(60, s.speed); s.leech = Math.min(5, s.leech);
+  g.stats = s; g.statFlags = flags;
+  const h = g.hero;
+  h.hp = Math.min(h.hp, s.hp); h.spirit = Math.min(h.spirit, s.spirit); h.flasks = Math.min(h.flasks, s.flask);
+  g.params = g.skillBar.map((q) => (q ? paramsOf(g, q.id, q.mods) : null));
 }
 
-/** 攻撃の倍率（剣の出来は別に掛ける）。見張りと騎士は 1.15（騎士の上乗せは見張りと同じ）。 */
-export function attackMul(g: Game): number {
-  return weaponOf(g).mul * fightMul(g);
+export function paramsOf(g: Game, id: string, mods: readonly string[]): Params {
+  const s = SKILLS[id], P = baseParams(s), st = g.stats;
+  for (const m of mods) MODS[m]?.apply(P, s);
+  for (const it of Object.values(g.gear)) if (it?.unique && UNIQUES[it.unique].skill === id) UNIQUES[it.unique].tweak?.(P);
+  P.area *= 1 + st.area / 100; P.dur *= 1 + st.dur / 100;
+  P.cost *= 1 - st.cost / 100; P.cd *= 1 - st.cdr / 100;
+  if (g.statFlags.hpcost) P.hp *= 0.7;
+  if (g.statFlags.pierceall && s.tags.includes('shot')) P.pierce += 1;
+  return P;
 }
 
-/** 飛び道具にも効く、技と務めによる倍率。 */
-export function fightMul(g: Game): number {
-  const r = heroOf(g);
-  const f = 0.6 + skill(r, 'fight') / 250;
-  const role = r?.job === 'watchman' || r?.job === 'knight' ? 1.15 : 1;
-  return f * role;
+/** 一打の元になる強さ。 */
+export function powerOf(g: Game, type: Wound, fam: Family | Power, tags: readonly Tag[]): number {
+  const s = g.stats, f = g.statFlags;
+  let p = s.dmg + s[type];
+  if (fam !== 'fire' && fam !== 'taint') p += s[fam];
+  if (tags.includes('melee')) p += s.melee;
+  if (tags.includes('shot')) p += s.shot;
+  if (tags.includes('ally') || tags.includes('patch')) p += s.ally + s.far;
+  let k = 1 + p / 100;
+  const h = g.hero;
+  if (h.buffs.warcry > 0) k *= 1.25;
+  if (h.buffs.rush > 0) k *= 1.12;
+  if (h.buffs.spite > 0) k *= 1.2;
+  if (f.warddmg && h.ward > 0) k *= 1.15;
+  if (f.lowdmg && h.hp < s.hp * 0.5) k *= 1.3;
+  return s.wpn * Math.max(0.2, k);
 }
 
-/** 振りの速さ（「戦う」が高いほど速い）。 */
-export function swingSpeed(g: Game): number {
-  return Math.max(0.94, 1 + (skill(heroOf(g), 'fight') - 25) / 400);
-}
+const act = (o: Partial<Act> & Pick<Act, 'kind' | 'dur'>): Act => ({ t: 0, hitAt: 0, fired: false, freeAt: o.dur, dir: 0, pose: 'idle', step: 0, lunge: 0, lungeT: 0, ...o });
+const wrap = (a: number): number => a - Math.round(a / 6.283185) * 6.283185;
 
-function defaultKit(): Kit {
-  return { gear: { sword: 0, armor: 0, shield: 0 }, relics: [], equip: { sword: null, armor: null, shield: null } };
-}
+export function updateHero(g: Game, it: Intent, dt: number): void {
+  const h = g.hero, st = g.stats, prev = g.lastIntent;
+  if (h.dead > 0) { h.wx = h.wy = 0; if ((h.dead -= dt) <= 0) g.revive(); return; }
+  // 押した瞬間を覚える。
+  const press = (kind: 'attack' | 'dodge' | 'flask', slot = 0): void => { h.buffer = { kind, slot, t: BUFFER }; };
+  if (it.attack && !prev.attack) press('attack');
+  for (let i = 0; i < 6; i++) if (it.skills & (1 << i) && !(prev.skills & (1 << i))) h.buffer = { kind: 'skill', slot: i, t: BUFFER };
+  if (it.flask && !prev.flask) press('flask');
+  if (it.dodge && !prev.dodge) press('dodge');
+  g.lastIntent = { ...it };
 
-/** 主人公が身に着けている物を、その人の持ち物として記録しておく（乗り移りを離れる時）。 */
-export function stashKit(g: Game, r: Resident): void {
-  const k = g.body;
-  r.kit = { gear: { ...k.gear }, relics: [...k.relics], equip: { ...k.equip } };
-}
+  timers(g, dt);
+  if (h.dead > 0) return;
+  const ax = it.ax - h.x, ay = it.ay - h.y;
+  if (ax || ay) h.aim = Math.atan2(ay, ax);
+  const ml = hypot(it.mx, it.my), moving = ml > 0.01, md = moving ? Math.atan2(it.my, it.mx) : h.aim;
 
-/**
- * 仕える集落が落ちた騎士の誓いを終える：授かった聖堂の剣と鎧を手放し、務めのない人に戻り、流れ者として生き残りの集落へ向かう
- * （落ちた集落の住民のままでは、住民の 1 フレームが走らず動かないので）。
- */
-function endOath(g: Game, r: Resident, s: Settlement | undefined): void {
-  const granted = r.oathGear?.sword != null || r.oathGear?.armor != null;
-  if (r.kit) { returnGear(r.kit.gear, r.oathGear); Eq.returnLoan(r, r.kit); }
-  r.oathGear = undefined;
-  r.job = 'none';
-  r.look = { ...r.look, job: 'none' };
-  const where = s ? `仕えた${s.name}は落ち` : '仕える集落はなく';
-  g.note(r, `${where}、誓いは終わった。${granted ? '聖堂の剣と鎧を手放し、' : ''}流れ者として、生き残りの集落へ向かった。`);
-  g.addLog(`${r.name}の${where}、誓いは終わった。`, 'info');
-  // 歩いて行ける生き残りの集落（なければ、いちばん近い集落）。
-  const to = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && !o.holy && canReach(g, r.x, r.y, o)) ?? nearestSettlement(g, r.x, r.y);
-  Travel.startTrip(g, r, 'wanderer', to, to?.x ?? r.x, to?.y ?? r.y);
-  r.trip!.from = -1;
-  r.origin = 'wanderer';
-}
+  // 回避は、止め・攻撃・技の途中でも、次の更新で出る。のけぞりと跳躍の間だけは待つ。
+  if (h.buffer?.kind === 'dodge' && canDodge(h)) { h.buffer = null; startDodge(g, moving ? md : h.aim); }
+  if (h.stop > 0) { h.stop--; if (h.buffer) h.buffer.t -= dt; push(g, dt); return; }
 
-/** 住民に乗り移る。place なら体をその人の位置に置く。 */
-export function possess(g: Game, r: Resident, place = true): void {
-  const k = g.body;
-  // 死んだ後に続ける人として始まる：継ぐ人の主題。
-  if (g.lifeOver) g.music.push('heir');
-  const old = heroOf(g);
-  // 高い所の上から別の人に移るなら、前の体は登り口に下ろす（主人公の高い所の記録は、主人公である住民の ID の所にあるため）。
-  if (old !== r) dropHero(g);
-  if (old && old !== r && old.alive) {
-    stashKit(g, old);
-    // 生きたまま離れた騎士は、NPC の騎士の体で動き続ける。仕える集落がもう落ちていれば、誓いは終わり、ふつうの人に戻る
-    // （騎士の住民は描かず動かさないので、体のない騎士を残さない）。
-    if (old.job === 'knight') {
-      const s = g.settlement(old.sid);
-      if (s && !s.fallen) Npc.create(g, s, old, old.kit?.gear);
-      else endOath(g, old, s);
-    }
+  let a = h.act;
+  if (!a || cancels(a, 'skill')) {
+    const q = h.buffer;
+    if (q?.kind === 'flask') { h.buffer = null; g.drink(); }
+    else if (q?.kind === 'skill') { if (useSkill(g, q.slot, it)) h.buffer = null; }
+    // 技のボタンは押し続けている間、使えるようになるたびに出る。
+    else if (!q && it.skills) for (let i = 0; i < 6; i++) if (it.skills & (1 << i) && useSkill(g, i, it, true)) break;
+    a = h.act;
   }
-  // 獣の姿で出ている人を継ぐなら、獣のいた所で人へ戻して引き継ぐ（候補から外すと、顔ぶれで正体が漏れる）。
-  if (r.beast != null) Werewolf.wake(g, r);
-  // 夜明けに眠り込んでいた人なら、目を覚まして始まる（主人公は眠り込まない。眠ったままだと自分の寝姿を見て正体が知られる）。
-  r.slumberT = undefined;
-  // NPC の騎士に乗り移る：その体（位置・武具）を引き継ぐ。
-  const npcBody = r.job === 'knight' ? g.npcs.find((n) => n.rid === r.id && !n.gone) : undefined;
-  if (npcBody) {
-    // 本人が誓う前に持っていた私物と騎士の体に残る武具を合わせる。
-    const had = r.kit;
-    const gear = had ? { sword: Math.max(had.gear.sword, npcBody.gear.sword), armor: Math.max(had.gear.armor, npcBody.gear.armor), shield: Math.max(had.gear.shield, npcBody.gear.shield) } : { ...npcBody.gear };
-    r.kit = { gear, relics: had?.relics ?? [], equip: had?.equip ?? { sword: null, armor: null, shield: null } };
-    // 誓いを解く時に戻す前の段。受け継いだ物が聖堂の物と同じか良ければ、その枠は聖堂の物でないので記さない（解いても返さない）。
-    if (had && !r.oathGear) {
-      r.oathGear = {};
-      for (const slot of ['sword', 'armor'] as const) if (had.gear[slot] < CHAPEL_GEAR[slot]) r.oathGear[slot] = had.gear[slot];
-    }
-    r.oathGear = r.oathGear ?? { sword: 0, armor: 0 };
-    r.x = npcBody.x;
-    r.y = npcBody.y;
-    r.hp = Math.max(1, (npcBody.hp / Math.max(1, npcBody.maxHp)) * 100); // 傷は体からコピーする（騎士の記録は誓った時のまま動かない）
-    g.npcs = g.npcs.filter((n) => n !== npcBody);
+  if ((!a || cancels(a, 'attack')) && (h.buffer?.kind === 'attack' || (!h.buffer && it.attack))) { if (h.buffer?.kind === 'attack') h.buffer = null; startSwing(g); a = h.act; }
+  // 歩き出したら、終わりかけの動作を捨てる（攻撃を押し続けている間は、続く一振りを待つ）。
+  if (a && moving && a.fired && a.t >= a.freeAt && !it.attack && a.kind !== 'stagger' && a.kind !== 'dodge') { h.act = null; a = null; }
+
+  let speed = WALK * (1 + st.move / 100) * (h.statuses.slow > 0 ? 0.6 : 1) * (1 - h.wet * 0.35) * (h.buffs.rush > 0 ? 1.12 : 1);
+  if (h.statuses.root > 0) speed = 0;
+  if (a) {
+    speed *= a.kind === 'attack' ? 0.35 : a.kind === 'drink' ? 0.6 : a.walk ?? (a.kind === 'skill' ? 0.2 : 0);
+    const rate = a.kind === 'attack' || (a.kind === 'skill' && a.skill && SKILLS[a.skill].tags.some((t) => t === 'melee' || t === 'shot')) ? 1 + st.speed / 100 : 1;
+    const step = dt * rate;
+    // 当たる前の一振りは、狙いを追う。
+    if ((a.kind === 'attack' || a.kind === 'skill') && !a.fired) a.dir = h.aim;
+    a.t += step;
+    a.tick?.(dt, a.t);
+    if (a.kind === 'attack' && a.t < a.hitAt && g.family() !== 'bow' && g.family() !== 'rite') lunge(g, a, dt, it);
+    if (!a.fired && a.t >= a.hitAt - 1e-6) { a.fired = true; a.fire?.(); }
+    if (h.act === a && a.t >= a.dur) h.act = null;
+    h.heading = a.kind === 'dodge' ? a.dir : a.dir;
   }
-  k.rid = r.id;
-  g.bowAim = null;
-  g.bowLoose = 0;
-  // 前の主人公の最期の日と、答えていない申し出は持ち越さない（新しい主人公の最期の日は residents.lastDays が決め直す）。
-  if (old !== r) { g.life.lastDay = undefined; g.life.proposal = undefined; }
-  const body = bodyOf(r);
-  const kit = r.kit ?? defaultKit();
-  k.gear = { ...kit.gear };
-  k.relics = [...kit.relics];
-  k.equip = { ...kit.equip };
-  if (r.job === 'hunter' && r.age >= 15) Eq.own(g);
-  k.offhand = r.outfit && !r.outfit.worn.shield ? 'torch' : 'shield';
-  k.maxHp = body.hp;
-  k.maxStamina = body.stamina;
-  k.hp = Math.max(1, Math.round(body.hp * Math.min(1, r.hp / 100)));
-  k.stamina = body.stamina;
-  k.dead = false;
-  k.action = 'none';
-  k.channel = null;
-  k.inside = null;
-  k.carrying = {};
-  k.gifts = undefined;
-  k.corpse = null;
-  if (place) {
-    if (r.inside != null) {
-      const b = g.building(r.inside);
-      if (b) b.occupants = b.occupants.filter((id) => id !== r.id);
-      r.inside = null;
-      if (b) { r.x = b.doorX; r.y = b.doorY + 6; }
-    }
-    // 高い所の上の見張りに移るなら、登り口に下ろしてから（体を建物の上に置かない）。
-    dropResident(g, r);
-    k.x = r.x;
-    k.y = r.y;
-  }
-  if (r.carrying) {
-    const s = g.settlement(r.sid);
-    if (s) s.stock[r.carrying.res] += r.carrying.amt;
-    r.carrying = null;
-  }
-  r.task = null;
-  r.path = [];
-  r.sayText = null;
-  r.sayT = 0;
-  if (r.sid >= 0) g.homeSid = r.sid;
-  g.residentsChanged();
-  if (import.meta.env?.DEV && g.lifeOver) g.onCapture?.({ type: 'successor', actor: r.id, target: g.lifeOver.rid, x: k.x, y: k.y, sid: r.sid });
+  if (moving && speed > 1) {
+    const k = Math.min(1, ml) * speed;
+    h.wx = Math.cos(md) * k; h.wy = Math.sin(md) * k;
+    const ox = h.x, oy = h.y;
+    g.heroMove(h.wx * dt, h.wy * dt);
+    const moved = hypot(h.x - ox, h.y - oy);
+    h.walk += moved / 30; h.moving = moved > 0.1;
+    if (!h.act) h.heading = md;
+  } else { h.moving = false; h.wx = h.wy = 0; if (!h.act) h.heading += wrap(h.aim - h.heading) * Math.min(1, dt * 14); }
+  push(g, dt);
+  if (h.buffer && (h.buffer.t -= dt) <= 0) h.buffer = null;
 }
 
-/** 身体の大きさを、年齢と務めに合わせ直す（年を取った・務めが変わった・誓った）。 */
-export function refreshBody(g: Game): void {
-  const r = heroOf(g);
-  if (!r) return;
-  const k = g.body;
-  if (r.alive && r.job === 'hunter' && r.age >= 15 && !r.outfit) Eq.own(g);
-  const body = bodyOf(r);
-  if (body.hp === k.maxHp && body.stamina === k.maxStamina) return;
-  const f = k.maxHp > 0 ? k.hp / k.maxHp : 1;
-  k.maxHp = body.hp;
-  k.maxStamina = body.stamina;
-  if (!k.down) k.hp = Math.max(1, Math.round(body.hp * f));
-  k.stamina = Math.min(k.stamina, body.stamina);
+const canDodge = (h: Hero): boolean => h.dodges > 0 && h.dodgeCd <= 0 && h.statuses.root <= 0 && h.act?.kind !== 'stagger' && h.act?.kind !== 'rise' && h.z <= 0;
+/** いまの動作を、次の攻撃や技で断ってよいか。 */
+function cancels(a: Act, by: 'attack' | 'skill'): boolean {
+  if (a.kind === 'stagger' || a.kind === 'rise') return false;
+  if (a.kind === 'dodge') return a.t >= DODGE_LEN * 0.75;
+  if (a.kind === 'drink') return a.fired;
+  if (a.kind === 'attack') return a.fired && (by === 'skill' || a.t >= a.freeAt + a.step * 0);
+  return a.fired && a.t >= a.freeAt;
 }
 
-/** 毎フレーム：住民の記録の方を、体に合わせる。主人公は腹が減り、食べていれば少しずつ傷が癒える（騎士も同じ）。 */
-export function update(g: Game, dt: number): void {
-  const k = g.body;
-  const r = heroOf(g);
-  if (!r || !r.alive) return;
-  checkShelter(g);
-  if (k.inside == null) {
-    r.x = k.x;
-    r.y = k.y;
+function push(g: Game, dt: number): void {
+  const h = g.hero;
+  if (Math.abs(h.vx) + Math.abs(h.vy) < 3) { h.vx = h.vy = 0; return; }
+  g.heroMove(h.vx * dt, h.vy * dt);
+  const e = Math.exp(-dt * 9); h.vx *= e; h.vy *= e;
+}
+
+function timers(g: Game, dt: number): void {
+  const h = g.hero, st = g.stats, s = h.statuses;
+  for (const k in h.cds) if (h.cds[k] > 0) h.cds[k] -= dt;
+  for (const k in h.buffs) if (h.buffs[k] > 0) h.buffs[k] -= dt;
+  if (h.ghost > 0) h.ghost -= dt;
+  if (h.dodgeCd > 0) h.dodgeCd -= dt;
+  if (h.dodges < st.dodge) { h.cds.dodge = (h.cds.dodge ?? 0); if (h.cds.dodge <= 0) { h.dodges++; h.cds.dodge = 0.55; } }
+  if (h.comboT > 0 && (h.comboT -= dt) <= 0) h.combo = 0;
+  if (h.hurtT > 0) h.hurtT -= dt;
+  h.lastHitT += dt;
+  if (g.parry && (g.parry.t -= dt) <= 0) g.parry = null;
+  if (h.wardT > 0 && (h.wardT -= dt) <= 0) h.ward = 0;
+  if (h.ward <= 0 && g.onWardBreak) { const f = g.onWardBreak; g.onWardBreak = null; f(); }
+  if (s.slow > 0) s.slow -= dt;
+  if (s.root > 0) s.root -= dt;
+  if (s.burn > 0) { s.burn -= dt; g.heroDot(s.burnDps * dt, 'fire'); if (s.burn <= 0) s.burnDps = 0; }
+  if (s.rot > 0) { s.rot -= dt; g.heroDot(s.rotDps * dt, 'taint'); if (s.rot <= 0) s.rotDps = 0; }
+  if (h.dead > 0) return;
+  h.spirit = Math.min(st.spirit, h.spirit + (7 + g.level * 0.05) * (1 + st.spiritRegen / 100) * dt);
+  let regen = st.regen + (g.flag('regenpct') ? st.hp * 0.007 : 0);
+  if (h.lastHitT > 6 && regen >= 0) regen += st.hp * 0.012; // 戦いの外では少しずつ戻る
+  if (regen > 0) h.hp = Math.min(st.hp, h.hp + regen * dt); else if (regen < 0) h.hp = Math.max(1, h.hp + regen * dt);
+  if (g.flag('autoward') && (h.cds.autoward ?? 0) <= 0) { h.cds.autoward = 10; g.ward(st.hp * 0.12, 9); }
+}
+
+function startDodge(g: Game, dir: number): void {
+  const h = g.hero, charge = g.flag('dodgecharge') > 0, len = charge ? 0.4 : DODGE_LEN, seen = new Set<number>();
+  h.stop = 0; h.dodges--; h.dodgeCd = DODGE_GAP + len + (g.flag('slowdodge') ? 0.35 : 0);
+  if ((h.cds.dodge ?? 0) <= 0) h.cds.dodge = 0.55 + len;
+  h.ghost = Math.max(h.ghost, DODGE_GHOST); h.heading = dir; h.combo = 0;
+  const x0 = h.x, y0 = h.y;
+  h.act = act({ kind: 'dodge', dur: len, hitAt: 0, fired: true, freeAt: len * 0.75, dir, pose: 'dodge', tick: (dt, t) => {
+    const k = 1.25 - 0.6 * Math.min(1, t / len);
+    g.heroMove(Math.cos(dir) * DODGE_SPEED * k * dt, Math.sin(dir) * DODGE_SPEED * k * dt);
+    if (charge) strike(g, circle(h.x, h.y, 22), { dmg: g.power('fire', 'fire', ['melee']) * 1.2, type: 'fire', push: 220, poise: 30, burn: g.stats.wpn * 0.3 }, { seen, los: false });
+  } });
+  if (g.flag('dodgecrit')) g.buff('dodgecrit', 2);
+  if (g.flag('dodgeshade')) g.summon('decoy', x0, y0, 1.6, { dmg: 0, type: 'taint' }, 1);
+  g.fx({ k: 'dodge', x: h.x, y: h.y, a: dir });
+}
+
+/** 踏み込む。狙いの先の敵に近い時は、めり込まないよう手前で止まる。 */
+function lunge(g: Game, a: Act, dt: number, it: Intent): void {
+  const h = g.hero, f = g.nearest(h.x + Math.cos(a.dir) * 24, h.y + Math.sin(a.dir) * 24, 34);
+  if (f && hypot(f.x - h.x, f.y - h.y) < f.r + 15) return;
+  if (hypot(it.ax - h.x, it.ay - h.y) < 14) return;
+  // 届く先に敵がなく、歩いてもいないなら、その場で振る（押している間に少しずつ流れていかない）。
+  if (!it.mx && !it.my && !g.nearest(h.x + Math.cos(a.dir) * 60, h.y + Math.sin(a.dir) * 60, 75)) return;
+  g.heroMove(Math.cos(a.dir) * a.lunge * dt, Math.sin(a.dir) * a.lunge * dt);
+}
+
+function startSwing(g: Game): void {
+  const h = g.hero, fam = g.family(), w = WEAPONS[fam], i = h.comboT > 0 ? h.combo % 3 : 0, s = w.swings[i];
+  h.act = act({ kind: 'attack', dur: s.end, hitAt: s.wind, freeAt: s.wind + s.next, dir: h.aim, pose: s.pose, step: i, lunge: s.lunge, lungeT: s.wind, fire: () => swing(g, s, i) });
+  h.combo = (i + 1) % 3; h.comboT = s.end + 0.5;
+  g.fx({ k: 'swingstart', x: h.x, y: h.y, a: h.aim, n: i, type: fam });
+}
+
+function swing(g: Game, s: Swing, i: number): void {
+  const h = g.hero, fam = g.family(), w = WEAPONS[fam], last = i === 2, dir = h.act?.dir ?? h.aim, st = g.stats;
+  const reach = s.reach * (1 + st.area / 300);
+  const near = s.shape !== 'shot';
+  const base = g.power(w.type, fam, near ? ['melee'] : ['shot']) * s.mult;
+  const crit = h.buffs.dodgecrit > 0 ? 0.25 : 0, anchor = g.flag('anchor') > 0;
+  const hit = { dmg: base, type: w.type, push: anchor ? -120 : s.push, poise: s.poise, stop: s.stop, basic: true, crit, ...(last && g.flag('finisherbleed') ? { bleed: st.wpn * 0.5 } : {}) };
+  let got = 0;
+  if (s.shape === 'arc') got = strike(g, arc(h.x, h.y, dir, reach, s.w), hit).length;
+  else if (s.shape === 'line') got = strike(g, line(h.x, h.y, dir, reach, s.w), hit).length;
+  else if (s.shape === 'circle') got = strike(g, circle(h.x + Math.cos(dir) * s.w, h.y + Math.sin(dir) * s.w, reach), hit, { from: h }).length;
+  else for (let k = 0; k < (s.n ?? 1); k++) {
+    const d = dir + (k - ((s.n ?? 1) - 1) / 2) * s.w, bow = fam === 'bow', v = bow ? 620 : 380;
+    g.shoot({ team: 'hero', x: h.x + Math.cos(d) * 10, y: h.y + Math.sin(d) * 10, z: 13, vx: Math.cos(d) * v, vy: Math.sin(d) * v, r: bow ? 6 : 8, hit: { ...hit }, life: s.reach / v, pierce: g.flag('pierceall') ? 1 : 0, chain: 0, ret: false, look: bow ? 'arrow' : 'mote', home: bow ? 0 : 3 });
   }
-  r.moving = k.moving;
-  r.anim = k.anim;
-  r.hp = Math.max(0, (k.hp / Math.max(1, k.maxHp)) * 100);
-  if (r.sid >= 0 && r.sid !== g.homeSid && !g.settlement(r.sid)?.fallen) g.homeSid = r.sid;
-  g.heroNoticeT -= dt;
-  if (g.heroNoticeT <= 0) { g.heroNoticeT = 1; notice(g, r); }
-  if (k.dead) return;
-  if (!g.flowing && !housed(g)) settleIn(g, r);
-  // 騎士が夜に誓った集落を遠く離れている（誓いを破ったかを、夜明けに確かめる）。
-  if (isKnight(r) && g.night && !g.flowing) {
-    const s = g.settlement(r.sid);
-    if (s && !s.fallen && dist(k.x, k.y, s.x, s.y) > AWAY_RANGE) g.life.awayNight = g.clock.day;
-  }
-  // 腹が減る（住民と同じ速さ。家の中で夜を明かす間は半分）。
-  const inside = k.inside != null;
-  const cold = seasonOf(g.cal, g.clock.day) === 3 ? winterHunger(g.settlement(r.sid)) : 1;
-  // 獣の呪いを受けていれば、住民と同じく、よく食べ、傷の治りが速い。
-  const wolf = r.curseDay != null;
-  r.satiety = Math.max(0, r.satiety - dt * (100 / 600) * (inside && g.night ? 0.5 : 1) * cold * (wolf ? WOLF.eat : 1));
-  if (r.satiety < 40) autoEat(g, r);
-  // 流れる間は腹を 30 で止める（30 なら癒える）。
-  if (g.flowing) r.satiety = Math.max(r.satiety, 30);
-  if (r.satiety <= 0) {
-    k.hp -= dt * 0.035 * (k.maxHp / 100);
-    if (k.hp <= 0) { k.hp = 0; diedOf(g, r, '飢え'); return; }
-  } else if (r.satiety >= 30 && k.hp < bodyCap(g) && !k.dead && !k.down) {
-    // 食べていれば、少しずつ傷が癒える（倒れて減った最大体力までしか戻らない）。
-    k.hp = Math.min(bodyCap(g), k.hp + dt * k.maxHp * mendRate(g.cal, g.clock.day, g.night, inside) * (wolf ? WOLF.heal : 1));
-  }
+  if (got) h.stop = Math.max(h.stop, Math.min(4, s.stop)); // 自分も一瞬止まり、当たった重さが手に返る
+  g.fx({ k: 'swing', x: h.x, y: h.y, a: dir, r: reach, n: i, type: fam });
+  if (last && g.flag('houndstrike')) { const seen = new Set<number>(); for (let q = 0; q < 8; q++) g.after(q * 0.035, () => { const x = h.x + Math.cos(dir) * (20 + q * 22), y = h.y + Math.sin(dir) * (20 + q * 22); strike(g, circle(x, y, 26), { dmg: base * 0.9, type: 'cut', push: 120, poise: 20, stop: 2 }, { seen }); g.fx({ k: 'hound', x, y, a: dir }); }); }
+  if (last && anchor) { const x = h.x + Math.cos(dir) * 40, y = h.y + Math.sin(dir) * 40; for (let q = 1; q <= 3; q++) g.after(q * 0.12, () => { strike(g, circle(x, y, 78), { dmg: base * 0.35, type: 'blunt', push: -140, poise: 10 }, { los: false }); g.fx({ k: 'whirl', x, y, r: 78, type: 'blunt' }); }); }
 }
 
-/** 運んでいる食料か、自分の集落の中にいれば蓄えから、勝手に食べる（食べる手間で、戦いや見張りの手を止めさせない）。 */
-function autoEat(g: Game, r: Resident): void {
-  const k = g.body;
-  let from: string;
-  if ((k.carrying.food ?? 0) >= 1) {
-    k.carrying.food! -= 1;
-    from = '持っていた食料';
-  } else {
-    const s = g.settlement(r.sid);
-    if (!s || s.fallen || !inRing(s, k.x, k.y, 20) || s.stock.food < 1) return;
-    s.stock.food -= 1;
-    from = `${s.name}の蓄え`;
-  }
-  r.satiety = Math.min(100, r.satiety + 55);
-  r.lastAte = g.clock.day;
-  // 勝手に食べたことをプレイヤーに見せる（減った食料がどこへ行ったか分かるように）。時が流れる間と、休んで飛ばす間は
-  // 黙って食べる（知らせが溜まって、後でまとめて出ないように）。
-  if (!g.flowing && !g.resting) {
-    g.toasts.push(`腹が減り、${from}から一つ食べた。`);
-    g.play('eat', k.x, k.y);
-  }
+/** 技を使えるか（画面の表示も同じ関数で決める）。 */
+export function skillReady(g: Game, slot: number): '' | 'none' | 'cd' | 'spirit' | 'hp' | 'weapon' {
+  const q = g.skillBar[slot], P = g.params[slot], h = g.hero;
+  if (!q || !P) return 'none';
+  const s = SKILLS[q.id];
+  if (s.fam in WEAPONS && s.fam !== g.family()) return 'weapon';
+  if ((h.cds[q.id] ?? 0) > 0) return 'cd';
+  if (g.toggles[q.id]) return '';
+  if (P.cost > h.spirit) return 'spirit';
+  if (P.hp && h.hp <= g.stats.hp * P.hp + 1) return 'hp';
+  return '';
 }
 
-function diedOf(g: Game, r: Resident, cause: string): void {
-  die(g, r, cause);
-}
-
-/** いまの「自分の集落」（住んでいる集落。騎士は誓った集落に住む）。落ちていれば近くの集落。 */
-export function homeOf(g: Game): Settlement | undefined {
-  const r = heroOf(g);
-  const s = g.settlement(r?.sid ?? g.homeSid);
-  if (s && !s.fallen) return s;
-  return nearestSettlement(g, g.body.x, g.body.y);
-}
-
-/** 主人公の家（休む・夜を明かす・時を流す所。騎士も自分の家）。 */
-export function restPlace(g: Game): { x: number; y: number; id: number } | undefined {
-  const r = heroOf(g);
-  const h = g.building(r?.homeId ?? null);
-  return h ? { x: h.doorX, y: h.doorY, id: h.id } : undefined;
-}
-
-
-/** 主人公が死んだ（residents.die から）。体を倒し、運んでいた物を落とし、振り返りを待つ。 */
-export function ended(g: Game, r: Resident, cause: string): void {
-  const k = g.body;
-  r.kit = undefined; // 遺品は本人の outfit に残っている。
-  if (!k.dead) {
-    k.dead = true;
-    k.action = 'down';
-    k.actionT = 0;
-    k.blocking = false;
-    k.channel = null;
-  }
-  if (k.inside != null) {
-    const b = g.building(k.inside);
-    if (b) { k.x = b.doorX; k.y = b.doorY + 6; }
-    k.inside = null;
-  }
-  if (k.corpse != null) lowerCorpse(g);
-  g.lifeOver = { rid: r.id, day: g.clock.day, cause };
-  if (import.meta.env?.DEV) g.onCapture?.({ type: 'death', actor: r.id, kind: cause, x: k.x, y: k.y, sid: r.sid });
-  g.music.push('death');
-  g.banner = { text: `${r.name}は死んだ`, sub: `${cause}。享年${Math.floor(r.age)}。`, t: 0 };
-  g.play('knight_down', k.x, k.y);
-}
-
-// ---- 家で夜を明かす（騎士でない主人公） ----
-
-/** 家に籠もる（夜は朝まで）。 */
-export function shelter(g: Game, buildingId: number): void {
-  const k = g.body;
-  const r = heroOf(g);
-  const b = g.building(buildingId);
-  if (!r || !b) return;
-  // 担いできた亡骸は戸口に下ろす（担いだまま時を越さない。肩の上で起き上がらないように）。
-  if (k.corpse != null) g.toasts.push(lowerCorpse(g));
-  k.inside = b.id;
-  k.channel = null;
-  k.moving = false;
-  // 振りかけの剣・避けの途中・守りの構えは解く（籠もる間は体を動かさないので、朝に家を出た所で振りの続きから始めないように）。
-  k.action = 'none';
-  k.actionT = 0;
-  k.blocking = false;
-  r.inside = b.id;
-  if (!b.occupants.includes(r.id)) b.occupants.push(r.id);
-  g.flowDirty = true;
-}
-
-/** 家から出る（朝になった・家が破られた）。 */
-export function unshelter(g: Game): void {
-  const k = g.body;
-  if (k.inside == null) return;
-  const b = g.building(k.inside);
-  const r = heroOf(g);
-  if (b) {
-    b.occupants = b.occupants.filter((id) => id !== r?.id);
-    k.x = b.doorX;
-    k.y = b.doorY + 6;
-  }
-  if (r) r.inside = null;
-  k.inside = null;
-  g.flowDirty = true;
-}
-
-/**
- * 休む・籠もるを途中でやめて目を覚ます（F。押し間違えて休み始めても、すぐ戻れるように）。
- * 夜に籠もっていた時は、戸口へ出る（家の中で動く遊びはなく、戸でまた籠もり直せる）。籠もっている間に癒えた分は残る。
- * 獣の姿で夜を過ごしている間は、自分では操れないので起きない。起きたら true。
- */
-export function wake(g: Game): boolean {
-  if (!g.resting || g.body.inside === PROWLING) return false;
-  const until = g.resting;
-  g.resting = false;
-  if (until === 'dawn') unshelter(g);
+export function useSkill(g: Game, slot: number, it: Intent, quiet = false): boolean {
+  const why = skillReady(g, slot);
+  if (why) { if (!quiet && why !== 'none' && why !== 'cd') { g.fx({ k: 'deny', x: g.hero.x, y: g.hero.y, text: why }); return true; } return false; }
+  const h = g.hero, q = g.skillBar[slot]!, P = g.params[slot]!, s = SKILLS[q.id];
+  if (g.toggles[q.id]) { if (quiet) return false; delete g.toggles[q.id]; h.cds[q.id] = 0.4; g.fx({ k: 'fizzle', x: h.x, y: h.y }); return true; }
+  if (quiet && s.id === 'shroud') return false;
+  h.spirit -= P.cost;
+  if (P.hp) { const d = g.stats.hp * P.hp; h.hp = Math.max(1, h.hp - d); g.fx({ k: 'bloodpay', x: h.x, y: h.y, n: d }); }
+  h.cds[q.id] = P.cd;
+  let k = 1;
+  if (g.flag('fullspirit') && h.spirit + P.cost >= g.stats.spirit - 0.5) k *= 1.35;
+  const p = g.aimPoint(it.ax, it.ay, 340);
+  const c: Cast = { g, id: q.id, P, x: h.x, y: h.y, dir: h.aim, ax: p.x, ay: p.y, k, first: true };
+  const wind = s.wind * (s.id === 'keg' ? 1 : P.wind), end = Math.max(wind + 0.12, s.end);
+  h.combo = 0;
+  h.act = act({ kind: 'skill', dur: end, hitAt: wind, freeAt: wind + (end - wind) * (s.tags.includes('move') ? 0.45 : 0.4), dir: h.aim, pose: s.pose, skill: q.id, slot, ...(s.walk !== undefined ? { walk: s.walk } : {}), ...(s.armor ? { armor: true } : {}), fire: () => release(g, s, c) });
+  g.fx({ k: 'cast', x: h.x, y: h.y, type: P.type, text: s.id, a: h.aim });
+  s.begin?.(c);
   return true;
 }
 
-/** 籠もっている家が破られたら、外へ放り出される。 */
-export function checkShelter(g: Game): void {
-  const k = g.body;
-  if (k.inside == null || k.inside === PROWLING) return; // 獣の姿で外にいるは家に籠もっていない
-  const b = g.building(k.inside);
-  if (!b || b.broken || b.hp <= 0) {
-    unshelter(g);
-    g.resting = false;
-    g.banner = { text: '戸が破られた', sub: '夜はまだ明けない。', t: 0 };
+function release(g: Game, s: Skill, c: Cast): void {
+  const h = g.hero, P = c.P;
+  if (!s.begin) { c.x = h.x; c.y = h.y; c.dir = h.act?.dir ?? h.aim; const p = g.aimPoint(g.lastIntent.ax, g.lastIntent.ay, 340); c.ax = p.x; c.ay = p.y; }
+  else if (s.id === 'vault') { /* 跳ぶ前にいた所から突く */ }
+  if (P.trap) {
+    // 仕掛け：踏まれた時、踏んだ敵の方を狙って放つ。
+    g.trap(c.ax, c.ay, 26, 16, 'rune', () => { const f = g.nearest(c.ax, c.ay, 90), dir = f ? Math.atan2(f.y - c.ay, f.x - c.ax) : c.dir; g.fx({ k: 'snap', x: c.ax, y: c.ay }); all(g, s, { ...c, x: c.ax, y: c.ay, dir, ...(f ? { ax: f.x, ay: f.y } : {}), first: false }); });
+    return;
   }
+  all(g, s, c);
 }
-
-/** 一生の印を数える（振り返りで珍しい経歴を拾う）。 */
-export function mark(g: Game, key: string, n = 1): void {
-  const r = heroOf(g);
-  if (!r || !r.alive) return;
-  if (!r.deedsOf) r.deedsOf = {};
-  r.deedsOf[key] = (r.deedsOf[key] ?? 0) + n;
+function all(g: Game, s: Skill, c: Cast): void {
+  const P = c.P;
+  s.cast(c);
+  const n = Math.min(5, P.ring);
+  for (let i = 1; i <= n; i++) s.cast({ ...c, dir: c.dir + (i * 6.283185) / (n + 1), first: false });
+  const k = P.f.has('fullecho') ? 1 : P.f.has('heavyecho') ? 1.4 : 0.5;
+  for (let i = 1; i <= P.echo; i++) g.after(0.24 * i, () => { const h = g.hero, self = s.tags.includes('self'); s.cast({ ...c, ...(self && c.first ? { x: h.x, y: h.y } : {}), k: c.k * k, first: false }); });
 }
-
-/** 印の数。 */
-export function marked(r: Resident, key: string): number {
-  return r.deedsOf?.[key] ?? 0;
-}
-
-/** 一秒ごと：初めて訪ねた集落、同じ季節に生まれた者との出会いを記録する。 */
-function notice(g: Game, r: Resident): void {
-  const k = g.body;
-  if (k.dead) return;
-  const s = g.settlements.find((o) => !o.fallen && inRing(o, k.x, k.y, 20));
-  if (s && !marked(r, `v${s.id}`)) {
-    mark(g, `v${s.id}`);
-    if (s.id !== r.sid && Object.keys(r.deedsOf ?? {}).filter((x) => x.startsWith('v')).length === 2) g.note(r, `初めて、故郷のほかの集落（${s.name}）を見た。`);
-  }
-  for (const id of g.life.peers) {
-    if (id === r.id || marked(r, `p${id}`)) continue;
-    const p = g.resident(id);
-    const at = p && personAt(g, p); // 騎士は体の所。獣の姿で出ている人には出会わない
-    if (!p || !at || p.sid === r.sid || Math.abs(at.x - k.x) > 60 || Math.hypot(at.x - k.x, at.y - k.y) > 60) continue;
-    mark(g, `p${id}`);
-    mark(g, 'peers');
-    g.note(r, `同じ季節に生まれた${p.name}と、${g.settlement(p.sid)?.name ?? '旅の途中'}で出会った。`);
-    g.note(p, `同じ季節に生まれた${r.name}と出会った。`);
-    g.toasts.push(`同じ季節に生まれた${p.name}だ。`);
-  }
-}
-
-/** 老いの最期の日を迎える（この日の夕暮れに息を引き取る）。 */
-export function lastDay(g: Game): void {
-  const r = heroOf(g);
-  if (!r || g.life.lastDay != null) return;
-  g.life.lastDay = g.clock.day;
-  // 体は最後まで衰えない。終わりは、知らせとしてだけ来る。
-  g.note(r, '目を覚ますと、今日が最期の一日になると分かっていた。');
-  g.banner = { text: '最期の一日', sub: `${r.name}は、今日が最期の一日になると知っている。日が沈む時、静かに目を閉じるだろう。`, t: 0 };
-}
-
-/** 夕暮れ：最期の日なら、息を引き取る。 */
-export function onDusk(g: Game): void {
-  const r = heroOf(g);
-  if (!r || !r.alive || g.life.lastDay == null || g.clock.day < g.life.lastDay) return;
-  g.life.lastDay = undefined;
-  die(g, r, '老衰');
-}
+export { hitOf, BASES, familyOf };

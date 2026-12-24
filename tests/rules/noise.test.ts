@@ -2,7 +2,7 @@
 // 地面の見た目を変えないため、どんな順に引いても valueNoise と寸分違わない値を返すこと。
 import { describe, expect, test } from 'vitest';
 import { valueNoise, fbm, RowNoise, RowFbm, BandNoise } from '../../src/core/rng';
-import { fieldNoise, fieldNoiseRow, groundNoise } from '../../src/world/world';
+import { fieldNoise, fieldNoiseRow, groundNoise } from '../../src/world/surface';
 import { CELL, GRID_W, GRID_H } from '../../src/game/constants';
 import { TCELL, TW, TH } from '../../src/world/terrain';
 
