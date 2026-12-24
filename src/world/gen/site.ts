@@ -2,7 +2,7 @@
 // 同じ場所でも、始めたゲームごとに左右・上下の反転と縁の揺れ、物と敵の細かな位置が変わる。
 import { Rng, valueNoise } from '../../core/rng';
 import { WORLD_W, WORLD_H, CELL, GRID_W } from '../../game/constants';
-import { Zone, type Prop, type Pack, FREE, SOLID } from '../zone';
+import { Zone, type Prop, type Pack, FREE, SOLID, WATERY } from '../zone';
 import { Carver, plainGround, bridgeCells, GROUND_OF, TREES, type Barrier, type Pt } from './carve';
 import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from '../terrain';
 import { G_ROAD, G_OLDROAD, G_PAVE, G_GRAVE, G_RUIN, G_ROCK, G_VILLAGE, G_BRIDGE, G_WATER, G_HOLY, G_FOREST, G_SWAMP, G_GRASS, G_FIELD, G_WASTE, G_BATTLE, G_TILLED, fieldNoise, FIELD_AT } from '../surface';
@@ -80,9 +80,16 @@ export class Build {
     const s = this.stage(id);
     for (let i = 0; i < 60; i++) {
       const a = this.rng.range(0, 6.283), d = s.r * Math.sqrt(this.rng.range(k0 * k0, k1 * k1)), x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
-      if (this.z.fits(x, y, r)) return { x, y };
+      if (this.z.fits(x, y, r) && this.dry(s, x, y)) return { x, y };
     }
     return this.z.near(s.x, s.y, 8);
+  }
+  /** 部屋の真ん中から、川を渡らずに行ける所か。川が部屋の端を切ると、向こう岸には歩いて行けない。 */
+  private dry(s: Pt, x: number, y: number): boolean {
+    const n = Math.ceil(Math.hypot(x - s.x, y - s.y) / 12), wet = (t: number): boolean => this.z.nav[this.z.cellOf(s.x + (x - s.x) * t, s.y + (y - s.y) * t)] === WATERY;
+    if (wet(0)) return true;
+    for (let i = 1; i < n; i++) if (wet(i / n)) return false;
+    return true;
   }
 
   /** 敵の群れ。foes は 'zombie*4' のように数を付けられる。 */

@@ -51,7 +51,7 @@ export class Effects {
       case 'hit': {
         const big = !!e.r, z = e.z ?? 14, wound = e.type as Wound;
         const f = g.foes.find((q) => q.id === e.id), kind = f?.kind ?? '';
-        const dry = kind === 'skeleton' || kind === 'archer' || kind === 'banner' || kind === 'bones' || kind === 'reliquary' || kind === 'horse' || kind === 'ferryman', metal = kind === 'armor' || kind === 'bell' || kind === 'deadknight' || kind === 'swordheap' || kind === 'foreman' || kind === 'turnkey', wood = kind === 'tree' || kind === 'cart' || kind === 'root', ghost = kind === 'wraith' || kind === 'lampkeeper' || kind === 'undersong' || kind === 'nurse' || kind === 'fallenstar';
+        const dry = kind === 'skeleton' || kind === 'archer' || kind === 'banner' || kind === 'bones' || kind === 'reliquary' || kind === 'horse' || kind === 'ferryman' || kind === 'swordchild' || kind === 'heartward', metal = kind === 'armor' || kind === 'bell' || kind === 'deadknight' || kind === 'swordheap' || kind === 'foreman' || kind === 'pierman' || kind === 'turnkey', wood = kind === 'tree' || kind === 'cart' || kind === 'root', ghost = kind === 'wraith' || kind === 'lampkeeper' || kind === 'undersong' || kind === 'nurse' || kind === 'fallenstar';
         const body: Color = dry ? [206, 196, 168] : metal ? [255, 214, 140] : wood ? [130, 98, 62] : ghost ? [150, 176, 196] : [98, 26, 24];
         this.puff(x, y, z, big ? 12 : 6, body, { dir: a, spread: 0.7, v: big ? 170 : 110, up: 55, s: big ? 1.6 : 1.1, life: 0.42, glow: metal ? 0.6 : 0 });
         if (wound === 'fire' || wound === 'holy' || wound === 'taint') this.puff(x, y, z, 5, rgb, { v: 60, up: 60, life: 0.4, glow: 0.8, grav: -10 });

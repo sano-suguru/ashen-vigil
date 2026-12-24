@@ -11,7 +11,7 @@ export const foeDmg = (l: number): number => 2.05 * (1 + 0.25 * grown(l)) * (1 +
 export const weaponPower = (l: number): number => 10 * (1 + 0.1 * (l - 1)) * 1.03 ** (l - 1);
 export const armorPower = (l: number): number => 6 * (1 + 0.16 * (l - 1));
 /** 次の段階までの経験。 */
-export const xpNeed = (l: number): number => Math.round(92 * l ** 1.58 + 50 * l);
+export const xpNeed = (l: number): number => Math.round(108 * l ** 1.58 + 50 * l);
 export const foeXp = (l: number, rank: number): number => (6 + l * 2.2) * [1, 3.2, 8, 45][rank];
 export const LEVEL_CAP = 50;
 /** 守りが傷を減らす割合。 */

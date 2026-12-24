@@ -4,7 +4,7 @@ import type { Foe, Wound } from './types';
 import type { Spot } from '../world/zone';
 import { FREE, SHUT } from '../world/zone';
 import { BYWAY_LIST, type Trick } from '../world/gen/sites/byway';
-import { DEEP_LIST } from '../world/gen/sites/deep';
+import { DEEP_LIST, MID_LIST } from '../world/gen/sites/deep';
 import { circle, foeStrike, strike } from './combat';
 import { dmgOf } from './foes';
 import { foeDmg } from './scale';
@@ -188,7 +188,8 @@ const MECHS: Record<string, Mech> = {
   },
 };
 /** 道中の寄り道の仕掛け。奥の間を開ける決まりだけが違い、どれも key0〜 の印で数える。 */
-const KEYS3 = ['key0', 'key1', 'key2'], KEYS4 = [...KEYS3, 'key3'], CALL = 24;
+const KEYS3 = ['key0', 'key1', 'key2'], KEYS4 = [...KEYS3, 'key3'], CALL = 24, RACE = 40;
+const ORDER: Record<string, readonly number[] | undefined> = Object.fromEntries([...BYWAY_LIST, ...MID_LIST, ...DEEP_LIST].map((o) => [o.id, o.order]));
 const WAYS: Record<Trick, Mech> = {
   pulls: { ...all(KEYS3), use(g, s) { if (!KEYS3.includes(s.id)) return; const n = done(g, KEYS3); g.fx({ k: 'quake', x: s.x, y: s.y }); if (n >= 3) openGate(g); else g.note(`奥で、木の軋む音がした。あと ${3 - n}。`, 'info'); } },
   // 継いだ灯に、死者が寄ってくる。
@@ -202,6 +203,37 @@ const WAYS: Record<Trick, Mech> = {
     enter(g) { if (flagged(g, `key${g.zone.seed % 4}`)) openGate(g, true); },
     use(g, s) { if (!KEYS4.includes(s.id)) return; if (s.id === `key${g.zone.seed % 4}`) { g.note('棺の底に、鍵があった。', 'info'); openGate(g); } else { g.note('違う。……中の者が、目を開けた。', 'warn'); } },
     wait: (g, id) => KEYS4.includes(id) && flagged(g, 'open'),
+  },
+  // 書き置きに出てくる順に触れる。違えると、まわりの者が起きて初めからになる。
+  order: {
+    enter(g) { if (done(g, KEYS4) >= 4) openGate(g, true); },
+    use(g, s) {
+      const o = ORDER[g.zone.id], n = done(g, KEYS4); if (!KEYS4.includes(s.id) || !o) return;
+      if (s.id === `key${o[n - 1]}`) { g.fx({ k: 'bell', x: s.x, y: s.y, r: 160 }); if (n >= 4) openGate(g); else g.note(`石が、低く鳴った。あと ${4 - n}。`, 'info'); return; }
+      for (const k of KEYS4) delete g.flags[`${g.zone.id}/${k}`];
+      g.note('順が違う。……誰かが、土を掻いている。', 'warn');
+      for (let i = 0; i < 6; i++) { const a = i * 1.047; g.rise(i % 2 ? 'skeleton' : 'zombie', s.x + Math.cos(a) * 95, s.y + Math.sin(a) * 95, g.zoneLevel(), undefined, true); }
+    },
+    wait: (g, id) => { const o = ORDER[g.zone.id]; return KEYS4.includes(id) && id !== `key${o?.[done(g, KEYS4)]}`; },
+  },
+  // 火は、つけてから RACE 秒で消える。先に道の敵を片づけ、近い順を決めてから走る。
+  race: {
+    enter(g) { if (flagged(g, 'open')) openGate(g, true); else for (const k of KEYS3) delete g.flags[`${g.zone.id}/${k}`]; },
+    use(g, s) {
+      const i = KEYS3.indexOf(s.id); if (i < 0) return;
+      if (flagged(g, 'open')) return;
+      lantern(g, s); g.mechState[s.id] = RACE; const n = done(g, KEYS3);
+      if (n >= 3) { openGate(g); return; }
+      g.note(`火がついた。${RACE}秒ほどで消える。あと ${3 - n}。`, 'info');
+    },
+    tick(g, dt) {
+      if (flagged(g, 'open')) return;
+      const m = g.mechState;
+      for (const k of KEYS3) if (m[k] > 0 && (m[k] -= dt) <= 0) {
+        const s = g.zone.spots.find((q) => q.id === k)!, l = g.zone.lights.findIndex((q) => q.r === 320 && Math.hypot(q.x - s.x, q.y - s.y) < 10);
+        delete g.flags[`${g.zone.id}/${k}`]; if (l >= 0) g.zone.lights.splice(l, 1); g.fx({ k: 'snuff', x: s.x, y: s.y }); g.note('火が一つ、消えた。', 'warn');
+      }
+    },
   },
   // 鐘のそばに留まり、集まる者を凌ぎ切ると、奥の閂が落ちる。
   call: {
@@ -221,6 +253,7 @@ const WAYS: Record<Trick, Mech> = {
 };
 /** 奥の階を歩く間、足元へ来る危うさ：[起きる間, 遅れ, 一度の数, 広さ, 傷の種類, 跡, 見た目]。近い灯の下でも止まらないので、立ち止まる所を選べない。 */
 const HAZARDS: Record<string, readonly [number, number, number, number, Wound, '' | 'fire' | 'rot', string]> = {
+  gallowsdeep: [4.6, 0.95, 1, 36, 'blunt', '', 'thud'], swordsdeep: [3.4, 0.8, 2, 28, 'pierce', '', 'thrust'], bridgedeep: [5, 1.2, 3, 42, 'blunt', '', 'slam'], chapeldeep: [4.6, 1, 2, 34, 'fire', 'fire', 'blast'], valleydeep: [3.2, 0.9, 1, 54, 'blunt', '', 'ring'],
   fortdeep: [4.2, 0.9, 1, 46, 'pierce', '', 'thrust'], abbeydeep: [5, 1.1, 3, 44, 'taint', '', 'gore'], inndeep: [5.5, 1.1, 2, 40, 'taint', 'rot', 'gore'], treedeep: [3.6, 0.8, 1, 30, 'pierce', '', 'roots'],
   quarrydeep: [4, 1, 3, 38, 'blunt', '', 'slam'], towerdeep: [4.4, 0.95, 3, 32, 'holy', '', 'star'], manordeep: [4.8, 1, 2, 34, 'fire', 'fire', 'blast'], cryptdeep: [3.8, 0.85, 2, 40, 'taint', '', 'ring'],
 };
@@ -236,5 +269,5 @@ function hazard(g: Game): void {
     g.after(wind, () => { foeStrike(g, null, c, 15 * foeDmg(g.zoneLevel()), type, { push: 90 }); g.fx({ k: fx, x: c.x, y: c.y, r, type }); if (leave) g.foePatch(leave, c.x, c.y, r * 0.8, 4, 4 * foeDmg(g.zoneLevel())); });
   }
 }
-const DEEPS: Record<string, Mech> = Object.fromEntries([...BYWAY_LIST, ...DEEP_LIST].map((o) => { const m = WAYS[o.trick]; return [o.id, HAZARDS[o.id] ? { ...m, tick(g: Game, dt: number) { m.tick?.(g, dt); hazard(g); } } : m]; }));
+const DEEPS: Record<string, Mech> = Object.fromEntries([...BYWAY_LIST, ...MID_LIST, ...DEEP_LIST].map((o) => { const m = WAYS[o.trick]; return [o.id, HAZARDS[o.id] ? { ...m, tick(g: Game, dt: number) { m.tick?.(g, dt); hazard(g); } } : m]; }));
 export const mechOf = (id: string): Mech | undefined => MECHS[id] ?? DEEPS[id];

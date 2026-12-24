@@ -1,6 +1,7 @@
 // 本拠地と大群（設計書「拠点と大群」）。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
+import { useSpot } from '../../src/game/spots';
 import { HORDES, planHorde } from '../../src/game/hordes';
 import { addStruct, build, cannotBuild, repairAll, scrap } from '../../src/game/base';
 import { DAY_LEN, HORDE_AT, MIDNIGHT } from '../../src/game/clock';
@@ -13,6 +14,10 @@ function home(seed = 3): Game { const g = new Game({ seed }); g.enter('home'); g
 const place = (g: Game, k: BuildKind, x: number, y: number, rot = 0): void => { expect(cannotBuild(g, k, x, y, rot), k).toBe(''); build(g, k, x, y, rot); };
 /** 大群の夜を始める。 */
 function begin(g: Game, kind = 'herd'): void { g.schedule(0); g.plan!.kind = kind; g.time = HORDE_AT - 0.01; run(g, 2); expect(g.horde).not.toBeNull(); }
+/** いまの寄せの者を、すべて倒したことにする。 */
+const clearBout = (g: Game): void => { g.horde!.left = []; g.horde!.coming = 0; g.foes = []; run(g, 2); };
+/** 最後の寄せまで退ける。 */
+const beat = (g: Game): void => { for (let i = 0; i < 9 && g.horde; i++) { if (g.horde.lull > 0) { g.horde.lull = 0.01; run(g, 2); } clearBout(g); } };
 
 test('最初の大群は三日目に来て、前の日には兆しが分かる', () => {
   const g = home(); g.time = DAY_LEN - 0.01; run(g, 2);
@@ -21,9 +26,19 @@ test('最初の大群は三日目に来て、前の日には兆しが分かる',
 
 test('退けると報酬と能力が増え、次は同じ性格では来ない', () => {
   const g = home(); begin(g);
-  const pts = g.points, kind = g.plan!.kind; g.horde!.left = []; g.foes = []; run(g, 2);
+  const pts = g.points, kind = g.plan!.kind; beat(g);
   expect(g.horde).toBeNull(); expect(g.points).toBeGreaterThan(pts); expect(g.drops.filter((d) => d.item).length).toBeGreaterThanOrEqual(3);
   for (let i = 0; i < 20; i++) expect(planHorde(g, 9).kind).not.toBe(kind);
+});
+
+test('寄せの間は静まり、その間だけ直して置ける。灯に触れると次を早められ、道が変わる', () => {
+  const g = home(); g.level = 12; g.flags['slain:rider'] = g.flags['land:marsh'] = 1; place(g, 'palisade', C + 420, C + 60, 1.57); begin(g, 'breakers');
+  const hd = g.horde!, road = hd.roads[0], w = g.structs[0]; expect(hd.bouts.length).toBe(3); w.hp = 1;
+  expect(cannotBuild(g, 'spikes', C + 300, C + 200, 0)).not.toBe(''); repairAll(g); expect(w.hp).toBe(1);
+  hd.hp = hd.max * 0.5; clearBout(g); expect(hd.lull).toBeGreaterThan(20); expect(hd.hp).toBeGreaterThan(hd.max * 0.5);
+  place(g, 'spikes', C + 300, C + 200); repairAll(g); expect(w.hp).toBe(w.max); expect(g.foes.length).toBe(0);
+  useSpot(g, g.zone.spots.find((s) => s.kind === 'rest')!); run(g, 130); expect(hd.bout).toBe(1); expect(hd.roads[0]).not.toBe(road); expect(g.foes.length + hd.coming).toBeGreaterThan(0);
+  beat(g); expect(g.horde).toBeNull(); expect(g.tally.hordes).toBe(1);
 });
 
 test('敗れると置いた物は壊れて報酬はないが、進み具合は失わず、直して再び挑める', () => {

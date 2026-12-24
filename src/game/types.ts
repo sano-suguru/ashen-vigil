@@ -153,6 +153,8 @@ export interface Foe {
   /** 0 並・1 強い・2 名のある・3 主。 */
   rank: number;
   traits: string[];
+  /** 夜の頼まれ事の相手（hunts.ts）。 */
+  hunt?: string;
   name?: string;
   boss?: string;
   phase: number;

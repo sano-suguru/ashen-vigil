@@ -7,13 +7,13 @@ export const HIGH: SiteDef = {
   id: 'high', name: '高地と灰の荒野', land: 'home', level: 18, cap: 25, biome: B_HIGH, barrier: 'cliff', road: G_OLDROAD,
   stages: {
     home: [2060, 3800, 180], foot: [2060, 3240, 260, 1.2], ledge: [1360, 3060, 220], toquarry: [600, 3260, 180], mine: [860, 2420, 290], shaft: [420, 1820, 160], pass: [1640, 2340, 250], shrine: [1460, 1640, 210],
-    tovalley: [720, 1060, 190], saddle: [1700, 940, 240], totower: [2260, 420, 180], ash: [2760, 2700, 330, 1.15], pyres: [3420, 3200, 220], cinder: [3440, 2160, 260], tomanor: [3760, 1500, 180], kiln: [2540, 1800, 240], tocity: [3180, 760, 190], burrow: [3640, 3700, 160], gaolway: [1300, 3680, 130], windway: [1160, 440, 130], kilnway: [2620, 1240, 130], ashway: [3720, 2720, 130],
+    tovalley: [720, 1060, 190], saddle: [1700, 940, 240], totower: [2260, 420, 180], ash: [2760, 2700, 330, 1.15], pyres: [3420, 3200, 220], cinder: [3440, 2160, 260], tomanor: [3760, 1500, 180], kiln: [2540, 1800, 240], tocity: [3180, 760, 190], burrow: [3640, 3700, 160], gaolway: [1300, 3680, 130], windway: [1160, 440, 130], kilnway: [2620, 1240, 130], ashway: [3720, 2720, 130], foundway: [3000, 3740, 130], ovenway: [3760, 440, 130], echoway: [330, 1450, 130], masonway: [690, 3650, 130],
   },
   links: [['home', 'foot', 76], ['foot', 'ledge', 54], ['ledge', 'toquarry', 56], ['ledge', 'mine', 52], ['toquarry', 'mine', 42], ['mine', 'shaft', 42], ['ledge', 'pass', 52], ['foot', 'pass', 58], ['mine', 'pass', 50], ['pass', 'shrine', 50], ['shrine', 'tovalley', 52], ['shrine', 'saddle', 52], ['saddle', 'totower', 52], ['tovalley', 'saddle', 44],
-    ['foot', 'ash', 66], ['ash', 'pyres', 50], ['pyres', 'burrow', 42], ['pyres', 'cinder', 46], ['ash', 'cinder', 60], ['cinder', 'tomanor', 58], ['ash', 'kiln', 54], ['pass', 'kiln', 50], ['kiln', 'cinder', 48], ['kiln', 'saddle', 46], ['tomanor', 'tocity', 54], ['saddle', 'tocity', 50], ['ledge', 'gaolway', 40], ['tovalley', 'windway', 40], ['kiln', 'kilnway', 40], ['cinder', 'ashway', 40]],
+    ['foot', 'ash', 66], ['ash', 'pyres', 50], ['pyres', 'burrow', 42], ['pyres', 'cinder', 46], ['ash', 'cinder', 60], ['cinder', 'tomanor', 58], ['ash', 'kiln', 54], ['pass', 'kiln', 50], ['kiln', 'cinder', 48], ['kiln', 'saddle', 46], ['tomanor', 'tocity', 54], ['saddle', 'tocity', 50], ['ledge', 'gaolway', 40], ['tovalley', 'windway', 40], ['kiln', 'kilnway', 40], ['cinder', 'ashway', 40], ['pyres', 'foundway', 40], ['tocity', 'ovenway', 40], ['shaft', 'echoway', 40], ['toquarry', 'masonway', 40]],
   regions: [['ash', 1.7, B_ASH], ['pyres', 1.9, B_ASH], ['cinder', 1.8, B_ASH], ['tomanor', 2, B_ASH], ['kiln', 1.5, B_ASH], ['burrow', 1.8, B_ASH]],
   exits: [{ at: 'home', to: 'home', label: '聖堂へ戻る', look: 'gate' }, { at: 'toquarry', to: 'quarry', label: '石切り場の奈落へ' }, { at: 'tovalley', to: 'valley', label: '巨人の骨の谷へ' }, { at: 'totower', to: 'tower', label: '星見の塔へ' }, { at: 'tomanor', to: 'manor', label: '焼けた領主の館へ' },
-    { at: 'tocity', to: 'city', label: '聖都へ', look: 'gate', need: 'land:city' }, { at: 'shaft', to: 'oldmine', label: '古い坑道へ', look: 'stair' }, { at: 'burrow', to: 'ashtomb', label: '灰の墓所へ', look: 'stair' }, { at: 'gaolway', to: 'gaol', label: '坑夫の牢へ', look: 'stair' }, { at: 'windway', to: 'windgraves', label: '風の墓原へ' }, { at: 'kilnway', to: 'kilnunder', label: '窯の下へ', look: 'stair' }, { at: 'ashway', to: 'ashvillage', label: '灰の村へ' }],
+    { at: 'tocity', to: 'city', label: '聖都へ', look: 'gate', need: 'land:city' }, { at: 'shaft', to: 'oldmine', label: '古い坑道へ', look: 'stair' }, { at: 'burrow', to: 'ashtomb', label: '灰の墓所へ', look: 'stair' }, { at: 'gaolway', to: 'gaol', label: '坑夫の牢へ', look: 'stair' }, { at: 'windway', to: 'windgraves', label: '風の墓原へ' }, { at: 'kilnway', to: 'kilnunder', label: '窯の下へ', look: 'stair' }, { at: 'ashway', to: 'ashvillage', label: '灰の村へ' }, { at: 'foundway', to: 'foundry', label: '鋳場へ', look: 'stair' }, { at: 'ovenway', to: 'ovenhouse', label: '竈の村へ' }, { at: 'echoway', to: 'echomine', label: '返事をする坑へ', look: 'stair' }, { at: 'masonway', to: 'masoncamp', label: '石工の飯場へ' }],
   build(b) {
     const { rng } = b, ft = b.stage('foot'), mn = b.stage('mine'), ps = b.stage('pass'), as = b.stage('ash'), kl = b.stage('kiln'), py = b.stage('pyres'), sh = b.stage('shrine');
     b.put('wreckcart', 0, ft.x - 110, ft.y + 40, 0.4); b.pack('foot', ['skeleton*5', 'archer*2'], { k0: 0.3 }); b.pack('foot', ['deadknight*2', 'dog*3'], { k0: 0.5 }); b.note({ x: ft.x + 80, y: ft.y - 60 }, 'high-foot', ['noticeboard', 0, 0]);
@@ -41,7 +41,7 @@ export const HIGH: SiteDef = {
 /** 石切り場の奈落：渦を巻いて底へ下りる段。支えを外して上の段を落とし、底への道を作る。 */
 export const QUARRY: SiteDef = {
   id: 'quarry', name: '石切り場の奈落', land: 'high', level: 19, biome: B_HIGH, barrier: 'cliff', road: G_ROCK,
-  exits: [{ at: 'in', to: 'high', label: '崖の道へ戻る' }, down('pit', 'quarrydeep', 'quarry', 'さらに底へ下りる')],
+  exits: [{ at: 'in', to: 'high', label: '崖の道へ戻る' }, down('pit', 'quarrymid', 'quarry', '坂を下りる')],
   stages: { in: [2040, 300, 170], rim: [2640, 520, 230, 1.2], crane: [3340, 980, 230], prop0: [3620, 1760, 210], cut: [3340, 2560, 240], prop1: [2740, 3180, 220], barracks: [1960, 3620, 220], ledge: [1220, 3280, 230], prop2: [560, 2620, 220], store: [540, 1800, 200], hoist: [1080, 1180, 220], face: [1700, 1120, 190], lip: [1540, 2060, 160], pit: [2300, 2080, 340] },
   links: [['in', 'rim', 58], ['rim', 'crane', 52], ['crane', 'prop0', 50], ['prop0', 'cut', 48], ['cut', 'prop1', 48], ['prop1', 'barracks', 48], ['barracks', 'ledge', 48], ['ledge', 'prop2', 48], ['prop2', 'store', 44], ['store', 'hoist', 46], ['hoist', 'face', 46], ['face', 'in', 44], ['rim', 'face', 42], ['hoist', 'lip', 50], ['ledge', 'lip', 46], ['lip', 'pit', 60, 0.02]],
   ground(b) { for (const id of ['pit', 'cut', 'prop0', 'prop1', 'prop2']) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.8, G_WASTE); } },
@@ -68,7 +68,7 @@ export const QUARRY: SiteDef = {
 /** 巨人の骨の谷：一本の深い谷。呼び旗を折らなければ、倒した骨が何度でも起きる。 */
 export const VALLEY: SiteDef = {
   id: 'valley', name: '巨人の骨の谷', land: 'high', level: 21, biome: B_HIGH, barrier: 'cliff', snow: 2, road: G_OLDROAD,
-  exits: [{ at: 'in', to: 'high', label: '尾根へ戻る' }],
+  exits: [{ at: 'in', to: 'high', label: '尾根へ戻る' }, down('skull', 'valleymid', 'bones', '束ね場へ下りる')],
   stages: { in: [360, 3560, 170], mouth: [900, 3220, 270, 1.2], flag0: [780, 2400, 240], ribs: [1660, 2720, 300, 1.2], camp: [1880, 3480, 230], hand: [2620, 3180, 220], flag1: [2560, 2320, 250], spine: [1700, 1840, 260], shrine: [820, 1480, 210], flag2: [1580, 880, 240], drift: [3340, 2620, 210], neck: [2620, 1360, 190], skull: [3320, 860, 340] },
   links: [['in', 'mouth', 74], ['mouth', 'flag0', 52], ['mouth', 'ribs', 62], ['mouth', 'camp', 48], ['camp', 'hand', 48], ['ribs', 'hand', 46], ['ribs', 'flag1', 54], ['hand', 'drift', 46], ['drift', 'flag1', 46], ['flag0', 'spine', 48], ['ribs', 'spine', 52], ['flag1', 'spine', 50], ['flag0', 'shrine', 44], ['shrine', 'flag2', 46], ['spine', 'flag2', 50], ['flag2', 'neck', 50], ['spine', 'neck', 52], ['neck', 'skull', 64, 0.02]],
   build(b) {
@@ -94,7 +94,7 @@ export const VALLEY: SiteDef = {
 /** 星見の塔：雪の尾根。三つの像の向きが、扉の錠になっている。 */
 export const TOWER: SiteDef = {
   id: 'tower', name: '星見の塔', land: 'high', level: 22, biome: B_HIGH, barrier: 'cliff', snow: 4, dark: 0.25, road: G_PAVE,
-  exits: [{ at: 'in', to: 'high', label: '尾根へ戻る' }, down('dome', 'towerdeep', 'stargazer', '星の落ちた穴へ下りる')],
+  exits: [{ at: 'in', to: 'high', label: '尾根へ戻る' }, down('dome', 'towermid', 'stargazer', '書庫の下へ')],
   stages: { in: [3640, 3640, 170], stairs: [3080, 3360, 230, 1.2], ward: [2360, 3060, 270], king: [1520, 3440, 220], archive: [700, 3180, 210], knight: [1420, 2480, 230], pool: [640, 2160, 210], child: [3240, 2500, 220], lens: [3540, 1700, 210], bridge: [2520, 1900, 230], garden: [1400, 1360, 230], door: [2280, 1160, 170], dome: [2960, 640, 330] },
   links: [['in', 'stairs', 60], ['stairs', 'ward', 58], ['stairs', 'child', 48], ['ward', 'king', 48], ['king', 'archive', 44], ['archive', 'pool', 42], ['ward', 'knight', 50], ['king', 'knight', 44], ['knight', 'pool', 44], ['child', 'lens', 44], ['ward', 'bridge', 52], ['child', 'bridge', 46], ['lens', 'bridge', 44], ['knight', 'garden', 46], ['pool', 'garden', 42], ['bridge', 'door', 52], ['garden', 'door', 48], ['door', 'dome', 60, 0.02]],
   ground(b) { for (const id of ['ward', 'dome', 'door', 'king', 'knight', 'child']) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.75, G_RUIN, [G_PAVE]); } },
@@ -119,7 +119,7 @@ export const TOWER: SiteDef = {
 /** 焼けた領主の館：まだ燃えている。井戸の水を流した所から、火が引いていく。 */
 export const MANOR: SiteDef = {
   id: 'manor', name: '焼けた領主の館', land: 'high', level: 24, biome: B_ASH, barrier: 'thicket', dark: 0.3, road: G_PAVE,
-  exits: [{ at: 'in', to: 'high', label: '灰の野へ戻る' }, down('hall', 'manordeep', 'manor', '焼け残った部屋へ')],
+  exits: [{ at: 'in', to: 'high', label: '灰の野へ戻る' }, down('hall', 'manormid', 'manor', '厨房へ下りる')],
   stages: { in: [360, 2060, 170], drive: [900, 2060, 230, 1.3], court: [1580, 2060, 300, 1.1], well0: [1500, 1160, 220], kitchens: [900, 1140, 210], well1: [1600, 2960, 220], kennels: [920, 3000, 230], gallery: [2300, 1420, 230, 1.2], library: [2260, 640, 210], chapel: [2320, 2720, 230], cellar: [2300, 3460, 200], well2: [3020, 2720, 220], stairs: [3040, 1500, 190], hall: [3630, 2060, 315] },
   links: [['in', 'drive', 70], ['drive', 'court', 64], ['court', 'well0', 50], ['well0', 'kitchens', 42], ['kitchens', 'drive', 42], ['court', 'well1', 50], ['well1', 'kennels', 46], ['kennels', 'drive', 42], ['court', 'gallery', 50], ['well0', 'gallery', 44], ['gallery', 'library', 44], ['library', 'stairs', 40], ['court', 'chapel', 50], ['well1', 'chapel', 42], ['chapel', 'cellar', 42], ['cellar', 'well2', 42], ['chapel', 'well2', 46], ['gallery', 'stairs', 50], ['well2', 'stairs', 46, 0.04], ['stairs', 'hall', 58, 0.02]],
   ground(b) { for (const id of ['court', 'gallery', 'hall', 'chapel', 'stairs', 'library', 'kitchens']) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.85, G_RUIN, [G_PAVE]); b.z.scorches.push({ x: s.x, y: s.y, r: s.r, age: 20 }); } },

@@ -13,12 +13,13 @@ import { AIMS, affixRoom, bind, canAim, change, changeCost, commission, commissi
 import { BUILDS, BUILD_KINDS, MAX_BUILD_LEVEL, upgradeCost } from '../game/builds';
 import { canSave } from '../game/save';
 import { afford, repairAll, repairCost, upgrade } from '../game/base';
-import { hordeKind } from '../game/hordes';
+import { hordeKind, pressed } from '../game/hordes';
 import { hourName, DAY_LEN } from '../game/clock';
 import { HARDNESS, xpNeed } from '../game/scale';
 import { skillReady } from '../game/hero';
 import { goal } from '../game/goals';
 import { WORLD } from '../game/places';
+import { openHunts } from '../game/hunting';
 import { BOSS_TAINT, buryBoss, bindBoss, affordable, posts, RITE, settleNamed, talk, choose, type Said } from '../game/spots';
 import { NOTES, REMAINS } from '../game/story';
 import { BOSSES } from '../game/deep-bosses';
@@ -124,7 +125,7 @@ export class Ui {
     // 主と大群の棒。
     const b = g.boss, hd = g.horde;
     this.big.hidden = !b && !hd;
-    if (hd) { text(this.bigName, hordeKind(hd.kind).name); width(this.bigFill, hd.hp / hd.max); cls(this.bigFill, 'lamp', true); text(this.bigNote, `灯の残り　／　残る死者 ${hd.left.length + g.foes.filter((f) => f.horde && f.state !== 'dead').length}`); } else if (b) { text(this.bigName, b.name ?? BOSSES[b.boss!]?.title ?? ''); width(this.bigFill, b.hp / b.max); cls(this.bigFill, 'lamp', false); text(this.bigNote, ''); }
+    if (hd) { text(this.bigName, hordeKind(hd.kind).name); width(this.bigFill, hd.hp / hd.max); cls(this.bigFill, 'lamp', true); text(this.bigNote, hd.lull > 0 ? `静まっている　あと ${Math.ceil(hd.lull)} 秒　／　直す・置く・灯に触れて迎える` : `${hd.bout + 1} / ${hd.bouts.length} の寄せ　／　残る死者 ${hd.left.length + g.foes.filter((f) => f.horde && f.state !== 'dead').length}`); } else if (b) { text(this.bigName, b.name ?? BOSSES[b.boss!]?.title ?? ''); width(this.bigFill, b.hp / b.max); cls(this.bigFill, 'lamp', false); text(this.bigNote, ''); }
     // 触れる物の案内。
     const n = g.near, at = n?.spot ?? n?.portal ?? n?.struct ?? n?.drop;
     if (at && !this.paused && !this.speech && h.dead <= 0) {
@@ -160,7 +161,7 @@ export class Ui {
     if (e.k === 'takeflask') this.line(miscIcon('flask'), '薬を補った', 'small');
     if (e.k === 'levelup') { this.bigTitle(`段階 ${e.n}`, this.learned(e.n!)); }
     if (e.k === 'bossstart') this.bigTitle(BOSSES[e.text!].title, BOSSES[e.text!].line);
-    if (e.k === 'hordestart') this.bigTitle(hordeKind(e.text!).name, '灯を守れ');
+    if (e.k === 'hordestart') { this.building = null; this.bigTitle(hordeKind(e.text!).name, e.n ? 'また来る。灯を守れ' : '灯を守れ'); }
     if (e.k === 'hordewon') this.bigTitle('夜が明ける', '大群を退けた。能力を一つ多く選べる。');
     if (e.k === 'deny' && e.text === 'spirit') this.flash(this.bars.children[1] as HTMLElement);
     if (e.k === 'bossdead') this.bigTitle(BOSSES[e.text!].title, '……動かなくなった');
@@ -207,7 +208,7 @@ export class Ui {
     const page = PAGES.find(([, , a]) => a && k[a] === code)?.[0] ?? (code === 'Tab' && !Object.values(k).includes('Tab') ? 'gear' : undefined);
     if (page && g.hero.dead <= 0) { if (this.panel?.classList.contains('book') && this.page === page) this.closePanel(); else if (!this.panel || this.panel.classList.contains('book')) { this.building = null; this.book(page); } return true; }
     if (this.panel) return true;
-    if (code === k.build && g.zone.id === 'home' && !g.horde && g.hero.dead <= 0) { this.building = this.building ? null : { kind: 'palisade', rot: 0 }; this.speech = null; return true; }
+    if (code === k.build && g.zone.id === 'home' && !pressed(g) && g.hero.dead <= 0) { this.building = this.building ? null : { kind: 'palisade', rot: 0 }; this.speech = null; return true; }
     if (this.building) {
       const n = /^Digit(\d)$/.exec(code), i = n ? (+n[1] + 9) % 10 : -1;
       if (i >= 0 && BUILD_KINDS[i]) { this.building.kind = BUILD_KINDS[i]; return true; }
@@ -344,8 +345,8 @@ export class Ui {
   }
   private mapPage(g: Game, box: HTMLElement): void {
     const cv = document.createElement('canvas'); cv.className = 'bigmap'; cv.width = cv.height = 512; this.map.draw(g, cv, 0, true);
-    const seen = Object.keys(WORLD).filter((id) => g.flags[`seen:${id}`]);
-    box.append(cv, el('div', 'scroll legend', el('h3', '', g.zone.name), el('div', '', goal(g)), el('div', 'small', '金の印は道、橙は前哨と門、黄は櫃、青は人。'), el('h3', '', '歩いた所'), ...seen.map((id) => el('div', id === g.zone.id ? 'gold' : '', `${WORLD[id].name}${g.flags[`site:${id}`] ? '　主は眠った' : id === 'home' ? '' : `　段階 ${WORLD[id].level}`}`)), g.zone.id === 'home' ? null : btn('門へ帰る', () => { this.closePanel(); g.startRecall(); }, 'main')));
+    const seen = Object.keys(WORLD).filter((id) => g.flags[`seen:${id}`]), open = openHunts(g), hunts = open.length ? [el('h3', '', '夜の頼まれ事'), ...open.map((h) => el('div', '', h.name, el('div', 'small', `${WORLD[h.land].name}　${h.place}　日が暮れてから`)))] : [];
+    box.append(cv, el('div', 'scroll legend', el('h3', '', g.zone.name), el('div', '', goal(g)), el('div', 'small', '金の印は道、橙は前哨と門、黄は櫃、青は人、紫は頼まれた相手。'), ...hunts, el('h3', '', '歩いた所'), ...seen.map((id) => el('div', id === g.zone.id ? 'gold' : '', `${WORLD[id].name}${g.flags[`site:${id}`] ? '　主は眠った' : id === 'home' ? '' : `　段階 ${WORLD[id].level}`}`)), g.zone.id === 'home' ? null : btn('門へ帰る', () => { this.closePanel(); g.startRecall(); }, 'main')));
   }
   private notesPage(g: Game, box: HTMLElement): void {
     const l = el('div', 'scroll parch'); box.append(l);

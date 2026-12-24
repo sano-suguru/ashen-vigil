@@ -14,7 +14,7 @@ export function foeDied(g: Game, f: Foe): void {
     // 一度だけ起き上がる。
     const { x, y, kind, level, rank, name } = f, traits = f.traits.filter((t) => t !== 'unquiet'), hd = f.horde ? g.horde : null;
     if (hd) hd.coming++;
-    g.after(1.6, () => { if (hd) { if (g.horde !== hd) return; hd.coming--; } const q = g.rise(kind, x, y, level); q.rank = rank; q.traits = traits; if (name) q.name = name; q.max = q.hp = f.max * 0.5; q.cds.risen = 999; q.pack = f.pack; if (hd) q.horde = true; });
+    g.after(1.6, () => { if (hd) { if (g.horde !== hd) return; hd.coming--; } const q = g.rise(kind, x, y, level); q.rank = rank; q.traits = traits; if (name) q.name = name; q.max = q.hp = f.max * 0.5; q.cds.risen = 999; q.pack = f.pack; if (f.hunt) q.hunt = f.hunt; if (hd) q.horde = true; });
     return;
   }
   def.onDeath?.(g, f);

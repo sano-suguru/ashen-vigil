@@ -28,7 +28,7 @@ export const HORDES: readonly HordeKind[] = [
   { id: 'wraiths', name: '名を呼ぶ者たち', sign: '風もないのに、門の札が揺れた。', hint: '壁をすり抜け、刃も通りにくい。聖灯と、聖の一打を。', mix: [['wraith', 5], ['zombie', 2]], n: 0.9, roads: 3, from: 6 },
   { id: 'plague', name: '腹の膨れた列', sign: '風下が臭う。腹が鳴っているのは、生きているからじゃない。', hint: '倒すと爆ぜて穢れを残す。壁の近くで倒さない。', mix: [['bloated', 3], ['zombie', 4], ['crow', 2]], n: 0.95, roads: 2, from: 7 },
   { id: 'crows', name: '黒い空', sign: '今日は鳥がいない。みんな、どこかに集まっている。', hint: '空から来る。罠は踏まれない。弩と弓、広い技を。', mix: [['crow', 7], ['hanged', 2], ['archer', 1]], n: 1.25, roads: 3, from: 5 },
-  { id: 'under', name: '静かな夜', sign: '……何も見えない。何も聞こえない。そっちの方が嫌だ。', hint: '地の下から、壁の内に出る。灯のそばを離れない。', mix: [['worm', 2.4], ['beetle', 4], ['zombie', 2]], n: 0.85, roads: 3, from: 10 },
+  { id: 'under', name: '静かな夜', sign: '……何も見えない。何も聞こえない。そっちの方が嫌だ。', hint: '地の下から、壁の内に出る。灯のそばを離れない。', mix: [['worm', 2.4], ['beetle', 4], ['zombie', 2]], n: 0.68, roads: 3, from: 10 },
   { id: 'march', name: '崩れない隊列', sign: '太鼓だ。叩いている者がいる。', hint: '旗持ちが全体を速め、強める。先に旗を折る。', mix: [['deadknight', 2.4], ['banner', 1], ['skeleton', 4], ['archer', 2]], n: 0.85, roads: 1, from: 9, rank: 1 },
   { id: 'hunt', name: '月の獣', sign: '群れの足跡が、人の足跡から始まっている。', hint: '速い。壁を越えて、まっすぐあなたに来る。', mix: [['werewolf', 1.2], ['dog', 5]], n: 0.8, roads: 2, from: 14 },
   { id: 'iron', name: '歩く空き殻', sign: '鎧の音だけがする。中身の足音がない。', hint: '硬く、壁を壊す。打の一打と、崩す技が通る。', mix: [['armor', 2.4], ['beetle', 3], ['wraith', 1]], n: 0.75, roads: 2, from: 17 },
@@ -47,6 +47,12 @@ export interface Horde {
   hp: number;
   max: number;
   t: number;
+  /** 寄せの番号（0 から）と、寄せごとの顔ぶれ。寄せと寄せの間は静まり、その間だけ直したり置いたりできる。 */
+  bout: number;
+  bouts: string[][];
+  /** 静まっている残りの秒。0 なら寄せの最中。 */
+  lull: number;
+  /** いまの寄せの中の、波の番号と、まだ出ていない者。 */
   wave: number;
   left: string[];
   spawnT: number;
@@ -76,34 +82,59 @@ export const hordeLevel = (g: Game): number => Math.max(1, Math.min(g.level, g.l
 export function startHorde(g: Game, plan: HordePlan): Horde {
   const kind = hordeKind(plan.kind), level = hordeLevel(g), lamp = g.zone.mark('lamp');
   const count = Math.round((40 + Math.min(56, level * 3)) * kind.n * (plan.big ? 1.25 : 1) * (plan.lead ? 0.75 : 1));
-  const list: string[] = [];
-  let sum = 0;
-  for (const [, w] of kind.mix) sum += w;
-  for (const [k, w] of kind.mix) for (let i = 0; i < Math.max(1, Math.round((count * w) / sum)); i++) list.push(k);
-  g.rng.shuffle(list);
+  // 二つ目の寄せからは、別の性格の者が三割ほど混じる。一つの守り方だけでは夜を越せない。
+  const guest = HORDES.filter((q) => q.id !== kind.id && q.from <= level), mixed = guest.length ? g.rng.pick(guest) : kind;
+  const bouts = (level < 6 && !plan.big ? [0.55, 0.65] : [0.5, 0.6, 0.75]).map((share, i) => {
+    const n = count * share, list = i ? [...deal(kind, n * 0.7), ...deal(mixed, n * 0.3 * (mixed.n / kind.n))] : deal(kind, n);
+    return g.rng.shuffle(list);
+  }), list = bouts[0];
   const max = 900 * (1 + 0.1 * (level - 1));
-  return { kind: plan.kind, level, x: lamp.x, y: lamp.y, r: 26, hp: max, max, t: 0, wave: 0, left: list, spawnT: 1.5, roads: plan.roads, lead: plan.lead, led: false, total: list.length, last: 0, coming: 0 };
+  return { kind: plan.kind, level, x: lamp.x, y: lamp.y, r: 26, hp: max, max, t: 0, bout: 0, bouts, lull: 0, wave: 0, left: list, spawnT: 1.5, roads: plan.roads, lead: plan.lead, led: false, total: list.length, last: 0, coming: 0 };
 }
+/** 性格の重みどおりに、n ほどの顔ぶれを配る。 */
+function deal(kind: HordeKind, n: number): string[] {
+  const sum = kind.mix.reduce((a, [, w]) => a + w, 0);
+  return kind.mix.flatMap(([k, w]) => Array<string>(Math.max(1, Math.round((n * w) / sum))).fill(k));
+}
+/** 大群の最中で、手を離せないか（静まっている間は違う）。 */
+export const pressed = (g: Game): boolean => !!g.horde && g.horde.lull <= 0;
 
-const WAVES = 5;
+const WAVES = 3, SHARES = [0.28, 0.34, 1];
+/** 静まる長さ。壊れた壁を直し、二つ三つ置き足して、灯の前へ戻れるだけ。 */
+export const LULL = 32;
 export function updateHorde(g: Game, dt: number): void {
   const h = g.horde;
   if (!h) return;
   h.t += dt;
+  if (h.lull > 0) {
+    if ((h.lull -= dt) > 0) return;
+    h.lull = 0; h.bout++; h.left = h.bouts[h.bout]; h.total = h.left.length; h.wave = 0; h.spawnT = 0.5; h.last = 0;
+    // 寄せごとに、来る道を一つずらす。
+    h.roads = h.roads.map((r) => (r + 1) % 3);
+    g.fx({ k: 'hordestart', x: 0, y: 0, text: h.kind, n: h.bout + 1 });
+  }
   const alive = g.foes.reduce((n, f) => n + (f.horde && f.state !== 'dead' ? 1 : 0), 0);
   if ((h.spawnT -= dt) <= 0 && h.left.length && h.wave < WAVES) {
     // 波は、前の波が減るか、時が経つと来る。最後の波がいちばん大きい。
-    const share = [0.14, 0.17, 0.2, 0.22, 1][h.wave], n = Math.ceil(share === 1 ? h.left.length : h.total * share), road = h.roads[h.wave % h.roads.length];
+    const share = SHARES[h.wave], n = Math.ceil(share === 1 ? h.left.length : h.total * share), road = h.roads[h.wave % h.roads.length];
     spawnWave(g, h, h.left.splice(0, n), road);
-    if (h.wave === WAVES - 1 && h.lead && !h.led) { h.led = true; const p = roadEnd(g, road), f = makeFoe(g, h.lead, p.x, p.y, h.level, { boss: h.lead }); f.boss = undefined; f.rank = 3; f.horde = true; f.noLoot = true; f.max = f.hp = f.max * 0.45; f.state = 'chase'; f.dmgK *= 0.8; g.foes.push(f); }
+    const final = h.wave === WAVES - 1 && h.bout === h.bouts.length - 1 && !h.led;
+    // 宿した主が率いない夜は、名のある者が最後の寄せの先に立つ。
+    if (final && !h.lead) { h.led = true; const p = roadEnd(g, road), f = makeFoe(g, hordeKind(h.kind).mix[0][0], p.x, p.y, h.level, { rank: 2, horde: true }); f.state = 'chase'; f.leash = 1e9; g.foes.push(f); }
+    if (final && h.lead) { h.led = true; const p = roadEnd(g, road), f = makeFoe(g, h.lead, p.x, p.y, h.level, { boss: h.lead }); f.boss = undefined; f.rank = 3; f.horde = true; f.noLoot = true; f.max = f.hp = f.max * 0.45; f.state = 'chase'; f.dmgK *= 0.8; g.foes.push(f); }
     h.wave++;
     h.spawnT = 24;
     g.fx({ k: 'wave', x: h.x, y: h.y, n: h.wave });
   } else if (h.left.length && alive < 5) h.spawnT = Math.min(h.spawnT, 6);
   // 最後の波から長く経つと、どこかに残った者も白む空に焼かれる（一体を探して夜を終えられない、を無くす）。
   if (h.wave >= WAVES || !h.left.length) { h.last += dt; if (h.last > 100) for (const f of g.foes) if (f.horde && f.state !== 'dead') { f.burnT = Math.max(f.burnT, 0.5); f.burn = Math.max(f.burn, f.max * 0.06); } }
-  if (!h.left.length && !h.coming && !alive && !g.foes.some((f) => f.horde && f.state !== 'dead')) g.endHorde(true);
-  else if (h.hp <= 0) g.endHorde(false);
+  if (!h.left.length && !h.coming && !alive && !g.foes.some((f) => f.horde && f.state !== 'dead')) {
+    if (h.bout >= h.bouts.length - 1) { g.endHorde(true); return; }
+    // 静まった。灯はいくらか持ち直し、薬も詰め直せる。
+    h.lull = LULL; h.hp = Math.min(h.max, h.hp + h.max * 0.15); g.hero.flasks = g.stats.flask;
+    g.fx({ k: 'lull', x: h.x, y: h.y }); g.note('静まった。次の足音まで、少しある。', 'info');
+  }
+  if (h.hp <= 0) g.endHorde(false);
 }
 function roadEnd(g: Game, i: number): { x: number; y: number } { return g.zone.mark(`road${i}`); }
 function spawnWave(g: Game, h: Horde, list: string[], road: number): void {

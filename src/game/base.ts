@@ -1,6 +1,7 @@
 // 本拠地：置く・壊れる・直す・罠と弩の働き。
 import type { Game } from './game';
 import type { BuildKind, Mat, Mats, Structure } from './types';
+import { pressed } from './hordes';
 import { BUILDS, MAX_BUILD_LEVEL, upgradeCost } from './builds';
 import { footprint, eachFootCell } from './footprint';
 import { circle, strike, hitFoe } from './combat';
@@ -36,7 +37,7 @@ export function pay(m: Mats, cost: Partial<Mats>): void { for (const [k, n] of O
 export function cannotBuild(g: Game, kind: BuildKind, x: number, y: number, rot: number): string {
   const z = g.homeZone, d = BUILDS[kind];
   if (!z || g.zone !== z) return '本拠地でだけ置ける';
-  if (g.horde) return '大群の間は置けない';
+  if (pressed(g)) return '大群の間は置けない';
   const lamp = z.mark('lamp');
   if (hypot(x - lamp.x, y - lamp.y) > BUILD_REACH) return '灯から遠すぎる';
   if (d.limit && g.structs.filter((b) => b.kind === kind).length >= d.limit) return `${d.name}は ${d.limit} までしか置けない`;
@@ -72,7 +73,7 @@ export function addStruct(g: Game, kind: BuildKind, x: number, y: number, rot: n
 }
 /** 片付ける。素材は 8 割戻る。 */
 export function scrap(g: Game, b: Structure): void {
-  if (g.horde) return;
+  if (pressed(g)) return;
   if (b.hp > 0) paintStruct(g, b, false);
   g.structs.splice(g.structs.indexOf(b), 1);
   for (const [k, n] of Object.entries(BUILDS[b.kind].cost)) g.store[k as Mat] += Math.floor((n as number) * 0.8 * Math.max(0.3, b.hp / b.max));
@@ -97,7 +98,7 @@ export function repairCost(g: Game): Partial<Mats> {
 }
 /** 直せる物から直す（素材が足りなければ、足りる所まで）。 */
 export function repairAll(g: Game): number {
-  if (g.horde) return 0;
+  if (pressed(g)) return 0;
   let n = 0;
   const order = [...g.structs].filter((b) => b.hp < b.max * 0.98).sort((a, b) => a.hp / a.max - b.hp / b.max);
   for (const b of order) {
