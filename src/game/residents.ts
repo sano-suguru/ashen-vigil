@@ -304,8 +304,9 @@ export function walkToSpot(g: Game, r: Resident, x: number, y: number, dt: numbe
  * 目的地へ歩く。着いたら true。行き先は、呼ぶ側が人の立てる場所で渡す（standPoint・doorSpot）。
  * 建物や柵はすり抜けない。長く（GIVE_UP_SEC 秒）近づけなければ、仕事を諦めて（r.task を空にして）false を返す。
  * knock：閉じた門に突き当たったら開けてもらう（既定）。夜に柵の外の敵へ向かう見張りは開けさせない。
+ *   'inner' は、内に残した門だけ開けてもらう（外の破れ目を塞ぎに行く・叩かれている外の柵へ寄る）。戦う者には使わない（敵の前で最後の線を開けてしまう）。
  */
-export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, near = 4, knock = true, maxNodes = 30000): boolean {
+export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, near = 4, knock: boolean | 'inner' = true, maxNodes = 30000): boolean {
   g.walkNodes = 0;
   g.walkNoPath = false;
   gaveUp.delete(r);
@@ -395,8 +396,8 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   const l = Math.hypot(dx, dy) || 1;
   const step = Math.min(sp, l);
   const ox = r.x, oy = r.y;
-  if (!knock) Gate.knockInner(g, r.x, r.y, dx, dy, dt);
-  moveFriendly(g, r, (dx / l) * step, (dy / l) * step, knock ? dt : 0);
+  if (knock === 'inner') Gate.knockInner(g, r.x, r.y, dx, dy, dt);
+  moveFriendly(g, r, (dx / l) * step, (dy / l) * step, knock === true ? dt : 0);
   const moved = Math.hypot(r.x - ox, r.y - oy) > step * 0.4;
   if (!moved && Gate.gateAhead(g, r.x, r.y, dx, dy)) {
     // 閉じた門の前：開けてもらうのを待つ（開けさせない歩き方なら、ここで止まる）。経路は閉じた門を通るので、
@@ -2914,7 +2915,7 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
   tookGiveUp(r);
   // 叩かれている柵へは、門を開けさせずに輪の内を歩く（門から出ない）。
   const sp = alarm ? at : standPoint(g, at.x, at.y);
-  const arrived = toStruck ? walkTo(g, r, sp.x, sp.y, dt, 5, false) : alarm ? walkToSpot(g, r, at.x, at.y, dt, 16) : walkTo(g, r, sp.x, sp.y, dt, 5);
+  const arrived = toStruck ? walkTo(g, r, sp.x, sp.y, dt, 5, 'inner') : alarm ? walkToSpot(g, r, at.x, at.y, dt, 16) : walkTo(g, r, sp.x, sp.y, dt, 5);
   const quit = !arrived && tookGiveUp(r);
   if (toStruck && quit) {
     // 叩かれている柵の内側へ着けなければ（家と柵の間の隙間など）、その夜はそこへは寄らない。
@@ -3010,6 +3011,8 @@ function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: numbe
   if (!skip || skip.day !== g.clock.day) { skip = { day: g.clock.day, ids: new Set() }; patchSkip.set(r, skip); }
   let m = patching.get(r);
   let b = m ? g.building(m.id) : undefined;
+  // 内に残した石壁を直している間に外の柵が傷んだら、外へ移る。
+  if (ok(b) && innerWall(b, s) && g.bOf(s).some((o) => ok(o) && !innerWall(o, s) && !skip.ids.has(o.id))) b = undefined;
   if (!ok(b)) {
     // 持ち場にいちばん近い、傷んだ柵（輪のどこでも）。内に残した石壁は、外の柵より後に回す。
     b = undefined;
@@ -3082,7 +3085,7 @@ function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
   if (climbDown(g, r, dt)) return true;
   tookGiveUp(r);
   // 破れ目は動かず、探すのは一度きりなので、敵へ寄る時のような小さい上限は置かない。
-  const arrived = walkTo(g, r, spot.x, spot.y, dt, 6, false);
+  const arrived = walkTo(g, r, spot.x, spot.y, dt, 6, 'inner');
   // 着けない破れ目（経路がない・門の向こう）は、その夜は選ばない。
   if (!arrived && tookGiveUp(r)) { skipPlug(g, r, b); return false; }
   if (!arrived) return true;

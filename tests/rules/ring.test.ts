@@ -7,6 +7,7 @@ import * as Village from '../../src/game/village';
 import { isWall, turnedHalf } from '../../src/game/buildings';
 import { G_WATER } from '../../src/world/world';
 import { toggleGate } from '../../src/interact';
+import * as Residents from '../../src/game/residents';
 import * as Gate from '../../src/game/gate';
 import * as Watch from '../../src/game/watch';
 import { findPath } from '../../src/world/nav';
@@ -387,6 +388,23 @@ describe('柵の輪', () => {
     r.path = [];
     run(g, 90, { until: () => !outer.broken });
     expect(outer.broken).toBe(false);
+  });
+
+  test('門を開けさせない歩き方（敵と戦う・下がる）では、閉じた内の門に突き当たっても開かない', () => {
+    const { g, s, gate } = innerVillage();
+    teleport(g, s.x, s.y);
+    jumpToDusk(g);
+    Gate.shutInner(g, s.id);
+    const r = g.rOf(s).find((o) => o.id !== g.heroRid && Watch.canWatch(g, o))!;
+    const at = (k: number) => ({ x: s.x + (gate.x - s.x) * k, y: s.y + (gate.y - s.y) * k });
+    const tryWalk = (knock: false | 'inner') => {
+      Object.assign(r, at(1.15)); r.path = []; r.pathFor = '';
+      const to = at(0.7);
+      for (let i = 0; i < 60; i++) { Residents.walkTo(g, r, to.x, to.y, 1 / 30, 4, knock); Gate.update(g, 1 / 30); if (g.gateAjar.has(gate.id)) return true; }
+      return false;
+    };
+    expect(tryWalk(false)).toBe(false);
+    expect(tryWalk('inner')).toBe(true);
   });
 
   test('外の囲いに柵の欠けた所があれば、壊れた物が残っていなくても、内に敵が入った時に門を閉める', () => {

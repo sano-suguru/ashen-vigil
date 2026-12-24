@@ -234,6 +234,11 @@ function isLineWall(b: Building): boolean {
   return isWall(b.type) || b.type === 'wallstub';
 }
 
+/** 外の囲いに、敵の入れる所があるか（欠けた区画・塞いでいない破れ目・凍った水の側）。 */
+export function lineOpen(g: Game, s: Settlement): boolean {
+  return !ringComplete(g, s) || iceBreach(g, s) || g.bOf(s).some((b) => isLineWall(b) && b.broken && !b.plug && !innerWall(b, s));
+}
+
 /** 守り手が持ち場に使う石段か（囲い足した時に内に残した石壁の石段は、外の囲いに届かないので使わない）。 */
 function guardStair(s: Settlement, b: Building): boolean {
   return hasStair(b) && !innerWall(b, s);
@@ -729,8 +734,7 @@ export function raise(g: Game, s: Settlement, x: number, y: number, cause?: Buil
   const ch0 = fenced(g, s) ? undefined : hallOf(g, s);
   const rally = ch0 ? { x: ch0.doorX, y: ch0.doorY + DOOR_GUARD } : { x, y };
   // 外の囲いが破られているか、凍った水の側が空いていれば、内に残した門を閉ざす（囲いが無傷なら、夜番が行き来できるよう開けておく）。
-  const open = () => !ringComplete(g, s) || iceBreach(g, s) || g.bOf(s).some((b) => isLineWall(b) && b.broken && !b.plug && !innerWall(b, s));
-  if ((cause && isLineWall(cause)) || open()) shutInner(g, s.id);
+  if ((cause && isLineWall(cause)) || lineOpen(g, s)) shutInner(g, s.id);
   const cur = g.watchAlarm.get(s.id);
   const a = { ...cur, x: rally.x, y: rally.y, quiet: 0 };
   g.watchAlarm.set(s.id, a);

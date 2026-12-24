@@ -3,7 +3,7 @@ import type { Game } from './game';
 import * as Watch from './watch';
 import * as Hedge from './hedge';
 import type { Building, BuildingType, Resource } from './types';
-import { type BuildingGroups, groupBuildings as groupBuildings_, BUILD_DEFS, placeDoor, lotOf, isWall as isWall_, isLine as isLine_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_, DOOR_OUT as DOOR_OUT_, bodyRect, isRemnant, isHall, nameOf, chapelTier, SHRINE, WOOD_CHAPEL, STONE_CHAPEL, CHAPEL_UPGRADE } from './buildings';
+import { type BuildingGroups, groupBuildings as groupBuildings_, BUILD_DEFS, placeDoor as placeDoor_, lotOf, isWall as isWall_, isLine as isLine_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_, DOOR_OUT as DOOR_OUT_, bodyRect, isRemnant, isHall, nameOf, chapelTier, SHRINE, WOOD_CHAPEL, STONE_CHAPEL, CHAPEL_UPGRADE } from './buildings';
 import { clearAll } from './fallen';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, GUARD_FROM, CHAPEL_FROM, ANNEX_OVER, FENCE_WORK as FENCE_WORK_ } from './constants';
@@ -28,7 +28,7 @@ import type { Stock, Site, Settlement } from './types';
 // 何も import しないファイル（constants・math・rng）の値と関数はローカル変数にコピーして使う（tools/README.md「負荷に気をつける」）。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, FIELD_R = FIELD_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, dist = dist_, segDist = segDist_, angleDiff = angleDiff_;
 const groupBuildings = groupBuildings_;
-const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, turnedHalf = turnedHalf_, isWall = isWall_, isLine = isLine_, isGate = isGate_, wallLv = wallLv_, insideRim = insideRim_, TOWER_INSET = TOWER_INSET_, DOOR_OUT = DOOR_OUT_, rimAt = rimAt_;
+const placeDoor = placeDoor_, footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, turnedHalf = turnedHalf_, isWall = isWall_, isLine = isLine_, isGate = isGate_, wallLv = wallLv_, insideRim = insideRim_, TOWER_INSET = TOWER_INSET_, DOOR_OUT = DOOR_OUT_, rimAt = rimAt_;
 const stairWall = Watch.stairWall;
 
 /**
@@ -419,7 +419,7 @@ const BEHIND_CLEAR = 44;
 export function findSpot(g: Game, s: Settlement, type: BuildingType, among = false, lot?: { w: number; d: number }, variant = 0): { x: number; y: number } | null {
   if (!g.bOf(s).some((b) => isWall(b.type) && innerWall(b, s))) return bestSpot(g, s, type, among, lot);
   // 内に残した石壁と外の囲いの間は細長いので、建てた物で道がふさがり、戸口へ行けなくなることがある。そういう所は選ばない。
-  const own = g.bOf(s).filter((b) => !BUILD_DEFS[b.type].walkable), size = lot ?? lotOf(type, variant);
+  const own = g.bOf(s).filter((b) => !BUILD_DEFS[b.type].walkable), size = lot ?? lotOf(type, variant), flat = BUILD_DEFS[type].walkable;
   const before = walkFrom(g, s, own);
   const made = (x: number, y: number): Building => {
     const b = { type, x, y, ...size, variant, id: -1, rot: type === 'watchtower' ? towerRot(s, x, y) : 0 } as Building;
@@ -428,10 +428,10 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   };
   const avoid: { x: number; y: number }[] = [];
   const open = (x: number, y: number) => !avoid.some((a) => Math.abs(a.x - x) < AVOID_R && Math.abs(a.y - y) < AVOID_R)
-    && (BUILD_DEFS[type].walkable || doorReached(g, made(x, y), before));
+    && (flat || doorReached(g, made(x, y), before));
   for (let n = 0; n < SPOT_TRIES; n++) {
     const spot = bestSpot(g, s, type, among, lot, open);
-    if (!spot || BUILD_DEFS[type].walkable) return spot;
+    if (!spot || flat) return spot;
     // 建てた後も、その戸口と、いま行けるほかの戸口へ行けるか。
     const b = made(spot.x, spot.y), after = walkFrom(g, s, [...own, b]);
     if (doorReached(g, b, after) && !own.some((o) => !isLine(o.type) && !doorReached(g, o, after) && doorReached(g, o, before))) return spot;

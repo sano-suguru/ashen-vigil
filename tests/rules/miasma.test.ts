@@ -93,6 +93,16 @@ describe('はじめの穢れ', () => {
     expect(M.miasma(g, site)).toBe(M.initialMiasma(g, site));
   });
 
+  test('皆が逃げ延びて落ちた集落は、最後の死が昔の老衰でも、群れに落とされた跡になる', () => {
+    const g = newGame(), s = campOf(g);
+    const [old, ...rest] = g.rOf(s);
+    old.alive = false; old.deathDay = g.clock.day - 30; old.deathCause = '老衰';
+    for (const r of rest) { r.record.push({ day: g.clock.day, text: `${s.name}が落ちる最後の夜に逃げ延びた。` }); r.sid = -1; }
+    g.residentsChanged();
+    Places.fall(g, s);
+    expect(g.world.sites[s.ruinSiteId!].source?.cause).toBe('horde');
+  });
+
   test('遊んでいる間に落ちた集落の跡も、落ち方で主の強さが変わる', () => {
     const g = newGame();
     const s = g.world.sites.find((o) => o.kind === 'ruin' && o.source && M.initialMiasma(g, o) < 80)!;
