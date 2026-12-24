@@ -308,6 +308,19 @@ export function knockAhead(g: Game, x: number, y: number, dx: number, dy: number
   }
 }
 
+/** 門を開けさせない歩き方の者にも、内に残した門だけは開けてもらう（外の破れ目を塞ぎに行く・叩かれている外の柵へ寄る）。 */
+export function knockInner(g: Game, x: number, y: number, dx: number, dy: number, dt: number): void {
+  const l = Math.hypot(dx, dy), w = g.world;
+  if (l < 1e-6) return;
+  for (const d of [3, 8, 14]) {
+    const k = w.cellOf(x + (dx / l) * d, y + (dy / l) * d), id = w.navOwner[k];
+    if (id < 0 || (w.nav[k] !== N_GATE && !g.gateAjar.has(id))) continue;
+    const b = g.building(id);
+    if (b && innerGate(g, b)) knockAhead(g, x, y, dx, dy, dt);
+    return;
+  }
+}
+
 /** 毎フレーム：突き当たられた門を開ける・少し開けた門を閉める・閉め待ちの門を閉める。 */
 export function update(g: Game, dt: number): void {
   // 前のフレームに突き当たられた門は、待った時間が増える。突き当たる者がいなくなった門は、待った時間を消す。

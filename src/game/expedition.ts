@@ -832,8 +832,7 @@ export function lordOf(g: Game, siteId: number): Undead | undefined {
 export function sitePower(g: Game, s: Site): number {
   const from = Miasma.initialMiasma(g, s), now = Miasma.miasma(g, s);
   const over = (m: number) => Math.max(0, Math.min(1, (m - Miasma.ALTAR_AT) / (Miasma.MIASMA_MAX - Miasma.ALTAR_AT)));
-  const back = g.siteState[s.id]?.defiledAt;
-  return 0.8 + 0.3 * over(from) + 0.3 * over(back == null ? now : now + Math.max(0, from - back));
+  return 0.8 + 0.3 * over(from) + 0.3 * over(now + (g.siteState[s.id]?.lordBoost ?? 0));
 }
 
 /** 場所の祭壇の主（特別な場所・歴史の場所は固有の主）。 */

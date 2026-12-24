@@ -84,9 +84,9 @@ const watchStandAt: typeof Watch.standAt = (g, x, y) => (standAtL ??= Watch.stan
 let climbsAtFrontL: typeof Watch.climbsAtFront | undefined;
 const climbsAtFront: typeof Watch.climbsAtFront = (g, s, r) => (climbsAtFrontL ??= Watch.climbsAtFront)(g, s, r);
 import { footprint as footprint_ } from './footprint';
-import { innerWall, ringLv, wallLv as wallLv_, rimAt as rimAt_, reachR as reachR_, rimPoint, insideRim as insideRim_ } from './ring';
+import { innerWall as innerWall_, ringLv, wallLv as wallLv_, rimAt as rimAt_, reachR as reachR_, rimPoint, insideRim as insideRim_ } from './ring';
 // 守り手ごとに毎フレーム使うのでローカル変数にコピーする（AGENTS.md）。
-const rimAt = rimAt_, reachR = reachR_, insideRim = insideRim_;
+const rimAt = rimAt_, reachR = reachR_, insideRim = insideRim_, innerWall = innerWall_;
 import * as Village from './village';
 import { lightAt } from './light';
 import { forgeWork, smithy, smithyTier, SMITHY_UPGRADE, SMITHY_UPGRADE_WORK } from './expedition';
@@ -395,6 +395,7 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   const l = Math.hypot(dx, dy) || 1;
   const step = Math.min(sp, l);
   const ox = r.x, oy = r.y;
+  if (!knock) Gate.knockInner(g, r.x, r.y, dx, dy, dt);
   moveFriendly(g, r, (dx / l) * step, (dy / l) * step, knock ? dt : 0);
   const moved = Math.hypot(r.x - ox, r.y - oy) > step * 0.4;
   if (!moved && Gate.gateAhead(g, r.x, r.y, dx, dy)) {
@@ -3010,12 +3011,12 @@ function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: numbe
   let m = patching.get(r);
   let b = m ? g.building(m.id) : undefined;
   if (!ok(b)) {
-    // 持ち場にいちばん近い、傷んだ柵（輪のどこでも）。
+    // 持ち場にいちばん近い、傷んだ柵（輪のどこでも）。内に残した石壁は、外の柵より後に回す。
     b = undefined;
     let bd = Infinity;
     for (const o of g.bOf(s)) {
       if (!ok(o) || skip.ids.has(o.id)) continue;
-      const d = dist(o.x, o.y, post.x, post.y);
+      const d = dist(o.x, o.y, post.x, post.y) + (innerWall(o, s) ? 1e5 : 0);
       if (d < bd) { bd = d; b = o; }
     }
     if (!b) { patching.delete(r); return false; }

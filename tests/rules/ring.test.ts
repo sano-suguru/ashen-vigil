@@ -373,6 +373,31 @@ describe('柵の輪', () => {
     expect([outer.broken, inner.broken]).toEqual([false, true]);
   });
 
+  test('内に残した門が閉まった後でも、内にいる守り手は門を開けてもらって外の破れ目を塞ぐ', () => {
+    const { g, s, gate } = innerVillage();
+    teleport(g, s.x, s.y);
+    jumpToDusk(g);
+    const r = g.rOf(s).find((o) => o.id !== g.heroRid && Watch.canWatch(g, o))!;
+    g.watchDuty.set(s.id, { day: g.clock.day, rids: [r.id] });
+    const outer = g.bOf(s).find((b) => b.type === 'palisade' && !innerWall(b, s) && lineOf(s)[b.ring!].r > ringR(s) && !lineOf(s)[b.ring!].side)!;
+    s.stock.wood = 50;
+    Village.damageBuilding(g, outer, outer.hp + 1);
+    expect(gate.open).toBe(false);
+    r.x = s.x + (gate.x - s.x) * 0.7; r.y = s.y + (gate.y - s.y) * 0.7;
+    r.path = [];
+    run(g, 90, { until: () => !outer.broken });
+    expect(outer.broken).toBe(false);
+  });
+
+  test('外の囲いに柵の欠けた所があれば、壊れた物が残っていなくても、内に敵が入った時に門を閉める', () => {
+    const { g, s, gate } = innerVillage();
+    teleport(g, s.x, s.y);
+    jumpToDusk(g);
+    g.removeBuilding(g.bOf(s).find((b) => b.type === 'palisade' && !innerWall(b, s))!);
+    Watch.raise(g, s, s.x, s.y + 60);
+    expect(gate.open).toBe(false);
+  });
+
   test('外の柵と内の石壁が両方破られたら、外の柵から直す', () => {
     const { g, s } = innerVillage();
     const inner = g.bOf(s).find((b) => innerWall(b, s) && b.type === 'stonewall')!;

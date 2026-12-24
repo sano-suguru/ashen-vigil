@@ -80,8 +80,10 @@ describe('はじめの穢れ', () => {
     expect(sitePower(g, s)).toBeLessThan(first);
     M.raiseAltar(g, s);
     expect(sitePower(g, s)).toBeCloseTo(first);
-    M.add(g, s, -M.BONE_SUB); // 戻った後に骨を弔えば、そこから弱まる
-    expect(sitePower(g, s)).toBeLessThan(first);
+    M.add(g, s, 100); // 穢れが満ちきった後でも、骨を一つ弔えばそこから弱まる
+    const full = sitePower(g, s);
+    M.add(g, s, -M.BONE_SUB);
+    expect(sitePower(g, s)).toBeLessThan(full);
   });
 
   test('遊んでいる間に落ちた集落の跡は、同じ落ち方の始まりの町の跡と、同じ濃さから始まる', () => {

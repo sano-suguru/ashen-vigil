@@ -127,6 +127,8 @@ export function add(g: Game, s: Site, amt: number): void {
   if (!st) return;
   st.miasma = Math.max(0, Math.min(MIASMA_MAX, (st.miasma ?? 0) + amt));
   g.wild = null; // 野の濃さは場所の穢れから作るので、作り直させる
+  // 足した濃さが上限を越えないようにする（越えたままだと、骨を弔って薄めても、越えた分を減らし切るまで主が弱まらない）。
+  if (st.lordBoost) st.lordBoost = Math.min(st.lordBoost, MIASMA_MAX - st.miasma);
   if (amt > 0 && !sourceUp(g, s) && st.miasma >= ALTAR_AT) raiseAltar(g, s);
   // 主の骸が火に送られるまでは浄化に届かない（骸はその地で一番大きな、弔われていない死）。
   else if (calming(g, s) && st.miasma < CLEAN_BELOW && !st.remains) finishPurify(g, s);
@@ -378,7 +380,7 @@ export function raiseAltar(g: Game, s: Site): void {
   // 火に送られなかった主の骸は、また主として起き上がる（骸はもう地面に残らない）。
   st.remains = null;
   st.defiled = (st.defiled ?? 0) + 1;
-  st.defiledAt = miasma(g, s);
+  st.lordBoost = Math.max(0, initialMiasma(g, s) - miasma(g, s));
   // 跡地の畑は荒れる。
   for (const b of g.buildings) {
     if (b.type !== 'farm' || dist(b.x, b.y, s.x, s.y) > s.r * 1.4 + 40) continue; // 場所の縁の外に置いた畑も含む

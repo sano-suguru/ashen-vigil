@@ -153,6 +153,8 @@ describe('穢れの元', () => {
     expect(causeOfFall('', 0)).toBe('abandoned');
     expect(causeOfFall('感染に蝕まれた', 4)).toBe('plague');
     expect(causeOfFall('飢え', 4)).toBe('famine');
+    expect(causeOfFall('老衰', 4)).toBe('abandoned');
+    expect(causeOfFall('川を渡れず、闇の中へ去った', 4)).toBe('abandoned');
     expect(causeOfFall('屍者に襲われた', 4)).toBe('horde');
   });
 

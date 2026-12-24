@@ -384,8 +384,9 @@ export function toggleGate(g: Game, b: Building): string {
   const open = !b.open;
   Gate.setOpen(g, b, open);
   // 夜に開けた門は、離れれば見張りが閉める。内に残した門は、警鐘が鳴るまでは開いているのがふだんの姿なので閉めない。
-  b.heroOpen = open && g.night && !(Gate.innerGate(g, b) && !g.watchAlarm.has(b.sid)) ? true : undefined;
-  if (open) return !g.night ? '門を開けた。' : Gate.openable(g, b) ? '門を開けた。開いている間は闇の者も入ってこられる。離れれば、見張りが閉める。' : '門を開けた。閉める者はいない。闇の者も入ってこられる。';
+  const stays = Gate.innerGate(g, b) && !g.watchAlarm.has(b.sid);
+  b.heroOpen = open && g.night && !stays ? true : undefined;
+  if (open) return !g.night || stays ? '門を開けた。' : Gate.openable(g, b) ? '門を開けた。開いている間は闇の者も入ってこられる。離れれば、見張りが閉める。' : '門を開けた。閉める者はいない。闇の者も入ってこられる。';
   return Gate.passableNow(g, b) ? '門を閉める。門をくぐっている者が抜けたら閉まる。' : '門を閉めた。';
 }
 

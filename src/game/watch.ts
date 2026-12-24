@@ -8,10 +8,10 @@ import { dist as dist_, angleDiff } from '../core/math';
 import { Rng } from '../core/rng';
 import { groupBuildings as groupBuildings_, isStanding as isStanding_, isWall, isGate, nameOf } from './buildings';
 import { shutInner } from './gate';
-import { iceBreach } from './village';
-import { innerWall, ringSegs, ringTier, wallLv, onRing as onRing_, rimPoint, rimR, reachR, rimAt as rimAt_, insideRim as insideRim_ } from './ring';
+import { iceBreach, ringComplete } from './village';
+import { innerWall as innerWall_, ringSegs, ringTier, wallLv, onRing as onRing_, rimPoint, rimR, reachR, rimAt as rimAt_, insideRim as insideRim_ } from './ring';
 /** 屍者ごとに毎フレーム呼ぶのでローカル変数にコピーする（AGENTS.md）。 */
-const rimAt = rimAt_, insideRim = insideRim_;
+const rimAt = rimAt_, insideRim = insideRim_, innerWall = innerWall_;
 import { hallOf } from './settlement';
 import { mayStandNear as mayStandNear_, openCell as openCell_, cellCenter as cellCenter_ } from '../world/nav';
 import { BUILDING_SCALE, WATCH_RETREAT, RAID_RANGE, CELL as CELL_, GRID_W as GRID_W_ } from './constants';
@@ -227,6 +227,11 @@ export interface Perch {
 export function hasStair(b: Building): boolean {
   // 急ごしらえで塞いだ石壁は、真ん中が崩れたままなので、石段から上がれない。
   return stairWall(b) && !b.plug;
+}
+
+/** 囲いの線に立つ物か（柵・石壁・門・町の壁の残り）。 */
+function isLineWall(b: Building): boolean {
+  return isWall(b.type) || b.type === 'wallstub';
 }
 
 /** 守り手が持ち場に使う石段か（囲い足した時に内に残した石壁の石段は、外の囲いに届かないので使わない）。 */
@@ -724,7 +729,8 @@ export function raise(g: Game, s: Settlement, x: number, y: number, cause?: Buil
   const ch0 = fenced(g, s) ? undefined : hallOf(g, s);
   const rally = ch0 ? { x: ch0.doorX, y: ch0.doorY + DOOR_GUARD } : { x, y };
   // 外の囲いが破られているか、凍った水の側が空いていれば、内に残した門を閉ざす（囲いが無傷なら、夜番が行き来できるよう開けておく）。
-  if ((cause && (isWall(cause.type) || cause.type === 'wallstub')) || g.bOf(s).some((b) => isWall(b.type) && b.broken && !b.plug && !innerWall(b, s)) || iceBreach(g, s)) shutInner(g, s.id);
+  const open = () => !ringComplete(g, s) || iceBreach(g, s) || g.bOf(s).some((b) => isLineWall(b) && b.broken && !b.plug && !innerWall(b, s));
+  if ((cause && isLineWall(cause)) || open()) shutInner(g, s.id);
   const cur = g.watchAlarm.get(s.id);
   const a = { ...cur, x: rally.x, y: rally.y, quiet: 0 };
   g.watchAlarm.set(s.id, a);
@@ -1182,8 +1188,9 @@ export function onBroken(g: Game, b: Building, plugged = false): void {
   // 急ごしらえで塞いだ山がまた破られたら、同じ所でも新しい破れ目として叫ぶ（叫んだ記録から外す）。
   const a = plugged ? g.watchAlarm.get(s.id) : undefined;
   if (a?.told) a.told = a.told.filter((t) => t.bid !== b.id && Math.hypot(t.x - b.x, t.y - b.y) >= SAME_R);
-  const line = isWall(b.type) || b.type === 'wallstub';
-  if (line) g.watchBreach.set(s.id, { x: b.x, y: b.y });
+  const line = isLineWall(b);
+  // 内に残した石壁が破られても、外の破れ目の記録は残す（外の弱い所に夜番が立つように）。
+  if (line && !(innerWall(b, s) && g.watchBreach.has(s.id))) g.watchBreach.set(s.id, { x: b.x, y: b.y });
   if (line || b.type === 'house' || b.type === 'chapel') raise(g, s, b.x, b.y, b);
 }
 
