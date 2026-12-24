@@ -91,7 +91,7 @@ function bossSprite(kind: string, step: number, pose: string, f: Foe | null, wal
   }
 }
 
-const kindOf = (kind: string): UndeadKind => (kind === 'archer' ? 'skeleton' : (kind as UndeadKind));
+const kindOf = (kind: string): UndeadKind => (kind === 'archer' ? 'skeleton' : kind === 'rootheart' ? 'tree' : kind === 'boneflag' ? 'banner' : (kind as UndeadKind));
 
 export function foeShown(g: Game, f: Foe, cam: number, time: number): Shown {
   const step = viewStep(worldStep(f.heading), cam), walk = Math.floor(f.walk * 4);

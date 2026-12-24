@@ -38,6 +38,7 @@ export function strike(g: Game, s: Shape, hit: Hit, o: { max?: number; seen?: Se
   const out: Foe[] = [], fx = o.from?.x ?? s.x, fy = o.from?.y ?? s.y;
   for (const f of g.foesNear(s.x, s.y, s.r + 40)) {
     if (f.state === 'dead' || f.hidden || o.seen?.has(f.id) || !inShape(s, f.x, f.y, f.r)) continue;
+    if (hit.ground && f.z > 12 || hit.solid && FOES[f.kind].sound === 'ghost') continue;
     if (o.los !== false && !g.zone.sees(fx, fy, f.x, f.y)) continue;
     out.push(f);
   }
@@ -61,10 +62,12 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (f.state === 'stagger') k *= 1.25;
   if (f.mark > 0) k *= 1.2;
   if (h.type === 'fire' && f.oil > 0) k *= 1.5;
+  if (f.oil > 0 && g.flag('oildmg')) k *= 1.25;
+  if (g.flag('fardmg')) k *= 1 + 0.25 * Math.max(0, Math.min(1, (hypot(f.x - g.hero.x, f.y - g.hero.y) - 60) / 260));
   if (f.traits.includes('hard') && h.type !== 'blunt') k *= 0.75;
   if (f.traits.includes('unquiet') && h.type === 'holy') k *= 1.4;
   if (f.traits.includes('warded')) k *= 0.8;
-  const crit = g.rng.next() < (h.crit ?? 0) + (h.far ? 0 : st.crit / 100) + (f.root > 0 ? g.flag('snare-crit') * 0.35 : 0);
+  const crit = g.rng.next() < (h.crit ?? 0) + (h.far ? 0 : st.crit / 100) + (f.state === 'stagger' ? g.flag('stagcrit') * 0.2 : 0) + (f.root > 0 ? g.flag('snare-crit') * 0.35 : 0);
   if (crit) k *= 1.6 + st.critDmg / 100;
   const dmg = Math.max(1, h.dmg * k * g.rng.range(0.93, 1.07));
   f.hp -= dmg;

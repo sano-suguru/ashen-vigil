@@ -26,7 +26,7 @@ const LIST: Unique[] = [
   // ───── 剣と盾
   U({ id: 'thousand', name: '千の剣の柄', kind: 'weapon', base: 'sword', skill: 'whirl', text: '「旋回斬り」が六度回り、敵を退けず引き込む。', lore: '抜いた数を、誰も数えていない。', stats: [['cut', 25], ['speed', 6]], tweak: (P) => { P.n += 3; P.pull = 110; P.push = 0; }, from: 5, boss: 'swordheap' }),
   U({ id: 'gatekeeper', name: '門扉の欠片', kind: 'hands', base: 'gauntlets', skill: 'bash', text: '「盾打ち」が全方位に広がり、壁のように敵を押し返す。', lore: '砦は落ちた。扉は最後まで開かなかった。', stats: [['armor', 30], ['poiseDmg', 20]], tweak: (P) => { P.ring += 3; P.area *= 1.15; P.push *= 1.6; }, from: 4, boss: 'warden' }),
-  U({ id: 'mirror', name: '割れた鏡の手甲', kind: 'hands', base: 'gauntlets', skill: 'riposte', text: '「返し刃」の構えが倍の間続き、弾くたびに三方へ聖なる跡を残す。', lore: '映った顔が、先に目を閉じる。', stats: [['holy', 18], ['crit', 5]], tweak: (P) => { P.dur *= 2; P.leave = 'holy'; P.area *= 1.3; }, from: 9 }),
+  U({ id: 'mirror', name: '割れた鏡の手甲', kind: 'hands', base: 'gauntlets', skill: 'riposte', text: '「返し刃」の構えが倍の間続き、弾くたびに三方へ聖なる跡を残す。', lore: '映った顔が、先に目を閉じる。', stats: [['holy', 18], ['crit', 5]], tweak: (P) => { P.dur *= 2; P.leave = 'holy'; P.area *= 1.3; P.f.add('three'); }, from: 9 }),
   U({ id: 'procession', name: '葬列の靴', kind: 'feet', base: 'boots', skill: 'lunge', text: '「踏み込み斬り」が通った跡に火を残し、倒した敵が爆ぜる。', lore: '先を歩いた者の足跡だけが、今も乾かない。', stats: [['move', 8], ['fire', 15]], tweak: (P) => { P.leave = 'fire'; P.burst += 1.2; }, from: 7 }),
   // ───── 両手武器
   U({ id: 'headsman', name: '首切りの大刃', kind: 'weapon', base: 'great', skill: 'sweep', text: '「薙ぎ払い」が一回りする。血を流す敵の体力を大きく削る。', lore: '研いだ跡が、柄より深い。', stats: [['cut', 30], ['bleed', 40]], tweak: (P) => { f(P, 'full'); P.bleed += 0.6; }, from: 3, boss: 'headsman' }),

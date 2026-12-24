@@ -144,6 +144,6 @@ export class Player {
 }
 const LORD: Record<string, string> = { gallows: 'headsman', fort: 'warden', swords: 'swordheap', bridge: 'rider', abbey: 'toller', inn: 'plague', tree: 'root', chapel: 'lampkeeper', quarry: 'quarry', valley: 'bones', tower: 'stargazer', manor: 'manor', crypt: 'reliquary', cathedral: 'firstkeeper' };
 const g_lord = (id: string): string | undefined => LORD[id];
-const small = (land: string): string[] => Object.keys(WORLD).filter((k) => WORLD[k].land === land && !LORD[k] && k !== land);
+const small = (land: string): string[] => Object.keys(WORLD).filter((k) => WORLD[k].land === land && !LORD[k] && !LANDS.some((l) => l.id === k));
 const baseOf = (kind: string): string => ({ head: 'hood', body: 'mail', hands: 'gauntlets', feet: 'boots', ring: 'ring', amulet: 'charm' } as Record<string, string>)[kind];
 void SKILLS;

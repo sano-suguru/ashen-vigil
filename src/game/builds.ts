@@ -12,8 +12,8 @@ export const BUILDS: Record<BuildKind, BuildDef> = {
   holylamp: { name: '聖灯', desc: 'まわりの霊を焼き、死者の足を重くする。壁を抜ける者への備え。', cost: { stone: 6, iron: 3, dust: 10 }, hp: 150, model: 'holylamp', variant: 0, r: 10, limit: 6 },
   brazier: { name: '篝火', desc: '夜を照らす。近くで戦うと気力の戻りが増す。', cost: { wood: 6, iron: 2 }, hp: 140, model: 'brazier', variant: 0, r: 8, limit: 8 },
   smithy: { name: '鍛冶場', desc: '装備を作り、鍛え、穢れを宿す。', cost: { wood: 20, stone: 20, iron: 6 }, hp: 420, model: 'smithy', variant: 0, r: 34, limit: 1 },
-  herbs: { name: '薬草台', desc: '薬の数と効きを増やす。夜明けごとに薬煙の草が採れる。', cost: { wood: 16, dust: 12 }, hp: 160, model: 'herbbench', variant: 0, r: 14, limit: 1 },
-  tower: { name: '見張り台', desc: '射手が登り、まわりの敵を射る。大群の来る道を早く知らせる。', cost: { wood: 30, stone: 16 }, hp: 420, model: 'watchtower', variant: 0, r: 22, limit: 3 },
+  herbs: { name: '薬草台', desc: '薬の数を増やす。鍛えるほど、効きも伸びる。', cost: { wood: 16, dust: 12 }, hp: 160, model: 'herbbench', variant: 0, r: 14, limit: 1 },
+  tower: { name: '見張り台', desc: '射手が登り、まわりの敵を射る。', cost: { wood: 30, stone: 16 }, hp: 420, model: 'watchtower', variant: 0, r: 22, limit: 3 },
   grave: { name: '墓', desc: '弔った強敵を葬る。墓が多いほど、夜明けに得る残滓が増える。', cost: { stone: 6 }, hp: 200, model: 'gravestone', variant: 0, r: 8, limit: 20 },
 };
 export const BUILD_KINDS = Object.keys(BUILDS) as BuildKind[];

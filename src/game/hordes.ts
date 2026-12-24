@@ -38,6 +38,8 @@ export const hordeKind = (id: string): HordeKind => HORDES.find((h) => h.id === 
 export interface Horde {
   kind: string;
   level: number;
+  /** 出てくる途中の者と、もう一度起き上がる者の数（これが残る間は終わらない）。 */
+  coming: number;
   /** 灯（守る物）の所と、残り。 */
   x: number;
   y: number;
@@ -80,7 +82,7 @@ export function startHorde(g: Game, plan: HordePlan): Horde {
   for (const [k, w] of kind.mix) for (let i = 0; i < Math.max(1, Math.round((count * w) / sum)); i++) list.push(k);
   g.rng.shuffle(list);
   const max = 900 * (1 + 0.1 * (level - 1));
-  return { kind: plan.kind, level, x: lamp.x, y: lamp.y, r: 26, hp: max, max, t: 0, wave: 0, left: list, spawnT: 1.5, roads: plan.roads, lead: plan.lead, led: false, total: list.length, last: 0 };
+  return { kind: plan.kind, level, x: lamp.x, y: lamp.y, r: 26, hp: max, max, t: 0, wave: 0, left: list, spawnT: 1.5, roads: plan.roads, lead: plan.lead, led: false, total: list.length, last: 0, coming: 0 };
 }
 
 const WAVES = 5;
@@ -100,18 +102,20 @@ export function updateHorde(g: Game, dt: number): void {
   } else if (h.left.length && alive < 5) h.spawnT = Math.min(h.spawnT, 6);
   // 最後の波から長く経つと、どこかに残った者も白む空に焼かれる（一体を探して夜を終えられない、を無くす）。
   if (h.wave >= WAVES || !h.left.length) { h.last += dt; if (h.last > 100) for (const f of g.foes) if (f.horde && f.state !== 'dead') { f.burnT = Math.max(f.burnT, 0.5); f.burn = Math.max(f.burn, f.max * 0.06); } }
-  if (!h.left.length && !alive) g.endHorde(true);
+  if (!h.left.length && !h.coming && !alive && !g.foes.some((f) => f.horde && f.state !== 'dead')) g.endHorde(true);
   else if (h.hp <= 0) g.endHorde(false);
 }
 function roadEnd(g: Game, i: number): { x: number; y: number } { return g.zone.mark(`road${i}`); }
 function spawnWave(g: Game, h: Horde, list: string[], road: number): void {
   const p = roadEnd(g, road), lamp = { x: h.x, y: h.y }, kind = hordeKind(h.kind);
+  h.coming += list.length;
   list.forEach((k, i) => {
     let x: number, y: number;
     if (k === 'worm') { const a = g.rng.range(0, 6.283), d = g.rng.range(120, 230); x = lamp.x + Math.cos(a) * d; y = lamp.y + Math.sin(a) * d; } else { x = p.x + g.rng.range(-70, 70); y = p.y + g.rng.range(-70, 70); }
     const q = g.zone.near(x, y, 6);
     g.after(i * 0.14, () => {
-      if (!g.horde) return;
+      if (g.horde !== h) return;
+      h.coming--;
       const f: Foe = makeFoe(g, k, q.x, q.y, h.level, { horde: true, ...(kind.rank && g.rng.chance(0.18) ? { rank: 1 } : g.rng.chance(0.03 + h.wave * 0.012) ? { rank: 1 } : {}) });
       f.state = 'chase'; f.leash = 1e9;
       if (k === 'worm') { f.state = 'rise'; f.stateT = 0.9; f.pose = 'emerge'; f.poseT = 0; f.poseDur = 0.9; }

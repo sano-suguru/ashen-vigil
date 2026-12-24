@@ -207,10 +207,13 @@ export class Bot {
   /** この区画で、まだ触れていない物のうち行ける物。 */
   todo(): { x: number; y: number; id: string }[] {
     const { g } = this;
-    return g.zone.spots.filter((s) => !['npc', 'note', 'trade', 'gate', 'rest', 'remains'].includes(s.kind) && spotShown(g, s) && !g.flags[flagOf(g, s)] && !(s.kind === 'post' && g.flags[`post:${s.data}`] === 1)).map((s) => ({ x: s.x, y: s.y, id: s.id }));
+    // 倒すと奥が開く番の群れも、行き先に数える。
+    const wards = g.zone.packs.filter((p) => p.guard?.startsWith(`${g.zone.id}/`) && !g.flags[`won:${p.guard}`]).map((p) => ({ x: p.x, y: p.y + 40, id: p.guard! })), m = mechOf(g.zone.id);
+    return [...wards, ...g.zone.spots.filter((s) => !m?.wait?.(g, s.id) && !['npc', 'note', 'trade', 'gate', 'rest', 'remains'].includes(s.kind) && spotShown(g, s) && !g.flags[flagOf(g, s)] && !(s.kind === 'post' && g.flags[`post:${s.data}`] === 1)).map((s) => ({ x: s.x, y: s.y, id: s.id }))];
   }
 }
 const uniqueSkill = (it: Item): string | undefined => (it.unique ? UNIQUES[it.unique].skill : undefined);
+import { mechOf } from '../../src/game/mechanisms';
 import { UNIQUES } from '../../src/game/uniques';
 void TALENTS;
 
@@ -219,7 +222,7 @@ const D = (id: string, name: string, origin: Plan['origin'], fam: Plan['fam'], s
 export const PLANS: readonly Plan[] = [
   D('counter', '騎士の返し', 'knight', 'sword', [['bash', 'hammer', 'wide'], ['lunge', 'thirst', 'around', 'burst'], ['riposte', 'wide', 'hallow'], ['whirl', 'pull', 'wound'], ['aegis', 'linger'], ['smite', 'echo']], ['blade', 'bone', 'wind'], { cut: 2, crit: 1.4, armor: 1.4, hp: 1.5, speed: 1.5, melee: 1.5, dmg: 2 }),
   D('leaper', '跳び割り', 'herbalist', 'great', [['leap', 'swift', 'wide', 'embers'], ['wave', 'split', 'thirst'], ['sweep', 'wide', 'pull'], ['warcry', 'linger'], ['oil', 'wide'], ['smoke']], ['blade', 'bone', 'weight'], { cut: 2, dmg: 2, area: 2, hp: 1.6, leech: 1.6, cdr: 1.6, armor: 1.3, melee: 1.4 }),
-  D('javelin', '投げ槍', 'watch', 'spear', [['hurl', 'chain', 'wound', 'thirst'], ['vault', 'wide', 'swift'], ['pierce', 'echo', 'around'], ['flurry', 'thirst'], ['torch', 'embers'], ['aegis']], ['string', 'blade', 'wind'], { pierce: 2, shot: 2, crit: 1.6, critDmg: 1.6, hp: 1.2, dmg: 2 }, 130),
+  D('javelin', '投げ槍', 'watch', 'spear', [['hurl', 'chain', 'wound', 'thirst'], ['vault', 'wide', 'swift'], ['pierce', 'echo', 'around'], ['flurry', 'thirst'], ['torch', 'wide'], ['aegis']], ['string', 'blade', 'wind'], { pierce: 2, shot: 2, crit: 1.6, critDmg: 1.6, hp: 1.2, dmg: 2 }, 130),
   D('breaker', '崩し', 'sexton', 'mace', [['crush', 'hammer', 'echo', 'wide'], ['break', 'burst', 'wide'], ['toll', 'pull', 'wide'], ['tremor', 'linger'], ['nova', 'thirst'], ['raise']], ['weight', 'bone', 'wind'], { blunt: 2, poiseDmg: 2.2, armor: 1.5, hp: 1.6, dmg: 2, leech: 1.4 }),
   D('archer', '遠矢', 'hunter', 'bow', [['volley', 'chain', 'seek', 'thirst'], ['longshot', 'echo', 'return'], ['snare', 'split', 'linger'], ['rain', 'wide', 'pull'], ['shadow'], ['smite']], ['string', 'wind', 'bone'], { pierce: 2, shot: 2, crit: 1.8, critDmg: 1.6, speed: 1.6, dmg: 2, hp: 1.1 }),
   D('lantern', '巡る灯', 'cleanser', 'rite', [['orbit', 'split', 'wide', 'linger'], ['sending', 'chain', 'thirst'], ['nova', 'echo', 'pull'], ['knell', 'wide', 'pull'], ['smite', 'echo'], ['aegis', 'linger']], ['light', 'wind', 'bone'], { holy: 2, rite: 2, area: 1.6, spiritRegen: 1.6, dmg: 2, hp: 1.4, cdr: 1.5 }, 90),

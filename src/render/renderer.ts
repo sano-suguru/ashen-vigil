@@ -168,6 +168,7 @@ export class Renderer {
 
   private airOf(x: number, y: number): { fog: number; forest: number; green: number; haze: number } {
     const z = this.zone, b = z.terrain.biome[z.cellOf(x, y)];
+    if (z.fog) return { fog: z.fog, forest: 0, green: 0.5, haze: 0.2 };
     if (z.indoor) return { fog: 0.5, forest: 0, green: 0, haze: 0.4 };
     return { fog: b === B_SWAMP ? 1.7 : b === B_ASH ? 1.35 : b === B_HIGH ? 0.75 : 1, forest: b === B_FOREST ? 0.3 : b === B_ASH ? 0.15 : 0, green: b === B_SWAMP ? 0.6 : 0, haze: b === B_ASH ? 1 : 0 };
   }

@@ -11,9 +11,10 @@ export interface SaveData { v: number; seed: number; origin: string; rng: number
 export const canSave = (g: Game): boolean => !g.horde && !g.boss && g.hero.dead <= 0 && !g.over;
 export function saveGame(g: Game): SaveData {
   return {
-    v: SAVE_VERSION, seed: g.seed, origin: g.origin, rng: g.rng.state, zone: g.zone.id, mods: [...g.mods], found: [...g.found],
+    v: SAVE_VERSION, seed: g.seed, origin: g.origin, rng: g.rng.state, zone: g.zone.id, mods: [...new Set([...g.mods, ...g.drops.flatMap((d) => d.mod ?? [])])], found: [...g.found],
     structs: g.structs.map(({ kind, x, y, rot, level, hp, max }) => ({ kind, x, y, rot, level, hp, max })),
-    s: JSON.parse(JSON.stringify(Object.fromEntries(KEEP.map((k) => [k, g[k]])))) as Record<string, unknown>,
+    // 地に落ちたままの装備と変化は、拾った物として残す（主は二度と出ないので、消すと永久に失う）。
+    s: JSON.parse(JSON.stringify({ ...Object.fromEntries(KEEP.map((k) => [k, g[k]])), items: [...g.items, ...g.drops.flatMap((d) => d.item ?? [])] })) as Record<string, unknown>,
   };
 }
 /** 読めない・版の違うデータなら null。 */

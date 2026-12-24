@@ -1,6 +1,7 @@
 // 触れて動かす物：櫃・仕掛け・人・前哨・道。印（flags）を立てるだけにして、置き直しは印から行う。
 import type { Game } from './game';
-import type { Foe, StatKey } from './types';
+import type { Foe, Mat, StatKey } from './types';
+import { payDust, purse } from './craft';
 import type { Spot, Portal } from '../world/zone';
 import { makeItem } from './gear';
 import { LANDS } from './places';
@@ -41,10 +42,10 @@ export function useSpot(g: Game, s: Spot): void {
     case 'note': g.flags[`read:${s.data}`] = 1; if (NOTES[s.data!]) g.ask({ kind: 'note', id: s.data! }); return;
     case 'npc': g.ask({ kind: 'talk', id: s.data! }); return;
     case 'rest': g.ask({ kind: 'rest', id: 'lamp' }); return;
-    case 'gate': g.ask({ kind: 'travel', id: 'gate' }); return;
+    case 'gate': if (g.horde || g.boss) { g.note(g.horde ? '大群の間は、ここを離れられない' : '主が道を塞いでいる', 'warn'); return; } g.ask({ kind: 'travel', id: 'gate' }); return;
     case 'remains': g.ask({ kind: 'remains', id: s.data! }); return;
     case 'post':
-      if (g.flags[`post:${s.data}`] === 1) { g.ask({ kind: 'travel', id: 'post' }); return; }
+      if (g.flags[`post:${s.data}`] === 1) { if (!g.boss) g.ask({ kind: 'travel', id: 'post' }); return; }
       g.flags[`post:${s.data}`] = 1; g.fx({ k: 'post', x: s.x, y: s.y }); g.note('前哨に灯がともった。門から行き来できる。', 'place'); wakeBy(g, 'post');
       g.hero.flasks = g.stats.flask; g.hero.hp = g.stats.hp;
       return;
@@ -118,7 +119,7 @@ export function bindBoss(g: Game, id: string): void {
 export function settleNamed(g: Game, dropId: number, bury: boolean): void {
   const i = g.drops.findIndex((d) => d.id === dropId); if (i < 0) return;
   const d = g.drops[i]; g.drops.splice(i, 1);
-  if (bury) { g.gainXp(40 + d.n * 16); g.bag.dust += 6; g.hero.flasks = g.stats.flask; g.flags.buried = (g.flags.buried ?? 0) + 0.34; g.fx({ k: 'bury', x: d.x, y: d.y }); } else {
+  if (bury) { g.gainXp(40 + d.n * 16); g.gain('dust', 6); g.hero.flasks = g.stats.flask;  g.fx({ k: 'bury', x: d.x, y: d.y }); } else {
     const t = g.rng.pick(TAINT_IDS); g.taints.push(t); g.hero.hp = Math.max(1, g.hero.hp * 0.5); g.fx({ k: 'bind', x: d.x, y: d.y, text: t });
   }
 }
@@ -164,9 +165,12 @@ export function talk(g: Game, id: string): Said {
   }
   return { name: p.name, lines: ['……'], who: id, i: -1 };
 }
+/** 払う物が足りるか（足りない答えは選べない）。 */
+export const affordable = (g: Game, what?: string): boolean => { const m = /pay:dust:(\d+)/.exec(what ?? ''); return !m || purse(g) >= +m[1]; };
 /** 選んだ答え。選ぶまでは、何度でも同じことを聞かれる。 */
 export function choose(g: Game, s: Said, k: number): readonly string[] {
   const t = PEOPLE[s.who].talk[s.i], c = t.choose![k];
+  if (!affordable(g, c.give)) return ['……残滓が足りない。'];
   if (t.once) { if (g.flags[`said:${t.once}`]) return []; g.flags[`said:${t.once}`] = 1; }
   give(g, c.give);
   return c.lines;
@@ -185,8 +189,8 @@ export function give(g: Game, what?: string): void {
       case 'unique': dropUnique(g, h.x, h.y + 8, Math.max(g.level, g.zone.level)); break;
       case 'rite': g.rites.push([a as StatKey, +b]); g.refresh(); break;
       case 'flag': g.flags[w.slice(5)] = 1; break;
-      case 'pay': g.bag[a as 'dust'] = Math.max(0, g.bag[a as 'dust'] - +b); break;
-      default: g.bag[k as 'wood'] += +a; g.fx({ k: 'takemat', x: h.x, y: h.y, n: +a, text: k });
+      case 'pay': payDust(g, +b); break;
+      default: g.gain(k as Mat, +a); g.fx({ k: 'takemat', x: h.x, y: h.y, n: +a, text: k });
     }
   }
   // いま片付いた頼みで、置いてある物の見え方が変わる。

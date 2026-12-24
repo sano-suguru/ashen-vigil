@@ -114,6 +114,8 @@ function intent(): Intent {
 function latchKeys(): void {
   const k = settings.keys;
   if (input.lmbPressed) latch.attack = true;
+  if (input.rmbPressed) latch.skills |= 1;
+  if (input.wasPressed(k.recall)) game?.startRecall();
   if (input.wasPressed(k.dodge)) latch.dodge = true;
   if (input.wasPressed(k.flask)) latch.flask = true;
   if (input.wasPressed(k.use)) latch.use = true;

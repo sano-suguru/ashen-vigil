@@ -145,6 +145,13 @@ export const FOES: Record<string, FoeDef> = {
     { id: 'bite', min: 0, max: 24, cd: 1.3, run: (g, f) => blow(g, f, { wind: 0.42, rec: 0.4, reach: 28, w: 1.5, lunge: 90, type: 'cut' }) },
     { id: 'roll', min: 60, max: 200, cd: 4.5, run: (g, f) => charge(g, f, { wind: 0.55, dist: 190, speed: 300, rec: 0.7, dmg: 1.1 }) },
   ] },
+  // 仕掛けの番：巨木へ通う根の心と、骨を起こし続ける呼び旗。動かず、まわりの者に守られている。
+  rootheart: { name: '根の心', hp: 230, dmg: 14, speed: 0, r: 11, poise: 999, weak: { ...WOOD, fire: 0.6 }, near: 0, ai: 'rooted', rooted: true, sound: 'wood', xp: 3, moves: [
+    { id: 'lash', min: 0, max: 92, cd: 1.7, run: (g, f) => blow(g, f, { wind: 0.65, rec: 0.5, reach: 98, w: 2, type: 'cut', push: 200 }) },
+  ] },
+  boneflag: { name: '呼び旗', hp: 210, dmg: 13, speed: 0, r: 9, poise: 999, weak: BONE, near: 0, ai: 'rooted', rooted: true, sound: 'bone', xp: 3, moves: [
+    { id: 'pole', min: 0, max: 56, cd: 1.8, run: (g, f) => blow(g, f, { wind: 0.55, rec: 0.5, shape: 'circle', reach: 62, push: 240 }) },
+  ] },
   armor: { name: '空の鎧', hp: 120, dmg: 20, speed: 46, r: 9, poise: 80, weak: { ...ARMOR, holy: 0.2, taint: -0.4 }, near: 30, ai: 'melee', nobody: true, walls: 'break', sound: 'armor', xp: 2.2, moves: [
     { id: 'spin', min: 0, max: 50, cd: 3.6, *run(g, f) { yield* blow(g, f, { wind: 0.75, rec: 0.16, shape: 'circle', reach: 56, type: 'cut', push: 190 }); yield* blow(g, f, { wind: 0.42, rec: 0.8, shape: 'circle', reach: 56, type: 'cut', push: 190, heavy: true }); } },
     { id: 'chop', min: 0, max: 44, cd: 1.5, run: (g, f) => blow(g, f, { wind: 0.66, rec: 0.5, shape: 'line', reach: 64, w: 13, type: 'cut', dmg: 1.2, heavy: true }) },
@@ -162,7 +169,7 @@ export const TRAITS: Record<string, { name: string; desc: string }> = {
   swift: { name: '疾い', desc: '足と攻めが速い' },
   burning: { name: '燃える', desc: '歩いた跡が燃える' },
   rotting: { name: '腐れた', desc: '一打が腐らせ、倒れると穢れが広がる' },
-  warded: { name: '護られた', desc: 'まわりの者の傷を引き受ける' },
+  warded: { name: '護られた', desc: '受ける傷が 2 割減る' },
   calling: { name: '呼ぶ', desc: '傷つくと仲間を起こす' },
   drinking: { name: '啜る', desc: '傷つけた分だけ癒える' },
   unquiet: { name: '眠らぬ', desc: '一度だけ起き上がる。聖の傷に弱い' },

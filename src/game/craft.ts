@@ -110,7 +110,7 @@ export function payDust(g: Game, n: number): boolean { if (purse(g) < n) return 
 export function buy(g: Game, w: Ware): boolean {
   if (!payDust(g, w.cost)) return false;
   if (w.id) g.flags[w.id] = 1;
-  if (w.item) g.addItem({ ...w.item, id: itemIds.next() }); else if (w.mod) g.mods.add(w.mod); else g.bag[w.mats!] += w.n!;
+  if (w.item) { g.addItem({ ...w.item, id: itemIds.next() }); if (w.item.unique) g.found.add(w.item.unique); } else if (w.mod) g.mods.add(w.mod); else g.gain(w.mats!, w.n!);
   return true;
 }
 export const itemOf = (g: Game, id: number): { it: Item; slot?: SlotName } | null => { for (const s of SLOTS) if (g.gear[s.slot]?.id === id) return { it: g.gear[s.slot]!, slot: s.slot }; const it = g.items.find((q) => q.id === id); return it ? { it } : null; };

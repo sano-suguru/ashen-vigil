@@ -11,7 +11,7 @@ import { Zone, SOLID, FREE, SHUT, WATERY, type Prop } from '../zone';
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, valueNoise = valueNoise_, fbm = fbm_;
 export interface Pt { x: number; y: number }
 /** 塞ぐ物：森・崖・水・石壁の闇（地下）・崩れた町。 */
-export type Barrier = 'forest' | 'cliff' | 'water' | 'thicket';
+export type Barrier = 'forest' | 'cliff' | 'town' | 'water' | 'thicket';
 
 /** 土地の種類ごとの、何もない所の地面。 */
 export const GROUND_OF: Record<Biome, number> = { [B_FARM]: G_GRASS, [B_FOREST]: G_FOREST, [B_SWAMP]: G_SWAMP, [B_ASH]: G_WASTE, [B_HIGH]: G_ROCK, [B_BATTLE]: G_BATTLE };
@@ -172,6 +172,21 @@ export class Carver {
     }
   }
 
+  /** 町家で埋める：通りと広場に面した家を先に並べ、奥は裏の家で詰める。戸口は、近い通りへ向ける。 */
+  town(deep = 330): void {
+    const rng = this.rng, z = this.z, all: { x: number; y: number; d: number }[] = [], bins = new Map<number, { x: number; y: number; r: number }[]>(), B = 80;
+    for (let y = 40; y < WORLD_H - 40; y += 18) for (let x = 40; x < WORLD_W - 40; x += 18) { const px = x + rng.range(-5, 5), py = y + rng.range(-5, 5), d = this.at(px, py); if (d > 30 && d < deep) all.push({ x: px, y: py, d: Math.abs(d - 36) < 10 ? 0 : d }); }
+    all.sort((a, b) => a.d - b.d);
+    const clash = (x: number, y: number, r: number): boolean => { for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) for (const q of bins.get(Math.floor(x / B) + i + (Math.floor(y / B) + j) * 256) ?? []) if (Math.hypot(q.x - x, q.y - y) < r + q.r) return true; return false; };
+    for (const p of z.props) if (p.r > 30) { const k = Math.floor(p.x / B) + Math.floor(p.y / B) * 256; bins.set(k, [...(bins.get(k) ?? []), { x: p.x, y: p.y, r: Math.min(76, p.r) }]); }
+    for (const { x, y } of all) {
+      if (clash(x, y, 29)) continue;
+      const e = 14, gx = this.at(x + e, y) - this.at(x - e, y), gy = this.at(x, y + e) - this.at(x, y - e), a = Math.atan2(-gy, -gx), k = Math.floor(x / B) + Math.floor(y / B) * 256;
+      z.put('townhouse', rng.int(0, 23), x, y, a - Math.PI / 2);
+      bins.set(k, [...(bins.get(k) ?? []), { x, y, r: 29 }]);
+    }
+  }
+
   /** 岩を縁に沿って置く（崖の足元の転石）。 */
   rubble(chance: number, kinds: readonly string[] = ['rock']): void {
     const rng = this.rng, z = this.z;
@@ -180,7 +195,7 @@ export class Carver {
       if (d < -30 || d > -4 || !rng.chance(chance) || !z.free(px, py)) continue;
       const g = z.ground[z.cellOf(px, py)];
       if (g === G_ROAD || g === G_PAVE || g === G_BRIDGE || g === G_OLDROAD) continue;
-      z.put(rng.pick(kinds), rng.int(0, 2), px, py, rng.range(0, 6.28));
+      z.put(rng.pick(kinds), rng.int(0, kinds[0] === 'rubble' ? 1 : 2), px, py, rng.range(0, 6.28));
     }
   }
 

@@ -13,11 +13,14 @@ export const learnAt = (id: string): number => AT[id];
 export const knows = (g: Game, id: string): boolean => g.level >= AT[id] || !!g.flags[`learn:${id}`];
 /** 段階ごとの、技を入れられる欄の数。 */
 export const skillSlots = (level: number): number => (level >= 14 ? 6 : level >= 8 ? 5 : level >= 4 ? 4 : level >= 2 ? 3 : 2);
+/** 欄から外した切り替えの技は、そこで切れる（外したまま体力が減り続けるのを防ぐ）。 */
+function drop(g: Game): void { for (const id in g.toggles) if (!g.skillBar.some((s) => s?.id === id)) delete g.toggles[id]; }
 export function setSkill(g: Game, slot: number, id: string | null): void {
   if (slot >= skillSlots(g.level)) return;
-  if (!id) { g.skillBar[slot] = null; g.refresh(); return; }
+  if (!id) { g.skillBar[slot] = null; drop(g); g.refresh(); return; }
   if (!SKILLS[id] || !knows(g, id)) return;
   const was = g.skillBar.findIndex((s) => s?.id === id);
   if (was >= 0) { const t = g.skillBar[slot]; g.skillBar[slot] = g.skillBar[was]; g.skillBar[was] = t; } else g.skillBar[slot] = { id, mods: g.skillMods[id] ?? [] };
+  drop(g);
   g.refresh();
 }

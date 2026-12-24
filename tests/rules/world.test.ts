@@ -12,8 +12,8 @@ const f = new Flow(false, 60000);
 const walk = (z: Zone): ((x: number, y: number, r?: number) => boolean) => { const m = z.mark('in'); f.begin(z, m.x, m.y); f.step(z, 1e9); return (x, y, r = 46) => { const p = z.near(x, y, 4, r); return f.dist(p.x, p.y) < 65535; }; };
 
 describe.each(Object.keys(WORLD))('%s', (id) => {
-  test.each([1, 2, 3, 4])('シード %i：すべてへ歩いて行ける', (seed) => {
-    const z = buildZone(id, seed), bad: string[] = [], boss = z.packs.find((p) => p.boss);
+  test.each([1, 2, 3, 4, 5, 6, 7, 8])('シード %i：すべてへ歩いて行ける', (seed) => {
+    const z = buildZone(id, seed), bad: string[] = [], boss = [...z.packs].reverse().find((p) => p.boss);
     if (z.marks.has('bossgate')) { const ok = walk(z); if (ok(boss!.x, boss!.y)) bad.push('奥の門が閉じていない'); z.open('bossgate'); for (let k = 0; k < z.nav.length; k++) if (z.nav[k] === SHUT) z.nav[k] = FREE; z.navStamp++; }
     const ok = walk(z);
     for (const s of z.spots) if (!ok(s.x, s.y, s.r + 14)) bad.push(`${s.kind} ${s.id}`);

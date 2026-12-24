@@ -152,6 +152,8 @@ export class Game {
     if (from === 'home' && this.horde) this.endHorde(false);
     if (id === 'home') { this.homeZone ??= buildZone('home', this.seed); this.zone = this.homeZone; } else this.zone = buildZone(id, this.seed);
     const z = this.zone, h = this.hero;
+    // 拾わずに離れた装備と変化は、手元に入る。
+    for (const d of this.drops) { if (d.item) this.addItem(d.item); if (d.mod) this.mods.add(d.mod); }
     this.foes = []; this.allies = []; this.shots = []; this.patches = []; this.tells = []; this.drops = []; this.bodies = []; this.traps = []; this.kegs = []; this.lobs = []; this.orbs = []; this.stuck = []; this.queue = []; this.spans = [];
     this.toggles = {}; this.parry = null; this.onWardBreak = null; this.boss = null; this.near = null; this.recall = 0;
     this.heroFlow.reset(); this.hordeFlow.reset();
@@ -173,10 +175,12 @@ export class Game {
   }
 
   private populate(): void {
-    const z = this.zone, done = this.cleared[z.id] ?? {};
+    const z = this.zone, done = this.cleared[z.id] ?? {}, post = z.marks.get('post');
+    // 落とされた前哨には、番のいなかった所にも敵が居座る。
+    if (post && this.flags[`post:${z.id}`] === 2 && !z.packs.some((p) => p.guard === `post:${z.id}`)) z.packs.push({ x: post.x, y: post.y + 20, r: 60, guard: `post:${z.id}`, foes: z.packs.filter((p) => !p.boss && !p.guard && p.foes.length > 2)[0]?.foes ?? ['zombie', 'zombie', 'zombie'] });
     z.packs.forEach((p, i) => {
       const day = done[i];
-      if (p.boss) { if (this.flags[`slain:${p.boss}`]) return; } else if (day !== undefined && (p.guard ? this.flags[p.guard] : this.day - day < REPOP_DAYS)) return;
+      if (p.boss) { if (this.flags[`slain:${p.boss}`]) return; } else if (day !== undefined && (p.guard ? this.flags[p.guard] === 1 : this.day - day < REPOP_DAYS)) return;
       if (p.wake) return;
       this.spawnPack(i);
     });
@@ -538,9 +542,9 @@ export class Game {
   revive(): void {
     const h = this.hero, horde = this.horde;
     h.hp = this.stats.hp; h.spirit = this.stats.spirit; h.flasks = this.stats.flask; h.ghost = 2; h.dead = 0; h.ward = 0;
-    if (horde && this.zone.id === 'home') {
-      // 大群のさなかは、門で起き上がって戦い続ける。代わりに灯が傷つく。
-      const p = this.zone.mark('in'); h.x = p.x; h.y = p.y; horde.hp -= horde.max * 0.22; h.statuses = { slow: 0, burn: 0, burnDps: 0, rot: 0, rotDps: 0, root: 0 };
+    if (this.zone.id === 'home') {
+      // 大群のさなかは、門で起き上がって戦い続ける。代わりに灯が傷つく。倒れている間に済んだ大群の報いは、足元に残る。
+      const p = this.zone.mark('in'); h.x = p.x; h.y = p.y; if (horde) horde.hp -= horde.max * 0.22; h.statuses = { slow: 0, burn: 0, burnDps: 0, rot: 0, rotDps: 0, root: 0 };
     } else this.enter('home');
     h.act = { kind: 'rise', t: 0, hitAt: 0, fired: true, freeAt: 1, dur: 1, dir: 1.57, pose: 'down', step: 0, lunge: 0, lungeT: 0 };
     this.fx({ k: 'revive', x: h.x, y: h.y });
@@ -651,7 +655,7 @@ export class Game {
     if (f.pack && !f.horde && !this.foes.some((q) => q !== f && q.pack === f.pack && q.state !== 'dead' && !q.noLoot)) {
       const i = f.pack - 1, p = this.zone.packs[i];
       (this.cleared[this.zone.id] ??= {})[i] = this.day;
-      if (p?.guard) { this.flags[`won:${p.guard}`] = 1; this.fx({ k: 'guarddown', x: f.x, y: f.y, text: p.guard }); }
+      if (p?.guard) { this.flags[`won:${p.guard}`] = 1; this.fx({ k: 'guarddown', x: f.x, y: f.y, text: p.guard }); this.mech?.won?.(this, p.guard); }
     }
   }
 
@@ -689,9 +693,11 @@ export class Game {
     }
     if (gone) this.drops = this.drops.filter((d) => d.t >= 0);
   }
+  /** 素材を得る。本拠地では、そのまま蔵に入る。 */
+  gain(m: Mat, n: number): void { (this.zone.id === 'home' ? this.store : this.bag)[m] += n; }
   private take(d: Drop): void {
     const h = this.hero;
-    if (d.mat) { this.bag[d.mat] += d.n; this.fx({ k: 'takemat', x: h.x, y: h.y, n: d.n, text: d.mat }); }
+    if (d.mat) { this.gain(d.mat, d.n); this.fx({ k: 'takemat', x: h.x, y: h.y, n: d.n, text: d.mat }); }
     if (d.item) { this.addItem(d.item); this.fx({ k: 'takeitem', x: h.x, y: h.y, n: d.item.rank, id: d.item.id }); }
     if (d.orb === 'hp') { this.heal(this.stats.hp * 0.14); this.gainSpirit(14); } else if (d.orb) { h.flasks = Math.min(this.stats.flask, h.flasks + 1); this.fx({ k: 'takeflask', x: h.x, y: h.y }); }
     if (d.mod) { this.mods.add(d.mod); this.fx({ k: 'takemod', x: h.x, y: h.y, text: d.mod }); }
@@ -701,7 +707,7 @@ export class Game {
     this.items.push(it);
     if (this.items.length > 60) { const pool = this.items.filter((q) => !q.lock && q.rank < 3 && !q.taint).sort((a, b) => a.rank * 12 + a.level - b.rank * 12 - b.level); if (pool[0]) this.salvage(pool[0]); }
   }
-  salvage(it: Item): void { const i = this.items.indexOf(it); if (i < 0) return; this.items.splice(i, 1); const n = [1, 3, 8, 24][it.rank]; this.store.dust += n; if (it.rank > 0) this.store.iron += it.rank; }
+  salvage(it: Item): void { const i = this.items.indexOf(it); if (i < 0) return; this.items.splice(i, 1); if (it.taint) this.taints.push(it.taint); const n = [1, 3, 8, 24][it.rank]; this.store.dust += n; if (it.rank > 0) this.store.iron += it.rank; }
   equip(it: Item, slot?: SlotName): void {
     const to = slot ?? SLOTS.find((s) => s.kind === it.kind && !this.gear[s.slot])?.slot ?? SLOTS.find((s) => s.kind === it.kind)!.slot, i = this.items.indexOf(it);
     if (i < 0) return;

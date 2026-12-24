@@ -8,6 +8,8 @@ export class Input {
   lmb = false;
   rmb = false;
   lmbPressed = false;
+  /** 右ボタンが、このフレームの間に押された（すぐ離しても技が出るように）。 */
+  rmbPressed = false;
   /** 左ボタンを離したのではなく、押している状態が消された（ウィンドウを離れた・画面を閉じた）。次に押すまで立つ。引いた弓を放たずにやめるのに使う。 */
   lmbLost = false;
   wheel = 0;
@@ -49,7 +51,7 @@ export class Input {
         this.lmbPressed = true;
         this.lmbLost = false;
       }
-      if (e.button === 2) this.rmb = true;
+      if (e.button === 2) this.rmb = this.rmbPressed = true;
     });
     window.addEventListener('mouseup', (e) => {
       if (e.button === 0) this.lmb = false;
@@ -75,13 +77,13 @@ export class Input {
   /** フレームの終わりに呼ぶ。 */
   endFrame(): void {
     this.pressed.clear();
-    this.lmbPressed = false;
+    this.lmbPressed = this.rmbPressed = false;
     this.wheel = 0;
   }
   clear(): void {
     this.down.clear();
     this.pressed.clear();
     this.lmbLost = true;
-    this.lmb = this.rmb = this.lmbPressed = false;
+    this.lmb = this.rmb = this.lmbPressed = this.rmbPressed = false;
   }
 }

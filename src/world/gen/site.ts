@@ -26,7 +26,7 @@ export interface SiteDef {
   /** 主人公に合わせて強くなる上限（土地の区画だけ。戻るたびに弱すぎないように）。 */
   cap?: number;
   /** 出入口：部屋の外側の縁に道を開く。need は通るのに要る印。 */
-  exits?: readonly { at: string; to: string; label: string; look?: 'road' | 'stair' | 'gate'; need?: string }[];
+  exits?: readonly { at: string; to: string; label: string; look?: 'road' | 'stair' | 'gate'; need?: string; /** 着く先の印（なければ、土地どうしの決まりから選ぶ）。 */ arrive?: string }[];
   /** 川：上流から下流への折れ線。道が横切る所には橋が架かる。 */
   river?: { pts: readonly (readonly [number, number])[]; w: number };
   /** 部屋のまわりだけ、土地の種類を変える：[部屋, 半径の倍率, 種類]。 */
@@ -207,7 +207,7 @@ export class Build {
     for (let k = 0; k < n; k++) { const o = (k - (n - 1) / 2) * 54; this.z.put(kind, v, p.x - Math.sin(a) * o, p.y + Math.cos(a) * o, a + Math.PI / 2, { tag: 'bossgate' }); }
     // 塞ぐ物の間をすり抜けないよう、帯のマスも閉じる（開く時に、まとめて空ける）。
     this.z.disc(p.x, p.y, 44, 3);
-    this.c.cells(p.x - w * 1.6, p.y - w * 1.6, p.x + w * 1.6, p.y + w * 1.6, (px, py, k) => { const dx = px - p.x, dy = py - p.y; if (Math.abs(dx * Math.cos(a) + dy * Math.sin(a)) < 13 && this.z.nav[k] === 0) this.z.nav[k] = 3; });
+    this.c.cells(p.x - w * 1.6, p.y - w * 1.6, p.x + w * 1.6, p.y + w * 1.6, (px, py, k) => { const dx = px - p.x, dy = py - p.y; if (Math.abs(dx * Math.cos(a) + dy * Math.sin(a)) < 13 && (this.z.nav[k] === 0 || this.c.open[k] && Math.hypot(dx, dy) < w * 1.1)) this.z.nav[k] = 3; });
     this.z.marks.set('bossgate', p);
     return p;
   }
@@ -238,7 +238,7 @@ function exits(b: Build, def: SiteDef): void {
     const s = b.stage(e.at), l = def.links.find(([p, q]) => p === e.at || q === e.at), other = l ? (l[0] === e.at ? l[1] : l[0]) : e.at, a = b.dir(e.at, other) + Math.PI;
     const p = { x: s.x + Math.cos(a) * s.r * 0.72, y: s.y + Math.sin(a) * s.r * 0.72 };
     b.c.road([s, p], 14, def.road ?? G_OLDROAD);
-    b.z.portals.push({ id: e.to, x: p.x, y: p.y, r: 46, to: e.to, at: def.land === 'home' && e.to !== 'home' ? 'in' : e.to === 'home' ? `road${['field', 'marsh', 'high'].indexOf(def.id)}` : def.id, label: e.label, look: e.look ?? 'road', ...(e.need ? { need: e.need } : {}) });
+    b.z.portals.push({ id: e.to, x: p.x, y: p.y, r: 46, to: e.to, at: e.arrive ? e.arrive : def.land === 'home' && e.to !== 'home' ? 'in' : e.to === 'home' ? `road${['field', 'marsh', 'high'].indexOf(def.id)}` : def.id, label: e.label, look: e.look ?? 'road', ...(e.need ? { need: e.need } : {}) });
     b.z.marks.set(e.to, { x: s.x + Math.cos(a) * s.r * 0.2, y: s.y + Math.sin(a) * s.r * 0.2 });
     if (!def.indoor) for (const o of [-1, 1]) { const q = { x: p.x - Math.sin(a) * 40 * o, y: p.y + Math.cos(a) * 40 * o }; if (b.z.free(q.x, q.y)) b.put(e.look === 'stair' ? 'saint' : 'brazier', e.look === 'stair' ? 0 : 1, q.x, q.y, 0); }
     if (e.look === 'stair') b.face('cryptgate', 0, { x: p.x + Math.cos(a) * 46, y: p.y + Math.sin(a) * 46 }, a + Math.PI);
@@ -299,8 +299,9 @@ export function buildSite(def: SiteDef, seed: number): Zone {
   if (def.barrier === 'forest' || def.barrier === 'thicket') c.thicket(biome, def.barrier === 'thicket' ? { rocks: 0.3 } : {});
   else if (def.barrier === 'cliff' && !def.indoor) { c.thicket(biome, { near: 40, far: 95, rocks: 0.45 }); c.rubble(0.1); }
   else if (def.barrier === 'cliff') c.rubble(0.13);
+  else if (def.barrier === 'town') { c.town(); c.rubble(0.03, ['rubble']); }
   else swampEdge(z, c);
-  if (!def.indoor) c.groves(0.5, [...b.clear, ...z.spots.map((s) => ({ x: s.x, y: s.y, r: 44 }))], biome);
+  if (!def.indoor && def.barrier !== 'town') c.groves(0.5, [...b.clear, ...z.spots.map((s) => ({ x: s.x, y: s.y, r: 44 }))], biome);
   dress(z, c, 1, 60);
   const start = z.marks.get('in') ?? [...z.marks.values()][0];
   const at = z.near(start.x, start.y, 7);

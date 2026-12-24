@@ -21,6 +21,10 @@ export interface Hit {
   /** 当たった時の止め（更新の数）。 */
   stop?: number;
   crit?: number;
+  /** 地を踏む者にだけ当たる（杭の床）。 */
+  ground?: boolean;
+  /** 霊には当たらない（油火）。 */
+  solid?: boolean;
   /** 体力の吸い取り（与えた傷に対する割合）。 */
   leech?: number;
   burn?: number;

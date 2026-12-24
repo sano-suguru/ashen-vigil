@@ -18,7 +18,7 @@ import { HARDNESS, xpNeed } from '../game/scale';
 import { skillReady } from '../game/hero';
 import { goal } from '../game/goals';
 import { WORLD } from '../game/places';
-import { BOSS_TAINT, buryBoss, bindBoss, posts, RITE, settleNamed, talk, choose, type Said } from '../game/spots';
+import { BOSS_TAINT, buryBoss, bindBoss, affordable, posts, RITE, settleNamed, talk, choose, type Said } from '../game/spots';
 import { NOTES, REMAINS } from '../game/story';
 import { BOSSES } from '../game/bosses';
 import { btn, cls, el, img, text, width } from './dom';
@@ -111,7 +111,7 @@ export class Ui {
     this.slots.forEach((s, i) => {
       const q = g.skillBar[i], id = q?.id ?? '';
       cls(s.e, 'shut', i >= open);
-      if (s.id !== id) { s.id = id; s.im.src = id ? skillIcon(id) : ''; s.im.hidden = !id; }
+      if (s.id !== id) { s.id = id; if (id) s.im.src = skillIcon(id); s.im.hidden = !id; }
       text(s.key, keys[i]);
       if (!q) { s.cd.style.height = '0'; cls(s.e, 'no', false); return; }
       const P = g.params[i], cd = h.cds[id] ?? 0, full = Math.max(0.4, P?.cd ?? 1);
@@ -243,7 +243,7 @@ export class Ui {
   onAsk: ((a: Ask) => void) | null = null;
 
   private choice(t: Said): void {
-    this.show('sheet', t.name, (b) => b.append(...t.lines.map((l) => el('div', 'tx', l)), ...t.choose!.map((c, k) => btn(c.label, () => { this.closePanel(true); const l = choose(this.g!, t, k); if (l.length) this.speak(t.name, l); }))));
+    this.show('sheet', t.name, (b) => b.append(...t.lines.map((l) => el('div', 'tx', l)), ...t.choose!.map((c, k) => btn(c.label, () => { this.closePanel(true); const l = choose(this.g!, t, k); if (l.length) this.speak(t.name, l); }, '', !affordable(this.g!, c.give)))));
   }
   private trade(shop: string): void {
     this.show('trade', '売り買い', (b) => {

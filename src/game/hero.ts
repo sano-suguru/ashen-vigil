@@ -39,7 +39,7 @@ export function computeStats(g: Game): void {
   if (!s.wpn) s.wpn = 5;
   s.hp = (100 + 13 * (g.level - 1) + s.hp) * (1 + s.hpPct / 100);
   s.spirit += 60 + g.level * 0.8;
-  s.armor *= 1 + (flags.armorpct ?? 0) / 100;
+  s.armor *= 1 + ((flags.armorpct ?? 0) + (flags.heavyarmor ?? 0) * 60) / 100;
   // 薬草台：薬の数が一つ増え、鍛えるほど効きも伸びる。
   const bench = g.structs.find((b) => b.kind === 'herbs' && b.hp > 0);
   if (bench) { s.flask += bench.level >= 4 ? 2 : 1; s.heal += 10 * (bench.level - 1); }
@@ -69,7 +69,7 @@ export function powerOf(g: Game, type: Wound, fam: Family | Power, tags: readonl
   if (fam !== 'fire' && fam !== 'taint') p += s[fam];
   if (tags.includes('melee')) p += s.melee;
   if (tags.includes('shot')) p += s.shot;
-  if (tags.includes('ally') || tags.includes('patch')) p += s.ally + s.far;
+  if (tags.includes('ally') || tags.includes('patch')) p += s.ally + s.far; else p -= 15 * (f.voices ?? 0);
   let k = 1 + p / 100;
   const h = g.hero;
   if (h.buffs.warcry > 0) k *= 1.25;

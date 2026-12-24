@@ -5,7 +5,7 @@ export function el(tag: string, cls = '', ...kids: Child[]): HTMLElement {
   for (const k of kids) if (k) e.append(k);
   return e;
 }
-export function img(src: string, cls = 'ic'): HTMLImageElement { const i = document.createElement('img'); i.src = src; i.className = cls; i.draggable = false; return i; }
+export function img(src: string, cls = 'ic'): HTMLImageElement { const i = document.createElement('img'); if (src) i.src = src; else i.hidden = true; i.className = cls; i.draggable = false; return i; }
 /** 押せる一行。 */
 export function btn(label: Child | Child[], f: () => void, cls = '', off = false): HTMLButtonElement {
   const b = document.createElement('button'); b.className = `opt ${cls}${off ? ' off' : ''}`; b.type = 'button';

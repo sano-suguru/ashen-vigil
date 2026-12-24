@@ -121,7 +121,7 @@ export function updateBase(g: Game, dt: number): void {
     b.cd = 0.25;
     switch (b.kind) {
       case 'spikes': {
-        const got = strike(g, circle(b.x, b.y, 24), { dmg: trapPower(g, b.level) * 0.5, type: 'pierce', far: true, slow: 0.8, poise: 4 }, { los: false });
+        const got = strike(g, circle(b.x, b.y, 24), { dmg: trapPower(g, b.level) * 0.5, type: 'pierce', far: true, ground: true, slow: 0.8, poise: 4 }, { los: false });
         if (got.length) { b.cd = 0.6; b.hp -= b.max * 0.004 * got.length; if (b.hp <= 0) { b.hp = 0; g.structFell(b); } }
         break;
       }
@@ -129,7 +129,7 @@ export function updateBase(g: Game, dt: number): void {
         const f = g.nearest(b.x, b.y, 120); if (!f) break;
         b.cd = 3.4;
         const { x, y } = f;
-        g.lob(b.x, b.y, x, y, 'firepot', () => { strike(g, circle(x, y, 46), { dmg: trapPower(g, b.level) * 0.9, type: 'fire', far: true, burn: trapPower(g, b.level) * 0.35, push: 60, poise: 14 }, { los: false }); g.patch('fire', x, y, 38, 3, { dmg: trapPower(g, b.level) * 0.2, type: 'fire', far: true }, 0.5); g.fx({ k: 'blast', x, y, r: 46, type: 'fire' }); });
+        g.lob(b.x, b.y, x, y, 'firepot', () => { strike(g, circle(x, y, 46), { dmg: trapPower(g, b.level) * 0.9, type: 'fire', far: true, solid: true, burn: trapPower(g, b.level) * 0.35, push: 60, poise: 14 }, { los: false }); g.patch('fire', x, y, 38, 3, { dmg: trapPower(g, b.level) * 0.2, type: 'fire', far: true }, 0.5); g.fx({ k: 'blast', x, y, r: 46, type: 'fire' }); });
         break;
       }
       case 'ballista': {

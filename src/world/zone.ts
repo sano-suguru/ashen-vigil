@@ -48,7 +48,9 @@ export class Zone {
   /** 主人公に合わせて強くなる上限（0 なら level のまま）。 */
   cap = 0;
   /** 昼でもこの暗さより明るくならない（0〜1。地下は 1）。 */
-  readonly dark: number;
+  dark: number;
+  /** 霧の濃さ（0 なら土地の種類のまま）。 */
+  fog = 0;
   /** 積もった雪の深さの段（0〜4）。 */
   readonly snow: number;
   readonly indoor: boolean;
