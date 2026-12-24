@@ -65,7 +65,7 @@ export interface HordePlan { day: number; kind: string; roads: number[]; lead: s
 export function planHorde(g: Game, day: number): HordePlan {
   const lv = hordeLevel(g), pool = HORDES.filter((h) => h.from <= lv && !g.recentHordes.includes(h.id)), k = g.rng.pick(pool.length ? pool : HORDES.filter((h) => h.from <= lv));
   const roads = g.rng.shuffle([0, 1, 2]).slice(0, k.roads);
-  const big = g.lordDown() > g.landsWon;
+  const big = !!g.nextLand();
   // 宿した主は、時々大群を率いて戻ってくる（弔えば来ない）。
   const bound = Object.keys(g.flags).filter((f) => f.startsWith('bound:')).map((f) => f.slice(6)).filter((b) => b !== 'root');
   const lead = bound.length && (big || g.rng.chance(0.35)) ? g.rng.pick(bound) : null;

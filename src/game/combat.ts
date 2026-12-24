@@ -59,7 +59,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
     const d = dir + Math.PI - f.heading;
     if (Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) < 1.15) k *= 1 - f.guard;
   }
-  if (f.state === 'stagger') k *= 1.25;
+  if (f.state === 'stagger') k *= 1.4;
   if (f.mark > 0) k *= 1.2;
   if (h.type === 'fire' && f.oil > 0) k *= 1.5;
   if (f.oil > 0 && g.flag('oildmg')) k *= 1.25;

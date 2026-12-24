@@ -1,0 +1,106 @@
+// 奥の階の主。上の主とは違う読み合いを一つずつ持つ。
+import type { Game } from './game';
+import type { Foe } from './types';
+import type { FoeDef } from './foes';
+import { FOES, blow, bolt, charge, pose, face, dmgOf, reachOf } from './foes';
+import { BOSSES, M, P, def, drops, rings, spokes, leapTo, call, sweepBeam, type BossDef } from './bosses';
+import { circle, line, ring, foeStrike, inShape } from './combat';
+
+/** 部屋じゅうの技の中心。大群を率いて来た時は部屋がないので、主人公のいる所にする。 */
+const heart = (g: Game, f: Foe): { x: number; y: number } => (f.horde ? { x: g.hero.x, y: g.hero.y } : { x: f.homeX, y: f.homeY });
+
+Object.assign(FOES, {
+  // 鎖で引き寄せる。離れても安全ではなく、引かれる前に横へ出る。
+  turnkey: def({ name: '鍵を呑んだ牢番', hp: 1900, dmg: 21, speed: 60, r: 14, poise: 340, weak: { blunt: 0.2, pierce: 0.1 }, near: 46, sound: 'metal', moves: [
+    M('keys', 0, 84, 2, (g, f) => blow(g, f, { wind: 0.6, rec: 0.45, reach: 88, w: 2.8, type: 'blunt', lunge: 130, push: 180 })),
+    M('chains', 60, 420, 4.5, function* (g, f) {
+      for (let k = 0; k <= f.phase; k++) {
+        const d = face(g, f), ls = [-0.5, 0, 0.5].map((o) => line(f.x, f.y, d + o, 340, 11));
+        pose(f, 'attack', 1.1, 0.75); for (const l of ls) g.tell(f, l, 0.75); yield 0.75;
+        for (const l of ls) { const h = g.hero, hit = inShape(l, h.x, h.y, h.r) && h.ghost <= 0; g.fx({ k: 'chain', x: f.x, y: f.y, a: l.dir, r: 340 }); if (foeStrike(g, f, l, dmgOf(f) * 0.55, 'blunt') && hit) g.yank(f.x + Math.cos(l.dir) * 48, f.y + Math.sin(l.dir) * 48); }
+        yield 0.3;
+      }
+      if (reachOf(g, f) < 100) yield* blow(g, f, { wind: 0.62, rec: 0.9, shape: 'circle', reach: 92, dmg: 1.5, heavy: true }); else yield 0.7;
+    }),
+    M('lock', 0, 900, 11, function* (g, f) { const { x, y } = g.hero, s = ring(x, y, 128, 74); pose(f, 'guard', 1.7, 0.9); g.tell(f, s, 0.95, true); yield 0.95; foeStrike(g, f, s, dmgOf(f) * 1.1, 'blunt', { root: 0.7 }); g.fx({ k: 'ring', x, y, r: 128, type: 'blunt' }); yield* leapTo(g, f, { r: 66, air: 0.4, rec: 0.9 }); }, { when: P(1), w: 1.3 }),
+    M('inmates', 0, 900, 15, (g, f) => call(g, f, ['hanged', 'hanged', 'zombie', 'zombie'], { r: 170 }), { w: 0.6 }),
+  ] }),
+  // 歌の節に合わせて、部屋を半分ずつ満たす。鳴っていない側へ渡り続ける。
+  undersong: def({ name: '水の下の聖歌隊', hp: 1950, dmg: 23, speed: 58, r: 13, poise: 300, weak: { holy: 0.25, taint: -0.3 }, near: 120, ai: 'fly', sound: 'ghost', nobody: true, moves: [
+    M('reach', 0, 90, 2.5, (g, f) => blow(g, f, { wind: 0.62, rec: 0.5, shape: 'circle', ahead: 40, reach: 54, type: 'taint', push: 150 })),
+    M('verse', 0, 900, 7, function* (g, f) {
+      const { x, y } = heart(g, f), a = g.rng.range(0, 6.28), n = 4 + f.phase * 2;
+      pose(f, 'attack', n * 0.85, 0.8);
+      for (let i = 0; i < n; i++) { const d = a + (i % 2) * Math.PI + Math.floor(i / 2) * 0.8, l = line(x + Math.cos(d) * 10, y + Math.sin(d) * 10, d, 330, 165); g.tell(f, l, 0.8, true); g.fx({ k: 'bell', x, y, r: 120 }); yield 0.8; foeStrike(g, f, l, dmgOf(f) * 0.95, 'taint', { slow: 0.8 }); g.fx({ k: 'gore', x: x + Math.cos(d) * 165, y: y + Math.sin(d) * 165, r: 160, type: 'taint' }); }
+      yield 0.9;
+    }, { w: 1.3 }),
+    M('canon', 0, 500, 5, function* (g, f) { rings(g, f, { n: 5, step: 60, every: 0.38, wide: 34, type: 'taint' }); pose(f, 'attack', 2.1, 0.4); yield 2.2; }),
+    M('breath', 60, 600, 4, (g, f) => bolt(g, f, { wind: 0.65, rec: 0.5, speed: 190, look: 'soul', type: 'taint', n: f.phase ? 5 : 3, spread: 0.32, r: 7 })),
+    M('voices', 0, 900, 16, (g, f) => call(g, f, ['wraith', 'wraith', 'hanged'], { r: 180 }), { w: 0.6 }),
+  ] }),
+  // 竿で岸から岸へ滑る。通った跡が腐るので、足場が減っていく。
+  ferryman: def({ name: '渡し守', hp: 2050, dmg: 23, speed: 70, r: 14, poise: 330, weak: { fire: 0.2, blunt: 0.2, pierce: -0.12 }, near: 70, sound: 'bone', moves: [
+    M('pole', 0, 130, 2, (g, f) => blow(g, f, { wind: 0.58, rec: 0.5, shape: 'line', reach: 138, w: 15, type: 'pierce', lunge: 60, push: 160 })),
+    M('sweep', 0, 110, 3.2, (g, f) => blow(g, f, { wind: 0.72, rec: 0.55, reach: 112, w: 3.6, push: 260 })),
+    M('ferry', 60, 700, 5, function* (g, f) { const n = 2 + f.phase * 2; for (let i = 0; i < n; i++) yield* charge(g, f, { wind: i ? 0.42 : 0.7, dist: 360, speed: 470, rec: i === n - 1 ? 1.2 : 0.1, dmg: 1.05, w: 22, trail: 'rot' }); }),
+    M('coins', 0, 900, 9, function* (g, f) { pose(f, 'attack', 1.5, 0.7); drops(g, f, { n: f.phase ? 13 : 8, r: 30, wind: 0.85, every: 0.14, spread: 160, type: 'taint', leave: 'rot' }); yield 1.7; }),
+    M('fares', 0, 900, 17, (g, f) => call(g, f, ['zombie', 'zombie', 'bloated'], { r: 150 }), { w: 0.6 }),
+  ] }),
+  // 殻に入ると正面からは傷が通らない。卵から孵る子を先に片づけると、殻を開く。
+  broodmother: def({ name: '根を食う母', hp: 2000, dmg: 23, speed: 74, r: 17, poise: 420, weak: { fire: 0.25, blunt: 0.25, cut: -0.12 }, near: 48, sound: 'flesh', moves: [
+    M('bite', 0, 78, 1.9, (g, f) => blow(g, f, { wind: 0.55, rec: 0.45, reach: 80, w: 1.9, type: 'pierce', lunge: 170, rot: 0.1 })),
+    M('rush', 80, 520, 4.5, (g, f) => charge(g, f, { wind: 0.7, dist: 420, speed: 440, rec: 0.9, dmg: 1.3, w: 26, heavy: true })),
+    M('dig', 60, 700, 7, function* (g, f) { f.hidden = true; f.immune = 1.4; g.fx({ k: 'burrow', x: f.x, y: f.y }); yield 0.7; const t = g.hero, p = g.zone.near(t.x + t.wx * 0.3, t.y + t.wy * 0.3, 10), s = circle(p.x, p.y, 72); g.tell(f, s, 0.75); yield 0.75; f.x = p.x; f.y = p.y; f.hidden = false; f.immune = 0; foeStrike(g, f, s, dmgOf(f) * 1.4, 'pierce', { push: 240, heavy: true }); g.fx({ k: 'slam', x: p.x, y: p.y, r: 72 }); if (f.phase) rings(g, f, { n: 2, step: 60, every: 0.34, wide: 32, from: 62 }); yield 1; }),
+    M('shell', 0, 900, 16, function* (g, f) { yield* call(g, f, ['beetle', 'beetle', 'beetle', ...(f.phase ? ['beetle', 'beetle'] : [])], { r: 110, cap: 8 }); f.guard = 0.9; pose(f, 'guard', 5); for (let t = 0; t < 5 && g.foes.some((q) => q.kind === 'beetle' && q.state !== 'dead'); t += 0.2) yield 0.2; f.guard = 0; pose(f, 'stagger', 1.6); yield 1.6; }),
+  ] }),
+  // 掘る拍子で打つ。三つ目は必ず溜めが長く、慌てて避けると当たる。
+  foreman: def({ name: '掘りやめぬ頭', hp: 2250, dmg: 25, speed: 50, r: 16, poise: 440, weak: { blunt: 0.2, holy: 0.1, pierce: -0.12 }, near: 52, sound: 'armor', moves: [
+    M('rhythm', 0, 100, 2.4, function* (g, f) { for (const w of [0.5, 0.36, 0.95]) yield* blow(g, f, { wind: w, rec: w > 0.9 ? 0.9 : 0.06, shape: 'circle', ahead: 42, reach: 50, dmg: w > 0.9 ? 1.5 : 0.85, heavy: w > 0.9, lunge: 120 }); }),
+    M('seam', 0, 460, 5, (g, f) => spokes(g, f, { n: f.phase ? 5 : 3, len: 330, w: 17, wind: 0.8, rec: 0.7, times: 2 + f.phase, type: 'blunt' })),
+    M('cavein', 0, 900, 8, function* (g, f) { yield* blow(g, f, { wind: 0.7, rec: 0.1, shape: 'circle', reach: 70, heavy: true }); g.fx({ k: 'quake', x: f.x, y: f.y }); drops(g, f, { n: f.phase ? 18 : 11, r: 34, wind: 1, every: 0.12, spread: 210, dmg: 1.1, lead: 0.3 }); yield 2; }),
+    M('leap', 120, 460, 6, (g, f) => leapTo(g, f, { r: 74, air: 0.6, rec: 1, rings: 1 + f.phase * 2 })),
+    M('shift', 0, 900, 17, (g, f) => call(g, f, ['zombie', 'zombie', 'skeleton', 'armor'], { pose: 'guard', r: 190 }), { w: 0.6 }),
+  ] }),
+  // 光が部屋を回る。内側ほど速く抜けられるので、寄るほど楽になる。
+  fallenstar: def({ name: '落ちて来た光', hp: 2200, dmg: 26, speed: 62, r: 13, poise: 320, weak: { taint: 0.25, holy: -0.4, fire: -0.2 }, near: 110, ai: 'fly', sound: 'ghost', nobody: true, moves: [
+    M('burn', 0, 96, 2.4, (g, f) => blow(g, f, { wind: 0.6, rec: 0.5, shape: 'circle', reach: 88, type: 'holy', push: 220 })),
+    M('ray', 0, 900, 6.5, function* (g, f) { yield* sweepBeam(g, f, { len: 380, w: 12, turn: 3.6, dur: 1.9 }); if (f.phase) yield* sweepBeam(g, f, { len: 380, w: 12, turn: -4.4, dur: 1.7 }); }),
+    M('shards', 40, 700, 5, function* (g, f) { pose(f, 'attack', 1.5, 0.7); drops(g, f, { n: f.phase ? 16 : 10, r: 27, wind: 0.8, every: 0.11, spread: 150, type: 'holy', fx: 'star', lead: 0.45 }); yield 1.6; }),
+    M('again', 90, 700, 7, (g, f) => leapTo(g, f, { r: 84, air: 0.75, rec: 1, type: 'holy', rings: 2 + f.phase, dmg: 1.5 })),
+    M('spin', 0, 900, 9, (g, f) => spokes(g, f, { n: 4, len: 340, w: 13, wind: 0.62, rec: 0.7, times: 4, turn: 0.4, type: 'holy', fx: 'starline' }), { when: P(1) }),
+  ] }),
+  // 子を庇うように抱え込む。火の中を歩き、消えては別の寝台の脇に出る。
+  nurse: def({ name: '子守りのドロテ', hp: 2100, dmg: 25, speed: 78, r: 12, poise: 300, weak: { holy: 0.2, fire: -0.6 }, near: 90, ai: 'fly', sound: 'ghost', nobody: true, moves: [
+    M('hush', 0, 92, 2, (g, f) => blow(g, f, { wind: 0.5, rec: 0.45, reach: 94, w: 2.4, type: 'fire', lunge: 150, burn: 0.2 })),
+    M('cradle', 0, 170, 6, function* (g, f) { const s = ring(f.x, f.y, 175, 62); pose(f, 'attack', 1.7, 1); g.tell(f, s, 1); yield 1; foeStrike(g, f, s, dmgOf(f) * 1.1, 'fire', { push: -240 }); g.fx({ k: 'ring', x: f.x, y: f.y, r: 175, type: 'fire' }); yield* blow(g, f, { wind: 0.6, rec: 0.9, shape: 'circle', reach: 66, type: 'fire', dmg: 1.4, heavy: true }); }),
+    M('beds', 50, 900, 6, function* (g, f) { for (let k = 0; k < 2 + f.phase; k++) { g.fx({ k: 'vanish', x: f.x, y: f.y }); const a = g.rng.range(0, 6.28), h = g.hero, p = g.zone.near(h.x + Math.cos(a) * 96, h.y + Math.sin(a) * 96, 8); f.x = p.x; f.y = p.y; yield* blow(g, f, { wind: 0.58, rec: 0.12, shape: 'line', reach: 170, w: 20, type: 'fire', dmg: 1, burn: 0.2 }); g.foePatch('fire', f.x, f.y, 34, 5, dmgOf(f) * 0.25); } yield 1.1; }),
+    M('candles', 0, 900, 9, function* (g, f) { pose(f, 'attack', 1.4, 0.7); drops(g, f, { n: f.phase ? 14 : 9, r: 32, wind: 0.95, every: 0.16, spread: 200, type: 'fire', fx: 'blast', leave: 'fire' }); yield 1.7; }),
+  ] }),
+  // 最後の番人の前の年の番人。突きと構えだけで攻め、二つ目の形で影が一拍遅れて同じ技を繰り返す。
+  nameless: def({ name: '名を消された番人', hp: 2500, dmg: 27, speed: 90, r: 11, poise: 330, weak: { holy: 0.1 }, near: 54, sound: 'armor', moves: [
+    M('pair', 0, 80, 1.7, function* (g, f) { yield* blow(g, f, { wind: 0.4, rec: 0.08, reach: 70, w: 2.4, type: 'cut', lunge: 170, dmg: 0.8 }); yield* blow(g, f, { wind: 0.34, rec: 0.6, shape: 'line', reach: 130, w: 14, type: 'pierce', lunge: 200, dmg: 1.1 }); }),
+    M('erase', 50, 420, 4, function* (g, f) {
+      const n = f.phase ? 3 : 2;
+      for (let i = 0; i < n; i++) {
+        const { x, y } = f, d = face(g, f);
+        if (f.phase) { const l = line(x, y, d, 300, 17); g.after(0.55, () => { if (f.state !== 'dead') g.tell(f, l, 0.65, true); }); g.after(1.2, () => { if (f.state === 'dead') return; foeStrike(g, f, l, dmgOf(f) * 0.8, 'taint'); g.fx({ k: 'thrust', x, y, a: d, r: 300, type: 'taint' }); }); }
+        yield* charge(g, f, { wind: i ? 0.36 : 0.5, dist: 300, speed: 700, rec: i === n - 1 ? 0.9 : 0.12, dmg: 1.05, w: 16, type: 'cut' });
+      }
+    }),
+    M('page', 0, 900, 8, (g, f) => spokes(g, f, { n: 4, len: 360, w: 20, wind: 0.75, rec: 0.7, times: 2 + f.phase, type: 'taint' })),
+    M('fall', 110, 480, 6, (g, f) => leapTo(g, f, { r: 70, air: 0.45, rec: 0.8, type: 'cut', rings: 1 + f.phase * 2 })),
+    M('blank', 0, 900, 12, function* (g, f) { const { x, y } = heart(g, f); pose(f, 'guard', 2.6); for (let i = 0; i < 4; i++) { const s = i % 2 ? circle(x, y, 150) : ring(x, y, 330, 150); g.tell(f, s, 0.95, true); yield 0.95; foeStrike(g, f, s, dmgOf(f) * 1.1, 'taint', { push: 90 }); g.fx({ k: 'ring', x, y, r: i % 2 ? 150 : 330, type: 'taint' }); } yield 0.9; }, { when: P(1) }),
+  ] }),
+} satisfies Record<string, FoeDef>);
+
+for (const b of [
+  { id: 'turnkey', title: '鍵を呑んだ牢番', line: '開けたら、出ていくだろう。', phases: [0.5] },
+  { id: 'undersong', title: '水の下の聖歌隊', line: '息継ぎは、もう要らない。', phases: [0.5] },
+  { id: 'ferryman', title: '渡し守', line: '帰りの分は、もらっていない。', phases: [0.5] },
+  { id: 'broodmother', title: '根を食う母', line: '縄は、よく肥える。', phases: [0.55] },
+  { id: 'foreman', title: '掘りやめぬ頭', line: 'もう一段だけ。', phases: [0.5] },
+  { id: 'fallenstar', title: '落ちて来た光', line: '見上げていたのは、どちらだったか。', phases: [0.55] },
+  { id: 'nurse', title: '子守りのドロテ', line: '起こさないで。', phases: [0.5] },
+  { id: 'nameless', title: '名を消された番人', line: '次の者か。', phases: [0.5] },
+] as BossDef[]) BOSSES[b.id] = b;
+export { BOSSES };

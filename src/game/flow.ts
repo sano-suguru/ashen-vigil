@@ -5,6 +5,8 @@ import { FREE as FREE_, WALLED as WALLED_, GATED as GATED_, type Zone } from '..
 
 const GRID_W = GRID_W_, GRID_H = GRID_H_, CELL = CELL_, FREE = FREE_, WALLED = WALLED_, GATED = GATED_;
 const FAR = 65535, BUCKETS = 128;
+/** 1 マスしかない隙間は、体が真ん中に揃わないと通れない。よほど遠回りでなければ避ける（BUCKETS を超えない手間にする）。 */
+const PINCH = 60;
 const DX = [1, -1, 0, 0, 1, 1, -1, -1], DY = [0, 0, 1, -1, 1, -1, 1, -1];
 
 export class Flow {
@@ -16,6 +18,8 @@ export class Flow {
   private left = 0;
   busy = false;
   ready = false;
+  /** 作り始めてから、誰かが道を尋ねたか。誰も尋ねない間は、作り直さずに済ませる。 */
+  asked = false;
   /** 作り始めた時の目的地と、塞がりの印。 */
   gx = -1;
   gy = -1;
@@ -31,7 +35,7 @@ export class Flow {
     this.next.fill(FAR);
     for (const b of this.buckets) b.length = 0;
     const k = this.gx + this.gy * GRID_W;
-    this.next[k] = 0; this.buckets[0].push(k); this.at = 0; this.left = 1; this.busy = true;
+    this.next[k] = 0; this.buckets[0].push(k); this.at = 0; this.left = 1; this.busy = true; this.asked = false;
   }
 
   step(z: Zone, cells: number): void {
@@ -53,6 +57,7 @@ export class Flow {
         else if (i >= 4 && (nav[k + DX[i]] !== FREE || nav[k + DY[i] * GRID_W] !== FREE)) continue;
         // 塞がりの脇は遠回りに数え、壁を擦らずに歩かせる。
         if (nav[j + 1] !== FREE || nav[j - 1] !== FREE || nav[j + GRID_W] !== FREE || nav[j - GRID_W] !== FREE) c += 5;
+        if (i < 4) { const o = i < 2 ? GRID_W : 1; if ((nav[k + o] !== FREE || nav[j + o] !== FREE) && (nav[k - o] !== FREE || nav[j - o] !== FREE) && v === FREE) c += PINCH; }
         const e = d + c;
         if (e < next[j]) { next[j] = e; buckets[e % BUCKETS].push(j); this.left++; }
       }
@@ -73,13 +78,15 @@ export class Flow {
 
   /** 下る向き。行き止まりなら null。 */
   dir(x: number, y: number): number | null {
+    this.asked = true;
     if (!this.ready) return null;
     const gx = Math.floor(x / CELL), gy = Math.floor(y / CELL);
     if (gx < 2 || gy < 2 || gx > GRID_W - 3 || gy > GRID_H - 3) return null;
     const cur = this.cur, k = gx + gy * GRID_W;
     let best = cur[k], bi = -1;
     for (let i = 0; i < 8; i++) {
-      const v = cur[k + DX[i] + DY[i] * GRID_W];
+      const j = k + DX[i] + DY[i] * GRID_W; let v = cur[j];
+      if (i < 4 && v < best) { const o = i < 2 ? GRID_W : 1; if ((cur[k + o] === FAR || cur[j + o] === FAR) && (cur[k - o] === FAR || cur[j - o] === FAR)) v += PINCH; }
       if (v < best && (i < 4 || (cur[k + DX[i]] !== FAR && cur[k + DY[i] * GRID_W] !== FAR))) { best = v; bi = i; }
     }
     if (bi < 0) return best === FAR ? null : 0;

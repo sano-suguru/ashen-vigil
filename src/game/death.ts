@@ -46,7 +46,7 @@ export function loot(g: Game, f: Foe): void {
   const q = (f.horde ? 0.45 : 1) * (FOES[f.kind].xp ?? 1);
   if (rng.chance(0.16 * q) || f.rank === 2) rollMats(g, f, f.rank === 2 ? 4 : 1);
   if (rng.chance([0.055 * q, 0.55, 1][f.rank])) g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, luck, ...(f.rank === 2 ? { rank: rng.chance(0.3 + luck * 0.2) ? 2 : 1 } : {}) }));
-  if (rng.chance((f.rank === 2 ? 0.16 : f.rank === 1 ? 0.03 : 0.0022) * (1 + luck))) dropUnique(g, f.x, f.y, f.level);
+  if (rng.chance((f.rank === 2 ? 0.045 : f.rank === 1 ? 0.012 : 0.001) * (1 + luck))) dropUnique(g, f.x, f.y, f.level);
   if (rng.chance(f.rank ? 0.5 : 0.045)) g.dropOrb(f.x, f.y);
 }
 

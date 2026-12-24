@@ -4,7 +4,7 @@ import { arena, foe, learn, run, wear } from '../helpers/game';
 import { SKILLS, SKILL_IDS } from '../../src/game/skills';
 import { MODS, MOD_IDS } from '../../src/game/mods';
 import { UNIQUES, UNIQUE_IDS } from '../../src/game/uniques';
-import { makeItem } from '../../src/game/gear';
+import { makeItem, SLOTS } from '../../src/game/gear';
 import { kill } from '../../src/game/combat';
 import { TALENT_LIST } from '../../src/game/talents';
 import { skillReady } from '../../src/game/hero';
@@ -72,4 +72,16 @@ test('能力と穢れは、どれを取っても戦える', () => {
 test('武器の技は、その武器を持つ間だけ使える。力の技はどの武器でも使える', () => {
   for (const f of Object.keys(BASE) as Family[]) { const g = arena(); g.level = 30; wear(g, 'sword'); const id = SKILL_IDS.find((s) => SKILLS[s].fam === f)!; learn(g, id); expect(skillReady(g, 0) === 'weapon', f).toBe(f !== 'sword'); }
   const g = arena(); wear(g, 'bow'); learn(g, 'torch'); expect(skillReady(g, 0)).toBe('');
+});
+
+test('分かれる・飛び移る・並ぶ・掴まれないと書いた品は、その通りに動く', () => {
+  const got = (skill: string, uniq: string | null): Game => { const g = arena(); g.level = 30; if (BASE[SKILLS[skill].fam]) wear(g, BASE[SKILLS[skill].fam]); learn(g, skill); if (uniq) { const u = makeItem(g.rng, { level: 30, unique: uniq }); g.gear[SLOTS.find((s) => s.kind === u.kind)!.slot] = u; g.refresh(); } g.hero.spirit = 500; return g; };
+  const mire = (u: string | null): number => { const g = got('mire', u); run(g, 40, (i) => ({ skills: i === 1 ? 1 : 0 })); return g.patches.filter((p) => p.kind === 'rot').length; };
+  expect(mire(null)).toBe(1); expect(mire('broodshell')).toBe(3);
+  const bells = (u: string | null): number => { const g = got('knell', u); run(g, 60, (i) => ({ skills: i === 1 ? 1 : 0 })); return g.patches.filter((p) => p.kind === 'bell').length; };
+  expect(bells(null)).toBe(1); expect(bells('lastbreath')).toBe(3);
+  const fire = (u: string | null): number => { const g = got('torch', u); const f = [0, 1, 2, 3].map((i) => foe(g, 'zombie', 100 + i * 110, 0, { still: true, hp: 9e9 })); run(g, 150, (i) => ({ skills: i === 1 ? 1 : 0 })); return f.filter((q) => q.hp < q.max).length; };
+  expect(fire(null)).toBe(1); expect(fire('nightlight')).toBe(4);
+  const veil = (u: string | null): number => { const g = got('lunge', u); let n = 0; for (let i = 0; i < 60; i++) { run(g, 1, { skills: i === 1 ? 1 : 0 }); if (g.hero.ghost > 0) n++; } return n; };
+  expect(veil(null)).toBe(0); expect(veil('erasedname')).toBeGreaterThan(30);
 });

@@ -65,12 +65,6 @@ function emerge(r: Rig, f: number): void {
   }
 }
 
-/** 這い出す姿 f で、両手が土の縁に着いている高さ（resgear.ts の risenEmergeGrip と同じ）。 */
-export function blEmergeGrip(f: number): number {
-  const g = rigOf('emerge', f);
-  return Math.min(g.handR[2], g.handL[2]) - 1.5;
-}
-
 const cache = new Map<string, Model>();
 export function bloated(pose: BlPose, f: number, r = 1): Model {
   const key = `${pose}:${f}:${r}`;

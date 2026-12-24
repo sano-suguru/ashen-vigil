@@ -1,6 +1,5 @@
 import type { Tile } from '../render/atlas';
 // 人物の種類と見た目の型（スプライトスタッキングのモデルと、ゲームの規則が共に使う）。
-export type Dir = 0 | 1 | 2 | 3;
 /** 門の戸が動いている途中のフレームの数（開け放つ・少し開ける、それぞれ。art/models.ts の門と game/gate.ts の gateLook）。 */
 export const GATE_FRAMES = 6;
 /** 描くスプライト：画像と、足元（地面の中心）が来るピクセル位置。 */
@@ -23,7 +22,4 @@ export const EMERGE_KINDS: ReadonlySet<UndeadKind> = new Set<UndeadKind>(['zombi
 export const EMERGE_ENDS: readonly number[] = [0.18, 0.3, 0.5, 0.68, 0.86, 1];
 /** 土地ごとの変わり種：溺れ屍・灰被り・凍え屍・枝絡み。 */
 export type UndeadVariant = 'drowned' | 'ashen' | 'frost' | 'thorn';
-export type AnimalKind = 'deer' | 'rabbit' | 'boar';
 
-/** 住民の見た目の色の数（髪・肌・服。番号は回して使う）。 */
-export const LOOK_COUNTS: { hair: number; skin: number; cloth: number } = { hair: 6, skin: 4, cloth: 6 };

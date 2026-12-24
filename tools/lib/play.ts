@@ -3,13 +3,14 @@ import { Game } from '../../src/game/game';
 import { Bot, type Plan } from './bot';
 import { Flow } from '../../src/game/flow';
 import { WORLD, LANDS } from '../../src/game/places';
-import { SKILLS } from '../../src/game/skills';
 import { AIMS, canAim, commission, commissions, forge, forgeCost, temper, temperCost, engrave, affixRoom } from '../../src/game/craft';
 import { afford, build, cannotBuild, repairAll } from '../../src/game/base';
 import { buryBoss, settleNamed } from '../../src/game/spots';
 import { SLOTS } from '../../src/game/gear';
 import { UNIQUES } from '../../src/game/uniques';
 import { DUSK, HORDE_AT } from '../../src/game/clock';
+import { DEEP_LIST } from '../../src/world/gen/sites/deep';
+import { NOTES } from '../../src/game/story';
 import type { BuildKind } from '../../src/game/types';
 
 export interface SiteRun { id: string; level: number; secs: number; deaths: number; done: boolean; bossSecs: number }
@@ -22,6 +23,10 @@ export class Player {
   live: ((t: string) => void) | null = null;
   /** 一歩ごとに呼ぶ（計測用）。 */
   onStep: ((ms: number) => void) | null = null;
+  /** 初めて遊ぶ人のように、行ける所を全部見て回る。戦いのほかに掛かる時間も desk に数える。 */
+  explore = false;
+  /** 戦いと移動のほかに掛かる時間（秒）：文を読む・品を比べる・能力と技を選ぶ・本拠地で建てて鍛える。 */
+  desk = 0;
   /** 途中で止まった訳。 */
   why = '';
   constructor(readonly g: Game, readonly plan: Plan) { this.bot = new Bot(g, plan); }
@@ -31,22 +36,27 @@ export class Player {
     if (g.tick % 60 === 0) this.bot.outfit();
     const it = this.bot.step(goal, use, near);
     if (this.onStep) { const t = performance.now(); g.update(it); this.onStep(performance.now() - t); } else g.update(it);
-    g.takeFx();
+    for (const e of g.takeFx()) if (this.explore) this.spend(e.k, e.n);
     for (const n of g.notes.splice(0)) this.live?.(`${g.day}日 ${g.zone.id} ${n.text}`);
-    for (const a of g.asks.splice(0)) if (a.kind === 'remains') { if (a.id === 'named') settleNamed(g, +a.data!, true); else buryBoss(g, a.id); }
+    for (const a of g.asks.splice(0)) if (a.kind === 'note') this.desk += READ(NOTES[a.id]?.text ?? ''); else if (a.kind === 'remains') { if (a.id === 'named') settleNamed(g, +a.data!, true); else buryBoss(g, a.id); }
   }
 
+  /** 掛かる時間の見積もり。文は毎秒 7 字、良い品は比べて 6 秒、段階が上がれば選ぶのに 20 秒。 */
+  private spend(k: string, n = 0): void { this.desk += k === 'levelup' ? 20 : k === 'takemod' ? 12 : k === 'takeitem' ? (n >= 2 ? 6 : 1) : 0; }
   /** 今いる場所を、主を倒すまで進める。limit は秒。 */
   clear(id: string, limit = 1500): SiteRun {
     const { g, bot } = this, t0 = g.tally.time, d0 = g.tally.deaths, r: SiteRun = { id, level: g.level, secs: 0, deaths: 0, done: false, bossSecs: 0 };
-    let bossAt = 0, zone = -1, open = new Set<string>(), bad = new Set<string>(), aim = null as { x: number; y: number; id: string } | null, aimT = 0, navAt = -1, openAt = 0;
-    const boss = (): { x: number; y: number } | null => g.zone.packs.find((p) => p.boss) ?? null;
+    let dead = d0, bossAt = 0, zone = -1, open = new Set<string>(), bad = new Set<string>(), aim = null as { x: number; y: number; id: string } | null, aimT = 0, navAt = -1, openAt = 0;
+    const marks = (): { x: number; y: number; id: string }[] => [...[...g.zone.marks].filter(([k]) => k !== 'bossgate' && !g.zone.packs.some((p) => p.boss && Math.hypot(p.x - g.zone.mark(k).x, p.y - g.zone.mark(k).y) < 260)).map(([k, p]) => ({ ...p, id: `見る:${g.zone.id}/${k}` })), ...g.zone.spots.filter((s) => s.kind === 'note' && !g.flags[`read:${s.data}`]).map((s) => ({ x: s.x, y: s.y, id: s.id }))].filter((m) => !this.seen.has(m.id));
+    const boss = (): { x: number; y: number } | null => g.zone.packs.find((p) => p.boss && !g.flags[`slain:${p.boss}`]) ?? null;
     while (g.tally.time - t0 < limit) {
       if (g.hero.dead <= 0 && g.zone.id !== id) { if (this.hordeDue()) break; g.enter(id, g.flags[`post:${id}`] === 1 ? 'post' : 'in'); }
+      if (g.tally.deaths > dead) { dead = g.tally.deaths; bot.falls++; }
       if (g.zoneStamp !== zone) { zone = g.zoneStamp; aim = null; bad = new Set(); navAt = -1; }
       if (g.boss && !bossAt) bossAt = g.tally.time;
       if (g.tick % 30 === 0 || !aim) {
-        const h = g.hero; const list = bot.todo().filter((s) => !bad.has(s.id));
+        const h = g.hero; if (this.explore) for (const m of marks()) if (Math.hypot(m.x - h.x, m.y - h.y) < 150) this.seen.add(m.id);
+        const list = [...bot.todo(), ...(this.explore ? marks() : [])].filter((s) => !bad.has(s.id));
         if (navAt !== g.zone.navStamp || g.tick - openAt > 3600) { const f = new Flow(false, 60000); navAt = g.zone.navStamp; openAt = g.tick; f.begin(g.zone, h.x, h.y); f.step(g.zone, 1e9); open = new Set(list.filter((s) => { const p = g.zone.near(s.x, s.y, 5, 60); return f.dist(p.x, p.y) < 65535; }).map((s) => s.id)); }
         const near = list.filter((s) => open.has(s.id)).sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0] ?? null;
         if (!near && bad.size && !boss()) bad.clear(); // 行けなかった所を、もう一度試す
@@ -57,19 +67,22 @@ export class Player {
       // 巻上機のように、その場でしのぐ仕掛け。
       const hold = g.mechState.on ? { x: g.mechState.x, y: g.mechState.y } : null;
       const b = boss(), end = g.flags[`slain:${this.lord(id)}`] || (!b && !aim);
-      if (end && !g.boss && (!aim || g.tally.time - t0 > limit * 0.8)) { if (b && g.zone.id === id && !g.flags[`done:${this.lord(id)}`]) buryBoss(g, this.lord(id)!); r.done = true; break; }
-      if (hold && !g.boss) this.tick(hold, false, 60); else this.tick(g.boss ? null : aim ?? b, !!aim && !g.boss, aim ? 14 : 30);
+      if (end && !g.boss && (!aim || g.tally.time - t0 > limit * 0.8)) { if (this.lord(id) && g.zone.id === id && !g.flags[`done:${this.lord(id)}`]) buryBoss(g, this.lord(id)!); r.done = true; break; }
+      if (hold && !g.boss) this.tick(hold, false, 60); else this.tick(g.boss ?? aim ?? b, !!aim && !g.boss && !aim.id.startsWith('見る:'), aim ? 14 : 30);
     }
+    bot.falls = r.done ? 0 : bot.falls;
     r.secs = Math.round(g.tally.time - t0); r.deaths = g.tally.deaths - d0; r.bossSecs = bossAt ? Math.round(g.tally.time - bossAt) : 0;
     this.sites.push(r); this.live?.(`== ${JSON.stringify(r)} 遊び${(g.tally.time / 60).toFixed(0)}分`);
     return r;
   }
+  private readonly seen = new Set<string>();
   private lord(id: string): string | undefined { return g_lord(id); }
   hordeDue(): boolean { const { g } = this; return !!g.plan && g.plan.day === g.day && !g.flags[`horde:${g.day}`] && g.time > DUSK - 40; }
 
   /** 本拠地での身支度：鍛冶・建てる・直す。 */
   home(): void {
     const { g, bot, plan } = this;
+    if (this.explore) this.desk += 120;
     if (g.zone.id !== 'home') g.enter('home');
     this.construct();
     if (g.structs.some((b) => b.kind === 'smithy' && b.hp > 0)) {
@@ -81,6 +94,15 @@ export class Player {
         if (it && it.level < g.level - 3 && it.rank >= 2 && afford(g.store, temperCost(g, it))) temper(g, it);
         else if ((!it || it.level < g.level - 4) && afford(g.store, forgeCost(g))) { const a = AIMS.find((q) => aim.includes(q.id) && canAim(q, kind)); if (a) forge(g, base ?? baseOf(kind), a.id); }
         if (it && !it.unique && affixRoom(it) > 0 && it.level > g.level - 4) { const a = AIMS.find((q) => aim.includes(q.id) && canAim(q, kind)); if (a) engrave(g, it, a.id); }
+      }
+      // 武器が段階に置いていかれたら、人と同じく狙いを決めて打ち直す。素材は壁と罠の分を残す。
+      const w = AIMS.find((q) => aim.includes(q.id) && canAim(q, 'weapon'));
+      for (let i = 0; w && i < 3 && g.gear.weapon!.level < g.level - 1 && Object.entries(forgeCost(g)).every(([m, n]) => g.store[m as 'wood'] >= n! * 3); i++) { forge(g, g.gear.weapon!.base, w.id); bot.outfit(); }
+      // 続けて倒されたら、余った素材で武器と身につける物を打ち直し、良い方を選ぶ。
+      const spare = (): boolean => Object.entries(forgeCost(g)).every(([m, n]) => g.store[m as 'wood'] >= n! * 4);
+      if (bot.falls > 0) {
+        for (let i = 0; w && i < 6 && spare(); i++) forge(g, g.gear.weapon!.base, w.id);
+        for (const { kind } of SLOTS) { if (kind === 'weapon' || !spare()) continue; const a = AIMS.find((q) => (q.id === 'wall' || aim.includes(q.id)) && canAim(q, kind)); if (a) forge(g, baseOf(kind), a.id); }
       }
     }
     bot.outfit();
@@ -133,17 +155,22 @@ export class Player {
           if (g.tally.deaths > limitDeaths) return this.stop('倒れすぎた');
           if (this.hordeDue()) this.night(); else this.home();
           this.clear(s);
+          // 二度続けて退けられたら、行ける奥の階を先に回り、段階と装備を上げて戻る。
+          if (k >= 1 && !g.flags[`slain:${g_lord(s)}`]) { const d = DEEP_LIST.find((q) => g.flags[`slain:${g_lord(q.up!)}`] && !g.flags[`slain:${g_lord(q.id)}`] && q.level >= g.level - 6); if (d) { if (this.hordeDue()) this.night(); else this.home(); this.clear(d.id); } }
         }
         if (!g.flags[`slain:${g_lord(s)}`]) return this.stop(`${s} の主を倒せない`);
+        // 奥の階は寄り道なので、全部を見て回る時だけ。
+        const below = DEEP_LIST.find((d) => d.up === s)?.id;
+        for (let k = 0; this.explore && below && k < 3 && !g.flags[`slain:${g_lord(below)}`]; k++) { if (this.hordeDue()) this.night(); else this.home(); this.clear(below); }
       }
-      if (land.id !== 'city') for (let k = 0; k < 8 && g.landsWon < g.lordDown(); k++) this.night();
-      if (g.landsWon < g.lordDown() && land.id !== 'city') return this.stop(`${land.id} の後の大群を守れない`);
+      if (land.id !== 'city') for (let k = 0; k < 8 && g.nextLand(); k++) this.night();
+      if (g.nextLand() && land.id !== 'city') return this.stop(`${land.id} の後の大群を守れない`);
     }
     return !!g.flags['slain:firstkeeper'];
   }
 }
-const LORD: Record<string, string> = { gallows: 'headsman', fort: 'warden', swords: 'swordheap', bridge: 'rider', abbey: 'toller', inn: 'plague', tree: 'root', chapel: 'lampkeeper', quarry: 'quarry', valley: 'bones', tower: 'stargazer', manor: 'manor', crypt: 'reliquary', cathedral: 'firstkeeper' };
+const READ = (t: string): number => t.length / 7 + 2;
+const LORD: Record<string, string> = { gallows: 'headsman', fort: 'warden', swords: 'swordheap', bridge: 'rider', abbey: 'toller', inn: 'plague', tree: 'root', chapel: 'lampkeeper', quarry: 'quarry', valley: 'bones', tower: 'stargazer', manor: 'manor', crypt: 'reliquary', cathedral: 'firstkeeper', ...Object.fromEntries(DEEP_LIST.map((d) => [d.id, d.owner])) };
 const g_lord = (id: string): string | undefined => LORD[id];
 const small = (land: string): string[] => Object.keys(WORLD).filter((k) => WORLD[k].land === land && !LORD[k] && !LANDS.some((l) => l.id === k));
 const baseOf = (kind: string): string => ({ head: 'hood', body: 'mail', hands: 'gauntlets', feet: 'boots', ring: 'ring', amulet: 'charm' } as Record<string, string>)[kind];
-void SKILLS;

@@ -47,6 +47,8 @@ export class Bot {
   private side = 1;
   constructor(readonly g: Game, readonly plan: Plan) {}
 
+  /** 同じ所で続けて倒れた数。人と同じく、守りの装備へ寄せていく。 */
+  falls = 0;
   /** 段階が上がった・拾った後の身支度。 */
   outfit(): void {
     const { g, plan } = this;
@@ -55,8 +57,9 @@ export class Bot {
       if (!t) break;
       g.talents[t.id] = (g.talents[t.id] ?? 0) + 1; g.points--;
     }
+    const wary = Math.min(3, this.falls) * 0.6, want = wary ? { ...plan.want, hp: (plan.want.hp ?? 1) + wary, armor: (plan.want.armor ?? 1) + wary, resist: (plan.want.resist ?? 1) + wary } : plan.want;
     const value = (it: Item): number => {
-      let v = itemScore(it, plan.want);
+      let v = itemScore(it, want);
       if (it.unique) v += plan.skills.some(([s]) => uniqueSkill(it) === s) ? 14 : 0;
       return v;
     };
@@ -132,7 +135,7 @@ export class Bot {
       const reach = want * 0.8;
       const sees = g.zone.sees(h.x, h.y, f.x, f.y);
       if (gap > reach || !sees) { const w = sees && d < 200 ? { mx: dx / d, my: dy / d } : this.walkTo(f.x, f.y, 10); if (w) { mx = w.mx; my = w.my; } }
-      else if (want > 100 && gap < want * 0.45) { mx = -dx / d; my = -dy / d; if (!g.zone.passes(h.x + mx * 30, h.y + my * 30, 5)) { const s = this.side; mx = (-dy / d) * s; my = (dx / d) * s; if (!g.zone.passes(h.x + mx * 30, h.y + my * 30, 5)) this.side = -s; } }
+      else if (want > 100 && gap < want * 0.45) { mx = -dx / d; my = -dy / d; const hx = f.homeX - h.x, hy = f.homeY - h.y, hd = hypot(hx, hy); if (g.boss && hd > 380) { const s = -dy * hx + dx * hy > 0 ? 1 : -1; mx = (-dy / d) * s; my = (dx / d) * s; } if (!g.zone.passes(h.x + mx * 30, h.y + my * 30, 5)) { const s = this.side; mx = (-dy / d) * s; my = (dx / d) * s; if (!g.zone.passes(h.x + mx * 30, h.y + my * 30, 5)) this.side = -s; } }
       else if (f.state === 'act' && want < 100) { mx = (-dy / d) * this.side * 0.5; my = (dx / d) * this.side * 0.5; }
       if (gap < want * 1.02 && sees && !f.hidden) it.attack = true;
       it.skills = this.skills(f, gap, near.length, sees);
@@ -175,7 +178,7 @@ export class Bot {
       if (!s.tags.includes('self') && (gap > r || !sees)) continue;
       if (s.tags.includes('self') && gap > 74) continue;
       switch (q.id) {
-        case 'vault': if (gap > 55) continue; break;
+        case 'vault': if (gap > 55 || !this.threat(h.x, h.y)) continue; break;
         case 'riposte': { const t = this.threat(h.x, h.y); if (!t || t.dur - t.t > 0.3) continue; break; }
         case 'raise': if (!g.corpses(h.x, h.y, 200).length || g.allies.filter((a) => a.kind === 'thrall').length >= 4 || h.hp < g.stats.hp * 0.55) continue; break;
         case 'corpseburst': if (!g.corpses(f.x, f.y, 70).length) continue; break;
@@ -222,11 +225,11 @@ const D = (id: string, name: string, origin: Plan['origin'], fam: Plan['fam'], s
 export const PLANS: readonly Plan[] = [
   D('counter', '騎士の返し', 'knight', 'sword', [['bash', 'hammer', 'wide'], ['lunge', 'thirst', 'around', 'burst'], ['riposte', 'wide', 'hallow'], ['whirl', 'pull', 'wound'], ['aegis', 'linger'], ['smite', 'echo']], ['blade', 'bone', 'wind'], { cut: 2, crit: 1.4, armor: 1.4, hp: 1.5, speed: 1.5, melee: 1.5, dmg: 2 }),
   D('leaper', '跳び割り', 'herbalist', 'great', [['leap', 'swift', 'wide', 'embers'], ['wave', 'split', 'thirst'], ['sweep', 'wide', 'pull'], ['warcry', 'linger'], ['oil', 'wide'], ['smoke']], ['blade', 'bone', 'weight'], { cut: 2, dmg: 2, area: 2, hp: 1.6, leech: 1.6, cdr: 1.6, armor: 1.3, melee: 1.4 }),
-  D('javelin', '投げ槍', 'watch', 'spear', [['hurl', 'chain', 'wound', 'thirst'], ['vault', 'wide', 'swift'], ['pierce', 'echo', 'around'], ['flurry', 'thirst'], ['torch', 'wide'], ['aegis']], ['string', 'blade', 'wind'], { pierce: 2, shot: 2, crit: 1.6, critDmg: 1.6, hp: 1.2, dmg: 2 }, 130),
-  D('breaker', '崩し', 'sexton', 'mace', [['crush', 'hammer', 'echo', 'wide'], ['break', 'burst', 'wide'], ['toll', 'pull', 'wide'], ['tremor', 'linger'], ['nova', 'thirst'], ['raise']], ['weight', 'bone', 'wind'], { blunt: 2, poiseDmg: 2.2, armor: 1.5, hp: 1.6, dmg: 2, leech: 1.4 }),
+  D('javelin', '投げ槍', 'watch', 'spear', [['hurl', 'chain', 'wound', 'thirst'], ['vault', 'wide', 'swift'], ['pierce', 'echo', 'around'], ['flurry', 'thirst'], ['torch', 'wide'], ['aegis']], ['string', 'blade', 'wind'], { pierce: 2, shot: 2, crit: 1.6, critDmg: 1.6, hp: 1.4, dmg: 2 }),
+  D('breaker', '崩し', 'sexton', 'mace', [['crush', 'hammer', 'thirst', 'echo'], ['break', 'burst', 'wide'], ['toll', 'pull', 'wide'], ['tremor', 'linger'], ['nova', 'echo'], ['raise']], ['weight', 'blade', 'bone'], { blunt: 2, poiseDmg: 2.2, armor: 1.5, hp: 1.6, dmg: 2, leech: 1.4 }),
   D('archer', '遠矢', 'hunter', 'bow', [['volley', 'chain', 'seek', 'thirst'], ['longshot', 'echo', 'return'], ['snare', 'split', 'linger'], ['rain', 'wide', 'pull'], ['shadow'], ['smite']], ['string', 'wind', 'bone'], { pierce: 2, shot: 2, crit: 1.8, critDmg: 1.6, speed: 1.6, dmg: 2, hp: 1.1 }),
   D('lantern', '巡る灯', 'cleanser', 'rite', [['orbit', 'split', 'wide', 'linger'], ['sending', 'chain', 'thirst'], ['nova', 'echo', 'pull'], ['knell', 'wide', 'pull'], ['smite', 'echo'], ['aegis', 'linger']], ['light', 'wind', 'bone'], { holy: 2, rite: 2, area: 1.6, spiritRegen: 1.6, dmg: 2, hp: 1.4, cdr: 1.5 }, 90),
-  D('pyre', '火と油', 'herbalist', 'great', [['torch', 'split', 'wide', 'thirst'], ['oil', 'wide', 'linger'], ['firewalk', 'linger', 'wide'], ['keg', 'echo', 'pull'], ['smoke', 'linger'], ['leap', 'embers']], ['ash', 'bone', 'wind'], { fire: 2.2, burn: 2, area: 1.6, dmg: 2, spirit: 1.4, spiritRegen: 1.8, hp: 1.4 }, 150),
+  D('pyre', '火と油', 'herbalist', 'rite', [['torch', 'split', 'wide', 'thirst'], ['oil', 'wide', 'linger'], ['firewalk', 'linger', 'wide'], ['keg', 'echo', 'pull'], ['smoke', 'linger'], ['leap', 'embers']], ['ash', 'bone', 'wind'], { fire: 2.2, burn: 2, area: 1.6, dmg: 2, spirit: 1.4, spiritRegen: 1.8, hp: 1.4 }, 110),
   D('choir', '骸起こし', 'sexton', 'mace', [['raise', 'split', 'linger'], ['mire', 'linger', 'wide'], ['corpseburst', 'wide', 'split'], ['bones', 'thirst', 'echo'], ['warden', 'split'], ['crush']], ['rot', 'bone', 'light'], { taint: 2, ally: 2.4, hp: 1.8, regen: 1.8, dmg: 1.6, armor: 1.2, heal: 1.2 }, 100),
   D('blood', '血の槍', 'hunter', 'bow', [['lance', 'thirst', 'split', 'chain'], ['bones', 'thirst', 'wide'], ['shroud', 'wide'], ['shadow', 'burst'], ['nova', 'thirst'], ['mire']], ['rot', 'bone', 'string'], { taint: 2.2, hp: 2, regen: 2, leech: 2, dmg: 2, shot: 1.6, heal: 1.4 }, 170),
 ];

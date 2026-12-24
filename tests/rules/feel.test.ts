@@ -82,3 +82,12 @@ test('敵の攻撃には、いつも避けられる長さの予兆が出る', ()
     expect(seen, kind).toBeGreaterThanOrEqual(0.3);
   }
 });
+
+test('角に触れても止まらず、回り込んで進む', () => {
+  // 一マスだけ張り出した角へ、まっすぐ・斜めに押し続ける。どの高さから当たっても 1 秒で越える。
+  for (let dy = -14; dy <= 14; dy++) for (const my of [0, 0.3, -0.3]) {
+    const g = arena({}), z = g.zone, k = z.cellOf(2100, 2052); z.nav[k] = 1; z.navStamp++; g.hero.y = 2052 + dy;
+    const l = Math.hypot(1, my); for (let i = 0; i < 70; i++) g.update({ ...act({}, g), mx: 1 / l, my: my / l, ax: 2400, ay: 2052 });
+    expect(g.hero.x, `ずれ ${dy} 向き ${my}`).toBeGreaterThan(2120);
+  }
+});

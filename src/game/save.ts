@@ -1,10 +1,9 @@
 // セーブの形。続きから始めると、区画の入口に立つ（戦いの途中の敵や飛ぶ物は残さない）。
 import { emptyMats, Game, SAVE_VERSION } from './game';
-import type { Item, Structure } from './types';
+import type { Structure } from './types';
 import { addStruct } from './base';
-import { itemIds } from './gear';
 
-const KEEP = ['time', 'day', 'hard', 'depth', 'flags', 'cleared', 'level', 'xp', 'points', 'gear', 'items', 'skillBar', 'skillMods', 'talents', 'rites', 'taints', 'bag', 'store', 'lost', 'plan', 'recentHordes', 'landsWon', 'tally', 'tick'] as const;
+const KEEP = ['time', 'day', 'hard', 'depth', 'flags', 'cleared', 'level', 'xp', 'points', 'gear', 'items', 'skillBar', 'skillMods', 'talents', 'rites', 'taints', 'bag', 'store', 'lost', 'plan', 'recentHordes', 'itemSeq', 'tally', 'tick'] as const;
 export interface SaveData { v: number; seed: number; origin: string; rng: number; zone: string; mods: string[]; found: string[]; structs: Pick<Structure, 'kind' | 'x' | 'y' | 'rot' | 'level' | 'hp' | 'max'>[]; s: Record<string, unknown> }
 
 /** 大群と主の戦いの間は残さない（途中の状態は書けないので、直前の記録を保つ）。 */
@@ -23,7 +22,6 @@ export function loadGame(d: SaveData | null | undefined): Game | null {
   const g = new Game({ seed: d.seed, origin: d.origin as Game['origin'] });
   Object.assign(g, JSON.parse(JSON.stringify(d.s)));
   g.mods = new Set(d.mods); g.found = new Set(d.found);
-  for (const it of [...g.items, ...Object.values(g.gear)] as Item[]) itemIds.past(it.id);
   // 本拠地を先に作り、置いた物を戻してから、いた区画へ入る。
   const bag = g.bag; g.bag = emptyMats(); // 本拠地に入ると荷が下りるので、先に外しておく
   g.refresh(); g.enter('home'); g.bag = bag;

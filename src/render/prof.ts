@@ -7,13 +7,6 @@
 
 export type ProfMode = 'off' | 'cpu' | 'sync';
 
-export function profMode(): ProfMode {
-  if (!import.meta.env.DEV || typeof location === 'undefined') return 'off';
-  const m = /[?&]prof(?:=(\w*))?(?:&|$)/.exec(location.search);
-  if (!m || m[1] === '0' || m[1] === 'off') return 'off';
-  return m[1] === 'sync' ? 'sync' : 'cpu';
-}
-
 /** 見せる間隔（秒）。この間の平均を出す。 */
 const WINDOW = 1;
 

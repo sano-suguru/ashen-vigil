@@ -386,10 +386,6 @@ export class Scene {
     this.rects.push(x, y, w, h);
   }
 
-  ellipse(x: number, y: number, rx: number, ry: number): void {
-    this.oval = [x - rx, y - ry, rx * 2, ry * 2];
-  }
-
   moveTo(x: number, y: number): void {
     this.points.push(NaN, NaN, x, y);
     this.path.moveTo(x, y);

@@ -2,7 +2,7 @@
 // 同じ場所でも、始めたゲームごとに左右・上下の反転と縁の揺れ、物と敵の細かな位置が変わる。
 import { Rng, valueNoise } from '../../core/rng';
 import { WORLD_W, WORLD_H, CELL, GRID_W } from '../../game/constants';
-import { Zone, type Prop, type Pack } from '../zone';
+import { Zone, type Prop, type Pack, FREE, SOLID } from '../zone';
 import { Carver, plainGround, bridgeCells, GROUND_OF, TREES, type Barrier, type Pt } from './carve';
 import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from '../terrain';
 import { G_ROAD, G_OLDROAD, G_PAVE, G_GRAVE, G_RUIN, G_ROCK, G_VILLAGE, G_BRIDGE, G_WATER, G_HOLY, G_FOREST, G_SWAMP, G_GRASS, G_FIELD, G_WASTE, G_BATTLE, G_TILLED, fieldNoise, FIELD_AT } from '../surface';
@@ -94,6 +94,7 @@ export class Build {
     if (o.wake) pack.wake = o.wake;
     if (o.boss) pack.boss = o.boss;
     if (o.guard) pack.guard = o.guard;
+    if (o.name) pack.name = o.name;
     this.z.packs.push(pack);
     return pack;
   }
@@ -232,6 +233,18 @@ export function dress(z: Zone, c: Carver, k = 1, far = 60): void {
   }
 }
 
+/** 部屋どうしの道を塞いでしまった物を退ける。飾りの置き方しだいで、奥へ行けない区画を作らないための守り。 */
+function clearLinks(b: Build): void {
+  const { z } = b, { nav } = z, hit = new Set<number>();
+  for (const l of b.links.values()) for (let i = 1; i < l.length; i++) {
+    const p = l[i - 1], q = l[i], n = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 6));
+    for (let j = 0; j < n; j++) { const x = p.x + ((q.x - p.x) * j) / n, y = p.y + ((q.y - p.y) * j) / n; for (const [dx, dy] of [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9]]) { const k = z.cellOf(x + dx, y + dy); if (nav[k] === 1 && b.c.open[k]) hit.add(k); } }
+  }
+  if (!hit.size) return;
+  for (let i = z.props.length - 1; i >= 0; i--) { const p = z.props[i]; if (!p.tag && p.kind !== 'citygate' && z.covers(p, hit)) { z.props.splice(i, 1); z.block(p, FREE); } }
+  for (const p of z.props) if (!p.tag && p.kind !== 'tree') z.block(p, SOLID);
+}
+
 /** 出入口を開く。着く所は部屋の側に置き、道は部屋の外の縁まで延ばす。 */
 function exits(b: Build, def: SiteDef): void {
   for (const e of def.exits ?? []) {
@@ -302,6 +315,7 @@ export function buildSite(def: SiteDef, seed: number): Zone {
   else if (def.barrier === 'town') { c.town(); c.rubble(0.03, ['rubble']); }
   else swampEdge(z, c);
   if (!def.indoor && def.barrier !== 'town') c.groves(0.5, [...b.clear, ...z.spots.map((s) => ({ x: s.x, y: s.y, r: 44 }))], biome);
+  clearLinks(b);
   dress(z, c, 1, 60);
   const start = z.marks.get('in') ?? [...z.marks.values()][0];
   const at = z.near(start.x, start.y, 7);

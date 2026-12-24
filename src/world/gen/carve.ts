@@ -222,10 +222,12 @@ export class Carver {
   reach(from: Pt): number {
     const nav = this.z.nav, seen = new Uint8Array(nav.length), stack = [this.z.cellOf(from.x, from.y)];
     seen[stack[0]] = 1;
+    const way = (j: number): boolean => nav[j] === FREE || nav[j] === SHUT;
     let n = 0;
     while (stack.length) {
       const k = stack.pop()!; n++;
-      for (const d of [1, -1, GRID_W, -GRID_W]) { const j = k + d; if (!seen[j] && (nav[j] === FREE || nav[j] === SHUT)) { seen[j] = 1; stack.push(j); } }
+      // 隣へ渡る所が 2 マスより狭ければ、体が通らないので、つながっていないと見なす。
+      for (const d of [1, -1, GRID_W, -GRID_W]) { const j = k + d, o = d === 1 || d === -1 ? GRID_W : 1; if (!seen[j] && way(j) && ((way(k + o) && way(j + o)) || (way(k - o) && way(j - o)))) { seen[j] = 1; stack.push(j); } }
     }
     for (let k = 0; k < nav.length; k++) if (nav[k] === FREE && !seen[k]) nav[k] = SOLID;
     return n;

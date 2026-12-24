@@ -348,11 +348,6 @@ export function iconURL(name: keyof typeof ICONS | string): string {
   return img ? pixelURL(img) : '';
 }
 
-export function iconSize(name: string): [number, number] {
-  const rows = ICONS[name];
-  return rows ? [Math.max(...rows.map((r) => r.length)), rows.length] : [0, 0];
-}
-
 /** 照準（マウスカーソル）。 */
 function crosshair(): string {
   const ctx = new ImageData(22, 22);

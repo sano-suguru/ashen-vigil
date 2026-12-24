@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import { saveGame, loadGame } from '../../src/game/save';
 import { makeItem } from '../../src/game/gear';
+import { LANDS } from '../../src/game/places';
 import { startHorde, updateHorde } from '../../src/game/hordes';
 import { useSpot, choose, talk, affordable } from '../../src/game/spots';
 import { hitFoe, kill } from '../../src/game/combat';
@@ -11,7 +12,7 @@ import { strike, circle } from '../../src/game/combat';
 import { setSkill } from '../../src/game/learn';
 import { MODS } from '../../src/game/mods';
 import { SKILLS } from '../../src/game/skills';
-import { arena, foe, run, learn } from '../helpers/game';
+import { act, arena, foe, run, learn } from '../helpers/game';
 
 const home = (): Game => { const g = new Game({ seed: 3 }); g.enter('home'); return g; };
 
@@ -67,4 +68,20 @@ test('切り替えの技は、欄から外すと切れる', () => {
 });
 test('効きようのない変化は、付けられない', () => {
   for (const [m, list] of [['embers', ['orbit', 'raise', 'warden', 'smoke']], ['hallow', ['oil', 'torch', 'firewalk']], ['wide', ['raise', 'warden']], ['seek', ['rain']], ['around', ['firewalk']], ['linger', ['whirl', 'toll', 'nova', 'bones']]] as const) for (const s of list) expect(MODS[m].fit(SKILLS[s]), `${m} ${s}`).toBe(false);
+});
+
+test('別の世界を作っても、持ち物の番号は重ならない', () => {
+  const g = home(); for (let i = 0; i < 5; i++) g.addItem(makeItem(g.rng, { level: 3 }));
+  new Game({ seed: 3 }); for (let i = 0; i < 5; i++) g.addItem(makeItem(g.rng, { level: 3 }));
+  const h = loadGame(JSON.parse(JSON.stringify(saveGame(g))))!; h.addItem(makeItem(h.rng, { level: 3 }));
+  expect(new Set(h.items.map((i) => i.id)).size).toBe(h.items.length);
+});
+test('最後の主の後の大群では、道の知らせは出ない', () => {
+  const g = home(); for (const l of LANDS) { g.flags[`slain:${l.lord}`] = 1; g.flags[`land:${l.id}`] = 1; }
+  expect(g.nextLand()).toBeNull(); g.flags['land:marsh'] = 0; expect(g.nextLand()?.id).toBe('marsh');
+});
+test('回し直した仕掛けの波は、経験も物も持たない', () => {
+  const g = home(); g.enter('singinghole'); const s = g.zone.spots.find((q) => q.id === 'key0')!;
+  const once = (): boolean[] => { g.foes = []; g.mechState = {}; g.hero.x = s.x; g.hero.y = s.y; useSpot(g, s); for (let i = 0; i < 60; i++) { g.hero.hp = g.stats.hp; g.update(act({}, g)); } return g.foes.map((f) => !!f.noLoot); };
+  const a = once(), b = once(); expect(a.length).toBeGreaterThan(0); expect(a.some(Boolean)).toBe(false); expect(b.every(Boolean)).toBe(true);
 });

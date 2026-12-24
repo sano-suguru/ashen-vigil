@@ -1,11 +1,12 @@
 // 触れて動かす物：櫃・仕掛け・人・前哨・道。印（flags）を立てるだけにして、置き直しは印から行う。
 import type { Game } from './game';
 import type { Foe, Mat, StatKey } from './types';
+import { regrow, seedlings } from '../world/regrow';
 import { payDust, purse } from './craft';
 import type { Spot, Portal } from '../world/zone';
 import { makeItem } from './gear';
 import { LANDS } from './places';
-import { TAINTS, TAINT_IDS } from './taints';
+import { TAINT_IDS } from './taints';
 import { PEOPLE, NOTES, type TalkLine } from './story';
 import { SKILLS } from './skills';
 import { KEEPS } from './story';
@@ -14,7 +15,7 @@ import { dropUnique } from './death';
 import { mechOf } from './mechanisms';
 
 export const flagOf = (g: Game, s: Spot): string => `${g.zone.id}/${s.id}`;
-const ONCE = new Set(['chest', 'lower', 'pull', 'light', 'bell', 'break', 'cut', 'snuff', 'crank', 'turn', 'relic', 'free', 'keep']);
+const ONCE = new Set(['chest', 'lower', 'pull', 'light', 'bell', 'break', 'cut', 'snuff', 'crank', 'turn', 'relic', 'altar', 'free', 'keep']);
 
 export function spotShown(g: Game, s: Spot): boolean {
   if (s.when && !has(g, s.when)) return false;
@@ -36,7 +37,8 @@ export function useSpot(g: Game, s: Spot): void {
       for (let i = 0; i < 1 + tier; i++) g.dropItem(at.x, at.y, makeItem(g.rng, { level: lv, luck: tier * 0.5, ...(i === 0 && tier > 1 ? { rank: 2 } : {}) }));
       for (let i = 0; i < 2 + tier; i++) g.dropMat(at.x, at.y, g.rng.pick(['wood', 'stone', 'iron', 'dust'] as const), g.rng.int(3, 6));
       if (tier > 1 || g.mods.size < 2) g.dropMod(at.x, at.y);
-      if (tier > 2 || (tier === 2 && g.rng.chance(0.3))) dropUnique(g, at.x, at.y, lv);
+      // 固有装備は、すみずみまで回った一周で八割ほど。残りを、もう一周と深い夜で探す理由にする。
+      if (g.rng.chance(tier > 2 ? 0.35 : tier === 2 ? 0.05 : 0)) dropUnique(g, at.x, at.y, lv);
       return;
     }
     case 'note': g.flags[`read:${s.data}`] = 1; if (NOTES[s.data!]) g.ask({ kind: 'note', id: s.data! }); return;
@@ -74,6 +76,7 @@ export function usablePortal(g: Game, p: Portal): string {
 }
 
 export function onZoneEnter(g: Game): void {
+  revive(g);
   mechOf(g.zone.id)?.enter?.(g);
   // 弔いも宿しもせずに去った主の亡骸は、倒れた所に残っている。
   for (const p of g.zone.packs) if (p.boss && g.flags[`slain:${p.boss}`] && !g.flags[`done:${p.boss}`]) g.zone.spots.push(remainsOf(p.boss, p.x, p.y));
@@ -83,13 +86,14 @@ const remainsOf = (id: string, x: number, y: number): Spot => ({ id: `remains-${
 /** 主を倒した。亡骸の前で、弔うか宿すかを選べるようになる。 */
 export function onBossDead(g: Game, f: Foe): void {
   const id = f.boss!, first = !g.flags[`slain:${id}`];
-  g.flags[`slain:${id}`] = 1; g.flags[`site:${g.zone.id}`] = 1;
+  g.flags[`slain:${id}`] = g.flags[`known:${id}`] = 1; // known は深い夜でも消えず、鍛冶場で主の品を打てる
+  if (g.zone.packs.every((p) => !p.boss || g.flags[`slain:${p.boss}`])) g.flags[`site:${g.zone.id}`] = 1;
   g.fx({ k: 'bossdead', x: f.x, y: f.y, text: id });
   if (first) { g.dropMod(f.x, f.y); g.dropMod(f.x, f.y); }
-  if (g.depth && !first) dropUnique(g, f.x, f.y, f.level);
+  if (g.depth) dropUnique(g, f.x, f.y, f.level);
   g.zone.spots.push(remainsOf(id, f.x, f.y));
   const land = LANDS.findIndex((l) => l.lord === id);
-  if (land >= 0 && land < LANDS.length - 1) { g.note('土地の主を倒した。次の大群を退ければ、先の道が開く。', 'place'); if (first) { g.schedule(1); g.ask({ kind: 'lapse', id: LANDS[land].id }); } }
+  if (land >= 0 && g.nextLand()) { g.note('土地の主を倒した。次の大群を退ければ、先の道が開く。', 'place'); if (first && !(g.plan?.day === g.day && !g.flags[`horde:${g.day}`])) g.schedule(1); }
   mechOf(g.zone.id)?.boss?.(g, f);
 }
 
@@ -97,23 +101,44 @@ export function onBossDead(g: Game, f: Foe): void {
 export const RITE: Record<string, readonly [StatKey, number]> = {
   headsman: ['critDmg', 12], warden: ['armor', 25], swordheap: ['dmg', 5], rider: ['move', 3], toller: ['spiritRegen', 10], plague: ['heal', 12], root: ['hpPct', 5], lampkeeper: ['spirit', 12],
   quarry: ['poiseDmg', 12], bones: ['hp', 40], stargazer: ['area', 5], manor: ['speed', 4], reliquary: ['resist', 6], bishop: ['dmg', 6], firstkeeper: ['hpPct', 6],
+  turnkey: ['poise', 6], undersong: ['resist', 5], ferryman: ['regen', 1], broodmother: ['dmg', 4], foreman: ['blunt', 10], fallenstar: ['crit', 3], nurse: ['burn', 15], nameless: ['critDmg', 15],
 };
 /** 主ごとに、宿せる穢れ。 */
 export const BOSS_TAINT: Record<string, string> = {
   headsman: 'rage', warden: 'weight', swordheap: 'grudge', rider: 'fever', toller: 'cold', plague: 'hunger', root: 'root', lampkeeper: 'voices', quarry: 'weight', bones: 'voices', stargazer: 'cold', manor: 'hunger', reliquary: 'voices', bishop: 'cold', firstkeeper: 'rage',
+  turnkey: 'weight', undersong: 'voices', ferryman: 'cold', broodmother: 'hunger', foreman: 'weight', fallenstar: 'fever', nurse: 'grudge', nameless: 'voices',
 };
 /** 亡骸を弔う：消えない小さな力と、その者がもう大群に加わらない安心。宿せる力は失う。 */
 export function buryBoss(g: Game, id: string): void {
   if (g.flags[`done:${id}`]) return;
   g.flags[`done:${id}`] = 1; g.flags[`buried:${id}`] = 1; g.flags.buried = (g.flags.buried ?? 0) + 1;
-  g.rites.push([...RITE[id]] as [StatKey, number]); g.refresh();
+  // 深い夜で同じ主を何度も弔える。二度目からは減らし、際限なく積み上がらないようにする。
+  const n = g.flags[`rite:${id}`] = (g.flags[`rite:${id}`] ?? 0) + 1, [stat, v] = RITE[id];
+  g.rites.push([stat, Math.round((v * 10) / n ** 2) / 10]); g.refresh();
   g.fx({ k: 'bury', x: g.hero.x, y: g.hero.y });
+  settled(g, id);
 }
+/** 土地の主の始末がついた。土地が息を吹き返すのを、時を早めて見せる。 */
+function settled(g: Game, id: string): void { if (LANDS.some((l) => l.lord === id && l.id !== 'city')) { revive(g); if (!g.depth) g.ask({ kind: 'lapse', id }); } }
+/** 土地の主を倒した所は、弔えば深く、穢れを宿せば浅く、緑が戻る。 */
+export function revive(g: Game): void {
+  const l = LANDS.find((q) => q.at === g.zone.id); if (!l || !g.flags[`done:${l.lord}`] || l.id === 'city') return;
+  const p = g.zone.packs.find((q) => q.boss === l.lord)!, k = g.flags[`buried:${l.lord}`] ? 0.75 : 0.4;
+  seedlings(g.zone, p.x, p.y, REGROW_R); regrow(g.zone, p.x, p.y, REGROW_R, k);
+}
+export const REGROW_R = 760;
 /** 穢れを宿す：装備に付ける強い力と代わりの重さ。眠れなかった者は、大群を率いて戻ることがある。 */
 export function bindBoss(g: Game, id: string): void {
   if (g.flags[`done:${id}`]) return;
   g.flags[`done:${id}`] = 1; g.flags[`bound:${id}`] = 1; g.taints.push(BOSS_TAINT[id]);
   g.fx({ k: 'bind', x: g.hero.x, y: g.hero.y, text: BOSS_TAINT[id] });
+  settled(g, id);
+}
+/** 結末を選んだ後の「深い夜」：主と群れと仕掛けが戻り、どこも強くなる。身につけた物・本拠地・開いた土地は残る。 */
+export function deepen(g: Game): void {
+  g.depth++;
+  for (const k of Object.keys(g.flags)) if (/^(slain|done|buried|bound|won|site|horde|lord):/.test(k) || (k.includes('/') && !k.startsWith('home/'))) delete g.flags[k];
+  g.cleared = {}; g.enter('home'); g.schedule(2);
 }
 /** 名のある敵の亡骸。弔えば経験と残滓、宿せば穢れが一つ。 */
 export function settleNamed(g: Game, dropId: number, bury: boolean): void {
@@ -123,8 +148,6 @@ export function settleNamed(g: Game, dropId: number, bury: boolean): void {
     const t = g.rng.pick(TAINT_IDS); g.taints.push(t); g.hero.hp = Math.max(1, g.hero.hp * 0.5); g.fx({ k: 'bind', x: d.x, y: d.y, text: t });
   }
 }
-/** 主のいた所から、残った穢れの名。 */
-export const taintName = (id: string): string => TAINTS[id].name;
 
 /** 大群を退けた報い。 */
 export function rewardHorde(g: Game, h: Horde, plan: HordePlan): void {
@@ -137,10 +160,8 @@ export function rewardHorde(g: Game, h: Horde, plan: HordePlan): void {
   for (const m of ['wood', 'stone', 'iron', 'dust'] as const) g.store[m] += Math.round((12 + lv * 1.6) * (0.6 + keep * 0.6));
   g.points += 1; // 守り切るたびに、能力を一つ多く選べる
   g.gainXp(130 + lv * 45);
-  const down = g.lordDown();
-  if (down > g.landsWon) {
-    g.landsWon = down;
-    const next = LANDS[Math.min(down, LANDS.length - 1)];
+  const next = g.nextLand();
+  if (next) {
     g.flags[`land:${next.id}`] = 1;
     g.note(`${next.name}への道が開いた。`, 'place');
     g.fx({ k: 'landopen', x: h.x, y: h.y, text: next.id });

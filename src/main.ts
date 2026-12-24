@@ -22,6 +22,8 @@ import { itemIcon } from './ui/describe';
 import { loadSettings } from './settings';
 import { dropSlot, readSlot, SLOT_COUNT, slotInfo, sweepOld, writeSlot } from './save-slots';
 import { Smooth } from './smooth';
+import { makeLapse, type Lapse, type LapseKind } from './lapse';
+import { deepen } from './game/spots';
 import * as loading from './loading';
 import * as report from './report/report';
 import { PerfRecorder } from './perf/record';
@@ -43,7 +45,7 @@ const ui = new Ui({
   save: () => { if (game) writeSlot(slot, game); },
   quit: () => { if (game) writeSlot(slot, game); leave(); },
   sound: (n) => audio.play(n === 'open' ? 'ui_open' : n === 'close' ? 'ui_close' : 'ui_select', { volume: n === 'deny' ? 0.25 : 0.5 }),
-  ending: () => undefined,
+  ending: (choice) => { if (game) { const g = game; play(choice, () => credits(g, choice)); } },
 });
 const fade = el('div', 'fade');
 app.append(ui.root); ui.root.append(fade); ui.setGame(null); ui.reportRow = report.available;
@@ -61,7 +63,7 @@ window.addEventListener('resize', fit);
 fit(); applySettings();
 
 input.onGesture = () => { audio.unlock(); audio.setVolume(settings.vol); audio.setMusicVolume(settings.music); };
-input.onKey = (code) => { const talked = ui.talking, used = ui.key(code); if (used && talked) swallowUse = true; return used; };
+input.onKey = (code) => { if (lapse) { if (['Escape', 'Space', 'Enter', settings.keys.use].includes(code)) lapse.skip(); return true; } const talked = ui.talking, used = ui.key(code); if (used && talked) swallowUse = true; return used; };
 
 // ───── 題と始め方
 
@@ -69,7 +71,8 @@ function begin(g: Game, at: number): void {
   game = g; slot = at; acc = 0; saveT = 0; zoneSeen = -1; input.clear();
   ui.setGame(g);
 }
-function leave(): void { game = null; ui.setGame(null); titleScreen(); }
+function leave(): void { game = null; backdrop = null; // 描く側はいた区画の地面を持っているので、題の裏も作り直す
+  ui.setGame(null); titleScreen(); }
 function titleScreen(): void {
   ui.custom('title-screen', '', (b) => {
     b.append(el('div', 'logo', makeLogo()), el('div', 'small sub', '― 灰の世に生まれ、灰に還る ―'));
@@ -93,10 +96,44 @@ function originScreen(at: number): void {
       el('div', 'cand', ...ORIGIN_IDS.map((id) => btn([itemIcon(new Game({ seed: 1, origin: id }).gear.weapon!), el('span', 'nm', ORIGINS[id].name, el('span', 'small', ORIGINS[id].desc))], () => { pick = id; ui.refresh(); }, id === pick ? 'sel' : ''))),
       el('div', 'small', '違うのは、最初の装備と技だけ。後からどの戦い方にも移れる。'),
       btn(el('span', 'nm', `難しさ：${HARDNESS[hard].name}`, el('span', 'small', `${HARDNESS[hard].desc}遊んでいる間も変えられる。`)), () => { hard = (hard + 1) % HARDNESS.length; ui.refresh(); }),
-      btn('起き上がる', () => { ui.closePanel(true); const g = new Game({ seed: +(query.get('seed') ?? 0) || (Math.random() * 2 ** 31) >>> 0, origin: pick, hard }); g.enter('home'); begin(g, at); }, 'main'),
+      btn('起き上がる', () => { ui.closePanel(true); const g = new Game({ seed: +(query.get('seed') ?? 0) || (Math.random() * 2 ** 31) >>> 0, origin: pick, hard }); g.enter('home'); begin(g, at); play('fall'); }, 'main'),
       btn('戻る', () => titleScreen()));
   }, { stay: true });
 }
+
+// ───── 時の早送り
+
+let lapse: { l: Lapse; t: number; line: number; box: HTMLElement; words: HTMLElement; frame: number; skip(): void } | null = null;
+/** 早送りを見せる。飛ばしても、終わった時と同じ所へ続く。 */
+function play(kind: LapseKind, then: () => void = () => undefined): void {
+  const g = game; if (!g || lapse) return;
+  const l = makeLapse(kind, g), words = el('div', 'words'), skip = btn('飛ばす', () => lapse?.skip(), 'skip'), box = el('div', 'lapse', words, skip), frame0 = renderer.cam.frame;
+  fade.classList.add('on');
+  lapse = { l, t: 0, line: -1, box, words, frame: frame0, skip() {
+    if (!lapse) return; lapse = null; box.remove(); renderer.cam.frame = frame0; renderer.cam.fit(innerHeight); input.clear(); acc = 0; zoneSeen = -1; then();
+  } };
+  ui.root.append(box); renderer.setZone(l.g); renderer.cam.zoomBy(2.2, innerHeight); const p = l.at(0); renderer.cam.jump(p.x, p.y); renderer.warm(l.g, 1800);
+  requestAnimationFrame(() => fade.classList.remove('on'));
+}
+function lapseFrame(real: number): void {
+  const s = lapse!, { l } = s; s.t += Math.min(real, 0.05) / l.secs; clock += real;
+  if (s.t >= 1) { s.skip(); return; }
+  const n = l.lines.filter(([at]) => s.t >= at).length - 1; if (n !== s.line) { s.line = n; s.words.replaceChildren(el('div', '', l.lines[n]?.[1] ?? '')); }
+  l.step(s.t, real, renderer.fx); const p = l.at(s.t), dk = l.dark(s.t);
+  renderer.cam.update(real, p.x, p.y);
+  renderer.render(l.g, { time: clock, dt: real, real, scenery: true, keeper: !!l.hero, dark: dk, weather: 'clear' });
+  audio.updateMusic({ started: true, time: false, between: true, paused: false, day: 1, t: 0, dayLen: DUSK, nightLen: DAY_LEN - DUSK, season: 2 });
+}
+/** 結末の後：歩いた道のりを見せ、深い夜へ続ける。 */
+function credits(g: Game, choice: 'sleep' | 'keep'): void {
+  g.flags[`end:${choice}`] = 1; const t = Math.round(g.tally.time / 60), n = Object.keys(g.flags).filter((k) => k.startsWith('buried:')).length, m = Object.keys(g.flags).filter((k) => k.startsWith('bound:')).length;
+  const next = (): void => { deepen(g); writeSlot(slot, g); };
+  ui.custom('small remains', choice === 'sleep' ? '眠った' : '門の番', (b) => b.append(
+    el('p', 'pre', `${ORIGINS[g.origin as OriginId].name}　段階 ${g.level}\n${g.day} 日　${Math.floor(t / 60)}時間${t % 60}分\n倒した死者　${g.tally.kills}\n弔った主　${n}　穢れを取った主　${m}\n退けた大群　${g.tally.hordes}\n倒れた数　${g.tally.deaths}`),
+    btn(el('span', 'nm', '深い夜へ', el('span', 'small', choice === 'sleep' ? '……また、目が覚めた。主も死者も戻り、前より強い。装備と技と本拠地は残る。' : '主も死者も戻り、前より強い。装備と技と本拠地は残る。')), () => { ui.closePanel(true); next(); }, 'main'),
+    btn('題へ戻る', () => { ui.closePanel(true); next(); leave(); })), { stay: true });
+}
+ui.onAsk = (a) => { if (a.kind === 'lapse') play(a.id as LapseKind); };
 
 // ───── 入力
 
@@ -143,6 +180,7 @@ function frame(now: number): void {
   if (document.hidden) { perf.skip(); return; }
   perf.frameStart(now);
   const g = game;
+  if (lapse) { lapseFrame(real); input.endFrame(); perf.frameEnd(null); return; }
   if (!g) { titleFrame(real); input.endFrame(); perf.frameEnd(null); return; }
   tick(g, real);
   perf.frameEnd({ phase: ui.open ? 'menu' : 'play', night: g.dark() > 0.5, sinceRotate: 99, sinceSave: saveT, moving: g.hero.moving } as never);
@@ -221,5 +259,5 @@ if (import.meta.env.DEV && query.has('zone')) {
   const g = new Game({ seed: +(query.get('seed') ?? 42), origin: (query.get('origin') ?? 'knight') as OriginId }); g.enter('home'); if (query.get('zone') !== 'home') g.enter(query.get('zone')!);
   begin(g, 9); loading.dismiss();
 } else { titleScreen(); titleFrame(0.016); loading.finish(performance.now() + 300); }
-Object.assign(window, { lychgate: { get game() { return game; }, renderer, ui, input, tick, audio, NO_INTENT } });
+Object.assign(window, { lychgate: { get game() { return game; }, renderer, ui, input, tick, audio, NO_INTENT, lapseAt: (t: number): void => { if (lapse) lapse.t = t; } } });
 requestAnimationFrame((t) => { prev = t; frame(t); });

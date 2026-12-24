@@ -57,9 +57,3 @@ export function pixelURL(img: ImageData): string {
   return 'data:image/png;base64,' + btoa(String.fromCharCode(...png(img)));
 }
 
-/** 地図は大きいので文字列にせず、その一枚を読み終えたら解放する。 */
-export function setMap(el: HTMLImageElement, img: ImageData): void {
-  const url = URL.createObjectURL(new Blob([png(img)], { type: 'image/png' }));
-  el.onload = el.onerror = () => URL.revokeObjectURL(url);
-  el.src = url;
-}

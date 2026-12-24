@@ -1,0 +1,92 @@
+// 最後の土地：聖都。門を閉ざして逃げてきた人を締め出し、中から先に静かになった町。
+import { down } from './deep';
+import { type SiteDef, type Build, B_FARM, B_HIGH, G_PAVE, G_RUIN, G_GRAVE, G_HOLY } from '../site';
+import { smallSite } from './small';
+
+/** 通りの両側の灯と、置き去りの荷。 */
+function street(b: Build, ids: readonly string[]): void {
+  const { rng } = b;
+  for (const id of ids) { const s = b.stage(id); for (let i = 0; i < 3; i++) { const p = b.spotIn(id, 0.7, 0.95, 16); if (rng.chance(0.5)) b.put('handcart', 0, p.x, p.y, rng.range(0, 6)); else b.brazier(p.x, p.y); } b.pots({ x: s.x + s.r * 0.6, y: s.y - s.r * 0.4 }, 5); }
+}
+
+export const CITY: SiteDef = {
+  id: 'city', name: '聖都', land: 'high', level: 26, cap: 29, biome: B_FARM, barrier: 'town', road: G_PAVE,
+  stages: {
+    in: [320, 2060, 180], outer: [860, 2060, 300, 1.05], breach: [1000, 2960, 190], gate: [1440, 2060, 150], market: [2020, 2060, 300, 1.15], canal: [1700, 2960, 210], weavers: [2560, 3020, 240], bakers: [1760, 1180, 220], knights: [2560, 1080, 250],
+    ward: [1200, 600, 260], fountain: [2920, 2060, 270], alms: [3300, 2900, 220], tocrypt: [2440, 3700, 180], bridge: [3360, 1300, 200], tocathedral: [3720, 1960, 190], cisternway: [3300, 3640, 160], tanway: [500, 3340, 130], nameway: [640, 980, 140], hospway: [3760, 3240, 130], bellway: [2060, 440, 130],
+  },
+  links: [['in', 'outer', 78], ['outer', 'breach', 52], ['breach', 'canal', 46], ['outer', 'gate', 60, 0.02], ['gate', 'market', 60, 0.02], ['canal', 'market', 48], ['canal', 'weavers', 46], ['weavers', 'market', 48], ['market', 'bakers', 48], ['bakers', 'ward', 48], ['bakers', 'knights', 46], ['knights', 'market', 48], ['market', 'fountain', 62], ['knights', 'bridge', 46], ['fountain', 'bridge', 46], ['fountain', 'alms', 46], ['weavers', 'alms', 44], ['weavers', 'tocrypt', 50], ['alms', 'cisternway', 42], ['tocrypt', 'cisternway', 40], ['bridge', 'tocathedral', 50], ['fountain', 'tocathedral', 60], ['breach', 'tanway', 40], ['ward', 'nameway', 40], ['alms', 'hospway', 40], ['bakers', 'bellway', 40]],
+  exits: [{ at: 'in', to: 'high', label: '荒野へ戻る', arrive: 'city' }, { at: 'tocrypt', to: 'crypt', label: '大聖堂の地下へ', look: 'stair', arrive: 'in' }, { at: 'tocathedral', to: 'cathedral', label: '大聖堂へ', look: 'gate', arrive: 'in' }, { at: 'cisternway', to: 'cistern', label: '水槽の跡へ', look: 'stair', arrive: 'in' }, { at: 'tanway', to: 'tannery', label: '革なめしの通りへ', arrive: 'in' }, { at: 'nameway', to: 'namestore', label: '名簿の蔵へ', look: 'stair', arrive: 'in' }, { at: 'hospway', to: 'hospice', label: '施療院へ', arrive: 'in' }, { at: 'bellway', to: 'underbells', label: '鐘楼の下へ', look: 'stair', arrive: 'in' }],
+  build(b) {
+    const { rng } = b, ou = b.stage('outer'), gt = b.stage('gate'), mk = b.stage('market'), wd = b.stage('ward'), fn = b.stage('fountain');
+    // 門の外：締め出された者たちの野営。待ったまま、減っていった。
+    const a = b.dir('outer', 'gate');
+    b.face('citygate', 0, { x: gt.x, y: gt.y }, a + Math.PI); for (const o of [-1, 1]) { for (let i = 0; i < 3; i++) b.put('citywall', rng.int(0, 5), gt.x - Math.sin(a) * (94 + i * 78) * o, gt.y + Math.cos(a) * (94 + i * 78) * o, a + Math.PI / 2); b.put('walltower', 0, gt.x - Math.sin(a) * 330 * o, gt.y + Math.cos(a) * 330 * o, 0); }
+    for (let i = 0; i < 6; i++) { const p = b.spotIn('outer', 0.35, 0.85, 26); if (b.nearRoad(p.x, p.y, 40)) continue; b.put('camp', 0, p.x, p.y, rng.range(0, 6)); if (i < 2) b.light(p.x + 4, p.y + 8, 140); }
+    b.graves({ x: ou.x - 20, y: ou.y + 200 }, 7, 2, 0.05); b.pack('outer', ['zombie*8'], { k0: 0.5 }); b.pack('outer', ['armor*2', 'skeleton*4'], { k0: 0.6 }); b.note({ x: gt.x - Math.cos(a) * 110 - 40, y: gt.y - 70 }, 'city-gate', ['noticeboard', 0, 0]);
+    b.post(b.off('outer', a + 2.3, 130), ['deadknight*3', 'archer*3']);
+    b.spot('npc', b.off('outer', a - 2.2, 150), '話す', { id: 'waif', data: 'waif', r: 30, unless: 'join:child' });
+    b.pack('breach', ['deadknight*3', 'zombie*4'], { k0: 0.3 }); b.pack('canal', ['bloated*3', 'worm*2'], { k0: 0.3 }); b.chest('canal', 1); b.spot('keep', b.spotIn('canal', 0.1, 0.5), '印を拾う', { id: 'seal', data: 'seal', look: ['relic', 0, 0] });
+    // 市の広場と、通りの町家。
+    b.c.patch(mk.x, mk.y, 230, G_HOLY, [G_PAVE]); b.face('markethall', 0, { x: mk.x, y: mk.y - 150 }, 1.57); for (const [i, dx, dy] of [[0, -150, 60], [1, 130, 90], [2, -80, 130]] as const) b.put('stall', i, mk.x + dx, mk.y + dy, rng.range(-0.3, 0.3), { ruin: 0.3 });
+    b.pack('market', ['skeleton*6', 'banner'], { k0: 0.4 }); b.pack('market', ['armor*3'], { k0: 0.5 }); b.pack('market', ['deadknight*3', 'archer*3'], { k0: 0.5, rank: 1 }); b.chest('market', 1);
+    street(b, ['market', 'weavers', 'bakers', 'knights', 'fountain', 'alms']);
+    b.pack('weavers', ['hanged*6'], { k0: 0.3 }); b.pack('weavers', ['wraith*4', 'zombie*4'], { k0: 0.5, rank: 2 }); b.chest('weavers', 2); b.pack('bakers', ['zombie*9'], { k0: 0.3 }); b.chest('bakers', 1); b.pack('knights', ['deadknight*5'], { k0: 0.3 }); b.pack('knights', ['armor*3', 'horse*2'], { k0: 0.5, rank: 2 }); b.chest('knights', 2); b.note('knights', 'city-oath');
+    b.put('fountain', 0, fn.x, fn.y, 0); b.c.patch(fn.x, fn.y, 200, G_HOLY, [G_PAVE]); b.ring('fountain', 'saint', () => rng.int(0, 2), 6, 0.6); b.pack('fountain', ['armor*3', 'wraith*3'], { k0: 0.4 }); b.pack('fountain', ['werewolf*3'], { k0: 0.5 }); b.pack('alms', ['bloated*3', 'zombie*5'], { k0: 0.3 }); b.chest('alms', 2); b.note('alms', 'city-alms');
+    b.pack('bridge', ['deadknight*3', 'banner', 'archer*3'], { k0: 0.3 }); b.pack('tocrypt', ['skeleton*8'], { k0: 0.4 }); b.pack('tocathedral', ['armor*3', 'deadknight*3'], { k0: 0.4, rank: 1 }); b.pack('cisternway', ['worm*2', 'beetle*4'], { k0: 0.4 });
+    b.packOn('market', 'fountain', 0.5, ['skeleton*6']); b.packOn('knights', 'bridge', 0.5, ['horse*2']); b.packOn('canal', 'weavers', 0.5, ['zombie*7']); b.packOn('fountain', 'tocathedral', 0.5, ['armor*2', 'archer*3']);
+    // 閉ざした一角：残った者は、まだ中にいる。小窓からしか話さない。
+    b.empty('ward', 0.9); b.c.patch(wd.x, wd.y, 180, G_HOLY, [G_PAVE]); b.wall('sanctumwall', b.arc(wd, 205, b.dir('ward', 'bakers') + 0.4, b.dir('ward', 'bakers') + 5.88, 18), { v: 0 }); b.put('oratory', 0, wd.x - 30, wd.y - 90, 0); b.brazier(wd.x + 70, wd.y + 40); b.brazier(wd.x - 80, wd.y + 50);
+    b.spot('trade', { x: wd.x + 70, y: wd.y - 20 }, '小窓に残滓を置く', { data: 'ward', r: 30 }); b.put('stall', 3, wd.x + 70, wd.y - 54, 0); b.spot('npc', { x: wd.x - 30, y: wd.y - 24 }, '話す', { data: 'warder', r: 30 }); b.spot('npc', { x: wd.x + 10, y: wd.y + 100 }, '話す', { data: 'nun', r: 28 });
+  },
+};
+
+/** 大聖堂の地下：積まれた聖者の間へ。散らされた遺品を、元の台に納めるまで扉は開かない。 */
+export const CRYPT: SiteDef = {
+  id: 'crypt', name: '大聖堂の地下', land: 'city', level: 27, biome: B_HIGH, barrier: 'cliff', indoor: true, dark: 0.9, road: G_PAVE,
+  exits: [{ at: 'in', to: 'city', label: '町へ戻る', look: 'stair', arrive: 'crypt' }, down('vault', 'cryptdeep', 'reliquary', '名のない段を下りる')],
+  stages: { in: [2060, 3700, 140], stair: [2060, 3260, 190], west: [1300, 3000, 210], relic0: [620, 2700, 200], ossu: [780, 1940, 220], altars: [2060, 2500, 260, 1.1], east: [2840, 3040, 210], relic1: [3500, 2660, 200], wells: [3380, 1880, 210], relic2: [1500, 1560, 200], choir: [2640, 1600, 220], door: [2060, 1300, 150], vault: [2060, 680, 320] },
+  links: [['in', 'stair', 44], ['stair', 'west', 40], ['stair', 'east', 40], ['stair', 'altars', 48], ['west', 'relic0', 38], ['relic0', 'ossu', 36], ['ossu', 'altars', 40], ['ossu', 'relic2', 38], ['east', 'relic1', 38], ['relic1', 'wells', 36], ['wells', 'altars', 40], ['wells', 'choir', 38], ['choir', 'relic2', 38], ['altars', 'door', 48, 0.02], ['relic2', 'door', 36], ['choir', 'door', 36], ['door', 'vault', 54, 0.01]],
+  ground(b) { for (const id of Object.keys(CRYPT.stages)) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.9, id === 'ossu' || id === 'vault' ? G_GRAVE : G_RUIN, [G_PAVE]); } },
+  build(b) {
+    const { rng } = b, al = b.stage('altars'), vt = b.stage('vault'), st = b.stage('stair');
+    b.post({ x: st.x + 70, y: st.y + 60 }); b.note({ x: st.x - 80, y: st.y + 30 }, 'crypt-list', ['gravestone', 3, 0]);
+    for (const id of ['west', 'east', 'ossu', 'wells', 'choir', 'relic0', 'relic1', 'relic2'] as const) { const s = b.stage(id); b.ring(id, 'tomb', () => rng.int(0, 7), 5, 0.7); b.ring(id, 'colonnade', () => rng.int(0, 1), 3, 0.9); b.brazier(s.x + s.r * 0.4, s.y - s.r * 0.35, 170); }
+    b.pack('west', ['skeleton*6'], { k0: 0.2 }); b.pack('east', ['wraith*5'], { k0: 0.2 }); b.put('ossuary', 0, b.stage('ossu').x, b.stage('ossu').y - 60, 0); b.pack('ossu', ['skeleton*7', 'banner'], { k0: 0.3 }); b.pack('ossu', ['armor*3'], { k0: 0.4, rank: 2 }); b.pack('wells', ['bloated*3', 'worm*2'], { k0: 0.3 }); b.pack('choir', ['wraith*6'], { k0: 0.3 }); b.pack('choir', ['deadknight*4'], { k0: 0.4, rank: 1 });
+    (['relic0', 'relic1', 'relic2'] as const).forEach((id, i) => { const s = b.stage(id); b.empty(id, 0.4); b.spot('relic', { x: s.x, y: s.y }, '遺品を拾う', { id, data: id, r: 30, look: ['relic', [2, 11, 1][i], 0] }); b.pack(id, [['deadknight*4'], ['armor*3', 'archer*2'], ['wraith*4', 'hanged*3']][i], { k0: 0.4 }); b.pack({ x: s.x, y: s.y + 40 }, ['skeleton*5', 'deadknight*2'], { wake: id, r: 110, rank: 1 }); });
+    for (let i = 0; i < 3; i++) { const x = al.x + (i - 1) * 120, y = al.y - 20; b.put('altar', 0, x, y, 0); b.light(x, y, 130, 12, [0.8, 0.85, 1], { fire: false, k: 0.6, flicker: 0 }); b.spot('altar', { x, y: y + 34 }, '遺品を納める', { id: `altar${i}`, data: `altar${i}`, r: 30 }); }
+    b.empty('altars', 0.6); b.pack('altars', ['armor*2', 'wraith*3'], { k0: 0.7 }); for (const id of ['west', 'wells'] as const) b.chest(id, 1); for (const id of ['ossu', 'choir'] as const) b.chest(id, 2); b.pots('east', 6); b.note('choir', 'crypt-hand');
+    b.pack('door', ['deadknight*3'], { k0: 0.1 }); b.shutGate('door', 'vault', 'barricade', 0.35, 0);
+    b.empty('vault', 1); b.put('ossuary', 0, vt.x - 200, vt.y - 130, 0); b.put('ossuary', 0, vt.x + 200, vt.y - 130, 0); for (const q of [0.7, 2.4, 3.9, 5.5]) b.brazier(vt.x + Math.cos(q) * 240, vt.y + Math.sin(q) * 240, 210);
+    b.pack({ x: vt.x, y: vt.y }, ['reliquary'], { boss: 'reliquary', r: 4 });
+  },
+};
+
+/** 大聖堂：参道と二つの主。大司教を越えた奥に、最初の番人がいる。 */
+export const CATHEDRAL: SiteDef = {
+  id: 'cathedral', name: '大聖堂', land: 'city', level: 29, biome: B_FARM, barrier: 'town', dark: 0.4, road: G_PAVE,
+  exits: [{ at: 'in', to: 'city', label: '町へ戻る', look: 'gate', arrive: 'cathedral' }],
+  stages: { in: [2060, 3760, 170], steps: [2060, 3240, 260, 1.2], cloister: [1160, 2960, 230], sacristy: [640, 2300, 210], library: [1100, 1640, 210], almonry: [2980, 2960, 230], bells: [3480, 2280, 210], garden: [3040, 1620, 220], nave: [2060, 2200, 340], choir: [2060, 1460, 140], apse: [2060, 720, 340] },
+  links: [['in', 'steps', 80, 0.02], ['steps', 'cloister', 50], ['cloister', 'sacristy', 46], ['sacristy', 'library', 44], ['library', 'nave', 46], ['steps', 'almonry', 50], ['almonry', 'bells', 46], ['bells', 'garden', 44], ['garden', 'nave', 46], ['steps', 'nave', 74, 0.01], ['nave', 'choir', 62, 0.01], ['choir', 'apse', 60, 0.01]],
+  ground(b) { for (const id of ['steps', 'nave', 'choir', 'apse']) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.95, G_HOLY, [G_PAVE]); } for (const id of ['cloister', 'sacristy', 'library', 'almonry', 'bells']) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.8, G_RUIN, [G_PAVE]); } },
+  build(b) {
+    const { rng } = b, st = b.stage('steps'), nv = b.stage('nave'), ap = b.stage('apse'), ch = b.stage('choir'), up = b.dir('steps', 'nave');
+    b.post(b.off('in', up + 1.6, 100)); b.note(b.off('in', up - 1.4, 100), 'cathedral-word', ['noticeboard', 0, 0]);
+    for (const o of [-1, 1]) { for (let i = 0; i < 4; i++) { const x = st.x + o * 130, y = st.y - 150 + i * 100; if (b.z.fits(x, y, 14)) b.put('saint', i % 3, x, y, 0); } b.brazier(st.x + o * 80, st.y); }
+    b.pack('steps', ['armor*3', 'deadknight*2'], { k0: 0.3 }); b.pack('steps', ['wraith*5'], { k0: 0.5 }); b.pack('steps', ['deadknight*4', 'banner'], { k0: 0.5, rank: 1 });
+    b.graves(b.stage('cloister'), 5, 4, 0.05, 0.3); b.ring('cloister', 'colonnade', 0, 8, 0.85); b.pack('cloister', ['wraith*5', 'deadknight*2'], { k0: 0.3 }); b.pack('sacristy', ['armor*4'], { k0: 0.3, rank: 2 }); b.chest('sacristy', 2); b.note('sacristy', 'cathedral-vest'); b.pack('library', ['wraith*6'], { k0: 0.3 }); b.chest('library', 2); b.note('library', 'cathedral-rule');
+    b.pack('almonry', ['bloated*3', 'zombie*6'], { k0: 0.3 }); b.chest('almonry', 1); b.put('belltower', 0, b.stage('bells').x, b.stage('bells').y - 60, 1.57); b.pack('bells', ['bell*2', 'deadknight*3'], { k0: 0.3 }); b.chest('bells', 2); b.pack('garden', ['werewolf*3', 'tree*2'], { k0: 0.3, rank: 2 }); b.chest('garden', 1); b.pots('almonry', 7);
+    b.packOn('cloister', 'sacristy', 0.5, ['skeleton*7']); b.packOn('bells', 'garden', 0.5, ['armor*3']); b.packOn('sacristy', 'library', 0.5, ['deadknight*3', 'archer*3']);
+    // 身廊：柱の列の間で、大司教が待つ。
+    b.empty('nave', 1); b.ring('nave', 'colonnade', () => rng.int(0, 1), 14, 0.94); for (const q of [0.7, 2.4, 3.9, 5.5]) b.brazier(nv.x + Math.cos(q) * 260, nv.y + Math.sin(q) * 260);
+    b.pack({ x: nv.x, y: nv.y }, ['bishop'], { boss: 'bishop', r: 4 });
+    b.shutGate('choir', 'apse', 'barricade', 0.3, 0); b.brazier(ch.x - 60, ch.y); b.brazier(ch.x + 60, ch.y);
+    // 奥：棺のない門。最初の番人は、ここから動いたことがない。
+    b.empty('apse', 1); const away = b.dir('choir', 'apse'); b.face('cathedral', 0, b.off('apse', away, 500), away + Math.PI); b.face('lychgate', 0, b.off('apse', away, 190), away + Math.PI); b.ring('apse', 'saint', () => rng.int(0, 2), 9, 0.93); for (const q of [0.5, 2.6, 3.8, 5.6]) b.light(ap.x + Math.cos(q) * 230, ap.y + Math.sin(q) * 230, 200, 20, [0.8, 0.86, 1], { fire: false, flicker: 0, k: 0.8 });
+    b.pack({ x: ap.x, y: ap.y - 40 }, ['firstkeeper'], { boss: 'firstkeeper', r: 4 });
+  },
+};
+
+export const CITY_SITES: readonly SiteDef[] = [CITY, CRYPT, CATHEDRAL,
+  smallSite({ id: 'cistern', name: '聖都の水槽', land: 'city', level: 27, look: 'crypt', foes: [['worm*3'], ['beetle*7'], ['armor*3'], ['bloated*3', 'wraith*2']], last: ['armor*3', 'worm*2'], note: 'cistern-mark' }),
+];

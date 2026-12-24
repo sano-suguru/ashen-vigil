@@ -1,8 +1,10 @@
 // 探索場所ごとの仕掛け。動かした物の印から、扉・水・床の様子を決める（入り直しても同じ様子になる）。
 import type { Game } from './game';
-import type { Foe } from './types';
+import type { Foe, Wound } from './types';
 import type { Spot } from '../world/zone';
 import { FREE, SHUT } from '../world/zone';
+import { BYWAY_LIST, type Trick } from '../world/gen/sites/byway';
+import { DEEP_LIST } from '../world/gen/sites/deep';
 import { circle, foeStrike, strike } from './combat';
 import { dmgOf } from './foes';
 import { foeDmg } from './scale';
@@ -33,6 +35,8 @@ const all = (ids: readonly string[]): Mech => ({
   use(g, s) { if (!ids.includes(s.id)) return; const n = done(g, ids); if (n >= ids.length) openGate(g); else g.note(`あと ${ids.length - n}。`, 'info'); },
 });
 const flagged = (g: Game, id: string): boolean => !!g.flags[`${g.zone.id}/${id}`];
+/** 波を起こす。途中で離れて回し直した時は、経験も物も持たない（出入りで稼げるのを無くす）。 */
+const wave = (g: Game, id: string): void => { const key = `${g.zone.id}/came:${id}`, again = !!g.flags[key], from = g.foes.length; g.flags[key] = 1; spawnWake(g, id); if (again) for (const f of g.foes.slice(from)) f.noLoot = true; };
 const spawnWake = (g: Game, id: string): void => { g.zone.packs.forEach((p, i) => { if (p.wake === id && !(p.boss && g.flags[`slain:${p.boss}`])) g.spawnPack(i, true); }); };
 /** 巻上機：回し始めてから橋が下りるまで、寄せる群れをしのぐ。途中で離れると、回し直しになる。 */
 const CRANK = 26;
@@ -47,7 +51,7 @@ const BRIDGE: Mech = {
     if (h.dead > 0) { g.mechState = {}; return; }
     if (near) crank.t += dt;
     if (g.tick % 60 === 0) g.fx({ k: 'crank', x: crank.x, y: crank.y, n: crank.t / CRANK });
-    if (crank.wave < 3 && crank.t >= [0.5, 8, 16][crank.wave]) { spawnWake(g, `${id}w${crank.wave}`); crank.wave++; }
+    if (crank.wave < 3 && crank.t >= [0.5, 8, 16][crank.wave]) { wave(g, `${id}w${crank.wave}`); crank.wave++; }
     if (crank.t < CRANK) return;
     g.flags[`${g.zone.id}/${id}`] = 1; g.mechState = {};
     const n = done(g, ['crank0', 'crank1']);
@@ -182,4 +186,54 @@ const MECHS: Record<string, Mech> = {
     boss(g, f) { if (f.boss === 'bishop') openGate(g); if (f.boss === 'firstkeeper') g.note('すべてが静かになった。門へ戻る。', 'place'); },
   },
 };
-export const mechOf = (id: string): Mech | undefined => MECHS[id];
+/** 道中の寄り道の仕掛け。奥の間を開ける決まりだけが違い、どれも key0〜 の印で数える。 */
+const KEYS3 = ['key0', 'key1', 'key2'], KEYS4 = [...KEYS3, 'key3'], CALL = 24;
+const WAYS: Record<Trick, Mech> = {
+  pulls: { ...all(KEYS3), use(g, s) { if (!KEYS3.includes(s.id)) return; const n = done(g, KEYS3); g.fx({ k: 'quake', x: s.x, y: s.y }); if (n >= 3) openGate(g); else g.note(`奥で、木の軋む音がした。あと ${3 - n}。`, 'info'); } },
+  // 継いだ灯に、死者が寄ってくる。
+  lamps: {
+    enter(g) { for (const s of g.zone.spots) if (KEYS4.includes(s.id) && flagged(g, s.id)) lantern(g, s); if (done(g, KEYS4) >= 4) openGate(g, true); },
+    use(g, s) { if (!KEYS4.includes(s.id)) return; lantern(g, s); const n = done(g, KEYS4); if (n >= 4) openGate(g); else g.note(`灯がついた。あと ${4 - n}。`, 'info'); },
+  },
+  wards: guards(KEYS3, () => undefined),
+  // 四つの墓の一つに、奥の鍵がある。どれかは区画の種で決まり、違う墓の者は怒って起きる。
+  graves: {
+    enter(g) { if (flagged(g, `key${g.zone.seed % 4}`)) openGate(g, true); },
+    use(g, s) { if (!KEYS4.includes(s.id)) return; if (s.id === `key${g.zone.seed % 4}`) { g.note('棺の底に、鍵があった。', 'info'); openGate(g); } else { g.note('違う。……中の者が、目を開けた。', 'warn'); } },
+    wait: (g, id) => KEYS4.includes(id) && flagged(g, 'open'),
+  },
+  // 鐘のそばに留まり、集まる者を凌ぎ切ると、奥の閂が落ちる。
+  call: {
+    enter(g) { if (flagged(g, 'key0')) openGate(g, true); },
+    use(g, s) { if (s.id !== 'key0') return; delete g.flags[`${g.zone.id}/key0`]; if (g.mechState.on) return; g.mechState = { on: 1, t: 0, x: s.x, y: s.y, wave: 0 }; g.fx({ k: 'bell', x: s.x, y: s.y, r: 260 }); g.note('鐘が鳴り終わるまで、ここを離れない。', 'warn'); },
+    tick(g, dt) {
+      const m = g.mechState, h = g.hero; if (!m.on) return;
+      if (h.dead > 0) { g.mechState = {}; return; }
+      if (Math.hypot(h.x - m.x, h.y - m.y) < 230) m.t += dt;
+      if (g.tick % 180 === 0) g.fx({ k: 'bell', x: m.x, y: m.y, r: 200 });
+      if (g.tick % 60 === 0) g.fx({ k: 'crank', x: m.x, y: m.y, n: m.t / CALL });
+      if (m.wave < 3 && m.t >= [0.5, 7, 14][m.wave]) { wave(g, `call${m.wave}`); m.wave++; }
+      if (m.t < CALL) return;
+      g.mechState = {}; g.flags[`${g.zone.id}/key0`] = 1; openGate(g);
+    },
+  },
+};
+/** 奥の階を歩く間、足元へ来る危うさ：[起きる間, 遅れ, 一度の数, 広さ, 傷の種類, 跡, 見た目]。近い灯の下でも止まらないので、立ち止まる所を選べない。 */
+const HAZARDS: Record<string, readonly [number, number, number, number, Wound, '' | 'fire' | 'rot', string]> = {
+  fortdeep: [4.2, 0.9, 1, 46, 'pierce', '', 'thrust'], abbeydeep: [5, 1.1, 3, 44, 'taint', '', 'gore'], inndeep: [5.5, 1.1, 2, 40, 'taint', 'rot', 'gore'], treedeep: [3.6, 0.8, 1, 30, 'pierce', '', 'roots'],
+  quarrydeep: [4, 1, 3, 38, 'blunt', '', 'slam'], towerdeep: [4.4, 0.95, 3, 32, 'holy', '', 'star'], manordeep: [4.8, 1, 2, 34, 'fire', 'fire', 'blast'], cryptdeep: [3.8, 0.85, 2, 40, 'taint', '', 'ring'],
+};
+function hazard(g: Game): void {
+  const z = HAZARDS[g.zone.id], h = g.hero; if (!z) return;
+  const [every, wind, n, r, type, leave, fx] = z;
+  if (g.boss || h.dead > 0 || g.tick % Math.round(every * 60)) return;
+  const e = g.zone.mark('in'); if (Math.hypot(h.x - e.x, h.y - e.y) < 260) return;
+  for (let i = 0; i < n; i++) {
+    const a = g.rng.range(0, 6.283), d = i ? g.rng.range(60, 130) : 0, c = circle(h.x + h.wx * 0.4 + Math.cos(a) * d, h.y + h.wy * 0.4 + Math.sin(a) * d, r);
+    if (!g.zone.free(c.x, c.y)) continue;
+    g.tell(null, c, wind, true);
+    g.after(wind, () => { foeStrike(g, null, c, 15 * foeDmg(g.zoneLevel()), type, { push: 90 }); g.fx({ k: fx, x: c.x, y: c.y, r, type }); if (leave) g.foePatch(leave, c.x, c.y, r * 0.8, 4, 4 * foeDmg(g.zoneLevel())); });
+  }
+}
+const DEEPS: Record<string, Mech> = Object.fromEntries([...BYWAY_LIST, ...DEEP_LIST].map((o) => { const m = WAYS[o.trick]; return [o.id, HAZARDS[o.id] ? { ...m, tick(g: Game, dt: number) { m.tick?.(g, dt); hazard(g); } } : m]; }));
+export const mechOf = (id: string): Mech | undefined => MECHS[id] ?? DEEPS[id];

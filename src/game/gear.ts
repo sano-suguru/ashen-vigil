@@ -1,6 +1,6 @@
 // 装備：土台・効果・作り方。固有装備の効きは uniques.ts。
 import type { Rng } from '../core/rng';
-import type { Family, Item, ItemKind, SlotName, StatKey, Wound } from './types';
+import type { Family, Item, ItemKind, SlotName, StatKey } from './types';
 import { armorPower, weaponPower } from './scale';
 import { UNIQUES } from './uniques';
 
@@ -97,16 +97,13 @@ export function rollAffix(rng: Rng, kind: ItemKind, level: number, have: readonl
   return null;
 }
 
-let uid = 1;
-/** 装備の番号（セーブを読んだ後に、使った番号より先へ進める）。 */
-export const itemIds = { next: () => uid++, past: (n: number) => { if (n >= uid) uid = n + 1; }, reset: () => { uid = 1; }, mark: () => uid, back: (n: number) => { uid = n; } };
 
 export interface Roll { level: number; luck?: number; kind?: ItemKind; base?: string; rank?: number; bias?: readonly StatKey[]; unique?: string }
 export function makeItem(rng: Rng, o: Roll): Item {
   const level = Math.max(1, Math.round(o.level));
   if (o.unique) {
     const u = UNIQUES[o.unique];
-    return { id: itemIds.next(), kind: u.kind, base: u.base, rank: 3, level, unique: u.id, affixes: u.stats.map(([k, v]) => [k, uniqueStat(k, v, level)] as [StatKey, number]) };
+    return { id: 0, kind: u.kind, base: u.base, rank: 3, level, unique: u.id, affixes: u.stats.map(([k, v]) => [k, uniqueStat(k, v, level)] as [StatKey, number]) };
   }
   const kind = o.kind ?? rng.pick<ItemKind>(['weapon', 'weapon', 'head', 'body', 'hands', 'feet', 'ring', 'ring', 'amulet']);
   const base = o.base ?? rng.pick(BY_KIND[kind]), luck = 1 + (o.luck ?? 0);
@@ -114,7 +111,7 @@ export function makeItem(rng: Rng, o: Roll): Item {
   const n = rank === 0 ? rng.int(0, 1) : rank === 1 ? 2 + (level > 14 ? rng.int(0, 1) : 0) : level > 22 ? 5 : 4;
   const affixes: [StatKey, number][] = [];
   for (let i = 0; i < n; i++) { const a = rollAffix(rng, kind, level, affixes.map((x) => x[0]), o.bias); if (a) affixes.push(a); }
-  return { id: itemIds.next(), kind, base, rank, level, affixes };
+  return { id: 0, kind, base, rank, level, affixes };
 }
 /** 固有装備の効果は、段階とともにゆっくり伸びる。 */
 function uniqueStat(k: StatKey, v: number, level: number): number {
@@ -141,4 +138,3 @@ export function itemScore(it: Item, want: Partial<Record<StatKey, number>> = {})
   }
   return s;
 }
-export const WOUND_KEYS: readonly Wound[] = ['cut', 'pierce', 'blunt', 'fire', 'holy', 'taint'];

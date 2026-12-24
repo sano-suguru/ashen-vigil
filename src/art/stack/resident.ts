@@ -15,10 +15,6 @@ import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW
 import { gearOf, holdGear, hoeTool, RES_TOOL, rigHold, headOf, rigJob, posture, rigRisen, risenFace, armMat, torsoOf, beltOf, girlHead, greyHead } from './resgear';
 export type { Look, Hold } from './resmats';
 
-export const FARMER: Look = { sex: 'm', age: 'adult', job: 'farmer', hair: 1, skin: 1, cloth: 0 };
-export const HERBALIST: Look = { sex: 'f', age: 'adult', job: 'herbalist', hair: 1, skin: 1, cloth: 0 };
-export const BOY: Look = { sex: 'm', age: 'child', job: 'none', hair: 1, skin: 1, cloth: 0 };
-
 export type ResPose = 'idle' | 'walk' | 'work' | 'attack' | 'down' | 'climb' | 'fallen' | 'hurt';
 // 働く・攻撃は 4 フレーム。働く：振り上げる途中 → 振り上げ切る（溜め） → 打つ → 跳ね返り。攻撃：溜め → 打つ → 振り抜く → 戻る。
 // 務めごとの姿は 2 フレーム（働く）・3 フレーム（攻撃）で作ってあり、足りないフレームは前後の姿の間を取って作る（rigOf）。
@@ -688,9 +684,6 @@ export interface Ctx {
   /** 頭の中心（頭を作ってから入る）。 */
   hc: V3;
 }
-
-/** 働く姿のリグ（騎士の働く姿が、住民の働く姿をリターゲットして使う。knight.ts の rigWork）。 */
-export function workRig(l: Look, f: number): Rig { return rigOf(l, 'work', f); }
 
 /** 住民の体を、決めた姿で組む（主人公など、ほかのスプライトが使う）。 */
 export function buildRes(l: Look, g: Rig, r: number): Model { return build(l, g, r); }

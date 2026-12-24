@@ -4,12 +4,12 @@
 // 崖は低くなって消える（四角いまま途切れると、地面に箱が置かれたように見えた）。
 // 高い側の地面ごと持ち上げて描く。岩の壁のモデルを立てると、どちらが高いかが形から読めず、ただの長い壁に見えた。地面のテクスチャに
 // 段差を描くだけだと、高い壁は手前の地面を覆い、人が壁の途中に立って見えるので、すねの高さの段にしかできず、越えられないのが不自然だった。
-import { CELL as CELL_, CLIFF_HALF_W as CLIFF_HALF_W_ } from '../game/constants';
+import { CLIFF_HALF_W as CLIFF_HALF_W_ } from '../game/constants';
 import type { Prop } from './zone';
 import { fbm as fbm_ } from '../core/rng';
 import type { Terrain } from './terrain';
 // 重いループで使うので、import した値はローカル変数にコピーする（tools/README.md「負荷に気をつける」）。
-const CELL = CELL_, HT = CLIFF_HALF_W_, fbm = fbm_;
+const HT = CLIFF_HALF_W_, fbm = fbm_;
 
 /** 壁が岩の硬さで張り出す・下がるいちばん大きい幅（下の shape）。 */
 export const CLIFF_JUT = 4;
@@ -17,8 +17,6 @@ export const CLIFF_JUT = 4;
 const CLIFF_FULL = 12, CLIFF_FADE = 26;
 /** 崖の物から、等高線に沿って崖が続く遠さ（ここで高さが 0 になる）。 */
 export const CLIFF_ALONG = CLIFF_FULL + CLIFF_FADE;
-/** 一つの崖の物が形にかかわる遠さ（塞ぐマスを探す広さ）。 */
-export const CLIFF_CELL_REACH = CLIFF_FULL + CLIFF_FADE + HT * 3 + CLIFF_JUT + CELL;
 /** 崖の影が低い側へ落ちる長さの上限（render/cliffpaint.ts の影の長さがこれに収まる。片付けた崖を描き直す広さに使う）。 */
 export const CLIFF_SHADE_REACH = 80;
 /** 崖の高さの目安（ワールドの単位。騎士の背丈くらい）。台の奥は、どこもこの高さまで持ち上げる。 */
@@ -58,8 +56,6 @@ export const CLIFF_APRON = HT - CLIFF_WALL / 2 - 0.5;
 export const CLIFF_RAMP = 48;
 /** これより低い壁は、人がまたいで見えるので塞がない。 */
 export const CLIFF_STEP = 4;
-/** 地面の見た目の高さの上限（等高線の数だけ持ち上がる）。 */
-export const CLIFF_LIFT_MAX = CLIFF_RISE_HI * 2;
 /** 勾配を測る幅の半分（地形の高さは粗いマスの間を直線でつないでいて、狭く測るとマスの境で折れる）。 */
 const GRAD = 8;
 /** 崖の向き（日の当たり方を決める）を測る幅の半分。縁の上で、粗いマスより広く測る（狭いと、マスの境で向きが跳ね、
@@ -67,26 +63,6 @@ const GRAD = 8;
 const FACE_GRAD = 16;
 /** 物を探す粗いマス。 */
 const BIN = 64;
-
-/**
- * 崖のない時の見た目の高さ（CliffMap.lift の坂だけ）。崖を置く前に、集落の置き場の坂を測るのに使う。
- * 崖の物は集落から離して置くので、集落のまわりでは lift と、崖の張り出し（CLIFF_JUT）の分しか違わない。
- */
-export function rampLift(t: Terrain, levels: readonly number[], x: number, y: number): number {
-  const h = t.hAt(x, y);
-  let g = -1, out = 0;
-  for (const L of levels) {
-    const dh = L - h;
-    if (g < 0) {
-      const gx = (t.hAt(x + GRAD, y) - t.hAt(x - GRAD, y)) / (GRAD * 2), gy = (t.hAt(x, y + GRAD) - t.hAt(x, y - GRAD)) / (GRAD * 2);
-      g = Math.sqrt(gx * gx + gy * gy);
-    }
-    const v = g > 1e-9 ? dh / g : dh > 0 ? Infinity : -Infinity;
-    if (v >= CLIFF_RAMP) continue;
-    out += v <= -CLIFF_RAMP ? CLIFF_RISE : CLIFF_RISE * (0.5 - v / (2 * CLIFF_RAMP));
-  }
-  return out;
-}
 
 export class CliffMap {
   /**
@@ -224,20 +200,6 @@ export class CliffMap {
   /** 描く壁の高さ（rise に崖の高さ f の 2 乗をかける）が、人がまたいで見える高さ（CLIFF_STEP）より高いか。 */
   static tall(f: number, rise: number): boolean {
     return f * f * rise > CLIFF_STEP;
-  }
-
-  /**
-   * 塞ぐ高さの壁（blocks と同じ高さの決まり）の中か。等高線からの距離 v は高さと勾配からの見積もりで、勾配の変わる所では
-   * 本当の距離とずれるので、帯（±HT）の外と測った所でも壁にかかることがある。通れるマスが壁にかからないかを確かめるのに使う（world.ts の eachCliffCell は、角の距離の幅で同じことを見る）。
-   */
-  static inWall(v: number, f: number, rise: number): boolean {
-    return CliffMap.tall(f, rise) && v > -CLIFF_WALL / 2 && v < CLIFF_WALL / 2;
-  }
-
-  /** (x, y) が崖の帯（崖が低くなって消える先も含む）から m より近いか。崖の上に物を置かないために使う。 */
-  onBand(x: number, y: number, m: number): boolean {
-    if (!this.at(x, y, HT + m)) return false;
-    return this.f > 0.01 && this.v > -HT - m && this.v < HT + m;
   }
 
   /**

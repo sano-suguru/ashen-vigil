@@ -1,4 +1,5 @@
 // 農地と古戦場の四つの場所。
+import { down } from './deep';
 import { type SiteDef, type Build, B_BATTLE, B_FARM, B_FOREST, G_BATTLE, G_GRAVE, G_VILLAGE, G_ROAD, G_PAVE, G_RUIN, G_OLDROAD } from '../site';
 import { smallSite } from './small';
 import { EX_BLOCK, EX_PILLORY, EX_GIBBET, EX_STAKE, EX_POLE, EX_FENCE, EX_HEADS, EX_GATE, EX_BREACH, SEG_W, EX_SCALE, MOUND_TOP, MOUND_FOOT, MOUND_H } from '../../execution';
@@ -108,14 +109,14 @@ export const FIELD: SiteDef = {
   stages: {
     home: [330, 2280, 170], farm: [880, 2180, 300, 1.2], mill: [1000, 3010, 240], cross: [1640, 2060, 230], hamlet: [1500, 1180, 280, 1.15],
     togallows: [860, 520, 180], barrow: [2240, 700, 200], tofort: [3200, 520, 190], ridge: [2560, 1330, 260],
-    plain: [2020, 3020, 380, 1.2], toswords: [2180, 3780, 170], cellar: [1080, 3730, 170], market: [2920, 2260, 310, 1.1], tobridge: [3760, 2380, 160], ford: [3060, 3200, 210],
+    plain: [2020, 3020, 380, 1.2], toswords: [2180, 3780, 170], cellar: [1080, 3730, 170], market: [2920, 2260, 310, 1.1], tobridge: [3760, 2380, 160], ford: [3060, 3200, 210], orchardway: [420, 3240, 130], shutway: [1560, 520, 130], taxway: [3640, 3460, 140], pitway: [3500, 1420, 140],
   },
   links: [['home', 'farm', 76], ['farm', 'cross', 72], ['farm', 'mill', 50], ['farm', 'hamlet', 52], ['cross', 'hamlet', 60], ['hamlet', 'togallows', 60], ['hamlet', 'barrow', 48], ['cross', 'ridge', 62], ['ridge', 'tofort', 60], ['barrow', 'tofort', 44],
-    ['cross', 'plain', 66], ['plain', 'toswords', 62], ['mill', 'cellar', 46], ['mill', 'plain', 48], ['cross', 'market', 72, 0.06], ['market', 'tobridge', 70, 0.05], ['plain', 'ford', 52], ['ford', 'market', 50], ['ridge', 'market', 48]],
+    ['cross', 'plain', 66], ['plain', 'toswords', 62], ['mill', 'cellar', 46], ['mill', 'plain', 48], ['cross', 'market', 72, 0.06], ['market', 'tobridge', 70, 0.05], ['plain', 'ford', 52], ['ford', 'market', 50], ['ridge', 'market', 48], ['mill', 'orchardway', 42], ['hamlet', 'shutway', 42], ['ford', 'taxway', 42], ['ridge', 'pitway', 42]],
   river: { pts: [[2700, 40], [2360, 1050], [2300, 1900], [2520, 2700], [2620, 3400], [2900, 4060]], w: 26 },
   regions: [['plain', 1.7, B_BATTLE], ['toswords', 2.2, B_BATTLE], ['ridge', 1.4, B_BATTLE], ['ford', 1.3, B_BATTLE], ['togallows', 1.8, B_FOREST], ['barrow', 1.6, B_FOREST]],
   exits: [{ at: 'home', to: 'home', label: '聖堂へ戻る', look: 'gate' }, { at: 'togallows', to: 'gallows', label: '処刑場の丘へ' }, { at: 'tofort', to: 'fort', label: '狼煙の砦へ' }, { at: 'toswords', to: 'swords', label: '千の剣の野へ' }, { at: 'tobridge', to: 'bridge', label: '崩れた大橋へ' },
-    { at: 'barrow', to: 'barrows', label: '塚の下へ', look: 'stair' }, { at: 'cellar', to: 'cellars', label: '酒蔵の跡へ', look: 'stair' }],
+    { at: 'barrow', to: 'barrows', label: '塚の下へ', look: 'stair' }, { at: 'cellar', to: 'cellars', label: '酒蔵の跡へ', look: 'stair' }, { at: 'orchardway', to: 'orchard', label: '果樹園へ' }, { at: 'shutway', to: 'shutvillage', label: '戸の開かない村へ' }, { at: 'taxway', to: 'taxcamp', label: '野営地へ' }, { at: 'pitway', to: 'bonepit', label: '骨穴へ', look: 'stair' }],
   build(b) {
     const { rng } = b, farm = b.stage('farm'), mk = b.stage('market'), ham = b.stage('hamlet'), cr = b.stage('cross'), mill = b.stage('mill');
     // 畑と農家：父を納屋に閉めた家。
@@ -127,6 +128,7 @@ export const FIELD: SiteDef = {
     b.packOn('farm', 'cross', 0.6, ['zombie*3']);
     // 風車小屋の跡。
     b.face('townmark', 0, { x: mill.x, y: mill.y - 40 }, 1.57); b.field(mill.x - 60, mill.y + 110, 220, 100, 0.06, true);
+    b.put('millwheel', 0, mill.x + 96, mill.y - 60, 0.4);
     b.pack('mill', ['zombie*4', 'dog*2'], { k0: 0.4 }); b.chest('mill', 1); b.pots('mill', 6);
     // 四つ辻の前哨。
     b.post({ x: cr.x + 20, y: cr.y - 60 }, ['skeleton*3', 'zombie*2']);
@@ -173,7 +175,7 @@ export const FIELD: SiteDef = {
 /** 狼煙の砦：三つの火が揃うまで開かない門。火を入れるたびに、守備隊が持ち場へ戻る。 */
 export const FORT: SiteDef = {
   id: 'fort', name: '狼煙の砦', land: 'field', level: 5, biome: B_BATTLE, barrier: 'forest',
-  exits: [{ at: 'in', to: 'field', label: '街道へ戻る' }],
+  exits: [{ at: 'in', to: 'field', label: '街道へ戻る' }, down('keep', 'fortdeep', 'warden', '地下牢へ下りる')],
   stages: {
     in: [2080, 3820, 170], works: [2040, 3180, 260, 1.4], breach: [2060, 2640, 150], ward: [2060, 2060, 420, 1.15],
     west: [980, 2120, 210], armory: [760, 1420, 190], east: [3140, 1980, 210], stable: [3380, 2700, 220, 1.2], north: [1340, 1200, 200], gate: [2100, 1290, 170], keep: [2140, 660, 320], pit: [900, 2960, 180],

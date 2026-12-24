@@ -27,7 +27,7 @@ export function smallSite(o: Small): SiteDef {
     },
   };
 }
-function furnish(b: Build, id: string, look: SmallLook): void {
+export function furnish(b: Build, id: string, look: SmallLook): void {
   const s = b.stage(id), { rng } = b;
   if (look === 'tomb' || look === 'crypt') {
     b.ring(id, 'tomb', () => rng.int(0, 7), 5, 0.66); b.ring(id, 'colonnade', () => rng.int(0, 1), 3, 0.88);

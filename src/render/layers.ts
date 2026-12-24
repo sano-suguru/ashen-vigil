@@ -230,11 +230,6 @@ export class Surfaces {
     clear(this.gl, out, red / 255, 1, 1);
   }
 
-  markTarget(out: Target): void {
-    if (!this.mark) clear(this.gl, out);
-    this.mark = out;
-  }
-
   /** 地面の高さは画面用の向きで描いてあるので上下を返す。 */
   lift(tex: WebGLTexture): void {
     const gl = this.gl;

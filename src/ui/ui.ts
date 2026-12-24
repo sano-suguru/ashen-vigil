@@ -20,7 +20,7 @@ import { goal } from '../game/goals';
 import { WORLD } from '../game/places';
 import { BOSS_TAINT, buryBoss, bindBoss, affordable, posts, RITE, settleNamed, talk, choose, type Said } from '../game/spots';
 import { NOTES, REMAINS } from '../game/story';
-import { BOSSES } from '../game/bosses';
+import { BOSSES } from '../game/deep-bosses';
 import { btn, cls, el, img, text, width } from './dom';
 import { baseIcon, miscIcon, skillIcon } from './icons';
 import { costRow, itemCard, itemIcon, skillFacts } from './describe';
@@ -303,7 +303,7 @@ export class Ui {
   }
   private skillPage(g: Game, box: HTMLElement): void {
     const open = skillSlots(g.level), k = this.host.settings.keys, keys = ['右', ...(['s2', 's3', 's4', 's5', 's6'] as const).map((a) => keyName(k[a]))], cur = g.skillBar[this.pickSkill];
-    const bar = el('div', 'skillbar', ...g.skillBar.map((s, i) => btn([el('span', 'kbd', keys[i]), s ? img(skillIcon(s.id), 'ic') : el('span', 'cell'), el('span', 'nm', i >= open ? `段階 ${[1, 1, 2, 4, 8, 14][i]} で開く` : s ? SKILLS[s.id].name : '空き')], () => { if (i < open) { this.pickSkill = i; this.again(); } }, i === this.pickSkill ? 'sel' : '', i >= open)));
+    const bar = el('div', 'skillbar', ...g.skillBar.map((s, i) => btn([el('span', 'kbd', keys[i]), s ? img(skillIcon(s.id), 'ic') : el('span', 'cell'), el('span', 'nm', i >= open ? `段階 ${[1, 1, 2, 4, 8, 14][i]} から` : s ? SKILLS[s.id].name : '空き')], () => { if (i < open) { this.pickSkill = i; this.again(); } }, i === this.pickSkill ? 'sel' : '', i >= open)));
     const fams = [g.family(), 'fire', 'prayer', 'taint'] as const, list = el('div', 'scroll list');
     for (const f of fams) {
       list.append(el('h3', '', FAMILY_NAMES[f]));

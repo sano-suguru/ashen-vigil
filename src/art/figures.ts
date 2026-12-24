@@ -5,15 +5,14 @@ import { figures } from '../render/atlas';
 // 角度：ワールドの向き（atan2(dy, dx)）とカメラの回りから、画面の上での向きを 16 方向に丸める。番号 0 がこちら（画面の下）を向く。
 // 焼くのは重いので、1 フレームの目安（beginFrame）を越えたら同じ姿の別のコマや近い角度で代用する。
 import { bake, shadeFigure, colorFigure, type FigureShading, clearBakes, bakeTrail, type TrailColor, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
-import { skeleton, skTrail, bannerSkel, bones, boneHeap, SK_POSES, skEmergeGrip } from './stack/skeleton';
-import { knight, knTrail, knFlame, knightCorpse, deadKnight, knightWork, knWorkTrail, plantedTorch, PLANTED_FLAME, KN_POSES, hurtPose, type KnPose, type Off, type KnGear, type KnWork } from './stack/knight';
-import { risenEmergeGrip } from './stack/resgear';
-import { resident, corpse, shroud, charred, starved, forsaken, abed, resTrail, RES_POSES, type Hold, type ResPose } from './stack/resident';
+import { skeleton, skTrail, bannerSkel, bones, SK_POSES } from './stack/skeleton';
+import { knight, knTrail, knFlame, deadKnight, KN_POSES, hurtPose, type KnPose, type Off, type KnGear } from './stack/knight';
+import { resident, resTrail, RES_POSES, type Hold, type ResPose } from './stack/resident';
 import { hero, heroTrail, heroFlame, HERO_POSES, type HeroWeapon } from './stack/hero';
 import { garbOf, matsOf, type Look } from './stack/resmats';
 import { wraith, WR_POSES } from './stack/wraith';
 import { lord, ldTrail, LD_POSES } from './stack/lord';
-import { bloated, BL_POSES, blEmergeGrip } from './stack/bloat';
+import { bloated, BL_POSES } from './stack/bloat';
 import { horse, HS_POSES } from './stack/horse';
 import { rider, RD_POSES } from './stack/rider';
 import { warden, WD_POSES } from './stack/warden';
@@ -26,15 +25,13 @@ import { blob, BLOB_POSES } from './stack/blob';
 import { crow, CR_POSES } from './stack/crow';
 import { cart, CT_POSES } from './stack/cart';
 import { bell, BE_POSES } from './stack/bell';
-import { wormHead, wormSeg, WM_POSES, SEG_POSES } from './stack/worm';
+import { wormHead, WM_POSES } from './stack/worm';
 import { tree, root, TR_POSES, ROOT_POSES } from './stack/tree';
-import { mound, MOUND_H, type MoundStage, type MoundSide } from './stack/mound';
 import { beetle, BT_POSES } from './stack/beetle';
 import { armor, AR_POSES } from './stack/armor';
 import { werewolf, WW_POSES } from './stack/werewolf';
-import { animal, AN_POSES } from './stack/animal';
 import { angleIndex, ANGLE_STEPS } from '../render/stack';
-import { EMERGE_ENDS, type Sprite, type ResidentLook, type UndeadKind, type UndeadVariant, type AnimalKind } from './kinds';
+import { type Sprite, type ResidentLook, type UndeadKind, type UndeadVariant } from './kinds';
 
 /** 描く向きの数（スプライトスタッキングのモデル）。 */
 export const FIG_STEPS = ANGLE_STEPS;
@@ -56,11 +53,6 @@ const KNIGHT_ARC: TrailColor = [239, 233, 216, 150];
 const HEAVY_ARC: TrailColor = [250, 246, 234, 209];
 const arcOf = (pose: string) => pose === 'attack3' ? HEAVY_ARC : KNIGHT_ARC;
 const HURT: [number, number] = [0xc84a38, 0.16];
-const KNIGHT_CORPSE_TINT: [number, number, boolean] = [0x6c6a64, 0.22, true];
-const CORPSE_TINT: [number, number, boolean] = [0x7c7a74, 0.32, true];
-/** 感染して死んだ騎士の亡骸（病の斑の灰緑へ寄せる）。 */
-const SICK_CORPSE_TINT: [number, number, boolean] = [0x6f7d5c, 0.4, true];
-const SHROUD_TINT: [number, number, boolean] = [0x48463f, 0.2, true]; // 布の暗さを保つ（明るく寄せると、骨の山と同じ淡い塊になる）
 
 type Poses = [string, number][];
 const frames = (list: Poses, pose: string) => list.find((p) => p[0] === pose)?.[1] ?? 1;
@@ -150,39 +142,6 @@ export function knightFigure(off: Off, step: number, pose: KnPose, frame: number
   }));
 }
 
-/**
- * 三段目の薙ぎの残像：打つフレームの軌跡だけのスプライト。振り終えた後の姿に重ね、薄れさせて描く（描く側が不透明度を決める）。
- */
-export function knightHeavyTrail(step: number, gear: KnGear, off: Off): Sprite | null {
-  const tr = knTrail('attack3', 1, gear, off);
-  if (!tr) return null;
-  const name = `kntr:${off}:${gearKey(gear)}`;
-  return figure(name, step, (a) => [{ b: bakeTrail(name, tr, a, 1, HEAVY_ARC), dx: 0, dy: 0 }]);
-}
-
-/** 木を伐る・石を割る騎士（住民と同じ働く姿の 4 フレーム。両手で道具を握るので、盾・松明は持たない）。 */
-export function knightWorkFigure(hold: KnWork, step: number, frame: number, gear: KnGear): Sprite {
-  const f = wrap(frame, 4), name = `knw:${hold}:${f}:${gearKey(gear)}`;
-  return figure(name, step, (a) => layers(name, knightWork(hold, f, gear), a, { trail: knWorkTrail(hold, f), arc: RES_ARC }));
-}
-
-/** 地面に立てた松明（作業の間）。炎は時でゆらぐ。 */
-export function plantedTorchFigure(step: number, flick: number): Sprite {
-  const phase = wrap(flick, 4);
-  return figure(`torch:${phase}`, step, (a) => layers('torch', plantedTorch(), a, { flame: PLANTED_FLAME, phase }));
-}
-
-/** 集落の騎士の亡骸：授かった剣と鎧を着けたまま倒れている。住民の亡骸と同じく血の気のない灰へ寄せ、感染していれば病の色へ寄せる（鎧で肌が見えないので、斑でなく色で）。 */
-export function knightFallenFigure(gear: KnGear, step: number, sick = false): Sprite {
-  const name = `knf:${gearKey(gear)}${sick ? ':s' : ''}`;
-  return figure(name, step, (a) => layers(name, knight('shield', 'down', 0, 1, gear), a, { tint: sick ? SICK_CORPSE_TINT : CORPSE_TINT }));
-}
-
-/** 騎士の亡骸（行方知れずの騎士）。錆びて色の抜けた鎧で仰向けに横たわる。 */
-export function knightCorpseFigure(step: number): Sprite {
-  return figure('knc', step, (a) => layers('knc', knightCorpse(), a, { tint: KNIGHT_CORPSE_TINT }));
-}
-
 // ---------------------------------------------------------------------------------------------
 // 住民
 // ---------------------------------------------------------------------------------------------
@@ -242,75 +201,6 @@ export function heroFigure(look: ResidentLook, off: Off, weapon: HeroWeapon, ste
   }));
 }
 
-/** 騎士でない主人公の三段目の薙ぎの残像（knightHeavyTrail と同じ）。 */
-export function heroHeavyTrail(look: ResidentLook, off: Off, weapon: HeroWeapon, step: number, armorTier = 0): Sprite | null {
-  const l = toLook(look, armorTier > 0 ? { armor: Math.min(2, armorTier) } : {});
-  const tr = heroTrail(l, off, weapon, 'attack3', 1);
-  if (!tr) return null;
-  const name = `herotr:${lookKey(l)}:${off}:${weapon}`;
-  return figure(name, step, (a) => [{ b: bakeTrail(name, tr, a, 1, HEAVY_ARC), dx: 0, dy: 0 }]);
-}
-
-/**
- * 騎士でない主人公が手を動かす作業の姿（木を伐る時は斧）。住民の働く姿（4 フレーム）と同じ組み立てで、鍛冶場の鎧・傷の姿はそのまま。
- * 斧は両手で振るので、左手の丸盾・松明は持たない。
- */
-export function heroWorkFigure(look: ResidentLook, hold: Hold | undefined, step: number, frame: number, armorTier = 0, sick = false, mark: Wound = {}): Sprite {
-  const l = toLook(look, { hold, ...(sick ? { sick: true } : {}), ...(armorTier > 0 ? { armor: Math.min(2, armorTier) } : {}), ...woundOf(mark, 'work') });
-  const f = wrap(frame, frames(RES_POSES, 'work'));
-  const name = `herowork:${hold ?? ''}${lookKey(l)}:${f}`;
-  return figure(name, step, (a) => layers(name, resident(l, 'work', f), a, { trail: resTrail(l, 'work', f), arc: RES_ARC }));
-}
-
-/** 住民の亡骸（血の気のない灰へ寄せる。感染していれば病の色）。 */
-export function corpseFigure(look: ResidentLook, step: number, sick = false): Sprite {
-  const l = toLook(look, sick ? { sick: true } : {});
-  const name = `corpse:${lookKey(l)}`;
-  return figure(name, step, (a) => layers(name, corpse(l), a, { tint: CORPSE_TINT }));
-}
-
-/** 布に包んだ亡骸（疫病の穢れの元のまわり）。体つきだけが見た目に出る。 */
-export function shroudFigure(sex: 'm' | 'f', age: 'child' | 'adult' | 'elder', step: number, eyes = false): Sprite {
-  const l: Look = { sex, age, job: 'none', hair: 0, skin: 0, cloth: 0 };
-  const name = `shroud:${sex}${age}${eyes ? ':eyes' : ''}`;
-  return figure(name, step, (a) => layers(name, shroud(l, 1, eyes), a, { tint: SHROUD_TINT }));
-}
-
-/** 焼けた骸（大火の穢れの元のまわり）。体つきだけが見た目に出る。 */
-export function charredFigure(sex: 'm' | 'f', age: 'child' | 'adult' | 'elder', step: number): Sprite {
-  const l: Look = { sex, age, job: 'none', hair: 0, skin: 0, cloth: 0 };
-  const name = `charred:${sex}${age}`;
-  return figure(name, step, (a) => layers(name, charred(l), a));
-}
-
-/** 飢えて死んだ骸（飢えの穢れの元のまわり）。体つきだけが見た目に出る。 */
-export function starvedFigure(sex: 'm' | 'f', age: 'child' | 'adult' | 'elder', step: number): Sprite {
-  const l: Look = { sex, age, job: 'none', hair: 0, skin: 0, cloth: 0 };
-  const name = `starved:${sex}${age}`;
-  return figure(name, step, (a) => layers(name, starved(l), a));
-}
-
-/** 見捨てられて一人で死んだ者の、野ざらしの骸（見捨てられた町の穢れの元）。 */
-export function forsakenFigure(sex: 'm' | 'f', age: 'child' | 'adult' | 'elder', step: number): Sprite {
-  const l: Look = { sex, age, job: 'none', hair: 0, skin: 0, cloth: 0 };
-  const name = `forsaken:${sex}${age}`;
-  return figure(name, step, (a) => layers(name, forsaken(l), a));
-}
-
-/** 寝床で毛布をかけたまま骨になった者（見捨てられた町の、閉ざした家の中）。 */
-export function abedFigure(sex: 'm' | 'f', age: 'child' | 'adult' | 'elder', step: number): Sprite {
-  const l: Look = { sex, age, job: 'none', hair: 0, skin: 0, cloth: 0 };
-  const name = `abed:${sex}${age}`;
-  return figure(name, step, (a) => layers(name, abed(l), a));
-}
-
-/** 起き上がった住民（屍者の姿・その人の見た目に屍者の傷み）。 */
-export function risenFigure(look: ResidentLook, step: number, pose: string, frame: number): Sprite {
-  const l = toLook(look, { risen: true }), f = wrap(frame, frames(UNDEAD_POSES, pose));
-  const name = `risen:${lookKey(l)}:${pose}:${f}`;
-  return figure(name, step, (a) => layers(name, resident(l, pose as never, f), a));
-}
-
 // ---------------------------------------------------------------------------------------------
 // アンデッド
 // ---------------------------------------------------------------------------------------------
@@ -352,95 +242,12 @@ export function undeadFigure(kind: UndeadKind, step: number, pose: string, frame
 
 // ---- 土の下から這い出す ----
 
-/** 前かがみに立つ姿（最後の姿）になる、這い出した割合。 */
-export const EMERGE_STAND = EMERGE_ENDS[4];
-/** 2・3 の姿で、体を引き上げきるまでの、その姿の間の割合（残りは土を押してもがく）。 */
-const HOIST = 0.35;
-/** もがく間に体が沈む深さと、その回数（一つの姿の間に）。 */
-const WRITHE = 0.6, WRITHES = 3;
-const EMERGE_GRIP: Partial<Record<UndeadKind, (f: number) => number>> = {
-  zombie: (f) => risenEmergeGrip(ZOMBIE, f), skeleton: skEmergeGrip, bloated: blEmergeGrip,
-};
-const emergeTops = new Map<UndeadKind, number>();
-
-/**
- * 這い出した割合 p（0〜1）での姿の番号と、画像を沈める深さ（モデルの単位。描く側は土の線より下を描かない）。
- * 1〜3 の姿は両手の高さまで沈め、手が土の縁に着いて見えるようにする。体は一気に引き上げては止まってもがき、少しずつ出る
- * （立った姿のまま一定の速さでせり上げると、地面から押し出される人形に見える）。
- */
-export function emergeAt(kind: UndeadKind, p: number): { frame: number; sink: number } {
-  const grip = EMERGE_GRIP[kind];
-  if (!grip) return { frame: 0, sink: 0 };
-  let f = EMERGE_ENDS.findIndex((e) => p < e);
-  if (f < 0) f = EMERGE_ENDS.length - 1;
-  const a = f ? EMERGE_ENDS[f - 1] : 0, u = Math.min(1, Math.max(0, (p - a) / (EMERGE_ENDS[f] - a)));
-  const writhe = (Math.floor(u * WRITHES * 2) % 2) * WRITHE;
-  switch (f) {
-    case 0: {
-      // 手（骸骨兵は剣）の先から突き出る：はじめは手の先まで土の中。
-      const top = emergeTop(kind), t = 1 - (1 - u) * (1 - u);
-      return { frame: 0, sink: top + (grip(1) - top) * t };
-    }
-    case 1: return { frame: 1, sink: grip(1) + writhe };
-    case 2: case 3: {
-      const from = grip(f - 1), to = grip(f);
-      return u < HOIST ? { frame: f, sink: from + (to - from) * (u / HOIST) } : { frame: f, sink: to + writhe };
-    }
-    case 4: return { frame: 4, sink: grip(3) * 0.5 * (1 - u) };
-    default: return { frame: 5, sink: 0 };
-  }
-}
-
-/** 這い出す者の足元の土の大きさ（体の幅に合わせる）。 */
-const MOUND_SIZE: Partial<Record<UndeadKind, number>> = { zombie: 1, skeleton: 1, bloated: 1.3 };
-/** 土がこぶのまま盛り上がりきるまでの割合と、這い出しきって土が沈みはじめる割合。 */
-const SWELL_UP = 0.1, SETTLE = EMERGE_STAND;
-const LIFTS = 6;
-
-/**
- * 這い出した割合 p での足元の土：はじめはこぶが盛り上がり（手はこれを突き破る）、土の縁をつかむ姿から割れた輪になり、
- * 立ち上がる姿の間に地面へ沈んで消える。平たい穴の印にしないのは、足元に置いた円盤に見えるため。lift は高さの割合（焼く数を抑えるため段に丸める）。
- * rim は輪の手前の縁の高さ：体はこの分だけ浅く沈め、土の縁をつかむ手が輪の上に着いて見えるようにする。
- */
-export function emergeMound(kind: UndeadKind, p: number): { stage: MoundStage; size: number; lift: number; rim: number } | null {
-  const size = MOUND_SIZE[kind];
-  if (!size || p >= 1) return null;
-  const step = (t: number) => Math.max(1, Math.round(Math.min(1, t) * LIFTS)) / LIFTS;
-  if (p < EMERGE_ENDS[0]) return { stage: 'swell', size, lift: step(1 - (1 - Math.min(1, p / SWELL_UP)) ** 2), rim: 0 };
-  const lift = p < SETTLE ? 1 : step(1 - (p - SETTLE) / (1 - SETTLE));
-  return { stage: 'open', size, lift, rim: MOUND_H * size * lift * 0.8 };
-}
-
-/** 盛り上がる土（emergeMound）。輪は奥（back）と手前（front）に分けて焼き、体の後ろと前に描く。 */
-export function moundFigure(stage: MoundStage, side: MoundSide, size: number, lift: number, step: number): Sprite {
-  const name = `mound:${stage}:${side}:${size}:${lift}`;
-  return figure(name, step, (a) => layers(`${name}:${step}`, mound(stage, side, a, size, lift), a));
-}
-
-/** 這い出す姿 0 の、いちばん高い所（伸ばした手・剣の先）。 */
-function emergeTop(kind: UndeadKind): number {
-  let top = emergeTops.get(kind);
-  if (top != null) return top;
-  const m = UNDEAD[kind].model('emerge', 0);
-  let k = 0;
-  for (let i = m.mat.length - 1; i >= 0; i--) if (m.mat[i]) { k = Math.floor(i / (m.w * m.d)); break; }
-  top = (k + 1) / m.r;
-  emergeTops.set(kind, top);
-  return top;
-}
-
-/** 背骨の長虫の節（頭から i 番目。脚の前後は i でずれ、3 つに 1 つは古い血で黒ずむ）。step は節の向き。 */
-export function wormSegFigure(i: number, step: number, frame: number, down = false): Sprite {
-  const kind = down ? 'segdown' : i % 3 === 1 ? 'stain' : 'seg', f = down ? 0 : wrap(frame + i, frames(SEG_POSES, kind));
-  const name = `seg:${kind}:${f}`;
-  return figure(name, step, (a) => layers(name, wormSeg(kind, f), a));
-}
-
 /** 並の敵の体を、引き伸ばさずにモデルごと大きく作った姿（主・名のある者）。res は細かさの倍率。 */
-export type GiantKind = 'skeleton' | 'wraith' | 'sourcelord' | 'deadknight' | 'tree' | 'armor' | 'worm' | 'bell';
+export type GiantKind = 'skeleton' | 'wraith' | 'sourcelord' | 'deadknight' | 'tree' | 'armor' | 'worm' | 'bell' | 'beetle' | 'dog';
 const GIANT: Record<GiantKind, (p: string, f: number, r: number) => Model> = {
   skeleton: (p, f, r) => skeleton(p as never, f, r), wraith: (p, f, r) => wraith(p as never, f, r), sourcelord: (p, f, r) => lord(p as never, f, r), deadknight: (p, f, r) => deadKnight(p as never, f, r),
   tree: (p, f, r) => tree(p as never, f, r), armor: (p, f, r) => armor(p as never, f, r), worm: (p, f, r) => wormHead(p as never, f, r), bell: (p, f, r) => bell(p as never, f, r),
+  beetle: (p, f, r) => beetle(p as never, f, r), dog: (p, f, r) => dog(p as never, f, r),
 };
 export function giantFigure(kind: GiantKind, step: number, pose: string, frame: number, res: number): Sprite {
   const f = wrap(frame, frames(UNDEAD[kind].poses, pose)), name = `giant:${kind}:${res}:${pose}:${f}`;
@@ -524,11 +331,6 @@ export function bonesFigure(step: number): Sprite {
   return figure('bones', step, (a) => layers('bones', bones(), a));
 }
 
-/** 折り重なった骨の山（死者の群れで落ちた町。場面の飾りで弔えない）。 */
-export function boneHeapFigure(step: number): Sprite {
-  return figure('boneheap', step, (a) => layers('boneheap', boneHeap(), a));
-}
-
 /** 穢れの樹の根：予兆（割れる土。2 フレーム）と、突き出た根。 */
 export function rootFigure(spike: boolean, step: number, frame = 0): Sprite {
   const kind = spike ? 'root' : 'mound', f = wrap(frame, frames(ROOT_POSES, kind));
@@ -540,9 +342,3 @@ export function rootFigure(spike: boolean, step: number, frame = 0): Sprite {
 // 動物
 // ---------------------------------------------------------------------------------------------
 
-/** 野の動物（鹿・兎・猪）。 */
-export function animalFigure(kind: AnimalKind, step: number, pose: 'idle' | 'walk' | 'run' | 'down', frame: number): Sprite {
-  const f = wrap(frame, frames(AN_POSES, pose));
-  const name = `an:${kind}:${pose}:${f}`;
-  return figure(name, step, (a) => layers(name, animal(kind, pose, f), a));
-}
