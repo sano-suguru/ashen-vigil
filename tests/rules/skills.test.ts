@@ -30,7 +30,7 @@ function cast(id: string, set: (g: Game) => void = () => undefined, ticks = 200)
   return { dealt: g.tally.dealt - d0, trace: parts.join(), g };
 }
 
-test('完成の条件：技は 36 種以上、技を変える固有装備は 40 種以上、武器 6 系統と力 3 系統', () => {
+test('技は 36 種以上、技を変える固有装備は 40 種以上、武器 6 系統と力 3 系統', () => {
   expect(SKILL_IDS.length).toBeGreaterThanOrEqual(36);
   expect(UNIQUE_IDS.filter((u) => UNIQUES[u].skill && UNIQUES[u].tweak).length).toBeGreaterThanOrEqual(40);
   expect(new Set(SKILL_IDS.map((s) => SKILLS[s].fam)).size).toBe(9);
