@@ -4,7 +4,7 @@ const grown = (l: number): number => Math.min(1, Math.max(0, (l - 4) / 8));
 /** 敵の体力の倍率。 */
 export const foeHp = (l: number): number => 1.35 * (1 + 0.4 * grown(l)) * (1 + 0.15 * (l - 1)) * 1.066 ** (l - 1);
 /** 主の体力の倍率。二つ目・三つ目の形を見せ切る長さ（一戦 1〜2 分）にする。 */
-export const BOSS_HP = 2.7;
+export const BOSS_HP = 3.4;
 /** 敵の傷の倍率。主人公の体力と守りの伸びに合わせる。 */
 export const foeDmg = (l: number): number => 2.05 * (1 + 0.25 * grown(l)) * (1 + 0.105 * (l - 1)) * 1.018 ** (l - 1);
 /** 武器の強さ。敵の体力との差は、能力・効果・技の組み合わせで埋める。 */
