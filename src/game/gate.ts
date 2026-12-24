@@ -194,7 +194,7 @@ export function innerGate(g: Game, b: Building): boolean {
   return !!s && isGate(b.type) && innerWall(b, s);
 }
 
-/** 外の囲いが破られた夜（警鐘が鳴った時）：内に残した門を閉め、聖堂のまわりに籠もる。夜明けにほかの門と一緒に開く。 */
+/** 外の囲いが破られて警鐘が鳴った夜：内に残した門を閉め、聖堂のまわりに籠もる。夜明けにほかの門と一緒に開く。 */
 export function shutInner(g: Game, sid: number): void {
   const s = g.settlement(sid);
   if (!s || s.fallen) return;

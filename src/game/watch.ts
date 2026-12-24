@@ -653,7 +653,8 @@ function struckSpot(g: Game, s: Settlement, b: Building): { at: { x: number; y: 
   if (Math.hypot(inside.x - s.x, inside.y - s.y) > rimAt(s, inside.x, inside.y) - 8) inside = ringPost(g, s, Math.atan2(oy, ox));
   let best: { x: number; y: number } | null = null, bd = PERCH_WALK;
   const feet = towers(g, s).map((t) => towerSpot(g, t));
-  for (const o of g.bOf(s)) if (guardStair(s, o) && isStanding(o)) { const st = stairOf(o); feet.push(standAt(g, st.foot.x, st.foot.y)); }
+  // 内に残した石壁まで迫られたら、その石壁の石段にも上がる。
+  for (const o of g.bOf(s)) if ((guardStair(s, o) || (innerWall(b, s) && hasStair(o))) && isStanding(o)) { const st = stairOf(o); feet.push(standAt(g, st.foot.x, st.foot.y)); }
   // 叩かれている柵の踏み台は、どの高い所より先に（柵越しに突ける）。
   for (const o of steps(g, s)) if (o.fence === b.id) { const f = stepFoot(g, o); if (perchAt(g, s, f.x, f.y)?.fence === b.id) return { at: f, perch: true }; }
   for (const f of feet) {
@@ -721,7 +722,8 @@ export function raise(g: Game, s: Settlement, x: number, y: number, cause?: Buil
   //   叫びは破れた所を言うので、破れた所（x, y）はそのまま使い、駆けつける所だけを戸口の前にする。
   const ch0 = fenced(g, s) ? undefined : hallOf(g, s);
   const rally = ch0 ? { x: ch0.doorX, y: ch0.doorY + DOOR_GUARD } : { x, y };
-  shutInner(g, s.id);
+  // 外の囲いが破られていれば、内に残した門を閉ざす（囲いが無傷なら、夜番が行き来できるよう開けておく）。
+  if ((cause && (isWall(cause.type) || cause.type === 'wallstub')) || g.bOf(s).some((b) => isWall(b.type) && b.broken && !b.plug && !innerWall(b, s))) shutInner(g, s.id);
   const cur = g.watchAlarm.get(s.id);
   const a = { ...cur, x: rally.x, y: rally.y, quiet: 0 };
   g.watchAlarm.set(s.id, a);

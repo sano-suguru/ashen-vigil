@@ -96,7 +96,9 @@ export function initialMiasma(g: Game, s: Site): number {
   else if (s.kind === 'graveyard') m = 50;
   else if (s.kind === 'ruin') {
     const t = g.world.history.towns.find((o) => o.id === s.town);
-    m = t ? ({ plague: 80, horde: 80, fire: 70, famine: 65, abandoned: 60 } as const)[t.cause] : FALL_ADD;
+    // 遊んでいる間に落ちた集落も、落ち方で決める（同じ落ち方の跡なら、始まる前の町と同じだけ主が手強い）。
+    const cause = t?.cause ?? s.source?.cause;
+    m = cause ? ({ plague: 80, horde: 80, fire: 70, famine: 65, abandoned: 60 } as const)[cause] : FALL_ADD;
   }
   const b = g.world.history.battle;
   if (dist(s.x, s.y, b.x, b.y) < b.r) m = Math.max(m, 80);
@@ -376,6 +378,7 @@ export function raiseAltar(g: Game, s: Site): void {
   // 火に送られなかった主の骸は、また主として起き上がる（骸はもう地面に残らない）。
   st.remains = null;
   st.defiled = (st.defiled ?? 0) + 1;
+  st.defiledAt = miasma(g, s);
   // 跡地の畑は荒れる。
   for (const b of g.buildings) {
     if (b.type !== 'farm' || dist(b.x, b.y, s.x, s.y) > s.r * 1.4 + 40) continue; // 場所の縁の外に置いた畑も含む

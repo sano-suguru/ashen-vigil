@@ -827,12 +827,13 @@ export function lordOf(g: Game, siteId: number): Undead | undefined {
 /**
  * 場所の強さ（0.8..1.4）：穢れの濃さで決める（遠さでは決めない）。始まりの濃さ（町の落ち方・古戦場・特別な場所）と、いまの濃さを半分ずつ効かせる。
  * 穢れは夜ごとに増えるので、いまの濃さだけで決めると、しばらく経った世界ではどの場所も一番強くなり、危なさが歴史から読めなくなる。
- * 再び穢れた場所は、始まりの濃さを下回る分を数えない（戻った主が、始まりの主より弱くならないように）。
+ * 再び穢れた場所は、その時の濃さが始まりより薄かった分を足す（戻った主が始まりの主より弱くならず、骨を弔えばそこから弱まるように）。
  */
 export function sitePower(g: Game, s: Site): number {
   const from = Miasma.initialMiasma(g, s), now = Miasma.miasma(g, s);
   const over = (m: number) => Math.max(0, Math.min(1, (m - Miasma.ALTAR_AT) / (Miasma.MIASMA_MAX - Miasma.ALTAR_AT)));
-  return 0.8 + 0.3 * over(from) + 0.3 * over(g.siteState[s.id]?.defiled ? Math.max(from, now) : now);
+  const back = g.siteState[s.id]?.defiledAt;
+  return 0.8 + 0.3 * over(from) + 0.3 * over(back == null ? now : now + Math.max(0, from - back));
 }
 
 /** 場所の祭壇の主（特別な場所・歴史の場所は固有の主）。 */

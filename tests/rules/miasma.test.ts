@@ -77,8 +77,20 @@ describe('はじめの穢れ', () => {
     const first = sitePower(g, s);
     M.add(g, s, -30);
     expect(sitePower(g, s)).toBeLessThan(first);
-    g.siteState[s.id].defiled = 1;
+    M.raiseAltar(g, s);
     expect(sitePower(g, s)).toBeCloseTo(first);
+    M.add(g, s, -M.BONE_SUB); // 戻った後に骨を弔えば、そこから弱まる
+    expect(sitePower(g, s)).toBeLessThan(first);
+  });
+
+  test('遊んでいる間に落ちた集落の跡も、落ち方で主の強さが変わる', () => {
+    const g = newGame();
+    const s = g.world.sites.find((o) => o.kind === 'ruin' && o.source && M.initialMiasma(g, o) < 80)!;
+    s.town = undefined;
+    s.source!.cause = 'famine';
+    const famine = sitePower(g, s);
+    s.source!.cause = 'horde';
+    expect(sitePower(g, s)).toBeGreaterThan(famine);
   });
 
   test('はじめはどの場所にも祭壇がある', () => {

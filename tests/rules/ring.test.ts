@@ -242,6 +242,77 @@ describe('柵の輪', () => {
     expect(gate.open).toBe(true);
   });
 
+  test('もう一方の門の外を囲い足す時も、その区画の奥行きで石壁を残すか決める（先に囲い足した区画に引きずられない）', () => {
+    // 先の区画が深くても、新しい区画が浅ければ（外の柵がまだ木）、そこの石壁は残さない。
+    const { g, s } = innerVillage();
+    const had = g.bOf(s).filter((b) => innerWall(b, s)).length;
+    s.gates.reverse();
+    annex(g, s);
+    expect(g.bOf(s).filter((b) => innerWall(b, s))).toHaveLength(had);
+    // 先の区画が浅くて石壁が残っていなくても、新しい区画が深ければ、そこの石壁は残す。
+    const h = newGame(), t = h.home;
+    clearFallen(h);
+    buildRing(h, t);
+    annex(h, t);
+    expect(h.bOf(t).filter((b) => innerWall(b, t))).toHaveLength(0);
+    stoneRing(h, t);
+    t.gates.reverse();
+    annex(h, t);
+    expect(h.bOf(t).filter((b) => innerWall(b, t)).length).toBeGreaterThan(0);
+  });
+
+  test('石壁を残した集落でも、建てた家と見張り台の戸口へは、囲いの内を歩いて行ける', () => {
+    for (const seed of [2, 4]) { // どちらも、確かめずに建てると行けない家ができた世界
+      const g = newGame(seed), s = g.home;
+      clearFallen(g);
+      buildRing(g, s);
+      for (let n = 0; n < 3; n++) {
+        stoneRing(g, s);
+        annex(g, s);
+        for (const [type, max] of [['house', 20], ['watchtower', 2], ['brazier', 3]] as const) for (let k = 0; k < max; k++) {
+          const b = Village.plan(g, s, type);
+          if (!b) break;
+          b.progress = 1;
+        }
+      }
+      Village.rebuildNav(g);
+      const ch = g.bOf(s).find((b) => b.type === 'chapel')!;
+      for (const b of g.bOf(s)) if (b.type === 'house' || b.type === 'watchtower')
+        expect(findPath(g.world, ch.doorX, ch.doorY + 6, b.doorX, b.doorY + 6), `${seed} の ${b.type}`).toBeTruthy();
+    }
+  });
+
+  test('囲いが無傷なら、内に敵が現れて警鐘が鳴っても、内に残した門は閉めない', () => {
+    const { g, s, gate } = innerVillage();
+    teleport(g, s.x, s.y);
+    jumpToDusk(g);
+    run(g, 3);
+    Watch.raise(g, s, s.x, s.y + 60);
+    expect(gate.open).toBe(true);
+  });
+
+  test('内に残した石壁が叩かれたら、守り手はその石壁の石段に上がって射る', () => {
+    const { g, s } = innerVillage();
+    teleport(g, s.x, s.y);
+    jumpToDusk(g);
+    run(g, 3);
+    for (const b of g.bOf(s).filter((b) => b.type === 'watchtower')) g.removeBuilding(b);
+    const wall = g.bOf(s).find((b) => innerWall(b, s) && Watch.hasStair(b))!;
+    g.watchStruck.clear();
+    Watch.onStruck(g, wall);
+    expect(g.watchStruck.get(s.id)![0].perch).toBe(true);
+  });
+
+  test('外の柵と内の石壁が両方破られたら、外の柵から直す', () => {
+    const { g, s } = innerVillage();
+    const inner = g.bOf(s).find((b) => innerWall(b, s) && b.type === 'stonewall')!;
+    const outer = g.bOf(s).find((b) => b.type === 'palisade' && !innerWall(b, s))!;
+    for (const b of [inner, outer]) { b.broken = true; b.hp = 0; }
+    expect(Village.chooseConstruction(g, s)).toBe(outer);
+    outer.broken = false; outer.hp = outer.maxHp;
+    expect(Village.chooseConstruction(g, s)).toBe(inner);
+  });
+
   test('囲い足しを重ねると、同じ門の外の区画が両脇へ広がる', () => {
     const g = newGame();
     const s = g.home;
