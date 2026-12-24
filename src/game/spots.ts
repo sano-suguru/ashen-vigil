@@ -20,6 +20,7 @@ const ONCE = new Set(['chest', 'lower', 'pull', 'light', 'bell', 'break', 'cut',
 export function spotShown(g: Game, s: Spot): boolean {
   if (s.when && !has(g, s.when)) return false;
   if (s.unless && has(g, s.unless)) return false;
+  if (s.kind === 'keep' && g.flags[`got:${s.data}`]) return false; // 頼まれた品は、深い夜でも二つは出ない
   if (ONCE.has(s.kind) && g.flags[flagOf(g, s)]) return false;
   if (s.kind === 'post') return !guarded(g, s);
   return true;
@@ -115,7 +116,7 @@ export function buryBoss(g: Game, id: string): void {
   // 深い夜で同じ主を何度も弔える。二度目からは減らし、際限なく積み上がらないようにする。
   const n = g.flags[`rite:${id}`] = (g.flags[`rite:${id}`] ?? 0) + 1, [stat, v] = RITE[id];
   g.rites.push([stat, Math.round((v * 10) / n ** 2) / 10]); g.refresh();
-  g.fx({ k: 'bury', x: g.hero.x, y: g.hero.y });
+  g.fx({ k: 'bury', x: g.hero.x, y: g.hero.y, text: id });
   settled(g, id);
 }
 /** 土地の主の始末がついた。土地が息を吹き返すのを、時を早めて見せる。 */
@@ -138,12 +139,13 @@ export function bindBoss(g: Game, id: string): void {
 export function deepen(g: Game): void {
   g.depth++;
   for (const k of Object.keys(g.flags)) if (/^(slain|done|buried|bound|won|site|horde|lord):/.test(k) || (k.includes('/') && !k.startsWith('home/'))) delete g.flags[k];
-  g.cleared = {}; g.enter('home'); g.schedule(2);
+  g.cleared = {}; g.named = {}; g.enter('home'); g.schedule(2);
 }
 /** 名のある敵の亡骸。弔えば経験と残滓、宿せば穢れが一つ。 */
 export function settleNamed(g: Game, dropId: number, bury: boolean): void {
   const i = g.drops.findIndex((d) => d.id === dropId); if (i < 0) return;
   const d = g.drops[i]; g.drops.splice(i, 1);
+  const left = g.named[g.zone.id], k = left?.findIndex((q) => q.x === d.x && q.y === d.y) ?? -1; if (k >= 0) left!.splice(k, 1);
   if (bury) { g.gainXp(40 + d.n * 16); g.gain('dust', 6); g.hero.flasks = g.stats.flask;  g.fx({ k: 'bury', x: d.x, y: d.y }); } else {
     const t = g.rng.pick(TAINT_IDS); g.taints.push(t); g.hero.hp = Math.max(1, g.hero.hp * 0.5); g.fx({ k: 'bind', x: d.x, y: d.y, text: t });
   }

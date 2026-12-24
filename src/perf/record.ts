@@ -19,7 +19,7 @@ const MAX_SEGS = 12;
 
 /** このフレームの状況（main.ts がフレームの終わりに入れる）。 */
 export interface FrameCtx {
-  /** 何をしている間か：title（題字）・memory（これまでの早送り）・play・rest（休む早送り）・lapse（時が流れる）・menu。 */
+  /** 何をしている間か：title（題字）・play・menu。 */
   phase: string;
   night: boolean;
   /** 最後にカメラを回してからの秒。 */

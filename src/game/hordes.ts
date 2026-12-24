@@ -30,7 +30,7 @@ export const HORDES: readonly HordeKind[] = [
   { id: 'crows', name: '黒い空', sign: '今日は鳥がいない。みんな、どこかに集まっている。', hint: '空から来る。罠は踏まれない。弩と弓、広い技を。', mix: [['crow', 7], ['hanged', 2], ['archer', 1]], n: 1.25, roads: 3, from: 5 },
   { id: 'under', name: '静かな夜', sign: '……何も見えない。何も聞こえない。そっちの方が嫌だ。', hint: '地の下から、壁の内に出る。灯のそばを離れない。', mix: [['worm', 2.4], ['beetle', 4], ['zombie', 2]], n: 0.85, roads: 3, from: 10 },
   { id: 'march', name: '崩れない隊列', sign: '太鼓だ。叩いている者がいる。', hint: '旗持ちが全体を速め、強める。先に旗を折る。', mix: [['deadknight', 2.4], ['banner', 1], ['skeleton', 4], ['archer', 2]], n: 0.85, roads: 1, from: 9, rank: 1 },
-  { id: 'hunt', name: '月の獣', sign: '群れの足跡が、人の足跡から始まっている。', hint: '速く、壁を越え、主人公を直に狙う。', mix: [['werewolf', 1.2], ['dog', 5]], n: 0.8, roads: 2, from: 14 },
+  { id: 'hunt', name: '月の獣', sign: '群れの足跡が、人の足跡から始まっている。', hint: '速い。壁を越えて、まっすぐあなたに来る。', mix: [['werewolf', 1.2], ['dog', 5]], n: 0.8, roads: 2, from: 14 },
   { id: 'iron', name: '歩く空き殻', sign: '鎧の音だけがする。中身の足音がない。', hint: '硬く、壁を壊す。打の一打と、崩す技が通る。', mix: [['armor', 2.4], ['beetle', 3], ['wraith', 1]], n: 0.75, roads: 2, from: 17 },
 ];
 export const hordeKind = (id: string): HordeKind => HORDES.find((h) => h.id === id)!;

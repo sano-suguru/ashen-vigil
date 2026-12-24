@@ -635,8 +635,6 @@ function barredHut(): VoxelModel {
 }
 /** 閉ざした家の壁のいちばん低い高さ（膝より高く）。描く側は、寝床の骸をこの高さの家の内の形で切る。 */
 export const HUT_WALL_Z = 11;
-/** 閉ざした家の内（壁の内側）の半ばの広さ（モデルの真ん中から、横と前後）。 */
-export const HUT_IN_U = 15, HUT_IN_V = 15;
 
 /** 燻る灰の床：灰色の灰に炭のかけらが混じり、ところどころ残り火が赤く覗く。縁は焦げた土。 */
 function ashBed(): VoxelModel {

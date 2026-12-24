@@ -20,7 +20,7 @@ const KEYS: readonly StatKey[] = ['dmg', 'cut', 'pierce', 'blunt', 'fire', 'holy
 export const emptyStats = (): Stats => Object.fromEntries(KEYS.map((k) => [k, 0])) as Stats;
 
 export function newHero(x: number, y: number): Hero {
-  return { x, y, vx: 0, vy: 0, wx: 0, wy: 0, z: 0, heading: 1.57, aim: 1.57, r: 6, hp: 1, spirit: 1, ward: 0, wardT: 0, act: null, buffer: null, combo: 0, comboT: 0, stop: 0, ghost: 0, dodgeCd: 0, dodges: 1, cds: {}, flasks: 3, flaskPart: 0, buffs: {}, statuses: { slow: 0, burn: 0, burnDps: 0, rot: 0, rotDps: 0, root: 0 }, moving: false, walk: 0, hurtT: 0, lastHitT: 9, dead: 0, wet: 0 };
+  return { x, y, vx: 0, vy: 0, wx: 0, wy: 0, z: 0, heading: 1.57, aim: 1.57, r: 6, hp: 1, spirit: 1, ward: 0, wardT: 0, act: null, buffer: null, combo: 0, comboT: 0, stop: 0, ghost: 0, dodgeCd: 0, dodges: 1, cds: {}, flasks: 3, buffs: {}, statuses: { slow: 0, burn: 0, burnDps: 0, rot: 0, rotDps: 0, root: 0 }, moving: false, walk: 0, hurtT: 0, lastHitT: 9, dead: 0, wet: 0 };
 }
 
 /** 装備・能力・弔いから能力を計算し直す。 */

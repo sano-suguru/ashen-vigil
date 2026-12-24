@@ -1,4 +1,4 @@
-// 鍛冶場と薬草台：狙った効果の装備を作る・鍛え直す・効果を替える・穢れを宿す。運だけで決まる物を置かない（設計書「成長と装備」）。
+// 鍛冶場と薬草台：狙った効果の装備を作る・鍛え直す・効果を替える・穢れを宿す。運だけで決まる物を置かない（設計書「ビルド」）。
 import type { Game } from './game';
 import type { Item, ItemKind, Mat, Mats, StatKey } from './types';
 import { Rng } from '../core/rng';

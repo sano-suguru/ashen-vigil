@@ -76,8 +76,6 @@ export const LAMP_CHAPEL = {
   graves: [[27, 24], [31, 25], [35, 23]] as const,
   front: 26,
 };
-/** 呪われた傷の鼓動の間（秒）。音の鼓動と、描画の脈打ちを合わせる。 */
-export const HEART_BEAT = 0.55;
 /** 聖堂の鐘の傾き（ラジアン）。聖堂のモデルの Math.floor(v / 20) 番目。0 が真っすぐ、1・2 が片側、3・4 が反対側。 */
 export const CHAPEL_BELL_TILT = [0, 0.16, 0.32, -0.16, -0.32] as const;
 

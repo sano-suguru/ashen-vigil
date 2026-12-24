@@ -11,6 +11,7 @@ import { TAINTS } from '../game/taints';
 import { UNIQUES, UNIQUE_IDS } from '../game/uniques';
 import { AIMS, affixRoom, bind, canAim, change, changeCost, commission, commissions, engrave, forge, forgeCost, temper, temperCost, buy, purse, wares, unbind, uniqueCost } from '../game/craft';
 import { BUILDS, BUILD_KINDS, MAX_BUILD_LEVEL, upgradeCost } from '../game/builds';
+import { canSave } from '../game/save';
 import { afford, repairAll, repairCost, upgrade } from '../game/base';
 import { hordeKind } from '../game/hordes';
 import { hourName, DAY_LEN } from '../game/clock';
@@ -199,11 +200,13 @@ export class Ui {
   key(code: string): boolean {
     const g = this.g, k = this.host.settings.keys;
     if (this.waitKey) { if (code !== 'Escape') { for (const a of ACTIONS) if (k[a.id] === code) k[a.id] = k[this.waitKey]; k[this.waitKey] = code; saveSettings(this.host.settings); } this.waitKey = null; this.redraw?.(); return true; }
+    // 開いている画面のボタンはここで押し、キーを遊びの側へ渡さない（閉じた同じ押しで回避が出ないように）。
+    if (this.panel && (code === k.use || code === 'Enter' || code === 'Space')) { const e = document.activeElement; (e instanceof HTMLButtonElement && this.panel.contains(e) ? e : this.panel.querySelector<HTMLButtonElement>('button.main:not(.off)'))?.click(); return true; }
     if (!g) { if (code === 'Escape' && this.panel) { this.back(); return true; } return !!this.panel; }
     if (code === 'Escape') { if (this.panel) this.back(); else if (this.building) this.building = null; else if (this.speech) this.speech = null; else this.menu(); return true; }
-    const page = PAGES.find(([, , a]) => a && k[a] === code)?.[0] ?? (code === 'Tab' ? 'gear' : undefined);
+    const page = PAGES.find(([, , a]) => a && k[a] === code)?.[0] ?? (code === 'Tab' && !Object.values(k).includes('Tab') ? 'gear' : undefined);
     if (page && g.hero.dead <= 0) { if (this.panel?.classList.contains('book') && this.page === page) this.closePanel(); else if (!this.panel || this.panel.classList.contains('book')) { this.building = null; this.book(page); } return true; }
-    if (this.panel) { if (code === k.use || code === 'Enter' || code === 'Space') { const e = document.activeElement; if (!(e instanceof HTMLButtonElement)) this.panel.querySelector<HTMLButtonElement>('button.main:not(.off)')?.click(); else if (code === k.use) e.click(); else return false; } return code !== 'Enter' && code !== 'Space'; }
+    if (this.panel) return true;
     if (code === k.build && g.zone.id === 'home' && !g.horde && g.hero.dead <= 0) { this.building = this.building ? null : { kind: 'palisade', rot: 0 }; this.speech = null; return true; }
     if (this.building) {
       const n = /^Digit(\d)$/.exec(code), i = n ? (+n[1] + 9) % 10 : -1;
@@ -261,6 +264,7 @@ export class Ui {
 
   private show(kind: string, title: string, draw: (body: HTMLElement) => void, o: { back?: string; stay?: boolean } = {}): void {
     const first = !this.panel;
+    this.waitKey = null; // 操作の画面から別の画面へ移ったら、キーの待ち受けをやめる
     this.panel?.remove();
     const body = el('div', 'body'), p = el('div', `panel iron ${kind}`, title && el('h2', '', title), body);
     if (o.back) p.dataset.back = o.back; if (o.stay) p.dataset.stay = '1';
@@ -399,8 +403,8 @@ export class Ui {
   private rest(): void {
     this.show('small', '灯の前', (body) => {
       const g = this.g!, due = g.plan?.day === g.day && !g.flags[`horde:${g.day}`], done = !!g.flags[`horde:${g.day}`];
-      body.append(btn('日暮れまで休む', () => { this.closePanel(); g.waitTo('dusk'); }, '', g.time >= DAY_LEN * 0.6), btn(['夜明けまで眠る', due ? el('span', 'small', '　今夜は眠れない') : null], () => { this.closePanel(); g.waitTo('dawn'); this.host.save(); }, 'main', due),
-        btn([el('span', 'nm', '灯を高く上げる', el('span', 'small', done ? '今夜の大群は、もう去った' : due ? 'すぐに大群を迎える' : '次の大群を、今夜に呼ぶ'))], () => { this.closePanel(); g.callHorde(); }, '', done || !g.plan));
+      body.append(btn('日暮れまで休む', () => { this.closePanel(); g.waitTo('dusk'); }, '', g.time >= DAY_LEN * 0.6), btn(['夜明けまで眠る', due ? el('span', 'small', '　今夜は眠れない') : null], () => { this.closePanel(); g.waitTo('dawn'); this.host.save(); }, '', due),
+        btn([el('span', 'nm', '灯を高く上げる', el('span', 'small', done ? '今夜の大群は、もう去った' : due ? 'すぐに大群を迎える' : g.plan ? '次の大群を、今夜に呼ぶ' : 'まだ、大群の来る気配はない'))], () => { this.closePanel(); this.host.save(); g.callHorde(); }, '', done || !g.plan));
       const c = repairCost(g); if (Object.keys(c).length) body.append(btn([el('span', 'nm', '置いた物をすべて直す'), costRow(c, g.store)], () => { repairAll(g); this.again(); }));
     });
   }
@@ -449,7 +453,7 @@ export class Ui {
       const g = this.g!;
       b.append(btn('続ける', () => this.closePanel(), 'main'), btn('設定', () => this.settings('menu')), btn('操作', () => this.keys('menu')),
         btn([el('span', 'nm', `難しさ：${HARDNESS[g.hard].name}`, el('span', 'small', HARDNESS[g.hard].desc))], () => { g.hard = (g.hard + 1) % HARDNESS.length; this.again(); }),
-        btn('記録して題へ戻る', () => { this.closePanel(); this.host.quit(); }));
+        btn(canSave(g) ? '記録して題へ戻る' : ['題へ戻る', el('span', 'small down', '　戦いの間と倒れている間は記録できない。直前の記録から続く')], () => { this.closePanel(); this.host.quit(); }));
     });
   }
   settings(back = ''): void {

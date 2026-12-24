@@ -1,4 +1,4 @@
-// 能力：段階が上がるたびに一つ選ぶ。いつでも、代わりを払わずに振り直せる（設計書「成長と装備」）。
+// 能力：段階が上がるたびに一つ選ぶ。いつでも、代わりを払わずに振り直せる（設計書「ビルド」）。
 import type { StatKey } from './types';
 
 export interface Talent { id: string; line: string; tier: number; name: string; text: string; stats?: readonly (readonly [StatKey, number])[]; flags?: Record<string, number>; max: number }

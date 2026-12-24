@@ -32,6 +32,7 @@ export class Cues {
       const o = { pan: far > 12 ? panOf(e.x, e.y) : 0, distance: far };
       if (e.k === 'hit') { const s = e.text ? FOES[e.text]?.sound : ''; this.play(BONY.has(s ?? '') ? 'hb' : 'hf', [BONY.has(s ?? '') ? 'hit_bone' : 'hit_flesh', 0.7, 0.035], now, o, 0.7 + Math.min(0.5, (e.n ?? 0) * 0.02)); continue; }
       if (e.k === 'kill') { const s = e.text ? FOES[e.text]?.sound : ''; this.play('kill', [s === 'bone' ? 'skeleton_rattle' : s === 'ghost' ? 'wraith_shriek' : 'finish', 0.6, 0.06], now, o); continue; }
+      if (e.k === 'bury' && e.text) this.audio.mourn();
       const c = CUES[e.k]; if (!c) continue;
       if (typeof c[0] === 'string') this.play(e.k, c as Cue, now, o); else (c as readonly Cue[]).forEach((q, i) => this.play(`${e.k}${i}`, q, now, o));
     }
