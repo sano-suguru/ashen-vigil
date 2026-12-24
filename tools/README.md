@@ -93,7 +93,7 @@
 
 ## モデルから作るテーブル（`gen:footprints`）
 
-建物と地形の物は、モデルの膝より高い所の形で歩けるマスを塞ぐ（設計書 §31「見た目とマス」）。形と、建物のモデルの大きさ（敷地）・体の外枠・灯りの位置は、ゲームのコードが描画のコードを import せずに済むよう、データ（`src/game/footprint-data.ts`）に入れてある。モデルを作り直して `tests/rules/footprint.test.ts` が不一致を検出したら、`npm run gen:footprints` でデータを作り直す。
+建物と地形の物は、モデルの膝より高い所の形で歩けるマスを塞ぐ（設計書「見た目とマス」）。形と、建物のモデルの大きさ（敷地）・体の外枠・灯りの位置は、ゲームのコードが描画のコードを import せずに済むよう、データ（`src/game/footprint-data.ts`）に入れてある。モデルを作り直して `tests/rules/footprint.test.ts` が不一致を検出したら、`npm run gen:footprints` でデータを作り直す。
 
 ## スクリーンショット（`shots:*`）
 
@@ -119,11 +119,11 @@ npm run shots:game -- --light 41 43     # 組み合わせてもよい
 | `npm run shots:dev` | 開発中の様子（スプライトスタッキング・モデル一覧・積もる物・人物・動きの一覧・地図・アンデッドの経路など）。描いているのは `tools/screens/devshots.html` | `tools/screens/out/dev/` |
 | `npm run shots:sizes` | ウィンドウサイズを変えた HUD・ウィンドウ。引数で大きさ（`960x540`）・`--hud`・シーン（`day`・`night`・`commoner`）を選べる。HUD の欄どうしの重なりと、はみ出しも出す | `tools/screens/out/sizes/` |
 | `npm run shots:atmos` | 同じシーンを「画面エフェクト」の 2 段階（低・高）で並べたものと、負荷の目安。Pillow が要る | `tools/atmos/out/` |
-| `npm run shots:compare -- 1,2,3` | シードごとの地図と実際の画面を並べ、世界の見分けがつくかを見る（設計書 §15 の「並べる試し」）。Pillow が要る | `tools/compare/out/` |
-| `npm run shots:place` | 置き場所の見比べ（設計書 §15 の置き場所の決まり）。町の跡（浄めた姿）・飢えの町の穢れの元（`famine`）・渡し場の町（`ferry`）・野原・冬の村・墓所（`grave_<番号>`。土地の形ごとに一つ、穢れた姿で）・特別な場所（`special_<種類>`。引いた全体を穢れた姿と浄めた姿（`_clean`）で、寄った縁から真ん中を `_near` で）を 1920×1080 の等倍で同じ寄せと時刻で撮る。`--seeds 3,4`・`--frame 0.09`・シーンの名前の一部（`ruin`）で絞れる | `tools/screens/out/place/` |
+| `npm run shots:compare -- 1,2,3` | シードごとの地図と実際の画面を並べ、世界の見分けがつくかを見る（設計書「並べる試し」）。Pillow が要る | `tools/compare/out/` |
+| `npm run shots:place` | 置き場所の見比べ（設計書「置き場所の決まり」）。町の跡（浄めた姿）・飢えの町の穢れの元（`famine`）・渡し場の町（`ferry`）・野原・冬の村・墓所（`grave_<番号>`。土地の形ごとに一つ、穢れた姿で）・特別な場所（`special_<種類>`。引いた全体を穢れた姿と浄めた姿（`_clean`）で、寄った縁から真ん中を `_near` で）を 1920×1080 の等倍で同じ寄せと時刻で撮る。`--seeds 3,4`・`--frame 0.09`・シーンの名前の一部（`ruin`）で絞れる | `tools/screens/out/place/` |
 | `npm run shots:turn -- house 1` | 一つのモデルを 16 の向きで並べる。ゲームと同じ大きさで焼いて拡大し、灯る窓のあるモデルは夜に窓を灯した姿も並べる。窓や屋根を直した時に、隠れる向き・崩れる向きを一枚で見る。型を省くとすべての型、`--snow 3` で雪の段、`--k 4` で拡大の倍率 | `tools/screens/out/turn/` |
 
-- `shots:dev` は、引数で撮る画面を絞れる（`npm run shots:dev -- motions`）。動きの一覧は、`npm run dev` の間に `/tools/screens/devshots.html?view=motions&cols=tend,stand,hurt,bandage` のように開くと、列（`cols`）と職業（`jobs`）を絞って見られる。倒れ伏した姿と亡骸の見比べ（`view=fallen`。§45）もある。回避の姿の一覧（`view=dodge`）は、`&all=1` を付けるとほかの姿も並べ、`&z=6` で大きくできる。
+- `shots:dev` は、引数で撮る画面を絞れる（`npm run shots:dev -- motions`）。動きの一覧は、`npm run dev` の間に `/tools/screens/devshots.html?view=motions&cols=tend,stand,hurt,bandage` のように開くと、列（`cols`）と職業（`jobs`）を絞って見られる。倒れ伏した姿と亡骸の見比べ（`view=fallen`）もある。回避の姿の一覧（`view=dodge`）は、`&all=1` を付けるとほかの姿も並べ、`&z=6` で大きくできる。
 - `shots:atmos` の負荷は、GPU のない環境ではソフトウェアで描くため、段階どうしの比較にしか使えない。実際の fps は、URL に `?fps` を付けて確かめる。
 
 画面を一つの用途で確かめるツールは、npm のコマンドを通さずに走らせる。
@@ -146,7 +146,7 @@ npm run shots:game -- --light 41 43     # 組み合わせてもよい
 `npm run dev` のときだけ使える（公開版には含まれない）。スクリーンショットのツールもこれを使っている。
 
 - `window.__av.game`・`window.__av.renderer`・`window.__av.ui` でゲームの状態を参照・変更できる。
-- `window.__av.photo = true` で写真モード（設計書 §57）に入り、`false` で戻る。対話が開いている時や早送りの間は入らない。
+- `window.__av.photo = true` で写真モードに入り、`false` で戻る。対話が開いている時や早送りの間は入らない。
 - URL の `?seed=N` でそのシードの新しい世界を、`?birth=farmer` などで生まれを選んで始められる。
 - URL の `?prof` で、左上に 1 フレームの描画の内訳を重い順に出す（1 秒ごとの平均。`src/render/prof.ts`）。`window.__av.prof()` で同じ内容を文字で受け取れる。
   - `?prof`：区切りで待たずに測る。各段はメインスレッドの時間（GL コマンドを発行する時間）。GPU を待つ時間は、待たされた所（多くは「仕上げ：絵を渡す」）に出る。「フレームの間隔」と「描画」の差は、ゲームを進める・UI・ブラウザの合成の時間。

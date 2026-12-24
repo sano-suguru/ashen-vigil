@@ -124,7 +124,7 @@ const rand = (a: number, b: number): number => a + Math.random() * (b - a);
 const WATER_VOL = 0.06;
 // 雨の録音。ループの始まりと終わり（秒）・大きさ・削る低い帯域。
 // 大きさは合成の雨（高い帯域＋低いざわめき）と帯域ごとに比べて決めた：300Hz より下は同じ、300Hz〜1kHz は 2dB 大きく、
-// 1〜3kHz は 6dB、3〜8kHz は 8dB 小さい（設計書「雨音の強さ」より大きくしない）。
+// 1〜3kHz は 6dB、3〜8kHz は 8dB 小さい（足音や戦いの音を埋めないよう、これより大きくしない）。
 /** 天気ごとの風の強さの倍率。 */
 export const WIND_WEATHER: Partial<Record<Weather, number>> = { cloudy: 1.15, storm: 1.9, rain: 1.2, snow: 0.75 };
 const RAIN_URL = new URL('../assets/ambience/rain.mp3', import.meta.url).href;
@@ -591,7 +591,7 @@ export class AudioEngine {
       }
     }
     // 帯域（600Hz〜8.5kHz）を通した後で、雨の録音と同じバランスにそろえる：前の帯域で切った白色ノイズより
-    // 300Hz〜1kHz は 2dB 大きく、1〜3kHz は 6dB・3〜8kHz は 8dB 小さい（設計書「雨音の強さ」を超えない）。
+    // 300Hz〜1kHz は 2dB 大きく、1〜3kHz は 6dB・3〜8kHz は 8dB 小さい（足音や戦いの音を埋めないよう、これを超えない）。
     let sum = 0;
     for (let ch = 0; ch < 2; ch++) {
       const d = buf.getChannelData(ch);
