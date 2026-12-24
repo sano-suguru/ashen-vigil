@@ -89,7 +89,10 @@ export interface LightSource {
   pyre?: boolean;
   /** 人の住む家の灯り（描画用。蛾が寄る）。 */
   home?: boolean;
-  /** 人の住む家（倉庫は除く）の戸口の灯りに付ける、その家の id（描画用）。描画はこの家の窓を灯し、夜半過ぎに戸口の光を狭める。 */
+  /**
+   * 人の住む家（倉庫は除く）の戸口の灯りに付ける、その家の id（描画用）。描画はこの家の窓を灯し、夜半過ぎに戸口の光を狭める。
+   * 倉庫まで窓を灯すと、人の住む家の見分けが崩れる。鍛冶場は夜の炉の火にもう意味があるので、窓の灯りで紛らわせない。
+   */
   homeId?: number;
   /** 内から灯る窓の光（描画用）。窓のガラスの真ん中（世界の位置と高さ）と、壁の外向き。描画がガラスを淡く光らせ、壁がこちらを向く時だけ見せる。 */
   pane?: { x: number; y: number; z: number; nx: number; ny: number };
@@ -241,7 +244,8 @@ export function lightSources(g: Game, rule = false, shot?: { x0: number; y0: num
       out.push({ x: b.doorX, y: b.doorY - 6, z: 14, r: tend ? 130 : 105, flicker: tend ? 0.9 : 0.4, warm: 0.8, power: 0.7, color: PRAYER, night: true });
       // 色ガラスの窓と、掛けた灯は石の聖堂だけ。
       if (chapelTier(b) !== STONE_CHAPEL) continue;
-      // 色ガラスの窓から落ちる赤と青（死霊は弱らない）。内から灯る尖頭窓ごとに、窓のすぐ外の地面へ小さく落とす。
+      // 色ガラスの窓から落ちる赤と青（死霊は弱らない）。内から灯る尖頭窓ごとに、窓のすぐ外の地面へ小さく落とす
+      // （大きな色の輪にすると、窓からの光に見えず、隣の家まで染める）。
       const c = Math.cos(b.rot), sn = Math.sin(b.rot);
       if (g.night) for (const [wx, wy, face, hue] of CHAPEL_WINDOWS) {
         const oy = face === 's' ? 1 : -1;

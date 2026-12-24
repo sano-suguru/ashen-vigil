@@ -10,6 +10,7 @@ export const slots = {
   feet: '足', back: '背中', belt: '腰', charm: '装飾品',
 };
 export type Slot = keyof typeof slots;
+// 荷は重さの整数で数える（自分で並べ替える手間を省く）。身に着けた分は数えない。
 export const weights: Record<Resource, number> = { iron: 2, stone: 2, wood: 2, food: 1, herb: 1 };
 export const qualities = ['粗悪', '普通', '上質', '傑作'] as const;
 
@@ -370,6 +371,7 @@ export function death(g: Game, r: Resident, at: { x: number; y: number }): void 
   o.pack = [];
 }
 
+// 弔った場所に、身に着けていた物を残す。家族として続けても自動では渡さない（運んで帰るか、後で足を運ぶかを選べるように）。
 export function release(g: Game, r: Resident, at: { x: number; y: number }): void {
   if (!r.outfit || r.alive) return;
   const items = Object.values(r.outfit.worn).filter(i => !i.chapel);

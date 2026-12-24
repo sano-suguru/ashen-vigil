@@ -320,7 +320,7 @@ function stairPerch(g: Game, b: Building): Perch {
 
 /**
  * (x, y) に立つ者が、そこから高い所に上がれるか：今の輪に接した見張り台の梯子の下なら台の上、石段の下なら石壁の上。
- * 丸太の柵と門には上がる所がない。
+ * 丸太の柵と門には上がる所がない（石壁に建て替える理由になる）。
  */
 export function perchAt(g: Game, s: Settlement, x: number, y: number): Perch | null {
   const S = BUILDING_SCALE_, range = 8;

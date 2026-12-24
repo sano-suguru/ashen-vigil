@@ -354,6 +354,7 @@ export function addRemains(g: Game, rid: number, x: number, y: number): void {
 /**
  * 屍者に傷を負わされた。何も着ていなければ 4 割で感染する。鎧を着ていれば、牙が肌まで通りにくく、
  * 受ける傷の減り（take）に合わせて確率が下がる（板金鎧で半分の 2 割）。盾で受けた一撃は噛まれていないので感染しない（body.ts）。
+ * 鍛えた鎧が、遊びの中でいちばん怖い感染にも効くようにする。
  */
 export function maybeInfect(g: Game, r: Resident, take = 1): void {
   if (!r.alive || r.infectedDay != null) return;
@@ -378,7 +379,7 @@ export function infectionLeft(g: Game, r: Resident): number {
   return r.infectedDay == null ? 0 : r.infectedDay + 2 - g.clock.day + 1;
 }
 
-/** 司祭が感染を診る。薬草があれば治り、なければ一日だけ延びる（一度の感染につき一度だけ）。 */
+/** 司祭が感染を診る。薬草があれば治り、なければ一日だけ延びる（一度の感染につき一度だけ。毎日延ばせると薬草が要らなくなる）。 */
 export function treatInfection(g: Game, s: Settlement, r: Resident, by: Resident | null): 'cured' | 'delayed' | 'none' {
   if (r.infectedDay == null) return 'none';
   // 薬師のいる集落では、薬草一つで二人を治せる。
@@ -423,6 +424,7 @@ export function updateBlight(g: Game, _step = false): void {
   const drawn = new Set(w.blights.map((b) => b.site));
   w.blights = [];
   // 生きている集落の柵の内側には、穢れは入らない（聖堂の灯が退ける。灯のない祈りの場の村には入る）。
+  // 入れると、祭壇から離れた集落の畑まで実らなくなる。
   const safe = g.settlements.filter((s) => !s.fallen && (s.holy || g.bOf(s).some(isHall))).map((s) => ({ x: s.x, y: s.y, r: landR(s) + 40 }));
   if (JSON.stringify(safe) !== JSON.stringify(w.blightSafe)) {
     // 変わった所だけ焼き直す（縁は SAFE_OUT まで外へ揺れるので範囲が広く、変わらない集落まで焼き直すと重い）。

@@ -312,7 +312,7 @@ export function update(g: Game, dt: number): void {
   }
 }
 
-/** 運んでいる食料か、自分の集落の中にいれば蓄えから、勝手に食べる。 */
+/** 運んでいる食料か、自分の集落の中にいれば蓄えから、勝手に食べる（食べる手間で、戦いや見張りの手を止めさせない）。 */
 function autoEat(g: Game, r: Resident): void {
   const k = g.body;
   let from: string;

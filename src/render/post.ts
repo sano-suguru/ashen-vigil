@@ -691,7 +691,7 @@ export class Post {
     for (const key of Object.keys(this.targets)) this.release(key);
   }
 
-  /** 灯りは位置と半径・色と強さだけを送り、ピクセルごとに描いた順で明るい方を取る。 */
+  /** 灯りは位置と半径・色と強さだけを送り、ピクセルごとに描いた順で明るい方を取る（足すと、灯りの多い村が一面に照らされ、輪と輪の間の闇が消える）。 */
   lightMap(out: Target, lamps: number[], amb: number[], sheen: WebGLTexture | null, gain: number): void {
     const gl = this.gl;
     gl.disable(gl.SCISSOR_TEST);

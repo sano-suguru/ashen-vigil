@@ -1,5 +1,6 @@
 // 人の姿（主人公・騎士・住民）を、体によらない一つの名前で頼む。
-// 描く側は姿を一度だけ決め、どの体でもこの名前で頼む。体ごとの表は、すべての姿を持たないと型で通らない。
+// 描く側は姿を一度だけ決め、どの体でもこの名前で頼む。体ごとの表は、すべての姿を持たないと型で通らない
+// （体ごとに姿を決め分けていた時は、ある体にだけ作り忘れ、騎士が台の上でのけぞらなかった）。
 // その体にまだない姿は、表の中で今の代わりの姿を明示して埋め、「抜け」と書いておく。
 import { knightFigure, knightWorkFigure, heroFigure, heroWorkFigure, residentFigure, knightHeavyTrail, heroHeavyTrail, type Wound } from './figures';
 import type { KnPose, Off, KnGear, KnWork } from './stack/knight';

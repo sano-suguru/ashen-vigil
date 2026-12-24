@@ -79,7 +79,7 @@ function walled(g: Game, s: Settlement): boolean {
 
 /**
  * 要らなくなった垣を片づける：村が柵を立て始めた時と、めぐらせた家が無くなった時。払った資材の半分が蓄えに戻る
- * （付け柵・踏み台と同じ）。
+ * （付け柵・踏み台と同じ）。柵の輪の内に残すと、柵の内で待って破れ目で戦う夜の守りの邪魔になる。
  */
 export function tidyHedges(g: Game, s: Settlement): void {
   const own = g.bOf(s);

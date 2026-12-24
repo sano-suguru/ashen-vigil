@@ -482,7 +482,7 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
 
 export function onDawn(g: Game): void {
   for (const s of g.settlements) {
-    // 聖都からは開拓者も移り住む人も出ない（迎えるだけ）。
+    // 聖都からは開拓者も移り住む人も出ない（迎えるだけ。出すと、ほかの集落の数が聖都の大きさに引きずられる）。
     if (s.fallen || s.holy) continue;
     maybePioneer(g, s);
     maybeMigrate(g, s);
@@ -497,7 +497,8 @@ export function onDawn(g: Game): void {
 
 /** r が集落を出てよいか。leaving は一緒に出ていく人（欠かせない役目の残りを数える時に除く）。 */
 function canLeave(g: Game, s: Settlement, r: Resident, leaving: Resident[] = []): boolean {
-  // 騎士は誓った集落を離れない。感染した人・外の小屋の人・匿われている人・匿うかを問われている人・主人公への申し出の相手も出ていかない。
+  // 騎士は誓った集落を離れない。感染した人・外の小屋の人・匿われている人・匿うかを問われている人・主人公への申し出の相手も出ていかない
+  // （病が勝手によそへ広がらないように、主人公が決めかけている事が急に消えないように）。
   if (r.age < 15 || r.greyDay != null || r.trip || r.inside != null && g.night || r.id === g.heroRid || r.job === 'knight') return false;
   if (r.infectedDay != null || r.exiled != null || r.hidden || g.pendingHide.includes(r.id) || g.life.proposal === r.id) return false;
   // 主人公の家族（連れ合い・親・子・孫・兄弟）、主人公が手当てしている人も、自分からは出ていかない

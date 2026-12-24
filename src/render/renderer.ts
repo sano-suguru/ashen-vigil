@@ -119,7 +119,10 @@ export { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX } from './camera';
 const MINI_MAX = 0.9;
 /** 明るく見せる目印を探す、場所の真ん中（特別な場所・歴史の場所）・穢れの元（廃村の町の目印）からの距離。 */
 const MARK_NEAR = 60;
-/** 物の裏に隠れた人物の輪郭の色：自分・味方（住民と騎士）・敵の三つ。どの背景の上でも読めるように選び、UI の色には合わせない。 */
+/**
+ * 物の裏に隠れた人物の輪郭の色：自分・味方（住民と騎士）・敵の三つ。どの背景の上でも読めるように選び、UI の色には合わせない。
+ * 住民と騎士は分けない（隠れている間にどちらかを知る必要はない）。
+ */
 const XRAY_HERO = 'rgb(150,190,220)';
 const XRAY_ALLY = 'rgb(220,206,170)';
 const XRAY_FOE = 'rgb(200,70,60)';
@@ -1175,6 +1178,7 @@ export class Renderer {
       // 粒の大きさは画面の 1 ピクセルのまま。基準よりピクセルの粗い画面では、粗くなった分だけ薄くする。
       grainK: Math.min(1, this.viewK),
       // 闇の中の死者の縁は月の側の光なので、月と同じく晴れた夜に強く、深い森で弱い。月のない夜も無くしはしない（闇の中に何かいることは読めるように）。
+      // 遠さでは変えず、遠くは霧と画面の端の暗さに任せる（遠くを薄くすると、野の群れが見えない）。
       foeRim: dk * (FOE_RIM_DARK + (1 - FOE_RIM_DARK) * byWeather(wxw, MOON_WEATHER)) * (1 - this.atmo.dark * 0.5),
       foeEye: dk,
     }, this.prof || this.marks ? pm : undefined);
@@ -1270,6 +1274,7 @@ export class Renderer {
 
   private buildLightMap(g: Game, dk: number): void {
     const cam = this.cam, post = this.post;
+    // なめらかな明暗だけなので、細かさはウィンドウの高さに合わせて変えない（法線マップと違う）。
     const light = post.target('light', Math.ceil(this.canvas.width / 2), Math.ceil(this.canvas.height / 2));
     const W = light.w, H = light.h;
     const sc = W / this.canvas.width;
@@ -1719,7 +1724,7 @@ export class Renderer {
       if (rng() < dt * (low ? 8 : 16) * fire) this.motes.push({ x: rm!.x + (rng() - 0.5) * 18, y: rm!.y + (rng() - 0.5) * 8, z: 6 + rng() * 8, vx: (rng() - 0.5) * 12, vy: (rng() - 0.5) * 8, vz: 20 + rng() * 26, life: 0, max: 0.8 + rng() * 1.4, kind: 'ember' });
     }
     // 祭壇ができる手前まで穢れた場所：穢れた地面のあちこちから、灰緑の靄が湧いて低く這う。境目に近いほど多く濃い。
-    // 湧く所は場所ごとに決めた 24 の点（縁寄りに多い）から選ぶ。
+    // 湧く所は場所ごとに決めた 24 の点（縁寄りに多い）から選ぶ。黒いぼかしの脈打ちで見せると、シーンの明るさが変わって見える。
     for (const st of g.world.sites) {
       if (sourceUp(g, st)) continue;
       const m = miasma(g, st);
@@ -1739,6 +1744,7 @@ export class Renderer {
     // 濃い野：夜は地の下の死者が這い出す濃さの野に、昼はとりわけ濃く死者が残る野に、同じ靄が低く這う。
     // 「ここは歩くと危ない」を地面で分からせる。湧く所は見えている所から乱数で拾い、濃いほど多く湧く。
     // 死者の出る濃さより薄い野にも、薄い靄が疎らに這い始め、穢れた場所に近づくにつれ濃くなる（穢れた場所の手前の野）。
+    // 死者の出る所でだけ湧かせると、靄が見えた時にはもう危ない所にいた。
     {
       const at = (g.night ? WILD_NIGHT : WILD_DAY) * WILD_FAINT;
       let want = dt * 40 * (((view.x1 - view.x0) * (view.y1 - view.y0)) / 600000) * (low ? 0.5 : 1);
@@ -2031,7 +2037,7 @@ export class Renderer {
   }
 
   /**
-   * 倒れ伏した主人公の画面：縁から闇が狭まり、血が流れるほど狭く暗くなる。鼓動に合わせてわずかに脈打つ。
+   * 倒れ伏した主人公の画面：縁から闇が狭まり、血が流れるほど狭く暗くなる。鼓動に合わせてわずかに脈打つ。残り時間は数字で出さない。
    * 文字のレイヤーに描くので、名札・吹き出し（呼ぶ声・駆けつける住民の声）は闇の上に残る。
    */
   private drawFading(g: Game): void {
@@ -2865,6 +2871,7 @@ export class Renderer {
 
   /**
    * 火で落ちた廃村の家の跡と目印は、生きた集落の建物が焼け落ちる時と同じ傷みで煤けさせて描く（モデルは作り直さない）。
+   * 人の跡だけが焼けていると、町が焼け落ちたように見えない。
    * 家の跡はもとから崩れた形なので、さらに崩して深く焦がす。目印は何の町だったか分かるように、崩さず焦げだけにする（SCORCHED）。
    */
   private burntProps(world: Game['world']): Map<number, number> {
@@ -3548,7 +3555,7 @@ export class Renderer {
   /**
    * 墓守が撒いた塩：亡骸の体のすぐ外を、こぼした塩の細い筋が細長く囲む。
    * 粒は亡骸のスプライトのピクセルにそろえて一ピクセルずつ置き（点で描いた画像から浮かないように）、手で撒いたので筋は少し揺れ、
-   * 三つほど途切れ、外に少しこぼれる。並びは亡骸ごとに決まる。光らないくすんだ灰白で、効いている晩ははっきり、効き終えたら薄く残る。
+   * 三つほど途切れ、外に少しこぼれる。並びは亡骸ごとに決まる。等間隔の粒にすると、光る飾りや選択の印に見える。光らないくすんだ灰白で、効いている晩ははっきり、効き終えたら薄く残る。
    */
   private drawSalt(c: Corpse, sp: Sprite, live: boolean): void {
     const ctx = this.ctx, k = this.cam.zoom;
@@ -3586,7 +3593,7 @@ export class Renderer {
   }
 
   /**
-   * 建ち上がった・崩れた建物を見つけて、土煙を上げる（ふだんの遊びでも、早送りでも）。
+   * 建ち上がった・崩れた建物を見つけて、土煙を上げる（ふだんの遊びでも、早送りでも）。柵や壁が破られたこと・集落が落ちたことを見落とさせない。
    * 早送りの景色では一日が一瞬で過ぎるので、土煙を大きく長くして、増えたのを見落とさないようにする。
    * これまでの早送りで、その年に建っていた建物が現れた時も、建ち上がったものとして同じに上げる。
    */
@@ -5571,7 +5578,8 @@ export class Renderer {
 
   /**
    * 見張り台・石壁の上（登り降りの途中も）の主人公。梯子では台の方を向いて登り、上では弓（矢が尽きたら石）を持つ。
-   * 騎士は騎士の姿のまま、騎士でない主人公は住民の弓・石・梯子の姿（鍛冶場の鎧はそのまま）。引いている間の印は、飛び道具の落ちる所の目印（drawGroundMarks）と狙う敵の縁（drawUndead）。
+   * 騎士は騎士の姿のまま、騎士でない主人公は住民の弓・石・梯子の姿（鍛冶場の鎧はそのまま）。引いている間の印は、飛び道具の落ちる所の目印（drawGroundMarks）と狙う敵の縁（drawUndead）
+   * だけで、線の図形や照準は重ねない（絵の中の物でないと浮いて見える）。
    */
   private drawBodyAloft(g: Game, time: number, pass?: FigurePass): void {
     const k = g.body, e = heroAloft(g)!, pr = this.heroShown(g)!, cl = heroLook(g);

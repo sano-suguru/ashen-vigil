@@ -110,7 +110,8 @@ function finishGather(g: Game, i: number, rock: boolean): void {
   const s = settlementOf(g);
   const base = rock ? 3 : 5;
   const m = (s ? workMul(g, s, rock ? 'stone' : 'wood') : 1) * yieldMul(r, 'gather') * (skill(r, 'gather') >= 30 ? 1.5 : 1);
-  // 持ちきれない分は置いていく（木は一振り分減る）。満ちていれば伐り始められない（startGather）。
+  // 持ちきれない分は失う（木は一振り分減る）。地面に残して拾い直す仕組みは持たない（木も岩もそばにあり、袋を空けて戻って伐り直せば同じ）。
+  // 満ちていれば伐り始められない（startGather）。
   const amt = Math.min(roomFor(g, rock ? 'stone' : 'wood'), Math.max(1, Math.round(base * m)));
   if (amt <= 0) return;
   p.amount--;

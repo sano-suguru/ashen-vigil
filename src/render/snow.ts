@@ -82,7 +82,7 @@ export function warmthAt(warm: readonly Warm[], x: number, y: number): number {
  * 日の向きは世界に決まっているので、建物の形と向きごとに一度作れば変わらない（stack.ts の shadeMask）。
  */
 export type ShadeMask = { key: string; x0: number; y0: number; w: number; h: number; k: Uint8Array };
-/** 建物の陰：その建物の中心と、陰の形。 */
+/** 建物の陰：その建物の中心と、陰の形。向きと長さは昼の影に合わせ、雪の白い所と影を食い違わせない。 */
 export type Shade = { x: number; y: number; m: ShadeMask };
 
 /** 建物の陰の濃さ（0..1）。 */
@@ -99,7 +99,7 @@ export function shadeAt(shade: readonly Shade[], x: number, y: number): number {
 /**
  * 雪の厚さ（0..1。0 は地面が見える）。level は雪の深さの段を 0..1 にした値、drift は吹き溜まりのむら、warm は暖かさ、shade は建物の陰。
  * 陰の中は日に溶かされないので厚く残り、暖かい家の陰の側でも雪が残る（日なたの側だけ地面が出る）。
- * 薄い所は、雪の点と地面の点がまだらに混ざって描かれる（焼く側が、この値とドットごとの乱数で選ぶ）。
+ * 薄い所は、雪の点と地面の点がまだらに混ざって描かれる（焼く側が、この値とドットごとの乱数で選ぶ。ぼかした灰色の膜にすると、ドットの地面から浮く）。
  */
 export function snowDepth(g: number, level: number, drift: number, warm: number, shade = 0): number {
   const hold = HOLD[g];

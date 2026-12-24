@@ -1,5 +1,5 @@
 // 家の名。親から子へ受け継ぐ。材料は、その家の始まりの人の仕事・土地・生まれ。
-// 呼び方は「粉挽きのハンス」「葦沼のマルタ」「ハルデのヨハン」。
+// 呼び方は「粉挽きのハンス」「葦沼のマルタ」「ハルデのヨハン」。同じ名前の人を見分け、血筋を見せるため。夫婦はそれぞれ自分の家の名のまま。
 import type { Job } from '../art/kinds';
 import { Rng } from '../core/rng';
 import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from '../world/terrain';
@@ -63,7 +63,7 @@ export function inherit(father: Resident | null, mother: Resident | null, r: Res
   if (h) r.house = h;
 }
 
-/** 家の名を添えた呼び方（「粉挽きのハンス」）。人物の表示・墓碑・手帳の見出しに使う。 */
+/** 家の名を添えた呼び方（「粉挽きのハンス」）。人物の表示・墓碑・手帳の見出しに使う（知らせや台詞は、長くなるので名前だけ）。 */
 export function fullName(r: Pick<Resident, 'name' | 'house'>): string {
   return r.house ? `${r.house}の${r.name}` : r.name;
 }

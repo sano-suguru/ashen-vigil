@@ -344,7 +344,7 @@ const UNDEAD: Record<UndeadKind, UndeadDef> = {
 /** アンデッド一体（変わり種は屍者だけ）。 */
 export function undeadFigure(kind: UndeadKind, step: number, pose: string, frame: number, variant?: UndeadVariant, gear?: KnGear): Sprite {
   const d = UNDEAD[kind], v = kind === 'zombie' ? variant : undefined, f = wrap(frame, frames(d.poses, pose));
-  // 集落の騎士が起き上がった屍騎士は、亡骸と共にあった剣と鎧の段で描く。
+  // 集落の騎士が起き上がった屍騎士は、亡骸と共にあった剣と鎧の段で描く（夜ごとに起き上がる行方知れずの騎士と見分けられ、自分たちの騎士だったと分かるように）。
   const kg = kind === 'deadknight' ? gear : undefined;
   const name = `ud:${kind}:${v ?? ''}:${kg ? gearKey(kg) : ''}:${pose}:${f}`;
   return figure(name, step, (a) => layers(name, kg ? deadKnight(pose as never, f, 1, kg) : d.model(pose, f, v), a, { trail: kg ? knTrail(pose as never, f, kg) : d.trail?.(pose, f), arc: d.arc }));
@@ -365,7 +365,8 @@ const emergeTops = new Map<UndeadKind, number>();
 
 /**
  * 這い出した割合 p（0〜1）での姿の番号と、画像を沈める深さ（モデルの単位。描く側は土の線より下を描かない）。
- * 1〜3 の姿は両手の高さまで沈め、手が土の縁に着いて見えるようにする。体は一気に引き上げては止まってもがき、少しずつ出る。
+ * 1〜3 の姿は両手の高さまで沈め、手が土の縁に着いて見えるようにする。体は一気に引き上げては止まってもがき、少しずつ出る
+ * （立った姿のまま一定の速さでせり上げると、地面から押し出される人形に見える）。
  */
 export function emergeAt(kind: UndeadKind, p: number): { frame: number; sink: number } {
   const grip = EMERGE_GRIP[kind];
@@ -398,7 +399,7 @@ const LIFTS = 6;
 
 /**
  * 這い出した割合 p での足元の土：はじめはこぶが盛り上がり（手はこれを突き破る）、土の縁をつかむ姿から割れた輪になり、
- * 立ち上がる姿の間に地面へ沈んで消える。lift は高さの割合（焼く数を抑えるため段に丸める）。
+ * 立ち上がる姿の間に地面へ沈んで消える。平たい穴の印にしないのは、足元に置いた円盤に見えるため。lift は高さの割合（焼く数を抑えるため段に丸める）。
  * rim は輪の手前の縁の高さ：体はこの分だけ浅く沈め、土の縁をつかむ手が輪の上に着いて見えるようにする。
  */
 export function emergeMound(kind: UndeadKind, p: number): { stage: MoundStage; size: number; lift: number; rim: number } | null {

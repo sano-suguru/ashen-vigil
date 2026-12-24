@@ -24,7 +24,7 @@ const TOUCH = 12;
 /** 見失ってから赤が残る秒。気づく距離のこの倍の中にいる間は見失わない。 */
 export const HOLD = 4;
 const KEEP = 1.4;
-/** この近さで初めて気づいた時、主人公がはっとする。同じ驚きが続かないよう、間を置く。 */
+/** この近さで初めて気づいた時、主人公がはっとする（近い時だけが驚きになる）。同じ驚きが続かないよう、間を置く。 */
 export const STARTLE_R = 40;
 export const STARTLE_T = 0.6;
 const STARTLE_GAP = 3;
@@ -144,7 +144,10 @@ export function canStartle(g: Game): boolean {
   return !k.dead && !k.down && k.action === 'none' && !k.channel && !bodyAloft(g);
 }
 
-/** すぐそばで初めて気づいた：主人公が敵の方へ振り向いて構え、半歩身を引く（描画）と、短い低い音。 */
+/**
+ * すぐそばで初めて気づいた：主人公が敵の方へ振り向いて構え、半歩身を引く（描画）と、短い低い音。
+ * 振り向くのは姿だけで、操作の向きは変えない。画面は揺らさない（打たれた時の揺れと紛れる）。
+ */
 function startle(g: Game, u: Undead): void {
   g.startleT = STARTLE_T;
   g.startleGap = STARTLE_GAP;

@@ -594,6 +594,7 @@ export function roomFor(g: Game, x: number, y: number): boolean {
 /** 開拓の行き先を探す。浄化した廃村を空いた土地より優先する。 */
 export function pickFoundingSpot(g: Game, from: Settlement): { x: number; y: number; siteId?: number } | null {
   // 出発する集落から歩いて行ける所だけ（川向こうの、渡れない陸には開かない）。
+  // 廃村には、門の前の水（gateFrontDry）を見ない。場所が決まっているので、見ると川のそばの廃村に住み直せなくなる。
   const gate = from.gates[0] ?? { x: from.x, y: from.y };
   const ruins = g.world.sites
     .filter((st) => st.kind === 'ruin' && st.purified && dist(st.x, st.y, from.x, from.y) < 2600)

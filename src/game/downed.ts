@@ -489,7 +489,10 @@ const WARN_R = 70, WATCHER_R = 170, WARN_GAP = 5;
 /** 柵・石壁に止められない者（壁を抜ける死霊・柵を跳び越える人狼）。 */
 const overWall = (u: Undead): boolean => u.kind === 'wraith' || u.kind === 'werewolf';
 
-/** 主人公が向いていない側から屍者が近づいたら、主人公を見ている守り手が向きを叫ぶ（向きは主人公の向きから言う）。 */
+/**
+ * 主人公が向いていない側から屍者が近づいたら、主人公を見ている守り手が向きを叫ぶ（言われた人が振り向けばよい言葉なので、
+ * 警鐘の叫びの方角と違い、向きは主人公の向きから言う）。
+ */
 function warnHero(g: Game, dt: number): void {
   const k = g.body;
   if (g.warnT > 0) { g.warnT -= dt; return; }

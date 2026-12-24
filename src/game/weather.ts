@@ -273,6 +273,7 @@ export function planNight(g: Game, tell = true): void {
  * start 秒後に来る天気 w が兆しになるか（prev はその直前の天気）。変わる物だけを兆しにする：続く天気・
  * 今見えている天気・それより穏やかな降り物（嵐の後の雨）は兆しにしない。ただし降り物は、今の天気の後に
  * 兆しの間合いより長い切れ間があれば、また降る物として兆しにする（嵐がやんで晴れ、夜中に雨）。
+ * 降っている最中に「降りそうだ」と言うと、兆しが信じられなくなる。
  */
 function isNews(g: Game, w: Weather, prev: Weather, start: number): boolean {
   const wx = g.wx;

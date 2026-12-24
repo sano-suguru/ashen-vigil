@@ -87,7 +87,7 @@ export function cursedCount(g: Game): number {
   return n;
 }
 
-/** その日の夜に獣になるか（呪われた日を 1 日目として、3 日目から一晩おき）。 */
+/** その日の夜に獣になるか（呪われた日を 1 日目として、3 日目から一晩おき。決まった間隔なので、気づけば誰がいつ呪われたかを推し量れる）。 */
 export function turnsOn(r: Resident, day: number): boolean {
   if (r.curseDay == null) return false;
   const n = day - r.curseDay + 1;
