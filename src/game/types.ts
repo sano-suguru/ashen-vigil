@@ -853,6 +853,8 @@ export interface SiteState {
   rewarded?: boolean;
   /** 再び穢れた回数。 */
   defiled?: number;
+  /** 再び穢れた時の濃さが始まりより薄かった分。主の強さに足す（穢れが満ちた分だけ減る。miasma.ts の add）。 */
+  lordBoost?: number;
   /** 穢れ 0..100。 */
   miasma?: number;
   /** 鎮まりかけ（主が討たれたが、穢れが 25 以上残るか、主の骸がまだ火に送られていない）。 */

@@ -3,13 +3,15 @@
 import { describe, expect, it, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Site } from '../../src/game/types';
+import { sitePower } from '../../src/game/expedition';
 import * as M from '../../src/game/miasma';
 import * as Npc from '../../src/game/npc';
 import * as Funeral from '../../src/game/funeral';
 import { BLIGHT_REACH, SAFE_OUT } from '../../src/world/world';
 import { raidSites } from '../../src/game/undead';
 import { hasLord } from '../../src/game/expedition';
-import { newGame, reload, run, teleport, toDay, toDawn, slayLord, fencedOf, knightOf, clearFallen } from '../helpers/game';
+import * as Places from '../../src/game/settlement';
+import { campOf, newGame, reload, run, teleport, toDay, toDawn, slayLord, fencedOf, knightOf, clearFallen } from '../helpers/game';
 
 /** 生きている集落から 400 より離れた、祭壇のある廃村（自分の集落に近い順）。 */
 function lonelyRuin(g: Game): Site {
@@ -51,6 +53,64 @@ describe('はじめの穢れ', () => {
     expect(init('graveyard').every((v) => v >= 50)).toBe(true);
     expect(init('ruin').every((v) => v >= 60 && v <= 80)).toBe(true);
     expect(g.world.sites.every((o) => o.purified || M.miasma(g, o) >= M.initialMiasma(g, o))).toBe(true);
+  });
+
+  test('場所の強さは遠さでなく穢れから決まる：濃く落ちた所ほど強く、骨を弔って薄めれば弱まり、時が経っても差が残る', () => {
+    const g = newGame();
+    const at = (v: number) => g.world.sites.find((o) => M.sourceUp(g, o) && M.initialMiasma(g, o) === v)!;
+    const grave = at(50), plague = at(80);
+    expect(sitePower(g, grave)).toBeCloseTo(0.8);
+    expect(sitePower(g, plague)).toBeGreaterThan(sitePower(g, grave));
+    const x = plague.x, before = sitePower(g, plague);
+    plague.x = g.world.vx; // 集落のそばでも変わらない
+    expect(sitePower(g, plague)).toBe(before);
+    plague.x = x;
+    M.add(g, plague, -M.BONE_SUB);
+    expect(sitePower(g, plague)).toBeLessThan(before);
+    for (const s of [grave, plague]) M.add(g, s, 100);
+    expect(sitePower(g, plague)).toBeGreaterThan(sitePower(g, grave));
+    expect(sitePower(g, grave)).toBeGreaterThan(0.8);
+  });
+
+  test('再び穢れた場所の主は、始まりの主より弱くならない', () => {
+    const g = newGame();
+    const s = g.world.sites.find((o) => M.sourceUp(g, o) && M.initialMiasma(g, o) === 80)!;
+    const first = sitePower(g, s);
+    M.add(g, s, -30);
+    expect(sitePower(g, s)).toBeLessThan(first);
+    M.raiseAltar(g, s);
+    expect(sitePower(g, s)).toBeCloseTo(first);
+    M.add(g, s, 100); // 穢れが満ちきった後でも、骨を一つ弔えばそこから弱まる
+    const full = sitePower(g, s);
+    M.add(g, s, -M.BONE_SUB);
+    expect(sitePower(g, s)).toBeLessThan(full);
+  });
+
+  test('遊んでいる間に落ちた集落の跡は、同じ落ち方の始まりの町の跡と、同じ濃さから始まる', () => {
+    const g = newGame(), s = campOf(g);
+    Places.fall(g, s);
+    const site = g.world.sites[s.ruinSiteId!];
+    expect(M.miasma(g, site)).toBe(M.initialMiasma(g, site));
+  });
+
+  test('皆が逃げ延びて落ちた集落は、最後の死が昔の老衰でも、群れに落とされた跡になる', () => {
+    const g = newGame(), s = campOf(g);
+    const [old, ...rest] = g.rOf(s);
+    old.alive = false; old.deathDay = g.clock.day - 30; old.deathCause = '老衰';
+    for (const r of rest) { r.record.push({ day: g.clock.day, text: `${s.name}が落ちる最後の夜に逃げ延びた。` }); r.sid = -1; }
+    g.residentsChanged();
+    Places.fall(g, s);
+    expect(g.world.sites[s.ruinSiteId!].source?.cause).toBe('horde');
+  });
+
+  test('遊んでいる間に落ちた集落の跡も、落ち方で主の強さが変わる', () => {
+    const g = newGame();
+    const s = g.world.sites.find((o) => o.kind === 'ruin' && o.source && M.initialMiasma(g, o) < 80)!;
+    s.town = undefined;
+    s.source!.cause = 'famine';
+    const famine = sitePower(g, s);
+    s.source!.cause = 'horde';
+    expect(sitePower(g, s)).toBeGreaterThan(famine);
   });
 
   test('はじめはどの場所にも祭壇がある', () => {

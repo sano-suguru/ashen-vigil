@@ -198,6 +198,11 @@ export function wallLv(b: Building, s: Settlement): number {
   return b.ringLv ?? ringLv(s);
 }
 
+/** 囲い足した時に内に残した石壁・石の門か（今の輪より前の段の線に立つ物）。 */
+export function innerWall(b: Building, s: Settlement): boolean {
+  return b.ring != null && b.ringLv != null && b.ringLv < ringLv(s);
+}
+
 /** 見張り台の真ん中から柵の線までの距離（柵の内側にぴったり接して建てる）。 */
 export const TOWER_INSET = 28;
 

@@ -42,6 +42,7 @@ export function causeOfFall(lastCause: string, deaths: number): FallCause {
   if (/感染|病/.test(lastCause)) return 'plague';
   if (/飢え/.test(lastCause)) return 'famine';
   if (/火|焼/.test(lastCause)) return 'fire';
+  if (/老衰|去った/.test(lastCause)) return 'abandoned'; // 襲われず、静かに絶えた
   return 'horde';
 }
 

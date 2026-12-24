@@ -24,7 +24,7 @@ import * as Holy from './holy';
 import * as Npc from './npc';
 import { swornCount } from './oath';
 import * as Funeral from './funeral';
-import { sourceUp, FALL_ADD } from './miasma';
+import { sourceUp, initialMiasma } from './miasma';
 import { townLabel } from '../world/history';
 import { causeOfFall } from '../world/source';
 
@@ -530,7 +530,10 @@ export function fall(g: Game, s: Settlement, captureAbstract?: boolean): void {
   const rng = new Rng(g.world.seed ^ (s.id * 104729 + g.clock.day));
   // 穢れの元は、最後に人が籠もる聖堂の跡。落ち方は最後の死因から読む。
   const ch = g.bOf(s).find((b) => b.type === 'chapel');
-  const core = ch ? { x: ch.doorX, y: ch.doorY, core: 'chapel' as const, cause: causeOfFall(s.fallRecord.lastCause, s.fallRecord.deaths) } : undefined;
+  // 皆が逃げ延びて絶えた夜は、最後の死が何年も前のことがあるので、その死因でなく襲われて落ちたと読む。
+  const overrun = fled.length > 0 && (dead[0]?.deathDay ?? 0) < g.clock.day;
+  const cause = overrun ? 'horde' as const : causeOfFall(s.fallRecord.lastCause, s.fallRecord.deaths);
+  const core = ch ? { x: ch.doorX, y: ch.doorY, core: 'chapel' as const, cause } : undefined;
   const site = g.world.addSite('ruin', `${s.name}の跡`, s.x, s.y, 150, rng, core);
   // 陥落の跡は穢れて始まる。
   const pileCount = Math.max(3, Math.min(10, 3 + Math.floor(s.stock.iron / IRON_PER_PILE)));
@@ -553,7 +556,7 @@ export function fall(g: Game, s: Settlement, captureAbstract?: boolean): void {
     const n = g.world.placeCaches(rng, b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, rng.int(1, 2), true, undefined, lean);
     for (let i = 0; i < n; i++) g.cacheOpen.push(false);
   }
-  g.siteState.push({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0, miasma: FALL_ADD });
+  g.siteState.push({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0, miasma: initialMiasma(g, site) });
   g.wild = null; // 清めが止まり、跡が穢れる：野の濃さを作り直させる
   s.ruinSiteId = site.id;
   s.stock = { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 };

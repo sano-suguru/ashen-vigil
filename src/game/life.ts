@@ -8,7 +8,7 @@ import type { Game } from './game';
 import type { Settlement, RaidSize, Resident, Building } from './types';
 import { dist } from '../core/math';
 import { DETAIL_NEAR, DETAIL_FAR, MAX_SETTLEMENTS, RAID_RANGE } from './constants';
-import { wallSegs } from './ring';
+import { innerWall, wallSegs } from './ring';
 import { BUILD_DEFS, isStanding, isWall, isHall, nameOf } from './buildings';
 import { seasonOf, seasonName } from './time';
 import * as Village from './village';
@@ -400,7 +400,7 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   const holdLoss = holdP > 0 && g.rng.chance(holdP);
   if (excess <= 0) {
     // 守り切った。柵が少し傷む。
-    const wall = own.filter((b) => isWall(b.type) && isStanding(b));
+    const wall = own.filter((b) => isWall(b.type) && isStanding(b) && !innerWall(b, s));
     if (wall.length && power > 2) {
       const w = g.rng.pick(wall);
       w.hp = Math.max(1, w.hp - power * 4);
@@ -410,7 +410,7 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   const lines: string[] = [];
   // 建物が破られる（柵・門から、次に家）。
   let breaks = excess > 0 ? Math.floor(excess / 5 + g.rng.next()) : 0;
-  const walls = own.filter((b) => isWall(b.type) && isStanding(b));
+  const walls = own.filter((b) => isWall(b.type) && isStanding(b) && !innerWall(b, s)); // 内に残した石壁は、外の囲いの後ろにある
   const houses = own.filter((b) => (b.type === 'house' || b.type === 'storehouse' || b.type === 'smithy') && isStanding(b));
   let broke = 0;
   const fell: Building[] = [];

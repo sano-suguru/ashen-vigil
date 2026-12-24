@@ -7,9 +7,11 @@ import type { Building, Resident, Settlement, Undead } from './types';
 import { dist as dist_, angleDiff } from '../core/math';
 import { Rng } from '../core/rng';
 import { groupBuildings as groupBuildings_, isStanding as isStanding_, isWall, isGate, nameOf } from './buildings';
-import { ringSegs, ringTier, wallLv, onRing as onRing_, rimPoint, rimR, reachR, rimAt as rimAt_, insideRim as insideRim_ } from './ring';
+import { shutInner } from './gate';
+import { iceBreach, ringComplete } from './village';
+import { innerWall as innerWall_, ringSegs, ringTier, wallLv, onRing as onRing_, rimPoint, rimR, reachR, rimAt as rimAt_, insideRim as insideRim_ } from './ring';
 /** 屍者ごとに毎フレーム呼ぶのでローカル変数にコピーする（AGENTS.md）。 */
-const rimAt = rimAt_, insideRim = insideRim_;
+const rimAt = rimAt_, insideRim = insideRim_, innerWall = innerWall_;
 import { hallOf } from './settlement';
 import { mayStandNear as mayStandNear_, openCell as openCell_, cellCenter as cellCenter_ } from '../world/nav';
 import { BUILDING_SCALE, WATCH_RETREAT, RAID_RANGE, CELL as CELL_, GRID_W as GRID_W_ } from './constants';
@@ -124,7 +126,7 @@ export function armed(s: Settlement): boolean {
 
 /** 集落に、射手の上がる所（今の輪に接した見張り台・石段）があるか。 */
 export function hasPerch(g: Game, s: Settlement): boolean {
-  return g.bOf(s).some((b) => isStanding(b) && ((b.type === 'watchtower' && onRing(s, b)) || hasStair(b) || (b.type === 'fencestep' && fenceUp(g, b))));
+  return g.bOf(s).some((b) => isStanding(b) && ((b.type === 'watchtower' && onRing(s, b)) || guardStair(s, b) || (b.type === 'fencestep' && fenceUp(g, b))));
 }
 
 /** 踏み台の上り口（集落の内側の、踏み段の前の地面）。 */
@@ -227,6 +229,21 @@ export function hasStair(b: Building): boolean {
   return stairWall(b) && !b.plug;
 }
 
+/** 囲いの線に立つ物か（柵・石壁・門・町の壁の残り）。 */
+function isLineWall(b: Building): boolean {
+  return isWall(b.type) || b.type === 'wallstub';
+}
+
+/** 外の囲いに、敵の入れる所があるか（欠けた区画・塞いでいない破れ目・凍った水の側）。 */
+export function lineOpen(g: Game, s: Settlement): boolean {
+  return !ringComplete(g, s) || iceBreach(g, s) || g.bOf(s).some((b) => isLineWall(b) && b.broken && !b.plug && !innerWall(b, s));
+}
+
+/** 守り手が持ち場に使う石段か（囲い足した時に内に残した石壁の石段は、外の囲いに届かないので使わない）。 */
+function guardStair(s: Settlement, b: Building): boolean {
+  return hasStair(b) && !innerWall(b, s);
+}
+
 /** 石段の付く石壁か（塞いだ山で上がれなくても。描く時に崩れた石段を描くため）。 */
 export function stairWall(b: Building): boolean {
   return b.type === 'stonewall' && b.ring != null && b.ring % 2 === 0;
@@ -275,7 +292,7 @@ function towers(g: Game, s: Settlement): Building[] {
 function nearStair(g: Game, s: Settlement, x: number, y: number, max = 140): { x: number; y: number } | null {
   let best: { x: number; y: number } | null = null, bd = max;
   for (const b of g.bOf(s)) {
-    if (!hasStair(b) || !isStanding(b)) continue;
+    if (!guardStair(s, b) || !isStanding(b)) continue;
     const f = stairOf(b).foot;
     const d = dist(f.x, f.y, x, y);
     if (d < bd) { bd = d; best = standAt(g, f.x, f.y); }
@@ -647,7 +664,8 @@ function struckSpot(g: Game, s: Settlement, b: Building): { at: { x: number; y: 
   if (Math.hypot(inside.x - s.x, inside.y - s.y) > rimAt(s, inside.x, inside.y) - 8) inside = ringPost(g, s, Math.atan2(oy, ox));
   let best: { x: number; y: number } | null = null, bd = PERCH_WALK;
   const feet = towers(g, s).map((t) => towerSpot(g, t));
-  for (const o of g.bOf(s)) if (hasStair(o) && isStanding(o)) { const st = stairOf(o); feet.push(standAt(g, st.foot.x, st.foot.y)); }
+  // 内に残した石壁まで迫られたら、その石壁の石段にも上がる。
+  for (const o of g.bOf(s)) if ((guardStair(s, o) || (innerWall(b, s) && hasStair(o))) && isStanding(o)) { const st = stairOf(o); feet.push(standAt(g, st.foot.x, st.foot.y)); }
   // 叩かれている柵の踏み台は、どの高い所より先に（柵越しに突ける）。
   for (const o of steps(g, s)) if (o.fence === b.id) { const f = stepFoot(g, o); if (perchAt(g, s, f.x, f.y)?.fence === b.id) return { at: f, perch: true }; }
   for (const f of feet) {
@@ -715,6 +733,8 @@ export function raise(g: Game, s: Settlement, x: number, y: number, cause?: Buil
   //   叫びは破れた所を言うので、破れた所（x, y）はそのまま使い、駆けつける所だけを戸口の前にする。
   const ch0 = fenced(g, s) ? undefined : hallOf(g, s);
   const rally = ch0 ? { x: ch0.doorX, y: ch0.doorY + DOOR_GUARD } : { x, y };
+  // 外の囲いが破られているか、凍った水の側が空いていれば、内に残した門を閉ざす（囲いが無傷なら、夜番が行き来できるよう開けておく）。
+  if ((cause && isLineWall(cause)) || lineOpen(g, s)) shutInner(g, s.id);
   const cur = g.watchAlarm.get(s.id);
   const a = { ...cur, x: rally.x, y: rally.y, quiet: 0 };
   g.watchAlarm.set(s.id, a);
@@ -1116,7 +1136,7 @@ export function frontPost(g: Game, s: Settlement, r: Resident): { x: number; y: 
   if (f.shapeAt !== now) {
     f.shapeAt = now;
     let stairs = 0, line = 0;
-    for (const b of g.bOf(s)) if (hasStair(b) && isStanding(b)) stairs++;
+    for (const b of g.bOf(s)) if (guardStair(s, b) && isStanding(b)) stairs++;
     for (const id of dutyOf(g, s)) if (onLine(g, id)) line = line * 31 + id + 1 >>> 0; // 外にいる夜番の顔ぶれ（退いた・戻ったら並び直す）
     const shape = ((stairs * 64 + towers(g, s).length) * 2 + (g.watchBreach.has(s.id) ? 1 : 0)) * 4294967296 + line;
     if (shape !== f.shape) { f.shape = shape; f.posts?.clear(); f.climber = undefined; }
@@ -1172,8 +1192,9 @@ export function onBroken(g: Game, b: Building, plugged = false): void {
   // 急ごしらえで塞いだ山がまた破られたら、同じ所でも新しい破れ目として叫ぶ（叫んだ記録から外す）。
   const a = plugged ? g.watchAlarm.get(s.id) : undefined;
   if (a?.told) a.told = a.told.filter((t) => t.bid !== b.id && Math.hypot(t.x - b.x, t.y - b.y) >= SAME_R);
-  const line = isWall(b.type) || b.type === 'wallstub';
-  if (line) g.watchBreach.set(s.id, { x: b.x, y: b.y });
+  const line = isLineWall(b);
+  // 内に残した石壁が破られても、外の破れ目の記録は残す（外の弱い所に夜番が立つように）。
+  if (line && !(innerWall(b, s) && g.watchBreach.has(s.id))) g.watchBreach.set(s.id, { x: b.x, y: b.y });
   if (line || b.type === 'house' || b.type === 'chapel') raise(g, s, b.x, b.y, b);
 }
 

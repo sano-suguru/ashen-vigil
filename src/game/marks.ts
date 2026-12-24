@@ -5,6 +5,7 @@
 //   - 連れている人：行き先の集落の門（柵のない集落では聖堂）。開拓者は新しい集落を開く地点。
 // 知らない集落の場所は印で明かさない。連れている人の行き先だけは、その人から聞いているので出す。
 // 画面端の矢印は一つだけ、一番行くべき所に向ける（亡骸 → 連れている人 → 資源の順）。
+import { innerWall } from './ring';
 import type { Game } from './game';
 import type { Building, Settlement, Stock } from './types';
 import { isStanding, isGate, isStore } from './buildings';
@@ -46,7 +47,7 @@ function entrance(g: Game, s: Settlement): { x: number; y: number; z: number } {
   const k = g.body;
   let best: Building | undefined, bd = Infinity;
   for (const b of g.bOf(s)) {
-    if (!isGate(b.type) || b.progress < 1) continue;
+    if (!isGate(b.type) || b.progress < 1 || innerWall(b, s)) continue;
     const d = dist(k.x, k.y, b.x, b.y);
     if (d < bd) { bd = d; best = b; }
   }
