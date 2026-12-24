@@ -85,3 +85,8 @@ test('分かれる・飛び移る・並ぶ・掴まれないと書いた品は�
   const veil = (u: string | null): number => { const g = got('lunge', u); let n = 0; for (let i = 0; i < 60; i++) { run(g, 1, { skills: i === 1 ? 1 : 0 }); if (g.hero.ghost > 0) n++; } return n; };
   expect(veil(null)).toBe(0); expect(veil('erasedname')).toBeGreaterThan(30);
 });
+test('骨割りは、主の崩れを一発で一部だけ使う（使い切らず、動けないままにもしない）', () => {
+  const left = (n: number): number => { const g = arena(); g.level = 20; wear(g, 'mace'); learn(g, 'break'); const f = foe(g, 'headsman', 30, 0, { rank: 3, hp: 1e7, still: true }); f.poise = f.poiseMax = 1e7; f.state = 'stagger'; f.stateT = 2.2; let used = 0;
+    for (let i = 0; i < 30; i++) { const t = f.stateT; run(g, 1, { skills: i === 0 && n ? 1 : 0 }); if (t - f.stateT > 0.5) used++; } expect(used).toBe(n); return f.state === 'stagger' ? f.stateT : 0; };
+  const idle = left(0), one = left(1); expect(one).toBeGreaterThan(0); expect(one).toBeLessThan(idle - 1);
+});
