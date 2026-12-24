@@ -1,8 +1,0 @@
-{
-  "name": "holy",
-  "duration": 4,
-  "preset": "holy",
-  "time": "morning",
-  "weather": "clear",
-  "clearEnemies": true
-}

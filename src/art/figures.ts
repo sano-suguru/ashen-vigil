@@ -436,6 +436,21 @@ export function wormSegFigure(i: number, step: number, frame: number, down = fal
   return figure(name, step, (a) => layers(name, wormSeg(kind, f), a));
 }
 
+/** 並の敵の体を、引き伸ばさずにモデルごと大きく作った姿（主・名のある者）。res は細かさの倍率。 */
+export type GiantKind = 'skeleton' | 'wraith' | 'sourcelord' | 'deadknight' | 'tree' | 'armor' | 'worm' | 'bell';
+const GIANT: Record<GiantKind, (p: string, f: number, r: number) => Model> = {
+  skeleton: (p, f, r) => skeleton(p as never, f, r), wraith: (p, f, r) => wraith(p as never, f, r), sourcelord: (p, f, r) => lord(p as never, f, r), deadknight: (p, f, r) => deadKnight(p as never, f, r),
+  tree: (p, f, r) => tree(p as never, f, r), armor: (p, f, r) => armor(p as never, f, r), worm: (p, f, r) => wormHead(p as never, f, r), bell: (p, f, r) => bell(p as never, f, r),
+};
+export function giantFigure(kind: GiantKind, step: number, pose: string, frame: number, res: number): Sprite {
+  const f = wrap(frame, frames(UNDEAD[kind].poses, pose)), name = `giant:${kind}:${res}:${pose}:${f}`;
+  return figure(name, step, (a) => {
+    const out = layers(name, GIANT[kind](pose, f, res), a), tr = UNDEAD[kind].trail?.(pose, f);
+    if (tr) out.push({ b: bakeTrail(name, tr, a, res, UNDEAD[kind].arc ?? FOE_ARC), dx: 0, dy: 0 });
+    return out;
+  });
+}
+
 /**
  * 飢えの獣のモデルの細かさ（ほかの敵の 2.25 倍）。主はほかの敵よりひときわ大きく見せるが、スプライトを引き伸ばすとピクセルがほかの人物より粗くなるので、
  * モデルを細かく作って、ピクセルの大きさはほかと揃えたまま大きくする。

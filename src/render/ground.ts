@@ -3,27 +3,27 @@ import type { Post } from './post';
 // 地面。地形を 1 単位 1 ピクセルで焼き、256 四方のチャンクに分けて描く。
 // 世界全体を始めに焼くと重いので、見えている所（と少し先）だけを必要な時に焼き、遠いチャンクは捨てる。
 import {
-  World, REGROW_DAYS as REGROW_DAYS__, SCORCH_REACH as SCORCH_REACH__, scorchEdge as scorchEdge__, scorchTouches,
+  REGROW_DAYS as REGROW_DAYS__, SCORCH_REACH as SCORCH_REACH__, scorchEdge as scorchEdge__, scorchTouches,
   G_GRASS as G_GRASS__, G_ROAD as G_ROAD__, G_FOREST as G_FOREST__, G_WATER as G_WATER__, G_GRAVE as G_GRAVE__, G_RUIN as G_RUIN__, G_VILLAGE as G_VILLAGE__,
   G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_SWAMP as G_SWAMP__, G_WASTE as G_WASTE__, G_ROCK as G_ROCK__, G_BATTLE as G_BATTLE__, G_FIELD as G_FIELD__, G_PAVE as G_PAVE__, G_HOLY as G_HOLY__, G_OLDROAD as G_OLDROAD__, G_TILLED as G_TILLED__,
   FIELD_AT as FIELD_AT__, fieldNoise as fieldNoise__, BLIGHT_REACH as BLIGHT_REACH__, WITHER_FAR as WITHER_FAR__, blightDepth as blightDepth__, SAFE_OUT as SAFE_OUT__, safeDepth as safeDepth__,
   blightNoises, safeNoises,
   SHOAL_WALK, SHOAL_LOW,
-} from '../world/world';
+} from '../world/surface';
+import type { Zone } from '../world/zone';
 import { WORLD_W, WORLD_H, CELL as CELL__, GRID_W as GRID_W__, GRID_H as GRID_H__ } from '../game/constants';
 import { hash2 as hash2__, valueNoise as valueNoise__, RowNoise, BandNoise } from '../core/rng';
 import { B_ASH as B_ASH__ } from '../world/terrain';
 import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, iceColor as iceColor__, dryBarColor as dryBarColor__, moonSheen as moonSheen__, flowTexel as flowTexel__, newShore, type Shore } from './shore';
 import { CHUNK } from './chunk';
 import { CAM_BASE } from './camera';
-import { burntTowns, BURNT_OUT as BURNT_OUT__, EMBER_SOOT as EMBER_SOOT__ } from './burnt';
 import { cliffsNear, paintCliff as paintCliff__, cliffShade as cliffShade__, CLIFF_REACH, CLIFF_VMAX } from './cliffpaint';
 import { LiftField, type PadSpot } from './lift';
 import type { Target } from './post';
 import { GroundGL, ChunkImage, type Pixels, type GlChunk } from './groundgl';
 import { WORLD_W as WORLD_W__, WORLD_H as WORLD_H__ } from '../game/constants';
 import type { CliffMap } from '../world/cliffs';
-import type { Prop } from '../game/types';
+import type { Prop } from '../world/zone';
 import { snowDepth as snowDepth__, scorchMelt as scorchMelt__, SNOW_DOT_SEED as SNOW_DOT_SEED__, DRIFT_SEED, DRIFT_FINE_SEED, DRIFT_X as DRIFT_X__, DRIFT_Y as DRIFT_Y__, DRIFT_FINE as DRIFT_FINE__, SNOW_STEPS, type Warm, type Shade } from './snow';
 
 export { CHUNK };
@@ -35,8 +35,9 @@ const G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, G_SWAMP = G_SWAMP__, G_WASTE = G
 const REGROW_DAYS = REGROW_DAYS__, FIELD_AT = FIELD_AT__, fieldNoise = fieldNoise__, BLIGHT_REACH = BLIGHT_REACH__, WITHER_FAR = WITHER_FAR__, B_ASH = B_ASH__;
 const paintCliff = paintCliff__, cliffShade = cliffShade__, CLIFF_REACH_ = CLIFF_REACH, CLIFF_VMAX_ = CLIFF_VMAX;
 const CELL = CELL__, GRID_W = GRID_W__, GRID_H = GRID_H__, hash2 = hash2__, valueNoise = valueNoise__;
-const BURNT_OUT = BURNT_OUT__, EMBER_SOOT = EMBER_SOOT__;
 const snowDepth = snowDepth__, scorchMelt_ = scorchMelt__, SNOW_DOT_SEED_ = SNOW_DOT_SEED__, DRIFT_X = DRIFT_X__, DRIFT_Y = DRIFT_Y__, DRIFT_FINE = DRIFT_FINE__;
+/** 火で落ちた跡の煤が半径の何倍まで広がるかと、燠の粒の多さ。 */
+const BURNT_OUT = 1.2, EMBER_SOOT = 0.55;
 /** 雪の明るい所と、薄い所・吹き溜まりの陰の青みがかった色。 */
 const SNOW_LIT: RGB = [192, 198, 208];
 const SNOW_SHADE: RGB = [150, 160, 180];
@@ -428,9 +429,9 @@ const PRIME_PER_FRAME = 2;
 /** 地面の新しいテクスチャが揃ってから、物の新しい段の画像が揃うのを待つ長さの上限（ms）。 */
 const SNOW_OBJECTS_WAIT_MS = 1500;
 
-type Blight = World['blights'][number] & { reach: number };
-type Safe = World['blightSafe'][number];
-type Scorch = World['scorches'][number];
+type Blight = Zone['blights'][number] & { reach: number };
+type Safe = Zone['blightSafe'][number];
+type Scorch = Zone['scorches'][number];
 
 /** 地面に焼く雪：深さの段（0 は雪がない）と、まわりの雪が溶ける暖かい所と、雪の残る建物の陰。 */
 export type GroundSnow = { step: number; warm: readonly Warm[]; shade: readonly Shade[] };
@@ -478,7 +479,7 @@ export function pokesThrough(seed: number, g: number, x: number, y: number, dept
  * 焼いた地面のドット (x, y) の地面の種類（境目のぎざぎざと、灰の荒野の跡を灰の地面で描くのを、焼く時と同じに入れる）。
  * 足跡が、焼いた地面で雪のない所（水・氷・灰の地）に乗らないように、焼く時の外で同じ種類を引く。
  */
-export function bakedGroundAt(world: World, x: number, y: number): number {
+export function bakedGroundAt(world: Zone, x: number, y: number): number {
   const X = Math.floor(x), Y = Math.floor(y), seed = world.seed;
   const jx = X + (hash2(X >> 1, Y >> 1, seed + 1) - 0.5) * 9, jy = Y + (hash2(X >> 1, Y >> 1, seed + 2) - 0.5) * 9;
   const gx = Math.min(GRID_W - 1, Math.max(0, Math.floor(jx / CELL))), gy = Math.min(GRID_H - 1, Math.max(0, Math.floor(jy / CELL)));
@@ -495,7 +496,7 @@ class ChunkBake {
   readonly safe: Safe[];
   readonly scorches: Scorch[];
   /** 火で落ちた廃村（荒れた土を、消えない煤と灰で描く）。 */
-  readonly burnt: { x: number; y: number; r: number; purified?: boolean }[];
+  readonly burnt: { x: number; y: number; r: number; }[];
   readonly frozen: boolean;
   readonly flood: boolean;
   /** 冬の初め：岸の縁だけ凍っている（world.iceDepth）。 */
@@ -505,7 +506,7 @@ class ChunkBake {
   /** 直前に見たマスと、その氷の深さ（iceDepth はまわりのマスを見るので、同じマスの点で数え直さない）。 */
   private iceK = -1;
   private iceD = 0;
-  readonly wedge: World['water']['edge'];
+  readonly wedge: Zone['water']['edge'];
   readonly shoreTmp: Shore = newShore();
   /** 畑の跡のゆっくり変わる値の表は、チャンクの中で初めて畑の跡のドットを描く時に作る。 */
   low: Float32Array | null = null;
@@ -524,7 +525,7 @@ class ChunkBake {
   /** 穢れの縁と、穢れの入らない所の縁のノイズ。 */
   readonly nBlight: RowNoise[]; readonly nSafe: RowNoise[];
   readonly micro: MicroShape; readonly ash: AshDrift;
-  readonly ground: World['ground']; readonly biome: World['terrain']['biome'];
+  readonly ground: Zone['ground']; readonly biome: Zone['terrain']['biome'];
   /** 境目のぎざぎざは 2 ドット四方ごとに同じなので、2 行に一度、行の分をまとめて引く（[x の揺れ, y の揺れ] の並び）。 */
   readonly jit = new Float64Array(CHUNK);
   /** この行にかかる穢れ・穢れの入らない所・焦げ跡（ドットごとに縦の距離を見ずに済むよう、行ごとに拾い直す）。 */
@@ -539,7 +540,7 @@ class ChunkBake {
   readonly rowShade: Shade[] = [];
   readonly nDrift: RowNoise; readonly nDriftFine: RowNoise;
 
-  constructor(readonly world: World, readonly cx: number, readonly cy: number, readonly d: Uint8ClampedArray, snow: GroundSnow) {
+  constructor(readonly world: Zone, readonly cx: number, readonly cy: number, readonly d: Uint8ClampedArray, snow: GroundSnow) {
     const seed = (this.seed = world.seed);
     // 第5段階：穢れの広がり・焦げ跡・凍った川と増した浅瀬。このチャンクにかかる物だけを見る。
     const X0 = (this.X0 = cx * CHUNK), Y0 = (this.Y0 = cy * CHUNK), X1 = X0 + CHUNK, Y1 = Y0 + CHUNK;
@@ -552,7 +553,7 @@ class ChunkBake {
     this.safe = world.blightSafe.filter((z) => hit({ x: z.x, y: z.y, r: z.r + SAFE_OUT_ + 30 }));
     // 焦げ跡の縁は半径の SCORCH_REACH 倍まで揺れるので、そこまでを拾う（半径までだと、隣のチャンクにはみ出した所がチャンクの境で直線に切れる）。
     this.scorches = world.scorches.filter((s) => scorchTouches(s, X0, Y0, X1, Y1));
-    this.burnt = burntTowns(world).filter((s) => hit({ x: s.x, y: s.y, r: s.r * BURNT_OUT }));
+    this.burnt = world.burnt.filter((s) => hit({ x: s.x, y: s.y, r: s.r * BURNT_OUT }));
     this.frozen = world.riverMode === 'frozen'; this.flood = world.riverMode === 'flood'; this.icing = world.riverMode === 'icing';
     this.lowWalk = world.riverMode === 'low' ? SHOAL_WALK - SHOAL_LOW : 0;
     this.wedge = world.water.edge;
@@ -880,7 +881,6 @@ class ChunkBake {
       // 火で落ちた廃村の煤の濃い所には、浄められるまで熾火の粒が残る（燻るのは穢れのせい）。穢れた土の上にも見えるよう、穢れの後に描く。
       // 浄めると穢れが消えて地面が焼き直され、粒も消える。
       if (g === G_RUIN && h < 0.03 && this.burnt.length) for (const bt of this.burnt) {
-        if (bt.purified) continue;
         const dx = x - bt.x, dy = y - bt.y, R = bt.r * BURNT_OUT;
         if (dx * dx + dy * dy > R * R) continue;
         if (valueNoise(x / 16, y / 16, seed + 311) > EMBER_SOOT) { const e = h < 0.01 ? 1 : 0.7; r = 150 * e; gg = 58 * e; b = 26 * e; }
@@ -992,7 +992,7 @@ export class Ground {
   private readyAt = NaN;
 
   /** テストと計測では post を渡さず、チャンクの生成と入れ替えだけを進める。 */
-  constructor(private world: World, private post?: Post, reuse?: Ground) {
+  constructor(private world: Zone, private post?: Post, reuse?: Ground) {
     // 撮影側で sameGround により同じ地形と確認した場合だけ、ベイク済みのチャンクとメッシュを再利用する。
     // 積雪・建物の土台の変更は setSnow と setPads で検出する。画面のキャッシュは破棄する。
     if (import.meta.env?.DEV && reuse && reuse.post === post && !reuse.swap && !reuse.job) {
@@ -1440,14 +1440,14 @@ export class Ground {
   }
 
   /** 一つのチャンクを、その場ですべて焼く（テストとツールが使う）。 */
-  bakeChunk(world: World, cx: number, cy: number) {
+  bakeChunk(world: Zone, cx: number, cy: number) {
     const job = this.startBake(world, cx, cy);
     this.bakeRows(job, Infinity);
     return this.paint(job);
   }
 
   /** チャンクを焼き始める（行ごとに分けて焼く：一つの関数の中の大きなループのままだと、チャンクを焼く回数が少ないので最適化されきらず、行の終わりごとに最適化が外れる）。 */
-  private startBake(world: World, cx: number, cy: number, old = false): Bake {
+  private startBake(world: Zone, cx: number, cy: number, old = false): Bake {
     const img = pixels(CHUNK, CHUNK);
     return { key: cx + cy * this.cols, cx, cy, k: new ChunkBake(world, cx, cy, img.data, old ? this.swap!.old : this.snow), img, py: 0, old };
   }

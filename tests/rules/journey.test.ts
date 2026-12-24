@@ -1,0 +1,67 @@
+// 探索の決まり：倒れる・戻る・主を倒す・弔う・人と話す。
+import { expect, test } from 'vitest';
+import { Game } from '../../src/game/game';
+import { act, arena, run } from '../helpers/game';
+import { bindBoss, buryBoss, choose, onBossDead, talk, useSpot } from '../../src/game/spots';
+import { makeFoe } from '../../src/game/foe-ai';
+import { MODS } from '../../src/game/mods';
+import { buy, purse, wares, forge, temper, change, forgeCost, commission } from '../../src/game/craft';
+import { PEOPLE } from '../../src/game/story';
+
+const at = (zone: string): Game => { const g = new Game({ seed: 11 }); g.enter('home'); if (zone !== 'home') g.enter(zone); return g; };
+
+test('倒れると、素材だけを倒れた所に落とし、門で起き上がる。経験と装備は失わない', () => {
+  const g = at('gallows'); g.bag.iron = 9; g.xp = 20; const w = g.gear.weapon, x = g.hero.x + 60;
+  g.hero.x = x; g.heroDown(null); run(g, 260);
+  expect(g.zone.id).toBe('home'); expect(g.xp).toBe(20); expect(g.gear.weapon).toBe(w); expect(g.bag.iron + g.store.iron).toBe(4); expect(g.lost!.mats.iron).toBe(9);
+  g.enter('gallows'); const d = g.drops.find((q) => q.key === 'lost')!; expect(d.x).toBe(x);
+  g.foes = []; g.hero.x = d.x; g.hero.y = d.y; run(g, 1); run(g, 1, { use: true }); expect(g.bag.iron).toBe(9); expect(g.lost).toBeNull();
+});
+
+test('本拠地へ戻ると、素材が蔵に入る', () => { const g = at('field'); g.bag.wood = 7; const n = g.store.wood; g.enter('home'); expect(g.bag.wood).toBe(0); expect(g.store.wood).toBe(n + 7); });
+
+test('弔うか宿すかは一度だけで、どちらにも得と失う物がある', () => {
+  const mk = (): Game => { const g = at('gallows'), f = makeFoe(g, 'headsman', g.hero.x, g.hero.y, 3, { boss: 'headsman' }); onBossDead(g, f); return g; };
+  const a = mk(); buryBoss(a, 'headsman'); expect(a.rites.length).toBe(1); expect(a.taints.length).toBe(0); bindBoss(a, 'headsman'); expect(a.taints.length).toBe(0);
+  const b = mk(); bindBoss(b, 'headsman'); expect(b.taints.length).toBe(1); expect(b.rites.length).toBe(0); expect(b.flags['bound:headsman']).toBe(1);
+});
+
+test('弔わずに去った主の亡骸は、戻っても残っている', () => {
+  const g = at('gallows'); onBossDead(g, makeFoe(g, 'headsman', 2000, 2000, 3, { boss: 'headsman' }));
+  g.enter('home'); g.enter('gallows'); expect(g.zone.spots.some((s) => s.kind === 'remains')).toBe(true); expect(g.foes.some((f) => f.boss)).toBe(false);
+});
+
+test('仕掛けは区画に入り直しても元の様子のまま', () => {
+  const g = at('gallows'); for (const i of [0, 1, 2]) useSpot(g, g.zone.spots.find((s) => s.id === `hang${i}`)!);
+  expect(g.flags['gallows/open']).toBe(1); g.enter('home'); g.enter('gallows');
+  const m = g.zone.mark('bossgate'); expect(g.zone.free(m.x, m.y)).toBe(true);
+});
+
+test('前哨は灯すと門から行け、薬と体力が戻る', () => {
+  const g = at('field'), s = g.zone.spots.find((q) => q.kind === 'post')!; g.foes = []; g.hero.hp = 5; g.hero.flasks = 0;
+  useSpot(g, s); expect(g.flags['post:field']).toBe(1); expect(g.hero.hp).toBe(g.stats.hp); expect(g.hero.flasks).toBe(g.stats.flask);
+});
+
+test('頼まれた品を渡すかどうかで、もらえる物が変わる', () => {
+  for (const k of [0, 1]) { const g = at('field'); g.flags['got:ring'] = 1; const t = talk(g, 'widow'); expect(t.choose).toBeDefined(); choose(g, t, k); expect(!!g.flags['learn:keg']).toBe(k === 0); expect(g.bag.dust > 0).toBe(k === 1); expect(talk(g, 'widow').choose).toBeUndefined(); }
+});
+
+test('誰に何度話しても、言葉に詰まらない', () => {
+  for (const id of Object.keys(PEOPLE)) { const g = at('home'); for (let i = 0; i < 30; i++) { const t = talk(g, id); expect(t.lines.length, id).toBeGreaterThan(0); if (t.choose) choose(g, t, i % t.choose.length); } }
+});
+
+test('市の品は残滓で買え、同じ日には同じ物が並び、買った物は消える', () => {
+  const g = at('field'); g.bag.dust = 999; const a = wares(g, 'market'), b = wares(g, 'market'); expect(a).toEqual(b);
+  const n = g.items.length, p = purse(g); expect(buy(g, a[0])).toBe(true); expect(g.items.length).toBe(n + 1); expect(purse(g)).toBe(p - a[0].cost); expect(wares(g, 'market').some((w) => w.id === a[0].id)).toBe(false);
+  g.bag.dust = 0; g.store.dust = 0; expect(buy(g, a[1])).toBe(false);
+});
+
+test('鍛冶場では、狙った効果が必ず付き、名のある品も選んで打てる', () => {
+  const g = arena(); g.homeZone = g.zone; g.level = 12; g.store = { wood: 0, stone: 0, iron: 9999, dust: 9999 };
+  for (let i = 0; i < 12; i++) { const it = forge(g, 'sword', 'fire')!; expect(it.affixes.filter(([k]) => ['fire', 'burn', 'dur', 'dmg'].includes(k)).length).toBeGreaterThanOrEqual(2); }
+  const it = forge(g, 'sword', 'steel')!; g.level = 16; const v = it.affixes[0][1]; temper(g, it); expect(it.level).toBe(16); expect(it.affixes[0][1]).toBeGreaterThanOrEqual(v); expect(change(g, it, 0, 'steel')).toBe(true);
+  expect(commission(g, 'headsman')).toBeNull(); g.flags['slain:headsman'] = 1; expect(commission(g, 'headsman')!.unique).toBe('headsman');
+  g.store.iron = 0; expect(forge(g, 'sword', 'fire')).toBeNull(); expect(forgeCost(g).iron).toBeGreaterThan(0);
+});
+
+test('能力と変化は、いつでも代わりなしに選び直せる', () => { const g = arena(); g.mods.add('wide'); g.skillBar[0]!.mods = ['wide']; g.refresh(); g.skillBar[0]!.mods = []; g.refresh(); expect(g.mods.has('wide')).toBe(true); expect(Object.keys(MODS).length).toBeGreaterThan(15); run(g, 1, act()); });

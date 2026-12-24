@@ -1,0 +1,70 @@
+// 得た物を失わないこと、大群の終わり方、前哨と門の決まり。どれも、一度壊れていた所。
+import { expect, test } from 'vitest';
+import { Game } from '../../src/game/game';
+import { saveGame, loadGame } from '../../src/game/save';
+import { makeItem } from '../../src/game/gear';
+import { startHorde, updateHorde } from '../../src/game/hordes';
+import { useSpot, choose, talk, affordable } from '../../src/game/spots';
+import { hitFoe, kill } from '../../src/game/combat';
+import { makeFoe } from '../../src/game/foe-ai';
+import { strike, circle } from '../../src/game/combat';
+import { setSkill } from '../../src/game/learn';
+import { MODS } from '../../src/game/mods';
+import { SKILLS } from '../../src/game/skills';
+import { arena, foe, run, learn } from '../helpers/game';
+
+const home = (): Game => { const g = new Game({ seed: 3 }); g.enter('home'); return g; };
+
+test('拾う前の固有装備と変化は、保存しても、区画を出ても失わない', () => {
+  for (const how of ['save', 'leave'] as const) {
+    let g = home(); g.enter('field'); const it = makeItem(g.rng, { level: 5, unique: 'charnel' });
+    g.dropItem(g.hero.x + 300, g.hero.y, it); g.dropMod(g.hero.x + 300, g.hero.y); const mod = g.drops.find((d) => d.mod)!.mod!;
+    if (how === 'save') g = loadGame(JSON.parse(JSON.stringify(saveGame(g))))!; else g.enter('home');
+    expect(g.items.some((q) => q.unique === 'charnel')).toBe(true); expect(g.mods.has(mod)).toBe(true);
+  }
+});
+test('倒れている間に大群が終わっても、報いは残る', () => {
+  const g = home(); g.dropItem(g.hero.x + 90, g.hero.y, makeItem(g.rng, { level: 5 })); g.hero.dead = 0.01; g.revive();
+  expect(g.drops.length).toBe(1);
+});
+test('大群は、出てくる途中の者と起き上がる者がいる間は終わらない', () => {
+  const g = home(); g.schedule(0); const h = (g.horde = startHorde(g, g.plan!)); h.wave = 4; h.spawnT = 0; h.left.length = 12;
+  updateHorde(g, 1 / 60); expect(g.horde).toBe(h); expect(h.coming + g.foes.length).toBe(12);
+  const q = home(); q.schedule(0); const w = (q.horde = startHorde(q, q.plan!)); w.wave = 5; w.left.length = 0;
+  const f = makeFoe(q, 'zombie', q.hero.x + 40, q.hero.y, 1, { horde: true }); f.traits = ['unquiet']; q.foes.push(f); kill(q, f, { dmg: 1, type: 'cut' }, 0);
+  updateHorde(q, 1 / 60); expect(q.horde).toBe(w); run(q, 60 * 2); expect(q.foes.some((e) => e.horde && e.state !== 'dead')).toBe(true);
+});
+test('大群の間は、門からも離れられない', () => {
+  const g = home(); g.schedule(0); g.beginHorde(); g.asks.length = 0; useSpot(g, g.zone.spots.find((s) => s.kind === 'gate')!); expect(g.asks.length).toBe(0);
+});
+test('本拠地で得た素材は、そのまま蔵に入る', () => { const g = home(); g.gain('wood', 5); expect(g.store.wood).toBeGreaterThanOrEqual(5); expect(g.bag.wood).toBe(0); });
+test('落とされた前哨には敵が居座り、倒すまで灯せない', () => {
+  for (const id of ['field', 'gallows', 'fort']) {
+    const g = home(); g.flags[`post:${id}`] = 2; g.cleared[id] = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [i, g.day])); g.enter(id);
+    const i = g.zone.packs.findIndex((p) => p.guard === `post:${id}`); expect(i, id).toBeGreaterThanOrEqual(0); expect(g.foes.some((f) => f.pack === i + 1), id).toBe(true);
+  }
+});
+test('足りない残滓では、通行料を払えない', () => {
+  const g = home(); g.bag.dust = 0; g.store.dust = 3; g.mods.clear(); const s = talk(g, 'tollboy');
+  expect(affordable(g, s.choose![0].give)).toBe(false); choose(g, s, 0); expect(g.flags['q:toll']).toBeUndefined(); expect(g.store.dust).toBe(3);
+  g.store.dust = 9; choose(g, s, 0); expect(g.flags['q:toll']).toBe(1); expect(g.store.dust).toBe(3);
+});
+test('効果の書いてある能力と穢れは、どれも傷か守りを変える', () => {
+  const hit = (set: (g: Game, f: ReturnType<typeof foe>) => void, d = 40): number => { const g = arena({}), f = foe(g, 'zombie', d, 0, { still: true, hp: 1e6 }); f.state = 'chase'; set(g, f); let n = 0; for (let i = 0; i < 400; i++) { if (f.state !== 'stagger' && f.cds.held) f.state = 'stagger'; const a = f.hp; hitFoe(g, f, { dmg: 20, type: 'cut' }, g.hero.x, g.hero.y); n += a - f.hp; } return n / 400; };
+  const held = (f: ReturnType<typeof foe>): void => { f.cds.held = 1; };
+  expect(hit((g, f) => { held(f); g.statFlags.stagcrit = 1; })).toBeGreaterThan(hit((_g, f) => held(f)) * 1.05);
+  expect(hit((g) => { g.statFlags.fardmg = 1; }, 380)).toBeGreaterThan(hit(() => undefined, 380) * 1.15);
+  expect(hit((g, f) => { f.oil = 9; g.statFlags.oildmg = 1; })).toBeGreaterThan(hit((_g, f) => { f.oil = 9; }) * 1.15);
+  const g = arena({}); g.refresh(); const a = g.stats.armor + 0; g.gear.body = { ...makeItem(g.rng, { level: 5, kind: 'body' }) }; g.refresh(); const b = g.stats.armor; g.gear.body.taint = 'weight'; g.refresh(); expect(b).toBeGreaterThan(a); expect(g.stats.armor).toBeCloseTo(b * 1.6, 1);
+});
+test('杭の床は空の者に、油火は霊に当たらない', () => {
+  const g = arena({}), c = foe(g, 'crow', 40, 0, { still: true }), w = foe(g, 'wraith', 40, 30, { still: true }); run(g, 1); c.z = 26;
+  expect(strike(g, circle(c.x, c.y, 60), { dmg: 5, type: 'pierce', ground: true }, { los: false })).not.toContain(c);
+  expect(strike(g, circle(c.x, c.y, 60), { dmg: 5, type: 'fire', solid: true }, { los: false })).not.toContain(w);
+});
+test('切り替えの技は、欄から外すと切れる', () => {
+  const g = arena({}); g.level = 25; learn(g, 'shroud', 1); g.toggle('shroud', { r: 10, hit: { dmg: 1, type: 'taint' }, hp: 0.02 }); setSkill(g, 1, null); expect(g.toggles.shroud).toBeUndefined();
+});
+test('効きようのない変化は、付けられない', () => {
+  for (const [m, list] of [['embers', ['orbit', 'raise', 'warden', 'smoke']], ['hallow', ['oil', 'torch', 'firewalk']], ['wide', ['raise', 'warden']], ['seek', ['rain']], ['around', ['firewalk']], ['linger', ['whirl', 'toll', 'nova', 'bones']]] as const) for (const s of list) expect(MODS[m].fit(SKILLS[s]), `${m} ${s}`).toBe(false);
+});

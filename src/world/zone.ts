@@ -1,0 +1,218 @@
+// 区画（本拠地・土地・探索場所・地下）。地形と物と、歩けるマスを持つ。遊びの状態（敵・主人公・落とし物）は Game が持つ。
+import { WORLD_W, WORLD_H, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, PROP_SCALE, BUILDING_SCALE } from '../game/constants';
+import { footprint, eachFootCell, WALK_THROUGH, ROUND } from '../game/footprint';
+import { CliffMap } from './cliffs';
+import { Terrain } from './terrain';
+import { WaterField, type River, type Lake } from './water';
+import { SHOAL_WALK, type Blight, type Bridge, type BrokenBridge, type RiverMode, type Scorch, G_WATER, G_BRIDGE } from './surface';
+import type { LightSource } from '../game/light';
+
+// Vitest でループの中の import した値が遅くならないよう、ローカル変数にコピーする（AGENTS.md）。
+const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_;
+
+/** 区画に据わった物。kind は描画のモデルの名前（src/art/models.ts）。 */
+export interface Prop {
+  kind: string;
+  variant: number;
+  x: number;
+  y: number;
+  r: number;
+  rot?: number;
+  hidden?: boolean;
+  /** 崖の物の、等高線の番号。 */
+  level?: number;
+  /** 崩れ具合（0〜1。描くだけ）。 */
+  ruin?: number;
+  /** 仕掛けで開く物の名前（Zone.open で退ける）。 */
+  tag?: string;
+}
+
+export interface Portal { id: string; x: number; y: number; r: number; to: string; at: string; label: string; need?: string; look: 'road' | 'stair' | 'gate' }
+/** 敵の群れの置き場。wake の印が立つまで眠る（仕掛けで起きる）。 */
+export interface Pack { x: number; y: number; r: number; foes: string[]; rank?: number; wake?: string; boss?: string; guard?: string }
+/** 触れて動かす物・話す相手。 */
+export interface Spot { id: string; kind: string; x: number; y: number; r: number; label: string; data?: string; look?: [string, number, number]; when?: string; unless?: string }
+
+/** 歩けるマスの状態。水は橋と浅瀬のほかは塞ぐ。 */
+export const FREE = 0, SOLID = 1, WATERY = 2, SHUT = 3;
+/** 本拠地に置いた物のマス：壁は誰も通さず、門は主人公だけを通す。どちらも矢は越える。 */
+export const WALLED = 4, GATED = 5;
+
+export interface ZoneOpts { id: string; seed: number; name: string; level: number; dark?: number; snow?: number; indoor?: boolean }
+
+export class Zone {
+  readonly id: string;
+  readonly seed: number;
+  readonly name: string;
+  readonly level: number;
+  /** 主人公に合わせて強くなる上限（0 なら level のまま）。 */
+  cap = 0;
+  /** 昼でもこの暗さより明るくならない（0〜1。地下は 1）。 */
+  dark: number;
+  /** 霧の濃さ（0 なら土地の種類のまま）。 */
+  fog = 0;
+  /** 積もった雪の深さの段（0〜4）。 */
+  readonly snow: number;
+  readonly indoor: boolean;
+  readonly terrain: Terrain;
+  readonly ground = new Uint8Array(GRID_W_ * GRID_H_);
+  readonly nav = new Uint8Array(GRID_W_ * GRID_H_);
+  cliffs: CliffMap;
+  readonly water = new WaterField();
+  rivers: River[] = [];
+  lakes: Lake[] = [];
+  readonly props: Prop[] = [];
+  readonly bridges: Bridge[] = [];
+  readonly blights: Blight[] = [];
+  readonly blightSafe: Blight[] = [];
+  /** 火で落ちた跡（煤と燠）。 */
+  readonly burnt: Blight[] = [];
+  /** 真ん中の落ちた大橋。 */
+  brokenBridge: BrokenBridge | null = null;
+  /** 聖都の真ん中（耕された畑の畝が囲む向き）。 */
+  holy = { x: WORLD_W / 2, y: WORLD_H / 2 };
+  scorches: Scorch[] = [];
+  readonly lights: LightSource[] = [];
+  /** 壊せる壺と木箱。 */
+  readonly pots: Prop[] = [];
+  /** 通りを塞がない小さな飾り（草むら・石・骨片）。 */
+  readonly decor: Prop[] = [];
+  readonly portals: Portal[] = [];
+  readonly packs: Pack[] = [];
+  readonly spots: Spot[] = [];
+  /** 名前のある場所（着く所・主の間・仕掛けの真ん中など）。 */
+  readonly marks = new Map<string, { x: number; y: number }>();
+  riverMode: RiverMode = 'normal';
+  /** 描き直す地面の範囲（描画が読んで空にする）。 */
+  readonly groundDirty: { x0: number; y0: number; x1: number; y1: number }[] = [];
+  /** 塞いだマスが変わるたびに増える（道を引き直す合図）。 */
+  navStamp = 0;
+
+  constructor(o: ZoneOpts) {
+    this.id = o.id; this.seed = o.seed; this.name = o.name; this.level = o.level;
+    this.dark = o.dark ?? 0; this.snow = o.snow ?? 0; this.indoor = !!o.indoor;
+    this.terrain = new Terrain(o.seed);
+    this.cliffs = new CliffMap(this.terrain, [], this.props, WORLD_W);
+  }
+
+  /** 川の凍り方（この作りでは凍らない）。地面の描画が読む。 */
+  iceDepth(_k: number): number { return 0; }
+
+  cellOf(x: number, y: number): number {
+    const gx = x <= 0 ? 0 : x >= WORLD_W ? GRID_W - 1 : Math.floor(x / CELL), gy = y <= 0 ? 0 : y >= WORLD_H ? GRID_H - 1 : Math.floor(y / CELL);
+    return gx + gy * GRID_W;
+  }
+
+  free(x: number, y: number): boolean {
+    if (x < CELL || y < CELL || x >= WORLD_W - CELL || y >= WORLD_H - CELL) return false;
+    return this.nav[Math.floor(x / CELL) + Math.floor(y / CELL) * GRID_W] === FREE;
+  }
+
+  /** 主人公と仲間の通れるマスか（自分の門は通れる）。 */
+  pass(x: number, y: number): boolean {
+    if (x < CELL || y < CELL || x >= WORLD_W - CELL || y >= WORLD_H - CELL) return false;
+    const n = this.nav[Math.floor(x / CELL) + Math.floor(y / CELL) * GRID_W];
+    return n === FREE || n === GATED;
+  }
+  // 幅が一マスの隙間も、真ん中なら通れる（右と下の端は、境目の手前で見る）。
+  passes(x: number, y: number, r: number): boolean {
+    return this.pass(x, y) && this.pass(x - r, y) && this.pass(x + r - 0.02, y) && this.pass(x, y - r) && this.pass(x, y + r - 0.02);
+  }
+
+  /** 半径 r の体が立てるか（四方の端で見る）。 */
+  fits(x: number, y: number, r: number): boolean {
+    return this.free(x, y) && this.free(x - r, y) && this.free(x + r - 0.02, y) && this.free(x, y - r) && this.free(x, y + r - 0.02);
+  }
+
+  /** 飛ぶ物・見通しを遮るか。水の上は通る。 */
+  blocksShot(x: number, y: number): boolean {
+    const n = this.nav[this.cellOf(x, y)];
+    return n === SOLID || n === SHUT;
+  }
+
+  sees(ax: number, ay: number, bx: number, by: number): boolean {
+    const dx = bx - ax, dy = by - ay, n = Math.ceil(Math.sqrt(dx * dx + dy * dy) / 6);
+    for (let i = 1; i < n; i++) if (this.blocksShot(ax + (dx * i) / n, ay + (dy * i) / n)) return false;
+    return true;
+  }
+
+  put(kind: string, variant: number, x: number, y: number, rot = 0, o: Partial<Prop> = {}): Prop {
+    const p: Prop = { kind, variant, x, y, r: 0, rot, ...o };
+    this.props.push(p);
+    this.block(p, SOLID);
+    return p;
+  }
+
+  /** 物の塞ぐマスを塗る（FREE で空ける）。 */
+  block(p: Prop, to: number): void {
+    if (WALK_THROUGH.has(p.kind) || p.kind === 'cliff') return;
+    const round = ROUND[p.kind];
+    if (round === 0) return;
+    this.navStamp++;
+    if (round) { this.disc(p.x, p.y, round, to); return; }
+    const f = footprint(`${p.kind}:${p.variant}`) ?? footprint(`${p.kind}:0`);
+    if (!f) return;
+    const nav = this.nav;
+    const n = eachFootCell(f, p.x, p.y, p.rot ?? 0, (k) => { if (nav[k] !== WATERY) nav[k] = to; });
+    if (!n) this.disc(p.x, p.y, 4, to);
+  }
+
+  disc(x: number, y: number, r: number, to: number): void {
+    const nav = this.nav, x0 = Math.max(0, Math.floor((x - r) / CELL)), x1 = Math.min(GRID_W - 1, Math.floor((x + r) / CELL));
+    const y0 = Math.max(0, Math.floor((y - r) / CELL)), y1 = Math.min(GRID_H - 1, Math.floor((y + r) / CELL));
+    let any = false;
+    for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) {
+      const dx = gx * CELL + 4 - x, dy = gy * CELL + 4 - y;
+      if (dx * dx + dy * dy <= r * r && nav[gx + gy * GRID_W] !== WATERY) { nav[gx + gy * GRID_W] = to; any = true; }
+    }
+    if (!any) { const k = this.cellOf(x, y); if (nav[k] !== WATERY) nav[k] = to; }
+  }
+
+  /** tag の物を退けて道を開ける。 */
+  open(tag: string): number {
+    let n = 0;
+    for (const p of this.props) if (p.tag === tag && !p.hidden) { p.hidden = true; this.block(p, FREE); n++; }
+    if (n) for (const p of this.props) if (!p.hidden && p.tag !== tag && p.kind !== 'tree') this.block(p, SOLID); // 退けた物に重なっていた物を塞ぎ直す
+    return n;
+  }
+
+  /** 水のマスを塞ぐ。橋と浅瀬は通す。物を置く前に一度だけ呼ぶ。 */
+  wet(): void {
+    const { edge, shoal } = this.water;
+    for (let k = 0; k < this.nav.length; k++) if (edge[k] < 0 && this.ground[k] !== G_BRIDGE) {
+      if (this.ground[k] !== G_WATER) this.ground[k] = G_WATER;
+      if (shoal[k] <= SHOAL_WALK) this.nav[k] = WATERY;
+    }
+  }
+
+  /** (x, y) の足の沈み（0 は陸、1 は膝）。 */
+  wade(x: number, y: number): number {
+    const k = this.cellOf(x, y);
+    if (this.water.dry[k] || this.ground[k] === G_BRIDGE) return 0;
+    return Math.max(0, Math.min(1, -this.water.at(x, y) / 14));
+  }
+
+  /** (x, y) から近い、立てる所。 */
+  near(x: number, y: number, r = 6, far = 240): { x: number; y: number } {
+    if (this.fits(x, y, r)) return { x, y };
+    for (let d = CELL; d <= far; d += CELL) for (let a = 0; a < 24; a++) {
+      const px = x + Math.cos(a * 0.2618) * d, py = y + Math.sin(a * 0.2618) * d;
+      if (this.fits(px, py, r)) return { x: px, y: py };
+    }
+    return { x, y };
+  }
+
+  mark(id: string): { x: number; y: number } {
+    const m = this.marks.get(id);
+    if (!m) throw new Error(`${this.id} に ${id} がない`);
+    return m;
+  }
+
+  dirty(x: number, y: number, r: number): void { this.groundDirty.push({ x0: x - r, y0: y - r, x1: x + r, y1: y + r }); }
+}
+
+/** 物を描く倍率。人の大きさで作ったモデル（場面の小物）は 1、建物は BUILDING_SCALE。 */
+const FINE = new Set(['relic', 'keepsword', 'burnthouse', 'wreckcart', 'wallstub', 'deadstock', 'camp', 'tuft', 'stones', 'bonebits', 'pot', 'crate', 'drop', 'scrap', 'arms', 'reeds', 'wetrock', 'driftwood', 'snag', 'boulder', 'chest', 'spikes', 'firepot', 'ballista', 'holylamp', 'herbbench']);
+export function propScale(kind: string): number {
+  return PROP_SCALE[kind] ?? (FINE.has(kind) ? 1 : BUILDING_SCALE);
+}

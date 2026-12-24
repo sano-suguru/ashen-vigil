@@ -1,0 +1,39 @@
+// 遊びの合図（Fx）と音の対応。同じ種類の音が一度に重なりすぎないよう、種類ごとに間を空ける。
+import type { Fx } from '../game/types';
+import type { Game } from '../game/game';
+import { FOES } from '../game/foes';
+import type { AudioEngine, SfxName } from './audio';
+
+/** [音, 大きさ, 続けて鳴らさない間（秒）]。 */
+type Cue = readonly [SfxName, number, number?];
+const CUES: Record<string, Cue | readonly Cue[]> = {
+  swingstart: ['swing', 0.5], sweep: ['swing', 0.7], cast: ['torch_swap', 0.35, 0.05], arrow: ['bow', 0.6, 0.04], shot: ['bow', 0.5, 0.05], dodge: ['dodge', 0.7], dash: ['dodge', 0.6], parry: ['block', 0.9], phase: ['wraith_shriek', 0.7], stagger: ['guard_break', 0.6, 0.1],
+  blast: [['collapse_stone', 0.5, 0.12], ['heave', 0.4, 0.1]], nova: ['bell_toll', 0.55, 0.2], ring: ['bell_toll', 0.35, 0.15], slam: ['heave', 0.8, 0.06], thud: ['heave', 0.6, 0.08], quake: ['collapse_stone', 0.6, 0.2], crack: ['collapse_stone', 0.35, 0.12], bell: ['bell_strike', 0.4, 0.2], bellfall: ['bell_strike', 0.5, 0.08], ray: ['bell_strike_dawn', 0.3, 0.06], beam: ['bell_strike_dawn', 0.35, 0.2],
+  gore: ['claw', 0.6, 0.08], bile: ['claw', 0.4, 0.1], bones: ['skeleton_rattle', 0.6, 0.1], summon: ['heave', 0.5, 0.1], rise: ['heave', 0.4, 0.12], dirt: ['heave', 0.25, 0.2], whip: ['swing', 0.6, 0.08], hurt: ['hurt', 0.8, 0.12], ward: ['block', 0.5, 0.1], wardup: ['bell_strike_dawn', 0.4], guard: ['block', 0.6, 0.06], clang: ['block', 0.5, 0.05],
+  herodown: [['knight_down', 0.9], ['great_bell', 0.5]], revive: ['heave', 0.7], heal: ['heal', 0.6, 0.3], levelup: ['bell_dawn', 0.45], itemdrop: ['anvil', 0.25, 0.08], takeitem: ['pick_up', 0.7, 0.05], takemat: ['pick_up', 0.35, 0.05], takemod: ['bell_strike_dawn', 0.5], takeflask: ['pick_up', 0.4], equip: ['pick_up', 0.6], chest: [['creak', 0.7], ['pick_up', 0.4]], deposit: ['collapse_wood', 0.3],
+  potbreak: ['pot_break', 0.6, 0.05], cratebreak: ['crate_break', 0.6, 0.05], build: ['build', 0.7, 0.08], scrap: ['collapse_wood', 0.5], structfell: ['collapse_wood', 0.8, 0.1], ballista: ['bow', 0.7, 0.05], greatarrow: ['bow', 0.8], doorbreak: ['wall_hit', 0.6, 0.08], lamphit: ['door_break', 0.6, 0.3], forge: [['hammer', 0.8], ['anvil', 0.5]], bind: ['wraith_shriek', 0.4], bury: ['great_bell', 0.35],
+  mech: ['creak', 0.8], gateopen: ['gate_open', 0.9], guarddown: ['bell_toll', 0.4], post: ['torch_swap', 0.8], landopen: ['great_bell', 0.6], dusk: ['bell_dusk', 0.6], dawn: ['bell_dawn', 0.6], hordestart: [['horn', 0.9], ['bell_alarm', 0.5]], wave: ['horn', 0.6], hordewon: ['bell_dawn', 0.7], hordelost: ['great_bell', 0.6], bossstart: ['great_bell', 0.8], bossdead: ['bell_toll', 0.9], bossreset: ['bell_toll', 0.3],
+  howl: ['howl', 0.7, 0.8], hound: ['startle', 0.5, 0.3], foeshot: ['bow', 0.4, 0.06], foeswing: ['swing', 0.35, 0.05], deny: ['ui_close', 0.35, 0.3], lost: ['pick_up', 0.5], recall: ['bell_strike_dawn', 0.3], arrive: ['bell_strike_dawn', 0.35], vanish: ['dodge', 0.4, 0.1], stick: ['wall_hit', 0.2, 0.06], dodged: ['swing', 0.3, 0.1], trap: ['whittle', 0.5, 0.1], sign: ['crow_caw', 0.5], collapse: ['collapse_stone', 0.8, 0.2],
+};
+const BONY = new Set(['bone', 'metal', 'armor']);
+
+export class Cues {
+  private last = new Map<string, number>();
+  constructor(private audio: AudioEngine) {}
+  private play(id: string, c: Cue, now: number, o: { pan: number; distance: number }, k = 1): void {
+    if (now - (this.last.get(id) ?? -9) < (c[2] ?? 0.03)) return;
+    this.last.set(id, now); this.audio.play(c[0], { volume: c[1] * k, ...o });
+  }
+  on(g: Game, list: readonly Fx[], now: number, panOf: (x: number, y: number) => number): void {
+    const h = g.hero;
+    for (const e of list) {
+      const far = e.x || e.y ? Math.hypot(e.x - h.x, e.y - h.y) : 0;
+      if (far > 700) continue;
+      const o = { pan: far > 12 ? panOf(e.x, e.y) : 0, distance: far };
+      if (e.k === 'hit') { const s = e.text ? FOES[e.text]?.sound : ''; this.play(BONY.has(s ?? '') ? 'hb' : 'hf', [BONY.has(s ?? '') ? 'hit_bone' : 'hit_flesh', 0.7, 0.035], now, o, 0.7 + Math.min(0.5, (e.n ?? 0) * 0.02)); continue; }
+      if (e.k === 'kill') { const s = e.text ? FOES[e.text]?.sound : ''; this.play('kill', [s === 'bone' ? 'skeleton_rattle' : s === 'ghost' ? 'wraith_shriek' : 'finish', 0.6, 0.06], now, o); continue; }
+      const c = CUES[e.k]; if (!c) continue;
+      if (typeof c[0] === 'string') this.play(e.k, c as Cue, now, o); else (c as readonly Cue[]).forEach((q, i) => this.play(`${e.k}${i}`, q, now, o));
+    }
+  }
+}

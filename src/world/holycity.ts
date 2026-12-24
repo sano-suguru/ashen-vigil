@@ -4,15 +4,14 @@
 // 大きい物から順に決める：市壁の輪（地形に沿って少し歪む）→ 門（街道の来る向き）→ 破られた壁 → 聖域（大聖堂と墓所）→
 // 大聖堂前の広場 → 参道と通り → 市の広場 → 塞がれた通り → 通りに面した家並み → 残りの区画を埋める家。
 // 焼け・崩れは、破れ目と市の広場から広がった火の跡で決める。
-import { hypot as hypot_ } from '../core/math';
+import { hypot as hypot_, segDist } from '../core/math';
 import { Rng } from '../core/rng';
-import type { BuildingType } from '../game/types';
-import { type Seg, segDistance as segDistance_ } from './place';
 import { HOLY_DECK } from '../game/constants';
-const hypot = hypot_, segDistance = segDistance_; // Vitest では import した関数の呼び出しが遅くなるので、ローカル変数にコピーする
+interface Seg { ax: number; ay: number; bx: number; by: number }
+const hypot = hypot_, segDistance = (x: number, y: number, s: Seg): number => segDist(x, y, s.ax, s.ay, s.bx, s.by); // Vitest では import した関数の呼び出しが遅くなるので、ローカル変数にコピーする
 
 export interface CityPiece {
-  type: BuildingType;
+  type: string;
   x: number;
   y: number;
   rot: number;
@@ -54,7 +53,7 @@ export interface CityEnv {
   /** 建ててよい所か（水・崖でない）。 */
   ok(x: number, y: number): boolean;
   /** 型ごとの敷地（ワールドの単位）。 */
-  lot(type: BuildingType, variant?: number): { w: number; d: number };
+  lot(type: string, variant?: number): { w: number; d: number };
 }
 
 const TAU = Math.PI * 2;
@@ -140,7 +139,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
   });
   const pieces: CityPiece[] = [];
   const boxes: Box[] = [];
-  const put = (type: BuildingType, x: number, y: number, rot: number, variant?: number, solid = true, lit?: boolean) => {
+  const put = (type: string, x: number, y: number, rot: number, variant?: number, solid = true, lit?: boolean) => {
     pieces.push({ type, x, y, rot, variant, lit });
     if (solid) {
       const { w, d } = env.lot(type, variant);
@@ -224,7 +223,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
     const { u, v } = toUV(x, y);
     return Math.abs(u) < HU - pad && Math.abs(v) < HV - pad;
   };
-  const free = (type: BuildingType, x: number, y: number, rot: number, variant = 0, gap = 6): boolean => {
+  const free = (type: string, x: number, y: number, rot: number, variant = 0, gap = 6): boolean => {
     const { w, d } = env.lot(type, variant);
     const b: Box = { x, y, rot, hw: w / 2, hd: d / 2 };
     if (boxes.some((o) => overlap(o, b, gap)) || corners(b).some((c) => !env.ok(c.x, c.y) || !inPrecinct(c.x, c.y, 8))) return false;
@@ -553,7 +552,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
     const spotClear = (b: Box, gap: number) =>
       corners(b).every((c) => env.ok(c.x, c.y) && !onStreet(c.x, c.y, 2) && inside(c.x, c.y, 24) && !deadField(c.x, c.y, 0)) && !boxes.some((o) => overlap(o, b, gap));
     /** p の近くで、通りの脇の空いた所に置く。戸口（モデルの南）を通りへ向ける。 */
-    const nearStreet = (type: BuildingType, p: { x: number; y: number }, variant: number): { x: number; y: number; door: number } | null => {
+    const nearStreet = (type: string, p: { x: number; y: number }, variant: number): { x: number; y: number; door: number } | null => {
       const { w, d } = env.lot(type, variant);
       for (let k = 0; k < 40; k++) {
         const a = rng.range(0, TAU), r = STREET_HALF + Math.max(w, d) / 2 + 6 + (k >> 2) * 6;

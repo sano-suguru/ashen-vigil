@@ -1,0 +1,153 @@
+// 手前の物に隠れた人物の見せ方：主人公の形を手前の物から半ば抜き、ほかの者は輪郭だけを見せる。
+import { masks, type Tile } from './atlas';
+import { edgeRegion } from './brush';
+import type { Post } from './post';
+import type { Scene } from './scene';
+import type { Baked } from './stack';
+
+export const XRAY_HERO = 'rgb(150,190,220)', XRAY_ALLY = 'rgb(220,206,170)', XRAY_FOE = 'rgb(200,70,60)';
+const EDGE = 0.85, FILL = 0.22, NIGHT_DIM = 0.45, FADE_PX = 6, FADE = 0.6, VEIL = 0.28;
+
+interface Fig { src: Tile; tint: string; hero: boolean; alpha: number; x0: number; y0: number; x1: number; y1: number; hit: boolean; bury: number[] | null }
+interface Occ { b: Baked; x0: number; y0: number; x1: number; y1: number; upto: number; lean: number; by: number; cut: number[] | null }
+export interface Part { src: Tile; dx: number; dy: number; dw: number; dh: number }
+
+const sprites = new WeakMap<Tile, Map<string, Tile>>();
+const cuts = new WeakMap<Tile, { fade: Tile; solid: Tile }>();
+
+/** 姿の輪郭。中も淡く塗るが、主人公は抜いた所から姿が見えるので縁だけにする。 */
+function outline(src: Tile, col: string, edgeOnly: boolean): Tile {
+  let m = sprites.get(src);
+  if (!m) sprites.set(src, (m = new Map()));
+  const key = `${col}/${edgeOnly ? 'e' : 'f'}`;
+  let c = m.get(key);
+  if (c?.touch()) return c;
+  const W = src.width + 2, H = src.height + 2, shape = masks.allocate(W, H), edge = masks.allocate(W, H);
+  shape.paint((x) => { src.draw(x, 1, 1); x.globalCompositeOperation = 'source-in'; x.fillStyle = col; x.fillRect(0, 0, W, H); });
+  edge.paint((x) => { for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) shape.draw(x, ox, oy); x.globalCompositeOperation = 'destination-out'; shape.draw(x, 0, 0); });
+  c = masks.allocate(W, H);
+  c.paint((x) => { if (!edgeOnly) { x.globalAlpha = FILL; shape.draw(x, 0, 0); } x.globalAlpha = EDGE; edge.draw(x, 0, 0); });
+  m.set(key, c);
+  return c;
+}
+
+/**
+ * 主人公の形の抜き型。fade は色のテクスチャに使い、縁から外へ行くほど弱く抜く（すぐ元の濃さに戻ると、主人公を貼り付けたように見える）。
+ * solid は法線マップに使い、混ぜずにすっかり抜く。
+ */
+function heroCut(src: Tile): { fade: Tile; solid: Tile } {
+  let c = cuts.get(src);
+  if (c?.fade.touch() && c.solid.touch()) return c;
+  const sw = src.width, sh = src.height, M = FADE_PX + 2, W = sw + 2 * M, H = sh + 2 * M, d = new Float32Array(W * H).fill(Infinity), R2 = Math.SQRT2;
+  for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) if (src.opaque(y * sw + x)) d[(y + M) * W + x + M] = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x; let v = d[i];
+    if (x > 0) v = Math.min(v, d[i - 1] + 1);
+    if (y > 0) { v = Math.min(v, d[i - W] + 1); if (x > 0) v = Math.min(v, d[i - W - 1] + R2); if (x < W - 1) v = Math.min(v, d[i - W + 1] + R2); }
+    d[i] = v;
+  }
+  for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) {
+    const i = y * W + x; let v = d[i];
+    if (x < W - 1) v = Math.min(v, d[i + 1] + 1);
+    if (y < H - 1) { v = Math.min(v, d[i + W] + 1); if (x < W - 1) v = Math.min(v, d[i + W + 1] + R2); if (x > 0) v = Math.min(v, d[i + W - 1] + R2); }
+    d[i] = v;
+  }
+  const fade = masks.allocate(W, H), solid = masks.allocate(W, H), fi = fade.image(), si = solid.image();
+  for (let i = 0; i < W * H; i++) {
+    const k = d[i], near = k < 1.5;
+    fi.data[i * 4 + 3] = Math.round(255 * (near ? 1 - VEIL : k < FADE_PX + 1 ? FADE * (1 - (k - 1) / FADE_PX) : 0));
+    si.data[i * 4 + 3] = near ? 255 : 0;
+  }
+  fade.put(fi); solid.put(si);
+  c = { fade, solid };
+  cuts.set(src, c);
+  return c;
+}
+
+export class Xray {
+  private figs: Fig[] = [];
+  private occs: Occ[] = [];
+  parts: Part[] = [];
+  constructor(private post: Post) {}
+
+  begin(): void { this.figs.length = this.occs.length = this.parts.length = 0; }
+
+  figure(src: Tile, tint: string, hero: boolean, alpha: number, dx: number, dy: number, dw: number, dh: number, bury: number[] | null): void {
+    const px = dw / src.width, py = dh / src.height;
+    this.figs.push({ src, tint, hero, alpha, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: bury != null, bury });
+  }
+
+  /** この物は、ここまでに描いた人物だけを隠す。 */
+  occlude(b: Baked, dx: number, dy: number, dw: number, dh: number, lean: number, by: number, cut: number[] | null): void {
+    const top = lean * (by - dy), lx = dx + Math.min(0, top), rx = dx + dw + Math.max(0, top);
+    let bot = dy + dh, hit = false;
+    if (cut) { let low = -Infinity; for (let i = 1; i < cut.length; i += 2) if (cut[i] > low) low = cut[i]; if (low < bot) bot = low; }
+    for (const p of this.figs) { if (p.x0 >= rx || p.x1 <= lx || p.y0 >= bot || p.y1 <= dy) continue; p.hit = hit = true; }
+    if (hit) this.occs.push({ b, x0: dx, y0: dy, x1: dx + dw, y1: dy + dh, upto: this.figs.length, lean, by, cut });
+  }
+
+  /** 隠れた所の輪郭を、ポストプロセスの後に重ねる。 */
+  end(o: Scene, dk: number): void {
+    const { figs, occs } = this;
+    if (!occs.length && !figs.some((p) => p.bury)) return;
+    const night = 1 - NIGHT_DIM * dk;
+    figs.forEach((p, i) => {
+      if (!p.hit) return;
+      const ox = Math.floor(p.x0), oy = Math.floor(p.y0), W = Math.ceil(p.x1) - ox, H = Math.ceil(p.y1) - oy;
+      if (ox + W < 0 || oy + H < 0 || ox > o.canvas.width || oy > o.canvas.height) return;
+      const tmp = this.post.scratch('xray', W, H), x = this.post.work;
+      x.begin(tmp);
+      let any = false;
+      for (const q of occs) {
+        const top = q.lean * (q.by - q.y0);
+        if (q.upto <= i || q.x0 + Math.min(0, top) >= p.x1 || q.x1 + Math.max(0, top) <= p.x0 || q.y0 >= p.y1 || q.y1 <= p.y0) continue;
+        if (q.cut) { x.save(); x.clip(edgeRegion(q.cut, -1e5, -ox, -oy)); }
+        if (q.lean) { x.save(); x.transform(1, 0, -q.lean, 1, q.lean * (q.by - oy), 0); }
+        q.b.color.draw(x, q.b.sx, q.b.sy, q.b.sw, q.b.sh, q.x0 - ox, q.y0 - oy, q.x1 - q.x0, q.y1 - q.y0);
+        if (q.lean) x.restore();
+        if (q.cut) x.restore();
+        any = true;
+      }
+      if (p.bury) { x.fillStyle = '#000'; x.fill(edgeRegion(p.bury, 1e5, -ox, -oy)); any = true; }
+      if (!any) return;
+      x.globalCompositeOperation = 'source-in';
+      outline(p.src, p.tint, p.hero).draw(x, p.x0 - ox, p.y0 - oy, p.x1 - p.x0, p.y1 - p.y0);
+      x.globalCompositeOperation = 'source-over';
+      o.globalAlpha = night * p.alpha;
+      x.flush();
+      o.image(tmp.tex, 0, 0, W, H, ox, oy, W, H);
+      o.flush();
+    });
+    o.globalAlpha = 1;
+  }
+
+  covers(dx: number, dy: number, dw: number, dh: number, lean: number, by: number): boolean {
+    const top = lean * (by - dy), lx = dx + Math.min(0, top), rx = dx + dw + Math.max(0, top);
+    for (const p of this.parts) {
+      const mx = ((FADE_PX + 2) * p.dw) / p.src.width, my = ((FADE_PX + 2) * p.dh) / p.src.height;
+      if (p.dx - mx < rx && p.dx + p.dw + mx > lx && p.dy - my < dy + dh && p.dy + p.dh + my > dy) return true;
+    }
+    return false;
+  }
+
+  /** 画像から主人公の形を抜いて描く。 */
+  holed(b: Baked, dx: number, dy: number, dw: number, dh: number, alpha: number, lean: number, by: number, out: Scene | 'normal'): void {
+    const ox = Math.floor(dx), oy = Math.floor(dy), W = Math.ceil(dx + dw) - ox, H = Math.ceil(dy + dh) - oy, normal = out === 'normal';
+    if (W <= 0 || H <= 0 || (normal && alpha < 0.5)) return;
+    this.post.scene.flush(); // 一時の描き先を広げると前の画像が捨てられるので、先に送る
+    const tmp = this.post.scratch('hole', W, H), c = this.post.work, M = FADE_PX + 2;
+    c.begin(tmp);
+    if (normal) c.fillRect(dx - ox, dy - oy, dw, dh); else { c.globalAlpha = alpha; b.color.draw(c, b.sx, b.sy, b.sw, b.sh, dx - ox, dy - oy, dw, dh); c.globalAlpha = 1; }
+    c.globalCompositeOperation = 'destination-out';
+    c.setTransform(1, 0, lean, 1, -lean * by - ox, -oy);
+    for (const p of this.parts) {
+      const px = p.dw / p.src.width, py = p.dh / p.src.height, cut = heroCut(p.src);
+      (normal ? cut.solid : cut.fade).draw(c, p.dx - M * px, p.dy - M * py, p.dw + 2 * M * px, p.dh + 2 * M * py);
+    }
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalCompositeOperation = 'source-over';
+    c.flush();
+    if (normal) this.post.surfaces.draw(b, dx, dy, dw, dh, 'normal', undefined, 1, tmp);
+    else out.image(tmp.tex, 0, 0, W, H, ox, oy, W, H);
+  }
+}

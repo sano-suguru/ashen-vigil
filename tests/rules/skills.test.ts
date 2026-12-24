@@ -1,125 +1,75 @@
-// 技：行いで育ち、上がるほど伸びにくい。住民も同じ仕組みで、取れ高と務め選びに効く。
+// 技・変化・固有装備・能力・穢れ：どの組み合わせも動き、付けた物が技の動きを変える。
 import { describe, expect, test } from 'vitest';
-import * as Skills from '../../src/game/skills';
-import { Game } from '../../src/game/game';
-import * as Residents from '../../src/game/residents';
-import * as Flow from '../../src/game/flow';
-import * as Hero from '../../src/game/hero';
-import { newGame, addAdults } from '../helpers/game';
+import { arena, foe, learn, run, wear } from '../helpers/game';
+import { SKILLS, SKILL_IDS } from '../../src/game/skills';
+import { MODS, MOD_IDS } from '../../src/game/mods';
+import { UNIQUES, UNIQUE_IDS } from '../../src/game/uniques';
+import { makeItem } from '../../src/game/gear';
+import { kill } from '../../src/game/combat';
+import { TALENT_LIST } from '../../src/game/talents';
+import { skillReady } from '../../src/game/hero';
+import { TAINT_IDS } from '../../src/game/taints';
+import type { Family, Foe } from '../../src/game/types';
+import type { Game } from '../../src/game/game';
 
-function fresh(g: Game, job: Parameters<Game['makeResident']>[3] = 'farmer', age = 20) {
-  const r = g.makeResident(g.home.id, 'm', age, job, 'founder', g.home.x, g.home.y);
-  r.skills = {};
-  return r;
+const BASE: Record<string, string> = { sword: 'sword', great: 'great', spear: 'spear', mace: 'mace', bow: 'bow', rite: 'rite' };
+/** 技を敵の輪の中で使い、与えた傷と起きた合図を返す。 */
+function cast(id: string, set: (g: Game) => void = () => undefined, ticks = 200): { dealt: number; trace: string; g: Game } {
+  const g = arena(), s = SKILLS[id]; g.level = 20;
+  if (BASE[s.fam]) wear(g, BASE[s.fam]);
+  learn(g, id); set(g); g.refresh();
+  for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283, d = i % 2 ? 40 : 95; foe(g, 'zombie', Math.cos(a) * d, Math.sin(a) * d, { still: true, hp: 1e5 }); }
+  // 死者を起こす技のための亡骸と、消える技のための的。
+  const weak: Foe[] = [];
+  for (let i = 0; i < 8; i++) { const f = foe(g, 'zombie', 26 + (i % 4) * 9, i < 4 ? 14 : -14, { hp: 1e5, still: true }); if (i > 4) weak.push(f); else f.hp = 0, kill(g, f, { mult: 1, type: 'cut' } as never, 0); }
+  run(g, 20, { attack: true });
+  for (const f of weak) f.hp = 1;
+  g.hero.spirit = g.stats.spirit = 999; g.hero.cds = {}; g.takeFx();
+  const parts: string[] = [], d0 = g.tally.dealt;
+  for (let i = 0; i < ticks; i++) { g.hero.spirit = 999; g.hero.hp = g.stats.hp * 0.5; run(g, 1, { skills: i < 60 ? 1 : 0 }); if (id === 'riposte' && i === 6) foe(g, 'skeleton', 22); for (const e of g.takeFx()) if (e.k !== 'hit') parts.push(`${e.k}${e.r ? Math.round(e.r) : ''}`); parts.push(`${Math.round((g.hero.cds[id] ?? 0) * 10)}/${Math.round(g.hero.hp * 10)}/${g.shots.length}/${g.patches.length}/${g.allies.length}`); }
+  return { dealt: g.tally.dealt - d0, trace: parts.join(), g };
 }
 
-describe('技の育ち方', () => {
-  test('毎日その仕事をすると、20 まで数日・50 は 8 日（年齢で 4 年）ほど・80 は 60 日（年齢で 30 年）ほど', () => {
-    const g = newGame();
-    const r = fresh(g, 'none');
-    const daysTo = (v: number) => {
-      r.skills = {};
-      let d = 0;
-      while (Skills.skill(r, 'farm') < v && d < 1000) { Skills.practice(g, r, 'farm', Skills.YEAR_PRACTICE / 8); d++; }
-      return d;
-    };
-    expect(daysTo(20)).toBeLessThanOrEqual(3);
-    expect(daysTo(50)).toBeGreaterThanOrEqual(6);
-    expect(daysTo(50)).toBeLessThanOrEqual(10);
-    expect(daysTo(80)).toBeGreaterThan(45);
-    expect(daysTo(80)).toBeLessThan(110);
-  });
+test('完成の条件：技は 36 種以上、技を変える固有装備は 40 種以上、武器 6 系統と力 3 系統', () => {
+  expect(SKILL_IDS.length).toBeGreaterThanOrEqual(36);
+  expect(UNIQUE_IDS.filter((u) => UNIQUES[u].skill && UNIQUES[u].tweak).length).toBeGreaterThanOrEqual(40);
+  expect(new Set(SKILL_IDS.map((s) => SKILLS[s].fam)).size).toBe(9);
+});
 
-  test('上がるほど伸びにくい。一度に長く練習しても、細かく刻んでも同じ', () => {
-    const g = newGame();
-    const r = fresh(g, 'none');
-    Skills.practice(g, r, 'gather', 100);
-    const low = Skills.skill(r, 'gather');
-    r.skills = { gather: 70 };
-    Skills.practice(g, r, 'gather', 100);
-    expect(Skills.skill(r, 'gather') - 70).toBeLessThan(low / 5);
-    const a = fresh(g, 'none'), b = fresh(g, 'none');
-    Skills.practice(g, a, 'build', 3000);
-    for (let i = 0; i < 300; i++) Skills.practice(g, b, 'build', 10);
-    expect(Skills.skill(a, 'build')).toBeCloseTo(Skills.skill(b, 'build'), 5);
+describe('技', () => {
+  test.each(SKILL_IDS)('%s は使え、何かが起きる', (id) => {
+    const r = cast(id);
+    expect(r.g.hero.cds[id] !== undefined || r.trace.length > 0).toBe(true);
+    if (!['oil', 'smoke', 'aegis', 'raise', 'shadow', 'warcry', 'riposte', 'warden', 'vault'].includes(id)) expect(r.dealt, id).toBeGreaterThan(0);
   });
-
-  test('子どもは伸びやすい。老いても伸びにくくはならない。職業と生まれで伸びやすい技・伸びにくい技がある', () => {
-    const g = newGame();
-    const child = fresh(g, 'none', 10), adult = fresh(g, 'none', 30), old = fresh(g, 'none', 41);
-    old.greyDay = g.clock.day;
-    expect(Skills.aptitude(child, 'farm')).toBeGreaterThan(Skills.aptitude(adult, 'farm'));
-    expect(Skills.aptitude(old, 'farm')).toBe(Skills.aptitude(adult, 'farm'));
-    const smith = fresh(g, 'blacksmith');
-    expect(Skills.aptitude(smith, 'smith')).toBeGreaterThan(Skills.aptitude(smith, 'hunt'));
-    smith.birth = 'apprentice';
-    expect(Skills.aptitude(smith, 'smith')).toBeCloseTo(1.5 * 1.5);
+  test('付けられる変化はどれも、付けた技の働きを変える', () => {
+    const dull: string[] = [];
+    for (const m of MOD_IDS) {
+      const fits = SKILL_IDS.filter((s) => MODS[m].fit(SKILLS[s]));
+      expect(fits.length, m).toBeGreaterThan(1);
+      const works = (id: string): boolean => { const long = m === 'linger' ? 900 : 200, base = cast(id, undefined, long), on = cast(id, (g) => { g.skillMods[id] = [m]; g.skillBar[0] = { id, mods: [m] }; }, long); return base.trace !== on.trace || Math.abs(base.dealt - on.dealt) >= 1; };
+      if (!fits.some(works)) dull.push(m);
+    }
+    expect(dull).toEqual([]);
   });
-
-  test('30 と 60 を越えると、できることが増えたと記録に残る', () => {
-    const g = newGame();
-    const r = fresh(g, 'none');
-    r.skills = { carry: 29.9 };
-    Skills.practice(g, r, 'carry', 50);
-    expect(r.record.some((n) => n.text.includes('「運ぶ」の技が身についてきた'))).toBe(true);
-  });
-
-  test('住民は毎朝、務めの技を磨く。子どもは家の仕事を手伝って覚える', () => {
-    const g = newGame();
-    const r = fresh(g, 'farmer');
-    const kid = g.makeResident(g.home.id, 'f', 8, 'none', 'born', g.home.x, g.home.y);
-    kid.parents = [r.id, null];
-    Skills.daily(g);
-    expect(Skills.skill(r, 'farm')).toBeGreaterThan(0);
-    expect(Skills.skill(kid, 'farm')).toBeGreaterThan(0);
-    // 主人公は自分の行いで磨くので、朝には伸びない。
-    const hero = g.resident(g.heroRid)!;
-    const before = Skills.skill(hero, 'fight');
-    Skills.daily(g);
-    expect(Skills.skill(hero, 'fight')).toBe(before);
-  });
-
-  test('始まりの住民は、年齢と務めの分だけ技を持っている（若い働き手より古参が上）', () => {
-    const g = newGame();
-    const young = g.makeResident(g.home.id, 'm', 18, 'farmer', 'founder', 0, 0);
-    const old = g.makeResident(g.home.id, 'm', 40, 'farmer', 'founder', 0, 0);
-    expect(Skills.skill(old, 'farm')).toBeGreaterThan(Skills.skill(young, 'farm'));
-    expect(Skills.skill(young, 'farm')).toBeGreaterThan(20);
-  });
-
-  test('技は取れ高に効く', () => {
-    expect(Skills.yieldMul({ skills: { farm: 90 } } as never, 'farm')).toBeGreaterThan(Skills.yieldMul({ skills: { farm: 10 } } as never, 'farm'));
-  });
-
-  test('欠けた大事な務めには、その技の一番高い人が回される', () => {
-    const g = newGame();
-    const s = g.home;
-    for (const r of g.rOf(s).filter((o) => o.job === 'carpenter')) r.job = 'farmer';
-    const [a, b] = addAdults(g, s, 2);
-    a.job = 'gatherer'; b.job = 'gatherer';
-    a.skills = { build: 10 }; b.skills = { build: 60 };
-    Residents.assignJobs(g, s);
-    expect(b.job).toBe('carpenter');
-    expect(a.job).toBe('gatherer');
+  test('固有装備はどれも、名指しの技の動きを変える', () => {
+    const dull: string[] = [];
+    for (const u of UNIQUE_IDS) {
+      const d = UNIQUES[u]; if (!d.skill) continue;
+      const wearU = (g: Game): void => { const it = makeItem(g.rng, { level: 1, unique: u }); it.affixes = []; if (d.kind !== 'weapon' || d.base === BASE[SKILLS[d.skill!].fam]) g.gear[d.kind === 'ring' ? 'ring1' : d.kind as 'head'] = it; };
+      const base = cast(d.skill), on = cast(d.skill, wearU);
+      if (base.trace === on.trace && Math.abs(base.dealt - on.dealt) < 1) dull.push(`${u}（${d.skill}）`);
+    }
+    expect(dull).toEqual([]);
   });
 });
 
-describe('連れ合いの申し込み', () => {
-  test('受けてもらえる見込みは技によらず、怖がられている時と墓守の時に下がる', () => {
-    const g = newGame();
-    const r = Hero.heroOf(g)!;
-    const base = Flow.acceptChance(g, r);
-    r.skills = { ...r.skills, fight: 100, carry: 100 };
-    expect(Flow.acceptChance(g, r)).toBe(base);
-    r.stigmaUntil = g.clock.day + 3;
-    expect(Flow.acceptChance(g, r)).toBeLessThan(base);
-    r.stigmaUntil = undefined;
-    r.job = 'gravekeeper';
-    expect(Flow.acceptChance(g, r)).toBeLessThan(base);
-  });
+test('能力と穢れは、どれを取っても戦える', () => {
+  for (const t of TALENT_LIST) { const g = arena(); g.talents[t.id] = 1; g.refresh(); foe(g, 'zombie', 26); run(g, 40, { attack: true, dodge: false }); expect(g.stats.hp).toBeGreaterThan(20); }
+  for (const t of TAINT_IDS) { const g = arena(); g.gear.weapon!.taint = t; g.refresh(); foe(g, 'zombie', 26); run(g, 40, { attack: true }); expect(g.stats.hp).toBeGreaterThan(10); }
+});
 
-  test('技の一覧に「話す」はない（話しかけて上げる技は置かない）', () => {
-    expect(Skills.SKILLS).toHaveLength(9);
-    expect(Object.values(Skills.SKILL_NAMES)).not.toContain('話す');
-  });
+test('武器の技は、その武器を持つ間だけ使える。力の技はどの武器でも使える', () => {
+  for (const f of Object.keys(BASE) as Family[]) { const g = arena(); g.level = 30; wear(g, 'sword'); const id = SKILL_IDS.find((s) => SKILLS[s].fam === f)!; learn(g, id); expect(skillReady(g, 0) === 'weapon', f).toBe(f !== 'sword'); }
+  const g = arena(); wear(g, 'bow'); learn(g, 'torch'); expect(skillReady(g, 0)).toBe('');
 });

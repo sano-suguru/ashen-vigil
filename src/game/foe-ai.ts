@@ -1,0 +1,206 @@
+// 敵の動き：気づく・近づく・間を計る・打つ・よろめく。一打そのものは foes.ts と bosses.ts。
+import type { Game } from './game';
+import type { Foe, Structure } from './types';
+import { FOES, TRAIT_IDS, TRAITS, type Move } from './foes';
+import { BOSSES } from './bosses';
+import { kill } from './combat';
+import { foeHp, foeDmg, HARDNESS, DEPTH, BOSS_HP } from './scale';
+import { hypot as hypot_ } from '../core/math';
+
+const hypot = hypot_;
+let uid = 1;
+const NAMES = ['歯のないオスヴァルト', '三度埋めたヘルガ', '井戸番ルッツ', '片靴のグレーテ', '数え役ヨスト', '泣き女イーダ', '舌抜きのベルント', '借り主クンツ', '夜回りのヴェンデル', '縄屋のメヒティルト', '灰かぶりのディルク', '戻り嫁アグネス', '耳削ぎのロルフ', '種籾のエッダ', '最後尾のハンネス', '名無しの従者'];
+
+export function makeFoe(g: Game, kind: string, x: number, y: number, level: number, o: { rank?: number; boss?: string; traits?: string[]; horde?: boolean } = {}): Foe {
+  const def = FOES[kind], rank = o.boss ? 3 : (o.rank ?? 0), hard = HARDNESS[g.hard], L = level + g.depth * DEPTH.level;
+  const hpK = [1, 2.4, 6, BOSS_HP][rank], big = [1, 1.12, 1.24, 1][rank];
+  const traits = o.traits ?? (rank === 1 ? g.rng.shuffle([...TRAIT_IDS]).slice(0, 1) : rank === 2 ? g.rng.shuffle([...TRAIT_IDS]).slice(0, 2) : []);
+  const max = def.hp * foeHp(L) * hpK * hard.hp * (1 + g.depth * DEPTH.hp) * (o.horde ? 0.75 : 1);
+  const f: Foe = {
+    id: uid++, kind, x, y, vx: 0, vy: 0, r: def.r * big, heading: g.rng.range(-3.14, 3.14), hp: max, max, level: L, rank, traits, phase: 0,
+    state: 'sleep', pose: 'idle', poseT: 0, poseDur: 1, poseHit: 1, script: null, wait: 0, stateT: 0,
+    poise: 0, poiseMax: def.poise * [1, 1.7, 2.6, 1][rank], stop: 0, hitT: 0, hitDir: 0, deadT: 0, cds: {}, think: g.rng.range(0, 0.3), tx: x, ty: y, moving: false, walk: g.rng.range(0, 1),
+    speed: def.speed * g.rng.range(0.92, 1.08) * (traits.includes('swift') ? 1.35 : 1), burn: 0, burnT: 0, bleed: 0, bleedT: 0, rot: 0, rotT: 0, oil: 0, slow: 0, root: 0, mark: 0, guard: 0,
+    pack: 0, homeX: x, homeY: y, k: 0, z: def.ai === 'fly' && kind === 'crow' ? 26 : 0, hidden: false, dmgK: foeDmg(L) * [1, 1.2, 1.4, 1][rank], moveDir: 0, scale: (def.scale ?? 1) * big, tint: g.rng.int(0, 5), immune: 0, leash: 700, tgt: null,
+  };
+  f.poise = f.poiseMax;
+  if (rank === 2) f.name = `${TRAITS[traits[0]].name}${g.rng.pick(NAMES)}`;
+  if (o.boss) { f.boss = o.boss; f.name = BOSSES[o.boss].title; f.traits = []; }
+  if (o.horde) f.horde = true;
+  return f;
+}
+export const foeIds = { reset: (): void => { uid = 1; } };
+
+/** 動けるか。敵は塞がったマスに入らない。壁を越える者と通り抜ける者は種類ごとに違う。 */
+function go(g: Game, f: Foe, dx: number, dy: number): void {
+  const z = g.zone, w = FOES[f.kind].walls, r = Math.min(f.r, 7);
+  const can = w === 'through' ? (x: number, y: number) => { return z.nav[z.cellOf(x, y)] !== 3; } // 霊と鴉は、閉じた門のほかは何でも抜ける
+    : w === 'over' ? (x: number, y: number) => { const n = z.nav[z.cellOf(x, y)]; return n === 0 || n >= 4; }
+      : (x: number, y: number) => z.fits(x, y, r);
+  if (can(f.x + dx, f.y + dy)) { f.x += dx; f.y += dy; return; }
+  if (dx && can(f.x + dx, f.y)) f.x += dx;
+  else if (dy && can(f.x, f.y + dy)) f.y += dy;
+  else if (!can(f.x, f.y)) { const p = z.near(f.x, f.y, 4, 80); f.x += (p.x - f.x) * 0.2; f.y += (p.y - f.y) * 0.2; }
+}
+
+export function wakePack(g: Game, f: Foe): void {
+  if (f.state !== 'sleep') return;
+  f.state = 'chase'; f.think = 0;
+  g.fx({ k: 'notice', x: f.x, y: f.y, id: f.id });
+  if (f.pack) for (const q of g.foes) if (q.pack === f.pack && q.state === 'sleep') { q.state = 'chase'; q.think = g.rng.range(0, 0.35); }
+}
+
+function pickTarget(g: Game, f: Foe): void {
+  const h = g.hero;
+  let best: Foe['tgt'] = null, bd = 1e9;
+  if (h.dead <= 0) { best = h; bd = hypot(h.x - f.x, h.y - f.y); }
+  for (const a of g.allies) {
+    const d = hypot(a.x - f.x, a.y - f.y) * (a.kind === 'decoy' || a.kind === 'shade' ? 0.45 : 1.1);
+    if (d < bd && d < 260) { bd = d; best = a; }
+  }
+  if (f.horde && g.horde) {
+    // 大群は灯を目指す。近くに生きた者がいれば、そちらへ寄る（壁を壊す者は気を取られない）。
+    const see = FOES[f.kind].walls === 'break' ? 60 : 150;
+    if (bd > see) best = g.horde;
+    let near: Structure | null = null, nd = 1e9;
+    for (const b of g.structsNear(f.x, f.y, 60)) { const d = hypot(b.x - f.x, b.y - f.y) - b.r - f.r; if (d < nd && b.kind !== 'spikes' && b.hp > 0) { nd = d; near = b; } }
+    // 行く手を壁に塞がれたら、その壁を壊す。
+    if (near && nd < 14 && (bd > 60 || !g.zone.sees(f.x, f.y, h.x, h.y) || f.k > 0.5) && FOES[f.kind].walls !== 'through' && FOES[f.kind].walls !== 'over') best = near;
+  }
+  f.tgt = best;
+}
+
+const usable = (g: Game, f: Foe, m: Move, d: number): boolean => d >= m.min - 4 && d <= m.max * (FOES[f.kind].rooted ? 1 : f.scale) && !(f.cds[m.id] > 0) && (!m.when || m.when(g, f));
+
+function choose(g: Game, f: Foe, d: number): Move | null {
+  const list = FOES[f.kind].moves.filter((m) => usable(g, f, m, d));
+  if (!list.length) return null;
+  let sum = 0;
+  for (const m of list) sum += m.w ?? 1;
+  let r = g.rng.next() * sum;
+  for (const m of list) { r -= m.w ?? 1; if (r <= 0) return m; }
+  return list[0];
+}
+
+/** 同時に打ってくる数の上限。囲まれても、どの一打も見てからよけられるようにする。 */
+const MELEE_TOKENS = 4, RANGED_TOKENS = 3;
+
+export function updateFoes(g: Game, dt: number): void {
+  const { hero: h, zone } = g;
+  let melee = 0, ranged = 0;
+  for (const f of g.foes) if (f.state === 'act' && f.rank < 3 && f.tgt === h) { if (FOES[f.kind].ai === 'ranged' || FOES[f.kind].ai === 'fly') ranged++; else melee++; }
+  for (const f of g.foes) {
+    if (f.state === 'dead') continue;
+    const def = FOES[f.kind];
+    if (f.stop > 0) { f.stop--; continue; }
+    if (f.hitT > 0) f.hitT -= dt;
+    dots(g, f, dt);
+    if ((f.state as string) === 'dead') continue;
+    f.poseT += dt;
+    for (const k in f.cds) if (f.cds[k] > 0) f.cds[k] -= dt;
+    if (f.immune > 0) f.immune -= dt;
+    if (f.k > 0) f.k -= dt;
+    // 押された速さ。
+    if (Math.abs(f.vx) + Math.abs(f.vy) > 2) { go(g, f, f.vx * dt, f.vy * dt); const e = Math.exp(-dt * 8); f.vx *= e; f.vy *= e; } else f.vx = f.vy = 0;
+    f.moving = false;
+    def.onUpdate?.(g, f, dt);
+    if (f.state === 'sleep') {
+      if ((f.think -= dt) > 0) continue;
+      f.think = 0.2;
+      const d = hypot(h.x - f.x, h.y - f.y);
+      if (h.dead <= 0 && d < (f.boss ? 230 : 215) && zone.sees(f.x, f.y, h.x, h.y)) wakePack(g, f);
+      continue;
+    }
+    if (f.state === 'rise') { if ((f.stateT -= dt) <= 0) { f.state = 'chase'; f.immune = 0; f.pose = 'idle'; } continue; }
+    if (f.state === 'stagger') { if ((f.stateT -= dt) <= 0) { f.state = 'chase'; f.pose = 'idle'; f.cds.any = 0.15; } continue; }
+    if (f.poise < f.poiseMax) f.poise = Math.min(f.poiseMax, f.poise + f.poiseMax * 0.12 * dt);
+    if (f.state === 'act') {
+      const quick = (f.traits.includes('swift') ? 1.2 : 1) * (f.k > 0 && !f.boss ? 1.15 : 1) * (f.slow > 0 ? 0.75 : 1);
+      f.wait -= dt * quick;
+      let guard = 0;
+      while (f.wait <= 0 && f.script && guard++ < 8) {
+        const r = f.script.next();
+        if (r.done) { g.stopScript(f); f.state = 'chase'; f.pose = 'idle'; f.think = 0; f.cds.any = def.rooted || f.boss ? Math.max(0.12, (f.boss ? 0.5 : 0.4) - f.phase * 0.12) : g.rng.range(0.15, 0.6); }
+        else f.wait += r.value;
+      }
+      continue;
+    }
+    // 近づく。
+    if ((f.think -= dt) <= 0) {
+      f.think = 0.22; pickTarget(g, f);
+      if (f.boss) phase(g, f);
+    }
+    const t = f.tgt;
+    if (!t) { f.pose = 'idle'; continue; }
+    const dx = t.x - f.x, dy = t.y - f.y, d = hypot(dx, dy), gap = Math.max(0, d - t.r);
+    if (!f.horde && !f.boss && d > f.leash && !def.rooted) { f.state = 'sleep'; f.hp = Math.min(f.max, f.hp + f.max * 0.3); continue; }
+    if (f.boss && h.dead <= 0 && hypot(h.x - f.homeX, h.y - f.homeY) > 560) { g.bossReset(f); continue; }
+    const sees = d < 34 || t === g.horde || zone.sees(f.x, f.y, t.x, t.y);
+    const far = def.ai === 'ranged' || def.ai === 'fly', free = f.rank === 3 || t !== h || (far ? ranged < RANGED_TOKENS : melee < MELEE_TOKENS);
+    if (sees && free && !(f.cds.any > 0)) {
+      const m = choose(g, f, gap);
+      if (m) {
+        f.cds[m.id] = m.cd * g.rng.range(0.85, 1.2); f.state = 'act'; f.script = m.run(g, f); f.wait = 0; f.heading = Math.atan2(dy, dx);
+        if (t === h && f.rank < 3) { if (far) ranged++; else melee++; }
+        continue;
+      }
+    }
+    if (def.rooted || f.root > 0) { f.heading = Math.atan2(dy, dx); f.pose = 'idle'; continue; }
+    let sp = f.speed * (f.slow > 0 ? 0.55 : 1) * (f.oil > 0 ? 0.8 : 1) * (f.k > 0 && !f.boss ? 1.3 : 1);
+    // 弓と霊は間合いを取る。ほかの敵も、打つ番でない間は輪になって待つ。
+    let a: number | null;
+    const want = far || def.ai === 'support' ? def.near : def.near * f.scale;
+    if (sees && gap < want) {
+      if (far && gap < want * 0.6) a = Math.atan2(-dy, -dx);
+      else if (!free || far) { a = Math.atan2(dy, dx) + (f.id % 2 ? 1.5 : -1.5); sp *= 0.35; } else { f.heading = Math.atan2(dy, dx); f.pose = 'idle'; if (gap < want * 0.6) continue; a = Math.atan2(dy, dx); sp *= 0.5; }
+    } else if (!free && sees && gap < want + 46) { a = Math.atan2(dy, dx) + (f.id % 2 ? 1.35 : -1.35); sp *= 0.5; }
+    else if (sees && d < 260 && t !== g.horde || def.walls === 'through') a = Math.atan2(dy, dx);
+    else a = (t === g.horde ? g.hordeFlow : g.heroFlow).dir(f.x, f.y) ?? Math.atan2(dy, dx);
+    // 向きは急には変わらない（列の先頭が震えないように）。
+    let q = a - f.moveDir; q -= Math.round(q / 6.283185) * 6.283185;
+    f.moveDir += q * Math.min(1, dt * 9);
+    const ox = f.x, oy = f.y;
+    go(g, f, Math.cos(f.moveDir) * sp * dt, Math.sin(f.moveDir) * sp * dt);
+    const moved = hypot(f.x - ox, f.y - oy);
+    f.moving = moved > sp * dt * 0.2; f.walk += moved / 26;
+    f.pose = f.moving ? 'walk' : 'idle';
+    f.heading = far && sees ? Math.atan2(dy, dx) : f.moveDir;
+  }
+  separate(g, dt);
+}
+
+function dots(g: Game, f: Foe, dt: number): void {
+  if (f.oil > 0) f.oil -= dt;
+  if (f.slow > 0) f.slow -= dt;
+  if (f.root > 0) f.root -= dt;
+  if (f.mark > 0) f.mark -= dt;
+  let d = 0, type: 'fire' | 'cut' | 'taint' = 'fire';
+  if (f.burnT > 0) { f.burnT -= dt; d += f.burn * dt * (g.flag('burncrit') ? 1 + (g.stats.crit / 100) * (0.6 + g.stats.critDmg / 100) : 1) * (f.oil > 0 ? 1.4 : 1) * (1 + (FOES[f.kind].weak?.fire ?? 0) * 0.5); if (f.burnT <= 0) f.burn = 0; }
+  if (f.bleedT > 0) { f.bleedT -= dt; d += f.bleed * dt * (f.moving ? 1.5 : 1); type = 'cut'; if (f.bleedT <= 0) f.bleed = 0; }
+  if (f.rotT > 0) { f.rotT -= dt; d += f.rot * dt; type = 'taint'; if (f.rotT <= 0) f.rot = 0; }
+  if (d > 0 && f.immune <= 0 && !f.hidden) {
+    f.hp -= d; g.tally.dealt += d; f.hitDir = f.heading + Math.PI;
+    if (f.hp <= 0) kill(g, f, { dmg: 0, type, far: true }, f.hitDir);
+  }
+  if (f.traits.includes('burning') && f.moving && !(f.cds.trail > 0)) { f.cds.trail = 0.6; g.foePatch('fire', f.x, f.y, 18, 2.5, FOES[f.kind].dmg * f.dmgK * 0.3, true); }
+}
+
+function phase(g: Game, f: Foe): void {
+  const def = BOSSES[f.boss!], n = def.phases.filter((p) => f.hp <= f.max * p).length;
+  if (n <= f.phase) return;
+  f.phase = n; f.poise = f.poiseMax;
+  def.onPhase?.(g, f, n);
+  g.fx({ k: 'phase', x: f.x, y: f.y, id: f.id, n });
+}
+
+/** 重なった体を押し分ける。 */
+function separate(g: Game, dt: number): void {
+  const k = Math.min(1, dt * 14);
+  g.eachPair((a, b) => {
+    const dx = b.x - a.x, dy = b.y - a.y, min = (a.r + b.r) * 0.92, d2 = dx * dx + dy * dy;
+    if (d2 >= min * min || d2 < 1e-6) return;
+    const d = Math.sqrt(d2), p = ((min - d) / d) * 0.5 * k, wa = a.rank === 3 || FOES[a.kind].rooted ? 0 : 1, wb = b.rank === 3 || FOES[b.kind].rooted ? 0 : 1;
+    if (wa) go(g, a, -dx * p * (wb ? 1 : 2), -dy * p * (wb ? 1 : 2));
+    if (wb) go(g, b, dx * p * (wa ? 1 : 2), dy * p * (wa ? 1 : 2));
+  });
+}

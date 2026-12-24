@@ -3,17 +3,13 @@
 // 坂に物を建てた・取り払った時（土台。下）も高さが変わるので、setPads がキャッシュした所を捨てる（地面のメッシュだけを作り直す）。
 import { CLIFF_WALL as CLIFF_WALL_, type CliffMap, type CliffWall } from '../world/cliffs';
 import { valueNoise as valueNoise_ } from '../core/rng';
-import { pieceBase as pieceBase_ } from './pieces';
-import { isGate as isGate_ } from '../game/buildings';
-import type { Building } from '../game/types';
-import type { Terrace } from '../world/world';
 
 /** キャッシュする一枚の広さ（ワールドの単位）と、その中で測る間隔。崖の壁（幅 6）が段々に見えないよう、細かく測る。 */
 const TILE = 64, STEP = 2, N = TILE / STEP + 1;
 /** キャッシュする壁の一点あたりの数の個数（CliffWall の d, a, v, nx, ny, hard）。 */
 const WS = 6;
 // 地面のメッシュを作るループで使うので、ローカル変数にコピーする（Vitest が import した値をプロパティ参照に変換して遅くならないように）。
-const valueNoise = valueNoise_, CLIFF_WALL = CLIFF_WALL_, pieceBase = pieceBase_, isGate = isGate_;
+const valueNoise = valueNoise_, CLIFF_WALL = CLIFF_WALL_;
 /**
  * 坂に建てた物の土台（畑なら段畑）。物の下とまわりの PAD_MARGIN（戸口まで）を、その中のいちばん高い所の高さにならし、低い側へ下ろす。
  * 高い所に合わせるので、物の下より高い地面が物の手前に来ることはなく、物が一直線に切り落とされない
@@ -36,44 +32,6 @@ const PAD_STONE_SIZE = 17, PAD_STONE_TALL = 22, PAD_STONE_FIELD = 44;
  */
 const GATE_RAMP_SLOPE = 0.3, GATE_RAMP = 90;
 export const PAD_HARD = 2;
-
-/**
- * 台（World.terraces）の縁に地面から立つ物。土台を据えない：据えると台より低い土台になり、台の縁をその高さへ押さえて削る（padLift）。
- * 擁壁と大階段は地面から台の上まで積んだモデルで、台の縁の石積みを隠す。
- */
-const AT_DECK_EDGE = new Set<Building['type']>(['sanctumwall', 'grandstair', 'colossus']);
-
-/** 土台を据える物か（padSpots の選び方）。 */
-export function padded(b: Building): boolean {
-  return b.progress > 0 && !pieceBase(b.type) && !AT_DECK_EDGE.has(b.type);
-}
-
-/**
- * 土台を据える物のキー（かき混ぜた番号の和と、数）。建物は足す・除く・建て始める（進み具合が 0 から上がる）ほかには、
- * 位置も大きさも変わらないので、これが変わらなければ padSpots の答えも変わらない（renderer.ts が毎フレーム見る）。
- */
-export function padsKey(list: readonly Building[]): number {
-  // 番号をかき混ぜてから足す（番号をそのまま足すと、除いた物と建て始めた物の番号の和が同じ時に見落とす）。
-  let sum = 0, n = 0;
-  for (const b of list) if (padded(b)) { sum = (sum + Math.imul(b.id ^ 0x5bd1e995, 0x9e3779b1)) | 0; n++; }
-  return sum * 4099 + n;
-}
-
-/**
- * 建物の一覧から、土台を据える物を選ぶ。柵・石壁と柵の踏み台は輪に沿って長く並ぶので据えず、坂では切って立てる（render/pieces.ts）。
- * 建て始める前の予定地にも据えない（何もない坂に、ならした段が先に現れないように）。
- */
-export function padSpots(list: readonly Building[], terraces: readonly Terrace[] = []): PadSpot[] {
-  const out: PadSpot[] = [];
-  // 台は建物と番号が重ならないよう、負の番号にする。
-  // 台の w・d は台の上の面の広さ（土台は物のまわりに PAD_MARGIN を足すので、その分を引いて渡す）。
-  terraces.forEach((t, i) => out.push({ id: -1 - i, x: t.x, y: t.y, rot: t.rot, w: t.w - PAD_MARGIN * 2, d: t.d - PAD_MARGIN * 2, field: false, deck: true, raise: t.raise }));
-  for (const b of list) {
-    if (!padded(b)) continue;
-    out.push({ id: b.id, x: b.x, y: b.y, rot: b.rot, w: b.w, d: b.d, field: b.type === 'farm' || b.type === 'graveplot', ramp: isGate(b.type) });
-  }
-  return out;
-}
 
 /** 土台を据える物（中心・向き・幅と奥行き）。ramp は門（通り抜ける向きの縁を坂で下ろす：GATE_RAMP）。 */
 export interface PadSpot { id: number; x: number; y: number; rot: number; w: number; d: number; field: boolean; ramp?: boolean; deck?: boolean; raise?: number }

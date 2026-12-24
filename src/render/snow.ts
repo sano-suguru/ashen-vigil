@@ -4,28 +4,13 @@
 import {
   G_GRASS, G_ROAD, G_FOREST, G_GRAVE, G_RUIN, G_VILLAGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, G_OLDROAD, G_TILLED,
   REGROW_DAYS as REGROW_DAYS__,
-} from '../world/world';
+} from '../world/surface';
 import { valueNoise } from '../core/rng';
-import { seasonOf, seasonDay, type WorldCalendar } from '../game/time';
 // 焼く時の重いループから呼ぶので、world.ts の値はローカル変数にコピーする（AGENTS.md）。
 const REGROW_DAYS = REGROW_DAYS__;
 
 /** 雪の深さの段の数（地面のテクスチャと物の画像は段が変わった時だけ焼き直す）。 */
 export const SNOW_STEPS = 4;
-
-/** 冬のうち、積もっていく日と、溶けていく日の割合（長い冬の世界でも同じ割合で進む）。 */
-const GROW_SHARE = 0.4;
-const MELT_SHARE = 0.25;
-
-/** その日の雪の深さの段（0 は雪がない。冬の外では 0）。 */
-export function snowStep(cal: WorldCalendar, day: number): number {
-  if (seasonOf(cal, day) !== 3) return 0;
-  const n = cal.plan[3], i = seasonDay(cal, day);
-  const grow = Math.max(1, Math.round(n * GROW_SHARE)), melt = Math.max(1, Math.round(n * MELT_SHARE));
-  // 冬の入りと終わりを低くして、季節の境で地面が一度に白くなったり、消えたりしないようにする。
-  const up = (i + 1) / (grow + 1), down = (n - i) / (melt + 1);
-  return Math.max(1, Math.round(Math.min(1, up, down) * SNOW_STEPS));
-}
 
 /** 地面の種類ごとの雪の残りやすさ（0 は積もらない：水・浅瀬・橋の下）。 */
 const HOLD: number[] = Array.from({ length: 256 }, () => 0);

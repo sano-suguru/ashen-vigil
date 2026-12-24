@@ -3,7 +3,6 @@
 // ステージングの Worker が、招待を通った人の記録だけを受けて溜める。
 import { describe, expect, it } from 'vitest';
 import { BUCKETS, HEAVY_MS, MAX_FRAMES, PerfRecorder, bucketOf, type FrameCtx, type PerfPart } from '../../src/perf/record';
-import { Game } from '../../src/game/game';
 import worker from '../../worker/index';
 
 const ctx: FrameCtx = { phase: 'play', night: false, sinceRotate: 600, sinceSave: 3, moving: true };
@@ -99,18 +98,6 @@ describe('負荷の記録', () => {
     expect(bucketOf(1000)).toBe(BUCKETS.length);
   });
 
-  it('ゲームの各仕組みの時間を、区切りがある時だけ測る', () => {
-    const g = new Game(1);
-    g.update(1 / 60, null); // timing がない時（sim・テスト）は測らない
-    const { rec } = recorder();
-    g.timing = rec.game;
-    rec.game.reset();
-    g.update(1 / 60, null);
-    g.update(1 / 60, null);
-    expect(rec.game.begins).toBe(2);
-    expect(rec.game.ms.has('住民')).toBe(true);
-    expect(rec.game.ms.has('アンデッド')).toBe(true);
-  });
 });
 
 describe('ステージングの受け口', () => {

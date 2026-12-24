@@ -1,16 +1,15 @@
-// 世界と時間の定数。
+// 区画の広さと、モデル・描画・規則が共に使う寸法。
 
-/** 世界の広さ。 */
-export const WORLD_W = 12288;
-export const WORLD_H = 6144;
+/** 一つの区画（本拠地・土地・探索場所・地下）の広さ。どの区画も同じ広さにして、グリッドと地面の表を使い回す。 */
+export const WORLD_W = 4096;
+export const WORLD_H = 4096;
 /** 経路探索のグリッドの大きさ。 */
 export const CELL = 8;
 export const GRID_W = WORLD_W / CELL;
 export const GRID_H = WORLD_H / CELL;
-/** 世界の面積の、基準の広さ（6144×3072。数の目安はこの広さで合わせてきた）に対する倍率。集落・場所・物の数を、広さに合わせて増やす。 */
+/** 水の量を決める、面積の倍率（6144×3072 を 1 とする）。 */
 export const AREA_K = (WORLD_W * WORLD_H) / (6144 * 3072);
 
-/** 柵の輪。 */
 /**
  * 建物（壁を含む）を描く倍率。人物のドット絵 1 ピクセル = 1 単位に対し、
  * ボクセル 1 個をこの大きさで描く。足場（当たり判定）も同じ倍率。
@@ -21,53 +20,6 @@ export const PROP_SCALE: Record<string, number> = { tree: 1.35, stump: 1.35, roc
 
 /** 崖の岩肌の帯の、等高線を横切る幅の半分（src/world/cliffs.ts）。 */
 export const CLIFF_HALF_W = 9;
-
-/** 集落の土地の広さ（柵の輪が最も広がった時の半径）。世界の置き方はこれで決める。 */
-export const RING_R = 330;
-/** 柵の輪の段ごとの半径。小さく始まり、手狭になると外へ広げる。 */
-export const RING_RADII = [200, 265, 330];
-/** 柵を建てる大工が、柵から輪の内へ入って立つ遠さ。 */
-export const FENCE_WORK = 16;
-/** 囲い足した区画が、集落の土地（RING_R）の縁を越えてよい幅。 */
-export const ANNEX_OVER = 30;
-/** 最も広い輪の区画の数。 */
-export const RING_SEGMENTS = 32;
-/** 畑と墓地は、柵の外のこの広さまで（集落の田畑。ここまでは夜に荒らされない）。 */
-export const FIELD_R = RING_R + 80;
-
-/** 季節ごとの昼と夜の長さ（秒）。春・夏・秋・冬。 */
-export const DAY_LEN = [360, 420, 360, 240];
-export const NIGHT_LEN = [240, 180, 240, 360];
-export const SEASON_NAMES = ['春', '夏', '秋', '冬'];
-/** 一つの季節は 5 日。一年は春夏秋冬の四季で 20 日。 */
-export const DAYS_PER_SEASON = 5;
-/** 世界の性格「長い冬」の冬の日数。 */
-export const LONG_WINTER_DAYS = 8;
-/** 老いが来る年齢の幅（その人ごとに乱数で決める）。老いが来た季節が最期の季節になる。 */
-export const OLD_AGE_MIN = 38;
-export const OLD_AGE_MAX = 42;
-
-/** ミニマップの踏破のマス（32 単位ごと）。 */
-export const EXPLORE_CELL = 32;
-export const EXPLORE_W = WORLD_W / EXPLORE_CELL;
-export const EXPLORE_H = WORLD_H / EXPLORE_CELL;
-
-/** LOD：この距離より近い集落を住民一人ずつ動かし、遠ざかったら数字に畳む。 */
-export const DETAIL_NEAR = 900;
-export const DETAIL_FAR = 1100;
-/** 集落の数の上限。 */
-export const MAX_SETTLEMENTS = Math.round(8 * AREA_K);
-/** 夜の襲撃で、集落を襲いに来る墓所・廃村の遠さ。 */
-export const RAID_RANGE = 1000;
-
-/** セーブデータの localStorage キー（中身のバージョンは game.ts の SAVE_VERSION で見る）。 */
-export const SAVE_KEY = 'lychgate-save';
-/** 最後の即時保存より新しい定期保存があれば、その IndexedDB の番号。 */
-export const AUTOSAVE_KEY = 'lychgate-autosave';
-export const RECORDS_KEY = 'lychgate-records';
-
-/** 住民の inside に入れる特別な値：獣の姿で外にいる人狼（人の体はどこにもいない）。建物 ID は正の数なので重ならない。 */
-export const PROWLING = -9;
 
 /**
  * 聖堂のモデル（56×40 ボクセル）に掛ける灯の位置（モデルの x・y）。塔の扉の両脇、それから身廊の控え壁。
@@ -107,12 +59,6 @@ export const CATHEDRAL_ROSE = { x: 37, y: 104, z: 43 } as const;
  * 聖都の聖域を持ち上げる高さ（ワールドの単位。ボクセル BUILDING_SCALE の倍数）。outer は地面から外の台まで、inner は外の台から大聖堂の台まで。
  * 台は world/holycity.ts が置き、縁の擁壁と大階段のモデル（art/holycity.ts）は、この高さまで積む。
  */
-/** 聖都の大きさ（市壁の線の半径のおおよそ。線は揺れて、いちばん外でこの 1.085 倍。world/holycity.ts）。集落の柵の輪に当たる広さ。 */
-export const HOLY_R = 500;
-/** 聖都の市壁のいちばん外。 */
-export const HOLY_WALL = Math.ceil(HOLY_R * 1.085);
-/** 聖都のまわりの人の土地（畑と村）の、市壁からの幅。穢れた場所・古戦場を置かず、死者も出ない（聖都の清めがいちばん広く効く）。 */
-export const HOLY_LAND = 700;
 export const HOLY_DECK = { outer: 30, inner: 25 } as const;
 /** 台へ上る大階段の型ごとの大きさ（モデルのマス。袖壁を含む）。v=0 は地面から外の台へ、v=1 は外の台から大聖堂の台へ。 */
 export function grandStairSize(v: number): { w: number; d: number } {
@@ -152,26 +98,6 @@ export const HEART_BEAT = 0.55;
 /** 聖堂の鐘の傾き（ラジアン）。聖堂のモデルの Math.floor(v / 20) 番目。0 が真っすぐ、1・2 が片側、3・4 が反対側。 */
 export const CHAPEL_BELL_TILT = [0, 0.16, 0.32, -0.16, -0.32] as const;
 
-/** 夜番（と警鐘で起きた大人）が持ち場を離れて聖堂へ退く体力（見張りは 30 まで踏みとどまる）。 */
-export const WATCH_RETREAT = 60;
-/**
- * 見張りを置き、柵の輪を立て始める大人の数（主人公も入れる）。これより少ない村は、夜に見張りと夜番を立てると
- * 働き手が残らず、柵を建てても守れないので、村を囲わずに夜は聖堂に籠もる。
- */
-export const GUARD_FROM = 5;
-/** 祈りの場の村が木の礼拝堂を建てる大人の数（柵で囲う GUARD_FROM より少ない）。 */
-export const CHAPEL_FROM = 4;
-/**
- * 主人公がそばで戦っていると、夜の守り手が踏みとどまる。r はその近さ、hold は主人公が最後に斬ってから効き続ける秒、
- * retreat は夜番・起きた大人の退く体力、watch は見張りの退く体力（ふだんは WATCH_RETREAT と 30）。
- */
-export const STAND = { r: 110, hold: 8, retreat: 35, watch: 15 } as const;
-
 /** 地面に立てた松明（作業の間。body.ts の plantedTorch）の炎の高さ。灯り（light.ts）と描く松明（art/stack/knight.ts）で同じにする。 */
 export const PLANTED_Z = 11;
 
-/** 人狼が獣の姿のまま討たれた死に方（werewolf.ts。守って倒れた騎士の剣を立てない。residents.ts の die）。 */
-export const BEAST_SLAIN = '獣の姿のまま討たれた';
-
-/** 倒れ伏した住民・主人公が、起こされずに血を流し尽くすまでの秒（downed.ts と、もがく姿の motion.ts が使う）。 */
-export const DOWN_BLEED = 70, DOWN_HERO_BLEED = 60;

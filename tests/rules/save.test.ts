@@ -1,173 +1,26 @@
-// 保存と読み込み：仕組みごとの保存・落ちた跡・直した橋・保存のバージョン（違うバージョンは捨てる）。
-import { describe, expect, test } from 'vitest';
-import { Game, loadSave, SAVE_VERSION } from '../../src/game/game';
-import { SAVE_KEY } from '../../src/game/constants';
-import * as Hero from '../../src/game/hero';
-import * as Oath from '../../src/game/oath';
-import * as Ex from '../../src/game/expedition';
-import * as Funeral from '../../src/game/funeral';
-import * as Residents from '../../src/game/residents';
-import { findSpot } from '../../src/game/village';
-import { newGame, reload, run, teleport, killAll, slayLord, adultOf, campOf } from '../helpers/game';
-import { seedWith } from '../helpers/worlds';
+// セーブとロード、再現性：同じシードと同じ操作なら同じ結果になる（設計書「技術」）。
+import { expect, test } from 'vitest';
+import { Game, SAVE_VERSION } from '../../src/game/game';
+import { canSave, loadGame, saveGame } from '../../src/game/save';
+import { build } from '../../src/game/base';
+import { Bot, PLANS } from '../../tools/lib/bot';
 
-describe('保存と読み込み', () => {
-  test('乱数の状態が 0 になった瞬間に保存しても、続きの乱数が変わらない', () => {
-    const g = newGame();
-    // mulberry32 が次の一回でちょうど 32 ビットを一周する所から始める。
-    g.rng.state = (-0x6d2b79f5) >>> 0;
-    g.rng.next();
-    expect(g.rng.state).toBe(0);
-    const loaded = reload(g);
-    expect(loaded.rng.state).toBe(g.rng.state);
-    expect(loaded.rng.next()).toBe(g.rng.next());
-  });
+const print = (g: Game): string => JSON.stringify([g.tick, g.day, g.time, g.zone.id, g.hero.x, g.hero.y, g.hero.hp, g.level, g.xp, g.bag, g.store, g.rng.state, g.foes.map((f) => [f.kind, f.x, f.y, f.hp]), g.items, g.gear, g.flags]);
 
-  test('浄化した場所・打った武具・漁った瓦礫・鍛冶場の段が残る', () => {
-    const g = newGame();
-    const site = g.world.sites.find((s) => s.kind === 'ruin')!;
-    g.siteState[site.id].miasma = 60;
-    slayLord(g, site);
-    expect(site.purified).toBe(true);
-    g.body.gear.sword = 1;
-    const pileI = g.world.piles.findIndex((p) => p.siteId === site.id);
-    g.piles[pileI] = 0;
-    const spot = findSpot(g, g.home, 'smithy')!;
-    const b = g.addBuilding(g.home, 'smithy', spot.x, spot.y, 0, true);
-    Residents.completed(g, b, null);
-    b.tier = 2;
-    const g2 = reload(g);
-    expect(g2.world.sites[site.id].purified).toBe(true);
-    expect(g2.body.gear.sword).toBe(1);
-    expect(g2.piles[pileI]).toBe(0);
-    expect(Ex.smithyTier(g2, g2.home)).toBe(2);
-  });
-
-  test('集落・場所・自分の集落の聖堂・住民・NPC の騎士が残り、落ちた集落の跡は廃村のまま', () => {
-    const g = newGame();
-    const camp = campOf(g);
-    killAll(g, camp);
-    teleport(g, 150, 150);
-    run(g, 30);
-    const g2 = reload(g);
-    expect(g2.settlements.length).toBe(g.settlements.length);
-    expect(g2.world.sites.length).toBe(g.world.sites.length);
-    expect(g2.homeSid).toBe(g.homeSid);
-    expect(g2.residents.length).toBe(g.residents.length);
-    expect(g2.npcs.length).toBe(g.npcs.length);
-    expect(g2.world.sites[camp.ruinSiteId!]?.kind).toBe('ruin');
-    expect(g2.settlements[camp.id].fallen).toBe(true);
-  });
-
-  test('野営地で屍騎士が起き上がった夜は、読み込み直しても記録が残っている（同じ夜にまた起き上がらない）', () => {
-    const g = newGame();
-    g.campNight = g.clock.day;
-    expect(reload(g).campNight).toBe(g.clock.day);
-  });
-
-  test('夜の間に保存して読み込み直しても、夜明けの知らせは夕暮れから数え、遠くの集落を進める刻みも続きから', () => {
-    const g = newGame();
-    g.killedAtDusk = g.stats.killed - 5;
-    g.deathsAtDusk = g.stats.deaths - 1;
-    g.abstractT = 4.9;
-    const b = reload(g);
-    expect(b.stats.killed - b.killedAtDusk).toBe(5);
-    expect(b.stats.deaths - b.deathsAtDusk).toBe(1);
-    expect(b.abstractT).toBe(4.9);
-  });
-
-  test('直した橋は、読み込んでも渡れる', () => {
-    const g = new Game(seedWith((w) => !!w.brokenBridge)); // 崩れた大橋のある世界
-    const bb = g.world.brokenBridge!;
-    const k = g.world.cellOf(bb.x, bb.y);
-    g.world.sites[bb.siteId].purified = true;
-    g.world.repairBridge();
-    expect(reload(g).world.baseNav[k]).toBe(0);
-  });
-
-  test('古い記録・目印・特別な武具・集落の性格が残る', () => {
-    const g = newGame();
-    const ruin = g.world.sites.find((s) => s.kind === 'ruin')!;
-    teleport(g, ruin.x, ruin.y + ruin.r);
-    run(g, 1);
-    const sp = g.world.sites.find((s) => s.kind === 'special')!;
-    teleport(g, sp.x + 900, sp.y);
-    run(g, 1);
-    Ex.grantRelic(g, 'headsman');
-    expect(g.loreSeen.length).toBeGreaterThan(1);
-    expect(g.sighted.length).toBeGreaterThan(0);
-    const g2 = reload(g);
-    expect(g2.loreSeen.length).toBe(g.loreSeen.length);
-    expect(g2.sighted.length).toBe(g.sighted.length);
-    expect(g2.body.relics).toEqual(g.body.relics);
-    expect(g2.settlements.every((s, i) => s.kind === g.settlements[i].kind)).toBe(true);
-  });
-
-  test('亡骸・感染・穢れ・骨が残る', () => {
-    const g = newGame();
-    const vs = adultOf(g, g.home)!;
-    Residents.die(g, vs, '屍者に襲われた');
-    const live = adultOf(g, g.home)!;
-    Funeral.infect(g, live);
-    const sp = g.world.sites.find((s) => s.kind === 'knightgrave')!;
-    g.siteState[sp.id].miasma = 33;
-    Funeral.scorch(g, g.home.x + 300, g.home.y + 300, 20);
-    const g2 = reload(g);
-    expect(g2.corpses.some((c) => c.rid === vs.id)).toBe(true);
-    expect(g2.resident(live.id)?.infectedDay).toBe(live.infectedDay);
-    expect(g2.siteState[sp.id].miasma).toBe(33);
-    expect(g2.remains.length).toBe(g.remains.length);
-    expect(g2.world.scorches.length).toBe(g.world.scorches.length);
-  });
+test('同じシードと同じ操作なら、最後の値まで同じになる', () => {
+  const play = (): string => { const g = new Game({ seed: 21 }), b = new Bot(g, PLANS[0]); g.enter('home'); g.enter('gallows'); for (let i = 0; i < 60 * 40; i++) { if (i % 60 === 0) b.outfit(); g.update(b.step(b.todo()[0] ?? null, true)); } expect(g.tally.kills).toBeGreaterThan(0); return print(g); };
+  expect(play()).toBe(play());
 });
 
-describe('保存のバージョン（開発中は古い保存との互換を持たない）', () => {
-  test('保存には、いまのバージョンが書かれる', () => {
-    const g = newGame();
-    expect(g.save().version).toBe(SAVE_VERSION);
-    g.persist();
-    const got = loadSave();
-    expect(got.discarded).toBe(false);
-    expect(got.save?.seed).toBe(g.world.seed);
-  });
-
-  test('バージョンが違う保存は読まずに捨て、「新しい世界から始める」ことを知らせる', () => {
-    const g = newGame();
-    const old = { ...g.save(), version: SAVE_VERSION - 1 };
-    localStorage.setItem(SAVE_KEY, JSON.stringify(old));
-    const got = loadSave();
-    expect(got.save).toBeNull();
-    expect(got.discarded).toBe(true);
-    expect(localStorage.getItem(SAVE_KEY)).toBeNull();
-    // 保存がなければ、捨てた知らせも出さない。
-    expect(loadSave()).toEqual({ save: null, discarded: false });
-  });
+test('保存して読み込むと、装備・技・本拠地・印・時刻が戻る', () => {
+  const g = new Game({ seed: 5, origin: 'hunter' }); g.enter('home'); g.store = { wood: 300, stone: 300, iron: 300, dust: 300 };
+  build(g, 'smithy', 2378, 1990, 0); g.level = 7; g.mods.add('wide'); g.points = 2; g.flags['slain:headsman'] = 1; g.enter('field'); g.bag.iron = 5; g.time = 100;
+  const data = JSON.parse(JSON.stringify(saveGame(g))), q = loadGame(data)!;
+  expect(q.zone.id).toBe('field'); expect(q.bag).toEqual(g.bag); expect(q.store).toEqual(g.store); expect(q.level).toBe(7); expect(q.gear).toEqual(g.gear); expect(q.structs.length).toBe(1); expect(q.flags['slain:headsman']).toBe(1); expect(q.mods.has('wide')).toBe(true); expect(q.time).toBe(100); expect(q.skillBar).toEqual(g.skillBar);
+  q.enter('home'); expect(q.zone.fits(2378, 1990, 4)).toBe(false);
 });
 
-describe('主人公の保存', () => {
-  test('騎士でない主人公も、保存して読み込むと同じ人に乗り移ったまま', () => {
-    const g = new Game(12345, undefined, { birth: 'hunter' });
-    const r = g.resident(g.heroRid)!;
-    g.body.hp = 22;
-    r.skills = { ...r.skills, hunt: 41 };
-    const g2 = reload(g);
-    expect(g2.heroRid).toBe(r.id);
-    expect(Hero.sworn(g2)).toBe(false);
-    expect(g2.body.hp).toBe(22);
-    expect(g2.resident(r.id)!.skills!.hunt).toBe(41);
-    expect(g2.life.peers).toEqual(g.life.peers);
-  });
-
-  test('騎士の誓い（聖堂の剣と鎧・信頼を失った日・誓った人数）が残る', () => {
-    const g = newGame();
-    const r = Hero.heroOf(g)!;
-    r.distrustUntil = g.clock.day + 5;
-    const g2 = reload(g);
-    const r2 = Hero.heroOf(g2)!;
-    expect(Hero.sworn(g2)).toBe(true);
-    expect(r2.oathGear).toEqual(r.oathGear);
-    expect(r2.distrustUntil).toBe(r.distrustUntil);
-    expect(g2.body.gear).toEqual(g.body.gear);
-    for (const s of g.settlements) expect(Oath.swornCount(g2, g2.settlements[s.id])).toBe(Oath.swornCount(g, s));
-  });
+test('違う版のセーブは読まない。大群と主との戦いの間は保存しない', () => {
+  const g = new Game({ seed: 5 }); g.enter('home'); const d = JSON.parse(JSON.stringify(saveGame(g))); expect(loadGame({ ...d, v: SAVE_VERSION - 1 })).toBeNull();
+  g.schedule(0); g.beginHorde(); expect(canSave(g)).toBe(false);
 });

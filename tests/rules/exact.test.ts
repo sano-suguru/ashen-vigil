@@ -2,13 +2,11 @@
 // hypot は Math.hypot と、selectKth は並べた配列と、biomeShare は円の中の点を一つずつ数えた数と、edt2dBox は世界全体の距離変換と比べる。
 import { describe, expect, test } from 'vitest';
 import { Heap } from '../../src/core/heap';
-import { hypot, hypotFinite, segDist } from '../../src/core/math';
+import { hypot, hypotFinite } from '../../src/core/math';
 import { Rng, valueNoise } from '../../src/core/rng';
 import { selectKth, TCELL, TW, TH } from '../../src/world/terrain';
-import { CELL, GRID_W, GRID_H, WORLD_W, WORLD_H } from '../../src/game/constants';
+import { CELL, GRID_W, GRID_H } from '../../src/game/constants';
 import { edt2d, edt2dBox, lakeInlets, smoothRiver, WaterField } from '../../src/world/water';
-import { propRoadTest } from '../../src/world/world';
-import { newGame } from '../helpers/game';
 
 describe('二つの値の hypot', () => {
   test('端の値（0・-0・無限・NaN・とても小さい値・とても大きい値・同じ値）で Math.hypot と同じ', () => {
@@ -38,35 +36,6 @@ describe('k 番目の値を選ぶ', () => {
       for (const k of [0, 1, 500, 1000, 1999, 2000]) expect(selectKth(Float64Array.from(src), k)).toBe(sorted[k]);
       const asc = Float64Array.from(sorted);
       expect(selectKth(asc, 777)).toBe(sorted[777]);
-    }
-  });
-});
-
-describe('円の中の土地の種類', () => {
-  test('行ごとの数の表から数えても、円の中の点を一つずつ数えた時と同じ種類と割合', () => {
-    const t = newGame().world.terrain;
-    // 元の求め方：TCELL おきに円の中の点を取り、落ちたマスの種類を数える。
-    const slow = (x: number, y: number, r: number) => {
-      const cnt = [0, 0, 0, 0, 0, 0];
-      for (let dy = -r; dy <= r; dy += TCELL)
-        for (let dx = -r; dx <= r; dx += TCELL) {
-          if (dx * dx + dy * dy > r * r) continue;
-          const tx = Math.floor((x + dx) / TCELL), ty = Math.floor((y + dy) / TCELL);
-          if (tx < 0 || ty < 0 || tx >= TW || ty >= TH) continue;
-          cnt[t.cb[tx + ty * TW]]++;
-        }
-      let best = 0, all = 0;
-      for (let i = 0; i < 6; i++) all += cnt[i];
-      for (let i = 1; i < 6; i++) if (cnt[i] > cnt[best]) best = i;
-      return { biome: best, share: all ? cnt[best] / all : 0 };
-    };
-    const rng = new Rng(3);
-    for (let i = 0; i < 3000; i++) {
-      // 世界の外にはみ出す円と、マスの境目にちょうど乗る中心も混ぜる。
-      const x = i % 5 === 0 ? Math.round(rng.range(-300, TW * TCELL + 300) / TCELL) * TCELL : rng.range(-300, TW * TCELL + 300);
-      const y = i % 5 === 0 ? Math.round(rng.range(-300, TH * TCELL + 300) / TCELL) * TCELL : rng.range(-300, TH * TCELL + 300);
-      const r = [10, 16, 200, 330, 700][i % 5];
-      expect(t.biomeShare(x, y, r), `${x}, ${y}, ${r}`).toEqual(slow(x, y, r));
     }
   });
 });
@@ -276,27 +245,3 @@ test('川の角を落とすたびに別の配列を作る場合と、等間隔�
   }
 });
 
-test('物と道との近さは、始点が周囲のマスにある区間を一つずつ調べた時と一致する', () => {
-  // マスの境を通る道、同じ点が続く道、端からはみ出す道、隣のマスより遠くまで延びる区間。
-  const roads = [
-    [{ x: 127, y: 128 }, { x: 128, y: 128 }, { x: 128, y: 128 }, { x: 152, y: 110 }],
-    [{ x: 10, y: 512 }, { x: 460, y: 512 }],
-    [{ x: -6, y: 9 }, { x: 4, y: 14 }],
-    [{ x: WORLD_W + 1, y: WORLD_H }, { x: WORLD_W - 12, y: WORLD_H - 20 }],
-  ];
-  const onRoad = propRoadTest(roads);
-  const bin = (v: number, size: number) => Math.min(Math.ceil(size / 128) - 1, Math.max(0, Math.floor(v / 128)));
-  for (const x of [-6, 0, 64, 94, 112, 127, 128, 152, 255.9, 256, 400, WORLD_W]) {
-    for (const y of [-1, 0, 94, 110, 127, 128, 144, 161.9, 162, 512, WORLD_H + 1]) {
-      for (const m of [9, 12, 14, 16, 34] as const) {
-        const near = roads.some((road) => road.some((a, i) => {
-          const b = road[i + 1];
-          return b && Math.abs(bin(a.x, WORLD_W) - Math.floor(x / 128)) <= 1 &&
-            Math.abs(bin(a.y, WORLD_H) - Math.floor(y / 128)) <= 1 &&
-            segDist(x, y, a.x, a.y, b.x, b.y) < m;
-        }));
-        expect(onRoad(x, y, m), [x, y, m].join(',')).toBe(near);
-      }
-    }
-  }
-});

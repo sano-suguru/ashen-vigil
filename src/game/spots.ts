@@ -1,0 +1,198 @@
+// 触れて動かす物：櫃・仕掛け・人・前哨・道。印（flags）を立てるだけにして、置き直しは印から行う。
+import type { Game } from './game';
+import type { Foe, Mat, StatKey } from './types';
+import { payDust, purse } from './craft';
+import type { Spot, Portal } from '../world/zone';
+import { makeItem } from './gear';
+import { LANDS } from './places';
+import { TAINTS, TAINT_IDS } from './taints';
+import { PEOPLE, NOTES, type TalkLine } from './story';
+import { SKILLS } from './skills';
+import { KEEPS } from './story';
+import { hordeKind, type Horde, type HordePlan } from './hordes';
+import { dropUnique } from './death';
+import { mechOf } from './mechanisms';
+
+export const flagOf = (g: Game, s: Spot): string => `${g.zone.id}/${s.id}`;
+const ONCE = new Set(['chest', 'lower', 'pull', 'light', 'bell', 'break', 'cut', 'snuff', 'crank', 'turn', 'relic', 'free', 'keep']);
+
+export function spotShown(g: Game, s: Spot): boolean {
+  if (s.when && !has(g, s.when)) return false;
+  if (s.unless && has(g, s.unless)) return false;
+  if (ONCE.has(s.kind) && g.flags[flagOf(g, s)]) return false;
+  if (s.kind === 'post') return !guarded(g, s);
+  return true;
+}
+/** 印の名前は、区画の中の物（id）か、全体の物（: を含む）。 */
+export const has = (g: Game, name: string): boolean => !!(name.includes(':') ? g.flags[name] : g.flags[`${g.zone.id}/${name}`]);
+const guarded = (g: Game, s: Spot): boolean => g.zone.packs.some((p, i) => p.guard === `post:${s.data}` && g.foes.some((f) => f.pack === i + 1 && f.state !== 'dead'));
+
+export function useSpot(g: Game, s: Spot): void {
+  const key = flagOf(g, s), at = { x: s.x, y: s.y + 6 };
+  switch (s.kind) {
+    case 'chest': {
+      g.flags[key] = 1; g.fx({ k: 'chest', x: s.x, y: s.y, n: +(s.data ?? 1) });
+      const tier = +(s.data ?? 1), lv = g.zoneLevel();
+      for (let i = 0; i < 1 + tier; i++) g.dropItem(at.x, at.y, makeItem(g.rng, { level: lv, luck: tier * 0.5, ...(i === 0 && tier > 1 ? { rank: 2 } : {}) }));
+      for (let i = 0; i < 2 + tier; i++) g.dropMat(at.x, at.y, g.rng.pick(['wood', 'stone', 'iron', 'dust'] as const), g.rng.int(3, 6));
+      if (tier > 1 || g.mods.size < 2) g.dropMod(at.x, at.y);
+      if (tier > 2 || (tier === 2 && g.rng.chance(0.3))) dropUnique(g, at.x, at.y, lv);
+      return;
+    }
+    case 'note': g.flags[`read:${s.data}`] = 1; if (NOTES[s.data!]) g.ask({ kind: 'note', id: s.data! }); return;
+    case 'npc': g.ask({ kind: 'talk', id: s.data! }); return;
+    case 'rest': g.ask({ kind: 'rest', id: 'lamp' }); return;
+    case 'gate': if (g.horde || g.boss) { g.note(g.horde ? '大群の間は、ここを離れられない' : '主が道を塞いでいる', 'warn'); return; } g.ask({ kind: 'travel', id: 'gate' }); return;
+    case 'remains': g.ask({ kind: 'remains', id: s.data! }); return;
+    case 'post':
+      if (g.flags[`post:${s.data}`] === 1) { if (!g.boss) g.ask({ kind: 'travel', id: 'post' }); return; }
+      g.flags[`post:${s.data}`] = 1; g.fx({ k: 'post', x: s.x, y: s.y }); g.note('前哨に灯がともった。門から行き来できる。', 'place'); wakeBy(g, 'post');
+      g.hero.flasks = g.stats.flask; g.hero.hp = g.stats.hp;
+      return;
+    case 'trade': g.ask({ kind: 'trade', id: s.data! }); return;
+    case 'taken': return;
+    // 頼まれた品・名残の品。全体の印になる。
+    case 'keep': g.flags[`got:${s.data}`] = 1; g.flags[key] = 1; g.fx({ k: 'takekeep', x: s.x, y: s.y }); g.note(`「${KEEPS[s.data!] ?? s.data}」を拾った。`, 'info'); return;
+    default: {
+      if (ONCE.has(s.kind)) g.flags[key] = 1;
+      g.fx({ k: 'mech', x: s.x, y: s.y, text: s.kind });
+      mechOf(g.zone.id)?.use?.(g, s);
+      wakeBy(g, s.id);
+    }
+  }
+}
+/** 仕掛けで起きる群れを、地から起こす。 */
+export function wakeBy(g: Game, id: string): void {
+  g.zone.packs.forEach((p, i) => { if (p.wake === id && g.cleared[g.zone.id]?.[i] === undefined) g.spawnPack(i, true); });
+}
+
+export function usablePortal(g: Game, p: Portal): string {
+  if (g.horde) return '大群の間は、ここを離れられない';
+  if (g.boss) return '主が道を塞いでいる';
+  if (p.need && !has(g, p.need)) return p.need.startsWith('land:') ? 'まだ道は開いていない。この土地の主を倒し、次の大群を退ければ進める' : '塞がっている';
+  return '';
+}
+
+export function onZoneEnter(g: Game): void {
+  mechOf(g.zone.id)?.enter?.(g);
+  // 弔いも宿しもせずに去った主の亡骸は、倒れた所に残っている。
+  for (const p of g.zone.packs) if (p.boss && g.flags[`slain:${p.boss}`] && !g.flags[`done:${p.boss}`]) g.zone.spots.push(remainsOf(p.boss, p.x, p.y));
+}
+const remainsOf = (id: string, x: number, y: number): Spot => ({ id: `remains-${id}`, kind: 'remains', x, y, r: 34, label: '亡骸の前に立つ', data: id, unless: `done:${id}` });
+
+/** 主を倒した。亡骸の前で、弔うか宿すかを選べるようになる。 */
+export function onBossDead(g: Game, f: Foe): void {
+  const id = f.boss!, first = !g.flags[`slain:${id}`];
+  g.flags[`slain:${id}`] = 1; g.flags[`site:${g.zone.id}`] = 1;
+  g.fx({ k: 'bossdead', x: f.x, y: f.y, text: id });
+  if (first) { g.dropMod(f.x, f.y); g.dropMod(f.x, f.y); }
+  if (g.depth && !first) dropUnique(g, f.x, f.y, f.level);
+  g.zone.spots.push(remainsOf(id, f.x, f.y));
+  const land = LANDS.findIndex((l) => l.lord === id);
+  if (land >= 0 && land < LANDS.length - 1) { g.note('土地の主を倒した。次の大群を退ければ、先の道が開く。', 'place'); if (first) { g.schedule(1); g.ask({ kind: 'lapse', id: LANDS[land].id }); } }
+  mechOf(g.zone.id)?.boss?.(g, f);
+}
+
+/** 主ごとの、弔った時に残る小さな力。 */
+export const RITE: Record<string, readonly [StatKey, number]> = {
+  headsman: ['critDmg', 12], warden: ['armor', 25], swordheap: ['dmg', 5], rider: ['move', 3], toller: ['spiritRegen', 10], plague: ['heal', 12], root: ['hpPct', 5], lampkeeper: ['spirit', 12],
+  quarry: ['poiseDmg', 12], bones: ['hp', 40], stargazer: ['area', 5], manor: ['speed', 4], reliquary: ['resist', 6], bishop: ['dmg', 6], firstkeeper: ['hpPct', 6],
+};
+/** 主ごとに、宿せる穢れ。 */
+export const BOSS_TAINT: Record<string, string> = {
+  headsman: 'rage', warden: 'weight', swordheap: 'grudge', rider: 'fever', toller: 'cold', plague: 'hunger', root: 'root', lampkeeper: 'voices', quarry: 'weight', bones: 'voices', stargazer: 'cold', manor: 'hunger', reliquary: 'voices', bishop: 'cold', firstkeeper: 'rage',
+};
+/** 亡骸を弔う：消えない小さな力と、その者がもう大群に加わらない安心。宿せる力は失う。 */
+export function buryBoss(g: Game, id: string): void {
+  if (g.flags[`done:${id}`]) return;
+  g.flags[`done:${id}`] = 1; g.flags[`buried:${id}`] = 1; g.flags.buried = (g.flags.buried ?? 0) + 1;
+  g.rites.push([...RITE[id]] as [StatKey, number]); g.refresh();
+  g.fx({ k: 'bury', x: g.hero.x, y: g.hero.y });
+}
+/** 穢れを宿す：装備に付ける強い力と代わりの重さ。眠れなかった者は、大群を率いて戻ることがある。 */
+export function bindBoss(g: Game, id: string): void {
+  if (g.flags[`done:${id}`]) return;
+  g.flags[`done:${id}`] = 1; g.flags[`bound:${id}`] = 1; g.taints.push(BOSS_TAINT[id]);
+  g.fx({ k: 'bind', x: g.hero.x, y: g.hero.y, text: BOSS_TAINT[id] });
+}
+/** 名のある敵の亡骸。弔えば経験と残滓、宿せば穢れが一つ。 */
+export function settleNamed(g: Game, dropId: number, bury: boolean): void {
+  const i = g.drops.findIndex((d) => d.id === dropId); if (i < 0) return;
+  const d = g.drops[i]; g.drops.splice(i, 1);
+  if (bury) { g.gainXp(40 + d.n * 16); g.gain('dust', 6); g.hero.flasks = g.stats.flask;  g.fx({ k: 'bury', x: d.x, y: d.y }); } else {
+    const t = g.rng.pick(TAINT_IDS); g.taints.push(t); g.hero.hp = Math.max(1, g.hero.hp * 0.5); g.fx({ k: 'bind', x: d.x, y: d.y, text: t });
+  }
+}
+/** 主のいた所から、残った穢れの名。 */
+export const taintName = (id: string): string => TAINTS[id].name;
+
+/** 大群を退けた報い。 */
+export function rewardHorde(g: Game, h: Horde, plan: HordePlan): void {
+  const { x, y } = g.zone.mark('in'), lv = h.level + 1, keep = h.hp / h.max;
+  g.fx({ k: 'hordewon', x: h.x, y: h.y, text: hordeKind(h.kind).name });
+  const n = 2 + (keep > 0.6 ? 1 : 0) + (plan.big ? 1 : 0);
+  for (let i = 0; i < n; i++) g.dropItem(x, y, makeItem(g.rng, { level: lv, rank: 2 }));
+  dropUnique(g, x, y, lv);
+  g.dropMod(x, y);
+  for (const m of ['wood', 'stone', 'iron', 'dust'] as const) g.store[m] += Math.round((12 + lv * 1.6) * (0.6 + keep * 0.6));
+  g.points += 1; // 守り切るたびに、能力を一つ多く選べる
+  g.gainXp(130 + lv * 45);
+  const down = g.lordDown();
+  if (down > g.landsWon) {
+    g.landsWon = down;
+    const next = LANDS[Math.min(down, LANDS.length - 1)];
+    g.flags[`land:${next.id}`] = 1;
+    g.note(`${next.name}への道が開いた。`, 'place');
+    g.fx({ k: 'landopen', x: h.x, y: h.y, text: next.id });
+  }
+}
+/** 灯のともった前哨と、本拠地の門。ここの間は歩かずに行き来できる。 */
+export function posts(g: Game): string[] { return Object.keys(g.flags).filter((k) => k.startsWith('post:') && g.flags[k] === 1).map((k) => k.slice(5)); }
+/** 話す：まだ言っていないことを先に、なければいつもの言葉を。 */
+export interface Said { name: string; lines: readonly string[]; who: string; i: number; choose?: TalkLine['choose'] }
+const allOf = (g: Game, names: string): boolean => names.split(' ').every((n) => !!g.flags[n]);
+export function talk(g: Game, id: string): Said {
+  const p = PEOPLE[id], plan = g.plan;
+  for (let i = 0; i < p.talk.length; i++) {
+    const t = p.talk[i];
+    if (t.once && g.flags[`said:${t.once}`]) continue;
+    if (t.when && !allOf(g, t.when)) continue;
+    if (t.unless && t.unless.split(' ').some((n) => g.flags[n])) continue;
+    // 見張りは、前の日から大群の兆しを告げる。
+    if (id === 'lookout' && plan && plan.day - g.day <= 1 && !t.once) { const k = hordeKind(plan.kind); return { name: p.name, lines: [k.sign, k.hint], who: id, i }; }
+    if (!t.choose) { if (t.once) g.flags[`said:${t.once}`] = 1; give(g, t.give); }
+    return { name: p.name, lines: t.lines, who: id, i, ...(t.choose ? { choose: t.choose } : {}) };
+  }
+  return { name: p.name, lines: ['……'], who: id, i: -1 };
+}
+/** 払う物が足りるか（足りない答えは選べない）。 */
+export const affordable = (g: Game, what?: string): boolean => { const m = /pay:dust:(\d+)/.exec(what ?? ''); return !m || purse(g) >= +m[1]; };
+/** 選んだ答え。選ぶまでは、何度でも同じことを聞かれる。 */
+export function choose(g: Game, s: Said, k: number): readonly string[] {
+  const t = PEOPLE[s.who].talk[s.i], c = t.choose![k];
+  if (!affordable(g, c.give)) return ['……残滓が足りない。'];
+  if (t.once) { if (g.flags[`said:${t.once}`]) return []; g.flags[`said:${t.once}`] = 1; }
+  give(g, c.give);
+  return c.lines;
+}
+/** 人から受け取る物（story.ts の give）。 */
+export function give(g: Game, what?: string): void {
+  if (!what) return;
+  const h = g.hero;
+  for (const w of what.split(' ')) {
+    const [k, a, b] = w.split(':');
+    switch (k) {
+      case 'skill': g.flags[`learn:${a}`] = 1; g.note(`技「${SKILLS[a].name}」を教わった。`, 'place'); g.fx({ k: 'learn', x: h.x, y: h.y, text: a }); break;
+      case 'join': g.flags[`join:${a}`] = 1; g.note(`${PEOPLE[a].name}が、本拠地へ向かった。`, 'place'); break;
+      case 'mod': g.dropMod(h.x, h.y + 8); break;
+      case 'taint': g.taints.push(b || a || g.rng.pick(TAINT_IDS)); g.note('穢れを受け取った。鍛冶場で装備に宿せる。', 'info'); break;
+      case 'unique': dropUnique(g, h.x, h.y + 8, Math.max(g.level, g.zone.level)); break;
+      case 'rite': g.rites.push([a as StatKey, +b]); g.refresh(); break;
+      case 'flag': g.flags[w.slice(5)] = 1; break;
+      case 'pay': payDust(g, +b); break;
+      default: g.gain(k as Mat, +a); g.fx({ k: 'takemat', x: h.x, y: h.y, n: +a, text: k });
+    }
+  }
+  // いま片付いた頼みで、置いてある物の見え方が変わる。
+}
+export { PEOPLE };

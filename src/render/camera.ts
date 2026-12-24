@@ -11,7 +11,7 @@ const BURY_COLS = 6;
 /** 騎士の背丈（単位）。寄せ具合の目安にする。 */
 const KNIGHT_TALL = 30;
 /** 寄せ具合：騎士の背丈が画面の高さに占める割合の標準・下限・上限と、ホイール 1 目盛りの変化。 */
-export const FRAME_STD = 0.12, FRAME_MIN = 0.09, FRAME_MAX = 0.15;
+export const FRAME_STD = 0.098, FRAME_MIN = 0.07, FRAME_MAX = 0.13;
 const FRAME_WHEEL = 0.0075;
 /**
  * 見張り台・石壁の上に登っている間の寄せ具合。射手の目で、矢の届く所とその先から来る群れを見渡せるよう、自動で引く。

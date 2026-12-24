@@ -1,0 +1,66 @@
+// 能力：段階が上がるたびに一つ選ぶ。いつでも、代わりを払わずに振り直せる（設計書「成長と装備」）。
+import type { StatKey } from './types';
+
+export interface Talent { id: string; line: string; tier: number; name: string; text: string; stats?: readonly (readonly [StatKey, number])[]; flags?: Record<string, number>; max: number }
+export const LINES: readonly { id: string; name: string; desc: string }[] = [
+  { id: 'blade', name: '刃', desc: '剣・両手武器・槍の、間合いの内の戦い' }, { id: 'weight', name: '重み', desc: '鈍器と、体勢を崩す戦い' }, { id: 'string', name: '弦', desc: '弓と、離れて戦う技' },
+  { id: 'ash', name: '灰', desc: '火と油と薬' }, { id: 'light', name: '灯', desc: '祭具と祈り' }, { id: 'rot', name: '泥', desc: '穢れと、起こした骸' },
+  { id: 'bone', name: '骨', desc: '体力と守り' }, { id: 'wind', name: '息', desc: '気力と足' },
+];
+const T = (line: string, tier: number, id: string, name: string, text: string, stats?: Talent['stats'], flags?: Record<string, number>, max = 1): Talent => ({ id, line, tier, name, text, ...(stats ? { stats } : {}), ...(flags ? { flags } : {}), max });
+const LIST: Talent[] = [
+  T('blade', 0, 'edge', '研ぎ', '斬と突の傷 +8%（三度まで）', [['cut', 8], ['pierce', 8]], undefined, 3),
+  T('blade', 1, 'tempo', '間合い', '振る速さ +5%（二度まで）', [['speed', 5]], undefined, 2),
+  T('blade', 1, 'deep', '深手', '通常攻撃の三段目が血を流させる', [['bleed', 20]], { finisherbleed: 1 }),
+  T('blade', 2, 'press', '畳みかけ', '敵を倒すと 4 秒の間、傷と足の速さ +12%', undefined, { killrush: 1 }),
+  T('blade', 3, 'execute', '断ち', '体力が 2 割を切った並の敵は、その場で倒れる', [['critDmg', 15]], { execute: 1 }),
+  T('weight', 0, 'heft', '重み', '打の傷 +10%、体勢を崩す力 +8%（三度まで）', [['blunt', 10], ['poiseDmg', 8]], undefined, 3),
+  T('weight', 1, 'crack', '罅', '崩れた敵への急所 +20%', undefined, { stagcrit: 1 }),
+  T('weight', 1, 'steady', '根張り', 'のけぞりにくくなり、守り +8%', [['poise', 40]], { armorpct: 8 }),
+  T('weight', 2, 'aftershock', '余震', '敵を崩すと、まわりを打つ波が出る', undefined, { staggerwave: 1 }),
+  T('weight', 3, 'echoes', '響き', '敵を崩すと、すべての技の間が 1 秒縮む', [['poiseDmg', 20]], { staggercd: 1 }),
+  T('string', 0, 'aim', '狙い', '飛ぶ物の傷 +8%、急所 +1%（三度まで）', [['shot', 8], ['crit', 1]], undefined, 3),
+  T('string', 1, 'far', '遠目', '遠い敵ほど傷が深くなる（最大 +25%）', undefined, { fardmg: 1 }),
+  T('string', 1, 'traps', '仕掛け', '仲間と罠の強さ +20%', [['ally', 20], ['far', 20]]),
+  T('string', 2, 'fork', '枝分かれ', '飛ぶ物が、もう一体を貫く', undefined, { pierceall: 1 }),
+  T('string', 3, 'light', '身軽', '回避の後 2 秒、急所 +25%', [['dodge', 1]], { dodgecrit: 1 }),
+  T('ash', 0, 'coal', '熾', '火の傷 +10%、燃える傷 +8%（三度まで）', [['fire', 10], ['burn', 8]], undefined, 3),
+  T('ash', 1, 'spread', '燃え広がり', '燃えている敵が倒れると、火がまわりへ移る', undefined, { firespread: 1 }),
+  T('ash', 1, 'brew', '薬の心得', '薬の数 +1、癒しの強さ +15%', [['flask', 1], ['heal', 15]]),
+  T('ash', 2, 'fuel', '燃料', '油を浴びた敵への傷 +25%', undefined, { oildmg: 1 }),
+  T('ash', 3, 'inferno', '業火', '燃える傷が急所に当たる', [['burn', 30]], { burncrit: 1 }),
+  T('light', 0, 'wick', '灯芯', '聖の傷 +10%（三度まで）', [['holy', 10]], undefined, 3),
+  T('light', 1, 'solace', '慰め', '護りがある間、与える傷 +15%', undefined, { warddmg: 1 }),
+  T('light', 1, 'mark', '印', '聖の一打が印を残す', undefined, { holymark: 1 }),
+  T('light', 2, 'rest', '安息', '聖の傷で倒した敵は光を残し、触れると体力と気力が戻る', undefined, { holyorb: 1 }),
+  T('light', 3, 'vigil', '寝ずの番', '10 秒ごとに、体力の 12% の護りを得る', [['area', 10]], { autoward: 1 }),
+  T('rot', 0, 'filth', '泥濘', '穢の傷 +10%、腐る傷 +8%（三度まで）', [['taint', 10], ['rot', 8]], undefined, 3),
+  T('rot', 1, 'graves', '掘り返し', '起こした骸の強さと体力 +30%', [['ally', 30]]),
+  T('rot', 1, 'price', '代価', '体力を払う技の代わりが 3 割軽くなる', undefined, { hpcost: 1 }),
+  T('rot', 2, 'contagion', '伝染り', '腐った敵が倒れると、腐りがまわりへ移る', undefined, { rotspread: 1 }),
+  T('rot', 3, 'hollow', '空洞', '体力が半分を切ると、与える傷 +30%', [['leech', 0.8]], { lowdmg: 1 }),
+  T('bone', 0, 'marrow', '骨太', '体力 +7%（三度まで）', [['hpPct', 7]], undefined, 3),
+  T('bone', 1, 'plate', '重ね着', '守り +12%、耐え +6%（二度まで）', [['resist', 6]], { armorpct: 12 }, 2),
+  T('bone', 2, 'mend', '繋がる骨', '毎秒、体力の 0.7% が戻る', undefined, { regenpct: 1 }),
+  T('bone', 2, 'spite', '意趣返し', '打たれた後 3 秒、与える傷 +20%', [['thorns', 20]], { spite: 1 }),
+  T('bone', 3, 'stubborn', '頑な', '体力が 3 割を切ると、受ける傷が 3 割減る', undefined, { lowguard: 1 }),
+  T('wind', 0, 'breath', '深い息', '気力 +8、気力の戻り +6%（三度まで）', [['spirit', 8], ['spiritRegen', 6]], undefined, 3),
+  T('wind', 1, 'stride', '健脚', '足の速さ +5%（二度まで）', [['move', 5]], undefined, 2),
+  T('wind', 1, 'focus', '集中', '技の間 -8%', [['cdr', 8]]),
+  T('wind', 2, 'flow', '流れ', '敵の一打を回避でかわすと、気力が 15 戻る', undefined, { dodgespirit: 1 }),
+  T('wind', 3, 'overflow', '溢れ', '気力が満ちている時、次の技の傷 +35%', [['spirit', 15]], { fullspirit: 1 }),
+];
+export const TALENTS: Record<string, Talent> = Object.fromEntries(LIST.map((t) => [t.id, t]));
+export const TALENT_LIST: readonly Talent[] = LIST;
+/** その段を選ぶのに要る、同じ筋に振った数。 */
+export const TIER_NEED = [0, 2, 4, 6] as const;
+export function lineCount(have: Record<string, number>, line: string): number { let n = 0; for (const t of LIST) if (t.line === line) n += have[t.id] ?? 0; return n; }
+/** 選べるか。 */
+export function canTake(have: Record<string, number>, t: Talent): boolean { return (have[t.id] ?? 0) < t.max && lowerCount(have, t.line, t.tier) >= TIER_NEED[t.tier]; }
+function lowerCount(have: Record<string, number>, line: string, tier: number): number { let n = 0; for (const t of LIST) if (t.line === line && t.tier < tier) n += have[t.id] ?? 0; return n; }
+/** 外せるか（外した後も、残りの能力の段が保たれる時だけ）。 */
+export function canDrop(have: Record<string, number>, t: Talent): boolean {
+  if (!have[t.id]) return false;
+  const next = { ...have, [t.id]: have[t.id] - 1 };
+  return LIST.every((q) => q.line !== t.line || !next[q.id] || lowerCount(next, q.line, q.tier) >= TIER_NEED[q.tier]);
+}

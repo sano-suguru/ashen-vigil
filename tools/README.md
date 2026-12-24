@@ -2,158 +2,51 @@
 
 ゲーム本体には含まれない、確かめるためのツールをまとめる。
 
-- [テスト](#テスト)
-- [画面なしで流す（`sim:*`・`bench:world`）](#画面なしで流すsimbenchworld)
-- [ブラウザのメモリ（`mem:play`）](#ブラウザのメモリmemplay)
-- [モデルから作るテーブル（`gen:footprints`）](#モデルから作るテーブルgenfootprints)
-- [スクリーンショット（`shots:*`）](#スクリーンショットshots)
-- [AI によるシーンの撮影（`tools/capture/`）](#ai-によるシーンの撮影toolscapture)
-- [告知の予告編（`tools/trailer/`）](#告知の予告編toolstrailer)
-- [開発時だけ使えるもの](#開発時だけ使えるもの)
-- [クラウドの作業場所を整える（`cloud-setup.sh`）](#クラウドの作業場所を整えるcloud-setupsh)
-
 ## テスト
-
-ゲームの規則が守られているかを、Vitest のテスト（`tests/`）で確かめる。ゲームの状態部分は画面なしで動くので、node の上で走らせる。
 
 | コマンド | 中身 |
 |---|---|
-| `npm test` | ① 規則のテスト＋② 通しの流れ |
-| `npm run test:slow` | ③ 多くのシードでの約束＋④ 長く流すテスト |
-| `npm run test:all` | 型チェック＋①〜④ すべて |
+| `npm test` | 規則のテスト（`tests/rules/`）。手触りの時間・技・大群・区画・保存・再現性・描画の計算 |
+| `npm run test:slow` | 自動プレイの通し（`tests/plays/`）と、敵 100 体の負荷（`tests/load/`） |
+| `npm run test:all` | 型チェックとすべてのテスト |
 
-- 名前の一部で絞れる：`npm test -- funeral`（ファイル名）・`npm test -- -t 感染`（テストの名前）。変更している仕組みだけを回せば速い。
-- 一つでも × があれば終了コード 1。× のテストは、どの値がどう違ったかを出す。
-- `vitest.config.ts` で①②を `fast`、③を `slow`、④を `load` に分ける。`npm run test:slow` では③④を両方実行する。
-
-| 種類 | 場所 | 中身 |
-|---|---|---|
-| ① 規則のテスト | `tests/rules/` | 仕組みごとに一つのファイル（ファイル名が仕組みの名前）。小さく速い |
-| ② 通しの流れ | `tests/flows/` | 少数。仕組みが本当につながっているか |
-| ③ 多くのシードでの約束 | `tests/seeds/` | どのシードの世界でも守られる約束 |
-| ④ 長く流すテスト | `tests/long/` | 何日流しても壊れない・決めた負荷の上限を超えない |
+名前の一部で絞れる：`npm test -- horde`（ファイル名）、`npm test -- -t 回避`（テストの名前）。
 
 ### PR の必須チェック
 
-`check` では、`VITE_REPORT=1 npm run build`（ゲームと Worker の型チェック＋ステージング向けビルド）と `npm test` が実行される。負荷の測定を含む `slow` の結果は別に出る。
-
-`npm test -- headless replay save` で、画面なしで動かすための依存関係、同じシードと操作での再現性、セーブとロードをまとめて確かめられる。
-
-### 負荷の上限（④）
-
-負荷を測る `tests/long/` は、ほかの検査が終わってから1ファイルずつ別のプロセスで実行する。全件実行では、時間のかかる③を先に配り、空いたワーカーで①②を進める。④だけ調べる時は `npm run test:slow -- tests/long/`、自分の集落だけなら `npm run test:slow -- tests/long/home.test.ts` を使う。
-
-上限と決めた時の値は `tests/long/long-run.ts` と `tests/long/flow.test.ts` にある。ゲームを計算するメインスレッドの CPU 時間を測る（`tests/helpers/cpu.ts`）。CPU の割り当てを待つ時間は含まれないが、ほかの処理と同時に実行すると、同じ計算に必要な CPU 時間も変わる。新しく負荷を確かめる時も `cpuMs()` を使う。
+`check` が必須で、`VITE_REPORT=1 npm run build` と `npm test` が走る。`slow` の結果は別に出て、負荷の値は実行の要約に載る。
 
 ### テストを書く時
 
-- 一つのテストは、必要な状態を自分で作ってから試す（「何日か流せばこうなるはず」と世界の成り行きを待たない）。テストごとに新しい世界を作るので、ほかのテストに響かない。
-- セットアップは `tests/helpers/game.ts` にある物を使う（世界を作る・時を進める・瞬間移動・祭壇を砕く・セーブしてロードし直す など）。
-- ①〜③で同時に走らせるワーカーは利用できる CPU 数の4分の3（切り上げ）を目安にする。メモリの4分の3に1ワーカーあたり 2 GiB が収まる数までに抑え、最低1つは動かす。条件をそろえて測る時は `npm test -- --maxWorkers=3` のように指定する。
-- ブラウザ API の最小限のモック（`document` と `localStorage`）は `tests/setup.ts`。`localStorage` はテストごとに空にする。
-- 同じシードの世界とゲームは、テストの間だけキャッシュしてコピーを渡す（`tests/world-cache.ts`。ゲームの中身は変えない）。コピーが作り直した物と同じことは `tests/seeds/world-cache.test.ts` で確かめている。
-  - 世界はワーカーごとに最大12個残す。条件に合う世界を探す時に繰り返し使うシード1〜8を優先し、ほかは最近使った順にする。
-  - 同じシード・同じ始め方（`new Game(seed, undefined, opts)`）の新しいゲームは、最近使った6個を残す。一度目からコピーを渡すので、どのテストも作りたてのゲームのコピーを受け取る。
-  - ロード・世界を渡して作るゲーム・`localStorage` に何かある時（前の世界からの記録）は、コピーせず作り直す。
-  - ゲームの始まりで、シードと始め方と `localStorage` のほかの物（モジュールの値など）を読まない。コピーに反映されない。
-  - コピーでは、ゲームの始まりに呼ばれる関数（`setupNew` など）は呼ばれない。それを `vi.spyOn` で見るテストは、`globalThis.__gameCacheForget(seed, opts)` でキャッシュを消してから作る。
-- 負荷に気をつける：Vitest は、import した値や関数（`GRID_W`・`clamp` など）を使うたびに、モジュールオブジェクトのプロパティ参照に変換する。何十万回も回るループの中で使うと、ゲームより何倍も遅くなり、テストが遅くなるうえ、負荷のテストが本当の負荷を映さなくなる。そうした箇所では、ファイルの先頭やループに入る前にローカル変数にコピーしておく。`src/world/world.ts` から import する値（`N_FREE` など）は特に重い：テストでは生成済みの世界をキャッシュするために `tests/setup.ts` が world.ts を `vi.mock` で差し替えるので、参照のたびに Proxy を通る（`src/game/game.ts` も同じく差し替えるので、src からは型以外を import しない）。
-- 何万もの点や組を確かめる時は、ループの中で `expect` を呼ばず、失敗した物を `tests/helpers/misses.ts` の `Misses` に集めて、終わりに一度だけ確かめる。`expect` は一回に数マイクロ秒かかり、百万回呼ぶと数秒になる。`Misses` は初めの数件だけを記録するので、大きく壊れた時にも何十万もの行を出さない。
+- `tests/helpers/game.ts` の `arena()`（何もない野に主人公だけが立つ）と `foe()`・`learn()`・`wear()` で、必要な状態を直接作る。成り行きを待たない。
+- 操作は `Intent` で渡す。画面・入力・音はテストに要らない。
+- 重いループの中で import した値を読まず、ローカル変数にコピーする。Vitest は import した値を読むたびに変換を挟むので、数百万回では秒単位の差になる。
 
-## 画面なしで流す（`sim:*`・`bench:world`）
+## 自動プレイ（`sim:*`）
 
-数字を並べて見るツールで、合否は判定しない。バランスを見たい時だけ回す。どれも `tools/sim/` の `.ts` を esbuild でバンドルし、ブラウザ API の最小限のモックを用意して node で走らせる（`tools/sim/run.mjs`）。中身と出力の見方はそれぞれの `.ts` にある。
+人並みの反応（予兆に気づくまで 0.3 秒、一部は見落とす）をする操作だけで、画面なしのゲームを遊ぶ。難しさとビルドの偏りは、変更前後を同じシードで流して比べる。合否は人が判断する。
 
-| コマンド | 引数（省略時） | 見るもの |
-|---|---|---|
-| `npm run sim -- 12345 8` | シード・日数・`fight`／`idle` | 自分の集落の住民・蓄え・建物の日ごとの様子と年代記（`entry.ts`） |
-| `npm run sim:world -- 12345 30 away` | シード・日数・`fight`／`idle`／`roam`／`away` | すべての集落の段階・人口・弔い・感染・場所の状態を日ごとに 1 行、最後に世界に残ったもの（`world.ts`） |
-| `npm run sim:worlds -- 1 2 3` | シード… | シードごとの世界の性格・歴史・場所の要約（`worlds.ts`） |
-| `npm run sim:variety -- 1 2 3` | シード…（1〜20） | 世界の骨組みと一生のばらつきを表で（`variety.ts`） |
-| `npm run sim:infection -- 20 1 2 3` | 日数・シード…（20 日・1〜6） | 感染と死の数を表で（`infection.ts`） |
-| `npm run sim:lives -- 777 300` | シード・日数 | 一生をいくつも流し、世界がどれくらい続くか（`lives.ts`） |
-| `npm run sim:walk -- 10 1 2 3` | 日数・シード…（6 日・1 2 3 7 42 12345） | 住民と旅人の歩み：仕事を諦めた回数・立ち往生・木と岩を採る一往復の時間・資材待ちの割合・負荷。歩けるマスの決まりを変えた時に比べる（`walk.ts`） |
-| `npm run sim:stock -- 60 1 2 3` | 日数・シード…（60 日・1 2 3 42 12345） | 資源ごとの蓄えの移り変わりと、入った量・出た量。主人公は何もしない（`stock.ts`） |
-| `npm run sim:raid -- 20 12345 --birth=farmer` | 日数・シード…（20 日・1 2 3 42 12345）・`--away`・`--birth=` | 主人公の集落の夜襲と人の出入りを夜ごとに。一人ずつ動かす時と数字で進める時（`--away`）の重さを比べる（`raid.ts`） |
-| `npm run sim:frames -- 42 10 walk` | シード・日数・`fight`／`walk`・`--hz=`（60）・`--ms=`（8） | `Game.update` 1 回ずつの時間と、重かった歩・その仕組み（`frames.ts`） |
-| `npm run sim:map -- 1 2 3` | シード…（1〜6） | 世界の地図を画像にして `tools/sim/out/map/` に出力する。水の流れや道の引き方を変えた時に形を見比べる（`map.ts`） |
-| `npm run sim:ground -- save before` → `npm run sim:ground -- compare before` | `save`／`compare`・名前・シード…（1 2 3 12345 1987654321） | 地面のチャンクのピクセルが前後で同じかと、焼いた時間。変える前のコードで `save` し、変えた後に `compare` する（`ground.ts`） |
-| `npm run sim:slope -- 6 1 2 3` | 年数・シード…（6 年・1〜8） | 坂に開いた集落の高さの差と、坂に建った物の数（`slope.ts`） |
-| `npm run sim:assault -- 1 2 3` | シード…（1 2 3）・`--sites=`（`special`／`all`／場所の名前の一部）・`--gear=`（武具の段）・`--limit=`（秒。300）・`--mortal`・`--entry=`（`gate`／`breach`） | 穢れた場所を主人公が自動で攻めた時の、着くまでの長さ・出会う敵の数・受けた傷・結果。場所のレイアウトを変えた時に見る（`assault.ts`） |
-| `npm run bench:world -- 0.5,1 [keep]` | 世界の大きさの倍率（いまの広さに対して。1 = いまの広さ）。`keep` で集落・場所・物の数を据え置く | 世界の広さを変えた時の生成・経路探索・1 日などの重さと、メモリ・セーブデータの大きさ（`bench-world.ts`） |
+| コマンド | 中身 |
+|---|---|
+| `npm run sim:play -- 42 counter 1` | シード 42、組み立て `counter`、難しさ 1 で、始まりから通す。`all` で全部の組み立て。`LOG=1` で起きたことを逐一出す |
+| `npm run sim:site -- gallows 42 archer 5` | 場所を一つだけ、段階 5 で。`horde` か `horde:dogs` で大群の夜だけ |
+| `npm run sim:load -- 100` | 敵 100 体と戦う時の一更新の時間 |
 
-- `sim:world` の操作：`fight` は主人公が村に近い敵を斬るだけ、`idle` は立っているだけ、`roam` は 3 日ごとに別の集落へ移る（LOD の切り替えが何度も起きる）、`away` は世界の隅にいてすべての集落を数字で進める。
-- `sim`・`sim:world`・`sim:stock`・`sim:raid` は `--birth=farmer` のように主人公の生まれを選べる（省略時は騎士）。騎士の生まれでは主人公が自分の集落のただ一人の騎士なので、主人公が何もしない操作（`idle`・`sim:stock`）では騎士のいない集落になる。主人公の集落がひとりで成り立つかを見る時は、NPC の騎士がいる騎士以外の生まれで流す。
-- `sim:walk`・`sim:raid` はシードを並べると前のシードの状態が残って成り行きが変わるので、前後を比べる時はシードごとに別に走らせる。時間を測るツールは、同じマシンで続けて流して比べる。
-- どの `sim:*` も、同じシードなら処理時間を除いて毎回同じ出力になる（`fight` の自動操作もゲームとは別のシードの乱数で決める）。
+組み立ては `tools/lib/bot.ts` の `PLANS` にある。
 
-## ブラウザのメモリ（`mem:play`）
+## 画面
 
-`npm run mem:play -- 10 30`（分・何秒ごと）は、ブラウザで主人公を大きな四角に歩かせ続け、タブ・描画のプロセスのメモリ、JavaScript のヒープ、ゲームが作ったキャンバスの量を決めた間隔ごとに出す（`tools/mem/play.mjs`）。長く遊んだ時にメモリが止まるか増え続けるかを見る。先に `npm run dev` を起動しておく。本番ビルドで測る時は `npm run build` と `npm run preview` を起動し、`BASE_URL=http://localhost:4173` を付ける（公開版はシードを選べないので、始まりの画面を押して進め、世界は毎回違う）。`MEM_WHERE=1` を付けると、始めと終わりに、生きているキャンバスを作ったコードの場所ごとに数える（開発サーバーで。行の番号は変換後のコードの物なので、関数の名前で探す）。`MEM_DPR=2` を付けると高解像度の画面（Retina など）をエミュレートする。`MEM_SHOT=start.png` を付けると、歩き始める前の画面を残す（公開版で始まりの画面を抜けられたかを確かめる）。ヘッドレスの Chromium は GPU を使わずに描くので、描画の側の数字は実際の PC と違う。
+| コマンド | 中身 |
+|---|---|
+| `npm run shots -- gallows@boss,home 140` | 場所（`@` の後に印・触れる物の id・`boss`）と時刻を決めて撮り、`tools/out/shots/` に置く。人に見せる時は `--scale 2` |
+| `npm run bench:draw` | ブラウザで、敵 0 体と 100 体の時の描画の時間を測る |
 
-## モデルから作るテーブル（`gen:footprints`）
+開発サーバーでは、題の画面を飛ばす `?zone=gallows&origin=hunter&seed=42` と、いまのゲームを読む `window.lychgate` が使える。
 
-建物と地形の物は、モデルの膝より高い所の形で歩けるマスを塞ぐ（設計書「見た目とマス」）。形と、建物のモデルの大きさ（敷地）・体の外枠・灯りの位置は、ゲームのコードが描画のコードを import せずに済むよう、データ（`src/game/footprint-data.ts`）に入れてある。モデルを作り直して `tests/rules/footprint.test.ts` が不一致を検出したら、`npm run gen:footprints` でデータを作り直す。
+## モデルから作る表（`gen:footprints`）
 
-## スクリーンショット（`shots:*`）
-
-先に `npm run dev` で開発サーバーを起動しておく。Playwright は devDependencies に入っている（`npm ci` で入る）。ブラウザは別に要るので、初めてスクリーンショットを撮る時と Playwright のバージョンを上げた時は `npx playwright install chromium` で入れる（バージョンとブラウザが合わないと起動できない）。開発サーバーが別の URL なら `BASE_URL=http://localhost:5174 npm run shots:game` のように指定する。
-
-```bash
-npm run shots:game                      # すべてのシーンを、人に見せる 2 倍の解像度で
-npm run shots:game -- 34 43             # 名前が 34・43 で始まるシーンだけ（名前の一部でもよい：-- review）
-npm run shots:game -- --light           # テスト用に 1 倍の解像度で軽く撮る（SHOTS_LIGHT=1 でも同じ）
-npm run shots:game -- --light 41 43     # 組み合わせてもよい
-```
-
-- ウィンドウサイズは `SHOTS_SIZE=1920x1080 npm run shots:game -- --light 06` のように変えられる（省略時は 1600x900）。見た目は 1920×1080 の等倍で前後を並べて比べる。
-- 全シーンを撮ると数分かかる。目で確かめるだけなら、`--light` とシーンの指定で数秒〜数十秒で済む。
-- 撮るシーンはいくつかの部分に分かれていて、前のシーンの続きで作るシーンもある。選んだシーンがない部分は丸ごと飛ばし、部分の中では最後に選んだシーンを撮ったら打ち切る。シーンの一覧は `tools/screens/capture-game.mjs`。
-- 見栄えのため、資材を足して早送りしたり、敵と騎士の位置を並べたりして撮る（実際のプレイ画面そのままではない）。
-- 同じコードと同じ条件（ウィンドウサイズ・`--light`）で撮れば、同じ画像になる。ページの時計を止めてフレームを決まった刻みで進め、`Math.random` を固定シードにし、音を外し、CSS のアニメーションを止めて撮る。変更前後の画像の差は、コードの変更によるものになる。
-- 撮った画像は大きいので、リポジトリにはコミットしない（`out/` は `.gitignore` 済み）。人に見せたい時は、縮めて PR の説明欄などに貼る。
-
-| コマンド | 撮るもの | 出力 |
-|---|---|---|
-| `npm run shots:game` | 人に見せるためのゲーム画面 | `tools/screens/out/game/` |
-| `npm run shots:dev` | 開発中の様子（スプライトスタッキング・モデル一覧・積もる物・人物・動きの一覧・地図・アンデッドの経路など）。描いているのは `tools/screens/devshots.html` | `tools/screens/out/dev/` |
-| `npm run shots:sizes` | ウィンドウサイズを変えた HUD・ウィンドウ。引数で大きさ（`960x540`）・`--hud`・シーン（`day`・`night`・`commoner`）を選べる。HUD の欄どうしの重なりと、はみ出しも出す | `tools/screens/out/sizes/` |
-| `npm run shots:atmos` | 同じシーンを「画面エフェクト」の 2 段階（低・高）で並べたものと、負荷の目安。Pillow が要る | `tools/atmos/out/` |
-| `npm run shots:compare -- 1,2,3` | シードごとの地図と実際の画面を並べ、世界の見分けがつくかを見る（設計書「並べる試し」）。Pillow が要る | `tools/compare/out/` |
-| `npm run shots:place` | 置き場所の見比べ（設計書「置き場所の決まり」）。町の跡（浄めた姿）・飢えの町の穢れの元（`famine`）・渡し場の町（`ferry`）・野原・冬の村・墓所（`grave_<番号>`。土地の形ごとに一つ、穢れた姿で）・特別な場所（`special_<種類>`。引いた全体を穢れた姿と浄めた姿（`_clean`）で、寄った縁から真ん中を `_near` で）を 1920×1080 の等倍で同じ寄せと時刻で撮る。`--seeds 3,4`・`--frame 0.09`・シーンの名前の一部（`ruin`）で絞れる | `tools/screens/out/place/` |
-| `npm run shots:turn -- house 1` | 一つのモデルを 16 の向きで並べる。ゲームと同じ大きさで焼いて拡大し、灯る窓のあるモデルは夜に窓を灯した姿も並べる。窓や屋根を直した時に、隠れる向き・崩れる向きを一枚で見る。型を省くとすべての型、`--snow 3` で雪の段、`--k 4` で拡大の倍率 | `tools/screens/out/turn/` |
-
-- `shots:dev` は、引数で撮る画面を絞れる（`npm run shots:dev -- motions`）。動きの一覧は、`npm run dev` の間に `/tools/screens/devshots.html?view=motions&cols=tend,stand,hurt,bandage` のように開くと、列（`cols`）と職業（`jobs`）を絞って見られる。倒れ伏した姿と亡骸の見比べ（`view=fallen`）もある。回避の姿の一覧（`view=dodge`）は、`&all=1` を付けるとほかの姿も並べ、`&z=6` で大きくできる。
-- `shots:atmos` の負荷は、GPU のない環境ではソフトウェアで描くため、段階どうしの比較にしか使えない。実際の fps は、URL に `?fps` を付けて確かめる。
-
-画面を一つの用途で確かめるツールは、npm のコマンドを通さずに走らせる。
-
-- `node tools/screens/check-layers.mjs`：開発サーバーの WebGL2 で仕上げ前のピクセルを読み、灯りの重なり・人物と地面の印・目印の隠れ方・光る物の重ね順と、切り抜きの重なりや地面のテクスチャ・描画先の解放を確かめる。
-- `node tools/screens/check-fx.mjs`：古い設定での起動、描画に使う canvas の枚数、写真モードでのミニマップの非表示、設定画面で高と低を切り替えた時のピクセル比、再読み込み後の値を確かめる。
-- `node tools/screens/check-overlay.mjs`：文字の色・アトラスの再利用と解放・アイコンと地図のピクセルを確かめる。
-- `node tools/screens/logo.mjs`：起動と遊び方に使うタイトルロゴの画像（`src/assets/logo.png`）を焼き直せる。
-
-## AI によるシーンの撮影（`tools/capture/`）
-
-同じシーンを繰り返し撮る時は [AI 向けの撮影手順](capture/README.md) を使う。開発用のブラウザで場所を下見し、戦闘の成立時刻を探して角度を比べる。静止画だけなら `npm run -s capture -- still holy --full --once` で撮れる。UI の表示や画面サイズを調べる既存の `shots:*` も使える。
-
-## 告知の予告編（`tools/trailer/`）
-
-[予告編の手順](trailer/README.md) で、共通の撮影環境から連番を出し、字幕・音を合わせて Steam 用と X 用を組む。
-
-## 開発時だけ使えるもの
-
-`npm run dev` のときだけ使える（公開版には含まれない）。スクリーンショットのツールもこれを使っている。
-
-- `window.__av.game`・`window.__av.renderer`・`window.__av.ui` でゲームの状態を参照・変更できる。
-- `window.__av.photo = true` で写真モードに入り、`false` で戻る。対話が開いている時や早送りの間は入らない。
-- URL の `?seed=N` でそのシードの新しい世界を、`?birth=farmer` などで生まれを選んで始められる。
-- URL の `?prof` で、左上に 1 フレームの描画の内訳を重い順に出す（1 秒ごとの平均。`src/render/prof.ts`）。`window.__av.prof()` で同じ内容を文字で受け取れる。
-  - `?prof`：区切りで待たずに測る。各段はメインスレッドの時間（GL コマンドを発行する時間）。GPU を待つ時間は、待たされた所（多くは「仕上げ：絵を渡す」）に出る。「フレームの間隔」と「描画」の差は、ゲームを進める・UI・ブラウザの合成の時間。
-  - `?prof=0`・`?prof=off` は測らない。
-  - `?prof=sync`：区切りごとに WebGL2 が描き終えるのを待ってから測るので、GPU の塗りも段ごとに分かれる。待つぶん全体は普段より遅い。
-  - GPU のない環境（このリポジトリのクラウド環境など）では、「仕上げ：絵を渡す」が中身によらず大きく出るので、実機で測る。
+`src/game/footprint-data.ts` は、モデルを上から見た形をモデルから作った表である。建物や地形のモデルを変えたら `npm test -- footprint` で照合し、意図した差なら `npm run gen:footprints` で作り直す。
 
 ## クラウドの作業場所を整える（`cloud-setup.sh`）
 
-Claude Code のクラウドや Codex Cloud などで、Node・npm・Cloudflare の CLI（`cf`）・フォントを絞るための Python パッケージ（`fonttools`・`brotli`）をバージョンを固定して入れ、`npm ci` まで済ませる。手順の基準はこのファイルで、各サービスの環境のセットアップスクリプトには呼び出しの一行だけを書く（例：`bash ashen-vigil/tools/cloud-setup.sh`。呼ぶ場所からリポジトリへのパスはサービスごとに違う）。バージョンを上げる時はこのファイルだけを直す。
+クラウドの環境のセットアップスクリプトから、`bash ashen-vigil/tools/cloud-setup.sh` の一行で呼ぶ。Node・npm・cf の版と依存関係を揃える。

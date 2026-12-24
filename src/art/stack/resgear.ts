@@ -406,7 +406,7 @@ export function rigHero(l: Look, off: Off, pose: string, f: number, weapon?: str
         if (off === 'torch') r.handL = add(hl, [0, f ? 1.2 : -0.6, 0]);
         break;
       }
-      if (weapon === 'stick') {
+      if (weapon === 'stick' || weapon === 'mace' || weapon === 'staff') {
         // 棒の二打目：右の後ろへ引いて、体の前を水平に払う（足を払う低さ）。
         if (f === 0) { r.handR = [-5.0, -1.6, 13.2 + dz]; r.tool = [-0.85, -0.4, 0.1]; r.lean = -0.04; r.stride = [1.2, -1.2]; r.twist = -0.3; }
         if (f === 1) { r.crouch = 1.2; r.lean = 0.12; r.stride = [2.6, -2.2]; r.handR = [0.4, 6.0, 12.0 + dz]; r.tool = [0.55, 0.83, -0.1]; }
@@ -445,7 +445,7 @@ export function rigHero(l: Look, off: Off, pose: string, f: number, weapon?: str
     const kid = (v: V3): V3 => [v[0] * 0.66, v[1] * 0.7, v[2] * 0.6];
     r.handR = kid(r.handR); r.handL = kid(r.handL); r.crouch *= 0.6;
     r.stride = [r.stride[0] * 0.75, r.stride[1] * 0.75]; r.lift = [r.lift[0] * 0.75, r.lift[1] * 0.75]; // 子どもの歩幅（rigChild の 2.1 ほど）
-    if (weapon === 'stick') r.reach = 9; // 棒の長さ（hero.ts の heroTip と同じ）
+    if (weapon === 'stick' || weapon === 'mace' || weapon === 'staff') r.reach = 9; // 棒の長さ（hero.ts の heroTip と同じ）
   }
   if (off === 'both' && weapon === 'sword') r.handL = add(r.handR, scale(norm(r.tool), l.age === 'child' ? -1.5 : -2.2));
   return r;
@@ -1459,6 +1459,8 @@ function heroGear(c: Ctx): void {
   const w = c.g.weapon ?? 'tool';
   if (w === 'sword') { heroSword(c); return; }
   if (w === 'stick') { stick(c, c.g.reach); return; }
+  if (w === 'mace') { maceHead(c, false); return; }
+  if (w === 'staff') { maceHead(c, true); return; }
   if (w === 'spear' || (w === 'tool' && (job === 'watchman' || job === 'knight'))) {
     // 構えていない時は、槍は穂先を上へ立てて持つ（ドット絵の staff）。
     const g = c.g, td = g.tool;
@@ -1477,6 +1479,23 @@ function heroGear(c: Ctx): void {
     case 'exorcist': censer(c); break;
     default: axe(c); break;
   }
+}
+
+/** 鈍器（鉄の頭に短い突起）と、祭具（杖の先の灯籠。中の火は光る）。 */
+function maceHead(c: Ctx, lamp: boolean): void {
+  const { m, g } = c, td = norm(g.tool), hd = g.handR, len = lamp ? 10.5 : 8, top = add(hd, scale(td, len));
+  m.cap(Part.ItemR, add(hd, scale(td, lamp ? -5 : -1.8)), top, lamp ? 0.6 : 0.72, lamp ? WOOD : IRON_D, true);
+  if (lamp) {
+    m.fill(Part.ItemR, add(top, [-3, -3, -3]), add(top, [3, 3, 4]), (x, y, z) => {
+      const dx = Math.abs(x - top[0]), dy = Math.abs(y - top[1]), dz = z - top[2];
+      if (dz < -1.2 || dz > 2.2 || Math.max(dx, dy) > 1.7) return 0;
+      if (dz > 1.4 || dz < -0.6) return IRON_D;
+      return Math.max(dx, dy) < 1.1 ? EMBER : dx > 1.1 && dy > 1.1 ? IRON : EMBER;
+    });
+    return;
+  }
+  m.ell(Part.ItemR, top, 2.1, 2.1, 1.9, IRON);
+  for (const [x, y, z] of [[2, 0, 0], [-2, 0, 0], [0, 2, 0], [0, -2, 0], [0, 0, 2]] as const) m.ell(Part.ItemR, add(top, [x, y, z]), 0.8, 0.8, 0.8, STEEL);
 }
 
 /** 剣を描く長さと、振った軌跡の先をそろえる。 */

@@ -4,7 +4,7 @@
 // 段差の形は world の CliffMap（地形の等高線から測る。塞ぐマスと同じ測り方）から取る。
 // 日の影は地面の色に焼かない：濃さは時刻・天気・雲で変わるので、影の形（cliffShade）だけをチャンクごとのテクスチャに焼き、
 // ほかの物の影と同じレイヤーに、同じ濃さで重ねる（renderer.ts の drawSunShadows）。太陽は世界に決まった向きなので、形は変わらない。
-import type { Prop } from '../game/types';
+import type { Prop } from '../world/zone';
 import type { CliffMap } from '../world/cliffs';
 import { hash2 as hash2__, valueNoise as valueNoise__ } from '../core/rng';
 import { CLIFF_ALONG, CLIFF_APRON as CLIFF_APRON__, CLIFF_JUT as CLIFF_JUT__, CLIFF_SHADE_REACH, CLIFF_RISE_HI as CLIFF_RISE_HI__, CLIFF_WALL } from '../world/cliffs';
