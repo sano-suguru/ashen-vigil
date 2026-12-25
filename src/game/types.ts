@@ -260,6 +260,8 @@ export interface Patch {
 }
 
 /** 敵の攻撃の予兆。地面に描く。 */
+/** 地に現れる兆しの種類。どれも、これから起きることの前ぶれの絵になる。 */
+export type Omen = 'crack' | 'shadow' | 'blood' | 'ember' | 'holy' | 'rot' | 'water' | 'track' | 'star' | 'root' | 'chain' | 'bone' | 'safe';
 export interface Tell {
   id: number;
   foe: number;
@@ -275,6 +277,8 @@ export interface Tell {
   /** 打ち始めてからも危ない間（突進が走り抜けるまで）。印を残す。 */
   stay?: number;
   safe?: boolean;
+  /** 大技の兆し。ない物はふつうの一打で、構え・刃の光・音で読ませる（設計書「戦い」）。 */
+  omen?: Omen;
 }
 
 export interface Ally {
@@ -344,6 +348,8 @@ export interface Fx {
   type?: Wound | string;
   text?: string;
   id?: number;
+  /** 専用の絵の名（render/strikes.ts）。ない時は合図の種類から選ぶ。音は k で決める。 */
+  art?: string;
 }
 
 export interface Intent {

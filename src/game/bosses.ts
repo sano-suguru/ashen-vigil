@@ -1,18 +1,20 @@
 // 主。体力の区切りで攻め方が変わり、それぞれ違う読み合いを持つ。弾を敷き詰めず、地面の予兆と踏み込みで攻める（設計書「やらないこと」の弾幕）。
 import type { Game } from './game';
-import type { Foe, Wound } from './types';
+import type { Foe, Omen, Wound } from './types';
 import { FOES, blow, charge, bolt, pose, face, dmgOf, reachOf, type FoeDef, type Move, type Script } from './foes';
 import { arc, circle, line, ring, foeStrike, inShape } from './combat';
 import { hypot } from '../core/math';
 
 export interface BossDef { id: string; title: string; line: string; phases: readonly number[]; onPhase?(g: Game, f: Foe, phase: number): void }
 
+/** 落ちて来る物の兆し。上から来る物は影、力の宿る物はその力。書かない物は、その主の兆し。 */
+const FALLS: Readonly<Record<string, Omen>> = { sword: 'shadow', rock: 'shadow', hangfall: 'shadow', star: 'star', beam: 'holy', blast: 'ember', gore: 'rot' };
 /** 地面に円を次々に置いて落とす。 */
 export function drops(g: Game, f: Foe, o: { n: number; r: number; wind: number; every: number; spread: number; dmg?: number; type?: Wound; fx?: string; leave?: 'fire' | 'rot'; lead?: number; at?: { x: number; y: number } }): void {
   for (let i = 0; i < o.n; i++) g.after(i * o.every, () => {
     if (f.state === 'dead') return;
     const t = o.at ?? g.hero, aim = i % 3 === 0, a = g.rng.range(0, 6.283), d = aim ? 0 : Math.sqrt(g.rng.range(0.05, 1)) * o.spread, x = t.x + Math.cos(a) * d + (aim && !o.at ? g.hero.wx * (o.lead ?? 0) : 0), y = t.y + Math.sin(a) * d + (aim && !o.at ? g.hero.wy * (o.lead ?? 0) : 0);
-    g.tell(f, circle(x, y, o.r), o.wind, true); if (o.fx) g.fx({ k: `${o.fx}mark`, x, y, r: o.r, n: o.wind });
+    g.tell(f, circle(x, y, o.r), o.wind, true, false, FALLS[o.fx ?? '']); if (o.fx) g.fx({ k: `${o.fx}mark`, x, y, r: o.r, n: o.wind });
     g.after(o.wind, () => { if (f.state === 'dead') return; foeStrike(g, f, circle(x, y, o.r), dmgOf(f) * (o.dmg ?? 0.9), o.type ?? 'blunt', { push: 130 }); g.fx({ k: o.fx ?? 'thud', x, y, r: o.r, type: o.type ?? 'blunt' }); if (o.leave) g.foePatch(o.leave, x, y, o.r * 0.8, 5, dmgOf(f) * 0.25); });
   });
 }
@@ -42,7 +44,7 @@ export function* leapTo(g: Game, f: Foe, o: { r: number; air: number; rec: numbe
   const t = o.at ?? g.targetOf(f), x = t.x, y = t.y, sx = f.x, sy = f.y;
   if (!o.at) face(g, f);
   pose(f, o.pose ?? 'attack', o.air + 0.75, 0.45 + o.air);
-  g.tell(f, circle(x, y, o.r), 0.45 + o.air);
+  g.tell(f, circle(x, y, o.r), 0.45 + o.air, false, false, 'shadow');
   yield 0.45;
   f.immune = o.air;
   const n = Math.round(o.air * 60);

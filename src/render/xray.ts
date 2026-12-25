@@ -8,7 +8,7 @@ import type { Baked } from './stack';
 export const XRAY_HERO = 'rgb(150,190,220)', XRAY_ALLY = 'rgb(220,206,170)', XRAY_FOE = 'rgb(200,70,60)';
 const EDGE = 0.85, FILL = 0.22, NIGHT_DIM = 0.45, FADE_PX = 6, FADE = 0.6, VEIL = 0.28;
 
-interface Fig { src: Tile; tint: string; hero: boolean; alpha: number; x0: number; y0: number; x1: number; y1: number; hit: boolean; bury: number[] | null }
+interface Fig { src: Tile; tint: string; hero: boolean; alpha: number; x0: number; y0: number; x1: number; y1: number; hit: boolean; bury: number[] | null; owner: object | null }
 interface Occ { b: Baked; x0: number; y0: number; x1: number; y1: number; upto: number; lean: number; by: number; cut: number[] | null }
 export interface Part { src: Tile; dx: number; dy: number; dw: number; dh: number }
 
@@ -68,13 +68,16 @@ export class Xray {
   private figs: Fig[] = [];
   private occs: Occ[] = [];
   parts: Part[] = [];
+  /** いま描いている人物と、前のコマで物に隠れていた人物。 */
+  owner: object | null = null;
+  veiled = new Set<object>();
   constructor(private post: Post) {}
 
   begin(): void { this.figs.length = this.occs.length = this.parts.length = 0; }
 
   figure(src: Tile, tint: string, hero: boolean, alpha: number, dx: number, dy: number, dw: number, dh: number, bury: number[] | null): void {
     const px = dw / src.width, py = dh / src.height;
-    this.figs.push({ src, tint, hero, alpha, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: bury != null, bury });
+    this.figs.push({ src, tint, hero, alpha, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: bury != null, bury, owner: this.owner });
   }
 
   /** この物は、ここまでに描いた人物だけを隠す。 */
@@ -89,6 +92,7 @@ export class Xray {
   /** 隠れた所の輪郭を、ポストプロセスの後に重ねる。 */
   end(o: Scene, dk: number): void {
     const { figs, occs } = this;
+    this.veiled.clear(); for (const p of figs) if (p.hit && p.owner) this.veiled.add(p.owner);
     if (!occs.length && !figs.some((p) => p.bury)) return;
     const night = 1 - NIGHT_DIM * dk;
     figs.forEach((p, i) => {

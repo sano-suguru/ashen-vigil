@@ -53,7 +53,7 @@ app.append(ui.root); ui.root.append(fade); ui.setGame(null); ui.reportRow = repo
 const perf = new PerfRecorder({ now: () => performance.now(), screen: () => ({ w: canvas.width, h: canvas.height, dpr: renderer.dpr }) } as never);
 function applySettings(): void {
   audio.setVolume(settings.vol); audio.setMusicVolume(settings.music);
-  renderer.fx.calm = settings.calm; renderer.fx.numbers = settings.numbers;
+  renderer.fx.calm = settings.calm; renderer.fx.numbers = settings.digits; renderer.allTells = settings.tells;
   const want = settings.quality === 'low' || (settings.quality === 'auto' && (low || renderer.post.software)) ? 'low' : 'high';
   if (renderer.level !== want) { renderer.level = want; renderer.resize(); }
   if (report.available) { report.saveSetting(settings.report); if (settings.report) report.start({ perf: () => perf.take() }); else report.stop(); }

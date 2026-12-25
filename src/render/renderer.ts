@@ -1,7 +1,7 @@
 // 一枚の絵を作る順番：地面 → 影 → 物と人物（奥から手前へ） → 効果 → 灯り → ポストプロセス → 雨雪・輪郭・文字。
 // Game を読むだけで、書き換えない。
 import type { Game } from '../game/game';
-import type { Foe, Patch, Shot, Structure } from '../game/types';
+import type { Foe, Structure } from '../game/types';
 import type { LightSource } from '../game/light';
 import type { Prop, Zone } from '../world/zone';
 import type { Bridge } from '../world/surface';
@@ -28,14 +28,18 @@ import { ANGLE_STEPS, SQ, beginBakeFrame, bakeIdle, getBaked, prefetchBaked, res
 import { waver } from './flicker';
 import { SUN_TUNE } from './sun';
 import { ambient, FOG, MOON, SHEEN, mixRgb, sunState, weatherOf, type SunState, type RGB } from './sky';
-import { arcPts, circlePts, dotEllipse, edgeRegion, fillPoly, flat, project, strokePoly, type Color } from './brush';
+import { arcPts, circlePts, dotEllipse, edgeRegion, fillPoly, project, strokePoly, type Color } from './brush';
 import { Effects, RANK_RGB } from './effects';
 import { SunShadows } from './shadows';
+import { drawOmens, put } from './omens';
+import type { Cel } from './cels';
+import { bellCel, fireCel, flyCel, glintCel, kegCel, lanternCel, markCel, patchCel, shroudCel, smokeCel, stuckCel, trapCel } from './hazards';
 import { Xray, XRAY_ALLY, XRAY_FOE, XRAY_HERO } from './xray';
 import { allyShown, bodyShown, foeShown, heroShown, npcShown } from './look';
 import type { FrameProf } from './prof';
 
 /** 画面のピクセルで大きさを決める物の、基準のウィンドウの高さ（2 倍の細かさで描いた時を 1 とする）。 */
+const NUM_RGB: Record<string, string> = { cut: '236,230,214', pierce: '236,206,198', blunt: '216,200,168', fire: '255,160,80', holy: '255,232,160', taint: '180,208,120' };
 const VIEW_REF_H = 860, MAX_LIGHTS = 16;
 /** 高くて主人公を隠す物。隠した時は、主人公の形を半ば抜く。 */
 const HIDES = new Set(['tree', 'ruin', 'landmark', 'townmark', 'execution', 'house', 'townhouse', 'chapel', 'citywall', 'walltower', 'citygate', 'cathedral', 'markethall', 'belltower', 'colossus', 'colonnade', 'sanctumwall', 'oratory', 'lychgate', 'smithy', 'watchtower', 'stonewall', 'palisade', 'cryptgate', 'burnthouse', 'woodchapel', 'pyre', 'lordpyre', 'rock']);
@@ -70,6 +74,8 @@ export class Renderer {
   readonly fx = new Effects();
   dpr = 1;
   level: 'high' | 'low' = 'high';
+  /** ふつうの攻撃にも、地面の印を出すか（設定）。 */
+  allTells = false;
   prof: FrameProf | null = null;
   ground!: Ground;
   private zone!: Zone;
@@ -107,6 +113,8 @@ export class Renderer {
   private tintHero = false;
   private mark: 'person' | 'dead' | 'plain' | 'eyes' = 'person';
   private bury: number[] | null = null;
+  /** 打たれて反る向き（画面の右なら正）。 */
+  private recoil = 0;
   private normals = false;
   weather: Weather = 'clear';
 
@@ -212,9 +220,9 @@ export class Renderer {
     if (this.ground.heightTexture) p.surfaces.lift(this.ground.heightTexture);
     pm('地面');
     this.gatherBridges(view);
-    this.fx.drawGround(ctx, cam, px);
+    this.fx.drawGround(ctx, p.emission, cam, this.nrmK, dk);
     this.drawPatches(g, px, v.time);
-    if (!v.scenery) this.fx.drawTells(ctx, cam, px, g.tells, v.time);
+    if (!v.scenery) drawOmens(ctx, p.emission, cam, this.nrmK, dk, g.tells, { all: this.allTells, glow: this.fx.glow, hidden: (t) => this.veiled(g, t) });
     if (v.ghost) this.drawGhostRange(v, px);
     pm('地面の印');
     this.xray.begin(); this.sunShadows.begin();
@@ -229,8 +237,8 @@ export class Renderer {
     pm('物と人物');
     const sc = this.nrmK;
     p.emission.additive();
-    this.drawShots(g, sc);
-    this.fx.drawMarks(ctx, p.emission, cam, px, sc);
+    this.drawShots(g);
+    this.fx.drawLights(p.emission, cam, sc, dk);
     this.fx.drawMotes(ctx, p.emission, cam, px, sc);
     this.spawnAir(g, v, view);
     this.drawSmoke(v, sc);
@@ -313,8 +321,11 @@ export class Renderer {
     for (const d of g.drops) if (inView(view, d.x, d.y, 40)) out.push({ key: cam.flatY(d.x, d.y), draw: () => this.drop(d, v.time) });
     for (const f of g.foes) if (f.state !== 'dead' && inView(view, f.x, f.y, 90)) this.pushFoe(g, out, f, v.time);
     for (const a of g.allies) if (inView(view, a.x, a.y, 60)) this.pushFigure(out, a, () => allyShown(g, a, cam.angle, v.time), a.x, a.y, 0, XRAY_ALLY, 0, a.kind === 'decoy' ? 0.55 : a.kind === 'shade' ? 0.75 : 1);
-    for (const k of g.kegs) out.push({ key: cam.flatY(k.x, k.y), draw: () => { this.model('pot', 0, k.x, k.y, cam.angle, 0, 1, 1.4); this.flame(k.x, k.y, 13, v.time * 1.4, 0.6); } });
-    for (const t of g.traps) out.push({ key: cam.flatY(t.x, t.y) - 4, draw: () => this.trap(t.x, t.y, t.r, t.t, t.look, v.time) });
+    for (const k of g.kegs) out.push({ key: cam.flatY(k.x, k.y), draw: () => { this.blob(k.x, k.y, 8, 0.4); this.stamp(kegCel(cam.angle, Math.floor(v.time * 12)), k.x, k.y); } });
+    for (const t of g.traps) out.push({ key: cam.flatY(t.x, t.y) - 4, draw: () => this.stamp(trapCel(t.look, t.r, Math.min(1, t.t / 0.35)), t.x, t.y) });
+    this.pushPatches(g, out, v.time);
+    for (const o of g.orbs) { const c0 = o.still ?? h; for (let i = 0; i < o.n; i++) { const a = o.t * 3.4 + (i / o.n) * 6.283, x = c0.x + Math.cos(a) * o.r, y = c0.y + Math.sin(a) * o.r; out.push({ key: cam.flatY(x, y), draw: () => { this.blob(x, y, 4, 0.3); this.stamp(lanternCel(o.hit.type, Math.floor(v.time * 8) + i), x, y, 13, Math.min(1, (o.life - o.t) * 2)); } }); } }
+    for (const q of this.fx.plays) if (q.s.air && inView(view, q.x, q.y, q.r + 60)) out.push({ key: cam.flatY(q.x + Math.cos(q.a) * (q.s.ahead ?? 0), q.y + Math.sin(q.a) * (q.s.ahead ?? 0)) + (q.id.startsWith('hit:') ? 12 : 0), draw: () => this.fx.drawAir(q, this.post.scene, this.post.emission, cam, this.nrmK, this.dk) });
     {
       const z0 = h.z, blink = h.ghost > 0 && h.act?.kind === 'dodge';
       this.pushFigure(out, h, () => ({ sp: heroShown(g, cam.angle, v.time), scale: 1 }), h.x, h.y, z0, XRAY_HERO, h.hurtT > 0 ? Math.min(1, h.hurtT / 0.2) : 0, blink ? 0.72 : 1, true, h.wet);
@@ -375,7 +386,9 @@ export class Renderer {
     // 状態は、体に付いた物で見せる。
     if (f.burnT > 0) out.push({ key: cam.flatY(x, y) + 0.3, draw: () => { this.flame(x - 3 * f.scale, y, 9 * f.scale + f.z, time * 1.3 + f.id, 0.9 * f.scale); this.flame(x + 3 * f.scale, y, 15 * f.scale + f.z, time * 1.5 + f.id * 2, 0.7 * f.scale); } });
     if (f.root > 0) out.push({ key: cam.flatY(x, y) + 0.3, draw: () => { for (let i = 0; i < 5; i++) { const a = i * 1.26 + f.id; this.stick(f.x + Math.cos(a) * f.r * 1.3, f.y + Math.sin(a) * f.r * 1.3, 0, f.x + Math.cos(a) * f.r * 0.5, f.y + Math.sin(a) * f.r * 0.5, 12, [92, 72, 48]); } } });
-    if (f.mark > 0) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => { const s = cam.toScreen(f.x, f.y, 34 * f.scale + Math.sin(time * 5) * 1.5), q = Math.max(1, Math.round(cam.zoom)); this.post.scene.fillStyle = 'rgba(255,226,150,0.9)'; this.post.scene.fillRect(s.x - q, s.y - q * 3, q * 2, q * 6); this.post.scene.fillRect(s.x - q * 3, s.y - q, q * 6, q * 2); } });
+if (f.mark > 0) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(markCel(Math.floor(time * 4)), f.x, f.y, 38 * f.scale + f.z) });
+    // 打つ直前の刃の光。ふつうの一打は、これと構えと音で読ませる。
+    const left = f.poseHit - f.poseT; if (f.state === 'act' && f.poseHit > 0 && left > -0.02 && left < 0.24 && f.pose !== 'walk') { const a = f.heading + 0.9; out.push({ key: cam.flatY(x, y) + 20, draw: () => this.stamp(glintCel(Math.floor(((0.24 - left) / 0.26) * 5)), x + Math.cos(a) * f.r * 1.1, y + Math.sin(a) * f.r * 1.1, 27 * f.scale + f.z) }); }
   }
 
   private pushFigure(out: Item[], owner: object, get: () => { sp: Sprite; scale: number; sink?: number }, x: number, y: number, z: number, tint: string | null, flash: number, alpha = 1, hero = false, wade = 0, mark: 'person' | 'dead' = 'person'): void {
@@ -386,7 +399,8 @@ export class Renderer {
         const s = get();
         this.last.set(owner, { sp: s.sp, scale: s.scale, frame: this.frame, z });
         this.footShadow(owner, x, y, z, deck, 6.5 * s.scale, s.sink ?? 0);
-        this.tint = tint; this.tintHero = hero; this.mark = mark;
+        this.tint = tint; this.tintHero = hero; this.mark = mark; this.xray.owner = owner;
+        const hd = (owner as { hitDir?: number }).hitDir; this.recoil = hd === undefined ? (hero ? -1 : 0) : Math.cos(hd + cam.angle) >= 0 ? 1 : -1;
         const wet = wade || this.zone.wade(x, y);
         if (s.sink || (wet > 0.04 && z <= 0)) this.sunk(s.sp, x, y, deck, s.sink ?? Math.round(wet * 8), alpha, flash, s.scale, !s.sink);
         else this.sprite(s.sp, x, y, z + deck, alpha, flash, s.scale);
@@ -428,6 +442,13 @@ export class Renderer {
     if (edge) { this.unclip(); this.bury = null; }
   }
   private put(sp: Sprite, sx: number, sy: number, k: number, alpha: number, flash: number): void {
+    // 打たれた体は、足を残して打たれた向きへ反る（白く塗らずに、効いたことを見せる）。
+    const bend = flash > 0.05 ? this.recoil * flash * flash * 0.34 : 0;
+    if (bend) { const c = this.post.scene; c.save(); c.transform(1, 0, -bend, 1, bend * sy, 0); this.post.surfaces.lean = bend; this.post.surfaces.base = sy; }
+    this.putStill(sp, sx, sy, k, alpha);
+    if (bend) { this.post.scene.restore(); this.post.surfaces.lean = 0; }
+  }
+  private putStill(sp: Sprite, sx: number, sy: number, k: number, alpha: number): void {
     const { post } = this, ctx = post.scene, t = sp.tile, dx = Math.round(sx - sp.ax * k), dy = Math.round(sy - sp.ay * k), w = t.width * k, h = t.height * k;
     if (dx + w < 0 || dy + h < 0 || dx > ctx.canvas.width || dy > ctx.canvas.height) return;
     if (this.normals && alpha >= 0.5) post.surfaces.draw(t, dx, dy, w, h, 'normal', this.mark);
@@ -435,8 +456,6 @@ export class Renderer {
     t.draw(ctx, dx, dy, w, h);
     if (this.tint) this.xray.figure(t, this.tint, this.tintHero, alpha, dx, dy, w, h, this.bury);
     if (this.tintHero) { const b = sp.body ?? sp; this.xray.parts.push({ src: b.tile, dx: dx + (sp.ax - b.ax) * k, dy: dy + (sp.ay - b.ay) * k, dw: b.tile.width * k, dh: b.tile.height * k }); }
-    // 打たれた瞬間：一、二フレームだけ淡い白で覆い、その後は明るみを引かせる。
-    if (flash > 0.7) { ctx.globalAlpha = alpha * 0.62; flat(t, 'rgb(232,224,206)').draw(ctx, dx, dy, w, h); } else if (flash > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.45 * flash * flash; t.draw(ctx, dx, dy, w, h); ctx.globalCompositeOperation = 'source-over'; }
     ctx.globalAlpha = 1;
   }
   /** 土や水に沈んだ体：地面の線より下を切る。水なら、下も薄く透かす。 */
@@ -500,12 +519,6 @@ export class Renderer {
     for (let i = 0; i <= n; i++) ctx.dot(Math.round((p.x + ((q.x - p.x) * i) / n) / u) * u, Math.round((p.y + ((q.y - p.y) * i) / n) / u) * u, u * thick, c[0] / 255, c[1] / 255, c[2] / 255, a);
   }
 
-  private trap(x: number, y: number, r: number, t: number, look: string, time: number): void {
-    const { cam } = this, px = Math.max(1, Math.round(cam.zoom)), c: Color = look === 'rune' ? [255, 214, 130] : look === 'snare' ? [150, 116, 72] : [190, 170, 130], on = Math.min(1, t / 0.35);
-    strokePoly(this.post.scene, project(cam, circlePts(x, y, r * on)), px, c[0], c[1], c[2], 0.5 + 0.2 * Math.sin(time * 4), 3);
-    if (look === 'rune') this.disc(x, y, 6, c, 0.5); else for (let i = 0; i < 6; i++) { const a = i * 1.047; this.stick(x + Math.cos(a) * 9, y + Math.sin(a) * 9, 0, x + Math.cos(a) * 5, y + Math.sin(a) * 5, 7 * on, [148, 140, 128]); }
-  }
-
   /** 落とし物。拾える物だけが淡い光を持つ（設計書「見た目と音」）。 */
   private drop(d: Game['drops'][number], time: number): void {
     const { cam } = this, ctx = this.post.scene, q = Math.max(1, Math.round(cam.zoom)), hop = d.t < 0.4 ? Math.sin((d.t / 0.4) * Math.PI) * 14 : 0;
@@ -529,59 +542,50 @@ export class Renderer {
     if (d.key === 'lost') { this.model('relic', 9, d.x, d.y, cam.angle, 0, 1, 1); glint([255, 220, 150], 0.6, 16); beam([255, 220, 150], 60, 0.4); } else glint([210, 214, 230], 0.45 + 0.2 * Math.sin(time * 2), 18);
   }
 
+  private stamp(c: Cel | null, x: number, y: number, z = 0, a = 1): void {
+    if (!c) return;
+    const s = this.cam.toScreen(x, y, z);
+    put(this.post.scene, this.post.emission, c, s.x, s.y, this.cam.zoom, this.nrmK, a, this.fx.glow ? 0.2 + 0.8 * this.dk : 0);
+  }
   private drawPatches(g: Game, px: number, time: number): void {
-    const { cam } = this, ctx = this.post.scene, e = this.post.emission, sc = this.nrmK;
-    const col: Record<Patch['kind'], Color> = { fire: [120, 42, 16], oil: [18, 15, 14], holy: [238, 210, 140], rot: [84, 96, 40], smoke: [130, 128, 120], blood: [96, 16, 18], bell: [210, 196, 150], ghost: [130, 160, 200] };
-    for (const p of g.patches) {
-      const life = Math.min(1, p.t * 5) * Math.min(1, (p.life - p.t) * 2), c = col[p.kind], pts: number[] = [], n = 22;
-      for (let i = 0; i < n; i++) { const a = (i / n) * 6.283, w = 0.88 + 0.13 * Math.sin(p.id * 1.7 + i * 2.1) + (p.kind === 'fire' ? 0.04 * Math.sin(time * 7 + i * 1.9) : 0), s = cam.toScreen(p.x + Math.cos(a) * p.r * w, p.y + Math.sin(a) * p.r * w); pts.push(s.x, s.y); }
-      const foe = p.team === 'foe';
-      fillPoly(ctx, pts, px, c[0], c[1], c[2], life * (p.kind === 'oil' ? 0.72 : p.kind === 'fire' ? 0.5 : p.kind === 'holy' || p.kind === 'bell' ? 0.16 : 0.38));
-      if (foe || p.kind === 'holy' || p.kind === 'bell') { const [r, gr, b]: Color = foe ? [206, 78, 46] : [255, 232, 170]; strokePoly(ctx, pts, px, r, gr, b, life * 0.6, foe ? 2 : 4); }
-      if (p.kind === 'fire') {
-        const m = Math.min(16, Math.round((p.r * p.r) / 190) + 3);
-        for (let i = 0; i < m; i++) { const a = i * 2.4 + p.id, d = p.r * 0.86 * Math.sqrt((i + 0.5) / m), k = Math.sin(time * 3 + i * 1.9); if (k > -0.6) this.flame(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, 0, time + i * 1.3, life * (0.65 + 0.3 * k)); }
-      }
-      if (p.kind === 'holy') { const s = cam.toScreen(p.x, p.y, 2); e.halo(s.x * sc, s.y * sc, p.r * cam.zoom * 0.7 * sc, [255, 226, 150], 0.2 * life, [0, 0, 0], 0.08 * life); }
-      if (p.kind === 'rot' && Math.random() < 0.12) this.fx.fume(p.x, p.y, 2, 1, [120, 136, 62], p.r * 0.8);
-      if (p.kind === 'smoke' && Math.random() < 0.6) this.fx.fume(p.x, p.y, 4, 1, [150, 148, 140], p.r * 0.9);
-    }
-    for (const k in g.toggles) { const t = g.toggles[k]; strokePoly(ctx, project(cam, circlePts(g.hero.x, g.hero.y, t.r)), px, 158, 176, 90, 0.4 + 0.15 * Math.sin(time * 5), 3); }
+    const { cam } = this, ctx = this.post.scene;
+    for (const p of g.patches) { const life = Math.min(1, p.t * 5) * Math.min(1, (p.life - p.t) * 2); this.stamp(patchCel(p.kind, p.r, p.id, time, life, p.team === 'foe'), p.x, p.y); if (p.kind === 'rot' && Math.random() < 0.06) this.fx.fume(p.x, p.y, 2, 1, [120, 136, 62], p.r * 0.8); }
+    for (const k in g.toggles) this.stamp(shroudCel(g.toggles[k].r, Math.floor(time * 8)), g.hero.x, g.hero.y);
     if (g.recall > 0) { const k = 1 - g.recall / 2.2; strokePoly(ctx, project(cam, arcPts(g.hero.x, g.hero.y, 0, 22, 6.28 * k)), px, 220, 226, 240, 0.8, 0, false); }
   }
+  /** 残る物のうち、人の背丈にかかる絵：炎・煙・据えた鐘。奥行きの順に並べる。 */
+  private pushPatches(g: Game, out: Item[], time: number): void {
+    const { cam } = this;
+    for (const p of g.patches) {
+      const life = Math.min(1, p.t * 5) * Math.min(1, (p.life - p.t) * 2); if (life <= 0) continue;
+      if (p.kind === 'fire') { const m = Math.min(18, Math.round((p.r * p.r) / 170) + 3); for (let i = 0; i < m; i++) { const a = i * 2.4 + p.id, d = p.r * 0.86 * Math.sqrt((i + 0.5) / m), k = Math.sin(time * 2.2 + i * 1.9); if (k < -0.6) continue; const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d; out.push({ key: cam.flatY(x, y), draw: () => this.stamp(fireCel(i, Math.floor(time * 11) + i * 2, 5 * Math.round((life * (13 + 7 * k)) / 5) + 2), x, y) }); } }
+      else if (p.kind === 'smoke') { const m = Math.round((p.r * p.r) / 330) + 4; for (let i = 0; i < m; i++) { const a = i * 2.4 + p.id + Math.sin(time * 0.3 + i) * 0.1, d = p.r * 0.95 * Math.sqrt((i + 0.4) / m), x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d; out.push({ key: cam.flatY(x, y), draw: () => this.stamp(smokeCel(i, Math.floor(time * 3 + i * 1.7), life), x, y, 0, 0.8) }); } }
+      else if (p.kind === 'bell') out.push({ key: cam.flatY(p.x, p.y), draw: () => this.stamp(bellCel(cam.angle, p.t % p.every), p.x, p.y) });
+    }
+  }
 
-  private drawShots(g: Game, sc: number): void {
-    const e = this.post.emission, { cam } = this, T = performance.now() / 1000;
-    const glow = (x: number, y: number, z: number, r: number, c: Color, a: number): void => { const s = cam.toScreen(x, y, z); e.halo(s.x * sc, s.y * sc, r * cam.zoom * sc, c as unknown as number[], a, [0, 0, 0], a * 0.3); };
-    const ball = (x: number, y: number, z: number, r: number, c: Color, hot: Color): void => { const s = cam.toScreen(x, y, z), ctx = this.post.scene, q = Math.max(1, Math.round(cam.zoom)), R = Math.max(1, Math.round(r)); for (let j = -R; j <= R; j++) { const w = Math.round(Math.sqrt(R * R - j * j)); ctx.fillStyle = `rgb(${(Math.abs(j) < R / 2 ? hot : c).join(',')})`; ctx.fillRect(Math.round(s.x) - w * q, Math.round(s.y) + j * q, Math.max(1, w * 2) * q, q); } };
-    const one = (s: Shot): void => {
-      const a = Math.atan2(s.vy, s.vx), c = Math.cos(a), n = Math.sin(a), z = s.z + deckLift(this.bridges, s.x, s.y), foe = s.team === 'foe';
-      const trail = (len: number, col: Color, al = 0.4): void => { for (let i = 1; i < 5; i++) this.stick(s.x - c * (len * i) / 4, s.y - n * (len * i) / 4, z, s.x - c * (len * (i - 1)) / 4, s.y - n * (len * (i - 1)) / 4, z, col, al * (1 - i / 5)); };
-      switch (s.look) {
-        case 'arrow': trail(26, [230, 226, 206]); this.stick(s.x - c * 11, s.y - n * 11, z, s.x, s.y, z, [170, 140, 96]); this.stick(s.x - c * 2, s.y - n * 2, z, s.x + c * 2, s.y + n * 2, z, [226, 226, 220]); break;
-        case 'greatarrow': trail(48, [236, 226, 190], 0.6); this.stick(s.x - c * 18, s.y - n * 18, z, s.x + c * 4, s.y + n * 4, z, [150, 122, 84], 1, 2); break;
-        case 'foearrow': trail(20, [226, 120, 90]); this.stick(s.x - c * 11, s.y - n * 11, z, s.x + c * 2, s.y + n * 2, z, [200, 110, 84]); glow(s.x, s.y, z, 5, [226, 96, 70], 0.3); break;
-        case 'spear': trail(34, [230, 226, 206], 0.5); this.stick(s.x - c * 20, s.y - n * 20, z, s.x + c * 6, s.y + n * 6, z, [150, 118, 78]); this.stick(s.x + c * 5, s.y + n * 5, z, s.x + c * 11, s.y + n * 11, z, [214, 214, 210], 1, 2); break;
-        case 'sword': case 'stick': { const r = T * 24 + s.id; this.stick(s.x - Math.cos(r) * 11, s.y - Math.sin(r) * 11, z, s.x + Math.cos(r) * 11, s.y + Math.sin(r) * 11, z, s.look === 'sword' ? [216, 216, 212] : [140, 112, 76], 1, 2); break; }
-        case 'bile': ball(s.x, s.y, z, 4, [104, 116, 48], [168, 180, 84]); glow(s.x, s.y, z, 9, [150, 170, 70], 0.35); break;
-        case 'blood': ball(s.x, s.y, z, 3, [110, 16, 18], [190, 40, 36]); trail(16, [150, 24, 24]); break;
-        case 'bone': ball(s.x, s.y, z, 2, [184, 172, 142], [226, 218, 190]); trail(14, [200, 190, 160]); break;
-        case 'foemote': ball(s.x, s.y, z, 4, [150, 58, 48], [255, 170, 120]); glow(s.x, s.y, z, 13, [230, 96, 66], 0.6); break;
-        case 'wisp': ball(s.x, s.y, z, 3, [130, 170, 220], [230, 242, 255]); glow(s.x, s.y, z, 12, [160, 200, 255], 0.6); trail(18, [160, 200, 255]); break;
-        default: { const f = s.hit.type === 'fire' ? ([255, 150, 60] as Color) : s.hit.type === 'taint' ? ([156, 190, 92] as Color) : ([255, 226, 150] as Color); ball(s.x, s.y, z, foe ? 4 : 3, f, [255, 246, 214]); glow(s.x, s.y, z, 12, foe ? [230, 90, 60] : f, 0.65); trail(18, f); }
-      }
-      if (foe) { const t = dotEllipse(4, 2), p = cam.toScreen(s.x, s.y), k = cam.zoom, ctx = this.post.scene; ctx.globalAlpha = 0.35; t.draw(ctx, p.x - (t.width / 2) * k, p.y - (t.height / 2) * k, t.width * k, t.height * k); ctx.globalAlpha = 1; }
-    };
-    for (const s of g.shots) one(s);
+  private drawShots(g: Game): void {
+    const { cam } = this, time = g.time;
+    for (const s of g.shots) {
+      const z = s.z + deckLift(this.bridges, s.x, s.y); this.blob(s.x, s.y, 4, 0.35);
+      this.stamp(flyCel(s.look, s.hit.type, Math.atan2(s.vy, s.vx) + cam.angle, s.t), s.x, s.y, z);
+    }
     for (const l of g.lobs) {
       const k = Math.min(1, l.t / l.dur), d = Math.hypot(l.x1 - l.x0, l.y1 - l.y0), z = 14 + Math.sin(k * Math.PI) * (18 + d * 0.22), x = l.x0 + (l.x1 - l.x0) * k, y = l.y0 + (l.y1 - l.y0) * k;
-      const fire = /fire|oil|pot|keg/.test(l.look);
-      if (l.look === 'rock' || l.look === 'stone' || l.look === 'star') ball(x, y, z, 5, [100, 94, 86], [156, 148, 136]); else ball(x, y, z, 3, fire ? [150, 76, 40] : [120, 104, 80], fire ? [255, 190, 100] : [180, 164, 130]);
-      if (fire) glow(x, y, z, 9, [255, 160, 70], 0.6);
-      this.disc(x, y, 5, [8, 8, 11], 0.3);
+      this.blob(x, y, 5, 0.35); this.stamp(flyCel(l.look, 'fire', Math.atan2(l.y1 - l.y0, l.x1 - l.x0) + cam.angle, l.t), x, y, z);
     }
-    for (const o of g.orbs) { const c0 = o.still ?? g.hero; for (let i = 0; i < o.n; i++) { const a = o.t * 3.4 + (i / o.n) * 6.283, x = c0.x + Math.cos(a) * o.r, y = c0.y + Math.sin(a) * o.r, c: Color = o.hit.type === 'fire' ? [255, 160, 70] : o.hit.type === 'taint' ? [160, 196, 96] : [255, 226, 150]; ball(x, y, 14, 3, c, [255, 248, 220]); glow(x, y, 14, 16, c, 0.6 * Math.min(1, (o.life - o.t) * 2)); } }
-    for (const s of g.stuck) this.stick(s.x - Math.cos(s.dir) * 9, s.y - Math.sin(s.dir) * 9, 13, s.x, s.y, 0, [150, 118, 78], Math.min(1, s.t));
+    for (const s of g.stuck) this.stamp(stuckCel(s.dir + cam.angle), s.x, s.y, 0, Math.min(1, s.t));
+    void time;
+  }
+  private blob(x: number, y: number, r: number, a: number): void { const t = dotEllipse(r, r / 2), p = this.cam.toScreen(x, y), k = this.cam.zoom, ctx = this.post.scene; ctx.globalAlpha = a; t.draw(ctx, p.x - (t.width / 2) * k, p.y - (t.height / 2) * k, t.width * k, t.height * k); ctx.globalAlpha = 1; }
+
+  /** 構えが物陰や群れに隠れているか（隠れた一打だけ、当たる直前に細い縁で補う）。 */
+  private veiled(g: Game, t: { foe: number }): boolean {
+    const f = g.foes.find((q) => q.id === t.foe); if (!f) return true;
+    if (this.xray.veiled.has(f)) return true;
+    const y = this.cam.flatY(f.x, f.y), s = this.cam.toScreen(f.x, f.y); let n = 0;
+    for (const q of g.foesNear(f.x, f.y, 34 + f.r)) if (q !== f && q.state !== 'dead' && this.cam.flatY(q.x, q.y) > y && Math.abs(this.cam.toScreen(q.x, q.y).x - s.x) < 12 * this.cam.zoom && ++n > 0) return true;
+    return false;
   }
 
   private drawGhostRange(v: View, px: number): void {
@@ -738,7 +742,7 @@ export class Renderer {
   private drawNumbers(): void {
     for (const n of this.fx.nums) {
       const k = n.t / (n.big ? 0.8 : 0.6), up = 12 * (1 - (1 - k) * (1 - k)), s = this.cam.toScreen(n.x, n.y, n.z + up), a = Math.min(1, (1 - k) * 2.5);
-      this.text(n.text, s.x, s.y, n.big ? 19 : 13, `rgba(${n.rgb[0]},${n.rgb[1]},${n.rgb[2]},${a.toFixed(2)})`);
+      this.text(n.text, s.x, s.y, n.big ? 19 : 13, `rgba(${NUM_RGB[n.type] ?? NUM_RGB.cut},${a.toFixed(2)})`);
     }
   }
 

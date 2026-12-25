@@ -133,7 +133,7 @@ const MECHS: Record<string, Mech> = {
     use(g, s) {
       if (!PROPS.includes(s.id)) return;
       g.fx({ k: 'quake', x: s.x, y: s.y }); g.note('支えが鳴った。離れろ。', 'warn');
-      for (let i = 0; i < 16; i++) { const a = i * 2.4, d = 18 * Math.sqrt(i) * 2.2, c = circle(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, 44); g.tell(null, c, 1.7 + i * 0.05); g.after(1.7 + i * 0.05, () => { g.fx({ k: 'rock', x: c.x, y: c.y, r: 44, type: 'blunt' }); strike(g, c, { dmg: 60 + g.stats.wpn * 9, type: 'blunt', push: 80, poise: 90, stop: 0 }); foeStrike(g, null, c, 26 * foeDmg(g.zoneLevel()), 'blunt', { push: 160 }); }); }
+      for (let i = 0; i < 16; i++) { const a = i * 2.4, d = 18 * Math.sqrt(i) * 2.2, c = circle(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, 44); g.tell(null, c, 1.7 + i * 0.05, false, false, 'shadow'); g.after(1.7 + i * 0.05, () => { g.fx({ k: 'rock', x: c.x, y: c.y, r: 44, type: 'blunt' }); strike(g, c, { dmg: 60 + g.stats.wpn * 9, type: 'blunt', push: 80, poise: 90, stop: 0 }); foeStrike(g, null, c, 26 * foeDmg(g.zoneLevel()), 'blunt', { push: 160 }); }); }
       const n = done(g, PROPS); g.after(3.2, () => { if (n >= PROPS.length) openGate(g); else g.note(`段が一つ落ちた。あと ${PROPS.length - n}。`, 'info'); });
     },
   },
@@ -167,7 +167,7 @@ const MECHS: Record<string, Mech> = {
       const w = z.spots.filter((s) => WELLS.includes(s.id)).sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0], e = z.mark('in');
       if (!w || flagged(g, w.id) || Math.hypot(h.x - e.x, h.y - e.y) < 360) return;
       const a = g.rng.range(0, 6.283), d = g.rng.range(70, 240), p = z.near(h.x + Math.cos(a) * d, h.y + Math.sin(a) * d, 6), c = circle(p.x, p.y, 30);
-      g.tell(null, c, 1); g.after(1, () => { g.foePatch('fire', p.x, p.y, 30, 5, 5 * foeDmg(g.zoneLevel())); g.fx({ k: 'blast', x: p.x, y: p.y, r: 24, type: 'fire' }); });
+      g.tell(null, c, 1, false, false, 'ember'); g.after(1, () => { g.foePatch('fire', p.x, p.y, 30, 5, 5 * foeDmg(g.zoneLevel())); g.fx({ k: 'blast', x: p.x, y: p.y, r: 24, type: 'fire' }); });
     },
   },
   // 散らされた三つの遺品を拾い、台に納める。
@@ -265,7 +265,7 @@ function hazard(g: Game): void {
   for (let i = 0; i < n; i++) {
     const a = g.rng.range(0, 6.283), d = i ? g.rng.range(60, 130) : 0, c = circle(h.x + h.wx * 0.4 + Math.cos(a) * d, h.y + h.wy * 0.4 + Math.sin(a) * d, r);
     if (!g.zone.free(c.x, c.y)) continue;
-    g.tell(null, c, wind, true);
+    g.tell(null, c, wind, true, false, type === 'fire' ? 'ember' : type === 'holy' ? 'holy' : type === 'taint' ? 'rot' : 'shadow');
     g.after(wind, () => { foeStrike(g, null, c, 15 * foeDmg(g.zoneLevel()), type, { push: 90 }); g.fx({ k: fx, x: c.x, y: c.y, r, type }); if (leave) g.foePatch(leave, c.x, c.y, r * 0.8, 4, 4 * foeDmg(g.zoneLevel())); });
   }
 }

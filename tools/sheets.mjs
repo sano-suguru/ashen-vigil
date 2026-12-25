@@ -1,0 +1,99 @@
+// 並べた画像を作る。見分けられるか・使い回しが残っていないかを、同じ条件のコマを並べて見るため。
+// npm run sheets -- <effects|swings|heroes|weapons|bosses|foes|lands|tells> [出力先] [--dark] [--noglow] [--nolabel] [--only id,id]
+import { mkdirSync } from 'node:fs';
+import { Stage } from './lib/stage.mjs';
+
+const args = process.argv.slice(2), flag = (n) => { const i = args.indexOf(`--${n}`); if (i < 0) return false; args.splice(i, 1); return true; };
+const opt = (n) => { const i = args.indexOf(`--${n}`); return i < 0 ? null : args.splice(i, 2)[1]; };
+const dark = flag('dark'), noglow = flag('noglow'), nolabel = flag('nolabel'), only = opt('only')?.split(',') ?? null, [what = 'effects', out = 'tools/out/sheets'] = args;
+const o = { dark, noglow, nolabel, only };
+mkdirSync(out, { recursive: true });
+const s = await Stage.open(), name = `${out}/${what}${only ? `-${only[0]}` : ''}${dark ? '-dark' : ''}${noglow ? '-noglow' : ''}${nolabel ? '-nolabel' : ''}`;
+/** 首切り役人の丘を空けて、広い地面の真ん中に立つ。 */
+const field = async (origin = 'knight') => {
+  await s.start({ zone: 'gallows', origin });
+  await s.run((o) => {
+    const g = window.lychgate.game, b = g.zone.packs.find((q) => q.boss);
+    g.zone.packs = []; g.time = o.dark ? 340 : 140; g.plan = null; window.HOME = { x: b.x + 60, y: b.y - 40 };
+    window.at = () => { stage.clear(); g.hero.x = HOME.x; g.hero.y = HOME.y; g.hero.vx = g.hero.vy = 0; g.time = o.dark ? 340 : 140; g.hero.heading = g.hero.aim = 0; stage.cam(HOME.x + 40, HOME.y, 2.4); };
+    if (o.noglow) window.lychgate.renderer.fx.glow = false;
+  }, o);
+};
+const RUNS = {
+  /** すべての技を、当たる頃の四コマで。 */
+  async effects() {
+    await field();
+    const ids = only ?? await s.run(async () => (await import('/src/game/skills.ts')).SKILL_IDS);
+    for (let k = 0; k < ids.length; k += 11) {
+      await s.run(async ([ids, o]) => {
+        const g = window.lychgate.game, { SKILLS } = await import('/src/game/skills.ts'), { setSkill } = await import('/src/game/learn.ts'), { makeFoe } = await import('/src/game/foe-ai.ts'), { makeItem } = await import('/src/game/gear.ts');
+        const FAM = { sword: 'sword', great: 'great', spear: 'spear', mace: 'mace', bow: 'bow', rite: 'rite' };
+        for (const id of ids) {
+          at(); const sk = SKILLS[id], base = FAM[sk.fam] ?? 'rite';
+          g.gear.weapon = makeItem(g.rng, { level: 8, base, rank: 0, kind: 'weapon' }); g.level = 20; g.flags[`learn:${id}`] = 1; setSkill(g, 0, id); g.refresh(); g.hero.spirit = 1e6; g.stats.spirit = 1e6;
+          const near = sk.tags.includes('shot') ? 110 : 46;
+          for (const [dx, dy] of [[near, 0], [near + 26, -20], [near + 22, 24]]) { const f = makeFoe(g, 'zombie', g.hero.x + dx, g.hero.y + dy, 1); f.state = 'stagger'; f.stateT = 1e9; f.speed = 0; f.hp = f.max = 1e7; f.poise = f.poiseMax = 1e9; g.foes.push(f); }
+          if (id === 'raise' || id === 'corpseburst') for (const [dx, dy] of [[60, 0], [90, -24]]) g.bodies.push({ id: 9e5 + dx, kind: 'skeleton', x: g.hero.x + dx, y: g.hero.y + dy, t: 1, rank: 0, used: false, heading: 0, dir: 0, scale: 1, tint: 0 });
+          stage.settle(3);
+          const it = { ax: g.hero.x + 70, ay: g.hero.y, skills: 1 }, w = Math.round(sk.wind * 60) + 1;
+          const seq = id === 'keg' ? [w + 30, 74, 6, 12] : id === 'hurl' || id === 'volley' ? [w + 3, 5, 5, 8] : id === 'hammers' || id === 'rain' ? [w + 12, 12, 10, 14] : id === 'knell' || id === 'shroud' || id === 'mire' || id === 'smoke' || id === 'orbit' ? [w + 6, 20, 30, 34] : ['oil', 'torch'].includes(id) ? [w + 6, 18, 8, 10] : [w + 2, 4, 6, 9];
+          let first = true;
+          for (const n of seq) { stage.step(n, () => { const q = first ? it : { ax: it.ax, ay: it.ay }; first = false; return q; }); for (let i = 0; i < 3; i++) stage.draw(0); stage.cells.push({ img: stage.crop(HOME.x + 46, HOME.y, 316, 236, 10), label: o.nolabel ? '' : sk.name }); }
+        }
+      }, [ids.slice(k, k + 11), o]);
+      await s.sheet(`${name}-${k / 11 + 1}.png`, 4);
+    }
+  },
+  /** 系統ごとの通常攻撃の三段。 */
+  async swings() {
+    await field();
+    await s.run(async (o) => {
+      const g = window.lychgate.game, { makeItem } = await import('/src/game/gear.ts'), { makeFoe } = await import('/src/game/foe-ai.ts');
+      for (const base of ['sword', 'great', 'spear', 'mace', 'bow', 'rite']) {
+        at(); g.gear.weapon = makeItem(g.rng, { level: 8, base, rank: 0, kind: 'weapon' }); g.refresh();
+        const f = makeFoe(g, 'zombie', g.hero.x + 42, g.hero.y, 1); f.state = 'stagger'; f.stateT = 1e9; f.speed = 0; f.hp = f.max = 1e7; f.poise = f.poiseMax = 1e9; g.foes.push(f); stage.settle(2);
+        let last = null;
+        for (let i = 0, n = 0; i < 160 && n < 6; i++) { f.x = g.hero.x + 42; f.y = g.hero.y; stage.step(1, { attack: true, ax: g.hero.x + 80, ay: g.hero.y }); const a = g.hero.act; if (a?.fired && a !== last) { last = a; for (const k of [2, 4]) { stage.step(k, { attack: true, ax: g.hero.x + 80, ay: g.hero.y }); stage.settle(3); stage.cells.push({ img: stage.crop(g.hero.x + 24, g.hero.y, 210, 190, 14), label: o.nolabel ? '' : base }); n++; } } }
+      }
+    }, o);
+    await s.sheet(`${name}.png`, 6);
+  },
+  /** 出自 × 武器の系統。立ち姿と打つ瞬間。 */
+  async heroes() {
+    const list = [];
+    for (const origin of ['knight', 'watch', 'cleanser', 'sexton', 'herbalist', 'hunter']) {
+      await field(origin);
+      list.push(...await s.run(async ([origin, o]) => {
+        const g = window.lychgate.game, { makeItem } = await import('/src/game/gear.ts'), { ORIGINS } = await import('/src/game/origins.ts');
+        const out = [];
+        for (const base of ['sword', 'great', 'spear', 'mace', 'bow', 'rite']) {
+          at(); g.gear.weapon = makeItem(g.rng, { level: 8, base, rank: 0, kind: 'weapon' }); g.refresh(); g.hero.heading = 0.9; g.hero.aim = 0.9; stage.cam(HOME.x, HOME.y, 3.6); stage.settle(4);
+          out.push([stage.crop(HOME.x, HOME.y, 150, 170, 14).toDataURL(), o.nolabel ? '' : `${ORIGINS[origin].name}・${base}`]);
+          for (let i = 0; i < 40 && !(g.hero.act?.fired); i++) stage.step(1, { attack: true, ax: g.hero.x + 60, ay: g.hero.y + 70 });
+          stage.step(2, { ax: g.hero.x + 60, ay: g.hero.y + 70 }); stage.settle(4);
+          out.push([stage.crop(g.hero.x, g.hero.y, 150, 170, 14).toDataURL(), '']);
+        }
+        return out;
+      }, [origin, o]));
+    }
+    await s.run(async (list) => { for (const [u, label] of list) { const i = new Image(); i.src = u; await i.decode(); stage.cells.push({ img: i, label }); } }, list);
+    await s.sheet(`${name}.png`, 12);
+  },
+  /** 主の姿：歩き・構え・打つ瞬間。 */
+  async bosses() {
+    await field();
+    await s.run(async (o) => {
+      const g = window.lychgate.game, { BOSSES } = await import('/src/game/deep-bosses.ts'), { makeFoe } = await import('/src/game/foe-ai.ts');
+      for (const id of o.only ?? Object.keys(BOSSES)) {
+        at(); g.hero.x += 400; const f = makeFoe(g, id, HOME.x, HOME.y, 1, { rank: 3, boss: id, traits: [] }); f.heading = 0.9; f.boss = id; g.foes.push(f); stage.cam(HOME.x, HOME.y, 2.6);
+        const poses = o.only ? [['walk', 0], ['attack', 0.2], ['attack', 0.7], ['attack', 0.95], ['stagger', 0.3]] : [['walk', 0], ['attack', 0.66]];
+        for (const [p, k] of poses) { f.state = p === 'walk' ? 'chase' : p === 'stagger' ? 'stagger' : 'act'; f.pose = p; f.poseDur = 1; f.poseHit = 0.6; f.poseT = k; f.moving = false; for (let i = 0; i < 4; i++) stage.draw(0); stage.cells.push({ img: stage.crop(HOME.x, HOME.y, 250, 290, 40), label: o.nolabel ? '' : BOSSES[id].title }); }
+      }
+    }, o);
+    await s.sheet(`${name}.png`, only ? 5 : 8);
+  },
+};
+/** ページの例外は落とす。 */
+await RUNS[what]();
+await s.close();
+process.exitCode = s.g.errors.length ? 1 : 0;

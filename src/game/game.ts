@@ -6,13 +6,13 @@ import { Rng } from '../core/rng';
 import { STEP } from '../core/ticks';
 import { hypot as hypot_ } from '../core/math';
 import { CELL, WORLD_W, WORLD_H } from './constants';
-import type { Ally, Body, BuildKind, Drop, Family, Foe, Fx, Hero, Hit, Intent, Item, Keg, Mat, Mats, Orbit, Patch, Power, Shot, SkillSlot, SlotName, StatKey, Stats, Structure, Tell, Trap, Wound } from './types';
+import type { Ally, Body, BuildKind, Drop, Family, Foe, Fx, Hero, Hit, Intent, Item, Keg, Mat, Mats, Omen, Orbit, Patch, Power, Shot, SkillSlot, SlotName, StatKey, Stats, Structure, Tell, Trap, Wound } from './types';
 import { NO_INTENT } from './types';
 import type { Zone, Portal, Spot } from '../world/zone';
 import { circle, foeStrike, hitFoe, hurtHero, inShape, strike, type Shape } from './combat';
 import { computeStats, emptyStats, newHero, powerOf, updateHero } from './hero';
 import { makeFoe, updateFoes, wakePack } from './foe-ai';
-import { FOES } from './foes';
+import { FOES, OMENS } from './foes';
 import { Flow } from './flow';
 import { SKILLS, type Params, type Tag } from './skills';
 import { familyOf, makeItem, SLOTS } from './gear';
@@ -650,7 +650,8 @@ export class Game {
     // 崩された敵の予兆は消える（もう打ってこない）。
     if (this.tells.some((t) => t.foe === f.id)) this.tells = this.tells.filter((t) => t.foe !== f.id);
   }
-  tell(f: Foe | null, s: Shape, dur: number, loose = false, safe = false): Tell { const t: Tell = { id: this.nextId(), foe: loose || !f ? 0 : f.id, shape: s.shape, x: s.x, y: s.y, dir: s.dir, r: s.r, w: s.w, t: 0, dur, ...(safe ? { safe } : {}) }; this.tells.push(t); return t; }
+  /** 大技の兆しを地に置く。ふつうの一打（foes.ts の blow・bolt）は omen に null を渡し、構えで読ませる。 */
+  tell(f: Foe | null, s: Shape, dur: number, loose = false, safe = false, omen: Omen | null = safe ? 'safe' : OMENS[f?.kind ?? ''] ?? 'crack'): Tell { const t: Tell = { id: this.nextId(), foe: loose || !f ? 0 : f.id, shape: s.shape, x: s.x, y: s.y, dir: s.dir, r: s.r, w: s.w, t: 0, dur, ...(safe ? { safe } : {}), ...(omen ? { omen } : {}) }; this.tells.push(t); return t; }
   foeShot(f: Foe, dir: number, speed: number, dmg: number, type: Wound, look: string, o: { home?: number; slow?: number; rot?: number; burn?: number; r?: number } = {}): void {
     this.shots.push({ id: this.nextId(), team: 'foe', x: f.x + Math.cos(dir) * 8, y: f.y + Math.sin(dir) * 8, z: 13, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed, r: o.r ?? 5, hit: { dmg, type, ...(o.slow ? { slow: o.slow } : {}), ...(o.rot ? { rot: o.rot } : {}), ...(o.burn ? { burn: o.burn } : {}) }, t: 0, life: 420 / speed, pierce: 0, chain: 0, ret: false, back: false, look, home: o.home ?? 0, seen: new Set(), from: f.id });
     this.fx({ k: 'foeshot', x: f.x, y: f.y, a: dir, text: look });

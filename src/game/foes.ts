@@ -1,9 +1,16 @@
 // 敵の種類。姿（src/art/stack）の数だけ違う動きを持たせ、どの一打にも予兆を出す（設計書「戦い」）。
 // 動きは generator で書く。yield した秒だけ待ち、よろめきや死で途中から捨てられる。
 import type { Game } from './game';
-import type { Foe, Wound } from './types';
+import type { Foe, Omen, Wound } from './types';
 import { arc, circle, line, foeStrike, type Shape } from './combat';
 import { hypot } from '../core/math';
+
+/** 大技が地に見せる兆し。何者の技かが、足元を見ただけで分かるように、敵ごとに違える。 */
+export const OMENS: Readonly<Record<string, Omen>> = {
+  bloated: 'rot', tree: 'root', crow: 'shadow', wraith: 'rot', werewolf: 'shadow', boneflag: 'bone',
+  headsman: 'blood', rider: 'ember', plague: 'rot', root: 'root', lampkeeper: 'holy', bones: 'bone', stargazer: 'star', manor: 'blood', reliquary: 'holy', bishop: 'holy', firstkeeper: 'holy',
+  turnkey: 'chain', undersong: 'water', ferryman: 'water', broodmother: 'root', fallenstar: 'star', nurse: 'ember', ropewife: 'chain', pierman: 'water', wickman: 'ember', heartward: 'bone', nameless: 'holy',
+};
 
 export type Script = Generator<number, void, void>;
 export interface Move { id: string; min: number; max: number; cd: number; w?: number; when?(g: Game, f: Foe): boolean; run(g: Game, f: Foe): Script }
@@ -35,12 +42,13 @@ export const pose = (f: Foe, name: string, dur: number, hit = dur): void => { f.
 export const face = (g: Game, f: Foe): number => { const t = g.targetOf(f); return (f.heading = Math.atan2(t.y - f.y, t.x - f.x)); };
 export const reachOf = (g: Game, f: Foe): number => { const t = g.targetOf(f); return hypot(t.x - f.x, t.y - f.y) - t.r; };
 
-interface Blow { wind: number; rec: number; dmg?: number; type?: Wound; reach: number; w?: number; shape?: 'arc' | 'circle' | 'line'; ahead?: number; lunge?: number; push?: number; heavy?: boolean; pose?: string; slow?: number; burn?: number; rot?: number; root?: number; track?: number; walls?: number; fx?: string }
+interface Blow { wind: number; rec: number; dmg?: number; type?: Wound; reach: number; w?: number; shape?: 'arc' | 'circle' | 'line'; ahead?: number; lunge?: number; push?: number; heavy?: boolean; pose?: string; slow?: number; burn?: number; rot?: number; root?: number; track?: number; walls?: number; fx?: string; omen?: Omen }
 /** 予兆を出し、間を置いて打つ。ほとんどの敵の攻撃がこの形。 */
 export function* blow(g: Game, f: Foe, o: Blow): Script {
   const k = f.scale, dir = face(g, f), mk = (d: number): Shape => o.shape === 'circle' ? circle(f.x + Math.cos(d) * (o.ahead ?? 0) * k, f.y + Math.sin(d) * (o.ahead ?? 0) * k, o.reach * k) : o.shape === 'line' ? line(f.x, f.y, d, o.reach * k, (o.w ?? 10) * k) : arc(f.x, f.y, d, o.reach * k, o.w ?? 1.6);
   pose(f, o.pose ?? 'attack', o.wind + o.rec, o.wind);
-  g.tell(f, mk(dir), o.wind);
+  // ふつうの一打は、構えと刃の光で読ませる。地に兆しを描くのは、まわりを丸ごと打つ技と、重い一撃だけ。
+  g.tell(f, mk(dir), o.wind, false, false, o.heavy || o.shape === 'circle' ? o.omen : null);
   yield o.wind;
   if (o.lunge) { f.vx += Math.cos(dir) * o.lunge; f.vy += Math.sin(dir) * o.lunge; }
   const s = mk(dir);
@@ -55,7 +63,7 @@ export function* bolt(g: Game, f: Foe, o: { wind: number; rec: number; dmg?: num
   const dir = face(g, f);
   pose(f, o.pose ?? 'attack', o.wind + o.rec, o.wind);
   const n = o.n ?? 1;
-  for (let i = 0; i < n; i++) g.tell(f, line(f.x, f.y, dir + (i - (n - 1) / 2) * (o.spread ?? 0.2), 90, 4), o.wind);
+  for (let i = 0; i < n; i++) g.tell(f, line(f.x, f.y, dir + (i - (n - 1) / 2) * (o.spread ?? 0.2), 90, 4), o.wind, false, false, null);
   yield o.wind;
   for (let i = 0; i < n; i++) g.foeShot(f, dir + (i - (n - 1) / 2) * (o.spread ?? 0.2), o.speed, (o.dmg ?? 1) * dmgOf(f), o.type ?? 'pierce', o.look, { ...(o.home ? { home: o.home } : {}), ...(o.slow ? { slow: o.slow } : {}), ...(o.rot ? { rot: o.rot * dmgOf(f) } : {}), ...(o.burn ? { burn: o.burn * dmgOf(f) } : {}), r: o.r ?? 5 });
   yield o.rec;
@@ -66,7 +74,7 @@ export function* charge(g: Game, f: Foe, o: { wind: number; dist: number; speed:
   const dir = face(g, f), w = o.w ?? f.r + 5;
   pose(f, o.pose ?? 'attack', o.wind, o.wind);
   // 印は走り抜けるまで残し、もう通った分だけ縮める。走り出しで消すと、見えない道ではねられる。
-  const t = o.dist / o.speed, lane = g.tell(f, line(f.x, f.y, dir, o.dist, w), o.wind); lane.stay = t;
+  const t = o.dist / o.speed, lane = g.tell(f, line(f.x, f.y, dir, o.dist, w), o.wind); lane.stay = t; lane.omen = o.trail === 'fire' ? 'ember' : 'track';
   yield o.wind;
   const seen = { hit: false };
   pose(f, 'run', t);
@@ -110,7 +118,7 @@ export const FOES: Record<string, FoeDef> = {
   bloated: { name: '膨れ屍', hp: 80, dmg: 15, speed: 36, r: 9, poise: 40, weak: { pierce: 0.3, fire: 0.3, blunt: -0.2 }, near: 22, ai: 'melee', sound: 'flesh', moves: [
     { id: 'slam', min: 0, max: 30, cd: 1.8, run: (g, f) => blow(g, f, { wind: 0.7, rec: 0.6, shape: 'circle', ahead: 16, reach: 32, push: 180 }) },
     { id: 'spew', min: 40, max: 150, cd: 4.5, *run(g, f) { const t = g.targetOf(f), x = t.x, y = t.y; face(g, f); pose(f, 'attack', 1.1, 0.7); g.tell(f, circle(x, y, 34), 0.95); yield 0.7; g.foeLob(f, x, y, 'bile', 0.25, () => { foeStrike(g, f, circle(x, y, 34), dmgOf(f) * 0.8, 'taint', { rot: 0.3 * dmgOf(f) }); g.foePatch('rot', x, y, 32, 4, dmgOf(f) * 0.3); }); yield 0.5; } },
-  ], onDeath(g, f) { const { x, y } = f; g.tell(null, circle(x, y, 54), 0.75); g.after(0.75, () => { foeStrike(g, f, circle(x, y, 54), dmgOf(f) * 1.4, 'taint', { push: 200, rot: 0.3 * dmgOf(f) }); g.fx({ k: 'gore', x, y, r: 54, type: 'taint' }); g.foePatch('rot', x, y, 40, 4, dmgOf(f) * 0.3); }); } },
+  ], onDeath(g, f) { const { x, y } = f; g.tell(null, circle(x, y, 54), 0.75, false, false, 'rot'); g.after(0.75, () => { foeStrike(g, f, circle(x, y, 54), dmgOf(f) * 1.4, 'taint', { push: 200, rot: 0.3 * dmgOf(f) }); g.fx({ k: 'gore', x, y, r: 54, type: 'taint' }); g.foePatch('rot', x, y, 40, 4, dmgOf(f) * 0.3); }); } },
   banner: { name: '旗持ち', hp: 58, dmg: 10, speed: 56, r: 7, poise: 30, weak: BONE, near: 130, ai: 'support', sound: 'bone', xp: 1.8, moves: [
     { id: 'call', min: 0, max: 320, cd: 6, *run(g, f) { pose(f, 'attack', 1.1, 0.8); g.fx({ k: 'horn', x: f.x, y: f.y }); yield 0.8; for (const q of g.foesNear(f.x, f.y, 190)) if (q !== f && q.state !== 'dead') { q.k = Math.max(q.k, 6); g.fx({ k: 'rally', x: q.x, y: q.y }); } yield 0.6; } },
     { id: 'pole', min: 0, max: 40, cd: 1.6, run: (g, f) => blow(g, f, { wind: 0.5, rec: 0.5, reach: 48, w: 1.4, push: 170 }) },
@@ -124,7 +132,7 @@ export const FOES: Record<string, FoeDef> = {
     { id: 'stomp', min: 0, max: 34, cd: 2, run: (g, f) => blow(g, f, { wind: 0.55, rec: 0.5, shape: 'circle', ahead: 16, reach: 30, push: 220 }) },
   ] },
   dog: { name: '骸の犬', hp: 20, dmg: 8, speed: 128, r: 6, poise: 8, weak: FLESH, near: 44, ai: 'pack', walls: 'over', sound: 'flesh', xp: 0.7, moves: [
-    { id: 'leap', min: 16, max: 84, cd: 1.9, *run(g, f) { const d = face(g, f); pose(f, 'attack', 0.75, 0.38); g.tell(f, line(f.x, f.y, d, 86, 9), 0.38).stay = 0.2; yield 0.38; let hit = false; for (let i = 0; i < 13; i++) { const nx = f.x + Math.cos(d) * 6.4, ny = f.y + Math.sin(d) * 6.4; if (g.zone.free(nx, ny)) { f.x = nx; f.y = ny; } f.z = Math.sin((i / 13) * 3.14) * 12; if (!hit) hit = foeStrike(g, f, circle(f.x, f.y, 14), dmgOf(f), 'cut', { push: 60 }); yield 1 / 60; } f.z = 0; yield 0.45; } },
+    { id: 'leap', min: 16, max: 84, cd: 1.9, *run(g, f) { const d = face(g, f); pose(f, 'attack', 0.75, 0.38); g.tell(f, line(f.x, f.y, d, 86, 9), 0.38, false, false, null).stay = 0.2; yield 0.38; let hit = false; for (let i = 0; i < 13; i++) { const nx = f.x + Math.cos(d) * 6.4, ny = f.y + Math.sin(d) * 6.4; if (g.zone.free(nx, ny)) { f.x = nx; f.y = ny; } f.z = Math.sin((i / 13) * 3.14) * 12; if (!hit) hit = foeStrike(g, f, circle(f.x, f.y, 14), dmgOf(f), 'cut', { push: 60 }); yield 1 / 60; } f.z = 0; yield 0.45; } },
   ] },
   crow: { name: '屍喰い鴉', hp: 13, dmg: 7, speed: 118, r: 5, poise: 4, weak: { pierce: 0.4 }, near: 90, ai: 'fly', walls: 'through', sound: 'flesh', xp: 0.6, moves: [
     { id: 'dive', min: 30, max: 150, cd: 2.4, *run(g, f) { const t = g.targetOf(f), x = t.x, y = t.y; face(g, f); pose(f, 'attack', 0.85, 0.5); g.tell(f, circle(x, y, 17), 0.62); yield 0.42; const sx = f.x, sy = f.y; for (let i = 1; i <= 12; i++) { f.x = sx + ((x - sx) * i) / 12; f.y = sy + ((y - sy) * i) / 12; f.z = 26 * (1 - i / 12); yield 1 / 60; } foeStrike(g, f, circle(x, y, 17), dmgOf(f), 'pierce'); yield 0.5; } },
