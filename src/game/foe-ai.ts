@@ -136,6 +136,13 @@ export function updateFoes(g: Game, dt: number): void {
     if (!t) { f.pose = 'idle'; continue; }
     const dx = t.x - f.x, dy = t.y - f.y, d = hypot(dx, dy), gap = Math.max(0, d - t.r);
     if (!f.horde && !f.boss && d > f.leash && !def.rooted) { f.state = 'sleep'; f.hp = Math.min(f.max, f.hp + f.max * 0.3); continue; }
+    // 主人公が間の外へ出たら、主は追わずに真ん中へ引き返す。縁で待たせると、外から安全に撃ち続けられ、そのまま5秒で癒えてしまう。
+    if (f.boss && f.rank === 3 && !def.rooted && gap > 90 && hypot(h.x - f.homeX, h.y - f.homeY) > TETHER + 40) {
+      const bx = f.homeX - f.x, by = f.homeY - f.y, b = hypot(bx, by);
+      f.heading = Math.atan2(dy, dx); f.moving = b > 30 && f.root <= 0; f.pose = f.moving ? 'walk' : 'idle';
+      if (f.moving) { const v = f.speed * 1.5 * (f.slow > 0 ? 0.7 : 1) * dt; f.moveDir = Math.atan2(by, bx); go(g, f, (bx / b) * v, (by / b) * v); f.walk += v / 26; }
+      continue;
+    }
     const sees = d < 34 || t === g.horde || zone.sees(f.x, f.y, t.x, t.y);
     const far = def.ai === 'ranged' || def.ai === 'fly', free = f.rank === 3 || t !== h || (far ? ranged < RANGED_TOKENS : melee < MELEE_TOKENS);
     if (sees && free && !(f.cds.any > 0)) {
