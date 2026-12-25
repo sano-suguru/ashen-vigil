@@ -12,6 +12,7 @@ import { buildBridge, BRIDGE_VARIANTS } from './bridges';
 import { herb, landmark, townmark, millWheel, ferryPier, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
 import { executionPiece, EXECUTION_VARIANTS } from './execution';
 import { landPiece } from './land';
+import { bogtree } from './land/homes';
 import { LAND_N, type LandKind } from '../world/land';
 import { localCount } from '../world/land/common';
 import { localShape } from './land/common';
@@ -126,7 +127,8 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   smithy: 3,
   camp: 1,
   // 0..7 は基の姿（季節なし）。8.. は広葉樹の季節の姿（8 + 基 + 季節 × 8。treeVariant）。
-  tree: 40,
+  // 40・41 は沼と森の湿った木。
+  tree: 42,
   rock: 4,
   stump: 2,
   bush: 4,
@@ -247,7 +249,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'noticeboard': return noticeboard();
     case 'smithy': return smithy(v);
     case 'camp': return knightCamp();
-    case 'tree': return v >= 8 ? broadleaf((v - 8) & 7, (v - 8) >> 3) : v === 7 ? charredTree() : tree(v);
+    case 'tree': return v >= 40 ? bogtree(v - 40) : v >= 8 ? broadleaf((v - 8) & 7, (v - 8) >> 3) : v === 7 ? charredTree() : tree(v);
     case 'rock': return v === 3 ? crag() : rock(v);
     case 'stump': return stump(v);
     case 'bush': return v >= 2 ? reedBush(v) : bush(v);

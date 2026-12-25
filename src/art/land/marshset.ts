@@ -1,5 +1,6 @@
 // 沼と森の小物。形は番号（world/land/marshset.ts）ごとに一つ。
 // 水かさの増した土地で、杭と舟と葦で暮らした跡。黒く濡れた木・藻の緑・枯れ葦の色と、樹に掛けた布の褪せた白と青緑を、この土地の色にする。
+import { stilthouse } from './homes';
 import { MARSHSET as M } from '../../world/land/marshset';
 import { C, VoxelModel, hh, jit, pick, shade, mix, vn, col, grain, line, rope, disc, drape, sheaf, mound, floor, water, skull, rock, dry, cover, BOG, SLIME, REED, PEAT, IRON, ROPE, BONE, BARK, GREY, quiet, type V3 } from './parts';
 
@@ -254,7 +255,7 @@ function saltcasks(): VoxelModel {
 const MAKE: Record<number, () => VoxelModel> = {
   [M.boathouse]: boathouse, [M.eelpots]: eelpots, [M.reeds]: reeds, [M.duckboard]: duckboard, [M.sunkboat]: sunkboat, [M.signpost]: signpost, [M.ragtree]: ragtree, [M.kiln]: kiln, [M.mushlog]: mushlog, [M.bogstakes]: bogstakes,
   [M.nets]: nets, [M.stiltroot]: stiltroot, [M.peat]: peat, [M.lamppole]: lamppole, [M.sluice]: sluice, [M.saltpan]: saltpan, [M.holestone]: holestone, [M.snare]: snare, [M.keelup]: keelup, [M.waxstump]: waxstump,
-  [M.rootpillar]: rootpillar, [M.boatcoffin]: boatcoffin, [M.saltcasks]: saltcasks,
+  [M.rootpillar]: rootpillar, [M.boatcoffin]: boatcoffin, [M.saltcasks]: saltcasks, [M.stilthouse]: () => stilthouse(0), [M.stilthouse2]: () => stilthouse(1),
 };
 export function marshset(v: number): VoxelModel {
   const f = MAKE[v]; if (!f) throw new Error(`marshset:${v} の形がない`);

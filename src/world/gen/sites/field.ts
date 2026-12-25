@@ -1,4 +1,5 @@
 // 農地と古戦場の四つの場所。
+import { seenFrom } from '../arena/view';
 import { down } from './deep';
 import { type SiteDef, type Build, B_BATTLE, B_FARM, B_FOREST, G_BATTLE, G_GRAVE, G_VILLAGE, G_ROAD, G_PAVE, G_RUIN, G_OLDROAD } from '../site';
 import { smallSite } from './small';
@@ -248,7 +249,7 @@ export const SWORDS: SiteDef = {
     const { rng } = b, h = b.stage('heap');
     b.post(b.off('in', b.dir('in', 'van') + 1.1, 70)); b.note(b.off('in', b.dir('in', 'van') - 0.8, 90), 'swords-letter');
     // 倒れた者の数だけ剣が立つ。塚に近いほど密に。
-    for (const id of ['van', 'heap', 'left', 'right', 'rear', 'ditch']) { const s = b.stage(id); for (let i = 0; i < (id === 'heap' ? 190 : 70); i++) { const p = b.spotIn(id, id === 'heap' ? 0.18 : 0, 1.05, 4); b.relic(rng.pick(['sword', 'sword', 'sword', 'spear', 'helm'] as const), p.x, p.y); } b.c.patch(s.x, s.y, s.r * 0.8, G_BATTLE); }
+    for (const id of ['van', 'heap', 'left', 'right', 'rear', 'ditch']) { const s = b.stage(id); for (let i = 0; i < (id === 'heap' ? 190 : 70); i++) { const p = b.spotIn(id, id === 'heap' ? 0.18 : 0, 1.05, 4), o = seenFrom({ x: h.x, y: h.y + 80 }, p); if (Math.abs(o.sx) < 100 && o.sy < 30 && o.sy > -230) continue; /* 主の背。体も剣なので、剣を立てると溶ける。 */ b.relic(rng.pick(['sword', 'sword', 'sword', 'spear', 'helm'] as const), p.x, p.y); } b.c.patch(s.x, s.y, s.r * 0.8, G_BATTLE); }
     b.empty('heap', 1); arena(b, 'heap', 'swordheap', b.dir('van', 'heap')); b.z.marks.set('heap', { x: h.x, y: h.y + 80 });
     b.pack('van', ['skeleton*5'], { k0: 0.1 }); b.pack('van', ['skeleton*3', 'archer*3'], { k0: 0.5 }); b.pack('van', ['deadknight', 'banner', 'skeleton*3'], { k0: 0.5 });
     (['left', 'right', 'rear'] as const).forEach((id, i) => {

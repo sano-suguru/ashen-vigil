@@ -1,5 +1,6 @@
 // 沼と森の、主の間。物の形は marshhold（world/land/marshhold.ts・art/land/marshhold.ts）。
 // 座標は、入口から奥への向きを u、それに直角な向きを v とする。入口からの道と奥の下り口は v = 0 の上にあるので、そこは空けておく。
+import { CAM_BASE as VIEW } from '../../../game/constants';
 import type { Arena } from './index';
 import { type Build, G_PAVE, G_RUIN, G_GRAVE } from '../site';
 import type { Prop } from '../../zone';
@@ -7,8 +8,6 @@ import { MARSHHOLD, type Marshhold } from '../../land/marshhold';
 
 /** 折れた後の型と、当たりの半径。 */
 const BREAKS: Partial<Record<Marshhold, readonly [Marshhold, number]>> = { pier: ['pierDown', 15], belfry: ['belfryDown', 26], raft: ['raftDown', 50], prop: ['propDown', 18], cairn: ['cairnDown', 17], screen: ['screenDown', 30], stand: ['standDown', 11], lectern: ['lecternDown', 11], mooring: ['mooringDown', 13], hulk: ['hulkDown', 34], clutch: ['clutchDown', 17], jar: ['jarDown', 12], vat: ['vatDown', 16], rushlight: ['rushlightDown', 10] };
-/** カメラの初めの向き（render/camera.ts の CAM_BASE）。世界の生成は描画を読み込まないので、値だけを写す。 */
-const VIEW = Math.PI / 8;
 interface Room { x: number; y: number; r: number; at(u: number, v: number): { x: number; y: number }; /** 正面を、奥の向きから turn だけ回した方へ向けて置く（3.14 で入口を向く）。 */ put(k: Marshhold, u: number, v: number, turn?: number): Prop; /** 正面を見せたい一枚（オルガン・当番の板）を、カメラの初めの向きで奥になる壁ぎわへ、部屋の中を向けて置く。道と、先に置いた物は避ける。 */ back(k: Marshhold, d: number): { x: number; y: number }; /** 上を歩く平たい物。 */ flat(k: Marshhold, u: number, v: number, turn: number, w: number): void; fire(u: number, v: number, r?: number): void; bits(kind: 'bonebits' | 'arms' | 'stones' | 'reeds', n: number, vs: number, u: readonly [number, number], v: readonly [number, number]): void; glow(u: number, v: number, z: number, r: number, rgb?: readonly [number, number, number]): void; /** 床を張る。 */ floor(g: number, list: readonly (readonly [number, number, number])[]): void }
 function room(b: Build, id: string, a: number): Room {
   const s = b.stage(id), c = Math.cos(a), n = Math.sin(a), at = (u: number, v: number): { x: number; y: number } => ({ x: s.x + c * u - n * v, y: s.y + n * u + c * v });

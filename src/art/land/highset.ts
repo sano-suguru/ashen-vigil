@@ -1,5 +1,6 @@
 // 高地と灰の荒野の小物。形は番号（world/land/highset.ts）ごとに一つ。
 // 掘り、焼き、鋳た土地の物を、灰が埋めている。粘板岩の青灰・灰の白・焦げの黒・錆を、この土地の色にする。
+import { ashroof, greatoven, minehouse } from './homes';
 import { HIGHSET as H } from '../../world/land/highset';
 import { C, VoxelModel, hh, jit, pick, shade, mix, vn, col, grain, line, rope, disc, wheel, drape, mound, floor, skull, rock, dry, cover, ASHY, SNOW, SLATE, BURNT, RUST, BRONZE, VERDI, IRON, BONE, GREY, DARK, WOOD, RED, ROPE, quiet, type V3 } from './parts';
 
@@ -201,7 +202,7 @@ function slabpillar(): VoxelModel {
 const MAKE: Record<number, () => VoxelModel> = {
   [H.cairn]: cairn, [H.oresled]: oresled, [H.winch]: winch, [H.bloomery]: bloomery, [H.bellmould]: bellmould, [H.windwall]: windwall, [H.ramskulls]: ramskulls, [H.pitprops]: pitprops, [H.chimney]: chimney, [H.burntgate]: burntgate,
   [H.pitframe]: pitframe, [H.oretub]: oretub, [H.quarryblock]: quarryblock, [H.statue]: statue, [H.bellows]: bellows, [H.ashcart]: ashcart, [H.urnsteps]: urnsteps, [H.windpoles]: windpoles, [H.armillary]: armillary, [H.giantbone]: giantbone,
-  [H.lyejars]: lyejars, [H.slabpillar]: slabpillar,
+  [H.lyejars]: lyejars, [H.slabpillar]: slabpillar, [H.ashroof]: ashroof, [H.greatoven]: greatoven, [H.minehouse]: () => minehouse(0), [H.minehouse2]: () => minehouse(1),
 };
 export function highset(v: number): VoxelModel {
   const f = MAKE[v]; if (!f) throw new Error(`highset:${v} の形がない`);

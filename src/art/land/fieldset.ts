@@ -1,5 +1,6 @@
 // 農地と古戦場の小物。形は番号（world/land/fieldset.ts）ごとに一つ。
 // 刈り入れの途中で人がいなくなった畑の物と、その畑を踏んで過ぎた戦の残り物。藁の黄・褪せた旗の赤と青・錆を、この土地の色にする。
+import { shuthouse, hurdle } from './homes';
 import { FIELDSET as F } from '../../world/land/fieldset';
 import { C, VoxelModel, hh, jit, pick, shade, mix, vn, col, grain, line, rope, disc, wheel, drape, sheaf, mound, floor, skull, rock, dry, cover, STRAW, STRAW_NEW, RED, BLUE, CREAM, GREY, WOOD, DARK, BARK, TURF, SOIL, CLAY, RUST, BONE, IRON, ROPE, PALE, quiet, type V3 } from './parts';
 
@@ -329,7 +330,7 @@ function skullcrates(): VoxelModel {
 const MAKE: Record<number, () => VoxelModel> = {
   [F.hayrack]: hayrack, [F.haystack]: haystack, [F.scarecrow]: scarecrow, [F.sheaves]: sheaves, [F.threshing]: threshing, [F.skeps]: skeps, [F.shields]: shields, [F.spikes]: spikes, [F.horsebones]: horsebones, [F.trebuchet]: trebuchet,
   [F.wellsweep]: wellsweep, [F.cidermill]: cidermill, [F.plough]: plough, [F.pavises]: pavises, [F.gabions]: gabions, [F.wargrave]: wargrave, [F.manger]: manger, [F.appletree]: appletree, [F.shepwagon]: shepwagon, [F.tent]: tent,
-  [F.orthostat]: orthostat, [F.slabtomb]: slabtomb, [F.tun]: tun, [F.skullcrates]: skullcrates,
+  [F.orthostat]: orthostat, [F.slabtomb]: slabtomb, [F.tun]: tun, [F.skullcrates]: skullcrates, [F.shuthouse]: () => shuthouse(0), [F.shuthouse2]: () => shuthouse(1), [F.hurdle]: hurdle,
 };
 export function fieldset(v: number): VoxelModel {
   const f = MAKE[v]; if (!f) throw new Error(`fieldset:${v} の形がない`);
