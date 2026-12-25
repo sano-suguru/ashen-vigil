@@ -111,8 +111,8 @@ export const FOES: Record<string, FoeDef> = {
   ] },
   deadknight: { name: '屍騎士', hp: 92, dmg: 17, speed: 58, r: 8, poise: 52, weak: ARMOR, near: 28, ai: 'melee', sound: 'armor', xp: 2, moves: [
     { id: 'cleave', min: 0, max: 36, cd: 1.2, run: (g, f) => blow(g, f, { wind: 0.62, rec: 0.5, reach: 46, w: 2.2, lunge: 90, type: 'cut', push: 160 }) },
-    { id: 'thrust', min: 24, max: 90, cd: 3.2, run: (g, f) => blow(g, f, { wind: 0.7, rec: 0.6, shape: 'line', reach: 84, w: 9, lunge: 260, type: 'pierce', dmg: 1.25, heavy: true }) },
-    { id: 'raise', min: 0, max: 130, cd: 7, w: 0.6, *run(g, f) { face(g, f); pose(f, 'guard', 1.3); f.guard = 0.8; for (let t = 0; t < 1.3; t += 0.1) { face(g, f); yield 0.1; } f.guard = 0; yield* blow(g, f, { wind: 0.32, rec: 0.7, reach: 52, w: 2.6, lunge: 240, type: 'cut', dmg: 1.3 }); } },
+    { id: 'thrust', min: 24, max: 90, cd: 3.2, run: (g, f) => blow(g, f, { wind: 0.7, rec: 0.6, shape: 'line', reach: 84, w: 9, lunge: 260, type: 'pierce', dmg: 1.25, heavy: true, pose: 'thrust' }) },
+    { id: 'raise', min: 0, max: 130, cd: 7, w: 0.6, *run(g, f) { face(g, f); pose(f, 'guard', 1.3); f.guard = 0.8; for (let t = 0; t < 1.3; t += 0.1) { face(g, f); yield 0.1; } f.guard = 0; yield* blow(g, f, { wind: 0.32, rec: 0.7, reach: 52, w: 2.6, lunge: 240, type: 'cut', dmg: 1.3, pose: 'sweep' }); } },
   ] },
   bloated: { name: '膨れ屍', hp: 80, dmg: 15, speed: 36, r: 9, poise: 40, weak: { pierce: 0.3, fire: 0.3, blunt: -0.2 }, near: 22, ai: 'melee', sound: 'flesh', moves: [
     { id: 'slam', min: 0, max: 30, cd: 1.8, run: (g, f) => blow(g, f, { wind: 0.7, rec: 0.6, shape: 'circle', ahead: 16, reach: 32, push: 180 }) },

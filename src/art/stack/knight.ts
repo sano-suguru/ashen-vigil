@@ -25,7 +25,7 @@ MATS[LEATHER] = { r: R(0x7a5a37, 0x5e452a, 0x45321f, 0x2e2215) };
 MATS[RIVET] = { r: R(0x8d93a0, 0x8d93a0, 0x6a707c, 0x4a4e58) };
 MATS[BELT] = { r: R(0x25272e, 0x1b1c22, 0x17181d, 0x101114) };
 
-export type KnPose = 'idle' | 'walk' | 'attack' | 'attack2' | 'attack3' | 'block' | 'dodge' | 'hurt' | 'down';
+export type KnPose = 'idle' | 'walk' | 'attack' | 'attack2' | 'attack3' | 'thrust' | 'block' | 'dodge' | 'hurt' | 'down';
 export type Off = 'shield' | 'torch' | 'both';
 
 interface Rig {
@@ -83,6 +83,12 @@ export function rigOf(off: Off, pose: KnPose, f: number): Rig {
       if (f === 0) { r.handR = [-6.0, -2.5, 17]; r.sword = [-0.85, -0.45, 0.1]; r.stride = [1.6, -1.6]; r.bob = 0.8; r.twist = -0.35; }
       if (f === 1) { r.handR = [1.0, 7.0, 15.5]; r.sword = [0.6, 0.8, -0.05]; r.stride = [3.4, -2.6]; r.bob = 1.4; r.sway = 1.2; r.lean = 0.14; }
       if (f === 2) { r.handR = [4.6, 4.2, 15]; r.sword = [0.9, -0.2, -0.1]; r.stride = [3.2, -2.6]; r.bob = 1.2; r.sway = 0.6; r.lean = 0.1; r.twist = 0.3; }
+      break;
+    // 突き：切っ先を相手へ向けたまま、柄を腰の後ろまで引いて沈み、体ごと伸びる。振りかぶる斬りと、構えで見分けられる。
+    case 'thrust':
+      if (f === 0) { r.handR = [-6.4, -6.5, 14]; r.sword = [0.16, 0.98, 0.1]; r.stride = [2.4, -3]; r.bob = 2.4; r.twist = -0.5; r.lean = 0.1; }
+      if (f === 1) { r.handR = [-0.4, 9.5, 16.5]; r.sword = [0.05, 1, -0.02]; r.stride = [4.6, -3.8]; r.bob = 2; r.sway = 1.6; r.twist = 0.35; r.lean = 0.26; }
+      if (f === 2) { r.handR = [-1.6, 7, 15]; r.sword = [0.12, 0.96, -0.24]; r.stride = [3.8, -3.2]; r.bob = 1.6; r.sway = 0.8; r.lean = 0.16; }
       break;
     case 'block':
       r.bob = 1;
