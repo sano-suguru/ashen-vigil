@@ -7,7 +7,7 @@ import { WORLD } from '../../src/game/places';
 import { inShape } from '../../src/game/combat';
 import { act } from '../helpers/game';
 
-const OWNERS = ['headsman', 'warden', 'swordheap', 'rider', 'toller', 'plague', 'root', 'lampkeeper', 'quarry', 'bones', 'stargazer', 'manor', 'foreman', 'fallenstar', 'nurse', 'heartward'];
+const OWNERS = ['headsman', 'warden', 'swordheap', 'rider', 'toller', 'plague', 'root', 'lampkeeper', 'quarry', 'bones', 'stargazer', 'manor', 'foreman', 'fallenstar', 'nurse', 'heartward', 'reliquary', 'bishop', 'firstkeeper', 'nameless'];
 const probe = new Game({ seed: 1 });
 // 奥の階を先に並べ、同じ主が上にもいる時は上の場所を使う。
 const PLACE = Object.fromEntries(Object.keys(WORLD).filter((id) => id !== 'home' && !/mid$/.test(id)).sort((a, b) => Number(/deep$/.test(b)) - Number(/deep$/.test(a))).flatMap((id) => { probe.enter(id); return probe.zone.packs.filter((p) => p.boss).map((p) => [p.boss!, id]); }));

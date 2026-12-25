@@ -49,8 +49,10 @@ export class Build {
   /** 木立や茂みを置かない所。 */
   readonly clear: { x: number; y: number; r: number }[] = [];
   private uid = 0;
+  /** 聖都の区画か（柵や火鉢を、村ではなく聖堂の作りにする）。 */
+  get city(): boolean { return this.def.land === 'city' || this.def.id === 'city'; }
 
-  constructor(readonly z: Zone, readonly def: Pick<SiteDef, 'stages' | 'biome'>, flip = true) {
+  constructor(readonly z: Zone, readonly def: Pick<SiteDef, 'stages' | 'biome' | 'land'> & Partial<Pick<SiteDef, 'id'>>, flip = true) {
     this.rng = new Rng(z.seed ^ 0x51f7);
     this.c = new Carver(z, this.rng);
     this.fx = flip && this.rng.chance(0.5); this.fy = flip && this.rng.chance(0.5);
@@ -140,7 +142,8 @@ export class Build {
   light(x: number, y: number, r = 150, z = 14, rgb: readonly [number, number, number] = [1, 0.62, 0.3], o: Partial<{ k: number; flicker: number; fire: boolean; pulse: boolean }> = {}): void {
     this.z.lights.push({ x, y, r, z, rgb, k: o.k ?? 1, flicker: o.flicker ?? 1, fire: o.fire ?? true, ...(o.pulse ? { pulse: true } : {}) });
   }
-  brazier(x: number, y: number, r = 170): void { this.z.put('brazier', 0, x, y, 0); this.light(x, y, r, 11); }
+  /** 火鉢。聖都の物は、足の高い聖堂の型（1）。 */
+  brazier(x: number, y: number, r = 170): void { this.z.put('brazier', this.city ? 1 : 0, x, y, 0); this.light(x, y, r, 11); }
 
   /** 壁を折れ線に沿って立てる。gap の割合で崩れて抜ける。len は一切れの長さ。 */
   wall(kind: 'stonewall' | 'palisade' | 'citywall' | 'sanctumwall', pts: readonly Pt[], o: { gap?: number; v?: number; tag?: string } = {}): void {

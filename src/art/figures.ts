@@ -19,7 +19,6 @@ import { horse, HS_POSES } from './stack/horse';
 import { rider, RD_POSES } from './stack/rider';
 import { warden, WD_POSES } from './stack/warden';
 import { toller, TL_POSES } from './stack/toller';
-import { ossuary, OS_POSES } from './stack/ossuary';
 import { BOSS_ART, bossModel, type BossPose } from './stack/boss';
 import { dog, DG_POSES } from './stack/dog';
 import { blob, BLOB_POSES } from './stack/blob';
@@ -258,14 +257,6 @@ export function tollerFigure(step: number, pose: string, frame: number): Sprite 
   const f = wrap(frame, frames(TL_POSES, pose));
   const name = `toller:${pose}:${f}`;
   return figure(name, step, (a) => layers(name, toller(pose as never, f, TOLLER_RES), a));
-}
-
-/** あふれた骨（墓所の主）。騎士の倍ほどの大きさを、引き伸ばさずにモデルごと大きく作る。 */
-const OSSUARY_RES = 3.0;
-export function ossuaryFigure(step: number, pose: string, frame: number): Sprite {
-  const f = wrap(frame, frames(OS_POSES, pose));
-  const name = `ossuary:${pose}:${f}`;
-  return figure(name, step, (a) => layers(name, ossuary(pose as never, f, OSSUARY_RES), a));
 }
 
 /** 主の専用の姿（stack/boss）。軌跡は付けない（打つ絵は render/strikes.ts が受け持つ）。 */

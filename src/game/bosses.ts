@@ -32,14 +32,14 @@ export function rings(g: Game, f: Foe, o: { n: number; step: number; every: numb
   for (let i = 0; i < o.n; i++) { const r1 = (o.from ?? 0) + (i + 1) * o.step, s = ring(x, y, r1, r1 - o.wide); g.after(i * o.every * 0.4, () => { if (f.state !== 'dead') g.tell(f, s, FIRST + i * o.every * 0.6, true); }); g.after(FIRST + i * o.every, () => { if (f.state === 'dead') return; foeStrike(g, f, s, dmgOf(f) * (o.dmg ?? 0.9), o.type ?? 'blunt', { push: 160 }); g.fx({ k: 'ring', x, y, r: r1, type: o.type ?? 'blunt' }); }); }
 }
 /** まわりへ伸びる筋。 */
-export function* spokes(g: Game, f: Foe, o: { n: number; len: number; w: number; wind: number; rec: number; turn?: number; times?: number; dmg?: number; type?: Wound; pose?: string; fx?: string; leave?: 'fire' | 'rot' }): Script {
+export function* spokes(g: Game, f: Foe, o: { n: number; len: number; w: number; wind: number; rec: number; turn?: number; times?: number; dmg?: number; type?: Wound; pose?: string; fx?: string; leave?: 'fire' | 'rot'; /** 立っている物の陰には届かない。 */ cover?: boolean }): Script {
   let a0 = face(g, f);
   for (let k = 0; k < (o.times ?? 1); k++) {
     pose(f, o.pose ?? 'attack', o.wind + 0.3, o.wind);
-    const ls = Array.from({ length: o.n }, (_, i) => line(f.x, f.y, a0 + (i / o.n) * 6.283, o.len, o.w));
+    const ls = Array.from({ length: o.n }, (_, i) => { const d = a0 + (i / o.n) * 6.283; return line(f.x, f.y, d, o.cover ? g.postOn(f.x, f.y, d, o.len, 0)?.d ?? o.len : o.len, o.w); });
     for (const l of ls) g.tell(f, l, o.wind);
     yield o.wind;
-    for (const l of ls) { foeStrike(g, f, l, dmgOf(f) * (o.dmg ?? 1), o.type ?? 'cut', { push: 120 }); g.fx({ k: o.fx ?? 'thrust', x: f.x, y: f.y, a: l.dir, r: o.len, type: o.type ?? 'cut' }); if (o.leave) for (let q = 40; q < o.len; q += 44) g.foePatch(o.leave, f.x + Math.cos(l.dir) * q, f.y + Math.sin(l.dir) * q, 20, 4, dmgOf(f) * 0.25); }
+    for (const l of ls) { foeStrike(g, f, l, dmgOf(f) * (o.dmg ?? 1), o.type ?? 'cut', { push: 120 }); g.fx({ k: o.fx ?? 'thrust', x: f.x, y: f.y, a: l.dir, r: l.r, type: o.type ?? 'cut' }); if (o.leave) for (let q = 40; q < o.len; q += 44) g.foePatch(o.leave, f.x + Math.cos(l.dir) * q, f.y + Math.sin(l.dir) * q, 20, 4, dmgOf(f) * 0.25); }
     a0 += o.turn ?? Math.PI / o.n;
     yield 0.12;
   }
@@ -70,22 +70,26 @@ export function* call(g: Game, f: Foe, kinds: readonly string[], o: { r?: number
   if (mine < (o.cap ?? 10)) kinds.forEach((k, i) => { const a = (i / kinds.length) * 6.283 + g.rng.range(-0.3, 0.3), r = o.r ?? 130, p = g.zone.near(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r, 7); g.rise(k, p.x, p.y, f.level, f, true); });
   yield (o.t ?? 1) * 0.4 + 0.3;
 }
-/** 薙ぐ線：dir0 から dir1 へ、光や炎が回る。 */
-export function* sweepBeam(g: Game, f: Foe, o: { len: number; w: number; turn: number; dur: number; dmg?: number; type?: Wound; pose?: string; /** 立っている物で光が止まる。mirror なら、近くで当て続けた光が跳ね返って物が割れ、主が崩れる。 */ cover?: 'shade' | 'mirror' }): Script {
+/** 薙ぐ光。cover があれば、立っている物の陰には届かない：shade は止まるだけ、break は主人公を庇った物が薙ぎ終わりに折れる（主のそばの物なら、主が下敷きになって崩れる）、mirror は近くで当て続けた光が跳ね返って物が割れ、主が崩れる。 */
+export function* sweepBeam(g: Game, f: Foe, o: { len: number; w: number; turn: number; dur: number; dmg?: number; type?: Wound; pose?: string; cover?: 'shade' | 'break' | 'mirror' }): Script {
   const d0 = face(g, f) - o.turn / 2;
   pose(f, o.pose ?? 'attack', o.dur + 1, 0.8); g.tell(f, line(f.x, f.y, d0, o.len, o.w), 0.85); g.fx({ k: 'chargeup', x: f.x, y: f.y, n: 0.85 });
   yield 0.85;
-  let last = -1, held = 0;
+  let last = -1, held = 0, hid: { x: number; y: number } | null = null;
   for (let t = 0; t < o.dur; t += 1 / 30) {
-    const d = d0 + (o.turn * t) / o.dur, on = o.cover ? g.postOn(f.x, f.y, d, o.len, 2) : null, len = on ? on.d : o.len; f.heading = d;
+    const d = d0 + (o.turn * t) / o.dur, on = o.cover ? g.postOn(f.x, f.y, d, o.len, o.cover === 'break' ? 0 : 2) : null, len = on ? on.d : o.len, h = g.hero; f.heading = d;
     if (on && o.cover === 'mirror' && (held += 1 / 30) > 0.24) { g.fx({ k: 'starline', x: on.p.x, y: on.p.y, a: d + Math.PI, r: on.d, type: 'holy' }); g.smash(circle(on.p.x, on.p.y, 6)); yield* topple(g, f, 2.4); }
     if (!on) held = 0;
+    if (on && o.cover === 'break' && inShape(line(f.x, f.y, d, o.len, o.w), h.x, h.y, h.r) && !inShape(line(f.x, f.y, d, len, o.w), h.x, h.y, h.r)) hid = on.p;
     g.fx({ k: 'ray', x: f.x, y: f.y, a: d, r: len, n: o.w, type: o.type ?? 'holy' });
     if (t - last > 0.35 && foeStrike(g, f, line(f.x, f.y, d, len, o.w), dmgOf(f) * (o.dmg ?? 0.8), o.type ?? 'holy', { push: 60 })) last = t;
     yield 1 / 30;
   }
+  if (hid) { g.smash(circle(hid.x, hid.y, 6)); if (hypot(hid.x - f.x, hid.y - f.y) < 130) { stagger(g, f, 3); return; } }
   yield 0.8;
 }
+/** 積まれた聖者から、その聖者の骨がもう離れたか（聖遺物台が割れたか）。 */
+const parted = (g: Game, saint: string): boolean => g.zone.props.some((p) => p.low && p.tag === `saint:${saint}`);
 export const P = (n: number) => (_g: Game, f: Foe): boolean => f.phase >= n;
 export const M = (id: string, min: number, max: number, cd: number, run: Move['run'], o: { w?: number; when?: Move['when'] } = {}): Move => ({ id, min, max, cd, run, ...(o.w !== undefined ? { w: o.w } : {}), ...(o.when ? { when: o.when } : {}) });
 export const def = (d: Omit<FoeDef, 'ai'> & { ai?: FoeDef['ai'] }): FoeDef => ({ ai: 'melee', ...d });
@@ -200,29 +204,47 @@ Object.assign(FOES, {
     M('chain', 90, 420, 6, function* (g, f) { yield* blow(g, f, { wind: 0.7, rec: 0.1, shape: 'line', reach: 400, w: 11, dmg: 0.9, push: -340, pose: 'chain', fx: 'whip' }); const d = f.heading + Math.PI; for (const p of felled(g, line(f.x, f.y, f.heading, 400, 11))) if (p.v === HOLD.CANDLES_DOWN) for (let i = 0; i < 4; i++) g.foePatch('fire', p.x + Math.cos(d) * i * 30, p.y + Math.sin(d) * i * 30, 24, 6, dmgOf(f) * 0.25); yield 0.4; }),
     M('fires', 0, 900, 10, function* (g, f) { pose(f, 'chain', 1.2, 0.6); drops(g, f, { n: 12, r: 34, wind: 0.9, every: 0.16, spread: 170, type: 'fire', fx: 'blast', leave: 'fire' }); yield 1.3; }, { when: P(1) }),
   ] }),
+  // 三人の聖遺物台を、自分の一打で割らせる。割れるたびに一人分の骨が離れて崩れ、その聖者の技が弱る。骨の棚を割ると、棚の骨が起きる。
   reliquary: def({ name: '積まれた聖者', hp: 2500, dmg: 26, speed: 42, r: 16, poise: 420, weak: { blunt: 0.25, holy: -0.4, taint: 0.1 }, near: 54, sound: 'bone', moves: [
-    M('slam', 0, 80, 2, (g, f) => blow(g, f, { wind: 0.7, rec: 0.5, shape: 'circle', ahead: 38, reach: 52, push: 220, pose: 'slam', heavy: true })),
+    M('slam', 0, 80, 2, function* (g, f) {
+      const heavy = !parted(g, 'helm'); yield* blow(g, f, { wind: 0.7, rec: 0.1, shape: 'circle', ahead: 38, reach: 52, push: 220, pose: 'slam', heavy, omen: 'bone' });
+      const s = circle(f.x + Math.cos(f.heading) * 38, f.y + Math.sin(f.heading) * 38, 56), hit = g.zone.posts.filter((p) => inShape(s, p.x, p.y, p.r || 14)); g.smash(s);
+      const saint = hit.find((p) => p.tag?.startsWith('saint:'));
+      if (saint) { g.fx({ k: 'summon', x: saint.x, y: saint.y }); g.fx({ k: 'gore', x: f.x, y: f.y, r: 40, type: 'blunt', text: f.kind }); stagger(g, f, 3); return; }
+      for (const p of hit) { const q = g.zone.near(p.x + (f.x - p.x) * 0.4, p.y + (f.y - p.y) * 0.4, 7); g.rise('skeleton', q.x, q.y, f.level, f, true); }
+      yield 0.4;
+    }),
+    M('swipe', 0, 84, 4, (g, f) => blow(g, f, { wind: 0.75, rec: 0.55, reach: 92, w: 2.8, push: 240, lunge: 70, pose: 'attack' }), { w: 0.7 }),
     M('spill', 0, 400, 5, function* (g, f) { yield* call(g, f, ['skeleton', 'skeleton', 'skeleton'], { pose: 'spill', r: 70, cap: 12 }); }),
-    M('hymn', 0, 900, 6, function* (g, f) { pose(f, 'rise', 1.5, 0.6); drops(g, f, { n: 14, r: 32, wind: 0.85, every: 0.14, spread: 150, type: 'holy', fx: 'beam' }); yield 1.7; }),
-    M('spokes', 0, 500, 6, (g, f) => spokes(g, f, { n: 6, len: 280, w: 12, wind: 0.75, rec: 0.6, times: 3, turn: 0.35, type: 'holy', pose: 'slam', fx: 'starline' })),
+    M('hymn', 0, 900, 6, function* (g, f) { pose(f, 'rise', 1.5, 0.6); drops(g, f, { n: parted(g, 'lamp') ? 7 : 14, r: 32, wind: 0.85, every: 0.14, spread: 150, type: 'holy', fx: 'beam' }); yield parted(g, 'lamp') ? 1.2 : 1.7; }),
+    M('spokes', 0, 500, 6, (g, f) => spokes(g, f, { n: parted(g, 'sword') ? 4 : 6, len: 280, w: 12, wind: 0.75, rec: 0.6, times: parted(g, 'sword') ? 2 : 3, turn: 0.35, type: 'holy', pose: 'slam', fx: 'starline' })),
   ] }),
+  // 光はすべて柱で途切れる。薙ぐ光を一度受け切った柱は折れ、大司教の側へ倒れれば、大司教が下敷きになる。
   bishop: def({ name: '眠らせぬ大司教', hp: 2150, dmg: 27, speed: 56, r: 13, poise: 360, weak: { holy: -0.4, taint: 0.15 }, near: 140, ai: 'fly', sound: 'ghost', nobody: true, moves: [
-    M('halo', 0, 700, 5, function* (g, f) { pose(f, 'attack', 1.4, 0.6); rings(g, f, { n: 5, step: 62, every: 0.36, wide: 32, from: 20, type: 'holy' }); yield 2.3; }),
+    M('halo', 0, 700, 5, function* (g, f) { pose(f, 'slam', 1.4, 0.6); rings(g, f, { n: 5, step: 62, every: 0.36, wide: 32, from: 20, type: 'holy' }); yield 2.3; }),
     M('pillars', 0, 900, 4, function* (g, f) { pose(f, 'attack', 1.3, 0.7); drops(g, f, { n: f.phase ? 16 : 10, r: 32, wind: 0.8, every: 0.15, spread: 140, type: 'holy', fx: 'beam', lead: 0.5 }); yield 1.6; }),
-    M('cross', 0, 700, 7, (g, f) => spokes(g, f, { n: 4, len: 420, w: 15, wind: 0.85, rec: 0.6, times: f.phase ? 4 : 2, turn: 0.4, type: 'holy', fx: 'starline' })),
-    M('beam', 80, 700, 8, (g, f) => sweepBeam(g, f, { len: 460, w: 12, turn: (g.rng.chance(0.5) ? 1 : -1) * 3, dur: 2.1 }), { when: P(1) }),
-    M('wake', 0, 900, 14, (g, f) => call(g, f, ['deadknight', 'deadknight', 'wraith', 'wraith'], { r: 180 })),
+    // 寄られた時だけ、杖で薙ぐ。傍の柱に当たると、柱の頭が落ちて来る。
+    M('staff', 0, 74, 5, function* (g, f) { yield* blow(g, f, { wind: 0.8, rec: 0.1, reach: 86, w: 2.6, dmg: 0.8, push: 260, pose: 'sweep' }); if (g.smash(arc(f.x, f.y, f.heading, 86, 2.6))) { stagger(g, f, 2.4); return; } yield 0.6; }, { w: 0.8 }),
+    M('cross', 0, 700, 7, (g, f) => spokes(g, f, { n: 4, len: 420, w: 15, wind: 0.85, rec: 0.6, times: f.phase ? 4 : 2, turn: 0.4, type: 'holy', fx: 'starline', pose: 'slam', cover: true })),
+    M('beam', 80, 700, 8, (g, f) => sweepBeam(g, f, { len: 460, w: 12, turn: (g.rng.chance(0.5) ? 1 : -1) * 3, dur: 2.1, pose: 'attack', cover: 'break' }), { when: P(1) }),
+    M('wake', 0, 900, 14, (g, f) => call(g, f, ['deadknight', 'deadknight', 'wraith', 'wraith'], { r: 180, pose: 'spill' })),
   ] }),
-  // 最初の番人：主人公と同じ間合いで動き、回避と踏み込みを使う。
+  // 最初の番人：主人公と同じ間合いで動き、回避と踏み込みを使う。肩の閂は石の間より長く、駆け抜ける先に数え石があると引っ掛かって転ぶ。
   firstkeeper: def({ name: '最初の番人', hp: 2850, dmg: 27, speed: 98, r: 10, poise: 330, weak: {}, near: 46, sound: 'armor', moves: [
-    M('combo', 0, 66, 1.6, function* (g, f) { yield* blow(g, f, { wind: 0.4, rec: 0.06, reach: 60, w: 2, type: 'cut', lunge: 170, dmg: 0.8 }); yield* blow(g, f, { wind: 0.26, rec: 0.06, reach: 60, w: 2, type: 'cut', lunge: 170, dmg: 0.8 }); yield* blow(g, f, { wind: 0.5, rec: 0.7, reach: 72, w: 2.8, type: 'cut', lunge: 260, dmg: 1.3, heavy: true }); }),
-    M('lunge', 60, 330, 2.6, function* (g, f) { const n = f.phase ? 2 : 1; for (let i = 0; i < n; i++) yield* charge(g, f, { wind: i ? 0.3 : 0.45, dist: 260, speed: 720, rec: i === n - 1 ? 0.6 : 0.08, dmg: 1.1, w: 15, type: 'cut' }); }),
-    M('leap', 100, 460, 5, (g, f) => leapTo(g, f, { r: 64, air: 0.42, rec: 0.7, type: 'cut', rings: f.phase ? 3 : 1 })),
-    M('stance', 0, 160, 7, function* (g, f) { pose(f, 'guard', 1.1); f.guard = 0.95; const hp = f.hp; for (let t = 0; t < 1.1; t += 0.05) { face(g, f); if (f.hp < hp - f.max * 0.001 || f.hitT > 0.1) { f.guard = 0; yield* blow(g, f, { wind: 0.22, rec: 0.7, shape: 'circle', reach: 78, type: 'cut', dmg: 1.4, heavy: true }); return; } yield 0.05; } f.guard = 0; yield 0.3; }),
-    M('vigil', 0, 900, 9, function* (g, f) { pose(f, 'attack', 1.4, 0.8); yield* spokes(g, f, { n: 6, len: 340, w: 12, wind: 0.8, rec: 0.5, times: 3, turn: 0.52, type: 'holy', fx: 'starline' }); }, { when: P(1) }),
-    M('shades', 0, 900, 14, (g, f) => call(g, f, ['wraith', 'deadknight', 'wraith'], { r: 170 }), { when: P(1), w: 0.8 }),
+    M('combo', 0, 66, 1.6, function* (g, f) { yield* blow(g, f, { wind: 0.4, rec: 0.06, reach: 60, w: 2, type: 'cut', lunge: 170, dmg: 0.8 }); yield* blow(g, f, { wind: 0.26, rec: 0.06, reach: 60, w: 2, type: 'cut', lunge: 170, dmg: 0.8 }); yield* blow(g, f, { wind: 0.5, rec: 0.7, reach: 72, w: 2.8, type: 'blunt', lunge: 260, dmg: 1.3, heavy: true, pose: 'sweep', omen: null }); }),
+    M('lunge', 60, 330, 2.6, function* (g, f) {
+      const n = f.phase ? 2 : 1;
+      for (let i = 0; i < n; i++) {
+        const run = charge(g, f, { wind: i ? 0.3 : 0.45, dist: 260, speed: 720, rec: i === n - 1 ? 0.6 : 0.08, dmg: 1.1, w: 15, type: 'cut', pose: 'crouch' });
+        for (let s = run.next(); !s.done; s = run.next()) { yield s.value; if (f.pose !== 'crouch' && g.smash(circle(f.x, f.y, 22))) { stagger(g, f, 2.4); return; } }
+      }
+    }),
+    M('leap', 100, 460, 5, (g, f) => leapTo(g, f, { r: 64, air: 0.42, rec: 0.7, type: 'blunt', rings: f.phase ? 3 : 1, pose: 'chop' })),
+    M('stance', 0, 160, 7, function* (g, f) { pose(f, 'guard', 1.1); f.guard = 0.95; const hp = f.hp; for (let t = 0; t < 1.1; t += 0.05) { face(g, f); if (f.hp < hp - f.max * 0.001 || f.hitT > 0.1) { f.guard = 0; yield* blow(g, f, { wind: 0.22, rec: 0.7, shape: 'circle', reach: 78, type: 'blunt', dmg: 1.4, heavy: true, pose: 'sweep' }); return; } yield 0.05; } f.guard = 0; yield 0.3; }),
+    M('vigil', 0, 900, 9, function* (g, f) { pose(f, 'slam', 1.4, 0.8); yield* spokes(g, f, { n: 6, len: 340, w: 12, wind: 0.8, rec: 0.5, times: 3, turn: 0.52, type: 'holy', fx: 'starline', pose: 'slam' }); }, { when: P(1) }),
+    M('shades', 0, 900, 14, (g, f) => call(g, f, ['wraith', 'deadknight', 'wraith'], { r: 170, pose: 'heave' }), { when: P(1), w: 0.8 }),
     // 門を閉ざす：外から内へ輪が閉じ、最後に真ん中が割れる。
-    M('close', 0, 900, 13, function* (g, f) { const x = f.homeX, y = f.homeY; f.x = x; f.y = y; pose(f, 'guard', 3.2); f.immune = 2.4; for (let i = 0; i < 5; i++) { const r = 340 - i * 58, s = ring(x, y, r, r - 40); g.after(i * 0.36, () => g.tell(f, s, 0.62, true)); g.after(0.62 + i * 0.36, () => { if (f.state !== 'dead') { foeStrike(g, f, s, dmgOf(f) * 1.1, 'taint', { push: 80 }); g.fx({ k: 'ring', x, y, r, type: 'taint' }); } }); } yield 2.4; f.immune = 0; yield* blow(g, f, { wind: 0.6, rec: 1.2, shape: 'circle', reach: 96, dmg: 1.6, type: 'taint', heavy: true }); }, { when: P(2), w: 1.5 }),
+    M('close', 0, 900, 13, function* (g, f) { const x = f.homeX, y = f.homeY; f.x = x; f.y = y; pose(f, 'heave', 3.2, 2.4); f.immune = 2.4; for (let i = 0; i < 5; i++) { const r = 340 - i * 58, s = ring(x, y, r, r - 40); g.after(i * 0.36, () => g.tell(f, s, 0.62, true)); g.after(0.62 + i * 0.36, () => { if (f.state !== 'dead') { foeStrike(g, f, s, dmgOf(f) * 1.1, 'taint', { push: 80 }); g.fx({ k: 'ring', x, y, r, type: 'taint' }); } }); } yield 2.4; f.immune = 0; yield* blow(g, f, { wind: 0.6, rec: 1.2, shape: 'circle', reach: 96, dmg: 1.6, type: 'taint', heavy: true, pose: 'chop' }); }, { when: P(2), w: 1.5 }),
   ] }),
 } satisfies Record<string, FoeDef>);
 
@@ -243,4 +265,3 @@ export const BOSSES: Record<string, BossDef> = Object.fromEntries(([
   { id: 'bishop', title: '眠らせぬ大司教', line: '番人は、一人でよい。', phases: [0.5] },
   { id: 'firstkeeper', title: '最初の番人', line: '代わりに、来たのか。', phases: [0.66, 0.33] },
 ] as BossDef[]).map((b) => [b.id, b]));
-void arc;
