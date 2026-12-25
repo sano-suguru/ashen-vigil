@@ -9,6 +9,7 @@ import type { Color } from './brush';
 import { GLOW, Sheet, cel, dith, noise, rand, sizeOf, turnOf, type Cel } from './cels';
 import { put } from './omens';
 import { BLOOD, FIRE, HOLY, ROT, STEEL, STONE, STRIKES, SWINGS, type Strike, type Stuff } from './strikes';
+import { BOONS } from './boons';
 
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
 
@@ -77,7 +78,8 @@ export class Effects {
 
   /** 絵を一つ動かし始める。同じ所に同じ絵が重なる時は、古い方を止める。 */
   play(id: string, x: number, y: number, a: number, r: number, o: { z?: number; dye?: string; s?: Strike; k?: number } = {}): void {
-    const s = o.s ?? STRIKES[id]; if (!s) return;
+    const s = o.s ?? STRIKES[id] ?? BOONS[id]; if (!s) return;
+    if (id === 'panes') this.play('panesBack', x, y, a, r, o);
     if (id === 'aegis') this.play('aegisBack', x, y, a, r, o); // 枠の奥の半分。体を挟む
     if (this.plays.length > 110) { if (id.startsWith('hit:')) return; this.plays.shift(); }
     this.plays.push({ id, s, x, y, z: o.z ?? 0, a, r: Math.max(8, sizeOf(r)), t: 0, q: Math.floor(Math.random() * (s.seeds ?? 1)), dye: o.dye ?? '', k: o.k ?? 1 });
@@ -92,7 +94,7 @@ export class Effects {
       this.play(`swing:${e.type}:${i}`, x + Math.cos(a) * d, y + Math.sin(a) * d, a, r, { s: set[i], dye: el, z: g.hero.z }); if (d) { this.quake(0.34); this.stain(x + Math.cos(a) * d, y + Math.sin(a) * d, r * 0.4, 'crater', 10); } return;
     }
     if (e.art) {
-      const s = STRIKES[e.art]; if (s) { const own = SKILLS[e.art.replace(/(Blow|Burst|Bell|Bloom|Break|land|fall)$/, '')]?.type, t = e.type ?? own, dye = own && t !== own && t && DYES[t] ? t : ''; this.play(e.art, x, y, a, r, { dye, z: e.z ?? 0 }); if (dye) this.play(`dress${dye}`, x + (s.turn > 1 ? Math.cos(a) * r * 0.5 : 0), y + (s.turn > 1 ? Math.sin(a) * r * 0.5 : 0), 0, r * 0.6); }
+      const s = STRIKES[e.art] ?? BOONS[e.art]; if (s) { const own = SKILLS[e.art.replace(/(Blow|Burst|Bell|Bloom|Break|land|fall)$/, '')]?.type, t = e.type ?? own, dye = own && t !== own && t && DYES[t] ? t : ''; this.play(e.art, x, y, a, r, { dye, z: e.z ?? 0 }); if (dye) this.play(`dress${dye}`, x + (s.turn > 1 ? Math.cos(a) * r * 0.5 : 0), y + (s.turn > 1 ? Math.sin(a) * r * 0.5 : 0), 0, r * 0.6); }
       if (DUSTY.has(e.k) || e.k === 'blast' || e.k === 'gore' || e.k === 'burst') { this.quake(Math.min(0.85, 0.16 + r * 0.006)); this.stain(x, y, r * 0.5, e.type === 'fire' ? 'soot' : e.type === 'taint' ? 'ichor' : 'crater', 16); }
       return;
     }

@@ -81,3 +81,35 @@ export function handModel(grip: number, h = 15): Model {
 }
 /** 骨の刃（肋の片割れ）。 */
 export function ribModel(): Model { return once('rib', () => { const m = new Model(1, M([0xd2c8a8, 0x9a8e6c]), 11, 8); for (let i = 0; i < 14; i++) { const t = i / 14, a = -1.2 + t * 2.4; m.ell(Part.Body, [Math.cos(a) * 9 - 5, Math.sin(a) * 8, 3], 1.5 * (1 - Math.abs(t - 0.5)), 1.5 * (1 - Math.abs(t - 0.5)), 1, t < 0.2 || t > 0.8 ? 2 : 1); } return m; }); }
+
+// ───── 装備の特別な効果に出てくる物
+
+/** 石切り場の切り石。角の立った直方体で、面に矢（楔）の跡が並ぶ。rope は縄を掛けて運ぶ石。 */
+export function blockModel(h: number, rope = false): Model {
+  return once(`block${h}${rope}`, () => { const m = new Model(1, M([0x7e7a70, 0x565248, 0x3c3932, 0x8a6a3c]), 11, h + 3), w = rope ? 5 : 8, d = rope ? 4 : 6;
+    m.box(Part.Body, -w, -d, 0, w, d, h, (x, y, z) => (rope && (Math.abs(x) < 1 || Math.abs(y) < 1) ? 4 : z > h - 2 && Math.abs(Math.abs(x) % 5 - 2.5) < 0.8 ? 3 : Math.abs(Math.round(x * 2) / 2) > w - 1 || Math.abs(y) > d - 1 ? (z > h - 1.5 ? 2 : 1) : hsh(Math.round(x), Math.round(y), Math.round(z)) < 0.08 ? 2 : 1)); if (rope) m.ell(Part.Extra, [0, 0, h + 1], 1.8, 1.8, 1.4, 4); return m; });
+}
+/** 打ち込む杭。頭は木槌に叩かれて潰れ、首に鉄の輪が掛かる。 */
+export function stakeModel(): Model {
+  return once('stake', () => { const m = new Model(1, M([0x8a6238, 0x5c4024, 0x74787e, 0xc09a62]), 9, 42); m.fill(Part.Body, [-7, -7, 0], [7, 7, 40], (x, y, z) => { const r = z < 34 ? 4.2 + Math.sin(z * 0.6) * 0.15 : 5.2 + hsh(Math.round(Math.atan2(y, x) * 3), 1, 0) * 1.2, d = Math.hypot(x, y); return d > r ? 0 : z > 38 ? 4 : Math.abs(z - 32) < 1.6 || Math.abs(z - 9) < 1.2 ? 3 : Math.floor((Math.atan2(y, x) + 3.2) * 2.2) % 3 === 0 ? 2 : 1; }); return m; });
+}
+/** 髑髏。前は +x。 */
+export function skullModel(): Model {
+  return once('skull', () => { const m = new Model(1, M([0xe2d8ba, 0xa89c7c, 0x18140f]), 8, 13); m.ell(Part.Head, [-0.6, 0, 7], 4.8, 4.2, 4.4, 1); m.box(Part.Body, 0, -2.6, 0.6, 3.6, 2.6, 3.8, (_x, y, z) => (z > 2 && z < 2.8 ? 3 : Math.round(y * 1.2) % 2 ? 2 : 1)); for (const s of [-1, 1]) m.ell(Part.Extra, [3.4, s * 1.9, 6.2], 1.7, 1.4, 1.5, 3); m.ell(Part.Extra, [4, 0, 4.2], 1, 0.7, 0.9, 3); return m; });
+}
+/** 薬売りの瓶。赤い薬が入り、口に栓がある。 */
+export function flaskModel(q: number): Model {
+  return once(`flask${q}`, () => { const m = new Model(1, M([[0x6e8a86, 0x8a7a4c, 0x86605c][q % 3], [0xb23a4a, 0xc07a2c, 0x7a4a8c][q % 3], 0xc09a64, 0xe8e0c4]), 5, 14); m.ell(Part.Body, [0, 0, 4], 3.6, 3.6, 4, (_x, _y, z) => (z < 4.6 ? 2 : 1)); m.cap(Part.Body, [0, 0, 7], [0, 0, 10], 1.2, 1); m.cap(Part.Head, [0, 0, 10.6], [0, 0, 11.6], 1.3, 3); m.box(Part.Extra, 2.6, -1.4, 3, 3.8, 1.4, 5.4, 4); return m; });
+}
+/** 夜回りの角灯。鉄の枠と笠、硝子の中の火。蝋燭を地に立てる敵の印と取り違えないよう、鉄の形を主にする。 */
+export function watchLampModel(small = false): Model {
+  return small ? once('watchlamp-s', () => { const m = new Model(1, M([0x4c4e56, lit(0xffd070), 0x7a7c84, lit(0xfff6d0)]), 6, 15); m.box(Part.Body, -3, -3, 0, 3, 3, 1.4, 1); m.box(Part.Body, -2, -2, 1.4, 2, 2, 6.4, (_x, _y, z) => (z > 2.4 && z < 5 ? 4 : 2)); for (const x of [-2.6, 2.6]) for (const y of [-2.6, 2.6]) m.cap(Part.ArmL, [x, y, 1], [x, y, 6.6], 0.6, 1); m.fill(Part.Head, [-4, -4, 6.4], [4, 4, 9.6], (x, y, z) => (Math.max(Math.abs(x), Math.abs(y)) < 3.8 - (z - 6.4) ? (z < 7.4 ? 3 : 1) : 0)); for (let i = 0; i <= 8; i++) { const a = (i / 8) * 3.1416; m.ell(Part.Extra, [0, Math.cos(a) * 1.8, 9.6 + Math.sin(a) * 2.4], 0.6, 0.6, 0.6, 3); } return m; }) : once('watchlamp', () => { const m = new Model(1, M([0x4c4e56, lit(0xffd070), 0x7a7c84, lit(0xfff6d0)]), 8, 22); m.box(Part.Body, -4.4, -4.4, 0, 4.4, 4.4, 1.8, 1); m.box(Part.Body, -3, -3, 1.8, 3, 3, 9.6, (_x, _y, z) => (z > 3 && z < 7 ? 4 : 2)); for (const x of [-3.7, 3.7]) for (const y of [-3.7, 3.7]) m.cap(Part.ArmL, [x, y, 1], [x, y, 10], 0.8, 1); m.fill(Part.Head, [-6, -6, 9.6], [6, 6, 14.6], (x, y, z) => (Math.max(Math.abs(x), Math.abs(y)) < 5.6 - (z - 9.6) * 1 ? (z < 10.8 ? 3 : 1) : 0)); for (let i = 0; i <= 10; i++) { const a = (i / 10) * 3.1416; m.ell(Part.Extra, [0, Math.cos(a) * 2.6, 14.6 + Math.sin(a) * 3.4], 0.7, 0.7, 0.7, 3); } return m; });
+}
+/** 振り香炉。真鍮の玉の透かしから熾が見える。 */
+export function censerModel(): Model {
+  return once('censer', () => { const m = new Model(1, M([0xb88c3c, 0x7a5624, lit(0xff9a40)]), 7, 15); m.ell(Part.Body, [0, 0, 5.4], 4.6, 4.6, 4.4, (x, y, z) => (Math.abs(z - 5.4) < 0.8 ? 2 : z > 5.8 && z < 8.4 && Math.floor((Math.atan2(y, x) + 3.2) * 1.9) % 2 === 0 ? 3 : 1)); m.cap(Part.Head, [0, 0, 9.6], [0, 0, 11.6], 1.3, 2); m.cap(Part.LegL, [0, 0, 0], [0, 0, 1.4], 2, 2); return m; });
+}
+/** 鐘楼の頂。四本柱と切妻の屋根だけを、鐘の上に載せる。 */
+export function belfryModel(): Model {
+  return once('belfry', () => { const m = new Model(1, M([0x6e4e30, 0x4c5462, 0x343a46, 0xb08a40]), 20, 48); for (const x of [-9, 9]) for (const y of [-11, 11]) m.box(Part.LegL, x - 1.4, y - 1.4, 0, x + 1.4, y + 1.4, 30, 1); m.box(Part.Body, -10.4, -12.4, 0, 10.4, -9.6, 2.4, 1); m.box(Part.Body, -10.4, 9.6, 0, 10.4, 12.4, 2.4, 1); m.fill(Part.Head, [-14, -16, 29], [14, 16, 43], (x, y, z) => { const e = 15 - (z - 29) * 1.05; return Math.abs(y) < e && Math.abs(x) < 12.6 && Math.abs(y) > e - 3.6 ? (Math.floor((z - 29) / 2.4 + (Math.floor(x / 3) % 2) * 0.5) % 2 ? 2 : 3) : 0; }); m.cap(Part.Extra, [0, 0, 43], [0, 0, 47], 0.8, 4); return m; });
+}
