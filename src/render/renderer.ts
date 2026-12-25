@@ -46,7 +46,7 @@ const VIEW_REF_H = 860, MAX_LIGHTS = 16;
 const HIDES = new Set<string>([...LAND_KINDS, 'tree', 'ruin', 'landmark', 'townmark', 'execution', 'house', 'townhouse', 'chapel', 'citywall', 'walltower', 'citygate', 'cathedral', 'markethall', 'belltower', 'colossus', 'colonnade', 'sanctumwall', 'oratory', 'lychgate', 'smithy', 'watchtower', 'stonewall', 'palisade', 'cryptgate', 'burnthouse', 'woodchapel', 'pyre', 'lordpyre', 'rock']);
 /** 風にしなる物。 */
 const FLEX: Record<string, number> = { tree: 0.5, bush: 0.6, reeds: 1.2, tuft: 1 };
-const TALL: Record<string, number> = { landmark: 380, townmark: 200, cathedral: 520, chapel: 220, belltower: 260, colossus: 240, walltower: 200, citygate: 200, tree: 90, townhouse: 160, markethall: 160, oratory: 200, watchtower: 170, smithy: 120 };
+const TALL: Record<string, number> = { ...Object.fromEntries(LAND_KINDS.map((k) => [k, 130])), landmark: 380, townmark: 200, cathedral: 520, chapel: 220, belltower: 260, colossus: 240, walltower: 200, citygate: 200, tree: 90, townhouse: 160, markethall: 160, oratory: 200, watchtower: 170, smithy: 120 };
 const BIN = 256, BN = Math.ceil(WORLD_W / BIN);
 
 interface Item { key: number; draw: () => void; shadow?: () => void }
@@ -342,7 +342,7 @@ export class Renderer {
     const see = !flat && key > hk && HIDES.has(name);
     if (prefetch) { const st = (Math.PI * 2) / ANGLE_STEPS; for (const d of [-2, 2]) prefetchBaked(name, v, angle + d * st, ruin, 1, scale); }
     out.push({ key, draw: () => this.model(name, v, x, y, angle, ruin, 1, scale, 1, see, flex && !this.wind.still ? this.wind.lean(x, y, flex) : 0), ...(name === 'tuft' || name === 'stones' || name === 'bonebits' ? {} : { shadow: () => this.sunShadows.model(sun, name, v, x, y, angle, ruin, 1, scale) }) });
-    if (name === 'brazier' && ruin < 0.5) out.push({ key: key + 0.1, draw: () => this.flame(x, y, BRAZIER_FIRE_Z[v] ?? 11, performance.now() / 1000 + x, v ? 2 : 1.25) });
+    if (name === 'brazier' && ruin < 0.5) out.push({ key: key + 0.1, draw: () => this.flame(x, y, BRAZIER_FIRE_Z[v] ?? 11, performance.now() / 1000 + x, v === 1 ? 2 : 1.25) });
   }
 
   private collectSpots(g: Game, view: ReturnType<Camera['viewRect']>, out: Item[], hk: number, v: View): void {
@@ -360,8 +360,8 @@ export class Renderer {
       if (!shown && !used && s.kind !== 'post') continue;
       const [m, lv, rot] = s.look, variant = m === 'chest' && used ? lv + 2 : lv;
       this.pushModel(out, m as ModelName, variant, s.x, s.y, rot, propScale(m), 0, hk, false);
-      if (s.kind === 'post' && g.flags[`post:${s.data}`] === 1) out.push({ key: cam.flatY(s.x, s.y) + 0.2, draw: () => this.flame(s.x, s.y, m === 'brazier' ? 11 : 20, v.time, 1.6) });
-      if (used && s.kind === 'light') out.push({ key: cam.flatY(s.x, s.y) + 0.2, draw: () => this.flame(s.x, s.y, m === 'brazier' ? 11 : 14, v.time, 1.7) });
+      if (s.kind === 'post' && g.flags[`post:${s.data}`] === 1) out.push({ key: cam.flatY(s.x, s.y) + 0.2, draw: () => this.flame(s.x, s.y, m === 'brazier' ? BRAZIER_FIRE_Z[lv] : 20, v.time, 1.6) });
+      if (used && s.kind === 'light') out.push({ key: cam.flatY(s.x, s.y) + 0.2, draw: () => this.flame(s.x, s.y, m === 'brazier' ? BRAZIER_FIRE_Z[lv] : 14, v.time, 1.7) });
     }
     if (z.id === 'home' && z.marks.has('lamp')) {
       const l = z.mark('lamp'), k = g.horde ? Math.max(0.3, g.horde.hp / g.horde.max) : 1;

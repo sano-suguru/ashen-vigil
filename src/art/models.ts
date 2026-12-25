@@ -13,6 +13,8 @@ import { herb, landmark, townmark, millWheel, ferryPier, wreck, scrapPile, charr
 import { executionPiece, EXECUTION_VARIANTS } from './execution';
 import { landPiece } from './land';
 import { LAND_N, type LandKind } from '../world/land';
+import { localCount } from '../world/land/common';
+import { localShape } from './land/common';
 import { cathedral, cityWall, wallTower, cityGate, townhouse, marketHall, fountain, stall, sanctumWall, oratory, belltower, saint, ossuary, cryptGate, tomb, barricade as cityBarricade, gibbet, TOMB_VARIANTS, colossus, colonnade, wayShrine, pyre, holyFireBowl, TOWNHOUSE_VARIANTS } from './holycity';
 
 export type ModelName =
@@ -98,8 +100,8 @@ export type ModelName =
   | 'holylamp'
   | 'herbbench';
 
-/** 垣のモデルの長さ（ボクセル）とバリエーションの数。 */
-const HEDGE_W = 22, HEDGE_LOOKS = 3;
+/** 垣のモデルの長さ（ボクセル）。 */
+const HEDGE_W = 22;
 
 export const MODEL_VARIANTS: Record<ModelName, number> = {
   chapel: 20,
@@ -114,12 +116,12 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   wreckcart: 1,
   wallstub: WALL_STUB_VARIANTS,
   deadstock: CARCASS_VARIANTS,
-  palisade: 4,
+  palisade: localCount('palisade'),
   palisade_gate: 1,
-  stonewall: 3,
-  hedge: HEDGE_LOOKS,
+  stonewall: localCount('stonewall'),
+  hedge: localCount('hedge'),
   watchtower: 1,
-  brazier: 2,
+  brazier: localCount('brazier'),
   noticeboard: 1,
   smithy: 3,
   camp: 1,
@@ -128,7 +130,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   rock: 4,
   stump: 2,
   bush: 4,
-  gravestone: 7,
+  gravestone: localCount('gravestone'),
   ruin: 6,
   altar: 1,
   rubble: 2,
@@ -168,11 +170,11 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   sanctumwall: 1,
   oratory: 2,
   belltower: 1,
-  saint: 3,
+  saint: localCount('saint'),
   ossuary: 1,
-  cryptgate: 1,
+  cryptgate: localCount('cryptgate'),
   tomb: TOMB_VARIANTS,
-  barricade: 2,
+  barricade: localCount('barricade'),
   gibbet: 1,
   colossus: 3,
   colonnade: 2,
@@ -193,6 +195,8 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
 export function buildModel(name: ModelName, variant: number): VoxelModel {
   const n = MODEL_VARIANTS[name] ?? 1;
   const v = ((Math.trunc(variant) % n) + n) % n;
+  const own = localShape(name, v);
+  if (own) return own;
   switch (name) {
     case 'lychgate': return lychgate(v);
     case 'chest': return chest(v);

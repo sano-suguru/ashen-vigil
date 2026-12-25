@@ -1,8 +1,10 @@
 // 探索場所の組み立て。場所ごとの定義（gen/sites/*）が、手で決めた部屋のつながりと、段階ごとの物・敵・仕掛けを持つ。
 // 同じ場所でも、始めたゲームごとに左右・上下の反転と縁の揺れ、物と敵の細かな位置が変わる。
 import { dressLand } from './land';
+import { freeStuck } from './land/compose';
+import { local } from '../land/common';
 import { Rng, valueNoise } from '../../core/rng';
-import { WORLD_W, WORLD_H, CELL, GRID_W } from '../../game/constants';
+import { WORLD_W, WORLD_H, CELL, GRID_W, BRAZIER_FIRE_Z } from '../../game/constants';
 import { Zone, type Prop, type Pack, FREE, SOLID, WATERY, SHUT } from '../zone';
 import { Carver, plainGround, bridgeCells, GROUND_OF, TREES, type Barrier, type Pt } from './carve';
 import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from '../terrain';
@@ -49,12 +51,13 @@ export class Build {
   /** 木立や茂みを置かない所。 */
   readonly clear: { x: number; y: number; r: number }[] = [];
   private uid = 0;
-  /** 聖都の区画か（柵や火鉢を、村ではなく聖堂の作りにする）。 */
-  get city(): boolean { return this.def.land === 'city' || this.def.id === 'city'; }
+  /** 立っている土地（field・marsh・high・city）。本拠地ではどれでもない。 */
+  readonly land: string | undefined;
 
-  constructor(readonly z: Zone, readonly def: Pick<SiteDef, 'stages' | 'biome' | 'land'> & Partial<Pick<SiteDef, 'id'>>, flip = true) {
+  constructor(readonly z: Zone, readonly def: Pick<SiteDef, 'stages' | 'biome'> & Partial<Pick<SiteDef, 'id' | 'land'>>, flip = true) {
     this.rng = new Rng(z.seed ^ 0x51f7);
     this.c = new Carver(z, this.rng);
+    this.land = def.land === 'home' ? def.id : def.land;
     this.fx = flip && this.rng.chance(0.5); this.fy = flip && this.rng.chance(0.5);
   }
 
@@ -72,9 +75,11 @@ export class Build {
   dir(a: string, b: string): number { const p = this.stage(a), q = this.stage(b); return Math.atan2(q.y - p.y, q.x - p.x); }
   name(): string { return `s${this.uid++}`; }
 
-  put(kind: string, v: number, x: number, y: number, rot = 0, o: Partial<Prop> = {}): Prop { return this.z.put(kind, v, x, y, rot, o); }
+  /** どこにでもある物を、この土地の作りの型に変える（world/land/common.ts）。 */
+  own(kind: string, v: number): number { return local(kind, v, this.land); }
+  put(kind: string, v: number, x: number, y: number, rot = 0, o: Partial<Prop> = {}): Prop { return this.z.put(kind, this.own(kind, v), x, y, rot, o); }
   /** 戸口（モデルの南面）を ang へ向けて置く。 */
-  face(kind: string, v: number, p: Pt, ang: number, o: Partial<Prop> = {}): Prop { return this.z.put(kind, v, p.x, p.y, ang - Math.PI / 2, o); }
+  face(kind: string, v: number, p: Pt, ang: number, o: Partial<Prop> = {}): Prop { return this.put(kind, v, p.x, p.y, ang - Math.PI / 2, o); }
   decor(kind: string, v: number, x: number, y: number, rot = this.rng.range(0, 6.28)): void { this.z.decor.push({ kind, variant: v, x, y, r: 0, rot }); }
   relic(name: keyof typeof RELICS, x: number, y: number, rot?: number): void { this.decor('relic', RELICS[name], x, y, rot); }
 
@@ -117,7 +122,7 @@ export class Build {
 
   spot(kind: string, at: Pt, label: string, o: { id?: string; r?: number; data?: string; look?: [string, number, number]; when?: string; unless?: string } = {}): string {
     const id = o.id ?? this.name();
-    this.z.spots.push({ id, kind, x: at.x, y: at.y, r: o.r ?? 26, label, ...(o.data !== undefined ? { data: o.data } : {}), ...(o.look ? { look: o.look } : {}), ...(o.when ? { when: o.when } : {}), ...(o.unless ? { unless: o.unless } : {}) });
+    this.z.spots.push({ id, kind, x: at.x, y: at.y, r: o.r ?? 26, label, ...(o.data !== undefined ? { data: o.data } : {}), ...(o.look ? { look: [o.look[0], this.own(o.look[0], o.look[1]), o.look[2]] } : {}), ...(o.when ? { when: o.when } : {}), ...(o.unless ? { unless: o.unless } : {}) });
     return id;
   }
   /** 宝の櫃。tier が高いほど良い物が入る。 */
@@ -142,8 +147,7 @@ export class Build {
   light(x: number, y: number, r = 150, z = 14, rgb: readonly [number, number, number] = [1, 0.62, 0.3], o: Partial<{ k: number; flicker: number; fire: boolean; pulse: boolean }> = {}): void {
     this.z.lights.push({ x, y, r, z, rgb, k: o.k ?? 1, flicker: o.flicker ?? 1, fire: o.fire ?? true, ...(o.pulse ? { pulse: true } : {}) });
   }
-  /** 火鉢。聖都の物は、足の高い聖堂の型（1）。 */
-  brazier(x: number, y: number, r = 170): void { this.z.put('brazier', this.city ? 1 : 0, x, y, 0); this.light(x, y, r, 11); }
+  brazier(x: number, y: number, r = 170): void { this.light(x, y, r, BRAZIER_FIRE_Z[this.put('brazier', 0, x, y).variant]); }
 
   /** 壁を折れ線に沿って立てる。gap の割合で崩れて抜ける。len は一切れの長さ。 */
   wall(kind: 'stonewall' | 'palisade' | 'citywall' | 'sanctumwall', pts: readonly Pt[], o: { gap?: number; v?: number; tag?: string } = {}): void {
@@ -153,7 +157,7 @@ export class Build {
       for (let j = 0; j < n; j++) {
         if (this.rng.chance(o.gap ?? 0)) continue;
         const t = (j + 0.5) / n, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
-        this.z.put(kind, o.v ?? this.rng.int(0, kind === 'palisade' ? 3 : kind === 'citywall' ? 5 : kind === 'sanctumwall' ? 0 : 2), x, y, ang, o.tag ? { tag: o.tag } : {});
+        this.put(kind, o.v ?? this.rng.int(0, kind === 'palisade' ? 3 : kind === 'citywall' ? 5 : kind === 'sanctumwall' ? 0 : 2), x, y, ang, o.tag ? { tag: o.tag } : {});
       }
     }
   }
@@ -170,7 +174,7 @@ export class Build {
       if (this.rng.chance(0.18)) continue;
       const u = (i - (cols - 1) / 2) * 38 + this.rng.range(-4, 4), v = (j - (rows - 1) / 2) * 50 + this.rng.range(-4, 4), x = p.x + u * c - v * s, y = p.y + u * s + v * c;
       if (!this.z.fits(x, y, 6)) continue;
-      this.z.put('gravestone', this.rng.chance(broken) ? this.rng.int(4, 6) : this.rng.int(0, 3), x, y, rot + this.rng.range(-0.12, 0.12));
+      this.put('gravestone', this.rng.chance(broken) ? this.rng.int(4, 6) : this.rng.int(0, 3), x, y, rot + this.rng.range(-0.12, 0.12));
       if (this.rng.chance(0.3)) this.decor('bonebits', this.rng.int(0, 2), x + this.rng.range(-8, 8), y + 14);
     }
   }
@@ -181,7 +185,7 @@ export class Build {
     for (let i = 0; i < n; i++) {
       const a = a0 + (i / n) * 6.283;
       if (skip.some((q) => Math.abs(Math.atan2(Math.sin(a - q), Math.cos(a - q))) < 0.4)) continue;
-      this.z.put(kind, typeof v === 'number' ? v : v(), s.x + Math.cos(a) * s.r * k, s.y + Math.sin(a) * s.r * k, faceIn ? a + Math.PI / 2 : this.rng.range(0, 6.28));
+      this.put(kind, typeof v === 'number' ? v : v(), s.x + Math.cos(a) * s.r * k, s.y + Math.sin(a) * s.r * k, faceIn ? a + Math.PI / 2 : this.rng.range(0, 6.28));
     }
   }
   /** 前哨：灯すと、門から行き来できる。guard の群れを倒すまで灯せない。 */
@@ -216,7 +220,7 @@ export class Build {
   /** 奥の扉を閉ざす物：side の向きに直角な線で塞ぎ、仕掛けが解けるまで通さない。 */
   shutGate(from: string, to: string, kind = 'barricade', t = 0.5, v = 0, w = 90): Pt {
     const pts = this.link(from, to), i = Math.max(1, Math.min(pts.length - 2, Math.round(t * (pts.length - 1)))), p = pts[i], q = pts[i + 1], a = Math.atan2(q.y - p.y, q.x - p.x), n = Math.max(1, Math.round((w * 2) / 54));
-    for (let k = 0; k < n; k++) { const o = (k - (n - 1) / 2) * 54; this.z.put(kind, v, p.x - Math.sin(a) * o, p.y + Math.cos(a) * o, a + Math.PI / 2, { tag: 'bossgate' }); }
+    for (let k = 0; k < n; k++) { const o = (k - (n - 1) / 2) * 54; this.put(kind, v, p.x - Math.sin(a) * o, p.y + Math.cos(a) * o, a + Math.PI / 2, { tag: 'bossgate' }); }
     // 塞ぐ物の間をすり抜けないよう、帯のマスも閉じる（開く時に、まとめて空ける）。
     this.z.disc(p.x, p.y, 44, 3);
     this.c.cells(p.x - w * 1.6, p.y - w * 1.6, p.x + w * 1.6, p.y + w * 1.6, (px, py, k) => { const dx = px - p.x, dy = py - p.y; if (Math.abs(dx * Math.cos(a) + dy * Math.sin(a)) < 13 && (this.z.nav[k] === 0 || this.c.open[k] && Math.hypot(dx, dy) < w * 1.1)) this.z.nav[k] = 3; });
@@ -400,6 +404,7 @@ export function buildSite(def: SiteDef, seed: number): Zone {
   const start = z.marks.get('in') ?? [...z.marks.values()][0];
   const at = z.near(start.x, start.y, 7);
   z.marks.set('in', at);
+  freeStuck(b, at);
   c.reach(at);
   return z;
 }
