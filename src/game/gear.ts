@@ -6,7 +6,7 @@ import { UNIQUES } from './uniques';
 import { rollVirtue, VIRTUES } from './virtues';
 
 export interface Base { name: string; kind: ItemKind; fam?: Family; wpn?: number; armor?: number; stat?: readonly (readonly [StatKey, number])[]; names: readonly string[]; lore: readonly string[] }
-/** 名は、中世ヨーロッパに実在した武具から、等級ごとの絵（art/stack/arms.ts・ui/icons.ts）の形に合う物を選ぶ。 */
+/** 名は、中世ヨーロッパに実在した武具から、等級ごとの絵（art/stack/arms.ts・ui/weapon-art.ts）の形に合う物を選ぶ。 */
 export const BASES: Record<string, Base> = {
   sword: { name: '剣と盾', kind: 'weapon', fam: 'sword', wpn: 1, stat: [['armor', 8]], names: ['バゼラード', 'ファルシオン', 'ロングソード', 'バスタードソード'], lore: ['欠けた刃は、パンを切るのにも使われていた。', '市場の見回りが下げていた。鞘の方が立派だった。', '革の巻き直しが三度。持ち主は三人いたらしい。', '翼の形の鍔に、祝福を受けた日付が彫ってある。その冬に都が落ちた。'] },
   great: { name: '両手武器', kind: 'weapon', fam: 'great', wpn: 1, names: ['フェリングアックス', 'ツヴァイヘンダー', 'ハルバード', 'バトルアックス'], lore: ['薪小屋の壁に、掛かっていた跡だけが残る。', '倍の給金をもらう兵の剣。給金は二月分、未払いだった。', '門を守る列の得物。長さを揃えるため、柄の端が切ってある。', '両の刃で減り方が違う。片方は人に、片方は扉に使われた。'] },

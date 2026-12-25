@@ -1,5 +1,5 @@
 // 主人公の得物。系統ごとの 4 等級と、固有の武器 14 本を、色でなく輪郭から変える（設計書「武器」）。
-// 形は、握った手を原点に、柄の向き t・刃の向き u・面の向き v で組む。装備の絵（ui/icons.ts）も同じ形から焼く。
+// 形は、握った手を原点に、柄の向き t・刃の向き u・面の向き v で組む。装備の絵（ui/weapon-art.ts）は、小さくても読めるように別に描くので、形を変えたら合わせて直す。
 import { Model, Part, add, hsh, ramp, type Mat, type Ramp, type V3 } from './kit';
 
 export const norm = (v: V3): V3 => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };

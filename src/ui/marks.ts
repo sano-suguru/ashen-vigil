@@ -1,11 +1,20 @@
 // 変化（技に付ける物）・能力・建てる物の絵。変化と能力は、くすんだ銀に彫った紋で揃え、色は属性の一色だけを差す。並べて見る絵なので、一つずつが目立つと画面が騒がしくなる。
+import { Cut, type Ramp4 } from './cut';
 import { Fine, tone, type Tones } from './draw';
-import { along, arrow, bell, blade, bone, fire, M, pool, skull, sword, type Draw, type Pt } from './skill-art';
+import { along, arrow, bone, fire, M, pool, sword, type Draw, type Pt } from './stuff';
+import { bell, jaws, N, skull as face } from './skill-art';
 
 const MARK_SIZE = 24;
 /** 紋の地金。 */
 const P: Tones = [0xd8d2c4, 0xa39c8f, 0x716b63, 0x4a4642, 0x2d2a29];
 const INK = 0x100d0e;
+/** 1 画素ずつ切り出す紋の地金。 */
+const S: Ramp4 = [0xdcd6c8, 0xa29b8e, 0x6c665f, 0x423e3b];
+const ray = (cx: number, cy: number, a: number) => (r: number, w: number): Pt => [cx + Math.cos(a) * r - Math.sin(a) * w, cy + Math.sin(a) * r + Math.cos(a) * w];
+/** 二面の楔。q は中心からの向き。 */
+const wedge = (p: Cut, q: (r: number, w: number) => Pt, r0: number, r1: number, w: number, t: Ramp4): void => { p.facet([q(r0, -w), q(r1, 0), q(r0, w)], t[2]); const lit = q(r0, -w)[0] + q(r0, -w)[1] < q(r0, w)[0] + q(r0, w)[1] ? -w : w; p.paint([q(r0, lit), q(r1, 0), q(r0, 0)], t[0]); };
+
+
 const drop = (p: Fine, x: number, y: number, r: number, t: Tones): void => { p.fill(x - r, y - r * 2.5, x + r, y + r, (X, Y) => { const v = (y - Y) / (r * 2.4), w = v <= 0 ? Math.sqrt(Math.max(0, 1 - ((Y - y) / r) ** 2)) : (1 - v) ** 0.8; return v > 1 || Math.abs(X - x) > w * r ? -1 : tone(t, 0.34 + ((X - x) / r) * 0.3 + ((Y - y) / r) * 0.12, X, Y); }); p.ball(x - r * 0.36, y - r * 0.2, r * 0.2, [t[0], t[0]]); };
 const ring = (p: Fine, x: number, y: number, r: number, w: number, t: Tones, ry = r): void => { p.fill(x - r, y - ry, x + r, y + ry, (X, Y) => { const u = (X - x) / r, v = (Y - y) / ry, d = Math.hypot(u, v); return d > 1 || d < 1 - w / r ? -1 : tone(t, 0.34 + (u + v) * 0.26, X, Y); }); };
 const eye = (p: Fine, x: number, y: number, w: number, iris: Tones): void => { p.fill(x - w, y - w, x + w, y + w, (X, Y) => { const h = w * 0.62 * (1 - ((X - x) / w) ** 2), d = Math.abs(Y - y); return d > h ? -1 : d > h - 1.3 ? tone(P, 0.16 + (Y > y ? 0.34 : 0), X, Y) : 0x1c191b; }); p.ball(x, y, w * 0.36, iris); p.ball(x, y, w * 0.15, [INK, INK]); p.ball(x - w * 0.12, y - w * 0.14, 0.6, [0xf4efe0, 0xf4efe0]); };
@@ -16,30 +25,35 @@ const plume = (p: Fine, x0: number, y0: number, x1: number, y1: number, w: numbe
 const link = (p: Fine, x: number, y: number, a: number, r: number, t: Tones): void => { const c = Math.cos(a), s = Math.sin(a); p.fill(x - r * 1.6, y - r * 1.6, x + r * 1.6, y + r * 1.6, (X, Y) => { const u = (X - x) * c + (Y - y) * s, v = -(X - x) * s + (Y - y) * c, d = Math.hypot(Math.max(0, Math.abs(u) - r * 0.7), v); return d > r * 0.78 || d < r * 0.34 ? -1 : tone(t, 0.36 + ((X - x) + (Y - y)) / r * 0.2, X, Y); }); };
 const candle = (p: Fine, x: number, y: number, h: number, w: number, f: number): void => { p.glow(x, y - h, f, 0xd08a3c, 0.4); p.fill(x - w / 2, y - h, x + w / 2, y, (X, Y) => tone(M.bone, 0.2 + ((X - x) / w + 0.5) * 0.5 + (Y - y + h < 1.4 ? -0.16 : 0), X, Y)); fire(p, x, y - h - 0.4, f, f * 0.5, 0.08); };
 const flask = (p: Fine, x: number, y: number, r: number, t: Tones): void => { p.poly([[x - r * 0.3, y - r * 1.9], [x + r * 0.3, y - r * 1.9], [x + r * 0.3, y - r * 0.8], [x - r * 0.3, y - r * 0.8]], M.moon, 0.4); p.ball(x, y, r, [0x9fb0ba, 0x5f7788, 0x33424e, 0x232e3a, 0x161d25]); p.fill(x - r, y - r * 0.2, x + r, y + r, (X, Y) => (Math.hypot(X - x, Y - y) < r * 0.8 ? tone(t, 0.3 + (X - x) / r * 0.24 + (Y - y) / r * 0.2, X, Y) : -1)); p.bar(x - r * 0.46, y - r * 1.95, x + r * 0.46, y - r * 1.95, 1.8, M.hide); p.ball(x - r * 0.44, y - r * 0.4, 0.8, [0xf4f6f4, 0xf4f6f4]); };
-const jaws = (p: Fine): void => { const half = (b: boolean): void => { p.fill(1, 5, 23, 21, (X, Y) => { const d = Math.hypot((X - 12) / 10, (Y - 13.4) / 6); return d < 1 && d > 0.78 && Y < 13.4 === b ? tone(P, 0.3 + (Y - 8) * 0.05, X, Y) : -1; }); }, tooth = (x: number, y: number): void => { p.face([[x - 1.6, y], [x, y - 5.4], [x + 0.2, y]], P[0]); p.face([[x + 0.2, y], [x, y - 5.4], [x + 1.6, y]], P[2]); }; half(true); for (const x of [6.4, 12, 17.6]) tooth(x, 10.6 + Math.abs(x - 12) * 0.2); p.ball(12, 13.8, 2.6, M.red, 1.6); half(false); for (const x of [4.6, 9.4, 14.6, 19.4]) tooth(x, 19 - ((x - 12) / 7.6) ** 2 * 2.6); };
-const spikes = (p: Fine, list: readonly (readonly [number, number, number, number])[], t: Tones): void => { for (const [x, y, h, w] of list) { p.face([[x - w * 0.5, y], [x + w * 0.16, y - h], [x + w * 0.04, y]], t[1]); p.face([[x + w * 0.04, y], [x + w * 0.16, y - h], [x + w * 0.56, y]], t[3]); } };
-/** 曲がって戻る矢印ではなく、投げて返る曲刃。 */
-const crescent = (p: Fine, x: number, y: number, r: number, a: number, w: number, t: Tones): void => { const ox = Math.cos(a) * w, oy = Math.sin(a) * w; p.fill(x - r, y - r, x + r, y + r, (X, Y) => (Math.hypot(X - x, Y - y) > r || Math.hypot(X - x - ox, Y - y - oy) < r * 0.98 ? -1 : tone(t, Math.min(0.8, (r - Math.hypot(X - x, Y - y)) / w * 0.7 + 0.06), X, Y))); };
+
+/** 大きな形一つで示す紋。1 画素ずつ切り出す。頭の字は m が変化、t が能力。 */
+const HARD: Record<string, (p: Cut) => void> = {
+  'm:echo'(p) { p.moon(16, 11.5, 9.4, 21, 12.5, 8.4, [S[2], S[2], S[3], S[3]], 1); p.moon(11, 11.5, 10.4, 17, 12.5, 9.4, S, 1); },
+  'm:split'(p) { p.facet([[0.5, 10.5], [8.5, 10.5], [8.5, 12.5], [0.5, 12.5]], S[1]); for (const a of [-0.62, 0.62, 0]) wedge(p, ray(6, 11.5, a), 4, 17, 3, S); p.orb(6.5, 11.5, 3, N.gold); },
+  'm:wide'(p) { p.moon(11.5, 14, 12, 11.5, 20, 12.4, S, 1); p.orb(11.5, 19, 3, N.gold); },
+  'm:narrow'(p) { for (let i = 0; i < 4; i++) wedge(p, ray(11.5, 11.5, 0.7854 + i * 1.5708), 15, 4.6, 3.6, S); p.orb(11.5, 11.5, 3, N.flame); },
+  'm:embers'(p) { const f = (x: number, h: number, w: number): void => { for (const [k, c] of [[1, N.flame[2]], [0.7, N.flame[1]], [0.4, N.flame[0]]] as const) p.shape((X, Y) => { const v = (17 - Y) / (h * k), u = X - x - Math.sin(v * 3) * w * 0.16; return v >= 0 && v <= 1 && Math.abs(u) <= (w / 2) * k * (v < 0.25 ? 0.8 + v * 0.8 : ((1 - v) / 0.75) ** 0.8) ? c : -1; }, k === 1 ? 1 : 0); }; f(6, 10, 8); f(17, 9, 7); f(12, 16, 10); p.facet([[1.5, 16.5], [21.5, 16.5], [18.5, 21.5], [4.5, 21.5]], (x, y) => (y < 18 ? S[1] : x < 11 ? S[2] : S[3])); },
+  'm:trap'(p) { for (const a of [-1.5708, 2.618, 0.5236]) wedge(p, ray(11.5, 13, a), 1, 12.4, 3.8, S); p.orb(11.5, 13, 3, N.blood); },
+  'm:burst'(p) { for (let i = 0; i < 8; i++) { const q = ray(11.5, 11.5, i * 0.7854 + 0.3927); p.facet([q(5, -3.6), q(12.6, 0), q(5, 3.6)], i & 1 ? N.blood[2] : N.blood[1], 0); } face(p, 5, 5, S); },
+  'm:chain'(p) { const link = (cx: number, cy: number, t: Ramp4): void => { p.shape((x, y) => { const u = (x - cx - (y - cy)) * 0.7071, v = (x - cx + (y - cy)) * 0.7071, d = Math.hypot(Math.max(0, Math.abs(u) - 3), v); return d <= 4 && d > 1.7 ? (v < -0.4 ? t[0] : v < 2 ? t[1] : t[2]) : -1; }); }; link(5.5, 17.5, S); link(17.5, 5.5, S); link(11.5, 11.5, N.gold); },
+  'm:return'(p) { p.ring(11.5, 11.5, 10, 4, (x, y) => (y > 12 && x > 9 ? -1 : x + y < 18 ? S[0] : x + y < 24 ? S[1] : S[2]), 1); p.facet([[10.5, 11.5], [22.5, 12.5], [18.5, 21.5]], S[0]); p.paint([[14.5, 12.5], [22.5, 12.5], [18.5, 21.5]], S[1]); },
+  't:aftershock'(p) { for (const [a, b, x, y] of [[0.5, 9.5, 4, 11], [13.5, 22.5, 19, 9], [5.5, 17.5, 12, 1]] as const) { p.facet([[a, 20.5], [x, y], [b, 20.5]], S[2]); p.paint([[a, 20.5], [x, y], [a + (b - a) * 0.42, 20.5]], S[0]); } p.facet([[-0.5, 19.5], [23.5, 19.5], [23.5, 21.5], [-0.5, 21.5]], S[3]); },
+  't:traps'(p) { jaws(p, 11.5, 13.5, 11, 6.6, 7.4, S, N.blood[1]); },
+  't:fork'(p) { for (const [a, r] of [[-1.35, 13], [-0.22, 13]] as const) { const q = ray(10, 13.5, a); p.facet([q(0, -1.4), q(r - 5, -1.4), q(r - 5, 1.4), q(0, 1.4)], N.wood[1]); wedge(p, q, r - 5, r + 1, 3.4, N.steel); } const q = ray(10, 13.5, 2.356); p.facet([q(-2, -2), q(12, -2), q(12, 2), q(-2, 2)], (x, y) => (x + y < 23 ? N.wood[0] : N.wood[1])); },
+  'm:around'(p) { for (let i = 0; i < 4; i++) wedge(p, ray(11.5, 11.5, i * 1.5708), 2, 11.8, 3.4, S); p.orb(11.5, 11.5, 3, N.gold); },
+  't:tempo'(p) { for (const [y, x, w] of [[4.5, 16, 2.6], [18.5, 16, 2.6], [11.5, 22, 3.6]] as const) { p.facet([[x - 17, y], [x - 5, y - w], [x, y], [x - 5, y + w]], S[2]); p.paint([[x - 17, y], [x - 5, y - w], [x, y]], S[0]); } },
+  't:echoes'(p) { for (const s of [-1, 1]) p.ring(11.5, 11.5, 11.8, 1.5, (x) => ((x - 11.5) * s > 7.6 ? S[1] : -1), 1); bell(p, 5, 3, N.gold); },
+};
 
 const MOD: Record<string, Draw> = {
-  echo(p) { crescent(p, 17, 11.4, 7.6, 0.4, 4, [P[2], P[3], P[4]]); crescent(p, 11.4, 12.4, 9.6, 0.4, 5.4, P); },
-  split(p) { p.bar(2.4, 12, 9, 12, 2, P); for (const [x, y] of [[21.4, 3.6], [22.4, 12], [21.4, 20.4]] as const) blade(p, 8.4, 12, x, y, 3, P, 5); p.ball(8.4, 12, 1.8, M.brass); },
-  wide(p) { p.slash(12, 21, 18, 196, 344, 5.4, P, 0.92); p.slash(12, 21, 9.6, 200, 340, 2.6, [P[2], P[3], P[4]], 0.92); p.ball(12, 19.6, 1.7, M.brass); },
-  narrow(p) { for (const [x, y] of [[2.6, 2.6], [21.4, 2.6], [2.6, 21.4], [21.4, 21.4]] as const) blade(p, x, y, 12 + (x - 12) * 0.3, 12 + (y - 12) * 0.3, 2.8, P, 4); p.ball(12, 12, 2.4, M.ember); },
-  embers(p) { fire(p, 8.4, 18.6, 9.6, 5.6, 0.14); fire(p, 15, 18.6, 14, 7.4, 0.1); p.poly([[3, 18], [21, 18], [18.6, 21.6], [5.4, 21.6]], M.dark, 0.42); },
   hallow(p) { ring(p, 12, 17, 9.4, 1.5, M.brass, 4.4); p.bar(12, 3.4, 12, 17, 2.4, M.light); p.bar(7.4, 7.6, 16.6, 7.6, 2.4, M.light); },
   taintmark(p) { pool(p, 12, 16.4, 9.6, 4.6, M.rot); p.ball(9, 14.6, 2.6, M.rot); p.ball(15.4, 11.4, 1.7, M.rot); p.ball(12.4, 6.4, 1.2, M.rot); },
   blood(p) { drop(p, 12, 14.4, 5.8, M.blood); },
-  trap(p) { for (const [x, y, k] of [[12, 2.6, 0], [3.4, 19.4, 0], [20.6, 19.4, 2]] as const) { p.face([[12, 13.4], [12 + (y - 13.4) * 0.2, 13.4 - (x - 12) * 0.2], [x, y]], P[k]); p.face([[12, 13.4], [12 - (y - 13.4) * 0.2, 13.4 + (x - 12) * 0.2], [x, y]], P[k + 1]); } p.ball(12, 13.6, 2.4, P); },
   pull(p) { p.fill(3, 7, 20, 23, (X, Y) => { const d = Math.hypot(X - 11, Y - 14.4); return d < 6.8 && d > 4 && !(X < 11 && Y < 13) ? tone(P, 0.2 + (X - 6) * 0.05, X, Y) : -1; }); p.face([[2.8, 14.6], [5.6, 7.6], [8.6, 14.6]], P[0]); for (let i = 0; i < 2; i++) link(p, 16.4, 9.6 - i * 5.6, 1.5708, 2.8, [P[1], P[2], P[3], P[4]]); },
   hammer(p) { const { at } = along(4.4, 21.4, 15.6, 7); p.bar(...at(0), ...at(16), 2.2, M.wood); p.poly([at(11, -7), at(18.6, -7), at(18.6, 7), at(11, 7)], P, 0.42); p.bar(...at(11.4, 0), ...at(18.2, 0), 2, M.brass); },
-  burst(p) { for (let i = 0; i < 8; i++) { const a = i * 0.7854 + 0.3, r = i % 2 ? 8 : 10.6, c = Math.cos(a), s = Math.sin(a), w = 1.9; p.face([[12 + c * 3 - s * w, 12 + s * 3 + c * w], [12 + c * r, 12 + s * r], [12 + c * 3 + s * w, 12 + s * 3 - c * w]], i % 2 ? M.blood[2] : M.blood[1]); } skull(p, 12, 11, 4.8, P); },
-  chain(p) { link(p, 6.4, 17.6, -0.7854, 3.8, P); link(p, 17.6, 6.4, -0.7854, 3.8, P); link(p, 12, 12, -0.7854, 3.8, M.brass); },
-  return(p) { p.slash(12.4, 12.4, 9.4, 60, 330, 4, P); p.face([[13.6, 20.6], [21.6, 15.4], [20.8, 23]], P[0]); },
   seek(p) { eye(p, 12, 10.6, 10.4, M.red); p.face([[9.4, 18], [14.6, 18], [12, 22.6]], M.blood[1]); },
   thirst(p) { p.poly([[2.6, 4.4], [21.4, 4.4], [19, 9.4], [5, 9.4]], M.red, 0.46); for (const x of [6.8, 17.2]) { p.face([[x - 2, 8.4], [x + 0.2, 8.4], [x, 16.6]], P[0]); p.face([[x + 0.2, 8.4], [x + 2, 8.4], [x, 16.6]], P[2]); } drop(p, 12, 19.4, 2.7, M.blood); },
   wound(p) { p.face([[2.6, 20.4], [8, 9.4], [21.4, 3.4], [15.4, 14.8]], M.blood[3]); p.face([[4.6, 18.4], [9.6, 10.6], [19.6, 4.8], [14, 13]], M.blood[1]); p.face([[7.6, 15], [11, 11], [17, 6.6], [12.6, 11.6]], M.blood[0]); drop(p, 17.6, 20, 2, M.blood); },
-  around(p) { for (const [x, y] of [[12, 1.6], [22.4, 12], [12, 22.4], [1.6, 12]] as const) blade(p, 12 + (x - 12) * 0.2, 12 + (y - 12) * 0.2, x, y, 4, P, 5); p.ball(12, 12, 2.2, M.brass); },
   swift(p) { for (const [x, y, x1, y1, w] of [[4, 19.4, 21, 14.4, 2.4], [4, 17.4, 21.6, 8.6, 2.6], [4, 15, 19.4, 2.8, 2.6]] as const) plume(p, x, y, x1, y1, w, P); p.ball(4.6, 17.4, 2.2, M.brass); },
   linger(p) { p.face([[6, 4.4], [18, 4.4], [12.8, 12], [18, 19.6], [6, 19.6], [11.2, 12]], 0x2c363e); p.face([[8.2, 7.6], [15.8, 7.6], [12.2, 12], [11.8, 12]], M.brass[0]); p.face([[12, 13.4], [16.4, 19], [7.6, 19]], M.brass[1]); p.line(6, 4.4, 11.2, 12, P[1], 1.1); p.line(11.2, 12, 6, 19.6, P[1], 1.1); p.line(18, 4.4, 12.8, 12, P[2], 1.1); p.line(12.8, 12, 18, 19.6, P[2], 1.1); for (const y of [3.4, 20.6]) p.bar(4.6, y, 19.4, y, 2.2, P); },
 };
@@ -47,7 +61,6 @@ const MOD: Record<string, Draw> = {
 const TALENT: Record<string, Draw> = {
   // 刃
   edge(p) { sword(p, 4, 20.4, 20.6, 3.4, 3.8, P); p.glow(16.4, 7.4, 5, 0xf0e8d0, 0.7); p.line(13.6, 4.4, 19.4, 10.4, 0xfffbf0, 0.8); },
-  tempo(p) { for (const y of [5.4, 12, 18.6]) blade(p, 2.4 + (y === 12 ? 2.4 : 0), y + 1, 19 + (y === 12 ? 3 : 0), y - 1.4, 3.4, y === 12 ? P : [P[1], P[2], P[3]], 6); },
   deep(p) { for (const [x, l] of [[4.4, 0], [9.6, 1.4], [14.8, 0]] as const) { p.face([[x, 21 + l * 0.4], [x + 1.4, 12], [x + 5.4, 3 - l * 0.6], [x + 4, 13]], M.blood[1]); p.face([[x, 21 + l * 0.4], [x + 4, 13], [x + 5.4, 3 - l * 0.6], [x + 3, 12]], M.blood[3]); } },
   press(p) { sword(p, 20, 20.4, 4.4, 3.4, 3.2, [P[1], P[2], P[3]], [M.brass[2], M.brass[3]]); sword(p, 4, 20.4, 19.6, 3.4, 3.2, P); },
   execute(p) { p.bar(4, 2.6, 4, 21.6, 2, M.wood); p.bar(20, 2.6, 20, 21.6, 2, M.wood); p.bar(2.8, 3, 21.2, 3, 2.2, M.wood); p.poly([[5.6, 5.4], [18.4, 5.4], [18.4, 10.4], [5.6, 16]], P, 0.4); p.face([[5.6, 14.4], [18.4, 8.8], [18.4, 10.6], [5.6, 16.4]], M.blood[1]); p.bar(3, 21, 21, 21, 2.2, M.wood); },
@@ -55,13 +68,9 @@ const TALENT: Record<string, Draw> = {
   heft(p) { ring(p, 12, 6.4, 4.4, 2, P); p.poly([[7, 9], [17, 9], [21, 21], [3, 21]], P, 0.48); p.bar(6.4, 17, 17.6, 17, 1.2, [P[3], P[3]]); },
   crack(p) { p.poly([[3.6, 11.6], [5.4, 5.6], [9.4, 2.8], [14.6, 2.8], [18.6, 5.6], [20.4, 11.6], [19.6, 19], [12, 21.6], [4.4, 19]], P, 0.42); p.face([[4.6, 10.8], [19.4, 10.8], [19.4, 12.6], [4.6, 12.6]], INK); p.line(12, 12, 12, 21, P[3], 1); for (const [x, y, u, v] of [[15.4, 2.8, 12.6, 6.4], [12.6, 6.4, 15.6, 8.4], [15.6, 8.4, 14, 11]] as const) p.line(x, y, u, v, INK, 1.2); },
   steady(p) { p.poly([[9, 1.8], [15, 1.8], [15, 11], [18.4, 15.4], [22.4, 20.4], [16, 17.8], [14.4, 22.4], [12, 17.4], [9.6, 22.4], [8, 17.8], [1.6, 20.4], [5.6, 15.4], [9, 11]], M.wood, 0.4); for (const x of [11, 13.4]) p.line(x, 3, x, 13, M.wood[3], 0.7); },
-  aftershock(p) { spikes(p, [[5.4, 19.4, 8, 5.4], [11.6, 19.8, 16.4, 7], [18, 19.4, 10.6, 6]], P); p.bar(2, 20.4, 22, 20.4, 1.7, [P[3], P[4]]); },
-  echoes(p) { bell(p, 12, 3.8, 14, M.brass); for (const s of [-1, 1]) p.line(12 + s * 9.6, 6.4, 12 + s * 9.6, 12.4, P[2], 1.2); },
   // 弦
   aim(p) { ring(p, 13, 11, 9.4, 2, P); ring(p, 13, 11, 4.8, 1.7, M.red); arrow(p, 2.4, 21.6, 13.4, 10.6, 5, M.cloth); },
   far(p) { const { at } = along(3, 19, 21, 6.4); for (const [a, b, w] of [[0, 7, 3.4], [6.6, 14, 4.8], [13.6, 20.6, 6.4]] as const) { p.poly([at(a, -w / 2), at(b, -w / 2), at(b, w / 2), at(a, w / 2)], M.brass, 0.42); p.bar(...at(b, -w * 0.56), ...at(b, w * 0.56), 1.5, P); } p.ball(...at(21.4), 1.2, M.moon); },
-  traps: jaws,
-  fork(p) { p.bar(3.4, 20.6, 10.4, 13.6, 1.8, M.wood); arrow(p, 10, 14, 11.6, 2.4, 5, [M.wood[3], M.wood[3]]); arrow(p, 10, 14, 21.6, 12.4, 5, [M.wood[3], M.wood[3]]); p.ball(10.2, 13.8, 1.5, M.brass); },
   light(p) { plume(p, 3.4, 20.6, 20.6, 3.4, 4.8, P); },
   // 灰
   coal(p) { p.poly([[3, 14.4], [5.6, 7.4], [11, 4], [18, 6], [21.4, 12.4], [18.4, 19.6], [8, 20.6]], M.dark, 0.6); for (const [x, y, u, v] of [[6, 9.6, 11, 12.4], [11, 12.4, 9, 19], [11, 12.4, 18.6, 9]] as const) p.line(x, y, u, v, 0xe8832e, 1.3); p.ball(11, 12.4, 1.5, [0xffe2a0, 0xf6b04c]); },
@@ -113,9 +122,14 @@ const BUILD: Record<string, Draw> = {
 
 const cache = new Map<string, string>();
 /** half は、素材と同じ 14 画素の欄に出す小さな絵。 */
-const paint = (key: string, draw: Draw | undefined, half = false): string => { let u = cache.get(key); if (!u) { const p = new Fine(half ? 28 : MARK_SIZE); draw?.(p); cache.set(key, (u = p.settle(half).url())); } return u; };
+const paint = (key: string, draw: Draw | undefined, half = false): string => {
+  const at = `${key}${half ? '/2' : ''}`; let u = cache.get(at); if (u) return u;
+  if (HARD[key]) { const p = new Cut(half ? 28 : MARK_SIZE); HARD[key](p); u = (half ? p.half() : p).url(); } else { const p = new Fine(half ? 28 : MARK_SIZE); draw?.(p); u = p.settle(half).url(); }
+  cache.set(at, u); return u;
+};
 export const modIcon = (id: string): string => paint(`m:${id}`, MOD[id]);
-export const modIconSmall = (id: string): string => paint(`n:${id}`, MOD[id], true);
+export const modIconSmall = (id: string): string => paint(`m:${id}`, MOD[id], true);
 export const talentIcon = (id: string): string => paint(`t:${id}`, TALENT[id]);
 export const buildIcon = (id: string): string => paint(`b:${id}`, BUILD[id]);
-export const MARKED = { mods: Object.keys(MOD), builds: Object.keys(BUILD), talents: Object.keys(TALENT) };
+const hard = (k: string): string[] => Object.keys(HARD).filter((q) => q.startsWith(k)).map((q) => q.slice(2));
+export const MARKED = { mods: [...hard('m:'), ...Object.keys(MOD)], builds: Object.keys(BUILD), talents: [...hard('t:'), ...Object.keys(TALENT)] };

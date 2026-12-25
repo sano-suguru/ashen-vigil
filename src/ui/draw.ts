@@ -1,6 +1,6 @@
 // UI の絵筆。1 点＝UI の 1 画素。光は左上から当たり、縁は暗く取る（画面の中の人物や物と同じ約束）。
 import { pixelURL } from './png';
-import { mix, OUT } from '../art/stack/kit';
+import { OUT } from '../art/stack/kit';
 
 /** 明るい方から暗い方へ並べた色。 */
 export type Tones = readonly number[];
@@ -16,12 +16,15 @@ export const noise = (x: number, y: number, s = 0): number => { let h = (Math.im
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 /**
  * 0（明るい）〜1（暗い）を色の段へ割り当てる。
- * 1 画素ずつ塗る絵（枠・器）では網点で混ぜる。Fine から端数の座標で呼ばれた時は、網点を使わずに段の間を三つに刻む（小さな絵の網点は、汚れて見える）。
+ * 1 画素ずつ塗る絵（枠・器）では網点で混ぜる。Fine から端数の座標で呼ばれた時は、網点を使わずに最も近い段を選ぶ（小さな絵の網点は、汚れて見える）。
  */
 export function tone(t: Tones, k: number, x: number, y: number, dither = 0.55): number {
-  if (!Number.isInteger(x) || !Number.isInteger(y)) { const v = Math.max(0, Math.min(t.length - 1, Math.round(k * (t.length - 1) * 3) / 3)), i = Math.min(t.length - 2, Math.floor(v)); return mix(t[i], t[i + 1], v - i); }
+  if (!Number.isInteger(x) || !Number.isInteger(y)) return t[Math.max(0, Math.min(t.length - 1, Math.round(k * (t.length - 1))))];
   const v = k * (t.length - 1) + ((BAYER[(x & 3) + (y & 3) * 4] + 0.5) / 16 - 0.5) * dither; return t[Math.max(0, Math.min(t.length - 1, Math.round(v)))];
 }
+
+/** アイコンの縁の色。 */
+export const INK = 0x0b090c;
 
 export class Pix {
   readonly px: Int32Array;
@@ -39,7 +42,7 @@ export class Pix {
   }
   /** 面のある多角形。左上の縁が光り、右下の縁が沈む。base に関数を渡すと、丸みやひだを付けられる。 */
   poly(p: readonly (readonly [number, number])[], t: Tones, base: number | ((x: number, y: number) => number) = 0.42, slope = 0): this {
-    const X = p.map((q) => q[0]), Y = p.map((q) => q[1]), n = p.length;
+    const X = p.map((q) => q[0]), Y = p.map((q) => q[1]), n = p.length, cut = this instanceof Fine ? 0.5 : 0.2; // アイコンでは、光と平行に近い縁を光らせない（点々と散って汚れて見える）。
     return this.fill(Math.min(...X) - 1, Math.min(...Y) - 1, Math.max(...X) + 1, Math.max(...Y) + 1, (x, y) => {
       let on = false, best = 9, lit = 0;
       for (let i = 0, j = n - 1; i < n; j = i++) {
@@ -48,7 +51,7 @@ export class Pix {
         if (d < best) { best = d; lit = (qx + qy) / (d || 1); }
       }
       if (!on && best > 0.35) return -1;
-      return tone(t, (typeof base === 'number' ? base : base(x, y)) + (best < 1.1 ? (lit < -0.2 ? -0.36 : lit > 0.2 ? 0.32 : 0) : 0) + slope * ((x - X[0]) / 24), x, y, 0.08);
+      return tone(t, (typeof base === 'number' ? base : base(x, y)) + (best < 1.1 ? (lit < -cut ? -0.36 : lit > cut ? 0.32 : 0) : 0) + slope * ((x - X[0]) / 24), x, y, 0.08);
     });
   }
   /** 弧の刃（振った軌跡）。角は度。先へ行くほど太く明るい。 */
@@ -71,8 +74,6 @@ export class Pix {
   over(p: Pix, x = 0, y = 0): this { for (let j = 0; j < p.h; j++) for (let i = 0; i < p.w; i++) { const c = p.px[i + j * p.w]; if (c >= 0) this.set(x + i, y + j, c); } return this; }
   /** 塗った形のまわりに暗い縁を足す。 */
   outline(c = OUT): this { const src = this.px.slice(), W = this.w; for (let y = 0; y < this.h; y++) for (let x = 0; x < W; x++) { const i = x + y * W; if (src[i] >= 0) continue; if ((x > 0 && src[i - 1] >= 0) || (x < W - 1 && src[i + 1] >= 0) || (y > 0 && src[i - W] >= 0) || (y < this.h - 1 && src[i + W] >= 0)) this.px[i] = c; } return this; }
-  /** 色を寄せる（使えない物を沈める・染める）。 */
-  tint(c: number, k: number): this { for (let i = 0; i < this.px.length; i++) if (this.px[i] >= 0) this.px[i] = mix(this.px[i], c, k); return this; }
   image(): ImageData { const im = new ImageData(this.w, this.h); for (let i = 0; i < this.px.length; i++) { const c = this.px[i]; if (c < 0) continue; im.data[i * 4] = c >> 16; im.data[i * 4 + 1] = (c >> 8) & 255; im.data[i * 4 + 2] = c & 255; im.data[i * 4 + 3] = 255; } return im; }
   url(): string { return pixelURL(this.image()); }
 }
@@ -102,6 +103,13 @@ export class Fine extends Pix {
   }
   /** 塗った所を消す。 */
   cut(x0: number, y0: number, x1: number, y1: number, f: (x: number, y: number) => boolean): this { const R = FINE; for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) { const x = (i + 0.5) / R - 0.5, y = (j + 0.5) / R - 0.5; if (x >= x0 && x <= x1 && y >= y0 && y <= y1 && f(x, y)) this.px[i + j * this.w] = -1; } return this; }
+  /** 別に描いた部品を、まわりに暗い線を敷いて重ねる。重なった部品どうしが同じ色でも、境が読める。 */
+  layer(f: (p: Fine) => void): this {
+    const q = new Fine(this.n), w = this.w, on = (i: number, j: number): boolean => i >= 0 && j >= 0 && i < w && j < w && q.px[i + j * w] >= 0; f(q);
+    for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { const k = i + j * w; if (q.px[k] >= 0 || this.px[k] < 0) continue; for (let d = 1; d <= FINE; d++) if (on(i - d, j) || on(i + d, j) || on(i, j - d) || on(i, j + d)) { this.px[k] = INK; break; } }
+    for (let k = 0; k < q.px.length; k++) if (q.px[k] >= 0) this.px[k] = q.px[k];
+    return this;
+  }
   /** 平らな一面。 */
   face(p: readonly Pt[], c: number): this {
     const X = p.map((q) => q[0]), Y = p.map((q) => q[1]);
@@ -110,30 +118,32 @@ export class Fine extends Pix {
   override line(x0: number, y0: number, x1: number, y1: number, c: number, w = 1): this { const dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy || 1, h = w / 2; return this.fill(Math.min(x0, x1) - w, Math.min(y0, y1) - w, Math.max(x0, x1) + w, Math.max(y0, y1) + w, (x, y) => { const k = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / l2)); return Math.hypot(x - x0 - dx * k, y - y0 - dy * k) <= h ? c : -1; }); }
   /** 三日月。先（a1）へ行くほど厚く、内側へ暗くなる。 */
   override slash(cx: number, cy: number, r: number, a0: number, a1: number, w: number, t: Tones, squash = 1): this { return this.fill(cx - r, cy - r * squash, cx + r, cy + r * squash, (x, y) => { const q = moon(x, y, cx, cy, r, a0, a1, w, squash); return q < 0 ? -1 : tone(t, 0.1 + q * 0.6, x, y); }); }
-  /** 背に敷く振りの跡。濃さは a。 */
-  trail(cx: number, cy: number, r: number, a0: number, a1: number, w: number, c: number, a = 0.6, squash = 1): this { return this.under((x, y) => { const q = moon(x, y, cx, cy, r, a0, a1, w, squash); return q < 0 ? 0 : a * (1 - q * 0.65); }, c); }
   /** 背に敷く光。中ほどが濃く、縁へ消える。 */
   glow(x: number, y: number, r: number, c: number, a = 0.5, ry = r): this { return this.under((X, Y) => { const d = Math.hypot((X - x) / r, (Y - y) / ry); return d >= 1 ? 0 : a * (1 - d) ** 1.4; }, c); }
   /** 背の一画素ごとに、濃さ f で色を重ねる。 */
   under(f: (x: number, y: number) => number, c: number): this { const n = this.n, R = FINE; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { let a = 0; for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) a += f(x + (i + 0.5) / R - 0.5, y + (j + 0.5) / R - 0.5); if (a > 0) this.lay(x, y, c, Math.min(1, a / (R * R))); } return this; }
-  /** k 倍の細かさで焼いた立体を載せる。 */
-  dense(im: ImageData, x: number, y: number, k: number): this { const s = FINE / k; for (let j = 0; j < im.height; j++) for (let i = 0; i < im.width; i++) { const a = (i + j * im.width) * 4; if (im.data[a + 3] <= 100) continue; const c = (im.data[a] << 16) | (im.data[a + 1] << 8) | im.data[a + 2]; for (let v = 0; v < s; v++) for (let u = 0; u < s; u++) { const X = (x + i) * s + u, Y = (y + j) * s + v; if (X >= 0 && Y >= 0 && X < this.w && Y < this.h) this.px[X + Y * this.w] = c; } } return this; }
-  /** 細かく塗った絵を 1 画素ずつにまとめ、沈めた色で縁取る。half なら、半分の大きさの絵としてまとめる（出来た絵を縮めると画素が欠ける）。背の地は使わない。 */
+  /**
+   * 細かく塗った絵を 1 画素ずつにまとめ、暗い縁で囲む。half なら、半分の大きさの絵としてまとめる（出来た絵を縮めると画素が欠ける）。
+   * 色は平均せず、その画素で最も広い色を一つ選ぶ。平均すると、面の境も輪郭も中間色でにじむ。
+   */
   settle(half = false): Pix {
-    const n = half ? this.n >> 1 : this.n, R = half ? FINE * 2 : FINE, out = new Pix(n), cov = new Float32Array(n * n), rgb = new Float32Array(n * n * 3);
-    for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) { const c = this.px[i + j * this.w]; if (c < 0) continue; const k = ((i / R) | 0) + ((j / R) | 0) * n; cov[k]++; rgb[k * 3] += c >> 16; rgb[k * 3 + 1] += (c >> 8) & 255; rgb[k * 3 + 2] += c & 255; }
-    const at = (k: number): number => ((rgb[k * 3] / cov[k]) << 16) | ((rgb[k * 3 + 1] / cov[k]) << 8) | (rgb[k * 3 + 2] / cov[k]) | 0;
+    const n = half ? this.n >> 1 : this.n, R = half ? FINE * 2 : FINE, out = new Pix(n), seen = new Map<number, number>();
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      const k = x + y * n, a = cov[k] / (R * R), base = this.ground && !half ? ((this.back[k * 3] << 16) | (this.back[k * 3 + 1] << 8) | this.back[k * 3 + 2] | 0) : -1;
-      let near = 0, r = 0, g = 0, b = 0; for (const [u, v] of SIDES) { const X = x + u, Y = y + v; if (X < 0 || Y < 0 || X >= n || Y >= n) continue; const q = X + Y * n; if (cov[q] < (R * R) / 2) continue; near++; r += rgb[q * 3] / cov[q]; g += rgb[q * 3 + 1] / cov[q]; b += rgb[q * 3 + 2] / cov[q]; }
-      if (a >= 0.5) { const c = at(k); out.px[k] = a > 0.95 ? c : mix(mix(c, OUT, 0.78), c, 0.35 + (a - 0.5) * 1.3); continue; }
-      if (!near) { out.px[k] = a > 0.2 ? mix(base < 0 ? OUT : base, at(k), a) : base; continue; }
-      const edge = mix(((r / near) << 16) | ((g / near) << 8) | (b / near) | 0, OUT, 0.84); out.px[k] = a > 0.12 ? mix(edge, at(k), a * 0.7) : edge;
+      seen.clear(); let on = 0, best = -1, most = 0;
+      for (let j = y * R; j < (y + 1) * R; j++) for (let i = x * R; i < (x + 1) * R; i++) { const c = this.px[i + j * this.w]; if (c < 0) continue; const k = (seen.get(c) ?? 0) + 1; seen.set(c, k); on++; if (k > most) { most = k; best = c; } }
+      if (on >= R * R * 0.45) out.px[x + y * n] = best;
     }
+    // 縁に一つだけ残った違う色は、隣の色に合わせる。
+    const src = out.px.slice(), near = (x: number, y: number): number => (x < 0 || y < 0 || x >= n || y >= n ? -1 : src[x + y * n]);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const c = src[x + y * n]; if (c < 0) continue; const four = [near(x - 1, y), near(x + 1, y), near(x, y - 1), near(x, y + 1)], in4 = four.filter((q) => q >= 0 && q !== INK);
+      if (four.every((q) => q >= 0) || in4.length < 2 || [...four, near(x - 1, y - 1), near(x + 1, y - 1), near(x - 1, y + 1), near(x + 1, y + 1)].includes(c)) continue;
+      out.px[x + y * n] = in4[0];
+    }
+    out.outline(INK); if (this.ground && !half) for (let k = 0; k < n * n; k++) if (out.px[k] < 0) out.px[k] = (this.back[k * 3] << 16) | (this.back[k * 3 + 1] << 8) | this.back[k * 3 + 2];
     return out;
   }
 }
-const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 /** 三日月の中なら、外の縁 0 〜内の縁 1。外なら -1。 */
 function moon(x: number, y: number, cx: number, cy: number, r: number, a0: number, a1: number, w: number, squash: number): number {
   const u = x - cx, v = (y - cy) / squash, d = Math.hypot(u, v); if (d > r || d < r - w) return -1;

@@ -1,13 +1,14 @@
-// 技・装備・素材の絵。技は「何が起きるか」の一場面、武器は手に持つ物と同じ立体から焼く（絵と実物がずれないように）。
+// 技・装備・素材の絵。技は「何が起きるか」の一場面、装備は手に取った一つの物。どちらも、暗い縁と三〜四段の面だけで描く。
 import { BASES } from '../game/gear';
 import type { Item } from '../game/types';
 import { UNIQUES } from '../game/uniques';
-import { ARM_MATS, ARMS, arm, shield, stringOf } from '../art/stack/arms';
-import { Model, Part, paintFigure, shadeFigure, type V3 } from '../art/stack/kit';
 import { NAMED } from './named-art';
 import { WEAR } from './wear-art';
-import { Fine, tone } from './draw';
-import { ground, G as T, SKILL, type Draw } from './skill-art';
+import { WEAPON } from './weapon-art';
+import { Cut } from './cut';
+import { Fine, type Pix, tone } from './draw';
+import { ground, SKILL } from './skill-art';
+import { G as T, type Draw } from './stuff';
 
 /** 技の絵の一辺。 */
 const SKILL_SIZE = 26;
@@ -19,38 +20,20 @@ const once = (k: string, f: () => string): string => { let u = cache.get(k); if 
 const FAM: Record<string, string> = {};
 /** 技の系統を教える（起動時に一度。技の表は規則の側にあるので、絵の側に写しを持たない）。 */
 export function skillFamilies(list: Record<string, { fam: string }>): void { for (const id in list) FAM[id] = list[id].fam; }
-export const skillIcon = (id: string, fam?: string): string => once(`s:${id}`, () => { const p = new Fine(SKILL_SIZE, ground(fam ?? FAM[id] ?? 'sword')); SKILL[id]?.(p); return p.settle().url(); });
+export const skillIcon = (id: string, fam?: string): string => once(`s:${id}`, () => { const p = new Cut(SKILL_SIZE, ground(fam ?? FAM[id] ?? 'sword')); SKILL[id]?.(p); return p.url(); });
 
 // ───── 装備
 
-/** 武器の立体を焼く細かさ。仕上がりの何倍で焼き、1 画素へまとめるか。 */
-const DENSE = 2;
-/** 武器：実際に持つ立体を、斜めに立てて焼く。 */
-function weaponFine(id: string, size: number): Fine {
-  const A = ARMS[id], two = id.startsWith('sword'), bow = /^(bow|murder|starfall)/.test(id), d: V3 = [0.68, 0, 0.73], e: V3 = [0.73, 0, -0.68], full = (size - 1) * DENSE;
-  // 荒く一度焼いて大きさを測り、枠に収まる細かさを求めて焼く。立体は細かさの三乗で重くなるので、少しずつ縮めて試さない。
-  const cast = (r: number): { im: ImageData; x: number; y: number; w: number; h: number } => {
-    const m = new Model(r, ARM_MATS, 34, 64), o: V3 = bow ? [0, 0, 22] : [-6, 0, 14 + A.back * 0.73]; arm(m, id, Part.ItemR, o, d, e);
-    if (bow) { const [p, q] = stringOf(id, o, d, e); m.cap(Part.ItemL, p, q, Math.max(0.8, 1 / r), 6, true); }
-    if (two) shield(m, +id[5], Part.ItemL, [6, 4, 14], [0, 1, 0], 9);
-    const b = shadeFigure(m, 0), im = new ImageData(b.width, b.height); paintFigure(b, im, ARM_MATS);
-    let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1; for (let y = 0; y < im.height; y++) for (let x = 0; x < im.width; x++) if (im.data[(x + y * im.width) * 4 + 3]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-    return { im, x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
-  };
-  const top = 1.35 * DENSE; let r = 0.7, b = cast(r); for (let i = 0; i < 4; i++) { r = Math.min(top, (r * full) / Math.max(b.w, b.h) * (i ? 0.985 : 1)); b = cast(r); if (Math.max(b.w, b.h) <= full) break; }
-  return new Fine(size).dense(b.im, Math.round((size * DENSE - b.w) / 2) - b.x, Math.round((size * DENSE - b.h) / 2) - b.y, DENSE);
-}
 export const gradeOf = (it: { level: number }): number => Math.min(3, Math.floor(it.level / 12));
-function itemFine(base: string, grade: number, unique?: string): Fine {
-  if (unique && ARMS[unique]) return weaponFine(unique, ITEM_SIZE);
-  const b = BASES[base]; if (b.fam) return weaponFine(`${b.fam}${grade}`, ITEM_SIZE);
-  const p = new Fine(ITEM_SIZE); (unique ? NAMED[unique] : (q: Fine): void => WEAR[base](q, grade))(p);
-  return p;
-}
 type Shown = Pick<Item, 'base' | 'level' | 'unique'>;
-export const itemArt = (it: Shown): string => once(`i:${it.base}:${gradeOf(it)}:${it.unique ?? ''}`, () => itemFine(it.base, gradeOf(it), it.unique).settle().url());
+function itemPix(it: Shown, half: boolean): Pix {
+  const b = BASES[it.base], u = it.unique, g = gradeOf(it), arm = u && WEAPON[u] ? u : !u && b.fam ? `${b.fam}${g}` : '';
+  if (arm) { const p = new Cut(ITEM_SIZE); WEAPON[arm](p); return half ? p.half() : p; }
+  const p = new Fine(ITEM_SIZE); if (u) NAMED[u](p); else WEAR[it.base](p, g); return p.settle(half);
+}
+export const itemArt = (it: Shown): string => once(`i:${it.base}:${gradeOf(it)}:${it.unique ?? ''}`, () => itemPix(it, false).url());
 /** 拾った知らせの行に出す、半分の大きさの絵。 */
-export const itemArtSmall = (it: Shown): string => once(`j:${it.base}:${gradeOf(it)}:${it.unique ?? ''}`, () => itemFine(it.base, gradeOf(it), it.unique).settle(true).url());
+export const itemArtSmall = (it: Shown): string => once(`j:${it.base}:${gradeOf(it)}:${it.unique ?? ''}`, () => itemPix(it, true).url());
 export const uniqueArt = (id: string): string => itemArt({ base: UNIQUES[id].base, level: 36, unique: id });
 export const baseIcon = (id: string): string => itemArt({ base: id, level: 24 });
 

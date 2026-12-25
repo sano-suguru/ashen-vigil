@@ -1,6 +1,6 @@
 // ふつうの防具と飾りの絵（一辺 28）。等級（0..3）で、材だけでなく形も変わる。左から光が当たり、布はひだ、金属は稜で丸みを見せる。
 import { type Fine, tone, type Tones } from './draw';
-import { G as T, skull, type Pt } from './skill-art';
+import { G as T, skull, type Pt } from './stuff';
 
 const VOID = 0x0e0b0d;
 /** 左右対称の形。右半分の点を上から並べる。 */
@@ -30,7 +30,7 @@ export const boot = (p: Fine, x: number, y: number, t: Tones, h = 18, k = 1): vo
   p.bar(...q(0.4, 0.9), ...q(13.8, 0.9), 1.5, T.ink); p.fill(x, y, x + 4 * k, y + 2, () => T.ink[3]);
 };
 /** 奥の一足を沈めて重ね、手前の一足を主役にする。 */
-export const boots = (p: Fine, t: Tones, h = 18): void => { boot(p, 2, 21.8, [t[1], t[2], t[3], t[4], t[4]], h - 1.4, 0.92); boot(p, 11.4, 25, t, h); };
+export const boots = (p: Fine, t: Tones, h = 18): void => { boot(p, 2, 21.8, [t[1], t[2], t[3], t[4], t[4]], h - 1.4, 0.92); p.layer((q) => boot(q, 11.4, 25, t, h)); };
 export const band = (p: Fine, t: Tones, r = 9, y = 17): void => { p.fill(2, 4, 26, 28, (x, Y) => { const d = Math.hypot(x - 14, Y - y); return d < r && d > r - 3 ? tone(t, 0.32 + (x + Y - 14 - y) * 0.032 + Math.abs(d - r + 1.7) * 0.13, x, Y) : -1; }); };
 export const cord = (p: Fine, t: Tones = T.leather, y = 9): void => { for (let i = 0; i < 26; i++) { const f = (k: number): Pt => [4 + k * 20, y - 6.6 + Math.sin(k * 3.1416) * 8]; p.line(...f(i / 26), ...f((i + 1) / 26), t[i % 3 ? 1 : 3], 1.25); } };
 
@@ -65,9 +65,9 @@ export const WEAR: Record<string, (p: Fine, g: number) => void> = {
     const t = g === 1 ? T.iron : T.steel, r = round(14, 7.4, 0.3, 0.34); for (let i = 2; i >= 0; i--) { const y = 17 + i * 2.6, w = 6.4 + i * 0.7; p.poly([[14 - w, y], [14 + w, y], [14 + w + 0.5, y + 3.2], [14 - w - 0.5, y + 3.2]], t, r); }
     p.poly(both([[3, 5.4], [5.4, 4], [6.2, 7.6], [8, 11], [7.4, 15], [6, 18.4], [0.1, 19.4]]), t, (x, y) => r(x) + (y - 11) * 0.012); p.line(14, 6, 14, 19, t[0], 0.8); p.line(14.8, 6, 14.8, 19, t[3], 0.7);
     if (g === 1) { for (const s of [-1, 1]) p.bar(14 + s * 4.4, 3, 14 + s * 5, 7.4, 1.8, T.leather); belt(p, 17.4, 6.6, T.leather); return; }
-    for (const s of [-1, 1]) { for (let i = 2; i >= 0; i--) p.ball(14 + s * (8.4 + i * 0.7), 8.4 + i * 2.2, 3.7 - i * 0.2, t, 3.3); }
+    for (const s of [-1, 1]) { p.layer((q) => q.poly([[14 + s * 7.4, 10], [14 + s * 12.4, 10], [14 + s * 12, 16.6], [14 + s * 8, 16.6]], t, r)); p.layer((q) => q.ball(14 + s * 9, 8, 4.6, t, 4.2)); }
     if (g === 2) { belt(p, 17.6, 6.4, T.leather); return; }
-    for (const s of [-1, 1]) { for (const a of [2.4, 4.8]) p.line(14 + s * a * 0.4, 17, 14 + s * a, 8, t[3], 0.7); p.slash(14 + s * 8.4, 8.4, 3.9, 184, 356, 1.3, [T.gold[0], T.gold[1], T.gold[2]]); } p.bar(10.4, 5.8, 17.6, 5.8, 1.3, T.gold); p.poly([[14, 8.6], [15.4, 11.4], [18, 12.4], [15.4, 13.4], [14, 17], [12.6, 13.4], [10, 12.4], [12.6, 11.4]], T.gold, 0.3); belt(p, 18.4, 6.2, T.gold, T.red);
+    for (const s of [-1, 1]) { p.bar(14 + s * 5, 11.6, 14 + s * 13, 11.6, 1.4, T.gold); } p.bar(10.4, 5.8, 17.6, 5.8, 1.3, T.gold); p.layer((q) => q.poly([[14, 7.6], [15.4, 11.4], [18, 12.4], [15.4, 13.4], [14, 17], [12.6, 13.4], [10, 12.4], [12.6, 11.4]], T.gold, 0.3)); belt(p, 18.4, 6.2, T.gold, T.red);
   },
   leather(p, g) {
     if (g === 0) { p.poly(both([[3, 3.6], [6.6, 4], [7, 8], [8.4, 11], [7, 17], [8.6, 25.6], [0.6, 25.6]]), T.leather, (x, y) => round(14, 8.6, 0.32)(x) + folds(14, 18, 1.4)(x, y)); collar(p, 3, 3.6); p.line(14, 6.6, 14, 25.4, T.leather[4], 1); for (let i = 0; i < 4; i++) { const y = 8.4 + i * 2.2; p.line(12.4, y, 15.6, y + 1.4, T.linen[1], 0.8); p.line(15.6, y, 12.4, y + 1.4, T.linen[2], 0.8); } belt(p, 18, 6.8, T.wood); return; }
@@ -107,8 +107,8 @@ export const WEAR: Record<string, (p: Fine, g: number) => void> = {
   ring(p, g) {
     const t = [T.iron, T.bronze, T.steel, T.gold][g]; band(p, t, 8.6, 18);
     if (g === 0) { p.poly([[10.4, 6.6], [17.6, 6.6], [16.6, 11], [11.4, 11]], T.iron, 0.36); p.line(12.4, 8.8, 15.6, 8.8, T.iron[4], 0.9); return; }
-    p.poly([[9.6, 9], [18.4, 9], [16.8, 12], [11.2, 12]], t, 0.36); if (g === 1) p.ball(14, 7, 3.7, T.green, 3.2); if (g === 2) { p.face([[14, 1], [9.6, 6], [14, 10.4]], T.blue[1]); p.face([[14, 1], [18.4, 6], [14, 10.4]], T.blue[2]); p.face([[14, 1], [12, 5.8], [9.6, 6]], T.blue[0]); p.face([[12, 5.8], [16, 5.8], [14, 10.4]], T.blue[1]); }
-    if (g === 3) { p.ball(14, 6.2, 4.4, T.red); for (const s of [-1, 1]) p.poly([[14 + s * 5, 9.4], [14 + s * 5.6, 4.6], [14 + s * 3, 8.4]], T.gold, 0.3); } p.ball(12.8, 5, 0.8, [0xfff8e8, 0xfff8e8]);
+    p.layer((q) => { q.poly([[9.6, 9], [18.4, 9], [16.8, 12], [11.2, 12]], t, 0.36); if (g === 1) q.ball(14, 7, 3.7, T.green, 3.2); if (g === 2) { q.face([[14, 1], [9.6, 6], [14, 10.4]], T.blue[1]); q.face([[14, 1], [18.4, 6], [14, 10.4]], T.blue[2]); q.face([[14, 1], [12, 5.8], [9.6, 6]], T.blue[0]); q.face([[12, 5.8], [16, 5.8], [14, 10.4]], T.blue[1]); }
+    if (g === 3) { q.ball(14, 6.2, 4.4, T.red); for (const s of [-1, 1]) q.poly([[14 + s * 5, 9.4], [14 + s * 5.6, 4.6], [14 + s * 3, 8.4]], T.gold, 0.3); } }); p.ball(12.8, 5, 0.8, [0xfff8e8, 0xfff8e8]);
   },
   charm(p, g) {
     cord(p, g > 1 ? T.steel : T.leather); if (g === 0) { skull(p, 14, 16.6, 5); } else if (g === 1) { p.poly(both([[5, 11.4], [6, 18], [3.4, 25], [0.1, 26.6]]), T.wood, round(14, 6, 0.34)); p.bar(14, 14.4, 14, 22.4, 1.5, [T.wood[4], T.wood[3]]); p.bar(10.8, 17, 17.2, 17, 1.5, [T.wood[4], T.wood[3]]); } else if (g === 2) { p.poly([[12.6, 11], [15.4, 11], [15.4, 15.6], [20, 15.6], [20, 18.4], [15.4, 18.4], [15.4, 27], [12.6, 27], [12.6, 18.4], [8, 18.4], [8, 15.6], [12.6, 15.6]], T.steel, 0.34); p.ball(14, 17, 1.7, T.blue); } else { band(p, T.gold, 8.4, 18); p.bar(14, 11, 14, 25, 1.9, T.gold); p.bar(7, 18, 21, 18, 1.9, T.gold); p.ball(14, 18, 2.5, T.fire); }
