@@ -123,7 +123,8 @@ export const MANOR: SiteDef = {
   exits: [{ at: 'in', to: 'high', label: '灰の野へ戻る' }, down('hall', 'manormid', 'manor', '厨房へ下りる')],
   stages: { in: [360, 2060, 170], drive: [900, 2060, 230, 1.3], court: [1580, 2060, 300, 1.1], well0: [1500, 1160, 220], kitchens: [900, 1140, 210], well1: [1600, 2960, 220], kennels: [920, 3000, 230], gallery: [2300, 1420, 230, 1.2], library: [2260, 640, 210], chapel: [2320, 2720, 230], cellar: [2300, 3460, 200], well2: [3020, 2720, 220], stairs: [3040, 1500, 190], hall: [3630, 2060, 315] },
   links: [['in', 'drive', 70], ['drive', 'court', 64], ['court', 'well0', 50], ['well0', 'kitchens', 42], ['kitchens', 'drive', 42], ['court', 'well1', 50], ['well1', 'kennels', 46], ['kennels', 'drive', 42], ['court', 'gallery', 50], ['well0', 'gallery', 44], ['gallery', 'library', 44], ['library', 'stairs', 40], ['court', 'chapel', 50], ['well1', 'chapel', 42], ['chapel', 'cellar', 42], ['cellar', 'well2', 42], ['chapel', 'well2', 46], ['gallery', 'stairs', 50], ['well2', 'stairs', 46, 0.04], ['stairs', 'hall', 58, 0.02]],
-  ground(b) { for (const id of ['court', 'gallery', 'hall', 'chapel', 'stairs', 'library', 'kitchens']) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.85, G_RUIN, [G_PAVE]); b.z.scorches.push({ x: s.x, y: s.y, r: s.r, age: 20 }); } },
+  // 大広間だけは焦げ跡を置かない。古い焦げ跡には草の芽が出るので、敷石の間が草地に見えてしまう。
+  ground(b) { for (const id of ['court', 'gallery', 'hall', 'chapel', 'stairs', 'library', 'kitchens']) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.85, G_RUIN, [G_PAVE]); if (id !== 'hall') b.z.scorches.push({ x: s.x, y: s.y, r: s.r, age: 20 }); } },
   build(b) {
     const { rng } = b, ct = b.stage('court'), hl = b.stage('hall'), st = b.stage('stairs');
     b.post(b.off('in', b.dir('in', 'drive') + 1.2, 70)); b.note(b.off('in', b.dir('in', 'drive') - 0.9, 90), 'manor-guests', ['noticeboard', 0, 0]);

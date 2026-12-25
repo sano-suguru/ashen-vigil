@@ -11,6 +11,10 @@ const strew = (g: Game, f: Foe, k: string, r: number, gap: number, type: Wound) 
   const span = 330, n = Math.round((span / gap) ** 2 * 3.1); let put = 0;
   for (let i = 0; i < n && put < 26; i++) { const d = span * Math.sqrt((i + 0.5) / n), a = i * 2.39996, x = f.homeX + Math.cos(a) * d, y = f.homeY + Math.sin(a) * d; if (!inShape(q, x, y, -r * 0.5)) continue; g.fx({ k, x, y, a, r, type }); put++; }
 };
+/** 主の間を貫く扇。遠い弧一本では足元に何も出ないので、内にも同じ向きの弧を重ね、どこに立っていても危ない側が読めるようにする（当たるのは一度だけ）。 */
+const fan = (x: number, y: number, dir: number, w: number): Shape[] => [FAR, 330, 190, 96].map((r) => arc(x, y, dir, r, w));
+/** 重ねた弧のうち、いちばん外の一つだけで絵を出す。 */
+const once = (show: (q: Shape) => void) => (q: Shape): void => { if (q.r === FAR) show(q); };
 /** 主の間に、まだ立っている黒い石。 */
 const stones = (g: Game, f: Foe): { x: number; y: number }[] => g.zone.posts.filter((p) => p.kind === 'highhold' && p.variant === HOLD.SHARD && Math.hypot(p.x - f.homeX, p.y - f.homeY) < 320);
 
@@ -20,7 +24,7 @@ export const HIGH_FORMS: Record<string, Move['run']> = {
   // 巨人の両の手が、谷の片側ずつを押さえる。押さえられた所の骨の束は潰れ、もう誰の体にもならない。
   *bones(g, f) {
     const x = f.homeX, y = f.homeY, a = face(g, f), show = strew(g, f, 'quake', 52, 84, 'blunt');
-    yield* steps(g, f, [0, 3.1416, 1.5708, -1.5708].map((d, i) => ({ s: [arc(x, y, a + d, FAR, 2.95)], wind: i ? 1.05 : 1.4 })), { type: 'blunt', fx: 'quake', pose: 'heave', rec: 2.2, show: (q) => { show(q); g.smash(q); } });
+    yield* steps(g, f, [0, 3.1416, 1.5708, -1.5708].map((d, i) => ({ s: fan(x, y, a + d, 2.95), wind: i ? 1.05 : 1.4 })), { type: 'blunt', fx: 'quake', pose: 'heave', rec: 2.2, show: once((q) => { show(q); g.smash(q); }) });
   },
   // 落ちない所を先に告げてから、そのとおりに落とす。
   *stargazer(g, f) {
@@ -43,7 +47,7 @@ export const HIGH_FORMS: Record<string, Move['run']> = {
   // もう一段だけ。螺旋の段が足元から下へ抜けていき、残る二つの踏み板だけが、一段ずつ回る。掘り切ると、膝をつく。
   *foreman(g, f) {
     const x = f.homeX, y = f.homeY, a0 = face(g, f) + 0.4, t = g.rng.chance(0.5) ? 1 : -1, open = 1.05, w = Math.PI - open;
-    yield* steps(g, f, [0, 1, 2, 3, 4].map((i) => ({ s: [0, Math.PI].map((d) => arc(x, y, a0 + t * i * 0.56 + Math.PI / 2 + d, FAR, w)), wind: i ? 1.1 : 1.5 })), { type: 'blunt', fx: 'rock', pose: 'slam', rec: 0, show: strew(g, f, 'rock', 42, 78, 'blunt') });
+    yield* steps(g, f, [0, 1, 2, 3, 4].map((i) => ({ s: [0, Math.PI].flatMap((d) => fan(x, y, a0 + t * i * 0.56 + Math.PI / 2 + d, w)), wind: i ? 1.1 : 1.5 })), { type: 'blunt', fx: 'rock', pose: 'slam', rec: 0, show: once(strew(g, f, 'rock', 42, 78, 'blunt')) });
     pose(f, 'kneel', 2.6); yield 2.6;
   },
   // 殻の外が見えた晩。光が主の間を満たし、冷えた黒い石の陰だけが残る。石が残っていなければ、自分の殻の欠片を落として陰を作る。
@@ -58,7 +62,7 @@ export const HIGH_FORMS: Record<string, Move['run']> = {
       g.fx({ k: 'vanish', x: f.x, y: f.y }); f.x = star.x; f.y = star.y; if (!pick) g.fx({ k: 'rock', x: s.x, y: s.y, r: 34, type: 'blunt' });
       const safe = circle(shade.x, shade.y, 48), dark = Math.atan2(shade.y - star.y, shade.x - star.x), wind = Math.max(i ? 1.05 : 1.4, 0.55 + Math.hypot(shade.x - h.x, shade.y - h.y) / 115);
       yield* steps(g, f, [{ s: [circle(hx, hy, FAR)], safe, wind }], { type: 'holy', fx: 'nova', pose: 'heave', rec: 0, show: () => {
-        g.fx({ k: 'nova', x: f.x, y: f.y, r: 120, type: 'holy' });
+        g.fx({ k: 'starnova', x: f.x, y: f.y, r: 120, type: 'holy' });
         for (let k = 1; k < 15; k++) g.fx({ k: 'starline', x: f.x, y: f.y, a: dark + (k / 15) * 6.283, r: 400, type: 'holy' }); // 陰の向きにだけ、光の筋が通らない
       } });
     }
@@ -74,7 +78,7 @@ export const HIGH_FORMS: Record<string, Move['run']> = {
   // 二つ打て。一つ休め。同じ所を続けて二度打ち、休みの間に次の所へ渡らせる。一つ目で動くと、二つ目に当たる。
   *heartward(g, f) {
     const x = f.homeX, y = f.homeY, on = [circle(x, y, 104), ring(x, y, FAR, 204)], mid = [ring(x, y, 204, 104)], beat = (s: Shape[], wind: number): { s: Shape[]; wind: number }[] => [{ s, wind }, { s, wind: 0.42 }];
-    const mine = Math.abs(Math.hypot(g.hero.x - x, g.hero.y - y) - 154) < 50, [p, q] = mine ? [mid, on] : [on, mid], show = strew(g, f, 'ring', 46, 84, 'blunt');
+    const mine = Math.abs(Math.hypot(g.hero.x - x, g.hero.y - y) - 154) < 50, [p, q] = mine ? [mid, on] : [on, mid], show = strew(g, f, 'ribrise', 34, 76, 'blunt');
     yield* steps(g, f, [...beat(p, 1.4), ...beat(q, 1.35), ...beat(p, 1.3), ...beat(q, 1.25)], { type: 'blunt', fx: 'ring', pose: 'heave', rec: 2.4, dmg: 0.8, show });
   },
 };

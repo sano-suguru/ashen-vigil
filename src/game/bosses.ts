@@ -100,7 +100,7 @@ export function* call(g: Game, f: Foe, kinds: readonly string[], o: { r?: number
   yield (o.t ?? 1) * 0.4 + 0.3;
 }
 /** 薙ぐ光。立っている物の陰には届かない。cover で物の側が変わる：何もなければ止まるだけ、break は主人公を庇った物が薙ぎ終わりに折れる（主のそばの物なら、主が下敷きになって崩れる）、mirror は近くで当て続けた光が跳ね返って物が割れ、主が崩れる。 */
-export function* sweepBeam(g: Game, f: Foe, o: { len: number; w: number; turn: number; dur: number; dmg?: number; type?: Wound; pose?: string; cover?: 'break' | 'mirror' }): Script {
+export function* sweepBeam(g: Game, f: Foe, o: { len: number; w: number; turn: number; dur: number; dmg?: number; type?: Wound; pose?: string; fx?: string; cover?: 'break' | 'mirror' }): Script {
   const d0 = face(g, f) - o.turn / 2;
   pose(f, o.pose ?? 'attack', o.dur + 1, 0.8); g.tell(f, line(f.x, f.y, d0, o.len, o.w), 0.85); g.fx({ k: 'chargeup', x: f.x, y: f.y, n: 0.85 });
   yield 0.85;
@@ -110,7 +110,7 @@ export function* sweepBeam(g: Game, f: Foe, o: { len: number; w: number; turn: n
     if (on && o.cover === 'mirror' && (held += 1 / 30) > 0.24) { g.fx({ k: 'starline', x: on.p.x, y: on.p.y, a: d + Math.PI, r: on.d, type: 'holy' }); g.smash(circle(on.p.x, on.p.y, 6)); yield* topple(g, f, 2.4); }
     if (!on) held = 0;
     if (on && o.cover === 'break' && inShape(line(f.x, f.y, d, o.len, o.w), h.x, h.y, h.r) && !inShape(line(f.x, f.y, d, len, o.w), h.x, h.y, h.r)) hid = on.p;
-    g.fx({ k: 'ray', x: f.x, y: f.y, a: d, r: len, n: o.w, type: o.type ?? 'holy' });
+    g.fx({ k: o.fx ?? 'ray', x: f.x, y: f.y, a: d, r: len, n: o.w, type: o.type ?? 'holy' });
     if (t - last > 0.35 && foeStrike(g, f, line(f.x, f.y, d, len, o.w), dmgOf(f) * (o.dmg ?? 0.8), o.type ?? 'holy', { push: 60 })) last = t;
     yield 1 / 30;
   }
@@ -254,9 +254,9 @@ Object.assign(FOES, {
     // 星座の形に落ちる。線の間が空く。
     M('constellation', 0, 900, 5, function* (g, f) { pose(f, 'sweep', 1.6, 1); const { x, y } = g.hero, a0 = g.rng.range(0, 6.283), n = f.phase ? 7 : 5; const pts = Array.from({ length: n }, (_, i) => ({ x: x + Math.cos(a0 + (i * 6.283 * 2) / n) * 130, y: y + Math.sin(a0 + (i * 6.283 * 2) / n) * 130 })); pts.forEach((p, i) => { const q = pts[(i + 1) % n], l = line(p.x, p.y, Math.atan2(q.y - p.y, q.x - p.x), hypot(q.x - p.x, q.y - p.y), 9); g.after(i * 0.12, () => g.tell(f, l, 1 - i * 0.04, true)); g.after(1.05 + i * 0.08, () => { if (f.state !== 'dead') { foeStrike(g, f, l, dmgOf(f), 'holy', { push: 60 }); g.fx({ k: 'starline', x: l.x, y: l.y, a: l.dir, r: l.r, type: 'holy' }); } }); }); yield 2.4; }),
     M('fall', 0, 900, 4, function* (g, f) { pose(f, 'heave', 1.3, 0.7); drops(g, f, { n: f.phase ? 16 : 10, r: 34, wind: 0.9, every: 0.14, spread: 160, type: 'holy', fx: 'star', lead: 0.5 }); yield 1.6; }),
-    M('rays', 0, 700, 7, (g, f) => sweepBeam(g, f, { len: 460, w: 10, turn: (g.rng.chance(0.5) ? 1 : -1) * 2.4, dur: 1.9, cover: 'mirror', pose: 'horn' }), { when: P(1) }),
+    M('rays', 0, 700, 7, (g, f) => sweepBeam(g, f, { len: 460, w: 10, turn: (g.rng.chance(0.5) ? 1 : -1) * 2.4, dur: 1.9, cover: 'mirror', pose: 'horn', fx: 'coldray' }), { when: P(1) }),
     M('step', 0, 120, 3.5, function* (g, f) { g.fx({ k: 'vanish', x: f.x, y: f.y }); const p = g.zone.near(f.homeX + g.rng.range(-190, 190), f.homeY + g.rng.range(-190, 190), 10); f.x = p.x; f.y = p.y; g.fx({ k: 'vanish', x: f.x, y: f.y }); yield 0.25; yield* bolt(g, f, { wind: 0.5, rec: 0.5, speed: 300, look: 'foemote', type: 'holy', n: 5, spread: 0.2 }); }),
-    M('well', 0, 900, 12, function* (g, f) { pose(f, 'heave', 2.4, 1.8); const x = f.x, y = f.y; g.tell(f, circle(x, y, 150), 1.9); g.fx({ k: 'chargeup', x, y, n: 1.9 }); for (let t = 0; t < 1.9; t += 1 / 30) { const h = g.hero, a = Math.atan2(y - h.y, x - h.x), d = hypot(x - h.x, y - h.y); if (d < 380 && h.ghost <= 0) { h.vx += Math.cos(a) * 11; h.vy += Math.sin(a) * 11; } yield 1 / 30; } foeStrike(g, f, circle(x, y, 150), dmgOf(f) * 1.8, 'holy', { push: 380, heavy: true }); g.fx({ k: 'nova', x, y, r: 150, type: 'holy' }); yield 1.1; }, { when: P(1) }),
+    M('well', 0, 900, 12, function* (g, f) { pose(f, 'heave', 2.4, 1.8); const x = f.x, y = f.y; g.tell(f, circle(x, y, 150), 1.9); g.fx({ k: 'chargeup', x, y, n: 1.9 }); for (let t = 0; t < 1.9; t += 1 / 30) { const h = g.hero, a = Math.atan2(y - h.y, x - h.x), d = hypot(x - h.x, y - h.y); if (d < 380 && h.ghost <= 0) { h.vx += Math.cos(a) * 11; h.vy += Math.sin(a) * 11; } yield 1 / 30; } foeStrike(g, f, circle(x, y, 150), dmgOf(f) * 1.8, 'holy', { push: 380, heavy: true }); g.fx({ k: 'starnova', x, y, r: 150, type: 'holy' }); yield 1.1; }, { when: P(1) }),
   ] }),
   manor: def({ name: '館の主', hp: 2600, dmg: 25, speed: 104, r: 14, poise: 330, weak: { fire: -0.2, holy: 0.15 }, near: 60, sound: 'flesh', moves: [
     M('rend', 0, 80, 2, function* (g, f) { const n = f.phase ? 4 : 3; for (let i = 0; i < n; i++) yield* blow(g, f, { wind: i ? 0.27 : 0.48, rec: i === n - 1 ? 0.75 : 0.06, reach: 78, w: 2, type: 'cut', lunge: 230, dmg: 0.75 }); }),
