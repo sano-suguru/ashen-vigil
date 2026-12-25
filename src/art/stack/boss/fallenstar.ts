@@ -44,7 +44,7 @@ export const FALLEN_STAR: BossArt = {
       m.fill(s < 0 ? Part.ItemR : Part.ItemL, add(c, [-17, -17, -17]), add(c, [17, 17, 18]), (x, y, z) => {
         const d: V3 = [x - c[0], y - c[1], z - c[2]], X = dot(d, fx) + 1.5, Y = dot(d, fy), Z = dot(d, up), q = Math.hypot(X / RX, Y / RY, Z / (Z > 0 ? RZ * (s > 0 ? 0.94 : 1.08) : RZ)); if (q > 1 || q < 0.8) return 0; const a = Math.atan2(Y, Z), jag = 1 + Math.sin(a * 7 + s) * 0.9 + Math.sin(a * 13) * 0.6; if (X < jag) return 0;
         if (s > 0 && Z > 6 && Y * s > 1 && Z > 9 - Y * 0.4) return 0; if (X < jag + 1) return q > 0.9 ? RIM : PRINT; if (q < 0.88) { const U = Y, W = Z; for (const [u, w] of [[-3.4, 2], [2.6, -3.4], [-1, -8], [3, 6]] as const) { const e = U - u, h = W - w; if (Math.abs(e) < 1.1 && Math.abs(h) < 1.1) return PRINT; if (h >= 1.1 && h < 3.1 && Math.abs(((e + 1.6) % 1.1) - 0.5) < 0.3 && Math.abs(e) < 1.7) return PRINT; } return hsh(x, y, z, 3) < 0.22 ? INNER2 : INNER; }
-        const cr = Math.abs(Math.sin(Y * 0.55 + Math.sin(Z * 0.5) * 1.2) * 1.4 - Z * 0.09); return cr < 0.06 ? VEIN : hsh(Math.round(x * 0.5), Math.round(y * 0.5), Math.round(z * 0.5), 7) < 0.3 ? ROCK2 : ROCK;
+        const cr = Math.abs(Math.sin(Y * 0.55 + Math.sin(Z * 0.5) * 1.2) * 1.4 - Z * 0.09); return cr < 0.13 ? VEIN : hsh(Math.round(x * 0.5), Math.round(y * 0.5), Math.round(z * 0.5), 7) < 0.3 ? ROCK2 : ROCK;
       });
       for (let i = 0; i < 4; i++) { const a = 1.9 + i * 0.8 + s * 0.3, q: V3 = add(c, add(mul(fx, 7.4 + (i % 2) * 1.8 + g.open), add(mul(fy, Math.sin(a) * 6), mul(up, Math.cos(a) * 14)))), d: V3 = [s * (0.8 + i * 0.3), 0.4, 1.8 - i * 0.7]; if (q[2] > 2.4) m.cap(Part.Extra, add(q, mul(d, -1)), add(q, d), 0.95 - (i % 2) * 0.3, i % 2 ? ROCK : RIM); }
     }

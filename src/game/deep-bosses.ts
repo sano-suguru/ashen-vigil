@@ -78,8 +78,8 @@ Object.assign(FOES, {
   ] }),
   // 光が部屋を回る。内側ほど速く抜けられるので、寄るほど楽になる。
   fallenstar: def({ name: '落ちて来た光', hp: 2200, dmg: 26, speed: 62, r: 13, poise: 320, weak: { taint: 0.25, holy: -0.4, fire: -0.2 }, near: 110, ai: 'fly', sound: 'ghost', nobody: true, moves: [
-    M('burn', 0, 96, 2.4, (g, f) => blow(g, f, { wind: 0.6, rec: 0.5, shape: 'circle', reach: 88, type: 'holy', push: 220, pose: 'slam' })),
-    M('ray', 0, 900, 6.5, function* (g, f) { yield* sweepBeam(g, f, { len: 380, w: 12, turn: 3.6, dur: 1.9, cover: 'shade', pose: 'heave' }); if (f.phase) yield* sweepBeam(g, f, { len: 380, w: 12, turn: -4.4, dur: 1.7, cover: 'shade', pose: 'heave' }); }), // 冷えた殻は光を通さない。陰に入れば当たらない
+    M('burn', 0, 96, 2.4, (g, f) => blow(g, f, { wind: 0.6, rec: 0.5, shape: 'circle', reach: 88, type: 'holy', push: 220, pose: 'slam', fx: 'starnova' })),
+    M('ray', 0, 900, 6.5, function* (g, f) { yield* sweepBeam(g, f, { len: 380, w: 12, turn: 3.6, dur: 1.9, cover: 'shade', pose: 'heave', fx: 'coldray' }); if (f.phase) yield* sweepBeam(g, f, { len: 380, w: 12, turn: -4.4, dur: 1.7, cover: 'shade', pose: 'heave', fx: 'coldray' }); }), // 冷えた殻は光を通さない。陰に入れば当たらない
     M('shards', 40, 700, 5, function* (g, f) { pose(f, 'heave', 1.5, 0.7); drops(g, f, { n: f.phase ? 16 : 10, r: 27, wind: 0.8, every: 0.11, spread: 150, type: 'holy', fx: 'star', lead: 0.45 }); yield 1.6; }),
     M('again', 90, 700, 7, (g, f) => leapTo(g, f, { r: 84, air: 0.75, rec: 1, type: 'holy', rings: 2 + f.phase, dmg: 1.5, pose: 'rise', stuck: 2.4 })), // 自分の殻に落ちると、冷えた石に光を吸われる
     M('spin', 0, 900, 9, (g, f) => spokes(g, f, { n: 4, len: 340, w: 13, wind: 0.62, rec: 0.7, times: 4, turn: 0.4, type: 'holy', fx: 'starline', pose: 'slam' }), { when: P(1) }),
