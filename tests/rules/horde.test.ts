@@ -37,6 +37,15 @@ test('建てる物は、どれも灯のまわりに置ける。杭と油火だ�
   }
 });
 
+test.each([['herd', 10], ['crows', 18], ['dogs', 28]] as const)('罠を揃えても、主人公が見ているだけでは守れない：%s Lv%i', (kind, level) => {
+  const g = home(); g.level = level; const L = g.zone.mark('lamp');
+  const all: [BuildKind, number][] = [['spikes', 12], ['ballista', 6], ['firepot', 9], ['holylamp', 4]];
+  for (const [k, n] of all) for (let i = 0, put = 0; put < n && i < 200; i++) { const a = i * 2.4, d = 90 + i * 2.2, x = L.x + Math.cos(a) * d, y = L.y + Math.sin(a) * d; if (!cannotBuild(g, k, x, y, 0)) { build(g, k, x, y, 0); put++; } }
+  expect(g.structs.length).toBe(31); begin(g, kind);
+  for (let i = 0; i < 60 * 320 && g.horde; i += 60) run(g, 60);
+  expect(g.horde).toBeNull(); expect(g.tally.hordes).toBe(0);
+});
+
 test('退けると報酬と能力が増え、次は同じ性格では来ない', () => {
   const g = home(); begin(g);
   const pts = g.points, kind = g.plan!.kind; beat(g);

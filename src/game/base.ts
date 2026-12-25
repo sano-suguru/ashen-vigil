@@ -14,8 +14,11 @@ import { hypot } from '../core/math';
 /** 置ける範囲（聖堂の灯からの距離）。大群の来る道の端までは届かない。 */
 export const BUILD_REACH = 620;
 export const structMax = (g: Game, kind: BuildKind, level: number): number => BUILDS[kind].hp * foeDmg(Math.max(2, g.level)) * (1 + (level - 1) * 0.45);
-/** 罠と弩の一打の強さ。主人公の段階とともに伸びる。揃えて並べても、大群を任せきりにはできない強さに留める。 */
-export const trapPower = (g: Game, level: number): number => 6.5 * foeHp(Math.max(2, g.level)) * (1 + (level - 1) * 0.3) * (1 + g.stats.ally / 250);
+/**
+ * 罠と弩の一打の強さ。主人公の段階とともに伸びるが、敵の体力よりは伸びが遅い（後半は、罠を鍛えて追い付く）。
+ * 揃えて並べただけで主人公が見ているだけの夜は、どの大群も越せない強さに留める（tests/rules/horde.test.ts）。
+ */
+export const trapPower = (g: Game, level: number): number => (36 / (20 + g.level)) * foeHp(Math.max(2, g.level)) * (1 + (level - 1) * 0.3) * (1 + g.stats.ally / 250);
 
 function cells(kind: BuildKind, x: number, y: number, rot: number, f: (k: number) => void): void {
   const d = BUILDS[kind], fp = footprint(`${d.model}:${d.variant}`);
