@@ -266,7 +266,7 @@ Object.assign(FOES, {
     // 骸を喰って癒える。骸を先に片付けるか、喰う間に崩す。
     M('feed', 0, 900, 9, function* (g, f) { const b = g.corpses(f.x, f.y, 420)[0]; if (!b) return; yield* leapTo(g, f, { r: 40, air: 0.4, rec: 0.1, at: b }); pose(f, 'crouch', 2.2); for (let t = 0; t < 2.2; t += 0.2) { f.hp = Math.min(f.max, f.hp + f.max * 0.0025); g.fx({ k: 'feed', x: f.x, y: f.y }); yield 0.2; } g.takeCorpse(b); yield 0.3; }, { when: (g, f) => f.hp < f.max * 0.8 && g.corpses(f.x, f.y, 420).length > 0, w: 1.2 }),
     // 鎖が燭台を引き倒すと、倒れた向きへ火が走る。主もその火は踏まない。
-    M('chain', 90, 420, 6, function* (g, f) { yield* blow(g, f, { wind: 0.7, rec: 0.1, shape: 'line', reach: 400, w: 11, dmg: 0.9, push: -340, pose: 'chain', fx: 'whip' }); const d = f.heading + Math.PI; for (const p of felled(g, line(f.x, f.y, f.heading, 400, 11))) if (p.v === HOLD.CANDLES_DOWN) for (let i = 0; i < 4; i++) g.foePatch('fire', p.x + Math.cos(d) * i * 30, p.y + Math.sin(d) * i * 30, 24, 6, dmgOf(f) * 0.25); yield 0.4; }),
+    M('chain', 90, 420, 6, function* (g, f) { yield* blow(g, f, { wind: 0.7, rec: 0.1, shape: 'line', reach: 400, w: 11, dmg: 0.9, push: -340, pose: 'chain', fx: 'whip', omen: 'chain' }); const d = f.heading + Math.PI; for (const p of felled(g, line(f.x, f.y, f.heading, 400, 11))) if (p.v === HOLD.CANDLES_DOWN) for (let i = 0; i < 4; i++) g.foePatch('fire', p.x + Math.cos(d) * i * 30, p.y + Math.sin(d) * i * 30, 24, 6, dmgOf(f) * 0.25); yield 0.4; }),
     M('fires', 0, 900, 10, function* (g, f) { pose(f, 'chain', 1.2, 0.6); drops(g, f, { n: 12, r: 34, wind: 0.9, every: 0.16, spread: 170, type: 'fire', fx: 'blast', leave: 'fire' }); yield 1.3; }, { when: P(1) }),
   ] }),
   // 三人の聖遺物台を、自分の一打で割らせる。割れるたびに一人分の骨が離れて崩れ、その聖者の技が弱る。骨の棚を割ると、棚の骨が起きる。
