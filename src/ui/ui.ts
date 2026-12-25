@@ -135,8 +135,9 @@ export class Ui {
     const n = g.near, at = n?.spot ?? n?.portal ?? n?.struct ?? n?.drop;
     if (at && !this.paused && !this.speech && h.dead <= 0) {
       const label = n!.spot?.kind === 'rest' && g.horde ? '次の寄せを迎える' : n!.spot?.label ?? n!.portal?.label ?? (n!.struct ? (n!.struct.hp <= 0 ? '直す' : n!.struct.kind === 'smithy' ? '鍛冶場を使う' : '薬草台を使う') : n!.drop?.key === 'lost' ? '落とした荷を拾う' : '亡骸の前に立つ');
-      const p = n!.portal ? screen(h.x, h.y, 44) : screen(at.x, at.y, 40), t = `${keyName(k.use)}|${label}`;
+      const me = screen(h.x, h.y, 58), p = n!.portal ? me : screen(at.x, at.y, 40), t = `${keyName(k.use)}|${label}`;
       if (this.prompt.dataset.k !== t) { this.prompt.dataset.k = t; this.prompt.replaceChildren(el('span', 'kbd', keyName(k.use)), label); }
+      if (Math.abs(p.x - me.x) < 130 && p.y > me.y && p.y < me.y + 150) p.y = me.y; // 札で主人公の頭を隠さない
       this.prompt.style.transform = `translate(${Math.round(Math.max(80, Math.min(innerWidth - 80, p.x)))}px,${Math.round(Math.max(40, p.y))}px) translate(-50%,-100%)`; this.prompt.hidden = false;
     } else this.prompt.hidden = true;
     if (this.speech && Math.hypot(this.speech.x - h.x, this.speech.y - h.y) > 110) this.speech = null;

@@ -11,7 +11,7 @@ const T = (line: string, tier: number, id: string, name: string, text: string, s
 const LIST: Talent[] = [
   T('blade', 0, 'edge', '研ぎ', '斬撃・刺突ダメージ +8%（三度まで）', [['cut', 8], ['pierce', 8]], undefined, 3),
   T('blade', 1, 'tempo', '間合い', '攻撃速度 +5%（二度まで）', [['speed', 5]], undefined, 2),
-  T('blade', 1, 'deep', '深手', '通常攻撃の三打目が血を流させる', [['bleed', 20]], { finisherbleed: 1 }),
+  T('blade', 1, 'deep', '裂き傷', '通常攻撃の三打目が血を流させる', [['bleed', 20]], { finisherbleed: 1 }),
   T('blade', 2, 'press', '畳みかけ', '敵を倒すと 4 秒の間、ダメージと移動速度 +12%', undefined, { killrush: 1 }),
   T('blade', 3, 'execute', '断ち', '体力が 2 割を切った並の敵は、その場で倒れる', [['critDmg', 15]], { execute: 1 }),
   T('weight', 0, 'heft', '重み', '打撃ダメージ +10%、のけぞらせる力 +8%（三度まで）', [['blunt', 10], ['poiseDmg', 8]], undefined, 3),
