@@ -86,7 +86,8 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (h.slow) f.slow = Math.max(f.slow, h.slow * (f.rank === 3 ? 0.4 : 1));
   if (h.root && f.rank < 3) f.root = Math.max(f.root, h.root * resist);
   if (h.mark) f.mark = Math.max(f.mark, h.mark);
-  if (f.hp > 0 && f.immune <= 0) {
+  // 強い者は、崩れている間は体勢を削られず、立ち直ってからもしばらく踏みとどまる。続けて打つだけで、技を一つも出せないまま終わらせない。
+  if (f.hp > 0 && f.immune <= 0 && !(f.rank >= 2 && (f.state === 'stagger' || (f.cds.steady ?? 0) > 0))) {
     f.poise -= (h.poise ?? 0) * (1 + st.poiseDmg / 100);
     if (f.poise <= 0) stagger(g, f);
   }
@@ -103,6 +104,7 @@ export function stagger(g: Game, f: Foe, t?: number): void {
   f.state = 'stagger';
   f.stateT = t ?? (f.rank === 3 ? 2.2 : f.rank === 2 ? 1 : f.rank === 1 ? 0.75 : 0.6);
   f.poise = f.poiseMax;
+  if (f.rank >= 2) f.cds.steady = f.stateT + (f.rank === 3 ? 5 : 2.5);
   f.pose = 'stagger'; f.poseT = 0; f.poseDur = f.stateT;
   g.fx({ k: 'stagger', x: f.x, y: f.y, id: f.id, r: f.rank });
 }

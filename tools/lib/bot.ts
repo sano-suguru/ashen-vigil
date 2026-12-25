@@ -124,8 +124,10 @@ export class Bot {
     // 打っても減らない相手（塞がりの向こうにいる者）は、しばらく放っておく。
     if (g.tally.dealt !== this.dealt) { this.dealt = g.tally.dealt; this.dealtAt = g.tick; }
     if (this.foe && g.tick - this.dealtAt > 480) { this.skip.set(this.foe.id, g.tick + 1800); this.dealtAt = g.tick; }
+    // 灯に取り付いた者は、人なら画面の灯の残りを見て戻って払う。
+    const lamp = g.horde && g.horde.lull <= 0 ? g.horde : null;
     let f: Foe | null = null, bd = 1e9;
-    for (const q of near) { if ((this.skip.get(q.id) ?? 0) > g.tick) continue; const d = hypot(q.x - h.x, q.y - h.y) * (q.kind === 'banner' ? 0.7 : q.kind === 'rammer' ? 0.6 : 1) * (q.hidden ? 3 : 1) + (g.zone.sees(h.x, h.y, q.x, q.y) ? 0 : 260); if (d < bd) { bd = d; f = q; } }
+    for (const q of near) { if ((this.skip.get(q.id) ?? 0) > g.tick) continue; const d = hypot(q.x - h.x, q.y - h.y) * (q.kind === 'banner' ? 0.7 : q.kind === 'rammer' ? 0.6 : 1) * (lamp && hypot(q.x - lamp.x, q.y - lamp.y) < 110 ? 0.35 : 1) * (q.hidden ? 3 : 1) + (g.zone.sees(h.x, h.y, q.x, q.y) ? 0 : 260); if (d < bd) { bd = d; f = q; } }
     if (f !== this.foe) { this.foe = f; this.dealtAt = g.tick; }
     if (!f && !this.threat(h.x, h.y)) return null;
     if (h.hp < g.stats.hp * 0.48 && h.flasks > 0) it.flask = g.tick % 2 === 0;
