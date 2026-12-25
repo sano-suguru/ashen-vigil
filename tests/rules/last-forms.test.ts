@@ -5,7 +5,7 @@ import { FOES } from '../../src/game/foes';
 import { BOSSES } from '../../src/game/deep-bosses';
 import { WORLD } from '../../src/game/places';
 import { inShape } from '../../src/game/combat';
-import { act } from '../helpers/game';
+import { act, arena, foe } from '../helpers/game';
 
 const OWNERS = ['headsman', 'warden', 'swordheap', 'rider', 'toller', 'plague', 'root', 'lampkeeper', 'quarry', 'bones', 'stargazer', 'manor', 'foreman', 'fallenstar', 'nurse', 'heartward', 'reliquary', 'bishop', 'firstkeeper', 'nameless'];
 const probe = new Game({ seed: 1 });
@@ -70,4 +70,14 @@ test('突進の印は、走り抜けるまで残る（走っている者の先�
   f.state = 'act'; f.script = FOES.warden.moves.find((m) => m.id === 'ram')!.run(g, f); f.wait = 0; let ran = 0;
   for (let k = 0; k < 200; k++) { const x = f.x, y = f.y; g.hero.hp = g.stats.hp; g.update(act({}, g)); if (f.state === 'act' && Math.hypot(f.x - x, f.y - y) > 5) { ran++; expect(g.tells.some((t) => t.foe === f.id && Math.hypot(t.x - f.x, t.y - f.y) < 1)).toBe(true); } }
   expect(ran).toBeGreaterThan(20); expect(g.tells.filter((t) => t.foe === f.id)).toHaveLength(0);
+});
+
+test('主は間の外まで追って出ない。打ち合っている最中に、離れたと数えられて癒えない', () => {
+  const g = arena(), f = foe(g, 'quarry', -60, 0, { rank: 3 }); f.boss = 'quarry'; f.homeX = f.x; f.homeY = f.y; g.boss = f; f.hp = f.max * 0.6;
+  // 一歩ずつ引いて、間の縁（500）まで連れて行く。
+  for (let i = 0; i < 60 * 30; i++) { g.hero.hp = g.stats.hp; g.hero.x = Math.min(f.homeX + 540, 2048 + i * 0.6); g.hero.y = 2048; g.update(act({}, g)); expect(Math.hypot(f.x - f.homeX, f.y - f.homeY)).toBeLessThan(470); }
+  expect(g.boss).toBe(f); expect(f.hp).toBeLessThan(f.max * 0.61);
+  // 遠くに居続けると、戻って癒える。
+  for (let i = 0; i < 60 * 8 && g.boss; i++) { g.hero.hp = g.stats.hp; g.hero.x = f.homeX + 700; g.update(act({}, g)); }
+  expect(g.boss).toBeNull(); expect(f.hp).toBe(f.max);
 });

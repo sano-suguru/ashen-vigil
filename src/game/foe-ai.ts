@@ -170,6 +170,20 @@ export function updateFoes(g: Game, dt: number): void {
     f.heading = far && sees ? Math.atan2(dy, dx) : f.moveDir;
   }
   separate(g, dt);
+  for (const f of g.foes) if (f.boss && f.rank === 3 && f.state !== 'dead' && f.state !== 'sleep') tether(g, f);
+}
+/** 主が自分の間の外へ追って出る限り。癒えて戻る所（560）より内に置く。 */
+const TETHER = 460;
+/**
+ * 主は、間の外へ逃げた主人公を追いきらない。どこまでも付いて来ると、打ち合っている最中に
+ * 「離れた」と数えられて全快し、それまでの戦いが無になる。間の中での突進は妨げない。
+ */
+function tether(g: Game, f: Foe): void {
+  const o = hypot(f.x - f.homeX, f.y - f.homeY), lim = Math.max(TETHER, f.out ?? 0);
+  if (o > lim && hypot(g.hero.x - f.homeX, g.hero.y - f.homeY) > TETHER + 40) {
+    const x = f.homeX + ((f.x - f.homeX) * lim) / o, y = f.homeY + ((f.y - f.homeY) * lim) / o, p = g.zone.passes(x, y, f.r * 0.5) ? { x, y } : g.zone.near(x, y, f.r * 0.5);
+    f.x = p.x; f.y = p.y; f.out = lim;
+  } else f.out = o;
 }
 
 function dots(g: Game, f: Foe, dt: number): void {
