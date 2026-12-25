@@ -27,4 +27,4 @@ for (const [k, r] of rows) {
   const s = (l: number[]): string => `${(+q(l, 0.5)).toFixed(0)}/${(+q(l, 0.99)).toFixed(0)}/${(+q(l, 1)).toFixed(0)}`;
   console.log(`${plan.id}\t${seed}\t${k}\t通常${s(r.basic)}\t技${s(r.skill)}\t自動${s(r.far)}\t当${(r.hits / r.t).toFixed(1)}/秒\t倒${((r.kills / r.t) * 60).toFixed(0)}/分\t一体${q(r.ttk, 0.5)}/${q(r.ttk, 0.9)}秒\t主${r.boss.map((x) => x.toFixed(0)).join(',')}\t${top}`);
 }
-console.log(`${plan.id}\t${seed}\t通し\t${ok ? '到達' : p.why}\t${(g.tally.time / 60).toFixed(0)}分\t倒れた${g.tally.deaths}\t大群${p.hordes.filter((h) => h.won).length}/${p.hordes.length}\tレベル${g.level}\t${Object.entries(fell).map(([k, n]) => `${k}${n}`).join(' ')}\t${p.hordes.map((h) => (h.won ? '○' : '×')).join('')}`);
+console.log(`${plan.id}\t${seed}\t通し\t${ok ? '到達' : p.why}\t${(g.tally.time / 60).toFixed(0)}分\t倒れた${g.tally.deaths}\t大群${p.hordes.filter((h) => h.won).length}/${p.hordes.length}\tレベル${g.level}\t${Object.entries(fell).map(([k, n]) => `${k}${n}`).join(' ')}\t${p.hordes.map((h) => `${h.won ? '○' : '×'}${h.kind}${h.level}/${Math.round(h.keep * 100)}`).join(' ')}`);
