@@ -108,6 +108,7 @@ export class Effects {
     }
     if (e.k === 'thrust' || e.k === 'dash') { this.play('pierce', x, y, a, e.r ?? 80, { dye: e.type && DYES[e.type] ? e.type : 'foe' }); return; }
     if (e.k === 'sweep' || e.k === 'cone') { this.play(cutOf(e.text ?? '', false), x, y, a, r, { dye: e.type && DYES[e.type] ? e.type : '' }); return; }
+    if (e.k === 'summon' && e.text === 'shade') return; // 影は土の下から出ない。墓石と霧の絵（warden）が受け持つ
     // 据えた鐘が鳴らす輪は、鐘の魔物の土の波と分けて、金の波紋にする
     const id = e.k === 'bell' && g.patches.some((p) => p.kind === 'bell' && p.team !== 'foe' && Math.hypot(p.x - x, p.y - y) < 2) ? 'knell' : ART[e.k];
     if (id) this.play(id, x, y, a, e.r ?? (id === 'slam' ? 34 : 30), { dye: (e.k === 'slam' || e.k === 'ring') && e.type && DYES[e.type] ? e.type : '' });

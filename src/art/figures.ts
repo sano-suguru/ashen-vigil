@@ -171,6 +171,12 @@ export function heroFigure(look: ResidentLook, off: Off, weapon: HeroWeapon, ste
   }));
 }
 
+/** 主人公が呼んだ守り人の影。槍と盾の番人の姿を月の色へ寄せ、敵とも生きた味方とも見分けられるようにする。 */
+export function shadeFigureOf(look: ResidentLook, step: number, pose: KnPose, frame: number): Sprite {
+  const l = toLook(look, { armor: 2 }), f = wrap(frame, frames(HERO_POSES, pose)), name = `hero:shade:${lookKey(l)}:shield:spear:${pose}:${f}`;
+  return figure(name, step, (a) => layers(name, hero(l, 'shield', pose, f, 1, 'spear'), a, { tint: [0x9cc4fa, 0.6, true] }));
+}
+
 // ---------------------------------------------------------------------------------------------
 // アンデッド
 // ---------------------------------------------------------------------------------------------

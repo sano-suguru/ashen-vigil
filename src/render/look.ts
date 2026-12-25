@@ -1,5 +1,5 @@
 // 規則の中の動作（Act・Foe の pose）から、描く姿を選ぶ。規則は姿の枚数を知らない。
-import { bonesFigure, bossFigure, bossFrames, heroFigure, residentFigure, undeadFigure, undeadFrames, viewStep, warriorFigure, worldStep } from '../art/figures';
+import { bonesFigure, bossFigure, bossFrames, heroFigure, residentFigure, shadeFigureOf, undeadFigure, undeadFrames, viewStep, warriorFigure, worldStep } from '../art/figures';
 import { EMERGE_KINDS, EMERGE_ENDS, type Job, type ResidentLook, type Sprite, type UndeadKind, type UndeadVariant } from '../art/kinds';
 import type { Ally, Body, Foe, Item } from '../game/types';
 import type { Game } from '../game/game';
@@ -104,7 +104,7 @@ export function allyShown(g: Game, a: Ally, cam: number, time: number): Shown {
   const step = viewStep(worldStep(a.heading), cam), fr = a.pose === 'attack' ? (a.poseT < 0.2 ? 0 : a.poseT < 0.32 ? 1 : 2) : a.moving ? Math.floor(a.walk * 4) : 0;
   if (a.kind === 'decoy') return { sp: heroShown(g, cam, time), scale: 1 };
   if (a.kind === 'thrall') return { sp: undeadFigure('skeleton', step, a.poseT < a.poseDur && a.pose === 'emerge' ? 'emerge' : a.pose === 'attack' ? 'attack' : 'walk', a.pose === 'emerge' ? Math.floor((a.poseT / a.poseDur) * 6) : fr), scale: 1 };
-  if (a.kind === 'shade') return { sp: undeadFigure('deadknight', step, a.pose === 'attack' ? 'attack' : 'walk', fr), scale: 1 };
+  if (a.kind === 'shade') return { sp: shadeFigureOf(NPC_LOOKS.lookout, step, a.pose === 'attack' ? 'attack' : a.moving ? 'walk' : 'idle', a.pose === 'attack' || a.moving ? fr : Math.floor(time * 1.4)), scale: 1 };
   return { sp: heroFigure(NPC_LOOKS[a.kind] ?? NPC_LOOKS.lookout, 'shield', 'spear', step, a.pose === 'attack' ? 'attack' : a.moving ? 'walk' : 'idle', a.pose === 'attack' ? fr : a.moving ? fr : Math.floor(time * 1.4)), scale: 1 };
 }
 

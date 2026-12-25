@@ -345,7 +345,7 @@ export class Renderer {
     }
     for (const d of g.drops) if (inView(view, d.x, d.y, 40)) out.push({ key: cam.flatY(d.x, d.y), draw: () => this.drop(d, v.time) });
     for (const f of g.foes) if (f.state !== 'dead' && inView(view, f.x, f.y, 90)) this.pushFoe(g, out, f, v.time);
-    for (const a of g.allies) if (inView(view, a.x, a.y, 60)) this.pushFigure(out, a, () => allyShown(g, a, cam.angle, v.time), a.x, a.y, 0, XRAY_ALLY, 0, a.kind === 'decoy' ? 0.55 : a.kind === 'shade' ? 0.75 : 1);
+    for (const a of g.allies) if (inView(view, a.x, a.y, 60)) this.pushFigure(out, a, () => allyShown(g, a, cam.angle, v.time), a.x, a.y, 0, XRAY_ALLY, 0, a.kind === 'decoy' ? 0.55 : a.kind === 'shade' ? 0.9 : 1);
     for (const k of g.kegs) out.push({ key: cam.flatY(k.x, k.y), draw: () => { this.blob(k.x, k.y, 8, 0.4); this.stamp(kegCel(cam.angle, Math.floor(v.time * 12)), k.x, k.y); } });
     for (const t of g.traps) out.push({ key: cam.flatY(t.x, t.y) - 4, draw: () => this.stamp(trapCel(t.look, t.r, Math.min(1, t.t / 0.35)), t.x, t.y) });
     this.pushPatches(g, out, v.time);
