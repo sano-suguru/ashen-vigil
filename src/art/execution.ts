@@ -5,9 +5,9 @@
 // 柵の一切れ（0〜3）は、x が輪に沿う向き、y が輪の外へ向かう向き（y の小さい側が丘の内）。
 // 杭は y = STAKE_Y の列に立ち、その外に堀が通る。モデルの真ん中は y = SEG_D / 2 なので、置く側は真ん中を輪から外へ
 // (SEG_D / 2 - STAKE_Y) マスずらす（world.ts）。
-import { VoxelModel, pick, MAT, withMat } from '../render/voxel';
+import { VoxelModel, pick, shade, MAT, withMat } from '../render/voxel';
 import { C, hh, jit, mix, timberC, woodC, ironC } from './models';
-import { SEG_W, SEG_D, STAKE_Y, EX_FENCE, EX_HEADS, EX_GATE, EX_BREACH, EX_BLOCK, EX_PILLORY, EX_GIBBET, EX_POLE } from '../world/execution';
+import { SEG_W, SEG_D, STAKE_Y, EX_FENCE, EX_HEADS, EX_GATE, EX_BREACH, EX_BLOCK, EX_PILLORY, EX_GIBBET, EX_POLE, EX_GALLOWS, EX_GALLOWS_DOWN, EX_WHEEL, EX_WHEEL_DOWN, EX_DECK } from '../world/execution';
 
 export { EXECUTION_VARIANTS } from '../world/execution';
 
@@ -65,22 +65,24 @@ function stake(m: VoxelModel, x: number, y: number, z0: number, top: number): vo
   m.put(x, y, top, mix(pick(STAKE, x, y, top), 0x2e2924, 0.4));
 }
 
+const LAP = 2;
 /** 杭の柵の一切れ（heads なら、晒した首の杭を交える）。 */
 function fence(heads: boolean): VoxelModel {
-  const m = new VoxelModel(SEG_W, SEG_D, 18);
-  bank(m, 0, SEG_W - 1);
-  ditch(m, 0, SEG_W - 1);
-  for (let x = 0; x < SEG_W; x += 2) {
+  // 土塁と堀は両端へ LAP マス余らせ、隣の一切れと重ねる。ちょうどの幅だと、輪の外ほど広がる継ぎ目で堀が段になって切れた。
+  const m = new VoxelModel(SEG_W + LAP * 2, SEG_D, 18);
+  bank(m, 0, SEG_W + LAP * 2 - 1);
+  ditch(m, 0, SEG_W + LAP * 2 - 1);
+  for (let x = LAP; x < SEG_W + LAP; x += 2) {
     const y = STAKE_Y + (hh(x, 0, 0, 4) < 0.3 ? 1 : 0);
     stake(m, x, y, 5, 10 + Math.floor(hh(x, y, 0, 5) * 3));
   }
   // 杭を束ねた横木（内の側）。
-  for (let x = 0; x < SEG_W; x++) m.put(x, STAKE_Y - 1, 8, timberC(x, STAKE_Y - 1, 8));
+  for (let x = LAP; x < SEG_W + LAP; x++) m.put(x, STAKE_Y - 1, 8, timberC(x, STAKE_Y - 1, 8));
   if (heads) {
     // 門へ向かう者に見せるため、外の側へ一本高く突き出した杭に首を晒す。
-    stake(m, 7, STAKE_Y + 1, 5, 15);
-    head(m, 7, STAKE_Y + 1, 16);
-    m.put(7, STAKE_Y + 2, 14, mix(C.stain, 0x2a1a16, 0.3));
+    stake(m, LAP + 7, STAKE_Y + 1, 5, 15);
+    head(m, LAP + 7, STAKE_Y + 1, 16);
+    m.put(LAP + 7, STAKE_Y + 2, 14, mix(C.stain, 0x2a1a16, 0.3));
   }
   return m;
 }
@@ -196,9 +198,81 @@ function pole(): VoxelModel {
   return m;
 }
 
+/** 吊られた者：袋を被せた頭、縄で束ねた体、垂れた足。 */
+function hangedMan(m: VoxelModel, x: number, y: number, top: number, s: number): void {
+  const cloth = [0x4a4238, 0x3a3a40, 0x54402f][s % 3];
+  for (let z = top - 3; z < top; z++) m.put(x, y, z, 0x8a7a5a);
+  m.box(x - 1, y, top - 6, x, y + 1, top - 4, (a, b, c) => jit(0x8f8468, a, b, c, 0.1));
+  m.box(x - 1, y, top - 12, x + 1, y + 1, top - 7, (a, b, c) => jit(c === top - 9 ? 0x8a7a5a : cloth, a, b, c, 0.1));
+  m.box(x - 1, y, top - 15, x - 1, y, top - 13, (a, b, c) => jit(shade(cloth, 0.7), a, b, c, 0.1));
+  m.box(x + 1, y, top - 16, x + 1, y, top - 13, (a, b, c) => jit(shade(cloth, 0.7), a, b, c, 0.1));
+}
+
+/** 絞首台：二本の柱と梁、筋交い、三つの縄。主の斧で折れると、梁ごと崩れて残骸になる。 */
+function gallowsFrame(down: boolean): VoxelModel {
+  const W = 26, m = new VoxelModel(W, 10, 30);
+  // 踏み荒らされ、血の染みた土と、柱の根を固めた石。
+  for (const x of [2, 22]) for (let i = 0; i < 9; i++) { const a = x + (i % 3) - 0.5, y = 3 + Math.floor(i / 3); m.put(a, y, 0, jit(pick(C.stoneDark, a, y, 0), a, y, 0, 0.1)); if (i % 2) m.put(a, y, 1, jit(pick(C.stoneDark, a, y, 1), a, y, 1, 0.1)); }
+  if (down) {
+    for (const [x, h] of [[2, 6], [22, 3]] as const) { m.box(x, 4, 0, x + 1, 5, h, timberC); m.put(x, 4, h + 1, C.wood[0]); m.put(x + 1, 5, h + 1, C.wood[0]); }
+    m.beam([4, 7, 1], [19, 2, 1], 0.9, timberC); m.beam([6, 1, 1], [13, 8, 1], 0.5, timberC); m.beam([17, 8, 0], [24, 6, 1], 0.6, timberC);
+    for (let i = 0; i < 7; i++) m.put(8 + i, 5 + Math.round(Math.sin(i) * 1.4), 1, 0x8a7a5a);
+    m.box(10, 6, 0, 14, 7, 1, (x, y, z) => jit(0x4a4238, x, y, z, 0.12)); m.put(15, 6, 1, 0x8f8468); m.put(15, 7, 1, 0x8f8468);
+    return m;
+  }
+  for (const x of [2, 22]) m.box(x, 4, 0, x + 1, 5, 26, timberC);
+  m.box(0, 4, 26, W - 1, 5, 27, timberC);
+  m.beam([4, 4, 20], [8, 4, 26], 0.5, timberC); m.beam([21, 4, 20], [17, 4, 26], 0.5, timberC);
+  for (const y of [1, 8]) for (const x of [2, 23]) m.beam([x, y, 0], [x, 4.5, 8], 0.5, timberC);
+  // 梁の上に留まった烏の代わりに、打ち付けた罪の札。
+  m.box(10, 6, 25, 15, 6, 28, (x, y, z) => woodC(x, y, z, C.woodGrey)); for (const x of [11, 12, 14]) m.put(x, 6, 27, C.stain);
+  hangedMan(m, 7, 4, 26, 0); hangedMan(m, 18, 4, 26, 1);
+  // 空いた縄が一つ、次の者を待つ。
+  for (let z = 18; z < 26; z++) m.put(13, 4, z, 0x8a7a5a); for (const [x, z] of [[12, 17], [14, 17], [12, 16], [14, 16], [13, 15]] as const) m.put(x, 4, z, 0x9a8a66);
+  return m;
+}
+
+/** 車刑の輪：杭の上に寝かせた車輪と、輻に編み込まれた者。 */
+function wheel(down: boolean): VoxelModel {
+  const m = new VoxelModel(17, 17, 24), c = 8, hub = down ? 2 : 19;
+  for (let y = 5; y <= 11; y++) for (let x = 5; x <= 11; x++) if (Math.hypot(x - c, y - c) < 3.4 && hh(x, y, 0, 3) < 0.7) m.put(x, y, 0, mix(pick(C.soil, x, y, 0), C.stain, 0.45));
+  m.box(7, 7, 0, 8, 8, down ? 4 : 18, timberC);
+  const at = (x: number): number => (down ? Math.max(0, Math.round((x - 2) * 0.34)) : hub);
+  for (let y = 0; y < 17; y++) for (let x = 0; x < 17; x++) {
+    const d = Math.hypot(x - c, y - c), a = Math.atan2(y - c, x - c), sp = Math.abs(Math.sin(a * 4)) * d < 1.1;
+    if (down && a > 0.5 && a < 1.5) continue; // 欠けた縁
+    if (d > 6.4 && d < 8.2) { m.put(x, y, at(x), timberC(x, y, hub)); if (d > 7.4) m.put(x, y, at(x) + 1, ironC(x, y, hub)); } else if (d < 1.8 || (d < 7 && sp)) m.put(x, y, at(x), woodC(x, y, hub));
+  }
+  if (!down) { m.beam([3, 8, 20], [12, 8, 20], 1, (x, y, z) => jit(0x5a4a3e, x, y, z, 0.12)); m.ell(13, 8, 20.5, 1.2, 1.2, 1.2, boneC); m.beam([5, 8, 20], [2, 13, 20], 0.5, boneC); m.beam([5, 8, 20], [3, 3, 20], 0.5, boneC); m.beam([11, 9, 20], [12, 14, 19], 0.5, boneC); for (let z = 14; z < 19; z++) m.put(2, 13, z, 0x54402f); }
+  return m;
+}
+
+/** 刑吏の壇：板張りの高い台と階段。上に首切り台と、受けの籠、罪状を読む机。主はここから降りて来る。 */
+function deck(): VoxelModel {
+  const W = 40, D = 26, m = new VoxelModel(W, D, 26), H = 6;
+  for (let x = 2; x < 38; x += 7) for (const y of [2, 16]) m.box(x, y, 0, x + 1, y + 1, H - 1, timberC);
+  for (let y = 1; y <= 18; y++) for (let x = 1; x < 39; x++) { if (hh(x >> 2, y, 0, 41) < 0.05) continue; const b = Math.hypot(x - 20, (y - 12) * 1.2) < 5.5 && hh(x, y, 1, 4) < 0.75; m.put(x, y, H, b ? mix(woodC(x, y >> 1, H, C.woodGrey), C.stain, 0.7) : woodC(x >> 3, y, H, C.woodGrey)); }
+  for (let x = 1; x < 39; x++) for (let z = 1; z < H; z++) if ((x % 5) && hh(x >> 1, z, 0, 42) < 0.8) m.put(x, 18, z, shade(woodC(x >> 1, 18, z, C.woodGrey), 0.75));
+  for (let i = 0; i < 3; i++) m.box(15, 19 + i * 2, 0, 25, 20 + i * 2, H - 2 - i * 2 + 1, (x, y, z) => shade(woodC(x, y, z, C.woodGrey), 0.92));
+  // 首切り台と籠
+  m.box(18, 11, H + 1, 22, 14, H + 4, (x, y, z) => woodC(x, y, z)); m.box(18, 11, H + 5, 22, 14, H + 5, (x, y, z) => (Math.abs(x - 20) < 1 && y > 12 ? 0 : mix(woodC(x, y, z), C.stain, 0.75)));
+  m.box(18, 16, H + 1, 21, 18, H + 3, (x, _y, z) => ((x + z) % 2 ? 0x7a6440 : 0x5a4a30)); for (const [x, y] of [[19, 16], [20, 17]] as const) { m.put(x, y, H + 4, boneC(x, y, 9)); m.put(x, y, H + 5, 0x2a221d); }
+  // 後ろの旗竿二本と、破れた領主の旗。
+  for (const x of [3, 36]) { m.box(x, 2, H, x, 2, 25, timberC); for (let z = 13; z < 24; z++) for (let k = 1; k <= 5; k++) { const q = x === 3 ? x + k : x - k; if (z < 16 && hh(q, z, 0, 6) < 0.6) continue; m.put(q, 2, z, jit(k === 3 || z === 20 ? 0x8a7440 : 0x5a2220, q, 2, z, 0.12)); } }
+  // 罪状を読む机と、束ねた札。
+  m.box(30, 6, H + 1, 34, 8, H + 4, (x, y, z) => woodC(x, y, z)); m.box(31, 6, H + 5, 33, 7, H + 5, (x, y, z) => jit(0xb8a884, x, y, z, 0.1));
+  // 研ぎ直した斧と予備の柄。
+  m.beam([7, 5, H + 1], [7, 3, H + 11], 0.5, timberC); m.box(7, 3, H + 9, 10, 3, H + 12, ironC);
+  return m;
+}
 
 export function executionPiece(v: number): VoxelModel {
   switch (v) {
+    case EX_GALLOWS: return gallowsFrame(false);
+    case EX_GALLOWS_DOWN: return gallowsFrame(true);
+    case EX_WHEEL: return wheel(false);
+    case EX_WHEEL_DOWN: return wheel(true);
+    case EX_DECK: return deck();
     case EX_FENCE: return fence(false);
     case EX_HEADS: return fence(true);
     case EX_GATE: return gate();

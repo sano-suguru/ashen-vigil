@@ -1,18 +1,16 @@
 // 規則の中の動作（Act・Foe の pose）から、描く姿を選ぶ。規則は姿の枚数を知らない。
-import { bonesFigure, famishedFigure, giantFigure, headsmanFigure, heroFigure, knightFigure, ossuaryFigure, plagueFigure, residentFigure, riderFigure, rootFigure, tollerFigure, undeadFigure, viewStep, wardenFigure, worldStep, type GiantKind } from '../art/figures';
+import { bonesFigure, bossFigure, bossFrames, heroFigure, residentFigure, shadeFigureOf, undeadFigure, undeadFrames, viewStep, warriorFigure, worldStep } from '../art/figures';
 import { EMERGE_KINDS, EMERGE_ENDS, type Job, type ResidentLook, type Sprite, type UndeadKind, type UndeadVariant } from '../art/kinds';
-import type { Ally, Body, Foe } from '../game/types';
+import type { Ally, Body, Foe, Item } from '../game/types';
 import type { Game } from '../game/game';
-import type { OriginId } from '../game/origins';
+import { BOSS_ART } from '../art/stack/boss';
+import { ARMS } from '../art/stack/arms';
+import { POSE_N, type Gear, type Pose } from '../art/stack/warrior';
+import { familyOf } from '../game/gear';
 
 export interface Shown { sp: Sprite; scale: number; sink?: number }
 
 const look = (job: Job, o: Partial<ResidentLook> = {}): ResidentLook => ({ sex: 'm', age: 'adult', job, hair: 1, skin: 1, cloth: 1, ...o });
-/** 主人公は一度死んだ者なので、どの出自でも髪から色が抜けている。 */
-export const HERO_LOOKS: Record<OriginId, ResidentLook> = {
-  knight: look('knight', { grey: true, skin: 3 }), watch: look('watchman', { grey: true, skin: 3, cloth: 3 }), cleanser: look('exorcist', { grey: true, skin: 3, sex: 'f' }),
-  sexton: look('gravekeeper', { grey: true, skin: 3, cloth: 4 }), herbalist: look('herbalist', { grey: true, skin: 3, sex: 'f', cloth: 2 }), hunter: look('hunter', { grey: true, skin: 3, cloth: 5 }),
-};
 export const NPC_LOOKS: Record<string, ResidentLook> = {
   smith: look('blacksmith', { age: 'elder', grey: true }), herbalist: look('herbalist', { sex: 'f', hair: 3, cloth: 2 }), lookout: look('watchman', { sex: 'f', hair: 2, cloth: 3 }), priest: look('priest', { hair: 0, cloth: 0 }),
   ferry: look('hunter', { hair: 4, cloth: 5 }), miner: look('carpenter', { sex: 'f', hair: 0, cloth: 4 }), child: look('none', { age: 'child', hair: 5, cloth: 1 }),
@@ -22,47 +20,38 @@ export const NPC_LOOKS: Record<string, ResidentLook> = {
 const townJobs: Job[] = ['farmer', 'gatherer', 'none', 'peddler', 'carpenter', 'none'];
 export function townLook(seed: number): ResidentLook { return look(townJobs[seed % 6], { sex: seed & 1 ? 'f' : 'm', hair: seed % 5, cloth: seed % 6, skin: seed % 3, ...(seed % 7 === 3 ? { age: 'elder' as const, grey: true } : {}) }); }
 
-const armorTier = (g: Game): number => { const b = g.gear.body; return !b ? 0 : b.level >= 20 || b.rank === 3 ? 2 : b.level >= 7 || b.rank >= 2 ? 1 : 0; };
+/** 身に着けた物の見た目。等級は名前（gear.ts）と同じ、12 段階ごと。 */
+export const gradeOf = (it: Item): number => Math.min(3, Math.floor(it.level / 12));
+export const armOf = (it: Item | undefined): string => (it?.unique && ARMS[it.unique] ? it.unique : `${familyOf(it)}${it ? gradeOf(it) : 0}`);
+export function gearOf(g: Game): Gear {
+  const q = g.gear, t = (k: 'head' | 'body' | 'hands' | 'feet'): number => (q[k] ? gradeOf(q[k]) : 0);
+  return { arm: armOf(q.weapon), fam: g.family(), tier: t2(q.weapon), head: (q.head?.base ?? 'none') as Gear['head'], headTier: t('head'), body: (q.body?.base ?? 'none') as Gear['body'], bodyTier: t('body'), hands: t('hands'), feet: t('feet') };
+}
+const t2 = (it: Item | undefined): number => (it ? gradeOf(it) : 0);
 
 /** 主人公の姿。 */
 export function heroShown(g: Game, cam: number, time: number): Sprite {
-  const h = g.hero, a = h.act, fam = g.family(), base = HERO_LOOKS[g.origin], tier = armorTier(g), flick = Math.floor(time * 9) % 4;
-  let dir = h.heading, pose = h.moving ? 'walk' : 'idle', f = h.moving ? Math.floor(h.walk * 4) : Math.floor(time * 1.6);
+  const h = g.hero, a = h.act;
+  let dir = h.heading, pose: Pose = h.moving ? 'walk' : 'idle', f = h.moving ? Math.floor(h.walk * 6) : Math.floor(time * 1.6);
   if (h.dead > 0) { pose = 'down'; f = 0; } else if (a) {
     dir = a.dir;
-    const swung = a.fired ? (a.t < a.hitAt + 0.085 ? 1 : a.t < a.hitAt + 0.2 ? 2 : 3) : 0;
+    const swung = a.fired ? (a.t < a.hitAt + 0.07 ? 1 : a.t < a.hitAt + 0.19 ? 2 : 3) : 0;
     switch (a.kind) {
-      case 'dodge': pose = 'dodge'; f = 2 + (a.t < a.dur * 0.5 ? 0 : 1); break;
+      case 'dodge': pose = 'dodge'; f = a.t < a.dur * 0.6 ? 0 : 1; break;
       case 'stagger': pose = 'hurt'; f = 0; dir = a.dir + Math.PI; break;
-      case 'rise': pose = a.t < 0.55 ? 'down' : 'block'; f = 0; break;
-      case 'drink': case 'use': pose = 'block'; f = 0; break;
-      default: {
-        const p = a.pose;
-        pose = p === 'attack' || p === 'attack2' || p === 'attack3' ? p : p === 'bash' || p === 'block' ? 'block' : p === 'cast2' || p === 'spin' || p === 'chop' ? 'attack3' : p === 'shoot' ? 'shoot' : p === 'cast' ? 'attack' : p === 'dodge' ? 'dodge' : 'attack';
-        f = pose === 'dodge' ? 2 : pose === 'block' ? 0 : swung;
-        if (p === 'spin' && a.fired) { dir += a.t * 22; f = 1; }
-      }
+      case 'rise': pose = a.t < 0.55 ? 'down' : 'kneel'; f = 0; break;
+      case 'drink': pose = 'drink'; f = 0; break;
+      case 'use': pose = 'kneel'; f = 0; break;
+      default:
+        pose = (a.pose in POSE_N ? a.pose : 'attack') as Pose; f = pose === 'bash' ? Math.min(1, swung) : pose === 'dodge' ? (a.fired ? 1 : 0) : pose === 'block' || pose === 'spin' ? 0 : swung;
+        if (pose === 'spin') { if (a.fired) dir += a.t * 22; }
     }
   } else if (h.hurtT > 0.12) { pose = 'hurt'; f = 0; }
-  const step = viewStep(worldStep(dir), cam);
-  if (fam === 'bow') {
-    if (pose === 'shoot' || pose.startsWith('attack')) return residentFigure(base, step, 'attack', Math.min(3, f), 'bow', tier);
-    if (pose === 'idle' || pose === 'walk') return residentFigure(base, step, pose, f, 'bow', tier);
-    return heroFigure(base, 'shield', 'stick', step, pose as never, f, tier);
-  }
-  if (pose === 'shoot') pose = 'attack';
-  const p = pose as Parameters<typeof knightFigure>[2];
-  if (g.origin === 'knight' && (fam === 'sword' || fam === 'great')) return knightFigure(fam === 'great' ? 'both' : 'shield', step, p, Math.min(f, pose.startsWith('attack') ? 2 : 3), { sword: Math.min(2, 1 + (g.level >= 15 ? 1 : 0)), armor: tier });
-  const weapon = fam === 'sword' || fam === 'great' ? 'sword' : fam === 'spear' ? 'spear' : fam === 'mace' ? 'mace' : 'staff', off = fam === 'great' ? 'both' : fam === 'rite' ? 'torch' : 'shield';
-  return heroFigure(base, off, weapon, step, p, f, tier, flick);
+  return warriorFigure(g.origin, viewStep(worldStep(dir), cam), pose, f, gearOf(g));
 }
 
 /** 土地（terrain.ts の B_*）ごとの屍者の変わり種。 */
 const VARIANTS: (UndeadVariant | undefined)[] = [undefined, 'thorn', 'drowned', 'ashen', 'ashen'];
-/** 主と名のある者の、大きく作り直した体。 */
-const GIANTS: Record<string, readonly [GiantKind, number]> = { swordheap: ['armor', 2.1], root: ['tree', 3], lampkeeper: ['wraith', 2.1], quarry: ['worm', 3], bones: ['skeleton', 2.4], stargazer: ['sourcelord', 1.7], bishop: ['sourcelord', 2], firstkeeper: ['deadknight', 1.8],
-  turnkey: ['deadknight', 2.2], undersong: ['wraith', 2.6], ferryman: ['skeleton', 2.1], broodmother: ['beetle', 3], foreman: ['armor', 2.5], fallenstar: ['sourcelord', 1.9], nurse: ['wraith', 1.8], nameless: ['deadknight', 1.8], ropewife: ['tree', 1.8], swordchild: ['skeleton', 1.4], pierman: ['armor', 2.8], wickman: ['sourcelord', 1.5], heartward: ['skeleton', 2.8] };
-const ATTACK_N: Record<string, number> = { werewolf: 4, warden: 4, stargazer: 4, bishop: 4, fallenstar: 4 };
 /** 予兆・打つ瞬間・打ち終わりに分けて、攻撃の絵の番号を決める（n 枚）。 */
 function strikeFrame(f: Foe, n: number): number {
   if (n <= 1) return 0;
@@ -75,24 +64,12 @@ function bossSprite(kind: string, step: number, pose: string, f: Foe | null, wal
   const fr = (n: number): number => (f ? strikeFrame(f, n) : 0);
   const base = pose === 'down' || pose === 'stagger' || pose === 'guard' || pose === 'walk' ? pose : null;
   const wf = pose === 'stagger' ? Math.min(1, Math.floor((f?.poseT ?? 0) * 6)) : pose === 'walk' ? walk : 0;
-  switch (kind) {
-    case 'headsman': return headsmanFigure(step, base ?? (pose === 'chop' || pose === 'slam' ? 'chop' : pose === 'kneel' ? 'kneel' : 'sweep'), base ? wf : fr(3));
-    case 'warden': return pose === 'horn' ? wardenFigure(step, 'horn', fr(2)) : wardenFigure(step, base ?? 'attack', base ? wf : fr(4));
-    case 'rider': { const p = base ?? (pose === 'rear' || pose === 'stomp' ? pose : pose === 'run' ? 'walk' : 'attack'); return riderFigure(step, p, base || pose === 'run' ? (pose === 'run' ? Math.floor((f?.poseT ?? 0) * 14) : wf) : fr(p === 'attack' ? 2 : 3)); }
-    case 'toller': { const p = base ?? (pose === 'bash' || pose === 'heave' ? pose : 'attack'); return tollerFigure(step, p, base ? (p === 'walk' ? walk * 2 : wf) : fr(p === 'bash' ? 2 : p === 'heave' ? 4 : 3)); }
-    case 'plague': { const p = base ?? (pose === 'grab' || pose === 'slam' ? pose : 'attack'); return plagueFigure(step, p, base ? wf : fr(p === 'grab' ? 2 : 3)); }
-    case 'manor': { const p = base ?? (pose === 'crouch' || pose === 'chain' ? pose : pose === 'run' ? 'walk' : 'attack'); return famishedFigure(step, p, base || pose === 'run' ? (pose === 'run' ? Math.floor((f?.poseT ?? 0) * 16) : wf) : fr(p === 'crouch' ? 2 : 3), 1); }
-    case 'reliquary': { const p = base ?? (pose === 'slam' || pose === 'spill' || pose === 'rise' ? pose : 'attack'); return ossuaryFigure(step, p, base ? wf : fr(p === 'spill' ? 2 : 3)); }
-    default: {
-      const gi = GIANTS[kind];
-      if (!gi) return null;
-      const p = base ?? 'attack';
-      return giantFigure(gi[0], step, p === 'stagger' && gi[0] === 'deadknight' ? 'stagger' : p, base ? wf : fr(ATTACK_N[kind] ?? 3), gi[1]);
-    }
-  }
+  // 形態が進んで得物や体が変わる主は、id:1 の姿に替える。死に際は必ず変わった後なので、骸も同じ姿で横たわる。
+  if (kind in BOSS_ART) { const p = base ?? pose, id = (!f || f.phase > 0) && `${kind}:1` in BOSS_ART ? `${kind}:1` : kind; return bossFigure(id, step, p, base ? wf : pose === 'run' ? Math.floor((f?.poseT ?? 0) * 14) : fr(bossFrames(id, p))); }
+  return null;
 }
 
-const kindOf = (kind: string): UndeadKind => (kind === 'archer' ? 'skeleton' : kind === 'rootheart' ? 'tree' : kind === 'boneflag' ? 'banner' : (kind as UndeadKind));
+const kindOf = (kind: string): UndeadKind => (kind === 'rootheart' ? 'tree' : kind === 'boneflag' ? 'banner' : (kind as UndeadKind));
 
 export function foeShown(g: Game, f: Foe, cam: number, time: number): Shown {
   const step = viewStep(worldStep(f.heading), cam), walk = Math.floor(f.walk * 4);
@@ -106,7 +83,7 @@ export function foeShown(g: Game, f: Foe, cam: number, time: number): Shown {
     if (EMERGE_KINDS.has(kind)) { let i = 0; while (i < 5 && p > EMERGE_ENDS[i]) i++; return { sp: undeadFigure(kind, step, 'emerge', i), scale }; }
     return { sp: undeadFigure(kind, step, 'walk', 0), scale, sink: (1 - p) * 26 };
   }
-  if (pose === 'run') { pose = 'walk'; fr = Math.floor(f.poseT * 14); } else if (pose === 'walk') fr = f.moving ? walk : f.kind === 'crow' || f.kind === 'wraith' ? Math.floor(time * 8 + f.id) : f.kind === 'bell' || f.kind === 'tree' ? Math.floor(time * 2 + f.id) : 0; else if (pose !== 'stagger' && pose !== 'guard' && pose !== 'down') { pose = 'attack'; fr = strikeFrame(f, f.kind === 'werewolf' ? 4 : 3); }
+  if (pose === 'run') { pose = 'walk'; fr = Math.floor(f.poseT * 14); } else if (pose === 'walk') fr = f.moving ? walk : f.kind === 'crow' || f.kind === 'wraith' ? Math.floor(time * 8 + f.id) : f.kind === 'bell' || f.kind === 'tree' ? Math.floor(time * 2 + f.id) : 0; else if (pose !== 'stagger' && pose !== 'guard' && pose !== 'down') { if (!undeadFrames(kind, pose)) pose = 'attack'; fr = strikeFrame(f, undeadFrames(kind, pose)); }
   return { sp: undeadFigure(kind, step, pose, fr, variantOf(g, f)), scale };
 }
 function variantOf(g: Game, f: { kind: string; tint: number }): UndeadVariant | undefined {
@@ -118,7 +95,6 @@ function variantOf(g: Game, f: { kind: string; tint: number }): UndeadVariant | 
 export function bodyShown(g: Game, b: Body, cam: number): Shown {
   const step = viewStep(worldStep(b.heading), cam);
   if (b.used) return { sp: bonesFigure(step), scale: 1 };
-  if (b.kind === 'root') return { sp: rootFigure(true, step), scale: 1 };
   const boss = bossSprite(b.kind, step, 'down', null, 0);
   if (boss) return { sp: boss, scale: 1 };
   return { sp: undeadFigure(kindOf(b.kind), step, 'down', 0, variantOf(g, b)), scale: b.scale };
@@ -128,7 +104,7 @@ export function allyShown(g: Game, a: Ally, cam: number, time: number): Shown {
   const step = viewStep(worldStep(a.heading), cam), fr = a.pose === 'attack' ? (a.poseT < 0.2 ? 0 : a.poseT < 0.32 ? 1 : 2) : a.moving ? Math.floor(a.walk * 4) : 0;
   if (a.kind === 'decoy') return { sp: heroShown(g, cam, time), scale: 1 };
   if (a.kind === 'thrall') return { sp: undeadFigure('skeleton', step, a.poseT < a.poseDur && a.pose === 'emerge' ? 'emerge' : a.pose === 'attack' ? 'attack' : 'walk', a.pose === 'emerge' ? Math.floor((a.poseT / a.poseDur) * 6) : fr), scale: 1 };
-  if (a.kind === 'shade') return { sp: undeadFigure('deadknight', step, a.pose === 'attack' ? 'attack' : 'walk', fr), scale: 1 };
+  if (a.kind === 'shade') return { sp: shadeFigureOf(NPC_LOOKS.lookout, step, a.pose === 'attack' ? 'attack' : a.moving ? 'walk' : 'idle', a.pose === 'attack' || a.moving ? fr : Math.floor(time * 1.4)), scale: 1 };
   return { sp: heroFigure(NPC_LOOKS[a.kind] ?? NPC_LOOKS.lookout, 'shield', 'spear', step, a.pose === 'attack' ? 'attack' : a.moving ? 'walk' : 'idle', a.pose === 'attack' ? fr : a.moving ? fr : Math.floor(time * 1.4)), scale: 1 };
 }
 

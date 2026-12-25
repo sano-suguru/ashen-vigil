@@ -1,6 +1,6 @@
 // 遊びの状態の型。
 export type Wound = 'cut' | 'pierce' | 'blunt' | 'fire' | 'holy' | 'taint';
-export const WOUND_NAMES: Record<Wound, string> = { cut: '斬', pierce: '突', blunt: '打', fire: '火', holy: '聖', taint: '穢' };
+export const WOUND_NAMES: Record<Wound, string> = { cut: '斬撃', pierce: '刺突', blunt: '打撃', fire: '火', holy: '聖', taint: '穢れ' };
 export type Family = 'sword' | 'great' | 'spear' | 'mace' | 'bow' | 'rite';
 export type Power = 'fire' | 'prayer' | 'taint';
 export const FAMILY_NAMES: Record<Family | Power, string> = { sword: '剣と盾', great: '両手武器', spear: '槍', mace: '鈍器', bow: '弓', rite: '祭具', fire: '火', prayer: '祈り', taint: '穢れ' };
@@ -34,10 +34,14 @@ export interface Hit {
   slow?: number;
   root?: number;
   mark?: number;
+  /** 流れる血を一度に弾けさせる（virtues.ts「屠殺人」）。 */
+  reap?: boolean;
   /** 通常攻撃（気力が戻る）。 */
   basic?: boolean;
   /** 出した技。固有装備と能力の決まりが見る。 */
   skill?: string;
+  /** 地に残る火や穢れが焼く傷。止め・のけぞり・血しぶきを起こさず、静かに減らす。 */
+  quiet?: boolean;
   /** 罠・仲間・炎など、主人公が直に振った物でない一打。 */
   far?: boolean;
   onKill?: (g: import('./game').Game, f: Foe) => void;
@@ -88,6 +92,8 @@ export interface Item {
   level: number;
   affixes: [StatKey, number][];
   unique?: string;
+  /** 宿る特別な効果（virtues.ts の名前）。固有装備は持たない。 */
+  virtue?: string;
   /** 宿した穢れ（taints.ts の名前）。 */
   taint?: string;
   /** 鍛え直した数。 */
@@ -204,7 +210,7 @@ export interface Foe {
   immune: number;
   leash: number;
   /** 主の間の外に、主人公が居続けた秒数。 */
-  away: number;
+  away: number; /** 主が、自分の間の真ん中から離れている長さ。 */ out?: number;
   noLoot?: boolean;
   /** 狙っている相手（主人公・仲間・置いた物・灯）。 */
   tgt: { x: number; y: number; r: number } | null;
@@ -213,7 +219,7 @@ export interface Foe {
 /** 骸。描画と、骸を使う技が読む。 */
 export interface Body { id: number; kind: string; x: number; y: number; t: number; rank: number; used: boolean; heading: number; dir: number; scale: number; tint: number }
 /** まわりを巡る灯。 */
-export interface Orbit { t: number; life: number; n: number; r: number; hit: Hit; seen: Map<number, number>; look: string; still: { x: number; y: number } | null }
+export interface Orbit { t: number; life: number; n: number; r: number; hit: Hit; seen: Map<number, number>; look: string; still: { x: number; y: number } | null; /** 灯ごとの、あと何度焼けるか。0 で消える。 */ fuel: number[] }
 export interface Trap { id: number; x: number; y: number; r: number; t: number; life: number; look: string; fire: () => void }
 export interface Keg { id: number; x: number; y: number; t: number; fire: (x: number, y: number) => void }
 
@@ -246,7 +252,7 @@ export interface Shot {
 
 export interface Patch {
   id: number;
-  kind: 'fire' | 'oil' | 'holy' | 'rot' | 'smoke' | 'blood' | 'bell' | 'ghost';
+  kind: 'fire' | 'oil' | 'holy' | 'rot' | 'smoke' | 'blood' | 'bell' | 'ghost' | 'caltrops';
   team: 'hero' | 'foe';
   x: number;
   y: number;
@@ -260,6 +266,8 @@ export interface Patch {
 }
 
 /** 敵の攻撃の予兆。地面に描く。 */
+/** 地に現れる兆しの種類。どれも、これから起きることの前ぶれの絵になる。 */
+export type Omen = 'crack' | 'shadow' | 'blood' | 'ember' | 'holy' | 'rot' | 'water' | 'track' | 'star' | 'root' | 'chain' | 'rope' | 'bone' | 'noose' | 'safe';
 export interface Tell {
   id: number;
   foe: number;
@@ -272,9 +280,19 @@ export interface Tell {
   w: number;
   t: number;
   dur: number;
+  /** 影の予兆で、落ちてくる物の形（なければ石や鉄の塊）。 */
+  cast?: 'man' | 'beast' | 'bird' | 'rock' | 'sword' | /** 地に寝た剣。落ちずに、手元へ引き戻される。 */ 'lain';
+  /** 出した敵の種類。体から離れて残る兆し（foe が 0）も、その敵だけの絵で描く。 */
+  by?: string;
+  /** 薙ぐ光が、最初の筋からどちらへどれだけ回るか（ラジアン）。 */
+  spin?: number;
+  /** 放つ前に体の脇で育つ飛び道具。look と type は飛ぶ時と同じ絵、r は体の太さ。 */
+  brew?: { look: string; type: Wound; r: number; big: boolean; mouth?: number };
   /** 打ち始めてからも危ない間（突進が走り抜けるまで）。印を残す。 */
   stay?: number;
   safe?: boolean;
+  /** 大技の兆し。ない物はふつうの一打で、構え・刃の光・音で読ませる（設計書「戦い」）。 */
+  omen?: Omen;
 }
 
 export interface Ally {
@@ -344,6 +362,8 @@ export interface Fx {
   type?: Wound | string;
   text?: string;
   id?: number;
+  /** 専用の絵の名（render/strikes.ts）。ない時は合図の種類から選ぶ。音は k で決める。 */
+  art?: string;
 }
 
 export interface Intent {

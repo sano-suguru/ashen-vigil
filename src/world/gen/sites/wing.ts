@@ -10,7 +10,7 @@ export const WINGS: Record<string, Wing> = {
   swords: { at: 'ditch', stage: [670, 3550, 230], look: 'camp', foes: ['skeleton*6'], owner: '剣を立てる司祭', last: ['deadknight', 'banner', 'skeleton*5'], fell: '塚に剣を足す者は、もういない。' },
   bridge: { at: 'gate', stage: [2950, 1590, 230], look: 'camp', foes: ['horse*2', 'skeleton*3'], owner: '蹄鉄打ちのカスパル', last: ['deadknight', 'horse*2', 'archer*3'], fell: '騎手の馬の蹄を打つ者は、もういない。' },
   abbey: { at: 'locks', stage: [1230, 670, 230], look: 'grove', foes: ['hanged*4', 'bloated'], owner: '綱を引き続ける男', last: ['bell', 'hanged*4'], fell: '鐘の綱を引く者は、もういない。' },
-  inn: { at: 'lane', stage: [2150, 2990, 230], look: 'town', foes: ['zombie*6'], owner: '薬を運ぶ小僧', last: ['bloated', 'zombie*6', 'dog*2'], fell: '面の医者へ薬を運ぶ者は、もういない。' },
+  inn: { at: 'lane', stage: [2150, 2990, 230], look: 'town', foes: ['zombie*6'], owner: '薬を運ぶ使い走り', last: ['bloated', 'zombie*6', 'dog*2'], fell: '面の医者へ薬を運ぶ者は、もういない。' },
   tree: { at: 'nests', stage: [470, 1390, 230], look: 'grove', foes: ['beetle*5', 'tree*2'], owner: '水をやる女', last: ['hanged', 'tree*2', 'crow*6'], fell: '根に水をやる者は、もういない。' },
   chapel: { at: 'porch', stage: [990, 3590, 230], look: 'grove', foes: ['wraith*4'], owner: '油を運ぶ者', last: ['wraith', 'deadknight*2', 'wraith*2'], fell: '灯守りへ油を運ぶ者は、もういない。' },
   quarry: { at: 'lip', stage: [1030, 2110, 230], look: 'mine', foes: ['beetle*6'], owner: '飯を落とす係', last: ['armor', 'zombie*6'], fell: '底へ飯を落とす者は、もういない。' },

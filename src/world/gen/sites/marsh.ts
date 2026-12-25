@@ -2,8 +2,12 @@
 import { down } from './deep';
 import { type SiteDef, type Build, B_SWAMP, B_FOREST, G_PAVE, G_ROAD, G_RUIN, G_GRAVE, G_VILLAGE } from '../site';
 import { EX_POLE } from '../../execution';
+import { arena } from '../arena';
 import { smallSite } from './small';
+import { MARSHSET } from '../../land/marshset';
 
+/** 沼の上の集落の、家の並び始め。 */
+const STILT_A0 = 0.35;
 /** 水辺の葦と枯れ木、濡れた石。 */
 function wetEdge(b: Build, ids: readonly string[], n = 9): void {
   const { rng } = b;
@@ -22,6 +26,12 @@ export const MARSH: SiteDef = {
   regions: [['wood', 1.8, B_FOREST], ['charcoal', 1.8, B_FOREST], ['totree', 2, B_FOREST], ['den', 1.8, B_FOREST], ['hollow', 1.4, B_FOREST], ['tochapel', 1.7, B_FOREST]],
   exits: [{ at: 'home', to: 'home', label: '聖堂へ戻る', look: 'gate' }, { at: 'toabbey', to: 'abbey', label: '鐘の沈んだ修道院へ' }, { at: 'toinn', to: 'inn', label: '沈んだ宿場へ' }, { at: 'totree', to: 'tree', label: '首吊りの巨木へ' }, { at: 'tochapel', to: 'chapel', label: '灯の消えない礼拝堂へ' },
     { at: 'den', to: 'wolfden', label: '獣の穴へ', look: 'stair' }, { at: 'drowned', to: 'saltcellar', label: '塩蔵の跡へ', look: 'stair' }, { at: 'eelway', to: 'eelhouse', label: '鰻番の小屋へ' }, { at: 'sunkenway', to: 'sunkway', label: '沈み道へ' }, { at: 'singway', to: 'singinghole', label: '洞へ', look: 'stair' }, { at: 'charway', to: 'charcoaltown', label: '炭焼きの村へ' }, { at: 'saltway', to: 'saltpans', label: '釜場へ', look: 'stair' }, { at: 'watchway', to: 'watchpost', label: '見張り小屋へ' }, { at: 'candleway', to: 'candlehouse', label: '蝋燭造りの家へ', look: 'stair' }, { at: 'snareway', to: 'snarewood', label: '罠師の森へ' }],
+  // 集落の池：真ん中の沈め場と、道の来ない側の家の下。
+  ponds(b) {
+    const st = b.stage('stilts'), out = [{ x: st.x + 6, y: st.y - 86, r: 50 }];
+    for (let i = 0; i < 9; i++) { const a = STILT_A0 + (i / 9) * 6.283, p = b.off('stilts', a, 292); if (!b.nearRoad(p.x, p.y, 150)) out.push({ ...p, r: 96 }); }
+    return out;
+  },
   build(b) {
     const { rng } = b, dk = b.stage('dike'), fk = b.stage('fork'), st = b.stage('stilts'), ld = b.stage('landing'), sl = b.stage('sluice'), wd = b.stage('wood');
     wetEdge(b, ['dike', 'fork', 'landing', 'flat', 'drowned', 'sluice', 'stilts', 'graves']);
@@ -33,8 +43,13 @@ export const MARSH: SiteDef = {
     // 渡し場と、沼の上の集落。杭の上の家が輪になり、真ん中に沈め場がある。
     b.face('townmark', 3, { x: ld.x + 40, y: ld.y - 70 }, 1.57); b.put('landing', 0, ld.x - 110, ld.y + 70, 0.2); b.put('wreck', rng.int(0, 4), ld.x + 120, ld.y + 100, rng.range(0, 6.28)); b.ring('flat', 'driftwood', () => rng.int(0, 2), 6, 0.8, false); b.pack('landing', ['zombie*4', 'worm'], { k0: 0.5 }); b.pots('landing', 5);
     b.c.patch(st.x, st.y, 240, G_VILLAGE, [G_ROAD]);
-    b.houses(st, 8, 236, { kind: 'storehouse', v: () => 0, a0: 0.35 }); b.put('stall', 2, st.x + 90, st.y + 50, 0.1); b.put('stall', 1, st.x - 100, st.y + 40, -0.1);
-    b.relic('blackwater', st.x, st.y - 40); b.relic('blackwater', st.x + 26, st.y - 24); b.ring('stilts', 'reeds', 0, 7, 0.18, false);
+    // 家はどれも杭の上。道の来ない側は池の縁に張り出し、戸口から真ん中の沈め場へ渡し板を敷く。
+    for (let i = 0, k = 0; i < 9; i++) {
+      const a = STILT_A0 + (i / 9) * 6.283, p = b.off('stilts', a, 238); if (b.nearRoad(p.x, p.y, 78)) continue;
+      b.face('marshset', k++ % 3 === 1 ? MARSHSET.stilthouse2 : MARSHSET.stilthouse, p, a + Math.PI); b.yard.push({ ...p, r: 86 });
+      const q = b.off('stilts', a, 146); if (k % 2) b.face('marshset', MARSHSET.duckboard, q, a + Math.PI / 2);
+    } b.put('stall', 2, st.x + 90, st.y + 50, 0.1); b.put('stall', 1, st.x - 100, st.y + 40, -0.1);
+    b.put('marshset', MARSHSET.lamppole, st.x + 62, st.y - 40); b.put('marshset', MARSHSET.eelpots, st.x - 96, st.y - 62, 0.4);
     b.light(st.x + 88, st.y + 66, 150); b.light(st.x - 98, st.y + 56, 150); b.brazier(st.x + 10, st.y + 90); b.empty('stilts', 0.9);
     b.spot('trade', { x: st.x + 90, y: st.y + 86 }, '品を見る', { data: 'stilts', r: 30 });
     b.spot('npc', { x: st.x - 40, y: st.y - 30 }, '話す', { data: 'sinker', r: 30 });
@@ -82,12 +97,12 @@ export const ABBEY: SiteDef = {
     const sc = b.stage('scriptorium'); b.houses(sc, 2, 130, { kind: 'storehouse', v: () => 0, a0: 0.7 }); b.note({ x: sc.x + 10, y: sc.y + 20 }, 'abbey-order', ['noticeboard', 0, 0]); b.light(sc.x + 34, sc.y + 24, 140); b.pack('scriptorium', ['wraith*2', 'deadknight'], { k0: 0.4, rank: 2 }); b.chest('scriptorium', 2);
     b.packOn('garth', 'thin', 0.5, ['zombie*4']); b.packOn('dorm', 'crack', 0.5, ['skeleton*4']); b.packOn('scriptorium', 'locks', 0.5, ['hanged*3', 'zombie*2']);
     b.pack('locks', ['deadknight*3', 'bell'], { k0: 0.2 }); b.shutGate('locks', 'nave', 'barricade', 0.35, 0); b.brazier(lk.x - 70, lk.y + 40); b.brazier(lk.x + 70, lk.y + 40);
-    b.empty('nave', 1); b.ring('nave', 'colonnade', () => rng.int(0, 1), 12, 0.94); for (const q of [0.8, 2.4, 3.9, 5.5]) b.brazier(nv.x + Math.cos(q) * 260, nv.y + Math.sin(q) * 260);
+    b.empty('nave', 1); arena(b, 'nave', 'toller', b.dir('locks', 'nave'));
     b.pack({ x: nv.x, y: nv.y - 20 }, ['toller'], { boss: 'toller', r: 4 });
   },
 };
 
-/** 沈んだ宿場：毒の霧。灯籠をつなぐ所だけが息のできる道になる。 */
+/** 沈んだ宿場：毒の霧。吊り灯をつなぐ所だけが息のできる道になる。 */
 export const INN: SiteDef = {
   id: 'inn', name: '沈んだ宿場', land: 'marsh', level: 13, biome: B_SWAMP, barrier: 'thicket', dark: 0.42, road: G_ROAD,
   exits: [{ at: 'in', to: 'marsh', label: '沼へ戻る' }, down('hall', 'innmid', 'plague', '帳場の下へ')],
@@ -97,7 +112,7 @@ export const INN: SiteDef = {
   build(b) {
     const { rng } = b, sq = b.stage('square'), hl = b.stage('hall'), ln = b.stage('lane');
     b.post(b.off('in', b.dir('in', 'street') + 1.2, 70)); b.note(b.off('in', b.dir('in', 'street') - 0.8, 90), 'inn-sign', ['noticeboard', 0, 0]);
-    (['street', 'well', 'tannery', 'square', 'cemetery'] as const).forEach((id, i) => { const s = b.stage(id); b.empty(id, 0.32); b.spot('light', { x: s.x, y: s.y + 10 }, '灯籠をともす', { id: `lamp${i}`, data: `lamp${i}`, r: 34, look: ['brazier', 0, 0] }); });
+    (['street', 'well', 'tannery', 'square', 'cemetery'] as const).forEach((id, i) => { const s = b.stage(id); b.empty(id, 0.32); b.spot('light', { x: s.x, y: s.y + 10 }, '吊り灯をともす', { id: `lamp${i}`, data: `lamp${i}`, r: 34, look: ['brazier', 0, 0] }); });
     for (const [id, n] of [['street', 5], ['well', 5], ['square', 7], ['mews', 4]] as const) b.houses(b.stage(id), n, b.stage(id).r * 0.86, { kind: 'burnthouse', v: () => rng.int(0, 2), a0: rng.range(0, 1) });
     b.put('well', 0, b.stage('well').x + 80, b.stage('well').y - 40);
     b.pack('street', ['zombie*4'], { k0: 0.5 }); b.pack('stable', ['horse*2', 'zombie*3'], { k0: 0.3 }); b.chest('stable', 1); b.pack('well', ['bloated*2', 'zombie*4'], { k0: 0.5 }); b.pack('mews', ['hanged*4'], { k0: 0.3 }); b.chest('mews', 2);
@@ -108,7 +123,7 @@ export const INN: SiteDef = {
     b.spot('keep', b.spotIn('mews', 0.1, 0.5), '人形を拾う', { id: 'doll', data: 'doll', look: ['relic', 1, 0] });
     b.packOn('street', 'stable', 0.5, ['zombie*3']); b.packOn('well', 'square', 0.5, ['bloated', 'zombie*4']); b.packOn('mews', 'cemetery', 0.5, ['crow*5']); b.packOn('square', 'stores', 0.5, ['hanged*3']);
     b.pack('lane', ['bloated*2', 'deadknight*2'], { k0: 0.2 }); b.shutGate('lane', 'hall', 'barricade', 0.35, 1); b.brazier(ln.x - 70, ln.y); b.brazier(ln.x + 70, ln.y);
-    b.empty('hall', 1); b.ring('hall', 'crate', () => rng.int(0, 1), 12, 0.95); for (const q of [0.7, 2.2, 3.8, 5.4]) b.brazier(hl.x + Math.cos(q) * 250, hl.y + Math.sin(q) * 250);
+    b.empty('hall', 1); arena(b, 'hall', 'plague', b.dir('lane', 'hall'));
     b.pack({ x: hl.x, y: hl.y }, ['plague'], { boss: 'plague', r: 4 });
   },
 };
@@ -120,7 +135,7 @@ export const TREE: SiteDef = {
   stages: { in: [2060, 3760, 170], glade: [2100, 3180, 260, 1.2], ropes: [1320, 2860, 230], heart0: [700, 2240, 220], bog: [2900, 2820, 220], heart1: [3480, 2180, 220], ring: [2080, 2380, 270], nests: [1000, 1400, 210], heart2: [2180, 760, 230], thorn: [3220, 1200, 220], roots: [2780, 1960, 150], trunk: [1790, 1540, 315] },
   links: [['in', 'glade', 68], ['glade', 'ropes', 52], ['glade', 'bog', 50], ['glade', 'ring', 58], ['ropes', 'heart0', 48], ['ropes', 'ring', 46], ['bog', 'heart1', 48], ['bog', 'ring', 46], ['heart0', 'nests', 44], ['nests', 'heart2', 44, 0.04], ['heart2', 'thorn', 46], ['thorn', 'heart1', 44], ['ring', 'roots', 50], ['thorn', 'roots', 42], ['roots', 'trunk', 58, 0.01]],
   build(b) {
-    const { rng } = b, tr = b.stage('trunk'), rt = b.stage('roots');
+    const tr = b.stage('trunk'), rt = b.stage('roots');
     b.post(b.off('in', b.dir('in', 'glade') + 1.2, 70)); b.note(b.off('in', b.dir('in', 'glade') - 0.8, 90), 'tree-boards', ['noticeboard', 0, 0]);
     for (const id of ['glade', 'ropes', 'ring', 'nests', 'heart0', 'heart1', 'heart2'] as const) for (let i = 0; i < 4; i++) { const p = b.spotIn(id, 0.5, 0.95, 14); b.put('execution', EX_POLE, p.x, p.y, 0); }
     b.pack('glade', ['hanged*4'], { k0: 0.2 }); b.pack('glade', ['dog*5'], { k0: 0.5 }); b.pack('glade', ['tree*2', 'crow*3'], { k0: 0.6 }); b.chest('glade', 1);
@@ -134,8 +149,8 @@ export const TREE: SiteDef = {
     b.pack('ring', ['hanged*4', 'banner'], { k0: 0.3 }); b.pack('ring', ['tree*3', 'zombie*4'], { k0: 0.5 }); b.pack('thorn', ['tree*3', 'dog*4'], { k0: 0.3 }); b.chest('thorn', 1); b.pots('thorn', 4);
     b.packOn('ropes', 'heart0', 0.5, ['hanged*3']); b.packOn('bog', 'heart1', 0.5, ['zombie*5']); b.packOn('heart0', 'nests', 0.5, ['dog*4']); b.packOn('heart2', 'thorn', 0.5, ['hanged*3', 'tree']); b.packOn('ring', 'roots', 0.5, ['werewolf', 'hanged*2']);
     b.shutGate('roots', 'trunk', 'hedge', 0.35, 0); b.brazier(rt.x - 60, rt.y + 50); b.brazier(rt.x + 60, rt.y + 50);
-    b.empty('trunk', 1); b.put('landmark', 7, tr.x, tr.y - 150, 0); for (const q of [0.4, 1.4, 2.4]) b.brazier(tr.x + Math.cos(q) * 270, tr.y + Math.sin(q) * 270); b.ring('trunk', 'rock', () => rng.int(0, 3), 9, 0.95);
-    b.pack({ x: tr.x, y: tr.y - 70 }, ['root'], { boss: 'root', r: 4 });
+    b.empty('trunk', 1); arena(b, 'trunk', 'root', b.dir('roots', 'trunk')); { const a = b.dir('roots', 'trunk'), p = b.off('trunk', a - 0.62, 330); b.put('landmark', 7, p.x, p.y, 0); }
+    b.pack({ x: tr.x, y: tr.y }, ['root'], { boss: 'root', r: 4 });
   },
 };
 
@@ -161,7 +176,7 @@ export const CHAPEL: SiteDef = {
     const hd = b.off('cells', 1.2, 110); b.spot('chest', hd, '床下の櫃を開ける', { id: 'dark-chest', data: '3', look: ['chest', 1, 0], when: 'dark', r: 32 });
     const sm = b.stage('sanctum'), pc = b.stage('porch');
     b.pack('porch', ['deadknight*2', 'wraith*2'], { k0: 0.2 }); b.shutGate('porch', 'sanctum', 'barricade', 0.35, 0); b.brazier(pc.x - 60, pc.y + 60); b.brazier(pc.x + 60, pc.y + 60);
-    b.empty('sanctum', 1); b.ring('sanctum', 'colonnade', () => rng.int(0, 1), 11, 0.94); for (const q of [0.8, 2.4, 3.9, 5.5]) b.brazier(sm.x + Math.cos(q) * 225, sm.y + Math.sin(q) * 225);
+    b.empty('sanctum', 1); arena(b, 'sanctum', 'lampkeeper', b.dir('porch', 'sanctum'));
     b.pack({ x: sm.x, y: sm.y }, ['lampkeeper'], { boss: 'lampkeeper', r: 4 });
     b.packOn('lych', 'east', 0.5, ['wraith*2', 'skeleton*3']); b.packOn('yard', 'south', 0.5, ['zombie*6']); b.packOn('north', 'cells', 0.5, ['hanged*4']); b.packOn('charnel', 'porch', 0.5, ['wraith*3']);
   },

@@ -570,7 +570,7 @@ export class Post {
     for (const [k, src] of Object.entries(FS)) this.progs[k] = program(gl, VS, src);
     const batch = new Quads(gl);
     this.surfaces = new Surfaces(gl, batch);
-    this.emission = new Emission(gl);
+    this.emission = new Emission(gl, batch);
     this.scene = new Scene(batch);
     this.bake = new Scene(batch);
     this.work = new Scene(batch);

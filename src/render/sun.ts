@@ -1,5 +1,5 @@
 // 昼の光の決まった値（renderer.ts の影と面の明暗、cliffpaint.ts の崖の影が読む）。
-import { CAM_BASE } from './camera';
+import { CAM_BASE } from '../game/constants';
 /**
  * 太陽へ向かう向き（世界。x 東・y 南）。カメラで画面の左手前から照らし、見えている面に日が当たり、影は右奥へ落ちる。
  * 画面での向きを先に決め、カメラの止まる向きのずれ（CAM_BASE）だけ回して世界の向きにする（ずれを変えても画面での光は変わらない）。

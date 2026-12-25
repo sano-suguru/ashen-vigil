@@ -1,7 +1,9 @@
 // 第三の土地：高地と灰の荒野。山の側は雪と岩、下は焼けた灰の野。残った人は、坑道の中から出てこない。
+import { HIGHSET } from '../../land/highset';
 import { down } from './deep';
 import { type SiteDef, B_HIGH, B_ASH, G_PAVE, G_OLDROAD, G_ROCK, G_RUIN, G_WASTE, G_VILLAGE, G_ROAD } from '../site';
 import { smallSite } from './small';
+import { arena } from '../arena';
 
 export const HIGH: SiteDef = {
   id: 'high', name: '高地と灰の荒野', land: 'home', level: 18, cap: 25, biome: B_HIGH, barrier: 'cliff', road: G_OLDROAD,
@@ -20,7 +22,7 @@ export const HIGH: SiteDef = {
     b.post({ x: ps.x, y: ps.y - 40 }, ['deadknight*2', 'skeleton*4', 'archer*2']);
     // 坑口の集落：入口を荷車で塞ぎ、外の者を入れたがらない。
     b.c.patch(mn.x, mn.y, 200, G_VILLAGE, [G_ROAD]); b.face('cryptgate', 0, { x: mn.x, y: mn.y - 150 }, 1.57); b.put('townmark', 1, mn.x - 150, mn.y - 60, 1.57); b.put('handcart', 0, mn.x + 60, mn.y - 90, 0.3); b.put('handcart', 0, mn.x - 56, mn.y - 96, 1.2);
-    b.houses(mn, 5, 210, { kind: 'storehouse', v: () => 0, a0: 0.5 }); b.put('stall', 3, mn.x + 110, mn.y + 20, 0.1); b.light(mn.x + 108, mn.y + 36, 150); b.brazier(mn.x - 30, mn.y + 50); b.empty('mine', 0.9); b.pots({ x: mn.x + 150, y: mn.y + 70 }, 5);
+    b.houses(mn, 5, 210, { kind: 'highset', v: () => rng.pick([HIGHSET.minehouse, HIGHSET.minehouse2]), a0: 0.5 }); b.put('stall', 3, mn.x + 110, mn.y + 20, 0.1); b.light(mn.x + 108, mn.y + 36, 150); b.brazier(mn.x - 30, mn.y + 50); b.empty('mine', 0.9); b.pots({ x: mn.x + 150, y: mn.y + 70 }, 5);
     b.spot('trade', { x: mn.x + 110, y: mn.y + 56 }, '品を見る', { data: 'mine', r: 30 }); b.spot('npc', { x: mn.x + 6, y: mn.y - 96 }, '話す', { data: 'foreman', r: 32 }); b.spot('npc', { x: mn.x - 96, y: mn.y + 70 }, '話す', { data: 'cook', r: 28 });
     // 坑から締め出された者は、峠の祠にいる。
     b.put('oratory', 0, sh.x, sh.y - 40, 0); b.put('shrine', 0, sh.x - 96, sh.y + 40, 0); b.put('ruin', rng.int(0, 5), as.x + as.r * 0.6, as.y - as.r * 0.5, rng.range(0, 6.28)); b.light(sh.x + 60, sh.y + 20, 150); b.spot('npc', { x: sh.x + 56, y: sh.y + 36 }, '話す', { id: 'vera', data: 'vera', r: 30, unless: 'join:miner' }); b.pack('shrine', ['wraith*3', 'skeleton*3'], { k0: 0.7 }); b.chest('shrine', 1);
@@ -55,12 +57,12 @@ export const QUARRY: SiteDef = {
       b.ring(id, 'boulder', () => rng.int(0, 2), 5, 0.82); b.pack(id, [['armor*2', 'archer*2'], ['deadknight*3', 'archer*2'], ['armor', 'beetle*5']][i], { k0: 0.2, k1: 0.5 }); b.pack(id, [['beetle*6'], ['worm*3'], ['skeleton*6', 'banner']][i], { k0: 0.3, k1: 0.6 });
     });
     b.pack('cut', ['zombie*7'], { k0: 0.3 }); b.pack('cut', ['worm*2', 'beetle*3'], { k0: 0.5, rank: 2 }); b.chest('cut', 2);
-    b.houses(b.stage('barracks'), 5, 180, { kind: 'storehouse', v: () => 0, a0: 0.3 }); b.pack('barracks', ['deadknight*2', 'skeleton*5'], { k0: 0.2 }); b.chest('barracks', 1); b.pots('barracks', 7); b.note('barracks', 'quarry-wage');
+    b.houses(b.stage('barracks'), 5, 180, { kind: 'highset', v: () => HIGHSET.minehouse, a0: 0.3 }); b.pack('barracks', ['deadknight*2', 'skeleton*5'], { k0: 0.2 }); b.chest('barracks', 1); b.pots('barracks', 7); b.note('barracks', 'quarry-wage');
     b.pack('ledge', ['armor*2', 'worm*2'], { k0: 0.4 }); b.pack('store', ['beetle*7'], { k0: 0.3 }); b.chest('store', 2); b.chest('store', 1); b.pack('hoist', ['deadknight*2', 'archer*4'], { k0: 0.3 }); b.pack('hoist', ['armor*2'], { k0: 0.4, rank: 1 }); b.pack('face', ['beetle*4', 'skeleton*3'], { k0: 0.4 }); b.chest('face', 1);
     b.spot('keep', b.spotIn('ledge', 0.3, 0.7), '歯を拾う', { id: 'tooth', data: 'tooth', look: ['relic', 0, 0] });
     b.packOn('prop0', 'cut', 0.5, ['skeleton*5']); b.packOn('prop1', 'barracks', 0.5, ['armor', 'zombie*4']); b.packOn('prop2', 'store', 0.5, ['worm*2']);
     b.pack('lip', ['armor*3'], { k0: 0.2 }); b.shutGate('lip', 'pit', 'rubble', 0.35, 1); b.brazier(lp.x - 50, lp.y - 60); b.brazier(lp.x - 50, lp.y + 60);
-    b.empty('pit', 1); b.face('landmark', 8, { x: pt.x + 30, y: pt.y - 230 }, 1.57); b.ring('pit', 'boulder', () => rng.int(0, 2), 12, 0.95); for (const q of [0.4, 1.6, 2.8]) b.brazier(pt.x + Math.cos(q) * 270, pt.y + Math.sin(q) * 270);
+    b.empty('pit', 1); b.face('landmark', 8, { x: pt.x + 30, y: pt.y - 230 }, 1.57); arena(b, 'pit', 'quarry', b.dir('lip', 'pit'));
     b.pack({ x: pt.x, y: pt.y }, ['quarry'], { boss: 'quarry', r: 4 });
   },
 };
@@ -86,7 +88,7 @@ export const VALLEY: SiteDef = {
     b.put('oratory', 1, b.stage('shrine').x, b.stage('shrine').y - 40, 0); b.pack('shrine', ['wraith*5'], { k0: 0.3 }); b.chest('shrine', 2);
     b.packOn('mouth', 'camp', 0.5, ['dog*5']); b.packOn('hand', 'drift', 0.5, ['skeleton*5']); b.packOn('shrine', 'flag2', 0.5, ['horse', 'skeleton*4']);
     b.pack('neck', ['deadknight*3', 'archer*3'], { k0: 0.2 }); b.shutGate('neck', 'skull', 'barricade', 0.35, 1); b.brazier(nk.x, nk.y - 70); b.brazier(nk.x, nk.y + 70);
-    b.empty('skull', 1); b.put('landmark', 3, sk.x + 30, sk.y - 240, 0); b.ring('skull', 'boulder', () => rng.int(0, 2), 11, 0.95); for (const q of [0.6, 2, 3.4, 5.6]) b.brazier(sk.x + Math.cos(q) * 270, sk.y + Math.sin(q) * 270);
+    b.empty('skull', 1); b.put('landmark', 3, sk.x + 30, sk.y - 240, 0); arena(b, 'skull', 'bones', b.dir('neck', 'skull'));
     b.pack({ x: sk.x, y: sk.y }, ['bones'], { boss: 'bones', r: 4 });
   },
 };
@@ -111,7 +113,7 @@ export const TOWER: SiteDef = {
     b.pack('bridge', ['deadknight*2', 'archer*4'], { k0: 0.3 }); b.pack('bridge', ['armor*3'], { k0: 0.5 }); b.graves(b.stage('garden'), 5, 3, 0.1, 0.4); b.pack('garden', ['wraith*5', 'skeleton*3'], { k0: 0.4 }); b.chest('garden', 1);
     b.packOn('king', 'archive', 0.5, ['armor', 'wraith*2']); b.packOn('child', 'lens', 0.5, ['skeleton*5']); b.packOn('knight', 'garden', 0.5, ['deadknight*2', 'wraith*2']);
     b.pack({ x: dr.x, y: dr.y }, ['armor*3', 'wraith*3'], { wake: 'aligned', r: 100, rank: 2 }); b.shutGate('door', 'dome', 'barricade', 0.35, 0); b.brazier(dr.x - 60, dr.y - 60); b.brazier(dr.x - 60, dr.y + 60);
-    b.empty('dome', 1); b.ring('dome', 'colonnade', () => rng.int(0, 1), 13, 0.94); for (const q of [0.8, 2.4, 3.9, 5.5]) b.light(dm.x + Math.cos(q) * 220, dm.y + Math.sin(q) * 220, 170, 16, [0.6, 0.72, 1], { fire: false, flicker: 0, pulse: true, k: 0.9 });
+    b.empty('dome', 1); arena(b, 'dome', 'stargazer', b.dir('door', 'dome'));
     b.pack({ x: dm.x, y: dm.y }, ['stargazer'], { boss: 'stargazer', r: 4 });
   },
 };
@@ -122,7 +124,8 @@ export const MANOR: SiteDef = {
   exits: [{ at: 'in', to: 'high', label: '灰の野へ戻る' }, down('hall', 'manormid', 'manor', '厨房へ下りる')],
   stages: { in: [360, 2060, 170], drive: [900, 2060, 230, 1.3], court: [1580, 2060, 300, 1.1], well0: [1500, 1160, 220], kitchens: [900, 1140, 210], well1: [1600, 2960, 220], kennels: [920, 3000, 230], gallery: [2300, 1420, 230, 1.2], library: [2260, 640, 210], chapel: [2320, 2720, 230], cellar: [2300, 3460, 200], well2: [3020, 2720, 220], stairs: [3040, 1500, 190], hall: [3630, 2060, 315] },
   links: [['in', 'drive', 70], ['drive', 'court', 64], ['court', 'well0', 50], ['well0', 'kitchens', 42], ['kitchens', 'drive', 42], ['court', 'well1', 50], ['well1', 'kennels', 46], ['kennels', 'drive', 42], ['court', 'gallery', 50], ['well0', 'gallery', 44], ['gallery', 'library', 44], ['library', 'stairs', 40], ['court', 'chapel', 50], ['well1', 'chapel', 42], ['chapel', 'cellar', 42], ['cellar', 'well2', 42], ['chapel', 'well2', 46], ['gallery', 'stairs', 50], ['well2', 'stairs', 46, 0.04], ['stairs', 'hall', 58, 0.02]],
-  ground(b) { for (const id of ['court', 'gallery', 'hall', 'chapel', 'stairs', 'library', 'kitchens']) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.85, G_RUIN, [G_PAVE]); b.z.scorches.push({ x: s.x, y: s.y, r: s.r, age: 20 }); } },
+  // 大広間だけは焦げ跡を置かない。古い焦げ跡には草の芽が出るので、敷石の間が草地に見えてしまう。
+  ground(b) { for (const id of ['court', 'gallery', 'hall', 'chapel', 'stairs', 'library', 'kitchens']) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.85, G_RUIN, [G_PAVE]); if (id !== 'hall') b.z.scorches.push({ x: s.x, y: s.y, r: s.r, age: 20 }); } },
   build(b) {
     const { rng } = b, ct = b.stage('court'), hl = b.stage('hall'), st = b.stage('stairs');
     b.post(b.off('in', b.dir('in', 'drive') + 1.2, 70)); b.note(b.off('in', b.dir('in', 'drive') - 0.9, 90), 'manor-guests', ['noticeboard', 0, 0]);
@@ -134,7 +137,7 @@ export const MANOR: SiteDef = {
     b.pack('gallery', ['wraith*3', 'armor*2'], { k0: 0.3 }); b.pack('gallery', ['deadknight*3'], { k0: 0.5 }); b.pack('library', ['wraith*6'], { k0: 0.3 }); b.chest('library', 2); b.note('library', 'manor-letter'); b.put('altar', 0, b.stage('chapel').x, b.stage('chapel').y - 60, 0); b.pack('chapel', ['hanged*5', 'wraith*2'], { k0: 0.3 }); b.chest('chapel', 1); b.pack('cellar', ['bloated*4'], { k0: 0.2 }); b.pack('cellar', ['beetle*6'], { k0: 0.5 }); b.chest('cellar', 2); b.pots('cellar', 8);
     b.packOn('court', 'chapel', 0.5, ['zombie*6']); b.packOn('gallery', 'stairs', 0.4, ['werewolf', 'archer*3']); b.packOn('well2', 'stairs', 0.5, ['dog*6']);
     b.pack('stairs', ['armor*2', 'deadknight*2'], { k0: 0.2 }); b.shutGate('stairs', 'hall', 'barricade', 0.35, 1); b.brazier(st.x - 60, st.y); b.brazier(st.x + 60, st.y);
-    b.empty('hall', 1); for (const q of [0.8, 2.4, 3.9, 5.5]) b.brazier(hl.x + Math.cos(q) * 260, hl.y + Math.sin(q) * 260);
+    b.empty('hall', 1); arena(b, 'hall', 'manor', b.dir('stairs', 'hall'));
     b.pack({ x: hl.x, y: hl.y }, ['manor'], { boss: 'manor', r: 4 });
   },
 };

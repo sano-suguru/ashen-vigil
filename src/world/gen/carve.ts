@@ -118,6 +118,14 @@ export class Carver {
     z.water.build(z.rivers, z.lakes, t.h, comp);
   }
 
+  /** 平らな土地に池を掘る。岸から外へゆるく上がり、まわりの高さに戻る。 */
+  dig(ponds: readonly { x: number; y: number; r: number }[]): void {
+    const z = this.z, t = z.terrain, LAND = 0.4, L = 0.385;
+    t.fill((x, y) => ponds.reduce((h, p) => Math.min(h, L + Math.max(-40, Math.hypot(x - p.x, y - p.y) - p.r) / 2600), LAND));
+    z.lakes = [{ x: ponds[0].x, y: ponds[0].y, r: ponds[0].r, level: L, comp: 0, seed: z.seed + 9 }];
+    z.water.build(z.rivers, z.lakes, t.h, new Int32Array(TW * TH));
+  }
+
   /** 開けた所の外を通れなくする（水のほか）。川と湖も塞ぐ。 */
   shut(): void {
     const nav = this.z.nav;
@@ -150,20 +158,23 @@ export class Carver {
     });
   }
 
-  tree(x: number, y: number, b: Biome): Prop { return this.z.put('tree', this.rng.pick(TREES[b]), x, y, this.rng.range(0, 6.28)); }
+  /** 立っている土地。農地の森は、人が薪と豚の餌に育てた広葉樹の林なので、針葉樹を生やさない（高地と同じ森に見えた）。沼と森では、農地と同じ丸い広葉樹を湿った木に替える（紅葉は農地の目印にする）。 */
+  land: string | undefined;
+  treeOf(b: Biome): number { const v = this.rng.pick(TREES[b]); return this.land === 'marsh' && v >= 24 ? 40 + (v & 1) : this.land === 'field' && (v === 3 || v === 4) ? (v === 3 ? 24 : 33) : v; }
+  tree(x: number, y: number, b: Biome): Prop { return this.z.put('tree', this.treeOf(b), x, y, this.rng.range(0, 6.28)); }
 
   /**
    * 開けた所の外を木と岩で埋める。縁は木を詰めて越えられない列に見せ、奥は疎らにする（奥は画面の縁にしか入らない）。
    * 数を一様に散らさず、湿りの模様で木立と空き地に分ける。
    */
-  thicket(biome: (x: number, y: number) => Biome, o: { near?: number; far?: number; deep?: number; rocks?: number } = {}): void {
+  thicket(biome: (x: number, y: number) => Biome, o: { near?: number; far?: number; deep?: number; rocks?: number; yard?: readonly { x: number; y: number; r: number }[] } = {}): void {
     const { near = 25, far = 50, deep = 470, rocks = 0.12 } = o, rng = this.rng, z = this.z, s = z.seed;
     for (let y = 20; y < WORLD_H - 20; y += near) for (let x = 20; x < WORLD_W - 20; x += near) {
       const px = x + rng.range(-0.42, 0.42) * near, py = y + rng.range(-0.42, 0.42) * near, d = this.at(px, py);
       if (d < 9 || d > deep) continue;
       const clump = valueNoise(px / 120, py / 120, s + 51);
       const keep = d < 46 ? 0.92 : ((near * near) / (far * far)) * (0.35 + clump * 1.5);
-      if (!rng.chance(keep)) continue;
+      if (!rng.chance(keep) || o.yard?.some((c) => Math.hypot(px - c.x, py - c.y) < c.r)) continue;
       const k = z.cellOf(px, py), b = biome(px, py);
       if (z.ground[k] === G_WATER || z.nav[k] === WATERY || z.ground[k] === G_BRIDGE) continue;
       if (rng.chance(rocks)) z.put('rock', rng.int(0, 2), px, py, rng.range(0, 6.28));
@@ -173,14 +184,14 @@ export class Carver {
   }
 
   /** 町家で埋める：通りと広場に面した家を先に並べ、奥は裏の家で詰める。戸口は、近い通りへ向ける。 */
-  town(deep = 330): void {
+  town(deep = 330, halls: readonly { x: number; y: number; r: number }[] = []): void {
     const rng = this.rng, z = this.z, all: { x: number; y: number; d: number }[] = [], bins = new Map<number, { x: number; y: number; r: number }[]>(), B = 80;
     for (let y = 40; y < WORLD_H - 40; y += 18) for (let x = 40; x < WORLD_W - 40; x += 18) { const px = x + rng.range(-5, 5), py = y + rng.range(-5, 5), d = this.at(px, py); if (d > 30 && d < deep) all.push({ x: px, y: py, d: Math.abs(d - 36) < 10 ? 0 : d }); }
     all.sort((a, b) => a.d - b.d);
     const clash = (x: number, y: number, r: number): boolean => { for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) for (const q of bins.get(Math.floor(x / B) + i + (Math.floor(y / B) + j) * 256) ?? []) if (Math.hypot(q.x - x, q.y - y) < r + q.r) return true; return false; };
     for (const p of z.props) if (p.r > 30) { const k = Math.floor(p.x / B) + Math.floor(p.y / B) * 256; bins.set(k, [...(bins.get(k) ?? []), { x: p.x, y: p.y, r: Math.min(76, p.r) }]); }
     for (const { x, y } of all) {
-      if (clash(x, y, 29)) continue;
+      if (clash(x, y, 29) || halls.some((h) => Math.hypot(h.x - x, h.y - y) < h.r)) continue;
       const e = 14, gx = this.at(x + e, y) - this.at(x - e, y), gy = this.at(x, y + e) - this.at(x, y - e), a = Math.atan2(-gy, -gx), k = Math.floor(x / B) + Math.floor(y / B) * 256;
       z.put('townhouse', rng.int(0, 23), x, y, a - Math.PI / 2);
       bins.set(k, [...(bins.get(k) ?? []), { x, y, r: 29 }]);

@@ -1,14 +1,18 @@
 // 段階の強さの曲線。敵・武器・素材のすべてがここから決まる。
 /** 手に入る技・変化・能力が噛み合い始める段階 4〜12 で、敵も一段手強くする（0〜1）。始めの場所は易しいまま残す。 */
 const grown = (l: number): number => Math.min(1, Math.max(0, (l - 4) / 8));
+/** 武器の強さ。敵の体力との差は、能力・効果・技の組み合わせで埋める。終盤でも一撃が3桁に収まるよう、真っすぐにだけ伸ばす。 */
+export const weaponPower = (l: number): number => 10 * (1 + 0.075 * (l - 1));
+/** 桁の膨らむ曲線と、武器の強さとの比。倒すまでの手数の曲線はこの比で決まり、画面に出る数だけを小さく保つ。 */
+const swell = (l: number): number => ((1 + 0.1 * (l - 1)) * 1.03 ** (l - 1)) / (1 + 0.075 * (l - 1));
 /** 敵の体力の倍率。 */
-export const foeHp = (l: number): number => 1.35 * (1 + 0.4 * grown(l)) * (1 + 0.15 * (l - 1)) * 1.066 ** (l - 1);
+export const foeHp = (l: number): number => (1.35 * (1 + 0.4 * grown(l)) * (1 + 0.15 * (l - 1)) * 1.066 ** (l - 1)) / swell(l);
+/** 吸い取る体力の倍率。主人公の体力は一撃の大きさより速く伸びるので、その分を足す。 */
+export const drainK = swell;
 /** 主の体力の倍率。二つ目・三つ目の形を見せ切る長さ（一戦 1〜2 分）にする。 */
 export const BOSS_HP = 3.4;
 /** 敵の傷の倍率。主人公の体力と守りの伸びに合わせる。 */
 export const foeDmg = (l: number): number => 2.05 * (1 + 0.25 * grown(l)) * (1 + 0.105 * (l - 1)) * 1.018 ** (l - 1);
-/** 武器の強さ。敵の体力との差は、能力・効果・技の組み合わせで埋める。 */
-export const weaponPower = (l: number): number => 10 * (1 + 0.1 * (l - 1)) * 1.03 ** (l - 1);
 export const armorPower = (l: number): number => 6 * (1 + 0.16 * (l - 1));
 /** 次の段階までの経験。 */
 export const xpNeed = (l: number): number => Math.round(108 * l ** 1.58 + 50 * l);
@@ -18,8 +22,8 @@ export const LEVEL_CAP = 50;
 export const armorCut = (armor: number, l: number): number => armor / (armor + 90 + 34 * l);
 /** 難しさ（設定でいつでも変えられる）と、クリア後の夜の深さ。 */
 export const HARDNESS = [
-  { name: '静かな夜', desc: '敵の傷が軽い。物語と探索を主に遊ぶ人へ。', hp: 0.8, dmg: 0.6, luck: 0 },
+  { name: '静かな夜', desc: '受けるダメージが小さい。物語と探索を主に遊ぶ人へ。', hp: 0.8, dmg: 0.6, luck: 0 },
   { name: '長い夜', desc: '本来の難しさ。', hp: 1, dmg: 1, luck: 0 },
-  { name: '月のない夜', desc: '敵が硬く、傷が重い。良い物が少し出やすい。', hp: 1.3, dmg: 1.4, luck: 0.25 },
+  { name: '月のない夜', desc: '敵が硬く、受けるダメージが大きい。良い物が少し出やすい。', hp: 1.3, dmg: 1.4, luck: 0.25 },
 ] as const;
 export const DEPTH = { hp: 0.32, dmg: 0.16, level: 3, luck: 0.15 } as const;

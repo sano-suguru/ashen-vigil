@@ -245,13 +245,15 @@ export class Atlas {
 export const figures = new Atlas(512, 8, true);
 export const shades = new Atlas(512, 4);
 export const masks = new Atlas(256, 4);
+/** エフェクトのコマ。人物より入れ替わりが激しいので、人物を追い出さないよう別に持つ。 */
+export const fxTiles = new Atlas(1024, 6);
 
 export function nextAtlasFrame(): void {
   frame++;
-  for (const a of [figures, shades, masks]) a.trim();
+  for (const a of [figures, shades, masks, fxTiles]) a.trim();
 }
 
 export function resetAtlases(post?: Post): void {
-  for (const a of [figures, shades, masks]) a.clear();
+  for (const a of [figures, shades, masks, fxTiles]) a.clear();
   device = post;
 }

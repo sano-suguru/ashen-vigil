@@ -11,6 +11,11 @@ import { burntHouse, burntCart, wallStub, carcass, BURNT_HOUSE_VARIANTS, WALL_ST
 import { buildBridge, BRIDGE_VARIANTS } from './bridges';
 import { herb, landmark, townmark, millWheel, ferryPier, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
 import { executionPiece, EXECUTION_VARIANTS } from './execution';
+import { landPiece } from './land';
+import { bogtree } from './land/homes';
+import { LAND_N, type LandKind } from '../world/land';
+import { localCount } from '../world/land/common';
+import { localShape } from './land/common';
 import { cathedral, cityWall, wallTower, cityGate, townhouse, marketHall, fountain, stall, sanctumWall, oratory, belltower, saint, ossuary, cryptGate, tomb, barricade as cityBarricade, gibbet, TOMB_VARIANTS, colossus, colonnade, wayShrine, pyre, holyFireBowl, TOWNHOUSE_VARIANTS } from './holycity';
 
 export type ModelName =
@@ -50,6 +55,7 @@ export type ModelName =
   | 'landing'
   | 'wreck'
   | 'execution'
+  | LandKind
   | 'scrap'
   | 'arms'
   | 'tuft'
@@ -95,8 +101,8 @@ export type ModelName =
   | 'holylamp'
   | 'herbbench';
 
-/** 垣のモデルの長さ（ボクセル）とバリエーションの数。 */
-const HEDGE_W = 22, HEDGE_LOOKS = 3;
+/** 垣のモデルの長さ（ボクセル）。 */
+const HEDGE_W = 22;
 
 export const MODEL_VARIANTS: Record<ModelName, number> = {
   chapel: 20,
@@ -111,21 +117,22 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   wreckcart: 1,
   wallstub: WALL_STUB_VARIANTS,
   deadstock: CARCASS_VARIANTS,
-  palisade: 4,
+  palisade: localCount('palisade'),
   palisade_gate: 1,
-  stonewall: 3,
-  hedge: HEDGE_LOOKS,
+  stonewall: localCount('stonewall'),
+  hedge: localCount('hedge'),
   watchtower: 1,
-  brazier: 2,
+  brazier: localCount('brazier'),
   noticeboard: 1,
   smithy: 3,
   camp: 1,
   // 0..7 は基の姿（季節なし）。8.. は広葉樹の季節の姿（8 + 基 + 季節 × 8。treeVariant）。
-  tree: 40,
+  // 40・41 は沼と森の湿った木。
+  tree: 42,
   rock: 4,
   stump: 2,
   bush: 4,
-  gravestone: 7,
+  gravestone: localCount('gravestone'),
   ruin: 6,
   altar: 1,
   rubble: 2,
@@ -136,6 +143,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   landing: 1,
   wreck: 5,
   execution: EXECUTION_VARIANTS,
+  ...LAND_N,
   scrap: 2,
   arms: 2,
   tuft: 6,
@@ -164,11 +172,11 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   sanctumwall: 1,
   oratory: 2,
   belltower: 1,
-  saint: 3,
+  saint: localCount('saint'),
   ossuary: 1,
-  cryptgate: 1,
+  cryptgate: localCount('cryptgate'),
   tomb: TOMB_VARIANTS,
-  barricade: 2,
+  barricade: localCount('barricade'),
   gibbet: 1,
   colossus: 3,
   colonnade: 2,
@@ -189,6 +197,8 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
 export function buildModel(name: ModelName, variant: number): VoxelModel {
   const n = MODEL_VARIANTS[name] ?? 1;
   const v = ((Math.trunc(variant) % n) + n) % n;
+  const own = localShape(name, v);
+  if (own) return own;
   switch (name) {
     case 'lychgate': return lychgate(v);
     case 'chest': return chest(v);
@@ -239,7 +249,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'noticeboard': return noticeboard();
     case 'smithy': return smithy(v);
     case 'camp': return knightCamp();
-    case 'tree': return v >= 8 ? broadleaf((v - 8) & 7, (v - 8) >> 3) : v === 7 ? charredTree() : tree(v);
+    case 'tree': return v >= 40 ? bogtree(v - 40) : v >= 8 ? broadleaf((v - 8) & 7, (v - 8) >> 3) : v === 7 ? charredTree() : tree(v);
     case 'rock': return v === 3 ? crag() : rock(v);
     case 'stump': return stump(v);
     case 'bush': return v >= 2 ? reedBush(v) : bush(v);
@@ -254,6 +264,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'landing': return ferryPier();
     case 'wreck': return wreck(v);
     case 'execution': return executionPiece(v);
+    case 'fieldset': case 'marshset': case 'highset': case 'cityset': case 'fieldhold': case 'marshhold': case 'highhold': case 'cityhold': return landPiece(name, v);
     case 'scrap': return scrapPile('scrap', v);
     case 'arms': return scrapPile('arms', v);
     case 'tuft': return tuft(v);

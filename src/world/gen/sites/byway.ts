@@ -2,7 +2,12 @@
 import type { Barrier } from '../carve';
 import type { Biome } from '../../terrain';
 import { type Build, type SiteDef, B_ASH, B_BATTLE, B_FARM, B_FOREST, B_HIGH, B_SWAMP, G_GRASS, G_GRAVE, G_OLDROAD, G_PAVE, G_ROAD, G_ROCK, G_RUIN, G_SWAMP, G_VILLAGE } from '../site';
+import { arena, hasArena } from '../arena';
 import { furnish, type SmallLook } from './small';
+import { dig, lining, threshold } from '../land/threshold';
+import { FIELDSET } from '../../land/fieldset';
+import { MARSHSET } from '../../land/marshset';
+import { HIGHSET } from '../../land/highset';
 
 /** 奥の間を開ける仕掛け。pulls 三つの楔を抜く／lamps 灯を継ぐ／wards 番の群れを倒す／graves 名のない墓を探す／call 鐘で呼び集めて凌ぐ／order 書き置きの順に印へ触れる／race 三つの火を、消える前にそろえる。 */
 export type Trick = 'pulls' | 'lamps' | 'wards' | 'graves' | 'call' | 'order' | 'race';
@@ -51,25 +56,30 @@ export function bywaySite(o: Byway): SiteDef {
   const out = OUT[o.look], stone = o.look === 'tomb' || o.look === 'crypt' || o.look === 'cellar', shape = SHAPES[o.shape];
   const rooms = ROOMS.filter((id) => id in shape.stages);
   return {
-    ...shape, id: o.id, name: o.name, land: o.land, level: o.level, biome: out ? out.biome[o.land] : o.look === 'cave' ? B_SWAMP : B_HIGH, barrier: out ? out.barrier[o.land] : 'cliff',
-    ...(out ? {} : { indoor: true, dark: 0.92 }), road: out?.road ?? (stone ? G_PAVE : G_ROCK),
+    // 入ってすぐの間は、名の由来の物を据えられる広さにする。
+    ...shape, stages: { ...shape.stages, in: [shape.stages.in[0], shape.stages.in[1], out ? 215 : 160] }, plain: true, id: o.id, name: o.name, land: o.land, level: o.level, biome: out ? out.biome[o.land] : o.look === 'cave' ? B_SWAMP : B_HIGH, barrier: out ? out.barrier[o.land] : 'cliff',
+    ...(out ? {} : { indoor: true, dark: 0.92, ...lining(o.id) }), road: out?.road ?? lining(o.id).floor ?? (stone ? G_PAVE : G_ROCK),
+    dig: (b, id) => id === 'in' && dig(b, o.id, 'in', 'a'),
     exits: [{ at: 'in', to: o.via ?? o.up ?? o.land, label: o.up ? '上へ戻る' : '外へ出る', look: out ? 'road' : 'stair', arrive: o.at }, ...(o.next ? [{ at: 'z', to: o.next[0], label: o.next[1], look: 'stair' as const, need: `won:${o.id}/guard`, arrive: 'in' }] : [])],
     ground(b) {
       for (const id of [...rooms, 'y', 'z']) {
         const s = b.stage(id);
-        b.c.patch(s.x, s.y, s.r * 0.85, out ? (o.look === 'hamlet' ? G_VILLAGE : o.look === 'town' ? G_PAVE : o.look === 'camp' ? G_RUIN : G_GRASS) : stone ? (o.look === 'cellar' ? G_RUIN : G_GRAVE) : o.look === 'cave' ? G_SWAMP : G_ROCK, [G_ROAD, G_PAVE, G_OLDROAD]);
+        b.c.patch(s.x, s.y, s.r * (out || id === 'z' ? 0.85 : 0.5), out ? (o.look === 'hamlet' ? G_VILLAGE : o.look === 'town' ? G_PAVE : o.look === 'camp' ? G_RUIN : G_GRASS) : stone ? (o.look === 'cellar' ? G_RUIN : G_GRAVE) : o.look === 'cave' ? G_SWAMP : G_ROCK, [G_ROAD, G_PAVE, G_OLDROAD]);
       }
     },
     build(b) {
-      const i0 = b.stage('in'), z = b.stage('z'); b.brazier(i0.x + 60, i0.y - 40, 160);
-      for (const id of [...rooms, 'y', 'z']) dressRoom(b, id, o.look);
+      const z = b.stage('z'); threshold(b, o.id, 'in', 'a');
+      const own = !!o.up && !o.next && hasArena(o.owner); // 専用の主の間には、部屋の種類ごとの飾りを混ぜない
+      for (const id of [...rooms, 'y', ...(own ? [] : ['z'])]) dressRoom(b, id, o.look);
       rooms.forEach((id, i) => { b.pack(id, o.foes[i % o.foes.length], { k0: 0.15, k1: 0.65, ...(i === 3 || i === 6 ? { rank: 1 } : {}) }); });
       trick(b, o);
       b.chest('y', 2); b.chest('b', 1); b.chest('d', 1); if ('g' in shape.stages) b.chest('g', 2); b.note('c', o.note, stone ? ['gravestone', 3, 0] : ['relic', 0, 0]); if (o.note2) b.note('e', o.note2);
       // 奥へは一本道。
       const [from] = shape.links.find((l) => l[1] === 'z')!; b.shutGate(from, 'z', 'barricade', 0.5, 0, 70);
-      b.empty('z', 0.7); b.pack({ x: z.x, y: z.y }, o.last, o.up && !o.next ? { boss: o.owner, r: 4 } : { rank: 2, r: 80, name: o.owner, ...(o.next ? { guard: `${o.id}/guard` } : {}) });
-      const a = b.dir(from, 'z'); b.chest(b.off('z', a + (o.next ? 1.6 : 0), z.r * 0.66), 3); b.brazier(z.x + Math.cos(a + 0.9) * z.r * 0.7, z.y + Math.sin(a + 0.9) * z.r * 0.7); b.brazier(z.x + Math.cos(a - 0.9) * z.r * 0.7, z.y + Math.sin(a - 0.9) * z.r * 0.7);
+      b.empty('z', own ? 1 : 0.7); b.pack({ x: z.x, y: z.y }, o.last, o.up && !o.next ? { boss: o.owner, r: 4 } : { rank: 2, r: 80, name: o.owner, ...(o.next ? { guard: `${o.id}/guard` } : {}) });
+      const a = b.dir(from, 'z'); b.chest(b.off('z', a + (o.next ? 1.6 : 0), z.r * 0.66), 3);
+      if (o.up && !o.next && arena(b, 'z', o.owner, a)) return;
+      b.brazier(z.x + Math.cos(a + 0.9) * z.r * 0.7, z.y + Math.sin(a + 0.9) * z.r * 0.7); b.brazier(z.x + Math.cos(a - 0.9) * z.r * 0.7, z.y + Math.sin(a - 0.9) * z.r * 0.7);
     },
   };
 }
@@ -78,21 +88,29 @@ function trick(b: Build, o: Byway): void {
   const near = (id: string): { x: number; y: number } => b.spotIn(id, 0.1, 0.5, 14);
   switch (o.trick) {
     case 'pulls': (['b', 'd', 'c'] as const).forEach((id, i) => { const p = near(id); b.spot('pull', p, '楔を抜く', { id: `key${i}`, r: 30, look: ['stump', i % 2, 0] }); }); return;
-    case 'lamps': (['a', 'b', 'd', 'e'] as const).forEach((id, i) => { const p = near(id); b.spot('light', p, '灯を継ぐ', { id: `key${i}`, r: 32, look: ['brazier', 0, 0] }); b.pack({ x: p.x + 90, y: p.y }, o.foes[(i + 2) % o.foes.length], { wake: `key${i}` }); }); return;
+    case 'lamps': (['a', 'b', 'd', 'e'] as const).forEach((id, i) => { const p = near(id); b.spot('light', p, '灯を継ぐ', { id: `key${i}`, r: 32, look: ['brazier', b.def.land === 'city' ? 1 : 0, 0] }); b.pack({ x: p.x + 90, y: p.y }, o.foes[(i + 2) % o.foes.length], { wake: `key${i}` }); }); return;
     case 'wards': (['b', 'd', 'e'] as const).forEach((id, i) => { const p = near(id); b.pack(p, o.foes[(i + 1) % o.foes.length], { rank: 2, guard: `${o.id}/key${i}` }); }); return;
     case 'graves': (['a', 'b', 'd', 'e'] as const).forEach((id, i) => { const p = near(id); b.spot('break', p, '墓を開ける', { id: `key${i}`, r: 30, look: ['gravestone', i % 4, 0] }); b.pack({ x: p.x, y: p.y + 50 }, o.foes[(i + 1) % o.foes.length], { wake: `key${i}` }); }); return;
     case 'order': (['a', 'b', 'd', 'e'] as const).forEach((id, i) => { const p = near(id); b.spot('turn', p, `「${o.marks![i]}」の印に触れる`, { id: `key${i}`, r: 30, look: ['gravestone', (i + 2) % 4, 0] }); }); return;
-    case 'race': (['b', 'c', 'd'] as const).forEach((id, i) => { const p = near(id); b.spot('light', p, '火をつける', { id: `key${i}`, r: 32, look: ['brazier', 0, 0] }); b.pack({ x: p.x - 80, y: p.y + 30 }, o.foes[(i + 2) % o.foes.length], { wake: `key${i}` }); }); return;
+    case 'race': (['b', 'c', 'd'] as const).forEach((id, i) => { const p = near(id); b.spot('light', p, '火をつける', { id: `key${i}`, r: 32, look: ['brazier', b.def.land === 'city' ? 1 : 0, 0] }); b.pack({ x: p.x - 80, y: p.y + 30 }, o.foes[(i + 2) % o.foes.length], { wake: `key${i}` }); }); return;
     case 'call': { const p = near('e'); b.spot('bell', p, '鐘を鳴らし、待つ', { id: 'key0', r: 34, look: ['noticeboard', 0, 0] }); for (let i = 0; i < 3; i++) for (const s of [0, 1]) b.pack(b.off('e', i * 2 + s * 3.1, 150), o.foes[(i + s) % o.foes.length], { wake: `call${i}` }); }
   }
 }
 
+/** 村ごとの家。土地の材料と、その村に起きたことで形が変わる。書いていない村は、農地のふつうの家。 */
+const HOMES: Readonly<Record<string, readonly [string, readonly number[]]>> = {
+  shutvillage: ['fieldset', [FIELDSET.shuthouse, FIELDSET.shuthouse2]], eelhouse: ['marshset', [MARSHSET.stilthouse, MARSHSET.stilthouse2]], charcoaltown: ['marshset', [MARSHSET.stilthouse2]],
+  ashvillage: ['highset', [HIGHSET.ashroof]], ovenhouse: ['highset', [HIGHSET.minehouse, HIGHSET.minehouse2]],
+};
 /** 部屋を、見た目の種類に合わせて飾る。 */
 export const dressRoom = (b: Build, id: string, look: Look): void => { if (OUT[look]) outdoor(b, id, look); else furnish(b, id, look as SmallLook); };
 function outdoor(b: Build, id: string, look: Look): void {
   const s = b.stage(id), { rng } = b, last = id === 'z';
   if (look === 'hamlet') {
-    if (id !== 'y') b.houses(s, last ? 6 : rng.int(2, 4), s.r * 0.8, { kind: rng.chance(0.3) ? 'burnthouse' : 'house', v: () => rng.int(0, 2), a0: rng.range(0, 6), ruin: 0.6 });
+    if (id !== 'y') {
+      const own = HOMES[b.def.id ?? ''], burnt = !own || rng.chance(0.2) ? rng.chance(0.3) : false;
+      b.houses(s, last ? 6 : rng.int(2, 4), s.r * 0.8, own && !burnt ? { kind: own[0], v: () => rng.pick(own[1]), a0: rng.range(0, 6) } : { kind: burnt ? 'burnthouse' : 'house', v: () => rng.int(0, 2), a0: rng.range(0, 6), ruin: 0.6 });
+    }
     if (id === 'c') b.put('well', 0, s.x + 30, s.y - 20); if (id === 'b' || id === 'd') b.field(s.x + s.r * 0.3, s.y + s.r * 0.3, 130, 90, 0.3, true); if (id === 'y') b.graves(s, 4, 3, 0.05, 0.3);
     b.pots(id, 4); if (rng.chance(0.5)) b.put('handcart', 0, s.x - s.r * 0.4, s.y + s.r * 0.35, rng.range(0, 6));
   } else if (look === 'camp') {

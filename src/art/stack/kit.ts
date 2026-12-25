@@ -8,7 +8,6 @@ import { figures, type Tile } from '../../render/atlas';
 import { hash3 } from '../../render/voxel';
 import { SQ } from '../../render/stack';
 
-export type TrailColor = readonly [number, number, number, number];
 export type V3 = [number, number, number];
 export type Ramp = [number, number, number, number];
 
@@ -322,10 +321,8 @@ export function shadeFigure(m: Model, angle: number): FigureShading {
   return { pixels: col, width: W, height: H, ax, ay, ppu: m.r };
 }
 
-export function colorFigure(shading: FigureShading, mats: Mat[], tint?: [number, number] | [number, number, boolean]): Baked {
-  const { pixels, width, height, ax, ay, ppu } = shading;
-  const tile = figures.allocate(width, height);
-  const img = tile.image();
+/** 陰を付けた立体を、画像の画素に塗る（人物の画像と、装備の絵の両方で使う）。 */
+export function paintFigure({ pixels }: FigureShading, img: ImageData, mats: Mat[], tint?: [number, number] | [number, number, boolean]): void {
   const col = new Uint32Array(img.data.buffer, img.data.byteOffset, pixels.length);
   const ol = rgba(OUT);
   for (let i = 0; i < pixels.length; i++) {
@@ -347,75 +344,16 @@ export function colorFigure(shading: FigureShading, mats: Mat[], tint?: [number,
       col[i] = ((v & 0xff000000) | (Math.round(b2 + (tb - b2) * t) << 16) | (Math.round(g2 + (tg - g2) * t) << 8) | Math.round(r + (tr - r) * t)) >>> 0;
     }
   }
+}
+export function colorFigure(shading: FigureShading, mats: Mat[], tint?: [number, number] | [number, number, boolean]): Baked {
+  const { width, height, ax, ay, ppu } = shading, tile = figures.allocate(width, height), img = tile.image();
+  paintFigure(shading, img, mats, tint);
   tile.put(img);
   return { tile, ax, ay, ppu };
 }
 
-/**
- * 振った物の先の跡（立体の座標）：溜めの姿（手 h0・向き d0）から打つ姿（手 h1・向き d1）まで、刃の向きを球面でなめらかに回し、
- * 手はまっすぐ動かして、長さ len の先が通った所を並べる。跡は打つ姿の刃先で終わる（剣とつながって見える）。
- * 太さは振り始めが細く、振り切る手前で最も太い（速さの見せ方）。
- */
-export function swingTrail(h0: V3, d0: V3, h1: V3, d1: V3, len: number, wMax: number, n = 16): { p: V3; w: number }[] {
-  const a = norm(d0), b = norm(d1);
-  const cos = Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
-  const om = Math.acos(cos), so = Math.sin(om);
-  const out: { p: V3; w: number }[] = [];
-  for (let i = 0; i <= n; i++) {
-    const t = i / n;
-    const ka = so < 1e-4 ? 1 - t : Math.sin((1 - t) * om) / so, kb = so < 1e-4 ? t : Math.sin(t * om) / so;
-    const d: V3 = [a[0] * ka + b[0] * kb, a[1] * ka + b[1] * kb, a[2] * ka + b[2] * kb];
-    const h: V3 = [h0[0] + (h1[0] - h0[0]) * t, h0[1] + (h1[1] - h0[1]) * t, h0[2] + (h1[2] - h0[2]) * t];
-    out.push({ p: [h[0] + d[0] * len, h[1] + d[1] * len, h[2] + d[2] * len], w: 0.4 + wMax * Math.sin(t * Math.PI * 0.85) * t });
-  }
-  return out;
-}
 
-/**
- * 突きの跡（立体の座標）：穂先の先へ短く鋭く伸びる筋（槍は柄に沿ってまっすぐ動くので、弧では柄に隠れて見えない）。
- * 穂先のすぐ前が最も太く、先へ細くなる。柄の上にも少し重ねて、穂先とつながって見えるようにする。
- */
-export function thrustTrail(hand: V3, dir: V3, len: number): { p: V3; w: number }[] {
-  const d = norm(dir), out: { p: V3; w: number }[] = [];
-  for (let i = 0; i <= 8; i++) {
-    const t = i / 8, s = len - 5 + t * 11;
-    out.push({ p: [hand[0] + d[0] * s, hand[1] + d[1] * s, hand[2] + d[2] * s], w: 0.3 + 2.2 * Math.sin(Math.min(1, t * 1.6) * Math.PI * 0.5) * (1 - t) });
-  }
-  return out;
-}
 
-/**
- * 動きの跡（振りの軌跡など）を、画面の上の太さつきの線として焼く。立体と同じ原点・同じ 1 単位＝ppu ピクセル。
- * 半ば透ける一色（ドット絵の ARC_FOE と同じ色）で、縁取りはしない。
- */
-export function bakeTrail(key: string, pts: { p: V3; w: number }[], angle: number, ppu = 1, color: TrailColor = [216, 176, 160, 158]): Baked {
-  const ck = `trail:${key}:${angle.toFixed(4)}:${ppu}`;
-  const hit = bcache.get(ck);
-  if (hit?.tile.touch()) { bcache.delete(ck); bcache.set(ck, hit); return hit; } // 使った物を新しい側へ
-  const c = Math.cos(angle), s = Math.sin(angle);
-  const sp = pts.map(({ p, w }) => ({ x: (p[0] * c - p[1] * s) * ppu, y: ((p[0] * s + p[1] * c) * SQ - p[2]) * ppu, w: w * ppu }));
-  const pad = 4, x0 = Math.floor(Math.min(...sp.map((q) => q.x - q.w))) - pad, y0 = Math.floor(Math.min(...sp.map((q) => q.y - q.w))) - pad;
-  const x1 = Math.ceil(Math.max(...sp.map((q) => q.x + q.w))) + pad, y1 = Math.ceil(Math.max(...sp.map((q) => q.y + q.w))) + pad;
-  const W = x1 - x0, H = y1 - y0;
-  const tile = figures.allocate(W, H);
-  const img = tile.image();
-  // ピクセルごとに、線までの近さと、その場所の太さを比べる（ぼかさない）。
-  for (let Y = 0; Y < H; Y++)
-    for (let X = 0; X < W; X++) {
-      const px = X + x0 + 0.5, py = Y + y0 + 0.5;
-      for (let i = 0; i + 1 < sp.length; i++) {
-        const a = sp[i], b = sp[i + 1], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1;
-        const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / l2));
-        const w = (a.w + (b.w - a.w) * t) / 2;
-        if ((px - a.x - dx * t) ** 2 + (py - a.y - dy * t) ** 2 <= w * w) { img.data.set(color, (Y * W + X) * 4); break; }
-      }
-    }
-  tile.put(img);
-  const out = { tile, ax: -x0, ay: -y0, ppu };
-  bcache.set(ck, out);
-  if (bcache.size > MAX_BAKED) bcache.delete(bcache.keys().next().value!);
-  return out;
-}
 
 /**
  * 松明の炎（ドット絵の drawFlame と同じ形・色）。1 単位＝1 ピクセルの小さな画像で、根元が (ax, ay)。
@@ -450,6 +388,17 @@ export function flameSprite(phase: number): Baked {
   return b;
 }
 
+interface Tip { p: V3; armed: boolean }
+const tips = new WeakMap<Model, Tip | null>();
+/** 得物の、体の中心からいちばん遠い先。得物がなければ目のあたり。ボクセルを単位にした座標で返す。 */
+export function tipOf(m: Model): Tip | null {
+  const had = tips.get(m); if (had !== undefined) return had;
+  let eye: V3 | null = null; const best: Record<number, { d: number; p: V3 }> = {}, mid = m.h * 0.35, { part, w, d, c } = m;
+  for (let at = 0; at < part.length; at++) { const q = part[at]; if (q !== Part.ItemR && q !== Part.ArmR && q !== Part.Head) continue; const i = at % w, j = Math.floor(at / w) % d, k = Math.floor(at / (w * d)), x = i + 0.5 - c, y = j + 0.5 - c, e = x * x + y * y + (k - mid) * (k - mid); if (!best[q] || e > best[q].d) best[q] = { d: e, p: [x, y, k + 0.5] }; }
+  // 目は、頭のいちばん遠い所から少し下がった前
+  const h = best[Part.Head]?.p; if (h) eye = [h[0] * 0.4, h[1] + 2 * m.r, h[2] - 3 * m.r];
+  const it = best[Part.ItemR], p = it ? { p: it.p, armed: true } : eye ?? best[Part.ArmR]?.p ? { p: (eye ?? best[Part.ArmR].p), armed: false } : null; tips.set(m, p); return p;
+}
 /** 立体の点が、角度 angle で焼いた画像のどこに来るか（原点からのピクセル。1 単位＝1）。 */
 export function project(p: V3, angle: number): [number, number] {
   const c = Math.cos(angle), s = Math.sin(angle);

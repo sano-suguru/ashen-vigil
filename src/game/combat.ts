@@ -3,9 +3,10 @@ import { hypot } from '../core/math';
 import type { Game } from './game';
 import type { Ally, Foe, Hit, Structure, Wound } from './types';
 import { FOES } from './foes';
-import { armorCut, HARDNESS, DEPTH } from './scale';
+import { armorCut, drainK, HARDNESS, DEPTH } from './scale';
 import { onHeroHit, onHeroKill, onHeroHurt } from './triggers';
 import { foeDied } from './death';
+import { duelHit } from './virtues';
 
 /** 一打の形。arc の w は開き、line の w は半分の幅、ring の w は内側の半径。 */
 export interface Shape { shape: 'arc' | 'circle' | 'line' | 'ring'; x: number; y: number; dir: number; r: number; w: number }
@@ -59,22 +60,27 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
     const d = dir + Math.PI - f.heading;
     if (Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) < 1.15) k *= 1 - f.guard;
   }
-  if (f.state === 'stagger') k *= 1.4;
-  if (f.mark > 0) k *= 1.2;
-  if (h.type === 'fire' && f.oil > 0) k *= 1.5;
-  if (f.oil > 0 && g.flag('oildmg')) k *= 1.25;
-  if (g.flag('fardmg')) k *= 1 + 0.25 * Math.max(0, Math.min(1, (hypot(f.x - g.hero.x, f.y - g.hero.y) - 60) / 260));
+  // 崩れ・印・油などの付け込みは足し合わせる。掛け合わせると、重なった時だけ桁が膨らむ。
+  let edge = 1;
+  if (f.state === 'stagger') edge += 0.4;
+  if (f.mark > 0) edge += 0.2;
+  if (h.type === 'fire' && f.oil > 0) edge += 0.5;
+  if (f.oil > 0 && g.flag('oildmg')) edge += 0.25;
+  if (g.flag('fardmg')) edge += 0.25 * Math.max(0, Math.min(1, (hypot(f.x - g.hero.x, f.y - g.hero.y) - 60) / 260));
+  k *= edge;
   if (f.traits.includes('hard') && h.type !== 'blunt') k *= 0.75;
   if (f.traits.includes('unquiet') && h.type === 'holy') k *= 1.4;
   if (f.traits.includes('warded')) k *= 0.8;
-  const crit = g.rng.next() < (h.crit ?? 0) + (h.far ? 0 : st.crit / 100) + (f.state === 'stagger' ? g.flag('stagcrit') * 0.2 : 0) + (f.root > 0 ? g.flag('snare-crit') * 0.35 : 0);
+  const crit = duelHit(g, h, f) || g.rng.next() < (h.crit ?? 0) + (h.far ? 0 : st.crit / 100) + (f.state === 'stagger' ? g.flag('stagcrit') * 0.2 : 0) + (f.root > 0 ? g.flag('snare-crit') * 0.35 : 0);
   if (crit) k *= 1.6 + st.critDmg / 100;
-  const dmg = Math.max(1, h.dmg * k * g.rng.range(0.93, 1.07));
+  let dmg = Math.max(1, h.dmg * k * g.rng.range(0.93, 1.07));
+  // 通常の一撃は、すべてが重なっても3桁に収める（設計書「戦い」）。頭打ちにはせず、伸びを緩める。
+  if (h.basic && dmg > 700) dmg = 700 + (dmg - 700) * 0.35;
   f.hp -= dmg;
-  f.hitT = 0.16; f.hitDir = dir;
-  f.stop = Math.max(f.stop, h.stop ?? 0);
+  f.hitDir = dir;
+  if (!h.quiet) { f.hitT = 0.16; f.stop = Math.max(f.stop, h.stop ?? 0); }
   const big = dmg > f.max * 0.25 || crit;
-  g.fx({ k: 'hit', x: f.x, y: f.y, z: 14 * f.scale, a: dir, n: dmg, type: h.type, r: big ? 1 : 0, id: f.id, text: f.kind });
+  if (!h.quiet) g.fx({ k: 'hit', x: f.x, y: f.y, z: 14 * f.scale, a: dir, n: dmg, type: h.type, r: big ? 1 : 0, id: f.id, text: f.kind });
   if (f.state === 'sleep') g.wake(f);
   const resist = f.rank === 3 ? 0.12 : f.rank === 2 ? 0.35 : f.rank === 1 ? 0.6 : 1;
   if (h.push && !def.rooted && f.immune <= 0) { const p = h.push * resist / Math.max(0.6, f.r / 7); f.vx += Math.cos(dir) * p; f.vy += Math.sin(dir) * p; }
@@ -85,11 +91,12 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (h.slow) f.slow = Math.max(f.slow, h.slow * (f.rank === 3 ? 0.4 : 1));
   if (h.root && f.rank < 3) f.root = Math.max(f.root, h.root * resist);
   if (h.mark) f.mark = Math.max(f.mark, h.mark);
-  if (f.hp > 0 && f.immune <= 0) {
+  // 強い者は、崩れている間は体勢を削られず、立ち直ってからもしばらく踏みとどまる。続けて打つだけで、技を一つも出せないまま終わらせない。
+  if (f.hp > 0 && f.immune <= 0 && !(f.rank >= 2 && (f.state === 'stagger' || (f.cds.steady ?? 0) > 0))) {
     f.poise -= (h.poise ?? 0) * (1 + st.poiseDmg / 100);
     if (f.poise <= 0) stagger(g, f);
   }
-  if (h.leech || (st.leech > 0 && !h.far)) g.heal(Math.min(dmg, f.max) * ((h.leech ?? 0) + (h.far ? 0 : st.leech / 100)), true);
+  if (h.leech || (st.leech > 0 && !h.far)) g.heal(Math.min(dmg, f.max) * ((h.leech ?? 0) + (h.far ? 0 : st.leech / 100)) * drainK(g.level), true);
   h.onHit?.(g, f, dmg);
   onHeroHit(g, f, h, dmg, crit);
   if (f.hp <= 0) kill(g, f, h, dir);
@@ -102,6 +109,7 @@ export function stagger(g: Game, f: Foe, t?: number): void {
   f.state = 'stagger';
   f.stateT = t ?? (f.rank === 3 ? 2.2 : f.rank === 2 ? 1 : f.rank === 1 ? 0.75 : 0.6);
   f.poise = f.poiseMax;
+  if (f.rank >= 2) f.cds.steady = f.stateT + (f.rank === 3 ? 3 : 2);
   f.pose = 'stagger'; f.poseT = 0; f.poseDur = f.stateT;
   g.fx({ k: 'stagger', x: f.x, y: f.y, id: f.id, r: f.rank });
 }

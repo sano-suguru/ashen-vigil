@@ -23,7 +23,7 @@ export interface HordeKind {
 export const HORDES: readonly HordeKind[] = [
   { id: 'herd', name: '帰り道の群れ', sign: '道の先で、砂埃が立っている。足並みは揃っていない。', hint: '数で押してくる。杭の床と油火が効く。', mix: [['zombie', 6], ['skeleton', 2]], n: 1.25, roads: 2, from: 1 },
   { id: 'dogs', name: '痩せた獣の群れ', sign: '犬の声だ。柵の高さを、あいつらは気にしない。', hint: '柵も石壁も跳び越える。灯のそばに弩と罠を。', mix: [['dog', 7], ['zombie', 2], ['horse', 0.7]], n: 1.15, roads: 3, from: 1 },
-  { id: 'breakers', name: '荷車の列', sign: '車輪の音がする。荷は積んでいない。', hint: '壁を次々に壊す。壁に頼らず、弩で数を減らす。', mix: [['cart', 1.3], ['zombie', 5], ['deadknight', 1]], n: 0.85, roads: 1, from: 4 },
+  { id: 'breakers', name: '荷車の列', sign: '車輪の音がする。荷は積んでいない。', hint: '門破りが壁へ走る。壁に頼らず、突かれる前に崩す。', mix: [['cart', 0.8], ['rammer', 1], ['zombie', 5], ['deadknight', 0.6]], n: 0.85, roads: 1, from: 4 },
   { id: 'archers', name: '遅れて来た弓兵', sign: '列を組んだまま死んだ連中だ。止まる場所を選んでいる。', hint: '壁の外から射てくる。こちらから出て崩す。', mix: [['archer', 4], ['skeleton', 3], ['banner', 1]], n: 0.95, roads: 2, from: 3 },
   { id: 'wraiths', name: '名を呼ぶ者たち', sign: '風もないのに、門の札が揺れた。', hint: '壁をすり抜け、刃も通りにくい。聖灯と、聖の一打を。', mix: [['wraith', 5], ['zombie', 2]], n: 0.9, roads: 3, from: 6 },
   { id: 'plague', name: '腹の膨れた列', sign: '風下が臭う。腹が鳴っているのは、生きているからじゃない。', hint: '倒すと爆ぜて穢れを残す。壁の近くで倒さない。', mix: [['bloated', 3], ['zombie', 4], ['crow', 2]], n: 0.95, roads: 2, from: 7 },
@@ -86,6 +86,7 @@ export function startHorde(g: Game, plan: HordePlan): Horde {
   const guest = HORDES.filter((q) => q.id !== kind.id && q.from <= level), mixed = guest.length ? g.rng.pick(guest) : kind;
   const bouts = (level < 6 && !plan.big ? [0.55, 0.65] : [0.5, 0.6, 0.75]).map((share, i) => {
     const n = count * share, list = i ? [...deal(kind, n * 0.7), ...deal(mixed, n * 0.3 * (mixed.n / kind.n))] : deal(kind, n);
+    list.push(...roles(level, i, list));
     return g.rng.shuffle(list);
   }), list = bouts[0];
   const max = 900 * (1 + 0.1 * (level - 1));
@@ -95,6 +96,11 @@ export function startHorde(g: Game, plan: HordePlan): Horde {
 function deal(kind: HordeKind, n: number): string[] {
   const sum = kind.mix.reduce((a, [, w]) => a + w, 0);
   return kind.mix.flatMap(([k, w]) => Array<string>(Math.max(1, Math.round((n * w) / sum))).fill(k));
+}
+/** 雑兵に混ざる、役目のある者。どの性格の夜にも来て、まず誰を止めるかを選ばせる：旗持ちはまわりを速め、門破りは壁へ向かい、屍騎士は盾になって前を歩く。 */
+function roles(level: number, bout: number, list: readonly string[]): string[] {
+  const need: [string, number][] = [['banner', level < 3 ? (bout ? 1 : 0) : 1 + (bout > 1 ? 1 : 0)], ['rammer', level < 3 ? 0 : level < 12 ? (bout ? 1 : 0) : 1 + (bout > 1 ? 1 : 0)], ['deadknight', level < 6 ? 0 : level < 16 ? bout : 1 + bout]];
+  return need.flatMap(([k, n]) => Array<string>(Math.max(0, n - list.filter((q) => q === k).length)).fill(k));
 }
 /** 大群の最中で、手を離せないか（静まっている間は違う）。 */
 export const pressed = (g: Game): boolean => !!g.horde && g.horde.lull <= 0;

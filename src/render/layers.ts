@@ -33,8 +33,11 @@ export class Emission {
   private count = 0;
   private addFrom = 0;
   private previous = false;
+  private readonly batch: Scene;
+  private tiles: { t: Tile; x: number; y: number; w: number; h: number; a: number }[] = [];
 
-  constructor(private gl: WebGL2RenderingContext) {
+  constructor(private gl: WebGL2RenderingContext, quads: Quads) {
+    this.batch = new Scene(quads);
     this.prog = program(gl, `
       layout(location=0) in vec4 box;
       layout(location=1) in vec4 core;
@@ -89,13 +92,26 @@ export class Emission {
     this.rect(x - r, y - r, r * 2, r * 2, rgb, a, end, mid);
   }
 
+  /** 自分で光る画像（エフェクトの光る画素）。闇の中でも、描いたままの色で見せる。 */
+  tile(t: Tile, x: number, y: number, w: number, h: number, a: number): void { this.tiles.push({ t, x, y, w, h, a }); }
+
   additive(): void { this.addFrom = this.count; }
 
   draw(out: Target): boolean {
     const gl = this.gl;
-    if (this.count || this.previous) clear(gl, out);
-    this.previous = this.count > 0;
-    if (!this.count) return false;
+    const any = this.count > 0 || this.tiles.length > 0;
+    if (any || this.previous) clear(gl, out);
+    this.previous = any;
+    if (!any) return false;
+    if (this.tiles.length) {
+      const b = this.batch;
+      b.begin(out, false);
+      for (const q of this.tiles) { b.globalAlpha = q.a; q.t.draw(b, q.x, q.y, q.w, q.h); }
+      b.globalAlpha = 1; b.flush();
+      this.tiles.length = 0;
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    }
+    if (!this.count) return true;
     gl.bindVertexArray(this.vao);
     gl.useProgram(this.prog);
     gl.uniform2f(gl.getUniformLocation(this.prog, 'size'), out.w, out.h);

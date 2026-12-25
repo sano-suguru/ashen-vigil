@@ -1,6 +1,7 @@
 // 区画（本拠地・土地・探索場所・地下）。地形と物と、歩けるマスを持つ。遊びの状態（敵・主人公・落とし物）は Game が持つ。
 import { WORLD_W, WORLD_H, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, PROP_SCALE, BUILDING_SCALE } from '../game/constants';
-import { footprint, eachFootCell, WALK_THROUGH, ROUND } from '../game/footprint';
+import { footprint, eachFootCell, WALK_THROUGH, roundOf } from '../game/footprint';
+import { landSize } from './land/size';
 import { CliffMap } from './cliffs';
 import { Terrain } from './terrain';
 import { WaterField, type River, type Lake } from './water';
@@ -27,6 +28,12 @@ export interface Prop {
   ruin?: number;
   /** 仕掛けで開く物の名前（Zone.open で退ける）。 */
   tag?: string;
+  /** 主の大技で折れる物の、折れた後の型。折れるまでは身を隠せ、矢も止まる。 */
+  breaks?: number;
+  /** 折れて低くなった（もう塞がない）。 */
+  low?: boolean;
+  /** 上を歩く平たい物（浮き床・水たまり）の、中心から縁までの幅。奥の縁の高さで先に描き、上に立つ者を隠さない。線をさえぎる柱にも数えない。 */
+  flat?: number;
 }
 
 export interface Portal { id: string; x: number; y: number; r: number; to: string; at: string; label: string; need?: string; look: 'road' | 'stair' | 'gate' }
@@ -34,6 +41,9 @@ export interface Portal { id: string; x: number; y: number; r: number; to: strin
 export interface Pack { x: number; y: number; r: number; foes: string[]; rank?: number; wake?: string; boss?: string; guard?: string; /** 群れの長の名（道中の名のある敵）。 */ name?: string }
 /** 触れて動かす物・話す相手。 */
 export interface Spot { id: string; kind: string; x: number; y: number; r: number; label: string; data?: string; look?: [string, number, number]; when?: string; unless?: string }
+
+/** 地下の壁の材：根の出た土と支えの杭・濡れた板・切り岩・切石積み・煉瓦・焼けた岩・積んだ骨。 */
+export const WALL_EARTH = 1, WALL_PLANK = 2, WALL_HEWN = 3, WALL_ASHLAR = 4, WALL_BRICK = 5, WALL_SLAG = 6, WALL_BONE = 7;
 
 /** 歩けるマスの状態。水は橋と浅瀬のほかは塞ぐ。 */
 export const FREE = 0, SOLID = 1, WATERY = 2, SHUT = 3;
@@ -56,6 +66,8 @@ export class Zone {
   /** 積もった雪の深さの段（0〜4）。 */
   readonly snow: number;
   readonly indoor: boolean;
+  /** 地下の壁の材（WALL_*。0 は屋外と同じ岩肌）。描くだけで、歩ける形は変えない。 */
+  wall = 0;
   readonly terrain: Terrain;
   readonly ground = new Uint8Array(GRID_W_ * GRID_H_);
   readonly nav = new Uint8Array(GRID_W_ * GRID_H_);
@@ -71,6 +83,8 @@ export class Zone {
   readonly lights: LightSource[] = [];
   /** 壊せる壺と木箱。 */
   readonly pots: Prop[] = [];
+  /** 主の大技で折れる物（breaks のある props）。 */
+  readonly posts: Prop[] = [];
   /** 通りを塞がない小さな飾り（草むら・石・骨片）。 */
   readonly decor: Prop[] = [];
   readonly portals: Portal[] = [];
@@ -132,14 +146,15 @@ export class Zone {
   put(kind: string, variant: number, x: number, y: number, rot = 0, o: Partial<Prop> = {}): Prop {
     const p: Prop = { kind, variant, x, y, r: 0, rot, ...o };
     this.props.push(p);
+    if (p.breaks !== undefined) this.posts.push(p);
     this.block(p, SOLID);
     return p;
   }
 
   /** 物の塞ぐ所が、cells のどれかに掛かるか。 */
   covers(p: Prop, cells: ReadonlySet<number>): boolean {
-    if (WALK_THROUGH.has(p.kind) || p.kind === 'cliff' || ROUND[p.kind] === 0) return false;
-    const f = footprint(`${p.kind}:${p.variant}`) ?? footprint(`${p.kind}:0`), round = ROUND[p.kind] ?? 0;
+    if (p.low || WALK_THROUGH.has(p.kind) || p.kind === 'cliff' || roundOf(p) === 0) return false;
+    const f = footprint(`${p.kind}:${p.variant}`) ?? footprint(`${p.kind}:0`), round = roundOf(p) ?? 0;
     let on = false;
     // マスの真ん中に一つも掛からない小さな物は、block と同じく小さな丸で見る。
     if (round || !f || !eachFootCell(f, p.x, p.y, p.rot ?? 0, (k) => { if (cells.has(k)) on = true; })) for (const k of cells) if (Math.hypot((k % GRID_W) * CELL + 4 - p.x, Math.floor(k / GRID_W) * CELL + 4 - p.y) <= (round || 4) + 4) { on = true; break; }
@@ -148,8 +163,8 @@ export class Zone {
 
   /** 物の塞ぐマスを塗る（FREE で空ける）。 */
   block(p: Prop, to: number): void {
-    if (WALK_THROUGH.has(p.kind) || p.kind === 'cliff') return;
-    const round = ROUND[p.kind];
+    if (p.low || WALK_THROUGH.has(p.kind) || p.kind === 'cliff') return;
+    const round = roundOf(p);
     if (round === 0) return;
     this.navStamp++;
     if (round) { this.disc(p.x, p.y, round, to); return; }
@@ -177,6 +192,16 @@ export class Zone {
     for (const p of this.props) if (p.tag === tag && !p.hidden) { p.hidden = true; this.block(p, FREE); n++; }
     if (n) for (const p of this.props) if (!p.hidden && p.tag !== tag && p.kind !== 'tree') this.block(p, SOLID); // 退けた物に重なっていた物を塞ぎ直す
     return n;
+  }
+
+  /** 立っている物を折る。折れた後は低い残骸になり、道が開く。 */
+  fell(p: Prop): void {
+    if (p.breaks === undefined) return;
+    this.block(p, FREE);
+    p.variant = p.breaks; delete p.breaks; p.low = true;
+    this.posts.splice(this.posts.indexOf(p), 1);
+    const near = p.x, y = p.y;
+    for (const q of this.props) if (!q.hidden && q !== p && q.kind !== 'tree' && Math.abs(q.x - near) < 90 && Math.abs(q.y - y) < 90) this.block(q, SOLID); // 重なっていた物を塞ぎ直す
   }
 
   /** 水のマスを塞ぐ。橋と浅瀬は通す。物を置く前に一度だけ呼ぶ。 */
@@ -215,6 +240,6 @@ export class Zone {
 
 /** 物を描く倍率。人の大きさで作ったモデル（場面の小物）は 1、建物は BUILDING_SCALE。 */
 const FINE = new Set(['relic', 'keepsword', 'burnthouse', 'wreckcart', 'wallstub', 'deadstock', 'camp', 'tuft', 'stones', 'bonebits', 'pot', 'crate', 'drop', 'scrap', 'arms', 'reeds', 'wetrock', 'driftwood', 'snag', 'boulder', 'chest', 'spikes', 'firepot', 'ballista', 'holylamp', 'herbbench']);
-export function propScale(kind: string): number {
-  return PROP_SCALE[kind] ?? (FINE.has(kind) ? 1 : BUILDING_SCALE);
+export function propScale(kind: string, v = 0): number {
+  return kind.endsWith('set') ? landSize(kind, v) : PROP_SCALE[kind] ?? (FINE.has(kind) ? 1 : BUILDING_SCALE);
 }

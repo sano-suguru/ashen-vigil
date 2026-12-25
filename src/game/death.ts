@@ -5,6 +5,7 @@ import { FOES } from './foes';
 import { foeXp } from './scale';
 import { makeItem } from './gear';
 import { UNIQUES, UNIQUE_IDS } from './uniques';
+import { GIFTS } from './virtues';
 import { circle, foeStrike } from './combat';
 
 export function foeDied(g: Game, f: Foe): void {
@@ -19,7 +20,7 @@ export function foeDied(g: Game, f: Foe): void {
   }
   def.onDeath?.(g, f);
   if (f.traits.includes('rotting')) g.foePatch('rot', f.x, f.y, 44, 5, def.dmg * 0.3);
-  if (f.traits.includes('burning')) { const { x, y } = f; g.tell(null, circle(x, y, 50), 0.7); g.after(0.7, () => { foeStrike(g, f, circle(x, y, 50), def.dmg, 'fire', { push: 160 }); g.fx({ k: 'blast', x, y, r: 50, type: 'fire' }); }); }
+  if (f.traits.includes('burning')) { const { x, y } = f; g.tell(null, circle(x, y, 50), 0.7, false, false, 'ember'); g.after(0.7, () => { foeStrike(g, f, circle(x, y, 50), def.dmg, 'fire', { push: 160 }); g.fx({ k: 'blast', x, y, r: 50, type: 'fire' }); }); }
   if (!def.nobody) g.bodies.push({ id: f.id, kind: f.kind, x: f.x, y: f.y, t: 0, rank: f.rank, used: false, heading: f.heading, dir: f.hitDir, scale: f.scale, tint: f.tint });
   if (f.noLoot) return;
   g.gainXp(foeXp(f.level, f.rank) * (def.xp ?? 1));
@@ -36,10 +37,10 @@ export function loot(g: Game, f: Foe): void {
   const { rng } = g, luck = g.luck();
   if (f.rank === 3) {
     // 主：傾向の決まった固有装備か逸品と、素材を必ず落とす。
-    const own = UNIQUE_IDS.filter((id) => UNIQUES[id].boss === f.boss), first = !g.flags[`slain:${f.boss}`];
+    const own = UNIQUE_IDS.filter((id) => UNIQUES[id].boss === f.boss), first = !g.flags[`slain:${f.boss}`], gifts = GIFTS[f.boss ?? ''] ?? [];
     if (own.length && (first || rng.chance(0.45))) g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, unique: rng.pick(own) }));
-    for (let i = 0; i < 2; i++) g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, rank: 2 }));
-    g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, rank: 1, kind: 'weapon' }));
+    for (let i = 0; i < 2; i++) g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, rank: 2, gifts }));
+    g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, rank: 1, kind: 'weapon', gifts }));
     rollMats(g, f, 9);
     return;
   }

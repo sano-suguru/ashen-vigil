@@ -1,5 +1,6 @@
 // カメラ：見下ろしの位置・向き（45° 刻み）・寄せ具合。ワールドと画面の座標を行き来する。
 import { clamp, lerp } from '../core/math';
+import { CAM_BASE } from '../game/constants';
 import { SQ as SQ_ } from './stack';
 // 台に隠れる所をたどるループで使うので、ローカル変数にコピーする（Vitest が import した値をプロパティ参照に変換して遅くならないように）。
 const SQ = SQ_;
@@ -17,12 +18,6 @@ const FRAME_WHEEL = 0.0075;
 const SETTLE = 0.002;
 /** 画面の点に投影される地面を探す時の、高さの刻み（ワールドの単位）。崖の壁（幅 6）の高さの変わりより細かく。 */
 const TO_WORLD_STEP = 2;
-
-/**
- * カメラが止まる向きの、世界の軸からのずれ（ラジアン）。止まる向きはこれに 45° の倍数を足した所。
- * 刻みの半分ずらすのは、軸に沿って真横から見ると建物の壁が一面しか見えず、軸から 45° だと二面が同じ幅に並び、どちらも平たく見えるため。
- */
-export const CAM_BASE = Math.PI / 8;
 
 export class Camera {
   x = 0;

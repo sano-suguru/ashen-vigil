@@ -1,0 +1,43 @@
+// 技・当たり・飛ぶ物・残る物・予兆の絵に、何も描かれないコマがないこと。
+// 太さや位置の計算が NaN になると、エラーにならずに一コマだけ絵が消える（踏み込み斬りの刃が、丸ごと描かれていなかったことがある）。
+import { afterAll, expect, test } from 'vitest';
+import { Sheet, clearCels, type Cel } from '../../src/render/cels';
+import { STRIKES, SWINGS, type Strike } from '../../src/render/strikes';
+import { BOONS, billCel, glassCel } from '../../src/render/boons';
+import { LOOKS } from '../../src/render/omens';
+import * as HZ from '../../src/render/hazards';
+
+afterAll(clearCels);
+/** 塗られた画素の数。 */
+const inked = (s: Sheet): number => { let n = 0; for (const v of s.px) if (v) n++; return n; };
+function blank(name: string, k: Strike, r: number): string[] {
+  const out: string[] = [];
+  for (let f = 0; f < k.n; f++) {
+    let n = 0;
+    for (const draw of [k.ground, k.air]) if (draw) { const s = new Sheet(0.4, k.reach(r), k.up, k.down ?? 0); draw(s, f, r, 1); n += inked(s); }
+    if (n < 6) out.push(`${name} ${f}`);
+  }
+  return out;
+}
+test('技と当たりと得物の振りは、どのコマにも絵がある', () => {
+  const bad = [...Object.entries({ ...STRIKES, ...BOONS }).flatMap(([id, k]) => blank(id, k, 60)), ...Object.entries(SWINGS).flatMap(([id, l]) => l.flatMap((k, i) => blank(`${id}/${i}`, k, 48)))];
+  expect(bad).toEqual([]);
+});
+test('予兆の部品は、満ちるどの段でも、縁と中のどちらかに絵がある', () => {
+  const bad: string[] = [];
+  for (const [id, L] of Object.entries(LOOKS)) for (let k = 0; k < 4; k++) { let n = 0; for (const edge of [true, false]) { const s = new Sheet(0.4, L.size + 4, 26); L.draw(s, k, 1, edge); n += inked(s); } if (n < 4) bad.push(`${id} ${k}`); }
+  expect(bad).toEqual([]);
+});
+test('飛ぶ物・残る物・印は、どのコマにも絵がある', () => {
+  const all: [string, (f: number) => Cel | null][] = [
+    ...['arrow', 'foearrow', 'spear', 'bone', 'quill', 'blood', 'mote', 'oil', 'torch', 'keg'].map((l): [string, (f: number) => Cel | null] => [l, (f) => HZ.flyCel(l, 'pierce', 0.4, f * 0.07)]),
+    ...(['fire', 'rot', 'oil', 'holy', 'blood', 'caltrops', 'ghost'] as const).map((l): [string, (f: number) => Cel | null] => [`patch ${l}`, (f) => HZ.patchCel(l, 30, 1, 0.3 + f * 0.1, 1, false)]),
+    ...['rune', 'snare', 'jaw'].map((l): [string, (f: number) => Cel | null] => [`trap ${l}`, (f) => HZ.trapCel(l, 26, f / 7)]),
+    ...['holy', 'fire', 'taint'].map((l): [string, (f: number) => Cel | null] => [`lantern ${l}`, (f) => HZ.lanternCel(l, f)]),
+    ...['steel', 'holy', 'taint'].map((l): [string, (f: number) => Cel | null] => [`mark ${l}`, (f) => HZ.markCel(l, f)]),
+    ...(['blade', 'cloth', 'dirt', 'leaf', 'rust', 'claw', 'cord', 'mist'] as const).map((l): [string, (f: number) => Cel | null] => [`glint ${l}`, (f) => HZ.glintCel(f % 5, l)]),
+    ['bill', billCel], ['glass', (f) => glassCel(f % 2 === 0, f * 9)], ['stuck', (f) => HZ.stuckCel(f)], ['smoke', (f) => HZ.smokeCel(f, f, 1)], ['fire', (f) => HZ.fireCel(f, f, 20)], ['bell', (f) => HZ.bellCel(0.4, f * 0.2)], ['keg', (f) => HZ.kegCel(0.4, f)], ['shroud', (f) => HZ.shroudCel(40, f)], ['hem', (f) => HZ.hemCel(f)], ['ward', (f) => HZ.wardCel(true, f)], ['ward back', (f) => HZ.wardCel(false, f)],
+  ];
+  const bad = all.flatMap(([id, make]) => Array.from({ length: 8 }, (_, f) => f).filter((f) => !make(f)).map((f) => `${id} ${f}`));
+  expect(bad).toEqual([]);
+});

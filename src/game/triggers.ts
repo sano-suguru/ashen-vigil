@@ -2,11 +2,14 @@
 import type { Game } from './game';
 import type { Foe, Hit, Wound } from './types';
 import { circle, strike, hitFoe } from './combat';
+import { virtueOnHit, virtueOnHurt, virtueOnKill } from './virtues';
 import { hypot } from '../core/math';
 
 export function onHeroHit(g: Game, f: Foe, h: Hit, dmg: number, crit: boolean): void {
-  g.tally.dealt += dmg;
+  g.tally.dealt += dmg; g.probe?.(f, h, dmg);
+  if (!h.far) { g.focus = f.id; g.focusT = 5; }
   if (h.basic) g.gainSpirit(4 + g.stats.spiritHit);
+  virtueOnHit(g, f, h);
   if (h.type === 'holy' && g.flag('holymark')) f.mark = Math.max(f.mark, 2.5);
   if (f.traits.includes('calling') && f.hp > 0 && f.hp < f.max * 0.5 && !f.cds.called) { f.cds.called = 999; g.fx({ k: 'horn', x: f.x, y: f.y }); for (let i = 0; i < 3; i++) g.rise('zombie', f.x + g.rng.range(-60, 60), f.y + g.rng.range(-60, 60), f.level, f); }
   if (g.flag('execute') && f.rank === 0 && f.hp > 0 && f.hp < f.max * 0.2 && !h.far) { f.hp = 0; g.fx({ k: 'execute', x: f.x, y: f.y }); }
@@ -19,6 +22,7 @@ export function onHeroHit(g: Game, f: Foe, h: Hit, dmg: number, crit: boolean): 
 }
 
 export function onHeroKill(g: Game, f: Foe, h: Hit): void {
+  virtueOnKill(g, f, h);
   if (g.flag('killrush')) g.buff('rush', 4);
   const near = (r: number) => g.foesNear(f.x, f.y, r).filter((q) => q !== f && q.state !== 'dead');
   if (g.flag('firespread') && f.burnT > 0) for (const q of near(80)) { q.burn = Math.max(q.burn, f.burn * 0.8); q.burnT = 4; }
@@ -42,10 +46,11 @@ export function onHeroHurt(g: Game, d: number, _type: Wound, o: { foe?: Foe | nu
     const f = o.foe;
     if (st.thorns > 0 && hypot(f.x - h.x, f.y - h.y) < 120) hitFoe(g, f, { dmg: st.thorns, type: 'pierce', far: true }, h.x, h.y);
     if (g.flag('thornward') && h.ward > 0) hitFoe(g, f, { dmg: d * 3, type: 'holy', far: true }, h.x, h.y);
-    if (f.traits.includes('drinking')) f.hp = Math.min(f.max, f.hp + d * 4);
+    if (f.traits.includes('drinking')) f.hp = Math.min(f.max, f.hp + f.max * Math.min(0.2, (d / st.hp) * 0.8));
     if (f.traits.includes('rotting')) { h.statuses.rot = 4; h.statuses.rotDps = Math.max(h.statuses.rotDps, d * 0.12); }
   }
   if (g.flag('spite') && !o.dot) g.buff('spite', 3);
+  if (!o.dot && o.foe) virtueOnHurt(g, d, o.foe.x, o.foe.y);
   if (d >= h.hp + h.ward && g.flag('laststand') && !g.lastStandUsed) {
     g.lastStandUsed = true; h.hp = Math.max(h.hp, st.hp * 0.25); h.ghost = 1.5;
     for (const f of g.foesNear(h.x, h.y, 260)) { f.stop = Math.max(f.stop, 90); }

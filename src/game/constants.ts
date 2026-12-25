@@ -1,4 +1,5 @@
 // 区画の広さと、モデル・描画・規則が共に使う寸法。
+import { LAND_KINDS } from '../world/land';
 
 /** 一つの区画（本拠地・土地・探索場所・地下）の広さ。どの区画も同じ広さにして、グリッドと地面の表を使い回す。 */
 export const WORLD_W = 4096;
@@ -14,7 +15,7 @@ export const GRID_H = WORLD_H / CELL;
  */
 export const BUILDING_SCALE = 2.5;
 /** 木・岩などの物を描く倍率。 */
-export const PROP_SCALE: Record<string, number> = { tree: 1.35, stump: 1.35, rock: 1.3, bush: 1.2, gravestone: 1.3, ruin: 2.5, altar: 2.5, herb: 1.2, landmark: 2.5, townmark: 2.5, landing: 2.5, wreck: 1.3, execution: 2.5 /* world/execution.ts の EX_SCALE */ };
+export const PROP_SCALE: Record<string, number> = { tree: 1.35, stump: 1.35, rock: 1.3, bush: 1.2, gravestone: 1.3, ruin: 2.5, altar: 2.5, herb: 1.2, landmark: 2.5, townmark: 2.5, landing: 2.5, wreck: 1.3, execution: 2.5 /* world/execution.ts の EX_SCALE */, ...Object.fromEntries(LAND_KINDS.map((k) => [k, 2.5])) };
 
 /** 崖の岩肌の帯の、等高線を横切る幅の半分（src/world/cliffs.ts）。 */
 export const CLIFF_HALF_W = 9;
@@ -37,9 +38,10 @@ export const TOWNHOUSE_JET = 2;
 
 /**
  * 篝火の炎の根元の高さ（ワールドの単位。型ごと）。0 は村の低い石の台の鉄の鉢、1 は聖都の白い台座の青銅の大鉢
- * （art/models.ts の brazier と art/holycity.ts の holyFireBowl。炎の描画と夜の灯りが同じ高さを使う）。
+ * （art/models.ts の brazier と art/holycity.ts の holyFireBowl）。2 から後ろは、農地の槍の篝・沼の泥の火床・高地の石の炉
+ * （world/land/common.ts、art/land/common.ts）。炎の描画と夜の灯りが同じ高さを使う。
  */
-export const BRAZIER_FIRE_Z = [11, 41] as const;
+export const BRAZIER_FIRE_Z = [11, 41, 36, 18, 5] as const;
 export const CHAPEL_WINDOWS: readonly (readonly [number, number, 's' | 'n', 0 | 1])[] = [[20, 29, 's', 0], [34, 29, 's', 1], [27, 11, 'n', 1]];
 /** 聖都の大聖堂の薔薇窓の真ん中（モデルのマス。正面の壁の外の面。art/holycity.ts の cathedral が描き、夜に light.ts が灯す）。 */
 export const CATHEDRAL_ROSE = { x: 37, y: 104, z: 43 } as const;
@@ -77,3 +79,9 @@ export const LAMP_CHAPEL = {
   front: 26,
 };
 
+/**
+ * カメラが止まる向きの、世界の軸からのずれ（ラジアン）。止まる向きはこれに 45° の倍数を足した所。
+ * 刻みの半分ずらすのは、軸に沿って真横から見ると建物の壁が一面しか見えず、軸から 45° だと二面が同じ幅に並び、どちらも平たく見えるため。
+ * 区画を組む時（world/gen）も、画面の奥に大きな物を置くために読む。
+ */
+export const CAM_BASE = Math.PI / 8;

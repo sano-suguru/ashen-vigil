@@ -3,7 +3,7 @@
 
 使い方:
   pip install fonttools brotli
-  python3 scripts/subset-fonts.py <JF-Dot-ShinonomeMin14.ttf> <JF-Dot-k12x10.ttf> <misaki_mincho.ttf>
+  python3 scripts/subset-fonts.py <JF-Dot-ShinonomeMin14.ttf> <JF-Dot-k12x10.ttf>
 
 収める文字:
   - ASCII と、JIS X 0208 の非漢字（記号・かな・ギリシャ・キリル・罫線）
@@ -72,7 +72,7 @@ def build(src, name, text, fix=None):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 4:
+    if len(sys.argv) != 3:
         print(__doc__)
         sys.exit(1)
     OUT.mkdir(parents=True, exist_ok=True)
@@ -80,4 +80,3 @@ if __name__ == '__main__':
     print(f'{len(text)} 文字')
     build(sys.argv[1], 'shinonome-min14.woff2', text)
     build(sys.argv[2], 'k12x10.woff2', text, lambda f: snap_advances(f, f['head'].unitsPerEm / 10))
-    build(sys.argv[3], 'misaki-mincho.woff2', text)

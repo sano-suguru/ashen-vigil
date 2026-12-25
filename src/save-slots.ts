@@ -12,7 +12,7 @@ const read = (i: number): Stored | null => { try { const s = JSON.parse(localSto
 export function slotInfo(i: number): SlotInfo | null {
   const s = read(i); if (!s) return null;
   const d = s.d.s as { level: number; day: number; depth: number; tally: { time: number } }, t = Math.round(d.tally.time / 60);
-  return { line: `${ORIGINS[s.d.origin as OriginId].name}　段階 ${d.level}　${d.day} 日目　${WORLD[s.d.zone]?.name ?? ''}　${Math.floor(t / 60)}時間${t % 60}分${d.depth ? `　深さ ${d.depth}` : ''}`, at: s.at };
+  return { line: `${ORIGINS[s.d.origin as OriginId].name}　レベル ${d.level}　${d.day} 日目　${WORLD[s.d.zone]?.name ?? ''}　${Math.floor(t / 60)}時間${t % 60}分${d.depth ? `　深さ ${d.depth}` : ''}`, at: s.at };
 }
 export function writeSlot(i: number, g: Game): boolean {
   if (!canSave(g)) return false;

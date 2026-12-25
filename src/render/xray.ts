@@ -1,21 +1,23 @@
-// 手前の物に隠れた人物の見せ方：主人公の形を手前の物から半ば抜き、ほかの者は輪郭だけを見せる。
+// 手前の物に隠れた人物の見せ方：主人公の形を手前の物から半ば抜き、ほかの者は暗い下地の上に姿そのものを淡く透かす。
+// 赤い塗りや輪郭だけで示すと、屋根や壁の模様に見える。姿の色と形が見えれば、何がどこにいるか迷わない。
 import { masks, type Tile } from './atlas';
 import { edgeRegion } from './brush';
 import type { Post } from './post';
 import type { Scene } from './scene';
 import type { Baked } from './stack';
 
-export const XRAY_HERO = 'rgb(150,190,220)', XRAY_ALLY = 'rgb(220,206,170)', XRAY_FOE = 'rgb(200,70,60)';
-const EDGE = 0.85, FILL = 0.22, NIGHT_DIM = 0.45, FADE_PX = 6, FADE = 0.6, VEIL = 0.28;
+export const XRAY_HERO = 'rgb(150,190,220)', XRAY_ALLY = 'rgb(220,206,170)', XRAY_FOE = 'rgb(186,200,214)';
+// 透かした敵の縁は、主人公より目立たせない。壁の裏に大群が並ぶ夜は、縁の明るさの順に目が動く。
+const EDGE_HERO = 0.9, EDGE = 0.4, PLATE = 0.62, BODY = 0.8, NIGHT_DIM = 0.45, FADE_PX = 9, FADE = 0.72, VEIL = 0.1;
 
-interface Fig { src: Tile; tint: string; hero: boolean; alpha: number; x0: number; y0: number; x1: number; y1: number; hit: boolean; bury: number[] | null }
+interface Fig { src: Tile; tint: string; hero: boolean; alpha: number; x0: number; y0: number; x1: number; y1: number; hit: boolean; /** 隠れた割合の目安。 */ hid: number; bury: number[] | null; owner: object | null }
 interface Occ { b: Baked; x0: number; y0: number; x1: number; y1: number; upto: number; lean: number; by: number; cut: number[] | null }
 export interface Part { src: Tile; dx: number; dy: number; dw: number; dh: number }
 
 const sprites = new WeakMap<Tile, Map<string, Tile>>();
 const cuts = new WeakMap<Tile, { fade: Tile; solid: Tile }>();
 
-/** 姿の輪郭。中も淡く塗るが、主人公は抜いた所から姿が見えるので縁だけにする。 */
+/** 姿の輪郭と、透かした姿。主人公は抜いた所から姿が見えるので縁だけにする。 */
 function outline(src: Tile, col: string, edgeOnly: boolean): Tile {
   let m = sprites.get(src);
   if (!m) sprites.set(src, (m = new Map()));
@@ -25,8 +27,9 @@ function outline(src: Tile, col: string, edgeOnly: boolean): Tile {
   const W = src.width + 2, H = src.height + 2, shape = masks.allocate(W, H), edge = masks.allocate(W, H);
   shape.paint((x) => { src.draw(x, 1, 1); x.globalCompositeOperation = 'source-in'; x.fillStyle = col; x.fillRect(0, 0, W, H); });
   edge.paint((x) => { for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) shape.draw(x, ox, oy); x.globalCompositeOperation = 'destination-out'; shape.draw(x, 0, 0); });
+  const plate = masks.allocate(W, H); plate.paint((x) => { shape.draw(x, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#0b0a0c'; x.fillRect(0, 0, W, H); });
   c = masks.allocate(W, H);
-  c.paint((x) => { if (!edgeOnly) { x.globalAlpha = FILL; shape.draw(x, 0, 0); } x.globalAlpha = EDGE; edge.draw(x, 0, 0); });
+  c.paint((x) => { if (!edgeOnly) { x.globalAlpha = PLATE; plate.draw(x, 0, 0); x.globalAlpha = BODY; src.draw(x, 1, 1); } x.globalAlpha = edgeOnly ? EDGE_HERO : EDGE; edge.draw(x, 0, 0); });
   m.set(key, c);
   return c;
 }
@@ -68,13 +71,16 @@ export class Xray {
   private figs: Fig[] = [];
   private occs: Occ[] = [];
   parts: Part[] = [];
+  /** いま描いている人物と、前のコマで体のおおかたが物に隠れていた人物。 */
+  owner: object | null = null;
+  veiled = new Set<object>();
   constructor(private post: Post) {}
 
   begin(): void { this.figs.length = this.occs.length = this.parts.length = 0; }
 
   figure(src: Tile, tint: string, hero: boolean, alpha: number, dx: number, dy: number, dw: number, dh: number, bury: number[] | null): void {
     const px = dw / src.width, py = dh / src.height;
-    this.figs.push({ src, tint, hero, alpha, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: bury != null, bury });
+    this.figs.push({ src, tint, hero, alpha, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: bury != null, hid: 0, bury, owner: this.owner });
   }
 
   /** この物は、ここまでに描いた人物だけを隠す。 */
@@ -82,13 +88,14 @@ export class Xray {
     const top = lean * (by - dy), lx = dx + Math.min(0, top), rx = dx + dw + Math.max(0, top);
     let bot = dy + dh, hit = false;
     if (cut) { let low = -Infinity; for (let i = 1; i < cut.length; i += 2) if (cut[i] > low) low = cut[i]; if (low < bot) bot = low; }
-    for (const p of this.figs) { if (p.x0 >= rx || p.x1 <= lx || p.y0 >= bot || p.y1 <= dy) continue; p.hit = hit = true; }
+    for (const p of this.figs) { if (p.x0 >= rx || p.x1 <= lx || p.y0 >= bot || p.y1 <= dy) continue; p.hit = hit = true; p.hid += ((Math.min(p.x1, rx) - Math.max(p.x0, lx)) * (Math.min(p.y1, bot) - Math.max(p.y0, dy))) / ((p.x1 - p.x0) * (p.y1 - p.y0)); }
     if (hit) this.occs.push({ b, x0: dx, y0: dy, x1: dx + dw, y1: dy + dh, upto: this.figs.length, lean, by, cut });
   }
 
   /** 隠れた所の輪郭を、ポストプロセスの後に重ねる。 */
   end(o: Scene, dk: number): void {
     const { figs, occs } = this;
+    this.veiled.clear(); for (const p of figs) if (p.hid > 0.4 && p.owner) this.veiled.add(p.owner);
     if (!occs.length && !figs.some((p) => p.bury)) return;
     const night = 1 - NIGHT_DIM * dk;
     figs.forEach((p, i) => {
@@ -113,7 +120,8 @@ export class Xray {
       x.globalCompositeOperation = 'source-in';
       outline(p.src, p.tint, p.hero).draw(x, p.x0 - ox, p.y0 - oy, p.x1 - p.x0, p.y1 - p.y0);
       x.globalCompositeOperation = 'source-over';
-      o.globalAlpha = night * p.alpha;
+      // 主人公は手前の物を抜いて姿が見えている。足元や肩が少し掛かっただけの時まで縁を引くと、水色の切れ端が浮いて見える。
+      o.globalAlpha = (p.hero ? 1 : night) * p.alpha * (p.hero && !p.bury ? Math.min(1, Math.max(0, (p.hid - 0.35) / 0.35)) : 1);
       x.flush();
       o.image(tmp.tex, 0, 0, W, H, ox, oy, W, H);
       o.flush();

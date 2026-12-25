@@ -5,11 +5,13 @@ import { FOES } from '../../src/game/foes';
 import { BOSSES } from '../../src/game/deep-bosses';
 import { WORLD } from '../../src/game/places';
 import { inShape } from '../../src/game/combat';
-import { act } from '../helpers/game';
+import { onSafe } from '../../src/game/forms/steps';
+import { act, arena, foe } from '../helpers/game';
 
-const OWNERS = ['headsman', 'warden', 'swordheap', 'rider', 'toller', 'plague', 'root', 'lampkeeper', 'quarry', 'bones', 'stargazer', 'manor'];
+const OWNERS = ['headsman', 'warden', 'swordheap', 'rider', 'toller', 'plague', 'root', 'lampkeeper', 'quarry', 'bones', 'stargazer', 'manor', 'foreman', 'fallenstar', 'nurse', 'heartward', 'reliquary', 'bishop', 'firstkeeper', 'nameless'];
 const probe = new Game({ seed: 1 });
-const PLACE = Object.fromEntries(Object.keys(WORLD).filter((id) => id !== 'home' && !/(mid|deep)$/.test(id)).flatMap((id) => { probe.enter(id); return probe.zone.packs.filter((p) => p.boss).map((p) => [p.boss!, id]); }));
+// 奥の階を先に並べ、同じ主が上にもいる時は上の場所を使う。
+const PLACE = Object.fromEntries(Object.keys(WORLD).filter((id) => id !== 'home' && !/mid$/.test(id)).sort((a, b) => Number(/deep$/.test(b)) - Number(/deep$/.test(a))).flatMap((id) => { probe.enter(id); return probe.zone.packs.filter((p) => p.boss).map((p) => [p.boss!, id]); }));
 
 /** 0.25 秒遅れて予兆に気づき、いちばん近い安全な所へ歩くか回避する。受けた数を返す。 */
 function read(id: string, seed: number, still = false): { hits: number; secs: number } {
@@ -17,7 +19,7 @@ function read(id: string, seed: number, still = false): { hits: number; secs: nu
   const p = g.zone.near(f.x + Math.cos(seed) * 90, f.y + Math.sin(seed) * 90, 8); g.hero.x = p.x; g.hero.y = p.y; f.phase = 2;
   const it = FOES[id].moves.find((m) => m.id === 'last')!.run(g, f); let wait = 0, hits = 0, i = 0;
   for (; i < 60 * 40; i++) {
-    g.hero.hp = g.stats.hp;
+    g.hero.hp = g.stats.hp; g.patches = []; // 場所の仕掛け（館の落ちる火など）が床に残す火は、形の読みに数えない
     if ((wait -= 1 / 60) <= 0) { const n = it.next(); if (n.done) break; wait += n.value; }
     const h = g.hero, seen = g.tells.filter((t) => t.t > 0.25 && t.t < t.dur + 0.03), beams = seen.length ? Math.min(...seen.map((t) => t.dur - t.t)) : 0, next = seen.filter((t) => t.dur - t.t < beams + 0.15);
     const bad = (x: number, y: number): boolean => !next.some((t) => t.safe && inShape(t, x, y, -6)) && next.some((t) => !t.safe && inShape(t, x, y, h.r + 3));
@@ -32,14 +34,17 @@ function read(id: string, seed: number, still = false): { hits: number; secs: nu
   return { hits, secs: i / 60 };
 }
 
-test('死に際の形は、上の主ごとに一つずつあり、残りわずかになると必ず出る', () => {
+test('死に際の形は、主ごとに一つずつあり、残りわずかになると必ず出る', () => {
   for (const id of OWNERS) { expect(FOES[id].moves.filter((m) => m.id === 'last'), id).toHaveLength(1); expect(BOSSES[id].phases.at(-1), id).toBe(0.25); expect(PLACE[id], id).toBeTruthy(); }
 });
-test('死に際の形は、立ち尽くせば当たり、見てから動けばよけられる', () => {
-  for (const id of OWNERS) {
-    const seen = [1, 2, 3, 4].map((s) => read(id, s)), stay = [1, 2, 3, 4].map((s) => read(id, s, true)), sum = (l: { hits: number }[]): number => l.reduce((n, r) => n + r.hits, 0);
-    expect(sum(stay), id).toBeGreaterThan(1); expect(sum(seen), `${id} ${seen.map((r) => r.hits).join()}`).toBeLessThanOrEqual(2); expect(seen[0].secs, id).toBeLessThan(13);
-  }
+test.each(OWNERS)('死に際の形は、立ち尽くせば当たり、見てから動けばよけられる：%s', (id) => {
+  const seen = [1, 2, 3, 4].map((s) => read(id, s)), stay = [1, 2, 3, 4].map((s) => read(id, s, true)), sum = (l: { hits: number }[]): number => l.reduce((n, r) => n + r.hits, 0);
+  expect(sum(stay), id).toBeGreaterThan(1); expect(sum(seen), `${id} ${seen.map((r) => r.hits).join()}`).toBeLessThanOrEqual(2); expect(seen[0].secs, id).toBeLessThan(13);
+});
+
+test('立っていてよい敷石は、縁に足が掛かっていれば守られ、外れていれば守られない', () => {
+  const g = new Game({ seed: 1 }), s = { shape: 'circle', x: 0, y: 0, r: 60, w: 0, dir: 0 } as const;
+  for (const [d, ok] of [[0, true], [59, true], [64, true], [70, false]] as const) { g.hero.x = d; g.hero.y = 0; expect(onSafe(g, s), `${d}`).toBe(ok); }
 });
 
 test('巨木の根に一度掛かっても、次の列は抜けられる', () => {
@@ -71,4 +76,14 @@ test('突進の印は、走り抜けるまで残る（走っている者の先�
   f.state = 'act'; f.script = FOES.warden.moves.find((m) => m.id === 'ram')!.run(g, f); f.wait = 0; let ran = 0;
   for (let k = 0; k < 200; k++) { const x = f.x, y = f.y; g.hero.hp = g.stats.hp; g.update(act({}, g)); if (f.state === 'act' && Math.hypot(f.x - x, f.y - y) > 5) { ran++; expect(g.tells.some((t) => t.foe === f.id && Math.hypot(t.x - f.x, t.y - f.y) < 1)).toBe(true); } }
   expect(ran).toBeGreaterThan(20); expect(g.tells.filter((t) => t.foe === f.id)).toHaveLength(0);
+});
+
+test('主は間の外まで追って出ない。打ち合っている最中に、離れたと数えられて癒えない', () => {
+  const g = arena(), f = foe(g, 'quarry', -60, 0, { rank: 3 }); f.boss = 'quarry'; f.homeX = f.x; f.homeY = f.y; g.boss = f; f.hp = f.max * 0.6;
+  // 一歩ずつ引いて、間の縁（500）まで連れて行く。
+  for (let i = 0; i < 60 * 30; i++) { g.hero.hp = g.stats.hp; g.hero.x = Math.min(f.homeX + 540, 2048 + i * 0.6); g.hero.y = 2048; g.update(act({}, g)); expect(Math.hypot(f.x - f.homeX, f.y - f.homeY)).toBeLessThan(505); }
+  expect(g.boss).toBe(f); expect(f.hp).toBeLessThan(f.max * 0.61);
+  // 遠くに居続けると、戻って癒える。
+  for (let i = 0; i < 60 * 8 && g.boss; i++) { g.hero.hp = g.stats.hp; g.hero.x = f.homeX + 700; g.update(act({}, g)); }
+  expect(g.boss).toBeNull(); expect(f.hp).toBe(f.max);
 });

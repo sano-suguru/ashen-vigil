@@ -23,14 +23,15 @@ export function beetle(pose: BtPose, f: number, r = 1): Model {
   const key = `${pose}:${f}:${r}`;
   let m = cache.get(key);
   if (!m) {
-    m = pose === 'down' ? flipped(r) : build(pose === 'walk' ? f % 2 : 0, pose === 'attack' && f % 2 === 1, r);
+    m = pose === 'down' ? flipped(r) : build(pose === 'walk' ? f % 2 : 0, pose === 'attack' ? (f === 0 ? 'rear' : 'bite') : '', r);
     cache.set(key, m);
   }
   return m;
 }
 
-function build(step: number, bite: boolean, r: number): Model {
-  const m = new Model(r, MATS, 8, 8);
+/** rear は噛む前の構え：前を持ち上げ、顎を体より広く開く。 */
+function build(step: number, jaw: '' | 'rear' | 'bite', r: number): Model {
+  const m = new Model(r, MATS, jaw ? 11 : 8, jaw ? 12 : 8), up = jaw === 'rear' ? 3 : 0;
   // 脚：左右に三本ずつ。脇から張り出して曲がり、地に着く。互い違いに前後へ。
   ([-1.4, 0.2, 1.8] as number[]).forEach((y, i) => {
     for (const sd of [-1, 1]) {
@@ -42,16 +43,17 @@ function build(step: number, bite: boolean, r: number): Model {
     }
   });
   // 殻：丸く盛り上がる。背の真ん中に割れた羽の白い筋、脇にも筋。
+  if (up) m.ell(Part.Body, [0, 1.2, 3.9], 2.1, 2.2, 1.7, SHELL);
   m.ell(Part.Body, [0, -0.4, 2.4], 2.4, 3.0, 1.8, (x, y, z) => {
     if (Math.abs(x) < 0.4 && z > 2.6 && y < 1.8) return BONE;
     if (Math.abs(x - 1.3) < 0.35 && y > -1.6 && y < 0.6 && z > 2.8) return BONE;
     return SHELL;
   });
   // 頭と、鋏のような顎（噛む時は左右へ開く）、鈍く光る目、触角。
-  const hc: V3 = [0, 2.8, 2.0];
+  const hc: V3 = [0, 2.8 - up * 0.1, 2.0 + up];
   m.ell(Part.Head, hc, 1.2, 1.0, 0.9, SHELL);
   for (const sd of [-1, 1]) {
-    const open = bite ? 1.2 : 0.4;
+    const open = up ? 2.6 : jaw ? 0.2 : 0.4;
     const a = add(hc, [sd * 0.7, 0.8, -0.3]), tip = add(hc, [sd * (0.6 + open), 2.6, -0.4]), hook = add(hc, [sd * (0.1 + open * 0.4), 3.0, -0.4]);
     m.cap(Part.ItemR, a, tip, 0.45, BONE, true);
     m.cap(Part.ItemR, tip, hook, 0.4, BONE, true);

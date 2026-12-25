@@ -191,7 +191,7 @@ export const PEOPLE: Record<string, { name: string; look: number; talk: readonly
   smith: { name: '鍛冶屋ゴットリープ', look: 2, talk: [
     { once: 'smith0', lines: ['……立ったか。', '炉を置く場所を決めてくれ。石と木と、鉄が少し。', '礼はいらん。使えるうちは、使う。'] },
     { unless: 'built:smithy', lines: ['炉がなければ、わしはただの年寄りだ。'] },
-    { when: 'slain:headsman', once: 'smith1', lines: ['あの斧は、うちで研いだ。', '……何度も研いだ。'] },
+    { when: 'slain:headsman', once: 'smith1', lines: ['あの剣は、うちで研いだ。', '……何度も研いだ。'] },
     { lines: ['手を見せろ。……いや、冷たいな。いい。', '鉄は残っているうちに使え。', '用があるなら炉の方で聞く。'] },
   ] },
   herbalist: { name: '薬師マルタ', look: 5, talk: [

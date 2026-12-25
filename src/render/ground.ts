@@ -6,6 +6,7 @@ import {
   REGROW_DAYS as REGROW_DAYS__, SCORCH_REACH as SCORCH_REACH__, scorchEdge as scorchEdge__, scorchTouches,
   G_GRASS as G_GRASS__, G_ROAD as G_ROAD__, G_FOREST as G_FOREST__, G_WATER as G_WATER__, G_GRAVE as G_GRAVE__, G_RUIN as G_RUIN__, G_VILLAGE as G_VILLAGE__,
   G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_SWAMP as G_SWAMP__, G_WASTE as G_WASTE__, G_ROCK as G_ROCK__, G_BATTLE as G_BATTLE__, G_FIELD as G_FIELD__, G_PAVE as G_PAVE__, G_HOLY as G_HOLY__, G_OLDROAD as G_OLDROAD__, G_TILLED as G_TILLED__,
+  G_EARTH as G_EARTH__, G_PLANK as G_PLANK__, G_HEWN as G_HEWN__, G_MOSAIC as G_MOSAIC__, G_BRICK as G_BRICK__, G_DEEP as G_DEEP__,
   FIELD_AT as FIELD_AT__, fieldNoise as fieldNoise__,
 } from '../world/surface';
 import type { Zone } from '../world/zone';
@@ -14,7 +15,7 @@ import { hash2 as hash2__, valueNoise as valueNoise__, RowNoise, BandNoise } fro
 import { B_ASH as B_ASH__ } from '../world/terrain';
 import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, moonSheen as moonSheen__, flowTexel as flowTexel__, newShore, type Shore } from './shore';
 import { CHUNK } from './chunk';
-import { CAM_BASE } from './camera';
+import { CAM_BASE } from '../game/constants';
 import { cliffsNear, paintCliff as paintCliff__, cliffShade as cliffShade__, CLIFF_REACH, CLIFF_VMAX } from './cliffpaint';
 import { LiftField, type PadSpot } from './lift';
 import type { Target } from './post';
@@ -30,6 +31,7 @@ const SHORE = SHORE__, OUT = OUT__, shoreAt = shoreAt__, waterColor = waterColor
 const SCORCH_REACH_ = SCORCH_REACH__, scorchEdge_ = scorchEdge__;
 const G_GRASS = G_GRASS__, G_ROAD = G_ROAD__, G_FOREST = G_FOREST__, G_WATER = G_WATER__, G_GRAVE = G_GRAVE__, G_RUIN = G_RUIN__, G_VILLAGE = G_VILLAGE__;
 const G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, G_SWAMP = G_SWAMP__, G_WASTE = G_WASTE__, G_ROCK = G_ROCK__, G_BATTLE = G_BATTLE__, G_FIELD = G_FIELD__, G_PAVE = G_PAVE__, G_HOLY = G_HOLY__, G_OLDROAD = G_OLDROAD__, G_TILLED = G_TILLED__;
+const G_EARTH = G_EARTH__, G_PLANK = G_PLANK__, G_HEWN = G_HEWN__, G_MOSAIC = G_MOSAIC__, G_BRICK = G_BRICK__, G_DEEP = G_DEEP__;
 const REGROW_DAYS = REGROW_DAYS__, FIELD_AT = FIELD_AT__, fieldNoise = fieldNoise__, B_ASH = B_ASH__;
 const paintCliff = paintCliff__, cliffShade = cliffShade__, CLIFF_REACH_ = CLIFF_REACH, CLIFF_VMAX_ = CLIFF_VMAX;
 const CELL = CELL__, GRID_W = GRID_W__, GRID_H = GRID_H__, hash2 = hash2__, valueNoise = valueNoise__;
@@ -71,7 +73,7 @@ const TUFT_DENSITY = byGround({ [G_GRASS]: 0.42, [G_FOREST]: 0.5, [G_OLDROAD]: 0
 const TUFT_GROUND = TUFT_DENSITY.map((d) => d > 0);
 /** 小石が転がる地面と、その濃さ（9 ドット四方に一つ置く割合）。 */
 const PEBBLE_DENSITY = byGround({
-  [G_ROAD]: 0.4, [G_OLDROAD]: 0.3, [G_VILLAGE]: 0.22, [G_GRASS]: 0.05, [G_FOREST]: 0.05, [G_ROCK]: 0.5, [G_WASTE]: 0.3, [G_BATTLE]: 0.25, [G_GRAVE]: 0.2, [G_RUIN]: 0.25, [G_FIELD]: 0.1, [G_SWAMP]: 0.06,
+  [G_ROAD]: 0.4, [G_OLDROAD]: 0.3, [G_VILLAGE]: 0.22, [G_GRASS]: 0.05, [G_FOREST]: 0.05, [G_ROCK]: 0.5, [G_WASTE]: 0.3, [G_BATTLE]: 0.25, [G_GRAVE]: 0.2, [G_RUIN]: 0.25, [G_FIELD]: 0.1, [G_SWAMP]: 0.06, [G_EARTH]: 0.16, [G_HEWN]: 0.3,
 }, 0);
 /** 草の房の形（4×3。2 は葉の明るい所、1 は葉、-1 は根元の影）。 */
 const TUFTS = [
@@ -361,6 +363,13 @@ const PAL: Record<number, RGB[]> = {
   [G_HOLY]: [[142, 137, 125], [136, 131, 120], [148, 142, 130], [131, 127, 117]],
   // 耕された畑（聖都のまわり）：掘り返した暗い土。作物の畝は下で足す。
   [G_TILLED]: [[84, 68, 48], [78, 63, 45], [90, 73, 51], [74, 60, 43]],
+  // 地下の床（材の違いは下の模様で見せる）。
+  [G_EARTH]: [[98, 76, 52], [90, 69, 47], [106, 83, 57], [82, 63, 44]],
+  [G_PLANK]: [[84, 80, 62], [76, 74, 58], [92, 86, 66], [70, 70, 56]],
+  [G_HEWN]: [[104, 104, 104], [96, 97, 99], [112, 111, 108], [90, 91, 94]],
+  [G_MOSAIC]: [[126, 120, 106], [120, 114, 101], [133, 126, 112]],
+  [G_BRICK]: [[112, 72, 54], [104, 66, 50], [120, 79, 59], [98, 64, 50]],
+  [G_DEEP]: [[30, 28, 27], [26, 25, 24], [33, 31, 29]],
 };
 /** 地面の種類ごとの色を [r, g, b, r, g, b, …] に並べたもの（PAL のない種類は草地の色）。 */
 const PAL_RGB = byGround(PAL, PAL[G_GRASS]).map((p) => Float64Array.from(p.flat()));
@@ -564,6 +573,55 @@ export class ChunkBake {
           r *= k * edge; gg *= k * edge; b *= k * edge;
         }
       }
+      // 踏み固めた土：天井から下りた根が床を這い、人の通った筋は平らに締まって明るい。
+      if (g === G_EARTH) {
+        const a = Math.abs(valueNoise(x / 30, y / 30, seed + 321) + valueNoise(x / 9, y / 9, seed + 322) * 0.22 - 0.61), here = valueNoise(x / 70, y / 70, seed + 323) > 0.42;
+        if (here && a < 0.012) { r = r * 0.4 + 118 * 0.6; gg = gg * 0.4 + 98 * 0.6; b = b * 0.4 + 68 * 0.6; }
+        else if (here && a < 0.03) { r *= 0.62; gg *= 0.62; b *= 0.62; }
+        const clod = valueNoise(x / 4, y / 4, seed + 324);
+        if (clod > 0.8) { r *= 1.14; gg *= 1.13; b *= 1.1; } else if (clod < 0.17) { r *= 0.8; gg *= 0.8; b *= 0.8; }
+      }
+      // 濡れた板：泥水の上に、長い板を並べて渡してある。沈んだ所は板が抜け、下の水が見える。
+      if (g === G_PLANK) {
+        const row = Math.floor(y / 6), jv = y - row * 6, off = Math.floor(hash2(row, 3, seed + 331) * 46), col = Math.floor((x + off) / 46), ju = x + off - col * 46;
+        const lost = hash2(col, row, seed + 332) < 0.1 || valueNoise(x / 40, y / 40, seed + 333) > 0.7;
+        if (lost || jv === 0) {
+          const t = jv === 1 && lost ? 0.5 : 0, w = valueNoise(x / 11, y / 3, seed + 334) > 0.7 ? 10 : 0;
+          r = 26 + w + r * t * 0.3; gg = 33 + w * 1.3 + gg * t * 0.3; b = 29 + w * 1.2 + b * t * 0.3;
+        } else {
+          const k = (0.72 + hash2(col, row, seed + 335) * 0.42) * (jv === 1 ? 1.12 : jv === 5 ? 0.78 : 1) * (valueNoise(x / 14, y, seed + 336) > 0.64 ? 0.84 : 1);
+          r *= k; gg *= k; b *= k;
+          if (ju === 0) { r *= 0.5; gg *= 0.5; b *= 0.5; } else if ((ju === 3 || ju === 43) && jv === 3) { r *= 0.45; gg *= 0.42; b *= 0.42; }
+          else if (valueNoise(x / 8, y / 8, seed + 337) > 0.74) { r *= 0.8; gg *= 1.02; b *= 0.72; }
+        }
+      }
+      // 切り岩：広い段に割り、段ごとに向きの違うのみ跡が平行に並ぶ。
+      if (g === G_HEWN) {
+        const row = Math.floor(y / 22), off = Math.floor(hash2(row, 5, seed + 341) * 34), col = Math.floor((x + off) / 34), ju = x + off - col * 34, jv = y - row * 22, q = hash2(col, row, seed + 342);
+        const k = 0.8 + q * 0.32, cut = (((q < 0.5 ? x + (y >> 1) : x - (y >> 1)) % 5) + 5) % 5;
+        r *= k; gg *= k; b *= k;
+        if (jv === 0 || ju === 0) { r *= 0.5; gg *= 0.5; b *= 0.52; } else if (jv === 1 || ju === 1) { r *= 1.16; gg *= 1.16; b *= 1.14; }
+        else if (cut === 0 && valueNoise(x / 7, y / 7, seed + 343) > 0.4) { r *= 0.78; gg *= 0.78; b *= 0.8; } else if (cut === 1 && valueNoise(x / 7, y / 7, seed + 343) > 0.4) { r *= 1.08; gg *= 1.08; b *= 1.08; }
+      }
+      // 模様を敷いた石：白い枡に暗い菱と赤い芯。踏まれ続けた所は色が抜け、欠けた所は下地の漆喰だけになる。
+      if (g === G_MOSAIC) {
+        const T = 28, ju = ((x % T) + T) % T, jv = ((y % T) + T) % T, d = Math.abs(ju - T / 2) + Math.abs(jv - T / 2), worn = valueNoise(x / 34, y / 34, seed + 351);
+        if (worn < 0.26) { const k = 0.66 + hash2(x >> 1, y >> 1, seed + 352) * 0.16; r *= k; gg *= k * 0.97; b *= k * 0.92; }
+        else {
+          const t = worn > 0.66 ? 0.45 : 0.85;
+          let cr = r, cg = gg, cb = b;
+          if (ju < 2 || jv < 2) { cr = 74; cg = 76; cb = 82; } else if (d < 4) { cr = 128; cg = 58; cb = 44; } else if (d > 8 && d < 11) { cr = 66; cg = 72; cb = 84; } else if (d > 21) { cr = 138; cg = 108; cb = 66; }
+          r += (cr - r) * t; gg += (cg - gg) * t; b += (cb - b) * t;
+          // 二つごとの小さな石片に割る。
+          const k = (x & 1) && (y & 1) ? 0.8 : 0.93 + hash2(x >> 1, y >> 1, seed + 353) * 0.16; r *= k; gg *= k; b *= k;
+        }
+      }
+      // 煉瓦：矢羽根に敷いた赤い煉瓦。目地は白く塩を吹く。
+      if (g === G_BRICK) {
+        const u = Math.floor((x + y) / 1.4142), v = Math.floor((y - x) / 1.4142), band = Math.floor(u / 8), odd = band & 1, jp = (((u % 8) + 8) % 8), s0 = odd ? v + jp : v - jp, k0 = Math.floor(s0 / 4), jq = s0 - k0 * 4;
+        if (jq === 0 || jp === 0) { const salt = valueNoise(x / 18, y / 18, seed + 361) > 0.6; r = salt ? 124 : r * 0.55; gg = salt ? 112 : gg * 0.6; b = salt ? 98 : b * 0.66; }
+        else { const k = 0.74 + hash2(k0, band, seed + 362) * 0.44; r *= k; gg *= k; b *= k; }
+      }
       // 形のある細かい模様：草の房と小石（明るい上の縁と、下に落ちる影）。
       const f = micro.at(g, px, y);
       if (f !== 1) { r *= f; gg *= f; b *= f; if (f > 1 && TUFT_GROUND[g]) { gg += 4; b -= 3; } }
@@ -643,7 +701,8 @@ export class ChunkBake {
             const k = 0.85 * (1 - grown) * Math.min(1, (edge - dd) / 6 + 0.3);
             r = r * (1 - k) + 30 * k; gg = gg * (1 - k) + 26 * k; b = b * (1 - k) + 22 * k;
           }
-          if (h > 1 - grown * 0.3) { r = 70 + h * 18; gg = 86 + h * 18; b = 50 + h * 8; }
+          // 灰の荒野では芽が出ない（草の野に見えて、どの土地か分からなくなる）。
+          if (biome[gx + gy * GRID_W] !== B_ASH && h > 1 - grown * 0.3) { r = 70 + h * 18; gg = 86 + h * 18; b = 50 + h * 8; }
         }
       }
       if (rowCliffs.length) {
@@ -651,7 +710,7 @@ export class ChunkBake {
         for (let ci = 0; ci < rowCliffs.length; ci++) if (Math.abs(x - rowCliffs[ci].x) < CLIFF_REACH_) { near = true; break; }
         const cm = this.cliffMap;
         if (near && cm.at(x, y, CLIFF_VMAX_, true)) {
-          if (!wet) { rgb[0] = r; rgb[1] = gg; rgb[2] = b; paintCliff(cm, x, y, seed, rgb); r = rgb[0]; gg = rgb[1]; b = rgb[2]; }
+          if (!wet) { rgb[0] = r; rgb[1] = gg; rgb[2] = b; paintCliff(cm, x, y, seed, rgb, world.wall); r = rgb[0]; gg = rgb[1]; b = rgb[2]; }
           const sh = cliffShade(cm, x, y, seed);
           if (sh > 0) (this.shadeImg ??= pixels(CHUNK, CHUNK)).data[(px + py * CHUNK) * 4 + 3] = sh * 255;
         }
@@ -816,6 +875,7 @@ export class Ground {
     // 地面は高さと同じ向きで持つ。雪の重ね描きと崖の影は一時的な描画先を使い回す。
     const base = layer === 'c';
     const tmp = base ? null : this.post!.target('groundWork', W, H);
+    gl.wall = this.world.wall;
     gl.render(layer, chunks, m, Math.hypot(m[0], m[2]), W, H, box && [x0, y0, x1, y1], withZ, tmp?.fb);
     if (tmp) {
       ctx.globalAlpha = alpha;
@@ -1100,6 +1160,7 @@ export class Ground {
   water(layer: 's' | 'f', out: Target, m: number[], view: { x0: number; y0: number; x1: number; y1: number }): boolean {
     const chunks = this.glChunks(view, e => e[layer]);
     if (!chunks.some(c => c.img)) return false;
+    this.gl!.wall = this.world.wall;
     this.gl!.render(layer, chunks, m, Math.hypot(m[0], m[2]), out.w, out.h, undefined, false, out.fb);
     return true;
   }

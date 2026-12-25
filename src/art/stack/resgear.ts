@@ -439,7 +439,7 @@ export function rigHero(l: Look, off: Off, pose: string, f: number, weapon?: str
     const kid = (v: V3): V3 => [v[0] * 0.66, v[1] * 0.7, v[2] * 0.6];
     r.handR = kid(r.handR); r.handL = kid(r.handL); r.crouch *= 0.6;
     r.stride = [r.stride[0] * 0.75, r.stride[1] * 0.75]; r.lift = [r.lift[0] * 0.75, r.lift[1] * 0.75]; // 子どもの歩幅（rigChild の 2.1 ほど）
-    if (weapon === 'stick' || weapon === 'mace' || weapon === 'staff') r.reach = 9; // 棒の長さ（hero.ts の heroTip と同じ）
+    if (weapon === 'stick' || weapon === 'mace' || weapon === 'staff') r.reach = 9; // 棒の長さ
   }
   if (off === 'both' && weapon === 'sword') r.handL = add(r.handR, scale(norm(r.tool), l.age === 'child' ? -1.5 : -2.2));
   return r;
@@ -495,7 +495,7 @@ export function rigRisen(l: Look, pose: string, f: number): Rig {
       break;
     }
     case 'attack':
-      if (f === 0) { r.handR = [-2.7, 3.2, 23.2 + dz]; r.handL = [2.7, 3.2, 23.2 + dz]; r.lean = 0.04; }
+      if (f === 0) { r.handR = [-4.6, 0.6, 28 + dz]; r.handL = [4.6, 1.4, 27.2 + dz]; r.lean = -0.1; r.stoop = 0.4; r.stride = [-1.6, 1.6]; }
       if (f === 1) { r.crouch = 1; r.lean = 0.36; r.stride = [2.4, -2]; r.bob = 0.8; r.handR = [-1.7, 8.0, 12.0 + dz]; r.handL = [1.7, 8.0, 12.0 + dz]; }
       break;
     case 'guard':
@@ -505,6 +505,30 @@ export function rigRisen(l: Look, pose: string, f: number): Rig {
         break;
       }
       r.crouch = 1; r.handR = [-1.2, 4.2, 19.0 + dz]; r.handL = [1.2, 4.2, 19.2 + dz]; break;
+    // 掴みかかる：身を沈め、開いた両腕を相手へ伸ばし切ってから飛び込む。腕の先が来る向きを指す（爪で打つ構えは、両腕を頭の上へ振り上げる）
+    case 'grab':
+      if (f < 2) { r.crouch = 1.6 + f * 0.8; r.lean = 0.3 + f * 0.14; r.stoop = 0.8; r.stride = [-1.8, 1.6]; r.handR = [-3.4 - f * 1.2, 7.2 + f * 1.8, 17.6 + f + dz]; r.handL = [3.4 + f * 1.2, 7.2 + f * 1.8, 17 + f + dz]; }
+      if (f === 2) { r.crouch = 1.6; r.lean = 0.5; r.stride = [3, -2.6]; r.handR = [-1.6, 9.4, 15.6 + dz]; r.handL = [1.6, 9.4, 15.2 + dz]; }
+      if (f === 3) { r.crouch = 1.4; r.lean = 0.42; r.stride = [2, -1.8]; r.handR = [1.4, 6.2, 14.6 + dz]; r.handL = [-1.4, 6.4, 15.6 + dz]; }
+      break;
+    // 縄を鞭にする：0 右手に縄を垂らして引く・1 頭の後ろへ大きく振りかぶる・2 前へ振り下ろす・3 縄が地に落ちる
+    case 'whip':
+      r.stoop = 0.4;
+      if (f === 0) { r.lean = 0; r.stride = [-1.4, 1.4]; r.handR = [-5.4, -2.6, 18 + dz]; r.handL = [3, 4.6, 16.5 + dz]; r.cord = [r.handR, [-6.4, -5.4, 15], [-6.6, -7.6, 9], [-5.6, -9.4, 3.4], [-3.6, -11.4, 1]]; }
+      if (f === 1) { r.lean = -0.16; r.stride = [-2.4, 2.2]; r.handR = [-4.4, -3.4, 26.4 + dz]; r.handL = [3.4, 6, 18 + dz]; r.cord = [r.handR, [-5.2, -6.6, 29.6], [-6, -10.4, 28.6], [-6.4, -12.4, 23.6], [-6, -12.2, 17.6], [-5, -10.4, 13]]; }
+      if (f === 2) { r.crouch = 1; r.lean = 0.36; r.stride = [2.6, -2.2]; r.handR = [-1.2, 8.2, 15 + dz]; r.handL = [4.6, -0.6, 14 + dz]; r.cord = [r.handR, [-0.8, 10.6, 17.4], [-0.2, 13.6, 14]]; }
+      if (f === 3) { r.lean = 0.26; r.stride = [1.8, -1.6]; r.handR = [0.4, 6.6, 11 + dz]; r.cord = [r.handR, [0.6, 9, 7], [0.8, 11, 2.4], [-1, 13.4, 1]]; }
+      break;
+    // 縄の輪を掛ける：0 両手で輪を胸の前に開く・1 顔の高さへ掲げて広げ切る・2 前へ投げ掛ける・3 両手で手繰る
+    case 'choke': {
+      const loop = (y: number, z: number, a: number, b: number): V3[] => Array.from({ length: 13 }, (_, i) => { const t = (i / 12) * 6.283; return [Math.cos(t) * a, y + Math.sin(t) * 0.8, z + Math.sin(t) * b]; });
+      r.stoop = 0.4; r.lean = 0.06;
+      if (f === 0) { r.handR = [-4.6, 5, 15.4 + dz]; r.handL = [4.6, 5, 15.4 + dz]; r.cord = loop(6, 15.4 + dz, 4.4, 4); }
+      if (f === 1) { r.lean = -0.08; r.stride = [-1.8, 1.8]; r.handR = [-7.4, 4.4, 24 + dz]; r.handL = [7.4, 4.4, 24 + dz]; r.cord = loop(5.6, 24 + dz, 7.2, 5.4); }
+      if (f === 2) { r.crouch = 1; r.lean = 0.36; r.stride = [2.6, -2.2]; r.handR = [-1.6, 8.6, 17 + dz]; r.handL = [1.6, 8.6, 17.4 + dz]; r.cord = [[0, 9, 17.6 + dz], [0.2, 12, 18], [0, 14, 16.4]]; }
+      if (f === 3) { r.crouch = 1; r.lean = -0.14; r.stride = [2.2, -2.4]; r.handR = [-1.6, 3.4, 14.4 + dz]; r.handL = [1.4, 6.6, 15.6 + dz]; r.cord = [[-3, 1.4, 11], r.handR, r.handL, [0.4, 10.6, 14.8], [0, 14, 12.6]]; }
+      break;
+    }
     case 'stagger':
       r.lean = -0.12 + f * 0.05; r.crouch = f; r.stoop = 0.6;
       r.handR = [-5.6, 0.6, 16.4 + dz]; r.handL = [5.6, 1.2, 16.0 + dz];
@@ -548,6 +572,7 @@ function noose(c: Ctx): void {
   });
   const knot = T([1.2, 0.6, nz + 0.4]);
   m.ell(Part.Extra, knot, 0.65, 0.65, 0.65, ROPE);
+  if (g.cord) g.cord.forEach((p, i, l) => { if (i) m.cap(Part.ItemR, l[i - 1], p, 0.72, (x, y, z) => (Math.floor((x + y + z) * 0.8) % 2 ? ROPE : ROPE_D)); });
   if (g.dangle) rod(c, Part.Extra, add(knot, [0.2, -0.2, 0.5]), [hc[0] + 1.6, hc[1] - 0.3, 45.5], ROPE, 0.55);
   else {
     const sw = (g.bob > 0 ? 1 : 0) * 0.5;
@@ -1252,7 +1277,7 @@ export function swordLength(kid: boolean, off?: Off): number {
 
 function heroSword(c: Ctx): void {
   const { m, g } = c;
-  const td = norm(g.tool), hd = g.handR, bl = swordLength(c.kid, g.hero); // 子どもは体に合わせて短い刃（hero.ts の heroTip と同じ）
+  const td = norm(g.tool), hd = g.handR, bl = swordLength(c.kid, g.hero); // 子どもは体に合わせて短い刃
   const grip = g.hero === 'both' ? (c.kid ? 2.1 : 3.1) : 1.3;
   m.cap(Part.ItemR, add(hd, scale(td, -grip)), add(hd, scale(td, 0.8)), 0.55, LEATHER_D, true); // 握り
   m.ell(Part.ItemR, add(hd, scale(td, -grip - 0.3)), 0.6, 0.6, 0.6, IRON_D); // 柄頭

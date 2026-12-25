@@ -9,7 +9,7 @@
 // 三体目：男の子（髪 1＝短い髪・肌 1・服 0。務めなし）。背丈 16 のうち頭が 5（ドット絵の RIG_CHILD）。首はなく頭が肩に乗る。
 //   細い胴（大人の 3 分の 2 の幅）・腰までの短い上着（裾は広がらない）・革の帯・細い脚。帽子も道具もない。
 //   働く：深くしゃがみ、両手を代わる代わる前の低い所へ伸ばす。攻撃：拳を胸へ引く → 右足を踏み込んで突く → 腕を下ろす。
-import { Model, Part, laid, hsh, add, lerp3, thrustTrail, type V3 } from './kit';
+import { Model, Part, laid, hsh, add, lerp3, type V3 } from './kit';
 
 import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW_D, WOOD, IRON, BUCKLE, APRON, APRON_D, SCARF, SCARF_D, ROPE, HERB, HERB_L, STEEL, SHIRT, SHIRT_D, BLOOD, FROST, ASH, WET, TWIG, TWIG_G, matsOf, garbOf, frameOf, backShift, type Look, type Garb3, type Frame } from './resmats';
 import { gearOf, holdGear, hoeTool, rigHold, headOf, rigJob, posture, rigRisen, risenFace, armMat, torsoOf, beltOf, girlHead, greyHead } from './resgear';
@@ -52,6 +52,8 @@ export interface Rig {
   drawn?: boolean;
   /** 肘の位置（決めなければ肩と手の間から求める。肩に担ぐ時など）。 */
   elbowR?: V3; elbowL?: V3;
+  /** 吊られ屍が手に持つ縄の道のり（首の結び目とは別に描く）。 */
+  cord?: V3[];
   /** 曲がった背（老人）：首から上を前へ出す量。 */
   stoop?: number;
   /** 槍を突いている（主人公の槍は、構えていない時は穂先を上へ立てるが、突く間は寝かせたまま）。 */
@@ -115,38 +117,7 @@ export function between(a: Rig, b: Rig, t: number): Rig {
   };
 }
 
-/** 道具の先の長さ（振りの軌跡を描くため）。弓・素手は軌跡を描かない。 */
-function tipLen(l: Look): number {
-  if (l.hold || l.age === 'child') return 0;
-  switch (l.job) {
-    case 'watchman': return 13;
-    case 'hunter': case 'priest': return 0;
-    case 'farmer': case 'gravekeeper': return 8;
-    case 'herbalist': case 'bellringer': case 'exorcist': return 4.5;
-    case 'peddler': return 7;
-    default: return 6;
-  }
-}
 
-/**
- * 振りの軌跡（立体の座標）：攻撃の「打つ」フレームに、溜めの姿から打つ姿までの道具の先の跡を描く。
- * この大きさでは道具そのものの動きが読みにくいので、跡で振った向きと速さを見せる（騎士・主人公の剣の弧と同じ考え）。
- */
-export function resTrail(l: Look, pose: ResPose, f: number): { p: V3; w: number }[] | null {
-  if (l.risen) return null;
-  if (pose !== 'attack' || f !== 1) return null;
-  const len = tipLen(l);
-  if (len <= 0) return null;
-  const a = fitRig(l, rigOf(l, pose, f - 1)), b = fitRig(l, rigOf(l, pose, f));
-  if (b.thrust) return thrustTrail(b.handR, b.tool, len);
-  const out: { p: V3; w: number }[] = [];
-  for (let i = 0; i <= 12; i++) {
-    const t = i / 12, r = between(a, b, t);
-    const tip = add(r.handR, [r.tool[0] * len * (r.reach ? r.reach / 9 : 1), r.tool[1] * len, r.tool[2] * len]);
-    out.push({ p: tip, w: 0.5 + 2.2 * Math.sin(t * Math.PI) * t });
-  }
-  return out;
-}
 
 function rigBase(l: Look, pose: ResPose, f: number): Rig {
   if (l.age === 'child') return rigChild(pose, f);

@@ -3,9 +3,10 @@ import type { Game } from './game';
 import type { BuildKind, Mat, Mats, Structure } from './types';
 import { pressed } from './hordes';
 import { BUILDS, MAX_BUILD_LEVEL, upgradeCost } from './builds';
-import { footprint, eachFootCell } from './footprint';
+import { footprint, eachFootCell, roundOf, WALK_THROUGH } from './footprint';
 import { circle, strike, hitFoe } from './combat';
 import { foeHp, foeDmg } from './scale';
+import { CELL, GRID_W, GRID_H } from './constants';
 import { FREE, WALLED, GATED, SOLID } from '../world/zone';
 import { FOES } from './foes';
 import { hypot } from '../core/math';
@@ -13,17 +14,23 @@ import { hypot } from '../core/math';
 /** 置ける範囲（聖堂の灯からの距離）。大群の来る道の端までは届かない。 */
 export const BUILD_REACH = 620;
 export const structMax = (g: Game, kind: BuildKind, level: number): number => BUILDS[kind].hp * foeDmg(Math.max(2, g.level)) * (1 + (level - 1) * 0.45);
-/** 罠と弩の一打の強さ。主人公の段階とともに伸びる。 */
-export const trapPower = (g: Game, level: number): number => 13 * foeHp(Math.max(2, g.level)) * (1 + (level - 1) * 0.3) * (1 + g.stats.ally / 250);
+/**
+ * 罠と弩の一打の強さ。主人公の段階とともに伸びるが、敵の体力よりは伸びが遅い（後半は、罠を鍛えて追い付く）。
+ * 揃えて並べただけで主人公が見ているだけの夜は、どの大群も越せない強さに留める（tests/rules/horde.test.ts）。
+ */
+export const trapPower = (g: Game, level: number): number => (36 / (20 + g.level)) * foeHp(Math.max(2, g.level)) * (1 + (level - 1) * 0.3) * (1 + g.stats.ally / 250);
 
 function cells(kind: BuildKind, x: number, y: number, rot: number, f: (k: number) => void): void {
   const d = BUILDS[kind], fp = footprint(`${d.model}:${d.variant}`);
   if (kind === 'spikes') return;
-  if (fp) eachFootCell(fp, x, y, rot, f);
+  if (fp) { eachFootCell(fp, x, y, rot, f); return; }
+  // 弩や灯のような小さな物は、焼いた足あとを持たず、軸のまわりの円だけを占める（区画の小物と同じ決まり）。
+  const r = roundOf({ kind: d.model, variant: d.variant }) ?? 5;
+  for (let gy = Math.floor((y - r) / CELL); gy <= Math.floor((y + r) / CELL); gy++) for (let gx = Math.floor((x - r) / CELL); gx <= Math.floor((x + r) / CELL); gx++) if (hypot((gx + 0.5) * CELL - x, (gy + 0.5) * CELL - y) <= r + CELL * 0.4 && gx >= 0 && gy >= 0 && gx < GRID_W && gy < GRID_H) f(gx + gy * GRID_W);
 }
 export function paintStruct(g: Game, b: Structure, on: boolean): void {
   const z = g.homeZone, w = BUILDS[b.kind].walls, to = w === 'gate' ? GATED : w === 'wall' ? WALLED : SOLID;
-  if (!z) return;
+  if (!z || WALK_THROUGH.has(BUILDS[b.kind].model)) return; // 杭と油火は、踏み越えて歩ける
   cells(b.kind, b.x, b.y, b.rot, (k) => { if (on) { if (z.nav[k] === FREE) z.nav[k] = to; } else if (z.nav[k] === to) z.nav[k] = FREE; });
   // 重なっていた隣の壁の分まで空けてしまうので、残った物を塗り直す。
   if (!on) for (const q of g.structs) if (q !== b && q.hp > 0 && Math.hypot(q.x - b.x, q.y - b.y) < 160) paintStruct(g, q, true);

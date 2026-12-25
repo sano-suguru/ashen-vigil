@@ -78,15 +78,13 @@ test('鍛冶場では、狙った効果が必ず付き、名のある品も選�
 
 test('能力と変化は、いつでも代わりなしに選び直せる', () => { const g = arena(); g.mods.add('wide'); g.skillBar[0]!.mods = ['wide']; g.refresh(); g.skillBar[0]!.mods = []; g.refresh(); expect(g.mods.has('wide')).toBe(true); expect(Object.keys(MODS).length).toBeGreaterThan(15); run(g, 1, act()); });
 
-test('奥の階へは、上の主を倒し、途中の階の番を倒すまで下りられない', () => {
-  for (const d of DEEP_LIST) {
-    const m = MID_LIST.find((q) => q.up === d.up)!, g = at(d.up!), p = g.zone.portals.find((q) => q.to === m.id)!, boss = p.need!.slice('slain:'.length);
-    expect(usablePortal(g, p), d.id).not.toBe(''); expect(g.zone.packs.some((q) => q.boss === boss), d.id).toBe(true);
-    g.flags[`slain:${boss}`] = 1; expect(usablePortal(g, p), d.id).toBe('');
-    g.enter(m.id); const q = g.zone.portals.find((o) => o.to === d.id)!; expect(usablePortal(g, q), m.id).not.toBe('');
-    const i = g.zone.packs.findIndex((o) => o.guard === `${m.id}/guard`); g.foes = []; for (const f of g.spawnPack(i)) { f.traits = []; f.state = 'dead'; g.onFoeDead(f); }
-    expect(usablePortal(g, q), m.id).toBe(''); g.enter(d.id); expect(g.zone.portals[0].to).toBe(m.id);
-  }
+test.each(DEEP_LIST)('$id：奥の階へは、上の主を倒し、途中の階の番を倒すまで下りられない', (d) => {
+  const m = MID_LIST.find((q) => q.up === d.up)!, g = at(d.up!), p = g.zone.portals.find((q) => q.to === m.id)!, boss = p.need!.slice('slain:'.length);
+  expect(usablePortal(g, p), d.id).not.toBe(''); expect(g.zone.packs.some((q) => q.boss === boss), d.id).toBe(true);
+  g.flags[`slain:${boss}`] = 1; expect(usablePortal(g, p), d.id).toBe('');
+  g.enter(m.id); const q = g.zone.portals.find((o) => o.to === d.id)!; expect(usablePortal(g, q), m.id).not.toBe('');
+  const i = g.zone.packs.findIndex((o) => o.guard === `${m.id}/guard`); g.foes = []; for (const f of g.spawnPack(i)) { f.traits = []; f.state = 'dead'; g.onFoeDead(f); }
+  expect(usablePortal(g, q), m.id).toBe(''); g.enter(d.id); expect(g.zone.portals[0].to).toBe(m.id);
 });
 
 test('奥の階では、立ち止まっていると傷を負う', () => {
@@ -110,12 +108,10 @@ const SOLVE: Record<Trick, (g: Game) => void> = {
 };
 const press = (g: Game, i: number): void => { const s = g.zone.spots.find((q) => q.id === `key${i}`)!; g.hero.x = s.x; g.hero.y = s.y; useSpot(g, s); };
 
-test('寄り道の仕掛けを解くと奥が開き、入り直しても開いたまま', () => {
-  for (const b of [...BYWAY_LIST, ...MID_LIST, ...DEEP_LIST]) {
-    const g = at(b.id), shut = g.zone.mark('bossgate'); expect(g.zone.free(shut.x, shut.y), b.id).toBe(false);
-    SOLVE[b.trick](g); expect(g.zone.free(shut.x, shut.y), b.id).toBe(true);
-    g.enter('home'); g.enter(b.id); const m = g.zone.mark('bossgate'); expect(g.zone.free(m.x, m.y), b.id).toBe(true);
-  }
+test.each([...BYWAY_LIST, ...MID_LIST, ...DEEP_LIST])('$id：寄り道の仕掛けを解くと奥が開き、入り直しても開いたまま', (b) => {
+  const g = at(b.id), shut = g.zone.mark('bossgate'); expect(g.zone.free(shut.x, shut.y)).toBe(false);
+  SOLVE[b.trick](g); expect(g.zone.free(shut.x, shut.y)).toBe(true);
+  g.enter('home'); g.enter(b.id); const m = g.zone.mark('bossgate'); expect(g.zone.free(m.x, m.y)).toBe(true);
 });
 
 test('土地の主の始末をつけると、早送りを見せて緑が戻る', () => {

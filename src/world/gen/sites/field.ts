@@ -1,8 +1,10 @@
 // 農地と古戦場の四つの場所。
+import { seenFrom } from '../arena/view';
 import { down } from './deep';
 import { type SiteDef, type Build, B_BATTLE, B_FARM, B_FOREST, G_BATTLE, G_GRAVE, G_VILLAGE, G_ROAD, G_PAVE, G_RUIN, G_OLDROAD } from '../site';
 import { smallSite } from './small';
-import { EX_BLOCK, EX_PILLORY, EX_GIBBET, EX_STAKE, EX_POLE, EX_FENCE, EX_HEADS, EX_GATE, EX_BREACH, SEG_W, EX_SCALE, MOUND_TOP, MOUND_FOOT, MOUND_H } from '../../execution';
+import { arena } from '../arena';
+import { EX_PILLORY, EX_GIBBET, EX_STAKE, EX_POLE, EX_FENCE, EX_HEADS, EX_GATE, EX_BREACH, EX_GALLOWS, EX_GALLOWS_DOWN, EX_WHEEL, EX_WHEEL_DOWN, EX_DECK, SEG_W, EX_SCALE, MOUND_TOP, MOUND_FOOT, MOUND_H } from '../../execution';
 
 /** 杭の柵を輪に立てる。gate の向きだけ門にして空ける。 */
 function stakeRing(b: Build, id: string, r: number, gates: readonly number[]): void {
@@ -16,7 +18,7 @@ function stakeRing(b: Build, id: string, r: number, gates: readonly number[]): v
 }
 
 export const EXECUTION: SiteDef = {
-  exits: [{ at: 'in', to: 'field', label: '街道へ戻る' }, down('hill', 'gallowsmid', 'headsman', '横穴へ下りる')],
+  exits: [{ at: 'in', to: 'field', label: '街道へ戻る' }, { ...down('hill', 'gallowsmid', 'headsman', '横穴へ下りる'), turn: 1.16 }],
   id: 'gallows', name: '処刑場の丘', land: 'field', level: 3, biome: B_BATTLE, barrier: 'forest',
   stages: {
     in: [420, 3500, 170], cart: [900, 3060, 190, 1.3], camp: [1560, 3260, 230], west: [1080, 2240, 240], pit: [560, 1640, 210],
@@ -28,6 +30,10 @@ export const EXECUTION: SiteDef = {
     b.z.cliffs.mounds = [{ ...b.stage('hill'), top: MOUND_TOP + 90, foot: MOUND_FOOT + 110, h: MOUND_H }];
     for (const id of ['cross', 'gate', 'hill']) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.8, G_BATTLE); }
     const p = b.stage('pit'); b.c.patch(p.x, p.y, p.r * 0.7, G_GRAVE);
+    // 丘の上：罪人を引いた道が門から壇まで踏み固められ、壇の前だけ、血を流すために石が敷いてある。
+    const h = b.stage('hill'), a = b.dir('gate', 'hill');
+    for (let d = -250; d < 110; d += 26) b.c.patch(h.x + Math.cos(a) * d + Math.sin(d * 0.05) * 8, h.y + Math.sin(a) * d, 30, G_ROAD);
+    b.c.patch(h.x + Math.cos(a) * 120, h.y + Math.sin(a) * 120, 58, G_PAVE);
   },
   build(b) {
     const { rng } = b;
@@ -53,7 +59,8 @@ export const EXECUTION: SiteDef = {
       b.empty(id, 0.5);
       b.face('landmark', 1, { x: s.x, y: s.y - 10 }, Math.PI / 2);
       b.spot('lower', { x: s.x, y: s.y + 46 }, '吊られた者を下ろす', { id: `hang${i}`, data: `hang${i}`, r: 40 });
-      b.ring(id, 'execution', () => rng.pick([EX_POLE, EX_STAKE, EX_GIBBET]), 5, 0.7);
+      // まわりの晒し物は台ごとに替える：街道の側は吊り籠、囲いの側は車刑の輪、灰の側は首の杭。
+      b.ring(id, 'execution', () => (i === 0 ? EX_GIBBET : i === 1 ? EX_WHEEL : rng.pick([EX_POLE, EX_STAKE])), i === 2 ? 9 : 4, 0.7);
       b.pack({ x: s.x + 70, y: s.y + 60 }, ['hanged*3', i === 2 ? 'deadknight' : 'zombie*2'], { wake: `hang${i}`, r: 90 });
       b.pack({ x: s.x - 90, y: s.y + 40 }, i === 1 ? ['skeleton*4', 'banner'] : ['skeleton*3', 'archer'], { wake: `hang${i}`, r: 80 });
     });
@@ -95,10 +102,22 @@ export const EXECUTION: SiteDef = {
     b.c.cells(h.x - R - 20, h.y - R - 20, h.x + R + 20, h.y + R + 20, (x, y, k) => { const d = Math.hypot(x - h.x, y - h.y); if (Math.abs(d - R) < 9 && b.z.nav[k] !== 2) b.z.nav[k] = Math.hypot(x - gx, y - gy) < 44 ? 3 : 1; });
     b.z.marks.set('bossgate', { x: gx, y: gy });
     b.empty('hill', 0.95);
-    b.put('execution', EX_BLOCK, h.x + Math.cos(a) * 150, h.y + Math.sin(a) * 150, 0);
-    for (let i = 0; i < 5; i++) { const q = a - 1.6 + i * 0.8; b.put('execution', EX_POLE, h.x + Math.cos(q) * 205, h.y + Math.sin(q) * 205, 0); }
+    // 奥に刑吏の壇、その前を囲む絞首台と車刑の輪。身を隠せるが、主の大技で一つずつ折れていく。
+    const hx = (q: number, d: number): number => h.x + Math.cos(a + q) * d, hy = (q: number, d: number): number => h.y + Math.sin(a + q) * d;
+    b.face('execution', EX_DECK, { x: hx(0, 192), y: hy(0, 192) }, a + Math.PI);
+    for (const [q, d] of [[0.8, 142], [-2.2, 132]] as const) b.face('execution', EX_GALLOWS, { x: hx(q, d), y: hy(q, d) }, a + q + Math.PI + rng.range(-0.2, 0.2), { breaks: EX_GALLOWS_DOWN, r: 24 });
+    // 片側に車刑の輪が三つ並び、もう片側には首を運ぶ荷車が乗り捨ててある。
+    for (const [q, d] of [[-0.75, 128], [-1.12, 172], [-1.5, 130]] as const) b.put('execution', EX_WHEEL, hx(q, d), hy(q, d), rng.range(0, 6), { breaks: EX_WHEEL_DOWN, r: 14 });
+    b.put('wreckcart', 0, hx(1.75, 150), hy(1.75, 150), a + 0.5); b.put('execution', EX_PILLORY, hx(2.3, 160), hy(2.3, 160), a + 2.3 + Math.PI / 2);
+    for (let i = 0; i < 5; i++) b.decor('bonebits', rng.int(0, 2), hx(1.75, 150) + rng.range(-34, 34), hy(1.75, 150) + rng.range(20, 44));
+    // 柵ぎわ：刎ねた首の杭が門から壇へ並び、奥に吊り籠。
+    for (let i = 0; i < 4; i++) for (const o of [-1, 1]) { const q = o * (2.75 - i * 0.36); b.put('execution', i % 2 ? EX_STAKE : EX_POLE, hx(q, 222), hy(q, 222), 0); }
+    for (const q of [0.62, -0.62]) b.put('execution', EX_GIBBET, hx(q, 226), hy(q, 226), 0);
+    // 壇の前は、首の受け籠からあふれた骨と、捨てられた得物。
+    for (let i = 0; i < 9; i++) b.decor('bonebits', rng.int(0, 2), hx(rng.range(-0.35, 0.35), rng.range(110, 150)), hy(rng.range(-0.35, 0.35), rng.range(110, 150)));
+    for (let i = 0; i < 4; i++) b.decor('arms', rng.int(0, 1), hx(rng.range(2.6, 3.7), rng.range(120, 210)), hy(rng.range(2.6, 3.7), rng.range(120, 210)));
     b.brazier(h.x + Math.cos(a + 0.9) * 215, h.y + Math.sin(a + 0.9) * 215); b.brazier(h.x + Math.cos(a - 0.9) * 215, h.y + Math.sin(a - 0.9) * 215);
-    b.pack({ x: h.x + Math.cos(a) * 80, y: h.y + Math.sin(a) * 80 }, ['headsman'], { boss: 'headsman', r: 4 });
+    b.pack({ x: hx(0, 96), y: hy(0, 96) }, ['headsman'], { boss: 'headsman', r: 4 });
   },
 };
 
@@ -215,8 +234,7 @@ export const FORT: SiteDef = {
     // 内の門と、守備長の間。
     b.shutGate('gate', 'keep', 'barricade', 0.35, 1);
     b.brazier(g.x - 90, g.y); b.brazier(g.x + 90, g.y);
-    const back = b.dir('keep', 'gate'); b.wall('stonewall', b.arc(k, 300, back + 0.4, back + 5.88, 16)); b.empty('keep', 1);
-    for (const q of [1.2, 2.4, 3.9, 5.1]) b.brazier(k.x + Math.cos(back + q) * 230, k.y + Math.sin(back + q) * 230);
+    const back = b.dir('keep', 'gate'); b.wall('stonewall', b.arc(k, 300, back + 0.4, back + 5.88, 16)); b.empty('keep', 1); arena(b, 'keep', 'warden', back + Math.PI);
     b.pack({ x: k.x - Math.cos(back) * 90, y: k.y - Math.sin(back) * 90 }, ['warden'], { boss: 'warden', r: 4 });
   },
 };
@@ -231,8 +249,8 @@ export const SWORDS: SiteDef = {
     const { rng } = b, h = b.stage('heap');
     b.post(b.off('in', b.dir('in', 'van') + 1.1, 70)); b.note(b.off('in', b.dir('in', 'van') - 0.8, 90), 'swords-letter');
     // 倒れた者の数だけ剣が立つ。塚に近いほど密に。
-    for (const id of ['van', 'heap', 'left', 'right', 'rear', 'ditch']) { const s = b.stage(id); for (let i = 0; i < (id === 'heap' ? 190 : 70); i++) { const p = b.spotIn(id, id === 'heap' ? 0.18 : 0, 1.05, 4); b.relic(rng.pick(['sword', 'sword', 'sword', 'spear', 'helm'] as const), p.x, p.y); } b.c.patch(s.x, s.y, s.r * 0.8, G_BATTLE); }
-    b.put('landmark', 6, h.x, h.y - 30, 0); b.empty('heap', 1); b.z.marks.set('heap', { x: h.x, y: h.y + 80 });
+    for (const id of ['van', 'heap', 'left', 'right', 'rear', 'ditch']) { const s = b.stage(id); for (let i = 0; i < (id === 'heap' ? 190 : 70); i++) { const p = b.spotIn(id, id === 'heap' ? 0.18 : 0, 1.05, 4), o = seenFrom({ x: h.x, y: h.y + 80 }, p); if (Math.abs(o.sx) < 100 && o.sy < 30 && o.sy > -230) continue; /* 主の背。体も剣なので、剣を立てると溶ける。 */ b.relic(rng.pick(['sword', 'sword', 'sword', 'spear', 'helm'] as const), p.x, p.y); } b.c.patch(s.x, s.y, s.r * 0.8, G_BATTLE); }
+    b.empty('heap', 1); arena(b, 'heap', 'swordheap', b.dir('van', 'heap')); b.z.marks.set('heap', { x: h.x, y: h.y + 80 });
     b.pack('van', ['skeleton*5'], { k0: 0.1 }); b.pack('van', ['skeleton*3', 'archer*3'], { k0: 0.5 }); b.pack('van', ['deadknight', 'banner', 'skeleton*3'], { k0: 0.5 });
     (['left', 'right', 'rear'] as const).forEach((id, i) => {
       const s = b.stage(id); b.empty(id, 0.5);
@@ -280,7 +298,7 @@ export const BRIDGE: SiteDef = {
     b.pack('pier', ['deadknight*2', 'banner', 'skeleton*3'], { k0: 0.1 }); b.pack('pier', ['archer*4'], { k0: 0.5 });
     b.shutGate('gate', 'far', 'barricade', 0.3, 0); b.brazier(gt.x - 60, gt.y - 70); b.brazier(gt.x - 60, gt.y + 70);
     b.empty('far', 1); b.c.patch(f.x, f.y, 260, G_OLDROAD, [G_PAVE]); b.z.scorches.push({ x: f.x, y: f.y, r: 260, age: 60 });
-    b.ring('far', 'stonewall', 2, 9, 0.93); for (const q of [0.8, 2.3, 4, 5.5]) b.brazier(f.x + Math.cos(q) * 260, f.y + Math.sin(q) * 260);
+    arena(b, 'far', 'rider', b.dir('gate', 'far'));
     b.pack({ x: f.x + 60, y: f.y }, ['rider'], { boss: 'rider', r: 4 });
   },
 };

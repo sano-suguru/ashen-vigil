@@ -46,6 +46,7 @@ export class Bot {
   private foe: Foe | null = null;
   private readonly skip = new Map<number, number>();
   private side = 1;
+  private worn = 0;
   constructor(readonly g: Game, readonly plan: Plan, readonly pace: Pace = USED) {}
   private missed(id: number): boolean { return ((id * 2654435761) >>> 0) % 100 < this.pace.miss + Math.min(25, this.crowd * 2); }
 
@@ -123,8 +124,10 @@ export class Bot {
     // 打っても減らない相手（塞がりの向こうにいる者）は、しばらく放っておく。
     if (g.tally.dealt !== this.dealt) { this.dealt = g.tally.dealt; this.dealtAt = g.tick; }
     if (this.foe && g.tick - this.dealtAt > 480) { this.skip.set(this.foe.id, g.tick + 1800); this.dealtAt = g.tick; }
+    // 灯に取り付いた者は、人なら画面の灯の残りを見て戻って払う。
+    const lamp = g.horde && g.horde.lull <= 0 ? g.horde : null;
     let f: Foe | null = null, bd = 1e9;
-    for (const q of near) { if ((this.skip.get(q.id) ?? 0) > g.tick) continue; const d = hypot(q.x - h.x, q.y - h.y) * (q.kind === 'banner' ? 0.7 : 1) * (q.hidden ? 3 : 1) + (g.zone.sees(h.x, h.y, q.x, q.y) ? 0 : 260); if (d < bd) { bd = d; f = q; } }
+    for (const q of near) { if ((this.skip.get(q.id) ?? 0) > g.tick) continue; const d = hypot(q.x - h.x, q.y - h.y) * (q.kind === 'banner' ? 0.7 : q.kind === 'rammer' ? 0.6 : 1) * (lamp && hypot(q.x - lamp.x, q.y - lamp.y) < 110 ? 0.35 : 1) * (q.hidden ? 3 : 1) + (g.zone.sees(h.x, h.y, q.x, q.y) ? 0 : 260); if (d < bd) { bd = d; f = q; } }
     if (f !== this.foe) { this.foe = f; this.dealtAt = g.tick; }
     if (!f && !this.threat(h.x, h.y)) return null;
     if (h.hp < g.stats.hp * 0.48 && h.flasks > 0) it.flask = g.tick % 2 === 0;
@@ -174,11 +177,14 @@ export class Bot {
     return best;
   }
   private skills(f: Foe, gap: number, crowd: number, sees: boolean): number {
-    const { g } = this, h = g.hero;
+    const { g } = this, h = g.hero, near = (n: number): boolean => { let k = 0; for (const q of g.foesNear(h.x, h.y, 90)) if (q.state !== 'dead' && q.rotT > 0) k += q.rank === 3 ? 3 : 1; return k >= n; };
     for (let i = 0; i < g.skillBar.length; i++) {
       const q = g.skillBar[i]; if (!q || skillReady(g, i)) continue;
       const s = SKILLS[q.id], P = g.params[i]!, melee = s.tags.includes('melee') && !s.tags.includes('move'), r = s.tags.includes('shot') ? 260 : s.tags.includes('aim') ? 270 : melee ? 60 * P.area : 100;
-      if (g.toggles[q.id]) continue;
+      // 衣は、まわりの敵が腐りきった頃に脱いで弾けさせる。灯は、痩せてきたら投げつける。
+      if (g.toggles[q.id]) { if (near(3) && g.tick - this.worn > 210) { this.worn = g.tick; return g.tick % 2 ? 1 << i : 0; } continue; }
+      if (q.id === 'shroud') this.worn = g.tick;
+      if (q.id === 'orbit' && g.lit()) { if (gap < 240 && sees && (g.orbs[0].t > 3.5 || g.orbs[0].fuel.reduce((a, b) => a + b, 0) <= g.orbs[0].n * 2)) return g.tick % 2 ? 1 << i : 0; continue; }
       if (!s.tags.includes('self') && (gap > r || !sees)) continue;
       if (s.tags.includes('self') && gap > 74) continue;
       switch (q.id) {

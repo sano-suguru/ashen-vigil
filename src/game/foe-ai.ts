@@ -20,7 +20,7 @@ export function makeFoe(g: Game, kind: string, x: number, y: number, level: numb
     state: 'sleep', pose: 'idle', poseT: 0, poseDur: 1, poseHit: 1, script: null, wait: 0, stateT: 0,
     poise: 0, poiseMax: def.poise * [1, 1.7, 2.6, 1][rank], stop: 0, hitT: 0, hitDir: 0, deadT: 0, cds: {}, think: g.rng.range(0, 0.3), tx: x, ty: y, moving: false, walk: g.rng.range(0, 1),
     speed: def.speed * g.rng.range(0.92, 1.08) * (traits.includes('swift') ? 1.35 : 1), burn: 0, burnT: 0, bleed: 0, bleedT: 0, rot: 0, rotT: 0, oil: 0, slow: 0, root: 0, mark: 0, guard: 0,
-    pack: 0, homeX: x, homeY: y, k: 0, z: def.ai === 'fly' && kind === 'crow' ? 26 : 0, hidden: false, dmgK: foeDmg(L) * [1, 1.2, 1.4, 1][rank], moveDir: 0, scale: (def.scale ?? 1) * big, tint: g.rng.int(0, 5), immune: 0, leash: 700, away: 0, tgt: null,
+    pack: 0, homeX: x, homeY: y, k: 0, z: def.ai === 'fly' && kind === 'crow' ? 26 : 0, hidden: false, dmgK: foeDmg(L) * [1, 1.2, 1.4, 0.8][rank], moveDir: 0, scale: (def.scale ?? 1) * big, tint: g.rng.int(0, 5), immune: 0, leash: 700, away: 0, tgt: null,
   };
   f.poise = f.poiseMax;
   if (rank === 2) f.name = `${TRAITS[traits[0]].name}${g.rng.pick(NAMES)}`;
@@ -121,6 +121,7 @@ export function updateFoes(g: Game, dt: number): void {
       let guard = 0;
       while (f.wait <= 0 && f.script && guard++ < 8) {
         const r = f.script.next();
+        if ((f.state as string) !== 'act') break; // 技の途中で自分から崩れた（折った物の下敷きなど）。崩れた姿のまま残す
         if (r.done) { g.stopScript(f); f.state = 'chase'; f.pose = 'idle'; f.think = 0; f.cds.any = def.rooted || f.boss ? Math.max(0.12, (f.boss ? 0.5 : 0.4) - f.phase * 0.12) : g.rng.range(0.15, 0.6); }
         else f.wait += r.value;
       }
@@ -135,8 +136,13 @@ export function updateFoes(g: Game, dt: number): void {
     if (!t) { f.pose = 'idle'; continue; }
     const dx = t.x - f.x, dy = t.y - f.y, d = hypot(dx, dy), gap = Math.max(0, d - t.r);
     if (!f.horde && !f.boss && d > f.leash && !def.rooted) { f.state = 'sleep'; f.hp = Math.min(f.max, f.hp + f.max * 0.3); continue; }
-    // 引き撃ちで一歩出ただけで癒えると、それまでの戦いが無になる。居続けたか、ずっと遠くへ行った時だけ戻す。
-    if (f.boss && h.dead <= 0) { const o = hypot(h.x - f.homeX, h.y - f.homeY); f.away = o > 560 ? f.away + dt : 0; if (f.away > 5 || o > 900) { g.bossReset(f); continue; } }
+    // 主人公が間の外へ出たら、主は追わずに真ん中へ引き返す。縁で待たせると、外から安全に撃ち続けられ、そのまま5秒で癒えてしまう。
+    if (f.boss && f.rank === 3 && !def.rooted && gap > 90 && hypot(h.x - f.homeX, h.y - f.homeY) > TETHER + 40) {
+      const bx = f.homeX - f.x, by = f.homeY - f.y, b = hypot(bx, by);
+      f.heading = Math.atan2(dy, dx); f.moving = b > 30 && f.root <= 0; f.pose = f.moving ? 'walk' : 'idle';
+      if (f.moving) { const v = f.speed * 1.5 * (f.slow > 0 ? 0.7 : 1) * dt; f.moveDir = Math.atan2(by, bx); go(g, f, (bx / b) * v, (by / b) * v); f.walk += v / 26; }
+      continue;
+    }
     const sees = d < 34 || t === g.horde || zone.sees(f.x, f.y, t.x, t.y);
     const far = def.ai === 'ranged' || def.ai === 'fly', free = f.rank === 3 || t !== h || (far ? ranged < RANGED_TOKENS : melee < MELEE_TOKENS);
     if (sees && free && !(f.cds.any > 0)) {
@@ -169,6 +175,23 @@ export function updateFoes(g: Game, dt: number): void {
     f.heading = far && sees ? Math.atan2(dy, dx) : f.moveDir;
   }
   separate(g, dt);
+  for (const f of g.foes) if (f.boss && f.rank === 3 && f.state !== 'dead' && f.state !== 'sleep') tether(g, f, dt);
+}
+/** 主が自分の間の外へ追って出る限り。癒えて戻る所（560）より内に置く。 */
+const TETHER = 460;
+/**
+ * 主は、間の外へ逃げた主人公を追いきらない。どこまでも付いて来ると、打ち合っている最中に
+ * 「離れた」と数えられて全快し、それまでの戦いが無になる。間の中での突進は妨げない。
+ */
+function tether(g: Game, f: Foe, dt: number): void {
+  // 引き撃ちで一歩出ただけで癒えると、それまでの戦いが無になる。居続けたか、ずっと遠くへ行った時だけ戻す。
+  // 技の途中も数える。届かない相手へ技を出し続けている間に、時間が止まらないように。
+  if (g.hero.dead <= 0) { const far = hypot(g.hero.x - f.homeX, g.hero.y - f.homeY); f.away = far > 560 ? f.away + dt : 0; if (f.away > 5 || far > 900) { g.bossReset(f); return; } }
+  const o = hypot(f.x - f.homeX, f.y - f.homeY), lim = Math.max(TETHER, f.out ?? 0);
+  if (o > lim && hypot(g.hero.x - f.homeX, g.hero.y - f.homeY) > TETHER + 40) {
+    const x = f.homeX + ((f.x - f.homeX) * lim) / o, y = f.homeY + ((f.y - f.homeY) * lim) / o, p = g.zone.passes(x, y, f.r * 0.5) ? { x, y } : g.zone.near(x, y, f.r * 0.5);
+    f.x = p.x; f.y = p.y; f.out = lim;
+  } else f.out = o;
 }
 
 function dots(g: Game, f: Foe, dt: number): void {
@@ -181,7 +204,7 @@ function dots(g: Game, f: Foe, dt: number): void {
   if (f.bleedT > 0) { f.bleedT -= dt; d += f.bleed * dt * (f.moving ? 1.5 : 1); type = 'cut'; if (f.bleedT <= 0) f.bleed = 0; }
   if (f.rotT > 0) { f.rotT -= dt; d += f.rot * dt; type = 'taint'; if (f.rotT <= 0) f.rot = 0; }
   if (d > 0 && f.immune <= 0 && !f.hidden) {
-    f.hp -= d; g.tally.dealt += d; f.hitDir = f.heading + Math.PI;
+    f.hp -= d; g.tally.dealt += d; g.probe?.(f, null, d); f.hitDir = f.heading + Math.PI;
     if (f.hp <= 0) kill(g, f, { dmg: 0, type, far: true }, f.hitDir);
   }
   if (f.traits.includes('burning') && f.moving && !(f.cds.trail > 0)) { f.cds.trail = 0.6; g.foePatch('fire', f.x, f.y, 18, 2.5, FOES[f.kind].dmg * f.dmgK * 0.3, true); }

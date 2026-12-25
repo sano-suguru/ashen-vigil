@@ -4,7 +4,7 @@
 //   長く明るい剣（金の鍔）・凧形の盾（明るい縁・暗い赤の面・金の十字）。夜は盾の代わりに松明。
 //   背丈は飾り布まで 30（兜 24..28・肩 22・腰 15・帯 14・脚 0..12）。
 // 姿：立つ 2・歩き 4・攻撃 3（振りかぶる・横に薙ぐ＋軌跡・振り抜く）・受ける・回避 4（後ろへ跳び退く 宙・着地、前へ踏み込む 宙・着地）・怯む（赤み）・倒れ（仰向け）。
-import { Model, Part, laid, hsh, add, lerp3, mix, swingTrail, type Mat, type Ramp, type V3 } from './kit';
+import { Model, Part, laid, hsh, add, lerp3, type Mat, type Ramp, type V3 } from './kit';
 
 const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
 const IRON = 1, IRON_HI = 2, TAB = 3, CAPE = 4, PLUME = 5, GOLD = 6, BLADE = 7, BLADE_TIP = 8, SLIT = 9, RIM = 10, FIELD = 11, WOOD = 12, LEATHER = 13, RIVET = 14, BELT = 15;
@@ -25,8 +25,7 @@ MATS[LEATHER] = { r: R(0x7a5a37, 0x5e452a, 0x45321f, 0x2e2215) };
 MATS[RIVET] = { r: R(0x8d93a0, 0x8d93a0, 0x6a707c, 0x4a4e58) };
 MATS[BELT] = { r: R(0x25272e, 0x1b1c22, 0x17181d, 0x101114) };
 
-export type KnPose = 'idle' | 'walk' | 'attack' | 'attack2' | 'attack3' | 'block' | 'dodge' | 'hurt' | 'down';
-export const KN_POSES: [KnPose, number][] = [['idle', 2], ['walk', 4], ['attack', 3], ['attack2', 3], ['attack3', 3], ['block', 1], ['dodge', 4], ['hurt', 1], ['down', 1]];
+export type KnPose = 'idle' | 'walk' | 'attack' | 'attack2' | 'attack3' | 'thrust' | 'block' | 'dodge' | 'hurt' | 'down';
 export type Off = 'shield' | 'torch' | 'both';
 
 interface Rig {
@@ -85,6 +84,12 @@ export function rigOf(off: Off, pose: KnPose, f: number): Rig {
       if (f === 1) { r.handR = [1.0, 7.0, 15.5]; r.sword = [0.6, 0.8, -0.05]; r.stride = [3.4, -2.6]; r.bob = 1.4; r.sway = 1.2; r.lean = 0.14; }
       if (f === 2) { r.handR = [4.6, 4.2, 15]; r.sword = [0.9, -0.2, -0.1]; r.stride = [3.2, -2.6]; r.bob = 1.2; r.sway = 0.6; r.lean = 0.1; r.twist = 0.3; }
       break;
+    // 突き：切っ先を相手へ向けたまま、柄を腰の後ろまで引いて沈み、体ごと伸びる。振りかぶる斬りと、構えで見分けられる。
+    case 'thrust':
+      if (f === 0) { r.handR = [-6.4, -6.5, 14]; r.sword = [0.16, 0.98, 0.1]; r.stride = [2.4, -3]; r.bob = 2.4; r.twist = -0.5; r.lean = 0.1; }
+      if (f === 1) { r.handR = [-0.4, 9.5, 16.5]; r.sword = [0.05, 1, -0.02]; r.stride = [4.6, -3.8]; r.bob = 2; r.sway = 1.6; r.twist = 0.35; r.lean = 0.26; }
+      if (f === 2) { r.handR = [-1.6, 7, 15]; r.sword = [0.12, 0.96, -0.24]; r.stride = [3.8, -3.2]; r.bob = 1.6; r.sway = 0.8; r.lean = 0.16; }
+      break;
     case 'block':
       r.bob = 1;
       r.stride = [1.2, -1.2];
@@ -127,80 +132,10 @@ export function rigOf(off: Off, pose: KnPose, f: number): Rig {
   return r;
 }
 
-/**
- * 攻撃 2 フレーム目の軌跡：振りかぶった姿（1 フレーム目）から打つ姿（2 フレーム目）まで、剣先が通った跡。
- * 前は体の前を水平に薙ぐ決まった形で、剣の動き（頭の上から前へ振り下ろす）と合っていなかった。
- */
-export function knTrail(pose: KnPose, f: number, gear: KnGear = DEFAULT_GEAR, off: Off = 'shield'): { p: V3; w: number }[] | null {
-  if (!pose.startsWith('attack') || f !== 1) return null;
-  const a = rigOf(off, pose, 0), b = rigOf(off, pose, 1);
-  return swingTrail(a.handR, a.sword, b.handR, b.sword, bladeLen(gear, off) + 0.6, pose === 'attack3' ? 6.6 : 3.8); // 剣先（刃の長さの少し先）。三段目の薙ぎは太く
-}
-
-/** 剣の段ごとの刃の長さ（ドット絵と同じく段ごとに 2 ずつ。既定の剣 1 で 12）。 */
-function bladeLen(gear: KnGear, off: Off = 'shield'): number {
-  if (off === 'both') return 14;
-  return 10 + Math.max(0, Math.min(2, gear.sword)) * 2;
-}
-
-/** 松明の炎の根元（立体の座標）。 */
-export function knFlame(off: Off, pose: KnPose, f: number): V3 | null {
-  if (off !== 'torch' || pose === 'down') return null;
-  const g = rigOf(off, pose, f);
-  return add(g.handL, [0, 0.2, 4.6]);
-}
-
 const cache = new Map<string, Model>();
-/** 武具の段（ドット絵の KnightGearLook と同じ。剣 0..2・鎧 0..2）。 */
-export interface KnGear { sword: number; armor: number }
-const DEFAULT_GEAR: KnGear = { sword: 1, armor: 0 };
 
-export function knight(off: Off, pose: KnPose, f: number, r = 1, gear: KnGear = DEFAULT_GEAR): Model {
-  const s = Math.max(0, Math.min(2, gear.sword)), a = Math.max(0, Math.min(2, gear.armor));
-  const key = `${off}:${pose}:${f}:${r}:${s}${a}`;
-  let m = cache.get(key);
-  if (!m) {
-    const bl = bladeLen(gear, off);
-    // 倒れ：剣を脚に沿わせ、盾の面を前へ向けた立ち姿を、仰向けに寝かせる（剣が体から突き出さないように）。
-    m = pose === 'down' ? laid(build('shield', { ...rigOf('shield', 'idle', 0), handR: [-4.6, 0.6, 13.5], sword: [0, 0.08, -1], handL: [4.6, 1.8, 15], shieldN: [0.15, 1, 0] }, r, 0, bl), 14) : build(off, rigOf(off, pose, f), r, f, bl);
-    // 遺物は鍛冶の段が 0 でも、大剣の刃は鋼の色で描く。
-    const blade = off === 'both' ? 2 : s;
-    if (blade !== 1 || a !== 0) m = geared(m, blade, a);
-    cache.set(key, m);
-  }
-  return m;
-}
-
-// 武具の段の色（ドット絵の IRONS・TABS・BLADES）。
-const IRONS: Ramp[] = [R(0x5d626e, 0x363944, 0x25272e, 0x17181d), R(0x76818f, 0x46505e, 0x2a313c, 0x181c23), R(0xb0b6c0, 0x6a707c, 0x3c414a, 0x22252b)];
-const TABS: Ramp[] = [R(0x5e2a24, 0x43201d, 0x2e1716, 0x1e1010), R(0x5e2a24, 0x43201d, 0x2e1716, 0x1e1010), R(0x8a3027, 0x64221d, 0x431815, 0x2a0f0d)];
-const BLADES: [number, number, number][] = [[0xb4b1a6, 0x8a877e, 0x615e57], [0xf6f3e8, 0xbdbab0, 0x7d7a72], [0xfffdf4, 0xdcd9cf, 0x9a978e]];
 const MAIL = 16;
-const lighter = (c: Ramp): Ramp => c.map((v) => mix(v, 0xefe6d0, 0.08)) as Ramp;
 
-/** 武具の段に合わせて色を替える。鎖帷子（鎧 1）は胴の鉄に細かな目（ドット絵と同じ市松の暗い目）。 */
-function geared(src: Model, s: number, a: number): Model {
-  const mats = MATS.slice();
-  mats[IRON] = { r: IRONS[a] };
-  mats[IRON_HI] = { r: lighter(IRONS[a]) };
-  mats[TAB] = mats[FIELD] = { r: TABS[a] };
-  const [b0, b1, b2] = BLADES[s];
-  mats[BLADE] = { r: R(b0, b0, b1, b2) };
-  mats[BLADE_TIP] = { r: R(b1, b1, b2, mix(b2, 0x1a120e, 0.3)) };
-  const I = IRONS[a];
-  mats[MAIL] = { r: R(I[1], I[2], I[3], I[3]) };
-  const m = new Model(src.r, mats, src.w / 2 / src.r, src.h / src.r);
-  m.mat.set(src.mat); m.thin.set(src.thin); m.part.set(src.part);
-  m.features.push(...src.features);
-  if (a === 1) {
-    for (let i = 0; i < m.mat.length; i++) {
-      if (m.mat[i] !== IRON || m.part[i] !== Part.Body) continue;
-      const x = i % m.w, y = Math.floor(i / m.w) % m.d, z = Math.floor(i / (m.w * m.d));
-      if ((x + y + z) % 2 === 0) m.mat[i] = MAIL;
-    }
-  }
-  return m;
-}
 
 function build(off: Off, g: Rig, r: number, f: number, bl = 12): Model {
   const m = new Model(r, MATS, 15, 36);

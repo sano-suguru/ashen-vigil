@@ -5,6 +5,7 @@ import { Game } from '../../src/game/game';
 import { useSpot } from '../../src/game/spots';
 import { HORDES, planHorde } from '../../src/game/hordes';
 import { addStruct, build, cannotBuild, repairAll, scrap } from '../../src/game/base';
+import { BUILDS, BUILD_KINDS } from '../../src/game/builds';
 import { DAY_LEN, HORDE_AT, MIDNIGHT } from '../../src/game/clock';
 import { makeFoe } from '../../src/game/foe-ai';
 import { act, run } from '../helpers/game';
@@ -23,6 +24,27 @@ const beat = (g: Game): void => { for (let i = 0; i < 9 && g.horde; i++) { if (g
 test('最初の大群は三日目に来て、前の日には兆しが分かる', () => {
   const g = home(); g.time = DAY_LEN - 0.01; run(g, 2);
   expect(g.day).toBe(2); expect(g.plan!.day).toBe(3); expect(HORDES.some((h) => h.id === g.plan!.kind && h.sign)).toBe(true);
+});
+
+test('建てる物は、どれも灯のまわりに置ける。杭と油火だけは踏み越えて歩ける', () => {
+  for (const k of BUILD_KINDS) {
+    const g = home(), L = g.zone.mark('lamp'); g.hero.x = L.x + 500; g.hero.y = L.y;
+    const at = Array.from({ length: 60 }, (_, i) => ({ x: L.x + Math.cos(i * 2.4) * (70 + i * 4), y: L.y + Math.sin(i * 2.4) * (70 + i * 4) })).find((p) => !cannotBuild(g, k, p.x, p.y, 0));
+    expect(at, k).toBeDefined(); expect(g.zone.free(at!.x, at!.y), k).toBe(true);
+    place(g, k, at!.x, at!.y);
+    if (!BUILDS[k].walls && !['smithy', 'tower', 'herbs'].includes(k)) expect(g.zone.free(at!.x, at!.y), k).toBe(k === 'spikes' || k === 'firepot');
+    const b = g.structs[0]; scrap(g, b); expect(g.zone.free(at!.x, at!.y), k).toBe(true);
+  }
+});
+
+test.each([['herd', 10], ['crows', 18], ['dogs', 28]] as const)('罠を揃えても、主人公が見ているだけでは守れない：%s Lv%i', (kind, level) => {
+  const g = home(); g.level = level; if (level > 10) for (const f of ['slain:rider', 'land:marsh', 'land:high', 'land:city']) g.flags[f] = 1; // 大群の強さは、進んだ土地で決まる
+  const L = g.zone.mark('lamp');
+  const all: [BuildKind, number][] = [['spikes', 12], ['ballista', 6], ['firepot', 9], ['holylamp', 4]];
+  for (const [k, n] of all) for (let i = 0, put = 0; put < n && i < 200; i++) { const a = i * 2.4, d = 90 + i * 2.2, x = L.x + Math.cos(a) * d, y = L.y + Math.sin(a) * d; if (!cannotBuild(g, k, x, y, 0)) { build(g, k, x, y, 0); put++; } }
+  expect(g.structs.length).toBe(31); begin(g, kind);
+  for (let i = 0; i < 60 * 320 && g.horde; i += 60) run(g, 60);
+  expect(g.horde).toBeNull(); expect(g.tally.hordes).toBe(0);
 });
 
 test('退けると報酬と能力が増え、次は同じ性格では来ない', () => {
