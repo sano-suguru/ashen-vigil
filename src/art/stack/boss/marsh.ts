@@ -1,5 +1,8 @@
 // 沼と森の主の絵の表。一体ずつ別のファイルに描き、ここに並べる。
 import type { BossArt } from './body';
 import { TOLLER } from './toller';
+import { PLAGUE } from './plague';
+import { ROOT } from './root';
+import { LAMPKEEPER } from './lampkeeper';
 
-export const MARSH_BOSSES: Readonly<Record<string, BossArt>> = { toller: TOLLER };
+export const MARSH_BOSSES: Readonly<Record<string, BossArt>> = { toller: TOLLER, plague: PLAGUE, root: ROOT, lampkeeper: LAMPKEEPER };

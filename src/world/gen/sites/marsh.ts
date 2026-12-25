@@ -109,7 +109,7 @@ export const INN: SiteDef = {
     b.spot('keep', b.spotIn('mews', 0.1, 0.5), '人形を拾う', { id: 'doll', data: 'doll', look: ['relic', 1, 0] });
     b.packOn('street', 'stable', 0.5, ['zombie*3']); b.packOn('well', 'square', 0.5, ['bloated', 'zombie*4']); b.packOn('mews', 'cemetery', 0.5, ['crow*5']); b.packOn('square', 'stores', 0.5, ['hanged*3']);
     b.pack('lane', ['bloated*2', 'deadknight*2'], { k0: 0.2 }); b.shutGate('lane', 'hall', 'barricade', 0.35, 1); b.brazier(ln.x - 70, ln.y); b.brazier(ln.x + 70, ln.y);
-    b.empty('hall', 1); b.ring('hall', 'crate', () => rng.int(0, 1), 12, 0.95); for (const q of [0.7, 2.2, 3.8, 5.4]) b.brazier(hl.x + Math.cos(q) * 250, hl.y + Math.sin(q) * 250);
+    b.empty('hall', 1); arena(b, 'hall', 'plague', b.dir('lane', 'hall'));
     b.pack({ x: hl.x, y: hl.y }, ['plague'], { boss: 'plague', r: 4 });
   },
 };
@@ -121,7 +121,7 @@ export const TREE: SiteDef = {
   stages: { in: [2060, 3760, 170], glade: [2100, 3180, 260, 1.2], ropes: [1320, 2860, 230], heart0: [700, 2240, 220], bog: [2900, 2820, 220], heart1: [3480, 2180, 220], ring: [2080, 2380, 270], nests: [1000, 1400, 210], heart2: [2180, 760, 230], thorn: [3220, 1200, 220], roots: [2780, 1960, 150], trunk: [1790, 1540, 315] },
   links: [['in', 'glade', 68], ['glade', 'ropes', 52], ['glade', 'bog', 50], ['glade', 'ring', 58], ['ropes', 'heart0', 48], ['ropes', 'ring', 46], ['bog', 'heart1', 48], ['bog', 'ring', 46], ['heart0', 'nests', 44], ['nests', 'heart2', 44, 0.04], ['heart2', 'thorn', 46], ['thorn', 'heart1', 44], ['ring', 'roots', 50], ['thorn', 'roots', 42], ['roots', 'trunk', 58, 0.01]],
   build(b) {
-    const { rng } = b, tr = b.stage('trunk'), rt = b.stage('roots');
+    const tr = b.stage('trunk'), rt = b.stage('roots');
     b.post(b.off('in', b.dir('in', 'glade') + 1.2, 70)); b.note(b.off('in', b.dir('in', 'glade') - 0.8, 90), 'tree-boards', ['noticeboard', 0, 0]);
     for (const id of ['glade', 'ropes', 'ring', 'nests', 'heart0', 'heart1', 'heart2'] as const) for (let i = 0; i < 4; i++) { const p = b.spotIn(id, 0.5, 0.95, 14); b.put('execution', EX_POLE, p.x, p.y, 0); }
     b.pack('glade', ['hanged*4'], { k0: 0.2 }); b.pack('glade', ['dog*5'], { k0: 0.5 }); b.pack('glade', ['tree*2', 'crow*3'], { k0: 0.6 }); b.chest('glade', 1);
@@ -135,8 +135,8 @@ export const TREE: SiteDef = {
     b.pack('ring', ['hanged*4', 'banner'], { k0: 0.3 }); b.pack('ring', ['tree*3', 'zombie*4'], { k0: 0.5 }); b.pack('thorn', ['tree*3', 'dog*4'], { k0: 0.3 }); b.chest('thorn', 1); b.pots('thorn', 4);
     b.packOn('ropes', 'heart0', 0.5, ['hanged*3']); b.packOn('bog', 'heart1', 0.5, ['zombie*5']); b.packOn('heart0', 'nests', 0.5, ['dog*4']); b.packOn('heart2', 'thorn', 0.5, ['hanged*3', 'tree']); b.packOn('ring', 'roots', 0.5, ['werewolf', 'hanged*2']);
     b.shutGate('roots', 'trunk', 'hedge', 0.35, 0); b.brazier(rt.x - 60, rt.y + 50); b.brazier(rt.x + 60, rt.y + 50);
-    b.empty('trunk', 1); b.put('landmark', 7, tr.x, tr.y - 150, 0); for (const q of [0.4, 1.4, 2.4]) b.brazier(tr.x + Math.cos(q) * 270, tr.y + Math.sin(q) * 270); b.ring('trunk', 'rock', () => rng.int(0, 3), 9, 0.95);
-    b.pack({ x: tr.x, y: tr.y - 70 }, ['root'], { boss: 'root', r: 4 });
+    b.empty('trunk', 1); arena(b, 'trunk', 'root', b.dir('roots', 'trunk')); { const a = b.dir('roots', 'trunk'), p = b.off('trunk', a - 0.62, 330); b.put('landmark', 7, p.x, p.y, 0); }
+    b.pack({ x: tr.x, y: tr.y }, ['root'], { boss: 'root', r: 4 });
   },
 };
 
@@ -162,7 +162,7 @@ export const CHAPEL: SiteDef = {
     const hd = b.off('cells', 1.2, 110); b.spot('chest', hd, '床下の櫃を開ける', { id: 'dark-chest', data: '3', look: ['chest', 1, 0], when: 'dark', r: 32 });
     const sm = b.stage('sanctum'), pc = b.stage('porch');
     b.pack('porch', ['deadknight*2', 'wraith*2'], { k0: 0.2 }); b.shutGate('porch', 'sanctum', 'barricade', 0.35, 0); b.brazier(pc.x - 60, pc.y + 60); b.brazier(pc.x + 60, pc.y + 60);
-    b.empty('sanctum', 1); b.ring('sanctum', 'colonnade', () => rng.int(0, 1), 11, 0.94); for (const q of [0.8, 2.4, 3.9, 5.5]) b.brazier(sm.x + Math.cos(q) * 225, sm.y + Math.sin(q) * 225);
+    b.empty('sanctum', 1); arena(b, 'sanctum', 'lampkeeper', b.dir('porch', 'sanctum'));
     b.pack({ x: sm.x, y: sm.y }, ['lampkeeper'], { boss: 'lampkeeper', r: 4 });
     b.packOn('lych', 'east', 0.5, ['wraith*2', 'skeleton*3']); b.packOn('yard', 'south', 0.5, ['zombie*6']); b.packOn('north', 'cells', 0.5, ['hanged*4']); b.packOn('charnel', 'porch', 0.5, ['wraith*3']);
   },
