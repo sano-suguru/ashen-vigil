@@ -27,7 +27,7 @@ export const BASES: Record<string, Base> = {
 const BY_KIND: Record<ItemKind, readonly string[]> = { weapon: ['sword', 'great', 'spear', 'mace', 'bow', 'rite'], head: ['helm', 'hood'], body: ['mail', 'leather', 'robe'], hands: ['gauntlets'], feet: ['boots'], ring: ['ring'], amulet: ['charm'] };
 export const SLOTS: readonly { slot: SlotName; kind: ItemKind; name: string }[] = [
   { slot: 'weapon', kind: 'weapon', name: '武器' }, { slot: 'head', kind: 'head', name: '頭' }, { slot: 'body', kind: 'body', name: '体' }, { slot: 'hands', kind: 'hands', name: '手' },
-  { slot: 'feet', kind: 'feet', name: '足' }, { slot: 'ring1', kind: 'ring', name: '指輪' }, { slot: 'ring2', kind: 'ring', name: '指輪' }, { slot: 'amulet', kind: 'amulet', name: '首飾り' },
+  { slot: 'feet', kind: 'feet', name: '足' }, { slot: 'ring1', kind: 'ring', name: '指輪' }, { slot: 'ring2', kind: 'ring', name: '指輪' }, { slot: 'amulet', kind: 'amulet', name: '首' },
 ];
 
 /** 効果：表示の形・付く装備・段階ごとの値。grow は段階に比例して伸びる量。 */
