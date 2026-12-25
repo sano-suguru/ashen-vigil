@@ -107,7 +107,7 @@ export class Sheet {
   }
   /** 立体（鐘・骨・壺など）を、技の向きに合わせて焼き付ける。 */
   model(m: Model, p: P3, turn = 0, glow = 0, keep = 1): void {
-    const f = shadeFigure(m, this.angle + turn), [x0, y0] = this.at(p), X0 = Math.round(x0) - f.ax, Y0 = Math.round(y0) - f.ay;
+    const f = shadeFigure(m, this.angle + turn), [x0, y0] = this.at(p), X0 = Math.round(x0 - f.ax), Y0 = Math.round(y0 - f.ay); // 幅が奇数だと ax は .5 になる。小数のまま渡すと、画素が黙って捨てられる
     for (let j = 0; j < f.height; j++) for (let i = 0; i < f.width; i++) {
       const v = f.pixels[i + j * f.width];
       if (!v || keep < 1 && !dith(i, j, keep)) continue;
