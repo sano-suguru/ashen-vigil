@@ -1,5 +1,6 @@
 // UI の枠・地・器の台。すべてコードで描き、data URL にして CSS から使う。石に彫り、鉄で留め、革を張った物に見せる。
 // 1 ピクセル = UI の 1 単位。画面では整数倍（--s）に拡大し、ぼかさない。
+import { mix } from '../art/stack/kit';
 import { noise, Pix, T, tone, type Tones } from './draw';
 import { pixelURL } from './png';
 
@@ -31,10 +32,10 @@ function niche(rim: Tones | null, lit = false): Pix {
   if (lit) for (const [x, y] of [[1, 1], [S - 2, 1], [1, S - 2], [S - 2, S - 2]]) p.set(x, y, T.gold[0]);
   return p;
 }
-/** 縫い目のある革の札。 */
+/** 革の札。縁のすぐ内側に、筋を一本押す。破線の縫い目は、並ぶと切り取り線に見えて安っぽいので使わない。中は伸ばしてくり返すので、模様を置かず無地にする。 */
 function leatherTag(t: Tones, seam: number): Pix {
   const S = 18, p = new Pix(S);
-  p.fill(0, 0, S, S, (x, y) => { const dx = Math.min(x, S - 1 - x), dy = Math.min(y, S - 1 - y), d = Math.min(dx, dy); if (dx + dy < 2) return -1; if (d === 0) return 0x0d0908; if (d === 1) return x + y < S - 1 ? t[1] : t[4]; if (d === 3 && (dx === 3 ? y : x) % 3 !== 0) return seam; return noise(x, y, 6) > 0.9 ? t[2] : t[3]; });
+  p.fill(0, 0, S, S, (x, y) => { const dx = Math.min(x, S - 1 - x), dy = Math.min(y, S - 1 - y), d = Math.min(dx, dy); if (dx + dy < 2) return -1; if (d === 0) return 0x0d0908; if (d === 1) return x + y < S - 1 ? t[1] : t[4]; if (d === 3) return dx < 5 && dy < 5 ? seam : mix(t[3], seam, 0.3); if (d === 4) return t[4]; return t[3]; });
   return p;
 }
 /** 焦げた縁の羊皮紙。 */
@@ -48,7 +49,7 @@ function parchFrame(): Pix {
 
 const fill = (S: number, f: (x: number, y: number) => number): string => new Pix(S).fill(0, 0, S, S, f).url();
 /** 使い込んだ黒革。皺と擦れ。 */
-const leatherFill = (): string => fill(64, (x, y) => { const g = noise(x, y, 7), w = Math.abs(Math.sin((x + Math.sin(y * 0.196) * 5) * 0.196) + Math.sin((y + Math.sin(x * 0.098) * 7) * 0.294)); return w < 0.06 ? 0x120e0d : g > 0.94 ? 0x2a211c : g < 0.1 ? 0x181311 : 0x1e1816; });
+const leatherFill = (): string => fill(64, (x, y) => { const g = noise(x, y, 7), w = Math.abs(Math.sin((x + Math.sin(y * 0.196) * 5) * 0.196) + Math.sin((y + Math.sin(x * 0.098) * 7) * 0.294)); return w < 0.05 ? 0x181312 : g > 0.96 ? 0x231c18 : g < 0.06 ? 0x1b1513 : 0x1e1816; });
 const parchFill = (): string => fill(64, (x, y) => { const h = noise(x, y, 3), b = noise(x >> 3, y >> 3, 8); return h < 0.05 ? 0xb8a074 : h > 0.97 ? 0xdcc9a0 : b > 0.8 ? 0xc6b083 : 0xceb98c; });
 const stoneFill = (): string => fill(64, (x, y) => { const row = y >> 4, X = x + (row & 1) * 16, u = X & 31, v = y & 15, n = noise(x, y, 5) * 0.16 + noise(X >> 5, row, 9) * 0.18; return u === 0 || v === 0 ? 0x151312 : u === 1 || v === 1 ? T.stone[2] : tone(T.stone, 0.6 + n, x, y, 0.2); });
 
@@ -107,7 +108,7 @@ function crosshair(): string {
 export function installPixelArt(): void {
   const root = document.documentElement.style, put = (k: string, u: string): void => root.setProperty(`--${k}`, `url(${u})`);
   put('frame-iron', ironFrame(46, 6, 15).url()); put('frame-thin', ironFrame(16, 4, 0).url()); put('frame-parch', parchFrame().url());
-  put('niche', niche(null).url()); put('niche1', niche(T.blue).url()); put('niche2', niche(T.gold).url()); put('niche3', niche(T.fire, true).url()); put('niche-on', niche(T.gold, true).url());
+  put('niche', niche(null).url()); put('niche1', niche(T.blue).url()); put('niche2', niche(T.gold).url()); put('niche3', niche([0xf0a468, 0xd07a3c, 0xa4552a, 0x6e331c, 0x3e1c12], true).url()); put('niche-on', niche(T.gold, true).url());
   put('tag', leatherTag(T.leather, 0xb08a58).url()); put('tag-on', leatherTag(T.red, 0xe0b050).url()); put('tag-dark', leatherTag([0x4a3c30, 0x3a2e25, 0x2a211b, 0x1e1814, 0x130f0d], 0x6a563c).url());
   put('fill-iron', leatherFill()); put('fill-parch', parchFill()); put('fill-stone', stoneFill());
   put('dock', dock().url()); put('boss-l', bossCap(false).url()); put('boss-r', bossCap(true).url());
