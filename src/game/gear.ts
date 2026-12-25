@@ -74,6 +74,9 @@ export function affixText(k: StatKey, v: number): string {
   const t = TEXT.get(k) ?? `${k} +{}`;
   return v < 0 ? t.replace('+{}', `-${fmt(-v)}`).replace('-{}', `+${fmt(-v)}`).replace('{}', `-${fmt(-v)}`) : t.replace('{}', fmt(v));
 }
+/** 数を抜いた能力の名（鍛冶で向きを選ぶ時など）。文の途中に数が入る物は、抜くと読めないので短い名を持つ。 */
+const SHORT: Partial<Record<StatKey, string>> = { leech: '体力吸収', regen: '体力の回復', thorns: 'ダメージ反射' };
+export const affixName = (k: StatKey): string => SHORT[k] ?? (TEXT.get(k) ?? k).replace(/ [+-]?\{\}%?/, '');
 
 export const RANK_NAMES = ['並', '良品', '逸品', '固有'] as const;
 /** 良い物は「持ち主・土地・役目＋武具の名」。宿る効果か、いちばん上の能力から持ち主が決まる（名を見れば何が付いているか見当がつく）。 */

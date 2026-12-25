@@ -327,7 +327,7 @@ export class Renderer {
     for (const k of g.kegs) out.push({ key: cam.flatY(k.x, k.y), draw: () => { this.blob(k.x, k.y, 8, 0.4); this.stamp(kegCel(cam.angle, Math.floor(v.time * 12)), k.x, k.y); } });
     for (const t of g.traps) out.push({ key: cam.flatY(t.x, t.y) - 4, draw: () => this.stamp(trapCel(t.look, t.r, Math.min(1, t.t / 0.35)), t.x, t.y) });
     this.pushPatches(g, out, v.time);
-    for (const o of g.orbs) { const c0 = o.still ?? h; for (let i = 0; i < o.n; i++) { const a = o.t * 3.4 + (i / o.n) * 6.283, x = c0.x + Math.cos(a) * o.r, y = c0.y + Math.sin(a) * o.r; out.push({ key: cam.flatY(x, y), draw: () => { this.blob(x, y, 4, 0.3); this.stamp(lanternCel(o.hit.type, Math.floor(v.time * 8) + i), x, y, 13, Math.min(1, (o.life - o.t) * 2)); } }); } }
+    for (const o of g.orbs) { const c0 = o.still ?? h; for (let i = 0; i < o.n; i++) { if (o.fuel[i] <= 0) continue; const a = o.t * 3.4 + (i / o.n) * 6.283, x = c0.x + Math.cos(a) * o.r, y = c0.y + Math.sin(a) * o.r; out.push({ key: cam.flatY(x, y), draw: () => { this.blob(x, y, 4, 0.3); this.stamp(lanternCel(o.hit.type, Math.floor(v.time * 8) + i), x, y, 13, Math.min(1, (o.life - o.t) * 2) * (0.55 + 0.09 * o.fuel[i])); } }); } }
     for (const q of this.fx.plays) if (q.s.air && inView(view, q.x, q.y, q.r + 60)) out.push({ key: cam.flatY(q.x + Math.cos(q.a) * (q.s.ahead ?? 0), q.y + Math.sin(q.a) * (q.s.ahead ?? 0)) + (q.id.startsWith('hit:') ? 12 : 0), draw: () => this.fx.drawAir(q, this.post.scene, this.post.emission, cam, this.nrmK, this.dk) });
     {
       const z0 = h.z, blink = h.ghost > 0 && h.act?.kind === 'dodge';
@@ -389,7 +389,7 @@ export class Renderer {
     // 状態は、体に付いた物で見せる。
     if (f.burnT > 0) out.push({ key: cam.flatY(x, y) + 0.3, draw: () => { this.flame(x - 3 * f.scale, y, 9 * f.scale + f.z, time * 1.3 + f.id, 0.9 * f.scale); this.flame(x + 3 * f.scale, y, 15 * f.scale + f.z, time * 1.5 + f.id * 2, 0.7 * f.scale); } });
     if (f.root > 0) out.push({ key: cam.flatY(x, y) + 0.3, draw: () => { for (let i = 0; i < 5; i++) { const a = i * 1.26 + f.id; this.stick(f.x + Math.cos(a) * f.r * 1.3, f.y + Math.sin(a) * f.r * 1.3, 0, f.x + Math.cos(a) * f.r * 0.5, f.y + Math.sin(a) * f.r * 0.5, 12, [92, 72, 48]); } } });
-if (f.mark > 0) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(markCel(Math.floor(time * 4)), f.x, f.y, 38 * f.scale + f.z) });
+if (f.mark > 0) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(markCel(Math.floor(time * 4)), f.x, f.y, 47 * f.scale + f.z) });
     // 打つ直前の刃の光。ふつうの一打は、これと構えと音で読ませる。
     const left = f.poseHit - f.poseT; if (f.state === 'act' && f.poseHit > 0 && left > -0.02 && left < 0.24 && f.pose !== 'walk') out.push({ key: cam.flatY(x, y) + 20, draw: () => { const l = this.last.get(f), t = l?.sp.tip; if (l && t) this.stamp(glintCel(Math.floor(((0.24 - left) / 0.26) * 5), l.sp.armed && !BARE.has(f.kind)), x, y, f.z, 1, t[0] * l.scale, t[1] * l.scale); } });
   }
@@ -671,7 +671,7 @@ if (f.mark > 0) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(ma
     if (v.dt <= 0) return;
     const { fx, dk } = this, rate = v.dt * (this.level === 'low' ? 3 : 8);
     for (const l of this.lamps) if (l.fire && Math.random() < rate * (0.3 + dk) * l.k * 0.7) fx.ember(l.x, l.y, l.z + 6, 1);
-    for (const f of g.foes) { if (f.state === 'dead' || f.hidden || !inView(view, f.x, f.y)) continue; if (f.burnT > 0 && Math.random() < rate) fx.ember(f.x, f.y, 14 * f.scale, 1, [255, 150, 60], 6 * f.scale); if (f.rotT > 0 && Math.random() < rate * 0.5) fx.fume(f.x, f.y, 10 * f.scale, 1, [122, 142, 64], 5); if (f.rank === 3 && Math.random() < rate * 0.8) fx.fume(f.x, f.y, 3, 1, [70, 72, 60], f.r * 1.4); }
+    for (const f of g.foes) { if (f.state === 'dead' || f.hidden || !inView(view, f.x, f.y)) continue; if (f.burnT > 0 && Math.random() < rate) fx.ember(f.x, f.y, 14 * f.scale, 1, [255, 150, 60], 6 * f.scale); if (f.rotT > 0 && Math.random() < rate * 0.5) fx.fume(f.x, f.y, 10 * f.scale, 1, [122, 142, 64], 5); if (f.k > 0 && !f.boss && Math.random() < rate * 0.16) fx.ember(f.x, f.y, 20 * f.scale + f.z, 1, [196, 48, 30], 5 * f.scale); if (f.rank === 3 && Math.random() < rate * 0.8) fx.fume(f.x, f.y, 3, 1, [70, 72, 60], f.r * 1.4); }
     const h = g.hero;
     if (h.buffs && Object.values(h.buffs).some((t) => t > 0) && Math.random() < rate * 0.6) fx.ember(h.x, h.y, 5, 1, [255, 220, 150], 7);
     if (h.ward > 0 && Math.random() < rate) fx.ember(h.x, h.y, 4, 1, [255, 236, 180], 10);
@@ -726,8 +726,11 @@ if (f.mark > 0) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(ma
       o.fillStyle = 'rgba(70,28,24,0.9)'; o.fillRect(X, Y, w * q, h * q);
       o.fillStyle = fg; o.fillRect(X, Y, Math.max(0, Math.round(w * k)) * q, h * q);
     };
+    // 主の体に重なる雑兵の棒は出さない。いちばん見るべき構えが、短い棒の列に埋もれる。
+    const lords = g.foes.filter((f) => f.rank === 3 && f.state !== 'dead' && !f.hidden).map((f) => ({ f, s: cam.toScreen(f.x, f.y), w: f.r * 1.7 * cam.zoom }));
+    const masked = (f: Foe): boolean => { if (!lords.length) return false; const s = cam.toScreen(f.x, f.y, 34 * f.scale); return lords.some((q) => Math.abs(q.s.x - s.x) < q.w && s.y < q.s.y + 6 * cam.zoom && s.y > q.s.y - 70 * cam.zoom); };
     for (const f of g.foes) {
-      if (f.state === 'dead' || f.hidden || f.rank === 3 || f.state === 'sleep' || (f.hp >= f.max && f.rank < 1)) continue;
+      if (f.state === 'dead' || f.hidden || f.rank === 0 && masked(f) || f.rank === 3 || f.state === 'sleep' || (f.hp >= f.max && f.rank < 1)) continue;
       const w = f.rank === 2 ? 30 : f.rank === 1 ? 22 : 16, top = 34 * f.scale + f.z;
       bar(f.x, f.y, top, w, f.hp / f.max, f.rank ? '#d8953f' : '#c9553d', f.rank ? 3 : 2);
       if (f.name && f.rank === 2) { const s = cam.toScreen(f.x, f.y, top + 5); this.text(f.name, s.x, s.y - 6 * q, 12, '#e6c98a'); }

@@ -6,7 +6,8 @@ import { virtueOnHit, virtueOnHurt, virtueOnKill } from './virtues';
 import { hypot } from '../core/math';
 
 export function onHeroHit(g: Game, f: Foe, h: Hit, dmg: number, crit: boolean): void {
-  g.tally.dealt += dmg;
+  g.tally.dealt += dmg; g.probe?.(f, h, dmg);
+  if (!h.far) { g.focus = f.id; g.focusT = 5; }
   if (h.basic) g.gainSpirit(4 + g.stats.spiritHit);
   virtueOnHit(g, f, h);
   if (h.type === 'holy' && g.flag('holymark')) f.mark = Math.max(f.mark, 2.5);
@@ -45,7 +46,7 @@ export function onHeroHurt(g: Game, d: number, _type: Wound, o: { foe?: Foe | nu
     const f = o.foe;
     if (st.thorns > 0 && hypot(f.x - h.x, f.y - h.y) < 120) hitFoe(g, f, { dmg: st.thorns, type: 'pierce', far: true }, h.x, h.y);
     if (g.flag('thornward') && h.ward > 0) hitFoe(g, f, { dmg: d * 3, type: 'holy', far: true }, h.x, h.y);
-    if (f.traits.includes('drinking')) f.hp = Math.min(f.max, f.hp + d * 4);
+    if (f.traits.includes('drinking')) f.hp = Math.min(f.max, f.hp + f.max * Math.min(0.2, (d / st.hp) * 0.8));
     if (f.traits.includes('rotting')) { h.statuses.rot = 4; h.statuses.rotDps = Math.max(h.statuses.rotDps, d * 0.12); }
   }
   if (g.flag('spite') && !o.dot) g.buff('spite', 3);

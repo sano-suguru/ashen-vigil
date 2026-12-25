@@ -40,6 +40,8 @@ export interface Hit {
   basic?: boolean;
   /** 出した技。固有装備と能力の決まりが見る。 */
   skill?: string;
+  /** 地に残る火や穢れが焼く傷。止め・のけぞり・血しぶきを起こさず、静かに減らす。 */
+  quiet?: boolean;
   /** 罠・仲間・炎など、主人公が直に振った物でない一打。 */
   far?: boolean;
   onKill?: (g: import('./game').Game, f: Foe) => void;
@@ -217,7 +219,7 @@ export interface Foe {
 /** 骸。描画と、骸を使う技が読む。 */
 export interface Body { id: number; kind: string; x: number; y: number; t: number; rank: number; used: boolean; heading: number; dir: number; scale: number; tint: number }
 /** まわりを巡る灯。 */
-export interface Orbit { t: number; life: number; n: number; r: number; hit: Hit; seen: Map<number, number>; look: string; still: { x: number; y: number } | null }
+export interface Orbit { t: number; life: number; n: number; r: number; hit: Hit; seen: Map<number, number>; look: string; still: { x: number; y: number } | null; /** 灯ごとの、あと何度焼けるか。0 で消える。 */ fuel: number[] }
 export interface Trap { id: number; x: number; y: number; r: number; t: number; life: number; look: string; fire: () => void }
 export interface Keg { id: number; x: number; y: number; t: number; fire: (x: number, y: number) => void }
 

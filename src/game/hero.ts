@@ -259,6 +259,7 @@ export function skillReady(g: Game, slot: number): '' | 'none' | 'cd' | 'spirit'
   if (!q || !P) return 'none';
   const s = SKILLS[q.id];
   if (s.fam in WEAPONS && s.fam !== g.family()) return 'weapon';
+  if (q.id === 'orbit' && g.lit()) return '';
   if ((h.cds[q.id] ?? 0) > 0) return 'cd';
   if (g.toggles[q.id]) return '';
   if (P.cost > h.spirit && !canPawn(g, P.cost)) return 'spirit';
@@ -270,7 +271,12 @@ export function useSkill(g: Game, slot: number, it: Intent, quiet = false): bool
   const why = skillReady(g, slot);
   if (why) { if (!quiet && why !== 'none' && why !== 'cd') { g.fx({ k: 'deny', x: g.hero.x, y: g.hero.y, text: why }); return true; } return false; }
   const h = g.hero, q = g.skillBar[slot]!, P = g.params[slot]!, s = SKILLS[q.id];
-  if (g.toggles[q.id]) { if (quiet) return false; delete g.toggles[q.id]; h.cds[q.id] = 0.4; g.fx({ k: 'fizzle', x: h.x, y: h.y }); return true; }
+  if (g.toggles[q.id]) { if (quiet) return false; g.shed(); h.cds[q.id] = 2.5; return true; }
+  if (q.id === 'orbit' && g.lit()) {
+    if (quiet) return false;
+    h.act = act({ kind: 'skill', dur: 0.32, hitAt: 0.08, freeAt: 0.16, dir: h.aim, pose: 'cast', skill: q.id, slot, fire: () => { const p = g.aimPoint(g.lastIntent.ax, g.lastIntent.ay, 340); g.throwLamps(p.x, p.y); } });
+    return true;
+  }
   if (quiet && s.id === 'shroud') return false;
   const gift = virtueSkill(g, P.cost), full = h.spirit >= g.stats.spirit - 0.5;
   if (!gift.free) h.spirit = Math.max(0, h.spirit - P.cost);

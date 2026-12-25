@@ -2,11 +2,12 @@
 import type { Ask, Game } from '../game/game';
 import type { BuildKind, Fx, Item, SlotName, StatKey, Structure } from '../game/types';
 import { FAMILY_NAMES, MAT_NAMES } from '../game/types';
-import { affixText, BASES, itemName, itemScore, SLOTS } from '../game/gear';
+import { affixName, affixText, BASES, itemName, itemScore, SLOTS } from '../game/gear';
 import { SKILLS } from '../game/skills';
 import { MODS, modSlots } from '../game/mods';
 import { knows, learnAt, setSkill, skillSlots } from '../game/learn';
-import { canDrop, canTake, LINES, TALENT_LIST, TIER_NEED, lineCount } from '../game/talents';
+import { canDrop, canTake, LINES, TALENT_LIST, TIER_NEED, lineCount, type Talent } from '../game/talents';
+import { buildIcon, modIcon, talentIcon } from './marks';
 import { TAINTS } from '../game/taints';
 import { UNIQUES, UNIQUE_IDS } from '../game/uniques';
 import { knownKey, virtuesFor } from '../game/virtues';
@@ -29,7 +30,7 @@ import { baseIcon, itemArt, miscIcon, skillIcon, uniqueArt } from './icons';
 import { portrait } from './portrait';
 import { Vessel } from './vessel';
 import { costRow, itemCard, itemIcon, skillFacts } from './describe';
-import { MapView } from './map';
+import { MapView, mark } from './map';
 import { ACTIONS, keyName, resetKeys, saveSettings, type Action, type Settings } from '../settings';
 
 export interface UiHost {
@@ -51,6 +52,7 @@ export class Ui {
   private panel: HTMLElement | null = null;
   private redraw: (() => void) | null = null;
   private page: Page = 'gear';
+  private talentAt = '';
   private pickSlot: SlotName = 'weapon';
   private pickItem: Item | null = null;
   private pickSkill = 0;
@@ -160,7 +162,7 @@ export class Ui {
     const g = this.g!;
     if (e.k === 'takeitem') { const it = g.items.find((q) => q.id === e.id); if (it) this.line(itemArt(it), itemName(it), `rank${it.rank}`); }
     if (e.k === 'takemat' && e.text && e.text !== 'lost') this.line(miscIcon(e.text), `${MAT_NAMES[e.text as never]} +${e.n}`, 'small');
-    if (e.k === 'takemod') this.line(miscIcon('mod'), `変化「${MODS[e.text!].name}」`, 'rank3');
+    if (e.k === 'takemod') this.line(modIcon(e.text!), `変化「${MODS[e.text!].name}」`, 'rank3');
     if (e.k === 'takeflask') this.line(miscIcon('flask'), '薬を補った', 'small');
     if (e.k === 'levelup') { this.bigTitle(`レベル ${e.n}`, this.learned(e.n!)); }
     if (e.k === 'bossstart') this.bigTitle(BOSSES[e.text!].title, BOSSES[e.text!].line);
@@ -259,7 +261,7 @@ export class Ui {
       for (const w of wares(g, shop)) {
         const nm = w.item ? el('span', `nm rank${w.item.rank}`, itemName(w.item), el('span', 'small', `レベル ${w.item.level}`)) : el('span', 'nm', w.mod ? `変化「${MODS[w.mod].name}」` : `${MAT_NAMES[w.mats!]} ${w.n}`, el('span', 'small', w.mod ? MODS[w.mod].desc : ''));
         const now = w.item ? g.gear[SLOTS.find((s) => s.kind === w.item!.kind)!.slot] : null;
-        list.append(el('div', 'ware', btn([w.item ? itemIcon(w.item) : img(miscIcon(w.mod ? 'mod' : w.mats!), 'mi'), nm, el('span', 'gold', `残滓 ${w.cost}`)], () => this.pay(buy(g, w)), '', purse(g) < w.cost), w.item ? itemCard(w.item, now ?? null) : null));
+        list.append(el('div', 'ware', btn([w.item ? itemIcon(w.item) : img(w.mod ? modIcon(w.mod) : miscIcon(w.mats!), w.mod ? 'mark' : 'mi'), nm, el('span', 'gold', `残滓 ${w.cost}`)], () => this.pay(buy(g, w)), '', purse(g) < w.cost), w.item ? itemCard(w.item, now ?? null) : null));
       }
     });
   }
@@ -328,32 +330,43 @@ export class Ui {
       const set = (mods: string[]): void => { cur.mods = mods; g.skillMods[cur.id] = mods; g.refresh(); this.host.sound('select'); this.again(); };
       const got = [...g.mods].map((m) => MODS[m]).filter((m) => m.fit(s));
       if (!got.length) side.append(el('div', 'small', 'この技に合う変化を、まだ見つけていない'));
-      for (const m of got) { const on = cur.mods.includes(m.id); side.append(btn([img(miscIcon('mod'), 'mi'), el('span', 'nm', m.name, el('span', 'small', m.desc))], () => set(on ? cur.mods.filter((q) => q !== m.id) : [...cur.mods, m.id].slice(-cap)), on ? 'sel' : '')); }
+      for (const m of got) { const on = cur.mods.includes(m.id); side.append(btn([img(modIcon(m.id), 'mark'), el('span', 'nm', m.name, el('span', 'small', m.desc))], () => set(on ? cur.mods.filter((q) => q !== m.id) : [...cur.mods, m.id].slice(-cap)), on ? 'sel' : '')); }
       const other = [...g.mods].map((m) => MODS[m]).filter((m) => !m.fit(s)); if (other.length) side.append(el('div', 'small', `この技に合わない：${other.map((m) => m.name).join('、')}`));
       side.append(btn('この技を外す', () => { setSkill(g, this.pickSkill, null); this.again(); }));
     } else side.append(el('div', 'small', '技を選ぶと、この欄に入る'));
     box.append(bar, list, side);
   }
+  /** 能力：八つの筋を、上から順に深くなる石の窪みで一望する。詳しいことは右の札に出す。 */
   private talentPage(g: Game, box: HTMLElement): void {
-    box.append(el('div', 'pts', `選べる数：${g.points}`, el('span', 'small', '　右ボタンで外す。選び直すのに代わりは要らない'), btn('すべて外す', () => { g.points += Object.values(g.talents).reduce((a, b) => a + b, 0); g.talents = {}; g.refresh(); this.again(); })));
-    const grid = el('div', 'lines scroll'); box.append(grid);
+    const card = el('div', 'card'), show = (t: Talent): void => {
+      this.talentAt = t.id; const n = g.talents[t.id] ?? 0, need = TIER_NEED[t.tier], line = LINES.find((l) => l.id === t.line)!;
+      const how = canTake(g.talents, t) ? (g.points > 0 ? '選ぶと身に付く' : 'レベルが上がると選べる') : n >= t.max ? '身に付いている' : `「${line.name}」の浅い段から、合わせて ${need} つ選ぶと届く`;
+      card.replaceChildren(el('div', 'head', img(talentIcon(t.id, t.line), 'mark big'), el('div', '', el('div', n ? 'gold' : '', t.name), el('div', 'sub', `${line.name}${t.max > 1 ? `・${n}/${t.max}` : ''}`))), el('div', '', t.text), el('div', 'sub', how), el('div', 'lore', line.desc));
+    };
+    const grid = el('div', 'lines');
     for (const l of LINES) {
-      const col = el('div', 'line', el('h3', '', `${l.name} ${lineCount(g.talents, l.id)}`), el('div', 'small', l.desc));
-      let tier = -1;
-      for (const t of TALENT_LIST.filter((q) => q.line === l.id)) {
-        if (t.tier !== tier) { tier = t.tier; if (tier) col.append(el('div', 'tier small', `この筋に ${TIER_NEED[tier]} つ`)); }
-        const n = g.talents[t.id] ?? 0, ok = canTake(g.talents, t) && g.points > 0;
-        const b = btn(el('span', 'nm', el('span', n ? 'gold' : '', `${t.name}${t.max > 1 ? ` ${n}/${t.max}` : ''}`), el('span', 'small', t.text)), () => { if (!ok) return; g.talents[t.id] = n + 1; g.points--; g.refresh(); this.host.sound('select'); this.again(); }, n ? 'sel' : '', !ok && !n);
-        b.addEventListener('contextmenu', (e) => { e.preventDefault(); if (canDrop(g.talents, t)) { g.talents[t.id]--; g.points++; g.refresh(); this.again(); } });
-        col.append(b);
+      const col = el('div', 'line', el('h3', '', l.name, el('b', '', `${lineCount(g.talents, l.id)}`)));
+      for (let tier = 0; tier < TIER_NEED.length; tier++) {
+        const row = el('div', `tier${lineCount(g.talents, l.id) >= TIER_NEED[tier] ? '' : ' far'}`);
+        for (const t of TALENT_LIST.filter((q) => q.line === l.id && q.tier === tier)) {
+          const n = g.talents[t.id] ?? 0, take = canTake(g.talents, t) && g.points > 0;
+          const b = btn([img(talentIcon(t.id, t.line), 'mark'), t.max > 1 ? el('span', 'n', `${n}/${t.max}`) : ''], () => { show(t); if (!canTake(g.talents, t) || g.points <= 0) return; g.talents[t.id] = n + 1; g.points--; g.refresh(); this.host.sound('select'); this.again(); }, `niche${n ? ' rank2' : ''}${take ? ' take' : ''}${!n && !take ? ' dim' : ''}`);
+          b.setAttribute('aria-label', `${t.name}。${t.text}`); b.addEventListener('mouseenter', () => show(t)); b.addEventListener('focus', () => show(t));
+          b.addEventListener('contextmenu', (e) => { e.preventDefault(); if (canDrop(g.talents, t)) { g.talents[t.id]--; g.points++; g.refresh(); this.again(); } });
+          row.append(b);
+        }
+        col.append(row);
       }
       grid.append(col);
     }
+    show(TALENT_LIST.find((t) => t.id === this.talentAt) ?? TALENT_LIST[0]);
+    box.append(grid, el('div', 'side-col', el('div', 'pts', '選べる数', el('b', g.points ? 'gold' : '', `${g.points}`)), card, el('div', 'small', '左ボタンで選び、右ボタンで外す。選び直すのに代わりは要らない。'), el('div', 'acts', btn('すべて外す', () => { g.points += Object.values(g.talents).reduce((a, b) => a + b, 0); g.talents = {}; g.refresh(); this.again(); }))));
   }
   private mapPage(g: Game, box: HTMLElement): void {
-    const cv = document.createElement('canvas'); cv.className = 'bigmap'; cv.width = cv.height = 512; this.map.draw(g, cv, 0, true);
+    const cv = document.createElement('canvas'); cv.className = 'bigmap'; cv.width = cv.height = 326; this.map.draw(g, cv, 0, true);
+    const key = (id: string, t: string): HTMLElement => { const m = document.createElement('canvas'), k = mark(id); m.width = m.height = 11; m.getContext('2d')!.drawImage(k, Math.floor((11 - k.width) / 2), Math.floor((11 - k.height) / 2)); return el('span', 'key', m, t); };
     const seen = Object.keys(WORLD).filter((id) => g.flags[`seen:${id}`]), open = openHunts(g), hunts = open.length ? [el('h3', '', '夜の頼まれ事'), ...open.map((h) => el('div', '', h.name, el('div', 'small', `${WORLD[h.land].name}　${h.place}　日が暮れてから`)))] : [];
-    box.append(cv, el('div', 'scroll legend', el('h3', '', g.zone.name), el('div', '', goal(g)), el('div', 'small', '金の印は道、橙は前哨と門、黄は櫃、青は人、紫は頼まれた相手。'), ...hunts, el('h3', '', '歩いた所'), ...seen.map((id) => el('div', id === g.zone.id ? 'gold' : '', `${WORLD[id].name}${g.flags[`site:${id}`] ? '　主は眠った' : id === 'home' ? '' : `　レベル ${WORLD[id].level}`}`)), g.zone.id === 'home' ? null : btn('門へ帰る', () => { this.closePanel(); g.startRecall(); }, 'main')));
+    box.append(cv, el('div', 'scroll legend', el('h3', '', g.zone.name), el('div', '', goal(g)), el('div', 'legendkeys small', ...([['road', '道'], ['stair', '階段'], ['gate', '門'], ['post', '前哨'], ['chest', '櫃'], ['npc', '人'], ['boss', '主'], ['hunt', '頼まれた相手'], ['lost', '遺品'], ['spot', '触れられる物']] as const).map(([id, t]) => key(id, t))), ...hunts, el('h3', '', '歩いた所'), ...seen.map((id) => el('div', id === g.zone.id ? 'gold' : '', `${WORLD[id].name}${g.flags[`site:${id}`] ? '　主は眠った' : id === 'home' ? '' : `　レベル ${WORLD[id].level}`}`)), g.zone.id === 'home' ? null : btn('門へ帰る', () => { this.closePanel(); g.startRecall(); }, 'main')));
   }
   private notesPage(g: Game, box: HTMLElement): void {
     const l = el('div', 'scroll parch'); box.append(l);
@@ -371,7 +384,7 @@ export class Ui {
       if (this.forgeTab === 'make') {
         const cost = forgeCost(g), kind = BASES[this.forgeBase].kind;
         box.append(el('div', 'scroll list', ...Object.entries(BASES).map(([id, b]) => btn([el('span', 'cell', img(baseIcon(id), 'art')), el('span', 'nm', b.name)], () => { this.forgeBase = id; this.again(); }, id === this.forgeBase ? 'sel' : ''))),
-          el('div', 'scroll list', el('div', '', `${BASES[this.forgeBase].name}・レベル ${g.level}・逸品`), el('div', 'small', '選んだ向きの能力が二つと、特別な効果が一つ付く。残りは打ってみるまで分からない。'), costRow(cost, g.store), ...AIMS.filter((a) => canAim(a, kind)).map((a) => btn([el('span', 'nm', a.name, el('span', 'small', a.keys.map((q) => affixText(q, 0).replace(/[+\-]?0%?/, '').trim()).join('・')))], () => { const it = forge(g, this.forgeBase, a.id); this.pay(it); if (it) this.sheetItem(it); }, '', !afford(g.store, cost)))));
+          el('div', 'scroll list', el('div', '', `${BASES[this.forgeBase].name}・レベル ${g.level}・逸品`), el('div', 'small', '選んだ向きの能力が二つと、特別な効果が一つ付く。残りは打ってみるまで分からない。'), costRow(cost, g.store), ...AIMS.filter((a) => canAim(a, kind)).map((a) => btn([el('span', 'nm', a.name, el('span', 'small', a.keys.map(affixName).join('・')))], () => { const it = forge(g, this.forgeBase, a.id); this.pay(it); if (it) this.sheetItem(it); }, '', !afford(g.store, cost)))));
       } else if (this.forgeTab === 'mend') {
         const all = [...SLOTS.map((s) => g.gear[s.slot]).filter((i): i is Item => !!i), ...g.items.filter((i) => i.rank > 0).sort((a, b) => itemScore(b) - itemScore(a))];
         if (!this.pickItem || !all.includes(this.pickItem)) this.pickItem = all[0] ?? null;
@@ -407,7 +420,7 @@ export class Ui {
     this.show('small', '薬草台', (body) => {
       const g = this.g!, b = g.structs.find((q) => q.id === id); if (!b) return;
       const c = upgradeCost('herbs', b.level);
-      body.append(el('div', '', `段 ${b.level}　薬 ${g.stats.flask} つ・回復量 +${Math.round(g.stats.heal)}%`), b.level < MAX_BUILD_LEVEL ? btn([el('span', 'nm', '台を整える', el('span', 'small', b.level === 3 ? '薬がもう一つ増え、回復量 +10%' : '回復量 +10%')), costRow(c, g.store)], () => this.pay(upgrade(g, b)), 'main', !afford(g.store, c)) : el('div', 'small', 'これ以上は良くならない'));
+      body.append(el('div', '', `レベル ${b.level}　薬 ${g.stats.flask} つ・回復量 +${Math.round(g.stats.heal)}%`), b.level < MAX_BUILD_LEVEL ? btn([el('span', 'nm', '台を整える', el('span', 'small', b.level === 3 ? '薬がもう一つ増え、回復量 +10%' : '回復量 +10%')), costRow(c, g.store)], () => this.pay(upgrade(g, b)), 'main', !afford(g.store, c)) : el('div', 'small', 'これ以上は良くならない'));
     });
   }
   private rest(): void {
@@ -450,9 +463,9 @@ export class Ui {
     const k = this.host.settings.keys, h = this.hover, key = `${b.kind}|${Object.values(g.store).join()}|${this.why}|${h?.id}|${h?.level}|${h?.hp}`;
     if (this.lastText === key) return; this.lastText = key;
     const d = BUILDS[b.kind];
-    this.build.replaceChildren(el('div', 'pal', ...BUILD_KINDS.map((q, i) => { const e = btn([el('span', 'kbd', i < 10 ? String((i + 1) % 10) : ''), el('span', '', BUILDS[q].name)], () => { b.kind = q; }, q === b.kind ? 'sel' : '', !afford(g.store, BUILDS[q].cost)); e.onclick = () => { b.kind = q; }; return e; })),
+    this.build.replaceChildren(el('div', 'pal', ...BUILD_KINDS.map((q, i) => { const e = btn([img(buildIcon(q), 'mark'), i < 10 ? el('span', 'kbd', String((i + 1) % 10)) : null, el('span', 'small', BUILDS[q].name)], () => { b.kind = q; }, q === b.kind ? 'sel' : '', !afford(g.store, BUILDS[q].cost)); e.onclick = () => { b.kind = q; }; return e; })),
       el('div', 'inf', el('div', '', el('b', '', d.name), `　${d.desc}`), el('div', '', costRow(d.cost, g.store), this.why ? el('span', 'down', `　${this.why}`) : null),
-        h ? el('div', 'gold', `${BUILDS[h.kind].name}　段 ${h.level}　`, h.level < MAX_BUILD_LEVEL ? `${keyName(k.s2)} で鍛える ` : '', h.level < MAX_BUILD_LEVEL ? costRow(upgradeCost(h.kind, h.level), g.store) : null, '　右ボタンで片付ける') : null,
+        h ? el('div', 'gold', `${BUILDS[h.kind].name}　レベル ${h.level}　`, h.level < MAX_BUILD_LEVEL ? `${keyName(k.s2)} で鍛える ` : '', h.level < MAX_BUILD_LEVEL ? costRow(upgradeCost(h.kind, h.level), g.store) : null, '　右ボタンで片付ける') : null,
         el('div', 'small', `左ボタンで置く（押したまま動かすと続けて置く）　${keyName(k.s4)}・ホイールで回す　${keyName(k.s6)} ですべて直す　${keyName(k.build)} で終える`)));
   }
 

@@ -1,5 +1,5 @@
 // 並べた画像を作る。見分けられるか・使い回しが残っていないかを、同じ条件のコマを並べて見るため。
-// npm run sheets -- <effects|swings|heroes|weapons|bosses|boss|tells|arena|props|icons> [出力先] [--dark] [--noglow] [--nolabel] [--only id,id]
+// npm run sheets -- <effects|virtues|swings|heroes|weapons|bosses|boss|tells|arena|props|icons> [出力先] [--dark] [--noglow] [--nolabel] [--only id,id]
 import { mkdirSync } from 'node:fs';
 import { Stage } from './lib/stage.mjs';
 
@@ -43,6 +43,33 @@ const RUNS = {
       }, [ids.slice(k, k + 11), o]);
       await s.sheet(`${name}-${k / 11 + 1}.png`, 4);
     }
+  },
+  /** 装備の特別な効果。攻撃・技・回避・薬・被弾・撃破をひととおり起こし、その効果が初めて出た所から三コマ。 */
+  async virtues() {
+    await field();
+    await s.run(async ([ids, o]) => {
+      const g = window.lychgate.game, { VIRTUES, VIRTUE_IDS } = await import('/src/game/virtues.ts'), { makeItem, SLOTS } = await import('/src/game/gear.ts'), { makeFoe } = await import('/src/game/foe-ai.ts'), { setSkill } = await import('/src/game/learn.ts'), { hurtHero } = await import('/src/game/combat.ts');
+      let seen = 0; for (const n of ['fx', 'shoot', 'patch', 'ward']) { const f = g[n].bind(g); g[n] = (...a) => { if (!seen && new Error().stack.includes('virtues.ts')) seen = 1; return f(...a); }; }
+      const put = (dx, dy, hp) => { const f = makeFoe(g, 'zombie', g.hero.x + dx, g.hero.y + dy, 1); f.speed = 0; f.hp = f.max = hp; f.poise = f.poiseMax = hp > 1 ? 1e9 : 1; f.state = hp > 1 ? 'stagger' : 'chase'; f.stateT = 1e9; g.foes.push(f); return f; };
+      for (const id of ids ?? VIRTUE_IDS) {
+        const v = VIRTUES[id], slot = SLOTS.find((q) => v.kinds.includes(q.kind)); at(); g.patches.length = 0; g.level = 20;
+        for (const q of SLOTS) g.gear[q.slot] = null;
+        g.gear.weapon = makeItem(g.rng, { level: 8, base: 'sword', rank: 0, kind: 'weapon' }); if (slot.kind !== 'weapon') g.gear[slot.slot] = makeItem(g.rng, { level: 8, rank: 0, kind: slot.kind }); g.gear[slot.slot].virtue = id;
+        g.flags['learn:whirl'] = 1; setSkill(g, 0, 'whirl'); g.refresh(); g.stats.hp = 1e5; g.hero.hp = 6e4; g.hero.spirit = g.stats.spirit; g.hero.flasks = 3;
+        for (const [x, y] of [[44, 0], [70, -26], [66, 30], [-40, 36], [110, 6], [20, -52]]) put(x, y, 1e7); stage.settle(2); seen = 0;
+        let left = 0;
+        for (let i = 0; i < 620 && !seen; i++) {
+          if (i % 40 === 20 && i < 420) { const f = put(40, 16 - (i % 3) * 14, 1); f.burn = 1; f.burnT = 9; f.rot = 1; f.rotT = 9; }
+          if (['second', 'flame', 'hallow', 'blight'].includes(id) && i === (id === 'second' ? 72 : 30)) seen = 1; // 自分の合図を出さない効果は、通常攻撃の間を見る
+          if (id === 'miniature' && i === 126) seen = 1;
+          if (i >= 420 && i % 20 === 0) hurtHero(g, ['furnace', 'window'].includes(id) ? 1e5 * 0.6 : 40, 'blunt', g.hero.x + 30, g.hero.y - 4, { foe: g.foes[0] });
+          if (id === 'pawned' && i === 118) g.hero.spirit = 0;
+          stage.step(1, { attack: i < 100 || (i > 190 && i < 420), skills: i === 120 || i === 470 ? 1 : 0, dodge: i === 160 || i === 455, flask: i === 185, ax: g.hero.x + 80, ay: g.hero.y, mx: i > 156 && i < 175 ? 1 : 0, my: 0 });
+        }
+        for (const n of [2, 5, 9]) { stage.step(n, { ax: g.hero.x + 80, ay: g.hero.y }); stage.draw(0); stage.settle(2); stage.cells.push({ img: stage.crop(g.hero.x + 24, g.hero.y, 300, 220, 14), label: o.nolabel ? '' : `${seen ? '' : '×'}${v.owner} ${id}` }); }
+      }
+    }, [only, o]);
+    await s.sheet(`${name}.png`, 6);
   },
   /** 系統ごとの通常攻撃の三段。 */
   async swings() {
@@ -112,9 +139,9 @@ const RUNS = {
     for (const id of only ?? await s.run(async () => Object.keys((await import('/src/art/stack/boss/index.ts')).BOSS_ART))) {
       await s.run(async (o) => {
         const { BOSS_ART } = await import('/src/art/stack/boss/index.ts'), { bossFigure } = await import('/src/art/figures.ts'), { figures } = await import('/src/render/atlas.ts'); void figures; void bossFigure;
-        const g = window.lychgate.game, { makeFoe } = await import('/src/game/foe-ai.ts'), A = BOSS_ART[o.id];
+        const g = window.lychgate.game, { makeFoe } = await import('/src/game/foe-ai.ts'), { BOSSES } = await import('/src/game/deep-bosses.ts'), A = BOSS_ART[o.id];
         for (const h of [0.95, -2.2]) for (const [p, n] of Object.entries(A.n)) for (let k = 0; k < n; k++) {
-          at(); g.hero.x += 420; const f = makeFoe(g, o.id, HOME.x, HOME.y, 1, { rank: 3, boss: o.id, traits: [] }); f.heading = h; f.boss = o.id; f.moving = p === 'walk'; f.state = p === 'walk' ? 'chase' : p === 'stagger' ? 'stagger' : p === 'down' ? 'dead' : 'act';
+          at(); g.hero.x += 420; const lord = o.id in BOSSES, f = makeFoe(g, o.id, HOME.x, HOME.y, 1, lord ? { rank: 3, boss: o.id, traits: [] } : { traits: [] }); f.heading = h; if (lord) f.boss = o.id; f.moving = p === 'walk'; f.state = p === 'walk' ? 'chase' : p === 'stagger' ? 'stagger' : p === 'down' ? 'dead' : 'act';
           f.pose = p; f.poseDur = 1; f.poseHit = 0.6; f.poseT = p === 'stagger' ? k * 0.2 : n === 4 ? [0.1, 0.5, 0.65, 0.9][k] : 0; f.walk = (k + 0.1) / 4;
           if (p === 'down') g.bodies.push({ id: f.id, kind: o.id, x: f.x, y: f.y, heading: h, dir: h, t: 1, rank: 3, scale: 1, tint: 0, used: false }); else g.foes.push(f);
           stage.cam(HOME.x, HOME.y, 2.6); for (let i = 0; i < 3; i++) stage.draw(0); stage.cells.push({ img: stage.crop(HOME.x, HOME.y, 250, 270, 34), label: o.nolabel ? '' : `${p} ${k}` });
@@ -170,10 +197,11 @@ const RUNS = {
   /** 技と装備の絵を、名前と並べて大きく。 */
   async icons() {
     await s.start({ zone: 'home', origin: 'knight' });
-    for (const kind of ['skills', 'items']) {
+    for (const kind of ['skills', 'items', 'marks']) {
       await s.run(async (kind) => {
         const I = await import('/src/ui/icons.ts'), { SKILLS } = await import('/src/game/skills.ts'), { BASES } = await import('/src/game/gear.ts'), { UNIQUES } = await import('/src/game/uniques.ts');
-        const list = kind === 'skills' ? Object.values(SKILLS).map((k) => [I.skillIcon(k.id), k.name]) : [...Object.keys(BASES).flatMap((b) => [0, 1, 2, 3].map((q) => [I.itemArt({ base: b, level: q * 12 + 1 }), `${BASES[b].names?.[q] ?? b}`])), ...Object.values(UNIQUES).map((u) => [I.uniqueArt(u.id), u.name])];
+        const { buildIcon, modIcon, talentIcon, MARKED } = await import('/src/ui/marks.ts'), { MODS } = await import('/src/game/mods.ts'), { TALENTS } = await import('/src/game/talents.ts');
+        const list = kind === 'marks' ? [...MARKED.builds.map((k) => [buildIcon(k), k]), ...MARKED.mods.map((k) => [modIcon(k), MODS[k].name]), ...MARKED.talents.map((k) => [talentIcon(k, TALENTS[k].line), TALENTS[k].name])] : kind === 'skills' ? Object.values(SKILLS).map((k) => [I.skillIcon(k.id), k.name]) : [...Object.keys(BASES).flatMap((b) => [0, 1, 2, 3].map((q) => [I.itemArt({ base: b, level: q * 12 + 1 }), `${BASES[b].names?.[q] ?? b}`])), ...Object.values(UNIQUES).map((u) => [I.uniqueArt(u.id), u.name])];
         for (const [u, label] of list) { const im = new Image(); im.src = u; await im.decode(); const c = document.createElement('canvas'); c.width = c.height = 124; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.fillStyle = '#2a2622'; x.fillRect(0, 0, 124, 124); x.drawImage(im, 6, 6, im.width * 4, im.height * 4); stage.cells.push({ img: c, label }); }
       }, kind);
       await s.sheet(`${name}-${kind}.png`, 12);

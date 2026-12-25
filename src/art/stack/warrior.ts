@@ -95,7 +95,7 @@ put(BASE, TRIM, R(0xeac878, 0xbc9148, 0x7e5e2e, 0x4a381d)); put(BASE, GLOVE, R(0
 const IRONS: Ramp[] = [R(0x959ba0, 0x6c7278, 0x464b52, 0x2a2d33), R(0xaab2b8, 0x7d868e, 0x515961, 0x31363d), R(0xc6ced4, 0x949ea7, 0x606a74, 0x394048), R(0xe8e6da, 0xb9b8ae, 0x7f7e78, 0x4c4c4c)];
 const HUES: Record<OriginId, { main: Ramp; main2: Ramp; cape: Ramp; acc: Ramp; fur?: Ramp; plate?: Ramp }> = {
   knight: { main: R(0xb5403a, 0x842c2a, 0x561d1e, 0x351314), main2: R(0x474c58, 0x333742, 0x23262e, 0x16181d), cape: R(0x4c5468, 0x343a4b, 0x232733, 0x171a22), acc: R(0xd65a4a, 0xa83a32, 0x6c2422, 0x401618), plate: R(0xb4bac4, 0x808793, 0x525864, 0x30343d) },
-  watch: { main: R(0xd2ae62, 0xa58443, 0x6e572e, 0x45371f), main2: R(0x5b6f86, 0x42526a, 0x2c3749, 0x1c2430), cape: R(0x5b6f86, 0x42526a, 0x2c3749, 0x1c2430), acc: R(0xe6c26e, 0xb48f45, 0x74592b, 0x47371c) },
+  watch: { main: R(0xe0bc6c, 0xb8924a, 0x7c6233, 0x4b3b21), main2: R(0x5f7da6, 0x415c86, 0x2b3e5e, 0x1b283d), cape: R(0x5b6f86, 0x42526a, 0x2c3749, 0x1c2430), acc: R(0xe6c26e, 0xb48f45, 0x74592b, 0x47371c) },
   cleanser: { main: R(0xf0e8d2, 0xcac0a6, 0x8d846f, 0x595345), main2: R(0x9c3a38, 0x742a2a, 0x4b1c1e, 0x2f1315), cape: R(0xe0d6bc, 0xb8ad92, 0x7d745f, 0x4e483b), acc: R(0xf0cb70, 0xc4983f, 0x80602b, 0x4c391c) },
   sexton: { main: R(0x4a4a54, 0x33333c, 0x232329, 0x17171b), main2: R(0x5e5246, 0x443a32, 0x2e2722, 0x1e1a17), cape: R(0x3c3c46, 0x292931, 0x1c1c22, 0x131317), acc: R(0x8fae9c, 0x64806f, 0x415549, 0x28352e) },
   herbalist: { main: R(0x7f8a58, 0x5c6640, 0x3d442b, 0x272c1d), main2: R(0x9a7650, 0x6f5338, 0x493726, 0x2e2319), cape: R(0x5d6644, 0x434a32, 0x2d3222, 0x1d2017), acc: R(0xe8d9b4, 0xbfae88, 0x827658, 0x504938) },
@@ -194,12 +194,14 @@ const BODIES: Record<OriginId, (b: Body) => void> = {
     head(b, [-3, -3, HEAD - 1.4], [3, 3.6, HEAD + 5.6], (x, y, z) => { const h = z - HEAD + 1.4, top = h > 4.6 ? Math.sqrt(Math.max(0, 1 - ((h - 4.6) / 2.4) ** 2)) : 1, ry = (y > 0 ? 3 - Math.abs(x) * 0.24 : 2.6) * top, rx = 2.5 * top; return (x / rx) ** 2 + (y / ry) ** 2 <= 1 ? (y > 0.6 && h > 3 && h < 4 ? VOID : Math.abs(x) < 0.5 && y > 0 ? LIT : PLATE) : 0; });
     const w = b.f % 2 ? 0.8 : 0, sw = b.g.sway, pl: V3[] = [[0, 1.4, HEAD + 5.6], [0, -0.6, HEAD + 7], [0, -3, HEAD + 6.4], [0, -5 - sw * 0.5, HEAD + 4 - w], [0, -6 - sw, HEAD + 0.6 - w]]; for (let i = 0; i < 4; i++) hcap(b, pl[i], pl[i + 1], i < 2 ? 1.3 : 1.1, ACC, Part.Extra);
   },
-  // 見張り：つばの広い兜と鎖の頭巾、綿入れに鎖帷子、腰の灯
+  // 見張り：膝まで届く鎖帷子に細い紋章衣、つばの広い鉄の兜、腰の灯
   watch(b) {
-    legs(b, MAIN2, LEATHER, 1.6); trunk(b, (x, y, z) => (z > WAIST + 3.4 ? MAILM : Math.floor((Math.atan2(x, y) + 9) * 3.4) % 3 === 0 ? MAIN2 : MAIN), 3.2, 4.7); skirt(b, 8.4, 2, (x, y, z) => (z < 9.6 ? MAILM : Math.floor((Math.atan2(x, y) + 9) * 3.4) % 3 === 0 ? MAIN2 : MAIN)); belt(b);
-    cape(b, 12.4, 5.6, CAPE, { ragged: 0.12, side: 1.5 }); arms(b, MAIN, MAILM); for (const s of [-1, 1]) pauldron(b, s, [2.3, 2.6, 1.7], MAILM);
-    hball(b, [0, 0, HEAD + 0.4], 3.2, 3, 3.2, (x, y, z) => (y > 1.4 && Math.abs(x) < 1.8 && z > HEAD - 0.4 ? 0 : MAILM)); face(b, { beard: true });
-    head(b, [-6, -6, HEAD + 2.6], [6, 6, HEAD + 7], (x, y, z) => { const h = z - HEAD - 3, r = Math.hypot(x, y * 0.96); return h < 1 ? (r < 5.1 && r > 1.6 && h > -0.4 ? (r > 4.4 ? ARMOR_HI : ARMOR) : 0) : r < 2.9 * Math.sqrt(Math.max(0, 1 - (h / 3.6) ** 2)) ? (Math.abs(x) < 0.5 ? ARMOR_HI : ARMOR) : 0; });
+    const links = (x: number, y: number, z: number): number => ((Math.floor(z * 1.15) + Math.floor((Math.atan2(x, y) + 9) * 3.2)) % 3 === 0 && Math.floor(z * 1.15) % 2 ? S.DARK : MAILM);
+    const tabard = (x: number, y: number, z: number): number => (Math.abs(x) > (y > 0 ? 1.9 : 2.2) ? links(x, y, z) : Math.abs(x) > 1.4 ? MAIN : Math.abs(z - WAIST - 4) + Math.abs(x) * 1.2 < 1.7 && y > 0 ? MAIN : MAIN2);
+    legs(b, LEATHER, ARMOR, 1.6); cape(b, 11, 5.4, CAPE, { ragged: 0.12, side: 0.8 }); trunk(b, tabard, 3.3, 4.8, 2.3, 2.9); skirt(b, 7, 1.8, (x, y, z) => (Math.abs(x) < 2.1 ? (z < 8 ? MAIN : tabard(x, y, z)) : z < 7.8 && Math.floor((Math.atan2(x, y) + 9) * 4) % 2 ? 0 : links(x, y, z)), { open: 0.5 }); belt(b);
+    arms(b, MAILM, LEATHER, 1.5); for (const s of [-1, 1]) pauldron(b, s, [2.7, 2.8, 1.8], ARMOR_HI, { up: 0.3, rim: ARMOR });
+    hball(b, [0, -0.2, HEAD + 0.2], 2.9, 2.8, 3.2, (x, y, z) => (y > 1.2 && Math.abs(x) < 1.7 && z > HEAD - 0.6 ? 0 : MAILM)); face(b, { beard: true });
+    head(b, [-6, -6, HEAD + 2], [6, 6, HEAD + 8.4], (x, y, z) => { const r = Math.hypot(x, y * 0.94), h = z - HEAD - 3.6, droop = h + Math.max(0, r - 2.6) * 0.28; if (droop > -0.5 && droop < 0.7 && r < 5.5 && r > 1.6) return r > 4.6 ? ARMOR_HI : ARMOR; return h >= 0 && r < 2.75 * Math.sqrt(Math.max(0, 1 - (h / 4.4) ** 2)) ? (Math.abs(x) < 0.55 ? ARMOR_HI : h < 1.4 ? S.DARK : ARMOR) : 0; });
     const p = b.T([4.2, 0.8, WAIST - 1]); b.m.box(Part.Extra, p[0] - 1.3, p[1] - 1.3, p[2] - 4, p[0] + 1.3, p[1] + 1.3, p[2], (_x, _y, z) => (z > p[2] - 0.9 || z < p[2] - 3.4 ? S.DARK : LAMP));
   },
   // 祓い手：白い長衣に胸甲、赤い襟帯、後ろへ高く立つ頭巾

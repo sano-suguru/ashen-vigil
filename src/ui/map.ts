@@ -1,4 +1,4 @@
-// 地図：歩いて見えた所だけを描く。小さな地図（画面の隅）と、広げた地図で同じ絵を使う。
+// 地図：歩いて見えた所だけを描く。小さな地図（画面の隅）は暗い皮に、広げた地図は羊皮紙に墨で描く。印は色だけでなく形で見分ける。
 import type { Game } from '../game/game';
 import { nextRoads } from '../game/hordes';
 import { openHunts } from '../game/hunting';
@@ -6,6 +6,45 @@ import { GRID_W, WORLD_W } from '../game/constants';
 import { FREE, SOLID, SHUT, WATERY } from '../world/zone';
 import { G_BRIDGE, G_OLDROAD, G_PAVE, G_ROAD } from '../world/surface';
 import { spotShown } from '../game/spots';
+import type { Zone } from '../world/zone';
+import { noise, Pix, T } from './draw';
+
+/** 印の絵。小さな地図でも形で分かるよう、7〜11 画素で描く。 */
+const MARKS: Record<string, (p: Pix) => void> = {
+  road: (p) => { p.poly([[1, 1], [5, 4.5], [1, 8]], T.gold, 0.6); p.poly([[4, 1], [8, 4.5], [4, 8]], T.gold, 0.4); },
+  stair: (p) => { for (let i = 0; i < 4; i++) p.fill(i * 2, 7 - i * 2, 8, 8 - i * 2, (_x, y) => (y === 7 - i * 2 ? 0xe0d8c0 : 0x7c766c)); },
+  gate: (p) => { p.fill(1, 1, 7, 8, (x, y) => (Math.hypot(x - 4, y - 4) > 3.6 && y < 4 ? -1 : x === 1 || x === 7 || y < 2 || (y < 4 && Math.hypot(x - 4, y - 4) > 2.6) ? 0xd8ceb4 : 0x5a3a24)); },
+  npc: (p) => { p.ball(4, 2.4, 1.7, [0x8a6a4c, 0xe0bc94, 0xf0d4b0]); p.poly([[1, 8], [2.4, 4.6], [5.6, 4.6], [7, 8]], T.blue, 0.6); },
+  chest: (p) => { p.fill(0, 2, 8, 7, (x, y) => (x === 4 && y === 4 ? 0xfff0a0 : y === 4 || x === 0 || x === 8 ? 0xd09a40 : 0x8a5630)); },
+  post: (p) => { p.flame(4, 6, 6, 4.4, 1); p.fill(1, 7, 7, 8, () => 0x8a7e6c); },
+  spot: (p) => { p.poly([[4, 0.4], [7.6, 4], [4, 7.6], [0.4, 4]], T.bone, 0.6); },
+  boss: (p) => { p.ball(4, 3.6, 3.6, T.bone); p.fill(2, 6, 6, 8, (x) => (x % 2 ? 0x3a2c22 : 0xd8ccae)); for (const x of [2, 3, 5, 6]) p.set(x, 4, 0x7a1812); },
+  hunt: (p) => { p.fill(0, 1, 8, 7, (x, y) => (Math.abs(y - 4) <= 3 - Math.abs(x - 4) * 0.72 ? (Math.hypot(x - 4, y - 4) < 1.5 ? 0x2a1430 : 0xc890d8) : -1)); },
+  lost: (p) => { p.fill(3, 4, 5, 8, () => 0xe8dcc0); p.flame(4, 3.4, 3.6, 3, 2, T.gold); },
+  lamp: (p) => { p.flame(4.5, 8, 8, 6, 1, T.gold); },
+  man: (p) => { p.fill(1, 0, 3, 1, () => 0xe0bc94); p.fill(0, 2, 4, 4, (x, y) => (y < 4 && (x === 0 || x === 4) ? -1 : 0x6f9cc0)); }, // 隅の地図の人。広げた地図の絵のままだと、集まった所で重なる
+  foe: (p) => { p.fill(0, 0, 2, 2, () => 0xd0412c); },
+  horde: (p) => { p.poly([[4, 0.6], [8, 7.6], [0.2, 7.6]], T.blood, 0.62); p.set(4, 3, 0xffe8c0); p.set(4, 4, 0xffe8c0); p.set(4, 6, 0xffe8c0); },
+};
+const baked = new Map<string, HTMLCanvasElement>();
+export function mark(id: string): HTMLCanvasElement {
+  let c = baked.get(id); if (c) return c;
+  const n = id === 'foe' ? 3 : id === 'man' ? 5 : 9, a = new Pix(n); MARKS[id](a); const m = n + 2; c = document.createElement('canvas'); c.width = c.height = m; const x = c.getContext('2d')!;
+  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const v = a.get(i - 1, j - 1), e = v < 0 && (a.get(i, j - 1) >= 0 || a.get(i - 2, j - 1) >= 0 || a.get(i - 1, j) >= 0 || a.get(i - 1, j - 2) >= 0); if (v >= 0 || e) { x.fillStyle = `#${(e ? 0x17100c : v).toString(16).padStart(6, '0')}`; x.fillRect(i, j, 1, 1); } }
+  baked.set(id, c); return c;
+}
+const spotMark = (k: string): string => (k === 'npc' || k === 'chest' || k === 'post' || k === 'gate' ? k : 'spot');
+/** 歩ける所か。 */
+const walk = (z: Zone, x: number, y: number): boolean => { if (x < 0 || y < 0 || x >= GRID_W || y >= GRID_W) return false; const n = z.nav[Math.floor(x) + Math.floor(y) * GRID_W]; return n === FREE || n === WATERY; };
+/** 地形の一画素。ox, oy は紙の上の画素（網目をそろえる）、d は画素の幅（マス）。 */
+function ink(z: Zone, gx: number, gy: number, ox: number, oy: number, d: number, paper: boolean): number {
+  const at = (x: number, y: number): number => (x < 0 || y < 0 || x >= GRID_W || y >= GRID_W ? SOLID : z.nav[Math.floor(x) + Math.floor(y) * GRID_W]), n = at(gx, gy), s = z.ground[Math.floor(gx) + Math.floor(gy) * GRID_W];
+  const open = (q: number): boolean => q === FREE || q === WATERY, hatch = (ox + oy) % 4 === 0;
+  const edge = n === SOLID && (open(at(gx - d, gy)) || open(at(gx + d, gy)) || open(at(gx, gy - d)) || open(at(gx, gy + d)));
+  const road = s === G_ROAD || s === G_OLDROAD || s === G_PAVE || s === G_BRIDGE, sp = noise(ox, oy, 3);
+  if (paper) return n === WATERY ? ((oy + Math.round(Math.sin(ox * 0.7) * 1.2)) % 4 === 0 ? 0x4c6878 : 0x9aa48e) : n === SOLID ? (edge ? 0x3a2618 : hatch ? 0x8a6c48 : 0xa88a5e) : n === SHUT ? 0x8a3a24 : n !== FREE ? 0x7a5432 : road ? (sp > 0.93 ? 0xcdb488 : 0xe6d3a8) : sp > 0.95 ? 0xa48a5e : 0xc4a978;
+  return n === WATERY ? (hatch ? 0x5c8496 : 0x36525f) : n === SOLID ? (edge ? 0x9a8c72 : hatch ? 0x35302a : 0x262220) : n === SHUT ? 0x9a4a2c : n !== FREE ? 0xa87c4c : road ? 0xa8966c : 0x5e5644;
+}
 
 const N = 256, S = GRID_W / N, SEE = 25;
 export class MapView {
@@ -34,35 +73,50 @@ export class MapView {
     this.draw(g, this.mini, 46, false);
   }
   private paint(g: Game): void {
-    const z = g.zone, ctx = this.base.getContext('2d')!, im = ctx.createImageData(N, N);
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const k = Math.floor(x * S + S / 2) + Math.floor(y * S + S / 2) * GRID_W, n = z.nav[k], s = z.ground[k], road = s === G_ROAD || s === G_OLDROAD || s === G_PAVE || s === G_BRIDGE;
-      const c = n === WATERY ? [58, 82, 96] : n === SOLID ? [44, 40, 36] : n === SHUT ? [120, 60, 40] : n !== FREE ? [150, 116, 72] : road ? [156, 138, 104] : [98, 92, 74];
-      im.data.set([c[0], c[1], c[2], 255], (x + y * N) * 4);
-    }
+    const ctx = this.base.getContext('2d')!, im = ctx.createImageData(N, N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const c = ink(g.zone, x * S + S / 2, y * S + S / 2, x, y, S, false); im.data.set([c >> 16, (c >> 8) & 255, c & 255, 255], (x + y * N) * 4); }
     ctx.putImageData(im, 0, 0);
   }
   private fog(): void { const c = this.seenImg.getContext('2d')!, im = c.createImageData(N, N); for (let i = 0; i < N * N; i++) im.data[i * 4 + 3] = this.seen[i] ? 255 : 0; c.putImageData(im, 0, 0); }
   private known(x: number, y: number): boolean { return !!this.seen[Math.floor((x * N) / WORLD_W) + Math.floor((y * N) / WORLD_W) * N]; }
 
-  /** half は映す半分の広さ（地図の点）。0 なら全体。 */
+  /** half は映す半分の広さ（地図の点）。0 なら、歩いた所が紙いっぱいに入る広さ。 */
   draw(g: Game, cv: HTMLCanvasElement, half: number, big: boolean): void {
-    const ctx = cv.getContext('2d')!, W = cv.width, k = N / WORLD_W, hx = g.hero.x * k, hy = g.hero.y * k, z = g.zone;
-    const x0 = half ? hx - half : 0, y0 = half ? hy - half : 0, w = half ? half * 2 : N, s = W / w;
+    const ctx = cv.getContext('2d')!, W = cv.width, k = N / WORLD_W, z = g.zone;
+    let x0 = g.hero.x * k - half, y0 = g.hero.y * k - half, s = W / (half * 2);
     ctx.imageSmoothingEnabled = false;
-    ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, W, W);
-    ctx.drawImage(this.seenImg, x0, y0, w, w, 0, 0, W, W);
-    ctx.globalCompositeOperation = 'source-in'; ctx.drawImage(this.base, x0, y0, w, w, 0, 0, W, W);
-    ctx.globalCompositeOperation = 'source-over';
-    const dot = (x: number, y: number, r: number, c: string, clamp = false): void => { let X = (x * k - x0) * s, Y = (y * k - y0) * s; if (clamp) { X = Math.max(3, Math.min(W - 3, X)); Y = Math.max(3, Math.min(W - 3, Y)); } ctx.fillStyle = '#120f0e'; ctx.fillRect(X - r - 1, Y - r - 1, r * 2 + 2, r * 2 + 2); ctx.fillStyle = c; ctx.fillRect(X - r, Y - r, r * 2, r * 2); };
-    const u = big ? 2 : 1;
-    for (const p of z.portals) if (this.known(p.x, p.y)) dot(p.x, p.y, 2 * u, '#d8b060');
-    for (const q of z.spots) if (this.known(q.x, q.y) && spotShown(g, q)) dot(q.x, q.y, u + 0.5, q.kind === 'npc' ? '#8fb4d0' : q.kind === 'chest' ? '#f0c860' : q.kind === 'post' || q.kind === 'gate' ? '#e08a34' : '#e8dcc0');
-    for (const h of openHunts(g)) if (h.land === z.id) { const m = z.mark(h.at); dot(m.x, m.y, 2 * u, '#c98ad0', true); }
-    if (g.lost?.zone === z.id) dot(g.lost.x, g.lost.y, 2 * u, '#ffe08a', true);
-    if (z.id === 'home') { const l = z.mark('lamp'); dot(l.x, l.y, 2 * u, '#f0c860', true); if (g.plan && g.plan.day - g.day <= 1) for (const r of !g.horde ? g.plan.roads : g.horde.lull > 0 ? nextRoads(g.horde) : g.horde.roads) { const e = z.mark(`road${r}`); dot(e.x, e.y, 2 * u, '#c4452f', true); } }
-    for (const f of g.foes) { if (f.state === 'dead' || f.hidden) continue; if (f.horde || (f.state !== 'sleep' && Math.hypot(f.x - g.hero.x, f.y - g.hero.y) < 420)) dot(f.x, f.y, f.rank === 3 ? 2 * u : u * 0.7, '#c4452f', f.rank === 3); }
-    const a = g.hero.aim, X = (hx - x0) * s, Y = (hy - y0) * s, r = 4 * u;
-    ctx.fillStyle = '#fff6dc'; ctx.strokeStyle = '#120f0e'; ctx.beginPath(); ctx.moveTo(X + Math.cos(a) * r, Y + Math.sin(a) * r); ctx.lineTo(X + Math.cos(a + 2.5) * r, Y + Math.sin(a + 2.5) * r); ctx.lineTo(X + Math.cos(a - 2.5) * r, Y + Math.sin(a - 2.5) * r); ctx.closePath(); ctx.fill(); ctx.stroke();
+    if (big) {
+      let ax = N, ay = N, bx = 0, by = 0; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (this.seen[x + y * N] && walk(z, x * S, y * S)) { ax = Math.min(ax, x); bx = Math.max(bx, x); ay = Math.min(ay, y); by = Math.max(by, y); }
+      s = Math.max(1, Math.min(4, W / (Math.max(bx - ax, by - ay) + 14))); x0 = (ax + bx - W / s) / 2; y0 = (ay + by - W / s) / 2;
+      this.sheet(z, ctx, W, x0, y0, s);
+    } else {
+      const w = half * 2;
+      ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, W, W); ctx.drawImage(this.seenImg, x0, y0, w, w, 0, 0, W, W);
+      ctx.globalCompositeOperation = 'source-in'; ctx.drawImage(this.base, x0, y0, w, w, 0, 0, W, W); ctx.globalCompositeOperation = 'source-over';
+    }
+    const put = (x: number, y: number, id: string, clamp = false): void => { const m = mark(id), r = m.width / 2; let X = (x * k - x0) * s, Y = (y * k - y0) * s; if (clamp) { X = Math.max(r, Math.min(W - r, X)); Y = Math.max(r, Math.min(W - r, Y)); } ctx.drawImage(m, Math.round(X - r), Math.round(Y - r)); };
+    for (const q of z.spots) if (this.known(q.x, q.y) && spotShown(g, q)) put(q.x, q.y, !big && q.kind === 'npc' ? 'man' : spotMark(q.kind));
+    for (const p of z.portals) if (this.known(p.x, p.y)) put(p.x, p.y, p.look);
+    for (const h of openHunts(g)) if (h.land === z.id) { const m = z.mark(h.at); put(m.x, m.y, 'hunt', true); }
+    if (g.lost?.zone === z.id) put(g.lost.x, g.lost.y, 'lost', true);
+    if (z.id === 'home') { const l = z.mark('lamp'); put(l.x, l.y, 'lamp', true); if (g.plan && g.plan.day - g.day <= 1) for (const r of !g.horde ? g.plan.roads : g.horde.lull > 0 ? nextRoads(g.horde) : g.horde.roads) { const e = z.mark(`road${r}`); put(e.x, e.y, 'horde', true); } }
+    for (const f of g.foes) { if (f.state === 'dead' || f.hidden) continue; if (f.horde || (f.state !== 'sleep' && Math.hypot(f.x - g.hero.x, f.y - g.hero.y) < 420)) put(f.x, f.y, f.rank === 3 ? 'boss' : 'foe', f.rank === 3); }
+    // 自分は、向きの分かる矢じり。画素の角を保つため、線でなく点で塗る。
+    const a = g.hero.aim, X = Math.round((g.hero.x * k - x0) * s), Y = Math.round((g.hero.y * k - y0) * s), c = Math.cos(a), n = Math.sin(a);
+    const inside = (u: number, v: number, e: number): boolean => { const f = u * c + v * n, w = Math.abs(-u * n + v * c); return f > -3.4 - e && f < 5 + e && w < (5 + e - f) * 0.44 + e * 0.3 && !(f < -1.6 - e && w < 1.2 - e); };
+    for (const [e, col] of [[1.2, '#120f0e'], [0, '#fff6dc']] as const) { ctx.fillStyle = col; for (let v = -7; v <= 7; v++) for (let u = -7; u <= 7; u++) if (inside(u, v, e)) ctx.fillRect(X + u, Y + v, 1, 1); }
+  }
+  /** 広げた地図の地形。紙の画素のまま描き、歩いた所の縁は墨がかすれて終わる。 */
+  private sheet(z: Zone, ctx: CanvasRenderingContext2D, W: number, x0: number, y0: number, s: number): void {
+    const im = ctx.createImageData(W, W);
+    // 網目は歩ける所の縁のまわりだけ。奥まで塗ると、土地の外の四角い端が見える。
+    const near = new Uint8Array(N * N), R = Math.ceil(9 / s) + 1; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (walk(z, x * S + S / 2, y * S + S / 2)) for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (i * i + j * j <= R * R && x + i >= 0 && x + i < N && y + j >= 0 && y + j < N) near[x + i + (y + j) * N] = 1;
+    const seen = (x: number, y: number): number => { x = Math.floor(x); y = Math.floor(y); return x < 0 || y < 0 || x >= N || y >= N ? 0 : this.seen[x + y * N] & near[x + y * N]; };
+    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+      const mx = x0 + x / s, my = y0 + y / s, sp = noise(x, y, 1), far = 3.2 * noise(x >> 1, y >> 1, 9);
+      const c = seen(mx, my) && seen(mx + far, my) && seen(mx - far, my) && seen(mx, my + far) && seen(mx, my - far) ? ink(z, mx * S, my * S, x, y, S / s, true) : sp > 0.97 ? 0x8c7048 : noise(x >> 3, y >> 3, 4) > 0.8 && sp > 0.5 ? 0xa3865a : 0xaa8e60;
+      im.data.set([c >> 16, (c >> 8) & 255, c & 255, 255], (x + y * W) * 4);
+    }
+    ctx.putImageData(im, 0, 0);
   }
 }

@@ -14,14 +14,6 @@
 - TrueType 化：自家製フォント工房「JFドットフォント」（東雲明朝14と同じ jfdotfont-20150527 に入っている `JF-Dot-k12x10.ttf`）
 - ライセンス：パブリックドメイン
 
-## misaki-mincho.woff2 — 美咲明朝
-
-- Copyright(C) 2002-2021 Num Kadoma（https://littlelimit.net/misaki.htm 、misaki_ttf_2021-05-05）
-- ライセンス：
-  > These fonts are free softwares.
-  > Unlimited permission is granted to use, copy, and distribute it, with or without modification, either commercially and noncommercially.
-  > THESE FONTS ARE PROVIDED "AS IS" WITHOUT WARRANTY.
-
 ## cinzel-decorative-700.woff2 — Cinzel Decorative Bold
 
 - Copyright 2012 Natanael Gama（Reserved Font Name 'Cinzel'。配布元は Fontsource の `@fontsource/cinzel-decorative` 5.3.0 のラテン文字の woff2）

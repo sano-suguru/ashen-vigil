@@ -102,6 +102,8 @@ export class Game {
   orbs: Orbit[] = [];
   stuck: { x: number; y: number; t: number; dir: number }[] = [];
   structs: Structure[] = [];
+  /** 主人公が最後に自分で打った敵。従えた者はこれに向かう。 */
+  focus = 0; focusT = 0;
   toggles: Record<string, { r: number; hit: Hit; hp: number; tick: number }> = {};
   parry: { t: number; f: () => void } | null = null;
   onWardBreak: (() => void) | null = null;
@@ -115,6 +117,8 @@ export class Game {
   /** いま戦っている主。 */
   boss: Foe | null = null;
 
+  /** 測る道具が、当たりを一つずつ聞く口。 */
+  probe: ((f: Foe, h: Hit | null, dmg: number) => void) | null = null;
   tally = { kills: 0, dealt: 0, hurt: 0, deaths: 0, time: 0, bosses: 0, hordes: 0 };
   lastIntent: Intent = { ...NO_INTENT };
   readonly heroFlow = new Flow(false, 1100);
@@ -321,12 +325,15 @@ export class Game {
 
   private updateAllies(dt: number): void {
     const h = this.hero;
+    // 従えた者は、主人公が打った敵へ向かう。指していない間は、すぐ近くへ来た者だけを払う（放っておいて敵が減る遊びにしない）。
+    if (this.focusT > 0) this.focusT -= dt;
+    const mark = this.allies.length && this.focusT > 0 ? this.foes.find((f) => f.id === this.focus && f.state !== 'dead' && !f.hidden) : undefined;
     for (const a of this.allies) {
       a.t += dt; a.poseT += dt;
       if (a.kind === 'decoy') continue;
       if (a.cd > 0) a.cd -= dt;
       a.moving = false;
-      const f = this.nearest(a.x, a.y, 230), dh = hypot(h.x - a.x, h.y - a.y);
+      const f = mark && hypot(mark.x - a.x, mark.y - a.y) < 340 ? mark : this.nearest(a.x, a.y, 96), dh = hypot(h.x - a.x, h.y - a.y);
       let tx = h.x, ty = h.y, stop = 46;
       if (f && dh < 420) { tx = f.x; ty = f.y; stop = a.reach + f.r - 4; }
       const dx = tx - a.x, dy = ty - a.y, d = hypot(dx, dy);
@@ -391,11 +398,12 @@ export class Game {
       o.t += dt;
       const c = o.still ?? h;
       for (let i = 0; i < o.n; i++) {
+        if (o.fuel[i] <= 0) continue;
         const a = o.t * 3.4 + (i / o.n) * 6.283, x = c.x + Math.cos(a) * o.r, y = c.y + Math.sin(a) * o.r;
-        for (const f of this.foesNear(x, y, 32)) { if (f.state === 'dead' || f.hidden || hypot(f.x - x, f.y - y) > f.r + 11 || (o.seen.get(f.id) ?? 0) > o.t) continue; o.seen.set(f.id, o.t + 0.42); hitFoe(this, f, o.hit, c.x, c.y); }
+        for (const f of this.foesNear(x, y, 32)) { if (f.state === 'dead' || f.hidden || hypot(f.x - x, f.y - y) > f.r + 11 || (o.seen.get(f.id) ?? 0) > o.t) continue; o.seen.set(f.id, o.t + 0.5); hitFoe(this, f, o.hit, c.x, c.y); if (--o.fuel[i] <= 0) { this.fx({ k: 'allygone', x, y, text: 'lamp' }); break; } }
       }
     }
-    this.orbs = this.orbs.filter((o) => o.t < o.life);
+    this.orbs = this.orbs.filter((o) => o.t < o.life && o.fuel.some((n) => n > 0));
     for (const s of this.stuck) s.t -= dt;
     this.stuck = this.stuck.filter((s) => s.t > 0);
   }
@@ -411,7 +419,11 @@ export class Game {
       if (p.team === 'hero') {
         if (p.kind === 'bell') this.fx({ k: 'bell', x: p.x, y: p.y, r: p.r });
         if (p.kind === 'smoke' && inShape(s, h.x, h.y, 0)) this.heal(this.stats.hp * 0.03);
-        for (const f of this.foesNear(p.x, p.y, p.r + 30)) if (f.state !== 'dead' && f.state !== 'sleep' && inShape(s, f.x, f.y, f.r)) { if (p.hit.dmg > 0) hitFoe(this, f, { ...p.hit, far: true, stop: 0 }, p.x, p.y); else { if (p.hit.oil) f.oil = Math.max(f.oil, p.hit.oil); if (p.hit.slow) f.slow = Math.max(f.slow, p.hit.slow); } }
+        for (const f of this.foesNear(p.x, p.y, p.r + 30)) if (f.state !== 'dead' && f.state !== 'sleep' && inShape(s, f.x, f.y, f.r)) { if (p.hit.dmg > 0) {
+          // 重なった火や沼は、一つ分だけ焼く。据えた鐘だけは、置いた数だけ鳴る。
+          if (p.kind !== 'bell') { if (f.cds[`on.${p.kind}`] > 0) continue; f.cds[`on.${p.kind}`] = p.every * 0.95; }
+          hitFoe(this, f, { ...p.hit, far: true, stop: 0, ...(p.kind === 'bell' ? {} : { quiet: true }) }, p.x, p.y);
+        } else { if (p.hit.oil) f.oil = Math.max(f.oil, p.hit.oil); if (p.hit.slow) f.slow = Math.max(f.slow, p.hit.slow); } }
       } else if (h.dead <= 0 && inShape(s, h.x, h.y, -3) && h.ghost <= 0) this.heroDot(p.hit.dmg, p.hit.type);
     }
     this.patches = this.patches.filter((p) => p.t < p.life);
@@ -428,7 +440,7 @@ export class Game {
     for (const k in this.toggles) {
       const t = this.toggles[k];
       if (t.hp) h.hp = Math.max(1, h.hp - this.stats.hp * t.hp * dt);
-      if ((t.tick -= dt) <= 0) { t.tick = 0.45; for (const f of this.foesNear(h.x, h.y, t.r + 20)) if (f.state !== 'dead' && f.state !== 'sleep' && hypot(f.x - h.x, f.y - h.y) < t.r + f.r) hitFoe(this, f, { ...t.hit, far: true, stop: 0 }, h.x, h.y); }
+      if ((t.tick -= dt) <= 0) { t.tick = 0.45; for (const f of this.foesNear(h.x, h.y, t.r + 20)) if (f.state !== 'dead' && f.state !== 'sleep' && hypot(f.x - h.x, f.y - h.y) < t.r + f.r) hitFoe(this, f, { ...t.hit, far: true, stop: 0, quiet: true }, h.x, h.y); }
     }
   }
 
@@ -591,6 +603,28 @@ export class Game {
     } };
   }
   refund(id: string): void { const i = this.skillBar.findIndex((s) => s?.id === id), P = this.params[i], h = this.hero; if (!P) return; h.spirit = Math.min(this.stats.spirit, h.spirit + P.cost); if (P.hp) h.hp = Math.min(this.stats.hp, h.hp + this.stats.hp * P.hp); h.cds[id] = 0.3; }
+  /** 灯がまわりを巡っているか。 */
+  lit(): boolean { return this.orbs.some((o) => o.fuel.some((n) => n > 0)); }
+  /** 巡る灯を、狙った所へ投げつける。残り火の多い灯ほど強く当たる。 */
+  throwLamps(ax: number, ay: number): void {
+    const h = this.hero; let n = 0;
+    for (const o of this.orbs) {
+      const c = o.still ?? h;
+      o.fuel.forEach((left, i) => {
+        if (left <= 0) return;
+        const a = o.t * 3.4 + (i / o.n) * 6.283, x = c.x + Math.cos(a) * o.r, y = c.y + Math.sin(a) * o.r;
+        this.after(n++ * 0.045, () => { const d = Math.atan2(ay - y, ax - x); this.shoot({ team: 'hero', x, y, z: 14, vx: Math.cos(d) * 470, vy: Math.sin(d) * 470, r: 10, hit: { ...o.hit, dmg: o.hit.dmg * (0.8 + left * 0.45), far: false, push: 130, poise: 20, stop: 3 }, life: 0.75, pierce: 0, chain: 0, ret: false, look: 'lamp', home: 2.5 }); });
+      });
+    }
+    this.orbs = [];
+    this.fx({ k: 'sendoff', art: 'sending', x: h.x, y: h.y, a: Math.atan2(ay - h.y, ax - h.x) });
+  }
+  /** 穢れの衣を脱ぐ：まわりの敵に溜まった腐りが、一度に弾ける。 */
+  shed(): void {
+    const t = this.toggles.shroud, h = this.hero; if (!t) return;
+    delete this.toggles.shroud;
+    for (const f of this.foesNear(h.x, h.y, t.r * 1.15 + 20)) if (f.state !== 'dead' && f.rotT > 0 && f.rot > 0 && hypot(f.x - h.x, f.y - h.y) < t.r * 1.15 + f.r) { const d = f.rot * f.rotT * 0.8 + t.hit.dmg; f.rot = 0; f.rotT = 0; this.fx({ k: 'gore', art: 'shadowBurst', x: f.x, y: f.y, r: 30, type: 'taint' }); hitFoe(this, f, { dmg: d, type: 'taint', far: true, skill: 'shroud', push: 80, poise: 26, stop: 3 }, h.x, h.y); }
+  }
   toggle(name: string, o: { r: number; hit: Hit; hp: number }): void { this.toggles[name] = { ...o, tick: 0 }; }
   shoot(o: Omit<Shot, 'id' | 't' | 'back' | 'seen'>): Shot { const s: Shot = { ...o, id: this.nextId(), t: 0, back: false, seen: new Set() }; this.shots.push(s); return s; }
   patch(kind: Patch['kind'], x: number, y: number, r: number, life: number, hit: Hit, every: number, follow = false): void {
@@ -609,7 +643,7 @@ export class Game {
   igniteAt(x: number, y: number, r: number): void {
     for (const p of this.patches) if (p.kind === 'oil' && hypot(p.x - x, p.y - y) < r + p.r) {
       p.kind = 'fire'; p.t = 0; p.life = 5; p.every = 0.45; p.tick = 0.1;
-      const d = this.power('fire', 'fire', ['patch', 'area']) * 0.6;
+      const d = this.power('fire', 'fire', ['patch', 'area']) * 0.8;
       p.hit = { dmg: d, type: 'fire', far: true, burn: d * 0.6, poise: 3, skill: 'oil' };
       this.fx({ k: 'blast', x: p.x, y: p.y, r: p.r, type: 'fire' });
       const { x: qx, y: qy, r: qr } = p; this.after(0.12, () => this.igniteAt(qx, qy, qr));
@@ -622,7 +656,7 @@ export class Game {
     const d = this.power('fire', 'fire', ['area']);
     this.fx({ k: 'blast', x: f.x, y: f.y, r: 34, type: 'fire' });
     f.burn = Math.max(f.burn, d * 0.7 * (1 + this.stats.burn / 100)); f.burnT = 4;
-    this.after(0.1, () => { strike(this, circle(f.x, f.y, 40), { dmg: d * 0.9, type: 'fire', far: true, burn: d * 0.3, poise: 16, push: 60 }, { los: false }); this.igniteAt(f.x, f.y, 34); });
+    this.after(0.1, () => { strike(this, circle(f.x, f.y, 40), { dmg: d * 1.3, type: 'fire', far: true, burn: d * 0.4, poise: 16, push: 60 }, { los: false }); this.igniteAt(f.x, f.y, 34); });
   }
   trap(x: number, y: number, r: number, life: number, look: string, fire: () => void): void { if (this.traps.length > 11) this.traps.shift(); this.traps.push({ id: this.nextId(), x, y, r, t: 0, life, look, fire }); }
   lob(x0: number, y0: number, x1: number, y1: number, look: string, done: () => void): void { const d = hypot(x1 - x0, y1 - y0); this.lobs.push({ x0, y0, x1, y1, t: 0, dur: 0.14 + d / 900, look, done }); }
