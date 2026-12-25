@@ -4,6 +4,10 @@
 import { GLOW, Sheet, cel, dith, noise, rand, type Cel, type P3 } from './cels';
 import { BLOOD, BONE, EARTH, FIRE, HOLY, SMOKE, STEEL, STONE, WOOD, at4, dust, flames, hump, rocks, shard, bone, spray, twine, EDGE, type Strike } from './strikes';
 import { bellModel, belfryModel, blockModel, flaskModel, skullModel, stakeModel, watchLampModel } from '../art/stack/fxprops';
+import { hero } from '../art/stack/hero';
+import { Model, type Ramp } from '../art/stack/kit';
+import type { Look } from '../art/stack/resmats';
+import { resident } from '../art/stack/resident';
 
 const G = GLOW, INK = 0x14110e;
 /** 奥の物から順に並べる。 */
@@ -12,6 +16,11 @@ const deep = (s: Sheet, n: number, at: (i: number) => readonly [number, number])
 const icon = (s: Sheet, X: number, Y: number, rows: readonly string[], ink: Record<string, number>, k = 1): void => rows.forEach((row, j) => [...row].forEach((c, i) => { const v = ink[c], x = Math.round(X) + i - (row.length >> 1), y = Math.round(Y) + j; if (v !== undefined && (k >= 1 || dith(x + 64, y + 64, k))) s.dot(x, y, v & 0xffffff, v >= G ? 1 : 0); }));
 /** 弾んで落ちる高さ。t は 0〜1。 */
 const bounce = (t: number, h: number): number => (t < 0.62 ? 4 * h * (t / 0.62) * (1 - t / 0.62) : h * 1.1 * hump((t - 0.62) / 0.38));
+
+/** 人の姿を一色の濃淡へ落とした影。影や魂は、生きた者の色を持たない。 */
+const monos = new Map<Model, Model>();
+const mono = (m: Model, r: Ramp): Model => { let q = monos.get(m); if (!q) monos.set(m, q = Object.assign(Object.create(Model.prototype) as Model, m, { mats: m.mats.map(() => ({ r })) })); return q; };
+const SOLDIER: Look = { sex: 'm', age: 'adult', job: 'watchman', hair: 0, skin: 0, cloth: 0, armor: 2 }, CHILD: Look = { sex: 'f', age: 'child', job: 'none', hair: 3, skin: 0, cloth: 0 };
 
 const LEAD = 0x1a1712, PANES = [[0x7cb4e0, 0x3c6c9c, 0x203c5c], [0xe07060, 0xa03430, 0x581c1c], [0xf4cc6c, 0xb8842c, 0x644416], [0x84c08c, 0x3c7c50, 0x1e4028]] as const;
 /** 色硝子の護り：鉛で縁取った菱の硝子が、体のまわりに浮いて巡る。祈りの護り（尖った窓の枠が立つ）とは形で分ける。 */
@@ -38,6 +47,12 @@ export const billCel = (f: number): Cel | null => { const g = f % 8; return cel(
 const JACK = [['.k.....k.', '.kk...kk.', '.kkk.kkk.', '..kkkkk..', '...khkkb.', '..kkkk...', '.kk......'], ['.........', '....kkb..', '.kkkkkkk.', 'kkkkkkkkk', 'kk.khk.kk', 'k..kk...k', '..kk.....']];
 
 export const BOONS: Record<string, Strike> = {
+  again: { n: 7, fps: 15, turn: 16, reach: () => 34, up: 58, front: -6, // 二度死んだ兵：同じ一打をなぞる、紫がかった兵の影。振り終えると網目に崩れる
+    ground(s, f) { s.plane(0, 0, 0, 32, (x, y, X, Y) => (Math.hypot(x - 13, y + 15) < 11 && dith(X, Y, 0.7 - f * 0.09) ? 0x181022 : 0)); },
+    air(s, f) { s.model(mono(hero(SOLDIER, 'shield', 'attack', Math.min(2, f >> 1), 1, 'sword'), [0xc8b0f0, 0x8268b0, 0x4c386e, 0x241a36]), [13, -15, 0], -1.5708, 0, at4(f, [0.8, 1, 1, 0.95, 0.75, 0.5, 0.25])); } },
+  strayed: { n: 9, fps: 13, turn: 1, reach: () => 18, up: 64, light: [[180, 205, 245], 0.12], // 迷い子：死骸から子供の姿の魂が起き上がり、裾から薄れる
+    ground(s, f) { s.plane(0, 0, 0, 15, (x, y, X, Y) => { const d = Math.hypot(x, y) / (6 + f); return d < 1 && d > 0.62 && dith(X, Y, 0.8 - f * 0.08) ? 0x8ea8d4 : 0; }); },
+    air(s, f) { s.model(mono(resident(CHILD, 'walk', (f >> 1) % 4), [0xe4efff, 0x9ab6e6, 0x5672ac, 0x2c3e6c]), [Math.sin(f * 0.8) * 2, 0, f * 2.6], 0.6, 0, at4(f, [0.5, 0.9, 1, 1, 0.95, 0.8, 0.6, 0.4, 0.2])); } },
   /** 杭打ち：鉄の輪を嵌めた太い杭が、敵の足元へ打ち込まれる。地は四角い穴のまわりだけが裂ける。 */
   stake: { n: 9, fps: 16, turn: 16, reach: (r) => r * 1.5, up: 84, ahead: 4,
     ground(s, f, r) { const k = at4(f, [0.3, 0.8, 1]); for (let i = 0; i < 4; i++) { const a = 0.7 + i * 1.571, l = r * k * (0.9 + 0.3 * rand(i, 4)), e: P3 = [Math.cos(a) * l, Math.sin(a) * l, 0], m: P3 = [e[0] * 0.5 + 2, e[1] * 0.5 - 2, 0]; s.stroke([{ p: [0, 1, 0], w: 9 }, { p: [m[0], m[1] + 1, 0], w: 5.4 }, { p: e, w: 1.4 }], EARTH[0]); s.stroke([{ p: [0, 0, 0], w: 8 }, { p: m, w: 4.4 }, { p: e, w: 0.8 }], 0x0e0a08); } s.plane(0, 0, 0, 12, (x, y) => (Math.max(Math.abs(x), Math.abs(y)) < 8 ? 0x0a0806 : Math.max(Math.abs(x), Math.abs(y)) < 9.6 ? EARTH[1] : 0)); },

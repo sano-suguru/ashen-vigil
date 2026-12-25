@@ -109,7 +109,7 @@ export function virtueSwing(g: Game, last: boolean, dir: number, base: number, r
   if (h.buffs.watch > 0) g.shoot({ team: 'hero', x: h.x + c * 12, y: h.y + n * 12, z: 14, vx: c * 330, vy: n * 330, r: 9, hit: { dmg: might(g, 'holy') * 0.55, type: 'holy', far: true, push: 40, poise: 8 }, life: 0.8, pierce: 0, chain: 0, ret: false, look: 'mote', home: 5 });
   if (!last) return;
   if (on(g, 'rift')) { const seen = new Set<number>(), x0 = h.x, y0 = h.y, d = might(g, 'blunt') * 0.9; for (let q = 0; q < 5; q++) g.after(0.05 + q * 0.055, () => { const x = x0 + c * (34 + q * 25), y = y0 + n * (34 + q * 25); if (g.zone.blocksShot(x, y)) return; strike(g, circle(x, y, 21), { dmg: d, type: 'blunt', far: true, push: 90, poise: 26, stop: 3 }, { seen, from: { x: x0, y: y0 } }); g.fx({ k: 'thud', art: 'hewn', x, y, a: dir, r: 24, type: 'blunt' }); }); }
-  if (on(g, 'second')) g.after(0.3, again);
+  if (on(g, 'second')) { g.after(0.2, () => g.fx({ k: 'crowd', art: 'again', x: g.hero.x, y: g.hero.y, a: dir, r: 30 })); g.after(0.3, again); }
   if (on(g, 'gale')) g.shoot({ team: 'hero', x: h.x + c * 20, y: h.y + n * 20, z: 13, vx: c * 400, vy: n * 400, r: 17, hit: { dmg: base * 0.5, type: temperOf(g) || 'cut', far: true, push: 70, poise: 10, stop: 2 }, life: 0.62, pierce: 5, chain: 0, ret: false, look: 'gale', home: 0 });
   if (on(g, 'knives')) {
     const far = g.foesNear(h.x, h.y, 250).filter((f) => f.state !== 'dead' && !f.hidden && f.state !== 'sleep' && hypot(f.x - h.x, f.y - h.y) > 62 && g.zone.sees(h.x, h.y, f.x, f.y)).sort((a, b) => hypot(a.x - h.x, a.y - h.y) - hypot(b.x - h.x, b.y - h.y)).slice(0, 3);
@@ -143,7 +143,7 @@ export function virtueOnKill(g: Game, f: Foe, h: Hit): void {
   const { x, y } = f, w = g.stats.wpn;
   if (on(g, 'stray') && ready(g, 'stray', 0.3)) {
     const q = g.foesNear(x, y, 240).filter((o) => o !== f && o.state !== 'dead' && !o.hidden && o.state !== 'sleep').sort((a, b) => hypot(a.x - x, a.y - y) - hypot(b.x - x, b.y - y))[0];
-    if (q) { const a = Math.atan2(q.y - y, q.x - x) + 0.7; g.shoot({ team: 'hero', x, y, z: 18, vx: Math.cos(a) * 260, vy: Math.sin(a) * 260, r: 9, hit: { dmg: might(g, 'holy') * 0.9, type: 'holy', far: true, push: 50, poise: 14 }, life: 1.4, pierce: 0, chain: 0, ret: false, look: 'wisp', home: 8, through: true }); }
+    if (q) { const a = Math.atan2(q.y - y, q.x - x) + 0.7; g.fx({ k: 'crowd', art: 'strayed', x, y, r: 20 }); g.shoot({ team: 'hero', x, y, z: 18, vx: Math.cos(a) * 260, vy: Math.sin(a) * 260, r: 9, hit: { dmg: might(g, 'holy') * 0.9, type: 'holy', far: true, push: 50, poise: 14 }, life: 1.4, pierce: 0, chain: 0, ret: false, look: 'wisp', home: 8, through: true }); }
   }
   // 骨の爆ぜが別の爆ぜを呼ぶと、一撃で群れが消える。自分の手で倒した時だけにする。
   if (on(g, 'ossuary') && !h.far && ready(g, 'ossuary', 0.25)) g.after(0.08, () => { strike(g, circle(x, y, 52), { dmg: might(g, 'blunt') * 0.8, type: 'blunt', far: true, push: 120, poise: 20 }, { los: false }); g.fx({ k: 'burst', art: 'charnel', x, y, r: 48, type: 'blunt' }); });
