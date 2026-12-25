@@ -44,6 +44,8 @@ export const LOOKS: Record<Exclude<Omen, 'noose'>, Look> = {
   root: { gap: 18, rim: 12, size: 12, draw(s, k, q, edge) { const h = 1.5 + k * (edge ? 2 : 1.2), pts = [-1, -0.4, 0.3, 1].map((t, i) => ({ p: [t * 9, (rand(i, q) - 0.5) * 6, Math.sin((t + 1) * 1.57) * h] as const, w: 3.4 - Math.abs(t) * 2 + k * 0.3 })); s.stroke(pts.map((o) => ({ p: o.p, w: o.w + 2 })), 0x140e08); s.stroke(pts, (_t, e) => (e < 0.45 ? WOOD[0] : WOOD[1])); if (k > 1 && edge) s.line([0, 0, h], [2, 0, h + k * 2], WOOD[0], 1.4); } },
   // 鎖や縄が張る線
   chain: { gap: 12, rim: 10, size: 9, draw(s, k, _q, edge) { const c = edge ? STONE : [STEEL[2], STEEL[3], STEEL[4]]; s.line([-5, 0, 0], [5, 0, 0], 0x0e0c0c, 4.4); s.stroke([{ p: [-4, 0, k * 0.6], w: 2.4 }, { p: [0, 0, k * 0.6], w: 1 }, { p: [4, 0, k * 0.6], w: 2.4 }], (_t, e) => (e > 0.5 ? c[2] : c[k > 2 ? 0 : 1])); } },
+  // 撚った縄。斜めの撚り目で、鎖と見分ける
+  rope: { gap: 13, rim: 10, size: 9, draw(s, k, _q, edge) { const c = edge ? [0x5c4a2c, 0x9a8150, 0xc9b27a] : [0x7a6238, 0xb89c62, 0xe6d29a]; s.line([-5, 0, 0], [5, 0, 0], 0x14100a, edge ? 4.6 : 3.6); s.line([-5, 0, k * 0.5], [5, 0, k * 0.5], c[1], edge ? 2.8 : 2); for (const x of [-4, -1, 2]) s.line([x, -1.2, k * 0.5 + 0.4], [x + 1.6, 1.2, k * 0.5 + 0.4], x === -1 && k > 1 ? c[2] : c[0], 1); } },
   // 墓が開く。骨と爪が土を押す
   bone: { gap: 19, rim: 12, size: 11, draw(s, k, q, edge) { if (edge) { s.stroke([{ p: [0, 0, 0], w: 3 }, { p: [1, 0, 3 + k * 2.4], w: 2 }, { p: [3 + k, 0, 5 + k * 3], w: 0.8 }], (_t, e) => (e > 0.55 ? BONE[2] : BONE[k > 1 ? 0 : 1])); s.puff([-2, 0, 0], 2.6, EARTH, 0.9, q); } else { fissure(s, 4 + k * 1.6, 1 + k * 0.5, q, EARTH[1]); if (k > 1) s.put([rand(q, 1) * 6 - 3, 0, 2 + k], BONE[0], 0, 1, 3); } } },
   // 立っていてよい所：乾いた石が輪に起き、中の地が明るい

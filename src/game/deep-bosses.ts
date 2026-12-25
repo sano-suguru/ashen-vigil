@@ -3,9 +3,10 @@ import type { Game } from './game';
 import type { Foe } from './types';
 import type { FoeDef } from './foes';
 import { FOES, blow, bolt, charge, pose, face, dmgOf, reachOf } from './foes';
-import { BOSSES, M, P, def, drops, rings, spokes, leapTo, call, sweepBeam, felled, topple, type BossDef } from './bosses';
+import { BOSSES, M, P, def, drops, rings, spokes, leapTo, call, sweepBeam, felled, topple, loads, type BossDef } from './bosses';
 import { addLastForms } from './last-forms';
 import { arc, circle, line, ring, foeStrike, inShape, stagger, type Shape } from './combat';
+import { FIELDHOLD } from '../world/land/fieldhold';
 import { HIGHHOLD as HOLD } from '../world/land/highhold';
 
 /** 部屋じゅうの技の中心。大群を率いて来た時は部屋がないので、主人公のいる所にする。 */
@@ -30,14 +31,15 @@ Object.assign(FOES, {
     M('keys', 0, 84, 2, (g, f) => blow(g, f, { wind: 0.6, rec: 0.45, reach: 88, w: 2.8, type: 'blunt', lunge: 130, push: 180 })),
     M('chains', 60, 420, 4.5, function* (g, f) {
       for (let k = 0; k <= f.phase; k++) {
-        const d = face(g, f), ls = [-0.5, 0, 0.5].map((o) => line(f.x, f.y, d + o, 340, 11));
-        pose(f, 'attack', 1.1, 0.75); for (const l of ls) g.tell(f, l, 0.75); yield 0.75;
-        for (const l of ls) { const h = g.hero, hit = inShape(l, h.x, h.y, h.r) && h.ghost <= 0; g.fx({ k: 'chain', x: f.x, y: f.y, a: l.dir, r: 340 }); if (foeStrike(g, f, l, dmgOf(f) * 0.55, 'blunt') && hit) g.yank(f.x + Math.cos(l.dir) * 48, f.y + Math.sin(l.dir) * 48); }
-        yield 0.3;
+        // 鎖は、手前の柱や檻に巻き付いて止まる。真ん中の一本が巻き付くと、引いた勢いで柱が主の上へ倒れる。
+        const d = face(g, f), ls = [-0.5, 0, 0.5].map((o) => line(f.x, f.y, d + o, g.postOn(f.x, f.y, d + o, 340)?.d ?? 340, 11)), caught = g.postOn(f.x, f.y, d, 340);
+        pose(f, 'chain', 1.1, 0.75); for (const l of ls) g.tell(f, l, 0.75); yield 0.75;
+        for (const l of ls) { const h = g.hero, hit = inShape(l, h.x, h.y, h.r) && h.ghost <= 0; g.fx({ k: 'chain', x: f.x, y: f.y, a: l.dir, r: l.r }); if (foeStrike(g, f, l, dmgOf(f) * 0.55, 'blunt') && hit) g.yank(f.x + Math.cos(l.dir) * 48, f.y + Math.sin(l.dir) * 48); }
+        yield 0.3; if (caught && g.smash(circle(caught.p.x, caught.p.y, 6))) { stagger(g, f, 2.2); return; }
       }
-      if (reachOf(g, f) < 100) yield* blow(g, f, { wind: 0.62, rec: 0.9, shape: 'circle', reach: 92, dmg: 1.5, heavy: true }); else yield 0.7;
+      if (reachOf(g, f) < 100) yield* blow(g, f, { wind: 0.62, rec: 0.9, shape: 'circle', reach: 92, dmg: 1.5, heavy: true, pose: 'slam' }); else yield 0.7;
     }),
-    M('lock', 0, 900, 11, function* (g, f) { const { x, y } = g.hero, s = ring(x, y, 128, 74); pose(f, 'guard', 1.7, 0.9); g.tell(f, s, 0.95, true); yield 0.95; foeStrike(g, f, s, dmgOf(f) * 1.1, 'blunt', { root: 0.7 }); g.fx({ k: 'ring', x, y, r: 128, type: 'blunt' }); yield* leapTo(g, f, { r: 66, air: 0.4, rec: 0.9 }); }, { when: P(1), w: 1.3 }),
+    M('lock', 0, 900, 11, function* (g, f) { const { x, y } = g.hero, s = ring(x, y, 128, 74); pose(f, 'guard', 1.7, 0.9); g.tell(f, s, 0.95, true); yield 0.95; foeStrike(g, f, s, dmgOf(f) * 1.1, 'blunt', { root: 0.7 }); g.fx({ k: 'ring', x, y, r: 128, type: 'blunt' }); yield* leapTo(g, f, { r: 66, air: 0.4, rec: 0.9, pose: 'slam' }); }, { when: P(1), w: 1.3 }),
     M('inmates', 0, 900, 15, (g, f) => call(g, f, ['hanged', 'hanged', 'zombie', 'zombie'], { r: 170 }), { w: 0.6 }),
   ] }),
   // 歌の節に合わせて、部屋を半分ずつ満たす。鳴っていない側へ渡り続ける。
@@ -119,17 +121,22 @@ Object.assign(FOES, {
   ] }),
   // 吊り縄の列が部屋を横切る。切れ目を見つけて潜る。
   ropewife: def({ name: '縄綯いのヒルデ', hp: 1750, dmg: 20, speed: 62, r: 12, poise: 290, weak: { fire: 0.25, cut: 0.1 }, near: 60, sound: 'flesh', moves: [
-    M('lash', 0, 140, 2, (g, f) => blow(g, f, { wind: 0.58, rec: 0.45, shape: 'line', reach: 150, w: 14, type: 'blunt', push: 140 })),
-    M('knot', 0, 96, 3.4, (g, f) => blow(g, f, { wind: 0.7, rec: 0.55, shape: 'circle', reach: 90, type: 'blunt', push: 220 })),
+    // 縄は、手前の物に当たって止まる。綯い柱に巻き付けば、軽い体の方が引かれて柱へぶつかる。荷の櫓に当たれば、荷の縄が切れる。
+    M('lash', 0, 140, 2, function* (g, f) {
+      const d = face(g, f), hit = g.postOn(f.x, f.y, d, 150, 12); yield* blow(g, f, { wind: 0.58, rec: 0.1, shape: 'line', reach: (hit?.d ?? 150) / f.scale, w: 14, type: 'blunt', push: 140, fx: 'rope' });
+      if (hit && hit.p.variant === FIELDHOLD.WINDER && hit.p.breaks !== undefined) { const n = 9, k = Math.max(0, hit.d - 26) / n; for (let i = 0; i < n; i++) { f.x += Math.cos(d) * k; f.y += Math.sin(d) * k; yield 1 / 60; } g.smash(circle(hit.p.x, hit.p.y, 6)); stagger(g, f, 2); return; }
+      if (hit) loads(g, f, circle(hit.p.x, hit.p.y, 6)); yield 0.35;
+    }),
+    M('knot', 0, 96, 3.4, function* (g, f) { yield* blow(g, f, { wind: 0.7, rec: 0.1, shape: 'circle', reach: 90, type: 'blunt', push: 220, pose: 'sweep' }); loads(g, f, circle(f.x, f.y, 90 * f.scale)); yield 0.45; }),
     // 首に掛かる輪。歩く先を狙うので、まっすぐ歩き続けると捕まる。捕まると、次の一つまで動けない。
-    M('nooses', 0, 700, 6, function* (g, f) { pose(f, 'attack', 1.8, 0.7); for (let i = 0; i < 4 + f.phase * 3; i++) { const h = g.hero, held = h.statuses.root > 0; while (h.statuses.root > 0) yield 0.1; /* 掛かっている間は次を投げず、解けた直後は足元を狙う。抜ける隙がなくなる */ const lead = held ? 0 : 0.35, c = circle(h.x + h.wx * lead, h.y + h.wy * lead, 34); g.tell(f, c, 0.7, true); g.after(0.7, () => { if (f.state === 'dead') return; foeStrike(g, f, c, dmgOf(f) * 0.7, 'blunt', { root: 0.5 }); g.fx({ k: 'rootring', x: c.x, y: c.y, r: 34 }); }); yield 0.42; } yield 0.9; }),
+    M('nooses', 0, 700, 6, function* (g, f) { pose(f, 'grab', 1.8, 0.7); for (let i = 0; i < 4 + f.phase * 3; i++) { const h = g.hero, held = h.statuses.root > 0; while (h.statuses.root > 0) yield 0.1; /* 掛かっている間は次を投げず、解けた直後は足元を狙う。抜ける隙がなくなる */ const lead = held ? 0 : 0.35, c = circle(h.x + h.wx * lead, h.y + h.wy * lead, 34); g.tell(f, c, 0.7, true); g.after(0.7, () => { if (f.state === 'dead') return; foeStrike(g, f, c, dmgOf(f) * 0.7, 'blunt', { root: 0.5 }); g.fx({ k: 'rope', x: f.x, y: f.y, a: Math.atan2(c.y - f.y, c.x - f.x), r: Math.hypot(c.x - f.x, c.y - f.y) }); }); yield 0.42; } yield 0.9; }),
     M('row', 0, 900, 9, function* (g, f) {
       const { x, y } = heart(g, f), a = g.rng.range(0, 6.28), nx = Math.cos(a), ny = Math.sin(a);
       pose(f, 'guard', 3.4, 0.8); g.fx({ k: 'horn', x: f.x, y: f.y });
       for (let i = -3; i <= 3; i++) {
         const gap = g.rng.range(-110, 110), cx = x + nx * i * 78, cy = y + ny * i * 78, ls = [line(cx - ny * (gap + 44), cy + nx * (gap + 44), a + Math.PI / 2, 420, 24), line(cx - ny * (gap - 44), cy + nx * (gap - 44), a - Math.PI / 2, 420, 24)];
         for (const l of ls) g.tell(f, l, 0.9, true);
-        g.after(0.9, () => { if (f.state === 'dead') return; for (const l of ls) { foeStrike(g, f, l, dmgOf(f) * 0.9, 'blunt', { push: 120 }); g.fx({ k: 'rope', x: l.x, y: l.y, a: l.dir, r: 420 }); } });
+        g.after(0.9, () => { if (f.state === 'dead') return; for (const l of ls) { foeStrike(g, f, l, dmgOf(f) * 0.9, 'blunt', { push: 120 }); g.fx({ k: 'rope', x: l.x, y: l.y, a: l.dir, r: 420 }); loads(g, f, l); } });
         yield f.phase ? 0.36 : 0.46;
       }
       yield 1.5;

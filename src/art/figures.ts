@@ -16,8 +16,6 @@ import { wraith, WR_POSES } from './stack/wraith';
 import { lord, LD_POSES } from './stack/lord';
 import { bloated, BL_POSES } from './stack/bloat';
 import { horse, HS_POSES } from './stack/horse';
-import { rider, RD_POSES } from './stack/rider';
-import { warden, WD_POSES } from './stack/warden';
 import { toller, TL_POSES } from './stack/toller';
 import { BOSS_ART, bossModel, type BossPose } from './stack/boss';
 import { dog, DG_POSES } from './stack/dog';
@@ -243,14 +241,6 @@ export function plagueFigure(step: number, pose: string, frame: number): Sprite 
   return figure(name, step, (a) => layers(name, blob(pose as never, f, FAMISHED_RES), a));
 }
 
-/** 守りを率いた者（主の系統）。騎士の倍近い大きさを、引き伸ばさずにモデルごと大きく作る。 */
-const WARDEN_RES = 2.1;
-export function wardenFigure(step: number, pose: string, frame: number): Sprite {
-  const f = wrap(frame, frames(WD_POSES, pose));
-  const name = `warden:${pose}:${f}`;
-  return figure(name, step, (a) => layers(name, warden(pose as never, f, WARDEN_RES), a));
-}
-
 /** 鳴り続ける鐘（主の系統）。背の鐘ごと騎士の倍ほどの大きさを、引き伸ばさずにモデルごと大きく作る。 */
 const TOLLER_RES = 2.0;
 export function tollerFigure(step: number, pose: string, frame: number): Sprite {
@@ -266,13 +256,6 @@ export function bossFigure(id: string, step: number, pose: string, frame: number
 }
 export const bossFrames = (id: string, pose: string): number => { const n = BOSS_ART[id].n as Record<string, number>; return n[pose] ?? n.attack ?? n.sweep ?? 1; };
 
-/** 火を放った騎手（主の系統）。馬に跨るので、獣と塊より少し小さな解像度で作る（それでも人の倍ほどの高さ）。 */
-const RIDER_RES = 1.8;
-export function riderFigure(step: number, pose: string, frame: number): Sprite {
-  const f = wrap(frame, frames(RD_POSES, pose));
-  const name = `rider:${pose}:${f}`;
-  return figure(name, step, (a) => layers(name, rider(pose as never, f, RIDER_RES), a));
-}
 
 /** 地面に散らばる骨（起き上がって討たれた者・弔われなかった者）。 */
 export function bonesFigure(step: number): Sprite {

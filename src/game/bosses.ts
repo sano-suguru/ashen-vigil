@@ -2,10 +2,10 @@
 import type { Game } from './game';
 import type { Foe, Omen, Wound } from './types';
 import { FOES, blow, charge, bolt, pose, face, dmgOf, reachOf, type FoeDef, type Move, type Script } from './foes';
-import { arc, circle, line, ring, foeStrike, inShape, stagger } from './combat';
+import { arc, circle, line, ring, foeStrike, inShape, stagger, type Shape } from './combat';
+import { FIELDHOLD } from '../world/land/fieldhold';
 import { hypot } from '../core/math';
 import { HIGHHOLD as HOLD } from '../world/land/highhold';
-import type { Shape } from './combat';
 
 export interface BossDef { id: string; title: string; line: string; phases: readonly number[]; onPhase?(g: Game, f: Foe, phase: number): void }
 
@@ -64,6 +64,34 @@ export function* leapTo(g: Game, f: Foe, o: { r: number; air: number; rec: numbe
   if (o.rings) rings(g, f, { n: o.rings, step: 62, every: 0.34, wide: 34, from: o.r - 10 });
   yield o.rec;
 }
+/** 突き進んだ先に立つ物があれば折り、主は t 秒よろめく。突進を誘い込む者への見返り。 */
+export function crash(g: Game, f: Foe, t: number): boolean {
+  if (!g.smash(circle(f.x + Math.cos(f.heading) * 20, f.y + Math.sin(f.heading) * 20, 22))) return false;
+  stagger(g, f, t); return true;
+}
+/** 火薬の樽に火が移る。導火が走る間に離れれば巻き込まれない。形に掛かった山の数を返す。 */
+function kegs(g: Game, f: Foe, s: Shape): number {
+  const lit = g.zone.posts.filter((p) => p.kind === 'fieldhold' && p.variant === FIELDHOLD.KEGS && inShape(s, p.x, p.y, p.r));
+  for (const p of lit) {
+    const c = circle(p.x, p.y, 84); g.tell(f, c, 0.7, true, false, 'ember'); g.fx({ k: 'chargeup', x: p.x, y: p.y, n: 0.7 });
+    g.after(0.7, () => { if (p.breaks === undefined) return; g.smash(circle(p.x, p.y, 4)); foeStrike(g, f, c, dmgOf(f) * 1.3, 'fire', { push: 260, heavy: true, burn: 0.3 }); g.fx({ k: 'blast', x: p.x, y: p.y, r: 84, type: 'fire' }); g.foePatch('fire', p.x, p.y, 40, 5, dmgOf(f) * 0.3); if (f.state !== 'dead' && inShape(c, f.x, f.y, f.r)) stagger(g, f, 2.6); });
+  }
+  return lit.length;
+}
+/** 縄蔵の吊り荷。縄を切られた荷は、影の下へ落ちる。ヒルデがその下にいれば、しばらく起き上がれない。 */
+export function loads(g: Game, f: Foe, s: Shape): void {
+  for (const p of g.zone.posts.filter((q) => q.kind === 'fieldhold' && q.variant === FIELDHOLD.LOAD && inShape(s, q.x, q.y, q.r))) {
+    const c = circle(p.x, p.y, 64); g.tell(f, c, 0.75, true, false, 'shadow').cast = 'rock';
+    g.after(0.75, () => { if (p.breaks === undefined) return; g.smash(circle(p.x, p.y, 4)); foeStrike(g, f, c, dmgOf(f) * 1.3, 'blunt', { push: 200, heavy: true }); g.fx({ k: 'rock', x: p.x, y: p.y, r: 64, type: 'blunt' }); if (f.state !== 'dead' && inShape(c, f.x, f.y, f.r)) stagger(g, f, 3); });
+  }
+}
+/** 騎手の駆け抜け。樽の山へ突っ込めば火が移り、欄干に当たれば馬が膝を折る。止まったら true。 */
+function* gallop(g: Game, f: Foe, o: { wind: number; dist: number; speed: number; dmg: number; w: number; rec: number }): Generator<number, boolean> {
+  yield* charge(g, f, { ...o, rec: 0.02, heavy: true, trail: 'fire', pose: 'rear' });
+  if (kegs(g, f, circle(f.x + Math.cos(f.heading) * 20, f.y + Math.sin(f.heading) * 20, 22))) { stagger(g, f, 1.2); return true; }
+  if (crash(g, f, 1.9)) return true;
+  yield o.rec; return false;
+}
 export function* call(g: Game, f: Foe, kinds: readonly string[], o: { r?: number; t?: number; pose?: string; cap?: number } = {}): Script {
   pose(f, o.pose ?? 'guard', o.t ?? 1); g.fx({ k: 'horn', x: f.x, y: f.y }); yield (o.t ?? 1) * 0.6;
   const mine = g.foes.filter((q) => q.state !== 'dead' && q.rank < 3).length;
@@ -116,28 +144,48 @@ Object.assign(FOES, {
   ] }),
   warden: def({ name: '門扉の守備長', hp: 1620, dmg: 20, speed: 50, r: 14, poise: 340, weak: { blunt: 0.2, pierce: -0.06 }, near: 46, sound: 'armor', moves: [
     M('bash', 0, 70, 2, (g, f) => blow(g, f, { wind: 0.62, rec: 0.5, reach: 74, w: 2, dmg: 1, push: 300, heavy: f.phase === 0, lunge: 160 })),
-    // 駆け抜けた後は、しばらく立ち直れない。離れて戦う者は、これを誘う。
-    M('ram', 90, 420, 5, function* (g, f) { yield* charge(g, f, { wind: 0.85, dist: 420, speed: 390, rec: 0.05, dmg: 1.4, w: 26, heavy: true }); pose(f, 'stagger', 1.6); yield 1.6; }, { when: (_g, f) => f.phase === 0 }),
-    M('gate', 0, 170, 6, function* (g, f) { yield* blow(g, f, { wind: 0.95, rec: 0.1, shape: 'circle', ahead: 34, reach: 60, dmg: 1.3, heavy: true }); rings(g, f, { n: 3, step: 74, every: 0.5, wide: 34, from: 20 }); yield 1.4; }),
+    // 駆け抜けた後は、しばらく立ち直れない。立っている門柱や格子へ誘い込めば、それを折って、もっと長くよろめく。
+    M('ram', 90, 420, 5, function* (g, f) { yield* charge(g, f, { wind: 0.85, dist: 420, speed: 390, rec: 0.05, dmg: 1.4, w: 26, heavy: true, pose: 'crouch' }); if (crash(g, f, 2.6)) return; pose(f, 'stagger', 1.6); yield 1.6; }, { when: (_g, f) => f.phase === 0 }),
+    M('gate', 0, 170, 6, function* (g, f) { yield* blow(g, f, { wind: 0.95, rec: 0.1, shape: 'circle', ahead: 34, reach: 60, dmg: 1.3, heavy: true, pose: f.phase ? 'chop' : 'slam' }); g.smash(circle(f.x + Math.cos(f.heading) * 34, f.y + Math.sin(f.heading) * 34, 50)); rings(g, f, { n: 3, step: 74, every: 0.5, wide: 34, from: 20 }); yield 1.4; }),
     M('horn', 0, 600, 14, (g, f) => call(g, f, ['archer', 'archer', 'skeleton', 'skeleton'], { pose: 'horn', r: 190 }), { w: 0.8 }),
-    M('fury', 0, 90, 3, function* (g, f) { for (let i = 0; i < 3; i++) yield* blow(g, f, { wind: i ? 0.32 : 0.5, rec: i === 2 ? 0.9 : 0.08, reach: 70, w: 2.2, type: 'blunt', lunge: 200, dmg: 0.8 }); }, { when: P(1), w: 1.6 }),
-    M('cross', 60, 500, 6, (g, f) => leapTo(g, f, { r: 58, air: 0.45, rec: 0.5, rings: 2 }), { when: P(1) }),
+    M('fury', 0, 90, 3, function* (g, f) { for (let i = 0; i < 3; i++) yield* blow(g, f, { wind: i ? 0.32 : 0.5, rec: i === 2 ? 0.9 : 0.08, reach: 70, w: 2.2, type: 'blunt', lunge: 200, dmg: 0.8, pose: i === 2 ? 'chop' : 'sweep' }); }, { when: P(1), w: 1.6 }),
+    M('cross', 60, 500, 6, (g, f) => leapTo(g, f, { r: 58, air: 0.45, rec: 0.5, rings: 2, pose: 'chop' }), { when: P(1) }),
   ], // 盾は、歩いて寄る間だけ上がっている。打つ時は下がるので、崩せない弓にも打ちどきがある。
   onUpdate(_g, f) { if (f.phase === 0) f.guard = f.state === 'chase' ? 0.6 : 0; } }),
   swordheap: def({ name: '剣塚の骸', hp: 1950, dmg: 22, speed: 48, r: 15, poise: 340, weak: { blunt: 0.25, holy: 0.1 }, near: 50, sound: 'metal', moves: [
-    M('slam', 0, 74, 2, (g, f) => blow(g, f, { wind: 0.7, rec: 0.55, shape: 'circle', ahead: 34, reach: 48, type: 'cut', push: 200, pose: 'slam' })),
-    // 地に刺さった剣が、まわりから順に突き上げる。
-    M('thicket', 0, 400, 5, (g, f) => spokes(g, f, { n: f.phase ? 8 : 6, len: 240, w: 11, wind: 0.75, rec: 0.7, times: f.phase ? 3 : 2, type: 'pierce', pose: 'slam', fx: 'swords' })),
+    M('slam', 0, 74, 2, function* (g, f) { yield* blow(g, f, { wind: 0.7, rec: 0.05, shape: 'circle', ahead: 34, reach: 48, type: 'cut', push: 200, pose: 'slam' }); g.smash(circle(f.x + Math.cos(f.heading) * 34, f.y + Math.sin(f.heading) * 34, 40)); yield 0.5; }),
+    // 地に刺さった剣が、まわりから順に突き上げる。筋は、立っている剣の列に当たるとそこで止まり、列は崩れる。
+    M('thicket', 0, 400, 5, function* (g, f) {
+      const n = f.phase ? 8 : 6, a0 = face(g, f);
+      for (let k = 0; k < (f.phase ? 3 : 2); k++) {
+        pose(f, 'slam', 1.05, 0.75);
+        const ls = Array.from({ length: n }, (_, i) => { const d = a0 + ((i + k * 0.5) / n) * 6.283, on = g.postOn(f.x, f.y, d, 240, 0); return { s: line(f.x, f.y, d, on ? on.d : 240, 11), on }; });
+        for (const l of ls) g.tell(f, l.s, 0.75);
+        yield 0.75;
+        for (const { s, on } of ls) { foeStrike(g, f, s, dmgOf(f), 'pierce', { push: 120 }); g.fx({ k: 'swords', x: f.x, y: f.y, a: s.dir, r: s.r, type: 'pierce' }); if (on) g.smash(circle(on.p.x, on.p.y, 6)); }
+        yield 0.12;
+      }
+      yield 0.7;
+    }),
     M('rain', 80, 600, 7, function* (g, f) { pose(f, 'attack', 1.4, 0.8); drops(g, f, { n: f.phase ? 16 : 10, r: 25, wind: 0.75, every: 0.13, spread: 130, type: 'cut', fx: 'sword', lead: 0.4 }); yield 1.7; }),
-    M('gather', 0, 260, 11, function* (g, f) { pose(f, 'rise', 1.4); g.tell(f, ring(f.x, f.y, 190, 74), 1.3); yield 1.3; foeStrike(g, f, ring(f.x, f.y, 190, 74), dmgOf(f) * 1.3, 'cut', { push: -260, heavy: true }); g.fx({ k: 'swordring', x: f.x, y: f.y, r: 190, type: 'cut' }); yield 0.9; }, { when: P(1), w: 1.3 }),
+    // まわりの剣を身に集める。近い列から三つまでが、骸へ向かって飛ぶ。列が残っていなければ、手は空を掴む。
+    M('gather', 0, 260, 11, function* (g, f) {
+      pose(f, 'rise', 1.7, 1.3); const from = g.zone.posts.map((p) => ({ p, d: Math.hypot(p.x - f.x, p.y - f.y) })).filter((q) => q.d < 330).sort((p, q) => p.d - q.d).slice(0, 3);
+      const all = from.length ? [ring(f.x, f.y, 190, 74), ...from.filter((q) => q.d > 190).map(({ p, d }) => line(p.x, p.y, Math.atan2(f.y - p.y, f.x - p.x), d - 180, 15))] : [];
+      for (const s of all) g.tell(f, s, 1.3); yield 1.3;
+      if (!all.length) { g.fx({ k: 'thud', x: f.x, y: f.y, r: 30 }); stagger(g, f, 2); return; }
+      let hit = false; for (const s of all) { const on = inShape(s, g.hero.x, g.hero.y, g.hero.r); foeStrike(g, f, s, dmgOf(f) * 1.3, 'cut', { push: s.shape === 'ring' ? -260 : 180, heavy: true, spare: on && hit }); hit ||= on; g.fx(s.shape === 'ring' ? { k: 'swordring', x: s.x, y: s.y, r: s.r, type: 'cut' } : { k: 'swords', x: s.x, y: s.y, a: s.dir, r: s.r, type: 'cut' }); }
+      for (const { p } of from) g.smash(circle(p.x, p.y, 6)); yield 0.9;
+    }, { when: P(1), w: 1.3 }),
     M('soldiers', 0, 600, 16, (g, f) => call(g, f, ['skeleton', 'skeleton', 'skeleton', 'deadknight'], { pose: 'rise' }), { w: 0.7 }),
   ] }),
   rider: def({ name: '橋を焼いた騎手', hp: 2100, dmg: 23, speed: 112, r: 15, poise: 320, weak: { holy: 0.1, fire: -0.6 }, near: 90, sound: 'bone', moves: [
-    M('charge', 70, 600, 2.4, (g, f) => charge(g, f, { wind: 0.62, dist: 460, speed: 520, rec: 0.55, dmg: 1.3, w: 23, heavy: true, trail: 'fire', pose: 'rear' })),
-    M('pass', 70, 600, 7, function* (g, f) { for (let i = 0; i < 3; i++) yield* charge(g, f, { wind: i ? 0.4 : 0.65, dist: 380, speed: 560, rec: i === 2 ? 1.1 : 0.1, dmg: 1.1, w: 22, trail: 'fire', pose: 'rear' }); }, { when: P(1), w: 1.4 }),
+    // 欄干の陰や火薬の樽の前に立ち、駆け込ませる。
+    M('charge', 70, 600, 2.4, function* (g, f) { yield* gallop(g, f, { wind: 0.62, dist: 460, speed: 520, rec: 0.55, dmg: 1.3, w: 23 }); }),
+    M('pass', 70, 600, 7, function* (g, f) { for (let i = 0; i < 3; i++) if (yield* gallop(g, f, { wind: i ? 0.4 : 0.65, dist: 380, speed: 560, rec: i === 2 ? 1.1 : 0.1, dmg: 1.1, w: 22 })) return; }, { when: P(1), w: 1.4 }),
     M('stomp', 0, 84, 3, function* (g, f) { yield* blow(g, f, { wind: 0.7, rec: 0.1, shape: 'circle', ahead: 18, reach: 62, dmg: 1.2, heavy: true, pose: 'stomp', burn: 0.25 }); rings(g, f, { n: f.phase ? 3 : 2, step: 62, every: 0.32, wide: 34, from: 40, type: 'fire' }); yield 0.9; }),
     M('lance', 0, 110, 2, (g, f) => blow(g, f, { wind: 0.55, rec: 0.45, reach: 104, w: 2.6, type: 'cut', push: 220 })),
-    M('burning', 0, 900, 12, function* (g, f) { pose(f, 'rear', 1.2, 0.7); drops(g, f, { n: 12, r: 34, wind: 0.95, every: 0.2, spread: 210, type: 'fire', fx: 'blast', leave: 'fire' }); yield 1.4; }, { w: 0.9 }),
+    M('burning', 0, 900, 12, function* (g, f) { pose(f, 'rear', 1.2, 0.7); drops(g, f, { n: 12, r: 34, wind: 0.95, every: 0.2, spread: 210, type: 'fire', fx: 'blast', leave: 'fire' }); yield 0.7; /* 主人公の近くの樽にも、降る火が移る */ kegs(g, f, circle(g.hero.x, g.hero.y, 150)); yield 0.7; }, { w: 0.9 }),
   ] }),
   toller: def({ name: '鐘守り', hp: 2200, dmg: 23, speed: 44, r: 15, poise: 420, weak: { blunt: 0.2, cut: -0.12 }, near: 50, sound: 'metal', moves: [
     M('bash', 0, 76, 2, (g, f) => blow(g, f, { wind: 0.7, rec: 0.5, reach: 80, w: 2.4, push: 240, lunge: 110, pose: 'bash' })),

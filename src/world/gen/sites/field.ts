@@ -2,6 +2,7 @@
 import { down } from './deep';
 import { type SiteDef, type Build, B_BATTLE, B_FARM, B_FOREST, G_BATTLE, G_GRAVE, G_VILLAGE, G_ROAD, G_PAVE, G_RUIN, G_OLDROAD } from '../site';
 import { smallSite } from './small';
+import { arena } from '../arena';
 import { EX_PILLORY, EX_GIBBET, EX_STAKE, EX_POLE, EX_FENCE, EX_HEADS, EX_GATE, EX_BREACH, EX_GALLOWS, EX_GALLOWS_DOWN, EX_WHEEL, EX_WHEEL_DOWN, EX_DECK, SEG_W, EX_SCALE, MOUND_TOP, MOUND_FOOT, MOUND_H } from '../../execution';
 
 /** 杭の柵を輪に立てる。gate の向きだけ門にして空ける。 */
@@ -232,8 +233,7 @@ export const FORT: SiteDef = {
     // 内の門と、守備長の間。
     b.shutGate('gate', 'keep', 'barricade', 0.35, 1);
     b.brazier(g.x - 90, g.y); b.brazier(g.x + 90, g.y);
-    const back = b.dir('keep', 'gate'); b.wall('stonewall', b.arc(k, 300, back + 0.4, back + 5.88, 16)); b.empty('keep', 1);
-    for (const q of [1.2, 2.4, 3.9, 5.1]) b.brazier(k.x + Math.cos(back + q) * 230, k.y + Math.sin(back + q) * 230);
+    const back = b.dir('keep', 'gate'); b.wall('stonewall', b.arc(k, 300, back + 0.4, back + 5.88, 16)); b.empty('keep', 1); arena(b, 'keep', 'warden', back + Math.PI);
     b.pack({ x: k.x - Math.cos(back) * 90, y: k.y - Math.sin(back) * 90 }, ['warden'], { boss: 'warden', r: 4 });
   },
 };
@@ -249,7 +249,7 @@ export const SWORDS: SiteDef = {
     b.post(b.off('in', b.dir('in', 'van') + 1.1, 70)); b.note(b.off('in', b.dir('in', 'van') - 0.8, 90), 'swords-letter');
     // 倒れた者の数だけ剣が立つ。塚に近いほど密に。
     for (const id of ['van', 'heap', 'left', 'right', 'rear', 'ditch']) { const s = b.stage(id); for (let i = 0; i < (id === 'heap' ? 190 : 70); i++) { const p = b.spotIn(id, id === 'heap' ? 0.18 : 0, 1.05, 4); b.relic(rng.pick(['sword', 'sword', 'sword', 'spear', 'helm'] as const), p.x, p.y); } b.c.patch(s.x, s.y, s.r * 0.8, G_BATTLE); }
-    b.put('landmark', 6, h.x, h.y - 30, 0); b.empty('heap', 1); b.z.marks.set('heap', { x: h.x, y: h.y + 80 });
+    b.empty('heap', 1); arena(b, 'heap', 'swordheap', b.dir('van', 'heap')); b.z.marks.set('heap', { x: h.x, y: h.y + 80 });
     b.pack('van', ['skeleton*5'], { k0: 0.1 }); b.pack('van', ['skeleton*3', 'archer*3'], { k0: 0.5 }); b.pack('van', ['deadknight', 'banner', 'skeleton*3'], { k0: 0.5 });
     (['left', 'right', 'rear'] as const).forEach((id, i) => {
       const s = b.stage(id); b.empty(id, 0.5);
@@ -297,7 +297,7 @@ export const BRIDGE: SiteDef = {
     b.pack('pier', ['deadknight*2', 'banner', 'skeleton*3'], { k0: 0.1 }); b.pack('pier', ['archer*4'], { k0: 0.5 });
     b.shutGate('gate', 'far', 'barricade', 0.3, 0); b.brazier(gt.x - 60, gt.y - 70); b.brazier(gt.x - 60, gt.y + 70);
     b.empty('far', 1); b.c.patch(f.x, f.y, 260, G_OLDROAD, [G_PAVE]); b.z.scorches.push({ x: f.x, y: f.y, r: 260, age: 60 });
-    b.ring('far', 'stonewall', 2, 9, 0.93); for (const q of [0.8, 2.3, 4, 5.5]) b.brazier(f.x + Math.cos(q) * 260, f.y + Math.sin(q) * 260);
+    arena(b, 'far', 'rider', b.dir('gate', 'far'));
     b.pack({ x: f.x + 60, y: f.y }, ['rider'], { boss: 'rider', r: 4 });
   },
 };
