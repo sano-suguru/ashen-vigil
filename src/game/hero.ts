@@ -1,6 +1,6 @@
 // 主人公：能力の計算、入力から動作まで。操作の決まり（回避は次の更新で出る・先行入力・押し続け）はここに集める。
 import type { Game } from './game';
-import type { Act, Hero, Intent, Stats, StatKey, Wound, Family, Power } from './types';
+import type { Act, Hero, Hit, Intent, Stats, StatKey, Wound, Family, Power } from './types';
 import { WEAPONS, type Swing } from './weapons';
 import { SKILLS, baseParams, hitOf, type Cast, type Params, type Skill, type Tag } from './skills';
 import { MODS } from './mods';
@@ -9,6 +9,7 @@ import { TAINTS } from './taints';
 import { TALENTS } from './talents';
 import { BASES, baseStats, familyOf } from './gear';
 import { arc, circle, line, strike } from './combat';
+import { canPawn, temperOf, virtueDodge, virtueHit, virtueParams, virtueSkill, virtueSwing, virtueTick } from './virtues';
 import { hypot } from '../core/math';
 
 /** 足の速さと、回避の速さ・長さ・無敵の間（秒）。 */
@@ -32,6 +33,7 @@ export function computeStats(g: Game): void {
     if (!it) continue;
     add(baseStats(it)); add(it.affixes);
     if (it.unique) flag(UNIQUES[it.unique].flags);
+    if (it.virtue) flags[`v.${it.virtue}`] = 1;
     if (it.taint) { add(TAINTS[it.taint].stats); flag(TAINTS[it.taint].flags); }
   }
   for (const id in g.talents) { const t = TALENTS[id], n = g.talents[id]; if (!t || !n) continue; if (t.stats) add(t.stats, n); flag(t.flags, n); }
@@ -55,6 +57,7 @@ export function paramsOf(g: Game, id: string, mods: readonly string[]): Params {
   const s = SKILLS[id], P = baseParams(s), st = g.stats;
   for (const m of mods) MODS[m]?.apply(P, s);
   for (const it of Object.values(g.gear)) if (it?.unique && UNIQUES[it.unique].skill === id) UNIQUES[it.unique].tweak?.(P);
+  virtueParams(g, P, s, s.fam in WEAPONS);
   P.area *= 1 + st.area / 100; P.dur *= 1 + st.dur / 100;
   P.cost *= 1 - st.cost / 100; P.cd *= 1 - st.cdr / 100;
   if (g.statFlags.hpcost) P.hp *= 0.7;
@@ -184,6 +187,7 @@ function timers(g: Game, dt: number): void {
   let regen = st.regen + (g.flag('regenpct') ? st.hp * 0.007 : 0);
   if (h.lastHitT > 6 && regen >= 0) regen += st.hp * 0.012; // 戦いの外では少しずつ戻る
   if (regen > 0) h.hp = Math.min(st.hp, h.hp + regen * dt); else if (regen < 0) h.hp = Math.max(1, h.hp + regen * dt);
+  virtueTick(g, dt);
   if (g.flag('autoward') && (h.cds.autoward ?? 0) <= 0) { h.cds.autoward = 10; g.ward(st.hp * 0.12, 9); }
 }
 
@@ -200,6 +204,7 @@ function startDodge(g: Game, dir: number): void {
   } });
   if (g.flag('dodgecrit')) g.buff('dodgecrit', 2);
   if (g.flag('dodgeshade')) g.summon('decoy', x0, y0, 1.6, { dmg: 0, type: 'taint' }, 1);
+  virtueDodge(g, dir, len);
   g.fx({ k: 'dodge', x: h.x, y: h.y, a: dir });
 }
 
@@ -223,13 +228,15 @@ function startSwing(g: Game): void {
   g.fx({ k: 'swingstart', x: h.x, y: h.y, a: h.aim, n: i, type: fam });
 }
 
-function swing(g: Game, s: Swing, i: number): void {
-  const h = g.hero, fam = g.family(), w = WEAPONS[fam], last = i === 2, dir = h.act?.dir ?? h.aim, st = g.stats;
+/** shade は、少し遅れて同じ所をなぞる影の一打（virtues.ts「二度死んだ兵」）。向きを覚えておき、ほかの効果は起こさない。 */
+function swing(g: Game, s: Swing, i: number, shade?: number): void {
+  const h = g.hero, fam = g.family(), w = WEAPONS[fam], last = i === 2, dir = shade ?? h.act?.dir ?? h.aim, st = g.stats;
   const reach = s.reach * (1 + st.area / 300);
   const near = s.shape !== 'shot';
   const base = g.power(w.type, fam, near ? ['melee'] : ['shot']) * s.mult;
   const crit = h.buffs.dodgecrit > 0 ? 0.25 : 0, anchor = g.flag('anchor') > 0;
-  const hit = { dmg: base, type: w.type, push: anchor ? -120 : s.push, poise: s.poise, stop: s.stop, basic: true, crit, ...(last && g.flag('finisherbleed') ? { bleed: st.wpn * 0.5 } : {}) };
+  const hit: Hit = { dmg: shade === undefined ? base : base * 0.6, type: w.type, push: anchor ? -120 : s.push, poise: s.poise, stop: s.stop, basic: true, crit, ...(last && g.flag('finisherbleed') ? { bleed: st.wpn * 0.5 } : {}) };
+  if (shade === undefined) virtueHit(g, hit, last); else { hit.far = true; delete hit.basic; }
   let got = 0;
   if (s.shape === 'arc') got = strike(g, arc(h.x, h.y, dir, reach, s.w), hit).length;
   else if (s.shape === 'line') got = strike(g, line(h.x, h.y, dir, reach, s.w), hit).length;
@@ -238,8 +245,10 @@ function swing(g: Game, s: Swing, i: number): void {
     const d = dir + (k - ((s.n ?? 1) - 1) / 2) * s.w, bow = fam === 'bow', v = bow ? 620 : 380;
     g.shoot({ team: 'hero', x: h.x + Math.cos(d) * 10, y: h.y + Math.sin(d) * 10, z: 13, vx: Math.cos(d) * v, vy: Math.sin(d) * v, r: bow ? 6 : 8, hit: { ...hit }, life: s.reach / v, pierce: g.flag('pierceall') ? 1 : 0, chain: 0, ret: false, look: bow ? 'arrow' : 'mote', home: bow ? 0 : 3 });
   }
-  if (got) h.stop = Math.max(h.stop, Math.min(4, s.stop)); // 自分も一瞬止まり、当たった重さが手に返る
-  g.fx({ k: 'swing', x: h.x, y: h.y, a: dir, r: reach, n: i, type: fam });
+  if (got && shade === undefined) h.stop = Math.max(h.stop, Math.min(4, s.stop)); // 自分も一瞬止まり、当たった重さが手に返る
+  g.fx({ k: 'swing', x: h.x, y: h.y, a: dir, r: reach, n: i, type: fam, text: shade === undefined ? temperOf(g) : 'ghost' });
+  if (shade !== undefined) return;
+  virtueSwing(g, last, dir, base, reach, () => { if (h.dead <= 0) swing(g, s, i, dir); });
   if (last && g.flag('houndstrike')) { const seen = new Set<number>(); for (let q = 0; q < 8; q++) g.after(q * 0.035, () => { const x = h.x + Math.cos(dir) * (20 + q * 22), y = h.y + Math.sin(dir) * (20 + q * 22); strike(g, circle(x, y, 26), { dmg: base * 0.9, type: 'cut', push: 120, poise: 20, stop: 2 }, { seen }); g.fx({ k: 'hound', x, y, a: dir }); }); }
   if (last && anchor) { const x = h.x + Math.cos(dir) * 40, y = h.y + Math.sin(dir) * 40; for (let q = 1; q <= 3; q++) g.after(q * 0.12, () => { strike(g, circle(x, y, 78), { dmg: base * 0.35, type: 'blunt', push: -140, poise: 10 }, { los: false }); g.fx({ k: 'whirl', x, y, r: 78, type: 'blunt' }); }); }
 }
@@ -252,7 +261,7 @@ export function skillReady(g: Game, slot: number): '' | 'none' | 'cd' | 'spirit'
   if (s.fam in WEAPONS && s.fam !== g.family()) return 'weapon';
   if ((h.cds[q.id] ?? 0) > 0) return 'cd';
   if (g.toggles[q.id]) return '';
-  if (P.cost > h.spirit) return 'spirit';
+  if (P.cost > h.spirit && !canPawn(g, P.cost)) return 'spirit';
   if (P.hp && h.hp <= g.stats.hp * P.hp + 1) return 'hp';
   return '';
 }
@@ -263,22 +272,23 @@ export function useSkill(g: Game, slot: number, it: Intent, quiet = false): bool
   const h = g.hero, q = g.skillBar[slot]!, P = g.params[slot]!, s = SKILLS[q.id];
   if (g.toggles[q.id]) { if (quiet) return false; delete g.toggles[q.id]; h.cds[q.id] = 0.4; g.fx({ k: 'fizzle', x: h.x, y: h.y }); return true; }
   if (quiet && s.id === 'shroud') return false;
-  h.spirit -= P.cost;
+  const gift = virtueSkill(g, P.cost), full = h.spirit >= g.stats.spirit - 0.5;
+  if (!gift.free) h.spirit = Math.max(0, h.spirit - P.cost);
   if (P.hp) { const d = g.stats.hp * P.hp; h.hp = Math.max(1, h.hp - d); g.fx({ k: 'bloodpay', x: h.x, y: h.y, n: d }); }
   h.cds[q.id] = P.cd;
-  let k = 1;
-  if (g.flag('fullspirit') && h.spirit + P.cost >= g.stats.spirit - 0.5) k *= 1.35;
+  let k = gift.k;
+  if (g.flag('fullspirit') && full) k *= 1.35;
   const p = g.aimPoint(it.ax, it.ay, 340);
   const c: Cast = { g, id: q.id, P, x: h.x, y: h.y, dir: h.aim, ax: p.x, ay: p.y, k, first: true };
   const wind = s.wind * (s.id === 'keg' ? 1 : P.wind), end = Math.max(wind + 0.12, s.end);
   h.combo = 0;
-  h.act = act({ kind: 'skill', dur: end, hitAt: wind, freeAt: wind + (end - wind) * (s.tags.includes('move') ? 0.45 : 0.4), dir: h.aim, pose: s.pose, skill: q.id, slot, ...(s.walk !== undefined ? { walk: s.walk } : {}), ...(s.armor || (s.fam && HEAVY.has(s.fam)) ? { armor: true } : {}), fire: () => release(g, s, c) });
+  h.act = act({ kind: 'skill', dur: end, hitAt: wind, freeAt: wind + (end - wind) * (s.tags.includes('move') ? 0.45 : 0.4), dir: h.aim, pose: s.pose, skill: q.id, slot, ...(s.walk !== undefined ? { walk: s.walk } : {}), ...(s.armor || (s.fam && HEAVY.has(s.fam)) ? { armor: true } : {}), fire: () => release(g, s, c, gift.twice) });
   g.fx({ k: 'cast', x: h.x, y: h.y, type: P.type, text: s.id, a: h.aim });
   s.begin?.(c);
   return true;
 }
 
-function release(g: Game, s: Skill, c: Cast): void {
+function release(g: Game, s: Skill, c: Cast, twice = false): void {
   const h = g.hero, P = c.P;
   if (!s.begin) { c.x = h.x; c.y = h.y; c.dir = h.act?.dir ?? h.aim; const p = g.aimPoint(g.lastIntent.ax, g.lastIntent.ay, 340); c.ax = p.x; c.ay = p.y; }
   else if (s.id === 'vault') { /* 跳ぶ前にいた所から突く */ }
@@ -288,6 +298,7 @@ function release(g: Game, s: Skill, c: Cast): void {
     return;
   }
   all(g, s, c);
+  if (twice && !s.tags.includes('move') && s.id !== 'shroud') g.after(0.26, () => { if (h.dead <= 0) s.cast({ ...c, first: false }); });
 }
 function all(g: Game, s: Skill, c: Cast): void {
   const P = c.P;

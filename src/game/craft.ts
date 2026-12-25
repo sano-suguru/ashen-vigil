@@ -6,6 +6,7 @@ import { AFFIXES, BASES, makeItem, rollAffix, rollValue } from './gear';
 import { MOD_IDS } from './mods';
 import { UNIQUES, UNIQUE_IDS } from './uniques';
 import { TAINTS } from './taints';
+import { knownKey, rollVirtue, VIRTUES, virtuesFor } from './virtues';
 import { afford, pay } from './base';
 
 /** 選べる効果の束。作る時は、選んだ束の効果が必ず二つ付く。 */
@@ -15,8 +16,8 @@ export const AIMS: readonly Aim[] = [
   { id: 'fire', name: '火', keys: ['fire', 'burn', 'dur', 'dmg'] },
   { id: 'holy', name: '祈り', keys: ['holy', 'heal', 'area', 'spirit'] },
   { id: 'taint', name: '穢れ', keys: ['taint', 'rot', 'leech', 'ally'] },
-  { id: 'edge', name: '急所', keys: ['crit', 'critDmg', 'speed', 'bleed'] },
-  { id: 'wall', name: '守り', keys: ['armor', 'hp', 'hpPct', 'resist', 'thorns'] },
+  { id: 'edge', name: 'クリティカル', keys: ['crit', 'critDmg', 'speed', 'bleed'] },
+  { id: 'wall', name: '防御', keys: ['armor', 'hp', 'hpPct', 'resist', 'thorns'] },
   { id: 'breath', name: '気力', keys: ['spiritRegen', 'spirit', 'spiritHit', 'cdr'] },
   { id: 'hands', name: '仲間と罠', keys: ['ally', 'area', 'dur', 'cdr'] },
 ];
@@ -31,7 +32,7 @@ export const uniqueCost = (g: Game): Partial<Mats> => c({ iron: 26, dust: 70 }, 
 
 const spend = (g: Game, cost: Partial<Mats>): boolean => { if (!afford(g.store, cost)) return false; pay(g.store, cost); return true; };
 
-/** 作る：いまの段階の逸品。選んだ束の効果が二つ付き、残りは運で決まる。 */
+/** 作る：いまのレベルの逸品。選んだ束の能力が二つと、その束の特別な効果が一つ付き、残りは運で決まる。 */
 export function forge(g: Game, base: string, aimId: string): Item | null {
   const aim = AIMS.find((a) => a.id === aimId), b = BASES[base];
   if (!aim || !b || !canAim(aim, b.kind) || !spend(g, forgeCost(g))) return null;
@@ -40,8 +41,16 @@ export function forge(g: Game, base: string, aimId: string): Item | null {
   const got: [StatKey, number][] = [];
   while (pool.length && got.length < 2) { const a = pool.splice(g.rng.int(0, pool.length - 1), 1)[0]; got.push([a.key, rollValue(g.rng, a, g.level)]); }
   it.affixes = [...got, ...it.affixes.filter((x) => !got.some((q) => q[0] === x[0]))].slice(0, it.affixes.length);
+  const gift = virtuesFor(b.kind, aim.id); it.virtue = gift.length ? g.rng.pick(gift).id : rollVirtue(g.rng, b.kind);
   g.addItem(it); g.fx({ k: 'forge', x: g.hero.x, y: g.hero.y, n: 2 });
   return it;
+}
+/** 特別な効果を移す：手に入れたことのある効果なら、選んで付けられる。前の効果は消える。 */
+export const imbueCost = (g: Game, it: Item): Partial<Mats> => c({ iron: 4, dust: 14 }, tier(g) * (it.virtue ? 1.3 : 1));
+export function imbue(g: Game, it: Item, id: string): boolean {
+  if (it.unique || it.virtue === id || !VIRTUES[id]?.kinds.includes(it.kind) || !g.flags[knownKey(id)] || !spend(g, imbueCost(g, it))) return false;
+  it.virtue = id; g.refresh(); g.fx({ k: 'forge', x: g.hero.x, y: g.hero.y, n: 2 });
+  return true;
 }
 /** 鍛え直す：古い装備を、いまの段階の強さまで引き上げる。 */
 export function temper(g: Game, it: Item): boolean {

@@ -132,7 +132,7 @@ function credits(g: Game, choice: 'sleep' | 'keep'): void {
   g.flags[`end:${choice}`] = 1; const t = Math.round(g.tally.time / 60), n = Object.keys(g.flags).filter((k) => k.startsWith('buried:')).length, m = Object.keys(g.flags).filter((k) => k.startsWith('bound:')).length;
   const next = (): void => { deepen(g); writeSlot(slot, g); };
   ui.custom('small remains', choice === 'sleep' ? '眠った' : '門の番', (b) => b.append(
-    el('p', 'pre', `${ORIGINS[g.origin as OriginId].name}　段階 ${g.level}\n${g.day} 日　${Math.floor(t / 60)}時間${t % 60}分\n倒した死者　${g.tally.kills}\n弔った主　${n}　穢れを取った主　${m}\n退けた大群　${g.tally.hordes}\n倒れた数　${g.tally.deaths}`),
+    el('p', 'pre', `${ORIGINS[g.origin as OriginId].name}　レベル ${g.level}\n${g.day} 日　${Math.floor(t / 60)}時間${t % 60}分\n倒した死者　${g.tally.kills}\n弔った主　${n}　穢れを取った主　${m}\n退けた大群　${g.tally.hordes}\n倒れた数　${g.tally.deaths}`),
     btn(el('span', 'nm', '深い夜へ', el('span', 'small', choice === 'sleep' ? '……また、目が覚めた。主も死者も戻り、前より強い。装備と技と本拠地は残る。' : '主も死者も戻り、前より強い。装備と技と本拠地は残る。')), () => { ui.closePanel(true); next(); }, 'main'),
     btn('題へ戻る', () => { ui.closePanel(true); next(); leave(); })), { stay: true });
 }

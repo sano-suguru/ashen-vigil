@@ -5,6 +5,7 @@ import { FOES } from './foes';
 import { foeXp } from './scale';
 import { makeItem } from './gear';
 import { UNIQUES, UNIQUE_IDS } from './uniques';
+import { GIFTS } from './virtues';
 import { circle, foeStrike } from './combat';
 
 export function foeDied(g: Game, f: Foe): void {
@@ -36,10 +37,10 @@ export function loot(g: Game, f: Foe): void {
   const { rng } = g, luck = g.luck();
   if (f.rank === 3) {
     // 主：傾向の決まった固有装備か逸品と、素材を必ず落とす。
-    const own = UNIQUE_IDS.filter((id) => UNIQUES[id].boss === f.boss), first = !g.flags[`slain:${f.boss}`];
+    const own = UNIQUE_IDS.filter((id) => UNIQUES[id].boss === f.boss), first = !g.flags[`slain:${f.boss}`], gifts = GIFTS[f.boss ?? ''] ?? [];
     if (own.length && (first || rng.chance(0.45))) g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, unique: rng.pick(own) }));
-    for (let i = 0; i < 2; i++) g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, rank: 2 }));
-    g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, rank: 1, kind: 'weapon' }));
+    for (let i = 0; i < 2; i++) g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, rank: 2, gifts }));
+    g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, rank: 1, kind: 'weapon', gifts }));
     rollMats(g, f, 9);
     return;
   }

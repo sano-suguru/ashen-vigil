@@ -1,5 +1,6 @@
 // 遊びの状態のすべてと、一更新の順番。描画・UI・音は、ここを読むだけにする。
 // 同じシードと同じ操作なら同じ結果になる：乱数は rng、時刻は update の回数だけから進む。
+import { knownKey, virtueDodged, virtueFlask } from './virtues';
 import { WINGS, WING_CUT } from '../world/gen/sites/wing';
 import { tickHunts, huntDown } from './hunting';
 import { Rng } from '../core/rng';
@@ -29,7 +30,7 @@ import { ORIGINS, type OriginId } from './origins';
 
 const hypot = hypot_;
 /** セーブの形が変わったら 1 上げる（開発中は、違う版のセーブを捨てる）。 */
-export const SAVE_VERSION = 202;
+export const SAVE_VERSION = 203;
 const BIN = 64, BW = Math.ceil(WORLD_W / BIN), BH = Math.ceil(WORLD_H / BIN);
 /** 主人公から遠い敵は動かさない（眠ったまま待つ）。 */
 export const FOE_CAP = 130;
@@ -104,6 +105,8 @@ export class Game {
   toggles: Record<string, { r: number; hit: Hit; hp: number; tick: number }> = {};
   parry: { t: number; f: () => void } | null = null;
   onWardBreak: (() => void) | null = null;
+  /** 特別な効果が数えている物（倒した数、立ち止まった秒、賞金首）。保存しない。 */
+  works: Record<string, number> = {};
   lastStandUsed = false;
 
   horde: Horde | null = null;
@@ -161,7 +164,7 @@ export class Game {
     // 拾わずに離れた装備と変化は、手元に入る。
     for (const d of this.drops) { if (d.item) this.addItem(d.item); if (d.mod) this.mods.add(d.mod); }
     this.foes = []; this.allies = []; this.shots = []; this.patches = []; this.tells = []; this.drops = []; this.bodies = []; this.traps = []; this.kegs = []; this.lobs = []; this.orbs = []; this.stuck = []; this.queue = []; this.spans = [];
-    this.toggles = {}; this.parry = null; this.onWardBreak = null; this.boss = null; this.near = null; this.recall = 0;
+    this.toggles = {}; this.parry = null; this.onWardBreak = null; this.works = {}; this.boss = null; this.near = null; this.recall = 0;
     this.heroFlow.reset(); this.hordeFlow.reset();
     for (const k of this.used) this.bins[k].length = 0;
     this.used.length = 0;
@@ -542,6 +545,7 @@ export class Game {
     if ((h.cds.dodged ?? 0) > 0) return;
     h.cds.dodged = 0.3; this.fx({ k: 'dodged', x: h.x, y: h.y });
     if (this.flag('dodgespirit')) this.gainSpirit(15);
+    virtueDodged(this);
     void f;
   }
   heroStagger(a: number): void {
@@ -582,6 +586,7 @@ export class Game {
       this.after(0.15, step);
       h.statuses.rot = h.statuses.burn = 0; h.statuses.rotDps = h.statuses.burnDps = 0;
       this.fx({ k: 'heal', x: h.x, y: h.y, n });
+      virtueFlask(this);
       if (this.flag('flaskburn')) { strike(this, circle(h.x, h.y, 120), { dmg: this.stats.wpn * 1.5, type: 'fire', far: true, burn: this.stats.wpn, push: 140, poise: 30 }, { los: false }); this.fx({ k: 'blast', x: h.x, y: h.y, r: 120, type: 'fire' }); }
     } };
   }
@@ -712,7 +717,7 @@ export class Game {
     }
   }
   private scatter(x: number, y: number): { x: number; y: number } { const a = this.rng.range(0, 6.283), d = this.rng.range(8, 26); return this.zone.near(x + Math.cos(a) * d, y + Math.sin(a) * d, 4, 60); }
-  dropItem(x: number, y: number, item: Item): void { const p = this.scatter(x, y); if (item.unique) this.found.add(item.unique); this.drops.push({ id: this.nextId(), ...p, t: 0, item, n: 1 }); this.fx({ k: 'itemdrop', x: p.x, y: p.y, n: item.rank }); }
+  dropItem(x: number, y: number, item: Item): void { const p = this.scatter(x, y); if (item.unique) this.found.add(item.unique); if (item.virtue) this.flags[knownKey(item.virtue)] = 1; this.drops.push({ id: this.nextId(), ...p, t: 0, item, n: 1 }); this.fx({ k: 'itemdrop', x: p.x, y: p.y, n: item.rank }); }
   dropMat(x: number, y: number, mat: Mat, n: number): void { const p = this.scatter(x, y); this.drops.push({ id: this.nextId(), ...p, t: 0, mat, n }); }
   dropOrb(x: number, y: number): void { const p = this.scatter(x, y); this.drops.push({ id: this.nextId(), ...p, t: 0, n: 1, orb: this.rng.chance(0.35) ? 'flask' : 'hp' }); }
   dropMod(x: number, y: number): void { const left = MOD_IDS.filter((m) => !this.mods.has(m) && !this.drops.some((d) => d.mod === m)); if (!left.length) { this.dropMat(x, y, 'dust', 14); return; } const p = this.scatter(x, y); this.drops.push({ id: this.nextId(), ...p, t: 0, n: 1, mod: this.rng.pick(left) }); }
@@ -744,7 +749,7 @@ export class Game {
   itemSeq = 1;
   /** 持ち物に入れる。溢れた分は、いちばん弱い並の物から残滓に変わる（持ち物の整理をさせない）。 */
   addItem(it: Item): void {
-    it.id = this.itemSeq++;
+    it.id = this.itemSeq++; if (it.virtue) this.flags[knownKey(it.virtue)] = 1;
     this.items.push(it);
     if (this.items.length > 60) { const pool = this.items.filter((q) => !q.lock && q.rank < 3 && !q.taint).sort((a, b) => a.rank * 12 + a.level - b.rank * 12 - b.level); if (pool[0]) this.salvage(pool[0]); }
   }

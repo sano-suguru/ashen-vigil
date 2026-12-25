@@ -18,8 +18,8 @@ export const LEVEL_CAP = 50;
 export const armorCut = (armor: number, l: number): number => armor / (armor + 90 + 34 * l);
 /** 難しさ（設定でいつでも変えられる）と、クリア後の夜の深さ。 */
 export const HARDNESS = [
-  { name: '静かな夜', desc: '敵の傷が軽い。物語と探索を主に遊ぶ人へ。', hp: 0.8, dmg: 0.6, luck: 0 },
+  { name: '静かな夜', desc: '受けるダメージが小さい。物語と探索を主に遊ぶ人へ。', hp: 0.8, dmg: 0.6, luck: 0 },
   { name: '長い夜', desc: '本来の難しさ。', hp: 1, dmg: 1, luck: 0 },
-  { name: '月のない夜', desc: '敵が硬く、傷が重い。良い物が少し出やすい。', hp: 1.3, dmg: 1.4, luck: 0.25 },
+  { name: '月のない夜', desc: '敵が硬く、受けるダメージが大きい。良い物が少し出やすい。', hp: 1.3, dmg: 1.4, luck: 0.25 },
 ] as const;
 export const DEPTH = { hp: 0.32, dmg: 0.16, level: 3, luck: 0.15 } as const;

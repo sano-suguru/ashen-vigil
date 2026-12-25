@@ -26,7 +26,7 @@ export interface SiteDef {
   /** 主人公に合わせて強くなる上限（土地の区画だけ。戻るたびに弱すぎないように）。 */
   cap?: number;
   /** 出入口：部屋の外側の縁に道を開く。need は通るのに要る印。 */
-  exits?: readonly { at: string; to: string; label: string; look?: 'road' | 'stair' | 'gate'; need?: string; /** 着く先の印（なければ、土地どうしの決まりから選ぶ）。 */ arrive?: string }[];
+  exits?: readonly { at: string; to: string; label: string; look?: 'road' | 'stair' | 'gate'; need?: string; /** 着く先の印（なければ、土地どうしの決まりから選ぶ）。 */ arrive?: string; /** 道の反対側から、これだけ回した所に開ける（奥に主の壇などがある時）。 */ turn?: number }[];
   /** 川：上流から下流への折れ線。道が横切る所には橋が架かる。 */
   river?: { pts: readonly (readonly [number, number])[]; w: number };
   /** 部屋のまわりだけ、土地の種類を変える：[部屋, 半径の倍率, 種類]。 */
@@ -323,7 +323,7 @@ function nearest(z: Zone, p: Pt & { r: number }, ok: (k: number) => boolean): nu
 /** 出入口を開く。着く所は部屋の側に置き、道は部屋の外の縁まで延ばす。 */
 function exits(b: Build, def: SiteDef): void {
   for (const e of def.exits ?? []) {
-    const s = b.stage(e.at), l = def.links.find(([p, q]) => p === e.at || q === e.at), other = l ? (l[0] === e.at ? l[1] : l[0]) : e.at, a = b.dir(e.at, other) + Math.PI;
+    const s = b.stage(e.at), l = def.links.find(([p, q]) => p === e.at || q === e.at), other = l ? (l[0] === e.at ? l[1] : l[0]) : e.at, a = b.dir(e.at, other) + Math.PI + (e.turn ?? 0);
     const p = { x: s.x + Math.cos(a) * s.r * 0.72, y: s.y + Math.sin(a) * s.r * 0.72 };
     b.c.road([s, p], 14, def.road ?? G_OLDROAD);
     b.z.portals.push({ id: e.to, x: p.x, y: p.y, r: 46, to: e.to, at: e.arrive ? e.arrive : def.land === 'home' && e.to !== 'home' ? 'in' : e.to === 'home' ? `road${['field', 'marsh', 'high'].indexOf(def.id)}` : def.id, label: e.label, look: e.look ?? 'road', ...(e.need ? { need: e.need } : {}) });

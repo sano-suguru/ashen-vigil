@@ -3,24 +3,26 @@ import type { Rng } from '../core/rng';
 import type { Family, Item, ItemKind, SlotName, StatKey } from './types';
 import { armorPower, weaponPower } from './scale';
 import { UNIQUES } from './uniques';
+import { rollVirtue, VIRTUES } from './virtues';
 
-export interface Base { name: string; kind: ItemKind; fam?: Family; wpn?: number; armor?: number; stat?: readonly (readonly [StatKey, number])[]; names?: readonly string[] }
+export interface Base { name: string; kind: ItemKind; fam?: Family; wpn?: number; armor?: number; stat?: readonly (readonly [StatKey, number])[]; names: readonly string[]; lore: readonly string[] }
+/** 名は、中世ヨーロッパに実在した武具から、等級ごとの絵（art/stack/arms.ts・ui/icons.ts）の形に合う物を選ぶ。 */
 export const BASES: Record<string, Base> = {
-  sword: { name: '剣と盾', kind: 'weapon', fam: 'sword', wpn: 1, stat: [['armor', 8]], names: ['錆びた剣と丸盾', '兵の剣と盾', '騎士の剣と凧盾', '聖別された剣と盾'] },
-  great: { name: '大剣', kind: 'weapon', fam: 'great', wpn: 1, names: ['薪割りの大斧', '両手剣', '城門守りの大剣', '処断の大剣'] },
-  spear: { name: '槍', kind: 'weapon', fam: 'spear', wpn: 1, names: ['竹槍', '兵の槍', '騎兵の長槍', '聖都の儀槍'] },
-  mace: { name: '鈍器', kind: 'weapon', fam: 'mace', wpn: 1, names: ['杭打ちの槌', '戦槌', '鉄頭の槌鉾', '聖堂の槌鉾'] },
-  bow: { name: '弓', kind: 'weapon', fam: 'bow', wpn: 1, names: ['狩り弓', '長弓', '角張りの弓', '聖都の守り弓'] },
-  rite: { name: '祭具', kind: 'weapon', fam: 'rite', wpn: 1, names: ['木の杖', '手燭の杖', '振り香炉の杖', '司祭の錫杖'] },
-  helm: { name: '兜', kind: 'head', armor: 0.8, names: ['革の頭巾', '鉄兜', '面頬つきの兜', '騎士の大兜'] },
-  hood: { name: '頭巾', kind: 'head', armor: 0.4, stat: [['spirit', 8]], names: ['麻の頭巾', '巡礼の頭巾', '祈祷者の頭巾', '司祭の頭巾'] },
-  mail: { name: '鎧', kind: 'body', armor: 1.7, names: ['鎖帷子', '板金の胸当て', '騎士の鎧', '聖都の鎧'] },
-  leather: { name: '革鎧', kind: 'body', armor: 1.1, stat: [['move', 3]], names: ['なめし革の上着', '狩人の革鎧', '鋲打ちの革鎧', '影縫いの革鎧'] },
-  robe: { name: '衣', kind: 'body', armor: 0.6, stat: [['spirit', 15], ['spiritRegen', 8]], names: ['麻の衣', '祈祷衣', '刺繍の衣', '司祭の祭服'] },
-  gauntlets: { name: '手袋', kind: 'hands', armor: 0.6, names: ['革手袋', '鉄の籠手', '騎士の籠手', '聖都の籠手'] },
-  boots: { name: '靴', kind: 'feet', armor: 0.6, stat: [['move', 4]], names: ['革靴', '鋲打ちの靴', '鉄靴', '騎士の脚甲'] },
-  ring: { name: '指輪', kind: 'ring', names: ['鉄の指輪', '銅の指輪', '銀の指輪', '金の指輪'] },
-  charm: { name: '首飾り', kind: 'amulet', names: ['骨の護符', '木彫りの護符', '銀の聖印', '古い聖印'] },
+  sword: { name: '剣と盾', kind: 'weapon', fam: 'sword', wpn: 1, stat: [['armor', 8]], names: ['バゼラード', 'ファルシオン', 'ロングソード', 'バスタードソード'], lore: ['欠けた刃は、パンを切るのにも使われていた。', '市場の見回りが下げていた。鞘の方が立派だった。', '革の巻き直しが三度。持ち主は三人いたらしい。', '翼の形の鍔に、祝福を受けた日付が彫ってある。その冬に都が落ちた。'] },
+  great: { name: '両手武器', kind: 'weapon', fam: 'great', wpn: 1, names: ['フェリングアックス', 'ツヴァイヘンダー', 'ハルバード', 'バトルアックス'], lore: ['薪小屋の壁に、掛かっていた跡だけが残る。', '倍の給金をもらう兵の剣。給金は二月分、未払いだった。', '門を守る列の得物。長さを揃えるため、柄の端が切ってある。', '両の刃で減り方が違う。片方は人に、片方は扉に使われた。'] },
+  spear: { name: '槍', kind: 'weapon', fam: 'spear', wpn: 1, names: ['ピッチフォーク', 'スピア', 'パルチザン', 'トライデント'], lore: ['干し草の匂いが抜けない。', '同じ長さの物が四百本作られ、同じ朝に配られた。', '旗の色で隊が分かった。今は泥の色しかない。', '堀の魚を突くのに使った番兵がいて、鞭で打たれた。'] },
+  mace: { name: '鈍器', kind: 'weapon', fam: 'mace', wpn: 1, names: ['モール', 'ウォーピック', 'モーニングスター', 'フランジメイス'], lore: ['杭を打つ音で、村の一日が始まっていた。', '兜に空いた穴と、嘴の太さが合う。', '棘が二本足りない。どこかの骨の中にある。', '聖堂の行列で先頭が捧げ持った。使い込まれた跡は、行列の後に付いた。'] },
+  bow: { name: '弓', kind: 'weapon', fam: 'bow', wpn: 1, names: ['ショートボウ', 'ロングボウ', 'コンポジットボウ', 'リカーブボウ'], lore: ['兎と鳩のための弓。', '引けるようになるまで十年。戦は半日だった。', '角と腱を膠で貼った弓。雨の日だけ、持ち主は無口になった。', '塔の射手が使った。下を見ずに射る練習をしたという。'] },
+  rite: { name: '祭具', kind: 'weapon', fam: 'rite', wpn: 1, names: ['クルックスタッフ', 'ランタンスタッフ', '提げ香炉', '司教杖'], lore: ['曲がった先で羊の首を寄せた。', '夜に産婆を呼びに行く者が持った。油は村が出し合った。', '香の代わりに、屋根の松脂が詰めてある。', '巻いた先に小さな羊がいる。首だけが、撫でられて丸い。'] },
+  helm: { name: '兜', kind: 'head', armor: 0.8, names: ['コイフ', 'ケトルハット', 'バシネット', 'グレートヘルム'], lore: ['兜の下にかぶる物だが、兜はもう無かった。', '雨の日は鍋にもなった。底が焦げている。', '面頬の裏に、息で錆びた跡が口の形に残る。', '覗き穴が十字に切ってある。外から入れた傷の方が多い。'] },
+  hood: { name: 'フード', kind: 'head', armor: 0.4, stat: [['spirit', 8]], names: ['リネンフード', 'カウル', 'ウィンプル', 'ミトラ'], lore: ['誰かの寝間着から裁ってある。', '顔を隠すためでなく、寒いので皆かぶっていた。', '施療院の女たちが巻いた布。洗っても落ちない色がある。', '二つの角の片方が折れたまま、縫い留めてある。'] },
+  mail: { name: '鎧', kind: 'body', armor: 1.7, names: ['ホーバーク', 'ブレストプレート', 'プレートアーマー', 'ゴシックアーマー'], lore: ['環を一つ直すたび、鍛冶は一杯飲んだ。直した所がやけに多い。', '胸の凹みを、内から叩いて戻してある。', '一人では脱げない。だから、着たまま歩いている者がいる。', '襞の一筋ごとに磨かれている。磨いた者の名は、籠手の裏にあった。'] },
+  leather: { name: '革鎧', kind: 'body', armor: 1.1, stat: [['move', 3]], names: ['ジャーキン', 'ギャンベゾン', 'ブリガンダイン', 'キュイラス'], lore: ['牛の焼き印が、背中にそのまま残っている。', '綿の間から、手紙が出てきた。買い物の書き付けだった。', '鋲の裏の鉄板は、鍋の蓋から取ってある。', '煮て固めた革。雨に濡れると、犬がついて来る。'] },
+  robe: { name: '衣', kind: 'body', armor: 0.6, stat: [['spirit', 15], ['spiritRegen', 8]], names: ['チュニック', 'カソック', 'ダルマティカ', 'カズラ'], lore: ['膝だけが擦り切れている。', 'ボタンは三十三。下の三つが無い。', '袖の縁の糸は金に見えて、よく見れば麦藁だった。', '背の刺繍は、後ろに並ぶ者のためにある。列は、もう無い。'] },
+  gauntlets: { name: '手甲', kind: 'hands', armor: 0.6, names: ['レザーグローブ', 'チェインミトン', 'ガントレット', 'ゴシックガントレット'], lore: ['片方だけ新しい。', '指を分けない造りなので、祈る時も外さなかった。', '指の節が一つずつ動く。中指だけ、動かない。', '見せるための籠手。拳の所だけ、使われている。'] },
+  boots: { name: '靴', kind: 'feet', armor: 0.6, stat: [['move', 4]], names: ['ターンシューズ', 'ホブネイルブーツ', 'サバトン', 'グリーヴ'], lore: ['裏返して縫った靴。帰りの道は歩いていない。', '鋲の数だけ、石畳に火花が出た。', '尖った爪先を、歩くために切り落としてある。', '脛の内側に、鐙の擦れた跡。馬は食べられた。'] },
+  ring: { name: '指輪', kind: 'ring', names: ['鉄の指輪', '銅の指輪', '銀の指輪', '印章指輪'], lore: ['釘を曲げた物。それでも、内側は滑らかに磨いてある。', '指が緑になる。それを見て笑った者がいた。', '骨から外した時、軽い音がした。', '蝋に押せば、誰も住まない家の紋が出る。'] },
+  charm: { name: '首飾り', kind: 'amulet', names: ['骨の護符', '木彫りの聖印', '銀の聖印', '古い聖印'], lore: ['何の骨かは、聞かない方がいいと言われた。', '子供の歯の跡がある。', '裏に、値と日付。質屋の字だ。', '彫られた顔は、今の聖者の誰とも似ていない。'] },
 };
 const BY_KIND: Record<ItemKind, readonly string[]> = { weapon: ['sword', 'great', 'spear', 'mace', 'bow', 'rite'], head: ['helm', 'hood'], body: ['mail', 'leather', 'robe'], hands: ['gauntlets'], feet: ['boots'], ring: ['ring'], amulet: ['charm'] };
 export const SLOTS: readonly { slot: SlotName; kind: ItemKind; name: string }[] = [
@@ -32,40 +34,40 @@ export const SLOTS: readonly { slot: SlotName; kind: ItemKind; name: string }[] 
 export interface Affix { key: StatKey; text: string; kinds: readonly ItemKind[]; lo: number; hi: number; grow: number; w: number }
 const J: ItemKind[] = ['ring', 'amulet'], A: ItemKind[] = ['head', 'body', 'hands', 'feet'], G: ItemKind[] = ['hands', 'ring', 'amulet', 'weapon'];
 export const AFFIXES: readonly Affix[] = [
-  { key: 'dmg', text: '与える傷 +{}%', kinds: ['weapon', 'amulet'], lo: 5, hi: 9, grow: 0.35, w: 6 },
-  { key: 'cut', text: '斬の傷 +{}%', kinds: G, lo: 7, hi: 13, grow: 0.5, w: 5 },
-  { key: 'pierce', text: '突の傷 +{}%', kinds: G, lo: 7, hi: 13, grow: 0.5, w: 5 },
-  { key: 'blunt', text: '打の傷 +{}%', kinds: G, lo: 7, hi: 13, grow: 0.5, w: 5 },
-  { key: 'fire', text: '火の傷 +{}%', kinds: G, lo: 7, hi: 13, grow: 0.5, w: 5 },
-  { key: 'holy', text: '聖の傷 +{}%', kinds: G, lo: 7, hi: 13, grow: 0.5, w: 5 },
-  { key: 'taint', text: '穢の傷 +{}%', kinds: G, lo: 7, hi: 13, grow: 0.5, w: 5 },
-  { key: 'crit', text: '急所に当たる割合 +{}%', kinds: ['weapon', 'hands', 'ring', 'amulet'], lo: 2, hi: 4, grow: 0.08, w: 7 },
-  { key: 'critDmg', text: '急所の傷 +{}%', kinds: ['weapon', 'hands', 'ring', 'amulet'], lo: 10, hi: 18, grow: 0.5, w: 6 },
-  { key: 'speed', text: '振る速さ +{}%', kinds: ['weapon', 'hands'], lo: 3, hi: 6, grow: 0.1, w: 6 },
+  { key: 'dmg', text: '与えるダメージ +{}%', kinds: ['weapon', 'amulet'], lo: 5, hi: 9, grow: 0.35, w: 6 },
+  { key: 'cut', text: '斬撃ダメージ +{}%', kinds: G, lo: 7, hi: 13, grow: 0.5, w: 5 },
+  { key: 'pierce', text: '刺突ダメージ +{}%', kinds: G, lo: 7, hi: 13, grow: 0.5, w: 5 },
+  { key: 'blunt', text: '打撃ダメージ +{}%', kinds: G, lo: 7, hi: 13, grow: 0.5, w: 5 },
+  { key: 'fire', text: '火ダメージ +{}%', kinds: G, lo: 7, hi: 13, grow: 0.5, w: 5 },
+  { key: 'holy', text: '聖ダメージ +{}%', kinds: G, lo: 7, hi: 13, grow: 0.5, w: 5 },
+  { key: 'taint', text: '穢れダメージ +{}%', kinds: G, lo: 7, hi: 13, grow: 0.5, w: 5 },
+  { key: 'crit', text: 'クリティカル率 +{}%', kinds: ['weapon', 'hands', 'ring', 'amulet'], lo: 2, hi: 4, grow: 0.08, w: 7 },
+  { key: 'critDmg', text: 'クリティカルダメージ +{}%', kinds: ['weapon', 'hands', 'ring', 'amulet'], lo: 10, hi: 18, grow: 0.5, w: 6 },
+  { key: 'speed', text: '攻撃速度 +{}%', kinds: ['weapon', 'hands'], lo: 3, hi: 6, grow: 0.1, w: 6 },
   { key: 'hp', text: '体力 +{}', kinds: [...A, ...J], lo: 8, hi: 15, grow: 2.1, w: 11 },
   { key: 'hpPct', text: '体力 +{}%', kinds: ['body', 'amulet'], lo: 3, hi: 6, grow: 0.1, w: 4 },
-  { key: 'regen', text: '毎秒 {} の体力が戻る', kinds: ['body', 'ring', 'head'], lo: 0.6, hi: 1.2, grow: 0.12, w: 5 },
+  { key: 'regen', text: '体力が毎秒 {} 回復', kinds: ['body', 'ring', 'head'], lo: 0.6, hi: 1.2, grow: 0.12, w: 5 },
   { key: 'spirit', text: '気力 +{}', kinds: ['head', ...J], lo: 6, hi: 12, grow: 0.5, w: 7 },
-  { key: 'spiritRegen', text: '気力の戻り +{}%', kinds: ['head', 'body', ...J], lo: 8, hi: 14, grow: 0.4, w: 7 },
-  { key: 'spiritHit', text: '通常攻撃で戻る気力 +{}', kinds: ['weapon', 'ring'], lo: 1, hi: 1.6, grow: 0.03, w: 5 },
-  { key: 'armor', text: '守り +{}', kinds: A, lo: 7, hi: 12, grow: 1.7, w: 9 },
-  { key: 'resist', text: '火・聖・穢への耐え +{}%', kinds: [...A, ...J], lo: 4, hi: 8, grow: 0.12, w: 7 },
-  { key: 'move', text: '足の速さ +{}%', kinds: ['feet'], lo: 3, hi: 6, grow: 0.08, w: 9 },
-  { key: 'leech', text: '与えた傷の {}% が体力に戻る', kinds: ['weapon', 'ring'], lo: 0.4, hi: 0.8, grow: 0.015, w: 4 },
-  { key: 'cdr', text: '技の間 -{}%', kinds: ['head', 'amulet', 'hands'], lo: 3, hi: 6, grow: 0.1, w: 5 },
+  { key: 'spiritRegen', text: '気力の回復 +{}%', kinds: ['head', 'body', ...J], lo: 8, hi: 14, grow: 0.4, w: 7 },
+  { key: 'spiritHit', text: '通常攻撃の命中で気力 +{}', kinds: ['weapon', 'ring'], lo: 1, hi: 1.6, grow: 0.03, w: 5 },
+  { key: 'armor', text: '防御力 +{}', kinds: A, lo: 7, hi: 12, grow: 1.7, w: 9 },
+  { key: 'resist', text: '火・聖・穢れの耐性 +{}%', kinds: [...A, ...J], lo: 4, hi: 8, grow: 0.12, w: 7 },
+  { key: 'move', text: '移動速度 +{}%', kinds: ['feet'], lo: 3, hi: 6, grow: 0.08, w: 9 },
+  { key: 'leech', text: 'ダメージの {}% を体力として吸収', kinds: ['weapon', 'ring'], lo: 0.4, hi: 0.8, grow: 0.015, w: 4 },
+  { key: 'cdr', text: 'クールダウン -{}%', kinds: ['head', 'amulet', 'hands'], lo: 3, hi: 6, grow: 0.1, w: 5 },
   { key: 'area', text: '技の範囲 +{}%', kinds: ['weapon', 'amulet', 'head'], lo: 4, hi: 8, grow: 0.14, w: 5 },
-  { key: 'dur', text: '残る物の長さ +{}%', kinds: ['amulet', 'head', 'feet'], lo: 6, hi: 12, grow: 0.2, w: 3 },
+  { key: 'dur', text: '効果時間 +{}%', kinds: ['amulet', 'head', 'feet'], lo: 6, hi: 12, grow: 0.2, w: 3 },
   { key: 'ally', text: '仲間と罠の強さ +{}%', kinds: ['weapon', ...J, 'head'], lo: 9, hi: 16, grow: 0.55, w: 4 },
-  { key: 'thorns', text: '打たれると {} の傷を返す', kinds: ['body', 'head'], lo: 6, hi: 10, grow: 2.2, w: 3 },
-  { key: 'heal', text: '癒しの強さ +{}%', kinds: ['body', ...J], lo: 6, hi: 12, grow: 0.25, w: 4 },
-  { key: 'poiseDmg', text: '体勢を崩す力 +{}%', kinds: ['weapon', 'hands'], lo: 8, hi: 14, grow: 0.3, w: 4 },
-  { key: 'cost', text: '技の気力 -{}%', kinds: ['head', 'ring'], lo: 3, hi: 6, grow: 0.1, w: 4 },
-  { key: 'burn', text: '燃える傷 +{}%', kinds: G, lo: 12, hi: 20, grow: 0.7, w: 3 },
-  { key: 'bleed', text: '流れる血の傷 +{}%', kinds: G, lo: 12, hi: 20, grow: 0.7, w: 3 },
-  { key: 'rot', text: '腐る傷 +{}%', kinds: G, lo: 12, hi: 20, grow: 0.7, w: 3 },
-  { key: 'luck', text: '良い物の出やすさ +{}%', kinds: ['ring', 'feet'], lo: 5, hi: 10, grow: 0.2, w: 3 },
+  { key: 'thorns', text: '打たれると {} のダメージを返す', kinds: ['body', 'head'], lo: 6, hi: 10, grow: 2.2, w: 3 },
+  { key: 'heal', text: '回復量 +{}%', kinds: ['body', ...J], lo: 6, hi: 12, grow: 0.25, w: 4 },
+  { key: 'poiseDmg', text: 'のけぞらせる力 +{}%', kinds: ['weapon', 'hands'], lo: 8, hi: 14, grow: 0.3, w: 4 },
+  { key: 'cost', text: '技の消費気力 -{}%', kinds: ['head', 'ring'], lo: 3, hi: 6, grow: 0.1, w: 4 },
+  { key: 'burn', text: '燃焼ダメージ +{}%', kinds: G, lo: 12, hi: 20, grow: 0.7, w: 3 },
+  { key: 'bleed', text: '出血ダメージ +{}%', kinds: G, lo: 12, hi: 20, grow: 0.7, w: 3 },
+  { key: 'rot', text: '腐敗ダメージ +{}%', kinds: G, lo: 12, hi: 20, grow: 0.7, w: 3 },
+  { key: 'luck', text: '良い装備の出やすさ +{}%', kinds: ['ring', 'feet'], lo: 5, hi: 10, grow: 0.2, w: 3 },
 ];
-const EXTRA: Partial<Record<StatKey, string>> = { melee: '近い間合いの傷 +{}%', shot: '飛ぶ物の傷 +{}%', far: '罠と離れた一打の傷 +{}%', sword: '剣と盾の傷 +{}%', great: '両手武器の傷 +{}%', spear: '槍の傷 +{}%', mace: '鈍器の傷 +{}%', bow: '弓の傷 +{}%', rite: '祭具の傷 +{}%', prayer: '祈りの傷 +{}%', flask: '薬の数 +{}', poise: 'のけぞりにくさ +{}%', dodge: '続けて回避できる数 +{}', taken: '受ける傷 +{}%', wpn: '武器の強さ {}' };
+const EXTRA: Partial<Record<StatKey, string>> = { melee: '近接ダメージ +{}%', shot: '飛び道具のダメージ +{}%', far: '罠と離れた一打のダメージ +{}%', sword: '剣と盾のダメージ +{}%', great: '両手武器のダメージ +{}%', spear: '槍のダメージ +{}%', mace: '鈍器のダメージ +{}%', bow: '弓のダメージ +{}%', rite: '祭具のダメージ +{}%', prayer: '祈りのダメージ +{}%', flask: '薬の数 +{}', poise: 'のけぞりにくさ +{}%', dodge: '続けて回避できる数 +{}', taken: '受けるダメージ +{}%', wpn: '攻撃力 {}' };
 const TEXT = new Map<StatKey, string>([...AFFIXES.map((a) => [a.key, a.text] as const), ...(Object.entries(EXTRA) as [StatKey, string][])]);
 export const fmt = (n: number): string => (Math.abs(n) < 10 && n % 1 ? n.toFixed(1) : String(Math.round(n)));
 export function affixText(k: StatKey, v: number): string {
@@ -73,16 +75,18 @@ export function affixText(k: StatKey, v: number): string {
   return v < 0 ? t.replace('+{}', `-${fmt(-v)}`).replace('-{}', `+${fmt(-v)}`).replace('{}', `-${fmt(-v)}`) : t.replace('{}', fmt(v));
 }
 
-export const RANK_NAMES = ['並', '良', '逸', '固有'] as const;
-const PREFIX: Partial<Record<StatKey, string>> = { dmg: '鋭い', cut: '刃立つ', pierce: '貫く', blunt: '重い', fire: '燻る', holy: '清めた', taint: '濡れた', crit: '狙い澄ました', critDmg: '深く刺す', speed: '軽い', hp: '頑なな', hpPct: '脈打つ', regen: '癒える', spirit: '澄んだ', spiritRegen: '静かな', armor: '厚い', resist: '護られた', move: '足早の', leech: '渇いた', area: '広い', ally: '従える', thorns: '棘ある', luck: '拾われた' };
+export const RANK_NAMES = ['並', '良品', '逸品', '固有'] as const;
+/** 良い物は「持ち主・土地・役目＋武具の名」。宿る効果か、いちばん上の能力から持ち主が決まる（名を見れば何が付いているか見当がつく）。 */
+const OWNER: Partial<Record<StatKey, string>> = { dmg: '傭兵の', cut: '剣闘士の', pierce: '槍兵の', blunt: '鍛冶屋の', fire: '炭焼きの', holy: '修道士の', taint: '溺れ村の', crit: '見張り塔の', critDmg: '刺客の', speed: '伊達者の', hp: '農夫の', hpPct: '木こりの', regen: '産婆の', spirit: '見習い僧の', spiritRegen: '隠者の', spiritHit: '従騎士の', armor: '砦の', resist: '巡礼の', move: '伝令の', leech: '蛭取りの', cdr: '書記の', area: '羊飼いの', dur: '蝋燭屋の', ally: '犬飼いの', thorns: '茨村の', heal: '施療院の', poiseDmg: '石工の', cost: '貧者の', burn: '窯場の', bleed: '屠場の', rot: '疫病墓地の', luck: '墓荒らしの' };
+/** 絵と名の等級（0〜3）。 */
+export const gradeOf = (it: Pick<Item, 'level'>): number => Math.min(3, Math.floor(it.level / 12));
 
 export function itemName(it: Item): string {
   if (it.unique) return UNIQUES[it.unique].name;
-  const b = BASES[it.base], n = b.names?.[Math.min(3, Math.floor(it.level / 12))] ?? b.name;
-  if (it.rank === 0 || !it.affixes.length) return n;
-  const top = it.affixes[0][0];
-  return `${PREFIX[top] ?? ''}${n}`;
+  const n = BASES[it.base].names[gradeOf(it)];
+  return `${it.virtue ? VIRTUES[it.virtue].owner : it.rank > 0 && it.affixes.length ? OWNER[it.affixes[0][0]] ?? '' : ''}${n}`;
 }
+export const itemLore = (it: Item): string => (it.unique ? UNIQUES[it.unique].lore : BASES[it.base].lore[gradeOf(it)]);
 
 export function rollValue(rng: Rng, a: Affix, level: number): number {
   const v = rng.range(a.lo, a.hi) + a.grow * (level - 1) * rng.range(0.8, 1);
@@ -98,7 +102,7 @@ export function rollAffix(rng: Rng, kind: ItemKind, level: number, have: readonl
 }
 
 
-export interface Roll { level: number; luck?: number; kind?: ItemKind; base?: string; rank?: number; bias?: readonly StatKey[]; unique?: string }
+export interface Roll { level: number; luck?: number; kind?: ItemKind; base?: string; rank?: number; bias?: readonly StatKey[]; unique?: string; /** 付きやすい特別な効果（主ごとの傾向）。 */ gifts?: readonly string[] }
 export function makeItem(rng: Rng, o: Roll): Item {
   const level = Math.max(1, Math.round(o.level));
   if (o.unique) {
@@ -111,7 +115,9 @@ export function makeItem(rng: Rng, o: Roll): Item {
   const n = rank === 0 ? rng.int(0, 1) : rank === 1 ? 2 + (level > 14 ? rng.int(0, 1) : 0) : level > 22 ? 5 : 4;
   const affixes: [StatKey, number][] = [];
   for (let i = 0; i < n; i++) { const a = rollAffix(rng, kind, level, affixes.map((x) => x[0]), o.bias); if (a) affixes.push(a); }
-  return { id: 0, kind, base, rank, level, affixes };
+  // 逸品には必ず、良品には時々、遊びの変わる効果が宿る。
+  const virtue = rank === 2 || rank === 1 && rng.chance(0.35) ? rollVirtue(rng, kind, o.gifts) : undefined;
+  return { id: 0, kind, base, rank, level, affixes, ...(virtue ? { virtue } : {}) };
 }
 /** 固有装備の効果は、段階とともにゆっくり伸びる。 */
 function uniqueStat(k: StatKey, v: number, level: number): number {
@@ -136,5 +142,6 @@ export function itemScore(it: Item, want: Partial<Record<StatKey, number>> = {})
     const a = AFFIXES.find((x) => x.key === k), unit = k === 'wpn' ? 0.35 : k === 'armor' ? 6 : a ? (a.lo + a.hi) / 2 + a.grow * 8 : 10;
     s += (v / unit) * (k === 'wpn' ? 5 : (want[k] ?? 1));
   }
+  if (it.virtue) s += 3.5 * (want[VIRTUES[it.virtue].like] ?? 1);
   return s;
 }

@@ -1,6 +1,6 @@
 // 遊びの状態の型。
 export type Wound = 'cut' | 'pierce' | 'blunt' | 'fire' | 'holy' | 'taint';
-export const WOUND_NAMES: Record<Wound, string> = { cut: '斬', pierce: '突', blunt: '打', fire: '火', holy: '聖', taint: '穢' };
+export const WOUND_NAMES: Record<Wound, string> = { cut: '斬撃', pierce: '刺突', blunt: '打撃', fire: '火', holy: '聖', taint: '穢れ' };
 export type Family = 'sword' | 'great' | 'spear' | 'mace' | 'bow' | 'rite';
 export type Power = 'fire' | 'prayer' | 'taint';
 export const FAMILY_NAMES: Record<Family | Power, string> = { sword: '剣と盾', great: '両手武器', spear: '槍', mace: '鈍器', bow: '弓', rite: '祭具', fire: '火', prayer: '祈り', taint: '穢れ' };
@@ -34,6 +34,8 @@ export interface Hit {
   slow?: number;
   root?: number;
   mark?: number;
+  /** 流れる血を一度に弾けさせる（virtues.ts「屠殺人」）。 */
+  reap?: boolean;
   /** 通常攻撃（気力が戻る）。 */
   basic?: boolean;
   /** 出した技。固有装備と能力の決まりが見る。 */
@@ -88,6 +90,8 @@ export interface Item {
   level: number;
   affixes: [StatKey, number][];
   unique?: string;
+  /** 宿る特別な効果（virtues.ts の名前）。固有装備は持たない。 */
+  virtue?: string;
   /** 宿した穢れ（taints.ts の名前）。 */
   taint?: string;
   /** 鍛え直した数。 */
@@ -246,7 +250,7 @@ export interface Shot {
 
 export interface Patch {
   id: number;
-  kind: 'fire' | 'oil' | 'holy' | 'rot' | 'smoke' | 'blood' | 'bell' | 'ghost';
+  kind: 'fire' | 'oil' | 'holy' | 'rot' | 'smoke' | 'blood' | 'bell' | 'ghost' | 'caltrops';
   team: 'hero' | 'foe';
   x: number;
   y: number;

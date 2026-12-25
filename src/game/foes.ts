@@ -175,13 +175,13 @@ export const FOES: Record<string, FoeDef> = {
 
 /** 強い敵に付く性質。名前の頭に付く。 */
 export const TRAITS: Record<string, { name: string; desc: string }> = {
-  hard: { name: '石の', desc: '打のほかの傷が通りにくい' },
+  hard: { name: '石の', desc: '打撃のほかのダメージが通りにくい' },
   swift: { name: '疾い', desc: '足と攻めが速い' },
   burning: { name: '燃える', desc: '歩いた跡が燃える' },
   rotting: { name: '腐れた', desc: '一打が腐らせ、倒れると穢れが広がる' },
-  warded: { name: '護られた', desc: '受ける傷が 2 割減る' },
+  warded: { name: '護られた', desc: '受けるダメージが 2 割減る' },
   calling: { name: '呼ぶ', desc: '傷つくと仲間を起こす' },
-  drinking: { name: '啜る', desc: '傷つけた分だけ癒える' },
-  unquiet: { name: '眠らぬ', desc: '一度だけ起き上がる。聖の傷に弱い' },
+  drinking: { name: '啜る', desc: '与えたダメージの分だけ回復する' },
+  unquiet: { name: '眠らぬ', desc: '一度だけ起き上がる。聖ダメージに弱い' },
 };
 export const TRAIT_IDS = Object.keys(TRAITS);

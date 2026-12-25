@@ -21,7 +21,7 @@ interface Stain { x: number; y: number; r: number; t: number; life: number; look
 interface Num { x: number; y: number; z: number; t: number; text: string; type: string; big: boolean; vx: number }
 
 /** 力の宿った武器の技。形はそのまま、鋼と血の色だけを力の色へ置き換える。 */
-const DYES: Record<string, ReadonlyMap<number, number>> = Object.fromEntries(([['fire', FIRE], ['holy', HOLY], ['taint', ROT]] as const).map(([k, to]) => {
+const DYES: Record<string, ReadonlyMap<number, number>> = Object.fromEntries(([['fire', FIRE], ['holy', HOLY], ['taint', ROT], ['ghost', [0xe8f2ff, 0xb4cdf0, 0x7c98c4, 0x46608e, 0x243250]]] as [string, readonly number[]][]).map(([k, to]) => {
   const m = new Map<number, number>();
   for (const from of [STEEL, NEEDLE]) from.forEach((c, i) => m.set(c, to[Math.min(to.length - 1, i)] + (i < 3 ? GLOW : 0)));
   BLOOD.forEach((c, i) => m.set(c, to[Math.min(to.length - 1, i + 1)])); STONE.forEach((c, i) => m.set(c, to[Math.min(to.length - 1, i + 1)]));

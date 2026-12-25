@@ -16,7 +16,7 @@ function stakeRing(b: Build, id: string, r: number, gates: readonly number[]): v
 }
 
 export const EXECUTION: SiteDef = {
-  exits: [{ at: 'in', to: 'field', label: '街道へ戻る' }, down('hill', 'gallowsmid', 'headsman', '横穴へ下りる')],
+  exits: [{ at: 'in', to: 'field', label: '街道へ戻る' }, { ...down('hill', 'gallowsmid', 'headsman', '横穴へ下りる'), turn: 1.16 }],
   id: 'gallows', name: '処刑場の丘', land: 'field', level: 3, biome: B_BATTLE, barrier: 'forest',
   stages: {
     in: [420, 3500, 170], cart: [900, 3060, 190, 1.3], camp: [1560, 3260, 230], west: [1080, 2240, 240], pit: [560, 1640, 210],
@@ -101,7 +101,7 @@ export const EXECUTION: SiteDef = {
     for (const q of [0.85, -0.85, 2.15, -2.15]) b.face('execution', EX_GALLOWS, { x: hx(q, 138), y: hy(q, 138) }, a + q + Math.PI + rng.range(-0.2, 0.2), { breaks: EX_GALLOWS_DOWN, r: 24 });
     for (const q of [1.5, -1.5]) b.put('execution', EX_WHEEL, hx(q, 176), hy(q, 176), rng.range(0, 6), { breaks: EX_WHEEL_DOWN, r: 14 });
     // 柵ぎわ：刎ねた首の杭が門から壇へ並び、奥に吊り籠。
-    for (let i = 0; i < 5; i++) for (const o of [-1, 1]) { const q = o * (2.75 - i * 0.36); b.put('execution', i % 2 ? EX_STAKE : EX_POLE, hx(q, 222), hy(q, 222), 0); }
+    for (let i = 0; i < 4; i++) for (const o of [-1, 1]) { const q = o * (2.75 - i * 0.36); b.put('execution', i % 2 ? EX_STAKE : EX_POLE, hx(q, 222), hy(q, 222), 0); }
     for (const q of [0.62, -0.62]) b.put('execution', EX_GIBBET, hx(q, 226), hy(q, 226), 0);
     // 壇の前は、首の受け籠からあふれた骨と、捨てられた得物。
     for (let i = 0; i < 9; i++) b.decor('bonebits', rng.int(0, 2), hx(rng.range(-0.35, 0.35), rng.range(110, 150)), hy(rng.range(-0.35, 0.35), rng.range(110, 150)));

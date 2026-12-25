@@ -6,6 +6,7 @@ import { FOES } from './foes';
 import { armorCut, HARDNESS, DEPTH } from './scale';
 import { onHeroHit, onHeroKill, onHeroHurt } from './triggers';
 import { foeDied } from './death';
+import { duelHit } from './virtues';
 
 /** 一打の形。arc の w は開き、line の w は半分の幅、ring の w は内側の半径。 */
 export interface Shape { shape: 'arc' | 'circle' | 'line' | 'ring'; x: number; y: number; dir: number; r: number; w: number }
@@ -67,7 +68,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (f.traits.includes('hard') && h.type !== 'blunt') k *= 0.75;
   if (f.traits.includes('unquiet') && h.type === 'holy') k *= 1.4;
   if (f.traits.includes('warded')) k *= 0.8;
-  const crit = g.rng.next() < (h.crit ?? 0) + (h.far ? 0 : st.crit / 100) + (f.state === 'stagger' ? g.flag('stagcrit') * 0.2 : 0) + (f.root > 0 ? g.flag('snare-crit') * 0.35 : 0);
+  const crit = duelHit(g, h, f) || g.rng.next() < (h.crit ?? 0) + (h.far ? 0 : st.crit / 100) + (f.state === 'stagger' ? g.flag('stagcrit') * 0.2 : 0) + (f.root > 0 ? g.flag('snare-crit') * 0.35 : 0);
   if (crit) k *= 1.6 + st.critDmg / 100;
   const dmg = Math.max(1, h.dmg * k * g.rng.range(0.93, 1.07));
   f.hp -= dmg;
