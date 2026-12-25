@@ -1,5 +1,5 @@
 // 規則の中の動作（Act・Foe の pose）から、描く姿を選ぶ。規則は姿の枚数を知らない。
-import { bonesFigure, bossFigure, bossFrames, giantFigure, heroFigure, residentFigure, type GiantKind, undeadFigure, undeadFrames, viewStep, warriorFigure, worldStep } from '../art/figures';
+import { bonesFigure, bossFigure, bossFrames, heroFigure, residentFigure, undeadFigure, undeadFrames, viewStep, warriorFigure, worldStep } from '../art/figures';
 import { EMERGE_KINDS, EMERGE_ENDS, type Job, type ResidentLook, type Sprite, type UndeadKind, type UndeadVariant } from '../art/kinds';
 import type { Ally, Body, Foe, Item } from '../game/types';
 import type { Game } from '../game/game';
@@ -52,9 +52,6 @@ export function heroShown(g: Game, cam: number, time: number): Sprite {
 
 /** 土地（terrain.ts の B_*）ごとの屍者の変わり種。 */
 const VARIANTS: (UndeadVariant | undefined)[] = [undefined, 'thorn', 'drowned', 'ashen', 'ashen'];
-/** 主と名のある者の、大きく作り直した体。 */
-const GIANTS: Record<string, readonly [GiantKind, number]> = { pierman: ['armor', 2.8] };
-const ATTACK_N: Record<string, number> = { werewolf: 4 };
 /** 予兆・打つ瞬間・打ち終わりに分けて、攻撃の絵の番号を決める（n 枚）。 */
 function strikeFrame(f: Foe, n: number): number {
   if (n <= 1) return 0;
@@ -69,14 +66,7 @@ function bossSprite(kind: string, step: number, pose: string, f: Foe | null, wal
   const wf = pose === 'stagger' ? Math.min(1, Math.floor((f?.poseT ?? 0) * 6)) : pose === 'walk' ? walk : 0;
   // 形態が進んで得物や体が変わる主は、id:1 の姿に替える。死に際は必ず変わった後なので、骸も同じ姿で横たわる。
   if (kind in BOSS_ART) { const p = base ?? pose, id = (!f || f.phase > 0) && `${kind}:1` in BOSS_ART ? `${kind}:1` : kind; return bossFigure(id, step, p, base ? wf : pose === 'run' ? Math.floor((f?.poseT ?? 0) * 14) : fr(bossFrames(id, p))); }
-  switch (kind) {
-    default: {
-      const gi = GIANTS[kind];
-      if (!gi) return null;
-      const p = base ?? 'attack';
-      return giantFigure(gi[0], step, p === 'stagger' && gi[0] === 'deadknight' ? 'stagger' : p, base ? wf : fr(ATTACK_N[kind] ?? 3), gi[1]);
-    }
-  }
+  return null;
 }
 
 const kindOf = (kind: string): UndeadKind => (kind === 'rootheart' ? 'tree' : kind === 'boneflag' ? 'banner' : (kind as UndeadKind));

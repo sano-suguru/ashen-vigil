@@ -303,6 +303,44 @@ function nest(): VoxelModel {
   m.box(26, 6, 0, 38, 18, 2, stoneC(71)); for (let i = 0; i < 6; i++) { const x = 28 + (i % 3) * 4, y = 9 + Math.floor(i / 3) * 5, h = i === 5 ? 4 : 5; for (let k = 0; k < h; k++) m.box(x, y, 3 + k, x + 1, y + 1, 3 + k, () => (k % 2 ? 0xb4743c : 0x8c5830)); } for (let i = 0; i < 6; i++) { const x = 27 + i * 2, y = 21 + (i % 2) * 2; m.box(x, y, 0, x, y, 2 + (i % 2), () => (i % 3 ? 0x5c7a68 : 0x6e8494)); m.put(x, y, 3 + (i % 2), 0x5a4634); } m.beam([28, 26, 0], [32, 27, 0], 0.5, () => 0x5c7a68); return m;
 }
 
+// ───────────────────────── 橋脚の人柱（崩れた大橋の橋脚の内）
+const wetC = (s: number): Col => stoneC(s, { moss: 0.6 });
+/** 切石の一つ。角の面だけ明るい。 */
+const block = (m: VoxelModel, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, i: number): void => { const c = pick([0x8a867b, 0x7b7871, 0x979080, 0x74746f], i, 1, 2); m.box(x0, y0, z0, x1, y1, z1, (x, y, z) => { const e = (x === x0 || x === x1 ? 1 : 0) + (y === y0 || y === y1 ? 1 : 0) + (z === z1 ? 1 : 0); return jit(shade(hh(x >> 1, y >> 1, z >> 1, i) < 0.1 ? 0x56634a : c, e > 1 ? 1.14 : z === z0 ? 0.76 : 1), x, y, z, 0.08); }); };
+/** 天井の石を受ける支保工。二本の柱と筋交いの上に、落ちかけの石が載る。 */
+function shoring(down: boolean): VoxelModel {
+  const m = new VoxelModel(down ? 42 : 30, down ? 34 : 24, down ? 15 : 44);
+  if (down) { block(m, 8, 9, 0, 21, 19, 8, 1); block(m, 23, 4, 0, 34, 13, 6, 2); block(m, 12, 22, 0, 22, 30, 5, 3); block(m, 25, 18, 0, 32, 25, 4, 4); block(m, 13, 11, 9, 21, 18, 13, 5); m.beam([1, 6, 1], [38, 27, 2], 1.4, timberC); m.beam([30, 1, 1], [5, 28, 3], 1.3, timberC); m.beam([22, 15, 7], [39, 14, 1], 1.1, timberC); return m; }
+  m.box(1, 6, 0, 28, 17, 1, timberC); for (const x of [4, 24]) { m.box(x, 9, 2, x + 2, 13, 29, timberC); m.box(x - 1, 8, 10, x + 3, 14, 11, ironC); m.beam([x + 1, 4, 2], [x + 1, 10, 14], 0.9, timberC); m.beam([x + 1, 19, 2], [x + 1, 13, 14], 0.9, timberC); } m.beam([6, 11, 5], [23, 11, 25], 1.1, timberC); m.beam([23, 11, 5], [6, 11, 25], 1.1, timberC); m.box(0, 7, 30, 29, 15, 32, timberC); block(m, 1, 5, 33, 13, 17, 40, 6); block(m, 15, 4, 33, 28, 16, 38, 7); block(m, 8, 7, 41, 19, 15, 43, 8); for (const [x, y] of [[9, 8], [19, 13]]) m.box(x, y, 33, x + 2, y + 1, 33, () => 0x8a6a48); return m;
+}
+/** 積みかけの切石。人の胸より高く、水が来ても上は乾いている。 */
+function ashlars(down: boolean): VoxelModel {
+  const m = new VoxelModel(36, 30, down ? 9 : 24);
+  if (down) { block(m, 2, 6, 0, 13, 15, 4, 1); block(m, 17, 3, 0, 27, 11, 5, 2); block(m, 9, 18, 0, 20, 27, 4, 3); block(m, 23, 15, 0, 34, 23, 5, 4); block(m, 14, 9, 4, 22, 16, 8, 5); rubble(m, 28, 26, 4, 3, 3, 81, wetC(81)); return m; }
+  let i = 0; for (const [z, n] of [[0, 3], [7, 3], [14, 2]] as const) for (let x = 0; x < n; x++) for (let y = 0; y < 2; y++) { if (z === 14 && x === 1 && y === 0) continue; const ox = 2 + x * 11 + (z === 7 ? 1 : z === 14 ? 5 : 0), oy = 3 + y * 12 + (z === 7 ? -1 : 1); block(m, ox, oy, z, ox + 9 + (i % 2), oy + 10, z + 6, i++); } for (let x = 7; x < 17; x++) m.put(x, 13, 21, 0x6a5a48); m.beam([20, 6, 14], [31, 9, 20], 0.7, ironC); m.beam([8, 22, 21], [15, 20, 21], 0.6, timberC); m.box(15, 19, 21, 18, 21, 22, ironC); return m;
+}
+/** 踏み車の起重機。中を人が歩いて石を吊り上げた。吊られた石は、まだ宙にある。 */
+function treadcrane(): VoxelModel {
+  const m = new VoxelModel(66, 40, 58), cx = 17, cz = 19; m.box(2, 6, 0, 34, 9, 2, timberC); m.box(2, 27, 0, 34, 30, 2, timberC); m.box(4, 6, 0, 7, 30, 2, timberC); m.box(29, 6, 0, 32, 30, 2, timberC); for (const y of [7, 28]) { m.beam([5, y, 2], [17, y, 24], 1.2, timberC); m.beam([30, y, 2], [17, y, 24], 1.2, timberC); }
+  for (let x = 0; x < 36; x++) for (let z = 1; z < 38; z++) { const d = Math.hypot(x - cx, z - cz), q = Math.atan2(z - cz, x - cx); if (d > 17.4) continue; const rim = d > 15.2, spoke = Math.abs(Math.sin(q * 3)) * d < 2.6; for (let y = 10; y < 26; y++) if (rim ? Math.sin(q * 26) > -0.5 || y < 12 || y > 23 : (y === 10 || y === 25) && spoke) m.put(x, y, z, rim && d < 16.3 && hh(x, y, z) < 0.2 ? 0x7a6248 : oakC(rim ? Math.floor(q * 12) : x, y, z)); } m.beam([cx, 5, cz], [cx, 31, cz], 1.6, timberC);
+  m.box(33, 16, 0, 37, 20, 40, timberC); m.beam([35, 18, 3], [22, 18, 0], 1.1, timberC); m.beam([35, 18, 34], [56, 18, 54], 1.6, timberC); m.beam([35, 18, 20], [48, 18, 46], 1.1, timberC); m.cyl(56, 18, 52, 54, 2.6, ironC); rope(m, [cx, 18, cz + 2], [36, 18, 42], 0.5); rope(m, [36, 18, 42], [56, 18, 55], 0.5); rope(m, [56, 18, 51], [56, 18, 27], 0.9); for (const y of [13, 23]) m.beam([56, 18, 30], [56, y, 25], 0.6, ironC); block(m, 49, 11, 15, 63, 25, 24, 9); return m;
+}
+/** 水門。落とし板の隙間から、いまも川が漏れる。 */
+function sluice(): VoxelModel {
+  const m = new VoxelModel(64, 30, 46); for (const x of [0, 52]) m.box(x, 0, 0, x + 11, 15, 34, wetC(83)); m.box(0, 0, 32, 63, 15, 38, wetC(84)); m.box(11, 0, 0, 52, 2, 32, wetC(85)); for (let x = 12; x < 52; x++) for (let z = 4; z < 32; z++) for (let y = 8; y < 11; y++) m.put(x, y, z, z % 9 === 4 ? ironC(x, y, z) : z < 8 && x % 7 < 4 ? 0x24383f : oakC(x, y, z >> 2)); for (const x of [18, 44]) m.box(x, 11, 4, x + 1, 12, 34, ironC);
+  for (const x of [24, 38]) m.box(x, 5, 39, x + 2, 9, 45, timberC); m.beam([20, 7, 43], [45, 7, 43], 1.8, timberC); for (let i = 0; i < 4; i++) m.beam([20, 7, 43], [20, 7 + Math.cos(i * 1.57) * 5, 43 + Math.sin(i * 1.57) * 5 > 45 ? 45 : 43 + Math.sin(i * 1.57) * 5], 0.6, timberC); for (const x of [28, 35]) for (let z = 33; z < 44; z++) m.put(x, 11, z, chainC(x, 0, z));
+  for (const x of [15, 22, 29, 36, 43]) for (let z = 0; z < 8; z++) for (let u = 0; u < 3; u++) m.put(x + u, 12 + Math.floor((8 - z) * 0.5), z, hh(x, u, z) < 0.4 ? 0xc6dadc : 0x6a929c); for (let x = 8; x < 56; x++) for (let y = 13; y < 30; y++) if (Math.hypot((x - 32) / 24, (y - 14) / 15) < 1 - hh(x >> 1, y >> 1, 0, 3) * 0.12) m.put(x, y, 0, hh(x >> 1, y, 0, 6) < 0.12 ? 0xb8ced2 : hh(x >> 2, y >> 1, 0) < 0.5 ? 0x33525c : 0x2a444d); return m;
+}
+/** 人を積んだ壁。立った人の形に抜けている。まわりは、数を刻んだ線で埋まる。 */
+function wallniche(): VoxelModel {
+  const m = new VoxelModel(70, 24, 50), man = (x: number, z: number): boolean => { const u = Math.abs(x - 35); return (z > 4 && z < 19 && u > 0.6 && u < 5.4) || (z >= 18 && z < 33 && u < 7.4) || (z >= 20 && z < 33 && u < 9.6) || Math.hypot(u / 4.6, (z - 37.4) / 5.2) < 1 || (z >= 31 && z < 35 && u < 6); };
+  const top = (x: number): number => 48 - Math.floor(Math.abs(x - 35) * 0.28) - (hh(Math.floor(x / 6), 3, 0, 4) < 0.5 && Math.abs(x - 35) > 11 ? 6 : 0) - (Math.abs(x - 35) > 26 ? 8 : 0);
+  for (let x = 0; x < 70; x++) for (let z = 0; z < 49; z++) { if (z > top(x)) continue; const hole = man(x, z); for (let y = 0; y < 14; y++) { if (hole && y > 4) continue; m.put(x, y, z, hole ? jit(0x15171a, x, y, z, 0.3) : man(x - 1, z) || man(x + 1, z) || man(x, z - 1) || man(x, z + 1) ? shade(wetC(86)(x, y, z), 0.7) : y === 13 ? masonry(x, z, 86, x, y, { moss: z < 12 ? 0.8 : 0.2 }) : wetC(86)(x, y, z)); } }
+  // 五本ずつ束ねた刻み。左右の石に、数えきれないほど。
+  for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) { const x = 1 + c * 10, z = 9 + r * 5; if (Math.abs(x + 3 - 35) < 14 || hh(c, r, 0, 5) < 0.1 || z + 4 > Math.min(top(x), top(x + 6))) continue; for (let k = 0; k < 4; k++) for (let h = 0; h < 3; h++) m.put(x + k * 2, 13, z + h, 0xb0a994); for (let k = 0; k < 7; k += 1) m.put(x + k, 13, z + (k >> 1) - (k > 5 ? 1 : 0), 0xc8c0a8); }
+  block(m, 22, 15, 0, 31, 21, 4, 1); block(m, 40, 16, 0, 48, 22, 5, 2); m.box(33, 15, 0, 37, 18, 1, () => 0x883c2d); for (const [x, z] of [[24, 30], [47, 22]] as const) m.beam([x, 14, z], [x + (x < 35 ? 5 : -5), 15, z + 1], 0.7, rustC); for (const [x, y] of [[14, 18], [55, 17]] as const) { m.box(x, y, 0, x + 1, y + 1, 3, () => 0xcabf9c); m.put(x, y, 4, 0xffc860); m.light(x, y, 5, 46); } return m;
+}
+
 const F = FIELDHOLD;
 const MAKE: Readonly<Record<number, () => VoxelModel>> = {
   [F.GATEHOUSE]: gatehouse, [F.GATEPOST]: () => gatepost(false), [F.GATEPOST_DOWN]: () => gatepost(true), [F.GRILLE]: () => grille(false), [F.GRILLE_DOWN]: () => grille(true), [F.WINDLASS]: () => windlass(false), [F.WINDLASS_DOWN]: () => windlass(true), [F.BEACON]: beacon,
@@ -311,5 +349,6 @@ const MAKE: Readonly<Record<number, () => VoxelModel>> = {
   [F.CHAINPOST]: () => chainpost(false), [F.CHAINPOST_DOWN]: () => chainpost(true), [F.CAGE]: () => cage(false), [F.CAGE_DOWN]: () => cage(true), [F.CELLBLOCK]: cellblock, [F.KEYBOARD]: keyboard, [F.WARDERDESK]: warderdesk,
   [F.WINDER]: () => winder(false), [F.WINDER_DOWN]: () => winder(true), [F.LOAD]: () => load(false), [F.LOAD_DOWN]: () => load(true), [F.ROPEWHEEL]: ropewheel, [F.HEMPBALES]: hempbales, [F.HANKRACK]: hankrack, [F.MEASURES]: measures,
   [F.SWORDRACK]: () => swordrack(false), [F.SWORDRACK_DOWN]: () => swordrack(true), [F.EARTHPIER]: () => earthpier(false), [F.EARTHPIER_DOWN]: () => earthpier(true), [F.DIGHOLE]: dighole, [F.NEST]: nest,
+  [F.SHORING]: () => shoring(false), [F.SHORING_DOWN]: () => shoring(true), [F.ASHLARS]: () => ashlars(false), [F.ASHLARS_DOWN]: () => ashlars(true), [F.TREADCRANE]: treadcrane, [F.SLUICE]: sluice, [F.WALLNICHE]: wallniche,
 };
 export function fieldhold(v: number): VoxelModel { const f = MAKE[v]; if (!f) throw new Error(`fieldhold:${v} の形がない`); return f(); }

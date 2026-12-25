@@ -215,18 +215,6 @@ export function undeadFigure(kind: UndeadKind, step: number, pose: string, frame
 
 // ---- 土の下から這い出す ----
 
-/** 並の敵の体を、引き伸ばさずにモデルごと大きく作った姿（主・名のある者）。res は細かさの倍率。 */
-export type GiantKind = 'skeleton' | 'wraith' | 'sourcelord' | 'deadknight' | 'tree' | 'armor' | 'worm' | 'bell' | 'beetle' | 'dog';
-const GIANT: Record<GiantKind, (p: string, f: number, r: number) => Model> = {
-  skeleton: (p, f, r) => skeleton(p as never, f, r), wraith: (p, f, r) => wraith(p as never, f, r), sourcelord: (p, f, r) => lord(p as never, f, r), deadknight: (p, f, r) => deadKnight(p as never, f, r),
-  tree: (p, f, r) => tree(p as never, f, r), armor: (p, f, r) => armor(p as never, f, r), worm: (p, f, r) => wormHead(p as never, f, r), bell: (p, f, r) => bell(p as never, f, r),
-  beetle: (p, f, r) => beetle(p as never, f, r), dog: (p, f, r) => dog(p as never, f, r),
-};
-export function giantFigure(kind: GiantKind, step: number, pose: string, frame: number, res: number): Sprite {
-  const f = wrap(frame, frames(UNDEAD[kind].poses, pose)), name = `giant:${kind}:${res}:${pose}:${f}`;
-  return figure(name, step, (a) => layers(name, GIANT[kind](pose, f, res), a));
-}
-
 /** 主の専用の姿（stack/boss）。軌跡は付けない（打つ絵は render/strikes.ts が受け持つ）。 */
 export function bossFigure(id: string, step: number, pose: string, frame: number): Sprite {
   const a = BOSS_ART[id], p = (pose in a.n ? pose : 'attack' in a.n ? 'attack' : 'sweep') as BossPose, f = wrap(frame, a.n[p] ?? 1), name = `boss:${id}:${p}:${f}`;

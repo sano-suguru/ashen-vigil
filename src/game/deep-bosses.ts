@@ -185,21 +185,25 @@ Object.assign(FOES, {
   ] }),
   // 動かないに等しい。床の石を互い違いに落とすので、落ちた所へ移る。
   pierman: def({ name: '橋脚の人柱', hp: 2150, dmg: 23, speed: 34, r: 17, poise: 470, weak: { blunt: 0.25, pierce: -0.12, fire: -0.2 }, near: 62, sound: 'armor', moves: [
-    M('press', 0, 110, 2.2, (g, f) => blow(g, f, { wind: 0.8, rec: 0.6, shape: 'circle', ahead: 44, reach: 66, type: 'blunt', dmg: 1.3, push: 240, heavy: true })),
+    // のし掛かりは、下にある物を砕く。支保工を砕けば、載っていた石が自分の上へ落ちて来る。切石を砕かれると、水から逃げる所が減る。
+    M('press', 0, 110, 2.2, function* (g, f) {
+      yield* blow(g, f, { wind: 0.8, rec: 0.05, shape: 'circle', ahead: 44, reach: 66, type: 'blunt', dmg: 1.3, push: 240, heavy: true, pose: 'slam' });
+      const s = circle(f.x + Math.cos(f.heading) * 44 * f.scale, f.y + Math.sin(f.heading) * 44 * f.scale, 60 * f.scale), prop = g.zone.posts.find((p) => p.kind === 'fieldhold' && p.variant === FIELDHOLD.SHORING && inShape(s, p.x, p.y, p.r)); g.smash(s);
+      if (prop) { g.fx({ k: 'rock', x: f.x, y: f.y, r: 50, type: 'blunt' }); stagger(g, f, 2.8); return; } yield 0.55;
+    }),
     M('courses', 0, 900, 7, function* (g, f) {
       const { x, y } = heart(g, f), a = g.rng.range(0, 1.57), c = Math.cos(a), s = Math.sin(a), k0 = g.rng.int(0, 1);
-      pose(f, 'attack', 3, 0.9);
       for (let k = 0; k < 2 + f.phase; k++) {
         const cs = []; for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) if (((i + j + k + k0) & 1) === 0 && i * i + j * j < 15) cs.push(circle(x + (i * c - j * s) * 84, y + (i * s + j * c) * 84, 50));
-        for (const q of cs) g.tell(f, q, 1, true); yield 1;
-        for (const q of cs) { foeStrike(g, f, q, dmgOf(f), 'blunt', { push: 60 }); g.fx({ k: 'thud', x: q.x, y: q.y, r: 50, type: 'blunt' }); } g.fx({ k: 'quake', x, y });
+        pose(f, 'heave', 1.25, 1); for (const q of cs) g.tell(f, q, 1, true, false, 'shadow'); yield 1;
+        for (const q of cs) { foeStrike(g, f, q, dmgOf(f), 'blunt', { push: 60 }); g.fx({ k: 'rock', x: q.x, y: q.y, r: 50, type: 'blunt' }); } g.fx({ k: 'quake', x, y });
         yield 0.25;
       }
       yield 1;
     }, { w: 1.4 }),
-    M('hands', 80, 700, 5, (g, f) => spokes(g, f, { n: 3 + f.phase * 2, len: 360, w: 18, wind: 0.85, rec: 0.7, times: 2, type: 'blunt' })),
-    M('river', 0, 900, 11, function* (g, f) { const { x, y } = heart(g, f); pose(f, 'guard', 2.4); for (const s of [ring(x, y, 340, 210), ring(x, y, 225, 105), circle(x, y, 120)]) { g.tell(f, s, 0.85, true); yield 0.85; foeStrike(g, f, s, dmgOf(f) * 0.95, 'taint', { slow: 0.8 }); g.fx({ k: 'ring', x, y, r: Math.max(s.r, 1), type: 'taint' }); } yield 1; }),
-    M('masons', 0, 900, 17, (g, f) => call(g, f, ['armor', 'zombie', 'zombie', 'zombie'], { r: 180 }), { w: 0.6 }),
+    M('hands', 80, 700, 5, (g, f) => spokes(g, f, { n: 3 + f.phase * 2, len: 360, w: 18, wind: 0.85, rec: 0.7, times: 2, type: 'blunt', show: (l) => { for (let d = 56; d < 340; d += 62) g.fx({ k: 'wallhands', x: l.x + Math.cos(l.dir) * d, y: l.y + Math.sin(l.dir) * d, r: 22, a: l.dir }); } })), // 石の間から、積まれた者の手が並んで出る
+    M('river', 0, 900, 11, function* (g, f) { const { x, y } = heart(g, f); pose(f, 'guard', 2.4); /* 積んだ切石のそばは高く、水が届かない */ for (const s of [ring(x, y, 340, 210), ring(x, y, 225, 105), circle(x, y, 120)]) { const dry = g.zone.posts.filter((p) => p.kind === 'fieldhold' && p.variant === FIELDHOLD.ASHLARS && inShape(s, p.x, p.y, 48)).map((p) => circle(p.x, p.y, 48)); g.tell(f, s, 0.85, true, false, 'water'); for (const q of dry) g.tell(f, q, 0.85, true, true); yield 0.85; foeStrike(g, f, s, dmgOf(f) * 0.95, 'taint', { slow: 0.8, spare: dry.some((q) => inShape(q, g.hero.x, g.hero.y, 0)) }); g.fx({ k: 'ring', x, y, r: Math.max(s.r, 1), type: 'taint' }); } yield 1; }),
+    M('masons', 0, 900, 17, (g, f) => call(g, f, ['armor', 'zombie', 'zombie', 'zombie'], { r: 180, pose: 'rise' }), { w: 0.6 }),
   ] }),
   // 灯の輪の外が燃える。三つの灯のどれかへ走り込む。
   wickman: def({ name: '灯芯になった者', hp: 2050, dmg: 24, speed: 72, r: 12, poise: 300, weak: { fire: -0.6, taint: 0.2, blunt: 0.1 }, near: 84, sound: 'ghost', moves: [

@@ -8,7 +8,7 @@ import { hypot } from '../core/math';
 /** 大技が地に見せる兆し。何者の技かが、足元を見ただけで分かるように、敵ごとに違える。 */
 export const OMENS: Readonly<Record<string, Omen>> = {
   bloated: 'rot', tree: 'root', crow: 'shadow', wraith: 'rot', werewolf: 'shadow', boneflag: 'bone',
-  headsman: 'blood', rider: 'ember', plague: 'rot', root: 'root', lampkeeper: 'holy', bones: 'bone', stargazer: 'star', manor: 'blood', reliquary: 'holy', bishop: 'holy', firstkeeper: 'crack', turnkey: 'chain', undersong: 'water', ferryman: 'water', broodmother: 'root', fallenstar: 'star', nurse: 'ember', ropewife: 'rope', pierman: 'water', wickman: 'ember', heartward: 'bone', nameless: 'crack',
+  headsman: 'blood', rider: 'ember', plague: 'rot', root: 'root', lampkeeper: 'holy', bones: 'bone', stargazer: 'star', manor: 'blood', reliquary: 'holy', bishop: 'holy', firstkeeper: 'crack', turnkey: 'chain', undersong: 'water', ferryman: 'water', broodmother: 'root', fallenstar: 'star', nurse: 'ember', ropewife: 'rope', pierman: 'crack', wickman: 'ember', heartward: 'bone', nameless: 'crack',
 };
 
 export type Script = Generator<number, void, void>;

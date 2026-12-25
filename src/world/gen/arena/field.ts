@@ -87,4 +87,16 @@ const swordchild: Arena = (b, id, a) => {
   for (let i = 0; i < 26; i++) { const t = b.rng.range(0, 1), p = at(150 - t * 370, b.rng.range(-240, 240)); if (b.z.fits(p.x, p.y, 9)) b.decor('fieldhold', F.SWORDTUFT, p.x, p.y); }
 };
 
-export const FIELD_ARENAS: Readonly<Record<string, Arena>> = { warden, swordheap, rider, turnkey, ropewife, swordchild };
+/** 橋脚の内：人を積んだ壁が突き当たりにあり、そこから普請の途中で止まった物が残る。積みかけの切石のそばは、水が来ても乾いている。 */
+const pierman: Arena = (b, id, a) => {
+  const { at, set, post } = floor(b, id, a), side = 1.5708;
+  set(F.WALLNICHE, 276, -14, -0.04); b.light(at(236, -14).x, at(236, -14).y, 190, 40);
+  set(F.TREADCRANE, 96, -218, -0.5); { const p = set(F.SLUICE, 34, 262, side); b.light(p.x, p.y, 140, 50, [0.4, 0.62, 0.68]); }
+  // 切石は四か所。隣から隣へ、水の輪が来る前に走り着ける間合いに置く。
+  for (const [u, v, t] of [[-126, -58, 0.2], [-34, 118, 1.3], [118, 92, 0.5], [60, -104, 1]] as const) post(F.ASHLARS, u, v, t, 20);
+  for (const [u, v, t] of [[-64, -150, 0.3], [-148, 96, -0.5], [186, -92, 0.2], [22, 196, 1.4]] as const) post(F.SHORING, u, v, t, 18); set(F.SHORING_DOWN, 196, 176, 0.7, { low: true });
+  for (const [u, v] of [[-204, -36], [-30, -236], [212, 104], [-120, 200]] as const) { const p = at(u, v); b.brazier(p.x, p.y, 235); }
+  for (let i = 0; i < 12; i++) { const p = at(b.rng.range(-220, 190), b.rng.range(-60, 230)); if (b.z.fits(p.x, p.y, 9)) b.relic(b.rng.pick(['blackwater', 'blackwater', 'remains', 'sack'] as const), p.x, p.y); }
+};
+
+export const FIELD_ARENAS: Readonly<Record<string, Arena>> = { warden, swordheap, rider, turnkey, ropewife, swordchild, pierman };
