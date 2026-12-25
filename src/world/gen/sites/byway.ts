@@ -63,6 +63,7 @@ export function bywaySite(o: Byway): SiteDef {
     },
     build(b) {
       const i0 = b.stage('in'), z = b.stage('z'); b.brazier(i0.x + 60, i0.y - 40, 160);
+      // 主の間は、専用の作りがあれば汎用の飾りを置かない。
       for (const id of [...rooms, 'y', ...(o.up && !o.next && hasArena(o.owner) ? [] : ['z'])]) dressRoom(b, id, o.look);
       rooms.forEach((id, i) => { b.pack(id, o.foes[i % o.foes.length], { k0: 0.15, k1: 0.65, ...(i === 3 || i === 6 ? { rank: 1 } : {}) }); });
       trick(b, o);

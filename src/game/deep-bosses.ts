@@ -3,7 +3,7 @@ import type { Game } from './game';
 import type { Foe } from './types';
 import type { FoeDef } from './foes';
 import { FOES, blow, bolt, charge, pose, face, dmgOf, reachOf } from './foes';
-import { BOSSES, M, P, def, drops, rings, spokes, leapTo, call, sweepBeam, felled, topple, loads, type BossDef } from './bosses';
+import { BOSSES, call, crash, def, drops, felled, leapTo, loads, M, P, rings, spokes, sweepBeam, topple, type BossDef } from './bosses';
 import { addLastForms } from './last-forms';
 import { arc, circle, line, ring, foeStrike, inShape, stagger, type Shape } from './combat';
 import { FIELDHOLD } from '../world/land/fieldhold';
@@ -165,21 +165,23 @@ Object.assign(FOES, {
     M('stabs', 0, 76, 1.6, function* (g, f) { const n = 2 + f.phase; for (let i = 0; i < n; i++) yield* blow(g, f, { wind: i ? 0.3 : 0.45, rec: i === n - 1 ? 0.7 : 0.06, shape: 'line', reach: 92, w: 12, type: 'pierce', lunge: 190, dmg: 0.8 }); }),
     M('recall', 60, 900, 6, function* (g, f) {
       const n = 4 + f.phase * 3, at: { x: number; y: number }[] = [], a0 = g.rng.range(0, 6.28);
-      pose(f, 'attack', 0.9, 0.5);
-      for (let i = 0; i < n; i++) { const a = a0 + (i / n) * 6.283, d = g.rng.range(70, 190), p = g.zone.near(g.hero.x + Math.cos(a) * d, g.hero.y + Math.sin(a) * d, 5), c = circle(p.x, p.y, 26); at.push(p); g.tell(f, c, 0.7, true); g.after(0.7, () => { if (f.state === 'dead') return; foeStrike(g, f, c, dmgOf(f) * 0.7, 'pierce'); g.fx({ k: 'thud', x: c.x, y: c.y, r: 26, type: 'pierce' }); }); }
+      pose(f, 'chop', 0.9, 0.5);
+      for (let i = 0; i < n; i++) { const a = a0 + (i / n) * 6.283, d = g.rng.range(70, 190), p = g.zone.near(g.hero.x + Math.cos(a) * d, g.hero.y + Math.sin(a) * d, 5), c = circle(p.x, p.y, 26); at.push(p); g.tell(f, c, 0.7, true, false, 'shadow'); g.after(0.7, () => { if (f.state === 'dead') return; foeStrike(g, f, c, dmgOf(f) * 0.7, 'pierce'); g.fx({ k: 'sword', x: c.x, y: c.y, r: 26, type: 'cut' }); }); }
       yield 1.1;
       pose(f, 'guard', 1.3, 0.9);
-      const ls = at.map((p) => ({ l: line(p.x, p.y, Math.atan2(f.y - p.y, f.x - p.x), Math.hypot(f.x - p.x, f.y - p.y), 12) }));
+      // 間に土の柱や売り台があれば、剣はそこへ刺さって帰らない。二本帰らなければ、子は抜きに行けずに立ち尽くす。
+      const ls = at.map((p) => { const d = Math.atan2(f.y - p.y, f.x - p.x), far = Math.hypot(f.x - p.x, f.y - p.y), hit = g.postOn(p.x, p.y, d, far, 4); return { l: line(p.x, p.y, d, hit?.d ?? far, 12), hit }; }), stuck = ls.filter((q) => q.hit);
       for (const { l } of ls) g.tell(f, l, 0.9, true);
       yield 0.9;
       // 筋は主の所で重なる。密着していても、受けるのは一本だけにする。
       let cut = false;
       for (const { l } of ls) { const on = inShape(l, g.hero.x, g.hero.y, 10); if (!on || !cut) foeStrike(g, f, l, dmgOf(f), 'cut'); cut ||= on; g.fx({ k: 'thrust', x: l.x, y: l.y, a: l.dir, r: l.r, type: 'cut' }); }
+      if (stuck.length > 1) { for (const { hit } of stuck.slice(0, 2)) g.smash(circle(hit!.p.x, hit!.p.y, 4)); stagger(g, f, 2.4); return; }
       yield 0.9;
     }, { w: 1.4 }),
-    M('dart', 80, 460, 3.5, function* (g, f) { const n = 2 + f.phase; for (let i = 0; i < n; i++) yield* charge(g, f, { wind: i ? 0.34 : 0.5, dist: 260, speed: 760, rec: i === n - 1 ? 0.8 : 0.1, dmg: 0.95, w: 13, type: 'cut' }); }),
+    M('dart', 80, 460, 3.5, function* (g, f) { const n = 2 + f.phase; for (let i = 0; i < n; i++) { yield* charge(g, f, { wind: i ? 0.34 : 0.5, dist: 260, speed: 760, rec: 0.05, dmg: 0.95, w: 13, type: 'cut' }); if (crash(g, f, 1.7)) return; yield i === n - 1 ? 0.75 : 0.05; } }),
     // 剣の輪が、近くと遠くを交互に回る。
-    M('orbit', 0, 260, 8, function* (g, f) { const { x, y } = f; pose(f, 'attack', 2.6, 0.7); for (let i = 0; i < 3 + f.phase; i++) { const s = i % 2 ? ring(x, y, 190, 88) : circle(x, y, 92); g.tell(f, s, 0.68, true); yield 0.68; foeStrike(g, f, s, dmgOf(f), 'cut', { push: 90 }); g.fx({ k: 'ring', x, y, r: i % 2 ? 190 : 92, type: 'cut' }); } yield 0.9; }),
+    M('orbit', 0, 260, 8, function* (g, f) { const { x, y } = f; for (let i = 0; i < 3 + f.phase; i++) { pose(f, 'sweep', 0.8, 0.68); const s = i % 2 ? ring(x, y, 190, 88) : circle(x, y, 92); g.tell(f, s, 0.68, true); yield 0.68; foeStrike(g, f, s, dmgOf(f), 'cut', { push: 90 }); g.fx({ k: 'ring', x, y, r: i % 2 ? 190 : 92, type: 'cut' }); } yield 0.9; }),
   ] }),
   // 動かないに等しい。床の石を互い違いに落とすので、落ちた所へ移る。
   pierman: def({ name: '橋脚の人柱', hp: 2150, dmg: 23, speed: 34, r: 17, poise: 470, weak: { blunt: 0.25, pierce: -0.12, fire: -0.2 }, near: 62, sound: 'armor', moves: [
