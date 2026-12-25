@@ -78,15 +78,13 @@ test('鍛冶場では、狙った効果が必ず付き、名のある品も選�
 
 test('能力と変化は、いつでも代わりなしに選び直せる', () => { const g = arena(); g.mods.add('wide'); g.skillBar[0]!.mods = ['wide']; g.refresh(); g.skillBar[0]!.mods = []; g.refresh(); expect(g.mods.has('wide')).toBe(true); expect(Object.keys(MODS).length).toBeGreaterThan(15); run(g, 1, act()); });
 
-test('奥の階へは、上の主を倒し、途中の階の番を倒すまで下りられない', () => {
-  for (const d of DEEP_LIST) {
-    const m = MID_LIST.find((q) => q.up === d.up)!, g = at(d.up!), p = g.zone.portals.find((q) => q.to === m.id)!, boss = p.need!.slice('slain:'.length);
-    expect(usablePortal(g, p), d.id).not.toBe(''); expect(g.zone.packs.some((q) => q.boss === boss), d.id).toBe(true);
-    g.flags[`slain:${boss}`] = 1; expect(usablePortal(g, p), d.id).toBe('');
-    g.enter(m.id); const q = g.zone.portals.find((o) => o.to === d.id)!; expect(usablePortal(g, q), m.id).not.toBe('');
-    const i = g.zone.packs.findIndex((o) => o.guard === `${m.id}/guard`); g.foes = []; for (const f of g.spawnPack(i)) { f.traits = []; f.state = 'dead'; g.onFoeDead(f); }
-    expect(usablePortal(g, q), m.id).toBe(''); g.enter(d.id); expect(g.zone.portals[0].to).toBe(m.id);
-  }
+test.each(DEEP_LIST)('$id：奥の階へは、上の主を倒し、途中の階の番を倒すまで下りられない', (d) => {
+  const m = MID_LIST.find((q) => q.up === d.up)!, g = at(d.up!), p = g.zone.portals.find((q) => q.to === m.id)!, boss = p.need!.slice('slain:'.length);
+  expect(usablePortal(g, p), d.id).not.toBe(''); expect(g.zone.packs.some((q) => q.boss === boss), d.id).toBe(true);
+  g.flags[`slain:${boss}`] = 1; expect(usablePortal(g, p), d.id).toBe('');
+  g.enter(m.id); const q = g.zone.portals.find((o) => o.to === d.id)!; expect(usablePortal(g, q), m.id).not.toBe('');
+  const i = g.zone.packs.findIndex((o) => o.guard === `${m.id}/guard`); g.foes = []; for (const f of g.spawnPack(i)) { f.traits = []; f.state = 'dead'; g.onFoeDead(f); }
+  expect(usablePortal(g, q), m.id).toBe(''); g.enter(d.id); expect(g.zone.portals[0].to).toBe(m.id);
 });
 
 test('奥の階では、立ち止まっていると傷を負う', () => {

@@ -25,12 +25,13 @@ export function itemCard(it: Item, vs?: Item | null): HTMLElement {
   return out;
 }
 export const itemIcon = (it: Item): HTMLElement => { const e = el('span', `cell rank${it.rank}${it.taint ? ' bound' : ''}`, img(itemArt(it), 'art')); return e; };
-export function skillFacts(g: Game, id: string, mods: readonly string[]): string {
+export function skillFacts(g: Game, id: string, mods: readonly string[]): HTMLElement {
   const s = SKILLS[id], P = paramsOf(g, id, mods), pow = powerOf(g, P.type, s.fam, s.tags) * (s as unknown as { mult: number }).mult * P.dmg, out = [`${WOUND_NAMES[P.type]}ダメージ ${Math.round(pow)}`];
   if (P.cost) out.push(`気力 ${Math.round(P.cost)}`);
   if (P.hp) out.push(`体力 ${Math.round(P.hp * 100)}%`);
   if (P.cd > 0.05) out.push(`クールダウン ${fmt(P.cd)} 秒`);
-  return out.join('　');
+  // 一つずつ折れない塊にする。数字と単位の間で行が替わると読めない。
+  return el('span', 'facts', ...out.map((t) => el('span', '', t)));
 }
 export function costRow(cost: Partial<Mats>, have: Mats): HTMLElement {
   const e = el('span', 'cost');
