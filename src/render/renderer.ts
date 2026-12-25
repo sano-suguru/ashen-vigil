@@ -389,7 +389,7 @@ export class Renderer {
     // 状態は、体に付いた物で見せる。
     if (f.burnT > 0) out.push({ key: cam.flatY(x, y) + 0.3, draw: () => { this.flame(x - 3 * f.scale, y, 9 * f.scale + f.z, time * 1.3 + f.id, 0.9 * f.scale); this.flame(x + 3 * f.scale, y, 15 * f.scale + f.z, time * 1.5 + f.id * 2, 0.7 * f.scale); } });
     if (f.root > 0) out.push({ key: cam.flatY(x, y) + 0.3, draw: () => { for (let i = 0; i < 5; i++) { const a = i * 1.26 + f.id; this.stick(f.x + Math.cos(a) * f.r * 1.3, f.y + Math.sin(a) * f.r * 1.3, 0, f.x + Math.cos(a) * f.r * 0.5, f.y + Math.sin(a) * f.r * 0.5, 12, [92, 72, 48]); } } });
-if (f.mark > 0) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(markCel(Math.floor(time * 4)), f.x, f.y, 38 * f.scale + f.z) });
+if (f.mark > 0) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(markCel(Math.floor(time * 4)), f.x, f.y, 47 * f.scale + f.z) });
     // 打つ直前の刃の光。ふつうの一打は、これと構えと音で読ませる。
     const left = f.poseHit - f.poseT; if (f.state === 'act' && f.poseHit > 0 && left > -0.02 && left < 0.24 && f.pose !== 'walk') out.push({ key: cam.flatY(x, y) + 20, draw: () => { const l = this.last.get(f), t = l?.sp.tip; if (l && t) this.stamp(glintCel(Math.floor(((0.24 - left) / 0.26) * 5), l.sp.armed && !BARE.has(f.kind)), x, y, f.z, 1, t[0] * l.scale, t[1] * l.scale); } });
   }

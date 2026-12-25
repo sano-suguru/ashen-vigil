@@ -133,7 +133,7 @@ const LIST: Skill[] = [
   S({ id: 'tremor', name: '震え足', fam: 'mace', desc: 'しばらくの間、踏み出す一歩ごとに足元が震え、まわりを打つ。立ち止まっている間は何も起きない。', cost: 28, cd: 12, wind: 0.12, end: 0.36, pose: 'cast2', tags: ['self', 'area'], type: 'blunt', mult: 1.4,
     cast(c) {
       const { g, P } = c, left = { n: Math.round(12 * P.dur) }; let from = g.hero.walk - 2;
-      const stomp = (): void => { const p = g.hero; strike(g, circle(p.x, p.y, 58 * P.area), hitOf(c, 1.4, { push: 50, poise: 26, far: true }), { los: false }); g.fx({ k: 'ring', art: 'tremor', x: p.x, y: p.y, r: 58 * P.area, type: P.type }); if (P.leave && left.n % 3 === 0) leave(c, p.x, p.y, 30); };
+      const stomp = (): void => { const p = g.hero; strike(g, circle(p.x, p.y, 58 * P.area), hitOf(c, 1.4, { push: 50, poise: 26, far: true }), { los: false }); g.fx({ k: 'ring', art: 'tremor', x: p.x, y: p.y, r: 58 * P.area, type: P.type }); if (P.leave && left.n % 2) leave(c, p.x, p.y, 30); };
       g.during(7 * P.dur, () => { if (g.hero.dead > 0 || left.n <= 0 || Math.abs(g.hero.walk - from) < 1.7) return; from = g.hero.walk; left.n--; stomp(); }); g.buff('tremor', 7 * P.dur);
     } }),
   // ───── 弓
