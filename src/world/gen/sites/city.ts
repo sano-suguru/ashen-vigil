@@ -3,6 +3,7 @@ import { down } from './deep';
 import { type SiteDef, type Build, B_FARM, B_HIGH, G_PAVE, G_RUIN, G_GRAVE, G_HOLY } from '../site';
 import { smallSite } from './small';
 import { arena } from '../arena';
+import { WALL_ASHLAR } from '../../zone';
 
 /** 通りの両側の灯と、置き去りの荷。 */
 function street(b: Build, ids: readonly string[]): void {
@@ -44,7 +45,7 @@ export const CITY: SiteDef = {
 
 /** 大聖堂の地下：積まれた聖者の間へ。散らされた遺品を、元の台に納めるまで扉は開かない。 */
 export const CRYPT: SiteDef = {
-  id: 'crypt', name: '大聖堂の地下', land: 'city', level: 27, biome: B_HIGH, barrier: 'cliff', indoor: true, dark: 0.9, road: G_PAVE,
+  id: 'crypt', name: '大聖堂の地下', land: 'city', level: 27, biome: B_HIGH, barrier: 'cliff', indoor: true, dark: 0.9, wall: WALL_ASHLAR, floor: G_PAVE, road: G_PAVE,
   exits: [{ at: 'in', to: 'city', label: '町へ戻る', look: 'stair', arrive: 'crypt' }, down('vault', 'cryptmid', 'reliquary', '札の間へ下りる')],
   stages: { in: [2060, 3700, 140], stair: [2060, 3260, 190], west: [1300, 3000, 210], relic0: [620, 2700, 200], ossu: [780, 1940, 220], altars: [2060, 2500, 260, 1.1], east: [2840, 3040, 210], relic1: [3500, 2660, 200], wells: [3380, 1880, 210], relic2: [1500, 1560, 200], choir: [2640, 1600, 220], door: [2060, 1300, 150], vault: [2060, 680, 320] },
   links: [['in', 'stair', 44], ['stair', 'west', 40], ['stair', 'east', 40], ['stair', 'altars', 48], ['west', 'relic0', 38], ['relic0', 'ossu', 36], ['ossu', 'altars', 40], ['ossu', 'relic2', 38], ['east', 'relic1', 38], ['relic1', 'wells', 36], ['wells', 'altars', 40], ['wells', 'choir', 38], ['choir', 'relic2', 38], ['altars', 'door', 48, 0.02], ['relic2', 'door', 36], ['choir', 'door', 36], ['door', 'vault', 54, 0.01]],

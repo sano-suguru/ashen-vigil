@@ -241,12 +241,14 @@ function manger(): VoxelModel {
 
 /** 実らない林檎の木：毎年切り詰めて瘤になった幹に梯子が掛かり、籠の中の実は黒く萎びている。 */
 function appletree(): VoxelModel {
-  const m = new VoxelModel(34, 32, 40), b = col([...C.deadBark, 0x5a5644], 0.08);
+  const m = new VoxelModel(34, 32, 40), 
+    // 細い枝の色をマスごとに選ぶと、枝が明るい点と暗い点に切れて、網目の欠けのように見えた。色は広いむらと、日の当たる側だけで変える。
+    b = (x: number, y: number, z: number): number => jit(shade(vn(x, y, z, 5, 3) > 0.56 ? 0x5a5247 : 0x4b453d, 0.92 + z * 0.006), x, y, z, 0.03);
   floor(m, 16, 16, 13, 12, col([...C.autumn, ...TURF]), 13, 0.4);
   line(m, [[15, 14, 0], [14, 14, 6], [17, 15, 13]], 2.4, b); line(m, [[17, 15, 13], [13, 14, 19]], 2, b);
   const limbs: V3[][] = [[[17, 15, 12], [24, 17, 18], [26, 18, 26], [30, 16, 30]], [[14, 14, 18], [7, 12, 23], [6, 9, 30]], [[14, 14, 18], [14, 20, 25], [10, 25, 31]], [[17, 15, 13], [19, 8, 21], [23, 4, 28]], [[14, 14, 18], [16, 14, 26], [18, 16, 33]]];
-  limbs.forEach((l, i) => { line(m, l, 1.2, b); const e = l[l.length - 1]; m.ell(e[0], e[1], e[2], 2, 2, 1.8, b); for (let k = 0; k < 9; k++) { const a = hh(i, k, 1) * 6.28, u = 3 + hh(i, k, 2) * 5; m.beam(e, [e[0] + Math.cos(a) * u * 0.6, e[1] + Math.sin(a) * u * 0.6, e[2] + u * 0.8], 0.5, b); if (k % 3 === 0) m.put(e[0] + Math.cos(a) * u * 0.6, e[1] + Math.sin(a) * u * 0.6, e[2] + u * 0.6, [0x7a4a20, 0x8a2c1c, 0x6a5a28][i % 3]); } });
-  for (const k of [0, 3]) m.beam([21 + k, 27, 0], [14 + k * 0.8, 17, 24], 0.5, 0x8a7656); for (let i = 1; i < 9; i++) { const t = i / 9; m.beam([21 - 7 * t, 27 - 10 * t, 24 * t], [24 - 7.6 * t, 27 - 10 * t, 24 * t], 0.5, 0x9a8662); }
+  limbs.forEach((l, i) => { line(m, l, 1.5, b); const e = l[l.length - 1]; m.ell(e[0], e[1], e[2], 2, 2, 1.8, b); for (let k = 0; k < 9; k++) { const a = hh(i, k, 1) * 6.28, u = 3 + hh(i, k, 2) * 5; m.beam(e, [e[0] + Math.cos(a) * u * 0.6, e[1] + Math.sin(a) * u * 0.6, e[2] + u * 0.8], 0.75, b); if (k % 3 === 0) m.put(e[0] + Math.cos(a) * u * 0.6, e[1] + Math.sin(a) * u * 0.6, e[2] + u * 0.6, [0x7a4a20, 0x8a2c1c, 0x6a5a28][i % 3]); } });
+  for (const k of [0, 3]) m.beam([21 + k, 27, 0], [14 + k * 0.8, 17, 24], 0.8, 0x6e5e44); for (let i = 1; i < 6; i++) { const t = i / 6; m.beam([21 - 7 * t, 27 - 10 * t, 24 * t], [24 - 7.6 * t, 27 - 10 * t, 24 * t], 0.5, 0x7c6a4c); }
   for (const [x, y] of [[8, 25], [28, 24]] as const) { m.cyl(x, y, 0, 4, 2.8, (px, py, z) => (Math.hypot(px - x, py - y) > 1.8 ? ((px + z) % 2 ? 0x8a7248 : 0x6a5636) : z > 3 ? pick([0x3a2218, 0x2a1a14, 0x6a2a1c], px, py, 0) : 0x4a3a26)); } for (let i = 0; i < 9; i++) m.put(9 + hh(i, 1, 9) * 18, 21 + hh(i, 2, 9) * 9, 0, pick([0x3a2218, 0x6a2a1c], i, 0, 0));
   return m;
 }
@@ -261,7 +263,7 @@ function shepwagon(): VoxelModel {
     if (skin) { m.put(x, y, z, jit(shade(pick(C.shingle, x >> 2, Math.round(yy * 6), 3), x % 6 === 0 ? 0.68 : 1.12), x, y, z, 0.06)); continue; }
     if (z === 7) { m.put(x, y, z, grey(x, y, z)); continue; }
     if (!end && !side) continue; if (x === 7 && Math.abs(y - 13) < 4 && z < 21) { m.put(x + 1, y, z, z < 10 ? pick(STRAW, x, y, z) : 0x15110d); m.put(x, y, z, 0); continue; }
-    m.put(x, y, z, jit(shade(pick([0x6e6a4a, 0x646044, 0x78734f], end ? y >> 1 : x >> 1, 0, 2), (end ? y : x) % 2 ? 0.8 : 1.03), x, y, z, 0.06));
+    m.put(x, y, z, jit(shade(pick([0x6e6a4a, 0x686446, 0x746f4d], Math.floor((end ? y : x) / 4), 0, 2), (end ? y : x) % 4 === 0 ? 0.74 : 1), x, y, z, 0.03)); // 板は四マス幅。一マスおきの継ぎ目は、離れると網目に見えた
   }
   m.box(18, 22, 13, 23, 22, 17, (x, _y, z) => (x === 18 || x === 23 || z === 13 || z === 17 ? DARK[0] : 0x14110d)); m.box(24, 22, 13, 27, 23, 17, grey); m.box(6, 8, 9, 6, 9, 20, 0); for (let i = 0; i < 6; i++) m.box(6 - i, 8, 8, 6 - i, 8, 19, grain(GREY, 'z'));
   for (const x of [12, 27]) { for (const y of [3, 23]) wheel(m, [x, y, 5], 5, [0, 1, 0], { c: WOOD }); m.beam([x, 3, 5], [x, 23, 5], 0.9, dark); }

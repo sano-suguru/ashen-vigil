@@ -635,7 +635,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
         const roofy = roofMat(mat), code = fl & 15;
         mt[i] = mat;
         if (mat) along[i] = ((fl >> 5) & 1) | (((fl >> 6) & 1) << 2);
-        td[i] = rgba(shade(col, (covered ? 0.82 : 1.06) * ground));
+        td[i] = rgba(shade(col, (covered ? (mat ? 0.82 : PLAIN_LEDGE) : 1.06) * ground));
         sd[i] = rgba(shade(col, (roofy ? ROOF_SIDE : 0.66) * ground));
         sn[i] = normT[roofy ? 1 : 0][code];
         if (mat === MAT.stone) su[i] = normT[2][code];
@@ -673,7 +673,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
           }
         }
         // ピクセル列にそのまま書ける並び（下位から R・G・B・A）。A=255 なので 0（なし）と区別できる。
-        td[i] = rgba(shade(col, (covered ? 0.82 : 1.06) * ground));
+        td[i] = rgba(shade(col, (covered ? (mat ? 0.82 : PLAIN_LEDGE) : 1.06) * ground));
         sd[i] = rgba(shade(col, (roofy ? ROOF_SIDE : 0.66) * ground));
         sn[i] = sideNormal(x, y, z, c, s, near, roofy ? 1 : 0.25);
         if (mat === MAT.stone) su[i] = sideNormal(x, y, z, c, s, near, 1.2);
@@ -1098,6 +1098,11 @@ function hull(p: number[]): number[] {
 }
 
 /**
+ * 上に積まれたボクセルの上面（壁の途中の一行）の明るさ。側面（0.66）と差を付けると、層ごとに明るい行と暗い行が並び、
+ * 細い枝・布・骨・薄い板が網目状に欠けて見えた。素材の模様（石積み・板・瓦）のある面は、模様が行をまとめるので元の差のまま。
+ */
+const PLAIN_LEDGE = 0.7;
+/**
  * ボクセルの中の 1 ピクセルの明るさの倍率（建物など、1 ボクセルを 2 ピクセル以上で焼くモデルだけ）。
  * 模様はモデルの座標に結びつけるので、カメラを回しても同じ所に同じ模様が出る。
  * - 細かいマスごとのわずかなむら（石の肌・木目）。
@@ -1109,8 +1114,8 @@ function fineShade(x: number, y: number, z: number, su: number, sv: number, k: n
     if (edge && hash3(x, y, z * 3 + 1) < 0.45) f *= 0.84;
   } else {
     // 側面：層の下の行を目地に。ずらした縦の目地は、層ごとに互い違い。
-    if (k === 0 && thick > 1 && hash3(x, y, z * 3 + 2) < 0.55) f *= 0.82;
-    else if (edge && ((x + y + z) & 1) === 0 && hash3(x, y, z * 3 + 5) < 0.5) f *= 0.86;
+    if (k === 0 && thick > 1 && hash3(x, y, z * 3 + 2) < 0.4) f *= 0.9;
+    else if (edge && ((x + y + z) & 1) === 0 && hash3(x, y, z * 3 + 5) < 0.3) f *= 0.92;
   }
   return f;
 }

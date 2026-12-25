@@ -118,8 +118,10 @@ function wrapped(): VoxelModel {
 }
 /** 白布の干し場：背の高い二本柱に三筋の綱。乾いたまま取り込まれない布が、重なって垂れる。一枚に人の形の染み。 */
 function sheets(): VoxelModel {
+  // 干した布の濃淡は、襞の山と谷だけで付ける（布目をマスごとに変えると、大きな布では格子の網に見えた）。
+  const hung = (x: number, y: number, z: number, i: number, s: number): number => jit(shade(0xb8b09a, 0.9 + 0.14 * Math.sin(x * 0.55 + i * 0.12 + s) * Math.min(1, i / 5) - (i < 2 ? 0.08 : 0)), x, y, z, 0.02);
   const m = new VoxelModel(46, 20, 33), t = oak(25, C.woodGrey); for (const x of [2, 43]) { m.box(x, 9, 0, x + 1, 10, 31, t); m.box(x, 2, 29, x + 1, 17, 30, t); m.beam([x, 5, 0], [x, 9, 9], 0.6, t); m.beam([x, 14, 0], [x, 10, 9], 0.6, t); }
-  for (const [y0, a, b, len, s] of [[3, 5, 21, 20, 1], [3, 24, 40, 14, 2], [10, 9, 29, 24, 3], [16, 5, 17, 15, 4], [16, 21, 41, 22, 5]]) for (let x = a; x <= b; x++) { const sag = Math.round(Math.sin(((x - 3) / 40) * 3.14) * 2); for (let i = 0; i < len + hh(x, s, 0, 2) * 2; i++) { const z = 28 - sag - i, y = y0 + Math.round(Math.sin(x * 0.55 + i * 0.12 + s) * 0.9 * Math.min(1, i / 6)); const u = Math.abs(x - 31) / 4.2, v = (i - 11) / 8, stain = s === 5 && (u * u + v * v < 1 || Math.hypot(x - 31, i - 2.5) < 2.2); m.put(x, y, z, stain ? mix(linen(x, y, z), 0x5c4636, 0.55) : linen(x, y, z)); } }
+  for (const [y0, a, b, len, s] of [[3, 5, 21, 20, 1], [3, 24, 40, 14, 2], [10, 9, 29, 24, 3], [16, 5, 17, 15, 4], [16, 21, 41, 22, 5]]) for (let x = a; x <= b; x++) { const sag = Math.round(Math.sin(((x - 3) / 40) * 3.14) * 2); for (let i = 0; i < len + hh(x, s, 0, 2) * 2; i++) { const z = 28 - sag - i, y = y0 + Math.round(Math.sin(x * 0.55 + i * 0.12 + s) * 0.9 * Math.min(1, i / 6)); const u = Math.abs(x - 31) / 4.2, v = (i - 11) / 8, stain = s === 5 && (u * u + v * v < 1 || Math.hypot(x - 31, i - 2.5) < 2.2); m.put(x, y, z, stain ? mix(hung(x, y, z, i, s), 0x5c4636, 0.55) : hung(x, y, z, i, s)); } }
   for (const y of [3, 10, 16]) for (let x = 3; x < 44; x++) m.put(x, y, 29 - Math.round(Math.sin(((x - 3) / 40) * 3.14) * 2), C.rope); m.cyl(37, 9, 0, 4, 4, (x, y, z) => (z > 1 && Math.hypot(x - 37, y - 9) < 2.8 ? linen(x, y, z) : (x + y + z) % 2 ? jit(C.thatch[0], x, y, z, 0.1) : jit(C.thatch[3], x, y, z, 0.1))); return m;
 }
 /** 共同の竈：煉瓦の丸い竈。口は黒く、長い木べらが挿さったまま、炭になったパンが並ぶ。 */
