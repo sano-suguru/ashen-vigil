@@ -287,7 +287,7 @@ export interface Tell {
   /** 薙ぐ光が、最初の筋からどちらへどれだけ回るか（ラジアン）。 */
   spin?: number;
   /** 放つ前に体の脇で育つ飛び道具。look と type は飛ぶ時と同じ絵、r は体の太さ。 */
-  brew?: { look: string; type: Wound; r: number; big: boolean };
+  brew?: { look: string; type: Wound; r: number; big: boolean; mouth?: number };
   /** 打ち始めてからも危ない間（突進が走り抜けるまで）。印を残す。 */
   stay?: number;
   safe?: boolean;

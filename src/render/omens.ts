@@ -224,8 +224,8 @@ export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, nigh
 export function drawBrews(ctx: Scene, e: Emission, cam: Camera, sc: number, tells: readonly Tell[], time: number): void {
   for (const t of tells) {
     if (!t.brew || t.t >= t.dur) continue; const at = t.t / t.dur; if (at < 0.3) continue;
-    const c = flyCel(t.brew.look, t.brew.type, t.dir + cam.angle, time), big = t.brew.big ? 1 : 0, d = t.brew.r + 16 + 14 * ((at - 0.3) / 0.7) + big * 16, p = cam.toScreen(t.x + Math.cos(t.dir) * d, t.y + Math.sin(t.dir) * d, 20 + big * 24); if (!c) continue;
-    const n = Math.min(1, 0.45 + 0.55 * ((at - 0.3) / 0.45)) * (1 + big * 0.2) * cam.zoom; /* 主の体は当たりの円よりずっと大きい。同じ高さと大きさでは裾に紛れる */ put(ctx, e, c, p.x, p.y, n, sc, 1, 1);
+    const c = flyCel(t.brew.look, t.brew.type, t.dir + cam.angle, time), big = t.brew.big ? 1 : 0, d = t.brew.r + 16 + 14 * ((at - 0.3) / 0.7) + big * 16, p = cam.toScreen(t.x + Math.cos(t.dir) * d, t.y + Math.sin(t.dir) * d, t.brew.mouth ?? 20 + big * 24); if (!c) continue;
+    const n = Math.min(1, 0.45 + 0.55 * ((at - 0.3) / 0.45)) * (t.brew.mouth ? 1.8 : 1 + big * 0.2) * cam.zoom; /* 主の体は当たりの円よりずっと大きい。同じ高さと大きさでは裾に紛れる */ put(ctx, e, c, p.x, p.y, n, sc, 1, 1);
   }
 }
 function stamp(L: Look, name: string, st: number, s: Spot, angle: number): Cel | null { const q = Math.abs(s.q) % 4, a = turnOf(s.a + angle, 16); return cel(`o|${name}|${st}|${q}|${a}|${s.edge ? 1 : 0}`, () => { const h = new Sheet((a / 16) * 6.283185, L.size + 4, 26); L.draw(h, st, q + 1, s.edge); return h; }); }

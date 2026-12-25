@@ -58,11 +58,11 @@ export function* blow(g: Game, f: Foe, o: Blow): Script {
 }
 export const dmgOf = (f: Foe): number => FOES[f.kind].dmg;
 
-export function* bolt(g: Game, f: Foe, o: { wind: number; rec: number; dmg?: number; speed: number; look: string; type?: Wound; n?: number; spread?: number; pose?: string; lead?: boolean; home?: number; slow?: number; rot?: number; burn?: number; r?: number }): Script {
+export function* bolt(g: Game, f: Foe, o: { wind: number; rec: number; dmg?: number; speed: number; look: string; type?: Wound; n?: number; spread?: number; pose?: string; lead?: boolean; home?: number; slow?: number; rot?: number; burn?: number; r?: number; /** 口に溜めてから吐き分ける：玉は真ん中に一つだけ、この高さで育つ。 */ mouth?: number }): Script {
   const dir = face(g, f);
   pose(f, o.pose ?? 'attack', o.wind + o.rec, o.wind);
-  const n = o.n ?? 1, brew = o.look === 'foearrow' ? undefined : { look: o.look, type: o.type ?? 'pierce', r: f.r * f.scale, big: !!f.boss }; // 矢は、引いた弓が向きを見せる
-  for (let i = 0; i < n; i++) g.tell(f, line(f.x, f.y, dir + (i - (n - 1) / 2) * (o.spread ?? 0.2), 90, 4), o.wind, false, false, null).brew = brew;
+  const n = o.n ?? 1, brew = o.look === 'foearrow' ? undefined : { look: o.look, type: o.type ?? 'pierce', r: f.r * f.scale, big: !!f.boss, mouth: o.mouth }; // 矢は、引いた弓が向きを見せる
+  for (let i = 0; i < n; i++) g.tell(f, line(f.x, f.y, dir + (i - (n - 1) / 2) * (o.spread ?? 0.2), 90, 4), o.wind, false, false, null).brew = o.mouth && i !== n >> 1 ? undefined : brew;
   yield o.wind;
   for (let i = 0; i < n; i++) g.foeShot(f, dir + (i - (n - 1) / 2) * (o.spread ?? 0.2), o.speed, (o.dmg ?? 1) * dmgOf(f), o.type ?? 'pierce', o.look, { ...(o.home ? { home: o.home } : {}), ...(o.slow ? { slow: o.slow } : {}), ...(o.rot ? { rot: o.rot * dmgOf(f) } : {}), ...(o.burn ? { burn: o.burn * dmgOf(f) } : {}), r: o.r ?? 5 });
   yield o.rec;
