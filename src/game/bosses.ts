@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import type { Foe, Omen, Wound } from './types';
 import { FOES, blow, charge, bolt, pose, face, dmgOf, reachOf, type FoeDef, type Move, type Script } from './foes';
-import { arc, circle, line, ring, foeStrike, inShape } from './combat';
+import { arc, circle, line, ring, foeStrike, inShape, stagger } from './combat';
 import { hypot } from '../core/math';
 
 export interface BossDef { id: string; title: string; line: string; phases: readonly number[]; onPhase?(g: Game, f: Foe, phase: number): void }
@@ -52,6 +52,7 @@ export function* leapTo(g: Game, f: Foe, o: { r: number; air: number; rec: numbe
   f.z = 0; f.immune = 0;
   const p = g.zone.near(f.x, f.y, 8); f.x = p.x; f.y = p.y;
   foeStrike(g, f, circle(f.x, f.y, o.r), dmgOf(f) * (o.dmg ?? 1.4), o.type ?? 'blunt', { push: 260, heavy: o.heavy ?? true });
+  g.smash(circle(f.x, f.y, o.r));
   g.fx({ k: 'slam', x: f.x, y: f.y, r: o.r, type: o.type ?? 'blunt' });
   if (o.rings) rings(g, f, { n: o.rings, step: 62, every: 0.34, wide: 34, from: o.r - 10 });
   yield o.rec;
@@ -85,9 +86,18 @@ Object.assign(FOES, {
   headsman: def({ name: '首切り役人', hp: 1750, dmg: 21, speed: 54, r: 13, poise: 330, weak: { cut: 0.05, fire: 0.15 }, near: 44, sound: 'flesh', moves: [
     M('sweep', 0, 78, 2, (g, f) => blow(g, f, { wind: 0.72, rec: 0.55, reach: 88, w: 3.4, type: 'cut', lunge: 90, push: 200, pose: 'sweep' })),
     // 斧が地に食い込み、しばらく動けない。背後へ回る隙になる。
-    M('chop', 0, 130, 4, function* (g, f) { yield* blow(g, f, { wind: 0.85, rec: 0.1, shape: 'line', reach: 130, w: 17, type: 'cut', dmg: 1.6, lunge: 60, heavy: true, pose: 'chop' }); g.fx({ k: 'thud', x: f.x + Math.cos(f.heading) * 90, y: f.y + Math.sin(f.heading) * 90, r: 40 }); pose(f, 'kneel', 1.25); yield 1.25; }),
+    M('chop', 0, 130, 4, function* (g, f) { yield* blow(g, f, { wind: 0.85, rec: 0.1, shape: 'line', reach: 130, w: 17, type: 'cut', dmg: 1.6, lunge: 60, heavy: true, pose: 'chop' }); g.fx({ k: 'thud', x: f.x + Math.cos(f.heading) * 90, y: f.y + Math.sin(f.heading) * 90, r: 40 }); if (g.smash(line(f.x, f.y, f.heading, 130, 17))) { stagger(g, f, 2.4); return; } pose(f, 'kneel', 1.25); yield 1.25; }),
     M('triple', 0, 90, 6, function* (g, f) { yield* blow(g, f, { wind: 0.55, rec: 0.08, reach: 84, w: 2.4, type: 'cut', lunge: 140, pose: 'sweep' }); yield* blow(g, f, { wind: 0.42, rec: 0.08, reach: 84, w: 2.4, type: 'cut', lunge: 160, pose: 'sweep' }); yield* blow(g, f, { wind: 0.7, rec: 0.9, shape: 'line', reach: 120, w: 17, type: 'cut', dmg: 1.4, heavy: true, pose: 'chop' }); }, { when: P(1) }),
-    M('drag', 90, 320, 7, function* (g, f) { const d = face(g, f); pose(f, 'sweep', 1.2, 0.8); g.tell(f, line(f.x, f.y, d, 300, 13), 0.8); yield 0.8; g.fx({ k: 'chain', x: f.x, y: f.y, a: d, r: 300 }); const h = g.hero, hit = inShape(line(f.x, f.y, d, 300, 13), h.x, h.y, h.r); if (foeStrike(g, f, line(f.x, f.y, d, 300, 13), dmgOf(f) * 0.5, 'blunt') && hit && h.ghost <= 0) g.yank(f.x + Math.cos(d) * 46, f.y + Math.sin(d) * 46); yield 0.35; if (reachOf(g, f) < 90) yield* blow(g, f, { wind: 0.6, rec: 0.8, shape: 'line', reach: 124, w: 17, type: 'cut', dmg: 1.5, heavy: true, pose: 'chop' }); else yield 0.5; }),
+    // 鎖は、間に立つ物があれば、そこへ巻き付く。引き倒すまで、主は体勢を崩す。
+    M('drag', 90, 320, 7, function* (g, f) {
+      const d = face(g, f); pose(f, 'sweep', 1.2, 0.8); g.tell(f, line(f.x, f.y, d, 300, 13), 0.8); yield 0.8;
+      const h = g.hero, on = g.postOn(f.x, f.y, d, 300), len = on ? on.d : 300, s = line(f.x, f.y, d, len, 13), hit = inShape(s, h.x, h.y, h.r);
+      g.fx({ k: 'chain', x: f.x, y: f.y, a: d, r: len });
+      if (foeStrike(g, f, s, dmgOf(f) * 0.5, 'blunt') && hit && h.ghost <= 0) g.yank(f.x + Math.cos(d) * 46, f.y + Math.sin(d) * 46);
+      else if (on) { yield 0.3; g.smash(circle(on.p.x, on.p.y, 6)); stagger(g, f, 1.8); return; }
+      yield 0.35;
+      if (reachOf(g, f) < 90) yield* blow(g, f, { wind: 0.6, rec: 0.8, shape: 'line', reach: 124, w: 17, type: 'cut', dmg: 1.5, heavy: true, pose: 'chop' }); else yield 0.5;
+    }),
     M('leap', 130, 420, 6, (g, f) => leapTo(g, f, { r: 62, air: 0.55, rec: 0.9, type: 'cut', pose: 'chop', rings: f.phase ? 2 : 0 })),
     M('heads', 0, 500, 15, (g, f) => call(g, f, ['zombie', 'zombie', f.phase ? 'hanged' : 'zombie'], { pose: 'guard' }), { w: 0.6 }),
   ] }),

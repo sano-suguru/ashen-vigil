@@ -27,6 +27,10 @@ export interface Prop {
   ruin?: number;
   /** 仕掛けで開く物の名前（Zone.open で退ける）。 */
   tag?: string;
+  /** 主の大技で折れる物の、折れた後の型。折れるまでは身を隠せ、矢も止まる。 */
+  breaks?: number;
+  /** 折れて低くなった（もう塞がない）。 */
+  low?: boolean;
 }
 
 export interface Portal { id: string; x: number; y: number; r: number; to: string; at: string; label: string; need?: string; look: 'road' | 'stair' | 'gate' }
@@ -71,6 +75,8 @@ export class Zone {
   readonly lights: LightSource[] = [];
   /** 壊せる壺と木箱。 */
   readonly pots: Prop[] = [];
+  /** 主の大技で折れる物（breaks のある props）。 */
+  readonly posts: Prop[] = [];
   /** 通りを塞がない小さな飾り（草むら・石・骨片）。 */
   readonly decor: Prop[] = [];
   readonly portals: Portal[] = [];
@@ -132,13 +138,14 @@ export class Zone {
   put(kind: string, variant: number, x: number, y: number, rot = 0, o: Partial<Prop> = {}): Prop {
     const p: Prop = { kind, variant, x, y, r: 0, rot, ...o };
     this.props.push(p);
+    if (p.breaks !== undefined) this.posts.push(p);
     this.block(p, SOLID);
     return p;
   }
 
   /** 物の塞ぐ所が、cells のどれかに掛かるか。 */
   covers(p: Prop, cells: ReadonlySet<number>): boolean {
-    if (WALK_THROUGH.has(p.kind) || p.kind === 'cliff' || ROUND[p.kind] === 0) return false;
+    if (p.low || WALK_THROUGH.has(p.kind) || p.kind === 'cliff' || ROUND[p.kind] === 0) return false;
     const f = footprint(`${p.kind}:${p.variant}`) ?? footprint(`${p.kind}:0`), round = ROUND[p.kind] ?? 0;
     let on = false;
     // マスの真ん中に一つも掛からない小さな物は、block と同じく小さな丸で見る。
@@ -148,7 +155,7 @@ export class Zone {
 
   /** 物の塞ぐマスを塗る（FREE で空ける）。 */
   block(p: Prop, to: number): void {
-    if (WALK_THROUGH.has(p.kind) || p.kind === 'cliff') return;
+    if (p.low || WALK_THROUGH.has(p.kind) || p.kind === 'cliff') return;
     const round = ROUND[p.kind];
     if (round === 0) return;
     this.navStamp++;
@@ -177,6 +184,16 @@ export class Zone {
     for (const p of this.props) if (p.tag === tag && !p.hidden) { p.hidden = true; this.block(p, FREE); n++; }
     if (n) for (const p of this.props) if (!p.hidden && p.tag !== tag && p.kind !== 'tree') this.block(p, SOLID); // 退けた物に重なっていた物を塞ぎ直す
     return n;
+  }
+
+  /** 立っている物を折る。折れた後は低い残骸になり、道が開く。 */
+  fell(p: Prop): void {
+    if (p.breaks === undefined) return;
+    this.block(p, FREE);
+    p.variant = p.breaks; delete p.breaks; p.low = true;
+    this.posts.splice(this.posts.indexOf(p), 1);
+    const near = p.x, y = p.y;
+    for (const q of this.props) if (!q.hidden && q !== p && q.kind !== 'tree' && Math.abs(q.x - near) < 90 && Math.abs(q.y - y) < 90) this.block(q, SOLID); // 重なっていた物を塞ぎ直す
   }
 
   /** 水のマスを塞ぐ。橋と浅瀬は通す。物を置く前に一度だけ呼ぶ。 */

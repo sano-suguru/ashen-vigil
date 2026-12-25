@@ -21,7 +21,7 @@ M(S.CORD, R(0xc9b48c, 0x9a835e, 0x67563d, 0x403526)); M(S.FEATHER, R(0x4a4c5c, 0
 M(S.HOT, R(0xff9a4a, 0xe0622a, 0x9a3418, 0x5a1d10)); M(S.BLOOD, R(0x9c2c26, 0x6e1c1b, 0x451213, 0x2a0b0d)); M(S.PAPER, R(0xf4ead0, 0xdccca8, 0xa4936f, 0x6a5e47)); M(S.STONE, R(0xb8b4a8, 0x8c887e, 0x5d5a53, 0x3a3834)); M(S.BLUE, R(0x6f8fc0, 0x486697, 0x2f4469, 0x1d2b44));
 
 /** 得物の座標。t は柄に沿い、u は刃の側、v は面の側。 */
-class Arm {
+export class Arm {
   readonly d: V3; readonly e: V3; readonly n: V3;
   constructor(readonly m: Model, readonly part: Part, readonly o: V3, d: V3, edge: V3) {
     this.d = norm(d); let e = add(edge, mul(this.d, -dot(edge, this.d))); if (Math.hypot(e[0], e[1], e[2]) < 0.05) e = Math.abs(this.d[2]) > 0.8 ? [0, 1, 0] : [0, 0, 1];

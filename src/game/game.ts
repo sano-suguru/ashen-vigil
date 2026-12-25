@@ -8,7 +8,7 @@ import { hypot as hypot_ } from '../core/math';
 import { CELL, WORLD_W, WORLD_H } from './constants';
 import type { Ally, Body, BuildKind, Drop, Family, Foe, Fx, Hero, Hit, Intent, Item, Keg, Mat, Mats, Omen, Orbit, Patch, Power, Shot, SkillSlot, SlotName, StatKey, Stats, Structure, Tell, Trap, Wound } from './types';
 import { NO_INTENT } from './types';
-import type { Zone, Portal, Spot } from '../world/zone';
+import type { Zone, Portal, Prop, Spot } from '../world/zone';
 import { circle, foeStrike, hitFoe, hurtHero, inShape, strike, type Shape } from './combat';
 import { computeStats, emptyStats, newHero, powerOf, updateHero } from './hero';
 import { makeFoe, updateFoes, wakePack } from './foe-ai';
@@ -628,6 +628,18 @@ export class Game {
     if (kind === 'decoy') this.allies = this.allies.filter((a) => a.kind !== 'decoy' || a.t < 0.05);
     this.allies.push({ id: this.nextId(), kind, x: p.x, y: p.y, heading: this.hero.aim, hp, max: hp, t: 0, life, hit: { ...hit, far: true }, cd: 0.3, pose: kind === 'thrall' ? 'emerge' : 'idle', poseT: 0, poseDur: 0.5, moving: false, walk: 0, speed: kind === 'shade' ? 118 : 96, reach: kind === 'shade' ? 38 : 26, r: 7 });
     this.fx({ k: 'summon', x: p.x, y: p.y, text: kind });
+  }
+  /** 主の大技が、立っている物（絞首台・柱など）を折る。折った数を返す。 */
+  smash(s: Shape): number {
+    const z = this.zone; let n = 0;
+    for (let i = z.posts.length - 1; i >= 0; i--) { const p = z.posts[i]; if (!inShape(s, p.x, p.y, p.r || 14)) continue; z.fell(p); n++; this.fx({ k: 'postfell', x: p.x, y: p.y, r: 46, text: p.kind }); }
+    return n;
+  }
+  /** (x, y) から dir へ、reach の内でいちばん手前にある立っている物。 */
+  postOn(x: number, y: number, dir: number, reach: number, w = 8): { p: Prop; d: number } | null {
+    let best: { p: Prop; d: number } | null = null; const c = Math.cos(dir), n = Math.sin(dir);
+    for (const p of this.zone.posts) { const dx = p.x - x, dy = p.y - y, d = dx * c + dy * n; if (d > 0 && d < reach && Math.abs(-dx * n + dy * c) < w + (p.r || 14) && (!best || d < best.d)) best = { p, d }; }
+    return best;
   }
   breakPots(s: Shape): void {
     const z = this.zone;

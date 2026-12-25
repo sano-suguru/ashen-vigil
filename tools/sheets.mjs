@@ -14,7 +14,7 @@ const field = async (origin = 'knight') => {
   await s.start({ zone: 'gallows', origin });
   await s.run((o) => {
     const g = window.lychgate.game, b = g.zone.packs.find((q) => q.boss);
-    g.zone.packs = []; g.time = o.dark ? 340 : 140; g.plan = null; window.HOME = { x: b.x + 60, y: b.y - 40 };
+    g.zone.packs = []; g.time = o.dark ? 340 : 140; g.plan = null; window.HOME = { x: b.x + 60, y: b.y - 40 }; for (const p of g.zone.props) if (Math.hypot(p.x - HOME.x, p.y - HOME.y) < 700) { p.hidden = true; g.zone.block(p, 0); }
     window.at = () => { stage.clear(); g.hero.x = HOME.x; g.hero.y = HOME.y; g.hero.vx = g.hero.vy = 0; g.time = o.dark ? 340 : 140; g.hero.heading = g.hero.aim = 0; stage.cam(HOME.x + 40, HOME.y, 2.4); };
     if (o.noglow) window.lychgate.renderer.fx.glow = false;
   }, o);
@@ -105,6 +105,23 @@ const RUNS = {
       }
     }, o);
     await s.sheet(`${name}.png`, only ? 5 : 8);
+  },
+  /** 主を一体ずつ、姿のすべてのコマで（--only id,id）。上の段が正面寄り、下の段が後ろ寄り。 */
+  async boss() {
+    await field();
+    for (const id of only ?? await s.run(async () => Object.keys((await import('/src/art/stack/boss/index.ts')).BOSS_ART))) {
+      await s.run(async (o) => {
+        const { BOSS_ART } = await import('/src/art/stack/boss/index.ts'), { bossFigure } = await import('/src/art/figures.ts'), { figures } = await import('/src/render/atlas.ts'); void figures; void bossFigure;
+        const g = window.lychgate.game, { makeFoe } = await import('/src/game/foe-ai.ts'), A = BOSS_ART[o.id];
+        for (const h of [0.95, -2.2]) for (const [p, n] of Object.entries(A.n)) for (let k = 0; k < n; k++) {
+          at(); g.hero.x += 420; const f = makeFoe(g, o.id, HOME.x, HOME.y, 1, { rank: 3, boss: o.id, traits: [] }); f.heading = h; f.boss = o.id; f.moving = p === 'walk'; f.state = p === 'walk' ? 'chase' : p === 'stagger' ? 'stagger' : p === 'down' ? 'dead' : 'act';
+          f.pose = p; f.poseDur = 1; f.poseHit = 0.6; f.poseT = p === 'stagger' ? k * 0.2 : n === 4 ? [0.1, 0.5, 0.65, 0.9][k] : 0; f.walk = (k + 0.1) / 4;
+          if (p === 'down') g.bodies.push({ id: f.id, kind: o.id, x: f.x, y: f.y, heading: h, dir: h, t: 1, rank: 3, scale: 1, tint: 0, used: false }); else g.foes.push(f);
+          stage.cam(HOME.x, HOME.y, 2.6); for (let i = 0; i < 3; i++) stage.draw(0); stage.cells.push({ img: stage.crop(HOME.x, HOME.y, 250, 270, 34), label: o.nolabel ? '' : `${p} ${k}` });
+        }
+      }, { ...o, id });
+      await s.sheet(`${out}/boss-${id}.png`, 9, id);
+    }
   },
 };
 /** ページの例外は落とす。 */

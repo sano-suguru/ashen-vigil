@@ -110,7 +110,7 @@ export function footSources(): [string, string, number, number][] {
   const out: [string, string, number, number][] = [];
   const B = 2.5;
   const add = (m: string, n: number, s: number) => { for (let v = 0; v < n; v++) out.push([`${m}:${v}`, m, v, s]); };
-  add('house', 7, B); add('townhouse', 24, B); add('burnthouse', 3, 1); add('smithy', 3, B); add('ruin', 6, B); add('landmark', 12, B); add('townmark', 4, B); add('execution', 9, B);
+  add('house', 7, B); add('townhouse', 24, B); add('burnthouse', 3, 1); add('smithy', 3, B); add('ruin', 6, B); add('landmark', 12, B); add('townmark', 4, B); add('execution', 14, B);
   for (const m of ['chapel', 'shrine', 'woodchapel', 'handcart', 'storehouse', 'well', 'watchtower', 'cathedral', 'citygate', 'markethall', 'fountain', 'belltower', 'ossuary', 'cryptgate', 'landing', 'camp', 'altar', 'wreckcart']) add(m, 1, m === 'camp' || m === 'wreckcart' ? 1 : B);
   add('citywall', 6, B); add('walltower', 2, B); add('sanctumwall', 1, B); add('stall', 4, B); add('oratory', 2, B); add('tomb', 8, B); add('barricade', 2, B); add('colossus', 3, B); add('colonnade', 2, B); add('pyre', 2, B);
   add('rock', 4, 1.3); add('gravestone', 7, 1.3); add('wreck', 5, 1.3); add('stonewall', 3, B); add('palisade', 4, B); add('palisade_gate', 1, B);

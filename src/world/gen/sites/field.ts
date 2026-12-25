@@ -2,7 +2,7 @@
 import { down } from './deep';
 import { type SiteDef, type Build, B_BATTLE, B_FARM, B_FOREST, G_BATTLE, G_GRAVE, G_VILLAGE, G_ROAD, G_PAVE, G_RUIN, G_OLDROAD } from '../site';
 import { smallSite } from './small';
-import { EX_BLOCK, EX_PILLORY, EX_GIBBET, EX_STAKE, EX_POLE, EX_FENCE, EX_HEADS, EX_GATE, EX_BREACH, SEG_W, EX_SCALE, MOUND_TOP, MOUND_FOOT, MOUND_H } from '../../execution';
+import { EX_PILLORY, EX_GIBBET, EX_STAKE, EX_POLE, EX_FENCE, EX_HEADS, EX_GATE, EX_BREACH, EX_GALLOWS, EX_GALLOWS_DOWN, EX_WHEEL, EX_WHEEL_DOWN, EX_DECK, SEG_W, EX_SCALE, MOUND_TOP, MOUND_FOOT, MOUND_H } from '../../execution';
 
 /** 杭の柵を輪に立てる。gate の向きだけ門にして空ける。 */
 function stakeRing(b: Build, id: string, r: number, gates: readonly number[]): void {
@@ -95,10 +95,19 @@ export const EXECUTION: SiteDef = {
     b.c.cells(h.x - R - 20, h.y - R - 20, h.x + R + 20, h.y + R + 20, (x, y, k) => { const d = Math.hypot(x - h.x, y - h.y); if (Math.abs(d - R) < 9 && b.z.nav[k] !== 2) b.z.nav[k] = Math.hypot(x - gx, y - gy) < 44 ? 3 : 1; });
     b.z.marks.set('bossgate', { x: gx, y: gy });
     b.empty('hill', 0.95);
-    b.put('execution', EX_BLOCK, h.x + Math.cos(a) * 150, h.y + Math.sin(a) * 150, 0);
-    for (let i = 0; i < 5; i++) { const q = a - 1.6 + i * 0.8; b.put('execution', EX_POLE, h.x + Math.cos(q) * 205, h.y + Math.sin(q) * 205, 0); }
+    // 奥に刑吏の壇、その前を囲む絞首台と車刑の輪。身を隠せるが、主の大技で一つずつ折れていく。
+    const hx = (q: number, d: number): number => h.x + Math.cos(a + q) * d, hy = (q: number, d: number): number => h.y + Math.sin(a + q) * d;
+    b.face('execution', EX_DECK, { x: hx(0, 192), y: hy(0, 192) }, a + Math.PI);
+    for (const q of [0.85, -0.85, 2.15, -2.15]) b.face('execution', EX_GALLOWS, { x: hx(q, 138), y: hy(q, 138) }, a + q + Math.PI + rng.range(-0.2, 0.2), { breaks: EX_GALLOWS_DOWN, r: 24 });
+    for (const q of [1.5, -1.5]) b.put('execution', EX_WHEEL, hx(q, 176), hy(q, 176), rng.range(0, 6), { breaks: EX_WHEEL_DOWN, r: 14 });
+    // 柵ぎわ：刎ねた首の杭が門から壇へ並び、奥に吊り籠。
+    for (let i = 0; i < 5; i++) for (const o of [-1, 1]) { const q = o * (2.75 - i * 0.36); b.put('execution', i % 2 ? EX_STAKE : EX_POLE, hx(q, 222), hy(q, 222), 0); }
+    for (const q of [0.62, -0.62]) b.put('execution', EX_GIBBET, hx(q, 226), hy(q, 226), 0);
+    // 壇の前は、首の受け籠からあふれた骨と、捨てられた得物。
+    for (let i = 0; i < 9; i++) b.decor('bonebits', rng.int(0, 2), hx(rng.range(-0.35, 0.35), rng.range(110, 150)), hy(rng.range(-0.35, 0.35), rng.range(110, 150)));
+    for (let i = 0; i < 4; i++) b.decor('arms', rng.int(0, 1), hx(rng.range(2.6, 3.7), rng.range(120, 210)), hy(rng.range(2.6, 3.7), rng.range(120, 210)));
     b.brazier(h.x + Math.cos(a + 0.9) * 215, h.y + Math.sin(a + 0.9) * 215); b.brazier(h.x + Math.cos(a - 0.9) * 215, h.y + Math.sin(a - 0.9) * 215);
-    b.pack({ x: h.x + Math.cos(a) * 80, y: h.y + Math.sin(a) * 80 }, ['headsman'], { boss: 'headsman', r: 4 });
+    b.pack({ x: hx(0, 96), y: hy(0, 96) }, ['headsman'], { boss: 'headsman', r: 4 });
   },
 };
 

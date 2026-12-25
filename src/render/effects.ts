@@ -37,7 +37,7 @@ const STUFF: Record<string, Stuff> = {
 const ART: Record<string, string> = {
   foeswing: 'foeswing', foechop: 'foechop', slam: 'slam', thud: 'slam', quake: 'slam', stomp: 'slam', crack: 'slam', rock: 'rock', ring: 'ring', bell: 'bell', gore: 'gore', execute: 'break', chain: 'chain', whip: 'chain', rope: 'rope', beam: 'beam', starline: 'beam', ray: 'ray', roots: 'roots', rootring: 'rootring',
   horn: 'horn', howl: 'horn', rally: 'horn', phase: 'horn', smoke: 'soot', snuff: 'soot', hordelost: 'soot', dodge: 'dodge', parry: 'spark', clang: 'spark', guard: 'spark', stagger: 'stagger', kill: 'kill', vanish: 'vanish', allygone: 'vanish', fizzle: 'vanish', arrive: 'vanish', summon: 'rise', rise: 'rise', dirt: 'puffs', burrow: 'rise',
-  hurt: 'hurt', laststand: 'crown', levelup: 'crown', landopen: 'crown', bury: 'crown', revive: 'crown', heal: 'heal', takeflask: 'heal', wardup: 'aegis', bloodpay: 'bloodpay', splash: 'water', douse: 'water', potbreak: 'shards', cratebreak: 'debris', structfell: 'debris', doorbreak: 'debris', gateopen: 'debris', scrap: 'debris', post: 'flare', hordewon: 'flare', bind: 'grab', lull: 'crown', starburst: 'beam',
+  hurt: 'hurt', laststand: 'crown', levelup: 'crown', landopen: 'crown', bury: 'crown', revive: 'crown', heal: 'heal', takeflask: 'heal', wardup: 'aegis', bloodpay: 'bloodpay', splash: 'water', douse: 'water', potbreak: 'shards', cratebreak: 'debris', structfell: 'debris', postfell: 'debris', doorbreak: 'debris', gateopen: 'debris', scrap: 'debris', post: 'flare', hordewon: 'flare', bind: 'grab', lull: 'crown', starburst: 'beam',
 };
 const DUSTY = new Set(['slam', 'thud', 'quake', 'stomp', 'rock', 'foechop']);
 
@@ -105,6 +105,7 @@ export class Effects {
       case 'cast': break;
       case 'shothit': this.play('hit:pierce:wood:0', x, y, a, 20, { z: e.z ?? 10 }); break;
       case 'wallhit': this.play('hit:blunt:wood:0', x, y, a, 20, { z: 10 }); break;
+      case 'postfell': this.quake(0.55); this.stain(x, y, r * 0.5, 'crater', 20); break;
       case 'structfell': case 'cratebreak': case 'doorbreak': this.quake(0.2); break;
       case 'gateopen': this.quake(0.5); break;
       case 'chest': case 'build': case 'deposit': case 'mech': this.puff(x, y, 6, 10, [200, 180, 130], { v: 40, up: 60, life: 0.6 }); break;

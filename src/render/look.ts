@@ -1,8 +1,9 @@
 // 規則の中の動作（Act・Foe の pose）から、描く姿を選ぶ。規則は姿の枚数を知らない。
-import { bonesFigure, famishedFigure, giantFigure, headsmanFigure, heroFigure, ossuaryFigure, plagueFigure, residentFigure, riderFigure, rootFigure, tollerFigure, undeadFigure, viewStep, warriorFigure, wardenFigure, worldStep, type GiantKind } from '../art/figures';
+import { bonesFigure, bossFigure, bossFrames, famishedFigure, giantFigure, heroFigure, ossuaryFigure, plagueFigure, residentFigure, riderFigure, rootFigure, tollerFigure, undeadFigure, viewStep, warriorFigure, wardenFigure, worldStep, type GiantKind } from '../art/figures';
 import { EMERGE_KINDS, EMERGE_ENDS, type Job, type ResidentLook, type Sprite, type UndeadKind, type UndeadVariant } from '../art/kinds';
 import type { Ally, Body, Foe, Item } from '../game/types';
 import type { Game } from '../game/game';
+import { BOSS_ART } from '../art/stack/boss';
 import { ARMS } from '../art/stack/arms';
 import { POSE_N, type Gear, type Pose } from '../art/stack/warrior';
 import { familyOf } from '../game/gear';
@@ -67,8 +68,8 @@ function bossSprite(kind: string, step: number, pose: string, f: Foe | null, wal
   const fr = (n: number): number => (f ? strikeFrame(f, n) : 0);
   const base = pose === 'down' || pose === 'stagger' || pose === 'guard' || pose === 'walk' ? pose : null;
   const wf = pose === 'stagger' ? Math.min(1, Math.floor((f?.poseT ?? 0) * 6)) : pose === 'walk' ? walk : 0;
+  if (kind in BOSS_ART) { const p = base ?? pose; return bossFigure(kind, step, p, base ? wf : pose === 'run' ? Math.floor((f?.poseT ?? 0) * 14) : fr(bossFrames(kind, p))); }
   switch (kind) {
-    case 'headsman': return headsmanFigure(step, base ?? (pose === 'chop' || pose === 'slam' ? 'chop' : pose === 'kneel' ? 'kneel' : 'sweep'), base ? wf : fr(3));
     case 'warden': return pose === 'horn' ? wardenFigure(step, 'horn', fr(2)) : wardenFigure(step, base ?? 'attack', base ? wf : fr(4));
     case 'rider': { const p = base ?? (pose === 'rear' || pose === 'stomp' ? pose : pose === 'run' ? 'walk' : 'attack'); return riderFigure(step, p, base || pose === 'run' ? (pose === 'run' ? Math.floor((f?.poseT ?? 0) * 14) : wf) : fr(p === 'attack' ? 2 : 3)); }
     case 'toller': { const p = base ?? (pose === 'bash' || pose === 'heave' ? pose : 'attack'); return tollerFigure(step, p, base ? (p === 'walk' ? walk * 2 : wf) : fr(p === 'bash' ? 2 : p === 'heave' ? 4 : 3)); }
