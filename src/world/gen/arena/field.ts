@@ -25,4 +25,18 @@ const warden: Arena = (b, id, a) => {
   for (const [u, v] of [[150, -110], [118, -140], [166, -76], [60, -150]] as const) { const p = at(u, v); b.relic('remains', p.x, p.y); } b.pots(at(-60, 210), 4, 20);
 };
 
-export const FIELD_ARENAS: Readonly<Record<string, Arena>> = { warden };
+/** 千の剣の野：骸の抜けた塚から、大剣の列が渦の腕になって外へ延びる。列は地を走る剣を止めるが、骸はその剣を引き寄せる。 */
+const swordheap: Arena = (b, id, a) => {
+  const { s } = floor(b, id, a), c = { x: s.x, y: s.y - 40 }, pol = (q: number, d: number): Pt => ({ x: c.x + Math.cos(q) * d, y: c.y + Math.sin(q) * d });
+  b.put('fieldhold', F.OPENBARROW, c.x, c.y, 0);
+  // 四方へ抜ける道を残し、その間に二本ずつ。外へ行くほど渦に遅れて寝る。
+  [0.62, 2.3, 3.84, 5.5].forEach((q0, i) => { for (let k = 0; k < (i === 1 ? 3 : 2); k++) { const q = q0 + k * 0.3 - (i % 2) * 0.12, p = pol(q, 165 + k * 88 + i * 9); b.put('fieldhold', F.BLADEWALL, p.x, p.y, q + 1.2 - k * 0.25, { breaks: F.BLADEWALL_DOWN, r: 24 }); } });
+  b.put('landmark', 6, pol(4.42, 300).x, pol(4.42, 300).y, 0);
+  for (const [q, d] of [[1.02, 345], [3.5, 356], [5.1, 236], [0.28, 372]] as const) { const p = pol(q, d); b.put('fieldhold', F.STANDARD, p.x, p.y, q); }
+  for (const [q, d] of [[2.86, 292], [5.95, 300], [2.62, 216]] as const) { const p = pol(q, d); b.put('fieldhold', F.HELMCAIRN, p.x, p.y, q * 2); }
+  for (const [q, d] of [[0.95, 226], [2.05, 352], [4.0, 206], [5.72, 392]] as const) { const p = pol(q, d); b.brazier(p.x, p.y, 230); }
+  // 塚に近いほど密に、同じ渦に沿って小さな剣が刺さる。
+  for (let i = 0; i < 74; i++) { const t = b.rng.range(0, 1), q = (i % 4) * 1.571 + 0.62 + t * 1.15 + b.rng.range(-0.22, 0.22), p = pol(q, 115 + t * t * 330); if (b.z.fits(p.x, p.y, 8)) b.decor('fieldhold', F.SWORDTUFT, p.x, p.y); }
+};
+
+export const FIELD_ARENAS: Readonly<Record<string, Arena>> = { warden, swordheap };

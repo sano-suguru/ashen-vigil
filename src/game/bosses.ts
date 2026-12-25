@@ -117,11 +117,30 @@ Object.assign(FOES, {
   ], // 盾は、歩いて寄る間だけ上がっている。打つ時は下がるので、崩せない弓にも打ちどきがある。
   onUpdate(_g, f) { if (f.phase === 0) f.guard = f.state === 'chase' ? 0.6 : 0; } }),
   swordheap: def({ name: '剣塚の骸', hp: 1950, dmg: 22, speed: 48, r: 15, poise: 340, weak: { blunt: 0.25, holy: 0.1 }, near: 50, sound: 'metal', moves: [
-    M('slam', 0, 74, 2, (g, f) => blow(g, f, { wind: 0.7, rec: 0.55, shape: 'circle', ahead: 34, reach: 48, type: 'cut', push: 200, pose: 'slam' })),
-    // 地に刺さった剣が、まわりから順に突き上げる。
-    M('thicket', 0, 400, 5, (g, f) => spokes(g, f, { n: f.phase ? 8 : 6, len: 240, w: 11, wind: 0.75, rec: 0.7, times: f.phase ? 3 : 2, type: 'pierce', pose: 'slam', fx: 'swords' })),
+    M('slam', 0, 74, 2, function* (g, f) { yield* blow(g, f, { wind: 0.7, rec: 0.05, shape: 'circle', ahead: 34, reach: 48, type: 'cut', push: 200, pose: 'slam' }); g.smash(circle(f.x + Math.cos(f.heading) * 34, f.y + Math.sin(f.heading) * 34, 40)); yield 0.5; }),
+    // 地に刺さった剣が、まわりから順に突き上げる。筋は、立っている剣の列に当たるとそこで止まり、列は崩れる。
+    M('thicket', 0, 400, 5, function* (g, f) {
+      const n = f.phase ? 8 : 6, a0 = face(g, f);
+      for (let k = 0; k < (f.phase ? 3 : 2); k++) {
+        pose(f, 'slam', 1.05, 0.75);
+        const ls = Array.from({ length: n }, (_, i) => { const d = a0 + ((i + k * 0.5) / n) * 6.283, on = g.postOn(f.x, f.y, d, 240, 0); return { s: line(f.x, f.y, d, on ? on.d : 240, 11), on }; });
+        for (const l of ls) g.tell(f, l.s, 0.75);
+        yield 0.75;
+        for (const { s, on } of ls) { foeStrike(g, f, s, dmgOf(f), 'pierce', { push: 120 }); g.fx({ k: 'swords', x: f.x, y: f.y, a: s.dir, r: s.r, type: 'pierce' }); if (on) g.smash(circle(on.p.x, on.p.y, 6)); }
+        yield 0.12;
+      }
+      yield 0.7;
+    }),
     M('rain', 80, 600, 7, function* (g, f) { pose(f, 'attack', 1.4, 0.8); drops(g, f, { n: f.phase ? 16 : 10, r: 25, wind: 0.75, every: 0.13, spread: 130, type: 'cut', fx: 'sword', lead: 0.4 }); yield 1.7; }),
-    M('gather', 0, 260, 11, function* (g, f) { pose(f, 'rise', 1.4); g.tell(f, ring(f.x, f.y, 190, 74), 1.3); yield 1.3; foeStrike(g, f, ring(f.x, f.y, 190, 74), dmgOf(f) * 1.3, 'cut', { push: -260, heavy: true }); g.fx({ k: 'swordring', x: f.x, y: f.y, r: 190, type: 'cut' }); yield 0.9; }, { when: P(1), w: 1.3 }),
+    // まわりの剣を身に集める。近い列から三つまでが、骸へ向かって飛ぶ。列が残っていなければ、手は空を掴む。
+    M('gather', 0, 260, 11, function* (g, f) {
+      pose(f, 'rise', 1.7, 1.3); const from = g.zone.posts.map((p) => ({ p, d: Math.hypot(p.x - f.x, p.y - f.y) })).filter((q) => q.d < 330).sort((p, q) => p.d - q.d).slice(0, 3);
+      const all = from.length ? [ring(f.x, f.y, 190, 74), ...from.filter((q) => q.d > 190).map(({ p, d }) => line(p.x, p.y, Math.atan2(f.y - p.y, f.x - p.x), d - 180, 15))] : [];
+      for (const s of all) g.tell(f, s, 1.3); yield 1.3;
+      if (!all.length) { g.fx({ k: 'thud', x: f.x, y: f.y, r: 30 }); stagger(g, f, 2); return; }
+      let hit = false; for (const s of all) { const on = inShape(s, g.hero.x, g.hero.y, g.hero.r); foeStrike(g, f, s, dmgOf(f) * 1.3, 'cut', { push: s.shape === 'ring' ? -260 : 180, heavy: true, spare: on && hit }); hit ||= on; g.fx(s.shape === 'ring' ? { k: 'swordring', x: s.x, y: s.y, r: s.r, type: 'cut' } : { k: 'swords', x: s.x, y: s.y, a: s.dir, r: s.r, type: 'cut' }); }
+      for (const { p } of from) g.smash(circle(p.x, p.y, 6)); yield 0.9;
+    }, { when: P(1), w: 1.3 }),
     M('soldiers', 0, 600, 16, (g, f) => call(g, f, ['skeleton', 'skeleton', 'skeleton', 'deadknight'], { pose: 'rise' }), { w: 0.7 }),
   ] }),
   rider: def({ name: '橋を焼いた騎手', hp: 2100, dmg: 23, speed: 112, r: 15, poise: 320, weak: { holy: 0.1, fire: -0.6 }, near: 90, sound: 'bone', moves: [

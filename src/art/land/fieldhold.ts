@@ -106,8 +106,51 @@ function beacon(): VoxelModel {
   for (let i = 0; i < 9; i++) m.beam([8.5 + Math.cos(i * 2.4) * 3, 8.5 + Math.sin(i * 2.4) * 3, 20], [8.5 - Math.cos(i * 2.4) * 2, 8.5 - Math.sin(i * 2.4) * 2, 25 + (i % 3)], 0.6, (x, y, z) => (z > 24 ? C.ember : pick(C.char, x, y, z))); m.ell(8.5, 8.5, 22, 3.6, 3.6, 2.6, (x, y, z) => (hh(x, y, z) < 0.35 ? C.forgeHot : hh(x, y, z) < 0.6 ? C.emberHot : pick(C.char, x, y, z))); m.light(8.5, 8.5, 26, 60); return m;
 }
 
+// ───────────────────────── 剣塚の骸（千の剣の野）
+const STEELS = [0x6f767d, 0x5f666d, 0x7c8184, 0x535a62], GUARDS = [0x6b5833, 0x3a3a40, 0x8a6c34, 0x5a4030], BATTLE_SOIL = [0x4a3d30, 0x40352a, 0x54463a, 0x382e25];
+const dirtC: Col = (x, y, z) => jit(pick(BATTLE_SOIL, x, y, z), x, y, z, 0.07);
+/** 地に突き立った一振り。(x, y) に刺さり、lx・ly だけ傾く。w が幅（1〜3）。 */
+function planted(m: VoxelModel, x: number, y: number, z0: number, len: number, w: number, i: number, lx = 0, ly = 0, along = true): void {
+  const steel = pick(STEELS, i, 1, 0), gd = pick(GUARDS, i, 2, 0), half = (w - 1) / 2, at = (t: number, u: number, col: number): void => { const q = t / len, px = x + lx * q + (along ? u : 0), py = y + ly * q + (along ? 0 : u); m.put(px, py, z0 + t, col); };
+  for (let t = 0; t <= len; t++) for (let u = -half; u <= half; u++) at(t, u, hh(i, t >> 1, 0, 3) < 0.16 ? pick(RUST, x, t, i) : u === half ? shade(steel, 1.25) : u === -half && w > 1 ? shade(steel, 0.8) : steel);
+  for (let u = -half - 2; u <= half + 2; u++) { at(len + 1, u, gd); if (w > 2) at(len + 2, u, shade(gd, 0.85)); } const top = w > 2 ? 3 : 2; for (let t = 0; t < 3 + w; t++) at(len + top + t, 0, t % 2 ? 0x3c2c20 : 0x4a3426); at(len + top + 3 + w, 0, shade(gd, 1.15)); if (w > 2) { at(len + top + 3 + w, 1, gd); at(len + top + 3 + w, -1, gd); }
+}
+/** 突き立てた大剣の列。人の背を越え、間は土と折れた刃で埋まる。 */
+function bladewall(down: boolean): VoxelModel {
+  const m = new VoxelModel(44, down ? 24 : 12, down ? 9 : 34), c = down ? 11 : 6;
+  for (let x = 2; x < 42; x++) for (let y = -4; y <= 4; y++) { const e = Math.min(1, Math.min(x - 1, 42 - x) / 5), top = (down ? 2.4 : 5.4) * e - Math.abs(y) * (down ? 0.6 : 0.8) + vn(x, y, 0, 3, 5) * 2 - 0.6; for (let z = 0; z <= top; z++) m.put(x, c + y, z, dirtC(x, c + y, z)); }
+  if (down) { for (let i = 0; i < 9; i++) { const x = 5 + i * 4, d = i % 2 ? 1 : -1, L = 7 + (i % 3) * 2, st = pick(STEELS, i, 1, 0); m.beam([x, c + d * 2, 2], [x + ((i * 7) % 5) - 2, c + d * (2 + L), 0.4], 0.5, () => st); m.beam([x + 1, c + d * 2, 2], [x + ((i * 7) % 5) - 1, c + d * (1 + L), 0.4], 0.5, () => shade(st, 1.2)); if (i % 3 !== 1) m.beam([x + ((i * 7) % 5) - 4, c + d * (L + 1), 1], [x + ((i * 7) % 5) + 1, c + d * (L + 2), 1], 0.5, () => pick(GUARDS, i, 2, 0)); if (i % 4 === 2) planted(m, x + 2, c, 1, 3, 2, i + 9, i % 3, 0, i % 3 > 0); else m.box(x + 2, c, 1, x + 3, c, 2 + (i * 5) % 4, () => shade(st, 0.9)); } return m; }
+  for (let i = 0; i < 7; i++) planted(m, 6 + i * 5.3, c + (i % 2 ? 1 : -1) * 0.8, 1, 15 + ((i * 5) % 7) * 1.6, i % 3 === 1 ? 3 : 4, i + 3, ((i * 3) % 5) - 2, ((i * 7) % 5) - 2);
+  for (let i = 0; i < 7; i++) planted(m, 4 + i * 5.7, c + (i % 2 ? -3 : 3), 1, 8 + ((i * 3) % 5), 2, i + 20, ((i * 5) % 7) - 3, i % 2 ? -1 : 1, i % 3 > 0); return m;
+}
+/** 立てた槍の束と、読めなくなった隊旗。 */
+function standard(): VoxelModel {
+  const m = new VoxelModel(30, 18, 46); m.ell(13, 9, 0, 7, 6, 3.4, dirtC);
+  for (let i = 0; i < 7; i++) { const a = i * 0.9, r = 4.4; m.beam([13 + Math.cos(a) * r, 9 + Math.sin(a) * r, 0], [13 - Math.cos(a) * 2.2, 9 - Math.sin(a) * 2.2, 25 + (i % 3) * 3], 0.5, greyC); m.beam([13 - Math.cos(a) * 2.2, 9 - Math.sin(a) * 2.2, 26 + (i % 3) * 3], [13 - Math.cos(a) * 2.7, 9 - Math.sin(a) * 2.7, 30 + (i % 3) * 3], 0.5, () => 0x868c92); }
+  m.beam([13, 9, 0], [13, 9, 43], 0.8, timberC); m.box(10, 9, 41, 27, 9, 41, timberC); m.box(13, 9, 44, 13, 9, 45, () => C.gold); for (let i = -3; i <= 3; i++) m.put(13 + i, 9 + (i % 2), 18, C.rope);
+  for (let x = 14; x <= 26; x++) for (let z = 40; z > 21 + hh(x, 0, 0, 6) * 9 + (x > 22 ? 3 : 0); z--) { if (hh(x >> 1, 0, z >> 1, 8) < 0.1) continue; const y = 9 + Math.round(Math.sin(x * 0.7 + z * 0.12) * 1.2), band = Math.abs(x - 20) < 2 || Math.abs(z - 34) < 2; m.put(x, y, z, jit(band ? 0x8a7a56 : z < 27 ? 0x3e1c18 : 0x5c2820, x, y, z, 0.1)); } return m;
+}
+/** 兜の塚：拾い集めた兜と盾の山。 */
+function helmcairn(): VoxelModel {
+  const m = new VoxelModel(24, 22, 15); m.ell(12, 11, 0, 9, 8, 6, dirtC); const cols = [0x5c6066, 0x4c4f55, 0x6a5648, 0x777a78];
+  for (let i = 0; i < 26; i++) { const a = i * 2.4, q = i / 26, r = 8.6 * Math.sqrt(1 - q), x = 12 + Math.cos(a) * r, y = 11 + Math.sin(a) * r * 0.88, z = 1.4 + q * 8.6, c = pick(cols, i, 0, 0); m.ell(x, y, z, 1.9, 1.9, 1.9, (px, py, pz) => jit(pz > z + 1 ? shade(c, 1.15) : c, px, py, pz, 0.08)); const f = Math.atan2(y - 11, x - 12) + (i % 2 ? 0.5 : -0.4); for (let k = -1; k <= 1; k++) m.put(x + Math.cos(f) * 1.7 - Math.sin(f) * k, y + Math.sin(f) * 1.7 + Math.cos(f) * k, z, VOID); if (i % 4 === 0) m.put(x, y, z + 2, 0x6a2a22); }
+  for (const [x, y, c] of [[3, 17, 0x6a2a22], [20, 16, 0x3f4a58], [19, 4, 0x6b5833]] as const) for (let i = -3; i <= 3; i++) for (let z = 0; z < 7; z++) if (i * i + (z - 3) ** 2 < 11) m.put(x + i, y + (z > 3 ? (y > 11 ? -1 : 1) : 0), z, i === 0 && z === 3 ? 0x9a9c98 : i * i + (z - 3) ** 2 > 7 ? 0x3a3a40 : jit(c, x + i, y, z, 0.1)); planted(m, 12, 11, 8, 3, 2, 4); return m;
+}
+/** 口を開けた塚：骸が起き上がって、真ん中が抜けている。 */
+function openbarrow(): VoxelModel {
+  const m = new VoxelModel(64, 56, 30), cx = 32, cy = 27;
+  for (let x = 1; x < 63; x++) for (let y = 1; y < 55; y++) { const dx = (x - cx) / 29, dy = (y - cy) / 24, d = Math.hypot(dx, dy), a = Math.atan2(dy, dx), mouth = Math.max(0, 1 - Math.abs(a - 1.571) / 0.75), rim = Math.max(0, 1 - Math.abs(d - 0.7) / 0.3); const top = rim * (9.5 + vn(x, y, 0, 5, 9) * 3.5) * (1 - mouth) - 0.8 + (d < 0.95 ? vn(x, y, 0, 3, 2) * 0.9 : -1); if (d > 1) continue; for (let z = 0; z <= Math.max(d < 0.9 ? 0 : -1, top); z++) m.put(x, y, z, d < 0.5 ? jit(pick([0x1e1916, 0x241e19, 0x2a231d], x, y, z), x, y, z, 0.08) : hh(x, y, z, 6) < 0.12 ? pick(STEELS, x, y, z) : dirtC(x, y, z)); }
+  for (let i = 0; i < 44; i++) { const a = i * 0.1428 * 1.0 + 2.25, k = 0.62 + ((i * 7) % 5) * 0.075; if (a > 7.3) break; const x = cx + Math.cos(a) * 29 * k, y = cy + Math.sin(a) * 24 * k; planted(m, x, y, 4, 7 + ((i * 5) % 7) * 1.5, i % 4 === 0 ? 3 : 2, i, Math.cos(a) * 3.4, Math.sin(a) * 3.4, Math.abs(Math.sin(a)) > 0.6); }
+  for (let i = 0; i < 9; i++) corpse(m, 18 + ((i * 11) % 26), 22 + ((i * 7) % 16), i, 0x4a3c34); return m;
+}
+/** 弔いに刺した、膝ほどの剣が三本。足もとの飾りなので、道は塞がない。 */
+function swordtuft(): VoxelModel {
+  const m = new VoxelModel(18, 14, 14); m.ell(9, 7, 0, 6, 4, 1.3, dirtC); planted(m, 5, 6, 0, 4, 1, 3, -1, 0); planted(m, 10, 8, 0, 5, 2, 8, 1, 1); planted(m, 13, 4, 0, 3, 1, 5, 2, -1, false); return m;
+}
+
 const F = FIELDHOLD;
 const MAKE: Readonly<Record<number, () => VoxelModel>> = {
   [F.GATEHOUSE]: gatehouse, [F.GATEPOST]: () => gatepost(false), [F.GATEPOST_DOWN]: () => gatepost(true), [F.GRILLE]: () => grille(false), [F.GRILLE_DOWN]: () => grille(true), [F.WINDLASS]: () => windlass(false), [F.WINDLASS_DOWN]: () => windlass(true), [F.BEACON]: beacon,
+  [F.BLADEWALL]: () => bladewall(false), [F.BLADEWALL_DOWN]: () => bladewall(true), [F.STANDARD]: standard, [F.HELMCAIRN]: helmcairn, [F.OPENBARROW]: openbarrow, [F.SWORDTUFT]: swordtuft,
 };
 export function fieldhold(v: number): VoxelModel { const f = MAKE[v]; if (!f) throw new Error(`fieldhold:${v} の形がない`); return f(); }
