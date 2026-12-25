@@ -1,0 +1,44 @@
+// 聖都の主と、主の間の物の決まり（src/game/bosses.ts・deep-bosses.ts、置き方は src/world/gen/arena/city.ts）。
+import { expect, test } from 'vitest';
+import { Game } from '../../src/game/game';
+import { FOES } from '../../src/game/foes';
+import { hitFoe } from '../../src/game/combat';
+import type { Foe } from '../../src/game/types';
+import { act } from '../helpers/game';
+
+function meet(place: string, id: string): { g: Game; f: Foe } {
+  const g = new Game({ seed: 5 }); g.enter(place); g.level = 40; g.refresh(); g.foes = []; const f = g.spawnPack(g.zone.packs.findIndex((p) => p.boss === id)).find((q) => q.boss)!; g.foes = [f]; f.state = 'chase'; return { g, f };
+}
+/** 技を一つだけ走らせる。each は毎コマの前に呼ぶ。 */
+function play(g: Game, f: Foe, move: string, secs: number, each: () => void = () => {}): void {
+  f.script = FOES[f.kind].moves.find((m) => m.id === move)!.run(g, f); f.state = 'act'; f.wait = 0;
+  for (let i = 0; i < secs * 60 && (f.state as string) === 'act'; i++) { each(); g.hero.hp = g.stats.hp; g.update(act({}, g)); }
+}
+const stand = (g: Game, x: number, y: number): void => { const p = g.zone.near(x, y, 7); g.hero.x = p.x; g.hero.y = p.y; g.hero.vx = g.hero.vy = 0; };
+
+test('積まれた聖者は、自分の一打で聖遺物台を割ると崩れ、その聖者の技が弱る', () => {
+  const { g, f } = meet('crypt', 'reliquary'), lamp = g.zone.posts.find((p) => p.tag === 'saint:lamp')!, a = Math.atan2(f.homeY - lamp.y, f.homeX - lamp.x);
+  const beams = (): number => { let n = 0; const seen = new Set<unknown>(); stand(g, f.homeX, f.homeY); play(g, f, 'hymn', 1.7, () => { for (const t of g.tells) if (t.shape === 'circle' && !seen.has(t)) { seen.add(t); n++; } }); return n; };
+  const before = beams(), p = g.zone.near(lamp.x + Math.cos(a) * 60, lamp.y + Math.sin(a) * 60, 10); g.tells = [];
+  f.x = p.x; f.y = p.y; g.hero.x = lamp.x; g.hero.y = lamp.y; play(g, f, 'slam', 2);
+  expect(lamp.low).toBe(true); expect(f.state).toBe('stagger'); f.state = 'chase'; for (let i = 0; i < 90; i++) { f.state = 'stagger'; f.stateT = 9; g.update(act({}, g)); }
+  expect(beams()).toBeLessThan(before * 0.7);
+});
+test('大司教の薙ぐ光は柱の陰に届かず、庇った柱は折れる', () => {
+  const { g, f } = meet('cathedral', 'bishop'), pier = g.zone.posts.map((p) => ({ p, d: Math.hypot(p.x - f.x, p.y - f.y) })).sort((q, r) => q.d - r.d)[0].p, a = Math.atan2(pier.y - f.y, pier.x - f.x); let hurt = 0;
+  // 薙ぐ間、柱から見て大司教の真裏に立ち続ける。
+  g.hero.hp = g.stats.hp; play(g, f, 'beam', 5, () => { if (g.hero.hp < g.stats.hp - 1) hurt++; const p = g.zone.near(pier.x + Math.cos(a) * 34, pier.y + Math.sin(a) * 34, 6); g.hero.x = p.x; g.hero.y = p.y; });
+  expect(hurt).toBe(0); expect(pier.low).toBe(true);
+});
+test('最初の番人は、数え石の方へ踏み込むと、閂が引っ掛かって転ぶ', () => {
+  const { g, f } = meet('cathedral', 'firstkeeper'), s = g.zone.posts.map((p) => ({ p, d: Math.hypot(p.x - f.x, p.y - f.y) })).filter((q) => q.d > 60).sort((q, r) => q.d - r.d)[0].p, a = Math.atan2(s.y - f.y, s.x - f.x);
+  g.hero.x = s.x + Math.cos(a) * 30; g.hero.y = s.y + Math.sin(a) * 30; play(g, f, 'lunge', 3);
+  expect(s.low).toBe(true); expect(f.state).toBe('stagger');
+});
+test('名を消された番人が石を彫る間に打つと、石が割れて下敷きになる。放っておくと癒える', () => {
+  for (const hit of [true, false]) {
+    const { g, f } = meet('cryptdeep', 'nameless'); f.hp = f.max * 0.6; const n = g.zone.posts.length, hp = f.hp; stand(g, f.x + 60, f.y); let t = 0;
+    play(g, f, 'carve', 8, () => { if (hit && ++t === 100) hitFoe(g, f, { dmg: f.max * 0.2, type: 'blunt', far: true }, g.hero.x, g.hero.y); });
+    expect(g.zone.posts.length).toBe(hit ? n - 1 : n); if (hit) expect(f.state).toBe('stagger'); else expect(f.hp).toBeGreaterThan(hp);
+  }
+});

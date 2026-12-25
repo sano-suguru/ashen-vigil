@@ -35,11 +35,11 @@ const STUFF: Record<string, Stuff> = {
 };
 /** 合図の名から絵へ。技の絵（Fx.art）がない物だけに使う。 */
 const ART: Record<string, string> = {
-  foeswing: 'foeswing', foechop: 'foechop', slam: 'slam', thud: 'slam', quake: 'slam', stomp: 'slam', crack: 'slam', rock: 'rock', ring: 'ring', bell: 'bell', gore: 'gore', execute: 'break', chain: 'chain', whip: 'rope', rope: 'rope', beam: 'beam', starline: 'beam', ray: 'ray', roots: 'roots', rootring: 'rootring',
+  foeswing: 'foeswing', foechop: 'foechop', slam: 'slam', thud: 'slam', quake: 'slam', stomp: 'slam', crack: 'slam', rock: 'rock', ring: 'ring', bell: 'bell', gore: 'gore', execute: 'break', chain: 'chain', whip: 'rope', rope: 'rope', beam: 'beam', starline: 'beam', ray: 'ray', gouge: 'gouge', bonerise: 'bonerise', roots: 'roots', rootring: 'rootring',
   horn: 'horn', howl: 'horn', rally: 'roused', phase: 'horn', smoke: 'soot', snuff: 'soot', hordelost: 'soot', dodge: 'dodge', parry: 'spark', clang: 'spark', guard: 'spark', stagger: 'stagger', kill: 'kill', vanish: 'vanish', allygone: 'vanish', fizzle: 'vanish', arrive: 'vanish', summon: 'rise', rise: 'rise', dirt: 'puffs', burrow: 'rise',
   hurt: 'hurt', laststand: 'crown', levelup: 'crown', landopen: 'crown', bury: 'crown', revive: 'crown', heal: 'heal', takeflask: 'heal', wardup: 'aegis', bloodpay: 'bloodpay', splash: 'water', douse: 'water', potbreak: 'shards', cratebreak: 'debris', structfell: 'debris', postfell: 'debris', doorbreak: 'debris', gateopen: 'debris', scrap: 'debris', post: 'flare', hordewon: 'flare', bind: 'grab', lull: 'crown', starburst: 'beam',
 };
-const CLAWED = new Set(['zombie', 'bloated', 'werewolf', 'plague', 'wraith', 'archer', 'nameless', 'broodmother']), FANGED = new Set(['dog', 'beetle', 'worm', 'horse', 'quarry']);
+const CLAWED = new Set(['zombie', 'bloated', 'werewolf', 'plague', 'wraith', 'archer', 'broodmother']), FANGED = new Set(['dog', 'beetle', 'worm', 'horse', 'quarry']);
 const DUSTY = new Set(['slam', 'thud', 'quake', 'stomp', 'rock', 'foechop']);
 
 export class Effects {
@@ -102,6 +102,7 @@ export class Effects {
     if (id) this.play(id, x, y, a, e.r ?? (id === 'slam' ? 34 : 30), { dye: (e.k === 'slam' || e.k === 'ring') && e.type && DYES[e.type] ? e.type : '' });
     switch (e.k) {
       case 'slam': case 'thud': case 'quake': case 'stomp': case 'rock': case 'crack': case 'foechop': this.quake(Math.min(0.8, 0.14 + r * 0.006)); this.stain(x, y, r * 0.45, 'crater', 12); break;
+      case 'gouge': case 'bonerise': this.quake(0.3); break;
       case 'gore': this.quake(0.4); this.stain(x, y, r * 0.6, 'ichor', 24); break;
       case 'parry': this.quake(0.4); break;
       case 'kill': { const f = g.foes.find((q) => q.id === e.id), st = STUFF[f?.kind ?? e.text ?? ''] ?? 'flesh'; if (st === 'flesh') this.stain(x, y, 11 + Math.random() * 6, 'blood', 40); break; }

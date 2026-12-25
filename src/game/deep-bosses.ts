@@ -4,8 +4,8 @@ import type { Foe } from './types';
 import type { FoeDef } from './foes';
 import { FOES, blow, bolt, charge, pose, face, dmgOf, reachOf } from './foes';
 import { BOSSES, M, P, def, drops, rings, spokes, leapTo, call, sweepBeam, type BossDef } from './bosses';
-import './last-forms';
-import { circle, line, ring, foeStrike, inShape } from './combat';
+import { addLastForms } from './last-forms';
+import { circle, line, ring, foeStrike, inShape, stagger } from './combat';
 
 /** 部屋じゅうの技の中心。大群を率いて来た時は部屋がないので、主人公のいる所にする。 */
 const heart = (g: Game, f: Foe): { x: number; y: number } => (f.horde ? { x: g.hero.x, y: g.hero.y } : { x: f.homeX, y: f.homeY });
@@ -78,18 +78,29 @@ Object.assign(FOES, {
     M('candles', 0, 900, 9, function* (g, f) { pose(f, 'attack', 1.4, 0.7); drops(g, f, { n: f.phase ? 14 : 9, r: 32, wind: 0.95, every: 0.16, spread: 200, type: 'fire', fx: 'blast', leave: 'fire' }); yield 1.7; }),
   ] }),
   // 最後の番人の前の年の番人。突きと構えだけで攻め、二つ目の形で影が一拍遅れて同じ技を繰り返す。
+  // 名の石は、走る影も削る筋も止める。主は石へ自分の名を彫りに戻り、彫り切れば癒える。彫る間に打てば、石が割れて下敷きになる。
   nameless: def({ name: '名を消された番人', hp: 2500, dmg: 27, speed: 90, r: 11, poise: 330, weak: { holy: 0.1 }, near: 54, sound: 'armor', moves: [
-    M('pair', 0, 80, 1.7, function* (g, f) { yield* blow(g, f, { wind: 0.4, rec: 0.08, reach: 70, w: 2.4, type: 'cut', lunge: 170, dmg: 0.8 }); yield* blow(g, f, { wind: 0.34, rec: 0.6, shape: 'line', reach: 130, w: 14, type: 'pierce', lunge: 200, dmg: 1.1 }); }),
+    M('pair', 0, 80, 1.7, function* (g, f) { yield* blow(g, f, { wind: 0.4, rec: 0.08, reach: 70, w: 2.4, type: 'cut', lunge: 170, dmg: 0.8, pose: 'sweep' }); yield* blow(g, f, { wind: 0.34, rec: 0.6, shape: 'line', reach: 130, w: 14, type: 'pierce', lunge: 200, dmg: 1.1 }); }),
     M('erase', 50, 420, 4, function* (g, f) {
       const n = f.phase ? 3 : 2;
       for (let i = 0; i < n; i++) {
         const { x, y } = f, d = face(g, f);
-        if (f.phase) { const l = line(x, y, d, 300, 17); g.after(0.55, () => { if (f.state !== 'dead') g.tell(f, l, 0.65, true); }); g.after(1.2, () => { if (f.state === 'dead') return; foeStrike(g, f, l, dmgOf(f) * 0.8, 'taint'); g.fx({ k: 'thrust', x, y, a: d, r: 300, type: 'taint' }); }); }
-        yield* charge(g, f, { wind: i ? 0.36 : 0.5, dist: 300, speed: 700, rec: i === n - 1 ? 0.9 : 0.12, dmg: 1.05, w: 16, type: 'cut' });
+        if (f.phase) { const l = line(x, y, d, g.postOn(x, y, d, 300, 0)?.d ?? 300, 17); g.after(0.55, () => { if (f.state !== 'dead') g.tell(f, l, 0.65, true); }); g.after(1.2, () => { if (f.state === 'dead') return; foeStrike(g, f, l, dmgOf(f) * 0.8, 'taint'); g.fx({ k: 'thrust', x, y, a: d, r: l.r, type: 'taint' }); }); }
+        yield* charge(g, f, { wind: i ? 0.36 : 0.5, dist: 300, speed: 700, rec: i === n - 1 ? 0.9 : 0.12, dmg: 1.05, w: 16, type: 'cut', pose: 'crouch' });
       }
     }),
-    M('page', 0, 900, 8, (g, f) => spokes(g, f, { n: 4, len: 360, w: 20, wind: 0.75, rec: 0.7, times: 2 + f.phase, type: 'taint' })),
-    M('fall', 110, 480, 6, (g, f) => leapTo(g, f, { r: 70, air: 0.45, rec: 0.8, type: 'cut', rings: 1 + f.phase * 2 })),
+    M('page', 0, 900, 8, (g, f) => spokes(g, f, { n: 4, len: 360, w: 20, wind: 0.75, rec: 0.7, times: 2 + f.phase, type: 'taint', pose: 'slam', cover: true })),
+    M('fall', 110, 480, 6, (g, f) => leapTo(g, f, { r: 70, air: 0.45, rec: 0.8, type: 'cut', rings: 1 + f.phase * 2, pose: 'heave' })),
+    M('carve', 0, 900, 13, function* (g, f) {
+      const p = [...g.zone.posts].sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0]; if (!p) return;
+      const a = Math.atan2(f.y - p.y, f.x - p.x); yield* leapTo(g, f, { r: 26, air: 0.35, rec: 0.1, at: g.zone.near(p.x + Math.cos(a) * 52, p.y + Math.sin(a) * 52, 9), pose: 'heave' }); if (p.low) { yield 0.6; return; }
+      const hp = f.hp;
+      for (let i = 0; i < 4; i++) {
+        f.heading = Math.atan2(p.y - f.y, p.x - f.x); pose(f, 'slam', 0.7, 0.5);
+        for (let t = 0; t < 0.7; t += 0.1) { if (f.hp < hp - f.max * 0.03) { g.smash(circle(p.x, p.y, 4)); stagger(g, f, 3); return; } if (Math.abs(t - 0.5) < 0.05) g.fx({ k: 'clang', x: p.x, y: p.y }); yield 0.1; }
+      }
+      f.hp = Math.min(f.max, f.hp + f.max * 0.05); g.fx({ k: 'heal', x: f.x, y: f.y }); yield 0.4;
+    }, { when: (g, f) => f.hp < f.max * 0.85 && g.zone.posts.some((p) => Math.hypot(p.x - f.x, p.y - f.y) < 420), w: 1.4 }),
     M('blank', 0, 900, 12, function* (g, f) { const { x, y } = heart(g, f); pose(f, 'guard', 2.6); for (let i = 0; i < 4; i++) { const s = i % 2 ? circle(x, y, 150) : ring(x, y, 330, 150); g.tell(f, s, 0.95, true); yield 0.95; foeStrike(g, f, s, dmgOf(f) * 1.1, 'taint', { push: 90 }); g.fx({ k: 'ring', x, y, r: i % 2 ? 150 : 330, type: 'taint' }); } yield 0.9; }, { when: P(1) }),
   ] }),
   // 吊り縄の列が部屋を横切る。切れ目を見つけて潜る。
@@ -197,4 +208,5 @@ for (const b of [
   { id: 'heartward', title: '胸の骨の番', line: '聞こえるか。わたしには、もう聞こえない。', phases: [0.5] },
   { id: 'nameless', title: '名を消された番人', line: '次の者か。', phases: [0.5] },
 ] as BossDef[]) BOSSES[b.id] = b;
+addLastForms();
 export { BOSSES };

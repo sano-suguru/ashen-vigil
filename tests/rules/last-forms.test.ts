@@ -7,9 +7,9 @@ import { WORLD } from '../../src/game/places';
 import { inShape } from '../../src/game/combat';
 import { act } from '../helpers/game';
 
-const OWNERS = ['headsman', 'warden', 'swordheap', 'rider', 'toller', 'plague', 'root', 'lampkeeper', 'quarry', 'bones', 'stargazer', 'manor'];
+const OWNERS = ['headsman', 'warden', 'swordheap', 'rider', 'toller', 'plague', 'root', 'lampkeeper', 'quarry', 'bones', 'stargazer', 'manor', 'reliquary', 'bishop', 'firstkeeper', 'nameless'];
 const probe = new Game({ seed: 1 });
-const PLACE = Object.fromEntries(Object.keys(WORLD).filter((id) => id !== 'home' && !/(mid|deep)$/.test(id)).flatMap((id) => { probe.enter(id); return probe.zone.packs.filter((p) => p.boss).map((p) => [p.boss!, id]); }));
+const PLACE = Object.fromEntries(Object.keys(WORLD).filter((id) => id !== 'home').flatMap((id) => { probe.enter(id); return probe.zone.packs.filter((p) => p.boss).map((p) => [p.boss!, id]); }));
 
 /** 0.25 秒遅れて予兆に気づき、いちばん近い安全な所へ歩くか回避する。受けた数を返す。 */
 function read(id: string, seed: number, still = false): { hits: number; secs: number } {
@@ -35,11 +35,9 @@ function read(id: string, seed: number, still = false): { hits: number; secs: nu
 test('死に際の形は、上の主ごとに一つずつあり、残りわずかになると必ず出る', () => {
   for (const id of OWNERS) { expect(FOES[id].moves.filter((m) => m.id === 'last'), id).toHaveLength(1); expect(BOSSES[id].phases.at(-1), id).toBe(0.25); expect(PLACE[id], id).toBeTruthy(); }
 });
-test('死に際の形は、立ち尽くせば当たり、見てから動けばよけられる', () => {
-  for (const id of OWNERS) {
-    const seen = [1, 2, 3, 4].map((s) => read(id, s)), stay = [1, 2, 3, 4].map((s) => read(id, s, true)), sum = (l: { hits: number }[]): number => l.reduce((n, r) => n + r.hits, 0);
-    expect(sum(stay), id).toBeGreaterThan(1); expect(sum(seen), `${id} ${seen.map((r) => r.hits).join()}`).toBeLessThanOrEqual(2); expect(seen[0].secs, id).toBeLessThan(13);
-  }
+test.each(OWNERS)('死に際の形は、立ち尽くせば当たり、見てから動けばよけられる：%s', (id) => {
+  const seen = [1, 2, 3, 4].map((s) => read(id, s)), stay = [1, 2, 3, 4].map((s) => read(id, s, true)), sum = (l: { hits: number }[]): number => l.reduce((n, r) => n + r.hits, 0);
+  expect(sum(stay), id).toBeGreaterThan(1); expect(sum(seen), `${id} ${seen.map((r) => r.hits).join()}`).toBeLessThanOrEqual(2); expect(seen[0].secs, id).toBeLessThan(13);
 });
 
 test('巨木の根に一度掛かっても、次の列は抜けられる', () => {

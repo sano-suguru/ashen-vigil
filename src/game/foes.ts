@@ -8,8 +8,8 @@ import { hypot } from '../core/math';
 /** 大技が地に見せる兆し。何者の技かが、足元を見ただけで分かるように、敵ごとに違える。 */
 export const OMENS: Readonly<Record<string, Omen>> = {
   bloated: 'rot', tree: 'root', crow: 'shadow', wraith: 'rot', werewolf: 'shadow', boneflag: 'bone',
-  headsman: 'blood', rider: 'ember', plague: 'rot', root: 'root', lampkeeper: 'holy', bones: 'bone', stargazer: 'star', manor: 'blood', reliquary: 'holy', bishop: 'holy', firstkeeper: 'holy',
-  turnkey: 'chain', undersong: 'water', ferryman: 'water', broodmother: 'root', fallenstar: 'star', nurse: 'ember', ropewife: 'chain', pierman: 'water', wickman: 'ember', heartward: 'bone', nameless: 'holy',
+  headsman: 'blood', rider: 'ember', plague: 'rot', root: 'root', lampkeeper: 'holy', bones: 'bone', stargazer: 'star', manor: 'blood', reliquary: 'holy', bishop: 'holy', firstkeeper: 'crack',
+  turnkey: 'chain', undersong: 'water', ferryman: 'water', broodmother: 'root', fallenstar: 'star', nurse: 'ember', ropewife: 'chain', pierman: 'water', wickman: 'ember', heartward: 'bone', nameless: 'crack',
 };
 
 export type Script = Generator<number, void, void>;
@@ -42,7 +42,7 @@ export const pose = (f: Foe, name: string, dur: number, hit = dur): void => { f.
 export const face = (g: Game, f: Foe): number => { const t = g.targetOf(f); return (f.heading = Math.atan2(t.y - f.y, t.x - f.x)); };
 export const reachOf = (g: Game, f: Foe): number => { const t = g.targetOf(f); return hypot(t.x - f.x, t.y - f.y) - t.r; };
 
-interface Blow { wind: number; rec: number; dmg?: number; type?: Wound; reach: number; w?: number; shape?: 'arc' | 'circle' | 'line'; ahead?: number; lunge?: number; push?: number; heavy?: boolean; pose?: string; slow?: number; burn?: number; rot?: number; root?: number; track?: number; walls?: number; fx?: string; omen?: Omen }
+interface Blow { wind: number; rec: number; dmg?: number; type?: Wound; reach: number; w?: number; shape?: 'arc' | 'circle' | 'line'; ahead?: number; lunge?: number; push?: number; heavy?: boolean; pose?: string; slow?: number; burn?: number; rot?: number; root?: number; track?: number; walls?: number; fx?: string; omen?: Omen | null }
 /** 予兆を出し、間を置いて打つ。ほとんどの敵の攻撃がこの形。 */
 export function* blow(g: Game, f: Foe, o: Blow): Script {
   const k = f.scale, dir = face(g, f), mk = (d: number): Shape => o.shape === 'circle' ? circle(f.x + Math.cos(d) * (o.ahead ?? 0) * k, f.y + Math.sin(d) * (o.ahead ?? 0) * k, o.reach * k) : o.shape === 'line' ? line(f.x, f.y, d, o.reach * k, (o.w ?? 10) * k) : arc(f.x, f.y, d, o.reach * k, o.w ?? 1.6);
