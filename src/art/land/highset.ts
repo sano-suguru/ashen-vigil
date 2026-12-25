@@ -1,7 +1,7 @@
 // 高地と灰の荒野の小物。形は番号（world/land/highset.ts）ごとに一つ。
 // 掘り、焼き、鋳た土地の物を、灰が埋めている。粘板岩の青灰・灰の白・焦げの黒・錆を、この土地の色にする。
 import { HIGHSET as H } from '../../world/land/highset';
-import { C, VoxelModel, hh, jit, pick, shade, mix, vn, col, grain, line, rope, disc, wheel, drape, mound, floor, skull, rock, dry, cover, ASHY, SNOW, SLATE, BURNT, RUST, BRONZE, VERDI, IRON, BONE, GREY, DARK, WOOD, RED, ROPE, type V3 } from './parts';
+import { C, VoxelModel, hh, jit, pick, shade, mix, vn, col, grain, line, rope, disc, wheel, drape, mound, floor, skull, rock, dry, cover, ASHY, SNOW, SLATE, BURNT, RUST, BRONZE, VERDI, IRON, BONE, GREY, DARK, WOOD, RED, ROPE, quiet, type V3 } from './parts';
 
 const ash = col(ASHY, 0.06), burnt = col(BURNT), iron = (x: number, y: number, z: number): number => jit(vn(x, y, z, 3, 21) > 0.62 ? pick(RUST, x, y, z) : pick(IRON, x >> 1, y >> 1, z), x, y, z, 0.08), slate = col(SLATE, 0.06), grey = grain(GREY, 'z'), greyX = grain(GREY, 'x'), dark = grain(DARK, 'z'), bone = col(BONE, 0.05);
 /** 風下（南東）へ吹き溜まった灰。 */
@@ -205,5 +205,5 @@ const MAKE: Record<number, () => VoxelModel> = {
 };
 export function highset(v: number): VoxelModel {
   const f = MAKE[v]; if (!f) throw new Error(`highset:${v} の形がない`);
-  return f();
+  return quiet(f());
 }

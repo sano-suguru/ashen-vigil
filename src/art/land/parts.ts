@@ -13,7 +13,7 @@ export const grain = (pal: readonly number[], k: 'x' | 'y' | 'z', s = 0): Col =>
   return jit(hh(x, y, z, s + 5) < 0.06 ? shade(c, 0.68) : c, x, y, z, 0.05, s);
 };
 
-export const STRAW = [0xb0924e, 0xa08444, 0xbe9f5a, 0x92783c, 0xa98b48], STRAW_NEW = [0xd0b066, 0xc4a258, 0xdabb74];
+export const STRAW = [0x7e6c44, 0x73623c, 0x88754a, 0x695938, 0x796842], STRAW_NEW = [0x927e52, 0x88754b, 0x9a865a];
 export const RED = [0x7a2a24, 0x6c2520, 0x86332a], BLUE = [0x2f4568, 0x283b5a, 0x38507a], CREAM = [0xb6a884, 0xa89a78, 0xc2b592];
 // models.ts とは互いに読み込み合うので、読み込みの時に C を見られない。同じ色をここにも書く。
 export const WOOD = [0x5c4b3a, 0x544435, 0x65523f, 0x4c3e31, 0x5f5040], GREY = [0x5e5850, 0x555048, 0x67615a, 0x4d4842], DARK = [0x3a2f26, 0x352a21, 0x40342a], BARK = [0x3b3129, 0x342b24, 0x433830, 0x2f2620];
@@ -112,3 +112,18 @@ export function rock(m: VoxelModel, cx: number, cy: number, cz: number, rx: numb
 /** 空積みの石：平たい石を段ごとにずらして重ねた塊（x0..x1, y0..y1, 高さ h(x)）。 */
 export const dry = (pal: readonly number[], s = 0): Col => (x, y, z) => { const row = z >> 1, u = x + y + ((row * 7) % 5), k = Math.floor(u / (3 + (row % 3))); const c = pick(pal, k, row, s); return jit(u % (3 + (row % 3)) === 0 ? shade(c, 0.6) : z & 1 ? shade(c, 1.08) : shade(c, 0.86), x, y, z, 0.06, s); };
 export { C, hh, jit, mix, vn, pick, shade, VoxelModel };
+
+/**
+ * 明るい面を抑え、色をくすませる。明るさと輪郭は拾える物と人の合図なので、藁・布・骨・塩のような明るい素材も、景色ではその下に置く。
+ * 暗い面はそのまま残すので、形の陰影は消えない。
+ */
+export function quiet(m: VoxelModel): VoxelModel {
+  const { vox } = m, KNEE = 92, KEEP = 0.42, GREYED = 0.2;
+  for (let i = 0; i < vox.length; i++) {
+    const c = vox[i]; if (!c) continue;
+    const r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255, l = r * 0.3 + g * 0.59 + b * 0.11, k = l > KNEE ? (KNEE + (l - KNEE) * KEEP) / l : 1;
+    const f = (q: number): number => Math.max(1, Math.min(255, Math.round((q + (l - q) * GREYED) * k)));
+    vox[i] = ((c & 0xff000000) | (f(r) << 16) | (f(g) << 8) | f(b)) >>> 0;
+  }
+  return m;
+}

@@ -1,7 +1,7 @@
 // 沼と森の小物。形は番号（world/land/marshset.ts）ごとに一つ。
 // 水かさの増した土地で、杭と舟と葦で暮らした跡。黒く濡れた木・藻の緑・枯れ葦の色と、樹に掛けた布の褪せた白と青緑を、この土地の色にする。
 import { MARSHSET as M } from '../../world/land/marshset';
-import { C, VoxelModel, hh, jit, pick, shade, mix, vn, col, grain, line, rope, disc, drape, sheaf, mound, floor, water, skull, rock, dry, cover, BOG, SLIME, REED, PEAT, IRON, ROPE, BONE, BARK, GREY, type V3 } from './parts';
+import { C, VoxelModel, hh, jit, pick, shade, mix, vn, col, grain, line, rope, disc, drape, sheaf, mound, floor, water, skull, rock, dry, cover, BOG, SLIME, REED, PEAT, IRON, ROPE, BONE, BARK, GREY, quiet, type V3 } from './parts';
 
 const bog = grain(BOG, 'z'), bogX = grain(BOG, 'x'), bogY = grain(BOG, 'y'), reed = col(REED, 0.12), slime = col(SLIME), wet = col([0x2c2f24, 0x262a20, 0x32362a]);
 const RAG = [0xa8a898, 0x9a9c90, 0xb2b0a0], TEAL = [0x3e6a68, 0x355c5c, 0x4a7672], WAX = [0xc8bc94, 0xb8ac84, 0xd4caa4];
@@ -258,5 +258,5 @@ const MAKE: Record<number, () => VoxelModel> = {
 };
 export function marshset(v: number): VoxelModel {
   const f = MAKE[v]; if (!f) throw new Error(`marshset:${v} の形がない`);
-  return f();
+  return quiet(f());
 }

@@ -68,7 +68,10 @@ export function compose(b: Build, kind: LandKind, room: string, sc: Scene, k0 = 
 }
 /** 道・橋・水は塗り替えない（surface.ts の番号）。 */
 const KEEP_GROUND = [G_ROAD, G_OLDROAD, G_PAVE, G_BRIDGE, G_WATER];
-const place = (p: Pt, rot: number, u: number, v: number): Pt => ({ x: p.x + Math.cos(rot) * u - Math.sin(rot) * v, y: p.y + Math.sin(rot) * u + Math.cos(rot) * v });
+/** 組の間隔。小物を人の背丈に縮めた（world/land/size.ts）分だけ寄せて、離ればなれに見えないようにする。 */
+const TIGHT = 0.86;
+/** 組の中の位置（横 u・手前 v）を、ワールドの位置にする。 */
+const place = (p: Pt, rot: number, u: number, v: number): Pt => ({ x: p.x + (Math.cos(rot) * u - Math.sin(rot) * v) * TIGHT, y: p.y + (Math.sin(rot) * u + Math.cos(rot) * v) * TIGHT });
 
 /** 主のいる部屋。間の作りは主ごとに別に決めているので、手を出さない。 */
 const lair = (b: Build, room: string): boolean => { const s = b.stage(room); return b.z.packs.some((p) => p.boss && Math.hypot(p.x - s.x, p.y - s.y) < s.r); };

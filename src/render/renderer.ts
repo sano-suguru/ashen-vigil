@@ -158,7 +158,7 @@ export class Renderer {
     this.fx.clear(); this.last = new WeakMap();
     this.ground.setSnow(z.snow, z.lights.filter((l) => l.fire).map((l) => ({ x: l.x, y: l.y, r: l.r * 0.4 })));
     this.bins = Array.from({ length: BN * BN }, () => []);
-    const add = (p: Prop, i: number): void => { if (p.kind !== 'cliff') this.bins[Math.min(BN - 1, Math.max(0, Math.floor(p.x / BIN))) + Math.min(BN - 1, Math.max(0, Math.floor(p.y / BIN))) * BN].push({ p, i, scale: propScale(p.kind), margin: TALL[p.kind] ?? 60 }); };
+    const add = (p: Prop, i: number): void => { if (p.kind !== 'cliff') this.bins[Math.min(BN - 1, Math.max(0, Math.floor(p.x / BIN))) + Math.min(BN - 1, Math.max(0, Math.floor(p.y / BIN))) * BN].push({ p, i, scale: propScale(p.kind, p.variant), margin: TALL[p.kind] ?? 60 }); };
     z.props.forEach(add); z.decor.forEach(add);
     const { cam, ground } = this, h = g.hero;
     cam.ground = (x, y) => ground.lift.at(x, y);

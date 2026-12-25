@@ -1,0 +1,14 @@
+// 土地の小物の、モデルのマス一つの大きさ。
+// 形は細部が読めるよう大きめに彫り、手で使う道具はここで人の背丈（主人公はおよそ 19 マス × 2.5）に合わせて縮める。
+// 道具が人より大きいと、人と拾い物より先に目に入ってしまう。
+import { FIELDSET as F } from './fieldset';
+import { MARSHSET as M } from './marshset';
+import { HIGHSET as H } from './highset';
+
+const FULL = 2.5;
+const SIZE: Readonly<Record<string, Readonly<Record<number, number>>>> = {
+  fieldset: { [F.scarecrow]: 1.6, [F.sheaves]: 1.75, [F.hayrack]: 2.1, [F.threshing]: 2.2, [F.skeps]: 2.1, [F.shields]: 1.9, [F.spikes]: 2.1, [F.horsebones]: 2.1, [F.plough]: 2, [F.pavises]: 1.8, [F.gabions]: 1.9, [F.wargrave]: 1.6, [F.manger]: 1.8, [F.slabtomb]: 2.1, [F.tun]: 2.1, [F.skullcrates]: 1.9, [F.wellsweep]: 2.2, [F.cidermill]: 2.2 },
+  marshset: { [M.eelpots]: 1.8, [M.reeds]: 1.8, [M.duckboard]: 2.1, [M.signpost]: 2, [M.mushlog]: 1.9, [M.bogstakes]: 2, [M.nets]: 2, [M.peat]: 1.9, [M.lamppole]: 2.1, [M.saltpan]: 1.8, [M.snare]: 2, [M.waxstump]: 1.7, [M.boatcoffin]: 2.1, [M.saltcasks]: 1.8 },
+  highset: { [H.cairn]: 2.1, [H.oresled]: 2, [H.winch]: 2.1, [H.bloomery]: 2.2, [H.bellmould]: 2.1, [H.windwall]: 2.1, [H.ramskulls]: 2.1, [H.pitprops]: 2, [H.oretub]: 1.7, [H.bellows]: 1.9, [H.ashcart]: 2, [H.urnsteps]: 1.9, [H.armillary]: 1.7, [H.lyejars]: 1.7, [H.giantbone]: 2.3 },
+};
+export const landSize = (kind: string, v: number): number => SIZE[kind]?.[v] ?? FULL;

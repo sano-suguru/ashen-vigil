@@ -1,7 +1,7 @@
 // どこにでもある物の、土地ごとの形。農地は戦の残り物と畑の木、沼は杭と編んだ枝、高地は空積みの石と焼けた坑木で作る。
 // 番号の決まりは world/land/common.ts。元の型と同じ間隔で並ぶので、幅はそろえてある。
 import { localOf, type LocalKind } from '../../world/land/common';
-import { C, VoxelModel, hh, jit, pick, shade, vn, col, grain, line, rope, disc, wheel, drape, sheaf, mound, floor, water, skull, rock, dry, cover, WOOD, DARK, GREY, BARK, TURF, SOIL, BOG, SLIME, REED, PEAT, SLATE, ASHY, BURNT, RUST, BONE, IRON, ROPE, RED, BLUE, CREAM, STRAW } from './parts';
+import { C, VoxelModel, hh, jit, pick, shade, vn, col, grain, line, rope, disc, wheel, drape, sheaf, mound, floor, water, skull, rock, dry, cover, WOOD, DARK, GREY, BARK, TURF, SOIL, BOG, SLIME, REED, PEAT, SLATE, ASHY, BURNT, RUST, BONE, IRON, ROPE, RED, BLUE, CREAM, STRAW, quiet } from './parts';
 
 const wood = grain(WOOD, 'z'), grey = grain(GREY, 'z'), greyX = grain(GREY, 'x'), bog = grain(BOG, 'z'), bogX = grain(BOG, 'x'), soil = col(SOIL), slime = col(SLIME), reed = col(REED, 0.12), burnt = col([...BURNT, 0x3a3634]), ash = col(ASHY, 0.06);
 const iron = (x: number, y: number, z: number): number => jit(vn(x, y, z, 3, 21) > 0.66 ? pick(RUST, x, y, z) : pick(IRON, x >> 1, y >> 1, z), x, y, z, 0.08);
@@ -209,5 +209,5 @@ const SHAPE: Record<LocalKind, readonly ((k: number) => VoxelModel)[]> = {
 /** 土地の型の形。元の型の番号なら null を返し、元の形に任せる。 */
 export function localShape(kind: string, v: number): VoxelModel | null {
   const f = SHAPE[kind as LocalKind], l = f && localOf(kind as LocalKind, v);
-  return l ? f[l[0]](l[1]) : null;
+  return l ? quiet(f[l[0]](l[1])) : null;
 }
