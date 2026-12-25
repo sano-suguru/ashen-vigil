@@ -80,7 +80,7 @@ export const affixName = (k: StatKey): string => SHORT[k] ?? (TEXT.get(k) ?? k).
 
 export const RANK_NAMES = ['並', '良品', '逸品', '固有'] as const;
 /** 良い物は「持ち主・土地・役目＋武具の名」。宿る効果か、いちばん上の能力から持ち主が決まる（名を見れば何が付いているか見当がつく）。 */
-const OWNER: Partial<Record<StatKey, string>> = { dmg: '傭兵の', cut: '剣闘士の', pierce: '槍兵の', blunt: '鍛冶屋の', fire: '炭焼きの', holy: '修道士の', taint: '溺れ村の', crit: '見張り塔の', critDmg: '刺客の', speed: '伊達者の', hp: '農夫の', hpPct: '木こりの', regen: '産婆の', spirit: '見習い僧の', spiritRegen: '隠者の', spiritHit: '従騎士の', armor: '砦の', resist: '巡礼の', move: '伝令の', leech: '蛭取りの', cdr: '書記の', area: '羊飼いの', dur: '蝋燭屋の', ally: '犬飼いの', thorns: '茨村の', heal: '施療院の', poiseDmg: '石工の', cost: '貧者の', burn: '窯場の', bleed: '屠場の', rot: '疫病墓地の', luck: '墓荒らしの' };
+const OWNER: Partial<Record<StatKey, string>> = { dmg: '傭兵の', cut: '剣闘士の', pierce: '槍兵の', blunt: '鍛冶屋の', fire: '炭焼きの', holy: '修道士の', taint: '溺れ村の', crit: '見張り塔の', critDmg: '刺客の', speed: '伊達者の', hp: '農夫の', hpPct: '木こりの', regen: '産婆の', spirit: '見習い修道士の', spiritRegen: '隠者の', spiritHit: '従騎士の', armor: '砦の', resist: '巡礼の', move: '伝令の', leech: '蛭取りの', cdr: '書記の', area: '羊飼いの', dur: '蝋燭屋の', ally: '犬飼いの', thorns: '茨村の', heal: '施療院の', poiseDmg: '石工の', cost: '貧者の', burn: '窯場の', bleed: '屠場の', rot: '疫病墓地の', luck: '墓荒らしの' };
 /** 絵と名の等級（0〜3）。 */
 export const gradeOf = (it: Pick<Item, 'level'>): number => Math.min(3, Math.floor(it.level / 12));
 

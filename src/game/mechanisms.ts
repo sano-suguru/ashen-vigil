@@ -97,7 +97,7 @@ const MECHS: Record<string, Mech> = {
   // 吊り灯の外は、霧が毒を含む。灯をつなぎながら奥へ進む。
   inn: {
     enter(g) { for (const s of g.zone.spots) if (s.kind === 'light' && flagged(g, s.id)) lantern(g, s); if (done(g, LAMPS) >= 4) openGate(g, true); },
-    use(g, s) { if (!LAMPS.includes(s.id)) return; lantern(g, s); g.mechState.t = 0; const n = done(g, LAMPS); if (n === 4) openGate(g); else if (n < 4) g.note(`灯籠がともった。あと ${4 - n}。`, 'info'); },
+    use(g, s) { if (!LAMPS.includes(s.id)) return; lantern(g, s); g.mechState.t = 0; const n = done(g, LAMPS); if (n === 4) openGate(g); else if (n < 4) g.note(`吊り灯がともった。あと ${4 - n}。`, 'info'); },
     tick(g, dt) {
       const m = g.mechState, h = g.hero, e = g.zone.mark('in');
       if (h.dead > 0 || g.boss) { m.t = 0; return; }
