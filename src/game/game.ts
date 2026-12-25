@@ -643,7 +643,7 @@ export class Game {
   /** (x, y) から dir へ、reach の内でいちばん手前にある立っている物。 */
   postOn(x: number, y: number, dir: number, reach: number, w = 8): { p: Prop; d: number } | null {
     let best: { p: Prop; d: number } | null = null; const c = Math.cos(dir), n = Math.sin(dir);
-    for (const p of this.zone.posts) { const dx = p.x - x, dy = p.y - y, d = dx * c + dy * n; if (d > 0 && d < reach && Math.abs(-dx * n + dy * c) < w + (p.r || 14) && (!best || d < best.d)) best = { p, d }; }
+    for (const p of this.zone.posts) { if (p.flat) continue; const dx = p.x - x, dy = p.y - y, d = dx * c + dy * n; if (d > 0 && d < reach && Math.abs(-dx * n + dy * c) < w + (p.r || 14) && (!best || d < best.d)) best = { p, d }; }
     return best;
   }
   breakPots(s: Shape): void {

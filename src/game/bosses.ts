@@ -4,6 +4,7 @@ import type { Foe, Omen, Wound } from './types';
 import { FOES, blow, charge, bolt, pose, face, dmgOf, reachOf, type FoeDef, type Move, type Script } from './foes';
 import { arc, circle, line, ring, foeStrike, inShape, stagger } from './combat';
 import { hypot } from '../core/math';
+import { holds, lees, sheltered } from './holds';
 
 export interface BossDef { id: string; title: string; line: string; phases: readonly number[]; onPhase?(g: Game, f: Foe, phase: number): void }
 
@@ -21,9 +22,9 @@ export function drops(g: Game, f: Foe, o: { n: number; r: number; wind: number; 
 /** 最初の輪が来るまで。これより短いと、見てから動く人には間に合わない。 */
 const FIRST = 0.6;
 /** 外へ広がる輪。輪の間へ飛び込むか、回避で抜ける。 */
-export function rings(g: Game, f: Foe, o: { n: number; step: number; every: number; wide: number; dmg?: number; type?: Wound; from?: number }): void {
+export function rings(g: Game, f: Foe, o: { n: number; step: number; every: number; wide: number; dmg?: number; type?: Wound; from?: number; /** 柱の陰など、当たらない所に主人公がいるか。 */ spare?: () => boolean }): void {
   const { x, y } = f;
-  for (let i = 0; i < o.n; i++) { const r1 = (o.from ?? 0) + (i + 1) * o.step, s = ring(x, y, r1, r1 - o.wide); g.after(i * o.every * 0.4, () => { if (f.state !== 'dead') g.tell(f, s, FIRST + i * o.every * 0.6, true); }); g.after(FIRST + i * o.every, () => { if (f.state === 'dead') return; foeStrike(g, f, s, dmgOf(f) * (o.dmg ?? 0.9), o.type ?? 'blunt', { push: 160 }); g.fx({ k: 'ring', x, y, r: r1, type: o.type ?? 'blunt' }); }); }
+  for (let i = 0; i < o.n; i++) { const r1 = (o.from ?? 0) + (i + 1) * o.step, s = ring(x, y, r1, r1 - o.wide); g.after(i * o.every * 0.4, () => { if (f.state !== 'dead') g.tell(f, s, FIRST + i * o.every * 0.6, true); }); g.after(FIRST + i * o.every, () => { if (f.state === 'dead') return; foeStrike(g, f, s, dmgOf(f) * (o.dmg ?? 0.9), o.type ?? 'blunt', { push: 160, spare: !!o.spare?.() }); g.fx({ k: 'ring', x, y, r: r1, type: o.type ?? 'blunt' }); }); }
 }
 /** まわりへ伸びる筋。 */
 export function* spokes(g: Game, f: Foe, o: { n: number; len: number; w: number; wind: number; rec: number; turn?: number; times?: number; dmg?: number; type?: Wound; pose?: string; fx?: string; leave?: 'fire' | 'rot' }): Script {
@@ -128,10 +129,11 @@ Object.assign(FOES, {
   ] }),
   toller: def({ name: '鐘守り', hp: 2200, dmg: 23, speed: 44, r: 15, poise: 420, weak: { blunt: 0.2, cut: -0.12 }, near: 50, sound: 'metal', moves: [
     M('bash', 0, 76, 2, (g, f) => blow(g, f, { wind: 0.7, rec: 0.5, reach: 80, w: 2.4, push: 240, lunge: 110, pose: 'bash' })),
-    // 鐘が鳴る：輪が内から外へ、次に外から内へ来る。
-    M('toll', 0, 500, 5.5, function* (g, f) { pose(f, 'heave', 1.4, 0.8); g.fx({ k: 'bell', x: f.x, y: f.y, r: 200 }); yield 0.5; rings(g, f, { n: 4, step: 66, every: 0.42, wide: 36, from: 10 }); yield 1.9; if (f.phase) { for (let i = 0; i < 4; i++) { const r = 264 - i * 62, s = ring(f.x, f.y, r, r - 36); g.after(i * 0.4, () => g.tell(f, s, 0.5, true)); g.after(0.5 + i * 0.4, () => { if (f.state !== 'dead') { foeStrike(g, f, s, dmgOf(f) * 0.9, 'blunt', { push: -120 }); g.fx({ k: 'ring', x: f.x, y: f.y, r, type: 'blunt' }); } }); } yield 2.1; } yield 0.5; }),
-    M('heave', 40, 330, 5, function* (g, f) { yield* leapTo(g, f, { r: 74, air: 0.65, rec: 0.2, dmg: 1.5, pose: 'heave' }); pose(f, 'stagger', 1.3); yield 1.3; }),
-    M('flood', 0, 900, 15, function* (g, f) { yield* call(g, f, ['zombie', 'zombie', 'hanged', 'zombie'], { pose: 'heave', r: 170 }); }, { w: 0.7 }),
+    // 被った鐘を打つ：輪が内から外へ、次に外から内へ来る。音は束ね柱の陰には届かないので、柱が立っている間は、そこでもしのげる。
+    M('toll', 0, 500, 5.5, function* (g, f) { const at = { x: f.x, y: f.y }, spare = (): boolean => sheltered(g, at, 'pier'); pose(f, 'horn', 1.4, 0.8); lees(g, f, 'pier', f.phase ? 4 : 2.3); yield 0.5; g.fx({ k: 'bell', x: f.x, y: f.y, r: 200 }); rings(g, f, { n: 4, step: 66, every: 0.42, wide: 36, from: 10, spare }); yield 1.9; if (f.phase) { for (let i = 0; i < 4; i++) { const r = 264 - i * 62, s = ring(f.x, f.y, r, r - 36); g.after(i * 0.4, () => g.tell(f, s, 0.5, true)); g.after(0.5 + i * 0.4, () => { if (f.state !== 'dead') { foeStrike(g, f, s, dmgOf(f) * 0.9, 'blunt', { push: -120, spare: spare() }); g.fx({ k: 'ring', x: f.x, y: f.y, r, type: 'blunt' }); } }); } yield 2.1; } yield 0.5; }),
+    // 着地で柱が折れる。鐘の架を折ると、吊ってあった鐘が自分の上に落ちる。
+    M('heave', 40, 330, 5, function* (g, f) { const bells = holds(g, 'belfry').length; yield* leapTo(g, f, { r: 74, air: 0.65, rec: 0.2, dmg: 1.5, pose: 'heave' }); if (holds(g, 'belfry').length < bells) { g.fx({ k: 'bell', x: f.x, y: f.y, r: 120 }); stagger(g, f, 2.6); return; } pose(f, 'stagger', 1.3); yield 1.3; }),
+    M('flood', 0, 900, 15, function* (g, f) { yield* call(g, f, ['zombie', 'zombie', 'hanged', 'zombie'], { pose: 'horn', r: 170 }); }, { w: 0.7 }),
     M('swing', 0, 120, 4, function* (g, f) { for (let i = 0; i < 3; i++) yield* blow(g, f, { wind: i ? 0.42 : 0.65, rec: i === 2 ? 0.9 : 0.05, shape: 'circle', reach: 86, dmg: 0.85, push: 210, pose: 'attack' }); }, { when: P(1) }),
   ] }),
   plague: def({ name: '宿に沈んだ者たち', hp: 2300, dmg: 22, speed: 46, r: 16, poise: 360, weak: { fire: 0.35, pierce: -0.1, taint: -0.5 }, near: 48, sound: 'flesh', moves: [

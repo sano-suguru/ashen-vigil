@@ -2,6 +2,7 @@
 import { down } from './deep';
 import { type SiteDef, type Build, B_SWAMP, B_FOREST, G_PAVE, G_ROAD, G_RUIN, G_GRAVE, G_VILLAGE } from '../site';
 import { EX_POLE } from '../../execution';
+import { arena } from '../arena';
 import { smallSite } from './small';
 
 /** 水辺の葦と枯れ木、濡れた石。 */
@@ -82,7 +83,7 @@ export const ABBEY: SiteDef = {
     const sc = b.stage('scriptorium'); b.houses(sc, 2, 130, { kind: 'storehouse', v: () => 0, a0: 0.7 }); b.note({ x: sc.x + 10, y: sc.y + 20 }, 'abbey-order', ['noticeboard', 0, 0]); b.light(sc.x + 34, sc.y + 24, 140); b.pack('scriptorium', ['wraith*2', 'deadknight'], { k0: 0.4, rank: 2 }); b.chest('scriptorium', 2);
     b.packOn('garth', 'thin', 0.5, ['zombie*4']); b.packOn('dorm', 'crack', 0.5, ['skeleton*4']); b.packOn('scriptorium', 'locks', 0.5, ['hanged*3', 'zombie*2']);
     b.pack('locks', ['deadknight*3', 'bell'], { k0: 0.2 }); b.shutGate('locks', 'nave', 'barricade', 0.35, 0); b.brazier(lk.x - 70, lk.y + 40); b.brazier(lk.x + 70, lk.y + 40);
-    b.empty('nave', 1); b.ring('nave', 'colonnade', () => rng.int(0, 1), 12, 0.94); for (const q of [0.8, 2.4, 3.9, 5.5]) b.brazier(nv.x + Math.cos(q) * 260, nv.y + Math.sin(q) * 260);
+    b.empty('nave', 1); arena(b, 'nave', 'toller', b.dir('locks', 'nave'));
     b.pack({ x: nv.x, y: nv.y - 20 }, ['toller'], { boss: 'toller', r: 4 });
   },
 };
