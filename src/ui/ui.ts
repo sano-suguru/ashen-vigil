@@ -2,7 +2,7 @@
 import type { Ask, Game } from '../game/game';
 import type { BuildKind, Fx, Item, SlotName, StatKey, Structure } from '../game/types';
 import { FAMILY_NAMES, MAT_NAMES } from '../game/types';
-import { affixText, BASES, itemName, itemScore, SLOTS } from '../game/gear';
+import { affixName, affixText, BASES, itemName, itemScore, SLOTS } from '../game/gear';
 import { SKILLS } from '../game/skills';
 import { MODS, modSlots } from '../game/mods';
 import { knows, learnAt, setSkill, skillSlots } from '../game/learn';
@@ -30,7 +30,7 @@ import { baseIcon, itemArt, miscIcon, skillIcon, uniqueArt } from './icons';
 import { portrait } from './portrait';
 import { Vessel } from './vessel';
 import { costRow, itemCard, itemIcon, skillFacts } from './describe';
-import { MapView } from './map';
+import { MapView, mark } from './map';
 import { ACTIONS, keyName, resetKeys, saveSettings, type Action, type Settings } from '../settings';
 
 export interface UiHost {
@@ -363,9 +363,10 @@ export class Ui {
     box.append(grid, el('div', 'side-col', el('div', 'pts', '選べる数', el('b', g.points ? 'gold' : '', `${g.points}`)), card, el('div', 'small', '左ボタンで選び、右ボタンで外す。選び直すのに代わりは要らない。'), el('div', 'acts', btn('すべて外す', () => { g.points += Object.values(g.talents).reduce((a, b) => a + b, 0); g.talents = {}; g.refresh(); this.again(); }))));
   }
   private mapPage(g: Game, box: HTMLElement): void {
-    const cv = document.createElement('canvas'); cv.className = 'bigmap'; cv.width = cv.height = 512; this.map.draw(g, cv, 0, true);
+    const cv = document.createElement('canvas'); cv.className = 'bigmap'; cv.width = cv.height = 326; this.map.draw(g, cv, 0, true);
+    const key = (id: string, t: string): HTMLElement => { const m = document.createElement('canvas'), k = mark(id); m.width = m.height = 11; m.getContext('2d')!.drawImage(k, Math.floor((11 - k.width) / 2), Math.floor((11 - k.height) / 2)); return el('span', 'key', m, t); };
     const seen = Object.keys(WORLD).filter((id) => g.flags[`seen:${id}`]), open = openHunts(g), hunts = open.length ? [el('h3', '', '夜の頼まれ事'), ...open.map((h) => el('div', '', h.name, el('div', 'small', `${WORLD[h.land].name}　${h.place}　日が暮れてから`)))] : [];
-    box.append(cv, el('div', 'scroll legend', el('h3', '', g.zone.name), el('div', '', goal(g)), el('div', 'small', '金の印は道、橙は前哨と門、黄は櫃、青は人、紫は頼まれた相手。'), ...hunts, el('h3', '', '歩いた所'), ...seen.map((id) => el('div', id === g.zone.id ? 'gold' : '', `${WORLD[id].name}${g.flags[`site:${id}`] ? '　主は眠った' : id === 'home' ? '' : `　レベル ${WORLD[id].level}`}`)), g.zone.id === 'home' ? null : btn('門へ帰る', () => { this.closePanel(); g.startRecall(); }, 'main')));
+    box.append(cv, el('div', 'scroll legend', el('h3', '', g.zone.name), el('div', '', goal(g)), el('div', 'legendkeys small', ...([['road', '道'], ['stair', '階段'], ['gate', '門'], ['post', '前哨'], ['chest', '櫃'], ['npc', '人'], ['boss', '主'], ['hunt', '頼まれた相手'], ['lost', '遺品'], ['spot', '触れられる物']] as const).map(([id, t]) => key(id, t))), ...hunts, el('h3', '', '歩いた所'), ...seen.map((id) => el('div', id === g.zone.id ? 'gold' : '', `${WORLD[id].name}${g.flags[`site:${id}`] ? '　主は眠った' : id === 'home' ? '' : `　レベル ${WORLD[id].level}`}`)), g.zone.id === 'home' ? null : btn('門へ帰る', () => { this.closePanel(); g.startRecall(); }, 'main')));
   }
   private notesPage(g: Game, box: HTMLElement): void {
     const l = el('div', 'scroll parch'); box.append(l);
@@ -383,7 +384,7 @@ export class Ui {
       if (this.forgeTab === 'make') {
         const cost = forgeCost(g), kind = BASES[this.forgeBase].kind;
         box.append(el('div', 'scroll list', ...Object.entries(BASES).map(([id, b]) => btn([el('span', 'cell', img(baseIcon(id), 'art')), el('span', 'nm', b.name)], () => { this.forgeBase = id; this.again(); }, id === this.forgeBase ? 'sel' : ''))),
-          el('div', 'scroll list', el('div', '', `${BASES[this.forgeBase].name}・レベル ${g.level}・逸品`), el('div', 'small', '選んだ向きの能力が二つと、特別な効果が一つ付く。残りは打ってみるまで分からない。'), costRow(cost, g.store), ...AIMS.filter((a) => canAim(a, kind)).map((a) => btn([el('span', 'nm', a.name, el('span', 'small', a.keys.map((q) => affixText(q, 0).replace(/[+\-]?0%?/, '').trim()).join('・')))], () => { const it = forge(g, this.forgeBase, a.id); this.pay(it); if (it) this.sheetItem(it); }, '', !afford(g.store, cost)))));
+          el('div', 'scroll list', el('div', '', `${BASES[this.forgeBase].name}・レベル ${g.level}・逸品`), el('div', 'small', '選んだ向きの能力が二つと、特別な効果が一つ付く。残りは打ってみるまで分からない。'), costRow(cost, g.store), ...AIMS.filter((a) => canAim(a, kind)).map((a) => btn([el('span', 'nm', a.name, el('span', 'small', a.keys.map(affixName).join('・')))], () => { const it = forge(g, this.forgeBase, a.id); this.pay(it); if (it) this.sheetItem(it); }, '', !afford(g.store, cost)))));
       } else if (this.forgeTab === 'mend') {
         const all = [...SLOTS.map((s) => g.gear[s.slot]).filter((i): i is Item => !!i), ...g.items.filter((i) => i.rank > 0).sort((a, b) => itemScore(b) - itemScore(a))];
         if (!this.pickItem || !all.includes(this.pickItem)) this.pickItem = all[0] ?? null;
