@@ -507,7 +507,8 @@ export class Game {
   family(): Family { return familyOf(this.gear.weapon); }
   gainSpirit(n: number): void { this.hero.spirit = Math.min(this.stats.spirit, this.hero.spirit + n); }
   heal(n: number, leech = false): void { const h = this.hero; if (h.dead > 0 || n <= 0) return; h.hp = Math.min(this.stats.hp, h.hp + n * (1 + (leech ? 0 : this.stats.heal) / 100)); if (!leech) this.fx({ k: 'heal', x: h.x, y: h.y, n }); }
-  ward(n: number, dur: number): void { const h = this.hero; h.ward = Math.max(h.ward, n); h.wardT = Math.max(h.wardT, dur); this.fx({ k: 'wardup', x: h.x, y: h.y }); }
+  /** art は護りの見た目。省けば祈りの護りの枠になる。 */
+  ward(n: number, dur: number, art?: string): void { const h = this.hero; this.works.glass = art === 'panes' ? 1 : 0; h.ward = Math.max(h.ward, n); h.wardT = Math.max(h.wardT, dur); this.fx({ k: 'wardup', ...(art ? { art } : {}), x: h.x, y: h.y }); }
   heroMove(dx: number, dy: number): void {
     const h = this.hero, z = this.zone;
     // 速い動きで壁を抜けないよう、細かく刻む。

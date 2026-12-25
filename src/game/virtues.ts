@@ -56,7 +56,7 @@ const LIST: readonly Virtue[] = [
   // ── 首飾り
   V('quack', '薬売りの', ['amulet'], ['wall', 'hands'], 'heal', '薬を飲むと煙が広がり、まわりの敵を押し返す。'),
   V('nightwatch', '夜回りの', ['amulet'], ['holy'], 'holy', '薬を飲んで8秒の間、通常攻撃のたびに灯が飛ぶ。'),
-  V('rearguard', '殿を務めた者の', ['amulet', 'head'], ['breath', 'wall'], 'spiritRegen', '四体以上の敵に囲まれている間、足元に灯が並び、気力の戻りが三倍になる。'),
+  V('rearguard', '殿を務めた者の', ['amulet', 'head'], ['breath', 'wall'], 'spiritRegen', '四体以上の敵に囲まれている間、足元に角灯が据わり、気力の戻りが三倍になる。'),
   V('miniature', '細工師の', ['amulet', 'ring'], ['edge', 'steel'], 'dmg', '技の範囲が四割狭まり、技のダメージが四割増す。'),
 ];
 export const VIRTUES: Record<string, Virtue> = Object.fromEntries(LIST.map((v) => [v.id, v]));
@@ -105,10 +105,10 @@ export function virtueHit(g: Game, h: Hit, last: boolean): void {
 /** 通常攻撃を振った時。again は同じ一打をもう一度出す。 */
 export function virtueSwing(g: Game, last: boolean, dir: number, base: number, reach: number, again: () => void): void {
   const h = g.hero, c = Math.cos(dir), n = Math.sin(dir), at = Math.min(60, reach * 0.8);
-  if (h.buffs.pile > 0) { h.buffs.pile = 0; g.fx({ k: 'slam', art: 'crush', x: h.x + c * at, y: h.y + n * at, a: dir, r: 34, type: 'blunt' }); }
+  if (h.buffs.pile > 0) { h.buffs.pile = 0; g.fx({ k: 'slam', art: 'stake', x: h.x + c * at, y: h.y + n * at, a: dir, r: 34, type: 'blunt' }); }
   if (h.buffs.watch > 0) g.shoot({ team: 'hero', x: h.x + c * 12, y: h.y + n * 12, z: 14, vx: c * 330, vy: n * 330, r: 9, hit: { dmg: might(g, 'holy') * 0.55, type: 'holy', far: true, push: 40, poise: 8 }, life: 0.8, pierce: 0, chain: 0, ret: false, look: 'mote', home: 5 });
   if (!last) return;
-  if (on(g, 'rift')) { const seen = new Set<number>(), x0 = h.x, y0 = h.y, d = might(g, 'blunt') * 0.9; for (let q = 0; q < 5; q++) g.after(0.05 + q * 0.055, () => { const x = x0 + c * (34 + q * 25), y = y0 + n * (34 + q * 25); if (g.zone.blocksShot(x, y)) return; strike(g, circle(x, y, 21), { dmg: d, type: 'blunt', far: true, push: 90, poise: 26, stop: 3 }, { seen, from: { x: x0, y: y0 } }); g.fx({ k: 'thud', art: 'wave', x, y, a: dir, r: 24, type: 'blunt' }); }); }
+  if (on(g, 'rift')) { const seen = new Set<number>(), x0 = h.x, y0 = h.y, d = might(g, 'blunt') * 0.9; for (let q = 0; q < 5; q++) g.after(0.05 + q * 0.055, () => { const x = x0 + c * (34 + q * 25), y = y0 + n * (34 + q * 25); if (g.zone.blocksShot(x, y)) return; strike(g, circle(x, y, 21), { dmg: d, type: 'blunt', far: true, push: 90, poise: 26, stop: 3 }, { seen, from: { x: x0, y: y0 } }); g.fx({ k: 'thud', art: 'hewn', x, y, a: dir, r: 24, type: 'blunt' }); }); }
   if (on(g, 'second')) g.after(0.3, again);
   if (on(g, 'gale')) g.shoot({ team: 'hero', x: h.x + c * 20, y: h.y + n * 20, z: 13, vx: c * 400, vy: n * 400, r: 17, hit: { dmg: base * 0.5, type: temperOf(g) || 'cut', far: true, push: 70, poise: 10, stop: 2 }, life: 0.62, pierce: 5, chain: 0, ret: false, look: 'gale', home: 0 });
   if (on(g, 'knives')) {
@@ -120,18 +120,18 @@ export function virtueDodge(g: Game, dir: number, len: number): void {
   const h = g.hero, x0 = h.x, y0 = h.y, w = g.stats.wpn;
   if (on(g, 'stubble')) for (let q = 0; q < 3; q++) g.after(0.02 + q * len * 0.36, () => { if (h.dead <= 0) g.patch('fire', h.x, h.y, 20, 2.6, { dmg: might(g, 'fire') * 0.22, type: 'fire', far: true, burn: w * 0.14, poise: 2 }, 0.45); });
   if (on(g, 'caltrops')) g.patch('caltrops', x0, y0, 30, 6, { dmg: might(g, 'pierce') * 0.16, type: 'pierce', far: true, slow: 1.1, bleed: w * 0.1, ground: true }, 0.6);
-  if (on(g, 'landing')) g.after(len, () => { if (h.dead > 0) return; strike(g, circle(h.x, h.y, 50), { dmg: might(g, 'blunt') * 0.45, type: 'blunt', far: true, push: 90, poise: 42, stop: 3 }, { from: h }); g.fx({ k: 'stomp', art: 'tremor', x: h.x, y: h.y, a: dir, r: 50, type: 'blunt' }); });
+  if (on(g, 'landing')) g.after(len, () => { if (h.dead > 0) return; strike(g, circle(h.x, h.y, 50), { dmg: might(g, 'blunt') * 0.45, type: 'blunt', far: true, push: 90, poise: 42, stop: 3 }, { from: h }); g.fx({ k: 'stomp', art: 'burden', x: h.x, y: h.y, a: dir, r: 50, type: 'blunt' }); });
 }
 /** 引き付けて回避した時。 */
-export function virtueDodged(g: Game): void { if (on(g, 'duel')) { g.buff('duel', 3); g.fx({ k: 'chargeup', art: 'riposte', x: g.hero.x, y: g.hero.y, a: g.hero.aim }); } }
+export function virtueDodged(g: Game): void { if (on(g, 'duel')) { g.buff('duel', 3); g.fx({ k: 'chargeup', art: 'gauntlet', x: g.hero.x, y: g.hero.y, a: g.hero.aim }); } }
 /** 決闘人：回避の後の一打を、必ずクリティカルにする。 */
 export function duelHit(g: Game, h: Hit, f: Foe): boolean {
   if (h.far || !(g.hero.buffs.duel > 0)) return false;
-  g.hero.buffs.duel = 0; h.push = (h.push ?? 0) + 260; g.fx({ k: 'execute', art: 'riposteBlow', x: g.hero.x, y: g.hero.y, a: Math.atan2(f.y - g.hero.y, f.x - g.hero.x), r: 46 });
+  g.hero.buffs.duel = 0; h.push = (h.push ?? 0) + 260; g.fx({ k: 'execute', art: 'riposteLine', x: g.hero.x, y: g.hero.y, a: Math.atan2(f.y - g.hero.y, f.x - g.hero.x), r: 46 });
   return true;
 }
 export function virtueOnHit(g: Game, f: Foe, h: Hit): void {
-  if (h.reap && f.bleed > 0) { const d = f.bleed * 5; f.bleed = 0; f.bleedT = 0; const { x, y } = f; g.after(0.05, () => { strike(g, circle(x, y, 44), { dmg: d, type: 'cut', far: true, push: 60, poise: 14 }, { los: false }); g.fx({ k: 'gore', art: 'gore', x, y, r: 42, type: 'cut' }); }); }
+  if (h.reap && f.bleed > 0) { const d = f.bleed * 5; f.bleed = 0; f.bleedT = 0; const { x, y } = f; g.after(0.05, () => { strike(g, circle(x, y, 44), { dmg: d, type: 'cut', far: true, push: 60, poise: 14 }, { los: false }); g.fx({ k: 'gore', art: 'cleaver', x, y, r: 42, type: 'cut' }); }); }
   if (h.far || f.state !== 'stagger') return;
   if (on(g, 'hallow') && h.type === 'holy') f.mark = Math.max(f.mark, 3);
   if (on(g, 'shards') && !f.cds.shards) {
@@ -146,26 +146,26 @@ export function virtueOnKill(g: Game, f: Foe, h: Hit): void {
     if (q) { const a = Math.atan2(q.y - y, q.x - x) + 0.7; g.shoot({ team: 'hero', x, y, z: 18, vx: Math.cos(a) * 260, vy: Math.sin(a) * 260, r: 9, hit: { dmg: might(g, 'holy') * 0.9, type: 'holy', far: true, push: 50, poise: 14 }, life: 1.4, pierce: 0, chain: 0, ret: false, look: 'wisp', home: 8, through: true }); }
   }
   // 骨の爆ぜが別の爆ぜを呼ぶと、一撃で群れが消える。自分の手で倒した時だけにする。
-  if (on(g, 'ossuary') && !h.far && ready(g, 'ossuary', 0.25)) g.after(0.08, () => { strike(g, circle(x, y, 52), { dmg: might(g, 'blunt') * 0.8, type: 'blunt', far: true, push: 120, poise: 20 }, { los: false }); g.fx({ k: 'burst', art: 'breakBurst', x, y, r: 48, type: 'blunt' }); });
-  if (on(g, 'pyre') && f.burnT > 0 && ready(g, 'pyre', 0.4)) { g.patch('fire', x, y, 34, 3.5, { dmg: might(g, 'fire') * 0.3, type: 'fire', far: true, burn: w * 0.2, poise: 3 }, 0.45); g.fx({ k: 'blast', art: 'foeblast', x, y, r: 34, type: 'fire' }); }
+  if (on(g, 'ossuary') && !h.far && ready(g, 'ossuary', 0.25)) g.after(0.08, () => { strike(g, circle(x, y, 52), { dmg: might(g, 'blunt') * 0.8, type: 'blunt', far: true, push: 120, poise: 20 }, { los: false }); g.fx({ k: 'burst', art: 'charnel', x, y, r: 48, type: 'blunt' }); });
+  if (on(g, 'pyre') && f.burnT > 0 && ready(g, 'pyre', 0.4)) { g.patch('fire', x, y, 34, 3.5, { dmg: might(g, 'fire') * 0.3, type: 'fire', far: true, burn: w * 0.2, poise: 3 }, 0.45); g.fx({ k: 'blast', art: 'bier', x, y, r: 34, type: 'fire' }); }
   if (on(g, 'bloom') && f.rotT > 0 && ready(g, 'bloom', 0.5)) { strike(g, circle(x, y, 62), { dmg: might(g, 'taint') * 0.5, type: 'taint', far: true, root: 1.2, rot: w * 0.06 }, { los: false }); g.fx({ k: 'roots', art: 'rootring', x, y, r: 58, type: 'taint' }); }
-  if (on(g, 'tally') && !(g.hero.buffs.tally > 0)) { const n = (g.works.tally = (g.works.tally ?? 0) + 1); if (n >= 6) { g.works.tally = 0; g.buff('tally', 12); g.fx({ k: 'post', art: 'candles', x: g.hero.x, y: g.hero.y, r: 22 }); } }
-  if (g.works.bounty === f.id) { for (const k in g.hero.cds) if (!k.startsWith('v.')) g.hero.cds[k] = 0; g.gainSpirit(20); g.works.bounty = 0; g.hero.cds['v.bounty'] = 2.5; g.fx({ k: 'execute', art: 'crown', x: g.hero.x, y: g.hero.y, r: 26 }); }
+  if (on(g, 'tally') && !(g.hero.buffs.tally > 0)) { const n = (g.works.tally = (g.works.tally ?? 0) + 1); if (n >= 6) { g.works.tally = 0; g.buff('tally', 12); g.fx({ k: 'post', art: 'notches', x: g.hero.x, y: g.hero.y, r: 22 }); } }
+  if (g.works.bounty === f.id) { for (const k in g.hero.cds) if (!k.startsWith('v.')) g.hero.cds[k] = 0; g.gainSpirit(20); g.works.bounty = 0; g.hero.cds['v.bounty'] = 2.5; g.fx({ k: 'execute', art: 'payout', x: f.x, y: f.y, r: 26 }); }
 }
 /** 打たれた時。d は受けるダメージ。 */
 export function virtueOnHurt(g: Game, d: number, fx: number, fy: number): void {
   const h = g.hero, st = g.stats;
-  if (on(g, 'furnace') && d >= st.hp * 0.08 && ready(g, 'furnace', 5)) g.after(0.06, () => { strike(g, circle(h.x, h.y, 92), { dmg: might(g, 'fire') * 1.4, type: 'fire', far: true, push: 170, poise: 34, burn: st.wpn * 0.4 }, { from: h }); g.fx({ k: 'blast', art: 'keg', x: h.x, y: h.y, r: 84, type: 'fire' }); });
-  if (on(g, 'window') && h.hp - d < st.hp * 0.5 && h.hp > d && ready(g, 'window', 20)) g.after(0.02, () => g.ward(st.hp * 0.3, 8));
-  if (on(g, 'spines') && (g.works.spines = (g.works.spines ?? 0) + 1) >= 4) { g.works.spines = 0; const p = might(g, 'pierce') * 0.9; for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283; g.shoot({ team: 'hero', x: h.x, y: h.y, z: 13, vx: Math.cos(a) * 380, vy: Math.sin(a) * 380, r: 8, hit: { dmg: p, type: 'pierce', far: true, push: 90, poise: 16 }, life: 0.4, pierce: 2, chain: 0, ret: false, look: 'bone', home: 0 }); } g.fx({ k: 'burst', art: 'bones', x: h.x, y: h.y, r: 40, type: 'taint' }); }
-  if (on(g, 'gatewall')) { const a = Math.atan2(fy - h.y, fx - h.x), q = a - h.aim; if (Math.cos(q) > 0.3 && ready(g, 'gatewall', 4)) { strike(g, arc(h.x, h.y, a, 74, 1.9), { dmg: might(g, 'blunt') * 0.8, type: 'blunt', far: true, push: 300, poise: 60, stop: 4 }, { from: h }); g.fx({ k: 'cone', art: 'bash', x: h.x, y: h.y, a, r: 66, type: 'blunt' }); } }
+  if (on(g, 'furnace') && d >= st.hp * 0.08 && ready(g, 'furnace', 5)) g.after(0.06, () => { strike(g, circle(h.x, h.y, 92), { dmg: might(g, 'fire') * 1.4, type: 'fire', far: true, push: 170, poise: 34, burn: st.wpn * 0.4 }, { from: h }); g.fx({ k: 'blast', art: 'furnace', x: h.x, y: h.y, r: 84, type: 'fire' }); });
+  if (on(g, 'window') && h.hp - d < st.hp * 0.5 && h.hp > d && ready(g, 'window', 20)) g.after(0.02, () => g.ward(st.hp * 0.3, 8, 'panes'));
+  if (on(g, 'spines') && (g.works.spines = (g.works.spines ?? 0) + 1) >= 4) { g.works.spines = 0; const p = might(g, 'pierce') * 0.9; for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283; g.shoot({ team: 'hero', x: h.x, y: h.y, z: 13, vx: Math.cos(a) * 380, vy: Math.sin(a) * 380, r: 8, hit: { dmg: p, type: 'pierce', far: true, push: 90, poise: 16 }, life: 0.4, pierce: 2, chain: 0, ret: false, look: 'quill', home: 0 }); } g.fx({ k: 'burst', art: 'impale', x: h.x, y: h.y, r: 40, type: 'taint' }); }
+  if (on(g, 'gatewall')) { const a = Math.atan2(fy - h.y, fx - h.x), q = a - h.aim; if (Math.cos(q) > 0.3 && ready(g, 'gatewall', 4)) { strike(g, arc(h.x, h.y, a, 74, 1.9), { dmg: might(g, 'blunt') * 0.8, type: 'blunt', far: true, push: 300, poise: 60, stop: 4 }, { from: h }); g.fx({ k: 'cone', art: 'portcullis', x: h.x, y: h.y, a, r: 66, type: 'blunt' }); } }
 }
 /** 技を使う時。威力に掛ける数と、もう一度出すかを返す。cost は払う気力。 */
 export function virtueSkill(g: Game, cost: number): { k: number; twice: boolean; free: boolean } {
   const h = g.hero, out = { k: 1, twice: false, free: false };
   if (h.buffs.tally > 0) { h.buffs.tally = 0; out.free = true; out.k *= 1.4; }
   if (on(g, 'pawned') && !out.free && cost > h.spirit) { const d = Math.min(h.hp - 1, ((cost - h.spirit) / g.stats.spirit) * g.stats.hp * 0.6); h.hp -= d; out.k *= 1.2; g.fx({ k: 'bloodpay', x: h.x, y: h.y, n: d }); }
-  if (on(g, 'belfry') && h.spirit >= g.stats.spirit - 0.5 && ready(g, 'belfry', 3)) g.after(0.12, () => { strike(g, circle(h.x, h.y, 96), { dmg: might(g, 'holy') * 0.6, type: 'holy', far: true, push: 60, poise: 60, stop: 3 }, { from: h }); g.fx({ k: 'bell', art: 'tollBell', x: h.x, y: h.y, r: 96, type: 'holy' }); g.fx({ k: 'ring', art: 'toll', x: h.x, y: h.y, r: 90 }); });
+  if (on(g, 'belfry') && h.spirit >= g.stats.spirit - 0.5 && ready(g, 'belfry', 3)) g.after(0.12, () => { strike(g, circle(h.x, h.y, 96), { dmg: might(g, 'holy') * 0.6, type: 'holy', far: true, push: 60, poise: 60, stop: 3 }, { from: h }); g.fx({ k: 'bell', art: 'belfry', x: h.x, y: h.y, r: 96, type: 'holy' }); g.fx({ k: 'ring', art: 'jackdaws', x: h.x, y: h.y, r: 90 }); });
   if ((g.works.still ?? 0) >= 1 && ready(g, 'sentry', 5)) { out.twice = true; g.works.still = 0; }
   if (on(g, 'piledriver')) g.buff('pile', 4);
   return out;
@@ -174,25 +174,25 @@ export function virtueSkill(g: Game, cost: number): { k: number; twice: boolean;
 export const canPawn = (g: Game, cost: number): boolean => g.hero.buffs.tally > 0 || (on(g, 'pawned') && g.hero.hp > ((cost - g.hero.spirit) / g.stats.spirit) * g.stats.hp * 0.6 + g.stats.hp * 0.15);
 export function virtueFlask(g: Game): void {
   const h = g.hero;
-  if (on(g, 'quack')) { strike(g, circle(h.x, h.y, 80), { dmg: g.stats.wpn * 0.3, type: 'blunt', far: true, push: 260, poise: 30 }, { from: h }); g.patch('smoke', h.x, h.y, 72, 5, { dmg: 0, type: 'fire', slow: 1.2, far: true }, 0.5); g.fx({ k: 'smokeout', art: 'smokeBloom', x: h.x, y: h.y, r: 78 }); }
-  if (on(g, 'nightwatch')) { g.buff('watch', 8); g.fx({ k: 'post', art: 'candles', x: h.x, y: h.y, r: 24 }); }
+  if (on(g, 'quack')) { strike(g, circle(h.x, h.y, 80), { dmg: g.stats.wpn * 0.3, type: 'blunt', far: true, push: 260, poise: 30 }, { from: h }); g.patch('smoke', h.x, h.y, 72, 5, { dmg: 0, type: 'fire', slow: 1.2, far: true }, 0.5); g.fx({ k: 'smokeout', art: 'tonic', x: h.x, y: h.y, r: 78 }); }
+  if (on(g, 'nightwatch')) { g.buff('watch', 8); g.fx({ k: 'post', art: 'lantern', x: h.x, y: h.y, r: 24 }); }
 }
 /** 毎更新。立ち止まり・囲まれ・賞金首を見る。 */
 export function virtueTick(g: Game, dt: number): void {
   const h = g.hero, w = g.works;
   if (on(g, 'sentry')) {
     const was = w.still ?? 0; w.still = h.moving || h.act?.kind === 'dodge' ? 0 : was + dt;
-    if (was < 1 && w.still >= 1 && !((h.cds['v.sentry'] ?? 0) > 0)) g.fx({ k: 'chargeup', art: 'tremor', x: h.x, y: h.y, r: 24 });
+    if (was < 1 && w.still >= 1 && !((h.cds['v.sentry'] ?? 0) > 0)) g.fx({ k: 'chargeup', art: 'footing', x: h.x, y: h.y, r: 24 });
   }
   if ((w.look = (w.look ?? 0) - dt) > 0) return;
   w.look = 0.4;
-  if (on(g, 'rearguard')) { const n = g.foesNear(h.x, h.y, 105).filter((f) => f.state !== 'dead' && f.state !== 'sleep' && !f.hidden).length; if (n >= 4) { g.gainSpirit((7 + g.level * 0.05) * 2 * 0.4); g.fx({ k: 'crowd', art: 'candles', x: h.x, y: h.y, r: 34 }); } }
+  if (on(g, 'rearguard')) { const n = g.foesNear(h.x, h.y, 105).filter((f) => f.state !== 'dead' && f.state !== 'sleep' && !f.hidden).length; if (n >= 4) { g.gainSpirit((7 + g.level * 0.05) * 2 * 0.4); g.fx({ k: 'crowd', art: 'lamps', x: h.x, y: h.y, r: 34 }); } }
   if (on(g, 'bounty')) {
     const cur = g.foes.find((f) => f.id === w.bounty && f.state !== 'dead');
     if (cur && hypot(cur.x - h.x, cur.y - h.y) < 420) { cur.mark = Math.max(cur.mark, 0.6); return; }
     w.bounty = 0; if ((h.cds['v.bounty'] ?? 0) > 0) return;
     let best: Foe | null = null, bs = -1;
     for (const f of g.foesNear(h.x, h.y, 320)) { if (f.state === 'dead' || f.state === 'sleep' || f.hidden || f.rank === 3 || !g.zone.sees(h.x, h.y, f.x, f.y)) continue; const s = f.rank * 1000 + f.max * 0.5 + hypot(f.x - h.x, f.y - h.y); if (s > bs) { bs = s; best = f; } }
-    if (best) { w.bounty = best.id; best.mark = 0.6; g.fx({ k: 'chargeup', art: 'spark', x: best.x, y: best.y, z: 30 }); }
+    if (best) { w.bounty = best.id; best.mark = 0.6; g.fx({ k: 'chargeup', art: 'posted', x: best.x, y: best.y, z: 48 }); }
   }
 }

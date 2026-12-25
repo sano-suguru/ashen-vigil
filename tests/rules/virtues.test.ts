@@ -8,6 +8,9 @@ import { BASES, itemName, makeItem } from '../../src/game/gear';
 import { AIMS, forge, imbue } from '../../src/game/craft';
 import { hurtHero, kill } from '../../src/game/combat';
 import { Rng } from '../../src/core/rng';
+import { SKILLS } from '../../src/game/skills';
+import { readFileSync } from 'node:fs';
+import { BOONS } from '../../src/render/boons';
 import { STRIKES } from '../../src/render/strikes';
 
 const SLOT: Record<string, [string, SlotName]> = { weapon: ['sword', 'weapon'], hands: ['gauntlets', 'hands'], feet: ['boots', 'feet'], body: ['mail', 'body'], head: ['helm', 'head'], ring: ['ring', 'ring1'], amulet: ['charm', 'amulet'] };
@@ -21,33 +24,33 @@ const PROOF: Record<string, () => boolean> = {
   flame: () => { const g = bearing('flame'), f = foe(g, 'zombie', 30, 0, { still: true, hp: 1e6 }); return watch(g, 20, { attack: true }).some((e) => e.k === 'swing' && e.text === 'fire') && f.burnT > 0; },
   hallow: () => { const g = bearing('hallow'), f = foe(g, 'zombie', 30, 0, { still: true, hp: 1e6 }); return watch(g, 20, { attack: true }).some((e) => e.k === 'hit' && e.type === 'holy') && f.mark > 0; },
   blight: () => { const g = bearing('blight'), f = foe(g, 'zombie', 30, 0, { still: true, hp: 1e6 }); watch(g, 20, { attack: true }); return f.rotT > 0; },
-  rift: () => { const g = bearing('rift'), far = foe(g, 'zombie', 110, 0, { still: true, hp: 1e6 }); return watch(g, COMBO, { attack: true }).some((e) => e.art === 'wave') && far.hp < far.max; },
+  rift: () => { const g = bearing('rift'), far = foe(g, 'zombie', 110, 0, { still: true, hp: 1e6 }); return watch(g, COMBO, { attack: true }).some((e) => e.art === 'hewn') && far.hp < far.max; },
   second: () => { const g = bearing('second'); return watch(g, COMBO + 20, { attack: true }).some((e) => e.k === 'swing' && e.text === 'ghost' && e.n === 2); },
-  butcher: () => { const g = bearing('butcher'); foe(g, 'zombie', 26, 0, { still: true, hp: 1e6 }); return watch(g, COMBO, { attack: true }).some((e) => e.art === 'gore'); },
+  butcher: () => { const g = bearing('butcher'); foe(g, 'zombie', 26, 0, { still: true, hp: 1e6 }); return watch(g, COMBO, { attack: true }).some((e) => e.art === 'cleaver'); },
   gale: () => { const g = bearing('gale'); let seen = false; for (let i = 0; i < COMBO; i++) { run(g, 1, { attack: true }); seen ||= g.shots.some((s) => s.look === 'gale'); } return seen; },
   shards: () => { const g = bearing('shards'); foe(g, 'zombie', 28, 0, { still: true, hp: 1e6 }); let seen = 0; for (let i = 0; i < 20; i++) { run(g, 1, { attack: true }); seen = Math.max(seen, g.shots.filter((s) => s.look === 'bone').length); } return seen === 5; },
-  piledriver: () => { const g = bearing('piledriver'); learn(g, 'lunge'); watch(g, 40, { skills: 1 }); return g.buffed('pile') && watch(g, 20, { attack: true }).some((e) => e.art === 'crush') && !g.buffed('pile'); },
-  duel: () => { const g = bearing('duel'), f = foe(g, 'zombie', 30, 0, { still: true, hp: 1e6 }); g.hero.ghost = 0.2; hurtHero(g, 5, 'cut', f.x, f.y, { foe: f }); const armed = g.buffed('duel'); return armed && watch(g, 20, { attack: true }).some((e) => e.art === 'riposteBlow') && !g.buffed('duel'); },
+  piledriver: () => { const g = bearing('piledriver'); learn(g, 'lunge'); watch(g, 40, { skills: 1 }); return g.buffed('pile') && watch(g, 20, { attack: true }).some((e) => e.art === 'stake') && !g.buffed('pile'); },
+  duel: () => { const g = bearing('duel'), f = foe(g, 'zombie', 30, 0, { still: true, hp: 1e6 }); g.hero.ghost = 0.2; hurtHero(g, 5, 'cut', f.x, f.y, { foe: f }); const armed = g.buffed('duel'); return armed && watch(g, 20, { attack: true }).some((e) => e.art === 'riposteLine') && !g.buffed('duel'); },
   knives: () => { const g = bearing('knives'); foe(g, 'zombie', 160, 0, { still: true, hp: 1e6 }); let seen = 0; for (let i = 0; i < COMBO; i++) { run(g, 1, { attack: true }); seen = Math.max(seen, g.shots.filter((s) => s.look === 'knife').length); } return seen > 0; },
-  gatewall: () => { const g = bearing('gatewall'), f = foe(g, 'zombie', 40, 0, { hp: 1e6 }); run(g, 1); hurtHero(g, 5, 'cut', f.x, f.y, { foe: f }); return f.vx > 60 && g.takeFx().some((e) => e.art === 'bash'); },
+  gatewall: () => { const g = bearing('gatewall'), f = foe(g, 'zombie', 40, 0, { hp: 1e6 }); run(g, 1); hurtHero(g, 5, 'cut', f.x, f.y, { foe: f }); return f.vx > 60 && g.takeFx().some((e) => e.art === 'portcullis'); },
   stubble: () => { const g = bearing('stubble'); watch(g, 24, (i) => ({ mx: 1, dodge: i === 0 })); return g.patches.filter((p) => p.kind === 'fire').length > 0; },
-  landing: () => { const g = bearing('landing'); return watch(g, 40, (i) => ({ mx: 1, dodge: i === 0 })).some((e) => e.art === 'tremor'); },
+  landing: () => { const g = bearing('landing'); return watch(g, 40, (i) => ({ mx: 1, dodge: i === 0 })).some((e) => e.art === 'burden'); },
   caltrops: () => { const g = bearing('caltrops'), x = g.hero.x; watch(g, 20, (i) => ({ mx: 1, dodge: i === 0 })); return g.patches.some((p) => p.kind === 'caltrops' && Math.abs(p.x - x) < 1) && g.hero.x > x + 40; },
   sentry: () => { const g = bearing('sentry'); learn(g, 'sweep'); wear(g, 'great'); learn(g, 'sweep'); const f = foe(g, 'zombie', 36, 0, { still: true, hp: 1e6 }); watch(g, 70); if (g.works.still < 1) throw new Error(`still ${g.works.still}`); return watch(g, 70, (i) => ({ skills: i === 0 ? 1 : 0 })).filter((e) => e.art === 'sweep').length === 2 && f.hp < f.max; },
   furnace: () => { const g = bearing('furnace'), f = foe(g, 'zombie', 40, 0, { hp: 1e6 }); hurtHero(g, g.stats.hp * 0.6, 'cut', f.x, f.y, { foe: f }); watch(g, 8); return f.hp < f.max && f.burnT > 0; },
   window: () => { const g = bearing('window'), f = foe(g, 'zombie', 40, 0, { hp: 1e6 }); g.hero.hp = g.stats.hp * 0.52; hurtHero(g, g.stats.hp * 0.3, 'cut', f.x, f.y, { foe: f }); watch(g, 4); return g.hero.ward > 0; },
-  spines: () => { const g = bearing('spines'), f = foe(g, 'zombie', 40, 0, { hp: 1e6 }); for (let i = 0; i < 4; i++) hurtHero(g, 1, 'cut', f.x, f.y, { foe: f }); return g.shots.filter((s) => s.look === 'bone').length === 12; },
+  spines: () => { const g = bearing('spines'), f = foe(g, 'zombie', 40, 0, { hp: 1e6 }); for (let i = 0; i < 4; i++) hurtHero(g, 1, 'cut', f.x, f.y, { foe: f }); return g.shots.filter((s) => s.look === 'quill').length === 12; },
   pawned: () => { const g = bearing('pawned'); learn(g, 'lunge'); g.hero.spirit = 0; const hp = g.hero.hp; watch(g, 3, { skills: 1 }); return g.hero.act?.skill === 'lunge' && g.hero.hp < hp - 1; },
   stray: () => { const g = bearing('stray'), a = foe(g, 'zombie', 30), b = foe(g, 'zombie', 120, 40, { still: true, hp: 1e6 }); run(g, 1); kill(g, a, { dmg: 1, type: 'cut' }, 0); const flew = g.shots.some((s) => s.look === 'wisp'); watch(g, 80); return flew && b.hp < b.max; },
-  belfry: () => { const g = bearing('belfry'); learn(g, 'lunge'); return watch(g, 20, { skills: 1 }).some((e) => e.art === 'tollBell'); },
+  belfry: () => { const g = bearing('belfry'); learn(g, 'lunge'); return watch(g, 20, { skills: 1 }).some((e) => e.art === 'belfry'); },
   bounty: () => { const g = bearing('bounty'); learn(g, 'lunge'); foe(g, 'zombie', 40, 0, { still: true }); const f = foe(g, 'deadknight', 150, 0, { still: true, rank: 1 }); watch(g, 30); g.hero.cds.lunge = 9; const marked = g.works.bounty === f.id && f.mark > 0; kill(g, f, { dmg: 1, type: 'cut' }, 0); return marked && g.hero.cds.lunge === 0; },
-  ossuary: () => { const g = bearing('ossuary'), a = foe(g, 'zombie', 30), b = foe(g, 'zombie', 60, 0, { still: true, hp: 1e6 }); kill(g, a, { dmg: 1, type: 'cut' }, 0); return watch(g, 12).some((e) => e.art === 'breakBurst') && b.hp < b.max; },
+  ossuary: () => { const g = bearing('ossuary'), a = foe(g, 'zombie', 30), b = foe(g, 'zombie', 60, 0, { still: true, hp: 1e6 }); kill(g, a, { dmg: 1, type: 'cut' }, 0); return watch(g, 12).some((e) => e.art === 'charnel') && b.hp < b.max; },
   pyre: () => { const g = bearing('pyre'), a = foe(g, 'zombie', 30); a.burnT = 3; kill(g, a, { dmg: 1, type: 'cut' }, 0); return g.patches.some((p) => p.kind === 'fire'); },
   tally: () => { const g = bearing('tally'); learn(g, 'lunge'); for (let i = 0; i < 6; i++) kill(g, foe(g, 'zombie', 200), { dmg: 1, type: 'cut' }, 0); const armed = g.buffed('tally'); g.hero.spirit = 1; watch(g, 3, { skills: 1 }); return armed && g.hero.act?.skill === 'lunge'; },
   bloom: () => { const g = bearing('bloom'), a = foe(g, 'zombie', 80), b = foe(g, 'zombie', 110, 0, { hp: 1e6 }); run(g, 1); a.rotT = 3; kill(g, a, { dmg: 1, type: 'cut' }, 0); return b.root > 0; },
   quack: () => { const g = bearing('quack'); g.hero.hp = 1; watch(g, 30, (i) => ({ flask: i === 0 })); return g.patches.some((p) => p.kind === 'smoke'); },
   nightwatch: () => { const g = bearing('nightwatch'); g.hero.hp = 1; watch(g, 40, (i) => ({ flask: i === 0 })); watch(g, 12, { attack: true }); return g.shots.some((s) => s.look === 'mote'); },
-  rearguard: () => { const g = bearing('rearguard'); for (let i = 0; i < 4; i++) foe(g, 'zombie', Math.cos(i * 1.57) * 80, Math.sin(i * 1.57) * 80, { still: true, hp: 1e6 }); g.hero.spirit = 0; const a = watch(g, 60).some((e) => e.art === 'candles'), got = g.hero.spirit; const q = bearing('rearguard'); q.hero.spirit = 0; watch(q, 60); return a && got > q.hero.spirit * 2; },
+  rearguard: () => { const g = bearing('rearguard'); for (let i = 0; i < 4; i++) foe(g, 'zombie', Math.cos(i * 1.57) * 80, Math.sin(i * 1.57) * 80, { still: true, hp: 1e6 }); g.hero.spirit = 0; const a = watch(g, 60).some((e) => e.art === 'lamps'), got = g.hero.spirit; const q = bearing('rearguard'); q.hero.spirit = 0; watch(q, 60); return a && got > q.hero.spirit * 2; },
   miniature: () => { const a = bearing('miniature'), b = arena(); b.level = 20; learn(a, 'lunge'); learn(b, 'lunge'); return a.params[0]!.area < b.params[0]!.area && a.params[0]!.dmg > b.params[0]!.dmg; },
 };
 
@@ -59,7 +62,11 @@ describe('装備に宿る特別な効果', () => {
     expect(makeItem(rng, { level: 10, unique: 'thousand' }).virtue).toBeUndefined();
   });
   it.each(VIRTUE_IDS.map((id) => [id]))('%s：起こすと、敵か自分に目に見える変化がある', (id) => { expect(PROOF[id]?.()).toBe(true); });
-  it('使う絵がすべて実在する', () => { for (const a of ['crush', 'wave', 'tremor', 'riposte', 'riposteBlow', 'gore', 'breakBurst', 'foeblast', 'rootring', 'candles', 'crown', 'keg', 'bones', 'bash', 'tollBell', 'toll', 'smokeBloom', 'spark']) expect(STRIKES[a], a).toBeDefined(); });
+  it('起こす絵はすべて実在し、技の絵を借りない', () => {
+    const used = [...readFileSync(new URL('../../src/game/virtues.ts', import.meta.url), 'utf8').matchAll(/art: '(\w+)'/g)].map((m) => m[1]);
+    expect(used.length).toBeGreaterThan(15);
+    for (const a of used) { expect(BOONS[a] ?? STRIKES[a], a).toBeDefined(); expect(a in SKILLS, `${a} は技の絵`).toBe(false); }
+  });
   it('主ごとの傾向は実在する効果で、どの主の逸品にも偏って付く', () => {
     for (const [boss, list] of Object.entries(GIFTS)) for (const id of list) expect(VIRTUES[id], `${boss}:${id}`).toBeDefined();
     for (const u of Object.values(UNIQUES)) if (u.boss) expect(GIFTS[u.boss], u.boss).toBeDefined();

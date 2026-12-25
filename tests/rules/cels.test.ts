@@ -3,6 +3,7 @@
 import { afterAll, expect, test } from 'vitest';
 import { Sheet, clearCels, type Cel } from '../../src/render/cels';
 import { STRIKES, SWINGS, type Strike } from '../../src/render/strikes';
+import { BOONS, billCel, glassCel } from '../../src/render/boons';
 import { LOOKS } from '../../src/render/omens';
 import * as HZ from '../../src/render/hazards';
 
@@ -19,7 +20,7 @@ function blank(name: string, k: Strike, r: number): string[] {
   return out;
 }
 test('技と当たりと得物の振りは、どのコマにも絵がある', () => {
-  const bad = [...Object.entries(STRIKES).flatMap(([id, k]) => blank(id, k, 60)), ...Object.entries(SWINGS).flatMap(([id, l]) => l.flatMap((k, i) => blank(`${id}/${i}`, k, 48)))];
+  const bad = [...Object.entries({ ...STRIKES, ...BOONS }).flatMap(([id, k]) => blank(id, k, 60)), ...Object.entries(SWINGS).flatMap(([id, l]) => l.flatMap((k, i) => blank(`${id}/${i}`, k, 48)))];
   expect(bad).toEqual([]);
 });
 test('予兆の部品は、満ちるどの段でも、縁と中のどちらかに絵がある', () => {
@@ -29,13 +30,13 @@ test('予兆の部品は、満ちるどの段でも、縁と中のどちらか�
 });
 test('飛ぶ物・残る物・印は、どのコマにも絵がある', () => {
   const all: [string, (f: number) => Cel | null][] = [
-    ...['arrow', 'foearrow', 'spear', 'bone', 'blood', 'mote', 'oil', 'torch', 'keg'].map((l): [string, (f: number) => Cel | null] => [l, (f) => HZ.flyCel(l, 'pierce', 0.4, f * 0.07)]),
+    ...['arrow', 'foearrow', 'spear', 'bone', 'quill', 'blood', 'mote', 'oil', 'torch', 'keg'].map((l): [string, (f: number) => Cel | null] => [l, (f) => HZ.flyCel(l, 'pierce', 0.4, f * 0.07)]),
     ...(['fire', 'rot', 'oil', 'holy', 'blood', 'caltrops', 'ghost'] as const).map((l): [string, (f: number) => Cel | null] => [`patch ${l}`, (f) => HZ.patchCel(l, 30, 1, 0.3 + f * 0.1, 1, false)]),
     ...['rune', 'snare', 'jaw'].map((l): [string, (f: number) => Cel | null] => [`trap ${l}`, (f) => HZ.trapCel(l, 26, f / 7)]),
     ...['holy', 'fire', 'taint'].map((l): [string, (f: number) => Cel | null] => [`lantern ${l}`, (f) => HZ.lanternCel(l, f)]),
     ...['steel', 'holy', 'taint'].map((l): [string, (f: number) => Cel | null] => [`mark ${l}`, (f) => HZ.markCel(l, f)]),
     ...(['blade', 'cloth', 'dirt', 'leaf', 'rust', 'claw', 'cord', 'mist'] as const).map((l): [string, (f: number) => Cel | null] => [`glint ${l}`, (f) => HZ.glintCel(f % 5, l)]),
-    ['stuck', (f) => HZ.stuckCel(f)], ['smoke', (f) => HZ.smokeCel(f, f, 1)], ['fire', (f) => HZ.fireCel(f, f, 20)], ['bell', (f) => HZ.bellCel(0.4, f * 0.2)], ['keg', (f) => HZ.kegCel(0.4, f)], ['shroud', (f) => HZ.shroudCel(40, f)], ['hem', (f) => HZ.hemCel(f)], ['ward', (f) => HZ.wardCel(true, f)], ['ward back', (f) => HZ.wardCel(false, f)],
+    ['bill', billCel], ['glass', (f) => glassCel(f % 2 === 0, f * 9)], ['stuck', (f) => HZ.stuckCel(f)], ['smoke', (f) => HZ.smokeCel(f, f, 1)], ['fire', (f) => HZ.fireCel(f, f, 20)], ['bell', (f) => HZ.bellCel(0.4, f * 0.2)], ['keg', (f) => HZ.kegCel(0.4, f)], ['shroud', (f) => HZ.shroudCel(40, f)], ['hem', (f) => HZ.hemCel(f)], ['ward', (f) => HZ.wardCel(true, f)], ['ward back', (f) => HZ.wardCel(false, f)],
   ];
   const bad = all.flatMap(([id, make]) => Array.from({ length: 8 }, (_, f) => f).filter((f) => !make(f)).map((f) => `${id} ${f}`));
   expect(bad).toEqual([]);

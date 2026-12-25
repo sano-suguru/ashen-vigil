@@ -1,7 +1,7 @@
 // 残る物・飛ぶ物の絵：矢・槍・骨・血の玉、地に広がる火・油・沼・煙、据えた鐘、仕掛け、巡る灯。
 // 色の付いた玉や輪で済ませず、それぞれの物の形で描く。
 import { GLOW, Sheet, cel, dith, noise, rand, sizeOf, turnOf, type Cel, type P3 } from './cels';
-import { BLOOD, EARTH, FIRE, HERB, HOLY, ROT, STEEL, STONE, WAXFIRE, WOOD, bone, cage, chip, knot, spearHead, twine } from './strikes';
+import { BLOOD, BONE, EARTH, FIRE, HERB, HOLY, ROT, STEEL, STONE, WAXFIRE, WOOD, bone, cage, chip, knot, spearHead, twine } from './strikes';
 import { bellFrame, bellModel, jawModel, kegModel, lanternModel, potModel } from '../art/stack/fxprops';
 import type { Patch } from '../game/types';
 
@@ -23,6 +23,7 @@ const FLY: Record<string, Fly> = {
   spear: { reach: 48, up: 14, n: 4, fps: 16, draw(s, f) { // 石突きに結んだ赤い布が、飛ぶ間はためく。矢羽根の付いた矢と分ける
     shaft(s, -24, 8, 1.8, WOOD); s.stroke(Array.from({ length: 10 }, (_, i) => { const t = i / 9; return { p: [-20 - t * 20, Math.sin(t * 7 - f * 1.57) * 4 * t, 0] as P3, w: 5 * (1 - t * 0.6) }; }), (t, e) => (e > 0.72 ? 0x2c0c0c : Math.sin(t * 9 - f * 1.57) > 0 ? 0xb03a2c : 0x7a221e)); s.line([-20, 0, 0], [-17, 0, 0], 0x3a1210, 4); spearHead(s, [6, 0, 0], [26, 0, 0], 3.6); } },
   bone: { reach: 26, up: 18, n: 8, fps: 26, draw(s, f) { const at = spin(f / 16); bone(s, [0, 0, 0], at(1), 14, 3.4, 1.8); wake(s, -8, 12, f, [ROT[1], ROT[2], ROT[3]], 3); } },
+  quill: { reach: 30, up: 10, n: 2, fps: 20, draw(s, f) { wake(s, -10, 14, f, [BLOOD[0], BLOOD[2], BLOOD[3]], 2); s.blade([-13, 0, 0], [17, 0, 0], (t) => 2.7 * (1 - t) ** 0.7 + 0.3, (t, v) => (t < 0.14 ? BLOOD[1] : v < -0.2 ? BONE[0] : v < 0.4 ? BONE[1] : BONE[2]), 0x18130c); } }, // 串刺し人の棘
   blood: { reach: 46, up: 18, n: 4, fps: 14, draw(s, f) { // 固まった黒い血の槍。棘が立ち、芯に腐りの緑が走る
     s.stroke([{ p: [-34, 0, 0], w: 0.8 }, { p: [-20, Math.sin(f * 1.57) * 2.4, 0], w: 3 }, { p: [-8, 0, 0], w: 4 }], (t, e) => (rand(Math.floor(t * 14), f) < 0.35 * (1 - t) ? 0 : e > 0.6 ? BLOOD[3] : BLOOD[2]));
     for (const [x, sg] of [[-10, 1], [-3, -1], [4, 1], [10, -1]] as const) s.blade([x, 0, 0], [x - 7, sg * 7, sg * 3], (t) => 1.8 * (1 - t) + 0.3, (_t, v) => (v < 0 ? BLOOD[0] : BLOOD[3]), 0x0c0806);
@@ -64,13 +65,20 @@ export const stuckCel = (dir: number): Cel | null => { const a = turnOf(dir, 16)
 const PF: Record<Patch['kind'], { n: number; fps: number }> = { fire: { n: 4, fps: 7 }, oil: { n: 2, fps: 2 }, holy: { n: 3, fps: 4 }, rot: { n: 4, fps: 4 }, smoke: { n: 6, fps: 5 }, blood: { n: 1, fps: 1 }, bell: { n: 1, fps: 1 }, ghost: { n: 3, fps: 4 }, caltrops: { n: 1, fps: 1 } };
 /** 縁の欠けた、地形に沿う形。種ごとに違う。 */
 const lobe = (x: number, y: number, r: number, q: number): number => { const a = Math.atan2(y, x); return Math.hypot(x, y) / (r * (0.8 + 0.34 * noise(Math.cos(a) * 1.8 + 11, Math.sin(a) * 1.8 + 11, q))); };
+/** 火の床に残る物。広い火（火壺）は割れた壺の破片、狭い火（燃え道・野焼き）は踏んだ足跡と散った藁。炎だけにすると、どの火も同じに見える。 */
+function litter(s: Sheet, r: number, q: number): void {
+  if (r >= 36) for (let i = 0; i < 7; i++) { const a = i * 0.9 + q, d = r * (0.72 + 0.3 * rand(i, q, 3)), b = i * 1.7, w = 3 + 2 * rand(i, q, 4), p: P3 = [Math.cos(a) * d, Math.sin(a) * d, 1]; s.blade(p, [p[0] + Math.cos(b) * w * 1.6, p[1] + Math.sin(b) * w * 1.6, 2], (t) => w * 0.7 * (1 - t * 0.6), (_t, v) => (v < -0.2 ? 0xd08a60 : v < 0.4 ? 0x9a5636 : 0x5e3220), INK); }
+  else { for (const [x, y] of [[-7, -5], [6, 5]] as const) { s.stroke([{ p: [x + 4, y, 0], w: 5.4 }, { p: [x - 3, y, 0], w: 4 }], 0x080605); } for (let i = 0; i < 9; i++) { const a = i * 0.7 + q, d = r * (0.7 + 0.45 * rand(i, q, 3)), b = i * 2.1; s.line([Math.cos(a) * d, Math.sin(a) * d, 0], [Math.cos(a) * d + Math.cos(b) * 6, Math.sin(a) * d + Math.sin(b) * 6, 0], i % 3 ? 0xc09a50 : FIRE[2] + G, 1.2); } }
+}
 /** 地面に広がった所。keep は消え際に減る。 */
 export function patchCel(kind: Patch['kind'], r0: number, id: number, t: number, keep: number, foe: boolean): Cel | null {
   const P = PF[kind], f = Math.floor(t * P.fps + id) % P.n, q = id % 4, r = sizeOf(r0), k = Math.ceil(keep * 4) / 4; if (k <= 0) return null;
   return cel(`patch|${kind}|${r}|${q}|${f}|${k}|${foe ? 1 : 0}`, () => {
     const s = new Sheet(0, r + 6, 4), cut = (X: number, Y: number): boolean => k < 1 && !dith(X, Y, k);
-    if (kind === 'fire') s.plane(0, 0, 0, r + 4, (x, y, X, Y) => { const d = lobe(x, y, r, q); if (d > 1 || cut(X, Y)) return 0; const v = noise(x * 0.16 + 40, y * 0.16 + 40 + f * 0.4, q); if (d > 0.86) return dith(X, Y, 0.7) ? (v > 0.56 ? FIRE[4] + G : 0x1c1310) : 0; return v > 0.7 ? FIRE[2] + G : v > 0.6 ? FIRE[3] + G : v > 0.52 ? FIRE[5] : dith(X, Y, 0.8) ? 0x17110e : 0x241812; });
-    else if (kind === 'oil') s.plane(0, 0, 0, r + 4, (x, y, X, Y) => { const d = lobe(x, y, r, q); if (d > 1 || cut(X, Y)) return 0; const v = noise(x * 0.07 + 10 + f * 0.1, y * 0.13 + 10, q); if (d > 0.93) return 0x37302a; return v > 0.71 ? 0x5a5650 : v > 0.68 ? 0x3c4248 : v < 0.25 && dith(X, Y, 0.4) ? 0x2c2428 : 0x14110f; });
+    if (kind === 'fire') s.plane(0, 0, 0, r + 4, (x, y, X, Y) => { const d = lobe(x, y, r, q); if (d > 1 || cut(X, Y)) return 0; const v = noise(x * 0.16 + 40, y * 0.16 + 40 + f * 0.4, q); if (d > 0.86) return dith(X, Y, 0.7) ? (v > 0.56 ? FIRE[4] + G : 0x1c1310) : 0; return v > 0.7 ? FIRE[2] + G : v > 0.6 ? FIRE[3] + G : v > 0.52 ? FIRE[5] : dith(X, Y, 0.8) ? 0x17110e : 0x241812; }), litter(s, r, q);
+    else if (kind === 'oil') { // 飴色の縁、褐色の面、流れに沿って巻く艶と虹の膜。黒一色の面にすると、地に開いた穴に見える
+      s.plane(0, 0, 0, r + 4, (x, y, X, Y) => { const d = lobe(x, y, r, q); if (d > 1 || cut(X, Y)) return 0; const u = noise(x * 0.045 + 20, y * 0.045 + 20, q) * 5 + f * 0.12, v = noise(x * 0.07 + Math.sin(u) * 0.9 + 30, y * 0.07 + Math.cos(u) * 0.9 + 30, q + 4), band = Math.abs(((v * 7) % 1) - 0.5); if (d > 0.95) return dith(X, Y, 0.7) ? 0x6e4a24 : 0; if (d > 0.88) return y < 0 ? 0x7a5630 : 0x4a3018; if (v > 0.68 && band < 0.1) return 0xa88450; if (v > 0.6 && band < 0.22) return 0x5e452b; if (v < 0.36 && band < 0.12) return [0x5c4a70, 0x3c6068, 0x6c5a30][Math.floor(v * 23) % 3]; return v > 0.5 ? 0x3a2817 : 0x291c11; });
+      for (let i = 0; i < 7; i++) { const a = i * 0.9 + q, d = r * (0.98 + 0.12 * rand(i, q, 3)), k = 2 * rand(i, q, 4); const [X, Y] = s.at([Math.cos(a) * d, Math.sin(a) * d, 0]); const w = 2 + Math.round(k * 1.6); for (let v = -2; v <= 2; v++) for (let u = -w; u <= w; u++) if (Math.hypot(u / w, v / 2.2) <= 1) s.dot(Math.round(X) + u, Math.round(Y) + v, v < 0 ? 0x7a5630 : 0x291c11); } }
     else if (kind === 'rot') { // 黒い泥の沼：緑は縁の滲みと泡だけに使う。面に散らすと迷彩柄に見える
       s.plane(0, 0, 0, r + 4, (x, y, X, Y) => { const d = lobe(x, y, r, q); if (d > 1 || cut(X, Y)) return 0; const v = noise(x * 0.09 + 30, y * 0.2 + 30 + f * 0.1, q); return d > 0.93 ? (dith(X, Y, 0.75) ? ROT[3] : 0) : d > 0.84 ? (dith(X, Y, 0.6) ? ROT[4] : 0x11140c) : v > 0.7 && v < 0.74 ? ROT[3] : dith(X, Y, 0.5 + v * 0.5) ? 0x11140c : 0x1a2012; });
       for (let i = 0; i < 2 + r / 40; i++) { const a = i * 2.9 + q, d = r * 0.5 * rand(i, q, 7) + r * 0.12; for (let u = 0; u < 3; u++) s.stroke(Array.from({ length: 6 }, (_, k) => { const t = k / 5; return { p: [Math.cos(a) * d - 6 + 12 * t, Math.sin(a) * d + u * 6, 7 * Math.sin(t * 3.14) * (1 - u * 0.2)] as P3, w: 2 }; }), (_t, e) => (e < 0.5 ? 0x9a9068 : 0x4c4830)); }

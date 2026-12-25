@@ -65,9 +65,14 @@ const RUNS = {
           if (id === 'miniature' && i === 126) seen = 1;
           if (i >= 420 && i % 20 === 0) hurtHero(g, ['furnace', 'window'].includes(id) ? 1e5 * 0.6 : 40, 'blunt', g.hero.x + 30, g.hero.y - 4, { foe: g.foes[0] });
           if (id === 'pawned' && i === 118) g.hero.spirit = 0;
+          if (id === 'gatewall' && i === 418) { const f = g.foes[0]; f.x = g.hero.x + 40; f.y = g.hero.y; } // 押し返せるのは前からの一打だけ
           stage.step(1, { attack: i < 100 || (i > 190 && i < 420), skills: i === 120 || i === 470 ? 1 : 0, dodge: i === 160 || i === 455, flask: i === 185, ax: g.hero.x + 80, ay: g.hero.y, mx: i > 156 && i < 175 ? 1 : 0, my: 0 });
         }
-        for (const n of [2, 5, 9]) { stage.step(n, { ax: g.hero.x + 80, ay: g.hero.y }); stage.draw(0); stage.settle(2); stage.cells.push({ img: stage.crop(g.hero.x + 24, g.hero.y, 300, 220, 14), label: o.nolabel ? '' : `${seen ? '' : '×'}${v.owner} ${id}` }); }
+        const prey = id === 'bounty' ? g.foes.find((f) => f.id === g.works.bounty) : null; if (prey) { prey.x = g.hero.x + 44; prey.y = g.hero.y; }
+        for (const [k, n] of (id === 'duel' ? [8, 3, 7] : id === 'bounty' ? [12, 30, 7] : id === 'belfry' || id === 'tally' ? [4, 9, 14] : [2, 5, 9]).entries()) {
+          if (id === 'duel' && k === 1) { g.hero.x = HOME.x; g.hero.y = HOME.y; g.foes.length = 0; put(34, 0, 1e7); for (let j = 0; j < 60 && !window.lychgate.renderer.fx.plays.some((q) => q.id === 'riposteLine'); j++) stage.step(1, { ax: g.hero.x + 80, ay: g.hero.y, attack: j % 2 === 0 }); }
+          if (prey && k === 1) { prey.hp = 1; }
+          stage.step(n, { ax: g.hero.x + 80, ay: g.hero.y, attack: (id === 'duel' || id === 'bounty') && k === 1 }); stage.draw(0); stage.settle(2); stage.cells.push({ img: stage.crop(g.hero.x + 24, g.hero.y, 300, 280, 34), label: o.nolabel ? '' : `${seen ? '' : '×'}${v.owner} ${id}` }); }
       }
     }, [only, o]);
     await s.sheet(`${name}.png`, 6);

@@ -1,7 +1,7 @@
 // 技と一打の絵。一つの技に一つの絵を持たせ、光を消しても、名前を隠しても、何が起きたかを言えるようにする（設計書「描画」）。
 // 色と形の決まり：斬＝青白い鋼の三日月と血／突＝白い芯の針と穂先／打＝土と石と黒いひび／火＝舌の形の炎と黒煙／聖＝象牙と金の、鐘・灯・硝子の形／穢＝病んだ緑と黒の、骨と触手。
 import { GLOW, Sheet, dith, noise, rand, sizeOf, type P3 } from './cels';
-import { bellModel, chimeModel, handModel, jawModel, ribModel } from '../art/stack/fxprops';
+import { bellModel, censerModel, chimeModel, handModel, jawModel, ribModel } from '../art/stack/fxprops';
 
 const G = GLOW;
 export const STEEL = [0xf4f9ff, 0xc6d6ea, 0x8399b8, 0x4c5f80, 0x28334a] as const, BLOOD = [0xc23a34, 0x8c2220, 0x5a1516, 0x340c0e] as const;
@@ -125,7 +125,7 @@ export function fireball(s: Sheet, r: number, t: number, q: number, z = 6): void
   }
 }
 /** 炎の舌を輪や面に並べる。 */
-function flames(s: Sheet, n: number, r: number, h: number, f: number, q: number, k = 1, inner = 0): void {
+export function flames(s: Sheet, n: number, r: number, h: number, f: number, q: number, k = 1, inner = 0): void {
   const list = Array.from({ length: n }, (_, i) => { const a = i * 2.399 + q, d = inner + (r - inner) * Math.sqrt((i + 0.5) / n); return { x: Math.cos(a) * d, y: Math.sin(a) * d, i }; }).sort((a, b) => s.at([a.x, a.y, 0])[1] - s.at([b.x, b.y, 0])[1]);
   for (const { x, y, i } of list) { const w = 0.62 + 0.38 * Math.sin(f * 2.1 + i * 1.9), H = h * (0.55 + 0.6 * rand(i, q, 61)) * w * k; if (H > 2) s.tongue([x, y, 0], H, H * 0.52 + 1.5, FIRE, rand(i, q + f, 62), 0.12 * Math.sin(f + i)); }
 }
@@ -155,7 +155,7 @@ export function bone(s: Sheet, c: P3, d: P3, len: number, w = 2.6, bow = 1.6): v
   const ball = (x: number, y: number, r: number, ink: boolean): void => { const R = Math.ceil(r + 1); for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (Math.hypot(i, j) <= r + (ink ? 1 : 0)) s.dot(Math.round(x + i), Math.round(y + j), ink ? 0x1a1610 : j < -r * 0.2 ? BONE[0] : j < r * 0.5 ? BONE[1] : BONE[2]); };
   for (const ink of [true, false]) { const n = Math.max(3, Math.ceil(L)); for (let i = 0; i <= n; i++) { const t = i / n, b = Math.sin(t * 3.1416) * bow; ball(x0 + (x1 - x0) * t + nx * b, y0 + (y1 - y0) * t + ny * b, k * (0.62 + 0.5 * Math.abs(t * 2 - 1) ** 2), ink); } if (L > w * 1.5) for (const [x, y] of [[x0, y0], [x1, y1]]) for (const g of [-1, 1]) ball(x + nx * g * k * 0.95, y + ny * g * k * 0.95, k * 0.95, ink); }
 }
-const HEMP = [0xd8bc84, 0xa8854e, 0x74562e, 0x2a1c10] as const;
+export const HEMP = [0xd8bc84, 0xa8854e, 0x74562e, 0x2a1c10] as const;
 /** 撚った縄。斜めの撚り目が道のりに沿って並ぶ（横縞にすると鎖に見える）。 */
 export function twine(s: Sheet, pts: readonly P3[], half: number): void {
   const q = pts.map((p) => s.at(p)), len = [0]; for (let i = 1; i < q.length; i++) len[i] = len[i - 1] + Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]);
@@ -194,18 +194,18 @@ export const WAXFIRE = [0xfffbe6, 0xffe9a8, 0xf0c25a, 0xc88a34] as const;
 /** 縁の欠けた塊を地に置く。f は中心からの割合。 */
 const blob = (s: Sheet, r: number, q: number, f: (d: number, X: number, Y: number) => number): void => s.plane(0, 0, 0, r * 1.3, (x, y, X, Y) => { const a = Math.atan2(y, x), d = Math.hypot(x, y) / (r * (0.75 + 0.5 * noise(Math.cos(a) * 1.6 + 7, Math.sin(a) * 1.6 + 7, q))); return d < 1 ? f(d, X, Y) : 0; });
 /** 骨の欠片。 */
-function shard(s: Sheet, p: P3, a: number, len: number, w = 2.2): void { const q: P3 = [p[0] + Math.cos(a) * len, p[1] + Math.sin(a) * len, p[2]]; s.stroke([{ p, w: w + 1.6 }, { p: q, w: 1.6 }], 0x1c1810); s.stroke([{ p, w }, { p: q, w: 0.7 }], (t) => BONE[t > 0.6 ? 0 : 1]); s.put(p, BONE[0], 0, 2, 2); }
-const at4 = (f: number, a: readonly number[]): number => a[Math.min(a.length - 1, f)];
+export function shard(s: Sheet, p: P3, a: number, len: number, w = 2.2): void { const q: P3 = [p[0] + Math.cos(a) * len, p[1] + Math.sin(a) * len, p[2]]; s.stroke([{ p, w: w + 1.6 }, { p: q, w: 1.6 }], 0x1c1810); s.stroke([{ p, w }, { p: q, w: 0.7 }], (t) => BONE[t > 0.6 ? 0 : 1]); s.put(p, BONE[0], 0, 2, 2); }
+export const at4 = (f: number, a: readonly number[]): number => a[Math.min(a.length - 1, f)];
 /** 0 から 1 の山なり。端で負の小数にならないようにする（負の数の小数乗は NaN になり、絵が黙って消える）。 */
-const hump = (t: number, p = 1): number => Math.max(0, Math.sin(Math.max(0, Math.min(1, t)) * 3.14159)) ** p;
-const EDGE = 0x12141b;
+export const hump = (t: number, p = 1): number => Math.max(0, Math.sin(Math.max(0, Math.min(1, t)) * 3.14159)) ** p;
+export const EDGE = 0x12141b;
 /** 槍の穂先：鎬で明暗の分かれる木の葉形。突きの技は、光の筋でなくこの形の残像で見せる。 */
 export function spearHead(s: Sheet, base: P3, tip: P3, w: number, keep = 1, ramp: readonly number[] = STEEL, ink = true): void {
   s.blade(base, tip, (t) => w * (t < 0.24 ? 0.32 + t * 2.8 : ((1 - t) / 0.76) ** 0.85), (t, v, X, Y) => (keep < 1 && noise(X * 0.4 + 90, Y * 0.55 + 90, 5) * 0.75 + (1 - t) * 0.4 > keep + 0.12 ? 0 : Math.abs(v) < 0.2 && t > 0.08 ? ramp[0] : v < 0 ? (v < -0.75 ? ramp[0] : ramp[1]) : v > 0.75 ? ramp[3] : ramp[2]), ink ? EDGE : 0);
 }
 /** 柄。 */
 /* 薄れる時は、網点で全体を透かさず、根元から欠けていく */
-const pole = (s: Sheet, a: P3, b: P3, w: number, keep = 1): void => s.blade(a, b, () => w, (_t, v, X, Y) => (keep < 1 && !dith(X + 64, Y + 64, keep) ? 0 : v < 0 ? WOOD[0] : WOOD[2]), EDGE);
+export const pole = (s: Sheet, a: P3, b: P3, w: number, keep = 1): void => s.blade(a, b, () => w, (_t, v, X, Y) => (keep < 1 && !dith(X + 64, Y + 64, keep) ? 0 : v < 0 ? WOOD[0] : WOOD[2]), EDGE);
 /** 裂けた地の溝：手前の壁は影、奥の壁は切り立った断面が見える。half は端からの割合での半分の幅。打撃の丸い窪みやひびと、刃の一打を分ける。 */
 function cleft(s: Sheet, x0: number, x1: number, half: (t: number) => number, q: number, turn = 0, y0 = 0): void {
   const c = Math.cos(turn), n = Math.sin(turn);
@@ -219,7 +219,7 @@ function cleft(s: Sheet, x0: number, x1: number, half: (t: number) => number, q:
   });
 }
 /** 割れて跳ね起きた地の板。角のある平たい断面で、上の縁だけが明るい。lean は倒れる向き。 */
-function slab(s: Sheet, x: number, y: number, dir: number, w: number, h: number, lean: number, ramp: readonly number[] = EARTH, q = 0): void {
+export function slab(s: Sheet, x: number, y: number, dir: number, w: number, h: number, lean: number, ramp: readonly number[] = EARTH, q = 0): void {
   const c = Math.cos(dir), n = Math.sin(dir), lx = -n * lean, ly = c * lean, P = (u: number, v: number): [number, number] => s.at([x + c * u + lx * v, y + n * u + ly * v, v]);
   const k = 0.1 + 0.6 * rand(q, 1), a = P(-w, 0), b = P(w, 0), d = P(w * k, h), e = P(-w * (0.2 + 0.6 * rand(q, 2)), h * (0.5 + 0.35 * rand(q, 3))), poly = [a, b, d, e];
   const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]), inside = (X: number, Y: number, g: number): number => { let m = Infinity; const area = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]), sg = area > 0 ? 1 : -1; for (let i = 0; i < 4; i++) { const p = poly[i], r = poly[(i + 1) % 4], ex = r[0] - p[0], ey = r[1] - p[1], l = Math.hypot(ex, ey) || 1; m = Math.min(m, (sg * (ex * (Y - p[1]) - ey * (X - p[0]))) / l + g); } return m; };
@@ -295,11 +295,11 @@ export const STRIKES: Record<string, Strike> = {
     ground(s, f, r, q) { for (let i = 0; i < 7; i++) { const a = i * 0.9 + q * 2 + f * 0.8; s.puff([Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8, 2], 4.5, EARTH, 0.7 - f * 0.12, i); } },
     air(s, f, r, q) { const a = q * 2.1 + f * 1.9; slash(s, { r, w: 13, a0: a, a1: a + 5.4, head: 1, tail: at4(f, [0.35, 0.05, 0.1, 0.45]), z: 14, keep: f === 3 ? 0.6 : 1, seed: q }); slash(s, { r: r * 0.7, w: 6, a0: a + 2.6, a1: a + 6.2, head: 1, tail: 0.2, z: 18, keep: 0.75, seed: q + 5, glow: 0 }); } }),
   // ── 両手武器
-  leap: D({ n: 8, fps: 16, turn: 16, reach: (r) => r * 1.45, up: 74, ahead: -6, seeds: 2, // 大剣の落ちた一直線の大きな裂け目。両脇の地が、本を開くように外へ起きる
+  leap: D({ n: 8, fps: 16, turn: 16, reach: (r) => r * 1.45, up: 74, ahead: -6, front: -14, seeds: 2, // 起きた板は主人公の奥に描く。大剣の落ちた一直線の大きな裂け目。両脇の地が、本を開くように外へ起きる
     ground(s, f, r, q) { const k = at4(f, [0.75, 1]); cleft(s, -r * 0.95 * k, r * 1.2 * k, (t) => hump(t, 0.7) * r * 0.2 + 0.4, q); for (const [x, sg, l] of [[-0.5, 1, 0.5], [-0.1, -1, 0.6], [0.34, 1, 0.6], [0.6, -1, 0.45]] as const) s.stroke([{ p: [x * r, sg * r * 0.12, 0], w: 5 }, { p: [(x + 0.1) * r, sg * r * (0.12 + l * 0.5 * k), 0], w: 3 }, { p: [(x + 0.06) * r, sg * r * (0.12 + l * k), 0], w: 0.8 }], (_t, e) => (e > 0.7 ? EARTH[2] : 0x0a0806)); },
     air(s, f, r, q) { const k = at4(f, [0.7, 1.15, 1.2, 1.1, 0.9, 0.62, 0.34, 0.12]);
       const list: [number, number, number][] = []; for (const sg of [-1, 1]) for (let i = 0; i < 5; i++) list.push([r * (-0.62 + i * 0.34 + 0.12 * rand(i, q, sg)), sg, i]);
-      list.sort((a, b) => s.at([a[0], a[1] * r * 0.24, 0])[1] - s.at([b[0], b[1] * r * 0.24, 0])[1]); for (const [x, sg, i] of list) slab(s, x, sg * (r * 0.25 - Math.abs(x) * 0.12), 0, r * (0.15 + 0.07 * rand(i, sg + 2, q)), (9 + 16 * rand(i, sg + 4, q) + 6 * hump((x / r + 1) / 2)) * k * (r / 60), sg * 1.1, EARTH, i * 3 + sg + q + 5);
+      list.sort((a, b) => s.at([a[0], a[1] * r * 0.24, 0])[1] - s.at([b[0], b[1] * r * 0.24, 0])[1]); for (const [x, sg, i] of list) { const y = sg * (r * 0.25 - Math.abs(x) * 0.12), h = (9 + 16 * rand(i, sg + 4, q) + 6 * hump((x / r + 1) / 2)) * k * (r / 60), Y = s.at([x, y, 0])[1]; /* 主人公より手前の板は、足首より上へ立てない */ slab(s, x, y, 0, r * (0.15 + 0.07 * rand(i, sg + 2, q)), Y > -2 && Math.abs(s.at([x, y, 0])[0]) < 30 ? Math.min(h, Y + 5) : h, sg * 1.1, EARTH, i * 3 + sg + q + 5); }
       rocks(s, 8, r * 0.2, r * 1.1, 26, 0.08 + f * 0.12, q, EARTH, 3);
       if (f < 3) s.blade([-16, 0, 72], [6, 0, 0], (t) => at4(f, [8, 6, 3]) * (0.25 + t * 0.75), (t, v, X, Y) => (!dith(X, Y, [1.2, 0.75, 0.4][f] * (0.35 + t)) ? 0 : v < -0.6 ? STEEL[0] + G : v < -0.1 ? STEEL[1] : v < 0.2 ? STEEL[3] : STEEL[2])); } }),
   wave: D({ n: 8, fps: 15, turn: 16, reach: () => 44, up: 40, seeds: 3, // 前へ走る裂け目：続いた一本の溝から、刃の形に尖った岩が進む向きへ斜めに突き出る
@@ -329,8 +329,10 @@ export const STRIKES: Record<string, Strike> = {
       s.plane(0, 0, 0, r * 0.8, (x, y, X, Y) => { const a = Math.atan2(y, x), d = Math.hypot(x, y) / (r * (0.42 + 0.34 * noise(a * 7 + 30, 3, 2))); return Math.abs(a) > 0.74 || d > 1 || d < 0.18 ? 0 : d > 0.86 ? (dith(X, Y, 0.7) ? EARTH[0] : 0) : noise(a * 16 + 50, d * 2, 6) > 0.55 ? 0x1a140e : dith(X, Y, 1.15 - d * 0.6) ? EARTH[4] : 0; }); },
     air(s, f, r) { const t = (f + 0.6) / 7; for (let i = 0; i < 34; i++) { const a = -0.8 + 1.6 * ((i * 0.618) % 1), v = r * (0.35 + 0.85 * rand(i, 2)), h = 22 * (0.4 + rand(i, 3)), z = Math.max(0, 6 + 4 * h * t * (1 - t) - 6 * t), k = 1.6 + 2.6 * rand(i, 4) * (1 - t * 0.5), p: P3 = [Math.cos(a) * (12 + v * t), Math.sin(a) * (12 + v * t), z]; if (rand(i, 6) < t * t * 0.8) continue; s.stroke([{ p: [p[0] - Math.cos(a) * 9 * (1 - t), p[1] - Math.sin(a) * 9 * (1 - t), z - 3 * (1 - t * 2)], w: k * 0.6 }, { p, w: k * 1.7 }], (_u, e) => EARTH[e > 0.6 ? 3 : (i % 3 === 0 ? 0 : 1)]); }
       if (f < 5) [-0.5, 0.5, 0].forEach((a, i) => { const to = r * at4(f, [0.72, 0.98, 1.02, 1.04, 1.05]) * (i === 2 ? 1.04 : 0.94), k = at4(f, [1, 1, 0.8, 0.5, 0.28]), P = (u: number): P3 => [Math.cos(a) * u, Math.sin(a) * u, 14]; pole(s, P(to * 0.52), P(to - 20), 0.9, k * 0.6); spearHead(s, P(to - 22), P(to), 4, k); }); } }),
-  flurry: D({ n: 6, fps: 22, turn: 64, reach: (r) => r + 14, up: 30, ahead: 30, // 時間差の穂先の列：伸びていく同じ穂先が、間を置いて三つ残る
+  jab: D({ n: 6, fps: 22, turn: 64, reach: (r) => r + 14, up: 30, ahead: 30, // 槍のふつうの突き：伸びていく同じ穂先が、間を置いて三つ残る
     air(s, f, r) { for (let i = 0; i < 3; i++) { const born = i, age = f - born; if (age < 0 || age > 3) continue; const to = r * (0.52 + i * 0.24), k = at4(age, i === 2 ? [1, 1, 0.7, 0.4] : [0.8, 0.5, 0.3, 0.15]); if (i === 2 && age < 2) pole(s, [to - 40, 0, 13], [to - 17, 0, 13], 0.9, 0.7 - age * 0.3); spearHead(s, [to - 19, 0, 13], [to, 0, 13], 3.6, k, i === 2 ? STEEL : [STEEL[1], STEEL[2], STEEL[3], STEEL[4]], i === 2); } if (f > 2) spray(s, 5, [r * 0.9, 0, 13], 0, 0.5, 16, 7, (f - 2) / 4, BLOOD, 2, 1.8); } }),
+  flurry: D({ n: 5, fps: 19, turn: 64, reach: (r) => r + 14, up: 44, down: 8, ahead: 30, // 乱れ突き：高さも向きもばらばらの短い穂先が、扇に散って次々に出る。一本の長い穂（貫き）と、最初のコマから形で分かれる
+    air(s, f, r) { const L = [[0.3, 0.7, 24], [-0.34, 0.86, 6], [0.02, 0.98, 30], [-0.16, 0.74, 19], [0.2, 0.92, 2]] as const; for (const i of [0, 1, 2, 3, 4]) { const [a, k, z] = L[i], age = f - (i >> 1); if (age < 0 || age > 3) continue; const to = r * k * at4(age, [0.92, 1]), keep = at4(age, [1, 1, 0.55, 0.25]), P = (u: number): P3 => [Math.cos(a) * u, Math.sin(a) * u, 13 + (z - 13) * Math.min(1, u / (r * 0.8))]; s.blade(P(to * 0.42), P(to - 15), (t) => 0.4 + t * 1.3, (t, v) => (rand(Math.floor(t * 9), i, f) < 0.2 + age * 0.22 ? 0 : v < 0 ? STEEL[2] : STEEL[3])); spearHead(s, P(to - 17), P(to), 3.4, keep); if (age === 1) spray(s, 4, P(to), a, 0.6, 13, 6, 0.4, BLOOD, i, 1.8); } } }),
   recall: D({ n: 5, fps: 18, turn: 1, reach: () => 24, up: 30, ground(s, f) { s.plane(0, 0, 0, 9, (x, y) => { const d = Math.hypot(x, y); return d < 4 ? 0x0c0a08 : d < 7 - f * 0.4 && rand(Math.floor(Math.atan2(y, x) * 4), 2) < 0.8 ? EARTH[y * s.c > 0 ? 1 : 3] : 0; }); }, air(s, f) { rocks(s, 8, 3, 20, 20, 0.12 + f * 0.17, 3, EARTH, 3); if (f < 3) spearHead(s, [0, 0, 4 + f * 9], [0, 0, 22 + f * 9], 4, 1 - f * 0.3); } }),
   // ── 鈍器
   crush: D({ n: 8, fps: 17, turn: 1, reach: (r) => r * 1.7, up: 66, ahead: -4, seeds: 2, // 真上から潰した丸い窪み。灰色の石が輪のまま真上へ噴く
@@ -475,7 +477,7 @@ const blunt = (a0: number, a1: number, ky: number, dz: number): Strike => D({ n:
 export const SWINGS: Record<string, readonly Strike[]> = {
   sword: arcs([[-1.75, 1.15, -0.22, 0.06, 1], [1.5, -1.35, -0.2, 0, 0], [-1.75, 1.75, 0, 0, 0]], { w: 9 }),
   great: [...arcs([[-1.8, 1.4, -0.24, 0.05, 2], [1.7, -1.6, -0.18, 0, 0]], { w: 13, heavy: true }), STRIKES.leap],
-  spear: [STRIKES.flurry, STRIKES.flurry, D({ ...STRIKES.pierce, reach: (r) => r + 14 })],
+  spear: [STRIKES.jab, STRIKES.jab, D({ ...STRIKES.pierce, reach: (r) => r + 14 })],
   mace: [blunt(-1.5, 0.9, -0.24, 4), blunt(1.3, -1, 0.2, -2), STRIKES.crush],
   bow: [STRIKES.volley, STRIKES.volley, STRIKES.volley],
   rite: [STRIKES.sending, STRIKES.sending, STRIKES.nova],
@@ -484,8 +486,11 @@ export const SWINGS: Record<string, readonly Strike[]> = {
 SWINGS.great = [SWINGS.great[0], SWINGS.great[1], D({ n: 7, fps: 17, turn: 16, reach: (r) => r * 1.5, up: 60, ahead: 2,
   ground(s, _f, r) { s.stroke([{ p: [-r * 0.6, 0, 0], w: 3 }, { p: [0, 1, 0], w: 9 }, { p: [r * 0.6, -2, 0], w: 6 }, { p: [r * 1.25, 1, 0], w: 1 }], (_t, e) => (e > 0.74 ? EARTH[1] : e > 0.5 ? EARTH[3] : 0x0d0a07)); cracks(s, r * 0.7, 1, 6, 13, { wide: 2 }); },
   air(s, f, r) { if (f < 3) s.stroke(Array.from({ length: 14 }, (_, i) => { const a = 2.1 - (i / 13) * 2.3; return { p: [-r * 0.7 + Math.cos(a) * r * 1.15, 0, 6 + Math.sin(a) * 46] as P3, w: (i / 13) * [15, 11, 5][f] + 0.8 }; }), (t, e) => (f && rand(Math.floor(t * 26), f) < f * 0.2 ? 0 : e > 0.72 ? STEEL[3] : e > 0.4 ? STEEL[1] : STEEL[0] + G)); for (const [x, y, h] of [[-8, -7, 9], [2, 8, 13], [14, -8, 11], [24, 6, 8]] as const) s.stroke([{ p: [x, y, 0], w: 7 }, { p: [x + 3, y * 1.6, h * at4(f, [0.8, 1.2, 1.1, 0.9, 0.7, 0.4, 0.15])], w: 1.4 }], (t, e) => (e > 0.75 ? EARTH[4] : t > 0.65 ? EARTH[0] : EARTH[2])); rocks(s, 8, 6, r, 24, 0.1 + f * 0.14, 6); if (f < 5) dust(s, 7, r * (0.45 + f * 0.13), 8, 0.9 - f * 0.18, 5); } })];
-/** 祭具の三段目：足元の灯が一度だけ円に起きる。 */
-SWINGS.rite = [STRIKES.sending, STRIKES.sending, D({ n: 6, fps: 16, turn: 1, reach: (r) => r + 8, up: 30, light: [[255, 230, 160], 0.18], ground(s, f, r) { candles(s, 14, r * at4(f, [0.4, 0.7, 0.92, 1, 1, 1]), 1 - f * 0.12, f); } })];
+/** 祭具の三段目：鎖の先の香炉を大きく振り回し、香の煙が弧に尾を引く。地に灯を並べる絵は敵の大技に使うので、こちらでは使わない。 */
+SWINGS.rite = [STRIKES.sending, STRIKES.sending, D({ n: 7, fps: 16, turn: 16, reach: (r) => r + 14, up: 42, light: [[255, 200, 120], 0.12],
+  air(s, f, r) { const a0 = -2.7, a = a0 + 5.6 * at4(f, [0.24, 0.5, 0.74, 0.92, 1, 1, 1]), d = r * at4(f, [0.7, 0.9, 1, 1, 0.98, 0.9, 0.8]), n = Math.round((a - a0) / 0.17);
+    for (let i = 0; i < n; i++) { const b = a0 + 0.17 * i, age = (a - b) / 5.6 + f * 0.06; if (age > 0.95) continue; s.puff([Math.cos(b) * d * (1 + age * 0.05), Math.sin(b) * d * (1 + age * 0.05), 12 + age * 13], 2.4 + 4.6 * Math.min(1, age * 2.4), [0xece4d0, 0xc0b69e, 0x8c826e, 0x5e5648], 1 - age * 0.95, i); if (i % 3 === 0 && age < 0.5) s.put([Math.cos(b) * d, Math.sin(b) * d, 9 - age * 14], FIRE[2], 1, 1, 2); }
+    if (f < 6) { const e: P3 = [Math.cos(a) * d, Math.sin(a) * d, 9], m = Math.round(d / 5); for (let i = 3; i < m; i++) { const t = i / m; link(s, [e[0] * t, e[1] * t, 18 + (12 - 18) * t - Math.sin(t * 3.14) * 3], i % 2 === 0, [0xe0b858, 0x9a7030, 0x4c3414]); } s.model(censerModel(), [e[0], e[1], 4], a); } } })];
 
 // ───── 当たった手応え（傷の種類 × 体の作り）
 
@@ -499,9 +504,10 @@ const hitArt = (wound: string, stuff: Stuff, big: boolean): Strike => { const L 
     else if (wound === 'pierce') { const out = [6, 16, 13, 5][f] ?? 0; if (f < 4) spearHead(s, [out * L - 15 * L, 0, 0], [out * L, 0, 0], 3 * L, 1 - f * 0.2); /* 背へ抜けた穂先と、口を開けた傷 */ s.blade([1, -3.4 * L, 2 * L], [1, 3.4 * L, -2 * L], (t) => (2.6 - f * 0.4) * hump(0.1 + t * 0.8), (_t, v) => (v < -0.3 ? BLOOD[0] : BLOOD[3]));  }
     else if (wound === 'blunt') { const n = big ? 9 : 6; for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + rand(i, q), d = (4 + 20 * t * (0.6 + 0.6 * rand(i, q, 2))) * L; chip(s, ...s.at([4 * t, Math.cos(a) * d, Math.sin(a) * d * 0.8 - 8 * t * t]), (2.6 - t * 1.4) * L, i + q, stuff === 'metal' ? STONE : OUT[stuff]); } dust(s, big ? 6 : 4, 6 + f * 4, 4.5 * L, 0.8 - f * 0.2, q, STONE, 0); }
     else if (wound === 'fire') { for (let i = 0; i < (big ? 6 : 4); i++) { const a = i * 1.6 + q; s.tongue([Math.cos(a) * 6 * L, Math.sin(a) * 6 * L, -7 + f * 3], (17 - f * 4) * L * (0.7 + 0.4 * rand(i, q)), 6 * L * (1 - f * 0.18), FIRE, rand(i, q, f), 0.2 * (i % 2 ? 1 : -1)); } spray(s, 6, [0, 0, 0], 0, 1.2, 24 * L, 14, t, [FIRE[1], FIRE[2], FIRE[4]], q, 1.6, 1); }
-    else if (wound === 'holy') { // 焼き印：皮の焦げた縁の内で、鐘の形が白く灼け、蝋の色の火が立つ
-      const [X0, Y0] = s.at([4, 0, 0]), n = Math.round((big ? 9 : 6.5) * at4(f, [0.8, 1, 1, 0.9, 0.7, 0.5])), k = 1.15 - t; for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { const v = (j + n) / (2 * n), bell = v < 0.18 ? 0.24 : v < 0.72 ? 0.36 + (v - 0.18) * 0.62 : v < 0.86 ? 0.94 : 0.2, d = Math.abs(i) / (n * bell), x = Math.round(X0) + i, y = Math.round(Y0) + j; if (!dith(x + 64, y + 64, k * 1.5)) continue; if (d < 0.72) s.dot(x, y, f < 2 ? HOLY[0] : f < 3 ? HOLY[1] : HOLY[3], f < 3 ? 1 : 0); else if (d < 1.15) s.dot(x, y, f < 2 ? HOLY[2] : HOLY[3], 0.6); else if (d < 1.9 && noise(i * 0.5 + 20, j * 0.5 + 20, q) > 0.42) s.dot(x, y, 0x2a1a10); }
-      for (let i = 0; i < (big ? 6 : 4); i++) { const a = i * 1.7 + q; s.tongue([2, Math.cos(a) * n * 0.9, -n * 0.6 + f * 2 + 4 * rand(i, q)], (13 - f * 2.4) * L * (0.6 + 0.5 * rand(i, q, 3)), 4 * L, WAXFIRE, rand(i, q, f), 0.12 * (i % 2 ? 1 : -1)); } spray(s, 5, [0, 0, 2], 0, 1.4, 20 * L, 14, t, [HOLY[1], HOLY[2], HOLY[3]], q, 1.5, 1); }
+    else if (wound === 'holy') { // 焼き印：鐘の輪郭だけが灼けた線で浮き、内は体の陰影をそのまま見せる。面で塗ると、体が丸ごと白く抜ける
+      const [X0, Y0] = s.at([4, 0, 0]), n = Math.round((big ? 8 : 6) * at4(f, [0.85, 1, 1, 1, 1, 1])), C = at4(f, big ? [HOLY[0], HOLY[1], HOLY[1], HOLY[2], HOLY[3], HOLY[4]] : [HOLY[0], HOLY[1], HOLY[2], HOLY[4]]), hot = f < (big ? 4 : 3), half = (j: number): number => { const v = (j + n) / (2 * n); return n * (v < 0.18 ? 0.3 : v < 0.72 ? 0.4 + (v - 0.18) * 0.62 : 0.94); };
+      for (let j = -n; j <= n * 0.72; j++) { const h = Math.round(half(j)), top = j === -n || j > n * 0.72 - 1; for (let i = -h - 1; i <= h + 1; i++) { const a = Math.abs(i); if (a === h + 1 || top && a <= h + 1 && j === -n) { if (noise(i * 0.6 + 20, j * 0.6 + 20, q) > 0.35) s.dot(Math.round(X0) + i, Math.round(Y0) + j - (top && j === -n ? 1 : 0), 0x2a1a10); } if (a === h || top && a < h) s.dot(Math.round(X0) + i, Math.round(Y0) + j, C, hot ? 0.8 : 0); } } s.dot(Math.round(X0), Math.round(Y0 + n * 0.72) + 2, C, hot ? 0.8 : 0); s.dot(Math.round(X0), Math.round(Y0 + n * 0.72) + 3, C, hot ? 0.8 : 0);
+      for (let i = 0; i < (big ? 4 : 2); i++) { const a = i * 1.7 + q + 0.6; s.tongue([2, Math.cos(a) * n * 1.1, n * 0.2 + f * 2 + 4 * rand(i, q)], (9 - f * 1.4) * L * (0.6 + 0.5 * rand(i, q, 3)), 3 * L, WAXFIRE.slice(1), rand(i, q, f), 0.12 * (i % 2 ? 1 : -1)); } spray(s, 5, [0, 0, 2], 0, 1.4, 20 * L, 14, t, [HOLY[1], HOLY[2], HOLY[3]], q, 1.5, 1); }
     else { for (let i = 0; i < 4; i++) tendril(s, [0, 0, -4], i * 1.6 + q, 15 * L * Math.sin((f + 1) * 0.7), 3, i % 2 ? 0.8 : -0.8); spray(s, 7, [0, 0, 0], 0, 1.6, 20 * L, 12, t, ROT.slice(1), q, 2.2); }
     if (wound !== 'fire' && wound !== 'taint') spray(s, big ? 15 : 8, [2, 0, 1], 0, wound === 'blunt' ? 1.5 : wound === 'pierce' ? 0.35 : 0.8, (wound === 'pierce' ? 36 : 28) * L, 13 * L, t, OUT[stuff], q + 2, big ? 2.6 : 2, stuff === 'metal' ? 1 : 0);
     if (stuff === 'bone' && big) for (let i = 0; i < 4; i++) { const a = (rand(i, q, 3) - 0.5) * 2; shard(s, [Math.cos(a) * 26 * t, Math.sin(a) * 26 * t, 16 * t * (1 - t) * 3], a + f, 6, 2); }
@@ -510,7 +516,7 @@ for (const w of ['cut', 'pierce', 'blunt', 'fire', 'holy', 'taint']) for (const 
 
 // ───── 敵と場の出来事
 
-const link = (s: Sheet, p: P3, flat: boolean, ramp: readonly number[]): void => { const [X, Y] = s.at(p), x = Math.round(X), y = Math.round(Y); for (let j = -2; j <= 2; j++) for (let i = -3; i <= 3; i++) { const e = flat ? Math.abs(j) : Math.hypot(i / 1.5, j); if (flat ? e > 0.6 || Math.abs(i) > 2 : e > 2.2 || e < 0.9) { continue; } s.dot(x + i, y + j, j < 0 ? ramp[0] : j > 0 ? ramp[2] : ramp[1]); } };
+export const link = (s: Sheet, p: P3, flat: boolean, ramp: readonly number[]): void => { const [X, Y] = s.at(p), x = Math.round(X), y = Math.round(Y); for (let j = -2; j <= 2; j++) for (let i = -3; i <= 3; i++) { const e = flat ? Math.abs(j) : Math.hypot(i / 1.5, j); if (flat ? e > 0.6 || Math.abs(i) > 2 : e > 2.2 || e < 0.9) { continue; } s.dot(x + i, y + j, j < 0 ? ramp[0] : j > 0 ? ramp[2] : ramp[1]); } };
 const chainArt = (iron: boolean): Strike => D({ n: 5, fps: 13, turn: 64, reach: (r) => r + 8, up: 26, ahead: 30, air(s, f, r) { const k = at4(f, [0.7, 1, 1, 0.9, 0.7]), n = Math.round((r * k) / 5); for (let i = 1; i < n; i++) { const t = i / n, y = Math.sin(t * 7 + f) * (5 - f) * 0.7; if (f > 3 && rand(i, f) < 0.4) continue; if (iron) { s.put([t * r * k, y, 9], 0x141210, 0, 7, 5); link(s, [t * r * k, y, 10], i % 2 === 0, [0xb4b0a8, 0x76726c, 0x3c3a3a]); } } if (iron) s.stroke([{ p: [r * k - 4, 0, 10], w: 5 }, { p: [r * k + 4, 0, 10], w: 1.4 }], 0x9a968e); } });
 Object.assign(STRIKES, {
   // 敵の刃：弧の広さは一打の広さで選ぶ

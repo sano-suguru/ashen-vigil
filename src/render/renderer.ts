@@ -34,6 +34,7 @@ import { SunShadows } from './shadows';
 import { drawOmens, put } from './omens';
 import type { Cel } from './cels';
 import { LOW_CUE, bellCel, cueOf, fireCel, flyCel, glintCel, hemCel, kegCel, lanternCel, markCel, patchCel, shroudCel, smokeCel, stuckCel, trapCel, wardCel } from './hazards';
+import { billCel, glassCel } from './boons';
 import { LAND_KINDS } from '../world/land';
 import { Xray, XRAY_ALLY, XRAY_FOE, XRAY_HERO } from './xray';
 import { allyShown, bodyShown, foeShown, heroShown, npcShown } from './look';
@@ -390,9 +391,10 @@ export class Renderer {
     // 状態は、体に付いた物で見せる。
     if (f.burnT > 0) out.push({ key: cam.flatY(x, y) + 0.3, draw: () => { this.flame(x - 3 * f.scale, y, 9 * f.scale + f.z, time * 1.3 + f.id, 0.9 * f.scale); this.flame(x + 3 * f.scale, y, 15 * f.scale + f.z, time * 1.5 + f.id * 2, 0.7 * f.scale); } });
     if (f.root > 0) out.push({ key: cam.flatY(x, y) + 0.3, draw: () => { for (let i = 0; i < 5; i++) { const a = i * 1.26 + f.id; this.stick(f.x + Math.cos(a) * f.r * 1.3, f.y + Math.sin(a) * f.r * 1.3, 0, f.x + Math.cos(a) * f.r * 0.5, f.y + Math.sin(a) * f.r * 0.5, 12, [92, 72, 48]); } } });
-    if (f.mark > 0) { // 体力の棒と名前の上に置き、どちらも隠さない
+    const bill = g.works.bounty === f.id; if (bill) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(billCel(Math.floor(time * 5)), f.x, f.y, (f.rank === 2 ? 64 : 51) * f.scale + f.z) });
+    if (f.mark > 0 && !bill) { // 体力の棒と名前の上に置き、どちらも隠さない
       const old = this.marks.get(f), type = old && f.mark <= old.t ? old.type : this.fx.wounds.get(f.id) ?? 'blunt'; this.marks.set(f, { t: f.mark, type });
-      out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(markCel(type, Math.floor(time * 5)), f.x, f.y, (f.rank === 2 ? 54 : 41) * f.scale + f.z) });
+      out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(markCel(type, Math.floor(time * 5)), f.x, f.y, (f.rank === 2 ? 64 : 51) * f.scale + f.z) });
     }
     // 打つ直前の刃の光。ふつうの一打は、これと構えと音で読ませる。
     const left = f.poseHit - f.poseT; if (f.state === 'act' && f.poseHit > 0 && left > -0.02 && left < 0.24 && f.pose !== 'walk') out.push({ key: cam.flatY(x, y) + 20, draw: () => { const l = this.last.get(f), t = l?.sp.tip, cue = cueOf(f.kind, !!l?.sp.armed && !BARE.has(f.kind), f.pose), k = Math.floor(((0.24 - left) / 0.26) * 5); if (LOW_CUE.has(cue)) this.stamp(glintCel(k, cue), x, y, f.z); else if (l && t) this.stamp(glintCel(k, cue), x, y, f.z, 1, t[0] * l.scale, t[1] * l.scale); } });
@@ -566,16 +568,18 @@ export class Renderer {
   /** 主人公がまとっている物：護りの枠と、穢れの衣の裾。体の手前と奥に分けて挟む。 */
   private pushWorn(g: Game, out: Item[], time: number): void {
     const h = g.hero, key = this.cam.flatY(h.x, h.y), f = Math.floor(time * 8); if (h.dead > 0) return;
-    if (h.ward > 0 && !this.fx.plays.some((p) => p.id === 'aegis')) for (const s of [-1, 1]) out.push({ key: key + s * 0.6, draw: () => this.stamp(wardCel(s > 0, f), h.x, h.y, h.z) });
+    if (h.ward > 0 && !this.fx.plays.some((p) => p.id === 'aegis' || p.id === 'panes')) for (const s of [-1, 1]) out.push({ key: key + s * 0.6, draw: () => this.stamp((g.works.glass ? glassCel : wardCel)(s > 0, f), h.x, h.y, h.z) });
     if (Object.keys(g.toggles).length) out.push({ key: key + 0.5, draw: () => this.stamp(hemCel(f), h.x, h.y, h.z) });
   }
   /** 残る物のうち、人の背丈にかかる絵：炎・煙・据えた鐘。奥行きの順に並べる。 */
   private pushPatches(g: Game, out: Item[], time: number): void {
     const { cam } = this;
+    // 主人公のすぐ手前の煙は薄くし、煙の中でも姿を見失わないようにする。
+    const h = g.hero, hy = cam.flatY(h.x, h.y), veil = (x: number, y: number): boolean => { const d = cam.flatY(x, y) - hy; return d > 0 && d < 46 && (x - h.x) ** 2 + (y - h.y) ** 2 - d * d < 34 * 34; };
     for (const p of g.patches) {
       const life = Math.min(1, p.t * 5) * Math.min(1, (p.life - p.t) * 2); if (life <= 0) continue;
-      if (p.kind === 'fire') { const m = Math.min(18, Math.round((p.r * p.r) / 170) + 3); for (let i = 0; i < m; i++) { const a = i * 2.4 + p.id, d = p.r * 0.86 * Math.sqrt((i + 0.5) / m), k = Math.sin(time * 2.2 + i * 1.9); if (k < -0.6) continue; const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d; out.push({ key: cam.flatY(x, y), draw: () => this.stamp(fireCel(i, Math.floor(time * 11) + i * 2, 5 * Math.round((life * (13 + 7 * k)) / 5) + 2), x, y) }); } }
-      else if (p.kind === 'smoke') { const m = Math.round((p.r * p.r) / 330) + 4; for (let i = 0; i < m; i++) { const a = i * 2.4 + p.id + Math.sin(time * 0.3 + i) * 0.1, d = p.r * 0.95 * Math.sqrt((i + 0.4) / m), x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d; out.push({ key: cam.flatY(x, y), draw: () => this.stamp(smokeCel(i, Math.floor(time * 3 + i * 1.7), life), x, y, 0, 0.8) }); } }
+      if (p.kind === 'fire') { const m = Math.min(18, Math.round((p.r * p.r) / 170) + 3); for (let i = 0; i < m; i++) { const a = i * 2.4 + p.id, d = p.r * 0.86 * Math.sqrt((i + 0.5) / m), k = Math.sin(time * 2.2 + i * 1.9); if (k < -0.6) continue; const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d; out.push({ key: cam.flatY(x, y), draw: () => this.stamp(fireCel(i, Math.floor(time * 11) + i * 2, 5 * Math.round((life * (p.r < 30 ? 9 + 4 * k : (16 + 7 * k) * (1.5 - d / p.r))) / 5) + 2), x, y) }); } }
+      else if (p.kind === 'smoke') { const m = Math.round((p.r * p.r) / 330) + 4; for (let i = 0; i < m; i++) { const a = i * 2.4 + p.id + Math.sin(time * 0.3 + i) * 0.1, d = p.r * 0.95 * Math.sqrt((i + 0.4) / m), x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d; out.push({ key: cam.flatY(x, y), draw: () => this.stamp(smokeCel(i, Math.floor(time * 3 + i * 1.7), life), x, y, 0, veil(x, y) ? 0.22 : 0.8) }); } }
       else if (p.kind === 'bell') out.push({ key: cam.flatY(p.x, p.y), draw: () => this.stamp(bellCel(cam.angle, p.t % p.every), p.x, p.y) });
     }
   }
