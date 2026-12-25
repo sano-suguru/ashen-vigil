@@ -64,4 +64,16 @@ const turnkey: Arena = (b, id, a) => {
   for (let i = 0; i < 12; i++) { const p = at(b.rng.range(-220, 220), b.rng.range(-170, 170)); if (b.z.fits(p.x, p.y, 9)) b.relic(b.rng.pick(['remains', 'candles', 'emptysack', 'blackwater'] as const), p.x, p.y); }
 };
 
-export const FIELD_ARENAS: Readonly<Record<string, Arena>> = { warden, swordheap, rider, turnkey };
+/** 丘の下の縄蔵：奥の綯い車から入口へ延びる、長い縄道。片側に干し竿、もう片側に綯い柱。櫓に吊った荷は、縄が切れれば真下へ落ちる。 */
+const ropewife: Arena = (b, id, a) => {
+  const { at, set, post } = floor(b, id, a), side = 1.5708;
+  set(F.ROPEWHEEL, 214, -92, 0.12); set(F.MEASURES, -226, 118, 0.5 + Math.PI);
+  for (const [u, v, t] of [[-120, -196, 0.06], [36, -224, -0.05], [186, 176, 0.5]] as const) set(F.HANKRACK, u, v, side + t);
+  for (const [u, v] of [[-150, -56], [-52, 88], [66, -126], [148, 70]] as const) post(F.LOAD, u, v, u * 0.02, 18);
+  for (const [u, v] of [[-86, -128], [22, 172], [-118, 158], [112, 8]] as const) post(F.WINDER, u, v, v * 0.03, 15); set(F.WINDER_DOWN, 58, 96, 0.9, { low: true });
+  for (const [u, v, t] of [[92, 232, 0.3], [-30, 244, 1.4], [252, 74, 0.2]] as const) set(F.HEMPBALES, u, v, t);
+  for (const [u, v] of [[-196, -120], [128, -178], [104, 176], [-66, 206]] as const) { const p = at(u, v); b.brazier(p.x, p.y, 235); }
+  for (let i = 0; i < 10; i++) { const p = at(b.rng.range(-220, 220), b.rng.range(-190, 190)); if (b.z.fits(p.x, p.y, 9)) b.relic(b.rng.pick(['emptysack', 'sack', 'remains', 'candles'] as const), p.x, p.y); }
+};
+
+export const FIELD_ARENAS: Readonly<Record<string, Arena>> = { warden, swordheap, rider, turnkey, ropewife };

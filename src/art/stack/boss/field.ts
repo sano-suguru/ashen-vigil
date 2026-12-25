@@ -4,7 +4,8 @@ import type { BossArt } from './body';
 import { HEADSMAN } from './headsman';
 import { RIDER } from './rider';
 import { SWORDHEAP } from './swordheap';
+import { ROPEWIFE } from './ropewife';
 import { TURNKEY } from './turnkey';
 import { WARDEN, WARDEN_BARE } from './warden';
 
-export const FIELD_BOSSES: Readonly<Record<string, BossArt>> = { headsman: HEADSMAN, warden: WARDEN, 'warden:1': WARDEN_BARE, swordheap: SWORDHEAP, rider: RIDER, turnkey: TURNKEY };
+export const FIELD_BOSSES: Readonly<Record<string, BossArt>> = { headsman: HEADSMAN, warden: WARDEN, 'warden:1': WARDEN_BARE, swordheap: SWORDHEAP, rider: RIDER, turnkey: TURNKEY, ropewife: ROPEWIFE };

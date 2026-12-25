@@ -54,7 +54,7 @@ export function heroShown(g: Game, cam: number, time: number): Sprite {
 const VARIANTS: (UndeadVariant | undefined)[] = [undefined, 'thorn', 'drowned', 'ashen', 'ashen'];
 /** 主と名のある者の、大きく作り直した体。 */
 const GIANTS: Record<string, readonly [GiantKind, number]> = { root: ['tree', 3], lampkeeper: ['wraith', 2.1], quarry: ['worm', 3], bones: ['skeleton', 2.4], stargazer: ['sourcelord', 1.7], bishop: ['sourcelord', 2], firstkeeper: ['deadknight', 1.8],
-  undersong: ['wraith', 2.6], ferryman: ['skeleton', 2.1], broodmother: ['beetle', 3], foreman: ['armor', 2.5], fallenstar: ['sourcelord', 1.9], nurse: ['wraith', 1.8], nameless: ['deadknight', 1.8], ropewife: ['tree', 1.8], swordchild: ['skeleton', 1.4], pierman: ['armor', 2.8], wickman: ['sourcelord', 1.5], heartward: ['skeleton', 2.8] };
+  undersong: ['wraith', 2.6], ferryman: ['skeleton', 2.1], broodmother: ['beetle', 3], foreman: ['armor', 2.5], fallenstar: ['sourcelord', 1.9], nurse: ['wraith', 1.8], nameless: ['deadknight', 1.8], swordchild: ['skeleton', 1.4], pierman: ['armor', 2.8], wickman: ['sourcelord', 1.5], heartward: ['skeleton', 2.8] };
 const ATTACK_N: Record<string, number> = { werewolf: 4, stargazer: 4, bishop: 4, fallenstar: 4 };
 /** 予兆・打つ瞬間・打ち終わりに分けて、攻撃の絵の番号を決める（n 枚）。 */
 function strikeFrame(f: Foe, n: number): number {

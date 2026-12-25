@@ -265,7 +265,7 @@ export interface Patch {
 
 /** 敵の攻撃の予兆。地面に描く。 */
 /** 地に現れる兆しの種類。どれも、これから起きることの前ぶれの絵になる。 */
-export type Omen = 'crack' | 'shadow' | 'blood' | 'ember' | 'holy' | 'rot' | 'water' | 'track' | 'star' | 'root' | 'chain' | 'bone' | 'safe';
+export type Omen = 'crack' | 'shadow' | 'blood' | 'ember' | 'holy' | 'rot' | 'water' | 'track' | 'star' | 'root' | 'chain' | 'rope' | 'bone' | 'safe';
 export interface Tell {
   id: number;
   foe: number;

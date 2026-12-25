@@ -9,7 +9,7 @@ import { hypot } from '../core/math';
 export const OMENS: Readonly<Record<string, Omen>> = {
   bloated: 'rot', tree: 'root', crow: 'shadow', wraith: 'rot', werewolf: 'shadow', boneflag: 'bone',
   headsman: 'blood', rider: 'ember', plague: 'rot', root: 'root', lampkeeper: 'holy', bones: 'bone', stargazer: 'star', manor: 'blood', reliquary: 'holy', bishop: 'holy', firstkeeper: 'holy',
-  turnkey: 'chain', undersong: 'water', ferryman: 'water', broodmother: 'root', fallenstar: 'star', nurse: 'ember', ropewife: 'chain', pierman: 'water', wickman: 'ember', heartward: 'bone', nameless: 'holy',
+  turnkey: 'chain', undersong: 'water', ferryman: 'water', broodmother: 'root', fallenstar: 'star', nurse: 'ember', ropewife: 'rope', pierman: 'water', wickman: 'ember', heartward: 'bone', nameless: 'holy',
 };
 
 export type Script = Generator<number, void, void>;

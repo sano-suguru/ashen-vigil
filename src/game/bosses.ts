@@ -72,6 +72,13 @@ function kegs(g: Game, f: Foe, s: Shape): number {
   }
   return lit.length;
 }
+/** 縄蔵の吊り荷。縄を切られた荷は、影の下へ落ちる。ヒルデがその下にいれば、しばらく起き上がれない。 */
+export function loads(g: Game, f: Foe, s: Shape): void {
+  for (const p of g.zone.posts.filter((q) => q.kind === 'fieldhold' && q.variant === FIELDHOLD.LOAD && inShape(s, q.x, q.y, q.r))) {
+    const c = circle(p.x, p.y, 64); g.tell(f, c, 0.75, true, false, 'shadow').cast = 'rock';
+    g.after(0.75, () => { if (p.breaks === undefined) return; g.smash(circle(p.x, p.y, 4)); foeStrike(g, f, c, dmgOf(f) * 1.3, 'blunt', { push: 200, heavy: true }); g.fx({ k: 'rock', x: p.x, y: p.y, r: 64, type: 'blunt' }); if (f.state !== 'dead' && inShape(c, f.x, f.y, f.r)) stagger(g, f, 3); });
+  }
+}
 /** 騎手の駆け抜け。樽の山へ突っ込めば火が移り、欄干に当たれば馬が膝を折る。止まったら true。 */
 function* gallop(g: Game, f: Foe, o: { wind: number; dist: number; speed: number; dmg: number; w: number; rec: number }): Generator<number, boolean> {
   yield* charge(g, f, { ...o, rec: 0.02, heavy: true, trail: 'fire', pose: 'rear' });

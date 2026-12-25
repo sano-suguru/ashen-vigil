@@ -227,11 +227,53 @@ function warderdesk(): VoxelModel {
   for (let i = 0; i < 7; i++) m.put(16 + i, 11 + (i % 2), 10, 0xb0a27c); for (const [x, y, h] of [[21, 7, 4], [23, 9, 3], [21, 10, 2]]) { m.box(x, y, 10, x, y, 9 + h, () => 0xcabf9c); m.put(x, y, 10 + h, 0xffc860); m.light(x, y, 11 + h, 34); } m.box(12, 16, 0, 17, 18, 5, oakC); m.box(12, 18, 6, 17, 18, 12, oakC); m.beam([20, 17, 1], [27, 18, 0], 0.5, boneC); return m;
 }
 
+// ───────────────────────── 縄綯いのヒルデ（丘の下の縄蔵）
+const HEMPS = [0xb99f68, 0xa58b58, 0xc7ae78, 0x92794b], hempC: Col = (x, y, z) => jit(pick(HEMPS, x, y, z), x, y, z, 0.12), HAIRS = [[0x8d8a86, 0x75726f], [0x4a3b2e, 0x3b2f26], [0x9a7a48, 0x82663b]] as const;
+/** 撚った縄を、a から b へ。 */
+function rope(m: VoxelModel, a: V, b: V, r = 0.5, sag = 0): void { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * 1.5); for (let i = 0; i <= n; i++) { const t = i / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, z = a[2] + (b[2] - a[2]) * t - Math.sin(t * 3.1416) * sag, c = i % 4 < 2 ? 0xbfa56d : 0x86703f; if (r <= 0.5) m.put(Math.round(x), Math.round(y), Math.max(0, Math.round(z)), c); else m.ell(x, y, Math.max(r - 0.5, z), r, r, r, () => c); } }
+/** 口の開いた輪。 */
+function noose(m: VoxelModel, x: number, y: number, z: number, r = 2): void { for (let i = 0; i < 14; i++) { const q = i * 0.45; m.put(Math.round(x + Math.cos(q) * r), y, Math.round(z - r - 1 + Math.sin(q) * (r + 0.4)), i % 2 ? 0xbfa56d : 0x86703f); } m.put(x, y, z, 0x86703f); m.put(x, y, z - 1, 0xbfa56d); }
+/** 綯い上がった太縄を巻き取った、人の背の倍の柱。 */
+function winder(down: boolean): VoxelModel {
+  const m = new VoxelModel(down ? 40 : 22, 22, down ? 14 : 33), c = 10.5, coil: Col = (x, y, z) => { const q = Math.atan2(y - c, x - c), t = (z * 1.4 + q * 0.5 + 40) % 2.8; return jit(t < 0.7 ? 0x6b5733 : ((Math.floor(q * 9 + z * 2) + 90) % 3 === 0 ? 0x927a4a : 0xb89d65), x, y, z, 0.1); };
+  if (down) { m.box(4, 8, 0, 17, 13, 2, timberC); m.box(8, 4, 0, 13, 17, 2, timberC); m.cyl(c, c, 3, 6, 2.6, (x, y, z) => (z > 4 && hh(x, y, 0) < 0.4 ? 0x9a7850 : timberC(x, y, z))); for (let x = 15; x < 36; x++) for (let y = 2; y < 20; y++) for (let z = 0; z < 13; z++) { const r = Math.hypot(y - 10.5, z - 5.6), R = x < 17 || x > 33 ? 6.4 : 5.4 + Math.sin(x * 0.9) * 0.4; if (r < R) m.put(x, y, z, x < 17 || x > 33 ? oakC(z, x, y) : x % 3 === 0 ? 0x6b5733 : hempC(x, y >> 1, z >> 1)); } rope(m, [22, 17, 1], [6, 19, 0]); rope(m, [6, 19, 0], [1, 12, 0]); rope(m, [30, 4, 2], [38, 1, 0]); return m; }
+  m.box(3, 8, 0, 18, 13, 2, timberC); m.box(8, 3, 0, 13, 18, 2, timberC); m.cyl(c, c, 3, 31, 2.4, timberC); m.cyl(c, c, 6, 7, 8.4, (x, y, z) => oakC(z, x, y)); m.cyl(c, c, 24, 25, 8.4, (x, y, z) => oakC(z, x, y)); for (let z = 8; z < 24; z++) m.cyl(c, c, z, z, 6.2 + Math.sin(z * 0.8) * 0.5 - (z > 19 ? (z - 19) * 0.5 : 0), coil); m.beam([2, 10, 29], [19, 11, 29], 0.9, timberC); rope(m, [16, 14, 12], [17, 19, 0]); rope(m, [17, 19, 0], [8, 20, 0]); noose(m, 3, 10, 28, 2); return m;
+}
+/** 三本脚の櫓から、縄一本で吊った荷。麻と石を網にくるんである。縄が切れると、真下へ落ちる。 */
+function load(down: boolean): VoxelModel {
+  const m = new VoxelModel(38, 38, down ? 20 : 44), c = 18.5, net = (cz: number, r: number, sq: number): void => m.ell(c, c, cz, r, r, r * sq, (x, y, z) => { const q = Math.atan2(y - c, x - c), u = (q * 5 + z * 0.55 + 60) % 2, v = (q * 5 - z * 0.55 + 60) % 2; return u < 0.34 || v < 0.34 ? 0x5d4a2c : z < cz - r * sq * 0.3 && hh(x >> 1, y >> 1, z >> 1) < 0.6 ? stoneC(61, { dark: true })(x, y, z) : hempC(x >> 1, y >> 1, z >> 1); });
+  if (down) { net(6, 10.4, 0.7); rubble(m, 9, 26, 6, 5, 4, 62, stoneC(62, { dark: true })); rubble(m, 28, 12, 5, 6, 4, 63, stoneC(63, { dark: true })); for (const [x, y, x2, y2] of [[1, 6, 30, 1], [35, 18, 17, 37], [3, 33, 12, 14]] as const) m.beam([x, y, 1], [x2, y2, 2], 1.2, timberC); rope(m, [c, c, 13], [27, 26, 6]); rope(m, [27, 26, 6], [34, 33, 0]); for (let i = 0; i < 60; i++) { const q = i * 2.4, r = 10 + hh(i, 1, 1) * 8; m.put(Math.round(c + Math.cos(q) * r), Math.round(c + Math.sin(q) * r), 0, hempC(i, 0, 0)); } return m; }
+  for (const q of [0.5, 2.6, 4.7]) { const x = c + Math.cos(q) * 16, y = c + Math.sin(q) * 16; m.beam([x, y, 0], [c + Math.cos(q) * 1.4, c + Math.sin(q) * 1.4, 41], 1.25, timberC); } for (const [p, q] of [[0.5, 2.6], [2.6, 4.7], [4.7, 0.5]]) m.beam([c + Math.cos(p) * 11.4, c + Math.sin(p) * 11.4, 12], [c + Math.cos(q) * 11.4, c + Math.sin(q) * 11.4, 12], 0.7, timberC);
+  m.cyl(c, c, 38, 41, 3, (x, y, z) => (z === 39 ? 0x6b5733 : ironC(x, y, z))); rope(m, [c, c, 38], [c, c, 27], 1); net(20, 7.6, 1); rope(m, [c + 2, c, 39], [31, 27, 3]); m.cyl(31, 27, 0, 3, 1.3, timberC); return m;
+}
+/** 縄道の端の綯い車。三つの鉤から延びた縄が、手前の橇で一本に撚り合わさる。 */
+function ropewheel(): VoxelModel {
+  const m = new VoxelModel(46, 66, 42), c = 22.5; m.box(4, 5, 0, 41, 9, 2, timberC); for (const x of [6, 37]) { m.box(x, 5, 3, x + 2, 8, 30, timberC); m.beam([x + 1, 8, 20], [x + 1, 16, 0], 1, timberC); } m.box(4, 4, 28, 41, 8, 30, timberC);
+  for (let x = 2; x < 44; x++) for (let z = 1; z < 42; z++) { const d = Math.hypot(x - c, z - 21), q = Math.atan2(z - 21, x - c); if ((d < 19.6 && d > 16.6) || (d < 17 && Math.abs(Math.sin(q * 4)) * d < 4)) for (let y = 1; y < 4; y++) m.put(x, y, z, d > 16.6 && Math.abs(Math.sin(q * 4)) < 0.1 ? ironC(x, y, z) : oakC(z, x, y)); if (d < 3) for (let y = 0; y < 9; y++) m.put(x, y, z, ironC(x, y, z)); }
+  for (const [x, z] of [[15, 24], [22, 17], [30, 24]] as const) { m.beam([x, 8, z], [x, 11, z], 0.8, ironC); rope(m, [x, 11, z], [c + (x - c) * 0.16, 48, 9], 0.9, 3); } rope(m, [c, 48, 9], [c, 65, 1], 1.6, 0); m.box(16, 44, 2, 29, 53, 4, oakC); m.box(16, 44, 0, 17, 54, 1, timberC); m.box(28, 44, 0, 29, 54, 1, timberC); m.ell(c, 48, 8, 4, 4.4, 4, (x, y, z) => oakC(y, x, z)); for (let i = 0; i < 70; i++) { const x = 6 + Math.floor(hh(i, 1, 2) * 34), y = 12 + Math.floor(hh(i, 2, 2) * 40); m.put(x, y, 0, hempC(x, y, 0)); } return m;
+}
+/** 積んだ麻束。 */
+function hempbales(): VoxelModel {
+  const m = new VoxelModel(38, 30, 22); for (const [i, [x, y, z]] of ([[9, 9, 0], [27, 8, 0], [10, 21, 0], [26, 21, 0], [18, 13, 8], [28, 16, 8], [20, 15, 15]] as const).entries()) { const along = i % 2; for (let u = -8; u <= 8; u++) for (let v = -5; v <= 5; v++) for (let w = 0; w < 8; w++) { if (Math.hypot(v / 5.4, (w - 3.6) / 4.4) > 1) continue; const px = x + (along ? v : u), py = y + (along ? u : v), tuft = Math.abs(u) > 6 && hh(px, py, w, i) < 0.5; if (tuft) continue; m.put(px, py, z + w, Math.abs(Math.abs(u) - 3.4) < 0.7 ? 0x5a4629 : jit(pick(HEMPS, v + 20, w, i), px, py, w, 0.14)); } } return m;
+}
+/** 干し竿に掛けた綯い糸。麻に、長い髪の三つ編みが混じる。 */
+function hankrack(): VoxelModel {
+  const m = new VoxelModel(58, 16, 32); for (const x of [2, 53]) { m.beam([x + 1, 2, 0], [x + 1, 8, 29], 1, timberC); m.beam([x + 1, 13, 0], [x + 1, 8, 29], 1, timberC); } for (const [z, y] of [[28, 8]] as const) m.box(0, y - 1, z, 57, y, z + 1, timberC);
+  for (let i = 0; i < 12; i++) { const x = 7 + i * 4, l = 11 + Math.floor(hh(i, 3, 0) * 10), hair = i % 4 === 1 ? HAIRS[(i >> 2) % 3] : null; for (let k = 0; k < l; k++) { const w = hair ? (k % 3 === 0 ? 0 : 1) : k < 2 ? 1 : 1 + Math.round(Math.sin((k / l) * 3)); for (let u = -w; u <= w; u++) for (const v of [6, 9]) { m.put(x + u, v + (hair ? 0 : (k + u) & 1), 28 - k, hair ? hair[(k + u + 9) & 1] : hempC(x + u, v, k >> 2)); } } if (hair) { m.put(x, 6, 28 - l, 0x7c2e2c); m.put(x, 9, 28 - l, 0x7c2e2c); } } return m;
+}
+/** 丈を測って吊るしてある縄。一本ごとに長さが違い、名を書いた札が付く。右の端の一本だけ、輪がない。 */
+function measures(): VoxelModel {
+  const m = new VoxelModel(54, 14, 38); for (const x of [2, 49]) { m.box(x, 5, 0, x + 2, 7, 35, timberC); m.beam([x + 1, 6, 8], [x + 1, 12, 0], 0.9, timberC); m.beam([x + 1, 6, 8], [x + 1, 0, 0], 0.9, timberC); } m.box(0, 4, 33, 53, 8, 35, timberC);
+  for (let i = 0; i < 9; i++) { const x = 8 + i * 5, l = i === 8 ? 28 : 7 + Math.floor(hh(i, 5, 1) * 15); for (const y of [3, 9]) { for (let k = 0; k < l; k++) m.put(x, y, 34 - k, k % 3 ? 0xbfa56d : 0x86703f); if (i < 8) { noose(m, x, y, 34 - l, 2); m.box(x + 1, y, 27, x + 2, y, 30, () => 0xcdbf9a); m.put(x + 1, y, 28, 0x4a3c2c); } } }
+  for (let z = 4; z < 33; z += 3) { m.put(3, 8, z, 0xd8c9a0); m.put(50, 8, z, 0xd8c9a0); } return m;
+}
+
 const F = FIELDHOLD;
 const MAKE: Readonly<Record<number, () => VoxelModel>> = {
   [F.GATEHOUSE]: gatehouse, [F.GATEPOST]: () => gatepost(false), [F.GATEPOST_DOWN]: () => gatepost(true), [F.GRILLE]: () => grille(false), [F.GRILLE_DOWN]: () => grille(true), [F.WINDLASS]: () => windlass(false), [F.WINDLASS_DOWN]: () => windlass(true), [F.BEACON]: beacon,
   [F.BLADEWALL]: () => bladewall(false), [F.BLADEWALL_DOWN]: () => bladewall(true), [F.STANDARD]: standard, [F.HELMCAIRN]: helmcairn, [F.OPENBARROW]: openbarrow, [F.SWORDTUFT]: swordtuft,
   [F.PARAPET]: () => parapet(false), [F.PARAPET_DOWN]: () => parapet(true), [F.KEGS]: () => kegs(false), [F.KEGS_BLOWN]: () => kegs(true), [F.BRIDGEGATE]: bridgegate, [F.DECK]: deck,
   [F.CHAINPOST]: () => chainpost(false), [F.CHAINPOST_DOWN]: () => chainpost(true), [F.CAGE]: () => cage(false), [F.CAGE_DOWN]: () => cage(true), [F.CELLBLOCK]: cellblock, [F.KEYBOARD]: keyboard, [F.WARDERDESK]: warderdesk,
+  [F.WINDER]: () => winder(false), [F.WINDER_DOWN]: () => winder(true), [F.LOAD]: () => load(false), [F.LOAD_DOWN]: () => load(true), [F.ROPEWHEEL]: ropewheel, [F.HEMPBALES]: hempbales, [F.HANKRACK]: hankrack, [F.MEASURES]: measures,
 };
 export function fieldhold(v: number): VoxelModel { const f = MAKE[v]; if (!f) throw new Error(`fieldhold:${v} の形がない`); return f(); }
