@@ -79,6 +79,19 @@ export class Sheet {
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const e = best[i + j * W]; if (e > 1) continue; const v = typeof col === 'number' ? col : col(at[i + j * W], e); if (v) this.dot(i + x0, j + y0, v & 0xffffff, v >= GLOW ? 1 : 0); }
   }
   line(a: P3, b: P3, col: number, w0 = 1, w1 = w0): void { this.stroke([{ p: a, w: w0 }, { p: b, w: w1 }], col); }
+  /**
+   * 刃や板のように、二つの面を持つ細長い形。half は端からの割合での半分の幅、col は位置と面（v は上の縁 -1 から下の縁 1）から色を返す。
+   * 芯からの近さだけで塗る stroke では、鎬（しのぎ）を挟んだ明暗を描けず、刃が光の筋に見えてしまう。
+   */
+  blade(a: P3, b: P3, half: (t: number) => number, col: (t: number, v: number, X: number, Y: number) => number, ink = 0): void {
+    const [x0, y0] = this.at(a), [x1, y1] = this.at(b), dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 1) return;
+    const ux = dx / L, uy = dy / L, sg = ux >= 0 ? 1 : -1; let m = 0; for (let i = 0; i <= 12; i++) m = Math.max(m, half(i / 12)); m += 2;
+    for (let Y = Math.floor(Math.min(y0, y1) - m); Y <= Math.max(y0, y1) + m; Y++) for (let X = Math.floor(Math.min(x0, x1) - m); X <= Math.max(x0, x1) + m; X++) {
+      const qx = X + 0.5 - x0, qy = Y + 0.5 - y0, u = qx * ux + qy * uy, d = (qy * ux - qx * uy) * sg; if (u < -1 || u > L + 1) continue;
+      const t = Math.max(0, Math.min(1, u / L)), h = Math.max(0.5, half(t));
+      if (Math.abs(d) <= h && u >= 0 && u <= L) { const c = col(t, d / h, X, Y); if (c) this.dot(X, Y, c & 0xffffff, c >= GLOW ? 1 : 0); } else if (ink && Math.abs(d) <= h + 1 && col(t, Math.sign(d), X, Y)) this.dot(X, Y, ink);
+    }
+  }
   /** 立った炎の舌。根元 p から高さ h、幅 w。ramp は芯から縁へ。 */
   tongue(p: P3, h: number, w: number, ramp: readonly number[], seed: number, lean = 0): void {
     const [x0, y0] = this.at(p), H = Math.max(1, Math.round(h));
