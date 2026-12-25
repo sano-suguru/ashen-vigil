@@ -43,7 +43,7 @@ const LIST: readonly Virtue[] = [
   V('furnace', '炉守りの', ['body'], ['fire', 'wall'], 'fire', '大きなダメージを受けると、まわりへ火が噴き出す。5秒に一度。'),
   V('window', '硝子職人の', ['body'], ['wall', 'holy'], 'hp', '体力が半分を切ると、色硝子の護りが体を包む。20秒に一度。'),
   V('spines', '串刺し人の', ['body'], ['wall', 'steel'], 'thorns', '四度打たれるごとに、体から骨の棘が四方へ飛ぶ。'),
-  V('pawned', '血を質に入れた者の', ['body'], ['taint', 'breath'], 'hp', '気力が足りない時は、体力を払って技を使える。払った技は強くなる。'),
+  V('pawned', '血を質に入れた者の', ['body'], ['taint', 'breath'], 'hp', '気力が足りない時は、体力を払って技を使える。払った技は強くなる。体力が四割を切る分は払えない。'),
   // ── 頭
   V('stray', '迷い子の', ['head', 'ring'], ['holy', 'hands'], 'holy', '倒した敵の魂が、近くの別の敵へ飛んでいく。'),
   V('belfry', '鐘楼の', ['head'], ['holy', 'breath'], 'spirit', '気力が満ちた時に技を使うと、頭上の鐘が鳴り、まわりの体勢を崩す。'),
@@ -170,8 +170,8 @@ export function virtueSkill(g: Game, cost: number): { k: number; twice: boolean;
   if (on(g, 'piledriver')) g.buff('pile', 4);
   return out;
 }
-/** 気力が足りなくても技を出せるか。 */
-export const canPawn = (g: Game, cost: number): boolean => g.hero.buffs.tally > 0 || (on(g, 'pawned') && g.hero.hp > ((cost - g.hero.spirit) / g.stats.spirit) * g.stats.hp * 0.6 + g.stats.hp * 0.15);
+/** 気力が足りなくても技を出せるか。押しっぱなしで攻撃できるので、下限が低いと、払い続けて次の一打で倒れる。 */
+export const canPawn = (g: Game, cost: number): boolean => g.hero.buffs.tally > 0 || (on(g, 'pawned') && g.hero.hp > ((cost - g.hero.spirit) / g.stats.spirit) * g.stats.hp * 0.6 + g.stats.hp * 0.4);
 export function virtueFlask(g: Game): void {
   const h = g.hero;
   if (on(g, 'quack')) { strike(g, circle(h.x, h.y, 80), { dmg: g.stats.wpn * 0.3, type: 'blunt', far: true, push: 260, poise: 30 }, { from: h }); g.patch('smoke', h.x, h.y, 72, 5, { dmg: 0, type: 'fire', slow: 1.2, far: true }, 0.5); g.fx({ k: 'smokeout', art: 'tonic', x: h.x, y: h.y, r: 78 }); }

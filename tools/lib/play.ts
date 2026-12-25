@@ -3,7 +3,7 @@ import { Game } from '../../src/game/game';
 import { Bot, NEW, USED, type Plan } from './bot';
 import { Flow } from '../../src/game/flow';
 import { WORLD, LANDS } from '../../src/game/places';
-import { AIMS, canAim, commission, commissions, forge, forgeCost, temper, temperCost, engrave, affixRoom } from '../../src/game/craft';
+import { AIMS, canAim, commission, commissions, forge, forgeCost, temper, temperCost, engrave, affixRoom, buy, wares } from '../../src/game/craft';
 import { afford, build, cannotBuild, repairAll } from '../../src/game/base';
 import { BUILDS } from '../../src/game/builds';
 import { buryBoss, settleNamed, talk, choose } from '../../src/game/spots';
@@ -108,10 +108,18 @@ export class Player {
   private lord(id: string): string | undefined { return g_lord(id); }
   hordeDue(): boolean { const { g } = this; return !!g.plan && g.plan.day === g.day && !g.flags[`horde:${g.day}`] && g.time > DUSK - 40; }
 
+  /** 倒されて鍛え直したいのに鉄だけ足りない時は、人と同じく、いまの土地の商人から残滓で買う。 */
+  private iron(): void {
+    const { g } = this, land = LANDS.filter((l) => g.flags[`post:${l.id}`] === 1).at(-1)?.id, short = (): boolean => g.store.iron < g.store.dust * 0.3 && g.store.dust > 40;
+    if (!land || !short()) return;
+    g.enter(land, 'post');
+    for (const p of g.zone.spots.filter((q) => q.kind === 'trade')) while (short()) { const w = wares(g, p.data!).find((q) => q.mats === 'iron'); if (!w || !buy(g, w)) break; }
+  }
   /** 本拠地での身支度：鍛冶・建てる・直す。 */
   home(): void {
     const { g, bot, plan } = this;
     if (this.explore) this.desk += 120;
+    if (bot.falls) this.iron();
     if (g.zone.id !== 'home') g.enter('home');
     // 倒されて戻った時は、人と同じく、罠より先に武器と防具へ素材を回す。
     if (!bot.falls || !g.structs.some((b) => b.kind === 'smithy' && b.hp > 0)) this.construct();

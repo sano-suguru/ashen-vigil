@@ -83,6 +83,12 @@ describe('装備に宿る特別な効果', () => {
   });
 });
 
+it('体力で払う技は、押しっぱなしにしても体力の四割を残す', () => {
+  const g = bearing('pawned'); learn(g, 'lunge'); const hp = g.stats.hp;
+  for (let i = 0; i < 600; i++) { g.hero.spirit = 0; run(g, 1, { skills: 1 }); }
+  expect(g.hero.hp).toBeLessThan(hp * 0.8); expect(g.hero.hp).toBeGreaterThanOrEqual(hp * 0.4);
+});
+
 describe('装備の言葉', () => {
   it('ふつうの武具は四等級とも違う名と説明を持ち、日本や仏教を思わせる名がない', () => {
     const all: string[] = [];
