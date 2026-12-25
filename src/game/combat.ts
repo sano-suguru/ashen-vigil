@@ -60,11 +60,14 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
     const d = dir + Math.PI - f.heading;
     if (Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) < 1.15) k *= 1 - f.guard;
   }
-  if (f.state === 'stagger') k *= 1.4;
-  if (f.mark > 0) k *= 1.2;
-  if (h.type === 'fire' && f.oil > 0) k *= 1.5;
-  if (f.oil > 0 && g.flag('oildmg')) k *= 1.25;
-  if (g.flag('fardmg')) k *= 1 + 0.25 * Math.max(0, Math.min(1, (hypot(f.x - g.hero.x, f.y - g.hero.y) - 60) / 260));
+  // 崩れ・印・油などの付け込みは足し合わせる。掛け合わせると、重なった時だけ桁が膨らむ。
+  let edge = 1;
+  if (f.state === 'stagger') edge += 0.4;
+  if (f.mark > 0) edge += 0.2;
+  if (h.type === 'fire' && f.oil > 0) edge += 0.5;
+  if (f.oil > 0 && g.flag('oildmg')) edge += 0.25;
+  if (g.flag('fardmg')) edge += 0.25 * Math.max(0, Math.min(1, (hypot(f.x - g.hero.x, f.y - g.hero.y) - 60) / 260));
+  k *= edge;
   if (f.traits.includes('hard') && h.type !== 'blunt') k *= 0.75;
   if (f.traits.includes('unquiet') && h.type === 'holy') k *= 1.4;
   if (f.traits.includes('warded')) k *= 0.8;
