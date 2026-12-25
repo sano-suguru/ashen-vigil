@@ -34,6 +34,7 @@ import { SunShadows } from './shadows';
 import { drawOmens, put } from './omens';
 import type { Cel } from './cels';
 import { bellCel, fireCel, flyCel, glintCel, kegCel, lanternCel, markCel, patchCel, shroudCel, smokeCel, stuckCel, trapCel } from './hazards';
+import { LAND_KINDS } from '../world/land';
 import { Xray, XRAY_ALLY, XRAY_FOE, XRAY_HERO } from './xray';
 import { allyShown, bodyShown, foeShown, heroShown, npcShown } from './look';
 import type { FrameProf } from './prof';
@@ -42,7 +43,7 @@ import type { FrameProf } from './prof';
 const NUM_RGB: Record<string, string> = { cut: '236,230,214', pierce: '236,206,198', blunt: '216,200,168', fire: '255,160,80', holy: '255,232,160', taint: '180,208,120' };
 const VIEW_REF_H = 860, MAX_LIGHTS = 16;
 /** 高くて主人公を隠す物。隠した時は、主人公の形を半ば抜く。 */
-const HIDES = new Set(['tree', 'ruin', 'landmark', 'townmark', 'execution', 'house', 'townhouse', 'chapel', 'citywall', 'walltower', 'citygate', 'cathedral', 'markethall', 'belltower', 'colossus', 'colonnade', 'sanctumwall', 'oratory', 'lychgate', 'smithy', 'watchtower', 'stonewall', 'palisade', 'cryptgate', 'burnthouse', 'woodchapel', 'pyre', 'lordpyre', 'rock']);
+const HIDES = new Set<string>([...LAND_KINDS, 'tree', 'ruin', 'landmark', 'townmark', 'execution', 'house', 'townhouse', 'chapel', 'citywall', 'walltower', 'citygate', 'cathedral', 'markethall', 'belltower', 'colossus', 'colonnade', 'sanctumwall', 'oratory', 'lychgate', 'smithy', 'watchtower', 'stonewall', 'palisade', 'cryptgate', 'burnthouse', 'woodchapel', 'pyre', 'lordpyre', 'rock']);
 /** 風にしなる物。 */
 const FLEX: Record<string, number> = { tree: 0.5, bush: 0.6, reeds: 1.2, tuft: 1 };
 const TALL: Record<string, number> = { landmark: 380, townmark: 200, cathedral: 520, chapel: 220, belltower: 260, colossus: 240, walltower: 200, citygate: 200, tree: 90, townhouse: 160, markethall: 160, oratory: 200, watchtower: 170, smithy: 120 };

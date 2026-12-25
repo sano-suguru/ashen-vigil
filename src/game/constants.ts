@@ -1,4 +1,5 @@
 // 区画の広さと、モデル・描画・規則が共に使う寸法。
+import { LAND_KINDS } from '../world/land';
 
 /** 一つの区画（本拠地・土地・探索場所・地下）の広さ。どの区画も同じ広さにして、グリッドと地面の表を使い回す。 */
 export const WORLD_W = 4096;
@@ -14,7 +15,7 @@ export const GRID_H = WORLD_H / CELL;
  */
 export const BUILDING_SCALE = 2.5;
 /** 木・岩などの物を描く倍率。 */
-export const PROP_SCALE: Record<string, number> = { tree: 1.35, stump: 1.35, rock: 1.3, bush: 1.2, gravestone: 1.3, ruin: 2.5, altar: 2.5, herb: 1.2, landmark: 2.5, townmark: 2.5, landing: 2.5, wreck: 1.3, execution: 2.5 /* world/execution.ts の EX_SCALE */ };
+export const PROP_SCALE: Record<string, number> = { tree: 1.35, stump: 1.35, rock: 1.3, bush: 1.2, gravestone: 1.3, ruin: 2.5, altar: 2.5, herb: 1.2, landmark: 2.5, townmark: 2.5, landing: 2.5, wreck: 1.3, execution: 2.5 /* world/execution.ts の EX_SCALE */, ...Object.fromEntries(LAND_KINDS.map((k) => [k, 2.5])) };
 
 /** 崖の岩肌の帯の、等高線を横切る幅の半分（src/world/cliffs.ts）。 */
 export const CLIFF_HALF_W = 9;

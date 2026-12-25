@@ -2,6 +2,7 @@
 import type { Barrier } from '../carve';
 import type { Biome } from '../../terrain';
 import { type Build, type SiteDef, B_ASH, B_BATTLE, B_FARM, B_FOREST, B_HIGH, B_SWAMP, G_GRASS, G_GRAVE, G_OLDROAD, G_PAVE, G_ROAD, G_ROCK, G_RUIN, G_SWAMP, G_VILLAGE } from '../site';
+import { arena } from '../arena';
 import { furnish, type SmallLook } from './small';
 
 /** 奥の間を開ける仕掛け。pulls 三つの楔を抜く／lamps 灯を継ぐ／wards 番の群れを倒す／graves 名のない墓を探す／call 鐘で呼び集めて凌ぐ／order 書き置きの順に印へ触れる／race 三つの火を、消える前にそろえる。 */
@@ -69,7 +70,9 @@ export function bywaySite(o: Byway): SiteDef {
       // 奥へは一本道。
       const [from] = shape.links.find((l) => l[1] === 'z')!; b.shutGate(from, 'z', 'barricade', 0.5, 0, 70);
       b.empty('z', 0.7); b.pack({ x: z.x, y: z.y }, o.last, o.up && !o.next ? { boss: o.owner, r: 4 } : { rank: 2, r: 80, name: o.owner, ...(o.next ? { guard: `${o.id}/guard` } : {}) });
-      const a = b.dir(from, 'z'); b.chest(b.off('z', a + (o.next ? 1.6 : 0), z.r * 0.66), 3); b.brazier(z.x + Math.cos(a + 0.9) * z.r * 0.7, z.y + Math.sin(a + 0.9) * z.r * 0.7); b.brazier(z.x + Math.cos(a - 0.9) * z.r * 0.7, z.y + Math.sin(a - 0.9) * z.r * 0.7);
+      const a = b.dir(from, 'z'); b.chest(b.off('z', a + (o.next ? 1.6 : 0), z.r * 0.66), 3);
+      if (o.up && !o.next && arena(b, 'z', o.owner, a)) return;
+      b.brazier(z.x + Math.cos(a + 0.9) * z.r * 0.7, z.y + Math.sin(a + 0.9) * z.r * 0.7); b.brazier(z.x + Math.cos(a - 0.9) * z.r * 0.7, z.y + Math.sin(a - 0.9) * z.r * 0.7);
     },
   };
 }

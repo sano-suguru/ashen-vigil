@@ -1,37 +1,19 @@
 // 主の死に際の形。体力が残りわずかになると、その者の話を最後まで見せる技を一つだけ足す。
 // 手数を増やすのではなく、立つ所を読む順番を変える。打ち終わりには、必ず長い隙を置く。
-import type { Game } from './game';
-import type { Foe, Wound } from './types';
-import { FOES, blow, charge, pose, face, dmgOf, reachOf, type Move, type Script } from './foes';
+import { FOES, blow, charge, pose, face, dmgOf, reachOf, type Move } from './foes';
 import { BOSSES, M, P, leapTo, sweepBeam } from './bosses';
-import { arc, circle, line, ring, foeStrike, inShape, type Shape } from './combat';
+import { arc, circle, line, ring, foeStrike, type Shape } from './combat';
+
+import { FAR, steps } from './forms/steps';
+import { FIELD_FORMS } from './forms/field';
+import { MARSH_FORMS } from './forms/marsh';
+import { HIGH_FORMS } from './forms/high';
+import { CITY_FORMS } from './forms/city';
 
 /** 死に際に入る体力の割合。 */
 const LAST = 0.25;
-interface Step { s: readonly Shape[]; wind: number; /** 立っていれば当たらない所。青い印で見せる。 */ safe?: Shape }
-/** 主の間を覆い、離れて射る者にも立つ所を選ばせる長さ（主が呼び戻される 560 より遠く）。 */
-const FAR = 600;
-
-/** 予兆と打ち込みを順に繰り返す。一度の打ち込みで受けるのは、形が重なっていても一つだけ。 */
-function* steps(g: Game, f: Foe, list: readonly Step[], o: { type: Wound; fx: string; pose: string; dmg?: number; rec: number }): Script {
-  for (const { s, wind, safe } of list) {
-    pose(f, o.pose, wind + 0.12, wind);
-    for (const q of s) g.tell(f, q, wind);
-    if (safe) g.tell(f, safe, wind, false, true);
-    yield wind;
-    let done = !!safe && inShape(safe, g.hero.x, g.hero.y, 0);
-    for (const q of s) {
-      const on = inShape(q, g.hero.x, g.hero.y, g.hero.r);
-      foeStrike(g, f, q, dmgOf(f) * (o.dmg ?? 1.1), o.type, { push: 120, spare: on && done });
-      done ||= on;
-      g.fx({ k: o.fx, x: q.x, y: q.y, a: q.dir, r: q.r, type: o.type });
-    }
-    yield 0.12;
-  }
-  pose(f, 'stagger', o.rec); yield o.rec;
-}
-
 const FORMS: Record<string, Move['run']> = {
+  ...FIELD_FORMS, ...MARSH_FORMS, ...HIGH_FORMS, ...CITY_FORMS,
   // 列の三人を、続けて。
   *headsman(g, f) { for (let i = 0; i < 3; i++) yield* leapTo(g, f, { r: 64, air: 0.5, rec: i < 2 ? 0.15 : 0.1, type: 'cut', pose: 'chop' }); pose(f, 'kneel', 2.2); yield 2.2; },
   // 門が両側から閉じる。残った細い所を、門番が通る。

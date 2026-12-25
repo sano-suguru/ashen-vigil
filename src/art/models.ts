@@ -11,6 +11,8 @@ import { burntHouse, burntCart, wallStub, carcass, BURNT_HOUSE_VARIANTS, WALL_ST
 import { buildBridge, BRIDGE_VARIANTS } from './bridges';
 import { herb, landmark, townmark, millWheel, ferryPier, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
 import { executionPiece, EXECUTION_VARIANTS } from './execution';
+import { landPiece } from './land';
+import { LAND_N, type LandKind } from '../world/land';
 import { cathedral, cityWall, wallTower, cityGate, townhouse, marketHall, fountain, stall, sanctumWall, oratory, belltower, saint, ossuary, cryptGate, tomb, barricade as cityBarricade, gibbet, TOMB_VARIANTS, colossus, colonnade, wayShrine, pyre, holyFireBowl, TOWNHOUSE_VARIANTS } from './holycity';
 
 export type ModelName =
@@ -50,6 +52,7 @@ export type ModelName =
   | 'landing'
   | 'wreck'
   | 'execution'
+  | LandKind
   | 'scrap'
   | 'arms'
   | 'tuft'
@@ -136,6 +139,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   landing: 1,
   wreck: 5,
   execution: EXECUTION_VARIANTS,
+  ...LAND_N,
   scrap: 2,
   arms: 2,
   tuft: 6,
@@ -254,6 +258,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'landing': return ferryPier();
     case 'wreck': return wreck(v);
     case 'execution': return executionPiece(v);
+    case 'fieldset': case 'marshset': case 'highset': case 'cityset': case 'fieldhold': case 'marshhold': case 'highhold': case 'cityhold': return landPiece(name, v);
     case 'scrap': return scrapPile('scrap', v);
     case 'arms': return scrapPile('arms', v);
     case 'tuft': return tuft(v);

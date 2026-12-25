@@ -19,6 +19,7 @@
     "sim:load": "node tools/run.mjs tools/load.ts",
     "bench:draw": "node tools/draw-load.mjs",
     "shots": "node tools/shots.mjs",
+    "sheets": "node tools/sheets.mjs",
     "gen:footprints": "node tools/run.mjs tools/footprints.ts"
   },
   "devDependencies": {

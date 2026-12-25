@@ -1,5 +1,5 @@
 // 並べた画像を作る。見分けられるか・使い回しが残っていないかを、同じ条件のコマを並べて見るため。
-// npm run sheets -- <effects|swings|heroes|weapons|bosses|boss|tells|icons> [出力先] [--dark] [--noglow] [--nolabel] [--only id,id]
+// npm run sheets -- <effects|swings|heroes|weapons|bosses|boss|tells|arena|props|icons> [出力先] [--dark] [--noglow] [--nolabel] [--only id,id]
 import { mkdirSync } from 'node:fs';
 import { Stage } from './lib/stage.mjs';
 
@@ -142,6 +142,29 @@ const RUNS = {
         }
       }, [ids.slice(k, k + (only ? 1 : 6)), o]);
       await s.sheet(`${out}/tells-${only ? ids[k] : k / 6 + 1}${dark ? '-dark' : ''}${nolabel ? '-nolabel' : ''}.png`, only ? 3 : 6);
+    }
+  },
+  /** 主の間：主のまわりを広く、昼と夜で。柱や足場など、戦いに使う地形と見せ方を見る。 */
+  async arena() {
+    const HOME = { headsman: 'gallows', warden: 'fort', swordheap: 'swords', rider: 'bridge', toller: 'abbey', plague: 'inn', root: 'tree', lampkeeper: 'chapel', quarry: 'quarry', bones: 'valley', stargazer: 'tower', manor: 'manor', reliquary: 'crypt', bishop: 'cathedral', firstkeeper: 'cathedral', turnkey: 'fortdeep', undersong: 'abbeydeep', ferryman: 'inndeep', broodmother: 'treedeep', foreman: 'quarrydeep', fallenstar: 'towerdeep', nurse: 'manordeep', ropewife: 'gallowsdeep', swordchild: 'swordsdeep', pierman: 'bridgedeep', wickman: 'chapeldeep', heartward: 'valleydeep', nameless: 'cryptdeep' };
+    for (const id of only ?? Object.keys(HOME)) {
+      await s.start({ zone: HOME[id], origin: 'knight' });
+      await s.run(async (id) => {
+        const g = window.lychgate.game, { makeFoe } = await import('/src/game/foe-ai.ts'), b = g.zone.packs.find((q) => q.boss === id || q.foes.includes(id));
+        if (!b) throw new Error(`${id} の間が見つからない`);
+        g.zone.packs = []; stage.clear(); g.plan = null; g.hero.x = b.x - 70; g.hero.y = b.y + 60; const f = makeFoe(g, id, b.x, b.y, 5, { rank: 3, boss: id, traits: [] }); f.state = 'chase'; f.heading = 2; g.foes.push(f);
+        for (const t of [140, 340]) { g.time = t; stage.cam(b.x, b.y, 1.5); stage.settle(6); const c = window.lychgate.renderer.canvas, o = document.createElement('canvas'); o.width = c.width; o.height = c.height; stage.draw(0); o.getContext('2d').drawImage(c, 0, 0); stage.cells.push({ img: o, label: `${id} ${t < 200 ? '昼' : '夜'}` }); }
+      }, id);
+      await s.sheet(`${out}/arena-${id}.png`, 1);
+    }
+  },
+  /** 土地の小物と主の間の物を、番号と並べて（--only fieldset,fieldhold）。 */
+  async props() {
+    for (const kind of only ?? ['fieldset', 'marshset', 'highset', 'cityset']) {
+      await field();
+      const n = await s.run(async (kind) => (await import('/src/art/models.ts')).MODEL_VARIANTS[kind], kind);
+      await s.run(async ([kind, n]) => { const g = window.lychgate.game; for (let v = 0; v < n; v++) { at(); g.hero.x += 900; const p = g.zone.put(kind, v, HOME.x, HOME.y, 0.5); stage.cam(HOME.x, HOME.y, 2); stage.settle(4); stage.cells.push({ img: stage.crop(HOME.x, HOME.y, 300, 260, 24), label: `${v}` }); g.zone.props.splice(g.zone.props.indexOf(p), 1); } }, [kind, n]);
+      if (n) await s.sheet(`${out}/props-${kind}${dark ? '-dark' : ''}.png`, 6, kind);
     }
   },
   /** 技と装備の絵を、名前と並べて大きく。 */

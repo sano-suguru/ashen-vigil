@@ -1,6 +1,9 @@
 // 主の絵の表。名前は規則（game/bosses.ts・deep-bosses.ts）の主の id。
 import type { BossArt } from './body';
-import { HEADSMAN } from './headsman';
+import { FIELD_BOSSES } from './field';
+import { MARSH_BOSSES } from './marsh';
+import { HIGH_BOSSES } from './high';
+import { CITY_BOSSES } from './city';
 
 export { bossModel, type BossArt, type BossPose } from './body';
-export const BOSS_ART: Readonly<Record<string, BossArt>> = { headsman: HEADSMAN };
+export const BOSS_ART: Readonly<Record<string, BossArt>> = { ...FIELD_BOSSES, ...MARSH_BOSSES, ...HIGH_BOSSES, ...CITY_BOSSES };

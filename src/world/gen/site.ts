@@ -1,5 +1,6 @@
 // 探索場所の組み立て。場所ごとの定義（gen/sites/*）が、手で決めた部屋のつながりと、段階ごとの物・敵・仕掛けを持つ。
 // 同じ場所でも、始めたゲームごとに左右・上下の反転と縁の揺れ、物と敵の細かな位置が変わる。
+import { dressLand } from './land';
 import { Rng, valueNoise } from '../../core/rng';
 import { WORLD_W, WORLD_H, CELL, GRID_W } from '../../game/constants';
 import { Zone, type Prop, type Pack, FREE, SOLID, WATERY, SHUT } from '../zone';
@@ -383,6 +384,7 @@ export function buildSite(def: SiteDef, seed: number): Zone {
   def.ground?.(b);
   exits(b, def);
   def.build(b);
+  dressLand(b, def);
   const biome = (x: number, y: number): Biome => z.terrain.biome[z.cellOf(x, y)] as Biome;
   if (def.barrier === 'forest' || def.barrier === 'thicket') c.thicket(biome, def.barrier === 'thicket' ? { rocks: 0.3 } : {});
   else if (def.barrier === 'cliff' && !def.indoor) { c.thicket(biome, { near: 40, far: 95, rocks: 0.45 }); c.rubble(0.1); }
