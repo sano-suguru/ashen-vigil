@@ -7,8 +7,8 @@ import { Body, R, heavySwing, reel, rig, stride, type BossArt, type Rig } from '
 
 const MAIL = 32, MAIL2 = 33, PLATE = 34, PLATE2 = 35, SHROUD = 36, SHROUD2 = 37, OAK = 38, OAK2 = 39, BANDS = 40, EYE = 41, VOID = 42, MOSS = 43, HAND = 44, BOOT = 45, SCRATCH = 46, IVY = 47;
 const mats = ARM_MATS.slice();
-mats[MAIL] = { r: R(0x6a7078, 0x4a4f58, 0x2f323a, 0x1c1e24) }; mats[MAIL2] = { r: R(0x4c5058, 0x343840, 0x212329, 0x141519) }; mats[PLATE] = { r: R(0x9ba19e, 0x6d7373, 0x454a4c, 0x2a2d30) }; mats[PLATE2] = { r: R(0x7a6a58, 0x594b3e, 0x3a312a, 0x241f1b) };
-mats[SHROUD] = { r: R(0xf2ead2, 0xcabfa2, 0x8c826c, 0x545040) }; mats[SHROUD2] = { r: R(0xb8aa88, 0x8f8265, 0x5f5645, 0x3a352b) }; mats[OAK] = { r: R(0x9a7248, 0x6f5032, 0x483320, 0x2c2015) }; mats[OAK2] = { r: R(0x6c4e32, 0x4d3723, 0x322417, 0x1f170f) };
+mats[MAIL] = { r: R(0x565d6c, 0x393f4c, 0x242833, 0x15181f) }; mats[MAIL2] = { r: R(0x3c424e, 0x282c36, 0x191c23, 0x0f1115) }; mats[PLATE] = { r: R(0xb6bec0, 0x828a8e, 0x52595e, 0x31363a) }; mats[PLATE2] = { r: R(0x7a6a58, 0x594b3e, 0x3a312a, 0x241f1b) };
+mats[SHROUD] = { r: R(0xfaf5e6, 0xdcd4be, 0x9c947f, 0x5d584a) }; mats[SHROUD2] = { r: R(0xb8aa88, 0x8f8265, 0x5f5645, 0x3a352b) }; mats[OAK] = { r: R(0x9a7248, 0x6f5032, 0x483320, 0x2c2015) }; mats[OAK2] = { r: R(0x6c4e32, 0x4d3723, 0x322417, 0x1f170f) };
 mats[BANDS] = { r: R(0x868a92, 0x575b64, 0x363941, 0x202228) }; mats[EYE] = { r: R(0xd8ecff, 0xd8ecff, 0xd8ecff, 0xd8ecff), flat: 0xc4e0ff, glow: true }; mats[VOID] = { r: R(0x07070a, 0x07070a, 0x07070a, 0x07070a), flat: 0x07070a };
 mats[MOSS] = { r: R(0x7f8c4c, 0x5a6636, 0x3c4526, 0x262c19) }; mats[HAND] = { r: R(0x9c8f78, 0x746856, 0x4b4338, 0x2e2a24) }; mats[BOOT] = { r: R(0x5a4c40, 0x40352d, 0x2a231e, 0x1a1613) }; mats[SCRATCH] = { r: R(0xd8dcda, 0xb0b6b4, 0x767c7c, 0x4a4e50) }; mats[IVY] = { r: R(0x5c7a44, 0x42582f, 0x2c3b21, 0x1c2616) };
 
@@ -60,11 +60,13 @@ export const FIRSTKEEPER: BossArt = {
       return q > 0.62 + rag * 0.2 || Math.sin(x * 1.25 + q * 1.6) < -0.62 ? SHROUD2 : SHROUD;
     }, true);
     b.torso([-8.6, -5.4, 22.6], [8.6, 5.4, 28], (x, y, z) => { const k = (28 - z) / 5.4, w = 3 + k * 5.4, d = 3.6 + k * 1.7, e = Math.hypot(x / w, y / d); if (e > 1 || e < 0.62 || z < 23.4 + hsh(x * 0.7, y * 0.7, 0, 9) * 1.8) return 0; return Math.sin(Math.atan2(y, x) * 11 + z) < -0.5 ? SHROUD2 : SHROUD; }, Part.Extra);
+    // 前にも一筋、胸から膝下へ屍衣が垂れる。
+    { const a = b.T([0, 5.4, 24]), ff = Math.max(g.footL[1], g.footR[1], 0) * 0.45, top = a[2]; m.fill(Part.Extra, [-5, -4, 2], [5, 18, top], (x, y, z) => { const q = (top - z) / (top - 3), w = 1.7 + q * 0.7, at = a[1] + (z < 15 ? ff * (15 - z) / 12 + 0.6 : 0) - (kneel ? 0 : 0) + (a[1] - 5.4) * -0.55 * q + 0.4 + Math.sin(x * 1.6 + q * 4) * 0.35, cx = 1.2 + Math.sin(q * 5) * 0.5; if (Math.abs(x - cx) > w || Math.abs(y - at) > 0.9 || (q > 0.8 && hsh(x * 0.7, 0, 0, 4) < (q - 0.8) * 4)) return 0; return q > 0.8 || Math.sin(x * 1.8) < -0.6 ? SHROUD2 : SHROUD; }, true); }
     // 腕。右は剣、左は閂の形に曲がったまま。
     for (const s of [-1, 1] as const) { const part = s < 0 ? Part.ArmR : Part.ArmL, h = s < 0 ? g.handR : g.handL, el = b.arm(s, { up: 2, fore: 1.6, mat: MAIL, low: PLATE, hand: HAND, fist: 1.5, out: bar === 'yoke' && s > 0 ? 2.6 : 1.4 }); m.ell(part, b.T([s * 7.2, 0, 25]), 3, 2.9, 2.3, (x, y, z) => (z > b.T([0, 0, 26])[2] && hsh(x, y, 0, 3) < 0.5 ? MOSS : PLATE)); m.cap(part, lerp3(el, h, 0.3), lerp3(el, h, 0.5), 1.95, SHROUD); m.cap(part, lerp3(el, h, 0.52), add(lerp3(el, h, 0.55), [s * 0.6, -1 - g.sway, -4.6]), 0.55, SHROUD, true); }
     // 兜：平らな頂の古い大兜。十字の覗き穴。明けない夜を数えた傷が、額から頬まで。
     b.head([-4, -4.4, 26.6], [4, 4.8, 35.6], (x, y, z) => { const k = (z - 26.6) / 9, w = 3.5 - Math.abs(k - 0.45) * 0.5, d = 3.9 - Math.abs(k - 0.4) * 0.6; if (Math.abs(x / w) ** 2.4 + Math.abs(y / d) ** 2.4 > 1) return 0; if (z > 34.6) return hsh(x * 0.8, y * 0.8, 0, 8) < 0.42 ? MOSS : PLATE; if (y > 1) { if (Math.abs(z - 31.6) < 0.62 && Math.abs(x) < 2.9) return VOID; if (Math.abs(x) < 0.5 && z > 28.4 && z < 34) return z > 31 && z < 32.2 ? VOID : S.BRONZE; if (Math.abs(z - 32.9) < 0.4 || Math.abs(z - 30.3) < 0.35) return PLATE2; if (z < 30 && Math.abs(x) > 0.9 && Math.abs(((x * 1.5 + 9) % 1.5) - 0.75) < 0.32 && z > 27.8) return VOID; } if (Math.abs(((Math.atan2(y, x) * 6 + 40) % 1.4) - 0.7) < 0.24 && z > 30.4 && z < 34.2 && hsh(x, y, 0, 1) < 0.7) return SCRATCH; return z < 27.4 ? PLATE2 : PLATE; });
-    b.eyes(1.4, 4.1, 31.6, EYE);
+    for (const s of [-1, 1]) m.ell(Part.Head, b.H([s * 1.5, 3.9, 31.6]), 0.72, 0.7, 0.55, EYE);
     // 閂：鉄の帯を締めた樫の角材。両端に鎖。
     const beam = (c: V3, d: V3, half: number, off = 0): void => {
       const u = norm(d), A = b.hold(c, u, Math.abs(u[2]) > 0.8 ? [0, 1, 0] : [0, 0, 1], bar === 'club' ? Part.ItemR : Part.ItemL);

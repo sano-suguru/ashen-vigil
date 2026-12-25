@@ -90,12 +90,12 @@ export const BISHOP: BossArt = {
     // 頭：干からびた長い顔。口を布告の紙で封じ、後ろで結ぶ。
     b.hball([0, 0.2, 33], 3.1, 3.4, 3.9, (x, y, z) => (y > 1.6 && Math.abs(Math.abs(x) - 1.3) < 0.8 && Math.abs(z - 33.4) < 0.9 ? VOID : y > 2 && Math.abs(x) < 0.5 && z < 33 && z > 31.6 ? SKIN2 : Math.abs(x) > 2 && z < 32.6 ? SKIN2 : SKIN));
     b.hcap([0, 1.6, 30.2], [0, 1.4, 28.8], 1.9, SKIN2); b.head([-3.4, -3.4, 29.6], [3.4, 5.4, 31.6], (x, y, z) => { const d = Math.hypot(x / 3.3, (y - 0.4) / 3.7); return d > 1 || d < 0.76 ? 0 : y > 1.4 && Math.abs((z * 1.7) % 1.4) < 0.45 && Math.abs(x) < 2.4 ? INK : PAGE; }, Part.Extra);
-    b.eyes(1.3, 3.2, 33.4, EYE);
+    for (const s of [-1, 1]) m.ell(Part.Head, b.H([s * 1.4, 4, 33.1]), 0.95, 0.7, 0.7, EYE);
     // 司教冠：前後に割れた高い二枚。金の帯と、縦の帯。
     b.head([-5.4, -5, 35], [5.4, 5, 48.4], (x, y, z) => {
-      const k = (z - 35.4) / 12.8; if (k < 0) return Math.hypot(x / 3.7, y / 3.8) < 1 ? BAND : 0;
+      const k = (z - 35.4) / 12.8; if (k < 0) return Math.hypot(x / 3.5, y / 3.5) < 1 ? BAND : 0;
       const w = k < 0.4 ? 3.5 + k * 3.4 : 4.86 * (1 - (k - 0.4) / 0.62) ** 0.85, cy = 2.2 + k * 1.9, ax = Math.abs(x); if (!(ax < w)) return 0;
-      if (k < 0.26 ? Math.hypot(x / w, y / (3.7 + k)) > 1 : Math.abs(Math.abs(y) - cy + x * x * 0.05) > 0.8) return 0;
+      if (k < 0.26 ? Math.hypot(x / w, y / (3.4 + k)) > 1 : Math.abs(Math.abs(y) - cy + x * x * 0.05) > 0.8) return 0;
       if (Math.abs(y) < cy - x * x * 0.05 - 0.2 && k > 0.2) return LINE; if (k < 0.1 || ax > w - 0.62) return BAND; if (ax < 0.55 || (Math.abs(k - 0.36) < 0.035 && ax < 2.4)) return S.BLOOD;
       return hsh(x * 0.5, y, z * 0.35, 8) < 0.2 ? ALB2 : MITRE;
     });
