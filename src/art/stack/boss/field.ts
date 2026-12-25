@@ -6,7 +6,8 @@ import { RIDER } from './rider';
 import { SWORDHEAP } from './swordheap';
 import { ROPEWIFE } from './ropewife';
 import { SWORDCHILD } from './swordchild';
+import { PIERMAN } from './pierman';
 import { TURNKEY } from './turnkey';
 import { WARDEN, WARDEN_BARE } from './warden';
 
-export const FIELD_BOSSES: Readonly<Record<string, BossArt>> = { headsman: HEADSMAN, warden: WARDEN, 'warden:1': WARDEN_BARE, swordheap: SWORDHEAP, rider: RIDER, turnkey: TURNKEY, ropewife: ROPEWIFE, swordchild: SWORDCHILD };
+export const FIELD_BOSSES: Readonly<Record<string, BossArt>> = { headsman: HEADSMAN, warden: WARDEN, 'warden:1': WARDEN_BARE, swordheap: SWORDHEAP, rider: RIDER, turnkey: TURNKEY, ropewife: ROPEWIFE, swordchild: SWORDCHILD, pierman: PIERMAN };

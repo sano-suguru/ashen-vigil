@@ -27,14 +27,14 @@ export function rings(g: Game, f: Foe, o: { n: number; step: number; every: numb
   for (let i = 0; i < o.n; i++) { const r1 = (o.from ?? 0) + (i + 1) * o.step, s = ring(x, y, r1, r1 - o.wide); g.after(i * o.every * 0.4, () => { if (f.state !== 'dead') g.tell(f, s, FIRST + i * o.every * 0.6, true); }); g.after(FIRST + i * o.every, () => { if (f.state === 'dead') return; foeStrike(g, f, s, dmgOf(f) * (o.dmg ?? 0.9), o.type ?? 'blunt', { push: 160 }); g.fx({ k: 'ring', x, y, r: r1, type: o.type ?? 'blunt' }); }); }
 }
 /** まわりへ伸びる筋。 */
-export function* spokes(g: Game, f: Foe, o: { n: number; len: number; w: number; wind: number; rec: number; turn?: number; times?: number; dmg?: number; type?: Wound; pose?: string; fx?: string; leave?: 'fire' | 'rot' }): Script {
+export function* spokes(g: Game, f: Foe, o: { n: number; len: number; w: number; wind: number; rec: number; turn?: number; times?: number; dmg?: number; type?: Wound; pose?: string; fx?: string; leave?: 'fire' | 'rot'; /** 筋に沿って、代わりに見せる絵。 */ show?: (l: Shape) => void }): Script {
   let a0 = face(g, f);
   for (let k = 0; k < (o.times ?? 1); k++) {
     pose(f, o.pose ?? 'attack', o.wind + 0.3, o.wind);
     const ls = Array.from({ length: o.n }, (_, i) => line(f.x, f.y, a0 + (i / o.n) * 6.283, o.len, o.w));
     for (const l of ls) g.tell(f, l, o.wind);
     yield o.wind;
-    for (const l of ls) { foeStrike(g, f, l, dmgOf(f) * (o.dmg ?? 1), o.type ?? 'cut', { push: 120 }); g.fx({ k: o.fx ?? 'thrust', x: f.x, y: f.y, a: l.dir, r: o.len, type: o.type ?? 'cut' }); if (o.leave) for (let q = 40; q < o.len; q += 44) g.foePatch(o.leave, f.x + Math.cos(l.dir) * q, f.y + Math.sin(l.dir) * q, 20, 4, dmgOf(f) * 0.25); }
+    for (const l of ls) { foeStrike(g, f, l, dmgOf(f) * (o.dmg ?? 1), o.type ?? 'cut', { push: 120 }); if (o.show) o.show(l); else g.fx({ k: o.fx ?? 'thrust', x: f.x, y: f.y, a: l.dir, r: o.len, type: o.type ?? 'cut' }); if (o.leave) for (let q = 40; q < o.len; q += 44) g.foePatch(o.leave, f.x + Math.cos(l.dir) * q, f.y + Math.sin(l.dir) * q, 20, 4, dmgOf(f) * 0.25); }
     a0 += o.turn ?? Math.PI / o.n;
     yield 0.12;
   }
