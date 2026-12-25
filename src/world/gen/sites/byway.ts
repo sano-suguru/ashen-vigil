@@ -81,11 +81,11 @@ function trick(b: Build, o: Byway): void {
   const near = (id: string): { x: number; y: number } => b.spotIn(id, 0.1, 0.5, 14);
   switch (o.trick) {
     case 'pulls': (['b', 'd', 'c'] as const).forEach((id, i) => { const p = near(id); b.spot('pull', p, '楔を抜く', { id: `key${i}`, r: 30, look: ['stump', i % 2, 0] }); }); return;
-    case 'lamps': (['a', 'b', 'd', 'e'] as const).forEach((id, i) => { const p = near(id); b.spot('light', p, '灯を継ぐ', { id: `key${i}`, r: 32, look: ['brazier', 0, 0] }); b.pack({ x: p.x + 90, y: p.y }, o.foes[(i + 2) % o.foes.length], { wake: `key${i}` }); }); return;
+    case 'lamps': (['a', 'b', 'd', 'e'] as const).forEach((id, i) => { const p = near(id); b.spot('light', p, '灯を継ぐ', { id: `key${i}`, r: 32, look: ['brazier', b.def.land === 'city' ? 1 : 0, 0] }); b.pack({ x: p.x + 90, y: p.y }, o.foes[(i + 2) % o.foes.length], { wake: `key${i}` }); }); return;
     case 'wards': (['b', 'd', 'e'] as const).forEach((id, i) => { const p = near(id); b.pack(p, o.foes[(i + 1) % o.foes.length], { rank: 2, guard: `${o.id}/key${i}` }); }); return;
     case 'graves': (['a', 'b', 'd', 'e'] as const).forEach((id, i) => { const p = near(id); b.spot('break', p, '墓を開ける', { id: `key${i}`, r: 30, look: ['gravestone', i % 4, 0] }); b.pack({ x: p.x, y: p.y + 50 }, o.foes[(i + 1) % o.foes.length], { wake: `key${i}` }); }); return;
     case 'order': (['a', 'b', 'd', 'e'] as const).forEach((id, i) => { const p = near(id); b.spot('turn', p, `「${o.marks![i]}」の印に触れる`, { id: `key${i}`, r: 30, look: ['gravestone', (i + 2) % 4, 0] }); }); return;
-    case 'race': (['b', 'c', 'd'] as const).forEach((id, i) => { const p = near(id); b.spot('light', p, '火をつける', { id: `key${i}`, r: 32, look: ['brazier', 0, 0] }); b.pack({ x: p.x - 80, y: p.y + 30 }, o.foes[(i + 2) % o.foes.length], { wake: `key${i}` }); }); return;
+    case 'race': (['b', 'c', 'd'] as const).forEach((id, i) => { const p = near(id); b.spot('light', p, '火をつける', { id: `key${i}`, r: 32, look: ['brazier', b.def.land === 'city' ? 1 : 0, 0] }); b.pack({ x: p.x - 80, y: p.y + 30 }, o.foes[(i + 2) % o.foes.length], { wake: `key${i}` }); }); return;
     case 'call': { const p = near('e'); b.spot('bell', p, '鐘を鳴らし、待つ', { id: 'key0', r: 34, look: ['noticeboard', 0, 0] }); for (let i = 0; i < 3; i++) for (const s of [0, 1]) b.pack(b.off('e', i * 2 + s * 3.1, 150), o.foes[(i + s) % o.foes.length], { wake: `call${i}` }); }
   }
 }
