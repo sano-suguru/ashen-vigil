@@ -5,6 +5,7 @@ import { Flow } from '../../src/game/flow';
 import { WORLD, LANDS } from '../../src/game/places';
 import { AIMS, canAim, commission, commissions, forge, forgeCost, temper, temperCost, engrave, affixRoom } from '../../src/game/craft';
 import { afford, build, cannotBuild, repairAll } from '../../src/game/base';
+import { BUILDS } from '../../src/game/builds';
 import { buryBoss, settleNamed, talk, choose } from '../../src/game/spots';
 import { SLOTS } from '../../src/game/gear';
 import { UNIQUES } from '../../src/game/uniques';
@@ -112,7 +113,8 @@ export class Player {
     const { g, bot, plan } = this;
     if (this.explore) this.desk += 120;
     if (g.zone.id !== 'home') g.enter('home');
-    this.construct();
+    // 倒されて戻った時は、人と同じく、罠より先に武器と防具へ素材を回す。
+    if (!bot.falls || !g.structs.some((b) => b.kind === 'smithy' && b.hp > 0)) this.construct();
     if (g.structs.some((b) => b.kind === 'smithy' && b.hp > 0)) {
       const pref = [...plan.lines], aim = pref.map((l) => ({ blade: 'steel', weight: 'steel', string: 'steel', ash: 'fire', light: 'holy', rot: 'taint', bone: 'wall', wind: 'breath' } as Record<string, string>)[l]).filter(Boolean);
       const want = commissions(g).find((id) => { const u = UNIQUES[id]; return !g.found.has(id) && plan.skills.some(([s]) => s === u.skill) && (u.kind !== 'weapon' || u.base === g.gear.weapon!.base || g.level > 8); });
@@ -127,12 +129,13 @@ export class Player {
       const w = AIMS.find((q) => aim.includes(q.id) && canAim(q, 'weapon'));
       for (let i = 0; w && i < 3 && g.gear.weapon!.level < g.level - 1 && Object.entries(forgeCost(g)).every(([m, n]) => g.store[m as 'wood'] >= n! * 3); i++) { forge(g, g.gear.weapon!.base, w.id); bot.outfit(); }
       // 続けて倒されたら、余った素材で武器と身につける物を打ち直し、良い方を選ぶ。
-      const spare = (): boolean => Object.entries(forgeCost(g)).every(([m, n]) => g.store[m as 'wood'] >= n! * 4);
+      const spare = (): boolean => Object.entries(forgeCost(g)).every(([m, n]) => g.store[m as 'wood'] >= n! * (bot.falls > 1 ? 1 : 4));
       if (bot.falls > 0) {
         for (let i = 0; w && i < 6 && spare(); i++) forge(g, g.gear.weapon!.base, w.id);
         for (const { kind } of SLOTS) { if (kind === 'weapon' || !spare()) continue; const a = AIMS.find((q) => (q.id === 'wall' || aim.includes(q.id)) && canAim(q, kind)); if (a) forge(g, baseOf(kind), a.id); }
       }
     }
+    if (bot.falls && this.hordeDue()) this.construct();
     bot.outfit();
     g.hero.hp = g.stats.hp; g.hero.flasks = g.stats.flask;
   }
@@ -147,7 +150,9 @@ export class Player {
     if (!has('herbs')) put('herbs', L.x - 170, L.y - 30);
     const roads = [0, 1, 2].map((i) => { const m = g.zone.mark(`road${i}`); return Math.atan2(m.y - L.y, m.x - L.x); });
     const want: [BuildKind, number][] = [['spikes', 6], ['ballista', 3], ['firepot', 5], ['holylamp', 2], ['spikes', 12], ['ballista', 6], ['firepot', 9], ['holylamp', 4]];
-    for (const [k, n] of want) while (has(k) < n) { const i = has(k), a = roads[i % 3] + (k === 'ballista' ? 0.35 : 0), d = k === 'ballista' ? 95 : k === 'holylamp' ? 120 : 150 + Math.floor(i / 3) * 44; if (!put(k, L.x + Math.cos(a) * d, L.y + Math.sin(a) * d)) return; }
+    // 人と同じく、武器を打ち直す分は手を付けずに残す。二巡目は、余りがある時だけ足す。
+    const spare = (k: BuildKind, times: number): boolean => Object.entries(forgeCost(g)).every(([m, n]) => g.store[m as 'wood'] - ((BUILDS[k].cost as Record<string, number>)[m] ?? 0) >= n! * times);
+    for (const [j, [k, n]] of want.entries()) while (has(k) < n && spare(k, j < 4 ? 1 : 3)) { const i = has(k), a = roads[i % 3] + (k === 'ballista' ? 0.35 : 0), d = k === 'ballista' ? 95 : k === 'holylamp' ? 120 : 150 + Math.floor(i / 3) * 44; if (!put(k, L.x + Math.cos(a) * d, L.y + Math.sin(a) * d)) return; }
   }
   /** 今夜の大群を守る（plan があれば、その日の夜まで進める）。 */
   night(): HordeRun | null {
