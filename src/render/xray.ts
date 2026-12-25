@@ -7,7 +7,8 @@ import type { Scene } from './scene';
 import type { Baked } from './stack';
 
 export const XRAY_HERO = 'rgb(150,190,220)', XRAY_ALLY = 'rgb(220,206,170)', XRAY_FOE = 'rgb(186,200,214)';
-const EDGE = 0.8, PLATE = 0.62, BODY = 0.8, NIGHT_DIM = 0.45, FADE_PX = 9, FADE = 0.72, VEIL = 0.1;
+// 透かした敵の縁は、主人公より目立たせない。壁の裏に大群が並ぶ夜は、縁の明るさの順に目が動く。
+const EDGE_HERO = 0.9, EDGE = 0.4, PLATE = 0.62, BODY = 0.8, NIGHT_DIM = 0.45, FADE_PX = 9, FADE = 0.72, VEIL = 0.1;
 
 interface Fig { src: Tile; tint: string; hero: boolean; alpha: number; x0: number; y0: number; x1: number; y1: number; hit: boolean; /** 隠れた割合の目安。 */ hid: number; bury: number[] | null; owner: object | null }
 interface Occ { b: Baked; x0: number; y0: number; x1: number; y1: number; upto: number; lean: number; by: number; cut: number[] | null }
@@ -28,7 +29,7 @@ function outline(src: Tile, col: string, edgeOnly: boolean): Tile {
   edge.paint((x) => { for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) shape.draw(x, ox, oy); x.globalCompositeOperation = 'destination-out'; shape.draw(x, 0, 0); });
   const plate = masks.allocate(W, H); plate.paint((x) => { shape.draw(x, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#0b0a0c'; x.fillRect(0, 0, W, H); });
   c = masks.allocate(W, H);
-  c.paint((x) => { if (!edgeOnly) { x.globalAlpha = PLATE; plate.draw(x, 0, 0); x.globalAlpha = BODY; src.draw(x, 1, 1); } x.globalAlpha = EDGE; edge.draw(x, 0, 0); });
+  c.paint((x) => { if (!edgeOnly) { x.globalAlpha = PLATE; plate.draw(x, 0, 0); x.globalAlpha = BODY; src.draw(x, 1, 1); } x.globalAlpha = edgeOnly ? EDGE_HERO : EDGE; edge.draw(x, 0, 0); });
   m.set(key, c);
   return c;
 }
@@ -120,7 +121,7 @@ export class Xray {
       outline(p.src, p.tint, p.hero).draw(x, p.x0 - ox, p.y0 - oy, p.x1 - p.x0, p.y1 - p.y0);
       x.globalCompositeOperation = 'source-over';
       // 主人公は手前の物を抜いて姿が見えている。足元や肩が少し掛かっただけの時まで縁を引くと、水色の切れ端が浮いて見える。
-      o.globalAlpha = night * p.alpha * (p.hero && !p.bury ? Math.min(1, Math.max(0, (p.hid - 0.35) / 0.35)) : 1);
+      o.globalAlpha = (p.hero ? 1 : night) * p.alpha * (p.hero && !p.bury ? Math.min(1, Math.max(0, (p.hid - 0.35) / 0.35)) : 1);
       x.flush();
       o.image(tmp.tex, 0, 0, W, H, ox, oy, W, H);
       o.flush();
