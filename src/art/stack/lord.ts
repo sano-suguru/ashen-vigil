@@ -53,16 +53,6 @@ function rigOf(pose: LdPose, f: number): Rig {
   return r;
 }
 
-/** 攻撃 2 フレーム目の軌跡：体の前を、腰の高さで大きく横に薙ぐ（ドット絵の大きな弧）。 */
-export function ldTrail(pose: LdPose, f: number): { p: V3; w: number }[] | null {
-  if (pose !== 'attack' || f !== 1) return null;
-  const c: V3 = [0, 1.5, 18.5], out: { p: V3; w: number }[] = [];
-  for (let i = 0; i <= 28; i++) {
-    const t = i / 28, a = -0.35 + t * 3.85, th = 0.8 + 3.2 * Math.sin(t * Math.PI), rr = 19.5 - th / 2;
-    out.push({ p: add(c, [-Math.cos(a) * rr, Math.sin(a) * rr * 0.85, -t * 2.5]), w: th });
-  }
-  return out;
-}
 
 const cache = new Map<string, Model>();
 export function lord(pose: LdPose, f: number, r = 1): Model {

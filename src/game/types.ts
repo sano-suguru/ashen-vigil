@@ -278,6 +278,8 @@ export interface Tell {
   w: number;
   t: number;
   dur: number;
+  /** 影の予兆で、落ちてくる物の形（なければ石や鉄の塊）。 */
+  cast?: 'man' | 'beast' | 'bird' | 'rock';
   /** 打ち始めてからも危ない間（突進が走り抜けるまで）。印を残す。 */
   stay?: number;
   safe?: boolean;

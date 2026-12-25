@@ -35,10 +35,11 @@ const STUFF: Record<string, Stuff> = {
 };
 /** 合図の名から絵へ。技の絵（Fx.art）がない物だけに使う。 */
 const ART: Record<string, string> = {
-  foeswing: 'foeswing', foechop: 'foechop', slam: 'slam', thud: 'slam', quake: 'slam', stomp: 'slam', crack: 'slam', rock: 'rock', ring: 'ring', bell: 'bell', gore: 'gore', execute: 'break', chain: 'chain', whip: 'chain', rope: 'rope', beam: 'beam', starline: 'beam', ray: 'ray', roots: 'roots', rootring: 'rootring',
+  foeswing: 'foeswing', foechop: 'foechop', slam: 'slam', thud: 'slam', quake: 'slam', stomp: 'slam', crack: 'slam', rock: 'rock', ring: 'ring', bell: 'bell', gore: 'gore', execute: 'break', chain: 'chain', whip: 'rope', rope: 'rope', beam: 'beam', starline: 'beam', ray: 'ray', roots: 'roots', rootring: 'rootring',
   horn: 'horn', howl: 'horn', rally: 'horn', phase: 'horn', smoke: 'soot', snuff: 'soot', hordelost: 'soot', dodge: 'dodge', parry: 'spark', clang: 'spark', guard: 'spark', stagger: 'stagger', kill: 'kill', vanish: 'vanish', allygone: 'vanish', fizzle: 'vanish', arrive: 'vanish', summon: 'rise', rise: 'rise', dirt: 'puffs', burrow: 'rise',
   hurt: 'hurt', laststand: 'crown', levelup: 'crown', landopen: 'crown', bury: 'crown', revive: 'crown', heal: 'heal', takeflask: 'heal', wardup: 'aegis', bloodpay: 'bloodpay', splash: 'water', douse: 'water', potbreak: 'shards', cratebreak: 'debris', structfell: 'debris', postfell: 'debris', doorbreak: 'debris', gateopen: 'debris', scrap: 'debris', post: 'flare', hordewon: 'flare', bind: 'grab', lull: 'crown', starburst: 'beam',
 };
+const CLAWED = new Set(['zombie', 'bloated', 'werewolf', 'plague', 'wraith', 'archer', 'nameless', 'broodmother']), FANGED = new Set(['dog', 'beetle', 'worm', 'horse', 'quarry']);
 const DUSTY = new Set(['slam', 'thud', 'quake', 'stomp', 'rock', 'foechop']);
 
 export class Effects {
@@ -91,6 +92,10 @@ export class Effects {
     }
     // 爆ぜる物は、傷の種類で絵が違う
     if (e.k === 'blast' || e.k === 'nova' || e.k === 'burst') { const id = e.type === 'fire' ? (r > 80 ? 'keg' : 'foeblast') : e.type === 'taint' ? 'shadowBurst' : e.type === 'holy' ? 'nova' : 'breakBurst'; this.play(id, x, y, a, r); this.quake(Math.min(0.75, r * 0.006)); this.stain(x, y, r * 0.5, e.type === 'fire' ? 'soot' : e.type === 'taint' ? 'ichor' : 'crater', 20); return; }
+    if (e.k === 'foeswing') { // 得物と体で決まる：爪・牙・枝・刃（突く・割る・薙ぐ）
+      const kind = e.text ?? '', wide = e.n ?? 0, id = CLAWED.has(kind) ? 'claws' : FANGED.has(kind) ? 'bite' : kind === 'tree' || kind === 'rootheart' || kind === 'root' ? 'lash' : wide ? (wide > 2.7 ? 'foewide' : 'foeswing') : e.type === 'pierce' ? 'pierce' : 'foechop';
+      this.play(id, x, y, a, r, { dye: e.type && DYES[e.type] ? e.type : id === 'pierce' ? 'foe' : '' }); if (id === 'foechop') { this.quake(Math.min(0.7, 0.12 + r * 0.004)); this.stain(x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.6, r * 0.22, 'crater', 12); } return;
+    }
     if (e.k === 'thrust' || e.k === 'dash') { this.play('pierce', x, y, a, e.r ?? 80, { dye: e.type && DYES[e.type] ? e.type : 'foe' }); return; }
     if (e.k === 'sweep' || e.k === 'cone') { this.play('foeswing', x, y, a, r, { dye: e.type && DYES[e.type] ? e.type : '' }); return; }
     const id = ART[e.k];

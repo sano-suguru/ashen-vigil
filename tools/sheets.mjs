@@ -1,5 +1,5 @@
 // 並べた画像を作る。見分けられるか・使い回しが残っていないかを、同じ条件のコマを並べて見るため。
-// npm run sheets -- <effects|swings|heroes|weapons|bosses|boss|icons> [出力先] [--dark] [--noglow] [--nolabel] [--only id,id]
+// npm run sheets -- <effects|swings|heroes|weapons|bosses|boss|tells|icons> [出力先] [--dark] [--noglow] [--nolabel] [--only id,id]
 import { mkdirSync } from 'node:fs';
 import { Stage } from './lib/stage.mjs';
 
@@ -121,6 +121,27 @@ const RUNS = {
         }
       }, { ...o, id });
       await s.sheet(`${out}/boss-${id}.png`, 9, id);
+    }
+  },
+  /** 敵の攻撃：構えの途中・打つ直前・打った直後。大技は地面の絵、ふつうの一打は構えだけで読めるかを見る。 */
+  async tells() {
+    await field();
+    const ids = only ?? await s.run(async () => { const { FOES } = await import('/src/game/foes.ts'), { BOSSES } = await import('/src/game/deep-bosses.ts'); return Object.keys(FOES).filter((k) => !BOSSES[k] && FOES[k].moves.length); });
+    for (let k = 0; k < ids.length; k += only ? 1 : 6) {
+      await s.run(async ([ids, o]) => {
+        const g = window.lychgate.game, { FOES } = await import('/src/game/foes.ts'), { BOSSES } = await import('/src/game/deep-bosses.ts'), { makeFoe } = await import('/src/game/foe-ai.ts');
+        const Z = o.only ? [560, 420, 2.4] : [330, 250, 2.4], big = !!o.only;
+        for (const id of ids) for (const m of FOES[id].moves) {
+          at(); g.stats.hp = g.hero.hp = 1e6; const d = Math.max(m.min + 12, Math.min(m.max * 0.55, 110)), f = makeFoe(g, id, HOME.x, HOME.y, 1, { rank: BOSSES[id] ? 3 : 0, boss: BOSSES[id] ? id : undefined, traits: [] });
+          g.hero.x = HOME.x + d * 0.8; g.hero.y = HOME.y + d * 0.6; f.heading = Math.atan2(g.hero.y - f.y, g.hero.x - f.x); f.phase = o.phase ?? 0; g.foes.push(f); stage.cam(HOME.x + d * 0.35, HOME.y + d * 0.2, Z[2]); stage.step(1); f.state = 'act'; f.wait = 0; f.script = m.run(g, f);
+          const shot = (tag) => { stage.settle(big ? 4 : 3); stage.cells.push({ img: stage.crop(HOME.x + d * 0.35, HOME.y + d * 0.2, Z[0], Z[1], 26), label: o.nolabel ? '' : `${FOES[id].name} ${m.id} ${tag}` }); };
+          let half = false, near = false; const list = () => g.tells.filter((t) => t.t < t.dur);
+          for (let i = 0; i < 200; i++) { stage.step(1); g.hero.x = HOME.x + d * 0.8; g.hero.y = HOME.y + d * 0.6; const t = list().sort((a, b) => a.dur - a.t - b.dur + b.t)[0]; if (!t) { if (near) break; continue; } const left = t.dur - t.t; if (!half && left < t.dur * 0.55) { half = true; shot('構え'); } if (!near && left < 0.05) { near = true; shot('直前'); } }
+          if (!near) { while (stage.cells.length % 3) stage.cells.pop(); if (half) stage.cells.pop(); continue; }
+          stage.step(3); shot('打つ'); while (stage.cells.length % 3) stage.cells.pop();
+        }
+      }, [ids.slice(k, k + (only ? 1 : 6)), o]);
+      await s.sheet(`${out}/tells-${only ? ids[k] : k / 6 + 1}${dark ? '-dark' : ''}${nolabel ? '-nolabel' : ''}.png`, only ? 3 : 6);
     }
   },
   /** 技と装備の絵を、名前と並べて大きく。 */

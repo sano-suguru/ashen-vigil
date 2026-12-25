@@ -68,6 +68,8 @@ export interface View {
   weather?: Weather;
 }
 
+/** 得物を持たず、蹄・牙・枝・車輪で打つ者。刃の光を出さない。 */
+const BARE = new Set(['horse', 'dog', 'cart', 'beetle', 'tree', 'rootheart', 'root', 'bell', 'crow', 'worm', 'werewolf']);
 export class Renderer {
   readonly post: Post;
   readonly cam = new Camera();
@@ -388,7 +390,7 @@ export class Renderer {
     if (f.root > 0) out.push({ key: cam.flatY(x, y) + 0.3, draw: () => { for (let i = 0; i < 5; i++) { const a = i * 1.26 + f.id; this.stick(f.x + Math.cos(a) * f.r * 1.3, f.y + Math.sin(a) * f.r * 1.3, 0, f.x + Math.cos(a) * f.r * 0.5, f.y + Math.sin(a) * f.r * 0.5, 12, [92, 72, 48]); } } });
 if (f.mark > 0) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(markCel(Math.floor(time * 4)), f.x, f.y, 38 * f.scale + f.z) });
     // 打つ直前の刃の光。ふつうの一打は、これと構えと音で読ませる。
-    const left = f.poseHit - f.poseT; if (f.state === 'act' && f.poseHit > 0 && left > -0.02 && left < 0.24 && f.pose !== 'walk') { const a = f.heading + 0.9; out.push({ key: cam.flatY(x, y) + 20, draw: () => this.stamp(glintCel(Math.floor(((0.24 - left) / 0.26) * 5)), x + Math.cos(a) * f.r * 1.1, y + Math.sin(a) * f.r * 1.1, 27 * f.scale + f.z) }); }
+    const left = f.poseHit - f.poseT; if (f.state === 'act' && f.poseHit > 0 && left > -0.02 && left < 0.24 && f.pose !== 'walk') out.push({ key: cam.flatY(x, y) + 20, draw: () => { const l = this.last.get(f), t = l?.sp.tip; if (l && t) this.stamp(glintCel(Math.floor(((0.24 - left) / 0.26) * 5), l.sp.armed && !BARE.has(f.kind)), x, y, f.z, 1, t[0] * l.scale, t[1] * l.scale); } });
   }
 
   private pushFigure(out: Item[], owner: object, get: () => { sp: Sprite; scale: number; sink?: number }, x: number, y: number, z: number, tint: string | null, flash: number, alpha = 1, hero = false, wade = 0, mark: 'person' | 'dead' = 'person'): void {
@@ -542,10 +544,11 @@ if (f.mark > 0) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(ma
     if (d.key === 'lost') { this.model('relic', 9, d.x, d.y, cam.angle, 0, 1, 1); glint([255, 220, 150], 0.6, 16); beam([255, 220, 150], 60, 0.4); } else glint([210, 214, 230], 0.45 + 0.2 * Math.sin(time * 2), 18);
   }
 
-  private stamp(c: Cel | null, x: number, y: number, z = 0, a = 1): void {
+  /** ox, oy は画面の上のずれ（絵のピクセル）。 */
+  private stamp(c: Cel | null, x: number, y: number, z = 0, a = 1, ox = 0, oy = 0): void {
     if (!c) return;
     const s = this.cam.toScreen(x, y, z);
-    put(this.post.scene, this.post.emission, c, s.x, s.y, this.cam.zoom, this.nrmK, a, this.fx.glow ? 0.2 + 0.8 * this.dk : 0);
+    put(this.post.scene, this.post.emission, c, s.x + ox * this.cam.zoom, s.y + oy * this.cam.zoom, this.cam.zoom, this.nrmK, a, this.fx.glow ? 0.2 + 0.8 * this.dk : 0);
   }
   private drawPatches(g: Game, px: number, time: number): void {
     const { cam } = this, ctx = this.post.scene;
@@ -584,7 +587,7 @@ if (f.mark > 0) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(ma
     const f = g.foes.find((q) => q.id === t.foe); if (!f) return true;
     if (this.xray.veiled.has(f)) return true;
     const y = this.cam.flatY(f.x, f.y), s = this.cam.toScreen(f.x, f.y); let n = 0;
-    for (const q of g.foesNear(f.x, f.y, 34 + f.r)) if (q !== f && q.state !== 'dead' && this.cam.flatY(q.x, q.y) > y && Math.abs(this.cam.toScreen(q.x, q.y).x - s.x) < 12 * this.cam.zoom && ++n > 0) return true;
+    for (const q of g.foesNear(f.x, f.y, 34 + f.r)) if (q !== f && q.state !== 'dead' && this.cam.flatY(q.x, q.y) > y && Math.abs(this.cam.toScreen(q.x, q.y).x - s.x) < 12 * this.cam.zoom && ++n > (f.boss ? 4 : 0)) return true; // 主の体は、二、三体の雑兵では隠れない
     return false;
   }
 

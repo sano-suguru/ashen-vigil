@@ -8,6 +8,8 @@ export const STEEL = [0xf4f9ff, 0xc6d6ea, 0x8399b8, 0x4c5f80, 0x28334a] as const
 export const EARTH = [0x9a8b74, 0x766852, 0x55493a, 0x382f26, 0x1e1914] as const, STONE = [0xb4ad9e, 0x858072, 0x5b554b, 0x38342e] as const, FIRE = [0xfff2be, 0xffce58, 0xfa922c, 0xd84e1c, 0x8c2612, 0x431410] as const, SMOKE = [0x6a635c, 0x4b4641, 0x33302d, 0x201e1c] as const;
 export const HOLY = [0xfffae4, 0xffe6a0, 0xeec054, 0xb0802a, 0x664818] as const, ROT = [0xe2ee9c, 0xa4c050, 0x688630, 0x3a5024, 0x1a2414, 0x0c100a] as const, BONE = [0xe6dcc0, 0xbcb092, 0x857a5e, 0x4e4634] as const, WOOD = [0x9a7448, 0x6e4e30, 0x46301e, 0x281a10] as const;
 
+export const RUST = [0xf0cdb0, 0xc07a5c, 0x7c3a30, 0x48201e, 0x281214] as const;
+
 export interface Strike {
   /** コマ数と、一秒のコマ数。 */
   n: number; fps: number;
@@ -137,6 +139,11 @@ function slabs(s: Sheet, r: number, k: number, n: number, q: number): void {
   for (const { a, d, i } of list) { const h = (6 + 9 * rand(i, q, 73)) * k * (r / 60 + 0.35), w = 3.5 + 3 * rand(i, q, 74), x = Math.cos(a), y = Math.sin(a); s.stroke([{ p: [x * d, y * d, 0], w: w * 2 }, { p: [x * (d + h * 0.45), y * (d + h * 0.45), h], w: 1.6 }], (t, e) => (e > 0.72 ? EARTH[4] : t > 0.7 ? EARTH[0] : e > 0.3 ? EARTH[2] : EARTH[1])); }
 }
 const at4 = (f: number, a: readonly number[]): number => a[Math.min(a.length - 1, f)];
+
+/** 敵の刃の一振り。half は開きの半分、wide は届く長さに対する帯の厚み。 */
+const foeCut = (half: number, wide: number): Strike => ({ n: 5, fps: 18, turn: 32, reach: (r) => r + 6, up: 34, ahead: 8,
+  ground(s, f, r) { for (let i = 0; i < 9; i++) { const a = -half + (i / 8) * half * 2, d = r * (0.86 + f * 0.03); if (i / 8 > at4(f, [0.6, 1, 1, 1, 1])) continue; s.puff([Math.cos(a) * d, Math.sin(a) * d, 1], 5 - f * 0.6, EARTH, 0.85 - f * 0.17, i); } },
+  air(s, f, r) { const h = at4(f, [0.62, 1, 1, 1, 1]), t = at4(f, [0, 0.04, 0.32, 0.6, 0.82]), k = at4(f, [1, 1, 0.85, 0.6, 0.4]); slash(s, { r: r * 0.97, w: r * wide, a0: -half, a1: half, head: h, tail: t, z: 11, ky: -0.1, ramp: [RUST[1], RUST[2], RUST[3], RUST[4]], keep: k, seed: 3, glow: 0 }); slash(s, { r, w: r * wide * 0.4, a0: -half, a1: half, head: h, tail: t, z: 12, ky: -0.1, ramp: [0xf6ead8, 0xd8b090, RUST[1], RUST[2]], keep: k, seed: 9, glow: 0 }); } });
 
 // ───── 技
 
@@ -312,11 +319,21 @@ for (const w of ['cut', 'pierce', 'blunt', 'fire', 'holy', 'taint']) for (const 
 // ───── 敵と場の出来事
 
 /** 敵の刃の跡。主人公の青白い鋼と取り違えないよう、錆びた赤と骨の色にする。 */
-export const RUST = [0xf0cdb0, 0xc07a5c, 0x7c3a30, 0x48201e, 0x281214] as const;
 const link = (s: Sheet, p: P3, flat: boolean, ramp: readonly number[]): void => { const [X, Y] = s.at(p), x = Math.round(X), y = Math.round(Y); for (let j = -2; j <= 2; j++) for (let i = -3; i <= 3; i++) { const e = flat ? Math.abs(j) : Math.hypot(i / 1.5, j); if (flat ? e > 0.6 || Math.abs(i) > 2 : e > 2.2 || e < 0.9) { continue; } s.dot(x + i, y + j, j < 0 ? ramp[0] : j > 0 ? ramp[2] : ramp[1]); } };
 const chainArt = (iron: boolean): Strike => D({ n: 5, fps: 13, turn: 64, reach: (r) => r + 8, up: 26, ahead: 30, air(s, f, r) { const k = at4(f, [0.7, 1, 1, 0.9, 0.7]), n = Math.round((r * k) / 5); for (let i = 1; i < n; i++) { const t = i / n, y = Math.sin(t * 7 + f) * (5 - f) * 0.7; if (f > 3 && rand(i, f) < 0.4) continue; if (iron) { s.put([t * r * k, y, 9], 0x141210, 0, 7, 5); link(s, [t * r * k, y, 10], i % 2 === 0, [0xb4b0a8, 0x76726c, 0x3c3a3a]); } } if (iron) s.stroke([{ p: [r * k - 4, 0, 10], w: 5 }, { p: [r * k + 4, 0, 10], w: 1.4 }], 0x9a968e); } });
 Object.assign(STRIKES, {
-  foeswing: D({ n: 4, fps: 20, turn: 32, reach: (r) => r + 4, up: 30, ahead: 8, air(s, f, r) { slash(s, { r, w: Math.min(16, r * 0.3), a0: -1.1, a1: 1.1, head: at4(f, [0.7, 1, 1, 1]), tail: at4(f, [0, 0.1, 0.45, 0.75]), z: 12, ky: -0.16, ramp: RUST, keep: 1 - f * 0.15, glow: 0 }); } }),
+  // 敵の刃：錆びた鉄の幅広い帯。刃の届く所から内へ厚く、通った道そのものを塗らずに筋で見せる
+  foeswing: foeCut(1.1, 0.46), foewide: foeCut(1.7, 0.4),
+  claws: D({ n: 5, fps: 18, turn: 16, reach: (r) => r + 6, up: 30, ahead: 8, air(s, f, r) { // 三本の爪あと。肉の色の溝が、上から下へ裂ける
+    const h = at4(f, [0.55, 1, 1, 1, 1]), t = at4(f, [0, 0, 0.25, 0.5, 0.75]);
+    for (let k = -1; k <= 1; k++) { const pts = Array.from({ length: 11 }, (_, i) => { const u = t + (h - t) * (i / 10), a = -0.75 + u * 1.5; return { p: [Math.cos(a) * (r * 0.72 + k * 7), Math.sin(a) * r * 0.72 + k * 2, 24 - u * 20] as P3, w: Math.sin((i / 10) * 3.1416) * (6 - f * 0.8) + 0.6 }; }); s.stroke(pts.map((o) => ({ p: o.p, w: o.w + 2 })), 0x1c0c0c); s.stroke(pts, (u, e) => (e > 0.6 ? BLOOD[1] : u > 0.6 ? 0xf0d8c0 : BLOOD[0])); }
+    if (f) spray(s, 7, [r * 0.7, 0, 12], 0, 1, r * 0.5, 10, f / 5, BLOOD, 3); } }),
+  bite: D({ n: 5, fps: 18, turn: 16, reach: (r) => r + 8, up: 34, ahead: 8, air(s, f, r) { // 上下から閉じる牙
+    const g = at4(f, [11, 4, 0, 0, 1]), x = r * 0.62; for (const v of [-1, 1]) for (let i = -3; i <= 3; i++) { const a = i * 0.3, l = 9 - Math.abs(i), p: P3 = [x + Math.cos(a) * 6 - 4, Math.sin(a) * 13, 12 + v * (g + l)]; if (f > 3 && i % 2) continue; s.stroke([{ p, w: 6 }, { p: [p[0], p[1], 12 + v * g * 0.6], w: 1.8 }], 0x1a120e); s.stroke([{ p, w: 4 }, { p: [p[0], p[1], 12 + v * g * 0.6], w: 0.8 }], (t) => BONE[t > 0.5 ? 0 : 1]); }
+    if (f > 1) spray(s, 9, [x, 0, 12], 0, 2.4, r * 0.6, 12, (f - 1) / 4, BLOOD, 6); } }),
+  lash: D({ n: 5, fps: 17, turn: 32, reach: (r) => r + 6, up: 34, ahead: 8, air(s, f, r) { // しなる枝の束。先の小枝が土を引っ掻く
+    const a0 = -1 + at4(f, [0.3, 1, 1.6, 1.9, 2]); for (let k = 0; k < 3; k++) { if (f > 3 && k) continue; const pts = Array.from({ length: 10 }, (_, i) => { const u = i / 9, a = a0 - u * u * (0.9 - f * 0.14) + k * 0.12; return { p: [Math.cos(a) * r * u, Math.sin(a) * r * u, 20 * (1 - u) + k * 4 + 3] as P3, w: 5.4 * (1 - u) + 1 }; }); s.stroke(pts.map((o) => ({ p: o.p, w: o.w + 2 })), 0x140e08); s.stroke(pts, (_u, e) => e > 0.62 ? 0x1c1612 : e > 0.3 ? 0x3a2e24 : 0x5c4a38); }
+    for (let i = 0; i < 6; i++) { const a = a0 - 0.5 - i * 0.1; s.puff([Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9, 2], 4.4 - f * 0.6, EARTH, 0.8 - f * 0.15, i); } } }),
   foechop: D({ n: 6, fps: 17, turn: 32, reach: (r) => r + 8, up: 56, ahead: 12, ground(s, _f, r) { s.stroke([{ p: [8, 0, 0], w: 4 }, { p: [r * 0.5, 2, 0], w: 11 }, { p: [r * 0.85, -2, 0], w: 6 }, { p: [r, 0, 0], w: 1 }], (_t, e) => (e > 0.76 ? EARTH[1] : e > 0.52 ? EARTH[3] : 0x0d0a07)); }, air(s, f, r) { if (f < 2) s.stroke(Array.from({ length: 12 }, (_, i) => { const a = 1.9 - (i / 11) * 1.9; return { p: [Math.cos(a) * r * 0.92, 0, 4 + Math.sin(a) * 48] as P3, w: (i / 11) * (13 - f * 6) + 0.6 }; }), (_t, e) => (e > 0.7 ? RUST[2] : e > 0.36 ? RUST[1] : RUST[0])); for (let i = 0; i < 6; i++) { const x = r * (0.25 + i * 0.13); s.stroke([{ p: [x, (i % 2 ? 7 : -7), 0], w: 6 }, { p: [x + 3, (i % 2 ? 11 : -11), (7 + 6 * rand(i, 3)) * at4(f, [0.8, 1.2, 1, 0.7, 0.4, 0.15])], w: 1.4 }], (t, e) => (e > 0.75 ? EARTH[4] : t > 0.6 ? EARTH[0] : EARTH[2])); } if (f < 5) for (let i = 0; i < 6; i++) s.puff([r * (0.2 + i * 0.15), (rand(i, 2) - 0.5) * 26, 3 + f * 2], 7 + f, EARTH, 0.85 - f * 0.17, i); } }),
   slam: D({ n: 7, fps: 16, turn: 1, reach: (r) => r * 1.25, up: 44, seeds: 3, ground(s, f, r, q) { cracks(s, r, at4(f, [0.7, 1]), 8, q + 21, { wide: 3.4 }); pit(s, r * 0.36, q + 2); }, air(s, f, r, q) { rocks(s, 9, r * 0.2, r, 20, 0.1 + f * 0.14, q + 4, STONE, 3); if (f < 6) dust(s, 11, r * (0.45 + f * 0.11), 8 + r * 0.04 + f, 0.95 - f * 0.16, q); } }),
   ring: D({ ...STRIKES.toll }),

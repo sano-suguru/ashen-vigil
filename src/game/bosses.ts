@@ -44,7 +44,7 @@ export function* leapTo(g: Game, f: Foe, o: { r: number; air: number; rec: numbe
   const t = o.at ?? g.targetOf(f), x = t.x, y = t.y, sx = f.x, sy = f.y;
   if (!o.at) face(g, f);
   pose(f, o.pose ?? 'attack', o.air + 0.75, 0.45 + o.air);
-  g.tell(f, circle(x, y, o.r), 0.45 + o.air, false, false, 'shadow');
+  g.tell(f, circle(x, y, o.r), 0.45 + o.air, false, false, 'shadow').cast = 'man';
   yield 0.45;
   f.immune = o.air;
   const n = Math.round(o.air * 60);

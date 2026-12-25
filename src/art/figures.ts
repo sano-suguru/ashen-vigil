@@ -1,19 +1,19 @@
 import { figures } from '../render/atlas';
-// スプライトスタッキングのモデルで描く人物・アンデッド・動物（16 方向）。立体を角度ごとに焼き、振りの軌跡と松明の炎を重ねて、
+// スプライトスタッキングのモデルで描く人物・アンデッド・動物（16 方向）。立体を角度ごとに焼き、松明の炎を重ねて、
 // ドット絵と同じ形の Sprite（画像と足元の位置）にして返す。1 単位＝1 ピクセルなので、ドット絵と同じ拡大率で描ける。
 //
 // 角度：ワールドの向き（atan2(dy, dx)）とカメラの回りから、画面の上での向きを 16 方向に丸める。番号 0 がこちら（画面の下）を向く。
 // 焼くのは重いので、1 フレームの目安（beginFrame）を越えたら同じ姿の別のコマや近い角度で代用する。
 import { warrior, gearKey as wornKey, POSE_N, type Gear, type Pose } from './stack/warrior';
 import type { OriginId } from '../game/origins';
-import { bake, shadeFigure, colorFigure, type FigureShading, clearBakes, bakeTrail, type TrailColor, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
-import { skeleton, skTrail, bannerSkel, bones, SK_POSES } from './stack/skeleton';
-import { knight, knTrail, knFlame, deadKnight, KN_POSES, type KnPose, type Off, type KnGear } from './stack/knight';
-import { resident, resTrail, RES_POSES, type Hold, type ResPose } from './stack/resident';
-import { hero, heroTrail, heroFlame, HERO_POSES, type HeroWeapon } from './stack/hero';
+import { bake, shadeFigure, colorFigure, type FigureShading, clearBakes, tipOf, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
+import { skeleton, bannerSkel, bones, SK_POSES } from './stack/skeleton';
+import { deadKnight, type KnPose, type Off } from './stack/knight';
+import { resident, RES_POSES, type Hold, type ResPose } from './stack/resident';
+import { hero, heroFlame, HERO_POSES, type HeroWeapon } from './stack/hero';
 import { garbOf, matsOf, type Look } from './stack/resmats';
 import { wraith, WR_POSES } from './stack/wraith';
-import { lord, ldTrail, LD_POSES } from './stack/lord';
+import { lord, LD_POSES } from './stack/lord';
 import { bloated, BL_POSES } from './stack/bloat';
 import { horse, HS_POSES } from './stack/horse';
 import { rider, RD_POSES } from './stack/rider';
@@ -48,19 +48,13 @@ export function viewStep(worldStepIndex: number, camAngle: number): number {
   return angleIndex(worldStepIndex * STEP + camAngle - Math.PI / 2);
 }
 
-// 敵の軌跡はドット絵の ARC_FOE、騎士・主人公はドット絵の ARC と同じ色。
-const FOE_ARC: TrailColor = [216, 176, 160, 158];
-const KNIGHT_ARC: TrailColor = [239, 233, 216, 150];
-/** 剣の三段目の薙ぎの軌跡：ほかの段より明るく濃く、見下ろしの距離でも重い一振りと分かるように。 */
-const HEAVY_ARC: TrailColor = [250, 246, 234, 209];
-const arcOf = (pose: string) => pose === 'attack3' ? HEAVY_ARC : KNIGHT_ARC;
 const HURT: [number, number] = [0xc84a38, 0.16];
 
 type Poses = [string, number][];
 const frames = (list: Poses, pose: string) => list.find((p) => p[0] === pose)?.[1] ?? 1;
 const wrap = (f: number, n: number) => ((Math.trunc(f) % n) + n) % n;
 
-interface Layer { b: Baked; dx: number; dy: number }
+interface Layer { b: Baked; dx: number; dy: number; tip?: [number, number]; armed?: boolean }
 const sprites = new Map<string, Sprite>();
 const MAX_SPRITES = 3000;
 export function clearFigures(): void {
@@ -105,7 +99,8 @@ function figure(base: string, step: number, make: (a: number) => Layer[], fallba
 
 /** 何枚かのスプライトを、足元を揃えて 1 枚にまとめる（足元は最初のスプライトの原点）。 */
 function compose(layers: Layer[]): Sprite {
-  if (layers.length === 1) return { tile: layers[0].b.tile, ax: layers[0].b.ax, ay: layers[0].b.ay };
+  const tip = layers[0].tip ? { tip: layers[0].tip, armed: layers[0].armed } : {};
+  if (layers.length === 1) return { tile: layers[0].b.tile, ax: layers[0].b.ax, ay: layers[0].b.ay, ...tip };
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (const { b, dx, dy } of layers) {
     x0 = Math.min(x0, dx - b.ax); y0 = Math.min(y0, dy - b.ay);
@@ -114,7 +109,7 @@ function compose(layers: Layer[]): Sprite {
   const tile = figures.allocate(Math.ceil(x1 - x0), Math.ceil(y1 - y0));
   tile.compose(layers.map(({ b, dx, dy }) => ({ tile: b.tile, x: Math.round(dx - b.ax - x0), y: Math.round(dy - b.ay - y0) })));
   const b = layers[0].b;
-  return { tile, ax: -x0, ay: -y0, body: { tile: b.tile, ax: b.ax, ay: b.ay } };
+  return { tile, ax: -x0, ay: -y0, body: { tile: b.tile, ax: b.ax, ay: b.ay }, ...tip };
 }
 
 /** 主人公。軌跡は付けない（技と振りの絵が受け持つ）。 */
@@ -123,31 +118,14 @@ export function warriorFigure(o: OriginId, step: number, pose: Pose, f: number, 
   return figure(name, step, (a) => [{ b: bake(name, warrior(o, pose, fr, gear), a), dx: 0, dy: 0 }]);
 }
 
-/** 立体ひとつ（と、軌跡・炎）のレイヤー。 */
-function layers(name: string, m: Model, a: number, opt: { tint?: [number, number] | [number, number, boolean]; trail?: { p: V3; w: number }[] | null; arc?: TrailColor; flame?: V3 | null; phase?: number } = {}): Layer[] {
-  const out: Layer[] = [{ b: bake(name, m, a, opt.tint), dx: 0, dy: 0 }];
+/** 立体ひとつ（と、松明の炎）のレイヤー。 */
+function layers(name: string, m: Model, a: number, opt: { tint?: [number, number] | [number, number, boolean]; flame?: V3 | null; phase?: number } = {}): Layer[] {
+  const t = tipOf(m), out: Layer[] = [{ b: bake(name, m, a, opt.tint), dx: 0, dy: 0, ...(t ? { tip: project(t.p, a), armed: t.armed } : {}) }];
   if (opt.flame) { const [px, py] = project(opt.flame, a); out.push({ b: flameSprite(opt.phase ?? 0), dx: Math.round(px), dy: Math.round(py) }); }
-  if (opt.trail) out.push({ b: bakeTrail(name, opt.trail, a, 1, opt.arc ?? FOE_ARC), dx: 0, dy: 0 });
   return out;
 }
 
-// 住民の振りの軌跡は、騎士より淡く（手にしているのは武器でなく務めの道具。騎士が斧・つるはしを振る時も同じ）。
-const RES_ARC: TrailColor = [232, 224, 204, 128];
 
-const gearKey = (g: KnGear) => `${Math.max(0, Math.min(2, g.sword))}${Math.max(0, Math.min(2, g.armor))}`;
-
-// ---------------------------------------------------------------------------------------------
-// 騎士
-// ---------------------------------------------------------------------------------------------
-
-/** 騎士（主人公の騎士・NPC の騎士）。松明の炎は止まった姿勢でも生の frame でゆらぐ（ドット絵と同じ）。flick を渡せば炎はそれでゆらぐ（体のフレームと別に）。 */
-export function knightFigure(off: Off, step: number, pose: KnPose, frame: number, gear: KnGear, flick?: number): Sprite {
-  const f = wrap(frame, frames(KN_POSES, pose)), phase = off === 'torch' ? wrap(flick ?? frame, 4) : 0, g = gearKey(gear);
-  const name = `kn:${off}:${pose}:${f}:${g}`;
-  return figure(`${name}:${phase}`, step, (a) => layers(name, knight(off, pose, f, 1, gear), a, {
-    tint: pose === 'hurt' ? HURT : undefined, trail: knTrail(pose, f, gear, off), arc: arcOf(pose), flame: knFlame(off, pose, f), phase,
-  }));
-}
 
 // ---------------------------------------------------------------------------------------------
 // 住民
@@ -185,7 +163,7 @@ export function residentFigure(look: ResidentLook, step: number, pose: ResPose, 
   } : undefined;
   return figure(name, step, (a) => {
     if (pose === 'idle' || pose === 'walk') return [{ b: standingFigure(l, pose, f, step, a), dx: 0, dy: 0 }];
-    return layers(name, resident(l, pose, f), a, { trail: resTrail(l, pose, f), arc: RES_ARC });
+    return layers(name, resident(l, pose, f), a);
   }, fallback);
 }
 
@@ -195,7 +173,7 @@ export function heroFigure(look: ResidentLook, off: Off, weapon: HeroWeapon, ste
   const f = wrap(frame, frames(HERO_POSES, pose)), phase = off === 'torch' ? wrap(flick ?? frame, 4) : 0;
   const name = `hero:${lookKey(l)}:${off}:${weapon}:${pose}:${f}`;
   return figure(`${name}:${phase}`, step, (a) => layers(name, hero(l, off, pose, f, 1, weapon), a, {
-    tint: pose === 'hurt' ? HURT : undefined, trail: heroTrail(l, off, weapon, pose, f), arc: arcOf(pose), flame: heroFlame(l, off, pose, f, weapon), phase,
+    tint: pose === 'hurt' ? HURT : undefined, flame: heroFlame(l, off, pose, f, weapon), phase,
   }));
 }
 
@@ -207,13 +185,13 @@ const UNDEAD_POSES: Poses = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger
 /** 屍者：大人の男の体に、屍者の色・起き上がった者の傷み（ドット絵の ZOMBIE_G）。 */
 const ZOMBIE: Look = { sex: 'm', age: 'adult', job: 'none', hair: 0, skin: 0, cloth: 0, zombie: true, risen: true };
 
-interface UndeadDef { poses: Poses; model: (p: string, f: number, v?: UndeadVariant) => Model; trail?: (p: string, f: number) => { p: V3; w: number }[] | null; arc?: TrailColor }
+interface UndeadDef { poses: Poses; model: (p: string, f: number, v?: UndeadVariant) => Model }
 const UNDEAD: Record<UndeadKind, UndeadDef> = {
   zombie: { poses: UNDEAD_POSES, model: (p, f, v) => resident({ ...ZOMBIE, variant: v }, p as never, f) },
-  skeleton: { poses: SK_POSES, model: (p, f) => skeleton(p as never, f), trail: (p, f) => skTrail(p as never, f) },
+  skeleton: { poses: SK_POSES, model: (p, f) => skeleton(p as never, f) },
   wraith: { poses: WR_POSES, model: (p, f) => wraith(p as never, f) },
-  sourcelord: { poses: LD_POSES, model: (p, f) => lord(p as never, f), trail: (p, f) => ldTrail(p as never, f) },
-  deadknight: { poses: [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 1], ['down', 1]], model: (p, f) => deadKnight(p as never, f), trail: (p, f) => knTrail(p as never, f), arc: KNIGHT_ARC },
+  sourcelord: { poses: LD_POSES, model: (p, f) => lord(p as never, f) },
+  deadknight: { poses: [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 1], ['down', 1]], model: (p, f) => deadKnight(p as never, f) },
   bloated: { poses: BL_POSES, model: (p, f) => bloated(p as never, f) },
   banner: { poses: SK_POSES, model: (p, f) => bannerSkel(p as never, f) },
   hanged: { poses: UNDEAD_POSES, model: (p, f) => resident({ ...ZOMBIE, hanged: true }, p as never, f) },
@@ -233,7 +211,7 @@ const UNDEAD: Record<UndeadKind, UndeadDef> = {
 export function undeadFigure(kind: UndeadKind, step: number, pose: string, frame: number, variant?: UndeadVariant): Sprite {
   const d = UNDEAD[kind], v = kind === 'zombie' ? variant : undefined, f = wrap(frame, frames(d.poses, pose));
   const name = `ud:${kind}:${v ?? ''}:${pose}:${f}`;
-  return figure(name, step, (a) => layers(name, d.model(pose, f, v), a, { trail: d.trail?.(pose, f), arc: d.arc }));
+  return figure(name, step, (a) => layers(name, d.model(pose, f, v), a));
 }
 
 // ---- 土の下から這い出す ----
@@ -247,11 +225,7 @@ const GIANT: Record<GiantKind, (p: string, f: number, r: number) => Model> = {
 };
 export function giantFigure(kind: GiantKind, step: number, pose: string, frame: number, res: number): Sprite {
   const f = wrap(frame, frames(UNDEAD[kind].poses, pose)), name = `giant:${kind}:${res}:${pose}:${f}`;
-  return figure(name, step, (a) => {
-    const out = layers(name, GIANT[kind](pose, f, res), a), tr = UNDEAD[kind].trail?.(pose, f);
-    if (tr) out.push({ b: bakeTrail(name, tr, a, res, UNDEAD[kind].arc ?? FOE_ARC), dx: 0, dy: 0 });
-    return out;
-  });
+  return figure(name, step, (a) => layers(name, GIANT[kind](pose, f, res), a));
 }
 
 /**

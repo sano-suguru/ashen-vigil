@@ -5,6 +5,10 @@ export interface Sprite {
   tile: Tile; ax: number; ay: number;
   /** 体だけの画像（振りの軌跡・松明の炎を重ねる前。足元は同じ）。重ねた物がない時はない。影は体だけから落とす。 */
   body?: { tile: Tile; ax: number; ay: number };
+  /** 得物の先（なければ振る手の先）。足元からのピクセル。打つ直前の刃の光を置く。 */
+  tip?: [number, number];
+  /** 先が得物か。爪や体で打つ者は、刃でなく目が光る。 */
+  armed?: boolean;
 }
 export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' | 'priest' | 'watchman' | 'gravekeeper' | 'herbalist' | 'peddler' | 'bellringer' | 'exorcist' | 'knight' | 'none';
 /** 聖都の役目の装い。務めの姿（job）の上に重ねて、聖都にしかない役目を見分ける。 */

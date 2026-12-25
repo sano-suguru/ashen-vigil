@@ -54,7 +54,7 @@ export function* blow(g: Game, f: Foe, o: Blow): Script {
   const s = mk(dir);
   if (o.lunge && o.shape !== 'circle') { s.x += Math.cos(dir) * o.lunge * 0.03; s.y += Math.sin(dir) * o.lunge * 0.03; }
   foeStrike(g, f, s, (o.dmg ?? 1) * dmgOf(f), o.type ?? 'blunt', { push: o.push ?? 90, ...(o.heavy ? { heavy: true } : {}), ...(o.slow ? { slow: o.slow } : {}), ...(o.burn ? { burn: o.burn * dmgOf(f) } : {}), ...(o.rot ? { rot: o.rot * dmgOf(f) } : {}), ...(o.root ? { root: o.root } : {}), ...(o.walls ? { walls: o.walls } : {}) });
-  g.fx({ k: o.fx ?? (o.shape === 'circle' ? 'thud' : 'foeswing'), x: s.x, y: s.y, a: dir, r: s.r });
+  g.fx({ k: o.fx ?? (o.shape === 'circle' ? 'thud' : 'foeswing'), x: s.x, y: s.y, a: dir, r: s.r, n: s.shape === 'arc' ? s.w : 0, type: o.type ?? 'blunt', text: f.kind });
   yield o.rec;
 }
 export const dmgOf = (f: Foe): number => FOES[f.kind].dmg;

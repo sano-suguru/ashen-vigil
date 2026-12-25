@@ -439,7 +439,7 @@ export function rigHero(l: Look, off: Off, pose: string, f: number, weapon?: str
     const kid = (v: V3): V3 => [v[0] * 0.66, v[1] * 0.7, v[2] * 0.6];
     r.handR = kid(r.handR); r.handL = kid(r.handL); r.crouch *= 0.6;
     r.stride = [r.stride[0] * 0.75, r.stride[1] * 0.75]; r.lift = [r.lift[0] * 0.75, r.lift[1] * 0.75]; // 子どもの歩幅（rigChild の 2.1 ほど）
-    if (weapon === 'stick' || weapon === 'mace' || weapon === 'staff') r.reach = 9; // 棒の長さ（hero.ts の heroTip と同じ）
+    if (weapon === 'stick' || weapon === 'mace' || weapon === 'staff') r.reach = 9; // 棒の長さ
   }
   if (off === 'both' && weapon === 'sword') r.handL = add(r.handR, scale(norm(r.tool), l.age === 'child' ? -1.5 : -2.2));
   return r;
@@ -1252,7 +1252,7 @@ export function swordLength(kid: boolean, off?: Off): number {
 
 function heroSword(c: Ctx): void {
   const { m, g } = c;
-  const td = norm(g.tool), hd = g.handR, bl = swordLength(c.kid, g.hero); // 子どもは体に合わせて短い刃（hero.ts の heroTip と同じ）
+  const td = norm(g.tool), hd = g.handR, bl = swordLength(c.kid, g.hero); // 子どもは体に合わせて短い刃
   const grip = g.hero === 'both' ? (c.kid ? 2.1 : 3.1) : 1.3;
   m.cap(Part.ItemR, add(hd, scale(td, -grip)), add(hd, scale(td, 0.8)), 0.55, LEATHER_D, true); // 握り
   m.ell(Part.ItemR, add(hd, scale(td, -grip - 0.3)), 0.6, 0.6, 0.6, IRON_D); // 柄頭

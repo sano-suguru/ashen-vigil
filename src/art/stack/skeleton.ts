@@ -92,26 +92,6 @@ function emergeRig(b: Rig, f: number): Rig {
   }
 }
 
-/**
- * 振り下ろしの軌跡（半ば透ける三日月）。体ではなく動きの跡なので、立体には入れず画面の上に描く
- * （立体に入れると、剣の通った面が薄い板になり、多くの向きから線にしか見えない）。
- * 右肩の上から、体の前を斜めに左下へ。点ごとの太さつきの線で返す。
- */
-export function skTrail(pose: SkPose, f: number): { p: V3; w: number }[] | null {
-  if (pose !== 'attack' || f !== 1) return null;
-  const g = rigOf(pose, f);
-  const hip = 13 - g.crouch, top = hip + 9.5;
-  const c = add(pitch([-3.8, 0, top - 0.6], [0, -0.2, hip], g.tilt), [0.6, 0.6, 0]);
-  const e1 = norm([0, -0.3, 0.95]), end = norm([0.55, 0.8, -0.3]);
-  const k = end[0] * e1[0] + end[1] * e1[1] + end[2] * e1[2];
-  const e2 = norm([end[0] - e1[0] * k, end[1] - e1[1] * k, end[2] - e1[2] * k]);
-  const span = Math.acos(k) + 0.35, out: { p: V3; w: number }[] = [];
-  for (let i = 0; i <= 24; i++) {
-    const t = i / 24, a = t * span, th = 0.8 + 3 * Math.sin(t * Math.PI), rr = 10.2 - th / 2;
-    out.push({ p: add(c, add(scale(e1, Math.cos(a) * rr), scale(e2, Math.sin(a) * rr))), w: th });
-  }
-  return out;
-}
 
 const cache = new Map<string, Model>();
 export function skeleton(pose: SkPose, f: number, r = 1): Model {
