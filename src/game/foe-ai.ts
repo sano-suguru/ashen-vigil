@@ -20,7 +20,7 @@ export function makeFoe(g: Game, kind: string, x: number, y: number, level: numb
     state: 'sleep', pose: 'idle', poseT: 0, poseDur: 1, poseHit: 1, script: null, wait: 0, stateT: 0,
     poise: 0, poiseMax: def.poise * [1, 1.7, 2.6, 1][rank], stop: 0, hitT: 0, hitDir: 0, deadT: 0, cds: {}, think: g.rng.range(0, 0.3), tx: x, ty: y, moving: false, walk: g.rng.range(0, 1),
     speed: def.speed * g.rng.range(0.92, 1.08) * (traits.includes('swift') ? 1.35 : 1), burn: 0, burnT: 0, bleed: 0, bleedT: 0, rot: 0, rotT: 0, oil: 0, slow: 0, root: 0, mark: 0, guard: 0,
-    pack: 0, homeX: x, homeY: y, k: 0, z: def.ai === 'fly' && kind === 'crow' ? 26 : 0, hidden: false, dmgK: foeDmg(L) * [1, 1.2, 1.4, 1][rank], moveDir: 0, scale: (def.scale ?? 1) * big, tint: g.rng.int(0, 5), immune: 0, leash: 700, away: 0, tgt: null,
+    pack: 0, homeX: x, homeY: y, k: 0, z: def.ai === 'fly' && kind === 'crow' ? 26 : 0, hidden: false, dmgK: foeDmg(L) * [1, 1.2, 1.4, 0.8][rank], moveDir: 0, scale: (def.scale ?? 1) * big, tint: g.rng.int(0, 5), immune: 0, leash: 700, away: 0, tgt: null,
   };
   f.poise = f.poiseMax;
   if (rank === 2) f.name = `${TRAITS[traits[0]].name}${g.rng.pick(NAMES)}`;

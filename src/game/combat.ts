@@ -104,7 +104,7 @@ export function stagger(g: Game, f: Foe, t?: number): void {
   f.state = 'stagger';
   f.stateT = t ?? (f.rank === 3 ? 2.2 : f.rank === 2 ? 1 : f.rank === 1 ? 0.75 : 0.6);
   f.poise = f.poiseMax;
-  if (f.rank >= 2) f.cds.steady = f.stateT + (f.rank === 3 ? 5 : 2.5);
+  if (f.rank >= 2) f.cds.steady = f.stateT + (f.rank === 3 ? 3 : 2);
   f.pose = 'stagger'; f.poseT = 0; f.poseDur = f.stateT;
   g.fx({ k: 'stagger', x: f.x, y: f.y, id: f.id, r: f.rank });
 }
