@@ -68,7 +68,10 @@ export function compose(b: Build, kind: LandKind, room: string, sc: Scene, k0 = 
 }
 /** 道・橋・水は塗り替えない（surface.ts の番号）。 */
 const KEEP_GROUND = [G_ROAD, G_OLDROAD, G_PAVE, G_BRIDGE, G_WATER];
-const place = (p: Pt, rot: number, u: number, v: number): Pt => ({ x: p.x + Math.cos(rot) * u - Math.sin(rot) * v, y: p.y + Math.sin(rot) * u + Math.cos(rot) * v });
+/** 組の間隔。小物を人の背丈に縮めた（world/land/size.ts）分だけ寄せて、離ればなれに見えないようにする。 */
+const TIGHT = 0.86;
+/** 組の中の位置（横 u・手前 v）を、ワールドの位置にする。 */
+const place = (p: Pt, rot: number, u: number, v: number): Pt => ({ x: p.x + (Math.cos(rot) * u - Math.sin(rot) * v) * TIGHT, y: p.y + (Math.sin(rot) * u + Math.cos(rot) * v) * TIGHT });
 
 /** 主のいる部屋。間の作りは主ごとに別に決めているので、手を出さない。 */
 const lair = (b: Build, room: string): boolean => { const s = b.stage(room); return b.z.packs.some((p) => p.boss && Math.hypot(p.x - s.x, p.y - s.y) < s.r); };
@@ -82,7 +85,11 @@ export function dressPlan<S extends string>(b: Build, def: SiteDef, kind: LandKi
     const s = b.stage(room), n = def.indoor ? (s.r > 190 ? 2 : 1) : s.r > 250 ? 3 : s.r > 160 ? 2 : 1, rest = plan.rest ?? [];
     // 決めていない部屋は、隣り合う部屋で同じ組が続かないよう、順に回して選ぶ。
     const list = plan.rooms?.[room] ?? Array.from({ length: rest.length ? n : 0 }, () => rest[turn++ % rest.length]);
-    for (const id of [...list].sort((p, q) => scenes[q].r - scenes[p].r)) compose(b, kind, room, scenes[id], def.indoor ? 0.4 : 0.5, def.indoor ? 0.84 : 0.95);
+    const put = (id: S): boolean => compose(b, kind, room, scenes[id], def.indoor ? 0.4 : 0.5, def.indoor ? 0.84 : 0.95);
+    let short = 0;
+    for (const id of [...list].sort((p, q) => scenes[q].r - scenes[p].r)) if (!put(id)) short++;
+    // 大きな組の入らない狭い部屋は、同じ場所の小さな組で埋める。
+    if (short && !plan.rooms?.[room]) for (const id of [...rest].sort((p, q) => scenes[p].r - scenes[q].r)) { if (short <= 0) break; if (!list.includes(id) && put(id)) short--; }
   }
   if (!plan.way?.length) return;
   for (const l of b.links.values()) {

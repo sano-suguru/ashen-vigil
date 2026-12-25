@@ -1,6 +1,7 @@
 // 区画の作り：どの場所も、入口から出入口・仕掛け・櫃・敵の群れまで歩いて行ける。奥の門は仕掛けを解くまで閉じている。
 import { describe, expect, test } from 'vitest';
 import { WORLD, LANDS, buildZone } from '../../src/game/places';
+import { BRAZIER_FIRE_Z } from '../../src/game/constants';
 import { Flow } from '../../src/game/flow';
 import { FREE, SHUT, SOLID, type Zone } from '../../src/world/zone';
 import { Game } from '../../src/game/game';
@@ -49,7 +50,9 @@ test('塚の石の入口と騎士の墓は、道に橋が掛かるシードで�
 });
 
 test('退けた篝火の灯は残らない', () => {
-  for (const [id, seed] of [['oldmine', 1], ['city', 3], ['watchpost', 2]] as const) { const z = buildZone(id, seed); for (const l of z.lights) if (l.fire && l.z === 11) expect(z.props.some((p) => Math.hypot(p.x - l.x, p.y - l.y) < 40), `${id} ${l.x},${l.y}`).toBe(true); }
+  // 火鉢の炎の高さは土地の型で違う。灯だけが残れば、その高さの火の近くに物がない。
+  const fires = new Set<number>(BRAZIER_FIRE_Z);
+  for (const [id, seed] of [['oldmine', 1], ['city', 3], ['watchpost', 2]] as const) { const z = buildZone(id, seed); for (const l of z.lights) if (l.fire && fires.has(l.z)) expect(z.props.some((p) => Math.hypot(p.x - l.x, p.y - l.y) < 40), `${id} ${l.x},${l.y}`).toBe(true); }
 });
 
 test('タイムラプスに置く物は、どの時も実在する姿になる', () => {

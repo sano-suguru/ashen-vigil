@@ -1,6 +1,7 @@
 // 区画（本拠地・土地・探索場所・地下）。地形と物と、歩けるマスを持つ。遊びの状態（敵・主人公・落とし物）は Game が持つ。
 import { WORLD_W, WORLD_H, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, PROP_SCALE, BUILDING_SCALE } from '../game/constants';
 import { footprint, eachFootCell, WALK_THROUGH, roundOf } from '../game/footprint';
+import { landSize } from './land/size';
 import { CliffMap } from './cliffs';
 import { Terrain } from './terrain';
 import { WaterField, type River, type Lake } from './water';
@@ -234,6 +235,6 @@ export class Zone {
 
 /** 物を描く倍率。人の大きさで作ったモデル（場面の小物）は 1、建物は BUILDING_SCALE。 */
 const FINE = new Set(['relic', 'keepsword', 'burnthouse', 'wreckcart', 'wallstub', 'deadstock', 'camp', 'tuft', 'stones', 'bonebits', 'pot', 'crate', 'drop', 'scrap', 'arms', 'reeds', 'wetrock', 'driftwood', 'snag', 'boulder', 'chest', 'spikes', 'firepot', 'ballista', 'holylamp', 'herbbench']);
-export function propScale(kind: string): number {
-  return PROP_SCALE[kind] ?? (FINE.has(kind) ? 1 : BUILDING_SCALE);
+export function propScale(kind: string, v = 0): number {
+  return kind.endsWith('set') ? landSize(kind, v) : PROP_SCALE[kind] ?? (FINE.has(kind) ? 1 : BUILDING_SCALE);
 }

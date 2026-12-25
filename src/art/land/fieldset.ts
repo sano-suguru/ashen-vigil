@@ -1,7 +1,7 @@
 // 農地と古戦場の小物。形は番号（world/land/fieldset.ts）ごとに一つ。
 // 刈り入れの途中で人がいなくなった畑の物と、その畑を踏んで過ぎた戦の残り物。藁の黄・褪せた旗の赤と青・錆を、この土地の色にする。
 import { FIELDSET as F } from '../../world/land/fieldset';
-import { C, VoxelModel, hh, jit, pick, shade, mix, vn, col, grain, line, rope, disc, wheel, drape, sheaf, mound, floor, skull, rock, dry, cover, STRAW, STRAW_NEW, RED, BLUE, CREAM, GREY, WOOD, DARK, BARK, TURF, SOIL, CLAY, RUST, BONE, IRON, ROPE, PALE, type V3 } from './parts';
+import { C, VoxelModel, hh, jit, pick, shade, mix, vn, col, grain, line, rope, disc, wheel, drape, sheaf, mound, floor, skull, rock, dry, cover, STRAW, STRAW_NEW, RED, BLUE, CREAM, GREY, WOOD, DARK, BARK, TURF, SOIL, CLAY, RUST, BONE, IRON, ROPE, PALE, quiet, type V3 } from './parts';
 
 const wood = grain(WOOD, 'z'), grey = grain(GREY, 'x'), dark = grain(DARK, 'z'), iron = (x: number, y: number, z: number): number => jit(vn(x, y, z, 3, 21) > 0.7 ? pick(RUST, x, y, z) : pick(IRON, x >> 1, y >> 1, z), x, y, z, 0.08), soil = col(SOIL), strawOn = col(STRAW, 0.14);
 
@@ -68,7 +68,7 @@ function sheaves(): VoxelModel {
 function threshing(): VoxelModel {
   const m = new VoxelModel(40, 32, 12);
   for (let y = 1; y < 31; y++) for (let x = 1; x < 39; x++) { const d = Math.hypot((x - 20) / 19, (y - 16) / 15); if (d < 1) m.put(x, y, 0, hh(x, y, 0, 8) < 0.2 ? pick(STRAW, x, y, 0) : Math.hypot(x - 29, y - 22) < 5 && hh(x, y, 0, 9) < 0.8 ? mix(CLAY[0], C.stain, 0.75) : jit(shade(pick(CLAY, x >> 1, y >> 1, 0), 0.96), x, y, 0, 0.05)); if (d < 1.05 && d > 0.94 && Math.atan2(y - 16, x - 20) < 2.4) m.put(x, y, 1, grey(x, y, 1)); if (d < 1.05 && d > 0.94 && (x + y) % 7 === 0) m.box(x, y, 0, x, y, 3, wood); }
-  mound(m, 11, 11, 7, 6, 6, (x, y, z) => jit(pick([0xc09a48, 0xb08c3e, 0xcca654], x, y, z), x, y, z, 0.1), 2);
+  mound(m, 11, 11, 7, 6, 6, (x, y, z) => jit(pick([0x8c7644, 0x826d3e, 0x967f4c], x, y, z), x, y, z, 0.1), 2);
   for (let i = 0; i < 90; i++) { const x = 18 + hh(i, 1, 0, 3) * 15, y = 5 + hh(i, 2, 0, 3) * 13, l = 1 + hh(i, 3, 0, 3) * 3, a = hh(i, 4, 0, 3) * 3; m.beam([x, y, 1], [x + Math.cos(a) * l, y + Math.sin(a) * l, 1 + (i % 3 === 0 ? 1 : 0)], 0.5, () => pick(STRAW_NEW, i, 0, 0)); }
   m.beam([14, 27, 1], [28, 24, 1], 0.5, wood); m.beam([28, 24, 1], [33, 19, 1], 0.9, dark); m.beam([20, 7, 2], [7, 23, 1], 0.5, wood); m.beam([7, 23, 1], [12, 27, 1], 0.9, dark);
   // 箕（ふるい籠）と、立てかけた木の又鍬
@@ -333,5 +333,5 @@ const MAKE: Record<number, () => VoxelModel> = {
 };
 export function fieldset(v: number): VoxelModel {
   const f = MAKE[v]; if (!f) throw new Error(`fieldset:${v} の形がない`);
-  return f();
+  return quiet(f());
 }

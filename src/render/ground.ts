@@ -643,7 +643,8 @@ export class ChunkBake {
             const k = 0.85 * (1 - grown) * Math.min(1, (edge - dd) / 6 + 0.3);
             r = r * (1 - k) + 30 * k; gg = gg * (1 - k) + 26 * k; b = b * (1 - k) + 22 * k;
           }
-          if (h > 1 - grown * 0.3) { r = 70 + h * 18; gg = 86 + h * 18; b = 50 + h * 8; }
+          // 灰の荒野では芽が出ない（草の野に見えて、どの土地か分からなくなる）。
+          if (biome[gx + gy * GRID_W] !== B_ASH && h > 1 - grown * 0.3) { r = 70 + h * 18; gg = 86 + h * 18; b = 50 + h * 8; }
         }
       }
       if (rowCliffs.length) {
