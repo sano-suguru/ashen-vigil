@@ -65,22 +65,24 @@ function stake(m: VoxelModel, x: number, y: number, z0: number, top: number): vo
   m.put(x, y, top, mix(pick(STAKE, x, y, top), 0x2e2924, 0.4));
 }
 
+const LAP = 2;
 /** 杭の柵の一切れ（heads なら、晒した首の杭を交える）。 */
 function fence(heads: boolean): VoxelModel {
-  const m = new VoxelModel(SEG_W, SEG_D, 18);
-  bank(m, 0, SEG_W - 1);
-  ditch(m, 0, SEG_W - 1);
-  for (let x = 0; x < SEG_W; x += 2) {
+  // 土塁と堀は両端へ LAP マス余らせ、隣の一切れと重ねる。ちょうどの幅だと、輪の外ほど広がる継ぎ目で堀が段になって切れた。
+  const m = new VoxelModel(SEG_W + LAP * 2, SEG_D, 18);
+  bank(m, 0, SEG_W + LAP * 2 - 1);
+  ditch(m, 0, SEG_W + LAP * 2 - 1);
+  for (let x = LAP; x < SEG_W + LAP; x += 2) {
     const y = STAKE_Y + (hh(x, 0, 0, 4) < 0.3 ? 1 : 0);
     stake(m, x, y, 5, 10 + Math.floor(hh(x, y, 0, 5) * 3));
   }
   // 杭を束ねた横木（内の側）。
-  for (let x = 0; x < SEG_W; x++) m.put(x, STAKE_Y - 1, 8, timberC(x, STAKE_Y - 1, 8));
+  for (let x = LAP; x < SEG_W + LAP; x++) m.put(x, STAKE_Y - 1, 8, timberC(x, STAKE_Y - 1, 8));
   if (heads) {
     // 門へ向かう者に見せるため、外の側へ一本高く突き出した杭に首を晒す。
-    stake(m, 7, STAKE_Y + 1, 5, 15);
-    head(m, 7, STAKE_Y + 1, 16);
-    m.put(7, STAKE_Y + 2, 14, mix(C.stain, 0x2a1a16, 0.3));
+    stake(m, LAP + 7, STAKE_Y + 1, 5, 15);
+    head(m, LAP + 7, STAKE_Y + 1, 16);
+    m.put(LAP + 7, STAKE_Y + 2, 14, mix(C.stain, 0x2a1a16, 0.3));
   }
   return m;
 }

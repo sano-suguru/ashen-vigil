@@ -94,7 +94,7 @@ const MECHS: Record<string, Mech> = {
     },
     wait: (g, id) => BELLS.includes(id) && BELLS[done(g, BELLS)] !== id,
   },
-  // 灯籠の灯の外は、霧が毒を含む。灯をつなぎながら奥へ進む。
+  // 吊り灯の外は、霧が毒を含む。灯をつなぎながら奥へ進む。
   inn: {
     enter(g) { for (const s of g.zone.spots) if (s.kind === 'light' && flagged(g, s.id)) lantern(g, s); if (done(g, LAMPS) >= 4) openGate(g, true); },
     use(g, s) { if (!LAMPS.includes(s.id)) return; lantern(g, s); g.mechState.t = 0; const n = done(g, LAMPS); if (n === 4) openGate(g); else if (n < 4) g.note(`灯籠がともった。あと ${4 - n}。`, 'info'); },
@@ -105,7 +105,7 @@ const MECHS: Record<string, Mech> = {
       if (safe) { m.t = 0; return; }
       m.t = (m.t ?? 0) + dt;
       if (m.t < 5) return; // 息を止めていられる間に、次の灯へ走れる
-      if (!m.said) { m.said = 1; g.note('灯の外の霧は、毒を含む。灯籠をともして進む。', 'warn'); }
+      if (!m.said) { m.said = 1; g.note('灯の外の霧は、毒を含む。吊り灯をともして進む。', 'warn'); }
       h.statuses.rot = Math.max(h.statuses.rot, 0.6); h.statuses.rotDps = Math.max(h.statuses.rotDps, g.stats.hp * 0.024);
     },
   },
