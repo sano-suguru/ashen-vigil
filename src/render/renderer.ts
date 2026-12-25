@@ -671,7 +671,7 @@ if (f.mark > 0) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(ma
     if (v.dt <= 0) return;
     const { fx, dk } = this, rate = v.dt * (this.level === 'low' ? 3 : 8);
     for (const l of this.lamps) if (l.fire && Math.random() < rate * (0.3 + dk) * l.k * 0.7) fx.ember(l.x, l.y, l.z + 6, 1);
-    for (const f of g.foes) { if (f.state === 'dead' || f.hidden || !inView(view, f.x, f.y)) continue; if (f.burnT > 0 && Math.random() < rate) fx.ember(f.x, f.y, 14 * f.scale, 1, [255, 150, 60], 6 * f.scale); if (f.rotT > 0 && Math.random() < rate * 0.5) fx.fume(f.x, f.y, 10 * f.scale, 1, [122, 142, 64], 5); if (f.rank === 3 && Math.random() < rate * 0.8) fx.fume(f.x, f.y, 3, 1, [70, 72, 60], f.r * 1.4); }
+    for (const f of g.foes) { if (f.state === 'dead' || f.hidden || !inView(view, f.x, f.y)) continue; if (f.burnT > 0 && Math.random() < rate) fx.ember(f.x, f.y, 14 * f.scale, 1, [255, 150, 60], 6 * f.scale); if (f.rotT > 0 && Math.random() < rate * 0.5) fx.fume(f.x, f.y, 10 * f.scale, 1, [122, 142, 64], 5); if (f.k > 0 && !f.boss && Math.random() < rate * 0.16) fx.ember(f.x, f.y, 20 * f.scale + f.z, 1, [196, 48, 30], 5 * f.scale); if (f.rank === 3 && Math.random() < rate * 0.8) fx.fume(f.x, f.y, 3, 1, [70, 72, 60], f.r * 1.4); }
     const h = g.hero;
     if (h.buffs && Object.values(h.buffs).some((t) => t > 0) && Math.random() < rate * 0.6) fx.ember(h.x, h.y, 5, 1, [255, 220, 150], 7);
     if (h.ward > 0 && Math.random() < rate) fx.ember(h.x, h.y, 4, 1, [255, 236, 180], 10);
@@ -726,8 +726,11 @@ if (f.mark > 0) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(ma
       o.fillStyle = 'rgba(70,28,24,0.9)'; o.fillRect(X, Y, w * q, h * q);
       o.fillStyle = fg; o.fillRect(X, Y, Math.max(0, Math.round(w * k)) * q, h * q);
     };
+    // 主の体に重なる雑兵の棒は出さない。いちばん見るべき構えが、短い棒の列に埋もれる。
+    const lords = g.foes.filter((f) => f.rank === 3 && f.state !== 'dead' && !f.hidden).map((f) => ({ f, s: cam.toScreen(f.x, f.y), w: f.r * 1.7 * cam.zoom }));
+    const masked = (f: Foe): boolean => { if (!lords.length) return false; const s = cam.toScreen(f.x, f.y, 34 * f.scale); return lords.some((q) => Math.abs(q.s.x - s.x) < q.w && s.y < q.s.y + 6 * cam.zoom && s.y > q.s.y - 70 * cam.zoom); };
     for (const f of g.foes) {
-      if (f.state === 'dead' || f.hidden || f.rank === 3 || f.state === 'sleep' || (f.hp >= f.max && f.rank < 1)) continue;
+      if (f.state === 'dead' || f.hidden || f.rank === 0 && masked(f) || f.rank === 3 || f.state === 'sleep' || (f.hp >= f.max && f.rank < 1)) continue;
       const w = f.rank === 2 ? 30 : f.rank === 1 ? 22 : 16, top = 34 * f.scale + f.z;
       bar(f.x, f.y, top, w, f.hp / f.max, f.rank ? '#d8953f' : '#c9553d', f.rank ? 3 : 2);
       if (f.name && f.rank === 2) { const s = cam.toScreen(f.x, f.y, top + 5); this.text(f.name, s.x, s.y - 6 * q, 12, '#e6c98a'); }

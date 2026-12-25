@@ -32,6 +32,7 @@ export class Arm {
   ball(t: number, u: number, r: number, mat: number, v = 0): void { this.m.ell(this.part, this.at(t, u, v), r, r, r, mat); }
   /** 平たい刃や板。prof は t ごとの u の範囲。 */
   slab(t0: number, t1: number, half: number, prof: (t: number) => readonly [number, number] | null, col: number | ((t: number, u: number, v: number) => number)): void {
+    half = Math.max(half, 0.52 / this.m.r); // 粗く焼く時も、薄い刃が升目の間に落ちて消えないようにする
     let u = 0; for (let i = 0; i <= 12; i++) { const p = prof(t0 + ((t1 - t0) * i) / 12); if (p) u = Math.max(u, Math.abs(p[0]), Math.abs(p[1])); }
     const c: V3[] = []; for (const t of [t0, t1]) for (const s of [-u, u]) for (const v of [-half, half]) c.push(this.at(t, s, v));
     const lo: V3 = [1e9, 1e9, 1e9], hi: V3 = [-1e9, -1e9, -1e9]; for (const p of c) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k] - 0.6); hi[k] = Math.max(hi[k], p[k] + 0.6); }
@@ -61,7 +62,7 @@ export const ARMS: Readonly<Record<string, { /** 後ろへ伸びる長さと、�
   // 槍：干し草のフォーク → 素の槍 → 翼のある広い穂 → 三つ又に房飾り
   spear0: { back: 14, len: 20, make(a) { haft(a, 14, 14, S.PALE); a.rod(14, 14, 0.8, S.DARK, -3, 3); for (const u of [-3, 0, 3]) a.rod(14, 21, 0.62, S.DARK, u, u * 1.15); } },
   spear1: { back: 15, len: 23, make(a) { haft(a, 15, 17, S.WOOD); a.rod(15, 17.4, 1, S.DARK); a.slab(17, 23.5, 0.62, (t) => { const q = (t - 17) / 6.5, h = Math.sin(Math.min(1, q * 1.25 + 0.16) * 3.14) * 1.7 + 0.3; return [-h, h]; }, (_t, u) => (u > 0.2 ? S.EDGE : S.STEEL)); } },
-  spear2: { back: 15, len: 26, make(a) { haft(a, 15, 17, S.HIDE, 0.8); for (const s of [-1, 1]) { a.rod(16, 17.4, 0.75, S.STEEL, 0, 3.8 * s); a.rod(17.4, 19, 0.65, S.EDGE, 3.8 * s, 4 * s); } a.blade(17, 27, 2.3, { mid: S.DARK, taper: 0.35, w1: 1.9 }); a.slab(9, 15, 0.6, (t) => [0.6, 5.6 - Math.abs(t - 12) * 0.5 - (t < 10.4 ? 1.8 : 0)], S.RED); } },
+  spear2: { back: 15, len: 26, make(a) { haft(a, 15, 17, S.HIDE, 0.8); for (const s of [-1, 1]) { a.rod(16, 17.4, 0.75, S.STEEL, 0, 3.8 * s); a.rod(17.4, 19, 0.65, S.EDGE, 3.8 * s, 4 * s); } a.slab(17, 28, 0.62, (t) => { const q = (t - 17) / 11, h = q < 0.16 ? 1.4 + q * 14 : 3.6 * Math.max(0, 1 - (q - 0.16) / 0.84) ** 0.8 + 0.25; return [-h, h]; }, (t, u) => (Math.abs(u) < 0.5 && t < 25 ? S.DARK : u > 0 ? S.EDGE : S.STEEL)); a.slab(9, 15, 0.6, (t) => [0.6, 5.6 - Math.abs(t - 12) * 0.5 - (t < 10.4 ? 1.8 : 0)], S.RED); } },
   spear3: { back: 15, len: 27, make(a) { haft(a, 15, 17, S.CLOTH, 0.8); a.ball(-15, 0, 1.2, S.GOLD); a.rod(15.4, 18, 1.2, S.GOLD); a.blade(18, 28, 1.3, { taper: 0.55, mid: S.GOLD }); for (const s of [-1, 1]) { a.rod(17, 19, 0.85, S.GOLD, 0, 4.2 * s); a.rod(19, 25, 0.8, S.EDGE, 4.2 * s, 3.4 * s); } for (const s of [-1, 0, 1]) a.rod(15, 10.4, 0.7, S.BLUE, s * 0.6, s * 1.8, 0, s); } },
   // 鈍器：杭打ちの木槌 → ウォーピック → 棘の鉄球 → 板の立つメイス
   mace0: { back: 5, len: 14, make(a) { haft(a, 5, 13, S.PALE, 0.8); a.m.cap(a.part, a.at(12.6, -3.6), a.at(12.6, 3.6), 2.6, S.WOOD); for (const u of [-3, 3]) a.m.cap(a.part, a.at(12.6, u), a.at(12.6, u * 1.25), 2.8, S.DARK); } },

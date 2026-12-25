@@ -61,7 +61,7 @@ function applySettings(): void {
   if (renderer.level !== want) { renderer.level = want; renderer.resize(); }
   if (report.available) { report.saveSetting(settings.report); if (settings.report) report.start({ perf: () => perf.take() }); else report.stop(); }
 }
-function fit(): void { ui.root.classList.toggle('tiny', uiScale() === 1); document.documentElement.style.setProperty('--s', String(uiScale())); renderer.resize(); }
+function fit(): void { document.documentElement.style.setProperty('--s', String(uiScale())); renderer.resize(); }
 window.addEventListener('resize', fit);
 fit(); applySettings();
 
