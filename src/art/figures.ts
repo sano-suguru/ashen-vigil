@@ -22,7 +22,6 @@ import { toller, TL_POSES } from './stack/toller';
 import { ossuary, OS_POSES } from './stack/ossuary';
 import { BOSS_ART, bossModel, type BossPose } from './stack/boss';
 import { dog, DG_POSES } from './stack/dog';
-import { hyena, HY_POSES } from './stack/hyena';
 import { blob, BLOB_POSES } from './stack/blob';
 import { crow, CR_POSES } from './stack/crow';
 import { cart, CT_POSES } from './stack/cart';
@@ -234,18 +233,11 @@ export function giantFigure(kind: GiantKind, step: number, pose: string, frame: 
 }
 
 /**
- * 飢えの獣のモデルの細かさ（ほかの敵の 2.25 倍）。主はほかの敵よりひときわ大きく見せるが、スプライトを引き伸ばすとピクセルがほかの人物より粗くなるので、
+ * 大きく作り直す主のモデルの細かさ（ほかの敵の 2.25 倍）。主はほかの敵よりひときわ大きく見せるが、スプライトを引き伸ばすとピクセルがほかの人物より粗くなるので、
  * モデルを細かく作って、ピクセルの大きさはほかと揃えたまま大きくする。
  */
 export const FAMISHED_RES = 2.25;
-/** 飢えの獣（主の系統）。fed は食べた骸の数（腹が重く垂れる。数段で止める）。 */
-export function famishedFigure(step: number, pose: string, frame: number, fed: number): Sprite {
-  const f = wrap(frame, frames(HY_POSES, pose)), fd = Math.min(4, fed);
-  const name = `famished:${pose}:${f}:${fd}`;
-  return figure(name, step, (a) => layers(name, hyena(pose as never, f, fd, FAMISHED_RES), a));
-}
-
-/** 疫病の塊（主の系統）。飢えの獣と同じく、引き伸ばさずにモデルごと大きく作る。 */
+/** 疫病の塊（主の系統）。引き伸ばさずにモデルごと大きく作る。 */
 export function plagueFigure(step: number, pose: string, frame: number): Sprite {
   const f = wrap(frame, frames(BLOB_POSES, pose));
   const name = `plague:${pose}:${f}`;

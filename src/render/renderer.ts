@@ -385,7 +385,7 @@ export class Renderer {
     const { cam } = this;
     if (f.hidden) { out.push({ key: cam.flatY(f.x, f.y) - 4, draw: () => { const s = Math.sin(time * 12 + f.id); this.disc(f.x + s * 2, f.y, 11 + s, [70, 56, 42], 0.55); this.disc(f.x - s * 2, f.y - 2, 7, [96, 78, 58], 0.6); } }); if (Math.random() < 0.3) this.fx.on({ k: 'dirt', x: f.x, y: f.y }, g); return; }
     const kick = f.hitT > 0 ? f.hitT * 16 : 0, x = f.x + Math.cos(f.hitDir) * kick, y = f.y + Math.sin(f.hitDir) * kick;
-    const bob = f.kind === 'wraith' || f.boss === 'lampkeeper' || f.boss === 'stargazer' ? 3 + Math.sin(time * 2.6 + f.id) * 2 : 0;
+    const bob = f.kind === 'wraith' || f.boss === 'lampkeeper' || f.boss === 'stargazer' || f.boss === 'fallenstar' || f.boss === 'nurse' ? 3 + Math.sin(time * 2.6 + f.id) * 2 : 0;
     this.pushFigure(out, f, () => foeShown(g, f, cam.angle, time), x, y, f.z + bob, XRAY_FOE, f.hitT > 0 ? f.hitT / 0.16 : 0, 1, false, 0, 'dead');
     // 状態は、体に付いた物で見せる。
     if (f.burnT > 0) out.push({ key: cam.flatY(x, y) + 0.3, draw: () => { this.flame(x - 3 * f.scale, y, 9 * f.scale + f.z, time * 1.3 + f.id, 0.9 * f.scale); this.flame(x + 3 * f.scale, y, 15 * f.scale + f.z, time * 1.5 + f.id * 2, 0.7 * f.scale); } });

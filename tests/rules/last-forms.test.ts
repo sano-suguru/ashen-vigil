@@ -7,9 +7,10 @@ import { WORLD } from '../../src/game/places';
 import { inShape } from '../../src/game/combat';
 import { act } from '../helpers/game';
 
-const OWNERS = ['headsman', 'warden', 'swordheap', 'rider', 'toller', 'plague', 'root', 'lampkeeper', 'quarry', 'bones', 'stargazer', 'manor'];
+const OWNERS = ['headsman', 'warden', 'swordheap', 'rider', 'toller', 'plague', 'root', 'lampkeeper', 'quarry', 'bones', 'stargazer', 'manor', 'foreman', 'fallenstar', 'nurse', 'heartward'];
 const probe = new Game({ seed: 1 });
-const PLACE = Object.fromEntries(Object.keys(WORLD).filter((id) => id !== 'home' && !/(mid|deep)$/.test(id)).flatMap((id) => { probe.enter(id); return probe.zone.packs.filter((p) => p.boss).map((p) => [p.boss!, id]); }));
+// 奥の階を先に並べ、同じ主が上にもいる時は上の場所を使う。
+const PLACE = Object.fromEntries(Object.keys(WORLD).filter((id) => id !== 'home' && !/mid$/.test(id)).sort((a, b) => Number(/deep$/.test(b)) - Number(/deep$/.test(a))).flatMap((id) => { probe.enter(id); return probe.zone.packs.filter((p) => p.boss).map((p) => [p.boss!, id]); }));
 
 /** 0.25 秒遅れて予兆に気づき、いちばん近い安全な所へ歩くか回避する。受けた数を返す。 */
 function read(id: string, seed: number, still = false): { hits: number; secs: number } {
@@ -17,7 +18,7 @@ function read(id: string, seed: number, still = false): { hits: number; secs: nu
   const p = g.zone.near(f.x + Math.cos(seed) * 90, f.y + Math.sin(seed) * 90, 8); g.hero.x = p.x; g.hero.y = p.y; f.phase = 2;
   const it = FOES[id].moves.find((m) => m.id === 'last')!.run(g, f); let wait = 0, hits = 0, i = 0;
   for (; i < 60 * 40; i++) {
-    g.hero.hp = g.stats.hp;
+    g.hero.hp = g.stats.hp; g.patches = []; // 場所の仕掛け（館の落ちる火など）が床に残す火は、形の読みに数えない
     if ((wait -= 1 / 60) <= 0) { const n = it.next(); if (n.done) break; wait += n.value; }
     const h = g.hero, seen = g.tells.filter((t) => t.t > 0.25 && t.t < t.dur + 0.03), beams = seen.length ? Math.min(...seen.map((t) => t.dur - t.t)) : 0, next = seen.filter((t) => t.dur - t.t < beams + 0.15);
     const bad = (x: number, y: number): boolean => !next.some((t) => t.safe && inShape(t, x, y, -6)) && next.some((t) => !t.safe && inShape(t, x, y, h.r + 3));
@@ -32,14 +33,12 @@ function read(id: string, seed: number, still = false): { hits: number; secs: nu
   return { hits, secs: i / 60 };
 }
 
-test('死に際の形は、上の主ごとに一つずつあり、残りわずかになると必ず出る', () => {
+test('死に際の形は、主ごとに一つずつあり、残りわずかになると必ず出る', () => {
   for (const id of OWNERS) { expect(FOES[id].moves.filter((m) => m.id === 'last'), id).toHaveLength(1); expect(BOSSES[id].phases.at(-1), id).toBe(0.25); expect(PLACE[id], id).toBeTruthy(); }
 });
-test('死に際の形は、立ち尽くせば当たり、見てから動けばよけられる', () => {
-  for (const id of OWNERS) {
-    const seen = [1, 2, 3, 4].map((s) => read(id, s)), stay = [1, 2, 3, 4].map((s) => read(id, s, true)), sum = (l: { hits: number }[]): number => l.reduce((n, r) => n + r.hits, 0);
-    expect(sum(stay), id).toBeGreaterThan(1); expect(sum(seen), `${id} ${seen.map((r) => r.hits).join()}`).toBeLessThanOrEqual(2); expect(seen[0].secs, id).toBeLessThan(13);
-  }
+test.each(OWNERS)('死に際の形は、立ち尽くせば当たり、見てから動けばよけられる：%s', (id) => {
+  const seen = [1, 2, 3, 4].map((s) => read(id, s)), stay = [1, 2, 3, 4].map((s) => read(id, s, true)), sum = (l: { hits: number }[]): number => l.reduce((n, r) => n + r.hits, 0);
+  expect(sum(stay), id).toBeGreaterThan(1); expect(sum(seen), `${id} ${seen.map((r) => r.hits).join()}`).toBeLessThanOrEqual(2); expect(seen[0].secs, id).toBeLessThan(13);
 });
 
 test('巨木の根に一度掛かっても、次の列は抜けられる', () => {
