@@ -6,6 +6,8 @@ import { FIELDHOLD as FH } from '../../land/fieldhold';
 import { MARSHSET as M } from '../../land/marshset';
 import { HIGHSET as H } from '../../land/highset';
 import { HIGHHOLD as HH } from '../../land/highhold';
+import { MARSHHOLD as MH } from '../../land/marshhold';
+import { CITYHOLD as CH } from '../../land/cityhold';
 import { CITYSET as C } from '../../land/cityset';
 import { G_BATTLE, G_FIELD, G_FOREST, G_GRASS, G_GRAVE, G_ROCK, G_RUIN, G_SWAMP, G_VILLAGE, G_WASTE, G_BRIDGE, G_OLDROAD, G_PAVE, G_ROAD, G_WATER } from '../../surface';
 import { FREE, SOLID } from '../../zone';
@@ -14,7 +16,7 @@ import type { Build, Pt, RELICS } from '../site';
 /** [種類, 番号, 横, 奥, 向きのずれ]。横は正が画面の奥の側で、主役を置く。奥は進む向き。何も書かなければ道の側を向く。 */
 type Piece = readonly [kind: string, v: number, u: number, w: number, turn?: number];
 interface Mouth { ground: number; items: readonly Piece[]; low?: readonly (readonly [keyof typeof RELICS, number, number])[]; /** 灯。火鉢でなく、その場の暮らしの火。 */ fire?: readonly [u: number, w: number, r: number] }
-const f = 'fieldset', m = 'marshset', h = 'highset', c = 'cityset';
+const f = 'fieldset', m = 'marshset', h = 'highset', c = 'cityset', fh = 'fieldhold', mh = 'marshhold', hh = 'highhold', ch = 'cityhold';
 const row = (kind: string, v: number, u: number, ws: readonly number[], turn = 0): Piece[] => ws.map((w) => [kind, v, u, w, turn] as const);
 /** 編み垣の輪。道の側だけ口を開ける。 */
 const fold = (u: number, w: number, r: number): Piece[] => Array.from({ length: 8 }, (_, i) => i).filter((i) => i !== 4).map((i) => { const a = (i / 8) * 6.283; return [f, F.hurdle, u + Math.cos(a) * r, w + Math.sin(a) * r, a + Math.PI] as const; });
@@ -68,12 +70,41 @@ const CELLARS: Readonly<Record<string, Mouth>> = {
   ashtomb: { ground: G_WASTE, items: [[h, H.urnsteps, 84, 0], [h, H.slabpillar, 74, 88]], low: [['ashbed', 46, 30], ['candles', 46, -24]], fire: [46, 28, 140] },
   cistern: { ground: G_PAVE, items: [[c, C.basin, 74, -30], [c, C.wrapped, 78, 54]], low: [['blackwater', 46, 14], ['blackwater', -44, -24]], fire: [42, -66, 140] },
 };
+/** 主を倒すと開く階の口。一段目は番の仕事場、その下は、待っている主の持ち物が先に見える。 */
+const DEEPS: Readonly<Record<string, Mouth>> = {
+  gallowsmid: { ground: G_GRAVE, items: [[fh, FH.EARTHPIER, 78, -60], [f, F.skullcrates, 84, 10], [f, F.skullcrates, 80, 78, 0.3]], low: [['remains', 46, 40], ['emptysack', -44, -10]], fire: [46, -20, 140] },
+  gallowsdeep: { ground: G_RUIN, items: [[fh, FH.HANKRACK, 86, -44], [fh, FH.HEMPBALES, 80, 58, 0.2]], low: [['emptysack', 46, 40]], fire: [48, 8, 140] },
+  fortmid: { ground: G_SWAMP, items: [[fh, FH.SLUICE, 92, -20], [fh, FH.CAGE, 74, 82]], low: [['blackwater', 48, 30], ['blackwater', -46, -20], ['blackwater', 44, -60]], fire: [44, 62, 130] },
+  fortdeep: { ground: G_ROCK, items: [[fh, FH.CAGE, 76, -76], [fh, FH.CAGE, 82, -10, 0.4], [fh, FH.CHAINPOST, 78, 62]], low: [['remains', 46, -40], ['remains', -44, 30]], fire: [48, 28, 140] },
+  swordsmid: { ground: G_BATTLE, items: [[f, F.wargrave, 80, -76], [f, F.wargrave, 84, -6], [f, F.wargrave, 80, 66]], low: [['helm', 48, -34], ['helm', 46, 32], ['spear', -46, 10]], fire: [44, 0, 130] },
+  swordsdeep: { ground: G_BATTLE, items: [[fh, FH.SWORDRACK, 84, -40], [fh, FH.EARTHPIER, 78, 58]], low: [['sword', 46, 6], ['sword', -46, 24], ['sword', 48, 84]], fire: [46, 26, 140] },
+  bridgemid: { ground: G_RUIN, items: [[fh, FH.WARDERDESK, 80, -40], [fh, FH.KEGS, 80, 48], [f, F.pavises, 76, 100, 0.4]], low: [['spear', 46, 20]], fire: [46, -2, 140] },
+  bridgedeep: { ground: G_ROCK, items: [[fh, FH.SHORING, 76, -66], [fh, FH.ASHLARS, 88, 20]], low: [['blackwater', 46, 60], ['sack', 44, -30]], fire: [46, -8, 140] },
+  abbeymid: { ground: G_SWAMP, items: [[mh, MH.stalls, 88, -20], [m, M.reeds, 76, 78]], low: [['blackwater', 44, 30], ['blackwater', -46, 0], ['candles', 48, -56]], fire: [44, -36, 130] },
+  abbeydeep: { ground: G_PAVE, items: [[mh, MH.organ, 92, 0]], low: [['blackwater', -44, 20], ['candles', 46, -40], ['candles', 46, 44]], fire: [44, 0, 140] },
+  innmid: { ground: G_RUIN, items: [[mh, MH.counter, 84, -30], [mh, MH.stools, 74, 62]], low: [['sack', 46, 24], ['candles', 48, -70]], fire: [46, 0, 140] },
+  inndeep: { ground: G_SWAMP, items: [[m, M.keelup, 86, -30], [mh, MH.mooring, 76, 56]], low: [['blackwater', 44, 10], ['blackwater', -48, -30]], fire: [44, 40, 130] },
+  treemid: { ground: G_SWAMP, items: [[m, M.ragtree, 92, 0], [mh, MH.cocoon, 74, 80]], low: [['remains', 44, 34], ['crow', -42, 10]], fire: [44, -46, 130] },
+  treedeep: { ground: G_SWAMP, items: [[mh, MH.clutch, 78, -52], [mh, MH.clutch, 80, 30, 0.5], [mh, MH.cocoon, 72, 88]], low: [['remains', 42, -10]], fire: [42, 58, 130] },
+  chapelmid: { ground: G_PAVE, items: [[mh, MH.bedstead, 82, -52], [mh, MH.bedstead, 84, 30], [mh, MH.roster, 72, 96]], low: [['candles', 46, -8]], fire: [44, 66, 140] },
+  chapeldeep: { ground: G_RUIN, items: [[mh, MH.jar, 78, -68], [mh, MH.vat, 84, 4], [mh, MH.jar, 78, 72]], low: [['blackwater', 44, -30]], fire: [44, 38, 130] },
+  quarrymid: { ground: G_ROCK, items: [[hh, HH.SLEDGE, 88, -30], [h, H.quarryblock, 86, 66]], low: [['wheel', 46, 14]], fire: [46, -74, 140] },
+  quarrydeep: { ground: G_ROCK, items: [[hh, HH.CART, 80, -46], [hh, HH.LADDERS, 84, 42]], low: [['wheel', 44, 60], ['remains', -44, -20]], fire: [46, 0, 140] },
+  valleymid: { ground: G_GRAVE, items: [[hh, HH.BUNDLE, 78, -72], [hh, HH.BUNDLE, 84, -4, 0.6], [hh, HH.TAGS, 76, 70]], low: [['remains', 46, 34]], fire: [44, -36, 140] },
+  valleydeep: { ground: G_GRAVE, items: [[hh, HH.DRUM, 82, 0], [hh, HH.BIRDCAGE, 70, 76], [hh, HH.SPINE, 72, -76]], low: [['remains', -44, 20]], fire: [44, 44, 130] },
+  towermid: { ground: G_PAVE, items: [[hh, HH.SHELF, 86, -46], [hh, HH.SHELF, 86, 46, -0.1]], low: [['ashbed', 46, -40], ['candles', 46, 30]], fire: [46, 0, 140] },
+  towerdeep: { ground: G_WASTE, items: [[hh, HH.SHARD, 80, -52], [hh, HH.GAZER, 82, 32]], low: [['ashbed', 44, -10], ['ashbed', -44, 30]], fire: [44, 78, 130] },
+  manormid: { ground: G_RUIN, items: [[hh, HH.HEARTH, 90, -20], [hh, HH.TABLE, 78, 82, 0.5]], low: [['charbeam', 46, 40], ['emptysack', -44, 10]], fire: [58, -20, 150] },
+  manordeep: { ground: G_RUIN, items: [[hh, HH.CRADLE, 76, -58], [hh, HH.HORSE, 74, 10], [hh, HH.BED, 84, 78]], low: [['charbeam', -46, 20], ['ashbed', 44, -20]], fire: [44, 38, 130] },
+  cryptmid: { ground: G_PAVE, items: [[ch, CH.lots, 82, -40], [ch, CH.bench, 78, 52]], low: [['candles', 46, 4]], fire: [44, 24, 140] },
+  cryptdeep: { ground: G_PAVE, items: [[ch, CH.names, 82, -56], [ch, CH.blank, 82, 26], [ch, CH.names, 80, 100]], low: [['candles', 46, -14]], fire: [44, 58, 130] },
+};
 /** 塗り替えない地面。 */
 const KEEP: readonly number[] = [G_ROAD, G_OLDROAD, G_BRIDGE, G_WATER];
 
 /** 入ってすぐの間 room を、場所 id の名の由来の物で飾る。to は道の続く部屋、away は画面の奥の向き。 */
 export function threshold(b: Build, id: string, room: string, to: string, away: number): void {
-  const o = MOUTHS[id] ?? CELLARS[id], s = b.stage(room), a = b.dir(room, to), { z } = b;
+  const o = MOUTHS[id] ?? CELLARS[id] ?? DEEPS[id], s = b.stage(room), a = b.dir(room, to), { z } = b;
   if (!o) return;
   // 横の向きは、画面の奥の側を正にする。手前に大きな物を立てると、着いた主人公が隠れる。
   const side = Math.cos(a + Math.PI / 2 - away) >= 0 ? 1 : -1, n = a + (Math.PI / 2) * side;

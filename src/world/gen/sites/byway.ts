@@ -58,7 +58,7 @@ export function bywaySite(o: Byway): SiteDef {
   const rooms = ROOMS.filter((id) => id in shape.stages);
   return {
     // 入ってすぐの間は、名の由来の物を据えられる広さにする。
-    ...shape, stages: { ...shape.stages, in: [shape.stages.in[0], shape.stages.in[1], o.up ? shape.stages.in[2] : out ? 215 : 160] }, plain: !o.up, id: o.id, name: o.name, land: o.land, level: o.level, biome: out ? out.biome[o.land] : o.look === 'cave' ? B_SWAMP : B_HIGH, barrier: out ? out.barrier[o.land] : 'cliff',
+    ...shape, stages: { ...shape.stages, in: [shape.stages.in[0], shape.stages.in[1], out ? 215 : 160] }, plain: true, id: o.id, name: o.name, land: o.land, level: o.level, biome: out ? out.biome[o.land] : o.look === 'cave' ? B_SWAMP : B_HIGH, barrier: out ? out.barrier[o.land] : 'cliff',
     ...(out ? {} : { indoor: true, dark: 0.92 }), road: out?.road ?? (stone ? G_PAVE : G_ROCK),
     exits: [{ at: 'in', to: o.via ?? o.up ?? o.land, label: o.up ? '上へ戻る' : '外へ出る', look: out ? 'road' : 'stair', arrive: o.at }, ...(o.next ? [{ at: 'z', to: o.next[0], label: o.next[1], look: 'stair' as const, need: `won:${o.id}/guard`, arrive: 'in' }] : [])],
     ground(b) {
@@ -68,7 +68,7 @@ export function bywaySite(o: Byway): SiteDef {
       }
     },
     build(b) {
-      const i0 = b.stage('in'), z = b.stage('z'); if (o.up) b.brazier(i0.x + 60, i0.y - 40, 160); else threshold(b, o.id, 'in', 'a', -Math.PI / 2 - CAM_BASE);
+      const z = b.stage('z'); threshold(b, o.id, 'in', 'a', -Math.PI / 2 - CAM_BASE);
       const own = !!o.up && !o.next && hasArena(o.owner); // 専用の主の間には、部屋の種類ごとの飾りを混ぜない
       for (const id of [...rooms, 'y', ...(own ? [] : ['z'])]) dressRoom(b, id, o.look);
       rooms.forEach((id, i) => { b.pack(id, o.foes[i % o.foes.length], { k0: 0.15, k1: 0.65, ...(i === 3 || i === 6 ? { rank: 1 } : {}) }); });
