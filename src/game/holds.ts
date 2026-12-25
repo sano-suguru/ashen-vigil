@@ -3,7 +3,8 @@ import type { Game } from './game';
 import type { Foe } from './types';
 import type { Prop } from '../world/zone';
 import { MARSHHOLD, type Marshhold } from '../world/land/marshhold';
-import { circle, line, inShape, type Shape } from './combat';
+import { circle, line, inShape, foeStrike, type Shape } from './combat';
+import { dmgOf } from './foes';
 
 export type Hold = Marshhold;
 /** 型 v の、まだ折れていない物。 */
@@ -20,3 +21,7 @@ export function lees(g: Game, f: Foe, v: Hold, dur: number, reach = 330): Shape[
 export const sheltered = (g: Game, f: { x: number; y: number }, v: Hold): boolean => holds(g, v).some((p) => inShape(lee(f.x, f.y, p), g.hero.x, g.hero.y, -2));
 /** s に入っている型 v の物だけを折る。折った物を返す。 */
 export function topple(g: Game, v: Hold, s: Shape): Prop[] { const l = holds(g, v).filter((p) => inShape(s, p.x, p.y, p.r)); for (const p of l) g.smash(circle(p.x, p.y, 1)); return l; }
+/** 主の炎が油の大壺に触れると、割れて油が広がり、一拍おいて燃え上がる。主人公は、わざと壺のそばへ炎を呼ばないようにも、炎の壁を先に使わせるようにも立てる。 */
+export function kindle(g: Game, f: Foe, s: Shape): void {
+  for (const p of topple(g, 'jar', s)) { const c = circle(p.x, p.y, 60); g.tell(f, c, 0.75, true, false, 'ember'); g.after(0.75, () => { if (f.state === 'dead') return; foeStrike(g, f, c, dmgOf(f) * 0.9, 'fire', { push: 160 }); g.fx({ k: 'blast', x: c.x, y: c.y, r: 60, type: 'fire' }); g.foePatch('fire', c.x, c.y, 46, 6, dmgOf(f) * 0.25); }); }
+}

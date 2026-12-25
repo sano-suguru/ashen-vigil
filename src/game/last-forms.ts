@@ -58,8 +58,13 @@ const FORMS: Record<string, Move['run']> = {
     yield* blow(g, f, { wind: 0.7, rec: 0.1, shape: 'circle', reach: 80, type: 'cut', dmg: 1.2 }); pose(f, 'crouch', 2.1); yield 2.1;
   },
 };
-for (const [id, run] of Object.entries(FORMS)) {
-  // 初めの一度はすぐに見せ、その後はほかの技に混ぜる。
-  (FOES[id].moves as Move[]).push(M('last', 0, 900, 13, run, { when: P(2), w: 8 }));
-  (BOSSES[id] as { phases: readonly number[] }).phases = [...BOSSES[id].phases, LAST];
+/** 技の表に、死に際の形を足す。奥の階の主は deep-bosses.ts が後から登録するので、そこからもう一度呼ぶ。 */
+export function bindForms(): void {
+  for (const [id, run] of Object.entries(FORMS)) {
+    if (!BOSSES[id] || FOES[id].moves.some((m) => m.id === 'last')) continue;
+    // 初めの一度はすぐに見せ、その後はほかの技に混ぜる。
+    (FOES[id].moves as Move[]).push(M('last', 0, 900, 13, run, { when: P(2), w: 8 }));
+    (BOSSES[id] as { phases: readonly number[] }).phases = [...BOSSES[id].phases, LAST];
+  }
 }
+bindForms();

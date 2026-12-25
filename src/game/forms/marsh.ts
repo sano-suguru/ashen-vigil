@@ -1,8 +1,8 @@
 // 沼と森の主の、最後の形。
 import type { Game } from '../game';
 import type { Foe, Omen, Wound } from '../types';
-import { pose, face, dmgOf, type Move, type Script } from '../foes';
-import { circle, ring, arc, foeStrike, inShape, type Shape } from '../combat';
+import { pose, face, charge, dmgOf, type Move, type Script } from '../foes';
+import { circle, ring, arc, line, foeStrike, inShape, type Shape } from '../combat';
 import { sweepBeam } from '../bosses';
 import { FAR } from './steps';
 import { MARSHHOLD } from '../../world/land/marshhold';
@@ -53,5 +53,39 @@ export const MARSH_FORMS: Record<string, Move['run']> = {
     yield* sweepBeam(g, f, { len: 420, w: 11, turn: 5, dur: 2.8 });
     const lit = holds(g, 'stand'); if (lit.length) yield* beats(g, f, [() => ({ s: lit.map((p) => circle(p.x, p.y, 70)), wind: 0.8, then: () => { for (const p of lit) topple(g, 'stand', circle(p.x, p.y, 1)); } })], { type: 'holy', fx: 'nova', pose: 'heave', dmg: 1 });
     yield* sweepBeam(g, f, { len: 420, w: 11, turn: -5, dur: 2.8 }); yield* spent(f, 1.9);
+  },
+  // 立っている譜面台どうしが、部屋を横切って歌い交わす。声の筋の間を渡り、最後の一声だけは、譜面台の足元で息を継ぐ。
+  *undersong(g, f) {
+    const { homeX: x, homeY: y } = f, up = holds(g, 'lectern'), a0 = face(g, f), at = up.length > 2 && !f.horde ? [...up].sort((p, q) => Math.atan2(p.y - y, p.x - x) - Math.atan2(q.y - y, q.x - x)) : [0, 1, 2, 3, 4].map((i) => ({ x: x + Math.cos(a0 + i * 1.257) * 150, y: y + Math.sin(a0 + i * 1.257) * 150 }));
+    const song = (p: { x: number; y: number }, q: { x: number; y: number }): Shape => { const a = Math.atan2(q.y - p.y, q.x - p.x); return line(p.x - Math.cos(a) * 240, p.y - Math.sin(a) * 240, a, 480 + Math.hypot(q.x - p.x, q.y - p.y), 19); };
+    const verse = (step: number, wind: number) => (): Beat => { const h = g.hero, s = at.map((p, i) => song(p, at[(i + step) % at.length])), own = song({ x: f.x, y: f.y }, Math.hypot(h.x - f.x, h.y - f.y) > 8 ? h : { x: f.x + 9, y: f.y }); return { s: [...s, own], wind, omen: 'water' }; };
+    yield* beats(g, f, [verse(2, 1.4), verse(1, 1.1), verse(2, 1.1), () => ({ s: [circle(x, y, FAR)], wind: 1.7, safe: at.map((p) => circle(p.x, p.y, 56)), then: () => { for (const p of up) topple(g, 'lectern', circle(p.x, p.y, 1)); } })], { type: 'taint', fx: 'ray', pose: 'horn', dmg: 1 });
+    yield* spent(f, 2.6);
+  },
+  // 舟が部屋の縁から内へ渦を巻いて漕ぎ、真ん中へ着くと、最後の一人を迎えに真っすぐ来る。
+  *ferryman(g, f) {
+    const { homeX: x, homeY: y } = f, turn = g.rng.chance(0.5) ? 1 : -1, a0 = Math.atan2(f.y - y, f.x - x), n = 18, SPEED = 430, ps = Array.from({ length: n + 1 }, (_, i) => { const a = a0 + turn * i * 0.66, r = 236 - (i / n) * 176; return { x: x + Math.cos(a) * r, y: y + Math.sin(a) * r }; });
+    pose(f, 'guard', 0.9); g.fx({ k: 'burrow', x: f.x, y: f.y }); let t = 1.1; const legs = ps.slice(1).map((q, i) => { const p = ps[i], l = line(p.x, p.y, Math.atan2(q.y - p.y, q.x - p.x), Math.hypot(q.x - p.x, q.y - p.y), 22), at = t; t += l.r / SPEED; g.after(Math.max(0, at - 1.1), () => { if (f.state !== 'dead') g.tell(f, l, Math.min(at, 1.1), false, false, 'track').stay = l.r / SPEED; }); return l; });
+    f.hidden = true; f.immune = 1.1; yield 1.1; f.hidden = false; f.immune = 0; f.x = ps[0].x; f.y = ps[0].y; g.fx({ k: 'burrow', x: f.x, y: f.y });
+    let since = 9, k = 0; for (const l of legs) { pose(f, 'run', 0.6); f.heading = l.dir; for (let d = 0; d < l.r; d += SPEED / 60) { f.x = l.x + Math.cos(l.dir) * d; f.y = l.y + Math.sin(l.dir) * d; const s = circle(f.x, f.y, 24); g.smash(circle(f.x, f.y, 16)); if ((since += 1 / 60) > 0.5 && foeStrike(g, f, s, dmgOf(f), 'blunt', { push: 180 })) since = 0; if (k++ % 9 === 0) g.foePatch('rot', f.x, f.y, 20, 2.4, dmgOf(f) * 0.25); yield 1 / 60; } }
+    { const p = g.zone.near(f.x, f.y, 10); f.x = p.x; f.y = p.y; } yield* charge(g, f, { wind: 0.85, dist: 420, speed: 500, rec: 0.02, dmg: 1.2, w: 24, heavy: true, trail: 'rot' });
+    yield* spent(f, 2.6);
+  },
+  // 地の下を、根に沿って何度も掘り抜ける。筋は主人公のいた所を通り、最後に寝床の真ん中から突き出て、起き上がれなくなる。
+  *broodmother(g, f) {
+    const { homeX: x, homeY: y } = f; pose(f, 'rear', 0.7, 0.4); yield 0.6; f.hidden = true; f.immune = 6; g.fx({ k: 'burrow', x: f.x, y: f.y });
+    let a = g.rng.range(0, 6.283); for (let i = 0; i < 5; i++) { a += 1.1 + g.rng.range(0, 0.7); const h = g.hero, l = line(h.x - Math.cos(a) * 300, h.y - Math.sin(a) * 300, a, 600, 23); g.tell(f, l, 0.95, true, false, 'root'); g.after(0.95, () => { if (f.state === 'dead') return; foeStrike(g, f, l, dmgOf(f) * 0.85, 'pierce', { push: 160 }); for (let d = 40; d < 600; d += 46) g.fx({ k: 'dirt', x: l.x + Math.cos(a) * d, y: l.y + Math.sin(a) * d, r: 24 }); topple(g, 'clutch', l); }); yield 0.72; }
+    const p = g.zone.near(f.horde ? g.hero.x : x, f.horde ? g.hero.y : y, 12), s = circle(p.x, p.y, 128); g.tell(f, s, 1.15, true, false, 'root'); yield 1.15; f.x = p.x; f.y = p.y; f.hidden = false; f.immune = 0; pose(f, 'rear', 0.5, 0.05); foeStrike(g, f, s, dmgOf(f) * 1.4, 'pierce', { push: 260, heavy: true }); g.fx({ k: 'slam', x: p.x, y: p.y, r: 128 }); yield 0.5;
+    yield* spent(f, 2.8);
+  },
+  // 葦の灯が一つずつ吹き消される。次に消える灯は、先に爆ぜる印で分かる。最後に消えるのは、当番の頭の火。
+  *wickman(g, f) {
+    const { homeX: x, homeY: y } = f, a0 = g.rng.range(0, 6.283), lit = f.horde ? [] : holds(g, 'rushlight'), at: { x: number; y: number }[] = lit.length > 1 ? [...lit] : [0, 1, 2, 3].map((i) => ({ x: x + Math.cos(a0 + i * 1.571) * 130, y: y + Math.sin(a0 + i * 1.571) * 130 }));
+    let left = at; const list: (() => Beat)[] = Array.from({ length: at.length }, (_, i) => () => {
+      const far = [...left].sort((p, q) => Math.hypot(p.x - g.hero.x, p.y - g.hero.y) - Math.hypot(q.x - g.hero.x, q.y - g.hero.y)), out = left.length > 1 ? far[0] : null; if (out) left = left.filter((p) => p !== out);
+      return { s: [circle(x, y, FAR)], mark: out ? [circle(out.x, out.y, 54)] : [], wind: i ? 1.7 : 2.2, safe: left.map((p) => circle(p.x, p.y, 54)), then: () => { if (out) { topple(g, 'rushlight', circle(out.x, out.y, 1)); g.fx({ k: 'blast', x: out.x, y: out.y, r: 54, type: 'fire' }); } } };
+    });
+    yield* beats(g, f, list, { type: 'fire', fx: 'nova', pose: 'guard' });
+    yield* spent(f, 2.8);
   },
 };
