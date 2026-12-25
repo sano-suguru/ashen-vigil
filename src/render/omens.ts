@@ -5,14 +5,16 @@ import type { Camera } from './camera';
 import type { Scene } from './scene';
 import type { Emission } from './layers';
 import { GLOW, Sheet, cel, noise, rand, sizeOf, turnOf, dith, type Cel } from './cels';
-import { BLOOD, BONE, EARTH, FIRE, HOLY, ROT, STEEL, STONE, WOOD } from './strikes';
+import { BLOOD, BONE, EARTH, FIRE, HOLY, ROT, STEEL, STONE, WAXFIRE, WOOD, chip as chipAt, deck, gibbet, hangRope } from './strikes';
 
 const STAGES = 4;
+const chip = (s: Sheet, p: readonly [number, number, number], k: number, ramp: readonly number[], q: number): void => { const [X, Y] = s.at(p as [number, number, number]); chipAt(s, X, Y, k, q, ramp); };
 interface Look { /** 部品の間隔（中・縁）。 */ gap: number; rim: number; size: number; /** 部品の絵。k は満ちた段 0..3、edge は縁の部品か。x は縁に沿う向き。 */ draw(s: Sheet, k: number, q: number, edge: boolean): void }
 /** 稲妻に折れた短いひび。 */
 const fissure = (s: Sheet, len: number, w: number, q: number, lip: number, core = 0): void => { const pts = [-1, -0.4, 0.15, 0.6, 1].map((t, i) => ({ p: [t * len, i === 0 || i === 4 ? 0 : (rand(i, q, 5) - 0.5) * len * 0.7, 0] as const, w: (1 - Math.abs(t) * 0.75) * w + 0.5 })); s.stroke(pts.map((o) => ({ p: [o.p[0], o.p[1], 1] as const, w: o.w })), lip); s.stroke(pts, 0x0e0a08); if (core) s.stroke(pts.map((o) => ({ p: o.p, w: o.w * 0.4 })), core + GLOW); };
 const blot = (s: Sheet, r: number, q: number, f: (d: number, X: number, Y: number) => number): void => s.plane(0, 0, 0, r * 1.3, (x, y, X, Y) => { const a = Math.atan2(y, x), d = Math.hypot(x, y) / (r * (0.75 + 0.5 * noise(Math.cos(a) * 1.6 + 7, Math.sin(a) * 1.6 + 7, q))); return d < 1 ? f(d, X, Y) : 0; });
-export const LOOKS: Record<Omen, Look> = {
+/** noose は部品を敷かず、台ごとに一枚の絵（nooseCel）で描く。 */
+export const LOOKS: Record<Exclude<Omen, 'noose'>, Look> = {
   // 地が割れていく
   crack: { gap: 19, rim: 13, size: 12, draw(s, k, q, edge) { if (edge) { fissure(s, 9, 2.6 + k * 0.5, q, EARTH[0]); if (k > 1) s.puff([0, 0, 2 + k], 2 + k * 0.5, EARTH, 0.6, q); } else { fissure(s, 5 + k * 2, 1 + k * 0.7, q, EARTH[1]); if (k === 3) for (let i = 0; i < 3; i++) s.put([(rand(i, q) - 0.5) * 14, (rand(i, q, 2) - 0.5) * 14, 5 + rand(i, q, 3) * 7], STONE[i % 2], 0, 2, 2); } } },
   // 上から落ちてくる物の影。濃くなるほど近い
@@ -26,16 +28,18 @@ export const LOOKS: Record<Omen, Look> = {
     } } },
   // 地の下から熱が上がり、火種が覗く
   ember: { gap: 17, rim: 11, size: 12, draw(s, k, q, edge) { if (edge) { fissure(s, 8, 3, q, 0x2a1a12, k > 0 ? FIRE[k > 2 ? 1 : 2] : FIRE[4]); if (k > 0) s.tongue([(rand(q, 2) - 0.5) * 6, 0, 0], 3 + k * 2.6, 3 + k * 0.5, FIRE, rand(q, k)); } else { blot(s, 4 + k * 1.8, q, (d, X, Y) => (dith(X, Y, 1 - d * 0.7) ? 0x17100d : 0)); s.put([0, 0, 0], FIRE[3 - Math.min(2, k)], 1, 2, 1); if (k > 1) s.tongue([rand(q, 3) * 4 - 2, 0, 0], 2 + k * 2, 3, FIRE, rand(q, k)); } } },
-  // 金の灯が地に点り、上から来る裁きの縁を示す
-  holy: { gap: 21, rim: 11, size: 10, draw(s, k, q, edge) { if (edge) { s.line([-5, 0, 0], [5, 0, 0], HOLY[3], 1.6); s.line([0, 0, 0], [0, 0, 3 + k * 1.6], 0xd8ccb0, 1.8); s.put([0, 0, 5 + k * 1.6], HOLY[1], 1, 2, 2 + (k >> 1)); s.put([0, 0, 4 + k * 1.6], HOLY[0], 1, 1, 1); } else { const l = 3 + k * 1.4; s.line([-l, 0, 0], [l, 0, 0], HOLY[4 - k] + GLOW, 1); s.line([0, -l, 0], [0, l, 0], HOLY[4 - k] + GLOW, 1); if (rand(q, 1) < 0.4) s.put([l + 1, l * 0.6, 0], HOLY[2], 0.8, 1, 1); } } },
+  // 溶けた蝋が地に溜まり、短い蝋燭が縁に点る。十字や線の印にはしない
+  holy: { gap: 21, rim: 11, size: 10, draw(s, k, q, edge) { const h = edge ? 3 + k * 1.4 + 2 * rand(q, 3) : 1.5;
+    if (edge) { blot(s, 4.4 + k * 0.4, q, (d) => (d > 0.7 ? 0x8a7450 : 0xd8c8a0)); s.stroke([{ p: [0, 0, 0], w: 3.4 }, { p: [0, 0, h], w: 3 }], (_t, e) => (e < 0.3 ? 0xfff4dc : e < 0.7 ? 0xdccba4 : 0x9a8258)); s.tongue([0, 0, h + 1], 4 + k * 1.6, 3.2, WAXFIRE, rand(q, k)); }
+    else { blot(s, 3.4 + k * 2, q, (d, X, Y) => (d > 0.82 ? 0x6a5230 : d > 0.55 ? HOLY[3] : dith(X, Y, 0.3 + k * 0.2) ? HOLY[1] + (k > 1 ? GLOW : 0) : HOLY[2])); if (k > 1) s.tongue([rand(q, 5) * 4 - 2, 0, 1], 2 + k * 1.4, 2.6, WAXFIRE, rand(q, k)); } } },
   // 泥が泡立ち、草が黒く枯れる
   rot: { gap: 17, rim: 11, size: 11, draw(s, k, q, edge) { if (edge) { s.stroke([{ p: [0, 0, 0], w: 3 }, { p: [1, 0, 4 + k], w: 2.6 }, { p: [4 + k, 0, 6 + k * 2], w: 1 }], (t, e) => (t > 0.8 ? ROT[1] : e > 0.55 ? ROT[2] : ROT[4])); s.puff([-4, 0, 0], 3, [ROT[2], ROT[3], ROT[4]], 1, q); } else { blot(s, 4 + k * 2, q, (d) => (d > 0.8 ? ROT[3] : ROT[5])); if ((q + k) % 2) s.puff([2, 0, 1], 1.4 + k * 0.7, [ROT[0], ROT[1], ROT[2]], 1, q); } } },
   // 水が引き、泡と渦が寄る
   water: { gap: 19, rim: 11, size: 12, draw(s, k, q, edge) { const c = [0x9fb8bc, 0xc8dcdc, 0xe8f2f0]; if (edge) { s.stroke([{ p: [-8, 2, 0], w: 1 }, { p: [0, -2, 0], w: 2.4 + k * 0.4 }, { p: [8, 2, 0], w: 1 }], (_t, e) => (e > 0.6 ? 0x3c565c : c[Math.min(2, k)])); if (k > 1) s.put([(rand(q, 2) - 0.5) * 8, 0, 3 + k], c[2], 0, 2, 2); } else { blot(s, 5 + k * 1.6, q, (d) => (d > 0.8 ? c[Math.min(1, k)] : d > 0.62 ? 0x24383e : 0x31484e)); } } },
-  // 走り抜ける道。蹄と轍の跡が前へ伸びる
-  track: { gap: 15, rim: 12, size: 11, draw(s, k, q, edge) { if (edge) { s.line([-8, 1, 1], [8, 1, 1], EARTH[0], 1.4 + k * 0.4); s.line([-8, 0, 0], [8, 0, 0], 0x100c08, 2.2 + k * 0.5); if (k > 1) s.puff([0, 0, 2], 2 + k * 0.6, EARTH, 0.55, q); } else { const o = q % 2 ? 1 : -1; s.stroke([{ p: [-3, 2 * o, 0], w: 3 + k * 0.4 }, { p: [2, 3 * o, 0], w: 3.4 + k * 0.4 }, { p: [4, o, 0], w: 1 }], (_t, e) => (e > 0.7 ? EARTH[1] : 0x130e0a)); if (k > 1) s.put([0, 0, 3 + k], EARTH[0], 0, 2, 1); } } },
-  // 星の落ちる所。青白い霜が目を結ぶ
-  star: { gap: 21, rim: 12, size: 11, draw(s, k, q, edge) { const c = [0x4a5f8c, 0x7f9cd0, 0xb8d2f6, 0xf4f9ff], n = edge ? 3 + k : 2 + k; for (const [a, b] of [[1, 0], [0, 1], [0.6, 0.6], [0.6, -0.6]]) s.line([-a * n, -b * n, 0], [a * n, b * n, 0], c[Math.max(0, k - (a === b || a === -b ? 1 : 0))] + (k > 1 ? GLOW : 0), 1); if (edge) s.line([-6, 0, 0], [6, 0, 0], c[Math.min(2, k)], 1); if (rand(q, 3) < 0.3) s.put([6, 3, 0], c[k], 0.6, 1, 1); } },
+  // 走り抜ける道：蹄の跡が互い違いに前へ伸びる。荷車と虫は SPECIAL が別の跡を描く
+  track: { gap: 16, rim: 19, size: 11, draw(s, k, q, edge) { if (edge) { for (let i = 0; i < 2; i++) chip(s, [(rand(i, q) - 0.5) * 12, (rand(i, q, 2) - 0.5) * 5, k * 1.6 * rand(i, q, 3)], 1.6 + rand(i, q, 4) * 1.4, EARTH, q + i); } else hoof(s, 4.4 + k * 0.5, k); } },
+  // 星の落ちる所。土が凍り、薄い氷の板が起きる
+  star: { gap: 21, rim: 12, size: 11, draw(s, k, q, edge) { const c = [0xf4f9ff, 0xb8d2f6, 0x7f9cd0, 0x4a5f8c, 0x26324c]; blot(s, 3.6 + k * 1.4, q, (d, X, Y) => (d > 0.7 ? (dith(X, Y, 0.7) ? c[3] : 0) : noise(X * 0.4 + 9, Y * 0.6 + 9, q) > 0.5 ? c[3] : c[4])); const n = edge ? 3 : 1; for (let i = 0; i < n; i++) { const a = rand(i, q) * 6.283, h = (edge ? 3 : 1.6) + k * (edge ? 2.2 : 1.4) * (0.5 + rand(i, q, 2)); s.blade([(i - 1) * 3.4, (rand(i, q, 3) - 0.5) * 4, 0], [(i - 1) * 3.4 + Math.cos(a) * h * 0.5, Math.sin(a) * h * 0.4, h], (t) => 1.9 * (1 - t) + 0.3, (t, v) => (t > 0.75 && k > 1 ? c[0] + GLOW : v < 0 ? c[1] : c[2])); } } },
   // 根が土を持ち上げる
   root: { gap: 18, rim: 12, size: 12, draw(s, k, q, edge) { const h = 1.5 + k * (edge ? 2 : 1.2), pts = [-1, -0.4, 0.3, 1].map((t, i) => ({ p: [t * 9, (rand(i, q) - 0.5) * 6, Math.sin((t + 1) * 1.57) * h] as const, w: 3.4 - Math.abs(t) * 2 + k * 0.3 })); s.stroke(pts.map((o) => ({ p: o.p, w: o.w + 2 })), 0x140e08); s.stroke(pts, (_t, e) => (e < 0.45 ? WOOD[0] : WOOD[1])); if (k > 1 && edge) s.line([0, 0, h], [2, 0, h + k * 2], WOOD[0], 1.4); } },
   // 鎖や縄が張る線
@@ -46,11 +50,34 @@ export const LOOKS: Record<Omen, Look> = {
   safe: { gap: 15, rim: 11, size: 11, draw(s, k, q, edge) { if (edge) { s.stroke([{ p: [0, 0, 0], w: 8 }, { p: [0.5, 0, 7 + 2 * rand(q, 1)], w: 5 }], (t, e) => (e > 0.76 ? 0x1c2028 : t > 0.7 ? 0xf0f4f2 : e > 0.2 ? 0x9aa8b4 : 0xd2dce0)); s.put([0, 0, 5], 0xa8dcff, 1, 2, 2); } else blot(s, 9, q, (d, X, Y) => (dith(X, Y, 0.62 - d * 0.4 + k * 0.03) ? 0xb4ccd4 : 0)); } },
 };
 
+/** 蹄の跡：後ろの開いた半月の窪みと、前へ押された土。 */
+function hoof(s: Sheet, n: number, k: number): void { const pts = Array.from({ length: 9 }, (_, i) => { const a = -2.3 + (i / 8) * 4.6; return { p: [Math.cos(a) * n, Math.sin(a) * n * 0.86, 0] as const, w: n * 0.52 * (0.6 + 0.4 * Math.cos(a * 0.6)) }; }); s.stroke(pts.map((o) => ({ p: [o.p[0] + 1.4, o.p[1], 0] as const, w: o.w + 1.2 })), EARTH[k > 1 ? 0 : 1]); s.stroke(pts, 0x120d09); }
+/** 敵ごとの、道と踏み跡の絵。同じ絵を使い回すと、何が来るのかを地面から読めない。 */
+const SPECIAL: Record<string, Look> = {
+  // 荷車：板の継ぎ目が残る二本の轍
+  'track:cart': { gap: 11, rim: 11, size: 13, draw(s, k, q, edge) { if (!edge) { if (k > 1) chip(s, [0, 0, k * rand(q, 1) * 2], 1.6 + rand(q, 2) * 1.2, WOOD, q); return; } const w = 3 + k * 0.8; s.plane(0, 0, 0, 14, (x, y, X, Y) => { const e = (y + 1.4 * (noise(x * 0.3 + 40, 9, q) - 0.5)) / w; if (Math.abs(x) > 6.5) return 0; const a = Math.abs(e); if (a > 1.7) return 0; if (a > 1) return noise(x * 0.35 + 9, e + 9, q + 3) > 0.5 ? EARTH[e < 0 ? 0 : 1] : 0; return q % 2 && Math.abs(x - e * 2) < 0.8 ? EARTH[2] : a > 0.6 && e > 0 ? (dith(X, Y, 0.5) ? EARTH[2] : 0x1c150e) : 0x120d09; }); if (k > 1 && q % 3 === 0) chip(s, [0, w + 3, 2 + k * rand(q, 4)], 1.4 + rand(q, 5) * 1.4, EARTH, q); } },
+  // 虫：転がる殻が土を均した、幅いっぱいの圧し跡。殻の節の形が三日月に並ぶ
+  'track:beetle': { gap: 8, rim: 99, size: 18, draw(s, k, q) { const W = 12; s.plane(0, 0, 0, 18, (x, y, X, Y) => { const e = Math.abs(y) / W; if (e > 1.2) return 0; const u = x + e * e * 6; if (Math.abs(u) > 4.2) return 0; if (e > 0.94) return noise(x * 0.5 + 9, y + 9, q) > 0.4 ? EARTH[y < 0 ? 0 : 1] : 0; return u > 2.4 ? EARTH[k > 1 ? 0 : 1] : u > 1 ? EARTH[2] : dith(X, Y, 0.45 + k * 0.18) ? 0x17110b : 0; }); } },
+  // 鐘：音に震えて跳ねる砂利。輪の線にせず、粒の群れが波のように並ぶ
+  'crack:bell': { gap: 17, rim: 10, size: 10, draw(s, k, q, edge) { const n = edge ? 4 : 2; for (let i = 0; i < n; i++) { const x = (rand(i, q) - 0.5) * 15, y = (rand(i, q, 2) - 0.5) * 7, z = k * (1 + 2.4 * rand(i, q, 3)); s.put([x, y, 0], 0x17110b, 0, 3, 1); chip(s, [x, y, z], 1.3 + rand(i, q, 4) * (edge ? 1.6 : 0.8), rand(i, q, 5) < 0.5 ? STONE : EARTH, q + i); } } },
+};
+/** 真下を打つ大技の、体そのものの押し跡。 */
+const PRESS: Record<string, (s: Sheet, R: number, k: number, q: number) => void> = {
+  // 馬：並んだ二つの大きな蹄が沈み、土の塊が前へ押し出される
+  horse(s, R, k, q) { for (const v of [-1, 1]) hoofAt(s, R * 0.1, v * R * 0.36, R * (0.24 + k * 0.025), k); for (let i = 0; i < 13; i++) { const a = i * 2.4 + q, d = R * (0.74 + 0.24 * rand(i, q)); s.put([Math.cos(a) * d, Math.sin(a) * d, 0], 0x120d09, 0, 4, 2); chip(s, [Math.cos(a) * d, Math.sin(a) * d, k * 2.4 * rand(i, q, 2)], 2 + 2 * rand(i, q, 3), EARTH, q + i); } },
+  // 荷車：落ちてくる車輪の影。輻と轂の形が沈み、割れた板が散る
+  cart(s, R, k, q) { const w = R * (0.1 + k * 0.012); for (let i = 0; i < 8; i++) { if (i === q % 8) continue; const a = (i / 8) * 6.283 + 0.2; s.blade([Math.cos(a) * R * 0.16, Math.sin(a) * R * 0.16, 0], [Math.cos(a) * R * 0.8, Math.sin(a) * R * 0.8, 0], () => w * 0.42, (_t, v) => (v < -0.6 ? EARTH[0] : 0x17110b)); } s.plane(0, 0, 0, R, (x, y) => { const h = Math.hypot(x, y), a = Math.atan2(y, x); if (h < R * 0.2) return h < R * 0.09 ? EARTH[1] : 0x120d09; const e = (h - R * 0.84) / w; if (Math.abs(e) > 1.3 || Math.abs(((a + 7) % 0.785) - 0.4) < 0.05) return 0; return Math.abs(e) > 0.95 ? (y < 0 ? EARTH[2] : EARTH[0]) : 0x120d09; }); for (let i = 0; i < 9; i++) { const a = i * 2.4 + q, d = R * (0.55 + 0.42 * rand(i, q)), b = a + rand(i, q, 1) * 3, l = 4 + 4 * rand(i, q, 2), z = k * 2 * rand(i, q, 3); s.blade([Math.cos(a) * d, Math.sin(a) * d, z], [Math.cos(a) * d + Math.cos(b) * l, Math.sin(a) * d + Math.sin(b) * l, z + 1], () => 1.3, (_t, v) => (v < 0 ? WOOD[0] : WOOD[2]), 0x120c08); } },
+  // 墓蟲：下から押されて盛り上がる土。真ん中から裂け、牙が覗く
+  worm(s, R, k, q) { const n = R * (0.5 + k * 0.14), h = 3 + k * 3; s.plane(0, 0, 0, R, (x, y, X, Y) => { const d = Math.hypot(x, y) / (R * (0.86 + 0.12 * noise(x * 0.1 + 9, y * 0.1 + 9, q))); return d < 1 && d > 0.6 && dith(X, Y, 1.5 - d * 1.1) ? EARTH[2] : 0; }); for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283 + rand(i, q) * 0.3, c = Math.cos(a), t = Math.sin(a); s.blade([c * n, t * n, 0], [c * n * 0.34, t * n * 0.34, h * (1 + 0.4 * rand(i, q, 2))], (u) => n * 0.36 * (1 - u * 0.62), (u, v) => (u > 0.86 ? EARTH[0] : noise(u * 5 + i, v * 2 + 9, q) > 0.6 ? EARTH[2] : t < 0 ? EARTH[2] : v < 0 ? EARTH[0] : EARTH[1]), 0x120d09); } if (k > 1) for (let i = 0; i < 6; i++) { const a = i * 1.047 + 0.4; s.blade([Math.cos(a) * n * 0.26, Math.sin(a) * n * 0.26, h * 0.6], [Math.cos(a) * n * 0.1, Math.sin(a) * n * 0.1, h + k * 2.4], (u) => 1.8 * (1 - u) + 0.3, (_u, v) => (v < 0 ? BONE[0] : BONE[2]), 0x120d09); } },
+};
+function hoofAt(s: Sheet, x0: number, y0: number, n: number, k: number): void { s.plane(0, 0, 0, Math.hypot(x0, y0) + n * 1.6, (x, y, X, Y) => { x -= x0; y -= y0; const d = Math.hypot(x, y * 1.12) / n, a = Math.atan2(y, x); if (d > 1.24) return 0; if (d > 1) return x > -n * 0.4 ? EARTH[Math.sin(a) < 0 ? 1 : 0] : 0; if (Math.abs(a) > 2.55 && d > 0.2) return 0; if (d > 0.56) return 0x120d09; return dith(X, Y, 0.35 + k * 0.12) ? EARTH[2] : 0; }); }
+const pressCel = (who: string, r: number, k: number, q: number, turn: number): Cel | null => { const R = sizeOf(r); return cel(`press|${who}|${R}|${k}|${q}|${turn}`, () => { const s = new Sheet((turn / 16) * 6.283185, R + 10, 26); PRESS[who](s, R, k, q); return s; }); };
+
 /** ふつうの一打の補い：縁の土と草が、まばらに細く跳ねるだけ。線に見せない。 */
 const HINT: Look = { gap: 99, rim: 15, size: 9, draw(s, k, q, edge) { if (!edge) return; const h = 3 + rand(q, 1) * 5 + (k > 2 ? 3 : 0); s.line([0, 0, 0], [(rand(q, 2) - 0.5) * 6, 0, h], 0xb8a078, 1.4); s.line([3, 0, 0], [3 + rand(q, 3) * 4, 0, h * 0.6], 0x8a7450, 1.2); s.put([-3, 0, h * 0.8], 0xe0d0a8, 0, 1, 1); s.line([-4, 1, 0], [5, 1, 0], 0x18120c, 1); } };
 /** 部品の置き方：形の中に均した点と、縁に沿った点。at は現れる早さ（0 で最初から）。 */
 interface Spot { x: number; y: number; a: number; edge: boolean; at: number; q: number }
-function lay(t: Tell, L: Look): Spot[] {
+function lay(t: Tell, L: Look, who: string): Spot[] {
   const out: Spot[] = [], q0 = t.id * 13;
   const span = t.shape === 'line' ? t.r * t.w * 2 : t.shape === 'arc' ? (t.w / 2) * t.r * t.r : Math.PI * (t.r * t.r - (t.shape === 'ring' ? t.w * t.w : 0));
   const gap = Math.max(L.gap, Math.sqrt(span / 170)), rim = Math.max(L.rim, L.rim * Math.sqrt(t.r / 130)); // 大きい技でも部品の数を抑える
@@ -61,6 +88,11 @@ function lay(t: Tell, L: Look): Spot[] {
   const torn = t.omen === 'crack'; // 割れ目の縁は、つながって輪に見えないよう、向きも間もばらす
   const arcEdge = (r: number, a0: number, a1: number): void => { const n = Math.max(3, Math.round((Math.abs(a1 - a0) * r) / rim)); for (let i = 0; i < n; i++) { if (rand(i, q0, 9) < (torn ? 0.38 : 0.14)) continue; const a = a0 + ((a1 - a0) * (i + 0.5)) / n, d = r * wob(a); push(Math.cos(a) * d, Math.sin(a) * d, a + Math.PI / 2 + (rand(i, q0, 8) - 0.5) * (torn ? 2.4 : 0.5), true, 0); } };
   const lineEdge = (u0: number, v0: number, u1: number, v1: number): void => { const len = Math.hypot(u1 - u0, v1 - v0), n = Math.max(1, Math.round(len / rim)), sg = Math.sign(v0) || 1, side = v0 === v1; for (let i = 0; i < n; i++) { if (side && rand(i, sg, q0) < 0.2) continue; const k = (i + 0.3 + 0.4 * rand(i, sg, q0 + 1)) / n, [x, y] = turn(u0 + (u1 - u0) * k, v0 + (v1 - v0) * k - (side ? sg * rand(i, sg, q0 + 2) * Math.min(5, t.w * 0.3) : 0)); push(x, y, t.dir + Math.atan2(v1 - v0, u1 - u0) + (rand(i, sg, q0 + 3) - 0.5) * 0.55, true, side ? k * 0.35 : 0); } };
+  if (t.shape === 'line' && t.omen === 'track') { // 走る者の跡は、体の幅のままに並べる
+    const n = Math.max(2, Math.round(t.r / L.gap)), put1 = (u: number, v: number, edge: boolean, da = 0): void => { const [x, y] = turn(u, v); push(x, y, t.dir + da, edge, (u / t.r) * 0.75); };
+    for (let i = 0; i < n; i++) { const u = ((i + 0.5) / n) * t.r; if (who === 'cart') { for (const v of [-1, 1]) put1(u, v * t.w * 0.72, true); if (rand(i, q0) < 0.3) put1(u, (rand(i, q0, 1) - 0.5) * t.w, false); } else if (who === 'beetle') put1(u, 0, false); else { put1(u, (i % 2 ? 1 : -1) * t.w * 0.42 + (rand(i, q0) - 0.5) * 3, false, (rand(i, q0, 1) - 0.5) * 0.3); if (rand(i, q0, 2) < 0.7) put1(u + L.gap / 2, (i % 2 ? -1 : 1) * t.w * 0.92, true, rand(i, q0, 3) * 6); } }
+    return out;
+  }
   if (t.shape === 'line') { lineEdge(4, -t.w, t.r, -t.w); lineEdge(4, t.w, t.r, t.w); /* 先の辺は引かない。中の跡がそこで切れる */ const rows = Math.max(1, Math.round((t.w * 2) / gap)), cols = Math.max(2, Math.round(t.r / gap)); for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const u = ((i + 0.5) / cols) * t.r + (rand(i, j, q0) - 0.5) * gap * 0.6, v = ((j + 0.5) / rows - 0.5) * 2 * t.w * 0.8 + (rand(i, j, q0 + 1) - 0.5) * 4, [x, y] = turn(u, v); push(x, y, t.dir, false, (u / t.r) * 0.8); } return out; }
   if (t.shape === 'arc' && t.w < 6.2) {
     // 溝は一枚の絵（grooveCel）で描く。ここでは、溝に沿って起きる火種や骨だけをまばらに置く
@@ -88,23 +120,25 @@ const BODY: Record<Cast, (s: Sheet, n: number, col: (t: number, e: number) => nu
   // 角ばった石や鉄の塊
   rock(s, n, c) { s.stroke([{ p: [-n * 0.66, -n * 0.1, 0], w: n * 0.5 }, { p: [-n * 0.1, n * 0.06, 0], w: n * 1.1 }, { p: [n * 0.5, -n * 0.06, 0], w: n * 0.86 }, { p: [n * 0.76, n * 0.04, 0], w: n * 0.3 }], c); s.stroke([{ p: [0, n * 0.4, 0], w: n * 0.5 }, { p: [n * 0.2, n * 0.72, 0], w: n * 0.16 }], c); },
 };
+/** 中で打つ点を、網点の濃さ a で間引く。 */
+function shade(s: Sheet, a: number, f: () => void): void { const dot = s.dot; s.dot = function (this: Sheet, X: number, Y: number, c: number, g?: number) { if (dith(X + 512, Y + 512, a)) dot.call(this, X, Y, c, g); }; f(); s.dot = dot; }
 const fallCel = (cast: Cast, r: number, k: number, q: number, turn: number): Cel | null => { const R = sizeOf(r); return cel(`fall|${cast}|${R}|${k}|${q}|${turn}`, () => {
   const s = new Sheet((turn / 16) * 6.283185, R * 1.12 + 10, 14), n = R * (0.44 + k * 0.1);
-  // 縁の土：割れ目が外から中へ走り、近づくほど石が跳ねる
-  const m = Math.max(7, Math.round(R / 5.5));
-  for (let i = 0; i < m; i++) { const a = ((i + rand(i, q) * 0.7) / m) * 6.283, d = R * (0.99 - 0.06 * rand(i, q, 1)), l = (5 + R * 0.12 * rand(i, q, 2)) * (0.7 + k * 0.22), b = a + (rand(i, q, 3) - 0.5) * 0.9, x = Math.cos(a) * d, y = Math.sin(a) * d, x1 = x - Math.cos(b) * l, y1 = y - Math.sin(b) * l, mx = (x + x1) / 2 - Math.sin(a) * 3 * (rand(i, q, 4) - 0.5), my = (y + y1) / 2 + Math.cos(a) * 3 * (rand(i, q, 4) - 0.5), w = 1.6 + k * 0.6 + rand(i, q, 5) * 1.6;
-    s.stroke([{ p: [x, y, 1], w }, { p: [mx, my, 1], w: w * 0.8 }, { p: [x1, y1, 1], w: 0.6 }], EARTH[0]); s.stroke([{ p: [x, y, 0], w }, { p: [mx, my, 0], w: w * 0.8 }, { p: [x1, y1, 0], w: 0.6 }], 0x0e0a08);
-    if (k > 0 && i % 2 === 0) { const z = k * 3.4 * rand(i, q, 6); s.put([x, y, z + 1], STONE[0], 0, 2, 1); s.put([x, y, z], STONE[2], 0, 2, 1); } }
-  const c = [0.5, 0.68, 0.86, 1][k];
-  BODY[cast](s, n * 1.12, (t, e) => (e > 0.5 && rand(Math.floor(t * 40), Math.floor(e * 9), q) < 0.55 ? 0x14110f : 0)); // 半影はまばらに
-  BODY[cast](s, n, (t, e) => (rand(Math.floor(t * 60), Math.floor(e * 7), q + 3) < c ? 0x08080c : 0));
+  // 影の風に押された土：届く縁へ寄るほど濃い、切れ切れの砂の吹き溜まり。割れ目や放射の線は引かない
+  s.plane(0, 0, 0, R * 1.05, (x, y, X, Y) => { const a = Math.atan2(y, x), d = Math.hypot(x, y) / R, e = 1 - Math.abs(d - 0.9 + 0.06 * noise(Math.cos(a) * 3 + 9, Math.sin(a) * 3 + 9, q)) / (0.1 + 0.03 * k); if (e < 0) return 0; const v = noise(Math.cos(a) * 5 + 20, Math.sin(a) * 5 + 20, q + 2); return v > 0.4 && dith(X, Y, e * (0.4 + k * 0.16) * (v > 0.55 ? 1.4 : 0.8)) ? (v > 0.6 ? EARTH[0] : EARTH[1]) : 0; });
+  // 小石は向きも間もばらばらに転がる
+  const m = Math.round(5 + R / 9); for (let i = 0; i < m; i++) { const a = rand(i, q, 1) * 6.283, d = R * (0.7 + 0.3 * Math.sqrt(rand(i, q, 2))), z = k * 3 * rand(i, q, 3) ** 2; chip(s, [Math.cos(a) * d, Math.sin(a) * d, z], 1.2 + 2 * rand(i, q, 4) ** 2, rand(i, q, 5) < 0.4 ? STONE : EARTH, q + i); }
+  // 影：芯だけが濃く、外へ行くほど網点が粗い。近づくほど芯が広がる
+  for (const [g, a] of [[1.34, 0.16], [1.2, 0.34], [1.08, 0.58], [0.96, 0.86]] as const) shade(s, a * (0.55 + 0.15 * k), () => BODY[cast](s, n * g, () => 0x0a0a0e));
   return s; }); };
+/** 絞首台：吊り台の床板に落とし戸、奥の縁に柱と腕木。輪縄が上から下りてきて、落ちる間際に落とし戸がずれて暗い穴が覗く。奥に柱を置くので、台の上に立つ者の後ろに隠れない。 */
+const nooseCel = (r: number, k: number, q: number): Cel | null => { const R = sizeOf(r); return cel(`noose|${R}|${k}|${q}`, () => { const s = new Sheet(0, R * 1.05 + 6, 96); deck(s, R, k * 0.05, q); gibbet(s, R, q); hangRope(s, R, [74, 56, 42, 34][k], q, k); return s; }); };
 /** 薙ぐ刃の道：弧に沿った長い溝が、刃の来る側から先へ何本も削れていく。扇の辺や縁の線は引かない。 */
-const GROOVE: Partial<Record<Omen, readonly [number, number, number]>> = { blood: [0x1c080a, BLOOD[3], BLOOD[2]], ember: [0x17100d, 0x3a2014, FIRE[2] + GLOW], holy: [0x2a2418, 0x6a5a38, HOLY[1] + GLOW], rot: [ROT[5], ROT[3], ROT[2]], water: [0x24383e, 0x3c565c, 0xb8d0d2], star: [0x161c2c, 0x4a5f8c, 0xb8d2f6 + GLOW], chain: [0x0e0c0c, STONE[2], STEEL[1]], root: [0x140e08, WOOD[1], WOOD[0]], bone: [0x130e0a, EARTH[1], BONE[1]] };
-const grooveCel = (omen: Omen, r: number, w: number, k: number, q: number, turn: number): Cel | null => { const R = sizeOf(r), W = Math.round(w * 5) / 5; return cel(`groove|${omen}|${R}|${W}|${k}|${q}|${turn}`, () => {
+const GROOVE: Partial<Record<Omen | 'scrape', readonly [number, number, number]>> = { scrape: [0x15120f, STONE[2], STEEL[1]], blood: [0x1c080a, BLOOD[3], BLOOD[2]], ember: [0x17100d, 0x3a2014, FIRE[2] + GLOW], holy: [0x2a2418, 0x6a5a38, HOLY[1] + GLOW], rot: [ROT[5], ROT[3], ROT[2]], water: [0x24383e, 0x3c565c, 0xb8d0d2], star: [0x161c2c, 0x4a5f8c, 0xb8d2f6 + GLOW], chain: [0x0e0c0c, STONE[2], STEEL[1]], root: [0x140e08, WOOD[1], WOOD[0]], bone: [0x130e0a, EARTH[1], BONE[1]] };
+const grooveCel = (omen: Omen | 'scrape', r: number, w: number, k: number, q: number, turn: number): Cel | null => { const R = sizeOf(r), W = Math.round(w * 5) / 5; return cel(`groove|${omen}|${R}|${W}|${k}|${q}|${turn}`, () => {
   const s = new Sheet((turn / 32) * 6.283185, R + 6, 12), [deep, lip, hot] = GROOVE[omen] ?? [0x120d09, EARTH[1], EARTH[0]], n = Math.max(5, Math.round(R / 11));
   for (let i = 0; i < n; i++) {
-    const far = i < 2, d = R * (far ? 0.965 - i * 0.07 : 0.9 - 0.62 * ((i - 1) / (n - 1))) - rand(i, q, 1) * 3, half = W / 2, a0 = -half * (far ? 1 : 0.98 - 0.5 * rand(i, q, 2)), full = far ? half : half * (0.5 + 0.5 * rand(i, q, 3)), a1 = a0 + (full - a0) * [0.42, 0.7, 0.9, 1][k], m = Math.max(6, Math.round(((a1 - a0) * d) / 9)), fat = (far ? 3.4 : 1.8) + k * 0.5 + rand(i, q, 4) * 1.8;
+    const round = omen === 'scrape', far = i < 2 && !round, d = R * (far ? 0.965 - i * 0.07 : (round ? 0.97 : 0.9) - 0.62 * ((round ? i : i - 1) / (n - 1))) - rand(i, q, 1) * 3, half = W / 2, a0 = round ? i * 2.4 + q : -half * (far ? 1 : 0.98 - 0.5 * rand(i, q, 2)), full = round ? a0 + 1.1 + 1.3 * rand(i, q, 3) : far ? half : half * (0.5 + 0.5 * rand(i, q, 3)), a1 = a0 + (full - a0) * [0.42, 0.7, 0.9, 1][k], m = Math.max(6, Math.round(((a1 - a0) * d) / 9)), fat = (far ? 3.4 : 1.8) + k * 0.5 + rand(i, q, 4) * 1.8;
     const pts = Array.from({ length: m + 1 }, (_, j) => { const t = j / m, a = a0 + (a1 - a0) * t, e = d + (rand(j, i, q) - 0.5) * 3 + Math.sin(t * 5 + i) * 1.6; return { p: [Math.cos(a) * e, Math.sin(a) * e, 0] as const, w: Math.sin(Math.min(1, t * 1.12 + 0.03) * 3.0) * fat * (0.7 + 0.6 * rand(j, i, q + 5)) + 0.5 }; });
     s.stroke(pts.map((o) => ({ p: [o.p[0], o.p[1], 1.2] as const, w: o.w })), lip); s.stroke(pts, deep);
     s.stroke(pts.map((o) => ({ p: o.p, w: o.w * 0.34 })), (t) => (rand(Math.floor(t * 26), i, q + 7) < 0.3 + k * 0.12 ? hot : 0));
@@ -113,25 +147,27 @@ const grooveCel = (omen: Omen, r: number, w: number, k: number, q: number, turn:
   return s; }); };
 const LAID = new WeakMap<Tell, Spot[]>();
 /** 予兆を地面に描く。only は、ふつうの攻撃にも印を出すか（設定）。 */
-export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, night: number, tells: readonly Tell[], o: { all: boolean; glow: boolean; hidden: (t: Tell) => boolean }): void {
+export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, night: number, tells: readonly Tell[], o: { all: boolean; glow: boolean; hidden: (t: Tell) => boolean; kind: (t: Tell) => string }): void {
   const W = ctx.canvas.width, H = ctx.canvas.height, k = cam.zoom;
   for (const t of tells) {
     const at = Math.min(1, t.t / Math.max(0.01, t.dur));
     if (!t.omen) { // ふつうの一打：構えが隠れる時（か設定で出す時）だけ、当たる直前に縁の草と土が細く跳ねる
       if (!o.all && !(t.dur - t.t < 0.28 && o.hidden(t))) continue;
     }
-    const L = t.omen ? LOOKS[t.omen] : HINT, p0 = cam.toScreen(t.x, t.y), R = (t.r + 20) * k;
+    if (t.omen === 'noose') { const p = cam.toScreen(t.x, t.y), c = nooseCel(t.r, Math.min(STAGES - 1, Math.floor(at * STAGES)), t.id % 3); if (c) put(ctx, e, c, p.x, p.y, k, sc, 1, 0); continue; }
+    const who = o.kind(t), L = t.omen ? SPECIAL[`${t.omen}:${who}`] ?? LOOKS[t.omen] : HINT, p0 = cam.toScreen(t.x, t.y), R = (t.r + 20) * k;
     if (p0.x < -R || p0.y < -R || p0.x > W + R || p0.y > H + R) continue;
-    let spots = LAID.get(t); if (!spots) LAID.set(t, (spots = lay(t, L)));
+    let spots = LAID.get(t); if (!spots) LAID.set(t, (spots = lay(t, L, who)));
     const stage = Math.min(STAGES - 1, Math.floor(at * STAGES));
     ctx.globalAlpha = 1;
     if (t.omen === 'shadow' && t.shape === 'circle') { const c = fallCel(t.cast ?? 'rock', t.r, stage, t.id % 3, turnOf(t.dir + cam.angle, 16)); if (c) put(ctx, e, c, p0.x, p0.y, k, sc, 1, 0); continue; }
+    if (t.omen === 'crack' && t.shape === 'circle' && (PRESS[who] || who === 'armor')) { const c = who === 'armor' ? grooveCel('scrape', t.r, 6.2, stage, t.id % 3, 0) : pressCel(who, t.r, stage, t.id % 3, turnOf(t.dir + cam.angle, 16)); if (c) put(ctx, e, c, p0.x, p0.y, k, sc, 1, 0); continue; }
     if (t.omen && t.shape === 'arc' && t.w < 6.2) { const c = grooveCel(t.omen, t.r, t.w, stage, t.id % 3, turnOf(t.dir + cam.angle, 32)); if (c) put(ctx, e, c, p0.x, p0.y, k, sc, 1, o.glow ? 0.25 + 0.75 * night : 0); if (t.omen === 'track') continue; }
     for (const s of spots) {
       if (!t.omen && !s.edge) continue;
       if (s.at > at * 1.15 && (!s.edge || t.shape === 'arc')) continue;
       const p = cam.toScreen(s.x, s.y); if (p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > H + 40) continue;
-      const st = s.edge ? stage : Math.min(stage, Math.max(0, Math.floor((at - s.at * 0.8) * STAGES * 1.3))), c = stamp(L, t.omen ?? 'hint', st, s, cam.angle);
+      const st = s.edge ? stage : Math.min(stage, Math.max(0, Math.floor((at - s.at * 0.8) * STAGES * 1.3))), c = stamp(L, SPECIAL[`${t.omen}:${who}`] ? `${t.omen}:${who}` : t.omen ?? 'hint', st, s, cam.angle);
       if (c) put(ctx, e, c, p.x, p.y, k, sc, t.omen ? 1 : 0.85, o.glow ? 0.25 + 0.75 * night : 0);
     }
     ctx.globalAlpha = 1;

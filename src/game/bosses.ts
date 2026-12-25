@@ -87,10 +87,10 @@ Object.assign(FOES, {
     M('sweep', 0, 78, 2, (g, f) => blow(g, f, { wind: 0.72, rec: 0.55, reach: 88, w: 3.4, type: 'cut', lunge: 90, push: 200, pose: 'sweep' })),
     // 斧が地に食い込み、しばらく動けない。背後へ回る隙になる。
     M('chop', 0, 130, 4, function* (g, f) { yield* blow(g, f, { wind: 0.85, rec: 0.1, shape: 'line', reach: 130, w: 17, type: 'cut', dmg: 1.6, lunge: 60, heavy: true, pose: 'chop' }); g.fx({ k: 'thud', x: f.x + Math.cos(f.heading) * 90, y: f.y + Math.sin(f.heading) * 90, r: 40 }); if (g.smash(line(f.x, f.y, f.heading, 130, 17))) { stagger(g, f, 2.4); return; } pose(f, 'kneel', 1.25); yield 1.25; }),
-    M('triple', 0, 90, 6, function* (g, f) { yield* blow(g, f, { wind: 0.55, rec: 0.08, reach: 84, w: 2.4, type: 'cut', lunge: 140, pose: 'sweep' }); yield* blow(g, f, { wind: 0.42, rec: 0.08, reach: 84, w: 2.4, type: 'cut', lunge: 160, pose: 'sweep' }); yield* blow(g, f, { wind: 0.7, rec: 0.9, shape: 'line', reach: 120, w: 17, type: 'cut', dmg: 1.4, heavy: true, pose: 'chop' }); }, { when: P(1) }),
+    M('triple', 0, 90, 6, function* (g, f) { yield* blow(g, f, { wind: 0.55, rec: 0.08, reach: 84, w: 2.4, type: 'cut', lunge: 140, pose: 'trail' }); yield* blow(g, f, { wind: 0.42, rec: 0.08, reach: 84, w: 2.4, type: 'cut', lunge: 160, pose: 'trail' }); yield* blow(g, f, { wind: 0.7, rec: 0.9, shape: 'line', reach: 120, w: 17, type: 'cut', dmg: 1.4, heavy: true, pose: 'chop' }); }, { when: P(1) }),
     // 鎖は、間に立つ物があれば、そこへ巻き付く。引き倒すまで、主は体勢を崩す。
     M('drag', 90, 320, 7, function* (g, f) {
-      const d = face(g, f); pose(f, 'sweep', 1.2, 0.8); g.tell(f, line(f.x, f.y, d, 300, 13), 0.8); yield 0.8;
+      const d = face(g, f); pose(f, 'chain', 1.2, 0.8); g.tell(f, line(f.x, f.y, d, 300, 13), 0.8, false, false, 'chain'); yield 0.8;
       const h = g.hero, on = g.postOn(f.x, f.y, d, 300), len = on ? on.d : 300, s = line(f.x, f.y, d, len, 13), hit = inShape(s, h.x, h.y, h.r);
       g.fx({ k: 'chain', x: f.x, y: f.y, a: d, r: len });
       if (foeStrike(g, f, s, dmgOf(f) * 0.5, 'blunt') && hit && h.ghost <= 0) g.yank(f.x + Math.cos(d) * 46, f.y + Math.sin(d) * 46);
@@ -98,8 +98,8 @@ Object.assign(FOES, {
       yield 0.35;
       if (reachOf(g, f) < 90) yield* blow(g, f, { wind: 0.6, rec: 0.8, shape: 'line', reach: 124, w: 17, type: 'cut', dmg: 1.5, heavy: true, pose: 'chop' }); else yield 0.5;
     }),
-    M('leap', 130, 420, 6, (g, f) => leapTo(g, f, { r: 62, air: 0.55, rec: 0.9, type: 'cut', pose: 'chop', rings: f.phase ? 2 : 0 })),
-    M('heads', 0, 500, 15, (g, f) => call(g, f, ['zombie', 'zombie', f.phase ? 'hanged' : 'zombie'], { pose: 'guard' }), { w: 0.6 }),
+    M('leap', 130, 420, 6, (g, f) => leapTo(g, f, { r: 62, air: 0.55, rec: 0.9, type: 'cut', pose: 'leap', rings: f.phase ? 2 : 0 })),
+    M('heads', 0, 500, 15, (g, f) => call(g, f, ['zombie', 'zombie', f.phase ? 'hanged' : 'zombie'], { pose: 'call' }), { w: 0.6 }),
   ] }),
   warden: def({ name: '門扉の守備長', hp: 1620, dmg: 20, speed: 50, r: 14, poise: 340, weak: { blunt: 0.2, pierce: -0.06 }, near: 46, sound: 'armor', moves: [
     M('bash', 0, 70, 2, (g, f) => blow(g, f, { wind: 0.62, rec: 0.5, reach: 74, w: 2, dmg: 1, push: 300, heavy: f.phase === 0, lunge: 160 })),
@@ -185,7 +185,7 @@ Object.assign(FOES, {
     M('hounds', 0, 900, 11, (g, f) => call(g, f, ['dog', 'dog', 'dog', 'dog'], { pose: 'chain', r: 160 })),
     // 骸を喰って癒える。骸を先に片付けるか、喰う間に崩す。
     M('feed', 0, 900, 9, function* (g, f) { const b = g.corpses(f.x, f.y, 420)[0]; if (!b) return; yield* leapTo(g, f, { r: 40, air: 0.4, rec: 0.1, at: b }); pose(f, 'crouch', 2.2); for (let t = 0; t < 2.2; t += 0.2) { f.hp = Math.min(f.max, f.hp + f.max * 0.0025); g.fx({ k: 'feed', x: f.x, y: f.y }); yield 0.2; } g.takeCorpse(b); yield 0.3; }, { when: (g, f) => f.hp < f.max * 0.8 && g.corpses(f.x, f.y, 420).length > 0, w: 1.2 }),
-    M('chain', 90, 420, 6, (g, f) => blow(g, f, { wind: 0.7, rec: 0.5, shape: 'line', reach: 400, w: 11, dmg: 0.9, push: -340, pose: 'chain', fx: 'whip' })),
+    M('chain', 90, 420, 6, (g, f) => blow(g, f, { wind: 0.7, rec: 0.5, shape: 'line', reach: 400, w: 11, dmg: 0.9, push: -340, pose: 'chain', fx: 'chain' })),
     M('fires', 0, 900, 10, function* (g, f) { pose(f, 'chain', 1.2, 0.6); drops(g, f, { n: 12, r: 34, wind: 0.9, every: 0.16, spread: 170, type: 'fire', fx: 'blast', leave: 'fire' }); yield 1.3; }, { when: P(1) }),
   ] }),
   reliquary: def({ name: '積まれた聖者', hp: 2500, dmg: 26, speed: 42, r: 16, poise: 420, weak: { blunt: 0.25, holy: -0.4, taint: 0.1 }, near: 54, sound: 'bone', moves: [

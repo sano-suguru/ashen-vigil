@@ -8,7 +8,7 @@ import type { Emission } from './layers';
 import type { Color } from './brush';
 import { GLOW, Sheet, cel, dith, noise, rand, sizeOf, turnOf, type Cel } from './cels';
 import { put } from './omens';
-import { BLOOD, FIRE, HOLY, NEEDLE, ROT, STEEL, STONE, STRIKES, SWINGS, type Strike, type Stuff } from './strikes';
+import { BLOOD, FIRE, HOLY, ROT, STEEL, STONE, STRIKES, SWINGS, type Strike, type Stuff } from './strikes';
 
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
 
@@ -23,7 +23,7 @@ interface Num { x: number; y: number; z: number; t: number; text: string; type: 
 /** 力の宿った武器の技。形はそのまま、鋼と血の色だけを力の色へ置き換える。 */
 const DYES: Record<string, ReadonlyMap<number, number>> = Object.fromEntries(([['fire', FIRE], ['holy', HOLY], ['taint', ROT], ['ghost', [0xe8f2ff, 0xb4cdf0, 0x7c98c4, 0x46608e, 0x243250]]] as [string, readonly number[]][]).map(([k, to]) => {
   const m = new Map<number, number>();
-  for (const from of [STEEL, NEEDLE]) from.forEach((c, i) => m.set(c, to[Math.min(to.length - 1, i)] + (i < 3 ? GLOW : 0)));
+  STEEL.forEach((c, i) => m.set(c, to[Math.min(to.length - 1, i)] + (i < 3 ? GLOW : 0)));
   BLOOD.forEach((c, i) => m.set(c, to[Math.min(to.length - 1, i + 1)])); STONE.forEach((c, i) => m.set(c, to[Math.min(to.length - 1, i + 1)]));
   return [k, m];
 }));
@@ -35,11 +35,14 @@ const STUFF: Record<string, Stuff> = {
 };
 /** 合図の名から絵へ。技の絵（Fx.art）がない物だけに使う。 */
 const ART: Record<string, string> = {
-  foeswing: 'foeswing', foechop: 'foechop', slam: 'slam', thud: 'slam', quake: 'slam', stomp: 'slam', crack: 'slam', rock: 'rock', ring: 'ring', bell: 'bell', gore: 'gore', execute: 'break', chain: 'chain', whip: 'rope', rope: 'rope', beam: 'beam', starline: 'beam', ray: 'ray', roots: 'roots', rootring: 'rootring',
+  hang: 'hang', kick: 'foekick', clutch: 'foeclutch', foeswing: 'foeswing', foechop: 'foechop', slam: 'slam', thud: 'slam', quake: 'slam', stomp: 'slam', crack: 'slam', rock: 'rock', ring: 'ring', bell: 'bell', gore: 'gore', execute: 'break', chain: 'chain', whip: 'cordwhip', rope: 'rope', beam: 'beam', starline: 'beam', ray: 'ray', roots: 'roots', rootring: 'rootring',
   horn: 'horn', howl: 'horn', rally: 'roused', phase: 'horn', smoke: 'soot', snuff: 'soot', hordelost: 'soot', dodge: 'dodge', parry: 'spark', clang: 'spark', guard: 'spark', stagger: 'stagger', kill: 'kill', vanish: 'vanish', allygone: 'vanish', fizzle: 'vanish', arrive: 'vanish', summon: 'rise', rise: 'rise', dirt: 'puffs', burrow: 'rise',
   hurt: 'hurt', laststand: 'crown', levelup: 'crown', landopen: 'crown', bury: 'crown', revive: 'crown', heal: 'heal', takeflask: 'heal', wardup: 'aegis', bloodpay: 'bloodpay', splash: 'water', douse: 'water', potbreak: 'shards', cratebreak: 'debris', structfell: 'debris', postfell: 'debris', doorbreak: 'debris', gateopen: 'debris', scrap: 'debris', post: 'flare', hordewon: 'flare', bind: 'grab', lull: 'crown', starburst: 'beam',
 };
 const CLAWED = new Set(['zombie', 'bloated', 'werewolf', 'plague', 'wraith', 'archer', 'nameless', 'broodmother']), FANGED = new Set(['dog', 'beetle', 'worm', 'horse', 'quarry']);
+/** 薙ぎの跡を得物で選ぶ。 */
+const CUTS: Record<string, string> = { banner: 'pole', boneflag: 'pole', ferryman: 'pole', headsman: 'axe', armor: 'iron', foreman: 'iron', turnkey: 'iron', warden: 'iron' };
+const cutOf = (kind: string, wide: boolean): string => `${CUTS[kind] ?? 'foe'}${wide ? 'wide' : 'swing'}`;
 const DUSTY = new Set(['slam', 'thud', 'quake', 'stomp', 'rock', 'foechop']);
 
 export class Effects {
@@ -56,9 +59,11 @@ export class Effects {
   numbers = false;
   /** 自分で光る画素と添えた光を出すか（見分けの確かめに切れるようにする）。 */
   glow = true;
+  /** 敵が最後に受けた傷の種類（印の絵を選ぶ）。 */
+  readonly wounds = new Map<number, string>();
   private hold = new Map<number, Num>();
 
-  clear(): void { this.motes.length = this.plays.length = this.stains.length = this.nums.length = 0; this.shake = 0; this.hold.clear(); }
+  clear(): void { this.motes.length = this.plays.length = this.stains.length = this.nums.length = 0; this.shake = 0; this.hold.clear(); this.wounds.clear(); }
 
   private puff(x: number, y: number, z: number, n: number, rgb: Color, o: { v?: number; up?: number; s?: number; life?: number; glow?: number; grav?: number; a?: number; dir?: number; spread?: number; drag?: number; r?: number } = {}): void {
     if (this.motes.length > 500) n = Math.ceil(n / 4);
@@ -73,6 +78,7 @@ export class Effects {
   /** 絵を一つ動かし始める。同じ所に同じ絵が重なる時は、古い方を止める。 */
   play(id: string, x: number, y: number, a: number, r: number, o: { z?: number; dye?: string; s?: Strike; k?: number } = {}): void {
     const s = o.s ?? STRIKES[id]; if (!s) return;
+    if (id === 'aegis') this.play('aegisBack', x, y, a, r, o); // 枠の奥の半分。体を挟む
     if (this.plays.length > 110) { if (id.startsWith('hit:')) return; this.plays.shift(); }
     this.plays.push({ id, s, x, y, z: o.z ?? 0, a, r: Math.max(8, sizeOf(r)), t: 0, q: Math.floor(Math.random() * (s.seeds ?? 1)), dye: o.dye ?? '', k: o.k ?? 1 });
   }
@@ -93,12 +99,13 @@ export class Effects {
     // 爆ぜる物は、傷の種類で絵が違う
     if (e.k === 'blast' || e.k === 'nova' || e.k === 'burst') { const id = e.type === 'fire' ? (r > 80 ? 'keg' : 'foeblast') : e.type === 'taint' ? 'shadowBurst' : e.type === 'holy' ? 'nova' : 'breakBurst'; this.play(id, x, y, a, r); this.quake(Math.min(0.75, r * 0.006)); this.stain(x, y, r * 0.5, e.type === 'fire' ? 'soot' : e.type === 'taint' ? 'ichor' : 'crater', 20); return; }
     if (e.k === 'foeswing') { // 得物と体で決まる：爪・牙・枝・刃（突く・割る・薙ぐ）
-      const kind = e.text ?? '', wide = e.n ?? 0, id = CLAWED.has(kind) ? 'claws' : FANGED.has(kind) ? 'bite' : kind === 'tree' || kind === 'rootheart' || kind === 'root' ? 'lash' : wide ? (wide > 2.7 ? 'foewide' : 'foeswing') : e.type === 'pierce' ? 'pierce' : 'foechop';
+      const kind = e.text ?? '', wide = e.n ?? 0, id = CLAWED.has(kind) ? 'claws' : FANGED.has(kind) ? 'bite' : kind === 'tree' || kind === 'rootheart' || kind === 'root' ? 'lash' : wide ? cutOf(kind, wide > 2.7) : e.type === 'pierce' ? 'pierce' : 'foechop';
       this.play(id, x, y, a, r, { dye: e.type && DYES[e.type] ? e.type : id === 'pierce' ? 'foe' : '' }); if (id === 'foechop') { this.quake(Math.min(0.7, 0.12 + r * 0.004)); this.stain(x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.6, r * 0.22, 'crater', 12); } return;
     }
     if (e.k === 'thrust' || e.k === 'dash') { this.play('pierce', x, y, a, e.r ?? 80, { dye: e.type && DYES[e.type] ? e.type : 'foe' }); return; }
-    if (e.k === 'sweep' || e.k === 'cone') { this.play('foeswing', x, y, a, r, { dye: e.type && DYES[e.type] ? e.type : '' }); return; }
-    const id = ART[e.k];
+    if (e.k === 'sweep' || e.k === 'cone') { this.play(cutOf(e.text ?? '', false), x, y, a, r, { dye: e.type && DYES[e.type] ? e.type : '' }); return; }
+    // 据えた鐘が鳴らす輪は、鐘の魔物の土の波と分けて、金の波紋にする
+    const id = e.k === 'bell' && g.patches.some((p) => p.kind === 'bell' && p.team !== 'foe' && Math.hypot(p.x - x, p.y - y) < 2) ? 'knell' : ART[e.k];
     if (id) this.play(id, x, y, a, e.r ?? (id === 'slam' ? 34 : 30), { dye: (e.k === 'slam' || e.k === 'ring') && e.type && DYES[e.type] ? e.type : '' });
     switch (e.k) {
       case 'slam': case 'thud': case 'quake': case 'stomp': case 'rock': case 'crack': case 'foechop': this.quake(Math.min(0.8, 0.14 + r * 0.006)); this.stain(x, y, r * 0.45, 'crater', 12); break;
@@ -107,7 +114,7 @@ export class Effects {
       case 'kill': { const f = g.foes.find((q) => q.id === e.id), st = STUFF[f?.kind ?? e.text ?? ''] ?? 'flesh'; if (st === 'flesh') this.stain(x, y, 11 + Math.random() * 6, 'blood', 40); break; }
       case 'hurt': this.quake(0.3 + Math.min(0.5, (e.n ?? 0) / Math.max(1, g.stats.hp) * 2), a); this.stain(x, y, 6, 'blood', 30); break;
       case 'ward': this.puff(x, y, 14, 6, [255, 240, 200], { v: 70, up: 40, life: 0.35, glow: 0.8 }); break;
-      case 'cast': break;
+      case 'cast': if (e.text === 'tremor') this.play('tremor', x, y, a, 40); break; // 震え足は歩くまで何も起きないので、始まりを足元の地割れで知らせる
       case 'shothit': this.play('hit:pierce:wood:0', x, y, a, 20, { z: e.z ?? 10 }); break;
       case 'wallhit': this.play('hit:blunt:wood:0', x, y, a, 20, { z: 10 }); break;
       case 'postfell': this.quake(0.55); this.stain(x, y, r * 0.5, 'crater', 20); break;
@@ -130,6 +137,7 @@ export class Effects {
 
   private hit(e: Fx, g: Game): void {
     const a = e.a ?? 0, big = !!e.r, z = e.z ?? 14, f = g.foes.find((q) => q.id === e.id), stuff = STUFF[f?.kind ?? ''] ?? 'flesh', w = e.type as Wound;
+    if (e.id) { if (this.wounds.size > 300) this.wounds.clear(); this.wounds.set(e.id, w); }
     this.play(`hit:${w}:${stuff}:${big ? 1 : 0}`, e.x, e.y, a, 30, { z });
     if (stuff === 'flesh' && Math.random() < (big ? 0.7 : 0.25)) this.stain(e.x + Math.cos(a) * 14, e.y + Math.sin(a) * 14, rnd(3, big ? 9 : 6), 'blood', 26);
     if (big) this.quake(0.32, a);
@@ -204,7 +212,8 @@ export class Effects {
     }
   }
 }
-const FOE_DYE: ReadonlyMap<number, number> = new Map<number, number>([[STEEL[0], 0xf0cdb0], [STEEL[1], 0xc07a5c], [STEEL[2], 0x7c3a30], [STEEL[3], 0x48201e], [STEEL[4], 0x281214], [NEEDLE[0], 0xf0cdb0], [NEEDLE[1], 0xc07a5c], [NEEDLE[2], 0x7c3a30], [NEEDLE[3], 0x48201e]]);
+/** 敵の突き：主人公の鋼から青みと光を抜いた、鈍い鉄。 */
+const FOE_DYE: ReadonlyMap<number, number> = new Map<number, number>([[STEEL[0], 0xcfcabc], [STEEL[1], 0x9a9488], [STEEL[2], 0x67615a], [STEEL[3], 0x413c39], [STEEL[4], 0x25211f]]);
 export const RANK_RGB: Color[] = [[206, 200, 186], [122, 176, 214], [232, 196, 92], [226, 118, 60]];
 
 /** 地面に残る染みの絵。keep が減ると、点が抜けて消える。 */

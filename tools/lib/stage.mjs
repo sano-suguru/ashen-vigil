@@ -29,7 +29,7 @@ function install() {
   };
   S.whole = () => (S.draw(0), L.renderer.canvas.toDataURL('image/png'));
   /** 何もない所に立ち、敵を片付ける。 */
-  S.clear = () => { const g = L.game; g.foes = []; g.bodies = []; g.shots = []; g.patches = []; g.tells = []; g.allies = []; g.orbs = []; g.traps = []; g.kegs = []; g.boss = null; L.renderer.fx.clear(); const h = g.hero; h.act = null; h.cds = {}; h.hp = g.stats.hp; h.spirit = 1e6; h.hurtT = 0; h.dead = 0; h.buffs = {}; h.ghost = 0; h.ward = 0; h.dodges = 2; g.toggles = {}; };
+  S.clear = () => { const g = L.game; g.foes = []; g.bodies = []; g.shots = []; g.patches = []; g.tells = []; g.allies = []; g.orbs = []; g.traps = []; g.kegs = []; g.queue.length = 0; g.spans.length = 0; g.stuck.length = 0; g.lobs.length = 0; g.boss = null; L.renderer.fx.clear(); const h = g.hero; h.act = null; h.cds = {}; h.hp = g.stats.hp; h.spirit = 1e6; h.hurtT = 0; h.dead = 0; h.buffs = {}; h.ghost = 0; h.ward = 0; h.dodges = 2; g.toggles = {}; };
 }
 
 export class Stage {

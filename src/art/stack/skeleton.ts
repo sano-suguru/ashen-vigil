@@ -40,6 +40,10 @@ interface Rig {
   handL: V3;
   /** 盾の面の向き（外側）。 */
   shieldN: V3;
+  /** 膝の位置を決め打つ（蹴り上げる脚は、足首からの割り出しでは前へ出すぎる）。 */
+  knee?: [V3 | null, V3 | null];
+  /** 弓：左手で握り、弦を引く右手。arrow は矢をつがえているか。 */
+  nock?: V3; arrow?: boolean;
 }
 
 function rigOf(pose: SkPose, f: number): Rig {
@@ -93,6 +97,49 @@ function emergeRig(b: Rig, f: number): Rig {
 }
 
 
+// ---------------------------------------------------------------------------------------------
+// 骸の射手：骸骨兵の体で、剣と盾の代わりに左手で長い弓を握り、背に矢筒を負う。剣士と同じ姿だと、射るのか斬るのかを構えから読めない。
+// ---------------------------------------------------------------------------------------------
+
+const YEW = 18, CORD = 19;
+MATS[YEW] = { r: ramp(0x9a4e2c, 0.2, 0.34) }; // 赤みのある弓の木。骨と同じ色だと、離れた所から弓が見えない
+MATS[CORD] = { r: ramp(0xe8dcc0), flat: 0xe8dcc0 };
+export type ArPose = SkPose | 'shoot' | 'kick';
+export const ARCHER_POSES: [ArPose, number][] = [...SK_POSES, ['shoot', 4], ['kick', 3]];
+function archerRig(pose: ArPose, f: number): Rig {
+  const b: Rig = { ...rigOf(pose === 'shoot' || pose === 'kick' || pose === 'attack' ? 'guard' : pose, f), crouch: 0, handL: [5, 3.4, 14.5], handR: [-4.6, 1, 13.5] };
+  switch (pose) {
+    // 0 矢をつがえて弓を起こす・1 頬まで引き絞る・2 放つ（右手が後ろへ跳ねる）・3 弓を下ろし、次の矢へ手を回す
+    case 'shoot': case 'attack':
+      if (f === 0) return { ...b, tilt: 0.12, stride: [-1.6, 2], handL: [1.6, 6.4, 15.5], handR: [-1.4, 3.4, 16.4], nock: [-1.4, 3.4, 16.4], arrow: true };
+      if (f === 1) return { ...b, tilt: -0.1, stride: [-2.6, 2.8], handL: [1.2, 8.4, 21.5], handR: [-2.6, -2.6, 22.2], nock: [-2.4, -1.9, 22], arrow: true, head: [0.4, 0.3, 0] };
+      if (f === 2) return { ...b, tilt: -0.04, stride: [-2.6, 2.8], handL: [1.4, 8.6, 21], handR: [-6, -4.2, 23] };
+      return { ...b, tilt: 0.06, stride: [-1.6, 1.8], handL: [3.4, 6, 16.5], handR: [-3.4, -2.6, 26] };
+    // 0 体を反らして膝を胸まで上げる・1 蹴り出す・2 足を下ろす
+    case 'kick':
+      if (f === 0) return { ...b, tilt: -0.2, handL: [7, -1.5, 18.5], handR: [-6.4, -1, 19], lift: [9, 0], stride: [2.6, -0.6], knee: [[-1.8, 5.2, 17.4], null] };
+      if (f === 1) return { ...b, tilt: -0.34, handL: [7, -2.6, 17], handR: [-6.6, -2, 18], lift: [11, 0], stride: [10, -1], knee: [[-1.8, 5, 13.6], null] };
+      return { ...b, tilt: 0.08, handL: [6, 0.6, 16], stride: [3.4, -1.6], lift: [0.6, 0] };
+    case 'walk': return { ...b, handL: [4.8, 3 + [0.8, 0, -0.8, 0][f], 14.5], handR: [-4.6, 1 - [1, 0, -1, 0][f] * 1.5, 13.5] };
+    default: return b;
+  }
+}
+/** 弓・弦・つがえた矢・矢筒。 */
+function bow(m: Model, g: Rig, T: (p: V3) => V3): void {
+  const c = g.handL, up: V3 = norm([-0.12, g.nock ? 0.05 : 0.3, 1]), out: V3 = norm(cross([1, 0, 0], up)), pull = g.nock ? 1 : 0.4, P = (u: number, o: number): V3 => add(c, add(scale(up, u), scale(out, o)));
+  for (const k of [-1, 1]) { m.cap(Part.ItemL, P(0, 0), P(k * 5, 0.9), 0.95, YEW); m.cap(Part.ItemL, P(k * 5, 0.9), P(k * 9, -0.8 - pull * 1.4), 0.85, YEW); m.cap(Part.ItemL, P(k * 9, -0.8 - pull * 1.4), P(k * 11.4, -1.8 - pull * 2.6), 0.75, YEW, true); }
+  m.cap(Part.ItemL, P(-1.2, 0), P(1.2, 0), 1, LEATHER);
+  const n = g.nock ?? P(0, -2.6); for (const k of [-1, 1]) m.cap(Part.ItemR, n, P(k * 11, -1.7 - pull * 2.5), 0.45, CORD, true);
+  if (g.arrow && g.nock) { const d = norm([c[0] - 0.9 - g.nock[0], c[1] - g.nock[1], c[2] + 0.8 - g.nock[2]]), tip = add(c, add(scale(d, 3.4), [-0.9, 0, 0.8])); m.cap(Part.ItemR, g.nock, tip, 0.5, BONE_OLD, true); m.cap(Part.ItemR, tip, add(tip, scale(d, 2)), 0.85, BLADE); m.cap(Part.ItemR, g.nock, add(g.nock, scale(d, 1.6)), 0.85, RAG); }
+  const q0 = T([-1.6, -2.8, 15.4]), q1 = T([2.6, -3.4, 23]); m.cap(Part.Extra, q0, q1, 1.5, LEATHER); m.cap(Part.Extra, add(q1, [0, 0, -0.6]), q1, 1.65, WOOD_D); for (const [x, y] of [[-0.7, 0], [0.6, 0.5], [0.4, -0.8]] as const) m.cap(Part.Extra, add(q1, [x, y, 0]), add(q1, [x + 0.7, y, 2.6]), 0.55, BONE_OLD);
+}
+const acache = new Map<string, Model>();
+export function archer(pose: ArPose, f: number, r = 1): Model {
+  const key = `${pose}:${f}:${r}`; let m = acache.get(key);
+  if (!m) acache.set(key, (m = pose === 'down' ? pile(r) : build(archerRig(pose, f), r, 'bow')));
+  return m;
+}
+
 const cache = new Map<string, Model>();
 export function skeleton(pose: SkPose, f: number, r = 1): Model {
   const key = `${pose}:${f}:${r}`;
@@ -101,8 +148,8 @@ export function skeleton(pose: SkPose, f: number, r = 1): Model {
   return m;
 }
 
-function build(g: Rig, r: number, banner = false): Model {
-  const m = new Model(r, MATS, 16, banner ? 48 : 40);
+function build(g: Rig, r: number, held: 'sword' | 'banner' | 'bow' = 'sword'): Model {
+  const m = new Model(r, MATS, 16, held === 'banner' ? 48 : 40);
   const hip = 13 - g.crouch, top = hip + 9.5;
   const pelvis: V3 = [0, -0.2, hip];
   const T = (p: V3) => pitch(p, pelvis, g.tilt);
@@ -114,7 +161,7 @@ function build(g: Rig, r: number, banner = false): Model {
     const hx = side * 1.8;
     const hipJ: V3 = [hx, -0.2, hip - 0.4];
     const foot: V3 = [hx, g.stride[i], 1 + g.lift[i]];
-    const knee: V3 = add(lerp3(hipJ, foot, 0.5), [0, 0.8 + g.crouch * 1.2 + g.lift[i] * 1.2, 0]);
+    const knee: V3 = g.knee?.[i] ?? add(lerp3(hipJ, foot, 0.5), [0, 0.8 + g.crouch * 1.2 + g.lift[i] * 1.2, 0]);
     m.cap(part, hipJ, knee, 0.9, bone);
     m.cap(part, knee, foot, 0.85, bone);
     m.ell(part, knee, 1.05, 1.05, 0.9, BONE);
@@ -155,7 +202,7 @@ function build(g: Rig, r: number, banner = false): Model {
   arm(Part.ArmR, shR, g.handR, -1);
   arm(Part.ArmL, shL, g.handL, 1);
 
-  if (banner) { pole(m, g); } else {
+  if (held === 'banner') pole(m, g); else if (held === 'bow') bow(m, g, T); else {
   // 剣：握り（革）・鍔（錆）・刃（鉄の灰色に錆の点）。刃は細い物として拾う。
   const sd = g.sword;
   m.cap(Part.ItemR, add(g.handR, [-sd[0] * 1.6, -sd[1] * 1.6, -sd[2] * 1.6]), g.handR, 0.5, LEATHER);
@@ -306,7 +353,7 @@ export function bannerSkel(pose: SkPose, f: number, r = 1): Model {
     m = pile(r);
     m.cap(Part.Extra, [-12, -5, 0.6], [12, -6.5, 0.6], 0.7, WOOD_D, true);
     m.fill(Part.Extra, [3, -14, 0], [12, -6, 1.6], (x, y, z) => (z < 1.0 && x > 4 && x < 11 && y > -6.6 - (6 - hsh(Math.floor(x), 0, 0, 91) * 2.5) && y < -6.6 ? (Math.abs(x - 7) < 0.6 ? MARK : RAG_RED) : 0));
-  } else m = build(bannerRig(pose, f), r, true);
+  } else m = build(bannerRig(pose, f), r, 'banner');
   bcache.set(key, m);
   return m;
 }

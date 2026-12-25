@@ -26,19 +26,20 @@ const RUNS = {
     const ids = only ?? await s.run(async () => (await import('/src/game/skills.ts')).SKILL_IDS);
     for (let k = 0; k < ids.length; k += 11) {
       await s.run(async ([ids, o]) => {
-        const g = window.lychgate.game, { SKILLS } = await import('/src/game/skills.ts'), { setSkill } = await import('/src/game/learn.ts'), { makeFoe } = await import('/src/game/foe-ai.ts'), { makeItem } = await import('/src/game/gear.ts');
+        const g = window.lychgate.game, { SKILLS } = await import('/src/game/skills.ts'), { setSkill } = await import('/src/game/learn.ts'), { foeStrike, circle } = await import('/src/game/combat.ts'), { makeFoe } = await import('/src/game/foe-ai.ts'), { makeItem } = await import('/src/game/gear.ts');
         const FAM = { sword: 'sword', great: 'great', spear: 'spear', mace: 'mace', bow: 'bow', rite: 'rite' };
         for (const id of ids) {
           at(); const sk = SKILLS[id], base = FAM[sk.fam] ?? 'rite';
           g.gear.weapon = makeItem(g.rng, { level: 8, base, rank: 0, kind: 'weapon' }); g.level = 20; g.flags[`learn:${id}`] = 1; setSkill(g, 0, id); g.refresh(); g.hero.spirit = 1e6; g.stats.spirit = 1e6;
-          const near = sk.tags.includes('shot') ? 110 : 46;
-          for (const [dx, dy] of [[near, 0], [near + 26, -20], [near + 22, 24]]) { const f = makeFoe(g, 'zombie', g.hero.x + dx, g.hero.y + dy, 1); f.state = 'stagger'; f.stateT = 1e9; f.speed = 0; f.hp = f.max = 1e7; f.poise = f.poiseMax = 1e9; g.foes.push(f); }
+          const near = sk.tags.includes('shot') ? 62 : id === 'tremor' ? 78 : 46; // 当たる所がコマに収まる近さ
+          for (const [dx, dy] of [[near, 0], [near + 26, -20], [near + 22, 24]]) { const f = makeFoe(g, id === 'riposte' ? 'skeleton' : 'zombie', g.hero.x + dx, g.hero.y + dy, 1); f.state = 'stagger'; f.stateT = 1e9; f.speed = 0; f.hp = f.max = 1e7; f.poise = f.poiseMax = 1e9; g.foes.push(f); }
           if (id === 'raise' || id === 'corpseburst') for (const [dx, dy] of [[60, 0], [90, -24]]) g.bodies.push({ id: 9e5 + dx, kind: 'skeleton', x: g.hero.x + dx, y: g.hero.y + dy, t: 1, rank: 0, used: false, heading: 0, dir: 0, scale: 1, tint: 0 });
           stage.settle(3);
           const it = { ax: g.hero.x + 70, ay: g.hero.y, skills: 1 }, w = Math.round(sk.wind * 60) + 1;
-          const seq = id === 'keg' ? [w + 30, 74, 6, 12] : id === 'hurl' || id === 'volley' ? [w + 3, 5, 5, 8] : id === 'hammers' || id === 'rain' ? [w + 12, 12, 10, 14] : id === 'knell' || id === 'shroud' || id === 'mire' || id === 'smoke' || id === 'orbit' ? [w + 6, 20, 30, 34] : ['oil', 'torch'].includes(id) ? [w + 6, 18, 8, 10] : [w + 2, 4, 6, 9];
+          const seq = id === 'keg' ? [w + 30, 74, 6, 12] : id === 'riposte' ? [w + 4, 4, 5, 6] : id === 'tremor' ? [w + 3, 29, 8, 20] : id === 'bones' || id === 'lance' || id === 'longshot' ? [w + 1, 4, 5, 7] : id === 'hurl' ? [w + 1, 3, 3, 4] : id === 'volley' || id === 'sending' ? [w + 3, 5, 5, 8] : id === 'hammers' || id === 'rain' ? [w + 12, 12, 10, 14] : id === 'knell' || id === 'shroud' || id === 'mire' || id === 'smoke' || id === 'orbit' ? [w + 6, 20, 30, 34] : ['oil', 'torch'].includes(id) ? [w + 6, 18, 8, 10] : [w + 2, 4, 6, 9];
           let first = true;
-          for (const n of seq) { stage.step(n, () => { const q = first ? it : { ax: it.ax, ay: it.ay }; first = false; return q; }); for (let i = 0; i < 3; i++) stage.draw(0); stage.cells.push({ img: stage.crop(HOME.x + 46, HOME.y, 316, 236, 10), label: o.nolabel ? '' : sk.name }); }
+          for (const n of seq) { if (id === 'riposte' && n === 4) { const f = g.foes[0]; f.state = 'act'; f.pose = 'attack'; f.poseDur = 1; f.poseHit = 0.6; f.poseT = 0.6; f.x = g.hero.x + 34; foeStrike(g, f, circle(g.hero.x, g.hero.y, 30), 5, 'cut'); } // 打たせて、弾き返す所まで撮る
+            stage.step(n, () => { const q = first ? it : { ax: it.ax, ay: it.ay, ...(id === 'tremor' ? { mx: 1, my: 0.1 } : {}) }; first = false; return q; }); for (let i = 0; i < 3; i++) stage.draw(0); stage.cells.push({ img: stage.crop(HOME.x + 46, HOME.y, 316, 236, 10), label: o.nolabel ? '' : sk.name }); }
         }
       }, [ids.slice(k, k + 11), o]);
       await s.sheet(`${name}-${k / 11 + 1}.png`, 4);
@@ -157,13 +158,13 @@ const RUNS = {
     for (let k = 0; k < ids.length; k += only ? 1 : 6) {
       await s.run(async ([ids, o]) => {
         const g = window.lychgate.game, { FOES } = await import('/src/game/foes.ts'), { BOSSES } = await import('/src/game/deep-bosses.ts'), { makeFoe } = await import('/src/game/foe-ai.ts');
-        const Z = o.only ? [560, 420, 2.4] : [330, 250, 2.4], big = !!o.only;
+        const Z = o.only ? [560, 420, 2.8] : [330, 250, 2.4], big = !!o.only;
         for (const id of ids) for (const m of FOES[id].moves) {
           at(); g.stats.hp = g.hero.hp = 1e6; const d = Math.max(m.min + 12, Math.min(m.max * 0.55, 110)), f = makeFoe(g, id, HOME.x, HOME.y, 1, { rank: BOSSES[id] ? 3 : 0, boss: BOSSES[id] ? id : undefined, traits: [] });
-          g.hero.x = HOME.x + d * 0.8; g.hero.y = HOME.y + d * 0.6; f.heading = Math.atan2(g.hero.y - f.y, g.hero.x - f.x); f.phase = o.phase ?? 0; g.foes.push(f); stage.cam(HOME.x + d * 0.35, HOME.y + d * 0.2, Z[2]); stage.step(1); f.state = 'act'; f.wait = 0; f.script = m.run(g, f);
+          const hx = HOME.x + Math.max(34, d * 0.94), hy = HOME.y + d * 0.34; /* 主人公の体で構えを隠さない向き */ g.hero.x = hx; g.hero.y = hy; f.heading = Math.atan2(g.hero.y - f.y, g.hero.x - f.x); f.phase = o.phase ?? 0; g.foes.push(f); stage.cam(HOME.x + d * 0.35, HOME.y + d * 0.2, Z[2]); stage.step(1); f.state = 'act'; f.wait = 0; f.script = m.run(g, f);
           const shot = (tag) => { stage.settle(big ? 4 : 3); stage.cells.push({ img: stage.crop(HOME.x + d * 0.35, HOME.y + d * 0.2, Z[0], Z[1], 26), label: o.nolabel ? '' : `${FOES[id].name} ${m.id} ${tag}` }); };
-          let half = false, near = false; const list = () => g.tells.filter((t) => t.t < t.dur);
-          for (let i = 0; i < 200; i++) { stage.step(1); g.hero.x = HOME.x + d * 0.8; g.hero.y = HOME.y + d * 0.6; const t = list().sort((a, b) => a.dur - a.t - b.dur + b.t)[0]; if (!t) { if (near) break; continue; } const left = t.dur - t.t; if (!half && left < t.dur * 0.55) { half = true; shot('構え'); } if (!near && left < 0.05) { near = true; shot('直前'); } }
+          let half = false, near = false; if (m.id === 'heads') { /* 呼び声は地に兆しを出さないので、掲げる姿の時刻で撮る */ stage.step(12); shot('構え'); stage.step(20); shot('直前'); stage.step(16); shot('打つ'); continue; } const list = () => g.tells.filter((t) => t.t < t.dur);
+          for (let i = 0; i < 200; i++) { stage.step(1); g.hero.x = hx; g.hero.y = hy; const t = list().sort((a, b) => a.dur - a.t - b.dur + b.t)[0]; if (!t) { if (near) break; continue; } const left = t.dur - t.t; if (!half && left < t.dur * 0.55) { half = true; shot('構え'); } if (!near && left < 0.05) { near = true; shot('直前'); } }
           if (!near) { while (stage.cells.length % 3) stage.cells.pop(); if (half) stage.cells.pop(); continue; }
           stage.step(3); shot('打つ'); while (stage.cells.length % 3) stage.cells.pop();
         }

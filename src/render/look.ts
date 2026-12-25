@@ -1,5 +1,5 @@
 // 規則の中の動作（Act・Foe の pose）から、描く姿を選ぶ。規則は姿の枚数を知らない。
-import { bonesFigure, bossFigure, bossFrames, famishedFigure, giantFigure, heroFigure, ossuaryFigure, plagueFigure, residentFigure, riderFigure, rootFigure, tollerFigure, undeadFigure, viewStep, warriorFigure, wardenFigure, worldStep, type GiantKind } from '../art/figures';
+import { bonesFigure, bossFigure, bossFrames, famishedFigure, giantFigure, heroFigure, ossuaryFigure, plagueFigure, residentFigure, riderFigure, rootFigure, tollerFigure, undeadFigure, undeadFrames, viewStep, warriorFigure, wardenFigure, worldStep, type GiantKind } from '../art/figures';
 import { EMERGE_KINDS, EMERGE_ENDS, type Job, type ResidentLook, type Sprite, type UndeadKind, type UndeadVariant } from '../art/kinds';
 import type { Ally, Body, Foe, Item } from '../game/types';
 import type { Game } from '../game/game';
@@ -85,7 +85,7 @@ function bossSprite(kind: string, step: number, pose: string, f: Foe | null, wal
   }
 }
 
-const kindOf = (kind: string): UndeadKind => (kind === 'archer' ? 'skeleton' : kind === 'rootheart' ? 'tree' : kind === 'boneflag' ? 'banner' : (kind as UndeadKind));
+const kindOf = (kind: string): UndeadKind => (kind === 'rootheart' ? 'tree' : kind === 'boneflag' ? 'banner' : (kind as UndeadKind));
 
 export function foeShown(g: Game, f: Foe, cam: number, time: number): Shown {
   const step = viewStep(worldStep(f.heading), cam), walk = Math.floor(f.walk * 4);
@@ -99,7 +99,7 @@ export function foeShown(g: Game, f: Foe, cam: number, time: number): Shown {
     if (EMERGE_KINDS.has(kind)) { let i = 0; while (i < 5 && p > EMERGE_ENDS[i]) i++; return { sp: undeadFigure(kind, step, 'emerge', i), scale }; }
     return { sp: undeadFigure(kind, step, 'walk', 0), scale, sink: (1 - p) * 26 };
   }
-  if (pose === 'run') { pose = 'walk'; fr = Math.floor(f.poseT * 14); } else if (pose === 'walk') fr = f.moving ? walk : f.kind === 'crow' || f.kind === 'wraith' ? Math.floor(time * 8 + f.id) : f.kind === 'bell' || f.kind === 'tree' ? Math.floor(time * 2 + f.id) : 0; else if (pose !== 'stagger' && pose !== 'guard' && pose !== 'down') { pose = 'attack'; fr = strikeFrame(f, f.kind === 'werewolf' ? 4 : 3); }
+  if (pose === 'run') { pose = 'walk'; fr = Math.floor(f.poseT * 14); } else if (pose === 'walk') fr = f.moving ? walk : f.kind === 'crow' || f.kind === 'wraith' ? Math.floor(time * 8 + f.id) : f.kind === 'bell' || f.kind === 'tree' ? Math.floor(time * 2 + f.id) : 0; else if (pose !== 'stagger' && pose !== 'guard' && pose !== 'down') { if (!undeadFrames(kind, pose)) pose = 'attack'; fr = strikeFrame(f, undeadFrames(kind, pose)); }
   return { sp: undeadFigure(kind, step, pose, fr, variantOf(g, f)), scale };
 }
 function variantOf(g: Game, f: { kind: string; tint: number }): UndeadVariant | undefined {

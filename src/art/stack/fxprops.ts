@@ -24,6 +24,18 @@ export function bellModel(h: number, gold: boolean, sway = 0, yoke = true): Mode
     return m;
   });
 }
+/** 降る鐘：象牙色の小さな鐘。据えた鐘（青銅・枠付き）と取り違えないよう、丸く低く、縁だけを金にして罅を入れる。 */
+export function chimeModel(sway: number): Model {
+  return once(`chime${sway.toFixed(1)}`, () => {
+    const h = 26, m = new Model(1, M([0xe4d8b8, 0xd8a83c, 0x5a4420, 0x9a8a64]), 24, 44), co = Math.cos(sway), si = Math.sin(sway), top = 30;
+    m.fill(Part.Body, [-20, -15, 0], [20, 15, 38], (x, y, z) => {
+      const dz = top - z, lx = x * co - dz * si, lz = dz * co + x * si; if (lz < 0 || lz > h) return 0;
+      const t = lz / h, prof = t < 0.3 ? 8 * Math.sqrt(1 - ((0.3 - t) / 0.3) ** 2) + 1 : 9 + 3.4 * ((t - 0.3) / 0.7) ** 2.4, d = Math.hypot(lx, y); if (d > prof || t > 0.36 && d < prof - 2.4) return 0;
+      const a = Math.atan2(y, lx), crack = Math.abs(a - 0.9 - Math.sin(lz * 0.8) * 0.13) < 0.09 && t > 0.3; return crack ? 3 : t > 0.88 || Math.abs(t - 0.36) < 0.035 ? 2 : hsh(Math.round(lx), Math.round(y), Math.round(lz)) < 0.025 ? 4 : 1;
+    });
+    m.ell(Part.Head, [-si * 2, 0, top + 1], 2.6, 1.4, 2.6, 2); const tip: V3 = [si * h * 0.98, 0, top - co * h * 0.98]; m.ell(Part.Extra, tip, 2.4, 2.4, 2.4, 3); return m;
+  });
+}
 /** 据えた鐘の柱（地に立つ二本の足と横木）。 */
 export function bellFrame(h: number, gold: boolean): Model {
   return once(`frame${h}${gold}`, () => {
@@ -61,9 +73,10 @@ export function lanternModel(): Model {
 export function handModel(grip: number, h = 15): Model {
   return once(`hand${grip.toFixed(1)}${h}`, () => {
     const m = new Model(1, M([0xb8ae90, 0x8a8068, 0x54492e]), 9, h + 10);
-    m.cap(Part.ArmR, [0, -0.9, 0], [0, -0.6, h * 0.62], 0.8, 2); m.cap(Part.ArmL, [0, 0.9, 0], [0, 0.7, h * 0.62], 0.8, 2); m.ell(Part.Body, [0, 0, h * 0.72], 1.3, 2.4, 1.8, 1);
-    for (let i = 0; i < 4; i++) { const y = -2.4 + i * 1.6, a: V3 = [0, y, h * 0.8], b: V3 = [grip * 1.6, y * 1.25, h * 1.02], c: V3 = [1 + grip * 4, y * 1.3, h * (1.22 - grip * 0.18)]; m.cap(Part.ItemR, a, b, 0.65, 1); m.cap(Part.ItemR, b, c, 0.55, 1); }
-    m.cap(Part.ItemL, [0, 2.2, h * 0.7], [grip * 2, 4, h * 0.92], 0.6, 1); return m;
+    m.cap(Part.ArmR, [0, -1.1, 0], [0, -0.7, h * 0.58], 0.8, 2); m.cap(Part.ArmL, [0, 1.1, 0], [0, 0.8, h * 0.58], 0.8, 2); m.ell(Part.Body, [0, 0, h * 0.64], 1.2, 2.7, 1.7, 1);
+    // 指は間を空けて開き、先を鉤に曲げる。詰めて立てると、輪郭の線で潰れて杯に見える
+    for (let i = 0; i < 4; i++) { const u = i - 1.5, y = u * 1.7, a: V3 = [0, y, h * 0.7], b: V3 = [grip * 1.8, u * 2.9, h * (0.98 - Math.abs(u) * 0.05)], c: V3 = [2 + grip * 4, u * 3.3, h * (1.2 - grip * 0.16 - Math.abs(u) * 0.07)]; m.cap(Part.ItemR, a, b, 0.6, 1); m.cap(Part.ItemR, b, c, 0.5, i % 2 ? 1 : 2); }
+    m.cap(Part.ItemL, [0, 2.4, h * 0.6], [grip * 2, 5.6, h * 0.8], 0.55, 1); return m;
   });
 }
 /** 骨の刃（肋の片割れ）。 */

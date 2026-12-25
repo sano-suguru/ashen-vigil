@@ -96,15 +96,15 @@ const FLESH = { cut: 0.1, fire: 0.25 }, BONE = { blunt: 0.4, pierce: -0.3, holy:
 export const FOES: Record<string, FoeDef> = {
   zombie: { name: '屍者', hp: 42, dmg: 10, speed: 52, r: 7, poise: 20, weak: FLESH, near: 20, ai: 'melee', sound: 'flesh', moves: [
     { id: 'claw', min: 0, max: 26, cd: 1.1, run: (g, f) => blow(g, f, { wind: 0.5, rec: 0.45, reach: 32, w: 1.5, lunge: 60, type: 'blunt' }) },
-    { id: 'grab', min: 20, max: 60, cd: 5, w: 0.5, run: (g, f) => blow(g, f, { wind: 0.65, rec: 0.7, reach: 26, w: 1.3, lunge: 330, dmg: 1.3, slow: 1.2 }) },
+    { id: 'grab', min: 20, max: 60, cd: 5, w: 0.5, run: (g, f) => blow(g, f, { wind: 0.65, rec: 0.7, reach: 26, w: 1.3, lunge: 330, dmg: 1.3, slow: 1.2, pose: 'grab', fx: 'clutch' }) },
   ] },
   skeleton: { name: '骸骨', hp: 34, dmg: 12, speed: 74, r: 6, poise: 16, weak: BONE, near: 26, ai: 'melee', sound: 'bone', moves: [
     { id: 'slash', min: 0, max: 32, cd: 0.9, run: (g, f) => blow(g, f, { wind: 0.42, rec: 0.36, reach: 38, w: 1.7, lunge: 70, type: 'cut' }) },
     { id: 'two', min: 0, max: 34, cd: 4, w: 0.7, *run(g, f) { yield* blow(g, f, { wind: 0.45, rec: 0.12, reach: 38, w: 1.7, lunge: 120, type: 'cut' }); yield* blow(g, f, { wind: 0.3, rec: 0.6, reach: 40, w: 2, lunge: 150, type: 'cut', dmg: 1.2 }); } },
   ] },
   archer: { name: '骸の射手', hp: 28, dmg: 11, speed: 64, r: 6, poise: 12, weak: BONE, near: 210, ai: 'ranged', sound: 'bone', moves: [
-    { id: 'shot', min: 40, max: 330, cd: 1.7, run: (g, f) => bolt(g, f, { wind: 0.62, rec: 0.4, speed: 290, look: 'foearrow' }) },
-    { id: 'kick', min: 0, max: 30, cd: 2.5, run: (g, f) => blow(g, f, { wind: 0.35, rec: 0.4, reach: 28, w: 1.4, dmg: 0.6, push: 260 }) },
+    { id: 'shot', min: 40, max: 330, cd: 1.7, run: (g, f) => bolt(g, f, { wind: 0.62, rec: 0.4, speed: 290, look: 'foearrow', pose: 'shoot' }) },
+    { id: 'kick', min: 0, max: 30, cd: 2.5, run: (g, f) => blow(g, f, { wind: 0.35, rec: 0.4, reach: 28, w: 1.4, dmg: 0.6, push: 260, pose: 'kick', fx: 'kick' }) },
   ] },
   wraith: { name: '死霊', hp: 36, dmg: 13, speed: 62, r: 6, poise: 26, weak: GHOST, near: 110, ai: 'fly', walls: 'through', nobody: true, sound: 'ghost', moves: [
     { id: 'wail', min: 30, max: 220, cd: 2.4, run: (g, f) => bolt(g, f, { wind: 0.6, rec: 0.5, speed: 150, look: 'wisp', type: 'taint', home: 1.6, slow: 1 }) },
@@ -124,8 +124,8 @@ export const FOES: Record<string, FoeDef> = {
     { id: 'pole', min: 0, max: 40, cd: 1.6, run: (g, f) => blow(g, f, { wind: 0.5, rec: 0.5, reach: 48, w: 1.4, push: 170 }) },
   ] },
   hanged: { name: '吊られ屍', hp: 38, dmg: 12, speed: 70, r: 6, poise: 18, weak: FLESH, near: 60, ai: 'melee', sound: 'flesh', moves: [
-    { id: 'whip', min: 20, max: 96, cd: 1.8, run: (g, f) => blow(g, f, { wind: 0.52, rec: 0.45, shape: 'line', reach: 104, w: 7, type: 'cut', slow: 0.8, fx: 'whip' }) },
-    { id: 'choke', min: 50, max: 130, cd: 6, run: (g, f) => blow(g, f, { wind: 0.75, rec: 0.7, shape: 'line', reach: 130, w: 9, dmg: 0.7, root: 0.9, push: -300, fx: 'whip' }) },
+    { id: 'whip', min: 20, max: 96, cd: 1.8, run: (g, f) => blow(g, f, { wind: 0.52, rec: 0.45, shape: 'line', reach: 104, w: 7, type: 'cut', slow: 0.8, fx: 'whip', pose: 'whip' }) },
+    { id: 'choke', min: 50, max: 130, cd: 6, run: (g, f) => blow(g, f, { wind: 0.75, rec: 0.7, shape: 'line', reach: 130, w: 9, dmg: 0.7, root: 0.9, push: -300, fx: 'rope', pose: 'choke' }) },
   ] },
   horse: { name: '骸の馬', hp: 74, dmg: 18, speed: 96, r: 10, poise: 44, weak: BONE, near: 120, ai: 'melee', sound: 'bone', xp: 1.7, moves: [
     { id: 'charge', min: 60, max: 280, cd: 2.6, run: (g, f) => charge(g, f, { wind: 0.7, dist: 270, speed: 420, rec: 0.7, heavy: true, w: 15 }) },

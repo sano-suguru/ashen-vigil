@@ -12,10 +12,28 @@ mats[APRON] = { r: R(0x7c4a34, 0x5a3324, 0x3b2119, 0x241410) }; mats[APRON2] = {
 mats[EYE] = { r: R(0xffd08a, 0xffd08a, 0xffd08a, 0xffd08a), flat: 0xffc070, glow: true }; mats[VOID] = { r: R(0x080708, 0x080708, 0x080708, 0x080708), flat: 0x080708 }; mats[HAIR] = { r: R(0x5a4634, 0x3e3024, 0x281f18, 0x1a1410) }; mats[FACE] = { r: R(0xc9bda2, 0xa19478, 0x6f6551, 0x453f33) };
 mats[WRAP] = { r: R(0xb8a888, 0x8e7f62, 0x5f5441, 0x3c352a) }; mats[STAIN] = { r: R(0x6e3a32, 0x522623, 0x371818, 0x210f10) }; mats[SCAR] = { r: R(0x8a4a40, 0x6a342e, 0x46221f, 0x2c1514) };
 
+/** 大剣を右脇の地に突き立て、左手を空けた立ち方。 */
+const PLANT: Partial<Rig> = { footR: [-3.8, 0, 0], footL: [3.8, 0.8, 0], handR: [-9, 4.4, 21], dir: [-0.06, 0.05, -1], edge: [1, 0, 0] };
+
 function pose(p: string, f: number): Rig {
   switch (p) {
     case 'sweep': case 'attack': return heavySwing('sweep', f);
     case 'chop': case 'slam': return heavySwing('chop', f);
+    // 連ね斬り：大剣の先を地に引きずって低く構え、掬い上げるように薙ぐ（薙ぎ払いは肩の高さで後ろへ引く）
+    case 'trail': return heavySwing('rise', f);
+    // 鎖：大剣を地に突き立て、左手の鎖を頭の上で回して、前へ投げる
+    case 'chain': return { ...rig({ ...PLANT, lean: [0, -0.1, 0.34, -0.2][f], twist: [0.2, 0.5, -0.5, 0.3][f], footL: [3.8, [1, 0.4, 5.4, 3][f], 0], footR: [-3.8, [0, -1.4, -3.4, -4][f], 0], sway: [0.4, 0.8, 2.2, 1][f] }), handL: ([[8.4, 1.6, 30], [7, -2.4, 34], [4.4, 11, 22], [6.4, 1.4, 17]] as V3[])[f] };
+    // 首を掲げて列の者を呼ぶ：左手で髪をつかみ、頭より高く差し上げる
+    case 'call': return { ...rig({ ...PLANT, lean: [-0.14, -0.08][f], nod: [-0.2, -0.1][f], sway: 0.2 }), handL: ([[6.4, 4.6, 37], [7.4, 6.2, 34.6]] as V3[])[f] };
+    // 跳んで断つ：深く沈んで大剣を背に負い、空では両手で逆手に掲げ、切っ先から落ちる
+    case 'leap': {
+      const g = rig(f === 0 ? { drop: 6.4, lean: 0.62, nod: -0.3, footR: [-4, -3.4, 0], footL: [4, 3, 0], handR: [-4.6, -3, 27], dir: [0.62, -0.5, -0.6], edge: [0.6, 0.8, 0], sway: -1 }
+        : f === 1 ? { drop: 0, lean: 0.24, nod: 0.3, footR: [-4, -4.6, 5.4], footL: [4, 2.6, 7], handR: [-0.8, 7.4, 36], dir: [0, 0.34, -0.94], edge: [1, 0, 0], sway: -2 }
+          : { drop: [0, 0, 5.4, 5][f], lean: [0, 0, 0.6, 0.5][f], nod: 0.2, footR: [-4.4, -4.4, 0], footL: [4.4, 4.4, 0], handR: [-0.8, 9.6, 22], dir: [0, 0.2, -0.98], edge: [1, 0, 0], sway: 2 });
+      g.handL = f === 0 ? [7.6, 6.4, 8] : add(g.handR, mul(norm(g.dir), 4.4)); return g;
+    }
+    // 吊り縄を引く：頭の上から下りた縄を左手でつかみ、体ごと引き落とす
+    case 'hang': return { ...rig({ ...PLANT, drop: [0.2, 0, 4.4, 4][f], lean: [0, -0.12, 0.3, 0.24][f], nod: [-0.2, -0.3, 0.3, 0.2][f], footL: [4.2, 2, 0], sway: [0, 0, 1.6, 0.8][f] }), handL: ([[5.4, 5.6, 34], [5, 5, 38.4], [5.4, 7.6, 13.6], [5.4, 7.6, 14.6]] as V3[])[f] };
     case 'guard': return rig({ drop: 0.4, lean: 0.02, footR: [-3.8, 0, 0], footL: [3.8, 0.6, 0], handR: [-0.7, 6.8, 21], handL: [0.8, 7, 22.8], dir: [0, 0.03, -1], edge: [1, 0, 0] });
     case 'kneel': return rig({ kneel: true, drop: 8.4, lean: 0.34, nod: 0.45, handR: [-0.7, 9, 15], handL: [0.8, 9, 16.8], dir: [0, 0.06, -1], edge: [1, 0, 0] });
     case 'stagger': return reel(f);
@@ -28,8 +46,9 @@ function pose(p: string, f: number): Rig {
 }
 
 export const HEADSMAN: BossArt = {
-  r: 2.05, half: 34, height: 62, mats, n: { walk: 4, sweep: 4, chop: 4, guard: 1, kneel: 1, stagger: 2, down: 1 }, laid: 18,
-  make(m, p, f) {
+  r: 2.05, half: 34, height: 62, mats, n: { walk: 4, sweep: 4, chop: 4, trail: 4, chain: 4, call: 2, leap: 4, hang: 4, guard: 1, kneel: 1, stagger: 2, down: 1 }, laid: 18,
+  make(m, p0, f) {
+    const p: string = p0;
     const g = pose(p, f), b = new Body(m, g, { hip: 14.6, waist: 17, sho: 26, head: 28.4, wide: 8.4 });
     b.legs({ thigh: 2.9, shin: 2.1, mat: TROUS, low: WRAP, boot: BOOT, foot: 2.4, hipX: 3 });
     // 胴：痩せずに膨れた、灰色の大きな胴。胸を斜めに縫った跡。
@@ -57,6 +76,14 @@ export const HEADSMAN: BossArt = {
     // 処刑の大剣：先が平らで、切っ先に三つの孔。血溝に古い血。
     const a = b.hold(g.handR, g.dir, g.edge), tip = p === 'walk' ? 26 : 30;
     a.rod(-3.4, 6.4, 0.95, S.HIDE); a.ball(-4.2, 0, 1.5, S.DARK); a.rod(7, 7, 1, S.DARK, -4.4, 4.4); a.slab(7.4, tip, 0.62, (t) => { const q = (t - 7.4) / (tip - 7.4), h = 2.7 + q * 0.7; return q > 0.97 ? [-h + 0.8, h - 0.8] : [-h, h]; }, (t, u) => { const q = (t - 7.4) / (tip - 7.4); if (q > 0.86 && Math.abs(Math.abs(u) - 1.5) < 0.5 && Math.abs(q - 0.91) < 0.018) return VOID; if (Math.abs(u) < 0.7 && q < 0.7) return S.DARK; if (Math.abs(u) > 2.5 + q * 0.6) return hsh(t, u, 0, 4) < 0.12 ? S.DARK : S.EDGE; return hsh(t * 0.5, u * 0.5, 0, 5) < q * q * 0.5 ? STAIN : S.STEEL; });
-    if (p !== 'stagger' && p !== 'down' && p !== 'walk') { const q = add(g.handR, mul(norm(g.dir), 4.4)); m.ell(Part.ArmL, q, 1.9, 1.9, 1.9, BOOT); }
+    // 左手の物：回す鎖・掲げた首・引き縄
+    const links = (pts: V3[]): void => b.line(pts, 0.85, (i) => (i % 2 ? S.STEEL : S.DARK), Part.ItemL);
+    if (p === 'chain') {
+      if (f < 2) { const n = 13; links([hl, ...Array.from({ length: n }, (_, i): V3 => { const a = f * 2.1 + 0.4 + (i / n) * 5.2, q = 5 + i * 0.75; return [hl[0] - 3 + Math.cos(a) * q, hl[1] + 2 + Math.sin(a) * q, hl[2] + 3 + i * 0.12]; })]); }
+      else links(f === 2 ? [hl, add(hl, [0, 4, 0.6]), add(hl, [0, 8, 0])] : [hl, add(hl, [-0.6, 5, 1.6]), add(hl, [-0.6, 10, 1])]);
+    }
+    if (p === 'call') { const c = add(hl, [0, 0.6, -5.4]); b.line([hl, add(hl, [0, 0.4, -3])], 1.2, HAIR, Part.ItemL); m.ell(Part.ItemL, c, 2.7, 2.8, 3.2, (_x, y, z) => (z > c[2] + 1.2 || y < c[1] - 1.2 ? HAIR : FACE)); for (const x of [-1, 1]) m.feature([c[0] + x, c[1] + 2.7, c[2] + 0.3], [0, 1, 0], VOID); m.feature([c[0], c[1] + 2.7, c[2] - 1.5], [0, 1, 0], VOID); m.ell(Part.ItemL, add(c, [0, 0, -3.4]), 1.4, 1.4, 0.8, S.BLOOD); b.line([add(c, [0, 0, -3.6]), add(c, [0.2, 0, -7.4])], 0.55, S.BLOOD, Part.ItemL); }
+    if (p === 'hang') { const z0 = Math.max(1.4, hl[2] - 11), n = Math.round((58 - z0) / 1.5); b.line(Array.from({ length: n + 1 }, (_, i): V3 => { const z = 58 - (i / n) * (58 - z0), k = Math.max(0, hl[2] - z); return [hl[0] + k * 0.12 + (i % 2 ? 0.25 : -0.25), hl[1] + Math.sin(k * 0.3) * 0.8, z]; }), 0.95, (i) => (i % 2 ? S.CORD : S.HIDE), Part.ItemL); }
+    if (['sweep', 'trail', 'chop', 'attack', 'slam', 'guard', 'kneel'].includes(p) || (p === 'leap' && f > 0)) { const q = add(g.handR, mul(norm(g.dir), 4.4)); m.ell(Part.ArmL, q, 1.9, 1.9, 1.9, BOOT); }
   },
 };

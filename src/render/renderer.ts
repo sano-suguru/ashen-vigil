@@ -33,7 +33,7 @@ import { Effects, RANK_RGB } from './effects';
 import { SunShadows } from './shadows';
 import { drawOmens, put } from './omens';
 import type { Cel } from './cels';
-import { bellCel, fireCel, flyCel, glintCel, kegCel, lanternCel, markCel, patchCel, shroudCel, smokeCel, stuckCel, trapCel } from './hazards';
+import { LOW_CUE, bellCel, cueOf, fireCel, flyCel, glintCel, hemCel, kegCel, lanternCel, markCel, patchCel, shroudCel, smokeCel, stuckCel, trapCel, wardCel } from './hazards';
 import { LAND_KINDS } from '../world/land';
 import { Xray, XRAY_ALLY, XRAY_FOE, XRAY_HERO } from './xray';
 import { allyShown, bodyShown, foeShown, heroShown, npcShown } from './look';
@@ -225,7 +225,7 @@ export class Renderer {
     this.gatherBridges(view);
     this.fx.drawGround(ctx, p.emission, cam, this.nrmK, dk);
     this.drawPatches(g, px, v.time);
-    if (!v.scenery) drawOmens(ctx, p.emission, cam, this.nrmK, dk, g.tells, { all: this.allTells, glow: this.fx.glow, hidden: (t) => this.veiled(g, t) });
+    if (!v.scenery) drawOmens(ctx, p.emission, cam, this.nrmK, dk, g.tells, { all: this.allTells, glow: this.fx.glow, hidden: (t) => this.veiled(g, t), kind: (t) => g.foes.find((f) => f.id === t.foe)?.kind ?? '' });
     if (v.ghost) this.drawGhostRange(v, px);
     pm('地面の印');
     this.xray.begin(); this.sunShadows.begin();
@@ -327,8 +327,9 @@ export class Renderer {
     for (const k of g.kegs) out.push({ key: cam.flatY(k.x, k.y), draw: () => { this.blob(k.x, k.y, 8, 0.4); this.stamp(kegCel(cam.angle, Math.floor(v.time * 12)), k.x, k.y); } });
     for (const t of g.traps) out.push({ key: cam.flatY(t.x, t.y) - 4, draw: () => this.stamp(trapCel(t.look, t.r, Math.min(1, t.t / 0.35)), t.x, t.y) });
     this.pushPatches(g, out, v.time);
-    for (const o of g.orbs) { const c0 = o.still ?? h; for (let i = 0; i < o.n; i++) { if (o.fuel[i] <= 0) continue; const a = o.t * 3.4 + (i / o.n) * 6.283, x = c0.x + Math.cos(a) * o.r, y = c0.y + Math.sin(a) * o.r; out.push({ key: cam.flatY(x, y), draw: () => { this.blob(x, y, 4, 0.3); this.stamp(lanternCel(o.hit.type, Math.floor(v.time * 8) + i), x, y, 13, Math.min(1, (o.life - o.t) * 2) * (0.55 + 0.09 * o.fuel[i])); } }); } }
-    for (const q of this.fx.plays) if (q.s.air && inView(view, q.x, q.y, q.r + 60)) out.push({ key: cam.flatY(q.x + Math.cos(q.a) * (q.s.ahead ?? 0), q.y + Math.sin(q.a) * (q.s.ahead ?? 0)) + (q.id.startsWith('hit:') ? 12 : 0), draw: () => this.fx.drawAir(q, this.post.scene, this.post.emission, cam, this.nrmK, this.dk) });
+    this.pushWorn(g, out, v.time);
+    for (const o of g.orbs) { const c0 = o.still ?? h; for (let i = 0; i < o.n; i++) { if (o.fuel[i] <= 0) continue; const a = o.t * 3.4 + (i / o.n) * 6.283, x = c0.x + Math.cos(a) * o.r, y = c0.y + Math.sin(a) * o.r; out.push({ key: cam.flatY(x, y), draw: () => { this.blob(x, y, 4, 0.3); this.stamp(lanternCel(o.hit.type, Math.floor(v.time * 8) + i), x, y, 13, Math.min(1, (o.life - o.t) * 2)); } }); } }
+    for (const q of this.fx.plays) if (q.s.air && inView(view, q.x, q.y, q.r + 60)) out.push({ key: cam.flatY(q.x + Math.cos(q.a) * (q.s.ahead ?? 0), q.y + Math.sin(q.a) * (q.s.ahead ?? 0)) + (q.s.front ?? 0) + (q.id.startsWith('hit:') ? 12 : 0), draw: () => this.fx.drawAir(q, this.post.scene, this.post.emission, cam, this.nrmK, this.dk) });
     {
       const z0 = h.z, blink = h.ghost > 0 && h.act?.kind === 'dodge';
       this.pushFigure(out, h, () => ({ sp: heroShown(g, cam.angle, v.time), scale: 1 }), h.x, h.y, z0, XRAY_HERO, h.hurtT > 0 ? Math.min(1, h.hurtT / 0.2) : 0, blink ? 0.72 : 1, true, h.wet);
@@ -389,9 +390,12 @@ export class Renderer {
     // 状態は、体に付いた物で見せる。
     if (f.burnT > 0) out.push({ key: cam.flatY(x, y) + 0.3, draw: () => { this.flame(x - 3 * f.scale, y, 9 * f.scale + f.z, time * 1.3 + f.id, 0.9 * f.scale); this.flame(x + 3 * f.scale, y, 15 * f.scale + f.z, time * 1.5 + f.id * 2, 0.7 * f.scale); } });
     if (f.root > 0) out.push({ key: cam.flatY(x, y) + 0.3, draw: () => { for (let i = 0; i < 5; i++) { const a = i * 1.26 + f.id; this.stick(f.x + Math.cos(a) * f.r * 1.3, f.y + Math.sin(a) * f.r * 1.3, 0, f.x + Math.cos(a) * f.r * 0.5, f.y + Math.sin(a) * f.r * 0.5, 12, [92, 72, 48]); } } });
-if (f.mark > 0) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(markCel(Math.floor(time * 4)), f.x, f.y, 47 * f.scale + f.z) });
+    if (f.mark > 0) { // 体力の棒と名前の上に置き、どちらも隠さない
+      const old = this.marks.get(f), type = old && f.mark <= old.t ? old.type : this.fx.wounds.get(f.id) ?? 'blunt'; this.marks.set(f, { t: f.mark, type });
+      out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(markCel(type, Math.floor(time * 5)), f.x, f.y, (f.rank === 2 ? 54 : 41) * f.scale + f.z) });
+    }
     // 打つ直前の刃の光。ふつうの一打は、これと構えと音で読ませる。
-    const left = f.poseHit - f.poseT; if (f.state === 'act' && f.poseHit > 0 && left > -0.02 && left < 0.24 && f.pose !== 'walk') out.push({ key: cam.flatY(x, y) + 20, draw: () => { const l = this.last.get(f), t = l?.sp.tip; if (l && t) this.stamp(glintCel(Math.floor(((0.24 - left) / 0.26) * 5), l.sp.armed && !BARE.has(f.kind)), x, y, f.z, 1, t[0] * l.scale, t[1] * l.scale); } });
+    const left = f.poseHit - f.poseT; if (f.state === 'act' && f.poseHit > 0 && left > -0.02 && left < 0.24 && f.pose !== 'walk') out.push({ key: cam.flatY(x, y) + 20, draw: () => { const l = this.last.get(f), t = l?.sp.tip, cue = cueOf(f.kind, !!l?.sp.armed && !BARE.has(f.kind), f.pose), k = Math.floor(((0.24 - left) / 0.26) * 5); if (LOW_CUE.has(cue)) this.stamp(glintCel(k, cue), x, y, f.z); else if (l && t) this.stamp(glintCel(k, cue), x, y, f.z, 1, t[0] * l.scale, t[1] * l.scale); } });
   }
 
   private pushFigure(out: Item[], owner: object, get: () => { sp: Sprite; scale: number; sink?: number }, x: number, y: number, z: number, tint: string | null, flash: number, alpha = 1, hero = false, wade = 0, mark: 'person' | 'dead' = 'person'): void {
@@ -546,6 +550,8 @@ if (f.mark > 0) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(ma
   }
 
   /** ox, oy は画面の上のずれ（絵のピクセル）。 */
+  /** 印を付けた一打の種類。印の絵を選ぶためだけに、見た目の側で覚える。 */
+  private marks = new WeakMap<Foe, { t: number; type: string }>();
   private stamp(c: Cel | null, x: number, y: number, z = 0, a = 1, ox = 0, oy = 0): void {
     if (!c) return;
     const s = this.cam.toScreen(x, y, z);
@@ -556,6 +562,12 @@ if (f.mark > 0) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(ma
     for (const p of g.patches) { const life = Math.min(1, p.t * 5) * Math.min(1, (p.life - p.t) * 2); this.stamp(patchCel(p.kind, p.r, p.id, time, life, p.team === 'foe'), p.x, p.y); if (p.kind === 'rot' && Math.random() < 0.06) this.fx.fume(p.x, p.y, 2, 1, [120, 136, 62], p.r * 0.8); }
     for (const k in g.toggles) this.stamp(shroudCel(g.toggles[k].r, Math.floor(time * 8)), g.hero.x, g.hero.y);
     if (g.recall > 0) { const k = 1 - g.recall / 2.2; strokePoly(ctx, project(cam, arcPts(g.hero.x, g.hero.y, 0, 22, 6.28 * k)), px, 220, 226, 240, 0.8, 0, false); }
+  }
+  /** 主人公がまとっている物：護りの枠と、穢れの衣の裾。体の手前と奥に分けて挟む。 */
+  private pushWorn(g: Game, out: Item[], time: number): void {
+    const h = g.hero, key = this.cam.flatY(h.x, h.y), f = Math.floor(time * 8); if (h.dead > 0) return;
+    if (h.ward > 0 && !this.fx.plays.some((p) => p.id === 'aegis')) for (const s of [-1, 1]) out.push({ key: key + s * 0.6, draw: () => this.stamp(wardCel(s > 0, f), h.x, h.y, h.z) });
+    if (Object.keys(g.toggles).length) out.push({ key: key + 0.5, draw: () => this.stamp(hemCel(f), h.x, h.y, h.z) });
   }
   /** 残る物のうち、人の背丈にかかる絵：炎・煙・据えた鐘。奥行きの順に並べる。 */
   private pushPatches(g: Game, out: Item[], time: number): void {
@@ -674,7 +686,6 @@ if (f.mark > 0) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(ma
     for (const f of g.foes) { if (f.state === 'dead' || f.hidden || !inView(view, f.x, f.y)) continue; if (f.burnT > 0 && Math.random() < rate) fx.ember(f.x, f.y, 14 * f.scale, 1, [255, 150, 60], 6 * f.scale); if (f.rotT > 0 && Math.random() < rate * 0.5) fx.fume(f.x, f.y, 10 * f.scale, 1, [122, 142, 64], 5); if (f.k > 0 && !f.boss && Math.random() < rate * 0.16) fx.ember(f.x, f.y, 20 * f.scale + f.z, 1, [196, 48, 30], 5 * f.scale); if (f.rank === 3 && Math.random() < rate * 0.8) fx.fume(f.x, f.y, 3, 1, [70, 72, 60], f.r * 1.4); }
     const h = g.hero;
     if (h.buffs && Object.values(h.buffs).some((t) => t > 0) && Math.random() < rate * 0.6) fx.ember(h.x, h.y, 5, 1, [255, 220, 150], 7);
-    if (h.ward > 0 && Math.random() < rate) fx.ember(h.x, h.y, 4, 1, [255, 236, 180], 10);
     if (this.air.haze > 0.5 && !this.zone.indoor && Math.random() < v.dt * 20) { const w = this.clouds.windDir; fx.motes.push({ x: view.x0 + Math.random() * (view.x1 - view.x0), y: view.y0 + Math.random() * (view.y1 - view.y0), z: 60 + Math.random() * 60, vx: Math.cos(w) * 26, vy: Math.sin(w) * 26, vz: -8, t: 0, life: 6, s: 1, r: 176, g: 172, b: 166, a: 0.5, glow: 0, grav: 0, drag: 0 }); }
   }
 
