@@ -643,7 +643,7 @@ export class Game {
   igniteAt(x: number, y: number, r: number): void {
     for (const p of this.patches) if (p.kind === 'oil' && hypot(p.x - x, p.y - y) < r + p.r) {
       p.kind = 'fire'; p.t = 0; p.life = 5; p.every = 0.45; p.tick = 0.1;
-      const d = this.power('fire', 'fire', ['patch', 'area']) * 0.6;
+      const d = this.power('fire', 'fire', ['patch', 'area']) * 0.8;
       p.hit = { dmg: d, type: 'fire', far: true, burn: d * 0.6, poise: 3, skill: 'oil' };
       this.fx({ k: 'blast', x: p.x, y: p.y, r: p.r, type: 'fire' });
       const { x: qx, y: qy, r: qr } = p; this.after(0.12, () => this.igniteAt(qx, qy, qr));
@@ -656,7 +656,7 @@ export class Game {
     const d = this.power('fire', 'fire', ['area']);
     this.fx({ k: 'blast', x: f.x, y: f.y, r: 34, type: 'fire' });
     f.burn = Math.max(f.burn, d * 0.7 * (1 + this.stats.burn / 100)); f.burnT = 4;
-    this.after(0.1, () => { strike(this, circle(f.x, f.y, 40), { dmg: d * 0.9, type: 'fire', far: true, burn: d * 0.3, poise: 16, push: 60 }, { los: false }); this.igniteAt(f.x, f.y, 34); });
+    this.after(0.1, () => { strike(this, circle(f.x, f.y, 40), { dmg: d * 1.3, type: 'fire', far: true, burn: d * 0.4, poise: 16, push: 60 }, { los: false }); this.igniteAt(f.x, f.y, 34); });
   }
   trap(x: number, y: number, r: number, life: number, look: string, fire: () => void): void { if (this.traps.length > 11) this.traps.shift(); this.traps.push({ id: this.nextId(), x, y, r, t: 0, life, look, fire }); }
   lob(x0: number, y0: number, x1: number, y1: number, look: string, done: () => void): void { const d = hypot(x1 - x0, y1 - y0); this.lobs.push({ x0, y0, x1, y1, t: 0, dur: 0.14 + d / 900, look, done }); }

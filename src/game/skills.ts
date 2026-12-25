@@ -124,16 +124,16 @@ const LIST: Skill[] = [
   S({ id: 'flurry', name: '乱れ突き', fam: 'spear', desc: '前へ六度、続けざまに突く。押し続ける間、止まらずに突き続ける。', cost: 17, cd: 0, wind: 0.07, end: 0.5, pose: 'attack2', tags: ['melee', 'dir'], type: 'pierce', mult: 0.75, walk: 0.35,
     cast(c) { const { g, P } = c, n = 6 + P.n * 2; for (let i = 0; i < n; i++) g.after(i * 0.065, () => { const p = c.first ? g.hero : c, a = (c.first ? g.hero.aim : c.dir) + g.rng.range(-0.34, 0.34); strike(g, line(p.x, p.y, a, 88 * P.area, 8), hitOf(c, 0.75, { push: 20, poise: 7, stop: 1 })); g.fx({ k: 'thrust', art: 'flurry', x: p.x, y: p.y, a, r: 88 * P.area, type: P.type, n: 1 }); }); if (P.leave) leave(c, c.x + Math.cos(c.dir) * 60, c.y + Math.sin(c.dir) * 60, 34); } }),
   // ───── 鈍器
-  S({ id: 'crush', name: '砕き', fam: 'mace', desc: '頭上から叩き潰す。体勢を深く崩し、しばらく受けるダメージを増やす。', cost: 16, cd: 1, wind: 0.17, end: 0.48, pose: 'attack3', tags: ['melee', 'dir', 'area'], type: 'blunt', mult: 3.7,
-    cast(c) { const { g, P } = c, x = c.x + Math.cos(c.dir) * 28, y = c.y + Math.sin(c.dir) * 28; strike(g, circle(x, y, 38 * P.area), hitOf(c, 3.7, { push: 120, poise: 110, stop: 6, mark: 4 })); g.fx({ k: 'slam', art: 'crush', x, y, a: c.dir, r: 38 * P.area, type: P.type }); leave(c, x, y, 40); } }),
-  S({ id: 'toll', name: '鐘鳴らし', fam: 'mace', desc: '地を鳴らし、三つの輪を外へ広げる。輪はそれぞれ別に当たる。', cost: 24, cd: 4, wind: 0.18, end: 0.5, pose: 'attack3', tags: ['area', 'self'], type: 'blunt', mult: 1.5,
-    cast(c) { const { g, P } = c, n = 3 + P.n; g.fx({ k: 'tollbell', art: 'tollBell', x: c.x, y: c.y, r: 30 }); for (let i = 0; i < n; i++) g.after(i * 0.16, () => { const r = (46 + i * 42) * P.area; strike(g, ring(c.x, c.y, r, r - 46 * P.area), hitOf(c, 1.5, { push: P.f.has('inward') ? -150 : 130, poise: 34, stop: 2 }), { los: false }); g.fx({ k: 'ring', art: 'toll', x: c.x, y: c.y, r, type: P.type }); }); leave(c, c.x, c.y, 60); } }),
+  S({ id: 'crush', name: '砕き', fam: 'mace', desc: '頭上から叩き潰す。体勢を深く崩し、しばらく受けるダメージを増やす。', cost: 16, cd: 1, wind: 0.17, end: 0.48, pose: 'attack3', tags: ['melee', 'dir', 'area'], type: 'blunt', mult: 4.1,
+    cast(c) { const { g, P } = c, x = c.x + Math.cos(c.dir) * 28, y = c.y + Math.sin(c.dir) * 28; strike(g, circle(x, y, 38 * P.area), hitOf(c, 4.1, { push: 120, poise: 110, stop: 6, mark: 4 })); g.fx({ k: 'slam', art: 'crush', x, y, a: c.dir, r: 38 * P.area, type: P.type }); leave(c, x, y, 40); } }),
+  S({ id: 'toll', name: '鐘鳴らし', fam: 'mace', desc: '地を鳴らし、三つの輪を外へ広げる。輪はそれぞれ別に当たる。', cost: 24, cd: 4, wind: 0.18, end: 0.5, pose: 'attack3', tags: ['area', 'self'], type: 'blunt', mult: 2,
+    cast(c) { const { g, P } = c, n = 3 + P.n; g.fx({ k: 'tollbell', art: 'tollBell', x: c.x, y: c.y, r: 30 }); for (let i = 0; i < n; i++) g.after(i * 0.16, () => { const r = (46 + i * 42) * P.area; strike(g, ring(c.x, c.y, r, r - 46 * P.area), hitOf(c, 2, { push: P.f.has('inward') ? -150 : 130, poise: 34, stop: 2 }), { los: false }); g.fx({ k: 'ring', art: 'toll', x: c.x, y: c.y, r, type: P.type }); }); leave(c, c.x, c.y, 60); } }),
   S({ id: 'break', name: '骨割り', fam: 'mace', desc: '体勢の崩れた敵を打つと、溜まった力がまわりへ爆ぜる。崩れていない敵には弱い。', cost: 12, cd: 0.6, wind: 0.11, end: 0.38, pose: 'attack2', tags: ['melee', 'dir'], type: 'blunt', mult: 1.9,
     cast(c) { const { g, P } = c, broke: Foe[] = []; g.fx({ k: 'breakhit', art: 'break', x: c.x, y: c.y, a: c.dir, r: 50 * P.area, type: P.type }); for (const f of strike(g, arc(c.x, c.y, c.dir, 50 * P.area, 1.9), hitOf(c, 1.9, { push: 80, poise: 30, stop: 4 }))) if (f.state === 'stagger' || f.state === 'dead') broke.push(f); for (const f of broke) { g.fx({ k: 'burst', art: 'breakBurst', x: f.x, y: f.y, r: 74 * P.area, type: P.type }); strike(g, circle(f.x, f.y, 74 * P.area), hitOf(c, 3.6, { push: 200, poise: 40, stop: 3 })); /* 主の崩れは、一発で一部だけ使う。丸ごと使うと崩した得が無く、残すと動けないままにできる。 */ if (f.state === 'stagger') f.stateT = f.rank < 3 ? Math.min(f.stateT, 0.15) : f.stateT - 1.6; leave(c, f.x, f.y, 40); } } }),
-  S({ id: 'tremor', name: '震え足', fam: 'mace', desc: 'しばらくの間、踏み出す一歩ごとに足元が震え、まわりを打つ。立ち止まっている間は何も起きない。', cost: 28, cd: 12, wind: 0.12, end: 0.36, pose: 'cast2', tags: ['self', 'area'], type: 'blunt', mult: 0.85,
+  S({ id: 'tremor', name: '震え足', fam: 'mace', desc: 'しばらくの間、踏み出す一歩ごとに足元が震え、まわりを打つ。立ち止まっている間は何も起きない。', cost: 28, cd: 12, wind: 0.12, end: 0.36, pose: 'cast2', tags: ['self', 'area'], type: 'blunt', mult: 1.4,
     cast(c) {
       const { g, P } = c, left = { n: Math.round(12 * P.dur) }; let from = g.hero.walk - 2;
-      const stomp = (): void => { const p = g.hero; strike(g, circle(p.x, p.y, 58 * P.area), hitOf(c, 1.05, { push: 50, poise: 22, far: true }), { los: false }); g.fx({ k: 'ring', art: 'tremor', x: p.x, y: p.y, r: 58 * P.area, type: P.type }); if (P.leave && left.n % 3 === 0) leave(c, p.x, p.y, 30); };
+      const stomp = (): void => { const p = g.hero; strike(g, circle(p.x, p.y, 58 * P.area), hitOf(c, 1.4, { push: 50, poise: 26, far: true }), { los: false }); g.fx({ k: 'ring', art: 'tremor', x: p.x, y: p.y, r: 58 * P.area, type: P.type }); if (P.leave && left.n % 3 === 0) leave(c, p.x, p.y, 30); };
       g.during(7 * P.dur, () => { if (g.hero.dead > 0 || left.n <= 0 || Math.abs(g.hero.walk - from) < 1.7) return; from = g.hero.walk; left.n--; stomp(); }); g.buff('tremor', 7 * P.dur);
     } }),
   // ───── 弓
@@ -157,21 +157,21 @@ const LIST: Skill[] = [
   // ───── 火
   S({ id: 'oil', name: '油壺', fam: 'fire', desc: '油をまく。油を浴びた敵は足が鈍り、火ダメージが増し、火がつくと燃え広がる。', cost: 8, cd: 1, wind: 0.09, end: 0.3, pose: 'cast', tags: ['aim', 'area', 'patch'], type: 'fire', mult: 0.2,
     cast(c) { const { g, P } = c; g.lob(c.x, c.y, c.ax, c.ay, 'pot', () => { strike(g, circle(c.ax, c.ay, 64 * P.area), hitOf(c, 0.2, { push: 0, poise: 4, oil: 7, slow: 2 }), { los: false }); g.patch('oil', c.ax, c.ay, 64 * P.area, 9 * P.dur, { dmg: 0, type: 'fire', oil: 4, slow: 0.6, far: true }, 0.3); g.fx({ k: 'splash', art: 'splash', x: c.ax, y: c.ay, r: 64 * P.area }); if (P.leave === 'fire' || g.patches.some((q) => q.kind === 'fire' && hypot(q.x - c.ax, q.y - c.ay) < q.r + 50)) g.igniteAt(c.ax, c.ay, 64 * P.area); }); } }),
-  S({ id: 'torch', name: '火壺', fam: 'fire', desc: '燃える壺を投げ、当たりを焼く。油に落とせば一面が燃え上がる。', cost: 15, cd: 0.5, wind: 0.1, end: 0.34, pose: 'cast', tags: ['aim', 'area'], type: 'fire', mult: 2.1,
+  S({ id: 'torch', name: '火壺', fam: 'fire', desc: '燃える壺を投げ、当たりを焼く。油に落とせば一面が燃え上がる。', cost: 15, cd: 0.5, wind: 0.1, end: 0.34, pose: 'cast', tags: ['aim', 'area'], type: 'fire', mult: 2.7,
     cast(c) {
       const { g, P } = c;
       const go = (x0: number, y0: number, x: number, y: number, k: number, hops: number, seen: Set<number>): void => g.lob(x0, y0, x, y, 'firepot', () => {
-        const got = strike(g, circle(x, y, 46 * P.area), hitOf({ ...c, k }, 2.1, { push: 110, poise: 22, burn: 0.45, stop: 2 }), { los: false });
-        g.igniteAt(x, y, 46 * P.area); g.patch('fire', x, y, 40 * P.area, 2.5 * P.dur, hitOf({ ...c, k }, 0.3, { burn: 0.3, poise: 2, push: 0, far: true }), 0.5); g.fx({ k: 'blast', art: 'torch', x, y, r: 46 * P.area, type: 'fire' });
+        const got = strike(g, circle(x, y, 46 * P.area), hitOf({ ...c, k }, 2.7, { push: 110, poise: 26, burn: 0.6, stop: 2 }), { los: false });
+        g.igniteAt(x, y, 46 * P.area); g.patch('fire', x, y, 40 * P.area, 2.5 * P.dur, hitOf({ ...c, k }, 0.4, { burn: 0.4, poise: 2, push: 0, far: true }), 0.5); g.fx({ k: 'blast', art: 'torch', x, y, r: 46 * P.area, type: 'fire' });
         for (const f of got) seen.add(f.id);
         // 飛び移る：まだ焼いていない近くの敵へ、少し弱まって。
         if (hops > 0) { const f = g.foesNear(x, y, 210).filter((q) => q.state !== 'dead' && !seen.has(q.id)).sort((p, q) => hypot(p.x - x, p.y - y) - hypot(q.x - x, q.y - y))[0]; if (f) go(x, y, f.x, f.y, k * 0.8, hops - 1, seen); }
       });
       fan(1 + P.n, 60, (o) => { const a = c.dir + Math.PI / 2; go(c.x, c.y, c.ax + Math.cos(a) * o, c.ay + Math.sin(a) * o, c.k, P.chain, new Set()); });
     } }),
-  S({ id: 'firewalk', name: '燃え道', fam: 'fire', desc: '油を撒きながら駆け抜け、通った跡を燃やす。', cost: 18, cd: 4, wind: 0.02, end: 0.36, pose: 'dodge', tags: ['move', 'dir', 'patch'], type: 'fire', mult: 0.7,
+  S({ id: 'firewalk', name: '燃え道', fam: 'fire', desc: '油を撒きながら駆け抜け、通った跡を燃やす。', cost: 18, cd: 4, wind: 0.02, end: 0.36, pose: 'dodge', tags: ['move', 'dir', 'patch'], type: 'fire', mult: 0.9,
     begin(c) { c.g.dash(c.dir, 500, 0.32, 0.2); },
-    cast(c) { const { g, P } = c; for (let i = 0; i < 7; i++) g.after(i * 0.05, () => { const h = g.hero; g.igniteAt(h.x, h.y, 24); g.patch('fire', h.x, h.y, 26 * P.area, 4 * P.dur, hitOf(c, 0.7, { burn: 0.45, poise: 5, push: 0 }), 0.5); }); } }),
+    cast(c) { const { g, P } = c; for (let i = 0; i < 7; i++) g.after(i * 0.05, () => { const h = g.hero; g.igniteAt(h.x, h.y, 24); g.patch('fire', h.x, h.y, 26 * P.area, 4 * P.dur, hitOf(c, 0.9, { burn: 0.55, poise: 5, push: 0 }), 0.5); }); } }),
   S({ id: 'keg', name: '火薬樽', fam: 'fire', desc: '樽を置く。少しして大きく爆ぜる。火が触れればすぐに爆ぜる。', cost: 26, cd: 5, wind: 0.12, end: 0.36, pose: 'cast', tags: ['aim', 'area'], type: 'fire', mult: 7,
     cast(c) { const { g, P } = c; fan(1 + P.n, 50, (o) => { const a = c.dir + Math.PI / 2; g.keg(c.ax + Math.cos(a) * o, c.ay + Math.sin(a) * o, 1.7 * P.wind, (x, y) => { strike(g, circle(x, y, 96 * P.area), hitOf(c, 7, { push: 330, poise: 100, burn: 0.7, stop: 5 }), { los: false }); g.igniteAt(x, y, 96 * P.area); g.fx({ k: 'blast', art: 'keg', x, y, r: 96 * P.area, type: 'fire' }); if (P.leave) leave(c, x, y, 70); }); }); } }),
   S({ id: 'smoke', name: '薬煙', fam: 'fire', desc: '薬草を焚いて煙を張る。中では自分の体力が回復し、敵は目が眩んで動きが鈍る。', cost: 20, cd: 12, wind: 0.1, end: 0.34, pose: 'cast2', tags: ['self', 'patch', 'area'], type: 'fire', mult: 0.25,

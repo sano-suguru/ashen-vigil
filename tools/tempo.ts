@@ -18,7 +18,8 @@ g.probe = (f: Foe, h: Hit | null, dmg: number) => {
   if (!h) r.dot += d; else { r.hits++; (h.basic ? r.basic : h.far ? r.far : r.skill).push(dmg); }
   if (f.hp <= 0) { const b = born.get(f.id)!; born.delete(f.id); r.kills++; const t = g.tally.time - b.t; if (f.rank === 0) r.ttk.push(t); else if (f.rank === 3) r.boss.push(t); }
 };
-p.onStep = () => { const h = g.hero; if (g.foes.some((f) => f.state !== 'dead' && f.state !== 'sleep' && hypot(f.x - h.x, f.y - h.y) < 260)) row().t += 1 / 60; };
+const fell: Record<string, number> = {}; let deaths = 0;
+p.onStep = () => { const h = g.hero; if (g.tally.deaths > deaths) { deaths = g.tally.deaths; const k = g.horde ? '大群' : g.boss ? g.boss.kind : g.zone.id; fell[k] = (fell[k] ?? 0) + 1; } if (g.foes.some((f) => f.state !== 'dead' && f.state !== 'sleep' && hypot(f.x - h.x, f.y - h.y) < 260)) row().t += 1 / 60; };
 g.enter('home');
 const ok = p.campaign(), q = (l: number[], k: number): string => { l.sort((a, b) => a - b); return (l[Math.min(l.length - 1, Math.floor(l.length * k))] ?? 0).toFixed(l === l && k < 0 ? 0 : 1); };
 for (const [k, r] of rows) {
@@ -26,4 +27,4 @@ for (const [k, r] of rows) {
   const s = (l: number[]): string => `${(+q(l, 0.5)).toFixed(0)}/${(+q(l, 0.99)).toFixed(0)}/${(+q(l, 1)).toFixed(0)}`;
   console.log(`${plan.id}\t${seed}\t${k}\t通常${s(r.basic)}\t技${s(r.skill)}\t自動${s(r.far)}\t当${(r.hits / r.t).toFixed(1)}/秒\t倒${((r.kills / r.t) * 60).toFixed(0)}/分\t一体${q(r.ttk, 0.5)}/${q(r.ttk, 0.9)}秒\t主${r.boss.map((x) => x.toFixed(0)).join(',')}\t${top}`);
 }
-console.log(`${plan.id}\t${seed}\t通し\t${ok ? '到達' : p.why}\t${(g.tally.time / 60).toFixed(0)}分\t倒れた${g.tally.deaths}\t大群${p.hordes.filter((h) => h.won).length}/${p.hordes.length}\t段階${g.level}`);
+console.log(`${plan.id}\t${seed}\t通し\t${ok ? '到達' : p.why}\t${(g.tally.time / 60).toFixed(0)}分\t倒れた${g.tally.deaths}\t大群${p.hordes.filter((h) => h.won).length}/${p.hordes.length}\tレベル${g.level}\t${Object.entries(fell).map(([k, n]) => `${k}${n}`).join(' ')}\t${p.hordes.map((h) => (h.won ? '○' : '×')).join('')}`);
