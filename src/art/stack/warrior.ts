@@ -95,11 +95,11 @@ put(BASE, TRIM, R(0xeac878, 0xbc9148, 0x7e5e2e, 0x4a381d)); put(BASE, GLOVE, R(0
 const IRONS: Ramp[] = [R(0x959ba0, 0x6c7278, 0x464b52, 0x2a2d33), R(0xaab2b8, 0x7d868e, 0x515961, 0x31363d), R(0xc6ced4, 0x949ea7, 0x606a74, 0x394048), R(0xe8e6da, 0xb9b8ae, 0x7f7e78, 0x4c4c4c)];
 const HUES: Record<OriginId, { main: Ramp; main2: Ramp; cape: Ramp; acc: Ramp; fur?: Ramp; plate?: Ramp }> = {
   knight: { main: R(0xb5403a, 0x842c2a, 0x561d1e, 0x351314), main2: R(0x474c58, 0x333742, 0x23262e, 0x16181d), cape: R(0x4c5468, 0x343a4b, 0x232733, 0x171a22), acc: R(0xd65a4a, 0xa83a32, 0x6c2422, 0x401618), plate: R(0xb4bac4, 0x808793, 0x525864, 0x30343d) },
-  watch: { main: R(0xd2ae62, 0xa58443, 0x6e572e, 0x45371f), main2: R(0x5b6f86, 0x42526a, 0x2c3749, 0x1c2430), cape: R(0x5b6f86, 0x42526a, 0x2c3749, 0x1c2430), acc: R(0xe6c26e, 0xb48f45, 0x74592b, 0x47371c) },
-  cleanser: { main: R(0xf0e8d2, 0xcac0a6, 0x8d846f, 0x595345), main2: R(0x9c3a38, 0x742a2a, 0x4b1c1e, 0x2f1315), cape: R(0xe0d6bc, 0xb8ad92, 0x7d745f, 0x4e483b), acc: R(0xf0cb70, 0xc4983f, 0x80602b, 0x4c391c) },
+  watch: { main: R(0xe0bc6c, 0xb8924a, 0x7c6233, 0x4b3b21), main2: R(0x5f7da6, 0x415c86, 0x2b3e5e, 0x1b283d), cape: R(0x5b6f86, 0x42526a, 0x2c3749, 0x1c2430), acc: R(0xe6c26e, 0xb48f45, 0x74592b, 0x47371c) },
+  cleanser: { main: R(0xb9ad92, 0x958a72, 0x676051, 0x423e36), main2: R(0xa63d38, 0x7c2b2a, 0x501c1d, 0x321315), cape: R(0x8a3330, 0x662524, 0x42191a, 0x2a1112), acc: R(0xf0cb70, 0xc4983f, 0x80602b, 0x4c391c) },
   sexton: { main: R(0x4a4a54, 0x33333c, 0x232329, 0x17171b), main2: R(0x5e5246, 0x443a32, 0x2e2722, 0x1e1a17), cape: R(0x3c3c46, 0x292931, 0x1c1c22, 0x131317), acc: R(0x8fae9c, 0x64806f, 0x415549, 0x28352e) },
   herbalist: { main: R(0x7f8a58, 0x5c6640, 0x3d442b, 0x272c1d), main2: R(0x9a7650, 0x6f5338, 0x493726, 0x2e2319), cape: R(0x5d6644, 0x434a32, 0x2d3222, 0x1d2017), acc: R(0xe8d9b4, 0xbfae88, 0x827658, 0x504938) },
-  hunter: { main: R(0xa87c50, 0x7c5937, 0x523b26, 0x342619), main2: R(0x66784e, 0x4a5938, 0x313c27, 0x20271a), cape: R(0x6a7a52, 0x4c5a3a, 0x323c28, 0x20271b), acc: R(0xc96a3e, 0x974b2b, 0x60301d, 0x3a1e13), fur: R(0xd6c4a4, 0xa8926f, 0x6f5e48, 0x443a2e) },
+  hunter: { main: R(0xa87c50, 0x7c5937, 0x523b26, 0x342619), main2: R(0x66784e, 0x4a5938, 0x313c27, 0x20271a), cape: R(0x6a7a52, 0x4c5a3a, 0x323c28, 0x20271b), acc: R(0xc96a3e, 0x974b2b, 0x60301d, 0x3a1e13), fur: R(0x9c9488, 0x757068, 0x4d4a47, 0x302f30) },
 };
 const matCache = new Map<string, Mat[]>();
 function matsOf(o: OriginId, g: Gear): Mat[] {
@@ -194,21 +194,24 @@ const BODIES: Record<OriginId, (b: Body) => void> = {
     head(b, [-3, -3, HEAD - 1.4], [3, 3.6, HEAD + 5.6], (x, y, z) => { const h = z - HEAD + 1.4, top = h > 4.6 ? Math.sqrt(Math.max(0, 1 - ((h - 4.6) / 2.4) ** 2)) : 1, ry = (y > 0 ? 3 - Math.abs(x) * 0.24 : 2.6) * top, rx = 2.5 * top; return (x / rx) ** 2 + (y / ry) ** 2 <= 1 ? (y > 0.6 && h > 3 && h < 4 ? VOID : Math.abs(x) < 0.5 && y > 0 ? LIT : PLATE) : 0; });
     const w = b.f % 2 ? 0.8 : 0, sw = b.g.sway, pl: V3[] = [[0, 1.4, HEAD + 5.6], [0, -0.6, HEAD + 7], [0, -3, HEAD + 6.4], [0, -5 - sw * 0.5, HEAD + 4 - w], [0, -6 - sw, HEAD + 0.6 - w]]; for (let i = 0; i < 4; i++) hcap(b, pl[i], pl[i + 1], i < 2 ? 1.3 : 1.1, ACC, Part.Extra);
   },
-  // 見張り：つばの広い兜と鎖の頭巾、綿入れに鎖帷子、腰の灯
+  // 見張り：膝まで届く鎖帷子に細い紋章衣、つばの広い鉄の兜、腰の灯
   watch(b) {
-    legs(b, MAIN2, LEATHER, 1.6); trunk(b, (x, y, z) => (z > WAIST + 3.4 ? MAILM : Math.floor((Math.atan2(x, y) + 9) * 3.4) % 3 === 0 ? MAIN2 : MAIN), 3.2, 4.7); skirt(b, 8.4, 2, (x, y, z) => (z < 9.6 ? MAILM : Math.floor((Math.atan2(x, y) + 9) * 3.4) % 3 === 0 ? MAIN2 : MAIN)); belt(b);
-    cape(b, 12.4, 5.6, CAPE, { ragged: 0.12, side: 1.5 }); arms(b, MAIN, MAILM); for (const s of [-1, 1]) pauldron(b, s, [2.3, 2.6, 1.7], MAILM);
-    hball(b, [0, 0, HEAD + 0.4], 3.2, 3, 3.2, (x, y, z) => (y > 1.4 && Math.abs(x) < 1.8 && z > HEAD - 0.4 ? 0 : MAILM)); face(b, { beard: true });
-    head(b, [-6, -6, HEAD + 2.6], [6, 6, HEAD + 7], (x, y, z) => { const h = z - HEAD - 3, r = Math.hypot(x, y * 0.96); return h < 1 ? (r < 5.1 && r > 1.6 && h > -0.4 ? (r > 4.4 ? ARMOR_HI : ARMOR) : 0) : r < 2.9 * Math.sqrt(Math.max(0, 1 - (h / 3.6) ** 2)) ? (Math.abs(x) < 0.5 ? ARMOR_HI : ARMOR) : 0; });
+    const links = (x: number, y: number, z: number): number => ((Math.floor(z * 1.15) + Math.floor((Math.atan2(x, y) + 9) * 3.2)) % 3 === 0 && Math.floor(z * 1.15) % 2 ? S.DARK : MAILM);
+    const tabard = (x: number, y: number, z: number): number => (Math.abs(x) > (y > 0 ? 1.9 : 2.2) ? links(x, y, z) : Math.abs(x) > 1.4 ? MAIN : Math.abs(z - WAIST - 4) + Math.abs(x) * 1.2 < 1.7 && y > 0 ? MAIN : MAIN2);
+    legs(b, LEATHER, ARMOR, 1.6); cape(b, 11, 5.4, CAPE, { ragged: 0.12, side: 0.8 }); trunk(b, tabard, 3.3, 4.8, 2.3, 2.9); skirt(b, 7, 1.8, (x, y, z) => (Math.abs(x) < 2.1 ? (z < 8 ? MAIN : tabard(x, y, z)) : z < 7.8 && Math.floor((Math.atan2(x, y) + 9) * 4) % 2 ? 0 : links(x, y, z)), { open: 0.5 }); belt(b);
+    arms(b, MAILM, LEATHER, 1.5); for (const s of [-1, 1]) pauldron(b, s, [2.7, 2.8, 1.8], ARMOR_HI, { up: 0.3, rim: ARMOR });
+    hball(b, [0, -0.2, HEAD + 0.2], 2.9, 2.8, 3.2, (x, y, z) => (y > 1.2 && Math.abs(x) < 1.7 && z > HEAD - 0.6 ? 0 : MAILM)); face(b, { beard: true });
+    head(b, [-6, -6, HEAD + 2], [6, 6, HEAD + 8.4], (x, y, z) => { const r = Math.hypot(x, y * 0.94), h = z - HEAD - 3.6, droop = h + Math.max(0, r - 2.6) * 0.28; if (droop > -0.5 && droop < 0.7 && r < 5.5 && r > 1.6) return r > 4.6 ? ARMOR_HI : ARMOR; return h >= 0 && r < 2.75 * Math.sqrt(Math.max(0, 1 - (h / 4.4) ** 2)) ? (Math.abs(x) < 0.55 ? ARMOR_HI : h < 1.4 ? S.DARK : ARMOR) : 0; });
     const p = b.T([4.2, 0.8, WAIST - 1]); b.m.box(Part.Extra, p[0] - 1.3, p[1] - 1.3, p[2] - 4, p[0] + 1.3, p[1] + 1.3, p[2], (_x, _y, z) => (z > p[2] - 0.9 || z < p[2] - 3.4 ? S.DARK : LAMP));
   },
-  // 祓い手：白い長衣に胸甲、赤い襟帯、後ろへ高く立つ頭巾
+  // 祓い手：麻の祭服に鉄の胸甲と肩当て、赤い襟帯と短い肩衣、額に鉄の輪を締めた低い頭巾
   cleanser(b) {
-    legs(b, MAIN, BOOT, 1.5); skirt(b, 2.6, 3.8, (x, y, z) => (z < 3.8 ? ACC : y > 0 && Math.abs(x) < 2.3 && Math.abs(x) > 0.9 ? MAIN2 : MAIN)); trunk(b, MAIN, 2.8, 4.2);
-    torso(b, Part.Body, [-4.6, -3.4, WAIST + 1.6], [4.6, 3.8, SHO - 0.4], (x, y, z) => { const hw = 3.1 + (z - WAIST) * 0.17, hd = 2.7 + Math.sin(((z - WAIST) / 7) * 3) * 0.7, d = (Math.abs(x) / hw) ** 2.6 + (Math.abs(y) / hd) ** 2.4; return d <= 1 && d > 0.45 ? (Math.abs(x) < 0.6 || Math.abs(z - WAIST - 4.6) < 0.6) && y > 0 ? TRIM : ARMOR : 0; });
-    for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { const z = SHO - 1 - i * 2.9; tcap(b, [s * 2.2, i < 3 ? 3 : 3.4, z], [s * 2, i < 2 ? 3 : 3.6, z - 2.9], 0.85, MAIN2, Part.Extra); }
-    belt(b, MAIN2); arms(b, MAIN, MAIN, 1.7); for (const s of [-1, 1]) { torso(b, s < 0 ? Part.ArmR : Part.ArmL, [s * 5 - 2.6, -3, SHO - 2.6], [s * 5 + 2.6, 3, SHO + 1], (x, y, z) => ((x - s * 4.4) / 2.8) ** 2 + (y / 2.9) ** 2 + ((z - SHO + 1.4) / 2.2) ** 2 <= 1 ? (z < SHO - 2 ? ACC : CAPE) : 0); }
-    face(b); head(b, [-3.6, -5, HEAD - 2], [3.6, 3, HEAD + 9], (x, y, z) => { const h = z - HEAD, k = h > 3 ? (h - 3) / 6 : 0, cy = -0.6 - k * 2.4, rx = 3.3 * (1 - k * 0.72), ry = 3.4 * (1 - k * 0.66), d = (x / rx) ** 2 + ((y - cy) / ry) ** 2; if (d > 1 || (d < 0.5 && h < 4)) return 0; if (y > 1 && Math.abs(x) < 2 && h < 3.6) return 0; return h > 3 && h < 4.2 ? ACC : MAIN; });
+    legs(b, MAIN, BOOT, 1.5); skirt(b, 3, 3, (x, y, z) => (z < 4.4 ? MAIN2 : y > 0 && Math.abs(x) < 0.8 ? MAIN2 : MAIN)); trunk(b, MAIN, 2.8, 4.2);
+    torso(b, Part.Body, [-5, -3.8, WAIST + 0.4], [5, 4.6, SHO - 0.2], (x, y, z) => { const hw = 3.5 + (z - WAIST) * 0.2, hd = 3.1 + Math.sin(((z - WAIST) / 7) * 3) * 0.9, d = (Math.abs(x) / hw) ** 2.6 + (Math.abs(y) / hd) ** 2.4; return d <= 1 && d > 0.42 ? y > 0 && (Math.abs(x) < 0.7 ? z > WAIST + 1.6 : Math.abs(x) < 2.3 && Math.abs(z - WAIST - 5.4) < 0.7) ? TRIM : z < WAIST + 1.2 ? ARMOR : ARMOR_HI : 0; });
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const z = WAIST - 1 - i * 2.7; tcap(b, [s * 1.9, 3.4 + i * 0.2, z], [s * 2, 3.6 + i * 0.2, z - 2.7], 0.95, i === 3 ? ACC : MAIN2, Part.Extra); }
+    belt(b, LEATHER); arms(b, MAIN, ARMOR, 1.6); for (const s of [-1, 1]) pauldron(b, s, [2.7, 2.9, 2], ARMOR_HI, { up: 0.3, rim: ARMOR }); cape(b, 12, 5.8, CAPE, { side: 0.9, edge: ACC });
+    torso(b, Part.Extra, [-5, -4.4, SHO - 1.6], [5, 3.6, SHO + 2.6], (x, y, z) => { const d = (x / 4) ** 2 + ((y + 0.6) / 3.5) ** 2; return d <= 1 && d > 0.34 && z < SHO + 1.8 - y * 0.3 ? CAPE : 0; });
+    face(b, { beard: true }); hball(b, [0, -0.7, HEAD + 2], 3.1, 3.2, 3.7, (x, y, z) => (y > 0.9 && Math.abs(x) < 2.1 && z < HEAD + 3.6 ? 0 : z > HEAD + 3.2 && z < HEAD + 4.3 ? ARMOR_HI : CAPE)); const t = b.H([0, 2.6, HEAD + 4.4]); b.m.box(Part.Head, t[0] - 0.6, t[1] - 0.6, t[2] - 0.8, t[0] + 0.6, t[1] + 0.6, t[2] + 1.4, TRIM);
   },
   // 墓守：黒い長外套の大きな背中、つばの垂れた帽子と鉄の面、鎖と鍵
   sexton(b) {
@@ -234,7 +237,7 @@ const BODIES: Record<OriginId, (b: Body) => void> = {
     cape(b, 9, 6.6, FUR, { ragged: 0.3, side: 1.2 });
     torso(b, Part.Extra, [-7.6, -4.6, SHO - 3.4], [7.6, 4.2, SHO + 2.4], (x, y, z) => { const d = (x / 7) ** 2 + (y / 4) ** 2 + ((z - SHO + 0.2) / 2.5) ** 2, n = hsh(x * 0.8, y * 0.8, z * 0.8, 6); return d <= 0.72 + n * 0.5 && !(y > 1.4 && Math.abs(x) < 1.6) ? (n < 0.35 ? FUR2 : FUR) : 0; });
     face(b, { beard: true }); hball(b, [0, -0.6, HEAD + 2.6], 3.3, 3.3, 3.8, (x, y, z) => (y > 0.9 && z < HEAD + 3.6 && Math.abs(x) < 2.3 ? 0 : hsh(x * 0.8, y * 0.8, z * 0.8, 7) < 0.3 ? FUR2 : FUR)); head(b, [-2, 0, HEAD + 3.2], [2, 5.6, HEAD + 6], (x, y, z) => { const k = y / 5.6; return Math.abs(x) < 1.9 - k * 0.8 && Math.abs(z - HEAD - 4.6 + k * 0.6) < 1.2 - k * 0.5 ? (k > 0.86 ? VOID : FUR) : 0; });
-    for (const s of [-1, 1]) { hcap(b, [s * 2, -0.8, HEAD + 5], [s * 2.8, -1, HEAD + 8.6], 1, FUR); hcap(b, [s * 1, 4.4, HEAD + 3.4], [s * 1, 4.6, HEAD + 2.4], 0.5, S.BONE); }
+    for (const s of [-1, 1]) { hcap(b, [s * 1.9, -1, HEAD + 5], [s * 2.6, -2.2, HEAD + 7.2], 0.95, FUR2); hcap(b, [s * 1, 4.4, HEAD + 3.4], [s * 1, 4.6, HEAD + 2.4], 0.5, S.BONE); }
     for (const s of [-1, 1]) b.m.feature(b.H([s * 1.7, 2.2, HEAD + 5]), [s * 0.4, 0.9, 0], EYE, false);
     tcap(b, [-3.4, -5, WAIST + 1], [3.4, -5.4, SHO + 2.4], 1.7, LEATHER, Part.Extra); for (let i = 0; i < 4; i++) { const o = (i - 1.5) * 0.9; tcap(b, [3.4 + o * 0.6, -5.4 + o * 0.4, SHO + 2.4], [4.8 + o, -5.6 + o * 0.4, SHO + 6], 0.55, i % 2 ? S.BONE : ACC, Part.Extra); }
   },

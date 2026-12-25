@@ -110,12 +110,10 @@ const SOLVE: Record<Trick, (g: Game) => void> = {
 };
 const press = (g: Game, i: number): void => { const s = g.zone.spots.find((q) => q.id === `key${i}`)!; g.hero.x = s.x; g.hero.y = s.y; useSpot(g, s); };
 
-test('寄り道の仕掛けを解くと奥が開き、入り直しても開いたまま', () => {
-  for (const b of [...BYWAY_LIST, ...MID_LIST, ...DEEP_LIST]) {
-    const g = at(b.id), shut = g.zone.mark('bossgate'); expect(g.zone.free(shut.x, shut.y), b.id).toBe(false);
-    SOLVE[b.trick](g); expect(g.zone.free(shut.x, shut.y), b.id).toBe(true);
-    g.enter('home'); g.enter(b.id); const m = g.zone.mark('bossgate'); expect(g.zone.free(m.x, m.y), b.id).toBe(true);
-  }
+test.each([...BYWAY_LIST, ...MID_LIST, ...DEEP_LIST])('$id：寄り道の仕掛けを解くと奥が開き、入り直しても開いたまま', (b) => {
+  const g = at(b.id), shut = g.zone.mark('bossgate'); expect(g.zone.free(shut.x, shut.y)).toBe(false);
+  SOLVE[b.trick](g); expect(g.zone.free(shut.x, shut.y)).toBe(true);
+  g.enter('home'); g.enter(b.id); const m = g.zone.mark('bossgate'); expect(g.zone.free(m.x, m.y)).toBe(true);
 });
 
 test('土地の主の始末をつけると、早送りを見せて緑が戻る', () => {

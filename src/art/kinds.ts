@@ -13,9 +13,9 @@ export interface Sprite {
 export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' | 'priest' | 'watchman' | 'gravekeeper' | 'herbalist' | 'peddler' | 'bellringer' | 'exorcist' | 'knight' | 'none';
 /** 聖都の役目の装い。務めの姿（job）の上に重ねて、聖都にしかない役目を見分ける。 */
 export interface ResidentLook { sex: 'm' | 'f'; age: 'child' | 'adult' | 'elder'; job: Job; hair: number; skin: number; cloth: number; /** 老いが来て髪が白い。務めの姿はそのまま。 */ grey?: boolean }
-export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'sourcelord' | 'deadknight' | 'bloated' | 'banner' | 'hanged' | 'horse' | 'dog' | 'crow' | 'cart' | 'bell' | 'worm' | 'tree' | 'beetle' | 'armor' | 'werewolf';
+export type UndeadKind = 'zombie' | 'skeleton' | 'archer' | 'wraith' | 'sourcelord' | 'deadknight' | 'bloated' | 'banner' | 'hanged' | 'horse' | 'dog' | 'crow' | 'cart' | 'bell' | 'worm' | 'tree' | 'beetle' | 'armor' | 'werewolf';
 /** 土の下から這い出す姿のある者（立って歩く人の形の屍）。死霊は宙を漂い、獣・鎧・荷は土の下から出てこない。 */
-export const EMERGE_KINDS: ReadonlySet<UndeadKind> = new Set<UndeadKind>(['zombie', 'skeleton', 'bloated']);
+export const EMERGE_KINDS: ReadonlySet<UndeadKind> = new Set<UndeadKind>(['zombie', 'skeleton', 'archer', 'bloated']);
 /**
  * 這い出す姿 0〜5 が終わる割合（這い出した割合 0〜1 のうち）。0 片手が土を突き破る・1 土の縁をつかむ・2 頭と肩・3 腰まで・
  * 4 片膝で脚を引き抜く・5 前かがみに立ち上がる。描画（姿の流れ）とゲーム（土くれの跳ねる頃）が同じ区切りを見る。

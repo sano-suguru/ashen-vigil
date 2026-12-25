@@ -11,7 +11,7 @@ export const ROADS = [{ ang: 0.12, d: 1120 }, { ang: 3.05, d: 1150 }, { ang: -1.
 export function buildHome(seed: number): Zone {
   const z = new Zone({ id: 'home', seed, name: '聖堂', level: 1 });
   const ends = ROADS.map((r) => ({ x: C + Math.cos(r.ang) * r.d, y: C + Math.sin(r.ang) * r.d }));
-  const b = new Build(z, { biome: B_FARM, stages: { yard: [C, C, 700], in: [C, C + 265, 60] } }, false), c = b.c;
+  const b = new Build(z, { biome: B_FARM, land: 'home', stages: { yard: [C, C, 700], in: [C, C + 265, 60] } }, false), c = b.c;
   c.room(C, C, 720, 0.16);
   const roads = ends.map((e) => c.path({ x: C, y: C + 90 }, e, 78, 0.05));
   ends.forEach((e, i) => { c.room(e.x, e.y, 130, 0.2); z.marks.set(`road${i}`, e); });

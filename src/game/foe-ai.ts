@@ -121,6 +121,7 @@ export function updateFoes(g: Game, dt: number): void {
       let guard = 0;
       while (f.wait <= 0 && f.script && guard++ < 8) {
         const r = f.script.next();
+        if ((f.state as string) !== 'act') break; // 技の途中で自分から崩れた（折った物の下敷きなど）。崩れた姿のまま残す
         if (r.done) { g.stopScript(f); f.state = 'chase'; f.pose = 'idle'; f.think = 0; f.cds.any = def.rooted || f.boss ? Math.max(0.12, (f.boss ? 0.5 : 0.4) - f.phase * 0.12) : g.rng.range(0.15, 0.6); }
         else f.wait += r.value;
       }
@@ -181,7 +182,7 @@ function dots(g: Game, f: Foe, dt: number): void {
   if (f.bleedT > 0) { f.bleedT -= dt; d += f.bleed * dt * (f.moving ? 1.5 : 1); type = 'cut'; if (f.bleedT <= 0) f.bleed = 0; }
   if (f.rotT > 0) { f.rotT -= dt; d += f.rot * dt; type = 'taint'; if (f.rotT <= 0) f.rot = 0; }
   if (d > 0 && f.immune <= 0 && !f.hidden) {
-    f.hp -= d; g.tally.dealt += d; f.hitDir = f.heading + Math.PI;
+    f.hp -= d; g.tally.dealt += d; g.probe?.(f, null, d); f.hitDir = f.heading + Math.PI;
     if (f.hp <= 0) kill(g, f, { dmg: 0, type, far: true }, f.hitDir);
   }
   if (f.traits.includes('burning') && f.moving && !(f.cds.trail > 0)) { f.cds.trail = 0.6; g.foePatch('fire', f.x, f.y, 18, 2.5, FOES[f.kind].dmg * f.dmgK * 0.3, true); }

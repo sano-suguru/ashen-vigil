@@ -7,7 +7,7 @@ import { figures } from '../render/atlas';
 import { warrior, gearKey as wornKey, POSE_N, type Gear, type Pose } from './stack/warrior';
 import type { OriginId } from '../game/origins';
 import { bake, shadeFigure, colorFigure, type FigureShading, clearBakes, tipOf, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
-import { skeleton, bannerSkel, bones, SK_POSES } from './stack/skeleton';
+import { skeleton, bannerSkel, bones, SK_POSES, ARCHER_POSES, archer } from './stack/skeleton';
 import { deadKnight, type KnPose, type Off } from './stack/knight';
 import { resident, RES_POSES, type Hold, type ResPose } from './stack/resident';
 import { hero, heroFlame, HERO_POSES, type HeroWeapon } from './stack/hero';
@@ -16,13 +16,9 @@ import { wraith, WR_POSES } from './stack/wraith';
 import { lord, LD_POSES } from './stack/lord';
 import { bloated, BL_POSES } from './stack/bloat';
 import { horse, HS_POSES } from './stack/horse';
-import { rider, RD_POSES } from './stack/rider';
-import { warden, WD_POSES } from './stack/warden';
 import { toller, TL_POSES } from './stack/toller';
-import { ossuary, OS_POSES } from './stack/ossuary';
 import { BOSS_ART, bossModel, type BossPose } from './stack/boss';
 import { dog, DG_POSES } from './stack/dog';
-import { hyena, HY_POSES } from './stack/hyena';
 import { blob, BLOB_POSES } from './stack/blob';
 import { crow, CR_POSES } from './stack/crow';
 import { cart, CT_POSES } from './stack/cart';
@@ -185,16 +181,19 @@ const UNDEAD_POSES: Poses = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger
 /** 屍者：大人の男の体に、屍者の色・起き上がった者の傷み（ドット絵の ZOMBIE_G）。 */
 const ZOMBIE: Look = { sex: 'm', age: 'adult', job: 'none', hair: 0, skin: 0, cloth: 0, zombie: true, risen: true };
 
+/** 屍者は掴みかかる構えを、吊られ屍は縄を振る・縄の輪を掛ける構えを別に持つ。 */
+const ZOMBIE_POSES: Poses = [...UNDEAD_POSES, ['grab', 4]], HANGED_POSES: Poses = [...UNDEAD_POSES, ['whip', 4], ['choke', 4]];
 interface UndeadDef { poses: Poses; model: (p: string, f: number, v?: UndeadVariant) => Model }
 const UNDEAD: Record<UndeadKind, UndeadDef> = {
-  zombie: { poses: UNDEAD_POSES, model: (p, f, v) => resident({ ...ZOMBIE, variant: v }, p as never, f) },
+  zombie: { poses: ZOMBIE_POSES, model: (p, f, v) => resident({ ...ZOMBIE, variant: v }, p as never, f) },
   skeleton: { poses: SK_POSES, model: (p, f) => skeleton(p as never, f) },
+  archer: { poses: ARCHER_POSES, model: (p, f) => archer(p as never, f) },
   wraith: { poses: WR_POSES, model: (p, f) => wraith(p as never, f) },
   sourcelord: { poses: LD_POSES, model: (p, f) => lord(p as never, f) },
   deadknight: { poses: [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 1], ['down', 1]], model: (p, f) => deadKnight(p as never, f) },
   bloated: { poses: BL_POSES, model: (p, f) => bloated(p as never, f) },
   banner: { poses: SK_POSES, model: (p, f) => bannerSkel(p as never, f) },
-  hanged: { poses: UNDEAD_POSES, model: (p, f) => resident({ ...ZOMBIE, hanged: true }, p as never, f) },
+  hanged: { poses: HANGED_POSES, model: (p, f) => resident({ ...ZOMBIE, hanged: true }, p as never, f) },
   horse: { poses: HS_POSES, model: (p, f) => horse(p as never, f) },
   dog: { poses: DG_POSES, model: (p, f) => dog(p as never, f) },
   crow: { poses: CR_POSES, model: (p, f) => crow(p as never, f) },
@@ -207,6 +206,8 @@ const UNDEAD: Record<UndeadKind, UndeadDef> = {
   werewolf: { poses: WW_POSES, model: (p, f) => werewolf(p as never, f) },
 };
 
+/** その姿を持つ種類なら、コマ数（なければ 0）。 */
+export const undeadFrames = (kind: UndeadKind, pose: string): number => UNDEAD[kind].poses.find((p) => p[0] === pose)?.[1] ?? 0;
 /** アンデッド一体（変わり種は屍者だけ）。 */
 export function undeadFigure(kind: UndeadKind, step: number, pose: string, frame: number, variant?: UndeadVariant): Sprite {
   const d = UNDEAD[kind], v = kind === 'zombie' ? variant : undefined, f = wrap(frame, frames(d.poses, pose));
@@ -229,30 +230,15 @@ export function giantFigure(kind: GiantKind, step: number, pose: string, frame: 
 }
 
 /**
- * 飢えの獣のモデルの細かさ（ほかの敵の 2.25 倍）。主はほかの敵よりひときわ大きく見せるが、スプライトを引き伸ばすとピクセルがほかの人物より粗くなるので、
+ * 大きく作り直す主のモデルの細かさ（ほかの敵の 2.25 倍）。主はほかの敵よりひときわ大きく見せるが、スプライトを引き伸ばすとピクセルがほかの人物より粗くなるので、
  * モデルを細かく作って、ピクセルの大きさはほかと揃えたまま大きくする。
  */
 export const FAMISHED_RES = 2.25;
-/** 飢えの獣（主の系統）。fed は食べた骸の数（腹が重く垂れる。数段で止める）。 */
-export function famishedFigure(step: number, pose: string, frame: number, fed: number): Sprite {
-  const f = wrap(frame, frames(HY_POSES, pose)), fd = Math.min(4, fed);
-  const name = `famished:${pose}:${f}:${fd}`;
-  return figure(name, step, (a) => layers(name, hyena(pose as never, f, fd, FAMISHED_RES), a));
-}
-
-/** 疫病の塊（主の系統）。飢えの獣と同じく、引き伸ばさずにモデルごと大きく作る。 */
+/** 疫病の塊（主の系統）。引き伸ばさずにモデルごと大きく作る。 */
 export function plagueFigure(step: number, pose: string, frame: number): Sprite {
   const f = wrap(frame, frames(BLOB_POSES, pose));
   const name = `plague:${pose}:${f}`;
   return figure(name, step, (a) => layers(name, blob(pose as never, f, FAMISHED_RES), a));
-}
-
-/** 守りを率いた者（主の系統）。騎士の倍近い大きさを、引き伸ばさずにモデルごと大きく作る。 */
-const WARDEN_RES = 2.1;
-export function wardenFigure(step: number, pose: string, frame: number): Sprite {
-  const f = wrap(frame, frames(WD_POSES, pose));
-  const name = `warden:${pose}:${f}`;
-  return figure(name, step, (a) => layers(name, warden(pose as never, f, WARDEN_RES), a));
 }
 
 /** 鳴り続ける鐘（主の系統）。背の鐘ごと騎士の倍ほどの大きさを、引き伸ばさずにモデルごと大きく作る。 */
@@ -263,14 +249,6 @@ export function tollerFigure(step: number, pose: string, frame: number): Sprite 
   return figure(name, step, (a) => layers(name, toller(pose as never, f, TOLLER_RES), a));
 }
 
-/** あふれた骨（墓所の主）。騎士の倍ほどの大きさを、引き伸ばさずにモデルごと大きく作る。 */
-const OSSUARY_RES = 3.0;
-export function ossuaryFigure(step: number, pose: string, frame: number): Sprite {
-  const f = wrap(frame, frames(OS_POSES, pose));
-  const name = `ossuary:${pose}:${f}`;
-  return figure(name, step, (a) => layers(name, ossuary(pose as never, f, OSSUARY_RES), a));
-}
-
 /** 主の専用の姿（stack/boss）。軌跡は付けない（打つ絵は render/strikes.ts が受け持つ）。 */
 export function bossFigure(id: string, step: number, pose: string, frame: number): Sprite {
   const a = BOSS_ART[id], p = (pose in a.n ? pose : 'attack' in a.n ? 'attack' : 'sweep') as BossPose, f = wrap(frame, a.n[p] ?? 1), name = `boss:${id}:${p}:${f}`;
@@ -278,13 +256,6 @@ export function bossFigure(id: string, step: number, pose: string, frame: number
 }
 export const bossFrames = (id: string, pose: string): number => { const n = BOSS_ART[id].n as Record<string, number>; return n[pose] ?? n.attack ?? n.sweep ?? 1; };
 
-/** 火を放った騎手（主の系統）。馬に跨るので、獣と塊より少し小さな解像度で作る（それでも人の倍ほどの高さ）。 */
-const RIDER_RES = 1.8;
-export function riderFigure(step: number, pose: string, frame: number): Sprite {
-  const f = wrap(frame, frames(RD_POSES, pose));
-  const name = `rider:${pose}:${f}`;
-  return figure(name, step, (a) => layers(name, rider(pose as never, f, RIDER_RES), a));
-}
 
 /** 地面に散らばる骨（起き上がって討たれた者・弔われなかった者）。 */
 export function bonesFigure(step: number): Sprite {

@@ -32,7 +32,7 @@ const SKILL: Record<string, Draw> = {
   bash(p) { for (const [x, y, x1, y1] of [[17, 4, 24, 1], [19, 10, 25, 9], [19, 16, 25, 18], [16, 21, 21, 25]]) { p.bar(x, y, x1, y1, 1.8, T.gold); } shieldAt(p, 10, 11, 8); },
   riposte(p) { sword(p, 24, 24, 5, 4, 2.6, T.iron); sword(p, 2, 24, 21, 3, 3.4); for (let i = 0; i < 8; i++) p.line(13 + Math.cos(i * 0.785) * 2, 13 + Math.sin(i * 0.785) * 2, 13 + Math.cos(i * 0.785) * (i % 2 ? 5 : 8), 13 + Math.sin(i * 0.785) * (i % 2 ? 5 : 8), i % 2 ? 0xffd060 : W0); p.ball(13, 13, 2, T.fire); },
   whirl(p) { for (let i = 0; i < 3; i++) p.slash(13, 13, 12, i * 120 - 30, i * 120 + 84, 4.6, T.blue, 0.78); p.ball(13, 12, 2.6, T.leather); sword(p, 13, 14, 24, 7, 2.6); },
-  leap(p) { p.crack(13, 21, 13, 9, 3); for (const [x, y, h] of [[5, 21, 6], [20, 22, 7], [16, 23, 4], [9, 23, 4]]) p.poly([[x - 2.4, y], [x - 1, y - h], [x + 2, y - h + 2], [x + 2.4, y]], T.stone); p.bar(18, 0, 14, 9, 2, T.wood); p.poly([[8, 7], [18, 11], [14, 21], [5, 14]], T.iron, 0.4); p.line(5, 14, 14, 21, W0); p.line(6, 14, 14, 20, W0); },
+  leap(p) { for (const [x, d] of [[5, -1], [21, 1]] as const) p.poly([[x - 5, 25], [x - 4, 15], [x + d * -3, 11], [x + 4, 16], [x + 5, 25]], T.stone, 0.42); p.fill(10, 14, 16, 25, () => 0x0d0c10); p.bar(24, 1, 13, 9, 2.2, T.wood); p.poly([[9, 1], [15, 4], [18, 10], [17, 16], [12, 21], [7, 15], [6, 8]], T.steel, 0.36); p.bar(8, 16, 12, 21, 1.4, T.linen); for (const [x, y] of [[3, 9], [21, 9], [23, 13]] as const) p.ball(x, y, 1.2, T.stone); },
   wave(p) { p.crack(4, 22, 9, 5, 1); for (let i = 0; i < 5; i++) { const x = 3 + i * 4.6, h = 5 + i * 3.2; p.poly([[x - 2, 23 - i * 0.6], [x + 2.2, 23 - i * 0.6 - h], [x + 3.4, 23 - i * 0.6]], T.earth, 0.36); } dustAt(p, 20, 24, 6, 12, T.earth, 2); },
   sweep(p) { p.slash(13, 20, 18, 178, 362, 7, T.steel, 0.74); p.slash(13, 20, 11, 190, 350, 2.4, T.red, 0.7); p.bar(5, 24, 14, 17, 2, T.wood); dustAt(p, 13, 25, 5, 20, T.earth, 5); },
   warcry(p) { p.ball(8, 12, 6, T.iron); p.fill(2, 10, 13, 12, (x, y) => (x > 6 && y < 12 ? 0x0d0a0a : -1)); p.poly([[8, 13], [14, 12], [13, 19], [7, 18]], T.leather); p.ball(12, 15.6, 2, [0x2c0c0c, 0x2c0c0c]); p.bar(7, 6, 1, 2, 1.8, T.red); for (let i = 0; i < 3; i++) p.slash(8, 15, 9 + i * 4.4, -46, 46, 1.6 + i * 0.4, T.red); },
@@ -89,7 +89,7 @@ function weaponPix(id: string, size: number): Pix {
   const A = ARMS[id], two = id.startsWith('sword'), bow = /^(bow|murder|starfall)/.test(id), d: V3 = [0.68, 0, 0.73], e: V3 = [0.73, 0, -0.68];
   for (let r = 1.35; ; r *= 0.93) {
     const m = new Model(r, ARM_MATS, 34, 64), o: V3 = bow ? [0, 0, 22] : [-6, 0, 14 + A.back * 0.73]; arm(m, id, Part.ItemR, o, d, e);
-    if (bow) { const [p, q] = stringOf(id, o, d, e); m.cap(Part.ItemL, p, q, 0.45, 15, true); }
+    if (bow) { const [p, q] = stringOf(id, o, d, e); m.cap(Part.ItemL, p, q, Math.max(0.5, 0.62 / r), 6, true); }
     if (two) shield(m, +id[5], Part.ItemL, [6, 4, 14], [0, 1, 0], 9);
     const b = shadeFigure(m, 0), im = new ImageData(b.width, b.height); paintFigure(b, im, ARM_MATS);
     let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1; for (let y = 0; y < im.height; y++) for (let x = 0; x < im.width; x++) if (im.data[(x + y * im.width) * 4 + 3]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
@@ -109,8 +109,16 @@ const WEAR: Record<string, (p: Pix, g: number) => void> = {
     p.poly([[4, 8], [9, 3], [19, 3], [24, 8], [24, 24], [4, 24]], T.steel, 0.4); p.fill(5, 11, 23, 12, () => 0x0d0c10); p.bar(14, 4, 14, 24, 2.2, T.gold); p.bar(5, 9, 23, 9, 1.8, T.gold); p.bar(5, 14, 23, 14, 1.8, T.gold); for (let i = 0; i < 5; i++) p.poly([[4 + i * 4.4, 4], [6 + i * 4.4, -1], [8 + i * 4.4, 4]], T.gold, 0.3);
   },
   hood(p, g) {
-    const t = FABRIC[g]; p.poly(g === 0 ? [[6, 25], [5, 12], [12, 4], [18, 5], [23, 13], [22, 25]] : g === 1 ? [[3, 25], [6, 11], [15, 1], [21, 9], [25, 25]] : g === 2 ? [[4, 25], [5, 10], [14, 2], [23, 10], [24, 25], [19, 27], [9, 27]] : [[5, 25], [4, 10], [14, -1], [24, 10], [23, 25]], t, 0.44);
-    p.fill(8, 9, 20, 24, (x, y) => (Math.hypot((x - 14) / 5.2, (y - 17) / 7) < 1 ? 0x100d10 : -1)); if (g === 1) p.bar(6, 24, 22, 24, 2.4, T.leather); if (g >= 2) { p.slash(14, 17, 8, 180, 360, 2, T.gold, 1.2); } if (g === 3) { p.bar(14, 2, 14, 7, 1.8, T.gold); p.bar(11.6, 4, 16.4, 4, 1.8, T.gold); p.bar(7, 24, 7, 27, 2, T.red); p.bar(21, 24, 21, 27, 2, T.red); }
+    if (g === 2) { // ウィンプル：頭と喉を包む白い布。額の帯から、薄い垂れ布が肩へ落ちる。
+      p.poly([[3, 26], [4, 11], [9, 4], [19, 4], [24, 11], [25, 26]], T.cloth, 0.5); p.ball(14, 14, 7.6, T.linen, 9); p.poly([[6, 17], [22, 17], [21, 26], [14, 28], [7, 26]], T.linen, 0.4);
+      p.fill(9, 9, 19, 20, (x, y) => (Math.hypot((x - 14) / 4.2, (y - 14) / 5.2) < 1 ? 0x100d10 : -1)); p.bar(7, 9, 21, 9, 2, T.linen); for (const x of [10, 14, 18]) p.line(x, 21, x + (x - 14) * 0.3, 26, T.linen[3]); p.ball(19, 21, 1.2, T.gold); return;
+    }
+    if (g === 3) { // ミトラ：前後に尖った二枚の板。金の帯が額と中央を走り、後ろから二本の房が下がる。
+      for (const x of [9, 19]) p.bar(x, 20, x + (x - 14) * 0.3, 27, 3, T.red); p.poly([[8, 17], [7, 8], [17, 0], [23, 9], [21, 17]], T.cloth, 0.56); p.poly([[5, 21], [5, 11], [12, 0], [21, 11], [22, 21]], T.linen, 0.38);
+      p.bar(5.6, 20, 21.6, 20, 3.6, T.gold); p.bar(12.4, 3, 13, 18, 2.6, T.gold); for (const x of [7.6, 13.4, 19]) p.ball(x, 20, 1.2, T.red); for (const x of [8.6, 17.4]) p.ball(x, 13, 1.7, T.gold); return;
+    }
+    const t = FABRIC[g]; p.poly(g === 0 ? [[6, 25], [5, 12], [12, 4], [18, 5], [23, 13], [22, 25]] : [[3, 25], [6, 11], [15, 1], [21, 9], [25, 25]], t, 0.44);
+    p.fill(8, 9, 20, 24, (x, y) => (Math.hypot((x - 14) / 5.2, (y - 17) / 7) < 1 ? 0x100d10 : -1)); if (g === 1) p.bar(6, 24, 22, 24, 2.4, T.leather); 
   },
   mail(p, g) {
     const body: [number, number][] = [[8, 4], [20, 4], [21, 14], [19, 25], [9, 25], [7, 14]];
@@ -119,15 +127,28 @@ const WEAR: Record<string, (p: Pix, g: number) => void> = {
     if (g === 1) { p.bar(9, 5, 19, 16, 1.6, T.leather); } if (g === 2) { p.poly([[10, 10], [18, 10], [18, 16], [14, 21], [10, 16]], T.red, 0.36); } if (g === 3) { p.poly([[14, 7], [16, 11], [20, 12], [16, 14], [14, 19], [12, 14], [8, 12], [12, 11]], T.gold, 0.3); for (const s of [-1, 1]) p.slash(14 + s * 8.4, 8, 5.4, 180, 360, 1.8, T.gold); p.bar(8, 24, 20, 24, 1.8, T.gold); }
   },
   leather(p, g) {
-    const t = [T.leather, T.wood, T.leather, T.ink][g]; p.poly([[3, 7], [10, 3], [18, 3], [25, 7], [24, 15], [20, 13], [21, 25], [7, 25], [8, 13], [4, 15]], t, 0.46); p.line(14, 4, 14, 24, 0x1a120d); p.bar(7, 18, 21, 18, 2, T.wood); p.ball(14, 18, 1.4, T.bronze);
-    if (g === 1) { for (let i = 0; i < 9; i++) p.bar(4 + i * 2.5, 4 + Math.abs(4 - i) * 0.4, 3.6 + i * 2.5, 8 + (i % 2) * 2, 2, T.cloth); } if (g === 2) for (let y = 6; y < 25; y += 3) for (let x = 9; x < 21; x += 3) if (x !== 14) p.set(x, y, 0xe8c080); if (g === 3) { p.poly([[3, 7], [14, 1], [25, 7], [22, 11], [14, 7], [6, 11]], T.violet, 0.5); for (const y of [9, 13, 22]) p.bar(11, y, 17, y, 1.4, T.steel); }
+    if (g === 1) { // ギャンベゾン：綿を詰めて縦に刺した、襟の高い布鎧。
+      p.poly([[2, 8], [9, 3], [19, 3], [26, 8], [25, 18], [21, 17], [22, 27], [6, 27], [7, 17], [3, 18]], T.linen, 0.44); for (let x = 5; x < 25; x += 3) for (let y = 4; y < 27; y++) if (p.get(x, y) >= 0) p.set(x, y, T.linen[y % 3 ? 2 : 4]);
+      p.bar(10, 3, 18, 3, 3, T.cloth); for (let y = 7; y < 26; y += 4) p.bar(12, y, 16, y, 1.5, T.leather); return;
+    }
+    if (g === 3) { // キュイラス：煮固めた革を、胸と腹の形に打ち出した胴。肩と脇は革紐で締める。
+      for (const s of [-1, 1]) { p.bar(14 + s * 8, 3, 14 + s * 6, 9, 3, T.leather); for (let i = 0; i < 3; i++) p.bar(14 + s * 8, 13 + i * 4, 14 + s * 11, 14 + i * 4, 1.6, T.leather); }
+      p.poly([[5, 8], [10, 7], [14, 10], [18, 7], [23, 8], [23, 15], [20, 21], [8, 21], [5, 15]], T.ink, 0.3); for (const s of [-1, 1]) { p.ball(14 + s * 4, 12.6, 3.9, T.ink, 3); p.line(14 + s * 7, 9, 14 + s * 8, 14, 0x6a6680); } p.line(14, 11, 14, 20, 0x0d0c11); p.line(10, 17, 18, 17, 0x15141b);
+      for (let i = 0; i < 5; i++) p.poly([[6 + i * 3.4, 21], [9 + i * 3.4, 21], [9 + i * 3.4, 27], [6 + i * 3.4, 27]], i % 2 ? T.leather : T.wood, 0.42); p.bar(7, 21, 21, 21, 2, T.bronze); return;
+    }
+    const t = T.leather; p.poly([[3, 7], [10, 3], [18, 3], [25, 7], [24, 15], [20, 13], [21, 25], [7, 25], [8, 13], [4, 15]], t, 0.46); p.line(14, 4, 14, 24, 0x1a120d); p.bar(7, 18, 21, 18, 2, T.wood); p.ball(14, 18, 1.4, T.bronze);
+    if (g === 2) for (let y = 6; y < 25; y += 3) for (let x = 9; x < 21; x += 3) if (x !== 14) p.set(x, y, 0xe8c080);
   },
   robe(p, g) {
     const t = [T.cloth, T.green, T.violet, T.linen][g]; p.poly([[2, 12], [9, 3], [19, 3], [26, 12], [23, 17], [20, 12], [23, 27], [5, 27], [8, 12], [5, 17]], t, 0.42); p.line(11, 12, 9, 26, t[3]); p.line(17, 13, 19, 26, t[3]); p.fill(11, 2, 17, 6, (x, y) => (Math.abs(x - 14) < 4 - (y - 2) ? 0x100d10 : -1)); p.bar(8, 14, 20, 14, 1.8, g === 0 ? T.leather : T.wood);
     if (g === 1) p.bar(14, 6, 14, 20, 1.6, T.linen); if (g === 2) { p.bar(6, 25, 22, 25, 2, T.gold); p.line(14, 5, 14, 24, 0xe0b050); } if (g === 3) { for (const s of [-1, 1]) p.bar(14 + s * 3, 4, 14 + s * 3, 25, 2.6, T.red); p.set(11, 22, 0xffe9a0); p.set(17, 22, 0xffe9a0); p.bar(6, 26, 22, 26, 1.6, T.gold); }
   },
   gauntlets(p, g) {
-    const t = METAL[g]; for (const [x, y, s] of [[10, 13, -1], [19, 15, 1]] as const) { p.poly([[x - 5, y + 11], [x - 3.4, y + 1], [x + 3.4, y + 1], [x + 5, y + 11]], t, 0.42); p.ball(x, y - 1, 4, g ? T.iron : t); for (let i = 0; i < 4; i++) p.bar(x - 3 + i * 2, y - 2, x - 3.4 + i * 2.2, y - 8 + Math.abs(i - 1.5), 1.8, t); p.bar(x + s * 4, y, x + s * 6, y - 4, 1.8, t); if (g === 1) p.bar(x - 4, y + 6, x + 4, y + 6, 1.6, T.leather); if (g >= 2) for (const q of [4, 7, 10]) p.line(x - 4, y + q, x + 4, y + q, 0x30343c); if (g === 3) p.ball(x, y - 1, 1.6, T.red); }
+    if (g === 1) { // チェインミトン：指を分けない袋の形に編んだ鎖。掌は革。
+      for (const [x, y, s] of [[9, 12, -1], [19, 15, 1]] as const) { p.poly([[x - 5, y + 12], [x - 4, y - 4], [x - 2, y - 9], [x + 2, y - 9], [x + 4, y - 4], [x + 5, y + 12]], T.iron, 0.4); p.bar(x + s * 3.6, y, x + s * 6.4, y - 5, 3, T.iron); p.bar(x - 4.4, y + 6, x + 4.4, y + 6, 1.8, T.leather); }
+      for (let y = 1; y < 28; y++) for (let x = 1; x < 28; x++) { const c = p.get(x, y); if (c >= 0 && !T.leather.includes(c as never) && y & 1 && (x + (y >> 1)) % 2 === 0) p.set(x, y, 0x1b1b1f); } return;
+    }
+    const t = METAL[g]; for (const [x, y, s] of [[10, 13, -1], [19, 15, 1]] as const) { p.poly([[x - 5, y + 11], [x - 3.4, y + 1], [x + 3.4, y + 1], [x + 5, y + 11]], t, 0.42); p.ball(x, y - 1, 4, g ? T.iron : t); for (let i = 0; i < 4; i++) p.bar(x - 3 + i * 2, y - 2, x - 3.4 + i * 2.2, y - 8 + Math.abs(i - 1.5), 1.8, t); p.bar(x + s * 4, y, x + s * 6, y - 4, 1.8, t); if (g >= 2) for (const q of [4, 7, 10]) p.line(x - 4, y + q, x + 4, y + q, 0x30343c); if (g === 3) p.ball(x, y - 1, 1.6, T.red); }
   },
   boots(p, g) {
     const t = METAL[g]; for (const [x, y] of [[8, 1], [16, 4]] as const) { p.poly([[x - 3, y + 1], [x + 4, y + 1], [x + 4, y + 13], [x + 10, y + 17], [x + 10, y + 21], [x - 3, y + 21]], t, 0.42); p.bar(x - 3, y + 21, x + 10, y + 21, 1.8, T.ink); if (g === 0) p.bar(x - 3, y + 3, x + 4, y + 3, 2.4, T.cloth); if (g === 1) for (let i = 0; i < 3; i++) p.bar(x - 2, y + 5 + i * 4, x + 3, y + 5 + i * 4, 1.4, T.bronze); if (g >= 2) { p.ball(x + 0.5, y + 6, 3, t); for (let i = 0; i < 3; i++) p.line(x + 4 + i * 2, y + 14 + i, x + 3 + i * 2, y + 19, 0x30343c); } if (g === 3) { p.poly([[x - 3, y], [x + 5, y], [x + 1, y - 3]], T.gold); } }
@@ -159,7 +180,6 @@ const MISC: Record<string, [number, Draw]> = {
   iron: [14, (p) => { p.poly([[0.6, 12], [3, 7], [11, 7], [13, 12]], T.iron, 0.4); p.poly([[3, 7], [5, 3], [10, 3], [11.4, 7]], T.steel, 0.4); }],
   dust: [14, (p) => { p.poly([[7, 0], [10, 5], [9, 9], [7, 12], [4, 9], [4, 5]], T.violet, 0.34); p.poly([[2, 13], [1, 9], [3, 7], [5, 13]], T.violet, 0.5); p.poly([[9, 13], [11, 8], [13, 10], [12, 13]], T.violet, 0.5); }],
   flask: [22, (p) => { p.bar(11, 2, 11, 4, 4, T.wood); p.bar(11, 5, 11, 9, 4, T.blue); p.fill(3, 7, 19, 21, (x, y) => { const d = Math.hypot(x - 11, y - 14) / 7; return d > 1 ? -1 : d > 0.84 ? 0x94bcd0 : y < 11 ? 0x20323f : y === 11 ? 0xf08060 : tone(T.blood, 0.22 + (x - 6) * 0.04 + (y - 11) * 0.03, x, y); }); p.set(8, 11, 0xffffff); p.set(7, 12, 0xffffff); p.bar(7, 7, 15, 7, 1.4, T.leather); }],
-  mod: [18, (p) => { p.poly([[9, 0], [12, 6], [18, 9], [12, 12], [9, 18], [6, 12], [0, 9], [6, 6]], T.violet, 0.38); p.ball(9, 9, 2.6, T.blue); }],
   taint: [18, (p) => { p.ball(9, 9, 7, T.taint); p.fill(2, 2, 16, 16, (x, y) => (noise(x >> 1, y >> 1, 2) > 0.7 && Math.hypot(x - 9, y - 9) < 6.6 ? 0x22301a : -1)); p.ball(9, 9, 2.4, [0x0c100a, 0x0c100a]); p.set(8, 8, 0xeaf2a0); }],
   lock: [14, (p) => { p.slash(7, 6, 4, 180, 360, 1.8, T.iron); p.poly([[2, 6], [12, 6], [12, 13], [2, 13]], T.bronze, 0.4); p.fill(6, 8, 7, 11, () => 0x140e0c); }],
   attack: [18, (p) => sword(p, 3, 15, 16, 2, 2.8)],

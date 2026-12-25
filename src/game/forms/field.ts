@@ -1,4 +1,54 @@
 // 農地と古戦場の主の、最後の形。
-import type { Move } from '../foes';
+import { charge, pose, face, dmgOf, reachOf, type Move } from '../foes';
+import { crash, loads } from '../bosses';
+import { circle, line, foeStrike, inShape, type Shape } from '../combat';
+import { FAR, steps } from './steps';
 
-export const FIELD_FORMS: Record<string, Move['run']> = {};
+export const FIELD_FORMS: Record<string, Move['run']> = {
+  // 門が両側から閉じ、挟まれた柱を砕く。残った細い所を、門番が通る。
+  *warden(g, f) {
+    const x = f.homeX, y = f.homeY, a = face(g, f), nx = -Math.sin(a), ny = Math.cos(a), leaf = (d: number, w: number): Shape => line(x + nx * d - Math.cos(a) * FAR, y + ny * d - Math.sin(a) * FAR, a, FAR * 2, w);
+    for (const [i, [d, w]] of ([[430, 180], [192, 58], [94, 38]] as const).entries()) { const s = [leaf(d, w), leaf(-d, w)]; yield* steps(g, f, [{ s, wind: i ? 0.75 : 1 }], { type: 'blunt', fx: 'doorbreak', pose: 'guard', rec: i < 2 ? 0 : 0.1 }); for (const q of s) g.smash(q); }
+    yield* charge(g, f, { wind: 0.8, dist: 420, speed: 420, rec: 0.05, dmg: 1.3, w: 26, heavy: true, pose: 'crouch' }); if (crash(g, f, 2.8)) return; pose(f, 'stagger', 1.7); yield 1.7;
+  },
+  // 塚の剣が、中から外へ渦を巻いて立ち上がる。立っていた剣の列も、渦に呑まれる。
+  *swordheap(g, f) {
+    pose(f, 'rise', 3); const { x, y } = f, a0 = face(g, f) - ((reachOf(g, f) - 34) / 15) * 0.5; // 渦の腕が、いま立っている所を通る
+    for (let i = 0; i < 16; i++) { for (const arm of [0, 3.1416]) { const a = a0 + arm + i * 0.5, d = 40 + i * 15, c = circle(x + Math.cos(a) * d, y + Math.sin(a) * d, 34); g.tell(f, c, 0.85, true); g.after(0.85, () => { if (f.state === 'dead') return; foeStrike(g, f, c, dmgOf(f), 'cut', { push: 90 }); g.fx({ k: 'sword', x: c.x, y: c.y, r: 34, type: 'cut' }); g.smash(circle(c.x, c.y, 20)); }); } yield 0.13; }
+    yield 0.8; pose(f, 'stagger', 1.9); yield 1.9;
+  },
+  // 橋板が一枚おきに焼け落ち、次に残りが落ちる。欄干も樽も、板と一緒に落ちてなくなる。
+  *rider(g, f) {
+    const x = f.homeX, y = f.homeY, a = face(g, f), c = Math.cos(a), n = Math.sin(a), plank = (i: number): Shape => line(x + c * i * 62 + n * FAR, y + n * i * 62 - c * FAR, a + Math.PI / 2, FAR * 2, 25);
+    const odd = [-9, -7, -5, -3, -1, 1, 3, 5, 7, 9].map(plank), even = [-8, -6, -4, -2, 0, 2, 4, 6, 8].map(plank);
+    yield* steps(g, f, [{ s: odd, wind: 1.1 }, { s: even, wind: 0.8 }, { s: odd, wind: 0.8 }], { type: 'fire', fx: 'blast', pose: 'rear', rec: 0.2, show: (q) => { const mx = q.x + Math.cos(q.dir) * FAR, my = q.y + Math.sin(q.dir) * FAR; for (const k of [-1, 0, 1]) { const d = k * 150 + Math.sin(mx + my) * 40; g.fx({ k: 'blast', x: mx + Math.cos(q.dir) * d, y: my + Math.sin(q.dir) * d, r: 28, type: 'fire' }); } } }); for (const q of [...odd, ...even]) g.smash(q);
+    yield* charge(g, f, { wind: 0.7, dist: 460, speed: 540, rec: 1.9, dmg: 1.2, w: 23, heavy: true, pose: 'rear' });
+  },
+  // 床じゅうに牢の格子が下り、房が一つずつ閉まる。開いている房は、いつも一つだけ。隣へ移り、また格子が下りる。
+  *turnkey(g, f) {
+    const W = 108, a = face(g, f), c = Math.cos(a), n = Math.sin(a), { x: X, y: Y } = g.hero, at = (i: number, j: number) => ({ x: X + (c * i - n * j) * W, y: Y + (n * i + c * j) * W });
+    // 初めの格子は、いま立っている所を通る。
+    const ks = [-4, -3, -2, -1, 0, 1, 2, 3, 4], bars = ks.flatMap((k) => { const p = at(-4.5, k), q = at(k, -4.5); return [line(p.x, p.y, a, W * 9, 13), line(q.x, q.y, a + Math.PI / 2, W * 9, 13)]; });
+    const grid = (q: Shape): void => { for (const s of [0, 0.5]) g.fx({ k: 'chain', x: q.x + Math.cos(q.dir) * q.r * s, y: q.y + Math.sin(q.dir) * q.r * s, a: q.dir, r: q.r / 2 }); };
+    const shut = (): void => { for (const i of [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5]) for (const j of [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5]) { const p = at(i, j); if (Math.hypot(p.x - g.hero.x, p.y - g.hero.y) > 60) g.fx({ k: 'doorbreak', x: p.x, y: p.y, a, r: 40 }); } };
+    for (let r = 0; r < 2 + (f.phase > 2 ? 1 : 0); r++) {
+      yield* steps(g, f, [{ s: bars, wind: r ? 0.85 : 1.1 }], { type: 'blunt', fx: 'chain', pose: 'grab', rec: 0.05, show: grid });
+      const h = g.hero, u = ((h.x - X) * c + (h.y - Y) * n) / W, v = (-(h.x - X) * n + (h.y - Y) * c) / W, i = Math.floor(u) + 0.5, j = Math.floor(v) + 0.5;
+      // 隣の房のうち、壁に埋まっていない所を開けておく。
+      const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([p, q]) => at(i + p, j + q)).filter((p) => g.zone.fits(p.x, p.y, 14)), open = near.length ? g.rng.pick(near) : at(i, j);
+      yield* steps(g, f, [{ s: [circle(open.x, open.y, FAR)], safe: circle(open.x, open.y, 48), wind: 1.25 }], { type: 'blunt', fx: 'doorbreak', pose: 'grab', rec: 0.05, show: shut });
+    }
+    pose(f, 'stagger', 2.3); yield 2.3; // 呑んだ鍵を吐き戻す
+  },  // 天井に掛けた自分の縄で、部屋の端から端へ揺れて渡る。行き先は、いつも主人公の立つ所の向こう。五つ目で縄が伸びきり、ただ吊られる。
+  *ropewife(g, f) {
+    for (let i = 0; i < 5; i++) {
+      const a = face(g, f), c = Math.cos(a), n = Math.sin(a), W = 32, wind = i ? 0.75 : 1.05; let far = 60;
+      while (far < 470 && g.zone.near(f.x + c * (far + 20), f.y + n * (far + 20), 10).x === f.x + c * (far + 20)) far += 20;
+      const s = line(f.x, f.y, a, far, W), lane = g.tell(f, s, wind, false, false, 'rope'), x = f.x, y = f.y, T = 0.34 + far / 1100; lane.stay = T; pose(f, i % 2 ? 'grab' : 'attack', wind + T, wind); yield wind;
+      g.fx({ k: 'rope', x, y, a, r: far }); let hit = false; f.immune = T; const N = Math.round(T * 60);
+      for (let k = 1; k <= N; k++) { const u = k / N, q = (1 - Math.cos(u * 3.1416)) / 2; f.x = x + c * far * q; f.y = y + n * far * q; f.z = (1 - Math.sin(u * 3.1416)) * 46; hit ||= inShape(circle(f.x, f.y, W), g.hero.x, g.hero.y, g.hero.r) && foeStrike(g, f, s, dmgOf(f) * 1.1, 'blunt', { push: 200 }); /* 予兆の筋の外にいれば当てない */ yield 1 / 60; }
+      f.z = 0; f.immune = 0; g.tells = g.tells.filter((t) => t !== lane); loads(g, f, s); yield 0.12;
+    }
+    pose(f, 'stagger', 2.4); yield 2.4;
+  },
+};

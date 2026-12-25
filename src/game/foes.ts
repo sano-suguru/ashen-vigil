@@ -8,8 +8,7 @@ import { hypot } from '../core/math';
 /** 大技が地に見せる兆し。何者の技かが、足元を見ただけで分かるように、敵ごとに違える。 */
 export const OMENS: Readonly<Record<string, Omen>> = {
   bloated: 'rot', tree: 'root', crow: 'shadow', wraith: 'rot', werewolf: 'shadow', boneflag: 'bone',
-  headsman: 'blood', rider: 'ember', plague: 'rot', root: 'root', lampkeeper: 'holy', bones: 'bone', stargazer: 'star', manor: 'blood', reliquary: 'holy', bishop: 'holy', firstkeeper: 'holy',
-  turnkey: 'chain', undersong: 'water', ferryman: 'water', broodmother: 'root', fallenstar: 'star', nurse: 'ember', ropewife: 'chain', pierman: 'water', wickman: 'ember', heartward: 'bone', nameless: 'holy',
+  headsman: 'blood', rider: 'ember', plague: 'rot', root: 'root', lampkeeper: 'holy', bones: 'bone', stargazer: 'star', manor: 'blood', reliquary: 'holy', bishop: 'holy', firstkeeper: 'crack', turnkey: 'chain', undersong: 'water', ferryman: 'water', broodmother: 'root', fallenstar: 'star', nurse: 'ember', ropewife: 'rope', pierman: 'water', wickman: 'ember', heartward: 'bone', nameless: 'crack',
 };
 
 export type Script = Generator<number, void, void>;
@@ -42,7 +41,7 @@ export const pose = (f: Foe, name: string, dur: number, hit = dur): void => { f.
 export const face = (g: Game, f: Foe): number => { const t = g.targetOf(f); return (f.heading = Math.atan2(t.y - f.y, t.x - f.x)); };
 export const reachOf = (g: Game, f: Foe): number => { const t = g.targetOf(f); return hypot(t.x - f.x, t.y - f.y) - t.r; };
 
-interface Blow { wind: number; rec: number; dmg?: number; type?: Wound; reach: number; w?: number; shape?: 'arc' | 'circle' | 'line'; ahead?: number; lunge?: number; push?: number; heavy?: boolean; pose?: string; slow?: number; burn?: number; rot?: number; root?: number; track?: number; walls?: number; fx?: string; omen?: Omen }
+interface Blow { wind: number; rec: number; dmg?: number; type?: Wound; reach: number; w?: number; shape?: 'arc' | 'circle' | 'line'; ahead?: number; lunge?: number; push?: number; heavy?: boolean; pose?: string; slow?: number; burn?: number; rot?: number; root?: number; track?: number; walls?: number; fx?: string; omen?: Omen | null }
 /** 予兆を出し、間を置いて打つ。ほとんどの敵の攻撃がこの形。 */
 export function* blow(g: Game, f: Foe, o: Blow): Script {
   const k = f.scale, dir = face(g, f), mk = (d: number): Shape => o.shape === 'circle' ? circle(f.x + Math.cos(d) * (o.ahead ?? 0) * k, f.y + Math.sin(d) * (o.ahead ?? 0) * k, o.reach * k) : o.shape === 'line' ? line(f.x, f.y, d, o.reach * k, (o.w ?? 10) * k) : arc(f.x, f.y, d, o.reach * k, o.w ?? 1.6);
@@ -96,15 +95,15 @@ const FLESH = { cut: 0.1, fire: 0.25 }, BONE = { blunt: 0.4, pierce: -0.3, holy:
 export const FOES: Record<string, FoeDef> = {
   zombie: { name: '屍者', hp: 42, dmg: 10, speed: 52, r: 7, poise: 20, weak: FLESH, near: 20, ai: 'melee', sound: 'flesh', moves: [
     { id: 'claw', min: 0, max: 26, cd: 1.1, run: (g, f) => blow(g, f, { wind: 0.5, rec: 0.45, reach: 32, w: 1.5, lunge: 60, type: 'blunt' }) },
-    { id: 'grab', min: 20, max: 60, cd: 5, w: 0.5, run: (g, f) => blow(g, f, { wind: 0.65, rec: 0.7, reach: 26, w: 1.3, lunge: 330, dmg: 1.3, slow: 1.2 }) },
+    { id: 'grab', min: 20, max: 60, cd: 5, w: 0.5, run: (g, f) => blow(g, f, { wind: 0.65, rec: 0.7, reach: 26, w: 1.3, lunge: 330, dmg: 1.3, slow: 1.2, pose: 'grab', fx: 'clutch' }) },
   ] },
   skeleton: { name: '骸骨', hp: 34, dmg: 12, speed: 74, r: 6, poise: 16, weak: BONE, near: 26, ai: 'melee', sound: 'bone', moves: [
     { id: 'slash', min: 0, max: 32, cd: 0.9, run: (g, f) => blow(g, f, { wind: 0.42, rec: 0.36, reach: 38, w: 1.7, lunge: 70, type: 'cut' }) },
     { id: 'two', min: 0, max: 34, cd: 4, w: 0.7, *run(g, f) { yield* blow(g, f, { wind: 0.45, rec: 0.12, reach: 38, w: 1.7, lunge: 120, type: 'cut' }); yield* blow(g, f, { wind: 0.3, rec: 0.6, reach: 40, w: 2, lunge: 150, type: 'cut', dmg: 1.2 }); } },
   ] },
   archer: { name: '骸の射手', hp: 28, dmg: 11, speed: 64, r: 6, poise: 12, weak: BONE, near: 210, ai: 'ranged', sound: 'bone', moves: [
-    { id: 'shot', min: 40, max: 330, cd: 1.7, run: (g, f) => bolt(g, f, { wind: 0.62, rec: 0.4, speed: 290, look: 'foearrow' }) },
-    { id: 'kick', min: 0, max: 30, cd: 2.5, run: (g, f) => blow(g, f, { wind: 0.35, rec: 0.4, reach: 28, w: 1.4, dmg: 0.6, push: 260 }) },
+    { id: 'shot', min: 40, max: 330, cd: 1.7, run: (g, f) => bolt(g, f, { wind: 0.62, rec: 0.4, speed: 290, look: 'foearrow', pose: 'shoot' }) },
+    { id: 'kick', min: 0, max: 30, cd: 2.5, run: (g, f) => blow(g, f, { wind: 0.35, rec: 0.4, reach: 28, w: 1.4, dmg: 0.6, push: 260, pose: 'kick', fx: 'kick' }) },
   ] },
   wraith: { name: '死霊', hp: 36, dmg: 13, speed: 62, r: 6, poise: 26, weak: GHOST, near: 110, ai: 'fly', walls: 'through', nobody: true, sound: 'ghost', moves: [
     { id: 'wail', min: 30, max: 220, cd: 2.4, run: (g, f) => bolt(g, f, { wind: 0.6, rec: 0.5, speed: 150, look: 'wisp', type: 'taint', home: 1.6, slow: 1 }) },
@@ -124,8 +123,8 @@ export const FOES: Record<string, FoeDef> = {
     { id: 'pole', min: 0, max: 40, cd: 1.6, run: (g, f) => blow(g, f, { wind: 0.5, rec: 0.5, reach: 48, w: 1.4, push: 170 }) },
   ] },
   hanged: { name: '吊られ屍', hp: 38, dmg: 12, speed: 70, r: 6, poise: 18, weak: FLESH, near: 60, ai: 'melee', sound: 'flesh', moves: [
-    { id: 'whip', min: 20, max: 96, cd: 1.8, run: (g, f) => blow(g, f, { wind: 0.52, rec: 0.45, shape: 'line', reach: 104, w: 7, type: 'cut', slow: 0.8, fx: 'whip' }) },
-    { id: 'choke', min: 50, max: 130, cd: 6, run: (g, f) => blow(g, f, { wind: 0.75, rec: 0.7, shape: 'line', reach: 130, w: 9, dmg: 0.7, root: 0.9, push: -300, fx: 'whip' }) },
+    { id: 'whip', min: 20, max: 96, cd: 1.8, run: (g, f) => blow(g, f, { wind: 0.52, rec: 0.45, shape: 'line', reach: 104, w: 7, type: 'cut', slow: 0.8, fx: 'whip', pose: 'whip' }) },
+    { id: 'choke', min: 50, max: 130, cd: 6, run: (g, f) => blow(g, f, { wind: 0.75, rec: 0.7, shape: 'line', reach: 130, w: 9, dmg: 0.7, root: 0.9, push: -300, fx: 'rope', pose: 'choke' }) },
   ] },
   horse: { name: '骸の馬', hp: 74, dmg: 18, speed: 96, r: 10, poise: 44, weak: BONE, near: 120, ai: 'melee', sound: 'bone', xp: 1.7, moves: [
     { id: 'charge', min: 60, max: 280, cd: 2.6, run: (g, f) => charge(g, f, { wind: 0.7, dist: 270, speed: 420, rec: 0.7, heavy: true, w: 15 }) },
@@ -140,6 +139,11 @@ export const FOES: Record<string, FoeDef> = {
   cart: { name: '骸の荷車', hp: 150, dmg: 22, speed: 40, r: 13, poise: 90, weak: WOOD, near: 40, ai: 'melee', walls: 'break', sound: 'wood', xp: 2.2, moves: [
     { id: 'ram', min: 30, max: 200, cd: 3.5, run: (g, f) => charge(g, f, { wind: 0.9, dist: 180, speed: 260, rec: 1, heavy: true, w: 19, walls: 3 }) },
     { id: 'crush', min: 0, max: 40, cd: 2, run: (g, f) => blow(g, f, { wind: 0.8, rec: 0.6, shape: 'circle', ahead: 18, reach: 38, push: 240, heavy: true, walls: 2 }) },
+  ] },
+  // 門破り：人には目もくれず、丸太で壁と門を突く。突く前に大きく引くので、その間に崩せば丸太を取り落とす。
+  rammer: { name: '門破り', hp: 140, dmg: 17, speed: 66, r: 10, poise: 62, weak: { ...FLESH, pierce: 0.15 }, near: 26, ai: 'melee', walls: 'break', sound: 'flesh', xp: 2.2, moves: [
+    { id: 'batter', min: 0, max: 40, cd: 1.6, run: (g, f) => blow(g, f, { wind: 0.85, rec: 0.75, shape: 'line', reach: 58, w: 12, lunge: 170, push: 300, heavy: true, walls: 4 }) },
+    { id: 'charge', min: 60, max: 190, cd: 5, run: (g, f) => charge(g, f, { wind: 0.9, dist: 200, speed: 270, rec: 1.1, heavy: true, w: 14, walls: 5 }) },
   ] },
   bell: { name: '鳴る鐘', hp: 86, dmg: 13, speed: 30, r: 10, poise: 70, weak: { blunt: 0.4, cut: -0.4, pierce: -0.4 }, near: 150, ai: 'support', sound: 'metal', xp: 2, moves: [
     { id: 'toll', min: 0, max: 260, cd: 4, *run(g, f) { pose(f, 'attack', 1.5, 0.9); g.tell(f, circle(f.x, f.y, 96), 0.9); yield 0.9; g.fx({ k: 'bell', x: f.x, y: f.y, r: 96 }); foeStrike(g, f, circle(f.x, f.y, 96), dmgOf(f), 'blunt', { slow: 1.4, push: 60 }); if (g.foes.length < 90) for (let i = 0; i < 2; i++) g.rise('zombie', f.x + g.rng.range(-70, 70), f.y + g.rng.range(-70, 70), f.level, f); yield 0.8; } },

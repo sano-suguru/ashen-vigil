@@ -119,7 +119,8 @@ export class Xray {
       x.globalCompositeOperation = 'source-in';
       outline(p.src, p.tint, p.hero).draw(x, p.x0 - ox, p.y0 - oy, p.x1 - p.x0, p.y1 - p.y0);
       x.globalCompositeOperation = 'source-over';
-      o.globalAlpha = night * p.alpha;
+      // 主人公は手前の物を抜いて姿が見えている。足元や肩が少し掛かっただけの時まで縁を引くと、水色の切れ端が浮いて見える。
+      o.globalAlpha = night * p.alpha * (p.hero && !p.bury ? Math.min(1, Math.max(0, (p.hid - 0.35) / 0.35)) : 1);
       x.flush();
       o.image(tmp.tex, 0, 0, W, H, ox, oy, W, H);
       o.flush();
