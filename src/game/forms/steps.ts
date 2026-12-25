@@ -9,7 +9,7 @@ export interface Step { s: readonly Shape[]; wind: number; /** 立っていれ�
 export const FAR = 600;
 
 /** 予兆と打ち込みを順に繰り返す。一度の打ち込みで受けるのは、形が重なっていても一つだけ。 */
-export function* steps(g: Game, f: Foe, list: readonly Step[], o: { type: Wound; fx: string; pose: string; dmg?: number; rec: number }): Script {
+export function* steps(g: Game, f: Foe, list: readonly Step[], o: { type: Wound; fx: string; pose: string; dmg?: number; rec: number; /** 打った絵を、形ごとに置く（なければ fx を形の真ん中に一つ）。 */ show?(q: Shape): void }): Script {
   for (const { s, wind, safe } of list) {
     pose(f, o.pose, wind + 0.12, wind);
     for (const q of s) g.tell(f, q, wind);
@@ -20,9 +20,9 @@ export function* steps(g: Game, f: Foe, list: readonly Step[], o: { type: Wound;
       const on = inShape(q, g.hero.x, g.hero.y, g.hero.r);
       foeStrike(g, f, q, dmgOf(f) * (o.dmg ?? 1.1), o.type, { push: 120, spare: on && done });
       done ||= on;
-      g.fx({ k: o.fx, x: q.x, y: q.y, a: q.dir, r: q.r, type: o.type });
+      if (o.show) o.show(q); else g.fx({ k: o.fx, x: q.x, y: q.y, a: q.dir, r: q.r, type: o.type });
     }
     yield 0.12;
   }
-  pose(f, 'stagger', o.rec); yield o.rec;
+  if (o.rec) { pose(f, 'stagger', o.rec); yield o.rec; }
 }
