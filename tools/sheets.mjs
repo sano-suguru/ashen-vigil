@@ -163,7 +163,8 @@ const RUNS = {
     for (const kind of only ?? ['fieldset', 'marshset', 'highset', 'cityset']) {
       await field();
       const n = await s.run(async (kind) => (await import('/src/art/models.ts')).MODEL_VARIANTS[kind], kind);
-      await s.run(async ([kind, n]) => { const g = window.lychgate.game; for (let v = 0; v < n; v++) { at(); g.hero.x += 900; const p = g.zone.put(kind, v, HOME.x, HOME.y, 0.5); stage.cam(HOME.x, HOME.y, 2); stage.settle(4); stage.cells.push({ img: stage.crop(HOME.x, HOME.y, 300, 260, 24), label: `${v}` }); g.zone.props.splice(g.zone.props.indexOf(p), 1); } }, [kind, n]);
+      // 描画は区画に入った時の物だけを覚えるので、先に全種を隠して置いてから覚え直させ、一つずつ見せる。
+      await s.run(async ([kind, n]) => { const g = window.lychgate.game, all = Array.from({ length: n }, (_, v) => g.zone.put(kind, v, HOME.x, HOME.y, 0.5, { hidden: true })); g.zoneStamp++; at(); stage.settle(4); await new Promise((r) => setTimeout(r, 300)); for (const p of all) { at(); g.hero.x += 900; p.hidden = false; stage.cam(HOME.x, HOME.y, 2); stage.settle(4); stage.cells.push({ img: stage.crop(HOME.x, HOME.y, 300, 290, 40), label: `${p.variant}` }); p.hidden = true; } }, [kind, n]);
       if (n) await s.sheet(`${out}/props-${kind}${dark ? '-dark' : ''}.png`, 6, kind);
     }
   },

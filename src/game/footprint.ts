@@ -6,6 +6,7 @@
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from './constants';
 import { FOOTPRINT_DATA } from './footprint-data';
 import { LAND_KINDS, LAND_N } from '../world/land';
+import { LOCAL, localCount } from '../world/land/common';
 // Vitest でループの中の import した値が遅くならないよう、ローカル変数にコピーする（AGENTS.md）。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_;
 
@@ -101,7 +102,9 @@ export function eachFootCell(f: Footprint, x: number, y: number, rot: number, ea
 /** 道や広場をまたぐ物と、踏み越えて歩ける物（塞がない）。 */
 export const WALK_THROUGH = new Set(['farm', 'rubble', 'tuft', 'stones', 'bonebits', 'scrap', 'arms', 'reeds', 'bush', 'relic', 'keepsword', 'spikes', 'firepot']);
 /** 木と小さな物は、幹のまわりの円だけを塞ぐ（枝の広がりは塞がない）。 */
-export const ROUND: Record<string, number> = { tree: 6, stump: 5, pot: 4, crate: 6, brazier: 6, noticeboard: 7, saint: 8, wayshrine: 7, snag: 6, boulder: 9, wetrock: 6, driftwood: 0, gibbet: 5, ballista: 9, holylamp: 6, chest: 7 };
+export const ROUND: Record<string, number> = { tree: 6, stump: 5, pot: 4, crate: 6, brazier: 6, noticeboard: 7, saint: 8, wayshrine: 7, snag: 6, boulder: 9, wetrock: 6, driftwood: 0, gibbet: 5, ballista: 9, holylamp: 6, chest: 7, 'brazier:2': 10, 'brazier:3': 12, 'brazier:4': 17 };
+/** 物が円で塞ぐ時の半径。土地ごとの火鉢のように、型で太さが違う物は `種類:型` で引く。 */
+export const roundOf = (p: { kind: string; variant: number }): number | undefined => ROUND[`${p.kind}:${p.variant}`] ?? ROUND[p.kind];
 
 /**
  * 表に入れる形：[形の名前, モデルの名前, 型, モデルのマス一つの大きさ]。
@@ -112,9 +115,12 @@ export function footSources(): [string, string, number, number][] {
   const B = 2.5;
   const add = (m: string, n: number, s: number) => { for (let v = 0; v < n; v++) out.push([`${m}:${v}`, m, v, s]); };
   add('house', 7, B); add('townhouse', 24, B); add('burnthouse', 3, 1); add('smithy', 3, B); add('ruin', 6, B); add('landmark', 12, B); add('townmark', 4, B); add('execution', 14, B); for (const k of LAND_KINDS) add(k, LAND_N[k], B);
-  for (const m of ['chapel', 'shrine', 'woodchapel', 'handcart', 'storehouse', 'well', 'watchtower', 'cathedral', 'citygate', 'markethall', 'fountain', 'belltower', 'ossuary', 'cryptgate', 'landing', 'camp', 'altar', 'wreckcart']) add(m, 1, m === 'camp' || m === 'wreckcart' ? 1 : B);
-  add('citywall', 6, B); add('walltower', 2, B); add('sanctumwall', 1, B); add('stall', 4, B); add('oratory', 2, B); add('tomb', 8, B); add('barricade', 2, B); add('colossus', 3, B); add('colonnade', 2, B); add('pyre', 2, B);
-  add('rock', 4, 1.3); add('gravestone', 7, 1.3); add('wreck', 5, 1.3); add('stonewall', 3, B); add('palisade', 4, B); add('palisade_gate', 1, B);
+  for (const m of ['chapel', 'shrine', 'woodchapel', 'handcart', 'storehouse', 'well', 'watchtower', 'cathedral', 'citygate', 'markethall', 'fountain', 'belltower', 'ossuary', 'landing', 'camp', 'altar', 'wreckcart']) add(m, 1, m === 'camp' || m === 'wreckcart' ? 1 : B);
+  add('citywall', 6, B); add('walltower', 2, B); add('sanctumwall', 1, B); add('stall', 4, B); add('oratory', 2, B); add('tomb', 8, B); add('barricade', localCount('barricade'), B); add('colossus', 3, B); add('colonnade', 2, B); add('pyre', 2, B);
+  add('rock', 4, 1.3); add('gravestone', localCount('gravestone'), 1.3); add('wreck', 5, 1.3); add('stonewall', localCount('stonewall'), B); add('palisade', localCount('palisade'), B); add('palisade_gate', 1, B);
+  add('cryptgate', localCount('cryptgate'), B);
+  // 本拠地の低い生け垣は踏み越えて歩けるが、土地の垣は編み垣や石板で、膝より高い所が続く。
+  for (let v = LOCAL.hedge[0]; v < localCount('hedge'); v++) out.push([`hedge:${v}`, 'hedge', v, B]);
   add('lychgate', 1, B); add('herbbench', 1, 1);
   return out;
 }

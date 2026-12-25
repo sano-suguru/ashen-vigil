@@ -38,9 +38,10 @@ export const TOWNHOUSE_JET = 2;
 
 /**
  * 篝火の炎の根元の高さ（ワールドの単位。型ごと）。0 は村の低い石の台の鉄の鉢、1 は聖都の白い台座の青銅の大鉢
- * （art/models.ts の brazier と art/holycity.ts の holyFireBowl。炎の描画と夜の灯りが同じ高さを使う）。
+ * （art/models.ts の brazier と art/holycity.ts の holyFireBowl）。2 から後ろは、農地の槍の篝・沼の泥の火床・高地の石の炉
+ * （world/land/common.ts、art/land/common.ts）。炎の描画と夜の灯りが同じ高さを使う。
  */
-export const BRAZIER_FIRE_Z = [11, 41] as const;
+export const BRAZIER_FIRE_Z = [11, 41, 36, 18, 5] as const;
 export const CHAPEL_WINDOWS: readonly (readonly [number, number, 's' | 'n', 0 | 1])[] = [[20, 29, 's', 0], [34, 29, 's', 1], [27, 11, 'n', 1]];
 /** 聖都の大聖堂の薔薇窓の真ん中（モデルのマス。正面の壁の外の面。art/holycity.ts の cathedral が描き、夜に light.ts が灯す）。 */
 export const CATHEDRAL_ROSE = { x: 37, y: 104, z: 43 } as const;

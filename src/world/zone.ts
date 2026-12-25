@@ -1,6 +1,6 @@
 // 区画（本拠地・土地・探索場所・地下）。地形と物と、歩けるマスを持つ。遊びの状態（敵・主人公・落とし物）は Game が持つ。
 import { WORLD_W, WORLD_H, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, PROP_SCALE, BUILDING_SCALE } from '../game/constants';
-import { footprint, eachFootCell, WALK_THROUGH, ROUND } from '../game/footprint';
+import { footprint, eachFootCell, WALK_THROUGH, roundOf } from '../game/footprint';
 import { CliffMap } from './cliffs';
 import { Terrain } from './terrain';
 import { WaterField, type River, type Lake } from './water';
@@ -145,8 +145,8 @@ export class Zone {
 
   /** 物の塞ぐ所が、cells のどれかに掛かるか。 */
   covers(p: Prop, cells: ReadonlySet<number>): boolean {
-    if (p.low || WALK_THROUGH.has(p.kind) || p.kind === 'cliff' || ROUND[p.kind] === 0) return false;
-    const f = footprint(`${p.kind}:${p.variant}`) ?? footprint(`${p.kind}:0`), round = ROUND[p.kind] ?? 0;
+    if (p.low || WALK_THROUGH.has(p.kind) || p.kind === 'cliff' || roundOf(p) === 0) return false;
+    const f = footprint(`${p.kind}:${p.variant}`) ?? footprint(`${p.kind}:0`), round = roundOf(p) ?? 0;
     let on = false;
     // マスの真ん中に一つも掛からない小さな物は、block と同じく小さな丸で見る。
     if (round || !f || !eachFootCell(f, p.x, p.y, p.rot ?? 0, (k) => { if (cells.has(k)) on = true; })) for (const k of cells) if (Math.hypot((k % GRID_W) * CELL + 4 - p.x, Math.floor(k / GRID_W) * CELL + 4 - p.y) <= (round || 4) + 4) { on = true; break; }
@@ -156,7 +156,7 @@ export class Zone {
   /** 物の塞ぐマスを塗る（FREE で空ける）。 */
   block(p: Prop, to: number): void {
     if (p.low || WALK_THROUGH.has(p.kind) || p.kind === 'cliff') return;
-    const round = ROUND[p.kind];
+    const round = roundOf(p);
     if (round === 0) return;
     this.navStamp++;
     if (round) { this.disc(p.x, p.y, round, to); return; }
