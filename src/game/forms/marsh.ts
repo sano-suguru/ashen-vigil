@@ -4,7 +4,7 @@ import type { Foe, Omen, Wound } from '../types';
 import { pose, face, charge, dmgOf, type Move, type Script } from '../foes';
 import { circle, ring, arc, line, foeStrike, inShape, type Shape } from '../combat';
 import { sweepBeam } from '../bosses';
-import { FAR, strew } from './steps';
+import { FAR, strew, onSafe } from './steps';
 import { MARSHHOLD } from '../../world/land/marshhold';
 import { holds, lees, sheltered, fell } from '../holds';
 
@@ -17,7 +17,7 @@ function* beats(g: Game, f: Foe, list: readonly (() => Beat)[], o: { type: Wound
     for (const q of [...b.s, ...(b.mark ?? [])]) g.tell(f, q, b.wind, false, false, b.omen);
     for (const q of b.safe ?? []) g.tell(f, q, b.wind, true, true);
     yield b.wind;
-    const h = g.hero; let done = !!b.spare?.() || !!b.safe?.some((q) => inShape(q, h.x, h.y, 0));
+    const h = g.hero; let done = !!b.spare?.() || !!b.safe?.some((q) => onSafe(g, q));
     for (const q of b.s) { const on = inShape(q, h.x, h.y, h.r); foeStrike(g, f, q, dmgOf(f) * (o.dmg ?? 1.1), o.type, { push: 120, spare: on && done }); done ||= on; o.show(q, b.safe ?? []); }
     b.then?.();
     yield 0.12;

@@ -3,9 +3,9 @@ import type { Game } from '../game';
 import type { Foe } from '../types';
 import { charge, pose, face, dmgOf, type Move } from '../foes';
 import { leapTo } from '../bosses';
-import { arc, circle, line, foeStrike, inShape, type Shape } from '../combat';
+import { arc, circle, line, foeStrike, type Shape } from '../combat';
 import { hypot } from '../../core/math';
-import { FAR, steps, strew } from './steps';
+import { FAR, steps, strew, onSafe } from './steps';
 
 /** 技の中心。大群を率いて来た時は部屋がないので、主人公のいる所にする。 */
 const heart = (g: Game, f: Foe): { x: number; y: number } => (f.horde ? { x: g.hero.x, y: g.hero.y } : { x: f.homeX, y: f.homeY });
@@ -29,7 +29,7 @@ export const CITY_FORMS: Record<string, Move['run']> = {
       const shade = piers.length > 2 ? piers.map((p) => { const d = Math.atan2(p.y - f.y, p.x - f.x); return line(p.x + Math.cos(d) * 12, p.y + Math.sin(d) * 12, d, 150, 27); }) : [0, 1, 2, 3, 4].map((i) => circle(c.x + Math.cos(a + i * 1.2566) * 110, c.y + Math.sin(a + i * 1.2566) * 110, 42));
       const all = circle(f.x, f.y, FAR); g.tell(f, all, wind); for (const s of shade) g.tell(f, s, wind, false, true); g.fx({ k: 'chargeup', x: f.x, y: f.y, n: wind });
       yield wind;
-      foeStrike(g, f, all, dmgOf(f) * 1.2, 'holy', { push: 100, spare: shade.some((s) => inShape(s, h.x, h.y, 0)) });
+      foeStrike(g, f, all, dmgOf(f) * 1.2, 'holy', { push: 100, spare: shade.some((s) => onSafe(g, s)) });
       strew(g, f, 'waxburst', 40, 76, 'holy', { x: f.x, y: f.y })(all, shade); // 灯が届く所は一面に弾け、柱の陰だけが残る
       yield 0.25;
     }

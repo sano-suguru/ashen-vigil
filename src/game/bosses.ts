@@ -7,7 +7,7 @@ import { FIELDHOLD } from '../world/land/fieldhold';
 import { hypot } from '../core/math';
 import { HIGHHOLD as HOLD } from '../world/land/highhold';
 import { fell, holds, lees, sheltered } from './holds';
-import { strew } from './forms/steps';
+import { strew, onSafe } from './forms/steps';
 
 export interface BossDef { id: string; title: string; line: string; phases: readonly number[]; onPhase?(g: Game, f: Foe, phase: number): void }
 
@@ -208,7 +208,7 @@ Object.assign(FOES, {
     M('tide', 0, 900, 14, function* (g, f) {
       const c = f.homeX, e = f.homeY, boards = holds(g, 'raft'), safe = boards.length ? boards.map((p) => circle(p.x, p.y, 50)) : [0, 1, 2].map((i) => { const a = g.rng.range(0, 1) + i * 2.09, d = g.rng.range(90, 170); return circle(c + Math.cos(a) * d, e + Math.sin(a) * d, 52); });
       pose(f, 'attack', 3, 2.2); g.tell(f, circle(c, e, 330), 2.2); for (const s of safe) g.tell(f, s, 2.2, true, true); yield 2.2;
-      const h = g.hero; if (!safe.some((s) => inShape(s, h.x, h.y, -2))) foeStrike(g, f, circle(c, e, 330), dmgOf(f) * 1.6, 'taint', { rot: 0.4 * dmgOf(f) }); strew(g, f, 'mire', 40, 80, 'taint', { x: c, y: e })(circle(c, e, 330), safe); yield 1;
+      if (!safe.some((s) => onSafe(g, s))) foeStrike(g, f, circle(c, e, 330), dmgOf(f) * 1.6, 'taint', { rot: 0.4 * dmgOf(f) }); strew(g, f, 'mire', 40, 80, 'taint', { x: c, y: e })(circle(c, e, 330), safe); yield 1;
     }, { when: P(1), w: 1.4 }),
   ] }),
   root: def({ name: '首吊りの巨木', hp: 2400, dmg: 19, speed: 0, r: 24, poise: 520, weak: { fire: 0.45, cut: 0.1, pierce: -0.12 }, near: 0, ai: 'rooted', rooted: true, sound: 'wood', moves: [

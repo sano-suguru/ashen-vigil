@@ -5,6 +5,7 @@ import { FOES } from '../../src/game/foes';
 import { BOSSES } from '../../src/game/deep-bosses';
 import { WORLD } from '../../src/game/places';
 import { inShape } from '../../src/game/combat';
+import { onSafe } from '../../src/game/forms/steps';
 import { act, arena, foe } from '../helpers/game';
 
 const OWNERS = ['headsman', 'warden', 'swordheap', 'rider', 'toller', 'plague', 'root', 'lampkeeper', 'quarry', 'bones', 'stargazer', 'manor', 'foreman', 'fallenstar', 'nurse', 'heartward', 'reliquary', 'bishop', 'firstkeeper', 'nameless'];
@@ -39,6 +40,11 @@ test('死に際の形は、主ごとに一つずつあり、残りわずかに�
 test.each(OWNERS)('死に際の形は、立ち尽くせば当たり、見てから動けばよけられる：%s', (id) => {
   const seen = [1, 2, 3, 4].map((s) => read(id, s)), stay = [1, 2, 3, 4].map((s) => read(id, s, true)), sum = (l: { hits: number }[]): number => l.reduce((n, r) => n + r.hits, 0);
   expect(sum(stay), id).toBeGreaterThan(1); expect(sum(seen), `${id} ${seen.map((r) => r.hits).join()}`).toBeLessThanOrEqual(2); expect(seen[0].secs, id).toBeLessThan(13);
+});
+
+test('立っていてよい敷石は、縁に足が掛かっていれば守られ、外れていれば守られない', () => {
+  const g = new Game({ seed: 1 }), s = { shape: 'circle', x: 0, y: 0, r: 60, w: 0, dir: 0 } as const;
+  for (const [d, ok] of [[0, true], [59, true], [64, true], [70, false]] as const) { g.hero.x = d; g.hero.y = 0; expect(onSafe(g, s), `${d}`).toBe(ok); }
 });
 
 test('巨木の根に一度掛かっても、次の列は抜けられる', () => {

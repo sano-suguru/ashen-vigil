@@ -8,6 +8,9 @@ export interface Step { s: readonly Shape[]; wind: number; /** 立っていれ�
 /** 主の間を覆い、離れて射る者にも立つ所を選ばせる長さ（主が呼び戻される 560 より遠く）。 */
 export const FAR = 600;
 
+/** 立っていてよい所に、足が掛かっているか。体の中心で決めると、敷石の縁に立って見えるのに当たる。 */
+export const onSafe = (g: Game, s: Shape): boolean => inShape(s, g.hero.x, g.hero.y, 5);
+
 /** 打った所に、小さな絵を散らす。形は主の間より大きいので、真ん中から 330 までに置き、立っていてよい所（safe）は空ける。並びは黄金角で均し、乱数を使わない（絵のために g.rng を進めない）。 */
 export const strew = (g: Game, f: Foe, k: string, r: number, gap: number, type: Wound, at?: { x: number; y: number }) => (q: Shape, safe: readonly Shape[] = []): void => {
   const span = 330, n = Math.round((span / gap) ** 2 * 3.1), c = at ?? { x: f.homeX, y: f.homeY }; let put = 0;
@@ -20,7 +23,7 @@ export function* steps(g: Game, f: Foe, list: readonly Step[], o: { type: Wound;
     for (const q of s) { const t = g.tell(f, q, wind); if (o.omen) t.omen = o.omen; }
     if (safe) g.tell(f, safe, wind, false, true);
     yield wind;
-    let done = !!safe && inShape(safe, g.hero.x, g.hero.y, 0);
+    let done = !!safe && onSafe(g, safe);
     for (const q of s) {
       const on = inShape(q, g.hero.x, g.hero.y, g.hero.r);
       foeStrike(g, f, q, dmgOf(f) * (o.dmg ?? 1.1), o.type, { push: 120, spare: on && done });

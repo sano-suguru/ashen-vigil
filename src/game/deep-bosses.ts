@@ -9,7 +9,7 @@ import { arc, circle, line, ring, foeStrike, inShape, stagger, type Shape } from
 import { FIELDHOLD } from '../world/land/fieldhold';
 import { HIGHHOLD as HOLD } from '../world/land/highhold';
 import { holds, fell, kindle } from './holds';
-import { strew } from './forms/steps';
+import { strew, onSafe } from './forms/steps';
 
 /** 部屋じゅうの技の中心。大群を率いて来た時は部屋がないので、主人公のいる所にする。 */
 const heart = (g: Game, f: Foe): { x: number; y: number } => (f.horde ? { x: g.hero.x, y: g.hero.y } : { x: f.homeX, y: f.homeY });
@@ -222,7 +222,7 @@ Object.assign(FOES, {
     M('eclipse', 0, 900, 12, function* (g, f) {
       const { x, y } = heart(g, f), a0 = g.rng.range(0, 6.28), n = f.phase ? 2 : 3, lit = f.horde ? [] : holds(g, 'rushlight'), safe = lit.length ? lit.map((p) => circle(p.x, p.y, 54)) : Array.from({ length: n }, (_, i) => { const a = a0 + (i * 6.283) / n, d = g.rng.range(80, 190); return circle(x + Math.cos(a) * d, y + Math.sin(a) * d, 50); });
       pose(f, 'guard', 2.6, 2); g.tell(f, circle(x, y, 380), 2); for (const s of safe) g.tell(f, s, 2, true, true);
-      yield 2; const h = g.hero; if (!safe.some((s) => inShape(s, h.x, h.y, -4))) foeStrike(g, f, circle(x, y, 380), dmgOf(f) * 1.5, 'fire', { burn: 0.3 });
+      yield 2; if (!safe.some((s) => onSafe(g, s))) foeStrike(g, f, circle(x, y, 380), dmgOf(f) * 1.5, 'fire', { burn: 0.3 });
       strew(g, f, 'blast', 38, 74, 'fire', { x, y })(circle(x, y, 380), safe); if (lit.length > 2) { const p = g.rng.pick(lit); fell(g, 'rushlight', circle(p.x, p.y, 1)); } yield 1.1;
     }, { w: 1.3 }),
     M('wax', 0, 700, 6, function* (g, f) { pose(f, 'heave', 1.5, 0.7); drops(g, f, { n: 9 + f.phase * 5, r: 30, wind: 0.85, every: 0.13, spread: 170, type: 'fire', fx: 'blast', leave: 'fire' }); yield 1.6; }),
