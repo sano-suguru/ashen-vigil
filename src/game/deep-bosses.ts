@@ -88,7 +88,7 @@ Object.assign(FOES, {
     }),
   ] }),
   // 掘る拍子で打つ。三つ目は必ず溜めが長く、慌てて避けると当たる。
-  foreman: def({ name: '掘りやめぬ頭', hp: 2250, dmg: 25, speed: 50, r: 16, poise: 440, weak: { blunt: 0.2, holy: 0.1, pierce: -0.12 }, near: 52, sound: 'armor', moves: [
+  foreman: def({ name: '掘りやめぬ頭', hp: 2250, dmg: 20, speed: 50, r: 16, poise: 440, weak: { blunt: 0.2, holy: 0.1, pierce: -0.12 }, near: 52, sound: 'armor', moves: [
     M('rhythm', 0, 100, 2.4, function* (g, f) { for (const w of [0.5, 0.36, 0.95]) yield* blow(g, f, { wind: w, rec: w > 0.9 ? 0.1 : 0.06, shape: 'circle', ahead: 42, reach: 50, dmg: w > 0.9 ? 1.5 : 0.85, heavy: w > 0.9, lunge: 120, pose: w > 0.9 ? 'slam' : 'chop' }); cave(g, f, circle(f.x + Math.cos(f.heading) * 42, f.y + Math.sin(f.heading) * 42, 50)); yield 0.8; }),
     M('seam', 0, 460, 5, (g, f) => spokes(g, f, { n: f.phase ? 5 : 3, len: 330, w: 17, wind: 0.8, rec: 0.7, times: 2 + f.phase, type: 'blunt', pose: 'slam', fx: 'crackline' })),
     M('cavein', 0, 900, 8, function* (g, f) { yield* blow(g, f, { wind: 0.7, rec: 0.1, shape: 'circle', reach: 70, heavy: true, pose: 'slam' }); g.fx({ k: 'quake', x: f.x, y: f.y }); cave(g, f, circle(f.x, f.y, 90)); drops(g, f, { n: f.phase ? 18 : 11, r: 34, wind: 1, every: 0.12, spread: 210, dmg: 1.1, lead: 0.3 }); yield 2; }),
@@ -112,7 +112,7 @@ Object.assign(FOES, {
   ] }),
   // 最後の番人の前の年の番人。突きと構えだけで攻め、二つ目の形で影が一拍遅れて同じ技を繰り返す。
   // 名の石は、走る影も削る筋も止める。主は石へ自分の名を彫りに戻り、彫り切れば癒える。彫る間に打てば、石が割れて下敷きになる。
-  nameless: def({ name: '名を消された番人', hp: 2500, dmg: 27, speed: 90, r: 11, poise: 330, weak: { holy: 0.1 }, near: 54, sound: 'armor', moves: [
+  nameless: def({ name: '名を消された番人', hp: 2500, dmg: 23, speed: 90, r: 11, poise: 330, weak: { holy: 0.1 }, near: 54, sound: 'armor', moves: [
     M('pair', 0, 80, 1.7, function* (g, f) { yield* blow(g, f, { wind: 0.4, rec: 0.08, reach: 70, w: 2.4, type: 'cut', lunge: 170, dmg: 0.8, pose: 'sweep' }); yield* blow(g, f, { wind: 0.34, rec: 0.6, shape: 'line', reach: 130, w: 14, type: 'pierce', lunge: 200, dmg: 1.1 }); }),
     M('erase', 50, 420, 4, function* (g, f) {
       const n = f.phase ? 3 : 2;
@@ -161,7 +161,7 @@ Object.assign(FOES, {
     M('hung', 0, 900, 15, (g, f) => call(g, f, ['hanged', 'hanged', 'hanged', ...(f.phase ? ['hanged'] : [])], { r: 160 }), { w: 0.6 }),
   ] }),
   // 投げた剣は地に残り、しばらくして手元へ帰る。剣と主の間に立たない。
-  swordchild: def({ name: '剣拾いの子', hp: 1700, dmg: 21, speed: 104, r: 9, poise: 240, weak: { blunt: 0.12, holy: 0.2 }, near: 44, sound: 'metal', moves: [
+  swordchild: def({ name: '剣拾いの子', hp: 1700, dmg: 18, speed: 104, r: 9, poise: 240, weak: { blunt: 0.12, holy: 0.2 }, near: 44, sound: 'metal', moves: [
     M('stabs', 0, 76, 1.6, function* (g, f) { const n = 2 + f.phase; for (let i = 0; i < n; i++) yield* blow(g, f, { wind: i ? 0.3 : 0.45, rec: i === n - 1 ? 0.7 : 0.06, shape: 'line', reach: 92, w: 12, type: 'pierce', lunge: 190, dmg: 0.8 }); }),
     M('recall', 60, 900, 6, function* (g, f) {
       const n = 4 + f.phase * 3, at: { x: number; y: number }[] = [], a0 = g.rng.range(0, 6.28);
