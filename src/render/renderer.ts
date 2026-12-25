@@ -31,7 +31,7 @@ import { ambient, FOG, MOON, SHEEN, mixRgb, sunState, weatherOf, type SunState, 
 import { arcPts, circlePts, dotEllipse, edgeRegion, fillPoly, project, strokePoly, type Color } from './brush';
 import { Effects, RANK_RGB } from './effects';
 import { SunShadows } from './shadows';
-import { drawOmens, put } from './omens';
+import { drawBrews, drawOmens, put } from './omens';
 import type { Cel } from './cels';
 import { LOW_CUE, bellCel, cueOf, fireCel, flyCel, glintCel, hemCel, kegCel, lanternCel, markCel, patchCel, shroudCel, smokeCel, stuckCel, trapCel, wardCel } from './hazards';
 import { billCel, glassCel } from './boons';
@@ -228,7 +228,7 @@ export class Renderer {
     this.gatherBridges(view);
     this.fx.drawGround(ctx, p.emission, cam, this.nrmK, dk);
     this.drawPatches(g, px, v.time);
-    if (!v.scenery) drawOmens(ctx, p.emission, cam, this.nrmK, dk, g.tells, { all: this.allTells, glow: this.fx.glow, hidden: (t) => this.veiled(g, t), kind: (t) => g.foes.find((f) => f.id === t.foe)?.kind ?? '' });
+    if (!v.scenery) drawOmens(ctx, p.emission, cam, this.nrmK, dk, g.tells, { all: this.allTells, glow: this.fx.glow, hidden: (t) => this.veiled(g, t) });
     if (v.ghost) this.drawGhostRange(v, px);
     pm('地面の印');
     this.xray.begin(); this.sunShadows.begin();
@@ -243,7 +243,7 @@ export class Renderer {
     pm('物と人物');
     const sc = this.nrmK;
     p.emission.additive();
-    this.drawShots(g);
+    this.drawShots(g); if (!v.scenery) drawBrews(ctx, p.emission, cam, this.nrmK, g.tells, v.time);
     this.fx.drawLights(p.emission, cam, sc, dk);
     this.fx.drawMotes(ctx, p.emission, cam, px, sc);
     this.spawnAir(g, v, view);

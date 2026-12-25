@@ -1,20 +1,13 @@
 // 高地と灰の荒野の主の、最後の形。どれも、その者が死ぬ前に見た物で主の間を満たす。
 import type { Game } from '../game';
-import type { Foe, Wound } from '../types';
+import type { Foe } from '../types';
 import { blow, charge, face, pose, type Move } from '../foes';
-import { arc, circle, inShape, line, ring, type Shape } from '../combat';
+import { arc, circle, line, ring, type Shape } from '../combat';
 import { HIGHHOLD as HOLD } from '../../world/land/highhold';
-import { FAR, steps } from './steps';
+import { FAR, steps, strew } from './steps';
 
-/** 打った所に、小さな絵を散らす。形は主の間より大きいので、真ん中から 330 までに置く。並びは黄金角で均し、乱数を使わない（絵のために g.rng を進めない）。 */
-const strew = (g: Game, f: Foe, k: string, r: number, gap: number, type: Wound) => (q: Shape): void => {
-  const span = 330, n = Math.round((span / gap) ** 2 * 3.1); let put = 0;
-  for (let i = 0; i < n && put < 26; i++) { const d = span * Math.sqrt((i + 0.5) / n), a = i * 2.39996, x = f.homeX + Math.cos(a) * d, y = f.homeY + Math.sin(a) * d; if (!inShape(q, x, y, -r * 0.5)) continue; g.fx({ k, x, y, a, r, type }); put++; }
-};
-/** 主の間を貫く扇。遠い弧一本では足元に何も出ないので、内にも同じ向きの弧を重ね、どこに立っていても危ない側が読めるようにする（当たるのは一度だけ）。 */
-const fan = (x: number, y: number, dir: number, w: number): Shape[] => [FAR, 330, 190, 96].map((r) => arc(x, y, dir, r, w));
-/** 重ねた弧のうち、いちばん外の一つだけで絵を出す。 */
-const once = (show: (q: Shape) => void) => (q: Shape): void => { if (q.r === FAR) show(q); };
+/** 主の間を貫く扇。 */
+const fan = (x: number, y: number, dir: number, w: number): Shape[] => [arc(x, y, dir, FAR, w)];
 /** 主の間に、まだ立っている黒い石。 */
 const stones = (g: Game, f: Foe): { x: number; y: number }[] => g.zone.posts.filter((p) => p.kind === 'highhold' && p.variant === HOLD.SHARD && Math.hypot(p.x - f.homeX, p.y - f.homeY) < 320);
 
@@ -24,7 +17,7 @@ export const HIGH_FORMS: Record<string, Move['run']> = {
   // 巨人の両の手が、谷の片側ずつを押さえる。押さえられた所の骨の束は潰れ、もう誰の体にもならない。
   *bones(g, f) {
     const x = f.homeX, y = f.homeY, a = face(g, f), show = strew(g, f, 'quake', 52, 84, 'blunt');
-    yield* steps(g, f, [0, 3.1416, 1.5708, -1.5708].map((d, i) => ({ s: fan(x, y, a + d, 2.95), wind: i ? 1.05 : 1.4 })), { type: 'blunt', fx: 'quake', pose: 'heave', rec: 2.2, show: once((q) => { show(q); g.smash(q); }) });
+    yield* steps(g, f, [0, 3.1416, 1.5708, -1.5708].map((d, i) => ({ s: fan(x, y, a + d, 2.95), wind: i ? 1.05 : 1.4 })), { type: 'blunt', fx: 'quake', pose: 'heave', rec: 2.2, show(q) { show(q); g.smash(q); } });
   },
   // 落ちない所を先に告げてから、そのとおりに落とす。
   *stargazer(g, f) {
@@ -47,7 +40,7 @@ export const HIGH_FORMS: Record<string, Move['run']> = {
   // もう一段だけ。螺旋の段が足元から下へ抜けていき、残る二つの踏み板だけが、一段ずつ回る。掘り切ると、膝をつく。
   *foreman(g, f) {
     const x = f.homeX, y = f.homeY, a0 = face(g, f) + 0.4, t = g.rng.chance(0.5) ? 1 : -1, open = 1.05, w = Math.PI - open;
-    yield* steps(g, f, [0, 1, 2, 3, 4].map((i) => ({ s: [0, Math.PI].flatMap((d) => fan(x, y, a0 + t * i * 0.56 + Math.PI / 2 + d, w)), wind: i ? 1.1 : 1.5 })), { type: 'blunt', fx: 'rock', pose: 'slam', rec: 0, show: once(strew(g, f, 'rock', 42, 78, 'blunt')) });
+    yield* steps(g, f, [0, 1, 2, 3, 4].map((i) => ({ s: [0, Math.PI].flatMap((d) => fan(x, y, a0 + t * i * 0.56 + Math.PI / 2 + d, w)), wind: i ? 1.1 : 1.5 })), { type: 'blunt', fx: 'rock', pose: 'slam', rec: 0, show: strew(g, f, 'rock', 42, 78, 'blunt') });
     pose(f, 'kneel', 2.6); yield 2.6;
   },
   // 殻の外が見えた晩。光が主の間を満たし、冷えた黒い石の陰だけが残る。石が残っていなければ、自分の殻の欠片を落として陰を作る。
@@ -63,7 +56,7 @@ export const HIGH_FORMS: Record<string, Move['run']> = {
       const safe = circle(shade.x, shade.y, 48), dark = Math.atan2(shade.y - star.y, shade.x - star.x), wind = Math.max(i ? 1.05 : 1.4, 0.55 + Math.hypot(shade.x - h.x, shade.y - h.y) / 115);
       yield* steps(g, f, [{ s: [circle(hx, hy, FAR)], safe, wind }], { type: 'holy', fx: 'nova', pose: 'heave', rec: 0, show: () => {
         g.fx({ k: 'starnova', x: f.x, y: f.y, r: 120, type: 'holy' });
-        for (let k = 1; k < 15; k++) g.fx({ k: 'starline', x: f.x, y: f.y, a: dark + (k / 15) * 6.283, r: 400, type: 'holy' }); // 陰の向きにだけ、光の筋が通らない
+        for (let k = 1; k < 15; k += 2) g.fx({ k: 'starline', x: f.x, y: f.y, a: dark + (k / 15) * 6.283, r: 400, type: 'holy' }); // 陰の向きにだけ、光の筋が通らない
       } });
     }
     pose(f, 'stagger', 2.4); yield 2.4;

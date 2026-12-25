@@ -41,13 +41,13 @@ export const pose = (f: Foe, name: string, dur: number, hit = dur): void => { f.
 export const face = (g: Game, f: Foe): number => { const t = g.targetOf(f); return (f.heading = Math.atan2(t.y - f.y, t.x - f.x)); };
 export const reachOf = (g: Game, f: Foe): number => { const t = g.targetOf(f); return hypot(t.x - f.x, t.y - f.y) - t.r; };
 
-interface Blow { wind: number; rec: number; dmg?: number; type?: Wound; reach: number; w?: number; shape?: 'arc' | 'circle' | 'line'; ahead?: number; lunge?: number; push?: number; heavy?: boolean; pose?: string; slow?: number; burn?: number; rot?: number; root?: number; track?: number; walls?: number; fx?: string; omen?: Omen | null }
+interface Blow { wind: number; rec: number; dmg?: number; type?: Wound; reach: number; w?: number; shape?: 'arc' | 'circle' | 'line'; ahead?: number; lunge?: number; push?: number; heavy?: boolean; pose?: string; slow?: number; burn?: number; rot?: number; root?: number; track?: number; walls?: number; fx?: string; /** 地に出す兆し。書けばふつうの一打でも出し、null なら大技でも出さない。 */ omen?: Omen | null }
 /** 予兆を出し、間を置いて打つ。ほとんどの敵の攻撃がこの形。 */
 export function* blow(g: Game, f: Foe, o: Blow): Script {
   const k = f.scale, dir = face(g, f), mk = (d: number): Shape => o.shape === 'circle' ? circle(f.x + Math.cos(d) * (o.ahead ?? 0) * k, f.y + Math.sin(d) * (o.ahead ?? 0) * k, o.reach * k) : o.shape === 'line' ? line(f.x, f.y, d, o.reach * k, (o.w ?? 10) * k) : arc(f.x, f.y, d, o.reach * k, o.w ?? 1.6);
   pose(f, o.pose ?? 'attack', o.wind + o.rec, o.wind);
   // ふつうの一打は、構えと刃の光で読ませる。地に兆しを描くのは、まわりを丸ごと打つ技と、重い一撃だけ。
-  g.tell(f, mk(dir), o.wind, false, false, o.heavy || o.shape === 'circle' ? o.omen : null);
+  g.tell(f, mk(dir), o.wind, false, false, o.omen !== undefined ? o.omen : o.heavy || o.shape === 'circle' ? undefined : null);
   yield o.wind;
   if (o.lunge) { f.vx += Math.cos(dir) * o.lunge; f.vy += Math.sin(dir) * o.lunge; }
   const s = mk(dir);
@@ -61,8 +61,8 @@ export const dmgOf = (f: Foe): number => FOES[f.kind].dmg;
 export function* bolt(g: Game, f: Foe, o: { wind: number; rec: number; dmg?: number; speed: number; look: string; type?: Wound; n?: number; spread?: number; pose?: string; lead?: boolean; home?: number; slow?: number; rot?: number; burn?: number; r?: number }): Script {
   const dir = face(g, f);
   pose(f, o.pose ?? 'attack', o.wind + o.rec, o.wind);
-  const n = o.n ?? 1;
-  for (let i = 0; i < n; i++) g.tell(f, line(f.x, f.y, dir + (i - (n - 1) / 2) * (o.spread ?? 0.2), 90, 4), o.wind, false, false, null);
+  const n = o.n ?? 1, brew = o.look === 'foearrow' ? undefined : { look: o.look, type: o.type ?? 'pierce', r: f.r * f.scale, big: !!f.boss }; // 矢は、引いた弓が向きを見せる
+  for (let i = 0; i < n; i++) g.tell(f, line(f.x, f.y, dir + (i - (n - 1) / 2) * (o.spread ?? 0.2), 90, 4), o.wind, false, false, null).brew = brew;
   yield o.wind;
   for (let i = 0; i < n; i++) g.foeShot(f, dir + (i - (n - 1) / 2) * (o.spread ?? 0.2), o.speed, (o.dmg ?? 1) * dmgOf(f), o.type ?? 'pierce', o.look, { ...(o.home ? { home: o.home } : {}), ...(o.slow ? { slow: o.slow } : {}), ...(o.rot ? { rot: o.rot * dmgOf(f) } : {}), ...(o.burn ? { burn: o.burn * dmgOf(f) } : {}), r: o.r ?? 5 });
   yield o.rec;
@@ -99,7 +99,7 @@ export const FOES: Record<string, FoeDef> = {
   ] },
   skeleton: { name: '骸骨', hp: 34, dmg: 12, speed: 74, r: 6, poise: 16, weak: BONE, near: 26, ai: 'melee', sound: 'bone', moves: [
     { id: 'slash', min: 0, max: 32, cd: 0.9, run: (g, f) => blow(g, f, { wind: 0.42, rec: 0.36, reach: 38, w: 1.7, lunge: 70, type: 'cut' }) },
-    { id: 'two', min: 0, max: 34, cd: 4, w: 0.7, *run(g, f) { yield* blow(g, f, { wind: 0.45, rec: 0.12, reach: 38, w: 1.7, lunge: 120, type: 'cut' }); yield* blow(g, f, { wind: 0.3, rec: 0.6, reach: 40, w: 2, lunge: 150, type: 'cut', dmg: 1.2 }); } },
+    { id: 'two', min: 0, max: 34, cd: 4, w: 0.7, *run(g, f) { yield* blow(g, f, { wind: 0.45, rec: 0.12, reach: 38, w: 1.7, lunge: 120, type: 'cut', pose: 'sweep' }); yield* blow(g, f, { wind: 0.3, rec: 0.6, reach: 40, w: 2, lunge: 150, type: 'cut', dmg: 1.2 }); } },
   ] },
   archer: { name: '骸の射手', hp: 28, dmg: 11, speed: 64, r: 6, poise: 12, weak: BONE, near: 210, ai: 'ranged', sound: 'bone', moves: [
     { id: 'shot', min: 40, max: 330, cd: 1.7, run: (g, f) => bolt(g, f, { wind: 0.62, rec: 0.4, speed: 290, look: 'foearrow', pose: 'shoot' }) },
@@ -152,7 +152,7 @@ export const FOES: Record<string, FoeDef> = {
     { id: 'burrow', min: 0, max: 400, cd: 1.6, *run(g, f) { pose(f, 'down', 0.4); yield 0.35; f.hidden = true; for (let t = 0; t < 1.6; t += 1 / 30) { const q = g.targetOf(f), a = Math.atan2(q.y - f.y, q.x - f.x), d = hypot(q.x - f.x, q.y - f.y); if (d < 14) break; const nx = f.x + Math.cos(a) * 4.6, ny = f.y + Math.sin(a) * 4.6; if (g.zone.free(nx, ny)) { f.x = nx; f.y = ny; } if (Math.round(t * 30) % 4 === 0) g.fx({ k: 'dirt', x: f.x, y: f.y }); yield 1 / 30; } g.tell(f, circle(f.x, f.y, 34), 0.6); yield 0.6; f.hidden = false; pose(f, 'attack', 0.5, 0.1); foeStrike(g, f, circle(f.x, f.y, 34), dmgOf(f), 'pierce', { push: 200, heavy: true }); g.fx({ k: 'thud', x: f.x, y: f.y, r: 34 }); yield 1.5; } },
   ] },
   tree: { name: '枝絡み', hp: 88, dmg: 14, speed: 0, r: 9, poise: 999, weak: WOOD, near: 0, ai: 'rooted', rooted: true, sound: 'wood', xp: 1.6, moves: [
-    { id: 'lash', min: 0, max: 76, cd: 1.5, run: (g, f) => blow(g, f, { wind: 0.6, rec: 0.5, reach: 84, w: 1.6, type: 'cut', push: 140 }) },
+    { id: 'lash', min: 0, max: 76, cd: 1.5, run: (g, f) => blow(g, f, { wind: 0.6, rec: 0.5, reach: 84, w: 1.6, type: 'cut', push: 140, omen: 'root' /* 根付いて向きが変わらず、枝の構えだけでは薙ぐ側が読めない */ }) },
     { id: 'roots', min: 50, max: 260, cd: 3.4, *run(g, f) { const t = g.targetOf(f), x = t.x, y = t.y; pose(f, 'attack', 1.2, 0.8); g.tell(f, circle(x, y, 26), 0.8); yield 0.8; foeStrike(g, f, circle(x, y, 26), dmgOf(f), 'pierce', { root: 1 }); g.fx({ k: 'roots', x, y, r: 26 }); yield 0.5; } },
   ] },
   beetle: { name: '骸喰い虫', hp: 30, dmg: 10, speed: 84, r: 8, poise: 34, weak: { blunt: 0.35, pierce: 0.1, cut: -0.4 }, near: 22, ai: 'pack', sound: 'metal', moves: [
@@ -161,7 +161,7 @@ export const FOES: Record<string, FoeDef> = {
   ] },
   // 仕掛けの番：巨木へ通う根の心と、骨を起こし続ける呼び旗。動かず、まわりの者に守られている。
   rootheart: { name: '根の心', hp: 230, dmg: 14, speed: 0, r: 11, poise: 999, weak: { ...WOOD, fire: 0.6 }, near: 0, ai: 'rooted', rooted: true, sound: 'wood', xp: 3, moves: [
-    { id: 'lash', min: 0, max: 92, cd: 1.7, run: (g, f) => blow(g, f, { wind: 0.65, rec: 0.5, reach: 98, w: 2, type: 'cut', push: 200 }) },
+    { id: 'lash', min: 0, max: 92, cd: 1.7, run: (g, f) => blow(g, f, { wind: 0.65, rec: 0.5, reach: 98, w: 2, type: 'cut', push: 200, omen: 'root' }) },
   ] },
   boneflag: { name: '呼び旗', hp: 210, dmg: 13, speed: 0, r: 9, poise: 999, weak: BONE, near: 0, ai: 'rooted', rooted: true, sound: 'bone', xp: 3, moves: [
     { id: 'pole', min: 0, max: 56, cd: 1.8, run: (g, f) => blow(g, f, { wind: 0.55, rec: 0.5, shape: 'circle', reach: 62, push: 240 }) },

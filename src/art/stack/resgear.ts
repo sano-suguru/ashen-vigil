@@ -495,7 +495,7 @@ export function rigRisen(l: Look, pose: string, f: number): Rig {
       break;
     }
     case 'attack':
-      if (f === 0) { r.handR = [-2.7, 3.2, 23.2 + dz]; r.handL = [2.7, 3.2, 23.2 + dz]; r.lean = 0.04; }
+      if (f === 0) { r.handR = [-4.6, 0.6, 28 + dz]; r.handL = [4.6, 1.4, 27.2 + dz]; r.lean = -0.1; r.stoop = 0.4; r.stride = [-1.6, 1.6]; }
       if (f === 1) { r.crouch = 1; r.lean = 0.36; r.stride = [2.4, -2]; r.bob = 0.8; r.handR = [-1.7, 8.0, 12.0 + dz]; r.handL = [1.7, 8.0, 12.0 + dz]; }
       break;
     case 'guard':
@@ -505,9 +505,9 @@ export function rigRisen(l: Look, pose: string, f: number): Rig {
         break;
       }
       r.crouch = 1; r.handR = [-1.2, 4.2, 19.0 + dz]; r.handL = [1.2, 4.2, 19.2 + dz]; break;
-    // 掴みかかる：両腕を低く左右へ開いて身を沈め、抱え込むように閉じる（爪で打つ構えは、両腕を頭の上へ振り上げる）
+    // 掴みかかる：身を沈め、開いた両腕を相手へ伸ばし切ってから飛び込む。腕の先が来る向きを指す（爪で打つ構えは、両腕を頭の上へ振り上げる）
     case 'grab':
-      if (f < 2) { r.crouch = 1.6 + f * 0.8; r.lean = 0.34 + f * 0.1; r.stoop = 0.8; r.stride = [-1.8, 1.6]; r.handR = [-7.4 - f * 0.6, 3.6 - f * 1.6, 17.6 + dz]; r.handL = [7.4 + f * 0.6, 3.6 - f * 1.6, 17.6 + dz]; }
+      if (f < 2) { r.crouch = 1.6 + f * 0.8; r.lean = 0.3 + f * 0.14; r.stoop = 0.8; r.stride = [-1.8, 1.6]; r.handR = [-3.4 - f * 1.2, 7.2 + f * 1.8, 17.6 + f + dz]; r.handL = [3.4 + f * 1.2, 7.2 + f * 1.8, 17 + f + dz]; }
       if (f === 2) { r.crouch = 1.6; r.lean = 0.5; r.stride = [3, -2.6]; r.handR = [-1.6, 9.4, 15.6 + dz]; r.handL = [1.6, 9.4, 15.2 + dz]; }
       if (f === 3) { r.crouch = 1.4; r.lean = 0.42; r.stride = [2, -1.8]; r.handR = [1.4, 6.2, 14.6 + dz]; r.handL = [-1.4, 6.4, 15.6 + dz]; }
       break;
