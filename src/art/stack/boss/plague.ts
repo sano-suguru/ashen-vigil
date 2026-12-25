@@ -3,7 +3,7 @@
 import { Part, add, hsh, lerp3, type Model, type V3 } from '../kit';
 import { ARM_MATS, S, norm } from '../arms';
 import { R, type BossArt } from './body';
-import { Frame } from './frame';
+import { Frame, limb as arm } from './frame';
 
 const SK = 32, SK2 = 33, SK3 = 34, SHEET = 35, SHEET2 = 36, FRAME = 37, FRAME2 = 38, DARK = 39, EYE = 40, HAIR = 41, SIGN = 42, SIGN2 = 43, KEY = 44, NAIL = 45, TICK = 46;
 const mats = ARM_MATS.slice();
@@ -11,6 +11,7 @@ mats[SK] = { r: R(0xaeb394, 0x838b72, 0x575f50, 0x353b34) }; mats[SK2] = { r: R(
 mats[FRAME] = { r: R(0x7d5a3c, 0x573d2a, 0x3a291e, 0x241a14) }; mats[FRAME2] = { r: R(0x5e4632, 0x413124, 0x2b2119, 0x1a1511) }; mats[DARK] = { r: R(0x1b1512, 0x1b1512, 0x120e0c, 0x0b0908), flat: 0x15100e }; mats[EYE] = { r: R(0xf0e070, 0xf0e070, 0xf0e070, 0xf0e070), flat: 0xf0e070, glow: true }; mats[HAIR] = { r: R(0x4e4a3c, 0x353229, 0x23211c, 0x151412) };
 mats[SIGN] = { r: R(0x9c4a34, 0x743426, 0x4c231c, 0x2f1713) }; mats[SIGN2] = { r: R(0xe0c478, 0xb09650, 0x786436, 0x4b3f25) }; mats[KEY] = { r: R(0xf0cf78, 0xb8924a, 0x7a5e30, 0x4a3a20) }; mats[NAIL] = { r: R(0x57503f, 0x3d382d, 0x28251f, 0x181613) }; mats[TICK] = { r: R(0x8e8a94, 0x64616e, 0x43414c, 0x2a2931) };
 
+const limb = (m: Model, part: Part, a: V3, k: V3, h: V3, r: number, mat: number, palm: V3, open?: number): void => arm(m, part, a, k, h, r, mat, NAIL, palm, open);
 interface Pose { pitch: number; roll: number; yaw: number; by: V3; hand: V3; open: number; gait: number; rear: number; gape: number; spread: number }
 function pose(p: string, f: number): Pose {
   const b: Pose = { pitch: 0, roll: 0, yaw: 0, by: [0, 0, 0], hand: [-15, 9, 13], open: 0.4, gait: -1, rear: 0, gape: 0.2, spread: 1 };
@@ -24,12 +25,6 @@ function pose(p: string, f: number): Pose {
     default: { const a = (f / 4) * 6.2832; return { ...b, gait: f, pitch: Math.sin(a * 2) * 0.03, roll: Math.sin(a) * 0.07, by: [Math.sin(a) * 0.6, 0, Math.abs(Math.cos(a)) * 0.7], hand: [-16, 8 + Math.sin(a) * 3, 9.5], rear: Math.sin(a) * 0.05 }; }
   }
 }
-/** 痩せた腕と、指の開いた手。 */
-function limb(m: Model, part: Part, a: V3, k: V3, h: V3, r: number, mat: number, palm: V3, open = 1): void {
-  m.cap(part, a, k, r, mat); m.cap(part, k, h, r * 0.78, mat); m.ell(part, k, r * 1.12, r * 1.12, r * 1.12, mat); m.ell(part, h, r * 1.05, r * 1.05, r * 0.8, mat);
-  const d = norm(palm), s = norm([-d[1], d[0], 0.001]); for (let i = -1.5; i <= 1.5; i++) { const e: V3 = [h[0] + d[0] * r * 2 + s[0] * i * r * 0.8 * open, h[1] + d[1] * r * 2 + s[1] * i * r * 0.8 * open, Math.max(0.5, h[2] + d[2] * r * 2 - 0.3)]; m.cap(part, h, e, r * 0.36, mat, true); m.ell(part, e, r * 0.36, r * 0.36, r * 0.36, NAIL); }
-}
-
 export const PLAGUE: BossArt = {
   r: 1.9, half: 42, height: 60, mats, n: { walk: 4, slam: 4, grab: 4, attack: 4, guard: 1, stagger: 2, down: 1 },
   make(m, p, f) {
