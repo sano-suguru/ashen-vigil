@@ -322,10 +322,8 @@ export function shadeFigure(m: Model, angle: number): FigureShading {
   return { pixels: col, width: W, height: H, ax, ay, ppu: m.r };
 }
 
-export function colorFigure(shading: FigureShading, mats: Mat[], tint?: [number, number] | [number, number, boolean]): Baked {
-  const { pixels, width, height, ax, ay, ppu } = shading;
-  const tile = figures.allocate(width, height);
-  const img = tile.image();
+/** 陰を付けた立体を、画像の画素に塗る（人物の画像と、装備の絵の両方で使う）。 */
+export function paintFigure({ pixels }: FigureShading, img: ImageData, mats: Mat[], tint?: [number, number] | [number, number, boolean]): void {
   const col = new Uint32Array(img.data.buffer, img.data.byteOffset, pixels.length);
   const ol = rgba(OUT);
   for (let i = 0; i < pixels.length; i++) {
@@ -347,6 +345,10 @@ export function colorFigure(shading: FigureShading, mats: Mat[], tint?: [number,
       col[i] = ((v & 0xff000000) | (Math.round(b2 + (tb - b2) * t) << 16) | (Math.round(g2 + (tg - g2) * t) << 8) | Math.round(r + (tr - r) * t)) >>> 0;
     }
   }
+}
+export function colorFigure(shading: FigureShading, mats: Mat[], tint?: [number, number] | [number, number, boolean]): Baked {
+  const { width, height, ax, ay, ppu } = shading, tile = figures.allocate(width, height), img = tile.image();
+  paintFigure(shading, img, mats, tint);
   tile.put(img);
   return { tile, ax, ay, ppu };
 }

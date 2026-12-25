@@ -4,6 +4,8 @@ import { figures } from '../render/atlas';
 //
 // 角度：ワールドの向き（atan2(dy, dx)）とカメラの回りから、画面の上での向きを 16 方向に丸める。番号 0 がこちら（画面の下）を向く。
 // 焼くのは重いので、1 フレームの目安（beginFrame）を越えたら同じ姿の別のコマや近い角度で代用する。
+import { warrior, gearKey as wornKey, POSE_N, type Gear, type Pose } from './stack/warrior';
+import type { OriginId } from '../game/origins';
 import { bake, shadeFigure, colorFigure, type FigureShading, clearBakes, bakeTrail, type TrailColor, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
 import { skeleton, skTrail, bannerSkel, bones, SK_POSES } from './stack/skeleton';
 import { knight, knTrail, knFlame, deadKnight, KN_POSES, type KnPose, type Off, type KnGear } from './stack/knight';
@@ -113,6 +115,12 @@ function compose(layers: Layer[]): Sprite {
   tile.compose(layers.map(({ b, dx, dy }) => ({ tile: b.tile, x: Math.round(dx - b.ax - x0), y: Math.round(dy - b.ay - y0) })));
   const b = layers[0].b;
   return { tile, ax: -x0, ay: -y0, body: { tile: b.tile, ax: b.ax, ay: b.ay } };
+}
+
+/** 主人公。軌跡は付けない（技と振りの絵が受け持つ）。 */
+export function warriorFigure(o: OriginId, step: number, pose: Pose, f: number, gear: Gear): Sprite {
+  const n = POSE_N[pose], fr = ((f % n) + n) % n, name = `hero:${o}:${pose}:${fr}:${wornKey(gear)}`;
+  return figure(name, step, (a) => [{ b: bake(name, warrior(o, pose, fr, gear), a), dx: 0, dy: 0 }]);
 }
 
 /** 立体ひとつ（と、軌跡・炎）のレイヤー。 */

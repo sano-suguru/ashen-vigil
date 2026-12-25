@@ -46,17 +46,31 @@ const RUNS = {
   },
   /** 系統ごとの通常攻撃の三段。 */
   async swings() {
-    await field();
+    await field(only?.[0]);
     await s.run(async (o) => {
       const g = window.lychgate.game, { makeItem } = await import('/src/game/gear.ts'), { makeFoe } = await import('/src/game/foe-ai.ts');
       for (const base of ['sword', 'great', 'spear', 'mace', 'bow', 'rite']) {
-        at(); g.gear.weapon = makeItem(g.rng, { level: 8, base, rank: 0, kind: 'weapon' }); g.refresh();
+        at(); g.gear.weapon = makeItem(g.rng, { level: 26, base, rank: 0, kind: 'weapon' }); g.refresh();
         const f = makeFoe(g, 'zombie', g.hero.x + 42, g.hero.y, 1); f.state = 'stagger'; f.stateT = 1e9; f.speed = 0; f.hp = f.max = 1e7; f.poise = f.poiseMax = 1e9; g.foes.push(f); stage.settle(2);
         let last = null;
-        for (let i = 0, n = 0; i < 160 && n < 6; i++) { f.x = g.hero.x + 42; f.y = g.hero.y; stage.step(1, { attack: true, ax: g.hero.x + 80, ay: g.hero.y }); const a = g.hero.act; if (a?.fired && a !== last) { last = a; for (const k of [2, 4]) { stage.step(k, { attack: true, ax: g.hero.x + 80, ay: g.hero.y }); stage.settle(3); stage.cells.push({ img: stage.crop(g.hero.x + 24, g.hero.y, 210, 190, 14), label: o.nolabel ? '' : base }); n++; } } }
+        for (let i = 0, n = 0; i < 160 && n < 6; i++) { f.x = g.hero.x + 42; f.y = g.hero.y; stage.step(1, { attack: true, ax: g.hero.x + 80, ay: g.hero.y }); const a = g.hero.act; if (a?.fired && a !== last) { last = a; for (const k of [2, 4]) { stage.step(k, { attack: true, ax: g.hero.x + 80, ay: g.hero.y }); stage.settle(3); stage.cells.push({ img: stage.crop(g.hero.x + 24, g.hero.y, 230, 200, 22), label: o.nolabel ? '' : base }); n++; } } }
       }
     }, o);
     await s.sheet(`${name}.png`, 6);
+  },
+  /** 武器の形：系統 × 4 等級と、固有の 14 本。 */
+  async weapons() {
+    await field();
+    await s.run(async (o) => {
+      const { Model } = await import('/src/art/stack/kit.ts'), { ARMS, ARM_MATS, arm, shield, stringOf } = await import('/src/art/stack/arms.ts'), { shadeFigure, paintFigure } = await import('/src/art/stack/kit.ts');
+      for (const id of Object.keys(ARMS)) {
+        const A = ARMS[id], m = new Model(1.15, ARM_MATS, 34, 60), at = [-8, 0, 12 + A.back * 0.7]; arm(m, id, 7, at, [0.62, 0, 0.78], [0.78, 0, -0.62]);
+        if (id.startsWith('sword')) shield(m, +id[5], 8, [12, 2, 12], [0, 1, 0], 9); if (/^(bow|murder|starfall)/.test(id)) { const [p, q] = stringOf(id, at, [0.62, 0, 0.78], [0.78, 0, -0.62]); m.cap(8, p, q, 0.45, 15, true); }
+        const b = shadeFigure(m, 0), im = new ImageData(b.width, b.height), c = document.createElement('canvas'); c.width = 210; c.height = 230; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.fillStyle = '#4a4438'; x.fillRect(0, 0, 210, 230); paintFigure(b, im, m.mats);
+        const d = document.createElement('canvas'); d.width = b.width; d.height = b.height; d.getContext('2d').putImageData(im, 0, 0); x.drawImage(d, 100 - b.ax * 3.5, 225 - b.ay * 3.5, d.width * 3.5, d.height * 3.5); stage.cells.push({ img: c, label: o.nolabel ? '' : id });
+      }
+    }, o);
+    await s.sheet(`${name}.png`, 8);
   },
   /** 出自 × 武器の系統。立ち姿と打つ瞬間。 */
   async heroes() {
@@ -68,10 +82,10 @@ const RUNS = {
         const out = [];
         for (const base of ['sword', 'great', 'spear', 'mace', 'bow', 'rite']) {
           at(); g.gear.weapon = makeItem(g.rng, { level: 8, base, rank: 0, kind: 'weapon' }); g.refresh(); g.hero.heading = 0.9; g.hero.aim = 0.9; stage.cam(HOME.x, HOME.y, 3.6); stage.settle(4);
-          out.push([stage.crop(HOME.x, HOME.y, 150, 170, 14).toDataURL(), o.nolabel ? '' : `${ORIGINS[origin].name}・${base}`]);
+          out.push([stage.crop(HOME.x, HOME.y, 150, 190, 26).toDataURL(), o.nolabel ? '' : `${ORIGINS[origin].name}・${base}`]);
           for (let i = 0; i < 40 && !(g.hero.act?.fired); i++) stage.step(1, { attack: true, ax: g.hero.x + 60, ay: g.hero.y + 70 });
           stage.step(2, { ax: g.hero.x + 60, ay: g.hero.y + 70 }); stage.settle(4);
-          out.push([stage.crop(g.hero.x, g.hero.y, 150, 170, 14).toDataURL(), '']);
+          out.push([stage.crop(g.hero.x, g.hero.y, 150, 190, 26).toDataURL(), '']);
         }
         return out;
       }, [origin, o]));
