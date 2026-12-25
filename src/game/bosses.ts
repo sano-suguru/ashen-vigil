@@ -19,7 +19,7 @@ export function drops(g: Game, f: Foe, o: { n: number; r: number; wind: number; 
     if (f.state === 'dead') return;
     const t = o.at ?? g.hero, aim = i % 3 === 0, a = g.rng.range(0, 6.283), d = aim ? 0 : Math.sqrt(g.rng.range(0.05, 1)) * o.spread, x = t.x + Math.cos(a) * d + (aim && !o.at ? g.hero.wx * (o.lead ?? 0) : 0), y = t.y + Math.sin(a) * d + (aim && !o.at ? g.hero.wy * (o.lead ?? 0) : 0);
     const mark = g.tell(f, circle(x, y, o.r), o.wind, true, false, FALLS[o.fx ?? '']); if (o.fx === 'sword') mark.cast = 'sword'; if (o.fx) g.fx({ k: `${o.fx}mark`, x, y, r: o.r, n: o.wind });
-    g.after(o.wind, () => { if (f.state === 'dead') return; foeStrike(g, f, circle(x, y, o.r), dmgOf(f) * (o.dmg ?? 0.9), o.type ?? 'blunt', { push: 130 }); g.fx({ k: o.fx ?? 'thud', x, y, r: o.r, type: o.type ?? 'blunt' }); if (o.leave) g.foePatch(o.leave, x, y, o.r * 0.8, 5, dmgOf(f) * 0.25); o.land?.(circle(x, y, o.r)); });
+    g.after(o.wind, () => { if (f.state === 'dead') return; foeStrike(g, f, circle(x, y, o.r), dmgOf(f) * (o.dmg ?? 0.9), o.type ?? 'blunt', { push: 130 }); g.fx({ k: o.fx ?? 'thud', x, y, r: o.r, type: o.type ?? 'blunt', text: f.kind }); if (o.leave) g.foePatch(o.leave, x, y, o.r * 0.8, 5, dmgOf(f) * 0.25); o.land?.(circle(x, y, o.r)); });
   });
 }
 /** 形の中に立っている物を折り、折れた物の所と残骸の型を返す。 */
@@ -41,7 +41,7 @@ export function* spokes(g: Game, f: Foe, o: { n: number; len: number; w: number;
     const ls = Array.from({ length: o.n }, (_, i) => { const d = a0 + (i / o.n) * 6.283; return line(f.x, f.y, d, o.cover ? g.postOn(f.x, f.y, d, o.len, 0)?.d ?? o.len : o.len, o.w); });
     for (const l of ls) g.tell(f, l, o.wind);
     yield o.wind;
-    for (const l of ls) { foeStrike(g, f, l, dmgOf(f) * (o.dmg ?? 1), o.type ?? 'cut', { push: 120 }); if (o.show) o.show(l); else g.fx({ k: o.fx ?? 'thrust', x: f.x, y: f.y, a: l.dir, r: l.r, type: o.type ?? 'cut' }); if (o.leave) for (let q = 40; q < o.len; q += 44) g.foePatch(o.leave, f.x + Math.cos(l.dir) * q, f.y + Math.sin(l.dir) * q, 20, 4, dmgOf(f) * 0.25); }
+    for (const l of ls) { foeStrike(g, f, l, dmgOf(f) * (o.dmg ?? 1), o.type ?? 'cut', { push: 120 }); if (o.show) o.show(l); else g.fx({ k: o.fx ?? 'thrust', x: f.x, y: f.y, a: l.dir, r: l.r, type: o.type ?? 'cut', text: f.kind }); if (o.leave) for (let q = 40; q < o.len; q += 44) g.foePatch(o.leave, f.x + Math.cos(l.dir) * q, f.y + Math.sin(l.dir) * q, 20, 4, dmgOf(f) * 0.25); }
     a0 += o.turn ?? Math.PI / o.n;
     yield 0.12;
   }
@@ -61,7 +61,7 @@ export function* leapTo(g: Game, f: Foe, o: { r: number; air: number; rec: numbe
   const p = g.zone.near(f.x, f.y, 8); f.x = p.x; f.y = p.y;
   foeStrike(g, f, circle(f.x, f.y, o.r), dmgOf(f) * (o.dmg ?? 1.4), o.type ?? 'blunt', { push: 260, heavy: o.heavy ?? true });
   const broke = g.smash(circle(f.x, f.y, o.r));
-  g.fx({ k: 'slam', x: f.x, y: f.y, r: o.r, type: o.type ?? 'blunt' });
+  g.fx({ k: 'slam', x: f.x, y: f.y, r: o.r, type: o.type ?? 'blunt', text: f.kind });
   if (broke && o.stuck) yield* topple(g, f, o.stuck);
   if (o.rings) rings(g, f, { n: o.rings, step: 62, every: 0.34, wide: 34, from: o.r - 10 });
   yield o.rec;

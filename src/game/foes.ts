@@ -119,7 +119,7 @@ export const FOES: Record<string, FoeDef> = {
     { id: 'spew', min: 40, max: 150, cd: 4.5, *run(g, f) { const t = g.targetOf(f), x = t.x, y = t.y; face(g, f); pose(f, 'attack', 1.1, 0.7); g.tell(f, circle(x, y, 34), 0.95); yield 0.7; g.foeLob(f, x, y, 'bile', 0.25, () => { foeStrike(g, f, circle(x, y, 34), dmgOf(f) * 0.8, 'taint', { rot: 0.3 * dmgOf(f) }); g.foePatch('rot', x, y, 32, 4, dmgOf(f) * 0.3); }); yield 0.5; } },
   ], onDeath(g, f) { const { x, y } = f; g.tell(null, circle(x, y, 54), 0.75, false, false, 'rot'); g.after(0.75, () => { foeStrike(g, f, circle(x, y, 54), dmgOf(f) * 1.4, 'taint', { push: 200, rot: 0.3 * dmgOf(f) }); g.fx({ k: 'gore', x, y, r: 54, type: 'taint' }); g.foePatch('rot', x, y, 40, 4, dmgOf(f) * 0.3); }); } },
   banner: { name: '旗持ち', hp: 58, dmg: 10, speed: 56, r: 7, poise: 30, weak: BONE, near: 130, ai: 'support', sound: 'bone', xp: 1.8, moves: [
-    { id: 'call', min: 0, max: 320, cd: 6, *run(g, f) { pose(f, 'attack', 1.1, 0.8); g.fx({ k: 'horn', x: f.x, y: f.y }); yield 0.8; for (const q of g.foesNear(f.x, f.y, 190)) if (q !== f && q.state !== 'dead') { q.k = Math.max(q.k, 6); g.fx({ k: 'rally', x: q.x, y: q.y }); } yield 0.6; } },
+    { id: 'call', min: 0, max: 320, cd: 6, *run(g, f) { pose(f, 'guard', 1.1, 0.8); g.fx({ k: 'horn', x: f.x, y: f.y }); yield 0.8; for (const q of g.foesNear(f.x, f.y, 190)) if (q !== f && q.state !== 'dead') { q.k = Math.max(q.k, 6); g.fx({ k: 'rally', x: q.x, y: q.y }); } yield 0.6; } },
     { id: 'pole', min: 0, max: 40, cd: 1.6, run: (g, f) => blow(g, f, { wind: 0.5, rec: 0.5, reach: 48, w: 1.4, push: 170 }) },
   ] },
   hanged: { name: '吊られ屍', hp: 38, dmg: 12, speed: 70, r: 6, poise: 18, weak: FLESH, near: 60, ai: 'melee', sound: 'flesh', moves: [

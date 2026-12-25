@@ -127,16 +127,17 @@ export const hemCel = (f: number): Cel | null => cel(`hem|${f % 8}`, () => { con
 /** 護りの祈りをまとっている間の枠。front は手前の半分か。消える前は薄れる。 */
 export const wardCel = (front: boolean, f: number): Cel | null => cel(`ward|${front}|${f % 11}`, () => { const s = new Sheet(0, 34, 66); cage(s, front ? 1 : -1, 1, f % 11); return s; });
 /** 打つ直前の知らせ。何が動くのかで絵を変える：刃は刃文を走る光、布ははためき、蹄と車輪は掻かれた土、枝は散る葉、鐘は落ちる錆、素手は爪の先。 */
-export type Cue = 'blade' | 'cloth' | 'dirt' | 'leaf' | 'rust' | 'claw' | 'cord' | 'mist';
-const CUES: Record<string, Cue> = { banner: 'cloth', boneflag: 'cloth', horse: 'dirt', cart: 'dirt', dog: 'dirt', beetle: 'dirt', worm: 'dirt', tree: 'leaf', rootheart: 'leaf', root: 'leaf', bell: 'rust', hanged: 'cord', wraith: 'mist', crow: 'claw', werewolf: 'claw' };
+export type Cue = 'blade' | 'cloth' | 'dirt' | 'kickoff' | 'leaf' | 'rust' | 'claw' | 'cord' | 'mist';
+const CUES: Record<string, Cue> = { banner: 'cloth', boneflag: 'cloth', horse: 'dirt', cart: 'dirt', dog: 'kickoff', beetle: 'kickoff', worm: 'dirt', tree: 'leaf', rootheart: 'leaf', root: 'leaf', bell: 'rust', hanged: 'cord', wraith: 'mist', crow: 'claw', werewolf: 'claw' };
 /** 蹴りは弓が光らず、踏み切る足元の土が跳ねる。 */
 export const cueOf = (kind: string, armed: boolean, pose = ''): Cue => pose === 'kick' ? 'dirt' : CUES[kind] ?? (armed ? 'blade' : 'claw');
 /** 足元に出す知らせ（得物の先でなく、体の下）。 */
-export const LOW_CUE: ReadonlySet<Cue> = new Set(['dirt']);
+export const LOW_CUE: ReadonlySet<Cue> = new Set(['dirt', 'kickoff']);
 export const glintCel = (f: number, cue: Cue): Cel | null => { const g = Math.min(4, f); return cel(`glint|${g}|${cue}`, () => { const s = new Sheet(0, 24, 22, 14), t = (g + 0.5) / 5;
   if (cue === 'blade') { const n = [3, 5, 6, 4, 2][g]; s.blade([-n, 0, -n * 0.7], [n, 0, n * 0.7], (u) => [0.8, 1.2, 1.5, 1, 0.6][g] * 4 * u * (1 - u) + 0.2, (u) => (Math.abs(u - 0.5) < 0.3 ? 0xffffff + G : STEEL[1])); }
   else if (cue === 'cloth') for (let i = 0; i < 3; i++) s.stroke(Array.from({ length: 7 }, (_, k) => { const u = k / 6; return { p: [-3 - u * (10 + 5 * t), 0, 4 - i * 4 + Math.sin(u * 5 + g * 1.5 + i) * 3 * u] as P3, w: 3 * (1 - u * 0.7) }; }), (u, e) => (e > 0.7 ? 0x2a1213 : Math.sin(u * 5 + g * 1.5 + i) > 0 ? 0xa0463a : 0x74302a));
   else if (cue === 'dirt') { for (let i = 0; i < 9; i++) { const a = i * 2.4, d = 5 + 13 * t * (0.5 + 0.5 * rand(i, 1)), z = 26 * t * (1 - t) * (0.5 + rand(i, 2)); chip(s, ...s.at([Math.cos(a) * d, Math.sin(a) * d, z]), 1.2 + 1.5 * rand(i, 3), i, EARTH); } for (let i = 0; i < 4; i++) s.puff([(i - 1.5) * 8, 3, 1 + g], 4 - g * 0.5, EARTH, 0.8 - g * 0.16, i); }
+  else if (cue === 'kickoff') for (let i = 0; i < 6; i++) { const a = i * 1.7, d = 2 + 9 * t * (0.5 + rand(i, 1)); s.put([Math.cos(a) * d, Math.sin(a) * d * 0.5, 1 + 18 * t * (1 - t) * rand(i, 2)], EARTH[i % 2], 0, 2, 1 + (i % 2)); } // 小さい獣は、土煙に構えが埋もれる。後ろ足が掻いた粒だけにする
   else if (cue === 'leaf') for (let i = 0; i < 7; i++) { const x = (rand(i, 1) - 0.5) * 22 + g * 1.4, z = 8 - (10 + 9 * rand(i, 2)) * t + 5 * rand(i, 3), b = g * 0.9 + i * 2; s.blade([x, 0, z], [x + Math.cos(b) * 4, 0, z + Math.sin(b) * 2.4], (u) => 1.5 * (0.3 + 3 * u * (1 - u)), (_u, v) => (i % 3 === 0 ? 0x3a2e24 : v < 0 ? 0x8a8a4a : 0x55582e)); }
   else if (cue === 'rust') { for (let i = 0; i < 12; i++) { const x = (i - 5.5) * 3, z = 4 - 16 * t * (0.4 + 0.7 * rand(i, 2)); chip(s, x, -z, 0.8 + 1.1 * rand(i, 3), i, [0xc08a50, 0x8a5a34, 0x54341e]); } }
   else if (cue === 'cord') { const n = 5 + g; for (let i = 0; i < 6; i++) { const a = i * 1.05 + g * 0.5; s.stroke([{ p: [Math.cos(a) * n * 0.6, 0, Math.sin(a) * n * 0.6], w: 1.6 }, { p: [Math.cos(a + 0.5) * n * 1.2, 0, Math.sin(a + 0.5) * n * 1.2], w: 0.7 }], i % 2 ? 0xd8bc84 : 0x8a6a3c); } }

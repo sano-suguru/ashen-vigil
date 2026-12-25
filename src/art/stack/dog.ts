@@ -23,7 +23,7 @@ function rigOf(pose: DgPose, f: number): Rig {
       return { by: 0, feet: st([sw(0), sw(1), sw(2), sw(3)].map((v, i) => (i < 2 ? v : v)) as never, [up(0), up(1), up(2), up(3)]), head, snout, mouth: 0, tail: f % 2 };
     }
     case 'attack':
-      if (f === 0) return { by: -3, feet: st([1.4, 1.2, -1.2, -1.0]), head: [0, 7.4, 6.2], snout: [0, 0.95, -0.3], mouth: 0, tail: 0 };
+      if (f === 0) return { by: -2.6, feet: st([3.4, 2.8, -0.6, -0.2]), head: [0, 6.4, 10.4], snout: [0, 0.97, 0.2], mouth: 1.7, tail: 1 }; // 前脚を突っ張って沈み、牙を剥いた口を上げる
       if (f === 1) return { by: 4, feet: st([4.4, 3.8, -4.4, -3.6], [2.4, 2, 2, 2.4]), head: [0, 9.0, 13.6], snout: [0, 0.94, -0.33], mouth: 1, tail: 0 };
       return { by: 0.6, feet: st([1.6, 0.6, -0.6, 0.4]), head: [0, 9.6, 9.6], snout: [0, 0.98, -0.2], mouth: 1, tail: 0 };
     case 'stagger': return { by: -1, feet: st([0.6, -0.8, 0.8, -0.6]), head: [0, 6.8, 11.2 + f * 0.6], snout: [0, 0.75, 0.66], mouth: 1, tail: 0 };

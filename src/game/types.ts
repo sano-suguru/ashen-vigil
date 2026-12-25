@@ -281,7 +281,7 @@ export interface Tell {
   t: number;
   dur: number;
   /** 影の予兆で、落ちてくる物の形（なければ石や鉄の塊）。 */
-  cast?: 'man' | 'beast' | 'bird' | 'rock' | 'sword';
+  cast?: 'man' | 'beast' | 'bird' | 'rock' | 'sword' | /** 地に寝た剣。落ちずに、手元へ引き戻される。 */ 'lain';
   /** 出した敵の種類。体から離れて残る兆し（foe が 0）も、その敵だけの絵で描く。 */
   by?: string;
   /** 薙ぐ光が、最初の筋からどちらへどれだけ回るか（ラジアン）。 */

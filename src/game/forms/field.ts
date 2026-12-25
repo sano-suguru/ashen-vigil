@@ -30,7 +30,7 @@ export const FIELD_FORMS: Record<string, Move['run']> = {
     // 初めの格子は、いま立っている所を通る。
     const ks = [-4, -3, -2, -1, 0, 1, 2, 3, 4], bars = ks.flatMap((k) => { const p = at(-4.5, k), q = at(k, -4.5); return [line(p.x, p.y, a, W * 9, 13), line(q.x, q.y, a + Math.PI / 2, W * 9, 13)]; });
     const grid = (q: Shape): void => { for (const s of [0, 0.5]) g.fx({ k: 'chain', x: q.x + Math.cos(q.dir) * q.r * s, y: q.y + Math.sin(q.dir) * q.r * s, a: q.dir, r: q.r / 2 }); };
-    const shut = (): void => { for (const i of [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5]) for (const j of [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5]) { const p = at(i, j); if (Math.hypot(p.x - g.hero.x, p.y - g.hero.y) > 60) g.fx({ k: 'doorbreak', x: p.x, y: p.y, a, r: 40 }); } };
+    const shut = (_q: Shape, safe: readonly Shape[]): void => { for (const i of [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5]) for (const j of [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5]) { const p = at(i, j); if (!safe.some((s) => inShape(s, p.x, p.y, 28))) g.fx({ k: 'doorbreak', x: p.x, y: p.y, a, r: 40 }); } };
     for (let r = 0; r < 2 + (f.phase > 2 ? 1 : 0); r++) {
       yield* steps(g, f, [{ s: bars, wind: r ? 0.85 : 1.1 }], { type: 'blunt', fx: 'chain', pose: 'grab', rec: 0.05, show: grid });
       const h = g.hero, u = ((h.x - X) * c + (h.y - Y) * n) / W, v = (-(h.x - X) * n + (h.y - Y) * c) / W, i = Math.floor(u) + 0.5, j = Math.floor(v) + 0.5;
@@ -55,7 +55,7 @@ export const FIELD_FORMS: Record<string, Move['run']> = {
     yield* leapTo(g, f, { r: 46, air: 0.35, rec: 0.1, at: f.horde ? { x: g.hero.x, y: g.hero.y } : { x: f.homeX, y: f.homeY }, type: 'cut', pose: 'chop' });
     const { x, y } = f, a0 = face(g, f), fan = (o: number): Shape[] => Array.from({ length: 10 }, (_, i) => line(x, y, a0 + ((i + o) / 10) * 6.283, 330, 18)), [A, B] = [fan(0), fan(0.5)];
     const fall = (q: Shape): void => { for (const d of [95, 185, 285]) g.fx({ k: 'sword', x: x + Math.cos(q.dir) * d, y: y + Math.sin(q.dir) * d, r: 26, type: 'cut' }); }, home = (q: Shape): void => { g.fx({ k: 'thrust', x: x + Math.cos(q.dir) * q.r, y: y + Math.sin(q.dir) * q.r, a: q.dir + Math.PI, r: q.r, type: 'cut' }); };
-    for (const [i, s] of [A, B, A].entries()) { yield* steps(g, f, [{ s, wind: i ? 0.95 : 1.15 }], { type: 'cut', fx: 'sword', pose: i < 2 ? 'chop' : 'guard', rec: 0.05, show: i < 2 ? fall : home }); }
+    for (const [i, s] of [A, B, A].entries()) { yield* steps(g, f, [{ s, wind: i ? 0.95 : 1.15 }], { type: 'cut', fx: 'sword', pose: i < 2 ? 'chop' : 'guard', rec: 0.05, omen: 'shadow', cast: i < 2 ? 'sword' : 'lain', show: i < 2 ? fall : home }); }
     pose(f, 'guard', 1.4); const c = circle(x, y, 118); g.tell(f, c, 1.1, false, false, 'shadow').cast = 'rock'; yield 1.1;
     foeStrike(g, f, c, dmgOf(f) * 1.4, 'pierce', { push: 240, heavy: true }); g.fx({ k: 'sword', x, y, r: 118, type: 'cut' }); g.fx({ k: 'quake', x, y }); g.smash(c); pose(f, 'stagger', 2.6); yield 2.6;
   },  // 上を荷車が通る。轍は二筋で、車輪の間に立てば踏まれない。三台が渡ると橋が落ち、柱の足もとだけが空く。支えきれずに、柱も膝をつく。

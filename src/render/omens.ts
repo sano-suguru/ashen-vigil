@@ -16,6 +16,9 @@ interface Look { /** 部品の間隔（中・縁）。 */ gap: number; rim: numb
 /** 稲妻に折れた短いひび。 */
 const fissure = (s: Sheet, len: number, w: number, q: number, lip: number, core = 0): void => { const pts = [-1, -0.4, 0.15, 0.6, 1].map((t, i) => ({ p: [t * len, i === 0 || i === 4 ? 0 : (rand(i, q, 5) - 0.5) * len * 0.7, 0] as const, w: (1 - Math.abs(t) * 0.75) * w + 0.5 })); s.stroke(pts.map((o) => ({ p: [o.p[0], o.p[1], 1] as const, w: o.w })), lip); s.stroke(pts, 0x0e0a08); if (core) s.stroke(pts.map((o) => ({ p: o.p, w: o.w * 0.4 })), core + GLOW); };
 const blot = (s: Sheet, r: number, q: number, f: (d: number, X: number, Y: number) => number): void => s.plane(0, 0, 0, r * 1.3, (x, y, X, Y) => { const a = Math.atan2(y, x), d = Math.hypot(x, y) / (r * (0.75 + 0.5 * noise(Math.cos(a) * 1.6 + 7, Math.sin(a) * 1.6 + 7, q))); return d < 1 ? f(d, X, Y) : 0; });
+/** 揃って浮き出る床の板。どの主の間でも、平らで揃った面が「立っていてよい所」。人物より明るくすると、主人公が沈む。mark は面の上の細工。 */
+const floor = (c: readonly [number, number, number], o: { w?: number; h?: number; ink?: number; mark?(x: number, y: number, q: number, edge: boolean): number } = {}): Look => ({ gap: 13, rim: 13, size: 12, draw(s, k, q, edge) { const w = (o.w ?? 5.6) + (edge ? 1 : 0), h = (o.h ?? 4.6) + (edge ? 0.4 : 0), z = edge ? 2.4 : 0.8, dim = k > 1 ? 0 : 1;
+  s.plane(0, 0, 0, 12, (x, y) => (Math.abs(x) < w + 0.8 && Math.abs(y) < h + 1 ? o.ink ?? 0x2b3236 : 0)); s.plane(z, 0, 0, 12, (x, y, X, Y) => { const e = 0.7 * noise(x * 0.5 + 9, y * 0.5 + 9, q); if (Math.abs(x) > w - e || Math.abs(y) > h - e) return 0; const m = o.mark?.(x, y, q, edge); if (m) return m; return x * s.s + y * s.c < -h * 0.45 ? c[dim] : noise(X * 0.3 + 40, Y * 0.4 + 40, q) > 0.66 ? c[2] : c[1]; }); } });
 /** noose は部品を敷かず、台ごとに一枚の絵（nooseCel）で描く。 */
 export const LOOKS: Record<Exclude<Omen, 'noose'>, Look> = {
   // 地が割れていく
@@ -59,8 +62,7 @@ export const LOOKS: Record<Exclude<Omen, 'noose'>, Look> = {
   // 墓が開く。骨と爪が土を押す
   bone: { gap: 19, rim: 12, size: 11, draw(s, k, q, edge) { if (edge) { s.stroke([{ p: [0, 0, 0], w: 3 }, { p: [1, 0, 3 + k * 2.4], w: 2 }, { p: [3 + k, 0, 5 + k * 3], w: 0.8 }], (_t, e) => (e > 0.55 ? BONE[2] : BONE[k > 1 ? 0 : 1])); s.puff([-2, 0, 0], 2.6, EARTH, 0.9, q); } else { fissure(s, 4 + k * 1.6, 1 + k * 0.5, q, EARTH[1]); if (k > 1) s.put([rand(q, 1) * 6 - 3, 0, 2 + k], BONE[0], 0, 1, 3); } } },
   // 立っていてよい所：荒れない地に、乾いた敷石が揃って浮き出る。兆しの物（蝋燭・ひび・火）と違い、平らで動かない
-  safe: { gap: 13, rim: 13, size: 12, draw(s, k, q, edge) { const w = edge ? 6.6 : 5.6, h = edge ? 5 : 4.6, z = edge ? 2.4 : 0.8, c = k > 1 ? [0xe2ecee, 0xa9bbc2, 0x7f929b] : [0xbfcccf, 0x8d9ea6, 0x6a7b84];
-    s.plane(0, 0, 0, 12, (x, y) => (Math.abs(x) < w + 1.4 && Math.abs(y) < h + 1.6 ? 0x1b2126 : 0)); s.plane(z, 0, 0, 12, (x, y, X, Y) => { const e = 0.7 * noise(x * 0.5 + 9, y * 0.5 + 9, q); if (Math.abs(x) > w - e || Math.abs(y) > h - e) return 0; return x * s.s + y * s.c < -h * 0.45 ? c[0] : noise(X * 0.3 + 40, Y * 0.4 + 40, q) > 0.66 ? c[2] : dith(X, Y, 0.12) ? c[0] : c[1]; }); if (edge && k > 0 && q % 2) s.put([0, 0, 5 + k], 0xcfe9f2, 1, 1, 2); } },
+  safe: floor([0xa6b0b2, 0x7d8a90, 0x5f6b72]),
 };
 
 /** 蹄の跡：後ろの開いた半月の窪みと、前へ押された土。 */
@@ -90,6 +92,29 @@ const SPECIAL: Record<string, Look> = {
   // 鐘：音に震えて跳ねる砂利。輪の線にせず、粒の群れが波のように並ぶ
   'crack:bell': { gap: 17, rim: 10, size: 10, draw(s, k, q, edge) { if (!edge && q % 3) { for (let i = 0; i < 3; i++) s.put([(rand(i, q, 6) - 0.5) * 16, (rand(i, q, 7) - 0.5) * 12, 0], rand(i, q, 8) < 0.5 ? EARTH[1] : EARTH[0], 0, 1 + (k > 1 ? 1 : 0), 1); return; } /* 内側まで石で埋めると、どこまで届くかが読めない。中は砂の震えにして、石は縁に集める */ const n = edge ? 6 : 1; for (let i = 0; i < n; i++) { const x = (rand(i, q) - 0.5) * 15, y = (rand(i, q, 2) - 0.5) * 6, z = k * (1 + (edge ? 3.4 : 1.6) * rand(i, q, 3)); s.put([x, y, 0], 0x17110b, 0, 3, 1); chip(s, [x, y, z], 1.3 + rand(i, q, 4) * (edge ? 1.6 : 0.8), rand(i, q, 5) < 0.5 ? STONE : EARTH, q + i); } } },
 };
+Object.assign(SPECIAL, {
+  // 牢番：鍵の開いた房の、藁を敷いた床板
+  'safe:turnkey': floor([0xa89468, 0x7c6a48, 0x584a34], { ink: 0x2e2517, w: 6.4, h: 3.4, mark: (x, y, q) => (Math.abs(y - Math.sin(x * 0.5 + q) * 1.6) < 0.5 && q % 2 ? 0xc0a864 : Math.abs(y) < 0.35 ? 0x3c3122 : 0) }),
+  // 司教：柱の陰に残る、市松の大理石
+  'safe:bishop': floor([0x8d92a6, 0x666b80, 0x4a4e62], { ink: 0x272a36, mark: (_x, y, q) => (q % 2 ? (y < -2.6 ? 0x575b6c : 0x3a3d4c) : 0) }),
+  // 星読み：星図の彫られた青い板。真鍮の点が星
+  'safe:stargazer': floor([0x9db0c6, 0x71869f, 0x54688a], { ink: 0x232c3c, mark: (x, y, q) => (Math.hypot(x - ((q * 1.7) % 5) + 2.4, y - ((q * 2.3) % 4) + 2) < 1.2 ? 0xc9a75a : Math.abs(y - x * (q % 2 ? 0.6 : -0.5)) < 0.45 ? 0x8aa0bc : 0) }),
+  // 落ちて来た光：冷えた石の陰に入って、光に焼かれていない板。黒くすると穴に見える
+  'safe:fallenstar': floor([0x9aa4a6, 0x747f86, 0x59646c], { ink: 0x2a3138 }),
+  // 灯芯の者：葦の灯の足元に敷いた筵
+  'safe:wickman': floor([0xb09a62, 0x8a7646, 0x655431], { ink: 0x352a18, w: 6.4, h: 4.4, mark: (x, y) => (((Math.floor(x + 20) >> 1) + (Math.floor(y + 20) >> 1)) % 2 ? 0x6a5a36 : 0) }),
+  // 宿：浮き床の板
+  'safe:plague': floor([0x9a7e58, 0x725a3c, 0x523f2a], { ink: 0x2c2115, w: 7, h: 3.2, mark: (x, y) => (Math.abs(Math.abs(x) - 5.4) < 0.7 && Math.abs(y) < 0.7 ? 0x2a1f14 : 0) }),
+  // 灯守り：油を張った黒い溜まりに、燃え残りの芯が立つ。蝋燭を立てる司教と分ける
+  'holy:lampkeeper': { gap: 19, rim: 14, size: 13, draw(s, k, q, edge) {
+    const w = (edge ? 5 : 4) + k * 1.3; blot(s, w, q, (d, X, Y) => (d > 0.82 ? (dith(X, Y, 0.65) ? 0x3a3344 : 0) : noise(X * 0.26 + 40, Y * 0.5 + 40, q) > 0.7 ? 0x5a4e6c : 0x1f1a27)); if (edge) { const l = (rand(q, 4) - 0.5) * 4, h = 3.4 + k * 0.5; s.line([0, 0, 0], [l, 0, h], 0x15121a, 3.6, 2.6); s.line([0, 0, 0], [l, 0, h], 0x6e6478, 1.6, 1); s.tongue([l, 0, h], 3 + k * 2.6 + 2 * rand(q, 5), 4 + k * 0.4, GUTTER, rand(q, k)); } else if (k > 0 && q % 3) s.tongue([rand(q, 8) * 6 - 3, 0, 0], 1.4 + k * 2.2 * rand(q, 9), 3, GUTTER, rand(q, k)); } },
+  // 積まれた聖者：床の割れ目から、金箔の指が覗く。縁の指ほど高く起きる
+  'holy:reliquary': { gap: 20, rim: 13, size: 14, draw(s, k, q, edge) {
+    if (!edge) { fissure(s, 7 + k * 1.6, 1.5 + k * 0.7, q, EARTH[0]); if (k > 0 && q % 2) { const x = rand(q, 1) * 6 - 3; s.put([x, 0, 1.6], 0x2c1f0c, 0, 3, 3); s.put([x, 0, 2], 0xc89a44, 0, 1, 2); } return; }
+    // 蝋燭に見えないよう、節で折れ曲がった骨の指にする。金箔は付け根の輪だけ
+    s.stroke([{ p: [-6, 0, 0], w: 1 }, { p: [0, 0, 0], w: 4.4 }, { p: [6, 0, 0], w: 1 }], 0x120d08); const d = q % 2 ? 1 : -1, h = 5 + k * 2.6 + 2 * rand(q, 3), pts = [{ p: [-d, 0, 0] as const, w: 2.8 }, { p: [-d * 2, 0, h * 0.45] as const, w: 2.4 }, { p: [-d * 1.2, 0, h * 0.86] as const, w: 2.8 }, { p: [d * (1.6 + k * 0.4), 0, h] as const, w: 2 }, { p: [d * (3.4 + k * 0.5), 0, h * 0.74] as const, w: 1 }];
+    s.stroke(pts.map((o) => ({ p: o.p, w: o.w + 2 })), 0x1c1408); s.stroke(pts, (t, e) => (t < 0.2 ? (e > 0.5 ? 0x7a5424 : 0xd6a850) : e > 0.6 ? BONE[2] : e > 0.3 ? BONE[1] : BONE[0])); } },
+} satisfies Record<string, Look>);
 SPECIAL['track:pierman'] = SPECIAL['track:cart']; // 橋を渡る荷車の轍
 /** 真下を打つ大技の、体そのものの押し跡。 */
 const PRESS: Record<string, (s: Sheet, R: number, k: number, q: number) => void> = {
@@ -105,9 +130,11 @@ const pressCel = (who: string, r: number, k: number, q: number, turn: number): C
 
 /** ふつうの一打の補い：縁の土と草が、まばらに細く跳ねるだけ。線に見せない。 */
 const HINT: Look = { gap: 99, rim: 15, size: 9, draw(s, k, q, edge) { if (!edge) return; const h = 3 + rand(q, 1) * 5 + (k > 2 ? 3 : 0); s.line([0, 0, 0], [(rand(q, 2) - 0.5) * 6, 0, h], 0xb8a078, 1.4); s.line([3, 0, 0], [3 + rand(q, 3) * 4, 0, h * 0.6], 0x8a7450, 1.2); s.put([-3, 0, h * 0.8], 0xe0d0a8, 0, 1, 1); s.line([-4, 1, 0], [5, 1, 0], 0x18120c, 1); } };
+/** 幅の広い水の輪。 */
+const wide = (t: Tell): boolean => t.omen === 'water' && t.shape === 'ring' && t.r - t.w > 90;
 /** 部品の置き方：形の中に均した点と、縁に沿った点。at は現れる早さ（0 で最初から）。 */
 interface Spot { x: number; y: number; a: number; edge: boolean; at: number; q: number }
-function lay(t: Tell, L: Look, who: string, eye: { x: number; y: number }): Spot[] {
+function lay(t: Tell, L: Look, who: string, eye: { x: number; y: number }, all: readonly Tell[]): Spot[] {
   const out: Spot[] = [], q0 = t.id * 13;
   const span = t.shape === 'line' ? t.r * t.w * 2 : t.shape === 'arc' ? (t.w / 2) * t.r * t.r : Math.PI * (t.r * t.r - (t.shape === 'ring' ? t.w * t.w : 0));
   const gap = Math.max(L.gap, Math.sqrt(span / 170)), rim = Math.max(L.rim, L.rim * Math.sqrt(t.r / 130)); // 大きい技でも部品の数を抑える
@@ -123,14 +150,15 @@ function lay(t: Tell, L: Look, who: string, eye: { x: number; y: number }): Spot
     for (let i = 0; i < n; i++) { const u = ((i + 0.5) / n) * t.r; if (who === 'cart' || who === 'pierman') { for (const v of [-1, 1]) put1(u, v * t.w * 0.72, true); if (rand(i, q0) < 0.3) put1(u, (rand(i, q0, 1) - 0.5) * t.w, false); } else if (who === 'beetle') put1(u, 0, false); else { put1(u, (i % 2 ? 1 : -1) * t.w * 0.42 + (rand(i, q0) - 0.5) * 3, false, (rand(i, q0, 1) - 0.5) * 0.3); if (rand(i, q0, 2) < 0.7) put1(u + L.gap / 2, (i % 2 ? -1 : 1) * t.w * 0.92, true, rand(i, q0, 3) * 6); } }
     return out;
   }
+  if (wide(t)) { arcEdge(t.w + L.size * 0.3, 0, 6.2832); return out; } // 面は tideCel が描く。部品は、乾いた所との際にだけ置く
   // 主の間を覆う技：形の全体へ均すと部品がまばらになり、危ない側が分からない。見えている所だけに、ふだんの間隔で敷く
   if (span > 130000 || (t.shape === 'arc' && t.r >= 280)) {
     const g = Math.max(L.gap, 15) * (t.shape === 'arc' ? 1.3 : 1.75), N = Math.ceil(420 / g), near = (x: number, y: number): boolean => Math.abs(x - eye.x) < 430 && Math.abs(y - eye.y) < 430, side = (x0: number, y0: number, x1: number, y1: number): void => { const l = Math.hypot(x1 - x0, y1 - y0), n = Math.round(l / L.rim), a = Math.atan2(y1 - y0, x1 - x0); for (let i = 0; i < n; i++) { const k = (i + 0.3 + 0.4 * rand(i, q0, 21)) / n, x = x0 + (x1 - x0) * k, y = y0 + (y1 - y0) * k; if (near(x, y) && rand(i, q0, 22) > 0.16) push(x - t.x, y - t.y, a + (rand(i, q0, 23) - 0.5) * 0.5, true, 0); } };
     if (t.shape === 'ring' && t.w > 6) arcEdge(t.w + L.size * 0.4, 0, 6.2832); if (t.r < 420 && (t.shape === 'circle' || t.shape === 'ring')) arcEdge(t.r, 0, 6.2832);
-    if (t.shape === 'arc') for (const v of [-1, 1]) { const a = t.dir + (v * t.w) / 2; side(t.x, t.y, t.x + Math.cos(a) * t.r, t.y + Math.sin(a) * t.r); }
+    if (t.shape === 'arc') for (const v of [-1, 1]) { const a = t.dir + (v * t.w) / 2; if (all.some((q) => q !== t && !q.safe && q.shape === 'arc' && q.t === t.t && q.x === t.x && q.y === t.y && Math.cos(q.dir - (v * q.w) / 2 - a) > 0.9995)) continue; /* 同時に来る隣の扇との境は引かない。危ない所の外の縁だけを見せる */ side(t.x, t.y, t.x + Math.cos(a) * t.r, t.y + Math.sin(a) * t.r); }
     if (t.shape === 'line') for (const v of [-1, 1]) { const [x0, y0] = turn(4, v * t.w), [x1, y1] = turn(t.r, v * t.w); side(t.x + x0, t.y + y0, t.x + x1, t.y + y1); }
     const bx = Math.round(eye.x / g), by = Math.round(eye.y / g);
-    for (let j = by - N; j <= by + N; j++) for (let i = bx - N; i <= bx + N; i++) { const x = (i + (j & 1) * 0.5 + (rand(i, j, q0) - 0.5) * 0.7) * g, y = (j + (rand(i, j, q0 + 1) - 0.5) * 0.7) * g; if (inShape(t, x, y, -L.size * 0.6)) push(x - t.x, y - t.y, t.shape === 'line' ? t.dir : rand(i, j, q0 + 2) * 6.283, rand(i, j, q0 + 3) < 0.3, rand(i, j, q0 + 4) * 0.5); }
+    for (let j = by - N; j <= by + N; j++) for (let i = bx - N; i <= bx + N; i++) { const x = (i + (j & 1) * 0.5 + (rand(i, j, q0) - 0.5) * 0.7) * g, y = (j + (rand(i, j, q0 + 1) - 0.5) * 0.7) * g; if (inShape(t, x, y, -L.size * 0.6)) push(x - t.x, y - t.y, t.shape === 'line' ? t.dir : rand(i, j, q0 + 2) * 6.283, t.shape !== 'arc' && rand(i, j, q0 + 3) < 0.3, rand(i, j, q0 + 4) * 0.5); }
     return out;
   }
   // 細い輪：内と外の縁を引くと、二重の線の円が並んで見える。輪の幅いっぱいに互い違いに置き、一本の帯にする
@@ -161,6 +189,8 @@ const BODY: Record<Cast, (s: Sheet, n: number, col: (t: number, e: number) => nu
   bird(s, n, c) { s.stroke([{ p: [-n * 0.8, 0, 0], w: n * 0.42 }, { p: [n * 0.2, 0, 0], w: n * 0.34 }, { p: [n * 0.9, 0, 0], w: n * 0.06 }], c); for (const v of [-1, 1]) s.stroke([{ p: [n * 0.1, 0, 0], w: n * 0.5 }, { p: [n * 0.16, v * n * 0.6, 0], w: n * 0.42 }, { p: [-n * 0.5, v * n * 1.1, 0], w: n * 0.1 }], c); },
   // 切っ先から落ちてくる剣
   sword(s, n, c) { s.stroke([{ p: [-n * 0.5, 0, 0], w: n * 0.26 }, { p: [n * 0.9, 0, 0], w: n * 0.22 }, { p: [n * 1.3, 0, 0], w: n * 0.04 }], c); s.stroke([{ p: [-n * 0.52, -n * 0.42, 0], w: n * 0.16 }, { p: [-n * 0.52, n * 0.42, 0], w: n * 0.16 }], c); s.stroke([{ p: [-n * 1.02, 0, 0], w: n * 0.22 }, { p: [-n * 0.96, 0, 0], w: n * 0.13 }, { p: [-n * 0.5, 0, 0], w: n * 0.13 }], c); },
+  // 地に寝た剣：影でなく、鋼の色で見せる。切っ先は手元を向く
+  lain(s, n) { s.blade([n * 1.2, 0, 1], [-n, 0, 1], (t) => (t < 0.26 ? (t > 0.2 ? n * 0.3 : n * 0.07) : n * 0.12 * Math.min(1, (1 - t) * 5) + 0.2), (t, v) => (t < 0.2 ? WOOD[1] : t < 0.26 ? 0x8a7a5c : v < -0.3 ? 0xa3adb2 : v < 0.3 ? 0x6e7880 : 0x40474e), 0x100c0a); },
   // 角ばった石や鉄の塊
   rock(s, n, c) { s.stroke([{ p: [-n * 0.66, -n * 0.1, 0], w: n * 0.5 }, { p: [-n * 0.1, n * 0.06, 0], w: n * 1.1 }, { p: [n * 0.5, -n * 0.06, 0], w: n * 0.86 }, { p: [n * 0.76, n * 0.04, 0], w: n * 0.3 }], c); s.stroke([{ p: [0, n * 0.4, 0], w: n * 0.5 }, { p: [n * 0.2, n * 0.72, 0], w: n * 0.16 }], c); },
 };
@@ -168,6 +198,11 @@ const BODY: Record<Cast, (s: Sheet, n: number, col: (t: number, e: number) => nu
 function shade(s: Sheet, a: number, f: () => void): void { const dot = s.dot; s.dot = function (this: Sheet, X: number, Y: number, c: number, g?: number) { if (dith(X + 512, Y + 512, a)) dot.call(this, X, Y, c, g); }; f(); s.dot = dot; }
 const fallCel = (cast: Cast, r: number, k: number, q: number, turn: number): Cel | null => { const R = sizeOf(r); return cel(`fall|${cast}|${R}|${k}|${q}|${turn}`, () => {
   const s = new Sheet((turn / 16) * 6.283185, R * 1.12 + 10, 14), n = R * (0.44 + k * 0.1);
+  // 剣は一度に何本も落ちる。遠いうちは薄い影だけにし、いま落ちる物だけを濃く、土の縁を付けて見せる
+  if (cast === 'sword' || cast === 'lain') {
+    if (cast === 'lain') { for (let i = 0; i < 3 && k > 1; i++) s.put([(rand(i, q) - 0.5) * R * 1.6, (rand(i, q, 1) - 0.5) * 9, 2 + k * 2 * rand(i, q, 2)], EARTH[0], 0, 2, 2); s.stroke([{ p: [-R * 0.8, 0, 0], w: 1 }, { p: [0, 0, 0], w: 5 + k }, { p: [R * 0.8, 0, 0], w: 1 }], (_t, e) => (e > 0.6 ? EARTH[0] : 0x17110b)); BODY.lain(s, R * (0.56 + 0.03 * k), () => 0); return s; }
+    const m = R * [0.36, 0.44, 0.56, 0.66][k]; if (k === 3) for (const v of [-1, 1]) s.stroke([-0.9, -0.3, 0.4, 1.25].map((t, i) => ({ p: [m * t, v * m * (0.62 - 0.1 * i), 0] as const, w: [1, 3, 3, 0.6][i] })), (t, e) => (e < 0.7 && rand(Math.floor(t * 9), q, v + 2) < 0.75 ? EARTH[0] : 0)); shade(s, [0.26, 0.42, 0.7, 1][k], () => BODY.sword(s, m, () => 0x0a0a0e)); return s;
+  }
   // 影の風に押された土：届く縁へ寄るほど濃い、切れ切れの砂の吹き溜まり。割れ目や放射の線は引かない
   s.plane(0, 0, 0, R * 1.05, (x, y, X, Y) => { const a = Math.atan2(y, x), d = Math.hypot(x, y) / R, e = 1 - Math.abs(d - 0.9 + 0.06 * noise(Math.cos(a) * 3 + 9, Math.sin(a) * 3 + 9, q)) / (0.1 + 0.03 * k); if (e < 0) return 0; const v = noise(Math.cos(a) * 5 + 20, Math.sin(a) * 5 + 20, q + 2); return v > 0.4 && dith(X, Y, e * (0.4 + k * 0.16) * (v > 0.55 ? 1.4 : 0.8)) ? (v > 0.6 ? EARTH[0] : EARTH[1]) : 0; });
   // 小石は向きも間もばらばらに転がる
@@ -175,6 +210,9 @@ const fallCel = (cast: Cast, r: number, k: number, q: number, turn: number): Cel
   // 影：芯だけが濃く、外へ行くほど網点が粗い。近づくほど芯が広がる
   for (const [g, a] of [[1.34, 0.16], [1.2, 0.34], [1.08, 0.58], [0.96, 0.86]] as const) shade(s, a * (0.55 + 0.15 * k), () => BODY[cast](s, n * g, () => 0x0a0a0e));
   return s; }); };
+/** 寄せて来る水：濡れた土が外から内へ広がり、筋になった先が乾いた所の際で止まる。内と外のどちらが危ないかを、始めから面の違いで見せる。 */
+const tideCel = (r: number, w: number, k: number): Cel | null => { const R = Math.round(r), D0 = Math.round(w); return cel(`tide|${R}|${D0}|${k}`, () => { const s = new Sheet(0, R + 8, 12), full = 0.34 + k * 0.15;
+  s.plane(0, 0, 0, R, (x, y, X, Y) => { const h = Math.hypot(x, y); if (h < D0) return 0; const a = Math.atan2(y, x), u = (h - D0) / (R - D0), tip = 0.05 + 0.13 * noise(Math.cos(a) * 9 + 20, Math.sin(a) * 9 + 20, 3) - k * 0.035; if (u < tip) return 0; const v = noise(x * 0.055 + 40, y * 0.1 + 40, 5), lip = u - tip < 0.035; if (lip) return noise(X * 0.4 + 40, Y * 0.4 + 40, 2) > 0.46 - k * 0.05 ? (k > 1 ? MURK[1] : MURK[2]) : MURK[4]; if (v > full + 0.3) return 0; return v < full * 0.62 ? (v < full * 0.3 ? MURK[3] : MURK[4]) : dith(X, Y, 0.5 + k * 0.1) ? 0x1e2b2c : 0; }); return s; }); };
 /** 絞首台：吊り台の床板に落とし戸、奥の縁に柱と腕木。輪縄が上から下りてきて、落ちる間際に落とし戸がずれて暗い穴が覗く。奥に柱を置くので、台の上に立つ者の後ろに隠れない。 */
 const nooseCel = (r: number, k: number, q: number): Cel | null => { const R = sizeOf(r); return cel(`noose|${R}|${k}|${q}`, () => { const s = new Sheet(0, R * 1.05 + 6, 96); deck(s, R, k * 0.05, q); gibbet(s, R, q); hangRope(s, R, [74, 56, 42, 34][k], q, k); return s; }); };
 /** 薙ぐ刃の道：弧に沿った長い溝が、刃の来る側から先へ何本も削れていく。扇の辺や縁の線は引かない。 */
@@ -201,9 +239,12 @@ export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, nigh
     if (t.omen === 'noose') { const p = cam.toScreen(t.x, t.y), c = nooseCel(t.r, Math.min(STAGES - 1, Math.floor(at * STAGES)), t.id % 3); if (c) put(ctx, e, c, p.x, p.y, k, sc, 1, 0); continue; }
     const who = t.by ?? '', L = t.omen ? SPECIAL[`${t.omen}:${who}`] ?? LOOKS[t.omen] : HINT, p0 = cam.toScreen(t.x, t.y), R = (t.r + 20) * k;
     if (p0.x < -R || p0.y < -R || p0.x > W + R || p0.y > H + R) continue;
-    let spots = LAID.get(t); if (!spots) LAID.set(t, (spots = lay(t, L, who, cam)));
+    let spots = LAID.get(t); if (!spots) LAID.set(t, (spots = lay(t, L, who, cam, tells)));
     const stage = Math.min(STAGES - 1, Math.floor(at * STAGES));
     ctx.globalAlpha = 1;
+    // 筋に沿って落ちる（または引き戻される）剣：剣の形を筋の上に並べる。割れ目で縁取ると、筋どうしが重なって一面のひびに見える
+    if (t.omen === 'shadow' && t.shape === 'line' && t.cast) { for (let d = 34, i = 0; d < t.r; d += 50, i++) { const p = cam.toScreen(t.x + Math.cos(t.dir) * d, t.y + Math.sin(t.dir) * d); if (p.x < -50 || p.y < -50 || p.x > W + 50 || p.y > H + 50) continue; const c = fallCel(t.cast, 31, stage, (t.id + i) % 3, turnOf(t.dir + cam.angle, 32) / 2); if (c) put(ctx, e, c, p.x, p.y, k, sc, 1, 0); } continue; }
+    if (wide(t)) { const c = tideCel(t.r, t.w, stage); if (c) put(ctx, e, c, p0.x, p0.y, k, sc, 1, 0); }
     if (t.omen === 'shadow' && t.shape === 'circle') { const c = fallCel(t.cast ?? 'rock', t.r, stage, t.id % 3, turnOf((t.cast === 'sword' ? t.id * 2.4 : t.dir) + cam.angle, 16)); if (c) put(ctx, e, c, p0.x, p0.y, k, sc, 1, 0); continue; }
     if (t.omen === 'crack' && t.shape === 'circle' && t.foe && (PRESS[who] || who === 'armor')) { const c = who === 'armor' ? grooveCel('scrape', t.r, 6.2, stage, t.id % 3, 0) : pressCel(who, t.r, stage, t.id % 3, turnOf(t.dir + cam.angle, 16)); if (c) put(ctx, e, c, p0.x, p0.y, k, sc, 1, 0); continue; }
     if (t.omen && t.shape === 'arc' && t.w < 6.2 && t.r < 280) { const c = grooveCel(t.omen, t.r, t.w, stage, t.id % 3, turnOf(t.dir + cam.angle, 32)); if (c) put(ctx, e, c, p0.x, p0.y, k, sc, 1, o.glow ? 0.25 + 0.75 * night : 0); if (t.omen === 'track') continue; }
