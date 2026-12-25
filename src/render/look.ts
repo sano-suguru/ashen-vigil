@@ -1,5 +1,5 @@
 // 規則の中の動作（Act・Foe の pose）から、描く姿を選ぶ。規則は姿の枚数を知らない。
-import { bonesFigure, bossFigure, bossFrames, famishedFigure, giantFigure, heroFigure, ossuaryFigure, plagueFigure, residentFigure, riderFigure, rootFigure, tollerFigure, undeadFigure, viewStep, warriorFigure, wardenFigure, worldStep, type GiantKind } from '../art/figures';
+import { bonesFigure, bossFigure, bossFrames, famishedFigure, giantFigure, heroFigure, ossuaryFigure, residentFigure, riderFigure, rootFigure, undeadFigure, viewStep, warriorFigure, wardenFigure, worldStep, type GiantKind } from '../art/figures';
 import { EMERGE_KINDS, EMERGE_ENDS, type Job, type ResidentLook, type Sprite, type UndeadKind, type UndeadVariant } from '../art/kinds';
 import type { Ally, Body, Foe, Item } from '../game/types';
 import type { Game } from '../game/game';
@@ -72,8 +72,6 @@ function bossSprite(kind: string, step: number, pose: string, f: Foe | null, wal
   switch (kind) {
     case 'warden': return pose === 'horn' ? wardenFigure(step, 'horn', fr(2)) : wardenFigure(step, base ?? 'attack', base ? wf : fr(4));
     case 'rider': { const p = base ?? (pose === 'rear' || pose === 'stomp' ? pose : pose === 'run' ? 'walk' : 'attack'); return riderFigure(step, p, base || pose === 'run' ? (pose === 'run' ? Math.floor((f?.poseT ?? 0) * 14) : wf) : fr(p === 'attack' ? 2 : 3)); }
-    case 'toller': { const p = base ?? (pose === 'bash' || pose === 'heave' ? pose : 'attack'); return tollerFigure(step, p, base ? (p === 'walk' ? walk * 2 : wf) : fr(p === 'bash' ? 2 : p === 'heave' ? 4 : 3)); }
-    case 'plague': { const p = base ?? (pose === 'grab' || pose === 'slam' ? pose : 'attack'); return plagueFigure(step, p, base ? wf : fr(p === 'grab' ? 2 : 3)); }
     case 'manor': { const p = base ?? (pose === 'crouch' || pose === 'chain' ? pose : pose === 'run' ? 'walk' : 'attack'); return famishedFigure(step, p, base || pose === 'run' ? (pose === 'run' ? Math.floor((f?.poseT ?? 0) * 16) : wf) : fr(p === 'crouch' ? 2 : 3), 1); }
     case 'reliquary': { const p = base ?? (pose === 'slam' || pose === 'spill' || pose === 'rise' ? pose : 'attack'); return ossuaryFigure(step, p, base ? wf : fr(p === 'spill' ? 2 : 3)); }
     default: {
