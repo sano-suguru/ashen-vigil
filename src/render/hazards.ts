@@ -43,6 +43,7 @@ Object.assign(FLY, { stone: FLY.rock });
 const BY_TYPE: Record<string, string> = { fire: 'ember', holy: 'mote', taint: 'rotmote' };
 /** 飛ぶ物。look が無い時は力の種類で決める。 */
 export function flyCel(look: string, type: string, dir: number, t: number): Cel | null {
+  if (look === 'lamp') return lanternCel(type, Math.floor(t * 12)); // 投げつけた巡る灯は、巡っていた時と同じ姿で飛ぶ
   const id = look === 'mote' ? BY_TYPE[type] ?? 'mote' : FLY[look] ? look : BY_TYPE[type] ?? 'mote', d = FLY[id], f = Math.floor(t * d.fps) % d.n, a = turnOf(dir, 32);
   return cel(`fly|${id}|${f}|${a}`, () => { const s = new Sheet((a / 32) * 6.283185, d.reach, d.up, d.up * 0.5); d.draw(s, f); return s; });
 }

@@ -3,7 +3,7 @@ import { hypot } from '../core/math';
 import type { Game } from './game';
 import type { Ally, Foe, Hit, Structure, Wound } from './types';
 import { FOES } from './foes';
-import { armorCut, HARDNESS, DEPTH } from './scale';
+import { armorCut, drainK, HARDNESS, DEPTH } from './scale';
 import { onHeroHit, onHeroKill, onHeroHurt } from './triggers';
 import { foeDied } from './death';
 import { duelHit } from './virtues';
@@ -72,10 +72,10 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (crit) k *= 1.6 + st.critDmg / 100;
   const dmg = Math.max(1, h.dmg * k * g.rng.range(0.93, 1.07));
   f.hp -= dmg;
-  f.hitT = 0.16; f.hitDir = dir;
-  f.stop = Math.max(f.stop, h.stop ?? 0);
+  f.hitDir = dir;
+  if (!h.quiet) { f.hitT = 0.16; f.stop = Math.max(f.stop, h.stop ?? 0); }
   const big = dmg > f.max * 0.25 || crit;
-  g.fx({ k: 'hit', x: f.x, y: f.y, z: 14 * f.scale, a: dir, n: dmg, type: h.type, r: big ? 1 : 0, id: f.id, text: f.kind });
+  if (!h.quiet) g.fx({ k: 'hit', x: f.x, y: f.y, z: 14 * f.scale, a: dir, n: dmg, type: h.type, r: big ? 1 : 0, id: f.id, text: f.kind });
   if (f.state === 'sleep') g.wake(f);
   const resist = f.rank === 3 ? 0.12 : f.rank === 2 ? 0.35 : f.rank === 1 ? 0.6 : 1;
   if (h.push && !def.rooted && f.immune <= 0) { const p = h.push * resist / Math.max(0.6, f.r / 7); f.vx += Math.cos(dir) * p; f.vy += Math.sin(dir) * p; }
@@ -90,7 +90,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
     f.poise -= (h.poise ?? 0) * (1 + st.poiseDmg / 100);
     if (f.poise <= 0) stagger(g, f);
   }
-  if (h.leech || (st.leech > 0 && !h.far)) g.heal(Math.min(dmg, f.max) * ((h.leech ?? 0) + (h.far ? 0 : st.leech / 100)), true);
+  if (h.leech || (st.leech > 0 && !h.far)) g.heal(Math.min(dmg, f.max) * ((h.leech ?? 0) + (h.far ? 0 : st.leech / 100)) * drainK(g.level), true);
   h.onHit?.(g, f, dmg);
   onHeroHit(g, f, h, dmg, crit);
   if (f.hp <= 0) kill(g, f, h, dir);

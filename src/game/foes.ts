@@ -141,6 +141,11 @@ export const FOES: Record<string, FoeDef> = {
     { id: 'ram', min: 30, max: 200, cd: 3.5, run: (g, f) => charge(g, f, { wind: 0.9, dist: 180, speed: 260, rec: 1, heavy: true, w: 19, walls: 3 }) },
     { id: 'crush', min: 0, max: 40, cd: 2, run: (g, f) => blow(g, f, { wind: 0.8, rec: 0.6, shape: 'circle', ahead: 18, reach: 38, push: 240, heavy: true, walls: 2 }) },
   ] },
+  // 門破り：人には目もくれず、丸太で壁と門を突く。突く前に大きく引くので、その間に崩せば丸太を取り落とす。
+  rammer: { name: '門破り', hp: 140, dmg: 17, speed: 66, r: 10, poise: 62, weak: { ...FLESH, pierce: 0.15 }, near: 26, ai: 'melee', walls: 'break', sound: 'flesh', xp: 2.2, moves: [
+    { id: 'batter', min: 0, max: 40, cd: 1.6, run: (g, f) => blow(g, f, { wind: 0.85, rec: 0.75, shape: 'line', reach: 58, w: 12, lunge: 170, push: 300, heavy: true, walls: 4 }) },
+    { id: 'charge', min: 60, max: 190, cd: 5, run: (g, f) => charge(g, f, { wind: 0.9, dist: 200, speed: 270, rec: 1.1, heavy: true, w: 14, walls: 5 }) },
+  ] },
   bell: { name: '鳴る鐘', hp: 86, dmg: 13, speed: 30, r: 10, poise: 70, weak: { blunt: 0.4, cut: -0.4, pierce: -0.4 }, near: 150, ai: 'support', sound: 'metal', xp: 2, moves: [
     { id: 'toll', min: 0, max: 260, cd: 4, *run(g, f) { pose(f, 'attack', 1.5, 0.9); g.tell(f, circle(f.x, f.y, 96), 0.9); yield 0.9; g.fx({ k: 'bell', x: f.x, y: f.y, r: 96 }); foeStrike(g, f, circle(f.x, f.y, 96), dmgOf(f), 'blunt', { slow: 1.4, push: 60 }); if (g.foes.length < 90) for (let i = 0; i < 2; i++) g.rise('zombie', f.x + g.rng.range(-70, 70), f.y + g.rng.range(-70, 70), f.level, f); yield 0.8; } },
   ] },

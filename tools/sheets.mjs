@@ -112,9 +112,9 @@ const RUNS = {
     for (const id of only ?? await s.run(async () => Object.keys((await import('/src/art/stack/boss/index.ts')).BOSS_ART))) {
       await s.run(async (o) => {
         const { BOSS_ART } = await import('/src/art/stack/boss/index.ts'), { bossFigure } = await import('/src/art/figures.ts'), { figures } = await import('/src/render/atlas.ts'); void figures; void bossFigure;
-        const g = window.lychgate.game, { makeFoe } = await import('/src/game/foe-ai.ts'), A = BOSS_ART[o.id];
+        const g = window.lychgate.game, { makeFoe } = await import('/src/game/foe-ai.ts'), { BOSSES } = await import('/src/game/deep-bosses.ts'), A = BOSS_ART[o.id];
         for (const h of [0.95, -2.2]) for (const [p, n] of Object.entries(A.n)) for (let k = 0; k < n; k++) {
-          at(); g.hero.x += 420; const f = makeFoe(g, o.id, HOME.x, HOME.y, 1, { rank: 3, boss: o.id, traits: [] }); f.heading = h; f.boss = o.id; f.moving = p === 'walk'; f.state = p === 'walk' ? 'chase' : p === 'stagger' ? 'stagger' : p === 'down' ? 'dead' : 'act';
+          at(); g.hero.x += 420; const lord = o.id in BOSSES, f = makeFoe(g, o.id, HOME.x, HOME.y, 1, lord ? { rank: 3, boss: o.id, traits: [] } : { traits: [] }); f.heading = h; if (lord) f.boss = o.id; f.moving = p === 'walk'; f.state = p === 'walk' ? 'chase' : p === 'stagger' ? 'stagger' : p === 'down' ? 'dead' : 'act';
           f.pose = p; f.poseDur = 1; f.poseHit = 0.6; f.poseT = p === 'stagger' ? k * 0.2 : n === 4 ? [0.1, 0.5, 0.65, 0.9][k] : 0; f.walk = (k + 0.1) / 4;
           if (p === 'down') g.bodies.push({ id: f.id, kind: o.id, x: f.x, y: f.y, heading: h, dir: h, t: 1, rank: 3, scale: 1, tint: 0, used: false }); else g.foes.push(f);
           stage.cam(HOME.x, HOME.y, 2.6); for (let i = 0; i < 3; i++) stage.draw(0); stage.cells.push({ img: stage.crop(HOME.x, HOME.y, 250, 270, 34), label: o.nolabel ? '' : `${p} ${k}` });

@@ -32,9 +32,9 @@ const LIST: Unique[] = [
   U({ id: 'headsman', name: '首切り役人の大剣', kind: 'weapon', base: 'great', skill: 'sweep', text: '「薙ぎ払い」が一回りする。血を流す敵の体力を大きく削る。', lore: '研いだ跡が、柄より深い。', stats: [['cut', 30], ['bleed', 40]], tweak: (P) => { f(P, 'full'); P.bleed += 0.6; }, from: 3, boss: 'headsman' }),
   U({ id: 'abyss', name: '奈落の底石', kind: 'amulet', base: 'charm', skill: 'leap', text: '「大割り」の落ちた所から、三つの揺れが外へ広がる。', lore: '落とした石の音を、まだ誰も聞いていない。', stats: [['area', 12], ['blunt', 20]], tweak: (P) => f(P, 'quake'), from: 16, boss: 'quarry' }),
   U({ id: 'furrow', name: '畝起こし', kind: 'weapon', base: 'great', skill: 'wave', text: '「地走り」が三筋に分かれ、跡に油が染み出す。', lore: '畑を耕す道具だった。いまも耕している。', stats: [['cut', 20], ['fire', 20]], tweak: (P) => { P.n += 2; P.leave = 'oil'; }, from: 6 }),
-  U({ id: 'hoarse', name: '嗄れた角笛', kind: 'amulet', base: 'charm', skill: 'warcry', text: '「鬨の声」が三度続けて響き、クールダウンが半分になる。', lore: '助けは来なかった。それでも吹いた。', stats: [['hp', 30], ['poise', 20]], tweak: (P) => { P.echo += 2; P.cd *= 0.5; }, from: 8 }),
+  U({ id: 'hoarse', name: '掠れた角笛', kind: 'amulet', base: 'charm', skill: 'warcry', text: '「雄叫び」が三度続けて響き、クールダウンが半分になる。', lore: '助けは来なかった。それでも吹いた。', stats: [['hp', 30], ['poise', 20]], tweak: (P) => { P.echo += 2; P.cd *= 0.5; }, from: 8 }),
   // ───── 槍
-  U({ id: 'hedge', name: '千本垣', kind: 'weapon', base: 'spear', skill: 'flurry', text: '「槍衾」が四方へも突き出す。', lore: '列の最後の一人が、列のまま立っていた。', stats: [['pierce', 25], ['speed', 5]], tweak: (P) => { P.ring += 3; }, from: 6 }),
+  U({ id: 'hedge', name: '千本垣', kind: 'weapon', base: 'spear', skill: 'flurry', text: '「乱れ突き」が四方へも突き出す。', lore: '列の最後の一人が、列のまま立っていた。', stats: [['pierce', 25], ['speed', 5]], tweak: (P) => { P.ring += 3; }, from: 6 }),
   U({ id: 'tether', name: '帰り縄', kind: 'hands', base: 'gauntlets', skill: 'hurl', text: '「投げ槍」が一度に三本飛び、手元の槍が六本まで増える。', lore: '投げた者より、槍の方が帰りたがった。', stats: [['pierce', 18], ['shot', 15]], tweak: (P) => { f(P, 'volley'); P.n += 3; }, from: 5 }),
   U({ id: 'longnail', name: '棺の長釘', kind: 'weapon', base: 'spear', skill: 'pierce', text: '「貫き」が倍の長さに届き、貫いた敵をその場に縫い止める。', lore: '蓋を閉じるには、長すぎた。', stats: [['pierce', 30]], tweak: (P) => { P.area *= 1.7; P.root += 1.3; }, from: 11 }),
   U({ id: 'heel', name: '鳥影の靴', kind: 'feet', base: 'boots', skill: 'vault', text: '「跳び退き突き」のクールダウンがなくなり、跳ぶたびに矢じりが三方へ散る。', lore: '地に着いた跡がない。', stats: [['move', 6], ['crit', 6]], tweak: (P) => { P.cd = 0; P.ring += 2; }, from: 13 }),
@@ -50,13 +50,13 @@ const LIST: Unique[] = [
   U({ id: 'poacher', name: '密猟者の手袋', kind: 'hands', base: 'gauntlets', skill: 'snare', text: '「虎挟み」が三つずつ投げられ、挟まれた敵は必ず深手を負う。', lore: '指が一本、足りない。', stats: [['far', 25], ['crit', 4]], tweak: (P) => { P.n += 2; P.crit += 1; }, from: 4 }),
   // ───── 祭具
   U({ id: 'vigil', name: '寝ずの灯', kind: 'weapon', base: 'rite', skill: 'orbit', text: '「巡る灯」が六つになり、狙った所に留まって巡る。', lore: '消す者がいないだけだった。', stats: [['holy', 25], ['spirit', 10]], tweak: (P) => { P.n += 3; f(P, 'stay'); P.area *= 1.2; }, from: 5 }),
-  U({ id: 'moths', name: '蛾の集まる輪', kind: 'ring', base: 'ring', skill: 'sending', text: '「送り火」が九つになり、敵を貫いて飛び続ける。', lore: '灯を数えていた。いつからか、灯に数えられていた。', stats: [['rite', 14], ['holy', 10]], tweak: (P) => { P.n += 4; P.pierce += 2; P.dmg *= 0.85; }, from: 7 }),
+  U({ id: 'moths', name: '蛾の集まる輪', kind: 'ring', base: 'ring', skill: 'sending', text: '「導きの灯」が九つになり、敵を貫いて飛び続ける。', lore: '灯を数えていた。いつからか、灯に数えられていた。', stats: [['rite', 14], ['holy', 10]], tweak: (P) => { P.n += 4; P.pierce += 2; P.dmg *= 0.85; }, from: 7 }),
   U({ id: 'handbell', name: '逆さの手鈴', kind: 'weapon', base: 'rite', skill: 'knell', text: '「鐘の結界」が自分について回り、倍の速さで鳴る。', lore: '振らないほど、よく鳴る。', stats: [['holy', 20], ['cdr', 8]], tweak: (P) => { f(P, 'carry'); f(P, 'fast'); }, from: 12 }),
   U({ id: 'hangrope', name: '巨木の縄', kind: 'amulet', base: 'charm', skill: 'rope', text: '「縛り縄」が四方の敵をまとめて引き寄せ、束ねた敵を長く縛る。', lore: 'ほどいた数だけ、結び目が増える。', stats: [['taint', 12], ['cdr', 6]], tweak: (P) => { P.ring += 3; P.root += 1.2; }, from: 9, boss: 'root' }),
   // ───── 火
   U({ id: 'slick', name: '油問屋の印', kind: 'ring', base: 'ring', skill: 'oil', text: '「油壺」が落ちた時に自ら火がつく。', lore: '帳簿だけが、よく燃えた。', stats: [['fire', 16], ['burn', 25]], tweak: (P) => { P.leave = 'fire'; P.area *= 1.2; }, from: 3 }),
   U({ id: 'kiln', name: '窯番の手', kind: 'hands', base: 'gauntlets', skill: 'torch', text: '「火壺」が三つに分かれ、落ちた所でもう一度弾む。', lore: '熱いと言ったのは、最初の日だけだった。', stats: [['fire', 22]], tweak: (P) => { P.n += 2; P.echo += 1; P.dmg *= 0.8; }, from: 6 }),
-  U({ id: 'pyrewalk', name: '野辺の火の靴', kind: 'feet', base: 'boots', skill: 'firewalk', text: '「燃え道」のクールダウンがほとんどなくなり、炎が倍の間残る。', lore: '煙の行く方へ、歩くだけでよかった。', stats: [['move', 7], ['burn', 20]], tweak: (P) => { P.cd *= 0.25; P.dur *= 2; }, from: 9 }),
+  U({ id: 'pyrewalk', name: '火葬人の靴', kind: 'feet', base: 'boots', skill: 'firewalk', text: '「燃え道」のクールダウンがほとんどなくなり、炎が倍の間残る。', lore: '煙の行く方へ、歩くだけでよかった。', stats: [['move', 7], ['burn', 20]], tweak: (P) => { P.cd *= 0.25; P.dur *= 2; }, from: 9 }),
   U({ id: 'magazine', name: '崩れた火薬庫の鍵', kind: 'amulet', base: 'charm', skill: 'keg', text: '「火薬樽」が三つ並び、火がなくとも早く爆ぜる。', lore: '橋を落としたのは、敵ではない。', stats: [['fire', 20], ['area', 10]], tweak: (P) => { P.n += 2; P.wind *= 0.35; P.dmg *= 0.75; }, from: 6, boss: 'rider' }),
   U({ id: 'censer', name: '疫病医の嘴', kind: 'head', base: 'helm', skill: 'smoke', text: '「薬煙」が敵を腐らせるようになり、倍の間残る。', lore: '治せないと知っていて、通い続けた。', stats: [['heal', 20], ['rot', 30]], tweak: (P) => { f(P, 'rotsmoke'); P.dur *= 2; }, from: 9, boss: 'plague' }),
   // ───── 祈り

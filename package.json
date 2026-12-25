@@ -16,6 +16,7 @@
     "test:all": "npm run typecheck && vitest run",
     "sim:play": "node tools/run.mjs tools/play.ts",
     "sim:site": "node tools/run.mjs tools/site.ts",
+    "sim:tempo": "node tools/run.mjs tools/tempo.ts",
     "sim:load": "node tools/run.mjs tools/load.ts",
     "bench:draw": "node tools/draw-load.mjs",
     "shots": "node tools/shots.mjs",
