@@ -38,7 +38,8 @@ test('建てる物は、どれも灯のまわりに置ける。杭と油火だ�
 });
 
 test.each([['herd', 10], ['crows', 18], ['dogs', 28]] as const)('罠を揃えても、主人公が見ているだけでは守れない：%s Lv%i', (kind, level) => {
-  const g = home(); g.level = level; const L = g.zone.mark('lamp');
+  const g = home(); g.level = level; if (level > 10) for (const f of ['slain:rider', 'land:marsh', 'land:high', 'land:city']) g.flags[f] = 1; // 大群の強さは、進んだ土地で決まる
+  const L = g.zone.mark('lamp');
   const all: [BuildKind, number][] = [['spikes', 12], ['ballista', 6], ['firepot', 9], ['holylamp', 4]];
   for (const [k, n] of all) for (let i = 0, put = 0; put < n && i < 200; i++) { const a = i * 2.4, d = 90 + i * 2.2, x = L.x + Math.cos(a) * d, y = L.y + Math.sin(a) * d; if (!cannotBuild(g, k, x, y, 0)) { build(g, k, x, y, 0); put++; } }
   expect(g.structs.length).toBe(31); begin(g, kind);
