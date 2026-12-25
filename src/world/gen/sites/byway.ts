@@ -4,8 +4,7 @@ import type { Biome } from '../../terrain';
 import { type Build, type SiteDef, B_ASH, B_BATTLE, B_FARM, B_FOREST, B_HIGH, B_SWAMP, G_GRASS, G_GRAVE, G_OLDROAD, G_PAVE, G_ROAD, G_ROCK, G_RUIN, G_SWAMP, G_VILLAGE } from '../site';
 import { arena, hasArena } from '../arena';
 import { furnish, type SmallLook } from './small';
-import { threshold } from '../land/threshold';
-import { CAM_BASE } from '../../../game/constants';
+import { dig, lining, threshold } from '../land/threshold';
 import { FIELDSET } from '../../land/fieldset';
 import { MARSHSET } from '../../land/marshset';
 import { HIGHSET } from '../../land/highset';
@@ -59,16 +58,17 @@ export function bywaySite(o: Byway): SiteDef {
   return {
     // 入ってすぐの間は、名の由来の物を据えられる広さにする。
     ...shape, stages: { ...shape.stages, in: [shape.stages.in[0], shape.stages.in[1], out ? 215 : 160] }, plain: true, id: o.id, name: o.name, land: o.land, level: o.level, biome: out ? out.biome[o.land] : o.look === 'cave' ? B_SWAMP : B_HIGH, barrier: out ? out.barrier[o.land] : 'cliff',
-    ...(out ? {} : { indoor: true, dark: 0.92 }), road: out?.road ?? (stone ? G_PAVE : G_ROCK),
+    ...(out ? {} : { indoor: true, dark: 0.92, ...lining(o.id) }), road: out?.road ?? lining(o.id).floor ?? (stone ? G_PAVE : G_ROCK),
+    dig: (b, id) => id === 'in' && dig(b, o.id, 'in', 'a'),
     exits: [{ at: 'in', to: o.via ?? o.up ?? o.land, label: o.up ? '上へ戻る' : '外へ出る', look: out ? 'road' : 'stair', arrive: o.at }, ...(o.next ? [{ at: 'z', to: o.next[0], label: o.next[1], look: 'stair' as const, need: `won:${o.id}/guard`, arrive: 'in' }] : [])],
     ground(b) {
       for (const id of [...rooms, 'y', 'z']) {
         const s = b.stage(id);
-        b.c.patch(s.x, s.y, s.r * 0.85, out ? (o.look === 'hamlet' ? G_VILLAGE : o.look === 'town' ? G_PAVE : o.look === 'camp' ? G_RUIN : G_GRASS) : stone ? (o.look === 'cellar' ? G_RUIN : G_GRAVE) : o.look === 'cave' ? G_SWAMP : G_ROCK, [G_ROAD, G_PAVE, G_OLDROAD]);
+        b.c.patch(s.x, s.y, s.r * (out || id === 'z' ? 0.85 : 0.5), out ? (o.look === 'hamlet' ? G_VILLAGE : o.look === 'town' ? G_PAVE : o.look === 'camp' ? G_RUIN : G_GRASS) : stone ? (o.look === 'cellar' ? G_RUIN : G_GRAVE) : o.look === 'cave' ? G_SWAMP : G_ROCK, [G_ROAD, G_PAVE, G_OLDROAD]);
       }
     },
     build(b) {
-      const z = b.stage('z'); threshold(b, o.id, 'in', 'a', -Math.PI / 2 - CAM_BASE);
+      const z = b.stage('z'); threshold(b, o.id, 'in', 'a');
       const own = !!o.up && !o.next && hasArena(o.owner); // 専用の主の間には、部屋の種類ごとの飾りを混ぜない
       for (const id of [...rooms, 'y', ...(own ? [] : ['z'])]) dressRoom(b, id, o.look);
       rooms.forEach((id, i) => { b.pack(id, o.foes[i % o.foes.length], { k0: 0.15, k1: 0.65, ...(i === 3 || i === 6 ? { rank: 1 } : {}) }); });

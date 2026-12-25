@@ -13,6 +13,8 @@ export interface LightSource {
   flicker: number;
   fire?: boolean;
   pulse?: boolean;
+  /** 炎の見えない光（天井の穴・苔・星の欠片）。芯の光の玉を描かない。 */
+  soft?: boolean;
   /** 人の持つ灯り（場所が動く）。 */
   person?: boolean;
 }

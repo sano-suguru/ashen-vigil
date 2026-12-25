@@ -74,6 +74,8 @@ export interface View {
 
 /** 得物を持たず、蹄・牙・枝・車輪で打つ者。刃の光を出さない。 */
 const BARE = new Set(['horse', 'dog', 'cart', 'beetle', 'tree', 'rootheart', 'root', 'bell', 'crow', 'worm', 'werewolf']);
+/** 地下の闇の色。壁の材（zone.ts の WALL_*）の照り返しで決まる。どこも同じ紺だと、どの地下か分からない。0 は材を決めていない地下。 */
+const CAVE_AIR: readonly RGB[] = [[0.15, 0.16, 0.22], [0.2, 0.165, 0.14], [0.13, 0.18, 0.16], [0.16, 0.175, 0.205], [0.185, 0.18, 0.185], [0.21, 0.16, 0.15], [0.21, 0.145, 0.14], [0.19, 0.18, 0.155]];
 export class Renderer {
   readonly post: Post;
   readonly cam = new Camera();
@@ -662,7 +664,7 @@ export class Renderer {
 
   private lightMap(z: Zone, w: Weather): void {
     const { cam, post, canvas, dk } = this, light = post.target('light', Math.ceil(canvas.width / 2), Math.ceil(canvas.height / 2)), W = light.w, H = light.h, sc = W / canvas.width;
-    const a = z.indoor ? ([0.15, 0.16, 0.22] as RGB) : ambient(dk, w, this.air.forest, z.snow > 0);
+    const a = z.indoor ? CAVE_AIR[z.wall] : ambient(dk, w, this.air.forest, z.snow > 0);
     this.amb = [a[0] * 0.5, a[1] * 0.5, a[2] * 0.5];
     const lit: number[] = [], shade: { v: number[]; w: number }[] = [];
     this.lamps.forEach((l, i) => {
@@ -696,7 +698,7 @@ export class Renderer {
   private drawGlows(sc: number): void {
     const { cam, dk } = this, e = this.post.emission;
     if (dk > 0.05) this.lamps.forEach((l, i) => {
-      if (l.person || cam.buried(l.x, l.y) > l.z + 4) return;
+      if (l.person || l.soft || cam.buried(l.x, l.y) > l.z + 4) return; // soft：天井の穴や苔の光に炎の玉を描くと、宙に浮いた拾い物に見えた
       const s = cam.toScreen(l.x, l.y, l.z + 4), wv = this.waves[i];
       e.halo(s.x * sc, s.y * sc, cam.zoom * sc * 12 * (1 + (wv - 1) * 1.3), [l.rgb[0] * 255, l.rgb[1] * 240, l.rgb[2] * 220], Math.min(1, dk * wv * 0.8 * l.k), [0, 0, 0], dk * 0.3 * l.k);
     });

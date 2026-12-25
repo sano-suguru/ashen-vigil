@@ -8,7 +8,7 @@ import { WORLD_W, WORLD_H, CELL, GRID_W, BRAZIER_FIRE_Z } from '../../game/const
 import { Zone, type Prop, type Pack, FREE, SOLID, WATERY, SHUT } from '../zone';
 import { Carver, plainGround, bridgeCells, GROUND_OF, type Barrier, type Pt } from './carve';
 import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from '../terrain';
-import { G_ROAD, G_OLDROAD, G_PAVE, G_GRAVE, G_RUIN, G_ROCK, G_VILLAGE, G_BRIDGE, G_WATER, G_HOLY, G_FOREST, G_SWAMP, G_GRASS, G_FIELD, G_WASTE, G_BATTLE, G_TILLED, fieldNoise, FIELD_AT } from '../surface';
+import { G_ROAD, G_OLDROAD, G_PAVE, G_GRAVE, G_RUIN, G_ROCK, G_VILLAGE, G_BRIDGE, G_WATER, G_HOLY, G_FOREST, G_SWAMP, G_GRASS, G_FIELD, G_WASTE, G_BATTLE, G_TILLED, G_DEEP, fieldNoise, FIELD_AT } from '../surface';
 
 export interface SiteDef {
   id: string;
@@ -20,6 +20,11 @@ export interface SiteDef {
   dark?: number;
   snow?: number;
   indoor?: boolean;
+  /** 地下の壁の材（zone.ts の WALL_*）と床の材。床は、掘った所を隅まで塗る。 */
+  wall?: number;
+  floor?: number;
+  /** 部屋 id を丸い間の代わりに掘る。掘ったら true。 */
+  dig?(b: Build, id: string): boolean;
   /** 部屋：[x, y, 半径, 横長さ]。0〜4096 の座標で書き、作る時に反転する。 */
   stages: Record<string, readonly [number, number, number, number?]>;
   /** 部屋どうしの道：[から, まで, 半分の幅, 曲がり]。 */
@@ -56,6 +61,8 @@ export class Build {
   readonly clear: { x: number; y: number; r: number }[] = [];
   /** 部屋の縁に掛けて建てた物。外を埋める木を、この上に生やさない。 */
   readonly yard: { x: number; y: number; r: number }[] = [];
+  /** 大きな建物の内。戦う間の外にも床と柱が続くので、町の家で埋めない。 */
+  readonly halls: { x: number; y: number; r: number }[] = [];
   private uid = 0;
   /** 立っている土地（field・marsh・high・city）。本拠地ではどれでもない。 */
   readonly land: string | undefined;
@@ -150,8 +157,8 @@ export class Build {
       this.z.pots.push({ kind: this.rng.chance(0.6) ? 'pot' : 'crate', variant: this.rng.int(0, 1), x, y, r: 5, rot: this.rng.range(0, 6.28) });
     }
   }
-  light(x: number, y: number, r = 150, z = 14, rgb: readonly [number, number, number] = [1, 0.62, 0.3], o: Partial<{ k: number; flicker: number; fire: boolean; pulse: boolean }> = {}): void {
-    this.z.lights.push({ x, y, r, z, rgb, k: o.k ?? 1, flicker: o.flicker ?? 1, fire: o.fire ?? true, ...(o.pulse ? { pulse: true } : {}) });
+  light(x: number, y: number, r = 150, z = 14, rgb: readonly [number, number, number] = [1, 0.62, 0.3], o: Partial<{ k: number; flicker: number; fire: boolean; pulse: boolean; soft: boolean }> = {}): void {
+    this.z.lights.push({ x, y, r, z, rgb, k: o.k ?? 1, flicker: o.flicker ?? 1, fire: o.fire ?? true, ...(o.pulse ? { pulse: true } : {}), ...(o.soft ? { soft: true } : {}) });
   }
   brazier(x: number, y: number, r = 170): void { this.light(x, y, r, BRAZIER_FIRE_Z[this.put('brazier', 0, x, y).variant]); }
 
@@ -379,8 +386,9 @@ function river(b: Build, def: SiteDef): void {
 export function buildSite(def: SiteDef, seed: number): Zone {
   const z = new Zone({ id: def.id, seed, name: def.name, level: def.level, ...(def.dark !== undefined ? { dark: def.dark } : {}), ...(def.snow !== undefined ? { snow: def.snow } : {}), ...(def.indoor ? { indoor: true } : {}) });
   if (def.cap) z.cap = def.cap;
+  z.wall = def.wall ?? 0;
   const b = new Build(z, def), c = b.c;
-  for (const id of Object.keys(def.stages)) { const s = b.stage(id), sq = def.stages[id][3]; c.room(s.x, s.y, s.r, 0.2, sq ?? 1); z.marks.set(id, { x: s.x, y: s.y }); }
+  for (const id of Object.keys(def.stages)) { const s = b.stage(id), sq = def.stages[id][3]; if (!def.dig?.(b, id)) c.room(s.x, s.y, s.r, 0.2, sq ?? 1); z.marks.set(id, { x: s.x, y: s.y }); }
   for (const [a, e, w, bend] of def.links) b.links.set(`${a}>${e}`, c.path(b.stage(a), b.stage(e), w ?? 60, bend ?? 0.14));
   c.measure();
   z.terrain.biome.fill(def.biome);
@@ -390,6 +398,8 @@ export function buildSite(def: SiteDef, seed: number): Zone {
   if (def.barrier === 'water') c.flood();
   else if (def.barrier === 'cliff') { c.cliffs(); z.water.build([], [], z.terrain.h, new Int32Array(z.terrain.h.length)); }
   else { z.terrain.h.fill(0.4); if (def.ponds) c.dig(def.ponds(b)); else z.water.build([], [], z.terrain.h, new Int32Array(z.terrain.h.length)); }
+  // 地下は、掘っていない所を暗い岩の塊にして、床の形を読ませる。壁の線は開けた所の縁より 12 外を通る（Carver.cliffs）。
+  if (def.floor !== undefined) for (let k = 0; k < z.ground.length; k++) z.ground[k] = c.open[k] || c.sd[k] < 14 ? def.floor : G_DEEP;
   if (def.river) river(b, def);
   z.wet();
   c.shut();
@@ -402,7 +412,7 @@ export function buildSite(def: SiteDef, seed: number): Zone {
   if (def.barrier === 'forest' || def.barrier === 'thicket') c.thicket(biome, def.barrier === 'thicket' ? { rocks: 0.3, yard: b.yard } : { yard: b.yard });
   else if (def.barrier === 'cliff' && !def.indoor) { c.thicket(biome, { near: 40, far: 95, rocks: 0.45, yard: b.yard }); c.rubble(0.1); }
   else if (def.barrier === 'cliff') c.rubble(0.13);
-  else if (def.barrier === 'town') { c.town(); c.rubble(0.03, ['rubble']); }
+  else if (def.barrier === 'town') { c.town(330, b.halls); c.rubble(0.03, ['rubble']); }
   else swampEdge(z, c);
   if (!def.indoor && def.barrier !== 'town') c.groves(0.5, [...b.clear, ...z.spots.map((s) => ({ x: s.x, y: s.y, r: 44 }))], biome);
   clearLinks(b);

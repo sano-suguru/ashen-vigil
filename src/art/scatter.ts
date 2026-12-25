@@ -341,21 +341,25 @@ function bouquet(): VoxelModel {
   return m;
 }
 
-/** 亡骸の山からにじむ黒い水：平たい溜まりで、縁は膿んだ明るい緑。油の照りは縁へ寄って浮く。 */
+/**
+ * 床や窪みに溜まった黒い水：平たい溜まり。黄緑の明るい縁で囲むと、平らなシールか敵の攻撃の印に見えたので、縁は濡れた土の暗がりにし、
+ * 水だと分かる印は、奥の岸の暗い映り・滴の広がる波紋・手前寄りの短い空の映りで見せる。
+ */
 function blackWater(): VoxelModel {
   const W = 40, D = 26;
   const m = new VoxelModel(W, D, 1);
   const s = 940;
   for (let y = 0; y < D; y++)
     for (let x = 0; x < W; x++) {
-      const dx = (x - (W - 1) / 2) / ((W - 1) / 2), dy = (y - (D - 1) / 2) / ((D - 1) / 2), r = Math.hypot(dx, dy) + (hh(x >> 1, y >> 1, 0, s) - 0.5) * 0.45;
-      // 縁の揺らぎは内へだけ（外へはみ出すと、置く側が見る半ばの長さを越えて道や亡骸にかかる）。
-      if (r > 1 || Math.hypot(dx, dy) > 1) continue;
-      // 黒い面に、油の浮いたような緑の照りの筋と、膿んだ明るい緑の縁（暗い穢れの地面に溶けず、疫病の跡だと遠くから分かるように）。
-      // 縁の色は揺らぎのない外周にも必ず付ける（揺らぎだけで決めると、外周の所々が黒いまま地面に溶ける）。
-      // 照りの筋は、溜まりの真ん中では少なく、縁へ寄るほど多い（浮いた油は縁へ吹き寄せられる）。
-      const c = r > 0.84 || Math.hypot(dx, dy) > 0.88 ? jit(0x6a7e3e, x, y, 0, 0.08) : hh(x >> 2, y, 0, s + 1) < 0.04 + 0.3 * r * r ? jit(0x7a9452, x, y, 0, 0.1) : jit(0x0c0e0a, x, y, 0, 0.1);
-      m.put(x, y, 0, c);
+      const dx = (x - (W - 1) / 2) / ((W - 1) / 2), dy = (y - (D - 1) / 2) / ((D - 1) / 2), q = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+      // 岸は大きく入り組ませる（内へだけ。外へはみ出すと、置く側が見る半ばの長さを越えて道や亡骸にかかる）。
+      const r = q + 0.12 + 0.14 * Math.sin(a * 2 + 0.8) + 0.09 * Math.sin(a * 5 + 2) + (hh(x >> 1, y >> 1, 0, s) - 0.5) * 0.1;
+      if (q > 1 || r > 1) continue;
+      if (r > 0.88) { if (hh(x, y, 0, s + 2) < 0.6) m.put(x, y, 0, jit(0x2a251d, x, y, 0, 0.1)); continue; }
+      if (r > 0.8) { m.put(x, y, 0, jit(0x1b1914, x, y, 0, 0.08)); continue; }
+      const ring = Math.hypot((x - 15) / 1.5, y - 11), wave = Math.abs(ring - 2.4) < 0.45 || Math.abs(ring - 5) < 0.4 && a > -1;
+      const run = hh(x >> 2, y, 0, s + 1), shine = dy > -0.1 && (y & 1) === 0 && run < 0.2;
+      m.put(x, y, 0, shine ? jit(0x46545a, x, y, 0, 0.06) : wave ? 0x2f3b3e : dy < -0.35 ? jit(0x0d1113, x, y, 0, 0.06) : jit(0x172023, x, y, 0, 0.06));
     }
   return m;
 }

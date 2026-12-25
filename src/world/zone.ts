@@ -42,6 +42,9 @@ export interface Pack { x: number; y: number; r: number; foes: string[]; rank?: 
 /** 触れて動かす物・話す相手。 */
 export interface Spot { id: string; kind: string; x: number; y: number; r: number; label: string; data?: string; look?: [string, number, number]; when?: string; unless?: string }
 
+/** 地下の壁の材：根の出た土と支えの杭・濡れた板・切り岩・切石積み・煉瓦・焼けた岩・積んだ骨。 */
+export const WALL_EARTH = 1, WALL_PLANK = 2, WALL_HEWN = 3, WALL_ASHLAR = 4, WALL_BRICK = 5, WALL_SLAG = 6, WALL_BONE = 7;
+
 /** 歩けるマスの状態。水は橋と浅瀬のほかは塞ぐ。 */
 export const FREE = 0, SOLID = 1, WATERY = 2, SHUT = 3;
 /** 本拠地に置いた物のマス：壁は誰も通さず、門は主人公だけを通す。どちらも矢は越える。 */
@@ -63,6 +66,8 @@ export class Zone {
   /** 積もった雪の深さの段（0〜4）。 */
   readonly snow: number;
   readonly indoor: boolean;
+  /** 地下の壁の材（WALL_*。0 は屋外と同じ岩肌）。描くだけで、歩ける形は変えない。 */
+  wall = 0;
   readonly terrain: Terrain;
   readonly ground = new Uint8Array(GRID_W_ * GRID_H_);
   readonly nav = new Uint8Array(GRID_W_ * GRID_H_);

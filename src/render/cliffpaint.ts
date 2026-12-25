@@ -16,6 +16,8 @@ const hash2 = hash2__, valueNoise = valueNoise__, CLIFF_APRON = CLIFF_APRON__, C
 const TOP = -CLIFF_WALL / 2, BOT = CLIFF_WALL / 2;
 /** 崖の岩の色（壁）と、縁の白っぽい岩の色。高地の土の色より冷たい灰色にして、土の色の道と分ける。 */
 const ROCK = [150, 148, 140], RIM = [206, 203, 192];
+/** 地下の壁の材（zone.ts の WALL_*）ごとの、岩の代わりの色と縁の色。壁から落ちた欠片も同じ材にする。 */
+const CUTS: readonly (readonly [readonly number[], readonly number[]])[] = [[ROCK, RIM], [[108, 82, 56], [132, 104, 70]], [[74, 76, 58], [106, 104, 78]], [[118, 118, 122], [156, 154, 150]], [[146, 140, 126], [186, 180, 162]], [[126, 78, 58], [158, 122, 96]], [[70, 64, 62], [112, 100, 92]], [[152, 140, 114], [186, 174, 146]]];
 /** 足元の暗がりの幅。 */
 const SHADOW = 6;
 /** 日と反対の向き（世界の単位ベクトル）と、いちばん高い壁から影が伸びる長さ（ほかの物の影と同じ長さの倍率で）。 */
@@ -60,7 +62,8 @@ function rimAt(x: number, y: number, seed: number, soft: number): number {
  * 測った点（map.at の後）の色に崖を描き込む。rgb を書き換える。
  * v は等高線から低い側への距離、f は崖の高さ（物の並びの途切れる先で低くなる。壁の高さは f の 2 乗）。
  */
-export function paintCliff(map: CliffMap, x: number, y: number, seed: number, rgb: number[]): void {
+export function paintCliff(map: CliffMap, x: number, y: number, seed: number, rgb: number[], wall = 0): void {
+  const cut = CUTS[wall], rock = cut[0], edge = cut[1];
   const v = map.v, f = map.f;
   if (f <= 0.01) return;
   const a = f * f, fk = Math.min(1, a * 2);
@@ -73,7 +76,7 @@ export function paintCliff(map: CliffMap, x: number, y: number, seed: number, rg
   } else if (v < TOP) {
     // 台の端の縁（壁の上の平らな所。壁にかかると、壁と一緒に引き伸ばされる）。地面の色を明るくするのでなく、白っぽい岩の色に寄せる（地面の色のまま明るくすると、土の色の細い線になり、道に見えた）。
     const c = 0.6 * fk;
-    rgb[0] += (RIM[0] - rgb[0]) * c; rgb[1] += (RIM[1] - rgb[1]) * c; rgb[2] += (RIM[2] - rgb[2]) * c;
+    rgb[0] += (edge[0] - rgb[0]) * c; rgb[1] += (edge[1] - rgb[1]) * c; rgb[2] += (edge[2] - rgb[2]) * c;
     return;
   } else if (v < BOT) {
     // 壁：地面の色を岩の色に寄せ、下ほど暗く、等高線を横切る向きの縦の筋と岩の柱を入れる。日を向いた壁は明るく、
@@ -83,7 +86,7 @@ export function paintCliff(map: CliffMap, x: number, y: number, seed: number, rg
     const along = -x * map.fy + y * map.fx;
     const streak = valueNoise(along / 2.2, t * 1.2 + along * 0.01, seed + 613);
     const c = 0.6 * fk;
-    rgb[0] += (ROCK[0] - rgb[0]) * c; rgb[1] += (ROCK[1] - rgb[1]) * c; rgb[2] += (ROCK[2] - rgb[2]) * c;
+    rgb[0] += (rock[0] - rgb[0]) * c; rgb[1] += (rock[1] - rgb[1]) * c; rgb[2] += (rock[2] - rgb[2]) * c;
     const back = backOf(map);
     const col = valueNoise(along / 2.8, t * 0.8, seed + 625);
     const lit = (col > 0.56 ? 1.18 : col > 0.38 ? 1.02 : 0.8) * (1 - t * 0.12) * (0.95 + streak * 0.1);
@@ -93,7 +96,7 @@ export function paintCliff(map: CliffMap, x: number, y: number, seed: number, rg
     if (Math.abs(t - 0.45 - (valueNoise(along / 9, 3, seed + 627) - 0.5) * 0.5) < 0.07) k *= 1 - 0.25 * fk;
     if (hash2(x, y, seed + 617) > 0.97) k *= 1.15;
   } else {
-    if (rubble(map, x, y, v, seed, fk, rgb)) return;
+    if (rubble(map, x, y, v, seed, fk, rgb, rock)) return;
     if (v >= BOT + SHADOW) return;
     // 足元の暗がり（窪みに光が届きにくい分）。日を向いた崖の足元には付けない（日の側へ落ちた薄い影に見えた）。
     const t = (v - BOT) / SHADOW;
@@ -107,24 +110,24 @@ export function paintCliff(map: CliffMap, x: number, y: number, seed: number, rg
  * 裾とその先に小さな石を、壁の下ほど多く溜める。裾のない所（硬い崖）は、落ちた岩の大きな塊がまばらにあるだけ。
  * 石は上の面を明るく、下の縁を暗くする。
  */
-function rubble(map: CliffMap, x: number, y: number, v: number, seed: number, fk: number, rgb: number[]): boolean {
+function rubble(map: CliffMap, x: number, y: number, v: number, seed: number, fk: number, rgb: number[], rock: readonly number[]): boolean {
   const soft = map.apron, al = CLIFF_APRON * soft, u = v - BOT;
   let changed = false;
   if (soft > 0.01 && u < al) {
     // 裾の土（壁に近いほど岩の色が混じる）。
     const c = 0.3 * soft * fk * (1 - u / al);
-    rgb[0] += (ROCK[0] * 0.8 - rgb[0]) * c; rgb[1] += (ROCK[1] * 0.8 - rgb[1]) * c; rgb[2] += (ROCK[2] * 0.8 - rgb[2]) * c;
+    rgb[0] += (rock[0] * 0.8 - rgb[0]) * c; rgb[1] += (rock[1] * 0.8 - rgb[1]) * c; rgb[2] += (rock[2] * 0.8 - rgb[2]) * c;
     changed = true;
   }
   const reach = al + RUBBLE;
   // 裾の壁に近い所は急で、石を描くと縦に引き伸ばされて歯のように並んだので、土の色だけにする。
-  if (soft > 0.01 && u >= al * 0.4 && u < reach && stone(x, y, seed + 631, STONE, 1 - 0.62 * soft * fk * (1 - u / reach), rgb)) return true;
-  if (soft < 0.99 && u < BLOCK_W && stone(x, y, seed + 651, BLOCK, 1 - 0.14 * (1 - soft) * fk * (1 - u / BLOCK_W), rgb)) return true;
+  if (soft > 0.01 && u >= al * 0.4 && u < reach && stone(x, y, seed + 631, STONE, 1 - 0.62 * soft * fk * (1 - u / reach), rgb, rock)) return true;
+  if (soft < 0.99 && u < BLOCK_W && stone(x, y, seed + 651, BLOCK, 1 - 0.14 * (1 - soft) * fk * (1 - u / BLOCK_W), rgb, rock)) return true;
   return changed;
 }
 
 /** 大きさ size の石を、noise が th を越える所に描く（石の上なら true）。 */
-function stone(x: number, y: number, seed: number, size: number, th: number, rgb: number[]): boolean {
+function stone(x: number, y: number, seed: number, size: number, th: number, rgb: number[], rock: readonly number[]): boolean {
   const n = valueNoise(x / size, y / size, seed);
   if (n < th) {
     // 石の影（石の下の縁）。
@@ -134,7 +137,7 @@ function stone(x: number, y: number, seed: number, size: number, th: number, rgb
   // 石の上ほど明るく、縁ほど暗い（壁と同じ岩の色。白っぽくすると、地面の上で浮いて見えた）。
   const k = 0.72 + 0.3 * Math.min(1, (n - th) / 0.12);
   const c = 0.85;
-  rgb[0] += (ROCK[0] * k - rgb[0]) * c; rgb[1] += (ROCK[1] * k - rgb[1]) * c; rgb[2] += (ROCK[2] * k - rgb[2]) * c;
+  rgb[0] += (rock[0] * k - rgb[0]) * c; rgb[1] += (rock[1] * k - rgb[1]) * c; rgb[2] += (rock[2] * k - rgb[2]) * c;
   return true;
 }
 

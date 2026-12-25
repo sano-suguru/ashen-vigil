@@ -95,6 +95,7 @@ uniform vec4 u_has0;
 uniform vec4 u_has1;
 // 重ねるレイヤー（崖の影・流れ・照り返し）か。まわりのチャンクにそのレイヤーのテクスチャがなければ、そこには何も重ねない。
 uniform float u_overlay;
+uniform float u_mat;
 layout(location = 0) out vec4 o;
 // このピクセルに描いた地面の点の高さのコード（ZCODE_R。render の withZ で描く時だけ受け取る）。
 layout(location = 1) out vec4 oz;
@@ -124,6 +125,71 @@ vec4 ground(vec2 q) {
 /** 点 c（点の左下の隅）の真ん中の高さ。 */
 float plateZ(vec2 c) {
   return texture(u_h, (c + 0.5 - u_org + ${HM.toFixed(1)}) / ${HN.toFixed(1)}).r;
+}
+/**
+ * 地下の壁の材（zone.ts の WALL_*）。同じ岩肌だけだと、名前を隠すとどの地下か分からなかった。f は面に沿う横と高さのマス、
+ * h は hash に入れる小さなマス、sl は傾けた層の高さ。壁は低い（20〜48）ので、模様は足元から見える高さで繰り返す。
+ */
+vec3 cut(vec2 f, vec2 h, float sl) {
+  float n = noise(h / 5.0), g = hash(h + 3.3);
+  if (u_mat < 1.5) { // 土：石と細い根が覗き、間を置いて杭で支える。
+    vec3 c = mix(vec3(92., 68., 46.), vec3(118., 90., 60.), step(0.5, n) * 0.6 + 0.4 * g);
+    if (noise(h / vec2(4.0, 3.0) + 7.0) > 0.78) c = mix(vec3(120., 112., 98.), vec3(146., 138., 120.), g);
+    float x = mod(f.x + floor(sin(f.y * 0.35) * 1.6), 13.0);
+    if (x < 1.0 && noise(vec2(h.x / 13.0, 2.0)) > 0.4) c = vec3(140., 112., 74.); else if (x < 2.0 && noise(vec2(h.x / 13.0, 2.0)) > 0.4) c *= 0.55;
+    float p = mod(f.x, 46.0);
+    if (p < 5.0) c = vec3(112., 84., 54.) * (p < 1.0 ? 1.2 : p > 3.5 ? 0.6 : 0.9 + 0.2 * hash(vec2(h.x, floor(f.y / 6.0)))); else if (p < 6.5) c *= 0.5;
+    return c / 255.0;
+  }
+  if (u_mat < 2.5) { // 濡れた板：横に張った堰板。下ほど黒く濡れ、藻が付く。
+    float r = floor(f.y / 6.0), j = f.y - r * 6.0, o = floor(hash(vec2(mod(r, 97.0), 4.0)) * 40.0), b = floor((f.x + o) / 40.0), u = f.x + o - b * 40.0;
+    vec3 c = vec3(98., 92., 70.) * (0.72 + 0.45 * hash(vec2(mod(b, 97.0), mod(r, 97.0)))) * (noise(vec2(h.x / 9.0, h.y)) > 0.62 ? 0.82 : 1.0);
+    if (j < 1.0 || u < 1.0) c = vec3(26., 30., 26.); else if (j > 4.5) c *= 1.2;
+    float wet = 1.0 - smoothstep(5.0, 17.0, f.y + n * 8.0);
+    c = mix(c, vec3(52., 74., 44.) * (0.7 + 0.5 * g), max(wet * 0.75, step(0.72, n) * 0.5));
+    float p = mod(f.x, 40.0); if (p < 4.0) c = vec3(66., 60., 46.) * (p < 1.0 ? 1.3 : p > 2.5 ? 0.6 : 1.0);
+    return c / 255.0;
+  }
+  if (u_mat < 3.5) { // 切り岩：掘り下げた段ごとの棚と、斜めに並ぶのみ跡。鉱脈が錆色に走る。
+    float r = floor(f.y / 11.0), j = f.y - r * 11.0, d = mod(f.x + (mod(r, 2.0) < 1.0 ? f.y : -f.y), 4.0);
+    vec3 c = vec3(122., 122., 124.) * (0.78 + 0.34 * hash(vec2(floor(h.x / 19.0), mod(r, 97.0))));
+    c *= d < 1.0 ? 0.74 : d < 2.0 ? 1.12 : 1.0;
+    if (j < 1.0) c *= 0.45; else if (j > 9.5) c *= 1.28;
+    if (abs(noise(vec2(h.x / 26.0, sl / 9.0)) - 0.5) < 0.05) c = mix(c, vec3(150., 88., 50.), 0.7);
+    return c / 255.0;
+  }
+  if (u_mat < 4.5) { // 切石積み：淡い大きな石を半分ずつずらして積む。
+    float r = floor(f.y / 8.0), j = f.y - r * 8.0, o = mod(r, 2.0) * 9.0, b = floor((f.x + o) / 18.0), u = f.x + o - b * 18.0;
+    vec3 c = vec3(150., 144., 130.) * (0.78 + 0.3 * hash(vec2(mod(b, 97.0), mod(r, 97.0)))) * (0.94 + 0.1 * g);
+    if (j < 1.0 || u < 1.0) c *= 0.45; else if (j > 6.5 || u < 2.0) c *= 1.16; else if (j < 2.0) c *= 0.84;
+    if (n > 0.76) c = mix(c, vec3(84., 88., 74.), 0.45);
+    return c / 255.0;
+  }
+  if (u_mat < 5.5) { // 煉瓦：低い段の赤い煉瓦。漆喰の残った所と、塩を吹いた目地。
+    float r = floor(f.y / 4.0), j = f.y - r * 4.0, o = mod(r, 2.0) * 5.0, b = floor((f.x + o) / 10.0), u = f.x + o - b * 10.0;
+    vec3 c = vec3(134., 82., 60.) * (0.68 + 0.5 * hash(vec2(mod(b, 97.0), mod(r, 97.0))));
+    if (j < 1.0 || u < 1.0) c = vec3(74., 62., 52.); else if (j > 2.5) c *= 1.12;
+    if (noise(h / 13.0 + 5.0) > 0.68) c = mix(vec3(150., 138., 116.), vec3(128., 116., 96.), g);
+    return c / 255.0;
+  }
+  if (u_mat < 6.5) { // 焼けた岩：炙られて黒く締まり、縦に割れる。割れ目の奥に、冷めきらない赤が残る。
+    float x = f.x + floor(noise(vec2(h.x / 6.0, h.y / 9.0)) * 5.0), u = mod(x, 9.0);
+    vec3 c = vec3(78., 72., 70.) * (0.66 + 0.6 * hash(vec2(mod(floor(x / 9.0), 97.0), floor(mod(f.y, 960.0) / 14.0)))) * (0.9 + 0.2 * g);
+    if (u < 1.0) c = f.y < 9.0 && noise(vec2(h.x / 20.0, 6.0)) > 0.6 ? vec3(150., 62., 28.) : vec3(24., 21., 21.); else if (u < 2.0) c *= 1.35;
+    if (g > 0.95) c = vec3(136., 128., 122.);
+    return c / 255.0;
+  }
+  // 積んだ骨：大腿の骨の端を並べた段と、頭蓋を並べた段を、交互に積む。
+  float r = floor(f.y / 14.0), j = f.y - r * 14.0;
+  vec3 b = mix(vec3(150., 138., 112.), vec3(182., 170., 142.), hash(vec2(floor(h.x / 4.0), mod(floor(f.y / 4.0), 97.0))));
+  if (j < 7.0) {
+    float u = mod(f.x + r * 3.0, 8.0) - 3.5, v = j - 3.0, q = length(vec2(u, v));
+    if (q > 3.4) return vec3(40., 34., 28.) / 255.0;
+    if (v < 1.0 && v > -1.5 && abs(abs(u) - 1.5) < 1.0) return vec3(34., 28., 24.) / 255.0;
+    return b * (v > 1.0 ? 1.08 : v < -1.5 ? 0.66 : 0.92) / 255.0;
+  }
+  float i = floor(j / 3.5), u = mod(f.x + i * 2.0, 4.0), v = mod(j, 3.5);
+  return (u < 1.0 || v < 1.0 ? vec3(52., 44., 34.) : b * (0.72 + 0.3 * hash(vec2(floor(h.x / 4.0), i + mod(r, 97.0))))) / 255.0;
 }
 void main() {
   vec4 c = texture(u_tex, v_uv);
@@ -270,7 +336,7 @@ void main() {
       vec3 earth = vec3(0.0);
       for (int k = 0; k < 6; k++) earth += ground(top + tg * (float(k) * 2.0 - 5.0) + up * float(k % 2)).rgb;
       earth /= 6.0;
-      vec3 w = mix(earth, rock, 0.75) * k;
+      vec3 w = u_mat > 0.5 ? cut(fc, hc, sl) * mix(0.72, 1.0, lit) * (0.94 + 0.12 * streak) : mix(earth, rock, 0.75) * k;
       c.rgb = mix(c.rgb, w, wall);
     }
   }
@@ -375,13 +441,16 @@ export class GroundGL {
     this.gl.deleteTexture(m.h);
   }
 
+  /** 崖の壁の材（zone.ts の WALL_*）。 */
+  wall = 0;
+
   constructor(gl: WebGL2RenderingContext, private readonly lift: LiftField) {
     this.canvas = gl.canvas;
     this.gl = gl;
     this.vao = gl.createVertexArray()!;
     const p = program(gl, VS, FS);
     this.prog = p;
-    for (const k of ['u_r0', 'u_r1', 'u_zk', 'u_size', 'u_y', 'u_org', 'u_tex', 'u_wall', 'u_sun', 'u_h', 'u_n0', 'u_n1', 'u_n2', 'u_n3', 'u_n4', 'u_n5', 'u_n6', 'u_n7', 'u_has0', 'u_has1', 'u_overlay']) this.loc[k] = gl.getUniformLocation(p, k);
+    for (const k of ['u_r0', 'u_r1', 'u_zk', 'u_size', 'u_y', 'u_org', 'u_tex', 'u_wall', 'u_sun', 'u_h', 'u_n0', 'u_n1', 'u_n2', 'u_n3', 'u_n4', 'u_n5', 'u_n6', 'u_n7', 'u_has0', 'u_has1', 'u_overlay', 'u_mat']) this.loc[k] = gl.getUniformLocation(p, k);
     this.aP = gl.getAttribLocation(p, 'a_p');
     this.aG = gl.getAttribLocation(p, 'a_g');
     this.aW = gl.getAttribLocation(p, 'a_wall');
@@ -435,6 +504,7 @@ export class GroundGL {
     // 地面のテクスチャ（c）と、雪の段の替わり目に重ねる新しい地面のテクスチャ（n）には崖の壁を描く。
     gl.uniform1f(this.loc.u_wall, layer === 'c' || layer === 'n' ? 1 : 0);
     gl.uniform2f(this.loc.u_sun, SUN_DIR[0], SUN_DIR[1]);
+    gl.uniform1f(this.loc.u_mat, this.wall);
     for (const c of chunks) {
       if (!c.img) continue;
       const key = c.cx + c.cy * 4096;

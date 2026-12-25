@@ -13,7 +13,8 @@ const cutC = (x: number, y: number, z: number): number => jit(hh(x, y, 0, 21) < 
 /** 積んだ石（目地が見える）。 */
 const wallC = (x: number, y: number, z: number): number => withMat(cutC(x, y, z), MAT.stone);
 const rockC = (x: number, y: number, z: number): number => jit(vn(x, y, z, 5, 5) > 0.6 ? ROCK[2] : vn(x, y, z, 4, 6) < 0.3 ? ROCK[3] : ROCK[0], x, y, z, 0.07);
-const boneC = (x: number, y: number, z: number): number => jit(vn(x, y, z, 2, 9) < 0.3 ? BONE[3] : pick(BONE, x, y, z), x, y, z, 0.07);
+// 骨の色は広いむらで変える（マスごとに選ぶと、束ねた骨が網目状に欠けて見えた）。
+const boneC = (x: number, y: number, z: number): number => { const n = vn(x, y, z, 5, 9); return jit(BONE[n < 0.34 ? 3 : n < 0.52 ? 1 : n < 0.72 ? 0 : 2], x, y, z, 0.035); };
 const brassC = (x: number, y: number, z: number): number => jit(hh(x, y, z, 4) < 0.14 ? 0x5a6a4c : pick(BRASS, x, y, z), x, y, z, 0.08);
 const ropeC = (x: number, y: number, z: number): number => jit(pick(ROPE, x + z, y, z), x, y, z, 0.08);
 const blackC = (x: number, y: number, z: number): number => jit(vn(x, y, z, 4, 7) > 0.66 ? 0x3e3b4a : vn(x, y, z, 5, 8) < 0.35 ? BLACK[2] : BLACK[1], x, y, z, 0.08);
@@ -74,7 +75,7 @@ function supper(): VoxelModel {
 
 /** 巨人のあばら：近くで見ると、小さな骨を縄で束ねて継いだ物。内へ緩く反る。 */
 function rib(down: boolean): VoxelModel {
-  const m = new VoxelModel(18, down ? 34 : 24, down ? 6 : 52), c = (x: number, y: number, z: number): number => ((z + (x >> 1)) % 9 === 0 ? ropeC(x, y, z) : (x + y * 2) % 3 === 0 ? shade(boneC(x, y, z), 0.78) : boneC(x, y, z));
+  const m = new VoxelModel(18, down ? 34 : 24, down ? 6 : 52), c = (x: number, y: number, z: number): number => ((z + (x >> 1)) % 9 === 0 ? ropeC(x, y, z) : boneC(x, y, z));
   if (down) { const flat = (x: number, y: number, z: number): number => ((y + (x >> 1)) % 8 === 0 ? ropeC(x, y, z) : (x + z) % 3 === 0 ? shade(boneC(x, y, z), 0.8) : boneC(x, y, z)); bend(m, [[5, 1, 1], [8, 7, 1], [9, 13, 1]], 1.5, 1.4, flat); bend(m, [[12, 17, 1], [11, 24, 1], [7, 31, 1]], 1.4, 0.7, flat); m.ell(5, 2, 0, 4, 2, 3, (x, y, z) => (z > 3 ? 0 : boneC(x, y, z))); litter(m, 90, 3, boneC, 2); return m; }
   const p: V3[] = []; for (let i = 0; i <= 14; i++) { const t = i / 14; p.push([9 + sin(t * 3) * 0.8, 4 + sin(t * 1.9) * 2 + t ** 3 * 13, t * 50]); } bend(m, p, 3.5, 1, c); m.ell(9, 5, 0, 6, 5, 5, (x, y, z) => (hh(x, y, z, 2) < 0.3 ? ropeC(x, y, z) : boneC(x, y, z)));
   for (const [z, y] of [[14, 7], [23, 7], [31, 9]] as const) { m.beam([4, y, z], [14, y, z], 0.4, ropeC); tag(m, 6, y + 2, z); tag(m, 11, y + 2, z - 1); } litter(m, 44, 8, boneC, 2); return m;

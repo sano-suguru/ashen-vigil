@@ -158,9 +158,9 @@ export class Carver {
     });
   }
 
-  /** 立っている土地。沼と森では、農地と同じ丸い広葉樹を湿った木に替える（紅葉は農地の目印にする）。 */
+  /** 立っている土地。農地の森は、人が薪と豚の餌に育てた広葉樹の林なので、針葉樹を生やさない（高地と同じ森に見えた）。沼と森では、農地と同じ丸い広葉樹を湿った木に替える（紅葉は農地の目印にする）。 */
   land: string | undefined;
-  treeOf(b: Biome): number { const v = this.rng.pick(TREES[b]); return this.land === 'marsh' && v >= 24 ? 40 + (v & 1) : v; }
+  treeOf(b: Biome): number { const v = this.rng.pick(TREES[b]); return this.land === 'marsh' && v >= 24 ? 40 + (v & 1) : this.land === 'field' && (v === 3 || v === 4) ? (v === 3 ? 24 : 33) : v; }
   tree(x: number, y: number, b: Biome): Prop { return this.z.put('tree', this.treeOf(b), x, y, this.rng.range(0, 6.28)); }
 
   /**
@@ -184,14 +184,14 @@ export class Carver {
   }
 
   /** 町家で埋める：通りと広場に面した家を先に並べ、奥は裏の家で詰める。戸口は、近い通りへ向ける。 */
-  town(deep = 330): void {
+  town(deep = 330, halls: readonly { x: number; y: number; r: number }[] = []): void {
     const rng = this.rng, z = this.z, all: { x: number; y: number; d: number }[] = [], bins = new Map<number, { x: number; y: number; r: number }[]>(), B = 80;
     for (let y = 40; y < WORLD_H - 40; y += 18) for (let x = 40; x < WORLD_W - 40; x += 18) { const px = x + rng.range(-5, 5), py = y + rng.range(-5, 5), d = this.at(px, py); if (d > 30 && d < deep) all.push({ x: px, y: py, d: Math.abs(d - 36) < 10 ? 0 : d }); }
     all.sort((a, b) => a.d - b.d);
     const clash = (x: number, y: number, r: number): boolean => { for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) for (const q of bins.get(Math.floor(x / B) + i + (Math.floor(y / B) + j) * 256) ?? []) if (Math.hypot(q.x - x, q.y - y) < r + q.r) return true; return false; };
     for (const p of z.props) if (p.r > 30) { const k = Math.floor(p.x / B) + Math.floor(p.y / B) * 256; bins.set(k, [...(bins.get(k) ?? []), { x: p.x, y: p.y, r: Math.min(76, p.r) }]); }
     for (const { x, y } of all) {
-      if (clash(x, y, 29)) continue;
+      if (clash(x, y, 29) || halls.some((h) => Math.hypot(h.x - x, h.y - y) < h.r)) continue;
       const e = 14, gx = this.at(x + e, y) - this.at(x - e, y), gy = this.at(x, y + e) - this.at(x, y - e), a = Math.atan2(-gy, -gx), k = Math.floor(x / B) + Math.floor(y / B) * 256;
       z.put('townhouse', rng.int(0, 23), x, y, a - Math.PI / 2);
       bins.set(k, [...(bins.get(k) ?? []), { x, y, r: 29 }]);
