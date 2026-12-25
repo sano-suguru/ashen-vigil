@@ -7,7 +7,7 @@ import { figures } from '../render/atlas';
 import { warrior, gearKey as wornKey, POSE_N, type Gear, type Pose } from './stack/warrior';
 import type { OriginId } from '../game/origins';
 import { bake, shadeFigure, colorFigure, type FigureShading, clearBakes, tipOf, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
-import { skeleton, bannerSkel, bones, SK_POSES } from './stack/skeleton';
+import { skeleton, bannerSkel, bones, SK_POSES, ARCHER_POSES, archer } from './stack/skeleton';
 import { deadKnight, type KnPose, type Off } from './stack/knight';
 import { resident, RES_POSES, type Hold, type ResPose } from './stack/resident';
 import { hero, heroFlame, HERO_POSES, type HeroWeapon } from './stack/hero';
@@ -185,16 +185,19 @@ const UNDEAD_POSES: Poses = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger
 /** 屍者：大人の男の体に、屍者の色・起き上がった者の傷み（ドット絵の ZOMBIE_G）。 */
 const ZOMBIE: Look = { sex: 'm', age: 'adult', job: 'none', hair: 0, skin: 0, cloth: 0, zombie: true, risen: true };
 
+/** 屍者は掴みかかる構えを、吊られ屍は縄を振る・縄の輪を掛ける構えを別に持つ。 */
+const ZOMBIE_POSES: Poses = [...UNDEAD_POSES, ['grab', 4]], HANGED_POSES: Poses = [...UNDEAD_POSES, ['whip', 4], ['choke', 4]];
 interface UndeadDef { poses: Poses; model: (p: string, f: number, v?: UndeadVariant) => Model }
 const UNDEAD: Record<UndeadKind, UndeadDef> = {
-  zombie: { poses: UNDEAD_POSES, model: (p, f, v) => resident({ ...ZOMBIE, variant: v }, p as never, f) },
+  zombie: { poses: ZOMBIE_POSES, model: (p, f, v) => resident({ ...ZOMBIE, variant: v }, p as never, f) },
   skeleton: { poses: SK_POSES, model: (p, f) => skeleton(p as never, f) },
+  archer: { poses: ARCHER_POSES, model: (p, f) => archer(p as never, f) },
   wraith: { poses: WR_POSES, model: (p, f) => wraith(p as never, f) },
   sourcelord: { poses: LD_POSES, model: (p, f) => lord(p as never, f) },
   deadknight: { poses: [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 1], ['down', 1]], model: (p, f) => deadKnight(p as never, f) },
   bloated: { poses: BL_POSES, model: (p, f) => bloated(p as never, f) },
   banner: { poses: SK_POSES, model: (p, f) => bannerSkel(p as never, f) },
-  hanged: { poses: UNDEAD_POSES, model: (p, f) => resident({ ...ZOMBIE, hanged: true }, p as never, f) },
+  hanged: { poses: HANGED_POSES, model: (p, f) => resident({ ...ZOMBIE, hanged: true }, p as never, f) },
   horse: { poses: HS_POSES, model: (p, f) => horse(p as never, f) },
   dog: { poses: DG_POSES, model: (p, f) => dog(p as never, f) },
   crow: { poses: CR_POSES, model: (p, f) => crow(p as never, f) },
@@ -207,6 +210,8 @@ const UNDEAD: Record<UndeadKind, UndeadDef> = {
   werewolf: { poses: WW_POSES, model: (p, f) => werewolf(p as never, f) },
 };
 
+/** その姿を持つ種類なら、コマ数（なければ 0）。 */
+export const undeadFrames = (kind: UndeadKind, pose: string): number => UNDEAD[kind].poses.find((p) => p[0] === pose)?.[1] ?? 0;
 /** アンデッド一体（変わり種は屍者だけ）。 */
 export function undeadFigure(kind: UndeadKind, step: number, pose: string, frame: number, variant?: UndeadVariant): Sprite {
   const d = UNDEAD[kind], v = kind === 'zombie' ? variant : undefined, f = wrap(frame, frames(d.poses, pose));

@@ -14,8 +14,14 @@ import { CITY_FORMS } from './forms/city';
 const LAST = 0.25;
 const FORMS: Record<string, Move['run']> = {
   ...FIELD_FORMS, ...MARSH_FORMS, ...HIGH_FORMS, ...CITY_FORMS,
-  // 列の三人を、続けて。
-  *headsman(g, f) { for (let i = 0; i < 3; i++) yield* leapTo(g, f, { r: 64, air: 0.5, rec: i < 2 ? 0.15 : 0.1, type: 'cut', pose: 'chop' }); pose(f, 'kneel', 2.2); yield 2.2; },
+  // 主の間が絞首台で埋まり、列の者が三人おきに落とされる。落とされたばかりの台は、もう空いている。三度の後、本人が最後の首を取りに跳ぶ。
+  *headsman(g, f) {
+    const d = 124, h = g.hero, a = face(g, f), c = Math.cos(a), n = Math.sin(a), rows: Shape[][] = [[], [], []];
+    // 三角に並ぶ台を三組に分ける。初めの組の一つは、いま立っている所に来る。
+    for (let j = -7; j <= 7; j++) for (let i = -9; i <= 9; i++) { const u = (i + j / 2) * d, v = j * d * 0.866; if (Math.hypot(u, v) < FAR) rows[(((i - j) % 3) + 3) % 3].push(circle(h.x + u * c - v * n, h.y + u * n + v * c, 66)); }
+    yield* steps(g, f, rows.map((s, i) => ({ s, wind: i ? 0.95 : 1.35 })), { type: 'blunt', fx: 'hang', pose: 'hang', omen: 'noose', rec: 0.1 });
+    yield* leapTo(g, f, { r: 64, air: 0.5, rec: 0.1, type: 'cut', pose: 'leap' }); pose(f, 'kneel', 2.2); yield 2.2;
+  },
   // 門が両側から閉じる。残った細い所を、門番が通る。
   *warden(g, f) {
     const x = f.homeX, y = f.homeY, a = face(g, f), nx = -Math.sin(a), ny = Math.cos(a), leaf = (d: number, w: number): Shape => line(x + nx * d - Math.cos(a) * FAR, y + ny * d - Math.sin(a) * FAR, a, FAR * 2, w);
