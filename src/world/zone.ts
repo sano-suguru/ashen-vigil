@@ -31,6 +31,8 @@ export interface Prop {
   breaks?: number;
   /** 折れて低くなった（もう塞がない）。 */
   low?: boolean;
+  /** 上を歩く平たい物（浮き床・水たまり）の、中心から縁までの幅。奥の縁の高さで先に描き、上に立つ者を隠さない。線をさえぎる柱にも数えない。 */
+  flat?: number;
 }
 
 export interface Portal { id: string; x: number; y: number; r: number; to: string; at: string; label: string; need?: string; look: 'road' | 'stair' | 'gate' }

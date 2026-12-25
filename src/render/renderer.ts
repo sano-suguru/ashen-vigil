@@ -310,7 +310,7 @@ export class Renderer {
     for (let by = by0; by <= by1; by++) for (let bx = bx0; bx <= bx1; bx++) for (const q of this.bins[bx + by * BN]) {
       const { p } = q;
       if (p.hidden || !inView(view, p.x, p.y, q.margin)) continue;
-      this.pushModel(out, p.kind as ModelName, p.variant, p.x, p.y, p.rot ?? 0, q.scale, p.ruin ?? 0, hk, prefetch);
+      this.pushModel(out, p.kind as ModelName, p.variant, p.x, p.y, p.rot ?? 0, q.scale, p.ruin ?? 0, hk, prefetch, p.flat);
     }
     for (const p of z.pots) if (inView(view, p.x, p.y, 20)) this.pushModel(out, p.kind as ModelName, p.variant, p.x, p.y, p.rot ?? 0, 1, 0, hk, prefetch);
     this.collectSpots(g, view, out, hk, v);
@@ -337,9 +337,9 @@ export class Renderer {
     return out;
   }
 
-  private pushModel(out: Item[], name: ModelName, v: number, x: number, y: number, rot: number, scale: number, ruin: number, hk: number, prefetch: boolean): void {
-    const { cam, sun } = this, angle = cam.angle + rot, key = cam.flatY(x, y), flex = FLEX[name] ?? 0;
-    const see = key > hk && HIDES.has(name);
+  private pushModel(out: Item[], name: ModelName, v: number, x: number, y: number, rot: number, scale: number, ruin: number, hk: number, prefetch: boolean, flat = 0): void {
+    const { cam, sun } = this, angle = cam.angle + rot, key = cam.flatY(x, y) - flat, flex = FLEX[name] ?? 0;
+    const see = !flat && key > hk && HIDES.has(name);
     if (prefetch) { const st = (Math.PI * 2) / ANGLE_STEPS; for (const d of [-2, 2]) prefetchBaked(name, v, angle + d * st, ruin, 1, scale); }
     out.push({ key, draw: () => this.model(name, v, x, y, angle, ruin, 1, scale, 1, see, flex && !this.wind.still ? this.wind.lean(x, y, flex) : 0), ...(name === 'tuft' || name === 'stones' || name === 'bonebits' ? {} : { shadow: () => this.sunShadows.model(sun, name, v, x, y, angle, ruin, 1, scale) }) });
     if (name === 'brazier' && ruin < 0.5) out.push({ key: key + 0.1, draw: () => this.flame(x, y, BRAZIER_FIRE_Z[v] ?? 11, performance.now() / 1000 + x, v ? 2 : 1.25) });

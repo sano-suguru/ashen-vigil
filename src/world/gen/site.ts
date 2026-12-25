@@ -264,7 +264,7 @@ function clearLinks(b: Build): void {
   const take = (gone: readonly Prop[]): void => {
     const set = new Set(gone);
     for (let i = z.props.length - 1; i >= 0; i--) if (set.has(z.props[i])) z.props.splice(i, 1);
-    for (const p of gone) z.block(p, FREE);
+    for (const p of gone) { z.block(p, FREE); const i = z.posts.indexOf(p); if (i >= 0) z.posts.splice(i, 1); } // 退けた柱が、見えないまま線をさえぎらないように
     block(false); block(true); // 退けた物に重なっていた物と門を、塞ぎ直す
     // 部屋と道の外も、空けない（部屋の縁に掛かっていた物を退けると、外まで空いてしまう）。
     for (let k = 0; k < nav.length; k++) if (shut[k] === SHUT || !open[k]) nav[k] = shut[k];

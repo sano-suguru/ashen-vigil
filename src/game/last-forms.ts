@@ -1,8 +1,8 @@
 // 主の死に際の形。体力が残りわずかになると、その者の話を最後まで見せる技を一つだけ足す。
 // 手数を増やすのではなく、立つ所を読む順番を変える。打ち終わりには、必ず長い隙を置く。
 import { FOES, pose, face, type Move } from './foes';
-import { BOSSES, M, leapTo, sweepBeam } from './bosses';
-import { arc, circle, ring, type Shape } from './combat';
+import { BOSSES, M, leapTo } from './bosses';
+import { circle, type Shape } from './combat';
 
 import { FAR, steps } from './forms/steps';
 import { FIELD_FORMS } from './forms/field';
@@ -22,14 +22,6 @@ const FORMS: Record<string, Move['run']> = {
     yield* steps(g, f, rows.map((s, i) => ({ s, wind: i ? 0.95 : 1.35 })), { type: 'blunt', fx: 'hang', pose: 'hang', omen: 'noose', rec: 0.1 });
     yield* leapTo(g, f, { r: 64, air: 0.5, rec: 0.1, type: 'cut', pose: 'leap' }); pose(f, 'kneel', 2.2); yield 2.2;
   },
-  // 鐘の真下と外が、かわるがわる鳴る。
-  *toller(g, f) { const { x, y } = f, on = circle(x, y, 112), out = ring(x, y, FAR, 120); yield* steps(g, f, [on, out, on, out, on].map((s, i) => ({ s: [s], wind: i ? 0.85 : 1.2 })), { type: 'blunt', fx: 'bell', pose: 'heave', rec: 2.2 }); },
-  // 開いている部屋は一つだけで、隣へ隣へと移っていく。
-  *plague(g, f) { const x = f.homeX, y = f.homeY, a0 = face(g, f), t = g.rng.chance(0.5) ? 1 : -1; yield* steps(g, f, [0, 1, 2, 3].map((i) => ({ s: [arc(x, y, a0 + t * i * 1.571, FAR, 4.5)], wind: i ? 1.05 : 1.5 })), { type: 'taint', fx: 'gore', pose: 'slam', rec: 2.1 }); },
-  // 吊られた者が枝から一斉に落ちる。幹の下だけが空き、次に根がそこを突く。
-  *root(g, f) { const { x, y } = f, out = ring(x, y, FAR, 122), on = circle(x, y, 112); yield* steps(g, f, [{ s: [out], wind: 2 }, { s: [on], wind: 1.05 }, { s: [out], wind: 1.05 }, { s: [on], wind: 1.05 }], { type: 'blunt', fx: 'hangfall', pose: 'attack', rec: 2.4 }); },
-  // 灯が部屋を一回りし、消える前にもう一度、逆へ回る。
-  *lampkeeper(g, f) { yield* sweepBeam(g, f, { len: 420, w: 11, turn: 5, dur: 3 }); yield* sweepBeam(g, f, { len: 420, w: 11, turn: -5, dur: 3 }); pose(f, 'stagger', 1.6); yield 1.6; },
 };
 /** 主の技の表へ足す。奥の階の主も揃ってから、deep-bosses.ts が一度だけ呼ぶ。 */
 export function addLastForms(): void {
