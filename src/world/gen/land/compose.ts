@@ -82,7 +82,11 @@ export function dressPlan<S extends string>(b: Build, def: SiteDef, kind: LandKi
     const s = b.stage(room), n = def.indoor ? (s.r > 190 ? 2 : 1) : s.r > 250 ? 3 : s.r > 160 ? 2 : 1, rest = plan.rest ?? [];
     // 決めていない部屋は、隣り合う部屋で同じ組が続かないよう、順に回して選ぶ。
     const list = plan.rooms?.[room] ?? Array.from({ length: rest.length ? n : 0 }, () => rest[turn++ % rest.length]);
-    for (const id of [...list].sort((p, q) => scenes[q].r - scenes[p].r)) compose(b, kind, room, scenes[id], def.indoor ? 0.4 : 0.5, def.indoor ? 0.84 : 0.95);
+    const put = (id: S): boolean => compose(b, kind, room, scenes[id], def.indoor ? 0.4 : 0.5, def.indoor ? 0.84 : 0.95);
+    let short = 0;
+    for (const id of [...list].sort((p, q) => scenes[q].r - scenes[p].r)) if (!put(id)) short++;
+    // 大きな組の入らない狭い部屋は、同じ場所の小さな組で埋める。
+    if (short && !plan.rooms?.[room]) for (const id of [...rest].sort((p, q) => scenes[p].r - scenes[q].r)) { if (short <= 0) break; if (!list.includes(id) && put(id)) short--; }
   }
   if (!plan.way?.length) return;
   for (const l of b.links.values()) {

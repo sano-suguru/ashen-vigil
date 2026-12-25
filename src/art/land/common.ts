@@ -115,10 +115,13 @@ function marshBlock(k: number): VoxelModel {
 }
 /** 高地：坑木を斜めに組み、石塊と鎖で締めた塞ぎ。 */
 function highBlock(k: number): VoxelModel {
-  const m = new VoxelModel(24, 15, 19), prop = grain([0x6a5c48, 0x5d503f, 0x766752], 'z');
-  for (const x of [2, 13]) { m.beam([x, 11, 0], [x + 8, 6, 17], 1.4, prop); m.beam([x + 8, 11, 0], [x, 6, 17], 1.4, prop); } m.beam([0, 7, 13], [23, 7, 13], 1.2, grain([0x6a5c48, 0x5d503f, 0x766752], 'x'));
-  if (!k) for (const [x, w, h] of [[0, 9, 7], [10, 7, 9], [18, 5, 6]] as const) m.box(x, 1, 0, x + w, 8, h, (a, b, z) => jit(shade(pick([0x6c7076, 0x62666c, 0x767a80], a >> 3, b >> 3, z >> 2), z === h ? 1.12 : 1), a, b, z, 0.05)); else { m.box(2, 1, 0, 21, 8, 8, (a, b, z) => (a === 2 || a === 21 || b === 8 || b === 1 ? ((a - 2) % 6 === 0 || z === 8 || z === 1 ? iron(a, b, z) : greyX(a, b, z)) : 0)); for (let i = 0; i < 16; i++) rock(m, 4 + hh(i, 1, 0) * 15, 3 + hh(i, 2, 0) * 4, 8 + hh(i, 3, 0) * 2, 2, 2, 1.8, i % 4 ? SLATE : RUST, i); }
-  for (let x = 0; x < 24; x++) m.put(x, 12, 9 + Math.round(Math.sin(x * 0.27) * 2.4) + (x & 1), IRON[x % 3]); mound(m, 9, 12, 9, 3, 2, ash, 2); return m;
+  const m = new VoxelModel(26, 14, 20), along = grain([0x7a6a52, 0x6b5c47, 0x887860], 'x'), up = grain(k ? BURNT : DARK, 'z');
+  // 太い坑木を横に積み、二本の杭と平石で押さえる。同じ向きの太い線だけにして、遠目にも「積んで塞いだ」と読ませる。
+  for (const [z, x0, x1, r] of [[2.4, 1, 24, 2.4], [7, 2, 25, 2.2], [11.2, 0, 22, 2]] as const) { m.beam([x0, 6, z], [x1, 6, z + (z > 10 ? 1 : 0)], r, along); for (const x of [x0, x1]) disc(m, [x, 6, z + (z > 10 && x > 9 ? 1 : 0)], r, [1, 0, 0], (_u, _v, d) => (d > 0.7 ? DARK[1] : 0xa08c68), 0.6); }
+  for (const x of [5, 19]) { m.beam([x, 9.4, 0], [x + (k ? 1 : 0), 9.4, 18 - (x >> 3)], 1.2, up); for (const z of [6, 12]) m.box(x - 1, 11, z, x + 1, 11, z, RUST[0]); }
+  if (!k) { m.box(9, 9, 0, 16, 12, 6, (x, y, z) => jit(shade(pick(SLATE, x >> 3, y >> 2, z >> 1), z & 1 ? 1.08 : 0.84), x, y, z, 0.05)); m.box(10, 9, 7, 15, 11, 8, (x, y, z) => jit(SLATE[2], x, y, z, 0.05)); }
+  else wheel(m, [12, 11, 6], 5.4, [0, 1, 0.25], { gone: 0.1, c: IRON });
+  mound(m, 4, 11, 4.4, 2.4, 2, ash, 2); mound(m, 21, 11, 4, 2, 2, ash, 5); cover(m, ASHY, 0.16, 4); return m;
 }
 
 // ---- 墓の入口（北が奥、南が口） ----
@@ -151,10 +154,16 @@ function aditGate(): VoxelModel {
 // ---- 口の両脇に立つ像 ----
 /** 農地：荒く彫った石の兵。顔は削れ、剣の柄に両手を重ねる。首に麦の輪。 */
 function stoneSoldier(): VoxelModel {
-  const m = new VoxelModel(15, 13, 34), st = (x: number, y: number, z: number): number => jit(shade(pick([0x7a7462, 0x6e6857, 0x86806d], x >> 2, y >> 2, z >> 2), 0.9 + 0.2 * hh(x >> 1, y >> 1, z >> 1)), x, y, z, 0.05);
-  m.box(2, 2, 0, 12, 11, 3, dry(FORT, 2)); for (let z = 4; z < 25; z++) { const w = z < 18 ? 4.4 - (z - 4) * 0.04 : 4.6 - (z - 18) * 0.42; for (let y = 2; y < 11; y++) for (let x = 1; x < 14; x++) if ((Math.abs(x - 7) / w) ** 2.4 + (Math.abs(y - 6) / 3.2) ** 2.4 < 1) m.put(x, y, z, shade(st(x, y, z), z < 14 && x % 3 === 0 && y > 7 ? 0.72 : 1)); }
-  m.ell(7, 6, 26.5, 2.8, 2.8, 3.2, st); m.cyl(7, 6, 28, 28, 3.6, st); m.ell(7, 6, 29.4, 2.4, 2.4, 2.4, st); m.box(5, 9, 25, 9, 9, 27, 0x4a463a); m.box(6, 9, 4, 8, 9, 17, (x, y, z) => shade(st(x, y, z), 1.12)); m.box(4, 9, 17, 10, 9, 18, st); m.ell(7, 9.4, 20, 1.8, 1.2, 1.8, st);
-  for (let i = 0; i < 24; i++) { const a = i / 3.8; m.put(7 + Math.cos(a) * 4, 6 + Math.sin(a) * 4, 22 + (i % 2), STRAW[i % 5]); } cover(m, TURF, 0.22, 3); return m;
+  const m = new VoxelModel(21, 15, 38), st = (x: number, y: number, z: number): number => jit(shade(pick([0x868069, 0x7a7462, 0x928b74], x >> 2, y >> 2, z >> 2), 0.9 + 0.2 * hh(x >> 1, y >> 1, z >> 1)), x, y, z, 0.05), dim = (k: number) => (x: number, y: number, z: number): number => shade(st(x, y, z), k);
+  m.box(3, 2, 0, 17, 13, 4, dry(FORT, 2));
+  // 脚の間・腰のくびれ・肩の張りを大きく取る。遠目に柱と見分けられるのは、この三つの幅の差だけ。
+  for (const x of [7.4, 12.6]) { m.cyl(x, 7, 5, 12, 1.9, dim(0.9)); m.box(x - 1.4, 8, 5, x + 1.4, 10, 5, st); }
+  for (let z = 12; z < 18; z++) { const w = 5.4 - (z - 12) * 0.36; for (let y = 4; y < 11; y++) for (let x = 3; x < 18; x++) if ((Math.abs(x - 10) / w) ** 2.4 + (Math.abs(y - 7) / 3.2) ** 2.4 < 1) m.put(x, y, z, shade(st(x, y, z), x % 3 === 0 && y > 8 ? 0.68 : 0.96)); }
+  m.box(6, 4, 18, 14, 10, 18, dim(0.6)); for (let z = 19; z < 26; z++) { const w = 4 + (z - 19) * 0.36; for (let y = 4; y < 11; y++) for (let x = 3; x < 18; x++) if ((Math.abs(x - 10) / w) ** 2.6 + (Math.abs(y - 7) / 3) ** 2.4 < 1) m.put(x, y, z, st(x, y, z)); }
+  for (const k of [-1, 1]) { m.ell(10 + k * 6, 7, 24.6, 2.2, 2.4, 2.2, dim(1.08)); line(m, [[10 + k * 6.6, 7, 23], [10 + k * 6.4, 8, 19], [10 + k * 1.6, 11, 17.5]], 1.2, dim(1.04)); }
+  m.box(10, 12, 5, 10, 12, 16, dim(1.2)); m.box(9, 12, 7, 11, 12, 16, dim(1.12)); m.box(7, 12, 17, 13, 12, 17, dim(0.8)); m.ell(10, 12, 19.6, 1.2, 1.2, 1.2, st);
+  m.cyl(10, 7, 26, 27, 1.7, dim(0.7)); m.ell(10, 7, 30, 2.6, 2.7, 3, st); m.box(8, 9, 29, 12, 10, 29, 0x3a372c); m.box(10, 9, 27, 10, 10, 29, dim(0.8)); m.cyl(10, 7, 31, 31, 4.4, dim(0.94)); m.ell(10, 7, 32.4, 2.8, 2.8, 2.2, dim(1.06));
+  for (let i = 0; i < 26; i++) { const a = i / 4.1; m.put(10 + Math.cos(a) * 4.4, 7 + Math.sin(a) * 3.8, 26 + (i % 2), STRAW[i % 5]); } cover(m, TURF, 0.16, 3); return m;
 }
 /** 沼：杭に彫った番の像。目と口の穴だけが深く、枝の角と、濡れた布の襟巻き。 */
 function bogGuard(): VoxelModel {
