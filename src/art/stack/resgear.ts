@@ -1253,7 +1253,7 @@ function heroGear(c: Ctx): void {
   }
 }
 
-/** 鈍器（鉄の頭に短い突起）と、祭具（杖の先の灯籠。中の火は光る）。 */
+/** 鈍器（鉄の頭に短い突起）と、杖（杖の先の灯籠。中の火は光る）。 */
 function maceHead(c: Ctx, lamp: boolean): void {
   const { m, g } = c, td = norm(g.tool), hd = g.handR, len = lamp ? 10.5 : 8, top = add(hd, scale(td, len));
   m.cap(Part.ItemR, add(hd, scale(td, lamp ? -5 : -1.8)), top, lamp ? 0.6 : 0.72, lamp ? WOOD : IRON_D, true);

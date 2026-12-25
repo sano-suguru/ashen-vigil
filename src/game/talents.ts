@@ -4,7 +4,7 @@ import type { StatKey } from './types';
 export interface Talent { id: string; line: string; tier: number; name: string; text: string; stats?: readonly (readonly [StatKey, number])[]; flags?: Record<string, number>; max: number }
 export const LINES: readonly { id: string; name: string; desc: string }[] = [
   { id: 'blade', name: '刃', desc: '剣・両手武器・槍の、間合いの内の戦い' }, { id: 'weight', name: '重み', desc: '鈍器と、体勢を崩す戦い' }, { id: 'string', name: '弦', desc: '弓と、離れて戦う技' },
-  { id: 'ash', name: '灰', desc: '火と油と薬' }, { id: 'light', name: '灯', desc: '祭具と祈り' }, { id: 'rot', name: '泥', desc: '穢れと、起こした骸' },
+  { id: 'ash', name: '灰', desc: '火と油と薬' }, { id: 'light', name: '灯', desc: '杖と祈り' }, { id: 'rot', name: '泥', desc: '穢れと、起こした骸' },
   { id: 'bone', name: '骨', desc: '体力と防御' }, { id: 'wind', name: '息', desc: '気力と身のこなし' },
 ];
 const T = (line: string, tier: number, id: string, name: string, text: string, stats?: Talent['stats'], flags?: Record<string, number>, max = 1): Talent => ({ id, line, tier, name, text, ...(stats ? { stats } : {}), ...(flags ? { flags } : {}), max });

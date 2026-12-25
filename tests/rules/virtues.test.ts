@@ -78,7 +78,7 @@ describe('装備に宿る特別な効果', () => {
     for (const a of AIMS) for (const base in BASES) { const it = forge(g, base, a.id), pool = virtuesFor(BASES[base].kind, a.id); if (it && pool.length) expect(pool.map((v) => v.id)).toContain(it.virtue); }
     const it = makeItem(g.rng, { level: 10, base: 'boots', kind: 'feet', rank: 0 }); g.flags = {};
     expect(imbue(g, it, 'stubble')).toBe(false);
-    g.flags['virtue:stubble'] = 1; expect(imbue(g, it, 'stubble')).toBe(true); expect(itemName(it)).toBe('野焼きのターンシューズ');
+    g.flags['virtue:stubble'] = 1; expect(imbue(g, it, 'stubble')).toBe(true); expect(itemName(it)).toBe('野焼きのレザーシューズ');
     expect(imbue(g, it, 'gale')).toBe(false);
   });
 });
