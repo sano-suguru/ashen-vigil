@@ -46,6 +46,8 @@ export const LOOKS: Record<Omen, Look> = {
   safe: { gap: 15, rim: 11, size: 11, draw(s, k, q, edge) { if (edge) { s.stroke([{ p: [0, 0, 0], w: 8 }, { p: [0.5, 0, 7 + 2 * rand(q, 1)], w: 5 }], (t, e) => (e > 0.76 ? 0x1c2028 : t > 0.7 ? 0xf0f4f2 : e > 0.2 ? 0x9aa8b4 : 0xd2dce0)); s.put([0, 0, 5], 0xa8dcff, 1, 2, 2); } else blot(s, 9, q, (d, X, Y) => (dith(X, Y, 0.62 - d * 0.4 + k * 0.03) ? 0xb4ccd4 : 0)); } },
 };
 
+/** ふつうの一打の補い：縁の土と草が、まばらに細く跳ねるだけ。線に見せない。 */
+const HINT: Look = { gap: 99, rim: 15, size: 9, draw(s, k, q, edge) { if (!edge) return; const h = 3 + rand(q, 1) * 5 + (k > 2 ? 3 : 0); s.line([0, 0, 0], [(rand(q, 2) - 0.5) * 6, 0, h], 0xb8a078, 1.4); s.line([3, 0, 0], [3 + rand(q, 3) * 4, 0, h * 0.6], 0x8a7450, 1.2); s.put([-3, 0, h * 0.8], 0xe0d0a8, 0, 1, 1); s.line([-4, 1, 0], [5, 1, 0], 0x18120c, 1); } };
 /** 部品の置き方：形の中に均した点と、縁に沿った点。at は現れる早さ（0 で最初から）。 */
 interface Spot { x: number; y: number; a: number; edge: boolean; at: number; q: number }
 function lay(t: Tell, L: Look): Spot[] {
@@ -118,7 +120,7 @@ export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, nigh
     if (!t.omen) { // ふつうの一打：構えが隠れる時（か設定で出す時）だけ、当たる直前に縁の草と土が細く跳ねる
       if (!o.all && !(t.dur - t.t < 0.28 && o.hidden(t))) continue;
     }
-    const L = LOOKS[t.omen ?? 'track'], p0 = cam.toScreen(t.x, t.y), R = (t.r + 20) * k;
+    const L = t.omen ? LOOKS[t.omen] : HINT, p0 = cam.toScreen(t.x, t.y), R = (t.r + 20) * k;
     if (p0.x < -R || p0.y < -R || p0.x > W + R || p0.y > H + R) continue;
     let spots = LAID.get(t); if (!spots) LAID.set(t, (spots = lay(t, L)));
     const stage = Math.min(STAGES - 1, Math.floor(at * STAGES));
@@ -129,7 +131,7 @@ export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, nigh
       if (!t.omen && !s.edge) continue;
       if (s.at > at * 1.15 && (!s.edge || t.shape === 'arc')) continue;
       const p = cam.toScreen(s.x, s.y); if (p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > H + 40) continue;
-      const st = s.edge ? stage : Math.min(stage, Math.max(0, Math.floor((at - s.at * 0.8) * STAGES * 1.3))), c = stamp(L, t.omen ?? 'track', st, s, cam.angle);
+      const st = s.edge ? stage : Math.min(stage, Math.max(0, Math.floor((at - s.at * 0.8) * STAGES * 1.3))), c = stamp(L, t.omen ?? 'hint', st, s, cam.angle);
       if (c) put(ctx, e, c, p.x, p.y, k, sc, t.omen ? 1 : 0.85, o.glow ? 0.25 + 0.75 * night : 0);
     }
     ctx.globalAlpha = 1;
