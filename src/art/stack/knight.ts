@@ -26,7 +26,6 @@ MATS[RIVET] = { r: R(0x8d93a0, 0x8d93a0, 0x6a707c, 0x4a4e58) };
 MATS[BELT] = { r: R(0x25272e, 0x1b1c22, 0x17181d, 0x101114) };
 
 export type KnPose = 'idle' | 'walk' | 'attack' | 'attack2' | 'attack3' | 'block' | 'dodge' | 'hurt' | 'down';
-export const KN_POSES: [KnPose, number][] = [['idle', 2], ['walk', 4], ['attack', 3], ['attack2', 3], ['attack3', 3], ['block', 1], ['dodge', 4], ['hurt', 1], ['down', 1]];
 export type Off = 'shield' | 'torch' | 'both';
 
 interface Rig {

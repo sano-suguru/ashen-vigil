@@ -112,34 +112,3 @@ function fallen(r: number): Model {
   for (const [x, y] of [[-8, 3], [-5, -6], [8, -7], [11, 7]]) m.cap(Part.Extra, [0, 0, 0.8], [x, y, 0.5], 0.9, BARK_D);
   return m;
 }
-
-// ---------------------------------------------------------------------------------------------
-// 根の画像
-// ---------------------------------------------------------------------------------------------
-
-export const ROOT_POSES: [string, number][] = [['mound', 2], ['root', 1]];
-/** 根：予兆（盛り上がって割れる土。跳ねる土が 2 フレームで動く）と、突き出た根（四本、先は鋭く骨のように白い）。 */
-export function root(kind: string, f: number, r = 1): Model {
-  const key = `root:${kind}:${f}:${r}`;
-  let m = cache.get(key);
-  if (m) return m;
-  m = new Model(r, MATS, 10, 26);
-  m.ell(Part.Body, [0, 0, 0.6], 7, 5, 1.6, (x, y, z) => (Math.abs(x * 0.6 - y) < 0.4 || Math.abs(x + y * 0.8 - 2) < 0.4 ? DIRT_D : z > 1.2 ? DIRT : DIRT_D));
-  if (kind === 'mound') {
-    for (const [x, y, k] of [[-4, 1, 0], [4, -1, 1], [1, 3, 0], [-2, -3, 1]] as [number, number, number][]) {
-      const up = (f + k) % 2 ? 2.4 : 1.4;
-      m.ell(Part.Extra, [x + (f % 2 ? 0.6 : 0) * Math.sign(x), y, up], 0.7, 0.7, 0.6, k ? DIRT : DIRT_D);
-    }
-  } else {
-    for (const [x0, y0, x1, y1, h] of [[-4, 0.5, -7, 1, 14], [-0.5, -0.5, -1, -1, 22], [3, 0, 6, -1.5, 16], [1, 2, 3, 4, 10]] as [number, number, number, number, number][]) {
-      // 根元は太く、先は鋭い（芯のある棒を細らせて重ねる）。先は骨のように白い。
-      const a: V3 = [x0, y0, 0.5], b: V3 = [x1, y1, h];
-      m.cap(Part.ItemR, a, lerp3(a, b, 0.5), 1.4, ROOT);
-      m.cap(Part.ItemR, lerp3(a, b, 0.5), lerp3(a, b, 0.85), 0.95, ROOT);
-      m.cap(Part.ItemR, lerp3(a, b, 0.85), b, 0.6, BONE, true);
-      m.cap(Part.ItemR, add(a, [0.6, 0.4, 0]), lerp3(add(a, [0.6, 0.4, 0]), b, 0.4), 1.0, DIRT);
-    }
-  }
-  cache.set(key, m);
-  return m;
-}

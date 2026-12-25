@@ -288,7 +288,4 @@ export function warrior(o: OriginId, pose: Pose, f: number, gear: Gear, r = HERO
   if (down) m = laid(m, 24);
   cache.set(key, m); return m;
 }
-/** 杖や腰の灯の、火の高さ（光を置く所）。 */
-export const LIGHTS: Readonly<Record<string, string>> = { rite1: 'flame', vigil: 'flame' };
-export function clearWarriors(): void { cache.clear(); }
 export { cross };

@@ -1,5 +1,5 @@
 // 規則の中の動作（Act・Foe の pose）から、描く姿を選ぶ。規則は姿の枚数を知らない。
-import { bonesFigure, bossFigure, bossFrames, giantFigure, heroFigure, plagueFigure, residentFigure, rootFigure, tollerFigure, type GiantKind, undeadFigure, undeadFrames, viewStep, warriorFigure, worldStep } from '../art/figures';
+import { bonesFigure, bossFigure, bossFrames, giantFigure, heroFigure, residentFigure, type GiantKind, undeadFigure, undeadFrames, viewStep, warriorFigure, worldStep } from '../art/figures';
 import { EMERGE_KINDS, EMERGE_ENDS, type Job, type ResidentLook, type Sprite, type UndeadKind, type UndeadVariant } from '../art/kinds';
 import type { Ally, Body, Foe, Item } from '../game/types';
 import type { Game } from '../game/game';
@@ -53,7 +53,7 @@ export function heroShown(g: Game, cam: number, time: number): Sprite {
 /** 土地（terrain.ts の B_*）ごとの屍者の変わり種。 */
 const VARIANTS: (UndeadVariant | undefined)[] = [undefined, 'thorn', 'drowned', 'ashen', 'ashen'];
 /** 主と名のある者の、大きく作り直した体。 */
-const GIANTS: Record<string, readonly [GiantKind, number]> = { pierman: ['armor', 2.8], wickman: ['sourcelord', 1.5] };
+const GIANTS: Record<string, readonly [GiantKind, number]> = { pierman: ['armor', 2.8] };
 const ATTACK_N: Record<string, number> = { werewolf: 4 };
 /** 予兆・打つ瞬間・打ち終わりに分けて、攻撃の絵の番号を決める（n 枚）。 */
 function strikeFrame(f: Foe, n: number): number {
@@ -70,8 +70,6 @@ function bossSprite(kind: string, step: number, pose: string, f: Foe | null, wal
   // 形態が進んで得物や体が変わる主は、id:1 の姿に替える。死に際は必ず変わった後なので、骸も同じ姿で横たわる。
   if (kind in BOSS_ART) { const p = base ?? pose, id = (!f || f.phase > 0) && `${kind}:1` in BOSS_ART ? `${kind}:1` : kind; return bossFigure(id, step, p, base ? wf : pose === 'run' ? Math.floor((f?.poseT ?? 0) * 14) : fr(bossFrames(id, p))); }
   switch (kind) {
-    case 'toller': { const p = base ?? (pose === 'bash' || pose === 'heave' ? pose : 'attack'); return tollerFigure(step, p, base ? (p === 'walk' ? walk * 2 : wf) : fr(p === 'bash' ? 2 : p === 'heave' ? 4 : 3)); }
-    case 'plague': { const p = base ?? (pose === 'grab' || pose === 'slam' ? pose : 'attack'); return plagueFigure(step, p, base ? wf : fr(p === 'grab' ? 2 : 3)); }
     default: {
       const gi = GIANTS[kind];
       if (!gi) return null;
@@ -107,7 +105,6 @@ function variantOf(g: Game, f: { kind: string; tint: number }): UndeadVariant | 
 export function bodyShown(g: Game, b: Body, cam: number): Shown {
   const step = viewStep(worldStep(b.heading), cam);
   if (b.used) return { sp: bonesFigure(step), scale: 1 };
-  if (b.kind === 'root') return { sp: rootFigure(true, step), scale: 1 };
   const boss = bossSprite(b.kind, step, 'down', null, 0);
   if (boss) return { sp: boss, scale: 1 };
   return { sp: undeadFigure(kindOf(b.kind), step, 'down', 0, variantOf(g, b)), scale: b.scale };

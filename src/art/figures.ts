@@ -16,15 +16,13 @@ import { wraith, WR_POSES } from './stack/wraith';
 import { lord, LD_POSES } from './stack/lord';
 import { bloated, BL_POSES } from './stack/bloat';
 import { horse, HS_POSES } from './stack/horse';
-import { toller, TL_POSES } from './stack/toller';
 import { BOSS_ART, bossModel, type BossPose } from './stack/boss';
 import { dog, DG_POSES } from './stack/dog';
-import { blob, BLOB_POSES } from './stack/blob';
 import { crow, CR_POSES } from './stack/crow';
 import { cart, CT_POSES } from './stack/cart';
 import { bell, BE_POSES } from './stack/bell';
 import { wormHead, WM_POSES } from './stack/worm';
-import { tree, root, TR_POSES, ROOT_POSES } from './stack/tree';
+import { tree, TR_POSES } from './stack/tree';
 import { beetle, BT_POSES } from './stack/beetle';
 import { armor, AR_POSES } from './stack/armor';
 import { werewolf, WW_POSES } from './stack/werewolf';
@@ -229,26 +227,6 @@ export function giantFigure(kind: GiantKind, step: number, pose: string, frame: 
   return figure(name, step, (a) => layers(name, GIANT[kind](pose, f, res), a));
 }
 
-/**
- * 大きく作り直す主のモデルの細かさ（ほかの敵の 2.25 倍）。主はほかの敵よりひときわ大きく見せるが、スプライトを引き伸ばすとピクセルがほかの人物より粗くなるので、
- * モデルを細かく作って、ピクセルの大きさはほかと揃えたまま大きくする。
- */
-export const FAMISHED_RES = 2.25;
-/** 疫病の塊（主の系統）。引き伸ばさずにモデルごと大きく作る。 */
-export function plagueFigure(step: number, pose: string, frame: number): Sprite {
-  const f = wrap(frame, frames(BLOB_POSES, pose));
-  const name = `plague:${pose}:${f}`;
-  return figure(name, step, (a) => layers(name, blob(pose as never, f, FAMISHED_RES), a));
-}
-
-/** 鳴り続ける鐘（主の系統）。背の鐘ごと騎士の倍ほどの大きさを、引き伸ばさずにモデルごと大きく作る。 */
-const TOLLER_RES = 2.0;
-export function tollerFigure(step: number, pose: string, frame: number): Sprite {
-  const f = wrap(frame, frames(TL_POSES, pose));
-  const name = `toller:${pose}:${f}`;
-  return figure(name, step, (a) => layers(name, toller(pose as never, f, TOLLER_RES), a));
-}
-
 /** 主の専用の姿（stack/boss）。軌跡は付けない（打つ絵は render/strikes.ts が受け持つ）。 */
 export function bossFigure(id: string, step: number, pose: string, frame: number): Sprite {
   const a = BOSS_ART[id], p = (pose in a.n ? pose : 'attack' in a.n ? 'attack' : 'sweep') as BossPose, f = wrap(frame, a.n[p] ?? 1), name = `boss:${id}:${p}:${f}`;
@@ -260,13 +238,6 @@ export const bossFrames = (id: string, pose: string): number => { const n = BOSS
 /** 地面に散らばる骨（起き上がって討たれた者・弔われなかった者）。 */
 export function bonesFigure(step: number): Sprite {
   return figure('bones', step, (a) => layers('bones', bones(), a));
-}
-
-/** 穢れの樹の根：予兆（割れる土。2 フレーム）と、突き出た根。 */
-export function rootFigure(spike: boolean, step: number, frame = 0): Sprite {
-  const kind = spike ? 'root' : 'mound', f = wrap(frame, frames(ROOT_POSES, kind));
-  const name = `root:${kind}:${f}`;
-  return figure(name, step, (a) => layers(name, root(kind, f), a));
 }
 
 // ---------------------------------------------------------------------------------------------
