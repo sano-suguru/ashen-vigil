@@ -1,8 +1,8 @@
 // 主の死に際の形。体力が残りわずかになると、その者の話を最後まで見せる技を一つだけ足す。
 // 手数を増やすのではなく、立つ所を読む順番を変える。打ち終わりには、必ず長い隙を置く。
-import { FOES, blow, charge, pose, face, dmgOf, reachOf, type Move } from './foes';
+import { FOES, blow, charge, pose, face, type Move } from './foes';
 import { BOSSES, M, P, leapTo, sweepBeam } from './bosses';
-import { arc, circle, line, ring, foeStrike, type Shape } from './combat';
+import { arc, circle, ring, type Shape } from './combat';
 
 import { FAR, steps } from './forms/steps';
 import { FIELD_FORMS } from './forms/field';
@@ -16,25 +16,6 @@ const FORMS: Record<string, Move['run']> = {
   ...FIELD_FORMS, ...MARSH_FORMS, ...HIGH_FORMS, ...CITY_FORMS,
   // 列の三人を、続けて。
   *headsman(g, f) { for (let i = 0; i < 3; i++) yield* leapTo(g, f, { r: 64, air: 0.5, rec: i < 2 ? 0.15 : 0.1, type: 'cut', pose: 'chop' }); pose(f, 'kneel', 2.2); yield 2.2; },
-  // 門が両側から閉じる。残った細い所を、門番が通る。
-  *warden(g, f) {
-    const x = f.homeX, y = f.homeY, a = face(g, f), nx = -Math.sin(a), ny = Math.cos(a), leaf = (d: number, w: number): Shape => line(x + nx * d - Math.cos(a) * FAR, y + ny * d - Math.sin(a) * FAR, a, FAR * 2, w);
-    yield* steps(g, f, ([[430, 180], [192, 58], [94, 38]] as const).map(([d, w], i) => ({ s: [leaf(d, w), leaf(-d, w)], wind: i ? 0.75 : 1 })), { type: 'blunt', fx: 'doorbreak', pose: 'guard', rec: 0.1 });
-    yield* charge(g, f, { wind: 0.8, dist: 420, speed: 420, rec: 1.7, dmg: 1.3, w: 26, heavy: true });
-  },
-  // 塚の剣が、中から外へ渦を巻いて立ち上がる。
-  *swordheap(g, f) {
-    pose(f, 'rise', 3); const { x, y } = f, a0 = face(g, f) - ((reachOf(g, f) - 34) / 15) * 0.5; // 渦の腕が、いま立っている所を通る
-    for (let i = 0; i < 16; i++) { for (const arm of [0, 3.1416]) { const a = a0 + arm + i * 0.5, d = 40 + i * 15, c = circle(x + Math.cos(a) * d, y + Math.sin(a) * d, 34); g.tell(f, c, 0.85, true); g.after(0.85, () => { if (f.state === 'dead') return; foeStrike(g, f, c, dmgOf(f), 'cut', { push: 90 }); g.fx({ k: 'sword', x: c.x, y: c.y, r: 34, type: 'cut' }); }); } yield 0.13; }
-    yield 0.8; pose(f, 'stagger', 1.9); yield 1.9;
-  },
-  // 橋板が一枚おきに焼け落ち、次に残りが落ちる。
-  *rider(g, f) {
-    const x = f.homeX, y = f.homeY, a = face(g, f), c = Math.cos(a), n = Math.sin(a), plank = (i: number): Shape => line(x + c * i * 62 + n * FAR, y + n * i * 62 - c * FAR, a + Math.PI / 2, FAR * 2, 25);
-    const odd = [-9, -7, -5, -3, -1, 1, 3, 5, 7, 9].map(plank), even = [-8, -6, -4, -2, 0, 2, 4, 6, 8].map(plank);
-    yield* steps(g, f, [{ s: odd, wind: 1.1 }, { s: even, wind: 0.8 }, { s: odd, wind: 0.8 }], { type: 'fire', fx: 'blast', pose: 'rear', rec: 0.2 });
-    yield* charge(g, f, { wind: 0.7, dist: 460, speed: 540, rec: 1.9, dmg: 1.2, w: 23, heavy: true, pose: 'rear' });
-  },
   // 鐘の真下と外が、かわるがわる鳴る。
   *toller(g, f) { const { x, y } = f, on = circle(x, y, 112), out = ring(x, y, FAR, 120); yield* steps(g, f, [on, out, on, out, on].map((s, i) => ({ s: [s], wind: i ? 0.85 : 1.2 })), { type: 'blunt', fx: 'bell', pose: 'heave', rec: 2.2 }); },
   // 開いている部屋は一つだけで、隣へ隣へと移っていく。

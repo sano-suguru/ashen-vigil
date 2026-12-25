@@ -2,6 +2,7 @@
 import { down } from './deep';
 import { type SiteDef, type Build, B_BATTLE, B_FARM, B_FOREST, G_BATTLE, G_GRAVE, G_VILLAGE, G_ROAD, G_PAVE, G_RUIN, G_OLDROAD } from '../site';
 import { smallSite } from './small';
+import { arena } from '../arena';
 import { EX_PILLORY, EX_GIBBET, EX_STAKE, EX_POLE, EX_FENCE, EX_HEADS, EX_GATE, EX_BREACH, EX_GALLOWS, EX_GALLOWS_DOWN, EX_WHEEL, EX_WHEEL_DOWN, EX_DECK, SEG_W, EX_SCALE, MOUND_TOP, MOUND_FOOT, MOUND_H } from '../../execution';
 
 /** 杭の柵を輪に立てる。gate の向きだけ門にして空ける。 */
@@ -224,8 +225,7 @@ export const FORT: SiteDef = {
     // 内の門と、守備長の間。
     b.shutGate('gate', 'keep', 'barricade', 0.35, 1);
     b.brazier(g.x - 90, g.y); b.brazier(g.x + 90, g.y);
-    const back = b.dir('keep', 'gate'); b.wall('stonewall', b.arc(k, 300, back + 0.4, back + 5.88, 16)); b.empty('keep', 1);
-    for (const q of [1.2, 2.4, 3.9, 5.1]) b.brazier(k.x + Math.cos(back + q) * 230, k.y + Math.sin(back + q) * 230);
+    const back = b.dir('keep', 'gate'); b.wall('stonewall', b.arc(k, 300, back + 0.4, back + 5.88, 16)); b.empty('keep', 1); arena(b, 'keep', 'warden', back + Math.PI);
     b.pack({ x: k.x - Math.cos(back) * 90, y: k.y - Math.sin(back) * 90 }, ['warden'], { boss: 'warden', r: 4 });
   },
 };

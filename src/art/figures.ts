@@ -17,7 +17,6 @@ import { lord, LD_POSES } from './stack/lord';
 import { bloated, BL_POSES } from './stack/bloat';
 import { horse, HS_POSES } from './stack/horse';
 import { rider, RD_POSES } from './stack/rider';
-import { warden, WD_POSES } from './stack/warden';
 import { toller, TL_POSES } from './stack/toller';
 import { ossuary, OS_POSES } from './stack/ossuary';
 import { BOSS_ART, bossModel, type BossPose } from './stack/boss';
@@ -245,14 +244,6 @@ export function plagueFigure(step: number, pose: string, frame: number): Sprite 
   const f = wrap(frame, frames(BLOB_POSES, pose));
   const name = `plague:${pose}:${f}`;
   return figure(name, step, (a) => layers(name, blob(pose as never, f, FAMISHED_RES), a));
-}
-
-/** 守りを率いた者（主の系統）。騎士の倍近い大きさを、引き伸ばさずにモデルごと大きく作る。 */
-const WARDEN_RES = 2.1;
-export function wardenFigure(step: number, pose: string, frame: number): Sprite {
-  const f = wrap(frame, frames(WD_POSES, pose));
-  const name = `warden:${pose}:${f}`;
-  return figure(name, step, (a) => layers(name, warden(pose as never, f, WARDEN_RES), a));
 }
 
 /** 鳴り続ける鐘（主の系統）。背の鐘ごと騎士の倍ほどの大きさを、引き伸ばさずにモデルごと大きく作る。 */

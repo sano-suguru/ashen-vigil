@@ -57,6 +57,11 @@ export function* leapTo(g: Game, f: Foe, o: { r: number; air: number; rec: numbe
   if (o.rings) rings(g, f, { n: o.rings, step: 62, every: 0.34, wide: 34, from: o.r - 10 });
   yield o.rec;
 }
+/** 突き進んだ先に立つ物があれば折り、主は t 秒よろめく。突進を誘い込む者への見返り。 */
+export function crash(g: Game, f: Foe, t: number): boolean {
+  if (!g.smash(circle(f.x + Math.cos(f.heading) * 20, f.y + Math.sin(f.heading) * 20, 22))) return false;
+  stagger(g, f, t); return true;
+}
 export function* call(g: Game, f: Foe, kinds: readonly string[], o: { r?: number; t?: number; pose?: string; cap?: number } = {}): Script {
   pose(f, o.pose ?? 'guard', o.t ?? 1); g.fx({ k: 'horn', x: f.x, y: f.y }); yield (o.t ?? 1) * 0.6;
   const mine = g.foes.filter((q) => q.state !== 'dead' && q.rank < 3).length;
@@ -103,12 +108,12 @@ Object.assign(FOES, {
   ] }),
   warden: def({ name: '門扉の守備長', hp: 1620, dmg: 20, speed: 50, r: 14, poise: 340, weak: { blunt: 0.2, pierce: -0.06 }, near: 46, sound: 'armor', moves: [
     M('bash', 0, 70, 2, (g, f) => blow(g, f, { wind: 0.62, rec: 0.5, reach: 74, w: 2, dmg: 1, push: 300, heavy: f.phase === 0, lunge: 160 })),
-    // 駆け抜けた後は、しばらく立ち直れない。離れて戦う者は、これを誘う。
-    M('ram', 90, 420, 5, function* (g, f) { yield* charge(g, f, { wind: 0.85, dist: 420, speed: 390, rec: 0.05, dmg: 1.4, w: 26, heavy: true }); pose(f, 'stagger', 1.6); yield 1.6; }, { when: (_g, f) => f.phase === 0 }),
-    M('gate', 0, 170, 6, function* (g, f) { yield* blow(g, f, { wind: 0.95, rec: 0.1, shape: 'circle', ahead: 34, reach: 60, dmg: 1.3, heavy: true }); rings(g, f, { n: 3, step: 74, every: 0.5, wide: 34, from: 20 }); yield 1.4; }),
+    // 駆け抜けた後は、しばらく立ち直れない。立っている門柱や格子へ誘い込めば、それを折って、もっと長くよろめく。
+    M('ram', 90, 420, 5, function* (g, f) { yield* charge(g, f, { wind: 0.85, dist: 420, speed: 390, rec: 0.05, dmg: 1.4, w: 26, heavy: true, pose: 'crouch' }); if (crash(g, f, 2.6)) return; pose(f, 'stagger', 1.6); yield 1.6; }, { when: (_g, f) => f.phase === 0 }),
+    M('gate', 0, 170, 6, function* (g, f) { yield* blow(g, f, { wind: 0.95, rec: 0.1, shape: 'circle', ahead: 34, reach: 60, dmg: 1.3, heavy: true, pose: f.phase ? 'chop' : 'slam' }); g.smash(circle(f.x + Math.cos(f.heading) * 34, f.y + Math.sin(f.heading) * 34, 50)); rings(g, f, { n: 3, step: 74, every: 0.5, wide: 34, from: 20 }); yield 1.4; }),
     M('horn', 0, 600, 14, (g, f) => call(g, f, ['archer', 'archer', 'skeleton', 'skeleton'], { pose: 'horn', r: 190 }), { w: 0.8 }),
-    M('fury', 0, 90, 3, function* (g, f) { for (let i = 0; i < 3; i++) yield* blow(g, f, { wind: i ? 0.32 : 0.5, rec: i === 2 ? 0.9 : 0.08, reach: 70, w: 2.2, type: 'blunt', lunge: 200, dmg: 0.8 }); }, { when: P(1), w: 1.6 }),
-    M('cross', 60, 500, 6, (g, f) => leapTo(g, f, { r: 58, air: 0.45, rec: 0.5, rings: 2 }), { when: P(1) }),
+    M('fury', 0, 90, 3, function* (g, f) { for (let i = 0; i < 3; i++) yield* blow(g, f, { wind: i ? 0.32 : 0.5, rec: i === 2 ? 0.9 : 0.08, reach: 70, w: 2.2, type: 'blunt', lunge: 200, dmg: 0.8, pose: i === 2 ? 'chop' : 'sweep' }); }, { when: P(1), w: 1.6 }),
+    M('cross', 60, 500, 6, (g, f) => leapTo(g, f, { r: 58, air: 0.45, rec: 0.5, rings: 2, pose: 'chop' }), { when: P(1) }),
   ], // 盾は、歩いて寄る間だけ上がっている。打つ時は下がるので、崩せない弓にも打ちどきがある。
   onUpdate(_g, f) { if (f.phase === 0) f.guard = f.state === 'chase' ? 0.6 : 0; } }),
   swordheap: def({ name: '剣塚の骸', hp: 1950, dmg: 22, speed: 48, r: 15, poise: 340, weak: { blunt: 0.25, holy: 0.1 }, near: 50, sound: 'metal', moves: [
