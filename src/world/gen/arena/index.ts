@@ -11,3 +11,4 @@ export type Arena = (b: Build, id: string, a: number) => void;
 const ARENAS: Readonly<Record<string, Arena>> = { ...FIELD_ARENAS, ...MARSH_ARENAS, ...HIGH_ARENAS, ...CITY_ARENAS };
 /** 主の間を作る。専用の作りがなければ false。 */
 export function arena(b: Build, id: string, boss: string, a: number): boolean { const f = ARENAS[boss]; f?.(b, id, a); return !!f; }
+export const hasArena = (boss: string): boolean => boss in ARENAS;
