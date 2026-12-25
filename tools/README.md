@@ -29,7 +29,8 @@
 | コマンド | 中身 |
 |---|---|
 | `npm run sim:play -- 42 counter 1` | シード 42、組み立て `counter`、難しさ 1 で、始まりから通す。`all` で全部の組み立て。`LOG=1` で起きたことを逐一出す。`EXPLORE=1` で寄り道・奥の階・夜の頼まれ事も回り、読む・身支度する時間を足した所要時間の見積もりを出す。`EXPLORE=fresh` では、さらに初めての人の前提で動く（予兆に気づくまで 0.5 秒、45% を見落とす、打てる間の 65% だけ打つ、初めての部屋で 3 秒見回す、目指すのは見えた物と地図の霧が晴れた端だけ）。操作を覚える時間は入らない |
-| `npm run sim:site -- gallows 42 archer 5` | 場所を一つだけ、段階 5 で。`horde` か `horde:dogs` で大群の夜だけ |
+| `npm run sim:site -- gallows 42 archer 5` | 場所を一つだけ、レベル 5 で。`horde` か `horde:dogs` で大群の夜だけ |
+| `npm run sim:tempo -- pyre 11` | 通しの間の戦いの手応え：土地ごとの一撃の大きさ（中央・99%・最大）・秒あたりの当たり・敵一体と主を倒す秒・ダメージの内訳・倒れた相手・大群の勝ち負け |
 | `npm run sim:load -- 100` | 敵 100 体と戦う時の一更新の時間 |
 
 組み立ては `tools/lib/bot.ts` の `PLANS` にある。
@@ -39,6 +40,7 @@
 | コマンド | 中身 |
 |---|---|
 | `npm run shots -- gallows@boss,home 140` | 場所（`@` の後に印・触れる物の id・`boss`）と時刻を決めて撮り、`tools/out/shots/` に置く。人に見せる時は `--scale 2` |
+| `npm run sheets -- effects` | 同じ条件のコマを一枚に並べて `tools/out/sheets/` に置く。技の動き `effects`・振り `swings`・出自と武器 `heroes`・武器 `weapons`・主 `bosses`・主一体の型 `boss --only headsman`・予兆 `tells`・主の間 `arena`・小物 `props`・アイコン `icons`。`--dark` で夜、`--noglow` で光を切り、`--nolabel` で名前を隠す |
 | `npm run bench:draw` | ブラウザで、敵 0 体と 100 体の時の描画の時間を測る |
 
 開発サーバーでは、題の画面を飛ばす `?zone=gallows&origin=hunter&seed=42` と、いまのゲームを読む `window.lychgate` が使える。

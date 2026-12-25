@@ -70,7 +70,23 @@ const TALENT: Record<string, Draw> = {
   stride(p) { boot(p, 4, 12, T.leather); boot(p, 11, 17, T.leather); }, focus(p) { glass(p, T.blue); }, flow(p) { for (let i = 0; i < 3; i++) p.fill(0, 3 + i * 5, 19, 9 + i * 5, (x, y) => { const c = 5 + i * 5 + Math.sin(x * 0.7 + i * 2) * 1.8; return Math.abs(y - c) < 1.5 ? tone(T.blue, 0.2 + i * 0.16 + (y - c) * 0.1, x, y) : -1; }); }, overflow(p) { p.poly([[4, 8], [16, 8], [14, 16], [6, 16]], T.bronze, 0.4); p.bar(6, 18, 14, 18, 2, T.bronze); p.fill(3, 4, 17, 9, (x, y) => (Math.hypot((x - 10) / 7, (y - 8) / 4) < 1 ? tone(T.blue, 0.1 + (y - 4) * 0.08, x, y) : -1)); for (const x of [3, 17]) p.bar(x, 8, x, 15, 2, T.blue); },
 };
 
-const LINE_BACK: Record<string, number> = { blade: 0x2a3440, weight: 0x3a3022, string: 0x28351f, ash: 0x43241a, light: 0x40361e, rot: 0x26301c, bone: 0x37332c, wind: 0x213440, mod: 0x2c2638 };
+/** 建てる物。札の大きさで見て、立てた時の姿と同じ物に見えるように。 */
+const BUILD: Record<string, Draw> = {
+  palisade(p) { for (let i = 0; i < 5; i++) { const x = 2.4 + i * 3.8, t = 4 + (i % 2) * 1.6; p.bar(x, 18, x, t + 1, 3.2, T.wood); p.set(x, t - 1, 0xd8b080); } p.bar(0, 11, 19, 10, 1.8, T.leather); },
+  wall(p) { p.fill(1, 6, 18, 18, (x, y) => { const r = Math.floor((y - 6) / 4), u = (x + (r % 2) * 3) % 6; return (y - 6) % 4 === 3 || u === 5 ? 0x24211f : tone(T.stone, 0.25 + noise(Math.floor((x + (r % 2) * 3) / 6), r, 4) * 0.4, x, y); }); for (const x of [1, 8, 15]) p.fill(x, 2, x + 3, 5, (a, b) => tone(T.stone, 0.2 + (b - 2) * 0.1, a, b)); },
+  gate(p) { p.fill(4, 4, 15, 18, (x) => (x === 9 || x === 10 ? 0x1c1410 : tone(T.wood, 0.35 + ((x - 4) % 3) * 0.16, x, 0))); p.bar(4, 8, 15, 8, 1.6, T.iron); p.bar(4, 14, 15, 14, 1.6, T.iron); p.bar(2, 18, 2, 2, 3, T.stone); p.bar(17, 18, 17, 2, 3, T.stone); p.bar(1, 3, 18, 3, 2.4, T.wood); },
+  spikes(p) { p.fill(1, 14, 18, 18, (x, y) => tone(T.wood, 0.4 + (y - 14) * 0.12, x, y)); for (let i = 0; i < 5; i++) { p.bar(3 + i * 3.6, 15, 4.4 + i * 3.6, 5 + (i % 2) * 3, 2.4, T.bone, 0.5); } },
+  firepot(p) { p.poly([[4, 10], [16, 10], [14, 17], [6, 17]], T.iron, 0.4); p.bar(6, 18, 4, 19.4, 1.8, T.iron); p.bar(14, 18, 16, 19.4, 1.8, T.iron); p.flame(10, 10, 9, 8, 2); p.bar(5, 14, 3, 18, 1.4, T.ink); },
+  ballista(p) { p.bar(3, 18, 10, 11, 2, T.wood); p.bar(17, 18, 10, 11, 2, T.wood); p.bar(2, 9, 7, 4, 2.4, T.wood); p.bar(7, 4, 13, 4, 2.4, T.wood); p.bar(13, 4, 18, 9, 2.4, T.wood); p.line(2, 10, 10, 14, 0xe8dcc0); p.line(18, 10, 10, 14, 0xe8dcc0); shaft(p, 10, 15, 10, 0); },
+  holylamp(p) { p.bar(10, 19, 10, 12, 2.6, T.stone); p.bar(6, 19, 14, 19, 1.8, T.stone); p.ball(10, 7, 5.4, T.holy); p.poly([[5, 4], [10, 0], [15, 4]], T.bronze, 0.4); p.bar(5, 4, 5, 11, 1.2, T.bronze); p.bar(15, 4, 15, 11, 1.2, T.bronze); p.bar(5, 12, 15, 12, 1.6, T.bronze); },
+  brazier(p) { p.poly([[3, 10], [17, 10], [13, 14], [7, 14]], T.iron, 0.4); p.bar(10, 14, 10, 18, 2, T.iron); p.bar(5, 19, 15, 19, 1.8, T.iron); p.flame(6.6, 10, 6, 4.4, 3); p.flame(11, 10, 10, 7, 1); },
+  smithy(p) { p.poly([[2, 7], [18, 7], [15, 11], [12, 12], [12, 15], [15, 18], [5, 18], [8, 15], [8, 12], [5, 11]], T.iron, 0.42); p.bar(6, 5, 13, 1, 1.6, T.wood); p.poly([[2, 4], [5, 1], [8, 4], [5, 7]], T.steel, 0.4); },
+  herbs(p) { p.bar(1, 13, 18, 13, 2.4, T.wood); p.bar(3, 14, 3, 19, 1.8, T.wood); p.bar(16, 14, 16, 19, 1.8, T.wood); p.bar(5, 11, 5, 5, 3.4, T.blue); p.fill(4, 8, 6, 11, () => 0xa83a30); for (const [x, y] of [[10, 4], [13, 6], [12, 2], [15, 4]] as const) p.ball(x, y, 1.8, T.green); p.line(12, 6, 12, 11, 0x76884a); },
+  tower(p) { p.bar(5, 19, 7, 8, 1.8, T.wood); p.bar(15, 19, 13, 8, 1.8, T.wood); p.line(6, 17, 14, 11, 0x86623c); p.line(14, 17, 6, 11, 0x86623c); p.fill(4, 6, 16, 9, (x, y) => tone(T.wood, 0.3 + (y - 6) * 0.14, x, y)); p.ball(10, 4.6, 1.7, T.linen); p.poly([[2, 3], [10, 0], [18, 3]], T.red, 0.5); },
+  grave(p) { soil(p, 16); p.poly([[5, 17], [5, 6], [7, 3], [13, 3], [15, 6], [15, 17]], T.stone, 0.42); p.bar(10, 6, 10, 13, 1.4, T.ink); p.bar(7.4, 8, 12.6, 8, 1.4, T.ink); },
+};
+
+const LINE_BACK: Record<string, number> = { blade: 0x2a3440, weight: 0x3a3022, string: 0x28351f, ash: 0x43241a, light: 0x40361e, rot: 0x26301c, bone: 0x37332c, wind: 0x213440, mod: 0x2c2638, build: 0x33302b };
 const cache = new Map<string, string>();
 function paint(key: string, back: number, draw: Draw | undefined): string {
   let u = cache.get(key); if (u) return u;
@@ -79,4 +95,5 @@ function paint(key: string, back: number, draw: Draw | undefined): string {
 }
 export const modIcon = (id: string): string => paint(`m:${id}`, LINE_BACK.mod, MOD[id]);
 export const talentIcon = (id: string, line: string): string => paint(`t:${id}`, LINE_BACK[line], TALENT[id]);
-export const MARKED = { mods: Object.keys(MOD), talents: Object.keys(TALENT) };
+export const buildIcon = (id: string): string => paint(`b:${id}`, LINE_BACK.build, BUILD[id]);
+export const MARKED = { mods: Object.keys(MOD), builds: Object.keys(BUILD), talents: Object.keys(TALENT) };

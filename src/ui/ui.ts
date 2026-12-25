@@ -7,7 +7,7 @@ import { SKILLS } from '../game/skills';
 import { MODS, modSlots } from '../game/mods';
 import { knows, learnAt, setSkill, skillSlots } from '../game/learn';
 import { canDrop, canTake, LINES, TALENT_LIST, TIER_NEED, lineCount, type Talent } from '../game/talents';
-import { modIcon, talentIcon } from './marks';
+import { buildIcon, modIcon, talentIcon } from './marks';
 import { TAINTS } from '../game/taints';
 import { UNIQUES, UNIQUE_IDS } from '../game/uniques';
 import { knownKey, virtuesFor } from '../game/virtues';
@@ -420,7 +420,7 @@ export class Ui {
     this.show('small', '薬草台', (body) => {
       const g = this.g!, b = g.structs.find((q) => q.id === id); if (!b) return;
       const c = upgradeCost('herbs', b.level);
-      body.append(el('div', '', `段 ${b.level}　薬 ${g.stats.flask} つ・回復量 +${Math.round(g.stats.heal)}%`), b.level < MAX_BUILD_LEVEL ? btn([el('span', 'nm', '台を整える', el('span', 'small', b.level === 3 ? '薬がもう一つ増え、回復量 +10%' : '回復量 +10%')), costRow(c, g.store)], () => this.pay(upgrade(g, b)), 'main', !afford(g.store, c)) : el('div', 'small', 'これ以上は良くならない'));
+      body.append(el('div', '', `レベル ${b.level}　薬 ${g.stats.flask} つ・回復量 +${Math.round(g.stats.heal)}%`), b.level < MAX_BUILD_LEVEL ? btn([el('span', 'nm', '台を整える', el('span', 'small', b.level === 3 ? '薬がもう一つ増え、回復量 +10%' : '回復量 +10%')), costRow(c, g.store)], () => this.pay(upgrade(g, b)), 'main', !afford(g.store, c)) : el('div', 'small', 'これ以上は良くならない'));
     });
   }
   private rest(): void {
@@ -463,9 +463,9 @@ export class Ui {
     const k = this.host.settings.keys, h = this.hover, key = `${b.kind}|${Object.values(g.store).join()}|${this.why}|${h?.id}|${h?.level}|${h?.hp}`;
     if (this.lastText === key) return; this.lastText = key;
     const d = BUILDS[b.kind];
-    this.build.replaceChildren(el('div', 'pal', ...BUILD_KINDS.map((q, i) => { const e = btn([el('span', 'kbd', i < 10 ? String((i + 1) % 10) : ''), el('span', '', BUILDS[q].name)], () => { b.kind = q; }, q === b.kind ? 'sel' : '', !afford(g.store, BUILDS[q].cost)); e.onclick = () => { b.kind = q; }; return e; })),
+    this.build.replaceChildren(el('div', 'pal', ...BUILD_KINDS.map((q, i) => { const e = btn([img(buildIcon(q), 'mark'), i < 10 ? el('span', 'kbd', String((i + 1) % 10)) : null, el('span', 'small', BUILDS[q].name)], () => { b.kind = q; }, q === b.kind ? 'sel' : '', !afford(g.store, BUILDS[q].cost)); e.onclick = () => { b.kind = q; }; return e; })),
       el('div', 'inf', el('div', '', el('b', '', d.name), `　${d.desc}`), el('div', '', costRow(d.cost, g.store), this.why ? el('span', 'down', `　${this.why}`) : null),
-        h ? el('div', 'gold', `${BUILDS[h.kind].name}　段 ${h.level}　`, h.level < MAX_BUILD_LEVEL ? `${keyName(k.s2)} で鍛える ` : '', h.level < MAX_BUILD_LEVEL ? costRow(upgradeCost(h.kind, h.level), g.store) : null, '　右ボタンで片付ける') : null,
+        h ? el('div', 'gold', `${BUILDS[h.kind].name}　レベル ${h.level}　`, h.level < MAX_BUILD_LEVEL ? `${keyName(k.s2)} で鍛える ` : '', h.level < MAX_BUILD_LEVEL ? costRow(upgradeCost(h.kind, h.level), g.store) : null, '　右ボタンで片付ける') : null,
         el('div', 'small', `左ボタンで置く（押したまま動かすと続けて置く）　${keyName(k.s4)}・ホイールで回す　${keyName(k.s6)} ですべて直す　${keyName(k.build)} で終える`)));
   }
 
