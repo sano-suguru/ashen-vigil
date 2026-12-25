@@ -18,7 +18,7 @@ export const CITY_FORMS: Record<string, Move['run']> = {
   // 三人が十二に分けられた数だけ床が割れ、三人が順に、自分の四切れを取り返す。残るのは一人分だけ。
   *reliquary(g, f) {
     const { x, y } = heart(g, f), a0 = face(g, f) + 0.26, slice = (i: number): Shape => arc(x, y, a0 + i * 0.5236, FAR, 0.5236), t = g.rng.chance(0.5) ? 1 : 2;
-    yield* steps(g, f, [0, 1, 2, 3].map((k) => ({ s: Array.from({ length: 12 }, (_, i) => i).filter((i) => (i + k * t) % 3 !== 0).map(slice), wind: k ? 1.2 : 1.6 })), { type: 'blunt', fx: 'bonerise', pose: 'slam', rec: 2.4, show(q) { for (const d of [70, 150, 235]) g.fx({ k: 'bonerise', x: x + Math.cos(q.dir) * d, y: y + Math.sin(q.dir) * d, r: 18 + d * 0.13 }); } });
+    yield* steps(g, f, [0, 1, 2, 3].map((k) => ({ s: Array.from({ length: 12 }, (_, i) => i).filter((i) => (i + k * t) % 3 !== 0).map(slice), wind: k ? 1.2 : 1.6 })), { type: 'blunt', fx: 'bonerise', pose: 'slam', rec: 2.4, show(q) { for (const d of [70, 150, 235]) g.fx({ k: 'bonerise', x: x + Math.cos(q.dir) * d, y: y + Math.sin(q.dir) * d, r: 18 + d * 0.13, text: f.kind }); } });
   },
   // 眠らせぬ光が、身廊を三度満たす。立っていられるのは柱の陰だけで、折れた柱も、残った根元が人ひとりを隠す。
   *bishop(g, f) {

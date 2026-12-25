@@ -9,6 +9,7 @@ import type { Color } from './brush';
 import { GLOW, Sheet, cel, dith, noise, rand, sizeOf, turnOf, type Cel } from './cels';
 import { put } from './omens';
 import { FOE_STRIKES } from './foestrikes';
+import { TRAIL_OF } from './foecuts';
 import { BLOOD, FIRE, HOLY, ROT, STEEL, STONE, STRIKES, SWINGS, type Strike, type Stuff } from './strikes';
 import { BOONS } from './boons';
 
@@ -44,7 +45,7 @@ const ART: Record<string, string> = {
 };
 const CLAWED = new Set(['zombie', 'bloated', 'werewolf', 'plague', 'wraith', 'archer', 'broodmother']), FANGED = new Set(['dog', 'beetle', 'worm', 'horse', 'quarry']);
 /** 薙ぎの跡を得物で選ぶ。 */
-const CUTS: Record<string, string> = { banner: 'pole', boneflag: 'pole', headsman: 'axe', armor: 'iron', foreman: 'iron', turnkey: 'iron', warden: 'iron' };
+const CUTS: Record<string, string> = { ...TRAIL_OF, banner: 'pole', boneflag: 'pole', headsman: 'axe', armor: 'iron', foreman: 'iron', warden: 'iron' };
 const cutOf = (kind: string, wide: boolean): string => `${CUTS[kind] ?? 'foe'}${wide ? 'wide' : 'swing'}`;
 const DUSTY = new Set(['slam', 'thud', 'quake', 'stomp', 'rock', 'foechop']);
 
@@ -93,29 +94,31 @@ export class Effects {
     if (e.k === 'hit') { this.hit(e, g); return; }
     if (e.k === 'swing') {
       const set = SWINGS[e.type ?? 'sword'] ?? SWINGS.sword, i = Math.min(set.length - 1, e.n ?? 0), last = i === 2, d = last && e.type === 'great' ? 32 : last && e.type === 'mace' ? 20 : 0, el = e.text ?? '';
-      this.play(`swing:${e.type}:${i}`, x + Math.cos(a) * d, y + Math.sin(a) * d, a, r, { s: set[i], dye: el, z: g.hero.z }); if (d) { this.quake(0.34); this.stain(x + Math.cos(a) * d, y + Math.sin(a) * d, r * 0.4, 'crater', 10); } return;
+      this.play(`swing:${e.type}:${i}`, x + Math.cos(a) * d, y + Math.sin(a) * d, a, r, { s: set[i], dye: el, z: g.hero.z }); if (d) { this.quake(0.34); this.stain(x + Math.cos(a) * d, y + Math.sin(a) * d, r * 0.4, 'crater', 3.6); } return;
     }
     if (e.art) {
       const s = STRIKES[e.art] ?? BOONS[e.art]; if (s) { const own = SKILLS[e.art.replace(/(Blow|Burst|Bell|Bloom|Break|land|fall)$/, '')]?.type, t = e.type ?? own, dye = own && t !== own && t && DYES[t] ? t : ''; this.play(e.art, x, y, a, r, { dye, z: e.z ?? 0 }); if (dye) this.play(`dress${dye}`, x + (s.turn > 1 ? Math.cos(a) * r * 0.5 : 0), y + (s.turn > 1 ? Math.sin(a) * r * 0.5 : 0), 0, r * 0.6); }
-      if (DUSTY.has(e.k) || e.k === 'blast' || e.k === 'gore' || e.k === 'burst') { this.quake(Math.min(0.85, 0.16 + r * 0.006)); this.stain(x, y, r * 0.5, e.type === 'fire' ? 'soot' : e.type === 'taint' ? 'ichor' : 'crater', 16); }
+      if (DUSTY.has(e.k) || e.k === 'blast' || e.k === 'gore' || e.k === 'burst') { this.quake(Math.min(0.85, 0.16 + r * 0.006)); this.stain(x, y, r * 0.5, e.type === 'fire' ? 'soot' : e.type === 'taint' ? 'ichor' : 'crater', 3.6); }
       return;
     }
     // 爆ぜる物は、傷の種類で絵が違う
-    if (e.k === 'blast' || e.k === 'nova' || e.k === 'burst') { const id = e.type === 'fire' ? (r > 80 ? 'keg' : 'foeblast') : e.type === 'taint' ? 'shadowBurst' : e.type === 'holy' ? 'nova' : 'breakBurst'; this.play(id, x, y, a, r); this.quake(Math.min(0.75, r * 0.006)); this.stain(x, y, r * 0.5, e.type === 'fire' ? 'soot' : e.type === 'taint' ? 'ichor' : 'crater', 20); return; }
+    if (e.k === 'blast' || e.k === 'nova' || e.k === 'burst') { const id = e.type === 'fire' ? (r > 80 ? 'keg' : 'foeblast') : e.type === 'taint' ? 'shadowBurst' : e.type === 'holy' ? 'nova' : 'breakBurst'; this.play(id, x, y, a, r); this.quake(Math.min(0.75, r * 0.006)); this.stain(x, y, r * 0.5, e.type === 'fire' ? 'soot' : e.type === 'taint' ? 'ichor' : 'crater', 3.6); return; }
     if (e.k === 'foeswing') { // 得物と体で決まる：爪・牙・枝・刃（突く・割る・薙ぐ）
-      const kind = e.text ?? '', wide = e.n ?? 0, id = CLAWED.has(kind) ? 'claws' : FANGED.has(kind) ? 'bite' : kind === 'tree' || kind === 'rootheart' || kind === 'root' ? 'lash' : wide ? cutOf(kind, wide > 2.7) : e.type === 'pierce' ? 'pierce' : 'foechop';
-      this.play(id, x, y, a, r, { dye: e.type && DYES[e.type] ? e.type : id === 'pierce' ? 'foe' : '' }); if (id === 'foechop') { this.quake(Math.min(0.7, 0.12 + r * 0.004)); this.stain(x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.6, r * 0.22, 'crater', 12); } return;
+      const kind = e.text ?? '', wide = e.n ?? 0, id = wide && kind in TRAIL_OF ? cutOf(kind, wide > 2.7) : CLAWED.has(kind) ? 'claws' : FANGED.has(kind) ? 'bite' : kind === 'tree' || kind === 'rootheart' || kind === 'root' ? 'lash' : wide ? cutOf(kind, wide > 2.7) : e.type === 'pierce' ? 'pierce' : 'foechop';
+      this.play(id, x, y, a, r, { dye: e.type && DYES[e.type] ? e.type : id === 'pierce' ? 'foe' : '' }); if (id === 'foechop') { this.quake(Math.min(0.7, 0.12 + r * 0.004)); this.stain(x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.6, r * 0.22, 'crater', 3.6); } return;
     }
     if (e.k === 'thrust' || e.k === 'dash') { this.play('pierce', x, y, a, e.r ?? 80, { dye: e.type && DYES[e.type] ? e.type : 'foe' }); return; }
     if (e.k === 'sweep' || e.k === 'cone') { this.play(cutOf(e.text ?? '', false), x, y, a, r, { dye: e.type && DYES[e.type] ? e.type : '' }); return; }
+    // 主が落ちた時は、その体から出る物が跳ねる。主ごとの絵がある技も、ここで選ぶ
+    const mine = `${e.k === 'thud' ? 'slam' : e.k}:${e.text}`, own = mine in STRIKES ? mine : null;
     // 据えた鐘が鳴らす輪は、鐘の魔物の土の波と分けて、金の波紋にする
-    const id = e.k === 'bell' && g.patches.some((p) => p.kind === 'bell' && p.team !== 'foe' && Math.hypot(p.x - x, p.y - y) < 2) ? 'knell' : ART[e.k];
-    if (id) this.play(id, x, y, a, e.r ?? (id === 'slam' ? 34 : 30), { dye: (e.k === 'slam' || e.k === 'ring') && e.type && DYES[e.type] ? e.type : '' });
+    const id = e.k === 'bell' && g.patches.some((p) => p.kind === 'bell' && p.team !== 'foe' && Math.hypot(p.x - x, p.y - y) < 2) ? 'knell' : own ?? ART[e.k];
+    if (id) this.play(id, x, y, a, e.r ?? (id === 'slam' ? 34 : 30), { dye: !own && (e.k === 'slam' || e.k === 'ring') && e.type && DYES[e.type] ? e.type : '' });
     switch (e.k) {
-      case 'slam': case 'thud': case 'quake': case 'stomp': case 'rock': case 'crack': case 'foechop': this.quake(Math.min(0.8, 0.14 + r * 0.006)); this.stain(x, y, r * 0.45, 'crater', 12); break;
+      case 'slam': case 'thud': case 'quake': case 'stomp': case 'rock': case 'crack': case 'foechop': this.quake(Math.min(0.8, 0.14 + r * 0.006)); this.stain(x, y, r * 0.45, 'crater', 3.6); break;
       case 'gouge': case 'bonerise': this.quake(0.3); break;
       case 'starnova': case 'star': case 'ribrise': case 'crackline': this.quake(Math.min(0.7, 0.12 + r * 0.004)); break;
-      case 'gore': this.quake(0.4); this.stain(x, y, r * 0.6, 'ichor', 24); break;
+      case 'gore': this.quake(0.4); this.stain(x, y, r * 0.6, 'ichor', 6); break;
       case 'parry': this.quake(0.4); break;
       case 'kill': { const f = g.foes.find((q) => q.id === e.id), st = STUFF[f?.kind ?? e.text ?? ''] ?? 'flesh'; if (st === 'flesh') this.stain(x, y, 11 + Math.random() * 6, 'blood', 40); break; }
       case 'hurt': this.quake(0.3 + Math.min(0.5, (e.n ?? 0) / Math.max(1, g.stats.hp) * 2), a); this.stain(x, y, 6, 'blood', 30); break;
@@ -123,7 +126,7 @@ export class Effects {
       case 'cast': if (e.text === 'tremor') this.play('tremor', x, y, a, 40); break; // 震え足は歩くまで何も起きないので、始まりを足元の地割れで知らせる
       case 'shothit': this.play('hit:pierce:wood:0', x, y, a, 20, { z: e.z ?? 10 }); break;
       case 'wallhit': this.play('hit:blunt:wood:0', x, y, a, 20, { z: 10 }); break;
-      case 'postfell': this.quake(0.55); this.stain(x, y, r * 0.5, 'crater', 20); break;
+      case 'postfell': this.quake(0.55); this.stain(x, y, r * 0.5, 'crater', 3.6); break;
       case 'structfell': case 'cratebreak': case 'doorbreak': this.quake(0.2); break;
       case 'gateopen': this.quake(0.5); break;
       case 'chest': case 'build': case 'deposit': case 'mech': this.puff(x, y, 6, 10, [200, 180, 130], { v: 40, up: 60, life: 0.6 }); break;
@@ -194,7 +197,7 @@ export class Effects {
     const W = ctx.canvas.width, H = ctx.canvas.height, k = cam.zoom, gl = this.glow ? 0.2 + 0.8 * night : 0;
     for (const s of this.stains) {
       const p = cam.toScreen(s.x, s.y), R = s.r * 1.4 * k; if (p.x < -R || p.y < -R || p.x > W + R || p.y > H + R) continue;
-      const left = Math.min(1, (s.life - s.t) / 5), step = Math.ceil(left * 4), c = cel(`stain|${s.look}|${s.q}|${sizeOf(s.r)}|${step}`, () => stainSheet(s.look, sizeOf(s.r), s.q, step / 4)); if (c) put(ctx, e, c, p.x, p.y, k, sc, 0.86, 0);
+      const left = Math.min(1, (s.life - s.t) / (s.look === 'blood' ? 5 : 2.4)), step = Math.ceil(left * 4), c = cel(`stain|${s.look}|${s.q}|${sizeOf(s.r)}|${step}`, () => stainSheet(s.look, sizeOf(s.r), s.q, step / 4)); if (c) put(ctx, e, c, p.x, p.y, k, sc, 0.86, 0);
     }
     for (const p of this.plays) { const c = p.s.ground ? this.celOf(p, false, cam.angle) : null; if (!c) continue; const at = cam.toScreen(p.x, p.y); put(ctx, e, c, at.x, at.y, k, sc, 1, gl); }
   }
@@ -224,11 +227,13 @@ export const RANK_RGB: Color[] = [[206, 200, 186], [122, 176, 214], [232, 196, 9
 
 /** 地面に残る染みの絵。keep が減ると、点が抜けて消える。 */
 function stainSheet(look: Stain['look'], r: number, q: number, keep: number): Sheet {
-  const s = new Sheet(0, r * 1.4, 2), C = look === 'blood' ? [0x6a1c1a, 0x4a1214, 0x2e0c0e] : look === 'soot' ? [0x2a2420, 0x1a1614, 0x100d0c] : look === 'ichor' ? [0x4e5628, 0x30351a, 0x1c1410] : [0x5a4830, 0x33281c, 0x1c1610];
+  const s = new Sheet(0, r * 1.4, 2), C = look === 'blood' ? [0x6a1c1a, 0x4a1214, 0x2e0c0e] : look === 'soot' ? [0x6b655c, 0x827b70, 0x57514a] : look === 'ichor' ? [0x5c6432, 0x6e7640, 0x474d28] : [0x7d6d54, 0x8f7e62, 0x67583f];
   s.plane(0, 0, 0, r * 1.35, (x, y, X, Y) => {
     const a = Math.atan2(y, x), d = Math.hypot(x, y) / (r * (0.62 + 0.62 * noise(Math.cos(a) * 2.2 + 9, Math.sin(a) * 2.2 + 9, q)));
-    if (d > 1 || !dith(X, Y, keep * (look === 'soot' || look === 'crater' ? 1.25 - d : 1.3))) return 0;
-    return d > 0.8 ? C[0] : d > 0.45 ? C[1] : C[2];
+    if (d > 1) return 0;
+    if (look === 'blood') return dith(X, Y, keep * 1.3) ? (d > 0.8 ? C[0] : d > 0.45 ? C[1] : C[2]) : 0;
+    // 打たれた跡は、掘り返された明るい土か灰。黒い網点は、上から来る物の影（予兆）だけに使う。薄れる時は、塊のまま欠けていく
+    const v = noise(X * 0.34 + 40, Y * 0.55 + 40, q); return v < 0.3 + d * 0.34 + (1 - keep) * 0.5 ? 0 : v > 0.68 ? C[1] : v > 0.5 ? C[0] : C[2];
   });
   if (look === 'blood') for (let i = 0; i < 5; i++) { const a = rand(i, q, 7) * 6.283, d = r * (0.9 + 0.45 * rand(i, q, 8)); s.put([Math.cos(a) * d, Math.sin(a) * d, 0], C[1], 0, 2, 1); }
   return s;

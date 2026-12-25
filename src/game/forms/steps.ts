@@ -1,6 +1,6 @@
 // 最後の形の共通の運び：予兆と打ち込みを順に繰り返す。
 import type { Game } from '../game';
-import type { Foe, Omen, Wound } from '../types';
+import type { Foe, Omen, Tell, Wound } from '../types';
 import { pose, dmgOf, type Script } from '../foes';
 import { foeStrike, inShape, type Shape } from '../combat';
 
@@ -17,10 +17,10 @@ export const strew = (g: Game, f: Foe, k: string, r: number, gap: number, type: 
   for (let i = 0; i < n && put < 26; i++) { const d = span * Math.sqrt((i + 0.5) / n), a = i * 2.39996, x = c.x + Math.cos(a) * d, y = c.y + Math.sin(a) * d; if (!inShape(q, x, y, -r * 0.5) || safe.some((c) => inShape(c, x, y, r * 0.5))) continue; g.fx({ k, x, y, a, r, type }); put++; }
 };
 /** 予兆と打ち込みを順に繰り返す。一度の打ち込みで受けるのは、形が重なっていても一つだけ。 */
-export function* steps(g: Game, f: Foe, list: readonly Step[], o: { type: Wound; fx: string; pose: string; dmg?: number; rec: number; /** 主の決まりの兆しと違う絵を地に出す。 */ omen?: Omen; /** 打った絵を、形ごとに置く（なければ fx を形の真ん中に一つ）。 */ show?(q: Shape, safe: readonly Shape[]): void }): Script {
+export function* steps(g: Game, f: Foe, list: readonly Step[], o: { type: Wound; fx: string; pose: string; dmg?: number; rec: number; /** 主の決まりの兆しと違う絵を地に出す。 */ omen?: Omen; /** 影の予兆で、落ちてくる物。 */ cast?: Tell['cast']; /** 打った絵を、形ごとに置く（なければ fx を形の真ん中に一つ）。 */ show?(q: Shape, safe: readonly Shape[]): void }): Script {
   for (const { s, wind, safe } of list) {
     pose(f, o.pose, wind + 0.12, wind);
-    for (const q of s) { const t = g.tell(f, q, wind); if (o.omen) t.omen = o.omen; }
+    for (const q of s) { const t = g.tell(f, q, wind); if (o.omen) t.omen = o.omen; if (o.cast) t.cast = o.cast; }
     if (safe) g.tell(f, safe, wind, false, true);
     yield wind;
     let done = !!safe && onSafe(g, safe);

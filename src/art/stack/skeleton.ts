@@ -153,7 +153,7 @@ export function skeleton(pose: SkPose, f: number, r = 1): Model {
 }
 
 function build(g: Rig, r: number, held: 'sword' | 'banner' | 'bow' = 'sword'): Model {
-  const m = new Model(r, MATS, 16, held === 'banner' ? 48 : 40);
+  const m = new Model(r, MATS, held === 'banner' && g.sword[2] < 0.9 ? 36 : 16, held === 'banner' ? 48 : 40); // 寝かせた竿は、体よりずっと外へ出る
   const hip = 13 - g.crouch, top = hip + 9.5;
   const pelvis: V3 = [0, -0.2, hip];
   const T = (p: V3) => pitch(p, pelvis, g.tilt);
@@ -311,9 +311,12 @@ function bannerRig(pose: SkPose, f: number): Rig & { wave: number } {
       return { ...b, stride: w.stride, lift: w.lift, handL: [4.4, 1.0 + [1, 0, -1, 0][f] * 1.4, 13.5], wave: [0, 1, 0, -1][f] };
     }
     case 'attack':
-      if (f === 0) return { ...b, tilt: -0.05, handL: [3.6, -1.0, 27] };
-      if (f === 1) return { ...b, crouch: 1, tilt: 0.2, stride: [2, -2], handL: [1.2, 6.2, 16], wave: 1 };
-      return { ...b, tilt: 0.1, stride: [1, -1], handL: [-1.2, 5.6, 12.5] };
+      // 竿を両手で後ろへ寝かせて溜め、前へ振り抜く。立てたままだと、ただ立っている姿と見分けられない
+      if (f === 0) return { ...b, tilt: -0.16, crouch: 1.4, stride: [-3, 3], handR: [-5, -2.4, 20], handL: [-1.6, 2.6, 18], sword: norm([-0.42, -0.8, 0.42]), wave: 1 };
+      if (f === 1) return { ...b, crouch: 2, tilt: 0.3, stride: [3.4, -3], handR: [-1.6, 6, 13], handL: [2.4, 3, 14], sword: norm([0.3, 0.95, -0.08]), wave: -1 };
+      return { ...b, crouch: 1, tilt: 0.16, stride: [2, -2], handR: [-0.6, 5.6, 12], handL: [3.4, 3, 12.5], sword: norm([0.7, 0.7, -0.12]) };
+    // 号令：旗を真上へ突き上げ、空いた手も上げる。竿で打つ構えとは竿の向きで見分ける
+    case 'guard': return { ...b, tilt: -0.06, stride: [1.4, -1.4], handR: [-3.6, 2.4, 19.4], handL: [6.4, 2, 25], sword: [0, 0, 1], wave: f % 2 ? -1 : 1 };
     case 'stagger':
       return { ...b, tilt: -0.14 - f * 0.08, crouch: f, head: f ? [-0.5, -0.6, -0.8] : [0.6, -0.8, 0], handL: [7.6, 0, 19.5], wave: f ? -1 : 1 };
     default: return b;

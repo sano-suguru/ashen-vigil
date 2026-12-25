@@ -5,8 +5,8 @@ import { Stage } from './lib/stage.mjs';
 
 const args = process.argv.slice(2), flag = (n) => { const i = args.indexOf(`--${n}`); if (i < 0) return false; args.splice(i, 1); return true; };
 const opt = (n) => { const i = args.indexOf(`--${n}`); return i < 0 ? null : args.splice(i, 2)[1]; };
-const dark = flag('dark'), noglow = flag('noglow'), nolabel = flag('nolabel'), only = opt('only')?.split(',') ?? null, [what = 'effects', out = 'tools/out/sheets'] = args;
-const o = { dark, noglow, nolabel, only };
+const dark = flag('dark'), noglow = flag('noglow'), nolabel = flag('nolabel'), zoom = +(opt('zoom') ?? 0), only = opt('only')?.split(',') ?? null, [what = 'effects', out = 'tools/out/sheets'] = args;
+const o = { dark, noglow, nolabel, only, zoom };
 mkdirSync(out, { recursive: true });
 const s = await Stage.open(), name = `${out}/${what}${only ? `-${only[0]}` : ''}${dark ? '-dark' : ''}${noglow ? '-noglow' : ''}${nolabel ? '-nolabel' : ''}`;
 /** 首切り役人の丘を空けて、広い地面の真ん中に立つ。 */
@@ -165,21 +165,21 @@ const RUNS = {
         const g = window.lychgate.game, { FOES } = await import('/src/game/foes.ts'), { BOSSES } = await import('/src/game/deep-bosses.ts'), { makeFoe } = await import('/src/game/foe-ai.ts');
         const big = !!o.only; // 主の技は広いので引いて撮る。雑兵を選んで撮る時は寄る。
         for (const id of ids) for (const m of FOES[id].moves) {
-          const Z = BOSSES[id] ? [400, 310, 1.5] : big ? [400, 310, 2.8] : [330, 250, 2.4];
+          const Z = BOSSES[id] ? [400, 310, 1.5] : big ? [400, 310, 2.8] : [330, 250, 2.4]; if (o.zoom) Z[2] = o.zoom;
           at(); g.stats.hp = g.hero.hp = 1e6; const d = Math.max(m.min + 12, Math.min(m.max * 0.55, 110)), f = makeFoe(g, id, HOME.x, HOME.y, 1, { rank: BOSSES[id] ? 3 : 0, boss: BOSSES[id] ? id : undefined, traits: [] });
-          const hx = HOME.x + Math.max(34, d * 0.94), hy = HOME.y + d * 0.34; /* 主人公の体で構えを隠さない向き */ g.hero.x = hx; g.hero.y = hy; f.heading = Math.atan2(g.hero.y - f.y, g.hero.x - f.x); f.phase = o.phase ?? 0; g.foes.push(f); stage.cam(HOME.x + d * 0.35, HOME.y + d * 0.2, Z[2]); stage.step(1); f.state = 'act'; f.wait = 0; f.script = m.run(g, f);
+          const hx = HOME.x + Math.max(34, d * 0.94), hy = HOME.y + d * 0.34; /* 主人公の体で構えを隠さない向き */ g.hero.x = hx; g.hero.y = hy; f.heading = Math.atan2(g.hero.y - f.y, g.hero.x - f.x); f.phase = o.phase ?? 0; g.foes.push(f); stage.cam(HOME.x + d * 0.35, HOME.y + d * 0.2, Z[2]); stage.step(1); f.state = 'act'; f.wait = 0; const s0 = f.script = m.run(g, f);
           const shot = (tag) => { stage.settle(big ? 4 : 3); stage.cells.push({ img: stage.crop(HOME.x + d * 0.35, HOME.y + d * 0.2, Z[0], Z[1], 26), label: o.nolabel ? '' : `${FOES[id].name} ${m.id} ${tag}` }); };
           const calm = () => { /* 呼び声など、地に兆しを出さない技は、構える姿の時刻で撮る */ stage.step(12); shot('構え'); stage.step(20); shot('直前'); stage.step(16); shot('打つ'); }; if (m.id === 'heads') { calm(); continue; }
           const list = () => g.tells.filter((t) => t.t < t.dur && (!t.foe || t.foe === f.id) && !t.safe); // 呼ばれた者の技は数えない
           const beats = ['last', 'close', 'blank', 'beat', 'orbit'].includes(m.id) && big ? 4 : 1, before = stage.cells.length; // 最後の形は、打ち込みごとに来る場所が変わる
           for (let b = 0; b < beats; b++) {
             let half = false, near = false; const n = b ? ` ${b + 1}` : '';
-            for (let i = 0; i < 300 && !near; i++) { stage.step(1); g.hero.x = hx; g.hero.y = hy; if (m.id === 'stance' && i === 24) f.hp *= 0.99; /* 打たれて初めて返す技 */ const t = list().sort((a, b) => a.dur - a.t - b.dur + b.t)[0]; if (!t) continue; const left = t.dur - t.t; if (!half && left < t.dur * 0.55) { half = true; shot(`構え${n}`); } if (left < 0.05) { near = true; if (!half) shot(`構え${n}`); shot(`直前${n}`); stage.step(Math.ceil(left * 60)); } }
+            for (let i = 0; i < 300 && !near; i++) { stage.step(1); if (f.script !== s0) break; /* 技が終われば、次の技の兆しを撮らない */ g.hero.x = hx; g.hero.y = hy; if (m.id === 'stance' && i === 24) f.hp *= 0.99; /* 打たれて初めて返す技 */ const t = list().sort((a, b) => a.dur - a.t - b.dur + b.t)[0]; if (!t) continue; const left = t.dur - t.t; if (!half && left < t.dur * 0.55) { half = true; shot(`構え${n}`); } if (left < 0.05) { near = true; if (!half) shot(`構え${n}`); shot(`直前${n}`); stage.step(Math.ceil(left * 60)); } }
             if (!near) break;
             stage.step(3); shot(`打つ${n}`);
           }
           while ((stage.cells.length - before) % 3) stage.cells.pop();
-          if (big && stage.cells.length === before) { f.script = m.run(g, f); f.state = 'act'; f.wait = 0; calm(); }
+          if (big && stage.cells.length === before) { stage.clear(); f.x = HOME.x; f.y = HOME.y; f.z = 0; g.foes.push(f); f.script = m.run(g, f); f.state = 'act'; f.wait = 0; calm(); }
         }
       }, [ids.slice(k, k + (only ? 1 : 6)), o]);
       await s.sheet(`${out}/tells-${only ? ids[k] : k / 6 + 1}${dark ? '-dark' : ''}${nolabel ? '-nolabel' : ''}.png`, 6);
