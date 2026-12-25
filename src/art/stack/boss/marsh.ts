@@ -6,5 +6,7 @@ import { ROOT } from './root';
 import { LAMPKEEPER } from './lampkeeper';
 import { UNDERSONG } from './undersong';
 import { FERRYMAN } from './ferryman';
+import { BROODMOTHER } from './broodmother';
+import { WICKMAN } from './wickman';
 
-export const MARSH_BOSSES: Readonly<Record<string, BossArt>> = { toller: TOLLER, plague: PLAGUE, root: ROOT, lampkeeper: LAMPKEEPER, undersong: UNDERSONG, ferryman: FERRYMAN };
+export const MARSH_BOSSES: Readonly<Record<string, BossArt>> = { toller: TOLLER, plague: PLAGUE, root: ROOT, lampkeeper: LAMPKEEPER, undersong: UNDERSONG, ferryman: FERRYMAN, broodmother: BROODMOTHER, wickman: WICKMAN };
