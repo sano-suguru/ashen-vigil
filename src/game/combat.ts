@@ -73,7 +73,9 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (f.traits.includes('warded')) k *= 0.8;
   const crit = duelHit(g, h, f) || g.rng.next() < (h.crit ?? 0) + (h.far ? 0 : st.crit / 100) + (f.state === 'stagger' ? g.flag('stagcrit') * 0.2 : 0) + (f.root > 0 ? g.flag('snare-crit') * 0.35 : 0);
   if (crit) k *= 1.6 + st.critDmg / 100;
-  const dmg = Math.max(1, h.dmg * k * g.rng.range(0.93, 1.07));
+  let dmg = Math.max(1, h.dmg * k * g.rng.range(0.93, 1.07));
+  // 通常の一撃は、すべてが重なっても3桁に収める（設計書「戦い」）。頭打ちにはせず、伸びを緩める。
+  if (h.basic && dmg > 700) dmg = 700 + (dmg - 700) * 0.35;
   f.hp -= dmg;
   f.hitDir = dir;
   if (!h.quiet) { f.hitT = 0.16; f.stop = Math.max(f.stop, h.stop ?? 0); }
