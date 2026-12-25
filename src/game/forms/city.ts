@@ -5,7 +5,7 @@ import { charge, pose, face, dmgOf, type Move } from '../foes';
 import { leapTo } from '../bosses';
 import { arc, circle, line, foeStrike, inShape, type Shape } from '../combat';
 import { hypot } from '../../core/math';
-import { FAR, steps } from './steps';
+import { FAR, steps, strew } from './steps';
 
 /** 技の中心。大群を率いて来た時は部屋がないので、主人公のいる所にする。 */
 const heart = (g: Game, f: Foe): { x: number; y: number } => (f.horde ? { x: g.hero.x, y: g.hero.y } : { x: f.homeX, y: f.homeY });
@@ -30,7 +30,7 @@ export const CITY_FORMS: Record<string, Move['run']> = {
       const all = circle(f.x, f.y, FAR); g.tell(f, all, wind); for (const s of shade) g.tell(f, s, wind, false, true); g.fx({ k: 'chargeup', x: f.x, y: f.y, n: wind });
       yield wind;
       foeStrike(g, f, all, dmgOf(f) * 1.2, 'holy', { push: 100, spare: shade.some((s) => inShape(s, h.x, h.y, 0)) });
-      for (let i = 0; i < 12; i++) { const d = a + i * 0.5236; g.fx({ k: 'starline', x: f.x, y: f.y, a: d, r: g.postOn(f.x, f.y, d, 420, 0)?.d ?? 420, type: 'holy' }); }
+      strew(g, f, 'waxburst', 40, 76, 'holy', { x: f.x, y: f.y })(all, shade); // 灯が届く所は一面に弾け、柱の陰だけが残る
       yield 0.25;
     }
     pose(f, 'kneel', 2.6); yield 2.6;

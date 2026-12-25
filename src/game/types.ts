@@ -281,7 +281,13 @@ export interface Tell {
   t: number;
   dur: number;
   /** 影の予兆で、落ちてくる物の形（なければ石や鉄の塊）。 */
-  cast?: 'man' | 'beast' | 'bird' | 'rock';
+  cast?: 'man' | 'beast' | 'bird' | 'rock' | 'sword';
+  /** 出した敵の種類。体から離れて残る兆し（foe が 0）も、その敵だけの絵で描く。 */
+  by?: string;
+  /** 薙ぐ光が、最初の筋からどちらへどれだけ回るか（ラジアン）。 */
+  spin?: number;
+  /** 放つ前に体の脇で育つ飛び道具。look と type は飛ぶ時と同じ絵、r は体の太さ。 */
+  brew?: { look: string; type: Wound; r: number; big: boolean };
   /** 打ち始めてからも危ない間（突進が走り抜けるまで）。印を残す。 */
   stay?: number;
   safe?: boolean;

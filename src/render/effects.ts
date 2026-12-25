@@ -8,6 +8,7 @@ import type { Emission } from './layers';
 import type { Color } from './brush';
 import { GLOW, Sheet, cel, dith, noise, rand, sizeOf, turnOf, type Cel } from './cels';
 import { put } from './omens';
+import { FOE_STRIKES } from './foestrikes';
 import { BLOOD, FIRE, HOLY, ROT, STEEL, STONE, STRIKES, SWINGS, type Strike, type Stuff } from './strikes';
 
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
@@ -35,13 +36,14 @@ const STUFF: Record<string, Stuff> = {
 };
 /** 合図の名から絵へ。技の絵（Fx.art）がない物だけに使う。 */
 const ART: Record<string, string> = {
+  ...Object.fromEntries(Object.keys(FOE_STRIKES).map((k) => [k, k])), // 主の力の技は、合図の名がそのまま絵の名
   hang: 'hang', kick: 'foekick', clutch: 'foeclutch', foeswing: 'foeswing', foechop: 'foechop', slam: 'slam', thud: 'slam', quake: 'slam', stomp: 'slam', crack: 'slam', rock: 'rock', ring: 'ring', bell: 'bell', gore: 'gore', execute: 'break', chain: 'chain', whip: 'cordwhip', rope: 'rope', beam: 'beam', starline: 'beam', ray: 'ray', gouge: 'gouge', bonerise: 'bonerise', roots: 'roots', rootring: 'rootring', crackline: 'crackline', star: 'starfall', ribrise: 'ribrise', starnova: 'starnova', coldray: 'coldray',
   horn: 'horn', howl: 'horn', rally: 'roused', phase: 'horn', smoke: 'soot', snuff: 'soot', hordelost: 'soot', dodge: 'dodge', parry: 'spark', clang: 'spark', guard: 'spark', stagger: 'stagger', kill: 'kill', vanish: 'vanish', allygone: 'vanish', fizzle: 'vanish', arrive: 'vanish', summon: 'rise', rise: 'rise', dirt: 'puffs', burrow: 'rise',
   hurt: 'hurt', laststand: 'crown', levelup: 'crown', landopen: 'crown', bury: 'crown', revive: 'crown', heal: 'heal', takeflask: 'heal', wardup: 'aegis', bloodpay: 'bloodpay', splash: 'water', douse: 'water', potbreak: 'shards', cratebreak: 'debris', structfell: 'debris', postfell: 'debris', doorbreak: 'debris', gateopen: 'debris', scrap: 'debris', post: 'flare', hordewon: 'flare', bind: 'grab', wallhands: 'wallhands', lull: 'crown', starburst: 'beam',
 };
 const CLAWED = new Set(['zombie', 'bloated', 'werewolf', 'plague', 'wraith', 'archer', 'broodmother']), FANGED = new Set(['dog', 'beetle', 'worm', 'horse', 'quarry']);
 /** 薙ぎの跡を得物で選ぶ。 */
-const CUTS: Record<string, string> = { banner: 'pole', boneflag: 'pole', ferryman: 'pole', headsman: 'axe', armor: 'iron', foreman: 'iron', turnkey: 'iron', warden: 'iron' };
+const CUTS: Record<string, string> = { banner: 'pole', boneflag: 'pole', headsman: 'axe', armor: 'iron', foreman: 'iron', turnkey: 'iron', warden: 'iron' };
 const cutOf = (kind: string, wide: boolean): string => `${CUTS[kind] ?? 'foe'}${wide ? 'wide' : 'swing'}`;
 const DUSTY = new Set(['slam', 'thud', 'quake', 'stomp', 'rock', 'foechop']);
 
