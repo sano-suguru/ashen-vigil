@@ -4,8 +4,8 @@ import type { Foe } from './types';
 import type { FoeDef } from './foes';
 import { FOES, blow, bolt, charge, pose, face, dmgOf, reachOf } from './foes';
 import { BOSSES, M, P, def, drops, rings, spokes, leapTo, call, sweepBeam, type BossDef } from './bosses';
-import './last-forms';
-import { circle, line, ring, foeStrike, inShape } from './combat';
+import { addLastForms } from './last-forms';
+import { circle, line, ring, foeStrike, inShape, stagger } from './combat';
 
 /** 部屋じゅうの技の中心。大群を率いて来た時は部屋がないので、主人公のいる所にする。 */
 const heart = (g: Game, f: Foe): { x: number; y: number } => (f.horde ? { x: g.hero.x, y: g.hero.y } : { x: f.homeX, y: f.homeY });
@@ -16,14 +16,15 @@ Object.assign(FOES, {
     M('keys', 0, 84, 2, (g, f) => blow(g, f, { wind: 0.6, rec: 0.45, reach: 88, w: 2.8, type: 'blunt', lunge: 130, push: 180 })),
     M('chains', 60, 420, 4.5, function* (g, f) {
       for (let k = 0; k <= f.phase; k++) {
-        const d = face(g, f), ls = [-0.5, 0, 0.5].map((o) => line(f.x, f.y, d + o, 340, 11));
-        pose(f, 'attack', 1.1, 0.75); for (const l of ls) g.tell(f, l, 0.75); yield 0.75;
-        for (const l of ls) { const h = g.hero, hit = inShape(l, h.x, h.y, h.r) && h.ghost <= 0; g.fx({ k: 'chain', x: f.x, y: f.y, a: l.dir, r: 340 }); if (foeStrike(g, f, l, dmgOf(f) * 0.55, 'blunt') && hit) g.yank(f.x + Math.cos(l.dir) * 48, f.y + Math.sin(l.dir) * 48); }
-        yield 0.3;
+        // 鎖は、手前の柱や檻に巻き付いて止まる。真ん中の一本が巻き付くと、引いた勢いで柱が主の上へ倒れる。
+        const d = face(g, f), ls = [-0.5, 0, 0.5].map((o) => line(f.x, f.y, d + o, g.postOn(f.x, f.y, d + o, 340)?.d ?? 340, 11)), caught = g.postOn(f.x, f.y, d, 340);
+        pose(f, 'chain', 1.1, 0.75); for (const l of ls) g.tell(f, l, 0.75); yield 0.75;
+        for (const l of ls) { const h = g.hero, hit = inShape(l, h.x, h.y, h.r) && h.ghost <= 0; g.fx({ k: 'chain', x: f.x, y: f.y, a: l.dir, r: l.r }); if (foeStrike(g, f, l, dmgOf(f) * 0.55, 'blunt') && hit) g.yank(f.x + Math.cos(l.dir) * 48, f.y + Math.sin(l.dir) * 48); }
+        yield 0.3; if (caught && g.smash(circle(caught.p.x, caught.p.y, 6))) { stagger(g, f, 2.2); return; }
       }
-      if (reachOf(g, f) < 100) yield* blow(g, f, { wind: 0.62, rec: 0.9, shape: 'circle', reach: 92, dmg: 1.5, heavy: true }); else yield 0.7;
+      if (reachOf(g, f) < 100) yield* blow(g, f, { wind: 0.62, rec: 0.9, shape: 'circle', reach: 92, dmg: 1.5, heavy: true, pose: 'slam' }); else yield 0.7;
     }),
-    M('lock', 0, 900, 11, function* (g, f) { const { x, y } = g.hero, s = ring(x, y, 128, 74); pose(f, 'guard', 1.7, 0.9); g.tell(f, s, 0.95, true); yield 0.95; foeStrike(g, f, s, dmgOf(f) * 1.1, 'blunt', { root: 0.7 }); g.fx({ k: 'ring', x, y, r: 128, type: 'blunt' }); yield* leapTo(g, f, { r: 66, air: 0.4, rec: 0.9 }); }, { when: P(1), w: 1.3 }),
+    M('lock', 0, 900, 11, function* (g, f) { const { x, y } = g.hero, s = ring(x, y, 128, 74); pose(f, 'guard', 1.7, 0.9); g.tell(f, s, 0.95, true); yield 0.95; foeStrike(g, f, s, dmgOf(f) * 1.1, 'blunt', { root: 0.7 }); g.fx({ k: 'ring', x, y, r: 128, type: 'blunt' }); yield* leapTo(g, f, { r: 66, air: 0.4, rec: 0.9, pose: 'slam' }); }, { when: P(1), w: 1.3 }),
     M('inmates', 0, 900, 15, (g, f) => call(g, f, ['hanged', 'hanged', 'zombie', 'zombie'], { r: 170 }), { w: 0.6 }),
   ] }),
   // 歌の節に合わせて、部屋を半分ずつ満たす。鳴っていない側へ渡り続ける。
@@ -197,4 +198,5 @@ for (const b of [
   { id: 'heartward', title: '胸の骨の番', line: '聞こえるか。わたしには、もう聞こえない。', phases: [0.5] },
   { id: 'nameless', title: '名を消された番人', line: '次の者か。', phases: [0.5] },
 ] as BossDef[]) BOSSES[b.id] = b;
+addLastForms();
 export { BOSSES };

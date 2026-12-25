@@ -39,4 +39,29 @@ const swordheap: Arena = (b, id, a) => {
   for (let i = 0; i < 74; i++) { const t = b.rng.range(0, 1), q = (i % 4) * 1.571 + 0.62 + t * 1.15 + b.rng.range(-0.22, 0.22), p = pol(q, 115 + t * t * 330); if (b.z.fits(p.x, p.y, 8)) b.decor('fieldhold', F.SWORDTUFT, p.x, p.y); }
 };
 
-export const FIELD_ARENAS: Readonly<Record<string, Arena>> = { warden, swordheap };
+/** 崩れた大橋の向こう岸：橋の欄干が岸の中まで続き、駆ける道を三筋に分ける。渡さなかった火薬が、その間に積まれたまま。 */
+const rider: Arena = (b, id, a) => {
+  const { at, set, post, s } = floor(b, id, a), side = 1.5708;
+  set(F.BRIDGEGATE, -196, 0, Math.PI); // 札は橋を渡って来た者へ向く
+  for (const [u, v, t] of [[-96, -92, 0.03], [22, -104, -0.05], [172, -128, 0.12], [-52, 104, -0.04], [70, 96, 0.06]] as const) post(F.PARAPET, u, v, side + t, 26);
+  set(F.PARAPET_DOWN, 98, -112, side, { low: true }); set(F.PARAPET_DOWN, 176, 90, side + 0.5, { low: true });
+  for (const [u, v, t] of [[-38, -176, 0.4], [104, 6, 1.7], [118, 178, 2.6], [-118, 172, 4]] as const) post(F.KEGS, u, v, t, 18);
+  for (const [u, v, t] of [[-30, 10, 1.5], [36, -26, 1.62], [-104, 34, 1.4], [150, -44, 1.9], [30, 182, 0.4]] as const) { const p = at(u, v); b.decor('fieldhold', F.DECK, p.x, p.y, a + t); }
+  for (const [u, v, r] of [[-30, 0, 120], [90, 40, 90], [30, 175, 60]] as const) { const p = at(u, v); b.z.scorches.push({ x: p.x, y: p.y, r, age: 40 }); }
+  b.put('wreckcart', 0, at(212, 176).x, at(212, 176).y, a + 0.6); b.put('wreckcart', 0, at(-20, 252).x, at(-20, 252).y, a + 2.2);
+  for (const [u, v] of [[-150, -120], [-20, -240], [226, -190], [150, 254]] as const) { const p = at(u, v); b.brazier(p.x, p.y, 225); }
+  for (let i = 0; i < 9; i++) { const p = at(b.rng.range(-60, 230), b.rng.range(-230, 230)); if (b.z.fits(p.x, p.y, 10)) b.relic(b.rng.pick(['charbeam', 'ashbed', 'remains', 'wheel'] as const), p.x, p.y); } b.wall('stonewall', b.arc(s, 318, a - 1.15, a - 0.32, 4)); b.wall('stonewall', b.arc(s, 318, a + 0.32, a + 1.15, 4));
+};
+
+/** 砦の地下牢：両脇に牢の並ぶ廊下。突き当たりに、空の釘だけが残る鍵の板。廊下に立つ檻と柱は、投げられた鎖をからめ取る。 */
+const turnkey: Arena = (b, id, a) => {
+  const { at, set, post } = floor(b, id, a), side = 1.5708;
+  set(F.CELLBLOCK, -96, 226, side); set(F.CELLBLOCK, 112, 222, side + 0.06); set(F.CELLBLOCK, 22, -232, -side);
+  set(F.KEYBOARD, 268, 6); set(F.WARDERDESK, -162, -176, -0.7); b.light(at(-150, -168).x, at(-150, -168).y, 200, 40);
+  for (const [u, v] of [[-112, 58], [-26, -96], [104, 88], [92, -58]] as const) post(F.CHAINPOST, u, v, u * 0.03);
+  for (const [u, v] of [[-128, -70], [-8, 132], [178, -124]] as const) post(F.CAGE, u, v, v * 0.004); set(F.CAGE_DOWN, 164, 100, 0.8, { low: true });
+  for (const [u, v] of [[-196, 104], [210, 158], [128, -196], [-76, -190], [8, 176]] as const) { const p = at(u, v); b.brazier(p.x, p.y, 235); }
+  for (let i = 0; i < 12; i++) { const p = at(b.rng.range(-220, 220), b.rng.range(-170, 170)); if (b.z.fits(p.x, p.y, 9)) b.relic(b.rng.pick(['remains', 'candles', 'emptysack', 'blackwater'] as const), p.x, p.y); }
+};
+
+export const FIELD_ARENAS: Readonly<Record<string, Arena>> = { warden, swordheap, rider, turnkey };

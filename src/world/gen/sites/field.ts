@@ -289,7 +289,7 @@ export const BRIDGE: SiteDef = {
     b.pack('pier', ['deadknight*2', 'banner', 'skeleton*3'], { k0: 0.1 }); b.pack('pier', ['archer*4'], { k0: 0.5 });
     b.shutGate('gate', 'far', 'barricade', 0.3, 0); b.brazier(gt.x - 60, gt.y - 70); b.brazier(gt.x - 60, gt.y + 70);
     b.empty('far', 1); b.c.patch(f.x, f.y, 260, G_OLDROAD, [G_PAVE]); b.z.scorches.push({ x: f.x, y: f.y, r: 260, age: 60 });
-    b.ring('far', 'stonewall', 2, 9, 0.93); for (const q of [0.8, 2.3, 4, 5.5]) b.brazier(f.x + Math.cos(q) * 260, f.y + Math.sin(q) * 260);
+    arena(b, 'far', 'rider', b.dir('gate', 'far'));
     b.pack({ x: f.x + 60, y: f.y }, ['rider'], { boss: 'rider', r: 4 });
   },
 };

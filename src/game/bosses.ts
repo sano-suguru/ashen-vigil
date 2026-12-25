@@ -2,7 +2,8 @@
 import type { Game } from './game';
 import type { Foe, Omen, Wound } from './types';
 import { FOES, blow, charge, bolt, pose, face, dmgOf, reachOf, type FoeDef, type Move, type Script } from './foes';
-import { arc, circle, line, ring, foeStrike, inShape, stagger } from './combat';
+import { arc, circle, line, ring, foeStrike, inShape, stagger, type Shape } from './combat';
+import { FIELDHOLD } from '../world/land/fieldhold';
 import { hypot } from '../core/math';
 
 export interface BossDef { id: string; title: string; line: string; phases: readonly number[]; onPhase?(g: Game, f: Foe, phase: number): void }
@@ -61,6 +62,22 @@ export function* leapTo(g: Game, f: Foe, o: { r: number; air: number; rec: numbe
 export function crash(g: Game, f: Foe, t: number): boolean {
   if (!g.smash(circle(f.x + Math.cos(f.heading) * 20, f.y + Math.sin(f.heading) * 20, 22))) return false;
   stagger(g, f, t); return true;
+}
+/** 火薬の樽に火が移る。導火が走る間に離れれば巻き込まれない。形に掛かった山の数を返す。 */
+function kegs(g: Game, f: Foe, s: Shape): number {
+  const lit = g.zone.posts.filter((p) => p.kind === 'fieldhold' && p.variant === FIELDHOLD.KEGS && inShape(s, p.x, p.y, p.r));
+  for (const p of lit) {
+    const c = circle(p.x, p.y, 84); g.tell(f, c, 0.7, true, false, 'ember'); g.fx({ k: 'chargeup', x: p.x, y: p.y, n: 0.7 });
+    g.after(0.7, () => { if (p.breaks === undefined) return; g.smash(circle(p.x, p.y, 4)); foeStrike(g, f, c, dmgOf(f) * 1.3, 'fire', { push: 260, heavy: true, burn: 0.3 }); g.fx({ k: 'blast', x: p.x, y: p.y, r: 84, type: 'fire' }); g.foePatch('fire', p.x, p.y, 40, 5, dmgOf(f) * 0.3); if (f.state !== 'dead' && inShape(c, f.x, f.y, f.r)) stagger(g, f, 2.6); });
+  }
+  return lit.length;
+}
+/** 騎手の駆け抜け。樽の山へ突っ込めば火が移り、欄干に当たれば馬が膝を折る。止まったら true。 */
+function* gallop(g: Game, f: Foe, o: { wind: number; dist: number; speed: number; dmg: number; w: number; rec: number }): Generator<number, boolean> {
+  yield* charge(g, f, { ...o, rec: 0.02, heavy: true, trail: 'fire', pose: 'rear' });
+  if (kegs(g, f, circle(f.x + Math.cos(f.heading) * 20, f.y + Math.sin(f.heading) * 20, 22))) { stagger(g, f, 1.2); return true; }
+  if (crash(g, f, 1.9)) return true;
+  yield o.rec; return false;
 }
 export function* call(g: Game, f: Foe, kinds: readonly string[], o: { r?: number; t?: number; pose?: string; cap?: number } = {}): Script {
   pose(f, o.pose ?? 'guard', o.t ?? 1); g.fx({ k: 'horn', x: f.x, y: f.y }); yield (o.t ?? 1) * 0.6;
@@ -144,11 +161,12 @@ Object.assign(FOES, {
     M('soldiers', 0, 600, 16, (g, f) => call(g, f, ['skeleton', 'skeleton', 'skeleton', 'deadknight'], { pose: 'rise' }), { w: 0.7 }),
   ] }),
   rider: def({ name: '橋を焼いた騎手', hp: 2100, dmg: 23, speed: 112, r: 15, poise: 320, weak: { holy: 0.1, fire: -0.6 }, near: 90, sound: 'bone', moves: [
-    M('charge', 70, 600, 2.4, (g, f) => charge(g, f, { wind: 0.62, dist: 460, speed: 520, rec: 0.55, dmg: 1.3, w: 23, heavy: true, trail: 'fire', pose: 'rear' })),
-    M('pass', 70, 600, 7, function* (g, f) { for (let i = 0; i < 3; i++) yield* charge(g, f, { wind: i ? 0.4 : 0.65, dist: 380, speed: 560, rec: i === 2 ? 1.1 : 0.1, dmg: 1.1, w: 22, trail: 'fire', pose: 'rear' }); }, { when: P(1), w: 1.4 }),
+    // 欄干の陰や火薬の樽の前に立ち、駆け込ませる。
+    M('charge', 70, 600, 2.4, function* (g, f) { yield* gallop(g, f, { wind: 0.62, dist: 460, speed: 520, rec: 0.55, dmg: 1.3, w: 23 }); }),
+    M('pass', 70, 600, 7, function* (g, f) { for (let i = 0; i < 3; i++) if (yield* gallop(g, f, { wind: i ? 0.4 : 0.65, dist: 380, speed: 560, rec: i === 2 ? 1.1 : 0.1, dmg: 1.1, w: 22 })) return; }, { when: P(1), w: 1.4 }),
     M('stomp', 0, 84, 3, function* (g, f) { yield* blow(g, f, { wind: 0.7, rec: 0.1, shape: 'circle', ahead: 18, reach: 62, dmg: 1.2, heavy: true, pose: 'stomp', burn: 0.25 }); rings(g, f, { n: f.phase ? 3 : 2, step: 62, every: 0.32, wide: 34, from: 40, type: 'fire' }); yield 0.9; }),
     M('lance', 0, 110, 2, (g, f) => blow(g, f, { wind: 0.55, rec: 0.45, reach: 104, w: 2.6, type: 'cut', push: 220 })),
-    M('burning', 0, 900, 12, function* (g, f) { pose(f, 'rear', 1.2, 0.7); drops(g, f, { n: 12, r: 34, wind: 0.95, every: 0.2, spread: 210, type: 'fire', fx: 'blast', leave: 'fire' }); yield 1.4; }, { w: 0.9 }),
+    M('burning', 0, 900, 12, function* (g, f) { pose(f, 'rear', 1.2, 0.7); drops(g, f, { n: 12, r: 34, wind: 0.95, every: 0.2, spread: 210, type: 'fire', fx: 'blast', leave: 'fire' }); yield 0.7; /* 主人公の近くの樽にも、降る火が移る */ kegs(g, f, circle(g.hero.x, g.hero.y, 150)); yield 0.7; }, { w: 0.9 }),
   ] }),
   toller: def({ name: '鐘守り', hp: 2200, dmg: 23, speed: 44, r: 15, poise: 420, weak: { blunt: 0.2, cut: -0.12 }, near: 50, sound: 'metal', moves: [
     M('bash', 0, 76, 2, (g, f) => blow(g, f, { wind: 0.7, rec: 0.5, reach: 80, w: 2.4, push: 240, lunge: 110, pose: 'bash' })),

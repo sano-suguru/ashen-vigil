@@ -1,7 +1,7 @@
 // 主の死に際の形。体力が残りわずかになると、その者の話を最後まで見せる技を一つだけ足す。
 // 手数を増やすのではなく、立つ所を読む順番を変える。打ち終わりには、必ず長い隙を置く。
 import { FOES, blow, charge, pose, face, type Move } from './foes';
-import { BOSSES, M, P, leapTo, sweepBeam } from './bosses';
+import { BOSSES, M, leapTo, sweepBeam } from './bosses';
 import { arc, circle, ring, type Shape } from './combat';
 
 import { FAR, steps } from './forms/steps';
@@ -47,8 +47,11 @@ const FORMS: Record<string, Move['run']> = {
     yield* blow(g, f, { wind: 0.7, rec: 0.1, shape: 'circle', reach: 80, type: 'cut', dmg: 1.2 }); pose(f, 'crouch', 2.1); yield 2.1;
   },
 };
-for (const [id, run] of Object.entries(FORMS)) {
-  // 初めの一度はすぐに見せ、その後はほかの技に混ぜる。
-  (FOES[id].moves as Move[]).push(M('last', 0, 900, 13, run, { when: P(2), w: 8 }));
-  (BOSSES[id] as { phases: readonly number[] }).phases = [...BOSSES[id].phases, LAST];
+/** 主の技の表へ足す。奥の階の主も揃ってから、deep-bosses.ts が一度だけ呼ぶ。 */
+export function addLastForms(): void {
+  for (const [id, run] of Object.entries(FORMS)) {
+    const b = BOSSES[id] as { phases: readonly number[] }; b.phases = [...b.phases, LAST]; const at = b.phases.length;
+    // 初めの一度はすぐに見せ、その後はほかの技に混ぜる。
+    (FOES[id].moves as Move[]).push(M('last', 0, 900, 13, run, { when: (_g, f) => f.phase >= at, w: 8 }));
+  }
 }
