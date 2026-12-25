@@ -71,9 +71,9 @@ export const ARMS: Readonly<Record<string, { /** 後ろへ伸びる長さと、�
   mace3: { back: 6, len: 22, make(a) { haft(a, 6, 17, S.DARK, 0.9); a.ball(-6, 0, 1.4, S.GOLD); a.ball(8.4, 0, 1.5, S.GOLD); a.rod(19, 23, 0.8, S.GOLD); for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let t = 9.6; t <= 20; t += 0.7) { const q = (t - 9.6) / 10.4, h = q < 0.28 ? 1.4 + q * 16 : 5.9 * (1 - (q - 0.28) / 0.72) + 0.9; a.rod(t, t, 0.62, h > 4 ? S.EDGE : S.STEEL, 0, u * h, 0, v * h); } } }, // 先へ窄まる板。丸いと、棘の鉄球と同じ輪郭になる
   // 弓：短い弓 → 長弓 → 角を継いだ反り返る弓 → 刃と金の弓
   bow0: { back: 10, len: 10, make(a) { bow(a, 10, 4.4, 0, { mat: S.WOOD, rad: 1 }); a.rod(4, 7, 0.62, S.WOOD, 0, 2.6); a.rod(-6, -8.4, 0.62, S.WOOD, -1, 1.6); for (const t of [-4, 3.4]) a.rod(t, t + 1, 1.3, S.CORD, -0.4, -0.4); } },
-  bow1: { back: 15, len: 15, make: (a) => bow(a, 15, 4.2, 0, { mat: S.PALE, tip: S.BONE }) },
-  bow2: { back: 12, len: 12, make: (a) => bow(a, 12, 5.4, 4.6, { mat: S.HIDE, tip: S.BONE, rad: 1 }) },
-  bow3: { back: 14, len: 14, make(a) { bow(a, 14, 5, 3, { mat: S.GOLD, tip: S.EDGE, rad: 0.95 }); for (const s of [-1, 1]) a.slab(Math.min(3 * s, 11 * s), Math.max(3 * s, 11 * s), 0.6, (t) => { const q = Math.abs(t) / 14, c = 5 * (1 - q * q); return [c - 4.4, c - 4.4 + 2.6 * Math.sin(((Math.abs(t) - 3) / 8) * 3.14)]; }, S.EDGE); a.ball(0, 0.8, 1.6, S.BLUE); } },
+  bow1: { back: 15, len: 15, make: (a) => bow(a, 15, 6.4, 0, { mat: S.PALE, tip: S.BONE }) },
+  bow2: { back: 12, len: 12, make: (a) => bow(a, 12, 9, 3.6, { mat: S.HIDE, tip: S.BONE, rad: 1 }) },
+  bow3: { back: 14, len: 14, make(a) { bow(a, 14, 8.4, 2.6, { mat: S.GOLD, tip: S.EDGE, rad: 0.95 }); for (const s of [-1, 1]) a.slab(Math.min(3 * s, 11 * s), Math.max(3 * s, 11 * s), 0.6, (t) => { const q = Math.abs(t) / 14, c = 8.4 * (1 - q * q); return [c - 7.8, c - 7.8 + 2.6 * Math.sin(((Math.abs(t) - 3) / 8) * 3.14)]; }, S.EDGE); a.ball(0, 0.8, 1.6, S.BLUE); } },
   // 祭具：曲がった木の杖 → 吊り灯の杖 → 香炉 → 司教杖
   rite0: { back: 13, len: 15, make(a) { haft(a, 13, 10, S.WOOD, 0.85); a.rod(10, 14, 0.9, S.WOOD, 0, -1.4); a.rod(14, 16.4, 0.85, S.WOOD, -1.4, 1); a.rod(16.4, 14.6, 0.8, S.WOOD, 1, 3.6); a.rod(14.6, 12.4, 0.7, S.WOOD, 3.6, 3.2); a.rod(9, 6, 0.7, S.CLOTH, 0.6, 1.8); a.rod(9.4, 9.4, 1.15, S.CORD); } },
   rite1: { back: 13, len: 17, make(a) { haft(a, 13, 15.6, S.WOOD, 0.85); a.rod(15.6, 16.4, 0.75, S.DARK, 0, 5.2); hang(a, 16, 5.2, (p) => { const m = a.m; m.cap(a.part, p, add(p, [0, 0, -1.6]), 0.5, S.DARK, true); m.box(a.part, p[0] - 1.8, p[1] - 1.8, p[2] - 6.6, p[0] + 1.8, p[1] + 1.8, p[2] - 1.6, (x, y, z) => (z > p[2] - 2.4 || z < p[2] - 5.9 || (Math.abs(x - p[0]) > 1.1 && Math.abs(y - p[1]) > 1.1) ? S.DARK : S.FLAME)); }); } },
@@ -104,7 +104,7 @@ function bow(a: Arm, half: number, deep: number, recurve: number, o: { mat: numb
   a.rod(-1.8, 1.8, 1.15, S.HIDE, 0.4, 0.4);
 }
 /** 弦の両端（弓の座標）。 */
-export function stringOf(id: string, o: V3, d: V3, edge: V3): [V3, V3] { const A = ARMS[id] ?? ARMS.bow0, a = new Arm(null as unknown as Model, Part.ItemL, o, d, edge), half = A.len, dip = { bow0: 3, bow1: 3.8, bow2: 0.4, bow3: 1.6, murder: 2.2, starfall: 2.2 }[id] ?? 3; return [a.at(half, -dip), a.at(-half, -dip)]; }
+export function stringOf(id: string, o: V3, d: V3, edge: V3): [V3, V3] { const A = ARMS[id] ?? ARMS.bow0, a = new Arm(null as unknown as Model, Part.ItemL, o, d, edge), half = A.len, dip = { bow0: 3, bow1: 6, bow2: 5, bow3: 5.4, murder: 2.2, starfall: 2.2 }[id] ?? 3; return [a.at(half, -dip), a.at(-half, -dip)]; }
 
 export function arm(m: Model, id: string, part: Part, o: V3, d: V3, edge: V3): void { (ARMS[id] ?? ARMS.sword1).make(new Arm(m, part, o, d, edge)); }
 

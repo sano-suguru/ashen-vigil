@@ -98,7 +98,7 @@ const RUNS = {
       const { Model } = await import('/src/art/stack/kit.ts'), { ARMS, ARM_MATS, arm, shield, stringOf } = await import('/src/art/stack/arms.ts'), { shadeFigure, paintFigure } = await import('/src/art/stack/kit.ts');
       for (const id of Object.keys(ARMS)) {
         const A = ARMS[id], m = new Model(1.15, ARM_MATS, 34, 60), at = [-8, 0, 12 + A.back * 0.7]; arm(m, id, 7, at, [0.62, 0, 0.78], [0.78, 0, -0.62]);
-        if (id.startsWith('sword')) shield(m, +id[5], 8, [12, 2, 12], [0, 1, 0], 9); if (/^(bow|murder|starfall)/.test(id)) { const [p, q] = stringOf(id, at, [0.62, 0, 0.78], [0.78, 0, -0.62]); m.cap(8, p, q, 0.45, 15, true); }
+        if (id.startsWith('sword')) shield(m, +id[5], 8, [12, 2, 12], [0, 1, 0], 9); if (/^(bow|murder|starfall)/.test(id)) { const [p, q] = stringOf(id, at, [0.62, 0, 0.78], [0.78, 0, -0.62]); m.cap(8, p, q, 0.85, 15, true); }
         const b = shadeFigure(m, 0), im = new ImageData(b.width, b.height), c = document.createElement('canvas'); c.width = 210; c.height = 230; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.fillStyle = '#4a4438'; x.fillRect(0, 0, 210, 230); paintFigure(b, im, m.mats);
         const d = document.createElement('canvas'); d.width = b.width; d.height = b.height; d.getContext('2d').putImageData(im, 0, 0); x.drawImage(d, 100 - b.ax * 3.5, 225 - b.ay * 3.5, d.width * 3.5, d.height * 3.5); stage.cells.push({ img: c, label: o.nolabel ? '' : id });
       }

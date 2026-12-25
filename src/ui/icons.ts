@@ -89,7 +89,7 @@ function weaponPix(id: string, size: number): Pix {
   const A = ARMS[id], two = id.startsWith('sword'), bow = /^(bow|murder|starfall)/.test(id), d: V3 = [0.68, 0, 0.73], e: V3 = [0.73, 0, -0.68];
   for (let r = 1.35; ; r *= 0.93) {
     const m = new Model(r, ARM_MATS, 34, 64), o: V3 = bow ? [0, 0, 22] : [-6, 0, 14 + A.back * 0.73]; arm(m, id, Part.ItemR, o, d, e);
-    if (bow) { const [p, q] = stringOf(id, o, d, e); m.cap(Part.ItemL, p, q, Math.max(0.5, 0.62 / r), 6, true); }
+    if (bow) { const [p, q] = stringOf(id, o, d, e); m.cap(Part.ItemL, p, q, Math.max(0.8, 1 / r), 6, true); }
     if (two) shield(m, +id[5], Part.ItemL, [6, 4, 14], [0, 1, 0], 9);
     const b = shadeFigure(m, 0), im = new ImageData(b.width, b.height); paintFigure(b, im, ARM_MATS);
     let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1; for (let y = 0; y < im.height; y++) for (let x = 0; x < im.width; x++) if (im.data[(x + y * im.width) * 4 + 3]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
