@@ -47,7 +47,7 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .parch .small { color: var(--ink-soft); }
 
 /* ---- 枠 ---- 鉄の縁に革を張った板・焦げた羊皮紙・細い鉄の縁。絵は ui/pixelart.ts が作る。 */
-.iron { border-style: solid; border-width: calc(var(--s) * 15px); border-image: var(--frame-iron) 15 / calc(var(--s) * 15px) round; image-rendering: pixelated; background: var(--fill-iron); background-size: calc(var(--s) * 64px); background-origin: border-box; background-clip: padding-box; box-shadow: inset 0 0 0 calc(var(--s) * 9px) #1b1614; }
+.iron { border-style: solid; border-width: calc(var(--s) * 15px); border-image: var(--frame-iron) 15 / calc(var(--s) * 15px) round; image-rendering: pixelated; background: var(--fill-iron); background-size: calc(var(--s) * 64px); background-origin: border-box; /* 枠の金物の内側まで石で埋める。空けると、後ろの景色が帯になって透ける。 */ background-clip: border-box; }
 .parch { border-style: solid; border-width: calc(var(--s) * 7px); border-image: var(--frame-parch) 7 / calc(var(--s) * 7px) round; image-rendering: pixelated; background: var(--fill-parch); background-size: calc(var(--s) * 64px); background-clip: padding-box; color: var(--ink); }
 
 .ui { position: absolute; inset: 0; pointer-events: none; text-shadow: var(--shadow); }
@@ -115,10 +115,16 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 /* 開いて使う画面 */
 .ui.modal::before { content: ''; position: absolute; inset: 0; background: rgba(6, 5, 5, 0.66); pointer-events: auto; } .ui.modal > .dock, .ui.modal > .top, .ui.modal > .side { visibility: hidden; }
 .panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: auto; max-width: 98vw; max-height: 96vh; display: flex; flex-direction: column; } .panel.small { font: inherit; color: var(--text); width: calc(var(--s) * 266px); } .panel.remains { width: calc(var(--s) * 286px); } .panel.sheet { width: calc(var(--s) * 276px); } .panel.keys { width: calc(var(--s) * 336px); }
-.panel h2 { margin: calc(var(--s) * -4px) auto calc(var(--s) * 4px); padding: calc(var(--s) * 3px) calc(var(--s) * 16px); width: fit-content; font-size: var(--fs); font-weight: normal; color: #f6e6b8; text-align: center; border-style: solid; border-width: 0; border-image: var(--tag-on) 6 fill / calc(var(--s) * 6px) round; image-rendering: pixelated; } .panel h3 { margin: calc(var(--s) * 4px) 0 calc(var(--s) * 2px); font-size: var(--fs); font-weight: normal; color: var(--gold); }
+.panel h2 { margin: calc(var(--s) * -3px) auto calc(var(--s) * 5px); width: 100%; display: flex; align-items: center; justify-content: center; gap: calc(var(--s) * 6px); font-size: var(--fs); font-weight: normal; color: var(--gold); text-align: center; }
+/* 題は押せないので、革の札にせず、左右に鉄の帯を渡して見せる。 */
+.panel h2::before, .panel h2::after { content: ''; flex: 0 1 calc(var(--s) * 70px); height: calc(var(--s) * 3px); background: linear-gradient(#6d6e74 0 33%, #3a3b41 33% 67%, #17161a 67%); box-shadow: inset calc(var(--s) * 2px) 0 #c8a860, inset calc(var(--s) * -2px) 0 #c8a860; } .panel h3 { margin: calc(var(--s) * 4px) 0 calc(var(--s) * 2px); font-size: var(--fs); font-weight: normal; color: var(--gold); }
 .parch { padding: calc(var(--s) * 6px); text-shadow: none; } .panel .parch h3 { color: #6a2a1c; } .parch p { margin: 0 0 calc(var(--s) * 6px); }
 .body { min-height: 0; display: flex; flex-direction: column; overflow: auto; }
-.scroll { overflow-y: auto; min-height: 0; } .body, .scroll { scrollbar-width: thin; scrollbar-color: #7a5636 #14110f; }
+.scroll { overflow-y: auto; min-height: 0; } 
+/* 巻物の帯は、溝を彫った石に鉄の滑り金。OS の細い帯のままだと、続きがあることに気づかない。 */
+.body::-webkit-scrollbar, .scroll::-webkit-scrollbar { width: calc(var(--s) * 7px); } .body::-webkit-scrollbar-track, .scroll::-webkit-scrollbar-track { background: #0f0d0d; box-shadow: inset calc(var(--s) * 1px) 0 #2c2826, inset calc(var(--s) * -1px) 0 #2c2826; }
+.body::-webkit-scrollbar-thumb, .scroll::-webkit-scrollbar-thumb { min-height: calc(var(--s) * 20px); background: linear-gradient(#c8a860, #c8a860) center / 60% calc(var(--s) * 2px) no-repeat, linear-gradient(90deg, #8a8b90 0 20%, #57585f 20% 75%, #2b2b30 75%); border: solid #17161a; border-width: var(--u) 0; } .body::-webkit-scrollbar-thumb:hover, .scroll::-webkit-scrollbar-thumb:hover { background-color: #6d6e74; }
+@supports not selector(::-webkit-scrollbar) { .body, .scroll { scrollbar-width: thin; scrollbar-color: #6d6e74 #14110f; } }
 .opt { display: flex; align-items: center; gap: calc(var(--s) * 4px); width: 100%; text-align: left; font: inherit; color: var(--text); background: none; border: 0; padding: calc(var(--s) * 3px) calc(var(--s) * 5px); cursor: pointer; text-shadow: inherit; border-radius: 0; position: relative; }
 .opt:hover, .opt:focus-visible { background: rgba(200, 168, 96, 0.13); outline: none; } .opt.sel { background: linear-gradient(90deg, rgba(168, 80, 58, 0.42), rgba(168, 80, 58, 0.06)); box-shadow: inset calc(var(--s) * 2px) 0 #e0b050; } .opt.off { opacity: 0.5; cursor: default; } .opt.main { color: var(--gold); } .opt.close { justify-content: center; color: var(--text-dim); margin-top: calc(var(--s) * 2px); }
 .opt .nm, .relic .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; } .opt input { width: calc(var(--s) * 90px); accent-color: #c8a860; }
