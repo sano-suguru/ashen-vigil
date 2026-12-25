@@ -1,5 +1,5 @@
 // 並べた画像を作る。見分けられるか・使い回しが残っていないかを、同じ条件のコマを並べて見るため。
-// npm run sheets -- <effects|swings|heroes|weapons|bosses|foes|lands|tells> [出力先] [--dark] [--noglow] [--nolabel] [--only id,id]
+// npm run sheets -- <effects|swings|heroes|weapons|bosses|boss|icons> [出力先] [--dark] [--noglow] [--nolabel] [--only id,id]
 import { mkdirSync } from 'node:fs';
 import { Stage } from './lib/stage.mjs';
 
@@ -121,6 +121,18 @@ const RUNS = {
         }
       }, { ...o, id });
       await s.sheet(`${out}/boss-${id}.png`, 9, id);
+    }
+  },
+  /** 技と装備の絵を、名前と並べて大きく。 */
+  async icons() {
+    await s.start({ zone: 'home', origin: 'knight' });
+    for (const kind of ['skills', 'items']) {
+      await s.run(async (kind) => {
+        const I = await import('/src/ui/icons.ts'), { SKILLS } = await import('/src/game/skills.ts'), { BASES } = await import('/src/game/gear.ts'), { UNIQUES } = await import('/src/game/uniques.ts');
+        const list = kind === 'skills' ? Object.values(SKILLS).map((k) => [I.skillIcon(k.id), k.name]) : [...Object.keys(BASES).flatMap((b) => [0, 1, 2, 3].map((q) => [I.itemArt({ base: b, level: q * 12 + 1 }), `${BASES[b].names?.[q] ?? b}`])), ...Object.values(UNIQUES).map((u) => [I.uniqueArt(u.id), u.name])];
+        for (const [u, label] of list) { const im = new Image(); im.src = u; await im.decode(); const c = document.createElement('canvas'); c.width = c.height = 124; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.fillStyle = '#2a2622'; x.fillRect(0, 0, 124, 124); x.drawImage(im, 6, 6, im.width * 4, im.height * 4); stage.cells.push({ img: c, label }); }
+      }, kind);
+      await s.sheet(`${name}-${kind}.png`, 12);
     }
   },
 };
