@@ -4,6 +4,11 @@ import type { Biome } from '../../terrain';
 import { type Build, type SiteDef, B_ASH, B_BATTLE, B_FARM, B_FOREST, B_HIGH, B_SWAMP, G_GRASS, G_GRAVE, G_OLDROAD, G_PAVE, G_ROAD, G_ROCK, G_RUIN, G_SWAMP, G_VILLAGE } from '../site';
 import { arena, hasArena } from '../arena';
 import { furnish, type SmallLook } from './small';
+import { threshold } from '../land/threshold';
+import { CAM_BASE } from '../../../game/constants';
+import { FIELDSET } from '../../land/fieldset';
+import { MARSHSET } from '../../land/marshset';
+import { HIGHSET } from '../../land/highset';
 
 /** 奥の間を開ける仕掛け。pulls 三つの楔を抜く／lamps 灯を継ぐ／wards 番の群れを倒す／graves 名のない墓を探す／call 鐘で呼び集めて凌ぐ／order 書き置きの順に印へ触れる／race 三つの火を、消える前にそろえる。 */
 export type Trick = 'pulls' | 'lamps' | 'wards' | 'graves' | 'call' | 'order' | 'race';
@@ -52,7 +57,8 @@ export function bywaySite(o: Byway): SiteDef {
   const out = OUT[o.look], stone = o.look === 'tomb' || o.look === 'crypt' || o.look === 'cellar', shape = SHAPES[o.shape];
   const rooms = ROOMS.filter((id) => id in shape.stages);
   return {
-    ...shape, id: o.id, name: o.name, land: o.land, level: o.level, biome: out ? out.biome[o.land] : o.look === 'cave' ? B_SWAMP : B_HIGH, barrier: out ? out.barrier[o.land] : 'cliff',
+    // 入ってすぐの間は、名の由来の物を据えられる広さにする。
+    ...shape, stages: { ...shape.stages, in: [shape.stages.in[0], shape.stages.in[1], o.up ? shape.stages.in[2] : out ? 215 : 160] }, plain: !o.up, id: o.id, name: o.name, land: o.land, level: o.level, biome: out ? out.biome[o.land] : o.look === 'cave' ? B_SWAMP : B_HIGH, barrier: out ? out.barrier[o.land] : 'cliff',
     ...(out ? {} : { indoor: true, dark: 0.92 }), road: out?.road ?? (stone ? G_PAVE : G_ROCK),
     exits: [{ at: 'in', to: o.via ?? o.up ?? o.land, label: o.up ? '上へ戻る' : '外へ出る', look: out ? 'road' : 'stair', arrive: o.at }, ...(o.next ? [{ at: 'z', to: o.next[0], label: o.next[1], look: 'stair' as const, need: `won:${o.id}/guard`, arrive: 'in' }] : [])],
     ground(b) {
@@ -62,7 +68,7 @@ export function bywaySite(o: Byway): SiteDef {
       }
     },
     build(b) {
-      const i0 = b.stage('in'), z = b.stage('z'); b.brazier(i0.x + 60, i0.y - 40, 160);
+      const i0 = b.stage('in'), z = b.stage('z'); if (o.up) b.brazier(i0.x + 60, i0.y - 40, 160); else threshold(b, o.id, 'in', 'a', -Math.PI / 2 - CAM_BASE);
       const own = !!o.up && !o.next && hasArena(o.owner); // 専用の主の間には、部屋の種類ごとの飾りを混ぜない
       for (const id of [...rooms, 'y', ...(own ? [] : ['z'])]) dressRoom(b, id, o.look);
       rooms.forEach((id, i) => { b.pack(id, o.foes[i % o.foes.length], { k0: 0.15, k1: 0.65, ...(i === 3 || i === 6 ? { rank: 1 } : {}) }); });
@@ -91,12 +97,20 @@ function trick(b: Build, o: Byway): void {
   }
 }
 
+/** 村ごとの家。土地の材料と、その村に起きたことで形が変わる。書いていない村は、農地のふつうの家。 */
+const HOMES: Readonly<Record<string, readonly [string, readonly number[]]>> = {
+  shutvillage: ['fieldset', [FIELDSET.shuthouse, FIELDSET.shuthouse2]], eelhouse: ['marshset', [MARSHSET.stilthouse, MARSHSET.stilthouse2]], charcoaltown: ['marshset', [MARSHSET.stilthouse2]],
+  ashvillage: ['highset', [HIGHSET.ashroof]], ovenhouse: ['highset', [HIGHSET.minehouse, HIGHSET.minehouse2]],
+};
 /** 部屋を、見た目の種類に合わせて飾る。 */
 export const dressRoom = (b: Build, id: string, look: Look): void => { if (OUT[look]) outdoor(b, id, look); else furnish(b, id, look as SmallLook); };
 function outdoor(b: Build, id: string, look: Look): void {
   const s = b.stage(id), { rng } = b, last = id === 'z';
   if (look === 'hamlet') {
-    if (id !== 'y') b.houses(s, last ? 6 : rng.int(2, 4), s.r * 0.8, { kind: rng.chance(0.3) ? 'burnthouse' : 'house', v: () => rng.int(0, 2), a0: rng.range(0, 6), ruin: 0.6 });
+    if (id !== 'y') {
+      const own = HOMES[b.def.id ?? ''], burnt = !own || rng.chance(0.2) ? rng.chance(0.3) : false;
+      b.houses(s, last ? 6 : rng.int(2, 4), s.r * 0.8, own && !burnt ? { kind: own[0], v: () => rng.pick(own[1]), a0: rng.range(0, 6) } : { kind: burnt ? 'burnthouse' : 'house', v: () => rng.int(0, 2), a0: rng.range(0, 6), ruin: 0.6 });
+    }
     if (id === 'c') b.put('well', 0, s.x + 30, s.y - 20); if (id === 'b' || id === 'd') b.field(s.x + s.r * 0.3, s.y + s.r * 0.3, 130, 90, 0.3, true); if (id === 'y') b.graves(s, 4, 3, 0.05, 0.3);
     b.pots(id, 4); if (rng.chance(0.5)) b.put('handcart', 0, s.x - s.r * 0.4, s.y + s.r * 0.35, rng.range(0, 6));
   } else if (look === 'camp') {

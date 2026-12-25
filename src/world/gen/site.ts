@@ -6,7 +6,7 @@ import { local } from '../land/common';
 import { Rng, valueNoise } from '../../core/rng';
 import { WORLD_W, WORLD_H, CELL, GRID_W, BRAZIER_FIRE_Z } from '../../game/constants';
 import { Zone, type Prop, type Pack, FREE, SOLID, WATERY, SHUT } from '../zone';
-import { Carver, plainGround, bridgeCells, GROUND_OF, TREES, type Barrier, type Pt } from './carve';
+import { Carver, plainGround, bridgeCells, GROUND_OF, type Barrier, type Pt } from './carve';
 import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from '../terrain';
 import { G_ROAD, G_OLDROAD, G_PAVE, G_GRAVE, G_RUIN, G_ROCK, G_VILLAGE, G_BRIDGE, G_WATER, G_HOLY, G_FOREST, G_SWAMP, G_GRASS, G_FIELD, G_WASTE, G_BATTLE, G_TILLED, fieldNoise, FIELD_AT } from '../surface';
 
@@ -32,6 +32,10 @@ export interface SiteDef {
   exits?: readonly { at: string; to: string; label: string; look?: 'road' | 'stair' | 'gate'; need?: string; /** 着く先の印（なければ、土地どうしの決まりから選ぶ）。 */ arrive?: string; /** 道の反対側から、これだけ回した所に開ける（奥に主の壇などがある時）。 */ turn?: number }[];
   /** 川：上流から下流への折れ線。道が横切る所には橋が架かる。 */
   river?: { pts: readonly (readonly [number, number])[]; w: number };
+  /** 池：森で囲む区画に、道と部屋を決めた後、物を置く前に掘る。 */
+  ponds?(b: Build): readonly { x: number; y: number; r: number }[];
+  /** 出入口の両脇に火鉢を立てない（入ってすぐの間を、場所ごとの物で飾る時）。 */
+  plain?: boolean;
   /** 部屋のまわりだけ、土地の種類を変える：[部屋, 半径の倍率, 種類]。 */
   regions?: readonly (readonly [string, number, Biome])[];
   /** 物を置く前の、地面の塗り足し。 */
@@ -50,6 +54,8 @@ export class Build {
   private readonly fy: boolean;
   /** 木立や茂みを置かない所。 */
   readonly clear: { x: number; y: number; r: number }[] = [];
+  /** 部屋の縁に掛けて建てた物。外を埋める木を、この上に生やさない。 */
+  readonly yard: { x: number; y: number; r: number }[] = [];
   private uid = 0;
   /** 立っている土地（field・marsh・high・city）。本拠地ではどれでもない。 */
   readonly land: string | undefined;
@@ -57,7 +63,7 @@ export class Build {
   constructor(readonly z: Zone, readonly def: Pick<SiteDef, 'stages' | 'biome'> & Partial<Pick<SiteDef, 'id' | 'land'>>, flip = true) {
     this.rng = new Rng(z.seed ^ 0x51f7);
     this.c = new Carver(z, this.rng);
-    this.land = def.land === 'home' ? def.id : def.land;
+    this.land = def.land === 'home' ? def.id : def.land; this.c.land = this.land;
     this.fx = flip && this.rng.chance(0.5); this.fy = flip && this.rng.chance(0.5);
   }
 
@@ -336,7 +342,7 @@ function exits(b: Build, def: SiteDef): void {
     b.c.road([s, p], 14, def.road ?? G_OLDROAD);
     b.z.portals.push({ id: e.to, x: p.x, y: p.y, r: 46, to: e.to, at: e.arrive ? e.arrive : def.land === 'home' && e.to !== 'home' ? 'in' : e.to === 'home' ? `road${['field', 'marsh', 'high'].indexOf(def.id)}` : def.id, label: e.label, look: e.look ?? 'road', ...(e.need ? { need: e.need } : {}) });
     b.z.marks.set(e.to, { x: s.x + Math.cos(a) * s.r * 0.2, y: s.y + Math.sin(a) * s.r * 0.2 });
-    if (!def.indoor) for (const o of [-1, 1]) { const q = { x: p.x - Math.sin(a) * 40 * o, y: p.y + Math.cos(a) * 40 * o }; if (b.z.free(q.x, q.y)) b.put(e.look === 'stair' ? 'saint' : 'brazier', e.look === 'stair' ? 0 : 1, q.x, q.y, 0); }
+    if (!def.indoor) for (const o of def.plain ? [1] : [-1, 1]) { const q = { x: p.x - Math.sin(a) * 40 * o, y: p.y + Math.cos(a) * 40 * o }; if (b.z.free(q.x, q.y)) b.put(e.look === 'stair' ? 'saint' : 'brazier', e.look === 'stair' ? 0 : 1, q.x, q.y, 0); }
     if (e.look === 'stair') b.face('cryptgate', 0, { x: p.x + Math.cos(a) * 46, y: p.y + Math.sin(a) * 46 }, a + Math.PI);
     b.clear.push({ x: p.x, y: p.y, r: 80 });
   }
@@ -383,7 +389,7 @@ export function buildSite(def: SiteDef, seed: number): Zone {
   for (const [id, k, bio] of def.regions ?? []) region(b, id, k, bio);
   if (def.barrier === 'water') c.flood();
   else if (def.barrier === 'cliff') { c.cliffs(); z.water.build([], [], z.terrain.h, new Int32Array(z.terrain.h.length)); }
-  else { z.terrain.h.fill(0.4); z.water.build([], [], z.terrain.h, new Int32Array(z.terrain.h.length)); }
+  else { z.terrain.h.fill(0.4); if (def.ponds) c.dig(def.ponds(b)); else z.water.build([], [], z.terrain.h, new Int32Array(z.terrain.h.length)); }
   if (def.river) river(b, def);
   z.wet();
   c.shut();
@@ -393,8 +399,8 @@ export function buildSite(def: SiteDef, seed: number): Zone {
   def.build(b);
   dressLand(b, def);
   const biome = (x: number, y: number): Biome => z.terrain.biome[z.cellOf(x, y)] as Biome;
-  if (def.barrier === 'forest' || def.barrier === 'thicket') c.thicket(biome, def.barrier === 'thicket' ? { rocks: 0.3 } : {});
-  else if (def.barrier === 'cliff' && !def.indoor) { c.thicket(biome, { near: 40, far: 95, rocks: 0.45 }); c.rubble(0.1); }
+  if (def.barrier === 'forest' || def.barrier === 'thicket') c.thicket(biome, def.barrier === 'thicket' ? { rocks: 0.3, yard: b.yard } : { yard: b.yard });
+  else if (def.barrier === 'cliff' && !def.indoor) { c.thicket(biome, { near: 40, far: 95, rocks: 0.45, yard: b.yard }); c.rubble(0.1); }
   else if (def.barrier === 'cliff') c.rubble(0.13);
   else if (def.barrier === 'town') { c.town(); c.rubble(0.03, ['rubble']); }
   else swampEdge(z, c);
@@ -418,7 +424,7 @@ export function swampEdge(z: Zone, c: Carver): void {
     const k = z.cellOf(px, py), wet = z.ground[k] === G_WATER, n = valueNoise(px / 80, py / 80, z.seed + 91);
     if (d < 40) { if (rng.chance(n * 0.6)) z.decor.push({ kind: 'reeds', variant: rng.int(0, 5), x: px, y: py, r: 0, rot: 0 }); else if (wet && rng.chance(0.05)) z.decor.push({ kind: 'wetrock', variant: rng.int(0, 2), x: px, y: py, r: 0, rot: rng.range(0, 6.28) }); continue; }
     if (wet) { if (rng.chance(0.012)) z.decor.push({ kind: 'snag', variant: rng.int(0, 2), x: px, y: py, r: 0, rot: rng.range(0, 6.28) }); }
-    else if (rng.chance(0.3 * n)) z.props.push({ kind: 'tree', variant: rng.pick(TREES[B_SWAMP]), x: px, y: py, r: 0, rot: rng.range(0, 6.28) });
+    else if (rng.chance(0.3 * n)) z.props.push({ kind: 'tree', variant: c.treeOf(B_SWAMP), x: px, y: py, r: 0, rot: rng.range(0, 6.28) });
     else if (rng.chance(0.2)) z.decor.push({ kind: 'tuft', variant: rng.int(0, 5), x: px, y: py, r: 0, rot: 0 });
   }
 }

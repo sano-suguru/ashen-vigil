@@ -47,6 +47,8 @@ const HIDES = new Set<string>([...LAND_KINDS, 'tree', 'ruin', 'landmark', 'townm
 /** 風にしなる物。 */
 const FLEX: Record<string, number> = { tree: 0.5, bush: 0.6, reeds: 1.2, tuft: 1 };
 const TALL: Record<string, number> = { ...Object.fromEntries(LAND_KINDS.map((k) => [k, 130])), landmark: 380, townmark: 200, cathedral: 520, chapel: 220, belltower: 260, colossus: 240, walltower: 200, citygate: 200, tree: 90, townhouse: 160, markethall: 160, oratory: 200, watchtower: 170, smithy: 120 };
+/** 区画の縁から、闇に沈み始めるまでの幅。 */
+const RIM = 190;
 const BIN = 256, BN = Math.ceil(WORLD_W / BIN);
 
 interface Item { key: number; draw: () => void; shadow?: () => void }
@@ -269,6 +271,7 @@ export class Renderer {
     const top = p.scene;
     top.begin(null, false);
     if (!z.indoor) this.drawWeather(top, w, v.real);
+    this.drawRim(top, view);
     if (!v.scenery) { this.xray.end(top, dk); this.drawBars(g, top); this.drawNumbers(); }
     top.flush();
     pm('文字の層');
@@ -280,6 +283,24 @@ export class Renderer {
 
   /** 雲の影。戦う相手が影に沈まないよう、濃さを抑える。 */
   private cloudShade(W: number, H: number): ReturnType<Clouds['params']> { const c = this.clouds.params(this.cam, W, H); return { ...c, k: c.k * 0.55 }; }
+
+  /**
+   * 区画の縁を、外の闇へ滑らかに沈める。縁に近い入口では、遊ぶ時の寄りでも外が画面に入り、地面が直線で切れて見えるため。
+   * 立ち木の梢も一緒に沈むよう、明かりを当てた後の絵に重ねる。
+   */
+  private drawRim(o: Post['scene'], view: ReturnType<Camera['viewRect']>): void {
+    if (view.x0 > RIM && view.y0 > RIM && view.x1 < WORLD_W - RIM && view.y1 < WORLD_H - RIM) return;
+    const m = this.cam.matrix(), far = 3000, n = 14;
+    o.save(); o.transform(m[0], m[1], m[2], m[3], m[4], m[5]); o.fillStyle = '#05070a';
+    // 帯を重ねるほど濃くなる。k 枚重ねた所の透け残りは (1 - a)^k。
+    for (let i = 0; i < n; i++) {
+      const d = RIM * (1 - i / n); o.globalAlpha = i === n - 1 ? 1 : 0.24;
+      const w = WORLD_W - 2 * d, h = WORLD_H - 2 * d;
+      o.fillRect(-far, -far, WORLD_W + 2 * far, far + d); o.fillRect(-far, WORLD_H - d, WORLD_W + 2 * far, far + d);
+      if (w > 0 && h > 0) { o.fillRect(-far, d, far + d, h); o.fillRect(WORLD_W - d, d, far + d, h); }
+    }
+    o.restore(); o.globalAlpha = 1;
+  }
 
   /** 世界の外を映さない。 */
   private clampCam(): void {

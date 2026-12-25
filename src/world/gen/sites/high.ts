@@ -1,4 +1,5 @@
 // 第三の土地：高地と灰の荒野。山の側は雪と岩、下は焼けた灰の野。残った人は、坑道の中から出てこない。
+import { HIGHSET } from '../../land/highset';
 import { down } from './deep';
 import { type SiteDef, B_HIGH, B_ASH, G_PAVE, G_OLDROAD, G_ROCK, G_RUIN, G_WASTE, G_VILLAGE, G_ROAD } from '../site';
 import { smallSite } from './small';
@@ -21,7 +22,7 @@ export const HIGH: SiteDef = {
     b.post({ x: ps.x, y: ps.y - 40 }, ['deadknight*2', 'skeleton*4', 'archer*2']);
     // 坑口の集落：入口を荷車で塞ぎ、外の者を入れたがらない。
     b.c.patch(mn.x, mn.y, 200, G_VILLAGE, [G_ROAD]); b.face('cryptgate', 0, { x: mn.x, y: mn.y - 150 }, 1.57); b.put('townmark', 1, mn.x - 150, mn.y - 60, 1.57); b.put('handcart', 0, mn.x + 60, mn.y - 90, 0.3); b.put('handcart', 0, mn.x - 56, mn.y - 96, 1.2);
-    b.houses(mn, 5, 210, { kind: 'storehouse', v: () => 0, a0: 0.5 }); b.put('stall', 3, mn.x + 110, mn.y + 20, 0.1); b.light(mn.x + 108, mn.y + 36, 150); b.brazier(mn.x - 30, mn.y + 50); b.empty('mine', 0.9); b.pots({ x: mn.x + 150, y: mn.y + 70 }, 5);
+    b.houses(mn, 5, 210, { kind: 'highset', v: () => rng.pick([HIGHSET.minehouse, HIGHSET.minehouse2]), a0: 0.5 }); b.put('stall', 3, mn.x + 110, mn.y + 20, 0.1); b.light(mn.x + 108, mn.y + 36, 150); b.brazier(mn.x - 30, mn.y + 50); b.empty('mine', 0.9); b.pots({ x: mn.x + 150, y: mn.y + 70 }, 5);
     b.spot('trade', { x: mn.x + 110, y: mn.y + 56 }, '品を見る', { data: 'mine', r: 30 }); b.spot('npc', { x: mn.x + 6, y: mn.y - 96 }, '話す', { data: 'foreman', r: 32 }); b.spot('npc', { x: mn.x - 96, y: mn.y + 70 }, '話す', { data: 'cook', r: 28 });
     // 坑から締め出された者は、峠の祠にいる。
     b.put('oratory', 0, sh.x, sh.y - 40, 0); b.put('shrine', 0, sh.x - 96, sh.y + 40, 0); b.put('ruin', rng.int(0, 5), as.x + as.r * 0.6, as.y - as.r * 0.5, rng.range(0, 6.28)); b.light(sh.x + 60, sh.y + 20, 150); b.spot('npc', { x: sh.x + 56, y: sh.y + 36 }, '話す', { id: 'vera', data: 'vera', r: 30, unless: 'join:miner' }); b.pack('shrine', ['wraith*3', 'skeleton*3'], { k0: 0.7 }); b.chest('shrine', 1);
@@ -56,7 +57,7 @@ export const QUARRY: SiteDef = {
       b.ring(id, 'boulder', () => rng.int(0, 2), 5, 0.82); b.pack(id, [['armor*2', 'archer*2'], ['deadknight*3', 'archer*2'], ['armor', 'beetle*5']][i], { k0: 0.2, k1: 0.5 }); b.pack(id, [['beetle*6'], ['worm*3'], ['skeleton*6', 'banner']][i], { k0: 0.3, k1: 0.6 });
     });
     b.pack('cut', ['zombie*7'], { k0: 0.3 }); b.pack('cut', ['worm*2', 'beetle*3'], { k0: 0.5, rank: 2 }); b.chest('cut', 2);
-    b.houses(b.stage('barracks'), 5, 180, { kind: 'storehouse', v: () => 0, a0: 0.3 }); b.pack('barracks', ['deadknight*2', 'skeleton*5'], { k0: 0.2 }); b.chest('barracks', 1); b.pots('barracks', 7); b.note('barracks', 'quarry-wage');
+    b.houses(b.stage('barracks'), 5, 180, { kind: 'highset', v: () => HIGHSET.minehouse, a0: 0.3 }); b.pack('barracks', ['deadknight*2', 'skeleton*5'], { k0: 0.2 }); b.chest('barracks', 1); b.pots('barracks', 7); b.note('barracks', 'quarry-wage');
     b.pack('ledge', ['armor*2', 'worm*2'], { k0: 0.4 }); b.pack('store', ['beetle*7'], { k0: 0.3 }); b.chest('store', 2); b.chest('store', 1); b.pack('hoist', ['deadknight*2', 'archer*4'], { k0: 0.3 }); b.pack('hoist', ['armor*2'], { k0: 0.4, rank: 1 }); b.pack('face', ['beetle*4', 'skeleton*3'], { k0: 0.4 }); b.chest('face', 1);
     b.spot('keep', b.spotIn('ledge', 0.3, 0.7), '歯を拾う', { id: 'tooth', data: 'tooth', look: ['relic', 0, 0] });
     b.packOn('prop0', 'cut', 0.5, ['skeleton*5']); b.packOn('prop1', 'barracks', 0.5, ['armor', 'zombie*4']); b.packOn('prop2', 'store', 0.5, ['worm*2']);

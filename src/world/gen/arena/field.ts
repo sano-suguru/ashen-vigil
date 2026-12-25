@@ -3,6 +3,7 @@ import type { Arena } from './index';
 import type { Build, Pt } from '../site';
 import type { Prop } from '../../zone';
 import { FIELDHOLD as F } from '../../land/fieldhold';
+import { footlight, seenFrom } from './view';
 
 /** 入口から奥へ u、右手へ v の所に置く道具。turn は、部屋の入口の側を向いた時を 0 とする回り。 */
 function floor(b: Build, id: string, a: number) {
@@ -30,13 +31,14 @@ const swordheap: Arena = (b, id, a) => {
   const { s } = floor(b, id, a), c = { x: s.x, y: s.y - 40 }, pol = (q: number, d: number): Pt => ({ x: c.x + Math.cos(q) * d, y: c.y + Math.sin(q) * d });
   b.put('fieldhold', F.OPENBARROW, c.x, c.y, 0);
   // 四方へ抜ける道を残し、その間に二本ずつ。外へ行くほど渦に遅れて寝る。
-  [0.62, 2.3, 3.84, 5.5].forEach((q0, i) => { for (let k = 0; k < (i === 1 ? 3 : 2); k++) { const q = q0 + k * 0.3 - (i % 2) * 0.12, p = pol(q, 165 + k * 88 + i * 9); b.put('fieldhold', F.BLADEWALL, p.x, p.y, q + 1.2 - k * 0.25, { breaks: F.BLADEWALL_DOWN, r: 24 }); } });
+  [0.62, 2.3, 3.6, 5.5].forEach((q0, i) => { for (let k = 0; k < (i === 1 ? 3 : 2); k++) { const q = q0 + k * 0.3 - (i % 2) * 0.12, p = pol(q, 165 + k * 88 + i * 9); b.put('fieldhold', F.BLADEWALL, p.x, p.y, q + 1.2 - k * 0.25, { breaks: F.BLADEWALL_DOWN, r: 24 }); } });
   b.put('landmark', 6, pol(4.42, 300).x, pol(4.42, 300).y, 0);
   for (const [q, d] of [[1.02, 345], [3.5, 356], [5.1, 236], [0.28, 372]] as const) { const p = pol(q, d); b.put('fieldhold', F.STANDARD, p.x, p.y, q); }
   for (const [q, d] of [[2.86, 292], [5.95, 300], [2.62, 216]] as const) { const p = pol(q, d); b.put('fieldhold', F.HELMCAIRN, p.x, p.y, q * 2); }
-  for (const [q, d] of [[0.95, 226], [2.05, 352], [4.0, 206], [5.72, 392]] as const) { const p = pol(q, d); b.brazier(p.x, p.y, 230); }
-  // 塚に近いほど密に、同じ渦に沿って小さな剣が刺さる。
-  for (let i = 0; i < 74; i++) { const t = b.rng.range(0, 1), q = (i % 4) * 1.571 + 0.62 + t * 1.15 + b.rng.range(-0.22, 0.22), p = pol(q, 115 + t * t * 330); if (b.z.fits(p.x, p.y, 8)) b.decor('fieldhold', F.SWORDTUFT, p.x, p.y); }
+  for (const [q, d] of [[0.95, 226], [2.05, 352], [3.3, 240], [5.72, 392]] as const) { const p = pol(q, d); b.brazier(p.x, p.y, 230); }
+  // 塚に近いほど密に、同じ渦に沿って小さな剣が刺さる。骸の体も剣なので、画面で骸の背になる所だけは空ける。
+  const lair = { x: s.x, y: s.y + 80 }; footlight(b, lair);
+  for (let i = 0; i < 74; i++) { const t = b.rng.range(0, 1), q = (i % 4) * 1.571 + 0.62 + t * 1.15 + b.rng.range(-0.22, 0.22), p = pol(q, 115 + t * t * 330), o = seenFrom(lair, p); if ((Math.abs(o.sx) > 100 || o.sy > 30 || o.sy < -230) && b.z.fits(p.x, p.y, 8)) b.decor('fieldhold', F.SWORDTUFT, p.x, p.y); }
 };
 
 /** 崩れた大橋の向こう岸：橋の欄干が岸の中まで続き、駆ける道を三筋に分ける。渡さなかった火薬が、その間に積まれたまま。 */
@@ -58,9 +60,10 @@ const turnkey: Arena = (b, id, a) => {
   const { at, set, post } = floor(b, id, a), side = 1.5708;
   set(F.CELLBLOCK, -96, 226, side); set(F.CELLBLOCK, 112, 222, side + 0.06); set(F.CELLBLOCK, 22, -232, -side);
   set(F.KEYBOARD, 268, 6); set(F.WARDERDESK, -162, -176, -0.7); b.light(at(-150, -168).x, at(-150, -168).y, 200, 40);
-  for (const [u, v] of [[-112, 58], [-26, -96], [104, 88], [92, -58]] as const) post(F.CHAINPOST, u, v, u * 0.03);
+  for (const [u, v] of [[-100, 123], [-26, -96], [104, 88], [92, -58]] as const) post(F.CHAINPOST, u, v, u * 0.03);
   for (const [u, v] of [[-128, -70], [-8, 132], [178, -124]] as const) post(F.CAGE, u, v, v * 0.004); set(F.CAGE_DOWN, 164, 100, 0.8, { low: true });
-  for (const [u, v] of [[-196, 104], [210, 158], [128, -196], [-76, -190], [8, 176]] as const) { const p = at(u, v); b.brazier(p.x, p.y, 235); }
+  for (const [u, v] of [[-162, 172], [210, 158], [128, -196], [-76, -190], [8, 176]] as const) { const p = at(u, v); b.brazier(p.x, p.y, 235); }
+  footlight(b, b.stage(id));
   for (let i = 0; i < 12; i++) { const p = at(b.rng.range(-220, 220), b.rng.range(-170, 170)); if (b.z.fits(p.x, p.y, 9)) b.relic(b.rng.pick(['remains', 'candles', 'emptysack', 'blackwater'] as const), p.x, p.y); }
 };
 
@@ -93,9 +96,11 @@ const pierman: Arena = (b, id, a) => {
   set(F.WALLNICHE, 276, -14, -0.04); b.light(at(236, -14).x, at(236, -14).y, 190, 40);
   set(F.TREADCRANE, 96, -218, -0.5); { const p = set(F.SLUICE, 34, 262, side); b.light(p.x, p.y, 140, 50, [0.4, 0.62, 0.68]); }
   // 切石は四か所。隣から隣へ、水の輪が来る前に走り着ける間合いに置く。
-  for (const [u, v, t] of [[-126, -58, 0.2], [-34, 118, 1.3], [118, 92, 0.5], [60, -104, 1]] as const) post(F.ASHLARS, u, v, t, 20);
-  for (const [u, v, t] of [[-64, -150, 0.3], [-148, 96, -0.5], [186, -92, 0.2], [22, 196, 1.4]] as const) post(F.SHORING, u, v, t, 18); set(F.SHORING_DOWN, 196, 176, 0.7, { low: true });
-  for (const [u, v] of [[-204, -36], [-30, -236], [212, 104], [-120, 200]] as const) { const p = at(u, v); b.brazier(p.x, p.y, 235); }
+  for (const [u, v, t] of [[-62, -116, 0.2], [-52, 106, 1.3], [118, 92, 0.5], [60, -104, 1]] as const) post(F.ASHLARS, u, v, t, 20);
+  for (const [u, v, t] of [[-20, -178, 0.3], [-148, 96, -0.5], [186, -92, 0.2], [22, 196, 1.4]] as const) post(F.SHORING, u, v, t, 18); set(F.SHORING_DOWN, 196, 176, 0.7, { low: true });
+  for (const [u, v] of [[-196, 60], [-60, -232], [212, 104], [-120, 200]] as const) { const p = at(u, v); b.brazier(p.x, p.y, 235); }
+  // 人柱の体は切石と同じ色。真後ろに切石を積まず、手前から照らす。
+  footlight(b, b.stage(id));
   for (let i = 0; i < 12; i++) { const p = at(b.rng.range(-220, 190), b.rng.range(-60, 230)); if (b.z.fits(p.x, p.y, 9)) b.relic(b.rng.pick(['blackwater', 'blackwater', 'remains', 'sack'] as const), p.x, p.y); }
 };
 

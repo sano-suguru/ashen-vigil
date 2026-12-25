@@ -7,7 +7,7 @@ import type { Scene } from './scene';
 import type { Baked } from './stack';
 
 export const XRAY_HERO = 'rgb(150,190,220)', XRAY_ALLY = 'rgb(220,206,170)', XRAY_FOE = 'rgb(186,200,214)';
-const EDGE = 0.8, PLATE = 0.62, BODY = 0.8, NIGHT_DIM = 0.45, FADE_PX = 6, FADE = 0.6, VEIL = 0.28;
+const EDGE = 0.8, PLATE = 0.62, BODY = 0.8, NIGHT_DIM = 0.45, FADE_PX = 9, FADE = 0.72, VEIL = 0.1;
 
 interface Fig { src: Tile; tint: string; hero: boolean; alpha: number; x0: number; y0: number; x1: number; y1: number; hit: boolean; /** 隠れた割合の目安。 */ hid: number; bury: number[] | null; owner: object | null }
 interface Occ { b: Baked; x0: number; y0: number; x1: number; y1: number; upto: number; lean: number; by: number; cut: number[] | null }

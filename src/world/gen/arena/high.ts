@@ -4,6 +4,7 @@ import type { Arena } from './index';
 import { type Build, type Pt, G_PAVE, G_RUIN, G_WASTE, G_ROCK, G_GRAVE } from '../site';
 import type { Prop } from '../../zone';
 import { HIGHHOLD as H } from '../../land/highhold';
+import { footlight } from './view';
 
 /** 主の間の座標：真ん中から、奥への向きを 0 とした角と隔たり。 */
 interface Room {
@@ -48,7 +49,8 @@ export const HIGH_ARENAS: Readonly<Record<string, Arena>> = {
     k.put(H.THRONE, k.at(0, 278));
     for (const [u, v] of [[-208, 112], [-104, 156], [16, 184], [138, 172], [-196, -122], [30, -190], [146, -166]] as const) k.turn(H.RIB, k.grid(u, v), v > 0 ? -Math.PI / 2 : Math.PI / 2, { breaks: H.RIB_DOWN, r: 14 });
     k.low(H.RIB_DOWN, k.grid(-88, -168));
-    for (const [u, v] of [[84, 88], [-46, 74], [-28, -98], [112, -70]] as const) k.put(H.BUNDLE, k.grid(u, v), { breaks: H.BUNDLE_DOWN, r: 18 });
+    for (const [u, v] of [[84, 88], [-114, 72], [-28, -98], [112, -70]] as const) k.put(H.BUNDLE, k.grid(u, v), { breaks: H.BUNDLE_DOWN, r: 18 });
+    footlight(b, b.stage(id)); // 王も骨。背の骨の束に溶けないよう、手前から照らす。
     k.put(H.HAND, k.at(-2.2, 262)); k.put(H.HAND, k.at(1.95, 276));
     for (const q of [0.52, -0.5, 1.2, -1.28, 2.5]) k.put(H.TAGS, k.at(q, 286));
     for (let i = 0; i < 26; i++) { const p = k.at(rng.range(-0.6, 0.6), rng.range(120, 250)), q = k.at(rng.range(0, 6.28), rng.range(140, 300)); b.decor('bonebits', rng.int(0, 2), i % 2 ? p.x : q.x, i % 2 ? p.y : q.y); }

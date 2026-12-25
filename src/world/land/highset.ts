@@ -3,6 +3,7 @@ export const HIGHSET = {
   cairn: 0, oresled: 1, winch: 2, bloomery: 3, bellmould: 4, windwall: 5, ramskulls: 6, pitprops: 7, chimney: 8, burntgate: 9,
   pitframe: 10, oretub: 11, quarryblock: 12, statue: 13, bellows: 14, ashcart: 15, urnsteps: 16, windpoles: 17, armillary: 18, giantbone: 19,
   lyejars: 20, slabpillar: 21,
+  ashroof: 22, greatoven: 23, minehouse: 24, minehouse2: 25,
 } as const;
 /** 型の数。 */
-export const HIGHSET_N = 22;
+export const HIGHSET_N = 26;

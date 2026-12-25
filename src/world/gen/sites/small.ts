@@ -1,6 +1,8 @@
 // 道中の小さな地下：墓所・酒蔵・洞窟・廃坑。部屋の並びは区画の種で変わり、奥の櫃に決まった良い物が一つある。
 import { type SiteDef, type Build, B_HIGH, B_SWAMP, G_PAVE, G_RUIN, G_ROCK, G_GRAVE, G_SWAMP } from '../site';
 import type { LandKind } from '../../land';
+import { CAM_BASE } from '../../../game/constants';
+import { threshold } from '../land/threshold';
 import { FIELDSET } from '../../land/fieldset';
 import { MARSHSET } from '../../land/marshset';
 import { HIGHSET } from '../../land/highset';
@@ -16,11 +18,12 @@ const SHAPES: readonly Pick<SiteDef, 'stages' | 'links'>[] = [
 export function smallSite(o: Small): SiteDef {
   const stone = o.look === 'tomb' || o.look === 'crypt' || o.look === 'cellar', wet = o.look === 'cave', shape = SHAPES[[...o.id].reduce((n, c) => n + c.charCodeAt(0), 0) % SHAPES.length];
   return {
-    ...shape, id: o.id, name: o.name, land: o.land, level: o.level, biome: wet ? B_SWAMP : B_HIGH, barrier: 'cliff', indoor: true, dark: 0.92, road: stone ? G_PAVE : G_ROCK,
+    // 下りてすぐの間に、何の地下かが分かる物を据えられる広さを取る。
+    ...shape, stages: { ...shape.stages, in: [shape.stages.in[0], shape.stages.in[1], 150] }, id: o.id, name: o.name, land: o.land, level: o.level, biome: wet ? B_SWAMP : B_HIGH, barrier: 'cliff', indoor: true, dark: 0.92, road: stone ? G_PAVE : G_ROCK,
     exits: [{ at: 'in', to: o.land, label: '外へ出る', look: 'stair' }],
     ground(b) { for (const id of ['a', 'b', 'c', 'd', 'e']) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.9, stone ? (o.look === 'cellar' ? G_RUIN : G_GRAVE) : wet ? G_SWAMP : G_ROCK); } },
     build(b) {
-      const i0 = b.stage('in'); b.brazier(i0.x + 50, i0.y - 30, 150);
+      threshold(b, o.id, 'in', 'a', -Math.PI / 2 - CAM_BASE);
       ['a', 'b', 'c', 'd'].forEach((id, i) => { furnish(b, id, o.look); b.pack(id, o.foes[i % o.foes.length], { k0: 0.1, k1: 0.7, ...(i === 2 ? { rank: 1 } : {}) }); });
       b.chest('b', 1); b.chest('d', 1);
       const e = b.stage('e'); furnish(b, 'e', o.look); b.empty('e', 0.6);

@@ -4,7 +4,10 @@ import { type SiteDef, type Build, B_SWAMP, B_FOREST, G_PAVE, G_ROAD, G_RUIN, G_
 import { EX_POLE } from '../../execution';
 import { arena } from '../arena';
 import { smallSite } from './small';
+import { MARSHSET } from '../../land/marshset';
 
+/** 沼の上の集落の、家の並び始め。 */
+const STILT_A0 = 0.35;
 /** 水辺の葦と枯れ木、濡れた石。 */
 function wetEdge(b: Build, ids: readonly string[], n = 9): void {
   const { rng } = b;
@@ -23,6 +26,12 @@ export const MARSH: SiteDef = {
   regions: [['wood', 1.8, B_FOREST], ['charcoal', 1.8, B_FOREST], ['totree', 2, B_FOREST], ['den', 1.8, B_FOREST], ['hollow', 1.4, B_FOREST], ['tochapel', 1.7, B_FOREST]],
   exits: [{ at: 'home', to: 'home', label: '聖堂へ戻る', look: 'gate' }, { at: 'toabbey', to: 'abbey', label: '鐘の沈んだ修道院へ' }, { at: 'toinn', to: 'inn', label: '沈んだ宿場へ' }, { at: 'totree', to: 'tree', label: '首吊りの巨木へ' }, { at: 'tochapel', to: 'chapel', label: '灯の消えない礼拝堂へ' },
     { at: 'den', to: 'wolfden', label: '獣の穴へ', look: 'stair' }, { at: 'drowned', to: 'saltcellar', label: '塩蔵の跡へ', look: 'stair' }, { at: 'eelway', to: 'eelhouse', label: '鰻番の小屋へ' }, { at: 'sunkenway', to: 'sunkway', label: '沈み道へ' }, { at: 'singway', to: 'singinghole', label: '洞へ', look: 'stair' }, { at: 'charway', to: 'charcoaltown', label: '炭焼きの村へ' }, { at: 'saltway', to: 'saltpans', label: '釜場へ', look: 'stair' }, { at: 'watchway', to: 'watchpost', label: '見張り小屋へ' }, { at: 'candleway', to: 'candlehouse', label: '蝋燭造りの家へ', look: 'stair' }, { at: 'snareway', to: 'snarewood', label: '罠師の森へ' }],
+  // 集落の池：真ん中の沈め場と、道の来ない側の家の下。
+  ponds(b) {
+    const st = b.stage('stilts'), out = [{ x: st.x + 6, y: st.y - 86, r: 50 }];
+    for (let i = 0; i < 9; i++) { const a = STILT_A0 + (i / 9) * 6.283, p = b.off('stilts', a, 292); if (!b.nearRoad(p.x, p.y, 150)) out.push({ ...p, r: 96 }); }
+    return out;
+  },
   build(b) {
     const { rng } = b, dk = b.stage('dike'), fk = b.stage('fork'), st = b.stage('stilts'), ld = b.stage('landing'), sl = b.stage('sluice'), wd = b.stage('wood');
     wetEdge(b, ['dike', 'fork', 'landing', 'flat', 'drowned', 'sluice', 'stilts', 'graves']);
@@ -34,8 +43,13 @@ export const MARSH: SiteDef = {
     // 渡し場と、沼の上の集落。杭の上の家が輪になり、真ん中に沈め場がある。
     b.face('townmark', 3, { x: ld.x + 40, y: ld.y - 70 }, 1.57); b.put('landing', 0, ld.x - 110, ld.y + 70, 0.2); b.put('wreck', rng.int(0, 4), ld.x + 120, ld.y + 100, rng.range(0, 6.28)); b.ring('flat', 'driftwood', () => rng.int(0, 2), 6, 0.8, false); b.pack('landing', ['zombie*4', 'worm'], { k0: 0.5 }); b.pots('landing', 5);
     b.c.patch(st.x, st.y, 240, G_VILLAGE, [G_ROAD]);
-    b.houses(st, 8, 236, { kind: 'storehouse', v: () => 0, a0: 0.35 }); b.put('stall', 2, st.x + 90, st.y + 50, 0.1); b.put('stall', 1, st.x - 100, st.y + 40, -0.1);
-    b.relic('blackwater', st.x, st.y - 40); b.relic('blackwater', st.x + 26, st.y - 24); b.ring('stilts', 'reeds', 0, 7, 0.18, false);
+    // 家はどれも杭の上。道の来ない側は池の縁に張り出し、戸口から真ん中の沈め場へ渡し板を敷く。
+    for (let i = 0, k = 0; i < 9; i++) {
+      const a = STILT_A0 + (i / 9) * 6.283, p = b.off('stilts', a, 238); if (b.nearRoad(p.x, p.y, 78)) continue;
+      b.face('marshset', k++ % 3 === 1 ? MARSHSET.stilthouse2 : MARSHSET.stilthouse, p, a + Math.PI); b.yard.push({ ...p, r: 86 });
+      const q = b.off('stilts', a, 146); if (k % 2) b.face('marshset', MARSHSET.duckboard, q, a + Math.PI / 2);
+    } b.put('stall', 2, st.x + 90, st.y + 50, 0.1); b.put('stall', 1, st.x - 100, st.y + 40, -0.1);
+    b.put('marshset', MARSHSET.lamppole, st.x + 62, st.y - 40); b.put('marshset', MARSHSET.eelpots, st.x - 96, st.y - 62, 0.4);
     b.light(st.x + 88, st.y + 66, 150); b.light(st.x - 98, st.y + 56, 150); b.brazier(st.x + 10, st.y + 90); b.empty('stilts', 0.9);
     b.spot('trade', { x: st.x + 90, y: st.y + 86 }, '品を見る', { data: 'stilts', r: 30 });
     b.spot('npc', { x: st.x - 40, y: st.y - 30 }, '話す', { data: 'sinker', r: 30 });

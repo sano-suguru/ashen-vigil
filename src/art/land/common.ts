@@ -11,9 +11,10 @@ const pile = (m: VoxelModel, x: number, y: number, h: number, r = 1, dx = 0, dy 
 // ---- 火鉢：炎の根元の高さは constants.ts の BRAZIER_FIRE_Z ----
 /** 農地：折れた槍三本を縛り、鉄の籠を据えた陣の篝。 */
 function spearFire(): VoxelModel {
+  // 足は太く暗くする。細い木の色のままだと地面に溶け、火籠だけが宙に浮いて見える。
   const m = new VoxelModel(17, 17, 23), c = 8;
   floor(m, c, c, 6, 6, col([...SOIL, ...BURNT]), 2, 0.6);
-  for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.5, x = c + Math.cos(a) * 6, y = c + Math.sin(a) * 6; m.beam([x, y, 0], [c - Math.cos(a) * 3.4, c - Math.sin(a) * 3.4, 19], 0.6, wood); m.box(c - Math.cos(a) * 3.8, c - Math.sin(a) * 3.8, 20, c - Math.cos(a) * 3.8, c - Math.sin(a) * 3.8, 21, IRON[2]); }
+  for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.5, x = c + Math.cos(a) * 6, y = c + Math.sin(a) * 6; m.beam([x, y, 0], [c - Math.cos(a) * 3.4, c - Math.sin(a) * 3.4, 19], 1.15, (px, py, z) => jit(z % 5 === 0 ? 0x5a4428 : 0x33271b, px, py, z, 0.14)); m.box(c - Math.cos(a) * 3.8, c - Math.sin(a) * 3.8, 20, c - Math.cos(a) * 3.8, c - Math.sin(a) * 3.8, 21, IRON[2]); }
   m.cyl(c, c, 9, 10, 1.7, (_x, _y, z) => ROPE[z & 1]);
   for (let z = 11; z <= 16; z++) for (let i = 0; i < 40; i++) { const a = i / 6.366, r = 2.6 + (z - 11) * 0.42; if (z === 11 || z === 13 || z === 16 || i % 5 === 0) m.put(c + Math.cos(a) * r, c + Math.sin(a) * r, z, iron(i, 0, z)); }
   m.cyl(c, c, 11, 14, 2.6, (x, y, z) => (z === 14 ? (hh(x, y, z) < 0.5 ? C.emberHot : C.ember) : C.char[(x + y) % C.char.length])); m.beam([5, 9, 14], [10, 6, 16], 0.5, burnt); m.beam([7, 5, 14], [9, 11, 16], 0.5, burnt); return m;
