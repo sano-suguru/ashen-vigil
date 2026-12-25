@@ -7,7 +7,7 @@ import { SKILLS } from '../game/skills';
 import { MODS, modSlots } from '../game/mods';
 import { knows, learnAt, setSkill, skillSlots } from '../game/learn';
 import { canDrop, canTake, LINES, TALENT_LIST, TIER_NEED, lineCount, type Talent } from '../game/talents';
-import { buildIcon, modIcon, talentIcon } from './marks';
+import { buildIcon, modIcon, modIconSmall, talentIcon } from './marks';
 import { TAINTS } from '../game/taints';
 import { UNIQUES, UNIQUE_IDS } from '../game/uniques';
 import { knownKey, virtuesFor } from '../game/virtues';
@@ -26,7 +26,7 @@ import { BOSS_TAINT, buryBoss, bindBoss, affordable, posts, RITE, settleNamed, t
 import { NOTES, REMAINS } from '../game/story';
 import { BOSSES } from '../game/deep-bosses';
 import { btn, cls, el, img, text, width } from './dom';
-import { baseIcon, itemArt, miscIcon, skillIcon, uniqueArt } from './icons';
+import { baseIcon, itemArt, itemArtSmall, miscIcon, skillIcon, uniqueArt } from './icons';
 import { portrait } from './portrait';
 import { Vessel } from './vessel';
 import { costRow, itemCard, itemIcon, skillFacts } from './describe';
@@ -161,10 +161,10 @@ export class Ui {
   /** 遊びの合図のうち、文字で残す物。 */
   on(e: Fx): void {
     const g = this.g!;
-    if (e.k === 'takeitem') { const it = g.items.find((q) => q.id === e.id); if (it) this.line(itemArt(it), itemName(it), `rank${it.rank}`); }
+    if (e.k === 'takeitem') { const it = g.items.find((q) => q.id === e.id); if (it) this.line(itemArtSmall(it), itemName(it), `rank${it.rank}`); }
     if (e.k === 'takemat' && e.text && e.text !== 'lost') this.line(miscIcon(e.text), `${MAT_NAMES[e.text as never]} +${e.n}`, 'small');
-    if (e.k === 'takemod') this.line(modIcon(e.text!), `変化「${MODS[e.text!].name}」`, 'rank3');
-    if (e.k === 'takeflask') this.line(miscIcon('flask'), '薬を補った', 'small');
+    if (e.k === 'takemod') this.line(modIconSmall(e.text!), `変化「${MODS[e.text!].name}」`, 'rank3');
+    if (e.k === 'takeflask') this.line(miscIcon('phial'), '薬を補った', 'small');
     if (e.k === 'levelup') { this.bigTitle(`レベル ${e.n}`, this.learned(e.n!)); }
     if (e.k === 'bossstart') this.bigTitle(BOSSES[e.text!].title, BOSSES[e.text!].line);
     if (e.k === 'hordestart') { this.building = null; this.bigTitle(hordeKind(e.text!).name, e.n ? 'また来る。灯を守れ' : '灯を守れ'); }
@@ -342,17 +342,17 @@ export class Ui {
     const card = el('div', 'card'), show = (t: Talent): void => {
       this.talentAt = t.id; const n = g.talents[t.id] ?? 0, need = TIER_NEED[t.tier], line = LINES.find((l) => l.id === t.line)!;
       const how = canTake(g.talents, t) ? (g.points > 0 ? '選ぶと身に付く' : 'レベルが上がると選べる') : n >= t.max ? '身に付いている' : `「${line.name}」の浅い段から、合わせて ${need} つ選ぶと届く`;
-      card.replaceChildren(el('div', 'head', img(talentIcon(t.id, t.line), 'mark big'), el('div', '', el('div', n ? 'gold' : '', t.name), el('div', 'sub', `${line.name}${t.max > 1 ? `・${n}/${t.max}` : ''}`))), el('div', '', t.text), el('div', 'sub', how), el('div', 'lore', line.desc));
+      card.replaceChildren(el('div', 'head', img(talentIcon(t.id), 'mark big'), el('div', '', el('div', n ? 'gold' : '', t.name), el('div', 'sub', `${line.name}${t.max > 1 ? `・${n}/${t.max}` : ''}`))), el('div', '', t.text), el('div', 'sub', how), el('div', 'lore', line.desc));
     };
     const grid = el('div', 'lines');
     for (const l of LINES) {
-      const col = el('div', 'line', el('h3', '', l.name, el('b', '', `${lineCount(g.talents, l.id)}`)));
+      const col = el('div', 'line', el('h3', '', l.name, lineCount(g.talents, l.id) ? el('b', '', `${lineCount(g.talents, l.id)}`) : null));
       for (let tier = 0; tier < TIER_NEED.length; tier++) {
         const row = el('div', `tier${lineCount(g.talents, l.id) >= TIER_NEED[tier] ? '' : ' far'}`);
         for (const t of TALENT_LIST.filter((q) => q.line === l.id && q.tier === tier)) {
           const n = g.talents[t.id] ?? 0, take = canTake(g.talents, t) && g.points > 0;
-          const b = btn([img(talentIcon(t.id, t.line), 'mark'), t.max > 1 ? el('span', 'n', `${n}/${t.max}`) : ''], () => { show(t); if (!canTake(g.talents, t) || g.points <= 0) return; g.talents[t.id] = n + 1; g.points--; g.refresh(); this.host.sound('select'); this.again(); }, `niche${n ? ' rank2' : ''}${take ? ' take' : ''}${!n && !take ? ' dim' : ''}`);
-          b.setAttribute('aria-label', `${t.name}。${t.text}`); b.addEventListener('mouseenter', () => show(t)); b.addEventListener('focus', () => show(t));
+          const b = btn([img(talentIcon(t.id), 'mark'), t.max > 1 ? el('span', 'pips', ...Array.from({ length: t.max }, (_, i) => el('i', i < n ? 'on' : ''))) : ''], () => { show(t); if (!canTake(g.talents, t) || g.points <= 0) return; g.talents[t.id] = n + 1; g.points--; g.refresh(); this.host.sound('select'); this.again(); }, `niche${n ? ' rank2' : ''}${take ? ' take' : ''}${!n && !take ? ' dim' : ''}`);
+          b.setAttribute('aria-label', `${t.name}${t.max > 1 ? `（${n}/${t.max}）` : ''}。${t.text}`); b.addEventListener('mouseenter', () => show(t)); b.addEventListener('focus', () => show(t));
           b.addEventListener('contextmenu', (e) => { e.preventDefault(); if (canDrop(g.talents, t)) { g.talents[t.id]--; g.points++; g.refresh(); this.again(); } });
           row.append(b);
         }
@@ -412,7 +412,7 @@ export class Ui {
         if (!this.pickItem || !worn.includes(this.pickItem)) this.pickItem = worn[0] ?? null;
         const it = this.pickItem;
         box.append(el('div', 'scroll list', ...worn.map((i) => btn([itemIcon(i), el('span', 'nm', el('span', `rank${i.rank}`, itemName(i)), i.taint ? el('span', 'taint', `「${TAINTS[i.taint].name}」`) : null)], () => { this.pickItem = i; this.again(); }, i === it ? 'sel' : ''))),
-          el('div', 'scroll list', el('div', 'small', '一つの装備に一つ。いつでも外せる。'), it?.taint ? btn('外す', () => { unbind(g, it); this.again(); }) : null, ...(g.taints.length ? [...new Set(g.taints)].map((t) => btn([img(miscIcon('taint')), el('span', 'nm', `${TAINTS[t].name}${g.taints.filter((q) => q === t).length > 1 ? ` ×${g.taints.filter((q) => q === t).length}` : ''}`, el('span', 'small up', TAINTS[t].gain), el('span', 'small down', TAINTS[t].loss))], () => { if (it) this.pay(bind(g, it, t)); })) : [el('div', '', '宿す穢れがない。強い敵の亡骸に残る。')])));
+          el('div', 'scroll list', el('div', 'small', '一つの装備に一つ。いつでも外せる。'), it?.taint ? btn('外す', () => { unbind(g, it); this.again(); }) : null, ...(g.taints.length ? [...new Set(g.taints)].map((t) => btn([img(miscIcon('taint'), 'mi'), el('span', 'nm', `${TAINTS[t].name}${g.taints.filter((q) => q === t).length > 1 ? ` ×${g.taints.filter((q) => q === t).length}` : ''}`, el('span', 'small up', TAINTS[t].gain), el('span', 'small down', TAINTS[t].loss))], () => { if (it) this.pay(bind(g, it, t)); })) : [el('div', '', '宿す穢れがない。強い敵の亡骸に残る。')])));
       }
     });
   }
