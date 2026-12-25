@@ -54,7 +54,7 @@ export class Player {
     const boss = (): { x: number; y: number } | null => g.zone.packs.find((p) => p.boss && !g.flags[`slain:${p.boss}`]) ?? null;
     while (g.tally.time - t0 < limit * (this.fresh ? 1.6 : 1)) {
       // 主と相打ちになった後は、起き上がるまで待つ。前の場所のままで片付いたと数えないため。
-      if (g.tally.deaths > dead) { dead = g.tally.deaths; bot.falls++; }
+      if (g.tally.deaths > dead) { dead = g.tally.deaths; bot.falls++; if (!this.fresh && this.lord(id) && dead - d0 >= 3) break; } // 三度退けられたら、同じ装備で挑み続けずに帰って鍛え直す
       if (g.hero.dead > 0) { this.tick(null, false, 30); continue; }
       if (g.zone.id !== id) { if (this.hordeDue()) break; g.enter(id, g.flags[`post:${id}`] === 1 ? 'post' : 'in'); }
       if (g.zoneStamp !== zone) { zone = g.zoneStamp; aim = null; none = false; bad = new Set(); navAt = -1; }
@@ -203,7 +203,7 @@ export class Player {
       for (let k = 0; k < 4 && !this.clear(land.id, 1100).done; k++) if (this.hordeDue()) this.night();
       for (const s of small(land.id)) for (let k = 0; k < 3; k++) { if (this.hordeDue()) this.night(); if (this.clear(s, 500).done) break; }
       for (const s of land.sites) {
-        for (let k = 0; k < 6 && !g.flags[`slain:${g_lord(s)}`]; k++) {
+        for (let k = 0; k < 16 && !g.flags[`slain:${g_lord(s)}`]; k++) {
           if (g.tally.deaths > limitDeaths) return this.stop('倒れすぎた');
           if (this.hordeDue()) this.night(); else this.home();
           this.clear(s);

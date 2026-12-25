@@ -25,8 +25,8 @@ export const canAim = (a: Aim, kind: ItemKind): boolean => AFFIXES.filter((x) =>
 
 const tier = (g: Game): number => 1 + g.level * 0.09;
 const c = (o: Partial<Mats>, k: number): Partial<Mats> => Object.fromEntries(Object.entries(o).map(([m, n]) => [m, Math.ceil((n as number) * k)])) as Partial<Mats>;
-export const forgeCost = (g: Game): Partial<Mats> => c({ iron: 6, dust: 8 }, tier(g));
-export const temperCost = (g: Game, it: Item): Partial<Mats> => c({ iron: 2 + it.rank * 2, dust: 3 + it.rank * 3 }, tier(g) * (0.5 + Math.min(1.5, (g.level - it.level) * 0.12)));
+export const forgeCost = (g: Game): Partial<Mats> => c({ iron: 4, dust: 14 }, tier(g));
+export const temperCost = (g: Game, it: Item): Partial<Mats> => c({ iron: 1 + it.rank, dust: 5 + it.rank * 5 }, tier(g) * (0.5 + Math.min(1.5, (g.level - it.level) * 0.12)));
 export const changeCost = (g: Game, it: Item): Partial<Mats> => c({ dust: 5 }, tier(g) * (1 + (it.forged ?? 0) * 0.35));
 export const uniqueCost = (g: Game): Partial<Mats> => c({ iron: 26, dust: 70 }, tier(g));
 
