@@ -268,6 +268,41 @@ function measures(): VoxelModel {
   for (let z = 4; z < 33; z += 3) { m.put(3, 8, z, 0xd8c9a0); m.put(50, 8, z, 0xd8c9a0); } return m;
 }
 
+// ───────────────────────── 剣拾いの子（剣塚の底）
+const clayC: Col = (x, y, z) => jit(pick(hh(x >> 2, y >> 2, z >> 1, 3) < 0.35 ? [0x4d3f30, 0x44382b] : [0x5f4c38, 0x6a563f, 0x54432f], x, y, z), x, y, z, 0.14);
+/** 値の札。 */
+const priceTag = (m: VoxelModel, x: number, y: number, z: number, n: number): void => { m.put(x, y, z + 1, 0x907748); m.box(x, y, z - 3, x + 1, y, z, () => 0xe4d6b0); for (let i = 0; i < n; i++) m.put(x + (i & 1), y, z - 1 - (i >> 1), 0x3a2f27); };
+/** 拾った剣を並べた売り台。柄を客の側へ向け、一本ずつ値の札が付く。 */
+function swordrack(down: boolean): VoxelModel {
+  const m = new VoxelModel(48, down ? 30 : 20, down ? 24 : 34);
+  if (down) { for (const [a, b] of [[[2, 8, 1], [42, 3, 1]], [[8, 24, 1], [45, 17, 2]], [[4, 5, 1], [10, 26, 1]]] as [V, V][]) m.beam(a, b, 1.1, timberC); for (let i = 0; i < 9; i++) { const x = 9 + i * 3.8, y = 8 + (i * 7) % 15, q = i * 2.3, c = Math.cos(q), n = Math.sin(q) * 0.7; m.beam([x - c * 6, y - n * 6, 1 + (i % 2)], [x + c * 7, y + n * 7, 1 + (i % 3)], 0.8, (a, b, z) => (hh(a, b, z, i) < 0.2 ? 0x7a4c36 : i % 3 ? 0xb4bfca : 0x848b92)); m.beam([x - c * 6 - n * 3, y - n * 6 + c * 3, 2], [x - c * 6 + n * 3, y - n * 6 - c * 3, 2], 0.6, () => (i % 2 ? 0x9a7440 : 0x4a4f58)); m.beam([x - c * 7, y - n * 7, 2], [x - c * 10, y - n * 10, 2], 0.6, () => 0x4a3426); } for (const [i, x] of [8, 24, 39].entries()) planted(m, x, 20 - i * 5, 0, 12, 2, i + 3, 2 - i * 2, 0.8); for (let i = 0; i < 6; i++) m.box(5 + i * 7, 9 + (i * 5) % 14, 0, 7 + i * 7, 10 + (i * 5) % 14, 0, () => 0xd8caa4); return m; }
+  for (const x of [2, 44]) { m.beam([x, 4, 0], [x, 9, 27], 1.2, timberC); m.beam([x, 16, 0], [x, 9, 27], 1.2, timberC); } m.box(0, 13, 8, 47, 15, 9, timberC); m.box(0, 5, 21, 47, 7, 22, timberC); m.box(1, 12, 4, 46, 18, 5, oakC); for (let x = 1; x < 47; x++) if (x % 6 < 3) m.box(x, 16, 9, x, 16, 11, () => (x % 6 === 0 ? 0x7c3a2c : 0x94503a));
+  for (let i = 0; i < 9; i++) { const x = 5 + i * 4.8, l = 17 + ((i * 5) % 4) * 1.6, top = 6 + l, at = (t: number): V => [Math.round(x), Math.round(15 - (t / l) * 8.4), Math.round(6 + t)]; if (i === 6) { priceTag(m, Math.round(x), 16, 8, 6); continue; } // 一本だけ、台が空いている
+    for (let t = 0; t < l; t += 0.5) { const [px, py, pz] = at(t); m.put(px, py, pz, i % 3 ? (t % 5 < 1 ? 0x7a4c36 : 0xa4b0bd) : 0x7e858c); m.put(px + 1, py, pz, i % 3 ? 0xd4dde6 : hh(px, 0, pz) < 0.4 ? 0x8a573c : 0x979da3); } const h = at(l); for (let u = -2; u <= 3; u++) m.put(h[0] + u, h[1], h[2], i % 2 ? 0x9a7440 : 0x4a4f58); for (let k = 1; k < 5; k++) { m.put(h[0], h[1], h[2] + k, k === 4 ? (i % 2 ? 0xb48a4c : 0x5a606a) : 0x4a3426); m.put(h[0] + 1, h[1], h[2] + k, k === 4 ? (i % 2 ? 0xb48a4c : 0x5a606a) : 0x3c2a1f); } priceTag(m, h[0] + (i % 2 ? 2 : -2), h[1] + 1, Math.round(top) - 1, (i * 3) % 5 + 1); }
+  return m;
+}
+/** 塚を支える土の柱。上の野から突き刺さった剣が、天井ごと貫いている。 */
+function earthpier(down: boolean): VoxelModel {
+  const m = new VoxelModel(down ? 40 : 28, down ? 34 : 28, down ? 30 : 38), c = 13.5;
+  if (down) { for (let x = 0; x < 40; x++) for (let y = 0; y < 34; y++) { const h = 7.5 * (1 - Math.hypot((x - 17) / 19, (y - 17) / 15)) + hh(x >> 1, y >> 1, 0, 5) * 2 - 0.6; for (let z = 0; z < h; z++) m.put(x, y, z, clayC(x, y, z)); } for (let i = 0; i < 9; i++) planted(m, 8 + (i * 7) % 24, 7 + (i * 5) % 20, 5 + (i % 3), 12, 2, i, Math.cos(i * 2.1) * 3, Math.sin(i * 2.1) * 1.6, i % 3 === 0); return m; }
+  for (let z = 0; z < 36; z++) { const k = z / 35, r = 6.2 + Math.abs(k - 0.46) ** 1.7 * 15; for (let x = 0; x < 28; x++) for (let y = 0; y < 28; y++) { const d = Math.hypot(x - c, y - c) + hh(x >> 1, y >> 1, z >> 1, 6) * 1.6 + Math.sin(Math.atan2(y - c, x - c) * 5 + z * 0.3) * 0.6; if (d < r && !(z > 32 && hh(x >> 1, y >> 1, 0, 2) < (z - 32) * 0.3)) m.put(x, y, z, hh(x >> 1, y >> 1, z >> 1, 9) < 0.06 ? boneC(x, y, z) : clayC(x, y, z)); } }
+  for (let i = 0; i < 5; i++) { const q = i * 1.3; for (let z = 34; z > 14 + i * 3; z--) m.put(Math.round(c + Math.cos(q + z * 0.05) * (6.4 + Math.abs(z / 35 - 0.46) ** 1.7 * 15)), Math.round(c + Math.sin(q + z * 0.05) * (6.4 + Math.abs(z / 35 - 0.46) ** 1.7 * 15)), z, 0x7a6248); }
+  for (let i = 0; i < 4; i++) { const q = i * 1.7 + 0.4, z0 = 33 - i * 4, r = 5, len = 13 + (i % 3) * 3, a: V = [c + Math.cos(q) * r, c + Math.sin(q) * r, z0], b: V = [c + Math.cos(q) * 12.4, c + Math.sin(q) * 12.4, Math.max(1, z0 - len)]; m.beam(a, b, 0.95, (x, y, z) => (hh(x >> 1, y >> 1, z >> 1, i) < 0.16 ? 0x7a4c36 : i % 3 ? 0x9aa5b1 : 0x6f767e)); } return m;
+}
+/** 子どもの掘った穴。板で支えた口は、大人の肩の幅の半分。掘り出した土と、籠と、置いたままの小さな灯。 */
+function dighole(): VoxelModel {
+  const m = new VoxelModel(62, 46, 54); for (let x = 0; x < 62; x++) for (let y = 0; y < 34; y++) { const e = Math.hypot((x - 30) / 30, (y - 17) / (y > 17 ? 16 : 17)), h = 29 * Math.max(0, 1 - e ** 1.7) + hh(x >> 1, y >> 1, 0, 7) * 2.4 - 1; for (let z = 0; z < h; z++) { const tun = Math.hypot((x - 30) / 5, (z - 5) / 7) < 1 && y > 12; if (!tun) m.put(x, y, z, clayC(x, y, z)); else if (y < 15) m.put(x, y, z, VOID); } }
+  for (const x of [23, 36]) m.box(x, 30, 0, x + 1, 33, 13, timberC); m.box(21, 30, 13, 39, 33, 15, timberC); for (let y = 15; y < 30; y++) for (const x of [25, 35]) for (let z = 0; z < 10; z++) m.put(x, y, z, clayC(x, y, z)); for (let i = 0; i < 4; i++) m.put(28 + i, 35 + i, 0, 0x6a5a48);
+  for (let i = 0; i < 9; i++) { const q = -2.6 + i * 0.34, x = 30 + Math.cos(q) * (12 + i % 3 * 5), y = 16 + Math.sin(q) * 8, z = 29 * Math.max(0, 1 - Math.hypot((x - 30) / 30, (y - 17) / 17) ** 1.7); planted(m, x, y, Math.max(1, z - 2), 11, 2, i, Math.cos(q) * 3, 0.6, i % 2 === 0); }
+  m.cyl(46, 38, 0, 4, 3.6, (x, y, z) => (z === 4 ? clayC(x, y, z) : (x + y + z) % 2 ? 0x8a7044 : 0x6e5836)); m.beam([14, 40, 1], [8, 31, 14], 0.6, oakC); m.box(12, 39, 0, 16, 42, 1, ironC); m.box(19, 37, 0, 20, 38, 2, () => 0xcabf9c); m.put(19, 37, 3, 0xffc860); m.light(19, 37, 4, 40); return m;
+}
+/** 子どもの寝床。敷いた外套と、薬の空き瓶と、五十九枚まで積んだ銅貨。 */
+function nest(): VoxelModel {
+  const m = new VoxelModel(40, 30, 14); for (let x = 0; x < 26; x++) for (let y = 2; y < 27; y++) { const d = Math.hypot((x - 12.5) / 12.5, (y - 14) / 12); if (d < 1) for (let z = 0; z < 2 + (d > 0.7 ? 3 - Math.abs(d - 0.85) * 14 : 0); z++) m.put(x, y, z, pick(C.thatch, x, y, z)); } for (let x = 5; x < 21; x++) for (let y = 7; y < 22; y++) if (Math.hypot((x - 13) / 8, (y - 14) / 8) < 1) m.put(x, y, 2 + ((x + y) % 5 === 0 ? 1 : 0), jit(x % 7 === 0 ? 0x39424a : 0x4d5a63, x, y, 0, 0.12));
+  m.ell(9, 10, 4, 2, 1.4, 2.4, (x, y, z) => pick(C.thatch, x, y, z)); m.ell(9, 10, 7, 1.4, 1.4, 1.4, (x, y, z) => pick(C.thatch, x, y, z)); m.box(8, 10, 5, 10, 11, 5, () => 0x8a3a30); // 藁の人形
+  m.box(26, 6, 0, 38, 18, 2, stoneC(71)); for (let i = 0; i < 6; i++) { const x = 28 + (i % 3) * 4, y = 9 + Math.floor(i / 3) * 5, h = i === 5 ? 4 : 5; for (let k = 0; k < h; k++) m.box(x, y, 3 + k, x + 1, y + 1, 3 + k, () => (k % 2 ? 0xb4743c : 0x8c5830)); } for (let i = 0; i < 6; i++) { const x = 27 + i * 2, y = 21 + (i % 2) * 2; m.box(x, y, 0, x, y, 2 + (i % 2), () => (i % 3 ? 0x5c7a68 : 0x6e8494)); m.put(x, y, 3 + (i % 2), 0x5a4634); } m.beam([28, 26, 0], [32, 27, 0], 0.5, () => 0x5c7a68); return m;
+}
+
 const F = FIELDHOLD;
 const MAKE: Readonly<Record<number, () => VoxelModel>> = {
   [F.GATEHOUSE]: gatehouse, [F.GATEPOST]: () => gatepost(false), [F.GATEPOST_DOWN]: () => gatepost(true), [F.GRILLE]: () => grille(false), [F.GRILLE_DOWN]: () => grille(true), [F.WINDLASS]: () => windlass(false), [F.WINDLASS_DOWN]: () => windlass(true), [F.BEACON]: beacon,
@@ -275,5 +310,6 @@ const MAKE: Readonly<Record<number, () => VoxelModel>> = {
   [F.PARAPET]: () => parapet(false), [F.PARAPET_DOWN]: () => parapet(true), [F.KEGS]: () => kegs(false), [F.KEGS_BLOWN]: () => kegs(true), [F.BRIDGEGATE]: bridgegate, [F.DECK]: deck,
   [F.CHAINPOST]: () => chainpost(false), [F.CHAINPOST_DOWN]: () => chainpost(true), [F.CAGE]: () => cage(false), [F.CAGE_DOWN]: () => cage(true), [F.CELLBLOCK]: cellblock, [F.KEYBOARD]: keyboard, [F.WARDERDESK]: warderdesk,
   [F.WINDER]: () => winder(false), [F.WINDER_DOWN]: () => winder(true), [F.LOAD]: () => load(false), [F.LOAD_DOWN]: () => load(true), [F.ROPEWHEEL]: ropewheel, [F.HEMPBALES]: hempbales, [F.HANKRACK]: hankrack, [F.MEASURES]: measures,
+  [F.SWORDRACK]: () => swordrack(false), [F.SWORDRACK_DOWN]: () => swordrack(true), [F.EARTHPIER]: () => earthpier(false), [F.EARTHPIER_DOWN]: () => earthpier(true), [F.DIGHOLE]: dighole, [F.NEST]: nest,
 };
 export function fieldhold(v: number): VoxelModel { const f = MAKE[v]; if (!f) throw new Error(`fieldhold:${v} の形がない`); return f(); }

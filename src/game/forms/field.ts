@@ -1,6 +1,6 @@
 // 農地と古戦場の主の、最後の形。
 import { charge, pose, face, dmgOf, reachOf, type Move } from '../foes';
-import { crash, loads } from '../bosses';
+import { crash, leapTo, loads } from '../bosses';
 import { circle, line, foeStrike, inShape, type Shape } from '../combat';
 import { FAR, steps } from './steps';
 
@@ -50,5 +50,13 @@ export const FIELD_FORMS: Record<string, Move['run']> = {
       f.z = 0; f.immune = 0; g.tells = g.tells.filter((t) => t !== lane); loads(g, f, s); yield 0.12;
     }
     pose(f, 'stagger', 2.4); yield 2.4;
+  },  // 束をほどいて残らず放り、塚の底いっぱいに剣の扇を開く。二度目は間を埋め、三度目は手元へ帰る。足りない一本は、天井から自分の上へ落ちて来る。
+  *swordchild(g, f) {
+    yield* leapTo(g, f, { r: 46, air: 0.35, rec: 0.1, at: { x: f.homeX, y: f.homeY }, type: 'cut', pose: 'chop' });
+    const { x, y } = f, a0 = face(g, f), fan = (o: number): Shape[] => Array.from({ length: 10 }, (_, i) => line(x, y, a0 + ((i + o) / 10) * 6.283, 330, 18)), [A, B] = [fan(0), fan(0.5)];
+    const fall = (q: Shape): void => { for (const d of [95, 185, 285]) g.fx({ k: 'sword', x: x + Math.cos(q.dir) * d, y: y + Math.sin(q.dir) * d, r: 26, type: 'cut' }); }, home = (q: Shape): void => { g.fx({ k: 'thrust', x: x + Math.cos(q.dir) * q.r, y: y + Math.sin(q.dir) * q.r, a: q.dir + Math.PI, r: q.r, type: 'cut' }); };
+    for (const [i, s] of [A, B, A].entries()) { yield* steps(g, f, [{ s, wind: i ? 0.95 : 1.15 }], { type: 'cut', fx: 'sword', pose: i < 2 ? 'chop' : 'guard', rec: 0.05, show: i < 2 ? fall : home }); }
+    pose(f, 'guard', 1.4); const c = circle(x, y, 118); g.tell(f, c, 1.1, false, false, 'shadow').cast = 'rock'; yield 1.1;
+    foeStrike(g, f, c, dmgOf(f) * 1.4, 'pierce', { push: 240, heavy: true }); g.fx({ k: 'sword', x, y, r: 118, type: 'cut' }); g.fx({ k: 'quake', x, y }); g.smash(c); pose(f, 'stagger', 2.6); yield 2.6;
   },
 };

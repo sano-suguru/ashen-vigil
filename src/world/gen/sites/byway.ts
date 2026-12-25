@@ -2,7 +2,7 @@
 import type { Barrier } from '../carve';
 import type { Biome } from '../../terrain';
 import { type Build, type SiteDef, B_ASH, B_BATTLE, B_FARM, B_FOREST, B_HIGH, B_SWAMP, G_GRASS, G_GRAVE, G_OLDROAD, G_PAVE, G_ROAD, G_ROCK, G_RUIN, G_SWAMP, G_VILLAGE } from '../site';
-import { arena } from '../arena';
+import { arena, hasArena } from '../arena';
 import { furnish, type SmallLook } from './small';
 
 /** 奥の間を開ける仕掛け。pulls 三つの楔を抜く／lamps 灯を継ぐ／wards 番の群れを倒す／graves 名のない墓を探す／call 鐘で呼び集めて凌ぐ／order 書き置きの順に印へ触れる／race 三つの火を、消える前にそろえる。 */
@@ -63,7 +63,8 @@ export function bywaySite(o: Byway): SiteDef {
     },
     build(b) {
       const i0 = b.stage('in'), z = b.stage('z'); b.brazier(i0.x + 60, i0.y - 40, 160);
-      for (const id of [...rooms, 'y', 'z']) dressRoom(b, id, o.look);
+      // 主の間は、専用の作りがあれば汎用の飾りを置かない。
+      for (const id of [...rooms, 'y', ...(o.up && !o.next && hasArena(o.owner) ? [] : ['z'])]) dressRoom(b, id, o.look);
       rooms.forEach((id, i) => { b.pack(id, o.foes[i % o.foes.length], { k0: 0.15, k1: 0.65, ...(i === 3 || i === 6 ? { rank: 1 } : {}) }); });
       trick(b, o);
       b.chest('y', 2); b.chest('b', 1); b.chest('d', 1); if ('g' in shape.stages) b.chest('g', 2); b.note('c', o.note, stone ? ['gravestone', 3, 0] : ['relic', 0, 0]); if (o.note2) b.note('e', o.note2);

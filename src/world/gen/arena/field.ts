@@ -76,4 +76,15 @@ const ropewife: Arena = (b, id, a) => {
   for (let i = 0; i < 10; i++) { const p = at(b.rng.range(-220, 220), b.rng.range(-190, 190)); if (b.z.fits(p.x, p.y, 9)) b.relic(b.rng.pick(['emptysack', 'sack', 'remains', 'candles'] as const), p.x, p.y); }
 };
 
-export const FIELD_ARENAS: Readonly<Record<string, Arena>> = { warden, swordheap, rider, turnkey, ropewife };
+/** 剣塚の底：子どもが掘り広げた、低い穴蔵。上の野の剣が貫いた土の柱が、天井を支えている。入口の側には、値を付けた剣の売り台が並ぶ。 */
+const swordchild: Arena = (b, id, a) => {
+  const { at, set, post } = floor(b, id, a);
+  { const p = set(F.DIGHOLE, 262, 96, 0.35); b.light(p.x, p.y, 260, 90); } set(F.NEST, 214, -128, -0.5);
+  for (const [u, v] of [[-112, 92], [-52, -128], [84, 128], [128, -92], [8, 246]] as const) post(F.EARTHPIER, u, v, u * 0.05 + v, 19); set(F.EARTHPIER_DOWN, 150, 26, 1, { low: true });
+  for (const [u, v, t] of [[-176, -118, 2.5], [-168, 172, 3.8], [40, -232, -1.4]] as const) post(F.SWORDRACK, u, v, t, 24); set(F.SWORDRACK_DOWN, -30, 150, 0.8, { low: true });
+  for (const [u, v] of [[-206, 40], [-86, -226], [150, -186], [96, 226]] as const) { const p = at(u, v); b.brazier(p.x, p.y, 225); }
+  // 拾いきれなかった剣は、奥の穴へ近いほど少ない。
+  for (let i = 0; i < 26; i++) { const t = b.rng.range(0, 1), p = at(150 - t * 370, b.rng.range(-240, 240)); if (b.z.fits(p.x, p.y, 9)) b.decor('fieldhold', F.SWORDTUFT, p.x, p.y); }
+};
+
+export const FIELD_ARENAS: Readonly<Record<string, Arena>> = { warden, swordheap, rider, turnkey, ropewife, swordchild };
