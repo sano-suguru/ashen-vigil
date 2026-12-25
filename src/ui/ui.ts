@@ -24,7 +24,9 @@ import { BOSS_TAINT, buryBoss, bindBoss, affordable, posts, RITE, settleNamed, t
 import { NOTES, REMAINS } from '../game/story';
 import { BOSSES } from '../game/deep-bosses';
 import { btn, cls, el, img, text, width } from './dom';
-import { baseIcon, miscIcon, skillIcon } from './icons';
+import { baseIcon, itemArt, miscIcon, skillIcon, uniqueArt } from './icons';
+import { portrait } from './portrait';
+import { Vessel } from './vessel';
 import { costRow, itemCard, itemIcon, skillFacts } from './describe';
 import { MapView } from './map';
 import { ACTIONS, keyName, resetKeys, saveSettings, type Action, type Settings } from '../settings';
@@ -64,22 +66,22 @@ export class Ui {
 
   private top = el('div', 'top'); private clock = el('div', 'clock'); private goalE = el('div', 'goal'); private mats = el('div', 'mats');
   private side = el('div', 'side'); private placeE = el('div', 'place-name');
-  private bars = el('div', 'bars'); private hp = el('div', 'fill hp'); private hpLate = el('div', 'fill late'); private wardE = el('div', 'fill ward'); private hpT = el('div', 'num'); private sp = el('div', 'fill sp'); private spT = el('div', 'num'); private xp = el('div', 'fill xp');
+  private bars = el('div', 'dock'); private blood = new Vessel('blood'); private lamp = new Vessel('lamp'); private hpT = el('div', 'num hp'); private spT = el('div', 'num sp'); private xp = el('div', 'fill xp');
   private slots: { e: HTMLElement; im: HTMLImageElement; cd: HTMLElement; key: HTMLElement; id: string }[] = [];
-  private flask = el('div', 'slot flask', img(miscIcon('flask'))); private flaskN = el('div', 'n'); private lv = el('div', 'lv');
-  private big = el('div', 'bossbar'); private bigName = el('div', 'nm'); private bigFill = el('div', 'fill hp'); private bigNote = el('div', 'sub');
+  private flask = el('div', 'slot flask', img(miscIcon('flask'))); private flaskN = el('div', 'n'); private lv = el('div', 'lv'); private sky = el('div', 'sky', el('i'));
+  private big = el('div', 'bossbar'); private bigName = el('div', 'nm'); private bigFill = el('div', 'fill hp'); private bigLate = el('div', 'fill late'); private bigLag = 1; private bigNote = el('div', 'sub');
   private toast = el('div', 'toasts'); private log = el('div', 'log'); private prompt = el('div', 'prompt'); private say = el('div', 'speech iron');
   private hint = el('div', 'hint'); private build = el('div', 'buildbar'); private veil = el('div', 'veil'); private hurt = el('div', 'hurt'); private title = el('div', 'bigtitle');
-  private late = 1;
+  private late = 1; private lampLate = 1;
 
   constructor(private host: UiHost) {
-    this.top.append(this.clock, this.goalE, this.mats);
-    this.side.append(this.placeE, this.map.mini);
+    this.top.append(el('div', 'when', this.sky, this.clock), this.goalE, this.mats);
+    this.side.append(el('div', 'glass iron-rim', this.map.mini), this.placeE);
     const skills = el('div', 'slots');
     for (let i = 0; i < 6; i++) { const im = img(''), cd = el('div', 'cd'), key = el('div', 'key'), e = el('div', 'slot', im, cd, key); this.slots.push({ e, im, cd, key, id: '' }); skills.append(e); }
-    this.flask.append(this.flaskN, el('div', 'key'));
-    this.bars.append(el('div', 'bar', this.hpLate, this.hp, this.wardE, this.hpT), el('div', 'bar thin', this.sp, this.spT), el('div', 'row', this.lv, skills, this.flask), el('div', 'xpbar', this.xp));
-    this.big.append(this.bigName, el('div', 'bar', this.bigFill), this.bigNote);
+    this.flask.append(this.flaskN, el('div', 'key')); skills.append(this.flask);
+    this.bars.append(this.blood.canvas, this.lamp.canvas, this.hpT, this.spT, skills, this.lv, el('div', 'xpbar', this.xp));
+    this.big.append(this.bigName, el('div', 'crest', el('div', 'bar', this.bigLate, this.bigFill)), this.bigNote);
     this.root.append(this.hurt, this.top, this.side, this.big, this.log, this.toast, this.title, this.hint, this.prompt, this.say, this.bars, this.build, this.veil);
   }
 
@@ -105,9 +107,9 @@ export class Ui {
     text(this.placeE, g.zone.name);
     this.map.update(g);
     const hk = h.hp / st.hp; this.late = hk > this.late ? hk : Math.max(hk, this.late - real * 0.45);
-    width(this.hp, hk); width(this.hpLate, this.late); width(this.wardE, h.ward / st.hp); text(this.hpT, `${Math.ceil(h.hp)}/${Math.round(st.hp)}`);
-    width(this.sp, h.spirit / st.spirit); text(this.spT, String(Math.floor(h.spirit))); width(this.xp, g.xp / xpNeed(g.level));
-    text(this.lv, String(g.level)); cls(this.lv, 'more', g.points > 0); this.lv.title = '段階';
+    this.blood.draw(real, hk, this.late, h.ward / st.hp, hk < 0.3 && h.dead <= 0); text(this.hpT, String(Math.max(0, Math.ceil(h.hp))));
+    const sk = h.spirit / st.spirit; this.lampLate = Math.max(sk, this.lampLate - real * 0.6); this.lamp.draw(real, sk, this.lampLate); text(this.spT, String(Math.floor(h.spirit))); width(this.xp, g.xp / xpNeed(g.level));
+    text(this.lv, String(g.level)); cls(this.lv, 'more', g.points > 0); this.lv.title = 'レベル'; this.sky.style.setProperty('--t', String(g.time / DAY_LEN));
     cls(this.hurt, 'on', hk < 0.3 && h.dead <= 0);
     const keys = ['右', keyName(k.s2), keyName(k.s3), keyName(k.s4), keyName(k.s5), keyName(k.s6)], open = skillSlots(g.level);
     this.slots.forEach((s, i) => {
@@ -124,7 +126,7 @@ export class Ui {
     text(this.flaskN, String(h.flasks)); text(this.flask.lastElementChild as HTMLElement, keyName(k.flask)); cls(this.flask, 'no', h.flasks <= 0);
     // 主と大群の棒。
     const b = g.boss, hd = g.horde;
-    this.big.hidden = !b && !hd;
+    this.big.hidden = !b && !hd; const bk = hd ? hd.hp / hd.max : b ? b.hp / b.max : 1; this.bigLag = bk > this.bigLag ? bk : Math.max(bk, this.bigLag - real * 0.25); width(this.bigLate, this.bigLag);
     if (hd) { text(this.bigName, hordeKind(hd.kind).name); width(this.bigFill, hd.hp / hd.max); cls(this.bigFill, 'lamp', true); text(this.bigNote, hd.lull > 0 ? `静まっている　あと ${Math.ceil(hd.lull)} 秒　／　直す・置く・灯に触れて迎える` : `${hd.bout + 1} / ${hd.bouts.length} の寄せ　／　残る死者 ${hd.left.length + g.foes.filter((f) => f.horde && f.state !== 'dead').length}`); } else if (b) { text(this.bigName, b.name ?? BOSSES[b.boss!]?.title ?? ''); width(this.bigFill, b.hp / b.max); cls(this.bigFill, 'lamp', false); text(this.bigNote, ''); }
     // 触れる物の案内。
     const n = g.near, at = n?.spot ?? n?.portal ?? n?.struct ?? n?.drop;
@@ -155,7 +157,7 @@ export class Ui {
   /** 遊びの合図のうち、文字で残す物。 */
   on(e: Fx): void {
     const g = this.g!;
-    if (e.k === 'takeitem') { const it = g.items.find((q) => q.id === e.id); if (it) this.line(baseIcon(it.base), itemName(it), `rank${it.rank}`); }
+    if (e.k === 'takeitem') { const it = g.items.find((q) => q.id === e.id); if (it) this.line(itemArt(it), itemName(it), `rank${it.rank}`); }
     if (e.k === 'takemat' && e.text && e.text !== 'lost') this.line(miscIcon(e.text), `${MAT_NAMES[e.text as never]} +${e.n}`, 'small');
     if (e.k === 'takemod') this.line(miscIcon('mod'), `変化「${MODS[e.text!].name}」`, 'rank3');
     if (e.k === 'takeflask') this.line(miscIcon('flask'), '薬を補った', 'small');
@@ -163,7 +165,7 @@ export class Ui {
     if (e.k === 'bossstart') this.bigTitle(BOSSES[e.text!].title, BOSSES[e.text!].line);
     if (e.k === 'hordestart') { this.building = null; this.bigTitle(hordeKind(e.text!).name, e.n ? 'また来る。灯を守れ' : '灯を守れ'); }
     if (e.k === 'hordewon') this.bigTitle('夜が明ける', '大群を退けた。能力を一つ多く選べる。');
-    if (e.k === 'deny' && e.text === 'spirit') this.flash(this.bars.children[1] as HTMLElement);
+    if (e.k === 'deny' && e.text === 'spirit') this.flash(this.lamp.canvas);
     if (e.k === 'bossdead') this.bigTitle(BOSSES[e.text!].title, '……動かなくなった');
   }
   private flash(e: HTMLElement): void { e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash'); }
@@ -292,17 +294,21 @@ export class Ui {
   private gearPage(g: Game, box: HTMLElement): void {
     this.hintsDone.add('gearseen');
     const kind = SLOTS.find((s) => s.slot === this.pickSlot)!.kind, now = g.gear[this.pickSlot];
-    const worn = el('div', 'worn', ...SLOTS.map((s) => { const it = g.gear[s.slot]; return btn([it ? itemIcon(it) : el('span', 'cell'), el('span', 'nm', el('span', 'small', s.name), it ? el('span', `rank${it.rank}`, itemName(it)) : el('span', 'small', 'なし'))], () => { this.pickSlot = s.slot; this.pickItem = null; this.again(); }, s.slot === this.pickSlot ? 'sel' : ''); }));
-    const list = g.items.filter((i) => i.kind === kind).sort((a, b) => itemScore(b) - itemScore(a));
+    const cell = (it: Item | undefined, name: string, cls0: string, f: () => void): HTMLButtonElement => { const b = btn(it ? [img(itemArt(it), 'art'), it.taint ? el('i', 'stain') : null] : el('span', 'small', name), f, `niche rank${it?.rank ?? 0}${it ? '' : ' empty'} ${cls0}`); b.title = it ? itemName(it) : name; return b; };
+    const slot = (s: (typeof SLOTS)[number]): HTMLElement => cell(g.gear[s.slot], s.name, s.slot === this.pickSlot ? 'sel' : '', () => { this.pickSlot = s.slot; this.pickItem = null; this.again(); });
+    const by = (q: SlotName): HTMLElement => slot(SLOTS.find((s) => s.slot === q)!);
+    const worn = el('div', 'worn', el('div', 'doll', el('div', 'col', by('weapon'), by('hands'), by('ring1'), by('ring2')), portrait(g), el('div', 'col', by('head'), by('body'), by('feet'), by('amulet'))), this.keyStats(g), this.statBox(g));
+    const list = g.items.filter((i) => i.kind === kind).sort((a, b) => itemScore(b) - itemScore(a)), base = itemScore0(now);
     if (!this.pickItem || !list.includes(this.pickItem)) this.pickItem = list[0] ?? null;
-    const have = el('div', 'scroll list', ...(list.length ? list.map((it) => { const fresh = !it.seen; return btn([itemIcon(it), el('span', 'nm', el('span', `rank${it.rank}`, itemName(it)), el('span', 'small', `段階 ${it.level}${fresh ? '　新しい' : ''}`))], () => { it.seen = true; if (this.pickItem === it) { g.equip(it, this.pickSlot); this.pickItem = null; } else this.pickItem = it; this.again(); }, it === this.pickItem ? 'sel' : ''); }) : [el('div', 'small', '替えられる物を持っていない')]));
-    const cards = el('div', 'cards', now ? el('div', '', el('div', 'small', '身に着けている物'), itemCard(now)) : null, this.pickItem ? el('div', '', el('div', 'small', '選んでいる物'), itemCard(this.pickItem, now ?? null), el('div', 'acts', btn('身に着ける', () => { g.equip(this.pickItem!, this.pickSlot); this.pickItem = null; this.host.sound('select'); this.again(); }, 'main'), btn(`残滓にする（+${[1, 3, 8, 24][this.pickItem.rank]}）`, () => { g.salvage(this.pickItem!); this.pickItem = null; this.again(); }))) : null);
+    const have = el('div', 'grid scroll', ...list.map((it) => { const b = cell(it, '', it === this.pickItem ? 'sel' : '', () => { it.seen = true; if (this.pickItem === it) this.wear(g, it); else { this.pickItem = it; this.again(); } }); if (itemScore(it) > base) b.append(el('i', 'better')); if (!it.seen) b.append(el('i', 'fresh')); return b; }), ...Array.from({ length: Math.max(0, 48 - list.length) }, () => el('span', 'niche bare')));
+    const cards = el('div', 'cards scroll', this.pickItem ? itemCard(this.pickItem, now ?? null) : el('div', 'small', '替えの物はない'), this.pickItem ? el('div', 'acts', btn('装備する', () => this.wear(g, this.pickItem!), 'main'), btn(`残滓にする +${[1, 3, 8, 24][this.pickItem.rank]}`, () => { g.salvage(this.pickItem!); this.pickItem = null; this.host.sound('select'); this.again(); })) : null, now ? el('div', 'now', el('div', 'small', 'いまの装備'), itemCard(now)) : null);
     const weak = g.items.filter((i) => i.rank < 2 && !i.taint && i.level <= g.level && itemScore(i) < itemScore0(g.gear[SLOTS.find((s) => s.kind === i.kind)!.slot]));
-    box.append(worn, el('div', 'mid', el('h3', '', SLOTS.find((s) => s.slot === this.pickSlot)!.name), have, weak.length ? btn(`弱い物をまとめて残滓にする（${weak.length}）`, () => { for (const i of weak) g.salvage(i); this.again(); }) : null), cards, this.statBox(g));
+    box.append(worn, el('div', 'mid', el('h3', '', SLOTS.find((s) => s.slot === this.pickSlot)!.name), have, weak.length ? btn(`弱い物をまとめて残滓にする（${weak.length}）`, () => { for (const i of weak) g.salvage(i); this.again(); }) : null), cards);
   }
+  private wear(g: Game, it: Item): void { g.equip(it, this.pickSlot); this.pickItem = null; this.host.sound('select'); this.again(); }
+  private keyStats(g: Game): HTMLElement { const s = g.stats, row = (a: string, b: string): HTMLElement => el('div', 'st', el('span', '', a), el('b', '', b)); return el('div', 'tally', row('武器の強さ', String(Math.round(s.wpn))), row('体力', String(Math.round(s.hp))), row('気力', String(Math.round(s.spirit))), row('防御', String(Math.round(s.armor))), row('クリティカル', `${Math.round(s.crit)}%`), row('薬', String(s.flask))); }
   private statBox(g: Game): HTMLElement {
-    const s = g.stats, row = (a: string, b: string): HTMLElement => el('div', 'st', el('span', '', a), el('span', '', b)), out = el('div', 'stats scroll', el('h3', '', '力'));
-    out.append(row('武器の強さ', String(Math.round(s.wpn))), row('体力', String(Math.round(s.hp))), row('気力', String(Math.round(s.spirit))), row('守り', String(Math.round(s.armor))), row('急所', `${Math.round(s.crit)}%`), row('薬', String(s.flask)));
+    const s = g.stats, out = el('div', 'stats scroll');
     for (const k of ['dmg', 'cut', 'pierce', 'blunt', 'fire', 'holy', 'taint', 'melee', 'shot', 'ally', 'critDmg', 'speed', 'area', 'dur', 'cdr', 'cost', 'spiritRegen', 'spiritHit', 'resist', 'move', 'leech', 'regen', 'thorns', 'heal', 'poiseDmg', 'taken'] as StatKey[]) if (Math.abs(s[k]) > 0.05) out.append(el('div', 'small', affixText(k, s[k])));
     return out;
   }
@@ -353,7 +359,7 @@ export class Ui {
     const read = Object.keys(NOTES).filter((n) => g.flags[`read:${n}`]);
     if (!read.length) l.append(el('p', '', 'まだ何も書き留めていない。'));
     for (const n of read) l.append(el('h3', '', NOTES[n].title), el('p', 'pre', NOTES[n].text));
-    const f = [...g.found]; const u = el('div', 'scroll', el('h3', '', `固有装備 ${f.length}/${UNIQUE_IDS.length}`), ...UNIQUE_IDS.map((id) => (g.found.has(id) ? el('div', '', el('span', 'rank3', UNIQUES[id].name), el('span', 'small', `　${UNIQUES[id].text}`)) : el('div', 'small', '？？？')))); box.append(u);
+    const f = [...g.found]; const u = el('div', 'scroll', el('h3', '', `固有装備 ${f.length}/${UNIQUE_IDS.length}`), ...UNIQUE_IDS.map((id) => (g.found.has(id) ? el('div', 'relic', el('span', 'cell rank3', img(uniqueArt(id), 'art')), el('span', 'nm', el('span', 'rank3', UNIQUES[id].name), el('span', 'small', UNIQUES[id].text))) : el('div', 'relic', el('span', 'cell'), el('span', 'small', '？？？'))))); box.append(u);
   }
 
   private smith(): void {
@@ -363,7 +369,7 @@ export class Ui {
       const box = el('div', 'page two'); body.append(box);
       if (this.forgeTab === 'make') {
         const cost = forgeCost(g), kind = BASES[this.forgeBase].kind;
-        box.append(el('div', 'scroll list', ...Object.entries(BASES).map(([id, b]) => btn([img(baseIcon(id)), el('span', 'nm', b.name)], () => { this.forgeBase = id; this.again(); }, id === this.forgeBase ? 'sel' : ''))),
+        box.append(el('div', 'scroll list', ...Object.entries(BASES).map(([id, b]) => btn([el('span', 'cell', img(baseIcon(id), 'art')), el('span', 'nm', b.name)], () => { this.forgeBase = id; this.again(); }, id === this.forgeBase ? 'sel' : ''))),
           el('div', 'scroll list', el('div', '', `${BASES[this.forgeBase].name}・段階 ${g.level}・逸品`), el('div', 'small', '選んだ向きの効果が二つ付く。残りの二つは打ってみるまで分からない。'), costRow(cost, g.store), ...AIMS.filter((a) => canAim(a, kind)).map((a) => btn([el('span', 'nm', a.name, el('span', 'small', a.keys.map((q) => affixText(q, 0).replace(/[+\-]?0%?/, '').trim()).join('・')))], () => { const it = forge(g, this.forgeBase, a.id); this.pay(it); if (it) this.sheetItem(it); }, '', !afford(g.store, cost)))));
       } else if (this.forgeTab === 'mend') {
         const all = [...SLOTS.map((s) => g.gear[s.slot]).filter((i): i is Item => !!i), ...g.items.filter((i) => i.rank > 0).sort((a, b) => itemScore(b) - itemScore(a))];
@@ -383,7 +389,7 @@ export class Ui {
         }
       } else if (this.forgeTab === 'named') {
         const cost = uniqueCost(g);
-        box.append(el('div', 'scroll list', el('div', 'small', '話に聞いた品を、似せて打つ。段階が上がり、主を倒すたびに、打てる物が増える。'), costRow(cost, g.store), ...commissions(g).map((id) => { const u = UNIQUES[id]; return btn([img(baseIcon(u.base)), el('span', 'nm', el('span', 'rank3', u.name, g.found.has(id) ? el('span', 'small', '　持ったことがある') : null), el('span', 'small', u.text))], () => { const it = commission(g, id); this.pay(it); if (it) this.sheetItem(it); }, '', !afford(g.store, cost)); })));
+        box.append(el('div', 'scroll list', el('div', 'small', '話に聞いた品を、似せて打つ。段階が上がり、主を倒すたびに、打てる物が増える。'), costRow(cost, g.store), ...commissions(g).map((id) => { const u = UNIQUES[id]; return btn([el('span', 'cell rank3', img(uniqueArt(id), 'art')), el('span', 'nm', el('span', 'rank3', u.name, g.found.has(id) ? el('span', 'small', '　持ったことがある') : null), el('span', 'small', u.text))], () => { const it = commission(g, id); this.pay(it); if (it) this.sheetItem(it); }, '', !afford(g.store, cost)); })));
       } else {
         const worn = SLOTS.map((s) => g.gear[s.slot]).filter((i): i is Item => !!i);
         if (!this.pickItem || !worn.includes(this.pickItem)) this.pickItem = worn[0] ?? null;

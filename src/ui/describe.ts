@@ -8,12 +8,12 @@ import { TAINTS } from '../game/taints';
 import { SKILLS } from '../game/skills';
 import { paramsOf, powerOf } from '../game/hero';
 import { el, img, type Child } from './dom';
-import { baseIcon, miscIcon } from './icons';
+import { itemArt, miscIcon } from './icons';
 
 const stat = (k: string, v: number): string => (k === 'wpn' ? `強さ ${fmt(v)}` : affixText(k as never, v));
 export function itemCard(it: Item, vs?: Item | null): HTMLElement {
   const u = it.unique ? UNIQUES[it.unique] : null, b = BASES[it.base];
-  const out = el('div', `card rank${it.rank}`, el('div', 'nm', itemName(it)), el('div', 'sub', `${RANK_NAMES[it.rank]}・${b.fam ? FAMILY_NAMES[b.fam] : SLOTS.find((s) => s.kind === it.kind)!.name}・段階 ${it.level}`));
+  const out = el('div', `card rank${it.rank}`, el('div', 'head', el('span', `cell rank${it.rank}`, img(itemArt(it), 'art')), el('div', '', el('div', 'nm', itemName(it)), el('div', 'sub', `${RANK_NAMES[it.rank]}・${b.fam ? FAMILY_NAMES[b.fam] : SLOTS.find((s) => s.kind === it.kind)!.name}・レベル ${it.level}`))));
   const diff = (k: string, v: number): Child => { if (!vs) return null; const o = [...baseStats(vs), ...vs.affixes].filter((x) => x[0] === k).reduce((s, x) => s + x[1], 0), d = v - o; return Math.abs(d) < 0.05 ? null : el('span', d > 0 ? 'up' : 'down', ` ${d > 0 ? '▲' : '▼'}${fmt(Math.abs(d))}`); };
   for (const [k, v] of baseStats(it)) out.append(el('div', 'base', stat(k, v), diff(k, v)));
   for (const [k, v] of it.affixes) out.append(el('div', 'aff', stat(k, v), diff(k, v)));
@@ -21,7 +21,7 @@ export function itemCard(it: Item, vs?: Item | null): HTMLElement {
   if (it.taint) out.append(el('div', 'taint', `宿る穢れ「${TAINTS[it.taint].name}」`), el('div', 'up', TAINTS[it.taint].gain), el('div', 'down', TAINTS[it.taint].loss));
   return out;
 }
-export const itemIcon = (it: Item): HTMLElement => { const e = el('span', `cell rank${it.rank}${it.taint ? ' bound' : ''}`, img(baseIcon(it.base))); return e; };
+export const itemIcon = (it: Item): HTMLElement => { const e = el('span', `cell rank${it.rank}${it.taint ? ' bound' : ''}`, img(itemArt(it), 'art')); return e; };
 export function skillFacts(g: Game, id: string, mods: readonly string[]): string {
   const s = SKILLS[id], P = paramsOf(g, id, mods), pow = powerOf(g, P.type, s.fam, s.tags) * (s as unknown as { mult: number }).mult * P.dmg, out = [`${WOUND_NAMES[P.type]}の傷 ${Math.round(pow)}`];
   if (P.cost) out.push(`気力 ${Math.round(P.cost)}`);

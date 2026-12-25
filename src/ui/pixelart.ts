@@ -1,148 +1,83 @@
-// UI のドット絵（枠・地紋・アイコン）。すべてコードで描き、data URL にして CSS から使う。
+// UI の枠・地・器の台。すべてコードで描き、data URL にして CSS から使う。石に彫り、鉄で留め、革を張った物に見せる。
 // 1 ピクセル = UI の 1 単位。画面では整数倍（--s）に拡大し、ぼかさない。
-
+import { noise, Pix, T, tone, type Tones } from './draw';
 import { pixelURL } from './png';
 
 function px(img: ImageData, x: number, y: number, col: string, scale = 1): void {
   const n = parseInt(col.slice(1), 16);
-  for (let j = 0; j < scale; j++)
-    for (let i = 0; i < scale; i++) {
-      const at = ((y * scale + j) * img.width + x * scale + i) * 4;
-      img.data[at] = n >> 16;
-      img.data[at + 1] = n >> 8 & 255;
-      img.data[at + 2] = n & 255;
-      img.data[at + 3] = 255;
-    }
-}
-
-function hash(x: number, y: number, s: number): number {
-  let h = (x * 374761393 + y * 668265263 + s * 982451653) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+  for (let j = 0; j < scale; j++) for (let i = 0; i < scale; i++) img.data.set([n >> 16, (n >> 8) & 255, n & 255, 255], ((y * scale + j) * img.width + x * scale + i) * 4);
 }
 
 // ---- 枠（9 分割で伸ばす） ----
 
-export interface FrameArt {
-  url: string;
-  /** 角の大きさ（border-image-slice）。 */
-  slice: number;
+/** 打ち延ばした鉄の縁。角には鋲を打った当て金。w は縁の太さ、corner は当て金の大きさ。 */
+function ironFrame(S: number, w: number, corner: number): Pix {
+  const p = new Pix(S);
+  p.fill(0, 0, S, S, (x, y) => {
+    const dx = Math.min(x, S - 1 - x), dy = Math.min(y, S - 1 - y), d = Math.min(dx, dy), plate = corner && dx + dy < corner && d < w + 3, W = plate ? w + 3 : w, lt = x + y < S - 1;
+    if (d >= W || dx + dy < 1) return -1;
+    if (d === 0 || d === W - 1) return 0x08070a;
+    if (d === 1) return (lt ? T.iron[plate ? 0 : 1] : T.iron[3]);
+    if (d === W - 2) return lt ? T.iron[4] : T.iron[2];
+    const rust = noise(x >> 1, y >> 1, 3); return plate ? tone(T.bronze, 0.5 + noise(x, y, 4) * 0.2, x, y) : rust > 0.86 ? 0x5a3a2a : rust < 0.18 ? T.iron[3] : T.iron[2];
+  });
+  if (corner) for (const [x, y] of [[3, 3], [S - 5, 3], [3, S - 5], [S - 5, S - 5]]) { p.set(x, y, T.gold[0]); p.set(x + 1, y, T.gold[1]); p.set(x, y + 1, T.gold[2]); p.set(x + 1, y + 1, T.gold[4]); }
+  return p;
+}
+/** 石に彫った窪み（装備と技を置く）。rim は縁に巡らす金物。 */
+function niche(rim: Tones | null, lit = false): Pix {
+  const S = 12, p = new Pix(S);
+  p.fill(0, 0, S, S, (x, y) => { const d = Math.min(x, y, S - 1 - x, S - 1 - y), lt = x + y < S - 1; return d === 0 ? (lt ? T.stone[4] : T.stone[2]) : d === 1 ? (rim ? rim[lt ? 1 : 2] : lt ? T.stone[3] : T.stone[1]) : d === 2 ? (rim ? rim[lt ? 3 : 4] : 0x0b0a0a) : -1; });
+  if (lit) for (const [x, y] of [[1, 1], [S - 2, 1], [1, S - 2], [S - 2, S - 2]]) p.set(x, y, T.gold[0]);
+  return p;
+}
+/** 縫い目のある革の札。 */
+function leatherTag(t: Tones, seam: number): Pix {
+  const S = 18, p = new Pix(S);
+  p.fill(0, 0, S, S, (x, y) => { const dx = Math.min(x, S - 1 - x), dy = Math.min(y, S - 1 - y), d = Math.min(dx, dy); if (dx + dy < 2) return -1; if (d === 0) return 0x0d0908; if (d === 1) return x + y < S - 1 ? t[1] : t[4]; if (d === 3 && (dx === 3 ? y : x) % 3 !== 0) return seam; return noise(x, y, 6) > 0.9 ? t[2] : t[3]; });
+  return p;
+}
+/** 焦げた縁の羊皮紙。 */
+function parchFrame(): Pix {
+  const S = 20, p = new Pix(S);
+  p.fill(0, 0, S, S, (x, y) => { const d = Math.min(x, y, S - 1 - x, S - 1 - y) + (noise(x >> 1, y >> 1, 2) - 0.5) * 1.6; return d < 0.1 ? -1 : d < 1.2 ? 0x2c1c10 : d < 2.4 ? 0x6b4c2c : d < 3.6 ? 0xa88958 : d < 5 ? 0xc4aa7a : -1; });
+  return p;
 }
 
-/** 黒鉄の枠。四隅に鋲。 */
-function ironFrame(): FrameArt {
-  const S = 16, E = 6;
-  const ctx = new ImageData(S, S);
-  for (let y = 0; y < S; y++)
-    for (let x = 0; x < S; x++) {
-      const d = Math.min(x, y, S - 1 - x, S - 1 - y);
-      const corner = (x === 0 || x === S - 1) && (y === 0 || y === S - 1);
-      if (corner) continue;
-      const tl = x + y < S - 1; // 左上側か
-      if (d === 0) px(ctx, x, y, '#09080a');
-      else if (d === 1) px(ctx, x, y, tl ? '#6b6560' : '#2c292b');
-      else if (d === 2) px(ctx, x, y, hash(x, y, 1) < 0.2 ? '#45403e' : '#4f4a47');
-      else if (d === 3) px(ctx, x, y, tl ? '#2a2729' : '#5a5450');
-      else if (d === 4) px(ctx, x, y, '#09080a');
-    }
-  // 鋲。
-  for (const [x, y] of [[2, 2], [S - 4, 2], [2, S - 4], [S - 4, S - 4]]) {
-    px(ctx, x, y, '#c8a860');
-    px(ctx, x + 1, y, '#9c8040');
-    px(ctx, x, y + 1, '#9c8040');
-    px(ctx, x + 1, y + 1, '#5c4a24');
-  }
-  return { url: pixelURL(ctx), slice: E };
+// ---- 地（くり返す） ----
+
+const fill = (S: number, f: (x: number, y: number) => number): string => new Pix(S).fill(0, 0, S, S, f).url();
+/** 使い込んだ黒革。皺と擦れ。 */
+const leatherFill = (): string => fill(64, (x, y) => { const g = noise(x, y, 7), w = Math.abs(Math.sin((x + Math.sin(y * 0.196) * 5) * 0.196) + Math.sin((y + Math.sin(x * 0.098) * 7) * 0.294)); return w < 0.06 ? 0x120e0d : g > 0.94 ? 0x2a211c : g < 0.1 ? 0x181311 : 0x1e1816; });
+const parchFill = (): string => fill(64, (x, y) => { const h = noise(x, y, 3), b = noise(x >> 3, y >> 3, 8); return h < 0.05 ? 0xb8a074 : h > 0.97 ? 0xdcc9a0 : b > 0.8 ? 0xc6b083 : 0xceb98c; });
+const stoneFill = (): string => fill(64, (x, y) => { const row = y >> 4, X = x + (row & 1) * 16, u = X & 31, v = y & 15, n = noise(x, y, 5) * 0.16 + noise(X >> 5, row, 9) * 0.18; return u === 0 || v === 0 ? 0x151312 : u === 1 || v === 1 ? T.stone[2] : tone(T.stone, 0.6 + n, x, y, 0.2); });
+
+// ---- 画面の下の台 ----
+
+export const DOCK = { w: 356, h: 66, hp: [30, 33], sp: [326, 33], r: 25, slotX: 68, slotY: 25, step: 32 } as const;
+/** 石の台。左右に器を抱き、中に技を置く窪みと、経験の溝を彫る。 */
+function dock(): Pix {
+  const { w, h, r, hp, sp, slotX, slotY, step } = DOCK, p = new Pix(w, h);
+  p.fill(hp[0], 0, sp[0], h, (x, y) => { // 台石
+    const e = Math.min(x - hp[0], sp[0] - x), top = 20 - Math.max(0, 16 - Math.abs(x - w / 2 + 0.5)) * 0.9 + (e < 34 ? 3 : 0); if (y < top || y > h - 2) return -1; if (y < top + 1 || y > h - 3) return 0x0c0b0b; if (y < top + 2) return T.stone[0]; if (y > h - 5) return T.stone[4];
+    const chip = noise(x >> 1, y >> 1, 12); return chip > 0.93 ? T.stone[4] : tone(T.stone, 0.42 + (y - top) * 0.007 + noise(x, y, 5) * 0.12 + noise(x >> 4, y >> 4, 6) * 0.12, x, y, 0.25);
+  });
+  for (let i = 0; i < 7; i++) { const x0 = slotX + i * step - 2 + (i === 6 ? 2 : 0); p.fill(x0, slotY - 2, x0 + 31, slotY + 29, (x, y) => { const d = Math.min(x - x0, y - slotY + 2, x0 + 31 - x, slotY + 29 - y), lt = x - x0 + y - slotY + 2 < 31; return d === 0 ? (lt ? T.stone[4] : T.stone[1]) : d === 1 ? T.iron[lt ? 1 : 3] : d === 2 ? 0x0a0909 : 0x141110; }); }
+  p.fill(slotX - 2, 58, slotX + 7 * step + 1, 61, (_x, y) => (y === 58 ? T.stone[4] : y === 61 ? T.stone[1] : 0x0c0a0a)); // 経験の溝
+  for (const x of [slotX - 7, slotX + 7 * step + 6]) { p.bar(x, 24, x, 61, 3.4, T.iron); for (const y of [27, 43, 58]) p.ball(x, y, 1.6, T.bronze); } // 鉄の帯
+  for (const [cx, cy] of [hp, sp]) for (let i = 0; i < 6; i++) { const a = 0.5 + (i / 5) * 2.14; p.bar(cx + Math.cos(a) * (r + 1), cy + Math.sin(a) * (r + 1), cx + Math.cos(a) * (r + 6), cy + Math.sin(a) * (r + 5), 3.4, T.iron, 1.8); } // 器を掴む爪
+  p.poly([[w / 2 - 15, 5], [w / 2 + 15, 5], [w / 2 + 17, 12], [w / 2 + 12, 21], [w / 2 - 12, 21], [w / 2 - 17, 12]], T.bronze, 0.5); p.poly([[w / 2 - 11, 7], [w / 2 + 11, 7], [w / 2 + 12, 12], [w / 2 + 9, 19], [w / 2 - 9, 19], [w / 2 - 12, 12]], T.ink, 0.6); // レベルの銘板
+  return p.outline();
+}
+/** 主の体力の棒を挟む、鉄の飾り。左右で一枚ずつ。 */
+function bossCap(flip: boolean): Pix {
+  const p = new Pix(26, 26), q = new Pix(26, 26); p.poly([[25, 8], [14, 6], [7, 13], [14, 20], [25, 18]], T.iron, 0.42); p.bar(13, 6, 4, 1, 2.6, T.iron, 1.2); p.bar(13, 20, 4, 25, 2.6, T.iron, 1.2); p.bar(7, 13, 0, 13, 3, T.iron, 1.2); p.ball(15, 12, 4.4, T.bone); p.fill(13, 15, 17, 18, (x, y) => (y > 16 && x & 1 ? 0x4a4038 : 0xb0a284)); p.set(13, 12, 0x8c2220); p.set(14, 12, 0xf08060); p.set(16, 12, 0xf08060); p.set(17, 12, 0x8c2220); p.outline();
+  if (!flip) return p; for (let y = 0; y < 26; y++) for (let x = 0; x < 26; x++) q.px[25 - x + y * 26] = p.px[x + y * 26]; return q;
 }
 
-/** 羊皮紙の縁（焦げた茶の線）。 */
-function parchFrame(): FrameArt {
-  const S = 12, E = 4;
-  const ctx = new ImageData(S, S);
-  for (let y = 0; y < S; y++)
-    for (let x = 0; x < S; x++) {
-      const d = Math.min(x, y, S - 1 - x, S - 1 - y);
-      const corner = (x === 0 || x === S - 1) && (y === 0 || y === S - 1);
-      if (corner) continue;
-      if (d === 0) px(ctx, x, y, '#2a1f16');
-      else if (d === 1) px(ctx, x, y, '#6a5034');
-      else if (d === 2) px(ctx, x, y, '#a88a5c');
-      else if (d === 3) px(ctx, x, y, '#c4ab7e');
-    }
-  return { url: pixelURL(ctx), slice: E };
-}
+// ---- 印 ----
 
-/** 細い鉄の枠（棒グラフ・小さいウィンドウ）。 */
-function thinFrame(): FrameArt {
-  const S = 8, E = 3;
-  const ctx = new ImageData(S, S);
-  for (let y = 0; y < S; y++)
-    for (let x = 0; x < S; x++) {
-      const d = Math.min(x, y, S - 1 - x, S - 1 - y);
-      const corner = (x === 0 || x === S - 1) && (y === 0 || y === S - 1);
-      if (corner) continue;
-      const tl = x + y < S - 1;
-      if (d === 0) px(ctx, x, y, '#09080a');
-      else if (d === 1) px(ctx, x, y, tl ? '#5a5450' : '#2c292b');
-      else if (d === 2) px(ctx, x, y, '#09080a');
-    }
-  return { url: pixelURL(ctx), slice: E };
-}
-
-// ---- 地紋（くり返す） ----
-
-function ironFill(): string {
-  const S = 16;
-  const ctx = new ImageData(S, S);
-  for (let y = 0; y < S; y++)
-    for (let x = 0; x < S; x++) {
-      const h = hash(x, y, 7);
-      px(ctx, x, y, h < 0.08 ? '#232125' : h > 0.94 ? '#1a191c' : '#1e1d20');
-    }
-  return pixelURL(ctx);
-}
-
-function parchFill(): string {
-  const S = 64;
-  const ctx = new ImageData(S, S);
-  for (let y = 0; y < S; y++)
-    for (let x = 0; x < S; x++) {
-      const h = hash(x, y, 3);
-      let col = '#d2bf96';
-      if (h < 0.05) col = '#c6b088';
-      else if (h > 0.975) col = '#dac8a2';
-      px(ctx, x, y, col);
-    }
-  return pixelURL(ctx);
-}
-
-// ---- アイコン（文字で書いたドット絵） ----
-
-const PAL: Record<string, string> = {
-  k: '#120f0e', // 縁
-  w: '#e8dcc0', // 白
-  y: '#d8b060', // 金
-  Y: '#9c8040', // くすんだ金
-  o: '#b07840', // 茶（パン）
-  O: '#7a5030', // 濃い茶
-  b: '#6a4a2c', // 木の皮
-  B: '#8a6a44', // 木口
-  g: '#9a9690', // 石
-  G: '#6a6764', // 濃い石
-  s: '#b8bcc4', // 鉄
-  S: '#7a8088', // 濃い鉄
-  r: '#a83a2a', // 血
-  R: '#6a1e18', // 濃い血
-  c: '#7a8090', // 雲
-  C: '#a4aab4', // 明るい雲
-  u: '#6a8aa8', // 雨
-  m: '#d8d0b0', // 月
-  e: '#a8b070', // 体力の黄緑
-  v: '#5a7a44', // 葉
-  V: '#3a5430', // 濃い葉
-  p: '#c8c0e0', // 淡い花
-};
-
+const CURSOR_COL: Record<string, string> = { k: '#120f0e', y: '#d8b060' };
 const CURSOR = [
   'kk....',
   'kyk...',
@@ -156,7 +91,7 @@ const CURSOR = [
 /** 選んでいる項目の脇の三角。 */
 function cursorMark(): string {
   const ctx = new ImageData(Math.max(...CURSOR.map((r) => r.length)), CURSOR.length);
-  CURSOR.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] !== '.') px(ctx, x, y, PAL[row[x]]); });
+  CURSOR.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] !== '.') px(ctx, x, y, CURSOR_COL[row[x]]); });
   return pixelURL(ctx);
 }
 
@@ -170,14 +105,13 @@ function crosshair(): string {
 
 /** 枠と地紋を CSS 変数に流し込む。起動時に一度呼ぶ。 */
 export function installPixelArt(): void {
-  const root = document.documentElement.style;
-  const iron = ironFrame(), parch = parchFrame(), thin = thinFrame();
-  root.setProperty('--frame-iron', `url(${iron.url})`);
-  root.setProperty('--frame-parch', `url(${parch.url})`);
-  root.setProperty('--frame-thin', `url(${thin.url})`);
-  root.setProperty('--fill-iron', `url(${ironFill()})`);
-  root.setProperty('--fill-parch', `url(${parchFill()})`);
-  root.setProperty('--icon-cursor', `url(${cursorMark()})`);
+  const root = document.documentElement.style, put = (k: string, u: string): void => root.setProperty(`--${k}`, `url(${u})`);
+  put('frame-iron', ironFrame(46, 6, 15).url()); put('frame-thin', ironFrame(16, 4, 0).url()); put('frame-parch', parchFrame().url());
+  put('niche', niche(null).url()); put('niche1', niche(T.blue).url()); put('niche2', niche(T.gold).url()); put('niche3', niche(T.fire, true).url()); put('niche-on', niche(T.gold, true).url());
+  put('tag', leatherTag(T.leather, 0xb08a58).url()); put('tag-on', leatherTag(T.red, 0xe0b050).url()); put('tag-dark', leatherTag([0x4a3c30, 0x3a2e25, 0x2a211b, 0x1e1814, 0x130f0d], 0x6a563c).url());
+  put('fill-iron', leatherFill()); put('fill-parch', parchFill()); put('fill-stone', stoneFill());
+  put('dock', dock().url()); put('boss-l', bossCap(false).url()); put('boss-r', bossCap(true).url());
+  put('icon-cursor', cursorMark());
   // カーソルは 2 倍で出す（ブラウザのカーソルは拡大されないため、自前で大きく描く）。
   root.setProperty('--crosshair', `url(${crosshair()}) 11 11, crosshair`);
 }

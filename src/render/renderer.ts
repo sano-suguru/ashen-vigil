@@ -734,7 +734,7 @@ if (f.mark > 0) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(ma
   }
   private text(t: string, x: number, y: number, size: number, color: string): void {
     const o = this.overlay, k = this.dpr;
-    o.font = `${Math.round(size * k)}px DotGothic16, "Hiragino Sans", "Noto Sans JP", sans-serif`; o.textAlign = 'center'; o.textBaseline = 'alphabetic';
+    o.font = `${Math.round(size * k)}px K12x10, "Noto Sans JP", sans-serif`; o.textAlign = 'center'; o.textBaseline = 'alphabetic';
     o.fillStyle = 'rgba(10,8,8,0.8)'; const d = Math.max(1, Math.round(k));
     o.fillText(t, x + d, y + d); o.fillText(t, x - d, y); o.fillText(t, x, y - d);
     o.fillStyle = color; o.fillText(t, x, y);
