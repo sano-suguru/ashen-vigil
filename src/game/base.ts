@@ -40,8 +40,8 @@ export function paintStruct(g: Game, b: Structure, on: boolean): void {
 export function afford(m: Mats, cost: Partial<Mats>): boolean { return Object.entries(cost).every(([k, n]) => m[k as Mat] >= (n as number)); }
 export function pay(m: Mats, cost: Partial<Mats>): void { for (const [k, n] of Object.entries(cost)) m[k as Mat] -= n as number; }
 
-/** 置けない理由（置けるなら ''）。画面の表示も同じ関数で決める。 */
-export function cannotBuild(g: Game, kind: BuildKind, x: number, y: number, rot: number): string {
+/** 足元の様子によらない、置けない理由（なければ ''）。 */
+function notReady(g: Game, kind: BuildKind, x: number, y: number): string {
   const z = g.homeZone, d = BUILDS[kind];
   if (!z || g.zone !== z) return '本拠地でだけ置ける';
   if (pressed(g)) return '大群の間は置けない';
@@ -49,12 +49,21 @@ export function cannotBuild(g: Game, kind: BuildKind, x: number, y: number, rot:
   if (hypot(x - lamp.x, y - lamp.y) > BUILD_REACH) return '灯から遠すぎる';
   if (d.limit && g.structs.filter((b) => b.kind === kind).length >= d.limit) return `${d.name}は ${d.limit} までしか置けない`;
   if (!afford(g.store, d.cost)) return '素材が足りない';
+  return '';
+}
+const touches = (kind: BuildKind, x: number, y: number, b: Structure): boolean => { const d = BUILDS[kind]; return hypot(b.x - x, b.y - y) < (d.walls && BUILDS[b.kind].walls ? 20 : (b.r + d.r) * 0.72); };
+/** 置けないのが、建っている b に重なるためだけか。素材が足りない時などは false で、理由を見せる。 */
+export function onTop(g: Game, kind: BuildKind, x: number, y: number, b: Structure): boolean { return touches(kind, x, y, b) && !notReady(g, kind, x, y); }
+
+/** 置けない理由（置けるなら ''）。画面の表示も同じ関数で決める。 */
+export function cannotBuild(g: Game, kind: BuildKind, x: number, y: number, rot: number): string {
+  const d = BUILDS[kind], wait = notReady(g, kind, x, y), z = g.homeZone; if (wait || !z) return wait;
   let bad = 0, n = 0;
   const h = g.hero;
   cells(kind, x, y, rot, (k) => { n++; if (z.nav[k] !== FREE && !(d.walls && (z.nav[k] === WALLED || z.nav[k] === GATED))) bad++; });
   if (kind === 'spikes') { if (!z.fits(x, y, 14)) return 'ここには置けない'; } else if (!n || bad > (d.walls ? n * 0.25 : 0)) return 'ここには置けない';
   if (hypot(h.x - x, h.y - y) < d.r * 0.6 + 5 && !d.walls) return '自分が立っている';
-  for (const b of g.structs) if (hypot(b.x - x, b.y - y) < (d.walls && BUILDS[b.kind].walls ? 20 : (b.r + d.r) * 0.72)) return 'ほかの物に近すぎる';
+  if (g.structs.some((b) => touches(kind, x, y, b))) return 'ほかの物に近すぎる';
   for (const s of z.spots) if (hypot(s.x - x, s.y - y) < 26 + d.r * 0.5) return '人の通る所は塞げない';
   const gate = z.mark('in');
   if (hypot(gate.x - x, gate.y - y) < 60) return '門の前は塞げない';

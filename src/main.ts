@@ -7,7 +7,7 @@ import { ORIGINS, ORIGIN_IDS, type OriginId } from './game/origins';
 import { HARDNESS } from './game/scale';
 import { DAY_LEN, DUSK, HORDE_AT } from './game/clock';
 import { BUILDS } from './game/builds';
-import { build, cannotBuild, scrap } from './game/base';
+import { build, cannotBuild, onTop, scrap } from './game/base';
 import { snapWall } from './game/snap';
 import { Renderer, type View } from './render/renderer';
 import { AudioEngine } from './audio/audio';
@@ -168,9 +168,9 @@ function buildMode(g: Game): View['ghost'] {
   ui.hover = near;
   if (input.rmb) { input.rmb = false; if (near) { scrap(g, near); ui.hover = null; } }
   let rot = b.rot; const s = BUILDS[b.kind].walls ? snapWall(g, b.kind, x, y, rot) : null; if (s) ({ x, y, rot } = s);
-  const why = cannotBuild(g, b.kind, x, y, rot), over = !!near && !!why; ui.why = over ? '' : why;
+  const why = cannotBuild(g, b.kind, x, y, rot), over = !!near && onTop(g, b.kind, x, y, near); ui.why = over ? '' : why;
   if ((input.lmbPressed || (input.lmb && BUILDS[b.kind].walls && Math.hypot(x - lastBuild.x, y - lastBuild.y) > 12)) && !why) { const kind: BuildKind = b.kind; build(g, kind, x, y, rot); lastBuild = { x, y }; } else if (input.lmbPressed) audio.play('ui_close', { volume: 0.25 });
-  // 建っている物を指している間は、鍛える・片付けるの案内だけを出す。置いた直後の物が赤く囲まれると、失敗に見える。
+  // 建っている物に重ねて指している間は、鍛える・片付けるの案内だけを出す。置いた直後の物が赤く囲まれると、失敗に見える。
   return over ? null : { kind: b.kind, x, y, rot, ok: !why };
 }
 
