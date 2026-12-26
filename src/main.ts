@@ -168,9 +168,10 @@ function buildMode(g: Game): View['ghost'] {
   ui.hover = near;
   if (input.rmb) { input.rmb = false; if (near) { scrap(g, near); ui.hover = null; } }
   let rot = b.rot; const s = BUILDS[b.kind].walls ? snapWall(g, b.kind, x, y, rot) : null; if (s) ({ x, y, rot } = s);
-  const why = cannotBuild(g, b.kind, x, y, rot); ui.why = why;
+  const why = cannotBuild(g, b.kind, x, y, rot), over = !!near && !!why; ui.why = over ? '' : why;
   if ((input.lmbPressed || (input.lmb && BUILDS[b.kind].walls && Math.hypot(x - lastBuild.x, y - lastBuild.y) > 12)) && !why) { const kind: BuildKind = b.kind; build(g, kind, x, y, rot); lastBuild = { x, y }; } else if (input.lmbPressed) audio.play('ui_close', { volume: 0.25 });
-  return { kind: b.kind, x, y, rot, ok: !why };
+  // 建っている物を指している間は、鍛える・片付けるの案内だけを出す。置いた直後の物が赤く囲まれると、失敗に見える。
+  return over ? null : { kind: b.kind, x, y, rot, ok: !why };
 }
 
 // ───── 毎フレーム

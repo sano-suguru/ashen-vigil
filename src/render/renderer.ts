@@ -767,8 +767,10 @@ export class Renderer {
     // 主の体に重なる雑兵の棒は出さない。いちばん見るべき構えが、短い棒の列に埋もれる。
     const lords = g.foes.filter((f) => f.rank === 3 && f.state !== 'dead' && !f.hidden).map((f) => ({ f, s: cam.toScreen(f.x, f.y), w: f.r * 1.7 * cam.zoom }));
     const masked = (f: Foe): boolean => { if (!lords.length) return false; const s = cam.toScreen(f.x, f.y, 34 * f.scale); return lords.some((q) => Math.abs(q.s.x - s.x) < q.w && s.y < q.s.y + 6 * cam.zoom && s.y > q.s.y - 70 * cam.zoom); };
-    for (const f of g.foes) {
-      if (f.state === 'dead' || f.hidden || f.rank === 0 && masked(f) || f.rank === 3 || f.state === 'sleep' || (f.hp >= f.max && f.rank < 1)) continue;
+    // 密集した群れでは、手前の者の棒だけを出す。全員の分を重ねると、赤い棒の山が体も構えも隠し、どの棒も読めない。
+    const taken: { x: number; y: number }[] = [], crowded = (f: Foe): boolean => { const s = cam.toScreen(f.x, f.y, 34 * f.scale + f.z); if (taken.some((p) => Math.abs(p.x - s.x) < 17 * q && Math.abs(p.y - s.y) < 12 * q)) return true; taken.push(s); return false; };
+    for (const f of [...g.foes].sort((a, b) => b.rank - a.rank || cam.flatY(b.x, b.y) - cam.flatY(a.x, a.y))) {
+      if (f.state === 'dead' || f.hidden || f.rank === 0 && masked(f) || f.rank === 3 || f.state === 'sleep' || (f.hp >= f.max && f.rank < 1) || crowded(f) && f.rank < 2) continue;
       const w = f.rank === 2 ? 30 : f.rank === 1 ? 22 : 16, top = 34 * f.scale + f.z;
       bar(f.x, f.y, top, w, f.hp / f.max, f.rank ? '#d8953f' : '#c9553d', f.rank ? 3 : 2);
       if (f.name && f.rank === 2) { const s = cam.toScreen(f.x, f.y, top + 5); this.text(f.name, s.x, s.y - 6 * q, 12, '#e6c98a'); }

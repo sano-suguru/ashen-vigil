@@ -467,7 +467,7 @@ export class Ui {
     this.build.replaceChildren(el('div', 'pal', ...BUILD_KINDS.map((q, i) => { const e = btn([img(buildIcon(q), 'mark'), i < 10 ? el('span', 'kbd', String((i + 1) % 10)) : null, el('span', 'small', BUILDS[q].name)], () => { b.kind = q; }, q === b.kind ? 'sel' : '', !afford(g.store, BUILDS[q].cost)); e.onclick = () => { b.kind = q; }; return e; })),
       el('div', 'inf', el('div', '', el('b', '', d.name), `　${d.desc}`), el('div', '', costRow(d.cost, g.store), this.why ? el('span', 'down', `　${this.why}`) : null),
         h ? el('div', 'gold', `${BUILDS[h.kind].name}　レベル ${h.level}　`, h.level < MAX_BUILD_LEVEL ? `${keyName(k.s2)} で鍛える ` : '', h.level < MAX_BUILD_LEVEL ? costRow(upgradeCost(h.kind, h.level), g.store) : null, '　右ボタンで片付ける') : null,
-        el('div', 'small', `左ボタンで置く（押したまま動かすと続けて置く）　${keyName(k.s4)}・ホイールで回す　${keyName(k.s6)} ですべて直す　${keyName(k.build)} で終える`)));
+        el('div', 'small keys', ...['左ボタンで置く（押したまま続ける）', `${keyName(k.s4)}・ホイールで回す`, `${keyName(k.s6)} ですべて直す`, `${keyName(k.build)} で終える`].map((t) => el('span', '', t)))));
   }
 
   // ───── 休止と設定
