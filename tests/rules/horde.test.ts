@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import { useSpot } from '../../src/game/spots';
 import { HORDES, planHorde } from '../../src/game/hordes';
-import { addStruct, build, cannotBuild, repairAll, scrap } from '../../src/game/base';
+import { addStruct, build, cannotBuild, onTop, repairAll, scrap } from '../../src/game/base';
 import { BUILDS, BUILD_KINDS } from '../../src/game/builds';
 import { DAY_LEN, HORDE_AT, MIDNIGHT } from '../../src/game/clock';
 import { makeFoe } from '../../src/game/foe-ai';
@@ -35,6 +35,13 @@ test('建てる物は、どれも灯のまわりに置ける。杭と油火だ�
     if (!BUILDS[k].walls && !['smithy', 'tower', 'herbs'].includes(k)) expect(g.zone.free(at!.x, at!.y), k).toBe(k === 'spikes' || k === 'firepot');
     const b = g.structs[0]; scrap(g, b); expect(g.zone.free(at!.x, at!.y), k).toBe(true);
   }
+});
+
+test('置いた直後の物に重ねて指しても失敗に見せないが、素材が足りない時と、隣が空いている時は理由を隠さない', () => {
+  const g = home(), x = C + 420, y = C + 60; place(g, 'wall', x, y, 1.57); const b = g.structs[0];
+  expect(cannotBuild(g, 'wall', x, y, 1.57)).not.toBe(''); expect(onTop(g, 'wall', x, y, b)).toBe(true);
+  expect(onTop(g, 'wall', x, y + 34, b)).toBe(false);
+  g.store.stone = 0; expect(onTop(g, 'wall', x, y, b)).toBe(false); expect(cannotBuild(g, 'wall', x, y, 1.57)).toBe('素材が足りない');
 });
 
 test.each([['herd', 10], ['crows', 18], ['dogs', 28]] as const)('罠を揃えても、主人公が見ているだけでは守れない：%s Lv%i', (kind, level) => {

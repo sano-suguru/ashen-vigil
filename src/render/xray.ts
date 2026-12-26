@@ -1,5 +1,6 @@
 // 手前の物に隠れた人物の見せ方：主人公の形を手前の物から半ば抜き、ほかの者は暗い下地の上に姿そのものを淡く透かす。
 // 赤い塗りや輪郭だけで示すと、屋根や壁の模様に見える。姿の色と形が見えれば、何がどこにいるか迷わない。
+// 主人公は、手前の敵（大きな主や、押し寄せる群れ）に覆われた時も透かす。敵の体を抜くと、主の構えが欠けて読めなくなる。
 import { masks, type Tile } from './atlas';
 import { edgeRegion } from './brush';
 import type { Post } from './post';
@@ -10,7 +11,7 @@ export const XRAY_HERO = 'rgb(150,190,220)', XRAY_ALLY = 'rgb(220,206,170)', XRA
 // 透かした敵の縁は、主人公より目立たせない。壁の裏に大群が並ぶ夜は、縁の明るさの順に目が動く。
 const EDGE_HERO = 0.9, EDGE = 0.4, PLATE = 0.62, BODY = 0.8, NIGHT_DIM = 0.45, FADE_PX = 9, FADE = 0.72, VEIL = 0.1;
 
-interface Fig { src: Tile; tint: string; hero: boolean; alpha: number; x0: number; y0: number; x1: number; y1: number; hit: boolean; /** 隠れた割合の目安。 */ hid: number; bury: number[] | null; owner: object | null }
+interface Fig { src: Tile; tint: string; hero: boolean; alpha: number; x0: number; y0: number; x1: number; y1: number; hit: boolean; /** 隠れた割合の目安。 */ hid: number; /** 手前の体に隠れた割合の目安。 */ hidBy: number; bury: number[] | null; owner: object | null }
 interface Occ { b: Baked; x0: number; y0: number; x1: number; y1: number; upto: number; lean: number; by: number; cut: number[] | null }
 export interface Part { src: Tile; dx: number; dy: number; dw: number; dh: number }
 
@@ -70,17 +71,24 @@ function heroCut(src: Tile): { fade: Tile; solid: Tile } {
 export class Xray {
   private figs: Fig[] = [];
   private occs: Occ[] = [];
+  /** 主人公より手前に立つ体。 */
+  private front: { src: Tile; x: number; y: number; w: number; h: number }[] = [];
+  private hero: Fig | null = null;
   parts: Part[] = [];
   /** いま描いている人物と、前のコマで体のおおかたが物に隠れていた人物。 */
   owner: object | null = null;
   veiled = new Set<object>();
   constructor(private post: Post) {}
 
-  begin(): void { this.figs.length = this.occs.length = this.parts.length = 0; }
+  begin(): void { this.figs.length = this.occs.length = this.parts.length = this.front.length = 0; this.hero = null; }
 
   figure(src: Tile, tint: string, hero: boolean, alpha: number, dx: number, dy: number, dw: number, dh: number, bury: number[] | null): void {
-    const px = dw / src.width, py = dh / src.height;
-    this.figs.push({ src, tint, hero, alpha, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: bury != null, hid: 0, bury, owner: this.owner });
+    const px = dw / src.width, py = dh / src.height, p: Fig = { src, tint, hero, alpha, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: bury != null, hid: 0, hidBy: 0, bury, owner: this.owner }, h = this.hero;
+    this.figs.push(p);
+    if (hero) { this.hero = p; this.front.length = 0; } else if (h) {
+      const w = Math.min(h.x1, p.x1) - Math.max(h.x0, p.x0), v = Math.min(h.y1, p.y1) - Math.max(h.y0, p.y0);
+      if (w > 0 && v > 0) { h.hidBy += (w * v) / ((h.x1 - h.x0) * (h.y1 - h.y0)); this.front.push({ src, x: dx, y: dy, w: dw, h: dh }); }
+    }
   }
 
   /** この物は、ここまでに描いた人物だけを隠す。 */
@@ -96,8 +104,9 @@ export class Xray {
   end(o: Scene, dk: number): void {
     const { figs, occs } = this;
     this.veiled.clear(); for (const p of figs) if (p.hid > 0.4 && p.owner) this.veiled.add(p.owner);
-    if (!occs.length && !figs.some((p) => p.bury)) return;
     const night = 1 - NIGHT_DIM * dk;
+    this.unbury(o, night);
+    if (!occs.length && !figs.some((p) => p.bury)) return;
     figs.forEach((p, i) => {
       if (!p.hit) return;
       const ox = Math.floor(p.x0), oy = Math.floor(p.y0), W = Math.ceil(p.x1) - ox, H = Math.ceil(p.y1) - oy;
@@ -127,6 +136,16 @@ export class Xray {
       o.flush();
     });
     o.globalAlpha = 1;
+  }
+
+  /** 手前の体に覆われた分だけ、主人公の姿を重ねる。一人とすれ違っただけでは出さない。 */
+  private unbury(o: Scene, night: number): void {
+    const p = this.hero, k = p ? Math.min(1, Math.max(0, (p.hidBy - 0.5) / 0.4)) : 0; if (!p || !k) return;
+    const ox = Math.floor(p.x0), oy = Math.floor(p.y0), W = Math.ceil(p.x1) - ox, H = Math.ceil(p.y1) - oy; if (ox + W < 0 || oy + H < 0 || ox > o.canvas.width || oy > o.canvas.height) return;
+    const tmp = this.post.scratch('xray', W, H), x = this.post.work;
+    x.begin(tmp); for (const q of this.front) q.src.draw(x, q.x - ox, q.y - oy, q.w, q.h);
+    x.globalCompositeOperation = 'source-in'; outline(p.src, p.tint, false).draw(x, 0, 0, p.x1 - p.x0, p.y1 - p.y0); x.globalCompositeOperation = 'source-over';
+    x.flush(); o.globalAlpha = night * p.alpha * k; o.image(tmp.tex, 0, 0, W, H, ox, oy, W, H); o.flush(); o.globalAlpha = 1;
   }
 
   covers(dx: number, dy: number, dw: number, dh: number, lean: number, by: number): boolean {

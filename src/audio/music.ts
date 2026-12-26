@@ -132,7 +132,7 @@ const DUSK_CHORDS = [['D3', 'A3', 'D4', 'F4'], ['As2', 'F3', 'As3', 'D4'], ['C3'
 // 夜の低い一音は、重いうねり（150Hz より下）の上に出るよう F3〜E4 に置く。
 const LOW = ['D4', 'A3', 'F3', 'E4', 'C4', 'G3'].map(midi);
 // 主題。哀歌と早送り、題字の間だけで鳴らす。
-const MOTIF = N('A4:1 D5:1.5 C5:.5 A4:1 G4:1 D4:3');
+export const MOTIF = N('A4:1 D5:1.5 C5:.5 A4:1 G4:1 D4:3');
 
 const oct = (ph: Note[], d: number, k = 1): Note[] => ph.map(([m, b]): Note => [m === null ? null : m + d, b * k]);
 /** 旋法の中で m より上（dir 1）か下（-1）の、いちばん近い音。 */
