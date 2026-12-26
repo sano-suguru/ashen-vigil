@@ -21,6 +21,7 @@
     "bench:draw": "node tools/draw-load.mjs",
     "shots": "node tools/shots.mjs",
     "sheets": "node tools/sheets.mjs",
+    "trailer": "node tools/trailer.mjs",
     "gen:footprints": "node tools/run.mjs tools/footprints.ts"
   },
   "devDependencies": {

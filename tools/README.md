@@ -45,6 +45,21 @@
 
 開発サーバーでは、題の画面を飛ばす `?zone=gallows&origin=hunter&seed=42` と、いまのゲームを読む `window.lychgate` が使える。
 
+## トレーラー（`trailer`）
+
+Steam に置くトレーラーを、本物のゲームから撮って `tools/out/trailer/lychgate-trailer.mp4`（1920x1080・60fps・H.264・AAC）にまとめる。`ffmpeg` が要る。
+
+| コマンド | 中身 |
+|---|---|
+| `npm run trailer` | 全部のカットを撮り、音を混ぜて一本にする。GPU のない 4 コアの機械で約 20 分、作業用に約 7 GB |
+| `npm run trailer -- --only boss,build` | 挙げたカットだけを撮り直し、残りは前に撮った物を使って一本にする |
+| `npm run trailer -- --edit` | 撮らずに並べ直す。順番・長さ・音楽だけを変えた時に使う |
+| `npm run trailer -- --look boss --step 15` | 下見。挙げたカットを 15 コマおきに描き、`tools/out/trailer/look/` に一枚で並べる。`--at 0.5,2` でその秒の画像、`--secs` で長さ、`--log` で起きたことの時刻 |
+
+- 並び・長さ・音楽は `tools/trailer/edit.mjs`、場面の仕込みと操作は `tools/trailer/scenes.ts` にある。カットを差し替える時は、場面を足して `edit.mjs` の一行を書き換える。
+- 場面の状態は自由に仕込んでよいが、動き出した後はキーとマウスしか渡さない。本編で起こらない動きや威力を映さないためである。
+- 時計・乱数・音は撮影の物に差し替わり、同じ種なら同じ動きになる。ゲームの数値や敵の動きを変えると殺陣が変わるので、`--look` で見てから撮る。
+
 ## モデルから作る表（`gen:footprints`）
 
 `src/game/footprint-data.ts` は、モデルを上から見た形をモデルから作った表である。建物や地形のモデルを変えたら `npm test -- footprint` で照合し、意図した差なら `npm run gen:footprints` で作り直す。
