@@ -8,6 +8,7 @@ import { armShot } from './ballistics';
 // 技。6 系統の武器と 3 系統の力。どの技も「どこから・どちらへ・どこを狙って」だけで動き、
 // 装備の特殊効果と固有装備は、その技の値（Params）を書き換えて動きを変える。
 import type { Game } from './game';
+import { FLURRY_STEP, WHIRL_STEP } from './handling';
 import type { Family, Foe, Hit, Power, Shot, Wound } from './types';
 import { arc, circle, line, ring, strike, stagger } from './combat';
 import { hypot } from '../core/math';
@@ -93,19 +94,19 @@ function fan(n: number, spread: number, f: (a: number, i: number) => void): void
 const S = (s: Skill): Skill => s;
 const LIST: Skill[] = [
   // ───── 剣と盾
-  S({ id: 'lunge', name: '踏み込み斬り', fam: 'sword', desc: '狙った方へ滑り込み、道の敵をまとめて斬る。続けて使える。', cost: 14, cd: 0, wind: 0.05, end: 0.34, pose: 'attack3', tags: ['melee', 'move', 'dir'], type: 'cut', mult: 2.4,
+  S({ id: 'lunge', name: '踏み込み斬り', fam: 'sword', desc: '狙った方へ滑り込み、道の敵をまとめて斬る。続けて使える。', cost: 14, cd: 0, wind: 0.05, end: 0.34, pose: 'lunge', tags: ['melee', 'move', 'dir'], type: 'cut', mult: 2.4,
     begin: lunge,
     cast(c) {
-      c.g.fx({ k: 'dash', art: c.P.f.has('veil') ? 'slipCut' : 'lunge', x: c.x, y: c.y, a: c.dir, r: 100, type: c.P.type });
+      c.g.fx({ k: 'dash', art: c.P.f.has('veil') ? 'slipCut' : 'lunge', x: c.x, y: c.y, a: c.dir, r: c.P.f.has('veil') ? 100 : 30 * c.P.area, type: c.P.type });
     } }),
-  S({ id: 'bash', name: '盾打ち', fam: 'sword', desc: '盾で前を打ち据え、体勢を大きく崩す。体勢の崩れた敵にはダメージが増す。', cost: 16, cd: 2.5, wind: 0.09, end: 0.36, pose: 'block', tags: ['melee', 'dir'], type: 'blunt', mult: 1.9, armor: true,
+  S({ id: 'bash', name: '盾打ち', fam: 'sword', desc: '盾で前を打ち据え、体勢を大きく崩す。体勢の崩れた敵にはダメージが増す。', cost: 16, cd: 2.5, wind: 0.09, end: 0.36, pose: 'bash', tags: ['melee', 'dir'], type: 'blunt', mult: 1.9, armor: true,
     cast(c) { const { g, P } = c; strike(g, arc(c.x, c.y, c.dir, 52 * P.area, 1.9), hitOf(c, 1.9, { push: 260, poise: 95, stop: 5 })); g.fx({ k: 'cone', art: 'bash', x: c.x, y: c.y, a: c.dir, r: 52 * P.area, type: P.type }); } }),
-  S({ id: 'riposte', name: '返し刃', fam: 'sword', desc: '一瞬だけ構え、受けた一打を弾いてまわりを斬り返す。弾けば気力が戻る。', cost: 8, cd: 3, wind: 0.02, end: 0.5, pose: 'block', tags: ['melee', 'guard'], type: 'cut', mult: 4.8, armor: true,
+  S({ id: 'riposte', name: '返し刃', fam: 'sword', desc: '一瞬だけ構え、受けた一打を弾いてまわりを斬り返す。弾けば気力が戻る。', cost: 8, cd: 3, wind: 0.02, end: 0.5, pose: 'riposte', tags: ['melee', 'guard'], type: 'cut', mult: 4.8, armor: true,
     cast(c) { const { g } = c; g.parry = { t: 0.45 * c.P.dur, f: () => riposteBlow(c) }; g.fx({ k: 'guard', art: 'riposte', x: c.x, y: c.y, a: c.dir }); if (!c.first) riposteBlow(c); } }),
   S({ id: 'whirl', name: '旋回斬り', fam: 'sword', desc: '歩きながら三度回って斬る。囲まれた時に。', cost: 22, cd: 1.2, wind: 0.08, end: 0.62, pose: 'spin', tags: ['melee', 'area', 'self'], type: 'cut', mult: 1.3, walk: 0.75, armor: true,
-    cast(c) { const { g, P } = c, n = 3 + P.n; for (let i = 0; i < n; i++) g.after(i * 0.15, () => { const p = c.first ? g.hero : c; strike(g, circle(p.x, p.y, 50 * P.area), hitOf(c, 1.3, { push: P.pull ? 0 : 30, poise: 12 })); g.fx({ k: 'whirl', art: 'whirl', x: p.x, y: p.y, r: 50 * P.area, type: P.type }); }); } }),
+    cast(c) { const { g, P } = c, n = 3 + P.n; sequence(c, n, WHIRL_STEP, () => { const p = c.first ? g.hero : c; strike(g, circle(p.x, p.y, 50 * P.area), hitOf(c, 1.3, { push: P.pull ? 0 : 30, poise: 12 })); g.fx({ k: 'whirl', art: 'whirl', x: p.x, y: p.y, r: 50 * P.area, type: P.type }); }); } }),
   // ───── 両手武器
-  S({ id: 'leap', name: '大割り', fam: 'great', desc: '狙った所へ跳び、地を割る。跳ぶ間は攻撃を受けない。', cost: 24, cd: 3, wind: 0.3, end: 0.62, pose: 'attack3', tags: ['melee', 'area', 'move', 'aim'], type: 'cut', mult: 4.2,
+  S({ id: 'leap', name: '大割り', fam: 'great', desc: '狙った所へ跳び、地を割る。跳ぶ間は攻撃を受けない。', cost: 24, cd: 3, wind: 0.3, end: 0.62, pose: 'leap', tags: ['melee', 'area', 'move', 'aim'], type: 'cut', mult: 4.2,
     begin(c) { const { g } = c, d = Math.min(210, hypot(c.ax - c.x, c.ay - c.y)); g.dash(c.dir, Math.max(0, d - 16) / 0.3, 0.3, 0.3, 40); },
     cast(c) {
       const { g, P } = c, p = c.first ? g.hero : { x: c.ax, y: c.ay };
@@ -115,7 +116,7 @@ const LIST: Skill[] = [
       g.fx({ k: 'slam', art: 'leap', x, y, a: c.dir, r: 60 * P.area, type: P.type });
       if (pit) g.relics.earth.open(c, x, y);
     } }),
-  S({ id: 'wave', name: '地走り', fam: 'great', desc: '刃を地に打ち込み、裂け目を前へ走らせる。', cost: 18, cd: 0.6, wind: 0.2, end: 0.5, pose: 'attack', tags: ['melee', 'dir', 'area'], type: 'cut', mult: 2.6,
+  S({ id: 'wave', name: '地走り', fam: 'great', desc: '刃を地に打ち込み、裂け目を前へ走らせる。', cost: 18, cd: 0.6, wind: 0.2, end: 0.5, pose: 'wave', tags: ['melee', 'dir', 'area'], type: 'cut', mult: 2.6,
     cast(c) {
       const { g, P } = c, n = 1 + P.n, plough = P.f.has('furrow'), shared = new Set<number>();
       fan(n, plough ? 0.32 : 0.4, (o) => {
@@ -130,7 +131,7 @@ const LIST: Skill[] = [
         });
       });
     } }),
-  S({ id: 'sweep', name: '薙ぎ払い', fam: 'great', desc: '腰を溜めて大きく薙ぐ。体勢の崩れた敵には倍のダメージ。', cost: 16, cd: 1.5, wind: 0.23, end: 0.56, pose: 'attack2', tags: ['melee', 'dir', 'area'], type: 'cut', mult: 3.4, armor: true,
+  S({ id: 'sweep', name: '薙ぎ払い', fam: 'great', desc: '腰を溜めて大きく薙ぐ。体勢の崩れた敵には倍のダメージ。', cost: 16, cd: 1.5, wind: 0.23, end: 0.56, pose: 'sweep', tags: ['melee', 'dir', 'area'], type: 'cut', mult: 3.4, armor: true,
     cast(c) {
       const { g, P } = c, full = P.f.has('full'), r = 78 * P.area;
       const prepared = full && !c.repeat ? new Set(g.foesNear(c.x, c.y, r + 40).filter(f => f.state === 'stagger').map(f => f.id)) : null;
@@ -138,24 +139,24 @@ const LIST: Skill[] = [
       if (prepared?.size) behead(c, targets, prepared);
       g.fx({ k: 'sweep', art: full ? 'executioner' : 'sweep', x: c.x, y: c.y, a: c.dir, r, type: P.type });
     } }),
-  S({ id: 'warcry', name: '雄叫び', fam: 'great', desc: '吠えてまわりの敵を竦ませ、しばらくダメージと防御力が上がる。', cost: 20, cd: 14, wind: 0.1, end: 0.4, pose: 'cast2', tags: ['self', 'area'], type: 'blunt', mult: 0.8,
+  S({ id: 'warcry', name: '雄叫び', fam: 'great', desc: '吠えてまわりの敵を竦ませ、しばらくダメージと防御力が上がる。', cost: 20, cd: 14, wind: 0.1, end: 0.4, pose: 'warcry', tags: ['self', 'area'], type: 'blunt', mult: 0.8,
     cast(c) { const { g, P } = c; g.buff('warcry', 8 * P.dur); strike(g, circle(c.x, c.y, 120 * P.area), hitOf(c, 0.8, { push: 160, poise: 60, slow: 2.5 }), { los: false }); g.fx({ k: 'ring', art: 'warcry', x: c.x, y: c.y, r: 120 * P.area }); } }),
   // ───── 槍
-  S({ id: 'pierce', name: '貫き', fam: 'spear', desc: '一息に突き抜け、列になった敵をすべて貫く。', cost: 15, cd: 0.4, wind: 0.12, end: 0.42, pose: 'attack3', tags: ['melee', 'dir'], type: 'pierce', mult: 2.7,
+  S({ id: 'pierce', name: '貫き', fam: 'spear', desc: '一息に突き抜け、列になった敵をすべて貫く。', cost: 15, cd: 0.4, wind: 0.12, end: 0.42, pose: 'pierce', tags: ['melee', 'dir'], type: 'pierce', mult: 2.7,
     cast(c) { const { g, P } = c, r = 150 * P.area; fan(1 + P.n, 0.3, (o) => { strike(g, line(c.x, c.y, c.dir + o, r, 13), hitOf(c, 2.7, { push: 90, poise: 24, stop: 4, bleed: 0.25 })); g.fx({ k: 'thrust', art: 'pierce', x: c.x, y: c.y, a: c.dir + o, r, type: P.type }); }); } }),
-  S({ id: 'hurl', name: '投げ槍', fam: 'spear', desc: '地に12秒残る槍を投げる。三本投げたら次の一手で一斉に呼び戻す。帰りも敵を貫く。', cost: 10, cd: 0.3, wind: 0.11, end: 0.36, pose: 'shoot', tags: ['shot', 'dir'], type: 'pierce', mult: 1.65, init: { pierce: 2 },
+  S({ id: 'hurl', name: '投げ槍', fam: 'spear', desc: '地に12秒残る槍を投げる。三本投げたら次の一手で一斉に呼び戻す。帰りも敵を貫く。', cost: 10, cd: 0.3, wind: 0.11, end: 0.36, pose: 'hurl', tags: ['shot', 'dir'], type: 'pierce', mult: 1.65, init: { pierce: 2 },
     cast(c) { hurl(c, hitOf(c, 1.65, { push: 90, poise: 16, stop: 2 }), hitOf(c, 2.4, { push: 70, poise: 20 })); } }),
-  S({ id: 'vault', name: '跳び退き突き', fam: 'spear', desc: '後ろへ跳び退きながら、前の敵を突き散らす。跳ぶ間は攻撃を受けない。', cost: 12, cd: 2, wind: 0.05, end: 0.36, pose: 'attack', tags: ['melee', 'move', 'dir'], type: 'pierce', mult: 1.9,
+  S({ id: 'vault', name: '跳び退き突き', fam: 'spear', desc: '後ろへ跳び退きながら、前の敵を突き散らす。跳ぶ間は攻撃を受けない。', cost: 12, cd: 2, wind: 0.05, end: 0.36, pose: 'vault', tags: ['melee', 'move', 'dir'], type: 'pierce', mult: 1.9,
     begin(c) { c.g.dash(c.dir + Math.PI, 430, 0.24, 0.24, 16); },
     cast(c) { const { g, P } = c; strike(g, arc(c.x, c.y, c.dir, 84 * P.area, 1.5), hitOf(c, 1.9, { push: 200, poise: 30, slow: 1.2 })); g.fx({ k: 'cone', art: 'vault', x: c.x, y: c.y, a: c.dir, r: 84 * P.area, type: P.type }); } }),
-  S({ id: 'flurry', name: '乱れ突き', fam: 'spear', desc: '前へ六度、続けざまに突く。押し続ける間、止まらずに突き続ける。', cost: 17, cd: 0, wind: 0.07, end: 0.5, pose: 'attack2', tags: ['melee', 'dir'], type: 'pierce', mult: 0.75, walk: 0.35,
-    cast(c) { const { g, P } = c, n = 6 + P.n * 2; for (let i = 0; i < n; i++) g.after(i * 0.065, () => { const p = c.first ? g.hero : c, a = (c.first ? g.hero.aim : c.dir) + g.rng.range(-0.34, 0.34); strike(g, line(p.x, p.y, a, 88 * P.area, 8), hitOf(c, 0.75, { push: 20, poise: 7, stop: 1 })); g.fx({ k: 'thrust', art: 'flurry', x: p.x, y: p.y, a, r: 88 * P.area, type: P.type, n: 1 }); }); } }),
+  S({ id: 'flurry', name: '乱れ突き', fam: 'spear', desc: '前へ六度、続けざまに突く。押し続ける間、止まらずに突き続ける。', cost: 17, cd: 0, wind: 0.07, end: 0.5, pose: 'flurry', tags: ['melee', 'dir'], type: 'pierce', mult: 0.75, walk: 0.35,
+    cast(c) { const { g, P } = c, n = 6 + P.n * 2; sequence(c, n, FLURRY_STEP, () => { const p = c.first ? g.hero : c, a = (c.first ? g.hero.aim : c.dir) + g.rng.range(-0.34, 0.34); strike(g, line(p.x, p.y, a, 88 * P.area, 8), hitOf(c, 0.75, { push: 20, poise: 7, stop: 1 })); g.fx({ k: 'thrust', art: 'flurry', x: p.x, y: p.y, a, r: 88 * P.area, type: P.type, n: 1 }); }); } }),
   // ───── 鈍器
-  S({ id: 'crush', name: '砕き', fam: 'mace', desc: '頭上から叩き潰す。体勢を深く崩し、しばらく受けるダメージを増やす。', cost: 16, cd: 1, wind: 0.17, end: 0.48, pose: 'attack3', tags: ['melee', 'dir', 'area'], type: 'blunt', mult: 4.1,
+  S({ id: 'crush', name: '砕き', fam: 'mace', desc: '頭上から叩き潰す。体勢を深く崩し、しばらく受けるダメージを増やす。', cost: 16, cd: 1, wind: 0.17, end: 0.48, pose: 'crush', tags: ['melee', 'dir', 'area'], type: 'blunt', mult: 4.1,
     cast(c) { const { g, P } = c, x = c.x + Math.cos(c.dir) * 28, y = c.y + Math.sin(c.dir) * 28; strike(g, circle(x, y, 38 * P.area), hitOf(c, 4.1, { push: 120, poise: 110, stop: 6, mark: 4 })); g.fx({ k: 'slam', art: 'crush', x, y, a: c.dir, r: 38 * P.area, type: P.type }); } }),
-  S({ id: 'toll', name: '鐘鳴らし', fam: 'mace', desc: '地を鳴らし、三つの輪を外へ広げる。輪はそれぞれ別に当たる。', cost: 24, cd: 4, wind: 0.18, end: 0.5, pose: 'attack3', tags: ['area', 'self'], type: 'blunt', mult: 2,
+  S({ id: 'toll', name: '鐘鳴らし', fam: 'mace', desc: '地を鳴らし、三つの輪を外へ広げる。輪はそれぞれ別に当たる。', cost: 24, cd: 4, wind: 0.18, end: 0.5, pose: 'toll', tags: ['area', 'self'], type: 'blunt', mult: 2,
     cast(c) { const { g, P } = c, n = 3 + P.n; g.fx({ k: 'tollbell', art: 'tollBell', x: c.x, y: c.y, r: 30 }); for (let i = 0; i < n; i++) g.after(i * 0.16, () => { const r = (46 + i * 42) * P.area; strike(g, ring(c.x, c.y, r, r - 46 * P.area), hitOf(c, 2, { push: 130, poise: 34, stop: 2 }), { los: false }); g.fx({ k: 'ring', art: 'toll', x: c.x, y: c.y, r, type: P.type }); }); } }),
-  S({ id: 'break', name: '骨割り', fam: 'mace', desc: '体勢の崩れた敵を打つと、溜まった力がまわりへ爆ぜる。崩れていない敵には弱い。', cost: 12, cd: 0.6, wind: 0.11, end: 0.38, pose: 'attack2', tags: ['melee', 'dir'], type: 'blunt', mult: 1.9,
+  S({ id: 'break', name: '骨割り', fam: 'mace', desc: '体勢の崩れた敵を打つと、溜まった力がまわりへ爆ぜる。崩れていない敵には弱い。', cost: 12, cd: 0.6, wind: 0.11, end: 0.38, pose: 'break', tags: ['melee', 'dir'], type: 'blunt', mult: 1.9,
     cast(c) {
       const { g, P } = c, seen = new Set<number>();
       g.fx({ k: 'breakhit', art: 'break', x: c.x, y: c.y, a: c.dir, r: 50 * P.area, type: P.type });
@@ -174,7 +175,7 @@ const LIST: Skill[] = [
         if (f.state === 'stagger') f.stateT = f.rank < 3 ? Math.min(f.stateT, 0.15) : f.stateT - 1.6;
       }
     } }),
-  S({ id: 'tremor', name: '震え足', fam: 'mace', desc: 'ひと踏みして足元を揺らす。7秒間、歩くたびにまわりを打つ。立ち止まると揺れは止まる。', cost: 28, cd: 12, wind: 0.12, end: 0.36, pose: 'cast2', tags: ['self', 'area'], type: 'blunt', mult: 1.4,
+  S({ id: 'tremor', name: '震え足', fam: 'mace', desc: 'ひと踏みして足元を揺らす。7秒間、歩くたびにまわりを打つ。立ち止まると揺れは止まる。', cost: 28, cd: 12, wind: 0.12, end: 0.36, pose: 'tremor', tags: ['self', 'area'], type: 'blunt', mult: 1.4,
     cast(c) {
       const { g, P } = c, left = { n: Math.round(12 * P.dur) - 1 }; let from = g.hero.walk;
       const stomp = (): void => { const p = g.hero; strike(g, circle(p.x, p.y, 58 * P.area), hitOf(c, 1.4, { push: 50, poise: 26, far: true }), { los: false }); g.fx({ k: 'ring', art: 'tremor', x: p.x, y: p.y, r: 58 * P.area, type: P.type }); };
@@ -189,9 +190,9 @@ const LIST: Skill[] = [
       g.buff('tremor', 7 * P.dur);
     } }),
   // ───── 弓
-  S({ id: 'volley', name: '連ね矢', fam: 'bow', desc: '扇に五本の矢を放つ。寄られた時ほどまとめて当たる。', cost: 14, cd: 0, wind: 0.11, end: 0.36, pose: 'shoot', tags: ['shot', 'dir'], type: 'pierce', mult: 1.1,
+  S({ id: 'volley', name: '連ね矢', fam: 'bow', desc: '扇に五本の矢を放つ。寄られた時ほどまとめて当たる。', cost: 14, cd: 0, wind: 0.11, end: 0.36, pose: 'volley', tags: ['shot', 'dir'], type: 'pierce', mult: 1.1,
     cast(c) { const { g, P } = c; fan(g.flag('v.stake') ? 1 : 5 + P.n, 0.15, (o) => fly(c, c.dir + o, 640, hitOf(c, 1.1, { push: 50, poise: 8, stop: 1 }), { look: 'arrow', life: 0.62 })); g.fx({ k: 'shot', art: 'volley', x: c.x, y: c.y, a: c.dir }); } }),
-  S({ id: 'longshot', name: '貫き矢', fam: 'bow', desc: '深く引いて放つ一本。どこまでも貫き、遠い敵ほどダメージが増える。', cost: 16, cd: 1.2, wind: 0.32, end: 0.6, pose: 'shoot', tags: ['shot', 'dir'], type: 'pierce', mult: 4.7, walk: 0.3, init: { pierce: 99 },
+  S({ id: 'longshot', name: '貫き矢', fam: 'bow', desc: '深く引いて放つ一本。どこまでも貫き、遠い敵ほどダメージが増える。', cost: 16, cd: 1.2, wind: 0.32, end: 0.6, pose: 'longshot', tags: ['shot', 'dir'], type: 'pierce', mult: 4.7, walk: 0.3, init: { pierce: 99 },
     cast(c) { const { g, P } = c; fan(1 + P.n, 0.1, (o) => { const h = hitOf(c, 4.7, { push: 170, poise: 40, stop: 4 }), base = h.dmg; fly(c, c.dir + o, 950, h, { look: 'greatarrow', life: 0.75, r: 10, onTick: (gg, s, dt) => {
         s.hit.dmg = base * Math.min(1.7, 0.8 + s.t * 1.6);
         // 加算時と減算時の丸めの差で、0.25 秒をまたいだ星だけが消えないようにする。
@@ -206,12 +207,12 @@ const LIST: Skill[] = [
           });
         }
       } }); }); g.fx({ k: 'shot', art: 'longshot', x: c.x, y: c.y, a: c.dir }); } }),
-  S({ id: 'rain', name: '雨矢', fam: 'bow', desc: '狙った所へ矢の雨を降らせる。', cost: 24, cd: 3.5, wind: 0.18, end: 0.42, pose: 'shoot', tags: ['shot', 'area', 'aim'], type: 'pierce', mult: 0.7,
+  S({ id: 'rain', name: '雨矢', fam: 'bow', desc: '狙った所へ矢の雨を降らせる。', cost: 24, cd: 3.5, wind: 0.18, end: 0.42, pose: 'rain', tags: ['shot', 'area', 'aim'], type: 'pierce', mult: 0.7,
     cast(c) { c.g.relics.archery.rain(c, hitOf(c, 0.7, { push: 12, poise: 7, stop: 0, slow: 0.4 })); } }),
-  S({ id: 'snare', name: '虎挟み', fam: 'bow', desc: '狙った所に罠を投げる。踏んだ敵を挟んで止め、受けるダメージを増やす。', cost: 12, cd: 1.5, wind: 0.09, end: 0.32, pose: 'cast', tags: ['area', 'aim', 'patch'], type: 'pierce', mult: 1.8,
+  S({ id: 'snare', name: '虎挟み', fam: 'bow', desc: '狙った所に罠を投げる。踏んだ敵を挟んで止め、受けるダメージを増やす。', cost: 12, cd: 1.5, wind: 0.09, end: 0.32, pose: 'snare', tags: ['area', 'aim', 'patch'], type: 'pierce', mult: 1.8,
     cast(c) { c.g.relics.archery.jaw(c, hitOf(c, 1.8, { push: 0, poise: 20, root: 2.6, bleed: 0.5, mark: 3 })); } }),
   // ───── 杖
-  S({ id: 'orbit', name: '巡る灯', fam: 'rite', desc: '灯をまわりに巡らせる。灯は敵に触れるたびに痩せ、五度で消える。もう一度使うと、残った灯を狙った所へ投げつける。', cost: 26, cd: 9, wind: 0.1, end: 0.36, pose: 'cast2', tags: ['self', 'area'], type: 'holy', mult: 0.8,
+  S({ id: 'orbit', name: '巡る灯', fam: 'rite', desc: '灯をまわりに巡らせる。灯は敵に触れるたびに痩せ、五度で消える。もう一度使うと、残った灯を狙った所へ投げつける。', cost: 26, cd: 9, wind: 0.1, end: 0.36, pose: 'orbit', tags: ['self', 'area'], type: 'holy', mult: 0.8,
     cast(c) {
       const { g, P } = c, n = 3 + P.n, life = 8 * P.dur, r = 54 * P.area, stand = P.f.has('stay');
       const still = stand || !c.first ? { x: c.ax, y: c.ay } : null;
@@ -220,7 +221,7 @@ const LIST: Skill[] = [
       if (stand) g.fx({ k: 'setwatch', art: 'candleFoot', x: c.ax, y: c.ay });
       else g.fx({ k: 'ring', art: 'orbit', x: c.x, y: c.y, r, type: P.type });
     } }),
-  S({ id: 'sending', name: '導きの灯', fam: 'rite', desc: '小さな灯を五つ放つ。灯は近い敵を自分で追う。', cost: 18, cd: 0.8, wind: 0.1, end: 0.36, pose: 'cast', tags: ['shot', 'dir'], type: 'holy', mult: 0.9, init: { home: 7 },
+  S({ id: 'sending', name: '導きの灯', fam: 'rite', desc: '小さな灯を五つ放つ。灯は近い敵を自分で追う。', cost: 18, cd: 0.8, wind: 0.1, end: 0.36, pose: 'sending', tags: ['shot', 'dir'], type: 'holy', mult: 0.9, init: { home: 7 },
     cast(c) {
       const { g, P } = c, moths = P.f.has('moths'), n = Math.min(9, 5 + P.n);
       let cx = c.ax, cy = c.ay;
@@ -248,9 +249,9 @@ const LIST: Skill[] = [
         }
       });
     } }),
-  S({ id: 'knell', name: '鐘の結界', fam: 'rite', desc: '狙った所に鐘を据える。鐘は鳴るたびにまわりを打ち、敵の足を重くする。', cost: 26, cd: 8, wind: 0.14, end: 0.4, pose: 'cast2', tags: ['area', 'aim', 'patch'], type: 'holy', mult: 1.1,
+  S({ id: 'knell', name: '鐘の結界', fam: 'rite', desc: '狙った所に鐘を据える。鐘は鳴るたびにまわりを打ち、敵の足を重くする。', cost: 26, cd: 8, wind: 0.14, end: 0.4, pose: 'knell', tags: ['area', 'aim', 'patch'], type: 'holy', mult: 1.1,
     cast(c) { knell(c, hitOf(c, 1.1, { push: 30, poise: 22, slow: 1 })); } }),
-  S({ id: 'rope', name: '縛り縄', fam: 'rite', desc: '前の敵を縄で手元へ引き寄せ、一か所に束ねる。', cost: 14, cd: 3, wind: 0.1, end: 0.38, pose: 'cast', tags: ['dir', 'area'], type: 'holy', mult: 1.2,
+  S({ id: 'rope', name: '縛り縄', fam: 'rite', desc: '前の敵を縄で手元へ引き寄せ、一か所に束ねる。', cost: 14, cd: 3, wind: 0.1, end: 0.38, pose: 'rope', tags: ['dir', 'area'], type: 'holy', mult: 1.2,
     cast(c) { c.g.relics.rites.tie(c, hitOf(c, 1.2, { push: 0, poise: 40, root: 0.9 })); } }),
   // ───── 火
   S({ id: 'oil', name: '油壺', fam: 'fire', desc: '油をまく。油を浴びた敵は足が鈍り、火ダメージが増し、火がつくと燃え広がる。', cost: 8, cd: 1, wind: 0.09, end: 0.3, pose: 'cast', tags: ['aim', 'area', 'patch'], type: 'fire', mult: 0.2,
@@ -460,6 +461,23 @@ const LIST: Skill[] = [
 ];
 
 // 当たりも移動も現在の動作で進める。ほかの動作に移ってから遅れて前へ出ることはない。
+function sequence(c: Cast, count: number, gap: number, strike: () => void): void {
+  const { g } = c, a = g.hero.act;
+  if (!c.first || a?.skill !== c.id) {
+    // 仕掛けとエコーには本人が振る武器がない。置いた地点で独立して最後まで続く。
+    for (let i=0; i<count; i++) g.after(i*gap, strike);
+    return;
+  }
+  // 最後の一打を次の入力と二重に出さない。歩きながらは振り続け、回避・のけぞりなら残りを捨てる。
+  a.freeAt = Math.max(a.freeAt, a.hitAt + count * gap);
+  a.dur = Math.max(a.dur, a.freeAt + 0.04);
+  a.step = 0;
+  a.tick = (_, t) => {
+    while (a.step+1 < count && t-a.hitAt >= (a.step+1)*gap - 1e-6) { a.step++; strike(); }
+  };
+  strike();
+}
+
 function lunge(c: Cast): void {
   const { g, P } = c, h = g.hero, act = h.act;
   if (!act) return;
@@ -472,7 +490,6 @@ function lunge(c: Cast): void {
       act.step++;
       act.hitAt = act.step * 0.24 + wind;
       act.dir = h.aim;
-      act.pose = act.step === 1 ? 'attack2' : 'attack';
       seen.clear();
       travelled = 0;
       g.fx({ k: 'dash', art: 'slipCut', x: h.x, y: h.y, a: act.dir, r: 100, type: P.type });

@@ -1,0 +1,105 @@
+import { expect, test } from 'vitest';
+import { arena, learn, run, wear } from '../helpers/game';
+import type { Family } from '../../src/game/types';
+import { HANDS } from '../../src/game/handling';
+import { shieldFacing } from '../../src/game/shield';
+import { SKILLS } from '../../src/game/skills';
+import { POSE_N, rigOf, type Pose, type Rig } from '../../src/art/stack/warrior';
+import { TECHNIQUES, techniqueFrame } from '../../src/art/stack/techniques';
+
+const families = Object.keys(HANDS) as Family[];
+
+// 腰 14.8、肩 24、握りの補正 1.8。手が届くかを骨組みの点から測る。
+function armLength(g: Rig, side: number): number {
+  const angle = g.twist * 9.2 / 10.2;
+  const x = side*4.7*Math.cos(angle), y = side*4.7*Math.sin(angle);
+  const hand = side < 0 ? g.handR : g.handL, c = Math.cos(g.lean), s = Math.sin(g.lean);
+  return Math.hypot(hand[0]-x, hand[1]-y*c-9.2*s, hand[2]+1.8+g.drop*0.5-14.8-9.2*c+y*s);
+}
+
+test('通常攻撃と武器の技で、腕を伸ばし切っても届かない場所に柄を置かない', () => {
+  for (const fam of families) {
+    const poses = new Set(HANDS[fam].flatMap(h => h.swings.map(s => s.pose as Pose)));
+    for (const s of Object.values(SKILLS)) if (s.fam === fam) {
+      expect(s.pose in TECHNIQUES, s.id).toBe(true);
+      poses.add(s.pose as Pose);
+    }
+    for (const pose of poses) for (let f=0;f<POSE_N[pose];f++) {
+      const g = rigOf(fam, pose, f);
+      for (const sign of [-1,1]) expect(armLength(g,sign), `${fam} ${pose} ${f} ${sign}`).toBeLessThan(11.01);
+      if (pose !== 'hurl' && (fam === 'spear' || fam === 'great' || fam === 'mace')) {
+        const distance = Math.hypot(...g.handR.map((x,i) => x-g.handL[i]));
+        expect(distance, pose).toBeCloseTo(fam === 'spear' ? 8.4 : fam === 'great' ? 4 : 4.2);
+      }
+    }
+  }
+});
+
+test('盾打ちは命中時に左手を突き出す。返し刃は剣を横向きに保つ', () => {
+  const shield = rigOf('sword','bash',2), parry = rigOf('sword','riposte',2);
+  expect(shield.handL[1]).toBeGreaterThan(rigOf('sword','block',0).handL[1]+4);
+  expect(shield.handL[1]).toBeGreaterThan(shield.handR[1]);
+  expect(parry.dir[0]).toBeGreaterThan(0.7);
+  expect(parry.handR[1]).toBeGreaterThan(parry.handL[1]);
+});
+
+test('三度の旋回で防御も三周し、足は交互に地を蹴る', () => {
+  const g = arena(), h = g.hero;
+  wear(g,'sword'); learn(g,'whirl'); h.spirit=g.stats.spirit;
+  const turns: number[] = [], feet = new Set<number>();
+  for (let i=0;i<42;i++) {
+    run(g,1,{skills:i===0?1:0,ax:h.x+100,ay:h.y});
+    const a = h.act;
+    if (a?.pose !== 'spin' || !a.fired) continue;
+    turns.push(shieldFacing(h)-a.dir);
+    const rig = rigOf('sword','spin',techniqueFrame(a));
+    feet.add(Math.sign(rig.footL[2]-rig.footR[2]));
+  }
+  expect(turns.at(-1)).toBeCloseTo(6*Math.PI);
+  expect(feet).toEqual(new Set([-1,0,1]));
+});
+
+test('乱れ突きは六度、穂先を引いてから前に出す', () => {
+  const g=arena(); wear(g,'spear'); learn(g,'flurry'); g.hero.spirit=g.stats.spirit;
+  const thrusts: number[] = [];
+  let previous = -1;
+  for (let i=0;i<35;i++) {
+    run(g,1,{skills:i===0?1:0});
+    const a=g.hero.act;
+    if (a?.pose !== 'flurry') continue;
+    const f=techniqueFrame(a);
+    if ((f===2 || f===4) && f!==previous) thrusts.push(f);
+    previous=f;
+  }
+  expect(thrusts).toEqual([2,4,2,4,2,4]);
+});
+
+test('回避すると手元の連打は止まる。押し続けても前の連打を重ねない', () => {
+  for (const skill of ['flurry','whirl']) for (const speed of [0,60]) {
+    for (const mode of ['stand','walk','dodge','swing','hold']) {
+      const g = arena(), h = g.hero;
+      wear(g,skill==='flurry'?'spear':'sword'); learn(g,skill);
+      h.spirit=g.stats.spirit;g.stats.speed=speed;
+      let count=0, cast=0, dodged=false;
+      const limit=skill==='flurry'?6:3;
+      for (let i=0;i<50;i++) {
+        run(g,1,{skills:i===0||mode==='hold'?1:0,mx:mode==='walk'?1:0,attack:mode==='swing'&&i>9,dodge:mode==='dodge'&&i===10});
+        const events=g.takeFx();
+        if (events.some(e=>e.k==='cast')) {
+          if (cast) expect(count).toBe(limit);
+          cast++;count=0;
+        }
+        if(h.act?.kind==='dodge') dodged=true;
+        for (const e of events) if (e.art===skill) {
+          expect(dodged).toBe(false);
+          expect(h.act?.skill).toBe(skill);
+          if(skill==='flurry') expect(techniqueFrame(h.act!)).toBe(count%2?4:2);
+          expect(++count).toBeLessThanOrEqual(limit);
+        }
+      }
+      expect(cast).toBeGreaterThanOrEqual(1);
+      if (mode==='dodge') { expect(dodged).toBe(true); expect(count).toBeGreaterThan(0); expect(count).toBeLessThan(limit); }
+      else if(mode!=='hold') expect(count).toBe(limit);
+    }
+  }
+});

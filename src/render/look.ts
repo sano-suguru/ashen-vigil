@@ -1,4 +1,6 @@
 // 規則の中の動作（Act・Foe の pose）から、描く姿を選ぶ。規則は姿の枚数を知らない。
+import { TECHNIQUES, techniqueFrame } from '../art/stack/techniques';
+import { shieldFacing } from '../game/shield';
 import { STROKES } from '../art/stack/strokes';
 import { bonesFigure, bossFigure, bossFrames, heroFigure, residentFigure, shadeFigureOf, undeadFigure, undeadFrames, viewStep, warriorFigure, worldStep } from '../art/figures';
 import { EMERGE_KINDS, EMERGE_ENDS, type Job, type ResidentLook, type Sprite, type UndeadKind, type UndeadVariant } from '../art/kinds';
@@ -50,8 +52,11 @@ export function heroShown(g: Game, cam: number, time: number): Sprite {
       case 'drink': pose = 'drink'; f = 0; break;
       case 'use': pose = 'kneel'; f = 0; break;
       default:
-        pose = (a.pose in POSE_N ? a.pose : 'attack') as Pose; f = pose === 'bash' ? Math.min(1, swung) : pose === 'dodge' ? (a.fired ? 1 : 0) : pose === 'block' || pose === 'spin' ? 0 : swung;
-        if (pose === 'spin') { if (a.fired) dir += a.t * 22; }
+        pose = (a.pose in POSE_N ? a.pose : 'attack') as Pose;
+        f = pose === 'dodge' ? (a.fired ? 1 : 0) : pose === 'block' ? 0 : swung;
+        if (pose in TECHNIQUES) f = techniqueFrame(a);
+        if (pose === 'spin') dir = shieldFacing(h);
+        if (pose === 'flurry' && a.fired) dir = h.aim;
         if (pose in STROKES) {
           const after = a.t - a.hitAt;
           f = !a.fired ? (a.t < a.hitAt * 0.54 ? 0 : 1) : after < 0.06 ? 2 : after < 0.119 ? 3 : after < 0.204 ? 4 : 5;

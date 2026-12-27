@@ -1,4 +1,5 @@
 import type { Game } from './game';
+import { WHIRL_STEP } from './handling';
 import type { Hero } from './types';
 
 /** 盾を払う瞬間も含め、見えている向きと同じ角度を使う。 */
@@ -6,7 +7,7 @@ export function shieldFacing(h: Hero): number {
   const a = h.act;
   if (!a) return h.heading;
   if (a.kind === 'stagger') return a.dir + Math.PI;
-  return a.pose === 'spin' && a.fired ? a.dir + a.t * 22 : a.dir;
+  return a.pose === 'spin' && a.fired ? a.dir + Math.min(Math.max(3,a.step+1), Math.max(0, a.t - a.hitAt) / WHIRL_STEP) * 2 * Math.PI : a.dir;
 }
 
 export function facesShield(g: Game, dx: number, dy: number): boolean {

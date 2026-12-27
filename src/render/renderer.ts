@@ -255,6 +255,12 @@ export class Renderer {
     if (this.ground.heightTexture) p.surfaces.lift(this.ground.heightTexture);
     pm('地面');
     this.gatherBridges(view);
+    // 止められた踏み込みで先にいる敵まで斬ったように見せない。返しの構えも足元を離れない。
+    if (this.fx.plays.length) for (const q of this.fx.plays) {
+      if (q.id === 'lunge' && h.act?.pose === 'lunge' && q.t < 0.122 || q.id === 'riposte' && h.act?.pose === 'riposte') {
+        q.x = h.x; q.y = h.y;
+      }
+    }
     this.fx.drawGround(ctx, p.emission, cam, this.nrmK, dk);
     if (g.horde?.siege) wetGround(g, g.horde.siege, this.post.scene, cam, px, v.time);
     traces(g, this.post.scene, this.cam, px);

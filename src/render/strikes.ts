@@ -316,24 +316,42 @@ export const STRIKES: Record<string, Strike> = {
       for (let i = 0; i < 5; i++) s.put([Math.cos(i) * 2, Math.sin(i) * 2, z + i], STONE[4 - i], 0, 6, 6);
     } }),
   // ── 剣と盾
-  lunge: D({ n: 6, fps: 20, turn: 32, reach: () => 118, up: 34, ahead: 30, light: [[190, 215, 255], 0.16],
-    ground(s, f) { for (let i = 0; i < 6; i++) if (f < 4) s.puff([i * 13, (rand(i, 3) - 0.5) * 12, 2], 5 - f, EARTH, 0.85 - f * 0.2, i); },
-    air(s, f) { // 滑り込む一直線の刃：体のまわりを回らず、前へ長く流れる浅い弧。後ろは速さで裂けた布のように切れる
-      const h = at4(f, [0.6, 1, 1, 1, 1, 1]), t = at4(f, [0, 0.05, 0.26, 0.5, 0.7, 0.85]), k = at4(f, [1, 1, 0.85, 0.7, 0.5, 0.35]), o = { cx: 46, cy: 78, a0: -2.2, a1: -0.88, head: h, tail: t, keep: k };
-      slash(s, { ...o, r: 88, w: 30, z: 12, seed: 6, glow: 0, ramp: [STEEL[2], STEEL[3], STEEL[4], 0x1c2436] }); slash(s, { ...o, r: 92, w: 17, z: 14 });
-      if (f > 0) spray(s, 14, [66, -8, 13], 0, 0.5, 42, 12, f / 6, BLOOD, 5, 2.4); } }),
-  bash: D({ n: 6, fps: 18, turn: 16, reach: (r) => r + 24, up: 50, ahead: 22,
-    ground(s, f, r) { for (let i = 0; i < 9; i++) { const a = (i - 4) * 0.2, d = r * (0.5 + 0.13 * f); s.puff([Math.cos(a) * d, Math.sin(a) * d, 3], 6 + f - (i % 3), EARTH, 0.95 - f * 0.18, i); } },
-    air(s, f, r) { // 盾そのものの形が、前へ三枚ずれて押し出される。前の一枚が濃く、後ろほど粗い
-      const d = r * at4(f, [0.42, 0.66, 0.86, 0.98, 1.04, 1.08]);
-      for (const g of [2, 1, 0]) { const keep = (g ? 0.42 - g * 0.12 : 1) - Math.max(0, f - 1) * 0.2, x = d - g * 13, W = 13 + f * 1.4 - g * 1.5, H = 17 + f * 1.6 - g * 2; if (keep <= 0 || x < 6) continue;
-        for (let j = -H; j <= H; j += 0.5) { const t = (j + H) / (2 * H), w = t < 0.42 ? W : W * Math.sqrt(Math.max(0, 1 - ((t - 0.42) / 0.58) ** 2)); for (let y = -w; y <= w; y += 0.5) { const [X, Y] = s.at([x - (y * y) * 0.02 - y * 0.75 * s.c, y, 16 - j * 0.86]), rx = Math.round(X), ry = Math.round(Y); if (keep < 1 && !dith(rx + 64, ry + 64, keep)) continue; const edge = Math.abs(y) > w - 2 || t < 0.08, boss = Math.hypot(y, (j + H * 0.15) * 0.9), band = Math.abs(y) < 1.6 || Math.abs(j + H * 0.15) < 1.4; s.dot(rx, ry, edge ? STEEL[2] : boss < 4.6 ? (boss < 2.2 ? STEEL[0] : STEEL[2]) : band ? STEEL[3] : y < 0 ? 0x7c2a26 : 0x561c1c); } } }
-      rocks(s, 9, r * 0.5, r * 1.15, 13, 0.12 + f * 0.17, 4, STONE, 2); } }),
-  riposte: D({ n: 8, fps: 16, turn: 16, reach: () => 26, up: 46, ahead: 8, // 構え：体の前に斜めに立てた剣そのもの。刃文を一筋の光が鍔から切っ先へ走る
-    air(s, f) { const k = at4(f, [0.7, 1, 1, 1, 1, 0.8, 0.5, 0.25]), a: P3 = [11, -9, 10], b: P3 = [11, 10, 42], g = f * 0.2 - 0.1;
-      s.blade([11, -11.6, 5.6], a, () => 1.2, (_t, v) => (v < 0 ? WOOD[0] : WOOD[2]), EDGE); s.put([11, -12, 5], 0xb08a40, 0, 3, 3);
-      s.blade(a, b, (t) => (t > 0.86 ? ((1 - t) / 0.14) * 2.6 : 2.6), (t, v, X, Y) => (!dith(X + 64, Y + 64, k) ? 0 : Math.abs(t - g) < 0.09 ? 0xffffff + G : Math.abs(v) < 0.22 ? STEEL[3] : v < 0 ? STEEL[0] : STEEL[2]), EDGE);
-      s.blade([11, -13.5, 12], [11, -4.5, 8], () => 1.3, (_t, v) => (v < 0 ? 0xc89a4a : 0x7a5626), EDGE); } }),
+  lunge: D({ n: 6, fps: 29, turn: 32, reach: r => r+26, up: 38, ahead: 13,
+    air(s,f,r) {
+      // 軌道の中心は踏み込んだ足元。壁に止められたあとに刃だけが先へ滑らないようにする。
+      slash(s, { cx: 10, cy: 0, a0: -1.29, a1: 1.06, head: [0.52,0.85,1,1,1,1][f],
+        tail: [0,0.03,0.31,0.57,0.78,0.91][f], keep: [1,1,1,0.82,0.54,0.22][f], r, w: 8-f, z: 12+f, seed: 3, glow: 0 });
+      if (f < 4) spray(s,5,[-11,1,2],Math.PI,0.66,19,4,(f+1)/5,EARTH,9,1.6);
+    },
+  }),
+  bash: D({ n: 6, fps: 22, turn: 32, reach: r => r+14, up: 39, ahead: 16,
+    ground(s, f, r) {
+      // 土煙が扇の端まで伝わる。中央は見通せるようにする。
+      for (let i=-3;i<=3;i++) {
+        const a=i*0.28, d=r*[0.41,0.58,0.79,0.91,0.96,1][f];
+        s.puff([Math.cos(a)*d,Math.sin(a)*d,2],3+f*0.81+(Math.abs(i)%2),EARTH,0.79-f*0.14,i+5);
+      }
+    },
+    air(s, f, r) {
+      // 鉄縁が空気を押すところだけ。盾は人物の左手にある一枚を見せる。
+      const x=r*[0.35,0.53,0.7,0.82,0.94,1][f];
+      for (const sign of [-1,1]) {
+        const y=sign*(7+f*3);
+        if (f<=3) s.stroke([{p:[x-4,y*0.76,24],w:0.65},{p:[x,y,17],w:2.7-f*0.54},{p:[x-5,y*1.37,10],w:0.5}], f===0 ? STEEL[0] : f<2 ? STEEL[1] : STONE[1]);
+      }
+      rocks(s,6,r*0.41,r*1.1,7,0.08+f*0.17,4,STONE,1.6);
+    },
+  }),
+  riposte: D({ n: 8, fps: 19, turn: 32, reach: () => 22, up: 40, ahead: 9,
+    air(s, f) {
+      // 返しに備えた刃先を一度だけ光らせる。二本目の長剣を空中に描かない。
+      const t=f/7, x=7+1.5*t, y=-3+10*t, z=18+7*t, w=Math.sin(Math.PI*t);
+      if(w>0.1) {
+        s.line([x,y-2*w,z],[x,y+2*w,z],STEEL[1],1,0.8);
+        s.line([x,y,z-4*w],[x,y,z+4*w],STEEL[0],1,0.85);
+      }
+    },
+  }),
   riposteBlow: D({ n: 7, fps: 18, turn: 16, reach: (r) => r + 16, up: 56, ahead: 14, light: [[200, 220, 255], 0.22], // 弾き返す：目の前で斜めに交わる二本の太刀筋と、折れて飛ぶ相手の刃。体のまわりを回る輪（旋回斬り）にはしない
     air(s, f, r) { const k = at4(f, [1, 1, 1, 0.85, 0.65, 0.42, 0.25]); for (const sg of f ? [1, -1] : [1]) { const g = at4(f + (sg > 0 ? 1 : 0), [0.5, 0.8, 1, 1, 1, 1, 1, 1]), t0 = at4(f, [0, 0, 0.1, 0.24, 0.38, 0.5, 0.6]), u = r * 0.62, P = (t: number): P3 => { const h = u * (2 * t - 1) * 0.95; return [r * 0.5 + h * s.c, -h * s.s, sg > 0 ? 50 - 50 * t : 50 * t]; }; /* どちらを向いても、画面の上で必ず×に見える */ s.blade(P(t0), P(g), (t) => 6 * Math.sin(Math.min(1, t * 1.1 + 0.02) * 3.0) * (1 - f * 0.08) + 0.4, (t, v, X, Y) => (noise(X * 0.16, Y * 0.16, 5) > k + 0.05 ? 0 : v * sg < -0.45 ? 0xffffff + G : v * sg < 0 ? STEEL[1] : noise(t * 24, v * 2, 3) > 0.5 ? STEEL[2] : STEEL[3])); }
       if (f) { spray(s, 16, [r * 0.5, 0, 14], 0, 1.6, r * 0.6, 16, f / 7, BLOOD, 2, 2.2); for (let i = 0; i < 3; i++) { const u = f / 7, a = -0.5 + i * 0.6, d = r * (0.3 + u * (0.5 + 0.15 * i)), z = 14 + 60 * u * (1 - u), b = f * 1.3 + i * 2, l = 5 + i * 2, p: P3 = [Math.cos(a) * d, Math.sin(a) * d, z]; if (f < 6) s.blade(p, [p[0] + Math.cos(b) * l, p[1] + Math.sin(b) * l, z + Math.sin(b) * l * 0.7], (q) => 1.7 * (1 - q * 0.5), (_q, v) => (v < 0 ? RUST[0] : RUST[1]), EDGE); } } } }),

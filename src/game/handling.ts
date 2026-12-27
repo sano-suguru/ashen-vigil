@@ -3,6 +3,9 @@
 import type { Family, Item } from './types';
 import { WEAPONS, type Swing } from './weapons';
 
+// 武器の姿、防御の向き、次の一撃を同じ間隔で刻む。時刻は攻撃速度を掛けた動作中の秒数。
+export const WHIRL_STEP = 0.15, FLURRY_STEP = 0.065;
+
 type Stroke = Partial<Swing>;
 export interface Handling {
   hint: string;
