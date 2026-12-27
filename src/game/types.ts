@@ -396,6 +396,8 @@ export interface Structure {
 }
 
 export interface Drop {
+  /** 農地の初めの一品。遠くで倒したときも足元へ来る。 */
+  first?: boolean;
   id: number;
   x: number;
   y: number;

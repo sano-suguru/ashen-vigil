@@ -2,7 +2,7 @@
 import type { Ask, Game } from '../game/game';
 import type { BuildKind, Fx, Item, SlotName, StatKey, Structure } from '../game/types';
 import { FAMILY_NAMES, MAT_NAMES } from '../game/types';
-import { AFFIXES, affixName, affixText, BASES, basicType, familyOf, inspected, plain, selectable, itemName, itemScore, pattern, suitable, SLOTS } from '../game/gear';
+import { AFFIXES, affixName, affixText, BASES, basicType, familyOf, inspected, plain, selectable, itemName, pattern, suitable, SLOTS } from '../game/gear';
 import { HANDS } from '../game/handling';
 import { quiver } from '../game/javelins';
 import { SKILLS } from '../game/skills';
@@ -96,6 +96,8 @@ export class Ui {
   private waitKey: Action | null = null;
   private lastText = '';
   private hintsDone = new Set<string>();
+  private sideBySide = false;
+  private comparison: Item | undefined;
   private hintSeconds = new Map<string, number>();
 
   private top = el('div', 'top'); private clock = el('div', 'clock'); private goalE = el('div', 'goal'); private mats = el('div', 'mats');
@@ -124,6 +126,7 @@ export class Ui {
   setGame(g: Game | null): void {
     this.pickSlot = 'weapon'; this.pickSkill = this.bagPage = 0; this.order = 'new'; this.filter = this.weaponKind = '';
     this.pickItem = this.confirmBreak = null; this.sample = ''; this.rack = { tab: 'on', page: 0 }; this.recycle.clear();
+    this.comparison = undefined;
     this.g = g; this.closePanel(true); this.speech = null; this.building = null; this.toast.replaceChildren(); this.log.replaceChildren(); this.map.forget(); this.late = 1; this.title.replaceChildren(); this.hintsDone.clear(); this.hintSeconds.clear();
     cls(this.root, 'off', !g);
   }
@@ -227,12 +230,16 @@ export class Ui {
   /** 初めての間だけ、いま要る操作を一つずつ出す。できたら消える。 */
   private guide(real: number): void {
     const g = this.g!, k = this.host.settings.keys, d = this.hintsDone, h = g.hero, f = g.flags;
+    this.comparison = undefined;
     if (!this.host.settings.hints) { this.hint.hidden = true; return; }
     if (h.moving) d.add('move'); if (h.act?.kind === 'attack') d.add('attack'); if (h.act?.kind === 'dodge') d.add('dodge'); if (h.act?.kind === 'skill') d.add('skill'); if (h.act?.kind === 'drink') d.add('flask');
     if (this.building) d.add('build'); if (g.recall > 0) d.add('recall');
     // 技を使わずに切り抜けても、戦闘のたび同じ説明で足元を隠さない。
     if (this.paused || this.speech || h.dead > 0 || g.horde || g.boss) { this.hint.hidden = true; return; }
     const danger = g.foes.some((q) => q.state === 'chase' || q.state === 'act');
+    const find = !danger && !d.has('detail') && !f['hint:detail'] ?
+      g.items.find(i => !i.seen && i.virtues.length && i.kind === 'weapon' && familyOf(i) === g.family()) ??
+      g.items.find(i => !i.seen && i.virtues.length) : undefined;
     const list: [string, boolean, string][] = [
       ['move', !danger, `${keyName(k.up)}${keyName(k.left)}${keyName(k.down)}${keyName(k.right)} で歩く`],
       ['flask', h.hp < g.stats.hp * 0.5 && h.flasks > 0, `${keyName(k.flask)} で薬を飲む`],
@@ -240,9 +247,9 @@ export class Ui {
       ['skill', danger, `右ボタンと ${keyName(k.s2)} で技を出す。技は気力を使い、通常攻撃を当てると気力が戻る`],
       ['dodge', danger && d.has('attack'), `赤い印は敵の攻撃の届く所。${keyName(k.dodge)} で回避する（攻撃の途中でも出せる）`],
       ['shield', danger && g.family() === 'sword' && d.has('attack'), '盾はマウスの方を向く。後ろへ歩いても、正面からのダメージを25％減らす'],
-      ['gear', !danger && !d.has('gear') && g.items.some((i) => !i.seen && itemScore(i) > itemScore0(g.gear[SLOTS.find((s) => s.kind === i.kind)!.slot])), `${keyName(k.bag)} で装備を替える`],
+      ['detail', !!find, find ? `「${VIRTUES[find.virtues[0]].label}」の付いた装備を拾った。${keyName(k.bag)} で今の装備と比べる` : ''],
+      ['gear', !danger && !d.has('gear') && g.items.some(i => !i.seen), `${keyName(k.bag)} で装備を替える`],
       ['points', !danger && g.points > 0, `${keyName(k.talents)} で能力を選ぶ。いつでも選び直せる`],
-      ['detail', !danger && !d.has('detail') && g.items.some(i => !i.seen && i.virtues.length > 0), `細工のある装備を拾った。${keyName(k.bag)} で違いを比べる`],
       ['build', g.zone.id === 'home' && !g.horde && !!f['seen:gallows'] && !f['built:smithy'] && afford(g.store, BUILDS.smithy.cost), `${keyName(k.build)} で本拠地に物を置く`],
       ['recall', g.zone.id !== 'home' && g.zone.portals.length > 0 && !danger && (g.hero.flasks === 0 || !!f['slain:headsman']), `${keyName(k.recall)} で門へ帰る。持ち帰った素材は、倒れても失わない`],
     ];
@@ -252,6 +259,7 @@ export class Ui {
     this.hint.hidden = !now;
     if (now) {
       const [id, , msg] = now;
+      if (id === 'detail') { this.comparison = find; d.add('gear'); }
       text(this.hint, msg);
       const t = (this.hintSeconds.get(id) ?? 0) + Math.min(0.25, real);
       if (t > 7 && id !== 'move' && id !== 'attack') d.add(id);
@@ -346,12 +354,19 @@ export class Ui {
     this.panel = p; this.root.append(p); cls(this.root, 'modal', true);
     if (first) this.host.sound('open');
   }
-  closePanel(quiet = false): void { this.confirmBreak = null; this.recycle.clear(); if (!this.panel) return; this.panel.remove(); this.panel = null; this.redraw = null; this.waitKey = null; cls(this.root, 'modal', false); if (!quiet) this.host.sound('close'); }
+  closePanel(quiet = false): void { this.sideBySide = false; this.confirmBreak = null; this.recycle.clear(); if (!this.panel) return; this.panel.remove(); this.panel = null; this.redraw = null; this.waitKey = null; cls(this.root, 'modal', false); if (!quiet) this.host.sound('close'); }
   private again(): void { this.redraw?.(); }
   refresh(): void { this.again(); }
   private pay(ok: unknown): void { this.host.sound(ok ? 'select' : 'deny'); this.again(); }
 
   book(page: Page): void {
+    const it = this.comparison;
+    if (page !== 'gear') this.sideBySide = false;
+    if (page === 'gear' && !this.panel && it && this.g?.items.includes(it)) {
+      this.pickSlot = SLOTS.find(s => s.kind === it.kind)!.slot;
+      this.sideBySide = true; this.filter = this.weaponKind = ''; this.pickItem = it; this.bagPage = -1;
+    }
+    this.comparison = undefined;
     this.page = page;
     this.show('book', '', (body) => {
       const g = this.g!, k = this.host.settings.keys;
@@ -444,9 +459,19 @@ export class Ui {
     }
     if (!list.length) have.append(el('div', 'small', 'この部位の替えはない。'));
     const cards = el('div', 'cards scroll');
+    const pair = this.sideBySide && !!pick && !!now;
+    const swap = (): void => {
+      // 描き直すと左列の役割も変わる。候補のリストだけ同じ位置に保つ。
+      const top = have.scrollTop;
+      this.sideBySide = !pair;
+      this.book('gear');
+      const list = this.panel?.querySelector('.mid .list');
+      if (list) list.scrollTop = top;
+    };
     if (pick) {
       const actions = el('div', 'acts', btn('装備する', () => { this.recycle.delete(pick.id); this.wear(g, pick); }, 'main'),
         btn(pick.lock ? '保護を外す' : '保護する', () => { pick.lock = !pick.lock; this.recycle.delete(pick.id); this.confirmBreak = null; this.again(); }));
+      if (now && !pair) actions.append(btn('並べて比較', swap, 'gold'));
       cards.append(actions);
       const links = el('div', 'acts');
       cards.append(links);
@@ -458,7 +483,10 @@ export class Ui {
       }, 'chip'));
       cards.append(itemCard(pick, now ?? null, g));
     }
-    if (now) cards.append(el('div', 'now', el('div', 'small', 'いまの装備'), now.virtues.length ? el('div', 'acts', btn('相性と入手先', () => this.search(g, now))) : null, itemCard(now, null, g)));
+    const current = now ? el('div', pair ? 'cards scroll current' : 'now',
+      pair ? el('div', 'acts', el('span', 'compared', 'いまの装備'), btn('全身に戻る', swap, 'gold')) : el('div', 'small', 'いまの装備'),
+      now.virtues.length ? el('div', 'acts', btn('相性と入手先', () => this.search(g, now), 'chip gold')) : pair ? el('div', 'acts small', now.unique ? '専用の能力' : '細工なし') : null,
+      itemCard(now, null, g)) : null;
     const weak = g.items.filter(it => plain(it) && it.level <= g.level);
     const viewed = list.filter(i => inspected(i) && !fitsWish(i, g.wish));
     const junk = g.items.filter(it => selectable(it) && this.recycle.has(it.id));
@@ -471,9 +499,15 @@ export class Ui {
       if (weak.length) middle.append(btn(`細工なしの並を選ぶ（全部位 ${weak.length}点）`, () => mark(weak), 'chip small'));
       if (viewed.length) middle.append(btn(`確認済みの良品を選ぶ（この欄 ${viewed.length}点）`, () => mark(viewed), 'chip small'));
     }
-    box.append(worn, middle, cards);
+    if (pair && current) {
+      box.classList.add('paired');
+      box.append(middle, current, cards);
+    } else {
+      if (current) cards.append(current);
+      box.append(worn, middle, cards);
+    }
   }
-  private resetCard(): void { const card = this.panel?.querySelector('.cards'); if (card) card.scrollTop = 0; }
+  private resetCard(): void { const card = this.panel?.querySelector('.cards:not(.current)'); if (card) card.scrollTop = 0; }
   private scrap(g: Game): void {
     this.show('book', '分解の確認', b => {
       const box = el('div', 'page two'); b.append(box);
@@ -487,7 +521,15 @@ export class Ui {
       });
     }, { back: 'gear' });
   }
-  private wear(g: Game, it: Item): void { g.equip(it, this.pickSlot); this.pickItem = null; this.host.sound('select'); this.again(); this.resetCard(); }
+  private wear(g: Game, it: Item): void {
+    const previous = g.gear[this.pickSlot];
+    g.equip(it, this.pickSlot);
+    this.pickItem = this.sideBySide ? previous ?? null : null;
+    if (this.pickItem) this.bagPage = -1;
+    this.host.sound('select'); this.again(); this.resetCard();
+    const current = this.panel?.querySelector('.current');
+    if (current) current.scrollTop = 0;
+  }
   private keyStats(g: Game): HTMLElement { const s = g.stats, row = (a: string, b: string): HTMLElement => el('div', 'st', el('span', '', a), el('b', '', b)); return el('div', 'tally', row('攻撃力', String(Math.round(s.wpn))), row('体力', String(Math.round(s.hp))), row('気力', String(Math.round(s.spirit))), row('防御', String(Math.round(s.armor))), row('クリティカル', `${Math.round(s.crit)}%`), row('薬', String(s.flask))); }
   private statBox(g: Game): HTMLElement {
     const s = g.stats, out = el('div', 'stats scroll');
@@ -692,10 +734,10 @@ export class Ui {
   private travel(): void {
     this.show('small', '門', (body) => {
       const g = this.g!, to = posts(g).filter((p) => p !== g.zone.id);
+      if (g.flags['slain:firstkeeper'] && g.zone.id === 'home') body.append(btn('棺を覗く', () => this.ending(), 'main'));
       if (g.zone.id !== 'home') body.append(btn('聖堂の門へ', () => { this.closePanel(); g.enter('home'); }, 'main'));
       for (const p of to) if (WORLD[p]) body.append(btn([el('span', 'nm', WORLD[p].name, el('span', 'small', `レベル ${levelFor(WORLD[p], g.level)}`))], () => { this.closePanel(); g.enter(p, 'post'); }));
       if (!to.length) body.append(el('div', 'small', g.zone.id === 'home' ? '土地の前哨に灯をともすと、ここから行けるようになる。' : 'ほかに灯のともった前哨はない。'));
-      if (g.flags['slain:firstkeeper'] && g.zone.id === 'home') body.append(btn('棺を覗く', () => this.ending(), ''));
     });
   }
   private remains(a: Ask): void {
@@ -786,4 +828,3 @@ export class Ui {
   /** 題の画面など、外から組み立てる画面。 */
   custom(kind: string, title: string, draw: (b: HTMLElement) => void, o: { back?: string; stay?: boolean } = {}): void { this.show(kind, title, draw, o); }
 }
-const itemScore0 = (it: Item | undefined): number => (it ? itemScore(it) : 0);

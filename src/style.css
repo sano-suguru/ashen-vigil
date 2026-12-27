@@ -228,3 +228,7 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .engraved, .virtue b { color:#a9cdca; }
 .detail p { margin:calc(var(--s) * 4px) 0 calc(var(--s) * 9px); }
 .cards .acts { flex-wrap:wrap; }
+.page.gear.paired { grid-template-columns: minmax(calc(var(--s)*222px), 0.94fr) minmax(0, 1fr) minmax(0, 1.08fr); }
+.paired .cards > .acts { min-height: calc(var(--s)*24px); align-items:center; }
+.compared { flex:1; align-self:center; color:#e5d6b8; }
+.page.gear.paired .current { border-left:calc(var(--s)*1px) solid #584734; padding-left:calc(var(--s)*5px); }

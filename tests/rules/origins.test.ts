@@ -5,6 +5,7 @@ import { SKILLS } from '../../src/game/skills';
 import { NOTES } from '../../src/game/story';
 import { WEAPONS } from '../../src/game/weapons';
 import { familyOf, makeItem } from '../../src/game/gear';
+import { loot } from '../../src/game/death';
 import { skillReady } from '../../src/game/hero';
 import { foe, run } from '../helpers/game';
 
@@ -46,4 +47,25 @@ test.each(ORIGIN_IDS)('%s は最初の二つの技を持ち、農地で拾った
     expect(g.skillBar[1]?.id).toBe(other);
     expect(skillReady(g, 0)).toBe('');
   }
+});
+
+test('遠巻きに倒した初めの良品も足元に届く。同時に落ちた他の品までは吸い寄せない', () => {
+  const g = new Game({ seed: 998, origin: 'hunter' });
+  g.enter('home'); g.enter('field'); g.foes = [];
+  const h = g.hero, near = g.zone.near(h.x + 171, h.y, 5);
+  expect(Math.hypot(near.x - h.x, near.y - h.y)).toBeGreaterThan(110);
+  const q = foe(g, 'zombie', near.x - h.x, near.y - h.y, { still: true });
+  loot(g, q);
+  const got = g.drops.find(d => d.first)!.item!;
+  const other = makeItem(g.rng, { base: 'bow', level: 1, rank: 2 });
+  g.dropItem(q.x, q.y, other);
+  run(g, 23);
+  expect(g.items).not.toContain(got);
+  run(g, 81);
+  expect(g.items).toContain(got);
+  expect(got.rank).toBe(1);
+  expect(got.virtues).toHaveLength(1);
+  expect(g.drops.some(d => d.item === other)).toBe(true);
+  loot(g, q);
+  expect(g.drops.some(d => d.first)).toBe(false);
 });

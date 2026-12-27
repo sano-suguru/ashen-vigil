@@ -77,7 +77,7 @@ export function loot(g: Game, f: Foe): void {
     g.flags.firstFind = 1;
     const base = g.family(), it = makeItem(rng, { level: f.level, rank: 1, base });
     it.virtues = [rng.pick(FIRST[base])];
-    g.dropItem(f.x, f.y, it);
+    g.dropItem(f.x, f.y, it, true);
   } else if (rng.chance([0.032 * q, 0.41, 1][f.rank])) {
     const rank = f.rank === 2 ? rng.chance(0.41 + luck * 0.2) ? 2 : 1 : undefined;
     const base = f.rank && rng.chance(0.32) ? g.family() : undefined;
