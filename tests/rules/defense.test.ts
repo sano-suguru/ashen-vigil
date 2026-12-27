@@ -4,6 +4,7 @@ import { addStruct, build, cannotBuild, moveStructure, ringShelter, scrap, upgra
 import { startHorde } from '../../src/game/hordes';
 import { FIRE_MAX } from '../../src/game/kindling';
 import { hitFoe } from '../../src/game/combat';
+import { bankPath } from '../../src/game/shot-path';
 import { crossWall, rebound } from '../../src/game/ballistics';
 import type { Game } from '../../src/game/game';
 import type { BuildKind } from '../../src/game/types';
@@ -293,4 +294,53 @@ test('同じ配置へ一射。石壁・バウンド・分裂の三つがそろ�
   expect(shoot(false, ['bank', 'fork'])).toEqual([false, false, false]);
   expect(shoot(true, ['bank'])).toEqual([false, false, true]);
   expect(shoot(true, ['bank', 'fork'])).toEqual([true, true, true]);
+});
+
+test('石壁を動かす前に二面の反射と破片を見通せる。元の壁の撤去は実行まで待つ', () => {
+  const g = yard(false);
+  wear(g, 'bow', 'weapon', { virtues: ['bank', 'fork'], make: 0 });
+  const from = place(g, 'wall', 75, 0, Math.PI/2);
+  const post = { kind: 'wall', x: C+182, y: C, rot: -Math.PI/4 } as const;
+  place(g, 'palisade', 172, -86, Math.PI/4);
+  const stamp = g.zone.navStamp;
+  expect(bankPath(g, post)[0].to.x).toBeLessThan(from.x);
+  const path = bankPath(g, post, from);
+  expect(path.map(s => s.end)).toEqual(['bounce', 'split', 'split', 'bounce', 'tip']);
+  const [east, left, right, north, west] = path;
+  expect(east.to.x).toBeCloseTo(C + 182 - 7.5 * Math.SQRT2, 2);
+  expect(left.to.x).toBeLessThan(east.to.x);
+  expect(right.to.x).toBeGreaterThan(east.to.x);
+  expect(north.to.y).toBeLessThan(C - 70);
+  expect(west.to.x).toBeLessThan(C);
+  expect(g.zone.navStamp).toBe(stamp);
+  expect(g.zone.nav[g.zone.cellOf(from.x, from.y)]).toBe(WALLED);
+  expect(moveStructure(g, from, post.x, post.y, post.rot)).toBe(true);
+  expect(bankPath(g, from)).toEqual(path);
+  run(g, 90, i => ({ ax: post.x, ay: post.y, attack: i === 0 }));
+  const hits = g.takeFx().filter(e => e.k === 'shothit' && e.n);
+  expect(hits.map(e => e.n)).toEqual([2, 1]);
+  for (const [i, q] of [east,north].entries()) {
+    expect(hits[i].x).toBeCloseTo(q.to.x);
+    expect(hits[i].y).toBeCloseTo(q.to.y);
+  }
+});
+
+test('柵の木口、浅い角度、門、石造りの建物を区別する', () => {
+  const g = yard(false);
+  const post = { kind: 'palisade', x: C+236, y: C, rot: 0 } as const;
+  wear(g, 'rite', 'weapon', { virtues: ['hound'], make: 1 });
+  expect(bankPath(g,post)).toEqual([]);
+  wear(g, 'rite', 'weapon', { virtues: ['bank','hound'], make: 1 });
+  place(g, 'gate', 95, 0, Math.PI/2);
+  const edge = bankPath(g,post);
+  expect(edge.map(s => s.end)).toEqual(['bounce','tip']);
+  expect(edge[0].to.x).toBeCloseTo(C+196, 2);
+  expect(edge[1].to.x).toBeLessThan(edge[0].to.x);
+  expect(edge[1].to.y).toBeCloseTo(C);
+  const shallow = bankPath(g, {...post, rot:Math.PI/24});
+  expect(shallow.map(s => s.end)).toEqual(['bounce','tip']);
+  expect(shallow[1].to.x).toBeGreaterThan(post.x);
+  expect(shallow[1].to.y).toBeGreaterThan(post.y);
+  g.zone.nav[g.zone.cellOf(C+60, C)] = SOLID;
+  expect(bankPath(g,post)[0].to.x).toBeLessThan(C+60);
 });

@@ -1,23 +1,23 @@
 // 弾の振る舞いは矢・灯を放つときだけ決める。迎撃施設や砕けた破片に装備の効果を再適用しない。
 import type { Game } from './game';
 import type { Hit, Item, Shot } from './types';
-import { WALLED } from '../world/zone';
+import { BANK_LIMIT, BANK_TIME, GUIDED_SPEED, HEAVY_SPEED, SPLINTER, contact, rebound, releaseSpeed } from './shot-path';
 import { hypot } from '../core/math';
 import { circle, inShape, line, strike } from './combat';
 import { blocked, facesShield, shieldFacing } from './shield';
 
 export function armShot(g: Game, s: Shot, basic = false): Shot {
   if (g.flag('v.drill')) { s.drill = true; s.pierce += 2; }
-  if (g.flag('v.bank')) s.banks = 2;
+  if (g.flag('v.bank')) s.banks = BANK_LIMIT;
   if (g.flag('v.fork')) s.split = true;
-  if (g.flag('v.hound')) { s.home += 6; s.vx *= 0.85; s.vy *= 0.85; s.life /= 0.85; }
+  if (g.flag('v.hound')) { s.home += 6; s.vx *= GUIDED_SPEED; s.vy *= GUIDED_SPEED; s.life /= GUIDED_SPEED; }
   if (g.flag('v.relay')) { s.chain = Math.max(s.chain, 2); s.relay = true; }
   if (g.flag('v.return')) { s.ret = s.returning = true; }
   if (g.flag('v.stake') && (basic || s.hit.skill === 'volley')) {
     s.r = 11; s.look = 'greatarrow';
     s.hit.pin = true; s.hit.push = 440; s.hit.poise = 46;
     s.hit.dmg *= basic ? s.hit.step === 2 ? 1.7 : 1.12 : 2.35;
-    s.vx *= 0.81; s.vy *= 0.81; s.life /= 0.81;
+    s.vx *= HEAVY_SPEED; s.vy *= HEAVY_SPEED; s.life /= HEAVY_SPEED;
   }
   if (!basic) return s;
   if (g.flag('v.ferry')) {
@@ -65,22 +65,15 @@ export function tickWires(g: Game, dt: number): void {
   g.wires = g.wires.filter(w => w.t > 0);
 }
 
-/** 通常射撃。連射の二射目は最初の狙いを保持する。 */
 // 矢が飛び始めるまでに横へずれる射型も、射手から矢尻までは飛行中と同じ壁を調べる。
 // 弾き返す壁に近ければ体の中心から射出して、最初の更新で向きを決める。
 function clearDraw(g: Game, x: number, y: number, dx: number, dy: number): boolean {
-  const z = g.zone, bank = g.flag('v.bank');
-  if (bank && g.relics.walls.length && g.relics.across(x, y, x+dx, y+dy)) return false;
-  const n = Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))/3);
-  for (let i = 1; i <= n; i++) {
-    const px = x+dx*i/n, py = y+dy*i/n;
-    if (z.blocksShot(px,py) || bank && z === g.homeZone && z.nav[z.cellOf(px,py)] === WALLED) return false;
-  }
-  return true;
+  return !contact(g, g.flag('v.bank') ? 'bank' : 'hero', x, y, dx, dy);
 }
 
+/** 通常射撃。連射の二射目は最初の狙いを保持する。 */
 export function fireWeapon(g: Game, step: number, dir: number, hit: Hit, reach: number, count: number, spread: number, pose?: string): void {
-  const bow = g.family() === 'bow', h = g.hero, x = h.x, y = h.y, v = pose === 'longdraw' ? 808 : bow ? 620 : 380;
+  const bow = g.family() === 'bow', h = g.hero, x = h.x, y = h.y, v = releaseSpeed(bow,pose);
   if (pose === 'drawback') h.parting = dir;
   const pin = tie(g, step), weapon = g.gear.weapon;
   if (step === 2 && g.flag('v.plunge')) {
@@ -149,49 +142,37 @@ export function fracture(g: Game, s: Pick<Shot, 'split' | 'x' | 'y' | 'z' | 'hit
   s.split = false;
   // 複数の敵に刺さっても、一発が生む破片は二つまで。破片は発動の起点にしない。
   for (const sign of [-1, 1]) {
-    const a = dir + sign * 0.6;
-    const q = g.shoot({ team: 'hero', x: s.x, y: s.y, z: s.z, vx: Math.cos(a) * 410, vy: Math.sin(a) * 410,
+    const a = dir + sign * SPLINTER.angle;
+    const q = g.shoot({ team: 'hero', x: s.x, y: s.y, z: s.z, vx: Math.cos(a) * SPLINTER.speed, vy: Math.sin(a) * SPLINTER.speed,
       hit: { type: s.hit.type, dmg: s.hit.dmg * 0.5, far: true, poise: 8, push: 40, bypass: s.hit.bypass },
-      life: 0.4, r: 4, pierce: 0, chain: 0, look: s.look === 'mote' || s.look === 'moth' ? 'mote' : 'knife', ret: false, home: 0 });
+      life: SPLINTER.life, r: 4, pierce: 0, chain: 0, look: s.look === 'mote' || s.look === 'moth' ? 'mote' : 'knife', ret: false, home: 0 });
     for (const id of s.seen) q.seen.add(id);
   }
 }
 
-export const rebound = (direction: number, wall: number): number => 2 * wall - direction;
+export { rebound };
 
-/** 一マスより速い矢も薄い壁を素通りしないよう、半マスずつ見る。建てた壁は実際に置いた角度を使う。 */
+/** 壁で砕ける時も反射する時も、接点と面を一度だけ求める。 */
 export function crossWall(g: Game, s: Shot, px: number, py: number): boolean {
   const bolt = s.hit.facility === 'ballista';
   if (s.through && !bolt) return false;
-  const z = g.zone, dx = s.x - px, dy = s.y - py;
-  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 4));
-  const bankShot = s.banks !== undefined;
-  const building = (bankShot || bolt) && z === g.homeZone;
-  for (let i = 1; i <= steps; i++) {
-    const x = px + dx * i / steps, y = py + dy * i / steps;
-    const barrier = g.relics.walls.length && (s.team === 'foe' || bankShot) ? g.relics.across(px, py, x, y) : undefined;
-    const wall = building && z.nav[z.cellOf(x, y)] === WALLED;
-    if (!wall && !barrier && (bolt || !z.blocksShot(x, y))) continue;
-    s.x = x - dx / steps; s.y = y - dy / steps;
-    const a = Math.atan2(s.vy, s.vx);
-    g.fx({ k: 'shothit', x: s.x, y: s.y, z: s.z, a, text: s.look, n: s.banks });
-    if (s.banks || s.split) {
-      const b = wall ? g.structsNear(x, y, 32).filter(b => b.kind === 'wall' || b.kind === 'palisade').sort((l, r) => hypot(l.x - x, l.y - y) - hypot(r.x - x, r.y - y))[0] : undefined;
-      if (b || barrier) {
-        const rot = barrier ? barrier.dir + Math.PI / 2 : b!.rot;
-        const d = rebound(a, rot), v = hypot(s.vx, s.vy);
-        s.vx = Math.cos(d) * v; s.vy = Math.sin(d) * v;
-      } else {
-        const hitX = z.blocksShot(x, s.y), hitY = z.blocksShot(s.x, y);
-        if (hitX || !hitY) s.vx *= -1;
-        if (hitY || !hitX) s.vy *= -1;
-      }
-      if (s.banks) { s.banks--; s.hit.bypass = true; s.life = Math.max(s.life, s.t + 0.4); fracture(g, s, Math.atan2(s.vy, s.vx)); return false; }
-      fracture(g, s, Math.atan2(s.vy, s.vx));
+  const at = contact(g, bolt ? 'bolt' : s.banks !== undefined ? 'bank' : s.team, px, py, s.x-px, s.y-py);
+  if (!at) return false;
+  s.x = at.x; s.y = at.y;
+  const a = Math.atan2(s.vy,s.vx);
+  g.fx({ k: 'shothit', x: s.x, y: s.y, z: s.z, a, text: s.look, n: s.banks });
+  if (s.banks || s.split) {
+    const d = at.plane === null ? a + Math.PI : rebound(a, at.plane);
+    const speed = hypot(s.vx,s.vy);
+    s.vx = Math.cos(d)*speed; s.vy = Math.sin(d)*speed;
+    if (s.banks) {
+      s.banks--; s.hit.bypass = true; s.life = Math.max(s.life, s.t + BANK_TIME);
+      fracture(g, s, d);
+      return false;
     }
-    return true;
+    fracture(g, s, d);
   }
-  return false;
+  return true;
 }
 
 export function reflectShot(g: Game, s: Shot): boolean {

@@ -210,7 +210,7 @@ function buildMode(g: Game): View['ghost'] {
     build(g, kind, x, y, rot); lastBuild = { x, y };
   } else if (input.lmbPressed) audio.play('ui_close', { volume: 0.25 });
   // 建っている物に重ねて指している間は、鍛える・片付けるの案内だけを出す。置いた直後の物が赤く囲まれると、失敗に見える。
-  return over ? null : { kind: b.kind, x, y, rot, ok: !why };
+  return over ? null : { kind: b.kind, x, y, rot, ok: !why, moving: b.moving };
 }
 
 // ───── 毎フレーム

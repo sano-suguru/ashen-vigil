@@ -16,7 +16,7 @@ import { B_ASH, B_FOREST, B_HIGH, B_SWAMP } from '../world/terrain';
 import type { ModelName } from '../art/models';
 import type { Sprite } from '../art/kinds';
 import { beginFrame, clearFigures } from '../art/figures';
-import { rebound } from '../game/ballistics';
+import { bankPath } from '../game/shot-path';
 import { siegeLines, wetGround } from './siege';
 import { traces } from './traces';
 import { furrow, pitCel } from './earth-art';
@@ -86,7 +86,7 @@ export interface View {
   dt: number;
   real: number;
   /** 置く場所を選んでいる時の、置く物の影。 */
-  ghost?: { kind: Structure['kind']; x: number; y: number; rot: number; ok: boolean } | null;
+  ghost?: { kind: Structure['kind']; x: number; y: number; rot: number; ok: boolean; moving?: Structure } | null;
   /** 建築中に指している施設。射程を置いた後でも見直せる。 */
   inspecting?: Structure | null;
   /** 触れる物を示す。 */
@@ -293,7 +293,8 @@ export class Renderer {
         }
       }
     }
-    if (v.ghost) this.drawRebound(g, v.ghost, px);
+    if (v.ghost?.ok) this.drawRebound(g, v.ghost, px, v.ghost.moving);
+    else if (v.inspecting && v.inspecting.hp > 0) this.drawRebound(g, v.inspecting, px);
     pm('物と人物');
     const sc = this.nrmK;
     p.emission.additive();
@@ -1028,15 +1029,26 @@ export class Renderer {
   }
 
   // 反射した先は新しい壁に隠れやすい。設置前の点線だけは建物の手前へ。
-  private drawRebound(g: Game, q: NonNullable<View['ghost']>, px: number): void {
-    const d = BUILDS[q.kind];
-    if (d.walls === 'wall' && q.ok && g.flag('v.bank')) {
-      const h = g.hero, dir = rebound(Math.atan2(q.y - h.y, q.x - h.x), q.rot);
-      const u = Math.cos(dir), w = Math.sin(dir), tip = { x: q.x + 153 * u, y: q.y + 153 * w };
-      const line = (pts: { x: number; y: number }[], gap: number) =>
-        strokePoly(this.post.scene, project(this.cam, pts), px, 245, 205, 133, 0.87, gap, false);
-      line([h, q, tip], 4);
-      line([-1, 0, 1].map(k => k ? { x: tip.x - 12 * u - 6 * k * w, y: tip.y - 12 * w + 6 * k * u } : tip), 0);
+  private drawRebound(g: Game, q: Pick<Structure, 'x' | 'y' | 'kind' | 'rot'>, px: number, moving?: Structure): void {
+    const scene = this.post.scene;
+    for (const {from,to,end} of bankPath(g,q,moving)) {
+      const branch = end === 'split', dx = to.x-from.x, dy = to.y-from.y, len = Math.hypot(dx,dy);
+      if (len < 1) continue;
+      const u = dx/len, w = dy/len;
+      const line = (pts: {x:number; y:number}[], gap: number, color: Color, alpha: number) =>
+        strokePoly(scene, project(this.cam,pts), px, ...color, alpha, gap, false);
+      const ink: Color = branch ? [238,209,156] : [253,217,127];
+      line([from,to],branch ? 2 : 4,ink,branch ? 0.71 : 0.94);
+      if (end === 'bounce') {
+        strokePoly(scene, project(this.cam,circlePts(to.x,to.y,5)), px, 255,234,174,0.96);
+      } else if (end === 'stop') {
+        line([-1,1].map(k => ({ x:to.x-6*k*w, y:to.y+6*k*u })),0,[232,114,79],0.95);
+      }
+      // 終点が画面の外にあっても、反射後の進む向きを読めるようにする。
+      if (len <= 22 || end === 'stop') continue;
+      const n = Math.min(len,branch ? 91 : 119), x = from.x+n*u, y = from.y+n*w;
+      const size = branch ? 7 : 11;
+      line([-1,0,1].map(k => k ? {x:x-size*(u+0.49*k*w), y:y-size*(w-0.49*k*u)} : {x,y}),0,ink,0.97);
     }
   }
 

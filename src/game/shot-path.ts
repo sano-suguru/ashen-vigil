@@ -1,0 +1,143 @@
+// 矢が一度の更新で通る線分。建築中の見通しにも同じ交差位置・面を使う。
+import { STEP } from '../core/ticks';
+import { handling } from './handling';
+import type { Game } from './game';
+import type { Structure } from './types';
+import { WALLED } from '../world/zone';
+import { footprint } from './footprint';
+import { BUILDS } from './builds';
+
+type Post = Pick<Structure, 'x' | 'y' | 'rot' | 'kind'>;
+type Position = { x: number; y: number };
+type Proposal = { wall: Post; moving?: Structure };
+export type Contact = Position & { plane: number | null; wall?: Post };
+
+export const rebound = (direction: number, wall: number): number => 2 * wall - direction;
+
+// 斜めの壁を通行用のマスで跳ね返すと、階段状の同じ縁に続けて当たる。
+// 壁に沿った座標で幅・厚さの二つの区間に入る時刻を比べ、端から入るときは木口で返す。
+function cut(b: Post, x: number, y: number, dx: number, dy: number) {
+  const wx = x - b.x, wy = y - b.y;
+  if (Math.abs(wx) > 44 + Math.abs(dx) || Math.abs(wy) > 44 + Math.abs(dy)) return;
+  const d = BUILDS[b.kind];
+  if (d.walls !== 'wall') return;
+  const fp = footprint(`${d.model}:${d.variant}`);
+  if (!fp) return;
+  const hw = fp.w * fp.s / 2, hd = fp.d * fp.s / 2;
+  const c = Math.cos(b.rot), s = Math.sin(b.rot);
+  const u = wx*c + wy*s, v = wy*c - wx*s;
+  const du = dx*c + dy*s, dv = dy*c - dx*s;
+  if (Math.abs(u) > hw + Math.abs(du) || Math.abs(v) > hd + Math.abs(dv)) return;
+  let along = -Infinity, across = -Infinity, end = 1;
+  if (Math.abs(du) > 1e-9) {
+    along = (-Math.sign(du)*hw-u)/du;
+    end = Math.min(end, (Math.sign(du)*hw-u)/du);
+  }
+  if (Math.abs(dv) > 1e-9) {
+    across = (-Math.sign(dv)*hd-v)/dv;
+    end = Math.min(end, (Math.sign(dv)*hd-v)/dv);
+  }
+  const enter = Math.max(along, across);
+  if (enter > end || end <= 0) return;
+  let edge = along > across;
+  if (enter < 0) {
+    // 石に体を寄せた時、すでに面の内側なら外へ向かう弾だけを通す。
+    edge = hw-Math.abs(u) < hd-Math.abs(v);
+    if ((edge ? u*du : v*dv) >= 0) return;
+  }
+  return { t: Math.max(0,enter), plane: edge ? b.rot + Math.PI/2 : b.rot, wall: b };
+}
+
+function parapet(g: Game, x: number, y: number, dx: number, dy: number, plan?: Proposal) {
+  let first = plan && cut(plan.wall,x,y,dx,dy);
+  for (const b of g.structs) {
+    if (b.hp <= 0 || b === plan?.moving || b === plan?.wall || (b.kind !== 'wall' && b.kind !== 'palisade')) continue;
+    const at = cut(b,x,y,dx,dy);
+    if (at && (!first || at.t < first.t)) first = at;
+  }
+  return first;
+}
+
+type Path = 'foe' | 'hero' | 'bolt' | 'bank';
+export function contact(g: Game, path: Path, px: number, py: number, dx: number, dy: number, plan?: Proposal): Contact | undefined {
+  const z = g.zone, bank = path === 'bank', bolt = path === 'bolt', built = z === g.homeZone && (bank || bolt);
+  const stone = built && bank ? parapet(g,px,py,dx,dy,plan) : undefined;
+  const spectral = g.relics.walls.length && (path === 'foe' || bank);
+  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 4));
+  for (let i=1;i<=steps;i++) {
+    if (stone && stone.t <= i / steps) {
+      // 丸め誤差で面の反対に出ないよう、入射側にごくわずかに戻す。
+      const t = Math.max(0,stone.t - 0.001 / Math.max(1,Math.hypot(dx,dy)));
+      return { x:px+dx*t, y:py+dy*t, plane:stone.plane, wall:stone.wall };
+    }
+    const x = px + dx*i/steps, y = py + dy*i/steps;
+    const barrier = spectral ? g.relics.across(px,py,x,y) : undefined;
+    // 弩は据え付け時の射線と同じ通行マス。施設を持たない区画では壁マス自体を使う。
+    const wall = built && (bolt || !g.structs.length) && z.nav[z.cellOf(x,y)] === WALLED;
+    if (!wall && !barrier && (bolt || !z.blocksShot(x,y))) continue;
+    const ox = x - dx/steps, oy = y - dy/steps;
+    if (barrier) return { x:ox, y:oy, plane:barrier.dir+Math.PI/2 };
+    const hitX = z.blocksShot(x,oy), hitY = z.blocksShot(ox,y);
+    return { x:ox, y:oy, plane:hitX === hitY ? null : hitX ? Math.PI/2 : 0 };
+  }
+  return;
+}
+
+export const BANK_LIMIT = 2, BANK_TIME = 0.4;
+export const SPLINTER = { angle: 0.6, speed: 410, life: 0.4 } as const;
+export const HEAVY_SPEED = 0.81, GUIDED_SPEED = 0.85;
+export const releaseSpeed = (bow: boolean, pose?: string): number => pose === 'longdraw' ? 808 : bow ? 620 : 380;
+
+export interface Guide {
+  from: Position;
+  to: Position;
+  end: 'bounce' | 'stop' | 'tip' | 'split';
+}
+
+/** 通常攻撃の初弾。敵がいない状態なので、分岐は最初の反射だけ。照準は壁の中央。
+ * 物を置いたり一時的に消したりせず、置く予定の一枚だけを線分との交差に加える。 */
+export function bankPath(g: Game, wall: Post, moving?: Structure): Guide[] {
+  const h = g.hero, family = g.family();
+  if (!g.flag('v.bank') || BUILDS[wall.kind].walls !== 'wall' || (family !== 'bow' && family !== 'rite')) return [];
+  const plan = { wall, moving };
+  const path: Guide[] = [];
+  let a = Math.atan2(wall.y-h.y,wall.x-h.x);
+  const first = handling(family,g.gear.weapon).swings[0];
+  const speed = releaseSpeed(family === 'bow', first.pose) * (g.flag('v.hound') ? GUIDED_SPEED : 1) * (g.flag('v.stake') ? HEAVY_SPEED : 1);
+  const ox = Math.cos(a)*8, oy = Math.sin(a)*8;
+  let from: Position = { x:h.x, y:h.y };
+  let x = h.x, y = h.y;
+  if (!contact(g,'bank',x,y,ox,oy,plan)) { x += ox; y += oy; }
+  let banks = BANK_LIMIT, life = first.reach/speed;
+  for (let t=STEP;t<=life+STEP;t+=STEP) {
+    const dx = Math.cos(a)*speed*STEP, dy = Math.sin(a)*speed*STEP;
+    const hit = contact(g,'bank',x,y,dx,dy,plan);
+    if (!hit) {
+      x += dx; y += dy;
+      if (t >= life) { path.push({ from, to:{x,y}, end:'tip' }); break; }
+      continue;
+    }
+    x = hit.x; y = hit.y;
+    const to = { x, y };
+    if (t >= life || !banks) { path.push({from,to,end:'stop'}); break; }
+    path.push({from,to,end:'bounce'});
+    from = to;
+    a = hit.plane === null ? a + Math.PI : rebound(a, hit.plane);
+    if (banks === BANK_LIMIT && g.flag('v.fork')) {
+      for (const side of [-1,1]) {
+        const dir = a + side*SPLINTER.angle;
+        const u = Math.cos(dir)*SPLINTER.speed*STEP, v = Math.sin(dir)*SPLINTER.speed*STEP;
+        let tip: Position = from;
+        for (let age=0;age<SPLINTER.life;age+=STEP) {
+          const stop = contact(g,'hero',tip.x,tip.y,u,v);
+          if (stop) { tip = stop; break; }
+          tip = { x:tip.x+u, y:tip.y+v };
+        }
+        path.push({from,to:tip,end:'split'});
+      }
+    }
+    banks--;
+    life = Math.max(life,t+BANK_TIME);
+  }
+  return path;
+}
