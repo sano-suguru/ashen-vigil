@@ -37,7 +37,7 @@ function curve(p: readonly V3[], t: number): V3 {
 }
 
 export const QUARRY_WORM: BossArt = {
-  r: 1.95, half: 32, height: 58, mats, n: { walk: 4, sweep: 4, spill: 4, attack: 4, rise: 3, crouch: 2, stagger: 2, down: 3 },
+  r: 1.95, half: 32, height: 58, span: { sweep: 39, attack: 33, down: 34 }, mats, n: { walk: 4, sweep: 4, spill: 4, attack: 4, rise: 3, crouch: 2, stagger: 2, down: 3 },
   make(m, p, f) {
     const g = coil(p, f), N = 46, at = (t: number): V3 => curve(g.p, t), len = g.p.slice(1).reduce((n, q, i) => n + Math.hypot(q[0] - g.p[i][0], q[1] - g.p[i][1], q[2] - g.p[i][2]), 0);
     const frame = (t: number): { c: V3; T: V3; Sx: V3; D: V3 } => { const a = at(Math.max(0, t - 0.02)), b = at(Math.min(1, t + 0.02)), T = norm([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), Sx = norm([1 - T[0] * T[0], -T[0] * T[1], -T[0] * T[2]]); return { c: at(t), T, Sx, D: cross(Sx, T) }; };

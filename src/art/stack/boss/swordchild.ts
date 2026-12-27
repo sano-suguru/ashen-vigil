@@ -44,7 +44,7 @@ function blade(b: Body, part: Part, o: V3, d: V3, e: V3, len: number, i: number,
 }
 
 export const SWORDCHILD: BossArt = {
-  r: 2.05, half: 34, height: 58, mats, n: { walk: 4, run: 4, attack: 4, chop: 4, sweep: 4, guard: 1, rise: 1, stagger: 2, down: 3 }, laid: 18,
+  r: 2.05, half: 34, height: 58, span: { run: 36, attack: 44, sweep: 39, down: 35 }, mats, n: { walk: 4, run: 4, attack: 4, chop: 4, sweep: 4, guard: 1, rise: 1, stagger: 2, down: 3 }, laid: 18,
   make(m, p, f) {
     const { g, open, tip, left, d, e, back } = pose(p, f), b = new Body(m, g, { hip: 8.6, waist: 11, sho: 17, head: 20.4, wide: 4.6 });
     // 裸足の細い脚。片方だけ、大人の長靴。

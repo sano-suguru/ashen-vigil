@@ -46,7 +46,7 @@ function small(m: Model, c: V3, t: (p: V3) => V3): void {
 }
 
 export const SWORDHEAP: BossArt = {
-  r: 2.05, half: 34, height: 58, mats, n: { walk: 4, attack: 4, slam: 4, rise: 4, guard: 1, stagger: 2, down: 3 },
+  r: 2.05, half: 34, height: 58, span: { attack: 36, slam: 36, down: 40 }, mats, n: { walk: 4, attack: 4, slam: 4, rise: 4, guard: 1, stagger: 2, down: 3 },
   make(m, p, f) {
     if (p === 'down' && f === 2) { // 剣が散り、下にいた一人だけが横たわる
       m.ell(Part.Body, [0, -1, 0], 13, 11, 3.4, (x, y, z) => (hsh(x * 0.5, y * 0.5, z, 3) < 0.3 ? HEAP : hsh(x * 0.4, y * 0.4, z, 5) < 0.4 ? HEAP2 : SOIL)); for (let i = 0; i < 30; i++) { const a = i * 2.4, d = 4 + (i % 7) * 2.3, dir = a + Math.sin(i * 3.1) * 0.9; if (Math.abs(Math.cos(a) * d) < 6 && Math.sin(a) * d > 0 && Math.sin(a) * d < 9) continue; sword(m, Part.ItemL, [Math.cos(a) * d, Math.sin(a) * d - 1, 2 + (i % 3) * 0.8 + Math.max(0, 6 - d) * 0.3], [Math.cos(dir), Math.sin(dir), i % 6 === 0 ? -0.9 : -0.06], 9 + (i % 4) * 2, i); }

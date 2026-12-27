@@ -31,7 +31,7 @@ const Z0 = 22.4, Z1 = 39.4;
 const bellR = (z: number): number => { const k = (z - Z0) / (Z1 - Z0); return k < 0.12 ? 10.2 - (k / 0.12) * 1.1 : k < 0.72 ? 9.1 - ((k - 0.12) / 0.6) * 2 : 7.1 * Math.sqrt(Math.max(0, 1 - ((k - 0.72) / 0.3) ** 2)); };
 
 export const TOLLER: BossArt = {
-  r: 2.05, half: 38, height: 63, mats, n: { walk: 4, bash: 4, attack: 4, heave: 4, horn: 4, guard: 1, stagger: 2, down: 3 }, laid: 24,
+  r: 2.05, half: 38, height: 63, span: { bash: 40, attack: 41, heave: 39, horn: 40 }, mats, n: { walk: 4, bash: 4, attack: 4, heave: 4, horn: 4, guard: 1, stagger: 2, down: 3 }, laid: 24,
   make(m, p, f) {
     const g = pose(p, f), b = new Body(m, g, { hip: 14.6, waist: 16.6, sho: 25.2, head: 28.6, wide: 9.8 });
     b.legs({ thigh: 3.2, shin: 2.5, mat: SKIN2, low: SKIN, boot: SKIN2, foot: 2.8, hipX: 3.6 });

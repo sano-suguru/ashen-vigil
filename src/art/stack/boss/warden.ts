@@ -99,4 +99,4 @@ const lerp = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + 
 
 export const WARDEN: BossArt = { r: 2.05, half: 27, height: 60, mats, n: { walk: 4, attack: 4, crouch: 2, run: 4, slam: 4, guard: 1, horn: 2, stagger: 2, down: 3 }, laid: 22, make: make(false) };
 /** 扉が割れた後。 */
-export const WARDEN_BARE: BossArt = { r: 2.05, half: 32, height: 60, mats, n: { walk: 4, sweep: 4, chop: 4, guard: 1, crouch: 2, run: 4, horn: 2, stagger: 2, down: 3 }, laid: 22, make: make(true) };
+export const WARDEN_BARE: BossArt = { r: 2.05, half: 32, height: 60, span: { sweep: 33 }, mats, n: { walk: 4, sweep: 4, chop: 4, guard: 1, crouch: 2, run: 4, horn: 2, stagger: 2, down: 3 }, laid: 22, make: make(true) };

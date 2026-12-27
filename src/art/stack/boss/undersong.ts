@@ -34,7 +34,7 @@ function pose(p: string, f: number): Pose {
 }
 
 export const UNDERSONG: BossArt = {
-  r: 2.1, half: 34, height: 64, mats, n: { walk: 4, attack: 4, horn: 4, slam: 4, guard: 1, stagger: 2, down: 3 },
+  r: 2.1, half: 34, height: 66, span: { slam: 35 }, mats, n: { walk: 4, attack: 4, horn: 4, slam: 4, guard: 1, stagger: 2, down: 3 },
   make(m, p, f) {
     const g = pose(p, f), F = new Frame(m, [0, 0, 12], g.pitch, g.roll, g.yaw, g.by), dead = p === 'down' && f === 2, t = f * 1.6 + (p === 'walk' ? 0 : 4), top = 25;
     // 一つの外衣：三人分の肩から広がる鐘の形。裾は水に揺れる帯になって切れ、内は暗い。

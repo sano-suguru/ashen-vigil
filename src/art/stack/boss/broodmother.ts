@@ -33,7 +33,7 @@ function pose(p: string, f: number): Pose {
 }
 
 export const BROODMOTHER: BossArt = {
-  r: 1.8, half: 45, height: 58, mats, n: { walk: 4, attack: 4, run: 2, rear: 4, guard: 1, stagger: 2, down: 3 },
+  r: 1.8, half: 45, height: 58, span: { attack: 46, guard: 46 }, mats, n: { walk: 4, attack: 4, run: 2, rear: 4, guard: 1, stagger: 2, down: 3 },
   make(m, p, f) {
     const g = pose(p, f), F = new Frame(m, [0, 0, 13], g.pitch, g.roll, g.yaw, g.by), dead = p === 'down' && f === 2, flip = !!g.flip;
     // 腹：卵の透ける、皺の寄った袋。節ごとにくびれ、羊の鈴が中で鳴る。

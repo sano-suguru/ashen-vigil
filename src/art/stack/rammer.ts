@@ -28,7 +28,7 @@ function pose(p: string, f: number): { g: Rig; log: Log } {
 }
 
 export const RAMMER: BossArt = {
-  r: 1.35, half: 32, height: 44, mats, n: { walk: 4, run: 4, attack: 4, guard: 1, stagger: 2, down: 1 }, laid: 16,
+  r: 1.35, half: 32, height: 44, span: { attack: 34 }, mats, n: { walk: 4, run: 4, attack: 4, guard: 1, stagger: 2, down: 1 }, laid: 16,
   make(m, p, f) {
     const { g, log } = pose(p, f), mid = (k: number): V3 => [log.butt[0] + (log.tip[0] - log.butt[0]) * k, log.butt[1] + (log.tip[1] - log.butt[1]) * k, log.butt[2] + (log.tip[2] - log.butt[2]) * k];
     if (p !== 'down') { g.handR = add(mid(0.62), [-0.6, 0, -3]); g.handL = p === 'stagger' ? g.handL : add(mid(0.8), [3.4, 0, -1]); }

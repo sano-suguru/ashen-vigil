@@ -32,7 +32,7 @@ export const VERMIN: Record<string, BossArt> = {
       m.cap(E, prev, next, 1.1 - i * 0.095, C.Wound, true); prev = next;
     }
   }),
-  leech: animal(1, 13, 14, ['attack', 'grab'], (m, p, f) => {
+  leech: animal(1, 14, 14, ['attack', 'grab'], (m, p, f) => {
     const c = Math.cos(beat(p, f)), high = p === 'grab' ? 8 : p === 'stagger' ? 5 : 0;
     const arch = p === 'down' ? -1.8 : p === 'attack' ? action(p, f) * 4 : 1 + c;
     let head: V3 = [0, -6, 2.5];

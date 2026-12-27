@@ -36,7 +36,7 @@ function pose(p: string, f: number): Pose {
 }
 
 export const FERRYMAN: BossArt = {
-  r: 1.8, half: 45, height: 60, mats, n: { walk: 4, attack: 4, sweep: 4, heave: 4, run: 2, guard: 1, stagger: 2, down: 3 },
+  r: 1.8, half: 45, height: 60, span: { run: 49 }, mats, n: { walk: 4, attack: 4, sweep: 4, heave: 4, run: 2, guard: 1, stagger: 2, down: 3 },
   make(m, p, f) {
     const g = pose(p, f), F = new Frame(m, [0, 0, 5], g.pitch, g.roll, g.yaw, g.by), dead = p === 'down' && f === 2, t = g.rock * 1.57;
     // 舟の下に付いて来る黒い水。舳先で割れて盛り上がる。

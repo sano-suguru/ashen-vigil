@@ -57,7 +57,7 @@ function skull(m: Model, part: Part, c: V3, k: number, d: number, eye: number, t
 }
 
 export const RELIQUARY: BossArt = {
-  r: 1.85, half: 33, height: 62, mats, n: { walk: 4, attack: 4, slam: 4, spill: 2, rise: 2, guard: 1, stagger: 2, down: 3 },
+  r: 1.85, half: 33, height: 66, mats, n: { walk: 4, attack: 4, slam: 4, spill: 2, rise: 2, guard: 1, stagger: 2, down: 3 },
   make(m, p, f) {
     const o = pose(p, f), ct = Math.cos(o.tilt), st = Math.sin(o.tilt), cr = Math.cos(o.roll), sr = Math.sin(o.roll);
     // 箱の中の座標（z は箱の底から）と、置いた後の座標の行き来。

@@ -36,7 +36,7 @@ function key(b: Body, part: Part, o: V3, d: V3, e: V3, len: number, w: number, m
 }
 
 export const TURNKEY: BossArt = {
-  r: 2.05, half: 34, height: 60, mats, n: { walk: 4, attack: 4, chain: 4, slam: 4, guard: 1, rise: 1, stagger: 2, down: 3 }, laid: 26,
+  r: 2.05, half: 34, height: 60, span: { attack: 38, chain: 37, stagger: 36 }, mats, n: { walk: 4, attack: 4, chain: 4, slam: 4, guard: 1, rise: 1, stagger: 2, down: 3 }, laid: 26,
   make(m, p, f) {
     const { g, fly, out, fat, back } = pose(p, f), b = new Body(m, g, { hip: 13.6, waist: 17, sho: 28, head: 32, wide: 6.6 });
     // 細い脚。水に浸かって黒ずんだ脛。

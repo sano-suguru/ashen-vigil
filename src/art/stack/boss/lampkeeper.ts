@@ -34,7 +34,7 @@ function pose(p: string, f: number): Rig {
 }
 
 export const LAMPKEEPER: BossArt = {
-  r: 2, half: 34, height: 66, mats, n: { walk: 4, attack: 4, heave: 4, unveil: 5, guard: 1, stagger: 2, down: 3 }, laid: 15,
+  r: 2, half: 34, height: 67, span: { attack: 37 }, mats, n: { walk: 4, attack: 4, heave: 4, unveil: 5, guard: 1, stagger: 2, down: 3 }, laid: 15,
   make(m, p, f) {
     const g = pose(p, f), b = new Body(m, g, { hip: 15, waist: 17.4, sho: 26.4, head: 30, wide: 7.6 }), dead = p === 'down', t = f * 1.7 + (p === 'walk' ? 0 : 5);
     // 足のない祭服。裾は焼けて裂け、先へ行くほど煤になって消える。

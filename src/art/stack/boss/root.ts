@@ -35,7 +35,7 @@ function hanged(m: Model, top: V3, L: number, sw: V3, coat: number, small = 1): 
 }
 
 export const ROOT: BossArt = {
-  r: 1.9, half: 44, height: 90, mats, n: { walk: 4, attack: 4, slam: 4, guard: 1, stagger: 2, down: 3 },
+  r: 1.9, half: 44, height: 90, span: { attack: 47, slam: 46 }, mats, n: { walk: 4, attack: 4, slam: 4, guard: 1, stagger: 2, down: 3 },
   make(m, p, f) {
     const g = pose(p, f), top = 44 - g.drop * 1.6, L = (x: number, y: number, z: number): V3 => { const k = Math.max(0, z / top) ** 1.6; return [x + g.lean[0] * k, y + g.lean[1] * k, z + g.lean[2] * k]; };
     // 根。前の三本は、地を突く時に持ち上がる。

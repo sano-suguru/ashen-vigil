@@ -124,7 +124,7 @@ export const STRAYS: Record<string, BossArt> = {
     links(m, L, line, hook, sling ? 0 : 1);
     taper(m, L, hook, add(hook, [-3.4, 1, 2.88]), 1.62, 0.42, C.Edge);
   }),
-  penitent: upright(24, 43, ['kneel', 'chain'], (m, p, f) => {
+  penitent: upright(27, 43, ['kneel', 'chain'], (m, p, f) => {
     const low = p === 'kneel', q = action(p, f);
     const g = stand(p, f, {
       lean: low ? 0.5 : 0.12, kneel: low, drop: low ? 6.8 : 0.46, nod: low ? 0.41 : 0.04,

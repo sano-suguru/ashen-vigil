@@ -48,7 +48,7 @@ function pose(p: string, f: number): Look {
 }
 
 export const BISHOP: BossArt = {
-  r: 2, half: 31, height: 68, mats, n: { walk: 4, attack: 4, slam: 4, sweep: 4, rise: 2, spill: 2, guard: 1, kneel: 1, stagger: 2, down: 3 }, laid: 26,
+  r: 2, half: 31, height: 68, span: { sweep: 41, stagger: 32 }, mats, n: { walk: 4, attack: 4, slam: 4, sweep: 4, rise: 2, spill: 2, guard: 1, kneel: 1, stagger: 2, down: 3 }, laid: 26,
   make(m, p, f) {
     const o = pose(p, f), { g } = o, b = new Body(m, g, { hip: 17, waist: 19, sho: 28.6, head: 31.4, wide: 6.6 }), top = 17 - g.drop, lift = p === 'kneel' || p === 'down' ? 0 : 1.2, lagY = -g.sway * 1.5;
     /** 裾の襞。外衣の外の半径の倍率。 */

@@ -48,7 +48,7 @@ function pose(p: string, f: number): Rig {
 }
 
 export const HEADSMAN: BossArt = {
-  r: 2.05, half: 34, height: 62, mats, n: { walk: 4, sweep: 4, chop: 4, trail: 4, chain: 4, call: 2, leap: 4, hang: 4, guard: 1, kneel: 1, stagger: 2, down: 3 }, laid: 18,
+  r: 2.05, half: 34, height: 62, span: { sweep: 39, chop: 38 }, mats, n: { walk: 4, sweep: 4, chop: 4, trail: 4, chain: 4, call: 2, leap: 4, hang: 4, guard: 1, kneel: 1, stagger: 2, down: 3 }, laid: 18,
   make(m, p0, f) {
     const p: string = p0;
     const g = pose(p, f), b = new Body(m, g, { hip: 14.6, waist: 17, sho: 26, head: 28.4, wide: 8.4 });
