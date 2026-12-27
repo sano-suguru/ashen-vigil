@@ -53,7 +53,7 @@ import { Effects, RANK_RGB } from './effects';
 import { SunShadows } from './shadows';
 import { drawBrews, drawOmens, put } from './omens';
 import type { Cel } from './cels';
-import { LOW_CUE, bellCel, cueOf, fireCel, flyCel, glintCel, hemCel, kegCel, lanternCel, markCel, patchCel, shroudCel, smokeCel, stuckCel, trapCel, wardCel } from './hazards';
+import { LOW_CUE, bellCel, cueOf, fireCel, flyCel, glintCel, hemCel, hazardous, kegCel, lanternCel, markCel, patchCel, shroudCel, smokeCel, stuckCel, trapCel, wardCel } from './hazards';
 import { billCel, glassCel } from './boons';
 import { LAND_KINDS } from '../world/land';
 import { Xray, XRAY_ALLY, XRAY_FOE, XRAY_HERO } from './xray';
@@ -737,7 +737,7 @@ export class Renderer {
       if (p.chime?.folded || p.chime && p.follow) continue;
       const life = Math.min(1, p.t * 5) * Math.min(1, (p.life - p.t) * 2);
       if (p.furrow !== undefined) this.stamp(furrow(cam.angle + p.furrow, time + p.id, p.kind === 'fire'), p.x, p.y, 0, Math.min(1, life + 0.15));
-      else this.stamp(patchCel(p.kind, p.r, p.id, time, life, p.team === 'foe' || !!p.hit.hazard && !p.hit.facility), p.x, p.y);
+      else this.stamp(patchCel(p.kind, p.r, p.id, time, life, hazardous(p)), p.x, p.y);
       if (p.kind === 'rot' && Math.random() < 0.06) this.fx.fume(p.x, p.y, 2, 1, [120, 136, 62], p.r * 0.8);
     }
     const { hooves, pool, still } = g.relics.keeps;
@@ -804,8 +804,12 @@ export class Renderer {
   /** 残る物のうち、人の背丈にかかる絵：炎・煙・据えた鐘。奥行きの順に並べる。 */
   private pushPatches(g: Game, out: Item[], time: number): void {
     const { cam } = this;
-    // 主人公のすぐ手前の煙は薄くし、煙の中でも姿を見失わないようにする。
-    const h = g.hero, hy = cam.flatY(h.x, h.y), veil = (x: number, y: number): boolean => { const d = cam.flatY(x, y) - hy; return d > 0 && d < 46 && (x - h.x) ** 2 + (y - h.y) ** 2 - d * d < 34 * 34; };
+    // 視点に沿って横幅と奥行きを測る。拡大率を変えても、主人公の手前の煙や火だけが低くなる。
+    const h = g.hero, hy = cam.flatY(h.x, h.y), u = Math.cos(cam.angle), v = Math.sin(cam.angle);
+    const veil = (x: number, y: number): boolean => {
+      const dx = x-h.x, dy = y-h.y, depth = dx*v + dy*u;
+      return depth > 0 && depth < 54 && Math.abs(dx*u - dy*v) < 29;
+    };
     const frame = Math.floor(time * 10);
     const { ribs, paths, twin } = g.relics.dead;
     if (ribs) for (const side of [-1, 1]) out.push({ key: hy + side, draw: () => {
@@ -950,14 +954,17 @@ export class Renderer {
       if (p.chime?.folded) continue;
       const life = Math.min(1, p.t * 5) * Math.min(1, (p.life - p.t) * 2); if (life <= 0) continue;
       if (p.kind === 'fire' && p.furrow === undefined) {
-        const low = p.hit.skill === 'torch' || p.hit.skill === 'firewalk', m = Math.min(low ? 8 : 18, Math.round(p.r * p.r / (low ? 292 : 170)) + 3);
+        const low = !hazardous(p), m = Math.min(low ? 8 : 15, Math.round(p.r * p.r / (low ? 292 : 210)) + 3);
         for (let i = 0; i < m; i++) {
           const a = i * 2.4 + p.id, d = p.r * 0.86 * Math.sqrt((i + 0.5) / m), k = Math.sin(time * 2.2 + i * 1.9);
           if (k < -0.6) continue;
           const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
           if (low && !g.zone.sees(p.x, p.y, x, y)) continue;
+          const front = veil(x,y);
           const height = low ? 6 + 3 * k : p.r < 30 ? 9 + 4 * k : (16 + 7 * k) * (1.5 - d / p.r);
-          out.push({ key: cam.flatY(x, y), draw: () => this.stamp(fireCel(i, Math.floor(time * 11) + i * 2, 5 * Math.round(life * height / 5) + 2), x, y) });
+          const tip = 5 * Math.round(life * (front ? Math.min(height,low ? 4 : 9) : height) / 5) + 2;
+          const alpha = front ? low ? 0.46 : 0.73 : low ? 0.87 : 1;
+          out.push({ key: cam.flatY(x, y), draw: () => this.stamp(fireCel(i, Math.floor(time * 11) + i * 2, tip), x, y, 0, alpha) });
         }
       } else if (p.kind === 'smoke') {
         const m = Math.min(28, Math.round((p.r*p.r)/470)+3);
@@ -1093,9 +1100,9 @@ export class Renderer {
       const p = z.mark('seat' + i);
       if (seen(p.x, p.y, 143)) out.push({ ...p, r: 148, z: 12, rgb: [1, 0.78, 0.36], k: 1, flicker: 0.65, fire: true });
     }
-    for (const p of g.patches) if (seen(p.x, p.y, 160)) { if (p.kind === 'fire') out.push({ x: p.x, y: p.y, r: p.r * 2 + 40, z: 6, rgb: [1, 0.5, 0.2], k: (p.furrow !== undefined ? 0.33 : p.hit.skill === 'torch' || p.hit.skill === 'firewalk' ? 0.38 : 0.8) * Math.min(1, (p.life - p.t) * 1.5), flicker: 1.3, fire: true, person: true }); else if (p.kind === 'holy') out.push({ x: p.x, y: p.y, r: p.r * 1.6 + 20, z: 4, rgb: [1, 0.88, 0.56], k: 0.6, flicker: 0.2, person: true }); }
+    for (const p of g.patches) if (seen(p.x, p.y, 160)) { if (p.kind === 'fire') out.push({ x: p.x, y: p.y, r: p.r * 2 + 40, z: 6, rgb: [1, 0.5, 0.2], k: (p.furrow !== undefined ? 0.33 : hazardous(p) ? 0.74 : 0.38) * Math.min(1, (p.life - p.t) * 1.5), flicker: 1.3, fire: true, person: true }); else if (p.kind === 'holy') out.push({ x: p.x, y: p.y, r: p.r * 1.6 + 20, z: 4, rgb: [1, 0.88, 0.56], k: 0.6, flicker: 0.2, person: true }); }
     let n = 0;
-    for (const f of g.foes) if (f.burnT > 0 && f.state !== 'dead' && n < 8 && seen(f.x, f.y, 90)) { n++; out.push({ x: f.x, y: f.y, r: 80, z: 12, rgb: [1, 0.52, 0.22], k: 0.7, flicker: 1.4, fire: true, person: true }); }
+    for (const f of g.foes) if (f.burnT > 0 && f.state !== 'dead' && n < 8 && seen(f.x, f.y, 90)) { n++; out.push({ x: f.x, y: f.y, r: 80, z: 12, rgb: [1, 0.52, 0.22], k: 0.54, flicker: 1.4, fire: true, person: true }); }
     n = 0;
     for (const s of g.shots) if ((s.hit.type === 'fire' || s.hit.type === 'holy') && n < 6) { n++; out.push({ x: s.x, y: s.y, r: 80, z: 12, rgb: s.hit.type === 'fire' ? [1, 0.56, 0.24] : [1, 0.88, 0.6], k: 0.7, flicker: 0.5, person: true }); }
     // 主人公は腰に小さな灯を下げている。照らすのは足元と、目の前の相手までで、夜の深さは残す。

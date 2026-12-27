@@ -115,6 +115,9 @@ export const stuckCel = (dir: number): Cel | null => { const a = turnOf(dir, 16)
 
 // ───── 残る物
 
+// 同じ地面を照らす光と、炎の高さ、踏める炭の描き分けを揃える。点けたのが主人公でも油には足を取られる。
+export const hazardous = (p: Patch): boolean => p.team === 'foe' || !!p.hit.hazard && !p.hit.facility;
+
 const PF: Record<Patch['kind'], { n: number; fps: number }> = { fire: { n: 4, fps: 7 }, oil: { n: 2, fps: 2 }, holy: { n: 3, fps: 4 }, rot: { n: 4, fps: 4 }, smoke: { n: 6, fps: 5 }, blood: { n: 1, fps: 1 }, bell: { n: 1, fps: 1 }, ghost: { n: 3, fps: 4 }, caltrops: { n: 1, fps: 1 } };
 /** 縁の欠けた、地形に沿う形。種ごとに違う。 */
 const lobe = (x: number, y: number, r: number, q: number): number => { const a = Math.atan2(y, x); return Math.hypot(x, y) / (r * (0.8 + 0.34 * noise(Math.cos(a) * 1.8 + 11, Math.sin(a) * 1.8 + 11, q))); };
