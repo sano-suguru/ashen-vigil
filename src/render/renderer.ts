@@ -10,13 +10,13 @@ import type { Prop, Zone } from '../world/zone';
 import type { Bridge } from '../world/surface';
 import { propScale } from '../world/zone';
 import { BRAZIER_FIRE_Z, WORLD_W, WORLD_H } from '../game/constants';
-import { BUILDS, BOLT_ARC, BOLT_REACH, boltLane } from '../game/builds';
+import { BUILDS, BOLT_ARC, BOLT_REACH } from '../game/builds';
 import { spotShown } from '../game/spots';
 import { B_ASH, B_FOREST, B_HIGH, B_SWAMP } from '../world/terrain';
 import type { ModelName } from '../art/models';
 import type { Sprite } from '../art/kinds';
 import { beginFrame, clearFigures } from '../art/figures';
-import { bankPath } from '../game/shot-path';
+import { bankPath, boltLane } from '../game/shot-path';
 import { siegeLines, wetGround } from './siege';
 import { traces } from './traces';
 import { furrow, pitCel } from './earth-art';
@@ -1058,7 +1058,7 @@ export class Renderer {
       // 太矢の届く範囲だけを薄く塗る。射線の途中に造った壁の分は欠け、門の幅だけが通る。
       const scene = this.post.scene, outline = [{ x: q.x, y: q.y }];
       for (let i = -90; i <= 90; i++) {
-        const a = q.rot + i / 90 * BOLT_ARC, r = boltLane(g.zone, q, a);
+        const a = q.rot + i / 90 * BOLT_ARC, r = boltLane(g, q, a);
         const tip = { x: q.x + r * Math.cos(a), y: q.y + r * Math.sin(a) };
         outline.push(tip);
         if (i % 30 === 0) {

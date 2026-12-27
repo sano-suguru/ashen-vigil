@@ -1,5 +1,5 @@
 // 文字を読まなくても、動かせるものと危ない場所が分かる足元の痕跡。
-import { boltLane } from '../game/builds';
+import { boltLane } from '../game/shot-path';
 import { jammed } from '../game/siege';
 import { front, pressure } from '../game/paths/downwind';
 import { watch } from '../game/paths/workshops';
@@ -26,7 +26,7 @@ export function traces(g: Game, scene: Scene, cam: Camera, px: number) {
     for (const b of g.structs) if (b.hp > 0 && close(b, 360)) {
       if (b.kind === 'ballista' && b.aim) {
         const a = b.aim, locked = a.t <= 0.21;
-        stroke([point(b, a.dir, 16, 0), point(b, a.dir, boltLane(g.zone, b, a.dir), 0)], [205, 196, 141], locked ? 0.68 : 0.31, 8);
+        stroke([point(b, a.dir, 16, 0), point(b, a.dir, boltLane(g, b, a.dir), 0)], [205, 196, 141], locked ? 0.68 : 0.31, 8);
         if (locked) for (const side of [-1, 1]) stroke([point(b, a.dir, 29, side * 7), point(b, a.dir, 39, 0)], rope, 0.86);
       }
       if (b.kind === 'holylamp' && g.flags['salvage:city'] && g.horde && !jammed(g, b)) {

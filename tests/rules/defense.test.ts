@@ -4,7 +4,7 @@ import { addStruct, build, cannotBuild, moveStructure, ringShelter, scrap, upgra
 import { startHorde } from '../../src/game/hordes';
 import { FIRE_MAX } from '../../src/game/kindling';
 import { hitFoe } from '../../src/game/combat';
-import { bankPath } from '../../src/game/shot-path';
+import { bankPath, boltLane } from '../../src/game/shot-path';
 import { crossWall, rebound } from '../../src/game/ballistics';
 import type { Game } from '../../src/game/game';
 import type { BuildKind } from '../../src/game/types';
@@ -343,4 +343,29 @@ test('柵の木口、浅い角度、門、石造りの建物を区別する', ()
   expect(shallow[1].to.y).toBeGreaterThan(post.y);
   g.zone.nav[g.zone.cellOf(C+60, C)] = SOLID;
   expect(bankPath(g,post)[0].to.x).toBeLessThan(C+60);
+});
+
+test.each([
+  [-28, Math.PI / 4, false],
+  [40, Math.PI * 3 / 8, true],
+] as const)('弩の太矢が斜めの壁の端をかすめる時も射程と実弾が一致する　%f', (y, rot, clear) => {
+  const g = yard(), b = place(g, 'ballista', 80, 0);
+  const target = dummy(g, 'zombie', 322, 0);
+  const wall = place(g, 'wall', 176, y, rot);
+  const reach = boltLane(g,b,0);
+  expect(reach >= target.x-b.x).toBe(clear);
+  run(g, 2);
+  expect(b.aim?.id).toBe(clear ? target.id : undefined);
+  if (!clear) {
+    // 巻き上げを終えた直後に壁を戻す。
+    g.unpaint(wall); wall.hp = 0;
+    b.cd = 0; run(g,31);
+    place(g, 'wall', 176, y, rot);
+  }
+  run(g, 63);
+  expect(target.hp < target.max).toBe(clear);
+  if (!clear) {
+    const splinter = g.takeFx().find(e => e.k === 'shothit' && e.text === 'greatarrow');
+    expect(splinter?.x).toBeCloseTo(b.x+reach);
+  }
 });

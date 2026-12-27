@@ -2,7 +2,8 @@
 import type { Game } from './game';
 import type { Hit, Foe, BuildKind, Mat, Mats, Structure } from './types';
 import { pressed } from './hordes';
-import { BUILDS, BOLT_ARC, BOLT_REACH, boltLane, MAX_BUILD_LEVEL, upgradeCost } from './builds';
+import { BUILDS, BOLT_ARC, BOLT_REACH, MAX_BUILD_LEVEL, upgradeCost } from './builds';
+import { boltLane } from './shot-path';
 import { footprint, eachFootCell, roundOf, WALK_THROUGH } from './footprint';
 import { circle, strike, hitFoe } from './combat';
 import { jammed } from './siege';
@@ -224,7 +225,7 @@ function sight(g: Game, b: Structure, high: boolean) {
     if (high) return true;
     if (airborne(f)) return false;
     const x = f.x - b.x, y = f.y - b.y, d = hypot(x, y);
-    return x0 * x + y0 * y >= d * Math.cos(BOLT_ARC) && boltLane(g.zone, b, Math.atan2(y, x), d) >= d;
+    return x0 * x + y0 * y >= d * Math.cos(BOLT_ARC) && boltLane(g, b, Math.atan2(y, x), d) >= d;
   });
   let best: Foe | undefined, score = -1e9;
   for (const f of list) {

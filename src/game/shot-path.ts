@@ -5,7 +5,7 @@ import type { Game } from './game';
 import type { Structure } from './types';
 import { WALLED } from '../world/zone';
 import { footprint } from './footprint';
-import { BUILDS } from './builds';
+import { BOLT_REACH, BUILDS } from './builds';
 
 type Post = Pick<Structure, 'x' | 'y' | 'rot' | 'kind'>;
 type Position = { x: number; y: number };
@@ -27,7 +27,7 @@ function cut(b: Post, x: number, y: number, dx: number, dy: number) {
   const c = Math.cos(b.rot), s = Math.sin(b.rot);
   const u = wx*c + wy*s, v = wy*c - wx*s;
   const du = dx*c + dy*s, dv = dy*c - dx*s;
-  if (Math.abs(u) > hw + Math.abs(du) || Math.abs(v) > hd + Math.abs(dv)) return;
+  if (Math.abs(u) > hw + Math.abs(du) + 1e-8 || Math.abs(v) > hd + Math.abs(dv) + 1e-8) return;
   let along = -Infinity, across = -Infinity, end = 1;
   if (Math.abs(du) > 1e-9) {
     along = (-Math.sign(du)*hw-u)/du;
@@ -58,23 +58,35 @@ function parapet(g: Game, x: number, y: number, dx: number, dy: number, plan?: P
   return first;
 }
 
+// 弩は頭上から落ちる矢と違い、門を抜いて撃つ。照準、巻き上げ中の筋、太矢の三つを揃える。
+export function boltLane(g: Game, b: Position, dir: number, range = BOLT_REACH): number {
+  const at = parapet(g,b.x,b.y,Math.cos(dir)*range,Math.sin(dir)*range);
+  return at ? Math.max(0,at.t*range - 0.001) : range;
+}
+
+// 丸め誤差で面の反対に出ないよう、入射側にごくわずかに戻す。
+function touch(stone: {t:number; plane:number; wall:Post}, px:number, py:number, dx:number, dy:number): Contact {
+  const t = Math.max(0,stone.t - 0.001 / Math.max(1,Math.hypot(dx,dy)));
+  return { x:px+dx*t, y:py+dy*t, plane:stone.plane, wall:stone.wall };
+}
+
 type Path = 'foe' | 'hero' | 'bolt' | 'bank';
 export function contact(g: Game, path: Path, px: number, py: number, dx: number, dy: number, plan?: Proposal): Contact | undefined {
   const z = g.zone, bank = path === 'bank', bolt = path === 'bolt', built = z === g.homeZone && (bank || bolt);
-  const stone = built && bank ? parapet(g,px,py,dx,dy,plan) : undefined;
+  const stone = built ? parapet(g,px,py,dx,dy,plan) : undefined;
+  if (bolt) {
+    if (stone) return touch(stone,px,py,dx,dy);
+    return;
+  }
   const spectral = g.relics.walls.length && (path === 'foe' || bank);
   const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 4));
   for (let i=1;i<=steps;i++) {
-    if (stone && stone.t <= i / steps) {
-      // 丸め誤差で面の反対に出ないよう、入射側にごくわずかに戻す。
-      const t = Math.max(0,stone.t - 0.001 / Math.max(1,Math.hypot(dx,dy)));
-      return { x:px+dx*t, y:py+dy*t, plane:stone.plane, wall:stone.wall };
-    }
+    if (stone && stone.t <= i / steps) return touch(stone,px,py,dx,dy);
     const x = px + dx*i/steps, y = py + dy*i/steps;
     const barrier = spectral ? g.relics.across(px,py,x,y) : undefined;
-    // 弩は据え付け時の射線と同じ通行マス。施設を持たない区画では壁マス自体を使う。
-    const wall = built && (bolt || !g.structs.length) && z.nav[z.cellOf(x,y)] === WALLED;
-    if (!wall && !barrier && (bolt || !z.blocksShot(x,y))) continue;
+    // 施設を持たない区画では壁マス自体を使う。
+    const wall = built && !g.structs.length && z.nav[z.cellOf(x,y)] === WALLED;
+    if (!wall && !barrier && !z.blocksShot(x,y)) continue;
     const ox = x - dx/steps, oy = y - dy/steps;
     if (barrier) return { x:ox, y:oy, plane:barrier.dir+Math.PI/2 };
     const hitX = z.blocksShot(x,oy), hitY = z.blocksShot(ox,y);

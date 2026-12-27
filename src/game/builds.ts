@@ -1,16 +1,9 @@
 // 本拠地に置く物。強さは主人公の段階に合わせて伸び、素材で一段ずつ鍛えられる。
 import type { BuildKind, Mats } from './types';
-import { type Zone, WALLED } from '../world/zone';
 
 // 弩台の向きは設置時に決まる。巻き上げ中に追えるのは左右各75度。壁を横切る射線は門を開けて通す。
 export const BOLT_ARC = Math.PI * 5 / 12;
 export const BOLT_REACH = 346;
-export function boltLane(z: Zone, b: { x: number; y: number }, dir: number, range = BOLT_REACH): number {
-  const x = Math.cos(dir), y = Math.sin(dir);
-  for (let d = 4; d <= range; d += 4) if (z.nav[z.cellOf(b.x + x * d, b.y + y * d)] === WALLED) return d;
-  return range;
-}
-
 
 export interface BuildDef { name: string; desc: string; cost: Partial<Mats>; hp: number; model: string; variant: number; r: number; limit?: number; walls?: 'wall' | 'gate'; near?: boolean; from?: string }
 export const BUILDS: Record<BuildKind, BuildDef> = {
