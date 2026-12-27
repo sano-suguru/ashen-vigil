@@ -103,9 +103,10 @@ export const VALLEY: SiteDef = {
   stages: { in: [360, 3560, 170], mouth: [900, 3220, 270, 1.2], flag0: [780, 2400, 240], ribs: [1660, 2720, 300, 1.2], camp: [1880, 3480, 230], hand: [2620, 3180, 220], flag1: [2560, 2320, 250], spine: [1700, 1840, 260], shrine: [820, 1480, 210], flag2: [1580, 880, 240], drift: [3340, 2620, 210], neck: [2620, 1360, 190], skull: [3320, 860, 340] },
   links: [['in', 'mouth', 74], ['mouth', 'flag0', 52], ['mouth', 'ribs', 62], ['mouth', 'camp', 48], ['camp', 'hand', 48], ['ribs', 'hand', 46], ['ribs', 'flag1', 54], ['hand', 'drift', 46], ['drift', 'flag1', 46], ['flag0', 'spine', 48], ['ribs', 'spine', 52], ['flag1', 'spine', 50], ['flag0', 'shrine', 44], ['shrine', 'flag2', 46], ['spine', 'flag2', 50], ['flag2', 'neck', 50], ['spine', 'neck', 52], ['neck', 'skull', 64, 0.02]],
   build(b) {
-    const { rng } = b, rb = b.stage('ribs'), sk = b.stage('skull'), hd = b.stage('hand'), cp = b.stage('camp'), nk = b.stage('neck');
+    const { rng } = b, rb = b.pt(1660, 2876), sk = b.stage('skull'), hd = b.stage('hand'), cp = b.stage('camp'), nk = b.stage('neck');
     b.post(b.off('in', b.dir('in', 'mouth') + 1.2, 70)); b.note(b.off('mouth', b.dir('mouth', 'ribs') + 1.1, 150), 'valley-song', ['gravestone', 4, 0]);
-    b.put('landmark', 3, rb.x, rb.y - 40, 0.3); b.put('landmark', 3, hd.x, hd.y - 50, 2.1); b.put('landmark', 3, b.stage('spine').x, b.stage('spine').y - 40, 1.1);
+    // 肋骨は南のくぼみに残す。広間の中央は四つの道が重なり、通行幅を取ると骨を退けることがある。
+    b.put('landmark', 3, rb.x, rb.y, 0.3); b.put('landmark', 3, hd.x, hd.y - 50, 2.1); b.put('landmark', 3, b.stage('spine').x, b.stage('spine').y - 40, 1.1);
     b.pack('mouth', ['skeleton*6'], { k0: 0.2 }); b.pack('mouth', ['archer*2', 'skeleton*2'], { k0: 0.5 }); b.pack('mouth', ['kite*3'], { k0: 0.5 });
     (['flag0', 'flag1', 'flag2'] as const).forEach((id, i) => {
       const s = b.stage(id); b.empty(id, 0.5); b.pack({ x: s.x, y: s.y }, ['boneflag'], { guard: `valley/${id}`, r: 4 }); b.brazier(s.x + 70, s.y - 50);

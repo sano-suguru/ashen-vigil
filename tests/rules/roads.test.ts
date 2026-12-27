@@ -185,3 +185,17 @@ test('車を射ると鐘が鳴り、周囲の別の群れも起きる。止め�
   expect(dist(g.movingProps[0], p)).toBe(0);
   expect(spotShown(g, spot(g, 'clapper'))).toBe(true);
 });
+
+test.each([1, 4, 5, 42])('修道院側の桟橋からも網を切れる。二艘のすれ違う水は橋の下に隠れない　シード %i', seed => {
+  const g = new Game({ seed, origin: 'knight' });
+  g.enter('marsh');
+  g.foes = []; g.hero.ghost = 0;
+  const net = mark(g, 'fishnet'), dock = g.zone.bridges.find(b => b.kind === 'wood')!;
+  expect(dist(net, dock) - dock.half).toBeGreaterThanOrEqual(48);
+  const p = g.zone.near(net.x, net.y, 6, 60);
+  expect(g.zone.fits(p.x, p.y, 6)).toBe(true);
+  expect(g.zone.wade(p.x, p.y)).toBe(0);
+  g.hero.x = p.x; g.hero.y = p.y;
+  run(g, 66, { ax: net.x, ay: net.y, attack: true });
+  expect(g.flags['salvage:marsh']).toBe(1);
+});

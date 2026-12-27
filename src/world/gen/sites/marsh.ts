@@ -1,7 +1,9 @@
 // 第二の土地：沼と森。水位の上がった宿場道は沈み、残った人は沼の上に家を渡して暮らしている。
+import { bridgeCells } from '../carve';
+import { FREE } from '../../zone';
 import { REMNANT as R } from '../../land/remnantset';
 import { down } from './deep';
-import { type SiteDef, type Build, B_SWAMP, B_FOREST, G_PAVE, G_ROAD, G_RUIN, G_GRAVE, G_VILLAGE } from '../site';
+import { type SiteDef, type Build, B_SWAMP, B_FOREST, G_BRIDGE, G_PAVE, G_ROAD, G_RUIN, G_GRAVE, G_VILLAGE } from '../site';
 import { EX_POLE } from '../../execution';
 import { arena } from '../arena';
 import { smallSite } from './small';
@@ -28,8 +30,21 @@ export const MARSH: SiteDef = {
   exits: [{ at: 'home', to: 'home', label: '聖堂へ戻る', look: 'gate' }, { at: 'toabbey', to: 'abbey', label: '鐘の沈んだ修道院へ' }, { at: 'toinn', to: 'inn', label: '沈んだ宿場へ' }, { at: 'totree', to: 'tree', label: '首吊りの巨木へ' }, { at: 'tochapel', to: 'chapel', label: '灯の消えない礼拝堂へ' },
     { at: 'den', to: 'wolfden', label: '獣の穴へ', look: 'stair' }, { at: 'drowned', to: 'saltcellar', label: '塩蔵の跡へ', look: 'stair' }, { at: 'eelway', to: 'eelhouse', label: '鰻番の小屋へ' }, { at: 'sunkenway', to: 'sunkway', label: '沈み道へ' }, { at: 'singway', to: 'singinghole', label: '洞へ', look: 'stair' }, { at: 'charway', to: 'charcoaltown', label: '炭焼きの村へ' }, { at: 'saltway', to: 'saltpans', label: '釜場へ', look: 'stair' }, { at: 'watchway', to: 'watchpost', label: '見張り小屋へ' }, { at: 'candleway', to: 'candlehouse', label: '蝋燭造りの家へ', look: 'stair' }, { at: 'snareway', to: 'snarewood', label: '罠師の森へ' }],
   dig(b, id) {
-    if (id === 'landing') b.c.along([b.stage('landing'), b.stage('sluice')], 87);
+    if (id === 'landing') {
+      b.c.along([b.stage('landing'), b.stage('sluice')], 87);
+      b.c.along([b.stage('toabbey'), b.pt(2830, 3215), b.pt(2860, 3054), b.pt(2863, 2948)], 36);
+    }
     return false;
+  },
+  ground(b) {
+    // 網を繕う桟橋は、舟の行く手に届く手前で切れる。修道院側から歩いて来ても刃が届く。
+    const a = b.pt(2863, 2948), q = b.pt(2863, 3080), p = b.pt(2863, 3014);
+    const dock = { ...p, half: 62, ang: Math.atan2(a.y - q.y, a.x - q.x), kind: 'wood' as const, i: 0, river: -1 };
+    b.z.bridges.push(dock);
+    // 渡河用の橋にある岸の余白は、桟橋の端では水の上に出てしまう。
+    bridgeCells(b.z, { ...dock, half: dock.half - 18 }, k => { b.z.ground[k] = G_BRIDGE; b.z.nav[k] = FREE; });
+    b.c.road([b.stage('toabbey'), b.pt(2830, 3215), q], 8, G_ROAD);
+    b.clear.push({ ...p, r: 104 });
   },
   // 集落の池：真ん中の沈め場と、道の来ない側の家の下。
   ponds(b) {
