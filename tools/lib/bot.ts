@@ -7,7 +7,7 @@ import { inShape } from '../../src/game/combat';
 import { SKILLS } from '../../src/game/skills';
 import { skillReady } from '../../src/game/hero';
 import { WEAPONS } from '../../src/game/weapons';
-import { itemScore, overlaps, SLOTS, familyOf } from '../../src/game/gear';
+import { itemScore, overlaps, untouched, SLOTS, familyOf } from '../../src/game/gear';
 import { TALENT_LIST, TALENTS, canTake } from '../../src/game/talents';
 import { knows, setSkill, skillSlots } from '../../src/game/learn';
 import { spotShown, flagOf } from '../../src/game/spots';
@@ -74,7 +74,7 @@ export class Bot {
     }
     // 同じ計画のまま最後まで通す。実際に袋に集まった品から選び、下取りは着替えを済ませた後。
     if (g.items.length > 72) {
-      const spare = g.items.filter(i => !i.lock && !i.unique && !i.taint && !i.forged && i.reworked === undefined);
+      const spare = g.items.filter(untouched);
       const ratings = new Map(spare.map(i => [i, itemScore(i, want, undefined, skills)]));
       spare.sort((a, b) => ratings.get(a)! - ratings.get(b)!);
       for (const it of spare.slice(0, Math.max(0, spare.length - 26))) g.salvage(it);

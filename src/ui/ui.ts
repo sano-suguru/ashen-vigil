@@ -2,7 +2,7 @@
 import type { Ask, Game } from '../game/game';
 import type { BuildKind, Fx, Item, SlotName, StatKey, Structure } from '../game/types';
 import { FAMILY_NAMES, MAT_NAMES } from '../game/types';
-import { affixName, affixText, BASES, familyOf, inspected, plain, selectable, itemName, itemScore, pattern, SLOTS } from '../game/gear';
+import { AFFIXES, affixName, affixText, BASES, familyOf, inspected, plain, selectable, itemName, itemScore, pattern, SLOTS } from '../game/gear';
 import { SKILLS } from '../game/skills';
 import { VIRTUES, virtuesFor } from '../game/properties';
 import { FOES } from '../game/foes';
@@ -13,7 +13,7 @@ import { canDrop, canTake, LINES, TALENT_LIST, TIER_NEED, lineCount, type Talent
 import { buildIcon, talentIcon } from './marks';
 import { TAINTS } from '../game/taints';
 import { UNIQUES } from '../game/uniques';
-import { AIMS, affixRoom, bind, canAim, change, changeCost, commission, commissions, engrave, forge, forgeCost, smithGift, temper, temperCost, buy, purse, wares, unbind, uniqueCost } from '../game/craft';
+import { AIMS, bind, canAim, commission, commissions, forge, forgeCost, smithGift, temper, temperCost, buy, purse, wares, unbind, uniqueCost } from '../game/craft';
 import { BUILDS, BUILD_KINDS, MAX_BUILD_LEVEL, upgradeCost } from '../game/builds';
 import { canSave } from '../game/save';
 import { afford, repairAll, repairCost, upgrade } from '../game/base';
@@ -26,6 +26,7 @@ import { goal } from '../game/goals';
 import { WORLD, levelFor } from '../game/places';
 import { openHunts } from '../game/hunting';
 import { BOSS_TAINT, buryBoss, bindBoss, affordable, posts, RITE, settleNamed, talk, choose, type Said } from '../game/spots';
+import { refit } from './refit';
 import { familyMenu, bagPages, rack, details, replaced, returns, checkScrap } from './inventory';
 import { inscription, journal, owner, seal } from './journal';
 import { NOTES, REMAINS } from '../game/story';
@@ -536,7 +537,7 @@ export class Ui {
       if (this.forgeTab === 'make') {
         const cost = forgeCost(g), kind = BASES[this.forgeBase].kind;
         box.append(el('div', 'scroll list', ...Object.entries(BASES).map(([id, b]) => btn([el('span', 'cell', img(baseIcon(id), 'art')), el('span', 'nm', b.name)], () => { this.forgeBase = id; this.again(); }, id === this.forgeBase ? 'sel' : ''))),
-          el('div', 'scroll list', el('div', '', `${BASES[this.forgeBase].name}・レベル ${g.level}・良品`), el('div', 'small', '細工は注文どおりに仕上がる。数値は打ってみるまで分からない。野でしか手に入らない細工もある。'), costRow(cost, g.store), ...AIMS.filter((a) => canAim(a, kind)).map((a) => btn([el('span', 'nm', a.name, el('span', 'engraved', '　' + smithGift(this.forgeBase, a.id).label), el('span', 'small', smithGift(this.forgeBase, a.id).text), el('span', 'small', a.keys.map(affixName).join('・')))], () => { const it = forge(g, this.forgeBase, a.id); this.pay(it); if (it) this.sheetItem(it); }, '', !afford(g.store, cost)))));
+          el('div', 'scroll list', el('div', '', `${BASES[this.forgeBase].name}・レベル ${g.level}・良品`), el('div', 'small', '細工は注文どおりに仕上がる。数値は打ってみるまで分からない。野でしか手に入らない細工もある。'), costRow(cost, g.store), ...AIMS.filter((a) => canAim(a, kind)).map((a) => btn([el('span', 'nm', a.name, el('span', 'engraved', '　' + smithGift(this.forgeBase, a.id).label), el('span', 'small', smithGift(this.forgeBase, a.id).text), el('span', 'small', a.keys.filter(key => AFFIXES.some(d => d.key === key && d.kinds.includes(kind))).map(affixName).join('・')))], () => { const it = forge(g, this.forgeBase, a.id); this.pay(it); if (it) this.sheetItem(it); }, '', !afford(g.store, cost)))));
       } else if (this.forgeTab === 'mend') {
         const { list, picked: it } = rack(g, this.rack, this.pickItem, item => {
           this.pickItem = item; this.again(); this.resetCard();
@@ -545,17 +546,9 @@ export class Ui {
         this.pickItem = it;
         box.append(list);
         if (it) {
-          const cc = changeCost(g, it), side = el('div', 'scroll list cards', itemCard(it, replaced(g, it), g));
+          const side = el('div', 'scroll list cards', itemCard(it, replaced(g, it), g));
           if (it.level < g.level) side.append(btn([el('span', 'nm', `レベル ${g.level} まで鍛える`), costRow(temperCost(g, it), g.store)], () => this.pay(temper(g, it)), 'main', !afford(g.store, temperCost(g, it))));
-          if (!it.unique) {
-            side.append(el('h3', '', '数値を打ち替える'), el('div', 'small', '初めに選んだ一枠だけを、何度でも打ち直せる。細工は替わらない。'), costRow(cc, g.store));
-            const aims = AIMS.filter((a) => canAim(a, it.kind));
-            it.affixes.forEach(([q, v], i) => {
-              if (it.reworked != null && it.reworked !== i) return;
-              side.append(el('div', 'swap', el('span', '', affixText(q, v)), el('span', 'chips', ...aims.map(a => btn(a.name, () => this.pay(change(g, it, i, a.id)), 'chip', !afford(g.store, cc))))));
-            });
-            if (affixRoom(it) > 0) side.append(el('div', 'swap', el('span', 'gold', '効果を足す'), el('span', 'chips', ...aims.map((a) => btn(a.name, () => this.pay(engrave(g, it, a.id)), 'chip', !afford(g.store, cc))))));
-          }
+          if (!it.unique) side.append(refit(g, it, ok => this.pay(ok)));
           box.append(side);
         }
       } else if (this.forgeTab === 'named') {

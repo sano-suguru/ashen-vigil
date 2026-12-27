@@ -1,10 +1,12 @@
 import { test, expect } from 'vitest';
 import { arena, learn, wear } from '../helpers/game';
+import { AIMS, choices, engrave, change, temper } from '../../src/game/craft';
+import { BASES, affixRange } from '../../src/game/gear';
 import { UNIQUES } from '../../src/game/uniques';
 import { VIRTUES } from '../../src/game/properties';
 import { baseStats, compareItems, plain, inspected, materialsOf, itemScore, itemTotals, makeItem, overlaps } from '../../src/game/gear';
 
-test.each(Object.values(UNIQUES).filter(u => u.kind === 'ring'))('$nameを両方の指に着ける。数値は足し、専用の振る舞いは一つ', u => {
+test.each(Object.values(UNIQUES).filter(u => u.kind === 'ring'))('「$name」を両方の指に着ける。数値は足し、専用の振る舞いは一つ', u => {
   const g = arena();
   g.level = 35; wear(g, u.skill === 'hurl' ? 'spear' : 'sword');
   const a = makeItem(g.rng, { level: 11, unique: u.id, source: 'smith' });
@@ -65,7 +67,7 @@ test('並の掘り出し物と鍛えた品をまとめて選ばない。分解�
   expect(inspected(good)).toBe(false);
   good.seen = true;
   expect(inspected(good)).toBe(true);
-  for (const change of [{ reworked: 0 }, { forged: 1 }, { lock: true }, { taint: 'sour' }, { unique: 'murder' }, { virtues: ['hound', 'relay', 'fork'] }]) {
+  for (const change of [{ reworked: 0 }, { forged: 1 }, { tempered: true }, { lock: true }, { taint: 'sour' }, { unique: 'murder' }, { virtues: ['hound', 'relay', 'fork'] }]) {
     expect(inspected({ ...good, ...change })).toBe(false);
   }
   for (const rank of [0, 1, 2, 3]) {
@@ -75,5 +77,35 @@ test('並の掘り出し物と鍛えた品をまとめて選ばない。分解�
     const { dust, iron } = materialsOf(it);
     expect(g.store.dust).toBe(old.dust + dust);
     expect(g.store.iron).toBe(old.iron + iron);
+  }
+});
+
+test('鍛えた並は地金に戻さず、次の装備が来ても袋に残す', () => {
+  const g = arena();
+  g.store.iron = g.store.dust = 999; g.level = 8;
+  const early = makeItem(g.rng, { level: 1, rank: 0, base: 'bow', source: 'starter' });
+  g.addItem(early);
+  expect(temper(g, early)).toBe(true);
+  expect(plain(early)).toBe(false);
+  g.level = 11;
+  for (let i = 0; i < 80; i++) g.addItem(makeItem(g.rng, { level: 15, rank: 1, base: 'bow' }));
+  expect(g.items).toContain(early);
+});
+
+test('打ち替えと追加の見本にない数値は付かない。候補がなければ費用も取らない', () => {
+  const g = arena();
+  g.store.dust = 99999;
+  for (const base in BASES) for (const aim of AIMS) for (const i of [0, null]) {
+    const it = makeItem(g.rng, { level: 24, rank: 1, base });
+    const pool = choices(it, i, aim), before = g.store.dust;
+    const done = i == null ? engrave(g, it, aim.id) : change(g, it, i, aim.id);
+    expect(done).toBe(!!pool.length);
+    if (!done) { expect(g.store.dust).toBe(before); continue; }
+    const [k, v] = it.affixes[i ?? it.affixes.length - 1], d = pool.find(q => q.key === k)!;
+    expect(aim.keys).toContain(k);
+    expect(affixRange(d, it.level)).not.toContain('{}');
+    expect(v).toBeGreaterThanOrEqual(d.lo + 0.8 * d.grow * (it.level - 1) - 0.5);
+    expect(v).toBeLessThanOrEqual(d.hi + d.grow * (it.level - 1) + 0.5);
+    expect(new Set(it.affixes.map(q => q[0])).size).toBe(it.affixes.length);
   }
 });

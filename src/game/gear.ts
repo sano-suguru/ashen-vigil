@@ -70,12 +70,16 @@ export const AFFIXES: readonly Affix[] = [
 const EXTRA: Partial<Record<StatKey, string>> = { melee: '近接ダメージ +{}%', shot: '飛び道具のダメージ +{}%', far: '罠と離れた一打のダメージ +{}%', sword: '剣と盾のダメージ +{}%', great: '両手武器のダメージ +{}%', spear: '槍のダメージ +{}%', mace: '鈍器のダメージ +{}%', bow: '弓のダメージ +{}%', rite: '杖のダメージ +{}%', prayer: '祈りのダメージ +{}%', flask: '薬の数 +{}', poise: 'のけぞりにくさ +{}%', dodge: '続けて回避できる数 +{}', taken: '受けるダメージ +{}%', wpn: '攻撃力 {}' };
 const TEXT = new Map<StatKey, string>([...AFFIXES.map((a) => [a.key, a.text] as const), ...(Object.entries(EXTRA) as [StatKey, string][])]);
 export const fmt = (n: number): string => (Math.abs(n) < 10 && n % 1 ? n.toFixed(1) : String(Math.round(n)));
+export function affixRange(d: Affix, level: number): string {
+  const n = d.grow * (level - 1), lo = fmt(d.lo + n * 0.8), hi = fmt(d.hi + n);
+  return d.text.replace('{}', lo === hi ? lo : `${lo}〜${hi}`);
+}
 export function affixText(k: StatKey, v: number): string {
   const t = TEXT.get(k) ?? `${k} +{}`;
   return v < 0 ? t.replace('+{}', `-${fmt(-v)}`).replace('-{}', `+${fmt(-v)}`).replace('{}', `-${fmt(-v)}`) : t.replace('{}', fmt(v));
 }
 /** 数を抜いた能力の名（鍛冶で向きを選ぶ時など）。文の途中に数が入る物は、抜くと読めないので短い名を持つ。 */
-const SHORT: Partial<Record<StatKey, string>> = { leech: '体力吸収', regen: '体力の回復', thorns: 'ダメージ反射' };
+const SHORT: Partial<Record<StatKey, string>> = { hpPct: '体力（%）', leech: '体力吸収', regen: '体力の回復', thorns: 'ダメージ反射' };
 export const affixName = (k: StatKey): string => SHORT[k] ?? (TEXT.get(k) ?? k).replace(/ [+-]?\{\}%?/, '');
 
 export const RANK_NAMES = ['並', '良品', '逸品', '固有'] as const;
@@ -200,6 +204,6 @@ export const materialsOf = (it: Item) => ({ dust: [1, 3, 8, 24][it.rank], iron: 
 
 /** 鍛えた品と三つの細工を持つ品は必ず一つずつ選ぶ。固有品は分解の前に品名を確かめる。 */
 export const selectable = (it: Item): boolean => !it.lock && !it.taint && !it.unique;
-export const untouched = (it: Item): boolean => selectable(it) && !it.forged && it.reworked === undefined && it.virtues.length < 3;
+export const untouched = (it: Item): boolean => selectable(it) && !it.tempered && !it.forged && it.reworked === undefined && it.virtues.length < 3;
 export const plain = (it: Item): boolean => untouched(it) && it.rank === 0 && !it.virtues.length;
 export const inspected = (it: Item): boolean => untouched(it) && !!it.seen && it.rank === 1;

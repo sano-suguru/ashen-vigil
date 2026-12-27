@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import type { Item, ItemKind, Mat, Mats, StatKey } from './types';
 import { Rng } from '../core/rng';
-import { AFFIXES, BASES, makeItem, rollAffix, rollValue } from './gear';
+import { AFFIXES, BASES, makeItem, pattern, rollValue } from './gear';
 import { UNIQUES, UNIQUE_IDS } from './uniques';
 import { traced } from './heirlooms';
 import { TAINTS } from './taints';
@@ -52,32 +52,31 @@ export function forge(g: Game, base: string, aimId: string): Item | null {
 /** 鍛え直す：古い装備を、いまの段階の強さまで引き上げる。 */
 export function temper(g: Game, it: Item): boolean {
   if (it.level >= g.level || !spend(g, temperCost(g, it))) return false;
-  if (it.unique) it.affixes = makeItem(g.rng, { level: g.level, unique: it.unique, source: 'smith' }).affixes; else for (const a of it.affixes) { const d = AFFIXES.find((x) => x.key === a[0]); if (d) { const mid = (d.lo + d.hi) / 2, was = mid + d.grow * (it.level - 1), now = mid + d.grow * (g.level - 1); a[1] = Math.max(a[1], a[1] * (now / Math.max(0.01, was))); } }
-  it.level = g.level; g.refresh(); g.fx({ k: 'forge', x: g.hero.x, y: g.hero.y, n: 1 });
+  if (it.unique) it.affixes = pattern(it.unique, g.level).affixes; else for (const a of it.affixes) { const d = AFFIXES.find((x) => x.key === a[0]); if (d) { const mid = (d.lo + d.hi) / 2, was = mid + d.grow * (it.level - 1), now = mid + d.grow * (g.level - 1); a[1] = Math.max(a[1], a[1] * (now / Math.max(0.01, was))); } }
+  it.level = g.level; it.tempered = true; g.refresh(); g.fx({ k: 'forge', x: g.hero.x, y: g.hero.y, n: 1 });
   return true;
 }
-/** 効果を一つ、選んだ束の効果に替える。固有装備の効果は替えられない。 */
-export function change(g: Game, it: Item, i: number, aimId: string): boolean {
-  const aim = AIMS.find((a) => a.id === aimId);
-  if (!aim || it.unique || (it.reworked != null && it.reworked !== i) || !it.affixes[i] || !canAim(aim, it.kind)) return false;
-  const pool = AFFIXES.filter((a) => aim.keys.includes(a.key) && a.kinds.includes(it.kind) && !it.affixes.some((q, j) => j !== i && q[0] === a.key));
+/** 選んだ束から実際に入るものだけを示す。埋まった束を選んで関係のない効果が付くのを防ぐ。 */
+export const affixRoom = (it: Item): number => it.unique ? 0 : Math.max(0, (it.level > 22 ? 5 : 4) - it.affixes.length);
+export function choices(it: Item, i: number | null, aim: Aim) {
+  if (it.unique || (i === null ? affixRoom(it) === 0 : !it.affixes[i] || it.reworked != null && it.reworked !== i)) return [];
+  return AFFIXES.filter(a => aim.keys.includes(a.key) && a.kinds.includes(it.kind) && !it.affixes.some((q, j) => j !== i && q[0] === a.key));
+}
+function rework(g: Game, it: Item, i: number | null, aimId: string): boolean {
+  const aim = AIMS.find(a => a.id === aimId);
+  if (!aim) return false;
+  const pool = choices(it, i, aim);
   if (!pool.length || !spend(g, changeCost(g, it))) return false;
-  const a = g.rng.pick(pool);
-  it.reworked = i; it.affixes[i] = [a.key, rollValue(g.rng, a, it.level)]; it.forged = (it.forged ?? 0) + 1;
+  const a = g.rng.pick(pool), pair: [StatKey, number] = [a.key, rollValue(g.rng, a, it.level)];
+  if (i === null) it.affixes.push(pair);
+  else { it.reworked = i; it.affixes[i] = pair; }
+  it.forged = (it.forged ?? 0) + 1;
   g.refresh(); g.fx({ k: 'forge', x: g.hero.x, y: g.hero.y, n: 1 });
   return true;
 }
-/** 空きのある装備に、効果を一つ足す（並の物も育てられる）。 */
-export const affixRoom = (it: Item): number => (it.unique ? 0 : it.level > 22 ? 5 : 4) - it.affixes.length;
-export function engrave(g: Game, it: Item, aimId: string): boolean {
-  const aim = AIMS.find((a) => a.id === aimId);
-  if (!aim || affixRoom(it) <= 0 || !canAim(aim, it.kind) || !afford(g.store, changeCost(g, it))) return false;
-  const a = rollAffix(g.rng, it.kind, it.level, it.affixes.map((x) => x[0]), aim.keys);
-  if (!a) return false;
-  pay(g.store, changeCost(g, it)); it.affixes.push(a); it.forged = (it.forged ?? 0) + 1;
-  g.refresh(); g.fx({ k: 'forge', x: g.hero.x, y: g.hero.y, n: 1 });
-  return true;
-}
+export const change = (g: Game, it: Item, i: number, aim: string): boolean => rework(g, it, i, aim);
+export const engrave = (g: Game, it: Item, aim: string): boolean => rework(g, it, null, aim);
+
 /** 原物を落とさなくても、持ち主の記録か、持っていた主の討伐から形が分かる。 */
 export const canCommission = (g: Game, id: string): boolean => traced(g, id) && UNIQUES[id].from <= g.level;
 export const commissions = (g: Game): string[] => UNIQUE_IDS.filter((id) => canCommission(g, id));

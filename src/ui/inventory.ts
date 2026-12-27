@@ -47,7 +47,7 @@ export function returns(items: readonly Item[]): string {
 export function checkScrap(g: Game, box: HTMLElement, items: Item[], unmark: (it: Item) => void, execute: () => void): void {
   const col = el('div', 'mid'), list = el('div', 'scroll list goods'), detailsBox = el('div', 'scroll cards');
   box.append(col, detailsBox);
-  items.sort((a, b) => Number(!!b.forged) - Number(!!a.forged) || b.rank - a.rank || b.level - a.level);
+  items.sort((a, b) => Number(!!(b.tempered || b.forged)) - Number(!!(a.tempered || a.forged)) || b.rank - a.rank || b.level - a.level);
   const size = 24;
   let pick = 0;
   function draw(): void {
@@ -86,7 +86,7 @@ export function rack(g: Game, state: Rack, current: Item | null, choose: (it: It
   section('on', '装備中', worn);
   section('safe', '保護した品', bag.filter(i => i.lock));
   section('bag', '袋の中・新着順', bag);
-  section('made', '鍛えた品', bag.filter(i => i.forged || i.reworked != null));
+  section('made', '鍛えた品', bag.filter(i => i.tempered || i.forged || i.reworked != null));
   for (const fam of Object.keys(WEAPONS) as (keyof typeof WEAPONS)[]) section(fam, FAMILY_NAMES[fam], bag.filter(i => i.kind === 'weapon' && familyOf(i) === fam));
   for (const { kind, name } of SLOTS) if (kind !== 'weapon' && !groups.has(kind)) section(kind, name, bag.filter(i => i.kind === kind));
   if (!groups.has(state.tab)) state.tab = 'on';
