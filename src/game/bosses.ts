@@ -270,7 +270,33 @@ Object.assign(FOES, {
   toller: def({ name: '鐘守り', hp: 2200, dmg: 23, speed: 44, r: 15, poise: 420, weak: { blunt: 0.2, cut: -0.12 }, near: 50, sound: 'metal', moves: [
     M('bash', 0, 76, 2, (g, f) => blow(g, f, { wind: 0.7, rec: 0.5, reach: 80, w: 2.4, push: 240, lunge: 110, pose: 'bash' })),
     // 被った鐘を打つ：輪が内から外へ、次に外から内へ来る。音は束ね柱の陰には届かないので、柱が立っている間は、そこでもしのげる。
-    M('toll', 0, 500, 5.5, function* (g, f) { const at = { x: f.x, y: f.y }, spare = (): boolean => sheltered(g, at, 'pier'); pose(f, 'horn', 1.4, 0.8); const echo = f.phase && !unsupported(g, f); lees(g, f, 'pier', echo ? 4 : 2.3); yield 0.5; g.fx({ k: 'peal', x: f.x, y: f.y }); /* 音だけ。ここで輪の絵を出すと、当たる輪と見分けられない */ rings(g, f, { n: 4, step: 66, every: 0.42, wide: 36, from: 10, spare }); yield 1.9; if (echo) { for (let i = 0; i < 4; i++) { const r = 264 - i * 62, s = ring(f.x, f.y, r, r - 36); g.after(i * 0.4, () => g.tell(f, s, 0.5, true)); g.after(0.5 + i * 0.4, () => { if (f.state !== 'dead') { foeStrike(g, f, s, dmgOf(f) * 0.9, 'blunt', { push: -120, spare: spare() }); g.fx({ k: 'ring', x: f.x, y: f.y, r, type: 'blunt' }); } }); } yield 2.1; } yield 0.5; }),
+    M('toll', 0, 500, 5.5, function* (g, f) {
+      // 撞く前は中断できる。鳴った後は音と同じだけ柱の陰を残す。返りの音は改めて鳴らす。
+      const echo = f.phase && !unsupported(g, f);
+      pose(f, 'horn', 1.4, 0.5);
+      for (const l of lees(g, f, 'pier', 0)) g.tell(f, l, 0.5, false, true);
+      yield 0.5;
+      const at = { x: f.x, y: f.y };
+      lees(g, f, 'pier', FIRST + 3 * 0.42);
+      g.fx({ k: 'peal', ...at });
+      rings(g, f, { n: 4, step: 66, every: 0.42, wide: 36, from: 10, spare: () => sheltered(g, at, 'pier') });
+      yield 1.9;
+      if (echo) {
+        const back = { x: f.x, y: f.y };
+        lees(g, f, 'pier', 1.7);
+        for (let i = 0; i < 4; i++) {
+          const r = 264 - i * 62, s = ring(back.x, back.y, r, r - 36);
+          g.after(i * 0.4, () => { if (f.state !== 'dead' && f.state !== 'sleep') g.tell(f, s, 0.5, true); });
+          g.after(0.5 + i * 0.4, () => {
+            if (f.state === 'dead' || f.state === 'sleep') return;
+            foeStrike(g, f, s, dmgOf(f) * 0.9, 'blunt', { push: -120, spare: sheltered(g, back, 'pier') });
+            g.fx({ k: 'ring', ...back, r, type: 'blunt' });
+          });
+        }
+        yield 2.1;
+      }
+      yield 0.5;
+    }),
     // 着地で柱が折れる。鐘の架を折ると、吊ってあった鐘が自分の上に落ちる。
     M('heave', 40, 330, 5, function* (g, f) { const bells = holds(g, 'belfry').length; yield* leapTo(g, f, { r: 74, air: 0.65, rec: 0.2, dmg: 1.5, pose: 'heave' }); if (holds(g, 'belfry').length < bells) { g.fx({ k: 'bell', x: f.x, y: f.y, r: 120 }); stagger(g, f, 2.6); return; } pose(f, 'stagger', 1.3); yield 1.3; }),
     M('flood', 0, 900, 15, function* (g, f) { yield* call(g, f, ['zombie', 'zombie', 'hanged', 'zombie'], { pose: 'horn', r: 170 }); }, { w: 0.7 }),
@@ -285,7 +311,7 @@ Object.assign(FOES, {
     // 床の一面が穢れ、まだ割れていない浮き床の上だけが残る。
     M('tide', 0, 900, 14, function* (g, f) {
       const c = f.homeX, e = f.homeY, boards = holds(g, 'raft'), safe = boards.length ? boards.map((p) => circle(p.x, p.y, 50)) : [0, 1, 2].map((i) => { const a = g.rng.range(0, 1) + i * 2.09, d = g.rng.range(90, 170); return circle(c + Math.cos(a) * d, e + Math.sin(a) * d, 52); });
-      pose(f, 'attack', 3, 2.2); g.tell(f, circle(c, e, 330), 2.2); for (const s of safe) g.tell(f, s, 2.2, true, true); yield 2.2;
+      pose(f, 'attack', 3, 2.2); g.tell(f, circle(c, e, 330), 2.2); for (const s of safe) g.tell(f, s, 2.2, false, true); yield 2.2;
       if (!safe.some((s) => onSafe(g, s))) foeStrike(g, f, circle(c, e, 330), dmgOf(f) * 1.6, 'taint', { rot: 0.4 * dmgOf(f) }); strew(g, f, 'mire', 40, 80, 'taint', { x: c, y: e })(circle(c, e, 330), safe); yield 1;
     }, { when: P(1), w: 1.4 }),
   ] }),
@@ -296,7 +322,7 @@ Object.assign(FOES, {
     M('roots', 0, 700, 4.5, function* (g, f) { pose(f, 'slam', 1.2, 0.7); const n = f.phase && (f.horde || !g.flags['won:tree/heart0']) ? 3 : 1; for (let k = 0; k < n; k++) { while (g.hero.statuses.root > 0) yield 0.1; /* 掛かっている間に次を伸ばすと、抜けられない */ pose(f, 'slam', 1.1, 0.6); const d = face(g, f), on = holds(g, 'cairn').map((p) => ({ p, d: (p.x - f.x) * Math.cos(d) + (p.y - f.y) * Math.sin(d) })).filter((q) => q.d > 60 && inShape(line(f.x, f.y, d, 460, 14), q.p.x, q.p.y, q.p.r)).sort((q, r) => q.d - r.d)[0], len = on ? Math.max(1, Math.floor((on.d - 50) / 46) + 1) : 9; if (on) g.after(0.6 + (len - 1) * 0.07, () => fell(g, 'cairn', circle(on.p.x, on.p.y, 1))); let hit = false; /* 円は重なっているが、受けるのは一列に一度 */ for (let i = 0; i < len; i++) { const x = f.x + Math.cos(d) * (50 + i * 46), y = f.y + Math.sin(d) * (50 + i * 46); g.after(i * 0.07, () => g.tell(f, circle(x, y, 27), 0.6, true)); g.after(0.6 + i * 0.07, () => { if (f.state !== 'dead') { const on = inShape(circle(x, y, 27), g.hero.x, g.hero.y, g.hero.r); if (!on || !hit) foeStrike(g, f, circle(x, y, 27), dmgOf(f), 'pierce', { root: 0.6 }); hit ||= on; g.fx({ k: 'roots', x, y, r: 27 }); } }); } yield 0.85; } yield 1.1; }),
     M('hang', 0, 900, 11, (g, f) => call(g, f, ['hanged', 'hanged', f.phase ? 'hanged' : 'crow', 'crow'], { r: 210 }), { when: (g, f) => !!f.horde || !g.flags['won:tree/heart1'] }),
     M('fall', 0, 900, 6, function* (g, f) { pose(f, 'slam', 1.4, 0.8); drops(g, f, { n: !f.horde && g.flags['won:tree/heart2'] ? 4 : f.phase ? 14 : 9, r: 30, wind: 0.85, every: 0.16, spread: 150, fx: 'hangfall' }); yield 1.6; }),
-    M('cage', 0, 900, 13, function* (g, f) { const { x, y } = g.hero, s = ring(x, y, 120, 58); g.tell(f, s, 1.05, true); pose(f, 'slam', 1.6, 1); yield 1.05; foeStrike(g, f, s, dmgOf(f) * 1.2, 'pierce', { root: unsupported(g, f) ? 0 : 1 }); g.fx({ k: 'rootring', x, y, r: 120 }); g.tell(f, circle(x, y, 58), 0.9, true); yield 0.9; foeStrike(g, f, circle(x, y, 58), dmgOf(f) * 1.3, 'pierce', { heavy: true }); g.fx({ k: 'roots', x, y, r: 58 }); yield 0.9; }, { when: P(1) }),
+    M('cage', 0, 900, 13, function* (g, f) { const { x, y } = g.hero, s = ring(x, y, 120, 58); g.tell(f, s, 1.05); pose(f, 'slam', 1.6, 1); yield 1.05; foeStrike(g, f, s, dmgOf(f) * 1.2, 'pierce', { root: unsupported(g, f) ? 0 : 1 }); g.fx({ k: 'rootring', x, y, r: 120 }); g.tell(f, circle(x, y, 58), 0.9); yield 0.9; foeStrike(g, f, circle(x, y, 58), dmgOf(f) * 1.3, 'pierce', { heavy: true }); g.fx({ k: 'roots', x, y, r: 58 }); yield 0.9; }, { when: P(1) }),
   ] }),
   lampkeeper: def({ name: '灯守り', hp: 2300, dmg: 19, speed: 66, r: 12, poise: 300, weak: { holy: -0.4, taint: 0.2 }, near: 130, ai: 'fly', walls: 'through', nobody: true, sound: 'ghost', moves: [
     M('beam', 60, 600, 5, (g, f) => sweepBeam(g, f, { len: unsupported(g, f) ? 231 : 420, w: 11, turn: (g.rng.chance(0.5) ? 1 : -1) * (f.phase ? 2.6 : 1.8), dur: f.phase ? 1.9 : 1.6 })),
@@ -336,7 +362,7 @@ Object.assign(FOES, {
   ] }),
   stargazer: def({ name: '星読み', hp: 2500, dmg: 26, speed: 60, r: 12, poise: 300, weak: { cut: 0.1, holy: -0.2 }, near: 150, ai: 'fly', sound: 'ghost', nobody: true, moves: [
     // 星座の形に落ちる。線の間が空く。
-    M('constellation', 0, 900, 5, function* (g, f) { pose(f, 'sweep', 1.6, 1); const { x, y } = g.hero, a0 = g.rng.range(0, 6.283), n = f.phase ? 7 : 5; const pts = Array.from({ length: n }, (_, i) => ({ x: x + Math.cos(a0 + (i * 6.283 * 2) / n) * 130, y: y + Math.sin(a0 + (i * 6.283 * 2) / n) * 130 })); pts.forEach((p, i) => { const q = pts[(i + 1) % n], l = line(p.x, p.y, Math.atan2(q.y - p.y, q.x - p.x), hypot(q.x - p.x, q.y - p.y), 9); g.after(i * 0.12, () => g.tell(f, l, 1 - i * 0.04, true)); g.after(1.05 + i * 0.08, () => { if (f.state !== 'dead') { foeStrike(g, f, l, dmgOf(f), 'holy', { push: 60 }); g.fx({ k: 'starline', x: l.x, y: l.y, a: l.dir, r: l.r, type: 'holy' }); } }); }); yield 2.4; }),
+    M('constellation', 0, 900, 5, function* (g, f) { pose(f, 'sweep', 1.6, 1); const { x, y } = g.hero, a0 = g.rng.range(0, 6.283), n = f.phase ? 7 : 5; const pts = Array.from({ length: n }, (_, i) => ({ x: x + Math.cos(a0 + (i * 6.283 * 2) / n) * 130, y: y + Math.sin(a0 + (i * 6.283 * 2) / n) * 130 })); pts.forEach((p, i) => { const q = pts[(i + 1) % n], l = line(p.x, p.y, Math.atan2(q.y - p.y, q.x - p.x), hypot(q.x - p.x, q.y - p.y), 9); g.after(i * 0.12, () => g.tell(f, l, 1.05 - i * 0.04, true)); g.after(1.05 + i * 0.08, () => { if (f.state !== 'dead') { foeStrike(g, f, l, dmgOf(f), 'holy', { push: 60 }); g.fx({ k: 'starline', x: l.x, y: l.y, a: l.dir, r: l.r, type: 'holy' }); } }); }); yield 2.4; }),
     M('fall', 0, 900, 4, function* (g, f) { pose(f, 'heave', 1.3, 0.7); drops(g, f, { n: f.phase ? 16 : 10, r: 34, wind: unsupported(g, f) ? 1.46 : 0.9, every: 0.14, spread: 160, type: 'holy', fx: 'star', lead: 0.5 }); yield 1.6; }),
     M('rays', 0, 700, 7, (g, f) => sweepBeam(g, f, { len: 460, w: 10, turn: (g.rng.chance(0.5) ? 1 : -1) * 2.4, dur: 1.9, cover: 'mirror', pose: 'horn', fx: 'coldray' }), { when: P(1) }),
     M('step', 0, 120, 3.5, function* (g, f) { g.fx({ k: 'vanish', x: f.x, y: f.y }); const p = g.zone.near(f.homeX + g.rng.range(-190, 190), f.homeY + g.rng.range(-190, 190), 10); f.x = p.x; f.y = p.y; g.fx({ k: 'vanish', x: f.x, y: f.y }); yield 0.25; yield* bolt(g, f, { wind: 0.5, rec: 0.5, speed: 300, look: 'foemote', type: 'holy', n: 5, spread: 0.2 }); }),

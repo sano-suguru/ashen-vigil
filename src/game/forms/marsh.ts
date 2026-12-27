@@ -15,7 +15,7 @@ function* beats(g: Game, f: Foe, list: readonly (() => Beat)[], o: { type: Wound
   for (const next of list) {
     const b = next(); pose(f, b.pose ?? o.pose, b.wind + 0.12, b.wind);
     for (const q of [...b.s, ...(b.mark ?? [])]) g.tell(f, q, b.wind, false, false, b.omen);
-    for (const q of b.safe ?? []) g.tell(f, q, b.wind, true, true);
+    for (const q of b.safe ?? []) g.tell(f, q, b.wind, false, true);
     yield b.wind;
     const h = g.hero; let done = !!b.spare?.() || !!b.safe?.some((q) => onSafe(g, q));
     for (const q of b.s) { const on = inShape(q, h.x, h.y, h.r); foeStrike(g, f, q, dmgOf(f) * (o.dmg ?? 1.1), o.type, { push: 120, spare: on && done }); done ||= on; o.show(q, b.safe ?? []); }
@@ -75,7 +75,7 @@ export const MARSH_FORMS: Record<string, Move['run']> = {
   *broodmother(g, f) {
     const { homeX: x, homeY: y } = f; pose(f, 'rear', 0.7, 0.4); yield 0.6; f.hidden = true; f.immune = 6; g.fx({ k: 'burrow', x: f.x, y: f.y });
     let a = g.rng.range(0, 6.283); for (let i = 0; i < 5; i++) { a += 1.1 + g.rng.range(0, 0.7); const h = g.hero, l = line(h.x - Math.cos(a) * 300, h.y - Math.sin(a) * 300, a, 600, 23); g.tell(f, l, 0.95, true, false, 'root'); g.after(0.95, () => { if (f.state === 'dead') return; foeStrike(g, f, l, dmgOf(f) * 0.85, 'pierce', { push: 160 }); for (let d = 40; d < 600; d += 46) g.fx({ k: 'roots', x: l.x + Math.cos(a) * d, y: l.y + Math.sin(a) * d, r: 24 }); fell(g, 'clutch', l); }); yield 0.72; }
-    const p = g.zone.near(f.horde ? g.hero.x : x, f.horde ? g.hero.y : y, 12), s = circle(p.x, p.y, 128); g.tell(f, s, 1.15, true, false, 'root'); yield 1.15; f.x = p.x; f.y = p.y; f.hidden = false; f.immune = 0; pose(f, 'rear', 0.5, 0.05); foeStrike(g, f, s, dmgOf(f) * 1.4, 'pierce', { push: 260, heavy: true }); g.fx({ k: 'slam', x: p.x, y: p.y, r: 128 }); yield 0.5;
+    const p = g.zone.near(f.horde ? g.hero.x : x, f.horde ? g.hero.y : y, 12), s = circle(p.x, p.y, 128); g.tell(f, s, 1.15, false, false, 'root'); yield 1.15; f.x = p.x; f.y = p.y; f.hidden = false; f.immune = 0; pose(f, 'rear', 0.5, 0.05); foeStrike(g, f, s, dmgOf(f) * 1.4, 'pierce', { push: 260, heavy: true }); g.fx({ k: 'slam', x: p.x, y: p.y, r: 128 }); yield 0.5;
     yield* spent(f, 2.8);
   },
   // 葦の灯が一つずつ吹き消される。次に消える灯は、先に爆ぜる印で分かる。最後に消えるのは、当番の頭の火。

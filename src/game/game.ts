@@ -868,7 +868,9 @@ export class Game {
     // 崩された敵の予兆は消える（もう打ってこない）。
     if (this.tells.some((t) => t.foe === f.id)) this.tells = this.tells.filter((t) => t.foe !== f.id);
   }
-  /** 大技の兆しを地に置く。ふつうの一打（foes.ts の blow・bolt）は omen に null を渡し、構えで読ませる。 */
+  /** 大技の兆しを地に置く。yield で待つ攻撃には敵の停止・減速・中断が及ぶ。
+   * loose は after で独立して落ちてくる物や、敵から離れた波だけ。安全地帯も攻撃と同じ時を使う。
+   * ふつうの一打は omen に null を渡し、構えで読ませる。 */
   tell(f: Foe | null, s: Shape, dur: number, loose = false, safe = false, omen: Omen | null = safe ? 'safe' : OMENS[f?.kind ?? ''] ?? 'crack'): Tell { const t: Tell = { id: this.nextId(), foe: loose || !f ? 0 : f.id, shape: s.shape, x: s.x, y: s.y, dir: s.dir, r: s.r, w: s.w, t: 0, dur, ...(f ? { by: f.kind } : {}), ...(safe ? { safe } : {}), ...(omen ? { omen } : {}), ...(f?.kind === 'crow' ? { cast: 'bird' as const } : f?.kind === 'werewolf' ? { cast: 'beast' as const } : {}) }; this.tells.push(t); return t; }
   foeShot(f: Foe, dir: number, speed: number, dmg: number, type: Wound, look: string, o: { home?: number; slow?: number; rot?: number; burn?: number; r?: number } = {}): void {
     this.shots.push({ id: this.nextId(), team: 'foe', x: f.x + Math.cos(dir) * 8, y: f.y + Math.sin(dir) * 8, z: 13, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed, r: o.r ?? 5, hit: { dmg, type, ...(o.slow ? { slow: o.slow } : {}), ...(o.rot ? { rot: o.rot } : {}), ...(o.burn ? { burn: o.burn } : {}) }, t: 0, life: 420 / speed, pierce: 0, chain: 0, ret: false, back: false, look, home: o.home ?? 0, seen: new Set(), from: f.id });
