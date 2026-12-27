@@ -26,6 +26,8 @@ import { goal } from '../game/goals';
 import { WORLD, levelFor } from '../game/places';
 import { openHunts } from '../game/hunting';
 import { BOSS_TAINT, buryBoss, bindBoss, affordable, posts, RITE, settleNamed, talk, choose, type Said } from '../game/spots';
+import { fitsWish } from '../game/leads';
+import { sought, study } from './search';
 import { refit } from './refit';
 import { familyMenu, bagPages, rack, details, replaced, returns, checkScrap } from './inventory';
 import { inscription, journal, owner, seal } from './journal';
@@ -197,7 +199,7 @@ export class Ui {
   /** 遊びの合図のうち、文字で残す物。 */
   on(e: Fx): void {
     const g = this.g!;
-    if (e.k === 'takeitem') { const it = g.items.find((q) => q.id === e.id); if (it) this.line(itemArtSmall(it), [itemName(it), ...it.virtues.map(id => VIRTUES[id].label)].join('　'), `rank${it.rank}`); }
+    if (e.k === 'takeitem') { const it = g.items.find((q) => q.id === e.id); if (it) this.line(itemArtSmall(it), [fitsWish(it, g.wish) ? '◇ ' + itemName(it) : itemName(it), ...it.virtues.map(id => VIRTUES[id].label)].join('　'), `rank${it.rank}`); }
     if (e.k === 'takemat' && e.text && e.text !== 'lost') this.line(miscIcon(e.text), `${MAT_NAMES[e.text as never]} +${e.n}`, 'small');
     if (e.k === 'takeflask') this.line(miscIcon('phial'), '薬を補った', 'small');
     if (e.k === 'levelup') { this.bigTitle(`レベル ${e.n}`, this.learned(e.n!)); }
@@ -277,7 +279,7 @@ export class Ui {
     if (this.speech && code === k.use) { this.nextLine(); return true; }
     return false;
   }
-  private back(): void { if (this.panel?.dataset.back === 'gear') this.book('gear'); else if (this.panel?.dataset.back === 'menu') this.menu(); else if (this.panel?.dataset.stay) return; else this.closePanel(); }
+  private back(): void { if (this.panel?.dataset.back === 'map') this.book('map'); else if (this.panel?.dataset.back === 'gear') this.book('gear'); else if (this.panel?.dataset.back === 'menu') this.menu(); else if (this.panel?.dataset.stay) return; else this.closePanel(); }
 
   // ───── 会話と、触れた物への答え
 
@@ -326,7 +328,7 @@ export class Ui {
     this.panel?.remove();
     const body = el('div', 'body'), p = el('div', `panel iron ${kind}`, title && el('h2', '', title), body);
     if (o.back) p.dataset.back = o.back; if (o.stay) p.dataset.stay = '1';
-    if (!o.stay) { const x = btn(o.back === 'gear' ? '袋に戻る（Esc）' : '閉じる（Esc）', () => this.back(), 'close'); p.append(x); }
+    if (!o.stay) { const x = btn(o.back === 'gear' ? '袋に戻る（Esc）' : o.back === 'map' ? '地図に戻る（Esc）' : '閉じる（Esc）', () => this.back(), 'close'); p.append(x); }
     this.redraw = () => { const top = body.scrollTop, tops = [...body.querySelectorAll('.scroll')].map((q) => q.scrollTop); body.replaceChildren(); draw(body); body.scrollTop = top; body.querySelectorAll('.scroll').forEach((q, i) => { q.scrollTop = tops[i] ?? 0; }); };
     draw(body);
     this.panel = p; this.root.append(p); cls(this.root, 'modal', true);
@@ -346,6 +348,21 @@ export class Ui {
       if (this.page === 'gear') this.gearPage(g, box); else if (this.page === 'skills') this.skillPage(g, box); else if (this.page === 'talents') this.talentPage(g, box); else if (this.page === 'map') this.mapPage(g, box); else journal(g, box);
     });
   }
+  private search(g: Game, it: Item | null): void {
+    this.confirmBreak = null;
+    this.show('book', '細工の手掛かり', b => {
+      const box = el('div', 'page two'); b.append(box);
+      study(g, box, it, w => {
+        g.wish = w;
+        for (const q of g.items) if (fitsWish(q, w)) this.recycle.delete(q.id);
+        this.host.sound('select');
+      }, (q, id) => {
+        this.pickSlot = SLOTS.find(s => s.kind === q.kind)!.slot;
+        this.filter = id; this.weaponKind = q.kind === 'weapon' ? familyOf(q) : '';
+        this.order = 'new'; this.pickItem = q; this.bagPage = -1; this.book('gear');
+      });
+    }, { back: it ? 'gear' : 'map' });
+  }
   private gearPage(g: Game, box: HTMLElement): void {
     this.hintsDone.add('gearseen');
     if (g.items.some(q => q.virtues.length > 0)) this.hintsDone.add('detail');
@@ -364,12 +381,17 @@ export class Ui {
     const pool = kind === 'weapon' && this.weaponKind ? stock.filter(i => familyOf(i) === this.weaponKind) : stock;
     if (this.filter && !pool.some(i => i.virtues.includes(this.filter))) this.filter = '';
     const list = pool.filter(i => !this.filter || i.virtues.includes(this.filter)).sort((a, b) => {
+      if (g.wish) {
+        const sought = Number(fitsWish(b, g.wish)) - Number(fitsWish(a, g.wish));
+        if (sought) return sought;
+      }
       if (this.order === 'rank') return b.rank - a.rank || b.virtues.length - a.virtues.length || b.level - a.level || b.id - a.id;
       if (this.order === 'lock') return Number(!!b.lock) - Number(!!a.lock) || b.id - a.id;
       return b.id - a.id;
     });
     // 長い旅の所持品でも、選択のたびに全ての絵を用意しない。
     const size = 24, pages = Math.ceil(list.length / size);
+    if (this.bagPage < 0 && this.pickItem) this.bagPage = Math.floor(list.indexOf(this.pickItem) / size);
     this.bagPage = Math.max(0, Math.min(pages - 1, this.bagPage));
     const visible = list.slice(this.bagPage * size, (this.bagPage + 1) * size);
     if (!this.pickItem || !visible.includes(this.pickItem)) this.pickItem = visible[0] ?? null;
@@ -390,7 +412,7 @@ export class Ui {
       this.confirmBreak = null; this.again();
     };
     for (const it of visible) {
-      const b = btn([itemIcon(it), el('span', 'nm', el('span', `rank${it.rank}`, it.lock ? '◆ ' : !it.seen ? '• ' : '', itemName(it)),
+      const b = btn([itemIcon(it), el('span', 'nm', el('span', `rank${it.rank}`, fitsWish(it, g.wish) ? '◇ ' : '', it.lock ? '◆ ' : !it.seen ? '• ' : '', itemName(it)),
         el('span', it.virtues.length ? 'small engraved' : 'small', details(it))),
         el('span', this.recycle.has(it.id) ? 'small down' : 'small', this.recycle.has(it.id) ? '分解' : 'Lv.' + it.level)],
         () => { this.pickItem = it; it.seen = true; this.confirmBreak = null; this.again(); this.resetCard(); }, it === pick ? 'sel' : '');
@@ -404,16 +426,19 @@ export class Ui {
       const actions = el('div', 'acts', btn('装備する', () => { this.recycle.delete(pick.id); this.wear(g, pick); }, 'main'),
         btn(pick.lock ? '保護を外す' : '保護する', () => { pick.lock = !pick.lock; this.recycle.delete(pick.id); this.confirmBreak = null; this.again(); }));
       cards.append(actions);
-      if (selectable(pick)) cards.append(btn(this.recycle.has(pick.id) ? '分解から外す' : '分解に加える', () => toggle(pick), 'chip'));
-      else if (pick.unique && !pick.lock && !pick.taint) cards.append(btn(this.confirmBreak === pick ? `分解する　${returns([pick])}` : 'この固有品を分解…', () => {
+      const links = el('div', 'acts');
+      cards.append(links);
+      if (pick.virtues.length) links.append(btn('相性と入手先', () => this.search(g, pick), 'chip gold'));
+      if (selectable(pick)) links.append(btn(this.recycle.has(pick.id) ? '分解から外す' : '分解に加える', () => toggle(pick), 'chip'));
+      else if (pick.unique && !pick.lock && !pick.taint) links.append(btn(this.confirmBreak === pick ? `分解する　${returns([pick])}` : 'この固有品を分解…', () => {
         if (this.confirmBreak === pick) { g.salvage(pick); this.pickItem = null; this.confirmBreak = null; } else this.confirmBreak = pick;
         this.again();
       }, 'chip'));
       cards.append(itemCard(pick, now ?? null, g));
     }
-    if (now) cards.append(el('div', 'now', el('div', 'small', 'いまの装備'), itemCard(now, null, g)));
+    if (now) cards.append(el('div', 'now', el('div', 'small', 'いまの装備'), now.virtues.length ? el('div', 'acts', btn('相性と入手先', () => this.search(g, now))) : null, itemCard(now, null, g)));
     const weak = g.items.filter(it => plain(it) && it.level <= g.level);
-    const viewed = list.filter(inspected);
+    const viewed = list.filter(i => inspected(i) && !fitsWish(i, g.wish));
     const junk = g.items.filter(it => selectable(it) && this.recycle.has(it.id));
     const heading = el('div', 'sort', el('h3', '', SLOTS.find(s => s.slot === this.pickSlot)!.name + '　' + list.length + '点'));
     if (kind === 'weapon') heading.append(familyMenu(stock, this.weaponKind, id => { this.weaponKind = id; this.filter = ''; jump(); }));
@@ -526,7 +551,9 @@ export class Ui {
     for (const f of g.foes) if (TROPHY[f.kind] && g.flags[`known:${f.kind}`] && f.state !== 'dead' && !f.horde) {
       signs.push(el('h3', '', FOES[f.kind].name), el('div', 'small', TROPHY[f.kind].map(id => VIRTUES[id].label).join('・')));
     }
-    box.append(cv, el('div', 'scroll legend', el('h3', '', g.zone.name), el('div', '', goal(g)), el('div', 'legendkeys small', ...([['road', '道'], ['stair', '階段'], ['gate', '門'], ['post', '前哨'], ['chest', '櫃'], ['npc', '人'], ['boss', '主'], ['hunt', '頼まれた相手'], ['lost', '遺品'], ['spot', '触れられる物']] as const).map(([id, t]) => key(id, t))), ...signs, ...hunts, el('h3', '', g.zone.id === 'home' ? '防衛で見つかる細工' : 'この土地で見つけやすい細工'),
+    box.append(cv, el('div', 'scroll legend', el('h3', '', g.zone.name), el('div', '', goal(g)),
+      btn(g.wish ? '◇ 探す品　' + sought(g.wish) : '細工の手掛かり', () => this.search(g, null), g.wish ? 'gold' : ''),
+      el('div', 'legendkeys small', ...([['road', '道'], ['stair', '階段'], ['gate', '門'], ['post', '前哨'], ['chest', '櫃'], ['npc', '人'], ['boss', '主'], ['hunt', '頼まれた相手'], ['lost', '遺品'], ['spot', '触れられる物']] as const).map(([id, t]) => key(id, t))), ...signs, ...hunts, el('h3', '', g.zone.id === 'home' ? '防衛で見つかる細工' : 'この土地で見つけやすい細工'),
       el('div', 'small', giftsOf(g.zone.id).filter(id => !VIRTUES[id].weapon || virtuesFor('weapon', undefined, g.family()).some(v => v.id === id)).map(id => VIRTUES[id].label).join('・')), el('h3', '', '歩いた所'), ...seen.map((id) => el('div', id === g.zone.id ? 'gold' : '', `${WORLD[id].name}${g.flags[`site:${id}`] ? '　主は眠った' : id === 'home' ? '' : `　レベル ${WORLD[id].level}`}`)), g.zone.id === 'home' ? null : btn('門へ帰る', () => { this.closePanel(); g.startRecall(); }, 'main')));
   }
   private smith(): void {

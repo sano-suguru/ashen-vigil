@@ -40,7 +40,7 @@ const COMMON: readonly Virtue[] = [
   V('gatewall', '盾の衝撃', '城門守りの', ['hands', 'body'], ['wall', 'steel'], 'armor', '前から打たれると、盾の形の衝撃で押し返す。4秒に一度。'),
   // ── 足
   V('stubble', '火の足跡', '野焼きの', ['feet'], ['fire'], 'fire', '回避した跡に火が残る。'),
-  V('landing', '着地の衝撃', '石運びの', ['feet'], ['steel', 'wall'], 'poiseDmg', '回避の終わりに地を踏み鳴らし、まわりの体勢を崩す。'),
+  V('landing', '着地の衝撃', '石運びの', ['feet'], ['steel', 'wall'], 'poiseDmg', '回避の終わりに地を踏み鳴らし、まわりの体勢を崩す。二打目の後なら着地から三打目に続く。'),
   V('caltrops', '鉄菱', '脱走兵の', ['feet'], ['hands', 'edge'], 'far', '回避を始めた所に鉄菱を撒く。踏んだ敵は足を取られ、血を流す。'),
   V('sentry', '待ち伏せ', '歩哨の', ['feet'], ['breath', 'holy'], 'area', '1秒動かずにいると足場が固まり、次の技が二度出る。5秒に一度。'),
   // ── 体

@@ -53,6 +53,7 @@ export function rollMats(g: Game, f: Foe, n: number): void {
 
 export function loot(g: Game, f: Foe): void {
   const { rng } = g, luck = g.luck();
+  if (!f.horde && !f.hunt && g.zone.id !== 'home') g.tracks[f.boss ?? f.kind] = g.zone.id;
   if (f.rank === 3) {
     // 初討伐には持ち主の品、全ての討伐には相手の手口を映す逸品。主の品は鍛冶場でも打てる。
     const own = UNIQUE_IDS.filter((id) => UNIQUES[id].boss === f.boss), first = !g.flags[`slain:${f.boss}`], gifts = [...(GIFTS[f.boss ?? ''] ?? []), ...giftsOf(g.zone.id)];

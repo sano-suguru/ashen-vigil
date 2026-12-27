@@ -1,5 +1,6 @@
 // 一枚の絵を作る順番：地面 → 影 → 物と人物（奥から手前へ） → 効果 → 灯り → ポストプロセス → 雨雪・輪郭・文字。
 // Game を読むだけで、書き換えない。
+import { fitsWish } from '../game/leads';
 import { GIANTS, joint } from '../game/giants';
 import type { Game } from '../game/game';
 import type { Foe, Structure } from '../game/types';
@@ -259,6 +260,19 @@ export class Renderer {
     pm('日の影');
     for (const d of list) d.draw();
     if (g.horde?.siege) siegeLines(g.horde.siege, this.post.scene, cam, px, v.time);
+    if (g.wish && !v.scenery) for (const d of g.drops) {
+      if (d.item && fitsWish(d.item, g.wish) && inView(view, d.x, d.y, 30)) {
+        const s = cam.toScreen(d.x, d.y, 27 + Math.sin(v.time * 3) * 1.5);
+        for (let i = -6; i <= 6; i++) {
+          const span = Math.round(4 - Math.abs(i) * 2 / 3);
+          ctx.fillStyle = '#171413';
+          ctx.fillRect(s.x - (span + 1) * px, s.y + i * px, (3 + 2 * span) * px, px);
+          if (Math.abs(i) === 6) continue;
+          ctx.fillStyle = '#f8f1ce';
+          for (const x of [-span, Math.max(0, span - 1)]) ctx.fillRect(s.x + x * px, s.y + i * px, Math.min(2, 1 + span) * px, px);
+        }
+      }
+    }
     if (v.ghost) this.drawRebound(g, v.ghost, px);
     pm('物と人物');
     const sc = this.nrmK;

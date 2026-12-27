@@ -212,7 +212,9 @@ function startDodge(g: Game, dir: number): void {
   const cut = new Set<number>();
   h.stop = 0; h.dodges--; h.dodgeCd = DODGE_GAP + len + (g.flag('slowdodge') ? 0.35 : 0);
   if ((h.cds.dodge ?? 0) <= 0) h.cds.dodge = 0.55 + len;
-  h.ghost = Math.max(h.ghost, DODGE_GHOST); h.heading = dir; h.combo = 0;
+  h.ghost = Math.max(h.ghost, DODGE_GHOST); h.heading = dir;
+  if (h.combo === 2 && h.comboT > 0 && (!h.act || h.act.kind === 'attack' && h.act.fired) && g.flag('v.landing')) h.comboT = len + 0.4;
+  else h.combo = 0;
   const x0 = h.x, y0 = h.y;
   h.act = act({ kind: 'dodge', dur: len, hitAt: 0, fired: true, freeAt: len * 0.75, dir, pose: 'dodge', tick: (dt, t) => {
     const k = 1.25 - 0.6 * Math.min(1, t / len);

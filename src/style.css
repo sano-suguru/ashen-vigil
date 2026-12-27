@@ -184,6 +184,10 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .past .tx { min-height: calc(var(--s) * 22px); }
 .past .gold { margin-bottom: calc(var(--s) * 3px); }
 .bag-pages { display:flex; align-items:center; gap:calc(var(--s) * 6px); flex:none; justify-content:center; white-space:nowrap; }
+.cards .acts .chip.gold { color:#e8bd79; }
+.focus-item { display:flex; gap:calc(var(--s) * 6px); align-items:center; }
+.trail { margin-top:calc(var(--s) * 7px); padding-top:calc(var(--s) * 5px); border-top:var(--u) solid #604734; }
+.trail .small { margin-top:calc(var(--s) * 3px); }
 .bag-pages .chip { width:auto; }
 @media (max-width: 650px) { .cand { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 455px) { .cand { grid-template-columns: minmax(0, 1fr); } }

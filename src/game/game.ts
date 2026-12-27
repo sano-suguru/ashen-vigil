@@ -89,6 +89,10 @@ export class Game {
   /** まだ装備に宿していない穢れ。 */
   taints: string[] = [];
   found = new Set<string>();
+  /** 選んだ細工に目印を付ける。戦利品の抽選からは参照しない。 */
+  wish: { id: string; pair?: string; family?: Family; slot?: Item['kind'] } | null = null;
+  /** 実際に倒した敵の種類ごとに、直近の狩り場を一つだけ覚える。 */
+  tracks: Record<string, string> = {};
   /** 持ち歩いている素材と、本拠地の素材。倒れると、持ち歩いている分だけを落とす。 */
   bag: Mats = emptyMats();
   store: Mats = emptyMats();
