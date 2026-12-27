@@ -957,7 +957,14 @@ export class Renderer {
           const height = low ? 6 + 3 * k : p.r < 30 ? 9 + 4 * k : (16 + 7 * k) * (1.5 - d / p.r);
           out.push({ key: cam.flatY(x, y), draw: () => this.stamp(fireCel(i, Math.floor(time * 11) + i * 2, 5 * Math.round(life * height / 5) + 2), x, y) });
         }
-      } else if (p.kind === 'smoke') { const m = Math.round((p.r * p.r) / 330) + 4; for (let i = 0; i < m; i++) { const a = i * 2.4 + p.id + Math.sin(time * 0.3 + i) * 0.1, d = p.r * 0.95 * Math.sqrt((i + 0.4) / m), x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d; out.push({ key: cam.flatY(x, y), draw: () => this.stamp(smokeCel(i, Math.floor(time * 3 + i * 1.7), life), x, y, 0, veil(x, y) ? 0.22 : 0.8) }); } }
+      } else if (p.kind === 'smoke') {
+        const m = Math.min(28, Math.round((p.r*p.r)/470)+3);
+        for (let i=0; i<m; i++) {
+          const a=i*2.4+p.id+Math.sin(time*0.3+i)*0.1, d=p.r*0.95*Math.sqrt((i+0.4)/m);
+          const x=p.x+Math.cos(a)*d, y=p.y+Math.sin(a)*d;
+          out.push({ key: cam.flatY(x,y), draw: () => this.stamp(smokeCel(i, Math.floor(time*3+i*1.7), life), x, y, 0, veil(x,y)?0.14:0.32+0.34*d/p.r) });
+        }
+      }
       else if (p.kind === 'bell') {
         const q = p.chime;
         if (q && (q.side || p.follow)) {

@@ -463,7 +463,21 @@ export const STRIKES: Record<string, Strike> = {
     air(s, f, r, q) { const t = f / 11, ringK = Math.min(1, 0.4 + t * 1.6); if (f < 7) for (let i = 0; i < 14; i++) { const a = (i / 14) * 6.283 + q, d = r * ringK * 0.92; s.puff([Math.cos(a) * d, Math.sin(a) * d, 5 + f], r * 0.13, f < 3 ? [FIRE[1], FIRE[2], FIRE[3], FIRE[4]] : f < 5 ? [FIRE[3], SMOKE[1], SMOKE[2], SMOKE[3]] : SMOKE, 1 - Math.max(0, f - 4) * 0.25, i, f < 3 ? 1 : 0); } const H = 20 + 86 * Math.min(1, t * 1.9); for (let i = 0; i < 7; i++) { const z = (i / 7) * H, hot = t * 1.5 + i * 0.03; s.puff([(rand(i, q) - 0.5) * 9, 0, z], r * (0.13 + 0.05 * rand(i, q, 2)), hot < 0.4 ? [FIRE[0], FIRE[1], FIRE[2], FIRE[3]] : hot < 0.75 ? [FIRE[2], FIRE[3], FIRE[4], SMOKE[3]] : SMOKE, Math.min(1, 1.9 - hot), i, hot < 0.6 ? 1 : 0); } for (let i = 0; i < 9; i++) { const a = i * 0.7 + q, hot = t * 1.4 + rand(i, q, 3) * 0.2; s.puff([Math.cos(a) * r * 0.26 * (0.5 + t), Math.sin(a) * r * 0.26 * (0.5 + t), H + (rand(i, q, 4) - 0.3) * 18], r * 0.2, hot < 0.45 ? [FIRE[0], FIRE[1], FIRE[2], FIRE[3]] : hot < 0.8 ? [FIRE[2], FIRE[3], FIRE[4], SMOKE[3]] : SMOKE, Math.min(1, 1.9 - hot), i + 20, hot < 0.7 ? 1 : 0); } for (let i = 0; i < 8; i++) { const a = i * 0.8 + q, d = r * 1.1 * t * (0.6 + rand(i, q, 5) * 0.5), z = 90 * t * (1 - t) * (1 + rand(i, q, 6)); if (f < 10) s.stroke([{ p: [Math.cos(a) * d, Math.sin(a) * d, z], w: 3 }, { p: [Math.cos(a) * d + Math.cos(f + i) * 8, Math.sin(a) * d + Math.sin(f + i) * 8, z + 3], w: 3 }], i % 3 ? WOOD[1] : 0x5c5e64); } if (f < 5) spray(s, 14, [0, 0, 8], 0, 3.14, r * 1.2, 46, 0.1 + t * 1.6, [FIRE[0], FIRE[1], FIRE[3]], q, 2.4, 1); } }),
   smokeBloom: D({ n: 8, fps: 11, turn: 1, reach: (r) => r + 14, up: 60, // 焚いた薬草の束から灰白の煙が湧き、赤い熾が粉になって昇る
     ground(s, f) { blob(s, 9, 4, (d, X, Y) => (d > 0.7 ? (dith(X, Y, 0.6) ? 0x17120f : 0) : noise(X * 0.6 + 40, Y * 0.6 + 40, f >> 1) > 0.55 ? 0xe8542c + G : 0x2a1a14)); },
-    air(s, f, r) { const k = at4(f, [0.34, 0.6, 0.8, 0.95, 1, 1, 1, 1]); for (const i of Array.from({ length: 17 }, (_, j) => j).sort((a, b) => Math.sin(a * 2.4) - Math.sin(b * 2.4))) { const a = i * 2.4, d = r * 0.85 * Math.sqrt((i + 0.4) / 17) * k; s.puff([Math.cos(a) * d, Math.sin(a) * d, 7 + rand(i, 2) * 14 + f], 10 + rand(i, 3) * 6, HERB, 1 - f * 0.11, i); } for (let i = 0; i < 12; i++) { const a = i * 1.7, z = 4 + f * (3 + 4 * rand(i, 5)) + 8 * rand(i, 6); if (rand(i, 7) < f * 0.1) continue; s.put([Math.cos(a) * r * 0.5 * k * rand(i, 8), Math.sin(a) * r * 0.5 * k * rand(i, 8), z], i % 3 ? 0xe8542c : 0xffa050, 1, 2, i % 2 + 1); } } }),
+    air(s, f, r) {
+      const k = at4(f, [0.36,0.57,0.79,0.93,1,1,1,1]);
+      // 高い煙は両脇に流し、術者と踏み込んだ相手の手元を残す。
+      for (let i=0; i<12; i++) {
+        const a = i*2.4, d = r * (0.67+0.24*rand(i,1)) * k;
+        const weight = 0.38+0.36*Math.abs(Math.cos(a));
+        s.puff([Math.cos(a)*d, Math.sin(a)*d, 3+rand(i,2)*7+f], 6+rand(i,3)*5, HERB, weight * (1-f*0.115), i);
+      }
+      for (let i=0; i<8; i++) {
+        const a = i*1.7, z = 4+f*(2+3*rand(i,5))+6*rand(i,6);
+        if (rand(i,7) < f*0.1) continue;
+        s.put([Math.cos(a)*r*0.5*k*rand(i,8),Math.sin(a)*r*0.5*k*rand(i,8),z], i%3?0xe8542c:0xffa050, 1, 2, i%2+1);
+      }
+    },
+  }),
   // ── 祈り
   smite: D({ n: 9, fps: 15, turn: 1, reach: (r) => Math.max(38, r), up: 190, light: [[255, 232, 160], 0.3], // 天から落ちて突き立つ、処刑の大剣。鍔・柄・樋まである物の形で、光の帯にしない。最後は欠片に割れて散る
     ground(s, f, r) { cracks(s, r * 1.05, at4(f, [0.4, 0.9, 1]), 6, 5, { wide: 2.4, ...(f < 6 ? { core: HOLY[2], lip: HOLY[3] } : {}) }); },

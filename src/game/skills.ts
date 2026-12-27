@@ -254,7 +254,7 @@ const LIST: Skill[] = [
   S({ id: 'rope', name: '縛り縄', fam: 'rite', desc: '前の敵を縄で手元へ引き寄せ、一か所に束ねる。', cost: 14, cd: 3, wind: 0.1, end: 0.38, pose: 'rope', tags: ['dir', 'area'], type: 'holy', mult: 1.2,
     cast(c) { c.g.relics.rites.tie(c, hitOf(c, 1.2, { push: 0, poise: 40, root: 0.9 })); } }),
   // ───── 火
-  S({ id: 'oil', name: '油壺', fam: 'fire', desc: '油をまく。油を浴びた敵は足が鈍り、火ダメージが増し、火がつくと燃え広がる。', cost: 8, cd: 1, wind: 0.09, end: 0.3, pose: 'cast', tags: ['aim', 'area', 'patch'], type: 'fire', mult: 0.2,
+  S({ id: 'oil', name: '油壺', fam: 'fire', desc: '油をまく。油を浴びた敵は足が鈍り、火ダメージが増し、火がつくと燃え広がる。', cost: 8, cd: 1, wind: 0.09, end: 0.3, pose: 'oil', tags: ['aim', 'area', 'patch'], type: 'fire', mult: 0.2,
     cast(c) {
       const { g, P, x, y, ax, ay } = c, r = 64 * P.area;
       const power = g.power('fire', 'fire', ['area', 'patch']) * P.dmg * c.k;
@@ -266,13 +266,13 @@ const LIST: Skill[] = [
         if (g.patches.some(q => q.kind === 'fire' && hypot(q.x - ax, q.y - ay) < q.r + 50)) g.igniteAt(ax, ay, r);
       });
     } }),
-  S({ id: 'torch', name: '火壺', fam: 'fire', desc: '燃える壺を投げ、当たりを焼く。油に落とせば一面が燃え上がる。', cost: 15, cd: 0.5, wind: 0.1, end: 0.34, pose: 'cast', tags: ['aim', 'area'], type: 'fire', mult: 2.7,
+  S({ id: 'torch', name: '火壺', fam: 'fire', desc: '燃える壺を投げ、当たりを焼く。油に落とせば一面が燃え上がる。', cost: 15, cd: 0.5, wind: 0.1, end: 0.34, pose: 'torch', tags: ['aim', 'area'], type: 'fire', mult: 2.7,
     cast(c) {
       c.g.relics.hearth.throw(c, hitOf(c, 2.7, { push: 110, poise: 26, burn: 0.6, stop: 2 }),
         hitOf(c, 0.4, { burn: 0.4, poise: 2, push: 0, far: true }),
         hitOf(c, 1.4, { poise: 22, push: -165, burn: 0.5, far: true }));
     } }),
-  S({ id: 'firewalk', name: '燃え道', fam: 'fire', desc: '駆け抜けた跡に火を残す。出だしに敵の攻撃をすり抜ける。', cost: 18, cd: 4, wind: 0.02, end: 0.36, pose: 'dodge', tags: ['move', 'dir', 'patch'], type: 'fire', mult: 0.9,
+  S({ id: 'firewalk', name: '燃え道', fam: 'fire', desc: '駆け抜けた跡に火を残す。出だしに敵の攻撃をすり抜ける。', cost: 18, cd: 4, wind: 0.02, end: 0.36, pose: 'firewalk', tags: ['move', 'dir', 'patch'], type: 'fire', mult: 0.9,
     begin(c) {
       const { g, P, x, y, dir } = c, h = g.hero, a = h.act;
       if (!a) return;
@@ -297,7 +297,7 @@ const LIST: Skill[] = [
     cast(c) {
       c.g.patch('fire', c.x, c.y, 26 * c.P.area, 4 * c.P.dur, hitOf(c, 0.9, { burn: 0.55, poise: 5, push: 0 }), 0.5);
     } }),
-  S({ id: 'keg', name: '火薬樽', fam: 'fire', desc: '樽を置く。少しして大きく爆ぜる。火が触れればすぐに爆ぜる。', cost: 26, cd: 5, wind: 0.12, end: 0.36, pose: 'cast', tags: ['aim', 'area'], type: 'fire', mult: 7,
+  S({ id: 'keg', name: '火薬樽', fam: 'fire', desc: '樽を置く。少しして大きく爆ぜる。火が触れればすぐに爆ぜる。', cost: 26, cd: 5, wind: 0.12, end: 0.36, pose: 'keg', tags: ['aim', 'area'], type: 'fire', mult: 7,
     cast(c) {
       const { g, P } = c, loose = P.f.has('loose');
       fan(1 + P.n, 56, o => {
@@ -314,7 +314,7 @@ const LIST: Skill[] = [
         }, loose);
       });
     } }),
-  S({ id: 'smoke', name: '薬煙', fam: 'fire', desc: '薬草を焚いて煙を張る。中では自分の体力が回復し、敵の動きが鈍る。', cost: 20, cd: 12, wind: 0.1, end: 0.34, pose: 'cast2', tags: ['self', 'patch', 'area'], type: 'fire', mult: 0.25,
+  S({ id: 'smoke', name: '薬煙', fam: 'fire', desc: '薬草を焚いて煙を張る。中では自分の体力が回復し、敵の動きが鈍る。', cost: 20, cd: 12, wind: 0.1, end: 0.34, pose: 'smoke', tags: ['self', 'patch', 'area'], type: 'fire', mult: 0.25,
     cast(c) {
       const { g, P, x, y } = c, r = 80 * P.area;
       g.fx({ k: 'smokeout', art: 'smokeBloom', x, y, r });

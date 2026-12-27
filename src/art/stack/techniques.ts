@@ -235,13 +235,54 @@ const staves = {
   },
 } satisfies Record<string, Motion>;
 
-const poses = { ...steel, ...axes, ...poles, ...hammers, ...archery, ...staves };
+// 油壺や火種を持つのは右手。左手に握った弓や盾、長柄は手放さない。
+const tools = {
+  oil(g,f) {
+    // 低い横投げで広くまく。放した側へ一歩流れる。
+    body(g,f,[-0.04,-0.82,0.08,0.77,0.64,0.08], [2.1,3.2,3.7,3.1,2,1.3], [0.19,0.27,0.4,0.33,0.24,0.14]);
+    step(g,f,[2,4,4,4,4,3],[-1,-3,-4,-2,-1,-2],[0,1,0,-1,0,0],true,3.4);
+    g.handR = [[-5,1,14],[-9,-3,11],[-4,10,13],[5,8,15],[5,5,14],[-3,4,14]][f] as V3;
+  },
+  torch(g,f) {
+    // 栓から顔を離して肩越しに投げる。
+    body(g,f,[-0.17,-0.78,0.29,0.6,0.37,0.14], [1.2,1,0.4,2.2,2.4,1.2], [-0.15,-0.21,0.14,0.37,0.22,0.06]);
+    step(g,f,[3,4,5,5,5,3],[-3,-4,-5,-5,-4,-2],[0,1,0,-1.6,0,0]);
+    g.handR = [[-7,2,24],[-6,-6,25],[-2,9,25],[2,10,18],[1,7,15],[-4,4,14]][f] as V3;
+  },
+  firewalk(g,f) {
+    // 火種を後ろへ引きずり、駆け抜けた足から徐々に上体を起こす。
+    body(g,f,[0.2,0.28,0.54,0.63,0.19,-0.21], [2,4,4,3.2,2.7,1.9], [0.32,0.62,0.73,0.68,0.48,0.2]);
+    step(g,f,[1,6,5,-3,-4,4],[-1,-4,-5,4,6,-1],[0,1,-2,-2,1,0]);
+    g.handR = [[-5,0,14],[-5,-3,9],[-6,-6,8],[-7,-5,9],[-7,-4,12],[-6,2,14]][f] as V3;
+  },
+  keg(g,f) {
+    // 腰から持ち上げ、体ごと押し出す。火薬樽は地面の実物に引き継ぐ。
+    body(g,f,[-0.23,-0.1,0.02,0.19,0.13,0.06], [6.1,2,3.8,5.1,4,1.7], [0.61,-0.19,0.44,0.59,0.44,0.14]);
+    step(g,f,[2,2,4,4,4,3],[-2,-2,-4,-4,-3,-2],[0,0,0,0,0,0],false,4.2);
+    g.handR = [[-6,7,7],[-5,4,17],[-5,9,12],[-5,10,9],[-6,7,11],[-5,4,15]][f] as V3;
+  },
+  smoke(g,f) {
+    body(g,f,[0.14,-0.12,0.31,0.38,0.22,0.05], [0.6,0.1,3.5,4.1,3,1], [0.02,-0.27,0.37,0.45,0.13,0.04]);
+    step(g,f,[2,3,4,4,3,2],[-1,-2,-3,-5,-5,-3],[0,0,0,-1,0,0],true);
+    g.handR = [[-4,5,23],[-2,2,28],[-2,7,10],[-1,6,11],[-2,6,22],[-4,5,19]][f] as V3;
+  },
+} satisfies Record<string, Motion>;
+
+export const usingTools = (pose: string): boolean => pose in tools;
+
+const poses = { ...tools, ...steel, ...axes, ...poles, ...hammers, ...archery, ...staves };
 export type Technique = keyof typeof poses;
 export const TECHNIQUES = Object.fromEntries(Object.keys(poses).map(k => [k, 6])) as Record<Technique, number>;
 
 export function technique(g: Rig, pose: Technique, f: number, family: Family): void {
   const move: Motion = poses[pose];
   move(g, f, family);
+  if (usingTools(pose)) {
+    g.handL = family === 'sword' ? [5,5,16] : [6,3,17];
+    if (family !== 'sword') {
+      g.dir = norm([0.27,-0.27,1]); g.edge = norm([0.09,1,0.22]);
+    }
+  }
 }
 
 export function techniqueFrame(a: Act): number {
