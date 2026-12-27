@@ -77,7 +77,7 @@ export const FOOTPRINT_DATA: Record<string, readonly [number, number, number, st
   'execution:12': [17, 17, 2.5, 'AAAAMACAAAADAA4AGAAgwMCA4QEAAwACAAYAAAAAAAAAAAAAAA=='],
   'execution:13': [40, 26, 2.5, 'AAAAAAD+////f/z/8/9//v+P/3/+//D/f/7///9//v///3/+/w//f/7///9//v///3/+////f/7/f/9//v///3/+////f/4A//9//v///3/+////f/7///9//v///X8AgP8DAACA/wMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=='],
   'remnantset:0': [30, 28, 1.97, 'AAAAAAAEAACAAwAAcAAAAAwAAIADAADwAAAALAAA//8AwP8/APD/DwDwf8AB6B/8AQiE/wD+8X+AQPwf4J//Dwjk/wP++f+Af/wfIBD/BwCA/wAAwB8AAMABAAAAAAAAAAAAAAAAAAAA'],
-  'remnantset:1': [31, 14, 2.35, 'AAAAAAAAAAAAAADA////5/////P////5/////P//f////7////8f/v//AQXQfwEAAAAAAAAAAA=='],
+  'remnantset:1': [39, 32, 2.35, '////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////P/3///8O8P//DwAogP4LAAAAAAAAAAAAAAAAAAAA'],
   'remnantset:2': [45, 25, 1.82, 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPj///8fAP////8H8P////8B/////3/g/////w/+/////8P/////f/D/////B/7/////wP////8f8P////8B/P///x+A/////wEA+AEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'],
   'remnantset:3': [44, 23, 1.96, 'AAAAAAAADIABwAD8/////8H/////H/z/////wf////8f/P/////B/////x/8/////8H/////H/z/////wf////8f/P/////B/////x/8/////8H/////H/z/////wf////8fAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=='],
   'remnantset:4': [36, 19, 2.03, 'AAAAAAAAAAAAAAAAAAAAAAAAkCRJkoD///8fmCRJkuP///9//v///4fp/yc5mCRJkoNJkiQZ+P///4FJkiQZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='],

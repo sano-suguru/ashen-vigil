@@ -15,7 +15,56 @@ export function traces(g: Game, scene: Scene, cam: Camera, px: number) {
   const close = (p: P, r: number) => Math.abs(h.x - p.x) + Math.abs(h.y - p.y) < r + 970;
   const stroke = (p: P[], c: Color, a: number, gap = 0) => strokePoly(scene, project(cam, p), px, ...c, a, gap, false);
   const flag = (name: string) => !!g.flags[k + '/' + name];
-  if (k === 'gallowsdeep') {
+  if (k === 'towermid' && !flag('sky')) {
+    const mirror = z.spots.find(s => s.id === 'aim')!, dst = z.mark('star');
+    if (!close(mirror, 230)) return;
+    const a = h.aim, near = Math.hypot(mirror.x - h.x, mirror.y - h.y) < 69;
+    const aligned = near && Math.cos(Math.atan2(dst.y - mirror.y, dst.x - mirror.x) - a) >= 0.935;
+    if (near) {
+      const p1 = cam.toScreen(mirror.x, mirror.y, 52);
+      const origin = point(mirror, a, 181, 0);
+      const p2 = cam.toScreen(origin.x, origin.y, 0);
+      for (const sign of [-1, 1]) strokePoly(scene, [p1.x, p1.y, p2.x + sign * px, p2.y], px, 177, 208, 237, aligned ? 0.75 : 0.4, 0, false);
+    }
+    for (let i = 0; i < 6; i++) {
+      const d = i * Math.PI / 3;
+      stroke([point(dst, d, 6, -4), point(dst, d, 13, 1), point(dst, d, 5, 4)], aligned ? [243, 225, 160] : [120, 180, 240], 0.92);
+    }
+  } else if (k === 'barrows' && !flag('seventh')) {
+    const p = z.mark('bed'), a = Math.atan2(p.y - z.mark('c').y, p.x - z.mark('c').x);
+    if (!close(p, 70)) return;
+    const corners = [-1, 1].flatMap(u => [point(p, a, -17 * u, 39 * u), point(p, a, 17 * u, 39 * u)]);
+    fillPoly(scene, project(cam, corners), px, 37, 31, 23, 0.43, 2);
+    const quiet = g.mechState.still ?? 0;
+    for (let i = 0; i < 12; i++) {
+      const q = point(p, a, -17 + i * 3, -39 - 16 * Math.sin(i * 0.5 + t * 0.6));
+      stroke([q, point(q, a, 1, 4)], [231, 214, 158], 0.44 + quiet * 0.28);
+    }
+  } else if (k === 'saltcellar') {
+    const p = z.mark('c');
+    if (g.mechState.carry > 0) {
+      const n = g.mechState.carry * 8;
+      for (let i = 0; i < n; i++) {
+        const q = point(h, h.heading, -9 - ((t * 44 + i * 6) % 38), Math.cos(i * 10) * 6);
+        stroke([q, point(q, h.heading, 2, 1)], [233, 231, 216], 0.81);
+      }
+    }
+    if (!close(p, 720)) return;
+    for (const side of [-1, 1]) for (let i = -12; i < 12; i++) {
+      const a = side * 111 + 2 * Math.sin(t * 1.7 + i);
+      const q = { x: p.x + a, y: p.y + i * 48 };
+      stroke([q, point(q, 0, Math.sin(i * 8) * 9, 22), point(q, 0, 0, 48)], [171, 202, 196], 0.48, 7);
+    }
+  } else if (k === 'cistern' && !flag('bottom')) {
+    const p = z.mark('c'), flow = g.mechState.run ?? 0;
+    if (!close(p, 660)) return;
+    for (let i = 0; i < (flow > 0 ? 125 : 43); i++) {
+      const life = (t * (flow > 0 ? 0.7 : 0.036) + i * 0.137) % 1;
+      const d = i * 2.39996 + life * 1.3, radius = 460 - 430 * life;
+      const q = point(p, d, radius, 0);
+      if (z.pass(q.x, q.y)) stroke([q, point(q, d, flow > 0 ? -13 : -2, 6), point(q, d, flow > 0 ? -19 : -2, 15)], [145, 203, 219], Math.sin(life * Math.PI) * 0.62);
+    }
+  } else if (k === 'gallowsdeep') {
     for (let i = 0; i < 4; i++) {
       if (flag('loom' + i)) continue;
       const q = z.mark('post' + i);
@@ -61,19 +110,35 @@ export function traces(g: Game, scene: Scene, cam: Camera, px: number) {
     const fort = k === 'fortmid', sunk = k === 'sunkway', high = fort ? g.mechState.high ?? 0 : 1;
     if (high < 0.02) return;
     const src = z.mark(fort ? 'b' : 'c'), dst = z.mark(sunk ? 'y' : 'a');
-    const d = Math.atan2(dst.y - src.y, dst.x - src.x);
+    const d = fort || sunk ? Math.atan2(dst.y - src.y, dst.x - src.x) : Math.sign(dst.y - src.y) * Math.PI / 2;
+    const current = sunk ? (g.mechState.speed ?? 0) / 124 : 1;
     for (const room of fort ? ['a', 'b', 'd', 'e', 'z'] : ['c']) {
       const p = z.mark(room), r = fort ? (room === 'b' ? 451 : 294) : 680;
       if (!close(p, r)) continue;
       if (fort) fillPoly(scene, project(cam, circlePts(p.x, p.y, r)), px, 39, 99, 118, high * 0.24, 2);
-      const narrow = sunk ? 137 : 146;
+      // 沈み道だけは東西に細長い。水が止まる間は泡も川底に引っかかったままになる。
+      const narrow = sunk ? 136 : 146;
+      if (sunk) {
+        const front = (g.tick + (z.seed & 255)) % 350;
+        const dir = Math.sign(Math.sin(d));
+        for (const side of [-1, 1]) {
+          const strip: P[] = [];
+          for (let i = -22; i <= 22; i++) strip.push({ x: p.x + i * 31, y: p.y + (side * narrow + 5 * Math.cos(1.3 * i)) * dir });
+          fillPoly(scene, project(cam, [...strip, { x: p.x + 682, y: p.y }, { x: p.x - 682, y: p.y }]), px, 28, 99, 108, 0.24 + current * 0.1, 2);
+          stroke(strip, flood, 0.34, 9);
+        }
+        if (front < 224) for (let i = -23; i < 23; i++) {
+          const q = { x: p.x + i * 29, y: p.y + dir * (front * 1.16 - 130 + Math.sin(i * 0.61 + t) * 6) };
+          if (z.pass(q.x, q.y)) stroke([q, point(q, d, -4, 8), point(q, d, -3, 24)], [197, 219, 210], current * 0.61, i % 3 ? 4 : 0);
+        }
+      }
       for (let i = 0; i < (fort ? 105 : 159); i++) {
         const a = (i * 0.73 + t * (0.081 + (i % 3) * 0.021)) % 1;
-        const u = Math.sin(3.77 * i) * r * 0.88 + 58 * (a - 0.5);
+        const u = Math.sin(3.77 * i) * r * (sunk ? 0.97 : 0.88) + (sunk ? 0 : 58 * (a - 0.5));
         const v = (i * 423 % 613 / 306.5 - 1) * (fort ? r : narrow);
-        const q = fort ? point(p, d, u, v) : { x: p.x + v, y: p.y + u };
+        const q = fort ? point(p, d, u, v) : sunk ? { x: p.x + u, y: p.y + v } : { x: p.x + v, y: p.y + u };
         if (fort && u * u + v * v > r * r || !z.pass(q.x, q.y)) continue;
-        stroke([q, point(q, d, 2, 11 + i % 7)], flood, 0.68 * high * Math.sin(a * Math.PI));
+        stroke([q, point(q, d, 2, 11 + i % 7)], flood, (0.24 + current * 0.54) * high * Math.sin(a * Math.PI));
       }
     }
   }

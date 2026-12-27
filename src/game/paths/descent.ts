@@ -9,7 +9,7 @@ function drain(g: Game, cause: string): void {
   if (flag(g, 'drained')) return;
   done(g, 'drained');
   const p = mark(g, 'reach');
-  g.mechState.high = 0;
+  g.mechState.high = 0; g.hero.wet = g.zone.wade(g.hero.x, g.hero.y);
   g.fx({ k: 'splash', ...p, r: 142 });
   g.note(cause + '　下り階段が露出した。', 'place');
 }
@@ -68,6 +68,7 @@ export const BETWEEN: Record<string, Mech> = {
       if (!cell) return;
       if (!m.warned) { m.warned = 1; g.note('水位が上下している。鎖は横の小部屋まで続く。', 'info'); }
       if (m.high === 0) {
+        h.wet = 0;
         if (m.flood) { g.note('鎖がたるみ、一時水が引いた。', 'info'); m.flood = 0; }
         return;
       }
@@ -244,6 +245,11 @@ export const BETWEEN: Record<string, Mech> = {
     },
   },
   towermid: {
+    tick(g) {
+      if (flag(g, 'sky') || !at(g, 'c', 126)) return;
+      const s = spot(g, 'aim');
+      if (s.look && dist(s, g.hero) < 69) s.look[2] = g.hero.aim - Math.PI / 2;
+    },
     use(g, s) {
       if (s.id !== 'aim' || flag(g, 'sky')) return;
       const d = g.hero.aim, p = mark(g, 'star');

@@ -251,6 +251,8 @@ export interface Shot {
   look: string;
   home: number;
   seen: Set<number>;
+  /** 坑道の反響は、一発の弾につき一度しか返らない。 */
+  rang?: boolean;
   onEnd?: (g: import('./game').Game, s: Shot) => void;
   onTick?: (g: import('./game').Game, s: Shot, dt: number) => void;
   through?: boolean;

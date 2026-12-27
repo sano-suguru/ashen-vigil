@@ -1,4 +1,5 @@
 // 探索場所ごとの仕掛け。動かした物の印から、扉・水・床の様子を決める（入り直しても同じ様子になる）。
+import { BELOW } from './paths/vaults';
 import { DEEPEST } from './paths/depths';
 import { BETWEEN } from './paths/descent';
 import { CAPITAL } from './paths/city';
@@ -7,7 +8,7 @@ import { MARSHES } from './paths/marsh';
 import { FARMLAND } from './paths/field';
 import { resume } from './paths/wayside';
 import type { Game } from './game';
-import type { Foe, Hit } from './types';
+import type { Foe, Hit, Shot } from './types';
 import type { Spot } from '../world/zone';
 import { FREE, SHUT } from '../world/zone';
 import { circle, foeStrike, strike, type Shape } from './combat';
@@ -19,7 +20,7 @@ export interface Mech {
   tick?(g: Game, dt: number): void;
   use?(g: Game, s: Spot): void;
   /** 主人公の一撃で、当てた物や鳴った場所に反応する。 */
-  blow?(g: Game, s: Shape, h: Hit): void;
+  blow?(g: Game, s: Shape, h: Hit, shot?: Shot): void;
   boss?(g: Game, f: Foe): void;
   /** 蘇りを含めて最期の一撃だけ。亡骸を残さない鎧なども対象になる。 */
   dead?(g: Game, f: Foe): void;
@@ -196,7 +197,7 @@ const MECHS: Record<string, Mech> = {
     boss(g, f) { if (f.boss === 'bishop') openGate(g); if (f.boss === 'firstkeeper') g.note('すべてが静かになった。門へ戻る。', 'place'); },
   },
 };
-const WALKS: Record<string, Mech> = Object.fromEntries(Object.entries({ ...FARMLAND, ...MARSHES, ...HEIGHTS, ...CAPITAL, ...BETWEEN, ...DEEPEST }).map(([id, m]) => [id, {
+const WALKS: Record<string, Mech> = Object.fromEntries(Object.entries({ ...FARMLAND, ...MARSHES, ...HEIGHTS, ...CAPITAL, ...BELOW, ...BETWEEN, ...DEEPEST }).map(([id, m]) => [id, {
   ...m,
   enter(g: Game) { resume(g); m.enter?.(g); },
 }]));

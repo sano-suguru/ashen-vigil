@@ -101,8 +101,10 @@ test('聖歌隊席は静かに通り抜けられる。攻撃には席を横切�
 test('渡し舟は一度同じ岸に戻る。乗客に水死者は寄らず、飛び込むと起きる', () => {
   const g = enter('inndeep'); tap(g, 'pass'); run(g, 128);
   expect(g.movingProps.length).toBe(1); expect(dist(g.hero, mark(g, 'c'))).toBeLessThan(172);
+  expect(g.zone.wade(g.hero.x, g.hero.y)).toBeGreaterThan(0.7);
+  expect(g.hero.wet).toBe(0); expect(g.hero.z).toBeGreaterThan(0);
   run(g, 245); expect(flag(g, 'returned')).toBe(1);
-  expect(dist(g.hero, mark(g, 'a'))).toBeLessThan(151); tap(g, 'pass'); run(g, 387);
+  expect(dist(g.hero, mark(g, 'a'))).toBeLessThan(151); expect(dist(g.hero, spot(g, 'pass'))).toBeLessThan(30); tap(g, 'pass'); run(g, 387);
   expect(flag(g, 'crossed')).toBe(1); expect(dist(g.hero, mark(g, 'y'))).toBeLessThan(80);
   expect(flag(g, 'stirred:wade')).toBe(0);
   here(g, 'c'); run(g, 1); expect(flag(g, 'stirred:wade')).toBe(1);

@@ -38,6 +38,7 @@ export const FENS: Record<string, Plan> = {
       s.set(m('keelup'), s.at('y', 38, 102));
       s.set(m('stiltroot'), s.at('z', -110, -129));
       s.earth('c', G_SWAMP, 684);
+      s.ford(s.at('c'), 693, 131, 9, 5);
       s.set(remnant('boots'), s.across('c', 'y', 81, -64), s.b.dir('c', 'y') - Math.PI / 2);
       s.set(remnant('boots'), s.at('y', -75, 19), -1.3);
       for (let i = -8; i <= 8; i++) {
@@ -77,7 +78,9 @@ export const FENS: Record<string, Plan> = {
       kiln(s, 'c', -1); kiln(s, 'd', 1); kiln(s, 'z', -1);
       s.set(remnant('kennel'), s.at('c', -82, -18), 0.78);
       s.set(remnant('kennel'), s.at('d', 75, 40), -0.16);
-      s.action('kennel', 'c', '残り火を掻き出す', m('peat'));
+      s.action('kennel', s.at('c', 24, -20), '残り火を掻き出す', relic('ashbed'));
+      s.set(m('peat'), s.at('c', 83, -76), -0.55);
+      s.light(s.at('c', 22, -24), 110, [1, 0.32, 0.12], 3);
       s.wake('c', 'smell', 0);
       s.rows('z', 'c', m('mushlog'), 3, 82, 140);
       s.earth('d', G_RUIN); s.earth('z', G_FOREST);

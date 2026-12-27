@@ -71,8 +71,8 @@ export const STREETS: Record<string, Plan> = {
       for (const u of [-159, 159]) for (const v of [-135, 135]) s.set(c('bell'), s.at('c', u, v));
       s.set(remnant('crown'), s.at('c', 9, -99));
       s.light(s.at('c', 9, -99), 168, [0.96, 0.68, 0.3], 49);
-      s.mark('silk', s.at('c', 8, 91));
-      s.action('mute', s.at('c', 8, 91), '残る一本を断つ', c('ropes'), { unless: 'toll' });
+      s.mark('silk', s.at('c', -97, 54));
+      s.action('mute', s.at('c', -97, 54), '残る一本を断つ', c('ropes'), { unless: 'toll' });
       s.light(s.at('c'), 370, [0.74, 0.76, 0.68], 105);
       s.set(c('ropes'), s.at('y')); s.set(c('votives'), s.at('d', 35, -58));
       s.wake('b', 'toll', 0); s.wake('y', 'toll', 1);
@@ -85,6 +85,7 @@ export const STREETS: Record<string, Plan> = {
     set(s) {
       s.set(remnant('die'), s.across('c', 'a', 0, 99), s.b.dir('c', 'a') + Math.PI);
       s.set(remnant('die'), s.across('c', 'a', 0, -99), s.b.dir('c', 'a'));
+      for (const side of [-1, 1]) s.light(s.across('c', 'a', 0, side * 76), 156, [0.93, 0.72, 0.4], 64);
       s.rows('c', 'a', c('press'), 4, 271, 120);
       s.rows('b', 'a', c('queue'), 3, 124, 123);
       s.rows('z', 'd', c('shields'), 4, 145, 124);

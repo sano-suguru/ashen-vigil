@@ -1,36 +1,35 @@
-// 道中の小さな地下：墓所・酒蔵・洞窟・廃坑。部屋の並びは区画の種で変わり、奥の櫃に決まった良い物が一つある。
-import { type SiteDef, type Build, B_HIGH, B_SWAMP, G_PAVE, G_RUIN, G_ROCK, G_GRAVE, G_SWAMP } from '../site';
+// 小さな地下。奥の間を目指す理由も、先に引き返す理由も、場所に応じて変わる。
+import { type SiteDef, type Build, B_HIGH, B_SWAMP, G_PAVE, G_ROCK } from '../site';
 import type { LandKind } from '../../land';
 import { dig, lining, threshold } from '../land/threshold';
 import { FIELDSET } from '../../land/fieldset';
 import { MARSHSET } from '../../land/marshset';
 import { HIGHSET } from '../../land/highset';
+import { cut, Scene } from '../paths/plan';
+import { VAULTS } from '../paths/vaults';
 
 export type SmallLook = 'tomb' | 'cellar' | 'cave' | 'mine' | 'crypt';
-interface Small { id: string; name: string; land: string; level: number; look: SmallLook; foes: readonly (readonly string[])[]; last: readonly string[]; note?: string; keep?: readonly [string, string] }
-/** 三つの並び：一筆書き・輪・枝分かれ。名前から決まり、反転と縁の揺れが種で変わる。 */
-const SHAPES: readonly Pick<SiteDef, 'stages' | 'links'>[] = [
-  { stages: { in: [1240, 2700, 110], a: [1560, 2420, 160], b: [1980, 2560, 140, 1.3], c: [2380, 2240, 180], d: [2120, 1820, 130], e: [2620, 1640, 220] }, links: [['in', 'a', 34], ['a', 'b', 32], ['b', 'c', 32], ['c', 'd', 30], ['d', 'e', 34], ['c', 'e', 26]] },
-  { stages: { in: [2048, 2860, 110], a: [2048, 2460, 170], b: [1560, 2180, 150], c: [2540, 2160, 150], d: [1700, 1680, 150], e: [2160, 1420, 220] }, links: [['in', 'a', 36], ['a', 'b', 32], ['a', 'c', 32], ['b', 'd', 30], ['d', 'e', 34], ['c', 'e', 32]] },
-  { stages: { in: [2900, 2500, 110], a: [2480, 2360, 180, 1.2], b: [2380, 2840, 140], c: [1980, 2080, 150], d: [2320, 1700, 140], e: [1500, 1760, 230] }, links: [['in', 'a', 34], ['a', 'b', 28], ['a', 'c', 34], ['c', 'd', 28], ['c', 'e', 36]] },
-];
+interface Small {
+  id: string; name: string; land: string; level: number; look: SmallLook;
+  foes: readonly (readonly string[])[]; last: readonly string[]; note: string;
+}
 export function smallSite(o: Small): SiteDef {
-  const stone = o.look === 'tomb' || o.look === 'crypt' || o.look === 'cellar', wet = o.look === 'cave', shape = SHAPES[[...o.id].reduce((n, c) => n + c.charCodeAt(0), 0) % SHAPES.length];
+  const plan = VAULTS[o.id], floor = lining(o.id), stages: SiteDef['stages'] = {};
+  for (const [k, [x, y, r]] of Object.entries(plan.rooms)) stages[k] = [x, y, r];
   return {
-    // 下りてすぐの間に、何の地下かが分かる物を据えられる広さを取る。
-    ...shape, stages: { ...shape.stages, in: [shape.stages.in[0], shape.stages.in[1], 150] }, id: o.id, name: o.name, land: o.land, level: o.level, biome: wet ? B_SWAMP : B_HIGH, barrier: 'cliff', indoor: true, dark: 0.92, ...lining(o.id), road: lining(o.id).floor ?? (stone ? G_PAVE : G_ROCK),
-    dig: (b, id) => id === 'in' && dig(b, o.id, 'in', 'a'),
+    id: o.id, name: o.name, land: o.land, level: o.level, stages, links: plan.links,
+    biome: o.look === 'cave' ? B_SWAMP : B_HIGH, barrier: 'cliff', indoor: true, dark: plan.dark ?? 0.84, ...floor,
+    road: floor.floor ?? (o.look === 'cave' || o.look === 'mine' ? G_ROCK : G_PAVE),
+    dig: (b, id) => id === 'in' ? dig(b, o.id, 'in', 'a') : cut(b, plan, id),
     exits: [{ at: 'in', to: o.land, label: '外へ出る', look: 'stair' }],
-    ground(b) { for (const id of ['a', 'b', 'c', 'd', 'e']) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.5, stone ? (o.look === 'cellar' ? G_RUIN : G_GRAVE) : wet ? G_SWAMP : G_ROCK); } },
     build(b) {
       threshold(b, o.id, 'in', 'a');
-      ['a', 'b', 'c', 'd'].forEach((id, i) => { furnish(b, id, o.look); b.pack(id, o.foes[i % o.foes.length], { k0: 0.1, k1: 0.7, ...(i === 2 ? { rank: 1 } : {}) }); });
-      b.chest('b', 1); b.chest('d', 1);
-      const e = b.stage('e'); furnish(b, 'e', o.look); b.empty('e', 0.6);
-      b.pack({ x: e.x, y: e.y + 20 }, o.last, { rank: 2, r: 70 });
-      b.chest({ x: e.x, y: e.y - e.r * 0.62 }, 3);
-      if (o.note) b.note({ x: e.x + 60, y: e.y - e.r * 0.5 }, o.note, stone ? ['gravestone', 3, 0] : ['relic', 0, 0]);
-      if (o.keep) b.spot('keep', { x: e.x - 64, y: e.y - e.r * 0.45 }, '拾う', { id: o.keep[0], data: o.keep[0], look: ['relic', +o.keep[1], 0] });
+      for (const id of Object.keys(stages)) if (id !== 'in') b.empty(id);
+      plan.set(new Scene(b, o));
+      for (const [id, i, rank] of plan.bands) b.pack(id, o.foes[i], { k0: 0.06, k1: 0.63, rank });
+      b.pack(plan.holder ?? 'e', o.last, { rank: 2, r: 71, wake: plan.wake });
+      for (const [id, tier, when] of plan.coffers) b.chest(id, tier, { when });
+      b.note(plan.notes[0], o.note);
     },
   };
 }

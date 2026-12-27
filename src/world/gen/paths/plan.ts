@@ -1,6 +1,6 @@
 // 寄り道では先に人や物の動線を引く。丸い広場に統一すると、行列と屋内の作業台で立ち位置が変わらなくなる。
 import { type Build, type Pt, type SiteDef, RELICS, G_OLDROAD, G_PAVE, G_ROAD } from '../site';
-import type { Byway } from '../sites/byway';
+import { G_FORD } from '../../surface';
 import { REMNANT } from '../../land/remnantset';
 import { FIELDSET as F } from '../../land/fieldset';
 import { MARSHSET as M } from '../../land/marshset';
@@ -48,7 +48,7 @@ export function cut(b: Build, plan: Plan, id: string): boolean {
 }
 
 export class Scene {
-  constructor(readonly b: Build, readonly o: Byway) {}
+  constructor(readonly b: Build, readonly o: { foes: readonly (readonly string[])[] }) {}
   at(id: string, x = 0, y = 0): Pt {
     const s = this.b.stage(id);
     return { x: s.x + x, y: s.y + y };
@@ -70,6 +70,19 @@ export class Scene {
   earth(room: string, ground: number, r?: number): void {
     const p = this.b.stage(room);
     this.b.c.patch(p.x, p.y, r ?? p.r, ground, [G_ROAD, G_OLDROAD, G_PAVE]);
+  }
+  /** 地下や土手の浅瀬。既に通路を掘ったセルだけで水面・岸・足の沈みを一致させる。 */
+  ford(p: Pt, halfWidth: number, halfHeight: number, depth: number, fray = 3) {
+    const { z, c } = this.b, w = z.water;
+    const x = halfWidth + 30, y = halfHeight + 30;
+    c.cells(p.x - x, p.y - y, p.x + x, p.y + y, (px, py, k) => {
+      if (!c.open[k]) return;
+      const dx = Math.abs(px - p.x) - halfWidth, dy = Math.abs(py - p.y) - halfHeight;
+      const edge = Math.max(-depth, Math.max(dx, dy) + (Math.sin(px * 0.034 + py * 0.12) + 0.61 * Math.cos(py * 0.068 - px * 0.16)) * fray);
+      if (edge < w.edge[k]) w.edge[k] = edge;
+      if (edge < 16) w.dry[k] = 0;
+      if (edge < 0) { z.ground[k] = G_FORD; w.shoal[k] = 1; }
+    });
   }
   /** 遠くの灯から部屋の大きさが分かるように、火と天井の穴とを分ける。 */
   light(p: Pt, r = 196, rgb: readonly [number, number, number] = [1, 0.58, 0.28], height = 18): void {

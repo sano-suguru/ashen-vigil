@@ -65,9 +65,9 @@ function boat(g: Game, outbound: boolean) {
   m.aboard = 1;
   const row = (a: { x: number; y: number }, b: { x: number; y: number }, last: boolean) => {
     moving(g, a, b, ['marshhold', MARSHHOLD.raft], 274, (q, d) => {
-      if (h.dead > 0 || g.boss) { m.aboard = 0; return true; }
+      if (h.dead > 0 || g.boss) { m.aboard = 0; h.z = 0; return true; }
       const pos = g.zone.near(q.x, q.y, 6);
-      h.x = pos.x; h.y = pos.y; h.z = 5;
+      h.x = pos.x; h.y = pos.y; h.z = 7; h.wet = 0;
       if (g.tick % 19 === 0) g.fx({ k: 'splash', ...forward(q, d, -21), r: 24, a: d });
     }, () => {
       if (!m.aboard) return;
@@ -76,13 +76,14 @@ function boat(g: Game, outbound: boolean) {
         row(b, a, true);
       } else {
         h.z = 0; m.aboard = 0;
+        const landing = spot(g, circleBack || !outbound ? 'pass' : 'back');
+        const end = g.zone.near(landing.x, landing.y, 6);
+        h.x = end.x; h.y = end.y; h.wet = g.zone.wade(end.x, end.y);
         if (circleBack) {
           done(g, 'returned'); g.note('同じ岸だ。舟底に、もう一つ船賃が転がっている。', 'place');
         } else {
           done(g, 'crossed');
-          const landing = mark(g, outbound ? 'y' : 'a');
-          h.x = landing.x; h.y = landing.y;
-          if (flag(g, 'returned')) cache(g, landing, 'fare', ['return', 'ferry', 'javelin', 'rewind']);
+          if (flag(g, 'returned')) cache(g, end, 'fare', ['return', 'ferry', 'javelin', 'rewind']);
         }
       }
     }, -Math.PI / 2);
@@ -276,7 +277,8 @@ export const DEEPEST: Record<string, Mech> = {
     use(g, s) { if (s.id === 'pass' || s.id === 'back') boat(g, s.id === 'pass'); },
     tick(g, dt) {
       const h = g.hero, p = mark(g, 'c');
-      if (g.mechState.aboard || Math.abs(h.x - p.x) > 149 || Math.abs(h.y - p.y) > 652) return;
+      if (g.mechState.aboard) { h.wet = 0; h.z = 7; return; }
+      if (Math.abs(h.x - p.x) > 149 || Math.abs(h.y - p.y) > 652) return;
       if (!flag(g, 'stirred:wade')) {
         rouse(g, 'wade'); g.note('水を掻く音に、水底の足が動いた。', 'warn');
       }

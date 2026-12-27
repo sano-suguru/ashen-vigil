@@ -305,6 +305,6 @@ export const BRIDGE: SiteDef = {
 
 export const FIELD_SMALL: readonly SiteDef[] = [
   smallSite({ id: 'barrows', name: '七人塚', land: 'field', level: 4, look: 'tomb', foes: [['rat*4', 'zombie*2'], ['skeleton*3', 'archer*2'], ['hanged*2', 'zombie*2'], ['rat*7']], last: ['deadknight*2', 'skeleton*4'], note: 'barrow-name' }),
-  smallSite({ id: 'cellars', name: '塞がれた酒蔵', land: 'field', level: 3, look: 'cellar', foes: [['zombie*2', 'rat*6'], ['dog*4'], ['gleaner*2', 'zombie*2'], ['rat*8']], last: ['gleaner', 'zombie*4', 'rat*3'] }),
+  smallSite({ id: 'cellars', name: '塞がれた酒蔵', land: 'field', level: 3, look: 'cellar', foes: [['zombie*2', 'rat*6'], ['dog*4'], ['gleaner*2', 'zombie*2'], ['rat*8']], last: ['gleaner', 'zombie*4', 'rat*3'], note: 'wine-count' }),
 ];
 export const FIELD_SITES: readonly SiteDef[] = [FIELD, EXECUTION, FORT, SWORDS, BRIDGE, ...FIELD_SMALL];

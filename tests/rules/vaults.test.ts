@@ -1,0 +1,120 @@
+import { test, expect } from 'vitest';
+import { Game } from '../../src/game/game';
+import { spotShown, useSpot } from '../../src/game/spots';
+import { dist, flag, mark, spot } from '../../src/game/paths/wayside';
+import { circle, strike } from '../../src/game/combat';
+import { loadGame, saveGame } from '../../src/game/save';
+import { foe, run } from '../helpers/game';
+
+function enter(id: string) {
+  const g = new Game({ seed: 42 }); g.enter(id);
+  g.hero.ghost = 0; g.time = 360;
+  return g;
+}
+function walk(g: Game, id: string, dx = 0, dy = 0) {
+  const p = mark(g, id);
+  g.hero.x = p.x + dx; g.hero.y = p.y + dy;
+  return p;
+}
+function use(g: Game, id: string) {
+  const p = spot(g, id); expect(spotShown(g, p)).toBe(true);
+  g.hero.x = p.x; g.hero.y = p.y; useSpot(g, p);
+}
+const swing = (g: Game) => strike(g, circle(g.hero.x, g.hero.y, 41), { dmg: 10, type: 'cut' });
+
+test('七人塚は剣を抜かなければ墓を静かに調べられる。空いた土から一旦離れるとやり直す', () => {
+  const g = enter('barrows'), coffer = g.zone.spots.find(s => s.when === 'seventh')!;
+  expect(spotShown(g, coffer)).toBe(false);
+  walk(g, 'bed'); run(g, 67); walk(g, 'c'); run(g, 4); walk(g, 'bed'); run(g, 47);
+  expect(spotShown(g, coffer)).toBe(false);
+  run(g, 62); expect(spotShown(g, coffer)).toBe(true);
+  expect(flag(g, 'stirred:eighth')).toBe(0);
+  swing(g);
+  expect(flag(g, 'stirred:eighth')).toBe(1);
+  expect(g.foes.some(f => f.kind === 'deadknight')).toBe(true);
+});
+
+test('酒蔵の栓を斬って抜ける。火皿から隣の油まで燃え移り、同じ床で重なった火は一度分しか焼かない', () => {
+  const g = enter('cellars'); g.foes = [];
+  const p = spot(g, 'bung2');
+  g.hero.x = p.x; g.hero.y = p.y; swing(g);
+  expect(spotShown(g, p)).toBe(false); use(g, 'bung3');
+  expect(g.patches.filter(q => q.kind === 'oil')).toHaveLength(6);
+  use(g, 'lantern'); walk(g, 'c');
+  expect(g.patches.some(q => q.kind === 'fire')).toBe(true);
+  const hp = g.hero.hp;
+  run(g, 32);
+  expect(g.hero.hp).toBeLessThan(hp); expect(g.hero.hp).toBeGreaterThan(hp * 0.83);
+  expect(g.patches.every(q => q.kind === 'fire' && q.hit.hazard)).toBe(true);
+  expect(g.patches).toHaveLength(6);
+});
+
+test('獣の穴では、怪我を隠せない時にも、先に肉を投げていれば群れはそちらを覚えている', () => {
+  const g = enter('wolfden'); run(g, 11); expect(flag(g, 'stirred:howl')).toBe(0);
+  use(g, 'scraps'); g.hero.hp = g.stats.hp * 0.36; run(g, 8);
+  const dogs = g.foes.filter(f => f.kind === 'dog');
+  expect(dogs.length).toBeGreaterThan(4);
+  for (const f of dogs) expect(dist(f.bait!, mark(g, 'y'))).toBeLessThan(1);
+  const bleeding = enter('wolfden'); bleeding.hero.hp = bleeding.stats.hp * 0.4;
+  run(bleeding, 10); expect(flag(bleeding, 'stirred:howl')).toBe(1);
+  expect(bleeding.foes.some(f => f.kind === 'werewolf' && f.bait && dist(f.bait, bleeding.hero) < 4)).toBe(true);
+});
+
+test('沈んだ塩蔵の一袋。水を避けて届ければ隠し底が開き、溶かせば水中の蛭を止める', () => {
+  const g = enter('saltcellar'); use(g, 'sack'); walk(g, 'c', 167);
+  expect(g.zone.wade(g.hero.x, g.hero.y)).toBe(0);
+  expect(g.zone.wade(mark(g, 'c').x, mark(g, 'c').y)).toBeGreaterThan(0.65); run(g, 32); use(g, 'weigh');
+  expect(flag(g, 'gift:ration')).toBe(1);
+  expect(spotShown(g, spot(g, 'sack'))).toBe(false);
+  const q = enter('saltcellar'); q.foes = []; use(q, 'sack'); walk(q, 'c');
+  const fish = foe(q, 'leech', 35, 0, { still: true, hp: 6000 });
+  run(q, 130); expect(fish.slow).toBeGreaterThan(5); expect(fish.hp).toBeLessThan(6000);
+  expect(flag(q, 'gift:ration')).toBe(0); expect(spotShown(q, spot(q, 'weigh'))).toBe(false);
+});
+
+test('古い坑道で連撃の一振りや飛び道具の滞在を三打に数えない。三打目で梁の間を崩してくる', () => {
+  const g = enter('oldmine'); walk(g, 'c'); g.foes = [];
+  run(g, 4); for (let i = 0; i < 14; i++) swing(g);
+  expect(g.mechState.echo).toBe(1);
+  run(g, 35); swing(g); expect(g.mechState.echo).toBe(2);
+  run(g, 193); swing(g); expect(g.mechState.echo).toBe(1);
+  run(g, 40); swing(g); run(g, 38); swing(g);
+  expect(g.tells.filter(t => t.omen === 'shadow')).toHaveLength(6);
+  expect(g.foes.filter(f => f.kind === 'beetle').length).toBeGreaterThanOrEqual(6);
+});
+
+test('灰の札に自分の名を付けると間合いの外の敵は気づかない。戦ったら影は一つだけ。名を消した時とは別', () => {
+  const g = enter('ashtomb'); use(g, 'label');
+  const q = loadGame(JSON.parse(JSON.stringify(saveGame(g))))!;
+  q.foes = [];
+  const f = foe(q, 'armor', 66); f.state = 'sleep'; run(q, 22);
+  expect(f.state).toBe('sleep');
+  swing(q); swing(q); run(q, 20);
+  expect(q.allies.filter(a => a.kind === 'shade')).toHaveLength(1);
+  expect(f.state).not.toBe('sleep'); expect(spotShown(q, spot(q, 'peel'))).toBe(false);
+  use(g, 'peel'); swing(g); expect(g.allies).toHaveLength(0); expect(flag(g, 'gift:ash')).toBe(1);
+});
+
+test('聖都の水槽では排水口に敵も寄る。柱の陰には流れが届かず、途中で帰っても鎖を引き直せる', () => {
+  const g = enter('cistern'); g.foes = [];
+  use(g, 'waste'); run(g, 14); g.enter('home'); g.enter('cistern');
+  expect(g.mechState.run).toBeUndefined(); g.foes = []; use(g, 'waste'); walk(g, 'c', 260, 0);
+  const f = foe(g, 'armor', -260, -266, { still: true, hp: 3000 });
+  const before = g.hero.x, p = mark(g, 'c');
+  expect(g.zone.sees(g.hero.x, g.hero.y, p.x, p.y)).toBe(false);
+  run(g, 120);
+  expect(g.hero.x).toBeCloseTo(before);
+  expect(dist(f, p)).toBeLessThan(240);
+  expect(flag(g, 'bottom')).toBe(0);
+  run(g, 240);
+  expect(flag(g, 'bottom')).toBe(1);
+  expect(spotShown(g, g.zone.spots.find(s => s.when === 'bottom')!)).toBe(true);
+});
+
+test('坑道に一発だけ長く残った弾の反響は一度だけ', () => {
+  const g = enter('oldmine'); walk(g, 'c'); g.foes = [];
+  g.shoot({ team: 'hero', x: g.hero.x, y: g.hero.y, z: 6, vx: 22, vy: 0, r: 3, hit: { type: 'pierce', dmg: 28, far: true }, life: 2, pierce: 3, chain: 0, home: 0, ret: false, look: 'arrow' });
+  run(g, 117); expect(g.mechState.echo).toBe(1);
+  expect(g.shots[0].rang).toBe(true);
+  expect(flag(g, 'stirred:burst')).toBe(0);
+});

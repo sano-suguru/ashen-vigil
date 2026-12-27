@@ -20,23 +20,35 @@ function picker() {
 
 // 塞いだ二枚扉。内側から滑り込ませた紙片がまだ挟まっている。
 function nailed() {
-  const m = new VoxelModel(31, 14, 33);
-  for (const x of [3, 25]) m.box(x, 3, 0, x + 2, 7, 27, wood);
-  m.box(1, 3, 24, 29, 7, 27, board);
-  for (let x = 6; x < 25; x++) {
-    const d = Math.abs(15 - x);
-    m.box(x, 3, 0, x, 6, 23 - (x === 15 ? 6 : 0), (x % 3 === 0 || x === 15) ? dark : wood);
-    m.box(x, 3, 27, x, 9, 30 - d * 0.39, grey);
+  const m = new VoxelModel(39, 32, 39);
+  // 釘を打った戸だけが荒地に立って見えないよう、裏手の梁と壁、漆喰が落ちた断面まで残す。
+  m.box(2, 3, 0, 36, 21, 24, grey);
+  m.box(6, 5, 3, 32, 23, 21, dark);
+  m.box(3, 3, 6, 35, 20, 25, 0x78654b);
+  for (const x of [2, 7, 29, 34]) {
+    m.box(x, 19, 0, x + 2, 24, 27, wood);
+    if (x === 2 || x === 34) {
+      m.box(x, 3, 0, x + 2, 5, 24, dark);
+      m.beam([x, 3, 21], [x, 20, 8], 1.6, wood);
+    }
   }
-  for (const z of [5, 20]) for (const x of [4, 20]) {
-    m.box(x, 7, z, x + 6, 7, z + 1, iron);
-    m.put(x + 2, 8, z + 1, 0x9d9680);
+  for (const z of [5, 22]) m.box(1, 2, z, 37, 22, z + 2, board);
+  m.box(1, 22, 24, 37, 24, 27, board);
+  for (let x = 0; x <= 38; x++) {
+    const d = Math.abs(19 - x), z = 36 - Math.floor(d * 0.55);
+    if (d < 17) m.box(x, 4, 25, x, 22, z, dark);
+    m.box(x, 0, z, x, 26 - hh(x, 5, z) * 2, z + 1, x % 4 === 2 ? wood : grey);
   }
-  m.box(0, 8, 12, 29, 9, 14, board);
-  m.beam([4, 9, 19], [27, 10, 3], 1.47, dark);
-  for (const [x, z] of [[3, 13], [5, 19], [25, 4], [27, 12], [15, 13]]) m.put(x, 11, z, 0x938578);
-  m.box(14, 6, 0, 16, 12, 0, paper);
-  m.box(16, 10, 1, 17, 12, 1, red);
+  m.box(5, 10, 24, 8, 13, 38, grey);
+  for (let x = 10; x < 29; x++) m.box(x, 21, 0, x, 23, 23, x % 3 === 1 || x === 19 ? dark : wood);
+  for (const z of [5, 20]) for (const x of [8, 24]) {
+    m.box(x, 24, z, x + 6, 24, z + 1, iron); m.put(x + 2, 25, z + 1, 0x9d9680);
+  }
+  m.box(4, 25, 12, 33, 26, 14, board);
+  m.beam([8, 26, 19], [31, 27, 3], 1.47, dark);
+  for (const [x, z] of [[7, 13], [9, 19], [29, 4], [31, 12], [19, 13]]) m.put(x, 28, z, 0x938578);
+  m.box(18, 23, 0, 20, 29, 0, paper);
+  m.box(20, 27, 1, 21, 29, 1, red);
   return m;
 }
 

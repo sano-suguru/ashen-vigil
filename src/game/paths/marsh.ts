@@ -43,6 +43,7 @@ export const MARSHES: Record<string, Mech> = {
       // 岸へ向けて水が寄せる。流れが緩むのは同じ向きの葦が止まる間。
       const t = (g.tick + (g.zone.seed & 255)) % 350;
       const h = g.hero, speed = t < 224 ? Math.sin(Math.PI * t / 224) * 124 : 0;
+      g.mechState.speed = speed;
       if (speed && at(g, 'c', 1030) && t % 8 === 0) {
         const p = forward(c, d, t * 1.16 - 130, (Math.imul(g.tick, 193) % 1140) - 570);
         g.fx({ k: 'splash', x: p.x, y: p.y, a: d, r: 34 });

@@ -136,6 +136,7 @@ export const NOTES: Record<string, { title: string; text: string }> = {
   'gallows-road': { title: '荷車の札', text: '「見物は一人一枚。子どもは半分。\n　雨の日も執り行う。」\n\n裏に、別の手で。\n「列が減らない。」' },
   'field-farm': { title: '戸口の板書き', text: '「麦は刈った。\n　牛は放した。\n　父は納屋に入れて、外から閉めた。」' },
   'field-cross': { title: '道しるべ', text: '東　大橋　通行料は死者も同じ\n北　丘（執行の日のみ）\n\n「聖都」の字だけ、削り取られている。' },
+  'wine-count': { title: '桶屋の走り書き', text: '「奥の六樽はランプの油。酒の印を消しておけ。」\n\n栓に、歯形がある。' },
   'barrow-name': { title: '塚の石', text: '「ここに七人。\n　八人目は、門へ。」\n\n墓が一つ足りない。\n数え間違いではなさそうだ。' },
   'fort-order': { title: '守備長の命令書', text: '一、三つの火が揃うまで、門を開けてはならない。\n二、叫び声は、命令ではない。\n三、内側からの叫び声も、同じとする。' },
   'fort-wall': { title: '壁の傷', text: '縦の傷が四十一本。\n四十二本目は、途中で折れた爪が残っている。' },

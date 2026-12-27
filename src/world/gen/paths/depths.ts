@@ -142,17 +142,23 @@ export const UNDER: Record<string, Plan> = {
     set(s) {
       s.set(fen('lectern'), s.at('a', -81, -96));
       s.set(fen('organ'), s.at('y', 61, -72)); s.set(fen('arch'), s.at('c', 0, -430));
-      s.rows('c', 'z', fen('stalls'), 6, 154, 188, true);
+      // 聖歌隊は向かい合わせ。中央に渡し舟と同じ水の帯を置くと、音が左右に返ることを読み取れない。
+      for (const side of [-1, 1]) for (let i = -2; i <= 2; i++) {
+        const p = s.at('c', side * 164, i * 170);
+        s.set(fen('stalls'), p, side * Math.PI / 2);
+        s.light(s.at('c', side * 131, i * 170 + 21), 164, [0.59, 0.82, 0.7], 66);
+        s.scatter(relic('candles'), s.at('c', side * 121, i * 170));
+      }
+      s.set(fen('lectern'), s.at('c', 64, -112), 0.36);
+      s.set(fen('lectern'), s.at('c', -64, 98), Math.PI + 0.36);
       for (const k of ['b', 'd']) {
         s.rows(k, 'z', fen('pier'), 3, 212, 112); s.earth(k, G_SWAMP, 422);
         s.light(s.at(k), 306, [0.35, 0.82, 0.65], 83);
       }
       s.rows('e', 'a', fen('pews'), 6, 191, 124);
-      s.earth('c', G_SWAMP, 438);
-      for (let y = -390; y < 460; y += 145) {
-        s.scatter(fen('poolWide'), s.at('c', 17, y));
-      }
-      s.well(s.at('c', 0, 95), 259);
+      s.earth('c', G_HOLY, 446);
+      for (const side of [-1, 1]) s.ford(s.at('c', 171 * side), 61, 450, 6, 7);
+      s.light(s.at('c', 13, -72), 233, [0.91, 0.69, 0.4], 63);
       s.wake('c', 'chord', 0); s.wake('e', 'chord', 1);
     },
   },
@@ -170,9 +176,15 @@ export const UNDER: Record<string, Plan> = {
         s.mark('pier' + id, s.across(id, to, 120));
         s.light(s.across(id, to, 74, -49), 197);
       }
-      for (let i = -5; i <= 5; i++) s.scatter(fen('poolWide'), s.at('c', 0, 122 * i), Math.PI / 2);
+      for (let i = -4; i < 5; i++) {
+        const x = i % 2 ? -127 : 127;
+        s.scatter(m('reeds'), s.at('c', x, 131 * i));
+        if (Math.abs(i) % 3 === 0) s.set(fen('mooring'), s.at('c', -x, 131 * i));
+      }
       s.set(m('sunkboat'), s.at('d', 73, -104)); s.set(fen('hulk'), s.at('e', -49, 79));
-      s.earth('c', G_SWAMP, 696); s.well(s.at('c'), 234);
+      s.ford(s.at('c'), 142, 652, 12, 4); s.well(s.at('c'), 297);
+      s.light(s.at('c', -115, 36), 164, [1, 0.61, 0.23], 54);
+      s.set(m('lamppole'), s.at('c', -109, 66));
       s.set(m('boatcoffin'), s.at('d', -110, 67)); s.set(m('lamppole'), s.at('y', 102, 71));
       s.wake('c', 'wade', 0);
     },

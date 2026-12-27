@@ -200,7 +200,7 @@ export class Game {
     for (const k of this.used) this.bins[k].length = 0;
     this.used.length = 0;
     const p = z.marks.get(at) ?? z.mark('in'), q = z.near(p.x, p.y, 6);
-    h.x = q.x; h.y = q.y; h.act = null; h.buffer = null; h.vx = h.vy = h.wx = h.wy = 0; h.z = 0; h.stop = 0; h.ghost = 0.6;
+    h.x = q.x; h.y = q.y; h.wet = z.wade(q.x, q.y); h.act = null; h.buffer = null; h.vx = h.vy = h.wx = h.wy = 0; h.z = 0; h.stop = 0; h.ghost = 0.6;
     h.statuses = { slow: 0, burn: 0, burnDps: 0, rot: 0, rotDps: 0, root: 0 };
     if (id === 'home') { this.deposit(); for (const b of this.structs) if (b.hp > 0) paintStruct(this, b, true); h.hp = this.stats.hp; h.flasks = this.stats.flask; }
     this.populate();
@@ -419,7 +419,7 @@ export class Game {
       end ||= stopped;
       if (!end && reflectShot(this, s)) continue;
       if (!stopped && s.team === 'hero') {
-        this.mech?.blow?.(this, circle(s.x, s.y, s.r), s.hit);
+        if (!s.hit.hazard) this.mech?.blow?.(this, circle(s.x, s.y, s.r), s.hit, s);
         for (const f of this.foesNear(s.x, s.y, s.r + 30)) {
           if (f.state === 'dead' || f.hidden || s.seen.has(f.id)) continue;
           const weak = GIANTS[f.kind] && jointHit(f, circle(s.x, s.y, s.r), px, py);
@@ -462,6 +462,10 @@ export class Game {
       p.tick += p.every;
       const s = circle(p.x, p.y, p.r);
       if (p.team === 'hero') {
+        if (!(h.cds.scald > 0) && p.hit.hazard && p.kind === 'fire' && h.dead <= 0 && h.ghost <= 0 && inShape(s, h.x, h.y, -3)) {
+          this.heroDot(2.4 * foeDmg(this.zoneLevel()), 'fire');
+          h.cds.scald = p.every * 0.95;
+        }
         if (p.kind === 'bell') this.fx({ k: 'bell', x: p.x, y: p.y, r: p.r });
         if (p.kind === 'smoke' && inShape(s, h.x, h.y, 0)) this.heal(this.stats.hp * 0.03);
         for (const f of this.foesNear(p.x, p.y, p.r + 30)) if (f.state !== 'dead' && f.state !== 'sleep' && inShape(s, f.x, f.y, f.r)) { if (p.hit.dmg > 0) {
@@ -708,7 +712,10 @@ export class Game {
     for (const p of this.patches) if (p.kind === 'oil' && hypot(p.x - x, p.y - y) < r + p.r) {
       p.kind = 'fire'; p.t = 0; p.life = 5; p.every = 0.45; p.tick = 0.1;
       const d = this.power('fire', 'fire', ['patch', 'area']) * 0.8;
-      p.hit = { dmg: d, type: 'fire', far: true, burn: d * 0.6, poise: 3, skill: 'oil' };
+      if (p.hit.hazard) {
+        // 酒蔵の樽から漏れた油は、誰が火を投じても両側を焼く。炎に変わっても罠の印を落とさない。
+        p.hit = { dmg: d, type: 'fire', far: true, burn: d * 0.52, poise: 3, hazard: true };
+      } else p.hit = { dmg: d, type: 'fire', far: true, burn: d * 0.6, poise: 3, skill: 'oil' };
       this.fx({ k: 'blast', x: p.x, y: p.y, r: p.r, type: 'fire' });
       const { x: qx, y: qy, r: qr } = p; this.after(0.12, () => this.igniteAt(qx, qy, qr));
     }
