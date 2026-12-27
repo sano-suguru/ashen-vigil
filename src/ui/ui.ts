@@ -19,7 +19,8 @@ import { BUILDS, BUILD_KINDS, MAX_BUILD_LEVEL, upgradeCost } from '../game/build
 import { canSave } from '../game/save';
 import { afford, repairAll, repairCost, upgrade } from '../game/base';
 import { hordeKind, nextRoads, roadsTo, pressed } from '../game/hordes';
-import { FIRE_MAX, armed, COST } from '../game/kindling';
+import { wardbook } from './wardbook';
+import { FIRE_MAX, armed, COST, station } from '../game/kindling';
 import { hourName, DAY_LEN } from '../game/clock';
 import { HARDNESS, xpNeed } from '../game/scale';
 import { skillReady } from '../game/hero';
@@ -285,7 +286,7 @@ export class Ui {
     if (this.speech && code === k.use) { this.nextLine(); return true; }
     return false;
   }
-  private back(): void { if (this.panel?.dataset.back === 'map') this.book('map'); else if (this.panel?.dataset.back === 'gear') this.book('gear'); else if (this.panel?.dataset.back === 'menu') this.menu(); else if (this.panel?.dataset.stay) return; else this.closePanel(); }
+  private back(): void { if (this.panel?.dataset.back === 'map') this.book('map'); else if (this.panel?.dataset.back === 'gear') this.book('gear'); else if (this.panel?.dataset.back === 'rest') this.rest(); else if (this.panel?.dataset.back === 'menu') this.menu(); else if (this.panel?.dataset.stay) return; else this.closePanel(); }
 
   // ───── 会話と、触れた物への答え
 
@@ -334,7 +335,7 @@ export class Ui {
     this.panel?.remove();
     const body = el('div', 'body'), p = el('div', `panel iron ${kind}`, title && el('h2', '', title), body);
     if (o.back) p.dataset.back = o.back; if (o.stay) p.dataset.stay = '1';
-    if (!o.stay) { const x = btn(o.back === 'gear' ? '袋に戻る（Esc）' : o.back === 'map' ? '地図に戻る（Esc）' : '閉じる（Esc）', () => this.back(), 'close'); p.append(x); }
+    if (!o.stay) { const x = btn(o.back === 'rest' ? '灯の前に戻る（Esc）' : o.back === 'gear' ? '袋に戻る（Esc）' : o.back === 'map' ? '地図に戻る（Esc）' : '閉じる（Esc）', () => this.back(), 'close'); p.append(x); }
     this.redraw = () => { const top = body.scrollTop, tops = [...body.querySelectorAll('.scroll')].map((q) => q.scrollTop); body.replaceChildren(); draw(body); body.scrollTop = top; body.querySelectorAll('.scroll').forEach((q, i) => { q.scrollTop = tops[i] ?? 0; }); };
     draw(body);
     this.panel = p; this.root.append(p); cls(this.root, 'modal', true);
@@ -631,6 +632,9 @@ export class Ui {
       }
       body.append(btn('日暮れまで休む', () => { this.closePanel(); g.waitTo('dusk'); }, '', g.time >= DAY_LEN * 0.6), btn(['夜明けまで眠る', due ? el('span', 'small', '　今夜は眠れない') : null], () => { this.closePanel(); g.waitTo('dawn'); this.host.save(); }, '', due),
         btn([el('span', 'nm', '灯を高く上げる', el('span', 'small', done ? '今夜の大群は、もう去った' : due ? 'すぐに大群を迎える' : g.plan ? '次の大群を、今夜に呼ぶ' : 'まだ、大群の来る気配はない'))], () => { this.closePanel(); this.host.save(); g.callHorde(); }, '', done || !g.plan));
+      const r = g.lastDefense;
+      if (r) body.append(btn([el('span', 'nm', '前回の防衛', el('span', 'small', `${r.day}日目　${hordeKind(r.kind).name}`)),
+        el('span', r.won ? 'up' : 'down', r.won ? '勝利' : '敗北')], () => this.show('small report', '防衛の記録', b => wardbook(b, r), { back: 'rest' })));
       const c = repairCost(g); if (Object.keys(c).length) body.append(btn([el('span', 'nm', afford(g.store, c) ? '置いた物をすべて直す' : '資材の足りる分だけ直す'), costRow(c, g.store)], () => { repairAll(g); this.again(); }));
     });
   }
@@ -685,6 +689,8 @@ export class Ui {
     if (d.walls === 'wall') info.append(el('div', 'small', g.flag('v.bank') ? '点線は自分の立つ所から壁の中央を射たときのバウンド。'
       : 'バウンドの矢は壁の向きで跳ねる。突き飛ばした敵をぶつける場所にもなる。'));
     if (h) {
+      const prior = g.lastDefense, log = prior?.posts[station(h)];
+      if (prior && log) info.append(el('div', 'small', `${prior.day}日目　この位置で作動 ${log.fired}　直撃 ${log.hits}`));
       const can = h.hp > 0 && h.level < MAX_BUILD_LEVEL;
       info.append(el('div', '', `レベル ${h.level}　${Math.ceil(100 * h.hp / h.max)}％　`,
         can ? `${keyName(k.s2)} 鍛える ` : '', can ? costRow(upgradeCost(h.kind, h.level), g.store) : null,

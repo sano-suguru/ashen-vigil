@@ -86,6 +86,11 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   // 通常の一撃は、すべてが重なっても3桁に収める（設計書「戦い」）。頭打ちにはせず、伸びを緩める。
   if (h.basic && dmg > 700) dmg = 700 + (dmg - 700) * 0.35;
   f.hp -= dmg;
+  if (h.facility && h.station && f.horde && !h.quiet && g.horde) {
+    const { hits, posts } = g.horde.record;
+    if (posts[h.station]) posts[h.station].hits++;
+    hits[h.facility] = (hits[h.facility] ?? 0) + 1;
+  }
   f.hitDir = dir;
   if (!h.quiet) { f.hitT = 0.16; f.stop = Math.max(f.stop, h.stop ?? 0); }
   const big = dmg > f.max * 0.25 || crit;
@@ -153,7 +158,7 @@ export function foeStrike(g: Game, f: Foe | null, s: Shape, dmg: number, type: W
   if (!o.spare && h.dead <= 0 && inShape(s, h.x, h.y, h.r - 1)) any = hurtHero(g, dmg * k, type, s.x, s.y, { ...o, foe: f });
   for (const a of g.allies) if (inShape(s, a.x, a.y, a.r)) { if (a.hp > 0) a.killer = f?.id; hurtAlly(g, a, dmg * k); any = true; }
   if (f?.horde || o.walls) for (const b of g.structsNear(s.x, s.y, s.r + 50)) if (inShape(s, b.x, b.y, Math.max(14, b.r))) { hurtStruct(g, b, dmg * k * (o.walls ?? 1)); any = true; }
-  if (f?.horde && g.horde && inShape(s, g.horde.x, g.horde.y, 40)) { g.hurtLamp(dmg * k); any = true; }
+  if (f?.horde && g.horde && inShape(s, g.horde.x, g.horde.y, 40)) { g.hurtLamp(dmg * k, f); any = true; }
   return any;
 }
 

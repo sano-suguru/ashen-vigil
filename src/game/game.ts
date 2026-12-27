@@ -28,7 +28,7 @@ import { familyOf, makeItem, materialsOf, plain, SLOTS } from './gear';
 import { xpNeed, LEVEL_CAP, HARDNESS, DEPTH, foeDmg } from './scale';
 import { DAY_LEN, DUSK, HORDE_AT, MIDNIGHT, darkness } from './clock';
 import { updateBase, paintStruct, rescale, BUILD_REACH } from './base';
-import { planHorde, pressed, resolveAway, startHorde, updateHorde, type Horde, type HordePlan } from './hordes';
+import { planHorde, pressed, resolveAway, startHorde, updateHorde, type DefenseRecord, type Horde, type HordePlan } from './hordes';
 import { buildZone, WORLD, LANDS } from './places';
 import { useSpot, usablePortal, onZoneEnter, rewardHorde, onBossDead, spotShown } from './spots';
 import { mechOf, type Mech } from './mechanisms';
@@ -127,6 +127,7 @@ export class Game {
   horde: Horde | null = null;
   plan: HordePlan | null = null;
   recentHordes: string[] = [];
+  lastDefense: DefenseRecord | null = null;
   /** いま戦っている主。 */
   boss: Foe | null = null;
 
@@ -356,6 +357,7 @@ export class Game {
   endHorde(won: boolean): void {
     const hd = this.horde, plan = this.plan;
     if (!hd || !plan) return;
+    this.lastDefense = { ...hd.record, won, hp: won ? Math.max(0, hd.hp) : 0 };
     this.horde = null;
     this.recentHordes = [plan.kind, ...this.recentHordes].slice(0, 3);
     for (const f of this.foes) if (f.horde) { f.state = 'dead'; if (won === false) this.fx({ k: 'vanish', x: f.x, y: f.y }); }
@@ -367,7 +369,13 @@ export class Game {
     if (this.time < DAY_LEN - 40) this.time = DAY_LEN - 40; // 退けたら夜明けが近い
     this.schedule(won ? 4 : 3);
   }
-  hurtLamp(d: number): void { if (!this.horde) return; this.horde.hp -= d; this.fx({ k: 'lamphit', x: this.horde.x, y: this.horde.y }); }
+  hurtLamp(d: number, f?: Foe): void {
+    const hd = this.horde;
+    if (!hd) return;
+    if (f && hd.hp > 0) hd.record.damage[f.kind] = (hd.record.damage[f.kind] ?? 0) + Math.min(d, hd.hp);
+    hd.hp -= d;
+    this.fx({ k: 'lamphit', x: hd.x, y: hd.y, n: d, text: f?.kind, id: f?.id });
+  }
   structFell(b: Structure): void { this.unpaint(b); if (b.kind === 'herbs') this.refresh(); this.fx({ k: 'structfell', x: b.x, y: b.y, text: b.kind }); }
   unpaint(b: Structure): void { paintStruct(this, b, false); }
 
@@ -702,7 +710,7 @@ export class Game {
     h.hp = this.stats.hp; h.spirit = this.stats.spirit; h.flasks = this.stats.flask; h.ghost = 2; h.dead = 0; h.ward = 0;
     if (this.zone.id === 'home') {
       // 大群のさなかは、門で起き上がって戦い続ける。代わりに灯が傷つく。倒れている間に済んだ大群の報いは、足元に残る。
-      const p = this.zone.mark('in'); h.x = p.x; h.y = p.y; if (horde) horde.hp -= horde.max * 0.22; h.statuses = { slow: 0, burn: 0, burnDps: 0, rot: 0, rotDps: 0, root: 0 };
+      const p = this.zone.mark('in'); h.x = p.x; h.y = p.y; if (horde) { horde.hp -= horde.max * 0.22; horde.record.deaths++; } h.statuses = { slow: 0, burn: 0, burnDps: 0, rot: 0, rotDps: 0, root: 0 };
     } else this.enter('home');
     h.act = { kind: 'rise', t: 0, hitAt: 0, fired: true, freeAt: 1, dur: 1, dir: 1.57, pose: 'down', step: 0, lunge: 0, lungeT: 0 };
     this.fx({ k: 'revive', x: h.x, y: h.y });

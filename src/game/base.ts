@@ -6,7 +6,7 @@ import { BUILDS, BOLT_ARC, BOLT_REACH, boltLane, MAX_BUILD_LEVEL, upgradeCost } 
 import { footprint, eachFootCell, roundOf, WALK_THROUGH } from './footprint';
 import { circle, strike, hitFoe } from './combat';
 import { jammed } from './siege';
-import { spend } from './kindling';
+import { spend, station } from './kindling';
 import { foeHp, foeDmg } from './scale';
 import { CELL, GRID_W, GRID_H } from './constants';
 import { FREE, WALLED, GATED, SOLID } from '../world/zone';
@@ -165,12 +165,12 @@ export function rescale(g: Game): void { for (const b of g.structs) { const k = 
 const awake = (f: Foe) => f.hp > 0 && !f.hidden && f.state !== 'sleep' && f.state !== 'rise';
 const airborne = (f: Foe) => f.z > 12 || FOES[f.kind].sound === 'ghost';
 const inside = (b: Structure, f: Foe, r: number) => hypot(f.x - b.x, f.y - b.y) <= r + f.r;
-const fixture = (b: Structure, hit: Hit): Hit => ({ ...hit, facility: b.kind, hazard: true, far: true });
+const fixture = (b: Structure, hit: Hit): Hit => ({ ...hit, facility: b.kind, station: station(b), hazard: true, far: true });
 
 function spikes(g: Game, b: Structure) {
   const net = !!g.flags['salvage:marsh'];
   const list = g.foesNear(b.x, b.y, 52).filter(f => awake(f) && inside(b, f, 24) && !airborne(f) && FOES[f.kind].sound !== 'ghost' && !(f.cds.puncture > 0));
-  if (!list.length || !spend(g, 'spikes')) return;
+  if (!list.length || !spend(g, b)) return;
   const base = trapPower(g, b.level);
   for (const f of list) {
     // 投げ込むと深く刺さる。鎖の端で跳ねても連続では刺さらない。
@@ -198,7 +198,7 @@ function oil(g: Game, b: Structure) {
     const v = (f.cds.flare > 0 ? 200 : 0) + (f.root > 0 || f.slow > 0 ? 55 : 0) - hypot(f.x - b.x, f.y - b.y);
     if (v > score) { target = f; score = v; }
   }
-  if (!spend(g, 'firepot')) return;
+  if (!spend(g, b)) return;
   const { x, y } = target, heat = target.cds.flare > 0, power = trapPower(g, b.level);
   b.cd = 3.58;
   const flame = fixture(b, { dmg: power * 0.31, type: 'fire', solid: true, ground: true });
@@ -267,7 +267,7 @@ function shoot(g: Game, b: Structure, dt: number, high: boolean) {
   b.heading = a.dir;
   if ((a.t -= dt) > 0) { b.cd = 0; return; }
   delete b.aim;
-  if (high && !f || !spend(g, high ? 'tower' : 'ballista')) return;
+  if (high && !f || !spend(g, b)) return;
   b.cd = high ? 0.99 : 1.96;
   const speed = high ? 519 : 683, power = trapPower(g, b.level);
   const braced = !high && !!g.flags['salvage:field'] && !!f && f.cds.spotted > 0;
@@ -284,7 +284,7 @@ function consecrate(g: Game, b: Structure) {
   for (const f of g.foesNear(b.x, b.y, 130)) if (awake(f) && inside(b, f, 130)) {
     f.slow = Math.max(f.slow, 0.9);
     if (FOES[f.kind].sound !== 'ghost') continue;
-    burn ??= spend(g, 'holylamp');
+    burn ??= spend(g, b);
     if (burn) hitFoe(g, f, fixture(b, { dmg: trapPower(g, b.level) * 0.94, type: 'holy', poise: 8 }), b.x, b.y);
   }
 }

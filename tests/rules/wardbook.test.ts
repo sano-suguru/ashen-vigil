@@ -1,0 +1,69 @@
+import { expect, test } from 'vitest';
+import { arena, foe, run } from '../helpers/game';
+import { Game } from '../../src/game/game';
+import { addStruct } from '../../src/game/base';
+import { circle, foeStrike, hitFoe } from '../../src/game/combat';
+import { startHorde, updateHorde } from '../../src/game/hordes';
+import { station } from '../../src/game/kindling';
+import { canSave, loadGame, saveGame } from '../../src/game/save';
+
+const plan = { day: 1, kind: 'herd', roads: [0, 1], lead: null, big: false };
+
+test('向きの悪い弩も記録する。一本の矢が抜いた数と、作動した回数を分ける', () => {
+  const g = arena();
+  const C = 2048;
+  g.homeZone = g.zone;
+  g.zone.marks.set('lamp', { x: C, y: C });
+  const front = addStruct(g, 'ballista', C + 90, C, 0, 2);
+  const back = addStruct(g, 'ballista', C - 60, C, Math.PI, 2);
+  front.cd = back.cd = 0;
+  g.plan = plan; g.horde = startHorde(g, plan);
+  g.horde.spawnT = 60;
+  for (const x of [166, 200, 239, 287, 318]) foe(g, 'zombie', x, 0, { still: true, hp: 9999 }).horde = true;
+  run(g, 67);
+  const r = g.horde.record;
+  expect(r.fired).toEqual({ ballista: 1 });
+  expect(r.hits).toEqual({ ballista: 4 });
+  expect(r.posts[station(front)]).toEqual({ fired: 1, hits: 4 });
+  expect(r.posts[station(back)]).toEqual({ fired: 0, hits: 0 });
+  back.rot = 0;
+  expect(r.posts[station(back)]).toBeUndefined();
+});
+
+test('守り火が尽きた時間に、寄せの合間を入れない。補給した一撃も施設の働きに入れない', () => {
+  const g = arena(), f = foe(g, 'skeleton', 20);
+  g.zone.marks.set('lamp', { x: 2048, y: 2048 }); f.horde = true;
+  g.horde = startHorde(g, plan);
+  g.horde.fire = 0; g.horde.lull = 3;
+  updateHorde(g, 2);
+  expect(g.horde.record.dry).toBe(0);
+  g.horde.lull = 0;
+  updateHorde(g, 0.25);
+  hitFoe(g, f, { basic: true, type: 'cut', dmg: 1 }, g.hero.x, g.hero.y);
+  updateHorde(g, 0.25);
+  expect(g.horde.record.dry).toBe(0.25);
+  expect(g.horde.record.hits).toEqual({});
+});
+
+test('灯に当たった分だけ記録する。倒れた回数と敗因は残り、次の夜とは混ざらない', () => {
+  const g = new Game({ seed: 5 }); g.enter('home'); g.plan = plan; g.beginHorde();
+  const h = g.horde!, f = foe(g, 'crow', 120), a = foe(g, 'archer', -180);
+  expect(canSave(g)).toBe(false); expect(g.lastDefense).toBeNull();
+  f.horde = a.horde = true; f.dmgK = a.dmgK = 1;
+  g.hero.dead = 1; g.revive();
+  const target = circle(h.x, h.y, 4);
+  foeStrike(g, f, circle(h.x - 128, h.y, 4), 80, 'cut', { spare: true });
+  foeStrike(g, f, target, 90, 'cut', { spare: true });
+  foeStrike(g, f, target, 30, 'cut', { spare: true });
+  const left = h.hp;
+  foeStrike(g, a, target, 9999, 'pierce', { spare: true });
+  updateHorde(g, 1 / 60);
+  expect(g.lastDefense).toMatchObject({ hp: 0, won: false, deaths: 1, damage: { crow: 120, archer: left } });
+  expect(canSave(g)).toBe(true);
+  const q = loadGame(JSON.parse(JSON.stringify(saveGame(g))))!;
+  expect(q.lastDefense).toEqual(g.lastDefense);
+  q.day++; q.plan = { ...plan, day: q.day, kind: 'dogs' }; q.beginHorde();
+  expect(q.horde!.record.damage).toEqual({});
+  q.endHorde(true);
+  expect(q.lastDefense).toMatchObject({ day: q.day, won: true, deaths: 0, damage: {} });
+});

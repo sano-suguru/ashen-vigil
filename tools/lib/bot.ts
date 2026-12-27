@@ -131,7 +131,15 @@ export class Bot {
     // 灯に取り付いた者は、人なら画面の灯の残りを見て戻って払う。
     const lamp = g.horde && g.horde.lull <= 0 ? g.horde : null;
     let f: Foe | null = null, bd = 1e9;
-    for (const q of near) { if ((this.skip.get(q.id) ?? 0) > g.tick) continue; const d = hypot(q.x - h.x, q.y - h.y) * (q.kind === 'banner' ? 0.7 : q.kind === 'rammer' ? 0.6 : 1) * (lamp && hypot(q.x - lamp.x, q.y - lamp.y) < 110 ? 0.35 : 1) * (q.hidden ? 3 : 1) + (g.zone.sees(h.x, h.y, q.x, q.y) ? 0 : 260); if (d < bd) { bd = d; f = q; } }
+    for (const q of near) {
+      if ((this.skip.get(q.id) ?? 0) > g.tick) continue;
+      const distance = hypot(q.x - h.x, q.y - h.y);
+      const danger = lamp ? hypot(q.x - lamp.x, q.y - lamp.y) : 0;
+      const priority = q.kind === 'banner' ? 0.7 : q.kind === 'rammer' ? 0.6 : 1;
+      const d = (distance * priority + (lamp ? danger * 0.55 : 0)) * (lamp && danger < 147 ? 0.28 : 1) *
+        (q.hidden ? 3 : 1) + (g.zone.sees(h.x, h.y, q.x, q.y) ? 0 : 260);
+      if (d < bd) { bd = d; f = q; }
+    }
     if (f !== this.foe) { this.foe = f; this.dealtAt = g.tick; }
     if (!f && !this.threat(h.x, h.y)) return null;
     if (h.hp < g.stats.hp * 0.48 && h.flasks > 0) it.flask = g.tick % 2 === 0;
@@ -148,6 +156,15 @@ export class Bot {
       else if (f.state === 'act' && want < 100) { mx = (-dy / d) * this.side * 0.5; my = (dx / d) * this.side * 0.5; }
       if (gap < want * 1.02 && sees && !f.hidden) it.attack = true;
       it.skills = this.skills(f, gap, near.length, sees);
+    }
+    // 別の道から飛んでくる群れに背を向けて、外へ追い続けない。敵の予兆に対する回避は優先。
+    if (lamp && f) {
+      const leash = lamp.kind === 'crows' ? 121 : 188;
+      const r = hypot(h.x - lamp.x, h.y - lamp.y);
+      if (r >= leash) {
+        const w = this.walkTo(lamp.x, lamp.y, 59);
+        if (w) { mx = w.mx; my = w.my; }
+      }
     }
     // 予兆から出る：間に合うなら歩いて、間に合わなければ回避で。
     const t = this.threat(h.x, h.y);

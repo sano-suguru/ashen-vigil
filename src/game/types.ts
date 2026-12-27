@@ -16,6 +16,8 @@ export interface Hit {
   hazard?: boolean;
   /** 拠点の仕掛け。落石などと同じく、自分の武具の追撃は起こさない。 */
   facility?: BuildKind;
+  /** 発射した位置と向き。射手や弩を移すと以前の戦績を引き継がない。 */
+  station?: string;
   dmg: number;
   type: Wound;
   /** 押し戻す速さ。 */

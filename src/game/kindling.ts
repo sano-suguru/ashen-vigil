@@ -1,5 +1,6 @@
 // 聖堂の灯から仕掛けへ分ける火。敵の攻撃で削れる本体と混同しない。
 // 罠を並べても備蓄は増えない。手入れ・寄付・回収といった操作もいらない。
+import type { DefenseRecord } from './hordes';
 import type { Game } from './game';
 import type { Foe, Hit, Structure } from './types';
 
@@ -8,7 +9,17 @@ export const COST = { spikes: 1, firepot: 3, ballista: 2, tower: 1, holylamp: 1 
 type Support = keyof typeof COST;
 export const armed = (b: Structure) => b.hp > 0 && b.kind in COST;
 
-export function spend(g: Game, id: Support): boolean {
+export const station = (b: Structure) => `${b.kind}/${b.x}/${b.y}/${b.kind === 'ballista' ? b.rot : 0}`;
+export function postsAtDusk(g: Game, r: DefenseRecord): void {
+  // 通り道から外れて一度も働かなかった位置こそ、次の移設の候補になる。
+  for (const b of g.structs) if (armed(b)) {
+    r.fired[b.kind] ??= 0;
+    r.posts[station(b)] ??= { fired: 0, hits: 0 };
+  }
+}
+
+export function spend(g: Game, b: Structure): boolean {
+  const id = b.kind as Support;
   const q = g.horde;
   if (!q || q.lull > 0) return true;
   if (q.fire < COST[id]) {
@@ -16,6 +27,8 @@ export function spend(g: Game, id: Support): boolean {
     return false;
   }
   q.fire -= COST[id];
+  (q.record.posts[station(b)] ??= { fired: 0, hits: 0 }).fired++;
+  q.record.fired[id] = (q.record.fired[id] ?? 0) + 1;
   return true;
 }
 

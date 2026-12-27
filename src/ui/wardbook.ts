@@ -1,0 +1,39 @@
+import type { DefenseRecord } from '../game/hordes';
+import { hordeKind } from '../game/hordes';
+import { BUILDS, BUILD_KINDS } from '../game/builds';
+import { FOES } from '../game/foes';
+import { el, width } from './dom';
+
+const advice: Record<string, string> = {
+  archer: '弓兵は射程に入ると歩みを止める。壁の外へ出て崩せ。',
+  crow: '鴉は地上の罠を踏まない。見張り台のそばに引き寄せて斬れ。',
+  wraith: '石壁も霊は通す。聖灯のすぐそばで迎え撃て。',
+  dog: '犬は壁の内へ跳ぶ。着地する場所に杭の床を。',
+  bloated: '腹が膨れてきたら、灯から押し離せ。倒れても近寄るな。',
+  worm: '地面が動いたら足を止めるな。灯から離れて誘い出せ。',
+};
+
+export function wardbook(body: HTMLElement, r: DefenseRecord): void {
+  const raid = hordeKind(r.kind);
+  body.append(el('div', 'balance', `${r.day}日目　${raid.name}`,
+    r.won ? el('span', 'up', `灯の残り　${Math.ceil(r.hp - 1e-8)} / ${Math.round(r.max)}`) : el('span', 'down', '灯が倒れた')));
+  const harm = Object.entries(r.damage).sort((a, b) => b[1] - a[1]);
+  if (harm.length) {
+    body.append(el('h3', '', '灯が受けた傷', el('span', 'small', '　回復分を引く前の合計')));
+    for (const [id, d] of harm) {
+      const bar = el('i', ''); width(bar, d / harm[0][1]);
+      body.append(el('div', 'foe-loss', FOES[id].name, el('div', 'gash', bar), el('span', '', String(Math.round(d)))));
+    }
+  } else body.append(el('h3', '', '灯まで届いた敵はいない。'));
+  if (r.deaths) body.append(el('div', 'small down', `自分が倒れた回数　${r.deaths}　起き上がるたびに灯を22％失う。`));
+  const fixtures = BUILD_KINDS.filter(k => r.fired[k] !== undefined);
+  if (fixtures.length) {
+    body.append(el('h3', 'volley', '迎撃', el('span', 'small', '作動'), el('span', 'small', '命中')));
+    for (const k of fixtures) body.append(el('div', 'volley', BUILDS[k].name,
+      el('span', r.fired[k] ? '' : 'down', String(r.fired[k])), el('span', '', String(r.hits[k] ?? 0))));
+    body.append(el('div', 'small', '命中は直撃した数。貫いた敵も数える。'),
+      el('div', 'small', '建築中に仕掛けを指すと、その位置の記録が読める。'));
+    if (r.dry) body.append(el('div', 'small down', `守り火なし　${Math.max(0.1, r.dry).toFixed(1)}秒。通常攻撃か技で守り火が戻る。`));
+  }
+  if (harm.length) body.append(el('div', 'counsel', advice[harm[0][0]] ?? raid.hint));
+}

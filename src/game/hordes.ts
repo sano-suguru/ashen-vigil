@@ -1,9 +1,9 @@
 // 大群。毎回違う性格を持ち、前の日に見張りが兆しを告げる。どの守り方にも効かない相手がいる（設計書「拠点と大群」）。
 import { GIANTS, standingRoom } from './giants';
 import { advanceSiege, siege, UNTIE, type Siege } from './siege';
-import { FIRE_MAX } from './kindling';
+import { FIRE_MAX, postsAtDusk } from './kindling';
 import type { Game } from './game';
-import type { Foe } from './types';
+import type { BuildKind, Foe } from './types';
 import { makeFoe } from './foe-ai';
 import { HORDE_AT } from './clock';
 import { hypot } from '../core/math';
@@ -44,7 +44,17 @@ export const HORDES: readonly HordeKind[] = [
 ];
 export const hordeKind = (id: string): HordeKind => HORDES.find((h) => h.id === id)!;
 
+/** 実際に灯を脅かした者と迎撃の結果。発射は一本、命中は貫いた人数で数える。 */
+export interface DefenseRecord {
+  day: number; kind: string; won: boolean;
+  hp: number; max: number; dry: number; deaths: number;
+  damage: Record<string, number>;
+  fired: Partial<Record<BuildKind, number>>;
+  hits: Partial<Record<BuildKind, number>>;
+  posts: Record<string, { fired: number; hits: number }>;
+}
 export interface Horde {
+  record: DefenseRecord;
   kind: string;
   level: number;
   /** 出てくる途中の者と、もう一度起き上がる者の数（これが残る間は終わらない）。 */
@@ -118,7 +128,9 @@ export function startHorde(g: Game, plan: HordePlan): Horde {
     return g.rng.shuffle(list);
   }), list = bouts[0];
   const max = 900 * (1 + 0.1 * (level - 1));
-  return { kind: plan.kind, level, ...(kind.front ? { siege: siege() } : {}), x: lamp.x, y: lamp.y, r: 26, hp: max, max, t: 0, fire: FIRE_MAX, nextFire: 0, bout: 0, bouts, lull: 0, wave: 0, left: list, spawnT: 1.5, roads: plan.roads, lead: plan.lead, led: false, total: list.length, last: 0, coming: 0 };
+  const record: DefenseRecord = { day: g.day, kind: plan.kind, won: false, max, hp: max, dry: 0, deaths: 0, damage: {}, fired: {}, hits: {}, posts: {} };
+  postsAtDusk(g, record);
+  return { record, kind: plan.kind, level, ...(kind.front ? { siege: siege() } : {}), x: lamp.x, y: lamp.y, r: 26, hp: max, max, t: 0, fire: FIRE_MAX, nextFire: 0, bout: 0, bouts, lull: 0, wave: 0, left: list, spawnT: 1.5, roads: plan.roads, lead: plan.lead, led: false, total: list.length, last: 0, coming: 0 };
 }
 /** 性格の重みどおりに、n ほどの顔ぶれを配る。 */
 function deal(kind: HordeKind, n: number): string[] {
@@ -153,10 +165,12 @@ export function updateHorde(g: Game, dt: number): void {
   if (h.hp <= 0) { g.endHorde(false); return; }
   if (h.lull > 0) {
     if ((h.lull -= dt) > 0) return;
+    postsAtDusk(g, h.record);
     h.roads = nextRoads(h);
     h.lull = 0; h.bout++; h.left = h.bouts[h.bout]; h.total = h.left.length; h.wave = 0; h.spawnT = 0.5; h.last = 0;
     g.fx({ k: 'hordestart', x: 0, y: 0, text: h.kind, n: h.bout + 1 });
   }
+  if (h.fire < 1) h.record.dry += dt;
   if (h.siege) advanceSiege(g, h, h.siege, dt);
   const alive = g.foes.reduce((n, f) => n + (f.horde && f.state !== 'dead' ? 1 : 0), 0);
   if ((h.spawnT -= dt) <= 0 && h.left.length && h.wave < WAVES) {
