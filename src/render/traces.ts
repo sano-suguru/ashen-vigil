@@ -20,6 +20,28 @@ export function traces(g: Game, scene: Scene, cam: Camera, px: number) {
   const close = (p: P, r: number) => Math.abs(h.x - p.x) + Math.abs(h.y - p.y) < r + 970;
   const stroke = (p: P[], c: Color, a: number, gap = 0) => strokePoly(scene, project(cam, p), px, ...c, a, gap, false);
   const flag = (name: string) => !!g.flags[k + '/' + name];
+  if (k === 'home') {
+    for (const b of g.structs) if (b.hp > 0 && close(b, 360)) {
+      if (b.kind === 'ballista' && b.aim) {
+        const a = b.aim, locked = a.t <= 0.21;
+        stroke([point(b, a.dir, 16, 0), point(b, a.dir, 337, 0)], [205, 196, 141], locked ? 0.68 : 0.31, 8);
+        if (locked) for (const side of [-1, 1]) stroke([point(b, a.dir, 29, side * 7), point(b, a.dir, 39, 0)], rope, 0.86);
+      }
+      if (b.kind === 'holylamp' && g.flags['salvage:city'] && g.horde) {
+        const d = Math.hypot(h.x - b.x, h.y - b.y);
+        if (b.echo && b.echo > 4.14) stroke(circlePts(b.x, b.y, 149 * (4.5 - b.echo) / 0.36), [233, 215, 186], (b.echo - 4.14) * 2, 0);
+        if (d <= 150 && !(b.echo && b.echo > 0) && !(h.cds.purged > 0)) stroke(circlePts(b.x, b.y, 123), rope, d <= 123 ? 0.55 : 0.28, 6);
+      }
+    }
+    for (const f of g.foes) if (f.hp > 0 && f.root > 0 && f.cds.untied > 2.4 && close(f, 10)) {
+      // 網の交点を足の脇に残す。撒いた火に埋もれないよう、投げ込んだ時は一回り広い。
+      const w = f.r + 5 + Math.max(0, f.root - 1) * 4;
+      for (const a of [0.46, 2.1]) for (const v of [-1, -0.5, 0, 0.5, 1]) {
+        stroke([point(f, a, -w, v * w), point(f, a, 0, v * w * 0.6), point(f, a, w, v * w)], rope, Math.min(0.89, 0.42 + f.root));
+      }
+    }
+    return;
+  }
   if (k === 'high') {
     const b = front(g);
     if (b) {

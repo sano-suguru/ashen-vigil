@@ -202,7 +202,7 @@ export class Game {
     const p = z.marks.get(at) ?? z.mark('in'), q = z.near(p.x, p.y, 6);
     h.x = q.x; h.y = q.y; h.wet = z.wade(q.x, q.y); h.act = null; h.buffer = null; h.vx = h.vy = h.wx = h.wy = 0; h.z = 0; h.stop = 0; h.ghost = 0.6;
     h.statuses = { slow: 0, burn: 0, burnDps: 0, rot: 0, rotDps: 0, root: 0 };
-    if (id === 'home') { this.deposit(); for (const b of this.structs) if (b.hp > 0) paintStruct(this, b, true); h.hp = this.stats.hp; h.flasks = this.stats.flask; }
+    if (id === 'home') { this.deposit(); for (const b of this.structs) { delete b.aim; if (b.hp > 0) paintStruct(this, b, true); } h.hp = this.stats.hp; h.flasks = this.stats.flask; }
     this.populate();
     if (this.lost?.zone === id) this.drops.push({ id: this.nextId(), x: this.lost.x, y: this.lost.y, t: 0, n: 0, key: 'lost' });
     for (const q of this.named[id] ?? []) this.drops.push({ id: this.nextId(), ...q, t: 0, key: 'remains' });
@@ -407,9 +407,17 @@ export class Game {
     for (const s of this.shots) {
       s.t += dt;
       if (s.home > 0) {
-        const t = s.team === 'hero' ? this.nearest(s.x, s.y, 170, s.seen) : h.dead > 0 ? null : h;
+        const bird = s.quarry ? this.foes.find(f => f.id === s.quarry && f.hp > 0 && !f.hidden) : undefined;
+        const t = s.team === 'hero' ? bird ?? this.nearest(s.x, s.y, 170, s.seen) : h.dead > 0 ? null : h;
+        if (s.quarry) {
+          // 見張り台からは足元へも撃ち下ろす。遠くの鳥を狙った矢は地上の敵の頭を越える。
+          const z = bird ? bird.z + Math.min(22, bird.r * 1.5) : 11;
+          const range = t ? hypot(t.x - s.x, t.y - s.y) : 92;
+          s.z += (z - s.z) * Math.min(1, hypot(s.vx, s.vy) * dt / Math.max(1, range - 6));
+        }
         if (t) { const v = hypot(s.vx, s.vy), a = Math.atan2(s.vy, s.vx); let q = Math.atan2(t.y - s.y, t.x - s.x) - a; q -= Math.round(q / 6.283185) * 6.283185; const b = a + Math.max(-s.home * dt, Math.min(s.home * dt, q)); s.vx = Math.cos(b) * v; s.vy = Math.sin(b) * v; }
       }
+
       if (s.back) { const v = hypot(s.vx, s.vy), a = Math.atan2(h.y - s.y, h.x - s.x); s.vx = Math.cos(a) * v; s.vy = Math.sin(a) * v; if (hypot(h.x - s.x, h.y - s.y) < 14) s.life = 0; }
       const px = s.x, py = s.y;
       s.x += s.vx * dt; s.y += s.vy * dt;
@@ -423,6 +431,7 @@ export class Game {
       if (!stopped && s.team === 'hero') {
         for (const f of this.foesNear(s.x, s.y, s.r + 30)) {
           if (f.state === 'dead' || f.hidden || s.seen.has(f.id)) continue;
+          if (s.quarry && s.quarry !== f.id && s.z > f.z + (GIANTS[f.kind]?.height ?? (16 + f.r))) continue;
           const weak = GIANTS[f.kind] && jointHit(f, circle(s.x, s.y, s.r), px, py);
           if (!weak && hypot(f.x - s.x, f.y - s.y) > f.r + s.r) continue;
           s.seen.add(f.id);
@@ -464,13 +473,13 @@ export class Game {
       p.tick += p.every;
       const s = circle(p.x, p.y, p.r);
       if (p.team === 'hero') {
-        if (!(h.cds.scald > 0) && p.hit.hazard && p.kind === 'fire' && h.dead <= 0 && h.ghost <= 0 && inShape(s, h.x, h.y, -3)) {
+        if (!(h.cds.scald > 0) && p.hit.hazard && !p.hit.facility && p.kind === 'fire' && h.dead <= 0 && h.ghost <= 0 && inShape(s, h.x, h.y, -3)) {
           this.heroDot(2.4 * foeDmg(this.zoneLevel()), 'fire');
           h.cds.scald = p.every * 0.95;
         }
         if (p.kind === 'bell') this.fx({ k: 'bell', x: p.x, y: p.y, r: p.r });
         if (p.kind === 'smoke' && inShape(s, h.x, h.y, 0)) this.heal(this.stats.hp * 0.03);
-        for (const f of this.foesNear(p.x, p.y, p.r + 30)) if (f.state !== 'dead' && f.state !== 'sleep' && inShape(s, f.x, f.y, f.r)) { if (p.hit.dmg > 0) {
+        for (const f of this.foesNear(p.x, p.y, p.r + 30)) if (f.state !== 'dead' && f.state !== 'sleep' && inShape(s, f.x, f.y, f.r)) { if (p.hit.ground && f.z > 12 || p.hit.solid && FOES[f.kind].sound === 'ghost') continue; if (p.hit.dmg > 0) {
           // 重なった火や沼は、一つ分だけ焼く。据えた鐘だけは、置いた数だけ鳴る。
           if (p.kind !== 'bell') { if (f.cds[`on.${p.kind}`] > 0) continue; f.cds[`on.${p.kind}`] = p.every * 0.95; }
           hitFoe(this, f, { ...p.hit, far: true, stop: 0, ...(p.kind === 'bell' ? {} : { quiet: true }) }, p.x, p.y);

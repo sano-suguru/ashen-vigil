@@ -1,0 +1,201 @@
+import { expect, test } from 'vitest';
+import { arena, foe, run, wear } from '../helpers/game';
+import { addStruct, build, cannotBuild, moveStructure, ringShelter, scrap, upgrade } from '../../src/game/base';
+import { startHorde } from '../../src/game/hordes';
+import { FIRE_MAX } from '../../src/game/kindling';
+import { hitFoe } from '../../src/game/combat';
+import { crossWall, rebound } from '../../src/game/ballistics';
+import type { Game } from '../../src/game/game';
+import type { BuildKind } from '../../src/game/types';
+import { WALLED } from '../../src/world/zone';
+
+const C = 2048;
+function yard(raid = true) {
+  const g = arena();
+  g.homeZone = g.zone;
+  g.zone.marks.set('lamp', { x: C, y: C });
+  if (raid) {
+    g.plan = { day: 1, kind: 'herd', roads: [0, 1], lead: null, big: false };
+    g.horde = startHorde(g, g.plan);
+    g.horde.spawnT = 60;
+  }
+  return g;
+}
+function place(g: Game, k: BuildKind, x: number, y: number, rot = 0) {
+  const b = addStruct(g, k, C + x, C + y, rot, 2);
+  b.cd = 0;
+  return b;
+}
+function dummy(g: Game, k: string, dx: number, dy: number) {
+  const f = foe(g, k, dx, dy, { still: true, hp: 9999 });
+  f.horde = true;
+  return f;
+}
+
+test('移設中は足跡を残す。壁を回すと隣の壁と自分の新しい向きだけが残る', () => {
+  const g = yard(false), b = place(g, 'wall', 180, 100), q = place(g, 'wall', 180, 165);
+  g.store.stone = 0; b.hp = b.max * 0.6;
+  const hp = b.hp, before = g.zone.nav.slice(), stamp = g.zone.navStamp;
+  expect(cannotBuild(g, 'wall', b.x, b.y, Math.PI / 2, b)).toBe('');
+  expect(g.zone.navStamp).toBe(stamp);
+  expect(moveStructure(g, b, q.x, q.y, 0)).toBe(false);
+  expect(g.zone.nav.every((v, i) => v === before[i])).toBe(true);
+  expect(moveStructure(g, b, C + 250, C + 120, Math.PI / 2)).toBe(true);
+  expect(g.zone.free(C + 180, C + 100)).toBe(true);
+  for (const p of [b, q]) expect(g.zone.nav[g.zone.cellOf(p.x, p.y)]).toBe(WALLED);
+  expect(b).toMatchObject({ level: 2, hp, rot: Math.PI / 2 });
+  expect(g.store.stone).toBe(0);
+  expect(g.structs.length).toBe(2);
+});
+
+test('上限の見張り台も無償で移せる。寄せの最中と、片付けた後には移せない', () => {
+  const g = yard(), b = place(g, 'tower', 270, 150);
+  place(g, 'tower', 158, 190); place(g, 'tower', 263, 42);
+  g.store.wood = g.store.stone = 999;
+  expect(upgrade(g, b)).toBe(false);
+  expect(moveStructure(g, b, C + 330, C, 0)).toBe(false);
+  g.horde!.lull = 10;
+  expect(build(g, 'tower', C + 330, C, 0)).toBeNull();
+  g.store.wood = g.store.stone = 0;
+  expect(moveStructure(g, b, C + 330, C, 0)).toBe(true);
+  scrap(g, b); const wood = g.store.wood; scrap(g, b);
+  expect(g.store.wood).toBe(wood);
+  expect(moveStructure(g, b, C + 240, C, 0)).toBe(false);
+});
+
+test('守り火は直接当てて補う。多段・残り火・施設は補給を繰り返せない', () => {
+  const g = yard(), f = dummy(g, 'zombie', 75, 0), hd = g.horde!;
+  const b = place(g, 'spikes', 75, 0);
+  hd.fire = 0;
+  run(g, 2);
+  expect(f.hp).toBe(f.max);
+  expect(hd.fire).toBe(0);
+  for (let i = 0; i < 6; i++) hitFoe(g, f, { type: 'pierce', basic: true, dmg: 1 }, C, C);
+  expect(hd.fire).toBe(10);
+  b.cd = 0; run(g, 1);
+  expect(hd.fire).toBe(9);
+  expect(f.cds.puncture).toBeGreaterThan(0);
+  run(g, 25);
+  hitFoe(g, f, { type: 'fire', dmg: 5, quiet: true, skill: 'nova' }, C, C);
+  hitFoe(g, f, { type: 'fire', dmg: 5, hazard: true, facility: 'firepot' }, C, C);
+  expect(hd.fire).toBe(9);
+  hitFoe(g, f, { type: 'holy', dmg: 5, skill: 'smite' }, C, C);
+  expect(hd.fire).toBe(19);
+  expect(hd.fire).toBeLessThan(FIRE_MAX);
+});
+
+test('見張り台は群れを越えて鴉を狙う。足場は回らず、射手の向きと矢の高さが変わる', () => {
+  const g = yard(), b = place(g, 'tower', 74, 0, Math.PI / 3);
+  const close = dummy(g, 'zombie', 150, 0), bird = dummy(g, 'crow', 278, 0);
+  run(g, 2);
+  expect(b.aim?.id).toBe(bird.id);
+  expect(b.rot).toBe(Math.PI / 3); expect(b.heading).toBeCloseTo(0);
+  run(g, 15);
+  const s = g.shots.find(s => s.quarry === bird.id)!;
+  expect(s.z).toBeGreaterThan(60);
+  run(g, 12); expect(s.z).toBeLessThan(60);
+  run(g, 12);
+  expect(bird.hp).toBeLessThan(bird.max);
+  expect(bird.mark).toBeGreaterThan(1);
+  expect(bird.slow).toBeGreaterThan(0);
+  expect(close.hp).toBe(close.max);
+});
+
+test('弩は盾を含む列を選び、巻き上げてから四体まで射抜く。装備の分裂は移らない', () => {
+  const g = yard(), b = place(g, 'ballista', 90, 0);
+  wear(g, 'bow', 'weapon', { virtues: ['bank', 'fork'] });
+  const bird = dummy(g, 'crow', 120, -52);
+  const line = [166, 200, 239, 287, 318].map((x, i) => dummy(g, i === 2 ? 'deadknight' : 'zombie', x, 0));
+  line[2].guard = 0.9; line[2].heading = Math.PI;
+  run(g, 10);
+  expect(b.aim?.id).toBe(line[2].id);
+  expect(g.shots.length).toBe(0);
+  run(g, 23);
+  expect(g.shots[0].hit).toMatchObject({ facility: 'ballista', bypass: true });
+  expect(g.shots[0].split).toBeFalsy();
+  run(g, 34);
+  expect(line.map(f => f.hp < f.max)).toEqual([true, true, true, true, false]);
+  expect(bird.hp).toBe(bird.max);
+  expect(g.horde!.fire).toBe(FIRE_MAX - 2);
+});
+
+test('ねじり紐は攻撃を受けた敵を優先して壁へ縫い止める。主人公の攻撃には数えない', () => {
+  const g = yard(), f = dummy(g, 'zombie', 192, 0);
+  g.flags['salvage:field'] = 1;
+  const b = place(g, 'ballista', 94, 0);
+  place(g, 'wall', 224, 0, Math.PI / 2);
+  const other = dummy(g, 'zombie', 138, 43);
+  hitFoe(g, f, { type: 'cut', basic: true, dmg: 2 }, C, C);
+  const dealt = g.tally.dealt;
+  run(g, 2);
+  expect(b.aim?.id).toBe(f.id);
+  run(g, 62);
+  expect(f.root).toBeGreaterThan(0); expect(f.cds.impactLock).toBeGreaterThan(0);
+  expect(other.hp).toBe(other.max);
+  expect(g.tally.dealt).toBe(dealt);
+  expect(g.takeFx().some(e => e.k === 'slam')).toBe(true);
+});
+
+test('押し込めば深く刺さる。漁網は地上の敵だけを留め、連続では縛れない', () => {
+  const trial = (push: number) => {
+    const g = yard(), f = dummy(g, 'zombie', 116, 0), air = dummy(g, 'crow', 125, -19), ghost = dummy(g, 'wraith', 125, 17);
+    g.flags['salvage:marsh'] = 1;
+    place(g, 'spikes', 124, 0);
+    hitFoe(g, f, { type: 'blunt', basic: true, dmg: 1, push }, C, C);
+    const hp = f.hp;
+    run(g, 2);
+    expect(air.hp).toBe(air.max); expect(ghost.hp).toBe(ghost.max);
+    const net = f.root, dmg = hp - f.hp;
+    run(g, 135);
+    expect(f.root).toBeLessThanOrEqual(0);
+    expect(g.takeFx().filter(e => e.k === 'ensnare').length).toBe(1);
+    return { net, dmg };
+  };
+  const walked = trial(0), driven = trial(135);
+  expect(walked.net).toBeGreaterThan(1);
+  expect(driven.net).toBeGreaterThan(2);
+  expect(driven.dmg).toBeGreaterThan(walked.dmg * 3);
+});
+
+test('耐火煉瓦の油火は着火地点までの地上を焼く。飛行中の敵、霊、本人は無傷', () => {
+  const g = yard(), f = dummy(g, 'zombie', 136, 0), near = dummy(g, 'zombie', 53, 0);
+  const air = dummy(g, 'crow', 136, 13), ghost = dummy(g, 'wraith', 136, -15);
+  place(g, 'firepot', 22, 0); g.flags['salvage:high'] = 1;
+  hitFoe(g, f, { type: 'fire', skill: 'nova', dmg: 2 }, C, C);
+  const hp = g.hero.hp;
+  run(g, 90);
+  expect(g.patches.filter(p => p.hit.facility === 'firepot').length).toBeGreaterThanOrEqual(4);
+  expect(near.hp).toBeLessThan(near.max);
+  expect(air.hp).toBe(air.max); expect(ghost.hp).toBe(ghost.max);
+  expect(g.hero.hp).toBe(hp);
+});
+
+test('青銅の舌は聖灯の近くで回避すると鳴る。味方の矢と外の弾は残り、二灯でも連打できない', () => {
+  const g = yard(), a = dummy(g, 'archer', 96, 18), b = dummy(g, 'archer', 245, 0);
+  place(g, 'holylamp', 80, 0); place(g, 'holylamp', 46, -70);
+  g.flags['salvage:city'] = 1;
+  g.foeShot(a, 0, 42, 1, 'pierce', 'arrow');
+  g.foeShot(b, 0, 42, 1, 'pierce', 'arrow');
+  const own = g.shoot({ x: C, y: C + 22, vx: 60, vy: 0, z: 12, team: 'hero', hit: { type: 'pierce', dmg: 3 }, look: 'arrow', life: 1, r: 4, pierce: 0, chain: 0, home: 0, ret: false });
+  run(g, 3, { dodge: true, mx: 1 });
+  expect(g.shots.length).toBe(2);
+  expect(g.shots.some(s => s.from === b.id)).toBe(true); expect(g.shots).toContain(own);
+  expect(a.mark).toBeGreaterThan(3.5);
+  g.foeShot(a, 0, 42, 1, 'pierce', 'arrow'); ringShelter(g);
+  expect(g.shots.length).toBe(3);
+  expect(g.takeFx().filter(e => e.k === 'sanctuary').length).toBe(1);
+});
+
+test.each([Math.PI / 2, Math.PI * 3 / 8, -Math.PI / 4])('バウンド弾は建築中に示した反射角で跳ね、分裂は一度に二つまで　%f', rot => {
+  const g = yard();
+  place(g, 'wall', 110, 0, rot);
+  const s = g.shoot({ x: C + 135, y: C, vx: 400, vy: 0, z: 13, team: 'hero', hit: { type: 'pierce', dmg: 3 }, look: 'arrow',
+    life: 1, r: 4, pierce: 0, chain: 0, home: 0, ret: false, split: true, banks: 2 });
+  expect(crossWall(g, s, C + 70, C)).toBe(false);
+  expect(s.banks).toBe(1);
+  expect(s.vx).toBeCloseTo(400 * Math.cos(rebound(0, rot)));
+  expect(s.vy).toBeCloseTo(400 * Math.sin(2 * rot));
+  expect(s.hit.bypass).toBe(true);
+  expect(g.shots.length).toBe(3);
+  expect(g.shots.every(q => !q.split)).toBe(true);
+});

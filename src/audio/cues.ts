@@ -19,6 +19,7 @@ const STIR: Record<Signal, Cue> = {
 };
 const CUES: Record<string, Cue | readonly Cue[]> = {
   axle: ['axle', 0.43, 0.69], deathbell: ['bell_low', 0.51, 1.2],
+  watchshot: ['watch_bow', 0.58, 0.15], ensnare: ['net', 0.62, 0.26], sanctuary: ['clapper', 0.71, 0.4],
   downwind: ['crosswind', 0.9, 2.1],
   joint: ['string_snap', 0.87, 0.12], sickle: ['grain_cut', 0.7, 0.19], gnaw: ['skitter', 0.55, 0.14],
   towline: ['tension', 0.76, 0.15], pipes: ['air_pipe', 0.81, 0.21], splash: ['keel_step', 0.51, 0.22],

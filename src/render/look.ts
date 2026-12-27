@@ -1,7 +1,7 @@
 // 規則の中の動作（Act・Foe の pose）から、描く姿を選ぶ。規則は姿の枚数を知らない。
 import { bonesFigure, bossFigure, bossFrames, heroFigure, residentFigure, shadeFigureOf, undeadFigure, undeadFrames, viewStep, warriorFigure, worldStep } from '../art/figures';
 import { EMERGE_KINDS, EMERGE_ENDS, type Job, type ResidentLook, type Sprite, type UndeadKind, type UndeadVariant } from '../art/kinds';
-import type { Ally, Body, Foe, Item } from '../game/types';
+import type { Ally, Body, Foe, Item, Structure } from '../game/types';
 import type { Game } from '../game/game';
 import { BOSS_ART } from '../art/stack/boss';
 import { ARMS } from '../art/stack/arms';
@@ -139,6 +139,15 @@ export function allyShown(g: Game, a: Ally, cam: number, time: number): Shown {
   if (a.kind === 'thrall') return { sp: undeadFigure('skeleton', step, a.poseT < a.poseDur && a.pose === 'emerge' ? 'emerge' : a.pose === 'attack' ? 'attack' : 'walk', a.pose === 'emerge' ? Math.floor((a.poseT / a.poseDur) * 6) : fr), scale: 1 };
   if (a.kind === 'shade') return { sp: shadeFigureOf(NPC_LOOKS.lookout, step, a.pose === 'attack' ? 'attack' : a.moving ? 'walk' : 'idle', a.pose === 'attack' || a.moving ? fr : Math.floor(time * 1.4)), scale: 1 };
   return { sp: heroFigure(NPC_LOOKS[a.kind] ?? NPC_LOOKS.lookout, 'shield', 'spear', step, a.pose === 'attack' ? 'attack' : a.moving ? 'walk' : 'idle', a.pose === 'attack' ? fr : a.moving ? fr : Math.floor(time * 1.4)), scale: 1 };
+}
+
+const WATCH_GEAR: Gear = { arm: 'bow0', fam: 'bow', tier: 0, head: 'helm', headTier: 0, body: 'leather', bodyTier: 0, hands: 0, feet: 0 };
+
+/** 床は動かさず、胸壁の内側で射手だけが狙いを移す。 */
+export function watchman(b: Structure, cam: number, time: number): Sprite {
+  const step = viewStep(worldStep(b.heading ?? b.rot), cam);
+  const frame = b.aim ? 0 : b.heading === undefined ? -1 : b.cd > 0.89 ? 1 : b.cd > 0.72 ? 2 : b.cd > 0.55 ? 3 : -1;
+  return warriorFigure('watch', step, frame < 0 ? 'idle' : 'attack', frame < 0 ? Math.floor(time * 1.6) : frame, WATCH_GEAR);
 }
 
 export function npcShown(id: string, heading: number, cam: number, time: number): Sprite {

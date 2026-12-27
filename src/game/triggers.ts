@@ -1,4 +1,5 @@
 // 能力・固有装備・宿した穢れの、当てた時・倒した時・打たれた時の効き。
+import { rekindle } from './kindling';
 import type { Game } from './game';
 import type { Foe, Hit, Wound } from './types';
 import { circle, strike, hitFoe } from './combat';
@@ -7,6 +8,11 @@ import { virtueOnHit, virtueOnHurt, virtueOnKill } from './virtues';
 import { hypot } from '../core/math';
 
 export function onHeroHit(g: Game, f: Foe, h: Hit, dmg: number, crit: boolean): void {
+  if (g.horde) {
+    rekindle(g, f, h);
+    if ((h.basic || h.skill) && Math.abs(h.push ?? 0) > 60) f.cds.driven = 0.5;
+    if (!h.quiet && (h.type === 'fire' || h.burn)) f.cds.flare = 1.2;
+  }
   g.tally.dealt += dmg; g.probe?.(f, h, dmg);
   if (!h.far) { g.focus = f.id; g.focusT = 5; }
   if (h.basic) g.gainSpirit(4 + g.stats.spiritHit);

@@ -17,7 +17,8 @@ import { AIMS, affixRoom, bind, canAim, change, changeCost, commission, commissi
 import { BUILDS, BUILD_KINDS, MAX_BUILD_LEVEL, upgradeCost } from '../game/builds';
 import { canSave } from '../game/save';
 import { afford, repairAll, repairCost, upgrade } from '../game/base';
-import { hordeKind, pressed } from '../game/hordes';
+import { hordeKind, nextRoads, roadsTo, pressed } from '../game/hordes';
+import { FIRE_MAX, armed, COST } from '../game/kindling';
 import { hourName, DAY_LEN } from '../game/clock';
 import { HARDNESS, xpNeed } from '../game/scale';
 import { skillReady } from '../game/hero';
@@ -36,6 +37,13 @@ import { Vessel } from './vessel';
 import { costRow, itemCard, itemIcon, skillFacts } from './describe';
 import { MapView, mark } from './map';
 import { ACTIONS, keyName, resetKeys, saveSettings, type Action, type Settings } from '../settings';
+
+const SALVAGE: Partial<Record<BuildKind, [string, string, string, string]>> = {
+  ballista: ['field', '古戦場', 'ねじり紐', '自分が攻撃を当てた敵に太矢を放つと、壁に縫い止める。'],
+  spikes: ['marsh', '沼の渡し場', '漁網', '小さな敵の足を絡め取る。押し込むと長く留める。'],
+  firepot: ['high', '灰の荒野', '耐火煉瓦', '自分が火を当てた敵まで油に火が走る。'],
+  holylamp: ['city', '市内の葬列', '青銅の舌', '近くで回避すると鐘が鳴り、敵の弾を消す。'],
+};
 
 export interface UiHost {
   settings: Settings;
@@ -69,7 +77,7 @@ export class Ui {
   private forgeBase = 'sword';
   private speech: { name: string; lines: readonly string[]; i: number; x: number; y: number } | null = null;
   /** 建てる画面：置く物と向き。 */
-  building: { kind: BuildKind; rot: number } | null = null;
+  building: { kind: BuildKind; rot: number; moving?: Structure } | null = null;
   hover: Structure | null = null;
   why = '';
   private waitKey: Action | null = null;
@@ -81,6 +89,8 @@ export class Ui {
   private bars = el('div', 'dock'); private blood = new Vessel('blood'); private lamp = new Vessel('lamp'); private hpT = el('div', 'num hp'); private spT = el('div', 'num sp'); private xp = el('div', 'fill xp');
   private slots: { e: HTMLElement; im: HTMLImageElement; cd: HTMLElement; key: HTMLElement; id: string }[] = [];
   private flask = el('div', 'slot flask', img(miscIcon('flask'))); private flaskN = el('div', 'n'); private lv = el('div', 'lv'); private sky = el('div', 'sky', el('i'));
+  private coals = el('div', 'fill');
+  private fire = el('div', 'coals sub', '守り火', el('div', 'fuel', this.coals), el('span', '', '攻撃を当てて補う'));
   private big = el('div', 'bossbar'); private bigName = el('div', 'nm'); private bigFill = el('div', 'fill hp'); private bigLate = el('div', 'fill late'); private bigLag = 1; private bigNote = el('div', 'sub');
   private toast = el('div', 'toasts'); private log = el('div', 'log'); private prompt = el('div', 'prompt'); private say = el('div', 'speech iron');
   private hint = el('div', 'hint'); private build = el('div', 'buildbar'); private veil = el('div', 'veil'); private hurt = el('div', 'hurt'); private title = el('div', 'bigtitle');
@@ -93,7 +103,7 @@ export class Ui {
     for (let i = 0; i < 6; i++) { const im = img(''), cd = el('div', 'cd'), key = el('div', 'key'), e = el('div', 'slot', im, cd, key); this.slots.push({ e, im, cd, key, id: '' }); skills.append(e); }
     this.flask.append(this.flaskN, el('div', 'key')); skills.append(this.flask);
     this.bars.append(this.blood.canvas, this.lamp.canvas, this.hpT, this.spT, skills, this.lv, el('div', 'xpbar', this.xp));
-    this.big.append(this.bigName, el('div', 'crest', el('div', 'bar', this.bigLate, this.bigFill)), this.bigNote);
+    this.big.append(this.bigName, el('div', 'crest', el('div', 'bar', this.bigLate, this.bigFill)), this.bigNote, this.fire);
     this.root.append(this.hurt, this.top, this.side, this.big, this.log, this.toast, this.title, this.hint, this.prompt, this.say, this.bars, this.build, this.veil);
   }
 
@@ -141,7 +151,16 @@ export class Ui {
     // 主と大群の棒。
     const b = g.boss, hd = g.horde;
     this.big.hidden = !b && !hd; const bk = hd ? hd.hp / hd.max : b ? b.hp / b.max : 1; this.bigLag = bk > this.bigLag ? bk : Math.max(bk, this.bigLag - real * 0.25); width(this.bigLate, this.bigLag);
-    if (hd) { text(this.bigName, hordeKind(hd.kind).name); width(this.bigFill, hd.hp / hd.max); cls(this.bigFill, 'lamp', true); text(this.bigNote, hd.lull > 0 ? `静まっている　あと ${Math.ceil(hd.lull)} 秒　／　直す・置く・灯に触れて迎える` : `${hd.bout + 1} / ${hd.bouts.length} の寄せ　／　残る死者 ${hd.left.length + g.foes.filter((f) => f.horde && f.state !== 'dead').length}`); } else if (b) { text(this.bigName, b.name ?? BOSSES[b.boss!]?.title ?? ''); width(this.bigFill, b.hp / b.max); cls(this.bigFill, 'lamp', false); text(this.bigNote, b.cds.arrived > 0 ? BOSSES[b.boss!].line : ''); }
+    this.fire.hidden = !hd || !g.structs.some(armed);
+    if (hd) {
+      text(this.bigName, hordeKind(hd.kind).name);
+      width(this.bigFill, hd.hp / hd.max); cls(this.bigFill, 'lamp', true);
+      width(this.coals, hd.fire / FIRE_MAX); cls(this.fire, 'dying', hd.fire < 10);
+      const left = hd.left.length + hd.coming + g.foes.reduce((n, f) => n + (f.horde && f.state !== 'dead' ? 1 : 0), 0)
+        + (hd.bout === hd.bouts.length - 1 && !hd.led ? 1 : 0);
+      text(this.bigNote, hd.lull > 0 ? `次は${roadsTo(nextRoads(hd))}から　あと ${Math.ceil(hd.lull)} 秒　${keyName(k.build)} で備える`
+        : `${hd.bout + 1} / ${hd.bouts.length} の寄せ　／　残る死者 ${left}`);
+    } else if (b) { text(this.bigName, b.name ?? BOSSES[b.boss!]?.title ?? ''); width(this.bigFill, b.hp / b.max); cls(this.bigFill, 'lamp', false); text(this.bigNote, b.cds.arrived > 0 ? BOSSES[b.boss!].line : ''); }
     // 触れる物の案内。
     const n = g.near, at = n?.spot ?? n?.portal ?? n?.struct ?? n?.drop;
     if (at && !this.paused && !this.speech && h.dead <= 0) {
@@ -228,8 +247,15 @@ export class Ui {
     if (code === k.build && g.zone.id === 'home' && !pressed(g) && g.hero.dead <= 0) { this.building = this.building ? null : { kind: 'palisade', rot: 0 }; this.speech = null; return true; }
     if (this.building) {
       const n = /^Digit(\d)$/.exec(code), i = n ? (+n[1] + 9) % 10 : -1;
-      if (i >= 0 && BUILD_KINDS[i]) { this.building.kind = BUILD_KINDS[i]; return true; }
+      if (i >= 0 && BUILD_KINDS[i]) { delete this.building.moving; this.building.kind = BUILD_KINDS[i]; return true; }
       if (code === k.s4) { this.building.rot += Math.PI / 8; return true; }
+      if (code === k.s3 && this.hover) {
+        if (this.hover.hp > 0) {
+          this.building = { kind: this.hover.kind, rot: this.hover.rot, moving: this.hover };
+          this.hover = null;
+        } else this.host.sound('deny');
+        return true;
+      }
       if (code === k.s2 && this.hover) { if (!upgrade(g, this.hover)) this.host.sound('deny'); return true; }
       if (code === k.s6) { repairAll(g); return true; }
       return false;
@@ -558,14 +584,38 @@ export class Ui {
   // ───── 建てる
 
   private buildBar(): void {
-    const g = this.g!, b = this.building; this.build.hidden = !b; if (!b) { this.hover = null; return; }
-    const k = this.host.settings.keys, h = this.hover, key = `${b.kind}|${Object.values(g.store).join()}|${this.why}|${h?.id}|${h?.level}|${h?.hp}`;
-    if (this.lastText === key) return; this.lastText = key;
-    const d = BUILDS[b.kind];
-    this.build.replaceChildren(el('div', 'pal', ...BUILD_KINDS.map((q, i) => { const e = btn([img(buildIcon(q), 'mark'), i < 10 ? el('span', 'kbd', String((i + 1) % 10)) : null, el('span', 'small', BUILDS[q].name)], () => { b.kind = q; }, q === b.kind ? 'sel' : '', !afford(g.store, BUILDS[q].cost)); e.onclick = () => { b.kind = q; }; return e; })),
-      el('div', 'inf', el('div', '', el('b', '', d.name), `　${d.desc}`), el('div', '', costRow(d.cost, g.store), this.why ? el('span', 'down', `　${this.why}`) : null),
-        h ? el('div', 'gold', `${BUILDS[h.kind].name}　レベル ${h.level}　`, h.level < MAX_BUILD_LEVEL ? `${keyName(k.s2)} で鍛える ` : '', h.level < MAX_BUILD_LEVEL ? costRow(upgradeCost(h.kind, h.level), g.store) : null, '　右ボタンで片付ける') : null,
-        el('div', 'small keys', ...['左ボタンで置く（押したまま続ける）', `${keyName(k.s4)}・ホイールで回す`, `${keyName(k.s6)} ですべて直す`, `${keyName(k.build)} で終える`].map((t) => el('span', '', t)))));
+    const g = this.g!, b = this.building;
+    this.build.hidden = !b;
+    if (!b) { this.hover = null; this.lastText = ''; return; }
+    const k = this.host.settings.keys, h = this.hover, m = b.moving;
+    const key = `${b.kind}|${Object.values(g.store).join()}|${this.why}|${h?.id}|${h?.level}|${h?.hp}|${m?.id}`;
+    if (this.lastText === key) return;
+    this.lastText = key;
+    const sel = h ? h.kind : b.kind, d = BUILDS[sel];
+    const pick = (kind: BuildKind) => { delete b.moving; b.kind = kind; };
+    // 素材がなくても、何に効くかと、どこへ部材を探しに行けるかは読める。
+    const palette = el('div', 'pal', ...BUILD_KINDS.map((q, i) =>
+      btn([img(buildIcon(q), 'mark'), i < 10 ? el('span', 'kbd', String((i + 1) % 10)) : null, el('span', 'small', BUILDS[q].name)],
+        () => pick(q), q === b.kind ? 'sel' : afford(g.store, BUILDS[q].cost) ? '' : 'short')));
+    const info = el('div', 'inf', el('div', '', el('b', 'gold', m ? `移設　${d.name}　レベル ${m.level}` : d.name), `　${d.desc}`));
+    const part = SALVAGE[sel];
+    const power = COST[sel as keyof typeof COST];
+    const from = part && g.flags[`salvage:${part[0]}`];
+    if (power) info.append(el('div', 'small', `守り火 ${power}　`, part
+      ? from ? el('span', 'gold', `${part[2]}　${part[3]}`) : `${part[1]}で${part[2]}を探すと強化できる。`
+      : '通常攻撃や技を当てると、すべての仕掛けに火が戻る。'));
+    if (d.walls === 'wall') info.append(el('div', 'small', g.flag('v.bank') ? '点線は自分の立つ所から壁の中央を射たときのバウンド。'
+      : 'バウンドの矢は壁の向きで跳ねる。突き飛ばした敵をぶつける場所にもなる。'));
+    if (h) {
+      const can = h.level < MAX_BUILD_LEVEL;
+      info.append(el('div', '', `レベル ${h.level}　${Math.ceil(100 * h.hp / h.max)}％　`,
+        can ? `${keyName(k.s2)} 鍛える ` : '', can ? costRow(upgradeCost(h.kind, h.level), g.store) : null,
+        h.hp > 0 ? `　${keyName(k.s3)} 移す` : '　壊れている', '　右ボタン 片付ける'));
+    } else info.append(el('div', '', m ? '材料不要。耐久とレベルはそのまま。' : costRow(d.cost, g.store),
+      this.why ? el('span', 'down', `　${this.why}`) : null));
+    info.append(el('div', 'small keys', ...[m ? '左ボタンで移す　右で取消' : '左ボタンで置く',
+      `${keyName(k.s4)}・ホイールで回す`, `${keyName(k.s6)} ですべて直す`, `${keyName(k.build)} で終える`].map(t => el('span', '', t))));
+    this.build.replaceChildren(palette, info);
   }
 
   // ───── 休止と設定

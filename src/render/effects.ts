@@ -103,6 +103,19 @@ export class Effects {
     }
     if (e.k === 'hit') { this.hit(e, g); return; }
     if (e.k === 'stain') { this.stain(x, y, 7, 'ichor', 6); return; }
+    if (e.k === 'sanctuary') {
+      this.puff(x, y, 22, 8, [244, 220, 161], { v: 110, up: 18, drag: 2.1, grav: 156, glow: 0.35, life: 0.5 });
+      return;
+    }
+    if (e.k === 'ballista' || e.k === 'watchshot') {
+      const watch = e.k === 'watchshot';
+      this.puff(x, y, watch ? 91 : 13, watch ? 3 : 5, watch ? [206, 195, 153] : [177, 139, 92], { dir: a, spread: 1.4, up: 32,
+        v: watch ? 48 : 106, grav: 193, life: 0.26, s: 1.1 });
+      return;
+    }
+    if (e.k === 'ensnare') {
+      this.puff(x, y, 1, 7, [190, 166, 122], { up: 59, v: 27, grav: 243, life: 0.37 }); return;
+    }
     if (e.k === 'gust') {
       this.puff(x, y, 15, this.calm ? 3 : 7, [211, 204, 176], { dir: a, spread: 0.05, r: 14, up: 14, v: r, drag: 0.3, grav: 26, s: 1.22, life: 0.84 });
       return;

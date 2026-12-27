@@ -14,6 +14,7 @@ import { B_ASH, B_FOREST, B_HIGH, B_SWAMP } from '../world/terrain';
 import type { ModelName } from '../art/models';
 import type { Sprite } from '../art/kinds';
 import { beginFrame, clearFigures } from '../art/figures';
+import { rebound } from '../game/ballistics';
 import { traces } from './traces';
 import { barrierCel, buriedBlade } from './relic-art';
 import { Post, fogMap } from './post';
@@ -40,13 +41,19 @@ import { LOW_CUE, bellCel, cueOf, fireCel, flyCel, glintCel, hemCel, kegCel, lan
 import { billCel, glassCel } from './boons';
 import { LAND_KINDS } from '../world/land';
 import { Xray, XRAY_ALLY, XRAY_FOE, XRAY_HERO } from './xray';
-import { allyShown, bodyShown, fallen, foeShown, heroShown, npcShown } from './look';
+import { allyShown, bodyShown, fallen, foeShown, heroShown, npcShown, watchman } from './look';
 import type { FrameProf } from './prof';
 
 /** 画面のピクセルで大きさを決める物の、基準のウィンドウの高さ（2 倍の細かさで描いた時を 1 とする）。 */
 const NUM_RGB: Record<string, string> = { cut: '236,230,214', pierce: '236,206,198', blunt: '216,200,168', fire: '255,160,80', holy: '255,232,160', taint: '180,208,120' };
 const VIEW_REF_H = 860, MAX_LIGHTS = 16;
 /** 高くて主人公を隠す物。隠した時は、主人公の形を半ば抜く。 */
+// 台上の火籠は床の北西隅。台の向きだけに従い、射手が振り向いても動かない。
+const watchFire = (b: Structure) => {
+  const u = 12.5 * Math.cos(b.rot), w = 12.5 * Math.sin(b.rot);
+  return { x: b.x - u + w, y: b.y - w - u, z: 94 };
+};
+
 const HIDES = new Set<string>([...LAND_KINDS, 'tree', 'ruin', 'landmark', 'townmark', 'execution', 'house', 'townhouse', 'chapel', 'citywall', 'walltower', 'citygate', 'cathedral', 'markethall', 'belltower', 'colossus', 'colonnade', 'sanctumwall', 'oratory', 'lychgate', 'smithy', 'watchtower', 'stonewall', 'palisade', 'cryptgate', 'burnthouse', 'woodchapel', 'pyre', 'lordpyre', 'rock']);
 /** 風にしなる物。 */
 const FLEX: Record<string, number> = { tree: 0.5, bush: 0.6, reeds: 1.2, tuft: 1 };
@@ -246,6 +253,7 @@ export class Renderer {
     if (this.sun.k > 0.02) { for (const d of list) d.shadow?.(); this.sunShadows.draw(ctx, this.sun, this.ground, this.dpr); }
     pm('日の影');
     for (const d of list) d.draw();
+    if (v.ghost) this.drawRebound(g, v.ghost, px);
     pm('物と人物');
     const sc = this.nrmK;
     p.emission.additive();
@@ -344,7 +352,7 @@ export class Renderer {
     for (const p of g.movingProps) if (inView(view, p.x, p.y, 95)) this.pushModel(out, p.kind as ModelName, p.v, p.x, p.y, p.dir, propScale(p.kind, p.v), 0, hk, prefetch, 0, p.z ?? 0);
     this.collectSpots(g, view, out, hk, v);
     if (z.id === 'home') for (const b of g.structs) if (inView(view, b.x, b.y, 170)) this.pushStruct(out, b, hk, v.time);
-    if (v.ghost) { const q = v.ghost, d = BUILDS[q.kind]; out.push({ key: cam.flatY(q.x, q.y), draw: () => { this.normals = false; this.model(this.structModel(q.kind), d.variant, q.x, q.y, cam.angle + q.rot, 0, 1, propScale(d.model), q.ok ? 0.75 : 0.35); this.normals = true; } }); }
+    if (v.ghost) { const q = v.ghost, d = BUILDS[q.kind]; out.push({ key: cam.flatY(q.x, q.y), draw: () => { this.normals = false; this.model(this.structModel(q.kind), d.variant, q.x, q.y, cam.angle + q.rot - (q.kind === 'ballista' ? Math.PI / 2 : 0), 0, 1, propScale(d.model), q.ok ? 0.75 : 0.35); this.normals = true; } }); }
     if (v.scenery) { if (v.keeper) this.pushFigure(out, h, () => ({ sp: heroShown(g, cam.angle, v.time), scale: 1 }), h.x, h.y, 0, null, 0); return out; }
     for (const ghost of this.fx.fading) {
       const { kind, x, y, heading, t, life } = ghost;
@@ -421,10 +429,14 @@ export class Renderer {
     const { cam } = this, d = BUILDS[b.kind], name = this.structModel(b.kind), scale = propScale(d.model), key = cam.flatY(b.x, b.y);
     const v = b.kind === 'smithy' ? Math.min(2, b.level >> 1) : b.kind === 'palisade' ? (b.level > 2 ? 1 : 0) : b.kind === 'wall' ? (b.level > 2 ? 1 : 0) : b.kind === 'gate' ? 0 : d.variant;
     const ruin = b.hp <= 0 ? 1 : Math.max(0, 0.9 - b.hp / b.max) * 0.95, shake = b.hitT > 0 ? Math.sin(time * 90) * 1.2 * Math.min(1, b.hitT * 6) : 0;
-    const angle = cam.angle + (b.kind === 'ballista' ? b.rot + Math.PI / 2 : b.rot);
+    const angle = cam.angle + (b.kind === 'ballista' ? (b.heading ?? b.rot) - Math.PI / 2 : b.rot);
     out.push({ key, draw: () => this.model(name, v, b.x + shake, b.y, angle, Math.round(ruin * 4) / 4, 1, scale, 1, key > hk && HIDES.has(name)), shadow: () => this.sunShadows.model(this.sun, name, v, b.x, b.y, angle, Math.round(ruin * 4) / 4, 1, scale) });
-    if (b.hp > 0 && (b.kind === 'brazier' || b.kind === 'holylamp' || b.kind === 'firepot')) out.push({ key: key + 0.1, draw: () => this.flame(b.x, b.y, b.kind === 'holylamp' ? 15 : b.kind === 'firepot' ? 9 : 11, time + b.id, b.kind === 'brazier' ? 1.3 : 0.8) });
-    if (b.hp > 0 && b.kind === 'tower') this.pushFigure(out, b, () => ({ sp: npcShown('lookout', b.rot, cam.angle, time), scale: 1 }), b.x, b.y, 62, null, 0);
+    if (b.hp > 0 && (b.kind === 'brazier' || b.kind === 'holylamp' || b.kind === 'firepot')) out.push({ key: key + 0.1, draw: () => this.flame(b.x, b.y, b.kind === 'holylamp' ? 22 : b.kind === 'firepot' ? 9 : 11, time + b.id, b.kind === 'brazier' ? 1.3 : 0.8) });
+    if (b.hp > 0 && b.kind === 'tower') {
+      const a = watchFire(b);
+      out.push({ key, draw: () => this.flame(a.x, a.y, a.z, time * 0.83 + b.id, 0.62) });
+      this.pushFigure(out, b, () => ({ sp: watchman(b, cam.angle, time), scale: 0.92 }), b.x, b.y, 75, null, 0);
+    }
   }
 
   private pushFoe(g: Game, out: Item[], f: Foe, time: number): void {
@@ -707,8 +719,21 @@ export class Renderer {
     return false;
   }
 
+  // 反射した先は新しい壁に隠れやすい。設置前の点線だけは建物の手前へ。
+  private drawRebound(g: Game, q: NonNullable<View['ghost']>, px: number): void {
+    const d = BUILDS[q.kind];
+    if (d.walls === 'wall' && q.ok && g.flag('v.bank')) {
+      const h = g.hero, dir = rebound(Math.atan2(q.y - h.y, q.x - h.x), q.rot);
+      const u = Math.cos(dir), w = Math.sin(dir), tip = { x: q.x + 153 * u, y: q.y + 153 * w };
+      const line = (pts: { x: number; y: number }[], gap: number) =>
+        strokePoly(this.post.scene, project(this.cam, pts), px, 245, 205, 133, 0.87, gap, false);
+      line([h, q, tip], 4);
+      line([-1, 0, 1].map(k => k ? { x: tip.x - 12 * u - 6 * k * w, y: tip.y - 12 * w + 6 * k * u } : tip), 0);
+    }
+  }
+
   private drawGhostRange(v: View, px: number): void {
-    const q = v.ghost!, d = BUILDS[q.kind], reach: Record<string, number> = { ballista: 330, tower: 280, firepot: 120, holylamp: 130, brazier: 130 };
+    const q = v.ghost!, d = BUILDS[q.kind], reach: Record<string, number> = { ballista: 346, tower: 289, spikes: 24, firepot: 121, holylamp: 130, brazier: 130 };
     if (reach[q.kind]) strokePoly(this.post.scene, project(this.cam, circlePts(q.x, q.y, reach[q.kind])), px, 230, 220, 190, 0.5, 5);
     const [r, gr, b]: Color = q.ok ? [170, 210, 140] : [220, 70, 50];
     fillPoly(this.post.scene, project(this.cam, circlePts(q.x, q.y, d.r)), px, r, gr, b, 0.3);
@@ -721,7 +746,8 @@ export class Renderer {
     for (const l of z.lights) if (seen(l.x, l.y, l.r)) { if (g.horde && z.id === 'home' && l.r === 230) out.push({ ...l, r: l.r * (0.6 + 0.4 * (g.horde.hp / g.horde.max)) }); else out.push(l); }
     if (z.id === 'home') for (const b of g.structs) if (b.hp > 0 && seen(b.x, b.y, 200)) {
       if (b.kind === 'brazier') out.push({ x: b.x, y: b.y, r: 190, z: 11, rgb: [1, 0.62, 0.3], k: 1, flicker: 1, fire: true });
-      else if (b.kind === 'holylamp') out.push({ x: b.x, y: b.y, r: 150, z: 16, rgb: [1, 0.86, 0.58], k: 0.9, flicker: 0.4, fire: true });
+      else if (b.kind === 'tower') out.push({ ...watchFire(b), r: 85, rgb: [1, 0.78, 0.46], k: 0.96, flicker: 0.42, fire: true });
+      else if (b.kind === 'holylamp') out.push({ x: b.x, y: b.y, r: 150, z: 22, rgb: [1, 0.86, 0.58], k: 0.9, flicker: 0.4, fire: true });
       else if (b.kind === 'firepot') out.push({ x: b.x, y: b.y, r: 90, z: 9, rgb: [1, 0.55, 0.25], k: 0.8, flicker: 1, fire: true });
       else if (b.kind === 'smithy') out.push({ x: b.x + 8, y: b.y + 16, r: 150, z: 10, rgb: [1, 0.55, 0.26], k: 0.9, flicker: 0.8, fire: true });
     }
@@ -751,7 +777,8 @@ export class Renderer {
     this.lamps.forEach((l, i) => {
       const wv = this.waves[i], k = (l.pulse ? Math.max(0.35, dk) : dk) * l.k * 0.72 * (0.6 + 0.4 * wv);
       if (k <= 0.01) return;
-      const s = cam.toScreen(l.x, l.y), r = l.r * cam.zoom * (1 + (wv - 1) * 0.7) * sc * 1.15, cx = s.x * sc, cy = s.y * sc - l.z * cam.zoom * sc * 0.3;
+      // 台上の火籠を地面に投影すると射手を照らせない。高い灯は発光点に寄せる。
+      const s = cam.toScreen(l.x, l.y, Math.max(0, l.z - 32) * 0.86), r = l.r * cam.zoom * (1 + (wv - 1) * 0.7) * sc * 1.15, cx = s.x * sc, cy = s.y * sc - l.z * cam.zoom * sc * 0.3;
       if (cx < -r || cy < -r || cx > W + r || cy > H + r) return;
       lit.push(cx, cy, r, 0, ...l.rgb, k);
       shade.push({ v: [s.x, s.y, (l.z + 4) * cam.zoom, r / sc, k * (l.rgb[0] + l.rgb[1] + l.rgb[2])], w: (k * r) / sc });

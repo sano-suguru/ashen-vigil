@@ -43,7 +43,7 @@ export type SfxName =
   | 'finish'
   | 'block'
   | 'ribbeat' | 'timber'
-  | 'iron_draw' | 'fuse' | 'hoof' | 'prism' | 'chisel' | 'leaves' | 'exhale' | 'crosswind' | 'axle' | 'grit' | 'change'
+  | 'iron_draw' | 'fuse' | 'hoof' | 'prism' | 'chisel' | 'leaves' | 'exhale' | 'crosswind' | 'axle' | 'watch_bow' | 'net' | 'clapper' | 'grit' | 'change'
   | 'soil_step' | 'keel_step' | 'iron_step' | 'chains_step'
   | 'tension' | 'skitter' | 'air_pipe' | 'grain_cut'
   | 'buckler'
@@ -1042,6 +1042,31 @@ export class AudioEngine {
         for (const start of [0, 0.076, 0.16]) {
           this.noise(v, { start, dur: 0.19, type: 'bandpass', f0: 930 * r, f1: 3450, f2: 1350, q: 1.4, gain: 0.42, attack: 0.092 });
           this.noise(v, { start: start + 0.092, dur: 0.035, type: 'bandpass', f0: 395 * r, f1: 875, q: 1.9, gain: 0.7, attack: 0.007 });
+        }
+        break;
+      }
+      case 'watch_bow': {
+        const v = this.voice(bus, o, rv(0.23), lp);
+        this.noise(v, { dur: 0.041, type: 'bandpass', f0: 2350 * r, f1: 680 * r, q: 1, gain: 0.68, attack: 0.002 });
+        for (const f of [411, 893]) this.tone(v, { start: 0.011, type: 'triangle', f0: f * r, f1: f * r * 0.65, dur: 0.124, gain: 0.15, attack: 0.002 });
+        this.noise(v, { start: 0.016, dur: 0.24, type: 'bandpass', f0: 520 * r, f1: 2893 * r, f2: 1440 * r, q: 3.2, gain: 0.53, attack: 0.057 });
+        break;
+      }
+      case 'net': {
+        const v = this.voice(bus, o, rv(0.19), lp);
+        this.noise(v, { dur: 0.16, type: 'bandpass', f0: 522, f1: 1864, q: 1.2, gain: 0.62, attack: 0.054 });
+        for (const start of [0.09, 0.15, 0.175]) {
+          this.noise(v, { start, dur: 0.061, type: 'lowpass', f0: 651, f1: 136, q: 0.65, gain: 1.11, attack: 0.003 });
+          this.tone(v, { start, type: 'sine', f0: 170 * r, f1: 102 * r, dur: 0.065, gain: 0.31, attack: 0.002 });
+        }
+        break;
+      }
+      case 'clapper': {
+        const v = this.voice(bus, o, rv(0.32), lp);
+        this.noise(v, { dur: 0.047, type: 'bandpass', f0: 843, f1: 231, q: 2.5, gain: 0.64, attack: 0.002 });
+        this.noise(v, { dur: 0.125, type: 'lowpass', f0: 1798, f1: 237, q: 1.5, gain: 0.88, attack: 0.004 });
+        for (const [f, gain, dur] of [[249, 0.12, 1.32], [482, 0.19, 1.77], [486, 0.11, 1.2], [601, 0.135, 1.5], [721, 0.09, 0.91], [941, 0.18, 1.05], [1247, 0.094, 0.73], [2190, 0.083, 0.54], [3134, 0.045, 0.21]]) {
+          this.tone(v, { type: 'sine', f0: f * r, f1: f * r, dur, gain, attack: 0.003 });
         }
         break;
       }

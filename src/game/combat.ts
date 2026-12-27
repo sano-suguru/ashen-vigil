@@ -93,6 +93,11 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (f.state === 'sleep') g.wake(f);
   const resist = GIANTS[f.kind] ? 0.32 : f.rank === 3 ? 0.12 : f.rank === 2 ? 0.35 : f.rank === 1 ? 0.6 : 1;
   if (h.push && !def.rooted && f.immune <= 0) { const p = h.push * resist / Math.max(0.6, f.r / 7); f.vx += Math.cos(dir) * p; f.vy += Math.sin(dir) * p; }
+  if (h.facility === 'ballista' && h.pin && f.r < 16 && f.rank < 3 && !(f.cds.impactLock > 0)) {
+    f.cds.impact = f.cds.pin = 0.47;
+    f.bolt = h.dmg * 0.54;
+    f.cds.driven = 0.5;
+  }
   if (h.burn) { const d = h.burn * (1 + st.burn / 100); if (f.burnT <= 0 || d >= f.burn) f.burn = d; f.burnT = Math.max(f.burnT, 4); if (f.oil > 0) { f.oil = 0; g.ignite(f); } }
   if (h.bleed) { f.bleed = Math.min(f.bleed + h.bleed * (1 + st.bleed / 100), Math.max(f.bleed, h.bleed * 5)); f.bleedT = 5; }
   if (h.rot) { f.rot = Math.min(f.rot + h.rot * (1 + st.rot / 100), Math.max(f.rot, h.rot * 8)); f.rotT = 6; }

@@ -14,6 +14,8 @@ export type Mats = Record<Mat, number>;
 export interface Hit {
   /** 土地の罠。武具で発動・増幅しない。 */
   hazard?: boolean;
+  /** 拠点の仕掛け。落石などと同じく、自分の武具の追撃は起こさない。 */
+  facility?: BuildKind;
   dmg: number;
   type: Wound;
   /** 押し戻す速さ。 */
@@ -190,6 +192,8 @@ export interface Foe {
   hitT: number;
   hitDir: number;
   deadT: number;
+  /** 壁へ縫い止められた時の太矢の威力。命中後に持ち替えた武器には依存しない。 */
+  bolt?: number;
   cds: Record<string, number>;
   think: number;
   tx: number;
@@ -254,6 +258,7 @@ export interface Shot {
   back: boolean;
   look: string;
   home: number;
+  quarry?: number;
   seen: Set<number>;
   /** 坑道の反響は、一発の弾につき一度しか返らない。 */
   rang?: boolean;
@@ -356,6 +361,10 @@ export interface Structure {
   cd: number;
   hitT: number;
   level: number;
+  /** 巻き上げ・引き絞り中の狙い。区画の出入りで持ち越さない。 */
+  aim?: { id: number; dir: number; t: number };
+  heading?: number;
+  echo?: number;
 }
 
 export interface Drop {

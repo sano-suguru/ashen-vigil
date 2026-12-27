@@ -91,6 +91,7 @@ export function struck(g: Game, f: Foe, hit: Hit): void {
     }
   }
   if (movable(f) && (hit.pin || g.flag('v.wallop')) && !(f.cds.impactLock > 0)) {
+    delete f.bolt;
     f.cds.impact = 0.38;
     if (hit.pin) f.cds.pin = 0.38;
   }
@@ -114,7 +115,9 @@ export function pushed(g: Game, f: Foe, x: number, y: number, dt: number): void 
   if (!across(f.x + Math.sign(dx) * r, f.y) && !across(f.x, f.y + Math.sign(dy) * r)) return;
   const pin = f.cds.pin > 0;
   f.cds.impact = f.cds.pin = f.vx = f.vy = 0; f.cds.impactLock = 2.1;
-  hitFoe(g, f, { type: pin ? 'pierce' : 'blunt', dmg: g.stats.wpn * 0.9, far: true, poise: 70, root: pin ? 1.7 : 0, stop: 4 }, x, y);
+  hitFoe(g, f, { type: pin ? 'pierce' : 'blunt', dmg: f.bolt ?? g.stats.wpn * 0.9, far: true, poise: 70, root: pin ? 1.7 : 0, stop: 4,
+    ...(f.bolt ? { facility: 'ballista', hazard: true } : {}) }, x, y);
+  delete f.bolt;
   g.fx({ k: 'slam', art: 'stake', x: f.x, y: f.y, r: 30, a: f.hitDir, type: 'blunt' });
 }
 

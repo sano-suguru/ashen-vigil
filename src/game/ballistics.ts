@@ -106,6 +106,8 @@ export function fracture(g: Game, s: Shot, dir: number): void {
   }
 }
 
+export const rebound = (direction: number, wall: number): number => 2 * wall - direction;
+
 /** 一マスより速い矢も薄い壁を素通りしないよう、半マスずつ見る。建てた壁は実際に置いた角度を使う。 */
 export function crossWall(g: Game, s: Shot, px: number, py: number): boolean {
   if (s.through) return false;
@@ -125,8 +127,8 @@ export function crossWall(g: Game, s: Shot, px: number, py: number): boolean {
       const b = wall ? g.structsNear(x, y, 32).filter(b => b.kind === 'wall' || b.kind === 'palisade').sort((l, r) => hypot(l.x - x, l.y - y) - hypot(r.x - x, r.y - y))[0] : undefined;
       if (b || barrier) {
         const rot = barrier ? barrier.dir + Math.PI / 2 : b!.rot;
-        const u = Math.cos(rot), v = Math.sin(rot), dot = -s.vx * v + s.vy * u;
-        s.vx += 2 * dot * v; s.vy -= 2 * dot * u;
+        const d = rebound(a, rot), v = hypot(s.vx, s.vy);
+        s.vx = Math.cos(d) * v; s.vy = Math.sin(d) * v;
       } else {
         const hitX = z.blocksShot(x, s.y), hitY = z.blocksShot(s.x, y);
         if (hitX || !hitY) s.vx *= -1;

@@ -1,3 +1,4 @@
+import { ringShelter } from './base';
 import { boltDoor, relicCast } from './relics';
 // 主人公：能力の計算、入力から動作まで。操作の決まり（回避は次の更新で出る・先行入力・押し続け）はここに集める。
 import type { Game } from './game';
@@ -213,6 +214,7 @@ function startDodge(g: Game, dir: number): void {
   if (g.flag('dodgecrit')) g.buff('dodgecrit', 2);
   boltDoor(g, x0, y0);
   virtueDodge(g, dir, len);
+  if (g.horde) ringShelter(g);
   g.fx({ k: 'dodge', x: h.x, y: h.y, a: dir });
 }
 

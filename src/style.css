@@ -96,6 +96,13 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .bar { position: relative; height: calc(var(--s) * 12px); border-style: solid; border-width: calc(var(--s) * 3px); border-image: var(--frame-thin) 3 / calc(var(--s) * 3px) stretch; background: #140d0d; image-rendering: pixelated; }
 .fill.hp { background: linear-gradient(#e07058 0 17%, #b03a30 17% 50%, #8c2220 50% 84%, #561518 84%); } .fill.late { background: #d8b080; } .fill.lamp { background: linear-gradient(#ffe9a0 0 17%, #e0b050 17% 50%, #c08434 50% 84%, #6c4a20 84%); }
 .bossbar .sub { font: calc(var(--s) * 10px)/calc(var(--s) * 11px) 'K12x10', monospace; color: var(--text); } .bossbar .nm { margin-bottom: calc(var(--s) * -5px); font-size: var(--fs); }
+.coals { display: flex; align-items: center; justify-content: center; gap: calc(var(--s) * 4px); padding-top: calc(var(--s) * 2px); }
+.fuel { position: relative; height: calc(var(--s) * 4px); width: calc(var(--s) * 67px); background: #15141a; outline: var(--u) solid #857659; }
+.fuel .fill { background: linear-gradient(#bce0ce 0 35%, #6daca8 35% 78%, #426d6b 78%); }
+.fuel::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(to right, transparent 0 calc(16.67% - var(--u)), #18140f calc(16.67% - var(--u)) 16.67%); }
+.bossbar .dying { color: #ffaf7e; }
+.dying .fill { background: #de7354; }
+.pal .short { opacity: 0.68; }
 /* 知らせ */
 .toasts { position: absolute; left: 50%; bottom: calc(var(--s) * 104px); transform: translateX(-50%); text-align: center; }
 .toast, .hint, .prompt { border-style: solid; border-width: 0; border-image: var(--tag-dark) 6 fill / calc(var(--s) * 6px) round; image-rendering: pixelated; padding: calc(var(--s) * 4px) calc(var(--s) * 10px); white-space: nowrap; } .toast { margin-top: calc(var(--s) * 2px); animation: fadein 0.2s; width: fit-content; margin-inline: auto; } .toast.place { color: var(--gold); }

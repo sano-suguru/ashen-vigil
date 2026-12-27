@@ -1,4 +1,5 @@
 // 大群。毎回違う性格を持ち、前の日に見張りが兆しを告げる。どの守り方にも効かない相手がいる（設計書「拠点と大群」）。
+import { FIRE_MAX } from './kindling';
 import type { Game } from './game';
 import type { Foe } from './types';
 import { makeFoe } from './foe-ai';
@@ -22,12 +23,12 @@ export interface HordeKind {
 }
 export const HORDES: readonly HordeKind[] = [
   { id: 'herd', name: '帰り道の群れ', sign: '道の先で、砂埃が立っている。足並みは揃っていない。', hint: '数で押してくる。杭の床と油火が効く。', mix: [['zombie', 6], ['skeleton', 2]], n: 1.25, roads: 2, from: 1 },
-  { id: 'dogs', name: '痩せた獣の群れ', sign: '犬の声だ。柵の高さを、あいつらは気にしない。', hint: '柵も石壁も跳び越える。灯のそばに弩と罠を。', mix: [['dog', 7], ['zombie', 2], ['horse', 0.7]], n: 1.15, roads: 3, from: 1 },
+  { id: 'dogs', name: '痩せた獣の群れ', sign: '犬の声だ。柵の高さを、あいつらは気にしない。', hint: '柵も石壁も跳び越える。灯のそばに見張り台と罠を。', mix: [['dog', 7], ['zombie', 2], ['horse', 0.7]], n: 1.15, roads: 3, from: 1 },
   { id: 'breakers', name: '荷車の列', sign: '車輪の音がする。荷は積んでいない。', hint: '門破りが壁へ走る。壁に頼らず、突かれる前に崩す。', mix: [['cart', 0.8], ['rammer', 1], ['zombie', 5], ['deadknight', 0.6]], n: 0.85, roads: 1, from: 4 },
   { id: 'archers', name: '遅れて来た弓兵', sign: '列を組んだまま死んだ連中だ。止まる場所を選んでいる。', hint: '壁の外から射てくる。こちらから出て崩す。', mix: [['archer', 4], ['skeleton', 3], ['banner', 1]], n: 0.95, roads: 2, from: 3 },
   { id: 'wraiths', name: '名を呼ぶ者たち', sign: '風もないのに、門の札が揺れた。', hint: '壁をすり抜け、刃も通りにくい。聖灯と、聖の一打を。', mix: [['wraith', 5], ['zombie', 2]], n: 0.9, roads: 3, from: 6 },
   { id: 'plague', name: '腹の膨れた列', sign: '風下が臭う。腹が鳴っているのは、生きているからじゃない。', hint: '倒すと爆ぜて穢れを残す。壁の近くで倒さない。', mix: [['bloated', 3], ['zombie', 4], ['crow', 2]], n: 0.95, roads: 2, from: 7 },
-  { id: 'crows', name: '黒い空', sign: '今日は鳥がいない。みんな、どこかに集まっている。', hint: '空から来る。罠は踏まれない。弩と弓、広い技を。', mix: [['crow', 7], ['hanged', 2], ['archer', 1]], n: 1.25, roads: 3, from: 5 },
+  { id: 'crows', name: '黒い空', sign: '今日は鳥がいない。みんな、どこかに集まっている。', hint: '空から来る。罠は踏まれない。見張り台と弓、広い技を。', mix: [['crow', 7], ['hanged', 2], ['archer', 1]], n: 1.25, roads: 3, from: 5 },
   { id: 'under', name: '静かな夜', sign: '……何も見えない。何も聞こえない。そっちの方が嫌だ。', hint: '地の下から、壁の内に出る。灯のそばを離れない。', mix: [['worm', 2.4], ['beetle', 4], ['zombie', 2]], n: 0.68, roads: 3, from: 10 },
   { id: 'march', name: '崩れない隊列', sign: '太鼓だ。叩いている者がいる。', hint: '旗持ちが全体を速め、強める。先に旗を折る。', mix: [['deadknight', 2.4], ['banner', 1], ['skeleton', 4], ['archer', 2]], n: 0.85, roads: 1, from: 9, rank: 1 },
   { id: 'hunt', name: '月の獣', sign: '群れの足跡が、人の足跡から始まっている。', hint: '速い。壁を越えて、まっすぐあなたに来る。', mix: [['werewolf', 1.2], ['dog', 5]], n: 0.8, roads: 2, from: 14 },
@@ -47,6 +48,9 @@ export interface Horde {
   hp: number;
   max: number;
   t: number;
+  fire: number;
+  nextFire: number;
+  warned?: boolean;
   /** 寄せの番号（0 から）と、寄せごとの顔ぶれ。寄せと寄せの間は静まり、その間だけ直したり置いたりできる。 */
   bout: number;
   bouts: string[][];
@@ -90,7 +94,7 @@ export function startHorde(g: Game, plan: HordePlan): Horde {
     return g.rng.shuffle(list);
   }), list = bouts[0];
   const max = 900 * (1 + 0.1 * (level - 1));
-  return { kind: plan.kind, level, x: lamp.x, y: lamp.y, r: 26, hp: max, max, t: 0, bout: 0, bouts, lull: 0, wave: 0, left: list, spawnT: 1.5, roads: plan.roads, lead: plan.lead, led: false, total: list.length, last: 0, coming: 0 };
+  return { kind: plan.kind, level, x: lamp.x, y: lamp.y, r: 26, hp: max, max, t: 0, fire: FIRE_MAX, nextFire: 0, bout: 0, bouts, lull: 0, wave: 0, left: list, spawnT: 1.5, roads: plan.roads, lead: plan.lead, led: false, total: list.length, last: 0, coming: 0 };
 }
 /** 性格の重みどおりに、n ほどの顔ぶれを配る。 */
 function deal(kind: HordeKind, n: number): string[] {
@@ -107,6 +111,8 @@ export const pressed = (g: Game): boolean => !!g.horde && g.horde.lull <= 0;
 
 /** 次の寄せの来る道。一つずつずらし、三本とも使った後は二本に絞って押し寄せる。 */
 export const nextRoads = (h: Horde): number[] => h.roads.map((r) => (r + 1) % 3).slice(0, 2);
+
+export const roadsTo = (roads: readonly number[]): string => roads.map(i => ['農地', '沼', '高地'][i]).join('・');
 
 const WAVES = 3, SHARES = [0.28, 0.34, 1];
 /** 静まる長さ。壊れた壁を直し、二つ三つ置き足して、灯の前へ戻れるだけ。 */
@@ -140,7 +146,7 @@ export function updateHorde(g: Game, dt: number): void {
   if (!h.left.length && !h.coming && !alive && !g.foes.some((f) => f.horde && f.state !== 'dead')) {
     if (h.bout >= h.bouts.length - 1) { g.endHorde(true); return; }
     // 静まった。灯はいくらか持ち直し、薬も詰め直せる。
-    h.lull = LULL; h.hp = Math.min(h.max, h.hp + h.max * 0.15); g.hero.flasks = g.stats.flask;
+    h.lull = LULL; h.fire = Math.max(h.fire, FIRE_MAX / 2); h.hp = Math.min(h.max, h.hp + h.max * 0.15); g.hero.flasks = g.stats.flask;
     g.fx({ k: 'lull', x: h.x, y: h.y }); g.note('静まった。次の足音まで、少しある。', 'info');
   }
 }
