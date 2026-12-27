@@ -669,12 +669,15 @@ export class Renderer {
     }
     for (const p of g.patches) { const life = Math.min(1, p.t * 5) * Math.min(1, (p.life - p.t) * 2); this.stamp(patchCel(p.kind, p.r, p.id, time, life, p.team === 'foe'), p.x, p.y); if (p.kind === 'rot' && Math.random() < 0.06) this.fx.fume(p.x, p.y, 2, 1, [120, 136, 62], p.r * 0.8); }
     // 二本を結ぶ糸はたわんで見える。先に刺した杭は、まだ糸がない間も目印になる。
-    if (g.buffed('wire')) this.stamp(stuckCel(cam.angle), g.works.wireX, g.works.wireY, 0, 0.85);
+    const peg = (x: number, y: number, a: number) => {
+      this.stick(x, y, 0, x, y, 12, [63, 42, 20], a, 3);
+      this.stick(x, y, 9, x, y, 12, [230, 201, 151], a, 2);
+    };
+    for (const w of g.hitches) if (w.pin) peg(w.pin.x, w.pin.y, Math.min(1, w.t * 4));
     for (const w of g.wires) {
       const x = (w.x + w.bx) / 2, y = (w.y + w.by) / 2, a = Math.min(1, w.t * 2);
       for (const [u, v] of [[w.x, w.y], [w.bx, w.by]]) {
-        this.stick(u, v, 0, u, v, 12, [63, 42, 20], a, 3);
-        this.stick(u, v, 9, u, v, 12, [230, 201, 151], a, 2);
+        peg(u, v, a);
         this.stick(u, v, 7, x, y, 1, [49, 26, 15], a, 2);
         this.stick(u, v, 8, x, y, 2, [228, 181, 113], a);
       }
@@ -723,6 +726,18 @@ export class Renderer {
     }
     for (const l of g.lobs) {
       const k = Math.min(1, l.t / l.dur), d = Math.hypot(l.x1 - l.x0, l.y1 - l.y0), z = 14 + Math.sin(k * Math.PI) * (18 + d * 0.22), x = l.x0 + (l.x1 - l.x0) * k, y = l.y0 + (l.y1 - l.y0) * k;
+      if (l.look === 'plunge') {
+        // 矢尻を放物線の接線に沿わせて、最後は足元に突き立てる。
+        const dz = Math.PI * (44 + d * 0.28) * Math.cos(k * Math.PI) - 12;
+        const h = 14 - 12 * k + (44 + d * 0.28) * Math.sin(k * Math.PI);
+        const u = 1 / Math.max(1, Math.hypot(d, dz)), a = (l.x1 - l.x0) * u, b = (l.y1 - l.y0) * u, c = dz * u;
+        this.blob(x, y, 3, 0.45);
+        this.stick(x - a * 22, y - b * 22, h - c * 22, x, y, h, [31, 22, 16], 1, 2);
+        this.stick(x - a * 22, y - b * 22, h - c * 22, x, y, h, [164, 106, 57]);
+        this.stick(x - a * 4, y - b * 4, h - c * 4, x, y, h, [240, 237, 209], 1);
+        this.stick(x - a * 22, y - b * 22, h - c * 22, x - a * 17, y - b * 17, h - c * 17, [235, 219, 167], 1, 2);
+        continue;
+      }
       this.blob(x, y, 5, 0.35); this.stamp(flyCel(l.look, 'fire', Math.atan2(l.y1 - l.y0, l.x1 - l.x0) + cam.angle, l.t), x, y, z);
     }
     for (const s of g.stuck) this.stamp(stuckCel(s.dir + cam.angle), s.x, s.y, 0, Math.min(1, s.t));

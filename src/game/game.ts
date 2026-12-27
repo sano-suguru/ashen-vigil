@@ -4,7 +4,7 @@ import { switchWeapon } from './learn';
 import { fallen } from './accessories';
 // 遊びの状態のすべてと、一更新の順番。描画・UI・音は、ここを読むだけにする。
 // 同じシードと同じ操作なら同じ結果になる：乱数は rng、時刻は update の回数だけから進む。
-import { crossWall, fracture, reflectShot, tickWires } from './ballistics';
+import { crossWall, fracture, reflectShot, tickWires, type Hitch } from './ballistics';
 import { virtueDodged, virtueFlask } from './virtues';
 import { WINGS, WING_CUT } from '../world/gen/sites/wing';
 import { tickHunts, huntDown } from './hunting';
@@ -110,6 +110,7 @@ export class Game {
   lobs: { x0: number; y0: number; x1: number; y1: number; t: number; dur: number; look: string; done: () => void }[] = [];
   orbs: Orbit[] = [];
   relics = new Relics();
+  hitches: Hitch[] = [];
   wires: { x: number; y: number; bx: number; by: number; t: number; dmg: number }[] = [];
   stuck: { x: number; y: number; t: number; dir: number }[] = [];
   structs: Structure[] = [];
@@ -196,10 +197,10 @@ export class Game {
     const z = this.zone, h = this.hero;
     // 拾わずに離れた装備は、手元に入る。
     for (const d of this.drops) { if (d.item) this.addItem(d.item); }
-    this.foes = []; this.allies = []; this.shots = []; this.patches = []; this.tells = []; this.drops = []; this.bodies = []; this.traps = []; this.kegs = []; this.lobs = []; this.orbs = []; this.relics = new Relics(); this.wires = []; this.stuck = []; this.queue = []; this.spans = [];
+    this.foes = []; this.allies = []; this.shots = []; this.patches = []; this.tells = []; this.drops = []; this.bodies = []; this.traps = []; this.kegs = []; this.lobs = []; this.orbs = []; this.relics = new Relics(); this.wires = []; this.hitches = []; this.stuck = []; this.queue = []; this.spans = [];
     this.waking.clear();
     this.toggles = {}; this.parry = null; this.onWardBreak = null; this.works = {}; this.boss = null; this.near = null; this.recall = 0;
-    for (const k of ['glow', 'stitch', 'bellrope', 'kindled', 'kindling', 'bloodBlade', 'wire', 'rewind', 'conduit', 'emberTrail', 'echo']) delete h.buffs[k];
+    for (const k of ['glow', 'stitch', 'bellrope', 'kindled', 'kindling', 'bloodBlade', 'rewind', 'conduit', 'emberTrail', 'echo']) delete h.buffs[k];
     this.heroFlow.reset(); this.hordeFlow.reset(); this.baitFlow.clear();
     for (const k of this.used) this.bins[k].length = 0;
     this.used.length = 0;
@@ -451,6 +452,7 @@ export class Game {
         }
         if (!end) this.breakPots({ shape: 'circle', x: s.x, y: s.y, dir: 0, r: s.r, w: 0 });
       } else if (!stopped && foeStrike(this, this.foes.find((f) => f.id === s.from) ?? null, circle(s.x, s.y, s.r), s.hit.dmg, s.hit.type, { incoming: Math.atan2(-s.vy, -s.vx), push: s.hit.push ?? 60, ...(s.hit.slow ? { slow: s.hit.slow } : {}), ...(s.hit.rot ? { rot: s.hit.rot } : {}), ...(s.hit.burn ? { burn: s.hit.burn } : {}) })) end = true;
+      if (end && s.hitch) { s.hitch(s.x, s.y); delete s.hitch; }
       if (end && s.ret && !s.back && s.team === 'hero' && (s.returning || s.t >= s.life * 0.9)) { s.back = true; s.home = s.chain = 0; end = false; s.life = s.t + 1.2; s.seen.clear(); s.pierce = 99; s.ret = false; }
       if (end) { s.life = -1; gone = true; s.onEnd?.(this, s); }
     }

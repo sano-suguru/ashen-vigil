@@ -266,6 +266,8 @@ export interface Shot {
   seen: Set<number>;
   /** 坑道の反響は、一発の弾につき一度しか返らない。 */
   rang?: boolean;
+  /** 弦を結ぶのは行き止まり。ブーメランで帰る前に外す。 */
+  hitch?: (x: number, y: number) => void;
   onEnd?: (g: import('./game').Game, s: Shot) => void;
   onTick?: (g: import('./game').Game, s: Shot, dt: number) => void;
   through?: boolean;

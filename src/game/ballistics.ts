@@ -1,6 +1,6 @@
 // 弾の振る舞いは矢・灯を放つときだけ決める。迎撃施設や砕けた破片に装備の効果を再適用しない。
 import type { Game } from './game';
-import type { Hit, Shot } from './types';
+import type { Hit, Item, Shot } from './types';
 import { WALLED } from '../world/zone';
 import { hypot } from '../core/math';
 import { circle, inShape, line, strike } from './combat';
@@ -32,20 +32,26 @@ export function armShot(g: Game, s: Shot, basic = false): Shot {
   return s;
 }
 
-function knot(g: Game, s: Shot, step: number): void {
-  const w = g.works;
-  if (step === 1) {
-    w.wireX = s.x; w.wireY = s.y; g.buff('wire', 2);
-    g.fx({ k: 'snap', x: s.x, y: s.y });
-  } else if (step === 2 && g.buffed('wire')) {
-    g.hero.buffs.wire = 0;
-    const d = hypot(w.wireX - s.x, w.wireY - s.y);
-    if (d < 16 || d > 450 || !g.zone.sees(w.wireX, w.wireY, s.x, s.y)) return;
+// 二射目より三射目が先に着くこともある。射出時に対にし、着弾時に両端が揃ってから結ぶ。
+export interface Hitch { bow: Item; t: number; paired: boolean; dmg: number; pin?: { x: number; y: number } }
+function tie(g: Game, step: number): Shot['hitch'] {
+  const bow = g.gear.weapon;
+  if (!bow || !g.flag('v.tripwire') || !step) return;
+  const q: Hitch | undefined = step === 1 ? { bow, t: 2.6, paired: false, dmg: g.stats.wpn } : g.hitches[g.hitches.length - 1];
+  if (!q || q.bow !== bow || q.paired) return;
+  if (step === 1) g.hitches.push(q); else q.paired = true;
+  return (x, y) => {
+    if (q.t <= 0) return;
+    if (!q.pin) { q.pin = { x, y }; g.fx({ k: 'snap', x, y }); return; }
+    q.t = 0;
+    const { x: bx, y: by } = q.pin, d = hypot(bx - x, by - y);
+    if (d < 16 || d > 450 || !g.zone.sees(bx, by, x, y)) return;
     if (g.wires.length >= 3) g.wires.shift();
-    g.wires.push({ x: w.wireX, y: w.wireY, bx: s.x, by: s.y, t: 7, dmg: g.stats.wpn });
-  }
+    g.wires.push({ x, y, bx, by, t: 7, dmg: q.dmg });
+  };
 }
 export function tickWires(g: Game, dt: number): void {
+  if (g.hitches.length) g.hitches = g.hitches.filter(q => (q.t -= dt) > 0);
   if (!g.wires.length) return;
   for (const w of g.wires) {
     w.t -= dt;
@@ -62,22 +68,37 @@ export function tickWires(g: Game, dt: number): void {
 /** 通常射撃。連射の二射目は最初の狙いを保持する。 */
 export function fireWeapon(g: Game, step: number, dir: number, hit: Hit, reach: number, count: number, spread: number): void {
   const bow = g.family() === 'bow', h = g.hero, x = h.x, y = h.y, v = bow ? 620 : 380;
+  const pin = tie(g, step), weapon = g.gear.weapon;
   if (step === 2 && g.flag('v.plunge')) {
     const a = Math.min(reach, hypot(g.lastIntent.ax - x, g.lastIntent.ay - y)), tx = x + Math.cos(dir) * a, ty = y + Math.sin(dir) * a;
     const n = g.flag('v.fan') ? 3 : 1;
-    for (let i = 0; i < n; i++) {
-      const o = (i - (n - 1) / 2) * 34, bx = tx - Math.sin(dir) * o, by = ty + Math.cos(dir) * o;
-      g.fx({ k: 'shot', art: 'rain', x, y, a: dir });
-      g.after(0.28 + i * 0.06, () => {
+    const split = !!g.flag('v.fork'), relay = !!g.flag('v.relay'), ret = !!g.flag('v.return');
+    const high = (bx: number, by: number, k: number, middle: boolean) => {
+      g.lobs.push({ x0: x, y0: y, x1: bx, y1: by, look: 'plunge', t: 0, dur: 0.22 + a / 2200, done() {
         if (g.zone.blocksShot(bx, by)) return;
-        strike(g, circle(bx, by, 33), { ...hit, dmg: hit.dmg * (n === 1 ? 1.6 : 0.75), bypass: true }, { from: { x: bx, y: by - 1 } });
-        g.fx({ k: 'thud', art: 'rain', x: bx, y: by, r: 32, type: 'pierce' });
-      });
+        if (middle) pin?.(bx, by);
+        const down = { ...hit, dmg: hit.dmg * k, bypass: true };
+        const foes = strike(g, circle(bx, by, 33), down, { from: { x: bx, y: by - 1 } });
+        g.fx({ k: 'shothit', x: bx, y: by, z: 2, a: dir, text: 'arrow' });
+        const seen = new Set(foes.map(f => f.id));
+        if (split && foes.length) fracture(g, { x: bx, y: by, z: 9, hit: down, split, seen, look: 'arrow' }, dir);
+        const to = relay && foes.length ? g.nearest(bx, by, 200, seen) : null;
+        if (to || ret) {
+          const d = Math.atan2((to ?? h).y - by, (to ?? h).x - bx);
+          const s = g.shoot({ team: 'hero', x: bx, y: by, z: 11, vx: Math.cos(d) * v, vy: Math.sin(d) * v, r: 6,
+            hit: down, life: to ? 0.55 : 1.2, pierce: to ? 0 : 99, chain: to ? 1 : 0, relay: !!to, ret, returning: ret, look: 'arrow', home: 0 });
+          if (to) s.seen = seen; else { s.back = true; s.ret = false; }
+        }
+      } });
+    };
+    for (let i = 0; i < n; i++) {
+      const o = (i - (n - 1) / 2) * 34;
+      high(tx - Math.sin(dir) * o, ty + Math.cos(dir) * o, n === 1 ? 1.6 : 0.75, !o);
     }
+    if (g.flag('v.salvo')) g.after(0.15, () => { if (h.dead <= 0 && weapon === g.gear.weapon) high(tx, ty, 0.55, false); });
     return;
   }
   const more = !!g.flag('v.fan'), n = g.flag('v.stake') ? 1 : count + (more ? 2 : 0);
-  const pin = g.flag('v.tripwire') && step > 0;
   const one = (a: number, k: number) => armShot(g, g.shoot({
     team: 'hero', x: x + Math.cos(a) * 8, y: y + Math.sin(a) * 8, z: 13,
     vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: bow ? 6 : 8,
@@ -85,15 +106,14 @@ export function fireWeapon(g: Game, step: number, dir: number, hit: Hit, reach: 
   }), true);
   for (let i = 0; i < n; i++) {
     const s = one(dir + (i - (n - 1) / 2) * (spread || 0.16), more ? 0.65 : 1);
-    if (pin && i === Math.floor(n / 2)) s.onEnd = (gg, shot) => knot(gg, shot, step);
+    if (pin && i === Math.floor(n / 2)) s.hitch = pin;
   }
-  const weapon = g.gear.weapon;
   if (g.flag('v.salvo')) g.after(0.15, () => {
     if (h.dead <= 0 && weapon === g.gear.weapon) { one(dir, 0.55); g.fx({ k: 'shot', x, y, a: dir }); }
   });
 }
 
-export function fracture(g: Game, s: Shot, dir: number): void {
+export function fracture(g: Game, s: Pick<Shot, 'split' | 'x' | 'y' | 'z' | 'hit' | 'seen' | 'look'>, dir: number): void {
   if (!s.split) return;
   s.split = false;
   // 複数の敵に刺さっても、一発が生む破片は二つまで。破片は発動の起点にしない。
