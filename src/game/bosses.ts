@@ -118,6 +118,76 @@ export function* sweepBeam(g: Game, f: Foe, o: { len: number; w: number; turn: n
   if (hid) { g.smash(circle(hid.x, hid.y, 6)); if (hypot(hid.x - f.x, hid.y - f.y) < 130) { stagger(g, f, 3); return; } }
   yield 0.8;
 }
+/** 鎖は獲物の向こうまで走る。相手の背に燭台があれば、引き寄せた火で主の手も焼ける。
+ * 先に井戸の水を流しておくと、濡れた敷物の上では火が伸びず、車輪だけが脚に絡む。 */
+function* tableChain(g: Game, f: Foe): Script {
+  if (reachOf(g, f) < 104) {
+    const a = face(g, f);
+    pose(f, 'crouch', 0.36, 0.2);
+    f.vx -= Math.cos(a) * 660; f.vy -= Math.sin(a) * 660;
+    yield 0.36;
+  }
+  const a = face(g, f), s = line(f.x, f.y, a, 406, 12);
+  pose(f, 'chain', 1.42, 0.82);
+  g.tell(f, s, 0.82, false, false, 'chain');
+  yield 0.82;
+  foeStrike(g, f, s, dmgOf(f) * 0.9, 'blunt', { push: -340 });
+  g.fx({ k: 'whip', x: s.x, y: s.y, a, r: s.r, text: f.kind });
+  const hot = !f.horde && g.zone.posts.find(p => p.variant === HOLD.CANDLES && p.kind === 'highhold' && inShape(s, p.x, p.y, p.r));
+  g.smash(s);
+  if (!hot) { yield 0.74; return; }
+  const wet = g.flags['manor/well2'], len = hypot(hot.x - f.x, hot.y - f.y);
+  const steps = Math.ceil(Math.min(178, len) / 32);
+  for (let i = 0; i < steps; i++) {
+    const x = hot.x - Math.cos(a) * 32 * i, y = hot.y - Math.sin(a) * 32 * i;
+    if (wet) { g.fx({ k: 'douse', x, y, r: 24 }); break; }
+    g.foePatch('fire', x, y, 22, 4, dmgOf(f) * 0.24);
+    yield 0.09;
+  }
+  if (len <= 218) {
+    g.fx({ k: wet ? 'douse' : 'blast', x: f.x, y: f.y, r: 26 });
+    yield* topple(g, f, 2.45);
+  }
+  yield 0.55;
+}
+
+/** 食いつく前に骸を奪える。咀嚼の途中でも残りの回復が止まる。 */
+function* feast(g: Game, f: Foe): Script {
+  const b = g.corpses(f.x, f.y, 420)[0];
+  if (!b) return;
+  yield* leapTo(g, f, { r: 40, air: 0.4, rec: 0.1, at: b });
+  for (let i = 0; i < 3; i++) {
+    pose(f, 'feed', 0.74, 0.36);
+    yield 0.36;
+    if (b.used || !g.bodies.includes(b) || hypot(b.x - f.x, b.y - f.y) > 50) {
+      g.fx({ k: 'howl', x: f.x, y: f.y });
+      yield* topple(g, f, 1.35);
+      return;
+    }
+    f.hp = Math.min(f.max, f.hp + f.max * 0.009);
+    g.fx({ k: 'drawblood', art: 'fed', x: b.x + Math.cos(f.heading) * 19, y: b.y + Math.sin(f.heading) * 19, r: 19, a: f.heading + Math.PI });
+    yield 0.38;
+  }
+  g.takeCorpse(b);
+  yield 0.3;
+}
+
+/** 肩を見て右へ抜けると、返しの爪も正面の空を裂く。血が半分を切ると、腰を下げて噛み直す。 */
+function* rend(g: Game, f: Foe): Script {
+  const dir = face(g, f);
+  yield* blow(g, f, { wind: 0.55, rec: 0.13, reach: 78, w: 1.9, type: 'cut', lunge: 240, dmg: 0.7 });
+  const s = arc(f.x, f.y, dir, 84, 2.65);
+  f.heading = dir;
+  pose(f, 'backhand', 0.97, 0.43);
+  g.tell(f, s, 0.43, false, false, null);
+  yield 0.43;
+  foeStrike(g, f, s, dmgOf(f) * 0.74, 'cut', { push: 128 });
+  g.fx({ k: 'foeswing', x: s.x, y: s.y, a: dir, r: s.r, n: s.w, type: 'cut', text: f.kind });
+  if (!f.phase) { yield 1.05; return; }
+  yield 0.29;
+  yield* blow(g, f, { wind: 0.61, rec: 1.17, shape: 'line', pose: 'bite', reach: 112, w: 18, type: 'pierce', lunge: 385, dmg: 1, omen: 'blood', fx: 'thrust' });
+}
+
 /** 積まれた聖者から、その聖者の骨がもう離れたか（聖遺物台が割れたか）。 */
 // 本拠へ来た個体には、討伐済みの脇の番人の弱点を持ち込まない。
 const unsupported = (g: Game, f: Foe) => !f.horde && !!g.flags['won:' + g.zone.id + '/wing'];
@@ -273,13 +343,12 @@ Object.assign(FOES, {
     M('well', 0, 900, 12, function* (g, f) { pose(f, 'heave', 2.4, 1.8); const x = f.x, y = f.y; g.tell(f, circle(x, y, 150), 1.9); g.fx({ k: 'chargeup', x, y, n: 1.9 }); for (let t = 0; t < 1.9; t += 1 / 30) { const h = g.hero, a = Math.atan2(y - h.y, x - h.x), d = hypot(x - h.x, y - h.y); if (d < 380 && h.ghost <= 0) { h.vx += Math.cos(a) * 11; h.vy += Math.sin(a) * 11; } yield 1 / 30; } foeStrike(g, f, circle(x, y, 150), dmgOf(f) * 1.8, 'holy', { push: 380, heavy: true }); g.fx({ k: 'starnova', x, y, r: 150, type: 'holy' }); yield 1.1; }, { when: P(1) }),
   ] }),
   manor: def({ name: '館の主', hp: 2600, dmg: 20, speed: 104, r: 14, poise: 330, weak: { fire: -0.2, holy: 0.15 }, near: 60, sound: 'flesh', moves: [
-    M('rend', 0, 80, 2.8, function* (g, f) { const n = f.phase ? 4 : 3; for (let i = 0; i < n; i++) yield* blow(g, f, { wind: i ? 0.27 : 0.48, rec: i === n - 1 ? 1.1 : 0.06, reach: 78, w: 2, type: 'cut', lunge: 230, dmg: 0.55 }); }),
+    M('rend', 0, 80, 4.5, rend),
     M('pounce', 80, 480, 3.2, function* (g, f) { const n = f.phase ? 3 : 1; for (let i = 0; i < n; i++) yield* leapTo(g, f, { r: 56, air: i ? 0.34 : 0.42, rec: i === n - 1 ? 0.95 : 0.05, type: 'cut', pose: 'crouch', stuck: 2.2 }); }), // 長机を踏み抜くと、割れた板に足を取られる
     M('hounds', 0, 900, 11, (g, f) => call(g, f, !f.horde && g.flags['manor/well1'] ? ['dog'] : ['dog', 'dog', 'dog', 'dog'], { pose: 'chain', r: 160 })),
     // 骸を喰って癒える。骸を先に片付けるか、喰う間に崩す。
-    M('feed', 0, 900, 9, function* (g, f) { const b = g.corpses(f.x, f.y, 420)[0]; if (!b) return; yield* leapTo(g, f, { r: 40, air: 0.4, rec: 0.1, at: b }); pose(f, 'crouch', 2.2); for (let t = 0; t < 2.2; t += 0.2) { f.hp = Math.min(f.max, f.hp + f.max * 0.0025); g.fx({ k: 'feed', x: f.x, y: f.y }); yield 0.2; } g.takeCorpse(b); yield 0.3; }, { when: (g, f) => !unsupported(g, f) && f.hp < f.max * 0.8 && g.corpses(f.x, f.y, 420).length > 0, w: 1.2 }),
-    // 鎖が燭台を引き倒すと、倒れた向きへ火が走る。主もその火は踏まない。
-    M('chain', 90, 420, 6, function* (g, f) { yield* blow(g, f, { wind: 0.7, rec: 0.1, shape: 'line', reach: 400, w: 11, dmg: 0.9, push: -340, pose: 'chain', fx: 'whip', omen: 'chain' }); const d = f.heading + Math.PI; for (const p of felled(g, line(f.x, f.y, f.heading, 400, 11))) if (p.v === HOLD.CANDLES_DOWN) for (let i = 0; i < 4; i++) g.foePatch('fire', p.x + Math.cos(d) * i * 30, p.y + Math.sin(d) * i * 30, 24, 6, dmgOf(f) * 0.25); yield 0.4; }),
+    M('feed', 0, 900, 9, feast, { when: (g, f) => !unsupported(g, f) && f.hp < f.max * 0.8 && g.corpses(f.x, f.y, 420).length > 0, w: 1.2 }),
+    M('chain', 0, 400, 7.4, tableChain, { w: 1.3 }),
     M('fires', 0, 900, 10, function* (g, f) { pose(f, 'chain', 1.2, 0.6); drops(g, f, { n: !f.horde && g.flags['manor/well2'] ? 5 : 12, r: 34, wind: 0.9, every: 0.16, spread: 170, type: 'fire', fx: 'blast', leave: 'fire' }); yield 1.3; }, { when: P(1) }),
   ] }),
   // 三人の聖遺物台を、自分の一打で割らせる。割れるたびに一人分の骨が離れて崩れ、その聖者の技が弱る。骨の棚を割ると、棚の骨が起きる。
