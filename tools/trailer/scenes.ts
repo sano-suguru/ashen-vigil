@@ -169,7 +169,7 @@ export const CUTS: Record<string, Cut> = {
   // 明けた朝。亡骸と、消えなかった灯。操作の表示を引いて、題字を重ねる。
   dawn: {
     set(s) { night(s, 1968, 2126, () => gate(s) < 0.6); aftermath(s); s.g.horde = null; s.g.plan = null; s.g.foes = []; s.g.time = 10; s.full(); s.zoom(0.085); },
-    play(s, t) { s.aim(2048, 2152); if (t > 0.6) s.walkTo(2010, 2140); if (s.once('card', 2.6)) s.card('ウィッシュリスト受付中'); },
+    play(s, t) { s.aim(2048, 2152); if (t > 0.6) s.walkTo(2010, 2140); if (s.once('card', 2.6)) s.card(); },
   },
 };
 /** 門が破れ、群れが倒れた後の地面。大群は死んだ所に残る。 */
