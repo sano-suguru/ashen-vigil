@@ -320,6 +320,10 @@ export interface Patch {
 /** 敵の攻撃の予兆。地面に描く。 */
 /** 地に現れる兆しの種類。どれも、これから起きることの前ぶれの絵になる。 */
 export type Omen = 'crack' | 'shadow' | 'blood' | 'ember' | 'holy' | 'rot' | 'water' | 'track' | 'star' | 'root' | 'chain' | 'rope' | 'bone' | 'noose' | 'safe';
+export interface Transit {
+  cx: number; cy: number; axis: number;
+  tick: number; steps: number; next: number;
+}
 export interface Tell {
   id: number;
   foe: number;
@@ -348,6 +352,10 @@ export interface Tell {
   fuel?: 'wax' | 'jar';
   /** むき出しになった灯から目をそらす。中心は頭上の灯か、灯台の上。 */
   glare?: 'stand' | 'crown';
+  /** 星見の二つの輪。交点と軸は動かず、当たる星だけがその上を進む。 */
+  transit?: Transit;
+  /** 星読みが空を測る糸。滑った跡に張り詰める。 */
+  cord?: true;
   safe?: boolean;
   /** 大技の兆し。ない物はふつうの一打で、構え・刃の光・音で読ませる（設計書「戦い」）。 */
   omen?: Omen;

@@ -8,6 +8,7 @@ import { FIELDHOLD } from '../world/land/fieldhold';
 import { hypot } from '../core/math';
 import { HIGHHOLD as HOLD } from '../world/land/highhold';
 import { fell, holds, lees, sheltered, uncover } from './holds';
+import { transit, retreat } from './observatory';
 import { strew, onSafe } from './forms/steps';
 
 export interface BossDef { id: string; title: string; line: string; phases: readonly number[]; onPhase?(g: Game, f: Foe, phase: number): void }
@@ -374,9 +375,9 @@ Object.assign(FOES, {
   stargazer: def({ name: '星読み', hp: 2500, dmg: 26, speed: 60, r: 12, poise: 300, weak: { cut: 0.1, holy: -0.2 }, near: 150, ai: 'fly', sound: 'ghost', nobody: true, moves: [
     // 星座の形に落ちる。線の間が空く。
     M('constellation', 0, 900, 5, function* (g, f) { pose(f, 'sweep', 1.6, 1); const { x, y } = g.hero, a0 = g.rng.range(0, 6.283), n = f.phase ? 7 : 5; const pts = Array.from({ length: n }, (_, i) => ({ x: x + Math.cos(a0 + (i * 6.283 * 2) / n) * 130, y: y + Math.sin(a0 + (i * 6.283 * 2) / n) * 130 })); pts.forEach((p, i) => { const q = pts[(i + 1) % n], l = line(p.x, p.y, Math.atan2(q.y - p.y, q.x - p.x), hypot(q.x - p.x, q.y - p.y), 9); g.after(i * 0.12, () => g.tell(f, l, 1.05 - i * 0.04, true)); g.after(1.05 + i * 0.08, () => { if (f.state !== 'dead') { foeStrike(g, f, l, dmgOf(f), 'holy', { push: 60 }); g.fx({ k: 'starline', x: l.x, y: l.y, a: l.dir, r: l.r, type: 'holy' }); } }); }); yield 2.4; }),
-    M('fall', 0, 900, 4, function* (g, f) { pose(f, 'heave', 1.3, 0.7); drops(g, f, { n: f.phase ? 16 : 10, r: 34, wind: unsupported(g, f) ? 1.46 : 0.9, every: 0.14, spread: 160, type: 'holy', fx: 'star', lead: 0.5 }); yield 1.6; }),
+    M('fall', 0, 900, 6.4, (g, f) => transit(g, f, unsupported(g, f))),
     M('rays', 0, 700, 7, (g, f) => sweepBeam(g, f, { len: 460, w: 10, turn: (g.rng.chance(0.5) ? 1 : -1) * 2.4, dur: 1.9, cover: 'mirror', pose: 'horn', fx: 'coldray' }), { when: P(1) }),
-    M('step', 0, 120, 3.5, function* (g, f) { g.fx({ k: 'vanish', x: f.x, y: f.y }); const p = g.zone.near(f.homeX + g.rng.range(-190, 190), f.homeY + g.rng.range(-190, 190), 10); f.x = p.x; f.y = p.y; g.fx({ k: 'vanish', x: f.x, y: f.y }); yield 0.25; yield* bolt(g, f, { wind: 0.5, rec: 0.5, speed: 300, look: 'foemote', type: 'holy', n: 5, spread: 0.2 }); }),
+    M('step', 0, 120, 4.8, retreat),
     M('well', 0, 900, 12, function* (g, f) { pose(f, 'heave', 2.4, 1.8); const x = f.x, y = f.y; g.tell(f, circle(x, y, 150), 1.9); g.fx({ k: 'chargeup', x, y, n: 1.9 }); for (let t = 0; t < 1.9; t += 1 / 30) { const h = g.hero, a = Math.atan2(y - h.y, x - h.x), d = hypot(x - h.x, y - h.y); if (d < 380 && h.ghost <= 0) { h.vx += Math.cos(a) * 11; h.vy += Math.sin(a) * 11; } yield 1 / 30; } foeStrike(g, f, circle(x, y, 150), dmgOf(f) * 1.8, 'holy', { push: 380, heavy: true }); g.fx({ k: 'starnova', x, y, r: 150, type: 'holy' }); yield 1.1; }, { when: P(1) }),
   ] }),
   manor: def({ name: '館の主', hp: 2600, dmg: 20, speed: 104, r: 14, poise: 330, weak: { fire: -0.2, holy: 0.15 }, near: 60, sound: 'flesh', moves: [

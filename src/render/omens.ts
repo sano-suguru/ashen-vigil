@@ -1,5 +1,6 @@
 // 大技の予兆。図形を塗らず、これから起きることの兆し（ひび・落ちてくる影・滲む血・火種）を、危ない所の地面に絵の部品で敷く。
 // 縁から先に現れて、危ない範囲がすぐ読める。中は当たる時へ向けて満ち、当たる直前に部品そのものが変わる。
+import { starAt } from '../game/observatory';
 import { seesFlame } from '../game/holds';
 import type { Game } from '../game/game';
 import type { Omen, Tell } from '../game/types';
@@ -261,6 +262,7 @@ export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, nigh
       if (!o.all && !(t.dur - t.t < 0.28 && o.hidden(t))) continue;
     }
     if (t.glare) continue;
+    if (t.transit) { drawStarTrack(t,ctx,e,cam,sc); continue; }
     if (t.fuel === 'wax') {
       drawTallow(t,ctx,e,cam,sc);
       continue;
@@ -310,6 +312,8 @@ export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, nigh
 /** 飛び道具の構え：放つ物が、放つ向きの体の脇で育つ。何本がどちらへ来るかを、地に線を引かずに読ませる。 */
 export function drawBrews(ctx: Scene, e: Emission, cam: Camera, sc: number, g: Game, time: number): void {
   for (const t of g.tells) {
+    if (t.cord && t.t < t.dur) drawCord(t,ctx,e,cam,sc);
+    if (t.transit) { drawComet(t,ctx,e,cam,sc); continue; }
     if (t.glare) {
       if (t.t<t.dur) drawGlare(t,g,ctx,e,cam,sc);
       continue;
@@ -481,4 +485,96 @@ function drawGlare(t:Tell,g:Game,ctx:Scene,e:Emission,cam:Camera,sc:number):void
     return s;
   });
   if (eye) put(ctx,e,eye,here.x,here.y,k,sc,1,0);
+}
+
+// 書きつけた星図。真鍮の小さな鋲に光が順に移っていく。通り過ぎた所には線を残さない。
+function drawStarTrack(t: Tell, ctx: Scene, e: Emission, cam: Camera, sc: number): void {
+  const q = t.transit!, k = cam.zoom;
+  if (q.tick >= q.steps) return;
+  const pins: (Cel|null)[] = [];
+  for (let i=0; i<5; i++) pins.push(cel(`star-pin:${i}`,() => {
+    const s = new Sheet(0,10,8,8);
+    const size = [3,4,5,6,7][i], c = [0xffc076,0xffebc6,0x87cbff,0xf3faff,0xfad48d][i];
+    s.put([0,0,0],0x17151e,0,size+2,size+1);
+    if (i>=2) {
+      s.line([-size,0,0],[size,0,0],c+GLOW,1.03,0.65);
+      s.line([0,0,1-size],[0,0,size-1],c+GLOW,1.2,0.62);
+    }
+    s.put([0,0,0],c,0.64,size,Math.ceil(size*0.66));
+    return s;
+  }));
+  const now = Math.max(0,q.tick/q.steps);
+  const first = Math.max(now,q.next/q.steps);
+  for (let i=Math.ceil(first*108); i<108; i++) {
+    const d = i/108, ahead = d-now;
+    const p = starAt(q,d), a = cam.toScreen(p.x,p.y);
+    const rank = ahead < 0.043 ? 3 : ahead < 0.12 ? 2 : i%27 === 0 ? 4 : (i - Math.floor(t.t*20))%9 === 0 ? 1 : 0;
+    const pin = pins[rank];
+    if (pin) put(ctx,e,pin,a.x,a.y,k,sc,rank ? 1 : 0.92,rank>1 ? 0.56 : 0.32);
+  }
+}
+
+// 先頭の石だけが当たる。尾は反対の輪に残さず、当たり終わると石も尾も消える。
+function drawComet(t: Tell, ctx: Scene, e: Emission, cam: Camera, sc: number): void {
+  const q = t.transit!, k = cam.zoom;
+  if (q.tick>=q.steps || q.tick>=0 && q.tick<q.next) return;
+  const alive = q.tick>=0, progress = Math.min(1,t.t/t.dur);
+  const high = alive ? 0 : 94*(1-progress*progress);
+  const bead = cel('star-tail', () => {
+    const s = new Sheet(0,6,6,6);
+    s.put([0,0,0],0x5686b3,0.6,5);
+    s.put([0,0,0],0xccecff,0.77,3);
+    return s;
+  });
+  if (bead) for (let i=13; i>=1; i--) {
+    const p = starAt(q,Math.max(q.next,q.tick-i*0.66)/q.steps);
+    const a = cam.toScreen(p.x,p.y,high+13+i*(alive ? 0.11 : 4));
+    put(ctx,e,bead,a.x,a.y,k*(1.65-i/12),sc,0.85-i*0.054,0.36);
+  }
+  const point = cam.toScreen(t.x,t.y,high+12);
+  const head = cel('blue-meteor', () => {
+    const s = new Sheet(0,27,27,27);
+    s.line([-22,0,0],[22,0,0],0x76d2ff+GLOW,1.7,0.65);
+    s.line([0,0,-21],[0,0,21],0x9feeff+GLOW,1.56,0.72);
+    s.puff([0,0,0],13,[0x1d293e,0x38496a,0x8696a7,0x5f6d85],1,8);
+    for (let i=0;i<14;i++) {
+      const d = i*2.4, r = 5+i*0.57;
+      s.put([Math.cos(d)*r,0,Math.sin(d)*r],i%3 ? 0x73ccf9 : 0xffce85,0.72,3,2);
+    }
+    s.put([0,0,0],0x9ad9ff,0.68,16,5);
+    s.put([0,0,0],0x9ad9ff,0.68,5,16);
+    s.put([0,0,0],0xfaffff,1,7,7);
+    return s;
+  });
+  if (head) put(ctx,e,head,point.x,point.y,k,sc,1,0.74);
+}
+
+
+// 地上の欠片を鏡が隠す時も、星読みがたぐる糸の向きは見失わない。
+function drawCord(t: Tell, ctx: Scene, e: Emission, cam: Camera, sc: number): void {
+  const k = cam.zoom, a = Math.min(1,Math.max(0,(t.t-0.19)*60/34)), u = (1-Math.cos(Math.PI*a))/2;
+  const stage = t.t/t.dur, length = t.r * u;
+  if (!length) return;
+  const yarn = cel('plumb-line',() => {
+    const s = new Sheet(0,4,4,4);
+    s.put([0,0,0],0x382127,0,5,5);
+    s.put([0,0,0],0xffc061,0.54,3,3);
+    return s;
+  });
+  const bead = cel('star-knot',() => {
+    const s = new Sheet(0,10,11,11);
+    s.put([0,0,0],0x202643,0,7,7);
+    s.line([-7,0,0],[7,0,0],0xffe9b5+GLOW,1.9,1);
+    s.line([0,0,-9],[0,0,9],0xffe9b5+GLOW,1.9,1);
+    s.put([0,0,0],0xfafafa,1,4,4);
+    return s;
+  });
+  const n = Math.ceil(length/3.1);
+  for (let i=0; i<=n; i++) {
+    const p = i/n, d = p*length, z = 14 + Math.sin(p*Math.PI)*(stage-1)*15;
+    const b = i===0 || i===n || (i+Math.floor(t.t*36))%13 === 0;
+    const at = cam.toScreen(t.x+Math.cos(t.dir)*d,t.y+Math.sin(t.dir)*d,z);
+    const c = b ? bead : yarn;
+    if (c) put(ctx,e,c,at.x,at.y,k,sc,b ? 0.98 : 0.47+0.46*stage,0.36);
+  }
 }

@@ -16,6 +16,26 @@ interface Gaze extends Rig { /** 顔の筒が仰ぐ角。 */ up: number; ring: n
 function pose(p: string, f: number): Gaze {
   const set = (hr: V3, d: V3, hl: V3, o: Partial<Gaze> = {}): Gaze => ({ ...rig({ handR: hr, dir: d, edge: [0, 1, 0], handL: hl, drop: -2, lean: 0.04, ...o }), up: o.up ?? 0.95, ring: o.ring ?? 0 });
   switch (p) {
+    case 'chart': {
+      // 眼の筒を星図に伏せる。杖が天球の輪を示し、星と一緒に左から右へ、もう一度左へ。
+      if (f < 3) return [
+        set([-10,1,21], [-0.4,0,0.91], [7,6,25], { up:0.47, lean:0.17 }),
+        set([-12,2,27], [-0.64,0.28,0.7], [5,9,27], { up:-0.28, lean:0.35, twist:-0.2, ring:0.43 }),
+        set([-13,5,33], [-0.81,0.49,0.27], [6,8,29], { up:0.09, twist:-0.34, ring:1.05 }),
+      ][f];
+      const a = (f-3)*Math.PI/4;
+      return set([-7-6*Math.cos(a),11,29+5*Math.sin(a*2)],
+        [-0.79*Math.cos(a),0.68,0.49*Math.sin(a*2)], [9,6,24+1.3*Math.cos(a)],
+        { up:0.24+0.25*Math.sin(a*2), twist:-0.25*Math.cos(a), ring:1.3+a, sway:2*Math.cos(a) });
+    }
+    case 'reel': return [
+      set([-10,3,24], [-0.33,0.44,0.82], [9,4,22], { up:0.5, drop:0.7 }),
+      set([-8,10,24], [-0.22,0.9,-0.4], [11,5,24], { up:0.15, lean:0.25, ring:0.6, sway:-1.7 }),
+      set([-7,12,21], [-0.05,0.93,-0.34], [13,4,30], { up:0, lean:0.34, ring:1.2, drop:-4, sway:-3.6 }),
+      set([-5,9,28], [0.05,0.5,0.86], [12,5,25], { up:0.7, lean:-0.14, ring:1.9, sway:-1 }),
+      set([-14,4,29], [-0.61,0.58,0.53], [8,4,22], { up:0.22, lean:-0.23, ring:2.52, sway:1.1 }),
+      set([-11,3,25], [-0.26,0.45,0.85], [7,4,20], { up:0.31, ring:2.8 }),
+    ][f];
     case 'attack': return [set([-9, -3, 28], [-0.5, -0.5, 0.7], [8, 5, 21], { twist: -0.4, up: 0.7 }), set([-9, -7, 31], [-0.45, -0.85, 0.3], [9, 6, 20], { twist: -0.8, up: 0.5, ring: 0.5 }), set([-2, 14, 25], [0.05, 0.98, 0.1], [9, 0, 20], { twist: 0.4, lean: 0.26, up: 0.15, ring: 1.3, sway: 2 }), set([0, 13, 23], [0.2, 0.95, -0.1], [9, -1, 19], { twist: 0.5, lean: 0.22, up: 0.3, ring: 1.5 })][f];
     case 'sweep': return [set([-10, 3, 27], [-0.8, 0.2, 0.56], [8, 5, 21], { twist: -0.5, up: 0.85 }), set([-11, 0, 30], [-0.9, -0.1, 0.4], [9, 5, 22], { twist: -0.8, up: 0.75, ring: 0.4 }), set([1, 13, 25], [0.3, 0.9, 0.3], [9, 1, 20], { twist: 0.4, lean: 0.16, up: 0.4, ring: 1, sway: 2 }), set([10, 7, 27], [0.86, 0.3, 0.4], [8, -2, 19], { twist: 0.9, lean: 0.1, up: 0.6, ring: 1.7 })][f];
     case 'heave': return [set([-10, 3, 31], [-0.2, 0, 0.98], [9, 4, 27], { up: 1.2 }), set([-9, 1, 38], [-0.12, -0.05, 0.99], [9, 2, 36], { lean: -0.16, up: 1.5, drop: -3.4, ring: 0.7 }), set([-8, 9, 27], [-0.1, 0.5, -0.86], [9, 9, 22], { lean: 0.24, up: 0.6, drop: -0.6, ring: 1.6, sway: 2 }), set([-8, 9, 25], [-0.1, 0.4, -0.9], [9, 8, 20], { lean: 0.26, up: 0.5, drop: -0.2, ring: 1.9 })][f];
@@ -28,7 +48,7 @@ function pose(p: string, f: number): Gaze {
 }
 
 export const STARGAZER: BossArt = {
-  r: 1.95, half: 34, height: 66, mats, n: { walk: 4, attack: 4, sweep: 4, heave: 4, horn: 4, guard: 1, stagger: 2, down: 3 }, laid: 18,
+  r: 1.95, half: 34, height: 66, mats, n: { walk: 4, chart: 11, reel: 6, attack: 4, sweep: 4, heave: 4, horn: 4, guard: 1, stagger: 2, down: 3 }, laid: 18,
   make(m, p, f) {
     const g = pose(p, f), b = new Body(m, g, { hip: 17, waist: 20, sho: 30, head: 34, wide: 6.6 }), lie = p === 'down';
     // 衣：夜の青に、星と線の図。裾は裂けて、足のないまま途切れる。

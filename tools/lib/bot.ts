@@ -119,6 +119,7 @@ export class Bot {
     const safe = this.g.tells.filter((t) => t.safe && inShape(t, x, y, -6));
     for (const t of this.g.tells) {
       if (t.safe || this.missed(t.id) || t.t < this.pace.react || t.t > t.dur + (t.stay ?? 0) || !inShape(t, x, y, r)) continue;
+      if (t.transit && t.transit.tick >= 0 && t.transit.tick < t.transit.next) continue;
       if (safe.length && t.shape === 'circle' && t.r > 200) continue;
       if (!best || t.dur - t.t < best.dur - best.t) best = t;
     }
@@ -151,7 +152,7 @@ export class Bot {
     const want = plan.range ?? WEAPONS[plan.fam].range;
     let mx = 0, my = 0;
     if (f) {
-      const dx = f.x - h.x, dy = f.y - h.y, d = hypot(dx, dy), gap = d - f.r;
+      const dx = f.x - h.x, dy = f.y - h.y, d = Math.max(0.01,hypot(dx, dy)), gap = d - f.r;
       const lead = want > 100 ? d / 620 : 0;
       it.ax = f.x + (f.moving ? Math.cos(f.moveDir) * f.speed * lead : 0); it.ay = f.y + (f.moving ? Math.sin(f.moveDir) * f.speed * lead : 0);
       const reach = want * 0.8;
@@ -173,7 +174,15 @@ export class Bot {
     }
     // 予兆から出る：間に合うなら歩いて、間に合わなければ回避で。
     const t = this.threat(h.x, h.y);
-    if (t) {
+    if (t?.glare) {
+      // 目が開く前に攻撃を切り上げる。盾は照準を、ほかの武器は足を背に向ける。
+      if (t.dur-t.t < 0.41) {
+        const away = Math.atan2(h.y-t.y,h.x-t.x);
+        mx = Math.cos(away); my = Math.sin(away);
+        it.ax = h.x + mx*96; it.ay = h.y + my*96;
+        it.attack = false; it.skills = 0;
+      }
+    } else if (t) {
       const left = t.dur - t.t, out = this.escape(t);
       if (out !== null) {
         mx = Math.cos(out); my = Math.sin(out);

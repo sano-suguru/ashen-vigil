@@ -72,6 +72,11 @@ function strikeFrame(f: Foe, n: number): number {
 }
 
 function bossSprite(kind: string, step: number, pose: string, f: Foe | null, walk: number): Sprite | null {
+  if (kind === 'stargazer' && pose === 'chart' && f) {
+    const dt = f.poseT - f.poseHit;
+    const frame = dt < 0 ? Math.floor(3*f.poseT/f.poseHit) : 3 + Math.min(7, Math.floor(8*dt/(f.poseDur-f.poseHit)));
+    return bossFigure(kind, step, 'chart', frame);
+  }
   if (kind === 'wickman' && pose === 'stagger' && f && f.cds.doused > 0) return bossFigure(kind, step, 'doused', f.poseT < 0.22 ? 0 : f.cds.doused > 0.38 ? 1 : 2);
   const fr = (n: number): number => (f ? strikeFrame(f, n) : 0);
   const base = pose === 'down' || pose === 'stagger' || pose === 'guard' || pose === 'walk' ? pose : null;
