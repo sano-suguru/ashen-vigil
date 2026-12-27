@@ -131,11 +131,11 @@ export class Scene {
     if (!this.pointer) { this.pointer = document.createElement('img'); this.pointer.style.cssText = 'position:fixed;left:0;top:0;z-index:99;pointer-events:none;image-rendering:pixelated'; this.pointer.src = /url\("?(.+?)"?\)/.exec(getComputedStyle(document.documentElement).getPropertyValue('--crosshair'))![1]; document.body.append(this.pointer); }
   }
 
-  /** 締めの題字。ゲームの画面を残したまま、操作の表示だけを引いて重ねる。 */
-  card(text: string): void {
+  /** 締めの題字。ゲームの画面を残したまま、操作の表示だけを引いて重ねる。「ウィッシュリスト受付中」などの誘いは載せない。ほかのストアや発売後に使えなくなる。 */
+  card(): void {
     const css = document.head.appendChild(document.createElement('style')), box = document.createElement('div');
-    css.textContent = `.ui > * { animation: card-out .6s forwards; } .film-card { position: fixed; inset: 0; z-index: 98; display: grid; place-content: center; justify-items: center; gap: calc(var(--s) * 12px); background: radial-gradient(ellipse 75% 70%, rgba(8,7,7,.82), rgba(8,7,7,.5)); animation: card-in 1s both; } .film-card img { width: calc(var(--s) * 360px) !important; height: calc(var(--s) * 96px) !important; image-rendering: pixelated; } .film-card p { margin: 0; font: calc(var(--s) * 18px) K12x10; color: #e2d6b4; letter-spacing: .1em; animation: card-in .8s .7s both; } @keyframes card-in { from { opacity: 0; } } @keyframes card-out { to { opacity: 0; } }`;
-    box.className = 'film-card'; box.append(makeLogo(), Object.assign(document.createElement('p'), { textContent: text })); document.querySelector('.ui')!.after(box);
+    css.textContent = `.ui > * { animation: card-out .6s forwards; } .film-card { position: fixed; inset: 0; z-index: 98; display: grid; place-content: center; justify-items: center; background: radial-gradient(ellipse 75% 70%, rgba(8,7,7,.82), rgba(8,7,7,.5)); animation: card-in 1s both; } .film-card img { width: calc(var(--s) * 360px) !important; height: calc(var(--s) * 96px) !important; image-rendering: pixelated; } @keyframes card-in { from { opacity: 0; } } @keyframes card-out { to { opacity: 0; } }`;
+    box.className = 'film-card'; box.append(makeLogo()); document.querySelector('.ui')!.after(box);
   }
 
   // ───── 撮影機から呼ぶ

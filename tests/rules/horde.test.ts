@@ -38,10 +38,10 @@ test('建てる物は、どれも灯のまわりに置ける。杭と油火だ�
 });
 
 test('置いた直後の物に重ねて指しても失敗に見せないが、素材が足りない時と、隣が空いている時は理由を隠さない', () => {
-  const g = home(), x = C + 420, y = C + 60; place(g, 'wall', x, y, 1.57); const b = g.structs[0];
-  expect(cannotBuild(g, 'wall', x, y, 1.57)).not.toBe(''); expect(onTop(g, 'wall', x, y, b)).toBe(true);
-  expect(onTop(g, 'wall', x, y + 34, b)).toBe(false);
-  g.store.stone = 0; expect(onTop(g, 'wall', x, y, b)).toBe(false); expect(cannotBuild(g, 'wall', x, y, 1.57)).toBe('素材が足りない');
+  const g = home(), x = C + 420, y = C + 60; place(g, 'wall', x, y, 1.57); place(g, 'wall', x, y + 34, 1.57);
+  expect(cannotBuild(g, 'wall', x, y, 1.57)).not.toBe(''); expect(onTop(g, 'wall', x, y)).toBe(true);
+  expect(onTop(g, 'wall', x, y + 34)).toBe(true); expect(onTop(g, 'wall', x, y + 68)).toBe(false);
+  g.store.stone = 0; expect(onTop(g, 'wall', x, y)).toBe(false); expect(cannotBuild(g, 'wall', x, y, 1.57)).toBe('素材が足りない');
 });
 
 test.each([['herd', 10], ['crows', 18], ['dogs', 28]] as const)('罠を揃えても、主人公が見ているだけでは守れない：%s Lv%i', (kind, level) => {
