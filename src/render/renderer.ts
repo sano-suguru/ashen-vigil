@@ -614,8 +614,8 @@ export class Renderer {
     if (this.normals && alpha >= 0.5) post.surfaces.draw(t, dx, dy, w, h, 'normal', this.mark);
     if (alpha < 1) ctx.globalAlpha = alpha;
     t.draw(ctx, dx, dy, w, h);
-    if (this.tint) this.xray.figure(t, this.tint, this.tintHero, alpha, dx, dy, w, h, this.bury);
-    if (this.tintHero) { const b = sp.body ?? sp; this.xray.parts.push({ src: b.tile, dx: dx + (sp.ax - b.ax) * k, dy: dy + (sp.ay - b.ay) * k, dw: b.tile.width * k, dh: b.tile.height * k }); }
+    if (this.tint) this.xray.figure(t, this.tint, this.tintHero, alpha, dx, dy, w, h, this.bury, post.surfaces.lean, sy);
+    if (this.tintHero) { const b = sp.body ?? sp; this.xray.parts.push({ src: b.tile, dx: dx + (sp.ax - b.ax) * k, dy: dy + (sp.ay - b.ay) * k, dw: b.tile.width * k, dh: b.tile.height * k, lean: post.surfaces.lean, by: sy }); }
     ctx.globalAlpha = 1;
   }
   /** 土や水に沈んだ体：地面の線より下を切る。水なら、下も薄く透かす。 */

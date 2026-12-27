@@ -11,9 +11,9 @@ export const XRAY_HERO = 'rgb(150,190,220)', XRAY_ALLY = 'rgb(220,206,170)', XRA
 // 透かした敵の縁は、主人公より目立たせない。壁の裏に大群が並ぶ夜は、縁の明るさの順に目が動く。
 const EDGE_HERO = 0.9, EDGE = 0.4, PLATE = 0.62, BODY = 0.8, NIGHT_DIM = 0.45, FADE_PX = 9, FADE = 0.72, VEIL = 0.1;
 
-interface Fig { src: Tile; tint: string; hero: boolean; alpha: number; x0: number; y0: number; x1: number; y1: number; hit: boolean; /** 隠れた割合の目安。 */ hid: number; /** 手前の体に隠れた割合の目安。 */ hidBy: number; bury: number[] | null; owner: object | null }
+interface Fig { src: Tile; tint: string; hero: boolean; alpha: number; lean: number; by: number; x0: number; y0: number; x1: number; y1: number; hit: boolean; /** 隠れた割合の目安。 */ hid: number; /** 手前の体に隠れた割合の目安。 */ hidBy: number; bury: number[] | null; owner: object | null }
 interface Occ { b: Baked; x0: number; y0: number; x1: number; y1: number; upto: number; lean: number; by: number; cut: number[] | null }
-export interface Part { src: Tile; dx: number; dy: number; dw: number; dh: number }
+export interface Part { src: Tile; dx: number; dy: number; dw: number; dh: number; lean: number; by: number }
 
 const sprites = new WeakMap<Tile, Map<string, Tile>>();
 const cuts = new WeakMap<Tile, { fade: Tile; solid: Tile }>();
@@ -30,7 +30,7 @@ function outline(src: Tile, col: string, edgeOnly: boolean): Tile {
   edge.paint((x) => { for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) shape.draw(x, ox, oy); x.globalCompositeOperation = 'destination-out'; shape.draw(x, 0, 0); });
   const plate = masks.allocate(W, H); plate.paint((x) => { shape.draw(x, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#0b0a0c'; x.fillRect(0, 0, W, H); });
   c = masks.allocate(W, H);
-  c.paint((x) => { if (!edgeOnly) { x.globalAlpha = PLATE; plate.draw(x, 0, 0); x.globalAlpha = BODY; src.draw(x, 1, 1); } x.globalAlpha = edgeOnly ? EDGE_HERO : EDGE; edge.draw(x, 0, 0); });
+  c.paint((x) => { if (!edgeOnly) { x.globalAlpha = PLATE; plate.draw(x, 0, 0); x.globalAlpha = BODY; src.draw(x, 1, 1); } x.globalAlpha = col === XRAY_HERO ? EDGE_HERO : EDGE; edge.draw(x, 0, 0); });
   m.set(key, c);
   return c;
 }
@@ -72,7 +72,8 @@ export class Xray {
   private figs: Fig[] = [];
   private occs: Occ[] = [];
   /** 主人公より手前に立つ体。 */
-  private front: { src: Tile; x: number; y: number; w: number; h: number }[] = [];
+  private front: Fig[] = [];
+  private back: Fig[] = [];
   private hero: Fig | null = null;
   parts: Part[] = [];
   /** いま描いている人物と、前のコマで体のおおかたが物に隠れていた人物。 */
@@ -80,14 +81,19 @@ export class Xray {
   veiled = new Set<object>();
   constructor(private post: Post) {}
 
-  begin(): void { this.figs.length = this.occs.length = this.parts.length = this.front.length = 0; this.hero = null; }
+  begin(): void { this.figs.length = this.occs.length = this.parts.length = this.front.length = this.back.length = 0; this.hero = null; }
 
-  figure(src: Tile, tint: string, hero: boolean, alpha: number, dx: number, dy: number, dw: number, dh: number, bury: number[] | null): void {
-    const px = dw / src.width, py = dh / src.height, p: Fig = { src, tint, hero, alpha, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: bury != null, hid: 0, hidBy: 0, bury, owner: this.owner }, h = this.hero;
+  figure(src: Tile, tint: string, hero: boolean, alpha: number, dx: number, dy: number, dw: number, dh: number, bury: number[] | null, lean: number, by: number): void {
+    const px = dw / src.width, py = dh / src.height, p: Fig = { src, tint, hero, alpha, lean, by, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: bury != null, hid: 0, hidBy: 0, bury, owner: this.owner }, h = this.hero;
     this.figs.push(p);
-    if (hero) { this.hero = p; this.front.length = 0; } else if (h) {
+    if (hero) {
+      this.hero = p; this.front.length = this.back.length = 0;
+      for (const q of this.figs) {
+        if (q.tint === XRAY_FOE && q.x0 < p.x1 && q.y0 < p.y1 && q.x1 > p.x0 && q.y1 > p.y0) this.back.push(q);
+      }
+    } else if (h) {
       const w = Math.min(h.x1, p.x1) - Math.max(h.x0, p.x0), v = Math.min(h.y1, p.y1) - Math.max(h.y0, p.y0);
-      if (w > 0 && v > 0) { h.hidBy += (w * v) / ((h.x1 - h.x0) * (h.y1 - h.y0)); this.front.push({ src, x: dx, y: dy, w: dw, h: dh }); }
+      if (w > 0 && v > 0) { h.hidBy += (w * v) / ((h.x1 - h.x0) * (h.y1 - h.y0)); this.front.push(p); }
     }
   }
 
@@ -105,14 +111,13 @@ export class Xray {
     const { figs, occs } = this;
     this.veiled.clear(); for (const p of figs) if (p.hid > 0.4 && p.owner) this.veiled.add(p.owner);
     const night = 1 - NIGHT_DIM * dk;
-    this.unbury(o, night);
-    if (!occs.length && !figs.some((p) => p.bury)) return;
-    figs.forEach((p, i) => {
+    if (occs.length || figs.some((p) => p.bury)) figs.forEach((p, i) => {
       if (!p.hit) return;
       const ox = Math.floor(p.x0), oy = Math.floor(p.y0), W = Math.ceil(p.x1) - ox, H = Math.ceil(p.y1) - oy;
       if (ox + W < 0 || oy + H < 0 || ox > o.canvas.width || oy > o.canvas.height) return;
       const tmp = this.post.scratch('xray', W, H), x = this.post.work;
       x.begin(tmp);
+      if (p.lean) x.transform(1, 0, p.lean, 1, p.lean * (oy - p.by), 0);
       let any = false;
       for (const q of occs) {
         const top = q.lean * (q.by - q.y0);
@@ -126,26 +131,55 @@ export class Xray {
       }
       if (p.bury) { x.fillStyle = '#000'; x.fill(edgeRegion(p.bury, 1e5, -ox, -oy)); any = true; }
       if (!any) return;
+      if (p.lean) x.setTransform(1, 0, 0, 1, 0, 0);
       x.globalCompositeOperation = 'source-in';
       outline(p.src, p.tint, p.hero).draw(x, p.x0 - ox, p.y0 - oy, p.x1 - p.x0, p.y1 - p.y0);
       x.globalCompositeOperation = 'source-over';
       // 主人公は手前の物を抜いて姿が見えている。足元や肩が少し掛かっただけの時まで縁を引くと、水色の切れ端が浮いて見える。
       o.globalAlpha = (p.hero ? 1 : night) * p.alpha * (p.hero && !p.bury ? Math.min(1, Math.max(0, (p.hid - 0.35) / 0.35)) : 1);
       x.flush();
-      o.image(tmp.tex, 0, 0, W, H, ox, oy, W, H);
-      o.flush();
+      this.overlay(o, tmp.tex, p, ox, oy, W, H);
     });
+    // 障害物越しの敵で主人公を再び覆わないよう、人同士の重なりは最後に扱う。
+    const p = this.hero;
+    if (p) {
+      if (this.back.length) this.unbury(o, p, this.back, true, 0.78);
+      const k = Math.min(1, Math.max(0, (p.hidBy - 0.35) / 0.45));
+      if (k) this.unbury(o, p, this.front, false, (0.55 + 0.45 * night) * k);
+    }
     o.globalAlpha = 1;
   }
 
-  /** 手前の体に覆われた分だけ、主人公の姿を重ねる。一人とすれ違っただけでは出さない。 */
-  private unbury(o: Scene, night: number): void {
-    const p = this.hero, k = p ? Math.min(1, Math.max(0, (p.hidBy - 0.5) / 0.4)) : 0; if (!p || !k) return;
-    const ox = Math.floor(p.x0), oy = Math.floor(p.y0), W = Math.ceil(p.x1) - ox, H = Math.ceil(p.y1) - oy; if (ox + W < 0 || oy + H < 0 || ox > o.canvas.width || oy > o.canvas.height) return;
+  // 被弾時には足を軸に体が反る。抜き型に逆の傾きを掛けておき、実際の姿と同じだけ傾けて重ねる。
+  private overlay(o: Scene, tex: WebGLTexture, p: Fig, x: number, y: number, w: number, h: number): void {
+    if (p.lean) { o.save(); o.transform(1, 0, -p.lean, 1, p.lean * p.by, 0); }
+    o.image(tex, 0, 0, w, h, x, y, w, h);
+    if (p.lean) o.restore();
+    o.flush();
+  }
+
+  /** 手前の体に覆われた所は姿を、背後の敵に溶け込む所は縁だけを出す。空いた床に縁を残さない。 */
+  private unbury(o: Scene, p: Fig, others: Fig[], edgeOnly: boolean, opacity: number): void {
+    const ox = Math.floor(p.x0), oy = Math.floor(p.y0), W = Math.ceil(p.x1) - ox, H = Math.ceil(p.y1) - oy;
+    if (ox + W < 0 || oy + H < 0 || ox > o.canvas.width || oy > o.canvas.height) return;
     const tmp = this.post.scratch('xray', W, H), x = this.post.work;
-    x.begin(tmp); for (const q of this.front) q.src.draw(x, q.x - ox, q.y - oy, q.w, q.h);
-    x.globalCompositeOperation = 'source-in'; outline(p.src, p.tint, false).draw(x, 0, 0, p.x1 - p.x0, p.y1 - p.y0); x.globalCompositeOperation = 'source-over';
-    x.flush(); o.globalAlpha = night * p.alpha * k; o.image(tmp.tex, 0, 0, W, H, ox, oy, W, H); o.flush(); o.globalAlpha = 1;
+    x.begin(tmp);
+    if (p.lean) x.transform(1, 0, p.lean, 1, p.lean * (oy - p.by), 0);
+    for (const q of others) {
+      const px = (q.x1 - q.x0) / (q.src.width + 2), py = (q.y1 - q.y0) / (q.src.height + 2);
+      if (q.lean) { x.save(); x.transform(1, 0, -q.lean, 1, q.lean * (q.by - oy), 0); }
+      x.globalAlpha = q.alpha;
+      q.src.draw(x, q.x0 + px - ox, q.y0 + py - oy, q.src.width * px, q.src.height * py);
+      if (q.lean) x.restore();
+    }
+    if (p.lean) x.setTransform(1, 0, 0, 1, 0, 0);
+    x.globalAlpha = 1;
+    x.globalCompositeOperation = 'source-in';
+    outline(p.src, p.tint, edgeOnly).draw(x, p.x0 - ox, p.y0 - oy, p.x1 - p.x0, p.y1 - p.y0);
+    x.globalCompositeOperation = 'source-over';
+    x.flush();
+    o.globalAlpha = p.alpha * opacity;
+    this.overlay(o, tmp.tex, p, ox, oy, W, H);
   }
 
   covers(dx: number, dy: number, dw: number, dh: number, lean: number, by: number): boolean {
@@ -169,6 +203,7 @@ export class Xray {
     c.setTransform(1, 0, lean, 1, -lean * by - ox, -oy);
     for (const p of this.parts) {
       const px = p.dw / p.src.width, py = p.dh / p.src.height, cut = heroCut(p.src);
+      if (p.lean) { c.save(); c.transform(1, 0, -p.lean, 1, p.lean * p.by, 0); }
       (normal ? cut.solid : cut.fade).draw(c, p.dx - M * px, p.dy - M * py, p.dw + 2 * M * px, p.dh + 2 * M * py);
     }
     c.setTransform(1, 0, 0, 1, 0, 0);
