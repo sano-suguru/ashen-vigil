@@ -1,5 +1,6 @@
 // 一枚の絵を作る順番：地面 → 影 → 物と人物（奥から手前へ） → 効果 → 灯り → ポストプロセス → 雨雪・輪郭・文字。
 // Game を読むだけで、書き換えない。
+import { RECALL_TIME } from '../game/clock';
 import { fitsWish } from '../game/leads';
 import { GIANTS, joint } from '../game/giants';
 import type { Game } from '../game/game';
@@ -791,7 +792,7 @@ export class Renderer {
       }
     }
     for (const k in g.toggles) this.stamp(shroudCel(g.toggles[k].r, Math.floor(time * 8)), g.hero.x, g.hero.y);
-    if (g.recall > 0) { const k = 1 - g.recall / 2.2; strokePoly(ctx, project(cam, arcPts(g.hero.x, g.hero.y, 0, 22, 6.28 * k)), px, 220, 226, 240, 0.8, 0, false); }
+    if (g.recall > 0) { const k = 1 - g.recall / RECALL_TIME; strokePoly(ctx, project(cam, arcPts(g.hero.x, g.hero.y, 0, 22, 6.28 * k)), px, 220, 226, 240, 0.8, 0, false); }
   }
   /** 主人公がまとっている物：護りの枠と、穢れの衣の裾。体の手前と奥に分けて挟む。 */
   private pushWorn(g: Game, out: Item[], time: number): void {

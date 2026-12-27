@@ -64,13 +64,18 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 
 /* 上：空の様子と日、いまする事、素材。革の札を鉄で留めて吊った物。 */
 .top { position: absolute; left: calc(var(--s) * 5px); top: calc(var(--s) * 4px); max-width: 42%; padding: calc(var(--s) * 4px) calc(var(--s) * 8px) calc(var(--s) * 4px) calc(var(--s) * 6px); border-style: solid; border-width: 0; border-image: var(--tag-dark) 6 fill / calc(var(--s) * 6px) round; image-rendering: pixelated; }
+/* 主・大群の体力表示が出ている間は、その左端より手前で時刻と予告を折り返す。 */
+.top:has(~ .bossbar:not([hidden])) { max-width: min(42%, calc(max(28%, 50% - var(--s) * 160px) - var(--s) * 10px)); }
 .when { display: flex; align-items: center; gap: calc(var(--s) * 5px); }
 .sky { position: relative; width: calc(var(--s) * 28px); height: calc(var(--s) * 13px); overflow: hidden; border: var(--u) solid #6c4a20; background: linear-gradient(#26303e 0 60%, #14110f 60%); flex: none; }
 .sky i { position: absolute; left: calc(var(--t) * var(--s) * 40px - var(--s) * 7px); top: calc(var(--s) * 2px); width: calc(var(--s) * 5px); height: calc(var(--s) * 5px); background: #f0c860; box-shadow: calc(var(--s) * -24px) 0 0 0 #c8d4e0, calc(var(--s) * 24px) 0 0 0 #c8d4e0; }
-.clock { color: var(--text); } .clock.warn { color: var(--blood); }
+.clock { display: flex; flex-wrap: wrap; column-gap: var(--fs); min-width: 0; color: var(--text); }
+.clock > :empty { display: none; }
+.clock.warn { color: var(--blood); }
 .goal { color: var(--gold); margin: var(--u) 0; }
-.mats { display: flex; align-items: center; gap: calc(var(--s) * 3px); font: calc(var(--s) * 10px)/calc(var(--s) * 14px) 'K12x10', monospace; color: var(--text); }
-.mats .mi:not(:first-of-type) { margin-left: calc(var(--s) * 5px); }
+.mats { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--s) * 3px); font: calc(var(--s) * 10px)/calc(var(--s) * 14px) 'K12x10', monospace; color: var(--text); }
+.mats .material { display: inline-flex; align-items: center; gap: calc(var(--s) * 3px); }
+.mats .material + .material { margin-left: calc(var(--s) * 5px); }
 .side { position: absolute; right: calc(var(--s) * 5px); top: calc(var(--s) * 4px); display: flex; flex-direction: column; align-items: center; }
 .glass { padding: calc(var(--s) * 5px); border-style: solid; border-width: 0; border-image: var(--frame-iron) 15 / calc(var(--s) * 15px) round; image-rendering: pixelated; background: #0d0c0e; background-clip: content-box; }
 .mini { display: block; width: calc(var(--s) * 92px); height: calc(var(--s) * 92px); image-rendering: pixelated; opacity: 0.92; }

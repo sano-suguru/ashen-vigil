@@ -26,7 +26,7 @@ import { Flow } from './flow';
 import { SKILLS, type Params, type Tag } from './skills';
 import { familyOf, makeItem, materialsOf, plain, SLOTS } from './gear';
 import { xpNeed, LEVEL_CAP, HARDNESS, DEPTH, foeDmg } from './scale';
-import { DAY_LEN, DUSK, HORDE_AT, MIDNIGHT, darkness } from './clock';
+import { DAY_LEN, DUSK, HORDE_AT, MIDNIGHT, RECALL_TIME, reached, darkness } from './clock';
 import { updateBase, paintStruct, rescale, BUILD_REACH } from './base';
 import { planHorde, pressed, resolveAway, startHorde, updateHorde, type DefenseRecord, type Horde, type HordePlan } from './hordes';
 import { buildZone, WORLD, LANDS } from './places';
@@ -312,8 +312,11 @@ export class Game {
     const at = (t: number): boolean => before < t && this.time >= t;
     const due = this.plan?.day === this.day;
     if (at(DUSK) && due) { this.note(this.zone.id === 'home' ? '大群が来る。灯を守れ。' : '日が暮れる。大群が来る。門へ戻れ。', 'warn'); this.fx({ k: 'dusk', x: 0, y: 0 }); }
-    if (due && !this.horde && this.time >= HORDE_AT && this.zone.id === 'home' && !this.flags[`horde:${this.day}`]) this.beginHorde();
-    if (due && this.time >= MIDNIGHT && !this.horde && !this.flags[`horde:${this.day}`]) {
+    if (due && !this.horde && reached(this.time, HORDE_AT) && !this.flags[`horde:${this.day}`]) {
+      if (this.zone.id === 'home') this.beginHorde();
+      else if (!reached(before, HORDE_AT)) this.note('大群が聖堂に着いた。夜半までなら、まだ間に合う。', 'warn');
+    }
+    if (due && reached(this.time, MIDNIGHT) && !this.horde && !this.flags[`horde:${this.day}`]) {
       // 戻らなかった：置いた物が持ちこたえる分だけ残る。
       this.flags[`horde:${this.day}`] = 1; resolveAway(this); this.note('大群は、あなたのいない本拠地を通り過ぎた。', 'warn'); this.schedule(3);
     }
@@ -1023,7 +1026,13 @@ export class Game {
     for (const p of z.portals) { const d = hypot(p.x - h.x, p.y - h.y); if (d < p.r && d < bd) { bd = d; this.near = { portal: p }; } }
     if (this.recall > 0) {
       // 門へ帰る：動く・打たれると途切れる。
-      if (h.moving || h.act || h.lastHitT < 0.3 || this.boss) { this.recall = 0; this.fx({ k: 'recallstop', x: h.x, y: h.y }); } else if ((this.recall -= dt) <= 0) { this.recall = 0; this.enter('home'); return; }
+      if (h.moving || h.act || h.lastHitT < 0.3 || this.boss) {
+        this.recall = 0;
+        this.fx({ k: 'recallstop', x: h.x, y: h.y });
+        this.note(this.boss ? '主と戦う間は帰れない。' : h.lastHitT < 0.3 ? '打たれて、帰り道が閉じた。' : '門へ帰るには、手を止めて立ち止まる。');
+      } else if (reached(dt, this.recall)) {
+        this.recall = 0; this.enter('home'); return;
+      } else this.recall -= dt;
     }
     if (this.flaskT > 0) this.flaskT -= dt;
     if (it.use && !this.useHeld && this.near && !(h.act && h.act.kind !== 'attack')) {
@@ -1046,7 +1055,12 @@ export class Game {
     if (why) { this.note(why, 'info'); return; }
     this.enter(p.to, p.at);
   }
-  startRecall(): void { if (this.zone.id !== 'home' && !this.boss && this.recall <= 0 && this.hero.dead <= 0) { this.recall = 2.2; this.fx({ k: 'recall', x: this.hero.x, y: this.hero.y }); } }
+  startRecall(): void {
+    if (this.zone.id === 'home' || this.recall > 0 || this.hero.dead > 0) return;
+    if (this.boss) { this.note('主と戦う間は帰れない。'); return; }
+    this.recall = RECALL_TIME;
+    this.fx({ k: 'recall', x: this.hero.x, y: this.hero.y });
+  }
   dark(): number { return Math.max(this.zone.dark, darkness(this.time)); }
 }
 export { BUILD_REACH, DUSK, foeDmg, SKILLS, type BuildKind };

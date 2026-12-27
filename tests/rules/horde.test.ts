@@ -6,7 +6,8 @@ import { useSpot } from '../../src/game/spots';
 import { HORDES, planHorde } from '../../src/game/hordes';
 import { addStruct, build, cannotBuild, onTop, repairAll, scrap } from '../../src/game/base';
 import { BUILDS, BUILD_KINDS } from '../../src/game/builds';
-import { DAY_LEN, HORDE_AT, MIDNIGHT } from '../../src/game/clock';
+import { defenseClock, goal } from '../../src/game/goals';
+import { DAY_LEN, DUSK, HORDE_AT, MIDNIGHT, RECALL_TIME } from '../../src/game/clock';
 import { makeFoe } from '../../src/game/foe-ai';
 import { act, run } from '../helpers/game';
 import type { BuildKind } from '../../src/game/types';
@@ -88,6 +89,58 @@ test('本拠地にいなければ、置いた物が傷むだけで済む', () =>
   const g = home(); place(g, 'palisade', C + 420, C + 60, 1.57); g.schedule(0);
   g.enter('field'); g.time = MIDNIGHT - 0.01; run(g, 2);
   expect(g.horde).toBeNull(); expect(g.structs[0].hp).toBeLessThan(g.structs[0].max); expect(g.plan!.day).toBeGreaterThan(g.day);
+});
+
+describe('大群の予告と帰還', () => {
+  function away(at: number) {
+    const g = home();
+    g.schedule(0); g.enter('field'); g.foes = [];
+    g.hero.lastHitT = 5; g.time = at;
+    return g;
+  }
+  test('今夜の襲来と留守の期限を区別し、帰還に使うキーを案内する', () => {
+    const g = away(DUSK - 50);
+    expect(defenseClock(g)).toBe('今夜、大群');
+    g.time = DUSK;
+    expect(defenseClock(g)).toBe('襲来まで55秒');
+    expect(goal(g,'B')).toContain('B');
+    g.time = HORDE_AT;
+    expect(defenseClock(g)).toBe('帰還期限 55秒');
+    g.boss = makeFoe(g,'headsman',g.hero.x+80,g.hero.y,3);
+    expect(goal(g,'B')).toContain('主と戦う間');
+    g.startRecall();
+    expect(g.recall).toBe(0);
+    g.boss = null;
+    g.startRecall(); run(g, 10);
+    expect(goal(g,'B')).toContain('動かず');
+    run(g, 3, {mx:1});
+    expect(g.recall).toBe(0);
+    expect(g.takeFx().some(e => e.k === 'recallstop')).toBe(true);
+    g.startRecall(); g.hero.lastHitT=0; run(g, 1);
+    expect(g.recall).toBe(0);
+    expect(g.notes.at(-1)?.text).toContain('打たれ');
+  });
+  test('帰還が間に合えば防衛が始まり、一拍遅れれば留守で決着する', () => {
+    for (const ticks of [-1,0,1]) {
+      const g = away(MIDNIGHT - RECALL_TIME - ticks/60);
+      expect(goal(g,'B').includes('間に合わない')).toBe(ticks<=0);
+      g.startRecall();
+      run(g, 131);
+      expect(g.zone.id).toBe('field');
+      run(g, 1);
+      expect(g.zone.id).toBe('home');
+      run(g, 1);
+      expect(!!g.horde).toBe(ticks>0);
+      if (ticks>0) {
+        expect(defenseClock(g)).toBe('');
+        expect(goal(g)).toBe('灯を守れ');
+      } else {
+        expect(g.plan!.day).toBeGreaterThan(g.day);
+        expect(defenseClock(g)).toContain('日');
+        expect(g.notes.some(n=>n.text.includes('あなたのいない'))).toBe(true);
+      }
+    }
+  });
 });
 
 describe('守り方と、それが効かない相手', () => {

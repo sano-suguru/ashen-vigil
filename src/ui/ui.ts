@@ -25,7 +25,7 @@ import { FIRE_MAX, armed, COST, station } from '../game/kindling';
 import { hourName, DAY_LEN } from '../game/clock';
 import { HARDNESS, xpNeed } from '../game/scale';
 import { skillReady } from '../game/hero';
-import { goal } from '../game/goals';
+import { defenseClock, goal } from '../game/goals';
 import { WORLD, levelFor } from '../game/places';
 import { openHunts } from '../game/hunting';
 import { BOSS_TAINT, buryBoss, bindBoss, affordable, posts, RITE, settleNamed, talk, choose, type Said } from '../game/spots';
@@ -100,7 +100,7 @@ export class Ui {
   private comparison: Item | undefined;
   private hintSeconds = new Map<string, number>();
 
-  private top = el('div', 'top'); private clock = el('div', 'clock'); private goalE = el('div', 'goal'); private mats = el('div', 'mats');
+  private top = el('div', 'top'); private clock = el('div', 'clock'); private hour = el('span', ''); private alarm = el('span', ''); private goalE = el('div', 'goal'); private mats = el('div', 'mats');
   private side = el('div', 'side'); private placeE = el('div', 'place-name');
   private bars = el('div', 'dock'); private blood = new Vessel('blood'); private lamp = new Vessel('lamp'); private hpT = el('div', 'num hp'); private spT = el('div', 'num sp'); private xp = el('div', 'fill xp');
   private slots: { e: HTMLElement; im: HTMLImageElement; cd: HTMLElement; key: HTMLElement; n: HTMLElement; id: string }[] = [];
@@ -113,6 +113,7 @@ export class Ui {
   private late = 1; private lampLate = 1;
 
   constructor(private host: UiHost) {
+    this.clock.append(this.hour, this.alarm);
     this.top.append(el('div', 'when', this.sky, this.clock), this.goalE, this.mats);
     this.side.append(el('div', 'glass iron-rim', this.map.mini), this.placeE);
     const skills = el('div', 'slots');
@@ -140,11 +141,13 @@ export class Ui {
   frame(real: number, screen: (x: number, y: number, z?: number) => { x: number; y: number }): void {
     const g = this.g; if (!g) return;
     const h = g.hero, st = g.stats, k = this.host.settings.keys, day = g.plan ? g.plan.day - g.day : null;
-    text(this.clock, `${g.day} 日目・${hourName(g.time)}${g.horde ? '' : day === null ? '' : day <= 0 && !g.flags[`horde:${g.day}`] ? '　今夜、大群' : day > 0 ? `　大群まで ${day} 日` : ''}`);
-    cls(this.clock, 'warn', day !== null && day <= 0 && !g.flags[`horde:${g.day}`]);
-    text(this.goalE, goal(g));
+    const alarm = defenseClock(g);
+    text(this.hour, `${g.day} 日目・${hourName(g.time)}`);
+    text(this.alarm, alarm);
+    cls(this.clock, 'warn', day === 0 && !!alarm);
+    text(this.goalE, goal(g, keyName(k.recall)));
     const home = g.zone.id === 'home', m = home ? g.store : g.bag, mt = `${home}${m.wood},${m.stone},${m.iron},${m.dust}`;
-    if (this.mats.dataset.k !== mt) { this.mats.dataset.k = mt; this.mats.replaceChildren(el('span', 'small', home ? '蔵' : '荷'), ...(['wood', 'stone', 'iron', 'dust'] as const).flatMap((q) => [img(miscIcon(q), 'mi'), el('span', '', String(m[q]))])); }
+    if (this.mats.dataset.k !== mt) { this.mats.dataset.k = mt; this.mats.replaceChildren(el('span', 'small', home ? '蔵' : '荷'), ...(['wood', 'stone', 'iron', 'dust'] as const).map((q) => el('span', 'material', img(miscIcon(q), 'mi'), String(m[q])))); }
     text(this.placeE, g.zone.name);
     this.map.update(g);
     const hk = h.hp / st.hp; this.late = hk > this.late ? hk : Math.max(hk, this.late - real * 0.45);
@@ -599,7 +602,9 @@ export class Ui {
     const lord = faced(g);
     if (lord && weakness(lord)) signs.push(el('h3', '', FOES[lord.kind].name), el('div', '', weakness(lord)),
       el('div', 'small', '持ち替える前に、装備や技の欄で効き目を比べられる。'));
-    if (g.zone.id === 'home' && g.plan && g.plan.day - g.day <= 1) {
+    if (g.plan && g.plan.day - g.day <= 1 && (g.horde || !g.flags['horde:' + g.plan.day])) {
+      if (g.zone.id !== 'home') signs.push(el('h3', '', defenseClock(g)),
+        el('div', 'small', '大群が着いてからも、夜半までは迎え撃てる。戻らなければ施設が傷み、報酬はない。'));
       const q = hordeKind(g.plan.kind), hd = g.horde;
       const roads = !hd ? g.plan.roads : hd.lull > 0 ? nextRoads(hd) : hd.roads;
       signs.push(el('h3', '', key('horde', q.name)), el('div', 'gold', `${roadsTo(roads)}から`), el('div', '', q.hint));
@@ -620,7 +625,7 @@ export class Ui {
     for (const f of g.foes) if (TROPHY[f.kind] && g.flags[`known:${f.kind}`] && f.state !== 'dead' && !f.horde) {
       signs.push(el('h3', '', FOES[f.kind].name), el('div', 'small', TROPHY[f.kind].map(id => VIRTUES[id].label).join('・')));
     }
-    box.append(cv, el('div', 'scroll legend', el('h3', '', g.zone.name), el('div', '', goal(g)),
+    box.append(cv, el('div', 'scroll legend', el('h3', '', g.zone.name), el('div', '', goal(g, keyName(this.host.settings.keys.recall))),
       btn(g.wish ? '◇ 探す品　' + sought(g.wish) : '細工の手掛かり', () => this.search(g, null), g.wish ? 'gold' : ''),
       el('div', 'legendkeys small', ...([['road', '道'], ['stair', '階段'], ['gate', '門'], ['post', '前哨'], ['chest', '櫃'], ['npc', '人'], ['boss', '主'], ['hunt', '頼まれた相手'], ['lost', '遺品'], ['spot', '触れられる物']] as const).map(([id, t]) => key(id, t))), ...signs, ...hunts, el('h3', '', g.zone.id === 'home' ? '防衛で見つかる細工' : 'この土地で見つけやすい細工'),
       el('div', 'small', giftsOf(g.zone.id).filter(id => !VIRTUES[id].weapon || virtuesFor('weapon', undefined, g.family()).some(v => v.id === id)).map(id => VIRTUES[id].label).join('・')), el('h3', '', '歩いた所'), ...seen.map((id) => el('div', id === g.zone.id ? 'gold' : '', `${WORLD[id].name}${g.flags[`site:${id}`] ? '　主は眠った' : id === 'home' ? '' : `　レベル ${WORLD[id].level}`}`)), g.zone.id === 'home' ? null : btn('門へ帰る', () => { this.closePanel(); g.startRecall(); }, 'main')));

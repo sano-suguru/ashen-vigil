@@ -1,14 +1,35 @@
 // いま何をすればよいか。画面の上に一行で出す。進み方は一つに決めず、次に開ける物だけを示す。
 import type { Game } from './game';
 import { WORLD } from './places';
-import { DUSK } from './clock';
+import { DUSK, HORDE_AT, MIDNIGHT, RECALL_TIME, reached } from './clock';
 
-export function goal(g: Game): string {
+// 大群が聖堂に着く時刻と、留守のまま防衛の結果が決まる時刻は違う。
+// 交戦中も時刻を進めるので、両方の残り時間を主の名前に重ならない長さで示す。
+export function defenseClock(g: Game): string {
+  if (!g.plan || g.horde) return '';
+  const days = g.plan.day - g.day;
+  if (days > 0) return '大群まで ' + days + ' 日';
+  if (days < 0 || g.flags['horde:' + g.day]) return '';
+  if (g.time < DUSK - 40) return '今夜、大群';
+  if (!reached(g.time, HORDE_AT)) return '襲来まで' + Math.ceil(HORDE_AT - g.time) + '秒';
+  return g.zone.id !== 'home' && g.time < MIDNIGHT ? '帰還期限 ' + Math.ceil(MIDNIGHT - g.time) + '秒' : '';
+}
+
+function recallGoal(g: Game, key: string): string {
+  if (g.boss) return '主と戦う間は帰れない';
+  if (g.recall > 0) return '門へ帰るまで動かずに待つ';
+  if (reached(g.time + RECALL_TIME, MIDNIGHT)) return '門へ帰る術は間に合わない';
+  return key ? key + ' で帰還　' + RECALL_TIME + '秒間静止' : '大群に備え、門へ帰る';
+}
+
+export function goal(g: Game, recallKey = ''): string {
   const f = g.flags, day = g.plan ? g.plan.day - g.day : 9;
   if (g.horde) return '灯を守れ';
+  if (day === 0 && !f['horde:' + g.day] && g.time < MIDNIGHT && g.hero.dead <= 0) {
+    if (g.zone.id === 'home' && g.time > DUSK - 60) return '大群に備える';
+    if (g.zone.id !== 'home' && g.time >= DUSK - 40) return recallGoal(g, recallKey);
+  }
   if (g.boss) return '';
-  if (g.zone.id === 'home' && day === 0 && g.time > DUSK - 60) return '大群に備える';
-  if (g.zone.id !== 'home' && day === 0 && g.time > DUSK - 40) return '日暮れまでに門へ戻る';
   if (f['slain:firstkeeper']) return '門へ戻り、棺を覗く';
   if (g.zone.id === 'home' && !f['built:smithy'] && f['slain:headsman'] === undefined && f['seen:field'] === undefined) return '東の道から、農地と古戦場へ';
   if (!f['built:smithy'] && g.store.wood >= 20 && g.store.stone >= 20 && g.store.iron >= 6) return '本拠地に鍛冶場を置く';
