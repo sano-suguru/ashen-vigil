@@ -42,3 +42,32 @@ test('名を消された番人が石を彫る間に打つと、石が割れて�
     expect(g.zone.posts.length).toBe(hit ? n - 1 : n); if (hit) expect(f.state).toBe('stagger'); else expect(f.hp).toBeGreaterThan(hp);
   }
 });
+
+test('名を一度奪い終えた石は盾のまま残る。同じ石から再び回復はできない', () => {
+  const { g, f } = meet('cryptdeep', 'nameless');
+  const move = FOES[f.kind].moves.find(q => q.id === 'carve')!;
+  const p = g.zone.posts[0];
+  for (const q of g.zone.posts.slice(1)) g.zone.fell(q);
+  f.hp = f.max * 0.58;
+  stand(g, f.x + 96, f.y);
+  expect(move.when?.(g, f)).toBe(true);
+  play(g, f, 'carve', 8);
+  expect(f.hp).toBeCloseTo(f.max * 0.612);
+  expect(g.zone.posts).toContain(p); expect(p.erased).toBe(true);
+  expect(move.when?.(g, f)).toBe(false);
+});
+
+test('攻撃をせず石の根元へ回避しても名を奪う手を止められる', () => {
+  const { g, f } = meet('cryptdeep', 'nameless');
+  f.hp = f.max * 0.63; const n = g.zone.posts.length;
+  stand(g, f.x + 96, f.y);
+  f.script = FOES[f.kind].moves.find(m => m.id === 'carve')!.run(g, f); f.state = 'act'; f.wait = 0;
+  for (let i = 0; i < 142 && !f.carving; i++) g.update(act({}, g));
+  const p = f.carving!;
+  expect(p).toBeDefined();
+  stand(g, p.x, p.y + 91);
+  for (let i = 0; i < 28; i++) g.update(act({ my: -1, dodge: i === 0 }, g));
+  expect(g.zone.posts.length).toBe(n - 1);
+  expect(f.state).toBe('stagger'); expect(f.carving).toBeUndefined();
+  expect(f.hp).toBeCloseTo(f.max * 0.63);
+});

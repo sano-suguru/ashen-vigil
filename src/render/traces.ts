@@ -1,4 +1,5 @@
 // 文字を読まなくても、動かせるものと危ない場所が分かる足元の痕跡。
+import { watch } from '../game/paths/workshops';
 import { canal } from '../game/paths/depths';
 import { ROOMS } from '../game/paths/escarpment';
 import { ABBEY_POOLS } from '../game/paths/floodplain';
@@ -18,6 +19,36 @@ export function traces(g: Game, scene: Scene, cam: Camera, px: number) {
   const close = (p: P, r: number) => Math.abs(h.x - p.x) + Math.abs(h.y - p.y) < r + 970;
   const stroke = (p: P[], c: Color, a: number, gap = 0) => strokePoly(scene, project(cam, p), px, ...c, a, gap, false);
   const flag = (name: string) => !!g.flags[k + '/' + name];
+  if (k === 'cathedral' && !flag('stirred:patrol') && !g.flags['won:cathedral/wing'] && close(z.mark('wing'), 250)) {
+    const q = watch(g), p = z.mark('tool');
+    stroke([q, p], rope, 0.42, 5);
+    fillPoly(scene, project(cam, circlePts(q.x, q.y, 71)), px, 218, 148, 65, 0.18);
+    stroke(circlePts(q.x, q.y, 71), rope, 0.54, 5);
+    stroke(circlePts(p.x, p.y, 79), rope, 0.33, 7);
+  }
+  if (k === 'cryptdeep') {
+    const p = g.boss?.carving;
+    if (p) {
+      stroke(circlePts(p.x, p.y, 68), rope, 0.68, 5);
+      // 四画は画面の奥で石に隠れないよう、手前の細い弧に。
+      const d = Math.PI / 2 - cam.angle;
+      for (let i = 0; i < 4; i++) {
+        const q = point(p, d, 54, i * 12 - 18);
+        stroke([point(q, d, 8, -2), point(q, d, -9, 2)], i < p.count ? rope : mud, 1);
+      }
+    }
+    for (const q of z.posts) if (q.erased && close(q, 60)) {
+      const d = Math.PI / 2 - cam.angle;
+      stroke([point(q, d, 38, -13), point(q, d, 38, 13)], mud, 0.86);
+    }
+  }
+  if (k === 'quarry' && g.mechState.winding > 0) {
+    const q = z.mark('tool');
+    for (let j = 0; j < 18; j++) {
+      const d = -Math.PI * 0.5 + Math.PI * j / 9;
+      stroke([point(q, d, 41, -4), point(q, d, 41, 4)], j < (1 - g.mechState.winding / 3.4) * 18 ? rope : mud, 0.91);
+    }
+  }
   if (k === 'inndeep') {
     const c = z.mark('c'), sign = Math.sign(z.mark('a').y - c.y);
     if (!close(c, 670)) return;

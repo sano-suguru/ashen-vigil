@@ -163,7 +163,7 @@ export class Game {
   /** 仕掛けの途中の様子（時間・波の数など。区画を出ると消える）。 */
   mechState: Record<string, number> = {};
   /** 走る荷車や流れる足場など、地形の中で位置の変わる物。 */
-  movingProps: { x: number; y: number; kind: string; v: number; dir: number }[] = [];
+  movingProps: { x: number; y: number; z?: number; kind: string; v: number; dir: number }[] = [];
   /** 頼まれた相手を立たせた時の zoneStamp。倒れて起き上がるまでの間に、もう一人立たせない。 */
   readonly stood: Record<string, number> = {};
 
@@ -418,8 +418,9 @@ export class Game {
       const stopped = crossWall(this, s, px, py);
       end ||= stopped;
       if (!end && reflectShot(this, s)) continue;
+      // 矢を止める物そのものが狙いの時も、当たった所の仕掛けを動かす。
+      if (s.team === 'hero' && !s.hit.hazard) this.mech?.blow?.(this, circle(s.x, s.y, s.r), s.hit, s);
       if (!stopped && s.team === 'hero') {
-        if (!s.hit.hazard) this.mech?.blow?.(this, circle(s.x, s.y, s.r), s.hit, s);
         for (const f of this.foesNear(s.x, s.y, s.r + 30)) {
           if (f.state === 'dead' || f.hidden || s.seen.has(f.id)) continue;
           const weak = GIANTS[f.kind] && jointHit(f, circle(s.x, s.y, s.r), px, py);
@@ -781,6 +782,7 @@ export class Game {
 
   wake(f: Foe): void { wakePack(this, f); }
   stopScript(f: Foe): void {
+    if (f.carving) delete f.carving;
     f.script = null; f.wait = 0; f.guard = 0; f.hidden = false; f.immune = Math.min(f.immune, 0.05);
     if (f.kind !== 'crow' && f.kind !== 'boglight' && f.kind !== 'kite') f.z = 0;
     if (f.kind === 'penitent') f.cds.vow = 0;
@@ -833,7 +835,16 @@ export class Game {
         this.dropMat(f.x, f.y, q.mat, 12 + Math.floor(f.level * 0.7));
         this.sighting = null;
       }
-      if (p?.guard) { this.flags[`won:${p.guard}`] = 1; this.fx({ k: 'guarddown', x: f.x, y: f.y, text: p.guard }); this.mech?.won?.(this, p.guard); if (p.guard === `${this.zone.id}/wing`) { this.note(`${WINGS[this.zone.id].fell}`, 'place'); for (const q of this.foes) if (q.boss && q.state === 'sleep') q.hp = this.bossFull(q); } }
+      if (p?.guard) {
+        this.flags[`won:${p.guard}`] = 1;
+        this.fx({ k: 'guarddown', x: f.x, y: f.y, text: p.guard });
+        this.mech?.won?.(this, p.guard);
+        if (p.guard === `${this.zone.id}/wing`) {
+          // 主を討った後の再訪では、変わりようのない戦いの助言を出さない。
+          if (this.zone.packs.some(q => q.boss && !this.flags['slain:' + q.boss])) this.note(WINGS[this.zone.id].fell, 'place');
+          for (const q of this.foes) if (q.boss && q.state === 'sleep') q.hp = this.bossFull(q);
+        }
+      }
     }
   }
 

@@ -125,16 +125,41 @@ Object.assign(FOES, {
     }),
     M('page', 0, 900, 8, (g, f) => spokes(g, f, { n: 4, len: 360, w: 20, wind: 0.75, rec: 0.7, times: 2 + f.phase, type: 'taint', fx: 'gouge', pose: 'slam', cover: true })),
     M('fall', 110, 480, 6, (g, f) => leapTo(g, f, { r: 70, air: 0.45, rec: 0.8, type: 'cut', rings: 1 + f.phase * 2, pose: 'heave' })),
-    M('carve', 0, 900, 13, function* (g, f) {
-      const p = [...g.zone.posts].sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0]; if (!p) return;
-      const a = Math.atan2(f.y - p.y, f.x - p.x); yield* leapTo(g, f, { r: 26, air: 0.35, rec: 0.1, at: g.zone.near(p.x + Math.cos(a) * 52, p.y + Math.sin(a) * 52, 9), pose: 'heave' }); if (p.low) { yield 0.6; return; }
-      const hp = f.hp;
-      for (let i = 0; i < 4; i++) {
-        f.heading = Math.atan2(p.y - f.y, p.x - f.x); pose(f, 'slam', 0.7, 0.5);
-        for (let t = 0; t < 0.7; t += 0.1) { if (f.hp < hp - f.max * 0.03) { g.smash(circle(p.x, p.y, 4)); stagger(g, f, 3); return; } if (Math.abs(t - 0.5) < 0.05) g.fx({ k: 'clang', x: p.x, y: p.y }); yield 0.1; }
+    M('carve', 0, 900, 14, function* (g, f) {
+      // 名前の残った石を彫る。打つほか、足元の文字を回避で擦り消しても止められる。
+      const far = (q: { x: number; y: number }) => Math.hypot(q.x - f.x, q.y - f.y);
+      const p = g.zone.posts.filter(q => !q.erased).sort((a, b) => far(a) - far(b))[0];
+      if (!p) return;
+      const a = Math.atan2(f.y - p.y, f.x - p.x);
+      yield* leapTo(g, f, { r: 26, air: 0.35, rec: 0.1, at: g.zone.near(p.x + Math.cos(a) * 52, p.y + Math.sin(a) * 52, 9), pose: 'heave' });
+      if (p.low) { yield 0.6; return; }
+      const hp = f.hp, h = g.hero, stone = f.carving = { x: p.x, y: p.y, count: 0 };
+      if (!g.flags['cryptdeep/chisel']) {
+        g.flags['cryptdeep/chisel'] = 1;
+        g.note('四画目で名を奪われる。番人を打つか、石の根元へ回避。', 'warn');
       }
-      f.hp = Math.min(f.max, f.hp + f.max * 0.05); g.fx({ k: 'heal', x: f.x, y: f.y }); yield 0.4;
-    }, { when: (g, f) => f.hp < f.max * 0.85 && g.zone.posts.some((p) => Math.hypot(p.x - f.x, p.y - f.y) < 420), w: 1.4 }),
+      for (let i = 0; i < 4; i++) {
+        f.heading = Math.atan2(p.y - f.y, p.x - f.x);
+        pose(f, 'slam', 0.79, 0.52);
+        for (let t = 0; t < 47; t++) {
+          if (p.low || f.hp < hp - f.max * 0.019 || (h.act?.kind === 'dodge' && Math.hypot(h.x - p.x, h.y - p.y) < 68)) {
+            if (!p.low) g.smash(circle(p.x, p.y, 4));
+            stagger(g, f, 3); return;
+          }
+          if (t === 31) {
+            stone.count = i + 1;
+            g.fx({ k: 'clang', x: p.x, y: p.y });
+            g.fx({ k: 'gouge', x: p.x, y: p.y, a: f.heading, r: 31 });
+          }
+          yield 1 / 60;
+        }
+      }
+      delete f.carving;
+      p.erased = true;
+      f.hp = Math.min(f.max, f.hp + f.max * 0.032);
+      g.fx({ k: 'heal', x: f.x, y: f.y });
+      yield 0.54;
+    }, { when: (g, f) => f.hp < f.max * 0.85 && g.zone.posts.some(p => !p.erased && Math.hypot(p.x - f.x, p.y - f.y) < 420), w: 1.4 }),
     M('blank', 0, 900, 12, function* (g, f) { const { x, y } = heart(g, f); pose(f, 'guard', 2.6); for (let i = 0; i < 4; i++) { const s = i % 2 ? circle(x, y, 150) : ring(x, y, 330, 150); g.tell(f, s, 0.95, true); yield 0.95; foeStrike(g, f, s, dmgOf(f) * 1.1, 'taint', { push: 90 }); g.fx({ k: 'ring', x, y, r: i % 2 ? 150 : 330, type: 'taint' }); } yield 0.9; }, { when: P(1) }),
   ] }),
   // 吊り縄の列が部屋を横切る。切れ目を見つけて潜る。

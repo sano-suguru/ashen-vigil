@@ -262,19 +262,18 @@ test('主のいる場所には、結末の大聖堂を除いて奥の階があ�
   const up = new Set(DEEP_LIST.map((d) => d.up)); for (const l of LANDS) for (const s of l.sites) if (s !== 'cathedral') expect(up.has(s), s).toBe(true);
 });
 
-test('夜の頼まれ事は、引き受けた相手だけが夜に立ち、倒して知らせると礼があり、二度は出ない', () => {
-  for (const h of HUNTS) {
-    const g = at(h.land), stand = (): Foe | undefined => { g.hero.ghost = 1; for (let i = 0; i < 61; i++) g.update(act({}, g)); return g.foes.find((f) => f.hunt === h.id); };
-    expect(g.zone.marks.has(h.at), h.id).toBe(true); expect(g.zone.marks.get(h.at)).toBeDefined();
-    g.time = 350; expect(stand(), h.id).toBeUndefined();
-    for (let i = 0; i < 12 && !g.flags[`hunt:${h.id}`]; i++) { for (const q of HUNTS) if (g.flags[`hunt:${q.id}`]) g.flags[`won:hunt/${q.id}`] = 1; talk(g, h.by); }
-    expect(g.flags[`hunt:${h.id}`], h.id).toBe(1);
-    g.time = 100; expect(stand(), h.id).toBeUndefined(); g.time = 350;
-    const m = g.zone.mark(h.at), far = [...g.zone.marks.values()].sort((a, b) => Math.hypot(b.x - m.x, b.y - m.y) - Math.hypot(a.x - m.x, a.y - m.y))[0]; g.hero.x = far.x; g.hero.y = far.y;
-    const f = stand()!; expect(f.name).toBe(h.name); f.traits = []; f.state = 'dead'; g.onFoeDead(f); g.foes = [];
-    expect(g.flags[`won:hunt/${h.id}`]).toBe(1); for (let i = 0; i < 12 && !g.flags[`said:paid-${h.id}`]; i++) talk(g, h.by); expect(g.flags[`said:paid-${h.id}`], h.id).toBe(1);
-    expect(stand(), h.id).toBeUndefined();
-  }
+// 依頼ごとに別の世界で受注から精算まで通す。失敗時にどの人の頼みを再現すればよいか分かる。
+test.each(HUNTS)('$id：夜の頼まれ事は、引き受けた相手だけが夜に立ち、倒して知らせると礼があり、二度は出ない', h => {
+  const g = at(h.land), stand = (): Foe | undefined => { g.hero.ghost = 1; for (let i = 0; i < 61; i++) g.update(act({}, g)); return g.foes.find((f) => f.hunt === h.id); };
+  expect(g.zone.marks.has(h.at), h.id).toBe(true); expect(g.zone.marks.get(h.at)).toBeDefined();
+  g.time = 350; expect(stand(), h.id).toBeUndefined();
+  for (let i = 0; i < 12 && !g.flags[`hunt:${h.id}`]; i++) { for (const q of HUNTS) if (g.flags[`hunt:${q.id}`]) g.flags[`won:hunt/${q.id}`] = 1; talk(g, h.by); }
+  expect(g.flags[`hunt:${h.id}`], h.id).toBe(1);
+  g.time = 100; expect(stand(), h.id).toBeUndefined(); g.time = 350;
+  const m = g.zone.mark(h.at), far = [...g.zone.marks.values()].sort((a, b) => Math.hypot(b.x - m.x, b.y - m.y) - Math.hypot(a.x - m.x, a.y - m.y))[0]; g.hero.x = far.x; g.hero.y = far.y;
+  const f = stand()!; expect(f.name).toBe(h.name); f.traits = []; f.state = 'dead'; g.onFoeDead(f); g.foes = [];
+  expect(g.flags[`won:hunt/${h.id}`]).toBe(1); for (let i = 0; i < 12 && !g.flags[`said:paid-${h.id}`]; i++) talk(g, h.by); expect(g.flags[`said:paid-${h.id}`], h.id).toBe(1);
+  expect(stand(), h.id).toBeUndefined();
 });
 
 test('主を支える者を先に倒すと、主は初めから弱っていて、離れて癒えてもそこまで', () => {

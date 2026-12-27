@@ -61,7 +61,7 @@ export const NOTES: Record<string, { title: string; text: string }> = {
   'wash-line': { title: '干したままの布', text: '干し綱の布は、どれも人の背丈だ。\n一枚だけ、風もないのに動いている。' },
   'coffin-size': { title: '棺屋の寸法帳', text: '「門番の分　一つ。\n　取り消し。代金は受け取り済み。」' },
   'coffin-small': { title: '売れ残り', text: '大きさの違う棺が、順に並んでいる。\nいちばん小さい物だけ、値札がない。' },
-  'gallows-wing': { title: '研ぎ場の帳面', text: '「斧　週に二度。\n　月末より　日に二度。\n　砥石代は、町が持つ。」' },
+  'gallows-wing': { title: '研ぎ場の帳面', text: '「処刑剣　週に二度。\n　月末より　日に二度。\n　砥石代は、町が持つ。」' },
   'fort-wing': { title: '閂の当番', text: '「閂を下ろした者　名を書くこと。」\n\n名の欄に、指の跡だけがある。' },
   'swords-wing': { title: '三行の祈り', text: '一行目だけ、読める。\n「ここに立つ剣の下に」\n\n二行目からは、名の代わりに数が書いてある。' },
   'bridge-wing': { title: '厩の札', text: '「葦毛　一頭。騎手から離さないこと。\n　離そうとした者　二名。」' },

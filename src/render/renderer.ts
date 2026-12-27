@@ -341,7 +341,7 @@ export class Renderer {
       this.pushModel(out, p.kind as ModelName, p.variant, p.x, p.y, p.rot ?? 0, q.scale, p.ruin ?? 0, hk, prefetch, p.flat);
     }
     for (const p of z.pots) if (inView(view, p.x, p.y, 20)) this.pushModel(out, p.kind as ModelName, p.variant, p.x, p.y, p.rot ?? 0, 1, 0, hk, prefetch);
-    for (const p of g.movingProps) if (inView(view, p.x, p.y, 95)) this.pushModel(out, p.kind as ModelName, p.v, p.x, p.y, p.dir, propScale(p.kind, p.v), 0, hk, prefetch);
+    for (const p of g.movingProps) if (inView(view, p.x, p.y, 95)) this.pushModel(out, p.kind as ModelName, p.v, p.x, p.y, p.dir, propScale(p.kind, p.v), p.z ?? 0, hk, prefetch);
     this.collectSpots(g, view, out, hk, v);
     if (z.id === 'home') for (const b of g.structs) if (inView(view, b.x, b.y, 170)) this.pushStruct(out, b, hk, v.time);
     if (v.ghost) { const q = v.ghost, d = BUILDS[q.kind]; out.push({ key: cam.flatY(q.x, q.y), draw: () => { this.normals = false; this.model(this.structModel(q.kind), d.variant, q.x, q.y, cam.angle + q.rot, 0, 1, propScale(d.model), q.ok ? 0.75 : 0.35); this.normals = true; } }); }

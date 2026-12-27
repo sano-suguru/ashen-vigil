@@ -221,7 +221,7 @@ export class Bot {
     const p = g.near?.spot ?? g.near?.portal;
     const touch = use && p && Math.hypot(goal.x - p.x, goal.y - p.y) <= 1 && hypot(h.x - p.x, h.y - p.y) < p.r + (g.near?.spot ? 8 : 0);
     const w = touch ? null : this.walkTo(goal.x, goal.y, near);
-    if (w) { it.mx = w.mx; it.my = w.my; it.ax = h.x + w.mx * 60; it.ay = h.y + w.my * 60; } else if (use) it.use = g.tick % 2 === 0;
+    if (w) { it.mx = w.mx; it.my = w.my; it.ax = h.x + w.mx * 60; it.ay = h.y + w.my * 60; } else if (use && !(g.mechState.winding > 0)) it.use = g.tick % 2 === 0;
     if (it.use && g.zone.id === 'towermid' && g.near?.spot?.id === 'aim') {
       const p = g.zone.mark('star');
       it.ax = p.x; it.ay = p.y;
@@ -232,7 +232,12 @@ export class Bot {
   todo(): { x: number; y: number; id: string }[] {
     const { g } = this;
     // 倒すと奥が開く番の群れも、行き先に数える。
-    const wards = g.zone.packs.filter((p) => p.guard?.startsWith(`${g.zone.id}/`) && !g.flags[`won:${p.guard}`]).map((p) => ({ x: p.x, y: p.y + 40, id: p.guard! })), m = mechOf(g.zone.id);
+    const m = mechOf(g.zone.id);
+    const wards = g.zone.packs.filter((p) => p.guard?.startsWith(`${g.zone.id}/`) && !g.flags[`won:${p.guard}`]).map((p) => {
+      // 大聖堂では、見張りを呼ばずに通ることもできる。全部の番を倒す試走だけ閂へ踏み込む。
+      if (p.wake === 'patrol' && !g.flags['cathedral/stirred:patrol']) return { ...g.zone.mark('tool'), id: p.guard! };
+      return { x: p.x, y: p.y + 40, id: p.guard! };
+    });
     return [...wards, ...g.zone.spots.filter((s) => !m?.wait?.(g, s.id) && !['npc', 'note', 'trade', 'gate', 'rest', 'remains'].includes(s.kind) && spotShown(g, s) && !g.flags[flagOf(g, s)] && !(s.kind === 'post' && g.flags[`post:${s.data}`] === 1)).map((s) => ({ x: s.x, y: s.y, id: s.id }))];
   }
 }

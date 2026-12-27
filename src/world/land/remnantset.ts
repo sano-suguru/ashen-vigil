@@ -4,5 +4,7 @@ export const REMNANT = {
   eel: 8, boots: 9, mouths: 10, kennel: 11, salt: 12, alarm: 13, taper: 14, pelts: 15,
   keys: 16, folded: 17, bread: 18, dolls: 19, clappers: 20, lasts: 21, tally: 22, compass: 23,
   hides: 24, scroll: 25, physic: 26, crown: 27, die: 28, slate: 29, boiler: 30, cradle: 31,
+  grindstone: 32, crossbar: 33, shroud: 34, shoeing: 35, lift: 36, hatch: 37, trough: 38,
+  spigot: 39, pail: 40, roll: 41, calendar: 42, leash: 43, screen: 44, bolt: 45, bare: 46, greatblade: 47,
 } as const;
 export const REMNANT_N = Object.keys(REMNANT).length;

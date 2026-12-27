@@ -13,6 +13,8 @@ const SIZE: Readonly<Record<string, Readonly<Record<number, number>>>> = {
     [R.eel]: 1.84, [R.boots]: 1.63, [R.kennel]: 1.9, [R.salt]: 1.9, [R.taper]: 1.86, [R.pelts]: 1.94,
     [R.keys]: 1.67, [R.folded]: 1.91, [R.bread]: 1.72, [R.clappers]: 1.96, [R.lasts]: 1.6, [R.compass]: 1.94,
     [R.scroll]: 1.94, [R.physic]: 1.84, [R.die]: 2.13, [R.slate]: 1.95, [R.boiler]: 1.9, [R.cradle]: 1.82,
+    [R.grindstone]: 1.78, [R.crossbar]: 1.97, [R.shroud]: 1.72, [R.shoeing]: 1.76, [R.lift]: 2.06, [R.hatch]: 2.23, [R.trough]: 1.97,
+    [R.spigot]: 1.93, [R.pail]: 2.01, [R.roll]: 1.69, [R.calendar]: 1.9, [R.leash]: 1.78, [R.screen]: 1.94, [R.bolt]: 1.85, [R.bare]: 1.78, [R.greatblade]: 1.78,
   },
   fieldset: { [F.scarecrow]: 1.6, [F.sheaves]: 1.75, [F.hayrack]: 2.1, [F.threshing]: 2.2, [F.skeps]: 2.1, [F.shields]: 1.9, [F.spikes]: 2.1, [F.horsebones]: 2.1, [F.plough]: 2, [F.pavises]: 1.8, [F.gabions]: 1.9, [F.wargrave]: 1.6, [F.manger]: 1.8, [F.slabtomb]: 2.1, [F.tun]: 2.1, [F.skullcrates]: 1.9, [F.wellsweep]: 2.2, [F.cidermill]: 2.2 },
   marshset: { [M.eelpots]: 1.8, [M.reeds]: 1.8, [M.duckboard]: 2.1, [M.signpost]: 2, [M.mushlog]: 1.9, [M.bogstakes]: 2, [M.nets]: 2, [M.peat]: 1.9, [M.lamppole]: 2.1, [M.saltpan]: 1.8, [M.snare]: 2, [M.waxstump]: 1.7, [M.boatcoffin]: 2.1, [M.saltcasks]: 1.8 },

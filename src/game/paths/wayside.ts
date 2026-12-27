@@ -62,9 +62,9 @@ export function fall(g: Game, s: Shape, wind: number, omen: Omen, fx: string, ra
   });
 }
 
-export function moving(g: Game, from: Point, to: Point, look: readonly [string, number], speed: number, each: (p: Point, d: number, t: number) => boolean | void, end?: (p: Point) => void, turn = 0) {
+export function moving(g: Game, from: Point, to: Point, look: readonly [string, number], speed: number, each: (p: Point & { z: number; dir: number }, d: number, t: number) => boolean | void, end?: (p: Point) => void, turn = 0) {
   const d = angle(from, to), length = Math.max(1, dist(from, to));
-  const p = { x: from.x, y: from.y, dir: d + turn, kind: look[0], v: look[1] };
+  const p = { x: from.x, y: from.y, z: 0, dir: d + turn, kind: look[0], v: look[1] };
   g.movingProps.push(p);
   const x = p.x, y = p.y;
   let t = 0;

@@ -1,3 +1,4 @@
+import { WORKSHOPS } from './attendants';
 import { quiet } from './parts';
 import { REMNANT } from '../../world/land/remnantset';
 import { FARM_OBJECTS } from './workyard';
@@ -7,7 +8,7 @@ import { CITY_OBJECTS } from './ward';
 import type { VoxelModel } from '../../render/voxel';
 
 const pieces: Record<keyof typeof REMNANT, () => VoxelModel> = {
-  ...FARM_OBJECTS, ...MARSH_OBJECTS, ...HIGH_OBJECTS, ...CITY_OBJECTS,
+  ...FARM_OBJECTS, ...MARSH_OBJECTS, ...HIGH_OBJECTS, ...CITY_OBJECTS, ...WORKSHOPS,
 };
 
 const make = Object.keys(REMNANT) as (keyof typeof REMNANT)[];
