@@ -74,7 +74,7 @@ const CUES: Record<string, Cue | readonly Cue[]> = {
   sweep: ['swing', 0.7], arrow: ['bow', 0.6, 0.04], shot: ['bow', 0.5, 0.05], dodge: ['dodge', 0.7], dash: ['dodge', 0.6], parry: ['block', 0.9], phase: ['wraith_shriek', 0.7], stagger: ['guard_break', 0.6, 0.1],
   blast: [['collapse_stone', 0.5, 0.12], ['heave', 0.4, 0.1]], nova: ['bell_toll', 0.55, 0.2], ring: ['bell_toll', 0.35, 0.15], slam: ['heave', 0.8, 0.06], thud: ['heave', 0.6, 0.08], quake: ['collapse_stone', 0.6, 0.2], crack: ['collapse_stone', 0.35, 0.12], bell: ['bell_strike', 0.4, 0.2], bellfall: ['bell_strike', 0.5, 0.08], ray: ['bell_strike_dawn', 0.3, 0.06], coldray: ['bell_strike_dawn', 0.3, 0.06], starnova: ['bell_toll', 0.55, 0.2], star: ['pot_break', 0.45, 0.08], rock: ['collapse_stone', 0.45, 0.12], crackline: ['collapse_stone', 0.55, 0.15], ribrise: [['bell_toll', 0.35, 0.15], ['skeleton_rattle', 0.55, 0.12]], beam: ['bell_strike_dawn', 0.35, 0.2],
   peal: ['bell_strike', 0.4, 0.2], waxray: ['bell_strike_dawn', 0.3, 0.06], fireray: ['torch_swap', 0.4, 0.1], waxfall: ['heave', 0.4, 0.08], waxline: ['heave', 0.5, 0.15], waxburst: ['pot_break', 0.55, 0.15], waxring: ['heave', 0.5, 0.15], wash: ['dodge', 0.6, 0.15], waterline: ['dodge', 0.5, 0.15], upwell: ['dodge', 0.5, 0.08], flood: ['dodge', 0.7, 0.2], floodfar: ['dodge', 0.7, 0.2], mire: ['dodge', 0.6, 0.08], drag: ['heave', 0.5, 0.15], firering: ['torch_swap', 0.7, 0.15], pyre: ['torch_swap', 0.8, 0.2],
-  sword: ['block', 0.4, 0.06], swords: ['block', 0.55, 0.15], swordring: ['block', 0.6, 0.2], ribline: ['skeleton_rattle', 0.6, 0.12], ribring: [['bell_toll', 0.35, 0.15], ['skeleton_rattle', 0.55, 0.12]], hangfall: ['heave', 0.45, 0.08],
+  sword: ['block', 0.4, 0.06], swords: ['block', 0.55, 0.15], swordring: ['block', 0.6, 0.2], ribline: ['skeleton_rattle', 0.6, 0.12], ribring: ['skeleton_rattle', 0.36, 0.12], downbeat: ['hide_center', 0.93], upbeat: ['hide_rim', 0.84], hangfall: ['heave', 0.45, 0.08],
   gore: ['claw', 0.6, 0.08], bile: ['claw', 0.4, 0.1], bones: ['skeleton_rattle', 0.6, 0.1], summon: ['heave', 0.5, 0.1], rise: ['heave', 0.4, 0.12], dirt: ['heave', 0.25, 0.2], whip: ['swing', 0.6, 0.08], hurt: ['hurt', 0.8, 0.12], ward: ['block', 0.5, 0.1], wardup: ['bell_strike_dawn', 0.4], guard: ['block', 0.6, 0.06], clang: ['block', 0.5, 0.05],
   herodown: [['knight_down', 0.9], ['great_bell', 0.5]], revive: ['heave', 0.7], heal: ['heal', 0.6, 0.3], levelup: ['bell_dawn', 0.45], itemdrop: ['anvil', 0.25, 0.08], takeitem: ['pick_up', 0.7, 0.05], takemat: ['pick_up', 0.35, 0.05], takeflask: ['pick_up', 0.4], equip: ['pick_up', 0.6], chest: [['creak', 0.7], ['pick_up', 0.4]], deposit: ['collapse_wood', 0.3],
   potbreak: ['pot_break', 0.6, 0.05], cratebreak: ['crate_break', 0.6, 0.05], build: ['build', 0.7, 0.08], scrap: ['collapse_wood', 0.5], structfell: ['collapse_wood', 0.8, 0.1], postfell: ['collapse_wood', 0.9, 0.1], ballista: ['bolt_release', 0.81, 0.11], greatarrow: ['bow', 0.8], doorbreak: ['wall_hit', 0.6, 0.08], lamphit: ['door_break', 0.6, 0.3], forge: [['hammer', 0.8], ['anvil', 0.5]], bind: ['wraith_shriek', 0.4], bury: ['great_bell', 0.35],
@@ -110,10 +110,21 @@ export class Cues {
   }
   on(g: Game, list: readonly Fx[], now: number, panOf: (x: number, y: number) => number): void {
     const h = g.hero;
+    // いくつもの太鼓が応える部屋でも、足元に近い物の向きで一度だけ鳴らす。
+    let drum: Fx | undefined, struckSkin = false;
+    for (const e of list) {
+      if (e.k === 'downbeat' || e.k === 'upbeat') struckSkin = true;
+      if (e.k !== 'ribrise' || e.text !== 'drum') continue;
+      if (!drum || Math.hypot(e.x-h.x, e.y-h.y) < Math.hypot(drum.x-h.x, drum.y-h.y)) drum = e;
+    }
     for (const e of list) {
       const far = e.x || e.y ? Math.hypot(e.x - h.x, e.y - h.y) : 0;
       if (far > 700) continue;
       const o = { pan: far > 12 ? panOf(e.x, e.y) : 0, distance: far };
+      if (e.k === 'ribrise' && (struckSkin || e.text === 'drum')) {
+        if (e === drum) this.play('respond', ['drum_answer', 0.72, 0.22], now, o);
+        continue;
+      }
       if (e.k === 'cast') {
         const prep = PREPARE[e.text ?? ''];
         if (prep) this.play('ready:' + e.text, prep, now, o);

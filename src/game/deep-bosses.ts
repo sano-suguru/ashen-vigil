@@ -257,11 +257,36 @@ Object.assign(FOES, {
   heartward: def({ name: '胸の骨の番', hp: 2300, dmg: 25, speed: 52, r: 16, poise: 400, weak: { blunt: 0.2, pierce: -0.12, holy: 0.15 }, near: 56, sound: 'bone', moves: [
     M('rib', 0, 96, 2, function* (g, f) { yield* blow(g, f, { wind: 0.6, rec: 0.1, reach: 102, w: 3, type: 'cut', lunge: 110, push: 180, pose: 'sweep' }); if (g.smash(arc(f.x, f.y, f.heading, 102, 3))) yield* topple(g, f, 2.2); yield 0.4; }), // 太鼓を割ると、拍が途切れて立ち尽くす
     M('beat', 0, 900, 7, function* (g, f) {
-      const n = 2 + f.phase; pose(f, 'heave', n * 2, 0.6);
-      for (let k = 0; k < n; k++) { const { x, y } = f; for (const [w, out, inn] of [[0.75, 110, 0], [0.42, 215, 108]] as const) { const s = inn ? ring(x, y, out, inn) : circle(x, y, out); g.tell(f, s, w); yield w; foeStrike(g, f, s, dmgOf(f) * 1.05, 'blunt', { push: 150 }); g.fx({ k: inn ? 'ribring' : 'ribrise', x, y, r: out, type: 'blunt' }); }
-        // 二つ打って、一つ休む。残っている太鼓が、休みの所で応える。
-        for (const p of g.zone.posts) if (Math.hypot(p.x - x, p.y - y) < 420) { const s = circle(p.x, p.y, 58); g.tell(f, s, 0.7, true); g.after(0.7, () => { if (f.state === 'dead') return; foeStrike(g, f, s, dmgOf(f) * 0.8, 'blunt', { push: 130 }); g.fx({ k: 'ribrise', x: s.x, y: s.y, r: 58, type: 'blunt' }); }); }
-        yield 0.75; }
+      // 二打の境目を越えて内側へ踏み込める。外を叩く予兆は、撥が跳ね返る間から出しておく。
+      const n = 2 + Math.min(f.phase, 1);
+      for (let k = 0; k < n; k++) {
+        const { x, y } = f, core = circle(x, y, 110), edge = ring(x, y, 215, 108);
+        pose(f, 'downbeat', 0.87, 0.75);
+        g.tell(f, core, 0.75);
+        yield 0.75;
+        foeStrike(g, f, core, dmgOf(f) * 1.05, 'blunt', { push: 150 });
+        g.fx({ k: 'downbeat', x, y });
+        g.fx({ k: 'ribrise', x, y, r: core.r, type: 'blunt' });
+        g.tell(f, edge, 0.6);
+        yield 0.12;
+        pose(f, 'upbeat', 1.23, 0.48);
+        yield 0.48;
+        foeStrike(g, f, edge, dmgOf(f) * 1.05, 'blunt', { push: 150 });
+        g.fx({ k: 'upbeat', x, y });
+        g.fx({ k: 'ribring', x, y, r: edge.r, type: 'blunt' });
+        // 休符には残った太鼓だけが応える。鳴り始めた後に番をひるませても止まらない。
+        for (const p of g.zone.posts) {
+          if (p.variant !== HOLD.DRUM || Math.hypot(p.x - x, p.y - y) >= 420) continue;
+          const s = circle(p.x, p.y, 58);
+          g.tell(f, s, 0.7, true);
+          g.after(0.7, () => {
+            if (f.state === 'dead' || p.variant !== HOLD.DRUM) return;
+            foeStrike(g, f, s, dmgOf(f) * 0.8, 'blunt', { push: 130 });
+            g.fx({ k: 'ribrise', x: s.x, y: s.y, r: 58, type: 'blunt', text: 'drum' });
+          });
+        }
+        yield 0.75;
+      }
       yield 0.6;
     }, { w: 1.4 }),
     // 左右のあばらが、手前から順に閉じる。

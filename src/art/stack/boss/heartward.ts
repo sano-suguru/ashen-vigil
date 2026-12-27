@@ -16,6 +16,21 @@ function pose(p: string, f: number): Rig {
   switch (p) {
     case 'sweep': case 'attack': return [set([-12, 0, 28], [-0.76, -0.5, 0.42], [-0.5, 0.86, 0], [10, 6, 24], { twist: -0.6 }), set([-12, -6, 32], [-0.5, -0.8, 0.34], [-0.86, 0.5, 0], [11, 7, 22], { twist: -1, lean: -0.04, footL: [4.6, 4, 0] }), set([-1, 14, 22], [0.2, 0.97, -0.12], [1, -0.2, 0], [11, 0, 24], { twist: 0.35, lean: 0.36, footL: [4.6, 7, 0], drop: 2.4, sway: 2.6 }), set([11, 8, 18], [0.94, -0.1, -0.24], [0, -1, 0], [9, -4, 26], { twist: 0.95, lean: 0.3, footL: [4.6, 7, 0], drop: 2.6, sway: 1.6 })][f];
     case 'slam': return [set([-6, 3, 36], [0, -0.3, 0.95], [0, 0.95, 0.3], [7, 4, 32], { lean: -0.06 }), set([-4, -4, 43], [0, -0.86, 0.5], [0, 0.5, 0.86], [6, -1, 40], { lean: -0.28, footL: [4.6, 5, 0] }), set([-3, 14, 14], [0.02, 0.9, -0.42], [0, -0.42, -0.9], [7, 13, 10], { lean: 0.6, drop: 4, footL: [4.6, 8, 0], sway: 2.6 }), set([-3, 14, 11], [0.02, 0.88, -0.48], [0, -0.48, -0.88], [7, 13, 8], { lean: 0.66, drop: 5, footL: [4.6, 8, 0], sway: 1.4 })][f];
+    // 初打は左腕を高く振りかぶり、鎌を床に突き立てて体を支える。
+    case 'downbeat': return [
+      set([-10, 5, 26], [-0.34, 0.72, 0.53], [0, 0.44, -0.9], [13, 6, 29], { twist: 0.12 }),
+      set([-12, 1, 28], [-0.58, 0.77, -0.12], [0.1, -0.2, -1], [14, -1, 38], { twist: -0.22, lean: -0.15, nod: -0.2 }),
+      set([-13, 5, 24], [-0.54, 0.65, -0.51], [0.1, -0.4, -0.84], [12, 1, 46], { twist: -0.45, lean: -0.2, nod: -0.28, sway: -1.1 }),
+      set([-11, 7, 21], [-0.44, 0.63, -0.59], [0, -0.7, -0.72], [10, 13, 23], { lean: 0.27, drop: 2.6, nod: 0.31, sway: 3.4 }),
+      set([-11, 7, 21], [-0.44, 0.63, -0.59], [0, -0.7, -0.72], [13, 12, 24], { lean: 0.22, drop: 2, nod: 0.18, sway: 2 }),
+    ][f];
+    // 二打目は右脚に体重を残し、撥の跳ね返りを利用して縁を打つ。
+    case 'upbeat': return [
+      set([-11, 7, 21], [-0.44, 0.63, -0.59], [0, -0.7, -0.72], [14, 12, 24], { lean: 0.18, drop: 1.8, nod: 0.1, sway: 1.5 }),
+      set([-13, 5, 22], [-0.48, 0.6, -0.6], [0, -0.7, -0.72], [19, 7, 32], { twist: -0.42, lean: 0.01, drop: 1.2, sway: -0.8 }),
+      set([-11, 6, 21], [-0.42, 0.63, -0.6], [0, -0.7, -0.72], [13, 12, 22], { twist: 0.26, lean: 0.19, drop: 2, nod: 0.23, sway: 2.6 }),
+      set([-11, 5, 23], [-0.51, 0.66, -0.48], [0, -0.7, -0.72], [14, 8, 24], { lean: 0.12, drop: 0.9, nod: 0.1, sway: 0.7 }),
+    ][f];
     case 'heave': return [set([-11, 2, 24], [-0.3, 0.1, 0.95], [0, 1, 0], [9, 4, 34], { lean: 0.02 }), set([-12, 1, 23], [-0.4, 0, 0.9], [0, 1, 0], [9, 0, 43], { lean: -0.16, twist: 0.24, nod: -0.2 }), set([-12, 2, 23], [-0.4, 0.1, 0.9], [0, 1, 0], [3.4, 10.4, 19.6], { lean: 0.22, drop: 1.8, nod: 0.3, sway: 2.4 }), set([-12, 2, 23], [-0.4, 0.1, 0.9], [0, 1, 0], [6, 9, 26], { lean: 0.12, drop: 1.2, nod: 0.1, sway: 1.4 })][f];
     case 'grab': return [set([-15, 2, 32], [-0.6, 0, 0.8], [0.8, 0, 0.6], [15, 2, 32], { lean: -0.06 }), set([-18, -2, 37], [-0.7, -0.1, 0.7], [0.7, 0, 0.7], [18, -2, 37], { lean: -0.24, nod: -0.3 }), set([-5, 13, 22], [0.7, 0.66, 0.1], [0.6, -0.7, 0], [6, 13, 22], { lean: 0.36, drop: 2.4, sway: 2.4 }), set([-4, 12, 20], [0.76, 0.6, 0.1], [0.6, -0.7, 0], [6, 12, 20], { lean: 0.34, drop: 2.6, sway: 1.4 })][f];
     case 'guard': return set([-9, 6, 30], [0.2, 0.1, 0.97], [0.9, 0.3, 0], [8, 7, 34], { nod: -0.24 });
@@ -26,7 +41,7 @@ function pose(p: string, f: number): Rig {
 }
 
 export const HEARTWARD: BossArt = {
-  r: 1.9, half: 36, height: 66, mats, n: { walk: 4, sweep: 4, slam: 4, heave: 4, grab: 4, guard: 1, stagger: 2, down: 3 }, laid: 20,
+  r: 1.9, half: 36, height: 66, mats, n: { walk: 4, sweep: 4, slam: 4, heave: 4, downbeat: 5, upbeat: 4, grab: 4, guard: 1, stagger: 2, down: 3 }, laid: 20,
   make(m, p, f) {
     const g = pose(p, f), b = new Body(m, g, { hip: 18.4, waist: 20.4, sho: 34, head: 37.4, wide: 10 }), pk = (i: number): number => [BONE, BONE2, BONE][i % 3];
     // 竹馬のような脚。脛に皮を巻き、足は二本の骨の杭。
@@ -45,12 +60,22 @@ export const HEARTWARD: BossArt = {
     // 深くかぶった頭巾は、後ろへ尖って垂れる。先に、籠の鳥の羽が二枚だけ結んである。
     b.head([-5.4, -6.6, 34.6], [5.4, 5.4, 45], (x, y, z) => { const dz = z - 38.8, q = Math.hypot(x / 4.7, (y - 0.2) / 5, dz / (dz > 0 ? 5 : 4.6)), face = y > 1 && z < 40.6 + Math.abs(x) * -0.3 && Math.abs(x) < 3.5; return q < 1 && q > 0.74 && !face ? (Math.sin(x * 1.5 + z * 0.4) < -0.35 ? CLOTH2 : CLOTH) : 0; }, Part.Extra);
     { const o = b.H([0, -3.4, 41]), k = add(o, [0, -4.4 - g.sway * 0.3, -2.4]), e = add(k, [0, -1 - g.sway * 0.4, -5.4]); m.cap(Part.Extra, o, k, 2.2, CLOTH); m.cap(Part.Extra, k, e, 1.4, CLOTH2); for (const s of [-1, 1]) m.cap(Part.Extra, e, add(e, [s * 1.3, -0.6 - g.sway * 0.4, -5]), 0.75, s < 0 ? FEATH : BIRD, true); }
+    // 打面の法線と撥頭から手首の位置を逆算する。前屈みでも撥が太鼓の下を通らない。
+    const skin = b.T([4.4, 6.8, 18.4]), face = norm([0.14, 0.8, 0.58]);
+    const strike = p === 'downbeat' && f === 3, rim = p === 'upbeat' && f === 2;
+    const stick = strike ? norm([-0.66, -0.26, -0.7]) : rim ? norm([-0.86, -0.14, -0.48]) :
+      p === 'upbeat' ? norm(f === 1 ? [-0.4, 0.04, 1] : [-0.85, 0.5, -0.16]) :
+      p === 'heave' && f >= 2 ? norm([0.1, 0.5, -0.6]) : norm([0.1, 0.62, 0.74]);
+    if (strike || rim) {
+      const where = add(add(skin,mul(face,4.1)),rim ? [3.5,-0.6,0] : [0,0,0]);
+      g.handL = add(where, mul(stick,-7.4));
+    }
     // 腕：長い骨に、赤い筋だけが残る。
     for (const s of [-1, 1] as const) { const part = s < 0 ? Part.ArmR : Part.ArmL, sh = b.T([s * 10.4, -0.6, 34]), h = s < 0 ? g.handR : g.handL, el = add(lerp3(sh, h, 0.5), [s * 2.8, -2, -1.6]); m.ell(part, sh, 3, 3, 2.7, BONE2); bundle(m, part, sh, el, 1.8, 3, pk, CORD, s); m.ell(part, el, 2, 2, 2, BONE); bundle(m, part, el, h, 1.5, 3, pk, CORD, s + 1); m.cap(part, add(sh, [0, 1.4, 0]), lerp3(sh, el, 0.8), 0.9, SINEW); m.cap(part, el, lerp3(el, h, 0.8), 0.8, SINEW2); m.ell(part, h, 1.9, 1.9, 1.9, BONE); }
     // 腰の小太鼓。
-    { const c = b.T([4.4, 6.8, 18.4]), n = norm([0.14, 0.8, 0.58]); for (let i = 0; i <= 6; i++) disc(m, Part.ItemL, add(c, mul(n, i * 0.95 - 4)), n, i === 0 || i >= 5 ? 5 : 4.3, 1.1, (q, a) => (i === 6 ? (q > 0.82 ? SINEW2 : q < 0.24 ? HIDE2 : HIDE) : Math.abs(Math.sin(a * 4 + i * 0.5)) < 0.25 ? CORD : i === 0 || i === 5 ? SINEW2 : WOOD)); b.tcap([-6, 4, 33], [2, 8, 21], 0.6, HIDE2, Part.Extra); }
+    { const c = skin, n = face; for (let i = 0; i <= 6; i++) disc(m, Part.ItemL, add(c, mul(n, i * 0.95 - 4)), n, i === 0 || i >= 5 ? 5 : 4.3, 1.1, (q, a) => (i === 6 ? (q > 0.82 ? SINEW2 : q < 0.24 ? HIDE2 : HIDE) : Math.abs(Math.sin(a * 4 + i * 0.5)) < 0.25 ? CORD : i === 0 || i === 5 ? SINEW2 : WOOD)); b.tcap([-6, 4, 33], [2, 8, 21], 0.6, HIDE2, Part.Extra); }
     // 撥：先に皮を巻いた大腿の骨。
-    { const h = g.handL, d = p === 'heave' && f >= 2 ? norm([0.1, 0.5, -0.6]) : norm([0.1, 0.62, 0.74]); m.cap(Part.ItemL, add(h, mul(d, -2.6)), add(h, mul(d, 6)), 0.85, BONE2); m.ell(Part.ItemL, add(h, mul(d, 7.4)), 2.1, 2.1, 2.1, HIDE2); disc(m, Part.ItemL, add(h, mul(d, 5.6)), d, 1.7, 0.9, () => CORD); }
+    { const h = g.handL, d = stick; m.cap(Part.ItemL, add(h, mul(d, -2.6)), add(h, mul(d, 6)), 0.85, BONE2); m.ell(Part.ItemL, add(h, mul(d, 7.4)), 2.1, 2.1, 2.1, HIDE2); disc(m, Part.ItemL, add(h, mul(d, 5.6)), d, 1.7, 0.9, () => CORD); }
     // あばらの鎌刃：巨人のあばら一本を研いだ、反った刃。
     const a = b.hold(g.handR, g.dir, g.edge); a.rod(-7, 7, 1.05, WOOD); for (const t of [-6, -1.4, 3, 6.4]) a.rod(t, t + 1, 1.45, CORD); a.slab(6, 31, 0.95, (t) => { const q = (t - 6) / 25, c = Math.sin(q * 2.2) * 5.4 - q * 0.8, w = 2 * (1 - q ** 3) + 0.35; return [c - w, c + w]; }, (t, u) => { const q = (t - 6) / 25, c = Math.sin(q * 2.2) * 5.4 - q * 0.8, w = 2 * (1 - q ** 3) + 0.35; return u - c > w - 0.95 ? EDGE : c - u > w - 0.7 ? BONE3 : hsh(t * 0.6, u, 0, 4) < 0.12 ? S.BLOOD : BONE; });
   },

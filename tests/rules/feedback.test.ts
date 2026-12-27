@@ -44,3 +44,14 @@ it('ライフスティールは実際に戻った体力だけを通知し、満�
     expect(hear()(recovered, 2)).toEqual(loss ? ['pulse_draw'] : []);
   }
 });
+
+it('番の初打、二打目、太鼓の応答を聞き分ける。骨がいくつ立ち上がっても残響は一つ', () => {
+  const cue = hear(), p = { x: 2048, y: 2048 };
+  expect(cue([{ ...p, k: 'downbeat' }, { ...p, k: 'ribrise' }], 1)).toEqual(['hide_center']);
+  expect(cue([{ ...p, k: 'upbeat' }, { ...p, k: 'ribring' }], 1.6)).toEqual(['hide_rim','skeleton_rattle']);
+  const grid = [2088,2038,2070].map(x => ({k:'ribrise', x, y:p.y, text:'drum'}));
+  expect(cue(grid, 2.3)).toEqual(['drum_answer']);
+  const ribs = grid.map(q => ({...q,text:''}));
+  expect(cue([{...p,k:'downbeat'}, ...ribs], 3)).toEqual(['hide_center']);
+  expect(cue(ribs, 4)).toEqual(['bell_toll','skeleton_rattle']);
+});

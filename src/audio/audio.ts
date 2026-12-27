@@ -45,7 +45,7 @@ export type SfxName =
   | 'hit_bone'
   | 'finish'
   | 'block'
-  | 'ribbeat' | 'timber'
+  | 'ribbeat' | 'timber' | 'hide_center' | 'hide_rim' | 'drum_answer'
   | 'iron_draw' | 'fuse' | 'hoof' | 'prism' | 'chisel' | 'leaves' | 'exhale' | 'crosswind' | 'axle' | 'watch_bow' | 'net' | 'clapper' | 'grit' | 'change'
   | 'soil_step' | 'keel_step' | 'iron_step' | 'chains_step'
   | 'tension' | 'skitter' | 'air_pipe' | 'grain_cut'
@@ -1242,6 +1242,17 @@ export class AudioEngine {
           this.noise(v, { start, dur: 0.032, type: 'bandpass', f0: 1760, f1: 1050, q: 2.5, gain: 0.62, attack: 0.002 });
           start += gap;
         }
+        break;
+      }
+      case 'hide_center': case 'hide_rim': case 'drum_answer': {
+        const rim = name === 'hide_rim', room = name === 'drum_answer';
+        const v = this.voice(bus, o, rv(room ? 0.41 : 0.24), lp);
+        const pitch = r * (rim ? 145 : room ? 111 : 87), dur = room ? 0.58 : rim ? 0.32 : 0.49;
+        // 生皮の撓みと撥の木口。手元では低い一打と縁の乾いた一打、離れた所で胴の長い返り。
+        this.tone(v, { type: 'sine', f0: pitch * 1.84, f1: pitch * 0.72, dur, gain: rim ? 0.32 : 0.54, attack: 0.004 });
+        this.tone(v, { type: 'triangle', f0: pitch * 2.84, f1: pitch * 1.74, dur: dur * 0.76, gain: 0.24, attack: 0.003 });
+        this.tone(v, { type: 'sine', f0: pitch * 3.7, f1: pitch * 3.1, dur: 0.17, gain: rim ? 0.26 : 0.14, attack: 0.001 });
+        this.noise(v, { dur: 0.16, type: 'bandpass', f0: rim ? 2670 : 1310, f1: 520, q: 1.4, gain: 0.64, attack: 0.002 });
         break;
       }
       case 'ribbeat': {

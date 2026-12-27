@@ -70,8 +70,19 @@ export const HIGH_FORMS: Record<string, Move['run']> = {
   },
   // 二つ打て。一つ休め。同じ所を続けて二度打ち、休みの間に次の所へ渡らせる。一つ目で動くと、二つ目に当たる。
   *heartward(g, f) {
-    const x = f.homeX, y = f.homeY, on = [circle(x, y, 104), ring(x, y, FAR, 204)], mid = [ring(x, y, 204, 104)], beat = (s: Shape[], wind: number): { s: Shape[]; wind: number }[] => [{ s, wind }, { s, wind: 0.42 }];
-    const mine = Math.abs(Math.hypot(g.hero.x - x, g.hero.y - y) - 154) < 50, [p, q] = mine ? [mid, on] : [on, mid], show = strew(g, f, 'ribrise', 34, 76, 'blunt');
-    yield* steps(g, f, [...beat(p, 1.4), ...beat(q, 1.35), ...beat(p, 1.3), ...beat(q, 1.25)], { type: 'blunt', fx: 'ring', pose: 'heave', rec: 2.4, dmg: 0.8, show });
+    const x = f.homeX, y = f.homeY, on = [circle(x, y, 104), ring(x, y, FAR, 204)], mid = [ring(x, y, 204, 104)];
+    const mine = Math.abs(Math.hypot(g.hero.x - x, g.hero.y - y) - 154) < 50, [p, q] = mine ? [mid, on] : [on, mid];
+    const ribs = strew(g, f, 'ribrise', 34, 76, 'blunt');
+    // 死に際は同じ場所に二度。外と内を同時に打つ時も、撥は一度しか鳴らない。
+    for (const [s, delay] of [[p, 1.4], [q, 1.35], [p, 1.3], [q, 1.25]] as const) {
+      for (const [pose, wind] of [['downbeat', delay], ['upbeat', 0.42]] as const) {
+        yield* steps(g, f, [{ s, wind }], { type: 'blunt', fx: 'ring', pose, rec: 0, dmg: 0.8, show(area) {
+          if (area === s[0]) g.fx({ k: pose, x: f.x, y: f.y });
+          ribs(area);
+        } });
+      }
+    }
+    pose(f, 'stagger', 2.4);
+    yield 2.4;
   },
 };

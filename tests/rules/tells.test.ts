@@ -56,3 +56,41 @@ test('すでに落ち始めた剣は子の動きが止まっても落ちる。�
   run(g, 62);
   expect(g.takeFx().filter(e => e.k === 'swords')).toHaveLength(0);
 });
+
+test.each(['beat','last'])('胸の骨の番 %s は、二打のたびに撥の構え、命中、音が揃う', skill => {
+  const {g, f} = begin('heartward',skill);
+  g.hero.ghost = 60;
+  const blows: string[] = [];
+  for (let i = 0; i < 900 && f.state === 'act'; i++) {
+    run(g,1);
+    for (const e of g.takeFx()) {
+      if (e.k !== 'downbeat' && e.k !== 'upbeat') continue;
+      expect(f.pose).toBe(e.k);
+      expect(Math.abs(f.poseT - f.poseHit)).toBeLessThan(1/60 + 1e-6);
+      blows.push(e.k);
+    }
+  }
+  expect(blows).toEqual(Array(skill==='beat'?3:4).fill(['downbeat','upbeat']).flat());
+});
+
+test('番の初打を見て四分の一秒後に歩き始めても、次の輪が当たるまでに懐へ戻れる', () => {
+  const {g, f} = begin('heartward','beat');
+  g.hero.ghost = 0;
+  g.hero.x = f.x-138;
+  const before = g.hero.hp;
+  let wait = -1;
+  for (let i=0;i<100;i++) {
+    run(g,1,{mx:wait>=15?1:0});
+    if (wait>=0) wait++;
+    for (const e of g.takeFx()) {
+      if (e.k==='downbeat') wait=0;
+      if (e.k==='upbeat') {
+        expect(wait).toBeGreaterThanOrEqual(35);
+        expect(f.x-g.hero.x).toBeLessThan(101);
+        expect(g.hero.hp).toBe(before);
+        return;
+      }
+    }
+  }
+  throw Error('二拍目を打たずに終わった');
+});
