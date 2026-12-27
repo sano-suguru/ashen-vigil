@@ -2,6 +2,7 @@
 import type { Rng } from '../core/rng';
 import type { Family, Item, ItemKind, SlotName, StatKey } from './types';
 import { armorPower, weaponPower } from './scale';
+import { WEAPONS } from './weapons';
 import { UNIQUES } from './uniques';
 import { rollVirtues, VIRTUES } from './properties';
 
@@ -99,8 +100,14 @@ export function rollValue(rng: Rng, a: Affix, level: number): number {
   const v = rng.range(a.lo, a.hi) + a.grow * (level - 1) * rng.range(0.8, 1);
   return v < 10 ? Math.round(v * 10) / 10 : Math.round(v);
 }
-export function rollAffix(rng: Rng, kind: ItemKind, level: number, have: readonly StatKey[], bias?: readonly StatKey[]): [StatKey, number] | null {
-  const pool = AFFIXES.filter((a) => a.kinds.includes(kind) && !have.includes(a.key));
+/** 防具は別の武器にも持っていける。武器の物理補正はその系統が通常攻撃で使うものに限る。 */
+export function suitable(a: Affix, base: string): boolean {
+  const b = BASES[base];
+  if (!a.kinds.includes(b.kind)) return false;
+  return !b.fam || !['cut', 'pierce', 'blunt'].includes(a.key) || WEAPONS[b.fam].type === a.key;
+}
+function rollAffix(rng: Rng, base: string, level: number, have: readonly StatKey[], bias?: readonly StatKey[]): [StatKey, number] | null {
+  const pool = AFFIXES.filter(a => suitable(a, base) && !have.includes(a.key));
   if (!pool.length) return null;
   const w = pool.map((a) => a.w * (bias?.includes(a.key) ? 5 : 1));
   let r = rng.next() * w.reduce((s, x) => s + x, 0);
@@ -127,7 +134,7 @@ export function makeItem(rng: Rng, o: Roll): Item {
   const rank = o.rank ?? (rng.next() < 0.1 * luck ? 2 : rng.next() < 0.42 * luck ? 1 : 0);
   const n = rank === 0 ? rng.int(0, 1) : rank === 1 ? 2 + (level > 14 ? rng.int(0, 1) : 0) : level > 22 ? 5 : 4;
   const affixes: [StatKey, number][] = [];
-  for (let i = 0; i < n; i++) { const a = rollAffix(rng, kind, level, affixes.map((x) => x[0]), o.bias); if (a) affixes.push(a); }
+  for (let i = 0; i < n; i++) { const a = rollAffix(rng, base, level, affixes.map((x) => x[0]), o.bias); if (a) affixes.push(a); }
   // 並にも珍しい細工が混ざる。店に出る既製品に野でしか拾えない物を混ぜない。
   const nGifts = rank === 2 ? (o.source || !rng.chance(0.045) ? 2 : 3) : rank === 1 ? 1 : !o.source && rng.chance(0.12) ? 1 : 0;
   const virtues = nGifts ? rollVirtues(rng, kind, BASES[base].fam, nGifts, o.gifts, !!o.source) : [];

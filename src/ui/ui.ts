@@ -2,7 +2,7 @@
 import type { Ask, Game } from '../game/game';
 import type { BuildKind, Fx, Item, SlotName, StatKey, Structure } from '../game/types';
 import { FAMILY_NAMES, MAT_NAMES } from '../game/types';
-import { AFFIXES, affixName, affixText, BASES, familyOf, inspected, plain, selectable, itemName, itemScore, pattern, SLOTS } from '../game/gear';
+import { AFFIXES, affixName, affixText, BASES, familyOf, inspected, plain, selectable, itemName, itemScore, pattern, suitable, SLOTS } from '../game/gear';
 import { SKILLS } from '../game/skills';
 import { VIRTUES, virtuesFor } from '../game/properties';
 import { FOES } from '../game/foes';
@@ -537,7 +537,7 @@ export class Ui {
       if (this.forgeTab === 'make') {
         const cost = forgeCost(g), kind = BASES[this.forgeBase].kind;
         box.append(el('div', 'scroll list', ...Object.entries(BASES).map(([id, b]) => btn([el('span', 'cell', img(baseIcon(id), 'art')), el('span', 'nm', b.name)], () => { this.forgeBase = id; this.again(); }, id === this.forgeBase ? 'sel' : ''))),
-          el('div', 'scroll list', el('div', '', `${BASES[this.forgeBase].name}・レベル ${g.level}・良品`), el('div', 'small', '細工は注文どおりに仕上がる。数値は打ってみるまで分からない。野でしか手に入らない細工もある。'), costRow(cost, g.store), ...AIMS.filter((a) => canAim(a, kind)).map((a) => btn([el('span', 'nm', a.name, el('span', 'engraved', '　' + smithGift(this.forgeBase, a.id).label), el('span', 'small', smithGift(this.forgeBase, a.id).text), el('span', 'small', a.keys.filter(key => AFFIXES.some(d => d.key === key && d.kinds.includes(kind))).map(affixName).join('・')))], () => { const it = forge(g, this.forgeBase, a.id); this.pay(it); if (it) this.sheetItem(it); }, '', !afford(g.store, cost)))));
+          el('div', 'scroll list', el('div', '', `${BASES[this.forgeBase].name}・レベル ${g.level}・良品`), el('div', 'small', '細工は注文どおりに仕上がる。数値は打ってみるまで分からない。野でしか手に入らない細工もある。'), costRow(cost, g.store), ...AIMS.filter((a) => canAim(a, kind)).map((a) => btn([el('span', 'nm', a.name, el('span', 'engraved', '　' + smithGift(this.forgeBase, a.id).label), el('span', 'small', smithGift(this.forgeBase, a.id).text), el('span', 'small', a.keys.filter(key => AFFIXES.some(d => d.key === key && suitable(d, this.forgeBase))).map(affixName).join('・')))], () => { const it = forge(g, this.forgeBase, a.id); this.pay(it); if (it) this.sheetItem(it); }, '', !afford(g.store, cost)))));
       } else if (this.forgeTab === 'mend') {
         const { list, picked: it } = rack(g, this.rack, this.pickItem, item => {
           this.pickItem = item; this.again(); this.resetCard();

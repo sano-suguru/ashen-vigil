@@ -23,13 +23,15 @@ const weapon = (id: string, label: string, owner: string, families: Family[], li
 const worn = (id: string, label: string, owner: string, kind: ItemKind, like: StatKey, text: string): Virtue => V(id, label, owner, [kind], [], like, text, undefined, true);
 const COMMON: readonly Virtue[] = [
   // ── 武器
-  V('flame', '火炎', '火付け役の', ['weapon'], ['fire'], 'fire', '武器の攻撃と技が火のダメージになり、敵を燃やす。'),
-  V('hallow', '聖印', '聖堂騎士の', ['weapon'], ['holy'], 'holy', '武器の攻撃と技が聖のダメージになり、体勢の崩れた敵に印を刻む。'),
-  V('blight', '腐敗', '疫病村の', ['weapon'], ['taint'], 'taint', '武器の攻撃と技が穢れのダメージになり、敵を腐らせる。'),
+  V('flame', '火炎', '火付け役の', ['weapon'], ['fire'], 'fire', '攻撃と武器の技を火に変え、敵を燃やす。元の属性の強さも残る。'),
+  V('hallow', '聖印', '聖堂騎士の', ['weapon'], ['holy'], 'holy', '攻撃と武器の技を聖に変え、体勢の崩れた敵に印を刻む。元の属性の強さも残る。'),
+  V('blight', '腐敗', '疫病村の', ['weapon'], ['taint'], 'taint', '攻撃と武器の技を穢れに変え、敵を腐らせる。元の属性の強さも残る。'),
   V('rift', '地割れ', '石切り場の', ['weapon'], ['steel', 'wall'], 'blunt', '通常攻撃の三打目で、前へ地割れが走る。', blade),
   V('second', '影打ち', '二度死んだ兵の', ['weapon'], ['steel', 'edge'], 'melee', '通常攻撃の三打目を、少し遅れて影がなぞる。', blade),
   V('butcher', '血抜き', '屠殺人の', ['weapon'], ['edge'], 'bleed', '通常攻撃で血を流させ、三打目でその血を弾けさせる。流した血が多いほど強い。', blade),
   V('gale', '飛ぶ斬撃', '風見塔の', ['weapon'], ['edge', 'breath'], 'cut', '通常攻撃の三打目で、刃の形の風が敵を貫いて飛ぶ。', blade),
+  V('tripwire', '弦の罠', '鳥刺しの', ['weapon'], ['steel', 'breath', 'edge', 'hands'], 'far', '通常射撃の二射目と三射目の終点に弦を張る。横切った敵は足を取られ出血する。', ['bow']),
+  V('beacon', '誘い火', '夜道の案内人の', ['weapon'], ['steel', 'breath', 'edge', 'hands'], 'ally', '通常攻撃の三打目で目の前に、敵の目を引く灯を残す。', ['rite']),
   // ── 手
   V('shards', '骨片', '骨拾いの', ['hands'], ['steel'], 'poiseDmg', '体勢の崩れた敵を打つと、骨の破片が後ろの敵へ飛び散る。'),
   V('piledriver', '杭打ち', '杭打ちの', ['hands'], ['steel', 'breath'], 'melee', '技を使った後の通常攻撃が、地を割る重い一打になる。'),
@@ -74,11 +76,9 @@ const FINDS: readonly Virtue[] = [
   weapon('return', 'ブーメラン', '渡り鳥の', ranged, 'far', '矢と灯が敵、壁、射程の端から手元へ戻る。帰りは貫通し、威力は半分。'),
   weapon('stake', '大矢', '破城兵の', ['bow'], 'poiseDmg', '通常射撃と連ね矢が重い一本になる。壁に押し付けた敵を縫い止め、巨体には体勢を削る。'),
   weapon('salvo', '連射', '速射兵の', ['bow'], 'speed', '通常射撃から一拍遅れて、元の位置から狙った方向へもう一本放つ。'),
-  weapon('tripwire', '弦の罠', '鳥刺しの', ['bow'], 'far', '通常射撃の二射目と三射目の終点に弦を張る。横切った敵は足を取られ出血する。'),
   weapon('plunge', '曲射', '城攻めの', ['bow'], 'area', '通常射撃の三射目が障害物を越え、狙った地点へ上から降る。'),
   weapon('satellites', '周回', '天文学者の', ['rite'], 'area', '通常攻撃の三打目で灯を2つまとう。近づく敵を焼いて消える。'),
   weapon('conduit', '導線', '燭台職人の', ['rite'], 'holy', '通常射撃の命中地点を次の命中地点と光でつなぎ、間の敵を焼く。'),
-  weapon('beacon', '誘い火', '夜道の案内人の', ['rite'], 'ally', '通常攻撃の三打目で目の前に、敵の目を引く灯を残す。'),
   weapon('ferry', '骸渡り', '納棺師の', ['rite'], 'taint', '通常射撃が骸をかすめると、そこから死者が起きて6秒間戦う。'),
   // 剣盾。向きと、何を受けた後か。
   weapon('reflect', '盾反射', '鏡磨きの', ['sword'], 'armor', '正面の飛び道具を、盾の向きに応じてはじき返す。0.6秒に一度。'),

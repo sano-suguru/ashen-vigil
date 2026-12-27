@@ -1,5 +1,6 @@
 import { test, expect } from 'vitest';
-import { arena, learn, wear } from '../helpers/game';
+import { WEAPONS } from '../../src/game/weapons';
+import { arena, learn, wear, run } from '../helpers/game';
 import { AIMS, choices, engrave, change, temper } from '../../src/game/craft';
 import { BASES, affixRange } from '../../src/game/gear';
 import { UNIQUES } from '../../src/game/uniques';
@@ -108,4 +109,33 @@ test('打ち替えと追加の見本にない数値は付かない。候補が�
     expect(v).toBeLessThanOrEqual(d.hi + d.grow * (it.level - 1) + 0.5);
     expect(new Set(it.affixes.map(q => q[0])).size).toBe(it.affixes.length);
   }
+});
+
+test('武器本体に、別の系統の物理ダメージだけが付かない', () => {
+  const g = arena();
+  for (const base in WEAPONS) {
+    const type = WEAPONS[base as keyof typeof WEAPONS].type;
+    const memo = new Set<string>();
+    for (let i = 0; i < 250; i++) {
+      const it = makeItem(g.rng, { level: 32, base, rank: 2 });
+      for (const [q] of it.affixes) memo.add(q);
+    }
+    expect([...memo].filter(q => ['cut', 'pierce', 'blunt'].includes(q))).toEqual(type === 'holy' ? [] : [type]);
+  }
+});
+
+test('火炎の弓の通常射撃と連ね矢は、刺突と火の補正をそれぞれ一度受ける', () => {
+  const result = (v: number, w: number) => {
+    const g = arena();
+    wear(g, 'bow', 'weapon', { virtues: ['flame'], affixes: [['pierce', v], ['fire', w]] });
+    learn(g, 'volley');
+    const P = g.params[0]!;
+    run(g, 14, { attack: true });
+    expect(g.shots.length).toBeGreaterThan(0);
+    expect(g.shots[0].hit.type).toBe('fire');
+    expect(P.type).toBe('fire');
+    return [g.shots[0].hit.dmg, g.power(P.type, 'bow', ['shot'])];
+  };
+  const zero = result(0, 0), mixed = result(10, 15);
+  for (let i = 0; i < zero.length; i++) expect(mixed[i] / zero[i]).toBeCloseTo(1.25);
 });

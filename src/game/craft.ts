@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import type { Item, ItemKind, Mat, Mats, StatKey } from './types';
 import { Rng } from '../core/rng';
-import { AFFIXES, BASES, makeItem, pattern, rollValue } from './gear';
+import { AFFIXES, BASES, makeItem, pattern, suitable, rollValue } from './gear';
 import { UNIQUES, UNIQUE_IDS } from './uniques';
 import { traced } from './heirlooms';
 import { TAINTS } from './taints';
@@ -41,7 +41,7 @@ export function forge(g: Game, base: string, aimId: string): Item | null {
   const aim = AIMS.find((a) => a.id === aimId), b = BASES[base];
   if (!aim || !b || !canAim(aim, b.kind) || !spend(g, forgeCost(g))) return null;
   const it = makeItem(g.rng, { level: g.level, base, kind: b.kind, rank: 1, source: 'smith' });
-  const pool = AFFIXES.filter((a) => aim.keys.includes(a.key) && a.kinds.includes(b.kind)).map((a) => a);
+  const pool = AFFIXES.filter((a) => aim.keys.includes(a.key) && suitable(a, base));
   const got: [StatKey, number][] = [];
   while (pool.length && got.length < 2) { const a = pool.splice(g.rng.int(0, pool.length - 1), 1)[0]; got.push([a.key, rollValue(g.rng, a, g.level)]); }
   it.affixes = [...got, ...it.affixes.filter((x) => !got.some((q) => q[0] === x[0]))].slice(0, it.affixes.length);
@@ -60,7 +60,7 @@ export function temper(g: Game, it: Item): boolean {
 export const affixRoom = (it: Item): number => it.unique ? 0 : Math.max(0, (it.level > 22 ? 5 : 4) - it.affixes.length);
 export function choices(it: Item, i: number | null, aim: Aim) {
   if (it.unique || (i === null ? affixRoom(it) === 0 : !it.affixes[i] || it.reworked != null && it.reworked !== i)) return [];
-  return AFFIXES.filter(a => aim.keys.includes(a.key) && a.kinds.includes(it.kind) && !it.affixes.some((q, j) => j !== i && q[0] === a.key));
+  return AFFIXES.filter(a => aim.keys.includes(a.key) && suitable(a, it.base) && !it.affixes.some((q, j) => j !== i && q[0] === a.key));
 }
 function rework(g: Game, it: Item, i: number | null, aimId: string): boolean {
   const aim = AIMS.find(a => a.id === aimId);
