@@ -1,6 +1,6 @@
 // 主人公。骨組み（姿 × 武器の構え）は六つの出自で共通にし、体・頭・外套を出自ごとに作り分ける（設計書「主人公」）。
 // 得物を替えても誰かが分かるように、出自の輪郭（頭と肩と裾）は武器にも鎧にも隠さず、鎧と兜の種類はその上へ足す。
-import { TECHNIQUES, technique, usingTools, type Technique } from './techniques';
+import { TECHNIQUES, technique, handFree, type Technique } from './techniques';
 import { STROKES, stroke, type StrokePose } from './strokes';
 import { Model, Part, add, hsh, laid, lerp3, type Mat, type Ramp, type V3 } from './kit';
 import { ARM_MATS, S, arm, cross, dot, mul, norm, shield, stringOf } from './arms';
@@ -78,7 +78,7 @@ export function rigOf(fam: Family, pose: Pose, f: number): Rig {
       if (pose in TECHNIQUES) technique(g, pose as Technique, f, fam);
       else if (pose in STROKES) stroke(g, pose as StrokePose, f);
   }
-  const gripping = two && !usingTools(pose) && (pose !== 'hurl' || f===5) && pose !== 'cast' && pose !== 'drink' && pose !== 'hurt' && pose !== 'cast2' && pose !== 'block';
+  const gripping = two && !handFree(pose) && (pose !== 'hurl' || f===5) && pose !== 'cast' && pose !== 'drink' && pose !== 'hurt' && pose !== 'cast2' && pose !== 'block';
   if (gripping) g.handL = add(g.handR, mul(norm(g.dir), fam === 'spear' ? 8.4 : fam === 'great' ? 4 : 4.2));
   if (two && (pose === 'cast2' || pose === 'kneel')) g.handL = add(g.handR, mul(norm(g.dir), 3.6));
   if (pose in TECHNIQUES || pose in STROKES || pose === 'shoot' || pose === 'chop' || pose.startsWith('attack')) {
@@ -345,11 +345,44 @@ function overlay(b: Body, o: OriginId): void {
   } else if (gear.head === 'hood' && h >= 1) { head(b, [-4.4, -4.6, HEAD - 2.6], [4.4, 2.6, HEAD + 0.8], (x, y, z) => { const d = Math.hypot(x / 4.2, (y + 0.6) / 3.8); return d <= 1 && d > 0.66 ? (z < HEAD - 1.6 && h >= 2 ? TRIM : h === 3 ? S.CLOTH : MAIN2) : 0; }); }
 }
 
-
-// 薬を投げる直前の手の中。放した後は空中・地面の実物だけが残る。
-function ingredient(m: Model, hand: V3, pose: Pose, f: number): void {
+// 右手の道具と指先。放した後は空中・地面の実物だけが残る。
+function inHand(m: Model, hand: V3, pose: Pose, f: number): void {
   const part = Part.ItemR, at = (dx: number, dy: number, dz: number) => add(hand,[dx,dy,dz]);
-  if (pose === 'firewalk') {
+  if (pose === 'smite' && f < 4) {
+    // 二本の指先。光が落ちる寸前だけ指輪に光が入る。
+    m.cap(part, at(0,0,1), f < 2 ? at(0,1,4) : at(0,4,1), 0.86, f === 1 ? S.HOLY : S.EDGE);
+    m.ell(part, at(0,1,1.5), 1.3,1,1.1,S.GOLD);
+  } else if (pose === 'aegis' && f < 5) {
+    m.cap(part,at(0,1,-2),at(0,1,3),0.96,S.GOLD);
+    m.cap(part,at(-2,1,1),at(2,1,1),0.91,f === 2 ? S.HOLY : S.BRONZE);
+  } else if (pose === 'hammers' && f < 5) {
+    // 紐は上で細く途切れ、引いた先から真鍮の玉が揺れる。
+    const tip = at(-1,2,-6+2*Math.cos(f*2));
+    m.cap(part,tip,hand,0.77,S.CORD,true);
+    m.cap(part,hand,at(-0.7,-0.8,7+f),0.66,S.GOLD,true);
+    m.ell(part,tip,1.6,1.6,2.1,S.BRONZE);
+  } else if (pose === 'warden' && f < 5) {
+    m.ell(part,at(0,0,1.4),2.1,2.2,1.2,S.BRONZE);
+    m.cap(part,at(-1,0,2.4),at(1,0,2.4),0.81,f === 2 ? S.HOLY : S.GOLD,true);
+    m.cap(part,at(1,1,0),at(1,2,-4),0.85,S.RED);
+  } else if (pose === 'lance' && f < 2) {
+    const end=f ? 11 : 4;
+    m.cap(part,at(0,-end,0),at(0,end,0),1.19,S.BLOOD);
+    m.cap(part,at(0,end-2,0),at(0,end+4,0),0.86,S.RED,true);
+    m.cap(part,at(0,-end,0),at(0,-end-2,-3),0.86,S.BLOOD,true);
+  } else if (pose === 'bones' && f < 2) {
+    for (const j of [-1,1]) {
+      m.cap(part,hand,at(-4,j,1+j),1.1,S.PALE);
+      m.cap(part,at(-4,j,1+j),at(-7,j*2,1+j*2.5),0.85,S.BONE,true);
+    }
+  } else if (pose === 'shroud' && f < 5) {
+    for (let i=0;i<4;i++) {
+      const dx=-Math.min(3,f)*1.3;
+      m.cap(part,at(0,0,1-i),at(-2+dx,-4-i*1.8,2-i*1.9),1.4,i ? S.FEATHER : S.DARK);
+    }
+  } else if ((pose === 'corpseburst' && f < 2) || (pose === 'raise' && f >= 2 && f < 5)) {
+    for (let i=-1;i<=1;i++) m.cap(part,hand,at(i*2,2,2.8-i*i),0.77,S.BONE,true);
+  } else if (pose === 'firewalk') {
     m.cap(part, hand, at(-1,-4,-4), 1.1, S.WOOD);
     m.cap(part, at(-1,-4,-4), at(-1,-6,-3), 1.8, S.HOT);
     m.ell(part, at(-1,-6,-1), 1.4,1.7,2.1+(f%2), S.FLAME);
@@ -381,14 +414,14 @@ export function warrior(o: OriginId, pose: Pose, f: number, gear: Gear, r = HERO
   const b = frame(m, g, f, gear);
   BODIES[o](b); evidence(b, o); overlay(b, o); regalia(b);
   const hr = add(g.handR, [0, 0, REACH - g.drop * 0.5]), hl = add(g.handL, [0, 0, REACH - g.drop * 0.5]);
-  const mixing = usingTools(pose);
-  if (mixing) ingredient(m,hr,pose,f);
+  const free = handFree(pose);
+  if (free) inHand(m,hr,pose,f);
   if (gear.fam === 'bow') {
     arm(m, gear.arm, Part.ItemL, hl, g.dir, g.edge); const [p, q] = stringOf(gear.arm, hl, g.dir, g.edge);
     if (g.pull) { m.cap(Part.ItemL, p, hr, 0.5, STRING, true); m.cap(Part.ItemL, q, hr, 0.5, STRING, true); const d = norm(add(hl, mul(hr, -1))); m.cap(Part.ItemR, hr, add(hl, mul(d, 4)), 0.55, S.PALE, true); m.cap(Part.ItemR, add(hl, mul(d, 4)), add(hl, mul(d, 6)), 0.8, S.EDGE, true); } else m.cap(Part.ItemL, p, q, 0.45, STRING, true);
     if (o !== 'hunter') { tcap(b, [-3, -4.4, WAIST + 1], [2.6, -4.8, SHO + 1.6], 1.5, LEATHER, Part.Extra); for (let i = 0; i < 3; i++) tcap(b, [2.6 + (i - 1) * 0.8, -4.8, SHO + 1.6], [3.8 + (i - 1), -5, SHO + 5], 0.5, S.BONE, Part.Extra); }
   } else {
-    if (mixing) {
+    if (free) {
       if (gear.fam === 'sword') arm(m,gear.arm,Part.ItemR, b.T([-5,-1,WAIST]), [-0.17,-0.6,-0.78], [1,0,-0.2]);
       else arm(m,gear.arm,Part.ItemL, hl, g.dir,g.edge);
     } else if (pose !== 'hurl' || f < 2 || f === 5) arm(m, gear.arm, Part.ItemR, hr, g.dir, g.edge);

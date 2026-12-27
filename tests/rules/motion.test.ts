@@ -103,3 +103,27 @@ test('回避すると手元の連打は止まる。押し続けても前の連�
     }
   }
 });
+
+test('祈り・道具・穢れと再入力の動作で、どの得物でも両手が届く', () => {
+  const poses = new Set<Pose>(['castlamp', 'unlace', 'trade']);
+  for (const s of Object.values(SKILLS)) if (!(s.fam in HANDS)) {
+    expect(s.pose in TECHNIQUES,s.id).toBe(true);
+    poses.add(s.pose as Pose);
+  }
+  for (const fam of families) {
+    const tracks = new Set<string>();
+    for (const pose of poses) {
+      if (pose === 'castlamp' && fam !== 'rite') continue;
+      const action = [];
+      for (let f=0;f<POSE_N[pose];f++) {
+        const g=rigOf(fam, pose, f);
+        for (const sign of [-1,1]) expect(armLength(g,sign), `${fam} ${pose} ${f} ${sign}`).toBeLessThan(11.01);
+        expect(Math.min(g.footR[2],g.footL[2])).toBe(0);
+        action.push([g.handL,g.handR,g.footL,g.footR].flat().map(Math.round));
+      }
+      const path = JSON.stringify(action);
+      expect(tracks.has(path),pose).toBe(false);
+      tracks.add(path);
+    }
+  }
+});

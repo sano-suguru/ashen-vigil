@@ -324,7 +324,7 @@ const LIST: Skill[] = [
       }
     } }),
   // ───── 祈り
-  S({ id: 'smite', name: '裁きの光', fam: 'prayer', desc: '狙った敵に光を落とす。印を残し、受けるダメージを増やす。', cost: 14, cd: 0.3, wind: 0.12, end: 0.36, pose: 'cast', tags: ['aim', 'area'], type: 'holy', mult: 2.5,
+  S({ id: 'smite', name: '裁きの光', fam: 'prayer', desc: '狙った敵に光を落とす。印を残し、受けるダメージを増やす。', cost: 14, cd: 0.3, wind: 0.12, end: 0.36, pose: 'smite', tags: ['aim', 'area'], type: 'holy', mult: 2.5,
     cast(c) {
       const { g, P } = c;
       const blow = (x: number, y: number, k: number) => {
@@ -343,11 +343,11 @@ const LIST: Skill[] = [
         blow(p.x, p.y, 0.65);
       });
     } }),
-  S({ id: 'aegis', name: '護りの祈り', fam: 'prayer', desc: 'ダメージを受け止める護りをまとう。破れる時、まわりを打つ。', cost: 24, cd: 10, wind: 0.08, end: 0.34, pose: 'cast2', tags: ['self', 'guard', 'area'], type: 'holy', mult: 2,
+  S({ id: 'aegis', name: '護りの祈り', fam: 'prayer', desc: 'ダメージを受け止める護りをまとう。破れる時、まわりを打つ。', cost: 24, cd: 10, wind: 0.08, end: 0.34, pose: 'aegis', tags: ['self', 'guard', 'area'], type: 'holy', mult: 2,
     cast(c) { c.g.relics.prayers.guard(c, hitOf(c, 2, { push: 220, poise: 60 })); } }),
-  S({ id: 'nova', name: '巡りの祈り', fam: 'prayer', desc: '光の輪を広げ、敵を退け、当たった数だけ体力を回復する。', cost: 26, cd: 5, wind: 0.13, end: 0.4, pose: 'cast2', tags: ['self', 'area'], type: 'holy', mult: 2,
+  S({ id: 'nova', name: '巡りの祈り', fam: 'prayer', desc: '光の輪を広げ、敵を退け、当たった数だけ体力を回復する。', cost: 26, cd: 5, wind: 0.13, end: 0.4, pose: 'nova', tags: ['self', 'area'], type: 'holy', mult: 2,
     cast(c) { const { g, P } = c, seen = new Set<number>(); for (let i = 0; i < 6; i++) g.after(i * 0.04, () => { const r = (24 + i * 20) * P.area; const got = strike(g, circle(c.x, c.y, r), hitOf(c, 2, { push: P.pull ? 0 : 170, poise: 30, stop: 1 }), { seen, los: false }); if (got.length) g.heal(g.stats.hp * 0.022 * got.length, true); }); g.fx({ k: 'nova', art: 'nova', x: c.x, y: c.y, r: 124 * P.area, type: P.type }); } }),
-  S({ id: 'hammers', name: '降る鐘', fam: 'prayer', desc: '狙った所のまわりへ、光の鐘をつぎつぎに落とす。', cost: 30, cd: 7, wind: 0.16, end: 0.44, pose: 'cast2', tags: ['aim', 'area'], type: 'holy', mult: 2.4,
+  S({ id: 'hammers', name: '降る鐘', fam: 'prayer', desc: '狙った所のまわりへ、光の鐘をつぎつぎに落とす。', cost: 30, cd: 7, wind: 0.16, end: 0.44, pose: 'hammers', tags: ['aim', 'area'], type: 'holy', mult: 2.4,
     cast(c) {
       const { g, P } = c, hung = P.f.has('hanging');
       const drop = (x: number, y: number) => {
@@ -363,7 +363,7 @@ const LIST: Skill[] = [
         drop(c.ax + Math.cos(a) * d, c.ay + Math.sin(a) * d);
       });
     } }),
-  S({ id: 'warden', name: '守り人の影', fam: 'prayer', desc: '眠った者の影を呼び、しばらく共に戦わせる。', cost: 34, cd: 16, wind: 0.2, end: 0.46, pose: 'cast2', tags: ['ally', 'aim'], type: 'holy', mult: 1.6,
+  S({ id: 'warden', name: '守り人の影', fam: 'prayer', desc: '眠った者の影を呼び、しばらく共に戦わせる。', cost: 34, cd: 16, wind: 0.2, end: 0.46, pose: 'warden', tags: ['ally', 'aim'], type: 'holy', mult: 1.6,
     cast(c) {
       const { g, P } = c;
       fan(1 + P.n, 40, o => {
@@ -374,7 +374,7 @@ const LIST: Skill[] = [
       if (P.f.has('pincer') && !c.repeat) g.relics.dead.wings(c, hitOf(c, 0.96, { push: 46, poise: 22 }));
     } }),
   // ───── 穢れ
-  S({ id: 'raise', name: '骸起こし', fam: 'taint', desc: '近くの骸を起こして従える。骸は、自分の打った敵へ群がる。気力は要らず、体力を払う。', cost: 0, hp: 0.07, cd: 0.6, wind: 0.14, end: 0.38, pose: 'cast2', tags: ['ally', 'aim'], type: 'taint', mult: 0.95,
+  S({ id: 'raise', name: '骸起こし', fam: 'taint', desc: '近くの骸を起こして従える。骸は、自分の打った敵へ群がる。気力は要らず、体力を払う。', cost: 0, hp: 0.07, cd: 0.6, wind: 0.14, end: 0.38, pose: 'raise', tags: ['ally', 'aim'], type: 'taint', mult: 0.95,
     cast(c) {
       const { g, P } = c, crowned = P.f.has('crown');
       const cap = crowned ? 9 : 5, n = Math.min(crowned ? 4 : 2, cap - g.allies.filter(a => a.kind === 'thrall').length);
@@ -393,7 +393,7 @@ const LIST: Skill[] = [
         g.fx({ k: 'fizzle', x: c.ax, y: c.ay });
       }
     } }),
-  S({ id: 'lance', name: '血の槍', fam: 'taint', desc: '自分の血を固めて投げる。気力は要らず、体力を払う。', cost: 0, hp: 0.05, cd: 0, wind: 0.11, end: 0.36, pose: 'cast', tags: ['shot', 'dir'], type: 'taint', mult: 3, init: { pierce: 3 },
+  S({ id: 'lance', name: '血の槍', fam: 'taint', desc: '自分の血を固めて投げる。気力は要らず、体力を払う。', cost: 0, hp: 0.05, cd: 0, wind: 0.11, end: 0.36, pose: 'lance', tags: ['shot', 'dir'], type: 'taint', mult: 3, init: { pierce: 3 },
     cast(c) {
       const { g, P } = c;
       g.fx({ k: 'bloodcast', art: 'lance', x: c.x, y: c.y, a: c.dir });
@@ -403,7 +403,7 @@ const LIST: Skill[] = [
         fly(c, c.dir + o, 560, hit, { look: 'blood', life: 0.8, r: 9 });
       });
     } }),
-  S({ id: 'mire', name: '穢れ沼', fam: 'taint', desc: '狙った所を穢す。踏む敵は腐り、中で倒れた敵はまた沼を広げる。', cost: 20, cd: 3, wind: 0.13, end: 0.38, pose: 'cast', tags: ['aim', 'area', 'patch'], type: 'taint', mult: 0.55,
+  S({ id: 'mire', name: '穢れ沼', fam: 'taint', desc: '狙った所を穢す。踏む敵は腐り、中で倒れた敵はまた沼を広げる。', cost: 20, cd: 3, wind: 0.13, end: 0.38, pose: 'mire', tags: ['aim', 'area', 'patch'], type: 'taint', mult: 0.55,
     cast(c) {
       const { g, P } = c, carry = P.f.has('carry') && !c.repeat;
       if (carry) g.patches = g.patches.filter(p => !p.tide || p.tide.a !== undefined);
@@ -425,7 +425,7 @@ const LIST: Skill[] = [
         make(x + Math.cos(a) * d, y + Math.sin(a) * d, 60 * P.area, 0);
       }
     } }),
-  S({ id: 'bones', name: '骨の輪', fam: 'taint', desc: '骨の刃をまわりへ放つ。命中のたび体力が少し回復する。', cost: 18, cd: 1, wind: 0.12, end: 0.36, pose: 'cast2', tags: ['shot', 'self'], type: 'taint', mult: 1.05, init: { pierce: 1, leech: 0.02 },
+  S({ id: 'bones', name: '骨の輪', fam: 'taint', desc: '骨の刃をまわりへ放つ。命中のたび体力が少し回復する。', cost: 18, cd: 1, wind: 0.12, end: 0.36, pose: 'bones', tags: ['shot', 'self'], type: 'taint', mult: 1.05, init: { pierce: 1, leech: 0.02 },
     cast(c) {
       const { g, P } = c, ribs = P.f.has('ribs') && !c.repeat && !g.relics.dead.ribs;
       const n = (ribs ? 6 : 12) + P.n * 4;
@@ -437,7 +437,7 @@ const LIST: Skill[] = [
       for (let i = 0; i < n; i++) fire(c.x, c.y, c.dir + (i / n) * Math.PI * 2);
       if (ribs && g.gear.body?.unique === 'ribcage') g.relics.dead.ribs = { n: 6, life: 3, fire };
     } }),
-  S({ id: 'shadow', name: '影渡り', fam: 'taint', desc: '狙った所へ影となって渡り、元いた所に爆ぜる影を残す。', cost: 16, cd: 4, wind: 0.03, end: 0.24, pose: 'dodge', tags: ['move', 'aim', 'area'], type: 'taint', mult: 2.2,
+  S({ id: 'shadow', name: '影渡り', fam: 'taint', desc: '狙った所へ影となって渡り、元いた所に爆ぜる影を残す。', cost: 16, cd: 4, wind: 0.03, end: 0.24, pose: 'shadow', tags: ['move', 'aim', 'area'], type: 'taint', mult: 2.2,
     cast(c) {
       const { g, P } = c, d = Math.min(250, hypot(c.ax - c.x, c.ay - c.y));
       g.fx({ k: 'shadowstep', art: 'shadow', x: c.x, y: c.y });
@@ -452,11 +452,11 @@ const LIST: Skill[] = [
         g.relics.dead.twin = { a, burst };
       }
     } }),
-  S({ id: 'corpseburst', name: '骸爆ぜ', fam: 'taint', desc: '骸を爆ぜさせる。骸は大きな敵ほど強く爆ぜる。', cost: 12, cd: 0.2, wind: 0.11, end: 0.32, pose: 'cast', tags: ['aim', 'area'], type: 'taint', mult: 2.6,
+  S({ id: 'corpseburst', name: '骸爆ぜ', fam: 'taint', desc: '骸を爆ぜさせる。骸は大きな敵ほど強く爆ぜる。', cost: 12, cd: 0.2, wind: 0.11, end: 0.32, pose: 'corpseburst', tags: ['aim', 'area'], type: 'taint', mult: 2.6,
     cast(c) {
       c.g.relics.dead.detonate(c, mult => hitOf(c, mult, { push: 130, poise: 34, rot: 0.25, stop: 2 }));
     } }),
-  S({ id: 'shroud', name: '穢れの衣', fam: 'taint', desc: '切り替え。まとう間、まわりの敵が腐り、自分の体力も減り続ける。脱ぐと、溜まった腐りが一度に弾ける。', cost: 0, cd: 1, wind: 0.05, end: 0.26, pose: 'cast2', tags: ['self', 'area', 'patch'], type: 'taint', mult: 0.7,
+  S({ id: 'shroud', name: '穢れの衣', fam: 'taint', desc: '切り替え。まとう間、まわりの敵が腐り、自分の体力も減り続ける。脱ぐと、溜まった腐りが一度に弾ける。', cost: 0, cd: 1, wind: 0.05, end: 0.26, pose: 'shroud', tags: ['self', 'area', 'patch'], type: 'taint', mult: 0.7,
     cast(c) { const { g, P } = c; g.works.eat = 1.4; g.fx({ k: 'shroudon', art: 'shroud', x: c.x, y: c.y, r: 60 }); g.toggle('shroud', { r: 82 * P.area, hit: hitOf(c, 0.7, { rot: 0.15, poise: 3, push: 0, stop: 0 }), hp: P.f.has('painless') ? 0 : 0.02 }); } }),
 ];
 

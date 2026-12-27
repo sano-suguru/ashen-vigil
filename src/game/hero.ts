@@ -288,12 +288,12 @@ export function useSkill(g: Game, slot: number, it: Intent, quiet = false): bool
   if (g.toggles[q.id]) { if (quiet) return false; g.shed(); h.cds[q.id] = 2.5; return true; }
   if (g.relics.dead.command(g, q.id)) {
     if (quiet) return false;
-    h.act = act({ kind: 'skill', dur: 0.26, hitAt: 0.06, freeAt: 0.15, dir: h.aim, pose: q.id === 'shadow' ? 'dodge' : 'cast', skill: q.id, slot, fire: () => g.relics.dead.use(g, q.id) });
+    h.act = act({ kind: 'skill', dur: 0.26, hitAt: 0.06, freeAt: 0.15, dir: h.aim, pose: q.id === 'shadow' ? 'trade' : 'unlace', skill: q.id, slot, fire: () => g.relics.dead.use(g, q.id) });
     return true;
   }
   if (q.id === 'orbit' && g.lit()) {
     if (quiet) return false;
-    h.act = act({ kind: 'skill', dur: 0.32, hitAt: 0.08, freeAt: 0.16, dir: h.aim, pose: 'cast', skill: q.id, slot, fire: () => { const p = g.aimPoint(g.lastIntent.ax, g.lastIntent.ay, 340); g.throwLamps(p.x, p.y); } });
+    h.act = act({ kind: 'skill', dur: 0.32, hitAt: 0.08, freeAt: 0.16, dir: h.aim, pose: 'castlamp', skill: q.id, slot, fire: () => { const p = g.aimPoint(g.lastIntent.ax, g.lastIntent.ay, 340); g.throwLamps(p.x, p.y); } });
     return true;
   }
   if (quiet && s.id === 'shroud') return false;

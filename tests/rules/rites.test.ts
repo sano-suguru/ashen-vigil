@@ -117,7 +117,9 @@ test('灯の絵と判定と射出点が障害物の同じ側にある。通常�
   expect(f.hp).toBe(f.max);
   expect(o.fuel).toEqual([5, 5, 5]);
   for (let i = 0; i < 3; i++) expect(lampAt(g, o, i).x).toBeLessThan(2072);
-  run(g, 28, invoke);
+  run(g, 6, invoke);
+  expect(g.hero.act?.pose).toBe('castlamp');
+  run(g, 22, i => invoke(i + 6));
   expect(g.lit()).toBe(false);
   expect(f.hp).toBe(f.max);
 });

@@ -32,6 +32,7 @@ test('囮は長押しで入れ替わらない。他の囮が出ても残り、�
   run(g, 2);
   expect(skillReady(g, 0)).toBe('');
   run(g, 9, cast);
+  expect(h.act?.pose).toBe('trade');
   expect(h.x).toBeCloseTo(x);
   expect(skillReady(g, 0)).toBe('cd');
   expect(f.hp).toBe(f.max);
@@ -66,6 +67,7 @@ test('六本で二発を止め、残る四本を正面に放つ。撃った後�
   expect(g.relics.dead.command(g, 'bones')).toBe('放4');
   h.spirit = 0;
   run(g, 9, cast);
+  expect(h.act?.pose).toBe('unlace');
   expect(g.relics.dead.ribs).toBeNull();
   expect(g.shots).toHaveLength(4);
   expect(g.shots.every(s => s.vx > 350)).toBe(true);
