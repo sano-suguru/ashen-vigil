@@ -38,7 +38,8 @@ const settings = loadSettings(), audio = new AudioEngine(), cues = new Cues(audi
 const query = new URLSearchParams(location.search);
 let game: Game | null = null, slot = 0, clock = 0, acc = 0, saveT = 0, zoneSeen = -1, lastBuild = { x: 0, y: 0 }, slow = 0, low = false;
 /** 押してすぐ離したキーも、次の更新へ必ず渡す。 */
-let latch = { skills: 0, attack: false, dodge: false, flask: false, use: false };
+const blankPress = () => ({ skills: 0, attack: false, dodge: false, flask: false, use: false });
+let latch = blankPress();
 /** 会話を送った押しで、もう一度話しかけない。 */
 let swallowUse = false;
 
@@ -65,8 +66,16 @@ function fit(): void { document.documentElement.style.setProperty('--s', String(
 window.addEventListener('resize', fit);
 fit(); applySettings();
 
+input.onClear = () => { latch = blankPress(); };
 input.onGesture = () => { audio.unlock(); audio.setVolume(settings.vol); audio.setMusicVolume(settings.music); };
-input.onKey = (code) => { if (lapse) { if (['Escape', 'Space', 'Enter', settings.keys.use].includes(code)) lapse.skip(); return true; } const talked = ui.talking, used = ui.key(code); if (used && talked) swallowUse = true; return used; };
+input.onKey = (code) => {
+  if (lapse) { if (['Escape', 'Space', 'Enter', settings.keys.use].includes(code)) lapse.skip(); return true; }
+  const talked = ui.talking, building = !!ui.building, used = ui.key(code);
+  if (used && talked) swallowUse = true;
+  // 右ボタンで技を出したまま建築に入っても、足元の施設を片付けない。逆も同様。
+  if (building !== !!ui.building) input.clear();
+  return used;
+};
 
 // ───── 題と始め方
 
@@ -172,14 +181,17 @@ function latchKeys(): void {
   (['s2', 's3', 's4', 's5', 's6'] as const).forEach((a, i) => { if (input.wasPressed(k[a])) latch.skills |= 2 << i; });
 }
 function buildMode(g: Game): View['ghost'] {
-  const b = ui.building!; let { x, y } = renderer.toWorld(input.mouseX, input.mouseY);
+  const b = ui.building!, click = input.rmbPressed ?? input.lmbPressed;
+  let { x, y } = renderer.toWorld(click?.x ?? input.mouseX, click?.y ?? input.mouseY);
   if (input.wheel) b.rot += (input.wheel * Math.PI) / 8;
   const near = g.structs.filter((q) => Math.hypot(q.x - x, q.y - y) < q.r + 8).sort((p, q) => Math.hypot(p.x - x, p.y - y) - Math.hypot(q.x - x, q.y - y))[0] ?? null;
   ui.hover = b.moving ? null : near;
-  if (input.rmb) {
-    input.rmb = false;
-    if (b.moving) { delete b.moving; return null; }
-    if (near) { scrap(g, near); ui.hover = null; }
+  if (input.rmbPressed) {
+    input.lmb = false;
+    if (b.moving) delete b.moving;
+    else if (near) scrap(g, near);
+    ui.hover = null; ui.why = '';
+    return null;
   }
   let rot = b.rot;
   const s = BUILDS[b.kind].walls ? snapWall(g, b.kind, x, y, rot, b.moving) : null;
@@ -224,7 +236,7 @@ export function tick(g: Game, real: number): void {
     latchKeys(); acc = Math.min(acc + real, STEP * 6);
     while (acc >= STEP) {
       acc -= STEP; smooth.mark(g); g.update(intent());
-      latch = { skills: 0, attack: false, dodge: false, flask: false, use: false };
+      latch = blankPress();
       if (g.zoneStamp !== zoneSeen) break;
     }
   } else { acc = 0; if (ui.building) ghost = buildMode(g); }
