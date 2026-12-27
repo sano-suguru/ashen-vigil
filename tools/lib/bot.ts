@@ -10,7 +10,6 @@ import { WEAPONS } from '../../src/game/weapons';
 import { itemScore, SLOTS, familyOf } from '../../src/game/gear';
 import { TALENT_LIST, TALENTS, canTake } from '../../src/game/talents';
 import { knows, setSkill, skillSlots } from '../../src/game/learn';
-import { MODS, modSlots } from '../../src/game/mods';
 import { spotShown, flagOf } from '../../src/game/spots';
 import { hypot } from '../../src/core/math';
 
@@ -19,8 +18,8 @@ export interface Plan {
   name: string;
   origin: import('../../src/game/origins').OriginId;
   fam: import('../../src/game/types').Family;
-  /** 欄の順に入れたい技（使えるようになった物から）と、その変化。 */
-  skills: readonly (readonly [string, ...string[]])[];
+  /** 欄の順に入れたい技（使えるようになった物から）。 */
+  skills: readonly string[];
   /** 伸ばす能力の筋（先の物ほど優先）。 */
   lines: readonly string[];
   want: Partial<Record<StatKey, number>>;
@@ -63,7 +62,7 @@ export class Bot {
     const wary = Math.min(3, this.falls) * 0.6, want = wary ? { ...plan.want, hp: (plan.want.hp ?? 1) + wary, armor: (plan.want.armor ?? 1) + wary, resist: (plan.want.resist ?? 1) + wary } : plan.want;
     const value = (it: Item): number => {
       let v = itemScore(it, want);
-      if (it.unique) v += plan.skills.some(([s]) => uniqueSkill(it) === s) ? 14 : 0;
+      if (it.unique) v += plan.skills.some(s => uniqueSkill(it) === s) ? 14 : 0;
       return v;
     };
     for (const { slot, kind } of SLOTS) {
@@ -71,14 +70,18 @@ export class Bot {
       const best = pool.sort((a, b) => value(b) - value(a))[0], cur = g.gear[slot];
       if (best && (!cur || value(best) > value(cur) + 0.01 || (kind === 'weapon' && familyOf(cur) !== plan.fam))) g.equip(best, slot);
     }
+    // 同じ計画のまま最後まで通す。実際に袋に集まった品から選び、下取りは着替えを済ませた後。
+    if (g.items.length > 72) {
+      const spare = g.items.filter(i => !i.lock && !i.unique && !i.taint && !i.forged && i.reworked === undefined);
+      const ratings = new Map(spare.map(i => [i, value(i)]));
+      spare.sort((a, b) => ratings.get(a)! - ratings.get(b)!);
+      for (const it of spare.slice(0, Math.max(0, spare.length - 26))) g.salvage(it);
+    }
     let n = 0;
-    for (const [id, ...mods] of plan.skills) {
+    for (const id of plan.skills) {
       if (n >= skillSlots(g.level)) break;
       if (!knows(g, id)) continue;
-      const list = mods.filter((m) => g.mods.has(m) && MODS[m].fit(SKILLS[id])).slice(0, modSlots(g.level));
-      g.skillMods[id] = list;
       if (g.skillBar[n]?.id !== id) setSkill(g, n, id);
-      g.skillBar[n] = { id, mods: list };
       n++;
     }
     g.refresh();
@@ -234,13 +237,13 @@ void TALENTS;
 const D = (id: string, name: string, origin: Plan['origin'], fam: Plan['fam'], skills: Plan['skills'], lines: string[], want: Plan['want'], range?: number): Plan => ({ id, name, origin, fam, skills, lines, want, ...(range ? { range } : {}) });
 /** 遊び方のはっきり違う組み立て。 */
 export const PLANS: readonly Plan[] = [
-  D('counter', '騎士の返し', 'knight', 'sword', [['bash', 'hammer', 'wide'], ['lunge', 'thirst', 'around', 'burst'], ['riposte', 'wide', 'hallow'], ['whirl', 'pull', 'wound'], ['aegis', 'linger'], ['smite', 'echo']], ['blade', 'bone', 'wind'], { cut: 2, crit: 1.4, armor: 1.4, hp: 1.5, speed: 1.5, melee: 1.5, dmg: 2 }),
-  D('leaper', '跳び割り', 'herbalist', 'great', [['leap', 'swift', 'wide', 'embers'], ['wave', 'split', 'thirst'], ['sweep', 'wide', 'pull'], ['warcry', 'linger'], ['oil', 'wide'], ['smoke']], ['blade', 'bone', 'weight'], { cut: 2, dmg: 2, area: 2, hp: 1.6, leech: 1.6, cdr: 1.6, armor: 1.3, melee: 1.4 }),
-  D('javelin', '投げ槍', 'watch', 'spear', [['hurl', 'chain', 'wound', 'thirst'], ['vault', 'wide', 'swift'], ['pierce', 'echo', 'around'], ['flurry', 'thirst'], ['torch', 'wide'], ['aegis']], ['string', 'blade', 'wind'], { pierce: 2, shot: 2, crit: 1.6, critDmg: 1.6, hp: 1.4, dmg: 2 }),
-  D('breaker', '崩し', 'sexton', 'mace', [['crush', 'hammer', 'thirst', 'echo'], ['break', 'burst', 'wide'], ['toll', 'pull', 'wide'], ['tremor', 'linger'], ['nova', 'echo'], ['raise']], ['weight', 'blade', 'bone'], { blunt: 2, poiseDmg: 2.2, armor: 1.5, hp: 1.6, dmg: 2, leech: 1.4 }),
-  D('archer', '遠矢', 'hunter', 'bow', [['volley', 'chain', 'seek', 'thirst'], ['longshot', 'echo', 'thirst', 'return'], ['snare', 'split', 'linger'], ['rain', 'wide', 'pull'], ['shadow'], ['smite']], ['string', 'wind', 'bone'], { pierce: 2, shot: 2, crit: 1.8, critDmg: 1.6, speed: 1.6, dmg: 2, hp: 1.4 }),
-  D('lantern', '巡る灯', 'cleanser', 'rite', [['orbit', 'split', 'wide', 'linger'], ['sending', 'chain', 'thirst'], ['nova', 'echo', 'pull'], ['knell', 'wide', 'pull'], ['smite', 'echo'], ['aegis', 'linger']], ['light', 'wind', 'bone'], { holy: 2, rite: 2, area: 1.6, spiritRegen: 1.6, dmg: 2, hp: 1.4, cdr: 1.5 }, 90),
-  D('pyre', '火と油', 'herbalist', 'rite', [['torch', 'split', 'wide', 'thirst'], ['oil', 'wide', 'linger'], ['firewalk', 'linger', 'wide'], ['keg', 'echo', 'pull'], ['smoke', 'linger'], ['leap', 'embers']], ['ash', 'bone', 'wind'], { fire: 2.2, burn: 2, area: 1.6, dmg: 2, spirit: 1.4, spiritRegen: 1.8, hp: 1.4 }, 110),
-  D('choir', '骸起こし', 'sexton', 'mace', [['raise', 'split', 'linger'], ['mire', 'linger', 'wide'], ['corpseburst', 'wide', 'split'], ['bones', 'thirst', 'echo'], ['warden', 'split'], ['crush']], ['rot', 'bone', 'light'], { taint: 2, ally: 2.4, hp: 1.8, regen: 1.8, dmg: 1.6, armor: 1.2, heal: 1.2 }, 100),
-  D('blood', '血の槍', 'hunter', 'bow', [['lance', 'thirst', 'split', 'chain'], ['bones', 'thirst', 'wide'], ['shroud', 'wide'], ['shadow', 'burst'], ['nova', 'thirst'], ['mire']], ['rot', 'bone', 'string'], { taint: 2.2, hp: 2, regen: 2, leech: 2, dmg: 2, shot: 1.6, heal: 1.4 }, 170),
+  D('counter', '騎士の返し', 'knight', 'sword', ['bash', 'lunge', 'riposte', 'whirl', 'aegis', 'smite'], ['blade', 'bone', 'wind'], { cut: 2, crit: 1.4, armor: 1.4, hp: 1.5, speed: 1.5, melee: 1.5, dmg: 2 }),
+  D('leaper', '跳び割り', 'herbalist', 'great', ['leap', 'wave', 'sweep', 'warcry', 'oil', 'smoke'], ['blade', 'bone', 'weight'], { cut: 2, dmg: 2, area: 2, hp: 1.6, leech: 1.6, cdr: 1.6, armor: 1.3, melee: 1.4 }),
+  D('javelin', '投げ槍', 'watch', 'spear', ['hurl', 'vault', 'pierce', 'flurry', 'torch', 'aegis'], ['string', 'blade', 'wind'], { pierce: 2, shot: 2, crit: 1.6, critDmg: 1.6, hp: 1.4, dmg: 2 }),
+  D('breaker', '崩し', 'sexton', 'mace', ['crush', 'break', 'toll', 'tremor', 'nova', 'raise'], ['weight', 'blade', 'bone'], { blunt: 2, poiseDmg: 2.2, armor: 1.5, hp: 1.6, dmg: 2, leech: 1.4 }),
+  D('archer', '遠矢', 'hunter', 'bow', ['volley', 'longshot', 'snare', 'rain', 'shadow', 'smite'], ['string', 'wind', 'bone'], { pierce: 2, shot: 2, crit: 1.8, critDmg: 1.6, speed: 1.6, dmg: 2, hp: 1.4 }),
+  D('lantern', '巡る灯', 'cleanser', 'rite', ['orbit', 'sending', 'nova', 'knell', 'smite', 'aegis'], ['light', 'wind', 'bone'], { holy: 2, rite: 2, area: 1.6, spiritRegen: 1.6, dmg: 2, hp: 1.4, cdr: 1.5 }, 90),
+  D('pyre', '火と油', 'herbalist', 'rite', ['torch', 'oil', 'firewalk', 'keg', 'smoke', 'leap'], ['ash', 'bone', 'wind'], { fire: 2.2, burn: 2, area: 1.6, dmg: 2, spirit: 1.4, spiritRegen: 1.8, hp: 1.4 }, 110),
+  D('choir', '骸起こし', 'sexton', 'mace', ['raise', 'mire', 'corpseburst', 'bones', 'warden', 'crush'], ['rot', 'bone', 'light'], { taint: 2, ally: 2.4, hp: 1.8, regen: 1.8, dmg: 1.6, armor: 1.2, heal: 1.2 }, 100),
+  D('blood', '血の槍', 'hunter', 'bow', ['lance', 'bones', 'shroud', 'shadow', 'nova', 'mire'], ['rot', 'bone', 'string'], { taint: 2.2, hp: 2, regen: 2, leech: 2, dmg: 2, shot: 1.6, heal: 1.4 }, 170),
 ];

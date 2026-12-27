@@ -41,6 +41,14 @@ export type SfxName =
   | 'hit_bone'
   | 'finish'
   | 'block'
+  | 'buckler'
+  | 'ricochet'
+  | 'relic_drop'
+  | 'string_snap'
+  | 'wings'
+  | 'crossing'
+  | 'bolt_release'
+  | 'march'
   | 'guard_break'
   | 'dodge'
   | 'step'
@@ -975,9 +983,63 @@ export class AudioEngine {
         this.tone(v, { type: 'square', f0: 820 * r, f1: 600, dur: 0.04, gain: 0.12, attack: 0.001 });
         break;
       }
+      case 'buckler': {
+        // 鋲に金具が触れた直後、盾板だけが鳴る。返し刃の長い金属音と聞き分けられる長さ。
+        const v = this.voice(bus, o, rv(0.14), lp);
+        this.clang(v, 0.003, 504 * r, 0.2, 0.25);
+        this.noise(v, { dur: 0.091, type: 'lowpass', f0: 1220, f1: 290, q: 0.82, gain: 1.27, attack: 0.001 });
+        this.noise(v, { start: 0.014, dur: 0.154, type: 'bandpass', f0: 1080, f1: 485, q: 1.65, gain: 0.72, attack: 0.009 });
+        this.noise(v, { dur: 0.043, type: 'bandpass', f0: 2400, f1: 830, q: 1.3, gain: 0.6, attack: 0.001 });
+        this.tone(v, { type: 'triangle', start: 0.003, f0: 142 * r, f1: 65, dur: 0.16, gain: 0.77, attack: 0.003 });
+        this.noise(v, { start: 0.042, dur: 0.074, type: 'bandpass', f0: 440, q: 3, gain: 0.31, attack: 0.002 });
+        break;
+      }
+      case 'ricochet': case 'string_snap': {
+        const v = this.voice(bus, o, rv(0.15), lp), cord = name === 'string_snap';
+        this.noise(v, { dur: 0.045, type: 'highpass', f0: 1900 * r, q: 1.1, gain: 0.47, attack: 0.001 });
+        this.tone(v, { type: 'triangle', f0: (cord ? 760 : 2040) * r, f1: cord ? 148 : 1220, dur: cord ? 0.07 : 0.14, gain: 0.22, attack: 0.005 });
+        if (!cord) {
+          this.clang(v, 0.005, 1058 * r, 0.19, 0.15);
+          this.noise(v, { start: 0.011, dur: 0.16, type: 'bandpass', f0: 3700, f1: 1040, q: 4.3, gain: 0.7, attack: 0.013 });
+        } else this.noise(v, { dur: 0.096, type: 'bandpass', f0: 1160, f1: 870, q: 1.04, gain: 0.83, attack: 0.001 });
+        break;
+      }
+      case 'bolt_release': {
+        const v = this.voice(bus, o, rv(0.21), lp);
+        this.noise(v, { dur: 0.034, type: 'bandpass', f0: 1550, q: 3.2, gain: 0.7, attack: 0.002 });
+        this.tone(v, { type: 'triangle', start: 0.023, f0: 201 * r, f1: 65, dur: 0.18, gain: 0.54, attack: 0.002 });
+        this.noise(v, { start: 0.033, dur: 0.15, type: 'bandpass', f0: 2400, f1: 540, q: 1.2, gain: 0.53, attack: 0.014 });
+        this.clang(v, 0.113, 365 * r, 0.13, 0.11);
+        for (const start of [0, 0.032, 0.14]) this.noise(v, { start, dur: 0.14, type: 'lowpass', f0: 1300, f1: 200, q: 1.25, gain: 1.2 - start * 4, attack: 0.003 });
+        break;
+      }
+      case 'relic_drop': case 'crossing': {
+        const v = this.voice(bus, o, rv(0.32), lp), river = name === 'crossing';
+        this.clang(v, 0, (river ? 950 : 609) * r, 0.64, 0.34);
+        this.clang(v, 0.072, (river ? 711 : 1034) * r, 0.42, 0.21);
+        this.noise(v, { start: 0.023, dur: river ? 0.55 : 0.25, type: 'bandpass', f0: river ? 460 : 1160, f1: river ? 1750 : 3210, q: 1, gain: 0.38, attack: 0.061 });
+        break;
+      }
+      case 'wings': case 'march': {
+        const v = this.voice(bus, o, rv(0.17), lp), wings = name === 'wings';
+        for (let i = 0; i < 3; i++) {
+          const start = i * (wings ? 0.133 : 0.157) + rand(0, 0.018);
+          if (!wings) {
+            this.tone(v, { start, type: 'sine', f0: 132 * r, f1: 54, dur: 0.118, gain: 0.38, attack: 0.003 });
+            this.noise(v, { start, dur: 0.094, type: 'lowpass', f0: 1400, f1: 510, q: 0.79, gain: 0.76, attack: 0.003 });
+            this.clang(v, start + 0.036, rand(670, 830), 0.15, 0.061);
+          } else this.noise(v, { start, dur: 0.145, type: 'lowpass', f0: 875, f1: 315, q: 1.23, gain: 1.12, attack: 0.046 });
+          this.noise(v, { start, dur: wings ? 0.133 : 0.063, type: 'bandpass', f0: (wings ? 702 : 250) * r, f1: wings ? 2680 : 180, q: wings ? 0.8 : 1.5, gain: 0.96 - i * 0.1, attack: wings ? 0.046 : 0.002 });
+          this.noise(v, { start: start + 0.033, dur: 0.07, type: 'highpass', f0: 3900, q: 0.8, gain: 0.19, attack: 0.009 });
+        }
+        break;
+      }
       case 'block': {
         const v = this.voice(bus, o, rv(0.3), lp);
-        this.clang(v, 0, 540 * r, 0.7, 0.55);
+        this.clang(v, 0.007, 540 * r, 0.67, 0.33);
+        this.clang(v, 0, 847 * r, 0.25, 0.2);
+        this.noise(v, { dur: 0.17, type: 'bandpass', f0: 830, f1: 2170, q: 0.85, gain: 1.11, attack: 0.003 });
+        this.noise(v, { start: 0.031, dur: 0.1, type: 'lowpass', f0: 690, f1: 160, q: 1, gain: 0.91, attack: 0.005 });
         this.noise(v, { dur: 0.03, type: 'highpass', f0: 3000, q: 0.7, gain: 0.5, attack: 0.001 });
         this.tone(v, { type: 'sine', f0: 110 * r, f1: 60, dur: 0.12, gain: 0.4, attack: 0.002 });
         break;

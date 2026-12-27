@@ -13,6 +13,7 @@ import { B_ASH, B_FOREST, B_HIGH, B_SWAMP } from '../world/terrain';
 import type { ModelName } from '../art/models';
 import type { Sprite } from '../art/kinds';
 import { beginFrame, clearFigures } from '../art/figures';
+import { barrierCel, buriedBlade } from './relic-art';
 import { Post, fogMap } from './post';
 import { Camera, inView } from './camera';
 import { Clouds, type Weather } from './clouds';
@@ -567,10 +568,16 @@ export class Renderer {
       const c = RANK_RGB[d.item.rank];
       this.model('drop', 5, d.x, d.y, cam.angle + d.id, 0, 1, 1);
       glint(c, 0.35 + d.item.rank * 0.12, 10 + d.item.rank * 4);
-      if (d.item.rank > 0) beam(c, 26 + d.item.rank * 26, 0.32 + d.item.rank * 0.12);
+      if (d.item.rank > 0) beam(c, 22 + d.item.rank * 20, 0.28 + d.item.rank * 0.11);
+      // 並に細工があれば短い銀糸。逸品の三つ目は、目を凝らさなくても二股で分かる。
+      if (d.item.virtues.length && (!d.item.rank || d.item.virtues.length >= 3)) {
+        for (const v of [-1, 1]) {
+          const k = cam.angle, a = 0.67 + Math.sin(time * 4 + d.id) * 0.16;
+          this.stick(d.x, d.y, 5, d.x + Math.cos(k) * v * 6, d.y - Math.sin(k) * v * 6, 20, d.item.rank ? c : [196, 213, 234], a);
+        }
+      }
       return;
     }
-    if (d.mod) { const s = cam.toScreen(d.x, d.y, 8 + hop + Math.sin(time * 3 + d.id) * 2); ctx.fillStyle = '#d8ccff'; ctx.fillRect(s.x - q, s.y - 3 * q, 2 * q, 6 * q); ctx.fillRect(s.x - 2 * q, s.y - 2 * q, 4 * q, 4 * q); glint([190, 170, 255], 0.7, 16); beam([190, 170, 255], 64, 0.4); return; }
     if (d.key === 'lost') { this.model('relic', 9, d.x, d.y, cam.angle, 0, 1, 1); glint([255, 220, 150], 0.6, 16); beam([255, 220, 150], 60, 0.4); } else glint([210, 214, 230], 0.45 + 0.2 * Math.sin(time * 2), 18);
   }
 
@@ -585,6 +592,17 @@ export class Renderer {
   private drawPatches(g: Game, px: number, time: number): void {
     const { cam } = this, ctx = this.post.scene;
     for (const p of g.patches) { const life = Math.min(1, p.t * 5) * Math.min(1, (p.life - p.t) * 2); this.stamp(patchCel(p.kind, p.r, p.id, time, life, p.team === 'foe'), p.x, p.y); if (p.kind === 'rot' && Math.random() < 0.06) this.fx.fume(p.x, p.y, 2, 1, [120, 136, 62], p.r * 0.8); }
+    // 二本を結ぶ糸はたわんで見える。先に刺した杭は、まだ糸がない間も目印になる。
+    if (g.buffed('wire')) this.stamp(stuckCel(cam.angle), g.works.wireX, g.works.wireY, 0, 0.85);
+    for (const w of g.wires) {
+      const x = (w.x + w.bx) / 2, y = (w.y + w.by) / 2, a = Math.min(1, w.t * 2);
+      for (const [u, v] of [[w.x, w.y], [w.bx, w.by]]) {
+        this.stick(u, v, 0, u, v, 12, [63, 42, 20], a, 3);
+        this.stick(u, v, 9, u, v, 12, [230, 201, 151], a, 2);
+        this.stick(u, v, 7, x, y, 1, [49, 26, 15], a, 2);
+        this.stick(u, v, 8, x, y, 2, [228, 181, 113], a);
+      }
+    }
     for (const k in g.toggles) this.stamp(shroudCel(g.toggles[k].r, Math.floor(time * 8)), g.hero.x, g.hero.y);
     if (g.recall > 0) { const k = 1 - g.recall / 2.2; strokePoly(ctx, project(cam, arcPts(g.hero.x, g.hero.y, 0, 22, 6.28 * k)), px, 220, 226, 240, 0.8, 0, false); }
   }
@@ -599,6 +617,20 @@ export class Renderer {
     const { cam } = this;
     // 主人公のすぐ手前の煙は薄くし、煙の中でも姿を見失わないようにする。
     const h = g.hero, hy = cam.flatY(h.x, h.y), veil = (x: number, y: number): boolean => { const d = cam.flatY(x, y) - hy; return d > 0 && d < 46 && (x - h.x) ** 2 + (y - h.y) ** 2 - d * d < 34 * 34; };
+    for (const b of g.relics.swords) {
+      out.push({ key: cam.flatY(b.x, b.y), draw: () => this.stamp(buriedBlade(cam.angle + b.dir), b.x, b.y, 0, Math.min(0.89, b.life * 2)) });
+    }
+    for (const w of g.relics.walls) {
+      const n = Math.max(1, Math.ceil(2 * w.half / 15));
+      for (let i = 0; i < n; i++) {
+        const t = w.half * (2 * (i + 0.5) / n - 1), x = w.x - Math.sin(w.dir) * t, y = w.y + Math.cos(w.dir) * t;
+        const rise = Math.max(0, Math.min(1, (w.time - Math.abs(t) * 0.0011) * 10 + 0.22, (w.life - w.time) * 5));
+        out.push({ key: cam.flatY(x, y), draw: () => {
+          this.blob(x, y, 10, 0.35 * rise);
+          this.stamp(barrierCel(w.kind, cam.angle + w.dir, i), x, y, -(1 - rise) * 12, rise * (veil(x, y) ? 0.41 : 1));
+        } });
+      }
+    }
     for (const p of g.patches) {
       const life = Math.min(1, p.t * 5) * Math.min(1, (p.life - p.t) * 2); if (life <= 0) continue;
       if (p.kind === 'fire') { const m = Math.min(18, Math.round((p.r * p.r) / 170) + 3); for (let i = 0; i < m; i++) { const a = i * 2.4 + p.id, d = p.r * 0.86 * Math.sqrt((i + 0.5) / m), k = Math.sin(time * 2.2 + i * 1.9); if (k < -0.6) continue; const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d; out.push({ key: cam.flatY(x, y), draw: () => this.stamp(fireCel(i, Math.floor(time * 11) + i * 2, 5 * Math.round((life * (p.r < 30 ? 9 + 4 * k : (16 + 7 * k) * (1.5 - d / p.r))) / 5) + 2), x, y) }); } }

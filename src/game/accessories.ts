@@ -1,0 +1,228 @@
+// 防具と装身具。所持品の付け替えで同じ一打を何度も得ないよう、待ち時間は主人公が持つ。
+import type { Game } from './game';
+import type { Ally, Foe, Hit } from './types';
+import type { Skill, Params } from './skills';
+import { arc, circle, line, strike } from './combat';
+import { hypot } from '../core/math';
+
+const on = (g: Game, id: string) => !!g.flag('v.' + id);
+function ready(g: Game, id: string, t: number): boolean {
+  const key = 'v.' + id;
+  if (g.hero.cds[key] > 0) return false;
+  g.hero.cds[key] = t;
+  return true;
+}
+
+// カウンター・移動・召喚・切り替え・死体や既設の物を消費する技は必ず本人が使う。
+const offensive = (s: Skill) => s.mult > 0 && !s.tags.some(t => t === 'guard' || t === 'move' || t === 'ally') &&
+  !['shroud', 'warcry', 'tremor', 'corpseburst', 'orbit', 'keg', 'snare', 'aegis', 'smoke', 'hurl'].includes(s.id);
+export const canSet = (s: Skill) => offensive(s) && !['flurry', 'firewalk', 'shadow', 'oil', 'torch', 'whirl'].includes(s.id);
+export const canSurround = (s: Skill) => offensive(s) && s.tags.includes('dir') && !['bones', 'rope', 'flurry'].includes(s.id);
+
+export function bloodCost(g: Game, s: Skill, P: Params): number {
+  return on(g, 'martyr') && !g.buffed('tally') && offensive(s) && !P.trap && P.cost > 0 && g.hero.hp >= g.stats.hp * 0.7
+    ? Math.min(0.1, 0.018 + P.cost * 0.002) : 0;
+}
+
+/** 一度使った値が以降の技に残らないよう、技ごとの元の値から作る。 */
+export function beginCast(g: Game, s: Skill, base: Params, slot: number): Params {
+  const h = g.hero, w = g.works, P = { ...base };
+  const blood = bloodCost(g, s, P);
+  if (blood) { P.hp += blood; P.cost = 0; g.buff('bloodBlade', 2); }
+  if (offensive(s)) {
+    if (on(g, 'radius') && !(h.cds['v.radius'] > 0) && !on(g, 'miniature')) P.area *= 1.45;
+    if (on(g, 'echo') && g.buffed('echo') && w.echoSlot !== slot && ready(g, 'echo', 1.6)) P.echo = Math.max(1, P.echo);
+    w.echoSlot = slot; g.buff('echo', 2);
+    if (on(g, 'cross') && canSurround(s) && g.foesNear(h.x, h.y, 92).filter(f => f.state !== 'dead' && f.state !== 'sleep' && !f.hidden).length >= 3 && ready(g, 'cross', 2.5)) {
+      P.ring = 3; P.dmg *= 0.6;
+    }
+    if (on(g, 'brand')) g.buff('kindling', 2.5);
+  }
+  h.cds['v.radius'] = 3; h.cds['v.load'] = 1;
+  if (on(g, 'gravewax') && !['raise', 'corpseburst'].includes(s.id) && !(h.cds['v.gravewax'] > 0)) {
+    const b = g.corpses(h.x, h.y, 42)[0];
+    if (b) { g.takeCorpse(b); h.cds['v.gravewax'] = 3; g.ward(g.stats.hp * 0.17, 5); }
+  }
+  if (on(g, 'bellrope') && P.cd >= 1) {
+    w.ringX = h.x; w.ringY = h.y; w.ringSlot = slot; w.ringOut = 0;
+    h.buffs.bellrope = 4;
+    g.fx({ k: 'bell', x: h.x, y: h.y, r: 35 });
+  }
+  return P;
+}
+
+export function wornStrike(g: Game, f: Foe, hit: Hit): void {
+  if (hit.far || hit.quiet) return;
+  const h = g.hero, w = g.works, wp = g.stats.wpn;
+  if (on(g, 'switch') && hit.basic) {
+    const angle = Math.atan2(h.y - f.y, h.x - f.x);
+    if (f.cds.incised > 0 && Math.cos(angle - f.heading) < -0.35 && ready(g, 'switch', 0.75)) {
+      f.cds.incised = 0;
+      f.bleed = Math.max(f.bleed, wp * 0.35); f.bleedT = 5;
+      g.gainSpirit(16);
+      g.fx({ k: 'gore', x: f.x, y: f.y, a: angle, r: 26, type: 'cut' });
+    } else if (Math.cos(angle - f.heading) > 0) f.cds.incised = 4;
+  }
+  if (on(g, 'stitch') && w.stitch === f.id && g.buffed('stitch')) {
+    h.buffs.stitch = 0;
+    g.heal(w.clot, true);
+    g.fx({ k: 'heal', x: h.x, y: h.y, n: w.clot });
+  }
+  if (on(g, 'bite')) {
+    if (hit.skill) { f.cds.bite = 4; f.bleed = Math.max(f.bleed, wp * 0.1); f.bleedT = Math.max(3, f.bleedT); }
+    if (hit.basic && f.cds.bite > 0 && ready(g, 'bite', 0.75)) {
+      f.cds.bite = 0; g.heal(g.stats.hp * 0.035, true);
+      g.fx({ k: 'heal', x: h.x, y: h.y, n: g.stats.hp * 0.035 });
+    }
+  }
+  if (on(g, 'contagion') && (f.bleedT > 0 || f.rotT > 0) && ready(g, 'contagion', 0.55)) {
+    let n = 0;
+    for (const q of g.foesNear(f.x, f.y, 85)) {
+      if (q === f || q.state === 'dead' || q.state === 'sleep' || q.hidden || q.bleedT > 0 || q.rotT > 0 || !g.zone.sees(f.x, f.y, q.x, q.y)) continue;
+      if (f.bleedT > 0) { q.bleedT = Math.min(f.bleedT, 4); q.bleed = f.bleed * 0.65; }
+      if (f.rotT > 0) { q.rotT = Math.min(f.rotT, 4); q.rot = f.rot * 0.65; }
+      g.fx({ k: 'gore', x: q.x, y: q.y, r: 13, type: 'taint' });
+      if (++n === 3) break;
+    }
+  }
+  if (on(g, 'brand')) {
+    if (hit.skill && g.buffed('kindling')) {
+      h.buffs.kindling = 0; w.kindX = f.x; w.kindY = f.y; g.buff('kindled', 3.5);
+      g.fx({ k: 'blast', x: f.x, y: f.y, r: 15, type: 'fire' });
+    }
+    if (hit.basic && g.buffed('kindled') && hypot(f.x - w.kindX, f.y - w.kindY) <= 60) {
+      h.buffs.kindled = 0;
+      g.patch('fire', w.kindX, w.kindY, 55, 4, { dmg: wp * 0.38, type: 'fire', burn: wp * 0.25, far: true }, 0.5);
+    }
+  }
+  if (hit.skill && on(g, 'martyr') && g.buffed('bloodBlade')) {
+    h.buffs.bloodBlade = 0;
+    const a = Math.atan2(h.y - f.y, h.x - f.x), d = hypot(h.x - f.x, h.y - f.y);
+    const s = line(f.x, f.y, a, d, 13);
+    g.after(0.09, () => {
+      strike(g, s, { type: 'cut', dmg: wp * 1.07, far: true, bleed: wp * 0.18, poise: 15 });
+      g.fx({ k: 'ray', x: s.x, y: s.y, r: d, a, type: 'cut' });
+    });
+  }
+}
+
+export function wornHurt(g: Game, f: Foe | null, dmg: number, push: number): boolean {
+  const h = g.hero;
+  if (dmg > 0 && f && on(g, 'stitch')) {
+    g.works.stitch = f.id; g.works.clot = Math.min(dmg * 0.48, 0.15 * g.stats.hp); g.buff('stitch', 3);
+  }
+  if (dmg > 0 && on(g, 'lining') && ready(g, 'lining', 5)) {
+    g.patch('oil', h.x, h.y, 47, 4, { type: 'fire', dmg: 0, oil: 4, slow: 0.65 }, 0.35);
+    g.buff('spark', 4);
+  }
+  if (on(g, 'anchored') && !h.moving && push > 0) {
+    g.buff('anchored', 2);
+    return true;
+  }
+  return false;
+}
+
+export function dodgeStart(g: Game, dir: number, len: number): { dir: number; rewind: boolean; distance: number } {
+  const h = g.hero, { x, y, statuses: st } = h, w = g.works;
+  if (on(g, 'slip') && (st.root > 0 || st.slow > 0)) {
+    st.root = st.slow = 0;
+    strike(g, circle(x, y, 58), { type: 'pierce', dmg: g.stats.wpn * 0.4, root: 1.2, far: true });
+    g.fx({ k: 'roots', x, y, r: 58 });
+  }
+  if (on(g, 'double') && ready(g, 'double', 4)) g.summon('decoy', x, y, 2, { dmg: 0, type: 'taint' }, g.stats.hp * 0.16);
+  if (on(g, 'molt') && (st.burn > 0 || st.rot > 0)) {
+    const fire = st.burn > 0, wp = g.stats.wpn;
+    g.patch(fire ? 'fire' : 'rot', x, y, 37, 3, { dmg: wp * 0.24, burn: fire ? wp * 0.35 : 0, rot: st.rot > 0 ? wp * 0.15 : 0, type: fire ? 'fire' : 'taint' }, 0.5);
+    st.burn = st.rot = st.burnDps = st.rotDps = 0;
+  }
+  const distance = hypot(w.rewindX - x, w.rewindY - y);
+  if (on(g, 'rewind')) {
+    if (g.buffed('rewind') && distance > 8 && distance < 165) {
+      h.buffs.rewind = 0;
+      return { dir: Math.atan2(w.rewindY - y, w.rewindX - x), rewind: true, distance };
+    }
+    w.rewindX = x; w.rewindY = y; g.buff('rewind', len + 1);
+  }
+  return { dir, rewind: false, distance: 0 };
+}
+
+export function wornTick(g: Game, dt: number): void {
+  const h = g.hero, w = g.works;
+  if (g.buffed('anchored') && h.moving && on(g, 'anchored')) {
+    h.buffs.anchored = 0;
+    const a = Math.atan2(h.wy, h.wx);
+    h.vx += Math.cos(a) * 240; h.vy += Math.sin(a) * 240;
+    strike(g, arc(h.x, h.y, a, 55, 2), { type: 'blunt', far: true, dmg: g.stats.wpn, push: 275, poise: 40 });
+    g.fx({ k: 'cone', art: 'bash', x: h.x, y: h.y, a, r: 55, type: 'blunt' });
+  }
+  if (g.buffed('bellrope') && on(g, 'bellrope')) {
+    const d = hypot(h.x - w.ringX, h.y - w.ringY);
+    if (d > 42) w.ringOut = 1;
+    const slot = g.skillBar[w.ringSlot];
+    if (w.ringOut && d < 32 && slot && h.cds[slot.id] > 0) {
+      h.cds[slot.id] *= 0.5; h.buffs.bellrope = 0;
+      g.fx({ k: 'bell', x: h.x, y: h.y, r: 35 });
+    }
+  }
+  if (g.buffed('glow') && on(g, 'exchange') && hypot(h.x - w.glowX, h.y - w.glowY) < 25) {
+    h.buffs.glow = 0; g.gainSpirit(24); g.fx({ k: 'heal', x: h.x, y: h.y });
+  }
+  if (on(g, 'watcher') && (w.reveal = (w.reveal ?? 0) - dt) <= 0) {
+    w.reveal = 0.18;
+    for (const f of g.foesNear(h.x, h.y, 134)) {
+      if (!f.hidden || f.boss || f.state === 'dead' || !g.zone.sees(h.x, h.y, f.x, f.y)) continue;
+      g.stopScript(f); f.hidden = false; f.immune = 0; f.state = 'chase'; f.root = 1.3; f.mark = 3;
+      g.fx({ k: 'chargeup', art: 'posted', x: f.x, y: f.y, z: 40 });
+    }
+  }
+}
+
+export function muster(g: Game, dir: number): void {
+  if (!on(g, 'drummer') || !g.allies.length) return;
+  const h = g.hero, f = g.nearest(h.x + 100 * Math.cos(dir), h.y + 100 * Math.sin(dir), 144);
+  if (!f || !g.zone.sees(h.x, h.y, f.x, f.y)) return;
+  for (const a of g.allies) {
+    if (a.kind !== 'thrall' && a.kind !== 'shade') continue;
+    const p = g.zone.near(f.x + Math.cos(a.id * 4) * 18, f.y + Math.sin(a.id * 4) * 18, 5);
+    a.x = p.x; a.y = p.y; a.cd = 0; a.pose = 'idle';
+  }
+  g.focus = f.id; g.focusT = 3;
+  g.fx({ k: 'rally', x: f.x, y: f.y, a: dir });
+}
+
+export function fallen(g: Game, a: Ally): void {
+  if (a.hp > 0 || a.kind !== 'thrall' && a.kind !== 'shade') return;
+  if (on(g, 'exchange')) {
+    g.works.glowX = a.x; g.works.glowY = a.y; g.buff('glow', 5);
+    g.fx({ k: 'post', x: a.x, y: a.y, r: 25 });
+  }
+  if (on(g, 'mourner') && ready(g, 'mourner', 1.5)) {
+    const f = g.foes.find(q => q.id === a.killer && q.state !== 'dead');
+    if (f && f.rank < 3) f.root = Math.max(f.root, f.rank === 0 ? 2 : 0.7);
+    strike(g, circle(a.x, a.y, 110), { type: 'taint', dmg: g.stats.wpn * 1.15, push: -260, poise: 24, far: true });
+    g.fx({ k: 'roots', x: a.x, y: a.y, r: 95, type: 'taint' });
+  }
+}
+
+
+/** 技の詳細で表示する対象。通常攻撃だけの細工を技の強化と誤認させない。 */
+export function affects(s: Skill, id: string): boolean {
+  switch (id) {
+    case 'flame': case 'hallow': case 'blight': return !['fire', 'taint', 'prayer'].includes(s.fam);
+    case 'fan': return s.id === 'volley' || s.id === 'sending';
+    case 'stake': return s.id === 'volley';
+    case 'drill': case 'bank': case 'fork': case 'hound': case 'relay': case 'return': return ['volley', 'sending', 'longshot'].includes(s.id);
+    case 'echo': case 'radius': case 'brand': return offensive(s);
+    case 'martyr': return offensive(s) && s.cost > 0;
+    case 'setpiece': return canSet(s);
+    case 'cross': return canSurround(s);
+    case 'snatch': case 'bite': case 'wallop': return s.mult > 0 && s.tags.some(t => t === 'melee' || t === 'shot' || t === 'area');
+    case 'miniature': return !s.tags.includes('ally');
+    case 'sentry': return !s.tags.includes('move') && s.id !== 'shroud';
+    case 'pawned': case 'tally': return s.cost > 0;
+    case 'bellrope': return s.cd >= 1;
+    case 'gravewax': return s.id !== 'raise' && s.id !== 'corpseburst';
+    case 'belfry': case 'piledriver': return true;
+    default: return false;
+  }
+}

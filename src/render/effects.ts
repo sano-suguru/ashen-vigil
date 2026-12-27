@@ -92,6 +92,31 @@ export class Effects {
   on(e: Fx, g: Game): void {
     const { x, y } = e, a = e.a ?? 0, r = e.r ?? 30;
     if (e.k === 'hit') { this.hit(e, g); return; }
+    if (e.k === 'shield') {
+      this.play('spark', x - 8 * Math.cos(a), y - 8 * Math.sin(a), a, 24);
+      this.puff(x, y, 15, e.n ? 9 : 4, e.n ? [160, 207, 238] : [246, 199, 113], { v: e.n ? 155 : 86, up: 62, grav: 250, dir: a, life: 0.25, glow: 0.36 });
+      this.quake(e.n ? 0.16 : 0.09, a); return;
+    }
+    if (e.k === 'shothit') {
+      this.puff(x, y, e.z ?? 11, e.n ? 6 : 2, e.n ? [244, 218, 166] : [150, 134, 106], { dir: a + Math.PI, spread: 1.3, v: 87, up: 35, life: 0.19, glow: e.n ? 0.4 : 0 }); return;
+    }
+    if (e.k === 'wallrise') {
+      const thorns = e.text === 'thorns';
+      for (let i = -r; i <= r; i += 14) this.puff(x - Math.sin(a) * i, y + Math.cos(a) * i, 2, 3, thorns ? [130, 124, 56] : [155, 142, 121], { v: 42, up: 80, grav: 228, life: 0.35, s: 2 });
+      if (e.text === 'stone') this.quake(0.25, a); return;
+    }
+    if (e.k === 'plant') { this.puff(x, y, 2, 4, [200, 187, 164], { up: 54, grav: 176, life: 0.3 }); return; }
+    if (e.k === 'crows') { this.puff(x, y, 12, 11, [35, 30, 43], { up: 66, grav: 120, life: 0.69, s: 2 }); return; }
+    if (e.k === 'ferry') {
+      this.play('riverCoin', x, y, 0, 14);
+      this.play('riverCoin', x + Math.cos(a) * r, y + Math.sin(a) * r, 0, 18);
+      for (let d = 9; d < r; d += 12) this.puff(x + Math.cos(a) * d, y + Math.sin(a) * d, 1, 2, [145, 188, 204], { dir: a, life: 0.31, up: 55, s: 2, grav: 214 });
+      return;
+    }
+    if (e.k === 'snap' && !e.art) {
+      for (let d = -r / 2; d < r / 2; d += 12) this.puff(x + Math.cos(a) * d, y + Math.sin(a) * d, 6, 1, [190, 153, 110], { v: 36, up: 28, life: 0.26 });
+      return;
+    }
     if (e.k === 'swing') {
       const set = SWINGS[e.type ?? 'sword'] ?? SWINGS.sword, i = Math.min(set.length - 1, e.n ?? 0), last = i === 2, d = last && e.type === 'great' ? 32 : last && e.type === 'mace' ? 20 : 0, el = e.text ?? '';
       this.play(`swing:${e.type}:${i}`, x + Math.cos(a) * d, y + Math.sin(a) * d, a, r, { s: set[i], dye: el, z: g.hero.z }); if (d) { this.quake(0.34); this.stain(x + Math.cos(a) * d, y + Math.sin(a) * d, r * 0.4, 'crater', 3.6); } return;

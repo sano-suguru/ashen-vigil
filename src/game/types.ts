@@ -38,6 +38,10 @@ export interface Hit {
   reap?: boolean;
   /** 通常攻撃（気力が戻る）。 */
   basic?: boolean;
+  /** 一段ごとの判定。飛び道具が届く前に次の段へ移っても混同しない。 */
+  step?: number;
+  bypass?: boolean;
+  pin?: boolean;
   /** 出した技。固有装備と能力の決まりが見る。 */
   skill?: string;
   /** 地に残る火や穢れが焼く傷。止め・のけぞり・血しぶきを起こさず、静かに減らす。 */
@@ -92,8 +96,10 @@ export interface Item {
   level: number;
   affixes: [StatKey, number][];
   unique?: string;
-  /** 宿る特別な効果（virtues.ts の名前）。固有装備は持たない。 */
-  virtue?: string;
+  /** 拾った個体に残る特殊効果。鍛冶では増やしたり移したりできない。 */
+  virtues: string[];
+  /** 数値を打ち替えた最初の枠。次もこの枠だけ打ち替えられる。 */
+  reworked?: number;
   /** 宿した穢れ（taints.ts の名前）。 */
   taint?: string;
   /** 鍛え直した数。 */
@@ -102,7 +108,7 @@ export interface Item {
   lock?: boolean;
 }
 
-export interface SkillSlot { id: string; mods: string[] }
+export interface SkillSlot { id: string }
 
 export interface Hero {
   x: number;
@@ -219,7 +225,7 @@ export interface Foe {
 /** 骸。描画と、骸を使う技が読む。 */
 export interface Body { id: number; kind: string; x: number; y: number; t: number; rank: number; used: boolean; heading: number; dir: number; scale: number; tint: number }
 /** まわりを巡る灯。 */
-export interface Orbit { t: number; life: number; n: number; r: number; hit: Hit; seen: Map<number, number>; look: string; still: { x: number; y: number } | null; /** 灯ごとの、あと何度焼けるか。0 で消える。 */ fuel: number[] }
+export interface Orbit { satellite?: boolean; t: number; life: number; n: number; r: number; hit: Hit; seen: Map<number, number>; look: string; still: { x: number; y: number } | null; /** 灯ごとの、あと何度焼けるか。0 で消える。 */ fuel: number[] }
 export interface Trap { id: number; x: number; y: number; r: number; t: number; life: number; look: string; fire: () => void }
 export interface Keg { id: number; x: number; y: number; t: number; fire: (x: number, y: number) => void }
 
@@ -246,6 +252,12 @@ export interface Shot {
   onTick?: (g: import('./game').Game, s: Shot, dt: number) => void;
   through?: boolean;
   from?: number;
+  /** 発射時に決まる挙動。破片は親の効果を継がない。 */
+  banks?: number;
+  split?: boolean;
+  drill?: boolean;
+  relay?: boolean;
+  returning?: boolean;
   /** 放物線で飛ぶ物の、落ちる所。 */
   arc?: { x0: number; y0: number; x1: number; y1: number; h: number };
 }
@@ -315,6 +327,7 @@ export interface Ally {
   speed: number;
   reach: number;
   r: number;
+  killer?: number;
   name?: string;
   look?: number;
   homeX?: number;
@@ -346,7 +359,6 @@ export interface Drop {
   n: number;
   /** 体力・薬の玉。 */
   orb?: 'hp' | 'flask';
-  mod?: string;
   key?: string;
 }
 

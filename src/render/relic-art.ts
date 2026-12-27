@@ -1,0 +1,90 @@
+// 身につけた品で地形に残るもの。壁は短い区間に分けて立たせ、兵や主人公と同じ順で隠す。
+import { cel, Sheet, turnOf, rand, type Cel, type P3 } from './cels';
+import { EARTH, STEEL, STONE, WOOD } from './strikes';
+import type { RelicWall } from '../game/relics';
+
+const ink = 0x151419;
+const tau = 2 * Math.PI;
+
+/** 組んだ石。段ごとに目地をずらし、上段は欠けている。 */
+function masonry(s: Sheet, seed: number): void {
+  for (let j = 0; j < 3; j++) {
+    const z = 2.5 + 6 * j, b = seed + 11 * j, h = j === 2 ? rand(b) * 4 : 0;
+    const y = j === 1 ? 4 : 0;
+    const lo: P3 = [0, -7 + y, z], hi: P3 = [0, 7 + y, z + h];
+    s.line(lo, hi, ink, 9);
+    s.blade(lo, hi, () => 4, (_, v) => v < -0.48 ? STONE[0] : v > 0.5 ? STONE[3] : STONE[1 + (rand(b) > 0.5 ? 1 : 0)]);
+    for (let i = 0; i < 5; i++) s.put([0, y - 5 + 10 * rand(b, i), z + rand(b, i + 7) * 2], STONE[i % 2 === 0 ? 1 : 3]);
+  }
+  s.put([0, -4, 16], 0xd9c79c, 0, 3, 2);
+}
+/** 横板の上には鏃。横から見た時にも石壁と区別できる。 */
+function lattice(s: Sheet, seed: number): void {
+  for (const y of [-4, 4]) {
+    const z = 24 + (seed % 3) * 2;
+    const a: P3 = [0, y, 0], b: P3 = [0, y, z], t: P3 = [0, y, z + 6];
+    s.line(a, b, ink, 4.8); s.line(a, b, STEEL[2], 2);
+    s.blade(b, t, u => 2.9 * (1 - u), (_, v) => v < 0 ? STEEL[0] : STEEL[2], ink);
+  }
+  for (const z of [6, 19]) {
+    s.line([0, -8, z], [0, 8, z], ink, 3.5); s.line([0, -8, z + 1], [0, 8, z + 1], 0x837669, 1.7);
+    for (const y of [-4, 4]) s.put([0, y, z], 0xe0be84, 0, 2);
+  }
+}
+/** 血のついた枝。棘の先は主人公の立っていた方と反対に伸びる。 */
+function briar(s: Sheet, seed: number): void {
+  for (let n = 0; n < 3; n++) {
+    const y = n * 4.5 - 5, sign = n === 1 ? -1 : 1, h = 11 + 8 * rand(n, seed);
+    const a: P3 = [0, y, 0], b: P3 = [4, y + 4 * sign, h * 0.5], d: P3 = [11 + n, y - sign * 3, h];
+    for (const w of [6, 3.6]) {
+      const c = w === 6 ? ink : WOOD[1];
+      s.line(a, b, c, w); s.line(b, d, c, w, 0.75);
+    }
+    s.line(b, [-3, y + sign * 8, h * 0.83], 0xb4a480, 2.8, 0.5);
+    s.line([8, y, h * 0.75], d, 0x821c17, 2, 0.6);
+    s.put([4, y + sign * 4, h * 0.43], 0x948f49, 0, 3, 2);
+  }
+}
+export function barrierCel(kind: RelicWall['kind'], a: number, part: number): Cel | null {
+  const t = turnOf(a, 32), seed = part % 5;
+  return cel('barricade|' + kind + '|' + t + '|' + seed, () => {
+    const s = new Sheet(t * tau / 32, 24, 38);
+    if (kind === 'stone') masonry(s, seed);
+    else if (kind === 'bars') lattice(s, seed);
+    else briar(s, seed);
+    return s;
+  });
+}
+export function buriedBlade(a: number): Cel | null {
+  const dir = turnOf(a, 16);
+  return cel('edge|' + dir, () => {
+    const s = new Sheet(dir * tau / 16, 18, 32);
+    s.line([-3, 0, 0], [4, 0, 0], EARTH[3], 6);
+    s.blade([0, 0, 0], [-6, 0, 16], t => 1.3 + t, (_, v) => v < 0 ? 0xd7eaf3 : 0x586884, ink);
+    s.line([-6, 0, 16], [-9, 0, 24], ink, 3.5);
+    s.line([-6, -5, 16], [-6, 5, 16], ink, 3.5);
+    s.line([-6, -5, 17], [-6, 5, 17], 0xcfad6f, 1.4);
+    s.put([-9, 0, 24], 0xcbb094, 0, 3, 3); s.put([-6, 0, 16], 0x9c312a, 0, 2);
+    return s;
+  });
+}
+
+/** 重い羽ばたき。肩が先に下がり、初列風切の先が遅れて開く。 */
+export function raven(s: Sheet, f: number): void {
+  const u = f * tau / 8;
+  const dark = 0x0f0c15, blue = 0x343444;
+  const elbow = 5 * Math.sin(u), tip = 11 * Math.sin(u - 0.82), span = 13 - 4 * Math.abs(Math.sin(u));
+  for (const sign of [1, -1]) {
+    for (let i = 0; i < 5; i++) {
+      const q: P3 = [3 - i * 1.6, 6 * sign, elbow], p: P3 = [1 - i * 2.2, (span + 2 - i * 0.82) * sign, tip - i * 0.6];
+      s.line([-2, 0, 0], q, dark, 4.2);
+      s.line(q, p, dark, 3.7, 1);
+      if (i % 2 === 0) s.line(q, p, blue, 1.3, 0.25);
+    }
+    s.line([-4, 0, 1], [-11, sign * 2.5, -1 + Math.sin(u)], dark, 2.5, 3.5);
+  }
+  s.line([-6, 0, -1], [3, 0, 1], dark, 4.5, 7);
+  s.line([1, 0, 2], [6, 0, 3], blue, 3.3, 5);
+  s.line([6, 0, 2], [11, 0, 1], 0x21191c, 3.5, 0.5);
+  s.put([6, 0, 3], 0xffca7b, 0.4, 1.5);
+}

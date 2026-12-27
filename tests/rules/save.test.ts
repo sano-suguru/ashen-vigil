@@ -14,13 +14,51 @@ test('同じシードと同じ操作なら、最後の値まで同じになる',
 
 test('保存して読み込むと、装備・技・本拠地・印・時刻が戻る', () => {
   const g = new Game({ seed: 5, origin: 'hunter' }); g.enter('home'); g.store = { wood: 300, stone: 300, iron: 300, dust: 300 };
-  build(g, 'smithy', 2378, 1990, 0); g.level = 7; g.mods.add('wide'); g.points = 2; g.flags['slain:headsman'] = 1; g.enter('field'); g.bag.iron = 5; g.time = 100;
+  build(g, 'smithy', 2378, 1990, 0); g.level = 7; g.gear.weapon!.virtues = ['retort', 'reflect']; g.points = 2; g.flags['slain:headsman'] = 1; g.enter('field'); g.bag.iron = 5; g.time = 100;
   const data = JSON.parse(JSON.stringify(saveGame(g))), q = loadGame(data)!;
-  expect(q.zone.id).toBe('field'); expect(q.bag).toEqual(g.bag); expect(q.store).toEqual(g.store); expect(q.level).toBe(7); expect(q.gear).toEqual(g.gear); expect(q.structs.length).toBe(1); expect(q.flags['slain:headsman']).toBe(1); expect(q.mods.has('wide')).toBe(true); expect(q.time).toBe(100); expect(q.skillBar).toEqual(g.skillBar);
+  expect(q.zone.id).toBe('field'); expect(q.bag).toEqual(g.bag); expect(q.store).toEqual(g.store); expect(q.level).toBe(7); expect(q.gear).toEqual(g.gear); expect(q.structs.length).toBe(1); expect(q.flags['slain:headsman']).toBe(1); expect(q.gear.weapon!.virtues).toEqual(['retort', 'reflect']); expect(q.time).toBe(100); expect(q.skillBar).toEqual(g.skillBar);
   q.enter('home'); expect(q.zone.fits(2378, 1990, 4)).toBe(false);
 });
 
 test('違う版のセーブは読まない。大群と主との戦いの間は保存しない', () => {
   const g = new Game({ seed: 5 }); g.enter('home'); const d = JSON.parse(JSON.stringify(saveGame(g))); expect(loadGame({ ...d, v: SAVE_VERSION - 1 })).toBeNull();
   g.schedule(0); g.beginHorde(); expect(canSave(g)).toBe(false);
+});
+test('初期装備と、保存した時に地面にあった二つの品を別々に保護・分解できる', async () => {
+  const { makeItem } = await import('../../src/game/gear');
+  const g = new Game({ seed: 98, origin: 'knight' });
+  g.enter('home');
+  const first = g.itemSeq;
+  for (const base of ['bow', 'spear']) g.dropItem(g.hero.x, g.hero.y, makeItem(g.rng, { base, level: 2, rank: 2 }));
+  const data = saveGame(g);
+  expect(g.itemSeq).toBe(first); expect(g.drops).toHaveLength(2);
+  const q = loadGame(data)!;
+  q.items[0].lock = true; const firstLoot = q.items[0];
+  q.equip(q.items[1]); q.addItem(makeItem(q.rng, { base: 'mace', level: 3, rank: 1 }));
+  const all = [...q.items, ...Object.values(q.gear)];
+  expect(new Set(all.map(x => x!.id)).size).toBe(all.length);
+  q.salvage(firstLoot); expect(q.items).toContain(firstLoot);
+  q.salvage(q.items.find(i => i.base === 'sword')!); expect(q.items).toHaveLength(2);
+  expect(q.items.find(i => i.lock)).toBe(firstLoot);
+});
+
+test('保存と明示的な消去は今の版の枠だけを触る', async () => {
+  const { vi } = await import('vitest'), { writeSlot, readSlot, dropSlot, slotInfo } = await import('../../src/save-slots');
+  const old = ['lychgate.save.1', 'lychgate.save.v203.1', 'ashen.save', 'vigil'];
+  const store = new Map(old.map(k => [k, '旧記録']));
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, val: string) => store.set(k, val),
+    removeItem: (k: string) => store.delete(k),
+  });
+  try {
+    const g = new Game({ seed: 58, origin: 'watch' }); g.enter('home');
+    expect(slotInfo(1)).toBeNull();
+    expect(writeSlot(1, g)).toBe(true);
+    expect(slotInfo(1)?.line).toContain('近衛兵');
+    expect(readSlot(1)?.seed).toBe(58);
+    dropSlot(1); expect(readSlot(1)).toBeNull();
+    expect([...store.keys()]).toEqual(old);
+    expect(old.map(k => store.get(k))).toEqual(old.map(() => '旧記録'));
+  } finally { vi.unstubAllGlobals(); }
 });

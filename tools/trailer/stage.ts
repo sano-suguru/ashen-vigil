@@ -54,10 +54,10 @@ export class Scene {
   /** 段階を上げる。欄の数・知っている技・施設の丈夫さも、その段階の物になる。 */
   level(n: number): void { this.g.level = n; this.g.points = 0; this.g.refresh(); this.full(); }
   full(): void { const { g, h } = this; h.hp = g.stats.hp; h.spirit = g.stats.spirit; h.flasks = g.stats.flask; h.cds = {}; }
-  item(slot: SlotName, roll: Partial<Roll> & { virtue?: string } = {}): Item { const kind = (slot === 'weapon' ? 'weapon' : slot.replace(/\d/, '')) as Item['kind'], { virtue, ...o } = roll, it = makeItem(this.g.rng, { level: this.g.level, kind, rank: 0, ...o }); if (virtue) it.virtue = virtue; it.seen = true; return it; }
-  wear(slot: SlotName, roll: Partial<Roll> & { virtue?: string } = {}): Item { const it = this.item(slot, roll); this.g.gear[slot] = it; computeStats(this.g); this.g.refresh(); return it; }
-  /** 欄の順に、技と、その変化。 */
-  skills(...list: (readonly [string, ...string[]])[]): void { const g = this.g; list.forEach(([id, ...mods], i) => { for (const m of mods) g.mods.add(m); g.skillMods[id] = mods; setSkill(g, i, id); }); g.refresh(); this.full(); }
+  item(slot: SlotName, roll: Partial<Roll> & { virtues?: string[] } = {}): Item { const kind = (slot === 'weapon' ? 'weapon' : slot.replace(/\d/, '')) as Item['kind'], { virtues, ...o } = roll, it = makeItem(this.g.rng, { level: this.g.level, kind, rank: 0, ...o }); if (virtues) it.virtues = virtues; it.seen = true; return it; }
+  wear(slot: SlotName, roll: Partial<Roll> & { virtues?: string[] } = {}): Item { const it = this.item(slot, roll); this.g.gear[slot] = it; computeStats(this.g); this.g.refresh(); return it; }
+  /** 欄の順に技を選ぶ。細工は wear で選んだ現物に付いている。 */
+  skills(...list: string[]): void { const g = this.g; list.forEach((id, i) => setSkill(g, i, id)); g.refresh(); this.full(); }
   foe(kind: string, x: number, y: number, o: { level?: number; rank?: number; boss?: string; state?: Foe['state']; heading?: number; hp?: number; horde?: boolean } = {}): Foe {
     const p = this.g.zone.near(x, y, 6), f = makeFoe(this.g, kind, p.x, p.y, o.level ?? this.g.level, { rank: o.rank ?? 0, ...(o.boss ? { boss: o.boss } : { traits: [] }), ...(o.horde ? { horde: true } : {}) } as never);
     f.state = o.state ?? 'chase'; f.leash = 1e9; f.heading = o.heading ?? Math.atan2(this.h.y - p.y, this.h.x - p.x); if (o.hp) f.hp = f.max = o.hp; this.g.foes.push(f); return f;

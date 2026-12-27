@@ -1,6 +1,10 @@
+import { Relics } from './relics';
+import { switchWeapon } from './learn';
+import { fallen } from './accessories';
 // 遊びの状態のすべてと、一更新の順番。描画・UI・音は、ここを読むだけにする。
 // 同じシードと同じ操作なら同じ結果になる：乱数は rng、時刻は update の回数だけから進む。
-import { knownKey, virtueDodged, virtueFlask } from './virtues';
+import { crossWall, fracture, reflectShot, tickWires } from './ballistics';
+import { virtueDodged, virtueFlask } from './virtues';
 import { WINGS, WING_CUT } from '../world/gen/sites/wing';
 import { tickHunts, huntDown } from './hunting';
 import { Rng } from '../core/rng';
@@ -17,7 +21,6 @@ import { FOES, OMENS } from './foes';
 import { Flow } from './flow';
 import { SKILLS, type Params, type Tag } from './skills';
 import { familyOf, makeItem, SLOTS } from './gear';
-import { MOD_IDS } from './mods';
 import { xpNeed, LEVEL_CAP, HARDNESS, DEPTH, foeDmg } from './scale';
 import { DAY_LEN, DUSK, HORDE_AT, MIDNIGHT, darkness } from './clock';
 import { updateBase, paintStruct, rescale, BUILD_REACH } from './base';
@@ -30,7 +33,7 @@ import { ORIGINS, type OriginId } from './origins';
 
 const hypot = hypot_;
 /** セーブの形が変わったら 1 上げる（開発中は、違う版のセーブを捨てる）。 */
-export const SAVE_VERSION = 203;
+export const SAVE_VERSION = 204;
 const BIN = 64, BW = Math.ceil(WORLD_W / BIN), BH = Math.ceil(WORLD_H / BIN);
 /** 主人公から遠い敵は動かさない（眠ったまま待つ）。 */
 export const FOE_CAP = 130;
@@ -75,14 +78,11 @@ export class Game {
   gear: Partial<Record<SlotName, Item>> = {};
   items: Item[] = [];
   skillBar: (SkillSlot | null)[] = [null, null, null, null, null, null];
-  /** 技ごとに付けた変化（技を外しても覚えている）。 */
-  skillMods: Record<string, string[]> = {};
   talents: Record<string, number> = {};
   /** 弔いで得た、消えない小さな力。 */
   rites: [StatKey, number][] = [];
   /** まだ装備に宿していない穢れ。 */
   taints: string[] = [];
-  mods = new Set<string>();
   found = new Set<string>();
   /** 持ち歩いている素材と、本拠地の素材。倒れると、持ち歩いている分だけを落とす。 */
   bag: Mats = emptyMats();
@@ -100,6 +100,8 @@ export class Game {
   kegs: Keg[] = [];
   lobs: { x0: number; y0: number; x1: number; y1: number; t: number; dur: number; look: string; done: () => void }[] = [];
   orbs: Orbit[] = [];
+  relics = new Relics();
+  wires: { x: number; y: number; bx: number; by: number; t: number; dmg: number }[] = [];
   stuck: { x: number; y: number; t: number; dir: number }[] = [];
   structs: Structure[] = [];
   /** 主人公が最後に自分で打った敵。従えた者はこれに向かう。 */
@@ -150,8 +152,12 @@ export class Game {
     this.seed = o.seed >>> 0; this.rng = new Rng(this.seed ^ 0x9e37); this.hard = o.hard ?? 1; this.origin = o.origin ?? 'knight';
     this.hero = newHero(0, 0);
     const org = ORIGINS[this.origin];
-    for (const [base, slot] of org.gear) this.gear[slot] = makeItem(this.rng, { level: 1, base, kind: SLOTS.find((s) => s.slot === slot)!.kind, rank: 0 });
-    org.skills.forEach((id, i) => { this.skillBar[i] = { id, mods: [] }; });
+    for (const [base, slot] of org.gear) {
+      const start = makeItem(this.rng, { level: 1, base, kind: SLOTS.find(s => s.slot === slot)!.kind, rank: 0, source: 'starter' });
+      start.id = this.itemSeq++; start.seen = true;
+      this.gear[slot] = start;
+    }
+    org.skills.forEach((id, i) => { this.skillBar[i] = { id }; });
     computeStats(this);
     this.hero.hp = this.stats.hp; this.hero.spirit = this.stats.spirit; this.hero.flasks = this.stats.flask;
     this.store = { wood: 30, stone: 12, iron: 4, dust: 6 };
@@ -165,10 +171,11 @@ export class Game {
     if (from === 'home' && this.horde) this.endHorde(false);
     if (id === 'home') { this.homeZone ??= buildZone('home', this.seed); this.zone = this.homeZone; } else this.zone = buildZone(id, this.seed);
     const z = this.zone, h = this.hero;
-    // 拾わずに離れた装備と変化は、手元に入る。
-    for (const d of this.drops) { if (d.item) this.addItem(d.item); if (d.mod) this.mods.add(d.mod); }
-    this.foes = []; this.allies = []; this.shots = []; this.patches = []; this.tells = []; this.drops = []; this.bodies = []; this.traps = []; this.kegs = []; this.lobs = []; this.orbs = []; this.stuck = []; this.queue = []; this.spans = [];
+    // 拾わずに離れた装備は、手元に入る。
+    for (const d of this.drops) { if (d.item) this.addItem(d.item); }
+    this.foes = []; this.allies = []; this.shots = []; this.patches = []; this.tells = []; this.drops = []; this.bodies = []; this.traps = []; this.kegs = []; this.lobs = []; this.orbs = []; this.relics = new Relics(); this.wires = []; this.stuck = []; this.queue = []; this.spans = [];
     this.toggles = {}; this.parry = null; this.onWardBreak = null; this.works = {}; this.boss = null; this.near = null; this.recall = 0;
+    for (const k of ['glow', 'stitch', 'bellrope', 'kindled', 'kindling', 'bloodBlade', 'wire', 'rewind', 'conduit', 'emberTrail', 'echo']) delete h.buffs[k];
     this.heroFlow.reset(); this.hordeFlow.reset();
     for (const k of this.used) this.bins[k].length = 0;
     this.used.length = 0;
@@ -233,6 +240,7 @@ export class Game {
     if (this.over) return;
     this.tick++; this.tally.time += dt;
     this.clock(dt);
+    this.relics.tick(dt);
     this.bin();
     if (this.queue.length) { const due = this.queue; let any = false; for (const q of due) { q.t -= dt; if (q.t <= 0) any = true; } if (any) { this.queue = due.filter((q) => q.t > 0); for (const q of due) if (q.t <= 0) q.f(); } }
     if (this.spans.length) { for (const s of this.spans) { s.t -= dt; s.f(); } this.spans = this.spans.filter((s) => s.t > 0); }
@@ -359,6 +367,7 @@ export class Game {
       const gone = this.allies.filter((a) => a.hp <= 0 || a.t >= a.life);
       this.allies = this.allies.filter((a) => a.hp > 0 && a.t < a.life);
       for (const a of gone) {
+        fallen(this, a);
         this.fx({ k: 'allygone', x: a.x, y: a.y, text: a.kind });
         if (a.kind === 'thrall' && this.flag('thrallburst')) { this.fx({ k: 'gore', x: a.x, y: a.y, r: 60, type: 'taint' }); strike(this, circle(a.x, a.y, 60), { dmg: a.hit.dmg * 1.8, type: 'taint', far: true, push: 120, poise: 26 }, { los: false }); }
       }
@@ -366,7 +375,8 @@ export class Game {
   }
 
   private updateShots(dt: number): void {
-    const z = this.zone, h = this.hero;
+    const h = this.hero;
+    tickWires(this, dt);
     let gone = false;
     for (const s of this.shots) {
       s.t += dt;
@@ -379,18 +389,24 @@ export class Game {
       s.x += s.vx * dt; s.y += s.vy * dt;
       s.onTick?.(this, s, dt);
       let end = s.t >= s.life;
-      if (!s.through && z.blocksShot(s.x, s.y)) { end = true; s.x = px; s.y = py; this.fx({ k: 'shothit', x: s.x, y: s.y, z: s.z, a: Math.atan2(s.vy, s.vx), text: s.look }); }
-      if (s.team === 'hero') {
-        for (const f of this.foesNear(s.x, s.y, s.r + 26)) {
+      const stopped = crossWall(this, s, px, py);
+      end ||= stopped;
+      if (!end && reflectShot(this, s)) continue;
+      if (!stopped && s.team === 'hero') {
+        for (const f of this.foesNear(s.x, s.y, s.r + 30)) {
           if (f.state === 'dead' || f.hidden || s.seen.has(f.id) || hypot(f.x - s.x, f.y - s.y) > f.r + s.r) continue;
           s.seen.add(f.id);
-          hitFoe(this, f, s.hit, px, py);
-          if (s.chain > 0) { const n = this.nearest(s.x, s.y, 200, s.seen); if (n) { s.chain--; const v = hypot(s.vx, s.vy), a = Math.atan2(n.y - s.y, n.x - s.x); s.vx = Math.cos(a) * v; s.vy = Math.sin(a) * v; s.life = Math.max(s.life, s.t + 0.35); break; } }
+          const power = (s.returning && s.back ? 0.5 : 1) * (s.relay ? 0.75 ** (2 - Math.min(2, s.chain)) : 1);
+          const hit = power !== 1 ? { ...s.hit, dmg: s.hit.dmg * power } : s.hit;
+          hitFoe(this, f, hit, px, py);
+          if (s.drill) s.hit.push = Math.min(420, (s.hit.push ?? 0) + 65);
+          if (s.split) fracture(this, s, Math.atan2(s.vy, s.vx));
+          if (s.chain > 0) { const n = this.nearest(s.x, s.y, 200, s.seen); if (n) { s.chain--; const v = hypot(s.vx, s.vy), a = Math.atan2(n.y - s.y, n.x - s.x); s.vx = Math.cos(a) * v; s.vy = Math.sin(a) * v; s.life = Math.max(s.life, s.t + 0.55); end = false; break; } }
           if (s.pierce-- <= 0) { end = true; break; }
         }
         if (!end) this.breakPots({ shape: 'circle', x: s.x, y: s.y, dir: 0, r: s.r, w: 0 });
-      } else if (foeStrike(this, this.foes.find((f) => f.id === s.from) ?? null, circle(s.x, s.y, s.r), s.hit.dmg, s.hit.type, { push: s.hit.push ?? 60, ...(s.hit.slow ? { slow: s.hit.slow } : {}), ...(s.hit.rot ? { rot: s.hit.rot } : {}), ...(s.hit.burn ? { burn: s.hit.burn } : {}) })) end = true;
-      if (end && s.ret && !s.back && s.team === 'hero' && s.t >= s.life * 0.9) { s.back = true; end = false; s.life = s.t + 1.2; s.seen.clear(); s.pierce = 99; s.ret = false; }
+      } else if (!stopped && foeStrike(this, this.foes.find((f) => f.id === s.from) ?? null, circle(s.x, s.y, s.r), s.hit.dmg, s.hit.type, { incoming: Math.atan2(-s.vy, -s.vx), push: s.hit.push ?? 60, ...(s.hit.slow ? { slow: s.hit.slow } : {}), ...(s.hit.rot ? { rot: s.hit.rot } : {}), ...(s.hit.burn ? { burn: s.hit.burn } : {}) })) end = true;
+      if (end && s.ret && !s.back && s.team === 'hero' && (s.returning || s.t >= s.life * 0.9)) { s.back = true; s.home = s.chain = 0; end = false; s.life = s.t + 1.2; s.seen.clear(); s.pierce = 99; s.ret = false; }
       if (end) { s.life = -1; gone = true; s.onEnd?.(this, s); }
     }
     if (gone) this.shots = this.shots.filter((s) => s.life >= 0);
@@ -439,7 +455,20 @@ export class Game {
     if (this.bodies.length > 70) this.bodies.splice(0, this.bodies.length - 70);
     for (const k in this.toggles) {
       const t = this.toggles[k];
-      if (t.hp) h.hp = Math.max(1, h.hp - this.stats.hp * t.hp * dt);
+      if (k === 'shroud' && !t.hp) {
+        // 一枚の布を無期限の自動攻撃にしない。衣を外したらそこで切れる。
+        if (!this.flag('shroudEats')) { delete this.toggles[k]; continue; }
+        if ((this.works.eat = (this.works.eat ?? 1.4) - dt) <= 0) {
+          const b = this.corpses(h.x, h.y, t.r + 30)[0];
+          if (!b) { this.shed(); continue; }
+          this.takeCorpse(b); this.works.eat = 2;
+          this.fx({ k: 'vanish', x: b.x, y: b.y });
+        }
+      }
+      if (t.hp) {
+        h.hp = Math.max(1, h.hp - this.stats.hp * t.hp * dt);
+        if (h.hp <= 1 && k === 'shroud') { this.shed(); continue; }
+      }
       if ((t.tick -= dt) <= 0) { t.tick = 0.45; for (const f of this.foesNear(h.x, h.y, t.r + 20)) if (f.state !== 'dead' && f.state !== 'sleep' && hypot(f.x - h.x, f.y - h.y) < t.r + f.r) hitFoe(this, f, { ...t.hit, far: true, stop: 0, quiet: true }, h.x, h.y); }
     }
   }
@@ -593,7 +622,11 @@ export class Game {
     if (h.flasks <= 0 || h.hp >= this.stats.hp - 1) { this.fx({ k: 'deny', x: h.x, y: h.y, text: h.flasks <= 0 ? 'flask' : 'full' }); return; }
     if (h.act && !h.act.fired) return;
     h.act = { kind: 'drink', t: 0, hitAt: 0.22, fired: false, freeAt: 0.3, dur: 0.42, dir: h.aim, pose: 'drink', step: 0, lunge: 0, lungeT: 0, fire: () => {
-      h.flasks--; const n = this.stats.hp * 0.42 * (1 + this.stats.heal / 100); let left = 8;
+      h.flasks--;
+      const friends = this.flag('v.exchange') ? this.allies.filter(a => a.kind !== 'decoy' && a.hp > 0 && a.hp < a.max) : [];
+      const n = this.stats.hp * 0.42 * (1 + this.stats.heal / 100) * (friends.length ? 0.5 : 1);
+      for (const a of friends) { a.hp = Math.min(a.max, a.hp + n / friends.length); this.fx({ k: 'heal', x: a.x, y: a.y }); }
+      let left = 8;
       h.hp = Math.min(this.stats.hp, h.hp + n * 0.4);
       const step = (): void => { if (h.dead > 0) return; h.hp = Math.min(this.stats.hp, h.hp + (n * 0.6) / 8); if (--left > 0) this.after(0.15, step); };
       this.after(0.15, step);
@@ -605,11 +638,12 @@ export class Game {
   }
   refund(id: string): void { const i = this.skillBar.findIndex((s) => s?.id === id), P = this.params[i], h = this.hero; if (!P) return; h.spirit = Math.min(this.stats.spirit, h.spirit + P.cost); if (P.hp) h.hp = Math.min(this.stats.hp, h.hp + this.stats.hp * P.hp); h.cds[id] = 0.3; }
   /** 灯がまわりを巡っているか。 */
-  lit(): boolean { return this.orbs.some((o) => o.fuel.some((n) => n > 0)); }
+  lit(): boolean { return this.orbs.some((o) => !o.satellite && o.fuel.some((n) => n > 0)); }
   /** 巡る灯を、狙った所へ投げつける。残り火の多い灯ほど強く当たる。 */
   throwLamps(ax: number, ay: number): void {
     const h = this.hero; let n = 0;
     for (const o of this.orbs) {
+      if (o.satellite) continue;
       const c = o.still ?? h;
       o.fuel.forEach((left, i) => {
         if (left <= 0) return;
@@ -617,7 +651,7 @@ export class Game {
         this.after(n++ * 0.045, () => { const d = Math.atan2(ay - y, ax - x); this.shoot({ team: 'hero', x, y, z: 14, vx: Math.cos(d) * 470, vy: Math.sin(d) * 470, r: 10, hit: { ...o.hit, dmg: o.hit.dmg * (0.8 + left * 0.45), far: false, push: 130, poise: 20, stop: 3 }, life: 0.75, pierce: 0, chain: 0, ret: false, look: 'lamp', home: 2.5 }); });
       });
     }
-    this.orbs = [];
+    this.orbs = this.orbs.filter(o => o.satellite);
     this.fx({ k: 'sendoff', art: 'sending', x: h.x, y: h.y, a: Math.atan2(ay - h.y, ax - h.x) });
   }
   /** 穢れの衣を脱ぐ：まわりの敵に溜まった腐りが、一度に弾ける。 */
@@ -665,6 +699,10 @@ export class Game {
   keg(x: number, y: number, t: number, fire: Keg['fire']): void { this.kegs.push({ id: this.nextId(), x, y, t, fire }); }
   summon(kind: string, x: number, y: number, life: number, hit: Hit, hp: number): void {
     const p = this.zone.near(x, y, 5);
+    if (kind === 'shade' || kind === 'thrall') {
+      const family = this.allies.filter(a => a.kind === kind);
+      if (family.length >= (kind === 'shade' ? 5 : 9)) this.allies.splice(this.allies.indexOf(family[0]), 1);
+    }
     if (kind === 'decoy') this.allies = this.allies.filter((a) => a.kind !== 'decoy' || a.t < 0.05);
     this.allies.push({ id: this.nextId(), kind, x: p.x, y: p.y, heading: this.hero.aim, hp, max: hp, t: 0, life, hit: { ...hit, far: true }, cd: 0.3, pose: kind === 'thrall' ? 'emerge' : 'idle', poseT: 0, poseDur: 0.5, moving: false, walk: 0, speed: kind === 'shade' ? 118 : 96, reach: kind === 'shade' ? 38 : 26, r: 7 });
     this.fx({ k: 'summon', x: p.x, y: p.y, text: kind });
@@ -752,10 +790,9 @@ export class Game {
     }
   }
   private scatter(x: number, y: number): { x: number; y: number } { const a = this.rng.range(0, 6.283), d = this.rng.range(8, 26); return this.zone.near(x + Math.cos(a) * d, y + Math.sin(a) * d, 4, 60); }
-  dropItem(x: number, y: number, item: Item): void { const p = this.scatter(x, y); if (item.unique) this.found.add(item.unique); if (item.virtue) this.flags[knownKey(item.virtue)] = 1; this.drops.push({ id: this.nextId(), ...p, t: 0, item, n: 1 }); this.fx({ k: 'itemdrop', x: p.x, y: p.y, n: item.rank }); }
+  dropItem(x: number, y: number, item: Item): void { const p = this.scatter(x, y); if (item.unique) this.found.add(item.unique); this.drops.push({ id: this.nextId(), ...p, t: 0, item, n: 1 }); this.fx({ k: 'itemdrop', x: p.x, y: p.y, n: item.rank }); }
   dropMat(x: number, y: number, mat: Mat, n: number): void { const p = this.scatter(x, y); this.drops.push({ id: this.nextId(), ...p, t: 0, mat, n }); }
   dropOrb(x: number, y: number): void { const p = this.scatter(x, y); this.drops.push({ id: this.nextId(), ...p, t: 0, n: 1, orb: this.rng.chance(0.35) ? 'flask' : 'hp' }); }
-  dropMod(x: number, y: number): void { const left = MOD_IDS.filter((m) => !this.mods.has(m) && !this.drops.some((d) => d.mod === m)); if (!left.length) { this.dropMat(x, y, 'dust', 14); return; } const p = this.scatter(x, y); this.drops.push({ id: this.nextId(), ...p, t: 0, n: 1, mod: this.rng.pick(left) }); }
   dropUnique(x: number, y: number): void { dropUnique(this, x, y, this.zoneLevel()); }
 
   private updateDrops(dt: number): void {
@@ -778,23 +815,28 @@ export class Game {
     if (d.mat) { this.gain(d.mat, d.n); this.fx({ k: 'takemat', x: h.x, y: h.y, n: d.n, text: d.mat }); }
     if (d.item) { this.addItem(d.item); this.fx({ k: 'takeitem', x: h.x, y: h.y, n: d.item.rank, id: d.item.id }); }
     if (d.orb === 'hp') { this.heal(this.stats.hp * 0.14); this.gainSpirit(14); } else if (d.orb) { h.flasks = Math.min(this.stats.flask, h.flasks + 1); this.fx({ k: 'takeflask', x: h.x, y: h.y }); }
-    if (d.mod) { this.mods.add(d.mod); this.fx({ k: 'takemod', x: h.x, y: h.y, text: d.mod }); }
   }
   /** 持ち物の番号。題の裏や早送りの舞台にも別の Game があるので、世界ごとに数える。 */
   itemSeq = 1;
   /** 持ち物に入れる。溢れた分は、いちばん弱い並の物から残滓に変わる（持ち物の整理をさせない）。 */
   addItem(it: Item): void {
-    it.id = this.itemSeq++; if (it.virtue) this.flags[knownKey(it.virtue)] = 1;
+    it.id = this.itemSeq++;
     this.items.push(it);
-    if (this.items.length > 60) { const pool = this.items.filter((q) => !q.lock && q.rank < 3 && !q.taint).sort((a, b) => a.rank * 12 + a.level - b.rank * 12 - b.level); if (pool[0]) this.salvage(pool[0]); }
+    if (this.items.length > 60) {
+      let oldest: Item | null = null;
+      for (const q of this.items) if (!q.lock && !q.rank && !q.virtues.length && !q.taint && !q.forged && q.reworked === undefined &&
+        (q.level < this.level || q.seen) && (!oldest || q.level < oldest.level || q.level === oldest.level && q.id < oldest.id)) oldest = q;
+      if (oldest) this.salvage(oldest);
+    }
   }
-  salvage(it: Item): void { const i = this.items.indexOf(it); if (i < 0) return; this.items.splice(i, 1); if (it.taint) this.taints.push(it.taint); const n = [1, 3, 8, 24][it.rank]; this.store.dust += n; if (it.rank > 0) this.store.iron += it.rank; }
+  salvage(it: Item): void { const i = this.items.indexOf(it); if (i < 0 || it.lock) return; this.items.splice(i, 1); if (it.taint) this.taints.push(it.taint); const n = [1, 3, 8, 24][it.rank]; this.store.dust += n; if (it.rank > 0) this.store.iron += it.rank; }
   equip(it: Item, slot?: SlotName): void {
     const to = slot ?? SLOTS.find((s) => s.kind === it.kind && !this.gear[s.slot])?.slot ?? SLOTS.find((s) => s.kind === it.kind)!.slot, i = this.items.indexOf(it);
-    if (i < 0) return;
+    if (i < 0 || !SLOTS.some(s => s.slot === to && s.kind === it.kind)) return;
     this.items.splice(i, 1);
     const old = this.gear[to]; if (old) this.items.push(old);
     this.gear[to] = it; it.seen = true;
+    if (to === 'weapon' && familyOf(old) !== this.family()) switchWeapon(this);
     computeStats(this);
     this.fx({ k: 'equip', x: this.hero.x, y: this.hero.y });
   }

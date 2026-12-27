@@ -5,7 +5,8 @@ import { ORIGINS, type OriginId } from './game/origins';
 import { WORLD } from './game/places';
 
 export const SLOT_COUNT = 3;
-const key = (i: number): string => `lychgate.save.${i}`;
+// 形の違う記録は読み込まない。以前の版を開き直せるよう、旧版の枠には書き込まない。
+const key = (i: number): string => `lychgate.save.v${SAVE_VERSION}.${i}`;
 export interface SlotInfo { line: string; at: number }
 interface Stored { d: SaveData; at: number }
 const read = (i: number): Stored | null => { try { const s = JSON.parse(localStorage.getItem(key(i)) ?? 'null') as Stored | null; return s?.d?.v === SAVE_VERSION ? s : null; } catch { return null; } };
@@ -20,5 +21,3 @@ export function writeSlot(i: number, g: Game): boolean {
 }
 export const readSlot = (i: number): Game | null => loadGame(read(i)?.d);
 export const dropSlot = (i: number): void => { try { localStorage.removeItem(key(i)); } catch { /* 消せなくても遊べる */ } };
-/** 以前の作りの記録と設定を片付ける（形が違い、読めない）。 */
-export function sweepOld(): void { try { for (const k of Object.keys(localStorage)) if (!k.startsWith('lychgate.') && /ashen|vigil/i.test(k)) localStorage.removeItem(k); } catch { /* 触れなくても困らない */ } }

@@ -13,9 +13,9 @@ export const CUTS = [
   { id: 'bridge', zone: 'bridge', from: 0, to: 2.0 },
   // 主：読んでかわし、ぶつけて、打つ。
   { id: 'boss', zone: 'fort', from: 0.1, to: 3.05, lead: 2 },
-  // ビルド：変化の前 → 付ける → 後。続けて、別の戦い方を三つ。
+  // ビルド：大剣を拾う前 → 持ち替え → 後。続けて、別の戦い方を三つ。
   { id: 'wave', zone: 'field', from: 0, to: 1.0, tail: 1.5 },
-  { id: 'mods', zone: 'field', from: 0.1, to: 1.9 },
+  { id: 'find', zone: 'field', from: 0.1, to: 1.9 },
   { id: 'waves', zone: 'field', from: 0, to: 1.8 },
   { id: 'oil', zone: 'gallows', from: 0, to: 1.9 },
   { id: 'hammers', zone: 'abbey', from: 0, to: 1.8 },

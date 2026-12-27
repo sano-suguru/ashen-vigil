@@ -4,14 +4,15 @@ import type { BuildKind, Fx, Item, SlotName, StatKey, Structure } from '../game/
 import { FAMILY_NAMES, MAT_NAMES } from '../game/types';
 import { affixName, affixText, BASES, itemName, itemScore, SLOTS } from '../game/gear';
 import { SKILLS } from '../game/skills';
-import { MODS, modSlots } from '../game/mods';
+import { VIRTUES, virtuesFor } from '../game/properties';
+import { giftsOf } from '../game/rewards';
+import { affects } from '../game/accessories';
 import { knows, learnAt, setSkill, skillSlots } from '../game/learn';
 import { canDrop, canTake, LINES, TALENT_LIST, TIER_NEED, lineCount, type Talent } from '../game/talents';
-import { buildIcon, modIcon, modIconSmall, talentIcon } from './marks';
+import { buildIcon, talentIcon } from './marks';
 import { TAINTS } from '../game/taints';
 import { UNIQUES, UNIQUE_IDS } from '../game/uniques';
-import { knownKey, virtuesFor } from '../game/virtues';
-import { AIMS, affixRoom, bind, canAim, change, changeCost, commission, commissions, engrave, forge, forgeCost, imbue, imbueCost, temper, temperCost, buy, purse, wares, unbind, uniqueCost } from '../game/craft';
+import { AIMS, affixRoom, bind, canAim, change, changeCost, commission, commissions, engrave, forge, forgeCost, smithGift, temper, temperCost, buy, purse, wares, unbind, uniqueCost } from '../game/craft';
 import { BUILDS, BUILD_KINDS, MAX_BUILD_LEVEL, upgradeCost } from '../game/builds';
 import { canSave } from '../game/save';
 import { afford, repairAll, repairCost, upgrade } from '../game/base';
@@ -23,6 +24,7 @@ import { goal } from '../game/goals';
 import { WORLD, levelFor } from '../game/places';
 import { openHunts } from '../game/hunting';
 import { BOSS_TAINT, buryBoss, bindBoss, affordable, posts, RITE, settleNamed, talk, choose, type Said } from '../game/spots';
+import { readInscription, ORIGINS } from '../game/origins';
 import { NOTES, REMAINS } from '../game/story';
 import { BOSSES } from '../game/deep-bosses';
 import { btn, cls, el, img, text, width } from './dom';
@@ -55,6 +57,11 @@ export class Ui {
   private talentAt = '';
   private pickSlot: SlotName = 'weapon';
   private pickItem: Item | null = null;
+  private order: 'new' | 'rank' | 'lock' = 'new';
+  private filter = '';
+  private recycle = new Set<number>();
+  private confirmBreak: Item | null = null;
+  private bagPage = 0;
   private pickSkill = 0;
   private forgeTab: 'make' | 'mend' | 'named' | 'bind' = 'make';
   private forgeBase = 'sword';
@@ -89,6 +96,8 @@ export class Ui {
   }
 
   setGame(g: Game | null): void {
+    this.pickSlot = 'weapon'; this.pickSkill = this.bagPage = 0; this.order = 'new'; this.filter = '';
+    this.pickItem = this.confirmBreak = null; this.recycle.clear();
     this.g = g; this.closePanel(true); this.speech = null; this.building = null; this.toast.replaceChildren(); this.log.replaceChildren(); this.map.forget(); this.late = 1; this.title.replaceChildren(); this.hintsDone.clear();
     cls(this.root, 'off', !g);
   }
@@ -161,9 +170,8 @@ export class Ui {
   /** 遊びの合図のうち、文字で残す物。 */
   on(e: Fx): void {
     const g = this.g!;
-    if (e.k === 'takeitem') { const it = g.items.find((q) => q.id === e.id); if (it) this.line(itemArtSmall(it), itemName(it), `rank${it.rank}`); }
+    if (e.k === 'takeitem') { const it = g.items.find((q) => q.id === e.id); if (it) this.line(itemArtSmall(it), [itemName(it), ...it.virtues.map(id => VIRTUES[id].label)].join('　'), `rank${it.rank}`); }
     if (e.k === 'takemat' && e.text && e.text !== 'lost') this.line(miscIcon(e.text), `${MAT_NAMES[e.text as never]} +${e.n}`, 'small');
-    if (e.k === 'takemod') this.line(modIconSmall(e.text!), `変化「${MODS[e.text!].name}」`, 'rank3');
     if (e.k === 'takeflask') this.line(miscIcon('phial'), '薬を補った', 'small');
     if (e.k === 'levelup') { this.bigTitle(`レベル ${e.n}`, this.learned(e.n!)); }
     if (e.k === 'bossstart') this.bigTitle(BOSSES[e.text!].title, BOSSES[e.text!].line);
@@ -173,7 +181,7 @@ export class Ui {
     if (e.k === 'bossdead') this.bigTitle(BOSSES[e.text!].title, '……動かなくなった');
   }
   private flash(e: HTMLElement): void { e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash'); }
-  private learned(n: number): string { const got = Object.values(SKILLS).filter((s) => learnAt(s.id) === n && (!(s.fam in { sword: 1, great: 1, spear: 1, mace: 1, bow: 1, rite: 1 }) || s.fam === this.g!.family())).map((s) => s.name); return got.length ? `使えるようになった技：${got.join('、')}` : skillSlots(n) > skillSlots(n - 1) ? '技の欄が一つ増えた' : modSlots(n) > modSlots(n - 1) ? '技に付けられる変化が一つ増えた' : '能力を一つ選べる'; }
+  private learned(n: number): string { const got = Object.values(SKILLS).filter((s) => learnAt(s.id) === n && (!(s.fam in { sword: 1, great: 1, spear: 1, mace: 1, bow: 1, rite: 1 }) || s.fam === this.g!.family())).map((s) => s.name); return got.length ? `使えるようになった技：${got.join('、')}` : skillSlots(n) > skillSlots(n - 1) ? '技の欄が一つ増えた' : '能力を一つ選べる'; }
 
   /** 初めての間だけ、いま要る操作を一つずつ出す。できたら消える。 */
   private guide(): void {
@@ -187,10 +195,11 @@ export class Ui {
       ['attack', g.zone.id !== 'home', '左ボタンを押している間、マウスの方へ攻撃し続ける'],
       ['skill', danger, `右ボタンと ${keyName(k.s2)} で技を出す。技は気力を使い、通常攻撃を当てると気力が戻る`],
       ['dodge', danger && d.has('attack'), `赤い印は敵の攻撃の届く所。${keyName(k.dodge)} で回避する（攻撃の途中でも出せる）`],
+      ['shield', danger && g.family() === 'sword' && d.has('attack'), '剣と盾はマウスの方を守る。正面からの一撃を25％軽くする。後ろへ歩いても盾は正面を向く'],
       ['flask', h.hp < g.stats.hp * 0.5 && h.flasks > 0, `${keyName(k.flask)} で薬を飲む`],
-      ['gear', g.items.some((i) => !i.seen && itemScore(i) > itemScore0(g.gear[SLOTS.find((s) => s.kind === i.kind)!.slot])), `${keyName(k.bag)} で装備を替える`],
+      ['gear', !d.has('gear') && g.items.some((i) => !i.seen && itemScore(i) > itemScore0(g.gear[SLOTS.find((s) => s.kind === i.kind)!.slot])), `${keyName(k.bag)} で装備を替える`],
       ['points', g.points > 0, `${keyName(k.talents)} で能力を選ぶ。いつでも選び直せる`],
-      ['mods', g.mods.size > 0 && !g.skillBar.some((s) => s?.mods.length), `${keyName(k.skills)} で、見つけた「変化」を技に付ける`],
+      ['detail', !d.has('detail') && g.items.some(i => !i.seen && i.virtues.length > 0), `細工のある装備を拾った。${keyName(k.bag)} で違いを比べる`],
       ['build', g.zone.id === 'home' && !g.horde && !!f['seen:gallows'] && !f['built:smithy'] && afford(g.store, BUILDS.smithy.cost), `${keyName(k.build)} で本拠地に物を置く`],
       ['recall', g.zone.id !== 'home' && g.zone.portals.length > 0 && !danger && (g.hero.flasks === 0 || !!f['slain:headsman']), `${keyName(k.recall)} で門へ帰る。持ち帰った素材は、倒れても失わない`],
     ];
@@ -238,7 +247,7 @@ export class Ui {
     switch (a.kind) {
       case 'talk': { const t = talk(g, a.id); if (t.choose) this.choice(t); else this.speak(t.name, t.lines); return; }
       case 'trade': this.trade(a.id); return;
-      case 'note': { const n = NOTES[a.id]; if (n) this.sheet(n.title, n.text); return; }
+      case 'note': { const n = NOTES[a.id]; if (n) this.sheet(n.title, readInscription(g.origin, a.id, n.text)); return; }
       case 'rest': this.rest(); return;
       case 'travel': this.travel(); return;
       case 'remains': this.remains(a); return;
@@ -260,9 +269,9 @@ export class Ui {
       const g = this.g!, list = el('div', 'scroll list');
       b.append(el('div', '', '持っている残滓：', el('span', 'gold', String(purse(g))), el('span', 'small', '　並ぶ物は二日ごとに替わる')), list);
       for (const w of wares(g, shop)) {
-        const nm = w.item ? el('span', `nm rank${w.item.rank}`, itemName(w.item), el('span', 'small', `レベル ${w.item.level}`)) : el('span', 'nm', w.mod ? `変化「${MODS[w.mod].name}」` : `${MAT_NAMES[w.mats!]} ${w.n}`, el('span', 'small', w.mod ? MODS[w.mod].desc : ''));
+        const nm = w.item ? el('span', `nm rank${w.item.rank}`, itemName(w.item), el('span', 'small', `レベル ${w.item.level}`)) : el('span', 'nm', `${MAT_NAMES[w.mats!]} ${w.n}`);
         const now = w.item ? g.gear[SLOTS.find((s) => s.kind === w.item!.kind)!.slot] : null;
-        list.append(el('div', 'ware', btn([w.item ? itemIcon(w.item) : img(w.mod ? modIcon(w.mod) : miscIcon(w.mats!), w.mod ? 'mark' : 'mi'), nm, el('span', 'gold', `残滓 ${w.cost}`)], () => this.pay(buy(g, w)), '', purse(g) < w.cost), w.item ? itemCard(w.item, now ?? null) : null));
+        list.append(el('div', 'ware', btn([w.item ? itemIcon(w.item) : img(miscIcon(w.mats!), 'mi'), nm, el('span', 'gold', `残滓 ${w.cost}`)], () => this.pay(buy(g, w)), '', purse(g) < w.cost), w.item ? itemCard(w.item, now ?? null) : null));
       }
     });
   }
@@ -281,7 +290,7 @@ export class Ui {
     this.panel = p; this.root.append(p); cls(this.root, 'modal', true);
     if (first) this.host.sound('open');
   }
-  closePanel(quiet = false): void { if (!this.panel) return; this.panel.remove(); this.panel = null; this.redraw = null; this.waitKey = null; cls(this.root, 'modal', false); if (!quiet) this.host.sound('close'); }
+  closePanel(quiet = false): void { this.confirmBreak = null; if (!this.panel) return; this.panel.remove(); this.panel = null; this.redraw = null; this.waitKey = null; cls(this.root, 'modal', false); if (!quiet) this.host.sound('close'); }
   private again(): void { this.redraw?.(); }
   refresh(): void { this.again(); }
   private pay(ok: unknown): void { this.host.sound(ok ? 'select' : 'deny'); this.again(); }
@@ -299,15 +308,83 @@ export class Ui {
     this.hintsDone.add('gearseen');
     const kind = SLOTS.find((s) => s.slot === this.pickSlot)!.kind, now = g.gear[this.pickSlot];
     const cell = (it: Item | undefined, name: string, cls0: string, f: () => void): HTMLButtonElement => { const b = btn(it ? [img(itemArt(it), 'art'), it.taint ? el('i', 'stain') : null] : el('span', 'small', name), f, `niche rank${it?.rank ?? 0}${it ? '' : ' empty'} ${cls0}`); b.title = it ? itemName(it) : name; return b; };
-    const slot = (s: (typeof SLOTS)[number]): HTMLElement => cell(g.gear[s.slot], s.name, s.slot === this.pickSlot ? 'sel' : '', () => { this.pickSlot = s.slot; this.pickItem = null; this.again(); });
+    const jump = (page = 0) => {
+      this.pickItem = this.confirmBreak = null; this.bagPage = page;
+      this.again();
+      this.panel?.querySelectorAll('.goods, .cards').forEach(view => { view.scrollTop = 0; });
+    };
+    const slot = (s: (typeof SLOTS)[number]): HTMLElement => cell(g.gear[s.slot], s.name, s.slot === this.pickSlot ? 'sel' : '', () => { this.pickSlot = s.slot; this.filter = ''; jump(); });
     const by = (q: SlotName): HTMLElement => slot(SLOTS.find((s) => s.slot === q)!);
     const worn = el('div', 'worn', el('div', 'doll', el('div', 'col', by('weapon'), by('hands'), by('ring1'), by('ring2')), portrait(g), el('div', 'col', by('head'), by('body'), by('feet'), by('amulet'))), this.keyStats(g), this.statBox(g));
-    const list = g.items.filter((i) => i.kind === kind).sort((a, b) => itemScore(b) - itemScore(a)), base = itemScore0(now);
-    if (!this.pickItem || !list.includes(this.pickItem)) this.pickItem = list[0] ?? null;
-    const have = el('div', 'grid scroll', ...list.map((it) => { const b = cell(it, '', it === this.pickItem ? 'sel' : '', () => { it.seen = true; if (this.pickItem === it) this.wear(g, it); else { this.pickItem = it; this.again(); } }); if (itemScore(it) > base) b.append(el('i', 'better')); if (!it.seen) b.append(el('i', 'fresh')); return b; }), ...Array.from({ length: Math.max(0, 48 - list.length) }, () => el('span', 'niche bare')));
-    const cards = el('div', 'cards scroll', this.pickItem ? itemCard(this.pickItem, now ?? null) : el('div', 'small', '替えの物はない'), this.pickItem ? el('div', 'acts', btn('装備する', () => this.wear(g, this.pickItem!), 'main'), btn(`残滓にする +${[1, 3, 8, 24][this.pickItem.rank]}`, () => { g.salvage(this.pickItem!); this.pickItem = null; this.host.sound('select'); this.again(); })) : null, now ? el('div', 'now', el('div', 'small', 'いまの装備'), itemCard(now)) : null);
-    const weak = g.items.filter((i) => i.rank < 2 && !i.taint && i.level <= g.level && itemScore(i) < itemScore0(g.gear[SLOTS.find((s) => s.kind === i.kind)!.slot]));
-    box.append(worn, el('div', 'mid', el('h3', '', SLOTS.find((s) => s.slot === this.pickSlot)!.name), have, weak.length ? btn(`弱い物をまとめて残滓にする（${weak.length}）`, () => { for (const i of weak) g.salvage(i); this.again(); }) : null), cards);
+    const pool = g.items.filter(i => i.kind === kind);
+    if (this.filter && !pool.some(i => i.virtues.includes(this.filter))) this.filter = '';
+    const list = pool.filter(i => !this.filter || i.virtues.includes(this.filter)).sort((a, b) => {
+      if (this.order === 'rank') return b.rank - a.rank || b.virtues.length - a.virtues.length || b.level - a.level || b.id - a.id;
+      if (this.order === 'lock') return Number(!!b.lock) - Number(!!a.lock) || b.id - a.id;
+      return b.id - a.id;
+    });
+    // 長い旅の所持品でも、選択のたびに全ての絵を用意しない。
+    const size = 24, pages = Math.ceil(list.length / size);
+    this.bagPage = Math.max(0, Math.min(pages - 1, this.bagPage));
+    const visible = list.slice(this.bagPage * size, (this.bagPage + 1) * size);
+    if (!this.pickItem || !visible.includes(this.pickItem)) this.pickItem = visible[0] ?? null;
+    const pick = this.pickItem;
+    const byEffect = document.createElement('select'); byEffect.className = 'by-effect';
+    byEffect.setAttribute('aria-label', '細工で絞り込む');
+    byEffect.append(new Option('すべての細工', ''));
+    const ids = [...new Set(pool.flatMap(i => i.virtues))].sort((a, b) => VIRTUES[a].label.localeCompare(VIRTUES[b].label, 'ja'));
+    for (const id of ids) byEffect.append(new Option(VIRTUES[id].label, id));
+    byEffect.value = this.filter;
+    byEffect.onchange = () => { this.filter = byEffect.value; jump(); };
+    const order = el('div', 'sort', ...([['new', '新着'], ['rank', '等級'], ['lock', '保護']] as const).map(([id, word]) =>
+      btn(word, () => { this.order = id; jump(); }, this.order === id ? 'chip sel' : 'chip')), byEffect);
+    const have = el('div', 'goods list scroll');
+    const disposable = (q: Item) => !q.lock && !q.taint && !q.unique;
+    const label = (it: Item) => it.virtues.length ? it.virtues.map(id => VIRTUES[id].label).join('・') : it.unique ? '専用能力' : '細工なし';
+    const toggle = (it: Item) => {
+      if (!disposable(it)) return;
+      if (this.recycle.has(it.id)) this.recycle.delete(it.id); else this.recycle.add(it.id);
+      this.confirmBreak = null; this.again();
+    };
+    for (const it of visible) {
+      const b = btn([itemIcon(it), el('span', 'nm', el('span', `rank${it.rank}`, it.lock ? '◆ ' : !it.seen ? '• ' : '', itemName(it)),
+        el('span', it.virtues.length ? 'small engraved' : 'small', label(it))),
+        el('span', this.recycle.has(it.id) ? 'small down' : 'small', this.recycle.has(it.id) ? '分解' : 'Lv.' + it.level)],
+        () => { this.pickItem = it; it.seen = true; this.confirmBreak = null; this.again(); }, it === pick ? 'sel' : '');
+      b.title = [itemName(it), ...it.virtues.map(id => VIRTUES[id].text), disposable(it) ? '右クリックでまとめて分解に加える' : ''].join('\n');
+      b.oncontextmenu = e => { e.preventDefault(); toggle(it); };
+      have.append(b);
+    }
+    if (!list.length) have.append(el('div', 'small', 'この部位の替えはない。'));
+    const cards = el('div', 'cards scroll');
+    if (pick) {
+      const actions = el('div', 'acts', btn('装備する', () => { this.recycle.delete(pick.id); this.wear(g, pick); }, 'main'),
+        btn(pick.lock ? '保護を外す' : '保護する', () => { pick.lock = !pick.lock; this.recycle.delete(pick.id); this.confirmBreak = null; this.again(); }));
+      cards.append(actions);
+      if (disposable(pick)) cards.append(btn(this.recycle.has(pick.id) ? '分解から外す' : '分解に加える', () => toggle(pick), 'chip'));
+      else if (pick.unique && !pick.lock && !pick.taint) cards.append(btn(this.confirmBreak === pick ? '固有品を分解して残滓24を得る' : 'この固有品を分解…', () => {
+        if (this.confirmBreak === pick) { g.salvage(pick); this.pickItem = null; this.confirmBreak = null; } else this.confirmBreak = pick;
+        this.again();
+      }, 'chip'));
+      cards.append(itemCard(pick, now ?? null));
+      if (kind === 'ring') {
+        const other = g.gear[this.pickSlot === 'ring1' ? 'ring2' : 'ring1'];
+        const overlap = pick.virtues.filter(id => other?.virtues.includes(id));
+        if (overlap.length) cards.append(el('div', 'small down', overlap.map(id => VIRTUES[id].label).join('・') + 'は両方の指に着けても重ならない。'));
+      }
+    }
+    if (now) cards.append(el('div', 'now', el('div', 'small', 'いまの装備'), itemCard(now)));
+    const weak = g.items.filter(it => disposable(it) && it.rank === 0 && !it.virtues.length && !it.forged && it.reworked === undefined && it.level <= g.level);
+    const junk = g.items.filter(it => disposable(it) && this.recycle.has(it.id));
+    const dust = junk.reduce((n, q) => n + [1, 3, 8][q.rank], 0);
+    const middle = el('div', 'mid', el('h3', '', SLOTS.find(s => s.slot === this.pickSlot)!.name + '　' + list.length + '点'), order, have);
+    if (pages > 1) middle.append(el('div', 'bag-pages',
+      btn('前へ', () => jump(this.bagPage - 1), 'chip', this.bagPage === 0),
+      el('span', 'small', (this.bagPage + 1) + ' / ' + pages),
+      btn('次へ', () => jump(this.bagPage + 1), 'chip', this.bagPage + 1 >= pages)));
+    if (junk.length) middle.append(el('div', 'acts', btn(`分解 ${junk.length}点　残滓 +${dust}`, () => { for (const it of junk) g.salvage(it); this.recycle.clear(); this.pay(true); }), btn('選択解除', () => { this.recycle.clear(); this.again(); })));
+    else if (weak.length) middle.append(btn(`細工なしの並（全部位・${weak.length}点）`, () => { for (const it of weak) this.recycle.add(it.id); this.again(); }, 'chip'));
+    box.append(worn, middle, cards);
   }
   private wear(g: Game, it: Item): void { g.equip(it, this.pickSlot); this.pickItem = null; this.host.sound('select'); this.again(); }
   private keyStats(g: Game): HTMLElement { const s = g.stats, row = (a: string, b: string): HTMLElement => el('div', 'st', el('span', '', a), el('b', '', b)); return el('div', 'tally', row('攻撃力', String(Math.round(s.wpn))), row('体力', String(Math.round(s.hp))), row('気力', String(Math.round(s.spirit))), row('防御', String(Math.round(s.armor))), row('クリティカル', `${Math.round(s.crit)}%`), row('薬', String(s.flask))); }
@@ -322,17 +399,23 @@ export class Ui {
     const fams = [g.family(), 'fire', 'prayer', 'taint'] as const, list = el('div', 'scroll list');
     for (const f of fams) {
       list.append(el('h3', '', FAMILY_NAMES[f]));
-      for (const s of Object.values(SKILLS).filter((q) => q.fam === f)) { const ok = knows(g, s.id), on = g.skillBar.findIndex((q) => q?.id === s.id); list.append(btn([img(skillIcon(s.id), 'ic'), el('span', 'nm', el('span', '', s.name, on >= 0 ? el('span', 'kbd', keys[on]) : null), el('span', 'small', ok ? s.desc : `レベル ${learnAt(s.id)} で使える`), ok ? el('span', 'small gold', skillFacts(g, s.id, g.skillMods[s.id] ?? [])) : null)], () => { setSkill(g, this.pickSkill, s.id); this.host.sound('select'); this.again(); }, cur?.id === s.id ? 'sel' : '', !ok)); }
+      for (const s of Object.values(SKILLS).filter((q) => q.fam === f)) { const ok = knows(g, s.id), on = g.skillBar.findIndex((q) => q?.id === s.id); list.append(btn([img(skillIcon(s.id), 'ic'), el('span', 'nm', el('span', '', s.name, on >= 0 ? el('span', 'kbd', keys[on]) : null), el('span', 'small', ok ? s.desc : `レベル ${learnAt(s.id)} で使える`), ok ? el('span', 'small gold', skillFacts(g, s.id)) : null)], () => { setSkill(g, this.pickSkill, s.id); this.host.sound('select'); this.again(); }, cur?.id === s.id ? 'sel' : '', !ok)); }
     }
-    const side = el('div', 'mods scroll');
+    const side = el('div', 'detail scroll');
     if (cur) {
-      const s = SKILLS[cur.id], cap = modSlots(g.level);
-      side.append(el('h3', '', s.name), el('div', '', s.desc), el('div', 'gold', skillFacts(g, cur.id, cur.mods)), el('h3', '', `変化 ${cur.mods.length}/${cap}`), el('div', 'small', '見つけた変化は無くならない。いくつの技にも付けられ、いつでも替えられる。'));
-      const set = (mods: string[]): void => { cur.mods = mods; g.skillMods[cur.id] = mods; g.refresh(); this.host.sound('select'); this.again(); };
-      const got = [...g.mods].map((m) => MODS[m]).filter((m) => m.fit(s));
-      if (!got.length) side.append(el('div', 'small', 'この技に合う変化を、まだ見つけていない'));
-      for (const m of got) { const on = cur.mods.includes(m.id); side.append(btn([img(modIcon(m.id), 'mark'), el('span', 'nm', m.name, el('span', 'small', m.desc))], () => set(on ? cur.mods.filter((q) => q !== m.id) : [...cur.mods, m.id].slice(-cap)), on ? 'sel' : '')); }
-      const other = [...g.mods].map((m) => MODS[m]).filter((m) => !m.fit(s)); if (other.length) side.append(el('div', 'small', `この技に合わない：${other.map((m) => m.name).join('、')}`));
+      const s = SKILLS[cur.id];
+      side.append(el('h3', '', s.name), el('div', '', s.desc), el('div', 'gold', skillFacts(g, cur.id)), el('h3', '', 'この技に働く装備'));
+      let n = 0;
+      for (const it of Object.values(g.gear)) {
+        if (!it) continue;
+        const u = it.unique ? UNIQUES[it.unique] : null;
+        if (u?.skill === s.id) { side.append(el('div', 'rank3', u.name), el('p', 'small', u.text)); n++; }
+        for (const id of it.virtues) if (affects(s, id)) {
+          side.append(el('div', 'engraved', VIRTUES[id].label), el('div', 'small', itemName(it)), el('p', 'small', VIRTUES[id].text)); n++;
+        }
+      }
+      if (!n) side.append(el('p', 'small', 'この技を変える細工は着けていない。'));
+      side.append(el('p', 'small', '武器を持ち替えると武器の技も替わる。火・祈り・穢れの技はそのまま使える。'));
       side.append(btn('この技を外す', () => { setSkill(g, this.pickSkill, null); this.again(); }));
     } else side.append(el('div', 'small', '技を選ぶと、この欄に入る'));
     box.append(bar, list, side);
@@ -367,13 +450,15 @@ export class Ui {
     const cv = document.createElement('canvas'); cv.className = 'bigmap'; cv.width = cv.height = 326; this.map.draw(g, cv, 0, true);
     const key = (id: string, t: string): HTMLElement => { const m = document.createElement('canvas'), k = mark(id); m.width = m.height = 11; m.getContext('2d')!.drawImage(k, Math.floor((11 - k.width) / 2), Math.floor((11 - k.height) / 2)); return el('span', 'key', m, t); };
     const seen = Object.keys(WORLD).filter((id) => g.flags[`seen:${id}`]), open = openHunts(g), hunts = open.length ? [el('h3', '', '夜の頼まれ事'), ...open.map((h) => el('div', '', h.name, el('div', 'small', `${WORLD[h.land].name}　${h.place}　日が暮れてから`)))] : [];
-    box.append(cv, el('div', 'scroll legend', el('h3', '', g.zone.name), el('div', '', goal(g)), el('div', 'legendkeys small', ...([['road', '道'], ['stair', '階段'], ['gate', '門'], ['post', '前哨'], ['chest', '櫃'], ['npc', '人'], ['boss', '主'], ['hunt', '頼まれた相手'], ['lost', '遺品'], ['spot', '触れられる物']] as const).map(([id, t]) => key(id, t))), ...hunts, el('h3', '', '歩いた所'), ...seen.map((id) => el('div', id === g.zone.id ? 'gold' : '', `${WORLD[id].name}${g.flags[`site:${id}`] ? '　主は眠った' : id === 'home' ? '' : `　レベル ${WORLD[id].level}`}`)), g.zone.id === 'home' ? null : btn('門へ帰る', () => { this.closePanel(); g.startRecall(); }, 'main')));
+    box.append(cv, el('div', 'scroll legend', el('h3', '', g.zone.name), el('div', '', goal(g)), el('div', 'legendkeys small', ...([['road', '道'], ['stair', '階段'], ['gate', '門'], ['post', '前哨'], ['chest', '櫃'], ['npc', '人'], ['boss', '主'], ['hunt', '頼まれた相手'], ['lost', '遺品'], ['spot', '触れられる物']] as const).map(([id, t]) => key(id, t))), ...hunts, el('h3', '', g.zone.id === 'home' ? '防衛で見つかる細工' : 'この土地で見つけやすい細工'),
+      el('div', 'small', giftsOf(g.zone.id).filter(id => !VIRTUES[id].weapon || virtuesFor('weapon', undefined, g.family()).some(v => v.id === id)).map(id => VIRTUES[id].label).join('・')), el('h3', '', '歩いた所'), ...seen.map((id) => el('div', id === g.zone.id ? 'gold' : '', `${WORLD[id].name}${g.flags[`site:${id}`] ? '　主は眠った' : id === 'home' ? '' : `　レベル ${WORLD[id].level}`}`)), g.zone.id === 'home' ? null : btn('門へ帰る', () => { this.closePanel(); g.startRecall(); }, 'main')));
   }
   private notesPage(g: Game, box: HTMLElement): void {
     const l = el('div', 'scroll parch'); box.append(l);
+    l.append(el('h3', '', ORIGINS[g.origin].name), el('p', 'pre', ORIGINS[g.origin].past));
     const read = Object.keys(NOTES).filter((n) => g.flags[`read:${n}`]);
-    if (!read.length) l.append(el('p', '', 'まだ何も書き留めていない。'));
-    for (const n of read) l.append(el('h3', '', NOTES[n].title), el('p', 'pre', NOTES[n].text));
+    if (!read.length) l.append(el('p', '', '拾った書き置きは、後でここから読み返せる。'));
+    for (const n of read) l.append(el('h3', '', NOTES[n].title), el('p', 'pre', readInscription(g.origin, n, NOTES[n].text)));
     const f = [...g.found]; const u = el('div', 'scroll', el('h3', '', `固有装備 ${f.length}/${UNIQUE_IDS.length}`), ...UNIQUE_IDS.map((id) => (g.found.has(id) ? el('div', 'relic', el('span', 'cell rank3', img(uniqueArt(id), 'art')), el('span', 'nm', el('span', 'rank3', UNIQUES[id].name), el('span', 'small', UNIQUES[id].text))) : el('div', 'relic', el('span', 'cell'), el('span', 'small', '？？？'))))); box.append(u);
   }
 
@@ -385,9 +470,9 @@ export class Ui {
       if (this.forgeTab === 'make') {
         const cost = forgeCost(g), kind = BASES[this.forgeBase].kind;
         box.append(el('div', 'scroll list', ...Object.entries(BASES).map(([id, b]) => btn([el('span', 'cell', img(baseIcon(id), 'art')), el('span', 'nm', b.name)], () => { this.forgeBase = id; this.again(); }, id === this.forgeBase ? 'sel' : ''))),
-          el('div', 'scroll list', el('div', '', `${BASES[this.forgeBase].name}・レベル ${g.level}・逸品`), el('div', 'small', '選んだ向きの能力が二つと、特別な効果が一つ付く。残りは打ってみるまで分からない。'), costRow(cost, g.store), ...AIMS.filter((a) => canAim(a, kind)).map((a) => btn([el('span', 'nm', a.name, el('span', 'small', a.keys.map(affixName).join('・')))], () => { const it = forge(g, this.forgeBase, a.id); this.pay(it); if (it) this.sheetItem(it); }, '', !afford(g.store, cost)))));
+          el('div', 'scroll list', el('div', '', `${BASES[this.forgeBase].name}・レベル ${g.level}・良品`), el('div', 'small', '細工は注文どおりに仕上がる。数値は打ってみるまで分からない。野でしか手に入らない細工もある。'), costRow(cost, g.store), ...AIMS.filter((a) => canAim(a, kind)).map((a) => btn([el('span', 'nm', a.name, el('span', 'engraved', '　' + smithGift(this.forgeBase, a.id).label), el('span', 'small', smithGift(this.forgeBase, a.id).text), el('span', 'small', a.keys.map(affixName).join('・')))], () => { const it = forge(g, this.forgeBase, a.id); this.pay(it); if (it) this.sheetItem(it); }, '', !afford(g.store, cost)))));
       } else if (this.forgeTab === 'mend') {
-        const all = [...SLOTS.map((s) => g.gear[s.slot]).filter((i): i is Item => !!i), ...g.items.filter((i) => i.rank > 0).sort((a, b) => itemScore(b) - itemScore(a))];
+        const all = [...SLOTS.map((s) => g.gear[s.slot]).filter((i): i is Item => !!i), ...g.items.slice().sort((a, b) => itemScore(b) - itemScore(a))];
         if (!this.pickItem || !all.includes(this.pickItem)) this.pickItem = all[0] ?? null;
         const it = this.pickItem;
         box.append(el('div', 'scroll list', ...all.map((i) => btn([itemIcon(i), el('span', 'nm', el('span', `rank${i.rank}`, itemName(i)), el('span', 'small', `レベル ${i.level}`))], () => { this.pickItem = i; this.again(); }, i === it ? 'sel' : ''))));
@@ -395,18 +480,19 @@ export class Ui {
           const cc = changeCost(g, it), side = el('div', 'scroll list', itemCard(it));
           if (it.level < g.level) side.append(btn([el('span', 'nm', `レベル ${g.level} まで鍛える`), costRow(temperCost(g, it), g.store)], () => this.pay(temper(g, it)), 'main', !afford(g.store, temperCost(g, it))));
           if (!it.unique) {
-            side.append(el('h3', '', '効果を替える'), costRow(cc, g.store));
+            side.append(el('h3', '', '数値を打ち替える'), el('div', 'small', '初めに選んだ一枠だけを、何度でも打ち直せる。細工は替わらない。'), costRow(cc, g.store));
             const aims = AIMS.filter((a) => canAim(a, it.kind));
-            it.affixes.forEach(([q, v], i) => side.append(el('div', 'swap', el('span', '', affixText(q, v)), el('span', 'chips', ...aims.map((a) => btn(a.name, () => this.pay(change(g, it, i, a.id)), 'chip', !afford(g.store, cc)))))));
-            const vs = virtuesFor(it.kind).filter((v) => g.flags[knownKey(v.id)] && v.id !== it.virtue), vc = imbueCost(g, it);
-            if (vs.length) side.append(el('h3', '', '特別な効果を移す'), el('div', 'small', '一度でも手にした効果なら、選んで付けられる。前の効果は消える。'), costRow(vc, g.store), ...vs.map((v) => btn(el('span', 'nm', v.text), () => this.pay(imbue(g, it, v.id)), '', !afford(g.store, vc))));
+            it.affixes.forEach(([q, v], i) => {
+              if (it.reworked != null && it.reworked !== i) return;
+              side.append(el('div', 'swap', el('span', '', affixText(q, v)), el('span', 'chips', ...aims.map(a => btn(a.name, () => this.pay(change(g, it, i, a.id)), 'chip', !afford(g.store, cc))))));
+            });
             if (affixRoom(it) > 0) side.append(el('div', 'swap', el('span', 'gold', '効果を足す'), el('span', 'chips', ...aims.map((a) => btn(a.name, () => this.pay(engrave(g, it, a.id)), 'chip', !afford(g.store, cc))))));
           }
           box.append(side);
         }
       } else if (this.forgeTab === 'named') {
         const cost = uniqueCost(g);
-        box.append(el('div', 'scroll list', el('div', 'small', '話に聞いた品を、似せて打つ。レベルが上がり、主を倒すたびに、打てる物が増える。'), costRow(cost, g.store), ...commissions(g).map((id) => { const u = UNIQUES[id]; return btn([el('span', 'cell rank3', img(uniqueArt(id), 'art')), el('span', 'nm', el('span', 'rank3', u.name, g.found.has(id) ? el('span', 'small', '　持ったことがある') : null), el('span', 'small', u.text))], () => { const it = commission(g, id); this.pay(it); if (it) this.sheetItem(it); }, '', !afford(g.store, cost)); })));
+        box.append(el('div', 'scroll list', el('div', 'small', '専用能力を持つ品を打つ。野で拾う同じ品には、さらに細工が一つ付く。'), costRow(cost, g.store), ...commissions(g).map((id) => { const u = UNIQUES[id]; return btn([el('span', 'cell rank3', img(uniqueArt(id), 'art')), el('span', 'nm', el('span', 'rank3', u.name, g.found.has(id) ? el('span', 'small', '　持ったことがある') : null), el('span', 'small', u.text))], () => { const it = commission(g, id); this.pay(it); if (it) this.sheetItem(it); }, '', !afford(g.store, cost)); })));
       } else {
         const worn = SLOTS.map((s) => g.gear[s.slot]).filter((i): i is Item => !!i);
         if (!this.pickItem || !worn.includes(this.pickItem)) this.pickItem = worn[0] ?? null;

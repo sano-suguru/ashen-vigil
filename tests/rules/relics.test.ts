@@ -1,0 +1,116 @@
+// 装備の説明どおりに、立ち位置や使う順番によって結果が変わるか。
+import { describe, expect, test } from 'vitest';
+import { arena, foe, learn, run, wear } from '../helpers/game';
+import { hurtHero, kill } from '../../src/game/combat';
+import { addStruct } from '../../src/game/base';
+import { crossWall, armShot } from '../../src/game/ballistics';
+import { UNIQUES } from '../../src/game/uniques';
+import { SLOTS, makeItem } from '../../src/game/gear';
+import type { Game } from '../../src/game/game';
+import type { Shot } from '../../src/game/types';
+
+function unique(id: string, weapon = 'sword'): Game {
+  const g = arena(), u = UNIQUES[id];
+  g.level = 23; wear(g, weapon);
+  g.gear[SLOTS.find(s => s.kind === u.kind)!.slot] = makeItem(g.rng, { level: 1, unique: id, source: 'smith' });
+  learn(g, u.skill!); g.refresh(); g.hero.hp = g.stats.hp; g.hero.spirit = g.stats.spirit;
+  return g;
+}
+function arrow(g: Game, dx: number, vx: number, team: Shot['team'] = 'hero'): Shot {
+  return g.shoot({ x: g.hero.x + dx, y: g.hero.y, z: 12, team, look: 'arrow', r: 6, vx, vy: 0, life: 2,
+    hit: { type: 'pierce', dmg: 40 }, pierce: 0, chain: 0, home: 0, ret: false });
+}
+
+describe('盾の向きと被弾', () => {
+  test.each([0, -1])('右を向いて移動 %i、盾で受けられるのは見える正面だけ', mx => {
+    function loss(a: number): number {
+      const g = arena(), h = g.hero;
+      run(g, 12, { mx });
+      expect(h.heading).toBeCloseTo(h.aim); expect(h.aim).toBeCloseTo(0);
+      const before = h.hp, r = a * Math.PI / 180;
+      hurtHero(g, 40, 'cut', h.x + 40 * Math.cos(r), h.y + 40 * Math.sin(r));
+      expect(g.takeFx().some(e => e.k === 'shield')).toBe(a <= 62);
+      return before - h.hp;
+    }
+    const back = loss(180); expect(loss(64)).toBeCloseTo(back);
+    expect(loss(0)).toBeCloseTo(back * 0.75); expect(loss(62)).toBeCloseTo(back * 0.75);
+  });
+  test('反射は正面の一発だけを跳ね返し、着弾時の敵の能力は返さない', () => {
+    const g = arena(); wear(g, 'sword', 'weapon', { virtues: ['reflect'] });
+    const target = foe(g, 'skeleton', 115, 0, { still: true, hp: 900 });
+    let boom = false;
+    const head = arrow(g, 52, -420, 'foe'); head.onEnd = () => { boom = true; };
+    const tail = arrow(g, 68, -420, 'foe');
+    run(g, 27);
+    expect(head.team).toBe('hero'); expect(tail.team).toBe('foe');
+    expect(target.hp).toBeLessThan(target.max); expect(g.hero.hp).toBeLessThan(g.stats.hp);
+    expect(boom).toBe(false); expect(head.hit.far).toBe(true);
+    const rear = arrow(g, -52, 420, 'foe'); run(g, 57); expect(rear.team).toBe('foe');
+  });
+});
+
+test('柵を傾けると矢を曲げられる。二度反射した後は同じ柵を抜けない', () => {
+  for (const angle of [Math.PI / 2, Math.PI / 4, -Math.PI / 4]) {
+    const g = arena(); g.homeZone = g.zone; wear(g, 'bow', 'weapon', { virtues: ['bank', 'fork'] });
+    addStruct(g, 'palisade', 2128, 2048, angle, 1);
+    const s = armShot(g, arrow(g, 0, 620), true);
+    s.x += 108;
+    expect(crossWall(g, s, 2048, 2048)).toBe(false);
+    expect(s.x).toBeLessThan(2128); expect(s.banks).toBe(1);
+    expect(s.vx).toBeCloseTo(620 * Math.cos(angle * 2)); expect(s.vy).toBeCloseTo(620 * Math.sin(angle * 2));
+    expect(g.shots).toHaveLength(3);
+    for (const b of g.shots.slice(1)) { expect(b.split).toBeFalsy(); expect(b.hit.far).toBe(true); }
+    s.vx = 620; s.vy = 0; s.x = 2160;
+    expect(crossWall(g, s, 2048, 2048)).toBe(false); expect(s.banks).toBe(0);
+    s.x = 2160; expect(crossWall(g, s, 2048, 2048)).toBe(true);
+    expect(g.shots).toHaveLength(3);
+  }
+});
+
+test('落城のガントレットの石壁は敵弾を止め、味方の矢は通し、その後消える', () => {
+  const g = unique('gatekeeper');
+  run(g, 30, i => ({ skills: i === 0 ? 1 : 0 }));
+  const w = g.relics.walls[0]; expect(w.kind).toBe('stone');
+  const h = g.hero, start = h.hp;
+  const theirs = arrow(g, 102, -540, 'foe'), ours = arrow(g, 4, 480);
+  run(g, 21);
+  expect(theirs.life).toBeLessThan(0); expect(theirs.x).toBeGreaterThan(w.x);
+  expect(ours.x).toBeGreaterThan(w.x); expect(h.hp).toBe(start);
+  run(g, 174); expect(g.relics.walls).toHaveLength(0);
+  arrow(g, 102, -540, 'foe'); run(g, 21); expect(h.hp).toBeLessThan(start);
+});
+
+test('群鴉の弓は死体がないと発動せず、一体の骸で二羽まで。飛び立った鴉からは増えない', () => {
+  const g = unique('murder');
+  const prey = [foe(g, 'zombie', 240, 75, { still: true }), foe(g, 'zombie', 240, -75, { still: true })];
+  for (const f of prey) f.hp = 1;
+  const f = foe(g, 'zombie', 80);
+  kill(g, f, { dmg: 100, type: 'pierce' }, 0);
+  run(g, 18);
+  expect(g.shots.filter(s => s.look === 'raven')).toHaveLength(2);
+  expect(g.corpses(f.x, f.y, 40)).toHaveLength(0);
+  run(g, 72);
+  expect(prey.map(f => f.state)).toEqual(['dead', 'dead']);
+  expect(g.takeFx().filter(e => e.k === 'crows')).toHaveLength(1);
+  expect(g.shots).toHaveLength(0);
+});
+
+test('千刃の剣は七本までの足跡を一度だけ使って、旋回斬りの外から後ろを刺す', () => {
+  const g = unique('thousand');
+  for (let i = 0; i < 10; i++) kill(g, foe(g, 'zombie', -270, -10 + i * 2), { dmg: 100, type: 'cut' }, 0);
+  const target = foe(g, 'zombie', -154, 0, { still: true, hp: 9999 });
+  run(g, 4); expect(g.relics.swords).toHaveLength(7);
+  run(g, 75, i => ({ skills: i === 0 ? 1 : 0 }));
+  expect(g.relics.swords).toHaveLength(0); expect(target.hp).toBeLessThan(target.max);
+});
+
+test('渡し守の銅貨は自分が投げた槍を狙い直して渡る。行き先までの敵も貫く', () => {
+  const g = unique('farecoin', 'spear'), h = g.hero;
+  run(g, 60, i => ({ skills: i === 0 ? 1 : 0 }));
+  const p = g.stuck[0]; expect(p.x - h.x).toBeGreaterThan(300);
+  const target = foe(g, 'zombie', 146, 0, { still: true, hp: 9999 });
+  run(g, 40, i => ({ ax: p.x, ay: p.y, skills: i === 0 ? 1 : 0 }));
+  expect(g.stuck).toHaveLength(0);
+  expect(Math.hypot(h.x - p.x, h.y - p.y)).toBeLessThan(12);
+  expect(target.hp).toBeLessThan(target.max);
+});

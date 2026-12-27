@@ -5,7 +5,7 @@ import { FOES } from './foes';
 import { foeXp } from './scale';
 import { makeItem } from './gear';
 import { UNIQUES, UNIQUE_IDS } from './uniques';
-import { GIFTS } from './virtues';
+import { FIRST, GIFTS, giftsOf, spoilsOf } from './rewards';
 import { circle, foeStrike } from './combat';
 
 export function foeDied(g: Game, f: Foe): void {
@@ -37,16 +37,26 @@ export function loot(g: Game, f: Foe): void {
   const { rng } = g, luck = g.luck();
   if (f.rank === 3) {
     // 主：傾向の決まった固有装備か逸品と、素材を必ず落とす。
-    const own = UNIQUE_IDS.filter((id) => UNIQUES[id].boss === f.boss), first = !g.flags[`slain:${f.boss}`], gifts = GIFTS[f.boss ?? ''] ?? [];
-    if (own.length && (first || rng.chance(0.45))) g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, unique: rng.pick(own) }));
+    const own = UNIQUE_IDS.filter((id) => UNIQUES[id].boss === f.boss), first = !g.flags[`slain:${f.boss}`], gifts = [...(GIFTS[f.boss ?? ''] ?? []), ...giftsOf(g.zone.id)];
+    if (own.length && (first || rng.chance(0.45))) g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, unique: rng.pick(own), gifts }));
     for (let i = 0; i < 2; i++) g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, rank: 2, gifts }));
-    g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, rank: 1, kind: 'weapon', gifts }));
+    g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, rank: 1, base: g.family(), gifts }));
     rollMats(g, f, 9);
     return;
   }
   const q = (f.horde ? 0.45 : 1) * (FOES[f.kind].xp ?? 1);
   if (rng.chance(0.16 * q) || f.rank === 2) rollMats(g, f, f.rank === 2 ? 4 : 1);
-  if (rng.chance([0.055 * q, 0.55, 1][f.rank])) g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, luck, ...(f.rank === 2 ? { rank: rng.chance(0.3 + luck * 0.2) ? 2 : 1 } : {}) }));
+  // 最初の農地で、使っている武器と同じ種類の良品を一つだけ保証する。
+  if (!g.flags.firstFind && !f.horde && g.zone.id === 'field') {
+    g.flags.firstFind = 1;
+    const base = g.family(), it = makeItem(rng, { level: f.level, rank: 1, base });
+    it.virtues = [rng.pick(FIRST[base])];
+    g.dropItem(f.x, f.y, it);
+  } else if (rng.chance([0.055 * q, 0.62, 1][f.rank])) {
+    const rank = f.rank === 2 ? rng.chance(0.4 + luck * 0.2) ? 2 : 1 : undefined;
+    const base = f.rank && rng.chance(0.3) ? g.family() : undefined;
+    g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, luck, gifts: spoilsOf(g.zone.id, f.kind), rank, base }));
+  }
   if (rng.chance((f.rank === 2 ? 0.045 : f.rank === 1 ? 0.012 : 0.001) * (1 + luck))) dropUnique(g, f.x, f.y, f.level);
   if (rng.chance(f.rank ? 0.5 : 0.045)) g.dropOrb(f.x, f.y);
 }
@@ -54,7 +64,8 @@ export function loot(g: Game, f: Foe): void {
 /** 主の持ち物でない固有装備を一つ落とす。まだ持っていない物を選びやすい。 */
 export function dropUnique(g: Game, x: number, y: number, level: number): void {
   const pool = UNIQUE_IDS.filter((id) => !UNIQUES[id].boss && UNIQUES[id].from <= level + 1);
+  if (!pool.length) return;
   const fresh = pool.filter((id) => !g.found.has(id));
   const id = g.rng.pick(fresh.length && g.rng.chance(0.75) ? fresh : pool);
-  if (id) g.dropItem(x, y, makeItem(g.rng, { level, unique: id }));
+  if (id) g.dropItem(x, y, makeItem(g.rng, { level, unique: id, gifts: giftsOf(g.zone.id) }));
 }

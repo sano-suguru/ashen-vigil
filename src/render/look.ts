@@ -25,7 +25,7 @@ export const gradeOf = (it: Item): number => Math.min(3, Math.floor(it.level / 1
 export const armOf = (it: Item | undefined): string => (it?.unique && ARMS[it.unique] ? it.unique : `${familyOf(it)}${it ? gradeOf(it) : 0}`);
 export function gearOf(g: Game): Gear {
   const q = g.gear, t = (k: 'head' | 'body' | 'hands' | 'feet'): number => (q[k] ? gradeOf(q[k]) : 0);
-  return { arm: armOf(q.weapon), fam: g.family(), tier: t2(q.weapon), head: (q.head?.base ?? 'none') as Gear['head'], headTier: t('head'), body: (q.body?.base ?? 'none') as Gear['body'], bodyTier: t('body'), hands: t('hands'), feet: t('feet') };
+  return { arm: armOf(q.weapon), fam: g.family(), tier: t2(q.weapon), head: (q.head?.base ?? 'none') as Gear['head'], headTier: t('head'), body: (q.body?.base ?? 'none') as Gear['body'], bodyTier: t('body'), hands: t('hands'), feet: t('feet'), helm: q.head?.unique, coat: q.body?.unique, gloves: q.hands?.unique, boots: q.feet?.unique };
 }
 const t2 = (it: Item | undefined): number => (it ? gradeOf(it) : 0);
 
@@ -33,6 +33,10 @@ const t2 = (it: Item | undefined): number => (it ? gradeOf(it) : 0);
 export function heroShown(g: Game, cam: number, time: number): Sprite {
   const h = g.hero, a = h.act;
   let dir = h.heading, pose: Pose = h.moving ? 'walk' : 'idle', f = h.moving ? Math.floor(h.walk * 6) : Math.floor(time * 1.6);
+  if (h.moving && g.family() === 'sword') {
+    const d = Math.round((Math.atan2(h.wy, h.wx) - dir) * 2 / Math.PI);
+    pose = (['walk', 'left', 'back', 'right'] as const)[(d + 4) % 4];
+  }
   if (h.dead > 0) { pose = 'down'; f = 0; } else if (a) {
     dir = a.dir;
     const swung = a.fired ? (a.t < a.hitAt + 0.07 ? 1 : a.t < a.hitAt + 0.19 ? 2 : 3) : 0;
@@ -46,7 +50,7 @@ export function heroShown(g: Game, cam: number, time: number): Sprite {
         pose = (a.pose in POSE_N ? a.pose : 'attack') as Pose; f = pose === 'bash' ? Math.min(1, swung) : pose === 'dodge' ? (a.fired ? 1 : 0) : pose === 'block' || pose === 'spin' ? 0 : swung;
         if (pose === 'spin') { if (a.fired) dir += a.t * 22; }
     }
-  } else if (h.hurtT > 0.12) { pose = 'hurt'; f = 0; }
+  } else if (h.buffs.block > 0) { pose = 'block'; f = 0; } else if (h.hurtT > 0.12) { pose = 'hurt'; f = 0; }
   return warriorFigure(g.origin, viewStep(worldStep(dir), cam), pose, f, gearOf(g));
 }
 

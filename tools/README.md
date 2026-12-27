@@ -41,7 +41,7 @@
 |---|---|
 | `npm run shots -- gallows@boss,home 140` | 場所（`@` の後に印・触れる物の id・`boss`）と時刻を決めて撮り、`tools/out/shots/` に置く。人に見せる時は `--scale 2` |
 | `npm run sheets -- effects` | 同じ条件のコマを一枚に並べて `tools/out/sheets/` に置く。技の動き `effects`・装備の特別な効果 `virtues`・振り `swings`・出自と武器 `heroes`・武器 `weapons`・主 `bosses`・主一体の型 `boss --only headsman`・予兆 `tells`・主の間 `arena`・小物 `props`・アイコン `icons`。`--dark` で夜、`--noglow` で光を切り、`--nolabel` で名前を隠す。`tells` は `--zoom 1` で引いて撮れる |
-| `npm run bench:draw` | ブラウザで、敵 0 体と 100 体の時の描画の時間を測る |
+| `npm run bench:draw` | ブラウザで、敵 0 体と 100 体の時の描画の時間を測る。ソフトウェア描画で 15 秒間に十分なコマが得られない場合は `npm run bench:draw -- --frames 80 --width 800 --height 450` で時刻と立ち位置を固定して同数描く。異なる条件の値は比較しない |
 
 開発サーバーでは、題の画面を飛ばす `?zone=gallows&origin=hunter&seed=42` と、いまのゲームを読む `window.lychgate` が使える。
 

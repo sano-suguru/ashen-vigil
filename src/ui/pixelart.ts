@@ -117,8 +117,8 @@ export function installPixelArt(): void {
   root.setProperty('--crosshair', `url(${crosshair()}) 11 11, crosshair`);
 }
 
-/** 画面の大きさから UI の拡大率（整数）を決める。 */
+/** 小さい文字を残したまま 720p と 900p の間で急に倍にしない。 */
 export function uiScale(): number {
   // 760×420 を UI の 1 倍の画面とみなす（900p で 2 倍、1440p で 3 倍）。
-  return Math.max(1, Math.min(4, Math.floor(Math.min(window.innerWidth / 760, window.innerHeight / 420))));
+  return Math.max(1, Math.min(4, Math.floor(2 * Math.min(window.innerWidth / 760, window.innerHeight / 420)) / 2));
 }

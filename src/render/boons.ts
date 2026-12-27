@@ -47,6 +47,21 @@ export const billCel = (f: number): Cel | null => { const g = f % 8; return cel(
 const JACK = [['.k.....k.', '.kk...kk.', '.kkk.kkk.', '..kkkkk..', '...khkkb.', '..kkkk...', '.kk......'], ['.........', '....kkb..', '.kkkkkkk.', 'kkkkkkkkk', 'kk.khk.kk', 'k..kk...k', '..kk.....']];
 
 export const BOONS: Record<string, Strike> = {
+  // 角笛に応じる二人は互いに走り抜ける。残像を重ねると、人数も危険な位置も読めなくなる。
+  chargeLine: { n: 10, fps: 22, turn: 16, reach: () => 126, up: 46,
+    air(s, f) {
+      const w = Math.min(1, (9.7 - f) * 0.4, (f + 1) * 0.38);
+      s.model(mono(hero(SOLDIER, 'shield', 'walk', f % 4, 1, 'spear'), [0xe6e7c4, 0x899c80, 0x505542, 0x31322f]), [f * 20 - 88, 0, 1], -1.5708, 0, w);
+    } },
+  riverCoin: { n: 9, fps: 21, turn: 1, reach: () => 24, up: 25,
+    air(s, f) { coin(s, [0, 0, 18 - f * f / 5], f); },
+    ground(s, f) {
+      for (const q of [0, 3]) {
+        const r = 3 + f * 2 - q;
+        if (r > 0) s.plane(0, 0, 0, r + 1, (x, y, X, Y) =>
+          Math.abs(Math.hypot(x,y) - r) < 1 && dith(X,Y,1 - f / 11) ? (q ? 0x2b4a56 : 0xaccac5) : 0);
+      }
+    } },
   again: { n: 7, fps: 15, turn: 16, reach: () => 34, up: 58, front: -6, // 二度死んだ兵：同じ一打をなぞる、紫がかった兵の影。振り終えると網目に崩れる
     ground(s, f) { s.plane(0, 0, 0, 32, (x, y, X, Y) => (Math.hypot(x - 13, y + 15) < 11 && dith(X, Y, 0.7 - f * 0.09) ? 0x181022 : 0)); },
     air(s, f) { s.model(mono(hero(SOLDIER, 'shield', 'attack', Math.min(2, f >> 1), 1, 'sword'), [0xc8b0f0, 0x8268b0, 0x4c386e, 0x241a36]), [13, -15, 0], -1.5708, 0, at4(f, [0.8, 1, 1, 0.95, 0.75, 0.5, 0.25])); } },

@@ -2,6 +2,7 @@
 import type { Game } from './game';
 import type { Foe, Hit, Wound } from './types';
 import { circle, strike, hitFoe } from './combat';
+import { relicKill, relicWound } from './relics';
 import { virtueOnHit, virtueOnHurt, virtueOnKill } from './virtues';
 import { hypot } from '../core/math';
 
@@ -9,7 +10,7 @@ export function onHeroHit(g: Game, f: Foe, h: Hit, dmg: number, crit: boolean): 
   g.tally.dealt += dmg; g.probe?.(f, h, dmg);
   if (!h.far) { g.focus = f.id; g.focusT = 5; }
   if (h.basic) g.gainSpirit(4 + g.stats.spiritHit);
-  virtueOnHit(g, f, h);
+  virtueOnHit(g, f, h); relicWound(g, f, h);
   if (h.type === 'holy' && g.flag('holymark')) f.mark = Math.max(f.mark, 2.5);
   if (f.traits.includes('calling') && f.hp > 0 && f.hp < f.max * 0.5 && !f.cds.called) { f.cds.called = 999; g.fx({ k: 'horn', x: f.x, y: f.y }); for (let i = 0; i < 3; i++) g.rise('zombie', f.x + g.rng.range(-60, 60), f.y + g.rng.range(-60, 60), f.level, f); }
   if (g.flag('execute') && f.rank === 0 && f.hp > 0 && f.hp < f.max * 0.2 && !h.far) { f.hp = 0; g.fx({ k: 'execute', x: f.x, y: f.y }); }
@@ -22,7 +23,7 @@ export function onHeroHit(g: Game, f: Foe, h: Hit, dmg: number, crit: boolean): 
 }
 
 export function onHeroKill(g: Game, f: Foe, h: Hit): void {
-  virtueOnKill(g, f, h);
+  virtueOnKill(g, f, h); relicKill(g, f, h);
   if (g.flag('killrush')) g.buff('rush', 4);
   const near = (r: number) => g.foesNear(f.x, f.y, r).filter((q) => q !== f && q.state !== 'dead');
   if (g.flag('firespread') && f.burnT > 0) for (const q of near(80)) { q.burn = Math.max(q.burn, f.burn * 0.8); q.burnT = 4; }

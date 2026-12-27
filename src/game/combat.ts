@@ -1,3 +1,6 @@
+import { wornHurt } from './accessories';
+import { contact, struck } from './weapon-tech';
+import { blocked, facesShield } from './shield';
 // 当たりと傷。主人公・仲間・罠の一打は hitFoe に、敵の一打は foeStrike に集まる。
 import { hypot } from '../core/math';
 import type { Game } from './game';
@@ -54,9 +57,10 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (f.state === 'dead' || f.hidden) return 0;
   const def = FOES[f.kind], st = g.stats, dir = Math.atan2(f.y - fy, f.x - fx);
   if (f.immune > 0) { g.fx({ k: 'clang', x: f.x, y: f.y, z: 16, a: dir }); return 0; }
-  let k = 1 + (def.weak?.[h.type] ?? 0);
+  h = contact(g, f, h, dir);
+  let k = 1 + (f.cds.shatter > 0 ? Math.max(0, def.weak?.[h.type] ?? 0) : def.weak?.[h.type] ?? 0);
   // 盾や門扉は、正面からの一打を受け止める。背か、崩れた時に通る。
-  if (f.guard > 0 && f.state !== 'stagger') {
+  if (!h.bypass && !(f.cds.shatter > 0) && f.guard > 0 && f.state !== 'stagger') {
     const d = dir + Math.PI - f.heading;
     if (Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) < 1.15) k *= 1 - f.guard;
   }
@@ -68,7 +72,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (f.oil > 0 && g.flag('oildmg')) edge += 0.25;
   if (g.flag('fardmg')) edge += 0.25 * Math.max(0, Math.min(1, (hypot(f.x - g.hero.x, f.y - g.hero.y) - 60) / 260));
   k *= edge;
-  if (f.traits.includes('hard') && h.type !== 'blunt') k *= 0.75;
+  if (!(f.cds.shatter > 0) && f.traits.includes('hard') && h.type !== 'blunt') k *= 0.75;
   if (f.traits.includes('unquiet') && h.type === 'holy') k *= 1.4;
   if (f.traits.includes('warded')) k *= 0.8;
   const crit = duelHit(g, h, f) || g.rng.next() < (h.crit ?? 0) + (h.far ? 0 : st.crit / 100) + (f.state === 'stagger' ? g.flag('stagcrit') * 0.2 : 0) + (f.root > 0 ? g.flag('snare-crit') * 0.35 : 0);
@@ -97,6 +101,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
     if (f.poise <= 0) stagger(g, f);
   }
   if (h.leech || (st.leech > 0 && !h.far)) g.heal(Math.min(dmg, f.max) * ((h.leech ?? 0) + (h.far ? 0 : st.leech / 100)) * drainK(g.level), true);
+  struck(g, f, h);
   h.onHit?.(g, f, dmg);
   onHeroHit(g, f, h, dmg, crit);
   if (f.hp <= 0) kill(g, f, h, dir);
@@ -125,28 +130,38 @@ export function kill(g: Game, f: Foe, h: Hit, dir: number): void {
 }
 
 /** 敵の一打の相手（主人公・仲間・置いた物）。 */
-export function foeStrike(g: Game, f: Foe | null, s: Shape, dmg: number, type: Wound, o: { push?: number; heavy?: boolean; slow?: number; burn?: number; rot?: number; root?: number; walls?: number; /** 主人公には当てない（同じ一打をもう受けた、印の内にいる）。 */ spare?: boolean } = {}): boolean {
+export function foeStrike(g: Game, f: Foe | null, s: Shape, dmg: number, type: Wound, o: { incoming?: number; push?: number; heavy?: boolean; slow?: number; burn?: number; rot?: number; root?: number; walls?: number; /** 主人公には当てない（同じ一打をもう受けた、印の内にいる）。 */ spare?: boolean } = {}): boolean {
   let any = false;
   const h = g.hero, k = (f?.dmgK ?? 1);
   if (!o.spare && h.dead <= 0 && inShape(s, h.x, h.y, h.r - 1)) any = hurtHero(g, dmg * k, type, s.x, s.y, { ...o, foe: f });
-  for (const a of g.allies) if (inShape(s, a.x, a.y, a.r)) { hurtAlly(g, a, dmg * k); any = true; }
+  for (const a of g.allies) if (inShape(s, a.x, a.y, a.r)) { if (a.hp > 0) a.killer = f?.id; hurtAlly(g, a, dmg * k); any = true; }
   if (f?.horde || o.walls) for (const b of g.structsNear(s.x, s.y, s.r + 50)) if (inShape(s, b.x, b.y, Math.max(14, b.r))) { hurtStruct(g, b, dmg * k * (o.walls ?? 1)); any = true; }
   if (f?.horde && g.horde && inShape(s, g.horde.x, g.horde.y, 40)) { g.hurtLamp(dmg * k); any = true; }
   return any;
 }
 
-export function hurtHero(g: Game, raw: number, type: Wound, fx: number, fy: number, o: { push?: number; heavy?: boolean; slow?: number; burn?: number; rot?: number; root?: number; foe?: Foe | null; dot?: boolean } = {}): boolean {
+export function hurtHero(g: Game, raw: number, type: Wound, fx: number, fy: number, o: { incoming?: number; push?: number; heavy?: boolean; slow?: number; burn?: number; rot?: number; root?: number; foe?: Foe | null; dot?: boolean } = {}): boolean {
   const h = g.hero, st = g.stats;
   if (h.dead > 0) return false;
   if (!o.dot && h.ghost > 0) { g.dodged(o.foe ?? null); return false; }
   const hard = HARDNESS[g.hard], lvl = o.foe?.level ?? g.zoneLevel();
   let d = raw * hard.dmg * (1 + g.depth * DEPTH.dmg) * (1 + st.taken / 100);
+  const incoming = o.incoming ?? Math.atan2(fy - h.y, fx - h.x);
+  const guard = !o.dot && (o.incoming !== undefined || fx !== h.x || fy !== h.y) && facesShield(g, Math.cos(incoming), Math.sin(incoming));
   if (o.dot) d *= 1 - Math.min(0.6, st.resist / 100);
   else {
     d *= 1 - armorCut(st.armor, lvl);
     if (type === 'fire' || type === 'holy' || type === 'taint') d *= 1 - Math.min(0.6, st.resist / 100);
     // 盾：前からの一打を軽くする。
-    if (g.family() === 'sword') { const q = Math.atan2(fy - h.y, fx - h.x) - h.aim; if (Math.abs(Math.atan2(Math.sin(q), Math.cos(q))) < 1.1) d *= 0.75; }
+    if (guard) {
+      d *= 0.75;
+      blocked(g, incoming);
+      const f = o.foe;
+      if (f && f.rank < 2 && !o.heavy && o.incoming === undefined && hypot(f.x - h.x, f.y - h.y) < f.r + 52) {
+        f.vx += Math.cos(incoming) * 55; f.vy += Math.sin(incoming) * 55;
+        f.stop = Math.max(f.stop, 2);
+      }
+    }
     if (h.act?.armor) d *= 0.7;
   }
   d = onHeroHurt(g, d, type, o);
@@ -156,15 +171,16 @@ export function hurtHero(g: Game, raw: number, type: Wound, fx: number, fy: numb
   h.lastHitT = 0;
   if (!o.dot) {
     h.hurtT = 0.25;
-    const a = Math.atan2(h.y - fy, h.x - fx);
-    if (o.push && !h.act?.armor) { h.vx += Math.cos(a) * o.push; h.vy += Math.sin(a) * o.push; }
+    const a = incoming + Math.PI;
+    const still = wornHurt(g, o.foe ?? null, d, o.push ?? 0);
+    if (o.push && !still && !h.act?.armor) { const push = o.push * (guard ? 0.55 : 1); h.vx += Math.cos(a) * push; h.vy += Math.sin(a) * push; }
     if (o.slow) h.statuses.slow = Math.max(h.statuses.slow, o.slow);
     if (o.root) h.statuses.root = Math.max(h.statuses.root, o.root);
     if (o.burn) { h.statuses.burn = 3; h.statuses.burnDps = Math.max(h.statuses.burnDps, o.burn); }
     if (o.rot) { h.statuses.rot = 5; h.statuses.rotDps = Math.max(h.statuses.rotDps, o.rot); }
     // 重い一打だけがのけぞらせる。のけぞりの間は無敵が続き、二度続けては倒されない。
     if (o.heavy && !h.act?.armor && h.hp > 0) g.heroStagger(a);
-    g.fx({ k: 'hurt', x: h.x, y: h.y, a, n: d, type, r: o.heavy ? 1 : 0 });
+    g.fx({ k: 'hurt', x: h.x, y: h.y, a, n: d, type, r: o.heavy ? 1 : 0, text: guard ? 'shield' : '' });
     g.tally.hurt += d;
   }
   if (h.hp <= 0) g.heroDown(o.foe ?? null);

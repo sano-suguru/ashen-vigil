@@ -20,9 +20,9 @@ import { SKILLS } from './game/skills';
 import { makeLogo } from './ui/logo';
 import { btn, el } from './ui/dom';
 import { Ui } from './ui/ui';
-import { itemIcon } from './ui/describe';
+import { portrait } from './ui/portrait';
 import { loadSettings } from './settings';
-import { dropSlot, readSlot, SLOT_COUNT, slotInfo, sweepOld, writeSlot } from './save-slots';
+import { dropSlot, readSlot, SLOT_COUNT, slotInfo, writeSlot } from './save-slots';
 import { Smooth } from './smooth';
 import { makeLapse, type Lapse, type LapseKind } from './lapse';
 import { deepen } from './game/spots';
@@ -94,10 +94,20 @@ function titleScreen(): void {
 function back(): void { const t = setInterval(() => { if (game) clearInterval(t); else if (!ui.open) { clearInterval(t); titleScreen(); } }, 60); }
 function originScreen(at: number): void {
   let pick: OriginId = 'knight', hard = 1;
+  // 同じ戦装束を毎回焼き直すと、難しさを変えるだけでも引っかかる。
+  const portraits = ORIGIN_IDS.map(origin => portrait(new Game({ seed: 1, origin })));
   ui.custom('origin', 'あなたは、何者だったか', (b) => {
     b.append(
-      el('div', 'cand', ...ORIGIN_IDS.map((id) => btn([itemIcon(new Game({ seed: 1, origin: id }).gear.weapon!), el('span', 'nm', ORIGINS[id].name, el('span', 'small', ORIGINS[id].desc))], () => { pick = id; ui.refresh(); }, id === pick ? 'sel' : ''))),
-      el('div', 'small', '違うのは、最初の装備と技だけ。後からどの戦い方にも移れる。'),
+      el('div', 'cand', ...ORIGIN_IDS.map((id, i) => {
+        const o = ORIGINS[id];
+        const option = btn([portraits[i], el('span', 'nm', o.name, el('span', 'small gold', o.arms), el('span', 'small', o.desc))],
+          () => { pick = id; ui.refresh(); }, id === pick ? 'sel' : '');
+        option.setAttribute('aria-pressed', String(id === pick));
+        return option;
+      })),
+      el('div', 'past', el('div', 'tx', ORIGINS[pick].past),
+        el('div', 'small gold', '最初の技　' + ORIGINS[pick].skills.map(k => SKILLS[k].name).join(' ・ ')),
+        el('div', 'small', 'どの出自でも、武器と技は後から自由に替えられる。')),
       btn(el('span', 'nm', `難しさ：${HARDNESS[hard].name}`, el('span', 'small', `${HARDNESS[hard].desc}遊んでいる間も変えられる。`)), () => { hard = (hard + 1) % HARDNESS.length; ui.refresh(); }),
       btn('起き上がる', () => { ui.closePanel(true); const g = new Game({ seed: +(query.get('seed') ?? 0) || (Math.random() * 2 ** 31) >>> 0, origin: pick, hard }); g.enter('home'); begin(g, at); play('fall'); }, 'main'),
       btn('戻る', () => titleScreen()));
@@ -259,7 +269,6 @@ function titleFrame(real: number): void {
 
 for (const e of ['pagehide', 'visibilitychange'] as const) window.addEventListener(e, () => { if (game && (e === 'pagehide' || document.hidden)) writeSlot(slot, game); });
 
-sweepOld();
 if (import.meta.env.DEV && query.has('zone')) {
   // 検査の道具のための入口：?zone=区画&seed=数&origin=出自
   const g = new Game({ seed: +(query.get('seed') ?? 42), origin: (query.get('origin') ?? 'knight') as OriginId }); g.enter('home'); if (query.get('zone') !== 'home') g.enter(query.get('zone')!);

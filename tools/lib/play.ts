@@ -125,7 +125,7 @@ export class Player {
     if (!bot.falls || !g.structs.some((b) => b.kind === 'smithy' && b.hp > 0)) this.construct();
     if (g.structs.some((b) => b.kind === 'smithy' && b.hp > 0)) {
       const pref = [...plan.lines], aim = pref.map((l) => ({ blade: 'steel', weight: 'steel', string: 'steel', ash: 'fire', light: 'holy', rot: 'taint', bone: 'wall', wind: 'breath' } as Record<string, string>)[l]).filter(Boolean);
-      const want = commissions(g).find((id) => { const u = UNIQUES[id]; return !g.found.has(id) && plan.skills.some(([s]) => s === u.skill) && (u.kind !== 'weapon' || u.base === g.gear.weapon!.base || g.level > 8); });
+      const want = commissions(g).find((id) => { const u = UNIQUES[id]; return !g.found.has(id) && plan.skills.some(s => s === u.skill) && (u.kind !== 'weapon' || u.base === g.gear.weapon!.base || g.level > 8); });
       if (want) commission(g, want);
       for (const { slot, kind } of SLOTS) {
         const it = g.gear[slot], base = kind === 'weapon' ? g.gear.weapon!.base : undefined;

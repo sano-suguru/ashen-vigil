@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Fx, SlotName } from '../../src/game/types';
 import { arena, foe, learn, run, wear } from '../helpers/game';
-import { GIFTS, VIRTUES, VIRTUE_IDS, virtuesFor } from '../../src/game/virtues';
+import { GIFTS, REGIONAL } from '../../src/game/rewards';
+import { VIRTUES, VIRTUE_IDS, virtuesFor, compatible } from '../../src/game/properties';
+import { PROOFS } from '../helpers/traits';
 import { UNIQUES } from '../../src/game/uniques';
 import { BASES, itemName, makeItem } from '../../src/game/gear';
-import { AIMS, forge, imbue } from '../../src/game/craft';
+import { AIMS, forge, change, engrave, temper, smithGift } from '../../src/game/craft';
 import { hurtHero, kill } from '../../src/game/combat';
 import { Rng } from '../../src/core/rng';
 import { SKILLS } from '../../src/game/skills';
@@ -14,7 +16,7 @@ import { BOONS } from '../../src/render/boons';
 import { STRIKES } from '../../src/render/strikes';
 
 const SLOT: Record<string, [string, SlotName]> = { weapon: ['sword', 'weapon'], hands: ['gauntlets', 'hands'], feet: ['boots', 'feet'], body: ['mail', 'body'], head: ['helm', 'head'], ring: ['ring', 'ring1'], amulet: ['charm', 'amulet'] };
-const bearing = (id: string): Game => { const g = arena(); g.level = 20; const [base, slot] = SLOT[VIRTUES[id].kinds[0]]; if (slot !== 'weapon') wear(g, 'sword'); wear(g, base, slot, { virtue: id }); g.hero.hp = g.stats.hp; g.hero.spirit = g.stats.spirit; g.takeFx(); return g; };
+const bearing = (id: string): Game => { const g = arena(); g.level = 20; const [base, slot] = SLOT[VIRTUES[id].kinds[0]]; if (slot !== 'weapon') wear(g, 'sword'); wear(g, base, slot, { virtues: [id] }); g.hero.hp = g.stats.hp; g.hero.spirit = g.stats.spirit; g.takeFx(); return g; };
 /** 動かしながら合図を集める。 */
 const watch = (g: Game, ticks: number, o: Parameters<typeof run>[2] = {}): Fx[] => { const out: Fx[] = []; for (let i = 0; i < ticks; i++) { run(g, 1, typeof o === 'function' ? o(i) : o); out.push(...g.takeFx()); } return out; };
 const COMBO = 80;
@@ -55,31 +57,68 @@ const PROOF: Record<string, () => boolean> = {
 };
 
 describe('装備に宿る特別な効果', () => {
-  it('固有でない装備に20種以上あり、固有装備には宿らない', () => {
-    expect(VIRTUE_IDS.length).toBeGreaterThanOrEqual(20);
-    const rng = new Rng(3);
-    for (let i = 0; i < 40; i++) { const it = makeItem(rng, { level: 10, rank: 2 }); expect(VIRTUES[it.virtue!].kinds).toContain(it.kind); }
-    expect(makeItem(rng, { level: 10, unique: 'thousand' }).virtue).toBeUndefined();
+  it('全ての抽選枠に出番があり、同じ枠・相容れない挙動は重ならない', () => {
+    expect(VIRTUE_IDS.length).toBeGreaterThanOrEqual(80);
+    expect(new Set(VIRTUE_IDS).size).toBe(VIRTUE_IDS.length);
+    expect(new Set(Object.values(VIRTUES).map(v => v.label)).size).toBe(VIRTUE_IDS.length);
+    const rng = new Rng(3), found = new Set<string>();
+    let surprise = 0, triple = 0;
+    for (let i = 0; i < 9600; i++) {
+      const it = makeItem(rng, { level: 10, rank: i % 3 });
+      if (it.rank === 1 && it.virtues.length !== 1 || it.rank === 2 && it.virtues.length < 2) throw new Error(itemName(it));
+      if (it.rank === 0 && it.virtues.length) surprise++;
+      if (it.rank === 2 && it.virtues.length === 3) triple++;
+      for (const [n, id] of it.virtues.entries()) {
+        if (!compatible(id, it.virtues.slice(0, n)) || !virtuesFor(it.kind, undefined, BASES[it.base].fam).includes(VIRTUES[id])) throw new Error(itemName(it) + ' ' + id);
+        found.add(id);
+      }
+    }
+    expect(surprise).toBeGreaterThan(250); expect(surprise).toBeLessThan(512);
+    expect(triple).toBeGreaterThan(60); expect(triple).toBeLessThan(230);
+    expect(found).toEqual(new Set(VIRTUE_IDS));
+    for (const unique in UNIQUES) {
+      const u = UNIQUES[unique], variants = new Set<string>();
+      for (let i = 0; i < 12; i++) {
+        const it = makeItem(rng, { level: 10, unique });
+        expect(it.virtues.length).toBe(1);
+        expect(u.exclude ?? []).not.toContain(it.virtues[0]); variants.add(it.virtues[0]);
+      }
+      expect(variants.size, unique).toBeGreaterThan(1);
+      expect(makeItem(rng, { level: 10, unique, source: 'smith' }).virtues).toEqual([]);
+    }
   });
-  it.each(VIRTUE_IDS.map((id) => [id]))('%s：起こすと、敵か自分に目に見える変化がある', (id) => { expect(PROOF[id]?.()).toBe(true); });
+  it.each(VIRTUE_IDS.map((id) => [id]))('%s：起こすと、敵か自分に目に見える変化がある', (id) => { expect((PROOF[id] ?? PROOFS[id])?.()).toBe(true); });
   it('起こす絵はすべて実在し、技の絵を借りない', () => {
     const used = [...readFileSync(new URL('../../src/game/virtues.ts', import.meta.url), 'utf8').matchAll(/art: '(\w+)'/g)].map((m) => m[1]);
     expect(used.length).toBeGreaterThan(15);
     for (const a of used) { expect(BOONS[a] ?? STRIKES[a], a).toBeDefined(); expect(a in SKILLS, `${a} は技の絵`).toBe(false); }
   });
   it('主ごとの傾向は実在する効果で、どの主の逸品にも偏って付く', () => {
-    for (const [boss, list] of Object.entries(GIFTS)) for (const id of list) expect(VIRTUES[id], `${boss}:${id}`).toBeDefined();
+    for (const [boss, list] of Object.entries({ ...REGIONAL, ...GIFTS })) for (const id of list) expect(VIRTUES[id], `${boss}:${id}`).toBeDefined();
     for (const u of Object.values(UNIQUES)) if (u.boss) expect(GIFTS[u.boss], u.boss).toBeDefined();
-    const rng = new Rng(5), n = (gifts?: readonly string[]): number => { let k = 0; for (let i = 0; i < 300; i++) if (GIFTS.headsman.includes(makeItem(rng, { level: 6, rank: 2, gifts }).virtue!)) k++; return k; };
+    const rng = new Rng(5), n = (gifts?: readonly string[]): number => { let k = 0; for (let i = 0; i < 300; i++) if (makeItem(rng, { level: 6, rank: 2, gifts }).virtues.some(id => GIFTS.headsman.includes(id))) k++; return k; };
     expect(n(GIFTS.headsman)).toBeGreaterThan(n() * 2);
   });
-  it('鍛冶で束を選ぶとその束の効果が付き、手にした効果は選んで移せる', () => {
-    const g = arena(); g.level = 10; g.store.iron = g.store.dust = 9999;
-    for (const a of AIMS) for (const base in BASES) { const it = forge(g, base, a.id), pool = virtuesFor(BASES[base].kind, a.id); if (it && pool.length) expect(pool.map((v) => v.id)).toContain(it.virtue); }
-    const it = makeItem(g.rng, { level: 10, base: 'boots', kind: 'feet', rank: 0 }); g.flags = {};
-    expect(imbue(g, it, 'stubble')).toBe(false);
-    g.flags['virtue:stubble'] = 1; expect(imbue(g, it, 'stubble')).toBe(true); expect(itemName(it)).toBe('野焼きのレザーシューズ');
-    expect(imbue(g, it, 'gale')).toBe(false);
+  it('鍛冶は予告した細工の良品。現物の細工を保持し、打ち替えは最初の一枠だけ', () => {
+    const g = arena(); g.level = 10; g.store.iron = g.store.dust = 99990;
+    for (const a of AIMS) for (const base in BASES) {
+      const it = forge(g, base, a.id), pool = virtuesFor(BASES[base].kind, a.id, BASES[base].fam);
+      if (!it) continue;
+      if (pool.length) expect(pool.map(v => v.id)).toContain(it.virtues[0]);
+      expect(it.virtues).toEqual([smithGift(base, a.id).id]);
+      expect(VIRTUES[it.virtues[0]].foundOnly).toBe(false);
+      expect(it.rank).toBe(1);
+    }
+    const it = makeItem(g.rng, { level: 1, base: 'boots', rank: 2 });
+    it.virtues = ['stubble', 'rewind']; g.addItem(it);
+    expect(itemName(it)).toBe('野焼きのレザーシューズ');
+    expect(temper(g, it)).toBe(true);
+    expect(change(g, it, 0, 'wall') || change(g, it, 0, 'breath')).toBe(true);
+    const stock = { ...g.store };
+    expect(change(g, it, 1, 'wall')).toBe(false);
+    expect(g.store).toEqual(stock);
+    expect(engrave(g, it, 'wall')).toBe(false);
+    expect(it.virtues).toEqual(['stubble', 'rewind']);
   });
 });
 

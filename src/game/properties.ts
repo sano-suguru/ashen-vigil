@@ -1,0 +1,170 @@
+// 装備の個体差。入手先と組み合わせの判定は、抽選・鍛冶の表示・戦利品の手掛かりで共有する。
+import type { Family, ItemKind, StatKey } from './types';
+import type { Rng } from '../core/rng';
+
+export interface Virtue {
+  id: string;
+  label: string;
+  weapon?: readonly Family[];
+  foundOnly?: boolean;
+  /** 名の頭に付く持ち主・土地・役目。同じ効果なら同じ頭になるので、落ちた時に名だけで分かる。 */
+  owner: string;
+  text: string;
+  kinds: readonly ItemKind[];
+  /** 鍛冶で狙う時の束（craft.ts の AIMS）。 */
+  aims: readonly string[];
+  /** この効果を好む組み立てが伸ばしている能力。自動プレイと色分けの物差しに使う。 */
+  like: StatKey;
+}
+const V = (id: string, label: string, owner: string, kinds: readonly ItemKind[], aims: readonly string[], like: StatKey, text: string, weapon?: readonly Family[], foundOnly = false): Virtue => ({ id, label, owner, text, kinds, aims, like, weapon, foundOnly });
+const blade: Family[] = ['sword', 'spear', 'mace', 'great'];
+const ranged: Family[] = ['bow', 'rite'];
+const weapon = (id: string, label: string, owner: string, families: Family[], like: StatKey, text: string): Virtue => V(id, label, owner, ['weapon'], [], like, text, families, true);
+const worn = (id: string, label: string, owner: string, kind: ItemKind, like: StatKey, text: string): Virtue => V(id, label, owner, [kind], [], like, text, undefined, true);
+const COMMON: readonly Virtue[] = [
+  // ── 武器
+  V('flame', '火炎', '火付け役の', ['weapon'], ['fire'], 'fire', '武器の攻撃と技が火のダメージになり、敵を燃やす。'),
+  V('hallow', '聖印', '聖堂騎士の', ['weapon'], ['holy'], 'holy', '武器の攻撃と技が聖のダメージになり、体勢の崩れた敵に印を刻む。'),
+  V('blight', '腐敗', '疫病村の', ['weapon'], ['taint'], 'taint', '武器の攻撃と技が穢れのダメージになり、敵を腐らせる。'),
+  V('rift', '地割れ', '石切り場の', ['weapon'], ['steel', 'wall'], 'blunt', '通常攻撃の三打目で、前へ地割れが走る。', blade),
+  V('second', '影打ち', '二度死んだ兵の', ['weapon'], ['steel', 'edge'], 'melee', '通常攻撃の三打目を、少し遅れて影がなぞる。', blade),
+  V('butcher', '血抜き', '屠殺人の', ['weapon'], ['edge'], 'bleed', '通常攻撃で血を流させ、三打目でその血を弾けさせる。流した血が多いほど強い。', blade),
+  V('gale', '飛ぶ斬撃', '風見塔の', ['weapon'], ['edge', 'breath'], 'cut', '通常攻撃の三打目で、刃の形の風が敵を貫いて飛ぶ。', blade),
+  // ── 手
+  V('shards', '骨片', '骨拾いの', ['hands'], ['steel'], 'poiseDmg', '体勢の崩れた敵を打つと、骨の破片が後ろの敵へ飛び散る。'),
+  V('piledriver', '杭打ち', '杭打ちの', ['hands'], ['steel', 'breath'], 'melee', '技を使った後の通常攻撃が、地を割る重い一打になる。'),
+  V('duel', '見切り', '決闘人の', ['hands', 'head'], ['edge'], 'crit', '敵の一打を引き付けて回避すると、次の一打が必ずクリティカルになり、敵を突き飛ばす。'),
+  V('knives', '投げナイフ', '曲芸師の', ['hands'], ['edge', 'hands'], 'shot', '通常攻撃の三打目に合わせて、離れた敵へ短剣を三本投げる。'),
+  V('gatewall', '盾の衝撃', '城門守りの', ['hands', 'body'], ['wall', 'steel'], 'armor', '前から打たれると、盾の形の衝撃で押し返す。4秒に一度。'),
+  // ── 足
+  V('stubble', '火の足跡', '野焼きの', ['feet'], ['fire'], 'fire', '回避した跡に火が残る。'),
+  V('landing', '着地の衝撃', '石運びの', ['feet'], ['steel', 'wall'], 'poiseDmg', '回避の終わりに地を踏み鳴らし、まわりの体勢を崩す。'),
+  V('caltrops', '鉄菱', '脱走兵の', ['feet'], ['hands', 'edge'], 'far', '回避を始めた所に鉄菱を撒く。踏んだ敵は足を取られ、血を流す。'),
+  V('sentry', '待ち伏せ', '歩哨の', ['feet'], ['breath', 'holy'], 'area', '1秒動かずにいると足場が固まり、次の技が二度出る。5秒に一度。'),
+  // ── 体
+  V('furnace', '炉の逆火', '炉守りの', ['body'], ['fire', 'wall'], 'fire', '大きなダメージを受けると、まわりへ火が噴き出す。5秒に一度。'),
+  V('window', '硝子の護り', '硝子職人の', ['body'], ['wall', 'holy'], 'hp', '体力が半分を切ると、色硝子の護りが体を包む。20秒に一度。'),
+  V('spines', '骨の棘', '串刺し人の', ['body'], ['wall', 'steel'], 'thorns', '四度打たれるごとに、体から骨の棘が四方へ飛ぶ。'),
+  V('pawned', '血の契約', '血を質に入れた者の', ['body'], ['taint', 'breath'], 'hp', '気力が足りない時は、体力を払って技を使える。払った技は強くなる。体力が四割を切る分は払えない。'),
+  // ── 頭
+  V('stray', 'さまよう魂', '迷い子の', ['head', 'ring'], ['holy', 'hands'], 'holy', '倒した敵の魂が、近くの別の敵へ飛んでいく。'),
+  V('belfry', '開戦の鐘', '鐘楼の', ['head'], ['holy', 'breath'], 'spirit', '気力が満ちた時に技を使うと、頭上の鐘が鳴り、まわりの体勢を崩す。'),
+  V('bounty', '賞金首', '賞金稼ぎの', ['head', 'amulet'], ['edge', 'breath'], 'dmg', '強い敵や遠くの敵に印が付く。その敵を倒すと、技のクールダウンがすべて終わる。'),
+  // ── 指輪
+  V('ossuary', '骨の爆発', '納骨堂の', ['ring'], ['steel', 'taint'], 'blunt', '自分の手で倒した敵の骨が弾け、まわりを打つ。'),
+  V('pyre', '火葬', '火葬人の', ['ring'], ['fire'], 'burn', '燃えている敵を倒すと、その場に炎が残る。'),
+  V('tally', '六体斬り', '数え役の', ['ring', 'amulet'], ['breath'], 'cdr', '敵を六体倒すごとに、次の技が気力を使わず、強くなる。'),
+  V('bloom', '根縛り', '沼守りの', ['ring'], ['taint'], 'rot', '腐っている敵を倒すと、骸から根が伸びて、まわりの敵の足を縛る。'),
+  // ── 首飾り
+  V('quack', '煙幕', '薬売りの', ['amulet'], ['wall', 'hands'], 'heal', '薬を飲むと煙が広がり、まわりの敵を押し返す。'),
+  V('nightwatch', '追い灯', '夜回りの', ['amulet'], ['holy'], 'holy', '薬を飲んで8秒の間、通常攻撃のたびに灯が飛ぶ。'),
+  V('rearguard', '背水', '殿を務めた者の', ['amulet', 'head'], ['breath', 'wall'], 'spiritRegen', '四体以上の敵に囲まれている間、足元に角灯が据わり、気力の戻りが三倍になる。'),
+  V('miniature', '範囲集中', '細工師の', ['amulet', 'ring'], ['edge', 'steel'], 'dmg', '技の範囲が四割狭まり、技のダメージが四割増す。'),
+];
+
+/** 拾った物固有の細工。技能を一つも選んでいなくても、その武器だけで得意な戦いを試せる。 */
+const FINDS: readonly Virtue[] = [
+  // 飛び道具。通常射撃と、実際に飛ぶ矢・灯に効く。雨矢や罠のような地点指定には付け足さない。
+  weapon('fan', 'マルチショット', '猟場番の', ranged, 'shot', '通常射撃と連ね矢、導きの灯が2発増える。1発のダメージは35%下がる。'),
+  weapon('drill', '貫通', '鯨捕りの', ranged, 'pierce', '矢と灯がさらに2体を貫く。貫くたびに敵を押す力が増す。'),
+  weapon('bank', 'バウンド', '坑道掘りの', ranged, 'shot', '矢と灯が壁や自分の柵で2回まで反射する。跳ねた弾は盾を無視する。'),
+  weapon('fork', '分裂', '枝打ち人の', ranged, 'area', '矢と灯が壁か敵に当たると、左右に半分の威力の破片が飛ぶ。1発につき一度。'),
+  weapon('hound', 'ホーミング', '鷹匠の', ranged, 'shot', '矢と灯が近くの敵へ曲がる。弾速が15%下がる。'),
+  weapon('relay', 'チェイン', '鎖職人の', ranged, 'shot', '矢と灯が命中後に別の敵へ2回まで飛ぶ。飛び移るたび威力が25%下がる。'),
+  weapon('return', 'ブーメラン', '渡り鳥の', ranged, 'far', '矢と灯が敵、壁、射程の端から手元へ戻る。帰りは貫通し、威力は半分。'),
+  weapon('stake', '大矢', '破城兵の', ['bow'], 'poiseDmg', '通常射撃と連ね矢が重い一本になる。壁に押し付けた敵を縫い止め、巨体には体勢を削る。'),
+  weapon('salvo', '連射', '速射兵の', ['bow'], 'speed', '通常射撃から一拍遅れて、元の位置から狙った方向へもう一本放つ。'),
+  weapon('tripwire', '弦の罠', '鳥刺しの', ['bow'], 'far', '通常射撃の二射目と三射目の終点に弦を張る。横切った敵は足を取られ出血する。'),
+  weapon('plunge', '曲射', '城攻めの', ['bow'], 'area', '通常射撃の三射目が障害物を越え、狙った地点へ上から降る。'),
+  weapon('satellites', '周回', '天文学者の', ['rite'], 'area', '通常攻撃の三打目で灯を2つまとう。近づく敵を焼いて消える。'),
+  weapon('conduit', '導線', '燭台職人の', ['rite'], 'holy', '通常射撃の命中地点を次の命中地点と光でつなぎ、間の敵を焼く。'),
+  weapon('beacon', '誘い火', '夜道の案内人の', ['rite'], 'ally', '通常攻撃の三打目で目の前に、敵の目を引く灯を残す。'),
+  weapon('ferry', '骸渡り', '納棺師の', ['rite'], 'taint', '通常射撃が骸をかすめると、そこから死者が起きて6秒間戦う。'),
+  // 剣盾。向きと、何を受けた後か。
+  weapon('reflect', '盾反射', '鏡磨きの', ['sword'], 'armor', '正面の飛び道具を、盾の向きに応じてはじき返す。0.6秒に一度。'),
+  weapon('retort', '反撃', '親衛隊長の', ['sword'], 'sword', '盾で受けてから2秒以内の初撃が、盾を先に突き出す二段攻撃になる。'),
+  weapon('scissor', '挟み斬り', '裁断師の', ['sword'], 'cut', '通常攻撃の二打目で、正面を斬ると同時に背後の敵を盾で叩く。'),
+  weapon('disarm', '武器落とし', '決闘場の', ['sword'], 'poiseDmg', '構え中の敵に通常攻撃の初段を当てると出ばなを潰す。強敵には大きな体勢ダメージ。'),
+  weapon('pursuit', '追撃', '追っ手の', ['sword', 'great'], 'move', '自分の一打で倒すと、次の通常攻撃で狙った敵に長く踏み込める。'),
+  // 両手武器。敵をどちらに運び、何にぶつけるか。
+  weapon('hook', '鉤刃', '伐採場の', ['great'], 'melee', '二打目が外側まで届き、かかった敵を三打目の落ちる場所へたぐる。'),
+  weapon('hew', '切り倒し', '切り株村の', ['great'], 'cut', '同じ通常攻撃で2体以上を斬ると、振り終わりに後方まで薙ぎ払う。'),
+  weapon('trail', '引きずり火', '炭運びの', ['great'], 'fire', '通常攻撃に合わせ、前に振るった位置から今いる位置まで地面を焼く。'),
+  weapon('cleave', '断頭', '処刑台の', ['great', 'mace'], 'crit', '三打目で体勢の崩れた雑兵を仕留める。強敵には代わりに傷口を開いて出血させる。'),
+  weapon('toss', '投げ返し', '採石夫の', ['great', 'mace'], 'blunt', '三打目にかかった敵が、吹き飛びながら別の敵を巻き込む。'),
+  // 槍。間合い、角度、手放した槍。
+  weapon('spit', '串刺し', '猪狩りの', ['spear'], 'pierce', '通常の三突き目は二倍の間合い。貫いた敵を穂先の方向にまとめて押し出す。'),
+  weapon('brace', '迎撃', '方陣兵の', ['spear'], 'poiseDmg', '立ち止まって初突きを出すと、穂先を残す。進み込んだ敵を押し止める。'),
+  weapon('butt', '石突き', '古参兵の', ['spear'], 'spear', '近くの敵を二突き目で石突きごと弾き、踏み込まずに後ろへ下がる。'),
+  weapon('harpoon', '銛', '沼漁師の', ['spear'], 'melee', '穂先で遠い敵に通常攻撃を当てると引き寄せる。近い敵には出血を与える。'),
+  weapon('javelin', '投擲', '猟騎兵の', ['spear'], 'shot', '通常攻撃の最終段で槍の影を飛ばす。遠くに刺さった影も投げ槍で呼び戻せる。'),
+  // 鈍器。撃点を中心とする衝撃。
+  weapon('quarry', '鎧砕き', '鍛冶頭の', ['mace'], 'poiseDmg', '通常攻撃で盾や硬い殻を割り、3秒間どちらからの攻撃も通す。'),
+  weapon('quake', '余震', '鐘撞きの', ['mace'], 'area', '三打目を落とした場所がしばらく揺れる。歩き込んだ敵の体勢を崩す。'),
+  weapon('gong', '共鳴', '鐘鋳物師の', ['mace'], 'blunt', '一打目で敵に音を残し、三打目に印を付けた敵の位置でも衝撃が鳴る。'),
+  weapon('rubble', '石つぶて', '石投げ兵の', ['mace'], 'shot', '地面を打つ三打目で瓦礫を前に打ち上げる。壁越しに落ちて敵をよろめかせる。'),
+  weapon('batter', '突き破り', '門破りの', ['mace', 'great'], 'armor', '踏み込みながらの初撃で敵を真横に割って道を作る。'),
+  weapon('giant', '巨人狩り', '谷の猟師の', blade, 'poiseDmg', '大型の敵の側面や背へ一撃を当てると脚を傷め、足を鈍らせ体勢を削る。'),
+
+  // 手甲。払いの角度、落とす位置、仕掛ける場所を選ぶ。
+  worn('wallop', '壁激突', '解体屋の', 'hands', 'poiseDmg', '直接の一打で敵を強く突き飛ばす。壁や柵に激突すると追加ダメージを与え、体勢を崩す。'),
+  worn('setpiece', '設置', '罠師の', 'hands', 'far', '攻撃技を狙った所に仕掛ける。踏まれると威力が45%増して発動。移動・召喚・防御などには効かない。'),
+  worn('load', '溜め打ち', '大槌使いの', 'hands', 'melee', '1秒攻撃せずに待つと、次の通常攻撃で敵の飛び道具を手前から叩き落とす。体勢を削る力も倍。'),
+  worn('switch', '逆手', '盗賊の', 'hands', 'crit', '通常攻撃で傷を付けた敵の背に回って再び打つと、刃を抜いて出血させ、気力を取り戻す。'),
+  worn('snatch', '引き寄せ', '縄打ちの', 'hands', 'melee', '遠くの敵に直接技を当てると手元へ引く。動かせない相手には印を刻む。'),
+  // 靴
+  worn('double', '分身', '替え玉の', 'feet', 'ally', '回避を始めた所に、敵をおびき寄せる分身を2秒残す。4秒に一度。'),
+  worn('razor', 'すれ違い斬り', '追い剥ぎの', 'feet', 'bleed', '回避ですり抜けた敵を斬り、足を負傷させる。'),
+  worn('slip', '足抜け', '渡し場の', 'feet', 'move', '根や泥で動きを封じられても回避できる。振りほどいた足枷は近くの敵に絡む。'),
+  worn('rewind', '折り返し', '旅芸人の', 'feet', 'dodge', '回避の終わりから1秒以内にもう一度回避すると、通った線をたどり元の位置へ斬り戻る。'),
+  // 胴
+  worn('lining', '裏地の油', '灯油商の', 'body', 'fire', '敵に打たれると足元へ油が漏れる。次の通常攻撃で火花を飛ばし、引火させる。5秒に一度。'),
+  worn('anchored', '踏ん張り', '船大工の', 'body', 'armor', '足を止めている間は押し出されない。受けた勢いを蓄え、動き出しに体当たりする。'),
+  worn('stitch', '縫合', '縫い師の', 'body', 'hp', '一打で失った体力の一部を3秒間だけ傷口に残す。打った敵に直接やり返すと取り戻せる。'),
+  worn('molt', '脱皮', '蛭飼いの', 'body', 'rot', '燃焼や腐敗を受けて回避すると、抜け殻に移して振り払う。踏んだ敵にうつる。'),
+  // 兜
+  worn('watcher', '看破', '異端狩りの', 'head', 'crit', '隠れた敵を近くで見破る。姿を暴いた相手は足を止める。'),
+  worn('cross', '十字撃ち', '十字軍の', 'head', 'area', '3体以上に囲まれると、次の方向を狙う攻撃技を前後左右に放つ。1方向の威力は六割。移動技は除く。'),
+  worn('drummer', '突撃命令', '軍楽隊の', 'head', 'ally', '通常攻撃の三打目で狙った敵のそばへ仲間を呼び寄せ、一斉に攻撃させる。'),
+  worn('gravewax', '骸の護り', '蝋燭職人の', 'head', 'hp', '技を使うと足元の骸を一つ消費して護りをまとう。死者を使う技には骸を残す。'),
+  // 指
+  worn('contagion', '感染', '隔離病棟の', 'ring', 'rot', '直接攻撃で出血・腐敗した敵を打つと、近くの無傷の敵にも同じ病をうつす。'),
+  worn('bite', 'ライフスティール', '吸血鬼の', 'ring', 'leech', '技で敵の血を抜き、傷を付ける。その敵を通常攻撃で打つと傷を消費して体力を吸う。'),
+  worn('echo', 'エコー', '洞窟番の', 'ring', 'spirit', '違う攻撃技を2秒以内につなぐと、後の技が一拍遅れて半分の威力でもう一度出る。移動と召喚は除く。'),
+  worn('radius', '範囲拡大', '測量士の', 'ring', 'area', '技を使わず3秒待つと、次の攻撃技が外側まで広がる。範囲が45%増す。'),
+  worn('exchange', '命の貸借', '墓荒らしの', 'ring', 'hp', '薬を飲むと回復の半分を仲間と分ける。仲間が倒れた所に戻ると残り火から気力を得る。'),
+  // 首
+  worn('mourner', '弔い', '弔い女の', 'amulet', 'ally', '呼んだ仲間が倒れると、殺した敵を鎖で地面に縛り、周囲の敵をその場へ引き込む。'),
+  worn('brand', '残り火', '炭焼き小屋の', 'amulet', 'fire', '攻撃技が最初に当たった地点で火がくすぶる。通常攻撃を当てると燃え広がる。'),
+  worn('martyr', '血の代償', '殉教者の', 'amulet', 'hpPct', '体力が七割以上なら気力の代わりに血で攻撃技を使う。払った血が着弾点から刃になって戻る。'),
+  worn('bellrope', '鐘綱', '呼び子の', 'amulet', 'cdr', '技を使うと足元に輪を残す。輪から出て4秒以内に戻るとその技の残り待ち時間が半分になる。'),
+];
+
+const all = [...COMMON, ...FINDS];
+export const VIRTUES: Record<string, Virtue> = Object.fromEntries(all.map(v => [v.id, v]));
+export const VIRTUE_IDS: readonly string[] = all.map(v => v.id);
+
+const conflicts: readonly string[][] = [
+  ['flame', 'hallow', 'blight'], ['stake', 'fan'], ['stake', 'plunge'], ['bank', 'return'],
+  ['spit', 'harpoon'], ['butt', 'harpoon'], ['toss', 'cleave'],
+  ['javelin', 'spit'], ['miniature', 'radius'], ['gatewall', 'snatch'],
+];
+export const compatible = (id: string, others: readonly string[]): boolean =>
+  !others.includes(id) && !conflicts.some(ids => ids.includes(id) && others.some(v => ids.includes(v)));
+
+export function virtuesFor(kind: ItemKind, aim?: string, family?: Family): Virtue[] {
+  return all.filter(v => v.kinds.includes(kind) && (!v.weapon || !family || v.weapon.includes(family)) && (!aim || v.aims.includes(aim)));
+}
+
+/** 既製品は基本の細工だけ。土地の得意な技は同じ部位に候補があるときに優先する。 */
+export function rollVirtues(rng: Rng, kind: ItemKind, family: Family | undefined, count: number, gifts?: readonly string[], basic = false, omit: readonly string[] = []): string[] {
+  const pool = virtuesFor(kind, undefined, family).filter(v => (!basic || !v.foundOnly) && !omit.includes(v.id));
+  const out: string[] = [];
+  while (out.length < count) {
+    const can = pool.filter(v => compatible(v.id, out));
+    if (!can.length) break;
+    const fav = gifts ? can.filter(v => gifts.includes(v.id)) : [];
+    out.push(rng.pick(fav.length && rng.chance(0.55) ? fav : can).id);
+  }
+  return out;
+}

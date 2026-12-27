@@ -3,7 +3,7 @@ import type { Rng } from '../core/rng';
 import type { Family, Item, ItemKind, SlotName, StatKey } from './types';
 import { armorPower, weaponPower } from './scale';
 import { UNIQUES } from './uniques';
-import { rollVirtue, VIRTUES } from './virtues';
+import { rollVirtues, VIRTUES } from './properties';
 
 export interface Base { name: string; kind: ItemKind; fam?: Family; wpn?: number; armor?: number; stat?: readonly (readonly [StatKey, number])[]; names: readonly string[]; lore: readonly string[] }
 /** 名は、中世ヨーロッパに実在した武具から、等級ごとの絵（art/stack/arms.ts・ui/weapon-art.ts）の形に合う物を選ぶ。専門書でしか見ない名（ギャンベゾンなど）は、遊ぶ人が形を思い浮かべられないので、通りのよい呼び名に替える。 */
@@ -24,7 +24,7 @@ export const BASES: Record<string, Base> = {
   ring: { name: '指輪', kind: 'ring', names: ['鉄の指輪', '銅の指輪', '銀の指輪', '印章指輪'], lore: ['釘を曲げた物。それでも、内側は滑らかに磨いてある。', '指が緑になる。それを見て笑った者がいた。', '骨から外した時、軽い音がした。', '蝋に押せば、誰も住まない家の紋が出る。'] },
   charm: { name: '首飾り', kind: 'amulet', names: ['骨の護符', '木彫りの聖印', '銀の聖印', '古い聖印'], lore: ['何の骨かは、聞かない方がいいと言われた。', '子供の歯の跡がある。', '裏に、値と日付。質屋の字だ。', '彫られた顔は、今の聖者の誰とも似ていない。'] },
 };
-const BY_KIND: Record<ItemKind, readonly string[]> = { weapon: ['sword', 'great', 'spear', 'mace', 'bow', 'rite'], head: ['helm', 'hood'], body: ['mail', 'leather', 'robe'], hands: ['gauntlets'], feet: ['boots'], ring: ['ring'], amulet: ['charm'] };
+export const BY_KIND: Record<ItemKind, readonly string[]> = { weapon: ['sword', 'great', 'spear', 'mace', 'bow', 'rite'], head: ['helm', 'hood'], body: ['mail', 'leather', 'robe'], hands: ['gauntlets'], feet: ['boots'], ring: ['ring'], amulet: ['charm'] };
 export const SLOTS: readonly { slot: SlotName; kind: ItemKind; name: string }[] = [
   { slot: 'weapon', kind: 'weapon', name: '武器' }, { slot: 'head', kind: 'head', name: '頭' }, { slot: 'body', kind: 'body', name: '体' }, { slot: 'hands', kind: 'hands', name: '手' },
   { slot: 'feet', kind: 'feet', name: '足' }, { slot: 'ring1', kind: 'ring', name: '指輪' }, { slot: 'ring2', kind: 'ring', name: '指輪' }, { slot: 'amulet', kind: 'amulet', name: '首' },
@@ -87,7 +87,7 @@ export const gradeOf = (it: Pick<Item, 'level'>): number => Math.min(3, Math.flo
 export function itemName(it: Item): string {
   if (it.unique) return UNIQUES[it.unique].name;
   const n = BASES[it.base].names[gradeOf(it)];
-  return `${it.virtue ? VIRTUES[it.virtue].owner : it.rank > 0 && it.affixes.length ? OWNER[it.affixes[0][0]] ?? '' : ''}${n}`;
+  return `${it.virtues.length ? VIRTUES[it.virtues[0]].owner : it.rank > 0 && it.affixes.length ? OWNER[it.affixes[0][0]] ?? '' : ''}${n}`;
 }
 export const itemLore = (it: Item): string => (it.unique ? UNIQUES[it.unique].lore : BASES[it.base].lore[gradeOf(it)]);
 
@@ -105,22 +105,24 @@ export function rollAffix(rng: Rng, kind: ItemKind, level: number, have: readonl
 }
 
 
-export interface Roll { level: number; luck?: number; kind?: ItemKind; base?: string; rank?: number; bias?: readonly StatKey[]; unique?: string; /** 付きやすい特別な効果（主ごとの傾向）。 */ gifts?: readonly string[] }
+export interface Roll { source?: 'starter' | 'smith' | 'shop'; level: number; luck?: number; kind?: ItemKind; base?: string; rank?: number; bias?: readonly StatKey[]; unique?: string; /** 付きやすい特別な効果（主ごとの傾向）。 */ gifts?: readonly string[] }
 export function makeItem(rng: Rng, o: Roll): Item {
   const level = Math.max(1, Math.round(o.level));
   if (o.unique) {
     const u = UNIQUES[o.unique];
-    return { id: 0, kind: u.kind, base: u.base, rank: 3, level, unique: u.id, affixes: u.stats.map(([k, v]) => [k, uniqueStat(k, v, level)] as [StatKey, number]) };
+    const virtues = o.source ? [] : rollVirtues(rng, u.kind, BASES[u.base].fam, 1, o.gifts, false, u.exclude);
+    return { id: 0, kind: u.kind, base: u.base, rank: 3, level, unique: u.id, virtues, affixes: u.stats.map(([k, v]) => [k, uniqueStat(k, v, level)] as [StatKey, number]) };
   }
-  const kind = o.kind ?? rng.pick<ItemKind>(['weapon', 'weapon', 'head', 'body', 'hands', 'feet', 'ring', 'ring', 'amulet']);
+  const kind = (o.base && BASES[o.base]?.kind) || o.kind || rng.pick<ItemKind>(['weapon', 'weapon', 'head', 'body', 'hands', 'feet', 'ring', 'ring', 'amulet']);
   const base = o.base ?? rng.pick(BY_KIND[kind]), luck = 1 + (o.luck ?? 0);
   const rank = o.rank ?? (rng.next() < 0.1 * luck ? 2 : rng.next() < 0.42 * luck ? 1 : 0);
   const n = rank === 0 ? rng.int(0, 1) : rank === 1 ? 2 + (level > 14 ? rng.int(0, 1) : 0) : level > 22 ? 5 : 4;
   const affixes: [StatKey, number][] = [];
   for (let i = 0; i < n; i++) { const a = rollAffix(rng, kind, level, affixes.map((x) => x[0]), o.bias); if (a) affixes.push(a); }
-  // 逸品には必ず、良品には時々、遊びの変わる効果が宿る。
-  const virtue = rank === 2 || rank === 1 && rng.chance(0.35) ? rollVirtue(rng, kind, o.gifts) : undefined;
-  return { id: 0, kind, base, rank, level, affixes, ...(virtue ? { virtue } : {}) };
+  // 並にも珍しい細工が混ざる。店に出る既製品に野でしか拾えない物を混ぜない。
+  const nGifts = rank === 2 ? (o.source || !rng.chance(0.045) ? 2 : 3) : rank === 1 ? 1 : !o.source && rng.chance(0.12) ? 1 : 0;
+  const virtues = nGifts ? rollVirtues(rng, kind, BASES[base].fam, nGifts, o.gifts, !!o.source) : [];
+  return { id: 0, kind, base, rank, level, affixes, virtues };
 }
 /** 固有装備の効果は、段階とともにゆっくり伸びる。 */
 function uniqueStat(k: StatKey, v: number, level: number): number {
@@ -142,9 +144,10 @@ export const familyOf = (it: Item | undefined): Family => BASES[it?.base ?? 'swo
 export function itemScore(it: Item, want: Partial<Record<StatKey, number>> = {}): number {
   let s = 0;
   for (const [k, v] of [...baseStats(it), ...it.affixes]) {
-    const a = AFFIXES.find((x) => x.key === k), unit = k === 'wpn' ? 0.35 : k === 'armor' ? 6 : a ? (a.lo + a.hi) / 2 + a.grow * 8 : 10;
+    const a = AFFIXES.find((x) => x.key === k), unit = k === 'wpn' ? 1.6 : k === 'armor' ? 6 : a ? (a.lo + a.hi) / 2 + a.grow * 8 : 10;
     s += (v / unit) * (k === 'wpn' ? 5 : (want[k] ?? 1));
   }
-  if (it.virtue) s += 3.5 * (want[VIRTUES[it.virtue].like] ?? 1);
+  for (const id of it.virtues) s += 3.5 * (want[VIRTUES[id].like] ?? 1);
+  if (it.unique) s += 5;
   return s;
 }

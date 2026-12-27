@@ -13,7 +13,7 @@ import { HORDES } from '../../src/game/hordes';
 import { loadGame, saveGame } from '../../src/game/save';
 import { addStruct, scrap } from '../../src/game/base';
 import { WALLED } from '../../src/world/zone';
-import { MODS } from '../../src/game/mods';
+import { setSkill } from '../../src/game/learn';
 import { buy, purse, wares, forge, temper, change, forgeCost, commission, commissions } from '../../src/game/craft';
 import { NOTES, PEOPLE } from '../../src/game/story';
 import { LANDS } from '../../src/game/places';
@@ -76,7 +76,18 @@ test('鍛冶場では、狙った効果が必ず付き、名のある品も選�
   g.store.iron = 0; expect(forge(g, 'sword', 'fire')).toBeNull(); expect(forgeCost(g).iron).toBeGreaterThan(0);
 });
 
-test('能力と変化は、いつでも代わりなしに選び直せる', () => { const g = arena(); g.mods.add('wide'); g.skillBar[0]!.mods = ['wide']; g.refresh(); g.skillBar[0]!.mods = []; g.refresh(); expect(g.mods.has('wide')).toBe(true); expect(Object.keys(MODS).length).toBeGreaterThan(15); run(g, 1, act()); });
+test('技は自由に選び直せる。細工は装備を外すと消え、別の武器に残らない', () => {
+  const g = arena(), original = g.gear.weapon!;
+  const sword = { ...original, id: 0, virtues: ['reflect'] };
+  g.addItem(sword); g.equip(sword);
+  setSkill(g, 0, 'smite'); setSkill(g, 0, 'lunge');
+  expect(g.skillBar[0]).toEqual({ id: 'lunge' });
+  expect(g.flag('v.reflect')).toBe(1);
+  g.equip(original); expect(g.flag('v.reflect')).toBe(0);
+  g.equip(sword); expect(g.flag('v.reflect')).toBe(1);
+  expect(g.store.dust).toBe(6);
+  run(g, 1, act());
+});
 
 test.each(DEEP_LIST)('$id：奥の階へは、上の主を倒し、途中の階の番を倒すまで下りられない', (d) => {
   const m = MID_LIST.find((q) => q.up === d.up)!, g = at(d.up!), p = g.zone.portals.find((q) => q.to === m.id)!, boss = p.need!.slice('slain:'.length);

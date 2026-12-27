@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest';
 import { BASES } from '../../src/game/gear';
-import { MODS } from '../../src/game/mods';
 import { SKILLS } from '../../src/game/skills';
 import { TALENTS } from '../../src/game/talents';
 import { UNIQUES } from '../../src/game/uniques';
@@ -11,9 +10,9 @@ import { field, SKILL } from '../../src/ui/skill-art';
 import { WEAR } from '../../src/ui/wear-art';
 import { WEAPON } from '../../src/ui/weapon-art';
 
-test('技・装備・変化・能力のすべてに絵があり、持ち主のない絵が残っていない', () => {
+test('技・装備・能力のすべてに絵があり、持ち主のない絵が残っていない', () => {
   const same = (a: readonly string[], b: readonly string[]): void => expect([...a].sort()).toEqual([...b].sort());
-  same(Object.keys(SKILL), Object.keys(SKILLS)); same(MARKED.mods, Object.keys(MODS)); same(MARKED.talents, Object.keys(TALENTS));
+  same(Object.keys(SKILL), Object.keys(SKILLS)); same(MARKED.talents, Object.keys(TALENTS));
   const bases = Object.entries(BASES), arms = bases.flatMap(([, b]) => (b.fam ? [0, 1, 2, 3].map((g) => `${b.fam}${g}`) : []));
   same(Object.keys(WEAR), bases.filter(([, b]) => !b.fam).map(([k]) => k)); same([...Object.keys(WEAPON), ...Object.keys(NAMED)], [...arms, ...Object.keys(UNIQUES)]);
 });

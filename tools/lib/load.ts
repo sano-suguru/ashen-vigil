@@ -7,7 +7,7 @@ import { Bot, PLANS } from './bot';
 export interface Load { p50: number; p99: number; max: number; foes: number }
 export function crowdLoad(where: 'home' | 'field', ticks = 3600, n = 100): Load {
   const g = new Game({ seed: 42 }), plan = PLANS.find((p) => p.id === 'lantern')!, bot = new Bot(g, plan), ms: number[] = [];
-  g.enter('home'); g.level = 12; g.points = 11; g.mods.add('split'); g.mods.add('wide');
+  g.enter('home'); g.level = 12; g.points = 11; g.gear.weapon!.virtues = ['reflect', 'retort'];
   if (where === 'home') {
     const L = g.zone.mark('lamp');
     for (let i = 0; i < 24; i++) { const a = (i / 24) * 6.283; addStruct(g, i % 6 ? 'palisade' : 'ballista', L.x + Math.cos(a) * 190, L.y + Math.sin(a) * 190, a + 1.57, 2); }

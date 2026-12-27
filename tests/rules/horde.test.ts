@@ -73,8 +73,8 @@ test('寄せの間は静まり、その間だけ直して置ける。灯に触�
 
 test('敗れると置いた物は壊れて報酬はないが、進み具合は失わず、直して再び挑める', () => {
   const g = home(); place(g, 'palisade', C + 420, C + 60, 1.57); place(g, 'smithy', C + 330, C - 60); begin(g);
-  g.level = 4; g.mods.add('wide'); g.horde!.hp = 0; run(g, 1);
-  expect(g.horde).toBeNull(); expect(g.structs.some((b) => b.hp < b.max)).toBe(true); expect(g.level).toBe(4); expect(g.mods.has('wide')).toBe(true); expect(g.drops.length).toBe(0);
+  g.level = 4; g.gear.weapon!.virtues = ['retort', 'reflect']; g.horde!.hp = 0; run(g, 1);
+  expect(g.horde).toBeNull(); expect(g.structs.some((b) => b.hp < b.max)).toBe(true); expect(g.level).toBe(4); expect(g.gear.weapon!.virtues).toEqual(['retort', 'reflect']); expect(g.drops.length).toBe(0);
   repairAll(g); expect(g.structs.every((b) => b.hp === b.max)).toBe(true); expect(g.plan!.day).toBeGreaterThan(g.day);
 });
 

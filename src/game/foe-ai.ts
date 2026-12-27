@@ -1,3 +1,4 @@
+import { pushed } from './weapon-tech';
 // 敵の動き：気づく・近づく・間を計る・打つ・よろめく。一打そのものは foes.ts と bosses.ts。
 import type { Game } from './game';
 import type { Foe, Structure } from './types';
@@ -32,6 +33,7 @@ export function makeFoe(g: Game, kind: string, x: number, y: number, level: numb
 /** 動けるか。敵は塞がったマスに入らない。壁を越える者と通り抜ける者は種類ごとに違う。 */
 function go(g: Game, f: Foe, dx: number, dy: number): void {
   const z = g.zone, w = FOES[f.kind].walls, r = Math.min(f.r, 7);
+  if (g.relics.walls.length && w !== 'through' && f.z < 16 && f.rank < 3 && f.r < 20 && g.relics.across(f.x, f.y, f.x + dx, f.y + dy, r)) return;
   const can = w === 'through' ? (x: number, y: number) => { return z.nav[z.cellOf(x, y)] !== 3; } // 霊と鴉は、閉じた門のほかは何でも抜ける
     : w === 'over' ? (x: number, y: number) => { const n = z.nav[z.cellOf(x, y)]; return n === 0 || n >= 4; }
       : (x: number, y: number) => z.fits(x, y, r);
@@ -102,7 +104,14 @@ export function updateFoes(g: Game, dt: number): void {
     if (f.immune > 0) f.immune -= dt;
     if (f.k > 0) f.k -= dt;
     // 押された速さ。
-    if (Math.abs(f.vx) + Math.abs(f.vy) > 2) { go(g, f, f.vx * dt, f.vy * dt); const e = Math.exp(-dt * 8); f.vx *= e; f.vy *= e; } else f.vx = f.vy = 0;
+    if (Math.abs(f.vx) + Math.abs(f.vy) > 2) {
+      const { x, y } = f;
+      const n = Math.max(1, Math.ceil(Math.max(Math.abs(f.vx), Math.abs(f.vy)) * dt / 5));
+      for (let j = 0; j < n; j++) go(g, f, f.vx * dt / n, f.vy * dt / n);
+      if (f.cds.impact > 0 || f.cds.toss > 0) pushed(g, f, x, y, dt);
+      if (f.hp <= 0) continue;
+      const e = Math.exp(-dt * 8); f.vx *= e; f.vy *= e;
+    } else f.vx = f.vy = 0;
     f.moving = false;
     def.onUpdate?.(g, f, dt);
     if (f.state === 'sleep') {

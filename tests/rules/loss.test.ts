@@ -10,18 +10,18 @@ import { hitFoe, kill } from '../../src/game/combat';
 import { makeFoe } from '../../src/game/foe-ai';
 import { strike, circle } from '../../src/game/combat';
 import { setSkill } from '../../src/game/learn';
-import { MODS } from '../../src/game/mods';
+import { affects } from '../../src/game/accessories';
 import { SKILLS } from '../../src/game/skills';
 import { act, arena, foe, run, learn } from '../helpers/game';
 
 const home = (): Game => { const g = new Game({ seed: 3 }); g.enter('home'); return g; };
 
-test('拾う前の固有装備と変化は、保存しても、区画を出ても失わない', () => {
+test('拾う前の固有装備とその個体の細工は、保存しても、区画を出ても失わない', () => {
   for (const how of ['save', 'leave'] as const) {
     let g = home(); g.enter('field'); const it = makeItem(g.rng, { level: 5, unique: 'charnel' });
-    g.dropItem(g.hero.x + 300, g.hero.y, it); g.dropMod(g.hero.x + 300, g.hero.y); const mod = g.drops.find((d) => d.mod)!.mod!;
+    g.dropItem(g.hero.x + 300, g.hero.y, it); expect(it.virtues).toHaveLength(1);
     if (how === 'save') g = loadGame(JSON.parse(JSON.stringify(saveGame(g))))!; else g.enter('home');
-    expect(g.items.some((q) => q.unique === 'charnel')).toBe(true); expect(g.mods.has(mod)).toBe(true);
+    expect(g.items.some((q) => q.unique === 'charnel')).toBe(true); expect(g.items.find(q => q.unique === 'charnel')!.virtues).toEqual(it.virtues);
   }
 });
 test('倒れている間に大群が終わっても、報いは残る', () => {
@@ -46,7 +46,7 @@ test('落とされた前哨には敵が居座り、倒すまで灯せない', ()
   }
 });
 test('足りない残滓では、通行料を払えない', () => {
-  const g = home(); g.bag.dust = 0; g.store.dust = 3; g.mods.clear(); const s = talk(g, 'tollboy');
+  const g = home(); g.bag.dust = 0; g.store.dust = 3; const s = talk(g, 'tollboy');
   expect(affordable(g, s.choose![0].give)).toBe(false); choose(g, s, 0); expect(g.flags['q:toll']).toBeUndefined(); expect(g.store.dust).toBe(3);
   g.store.dust = 9; choose(g, s, 0); expect(g.flags['q:toll']).toBe(1); expect(g.store.dust).toBe(3);
 });
@@ -66,8 +66,9 @@ test('杭の床は空の者に、油火は霊に当たらない', () => {
 test('切り替えの技は、欄から外すと切れる', () => {
   const g = arena({}); g.level = 25; learn(g, 'shroud', 1); g.toggle('shroud', { r: 10, hit: { dmg: 1, type: 'taint' }, hp: 0.02 }); setSkill(g, 1, null); expect(g.toggles.shroud).toBeUndefined();
 });
-test('効きようのない変化は、付けられない', () => {
-  for (const [m, list] of [['embers', ['orbit', 'raise', 'warden', 'smoke']], ['hallow', ['oil', 'torch', 'firewalk']], ['wide', ['raise', 'warden']], ['seek', ['rain']], ['around', ['firewalk']], ['linger', ['whirl', 'toll', 'nova', 'bones']]] as const) for (const s of list) expect(MODS[m].fit(SKILLS[s]), `${m} ${s}`).toBe(false);
+test('効きようのない細工を技に表示しない', () => {
+  for (const [m, list] of [['setpiece', ['orbit', 'raise', 'warden', 'smoke', 'riposte', 'vault', 'leap', 'warcry']], ['fan', ['oil', 'torch', 'firewalk', 'rain']], ['radius', ['raise', 'warden']], ['hound', ['rain']], ['cross', ['firewalk']], ['echo', ['lunge', 'tremor', 'shroud', 'raise']]] as const)
+    for (const s of list) expect(affects(SKILLS[s], m), m + ' ' + s).toBe(false);
 });
 
 test('別の世界を作っても、持ち物の番号は重ならない', () => {

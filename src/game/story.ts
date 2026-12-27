@@ -184,7 +184,7 @@ export const NOTES: Record<string, { title: string; text: string }> = {
 };
 /**
  * 言葉の一つ。when・unless は印の名前（空白で区切って、すべて）。give は言い終えた時に渡る物：
- * 'skill:技' 'join:人' 'mod' 'taint' 'unique' 'rite:能力:値' 'iron:10'（素材）'flag:印' を空白で並べる。
+ * 'skill:技' 'join:人' 'heirloom' 'taint' 'unique' 'rite:能力:値' 'iron:10'（素材）'flag:印' を空白で並べる。
  */
 export interface TalkLine { when?: string; unless?: string; once?: string; lines: readonly string[]; give?: string; choose?: readonly { label: string; give?: string; lines: readonly string[] }[] }
 export const PEOPLE: Record<string, { name: string; look: number; talk: readonly TalkLine[] }> = {
@@ -240,7 +240,7 @@ export const PEOPLE: Record<string, { name: string; look: number; talk: readonly
       { label: '残滓を 6 払う', give: 'pay:dust:6 flag:q:toll', lines: ['まいど。……あの、払う人、初めて見た。'] },
       { label: '払わない', give: 'flag:q:notoll', lines: ['じゃあ、えっと。', '……通って。止め方は、教わってないんだ。'] },
     ], lines: ['通行料！　ひとり二枚。', '……死んでる人は、いくらだっけ。'] },
-    { when: 'q:toll', once: 'toll1', give: 'mod', lines: ['これ、落とし物。取りに来た人は、いなかった。', '払ってくれた人にしか、あげないんだ。'] },
+    { when: 'q:toll', once: 'toll1', give: 'heirloom', lines: ['これ、落とし物。取りに来た人は、いなかった。', '払ってくれた人にしか、あげないんだ。'] },
     { lines: ['橋の向こう？　行ったことない。', '父さんは、行った。'] },
   ] },
   // ── 沼
@@ -261,7 +261,7 @@ export const PEOPLE: Record<string, { name: string; look: number; talk: readonly
   eelwife: { name: '鰻売りのドルテ', look: 5, talk: [
     { when: 'got:doll', once: 'eel1', choose: [
       { label: '人形を渡す', give: 'skill:smoke flag:q:doll', lines: ['うちの子のじゃない。……うちの子のは、右目がない。', 'でも、もらっておく。', '煙の焚き方を教える。隠れるのは、うちの子が上手だった。'] },
-      { label: '自分で持っている', give: 'mod flag:q:doll', lines: ['そうしな。', 'かわりにこれ。鰻の腹から出た。'] },
+      { label: '自分で持っている', give: 'heirloom flag:q:doll', lines: ['そうしな。', 'かわりにこれ。鰻の腹から出た。'] },
     ], lines: ['それ、どこで？　宿場？', '……見せて。右目は、ある？'] },
     ...huntTalk('eelwife'),
     { unless: 'q:doll', lines: ['宿場から逃げる時、手が一つ離れた。', '人形を持ってた方の手。', '鰻、食べる？　今年のは、よく肥えてる。'] },
