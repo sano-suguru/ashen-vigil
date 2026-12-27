@@ -1,3 +1,4 @@
+import { debrisOf } from './breakage';
 import { passing, returned, type Sighting } from './roam';
 import { advanceWatch, lampAt, moveWatch } from './rites';
 import { advanceBell, chimeHit, ringBell } from './chimes';
@@ -829,7 +830,11 @@ export class Game {
   /** 主の大技が、立っている物（絞首台・柱など）を折る。折った数を返す。 */
   smash(s: Shape): number {
     const z = this.zone; let n = 0;
-    for (let i = z.posts.length - 1; i >= 0; i--) { const p = z.posts[i]; if (!inShape(s, p.x, p.y, p.r || 14)) continue; z.fell(p); n++; this.fx({ k: 'postfell', x: p.x, y: p.y, r: 46, text: p.kind }); }
+    for (let i = z.posts.length - 1; i >= 0; i--) { const p = z.posts[i]; if (!inShape(s, p.x, p.y, p.r || 14)) continue;
+      const material = debrisOf(p), variant = p.variant;
+      z.fell(p); n++;
+      this.fx({ k: 'postfell', x: p.x, y: p.y, r: 46, text: material, a:p.rot, n:variant, type:p.kind });
+    }
     return n;
   }
   /** (x, y) から dir へ、reach の内でいちばん手前にある立っている物。 */

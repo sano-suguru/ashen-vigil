@@ -1,4 +1,7 @@
 // 出来事（Game の Fx）を、コマごとの絵・粒・地面の跡・数字にする。乱数は見た目だけに使う Math.random。
+import { collapse } from './collapse';
+import type { Material } from '../game/breakage';
+import type { ModelName } from '../art/models';
 import type { Fx, Wound } from '../game/types';
 import { struck } from '../game/foes';
 import type { Game } from '../game/game';
@@ -204,7 +207,17 @@ export class Effects {
       case 'cast': if (e.text === 'tremor') this.play('tremor', x, y, a, 40); break; // 震え足は歩くまで何も起きないので、始まりを足元の地割れで知らせる
       case 'shothit': this.play('hit:pierce:wood:0', x, y, a, 20, { z: e.z ?? 10 }); break;
       case 'wallhit': this.play('hit:blunt:wood:0', x, y, a, 20, { z: 10 }); break;
-      case 'postfell': this.quake(0.55); this.stain(x, y, r * 0.5, 'crater', 3.6); break;
+      case 'postfell': {
+        if (e.type && e.n !== undefined) {
+          const s = collapse(e.type as ModelName,e.n,e.text as Material);
+          if (s) this.play(`fall:${e.type}:${e.n}`,x,y,a,r,{s});
+        }
+        if (e.text === 'stone' || e.text === 'soil' || e.text === 'bell' || e.text === 'timber') {
+          this.quake(e.text === 'stone' || e.text === 'bell' ? 0.44 : 0.22);
+          this.stain(x,y,r*0.5,'crater',3.6);
+        }
+        break;
+      }
       case 'structfell': case 'cratebreak': case 'doorbreak': this.quake(0.2); break;
       case 'gateopen': this.quake(0.5); break;
       case 'chest': case 'build': case 'deposit': case 'mech': this.puff(x, y, 6, 10, [200, 180, 130], { v: 40, up: 60, life: 0.6 }); break;

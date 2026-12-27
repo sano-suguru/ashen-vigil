@@ -78,3 +78,18 @@ test('館の主が一口食べた後でも、死体を奪えば残りを食べ�
     expect(g.bodies.includes(b)).toBe(false);
   }
 });
+
+test.each(['二枚をかすめる','同じ鏡を照らし続ける','木の櫓に当てる'])('星読みの反射は、一枚の立て鏡だけで光を受けた長さで決まる（%s）', condition => {
+  const g=arena(), f=foe(g,'stargazer',-235,0,{rank:3});
+  const pair=condition==='二枚をかすめる', lens=condition!=='木の櫓に当てる';
+  for (const d of pair ? [-23.8,23.8] : [0]) {
+    g.zone.put('highhold',lens?H.LENS:H.DERRICK,f.x+(pair?167:90),f.y+d,0,{r:22,breaks:lens?H.LENS_DOWN:H.DERRICK_DOWN});
+  }
+  f.phase=1; f.tgt=g.hero; f.state='act'; f.wait=0;
+  f.script=FOES.stargazer.moves.find(m=>m.id==='rays')!.run(g,f);
+  run(g,170);
+  const reflect = !pair && lens;
+  expect(g.zone.posts.length).toBe(pair?2:reflect?0:1);
+  expect(g.foes.some(p=>p.state==='stagger')).toBe(reflect);
+  expect(g.hero.hp).toBe(g.stats.hp);
+});

@@ -17,7 +17,7 @@ function giveWay(g: Game): void {
   const q = forward(p, d, -91);
   fall(g, line(q.x, q.y, d, 316, 36), 1.34, 'crack', 'slam', 17, 'blunt', 276, () => {
     openGate(g, true); rouse(g, 'breach');
-    g.fx({ k: 'postfell', x: p.x, y: p.y, text: 'pitprops', r: 79 });
+    g.fx({ k: 'postfell', x: p.x, y: p.y, text: 'timber', r: 79 });
     g.note('落ちた土の向こうにも格子がある。', 'place');
   });
 }

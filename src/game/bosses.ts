@@ -1,5 +1,6 @@
 // 主。体力の区切りで攻め方が変わり、それぞれ違う読み合いを持つ。弾を敷き詰めず、地面の予兆と踏み込みで攻める（設計書「やらないこと」の弾幕）。
 import type { Game } from './game';
+import type { Prop } from '../world/zone';
 import type { Foe, Omen, Wound } from './types';
 import { FOES, blow, charge, bolt, pose, face, dmgOf, reachOf, type FoeDef, type Move, type Script } from './foes';
 import { arc, circle, line, ring, foeStrike, inShape, stagger, type Shape } from './combat';
@@ -105,11 +106,21 @@ export function* sweepBeam(g: Game, f: Foe, o: { len: number; w: number; turn: n
   const d0 = face(g, f) - o.turn / 2;
   pose(f, o.pose ?? 'attack', o.dur + 1, 0.8); g.tell(f, line(f.x, f.y, d0, o.len, o.w), 0.85).spin = o.turn; g.fx({ k: 'chargeup', x: f.x, y: f.y, n: 0.85 });
   yield 0.85;
-  let last = -1, held = 0, hid: { x: number; y: number } | null = null;
+  let last = -1, held = 0, glass: Prop | null = null, hid: { x: number; y: number } | null = null;
   for (let t = 0; t < o.dur; t += 1 / 30) {
     const d = d0 + (o.turn * t) / o.dur, on = g.postOn(f.x, f.y, d, o.len, o.cover === 'break' ? 0 : 2), len = on ? on.d : o.len, h = g.hero; f.heading = d;
-    if (on && o.cover === 'mirror' && (held += 1 / 30) > 0.24) { g.fx({ k: 'starline', x: on.p.x, y: on.p.y, a: d + Math.PI, r: on.d, type: 'holy' }); g.smash(circle(on.p.x, on.p.y, 6)); yield* topple(g, f, 2.4); }
-    if (!on) held = 0;
+    if (o.cover === 'mirror') {
+      // 遠くの二枚を続けてかすめても、どちらにも光は溜まらない。
+      const now = on?.p.kind === 'highhold' && on.p.variant === HOLD.LENS ? on.p : null;
+      if (glass !== now) { held = 0; glass = now; }
+      if (glass && ++held === 8) {
+        const dx = f.x-glass.x, dy = f.y-glass.y;
+        g.fx({ k:'starline', x:glass.x, y:glass.y, a:Math.atan2(dy,dx), r:hypot(dx,dy), type:'holy' });
+        g.smash(circle(glass.x,glass.y,6));
+        yield* topple(g,f,2.4);
+        return;
+      }
+    }
     if (on && o.cover === 'break' && inShape(line(f.x, f.y, d, o.len, o.w), h.x, h.y, h.r) && !inShape(line(f.x, f.y, d, len, o.w), h.x, h.y, h.r)) hid = on.p;
     g.fx({ k: o.fx ?? 'waxray', x: f.x, y: f.y, a: d, r: len, n: o.w, type: o.type ?? 'holy' });
     if (t - last > 0.35 && foeStrike(g, f, line(f.x, f.y, d, len, o.w), dmgOf(f) * (o.dmg ?? 0.8), o.type ?? 'holy', { push: 60 })) last = t;

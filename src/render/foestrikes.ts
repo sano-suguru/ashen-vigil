@@ -1,5 +1,6 @@
 // 敵と主の、力で打つ大技の当たりの絵。主人公の祈り（金の灯・白い花）と取り違えないよう、煤けた蝋・泥水・焼け跡で描く。
 // 予兆（omens.ts）で地に置いた物が、そのまま噴き上がる形にして、兆しと当たりを一続きに見せる。
+import { installFragments } from './fragments';
 import { BLADE_FAN } from '../game/constants';
 import { GLOW, Sheet, dith, noise, rand, type P3 } from './cels';
 import { BONE, EARTH, FIRE, SMOKE, STRIKES, WOOD, cracks, dust, rocks, spray, turned, type Strike } from './strikes';
@@ -219,4 +220,4 @@ Object.assign(STRIKES, {
       const k = at4(f - 2, [0.8, 1, 0.9, 0.7, 0.45, 0.22]); strewn(Math.round(r / 2.8), r * 0.92 * at4(f - 2, [0.6, 0.9, 1]), q, (x, y, _a, i) => s.tongue([x, y, 0], (7 + 13 * rand(i, q)) * k, 6, GUTTER, rand(i, f), x * 0.004)); rocks(s, 8, r * 0.1, r, 22, 0.05 + (f - 2) * 0.17, q, IR, 2.6); for (let i = 0; i < 7; i++) { const a = i * 0.9 + q, d = r * (0.2 + 0.16 * (f - 2)), z = 18 * Math.sin(Math.min(3.1, 0.6 + (f - 2) * 0.55)); s.blade([Math.cos(a) * d, Math.sin(a) * d, z], [Math.cos(a) * d + 4, Math.sin(a) * d, z + 5], (t) => 2 * (1 - t) + 0.4, (_t, v) => (v < 0 ? 0xd8d2ea : 0x7c7098)); }
     } },
 } satisfies Record<string, Strike>);
-Object.assign(STRIKES, FOE_STRIKES);
+Object.assign(STRIKES, FOE_STRIKES, installFragments());

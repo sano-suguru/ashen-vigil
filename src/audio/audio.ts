@@ -40,6 +40,7 @@ export type SfxName =
   | 'two_hand' | 'shaft' | 'maul' | 'wood_bend' | 'bow_heavy' | 'staff_light' | 'pole_drop' | 'pendant' | 'hilt'
   | 'bow'
   | 'hit_mail' | 'hit_wood' | 'hit_spirit' | 'hit_edge' | 'hit_point'
+  | 'paper_tear' | 'drape' | 'egg_sack' | 'loose_iron' | 'iron_fall'
   | 'shield_drive' | 'sliding_cut' | 'pulse_draw'
   | 'hit_flesh'
   | 'hit_bone'
@@ -1465,6 +1466,49 @@ export class AudioEngine {
           const start = 0.24 + i * 0.067 + rand(0, 0.03), hz = rand(231, 620);
           this.tone(v, { type: 'sine', start, f0: hz, f1: hz * 2.3, dur: rand(0.038, 0.067), gain: 0.087, attack: 0.009 });
         }
+        break;
+      }
+      case 'paper_tear': case 'drape': {
+        const paper=name==='paper_tear', v=this.voice(bus,o,rv(paper?0.1:0.21),lp);
+        // 水を吸った楽譜は一枚ずつ剥がれる。衝立は縫い目が切れると布全部が落ちる。
+        this.noise(v,{ type:'bandpass',f0:3800,f1:580,q:0.88,dur:0.16,attack:0.005,gain:0.82 });
+        const n=paper?6:2;
+        for(let i=0;i<n;i++) {
+          const start=0.055+i*(paper?0.064:0.19)+rand(0,0.026);
+          this.noise(v,{ start, type:'bandpass',f0:paper?1650:230,f1:paper?5440:1670,f2:paper?623:121,
+            q:0.58,dur:paper?0.15:0.43,attack:paper?0.037:0.099,gain:(paper?0.57:1.3)*(1-i/n) });
+        }
+        break;
+      }
+      case 'egg_sack': {
+        const v=this.voice(bus,o,rv(0.11),lp);
+        this.noise(v,{ type:'lowpass',f0:1695,f1:221,q:0.62,dur:0.245,attack:0.007,gain:1.73 });
+        for(let i=0;i<6;i++) {
+          const f=rand(130,437);
+          this.tone(v,{ type:'triangle',start:i*0.04,f0:f,f1:f*0.42,dur:0.085,attack:0.006,gain:0.29-0.036*i });
+        }
+        this.clang(v,0.19,1470*r,0.35,0.083);
+        break;
+      }
+      case 'iron_fall': {
+        const v=this.voice(bus,o,rv(0.29),lp);
+        this.clang(v,0.01,241*r,0.27,0.21);
+        this.noise(v,{ type:'bandpass', f0:1733, f1:355, q:0.64, dur:0.19, attack:0.004, gain:1.42 });
+        this.noise(v,{type:'lowpass',f0:632,f1:184,q:0.68,dur:0.28,attack:0.017,gain:1.52});
+        for(let j=0;j<6;j++){
+          const t=0.084+0.04*j+rand(0,0.033);
+          this.noise(v,{ type:'highpass',start:t,f0:rand(1100,2240),f1:4100,q:0.6,dur:0.072,attack:0.002,gain:0.39-j*0.039 });
+          this.clang(v,t,rand(560,920),0.087,0.068-j*0.007);
+        }
+        this.clang(v,0.359,182*r,0.23,0.18);
+        this.noise(v,{ type:'lowpass', start:0.35,f0:1102,f1:96,q:0.69,dur:0.32,attack:0.007,gain:1.6 });
+        break;
+      }
+      case 'loose_iron': {
+        const v=this.voice(bus,o,rv(0.24),lp);
+        // 鋼を打つ音から少しずらし、折れた数枚の刃が重なって滑る。
+        this.noise(v,{ type:'bandpass',f0:848,f1:3710,f2:427,q:1.62,dur:0.53,attack:0.05,gain:0.69 });
+        for(const [i,hz] of [578,401,790,461,1107].entries()) this.clang(v,0.01+i*0.051+rand(0,0.034),hz*r,0.41-i*0.043,0.23-i*0.023);
         break;
       }
       case 'quench_vat': case 'quench': {

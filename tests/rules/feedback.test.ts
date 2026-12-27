@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
 import { arena, foe, wear } from '../helpers/game';
-import { hitFoe } from '../../src/game/combat';
+import { HIGHHOLD as H } from '../../src/world/land/highhold';
+import { MARSHHOLD as M } from '../../src/world/land/marshhold';
+import { circle, hitFoe } from '../../src/game/combat';
 import { Cues } from '../../src/audio/cues';
 import type { AudioEngine, SfxName } from '../../src/audio/audio';
 import type { Fx } from '../../src/game/types';
@@ -61,4 +63,24 @@ it('蝋を垂らす音と、点火した時、水桶で消した時とが違う'
   expect(cue([{...p,k:'tallow'}],1)).toEqual(['spill']);
   expect(cue([{...p,k:'soak'}],2)).toEqual(['quench_vat']);
   expect(cue([{...p,k:'catchfire'}],4)).toEqual(['torch_swap','fuse']);
+});
+
+it('柱が折れて地形の型が変わる直前の材質で、破片と音が決まる', () => {
+  const cue = hear(), g=arena(), {x,y}=g.hero;
+  for (const [kind,variant,down,material,name] of [
+    ['highhold',H.LENS,H.LENS_DOWN,'glass','mirror_crack'],
+    ['marshhold',M.screen,M.screenDown,'stone','collapse_stone'],
+    ['highhold',H.SCREEN,H.SCREEN_DOWN,'silk','drape'],
+    ['marshhold',M.lectern,M.lecternDown,'quill','paper_tear'],
+    ['highhold',H.RIB,H.RIB_DOWN,'bone','skeleton_rattle'],
+    ['marshhold',M.raft,M.raftDown,'raft','backwash'],
+  ] as const) {
+    const p=g.zone.put(kind,variant,x,y-86,0,{r:22,breaks:down});
+    expect(g.smash(circle(x,y-86,2))).toBe(1);
+    expect(p.variant).toBe(down);
+    const fx=g.takeFx();
+    expect(fx[0].text).toBe(material);
+    expect(cue(fx,1)).toEqual([name]);
+    expect(g.smash(circle(x,y-86,2))).toBe(0);
+  }
 });

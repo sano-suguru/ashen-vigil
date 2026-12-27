@@ -1,5 +1,6 @@
 // 遊びの合図（Fx）と音の対応。同じ種類の音が一度に重なりすぎないよう、種類ごとに間を空ける。
 import { QUIET, type Signal } from '../game/awaken';
+import type { Material } from '../game/breakage';
 import type { Fx } from '../game/types';
 import type { Game } from '../game/game';
 import { FOES, struck } from '../game/foes';
@@ -33,6 +34,14 @@ const HANDLING: Record<string, Cue> = {
   swallowedkey: ['gate_shut', 0.32], lastbreath: ['exhale', 0.39], broodshell: ['timber', 0.32],
   thirdswing: ['collapse_stone', 0.36], nightlight: ['fuse', 0.26], erasedname: ['wraith_shriek', 0.28],
   noknot: ['net', 0.45], pricetag: ['pick_up', 0.22], keystone: ['chisel', 0.5], dutytag: ['iron_draw', 0.29], birdcage: ['axle', 0.35],
+};
+const FRACTURE: Record<Material, Cue> = {
+  timber:['collapse_wood',0.84], stone:['collapse_stone',0.78], soil:['grit',0.88],
+  iron:['iron_fall',0.79], swords:['loose_iron',0.82], rope:['string_snap',0.88],
+  wax:['snuff',0.85], pot:['pot_break',0.85], vat:['coopers_hoop',0.37],
+  raft:['backwash',0.84], bone:['skeleton_rattle',0.92], egg:['egg_sack',0.81],
+  glass:['mirror_crack',0.92], bell:['bell_fall',0.74], quill:['paper_tear',0.82],
+  silk:['drape',0.81], skin:['hide_rim',0.78],
 };
 const CUES: Record<string, Cue | readonly Cue[]> = {
   inherit: [['chains_step', 0.54, 0.36], ['bell_strike', 0.25, 0.32]], charnel: ['iron_draw', 0.36, 0.27],
@@ -79,7 +88,7 @@ const CUES: Record<string, Cue | readonly Cue[]> = {
   sword: ['block', 0.4, 0.06], swords: ['block', 0.55, 0.15], swordring: ['block', 0.6, 0.2], bladefan: [['sliding_cut', 0.63], ['string_snap', 0.44]], ribline: ['skeleton_rattle', 0.6, 0.12], ribring: ['skeleton_rattle', 0.36, 0.12], downbeat: ['hide_center', 0.93], upbeat: ['hide_rim', 0.84], hangfall: ['heave', 0.45, 0.08],
   gore: ['claw', 0.6, 0.08], bile: ['claw', 0.4, 0.1], bones: ['skeleton_rattle', 0.6, 0.1], summon: ['heave', 0.5, 0.1], rise: ['heave', 0.4, 0.12], dirt: ['heave', 0.25, 0.2], whip: ['swing', 0.6, 0.08], hurt: ['hurt', 0.8, 0.12], ward: ['block', 0.5, 0.1], wardup: ['bell_strike_dawn', 0.4], guard: ['block', 0.6, 0.06], clang: ['block', 0.5, 0.05],
   herodown: [['knight_down', 0.9], ['great_bell', 0.5]], revive: ['heave', 0.7], heal: ['heal', 0.6, 0.3], levelup: ['bell_dawn', 0.45], itemdrop: ['anvil', 0.25, 0.08], takeitem: ['pick_up', 0.7, 0.05], takemat: ['pick_up', 0.35, 0.05], takeflask: ['pick_up', 0.4], equip: ['pick_up', 0.6], chest: [['creak', 0.7], ['pick_up', 0.4]], deposit: ['collapse_wood', 0.3],
-  potbreak: ['pot_break', 0.6, 0.05], cratebreak: ['crate_break', 0.6, 0.05], build: ['build', 0.7, 0.08], scrap: ['collapse_wood', 0.5], structfell: ['collapse_wood', 0.8, 0.1], postfell: ['collapse_wood', 0.9, 0.1], ballista: ['bolt_release', 0.81, 0.11], greatarrow: ['bow', 0.8], doorbreak: ['wall_hit', 0.6, 0.08], lamphit: ['door_break', 0.6, 0.3], forge: [['hammer', 0.8], ['anvil', 0.5]], bind: ['wraith_shriek', 0.4], bury: ['great_bell', 0.35],
+  potbreak: ['pot_break', 0.6, 0.05], cratebreak: ['crate_break', 0.6, 0.05], build: ['build', 0.7, 0.08], scrap: ['collapse_wood', 0.5], structfell: ['collapse_wood', 0.8, 0.1], ballista: ['bolt_release', 0.81, 0.11], greatarrow: ['bow', 0.8], doorbreak: ['wall_hit', 0.6, 0.08], lamphit: ['door_break', 0.6, 0.3], forge: [['hammer', 0.8], ['anvil', 0.5]], bind: ['wraith_shriek', 0.4], bury: ['great_bell', 0.35],
   lull: ['bell_toll', 0.35], snuff: ['dodge', 0.5],
   pulse: ['ribbeat', 0.83, 0.3], creak: ['timber', 0.77, 0.29],
   mech: ['creak', 0.8], gateopen: ['gate_open', 0.9], guarddown: ['bell_toll', 0.4], post: ['torch_swap', 0.8], landopen: ['great_bell', 0.6], dusk: ['bell_dusk', 0.6], dawn: ['bell_dawn', 0.6], hordestart: [['horn', 0.9], ['bell_alarm', 0.5]], wave: ['horn', 0.6], hordewon: ['bell_dawn', 0.7], hordelost: ['great_bell', 0.6], bossreset: ['bell_toll', 0.3],
@@ -179,6 +188,10 @@ export class Cues {
       if (e.k === 'splash' && e.text === 'surge') { this.play('surge', ['bow_wave', 0.81, 0.48], now, o); continue; }
       if (e.k === 'crank') { this.play('crank', ['creak', 0.45, 0.88], now, o); continue; }
       if (e.k === 'hurt' && e.text === 'shield') { this.play('hurt', ['hurt', 0.3, 0.15], now, o); continue; }
+      if (e.k === 'postfell') {
+        this.play(`fall-${e.text}`,FRACTURE[e.text as Material] ?? FRACTURE.timber,now,o);
+        continue;
+      }
       if (e.k === 'footfall') {
         this.play('footfall', [e.text === 'keel' ? 'keel_step' : e.text === 'kiln' ? 'iron_step' : e.text === 'shrinebearer' ? 'chains_step' : 'soil_step', 0.67, 0.24], now, o);
         continue;
