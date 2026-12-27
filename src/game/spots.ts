@@ -200,6 +200,7 @@ export function talk(g: Game, id: string): Said {
   for (let i = 0; i < p.talk.length; i++) {
     const t = p.talk[i];
     if (t.once && g.flags[`said:${t.once}`]) continue;
+    if (t.origin && t.origin !== g.origin) continue;
     if (t.when && !allOf(g, t.when)) continue;
     if (t.unless && t.unless.split(' ').some((n) => g.flags[n])) continue;
     // 見張りは、前の日から大群の兆しを告げる。
