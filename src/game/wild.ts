@@ -4,6 +4,21 @@ import type { Foe } from './types';
 import { arc, circle, foeStrike, hurtHero, line, ring } from './combat';
 import { blow, face, pose, type FoeDef } from './foes';
 import { hypot } from '../core/math';
+import { runOn } from './earth';
+import type { Shape } from './combat';
+
+/** 三つの音は別々の列を通る。予兆を出した後で盾打ちの石壁が間に合う。
+ * 先の一音で柵が壊れても、まだ鳴っていない音を予告より遠くへは飛ばさない。 */
+function stopPipe(g: Game, s: Shape): void {
+  s.r = runOn(g, s.x, s.y, s.dir, s.r);
+  if (!g.relics.walls.length) return;
+  const c = Math.cos(s.dir), v = Math.sin(s.dir);
+  for (let m = 0; m < s.r; m += 4) {
+    const n = Math.min(s.r, m + 4);
+    const wall = g.relics.across(s.x + m * c, s.y + m * v, s.x + n * c, s.y + n * v);
+    if (wall?.kind === 'stone') { s.r = m; break; }
+  }
+}
 
 function retreat(g: Game, f: Foe, d: number, speed: number): void {
   if (g.zone.fits(f.x + Math.cos(d) * 14, f.y + Math.sin(d) * 14, Math.min(f.r, 7))) {
@@ -255,10 +270,14 @@ export function wildFoes(): Record<string, FoeDef> {
           const d = face(g, f), start = f.id % 2 ? 1 : -1;
           pose(f, 'call', 2.75, 0.86);
           const pipes = [start, 0, -start].map((i) => line(f.x - Math.sin(d) * i * 43, f.y + Math.cos(d) * i * 43, d, 262, 13));
-          for (let j = 0; j < 3; j++) g.tell(f, pipes[j], 0.86 + j * 0.4, false, false, 'holy');
+          for (let j = 0; j < 3; j++) {
+            stopPipe(g, pipes[j]);
+            g.tell(f, pipes[j], 0.86 + j * 0.4, false, false, 'holy');
+          }
           yield 0.86;
           for (let j = 0; j < 3; j++) {
             const s = pipes[j];
+            stopPipe(g, s);
             g.fx({ k: 'pipes', x: s.x, y: s.y, a: d, n: j, r: s.r });
             foeStrike(g, f, s, 17, 'holy', { push: 125, incoming: d + Math.PI });
             yield 0.4;

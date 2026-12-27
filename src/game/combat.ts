@@ -162,7 +162,8 @@ export function foeStrike(g: Game, f: Foe | null, s: Shape, dmg: number, type: W
   if (!o.spare && h.dead <= 0 && inShape(s, h.x, h.y, h.r - 1)) any = hurtHero(g, dmg * k, type, s.x, s.y, { ...o, foe: f });
   for (const a of g.allies) if (inShape(s, a.x, a.y, a.r)) { if (a.hp > 0) a.killer = f?.id; hurtAlly(g, a, dmg * k); any = true; }
   if (f?.horde || o.walls) for (const b of g.structsNear(s.x, s.y, s.r + 50)) if (inShape(s, b.x, b.y, Math.max(14, b.r))) { hurtStruct(g, b, dmg * k * (o.walls ?? 1)); any = true; }
-  if (f?.horde && g.horde && inShape(s, g.horde.x, g.horde.y, 40)) { g.hurtLamp(dmg * k, f); any = true; }
+  // 追跡中と攻撃時に同じ半径を使う。葬列の三管の外側や、人狼が横へ跳んだ時の端を拾わない。
+  if (f?.horde && g.horde && inShape(s, g.horde.x, g.horde.y, g.horde.r)) { g.hurtLamp(dmg * k, f); any = true; }
   return any;
 }
 

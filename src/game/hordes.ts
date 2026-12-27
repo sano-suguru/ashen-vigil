@@ -36,12 +36,12 @@ export const HORDES: readonly HordeKind[] = [
   { id: 'crows', name: '黒い空', sign: '今日は鳥がいない。みんな、どこかに集まっている。', hint: '空から来る。罠は踏まれない。見張り台と弓、広い技を。', mix: [['crow', 7], ['hanged', 2], ['archer', 1]], n: 1.25, roads: 3, from: 5 },
   { id: 'under', name: '静かな夜', sign: '……何も見えない。何も聞こえない。そっちの方が嫌だ。', hint: '地の下から、壁の内に出る。灯のそばを離れない。', mix: [['worm', 2.4], ['beetle', 4], ['zombie', 2]], n: 0.68, roads: 3, from: 10 },
   { id: 'march', name: '崩れない隊列', sign: '太鼓だ。叩いている者がいる。', hint: '旗持ちが全体を速め、強める。先に旗を折る。', mix: [['deadknight', 2.4], ['banner', 1], ['skeleton', 4], ['archer', 2]], n: 0.85, roads: 1, from: 9, rank: 1 },
-  { id: 'hunt', name: '月の獣', sign: '群れの足跡が、人の足跡から始まっている。', hint: '速い。壁を越えて、まっすぐあなたに来る。', mix: [['werewolf', 1.2], ['dog', 5]], n: 0.8, roads: 2, from: 14 },
+  { id: 'hunt', name: '月の獣', sign: '群れの足跡が、人の足跡から始まっている。', hint: '人狼は壁を跳び越えてこちらを狙う。灯のそばで待たず、罠の上へ誘う。', mix: [['werewolf', 1.2], ['dog', 5]], n: 0.8, roads: 2, from: 14 },
   { id: 'iron', name: '歩く空き殻', sign: '鎧の音だけがする。中身の足音がない。', hint: '硬く、壁を壊す。打の一打と、崩す技が通る。', mix: [['armor', 2.4], ['beetle', 3], ['wraith', 1]], n: 0.75, roads: 2, from: 17 },
   { id: 'harvest', name: '刈り入れ', sign: '麦畑を鎌が動いている。小屋の屋根より高い所を。', hint: '鼠は隊列の反対側から来る。道に罠を置き、落穂拾いが袋を開く前に仕留める。', mix: [['gleaner', 2.1], ['zombie', 4], ['rat', 3], ['pavise', 0.65]], n: 0.83, roads: 2, from: 4, front: { land: 'field', giant: 'harrow', road: 0 } },
   { id: 'shoal', name: '西の川上り', sign: '橋の裏に、舟底を擦った跡がある。', hint: '波は蛭を運び、油火を消す。門は水を通す。柵や石壁でせき止める。', mix: [['stilt', 1.5], ['leech', 3], ['zombie', 3.6], ['boglight', 0.8]], n: 0.82, roads: 1, from: 8, front: { land: 'marsh', giant: 'keel', road: 1 } },
   { id: 'bellows', name: '火床の行軍', sign: '坑夫が炉を運んでくる。鉤を掛けられたら、荷を引くのはこっちだ。', hint: '鎖が張ると弩も射手も止まる。飛び越えて切るか、坑夫の膝を折れ。', mix: [['climber', 1], ['coal', 1.6], ['kite', 1.2], ['skeleton', 3.6]], n: 0.68, roads: 2, from: 15, front: { land: 'high', giant: 'kiln', road: 2 } },
-  { id: 'vespers', name: '晩課', sign: '聖都の葬列だ。担いでいる棺の数が、ここからでも分かる。', hint: 'オルガンが鳴ると死体から手が出る。先に使ってしまうか、楽器を壊せ。', mix: [['penitent', 1.5], ['organ', 0.75], ['hand', 2.7], ['skeleton', 3.3]], n: 0.61, roads: 1, from: 20, front: { land: 'city', giant: 'shrinebearer', road: 2 } },
+  { id: 'vespers', name: '晩課', sign: '聖都の葬列だ。担いでいる棺の数が、ここからでも分かる。', hint: 'オルガンの音は柵や石壁で遮れる。歌い終わる前に骸を使えば手は出ない。', mix: [['penitent', 1.5], ['organ', 0.75], ['hand', 2.7], ['skeleton', 3.3]], n: 0.61, roads: 1, from: 20, front: { land: 'city', giant: 'shrinebearer', road: 2 } },
 ];
 export const hordeKind = (id: string): HordeKind => HORDES.find((h) => h.id === id)!;
 

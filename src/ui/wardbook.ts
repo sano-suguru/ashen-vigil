@@ -5,6 +5,8 @@ import { FOES } from '../game/foes';
 import { el, width } from './dom';
 
 const advice: Record<string, string> = {
+  organ: '三つの音は隣り合う列を走る。灯へ向かう列を石壁で切り、脇から楽器を焼け。',
+  werewolf: '人狼は跳びかかる先でまとめて斬る。灯のすぐそばで構えず、罠へ誘え。',
   leech: '蛭を乗せた波は柵で止まる。裏に火を残し、回り込んだところで焼け。',
   rat: '鼠が食う前に骸を使え。群れは杭で足を止めてまとめて斬れる。',
   climber: '鎖を張った坑夫を叩くか、鎖を横切るように回避して切れ。',
