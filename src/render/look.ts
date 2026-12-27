@@ -78,6 +78,7 @@ function strikeFrame(f: Foe, n: number): number {
 }
 
 function bossSprite(kind: string, step: number, pose: string, f: Foe | null, walk: number): Sprite | null {
+  if (kind === 'wickman' && pose === 'stagger' && f && f.cds.doused > 0) return bossFigure(kind, step, 'doused', f.poseT < 0.22 ? 0 : f.cds.doused > 0.38 ? 1 : 2);
   const fr = (n: number): number => (f ? strikeFrame(f, n) : 0);
   const base = pose === 'down' || pose === 'stagger' || pose === 'guard' || pose === 'walk' ? pose : null;
   const wf = pose === 'down' ? walk : pose === 'guard' && f ? fr(bossFrames(kind, pose)) : pose === 'stagger' ? Math.min(1, Math.floor((f?.poseT ?? 0) * 6)) : pose === 'walk' ? walk : 0;

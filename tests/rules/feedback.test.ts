@@ -55,3 +55,10 @@ it('番の初打、二打目、太鼓の応答を聞き分ける。骨がいく�
   expect(cue([{...p,k:'downbeat'}, ...ribs], 3)).toEqual(['hide_center']);
   expect(cue(ribs, 4)).toEqual(['bell_toll','skeleton_rattle']);
 });
+
+it('蝋を垂らす音と、点火した時、水桶で消した時とが違う', () => {
+  const cue = hear(), p = { x:0, y:0 };
+  expect(cue([{...p,k:'tallow'}],1)).toEqual(['spill']);
+  expect(cue([{...p,k:'soak'}],2)).toEqual(['quench_vat']);
+  expect(cue([{...p,k:'catchfire'}],4)).toEqual(['torch_swap','fuse']);
+});

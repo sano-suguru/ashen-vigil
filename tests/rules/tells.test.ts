@@ -202,3 +202,29 @@ test('渡し賃を受け取った後のよろめきから立ち直ると、舳�
   run(g,72);
   expect(f.x).toBeLessThan(x-105);
 });
+
+test('蝋は主人公の足跡を順にたどり、点火前に主を崩すと跡ごと消える', () => {
+  const { g, f } = begin('wickman','wax');
+  const y = g.hero.y;
+  run(g,110,{my:1});
+  const trail = g.tells.filter(t=>t.fuel === 'wax');
+  expect(trail).toHaveLength(8);
+  expect(trail[0].shape).toBe('circle');
+  expect(trail.at(-1)!.y).toBeGreaterThan(y+125);
+  expect(trail.slice(1).every(t=>t.shape==='line' && Math.sin(t.dir)>0.98)).toBe(true);
+  expect(trail.at(-1)!.dur-trail.at(-1)!.t).toBeGreaterThan(trail[0].dur-trail[0].t+0.91);
+  stagger(g,f);
+  run(g,104);
+  expect(g.tells.some(t=>t.fuel==='wax')).toBe(false);
+  expect(g.patches.some(t=>t.kind==='fire')).toBe(false);
+});
+
+test('動かずに芯を引きつけると火は一か所で済む', () => {
+  const { g } = begin('wickman','wax');
+  run(g,123);
+  expect(g.tells.filter(t=>t.fuel==='wax')).toHaveLength(1);
+  const x=g.hero.x;
+  run(g,48,{mx:-1});
+  expect(g.patches.filter(t=>t.kind==='fire')).toHaveLength(1);
+  expect(g.patches.find(t=>t.kind==='fire')?.x).toBeCloseTo(x,1);
+});

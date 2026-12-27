@@ -1,10 +1,10 @@
 // 主の間に立つ物（柱・浮き床・灯台など）を、主の技が読む。物のない所で戦う時（大群を率いて来た時など）は、どれも空になる。
 import type { Game } from './game';
-import type { Foe } from './types';
+import type { Foe, Tell } from './types';
 import type { Prop } from '../world/zone';
 import { MARSHHOLD, type Marshhold } from '../world/land/marshhold';
 import { circle, line, inShape, foeStrike, type Shape } from './combat';
-import { dmgOf } from './foes';
+import { dmgOf, pose, face, type Script } from './foes';
 
 export type Hold = Marshhold;
 /** 型 v の、まだ折れていない物。 */
@@ -23,5 +23,71 @@ export const sheltered = (g: Game, f: { x: number; y: number }, v: Hold): boolea
 export function fell(g: Game, v: Hold, s: Shape): Prop[] { const l = holds(g, v).filter((p) => inShape(s, p.x, p.y, p.r)); for (const p of l) g.smash(circle(p.x, p.y, 1)); return l; }
 /** 主の炎が油の大壺に触れると、割れて油が広がり、一拍おいて燃え上がる。主人公は、わざと壺のそばへ炎を呼ばないようにも、炎の壁を先に使わせるようにも立てる。 */
 export function kindle(g: Game, f: Foe, s: Shape): void {
-  for (const p of fell(g, 'jar', s)) { const c = circle(p.x, p.y, 60); g.tell(f, c, 0.75, true, false, 'ember'); g.after(0.75, () => { if (f.state === 'dead') return; foeStrike(g, f, c, dmgOf(f) * 0.9, 'fire', { push: 160 }); g.fx({ k: 'blast', x: c.x, y: c.y, r: 60, type: 'fire' }); g.foePatch('fire', c.x, c.y, 46, 6, dmgOf(f) * 0.25); }); }
+  for (const p of fell(g, 'jar', s)) {
+    const c = circle(p.x,p.y,60), pool = g.tell(f,c,0.75,true,false,'ember');
+    pool.fuel = 'jar';
+    g.after(0.75, () => {
+      if (f.state === 'dead' || f.state === 'sleep' || !g.tells.includes(pool)) return;
+      foeStrike(g, f, c, dmgOf(f) * 0.9, 'fire', { push: 160 });
+      g.fx({ k: 'blast', x: c.x, y: c.y, r: 60, type: 'fire' });
+      g.foePatch('fire', c.x, c.y, 46, 6, dmgOf(f) * 0.25);
+    });
+  }
+}
+
+/** 桶は一度きり。零れた油は、予兆を消すと後で発火する予約も消える。 */
+export function douse(g: Game, s: Shape): boolean {
+  const vats = fell(g,'vat',s);
+  for (const p of vats) {
+    const splash = circle(p.x,p.y,112);
+    g.fx({ k:'soak', x:p.x, y:p.y, r:112 });
+    g.patches = g.patches.filter(q => q.kind !== 'fire' || !inShape(splash,q.x,q.y,0));
+    g.tells = g.tells.filter(t => t.fuel !== 'jar' || !inShape(splash,t.x,t.y,0));
+    if (inShape(splash,g.hero.x,g.hero.y,0)) g.hero.statuses.burn = 0;
+  }
+  return !!vats.length;
+}
+
+// 逃げる者の跡へ蝋を垂らす。戻れば火に追い付かれ、油の脇を選べば退路を焼く。
+// 静止中は同じ所に重ねない。回避で壁を回り込んだ足跡を壁の向こうまで繋げない。
+export function* layWick(g: Game, f: Foe): Script {
+  const trail: Tell[] = [], h = g.hero;
+  const n = f.phase ? 9 : 7, pace = 0.23, light = (n-1)*pace + 0.62, spread = 0.15;
+  let x = h.x, y = h.y;
+  face(g,f);
+  pose(f,'pour',light+0.8,light);
+  g.fx({k:'tallow',x,y});
+  for (let i=0;i<n;i++) {
+    const dx=h.x-x, dy=h.y-y, d=Math.hypot(dx,dy);
+    if (!i || d>=15) {
+      const s = !i || d>72 || !g.zone.sees(x,y,h.x,h.y)
+        ? circle(h.x,h.y,21)
+        : line(x,y,Math.atan2(dy,dx),d,16);
+      const t = g.tell(f,s,light-i*pace+trail.length*spread,false,false,'ember');
+      t.fuel='wax';
+      trail.push(t);
+      x=h.x; y=h.y;
+    }
+    if (i+1<n) yield pace;
+  }
+  yield 0.62;
+  let hit=false;
+  for (let i=0;i<trail.length;i++) {
+    const s=trail[i];
+    if (douse(g,s)) {
+      g.tells=g.tells.filter(t=>!trail.includes(t));
+      break;
+    }
+    kindle(g,f,s);
+    const crossed = inShape(s,h.x,h.y,h.r-1);
+    if (!hit) hit = foeStrike(g,f,s,dmgOf(f)*0.88,'fire',{burn:0.21,push:90}) || crossed;
+    const steps = s.shape==='line' ? Math.ceil(s.r/22) : 1;
+    for (let j=0;j<steps;j++) {
+      const d=s.shape==='line'?s.r*(j+0.5)/steps:0;
+      g.foePatch('fire',s.x+Math.cos(s.dir)*d,s.y+Math.sin(s.dir)*d,s.shape==='line'?19:22,2.75,dmgOf(f)*0.28);
+    }
+    if (!i) g.fx({k:'catchfire',x:s.x,y:s.y});
+    if (i+1<trail.length) yield spread;
+  }
+  yield 0.94;
 }

@@ -9,7 +9,7 @@ import { addLastForms } from './last-forms';
 import { arc, circle, line, ring, foeStrike, inShape, stagger, type Shape } from './combat';
 import { FIELDHOLD } from '../world/land/fieldhold';
 import { HIGHHOLD as HOLD } from '../world/land/highhold';
-import { holds, fell, kindle } from './holds';
+import { holds, fell, kindle, douse, layWick } from './holds';
 import { strew, onSafe } from './forms/steps';
 
 // 渡し綱を最後まで引いた直後は、竿や乗客の手が出る前に舟を出せる。
@@ -297,13 +297,18 @@ Object.assign(FOES, {
     // 芯の鞭も、走った跡も、油の大壺に火を移す。
     M('flare', 0, 100, 2.1, function* (g, f) { yield* blow(g, f, { wind: 0.56, rec: 0.05, reach: 102, w: 2.4, type: 'fire', lunge: 140, burn: 0.2 }); kindle(g, f, arc(f.x, f.y, f.heading, 102 * f.scale, 2.4)); yield 0.4; }),
     // 水桶へ突っ込ませれば、頭の火が消えて長く動けない。
-    M('drip', 60, 600, 4.5, function* (g, f) {
-      const n = 2 + f.phase;
-      for (let i = 0; i < n; i++) {
-        yield* charge(g, f, { wind: i ? 0.4 : 0.62, dist: 280, speed: 520, rec: 0.02, w: 18, type: 'fire', trail: 'fire' }); const at = circle(f.x + Math.cos(f.heading) * 14, f.y + Math.sin(f.heading) * 14, f.r + 12); kindle(g, f, at);
-        if (fell(g, 'vat', at).length) { g.fx({ k: 'water', x: f.x, y: f.y, r: 60 }); stagger(g, f, 3.2); return; } yield i === n - 1 ? 0.98 : 0.08;
+    M('drip', 0, 600, 6.5, function* (g, f) {
+      yield* charge(g, f, { wind: 0.9, dist: 325, speed: 475, rec: 0.02, w: 18, type: 'fire', trail: 'fire' });
+      const at = circle(f.x + Math.cos(f.heading) * 14, f.y + Math.sin(f.heading) * 14, f.r + 12);
+      if (douse(g,at)) {
+        f.cds.doused = 3.2;
+        stagger(g, f, 3.2);
+        return;
       }
-    }),
+      kindle(g, f, at);
+      pose(f,'guard',0.86);
+      yield 0.86;
+    }, { when: (g,f) => holds(g,'vat').length > 0 || Math.hypot(f.x-g.hero.x,f.y-g.hero.y)>85 }),
     // 暗がりの中で明るいのは、立っている葦の灯の足元だけ。打ち終わりに一つ消えるが、二つは残る。
     M('eclipse', 0, 900, 12, function* (g, f) {
       const { x, y } = heart(g, f), a0 = g.rng.range(0, 6.28), n = f.phase ? 2 : 3, lit = f.horde ? [] : holds(g, 'rushlight'), safe = lit.length ? lit.map((p) => circle(p.x, p.y, 54)) : Array.from({ length: n }, (_, i) => { const a = a0 + (i * 6.283) / n, d = g.rng.range(80, 190); return circle(x + Math.cos(a) * d, y + Math.sin(a) * d, 50); });
@@ -311,7 +316,7 @@ Object.assign(FOES, {
       yield 2; if (!safe.some((s) => onSafe(g, s))) foeStrike(g, f, circle(x, y, 380), dmgOf(f) * 1.5, 'fire', { burn: 0.3 });
       strew(g, f, 'blast', 38, 74, 'fire', { x, y })(circle(x, y, 380), safe); if (lit.length > 2) { const p = g.rng.pick(lit); fell(g, 'rushlight', circle(p.x, p.y, 1)); } yield 1.1;
     }, { w: 1.3 }),
-    M('wax', 0, 700, 6, function* (g, f) { pose(f, 'heave', 1.5, 0.7); drops(g, f, { n: 9 + f.phase * 5, r: 30, wind: 0.85, every: 0.13, spread: 170, type: 'fire', fx: 'blast', leave: 'fire' }); yield 1.6; }),
+    M('wax', 0, 700, 8.4, layWick, {w:1.32}),
     M('turn', 0, 900, 9, function* (g, f) { let n = 0; for (const w of sweepBeam(g, f, { len: 370, w: 12, turn: g.rng.chance(0.5) ? 3.4 : -3.4, dur: 1.9, type: 'fire', pose: 'heave', fx: 'fireray' })) { if (n++) { const on = g.postOn(f.x, f.y, f.heading, 370, 4); if (on) kindle(g, f, circle(on.p.x, on.p.y, 1)); } yield w; } }, { when: P(1) }),
   ] }),
   // 二つ打って一つ休む鼓動。休む拍に近づく。

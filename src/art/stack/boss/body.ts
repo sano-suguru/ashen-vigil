@@ -4,7 +4,7 @@ import { Model, Part, add, laid, lerp3, type Mat, type Ramp, type V3 } from '../
 import { fallBack } from './fall';
 import { Arm, mul, norm } from '../arms';
 
-export type BossPose = 'idle' | 'walk' | 'attack' | 'sweep' | 'chop' | 'slam' | 'guard' | 'kneel' | 'rise' | 'run' | 'rear' | 'stomp' | 'bash' | 'heave' | 'downbeat' | 'upbeat' | 'grab' | 'horn' | 'crouch' | 'backhand' | 'bite' | 'feed' | 'chain' | 'trail' | 'call' | 'leap' | 'hang' | 'spill' | 'stagger' | 'down';
+export type BossPose = 'idle' | 'walk' | 'attack' | 'sweep' | 'chop' | 'slam' | 'guard' | 'kneel' | 'rise' | 'run' | 'rear' | 'stomp' | 'bash' | 'heave' | 'downbeat' | 'upbeat' | 'doused' | 'pour' | 'grab' | 'horn' | 'crouch' | 'backhand' | 'bite' | 'feed' | 'chain' | 'trail' | 'call' | 'leap' | 'hang' | 'spill' | 'stagger' | 'down';
 /** 主の絵。n は姿ごとの枚数で、書かない姿は attack で描く。打つ姿は 0 構え始め・1 溜め切り・2 当たる瞬間・3 振り抜き。 */
 export interface BossArt { display?: number; r: number; half: number; height: number; mats: Mat[]; n: Partial<Record<BossPose, number>>; make(m: Model, pose: BossPose, f: number): void; /** down を、立った姿を寝かせて作る。 */ laid?: number }
 

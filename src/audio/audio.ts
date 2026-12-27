@@ -55,7 +55,7 @@ export type SfxName =
   | 'windlass' | 'clawbar'
   | 'mirror_crack' | 'lid' | 'coin_edge'
   | 'pendulum' | 'verdict' | 'bell_fall' | 'tempered'
-  | 'coopers_hoop' | 'quench' | 'bow_wave' | 'backwash' | 'bellows' | 'filter' | 'sucker' | 'blood_pull'
+  | 'coopers_hoop' | 'quench' | 'quench_vat' | 'bow_wave' | 'backwash' | 'bellows' | 'filter' | 'sucker' | 'blood_pull'
   | 'seal_stamp' | 'ruling' | 'spill' | 'sip' | 'brass_bowl' | 'snuff' | 'falling_glass'
   | 'relic_drop'
   | 'string_snap'
@@ -1467,10 +1467,19 @@ export class AudioEngine {
         }
         break;
       }
-      case 'quench': {
-        const v = this.voice(bus, o, rv(0.12), lp);
+      case 'quench_vat': case 'quench': {
+        // 桶の板が割れる音の後に、水の塊がはじけて広がる音。湯気が立つまでに少し間を置く。
+        const vat = name === 'quench_vat', v = this.voice(bus, o, rv(vat ? 0.28 : 0.12), lp);
+        if (vat) {
+          this.noise(v, { start:0.036, type:'bandpass', f0:235, f1:1070, f2:292, q:1.3, dur:0.65, gain:1.2, attack:0.11 });
+          this.noise(v, { start:0.152, type:'highpass', f0:4570, f1:2010, f2:7510, q:0.62, dur:0.83, gain:0.38, attack:0.16 });
+          for (let i=0;i<7;i++) {
+            const f0=rand(356,1125);
+            this.tone(v, { type:'sine', start:0.043+i*0.054, f0, f1:f0*1.78, dur:rand(0.053,0.1), gain:0.128-i*0.009, attack:0.011 });
+          }
+        }
         this.noise(v, { type: 'bandpass', f0: 416, f1: 245, q: 0.8, dur: 0.14, gain: 0.86, attack: 0.005 });
-        this.noise(v, { start: 0.022, type: 'bandpass', f0: 3900, f1: 5800, f2: 1280, q: 0.63, dur: 0.68, gain: 0.46, attack: 0.058 });
+        this.noise(v, { start: vat ? 0.134 : 0.022, type: 'bandpass', f0: 3900, f1: 5800, f2: 1280, q: 0.63, dur: vat ? 0.85 : 0.68, gain: vat ? 0.69 : 0.46, attack: 0.058 });
         for (let i = 0; i < 5; i++) {
           const start = 0.051 + i * i * 0.019;
           this.noise(v, { start, type: 'highpass', f0: rand(850, 2000), f1: 4150, q: 0.77, dur: 0.013, gain: 0.33 - i * 0.052, attack: 0.001 });

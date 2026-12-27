@@ -3,10 +3,11 @@ import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import { FOES } from '../../src/game/foes';
 import { BOSSES } from '../../src/game/deep-bosses';
-import { holds, type Hold } from '../../src/game/holds';
+import { circle } from '../../src/game/combat';
+import { kindle, douse, holds, type Hold } from '../../src/game/holds';
 import type { Foe } from '../../src/game/types';
 import type { Prop } from '../../src/world/zone';
-import { act } from '../helpers/game';
+import { act, run } from '../helpers/game';
 
 const PLACE = { toller: 'abbey', plague: 'inn', root: 'tree', lampkeeper: 'chapel', undersong: 'abbeydeep', ferryman: 'inndeep', broodmother: 'treedeep', wickman: 'chapeldeep' };
 type Owner = keyof typeof PLACE;
@@ -41,4 +42,24 @@ test('平たい物は上を歩け、線をさえぎらない', () => {
 });
 test('沼と森の主は、地下の四体も含めて、残りわずかで一度だけ見せる形を持つ', () => {
   for (const id of Object.keys(PLACE)) { expect(FOES[id].moves.filter((m) => m.id === 'last'), id).toHaveLength(1); expect(BOSSES[id].phases.at(-1), id).toBe(0.25); }
+});
+
+test.each([true,false])('油が燃えるまでに水桶を割ると、床と体の火も消える（水 %s）', wet => {
+  const { g,f } = meet('wickman');
+  const j = holds(g,'jar').find(p=>holds(g,'vat').some(v=>Math.hypot(p.x-v.x,p.y-v.y)<106))!;
+  const v = holds(g,'vat').find(p=>Math.hypot(p.x-j.x,p.y-j.y)<106)!;
+  g.hero.x = v.x+36; g.hero.y = v.y; g.hero.ghost=5;
+  g.hero.statuses.burn=2;
+  g.foePatch('fire',v.x,v.y,20,4,20);
+  kindle(g,f,circle(j.x,j.y,1));
+  expect(g.tells.some(t=>t.fuel==='jar')).toBe(true);
+  if (wet) {
+    const at = circle(v.x,v.y,1);
+    expect(douse(g,at)).toBe(true);
+    expect(douse(g,at)).toBe(false);
+    expect(g.hero.statuses.burn).toBe(0);
+    expect(g.tells.some(t=>t.fuel==='jar')).toBe(false);
+  }
+  run(g,58);
+  expect(g.patches.filter(p=>p.kind==='fire' && Math.hypot(p.x-j.x,p.y-j.y)<112)).toHaveLength(wet?0:2);
 });

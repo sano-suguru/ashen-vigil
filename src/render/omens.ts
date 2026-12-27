@@ -258,6 +258,10 @@ export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, nigh
     if (!t.omen) { // ふつうの一打：構えが隠れる時（か設定で出す時）だけ、当たる直前に縁の草と土が細く跳ねる
       if (!o.all && !(t.dur - t.t < 0.28 && o.hidden(t))) continue;
     }
+    if (t.fuel === 'wax') {
+      drawTallow(t,ctx,e,cam,sc);
+      continue;
+    }
     if (t.tow) {
       if (t.tow !== 'slack') drawCrossing(t,ctx,e,cam,sc);
       continue;
@@ -378,4 +382,38 @@ function towCel(width: number, turn: number, step: number, paying: number, loose
     }
     return s;
   });
+}
+
+// 先に垂れた所から芯が赤らむ。蝋溜まりは歩幅に合わせて繋ぎ、両脇に飛沫を残す。
+function drawTallow(t: Tell, ctx: Scene, e: Emission, cam: Camera, sc: number): void {
+  const u = Math.cos(t.dir), v = Math.sin(t.dir), line = t.shape === 'line';
+  const d = line ? t.r/2 : 0, half = Math.round(d/3)*3, q = line ? t.id%3 : t.id%5;
+  const stage = t.dur-t.t < 0.21 ? 2 : t.dur-t.t < 0.57 ? 1 : 0;
+  const turn = line ? turnOf(t.dir+cam.angle,32) : 0;
+  const c = cel(`wax|${half}|${stage}|${turn}|${q}`, () => {
+    const s = new Sheet(turn*Math.PI/16,half+24,8);
+    // 一滴ずつ輪郭を描くと節のある虫に見える。歩幅ごとに一面を描き、斜面には光を残す。
+    s.plane(0,0,0,half+22,(x,y,X,Y) => {
+      const bend = line ? Math.sin(0.24*x+q)*1.9 : 0;
+      const a = Math.max(0,Math.abs(x)-half);
+      const r = Math.hypot(a,y-bend)/((line?10:15)*(0.72+0.59*noise(x*0.15+33,y*0.17+33,q)));
+      if (r>1) return 0;
+      if (r>0.94 && (!line || X*s.s+Y*s.c>3)) return 0x5a3820;
+      if (r>0.78) return (y-bend)*s.c>0 ? 0xac8861 : 0xf0d199;
+      if (stage===2 && r<0.55) return (r<0.23 ? 0xffdb7a : 0xe54a16)+GLOW;
+      if (stage===1 && r<0.33) return 0xc9692d;
+      return noise(X*0.26+7,Y*0.53+8,q)>0.61 ? 0xffecbd : 0xd9c191;
+    });
+    for (let j=0;j<7;j++) {
+      const a=j*2.4+q, r=(line?12:16)+4*rand(j,q);
+      const x=line ? half*(2*rand(q,j,1)-1) : Math.cos(a)*r;
+      const y=line ? (j%2 ? -r : r) : Math.sin(a)*r;
+      s.put([x,y,0],0x574637,0,4,3);
+      s.put([x,y,1],stage===2 ? 0xea7842 : 0xf1dbad,0,2,2);
+    }
+    return s;
+  });
+  if (!c) return;
+  const p = cam.toScreen(t.x+u*d, t.y+v*d);
+  put(ctx,e,c,p.x,p.y,cam.zoom,sc,0.94,0.4);
 }

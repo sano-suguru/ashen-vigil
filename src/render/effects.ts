@@ -126,6 +126,14 @@ export class Effects {
       else this.puff(x, y, 1, 7, e.text === 'kiln' ? [144, 126, 106] : [132, 115, 91], { dir: a + Math.PI, v: 49, up: 24, grav: 127, life: 0.34, s: 1.6 });
       return;
     }
+    if (e.k === 'soak') {
+      this.play('water',x,y,0,29);
+      for (let i=0;i<9;i++) {
+        const a=i*2.4, d=r*(0.28+0.068*i);
+        this.fume(x+Math.cos(a)*d,y+Math.sin(a)*d,4,2,[185,196,186],6);
+      }
+      return;
+    }
     if (e.k === 'splash') { this.play('water', x, y, a, r); return; }
     if (e.k === 'sickle' || e.k === 'towline' || e.k === 'censer' || e.k === 'pipes' || e.k === 'fallstone') {
       this.play(e.k, x, y, a, r); return;
