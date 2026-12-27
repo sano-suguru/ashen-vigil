@@ -1,3 +1,4 @@
+import { solid } from './alchemy';
 import { crossToSpear } from './relics';
 import { armShot } from './ballistics';
 // 技。6 系統の武器と 3 系統の力。どの技も「どこから・どちらへ・どこを狙って」だけで動き、
@@ -180,7 +181,17 @@ const LIST: Skill[] = [
     cast(c) { const { g, P } = c, r = 220 * P.area; const got = strike(g, line(c.x, c.y, c.dir, r, 40), { ...hitOf(c, 1.2, { push: 0, poise: 40, root: 0.9 }) }); for (const f of got) { g.fx({ k: 'rope', art: 'rope', x: c.x, y: c.y, a: Math.atan2(f.y - c.y, f.x - c.x), r: hypot(f.x - c.x, f.y - c.y) }); if (f.rank < 3 && f.state !== 'dead') { const tx = c.x + Math.cos(c.dir) * 34, ty = c.y + Math.sin(c.dir) * 34, a = Math.atan2(ty - f.y, tx - f.x), d = hypot(tx - f.x, ty - f.y); f.vx = Math.cos(a) * d * 6.5; f.vy = Math.sin(a) * d * 6.5; } } if (!got.length) g.fx({ k: 'rope', art: 'rope', x: c.x, y: c.y, a: c.dir, r }); leave(c, c.x + Math.cos(c.dir) * 34, c.y + Math.sin(c.dir) * 34, 44); } }),
   // ───── 火
   S({ id: 'oil', name: '油壺', fam: 'fire', desc: '油をまく。油を浴びた敵は足が鈍り、火ダメージが増し、火がつくと燃え広がる。', cost: 8, cd: 1, wind: 0.09, end: 0.3, pose: 'cast', tags: ['aim', 'area', 'patch'], type: 'fire', mult: 0.2,
-    cast(c) { const { g, P } = c; g.lob(c.x, c.y, c.ax, c.ay, 'pot', () => { strike(g, circle(c.ax, c.ay, 64 * P.area), hitOf(c, 0.2, { push: 0, poise: 4, oil: 7, slow: 2 }), { los: false }); g.patch('oil', c.ax, c.ay, 64 * P.area, 9 * P.dur, { dmg: 0, type: 'fire', oil: 4, slow: 0.6, far: true }, 0.3); g.fx({ k: 'splash', art: 'splash', x: c.ax, y: c.ay, r: 64 * P.area }); if (P.leave === 'fire' || g.patches.some((q) => q.kind === 'fire' && hypot(q.x - c.ax, q.y - c.ay) < q.r + 50)) g.igniteAt(c.ax, c.ay, 64 * P.area); }); } }),
+    cast(c) {
+      const { g, P, x, y, ax, ay } = c, r = 64 * P.area;
+      const power = g.power('fire', 'fire', ['area', 'patch']) * P.dmg * c.k;
+      g.lob(x, y, ax, ay, 'pot', () => {
+        strike(g, circle(ax, ay, r), hitOf(c, 0.2, { push: 0, poise: 4, oil: 7, slow: 2 }), { los: false });
+        g.patch('oil', ax, ay, r, 9 * P.dur, { dmg: 0, type: 'fire', oil: 4, slow: 0.6, far: true }, 0.3);
+        g.fx({ k: 'splash', art: 'splash', x: ax, y: ay, r });
+        if (P.f.has('fuse')) g.relics.alchemy.pour(g, x, y, ax, ay, power);
+        if (g.patches.some(q => q.kind === 'fire' && hypot(q.x - ax, q.y - ay) < q.r + 50)) g.igniteAt(ax, ay, r);
+      });
+    } }),
   S({ id: 'torch', name: '火壺', fam: 'fire', desc: '燃える壺を投げ、当たりを焼く。油に落とせば一面が燃え上がる。', cost: 15, cd: 0.5, wind: 0.1, end: 0.34, pose: 'cast', tags: ['aim', 'area'], type: 'fire', mult: 2.7,
     cast(c) {
       const { g, P } = c;
@@ -210,9 +221,32 @@ const LIST: Skill[] = [
     begin(c) { c.g.dash(c.dir, 500, 0.32, 0.2); },
     cast(c) { const { g, P } = c; for (let i = 0; i < 7; i++) g.after(i * 0.05, () => { const h = g.hero; g.igniteAt(h.x, h.y, 24); g.patch('fire', h.x, h.y, 26 * P.area, 4 * P.dur, hitOf(c, 0.9, { burn: 0.55, poise: 5, push: 0 }), 0.5); }); } }),
   S({ id: 'keg', name: '火薬樽', fam: 'fire', desc: '樽を置く。少しして大きく爆ぜる。火が触れればすぐに爆ぜる。', cost: 26, cd: 5, wind: 0.12, end: 0.36, pose: 'cast', tags: ['aim', 'area'], type: 'fire', mult: 7,
-    cast(c) { const { g, P } = c; fan(1 + P.n, 50, (o) => { const a = c.dir + Math.PI / 2; g.keg(c.ax + Math.cos(a) * o, c.ay + Math.sin(a) * o, 1.7 * P.wind, (x, y) => { strike(g, circle(x, y, 96 * P.area), hitOf(c, 7, { push: 330, poise: 100, burn: 0.7, stop: 5 }), { los: false }); g.igniteAt(x, y, 96 * P.area); g.fx({ k: 'blast', art: 'keg', x, y, r: 96 * P.area, type: 'fire' }); if (P.leave) leave(c, x, y, 70); }); }); } }),
-  S({ id: 'smoke', name: '薬煙', fam: 'fire', desc: '薬草を焚いて煙を張る。中では自分の体力が回復し、敵は目が眩んで動きが鈍る。', cost: 20, cd: 12, wind: 0.1, end: 0.34, pose: 'cast2', tags: ['self', 'patch', 'area'], type: 'fire', mult: 0.25,
-    cast(c) { const { g, P } = c; g.fx({ k: 'smokeout', art: 'smokeBloom', x: c.x, y: c.y, r: 80 * P.area }); g.patch('smoke', c.x, c.y, 80 * P.area, 6 * P.dur, hitOf(c, 0.25, { slow: 1.2, poise: 6, push: 0, ...(P.f.has('rotsmoke') ? { rot: 0.4 } : {}) }), 0.5); } }),
+    cast(c) {
+      const { g, P } = c, loose = P.f.has('loose');
+      fan(1 + P.n, 56, o => {
+        const a = c.dir + Math.PI / 2;
+        let x = c.ax + Math.cos(a) * o, y = c.ay + Math.sin(a) * o;
+        if (loose && (solid(g, x, y) || !g.zone.sees(c.ax, c.ay, x, y))) {
+          const b = g.aimPoint(x, y, 340);
+          x = b.x; y = b.y;
+        }
+        g.keg(x, y, loose ? 3 : 1.7 * P.wind, (bx, by) => {
+          strike(g, circle(bx, by, 96 * P.area), hitOf(c, 7, { push: 330, poise: 100, burn: 0.7, stop: 5 }), { los: loose });
+          g.igniteAt(bx, by, 96 * P.area);
+          g.fx({ k: 'blast', art: 'keg', x: bx, y: by, r: 96 * P.area, type: 'fire' });
+          if (P.leave) leave(c, bx, by, 70);
+        }, loose);
+      });
+    } }),
+  S({ id: 'smoke', name: '薬煙', fam: 'fire', desc: '薬草を焚いて煙を張る。中では自分の体力が回復し、敵の動きが鈍る。', cost: 20, cd: 12, wind: 0.1, end: 0.34, pose: 'cast2', tags: ['self', 'patch', 'area'], type: 'fire', mult: 0.25,
+    cast(c) {
+      const { g, P, x, y } = c, r = 80 * P.area;
+      g.fx({ k: 'smokeout', art: 'smokeBloom', x, y, r });
+      g.patch('smoke', x, y, r, 6 * P.dur, hitOf(c, 0.25, { slow: 1.2, poise: 6, push: 0 }), 0.5);
+      if (P.f.has('sieve') && !c.repeat) {
+        g.relics.alchemy.mask = { x, y, r, t: 6 * P.dur, taken: 0, inside: true, power: g.power('taint', 'fire', ['area']) * P.dmg };
+      }
+    } }),
   // ───── 祈り
   S({ id: 'smite', name: '裁きの光', fam: 'prayer', desc: '狙った敵に光を落とす。印を残し、受けるダメージを増やす。', cost: 14, cd: 0.3, wind: 0.12, end: 0.36, pose: 'cast', tags: ['aim', 'area'], type: 'holy', mult: 2.5,
     cast(c) {
@@ -257,9 +291,37 @@ const LIST: Skill[] = [
   S({ id: 'raise', name: '骸起こし', fam: 'taint', desc: '近くの骸を起こして従える。骸は、自分の打った敵へ群がる。気力は要らず、体力を払う。', cost: 0, hp: 0.07, cd: 0.6, wind: 0.14, end: 0.38, pose: 'cast2', tags: ['ally', 'aim'], type: 'taint', mult: 0.95,
     cast(c) { const { g, P } = c, cap = 5 + P.n * 2; let n = 0; for (const b of g.corpses(c.ax, c.ay, 210)) { if (n >= 2 + P.n || g.allies.filter((a) => a.kind === 'thrall').length >= cap) break; g.takeCorpse(b); g.fx({ k: 'raise', art: 'raise', x: b.x, y: b.y }); g.summon('thrall', b.x, b.y, 24 * P.dur, hitOf(c, 0.95, { push: 40, poise: 12, ...(P.f.has('hungry') ? { leech: 0 } : {}) }), g.stats.hp * 0.5 * P.dmg * (1 + g.stats.ally / 100)); n++; } if (!n) { if (c.first) g.refund(c.id); g.fx({ k: 'fizzle', x: c.ax, y: c.ay }); } } }),
   S({ id: 'lance', name: '血の槍', fam: 'taint', desc: '自分の血を固めて投げる。気力は要らず、体力を払う。', cost: 0, hp: 0.05, cd: 0, wind: 0.11, end: 0.36, pose: 'cast', tags: ['shot', 'dir'], type: 'taint', mult: 3, init: { pierce: 3 },
-    cast(c) { c.g.fx({ k: 'bloodcast', art: 'lance', x: c.x, y: c.y, a: c.dir }); fan(1 + c.P.n, 0.18, (o) => fly(c, c.dir + o, 560, hitOf(c, 3, { push: 90, poise: 24, stop: 3, rot: 0.25 }), { look: 'blood', life: 0.8, r: 9, onEnd: (_g, s) => leave(c, s.x, s.y, 30) })); } }),
+    cast(c) {
+      const { g, P } = c;
+      g.fx({ k: 'bloodcast', art: 'lance', x: c.x, y: c.y, a: c.dir });
+      fan(1 + P.n, 0.18, o => {
+        const hit = hitOf(c, 3, { push: 90, poise: 24, stop: 3, rot: 0.25,
+          onHit: P.f.has('leech') ? (gg, f) => gg.relics.alchemy.attach(gg, f) : undefined });
+        fly(c, c.dir + o, 560, hit, { look: 'blood', life: 0.8, r: 9, onEnd: (_g, s) => leave(c, s.x, s.y, 30) });
+      });
+    } }),
   S({ id: 'mire', name: '穢れ沼', fam: 'taint', desc: '狙った所を穢す。踏む敵は腐り、中で倒れた敵はまた沼を広げる。', cost: 20, cd: 3, wind: 0.13, end: 0.38, pose: 'cast', tags: ['aim', 'area', 'patch'], type: 'taint', mult: 0.55,
-    cast(c) { const { g, P } = c; const make = (x: number, y: number, r: number, gen: number) => { const h = hitOf(c, 0.55, { rot: 0.35, slow: 0.7, poise: 4, push: 0, stop: 0 }); const k0 = h.onKill; h.onKill = (gg, f) => { k0?.(gg, f); if (gen < 3 && gg.patches.length < 26) make(f.x, f.y, r * 0.8, gen + 1); }; g.patch('rot', x, y, r, 6 * P.dur, h, 0.5, P.f.has('carry')); }; g.fx({ k: 'mire', art: 'mireBurst', x: c.ax, y: c.ay, r: 60 * P.area }); make(c.ax, c.ay, 60 * P.area, 0); for (let i = 0; i < P.n; i++) { const a = c.dir + Math.PI / 2 + (i / P.n) * 6.283, d = 70 * P.area; make(c.ax + Math.cos(a) * d, c.ay + Math.sin(a) * d, 60 * P.area, 0); } } }),
+    cast(c) {
+      const { g, P } = c, carry = P.f.has('carry') && !c.repeat;
+      if (carry) g.patches = g.patches.filter(p => !p.tide || p.tide.a !== undefined);
+      const make = (x: number, y: number, r: number, gen: number) => {
+        const h = hitOf(c, 0.55, { rot: 0.35, slow: 0.7, poise: 4, push: 0, stop: 0 });
+        const k0 = h.onKill;
+        h.onKill = (gg, f) => {
+          k0?.(gg, f);
+          if (gen < 3 && gg.patches.length < 26) make(f.x, f.y, r * 0.8, gen + 1);
+        };
+        const tide = carry && !gen ? { dx: x - g.hero.x, dy: y - g.hero.y, placed: P.trap, travel: 0 } : undefined;
+        g.patch('rot', x, y, r, 6 * P.dur, h, 0.5, false, tide);
+      };
+      const x = carry && !P.trap ? g.hero.x : c.ax, y = carry && !P.trap ? g.hero.y : c.ay;
+      g.fx({ k: 'mire', art: 'mireBurst', x, y, r: 60 * P.area });
+      make(x, y, 60 * P.area, 0);
+      for (let i = 0; i < P.n; i++) {
+        const a = c.dir + Math.PI / 2 + (i / P.n) * 6.283, d = 70 * P.area;
+        make(x + Math.cos(a) * d, y + Math.sin(a) * d, 60 * P.area, 0);
+      }
+    } }),
   S({ id: 'bones', name: '骨の輪', fam: 'taint', desc: '骨の刃をまわりへ放つ。命中のたび体力が少し回復する。', cost: 18, cd: 1, wind: 0.12, end: 0.36, pose: 'cast2', tags: ['shot', 'self'], type: 'taint', mult: 1.05, init: { pierce: 1, leech: 0.02 },
     cast(c) { const { g, P } = c, n = 12 + P.n * 4, spiral = P.f.has('spiral'); g.fx({ k: 'bones', art: 'bones', x: c.x, y: c.y }); for (let i = 0; i < n; i++) { const go = () => { const p = c.first && spiral ? g.hero : c; fly({ ...c, x: p.x, y: p.y }, c.dir + (i / n) * 6.283 * (spiral ? 2 : 1), 380, hitOf(c, 1.05, { push: 50, poise: 10, stop: 1 }), { look: 'bone', life: 0.5, onEnd: (_g, s) => leave(c, s.x, s.y, 18) }); }; if (spiral) g.after(i * 0.03, go); else go(); } } }),
   S({ id: 'shadow', name: '影渡り', fam: 'taint', desc: '狙った所へ影となって渡り、元いた所に爆ぜる影を残す。', cost: 16, cd: 4, wind: 0.03, end: 0.24, pose: 'dodge', tags: ['move', 'aim', 'area'], type: 'taint', mult: 2.2,

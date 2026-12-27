@@ -53,7 +53,7 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game): HTMLElement {
 export const itemIcon = (it: Item): HTMLElement => { const e = el('span', `cell rank${it.rank}${it.taint ? ' bound' : ''}`, img(itemArt(it), 'art')); return e; };
 export function skillFacts(g: Game, id: string): HTMLElement {
   const s = SKILLS[id], P = paramsOf(g, id), pow = powerOf(g, P.type, s.fam, s.tags) * s.mult * P.dmg, out = [`${WOUND_NAMES[P.type]}ダメージ ${Math.round(pow)}`];
-  if (P.trap) out.unshift('設置');
+  if (P.trap) out.unshift(P.f.has('carry') ? '設置・回避で沼が罠から流れる' : '設置');
   const blood = bloodCost(g, s, P);
   if (blood) out.push('体力 ' + Math.round(blood * 100) + '%');
   else if (P.cost) out.push(`気力 ${Math.round(P.cost)}`);

@@ -225,6 +225,7 @@ function startDodge(g: Game, dir: number): void {
   } });
   if (g.flag('dodgecrit')) g.buff('dodgecrit', 2);
   boltDoor(g, x0, y0);
+  g.relics.alchemy.surge(g, dir);
   virtueDodge(g, dir, len);
   if (g.horde) ringShelter(g);
   g.fx({ k: 'dodge', x: h.x, y: h.y, a: dir });

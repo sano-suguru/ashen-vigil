@@ -18,6 +18,7 @@ import { beginFrame, clearFigures } from '../art/figures';
 import { rebound } from '../game/ballistics';
 import { siegeLines, wetGround } from './siege';
 import { traces } from './traces';
+import { leech, rollingKeg, sieve } from './alchemy-art';
 import { prayerCel } from './votives';
 import { barrierCel, buriedBlade } from './relic-art';
 import { Post, fogMap } from './post';
@@ -391,7 +392,7 @@ export class Renderer {
     for (const d of g.drops) if (inView(view, d.x, d.y, 40)) out.push({ key: cam.flatY(d.x, d.y), draw: () => this.drop(d, v.time) });
     for (const f of g.foes) if (f.state !== 'dead' && inView(view, f.x, f.y, 90)) this.pushFoe(g, out, f, v.time);
     for (const a of g.allies) if (inView(view, a.x, a.y, 60)) this.pushFigure(out, a, () => allyShown(g, a, cam.angle, v.time), a.x, a.y, 0, XRAY_ALLY, 0, a.kind === 'decoy' ? 0.55 : a.kind === 'shade' ? 0.9 : 1);
-    for (const k of g.kegs) out.push({ key: cam.flatY(k.x, k.y), draw: () => { this.blob(k.x, k.y, 8, 0.4); this.stamp(kegCel(cam.angle, Math.floor(v.time * 12)), k.x, k.y); } });
+    for (const k of g.kegs) out.push({ key: cam.flatY(k.x, k.y), draw: () => { this.blob(k.x, k.y, 8, 0.4); this.stamp(k.roll ? rollingKeg(cam.angle + k.roll.a, k.roll.d) : kegCel(cam.angle, Math.floor(v.time * 12)), k.x, k.y); } });
     for (const t of g.traps) out.push({ key: cam.flatY(t.x, t.y) - 4, draw: () => this.stamp(trapCel(t.look, t.r, Math.min(1, t.t / 0.35)), t.x, t.y) });
     this.pushPatches(g, out, v.time);
     this.pushWorn(g, out, v.time);
@@ -669,6 +670,21 @@ export class Renderer {
       }
     }
     for (const p of g.patches) { const life = Math.min(1, p.t * 5) * Math.min(1, (p.life - p.t) * 2); this.stamp(patchCel(p.kind, p.r, p.id, time, life, p.team === 'foe'), p.x, p.y); if (p.kind === 'rot' && Math.random() < 0.06) this.fx.fume(p.x, p.y, 2, 1, [120, 136, 62], p.r * 0.8); }
+    // 油は光が細く揺れる黒い帯。実際に火のつく所までで途切れる。
+    const { fuses, burning } = g.relics.alchemy;
+    for (const list of [fuses, burning]) for (const q of list) {
+      const first = 'first' in q ? Number(q.first) : -1;
+      const a = first >= 0 ? 0.9 : Math.min(1, q.t * 3);
+      for (let i = 0; i < q.n; i++) {
+        const left = Math.abs(first - i) * 0.024 - q.t;
+        if (first >= 0 && left < -0.03) continue;
+        const x = q.x + i * q.dx, y = q.y + i * q.dy, w = 0.2 * Math.sin(1.46 * i + time);
+        this.stick(x, y, 0, x + q.dx, y + q.dy, 0, [33, 20, 16], a * 0.85, 3 + i % 4);
+        if (first >= 0 && left < 0.044) this.stick(x, y, 1, x + q.dx, y + q.dy, 6, [255, 204, 114], 0.87, 2.6);
+        this.stick(x, y, 1, x + q.dx, y + q.dy, 1, [133, 74, 30], a * 0.72, 2);
+        this.stick(x + q.dy * w, y - q.dx * w, 1, x + q.dx * 0.67 + q.dy * w, y + q.dy * 0.67 - q.dx * w, 1, [245, 187, 96], a * (i % 3 ? 0.53 : 0.95));
+      }
+    }
     // 二本を結ぶ糸はたわんで見える。先に刺した杭は、まだ糸がない間も目印になる。
     const peg = (x: number, y: number, a: number) => {
       this.stick(x, y, 0, x, y, 12, [63, 42, 20], a, 3);
@@ -697,6 +713,14 @@ export class Renderer {
     const { cam } = this;
     // 主人公のすぐ手前の煙は薄くし、煙の中でも姿を見失わないようにする。
     const h = g.hero, hy = cam.flatY(h.x, h.y), veil = (x: number, y: number): boolean => { const d = cam.flatY(x, y) - hy; return d > 0 && d < 46 && (x - h.x) ** 2 + (y - h.y) ** 2 - d * d < 34 * 34; };
+    const { mask, leeches } = g.relics.alchemy;
+    if (mask) out.push({ key: cam.flatY(mask.x, mask.y) + 9, draw: () => {
+      this.stamp(sieve(time, mask.taken), mask.x, mask.y, 28, (mask.taken ? 0.99 : 0.72) * Math.min(1, mask.t * 4));
+    } });
+    for (const q of leeches) out.push({ key: cam.flatY(q.x, q.y) + 16, draw: () => {
+      const dead = q.host.state === 'dead', j = dead ? 0 : q.host.r * 0.76;
+      this.stamp(leech(q.t), q.x + Math.cos(cam.angle) * j, q.y - Math.sin(cam.angle) * j, dead ? 3 : q.host.z + 15, Math.min(1, (6 - q.t) * 3));
+    } });
     const { lamps, cup, peal, seal, beam } = g.relics.prayers;
     if (seal) {
       const angle = Math.atan2(g.lastIntent.ay - seal.y, g.lastIntent.ax - seal.x);

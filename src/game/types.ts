@@ -242,7 +242,7 @@ export interface Body { id: number; raised?: boolean; kind: string; x: number; y
 /** まわりを巡る灯。 */
 export interface Orbit { satellite?: boolean; t: number; life: number; n: number; r: number; hit: Hit; seen: Map<number, number>; look: string; still: { x: number; y: number } | null; /** 灯ごとの、あと何度焼けるか。0 で消える。 */ fuel: number[] }
 export interface Trap { id: number; x: number; y: number; r: number; t: number; life: number; look: string; fire: () => void }
-export interface Keg { id: number; x: number; y: number; t: number; fire: (x: number, y: number) => void }
+export interface Keg { loose?: boolean; roll?: { a: number; d: number }; id: number; x: number; y: number; t: number; fire: (x: number, y: number) => void }
 
 export interface Shot {
   id: number;
@@ -295,6 +295,8 @@ export interface Patch {
   every: number;
   tick: number;
   follow?: boolean;
+  /** 沼の心臓。回避するまで足元からの距離を保つ。 */
+  tide?: { dx: number; dy: number; a?: number; placed: boolean; travel: number };
 }
 
 /** 敵の攻撃の予兆。地面に描く。 */

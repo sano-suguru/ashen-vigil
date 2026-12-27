@@ -273,6 +273,7 @@ export class Game {
     this.relics.tick(dt);
     this.bin();
     this.relics.prayers.tick(this, dt);
+    this.relics.alchemy.tick(this, dt);
     if (this.queue.length) { const due = this.queue; let any = false; for (const q of due) { q.t -= dt; if (q.t <= 0) any = true; } if (any) { this.queue = due.filter((q) => q.t > 0); for (const q of due) if (q.t <= 0) q.f(); } }
     if (this.spans.length) { for (const s of this.spans) { s.t -= dt; s.f(); } this.spans = this.spans.filter((s) => s.t > 0); }
     updateHero(this, it, dt);
@@ -432,9 +433,13 @@ export class Game {
       let end = s.t >= s.life;
       const stopped = crossWall(this, s, px, py);
       end ||= stopped;
+      if (!end && this.relics.alchemy.catchShot(this, s)) { s.life = -1; gone = true; continue; }
       if (!end && reflectShot(this, s)) continue;
       // 矢を止める物そのものが狙いの時も、当たった所の仕掛けを動かす。
-      if (s.team === 'hero' && !s.hit.hazard) this.mech?.blow?.(this, circle(s.x, s.y, s.r), s.hit, s);
+      if (s.team === 'hero' && !s.hit.hazard) {
+        if (s.hit.basic && (this.kegs.length || this.relics.alchemy.fuses.length)) this.relics.alchemy.kick(this, circle(s.x, s.y, s.r), Math.atan2(s.vy, s.vx));
+        this.mech?.blow?.(this, circle(s.x, s.y, s.r), s.hit, s);
+      }
       if (!stopped && s.team === 'hero') {
         for (const f of this.foesNear(s.x, s.y, s.r + 30)) {
           if (f.state === 'dead' || f.hidden || s.seen.has(f.id)) continue;
@@ -477,7 +482,8 @@ export class Game {
     let fire = 0, rot = 0;
     for (const p of this.patches) {
       p.t += dt;
-      if (p.follow) { p.x = h.x; p.y = h.y; }
+      if (p.tide) this.relics.alchemy.flow(this, p, dt);
+      else if (p.follow) { p.x = h.x; p.y = h.y; }
       if ((p.tick -= dt) > 0) continue;
       p.tick += p.every;
       const s = circle(p.x, p.y, p.r);
@@ -508,7 +514,10 @@ export class Game {
     if (this.tells.length) this.tells = this.tells.filter((t) => t.t < t.dur + (t.stay ?? 0) + 0.06);
     for (const t of this.traps) { t.t += dt; if (t.t < 0.35) continue; for (const f of this.foesNear(t.x, t.y, t.r + 20)) if (f.state !== 'dead' && f.state !== 'sleep' && !f.hidden && f.z < 14 && hypot(f.x - t.x, f.y - t.y) < t.r * 0.7 + f.r) { t.life = -1; t.fire(); break; } }
     this.traps = this.traps.filter((t) => t.t < t.life);
-    for (const k of this.kegs) k.t -= dt;
+    for (const k of this.kegs) {
+      if (k.roll) this.relics.alchemy.roll(this, k, dt);
+      k.t -= dt;
+    }
     const blown = this.kegs.filter((k) => k.t <= 0);
     if (blown.length) { this.kegs = this.kegs.filter((k) => k.t > 0); for (const k of blown) k.fire(k.x, k.y); }
     if (this.lobs.length) { for (const l of this.lobs) l.t += dt; const done = this.lobs.filter((l) => l.t >= l.dur); if (done.length) { this.lobs = this.lobs.filter((l) => l.t < l.dur); for (const l of done) l.done(); } }
@@ -728,11 +737,11 @@ export class Game {
   }
   toggle(name: string, o: { r: number; hit: Hit; hp: number }): void { this.toggles[name] = { ...o, tick: 0 }; }
   shoot(o: Omit<Shot, 'id' | 't' | 'back' | 'seen'>): Shot { const s: Shot = { ...o, id: this.nextId(), t: 0, back: false, seen: new Set() }; this.shots.push(s); return s; }
-  patch(kind: Patch['kind'], x: number, y: number, r: number, life: number, hit: Hit, every: number, follow = false): void {
+  patch(kind: Patch['kind'], x: number, y: number, r: number, life: number, hit: Hit, every: number, follow = false, tide?: Patch['tide']): void {
     // 同じ所に同じ物を重ねない（重ねると一か所の傷だけが際限なく増える）。
-    const old = this.patches.find((p) => p.team === 'hero' && p.kind === kind && hypot(p.x - x, p.y - y) < Math.min(r, p.r) * 0.55 && p.follow === follow);
+    const old = this.patches.find((p) => p.team === 'hero' && p.kind === kind && hypot(p.x - x, p.y - y) < Math.min(r, p.r) * 0.55 && p.follow === follow && !p.tide && !tide);
     if (old) { old.t = 0; old.life = Math.max(old.life, life); old.r = Math.max(old.r, r); if (hit.dmg > old.hit.dmg) old.hit = hit; return; }
-    this.patches.push({ id: this.nextId(), kind, team: 'hero', x, y, r, t: 0, life, hit, every, tick: 0.05, follow });
+    this.patches.push({ id: this.nextId(), kind, team: 'hero', x, y, r, t: 0, life, hit, every, tick: 0.05, follow, tide });
     if (kind === 'fire') this.igniteAt(x, y, r);
   }
   foePatch(kind: 'fire' | 'rot', x: number, y: number, r: number, life: number, dmg: number, quiet = false): void {
@@ -742,6 +751,7 @@ export class Game {
   }
   /** 油に火がつく：油の染みは燃え、油を浴びた敵へ燃え移る。樽は爆ぜる。 */
   igniteAt(x: number, y: number, r: number): void {
+    if (this.relics.alchemy.fuses.length) this.relics.alchemy.light(this, circle(x, y, r));
     for (const p of this.patches) if (p.kind === 'oil' && hypot(p.x - x, p.y - y) < r + p.r) {
       p.kind = 'fire'; p.t = 0; p.life = 5; p.every = 0.45; p.tick = 0.1;
       const d = this.power('fire', 'fire', ['patch', 'area']) * 0.8;
@@ -765,7 +775,7 @@ export class Game {
   trap(x: number, y: number, r: number, life: number, look: string, fire: () => void): void { if (this.traps.length > 11) this.traps.shift(); this.traps.push({ id: this.nextId(), x, y, r, t: 0, life, look, fire }); }
   lob(x0: number, y0: number, x1: number, y1: number, look: string, done: () => void): void { const d = hypot(x1 - x0, y1 - y0); this.lobs.push({ x0, y0, x1, y1, t: 0, dur: 0.14 + d / 900, look, done }); }
   foeLob(_f: Foe, x: number, y: number, look: string, t: number, done: () => void): void { this.lobs.push({ x0: _f.x, y0: _f.y, x1: x, y1: y, t: 0, dur: t, look, done }); }
-  keg(x: number, y: number, t: number, fire: Keg['fire']): void { this.kegs.push({ id: this.nextId(), x, y, t, fire }); }
+  keg(x: number, y: number, t: number, fire: Keg['fire'], loose = false): void { this.kegs.push({ id: this.nextId(), x, y, t, fire, loose }); }
   summon(kind: string, x: number, y: number, life: number, hit: Hit, hp: number): void {
     const p = this.zone.near(x, y, 5);
     if (kind === 'shade' || kind === 'thrall') {
@@ -788,7 +798,10 @@ export class Game {
     for (const p of this.zone.posts) { if (p.flat) continue; const dx = p.x - x, dy = p.y - y, d = dx * c + dy * n; if (d > 0 && d < reach && Math.abs(-dx * n + dy * c) < w + (p.r || 14) && (!best || d < best.d)) best = { p, d }; }
     return best;
   }
-  landHit(s: Shape, h: Hit): void { this.mech?.blow?.(this, s, h); }
+  landHit(s: Shape, h: Hit): void {
+    if (h.basic && (this.kegs.length || this.relics.alchemy.fuses.length)) this.relics.alchemy.kick(this, s, s.shape === 'arc' || s.shape === 'line' ? s.dir : this.hero.aim);
+    this.mech?.blow?.(this, s, h);
+  }
   breakPots(s: Shape): void {
     const z = this.zone;
     for (let i = z.pots.length - 1; i >= 0; i--) {

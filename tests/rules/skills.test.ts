@@ -29,6 +29,11 @@ function cast(id: string, set: (g: Game) => void = () => undefined, ticks = 200)
   const parts: string[] = [], d0 = g.tally.dealt;
   for (let i = 0; i < ticks; i++) {
     const { seal, lamps } = g.relics.prayers;
+    const { mask, leeches, fuses } = g.relics.alchemy;
+    if (mask) parts.push(`吸い口${mask.x}/${mask.y}/${mask.t}/${mask.taken}`);
+    for (const q of leeches) parts.push(`蛭${q.host.id}/${q.t}`);
+    for (const q of fuses) parts.push(`油${q.x}/${q.y}/${q.n}/${q.t}`);
+    for (const p of g.patches) if (p.tide) parts.push(`流れ${p.x}/${p.y}/${p.tide.travel}`);
     if (seal) parts.push(`指先${seal.x}/${seal.y}/${seal.life}`);
     for (const p of lamps) parts.push(`聖灯${p.x}/${p.y}/${p.life}`);
     g.hero.spirit = 999; g.hero.hp = g.stats.hp * 0.5; run(g, 1, { skills: i < 60 ? 1 : 0 }); if (id === 'riposte' && i === 6) foe(g, 'skeleton', 22); for (const e of g.takeFx()) if (e.k !== 'hit' && e.k !== 'relic') parts.push(`${e.k}${e.r ? Math.round(e.r) : ''}`); parts.push(`${Math.round((g.hero.cds[id] ?? 0) * 10)}/${Math.round(g.hero.hp * 10)}/${g.shots.map(s => [Math.round(s.x), Math.round(s.y), s.r, s.pierce, s.ret].join('.')).join('|')}/${g.patches.length}/${g.allies.length}`); }

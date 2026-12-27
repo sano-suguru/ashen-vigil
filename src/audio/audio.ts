@@ -48,6 +48,7 @@ export type SfxName =
   | 'tension' | 'skitter' | 'air_pipe' | 'grain_cut'
   | 'buckler'
   | 'ricochet'
+  | 'coopers_hoop' | 'backwash' | 'bellows' | 'filter' | 'sucker' | 'blood_pull'
   | 'seal_stamp' | 'ruling' | 'spill' | 'sip' | 'brass_bowl' | 'snuff' | 'falling_glass'
   | 'relic_drop'
   | 'string_snap'
@@ -1201,6 +1202,38 @@ export class AudioEngine {
         this.noise(v, { start: 0.033, dur: 0.15, type: 'bandpass', f0: 2400, f1: 540, q: 1.2, gain: 0.53, attack: 0.014 });
         this.clang(v, 0.113, 365 * r, 0.13, 0.11);
         for (const start of [0, 0.032, 0.14]) this.noise(v, { start, dur: 0.14, type: 'lowpass', f0: 1300, f1: 200, q: 1.25, gain: 1.2 - start * 4, attack: 0.003 });
+        break;
+      }
+      case 'coopers_hoop': {
+        const v = this.voice(bus, o, rv(0.21), lp);
+        // 横倒しになる音、続いて床を打つ箍。転がり始めの数回だけ。
+        this.tone(v, { type: 'triangle', f0: 155 * r, f1: 76, dur: 0.15, gain: 0.49, attack: 0.006 });
+        this.noise(v, { type: 'lowpass', f0: 870, f1: 110, q: 1.2, dur: 0.51, gain: 0.68, attack: 0.014 });
+        for (let i = 0; i < 6; i++) {
+          const start = 0.01 + i * 0.079, w = 1 - i * 0.14;
+          this.clang(v, start, r * (i % 2 ? 524 : 731), 0.09, 0.16 * w);
+          this.noise(v, { type: 'bandpass', f0: 735 * r, f1: 176, q: 1.4, dur: 0.068, gain: 0.84 * w, start, attack: 0.003 });
+        }
+        break;
+      }
+      case 'sucker': case 'blood_pull': case 'backwash': {
+        const v = this.voice(bus, o, rv(0.14), lp), surf = name === 'backwash', feed = name === 'blood_pull';
+        const n = surf ? 9 : feed ? 4 : 1;
+        if (surf) this.noise(v, { type: 'bandpass', f0: 370, f1: 1870, f2: 290, q: 0.83, dur: 0.67, gain: 0.87, attack: 0.144 });
+        for (let i = 0; i < n; i++) {
+          const start = 0.053 * i, k = r * (1.1 + 0.44 * Math.sin(2.42 * i));
+          this.tone(v, { start, type: 'sine', f0: k * (feed ? 147 + i * 34 : 418), f1: k * (feed ? 518 : 97), dur: surf ? 0.075 : 0.093, gain: surf ? 0.24 : 0.42, attack: 0.007 });
+          this.noise(v, { start, type: 'bandpass', f0: k * 1700, f1: k * 350, q: 1.94, dur: 0.086, gain: surf ? 0.33 : 0.58, attack: 0.008 });
+        }
+        break;
+      }
+      case 'bellows': case 'filter': {
+        const v = this.voice(bus, o, rv(0.26), lp), air = name === 'bellows';
+        if (!air) this.clang(v, 0.041, 1167 * r, 0.16, 0.16);
+        for (const freq of [374, 852, 1885]) {
+          this.noise(v, { type: 'bandpass', f0: freq * (air ? 2.1 : 0.48), f1: freq * (air ? 0.28 : 1.6),
+            q: 2.25, start: air ? 0.036 : 0, dur: air ? 0.54 : 0.17, gain: air ? 0.69 : 0.47, attack: air ? 0.046 : 0.067 });
+        }
         break;
       }
       case 'seal_stamp': {

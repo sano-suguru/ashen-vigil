@@ -6,6 +6,7 @@ import type { Foe, Hit } from './types';
 import { arc, circle, line, ring, strike } from './combat';
 import { hypot } from '../core/math';
 import { FOES } from './foes';
+import { Alchemy } from './alchemy';
 import { Prayers } from './prayers';
 import { UNIQUES } from './uniques';
 
@@ -13,6 +14,7 @@ export interface RelicWall { x: number; y: number; dir: number; half: number; ti
 export interface Blade { x: number; y: number; dir: number; life: number }
 export class Relics {
   prayers = new Prayers();
+  alchemy = new Alchemy();
   walls: RelicWall[] = [];
   swords: Blade[] = [];
   tolls = 0;

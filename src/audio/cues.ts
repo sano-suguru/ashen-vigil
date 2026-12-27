@@ -35,6 +35,9 @@ const HANDLING: Record<string, Cue> = {
   noknot: ['net', 0.45], pricetag: ['pick_up', 0.22], keystone: ['chisel', 0.5], dutytag: ['iron_draw', 0.29], birdcage: ['axle', 0.35],
 };
 const CUES: Record<string, Cue | readonly Cue[]> = {
+  clasp: ['sucker', 0.57, 0.12], drawblood: ['blood_pull', 0.71, 0.15],
+  barrel: ['coopers_hoop', 0.71, 0.37], kindle: ['fuse', 0.88, 0.18], tide: ['backwash', 0.7, 0.43],
+  inhale: ['filter', 0.67, 0.09], exhale: ['bellows', 0.73, 0.55],
   seal: ['seal_stamp', 0.58, 0.24], decree: ['ruling', 0.71, 0.15], poisonCup: ['spill', 0.75, 0.22],
   lampPlaced: ['brass_bowl', 0.62, 0.31], wick: ['snuff', 0.6, 0.14], tainted: ['sip', 0.7, 0.17],
   axle: ['axle', 0.43, 0.69], deathbell: ['bell_low', 0.51, 1.2],

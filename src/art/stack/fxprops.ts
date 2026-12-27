@@ -113,3 +113,23 @@ export function censerModel(): Model {
 export function belfryModel(): Model {
   return once('belfry', () => { const m = new Model(1, M([0x6e4e30, 0x4c5462, 0x343a46, 0xb08a40]), 20, 48); for (const x of [-9, 9]) for (const y of [-11, 11]) m.box(Part.LegL, x - 1.4, y - 1.4, 0, x + 1.4, y + 1.4, 30, 1); m.box(Part.Body, -10.4, -12.4, 0, 10.4, -9.6, 2.4, 1); m.box(Part.Body, -10.4, 9.6, 0, 10.4, 12.4, 2.4, 1); m.fill(Part.Head, [-14, -16, 29], [14, 16, 43], (x, y, z) => { const e = 15 - (z - 29) * 1.05; return Math.abs(y) < e && Math.abs(x) < 12.6 && Math.abs(y) > e - 3.6 ? (Math.floor((z - 29) / 2.4 + (Math.floor(x / 3) % 2) * 0.5) % 2 ? 2 : 3) : 0; }); m.cap(Part.Extra, [0, 0, 43], [0, 0, 47], 0.8, 4); return m; });
 }
+
+/** 横倒しの樽。箍の鋲と塗りつぶした板が一緒に回る。+x へ転がる。 */
+export function rollingKegModel(frame: number): Model {
+  return once(`roll${frame}`, () => {
+    const m = new Model(1, M([0x9c6032, 0x594024, 0x454047, 0xa8a7a3, 0xb0311b, 0x3e2316]), 14, 18);
+    m.fill(Part.Body, [-8, -8, 0], [8, 8, 16], (x, y, z) => {
+      const d = Math.hypot(x, z - 7.5), u = Math.abs(y), w = 7.5 - 0.027 * u * u;
+      const a = Math.atan2(z - 7.5, x) + frame * Math.PI / 4, k = Math.floor(a * 8 / Math.PI + 16);
+      if (u >= 4 && u < 6 && d <= w + 0.4) return d > w - 0.5 && !(k % 4) ? 4 : 3;
+      if (d > w) return 0;
+      if (u > 6.9) {
+        const h = Math.round(Math.sin(a) * d);
+        return d > w - 1 || !(h % 3) ? 6 : d < 1.5 ? 4 : 2;
+      }
+      if (u < 1.6 && (k & 2)) return 5;
+      return (k & 1) ? 1 : 2;
+    });
+    return m;
+  });
+}

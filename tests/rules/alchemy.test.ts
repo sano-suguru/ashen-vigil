@@ -1,0 +1,134 @@
+import { expect, test } from 'vitest';
+import { heirloom } from '../helpers/heirloom';
+import { foe, run, wear } from '../helpers/game';
+import { SOLID } from '../../src/world/zone';
+import { BOONS } from '../../src/render/boons';
+
+const still = { still: true, hp: 1e6 };
+const cast = (h: number) => (i: number) => ({ skills: i ? 0 : 1, ax: 2048 + h });
+
+test('油の筋は空振りでも燃える。先に近く、遅れて遠く。同じ油からもう一度は出ない', () => {
+  const g = heirloom('sword', 'slick'), q = g.relics.alchemy;
+  run(g, 38, cast(284));
+  expect(q.fuses).toHaveLength(1);
+  expect(g.patches.map(p => p.kind)).toEqual(['oil']);
+  run(g, 14, { attack: true });
+  expect(q.fuses).toHaveLength(0);
+  expect(q.burning).toHaveLength(1);
+  const near = g.patches.filter(p => p.kind === 'fire');
+  expect(near.length).toBeGreaterThan(0);
+  expect(Math.max(...near.map(p => p.x)) - g.hero.x).toBeLessThan(160);
+  run(g, 52, { attack: true });
+  expect(g.patches.some(p => p.kind === 'fire' && p.x > 2320)).toBe(true);
+  expect(g.patches.length).toBeLessThan(17);
+  expect(q.burning).toHaveLength(0);
+  expect(g.takeFx().filter(e => e.k === 'kindle')).toHaveLength(1);
+  run(g, 360);
+  expect(g.patches).toHaveLength(0);
+});
+
+test('途中にある火からも両端へ燃える。壁は越さない', () => {
+  const g = heirloom('bow', 'slick'), a = g.relics.alchemy;
+  g.zone.nav[g.zone.cellOf(2220, 2048)] = SOLID;
+  g.patch('fire', 2150, 2048, 18, 3, { dmg: 3, type: 'fire' }, 0.5);
+  a.pour(g, 2048, 2048, 2380, 2048, 25);
+  expect(a.fuses).toHaveLength(0);
+  run(g, 30);
+  expect(g.patches.some(p => p.x <= 2050)).toBe(true);
+  expect(g.patches.some(p => p.x >= 2183)).toBe(true);
+  expect(g.patches.every(p => p.x < 2220)).toBe(true);
+});
+
+test('火薬樽は矢で一つだけ転がせる。敵にぶつかって爆発し、両脇の二つは元の位置に残る', () => {
+  const g = heirloom('bow', 'magazine');
+  const f = foe(g, 'zombie', 310, 39, still);
+  foe(g, 'zombie', 291, 0, still);
+  run(g, 26, cast(90));
+  expect(g.kegs).toHaveLength(3);
+  run(g, 34, i => ({ attack: i === 0 }));
+  const b = g.kegs.find(k => k.roll)!;
+  expect(b.x).toBeGreaterThan(2145);
+  expect(g.kegs.filter(k => k.roll)).toHaveLength(1);
+  run(g, 46);
+  expect(f.hp).toBeLessThan(f.max);
+  expect(g.kegs).toHaveLength(2);
+  expect(g.kegs.every(k => Math.abs(k.x - 2138) < 1)).toBe(true);
+  run(g, 105);
+  expect(g.kegs).toHaveLength(0);
+  expect(g.takeFx().filter(e => e.art === 'keg')).toHaveLength(3);
+});
+
+test('火薬に点火すれば三つともその場で爆発する', () => {
+  const g = heirloom('sword', 'magazine');
+  run(g, 18, cast(97));
+  g.igniteAt(2145, 2048, 5);
+  run(g, 13);
+  expect(g.takeFx().filter(e => e.art === 'keg')).toHaveLength(3);
+  expect(g.kegs).toHaveLength(0);
+});
+
+test('仮面は敵弾だけを三発まで留め、煙を出た側へ一度だけ吹き返す', () => {
+  const g = heirloom('sword', 'censer'), a = g.relics.alchemy;
+  run(g, 20, cast(125));
+  const near = foe(g, 'zombie', 167, 15, still), rear = foe(g, 'zombie', -145, -25, still);
+  for (let i = 0; i < 5; i++) g.shoot({ team: i ? 'foe' : 'hero', x: 2118, y: 2032, z: 11, r: 4,
+    vx: 85, vy: 0, life: 3, look: 'arrow', hit: { type: 'pierce', dmg: 3 }, pierce: 0, chain: 0, home: 0, ret: false });
+  run(g, 3);
+  expect(a.mask?.taken).toBe(3);
+  expect(g.shots.map(s => s.team)).toEqual(['hero', 'foe']);
+  g.shots.length = 0;
+  run(g, 53, { mx: 1 });
+  expect(a.mask).toBeNull();
+  expect(near.hp).toBeLessThan(near.max);
+  expect(rear.hp).toBe(rear.max);
+  run(g, 62, { mx: -1 });
+  expect(g.takeFx().filter(e => e.art === 'plagueWind')).toHaveLength(1);
+  expect(BOONS.plagueWind).toBeDefined();
+});
+
+test('血の槍で一列の四体に蛭を付け、血が溜まった骸に近づいて回収する。遠くの蛭からは戻らない', () => {
+  const g = heirloom('sword', 'leechring'), h = g.hero, a = g.relics.alchemy;
+  for (const x of [66, 141, 208, 289, 348]) foe(g, 'zombie', x, 0, { hp: 1, still: true });
+  run(g, 52, cast(200));
+  expect(a.leeches).toHaveLength(4);
+  expect(a.leeches[0].host.state).toBe('dead');
+  h.lastHitT = 0;
+  h.x += 66;
+  run(g, 6);
+  const hp = h.hp;
+  expect(g.takeFx().some(e => e.k === 'drawblood')).toBe(false);
+  run(g, 32);
+  expect(h.hp - hp).toBeCloseTo(g.stats.hp * 0.018);
+  expect(a.leeches).toHaveLength(3);
+  run(g, 398);
+  expect(g.takeFx().filter(e => e.k === 'drawblood')).toHaveLength(1);
+  expect(a.leeches).toHaveLength(0);
+});
+
+test('甲殻鎧と沼の心臓で両脇にも沼をまとう。回避で流し、残しておける', () => {
+  const g = heirloom('sword', 'bogheart', 'broodshell');
+  run(g, 26, cast(206));
+  run(g, 14, { mx: 1 });
+  const pools = g.patches.filter(q => q.tide), x = g.hero.x;
+  expect(pools).toHaveLength(3);
+  expect(pools.every(q => Math.abs(q.x - x) < 1)).toBe(true);
+  expect(Math.max(...pools.map(q => q.y)) - Math.min(...pools.map(q => q.y))).toBeGreaterThan(126);
+  run(g, 43, i => ({ dodge: i === 0, mx: 1 }));
+  run(g, 25, { mx: -1 });
+  expect(pools.every(q => q.tide?.a === 0 && Math.abs(q.x - x - 173) < 3)).toBe(true);
+  expect(g.takeFx().filter(e => e.k === 'tide')).toHaveLength(1);
+});
+
+test('設置の手甲を着けると、罠が起点になる。回避するまで沼が勝手に手元に戻らない', () => {
+  const g = heirloom('sword', 'bogheart');
+  wear(g, 'gauntlets', 'hands', { virtues: ['setpiece'] });
+  g.refresh();
+  foe(g, 'zombie', 201, 0, still);
+  run(g, 48, cast(200));
+  const p = g.patches.find(p => p.tide)!;
+  expect(p.x).toBeGreaterThan(2238);
+  run(g, 23, { mx: -1 });
+  expect(p.x).toBeGreaterThan(2238);
+  run(g, 15, { my: -1, dodge: true });
+  expect(p.y).toBeLessThan(1990);
+});
