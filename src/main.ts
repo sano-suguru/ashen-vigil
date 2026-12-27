@@ -292,6 +292,6 @@ if (import.meta.env.DEV && query.has('zone')) {
   // 検査の道具のための入口：?zone=区画&seed=数&origin=出自
   const g = new Game({ seed: +(query.get('seed') ?? 42), origin: (query.get('origin') ?? 'knight') as OriginId }); g.enter('home'); if (query.get('zone') !== 'home') g.enter(query.get('zone')!);
   begin(g, 9); loading.dismiss();
-} else { titleScreen(); titleFrame(0.016); loading.finish(performance.now() + 300); }
+} else { titleScreen(); titleFrame(0.016); loading.finish(); }
 Object.assign(window, { lychgate: { get game() { return game; }, renderer, ui, input, tick, audio, NO_INTENT, lapseAt: (t: number): void => { if (lapse) lapse.t = t; } } });
 requestAnimationFrame((t) => { prev = t; frame(t); });
