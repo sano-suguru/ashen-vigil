@@ -94,3 +94,46 @@ test('番の初打を見て四分の一秒後に歩き始めても、次の輪�
   }
   throw Error('二拍目を打たずに終わった');
 });
+
+test('剣束の切れ目を辿れば懐に残れる。同じ向きで待つと二振り目に斬られる', () => {
+  const strikes = (follow: boolean) => {
+    const {g,f} = begin('swordchild','orbit'), h=g.hero;
+    h.ghost=0;
+    const before=h.hp, gaps:number[]=[];
+    for (let i=0;i<360 && f.state==='act';i++){
+      run(g,1);
+      const q=g.tells.find(t=>t.safe && t.foe===f.id);
+      if (q && gaps.at(-1)!==q.dir) {
+        gaps.push(q.dir);
+        if (follow || gaps.length===1) {
+          h.x=f.x+Math.cos(q.dir)*54;
+          h.y=f.y+Math.sin(q.dir)*54;
+        }
+      }
+      if (h.hp<before) return gaps.length;
+    }
+    expect(gaps).toHaveLength(4);
+    return 0;
+  };
+  expect(strikes(false)).toBe(2);
+  expect(strikes(true)).toBe(0);
+});
+
+test.each([0,1])('扇が回る向きが変わっても、兆しから四分の一秒後に歩き出せば間に合う　形態 %i', phase => {
+  const {g,f} = begin('swordchild','orbit'), h=g.hero;
+  f.phase=phase;
+  h.ghost=0;
+  h.x=f.x-45;
+  const before=h.hp, stock=h.dodges;
+  let swings=0;
+  for (let i=0;i<360 && f.state==='act';i++){
+    const q=g.tells.find(t => t.safe && t.foe===f.id);
+    const dx=q ? f.x+Math.cos(q.dir)*45-h.x : 0, dy=q ? f.y+Math.sin(q.dir)*45-h.y : 0;
+    const d=Math.hypot(dx,dy);
+    run(g,1,q && q.t>=0.25 && d>2 ? {mx:dx/d,my:dy/d} : {});
+    swings += g.takeFx().filter(e=>e.k==='bladefan').length;
+  }
+  expect(swings).toBe(3+phase);
+  expect(h.hp).toBe(before);
+  expect(h.dodges).toBe(stock);
+});

@@ -1,4 +1,5 @@
 // 奥の階の主。上の主とは違う読み合いを一つずつ持つ。
+import { BLADE_FAN } from './constants';
 import type { Game } from './game';
 import type { Foe } from './types';
 import type { FoeDef } from './foes';
@@ -189,7 +190,7 @@ Object.assign(FOES, {
   // 投げた剣は地に残り、しばらくして手元へ帰る。剣と主の間に立たない。
   swordchild: def({ name: '剣拾いの子', hp: 1700, dmg: 18, speed: 104, r: 9, poise: 240, weak: { blunt: 0.12, holy: 0.2 }, near: 44, sound: 'metal', moves: [
     M('stabs', 0, 76, 1.6, function* (g, f) { const n = 2 + f.phase; for (let i = 0; i < n; i++) yield* blow(g, f, { wind: i ? 0.3 : 0.45, rec: i === n - 1 ? 0.7 : 0.06, shape: 'line', reach: 92, w: 12, type: 'pierce', lunge: 190, dmg: 0.8 }); }),
-    M('recall', 60, 900, 6, function* (g, f) {
+    M('recall', 0, 900, 7, function* (g, f) {
       const n = 4 + f.phase * 3, at: { x: number; y: number }[] = [], a0 = g.rng.range(0, 6.28);
       pose(f, 'chop', 0.9, 0.5);
       for (let i = 0; i < n; i++) { const a = a0 + (i / n) * 6.283, d = g.rng.range(70, 190), p = g.zone.near(g.hero.x + Math.cos(a) * d, g.hero.y + Math.sin(a) * d, 5), c = circle(p.x, p.y, 26); at.push(p); g.tell(f, c, 0.7, true, false, 'shadow').cast = 'sword'; g.after(0.7, () => { if (f.state === 'dead') return; foeStrike(g, f, c, dmgOf(f) * 0.7, 'pierce'); g.fx({ k: 'sword', x: c.x, y: c.y, r: 26, type: 'cut' }); }); }
@@ -197,17 +198,37 @@ Object.assign(FOES, {
       pose(f, 'guard', 1.3, 0.9);
       // 間に土の柱や売り台があれば、剣はそこへ刺さって帰らない。二本帰らなければ、子は抜きに行けずに立ち尽くす。
       const ls = at.map((p) => { const d = Math.atan2(f.y - p.y, f.x - p.x), far = Math.hypot(f.x - p.x, f.y - p.y), hit = g.postOn(p.x, p.y, d, far, 4); return { l: line(p.x, p.y, d, hit?.d ?? far, 12), hit }; }), stuck = ls.filter((q) => q.hit);
-      for (const { l } of ls) g.tell(f, l, 0.9);
+      for (const { l } of ls) g.tell(f, l, 0.9, false, false, 'shadow').cast = 'lain';
       yield 0.9;
       // 筋は主の所で重なる。密着していても、受けるのは一本だけにする。
       let cut = false;
       for (const { l } of ls) { const on = inShape(l, g.hero.x, g.hero.y, 10); if (!on || !cut) foeStrike(g, f, l, dmgOf(f), 'cut'); cut ||= on; g.fx({ k: 'swords', x: l.x, y: l.y, a: l.dir, r: l.r, type: 'cut' }); }
       if (stuck.length > 1) { for (const { hit } of stuck.slice(0, 2)) g.smash(circle(hit!.p.x, hit!.p.y, 4)); stagger(g, f, 2.4); return; }
       yield 0.9;
-    }, { w: 1.4 }),
+    }, { w: 1.4, when: (g,f) => f.hp < f.max * 0.93 || Math.hypot(g.hero.x-f.x,g.hero.y-f.y) >= 60 }),
     M('dart', 80, 460, 3.5, function* (g, f) { const n = 2 + f.phase; for (let i = 0; i < n; i++) { yield* charge(g, f, { wind: i ? 0.34 : 0.5, dist: 260, speed: 760, rec: 0.05, dmg: 0.95, w: 13, type: 'cut' }); if (crash(g, f, 1.7)) return; yield i === n - 1 ? 0.75 : 0.05; } }),
-    // 剣の輪が、近くと遠くを交互に回る。
-    M('orbit', 0, 260, 8, function* (g, f) { const { x, y } = f; for (let i = 0; i < 3 + f.phase; i++) { pose(f, 'sweep', 0.8, 0.68); const s = i % 2 ? ring(x, y, 190, 88) : circle(x, y, 92); g.tell(f, s, 0.68); yield 0.68; foeStrike(g, f, s, dmgOf(f), 'cut', { push: 90 }); g.fx({ k: 'swordring', x, y, r: i % 2 ? 190 : 92, type: 'cut' }); } yield 0.9; }),
+    // 背負っていない一本の所をくぐる。切れ目を追うなら、子に近いほど短い距離で済む。
+    M('orbit', 0, 205, 8, function* (g, f) {
+      const turn = f.phase === 1 ? -1 : 1, start = face(g, f), r = 154;
+      for (let i = 0; i < (f.phase ? 4 : 3); i++) {
+        const gap = start + turn * (1.29 + i * 1.38), dir = gap - Math.PI, wind = i ? 0.66 : 1.02;
+        const { x, y } = f, fan = arc(x, y, dir, r, BLADE_FAN);
+        pose(f, 'sweep', wind + 0.18, wind);
+        g.tell(f, fan, wind, false, false, 'shadow').cast = 'lain';
+        const opening = arc(x + Math.cos(gap)*18, y + Math.sin(gap)*18, gap, r-22, 2*Math.PI - BLADE_FAN - 0.14);
+        g.tell(f, opening, wind, false, true);
+        // 一歩ずつ足を踏み替える。振り始めた扇では向き直らない。
+        const old = f.heading, angle = gap + 0.46 - old;
+        for (const k of [0.2, 0.57, 0.88, 1]) {
+          f.heading = old + k * Math.atan2(Math.sin(angle), Math.cos(angle));
+          yield wind / 4;
+        }
+        if (!onSafe(g, opening)) foeStrike(g, f, fan, dmgOf(f), 'cut', { push: 86 });
+        g.fx({ k: 'bladefan', x, y, r, a:dir, type:'cut' });
+        yield 0.18;
+      }
+      yield 0.82;
+    }),
   ] }),
   // 動かないに等しい。床の石を互い違いに落とすので、落ちた所へ移る。
   pierman: def({ name: '橋脚の人柱', hp: 2150, dmg: 23, speed: 34, r: 17, poise: 470, weak: { blunt: 0.25, pierce: -0.12, fire: -0.2 }, near: 62, sound: 'armor', moves: [

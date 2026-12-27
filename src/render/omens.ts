@@ -227,6 +227,28 @@ const grooveCel = (omen: Omen | 'scrape', r: number, w: number, k: number, q: nu
     for (let j = 1; j < pts.length; j += 2) if (rand(j, i, q + 9) < 0.5) { const o = pts[j].p; s.put([o[0] * 1.02, o[1] * 1.02, 1 + (k > 1 ? rand(j, i, 3) * k * 2 : 0)], lip, 0, 2, 2); }
   }
   return s; }); };
+// 一本分の間を埋めないように、剣先の走る方に土が捲れる。深い轍の両端が欠けた刃の隣。
+const fanMark = (w:number, r:number, stage:number, turn:number): Cel | null =>
+  cel(`swordfan|${r}|${w}|${turn}|${stage}`, () => {
+    const s = new Sheet(turn/64*Math.PI*2, r+8, 10);
+    for (let i=0;i<11;i++) {
+      const angle = (i-5)*w/11;
+      const edge = i===0 || i===10;
+      const l = edge ? 5.5 : 2.7+0.44*stage;
+      const pts = [0.94,0.79,0.54,0.34,0.17].map((t,k) => {
+        const a = angle + (rand(i,k,4)-0.5)*0.049;
+        return {p: [Math.cos(a)*r*t,Math.sin(a)*r*t,0] as const, w:k===4?0.6:l};
+      });
+      s.stroke(pts,(_t,e) => e>0.58?0x9a7853:0x1d1512);
+      const arc = [-1,-0.55,0.1,0.65,1].map(t => {
+        const a=angle+t*w/23, d=r*(0.968+0.009*t);
+        return {p:[d*Math.cos(a),d*Math.sin(a),0] as const, w:Math.abs(t)<0.96?3.8:1.4};
+      });
+      s.stroke(arc,(_t,e)=>e>0.6?0x191211:stage<2?0x8b7970:0xd4bd94);
+    }
+    return s;
+  });
+
 const LAID = new WeakMap<Tell, Spot[]>();
 /** 予兆を地面に描く。only は、ふつうの攻撃にも印を出すか（設定）。 */
 export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, night: number, tells: readonly Tell[], o: { all: boolean; glow: boolean; hidden: (t: Tell) => boolean }): void {
@@ -244,6 +266,19 @@ export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, nigh
     ctx.globalAlpha = 1;
     // 筋に沿って落ちる（または引き戻される）剣：剣の形を筋の上に並べる。割れ目で縁取ると、筋どうしが重なって一面のひびに見える
     if (t.omen === 'shadow' && t.shape === 'line' && t.cast) { for (let d = 34, i = 0; d < t.r; d += 50, i++) { const p = cam.toScreen(t.x + Math.cos(t.dir) * d, t.y + Math.sin(t.dir) * d); if (p.x < -50 || p.y < -50 || p.x > W + 50 || p.y > H + 50) continue; const c = fallCel(t.cast, 31, stage, (t.id + i) % 3, turnOf(t.dir + cam.angle, 32) / 2); if (c) put(ctx, e, c, p.x, p.y, k, sc, 1, 0); } continue; }
+    if (t.safe && t.by === 'swordchild' && t.shape === 'arc') continue;
+    // 扇の抜けた方角は空ける。拾い物の剣が土の中で横たわる向きも振り抜きに揃える。
+    if (t.omen === 'shadow' && t.cast === 'lain' && t.shape === 'arc') {
+      const fan = fanMark(t.w,t.r,stage,turnOf(t.dir + cam.angle,64));
+      if (fan) put(ctx,e,fan,p0.x,p0.y,k,sc,1,0);
+      for (let i = 0; i < 11; i++) {
+        const a = t.dir + t.w * ((i + 0.5)/11 - 0.5), d = t.r * (i % 2 ? 0.62 : 0.83);
+        const p = cam.toScreen(t.x + Math.cos(a)*d, t.y + Math.sin(a)*d);
+        const c = fallCel('lain', 33, stage, i%3, turnOf(a + cam.angle, 32)/2);
+        if (c) put(ctx, e, c, p.x, p.y, k, sc, 1, 0);
+      }
+      continue;
+    }
     if (wide(t)) { const c = tideCel(t.r, t.w, stage); if (c) put(ctx, e, c, p0.x, p0.y, k, sc, 1, 0); }
     if (t.omen === 'shadow' && t.shape === 'circle') { const c = fallCel(t.cast ?? 'rock', t.r, stage, t.id % 3, turnOf((t.cast === 'sword' ? t.id * 2.4 : t.dir) + cam.angle, 16)); if (c) put(ctx, e, c, p0.x, p0.y, k, sc, 1, 0); continue; }
     if (t.omen === 'crack' && t.shape === 'circle' && t.foe && (PRESS[who] || who === 'armor')) { const c = who === 'armor' ? grooveCel('scrape', t.r, 6.2, stage, t.id % 3, 0) : pressCel(who, t.r, stage, t.id % 3, turnOf(t.dir + cam.angle, 16)); if (c) put(ctx, e, c, p0.x, p0.y, k, sc, 1, 0); continue; }

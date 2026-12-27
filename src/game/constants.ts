@@ -9,6 +9,9 @@ export const CELL = 8;
 export const GRID_W = WORLD_W / CELL;
 export const GRID_H = WORLD_H / CELL;
 
+/** 剣拾いの子の扇。背の剣が一本抜けた角度を、兆しと着弾の両方に残す。 */
+export const BLADE_FAN = Math.PI * 11 / 8;
+
 /**
  * 建物（壁を含む）を描く倍率。人物のドット絵 1 ピクセル = 1 単位に対し、
  * ボクセル 1 個をこの大きさで描く。足場（当たり判定）も同じ倍率。

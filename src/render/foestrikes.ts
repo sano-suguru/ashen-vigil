@@ -1,5 +1,6 @@
 // 敵と主の、力で打つ大技の当たりの絵。主人公の祈り（金の灯・白い花）と取り違えないよう、煤けた蝋・泥水・焼け跡で描く。
 // 予兆（omens.ts）で地に置いた物が、そのまま噴き上がる形にして、兆しと当たりを一続きに見せる。
+import { BLADE_FAN } from '../game/constants';
 import { GLOW, Sheet, dith, noise, rand, type P3 } from './cels';
 import { BONE, EARTH, FIRE, SMOKE, STRIKES, WOOD, cracks, dust, rocks, spray, turned, type Strike } from './strikes';
 
@@ -119,6 +120,39 @@ export const FOE_STRIKES: Record<string, Strike> = {
   swords: { n: 8, fps: 14, turn: 64, reach: (r) => r + 10, up: 44, ahead: 14,
     ground(s, f, r) { const m = Math.round(r / 15); for (let i = 0; i < m; i++) { const x = 8 + ((i + 0.5) / m) * (r - 8); if (i / m > at4(f, [0.6, 1])) continue; s.stroke([{ p: [x - 9, (rand(i, 3) - 0.5) * 9, 0], w: 1.4 }, { p: [x, (rand(i, 4) - 0.5) * 9, 0], w: 5 }, { p: [x + 9, (rand(i, 6) - 0.5) * 9, 0], w: 1.4 }], (_t, e) => (e > 0.7 ? EARTH[1] : 0x0e0b08)); } },
     air(s, f, r) { const m = Math.round(r / 11); along(s, m, (i) => { const x = 12 + ((i + 0.5) / m) * (r - 12), t = Math.floor(f - (i / m) * 1.8); if (t < 0) return; const y = (rand(i, 7) - 0.5) * 15, h = (16 + 16 * rand(i, 8)) * at4(t, [0.7, 1.08, 1, 1, 0.8, 0.45, 0.2]), a = (rand(i, 10) - 0.5) * 12; blade(s, [x, y, 0], [x + a + s.c * 3, y, h], 2.4 + rand(i, 9), i, false); if (t < 3 && i % 2) s.puff([x, y, 2 + t * 2], 4 + t, EARTH, 0.8 - t * 0.2, i); }); } },
+  // 腰を起こす反動で、背負った剣が扇状に滑り出る。外側の二本から順に地面に刺さる。
+  bladefan: { n: 7, fps: 17, turn: 32, reach: r => r + 10, up: 44,
+    ground(s, f, r) {
+      for (let i = 0; i < 11; i++) {
+        const a = (i-5)*BLADE_FAN/11, u = Math.cos(a), v = Math.sin(a);
+        const reach = r * (i%2 ? 0.69 : 0.91);
+        for (const d of [0.56,0.95]) {
+          const x = reach*d;
+          if (f + d*2 > 7 || x > (0.55 + f*0.25)*r) continue;
+          s.stroke([-17,0,9].map(t => ({ p: [(x+t)*u,(x+t)*v,0] as P3, w:t?1:4 })),(_t,e) => e > 0.62 ? EARTH[1] : INK);
+        }
+      }
+    },
+    air(s, f, r) {
+      const indices = Array.from({length:11}, (_,i) => {
+        const a = (i-5)*BLADE_FAN/11, u = Math.cos(a), v = Math.sin(a);
+        return {u,v,i,depth:u*s.s+v*s.c};
+      });
+      for (const {u,v,i} of indices.sort((a,b) => a.depth-b.depth)) {
+        const travel = f + Math.abs(i-5)*0.17, k = Math.min(1,travel*0.31);
+        const reach = r * (i%2 ? 0.69 : 0.91), d = 44 + (reach-44)*k;
+        const h = Math.max(0,1-(travel-4)*0.39);
+        if (!h) continue;
+        const drop = 18*(1-k) + Math.sin(k*Math.PI)*8, len = 28 + (i%4)*3;
+        const x = d*u, y = d*v, ox = x - len*u*h, oy = y - len*v*h, z = (drop+17*k)*h;
+        blade(s,[ox,oy,z],[x,y,drop],2.4+i%2*0.6,i);
+        if (i%3!==1) {
+          s.stroke([{p:[ox,oy,z],w:0.9},{p:[ox-4*v,oy+4*u,z+4],w:0.9}],0x52372a);
+          s.put([ox-5*v,oy+5*u,z+5],0xdabd88,0,3);
+        }
+        if (travel>3 && travel<5) s.puff([x,y,4],6,EARTH,0.52,i);
+      }
+    } },
   // まわりの剣が、切っ先を中へ向けて一斉に飛び込む
   swordring: { n: 7, fps: 16, turn: 1, reach: (r) => r + 14, up: 40, seeds: 2,
     ground(s, f, r, q) { back(Math.round(r / 7), (i) => { const a = i * 2.39996 + q, d = r * Math.sqrt(0.2 + 0.78 * rand(i, q, 3)); return { x: Math.cos(a) * d, y: Math.sin(a) * d }; }, (x, y, i) => { if (rand(i, 4) < f * 0.1) return; const a = Math.atan2(y, x); s.stroke([{ p: [x, y, 0], w: 0.8 }, { p: [x - Math.cos(a) * 9, y - Math.sin(a) * 9, 0], w: 3.4 }, { p: [x - Math.cos(a) * 20, y - Math.sin(a) * 20, 0], w: 0.8 }], (_t, e) => (e > 0.7 ? EARTH[1] : 0x120d09)); }); },
