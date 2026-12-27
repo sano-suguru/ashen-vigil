@@ -52,8 +52,8 @@ function notReady(g: Game, kind: BuildKind, x: number, y: number): string {
   return '';
 }
 const touches = (kind: BuildKind, x: number, y: number, b: Structure): boolean => { const d = BUILDS[kind]; return hypot(b.x - x, b.y - y) < (d.walls && BUILDS[b.kind].walls ? 20 : (b.r + d.r) * 0.72); };
-/** 置けないのが、建っている b に重なるためだけか。素材が足りない時などは false で、理由を見せる。 */
-export function onTop(g: Game, kind: BuildKind, x: number, y: number, b: Structure): boolean { return touches(kind, x, y, b) && !notReady(g, kind, x, y); }
+/** 置けないのが、建っている物に重なるためか。素材が足りない時などは false で、理由を見せる。壁は隣へ吸い付くので、指している物とは別の壁に重なることもある。 */
+export function onTop(g: Game, kind: BuildKind, x: number, y: number): boolean { return g.structs.some((b) => touches(kind, x, y, b)) && !notReady(g, kind, x, y); }
 
 /** 置けない理由（置けるなら ''）。画面の表示も同じ関数で決める。 */
 export function cannotBuild(g: Game, kind: BuildKind, x: number, y: number, rot: number): string {
