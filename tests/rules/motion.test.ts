@@ -4,7 +4,8 @@ import type { Family } from '../../src/game/types';
 import { HANDS } from '../../src/game/handling';
 import { shieldFacing } from '../../src/game/shield';
 import { SKILLS } from '../../src/game/skills';
-import { POSE_N, rigOf, type Pose, type Rig } from '../../src/art/stack/warrior';
+import { Part } from '../../src/art/stack/kit';
+import { POSE_N, rigOf, warrior, type Pose, type Rig } from '../../src/art/stack/warrior';
 import { TECHNIQUES, techniqueFrame } from '../../src/art/stack/techniques';
 
 const families = Object.keys(HANDS) as Family[];
@@ -126,4 +127,17 @@ test('祈り・道具・穢れと再入力の動作で、どの得物でも両�
       tracks.add(path);
     }
   }
+});
+
+test('トライデントを突き切っても穂先は欠けず、構えた時は小さい枠を使う', () => {
+  const gear = { fam:'spear', arm:'spear3', tier:3, head:'helm', headTier:0, body:'none', bodyTier:0, hands:0, feet:0 } as const;
+  const thrust = warrior('watch','attack3',1,gear);
+  const raised = warrior('watch','idle',0,gear);
+  let end = -1;
+  for (let i=0;i<thrust.part.length;i++) {
+    if (thrust.part[i] === Part.ItemR) end = Math.max(end,Math.floor(i/thrust.w)%thrust.d);
+  }
+  expect((end+0.5-thrust.c)/thrust.r).toBeGreaterThan(37);
+  expect(end).toBeLessThan(thrust.d-1);
+  expect(raised.mat.length).toBeLessThan(thrust.mat.length);
 });

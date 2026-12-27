@@ -3,7 +3,7 @@
 import { TECHNIQUES, technique, handFree, type Technique } from './techniques';
 import { STROKES, stroke, type StrokePose } from './strokes';
 import { Model, Part, add, hsh, laid, lerp3, type Mat, type Ramp, type V3 } from './kit';
-import { ARM_MATS, S, arm, cross, dot, mul, norm, shield, stringOf } from './arms';
+import { ARM_MATS, ARMS, S, arm, cross, dot, mul, norm, shield, stringOf } from './arms';
 import type { Family } from '../../game/types';
 import type { OriginId } from '../../game/origins';
 
@@ -25,7 +25,7 @@ export function rigOf(fam: Family, pose: Pose, f: number): Rig {
   if (fam === 'sword') { g.handR = [-6.4, 2.8, 14.6]; g.handL = [3.9, 5, 16.8]; g.face = [0.08, 1, 0.04]; g.dir = [-0.55, 0.42, 0.72]; g.edge = [-0.3, 0.8, 0]; }
   if (fam === 'great') { g.handR = [-3.4, 4.6, 15]; g.dir = [-0.55, 0.1, 0.83]; g.edge = [-0.5, 0.8, 0]; g.footR = [-3, -2, 0]; g.footL = [3, 2.4, 0]; }
   if (fam === 'mace') { g.handR = [-3.6, 4.4, 14.4]; g.dir = [-0.62, -0.2, 0.76]; g.edge = [-0.3, 0.9, 0.3]; }
-  if (fam === 'spear') { g.handR = [-7.2, 1.8, 12.6]; g.dir = [-0.2, 0.16, 0.96]; g.edge = [0.8, 0.4, 0]; g.twist = -0.2; }
+  if (fam === 'spear') { g.handR = [-7.2, 1.8, 14.45]; g.dir = [-0.2, 0.16, 0.96]; g.edge = [0.8, 0.4, 0]; g.twist = -0.2; }
   if (fam === 'bow') { g.handL = [6, 4, 15.4]; g.handR = [-5, 1.4, 14]; g.dir = [0.3, 0.12, 0.95]; g.edge = [0.35, 0.94, 0]; g.twist = -0.15; }
   if (fam === 'rite') { g.handR = [-6.4, 3.4, 16]; g.dir = [-0.04, 0.1, 0.99]; g.edge = [0.5, 0.86, 0]; g.handL = [3.6, 4.8, 17.4]; }
   switch (pose) {
@@ -118,7 +118,7 @@ function swing(g: Rig, fam: Family, pose: Pose, f: number): void {
       g.lean = [-0.12,0.31,0.43,0.28][k]; g.drop = [0.4,3.6,4.5,2.6][k];
       if (!k) set([-5,2,26],[-0.42,-0.67,0.67],[0,0.71,0.71],-0.56);
       else if (hit) set([-2,5,14],[0.23,0.73,-0.64],[0,-0.62,-0.86],0.34);
-      else if (thr) set([-1,5,12],[0.11,0.72,-0.69],[0,-0.71,-0.74],0.41);
+      else if (thr) set([-1,5,14],[0.11,0.81,-0.58],[0,-0.71,-0.74],0.41);
       else set([-4,4,12],[-0.38,0.84,-0.36],[0,-0.62,0.77],-0.18);
     }
     return;
@@ -129,7 +129,7 @@ function swing(g: Rig, fam: Family, pose: Pose, f: number): void {
   } else if (n === 1) { // 左下から右上へ返す
     if (k === 0) set([4.4, 3, 13], [0.86, -0.3, -0.4], [-0.3, 0.9, 0.2], 0.8); else if (hit) set([-0.4, 8.2, 18.4], [-0.16, 0.95, 0.26], [-0.9, 0, 0.4], 0); else if (thr) set([-6.6, 3.4, 23.4], [-0.86, 0.06, 0.5], [-0.3, -0.8, 0.4], -0.7); else set([-6, 2.8, 18], [-0.6, 0.4, 0.68], [-0.3, -0.8, 0.4], -0.3);
   } else if (heavy || pose === 'chop') { // 頭の上から叩き割る
-    if (k === 0) { set([-1.4, -3.4, 29], [0, -0.92, 0.38], [0, 0.4, 0.9], 0); g.lean = -0.3; g.drop = 0.2; } else if (hit) { set([-1, 8.4, 13], [0.04, 0.93, -0.36], [0, -0.3, -0.95], 0); g.lean = 0.55; g.drop = 3.2; } else if (thr) { set([-1, 8, 11.4], [0.04, 0.88, -0.48], [0, -0.3, -0.95], 0); g.lean = 0.52; g.drop = 3.8; } else set([-3, 5, 14], [-0.3, 0.8, 0.2], [0, -0.3, 0.95], 0);
+    if (k === 0) { set([-1.4, -3.4, 29], [0, -0.92, 0.38], [0, 0.4, 0.9], 0); g.lean = -0.3; g.drop = 0.2; } else if (hit) { set([-1, 8.4, 13], [0.04, 0.93, -0.36], [0, -0.3, -0.95], 0); g.lean = 0.55; g.drop = 3.2; } else if (thr) { set([-1, 8, 12.6], [0.04, 0.91, -0.41], [0, -0.3, -0.95], 0); g.lean = 0.52; g.drop = 3.8; } else set([-3, 5, 14], [-0.3, 0.8, 0.2], [0, -0.3, 0.95], 0);
   } else { // 剣の三段目：背まで引いて、踏み込んで薙ぐ
     if (k === 0) set([-7, -3.6, 19], [-0.62, -0.78, 0.1], [-0.7, 0.7, 0], -1); else if (hit) set([-1, 9, 17], [0.1, 0.99, 0], [1, 0, 0], 0.2); else if (thr) set([6, 5, 16.6], [0.97, -0.2, 0.05], [0, -1, 0], 1); else set([3, 5, 14.4], [0.6, 0.66, -0.4], [0, -1, 0], 0.5);
   }
@@ -410,11 +410,30 @@ export function warrior(o: OriginId, pose: Pose, f: number, gear: Gear, r = HERO
   if (cache.size > 160) cache.delete(cache.keys().next().value!);
   const down = pose === 'down', g = rigOf(gear.fam, down ? 'idle' : pose, f);
   if (down) { g.handR = [-6.4, 0.6, 13]; g.dir = [-0.1, 0.05, -1]; g.handL = [6.4, 0.6, 13]; g.lean = 0; g.drop = 0; g.sway = 0; if (gear.fam === 'bow') { g.dir = [0, 0, 1]; g.edge = [1, 0, 0]; } }
-  m = new Model(r, matsOf(o, gear), 32, 58);
-  const b = frame(m, g, f, gear);
-  BODIES[o](b); evidence(b, o); overlay(b, o); regalia(b);
   const hr = add(g.handR, [0, 0, REACH - g.drop * 0.5]), hl = add(g.handL, [0, 0, REACH - g.drop * 0.5]);
   const free = handFree(pose);
+  const { len, back } = ARMS[gear.arm] ?? ARMS.sword1;
+  if (free && gear.fam !== 'sword') {
+    // 祈りなどで片膝をつく時は、石突や弓の下端を地面につけたまま長柄を倒す。
+    const rise = Math.max(0, (hl[2] - 1) / back);
+    if (g.dir[2] > rise) {
+      const lean = Math.sqrt(1 - rise * rise);
+      g.dir = [lean * 0.28, -lean * 0.96, rise];
+      // 弓は弦が下を向かないよう握りも少し回す。
+      g.edge = gear.fam === 'bow' ? [0.96,0.28,0] : [0,1,0];
+    }
+  }
+  // 一番長い突きだけ広い箱を使う。投影の表を共有できるよう三段階に丸める。
+  const grip = free || gear.fam === 'bow' ? hl : hr;
+  const d = norm(g.dir);
+  const reachAt = (i: number) => Math.max(Math.abs(grip[i] + len*d[i]),Math.abs(grip[i] - back*d[i]));
+  // 柄から張り出した斧の刃、槌頭、弓の反りも含める。
+  const wide = gear.fam === 'great' || gear.fam === 'mace' || gear.fam === 'bow';
+  const span = Math.max(reachAt(0),reachAt(1)) + (wide ? 6 : 4);
+  const half = span > 32 ? 40 : span > 25 || down ? 32 : 25;
+  m = new Model(r, matsOf(o, gear), half, 58);
+  const b = frame(m, g, f, gear);
+  BODIES[o](b); evidence(b, o); overlay(b, o); regalia(b);
   if (free) inHand(m,hr,pose,f);
   if (gear.fam === 'bow') {
     arm(m, gear.arm, Part.ItemL, hl, g.dir, g.edge); const [p, q] = stringOf(gear.arm, hl, g.dir, g.edge);
@@ -422,8 +441,11 @@ export function warrior(o: OriginId, pose: Pose, f: number, gear: Gear, r = HERO
     if (o !== 'hunter') { tcap(b, [-3, -4.4, WAIST + 1], [2.6, -4.8, SHO + 1.6], 1.5, LEATHER, Part.Extra); for (let i = 0; i < 3; i++) tcap(b, [2.6 + (i - 1) * 0.8, -4.8, SHO + 1.6], [3.8 + (i - 1), -5, SHO + 5], 0.5, S.BONE, Part.Extra); }
   } else {
     if (free) {
-      if (gear.fam === 'sword') arm(m,gear.arm,Part.ItemR, b.T([-5,-1,WAIST]), [-0.17,-0.6,-0.78], [1,0,-0.2]);
-      else arm(m,gear.arm,Part.ItemL, hl, g.dir,g.edge);
+      if (gear.fam === 'sword') {
+        const belt = b.T([-5,-1,WAIST]);
+        const tilt = Math.min(0.74, Math.max(0, (belt[2] - 1.1) / len));
+        arm(m,gear.arm,Part.ItemR,belt,[-0.18,-Math.sqrt(1-0.18**2-tilt**2),-tilt],[1,0,-0.2]);
+      } else arm(m,gear.arm,Part.ItemL,hl,g.dir,g.edge);
     } else if (pose !== 'hurl' || f < 2 || f === 5) arm(m, gear.arm, Part.ItemR, hr, g.dir, g.edge);
     if (gear.fam === 'sword') shield(m, gear.tier, Part.ItemL, hl, g.face, o === 'knight' ? MAIN : o === 'cleanser' ? MAIN2 : ACC);
   }
