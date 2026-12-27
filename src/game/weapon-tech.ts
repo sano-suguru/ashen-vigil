@@ -3,10 +3,12 @@ import type { Game } from './game';
 import type { Foe, Hit } from './types';
 import { arc, circle, hitFoe, inShape, line, stagger, strike } from './combat';
 import { hypot } from '../core/math';
+import { GIANTS } from './giants';
 import { FOES } from './foes';
 
 const large = (f: Foe): boolean => f.rank === 3 || f.r >= 15 || f.scale >= 1.7;
-const movable = (f: Foe): boolean => f.rank < 3 && !FOES[f.kind].rooted && f.r < 23;
+/** 薙ぎ払って運べる体。足の細い巨人は通路に入れるが、引きずれる重さではない。 */
+export const movable = (f: Foe): boolean => f.rank < 3 && !GIANTS[f.kind] && !FOES[f.kind].rooted && f.r < 23;
 const step = (f: Foe, dir: number, speed: number): void => {
   const k = speed * (f.rank === 2 ? 0.36 : f.rank === 1 ? 0.7 : 1);
   f.vx = Math.cos(dir) * k; f.vy = Math.sin(dir) * k;

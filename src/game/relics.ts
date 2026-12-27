@@ -6,6 +6,7 @@ import type { Foe, Hit } from './types';
 import { arc, circle, line, strike } from './combat';
 import { hypot } from '../core/math';
 import { FOES } from './foes';
+import { Earth } from './earth';
 import { Iron } from './iron';
 import { Alchemy } from './alchemy';
 import { Prayers } from './prayers';
@@ -17,6 +18,7 @@ export class Relics {
   prayers = new Prayers();
   alchemy = new Alchemy();
   iron = new Iron();
+  earth = new Earth();
   walls: RelicWall[] = [];
   swords: Blade[] = [];
   tolls = 0;

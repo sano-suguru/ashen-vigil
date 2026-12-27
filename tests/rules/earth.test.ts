@@ -1,0 +1,110 @@
+import { expect, test } from 'vitest';
+import { arena, foe, run, wear, learn } from '../helpers/game';
+import { heirloom } from '../helpers/heirloom';
+import { SOLID, WALLED } from '../../src/world/zone';
+import { hitFoe } from '../../src/game/combat';
+
+const target = { hp: 1e6, still: true };
+const cast = (i: number) => ({ skills: i === 0 ? 1 : 0 });
+
+test('構えを崩した敵への薙ぎ払いは一撃で倍になる。表示・計上と残り体力が合う', () => {
+  const d = (stagger: boolean) => {
+    const g = arena(), f = foe(g, 'zombie', 21, 0, target);
+    if (!stagger) f.state = 'chase';
+    const damage = hitFoe(g, f, { type: 'cut', skill: 'sweep', dmg: 52, far: true }, 2048, 2048);
+    expect(f.max - f.hp).toBeCloseTo(damage);
+    expect(g.tally.dealt).toBeCloseTo(damage);
+    expect(g.takeFx().filter(e => e.k === 'hit').map(e => e.n)).toEqual([damage]);
+    return damage;
+  };
+  expect(d(true)).toBeCloseTo(d(false) * 2);
+});
+
+test('首切り役人は先に崩した列だけ後ろへ抜く。巻き込んだ後衛へ重ねては斬れない', () => {
+  for (const open of [true, false]) {
+    const g = heirloom('great', 'headsman');
+    for (const dx of [28, 39, 55]) {
+      const f = foe(g, 'zombie', dx, 0, { hp: target.hp });
+      f.speed = 0; f.cds.any = 99;
+      if (open) { f.state = 'stagger'; f.stateT = 3; }
+    }
+    const rear = foe(g, 'armor', 155, 1, target), off = foe(g, 'armor', 164, -84, target);
+    const back = foe(g, 'zombie', -33, 0, { hp: target.hp });
+    back.cds.any = 99;
+    run(g, 44, cast);
+    expect(back.hp).toBeLessThan(back.max);
+    expect(rear.hp === rear.max).toBe(!open);
+    expect(off.hp).toBe(off.max);
+    expect(g.takeFx().filter(e => e.k === 'hit' && e.id === rear.id)).toHaveLength(open ? 1 : 0);
+  }
+});
+
+test.each([SOLID, WALLED])('地走りは壁（%i）の手前で止まり、壁の向こうで再発しない', tile => {
+  const g = arena();
+  wear(g, 'great'); learn(g, 'wave');
+  const wall = g.zone.cellOf(2142, 2048);
+  g.zone.nav[wall] = tile;
+  const near = foe(g, 'zombie', 44, 0, target), beyond = foe(g, 'zombie', 151, 0, target);
+  run(g, 51, cast);
+  expect(near.hp).toBeLessThan(near.max);
+  expect(beyond.hp).toBe(beyond.max);
+  expect(g.takeFx().filter(e => e.art === 'wave').every(e => e.x < 2142)).toBe(true);
+});
+
+test('大地裂きで一度掘ると油が残り、畝を切り直すとそこから火が走る。近距離で三倍にはならない', () => {
+  const g = heirloom('great', 'furrow');
+  const f = foe(g, 'zombie', 32, 0, target);
+  run(g, 49, cast);
+  expect(g.patches.every(p => p.kind === 'oil')).toBe(true);
+  expect(g.patches.filter(p => p.x >= g.hero.x + 150)).toHaveLength(3);
+  expect(g.takeFx().filter(e => e.k === 'hit' && e.id === f.id)).toHaveLength(1);
+  run(g, 72, cast);
+  expect(g.takeFx().some(e => e.k === 'flint')).toBe(true);
+  expect(g.patches.filter(p => p.kind === 'fire' && p.x >= g.hero.x + 150)).toHaveLength(3);
+  run(g, 440);
+  expect(g.patches).toHaveLength(0);
+});
+
+test.each(['harrow', 'keel', 'kiln', 'shrinebearer'])('陥没は地上の敵を底へ運ぶ。飛行中の敵、巨体（%s）、壁の裏には引力が届かない', kind => {
+  const g = heirloom('great', 'abyss');
+  run(g, 23, cast);
+  const p = g.relics.earth.pit!, dx = p.x - g.hero.x, dy = p.y - g.hero.y;
+  const onFoot = foe(g, 'zombie', dx + 84, dy, target);
+  const flying = foe(g, 'wraith', dx, dy + 25, target);
+  const large = foe(g, kind, dx - 86, dy, target);
+  const hidden = foe(g, 'zombie', dx, dy - 72, target);
+  g.zone.nav[g.zone.cellOf(p.x, p.y - 31)] = SOLID;
+  const start = [flying.y, large.x, hidden.y];
+  run(g, 86);
+  expect(onFoot.x - p.x).toBeLessThan(51);
+  expect([flying.y, large.x, hidden.y]).toEqual(start);
+  run(g, 34);
+  expect(g.relics.earth.pit).toBeNull();
+  expect(onFoot.hp).toBeLessThan(onFoot.max);
+  expect([flying, large, hidden].every(f => f.hp === f.max)).toBe(true);
+  expect(g.takeFx().filter(e => e.k === 'pitfall')).toHaveLength(1);
+});
+
+test.each([false, true])('油の畝と、酒蔵から漏れた油を両方燃やす。設置順（罠が先 %s）で火傷は消えない', first => {
+  const g = arena(), x = g.hero.x, y = g.hero.y;
+  const pour = (hazard: boolean) => {
+    const p = g.patch('oil', x, y, 31, 6, { type: 'fire', dmg: 0, oil: 4, far: true, skill: hazard ? undefined : 'wave', hazard }, 0.5);
+    if (!hazard) p.furrow = 0;
+  };
+  pour(first); pour(!first);
+  expect(g.patches).toHaveLength(2);
+  g.igniteAt(x, y, 10);
+  expect(g.patches.filter(p => p.kind === 'fire' && p.hit.hazard)).toHaveLength(1);
+  expect(g.patches.filter(p => p.kind === 'fire' && p.furrow === 0 && p.hit.skill === 'oil')).toHaveLength(1);
+  expect(g.takeFx().filter(e => e.k === 'blast')).toHaveLength(1);
+  run(g, 13);
+  expect(g.hero.hp).toBeLessThan(g.stats.hp);
+});
+
+test('隣り合う油でも石壁をまたいでは燃え移らない', () => {
+  const g = arena(), x = g.hero.x, y = g.hero.y;
+  const q = g.patch('oil', x + 56, y, 34, 5, { type: 'fire', dmg: 0, oil: 4 }, 0.5);
+  g.zone.nav[g.zone.cellOf(x + 27, y)] = SOLID;
+  g.igniteAt(x, y, 48);
+  expect(q.kind).toBe('oil');
+});

@@ -193,9 +193,12 @@ export const WINGS: Record<string, Wing> = {
       const { s, b } = w;
       s.earth('wing', G_SWAMP, 175);
       s.light(w.tool('spigot', -165, -42, '油を石畳に撒く'), 150);
-      const p = s.mark('brazier', w.p(159, -114));
-      w.set(['marshhold', M.rushlight], 159, -114); s.light(p, 131);
+      w.set(['marshhold', M.rushlight], 159, -114); s.light(w.p(159, -114), 131);
       w.set(['marshhold', M.jars], -33, -95); w.set(marsh('waxstump'), 76, -178);
+      // 床にこぼれた油は、取っ手の裏から壺の列を回り込んで火皿の手前まで伝う。
+      s.mark('spout', w.p(-126, -38));
+      s.mark('gutter', w.p(36, -42));
+      s.mark('brazier', w.p(142, -102));
       for (let i = 0; i < 5; i++) s.scatter(relic('candles'), w.p(-134 + 47 * i, 55 - i * 5));
       b.pack(w.p(120, -119), ['boglight*3'], { r: 30 });
       w.station(36, 16, ['wraith', 'hanged']);

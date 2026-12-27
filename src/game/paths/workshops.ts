@@ -166,12 +166,15 @@ const tree: Mech = {
 };
 
 const chapel: Mech = {
-  use(g, p) {
-    const q = mark(g, 'brazier'), a = angle(p, q);
-    const count = Math.ceil(dist(p, q) / 58);
-    for (let i = 0; i <= count; i++) {
-      const at = forward(p, a, i * dist(p, q) / count);
-      g.patch('oil', at.x, at.y, 40, 22, { hazard: true, type: 'blunt', dmg: 0, slow: 1.2, oil: 3 }, 0.33);
+  use(g) {
+    const q = mark(g, 'brazier'), path = [mark(g, 'spout'), mark(g, 'gutter'), q];
+    for (let j = 0; j < 2; j++) {
+      const start = path[j], end = path[j + 1], d = dist(start, end), a = angle(start, end);
+      const count = Math.ceil(d / 58);
+      for (let i = j; i <= count; i++) {
+        const at = forward(start, a, i * d / count);
+        g.patch('oil', at.x, at.y, 40, 22, { hazard: true, type: 'blunt', dmg: 0, slow: 1.2, oil: 3 }, 0.33);
+      }
     }
     // 点火は火皿の一か所のみ。自分で油を継ぎ足せば、通路の先まで伝う。
     g.after(3.5, () => { if (!g.boss) g.igniteAt(q.x, q.y, 15); });

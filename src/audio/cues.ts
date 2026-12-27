@@ -35,6 +35,8 @@ const HANDLING: Record<string, Cue> = {
   noknot: ['net', 0.45], pricetag: ['pick_up', 0.22], keystone: ['chisel', 0.5], dutytag: ['iron_draw', 0.29], birdcage: ['axle', 0.35],
 };
 const CUES: Record<string, Cue | readonly Cue[]> = {
+  flint: [['chisel', 0.61, 0.32], ['fuse', 0.66, 0.45]], execution: [['iron_draw', 0.66, 0.24], ['grain_cut', 0.6, 0.24]],
+  subside: ['grit', 0.9, 0.24], pitfall: [['collapse_stone', 0.78, 0.3], ['gate_shut', 0.51, 0.31]],
   swingweight: ['pendulum', 0.73, 0.6], lockchain: ['chains_step', 0.62, 0.19], cage: ['iron_draw', 0.39, 0.68],
   verdict: ['verdict', 0.79, 0.26], clemency: ['bell_fall', 0.76, 0.28],
   hotiron: ['tempered', 0.61, 0.44], dropiron: [['anvil', 0.66, 0.3], ['collapse_stone', 0.38, 0.37]],

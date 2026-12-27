@@ -68,7 +68,8 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   }
   // 崩れ・印・油などの付け込みは足し合わせる。掛け合わせると、重なった時だけ桁が膨らむ。
   let edge = 1;
-  if (f.state === 'stagger') edge += 0.4;
+  // 薙ぎ払いで今から崩れる相手は含めない。出血・吸収・戦績にも同じ一打の実ダメージを使う。
+  if (f.state === 'stagger') edge += h.skill === 'sweep' ? 1 : 0.4;
   if (f.mark > 0) edge += 0.2;
   if (h.type === 'fire' && f.oil > 0) edge += 0.5;
   if (f.oil > 0 && g.flag('oildmg')) edge += 0.25;

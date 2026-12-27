@@ -275,6 +275,7 @@ export class Game {
     this.relics.prayers.tick(this, dt);
     this.relics.alchemy.tick(this, dt);
     this.relics.iron.tick(this, dt);
+    if (this.relics.earth.pit) this.relics.earth.tick(this, dt);
     if (this.queue.length) { const due = this.queue; let any = false; for (const q of due) { q.t -= dt; if (q.t <= 0) any = true; } if (any) { this.queue = due.filter((q) => q.t > 0); for (const q of due) if (q.t <= 0) q.f(); } }
     if (this.spans.length) { for (const s of this.spans) { s.t -= dt; s.f(); } this.spans = this.spans.filter((s) => s.t > 0); }
     updateHero(this, it, dt);
@@ -737,12 +738,19 @@ export class Game {
   }
   toggle(name: string, o: { r: number; hit: Hit; hp: number }): void { this.toggles[name] = { ...o, tick: 0 }; }
   shoot(o: Omit<Shot, 'id' | 't' | 'back' | 'seen'>): Shot { const s: Shot = { ...o, id: this.nextId(), t: 0, back: false, seen: new Set() }; this.shots.push(s); return s; }
-  patch(kind: Patch['kind'], x: number, y: number, r: number, life: number, hit: Hit, every: number, follow = false, tide?: Patch['tide']): void {
+  patch(kind: Patch['kind'], x: number, y: number, r: number, life: number, hit: Hit, every: number, follow = false, tide?: Patch['tide']): Patch {
     // 同じ所に同じ物を重ねない（重ねると一か所の傷だけが際限なく増える）。
-    const old = this.patches.find((p) => p.team === 'hero' && p.kind === kind && hypot(p.x - x, p.y - y) < Math.min(r, p.r) * 0.55 && p.follow === follow && !p.tide && !tide);
-    if (old) { old.t = 0; old.life = Math.max(old.life, life); old.r = Math.max(old.r, r); if (hit.dmg > old.hit.dmg) old.hit = hit; return; }
-    this.patches.push({ id: this.nextId(), kind, team: 'hero', x, y, r, t: 0, life, hit, every, tick: 0.05, follow, tide });
+    const old = this.patches.find((p) => p.team === 'hero' && p.kind === kind && hypot(p.x - x, p.y - y) < Math.min(r, p.r) * 0.55 && p.follow === follow && !p.tide && !tide && !!p.hit.hazard === !!hit.hazard && p.hit.facility === hit.facility);
+    if (old) {
+      old.t = 0; old.life = Math.max(old.life, life); old.r = Math.max(old.r, r);
+      if (hit.dmg > old.hit.dmg) old.hit = hit;
+      if (old.r > 32) old.furrow = undefined;
+      return old;
+    }
+    const patch: Patch = { id: this.nextId(), kind, team: 'hero', x, y, r, t: 0, life, hit, every, tick: 0.05, follow, tide };
+    this.patches.push(patch);
     if (kind === 'fire') this.igniteAt(x, y, r);
+    return patch;
   }
   foePatch(kind: 'fire' | 'rot', x: number, y: number, r: number, life: number, dmg: number, quiet = false): void {
     void quiet;
@@ -752,14 +760,14 @@ export class Game {
   /** 油に火がつく：油の染みは燃え、油を浴びた敵へ燃え移る。樽は爆ぜる。 */
   igniteAt(x: number, y: number, r: number): void {
     if (this.relics.alchemy.fuses.length) this.relics.alchemy.light(this, circle(x, y, r));
-    for (const p of this.patches) if (p.kind === 'oil' && hypot(p.x - x, p.y - y) < r + p.r) {
+    for (const p of this.patches) if (p.kind === 'oil' && hypot(p.x - x, p.y - y) < r + p.r && this.zone.sees(x, y, p.x, p.y)) {
       p.kind = 'fire'; p.t = 0; p.life = 5; p.every = 0.45; p.tick = 0.1;
       const d = this.power('fire', 'fire', ['patch', 'area']) * 0.8;
       if (p.hit.hazard) {
         // 酒蔵の樽から漏れた油は、誰が火を投じても両側を焼く。炎に変わっても罠の印を落とさない。
         p.hit = { dmg: d, type: 'fire', far: true, burn: d * 0.52, poise: 3, hazard: true };
       } else p.hit = { dmg: d, type: 'fire', far: true, burn: d * 0.6, poise: 3, skill: 'oil' };
-      this.fx({ k: 'blast', x: p.x, y: p.y, r: p.r, type: 'fire' });
+      if (p.furrow === undefined) this.fx({ k: 'blast', x: p.x, y: p.y, r: p.r, type: 'fire' });
       const { x: qx, y: qy, r: qr } = p; this.after(0.12, () => this.igniteAt(qx, qy, qr));
     }
     for (const f of this.foesNear(x, y, r)) if (f.oil > 0 && f.state !== 'dead') { f.oil = 0; this.ignite(f); }

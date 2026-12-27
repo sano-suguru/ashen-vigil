@@ -295,6 +295,8 @@ export interface Patch {
   every: number;
   tick: number;
   follow?: boolean;
+  /** 大地裂きの畝。油に火が入った後にも方向が残る。 */
+  furrow?: number;
   /** 沼の心臓。回避するまで足元からの距離を保つ。 */
   tide?: { dx: number; dy: number; a?: number; placed: boolean; travel: number };
 }

@@ -18,6 +18,7 @@ import { beginFrame, clearFigures } from '../art/figures';
 import { rebound } from '../game/ballistics';
 import { siegeLines, wetGround } from './siege';
 import { traces } from './traces';
+import { furrow, pitCel } from './earth-art';
 import { ironCel, ironRing } from './iron-art';
 import { leech, rollingKeg, sieve } from './alchemy-art';
 import { prayerCel } from './votives';
@@ -670,8 +671,15 @@ export class Renderer {
         this.stamp(patchCel('oil', 78, i, time, 1, false), p.x, p.y);
       }
     }
-    for (const p of g.patches) { const life = Math.min(1, p.t * 5) * Math.min(1, (p.life - p.t) * 2); this.stamp(patchCel(p.kind, p.r, p.id, time, life, p.team === 'foe'), p.x, p.y); if (p.kind === 'rot' && Math.random() < 0.06) this.fx.fume(p.x, p.y, 2, 1, [120, 136, 62], p.r * 0.8); }
+    for (const p of g.patches) {
+      const life = Math.min(1, p.t * 5) * Math.min(1, (p.life - p.t) * 2);
+      if (p.furrow !== undefined) this.stamp(furrow(cam.angle + p.furrow, time + p.id, p.kind === 'fire'), p.x, p.y, 0, Math.min(1, life + 0.15));
+      else this.stamp(patchCel(p.kind, p.r, p.id, time, life, p.team === 'foe'), p.x, p.y);
+      if (p.kind === 'rot' && Math.random() < 0.06) this.fx.fume(p.x, p.y, 2, 1, [120, 136, 62], p.r * 0.8);
+    }
     // 油は光が細く揺れる黒い帯。実際に火のつく所までで途切れる。
+    const { pit } = g.relics.earth;
+    if (pit) this.stamp(pitCel(pit.r, pit.t), pit.x, pit.y, 0, Math.min(0.94, pit.t * 5));
     const { chain, bell } = g.relics.iron;
     if (chain) this.stamp(ironRing(true, 72, chain.t), chain.x, chain.y, 0, Math.min(1, (1.68 - chain.t) * 6));
     if (bell) this.stamp(ironRing(false, bell.r, bell.t), bell.x, bell.y, 0, 0.68);
@@ -799,7 +807,7 @@ export class Renderer {
     }
     for (const p of g.patches) {
       const life = Math.min(1, p.t * 5) * Math.min(1, (p.life - p.t) * 2); if (life <= 0) continue;
-      if (p.kind === 'fire') { const m = Math.min(18, Math.round((p.r * p.r) / 170) + 3); for (let i = 0; i < m; i++) { const a = i * 2.4 + p.id, d = p.r * 0.86 * Math.sqrt((i + 0.5) / m), k = Math.sin(time * 2.2 + i * 1.9); if (k < -0.6) continue; const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d; out.push({ key: cam.flatY(x, y), draw: () => this.stamp(fireCel(i, Math.floor(time * 11) + i * 2, 5 * Math.round((life * (p.r < 30 ? 9 + 4 * k : (16 + 7 * k) * (1.5 - d / p.r))) / 5) + 2), x, y) }); } }
+      if (p.kind === 'fire' && p.furrow === undefined) { const m = Math.min(18, Math.round((p.r * p.r) / 170) + 3); for (let i = 0; i < m; i++) { const a = i * 2.4 + p.id, d = p.r * 0.86 * Math.sqrt((i + 0.5) / m), k = Math.sin(time * 2.2 + i * 1.9); if (k < -0.6) continue; const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d; out.push({ key: cam.flatY(x, y), draw: () => this.stamp(fireCel(i, Math.floor(time * 11) + i * 2, 5 * Math.round((life * (p.r < 30 ? 9 + 4 * k : (16 + 7 * k) * (1.5 - d / p.r))) / 5) + 2), x, y) }); } }
       else if (p.kind === 'smoke') { const m = Math.round((p.r * p.r) / 330) + 4; for (let i = 0; i < m; i++) { const a = i * 2.4 + p.id + Math.sin(time * 0.3 + i) * 0.1, d = p.r * 0.95 * Math.sqrt((i + 0.4) / m), x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d; out.push({ key: cam.flatY(x, y), draw: () => this.stamp(smokeCel(i, Math.floor(time * 3 + i * 1.7), life), x, y, 0, veil(x, y) ? 0.22 : 0.8) }); } }
       else if (p.kind === 'bell') out.push({ key: cam.flatY(p.x, p.y), draw: () => this.stamp(bellCel(cam.angle, p.t % p.every), p.x, p.y) });
     }
@@ -895,7 +903,7 @@ export class Renderer {
       const p = z.mark('seat' + i);
       if (seen(p.x, p.y, 143)) out.push({ ...p, r: 148, z: 12, rgb: [1, 0.78, 0.36], k: 1, flicker: 0.65, fire: true });
     }
-    for (const p of g.patches) if (seen(p.x, p.y, 160)) { if (p.kind === 'fire') out.push({ x: p.x, y: p.y, r: p.r * 2 + 40, z: 6, rgb: [1, 0.5, 0.2], k: 0.8 * Math.min(1, (p.life - p.t) * 1.5), flicker: 1.3, fire: true, person: true }); else if (p.kind === 'holy') out.push({ x: p.x, y: p.y, r: p.r * 1.6 + 20, z: 4, rgb: [1, 0.88, 0.56], k: 0.6, flicker: 0.2, person: true }); }
+    for (const p of g.patches) if (seen(p.x, p.y, 160)) { if (p.kind === 'fire') out.push({ x: p.x, y: p.y, r: p.r * 2 + 40, z: 6, rgb: [1, 0.5, 0.2], k: (p.furrow === undefined ? 0.8 : 0.33) * Math.min(1, (p.life - p.t) * 1.5), flicker: 1.3, fire: true, person: true }); else if (p.kind === 'holy') out.push({ x: p.x, y: p.y, r: p.r * 1.6 + 20, z: 4, rgb: [1, 0.88, 0.56], k: 0.6, flicker: 0.2, person: true }); }
     let n = 0;
     for (const f of g.foes) if (f.burnT > 0 && f.state !== 'dead' && n < 8 && seen(f.x, f.y, 90)) { n++; out.push({ x: f.x, y: f.y, r: 80, z: 12, rgb: [1, 0.52, 0.22], k: 0.7, flicker: 1.4, fire: true, person: true }); }
     n = 0;

@@ -108,6 +108,10 @@ test('火皿の所だけで点火しても伝わる。逆から火を点けれ�
     const g = enter('chapel'); g.foes = []; touch(g);
     const a = g.patches.filter(p => p.kind === 'oil');
     expect(a.length).toBeGreaterThan(4);
+    for (const [i, p] of a.entries()) {
+      expect(g.zone.blocksShot(p.x, p.y)).toBe(false);
+      if (i) expect(g.zone.sees(a[i - 1].x, a[i - 1].y, p.x, p.y)).toBe(true);
+    }
     if (manual) g.igniteAt(a[0].x, a[0].y, 4);
     run(g, 100);
     expect(a.every(p => p.kind === (manual ? 'fire' : 'oil'))).toBe(true);
