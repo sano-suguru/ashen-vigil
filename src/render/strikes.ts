@@ -271,6 +271,50 @@ export function gibbet(s: Sheet, R: number, q: number): void {
 /** 腕木から下りた縄と輪。z は輪の下端の高さ。 */
 export function hangRope(s: Sheet, R: number, z: number, q: number, k: number): void { const y = -4, x = R * 0.02 + Math.sin(q * 2 + k) * 1.4; twine(s, [[R * 0.02, -R * 0.42, 88], [x, y, z + 15]], 1.5); s.stroke([{ p: [x, y, z + 18], w: 4 }, { p: [x, y, z + 12], w: 3.6 }], 0x8a6a3c); twine(s, Array.from({ length: 13 }, (_, i): P3 => { const a = -1.571 + (i / 12) * 6.283; return [x + Math.cos(a) * 6.4, y, z + 5.6 - Math.sin(a) * 7]; }), 1.5); }
 export const STRIKES: Record<string, Strike> = {
+  sickle: D({ n: 6, fps: 24, turn: 16, reach: (r) => r + 9, up: 32,
+    air(s, f, r) {
+      // 鎌の先だけが輪を切る。内側の隙間は塗りつぶさない。
+      const end = f * 1.17 - 2.25;
+      for (const edge of [0.53, 0.96]) {
+        const strip = Array.from({ length: 18 }, (_, i) => {
+          const a = end - (17 - i) * 0.105;
+          return { p: [Math.cos(a) * r * edge, Math.sin(a) * r * edge, 11 + 2 * Math.sin(a)] as P3, w: 0.33 + i * 0.135 };
+        });
+        s.stroke(strip, (t) => STEEL[t > 0.84 ? 0 : t > 0.6 ? 1 : 3]);
+      }
+    } }),
+  towline: D({ n: 6, fps: 21, turn: 32, up: 26, reach: (r) => r + 10,
+    air(s, f, r) {
+      const d = r * (1 - (f / 6) ** 2);
+      const rope: P3[] = Array.from({ length: 11 }, (_, i) => [d * i / 10, Math.sin(i * 0.73) * (6 - f) * 0.7, 12 - Math.sin(i * 0.3142) * f - i * 0.41]);
+      twine(s, rope, 1.25);
+      s.line([d - 5, -3, 5], rope[10], STEEL[1], 1, 3);
+      s.line([d, 0, 7], [d - 3, 4, 6], STEEL[2], 3, 1);
+    } }),
+  censer: D({ n: 6, fps: 24, turn: 32, reach: (r) => r + 13, up: 44,
+    air(s, f, r) {
+      const d = (0.07 + f / 6) * r;
+      s.model(censerModel(), [d, 0, 13 + Math.cos(f * 1.25) * 5], f * 0.45);
+      for (let i = 0; i < 18; i++) {
+        const a = rand(i, f) * 6.28;
+        s.put([d - i * 2.2, Math.sin(a) * 7, 4 + rand(i, 41) * 16], FIRE[1 + i % 4], 0.2, 1 + (i % 2));
+      }
+    } }),
+  pipes: D({ n: 5, fps: 23, turn: 32, reach: (r) => r + 12, up: 33,
+    air(s, f, r) {
+      for (let i = 0; i < 8; i++) {
+        const x = r * (i + 0.4 + f * 0.11) / 8;
+        s.stroke(Array.from({ length: 7 }, (_, j) => ({
+          p: [x - 3 * (j - 3) ** 2 / 4, (j - 3) * 3.8, 8 + f * 1.7] as P3,
+          w: (j === 3 ? 2 : 1) * (f < 3 ? 1 : 0.6),
+        })), BONE[Math.min(3, f)]);
+      }
+    } }),
+  fallstone: D({ n: 7, fps: 15, turn: 1, reach: () => 16, up: 96,
+    air(s, f) {
+      const z = 88 - 2.17 * f * f;
+      for (let i = 0; i < 5; i++) s.put([Math.cos(i) * 2, Math.sin(i) * 2, z + i], STONE[4 - i], 0, 6, 6);
+    } }),
   // ── 剣と盾
   lunge: D({ n: 6, fps: 20, turn: 32, reach: () => 118, up: 34, ahead: 30, light: [[190, 215, 255], 0.16],
     ground(s, f) { for (let i = 0; i < 6; i++) if (f < 4) s.puff([i * 13, (rand(i, 3) - 0.5) * 12, 2], 5 - f, EARTH, 0.85 - f * 0.2, i); },

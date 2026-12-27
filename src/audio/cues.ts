@@ -7,6 +7,9 @@ import type { AudioEngine, SfxName } from './audio';
 /** [音, 大きさ, 続けて鳴らさない間（秒）]。 */
 type Cue = readonly [SfxName, number, number?];
 const CUES: Record<string, Cue | readonly Cue[]> = {
+  joint: ['string_snap', 0.87, 0.12], sickle: ['grain_cut', 0.7, 0.19], gnaw: ['skitter', 0.55, 0.14],
+  towline: ['tension', 0.76, 0.15], pipes: ['air_pipe', 0.81, 0.21], splash: ['keel_step', 0.51, 0.22],
+  vow: ['bell_strike', 0.27, 0.39], censer: ['chains_step', 0.88, 0.23], bolt_release: ['bolt_release', 0.69, 0.12],
   phantom: ['march', 0.66, 0.22], plant: ['thrust', 0.31, 0.1], crows: [['wings', 0.92, 0.29], ['crow_caw', 0.33, 1.5]],
   ferry: ['crossing', 0.84, 0.5], snap: ['string_snap', 0.72, 0.11],
   swingstart: ['swing', 0.5], sweep: ['swing', 0.7], cast: ['torch_swap', 0.35, 0.05], arrow: ['bow', 0.6, 0.04], shot: ['bow', 0.5, 0.05], dodge: ['dodge', 0.7], dash: ['dodge', 0.6], parry: ['block', 0.9], phase: ['wraith_shriek', 0.7], stagger: ['guard_break', 0.6, 0.1],
@@ -36,6 +39,10 @@ export class Cues {
       if (far > 700) continue;
       const o = { pan: far > 12 ? panOf(e.x, e.y) : 0, distance: far };
       if (e.k === 'hurt' && e.text === 'shield') { this.play('hurt', ['hurt', 0.3, 0.15], now, o); continue; }
+      if (e.k === 'footfall') {
+        this.play('footfall', [e.text === 'keel' ? 'keel_step' : e.text === 'kiln' ? 'iron_step' : e.text === 'shrinebearer' ? 'chains_step' : 'soil_step', 0.67, 0.24], now, o);
+        continue;
+      }
       if (e.k === 'shield') { this.play('shield', [e.n ? 'ricochet' : 'buckler', 0.95, 0.08], now, o); continue; }
       if (e.k === 'shothit' && e.n) { this.play('ricochet', ['ricochet', 0.52, 0.073], now, o); continue; }
       if (e.k === 'itemdrop' && (e.n ?? 0) >= 2) {

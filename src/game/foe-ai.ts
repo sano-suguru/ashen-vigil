@@ -1,3 +1,4 @@
+import { GIANTS, footfall, tread } from './giants';
 import { pushed } from './weapon-tech';
 // 敵の動き：気づく・近づく・間を計る・打つ・よろめく。一打そのものは foes.ts と bosses.ts。
 import type { Game } from './game';
@@ -24,7 +25,7 @@ export function makeFoe(g: Game, kind: string, x: number, y: number, level: numb
     pack: 0, homeX: x, homeY: y, k: 0, z: def.ai === 'fly' && kind === 'crow' ? 26 : 0, hidden: false, dmgK: foeDmg(L) * [1, 1.2, 1.4, 0.8][rank], moveDir: 0, scale: (def.scale ?? 1) * big, tint: g.rng.int(0, 5), immune: 0, leash: 700, away: 0, tgt: null,
   };
   f.poise = f.poiseMax;
-  if (rank === 2) f.name = `${TRAITS[traits[0]].name}${g.rng.pick(NAMES)}`;
+  if (rank === 2) f.name = ['rat', 'hand', 'leech', 'stilt', 'kite', 'boglight', 'organ', 'dog', 'crow', 'worm', 'beetle', 'bell', 'horse', 'tree'].includes(kind) ? TRAITS[traits[0]].name + def.name : `${TRAITS[traits[0]].name}${g.rng.pick(NAMES)}`;
   if (o.boss) { f.boss = o.boss; f.name = BOSSES[o.boss].title; f.traits = []; }
   if (o.horde) f.horde = true;
   return f;
@@ -32,6 +33,7 @@ export function makeFoe(g: Game, kind: string, x: number, y: number, level: numb
 
 /** 動けるか。敵は塞がったマスに入らない。壁を越える者と通り抜ける者は種類ごとに違う。 */
 function go(g: Game, f: Foe, dx: number, dy: number): void {
+  if (GIANTS[f.kind]) return tread(g, f, dx, dy);
   const z = g.zone, w = FOES[f.kind].walls, r = Math.min(f.r, 7);
   if (g.relics.walls.length && w !== 'through' && f.z < 16 && f.rank < 3 && f.r < 20 && g.relics.across(f.x, f.y, f.x + dx, f.y + dy, r)) return;
   const can = w === 'through' ? (x: number, y: number) => { return z.nav[z.cellOf(x, y)] !== 3; } // 霊と鴉は、閉じた門のほかは何でも抜ける
@@ -46,6 +48,7 @@ function go(g: Game, f: Foe, dx: number, dy: number): void {
 export function wakePack(g: Game, f: Foe): void {
   if (f.state !== 'sleep') return;
   f.state = 'chase'; f.think = 0;
+  g.flags[`known:${f.kind}`] = 1;
   g.fx({ k: 'notice', x: f.x, y: f.y, id: f.id });
   if (f.pack) for (const q of g.foes) if (q.pack === f.pack && q.state === 'sleep') { q.state = 'chase'; q.think = g.rng.range(0, 0.35); }
 }
@@ -99,7 +102,7 @@ export function updateFoes(g: Game, dt: number): void {
     if (f.hitT > 0) f.hitT -= dt;
     dots(g, f, dt);
     if ((f.state as string) === 'dead') continue;
-    f.poseT += dt;
+    if (f.state !== 'act') f.poseT += dt;
     for (const k in f.cds) if (f.cds[k] > 0) f.cds[k] -= dt;
     if (f.immune > 0) f.immune -= dt;
     if (f.k > 0) f.k -= dt;
@@ -118,7 +121,7 @@ export function updateFoes(g: Game, dt: number): void {
       if ((f.think -= dt) > 0) continue;
       f.think = 0.2;
       const d = hypot(h.x - f.x, h.y - f.y);
-      if (h.dead <= 0 && d < (f.boss ? 230 : 215) && zone.sees(f.x, f.y, h.x, h.y)) wakePack(g, f);
+      if (h.dead <= 0 && d < (f.boss ? 230 : GIANTS[f.kind] ? 274 : 215) && zone.sees(f.x, f.y, h.x, h.y)) wakePack(g, f);
       continue;
     }
     if (f.state === 'rise') { if ((f.stateT -= dt) <= 0) { f.state = 'chase'; f.immune = 0; f.pose = 'idle'; } continue; }
@@ -126,7 +129,7 @@ export function updateFoes(g: Game, dt: number): void {
     if (f.poise < f.poiseMax) f.poise = Math.min(f.poiseMax, f.poise + f.poiseMax * 0.12 * dt);
     if (f.state === 'act') {
       const quick = (f.traits.includes('swift') ? 1.2 : 1) * (f.k > 0 && !f.boss ? 1.15 : 1) * (f.slow > 0 ? 0.75 : 1);
-      f.pace = quick; f.wait -= dt * quick;
+      f.pace = quick; f.poseT += dt * quick; f.wait -= dt * quick;
       let guard = 0;
       while (f.wait <= 0 && f.script && guard++ < 8) {
         const r = f.script.next();
@@ -175,11 +178,15 @@ export function updateFoes(g: Game, dt: number): void {
     else a = (t === g.horde ? g.hordeFlow : g.heroFlow).dir(f.x, f.y) ?? Math.atan2(dy, dx);
     // 向きは急には変わらない（列の先頭が震えないように）。
     let q = a - f.moveDir; q -= Math.round(q / 6.283185) * 6.283185;
-    f.moveDir += q * Math.min(1, dt * 9);
+    const giant = GIANTS[f.kind];
+    f.moveDir += q * Math.min(1, dt * (giant ? 3.2 : 9));
     const ox = f.x, oy = f.y;
     go(g, f, Math.cos(f.moveDir) * sp * dt, Math.sin(f.moveDir) * sp * dt);
     const moved = hypot(f.x - ox, f.y - oy);
-    f.moving = moved > sp * dt * 0.2; f.walk += moved / 26;
+    f.moving = moved > sp * dt * 0.2;
+    const before = f.walk;
+    f.walk += moved / (giant?.step ?? (f.r < 6 ? 15 : 26));
+    if (giant) footfall(g, f, before);
     f.pose = f.moving ? 'walk' : 'idle';
     f.heading = far && sees ? Math.atan2(dy, dx) : f.moveDir;
   }
@@ -233,8 +240,8 @@ function separate(g: Game, dt: number): void {
   g.eachPair((a, b) => {
     const dx = b.x - a.x, dy = b.y - a.y, min = (a.r + b.r) * 0.92, d2 = dx * dx + dy * dy;
     if (d2 >= min * min || d2 < 1e-6) return;
-    const d = Math.sqrt(d2), p = ((min - d) / d) * 0.5 * k, wa = a.rank === 3 || FOES[a.kind].rooted ? 0 : 1, wb = b.rank === 3 || FOES[b.kind].rooted ? 0 : 1;
-    if (wa) go(g, a, -dx * p * (wb ? 1 : 2), -dy * p * (wb ? 1 : 2));
-    if (wb) go(g, b, dx * p * (wa ? 1 : 2), dy * p * (wa ? 1 : 2));
+    const d = Math.sqrt(d2), p = ((min - d) / d) * 0.5 * k, wa = a.rank === 3 || FOES[a.kind].rooted ? 0 : GIANTS[a.kind] ? 0.15 : 1, wb = b.rank === 3 || FOES[b.kind].rooted ? 0 : GIANTS[b.kind] ? 0.15 : 1;
+    if (wa) go(g, a, -dx * p * wa * (wb ? 1 : 2), -dy * p * wa * (wb ? 1 : 2));
+    if (wb) go(g, b, dx * p * wb * (wa ? 1 : 2), dy * p * wb * (wa ? 1 : 2));
   });
 }

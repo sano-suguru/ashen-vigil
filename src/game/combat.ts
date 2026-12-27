@@ -1,3 +1,4 @@
+import { GIANTS, jointHit, openJoint } from './giants';
 import { wornHurt } from './accessories';
 import { contact, struck } from './weapon-tech';
 import { blocked, facesShield } from './shield';
@@ -41,13 +42,13 @@ export function inShape(s: Shape, x: number, y: number, r: number): boolean {
 export function strike(g: Game, s: Shape, hit: Hit, o: { max?: number; seen?: Set<number>; los?: boolean; from?: { x: number; y: number } } = {}): Foe[] {
   const out: Foe[] = [], fx = o.from?.x ?? s.x, fy = o.from?.y ?? s.y;
   for (const f of g.foesNear(s.x, s.y, s.r + 40)) {
-    if (f.state === 'dead' || f.hidden || o.seen?.has(f.id) || !inShape(s, f.x, f.y, f.r)) continue;
+    if (f.state === 'dead' || f.hidden || o.seen?.has(f.id) || !inShape(s, f.x, f.y, f.r) && !jointHit(f, s, fx, fy)) continue;
     if (hit.ground && f.z > 12 || hit.solid && FOES[f.kind].sound === 'ghost') continue;
     if (o.los !== false && !g.zone.sees(fx, fy, f.x, f.y)) continue;
     out.push(f);
   }
   if (o.max !== undefined && out.length > o.max) { out.sort((a, b) => hypot(a.x - s.x, a.y - s.y) - hypot(b.x - s.x, b.y - s.y)); out.length = o.max; }
-  for (const f of out) { o.seen?.add(f.id); hitFoe(g, f, hit, fx, fy); }
+  for (const f of out) { o.seen?.add(f.id); hitFoe(g, f, !hit.far && jointHit(f, s, fx, fy) ? openJoint(g, f, hit) : hit, fx, fy); }
   g.breakPots(s);
   return out;
 }
@@ -75,6 +76,8 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (!(f.cds.shatter > 0) && f.traits.includes('hard') && h.type !== 'blunt') k *= 0.75;
   if (f.traits.includes('unquiet') && h.type === 'holy') k *= 1.4;
   if (f.traits.includes('warded')) k *= 0.8;
+  // 悔悛者の伏せた盾は近くの列を守る。仲間が何人いても一人分。崩すか、輪の外に誘い出す。
+  if (!h.bypass && f.cds.shelter > 0 && f.kind !== 'penitent' && f.rank < 3) k *= 0.61;
   const crit = duelHit(g, h, f) || g.rng.next() < (h.crit ?? 0) + (h.far ? 0 : st.crit / 100) + (f.state === 'stagger' ? g.flag('stagcrit') * 0.2 : 0) + (f.root > 0 ? g.flag('snare-crit') * 0.35 : 0);
   if (crit) k *= 1.6 + st.critDmg / 100;
   let dmg = Math.max(1, h.dmg * k * g.rng.range(0.93, 1.07));
@@ -86,7 +89,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   const big = dmg > f.max * 0.25 || crit;
   if (!h.quiet) g.fx({ k: 'hit', x: f.x, y: f.y, z: 14 * f.scale, a: dir, n: dmg, type: h.type, r: big ? 1 : 0, id: f.id, text: f.kind });
   if (f.state === 'sleep') g.wake(f);
-  const resist = f.rank === 3 ? 0.12 : f.rank === 2 ? 0.35 : f.rank === 1 ? 0.6 : 1;
+  const resist = GIANTS[f.kind] ? 0.32 : f.rank === 3 ? 0.12 : f.rank === 2 ? 0.35 : f.rank === 1 ? 0.6 : 1;
   if (h.push && !def.rooted && f.immune <= 0) { const p = h.push * resist / Math.max(0.6, f.r / 7); f.vx += Math.cos(dir) * p; f.vy += Math.sin(dir) * p; }
   if (h.burn) { const d = h.burn * (1 + st.burn / 100); if (f.burnT <= 0 || d >= f.burn) f.burn = d; f.burnT = Math.max(f.burnT, 4); if (f.oil > 0) { f.oil = 0; g.ignite(f); } }
   if (h.bleed) { f.bleed = Math.min(f.bleed + h.bleed * (1 + st.bleed / 100), Math.max(f.bleed, h.bleed * 5)); f.bleedT = 5; }
@@ -96,7 +99,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (h.root && f.rank < 3) f.root = Math.max(f.root, h.root * resist);
   if (h.mark) f.mark = Math.max(f.mark, h.mark);
   // 強い者は、崩れている間は体勢を削られず、立ち直ってからもしばらく踏みとどまる。続けて打つだけで、技を一つも出せないまま終わらせない。
-  if (f.hp > 0 && f.immune <= 0 && !(f.rank >= 2 && (f.state === 'stagger' || (f.cds.steady ?? 0) > 0))) {
+  if (f.hp > 0 && f.immune <= 0 && !((f.rank >= 2 || GIANTS[f.kind]) && (f.state === 'stagger' || (f.cds.steady ?? 0) > 0))) {
     f.poise -= (h.poise ?? 0) * (1 + st.poiseDmg / 100);
     if (f.poise <= 0) stagger(g, f);
   }
@@ -112,9 +115,9 @@ export function stagger(g: Game, f: Foe, t?: number): void {
   if (f.state === 'dead' || f.state === 'rise' || FOES[f.kind].rooted && f.rank < 3) { f.poise = f.poiseMax; return; }
   g.stopScript(f);
   f.state = 'stagger';
-  f.stateT = t ?? (f.rank === 3 ? 2.2 : f.rank === 2 ? 1 : f.rank === 1 ? 0.75 : 0.6);
+  f.stateT = t ?? (GIANTS[f.kind] ? 1.25 : f.rank === 3 ? 2.2 : f.rank === 2 ? 1 : f.rank === 1 ? 0.75 : 0.6);
   f.poise = f.poiseMax;
-  if (f.rank >= 2) f.cds.steady = f.stateT + (f.rank === 3 ? 3 : 2);
+  if (f.rank >= 2 || GIANTS[f.kind]) f.cds.steady = f.stateT + (f.rank === 3 ? 3 : 2);
   f.pose = 'stagger'; f.poseT = 0; f.poseDur = f.stateT;
   g.fx({ k: 'stagger', x: f.x, y: f.y, id: f.id, r: f.rank });
 }

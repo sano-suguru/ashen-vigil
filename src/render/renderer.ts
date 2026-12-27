@@ -1,5 +1,6 @@
 // 一枚の絵を作る順番：地面 → 影 → 物と人物（奥から手前へ） → 効果 → 灯り → ポストプロセス → 雨雪・輪郭・文字。
 // Game を読むだけで、書き換えない。
+import { GIANTS, joint } from '../game/giants';
 import type { Game } from '../game/game';
 import type { Foe, Structure } from '../game/types';
 import type { LightSource } from '../game/light';
@@ -343,7 +344,7 @@ export class Renderer {
     if (v.ghost) { const q = v.ghost, d = BUILDS[q.kind]; out.push({ key: cam.flatY(q.x, q.y), draw: () => { this.normals = false; this.model(this.structModel(q.kind), d.variant, q.x, q.y, cam.angle + q.rot, 0, 1, propScale(d.model), q.ok ? 0.75 : 0.35); this.normals = true; } }); }
     if (v.scenery) { if (v.keeper) this.pushFigure(out, h, () => ({ sp: heroShown(g, cam.angle, v.time), scale: 1 }), h.x, h.y, 0, null, 0); return out; }
     for (const b of g.bodies) if (inView(view, b.x, b.y, 60)) {
-      const slide = b.t < 0.22 ? (1 - b.t / 0.22) ** 2 * 13 : 0, x = b.x - Math.cos(b.dir) * slide, y = b.y - Math.sin(b.dir) * slide;
+      const slide = !GIANTS[b.kind] && b.t < 0.22 ? (1 - b.t / 0.22) ** 2 * 13 : 0, x = b.x - Math.cos(b.dir) * slide, y = b.y - Math.sin(b.dir) * slide;
       out.push({ key: cam.flatY(x, y) - 6, draw: () => { const s = bodyShown(g, b, cam.angle); this.mark = 'plain'; this.sprite(s.sp, x, y, 0, 1, b.t < 0.05 ? 0.9 : 0, s.scale); this.mark = 'person'; } });
     }
     for (const d of g.drops) if (inView(view, d.x, d.y, 40)) out.push({ key: cam.flatY(d.x, d.y), draw: () => this.drop(d, v.time) });
@@ -409,9 +410,25 @@ export class Renderer {
   private pushFoe(g: Game, out: Item[], f: Foe, time: number): void {
     const { cam } = this;
     if (f.hidden) { out.push({ key: cam.flatY(f.x, f.y) - 4, draw: () => { const s = Math.sin(time * 12 + f.id); this.disc(f.x + s * 2, f.y, 11 + s, [70, 56, 42], 0.55); this.disc(f.x - s * 2, f.y - 2, 7, [96, 78, 58], 0.6); } }); if (Math.random() < 0.3) this.fx.on({ k: 'dirt', x: f.x, y: f.y }, g); return; }
-    const kick = f.hitT > 0 ? f.hitT * 16 : 0, x = f.x + Math.cos(f.hitDir) * kick, y = f.y + Math.sin(f.hitDir) * kick;
+    const kick = f.hitT > 0 ? f.hitT * (GIANTS[f.kind] ? 6 : 16) : 0, x = f.x + Math.cos(f.hitDir) * kick, y = f.y + Math.sin(f.hitDir) * kick;
     const bob = f.kind === 'wraith' || f.boss === 'lampkeeper' || f.boss === 'stargazer' || f.boss === 'fallenstar' || f.boss === 'nurse' ? 3 + Math.sin(time * 2.6 + f.id) * 2 : 0;
     this.pushFigure(out, f, () => foeShown(g, f, cam.angle, time), x, y, f.z + bob, XRAY_FOE, f.hitT > 0 ? f.hitT / 0.16 : 0, 1, false, 0, 'dead');
+    if (GIANTS[f.kind] && (f.cds.expose > 0 || f.state === 'stagger')) {
+      const p = joint(f);
+      out.push({ key: cam.flatY(x, y) + 0.5, draw: () => {
+        // 弛んだ継ぎ目からだけ、二度明滅する火の粉が漏れる。
+        const k = 0.67 + Math.cos(f.poseT * 13) * 0.27;
+        this.stick(p.x, p.y, p.z - 2, p.x, p.y, p.z + 4, [115, 42, 23], k, 5);
+        this.stick(p.x, p.y, p.z, p.x, p.y, p.z + 5, [254, 203, 114], k, 2);
+      } });
+    }
+    if (f.cds.shelter > 0 || f.cds.fed > 0) {
+      const z = f.cds.shelter > 0 ? f.z + 23 : 6;
+      out.push({ key: cam.flatY(x, y) + 0.6, draw: () => {
+        this.stick(x, y, z - 3, x, y, z + 2, f.cds.shelter > 0 ? [222, 195, 121] : [173, 51, 30], 0.9, 2.5);
+        if (f.cds.shelter > 0) this.stick(x - 3, y, z, x + 3, y, z, [222, 195, 121], 0.93, 1.6);
+      } });
+    }
     // 状態は、体に付いた物で見せる。
     if (f.burnT > 0) out.push({ key: cam.flatY(x, y) + 0.3, draw: () => { this.flame(x - 3 * f.scale, y, 9 * f.scale + f.z, time * 1.3 + f.id, 0.9 * f.scale); this.flame(x + 3 * f.scale, y, 15 * f.scale + f.z, time * 1.5 + f.id * 2, 0.7 * f.scale); } });
     if (f.root > 0) out.push({ key: cam.flatY(x, y) + 0.3, draw: () => { for (let i = 0; i < 5; i++) { const a = i * 1.26 + f.id; this.stick(f.x + Math.cos(a) * f.r * 1.3, f.y + Math.sin(a) * f.r * 1.3, 0, f.x + Math.cos(a) * f.r * 0.5, f.y + Math.sin(a) * f.r * 0.5, 12, [92, 72, 48]); } } });
@@ -803,7 +820,8 @@ export class Renderer {
     const taken: { x: number; y: number }[] = [], crowded = (f: Foe): boolean => { const s = cam.toScreen(f.x, f.y, 34 * f.scale + f.z); if (taken.some((p) => Math.abs(p.x - s.x) < 17 * q && Math.abs(p.y - s.y) < 12 * q)) return true; taken.push(s); return false; };
     for (const f of [...g.foes].sort((a, b) => b.rank - a.rank || cam.flatY(b.x, b.y) - cam.flatY(a.x, a.y))) {
       if (f.state === 'dead' || f.hidden || f.rank === 0 && masked(f) || f.rank === 3 || f.state === 'sleep' || (f.hp >= f.max && f.rank < 1) || crowded(f) && f.rank < 2) continue;
-      const w = f.rank === 2 ? 30 : f.rank === 1 ? 22 : 16, top = 34 * f.scale + f.z;
+      const big = GIANTS[f.kind], w = big ? 42 : f.rank === 2 ? 30 : f.rank === 1 ? 22 : 16;
+      const top = (big?.height ?? (f.r < 6 ? 14 : f.kind === 'stilt' || f.kind === 'organ' ? 50 : 34)) * f.scale + f.z;
       bar(f.x, f.y, top, w, f.hp / f.max, f.rank ? '#d8953f' : '#c9553d', f.rank ? 3 : 2);
       if (f.name && f.rank === 2) { const s = cam.toScreen(f.x, f.y, top + 5); this.text(f.name, s.x, s.y - 6 * q, 12, '#e6c98a'); }
     }

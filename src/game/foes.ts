@@ -1,5 +1,7 @@
 // 敵の種類。姿（src/art/stack）の数だけ違う動きを持たせ、どの一打にも予兆を出す（設計書「戦い」）。
 // 動きは generator で書く。yield した秒だけ待ち、よろめきや死で途中から捨てられる。
+import { greatFoes } from './giants';
+import { wildFoes } from './wild';
 import type { Game } from './game';
 import type { Foe, Omen, Wound } from './types';
 import { arc, circle, line, foeStrike, type Shape } from './combat';
@@ -93,6 +95,7 @@ export function* charge(g: Game, f: Foe, o: { wind: number; dist: number; speed:
 const FLESH = { cut: 0.1, fire: 0.25 }, BONE = { blunt: 0.4, pierce: -0.3, holy: 0.15 }, ARMOR = { blunt: 0.3, cut: -0.25, pierce: -0.1 }, GHOST = { holy: 0.5, cut: -0.3, pierce: -0.3, blunt: -0.3, taint: -0.4 }, WOOD = { fire: 0.6, cut: 0.2, pierce: -0.4 };
 
 export const FOES: Record<string, FoeDef> = {
+  ...wildFoes(), ...greatFoes(),
   zombie: { name: '屍者', hp: 42, dmg: 10, speed: 52, r: 7, poise: 20, weak: FLESH, near: 20, ai: 'melee', sound: 'flesh', moves: [
     { id: 'claw', min: 0, max: 26, cd: 1.1, run: (g, f) => blow(g, f, { wind: 0.5, rec: 0.45, reach: 32, w: 1.5, lunge: 60, type: 'blunt' }) },
     { id: 'grab', min: 20, max: 60, cd: 5, w: 0.5, run: (g, f) => blow(g, f, { wind: 0.65, rec: 0.7, reach: 26, w: 1.3, lunge: 330, dmg: 1.3, slow: 1.2, pose: 'grab', fx: 'clutch' }) },

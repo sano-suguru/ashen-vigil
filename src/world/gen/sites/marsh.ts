@@ -38,8 +38,8 @@ export const MARSH: SiteDef = {
     // 堤：水を止めていた土手。切れた所から沼が広がった。
     b.wall('palisade', b.arc(dk, 230, b.dir('dike', 'sluice') - 1, b.dir('dike', 'sluice') + 1, 5), { gap: 0.4 });
     b.put('wreckcart', 0, dk.x - 80, dk.y + 60, 0.5); b.note({ x: dk.x + 70, y: dk.y - 60 }, 'marsh-dike', ['noticeboard', 0, 0]);
-    b.pack('dike', ['zombie*5'], { k0: 0.2 }); b.pack('dike', ['hanged*3'], { k0: 0.5 }); b.packOn('dike', 'fork', 0.55, ['zombie*3', 'bloated']);
-    b.post({ x: fk.x + 20, y: fk.y - 40 }, ['hanged*3', 'zombie*3']); b.note({ x: fk.x - 70, y: fk.y + 10 }, 'marsh-fork', ['noticeboard', 0, 0]);
+    b.pack('dike', ['leech*5', 'zombie*2'], { k0: 0.2 }); b.pack('dike', ['hanged*3'], { k0: 0.5 }); b.packOn('dike', 'fork', 0.55, ['zombie*3', 'bloated']);
+    b.post({ x: fk.x + 20, y: fk.y - 40 }, ['hanged*2', 'leech*3']); b.note({ x: fk.x - 70, y: fk.y + 10 }, 'marsh-fork', ['noticeboard', 0, 0]);
     // 渡し場と、沼の上の集落。杭の上の家が輪になり、真ん中に沈め場がある。
     b.face('townmark', 3, { x: ld.x + 40, y: ld.y - 70 }, 1.57); b.put('landing', 0, ld.x - 110, ld.y + 70, 0.2); b.put('wreck', rng.int(0, 4), ld.x + 120, ld.y + 100, rng.range(0, 6.28)); b.ring('flat', 'driftwood', () => rng.int(0, 2), 6, 0.8, false); b.pack('landing', ['zombie*4', 'worm'], { k0: 0.5 }); b.pots('landing', 5);
     b.c.patch(st.x, st.y, 240, G_VILLAGE, [G_ROAD]);
@@ -56,19 +56,19 @@ export const MARSH: SiteDef = {
     b.spot('npc', { x: st.x + 128, y: st.y + 20 }, '話す', { data: 'eelwife', r: 28 });
     b.spot('npc', { x: st.x - 130, y: st.y + 84 }, '話す', { id: 'nils', data: 'nils', r: 30, unless: 'join:ferry' });
     // 水門：鍵のかかったままの番小屋。
-    b.face('farm', 2, { x: sl.x, y: sl.y - 50 }, 1.57, { ruin: 0.4 }); b.pack('sluice', ['bloated*2', 'zombie*4'], { k0: 0.3 }); b.pack('sluice', ['worm*2'], { k0: 0.4, rank: 1 }); b.chest('sluice', 2);
+    b.face('farm', 2, { x: sl.x, y: sl.y - 50 }, 1.57, { ruin: 0.4 }); b.pack('sluice', ['bloated*2', 'zombie*4'], { k0: 0.3 }); b.pack('sluice', ['stilt*2'], { k0: 0.4, rank: 1 }); b.chest('sluice', 2);
     b.spot('keep', { x: sl.x + 60, y: sl.y + 30 }, '鍵を拾う', { id: 'key', data: 'key', look: ['relic', 3, 0] });
-    b.pack('flat', ['zombie*6'], { k0: 0.1 }); b.pack('flat', ['bloated*2', 'crow*4'], { k0: 0.4 }); b.pack('flat', ['worm*3'], { k0: 0.5, rank: 2 }); b.chest('flat', 1); b.packOn('flat', 'toinn', 0.5, ['bloated', 'hanged*3']);
-    b.pack('drowned', ['zombie*5', 'hanged*2'], { k0: 0.3 }); b.pack('drowned', ['wraith*3'], { k0: 0.5 }); b.chest('drowned', 2); b.houses(b.stage('drowned'), 3, 170, { kind: 'burnthouse', v: () => rng.int(0, 2), a0: 0.2 });
+    b.pack('flat', ['zombie*6'], { k0: 0.1 }); b.pack('flat', ['bloated', 'crow*3'], { k0: 0.4 }); b.pack('flat', ['stilt*2', 'leech*3'], { k0: 0.5, rank: 2 }); b.chest('flat', 1); b.packOn('flat', 'toinn', 0.5, ['bloated', 'hanged*3']);
+    b.pack('drowned', ['zombie*5', 'hanged*2'], { k0: 0.3 }); b.pack('drowned', ['boglight*3'], { k0: 0.5 }); b.chest('drowned', 2); b.houses(b.stage('drowned'), 3, 170, { kind: 'burnthouse', v: () => rng.int(0, 2), a0: 0.2 });
     b.pack('toabbey', ['zombie*4', 'bell'], { k0: 0.4 });
     // 森：炭焼きの窯と、獣の通り道。
     b.put('townmark', 2, b.stage('charcoal').x, b.stage('charcoal').y - 40, 1.57); b.pack('charcoal', ['tree*2', 'zombie*3'], { k0: 0.5 }); b.chest('charcoal', 2); b.pots('charcoal', 7); b.note({ x: b.stage('charcoal').x + 80, y: b.stage('charcoal').y + 40 }, 'marsh-kiln');
-    b.pack('wood', ['tree*3'], { k0: 0.4 }); b.pack('wood', ['dog*6'], { k0: 0.2 }); b.pack('wood', ['hanged*4', 'crow*3'], { k0: 0.5 }); b.chest('wood', 1);
+    b.pack('wood', ['tree*3'], { k0: 0.4 }); b.pack('wood', ['dog*4'], { k0: 0.2 }); b.pack('wood', ['hanged*4', 'crow*3'], { k0: 0.5 }); b.chest('wood', 1);
     b.put('oratory', 1, wd.x, wd.y - 60, 1.57);
-    b.pack('hollow', ['werewolf', 'dog*3'], { k0: 0.1, rank: 1 }); b.pack('hollow', ['tree*2', 'wraith*2'], { k0: 0.5 }); b.chest('hollow', 2);
-    b.pack('den', ['werewolf*2'], { k0: 0.4 }); b.pack('totree', ['hanged*5'], { k0: 0.4 }); for (let i = 0; i < 4; i++) { const p = b.spotIn('totree', 0.4, 0.9, 14); b.put('execution', EX_POLE, p.x, p.y, 0); }
-    b.graves(b.stage('graves'), 6, 4, 0.2, 0.7); b.pack('graves', ['zombie*5', 'wraith*2'], { k0: 0.4 }); b.pack('graves', ['deadknight*2', 'banner'], { k0: 0.5 }); b.note('graves', 'marsh-graves', ['gravestone', 2, 0]);
-    b.pack('tochapel', ['wraith*4'], { k0: 0.4 }); b.packOn('fork', 'wood', 0.5, ['dog*4']); b.packOn('hollow', 'graves', 0.5, ['zombie*4', 'tree']); b.packOn('dike', 'charcoal', 0.5, ['hanged*3']); b.packOn('sluice', 'toabbey', 0.5, ['zombie*3', 'worm']);
+    b.pack('hollow', ['werewolf', 'dog*3'], { k0: 0.1, rank: 1 }); b.pack('hollow', ['tree', 'boglight*2'], { k0: 0.5 }); b.chest('hollow', 2);
+    b.pack('den', ['werewolf*2'], { k0: 0.4 }); b.pack('totree', ['hanged*4'], { k0: 0.4 }); for (let i = 0; i < 4; i++) { const p = b.spotIn('totree', 0.4, 0.9, 14); b.put('execution', EX_POLE, p.x, p.y, 0); }
+    b.graves(b.stage('graves'), 6, 4, 0.2, 0.7); b.pack('graves', ['leech*6', 'boglight*2'], { k0: 0.4 }); b.pack('graves', ['hanged', 'stilt*2'], { k0: 0.5 }); b.note('graves', 'marsh-graves', ['gravestone', 2, 0]);
+    b.pack('tochapel', ['wraith*4'], { k0: 0.4 }); b.packOn('fork', 'wood', 0.5, ['dog*4']); b.packOn('hollow', 'graves', 0.5, ['zombie*2', 'tree']); b.packOn('dike', 'charcoal', 0.5, ['hanged*3']); b.packOn('sluice', 'toabbey', 0.5, ['keel']);
   },
 };
 
@@ -83,20 +83,20 @@ export const ABBEY: SiteDef = {
     const { rng } = b, ct = b.stage('court'), dm = b.stage('dorm'), nv = b.stage('nave'), lk = b.stage('locks');
     wetEdge(b, ['in', 'jetty', 'garth', 'locks', 'scriptorium'], 11);
     b.post(b.off('in', b.dir('in', 'jetty') + 1.1, 80)); b.note(b.off('jetty', b.dir('jetty', 'court') + 0.8, 120), 'abbey-rule', ['noticeboard', 0, 0]);
-    b.pack('jetty', ['zombie*5', 'hanged*2'], { k0: 0.2 }); b.pots('jetty', 6); b.packOn('jetty', 'court', 0.6, ['worm', 'zombie*2']);
+    b.pack('jetty', ['zombie*3', 'hanged*2'], { k0: 0.2 }); b.pots('jetty', 6); b.packOn('jetty', 'court', 0.6, ['worm', 'leech*4']);
     b.face('landmark', 0, { x: ct.x, y: ct.y - 90 }, 1.57); b.put('fountain', 0, ct.x, ct.y + 100, 0);
-    b.pack('court', ['zombie*6'], { k0: 0.4 }); b.pack('court', ['bell', 'skeleton*4'], { k0: 0.5 }); b.pack('court', ['deadknight*2', 'archer*2'], { k0: 0.5, rank: 1 }); b.chest('court', 1);
+    b.pack('court', ['zombie*3', 'stilt'], { k0: 0.4 }); b.pack('court', ['bell', 'wraith*2'], { k0: 0.5 }); b.pack('court', ['hanged*2', 'boglight*2'], { k0: 0.5, rank: 1 }); b.chest('court', 1);
     // 三つの鐘。鳴らす順は、写字室の銘に残っている。
-    ([['low', 'belllow', '低い鐘を鳴らす', ['deadknight*2', 'zombie*4']], ['crack', 'bellcrack', '割れた鐘を鳴らす', ['bell', 'wraith*3']], ['thin', 'bellthin', '細い鐘を鳴らす', ['hanged*5', 'bloated']]] as const).forEach(([id, bell, label, foes], i) => {
+    ([['low', 'belllow', '低い鐘を鳴らす', ['bloated*2', 'zombie*3']], ['crack', 'bellcrack', '割れた鐘を鳴らす', ['bell', 'wraith*3']], ['thin', 'bellthin', '細い鐘を鳴らす', ['hanged*5', 'bloated']]] as const).forEach(([id, bell, label, foes], i) => {
       const s = b.stage(id); b.empty(id, 0.5); b.put('belltower', 0, s.x, s.y - 46, 1.57);
       b.spot('bell', { x: s.x, y: s.y + 14 }, label, { id: bell, data: bell, r: 38 });
-      b.ring(id, 'colonnade', () => rng.int(0, 1), 5, 0.72); b.pack(id, foes, { k0: 0.35 }); b.pack({ x: s.x + 60, y: s.y + 90 }, ['zombie*3', 'skeleton*3'], { r: 90, ...(i === 1 ? { rank: 2 } : {}) });
+      b.ring(id, 'colonnade', () => rng.int(0, 1), 5, 0.72); b.pack(id, foes, { k0: 0.35 }); b.pack({ x: s.x + 60, y: s.y + 90 }, ['zombie*4', 'leech*4'], { r: 90, ...(i === 1 ? { rank: 2 } : {}) });
     });
-    b.graves(b.stage('garth'), 5, 4, 0.05, 0.6); b.pack('garth', ['zombie*5', 'bloated*2'], { k0: 0.3 }); b.pack('garth', ['worm*2'], { k0: 0.4 }); b.chest('garth', 2);
-    b.ring('dorm', 'tomb', () => rng.int(0, 7), 6, 0.6); b.pack('dorm', ['wraith*4'], { k0: 0.2 }); b.pack('dorm', ['skeleton*5', 'banner'], { k0: 0.5 }); b.light(dm.x, dm.y + 20, 150); b.chest('dorm', 1); b.pots('dorm', 6);
-    const sc = b.stage('scriptorium'); b.houses(sc, 2, 130, { kind: 'storehouse', v: () => 0, a0: 0.7 }); b.note({ x: sc.x + 10, y: sc.y + 20 }, 'abbey-order', ['noticeboard', 0, 0]); b.light(sc.x + 34, sc.y + 24, 140); b.pack('scriptorium', ['wraith*2', 'deadknight'], { k0: 0.4, rank: 2 }); b.chest('scriptorium', 2);
-    b.packOn('garth', 'thin', 0.5, ['zombie*4']); b.packOn('dorm', 'crack', 0.5, ['skeleton*4']); b.packOn('scriptorium', 'locks', 0.5, ['hanged*3', 'zombie*2']);
-    b.pack('locks', ['deadknight*3', 'bell'], { k0: 0.2 }); b.shutGate('locks', 'nave', 'barricade', 0.35, 0); b.brazier(lk.x - 70, lk.y + 40); b.brazier(lk.x + 70, lk.y + 40);
+    b.graves(b.stage('garth'), 5, 4, 0.05, 0.6); b.pack('garth', ['zombie*5', 'bloated*2'], { k0: 0.3 }); b.pack('garth', ['stilt*2'], { k0: 0.4 }); b.chest('garth', 2);
+    b.ring('dorm', 'tomb', () => rng.int(0, 7), 6, 0.6); b.pack('dorm', ['wraith*4'], { k0: 0.2 }); b.pack('dorm', ['boglight', 'wraith*3'], { k0: 0.5 }); b.light(dm.x, dm.y + 20, 150); b.chest('dorm', 1); b.pots('dorm', 6);
+    const sc = b.stage('scriptorium'); b.houses(sc, 2, 130, { kind: 'storehouse', v: () => 0, a0: 0.7 }); b.note({ x: sc.x + 10, y: sc.y + 20 }, 'abbey-order', ['noticeboard', 0, 0]); b.light(sc.x + 34, sc.y + 24, 140); b.pack('scriptorium', ['wraith*2', 'stilt'], { k0: 0.4, rank: 2 }); b.chest('scriptorium', 2);
+    b.packOn('garth', 'thin', 0.5, ['zombie*4']); b.packOn('dorm', 'crack', 0.5, ['stilt*2', 'leech*4']); b.packOn('scriptorium', 'locks', 0.5, ['hanged*3', 'zombie*2']);
+    b.pack('locks', ['hanged*3', 'bell'], { k0: 0.2 }); b.shutGate('locks', 'nave', 'barricade', 0.35, 0); b.brazier(lk.x - 70, lk.y + 40); b.brazier(lk.x + 70, lk.y + 40);
     b.empty('nave', 1); arena(b, 'nave', 'toller', b.dir('locks', 'nave'));
     b.pack({ x: nv.x, y: nv.y - 20 }, ['toller'], { boss: 'toller', r: 4 });
   },
@@ -115,14 +115,14 @@ export const INN: SiteDef = {
     (['street', 'well', 'tannery', 'square', 'cemetery'] as const).forEach((id, i) => { const s = b.stage(id); b.empty(id, 0.32); b.spot('light', { x: s.x, y: s.y + 10 }, '吊り灯をともす', { id: `lamp${i}`, data: `lamp${i}`, r: 34, look: ['brazier', 0, 0] }); });
     for (const [id, n] of [['street', 5], ['well', 5], ['square', 7], ['mews', 4]] as const) b.houses(b.stage(id), n, b.stage(id).r * 0.86, { kind: 'burnthouse', v: () => rng.int(0, 2), a0: rng.range(0, 1) });
     b.put('well', 0, b.stage('well').x + 80, b.stage('well').y - 40);
-    b.pack('street', ['zombie*4'], { k0: 0.5 }); b.pack('stable', ['horse*2', 'zombie*3'], { k0: 0.3 }); b.chest('stable', 1); b.pack('well', ['bloated*2', 'zombie*4'], { k0: 0.5 }); b.pack('mews', ['hanged*4'], { k0: 0.3 }); b.chest('mews', 2);
-    b.pack('tannery', ['bloated*3'], { k0: 0.5 }); b.pack('tannery', ['zombie*5', 'worm'], { k0: 0.5 }); b.pots('tannery', 6); b.pack('bath', ['wraith*3', 'bloated*2'], { k0: 0.3, rank: 2 }); b.chest('bath', 2); b.note('bath', 'inn-doctor');
-    b.pack('square', ['bloated*2', 'zombie*5'], { k0: 0.5 }); b.pack('square', ['hanged*3', 'banner'], { k0: 0.5 }); b.face('landmark', 10, { x: sq.x, y: sq.y - 130 }, 1.57);
+    b.pack('street', ['stilt*2'], { k0: 0.5 }); b.pack('stable', ['leech*5', 'zombie*3'], { k0: 0.3 }); b.chest('stable', 1); b.pack('well', ['bloated*2', 'zombie*4'], { k0: 0.5 }); b.pack('mews', ['hanged*3'], { k0: 0.3 }); b.chest('mews', 2);
+    b.pack('tannery', ['bloated*3'], { k0: 0.5 }); b.pack('tannery', ['zombie*3', 'leech*4'], { k0: 0.5 }); b.pots('tannery', 6); b.pack('bath', ['boglight*2', 'bloated'], { k0: 0.3, rank: 2 }); b.chest('bath', 2); b.note('bath', 'inn-doctor');
+    b.pack('square', ['bloated*2', 'zombie*5'], { k0: 0.5 }); b.pack('square', ['hanged*3', 'boglight'], { k0: 0.5 }); b.face('landmark', 10, { x: sq.x, y: sq.y - 130 }, 1.57);
     b.graves(b.stage('cemetery'), 5, 3, 0.1, 0.7); b.pack('cemetery', ['worm*2', 'zombie*4'], { k0: 0.5 }); b.chest('cemetery', 1);
-    b.pack('stores', ['beetle*5'], { k0: 0.2 }); b.pack('stores', ['bloated*3'], { k0: 0.4, rank: 1 }); b.chest('stores', 2); b.pots('stores', 8); b.note('stores', 'inn-book');
+    b.pack('stores', ['leech*7'], { k0: 0.2 }); b.pack('stores', ['bloated*3'], { k0: 0.4, rank: 1 }); b.chest('stores', 2); b.pots('stores', 8); b.note('stores', 'inn-book');
     b.spot('keep', b.spotIn('mews', 0.1, 0.5), '人形を拾う', { id: 'doll', data: 'doll', look: ['relic', 1, 0] });
-    b.packOn('street', 'stable', 0.5, ['zombie*3']); b.packOn('well', 'square', 0.5, ['bloated', 'zombie*4']); b.packOn('mews', 'cemetery', 0.5, ['crow*5']); b.packOn('square', 'stores', 0.5, ['hanged*3']);
-    b.pack('lane', ['bloated*2', 'deadknight*2'], { k0: 0.2 }); b.shutGate('lane', 'hall', 'barricade', 0.35, 1); b.brazier(ln.x - 70, ln.y); b.brazier(ln.x + 70, ln.y);
+    b.packOn('street', 'stable', 0.5, ['zombie*3']); b.packOn('well', 'square', 0.5, ['bloated', 'zombie', 'stilt']); b.packOn('mews', 'cemetery', 0.5, ['crow*5']); b.packOn('square', 'stores', 0.5, ['hanged*3']);
+    b.pack('lane', ['bloated*2', 'stilt'], { k0: 0.2 }); b.shutGate('lane', 'hall', 'barricade', 0.35, 1); b.brazier(ln.x - 70, ln.y); b.brazier(ln.x + 70, ln.y);
     b.empty('hall', 1); arena(b, 'hall', 'plague', b.dir('lane', 'hall'));
     b.pack({ x: hl.x, y: hl.y }, ['plague'], { boss: 'plague', r: 4 });
   },
@@ -139,14 +139,14 @@ export const TREE: SiteDef = {
     b.post(b.off('in', b.dir('in', 'glade') + 1.2, 70)); b.note(b.off('in', b.dir('in', 'glade') - 0.8, 90), 'tree-boards', ['noticeboard', 0, 0]);
     for (const id of ['glade', 'ropes', 'ring', 'nests', 'heart0', 'heart1', 'heart2'] as const) for (let i = 0; i < 4; i++) { const p = b.spotIn(id, 0.5, 0.95, 14); b.put('execution', EX_POLE, p.x, p.y, 0); }
     b.pack('glade', ['hanged*4'], { k0: 0.2 }); b.pack('glade', ['dog*5'], { k0: 0.5 }); b.pack('glade', ['tree*2', 'crow*3'], { k0: 0.6 }); b.chest('glade', 1);
-    b.pack('ropes', ['hanged*5', 'wraith'], { k0: 0.2 }); b.chest('ropes', 2); b.pack('bog', ['worm*2', 'bloated*2'], { k0: 0.3 }); b.pack('bog', ['tree*3'], { k0: 0.5 }); b.chest('bog', 1); wetEdge(b, ['bog']);
+    b.pack('ropes', ['hanged*4', 'boglight'], { k0: 0.2 }); b.chest('ropes', 2); b.pack('bog', ['worm*2', 'bloated*2'], { k0: 0.3 }); b.pack('bog', ['tree*3'], { k0: 0.5 }); b.chest('bog', 1); wetEdge(b, ['bog']);
     (['heart0', 'heart1', 'heart2'] as const).forEach((id, i) => {
       const s = b.stage(id); b.empty(id, 0.45); b.pack({ x: s.x, y: s.y - 10 }, ['rootheart'], { guard: `tree/${id}`, r: 4, rank: 0 });
-      b.pack(id, [['hanged*4', 'tree*2'], ['werewolf', 'tree*2'], ['wraith*3', 'tree*2']][i], { k0: 0.5 }); b.pack(id, [['zombie*5'], ['crow*6'], ['deadknight*2', 'hanged*2']][i], { k0: 0.55 });
+      b.pack(id, [['hanged*4', 'tree*2'], ['werewolf', 'tree*2'], ['wraith*3', 'tree*2']][i], { k0: 0.5 }); b.pack(id, [['zombie*3', 'leech*4'], ['crow*6'], ['stilt*2', 'hanged']][i], { k0: 0.55 });
       b.z.lights.push({ x: s.x, y: s.y - 10, r: 170, z: 16, rgb: [0.95, 0.4, 0.3], k: 0.8, flicker: 0, pulse: true });
     });
     b.pack('nests', ['crow*7'], { k0: 0.1 }); b.pack('nests', ['werewolf*2'], { k0: 0.4, rank: 2 }); b.chest('nests', 2); b.note('nests', 'tree-letter');
-    b.pack('ring', ['hanged*4', 'banner'], { k0: 0.3 }); b.pack('ring', ['tree*3', 'zombie*4'], { k0: 0.5 }); b.pack('thorn', ['tree*3', 'dog*4'], { k0: 0.3 }); b.chest('thorn', 1); b.pots('thorn', 4);
+    b.pack('ring', ['hanged*3', 'boglight'], { k0: 0.3 }); b.pack('ring', ['tree*3', 'zombie*4'], { k0: 0.5 }); b.pack('thorn', ['tree*3', 'dog*4'], { k0: 0.3 }); b.chest('thorn', 1); b.pots('thorn', 4);
     b.packOn('ropes', 'heart0', 0.5, ['hanged*3']); b.packOn('bog', 'heart1', 0.5, ['zombie*5']); b.packOn('heart0', 'nests', 0.5, ['dog*4']); b.packOn('heart2', 'thorn', 0.5, ['hanged*3', 'tree']); b.packOn('ring', 'roots', 0.5, ['werewolf', 'hanged*2']);
     b.shutGate('roots', 'trunk', 'hedge', 0.35, 0); b.brazier(rt.x - 60, rt.y + 50); b.brazier(rt.x + 60, rt.y + 50);
     b.empty('trunk', 1); arena(b, 'trunk', 'root', b.dir('roots', 'trunk')); { const a = b.dir('roots', 'trunk'), p = b.off('trunk', a - 0.62, 330); b.put('landmark', 7, p.x, p.y, 0); }
@@ -164,25 +164,25 @@ export const CHAPEL: SiteDef = {
   build(b) {
     const { rng } = b, yd = b.stage('yard');
     b.post(b.off('in', b.dir('in', 'approach') + 1.2, 70)); b.note(b.off('in', b.dir('in', 'approach') - 0.9, 90), 'chapel-rule', ['noticeboard', 0, 0]);
-    b.pack('approach', ['wraith*3'], { k0: 0.2 }); b.pack('approach', ['zombie*6'], { k0: 0.5 }); b.put('lychgate', 0, b.stage('lych').x, b.stage('lych').y - 30, 0); b.graves({ x: b.stage('lych').x, y: b.stage('lych').y + 90 }, 6, 2); b.pack('lych', ['deadknight*2', 'wraith*2'], { k0: 0.3 });
+    b.pack('approach', ['boglight*3'], { k0: 0.2 }); b.pack('approach', ['zombie*3', 'leech*5'], { k0: 0.5 }); b.put('lychgate', 0, b.stage('lych').x, b.stage('lych').y - 30, 0); b.graves({ x: b.stage('lych').x, y: b.stage('lych').y + 90 }, 6, 2); b.pack('lych', ['stilt*2', 'wraith'], { k0: 0.3 });
     (['north', 'east', 'south', 'charnel', 'cells'] as const).forEach((id, i) => {
       const s = b.stage(id); b.empty(id, 0.4); b.z.lights.push({ x: s.x, y: s.y, r: 340, z: 24, rgb: [1, 0.82, 0.52], k: 1.25, flicker: 0.3, fire: true });
       b.spot('snuff', { x: s.x, y: s.y + 8 }, '灯を消す', { id: `snuff${i}`, data: `snuff${i}`, r: 36, look: ['holylamp', 0, 0] }); b.ring(id, i % 2 ? 'colonnade' : 'tomb', () => rng.int(0, 1), 5, 0.7);
-      b.pack(id, [['wraith*3', 'deadknight'], ['armor', 'skeleton*4'], ['deadknight*2', 'archer*3'], ['bloated*2', 'wraith*3'], ['hanged*5', 'wraith']][i], { k0: 0.45 }); b.pack({ x: s.x + 50, y: s.y + 80 }, [['wraith*4'], ['armor*2'], ['wraith*3', 'deadknight*2'], ['wraith*4', 'zombie*4'], ['armor', 'wraith*3']][i], { wake: `snuff${i}`, r: 100, rank: i % 3 });
+      b.pack(id, [['hanged*3', 'boglight'], ['hanged', 'leech*3'], ['bloated', 'boglight*3'], ['bloated*2', 'wraith*3'], ['hanged*5', 'wraith']][i], { k0: 0.45 }); b.pack({ x: s.x + 50, y: s.y + 80 }, [['wraith*4'], ['stilt*2'], ['wraith*2', 'boglight*2'], ['wraith*3', 'zombie*3'], ['stilt', 'boglight*2']][i], { wake: `snuff${i}`, r: 100, rank: i % 3 });
     });
-    b.face('landmark', 4, { x: yd.x, y: yd.y - 110 }, 1.57); b.graves({ x: yd.x - 20, y: yd.y + 130 }, 7, 3, 0.05, 0.4); b.pack('yard', ['wraith*4', 'banner'], { k0: 0.5 }); b.pack('yard', ['skeleton*6'], { k0: 0.5 }); b.pack('yard', ['deadknight*2'], { k0: 0.4, rank: 2 });
-    b.chest('north', 1); b.chest('charnel', 2); b.chest('cloister', 2); b.pots('cloister', 6); b.pack('cloister', ['armor*2', 'archer*2'], { k0: 0.3 }); b.note('cloister', 'chapel-keeper');
+    b.face('landmark', 4, { x: yd.x, y: yd.y - 110 }, 1.57); b.graves({ x: yd.x - 20, y: yd.y + 130 }, 7, 3, 0.05, 0.4); b.pack('yard', ['wraith*4', 'banner'], { k0: 0.5 }); b.pack('yard', ['zombie*5'], { k0: 0.5 }); b.pack('yard', ['hanged*3'], { k0: 0.4, rank: 2 });
+    b.chest('north', 1); b.chest('charnel', 2); b.chest('cloister', 2); b.pots('cloister', 6); b.pack('cloister', ['bloated*2', 'boglight'], { k0: 0.3 }); b.note('cloister', 'chapel-keeper');
     // 灯をすべて消した者にだけ見つかる櫃。
     const hd = b.off('cells', 1.2, 110); b.spot('chest', hd, '床下の櫃を開ける', { id: 'dark-chest', data: '3', look: ['chest', 1, 0], when: 'dark', r: 32 });
     const sm = b.stage('sanctum'), pc = b.stage('porch');
-    b.pack('porch', ['deadknight*2', 'wraith*2'], { k0: 0.2 }); b.shutGate('porch', 'sanctum', 'barricade', 0.35, 0); b.brazier(pc.x - 60, pc.y + 60); b.brazier(pc.x + 60, pc.y + 60);
+    b.pack('porch', ['wraith', 'hanged*3'], { k0: 0.2 }); b.shutGate('porch', 'sanctum', 'barricade', 0.35, 0); b.brazier(pc.x - 60, pc.y + 60); b.brazier(pc.x + 60, pc.y + 60);
     b.empty('sanctum', 1); arena(b, 'sanctum', 'lampkeeper', b.dir('porch', 'sanctum'));
     b.pack({ x: sm.x, y: sm.y }, ['lampkeeper'], { boss: 'lampkeeper', r: 4 });
-    b.packOn('lych', 'east', 0.5, ['wraith*2', 'skeleton*3']); b.packOn('yard', 'south', 0.5, ['zombie*6']); b.packOn('north', 'cells', 0.5, ['hanged*4']); b.packOn('charnel', 'porch', 0.5, ['wraith*3']);
+    b.packOn('lych', 'east', 0.5, ['wraith*2', 'leech*5']); b.packOn('yard', 'south', 0.5, ['zombie*6']); b.packOn('north', 'cells', 0.5, ['hanged*4']); b.packOn('charnel', 'porch', 0.5, ['boglight*2']);
   },
 };
 
 export const MARSH_SITES: readonly SiteDef[] = [MARSH, ABBEY, INN, TREE, CHAPEL,
-  smallSite({ id: 'wolfden', name: '獣の穴', land: 'marsh', level: 12, look: 'cave', foes: [['dog*6'], ['werewolf', 'dog*2'], ['beetle*5'], ['worm*2', 'dog*3']], last: ['werewolf*3', 'dog*3'], note: 'den-name' }),
-  smallSite({ id: 'saltcellar', name: '沈んだ塩蔵', land: 'marsh', level: 13, look: 'cellar', foes: [['bloated*3'], ['zombie*6', 'hanged*2'], ['wraith*4'], ['worm*3']], last: ['bloated*4', 'deadknight*2'], note: 'salt-count' }),
+  smallSite({ id: 'wolfden', name: '獣の穴', land: 'marsh', level: 12, look: 'cave', foes: [['dog*6'], ['werewolf', 'dog*2'], ['leech*6'], ['worm*2', 'dog*3']], last: ['werewolf*2', 'dog*3'], note: 'den-name' }),
+  smallSite({ id: 'saltcellar', name: '沈んだ塩蔵', land: 'marsh', level: 13, look: 'cellar', foes: [['bloated*3'], ['zombie*6', 'hanged*2'], ['boglight*2'], ['worm*2', 'leech*3']], last: ['bloated*3', 'stilt'], note: 'salt-count' }),
 ];

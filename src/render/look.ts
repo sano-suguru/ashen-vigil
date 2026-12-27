@@ -67,7 +67,7 @@ function strikeFrame(f: Foe, n: number): number {
 function bossSprite(kind: string, step: number, pose: string, f: Foe | null, walk: number): Sprite | null {
   const fr = (n: number): number => (f ? strikeFrame(f, n) : 0);
   const base = pose === 'down' || pose === 'stagger' || pose === 'guard' || pose === 'walk' ? pose : null;
-  const wf = pose === 'stagger' ? Math.min(1, Math.floor((f?.poseT ?? 0) * 6)) : pose === 'walk' ? walk : 0;
+  const wf = pose === 'down' ? walk : pose === 'stagger' ? Math.min(1, Math.floor((f?.poseT ?? 0) * 6)) : pose === 'walk' ? walk : 0;
   // 形態が進んで得物や体が変わる主は、id:1 の姿に替える。死に際は必ず変わった後なので、骸も同じ姿で横たわる。
   if (kind in BOSS_ART) { const p = base ?? pose, id = (!f || f.phase > 0) && `${kind}:1` in BOSS_ART ? `${kind}:1` : kind; return bossFigure(id, step, p, base ? wf : pose === 'run' ? Math.floor((f?.poseT ?? 0) * 14) : fr(bossFrames(id, p))); }
   return null;
@@ -79,8 +79,10 @@ export function foeShown(g: Game, f: Foe, cam: number, time: number): Shown {
   const step = viewStep(worldStep(f.heading), cam), walk = Math.floor(f.walk * 4);
   let pose: string, fr = 0;
   if (f.state === 'stagger') { pose = 'stagger'; fr = Math.min(1, Math.floor(f.poseT * 6)); } else if (f.state === 'act') pose = f.pose === 'idle' ? 'walk' : f.pose; else pose = 'walk';
-  const boss = bossSprite(f.kind, step, pose, f, f.moving ? walk : f.pose === 'run' ? walk : 0);
-  if (boss) return { sp: boss, scale: 1 };
+  if (!f.moving && pose === 'walk' && BOSS_ART[f.kind]?.n.idle) pose = 'idle';
+  const boss = bossSprite(f.kind, step, pose, f, f.moving || f.pose === 'run' ? walk : f.kind === 'kite' || f.kind === 'boglight' ? Math.floor(time * 7 + f.id) : 0);
+  if (boss) return { sp: boss, scale: BOSS_ART[f.kind].display ?? (f.rank < 3 ? f.scale : 1),
+    ...(f.state === 'rise' ? { sink: 25 * (1 - Math.min(1, f.poseT / f.poseDur)) } : {}) };
   const kind = kindOf(f.kind), scale = f.scale;
   if (f.state === 'rise') {
     const p = Math.min(1, f.poseT / Math.max(0.01, f.poseDur));
@@ -99,8 +101,9 @@ function variantOf(g: Game, f: { kind: string; tint: number }): UndeadVariant | 
 export function bodyShown(g: Game, b: Body, cam: number): Shown {
   const step = viewStep(worldStep(b.heading), cam);
   if (b.used) return { sp: bonesFigure(step), scale: 1 };
-  const boss = bossSprite(b.kind, step, 'down', null, 0);
-  if (boss) return { sp: boss, scale: 1 };
+  const art = BOSS_ART[b.kind], collapse = Math.min((art?.n.down ?? 1) - 1, Math.floor(b.t / 0.19));
+  const boss = bossSprite(b.kind, step, 'down', null, collapse);
+  if (boss) return { sp: boss, scale: art.display ?? (b.rank < 3 ? b.scale : 1) };
   return { sp: undeadFigure(kindOf(b.kind), step, 'down', 0, variantOf(g, b)), scale: b.scale };
 }
 

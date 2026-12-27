@@ -1,0 +1,179 @@
+// 生前の仕事の道具を残したまま、列を離れた死者。
+import { add, hsh, type Model, type V3 } from './kit';
+import { Body, rig, stride, reel, type Rig, type BossArt } from './boss/body';
+import { animal, action, beat, B, H, E, R, L, links, buckle, mottled, taper, Dye as C, type Pose } from './wildkit';
+
+function stand(p: Pose, f: number, o: Partial<Rig>): Rig {
+  if (p === 'stagger') return reel(f);
+  if (p === 'down') return rig({ handR: [-10, 1, 13], handL: [9, 2, 20], footL: [5, 1, 0], footR: [-4, 0, 0] });
+  const g = rig(o);
+  if (p === 'walk') stride(g, f, 4.2, 1.86);
+  return g;
+}
+function worker(m: Model, g: Rig, coat: C, belt: C, low: C, wide: number, hem: number) {
+  const b = new Body(m, g, { hip: 14, waist: 17, sho: 24, head: 27.7, wide });
+  b.legs({ thigh: 1.95, shin: 1.5, mat: C.Char, low, boot: C.Leather, foot: 1.85 });
+  b.barrel(hem, 15, (t) => [wide * (1.1 - 0.32 * t), 4.5 - t], (x, y, z) => z < hem + hsh(x, y, 0) * 1.85 ? 0 : x < -2 && y > 2.5 ? low : coat);
+  b.barrel(13.4, 25, (t) => [wide * (0.74 + 0.26 * t), 3.45 + 0.6 * t], (x, y, z) => Math.abs(x + z * 0.79 - 15.6) < 0.96 ? belt : hsh(x, y, z) < 0.14 ? low : coat);
+  b.barrel(13.2, 15, () => [wide * 0.92, 4.1], belt);
+  b.tcap([0, 0, 24], [0, 0, 27], 2.45, C.Marrow);
+  return b;
+}
+function skull(b: Body, p: Pose, jaw: C) {
+  b.hball([0, 0.35, 27.9], 3.21, 3.15, 3.68, C.Marrow);
+  b.hball([0, 2.32, 26.2], 2.2, 1.3, 2.08, (x, _y, z) => z > 25.8 && z < 26.5 && Math.abs(x) < 1.6 ? C.Pit : jaw);
+  b.hball([0, 2.9, 28.22], 2.4, 0.85, 1.05, C.Pit);
+  if (p !== 'down') b.eyes(1.37, 3.62, 28.26, C.Eye);
+}
+function arms(b: Body, coat: C, guard: C, hand = C.Marrow) {
+  for (const d of [-1, 1] as const) b.arm(d, { up: 1.85, fore: 1.64, mat: coat, low: guard, hand, out: 1.46 });
+}
+function upright(half: number, height: number, attacks: Pose[], make: BossArt['make']): BossArt {
+  return { ...animal(1.13, half, height, attacks, make), laid: 20 };
+}
+
+export const STRAYS: Record<string, BossArt> = {
+  gleaner: upright(24, 39, ['grab', 'sweep'], (m, p, f) => {
+    const s = Math.sin(beat(p, f)), cut = p === 'sweep', reach = p === 'grab', q = action(p, f);
+    const g = stand(p, f, {
+      drop: 2.2 + Math.max(0, -q), lean: reach ? 0.67 - q * 0.4 : 0.58, twist: cut ? -q * 0.93 : -s * 0.17,
+      handR: cut ? [-2 - q * 10, 8 - q * 6, 14] : [-6 + s, reach ? 8 - q * 6 : 5, 12 - s * 2],
+      handL: [6.7, 5 - s * 2, 15 + s + q * 3], nod: 0.09,
+    });
+    const b = worker(m, g, C.Rag, C.Oak, C.Skin, 5.34, 8.7);
+    arms(b, C.Rag, C.Skin); skull(b, p, C.Skin);
+    // 一方だけ縁が千切れた麦藁帽。背負う穂束には人骨が混ざる。
+    b.hball([0, -0.1, 30.8], 4.6, 4.3, 2.7, C.Ochre);
+    b.head([-7, -7, 28.4], [7, 7, 31], (x, y, z) => Math.hypot(x, y) < 7 - hsh(x, y, 0) && z > 28.76 - x * 0.13 && z < 30 - x * 0.13 && !(x < -4 && y > 1.4) ? C.Flax : 0);
+    for (let i = -4; i <= 4; i++) b.tcap([i * 0.78, -5.3, 9.4], [i * 1.4 + 2.1, -7.6, 27 + Math.abs(i % 3) * 1.33], 0.84, i === 2 ? C.Wax : i % 2 ? C.Ochre : C.Straw, E);
+    b.tcap([-4.3, -6.7, 15], [4.7, -6.8, 15.3], 0.96, C.Leather, E);
+    const a = g.handR, tip = add(a, [cut ? -q * 4 : -0.5, 6, 3]);
+    m.cap(R, add(a, [0, -2, -1]), tip, 0.84, C.Oak, true);
+    let prev = tip;
+    for (let i = 1; i <= 7; i++) {
+      const end = add(tip, [3.7 - Math.cos(i * 0.47) * 3.7, Math.sin(i * 0.47) * 4.4, 0.35 * i]);
+      m.cap(R, prev, end, 1.34 - 0.12 * i, i < 4 ? C.Steel : C.Edge, true); prev = end;
+    }
+  }),
+  pavise: upright(24, 39, ['attack', 'kneel'], (m, p, f) => {
+    const reload = p === 'kneel', aim = p === 'attack', s = Math.sin(beat(p, f));
+    const g = stand(p, f, {
+      drop: reload ? 5.8 : aim ? 1.1 : 0.42, lean: reload ? 0.34 : aim ? 0.17 : 0.07, kneel: reload,
+      handR: [-5, reload ? 6.2 : aim ? 5.4 : 4.2, reload ? 11 + action(p, f) * 3 : aim ? 25 - (f === 2 ? 2 : 0) : 18 + s],
+      handL: [3, 6.5, reload ? 12 : 17.5], nod: reload ? 0.55 : -0.1,
+    });
+    const b = worker(m, g, C.Iron, C.Leather, C.Grey, 6.54, 10);
+    arms(b, C.Steel, C.Iron, C.Leather); skull(b, p, C.Iron);
+    b.hball([0, 0, 30.5], 4, 3.7, 2.9, C.Steel);
+    b.hball([0, 0, 29.7], 5.44, 5.22, 1.05, C.Edge);
+    const x = reload ? 9 : aim ? 3.4 : 6, y = aim ? 9 : 6.7, z = aim || reload ? 1.3 : 3.5 + s;
+    // 板を地面に突き立て、欠き取った左上の窓から狙う。
+    m.fill(L, [x - 7.2, y - 2.5, z], [x + 7.2, y + 1.8, z + 24], (a, b0, c) => {
+      const u = Math.abs(a - x), h = c - z;
+      if (b0 < y - 0.7 - u * 0.19 || b0 > y + 1.32 - u * 0.19 || h < u * 0.49 || h > 24 - u * 0.27 || a < x - 2 && h > 18) return 0;
+      if (u > 6 || h < 1.33 + u * 0.49 || h > 22.7 - u * 0.27 || h > 3 && h < 4.4) return C.Iron;
+      return u < 1.13 || Math.abs(h - 14) < 1.16 ? C.Wax : u > 4 ? C.Leather : C.Blood;
+    });
+    buckle(m, L, [x, y + 1.2, z + 14], 2);
+    const axis = g.handR, end = add(axis, [0, 9.2, aim ? 0.46 : 6.4]);
+    m.cap(R, add(axis, [0, -4.7, -0.5]), end, 1.21, C.Sap);
+    for (const side of [-1, 1]) {
+      const edge = add(end, [side * 6.8, -2.45, -0.55]);
+      m.cap(R, end, edge, 0.94, C.Iron);
+      m.cap(R, edge, aim && f < 2 ? axis : end, 0.48, C.Wax, true);
+    }
+  }),
+  coal: upright(25, 43, ['heave', 'bash'], (m, p, f) => {
+    const s = Math.sin(beat(p, f)), q = action(p, f);
+    const g = stand(p, f, { lean: 0.37 - q * 0.3, drop: 1.7 + Math.abs(q), handR: [-7.3, 3.3 + s, 15 + 3 * q], handL: [2, 9 - q * 5, 16 + q * 5] });
+    const b = worker(m, g, C.Char, C.Rust, C.Grey, 6.24, 8.7);
+    arms(b, C.Grey, C.Rust); skull(b, p, C.Char);
+    b.hball([0, -0.5, 29.7], 3.83, 3.46, 2.45, C.Rag);
+    b.hcap([-4, 0, 28], [4, 0, 28], 0.76, C.Rust);
+    // 背中の籠を傾けると、隙間から火の粉が漏れる。
+    const c = b.T([0, -7, 23]);
+    m.ell(E, c, 6.5, 5.3, 8, (x, y, z) => z > c[2] + 3 ? (hsh(x, y, z) > 0.58 && p !== 'down' ? C.Coal : C.Blood) : Math.floor(z) % 4 ? C.Leather : C.Iron);
+    for (let i = -2; i <= 2; i++) m.cap(E, add(c, [i * 2.4, -3.6, -4]), add(c, [i * 2.46, -3.7, 6]), 0.57, C.Oak, true);
+    const end = add(g.handL, [5, 7, p === 'bash' ? -2 + q * 6 : -10 * q]);
+    m.cap(R, g.handR, end, 1, C.Sap);
+    m.ell(R, end, 3.22, 3.6, 1.24, C.Steel);
+    if (p === 'heave' && f < 2) m.ell(R, add(end, [0, 0, 1.4]), 2.7, 2.52, 1.77, mottled(C.Coal, C.Wound));
+  }),
+  climber: upright(26, 43, ['chain', 'chop'], (m, p, f) => {
+    const sling = p === 'chain', q = action(p, f), s = Math.sin(beat(p, f));
+    const g = stand(p, f, { lean: 0.27 - 0.35 * q, twist: 0.28 + q * (sling ? 0.64 : -0.64),
+      footL: [4.1, 4 - q * 2, 0], footR: [-3, -2.4, 0], drop: 1.5 + Math.abs(q),
+      handR: [-7 + q * 2, 4 - q * 5, 17 + (sling ? 0 : 10 * q) + s * 2],
+      handL: [7 + q * 2, 3 - (sling ? q * 9 : 0), 16 + (sling ? 6 * q : 0) - s],
+    });
+    const b = worker(m, g, C.Leather, C.Iron, C.Oak, 6, 10.75);
+    arms(b, C.Iron, C.Marrow); skull(b, p, C.Bone);
+    b.hball([0, 0, 30.1], 3.95, 4, 2.7, C.Rust);
+    b.hball([0, 0, 29.2], 4.7, 4.65, 1.16, C.Iron);
+    b.hball([0, 3.9, 30.2], 1.35, 0.9, 1.36, p === 'down' ? C.Grey : C.Wick);
+    for (let i = 0; i < 3; i++) {
+      const y = -4 - i;
+      m.disk(E, b.T([0, y, 19]), [0, -1, 0.22], 6.45, 1.32,
+        (_x, _y, _z, r) => r < 0.2 || r > 0.8 ? C.Steel : r * 12 % 2 < 1 ? C.Iron : C.Grey);
+    }
+    const handle = g.handR, tip = add(handle, [-1.42, p === 'chop' ? 4.3 - 6 * q : -2.8, p === 'chop' ? 6 + 6 * q : 10]);
+    m.cap(R, add(handle, [0.93, -1.6, -4]), tip, 0.91, C.Oak, true);
+    for (const side of [-1, 1]) taper(m, R, tip, add(tip, [0.35, side * 6.4, -2.4]), 2, 0.45, C.Steel);
+    const line = g.handL, hook = add(line, [sling && f === 2 ? 0 : 3.6, sling && f === 2 ? 9.7 : 1.5, sling && f < 2 ? 6 : -5]);
+    links(m, L, b.T([4.2, -4.4, 18]), line, 4);
+    links(m, L, line, hook, sling ? 0 : 1);
+    taper(m, L, hook, add(hook, [-3.4, 1, 2.88]), 1.62, 0.42, C.Edge);
+  }),
+  penitent: upright(24, 43, ['kneel', 'chain'], (m, p, f) => {
+    const low = p === 'kneel', q = action(p, f);
+    const g = stand(p, f, {
+      lean: low ? 0.5 : 0.12, kneel: low, drop: low ? 6.8 : 0.46, nod: low ? 0.41 : 0.04,
+      handR: low ? [-2.3, 9, 11] : [-6.6, 4.4 - 6 * q, 16 + 9 * q],
+      handL: low ? [1.7, 9, 11] : [4.5, 4.4, 19],
+    });
+    const b = worker(m, g, C.Pilgrim, C.Gilt, C.Iron, 6.8, low ? 5.8 : 4.5);
+    arms(b, C.Pilgrim, C.Iron, C.Steel);
+    // 細長い鉄の仮面。膝をつくと背の二枚の石板が開く。
+    b.head([-5, -5, 23.6], [5, 5, 39], (x, y, z) => {
+      const r = Math.min(4.44, (39 - z) * 0.45);
+      return Math.hypot(x, y - 0.18) < r ? Math.abs(x) < 0.65 && y > 0 ? C.Gilt : z < 26.2 ? C.Iron : z < 29 && z > 27.65 && y > 2 ? C.Pit : C.Steel : 0;
+    });
+    if (p !== 'down') b.eyes(1.36, 4.17, 28.25, C.Wick);
+    for (const side of [-1, 1]) {
+      const a = b.T([side * 3.6, -4.9, 17]), top = add(a, [side * (low && f > 0 ? 9 : 1.2), -2, 12]);
+      for (let i = -2; i <= 2; i++) {
+        m.cap(E, add(a, [i, 0, -1.8]), add(top, [i, 0, 0]), 1.16, Math.abs(i) === 2 ? C.Gilt : C.Marrow);
+      }
+      if (low) m.cap(E, add(a, [0, -1, 0]), add(top, [0, -1, 0]), 0.71, C.Wick);
+    }
+    const end = add(g.handR, [p === 'chain' ? -2 + 6 * q : -2.3, p === 'chain' && f === 2 ? 14 : 1.6, p === 'chain' && f === 1 ? 8 : -8]);
+    links(m, R, g.handR, end, low ? 2 : 1.6, C.Gilt);
+    m.ell(R, end, 2.33, 2.66, 2.84, C.Iron);
+    m.disk(R, end, [0, 0, 1], 2.87, 1.3, () => C.Gilt);
+    if (low) buckle(m, L, [0, 9.43, 11], 3.13);
+  }),
+  organ: animal(1.12, 23, 49, ['call'], (m, p, f) => {
+    const s = Math.sin(beat(p, f)), dead = p === 'down', sounding = p === 'call', c = dead ? 1 : p === 'stagger' ? 7 : 12 + s;
+    // 二組の脚で運ぶ。音を溜めると腹の蛇腹が開く。
+    for (const d of [-1, 1]) for (const side of [-1, 1]) {
+      const x = side * 6.6, q = d * side * s, y = d * 3.4;
+      const hip: V3 = [x, y, c], knee: V3 = [x + 0.62 * side, y + q * 2 + 1.7, c * 0.5], foot: V3 = [x, y + q * 4, dead ? 0.8 : 1.1 + Math.max(0, -q) * 1.44];
+      m.cap(B, hip, knee, 1.96, C.Pilgrim); m.cap(B, knee, foot, 1.36, C.Bone);
+      m.ell(B, foot, 1.81, 2.22, 1.42, C.Iron);
+    }
+    const h = c + (dead ? 3.4 : sounding ? 10 + 3 * action(p, f) : 7.62);
+    m.box(B, -9.8, -4.8, c, 9.8, 4.8, h, (_x, _y, z) => Math.floor(z - c) % 2 ? C.Leather : C.Blood);
+    for (const z of [c, h]) m.box(E, -10.4, -5.3, z - 1, 10.4, 5.3, z + 1.2, (x, y) => Math.abs(x) > 9 || y > 4 ? C.Gilt : C.Oak);
+    for (let i = -4; i <= 4; i++) {
+      const x = i * 2.12, y = (i % 2) * 1.62, tip: V3 = dead ? [x * 1.51, 12 + y, 1.83] : [x * 1.28, y + 1.7, h + 20 - Math.abs(i) * 2.5 + 1.6 * (i % 2)];
+      m.cap(E, [x, y, h], tip, 1.57, i % 2 ? C.Steel : C.Gilt);
+      m.disk(E, tip, [0, 0.33, 1], 2.21, 1.3, (_x, _y, _z, r) => r > 0.61 ? C.Wax : sounding && f > 0 && (i + 5) % 3 === f % 3 ? C.Wick : C.Pit);
+      if (i % 2) m.cap(L, [x, 4.36, h], [x, 7.62, h - 1], 0.98, C.Wax);
+    }
+    if (!dead) {
+      m.ell(H, [0, 5.13, c + 3.78], 3.26, 3.28, 4.73, C.Wax);
+      m.ell(H, [0, 8.05, c + 2.78], 1.25, 0.87, sounding ? 2.61 : 0.82, C.Pit);
+      for (const k of [-1, 1]) m.feature([k * 1.32, 7.94, c + 5.45], [0, 1, 0.21], C.Eye);
+    }
+  }),
+};

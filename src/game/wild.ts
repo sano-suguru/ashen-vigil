@@ -1,0 +1,270 @@
+// 旅先で出会うもの。固有の隙は敵を崩しても消えないよう、攻撃の待ち時間とは分けて持つ。
+import type { Game } from './game';
+import type { Foe } from './types';
+import { arc, circle, foeStrike, hurtHero, line, ring } from './combat';
+import { blow, face, pose, type FoeDef } from './foes';
+import { hypot } from '../core/math';
+
+function retreat(g: Game, f: Foe, d: number, speed: number): void {
+  if (g.zone.fits(f.x + Math.cos(d) * 14, f.y + Math.sin(d) * 14, Math.min(f.r, 7))) {
+    f.vx += Math.cos(d) * speed;
+    f.vy += Math.sin(d) * speed;
+  }
+}
+
+function lift(_g: Game, f: Foe, dt: number) {
+  if (f.state !== 'act' && f.state !== 'stagger' && f.state !== 'rise') f.z = Math.min(24, f.z + 60 * dt);
+}
+
+export function wildFoes(): Record<string, FoeDef> {
+  return {
+    rat: { name: '墓鼠', hp: 13, dmg: 6, speed: 133, r: 4, poise: 9, weak: { cut: 0.32 }, near: 10, ai: 'pack', sound: 'flesh', xp: 0.3,
+      moves: [
+        { id: 'gnaw', min: 0, max: 15, cd: 1.44, *run(g, f) {
+          const d = face(g, f), greedy = f.cds.fed > 0;
+          pose(f, 'attack', 0.54, 0.32);
+          yield 0.32;
+          const got = foeStrike(g, f, arc(f.x, f.y, d, 18, 2), greedy ? 10 : 6, 'cut', greedy ? { rot: 1.1 } : {});
+          if (got) f.cds.fed = 0;
+          g.fx({ k: 'gnaw', x: f.x, y: f.y, a: d });
+          retreat(g, f, d + (f.id % 2 ? 2.3 : -2.3), 340);
+          yield 0.34;
+        } },
+        { id: 'scavenge', min: 30, max: 225, cd: 14,
+          when: (g, f) => !(f.cds.fed > 0) && g.bodies.some((b) => !b.used && b.kind !== 'rat' && b.t > 0.4 && hypot(f.x - b.x, f.y - b.y) < 34),
+          *run(g, f) {
+            const b = g.corpses(f.x, f.y, 34).find((q) => q.kind !== 'rat'); if (!b) return;
+            f.heading = Math.atan2(b.y - f.y, b.x - f.x);
+            pose(f, 'crouch', 0.81, 0.6);
+            yield 0.6;
+            if (!b.used && g.bodies.includes(b)) {
+              // 同じ骸を二度食べない。離れた敵の骸にも使い道があるため、群れ全体で一つまで。
+              g.takeCorpse(b);
+              for (const q of g.foesNear(f.x, f.y, 91)) if (q.kind === 'rat' && q.state !== 'dead' && q.pack === f.pack) { q.cds.fed = 8; q.hp = q.max; }
+              g.fx({ k: 'gnaw', x: b.x, y: b.y });
+            }
+            yield 0.21;
+          } },
+      ] },
+    gleaner: { name: '落穂拾い', hp: 40, dmg: 12, speed: 69, r: 7, poise: 20, near: 21, ai: 'melee', sound: 'flesh', weak: { fire: 0.24 },
+      moves: [
+        { id: 'sheaf', min: 0, max: 66, cd: 2.1, *run(g, f) {
+          // 退きながら引いた鎌で、さっきまでの足元を薙ぐ。追い越して背中を取れる。
+          const d = face(g, f), s = line(f.x, f.y, d, 69, 8);
+          pose(f, 'grab', 0.87, 0.52);
+          g.tell(f, s, 0.52, false, false, 'rope'); yield 0.52;
+          const caught = foeStrike(g, f, s, 7, 'cut', { push: -355, slow: 0.45 });
+          g.fx({ k: 'towline', x: f.x, y: f.y, a: d, r: 69 });
+          yield 0.14;
+          if (caught) {
+            const sweep = arc(f.x, f.y, d, 40, 2.7);
+            pose(f, 'sweep', 0.92, 0.42);
+            g.tell(f, sweep, 0.42, false, false, null); yield 0.42;
+            foeStrike(g, f, sweep, 13, 'cut', { push: 82 });
+            g.fx({ k: 'foeswing', x: f.x, y: f.y, a: d, r: 40, n: 2.7, type: 'cut' });
+          }
+          retreat(g, f, d + Math.PI, 210); yield 0.53;
+        } },
+      ] },
+    pavise: { name: '大盾の弩兵', hp: 61, dmg: 18, speed: 37, r: 8, poise: 36, near: 147, ai: 'ranged', sound: 'armor', weak: { blunt: 0.25 },
+      moves: [
+        { id: 'crossbow', min: 0, max: 320, cd: 3.6, *run(g, f) {
+          const d = face(g, f);
+          pose(f, 'attack', 2.65, 1.02);
+          g.tell(f, line(f.x, f.y, d, 330, 5), 1.02, false, false, 'track');
+          f.guard = 0.8;
+          yield 1.02;
+          f.guard = 0;
+          g.foeShot(f, d, 356, 18, 'pierce', 'foearrow', { r: 4 });
+          g.fx({ k: 'bolt_release', x: f.x, y: f.y });
+          yield 0.2;
+          pose(f, 'kneel', 1.47, 0.91);
+          yield 1.47;
+        } },
+      ] },
+    leech: { name: '沼蛭', hp: 19, dmg: 5, speed: 88, r: 4, poise: 9, near: 8, ai: 'pack', sound: 'flesh', xp: 0.46, weak: { fire: 0.5, cut: 0.23 },
+      moves: [
+        { id: 'latch', min: 0, max: 29, cd: 3.6, *run(g, f) {
+          const d = face(g, f), h = g.hero;
+          pose(f, 'attack', 0.65, 0.44);
+          yield 0.44;
+          const before = h.hp + h.ward;
+          foeStrike(g, f, arc(f.x, f.y, d, 33, 1.32), 5, 'pierce', { slow: 0.3 });
+          if (h.hp + h.ward < before) {
+            const side = f.id % 2 ? 1.25 : -1.25;
+            f.cds.hold = 1.53;
+            pose(f, 'grab', 1.55, 0.68);
+            for (let i = 1; i <= 44; i++) {
+              yield 1 / 30;
+              if (h.dead > 0 || h.act?.kind === 'dodge' || h.ghost > 0 || hypot(f.x - h.x, f.y - h.y) > 43) break;
+              const a = h.heading + side, x = h.x + Math.cos(a) * 9, y = h.y + Math.sin(a) * 9;
+              if (g.zone.fits(x, y, 3)) { f.x = x; f.y = y; f.heading = a + Math.PI; }
+              if (i % 20 === 0) {
+                hurtHero(g, 3.7 * f.dmgK, 'cut', f.x, f.y, { dot: true, foe: f });
+                f.hp = Math.min(f.max, f.hp + f.max * 0.15);
+                g.fx({ k: 'gnaw', x: f.x, y: f.y });
+              }
+            }
+            f.cds.hold = 0;
+          }
+          retreat(g, f, d + Math.PI, 300); yield 0.56;
+        } },
+      ] },
+    stilt: { name: '葦鷺', hp: 57, dmg: 16, speed: 82, r: 8, poise: 24, near: 54, ai: 'ranged', sound: 'bone', weak: { cut: 0.25, blunt: 0.18 },
+      moves: [
+        { id: 'spearbill', min: 0, max: 95, cd: 2.5, *run(g, f) {
+          // 長い脚をたたみ、高い嘴を伸ばす。足元に潜れば当たらない。
+          const d = face(g, f), t = g.targetOf(f);
+          const r = Math.max(51, Math.min(91, hypot(t.x - f.x, t.y - f.y)));
+          const x = f.x + Math.cos(d) * r, y = f.y + Math.sin(d) * r;
+          pose(f, 'attack', 1.36, 0.67);
+          const bill = circle(x, y, 22);
+          g.tell(f, bill, 0.67, false, false, 'water'); yield 0.47;
+          const step = (r - 32) / 12;
+          for (let i = 0; i < 12; i++) {
+            const nx = f.x + Math.cos(d) * step, ny = f.y + Math.sin(d) * step;
+            if (g.zone.fits(nx, ny, 6)) { f.x = nx; f.y = ny; }
+            f.z = Math.sin((i + 1) / 12 * Math.PI) * 7;
+            yield 1 / 60;
+          }
+          f.z = 0;
+          if (hypot(x - f.x, y - f.y) > 44) { yield 0.7; return; }
+          foeStrike(g, f, bill, 17, 'pierce', { root: 0.42, incoming: d + Math.PI });
+          g.fx({ k: 'splash', x, y, r: 19 });
+          yield 0.24;
+          retreat(g, f, d + (f.id % 2 ? 1.8 : -1.8), 490);
+          yield 0.47;
+        } },
+      ] },
+    boglight: { name: '迷い火', hp: 35, dmg: 13, speed: 67, r: 6, poise: 15, near: 103, ai: 'fly', sound: 'ghost', nobody: true, walls: 'through', xp: 1.25, onUpdate: lift, weak: { holy: 0.55, taint: -0.35 },
+      moves: [
+        { id: 'backwash', min: 0, max: 225, cd: 4.3, *run(g, f) {
+          // 同じ所に留まれば一つ。走り回るほど、戻れない道が長くなる。
+          face(g, f); pose(f, 'call', 2.2, 1.31);
+          const points: { x: number; y: number }[] = [];
+          for (let i = 0; i < 3; i++) {
+            const { x, y } = g.targetOf(f);
+            if (points.every((p) => hypot(p.x - x, p.y - y) > 28)) {
+              points.push({ x, y }); g.tell(f, circle(x, y, 22), 1.32 - i * 0.32, false, false, 'rot');
+            }
+            yield 0.32;
+          }
+          yield 0.36;
+          for (const p of points) {
+            g.fx({ k: 'snuff', ...p });
+            g.foePatch('rot', p.x, p.y, 22, 3.4, 6 * f.dmgK);
+          }
+          yield 0.88;
+        } },
+      ] },
+    kite: { name: '石落とし', hp: 46, dmg: 14, speed: 83, r: 7, poise: 21, near: 94, ai: 'fly', sound: 'bone', walls: 'over', onUpdate: lift, weak: { pierce: 0.4 },
+      moves: [
+        { id: 'scree', min: 0, max: 188, cd: 3.8, *run(g, f) {
+          const d = face(g, f), t = g.targetOf(f);
+          const x = t.x, y = t.y, s = circle(x, y, 27);
+          pose(f, 'heave', 1.22, 0.5);
+          g.tell(f, s, 0.96, false, false, 'shadow');
+          yield 0.5;
+          g.fx({ k: 'fallstone', x, y, z: 80, r: 25 });
+          yield 0.46;
+          g.breakPots(s);
+          foeStrike(g, f, s, 16, 'blunt', { push: 145, incoming: d + Math.PI });
+          g.fx({ k: 'rock', x, y, r: 25 });
+          for (let i = 0; i < 13; i++) { f.z = Math.max(0, f.z - 2); yield 1 / 60; }
+          // 次の石を拾う間は飛ばない。
+          pose(f, 'crouch', 1.28, 0.83);
+          yield 1.28;
+        } },
+      ] },
+    coal: { name: '火掻き', hp: 64, dmg: 16, speed: 59, r: 8, poise: 31, near: 43, ai: 'support', sound: 'flesh', weak: { fire: -0.35, blunt: 0.26 },
+      moves: [
+        { id: 'stokefire', min: 0, max: 170, cd: 5, w: 2, *run(g, f) {
+          const d = face(g, f);
+          pose(f, 'heave', 1.75, 0.92);
+          const end = g.targetOf(f), s = line(f.x, f.y, d, Math.max(70, hypot(end.x - f.x, end.y - f.y) + 16), 12);
+          g.tell(f, s, 0.92, false, false, 'ember'); yield 0.92;
+          for (let u = 18; u < s.r; u += 26) {
+            const x = f.x + Math.cos(d) * u, y = f.y + Math.sin(d) * u;
+            if (g.zone.blocksShot(x, y)) break;
+            g.foePatch('fire', x, y, 14, 4, 4 * f.dmgK);
+          }
+          g.fx({ k: 'foeswing', x: f.x, y: f.y, a: d, r: 46, n: 1.55, type: 'fire' });
+          yield 0.84;
+        } },
+        { id: 'shovel', min: 0, max: 50, cd: 2, run: (g, f) => blow(g, f, { pose: 'bash', shape: 'line', reach: 59, w: 12, wind: 0.54, rec: 0.6, push: 275, type: 'blunt' }) },
+      ],
+      onDeath(g, f) {
+        // 焦げた籠の持ち主が死ねば、逃げ道を作れる。
+        for (const p of g.patches) if (p.team === 'foe' && p.kind === 'fire' && hypot(p.x - f.x, p.y - f.y) < 148) {
+          p.life = p.t; g.fx({ k: 'snuff', x: p.x, y: p.y });
+        }
+      } },
+    climber: { name: '鎖鉤の坑夫', hp: 92, dmg: 18, speed: 52, r: 8, poise: 46, near: 24, ai: 'melee', sound: 'armor', weak: { pierce: 0.16, holy: 0.22 },
+      moves: [
+        { id: 'winch', min: 60, max: 212, cd: 3.9, *run(g, f) {
+          const d = face(g, f), t = g.targetOf(f), aim = Math.min(204, hypot(t.x - f.x, t.y - f.y));
+          const lane = line(f.x, f.y, d, aim, 6), x = f.x, y = f.y;
+          pose(f, 'chain', 1.2, 0.59);
+          g.tell(f, lane, 0.59, false, false, 'chain'); yield 0.59;
+          g.fx({ k: 'towline', x, y, a: d, r: aim });
+          foeStrike(g, f, lane, 8, 'pierce', { slow: 0.42 });
+          for (let u = 5; u < aim - 6; u += 5) {
+            const a = x + Math.cos(d) * u, b = y + Math.sin(d) * u;
+            if (!g.zone.fits(a, b, 6)) break;
+            f.x = a; f.y = b; yield 1 / 60;
+          }
+          yield* blow(g, f, { pose: 'chop', reach: 49, w: 1.8, wind: 0.46, rec: 0.9, push: 140, type: 'pierce', heavy: true });
+        } },
+        { id: 'pick', min: 0, max: 43, cd: 1.75, run: (g, f) => blow(g, f, { pose: 'chop', reach: 48, w: 1.66, wind: 0.64, rec: 0.5, type: 'pierce', push: 95 }) },
+      ] },
+    hand: { name: '奉納された手', hp: 24, dmg: 11, speed: 116, r: 5, poise: 12, near: 18, ai: 'pack', sound: 'bone', xp: 0.53, weak: { blunt: 0.44 },
+      moves: [
+        { id: 'seal', min: 0, max: 86, cd: 2.7, *run(g, f) {
+          const d = face(g, f);
+          pose(f, 'grab', 1.62, 0.75);
+          // 足元を狙わず、前後の逃げ道を塞ぐ。輪の内側なら攻撃を続けられる。
+          const s = ring(f.x, f.y, 91, 51);
+          g.tell(f, s, 0.75, false, false, 'holy'); yield 0.75;
+          foeStrike(g, f, s, 10, 'holy', { root: 0.48 });
+          g.fx({ k: 'vow', x: f.x, y: f.y, a: d, r: 86 });
+          yield 0.87;
+        } },
+      ] },
+    penitent: { name: '悔悛者', hp: 98, dmg: 18, speed: 49, r: 9, poise: 53, near: 53, ai: 'support', sound: 'armor', weak: { taint: 0.24, blunt: 0.14 },
+      onUpdate(g, f) {
+        if (f.state !== 'act' || !(f.cds.vow > 0) || f.cds.vowTick > 0) return;
+        f.cds.vowTick = 0.12;
+        for (const q of g.foesNear(f.x, f.y, 103)) if (q.kind !== f.kind && q.rank < 3 && q.state !== 'dead' && hypot(q.x - f.x, q.y - f.y) <= 103 && g.zone.sees(f.x, f.y, q.x, q.y)) q.cds.shelter = 0.16;
+      },
+      moves: [
+        { id: 'penance', min: 0, max: 233, cd: 5.7, w: 3, when: (g, f) => g.foesNear(f.x, f.y, 103).some((q) => q !== f && q.state === 'chase'),
+          *run(g, f) {
+            face(g, f);
+            pose(f, 'kneel', 3.36, 0.7);
+            yield 0.7;
+            f.cds.vow = 2.62; f.guard = 0.46;
+            g.fx({ k: 'vow', x: f.x, y: f.y, r: 103 });
+            yield 2.66;
+          } },
+        { id: 'lashes', min: 0, max: 72, cd: 2.3, run: (g, f) => blow(g, f, { pose: 'chain', shape: 'line', reach: 88, w: 13, wind: 0.61, rec: 0.7, type: 'cut', push: 88, omen: 'chain' }) },
+      ] },
+    organ: { name: '葬列のオルガン', hp: 109, dmg: 19, speed: 33, r: 11, poise: 64, near: 136, ai: 'ranged', sound: 'wood', weak: { fire: 0.3, pierce: -0.15 }, xp: 1.9,
+      moves: [
+        { id: 'fugue', min: 0, max: 262, cd: 4.7, *run(g, f) {
+          // 最初の一音を左右どちらから鳴らすかで順番が変わる。列の通り過ぎた側へ抜ける。
+          const d = face(g, f), start = f.id % 2 ? 1 : -1;
+          pose(f, 'call', 2.75, 0.86);
+          const pipes = [start, 0, -start].map((i) => line(f.x - Math.sin(d) * i * 43, f.y + Math.cos(d) * i * 43, d, 262, 13));
+          for (let j = 0; j < 3; j++) g.tell(f, pipes[j], 0.86 + j * 0.4, false, false, 'holy');
+          yield 0.86;
+          for (let j = 0; j < 3; j++) {
+            const s = pipes[j];
+            g.fx({ k: 'pipes', x: s.x, y: s.y, a: d, n: j, r: s.r });
+            foeStrike(g, f, s, 17, 'holy', { push: 125, incoming: d + Math.PI });
+            yield 0.4;
+          }
+          yield 0.69;
+        } },
+      ] },
+  };
+}

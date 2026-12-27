@@ -41,6 +41,8 @@ export type SfxName =
   | 'hit_bone'
   | 'finish'
   | 'block'
+  | 'soil_step' | 'keel_step' | 'iron_step' | 'chains_step'
+  | 'tension' | 'skitter' | 'air_pipe' | 'grain_cut'
   | 'buckler'
   | 'ricochet'
   | 'relic_drop'
@@ -981,6 +983,45 @@ export class AudioEngine {
           this.noise(v, { start: s, dur: 0.035, type: 'bandpass', f0: rand(1800, 3200) * r, q: 5, gain: 0.7 - i * 0.15, attack: 0.001 });
         }
         this.tone(v, { type: 'square', f0: 820 * r, f1: 600, dur: 0.04, gain: 0.12, attack: 0.001 });
+        break;
+      }
+      case 'soil_step': case 'keel_step': case 'iron_step': case 'chains_step': {
+        // 踏み込みの後に、体重で沈んだ地面と荷の揺れが少しずつ遅れて聞こえる。
+        const wet = name === 'keel_step', iron = name === 'iron_step', v = this.voice(bus, o, rv(wet ? 0.14 : 0.22), lp);
+        this.tone(v, { type: 'sine', f0: (wet ? 91 : 129) * r, f1: 40, dur: 0.29, gain: 0.54, attack: 0.009 });
+        this.noise(v, { dur: 0.32, type: 'lowpass', f0: 550, f1: 100, q: 0.78, gain: 1.34, attack: 0.021 });
+        if (wet) {
+          this.noise(v, { start: 0.021, dur: 0.46, type: 'bandpass', f0: 450, f1: 1560, f2: 670, q: 1.66, gain: 0.81, attack: 0.055 });
+          for (let i = 0; i < 5; i++) this.tone(v, { type: 'sine', start: 0.09 + i * 0.047, dur: 0.067, f0: rand(271, 680), f1: rand(790, 1080), gain: 0.057, attack: 0.008 });
+        } else if (iron) {
+          this.clang(v, 0.022, 213 * r, 0.45, 0.31);
+          this.noise(v, { start: 0.083, dur: 0.31, type: 'bandpass', f0: 222, f1: 1880, q: 0.93, gain: 0.42, attack: 0.064 });
+        } else if (name === 'chains_step') {
+          this.noise(v, { start: 0.035, type: 'bandpass', f0: 1224, f1: 548, q: 0.76, gain: 0.4, attack: 0.047, dur: 0.32 });
+          for (let i = 0; i < 5; i++) this.clang(v, 0.037 + i * rand(0.032, 0.046), rand(407, 737), 0.085, 0.11 - i * 0.017);
+        } else {
+          this.noise(v, { start: 0.012, type: 'bandpass', dur: 0.22, f0: 2430, f1: 440, q: 0.88, attack: 0.007, gain: 0.66 });
+          this.tone(v, { type: 'triangle', start: 0.066, dur: 0.18, f0: 196 * r, f1: 83, gain: 0.31, attack: 0.03 });
+        }
+        break;
+      }
+      case 'skitter': {
+        const v = this.voice(bus, o, rv(0.08), lp);
+        for (let i = 0; i < 3; i++) this.noise(v, { type: 'bandpass', start: 0.032 * i, dur: 0.05, f0: 3500 * r, f1: 1000, q: 1.1 + 0.77 * i, gain: 0.85, attack: 0.001 });
+        break;
+      }
+      case 'tension': case 'grain_cut': {
+        const cut = name === 'grain_cut', v = this.voice(bus, o, rv(0.17), lp);
+        this.noise(v, { dur: 0.3, type: 'bandpass', f0: 482 * r, f1: cut ? 2940 : 1334, f2: 290, q: cut ? 1.2 : 3.4, gain: 1.27, attack: cut ? 0.061 : 0.025 });
+        if (cut) this.clang(v, 0.08, 622 * r, 0.35, 0.22);
+        else for (let i = 0; i < 4; i++) this.tone(v, { type: 'triangle', start: i * 0.046, dur: 0.094, f0: 158 * r, f1: 281 + i * 42, gain: 0.23, attack: 0.005 });
+        break;
+      }
+      case 'air_pipe': {
+        const v = this.voice(bus, o, rv(0.3), lp);
+        this.noise(v, { dur: 0.49, type: 'bandpass', f0: 630, f1: 1540, f2: 390, q: 3.81, gain: 0.82, attack: 0.072 });
+        // 破れた蛇腹から洩れる息。旋律を作らず、管のうなりだけを残す。
+        for (const freq of [181, 186, 369]) this.tone(v, { type: 'sine', f0: r * freq, f1: r * freq * 0.85, dur: 0.57, gain: 0.18, attack: 0.054 });
         break;
       }
       case 'buckler': {

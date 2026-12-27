@@ -92,6 +92,20 @@ export class Effects {
   on(e: Fx, g: Game): void {
     const { x, y } = e, a = e.a ?? 0, r = e.r ?? 30;
     if (e.k === 'hit') { this.hit(e, g); return; }
+    if (e.k === 'joint') {
+      this.puff(x, y, e.z ?? 12, 6, [248, 202, 122], { dir: a, up: 66, grav: 224, v: 43, glow: 0.32, life: 0.28 });
+      this.play('spark', x, y, a, 24, { z: e.z }); return;
+    }
+    if (e.k === 'footfall') {
+      if (e.text === 'keel') this.play('water', x, y, a, 20);
+      else this.puff(x, y, 1, 7, e.text === 'kiln' ? [144, 126, 106] : [132, 115, 91], { dir: a + Math.PI, v: 49, up: 24, grav: 127, life: 0.34, s: 1.6 });
+      return;
+    }
+    if (e.k === 'splash') { this.play('water', x, y, a, r); return; }
+    if (e.k === 'sickle' || e.k === 'towline' || e.k === 'censer' || e.k === 'pipes' || e.k === 'fallstone') {
+      this.play(e.k, x, y, a, r); return;
+    }
+    if (e.k === 'vow') { this.play('candles', x, y, 0, r); return; }
     if (e.k === 'shield') {
       this.play('spark', x - 8 * Math.cos(a), y - 8 * Math.sin(a), a, 24);
       this.puff(x, y, 15, e.n ? 9 : 4, e.n ? [160, 207, 238] : [246, 199, 113], { v: e.n ? 155 : 86, up: 62, grav: 250, dir: a, life: 0.25, glow: 0.36 });

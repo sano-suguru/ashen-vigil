@@ -1,3 +1,4 @@
+import { passing, returned, type Sighting } from './roam';
 import { Relics } from './relics';
 import { switchWeapon } from './learn';
 import { fallen } from './accessories';
@@ -7,6 +8,7 @@ import { crossWall, fracture, reflectShot, tickWires } from './ballistics';
 import { virtueDodged, virtueFlask } from './virtues';
 import { WINGS, WING_CUT } from '../world/gen/sites/wing';
 import { tickHunts, huntDown } from './hunting';
+import { GIANTS, jointHit, openJoint, standingRoom } from './giants';
 import { Rng } from '../core/rng';
 import { STEP } from '../core/ticks';
 import { hypot as hypot_ } from '../core/math';
@@ -28,7 +30,7 @@ import { planHorde, pressed, resolveAway, startHorde, updateHorde, type Horde, t
 import { buildZone, WORLD, LANDS } from './places';
 import { useSpot, usablePortal, onZoneEnter, rewardHorde, onBossDead, spotShown } from './spots';
 import { mechOf, type Mech } from './mechanisms';
-import { dropUnique } from './death';
+import { dropUnique, prize } from './death';
 import { ORIGINS, type OriginId } from './origins';
 
 const hypot = hypot_;
@@ -65,6 +67,9 @@ export class Game {
   homeZone: Zone | null = null;
   /** 始めたゲームで分かった事・開けた物・倒した主。 */
   flags: Record<string, number> = {};
+  sighting: Sighting | null = null;
+  /** 同時に倒れた「眠らぬ」が全員起きるまで、群れの番と報酬を保留する。 */
+  waking = new Map<number, number>();
   /** 群れを片付けた日：区画 → 群れの番号 → 日。 */
   cleared: Record<string, Record<number, number>> = {};
 
@@ -174,6 +179,7 @@ export class Game {
     // 拾わずに離れた装備は、手元に入る。
     for (const d of this.drops) { if (d.item) this.addItem(d.item); }
     this.foes = []; this.allies = []; this.shots = []; this.patches = []; this.tells = []; this.drops = []; this.bodies = []; this.traps = []; this.kegs = []; this.lobs = []; this.orbs = []; this.relics = new Relics(); this.wires = []; this.stuck = []; this.queue = []; this.spans = [];
+    this.waking.clear();
     this.toggles = {}; this.parry = null; this.onWardBreak = null; this.works = {}; this.boss = null; this.near = null; this.recall = 0;
     for (const k of ['glow', 'stitch', 'bellrope', 'kindled', 'kindling', 'bloodBlade', 'wire', 'rewind', 'conduit', 'emberTrail', 'echo']) delete h.buffs[k];
     this.heroFlow.reset(); this.hordeFlow.reset();
@@ -199,6 +205,7 @@ export class Game {
     const z = this.zone, done = this.cleared[z.id] ?? {}, post = z.marks.get('post');
     // 落とされた前哨には、番のいなかった所にも敵が居座る。
     if (post && this.flags[`post:${z.id}`] === 2 && !z.packs.some((p) => p.guard === `post:${z.id}`)) z.packs.push({ x: post.x, y: post.y + 20, r: 60, guard: `post:${z.id}`, foes: z.packs.filter((p) => !p.boss && !p.guard && p.foes.length > 2)[0]?.foes ?? ['zombie', 'zombie', 'zombie'] });
+    this.sighting = passing(this, done, REPOP_DAYS);
     z.packs.forEach((p, i) => {
       const day = done[i];
       if (p.boss) { if (this.flags[`slain:${p.boss}`]) return; } else if (day !== undefined && (p.guard ? this.flags[p.guard] === 1 || p.guard.includes('/') && this.flags[`won:${p.guard}`] === 1 : this.day - day < REPOP_DAYS)) return;
@@ -211,14 +218,18 @@ export class Game {
   /** 群れを置く。wake を渡すと、起きた状態で地から出る。 */
   spawnPack(i: number, up = false): Foe[] {
     const z = this.zone, p = z.packs[i], out: Foe[] = [], lv = this.zoneLevel();
-    p.foes.forEach((k, j) => {
-      const a = (j / p.foes.length) * 6.283 + 0.4, d = p.foes.length === 1 ? 0 : p.r * (0.45 + 0.55 * ((j * 7) % 5) / 4);
-      const q = z.near(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, 5);
-      const lead = j === 0 && !p.boss ? p.rank ?? (this.rng.chance(0.11) ? 1 : this.rng.chance(0.03) ? 2 : 0) : 0;
-      const f = makeFoe(this, k, q.x, q.y, lv, p.boss ? { boss: p.boss } : { rank: lead || (this.rng.chance(0.03) ? 1 : 0) });
+    const kinds = returned(this, i, p), passage = this.sighting?.index === i;
+    kinds.forEach((k, j) => {
+      const a = (j / kinds.length) * 6.283 + 0.4, d = kinds.length === 1 ? 0 : p.r * (0.45 + 0.55 * ((j * 7) % 5) / 4);
+      const at = z.near(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, 5);
+      const q = GIANTS[k] ? standingRoom(z, k, at.x, at.y) : at;
+      if (!q) return;
+      const lead = passage && !j ? (this.rng.chance(0.2) ? 2 : 1) : j === 0 && !p.boss ? p.rank ?? (this.rng.chance(0.11) ? 1 : this.rng.chance(0.03) ? 2 : 0) : 0;
+      const f = makeFoe(this, k, q.x, q.y, lv, p.boss ? { boss: p.boss } : GIANTS[k] ? {} : { rank: lead || (this.rng.chance(0.03) ? 1 : 0) });
       f.pack = i + 1;
       if (p.boss) f.hp = this.bossFull(f);
       if (j === 0 && p.name) f.name = p.name;
+      if (passage && j === 0) f.name = FOES[k].name;
       if (up) { f.state = 'rise'; f.stateT = this.rng.range(0.7, 1.4); f.pose = 'emerge'; f.poseDur = f.stateT; }
       this.foes.push(f); out.push(f);
     });
@@ -394,11 +405,13 @@ export class Game {
       if (!end && reflectShot(this, s)) continue;
       if (!stopped && s.team === 'hero') {
         for (const f of this.foesNear(s.x, s.y, s.r + 30)) {
-          if (f.state === 'dead' || f.hidden || s.seen.has(f.id) || hypot(f.x - s.x, f.y - s.y) > f.r + s.r) continue;
+          if (f.state === 'dead' || f.hidden || s.seen.has(f.id)) continue;
+          const weak = GIANTS[f.kind] && jointHit(f, circle(s.x, s.y, s.r), px, py);
+          if (!weak && hypot(f.x - s.x, f.y - s.y) > f.r + s.r) continue;
           s.seen.add(f.id);
           const power = (s.returning && s.back ? 0.5 : 1) * (s.relay ? 0.75 ** (2 - Math.min(2, s.chain)) : 1);
           const hit = power !== 1 ? { ...s.hit, dmg: s.hit.dmg * power } : s.hit;
-          hitFoe(this, f, hit, px, py);
+          hitFoe(this, f, weak ? openJoint(this, f, hit) : hit, px, py);
           if (s.drill) s.hit.push = Math.min(420, (s.hit.push ?? 0) + 65);
           if (s.split) fracture(this, s, Math.atan2(s.vy, s.vx));
           if (s.chain > 0) { const n = this.nearest(s.x, s.y, 200, s.seen); if (n) { s.chain--; const v = hypot(s.vx, s.vy), a = Math.atan2(n.y - s.y, n.x - s.x); s.vx = Math.cos(a) * v; s.vy = Math.sin(a) * v; s.life = Math.max(s.life, s.t + 0.55); end = false; break; } }
@@ -486,7 +499,7 @@ export class Game {
     }
   }
   foesNear(x: number, y: number, r: number): Foe[] {
-    const out: Foe[] = [], { bins } = this, R = r + 14; // 更新の間に動いた分のゆとり
+    const out: Foe[] = [], { bins } = this, R = r + 36; // 最大の半径と、一更新の間に動いた分のゆとり
     const x0 = Math.max(0, ((x - R) / BIN) | 0), x1 = Math.min(BW - 1, ((x + R) / BIN) | 0), y0 = Math.max(0, ((y - R) / BIN) | 0), y1 = Math.min(BH - 1, ((y + R) / BIN) | 0);
     for (let by = y0; by <= y1; by++) for (let bx = x0; bx <= x1; bx++) { const b = bins[bx + by * BW]; for (let i = 0; i < b.length; i++) { const f = b[i], dx = f.x - x, dy = f.y - y, q = r + f.r; if (dx * dx + dy * dy <= q * q) out.push(f); } }
     return out;
@@ -736,7 +749,9 @@ export class Game {
   wake(f: Foe): void { wakePack(this, f); }
   stopScript(f: Foe): void {
     f.script = null; f.wait = 0; f.guard = 0; f.hidden = false; f.immune = Math.min(f.immune, 0.05);
-    if (f.kind !== 'crow') f.z = 0;
+    if (f.kind !== 'crow' && f.kind !== 'boglight' && f.kind !== 'kite') f.z = 0;
+    if (f.kind === 'penitent') f.cds.vow = 0;
+    if (f.kind === 'leech') f.cds.hold = 0;
     // 崩された敵の予兆は消える（もう打ってこない）。
     if (this.tells.some((t) => t.foe === f.id)) this.tells = this.tells.filter((t) => t.foe !== f.id);
   }
@@ -768,9 +783,15 @@ export class Game {
     if (f.hunt) huntDown(this, f);
     if (f.rank === 3 && f.boss) { this.tally.bosses++; onBossDead(this, f); this.boss = null; for (const q of this.foes) if (q !== f && q.pack === f.pack && q.state !== 'dead') { q.hp = 0; q.state = 'dead'; this.fx({ k: 'vanish', x: q.x, y: q.y }); } this.patches = this.patches.filter((p) => p.team !== 'foe'); this.tells = []; }
     if (f.rank === 2 && !f.horde) { const q = { x: f.x, y: f.y, n: f.level }; (this.named[this.zone.id] ??= []).push(q); this.drops.push({ id: this.nextId(), ...q, t: 0, key: 'remains' }); }
-    if (f.pack && !f.horde && !this.foes.some((q) => q !== f && q.pack === f.pack && q.state !== 'dead' && !q.noLoot)) {
+    if (f.pack && !f.horde && !this.waking.has(f.pack) && !this.foes.some((q) => q !== f && q.pack === f.pack && q.state !== 'dead' && !q.noLoot)) {
       const i = f.pack - 1, p = this.zone.packs[i];
       (this.cleared[this.zone.id] ??= {})[i] = this.day;
+      if (this.sighting?.index === i) {
+        const q = this.sighting.group;
+        this.dropItem(f.x, f.y, prize(this, f.level, q.find));
+        this.dropMat(f.x, f.y, q.mat, 12 + Math.floor(f.level * 0.7));
+        this.sighting = null;
+      }
       if (p?.guard) { this.flags[`won:${p.guard}`] = 1; this.fx({ k: 'guarddown', x: f.x, y: f.y, text: p.guard }); this.mech?.won?.(this, p.guard); if (p.guard === `${this.zone.id}/wing`) { this.note(`${WINGS[this.zone.id].fell}`, 'place'); for (const q of this.foes) if (q.boss && q.state === 'sleep') q.hp = this.bossFull(q); } }
     }
   }

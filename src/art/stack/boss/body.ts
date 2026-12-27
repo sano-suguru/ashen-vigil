@@ -3,9 +3,9 @@
 import { Model, Part, add, laid, lerp3, type Mat, type Ramp, type V3 } from '../kit';
 import { Arm, mul, norm } from '../arms';
 
-export type BossPose = 'walk' | 'attack' | 'sweep' | 'chop' | 'slam' | 'guard' | 'kneel' | 'rise' | 'run' | 'rear' | 'stomp' | 'bash' | 'heave' | 'grab' | 'horn' | 'crouch' | 'chain' | 'trail' | 'call' | 'leap' | 'hang' | 'spill' | 'stagger' | 'down';
+export type BossPose = 'idle' | 'walk' | 'attack' | 'sweep' | 'chop' | 'slam' | 'guard' | 'kneel' | 'rise' | 'run' | 'rear' | 'stomp' | 'bash' | 'heave' | 'grab' | 'horn' | 'crouch' | 'chain' | 'trail' | 'call' | 'leap' | 'hang' | 'spill' | 'stagger' | 'down';
 /** 主の絵。n は姿ごとの枚数で、書かない姿は attack で描く。打つ姿は 0 構え始め・1 溜め切り・2 当たる瞬間・3 振り抜き。 */
-export interface BossArt { r: number; half: number; height: number; mats: Mat[]; n: Partial<Record<BossPose, number>>; make(m: Model, pose: BossPose, f: number): void; /** down を、立った姿を寝かせて作る。 */ laid?: number }
+export interface BossArt { display?: number; r: number; half: number; height: number; mats: Mat[]; n: Partial<Record<BossPose, number>>; make(m: Model, pose: BossPose, f: number): void; /** down を、立った姿を寝かせて作る。 */ laid?: number }
 
 export const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
 /** 1 段目から順に、素材の表を作る。番号は arms.ts の素材（1..31）と重ならない 32 から。 */
@@ -83,8 +83,11 @@ export class Body {
 /** 主の立体を作る（姿ごとにキャッシュする）。 */
 const models = new Map<string, Model>();
 export function bossModel(id: string, a: BossArt, pose: BossPose, f: number): Model {
-  const key = `${id}:${pose}:${f}`; let m = models.get(key); if (m) return m;
+  const key = `${id}:${pose}:${f}`; let m = models.get(key);
+  if (m) { models.delete(key); models.set(key, m); return m; }
   m = new Model(a.r, a.mats, a.half, a.height); a.make(m, pose, f);
   if (pose === 'down' && a.laid) m = laid(m, a.laid);
+  // 土地を越えて全姿勢の三次元配列を抱え込まない。焼いた絵は別のキャッシュに残る。
+  if (models.size >= 42) models.delete(models.keys().next().value!);
   models.set(key, m); return m;
 }

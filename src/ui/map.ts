@@ -23,6 +23,10 @@ const MARKS: Record<string, (p: Pix) => void> = {
   lost: (p) => { p.fill(3, 4, 5, 8, () => 0xe8dcc0); p.flame(4, 3.4, 3.6, 3, 2, T.gold); },
   lamp: (p) => { p.flame(4.5, 8, 8, 6, 1, T.gold); },
   man: (p) => { p.fill(1, 0, 3, 1, () => 0xe0bc94); p.fill(0, 2, 4, 4, (x, y) => (y < 4 && (x === 0 || x === 4) ? -1 : 0x6f9cc0)); }, // 隅の地図の人。広げた地図の絵のままだと、集まった所で重なる
+  spoor: (p) => {
+    p.fill(1, 1, 7, 7, (x, y) => Math.abs(x - 4) + Math.abs(y - 4) < 4.6 && Math.abs(x - 4) + Math.abs(y - 4) > 2.1 ? 0xffca67 : 0);
+    p.fill(3, 3, 5, 5, () => 0x942a1a);
+  },
   foe: (p) => { p.fill(0, 0, 2, 2, () => 0xd0412c); },
   horde: (p) => { p.poly([[4, 0.6], [8, 7.6], [0.2, 7.6]], T.blood, 0.62); p.set(4, 3, 0xffe8c0); p.set(4, 4, 0xffe8c0); p.set(4, 6, 0xffe8c0); },
 };
@@ -97,6 +101,7 @@ export class MapView {
     const put = (x: number, y: number, id: string, clamp = false): void => { const m = mark(id), r = m.width / 2; let X = (x * k - x0) * s, Y = (y * k - y0) * s; if (clamp) { X = Math.max(r, Math.min(W - r, X)); Y = Math.max(r, Math.min(W - r, Y)); } ctx.drawImage(m, Math.round(X - r), Math.round(Y - r)); };
     for (const q of z.spots) if (this.known(q.x, q.y) && spotShown(g, q)) put(q.x, q.y, !big && q.kind === 'npc' ? 'man' : spotMark(q.kind));
     for (const p of z.portals) if (this.known(p.x, p.y)) put(p.x, p.y, p.look);
+    if (g.sighting && (big || this.known(g.sighting.x, g.sighting.y))) put(g.sighting.x, g.sighting.y, 'spoor', big);
     for (const h of openHunts(g)) if (h.land === z.id) { const m = z.mark(h.at); put(m.x, m.y, 'hunt', true); }
     if (g.lost?.zone === z.id) put(g.lost.x, g.lost.y, 'lost', true);
     if (z.id === 'home') { const l = z.mark('lamp'); put(l.x, l.y, 'lamp', true); if (g.plan && g.plan.day - g.day <= 1) for (const r of !g.horde ? g.plan.roads : g.horde.lull > 0 ? nextRoads(g.horde) : g.horde.roads) { const e = z.mark(`road${r}`); put(e.x, e.y, 'horde', true); } }

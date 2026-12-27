@@ -35,7 +35,17 @@ export const FIRST: Record<Family, readonly string[]> = {
   bow: ['drill', 'fan', 'bank', 'fork', 'salvo'], rite: ['hound', 'relay', 'conduit', 'satellites', 'beacon'],
 };
 
-const spoils: Record<string, readonly string[]> = {
+export const TROPHY: Record<string, readonly string[]> = {
+  harrow: ['giant', 'cleave', 'razor', 'scissor', 'drill', 'quake', 'brace', 'satellites'],
+  keel: ['harpoon', 'hook', 'snatch', 'tripwire', 'ferry', 'disarm', 'toss'],
+  kiln: ['batter', 'bank', 'rift', 'furnace', 'spit', 'retort', 'echo', 'rubble'],
+  shrinebearer: ['bellrope', 'gong', 'exchange', 'return', 'hew', 'conduit', 'javelin', 'pursuit'],
+};
+export const spoils: Record<string, readonly string[]> = {
+  rat: ['quack', 'bloom', 'contagion'], gleaner: ['hook', 'scissor', 'cleave'], pavise: ['salvo', 'drill', 'reflect'],
+  leech: ['bite', 'slip', 'martyr'], stilt: ['plunge', 'stake', 'javelin'], boglight: ['relay', 'ferry', 'slip', 'beacon'],
+  kite: ['plunge', 'rubble', 'spines'], coal: ['brand', 'flame', 'furnace'], climber: ['hook', 'harpoon', 'load'],
+  hand: ['cross', 'quarry', 'satellites'], penitent: ['retort', 'martyr', 'rearguard'], organ: ['gong', 'echo', 'conduit'],
   archer: ['fan', 'plunge', 'salvo', 'tripwire', 'drill'], deadknight: ['retort', 'reflect', 'disarm', 'brace'],
   wraith: ['double', 'molt', 'ferry', 'echo'], hanged: ['snatch', 'hook', 'harpoon', 'mourner'],
   beetle: ['quarry', 'anchored', 'spines', 'rubble'], armor: ['bank', 'toss', 'stake', 'giant'],
