@@ -48,6 +48,7 @@ export type SfxName =
   | 'tension' | 'skitter' | 'air_pipe' | 'grain_cut'
   | 'buckler'
   | 'ricochet'
+  | 'mirror_crack' | 'lid' | 'coin_edge'
   | 'pendulum' | 'verdict' | 'bell_fall' | 'tempered'
   | 'coopers_hoop' | 'backwash' | 'bellows' | 'filter' | 'sucker' | 'blood_pull'
   | 'seal_stamp' | 'ruling' | 'spill' | 'sip' | 'brass_bowl' | 'snuff' | 'falling_glass'
@@ -1203,6 +1204,35 @@ export class AudioEngine {
         this.noise(v, { start: 0.033, dur: 0.15, type: 'bandpass', f0: 2400, f1: 540, q: 1.2, gain: 0.53, attack: 0.014 });
         this.clang(v, 0.113, 365 * r, 0.13, 0.11);
         for (const start of [0, 0.032, 0.14]) this.noise(v, { start, dur: 0.14, type: 'lowpass', f0: 1300, f1: 200, q: 1.25, gain: 1.2 - start * 4, attack: 0.003 });
+        break;
+      }
+      case 'lid': {
+        const v = this.voice(bus, o, rv(0.21), lp);
+        this.noise(v, { type: 'bandpass', f0: 530, f1: 198, q: 2, dur: 0.13, gain: 0.94, attack: 0.046 });
+        for (const start of [0.073, 0.13]) {
+          const k = start > 0.1 ? 0.47 : 1;
+          this.tone(v, { type: 'triangle', f0: 184 * r, f1: 63 * r, start, dur: 0.156, gain: 0.51 * k, attack: 0.002 });
+          this.noise(v, { type: 'lowpass', f0: 3240, f1: 93, q: 1.43, start, dur: 0.116, gain: 1.35 * k, attack: 0.003 });
+        }
+        this.clang(v, 0.154, 886 * r, 0.13, 0.14);
+        break;
+      }
+      case 'mirror_crack': {
+        const v = this.voice(bus, o, rv(0.33), lp);
+        this.noise(v, { type: 'bandpass', f0: 4650, f1: 447, q: 0.96, dur: 0.29, gain: 1.07, attack: 0.002 });
+        for (let i = 0; i < 14; i++) {
+          const start = (i * i + i) * 0.0021, f = (1607 + 2245 * Math.abs(Math.cos(i * 3.77))) * r;
+          this.tone(v, { type: 'sine', f0: f, f1: f * 0.953, start, dur: 0.183, gain: 0.134 - 0.007 * i, attack: 0.002 });
+          this.noise(v, { type: 'bandpass', f0: f, f1: 1900, q: 4, start, dur: 0.048, gain: 0.61, attack: 0.006 });
+        }
+        break;
+      }
+      case 'coin_edge': {
+        const v = this.voice(bus, o, rv(0.19), lp);
+        for (const start of [0, 0.049]) {
+          this.noise(v, { type: 'bandpass', f0: start ? 2053 : 541, f1: start ? 249 : 2314, q: 1.6, start, dur: 0.16, gain: 1.32, attack: 0.01 });
+          this.clang(v, start + 0.046, (start ? 1243 : 1013) * r, 0.34, 0.165);
+        }
         break;
       }
       case 'pendulum': {

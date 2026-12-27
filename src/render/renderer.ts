@@ -19,6 +19,8 @@ import { rebound } from '../game/ballistics';
 import { siegeLines, wetGround } from './siege';
 import { traces } from './traces';
 import { furrow, pitCel } from './earth-art';
+import { shieldFacing } from '../game/shield';
+import { bierCel, mirrorCel, coinCel } from './retinue-art';
 import { ironCel, ironRing } from './iron-art';
 import { leech, rollingKeg, sieve } from './alchemy-art';
 import { prayerCel } from './votives';
@@ -725,6 +727,20 @@ export class Renderer {
     const { cam } = this;
     // 主人公のすぐ手前の煙は薄くし、煙の中でも姿を見失わないようにする。
     const h = g.hero, hy = cam.flatY(h.x, h.y), veil = (x: number, y: number): boolean => { const d = cam.flatY(x, y) - hy; return d > 0 && d < 46 && (x - h.x) ** 2 + (y - h.y) ** 2 - d * d < 34 * 34; };
+    const { biers, mirror } = g.relics.retinue;
+    for (const b of biers) if (b.age >= 0) out.push({ key: cam.flatY(b.x, b.y) - 2, draw: () => {
+      this.blob(b.x, b.y, 16, 0.29);
+      this.stamp(bierCel(cam.angle + b.a, b.spent), b.x, b.y, 5 + 1.4 * Math.sin(b.age * 17), veil(b.x, b.y) ? 0.52 : 0.91);
+    } });
+    if (mirror) {
+      const a = shieldFacing(h), x = h.x - 23 * Math.cos(a), y = h.y - 23 * Math.sin(a);
+      out.push({ key: cam.flatY(x, y), draw: () => {
+        this.stamp(mirrorCel(a + cam.angle, time), x, y, h.z + 15, Math.min(1, mirror.t * 2) * (veil(x, y) ? 0.64 : 0.98));
+      } });
+    }
+    if (g.gear.weapon?.unique === 'pricetag' && g.relics.tolls && g.buffed('credit')) {
+      out.push({ key: hy + 5, draw: () => this.stamp(coinCel(g.relics.tolls), h.x, h.y, h.z + 39) });
+    }
     const { bell, tongue, shoes, splints } = g.relics.iron;
     if (bell) out.push({ key: cam.flatY(bell.x, bell.y) + 2, draw: () => {
       this.stamp(ironCel('judge', time), bell.x, bell.y, 45 + 12 * bell.t, 0.92);

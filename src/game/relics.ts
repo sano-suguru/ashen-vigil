@@ -6,6 +6,7 @@ import type { Foe, Hit } from './types';
 import { arc, circle, line, strike } from './combat';
 import { hypot } from '../core/math';
 import { FOES } from './foes';
+import { Retinue } from './retinue';
 import { Earth } from './earth';
 import { Iron } from './iron';
 import { Alchemy } from './alchemy';
@@ -19,6 +20,7 @@ export class Relics {
   alchemy = new Alchemy();
   iron = new Iron();
   earth = new Earth();
+  retinue = new Retinue();
   walls: RelicWall[] = [];
   swords: Blade[] = [];
   tolls = 0;
@@ -124,6 +126,7 @@ export function relicCast(c: Cast): void {
   }
   g.relics.prayers.cast(c);
   g.relics.iron.cast(c);
+  if (id === 'lunge') g.relics.retinue.march(c);
   if (P.f.has('blades')) {
     const swords = g.relics.swords.splice(0);
     for (const [i, blade] of swords.entries()) {
@@ -166,15 +169,19 @@ export function relicCast(c: Cast): void {
     const total = g.relics.tolls;
     g.relics.tolls = (total + 1) % 3;
     if (total === 2) {
-      // 質流れの剣。三度目の踏み込みで残る二筋の切り口が交わる。
-      for (const sign of [-1, 1]) {
-        const d = dir + sign * 0.88, bx = x + Math.cos(dir) * 68 - Math.cos(d) * 58, by = y + Math.sin(dir) * 68 - Math.sin(d) * 58;
-        g.after(0.18, () => {
-          strike(g, line(bx, by, d, 116, 13), { type: 'cut', dmg: wp * 2.2, far: true, bleed: wp * 0.25, poise: 26 });
-          g.fx({ k: 'ray', x: bx, y: by, r: 116, a: d, type: 'cut' });
-        });
-      }
-    } else g.gainSpirit(6);
+      // 質流れの剣。止められたときも実際に踏んだ所で交わり、壁裏に届かない。
+      const act = h.act;
+      g.after(0.12, () => {
+        if (h.act !== act || h.dead > 0) return;
+        for (const sign of [-1, 1]) {
+          const d = dir + sign * Math.PI / 4, bx = h.x - Math.cos(d) * 58, by = h.y - Math.sin(d) * 58;
+          strike(g, line(bx, by, d, 116, 13), { type: 'cut', dmg: wp * 2.2, far: true, bleed: wp * 0.25, poise: 26 }, { from: h });
+          g.fx({ k: 'pawn', art: 'copperEdge', x: bx, y: by, r: 116, a: d, type: 'cut' });
+        }
+      });
+    } else {
+      g.gainSpirit(6); g.buff('credit', 2.3);
+    }
   }
   if (P.f.has('pyrewalk')) {
     g.after(0.42, () => {

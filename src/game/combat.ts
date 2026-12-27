@@ -160,6 +160,7 @@ export function hurtHero(g: Game, raw: number, type: Wound, fx: number, fy: numb
   const hard = HARDNESS[g.hard], lvl = o.foe?.level ?? g.zoneLevel();
   let d = raw * hard.dmg * (1 + g.depth * DEPTH.dmg) * (1 + st.taken / 100);
   const incoming = o.incoming ?? Math.atan2(fy - h.y, fx - h.x);
+  if (!o.dot && !g.parry && (o.incoming !== undefined || fx !== h.x || fy !== h.y) && g.relics.retinue.shatter(g, incoming)) return true;
   const guard = !o.dot && (o.incoming !== undefined || fx !== h.x || fy !== h.y) && facesShield(g, Math.cos(incoming), Math.sin(incoming));
   if (o.dot) d *= 1 - Math.min(0.6, st.resist / 100);
   else {

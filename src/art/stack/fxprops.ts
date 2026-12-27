@@ -167,3 +167,30 @@ export function anvilModel(): Model {
     return m;
   });
 }
+
+/** 葬列の空棺。先は足元へ狭まり、納めた棺にだけ十字を留めた蓋がかぶさる。 */
+export function bierModel(full: boolean): Model {
+  return once(`bier|${full}`, () => {
+    const m = new Model(1, M([0x593728, 0x372016, 0x946747, 0x171315, 0x504337, 0xcb9547, 0xe8d6bc]), 25, 18);
+    const width = (x: number) => x < -9 ? 10 + (x + 9) * 0.46 : 10 - (x + 9) * 0.153;
+    m.fill(Part.Body, [-18, -10, 3], [18, 10, 14], (x, y, z) => {
+      const d = width(x) - Math.abs(y);
+      if (d < 0) return 0;
+      if (z > 12) {
+        if (!full) return 0;
+        if (Math.abs(y) < 1.25 && x > -13 && x < 10 || Math.abs(x + 7) < 1.1 && Math.abs(y) < 6) return 7;
+        return d < 1 || Math.abs(x) > 17 ? 3 : Math.floor(y + 10) % 4 ? 1 : 2;
+      }
+      if (d < 1.6 || Math.abs(x) > 16.5) {
+        if (Math.abs(Math.abs(x) - 10) < 1.4) return z > 10 ? 6 : 5;
+        return z > 11 ? 3 : z > 7 ? 1 : 2;
+      }
+      return z < 5 ? 4 : 0;
+    });
+    for (const side of [-1, 1]) {
+      m.cap(Part.ArmL, [-23, 5 * side, 3], [23, 5 * side, 3], 1.6, 2);
+      for (const x of [-10, 10]) m.ell(Part.ItemL, [x, side * width(x), 8], 1.6, 1.5, 1.2, 6);
+    }
+    return m;
+  });
+}

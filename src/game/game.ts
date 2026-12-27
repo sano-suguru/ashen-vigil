@@ -275,6 +275,7 @@ export class Game {
     this.relics.prayers.tick(this, dt);
     this.relics.alchemy.tick(this, dt);
     this.relics.iron.tick(this, dt);
+    this.relics.retinue.tick(this, dt);
     if (this.relics.earth.pit) this.relics.earth.tick(this, dt);
     if (this.queue.length) { const due = this.queue; let any = false; for (const q of due) { q.t -= dt; if (q.t <= 0) any = true; } if (any) { this.queue = due.filter((q) => q.t > 0); for (const q of due) if (q.t <= 0) q.f(); } }
     if (this.spans.length) { for (const s of this.spans) { s.t -= dt; s.f(); } this.spans = this.spans.filter((s) => s.t > 0); }

@@ -29,6 +29,9 @@ function cast(id: string, set: (g: Game) => void = () => undefined, ticks = 200)
   const parts: string[] = [], d0 = g.tally.dealt;
   for (let i = 0; i < ticks; i++) {
     const { seal, lamps } = g.relics.prayers;
+    const { mirror, biers } = g.relics.retinue;
+    if (mirror) parts.push(`背の鏡${mirror.t}`);
+    for (const p of biers) parts.push(`棺${p.age}/${p.x}/${p.y}/${p.spent}`);
     const { tongue, chain, bell, shoes, splints } = g.relics.iron;
     if (shoes) parts.push(`鉄靴${shoes.steps}/${shoes.still}`);
     if (tongue) parts.push(`振り子${tongue.d}/${tongue.t}`);
