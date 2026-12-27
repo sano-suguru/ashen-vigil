@@ -152,8 +152,9 @@ export class Ui {
       text(s.key, keys[i]);
       const ammo = id === 'hurl' && g.params[i] ? quiver(g, g.params[i]!) : undefined;
       const ready = ammo && ammo.n >= ammo.max;
-      const lit = id === 'orbit' && g.lit();
-      text(s.n, ammo ? `${ammo.n}/${ammo.max}` : lit ? (g.orbs.some(o => o.watch?.ready) ? '移' : '放') : '');
+      const command = g.relics.dead.command(g, id);
+      const lit = !!command || id === 'orbit' && g.lit();
+      text(s.n, ammo ? `${ammo.n}/${ammo.max}` : command || (lit ? (g.orbs.some(o => o.watch?.ready) ? '移' : '放') : ''));
       cls(s.e, 'on', !!ready || lit || id === 'shroud' && !!g.toggles.shroud);
       if (!q) { s.cd.style.height = '0'; cls(s.e, 'no', false); return; }
       const P = g.params[i], cd = h.cds[id] ?? 0, full = Math.max(0.4, P?.cd ?? 1);

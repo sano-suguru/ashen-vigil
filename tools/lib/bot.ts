@@ -188,14 +188,24 @@ export class Bot {
       // 衣は、まわりの敵が腐りきった頃に脱いで弾けさせる。灯は、痩せてきたら投げつける。
       if (g.toggles[q.id]) { if (near(3) && g.tick - this.worn > 210) { this.worn = g.tick; return g.tick % 2 ? 1 << i : 0; } continue; }
       if (q.id === 'shroud') this.worn = g.tick;
-      if (q.id === 'orbit' && g.lit()) { if (gap < 240 && sees && (g.orbs[0].t > 3.5 || g.orbs[0].fuel.reduce((a, b) => a + b, 0) <= g.orbs[0].n * 2)) return g.tick % 2 ? 1 << i : 0; continue; }
+      if (q.id === 'orbit' && g.lit()) {
+        const o = g.orbs.find(o => !o.satellite && o.fuel.some(v => v > 0))!;
+        if (gap < 240 && sees && (o.watch?.ready && o.t > 1.2 || o.t > 3.5 || o.fuel.reduce((a, b) => a + b, 0) <= o.n * 2)) return g.tick % 2 ? 1 << i : 0;
+        continue;
+      }
+      if (g.relics.dead.command(g, q.id)) {
+        const { ribs, twin } = g.relics.dead;
+        if (ribs && gap < 178 && sees && (ribs.life < 0.7 || gap < 48 && !g.shots.some(s => s.team === 'foe'))) return g.tick % 2 ? 1 << i : 0;
+        if (twin && gap < 51 && twin.a.t > 0.6 && hypot(twin.a.x - f.x, twin.a.y - f.y) > 108) return g.tick % 2 ? 1 << i : 0;
+        continue;
+      }
       if (!s.tags.includes('self') && (gap > r || !sees)) continue;
       if (s.tags.includes('self') && gap > 74) continue;
       switch (q.id) {
         case 'volley': if (gap > 110 && crowd < 4) continue; break; // 扇に散るので、離れた一体には貫き矢を使う
         case 'vault': if (gap > 55 || !this.threat(h.x, h.y)) continue; break;
         case 'riposte': { const t = this.threat(h.x, h.y); if (!t || t.dur - t.t > 0.3) continue; break; }
-        case 'raise': if (!g.corpses(h.x, h.y, 200).length || g.allies.filter((a) => a.kind === 'thrall').length >= 4 || h.hp < g.stats.hp * 0.55) continue; break;
+        case 'raise': if (!g.corpses(h.x, h.y, 200).length || g.allies.filter((a) => a.kind === 'thrall').length >= (P.f.has('crown') ? 9 : 5) || h.hp < g.stats.hp * 0.55) continue; break;
         case 'corpseburst': if (!g.corpses(f.x, f.y, 70).length) continue; break;
         case 'lance': if (h.hp < g.stats.hp * 0.5) continue; break;
         case 'warcry': case 'rain': case 'keg': case 'orbit': case 'tremor': if (crowd < 3 && f.rank < 2) continue; break;

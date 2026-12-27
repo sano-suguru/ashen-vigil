@@ -280,6 +280,7 @@ export class Game {
     this.relics.retinue.tick(this, dt);
     this.relics.archery.tick(this, dt);
     this.relics.rites.tick(this, dt);
+    this.relics.dead.tick(this, dt);
     if (this.relics.earth.pit) this.relics.earth.tick(this, dt);
     if (this.queue.length) { const due = this.queue; let any = false; for (const q of due) { q.t -= dt; if (q.t <= 0) any = true; } if (any) { this.queue = due.filter((q) => q.t > 0); for (const q of due) if (q.t <= 0) q.f(); } }
     if (this.spans.length) { for (const s of this.spans) { s.t -= dt; s.f(); } this.spans = this.spans.filter((s) => s.t > 0); }
@@ -379,12 +380,15 @@ export class Game {
     const mark = this.allies.length && this.focusT > 0 ? this.foes.find((f) => f.id === this.focus && f.state !== 'dead' && !f.hidden) : undefined;
     for (const a of this.allies) {
       a.t += dt; a.poseT += dt;
-      if (a.kind === 'decoy') continue;
+      if (a.hp <= 0 || a.t >= a.life || a.kind === 'decoy') continue;
       if (a.cd > 0) a.cd -= dt;
       a.moving = false;
-      const f = mark && hypot(mark.x - a.x, mark.y - a.y) < 340 ? mark : this.nearest(a.x, a.y, 96), dh = hypot(h.x - a.x, h.y - a.y);
+      const dh = hypot(h.x - a.x, h.y - a.y);
+      const aim = a.quarry;
+      if (aim && (a.t > 4 || aim.state === 'dead' || aim.hidden || hypot(aim.x - a.x, aim.y - a.y) > 196 || !this.zone.sees(a.x, a.y, aim.x, aim.y))) delete a.quarry;
+      const f = dh >= 420 ? null : a.quarry ?? (mark && hypot(mark.x - a.x, mark.y - a.y) < 340 && this.zone.sees(a.x, a.y, mark.x, mark.y) ? mark : this.nearest(a.x, a.y, 96));
       let tx = h.x, ty = h.y, stop = 46;
-      if (f && dh < 420) { tx = f.x; ty = f.y; stop = a.reach + f.r - 4; }
+      if (f) { tx = f.x; ty = f.y; stop = a.reach + f.r - 4; }
       const dx = tx - a.x, dy = ty - a.y, d = hypot(dx, dy);
       if (a.pose === 'attack' && a.poseT < a.poseDur) continue;
       a.pose = 'idle';
@@ -392,7 +396,7 @@ export class Game {
         a.heading = Math.atan2(dy, dx);
         if (a.cd <= 0) {
           a.cd = a.kind === 'shade' ? 1.1 : 0.95; a.pose = 'attack'; a.poseT = 0; a.poseDur = 0.45;
-          this.after(0.2, () => { if (a.hp > 0) strike(this, { shape: 'arc', x: a.x, y: a.y, dir: a.heading, r: a.reach + 10, w: 2 }, a.hit); });
+          this.after(0.2, () => { if (a.hp > 0 && a.t < a.life && this.allies.includes(a)) strike(this, { shape: 'arc', x: a.x, y: a.y, dir: a.heading, r: a.reach + 10, w: 2 }, a.hit); });
         }
         continue;
       }
@@ -410,7 +414,7 @@ export class Game {
       for (const a of gone) {
         fallen(this, a);
         this.fx({ k: 'allygone', x: a.x, y: a.y, text: a.kind });
-        if (a.kind === 'thrall' && this.flag('thrallburst')) { this.fx({ k: 'gore', x: a.x, y: a.y, r: 60, type: 'taint' }); strike(this, circle(a.x, a.y, 60), { dmg: a.hit.dmg * 1.8, type: 'taint', far: true, push: 120, poise: 26 }, { los: false }); }
+        if (a.role === 'king') this.relics.dead.inherit(this, a);
       }
     }
   }
@@ -442,6 +446,7 @@ export class Game {
       end ||= stopped;
       if (!end && this.relics.alchemy.catchShot(this, s)) { s.life = -1; gone = true; continue; }
       if (!end && reflectShot(this, s)) continue;
+      if (!end && this.relics.dead.block(this, s)) { s.life = -1; gone = true; continue; }
       // 矢を止める物そのものが狙いの時も、当たった所の仕掛けを動かす。
       if (s.team === 'hero' && !s.hit.hazard) {
         if (s.hit.basic || this.mech?.blow) this.landHit(circle(s.x, s.y, s.r), s.hit, s);
@@ -539,17 +544,17 @@ export class Game {
         // 一枚の布を無期限の自動攻撃にしない。衣を外したらそこで切れる。
         if (!this.flag('shroudEats')) { delete this.toggles[k]; continue; }
         if ((this.works.eat = (this.works.eat ?? 1.4) - dt) <= 0) {
-          const b = this.corpses(h.x, h.y, t.r + 30)[0];
+          const b = this.corpses(h.x, h.y, t.r + 30).find(b => this.zone.sees(h.x, h.y, b.x, b.y));
           if (!b) { this.shed(); continue; }
           this.takeCorpse(b); this.works.eat = 2;
-          this.fx({ k: 'vanish', x: b.x, y: b.y });
+          this.relics.dead.feed(this, b);
         }
       }
       if (t.hp) {
         h.hp = Math.max(1, h.hp - this.stats.hp * t.hp * dt);
         if (h.hp <= 1 && k === 'shroud') { this.shed(); continue; }
       }
-      if ((t.tick -= dt) <= 0) { t.tick = 0.45; for (const f of this.foesNear(h.x, h.y, t.r + 20)) if (f.state !== 'dead' && f.state !== 'sleep' && hypot(f.x - h.x, f.y - h.y) < t.r + f.r) hitFoe(this, f, { ...t.hit, far: true, stop: 0, quiet: true }, h.x, h.y); }
+      if ((t.tick -= dt) <= 0) { t.tick = 0.45; for (const f of this.foesNear(h.x, h.y, t.r + 20)) if (f.state !== 'dead' && f.state !== 'sleep' && hypot(f.x - h.x, f.y - h.y) < t.r + f.r && this.zone.sees(h.x, h.y, f.x, f.y)) hitFoe(this, f, { ...t.hit, far: true, stop: 0, quiet: true }, h.x, h.y); }
     }
   }
 
@@ -743,7 +748,7 @@ export class Game {
   shed(): void {
     const t = this.toggles.shroud, h = this.hero; if (!t) return;
     delete this.toggles.shroud;
-    for (const f of this.foesNear(h.x, h.y, t.r * 1.15 + 20)) if (f.state !== 'dead' && f.rotT > 0 && f.rot > 0 && hypot(f.x - h.x, f.y - h.y) < t.r * 1.15 + f.r) { const d = f.rot * f.rotT * 0.8 + t.hit.dmg; f.rot = 0; f.rotT = 0; this.fx({ k: 'gore', art: 'shadowBurst', x: f.x, y: f.y, r: 30, type: 'taint' }); hitFoe(this, f, { dmg: d, type: 'taint', far: true, skill: 'shroud', push: 80, poise: 26, stop: 3 }, h.x, h.y); }
+    for (const f of this.foesNear(h.x, h.y, t.r * 1.15 + 20)) if (f.state !== 'dead' && f.rotT > 0 && f.rot > 0 && hypot(f.x - h.x, f.y - h.y) < t.r * 1.15 + f.r && this.zone.sees(h.x, h.y, f.x, f.y)) { const d = f.rot * f.rotT * 0.8 + t.hit.dmg; f.rot = 0; f.rotT = 0; this.fx({ k: 'gore', art: 'shadowBurst', x: f.x, y: f.y, r: 30, type: 'taint' }); hitFoe(this, f, { dmg: d, type: 'taint', far: true, skill: 'shroud', push: 80, poise: 26, stop: 3 }, h.x, h.y); }
   }
   toggle(name: string, o: { r: number; hit: Hit; hp: number }): void { this.toggles[name] = { ...o, tick: 0 }; }
   shoot(o: Omit<Shot, 'id' | 't' | 'back' | 'seen'>): Shot { const s: Shot = { ...o, id: this.nextId(), t: 0, back: false, seen: new Set() }; this.shots.push(s); return s; }
@@ -797,15 +802,17 @@ export class Game {
   lob(x0: number, y0: number, x1: number, y1: number, look: string, done: () => void): void { const d = hypot(x1 - x0, y1 - y0); this.lobs.push({ x0, y0, x1, y1, t: 0, dur: 0.14 + d / 900, look, done }); }
   foeLob(_f: Foe, x: number, y: number, look: string, t: number, done: () => void): void { this.lobs.push({ x0: _f.x, y0: _f.y, x1: x, y1: y, t: 0, dur: t, look, done }); }
   keg(x: number, y: number, t: number, fire: Keg['fire'], loose = false): void { this.kegs.push({ id: this.nextId(), x, y, t, fire, loose }); }
-  summon(kind: string, x: number, y: number, life: number, hit: Hit, hp: number): void {
+  summon(kind: string, x: number, y: number, life: number, hit: Hit, hp: number, role?: Ally['role']): Ally {
     const p = this.zone.near(x, y, 5);
     if (kind === 'shade' || kind === 'thrall') {
       const family = this.allies.filter(a => a.kind === kind);
       if (family.length >= (kind === 'shade' ? 5 : 9)) this.allies.splice(this.allies.indexOf(family[0]), 1);
     }
-    if (kind === 'decoy') this.allies = this.allies.filter((a) => a.kind !== 'decoy' || a.t < 0.05);
-    this.allies.push({ id: this.nextId(), kind, x: p.x, y: p.y, heading: this.hero.aim, hp, max: hp, t: 0, life, hit: { ...hit, far: true }, cd: 0.3, pose: kind === 'thrall' ? 'emerge' : 'idle', poseT: 0, poseDur: 0.5, moving: false, walk: 0, speed: kind === 'shade' ? 118 : 96, reach: kind === 'shade' ? 38 : 26, r: 7 });
+    if (kind === 'decoy') this.allies = this.allies.filter((a) => a.kind !== 'decoy' || a.role !== role);
+    const a: Ally = { id: this.nextId(), kind, ...(role ? { role } : {}), x: p.x, y: p.y, heading: this.hero.aim, hp, max: hp, t: 0, life, hit: { ...hit, far: true }, cd: 0.3, pose: kind === 'thrall' ? 'emerge' : 'idle', poseT: 0, poseDur: 0.5, moving: false, walk: 0, speed: kind === 'shade' ? 118 : 96, reach: kind === 'shade' ? 38 : 26, r: 7 };
+    this.allies.push(a);
     this.fx({ k: 'summon', x: p.x, y: p.y, text: kind });
+    return a;
   }
   /** 主の大技が、立っている物（絞首台・柱など）を折る。折った数を返す。 */
   smash(s: Shape): number {

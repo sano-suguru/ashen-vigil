@@ -339,6 +339,8 @@ export interface Tell {
 }
 
 export interface Ally {
+  role?: 'twin' | 'beacon' | 'double' | 'king' | 'heir' | 'wing';
+  quarry?: Foe;
   id: number;
   kind: string;
   x: number;

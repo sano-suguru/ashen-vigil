@@ -129,7 +129,7 @@ export function dodgeStart(g: Game, dir: number, len: number): { dir: number; re
     strike(g, circle(x, y, 58), { type: 'pierce', dmg: g.stats.wpn * 0.4, root: 1.2, far: true });
     g.fx({ k: 'roots', x, y, r: 58 });
   }
-  if (on(g, 'double') && ready(g, 'double', 4)) g.summon('decoy', x, y, 2, { dmg: 0, type: 'taint' }, g.stats.hp * 0.16);
+  if (on(g, 'double') && ready(g, 'double', 4)) g.summon('decoy', x, y, 2, { dmg: 0, type: 'taint' }, g.stats.hp * 0.16, 'double');
   if (on(g, 'molt') && (st.burn > 0 || st.rot > 0)) {
     const fire = st.burn > 0, wp = g.stats.wpn;
     g.patch(fire ? 'fire' : 'rot', x, y, 37, 3, { dmg: wp * 0.24, burn: fire ? wp * 0.35 : 0, rot: st.rot > 0 ? wp * 0.15 : 0, type: fire ? 'fire' : 'taint' }, 0.5);

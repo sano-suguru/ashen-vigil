@@ -27,6 +27,7 @@ import { shieldFacing } from '../game/shield';
 import { bierCel, mirrorCel, coinCel } from './retinue-art';
 import { ironCel, ironRing } from './iron-art';
 import { leech, rollingKeg, sieve } from './alchemy-art';
+import { funeralCel, ribsCel } from './funeral';
 import { prayerCel } from './votives';
 import { barrierCel, buriedBlade } from './relic-art';
 import { Post, fogMap } from './post';
@@ -777,6 +778,33 @@ export class Renderer {
     const { cam } = this;
     // 主人公のすぐ手前の煙は薄くし、煙の中でも姿を見失わないようにする。
     const h = g.hero, hy = cam.flatY(h.x, h.y), veil = (x: number, y: number): boolean => { const d = cam.flatY(x, y) - hy; return d > 0 && d < 46 && (x - h.x) ** 2 + (y - h.y) ** 2 - d * d < 34 * 34; };
+    const frame = Math.floor(time * 10);
+    const { ribs, paths, twin } = g.relics.dead;
+    if (ribs) for (const side of [-1, 1]) out.push({ key: hy + side, draw: () => {
+      this.stamp(ribsCel(ribs.n, side > 0, frame), h.x, h.y, h.z, Math.min(1, 0.42 + ribs.life));
+    } });
+    if (g.toggles.shroud?.hp === 0) out.push({ key: hy + 1, draw: () => {
+      this.stamp(funeralCel('winding', frame), h.x, h.y, h.z, 0.76);
+    } });
+    for (const a of g.allies) {
+      if (a.role === 'king' && !paths.some(p => p.heir === a && p.age * 1.45 < p.life)) out.push({ key: cam.flatY(a.x, a.y) + 1, draw: () => {
+        this.stamp(funeralCel('diadem', frame), a.x, a.y, 31 + Math.sin(4 * time));
+      } });
+      if (a === twin?.a || a.quarry) out.push({ key: cam.flatY(a.x, a.y) + 1, draw: () => {
+        this.stamp(funeralCel(a.quarry ? 'wing' : 'veil', frame), a.x, a.y, 1, a.quarry ? 0.74 : 0.94);
+      } });
+    }
+    for (const q of paths) {
+      const { from, kind } = q, to = q.heir ?? q.to, t = q.age / q.life, k = Math.min(1, t * 1.45);
+      const x = from.x + (to.x - from.x) * k, y = from.y + (to.y - from.y) * k;
+      const z = (kind === 'inherit' ? 31 : kind === 'charnel' ? 4 : 12) + Math.sin(k * Math.PI) * 13;
+      out.push({ key: cam.flatY(x, y) + 1, draw: () => {
+        const col: Color = kind === 'inherit' ? [240, 190, 99] : kind === 'trade' ? [62, 45, 84] : kind === 'pall' ? [210, 202, 174] : [189, 76, 40];
+        const tail = Math.max(0, k - 0.45);
+        this.stick(from.x + (to.x - from.x) * tail, from.y + (to.y - from.y) * tail, z - 8, x, y, z, col, (kind === 'trade' ? 0.52 : 0.85) * (1 - t), kind === 'trade' ? 3 : 2);
+        if (kind !== 'inherit' || k < 1) this.stamp(funeralCel(kind === 'charnel' ? 'key' : kind === 'inherit' ? 'diadem' : kind === 'trade' ? 'veil' : 'winding', frame), x, y, z, Math.min(1, (1 - t) * 2));
+      } });
+    }
     const { biers, mirror } = g.relics.retinue;
     for (const b of biers) if (b.age >= 0) out.push({ key: cam.flatY(b.x, b.y) - 2, draw: () => {
       this.blob(b.x, b.y, 16, 0.29);

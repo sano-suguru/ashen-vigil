@@ -6,6 +6,7 @@ import type { Foe, Hit } from './types';
 import { circle, line, strike } from './combat';
 import { hypot } from '../core/math';
 import { FOES } from './foes';
+import { Revenants } from './revenants';
 import { Rites } from './rites';
 import { Archery } from './archery';
 import { wings } from './javelins';
@@ -26,6 +27,7 @@ export class Relics {
   retinue = new Retinue();
   archery = new Archery();
   rites = new Rites();
+  dead = new Revenants();
   walls: RelicWall[] = [];
   swords: Blade[] = [];
   tolls = 0;
@@ -181,14 +183,6 @@ export function relicCast(c: Cast): void {
         g.fx({ k: 'blast', x: px, y: py, r: 32, a, type: 'fire' });
       });
     });
-  }
-  if (P.f.has('closeBells')) {
-    for (const sign of [-1, 1]) {
-      const a = dir + sign * Math.PI / 2;
-      const p = g.zone.near(ax + Math.cos(a) * 118, ay + Math.sin(a) * 118, 5);
-      g.summon('shade', p.x, p.y, 14 * P.dur, { dmg: wp, type: 'holy', poise: 22 }, g.stats.hp * 0.34);
-      g.fx({ k: 'shaderise', art: 'warden', x: p.x, y: p.y });
-    }
   }
   if (P.f.has('wings')) wings(c);
 }

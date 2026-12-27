@@ -193,7 +193,7 @@ export function aftermath(g: Game, i: number, dir: number, count: number, base: 
     g.orbs = g.orbs.filter(o => !o.satellite);
     g.orbs.push({ t: 0, life: 4, n: 2, r: 38, hit: { type: 'holy', dmg: base * 0.48, far: true, poise: 16 }, seen: new Map(), fuel: [1, 1], look: 'holy', still: null, satellite: true });
   }
-  if (g.flag('v.beacon')) g.summon('decoy', x + c * 84, y + s * 84, 2.4, { type: 'holy', dmg: 0 }, g.stats.hp * 0.15);
+  if (g.flag('v.beacon')) g.summon('decoy', x + c * 84, y + s * 84, 2.4, { type: 'holy', dmg: 0 }, g.stats.hp * 0.15, 'beacon');
 }
 
 /** 命中点を結ぶ。倒した敵をもう一度叩かない。 */
