@@ -18,7 +18,7 @@ import { AIMS, bind, canAim, commission, commissions, forge, forgeCost, smithGif
 import { BUILDS, BUILD_KINDS, MAX_BUILD_LEVEL, upgradeCost } from '../game/builds';
 import { canSave } from '../game/save';
 import { afford, repairAll, repairCost, upgrade } from '../game/base';
-import { hordeKind, nextRoads, roadsTo, pressed } from '../game/hordes';
+import { comingCompany, hordeKind, nextRoads, roadsTo, pressed } from '../game/hordes';
 import { wardbook } from './wardbook';
 import { FIRE_MAX, armed, COST, station } from '../game/kindling';
 import { hourName, DAY_LEN } from '../game/clock';
@@ -168,12 +168,13 @@ export class Ui {
     this.big.hidden = !b && !hd; const bk = hd ? hd.hp / hd.max : b ? b.hp / b.max : 1; this.bigLag = bk > this.bigLag ? bk : Math.max(bk, this.bigLag - real * 0.25); width(this.bigLate, this.bigLag);
     this.fire.hidden = !hd || !g.structs.some(armed);
     if (hd) {
-      text(this.bigName, hordeKind(hd.kind).name);
+      const guest = hd.lull > 0 && comingCompany(hd);
+      text(this.bigName, guest ? `${hordeKind(hd.kind).name}　＋ ${guest.name}` : hordeKind(hd.kind).name);
       width(this.bigFill, hd.hp / hd.max); cls(this.bigFill, 'lamp', true);
       width(this.coals, hd.fire / FIRE_MAX); cls(this.fire, 'dying', hd.fire < 10);
       const left = hd.left.length + hd.coming + g.foes.reduce((n, f) => n + (f.horde && f.state !== 'dead' ? 1 : 0), 0)
         + (hd.bout === hd.bouts.length - 1 && !hd.led ? 1 : 0);
-      text(this.bigNote, hd.lull > 0 ? `次は${roadsTo(nextRoads(hd))}から　あと ${Math.ceil(hd.lull)} 秒　${keyName(k.build)} で備える`
+      text(this.bigNote, hd.lull > 0 ? `次は${roadsTo(nextRoads(hd))}から　あと ${Math.ceil(hd.lull)} 秒${this.building ? '' : `　${keyName(k.build)} で備える`}`
         : `${hd.bout + 1} / ${hd.bouts.length} の寄せ　／　残る死者 ${left}`);
     } else if (b) { text(this.bigName, b.name ?? BOSSES[b.boss!]?.title ?? ''); width(this.bigFill, b.hp / b.max); cls(this.bigFill, 'lamp', false); text(this.bigNote, b.cds.arrived > 0 ? BOSSES[b.boss!].line : ''); }
     // 触れる物の案内。
@@ -543,6 +544,8 @@ export class Ui {
       const q = hordeKind(g.plan.kind), hd = g.horde;
       const roads = !hd ? g.plan.roads : hd.lull > 0 ? nextRoads(hd) : hd.roads;
       signs.push(el('h3', '', key('horde', q.name)), el('div', 'gold', `${roadsTo(roads)}から`), el('div', '', q.hint));
+      const guest = hd && comingCompany(hd);
+      if (guest) signs.push(el('h3', '', `${hd.lull > 0 ? '次の' : ''}増援　${guest.name}`), el('div', 'small', guest.hint));
       if (q.front) {
         const id = q.front.giant;
         signs.push(el('h3', '', key('giant', FOES[id].name)), el('div', 'small', '守り切れば、次のどれかが付いた逸品を得る。'),
@@ -702,7 +705,9 @@ export class Ui {
     const plan = g.plan;
     const next = plan && plan.day - g.day <= 1 ? hordeKind(plan.kind) : null;
     const roads = g.horde?.lull ? nextRoads(g.horde) : plan?.roads ?? [];
-    const sign = next && el('div', 'forecast small', el('b', 'gold', `${next.name}　${roadsTo(roads)}　`), next.hint);
+    const guest = g.horde && comingCompany(g.horde);
+    const sign = next && el('div', 'forecast small', el('b', 'gold', `${next.name}　${roadsTo(roads)}　`), next.hint,
+      guest && el('div', '', el('b', 'gold', `増援　${guest.name}　`), guest.hint));
     this.build.replaceChildren(...(sign ? [sign] : []), palette, info);
   }
 

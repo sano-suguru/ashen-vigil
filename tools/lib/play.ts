@@ -4,7 +4,8 @@ import { Bot, NEW, USED, type Plan } from './bot';
 import { Flow } from '../../src/game/flow';
 import { WORLD, LANDS } from '../../src/game/places';
 import { AIMS, canAim, commission, commissions, forge, forgeCost, temper, temperCost, engrave, affixRoom, buy, wares } from '../../src/game/craft';
-import { afford, build, cannotBuild, repairAll } from '../../src/game/base';
+import { comingCompany, nextRoads } from '../../src/game/hordes';
+import { afford, build, cannotBuild, moveStructure, repairAll } from '../../src/game/base';
 import { BUILDS } from '../../src/game/builds';
 import { buryBoss, settleNamed, talk, choose, usablePortal } from '../../src/game/spots';
 import { SLOTS } from '../../src/game/gear';
@@ -166,10 +167,29 @@ export class Player {
     if (!has('smithy')) return;
     if (!has('herbs')) put('herbs', L.x - 170, L.y - 30);
     const roads = [0, 1, 2].map((i) => { const m = g.zone.mark(`road${i}`); return Math.atan2(m.y - L.y, m.x - L.x); });
-    const want: [BuildKind, number][] = [['spikes', 6], ['ballista', 3], ['firepot', 5], ['holylamp', 2], ['spikes', 12], ['ballista', 6], ['firepot', 9], ['holylamp', 4]];
-    // 人と同じく、武器を打ち直す分は手を付けずに残す。二巡目は、余りがある時だけ足す。
-    const spare = (k: BuildKind, times: number): boolean => Object.entries(forgeCost(g)).every(([m, n]) => g.store[m as 'wood'] - ((BUILDS[k].cost as Record<string, number>)[m] ?? 0) >= n! * times);
-    for (const [j, [k, n]] of want.entries()) while (has(k) < n && spare(k, j < 4 ? 1 : 3)) { const i = has(k), a = roads[i % 3] + (k === 'ballista' ? 0.35 : 0), d = k === 'ballista' ? 95 : k === 'holylamp' ? 120 : 150 + Math.floor(i / 3) * 44; if (!put(k, L.x + Math.cos(a) * d, L.y + Math.sin(a) * d, k === 'ballista' ? roads[i % 3] : 0)) return; }
+    // 人が読める予告だけを使う。今夜の備えが間に合わない時は、次の寄せの前にも置く。
+    const h = g.horde, sign = g.plan && g.plan.day - g.day <= 1 ? g.plan : null;
+    const guest = h && comingCompany(h);
+    const air = sign?.kind === 'crows' || guest?.mix.some(([id]) => id === 'crow');
+    const ghosts = sign?.kind === 'wraiths' || guest?.mix.some(([id]) => id === 'wraith');
+    const dogs = sign?.kind === 'dogs' || sign?.kind === 'hunt';
+    const first: [BuildKind, number][] = air ? [['tower', 3]] : ghosts ? [['holylamp', 4]] : dogs ? [['tower', 1], ['spikes', 4]] : [];
+    const want: [BuildKind, number][] = [...first, ['spikes', 6], ['ballista', 3], ['firepot', 5], ['holylamp', 2],
+      ['tower', 1], ['spikes', 12], ['ballista', 6], ['firepot', 9], ['holylamp', 4], ['tower', 3]];
+    // 打ち直す分を先に取る。ある物の材料が足りなくても、ほかを置ける場合がある。
+    const spare = (k: BuildKind, times: number): boolean => afford(g.store, BUILDS[k].cost)
+      && Object.entries(forgeCost(g)).every(([m, n]) => g.store[m as 'wood'] - ((BUILDS[k].cost as Record<string, number>)[m] ?? 0) >= n! * times);
+    for (const [j, [k, n]] of want.entries()) while (has(k) < n && spare(k, j < first.length + 4 ? 1 : 3)) {
+      const i = has(k), a = roads[i % 3] + (k === 'ballista' ? 0.35 : k === 'tower' ? -0.75 : 0);
+      const d = k === 'ballista' ? 95 : k === 'tower' ? 110 : k === 'holylamp' ? 120 : 150 + Math.floor(i / 3) * 44;
+      if (!put(k, L.x + Math.cos(a) * d, L.y + Math.sin(a) * d, k === 'ballista' ? roads[i % 3] : 0)) break;
+    }
+    if (h && h.lull > 0) {
+      // 寄せの合間に、向きの外れた一基だけを回す。建て直しや資材の追加は行わない。
+      const open = nextRoads(h);
+      const b = g.structs.find(q => q.kind === 'ballista' && q.hp > 0 && open.every(k => Math.cos(q.rot - roads[k]) < 0.25));
+      if (b) moveStructure(g, b, b.x, b.y, roads[open[0]]);
+    }
   }
   /** 今夜の大群を守る（plan があれば、その日の夜まで進める）。 */
   night(): HordeRun | null {

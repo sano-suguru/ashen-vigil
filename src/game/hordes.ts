@@ -1,4 +1,5 @@
 // 大群。毎回違う性格を持ち、前の日に見張りが兆しを告げる。どの守り方にも効かない相手がいる（設計書「拠点と大群」）。
+import { delay, entry, reinforcements, type Company, type Mix } from './retinues';
 import { GIANTS, standingRoom } from './giants';
 import { advanceSiege, siege, UNTIE, type Siege } from './siege';
 import { FIRE_MAX, postsAtDusk } from './kindling';
@@ -15,7 +16,7 @@ export interface HordeKind {
   sign: string;
   hint: string;
   /** 出てくる者と重み。 */
-  mix: readonly (readonly [string, number])[];
+  mix: Mix;
   /** 数の倍率。 */
   n: number;
   /** 一度に来る道の数。 */
@@ -29,7 +30,7 @@ export const HORDES: readonly HordeKind[] = [
   { id: 'herd', name: '帰り道の群れ', sign: '道の先で、砂埃が立っている。足並みは揃っていない。', hint: '数で押してくる。杭の床と油火が効く。', mix: [['zombie', 6], ['skeleton', 2]], n: 1.25, roads: 2, from: 1 },
   { id: 'dogs', name: '痩せた獣の群れ', sign: '犬の声だ。柵の高さを、あいつらは気にしない。', hint: '柵も石壁も跳び越える。灯のそばに見張り台と罠を。', mix: [['dog', 7], ['zombie', 2], ['horse', 0.7]], n: 1.15, roads: 3, from: 1 },
   { id: 'breakers', name: '荷車の列', sign: '車輪の音がする。荷は積んでいない。', hint: '門破りが壁へ走る。壁に頼らず、突かれる前に崩す。', mix: [['cart', 0.8], ['rammer', 1], ['zombie', 5], ['deadknight', 0.6]], n: 0.85, roads: 1, from: 4 },
-  { id: 'archers', name: '遅れて来た弓兵', sign: '列を組んだまま死んだ連中だ。止まる場所を選んでいる。', hint: '壁の外から射てくる。こちらから出て崩す。', mix: [['archer', 4], ['skeleton', 3], ['banner', 1]], n: 0.95, roads: 2, from: 3 },
+  { id: 'archers', name: '遅れて来た弓兵', sign: '列を組んだまま死んだ連中だ。止まる場所を選んでいる。', hint: '弓兵は外から射てくる。斬り込むなら、別の道に罠を。', mix: [['archer', 4], ['skeleton', 3], ['banner', 1]], n: 0.95, roads: 2, from: 3 },
   { id: 'wraiths', name: '名を呼ぶ者たち', sign: '風もないのに、門の札が揺れた。', hint: '壁をすり抜け、刃も通りにくい。聖灯と、聖の一打を。', mix: [['wraith', 5], ['zombie', 2]], n: 0.9, roads: 3, from: 6 },
   { id: 'plague', name: '腹の膨れた列', sign: '風下が臭う。腹が鳴っているのは、生きているからじゃない。', hint: '倒すと爆ぜて穢れを残す。壁の近くで倒さない。', mix: [['bloated', 3], ['zombie', 4], ['crow', 2]], n: 0.95, roads: 2, from: 7 },
   { id: 'crows', name: '黒い空', sign: '今日は鳥がいない。みんな、どこかに集まっている。', hint: '空から来る。罠は踏まれない。見張り台と弓、広い技を。', mix: [['crow', 7], ['hanged', 2], ['archer', 1]], n: 1.25, roads: 3, from: 5 },
@@ -55,6 +56,7 @@ export interface DefenseRecord {
 }
 export interface Horde {
   record: DefenseRecord;
+  reserves: (Company | undefined)[];
   kind: string;
   level: number;
   /** 出てくる途中の者と、もう一度起き上がる者の数（これが残る間は終わらない）。 */
@@ -109,10 +111,9 @@ export const hordeLevel = (g: Game): number => Math.max(1, Math.min(g.level, g.l
 export function startHorde(g: Game, plan: HordePlan): Horde {
   const kind = hordeKind(plan.kind), level = hordeLevel(g), lamp = g.zone.mark('lamp');
   const count = Math.round((40 + Math.min(56, level * 3)) * kind.n * (plan.big ? 1.25 : 1) * (plan.lead ? 0.75 : 1));
-  // 二つ目の寄せからは、別の性格の者が三割ほど混じる。一つの守り方だけでは夜を越せない。
-  const guest = HORDES.filter(q => !q.front && q.id !== kind.id && q.from <= level);
-  const mixed = guest.length ? g.rng.pick(guest) : kind;
   const shares = level < 6 && !plan.big ? [0.55, 0.65] : [0.5, 0.6, 0.75];
+  const guests = reinforcements(g, kind.id, level);
+  const reserves = shares.map((_, i) => i ? guests[i - 1] : undefined);
   const bouts = shares.map((share, i) => {
     const n = count * share;
     if (kind.front) {
@@ -123,31 +124,33 @@ export function startHorde(g: Game, plan: HordePlan): Horde {
       if (last && kind.id === 'vespers') pack.push('organ');
       return pack;
     }
-    const list = i ? [...deal(kind, n * 0.7), ...deal(mixed, n * 0.3 * (mixed.n / kind.n))] : deal(kind, n);
-    list.push(...roles(level, i, list));
-    return g.rng.shuffle(list);
+    const guest = reserves[i];
+    if (!guest) return g.rng.shuffle(deal(kind, n));
+    const part = i === 1 ? 0.23 : 0.32;
+    return g.rng.shuffle([...deal(kind, n * (1 - part)), ...deal(guest, n * part * guest.size / kind.n)]);
   }), list = bouts[0];
   const max = 900 * (1 + 0.1 * (level - 1));
   const record: DefenseRecord = { day: g.day, kind: plan.kind, won: false, max, hp: max, dry: 0, deaths: 0, damage: {}, fired: {}, hits: {}, posts: {} };
   postsAtDusk(g, record);
-  return { record, kind: plan.kind, level, ...(kind.front ? { siege: siege() } : {}), x: lamp.x, y: lamp.y, r: 26, hp: max, max, t: 0, fire: FIRE_MAX, nextFire: 0, bout: 0, bouts, lull: 0, wave: 0, left: list, spawnT: 1.5, roads: plan.roads, lead: plan.lead, led: false, total: list.length, last: 0, coming: 0 };
+  return { record, reserves, kind: plan.kind, level, ...(kind.front ? { siege: siege() } : {}), x: lamp.x, y: lamp.y, r: 26, hp: max, max, t: 0, fire: FIRE_MAX, nextFire: 0, bout: 0, bouts, lull: 0, wave: 0, left: list, spawnT: 1.5, roads: plan.roads, lead: plan.lead, led: false, total: list.length, last: 0, coming: 0 };
 }
 /** 性格の重みどおりに、n ほどの顔ぶれを配る。 */
-function deal(kind: HordeKind, n: number): string[] {
+function deal(kind: { mix: Mix }, n: number): string[] {
   const sum = kind.mix.reduce((a, [, w]) => a + w, 0);
   return kind.mix.flatMap(([k, w]) => Array<string>(Math.max(1, Math.round((n * w) / sum))).fill(k));
 }
-/** 雑兵に混ざる、役目のある者。どの性格の夜にも来て、まず誰を止めるかを選ばせる：旗持ちはまわりを速め、門破りは壁へ向かい、屍騎士は盾になって前を歩く。 */
-function roles(level: number, bout: number, list: readonly string[]): string[] {
-  const need: [string, number][] = [['banner', level < 3 ? (bout ? 1 : 0) : 1 + (bout > 1 ? 1 : 0)], ['rammer', level < 3 ? 0 : level < 12 ? (bout ? 1 : 0) : 1 + (bout > 1 ? 1 : 0)], ['deadknight', level < 6 ? 0 : level < 16 ? bout : 1 + bout]];
-  return need.flatMap(([k, n]) => Array<string>(Math.max(0, n - list.filter((q) => q === k).length)).fill(k));
-}
+export const comingCompany = (h: Horde): Company | undefined => h.reserves[h.bout + (h.lull > 0 ? 1 : 0)];
+
 /** 大群の最中で、手を離せないか（静まっている間は違う）。 */
 export const pressed = (g: Game): boolean => !!g.horde && g.horde.lull <= 0;
 
 /** 次の寄せの来る道。一つずつずらし、三本とも使った後は二本に絞って押し寄せる。 */
 export function nextRoads(h: Horde): number[] {
   const shifted = h.roads.map(r => (r + 1) % 3).slice(0, 2);
+  // 真っすぐな列に弩を向けた夜は、次の寄せで横手にも道を開けられる。
+  if (h.kind === 'march') return h.bout === 0 ? [shifted[0], h.roads[0]] : [shifted[0]];
+  if (h.kind === 'under') return h.bout === 0 ? [h.roads[2] ?? shifted[0]] : [shifted[0], (shifted[0] + 1) % 3];
+  if (h.kind === 'iron') return h.bout === 0 ? [shifted[0]] : [h.roads[0], ...shifted];
   if (h.kind === 'shoal') return [1, (h.bout === 0 ? 0 : 2)];
   if (h.kind === 'vespers') return h.bout === 0 ? [0] : [2, 1];
   return shifted;
@@ -176,15 +179,18 @@ export function updateHorde(g: Game, dt: number): void {
   if ((h.spawnT -= dt) <= 0 && h.left.length && h.wave < WAVES) {
     // 波は、前の波が減るか、時が経つと来る。最後の波がいちばん大きい。
     const share = SHARES[h.wave], n = Math.ceil(share === 1 ? h.left.length : h.total * share), road = h.roads[h.wave % h.roads.length];
-    spawnWave(g, h, h.left.splice(0, n), road);
+    spawnWave(g, h, h.left.splice(0, n));
     const final = h.wave === WAVES - 1 && h.bout === h.bouts.length - 1 && !h.led;
     // 宿した主が率いない夜は、名のある者が最後の寄せの先に立つ。
     if (final && !h.lead) { h.led = true; const p = roadEnd(g, road), f = makeFoe(g, hordeKind(h.kind).mix[0][0], p.x, p.y, h.level, { rank: 2, horde: true }); f.state = 'chase'; f.leash = 1e9; g.foes.push(f); }
     if (final && h.lead) { h.led = true; const p = roadEnd(g, road), f = makeFoe(g, h.lead, p.x, p.y, h.level, { boss: h.lead }); f.boss = undefined; f.rank = 3; f.horde = true; f.noLoot = true; f.max = f.hp = f.max * 0.45; f.state = 'chase'; f.dmgK *= 0.8; g.foes.push(f); }
     h.wave++;
-    h.spawnT = 24;
+    // 三本の道には灯まで距離がある。犬や鳥と違って、荷車や重い列が着くまでには間がある。
+    // 来ている途中の者がいるだけで次の一団まで繰り上げない。
+    h.spawnT = h.kind === 'dogs' || h.kind === 'hunt' ? 9 : h.kind === 'march' || h.kind === 'breakers' || h.kind === 'iron' ? 16 :
+      h.kind === 'crows' || h.kind === 'under' ? 11 : 13;
     g.fx({ k: 'wave', x: h.x, y: h.y, n: h.wave });
-  } else if (h.left.length && alive < 5) h.spawnT = Math.min(h.spawnT, 6);
+  } else if (h.left.length && alive + h.coming < 5) h.spawnT = Math.min(h.spawnT, 6);
   // 最後の波から長く経つと、どこかに残った者も白む空に焼かれる（一体を探して夜を終えられない、を無くす）。
   if (h.wave >= WAVES || !h.left.length) { h.last += dt; if (h.last > 100) for (const f of g.foes) if (f.horde && f.state !== 'dead') { f.burnT = Math.max(f.burnT, 0.5); f.burn = Math.max(f.burn, f.max * 0.06); } }
   if (!h.left.length && !h.coming && !alive && !g.foes.some((f) => f.horde && f.state !== 'dead')) {
@@ -192,15 +198,18 @@ export function updateHorde(g: Game, dt: number): void {
     // 静まった。灯はいくらか持ち直し、薬も詰め直せる。
     if (h.siege) h.siege = siege();
     h.lull = LULL; h.fire = Math.max(h.fire, FIRE_MAX / 2); h.hp = Math.min(h.max, h.hp + h.max * 0.15); g.hero.flasks = g.stats.flask;
-    g.fx({ k: 'lull', x: h.x, y: h.y }); g.note('静まった。次の足音まで、少しある。', 'info');
+    const guest = comingCompany(h);
+    g.fx({ k: 'lull', x: h.x, y: h.y });
+    g.note(guest ? `次は${guest.name}も来る。${guest.hint}` : '静まった。次の足音まで、少しある。', 'info');
   }
 }
 function roadEnd(g: Game, i: number): { x: number; y: number } { return g.zone.mark(`road${i}`); }
-function spawnWave(g: Game, h: Horde, list: string[], road: number): void {
-  const p = roadEnd(g, road), lamp = { x: h.x, y: h.y }, kind = hordeKind(h.kind);
+function spawnWave(g: Game, h: Horde, list: string[]): void {
+  const lamp = { x: h.x, y: h.y }, kind = hordeKind(h.kind);
   const carrier = h.kind === 'harvest' ? list.indexOf('gleaner') : -1;
   h.coming += list.length;
   list.forEach((k, i) => {
+    const p = roadEnd(g, entry(h.kind, h.roads, h.wave, k, i));
     let x: number, y: number;
     if (k === 'worm') { const a = g.rng.range(0, 6.283), d = g.rng.range(120, 230); x = lamp.x + Math.cos(a) * d; y = lamp.y + Math.sin(a) * d; } else { x = p.x + g.rng.range(-70, 70); y = p.y + g.rng.range(-70, 70); }
     let q = g.zone.near(x, y, 6);
@@ -212,7 +221,7 @@ function spawnWave(g: Game, h: Horde, list: string[], road: number): void {
       if (spot) q = spot;
       else k = kind.mix[0][0]; // 巨体が立てない地図では、壁の中に出さず同じ列の先頭役で補う。
     }
-    g.after(i * 0.14, () => {
+    g.after(delay(h.kind, k, i), () => {
       if (g.horde !== h) return;
       h.coming--;
       const f: Foe = makeFoe(g, k, q.x, q.y, h.level, { horde: true, ...(GIANTS[k] ? { traits: [] } : kind.rank && g.rng.chance(0.18) ? { rank: 1 } : g.rng.chance(0.03 + h.wave * 0.012) ? { rank: 1 } : {}) });
