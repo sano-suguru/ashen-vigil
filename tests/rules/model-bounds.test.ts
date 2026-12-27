@@ -12,12 +12,13 @@ test('主と大型の敵は、振り抜いた得物や冠の先まで立体の�
       const m = new Model(r,a.mats,1,1);
       m.feature = () => {};
       let outside = false;
-      m.fill = (_,lo,hi,material) => {
+      m.fill = (_,lo,hi,material,_thin,accept) => {
         const x0 = Math.floor(lo[0]*r), x1 = Math.ceil(hi[0]*r);
         const y0 = Math.floor(lo[1]*r), y1 = Math.ceil(hi[1]*r);
         const z0 = Math.max(0,Math.floor(lo[2]*r)), z1 = Math.ceil(hi[2]*r);
         if (outside || x0>=-edge && x1<edge && y0>=-edge && y1<edge && z1<roof) return;
         for (let z=z0; z<=z1; z++) for (let y=y0; y<=y1; y++) {
+          if (accept && !accept((y+0.5)/r,(z+0.5)/r)) continue;
           const row = z>=roof || y<-edge || y>=edge;
           for (let x=x0; x<=x1; x++) {
             if (!row && x>=-edge && x<edge) continue;

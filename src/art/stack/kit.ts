@@ -69,24 +69,51 @@ export class Model {
 
   /**
    * lo..hi の範囲のボクセルの中心（ワールドの単位）で test を呼び、返った素材を置く。
+   * row は行の頭で一度呼び、同じ高さと奥行きの座標変換を共有する。false の行は空。
    * 0 は何もしない、-1 は消す。thin の物は、ピクセルの中心で外れても掛かっていれば描く（指・刃など）。
    */
-  fill(part: Part, lo: V3, hi: V3, test: (x: number, y: number, z: number) => number, thin = false): void {
+  fill(part: Part, lo: V3, hi: V3, test: (x: number, y: number, z: number) => number, thin = false, row?: (y: number,z: number) => boolean): void {
     const r = this.r, c = this.c;
     const i0 = Math.max(0, Math.floor(c + lo[0] * r)), i1 = Math.min(this.w - 1, Math.ceil(c + hi[0] * r));
     const j0 = Math.max(0, Math.floor(c + lo[1] * r)), j1 = Math.min(this.d - 1, Math.ceil(c + hi[1] * r));
     const k0 = Math.max(0, Math.floor(lo[2] * r)), k1 = Math.min(this.h - 1, Math.ceil(hi[2] * r));
-    for (let k = k0; k <= k1; k++)
-      for (let j = j0; j <= j1; j++)
+    for (let k = k0; k <= k1; k++) {
+      const z = (k+0.5)/r;
+      for (let j = j0; j <= j1; j++) {
+        const y = (j+0.5-c)/r;
+        if (row && !row(y,z)) continue;
+        const base = this.idx(0,j,k);
         for (let i = i0; i <= i1; i++) {
-          const v = test((i + 0.5 - c) / r, (j + 0.5 - c) / r, (k + 0.5) / r);
+          const v = test((i+0.5-c)/r,y,z);
           if (!v) continue;
-          const at = this.idx(i, j, k);
+          const at = base+i;
           if (v < 0) { this.mat[at] = 0; this.thin[at] = 0; this.part[at] = 0; continue; }
           this.mat[at] = v;
           this.thin[at] = thin ? 1 : 0;
           this.part[at] = part;
         }
+      }
+    }
+  }
+  /** 胴に沿って塗る幅は、腕や襟の向きと独立している。腰から上のひねりは奥行きと高さで決まり、横には変わらない。 */
+  trunk(part: Part, lo: V3, hi: V3, f: (x: number,y: number,z: number) => number,
+        g: {lean:number; twist:number; drop:number}, hip:number, shoulder:number, from:V3, to:V3, thin:boolean): void {
+    const ca = Math.cos(g.lean), sa = Math.sin(g.lean);
+    let y0 = 0, z0 = 0, cos = 1, sin = 0;
+    const radius = Math.hypot(Math.max(-lo[0],hi[0]),Math.max(-lo[1],hi[1]));
+    this.fill(part, from, to, x => {
+      const a = x*cos-y0*sin, b = x*sin+y0*cos;
+      return a<lo[0] || a>hi[0] || b<lo[1] || b>hi[1] ? 0 : f(a,b,z0);
+    }, thin, (y,z) => {
+      const h = z + g.drop - hip;
+      z0 = hip + y*sa + h*ca;
+      if (z0<lo[2] || z0>hi[2]) return false;
+      y0 = y*ca - h*sa;
+      if (Math.abs(y0)>radius+0.001) return false;
+      const a = -g.twist * Math.max(0,Math.min(1,(z0-hip)/(shoulder-hip)));
+      cos = Math.cos(a); sin = Math.sin(a);
+      return true;
+    });
   }
   box(part: Part, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number | ((x: number, y: number, z: number) => number)): void {
     this.fill(part, [x0, y0, z0], [x1, y1, z1], (x, y, z) => (x >= x0 && x <= x1 && y >= y0 && y <= y1 && z >= z0 && z <= z1 ? (typeof col === 'number' ? col : col(x, y, z)) : 0));

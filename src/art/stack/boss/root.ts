@@ -42,14 +42,31 @@ export const ROOT: BossArt = {
     for (let i = 0; i < 9; i++) { const a = i * 0.698 + 0.2 + hsh(i, 1, 2) * 0.3, len = 20 + hsh(i, 2, 2) * 9, front = Math.sin(a) > 0.3, up = front ? g.lift : 0, c = Math.cos(a), s = Math.sin(a); limb(m, i % 2 ? Part.LegR : Part.LegL, [c * 7, s * 7, 8], [c * 13, s * 13, 7 + Math.max(0, up)], [c * len, s * len * (up < 0 ? 1.12 : 1), Math.max(0.4, up > 0 ? up * 1.5 : 0)], 3.8, 0.9, i); if (i % 2) limb(m, Part.LegL, [c * 13, s * 13, 5 + Math.max(0, up)], [c * 17 - s * 4, s * 17 + c * 4, 5 + up], [c * 21 - s * 9, s * 21 + c * 9, Math.max(0.4, up)], 1.6, 0.6, i + 9); }
     // 幹。縄を呑んだ所は皮が盛り上がり、くびれる。洞は二つの目と、縦に裂けた口。
     const rings = [16.5, 30, 36.4];
-    m.fill(Part.Body, [-22, -22, 0], [22, 22, top + 4], (x0, y0, z) => {
-      const k = Math.max(0, z / top) ** 1.6, x = x0 - g.lean[0] * k, y = y0 - g.lean[1] * k, zz = z - g.lean[2] * k, an = Math.atan2(y, x), d = Math.hypot(x, y * 1.08);
-      let rad = 9.4 + 7 * Math.exp(-zz / 5) + Math.max(0, zz - 34) * 0.18 + Math.sin(an * 5 + zz * 0.06) * 1 + Math.sin(an * 9 - zz * 0.1) * 0.45; for (const q of rings) { const u = zz - q - Math.sin(an + q) * 1.2; rad += Math.exp(-((Math.abs(u) - 2.2) ** 2)) * 1.1 - Math.exp(-u * u * 1.4) * 0.8; }
-      if (d > rad || zz > top) return 0;
+    // 木の外にある点についてまで節のくびれを計算しない。三つの縄と樹皮が最も膨らんだ時の太さを上限にする。
+    let y=0, zz=0, dx=0, core=0, bound=0, dy2=0;
+    m.fill(Part.Body, [-22,-22,0], [22,22,top+4], x0 => {
+      const x=x0-dx;
+      if (x*x + dy2 > bound) return 0;
+      const an = Math.atan2(y,x), d = Math.hypot(x,y*1.08);
+      let rad = core + Math.sin(an*5+zz*0.06) + Math.sin(an*9-zz*0.1)*0.45;
+      for (const q of rings) {
+        const u = zz-q-Math.sin(an+q)*1.2;
+        rad += Math.exp(-((Math.abs(u)-2.2)**2))*1.1 - Math.exp(-u*u*1.4)*0.8;
+      }
+      if (d > rad) return 0;
       if (y > 0) { const ex = Math.abs(x - Math.sin(zz) * 0.3), eye = ((ex - 3.8) / 2) ** 2 + ((zz - 27.4 + (ex - 3.8) * (x > 0 ? 0.5 : 0.3)) / 1.7) ** 2, mw = 3.4 * Math.sqrt(Math.max(0, 1 - ((zz - 15.4) / 7.6) ** 2)) * (0.8 + hsh(Math.round(zz * 0.9), 1, 1) * 0.5); if (eye < 1) return d > rad - 2.6 ? 0 : HOLE; if (Math.abs(x) < mw && zz < 23) return d > rad - 4 ? 0 : HOLE; if (Math.abs(x) < mw + 1.1 && zz < 24) return BARK3; if (eye < 2) return BARK3; }
       for (const q of rings) { const u = zz - q - Math.sin(an + q) * 1.2; if (Math.abs(u) < 0.75) return Math.sin(an * 22 + u * 3) > 0 ? ROPE : ROPE2; }
       if (y > 0 && Math.abs(x + 1) < 1 + Math.sin(zz) * 0.4 && zz < 8.4 && d > rad - 1.6) return SAP;
       const v = Math.sin(an * 14 + Math.sin(zz * 0.3) * 1.4); return v > 0.62 ? BARK3 : v < -0.5 ? BARK2 : y < 0 && hsh(Math.round(an * 5), 0, Math.round(zz * 0.3), 5) < 0.2 ? MOSS : BARK;
+    },false,(y0,z) => {
+      const k = Math.max(0,z/top)**1.6;
+      zz = z-g.lean[2]*k;
+      if (zz>top) return false;
+      dx = g.lean[0]*k; y = y0-g.lean[1]*k;
+      core = 9.4 + 7*Math.exp(-zz/5) + Math.max(0,zz-34)*0.18;
+      bound = (core+1.46+1.1*rings.length)**2;
+      dy2 = (y*1.08)**2;
+      return dy2<=bound;
     });
     for (const s of [-1, 1]) { const e = L(s * 3.8, 7.6, 27.2); if (p === 'down') continue; m.ell(Part.Body, e, 0.9, 1.2, 0.8, EYE); for (const d of [-0.4, 0.4]) m.feature([e[0] + d, e[1] + 1.4, e[2]], [0, 1, 0], EYE, false); }
     // 口の中に残った、いちばん古い、子どもの丈の縄。

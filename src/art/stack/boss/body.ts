@@ -49,19 +49,26 @@ export class Body {
   private tw(z: number): number { return this.g.twist * Math.max(0, Math.min(1, (z - this.d.hip) / (this.d.sho - this.d.hip))); }
   /** 胴の中の点を世界へ。 */
   T(p: V3): V3 { const { g, d } = this, a = this.tw(p[2]), c = Math.cos(a), s = Math.sin(a), x = p[0] * c - p[1] * s, y = p[0] * s + p[1] * c, z = p[2] - d.hip, ca = Math.cos(g.lean), sa = Math.sin(g.lean); return [x, y * ca + z * sa, d.hip - y * sa + z * ca - g.drop]; }
-  Ti(x: number, y: number, z: number): V3 { const { g, d } = this, q = z + g.drop - d.hip, ca = Math.cos(g.lean), sa = Math.sin(g.lean), y0 = y * ca - q * sa, z0 = d.hip + y * sa + q * ca, a = -this.tw(z0), c = Math.cos(a), s = Math.sin(a); return [x * c - y0 * s, x * s + y0 * c, z0]; }
   private neck(): V3 { const { d } = this, g = this.g, z = d.head - 1.6 - d.hip, ca = Math.cos(g.lean), sa = Math.sin(g.lean); return [0, z * sa, d.hip + z * ca - g.drop]; }
   /** 頭の座標（首の付け根が head - 1.6）。胴のひねりには付いて行かず、前を見る。 */
   H(p: V3): V3 { const n = this.neck(), a = this.g.nod + this.g.lean * 0.35, c = Math.cos(a), s = Math.sin(a), z = p[2] - this.d.head + 1.6; return [p[0] + n[0], p[1] * c + z * s + n[1], -p[1] * s + z * c + n[2]]; }
-  Hi(x: number, y: number, z: number): V3 { const n = this.neck(), a = -(this.g.nod + this.g.lean * 0.35), c = Math.cos(a), s = Math.sin(a), y0 = y - n[1], z0 = z - n[2]; return [x - n[0], y0 * c + z0 * s, -y0 * s + z0 * c + this.d.head - 1.6]; }
   /** 胴の座標で塗る。 */
   torso(lo: V3, hi: V3, f: At, part: Part = Part.Body, thin = false): void {
     const c = this.T([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2]), q = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 + 1.5;
-    this.m.fill(part, [c[0] - q, c[1] - q, c[2] - q], [c[0] + q, c[1] + q, c[2] + q], (x, y, z) => { const p = this.Ti(x, y, z); return p[0] < lo[0] || p[0] > hi[0] || p[1] < lo[1] || p[1] > hi[1] || p[2] < lo[2] || p[2] > hi[2] ? 0 : f(p[0], p[1], p[2]); }, thin);
+    this.m.trunk(part,lo,hi,f,this.g,this.d.hip,this.d.sho,
+      [c[0]-q,c[1]-q,c[2]-q], [c[0]+q,c[1]+q,c[2]+q],thin);
   }
   head(lo: V3, hi: V3, f: At, part: Part = Part.Head, thin = false): void {
-    const c = this.H([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2]), q = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 + 1;
-    this.m.fill(part, [c[0] - q, c[1] - q, c[2] - q], [c[0] + q, c[1] + q, c[2] + q], (x, y, z) => { const p = this.Hi(x, y, z); return p[0] < lo[0] || p[0] > hi[0] || p[1] < lo[1] || p[1] > hi[1] || p[2] < lo[2] || p[2] > hi[2] ? 0 : f(p[0], p[1], p[2]); }, thin);
+    const n = this.neck(), a = -(this.g.nod+this.g.lean*0.35), c = Math.cos(a), s = Math.sin(a);
+    const mid = this.H([(lo[0]+hi[0])/2,(lo[1]+hi[1])/2,(lo[2]+hi[2])/2]);
+    const q = Math.hypot(hi[1]-lo[1],hi[2]-lo[2])/2+1;
+    let y0 = 0, z0 = 0;
+    this.m.fill(part, [lo[0],mid[1]-q,mid[2]-q], [hi[0],mid[1]+q,mid[2]+q],
+      x => x<lo[0] || x>hi[0] ? 0 : f(x,y0,z0), thin, (y,z) => {
+        y0 = (y-n[1])*c + (z-n[2])*s;
+        z0 = -(y-n[1])*s + (z-n[2])*c + this.d.head - 1.6;
+        return y0>=lo[1] && y0<=hi[1] && z0>=lo[2] && z0<=hi[2];
+      });
   }
   /** 太さの変わる柱（高さごとの半幅と半奥行き）を胴の座標で。 */
   barrel(z0: number, z1: number, w: (k: number) => readonly [number, number], col: number | At, part: Part = Part.Body, pow = 2.6): void {

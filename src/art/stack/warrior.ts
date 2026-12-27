@@ -169,7 +169,7 @@ function matsOf(o: OriginId, g: Gear): Mat[] {
 const HIP = 14.8, WAIST = 17, SHO = 25, HEAD = 28.2;
 /** 構えの手の高さは、肩を 23 として書いてある。 */
 const REACH = 1.8;
-interface Body { m: Model; g: Rig; f: number; gear: Gear; /** 胴の中の点を世界へ。 */ T(p: V3): V3; Ti(x: number, y: number, z: number): V3; H(p: V3): V3; Hi(x: number, y: number, z: number): V3 }
+interface Body { m: Model; g: Rig; f: number; gear: Gear; /** 胴の中の点を世界へ。 */ T(p: V3): V3; H(p: V3): V3; Hi(x: number, y: number, z: number): V3 }
 const rotX = (p: V3, z0: number, a: number): V3 => { const c = Math.cos(a), s = Math.sin(a), z = p[2] - z0; return [p[0], p[1] * c + z * s, z0 - p[1] * s + z * c]; };
 const rotZ = (p: V3, a: number): V3 => { const c = Math.cos(a), s = Math.sin(a); return [p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2]]; };
 
@@ -201,19 +201,29 @@ function reach(g: Rig, gripping: boolean): void {
 }
 
 function frame(m: Model, g: Rig, f: number, gear: Gear): Body {
-  const tw = (z: number): number => g.twist * Math.max(0, Math.min(1, (z - HIP) / (SHO - HIP)));
   const T = (p: V3): V3 => upper(g,p);
-  const Ti = (x: number, y: number, z: number): V3 => { const q = rotX([x, y, z + g.drop], HIP, -g.lean); return rotZ(q, -tw(q[2])); };
   // 頭は胴のひねりに付いて行かず、前を見る。
   const neck = rotX([0, 0, HEAD - 1.4], HIP, g.lean); const hl = g.lean * 0.35;
   const H = (p: V3): V3 => { const q = rotX([p[0], p[1], p[2] - (HEAD - 1.4)], 0, hl); return [q[0] + neck[0], q[1] + neck[1], q[2] + neck[2] - g.drop]; };
   const Hi = (x: number, y: number, z: number): V3 => { const q = rotX([x - neck[0], y - neck[1], z - neck[2] + g.drop], 0, -hl); return [q[0], q[1], q[2] + HEAD - 1.4]; };
-  return { m, g, f, gear, T, Ti, H, Hi };
+  return { m, g, f, gear, T, H, Hi };
 }
 type At = (x: number, y: number, z: number) => number;
 /** 胴の座標で塗る。範囲は傾きの分だけ広げる。 */
-const torso = (b: Body, part: Part, lo: V3, hi: V3, f: At, thin = false): void => { const e = 3 + Math.abs(b.g.lean) * 9; b.m.fill(part, [lo[0] - 3, lo[1] - e, lo[2] - 3 - b.g.drop], [hi[0] + 3, hi[1] + e, hi[2] + 2], (x, y, z) => { const p = b.Ti(x, y, z); return p[0] < lo[0] || p[0] > hi[0] || p[1] < lo[1] || p[1] > hi[1] || p[2] < lo[2] || p[2] > hi[2] ? 0 : f(p[0], p[1], p[2]); }, thin); };
-const head = (b: Body, lo: V3, hi: V3, f: At, part: Part = Part.Head): void => { const a = b.H([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2]), r = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 + 0.6; b.m.fill(part, [a[0] - r, a[1] - r, a[2] - r], [a[0] + r, a[1] + r, a[2] + r], (x, y, z) => { const p = b.Hi(x, y, z); return p[0] < lo[0] || p[0] > hi[0] || p[1] < lo[1] || p[1] > hi[1] || p[2] < lo[2] || p[2] > hi[2] ? 0 : f(p[0], p[1], p[2]); }); };
+function torso(b: Body, part: Part, lo: V3, hi: V3, f: At, thin = false): void {
+  const e = 3 + Math.abs(b.g.lean)*9;
+  b.m.trunk(part,lo,hi,f,b.g,HIP,SHO,[lo[0]-3,lo[1]-e,lo[2]-3-b.g.drop],[hi[0]+3,hi[1]+e,hi[2]+2],thin);
+}
+function head(b: Body, lo: V3, hi: V3, f: At, part: Part = Part.Head): void {
+  const a = b.H([(lo[0]+hi[0])/2,(lo[1]+hi[1])/2,(lo[2]+hi[2])/2]);
+  const r = Math.hypot(hi[1]-lo[1],hi[2]-lo[2])/2 + 0.6;
+  let p: V3;
+  b.m.fill(part, [lo[0],a[1]-r,a[2]-r], [hi[0],a[1]+r,a[2]+r],
+    x => x<lo[0] || x>hi[0] ? 0 : f(x,p[1],p[2]),false,(y,z) => {
+      p = b.Hi(0,y,z);
+      return p[1]>=lo[1] && p[1]<=hi[1] && p[2]>=lo[2] && p[2]<=hi[2];
+    });
+}
 const hball = (b: Body, c: V3, rx: number, ry: number, rz: number, mat: number | At, part: Part = Part.Head): void => head(b, [c[0] - rx, c[1] - ry, c[2] - rz], [c[0] + rx, c[1] + ry, c[2] + rz], (x, y, z) => (((x - c[0]) / rx) ** 2 + ((y - c[1]) / ry) ** 2 + ((z - c[2]) / rz) ** 2 <= 1 ? (typeof mat === 'number' ? mat : mat(x, y, z)) : 0), part);
 const hcap = (b: Body, p: V3, q: V3, r: number, mat: number, part: Part = Part.Head): void => b.m.cap(part, b.H(p), b.H(q), r, mat, r < 0.8);
 const tcap = (b: Body, p: V3, q: V3, r: number, mat: number, part: Part = Part.Body): void => b.m.cap(part, b.T(p), b.T(q), r, mat, r < 0.8);
