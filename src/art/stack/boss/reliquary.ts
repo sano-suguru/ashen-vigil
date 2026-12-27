@@ -29,7 +29,15 @@ function pose(p: string, f: number): Look {
     case 'rise': o.z = f ? 19 : 17; o.tilt = -0.12; o.neck = f ? [9, 14, 9] : [6, 10, 6]; o.thin = f ? [[-15, 2, 49], [15, 3, 47]] : [[-17, 3, 42], [17, 4, 40]]; o.sword = [0.16, 0.1, 0.98]; o.big = [[-20, 8, 24], [20, 8, 24]]; o.open = f ? 0.9 : 0.6; break;
     case 'guard': o.open = 0; o.big = [[-5, 14, 17], [5.6, 14.6, 23]]; o.neck = [1.6, 3, 1.6]; o.thin = [[-16, 6, 30], [16, 7, 29]]; o.sword = [0.7, 0.3, 0.6]; o.z = 13; break;
     case 'stagger': o.tilt = -0.2 - f * 0.08; o.roll = 0.12 + f * 0.1; o.y = -3; o.z = 13.6 - f; o.big = [[-22, 4, 14], [20, 10, 6]]; o.thin = [[-20, -4, 30], [20, 2, 22]]; o.sword = [-0.8, -0.2, 0.5]; o.open = 1; o.spill = 4 + f * 3; o.neck = [6, 6, 7]; o.feet[1] = [12, 10, 0]; break;
-    case 'down': o.z = 3; o.tilt = 0.24; o.roll = 0.2; o.feet = [[-17, 9, 1], [16, 11, 1], [-15, -10, 1], [16, -8, 1]]; o.big = [[-20, 15, 2.4], [19, 16, 2.4]]; o.thin = [[-21, 0, 3], [22, 3, 3]]; o.sword = [-0.6, 0.8, 0]; o.open = 1; o.spill = 18; o.neck = [2, 3, 2]; break;
+    case 'down':
+      if (f < 2) {
+        o.z = f ? 6.8 : 10.2; o.roll = f ? 0.36 : 0.26; o.tilt = f ? 0.04 : -0.22;
+        o.big = [[-20, 11, 9 - f * 6], [21, 16, 2]]; o.thin = [[-21, -4, 25 - f * 14], [22, 6, 14 - f * 10]];
+        o.sword = [-0.6, 0.7, -0.48]; o.open = 1; o.spill = f ? 13 : 5; o.neck = [5, 6 - f * 3, 3];
+        o.feet = [[-13 - f * 3, 9, 1], [16, 11, 1], [-12, -9, 1], [14, -8, 1]];
+        break;
+      }
+      o.z = 3; o.tilt = 0.24; o.roll = 0.2; o.feet = [[-17, 9, 1], [16, 11, 1], [-15, -10, 1], [16, -8, 1]]; o.big = [[-20, 15, 2.4], [19, 16, 2.4]]; o.thin = [[-21, 0, 3], [22, 3, 3]]; o.sword = [-0.6, 0.8, 0]; o.open = 1; o.spill = 18; o.neck = [2, 3, 2]; break;
     default: { const a = (f / 4) * 6.2832, s = Math.sin(a), c = Math.cos(a); for (const [i, k] of [[0, 1], [3, 1], [1, -1], [2, -1]]) { o.feet[i][1] += s * 3.4 * k; o.feet[i][2] = Math.max(0, c * k) * 2.6; } o.roll = s * 0.04; o.z = 15 + Math.abs(c) * 0.7; o.big = [[-17, 9 - s * 3, 9 + Math.max(0, c) * 2], [17, 9 + s * 3, 9 + Math.max(0, -c) * 2]]; }
   }
   return o;
@@ -49,7 +57,7 @@ function skull(m: Model, part: Part, c: V3, k: number, d: number, eye: number, t
 }
 
 export const RELIQUARY: BossArt = {
-  r: 1.85, half: 33, height: 62, mats, n: { walk: 4, attack: 4, slam: 4, spill: 2, rise: 2, guard: 1, stagger: 2, down: 1 },
+  r: 1.85, half: 33, height: 62, mats, n: { walk: 4, attack: 4, slam: 4, spill: 2, rise: 2, guard: 1, stagger: 2, down: 3 },
   make(m, p, f) {
     const o = pose(p, f), ct = Math.cos(o.tilt), st = Math.sin(o.tilt), cr = Math.cos(o.roll), sr = Math.sin(o.roll);
     // 箱の中の座標（z は箱の底から）と、置いた後の座標の行き来。

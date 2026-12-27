@@ -21,14 +21,19 @@ function pose(p: string, f: number): Pose {
     case 'attack': return { ...b, ...([{ pitch: -0.1, rear: 0.25, gape: 0.4, hand: [-16, 0, 11] }, { pitch: -0.24, rear: 0.55, gape: 0.7, hand: [-18, -4, 9], by: [0, -2, 0] }, { pitch: 0.18, rear: -0.45, gape: 2, hand: [-17, 8, 7], by: [0, 3, 0], spread: 1.15 }, { pitch: 0.1, rear: -0.25, gape: 1.4, hand: [-17, 7, 8], by: [0, 2, 0], spread: 1.1 }] as Partial<Pose>[])[f] };
     case 'guard': return { ...b, by: [0, 0, -3], spread: 1.25, rear: -0.15, hand: [-9, 15, 14], open: 0.2 };
     case 'stagger': return { ...b, roll: f ? -0.34 : -0.2, pitch: -0.12, by: [2, -2, -2 - f], hand: [-19, 0, 24 - f * 5], open: 1, rear: 0.3, gape: 1, spread: 1.2, gait: 0.6 + f };
-    case 'down': return { ...b, roll: 0.24, pitch: 0.06, by: [0, 0, -7.4], hand: [-24, 12, 2.2], open: 1, rear: -0.7, gape: 1, spread: 1.6 };
+    case 'down':
+      if (f < 2) return {
+        ...b, roll: f ? 0.39 : 0.06, pitch: -0.06, by: [0, 0, -3 - f * 2], hand: [-24, 8, 17 - f * 11],
+        open: 0.86, rear: 0.16 - f * 0.53, gape: 1, spread: 1.3, gait: 1.2,
+      };
+      return { ...b, roll: 0.24, pitch: 0.06, by: [0, 0, -7.4], hand: [-24, 12, 2.2], open: 1, rear: -0.7, gape: 1, spread: 1.6 };
     default: { const a = (f / 4) * 6.2832; return { ...b, gait: f, pitch: Math.sin(a * 2) * 0.03, roll: Math.sin(a) * 0.07, by: [Math.sin(a) * 0.6, 0, Math.abs(Math.cos(a)) * 0.7], hand: [-16, 8 + Math.sin(a) * 3, 9.5], rear: Math.sin(a) * 0.05 }; }
   }
 }
 export const PLAGUE: BossArt = {
-  r: 1.9, half: 42, height: 60, mats, n: { walk: 4, slam: 4, grab: 4, attack: 4, guard: 1, stagger: 2, down: 1 },
+  r: 1.9, half: 42, height: 60, mats, n: { walk: 4, slam: 4, grab: 4, attack: 4, guard: 1, stagger: 2, down: 3 },
   make(m, p, f) {
-    const g = pose(p, f), F = new Frame(m, [0, 0, 11], g.pitch, g.roll, g.yaw, g.by), dead = p === 'down';
+    const g = pose(p, f), F = new Frame(m, [0, 0, 11], g.pitch, g.roll, g.yaw, g.by), dead = p === 'down' && f === 2;
     // 寝台の枠と、藁の敷物。
     F.fill(Part.Body, [-9.4, -14, 9], [9.4, 14, 11.6], (x, y, z) => (Math.abs(x) > 8 || Math.abs(y) > 12.6 ? (Math.sin(y * 1.7 + x) > 0.7 ? FRAME2 : FRAME) : z < 10 ? FRAME2 : TICK));
     F.fill(Part.Body, [-8.6, -13, 11.4], [8.6, 13.2, 14.4], (x, y, z) => ((Math.abs(x) / 8.6) ** 6 + (Math.abs(y) / 13.2) ** 8 > 1 ? 0 : z < 12.4 && Math.sin(x * 1.2) > 0 ? SHEET : TICK));

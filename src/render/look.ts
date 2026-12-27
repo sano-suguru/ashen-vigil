@@ -67,7 +67,7 @@ function strikeFrame(f: Foe, n: number): number {
 function bossSprite(kind: string, step: number, pose: string, f: Foe | null, walk: number): Sprite | null {
   const fr = (n: number): number => (f ? strikeFrame(f, n) : 0);
   const base = pose === 'down' || pose === 'stagger' || pose === 'guard' || pose === 'walk' ? pose : null;
-  const wf = pose === 'down' ? walk : pose === 'stagger' ? Math.min(1, Math.floor((f?.poseT ?? 0) * 6)) : pose === 'walk' ? walk : 0;
+  const wf = pose === 'down' ? walk : pose === 'guard' && f ? fr(bossFrames(kind, pose)) : pose === 'stagger' ? Math.min(1, Math.floor((f?.poseT ?? 0) * 6)) : pose === 'walk' ? walk : 0;
   // 形態が進んで得物や体が変わる主は、id:1 の姿に替える。死に際は必ず変わった後なので、骸も同じ姿で横たわる。
   if (kind in BOSS_ART) { const p = base ?? pose, id = (!f || f.phase > 0) && `${kind}:1` in BOSS_ART ? `${kind}:1` : kind; return bossFigure(id, step, p, base ? wf : pose === 'run' ? Math.floor((f?.poseT ?? 0) * 14) : fr(bossFrames(id, p))); }
   return null;
@@ -98,7 +98,33 @@ function variantOf(g: Game, f: { kind: string; tint: number }): UndeadVariant | 
   return g.zone.snow ? 'frost' : VARIANTS[t];
 }
 
+// 最初の姿と、足が外れ始める時刻、沈みきる時刻。重心が低い獣や首だけの蟲は手前へ、
+// 人の形をした者は鎧の重みで後ろへ倒れる。殻に返る母を仰向けのよろめきから始めない。
+const FALL: Record<string, [string, number, number, number]> = {
+  headsman: ['kneel', 0.24, 0.39, 0.5], warden: ['crouch', 0.15, 0.28, 0.41],
+  swordheap: ['stagger', 0.12, 0.28, 0.44], rider: ['stagger', 0.12, 0.33, 0.46],
+  toller: ['stagger', 0.08, 0.21, 0.32], plague: ['stagger', 0.15, 0.36, 0.5],
+  root: ['stagger', 0.23, 0.44, 0.63], lampkeeper: ['guard', 0.13, 0.32, 0.47],
+  quarry: ['stagger', 0.14, 0.31, 0.5], bones: ['stagger', 0.23, 0.44, 0.58],
+  stargazer: ['guard', 0.12, 0.28, 0.4], manor: ['stagger', 0.13, 0.23, 0.33],
+  reliquary: ['stagger', 0.14, 0.32, 0.5], bishop: ['kneel', 0.23, 0.4, 0.54],
+  ropewife: ['stagger', 0.16, 0.32, 0.41], swordchild: ['stagger', 0.09, 0.21, 0.31],
+  pierman: ['stagger', 0.24, 0.41, 0.6], wickman: ['stagger', 0.08, 0.28, 0.48],
+  heartward: ['stagger', 0.16, 0.28, 0.47], turnkey: ['stagger', 0.18, 0.33, 0.43],
+  undersong: ['stagger', 0.12, 0.34, 0.53], ferryman: ['stagger', 0.14, 0.34, 0.51],
+  broodmother: ['guard', 0.13, 0.32, 0.46], foreman: ['kneel', 0.23, 0.36, 0.48],
+  fallenstar: ['stagger', 0.09, 0.25, 0.39], nurse: ['guard', 0.23, 0.36, 0.51],
+  nameless: ['kneel', 0.31, 0.47, 0.58], firstkeeper: ['kneel', 0.38, 0.54, 0.68],
+};
+export function fallen(kind: string, heading: number, t: number, cam: number): Shown {
+  const [start, knee, side, ground] = FALL[kind];
+  const id = BOSS_ART[kind + ':1'] ? kind + ':1' : kind;
+  const pose = t < knee ? start : 'down', fr = t < knee ? 0 : t < side ? 0 : t < ground ? 1 : 2;
+  return { sp: bossFigure(id, viewStep(worldStep(heading), cam), pose, fr), scale: BOSS_ART[id].display ?? 1 };
+}
+
 export function bodyShown(g: Game, b: Body, cam: number): Shown {
+  if (!b.used && FALL[b.kind]) return fallen(b.kind, b.heading, b.t, cam);
   const step = viewStep(worldStep(b.heading), cam);
   if (b.used) return { sp: bonesFigure(step), scale: 1 };
   const art = BOSS_ART[b.kind], collapse = Math.min((art?.n.down ?? 1) - 1, Math.floor(b.t / 0.19));

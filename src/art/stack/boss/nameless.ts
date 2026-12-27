@@ -37,7 +37,7 @@ function pose(p: string, f: number): Look {
 }
 
 export const NAMELESS: BossArt = {
-  r: 1.9, half: 31, height: 60, mats, n: { walk: 4, attack: 4, sweep: 4, slam: 4, crouch: 1, run: 2, guard: 1, heave: 2, kneel: 1, stagger: 2, down: 1 }, laid: 18,
+  r: 1.9, half: 31, height: 60, mats, n: { walk: 4, attack: 4, sweep: 4, slam: 4, crouch: 1, run: 2, guard: 1, heave: 2, kneel: 1, stagger: 2, down: 3 }, laid: 18,
   make(m, p, f) {
     const { g, mal, wall } = pose(p, f), b = new Body(m, g, { hip: 14.6, waist: 16.6, sho: 24.6, head: 26.6, wide: 5.4 }), kneel = !!g.kneel;
     b.legs({ thigh: 1.7, shin: 1.3, mat: CLOAK2, low: WRAP, boot: S.HIDE, foot: 1.7, hipX: 2.2 });

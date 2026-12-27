@@ -11,6 +11,8 @@ import { put } from './omens';
 import { FOE_STRIKES } from './foestrikes';
 import { TRAIL_OF } from './foecuts';
 import { BLOOD, FIRE, HOLY, ROT, STEEL, STONE, STRIKES, SWINGS, type Strike, type Stuff } from './strikes';
+import { QUIET, type Signal } from '../game/awaken';
+import { drawThread, type Thread } from './threads';
 import { BOONS } from './boons';
 
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
@@ -50,6 +52,9 @@ const cutOf = (kind: string, wide: boolean): string => `${CUTS[kind] ?? 'foe'}${
 const DUSTY = new Set(['slam', 'thud', 'quake', 'stomp', 'rock', 'foechop']);
 
 export class Effects {
+  // 霊の最期は絵だけ。蘇生や死体を使う技の対象を増やさない。
+  fading: { kind: string; x: number; y: number; heading: number; t: number; life: number }[] = [];
+  private threads: Thread[] = [];
   motes: Mote[] = [];
   plays: Play[] = [];
   stains: Stain[] = [];
@@ -67,7 +72,7 @@ export class Effects {
   readonly wounds = new Map<number, string>();
   private hold = new Map<number, Num>();
 
-  clear(): void { this.motes.length = this.plays.length = this.stains.length = this.nums.length = 0; this.shake = 0; this.hold.clear(); this.wounds.clear(); }
+  clear(): void { this.fading.length = this.threads.length = this.motes.length = this.plays.length = this.stains.length = this.nums.length = 0; this.shake = 0; this.hold.clear(); this.wounds.clear(); }
 
   private puff(x: number, y: number, z: number, n: number, rgb: Color, o: { v?: number; up?: number; s?: number; life?: number; glow?: number; grav?: number; a?: number; dir?: number; spread?: number; drag?: number; r?: number } = {}): void {
     if (this.motes.length > 500) n = Math.ceil(n / 4);
@@ -91,6 +96,11 @@ export class Effects {
   /** 出来事を一つ受け取る。 */
   on(e: Fx, g: Game): void {
     const { x, y } = e, a = e.a ?? 0, r = e.r ?? 30;
+    if (e.k === 'stir') {
+      if (e.r) this.threads.push({ at: e, t: 0, life: e.text === 'iron' ? 0.72 : 0.54 });
+      this.stir(e.text as Signal, x, y, e.z ?? 0);
+      return;
+    }
     if (e.k === 'hit') { this.hit(e, g); return; }
     if (e.k === 'stain') { this.stain(x, y, 7, 'ichor', 6); return; }
     if (e.k === 'gust') {
@@ -177,8 +187,13 @@ export class Effects {
       case 'chest': case 'build': case 'deposit': case 'mech': this.puff(x, y, 6, 10, [200, 180, 130], { v: 40, up: 60, life: 0.6 }); break;
       case 'itemdrop': this.puff(x, y, 3, 5 + (e.n ?? 0) * 6, RANK_RGB[e.n ?? 0], { v: 30, up: 90, life: 0.6, glow: 1, grav: 60 }); break;
       case 'post': case 'hordewon': this.puff(x, y, 2, 30, [255, 196, 110], { v: 90, up: 150, life: 1.4, glow: 1, grav: -6 }); this.flash = this.calm ? 0.1 : 0.3; break;
-      case 'bossdead': this.flash = this.calm ? 0.12 : 0.45; this.quake(1); this.play('breakBurst', x, y, 0, 70); this.play('soot', x, y, 0, 40); this.play('kill', x, y, 0, 30); this.puff(x, y, 14, 40, [220, 210, 180], { v: 160, up: 140, s: 1.8, life: 1.6, glow: 0.5, grav: 10 }); break;
-      case 'bossstart': this.quake(0.5); break;
+      case 'bossdead': {
+        if (e.type === 'spirit') this.fading.push({ kind: e.text!, x, y, heading: a, t: 0, life: 0.95 });
+        this.stir(QUIET[e.text!][0], x, y, 11);
+        this.stain(x, y, 19, 'soot', 30);
+        this.puff(x, y, 6, 12, [174, 164, 147], { v: 72, up: 28, s: 1.9, life: 1.4, a: 0.75, grav: -6 });
+        break;
+      }
       case 'phase': this.quake(0.8); break;
       case 'lamphit': this.puff(x, y, 14, 8, [255, 180, 90], { v: 80, up: 60, life: 0.5, glow: 1 }); break;
       case 'hordelost': this.quake(0.8); break;
@@ -209,10 +224,43 @@ export class Effects {
     if (this.hold.size > 120) this.hold.clear();
   }
 
+  private stir(s: Signal, x: number, y: number, z: number) {
+    switch (s) {
+      case 'iron': case 'chisel': case 'shackle':
+        this.play('spark', x, y, Math.PI * 0.36, 18, { z });
+        break;
+      case 'stone': case 'gravel': case 'panel': case 'rope':
+        this.puff(x, y, z, 11, s === 'rope' || s === 'panel' ? [184, 138, 85] : [179, 171, 153], { v: 24, up: 20, s: 1.6, grav: 183, life: 1, r: 9 });
+        if (s === 'stone') this.quake(0.17);
+        break;
+      case 'water':
+        this.play('water', x, y, 0, 20, { z });
+        break;
+      case 'lamp': case 'glass': case 'powder': case 'ember':
+        this.ember(x, y, z, 10, s === 'glass' ? [182, 216, 255] : s === 'lamp' ? [251, 219, 141] : [255, 132, 54]);
+        if (s === 'powder') this.fume(x, y, z, 4, [174, 155, 119]);
+        break;
+      case 'snarl': case 'breath': case 'cradle':
+        this.fume(x, y, z, 7, [186, 190, 171], 5);
+        break;
+      case 'chime': case 'pulse': case 'hoof':
+        if (s === 'hoof') this.quake(0.28);
+        this.puff(x, y, 2, 18, [191, 174, 136], { v: 102, up: 21, s: 1.4, drag: 0.45, grav: 108, r: 14, life: 0.45 });
+        break;
+      case 'vermin':
+        this.puff(x, y, z, 7, [64, 54, 31], { v: 58, up: 18, s: 1.6, grav: 113 });
+        break;
+      case 'bone': case 'coin': case 'paper':
+        this.puff(x, y, z, 8, s === 'coin' ? [221, 154, 83] : [217, 204, 167],
+          { v: 56, up: 50, s: s === 'paper' ? 2.6 : 1.6, grav: s === 'paper' ? 96 : 219, life: 1.23, drag: 1 });
+        break;
+    }
+  }
+
   step(dt: number): void {
     if (dt <= 0) return;
     const keep = <T extends { t: number; life: number }>(l: T[]): void => { let j = 0; for (const q of l) { q.t += dt; if (q.t < q.life) l[j++] = q; } l.length = j; };
-    keep(this.motes); keep(this.stains);
+    keep(this.motes); keep(this.stains); keep(this.threads); keep(this.fading);
     let i = 0; for (const p of this.plays) { p.t += dt; if (p.t * p.s.fps < p.s.n) this.plays[i++] = p; } this.plays.length = i;
     for (const m of this.motes) {
       const d = Math.exp(-m.drag * dt);
@@ -257,6 +305,7 @@ export class Effects {
   }
   drawMotes(ctx: Scene, e: Emission, cam: Camera, px: number, sc: number): void {
     const W = ctx.canvas.width, H = ctx.canvas.height;
+    for (const t of this.threads) drawThread(ctx, cam, px, t);
     for (const m of this.motes) {
       const p = cam.toScreen(m.x, m.y, m.z), s = m.s * px;
       if (p.x < -s || p.y < -s || p.x > W || p.y > H) continue;

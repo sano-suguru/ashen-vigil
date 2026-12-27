@@ -17,7 +17,9 @@ function pose(p: string, f: number): Pose {
     case 'slam': return { ...b, ...([{ lift: 3, lean: [0, -2, 1], left: [28, -2, 68], hand: [-37, 0, 60] }, { lift: 9, lean: [0, -5, 2], left: [25, -8, 74], hand: [-33, -8, 74], elbow: [-24, -5, 72], sway: -2, open: 1.4 }, { lift: -2, lean: [0, 6, -4], left: [29, 14, 48], hand: [-33, 20, 34], elbow: [-28, 12, 54], sway: 3.4, open: 1.5 }, { lift: -1.4, lean: [0, 4, -3], left: [29, 12, 50], hand: [-34, 18, 36], elbow: [-28, 10, 56], sway: 2.4, open: 1.2 }] as Partial<Pose>[])[f] };
     case 'guard': return { ...b, lean: [0, 2, -3], elbow: [-22, 16, 56], hand: [-4, 24, 34], left: [22, 18, 56], open: 0.6, sway: 0.6 };
     case 'stagger': return { ...b, lean: [f ? 8 : 5, -7, -2], elbow: [-24, -4, 58], hand: [-34, 2, 26 - f * 6], left: [32, -8, 54], sway: f ? -4 : 3, drop: 2 };
-    case 'down': return { ...b, lean: [2, 9, -8], elbow: [-24, 16, 36], hand: [-35, 24, 4], left: [28, 18, 36], drop: 6, open: 1.4 };
+    case 'down':
+      if (f < 2) return { ...b, lean: [8 - 3 * f, 10 * f, -4], elbow: [-26, 8, 55 - 9 * f], hand: [-39, 24, 13 - 9 * f], left: [31, 12, 57 - 8 * f], sway: -1.2 + 2 * f, drop: 1 + 3 * f, open: 0.77 };
+      return { ...b, lean: [2, 9, -8], elbow: [-24, 16, 36], hand: [-35, 24, 4], left: [28, 18, 36], drop: 6, open: 1.4 };
     default: { const a = (f / 4) * 6.2832, s = Math.sin(a); return { ...b, lean: [s * 0.8, 0, 0], hand: [-36 + s, 8, 46 + Math.cos(a) * 1.4], left: [28 + s, 2, 62 - Math.cos(a)], sway: s * 1.4 }; }
   }
 }
@@ -33,7 +35,7 @@ function hanged(m: Model, top: V3, L: number, sw: V3, coat: number, small = 1): 
 }
 
 export const ROOT: BossArt = {
-  r: 1.9, half: 44, height: 90, mats, n: { walk: 4, attack: 4, slam: 4, guard: 1, stagger: 2, down: 1 },
+  r: 1.9, half: 44, height: 90, mats, n: { walk: 4, attack: 4, slam: 4, guard: 1, stagger: 2, down: 3 },
   make(m, p, f) {
     const g = pose(p, f), top = 44 - g.drop * 1.6, L = (x: number, y: number, z: number): V3 => { const k = Math.max(0, z / top) ** 1.6; return [x + g.lean[0] * k, y + g.lean[1] * k, z + g.lean[2] * k]; };
     // 根。前の三本は、地を突く時に持ち上がる。

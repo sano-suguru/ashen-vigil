@@ -26,7 +26,7 @@ function pose(p: string, f: number): Rig {
 }
 
 export const HEARTWARD: BossArt = {
-  r: 1.9, half: 36, height: 66, mats, n: { walk: 4, sweep: 4, slam: 4, heave: 4, grab: 4, guard: 1, stagger: 2, down: 1 }, laid: 20,
+  r: 1.9, half: 36, height: 66, mats, n: { walk: 4, sweep: 4, slam: 4, heave: 4, grab: 4, guard: 1, stagger: 2, down: 3 }, laid: 20,
   make(m, p, f) {
     const g = pose(p, f), b = new Body(m, g, { hip: 18.4, waist: 20.4, sho: 34, head: 37.4, wide: 10 }), pk = (i: number): number => [BONE, BONE2, BONE][i % 3];
     // 竹馬のような脚。脛に皮を巻き、足は二本の骨の杭。

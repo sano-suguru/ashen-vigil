@@ -22,15 +22,21 @@ function pose(p: string, f: number): Pose {
     case 'attack': return at([{ bow: 0.1, look: 0.1, book: [0, 9, 23], armR: [-9, 8, 22], armL: [9, 8, 22], open: 0.2 }, { bow: -0.2, pitch: -0.1, look: -0.2, gape: 0.6, book: [0, 7, 25], armR: [-9, 6, 25], armL: [9, 6, 25], open: 0.1, by: [0, -2, 0] }, { bow: 0.36, pitch: 0.12, look: -0.1, gape: 1.5, book: [0, 17, 24], armR: [-11, 14, 23], armL: [11, 14, 23], open: 1, by: [0, 3, 0], flow: 1.1 }, { bow: 0.28, pitch: 0.08, look: -0.05, gape: 1, book: [0, 15, 23], armR: [-11, 12, 21], armL: [11, 12, 21], open: 0.8, by: [0, 2, 0], flow: 0.8 }]);
     case 'guard': return { ...b, bow: 0.4, fan: 0.02, look: 0.4, gape: 0, armR: [-5, 10, 27], armL: [5, 10, 27], book: [0, 11, 22], open: 0.06, by: [0, 0, -1] };
     case 'stagger': return { ...b, pitch: -0.2, roll: f ? 0.26 : 0.14, bow: -0.36, fan: 0.6, look: -0.4, gape: 1.2, armR: [-19, -2, 25 - f * 4], armL: [16, 4, 34 - f * 5], book: [5, 12, 13 - f * 4], open: 1, stone: [-14, 6, 3.4], flow: -0.5, by: [0, -2, -1 - f] };
-    case 'down': return { ...b, pitch: 0.1, bow: 1.1, fan: 0.9, look: 0.3, gape: 0.7, armR: [-19, 9, 2], armL: [18, 11, 2], book: [0, 23, 2.4], open: 1.2, stone: [-15, 17, 3.4], flow: -1.6, by: [0, -3, -8] };
+    case 'down':
+      if (f < 2) return {
+        ...b, roll: 0.12, pitch: 0.05, bow: 0.17 + 0.5 * f, fan: 1.25, gape: f ? 0.6 : 1.2,
+        armR: [-18, 6, 16 - f * 7], armL: [18, 13, 22 - f * 11], book: [4, 18, 9 - f * 5], open: f ? 1.32 : 1,
+        stone: [-17, 13, 3.4], flow: -0.9, by: [0, 0, -2 - f * 3],
+      };
+      return { ...b, pitch: 0.1, bow: 1.1, fan: 0.9, look: 0.3, gape: 0.7, armR: [-19, 9, 2], armL: [18, 11, 2], book: [0, 23, 2.4], open: 1.2, stone: [-15, 17, 3.4], flow: -1.6, by: [0, -3, -8] };
     default: { const a = (f / 4) * 6.2832, s = Math.sin(a); return { ...b, roll: s * 0.05, pitch: 0.06, by: [s, 0, 1.4 + Math.cos(a) * 1.3], bow: 0.1 + Math.cos(a) * 0.05, flow: 0.3 + s * 0.4, stone: [-7 - s * 1.4, 9 - Math.abs(s), 8 + Math.cos(a)], gape: 0.3 + 0.2 * Math.abs(s), armR: [-13 - s, 5, 19 + s], armL: [13 - s, 5, 19 - s] }; }
   }
 }
 
 export const UNDERSONG: BossArt = {
-  r: 2.1, half: 34, height: 64, mats, n: { walk: 4, attack: 4, horn: 4, slam: 4, guard: 1, stagger: 2, down: 1 },
+  r: 2.1, half: 34, height: 64, mats, n: { walk: 4, attack: 4, horn: 4, slam: 4, guard: 1, stagger: 2, down: 3 },
   make(m, p, f) {
-    const g = pose(p, f), F = new Frame(m, [0, 0, 12], g.pitch, g.roll, g.yaw, g.by), dead = p === 'down', t = f * 1.6 + (p === 'walk' ? 0 : 4), top = 25;
+    const g = pose(p, f), F = new Frame(m, [0, 0, 12], g.pitch, g.roll, g.yaw, g.by), dead = p === 'down' && f === 2, t = f * 1.6 + (p === 'walk' ? 0 : 4), top = 25;
     // 一つの外衣：三人分の肩から広がる鐘の形。裾は水に揺れる帯になって切れ、内は暗い。
     F.fill(Part.Body, [-21, -17, dead ? 8 : 1], [21, 17, top + 2], (x, y, z) => {
       const q = (top - z) / (top - 2), an = Math.atan2(y, x), lob = Math.cos(an * 2) * 0.5 + 0.5, fold = Math.sin(an * 9 + q * 1.6 + Math.sin(t) * 0.3) * (0.4 + q), cx = Math.sin(t + q * 2.6) * Math.max(0, q) * 1.2, w = q < 0 ? 11.4 + q * 30 : 11.4 + Math.sin(Math.min(1, q * 1.1) * 1.9) * 5 + fold, d = q < 0 ? 7 + q * 20 : 7 + Math.sin(Math.min(1, q * 1.1) * 2) * 6 + fold + lob * 0;

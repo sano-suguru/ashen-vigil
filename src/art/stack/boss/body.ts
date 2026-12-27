@@ -1,6 +1,7 @@
 // 主の体を組む共通の骨組み。主はふつうの敵を引き伸ばさず、一体ずつ専用の姿をここから組む（設計書「場所」）。
 // 単位は主人公と同じ（腰 14.8・肩 25・頭 28）。大きさは焼く細かさ r で変えるので、大きい主ほど細部が増える。
 import { Model, Part, add, laid, lerp3, type Mat, type Ramp, type V3 } from '../kit';
+import { fallBack } from './fall';
 import { Arm, mul, norm } from '../arms';
 
 export type BossPose = 'idle' | 'walk' | 'attack' | 'sweep' | 'chop' | 'slam' | 'guard' | 'kneel' | 'rise' | 'run' | 'rear' | 'stomp' | 'bash' | 'heave' | 'grab' | 'horn' | 'crouch' | 'chain' | 'trail' | 'call' | 'leap' | 'hang' | 'spill' | 'stagger' | 'down';
@@ -85,8 +86,11 @@ const models = new Map<string, Model>();
 export function bossModel(id: string, a: BossArt, pose: BossPose, f: number): Model {
   const key = `${id}:${pose}:${f}`; let m = models.get(key);
   if (m) { models.delete(key); models.set(key, m); return m; }
-  m = new Model(a.r, a.mats, a.half, a.height); a.make(m, pose, f);
-  if (pose === 'down' && a.laid) m = laid(m, a.laid);
+  m = new Model(a.r, a.mats, a.half, a.height);
+  if (pose === 'down' && a.laid) {
+    a.make(m, pose, 0);
+    m = f + 1 < a.n.down! ? fallBack(m, f ? 1.04 : 0.42) : laid(m, a.laid);
+  } else a.make(m, pose, f);
   // 土地を越えて全姿勢の三次元配列を抱え込まない。焼いた絵は別のキャッシュに残る。
   if (models.size >= 42) models.delete(models.keys().next().value!);
   models.set(key, m); return m;

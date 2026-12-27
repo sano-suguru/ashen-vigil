@@ -22,16 +22,21 @@ function pose(p: string, f: number): Pose {
     case 'guard': return { ...b, pitch: 0.3, nod: 0.5, tilt: 0, handR: [-5, 10, 45], handL: [5.4, 9, 45], whip: [[-9, 13, 36], [-10, 14, 24], [-7, 15, 12], [-2, 16, 3]], burn: 0.4, gape: 0.1 };
     case 'run': return { ...b, pitch: 0.62, nod: -0.4, twist: f ? 0.2 : -0.1, handR: [-12, -4, 28], handL: [10, 16, 27], whip: [[-15, -13, 25], [-13, -22, 20 + f * 3], [-9, -29, 14], [-3, -34, 11 - f * 3]], burn: 1.6, slide: 5 + f, gape: 1.3, melt: 0.2 };
     case 'stagger': return { ...b, pitch: -0.36, roll: f ? 0.26 : 0.12, nod: -0.3, tilt: 0.4, handR: [-15, 2, 22 - f * 3], handL: [13, 4, 38 - f * 4], whip: [[-17, 5, 12], [-15, 9, 4], [-9, 13, 1.2], [-2, 13, 1.2]], burn: 0.4 - f * 0.15, gape: 1.2, melt: 0.5, by: [0, -1, -f] };
-    case 'down': return { ...b, pitch: 1.24, nod: 0.3, roll: 0.2, handR: [-13, 19, 1.6], handL: [11, 24, 1.8], whip: [[-18, 22, 1.2], [-21, 27, 1.2], [-15, 32, 1.2], [-7, 34, 1.2]], burn: 0, gape: 0.8, melt: 1, by: [0, 0, -4] };
+    case 'down':
+      if (f < 2) return {
+        ...b, pitch: 0.22 + f * 0.56, nod: 0.33, roll: 0.3 - f * 0.23, handR: [-14, 14, 11 - f * 5], handL: [12, 22, 21 - f * 12],
+        whip: [[-17, 16, 6], [-21, 21, 1.5], [-15, 25, 1.1], [-6, 26, 1]], burn: 0.3 - f * 0.19, melt: 0.68 + 0.2 * f, by: [0, 0, -3],
+      };
+      return { ...b, pitch: 1.24, nod: 0.3, roll: 0.2, handR: [-13, 19, 1.6], handL: [11, 24, 1.8], whip: [[-18, 22, 1.2], [-21, 27, 1.2], [-15, 32, 1.2], [-7, 34, 1.2]], burn: 0, gape: 0.8, melt: 1, by: [0, 0, -4] };
     default: { const a = (f / 4) * 6.2832, s = Math.sin(a), c = Math.cos(a); return { ...b, pitch: 0.16 + c * 0.06, roll: s * 0.1, twist: s * 0.18, handR: [-12 + s, 7 + s * 2, 27 + c], handL: [9 + s, 7 - s * 2.4, 25 - c], whip: [[-14 + s, 9, 17], [-12 + s * 2.4, 12, 7], [-6 + s * 3, 14, 1.4], [2 + s * 4, 15 + c * 2, 1.2]], slide: 1 + Math.abs(s) * 1.6, burn: 1 + c * 0.12, tilt: 0.12 + s * 0.08 }; }
   }
 }
 const curve = (ps: readonly V3[], t: number): V3 => { const n = ps.length - 1, i = Math.min(n - 1, Math.floor(t * n)), u = t * n - i, p0 = ps[Math.max(0, i - 1)], p1 = ps[i], p2 = ps[i + 1], p3 = ps[Math.min(n, i + 2)]; return [0, 1, 2].map((k) => 0.5 * (2 * p1[k] + (p2[k] - p0[k]) * u + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * u * u + (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * u * u * u)) as V3; };
 
 export const WICKMAN: BossArt = {
-  r: 2.1, half: 37, height: 71, mats, n: { walk: 4, attack: 4, heave: 4, run: 2, guard: 1, stagger: 2, down: 1 },
+  r: 2.1, half: 37, height: 71, mats, n: { walk: 4, attack: 4, heave: 4, run: 2, guard: 1, stagger: 2, down: 3 },
   make(m, p, f) {
-    const g = pose(p, f), dead = p === 'down', t = f * 1.7 + (p === 'walk' ? 0 : 3), hip: V3 = [0, 0, dead ? 6 : 20];
+    const g = pose(p, f), dead = p === 'down' && f === 2, t = f * 1.7 + (p === 'walk' ? 0 : 3), hip: V3 = [0, 0, p === 'down' ? 15 - f * 4.5 : 20];
     // 溶けた蝋の裾：床に広がり、後ろへ引いた跡が固まる。
     m.fill(Part.Body, [-20, -22, 0], [20, 18, 5], (x, y, z) => { const yy = y + g.slide * 1.3, an = Math.atan2(yy, x), rr = Math.hypot(x, yy * (yy < 0 ? 0.88 - g.slide * 0.05 : 1.06)), lim = 12.4 + g.melt * 4 + Math.sin(an * 5 + t * 0.3) * 1.6 + Math.sin(an * 9) * 1.1, h = 1 + 3.6 * Math.max(0, 1 - rr / lim) + (rr > lim - 1.6 ? 0.3 : 0); return rr > lim || z > h ? 0 : Math.sin(rr * 1.4 - an * 2) > 0.7 ? WAX2 : hsh(Math.round(x * 0.7), Math.round(y * 0.7), 1) < 0.05 ? CHAR : WAX; });
     // 柱：幾夜分もの蝋が重なり、筋になって垂れる。中に、固まった前掛けと足の形が透ける。

@@ -1,4 +1,5 @@
 // 遊びの合図（Fx）と音の対応。同じ種類の音が一度に重なりすぎないよう、種類ごとに間を空ける。
+import { QUIET, type Signal } from '../game/awaken';
 import type { Fx } from '../game/types';
 import type { Game } from '../game/game';
 import { FOES } from '../game/foes';
@@ -6,6 +7,16 @@ import type { AudioEngine, SfxName } from './audio';
 
 /** [音, 大きさ, 続けて鳴らさない間（秒）]。 */
 type Cue = readonly [SfxName, number, number?];
+// 一斉に鳴る場合も、方向の異なる返事を別々に聞き取れる間だけ残す。
+const STIR: Record<Signal, Cue> = {
+  iron: ['iron_draw', 0.78], shackle: ['chains_step', 0.65], rope: ['tension', 0.88],
+  powder: ['fuse', 0.89], hoof: ['hoof', 0.78], stone: ['collapse_stone', 0.48],
+  water: ['keel_step', 0.81], panel: ['timber', 0.67], lamp: ['torch_swap', 0.61],
+  glass: ['prism', 0.76], chime: ['bell_split', 0.87], chisel: ['chisel', 0.85],
+  paper: ['leaves', 0.78], breath: ['exhale', 0.84], bone: ['skeleton_rattle', 0.67],
+  vermin: ['skitter', 0.76], pulse: ['ribbeat', 0.9], ember: ['fuse', 0.69],
+  gravel: ['grit', 0.82], snarl: ['startle', 0.82], coin: ['change', 0.8], cradle: ['timber', 0.84],
+};
 const CUES: Record<string, Cue | readonly Cue[]> = {
   joint: ['string_snap', 0.87, 0.12], sickle: ['grain_cut', 0.7, 0.19], gnaw: ['skitter', 0.55, 0.14],
   towline: ['tension', 0.76, 0.15], pipes: ['air_pipe', 0.81, 0.21], splash: ['keel_step', 0.51, 0.22],
@@ -21,7 +32,7 @@ const CUES: Record<string, Cue | readonly Cue[]> = {
   potbreak: ['pot_break', 0.6, 0.05], cratebreak: ['crate_break', 0.6, 0.05], build: ['build', 0.7, 0.08], scrap: ['collapse_wood', 0.5], structfell: ['collapse_wood', 0.8, 0.1], postfell: ['collapse_wood', 0.9, 0.1], ballista: ['bolt_release', 0.81, 0.11], greatarrow: ['bow', 0.8], doorbreak: ['wall_hit', 0.6, 0.08], lamphit: ['door_break', 0.6, 0.3], forge: [['hammer', 0.8], ['anvil', 0.5]], bind: ['wraith_shriek', 0.4], bury: ['great_bell', 0.35],
   lull: ['bell_toll', 0.35], snuff: ['dodge', 0.5],
   pulse: ['ribbeat', 0.83, 0.3], creak: ['timber', 0.77, 0.29],
-  mech: ['creak', 0.8], gateopen: ['gate_open', 0.9], guarddown: ['bell_toll', 0.4], post: ['torch_swap', 0.8], landopen: ['great_bell', 0.6], dusk: ['bell_dusk', 0.6], dawn: ['bell_dawn', 0.6], hordestart: [['horn', 0.9], ['bell_alarm', 0.5]], wave: ['horn', 0.6], hordewon: ['bell_dawn', 0.7], hordelost: ['great_bell', 0.6], bossstart: ['great_bell', 0.8], bossdead: ['bell_toll', 0.9], bossreset: ['bell_toll', 0.3],
+  mech: ['creak', 0.8], gateopen: ['gate_open', 0.9], guarddown: ['bell_toll', 0.4], post: ['torch_swap', 0.8], landopen: ['great_bell', 0.6], dusk: ['bell_dusk', 0.6], dawn: ['bell_dawn', 0.6], hordestart: [['horn', 0.9], ['bell_alarm', 0.5]], wave: ['horn', 0.6], hordewon: ['bell_dawn', 0.7], hordelost: ['great_bell', 0.6], bossreset: ['bell_toll', 0.3],
   howl: ['howl', 0.7, 0.8], hound: ['startle', 0.5, 0.3], foeshot: ['bow', 0.4, 0.06], foeswing: ['swing', 0.35, 0.05], kick: ['swing', 0.4, 0.05], clutch: ['swing', 0.35, 0.05], rope: ['swing', 0.4, 0.08], hang: ['gate_open', 0.5, 0.1], deny: ['ui_close', 0.35, 0.3], lost: ['pick_up', 0.5], recall: ['bell_strike_dawn', 0.3], arrive: ['bell_strike_dawn', 0.35], vanish: ['dodge', 0.4, 0.1], stick: ['wall_hit', 0.2, 0.06], dodged: ['swing', 0.3, 0.1], trap: ['whittle', 0.5, 0.1], sign: ['crow_caw', 0.5], collapse: ['collapse_stone', 0.8, 0.2],
 };
 const BONY = new Set(['bone', 'metal', 'armor']);
@@ -39,6 +50,11 @@ export class Cues {
       const far = e.x || e.y ? Math.hypot(e.x - h.x, e.y - h.y) : 0;
       if (far > 700) continue;
       const o = { pan: far > 12 ? panOf(e.x, e.y) : 0, distance: far };
+      if (e.k === 'stir' || e.k === 'bossdead') {
+        const s = e.k === 'stir' ? e.text as Signal : QUIET[e.text!][0];
+        this.play('room:' + s, STIR[s], now, o);
+        continue;
+      }
       if (e.k === 'bell' && e.text?.startsWith('bell')) {
         this.play(e.text, [e.text === 'belllow' ? 'bell_low' : e.text === 'bellcrack' ? 'bell_split' : 'bell_thin', 0.64, 0.23], now, o);
         continue;

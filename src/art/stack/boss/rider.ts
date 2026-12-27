@@ -28,6 +28,10 @@ function pose(p: string, f: number): Ride {
     // 高く立って、両の前足を踏み下ろす。
     case 'stomp': return f < 2 ? set({ pitch: [0.5, 0.92][f], fr: [-2.6, 9 + f * 2, 17 + f * 9], fl: [2.6, 9.6 + f * 2, 18 + f * 9], hr: [-4.6, -7, 0], hl: [4.6, -7.6, 0], neck: -0.1, head: 0.7, turn: 0.3, lean: 0.74, hand: [-9, 3, 38 + f * 5], dir: [-0.95, 0.1, 0.3] }) : set({ pitch: -0.3, sink: 2.6 + (f - 2) * 0.6, fr: [-4.6, 10.6, 0], fl: [4.6, 10.6, 0], neck: 0.5, head: -0.5, turn: 0, lean: 0.2, hand: [-10, 3, 29], dir: [-0.9, 0.3, 0.32], blow: 3 });
     case 'guard': return set({ turn: 0.9, hand: [-7, 4, 31], dir: [0.5, 0.5, 0.72] });
+    // 前脚が折れ、鞍から左へずり落ちる。手綱だけ離れない。
+    case 'down': return set(f
+      ? { pitch: -0.25, sink: 8, neck: -0.5, head: -0.2, lean: 0.71, hand: [-18, 9, 6], left: [-6, 14, 10], fr: [-6, 14, 0], fl: [13, 9, 0], hr: [-1, -12, 0], hl: [10, -13, 0], dir: [-0.26, 0.93, -0.2] }
+      : { pitch: -0.18, sink: 4, neck: -0.23, head: -0.87, lean: 0.42, hand: [-13, 4, 24], left: [2, 10, 24], fr: [-6, 13, 0], fl: [8, 14, 0], hr: [-3, -14, 0], hl: [5, -13, 0] });
     case 'stagger': return set({ pitch: 0.12 - f * 0.18, sink: 3 + f * 1.6, fr: [-6, 8, 0], fl: [6.4, 9.4, 0], hr: [-6, -9, 0], hl: [5.6, -10.6, 0], neck: 0.5, head: -0.7, turn: 1.1, lean: -0.5 - f * 0.1, hand: [-11, -4, 28], dir: [-0.7, -0.3, -0.6], left: [4, 5, 32] });
     default: gait(4.2, 2.6, [0, 0.5, 0.75, 0.25]); return set({ sink: Math.abs(Math.sin((f / 4) * 6.2832)) * 0.5, head: Math.sin((f / 4) * 6.2832) * 0.08 });
   }
@@ -56,9 +60,9 @@ function man(m: Model, g: Ride, seat: V3, bit: V3 | null, lying = false): void {
 const hide = (y: number, x: number, z: number): number => { const b = y + (hsh(x * 0.4, 0, z * 0.4, 8) - 0.5) * 6; if (b < -4) return hsh(x, y, z, 9) < 0.07 ? EMBER : hsh(x * 0.5, y * 0.5, z * 0.5, 2) < 0.3 ? CHAR2 : CHAR; if (b < -2.4) return CHAR2; return hsh(x * 0.55, y * 0.55, z * 0.55, 4) < 0.3 ? DAPPLE : COAT; };
 
 export const RIDER: BossArt = {
-  r: 1.95, half: 36, height: 72, mats, n: { walk: 4, attack: 4, rear: 4, stomp: 4, run: 4, guard: 1, stagger: 2, down: 1 },
+  r: 1.95, half: 36, height: 72, mats, n: { walk: 4, attack: 4, rear: 4, stomp: 4, run: 4, guard: 1, stagger: 2, down: 3 },
   make(m, p, f) {
-    const lying = p === 'down', g = pose(lying ? 'guard' : p, f);
+    const lying = p === 'down' && f === 2, g = pose(lying ? 'guard' : p, f);
     if (lying) { // 馬は横倒しに。騎手は手綱でつながれたまま、その脇に落ちている。
       m.fill(Part.Body, [-7, -13, 0], [7, 11, 10], (x, y, z) => (x / 6.4) ** 2 + ((y + 1) / 11.6) ** 2 + ((z - 4) / 5) ** 2 < 1 ? hide(y, x, z) : 0); m.cap(Part.Head, [-1, 9, 4], [-6, 15.6, 3], 2.7, COAT); m.cap(Part.Head, [-6, 15.6, 3], [-11, 19, 2.2], 1.9, (x, y, z) => (hsh(x, y, z) < 0.2 ? DAPPLE : COAT)); m.ell(Part.Head, [-11.6, 19.4, 2.2], 1.6, 1.6, 1.6, DAPPLE); m.cap(Part.Extra, [2, 10, 5], [-5, 17.4, 4.4], 1.1, MANE);
       for (const [y, k] of [[7, 0], [4.6, 1], [-8, 2], [-10.6, 3]] as const) { const part = k % 2 ? Part.LegL : Part.LegR, a: V3 = [4, y, 3 + (k % 2) * 2.4], b: V3 = [12, y + (k < 2 ? 3 : -2), 2 + (k % 2) * 2], c: V3 = [18, y + (k < 2 ? -0.6 : 2.6), 1.4]; m.cap(part, a, b, 1.9, k < 2 ? COAT : CHAR); m.cap(part, b, c, 1.2, k < 2 ? DAPPLE : CHAR); m.ell(part, c, 1.6, 1.6, 1.4, HOOF); } for (let i = 0; i < 4; i++) m.cap(Part.Extra, [-2 + i * 0.3, -3 - i * 2, 9], [4.4, -3 - i * 2, 6.4], 0.6, RIB, true);
@@ -84,7 +88,7 @@ export const RIDER: BossArt = {
     { m.fill(Part.Extra, [-8, -14, 8], [8, 14, 54], (x, y, z) => { const q = Ti(x, y, z); if (q[1] < -6 || q[1] > 5 || q[2] < 14.6 + hsh(q[1], 0, 0, 3) * 2.4) return 0; const d = (q[0] / 5.9) ** 2 + ((q[2] - 20.8) / 6.6) ** 2; return d > 1 || d < 0.74 ? 0 : Math.abs(q[2] - 17.4) < 0.5 ? S.PALE : q[1] < -4 ? CLOAK2 : CLOAK; }); m.cap(Part.Extra, T([0, -4.6, 27.4]), T([0, 2.6, 26.8]), 2.6, S.HIDE); }
     for (const e of [-1, 1]) { const a = T([e * 6.4, -11.4, 23.4]), b = T([e * 6.4, -4.6, 23.4]); m.cap(Part.Extra, a, b, 2.7, (_x, _y, _z, t) => (Math.abs(t - 0.2) < 0.08 || Math.abs(t - 0.8) < 0.08 ? S.DARK : t < 0.02 ? S.HIDE : hsh(t * 3, e, 0, 2) < 0.3 ? S.HIDE : S.WOOD)); m.cap(Part.Extra, add(a, [0, -2.6, 0]), add(a, [e * 0.6, -5, 1.6]), 0.55, S.CORD, true); m.feature(add(a, [e * 0.6, -5.4, 1.8]), [0, -1, 0], EMBER, false); }
     // 騎手の脚と体。
-    const seat = T([0, -1.4, 28.4]); for (const e of [-1, 1] as const) { const a = add(seat, [e * 2.4, 0.4, 0]), k = T([e * 6.6, 3.8, 24]), t = T([e * 6.8, 1.6, 16.4]); m.cap(e < 0 ? Part.LegR : Part.LegL, a, k, 2, COAT2); m.cap(e < 0 ? Part.LegR : Part.LegL, k, t, 1.6, STRAP); m.cap(e < 0 ? Part.LegR : Part.LegL, t, add(t, [0, 2.6, 0]), 1.4, HOOF); }
+    const seat = p === 'down' ? T(f ? [-11, 2.5, 23] : [-4, -0.3, 28]) : T([0, -1.4, 28.4]); for (const e of [-1, 1] as const) { const a = add(seat, [e * 2.4, 0.4, 0]), k = T([e * 6.6, 3.8, 24]), t = T([e * 6.8, 1.6, 16.4]); m.cap(e < 0 ? Part.LegR : Part.LegL, a, k, 2, COAT2); m.cap(e < 0 ? Part.LegR : Part.LegL, k, t, 1.6, STRAP); m.cap(e < 0 ? Part.LegR : Part.LegL, t, add(t, [0, 2.6, 0]), 1.4, HOOF); }
     man(m, g, seat, mz);
     // 竿の火。
     const a = new Arm(m, Part.ItemR, g.hand, g.dir, [0, 0, 1]); a.rod(-9, 20, 0.85, S.WOOD); a.rod(12, 20, 1.05, S.DARK); a.ball(-9, 0, 1.2, S.RUST); fire(a, 22, p === 'run' ? 1.3 : g.blow > 2 ? 0.9 : 0.3, true); if (p === 'attack' && f > 1) m.ell(Part.ArmL, a.at(-6), 1.6, 1.6, 1.6, MASK);

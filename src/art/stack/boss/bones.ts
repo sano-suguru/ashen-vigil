@@ -26,7 +26,7 @@ function pose(p: string, f: number): Rig {
 }
 
 export const VALLEY_KING: BossArt = {
-  r: 1.95, half: 36, height: 64, mats, n: { walk: 4, sweep: 4, slam: 4, heave: 4, guard: 1, stagger: 2, down: 1 }, laid: 20,
+  r: 1.95, half: 36, height: 64, mats, n: { walk: 4, sweep: 4, slam: 4, heave: 4, guard: 1, stagger: 2, down: 3 }, laid: 20,
   make(m, p, f) {
     const g = pose(p, f), b = new Body(m, g, { hip: 15.6, waist: 18.6, sho: 30, head: 33, wide: 11.4 });
     // 脚：短く太い、何人分もの腿の骨の束。

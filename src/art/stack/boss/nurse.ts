@@ -27,7 +27,7 @@ function pose(p: string, f: number): Care {
 }
 
 export const NURSE: BossArt = {
-  r: 1.95, half: 32, height: 56, mats, n: { walk: 4, sweep: 4, attack: 4, heave: 4, guard: 2, stagger: 2, down: 1 }, laid: 18,
+  r: 1.95, half: 32, height: 56, mats, n: { walk: 4, sweep: 4, attack: 4, heave: 4, guard: 2, stagger: 2, down: 3 }, laid: 18,
   make(m, p, f) {
     const g = pose(p, f), b = new Body(m, g, { hip: 17, waist: 19.6, sho: 28, head: 31.4, wide: 6 }), lie = p === 'down', back = (an: number): boolean => Math.abs(an) > 1.9;
     // 裾：前は灰青の仕着せ、後ろは炭。下から火が這い上がり、輪郭が崩れる。

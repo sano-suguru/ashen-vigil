@@ -30,6 +30,10 @@ function pose(p: string, f: number): Shape6 {
     // 身を縮め、すべての剣を逆立てて解き放つ。
     case 'rise': return set([{ c: [0, -1, 12.6], lean: 0.24, up: 0, R: [-10, 8, 12], Rd: [0.6, 0.7, -0.4], L: [10, 8, 12], Ld: [-0.6, 0.6, -0.5] }, { c: [0, -1, 11], lean: 0.32, up: 0.1, R: [-8.4, 9, 11], Rd: [0.8, 0.5, -0.4], L: [8.6, 9, 11], Ld: [-0.7, 0.5, -0.5] }, { c: [0, -1, 20], lean: -0.12, up: 1.25, R: [-15, 2, 26], Rd: [-0.6, 0.2, 0.77], L: [15, 2, 26], Ld: [0.6, 0.2, 0.77], step: 1 }, { c: [0, -1, 19], lean: -0.08, up: 1, R: [-15, 3, 24], Rd: [-0.7, 0.3, 0.6], L: [15, 3, 24], Ld: [0.7, 0.3, 0.6], step: 0.8 }][f] as Partial<Shape6>);
     case 'guard': return set({ lean: 0.2, up: 0.8, R: [-5, 11, 17], Rd: [0.8, 0.1, 0.6], Re: [0, 1, 0], L: [8, 10, 15], Ld: [-0.8, 0.2, 0.5] });
+    case 'down': return set({
+      c: f ? [2, 0, 4] : [0, -2, 10], lean: f ? 0.55 : -0.18, up: f ? 0 : 0.78,
+      R: [-18, 4, f ? 3 : 8], Rd: [-0.85, 0.5, -0.09], L: [17, 7, f ? 4 : 11], Ld: [0.69, 0.72, -0.13], step: 0,
+    });
     case 'stagger': return set({ c: [1 + f, -4 - f, 13.4 - f], lean: -0.34 - f * 0.1, up: 0.05, R: [-15, -1, 10], Rd: [-0.8, 0.2, -0.56], L: [15, 0, 11], Ld: [0.8, 0.2, -0.5], step: -0.6 });
     default: { const s = Math.sin((f / 4) * 6.2832 + 0.4); return set({ c: [s * 0.7, -1, 16.5 + Math.abs(s) * 0.7], R: [-13, 3 - s * 1.6, 17], L: [12.5, 5 + s * 2, 13 + s], step: 0, lift: f + 1 }); }
   }
@@ -42,9 +46,9 @@ function small(m: Model, c: V3, t: (p: V3) => V3): void {
 }
 
 export const SWORDHEAP: BossArt = {
-  r: 2.05, half: 34, height: 58, mats, n: { walk: 4, attack: 4, slam: 4, rise: 4, guard: 1, stagger: 2, down: 1 },
+  r: 2.05, half: 34, height: 58, mats, n: { walk: 4, attack: 4, slam: 4, rise: 4, guard: 1, stagger: 2, down: 3 },
   make(m, p, f) {
-    if (p === 'down') { // 剣が散り、下にいた一人だけが横たわる
+    if (p === 'down' && f === 2) { // 剣が散り、下にいた一人だけが横たわる
       m.ell(Part.Body, [0, -1, 0], 13, 11, 3.4, (x, y, z) => (hsh(x * 0.5, y * 0.5, z, 3) < 0.3 ? HEAP : hsh(x * 0.4, y * 0.4, z, 5) < 0.4 ? HEAP2 : SOIL)); for (let i = 0; i < 30; i++) { const a = i * 2.4, d = 4 + (i % 7) * 2.3, dir = a + Math.sin(i * 3.1) * 0.9; if (Math.abs(Math.cos(a) * d) < 6 && Math.sin(a) * d > 0 && Math.sin(a) * d < 9) continue; sword(m, Part.ItemL, [Math.cos(a) * d, Math.sin(a) * d - 1, 2 + (i % 3) * 0.8 + Math.max(0, 6 - d) * 0.3], [Math.cos(dir), Math.sin(dir), i % 6 === 0 ? -0.9 : -0.06], 9 + (i % 4) * 2, i); }
       small(m, [0, 0, 0], (q) => [q[0], 4.6 - q[2], 3.6 + q[1] * 0.7]); m.cap(Part.LegR, [-1, 7, 3], [-1.6, 10.4, 2.4], 0.95, TIN2); m.cap(Part.LegL, [1, 7, 3], [1.4, 10.6, 2.4], 0.95, TIN2); return;
     }

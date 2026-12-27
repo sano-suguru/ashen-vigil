@@ -1,6 +1,7 @@
 // 触れて動かす物：櫃・仕掛け・人・前哨・道。印（flags）を立てるだけにして、置き直しは印から行う。
 import type { Game } from './game';
 import type { Foe, Mat, StatKey } from './types';
+import { FOES } from './foes';
 import { regrow, seedlings } from '../world/regrow';
 import { payDust, purse } from './craft';
 import type { Spot, Portal } from '../world/zone';
@@ -101,7 +102,7 @@ export function onBossDead(g: Game, f: Foe): void {
   const id = f.boss!, first = !g.flags[`slain:${id}`];
   g.flags[`slain:${id}`] = g.flags[`known:${id}`] = 1; // known は深い夜でも消えず、鍛冶場で主の品を打てる
   if (g.zone.packs.every((p) => !p.boss || g.flags[`slain:${p.boss}`])) g.flags[`site:${g.zone.id}`] = 1;
-  g.fx({ k: 'bossdead', x: f.x, y: f.y, text: id });
+  g.fx({ k: 'bossdead', x: f.x, y: f.y, text: id, a: f.heading, ...(FOES[id].nobody ? { type: 'spirit' } : {}) });
   if (g.depth) dropUnique(g, f.x, f.y, f.level);
   g.zone.spots.push(remainsOf(id, f.x, f.y));
   const land = LANDS.findIndex((l) => l.lord === id);

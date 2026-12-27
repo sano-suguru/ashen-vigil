@@ -27,6 +27,7 @@ import { openHunts } from '../game/hunting';
 import { BOSS_TAINT, buryBoss, bindBoss, affordable, posts, RITE, settleNamed, talk, choose, type Said } from '../game/spots';
 import { readInscription, ORIGINS } from '../game/origins';
 import { NOTES, REMAINS } from '../game/story';
+import { QUIET } from '../game/awaken';
 import { BOSSES } from '../game/deep-bosses';
 import { btn, cls, el, img, text, width } from './dom';
 import { baseIcon, itemArt, itemArtSmall, miscIcon, skillIcon, uniqueArt } from './icons';
@@ -140,7 +141,7 @@ export class Ui {
     // 主と大群の棒。
     const b = g.boss, hd = g.horde;
     this.big.hidden = !b && !hd; const bk = hd ? hd.hp / hd.max : b ? b.hp / b.max : 1; this.bigLag = bk > this.bigLag ? bk : Math.max(bk, this.bigLag - real * 0.25); width(this.bigLate, this.bigLag);
-    if (hd) { text(this.bigName, hordeKind(hd.kind).name); width(this.bigFill, hd.hp / hd.max); cls(this.bigFill, 'lamp', true); text(this.bigNote, hd.lull > 0 ? `静まっている　あと ${Math.ceil(hd.lull)} 秒　／　直す・置く・灯に触れて迎える` : `${hd.bout + 1} / ${hd.bouts.length} の寄せ　／　残る死者 ${hd.left.length + g.foes.filter((f) => f.horde && f.state !== 'dead').length}`); } else if (b) { text(this.bigName, b.name ?? BOSSES[b.boss!]?.title ?? ''); width(this.bigFill, b.hp / b.max); cls(this.bigFill, 'lamp', false); text(this.bigNote, ''); }
+    if (hd) { text(this.bigName, hordeKind(hd.kind).name); width(this.bigFill, hd.hp / hd.max); cls(this.bigFill, 'lamp', true); text(this.bigNote, hd.lull > 0 ? `静まっている　あと ${Math.ceil(hd.lull)} 秒　／　直す・置く・灯に触れて迎える` : `${hd.bout + 1} / ${hd.bouts.length} の寄せ　／　残る死者 ${hd.left.length + g.foes.filter((f) => f.horde && f.state !== 'dead').length}`); } else if (b) { text(this.bigName, b.name ?? BOSSES[b.boss!]?.title ?? ''); width(this.bigFill, b.hp / b.max); cls(this.bigFill, 'lamp', false); text(this.bigNote, b.cds.arrived > 0 ? BOSSES[b.boss!].line : ''); }
     // 触れる物の案内。
     const n = g.near, at = n?.spot ?? n?.portal ?? n?.struct ?? n?.drop;
     if (at && !this.paused && !this.speech && h.dead <= 0) {
@@ -175,11 +176,11 @@ export class Ui {
     if (e.k === 'takemat' && e.text && e.text !== 'lost') this.line(miscIcon(e.text), `${MAT_NAMES[e.text as never]} +${e.n}`, 'small');
     if (e.k === 'takeflask') this.line(miscIcon('phial'), '薬を補った', 'small');
     if (e.k === 'levelup') { this.bigTitle(`レベル ${e.n}`, this.learned(e.n!)); }
-    if (e.k === 'bossstart') this.bigTitle(BOSSES[e.text!].title, BOSSES[e.text!].line);
+    if (e.k === 'bossstart') this.title.replaceChildren(); // 戦場に現れる合図を隠さない。ひと言は名前の下へ
     if (e.k === 'hordestart') { this.building = null; this.bigTitle(hordeKind(e.text!).name, e.n ? 'また来る。灯を守れ' : '灯を守れ'); }
     if (e.k === 'hordewon') this.bigTitle('夜が明ける', '大群を退けた。能力を一つ多く選べる。');
     if (e.k === 'deny' && e.text === 'spirit') this.flash(this.lamp.canvas);
-    if (e.k === 'bossdead') this.bigTitle(BOSSES[e.text!].title, '……動かなくなった');
+    if (e.k === 'bossdead') this.bigTitle(BOSSES[e.text!].title, QUIET[e.text!][1]);
   }
   private flash(e: HTMLElement): void { e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash'); }
   private learned(n: number): string { const got = Object.values(SKILLS).filter((s) => learnAt(s.id) === n && (!(s.fam in { sword: 1, great: 1, spear: 1, mace: 1, bow: 1, rite: 1 }) || s.fam === this.g!.family())).map((s) => s.name); return got.length ? `使えるようになった技：${got.join('、')}` : skillSlots(n) > skillSlots(n - 1) ? '技の欄が一つ増えた' : '能力を一つ選べる'; }
@@ -595,4 +596,3 @@ export class Ui {
   custom(kind: string, title: string, draw: (b: HTMLElement) => void, o: { back?: string; stay?: boolean } = {}): void { this.show(kind, title, draw, o); }
 }
 const itemScore0 = (it: Item | undefined): number => (it ? itemScore(it) : 0);
-

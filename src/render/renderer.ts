@@ -40,7 +40,7 @@ import { LOW_CUE, bellCel, cueOf, fireCel, flyCel, glintCel, hemCel, kegCel, lan
 import { billCel, glassCel } from './boons';
 import { LAND_KINDS } from '../world/land';
 import { Xray, XRAY_ALLY, XRAY_FOE, XRAY_HERO } from './xray';
-import { allyShown, bodyShown, foeShown, heroShown, npcShown } from './look';
+import { allyShown, bodyShown, fallen, foeShown, heroShown, npcShown } from './look';
 import type { FrameProf } from './prof';
 
 /** 画面のピクセルで大きさを決める物の、基準のウィンドウの高さ（2 倍の細かさで描いた時を 1 とする）。 */
@@ -346,8 +346,17 @@ export class Renderer {
     if (z.id === 'home') for (const b of g.structs) if (inView(view, b.x, b.y, 170)) this.pushStruct(out, b, hk, v.time);
     if (v.ghost) { const q = v.ghost, d = BUILDS[q.kind]; out.push({ key: cam.flatY(q.x, q.y), draw: () => { this.normals = false; this.model(this.structModel(q.kind), d.variant, q.x, q.y, cam.angle + q.rot, 0, 1, propScale(d.model), q.ok ? 0.75 : 0.35); this.normals = true; } }); }
     if (v.scenery) { if (v.keeper) this.pushFigure(out, h, () => ({ sp: heroShown(g, cam.angle, v.time), scale: 1 }), h.x, h.y, 0, null, 0); return out; }
+    for (const ghost of this.fx.fading) {
+      const { kind, x, y, heading, t, life } = ghost;
+      out.push({ key: cam.flatY(x, y) - 6, draw: () => {
+        const s = fallen(kind, heading, t, cam.angle);
+        this.mark = 'plain';
+        this.sprite(s.sp, x, y, Math.max(0, t - 0.42) * 12, 1 - (t / life) ** 1.7, 0, s.scale);
+        this.mark = 'person';
+      } });
+    }
     for (const b of g.bodies) if (inView(view, b.x, b.y, 60)) {
-      const slide = !GIANTS[b.kind] && b.t < 0.22 ? (1 - b.t / 0.22) ** 2 * 13 : 0, x = b.x - Math.cos(b.dir) * slide, y = b.y - Math.sin(b.dir) * slide;
+      const slide = b.rank !== 3 && !GIANTS[b.kind] && b.t < 0.22 ? (1 - b.t / 0.22) ** 2 * 13 : 0, x = b.x - Math.cos(b.dir) * slide, y = b.y - Math.sin(b.dir) * slide;
       out.push({ key: cam.flatY(x, y) - 6, draw: () => { const s = bodyShown(g, b, cam.angle); this.mark = 'plain'; this.sprite(s.sp, x, y, 0, 1, b.t < 0.05 ? 0.9 : 0, s.scale); this.mark = 'person'; } });
     }
     for (const d of g.drops) if (inView(view, d.x, d.y, 40)) out.push({ key: cam.flatY(d.x, d.y), draw: () => this.drop(d, v.time) });

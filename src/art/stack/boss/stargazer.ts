@@ -28,7 +28,7 @@ function pose(p: string, f: number): Gaze {
 }
 
 export const STARGAZER: BossArt = {
-  r: 1.95, half: 34, height: 66, mats, n: { walk: 4, attack: 4, sweep: 4, heave: 4, horn: 4, guard: 1, stagger: 2, down: 1 }, laid: 18,
+  r: 1.95, half: 34, height: 66, mats, n: { walk: 4, attack: 4, sweep: 4, heave: 4, horn: 4, guard: 1, stagger: 2, down: 3 }, laid: 18,
   make(m, p, f) {
     const g = pose(p, f), b = new Body(m, g, { hip: 17, waist: 20, sho: 30, head: 34, wide: 6.6 }), lie = p === 'down';
     // 衣：夜の青に、星と線の図。裾は裂けて、足のないまま途切れる。

@@ -1,4 +1,5 @@
 import { GIANTS, footfall, tread } from './giants';
+import { awaken } from './awaken';
 import { pushed } from './weapon-tech';
 // 敵の動き：気づく・近づく・間を計る・打つ・よろめく。一打そのものは foes.ts と bosses.ts。
 import type { Game } from './game';
@@ -50,7 +51,11 @@ export function wakePack(g: Game, f: Foe): void {
   f.state = 'chase'; f.think = 0;
   g.flags[`known:${f.kind}`] = 1;
   g.fx({ k: 'notice', x: f.x, y: f.y, id: f.id });
-  if (f.pack) for (const q of g.foes) if (q.pack === f.pack && q.state === 'sleep') { q.state = 'chase'; q.think = g.rng.range(0, 0.35); }
+  if (f.boss) awaken(g, f);
+  if (f.pack) for (const q of g.foes) if (q.pack === f.pack && q.state === 'sleep') {
+    q.state = 'chase'; q.think = g.rng.range(0, 0.35);
+    if (q.boss) awaken(g, q);
+  }
 }
 
 function pickTarget(g: Game, f: Foe): void {
@@ -125,7 +130,7 @@ export function updateFoes(g: Game, dt: number): void {
       if (h.dead <= 0 && (!(f.cds.unseen > 0) || d < 37) && d < (f.boss ? 230 : GIANTS[f.kind] ? 274 : 215) && zone.sees(f.x, f.y, h.x, h.y)) wakePack(g, f);
       continue;
     }
-    if (f.state === 'rise') { if ((f.stateT -= dt) <= 0) { f.state = 'chase'; f.immune = 0; f.pose = 'idle'; } continue; }
+    if (f.state === 'rise') { if ((f.stateT -= dt) <= 0) { f.state = 'chase'; f.immune = 0; f.pose = 'idle'; if (f.boss) awaken(g, f); } continue; }
     if (f.state === 'stagger') { if ((f.stateT -= dt) <= 0) { f.state = 'chase'; f.pose = 'idle'; f.cds.any = 0.15; } continue; }
     if (f.poise < f.poiseMax) f.poise = Math.min(f.poiseMax, f.poise + f.poiseMax * 0.12 * dt);
     if (f.state === 'act') {

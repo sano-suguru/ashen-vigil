@@ -25,7 +25,7 @@ function pose(p: string, f: number): Star {
 }
 
 export const FALLEN_STAR: BossArt = {
-  r: 1.9, half: 36, height: 62, mats, n: { walk: 4, slam: 4, heave: 4, rise: 4, guard: 1, stagger: 2, down: 1 }, laid: 20,
+  r: 1.9, half: 36, height: 62, mats, n: { walk: 4, slam: 4, heave: 4, rise: 4, guard: 1, stagger: 2, down: 3 }, laid: 20,
   make(m, p, f) {
     const g = pose(p, f), b = new Body(m, g, { hip: 16.6, waist: 20, sho: 29, head: 33, wide: 6 }), lie = p === 'down', skin = (x: number, y: number, z: number): number => (Math.abs(Math.sin(x * 0.7 + z * 0.55) + Math.cos(z * 0.4 - y * 0.6)) < 0.075 ? VEIN : hsh(x * 0.4, y * 0.4, z * 0.4, 6) < 0.18 ? FLESH2 : FLESH);
     // 垂れた脚：揃えて伸び、先は煤けて尖る。

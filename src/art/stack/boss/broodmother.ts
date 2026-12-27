@@ -22,15 +22,20 @@ function pose(p: string, f: number): Pose {
     case 'rear': return at([{ rear: 0.3, tail: 0.1, open: 0.3, clawR: [-14, 20, 12], clawL: [14, 20, 12], arms: 0.6 }, { rear: 0.66, tail: -0.2, open: 0.7, clawR: [-20, 13, 30], clawL: [20, 13, 30], arms: 1.2, jaw: 1, bow: -0.3 }, { rear: 0.96, tail: -0.3, open: 1.15, clawR: [-23, 14, 40], clawL: [23, 14, 40], arms: 1.5, jaw: 1.8, bow: -0.44, by: [0, -2, 2] }, { rear: 0.6, tail: -0.1, open: 0.8, clawR: [-20, 20, 20], clawL: [20, 20, 20], arms: 1, jaw: 1.2, bow: -0.1 }]);
     case 'guard': return { ...b, rear: -0.34, by: [0, -2, -4], open: -0.06, clawR: [-7, 22, 3], clawL: [7, 22, 3], spread: 0.72, jaw: 0, bow: 1, tail: 0.1 };
     case 'stagger': return { ...b, flip: true, roll: Math.PI - (f ? 0.2 : -0.24), by: [f ? 1 : -1, -2, 6], rear: 0.3, open: 0.3, gait: f * 2, clawR: [-16, 24, 26 - f * 5], clawL: [15, 22, 20 + f * 6], jaw: 1.5, bow: -0.3, arms: 1.2, tail: -0.1 };
-    case 'down': return { ...b, by: [0, 0, -6], roll: 0.16, rear: -0.3, open: 0.6, clawR: [-19, 24, 2], clawL: [15, 30, 2], spread: 1.4, jaw: 1, bow: 1.1, arms: -0.6, tail: 0.1 };
+    case 'down':
+      if (f < 2) return {
+        ...b, pitch: -0.08, roll: f ? -0.16 : 0.31, by: [1, -1, f ? -5 : -2], rear: 0.5 - 0.42 * f, open: f ? 0.52 : 1,
+        clawR: [-16, 23, 10 - f * 7], clawL: [21, 19 + f * 7, 3], spread: 1.2, jaw: 1.4, arms: 0.4, tail: 0.4 + f * 0.4,
+      };
+      return { ...b, by: [0, 0, -6], roll: 0.16, rear: -0.3, open: 0.6, clawR: [-19, 24, 2], clawL: [15, 30, 2], spread: 1.4, jaw: 1, bow: 1.1, arms: -0.6, tail: 0.1 };
     default: { const a = (f / 4) * 6.2832, s = Math.sin(a); return { ...b, gait: f, roll: s * 0.05, rear: 0.12 + Math.cos(a * 2) * 0.04, tail: s * 0.05, by: [s * 0.7, 0, Math.abs(Math.cos(a)) * 0.7], clawR: [-11, 26 + s * 4, 3 + Math.max(0, Math.cos(a)) * 5], clawL: [11, 26 - s * 4, 3 + Math.max(0, -Math.cos(a)) * 5], bow: 0.12 + s * 0.06 }; }
   }
 }
 
 export const BROODMOTHER: BossArt = {
-  r: 1.8, half: 45, height: 58, mats, n: { walk: 4, attack: 4, run: 2, rear: 4, guard: 1, stagger: 2, down: 1 },
+  r: 1.8, half: 45, height: 58, mats, n: { walk: 4, attack: 4, run: 2, rear: 4, guard: 1, stagger: 2, down: 3 },
   make(m, p, f) {
-    const g = pose(p, f), F = new Frame(m, [0, 0, 13], g.pitch, g.roll, g.yaw, g.by), dead = p === 'down', flip = !!g.flip;
+    const g = pose(p, f), F = new Frame(m, [0, 0, 13], g.pitch, g.roll, g.yaw, g.by), dead = p === 'down' && f === 2, flip = !!g.flip;
     // 腹：卵の透ける、皺の寄った袋。節ごとにくびれ、羊の鈴が中で鳴る。
     const A = F.sub([0, -6, 14], g.tail);
     A.fill(Part.Body, [-13.5, -37, 2], [13.5, -2, 27], (x, y, z) => {

@@ -39,7 +39,7 @@ function pose(p: string, f: number): Look {
 }
 
 export const FIRSTKEEPER: BossArt = {
-  r: 1.8, half: 34, height: 60, mats, n: { walk: 4, attack: 4, crouch: 1, run: 2, chop: 4, sweep: 4, guard: 1, slam: 4, heave: 2, kneel: 1, stagger: 2, down: 1 }, laid: 16,
+  r: 1.8, half: 34, height: 60, mats, n: { walk: 4, attack: 4, crouch: 1, run: 2, chop: 4, sweep: 4, guard: 1, slam: 4, heave: 2, kneel: 1, stagger: 2, down: 3 }, laid: 16,
   make(m, p, f) {
     const { g, bar, sword, blow } = pose(p, f), b = new Body(m, g, { hip: 15, waist: 17.4, sho: 25.4, head: 28.4, wide: 6.6 }), kneel = !!g.kneel;
     b.legs({ thigh: 2.3, shin: 1.8, mat: MAIL2, low: PLATE2, boot: BOOT, foot: 2.1, hipX: 2.5 });

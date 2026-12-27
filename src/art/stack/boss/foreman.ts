@@ -26,7 +26,7 @@ function pose(p: string, f: number): Rig {
 }
 
 export const FOREMAN: BossArt = {
-  r: 2.05, half: 34, height: 56, mats, n: { walk: 4, chop: 4, slam: 4, horn: 4, guard: 1, kneel: 1, stagger: 2, down: 1 }, laid: 18,
+  r: 2.05, half: 34, height: 56, mats, n: { walk: 4, chop: 4, slam: 4, horn: 4, guard: 1, kneel: 1, stagger: 2, down: 3 }, laid: 18,
   make(m, p, f) {
     const g = pose(p, f), b = new Body(m, g, { hip: 11.4, waist: 14, sho: 22.6, head: 24.6, wide: 10 });
     b.legs({ thigh: 3.6, shin: 2.9, mat: SHIRT2, low: BOOT, boot: BOOT, foot: 2.9, hipX: 4 }); for (const s of [-1, 1]) { const ft = s < 0 ? g.footR : g.footL; if (!g.kneel) m.ell(s < 0 ? Part.LegR : Part.LegL, [ft[0], ft[1] + 2.4, 6.4 - g.drop * 0.3], 2.8, 2, 2.6, APRON2); }

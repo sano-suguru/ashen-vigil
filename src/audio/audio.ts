@@ -43,6 +43,7 @@ export type SfxName =
   | 'finish'
   | 'block'
   | 'ribbeat' | 'timber'
+  | 'iron_draw' | 'fuse' | 'hoof' | 'prism' | 'chisel' | 'leaves' | 'exhale' | 'grit' | 'change'
   | 'soil_step' | 'keel_step' | 'iron_step' | 'chains_step'
   | 'tension' | 'skitter' | 'air_pipe' | 'grain_cut'
   | 'buckler'
@@ -995,6 +996,79 @@ export class AudioEngine {
           this.noise(v, { start: s, dur: 0.035, type: 'bandpass', f0: rand(1800, 3200) * r, q: 5, gain: 0.7 - i * 0.15, attack: 0.001 });
         }
         this.tone(v, { type: 'square', f0: 820 * r, f1: 600, dur: 0.04, gain: 0.12, attack: 0.001 });
+        break;
+      }
+      case 'iron_draw': {
+        // 乾いた擦れが先に抜け、刃だけが短く鳴る。
+        const v = this.voice(bus, o, rv(0.3), lp);
+        this.noise(v, { dur: 0.25, type: 'bandpass', f0: 670 * r, f1: 2750 * r, q: 1.8, gain: 0.53, attack: 0.038 });
+        for (const f of [592, 931, 2542]) this.tone(v, { type: 'sine', start: 0.13, dur: 0.45, f0: f * r, gain: 0.055, attack: 0.003 });
+        this.tone(v, { type: 'triangle', start: 0.12, dur: 0.14, f0: 225, f1: 120, gain: 0.28, attack: 0.006 });
+        break;
+      }
+      case 'fuse': {
+        const v = this.voice(bus, o, rv(0.14), lp);
+        this.noise(v, { dur: 0.66, type: 'bandpass', f0: 1350, f1: 3300, f2: 750, q: 0.66, gain: 0.33, attack: 0.04 });
+        for (let i = 0; i < 9; i++) this.noise(v, { start: 0.03 + i * rand(0.035, 0.067), dur: rand(0.014, 0.03), type: 'highpass', f0: 2400, q: 0.6, gain: 0.17, attack: 0.002 });
+        break;
+      }
+      case 'hoof': {
+        const v = this.voice(bus, o, rv(0.17), lp);
+        for (const start of [0, 0.116]) {
+          this.tone(v, { start, dur: 0.24, type: 'sine', f0: 96 * r, f1: 43, gain: 0.36, attack: 0.003 });
+          this.noise(v, { start, dur: 0.086, type: 'bandpass', f0: 525 * r, f1: 313, q: 1.4, gain: 1.02, attack: 0.002 });
+          this.noise(v, { start: start + 0.013, dur: 0.078, type: 'highpass', f0: 1200 * r, f1: 2600, q: 1.3, gain: 0.26, attack: 0.002 });
+          this.noise(v, { start, dur: 0.27, type: 'lowpass', f0: 304, f1: 120, q: 1.2, gain: 1.2, attack: 0.008 });
+        }
+        break;
+      }
+      case 'prism': {
+        const v = this.voice(bus, o, rv(0.46), lp);
+        // ガラスの切り口同士が触れ、二つの近い音がうなる。
+        for (const f of [915, 921, 1535, 2198]) this.tone(v, { dur: 0.67, type: 'sine', f0: f * r, f1: f * r * 0.98, gain: 0.054, attack: 0.014 });
+        this.noise(v, { dur: 0.3, type: 'bandpass', f0: 4510, f1: 1250, q: 1, gain: 0.16, attack: 0.008 });
+        break;
+      }
+      case 'chisel': {
+        const v = this.voice(bus, o, rv(0.28), lp);
+        this.noise(v, { dur: 0.12, type: 'lowpass', f0: 1930, f1: 560, q: 2.2, gain: 0.73, attack: 0.003 });
+        this.tone(v, { dur: 0.23, type: 'triangle', f0: 364 * r, f1: 345 * r, gain: 0.14, attack: 0.002 });
+        this.tone(v, { dur: 0.28, type: 'sine', f0: 1648 * r, gain: 0.088, attack: 0.002 });
+        this.noise(v, { start: 0.029, dur: 0.11, type: 'highpass', f0: 3160, q: 0.5, gain: 0.13, attack: 0.014 });
+        break;
+      }
+      case 'leaves': {
+        const v = this.voice(bus, o, rv(0.12), lp);
+        for (const start of [0, 0.076, 0.16]) {
+          this.noise(v, { start, dur: 0.19, type: 'bandpass', f0: 930 * r, f1: 3450, f2: 1350, q: 1.4, gain: 0.42, attack: 0.092 });
+          this.noise(v, { start: start + 0.092, dur: 0.035, type: 'bandpass', f0: 395 * r, f1: 875, q: 1.9, gain: 0.7, attack: 0.007 });
+        }
+        break;
+      }
+      case 'exhale': {
+        const v = this.voice(bus, o, rv(0.38), lp);
+        for (const f of [372, 735, 1472]) this.noise(v, { dur: 1.17, type: 'bandpass', f0: f * r * 0.79, f1: f * r, f2: f * 0.35, q: 3.1, gain: 0.57, attack: 0.27 });
+        this.tone(v, { type: 'triangle', dur: 0.85, f0: 107 * r, f1: 56, gain: 0.13, attack: 0.25 });
+        break;
+      }
+      case 'grit': {
+        const v = this.voice(bus, o, rv(0.32), lp);
+        this.noise(v, { dur: 0.65, type: 'lowpass', f0: 520, f1: 215, q: 1.1, gain: 0.96, attack: 0.044 });
+        for (let i = 0; i < 13; i++) {
+          const f = rand(400, 1500);
+          this.noise(v, { start: rand(0.03, 0.7), dur: 0.061, type: 'bandpass', f0: f, f1: f * 0.76, q: 4, gain: 0.62, attack: 0.002 });
+        }
+        break;
+      }
+      case 'change': {
+        const v = this.voice(bus, o, rv(0.23), lp);
+        let start = 0;
+        for (const gap of [0.162, 0.095, 0.066, 0.04, 0.03]) {
+          const f = rand(1140, 1440) * r;
+          for (const d of [1, 1.71]) this.tone(v, { start, dur: gap * 2, type: 'sine', f0: f * d, gain: 0.032 + gap * 0.32, attack: 0.001 });
+          this.noise(v, { start, dur: 0.032, type: 'bandpass', f0: 1760, f1: 1050, q: 2.5, gain: 0.62, attack: 0.002 });
+          start += gap;
+        }
         break;
       }
       case 'ribbeat': {

@@ -39,7 +39,7 @@ function pose(p: string, f: number): Pull {
 }
 
 export const PIERMAN: BossArt = {
-  r: 1.82, half: 38, height: 66, mats, n: { walk: 4, attack: 4, slam: 4, heave: 4, guard: 1, rise: 1, stagger: 2, down: 1 }, laid: 30,
+  r: 1.82, half: 38, height: 66, mats, n: { walk: 4, attack: 4, slam: 4, heave: 4, guard: 1, rise: 1, stagger: 2, down: 3 }, laid: 30,
   make(m, p, f) {
     const { g, gape, reach, lift, tilt } = pose(p, f), b = new Body(m, g, { hip: 11, waist: 15, sho: 34, head: 40, wide: 13 });
     const bx = (part: Part, o: V3, d: V3, mat: number): void => m.box(part, o[0], o[1], o[2], o[0] + d[0], o[1] + d[1], o[2] + d[2], mat);
