@@ -12,13 +12,13 @@ import { Rites } from './rites';
 import { Archery } from './archery';
 import { wings } from './javelins';
 import { Retinue } from './retinue';
-import { Earth } from './earth';
+import { Earth, runOn } from './earth';
 import { Iron } from './iron';
 import { Alchemy } from './alchemy';
 import { Prayers } from './prayers';
 import { UNIQUES } from './uniques';
 
-export interface RelicWall { x: number; y: number; dir: number; half: number; time: number; life: number; kind: 'stone' | 'thorns' | 'bars' }
+export interface RelicWall { x: number; y: number; dir: number; half: number; time: number; life: number; kind: 'stone' | 'thorns' | 'bars' | 'bolt' | 'piles' }
 export interface Blade { x: number; y: number; dir: number; life: number }
 export class Relics {
   prayers = new Prayers();
@@ -51,19 +51,24 @@ export class Relics {
 }
 
 function build(c: Cast, kind: RelicWall['kind'], d: number, half: number, life: number): void {
-  const { g, dir } = c;
-  const p = g.aimPoint(c.x + Math.cos(dir) * d, c.y + Math.sin(dir) * d, 150);
-  const w = { x: p.x, y: p.y, dir, kind, half, life, time: 0 };
+  const { g, dir } = c, reach = runOn(g, c.x, c.y, dir, d);
+  const x = c.x + Math.cos(dir) * reach, y = c.y + Math.sin(dir) * reach;
+  // 通路を横切る壁は両端を建物の手前で切る。罠から出た杭も、罠の位置を起点にする。
+  const left = runOn(g, x, y, dir - Math.PI / 2, half), right = runOn(g, x, y, dir + Math.PI / 2, half);
+  const shift = (right - left) / 2;
+  half = (left + right) / 2;
+  if (half < 4) return;
+  const w = { x: x - Math.sin(dir) * shift, y: y + Math.cos(dir) * shift, dir, kind, half, life, time: 0 };
   // 同じ品の壁は次の一枚を立てるまで。道を完全に閉ざせない。
   g.relics.walls = g.relics.walls.filter(b => b.kind !== kind);
   g.relics.walls.push(w);
   g.fx({ k: 'wallrise', x: w.x, y: w.y, a: dir, r: half, text: kind });
   if (kind !== 'stone') {
     const pikes = line(w.x + Math.sin(dir) * half, w.y - Math.cos(dir) * half, dir + Math.PI / 2, half * 2, 14);
-    const seen = new Set<number>();
+    const seen = new Set<number>(), power = g.stats.wpn;
     g.during(life, () => {
       if (!g.relics.walls.includes(w)) return;
-      strike(g, pikes, { type: 'pierce', dmg: g.stats.wpn, push: kind === 'bars' ? 0 : 110, bleed: kind === 'thorns' ? g.stats.wpn * 0.2 : 0, root: kind === 'bars' ? 1.1 : 0, poise: 28, far: true }, { seen, from: w });
+      strike(g, pikes, { type: 'pierce', dmg: power, push: kind === 'piles' ? 0 : 110, bleed: kind === 'thorns' ? power * 0.2 : 0, root: kind === 'piles' ? 1.1 : 0, poise: 28, far: true }, { seen, from: w });
     });
   }
 }
@@ -109,7 +114,7 @@ export function relicKill(g: Game, f: Foe, h: Hit): void {
 
 /** 技一回につき一度だけ。追加で分かれた方向や追撃からは再発動しない。 */
 export function relicCast(c: Cast): void {
-  const { g, id, x, y, ax, ay, dir, P } = c, wp = g.stats.wpn, h = g.hero;
+  const { g, id, x, y, dir, P } = c, wp = g.stats.wpn, h = g.hero;
   for (const it of Object.values(g.gear)) {
     if (!it?.unique || UNIQUES[it.unique].skill !== id) continue;
     g.fx({ k: 'relic', x, y, a: dir, text: it.unique });
@@ -131,7 +136,10 @@ export function relicCast(c: Cast): void {
   }
   if (P.f.has('breach')) build(c, 'stone', 39, 54, 2.8);
   if (P.f.has('hedge')) build(c, 'thorns', 78, 62, 2.1);
-  if (P.f.has('barrier')) build(c, 'bars', Math.min(hypot(ax - x, ay - y), 145), 69, 2.5);
+  if (P.f.has('barrier')) {
+    const at = runOn(g, x, y, dir, 206);
+    if (at >= 18) g.after(0.045 * Math.floor(Math.max(0, at - 26) / 30), () => build(c, 'piles', at, 69, 2.5));
+  }
   if (P.f.has('horn')) {
     for (const sign of [-1, 1]) {
       const a = dir + sign * 1.65, angle = a + Math.PI;
@@ -177,19 +185,19 @@ export function relicCast(c: Cast): void {
 }
 
 /** 墓門の閂。回避した線上の攻撃を切る。回避を連打しても一本だけ。 */
-export function boltDoor(g: Game, x: number, y: number): void {
+export function boltDoor(g: Game, x: number, y: number, end: { x: number; y: number }, len: number): void {
   if (!g.flag('latch') || g.hero.cds['v.latch'] > 0) return;
   const h = g.hero;
   g.hero.cds['v.latch'] = 3;
-  g.after(0.29, () => {
+  g.after(len, () => {
     if (h.dead > 0) return;
-    const d = hypot(h.x - x, h.y - y);
+    const d = hypot(end.x - x, end.y - y);
     if (d < 12) return;
-    const a = Math.atan2(h.y - y, h.x - x);
-    const centre = { x: (x + h.x) / 2, y: (y + h.y) / 2 };
-    g.relics.walls = g.relics.walls.filter(w => w.kind !== 'bars');
-    g.relics.walls.push({ ...centre, dir: a + Math.PI / 2, half: d / 2, time: 0, life: 1.3, kind: 'bars' });
-    g.fx({ k: 'wallrise', ...centre, r: d / 2, a: a + Math.PI / 2, text: 'bars' });
+    const a = Math.atan2(end.y - y, end.x - x);
+    const centre = { x: (x + end.x) / 2, y: (y + end.y) / 2 };
+    g.relics.walls = g.relics.walls.filter(w => w.kind !== 'bolt');
+    g.relics.walls.push({ ...centre, dir: a + Math.PI / 2, half: d / 2, time: 0, life: 1.3, kind: 'bolt' });
+    g.fx({ k: 'wallrise', ...centre, r: d / 2, a: a + Math.PI / 2, text: 'bolt' });
   });
 }
 

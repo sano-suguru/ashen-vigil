@@ -127,7 +127,7 @@ export class Cues {
         this.play('treasure', ['relic_drop', e.n === 3 ? 0.85 : 0.48, 0.24], now, o); continue;
       }
       if (e.k === 'wallrise') {
-        this.play('blockade', [e.text === 'bars' ? 'gate_shut' : e.text === 'stone' ? 'collapse_stone' : 'creak', 0.58, 0.25], now, o);
+        this.play('blockade', [e.text === 'bars' ? 'gate_shut' : e.text === 'bolt' ? 'iron_draw' : e.text === 'stone' ? 'collapse_stone' : e.text === 'piles' ? 'chisel' : 'creak', 0.58, 0.25], now, o);
         continue;
       }
       if (e.k === 'hit') { const s = e.text ? FOES[e.text]?.sound : ''; this.play(BONY.has(s ?? '') ? 'hb' : 'hf', [BONY.has(s ?? '') ? 'hit_bone' : 'hit_flesh', 0.7, 0.035], now, o, 0.7 + Math.min(0.5, (e.n ?? 0) * 0.02)); continue; }

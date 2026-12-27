@@ -50,7 +50,28 @@ export function barrierCel(kind: RelicWall['kind'], a: number, part: number): Ce
   return cel('barricade|' + kind + '|' + t + '|' + seed, () => {
     const s = new Sheet(t * tau / 32, 24, 38);
     if (kind === 'stone') masonry(s, seed);
-    else if (kind === 'bars') lattice(s, seed);
+    else if (kind === 'bars' || kind === 'bolt') {
+      lattice(s, seed);
+      if (kind === 'bolt') {
+        s.line([-1, -8, 11], [-1, 8, 11], ink, 6);
+        s.line([-1, -8, 12], [-1, 8, 12], 0x92724e, 3);
+        s.line([-2, 2, 9], [-2, 2, 16], STEEL[3], 3);
+        s.put([-3, 2, 11], 0xecc582, 0.19, 2);
+      }
+    } else if (kind === 'piles') {
+      // 河岸の石杭。片側だけ斜めに割れて、抜け止めに刻んだ二本の溝が見える。
+      for (let i = 0; i < 2; i++) {
+        const h = 17 + rand(seed, i, 3) * 13, y = -4 + 8 * i, u = 3 + rand(seed, i, 2) * 4;
+        const p: P3 = [0, y, 0], q: P3 = [u, y - 1, h];
+        s.blade(p, q, k => k < 0.62 ? 4 : 4 - (k - 0.62) * 9.5, (k, t) => {
+          const groove = k > 0.45 && k < 0.52 || k > 0.32 && k < 0.38;
+          return groove ? 0x35281e : k < 0.15 ? EARTH[2] : t < -0.1 ? STONE[1] : t > 0.47 ? STONE[3] : 0x726759;
+        }, ink);
+        s.line([u * 0.68, y - 0.5, h * 0.69], q, 0xd8c796, 3, 1);
+      }
+      s.put([3, 2, 2], EARTH[3], 0, 9, 5);
+      s.put([3, 3, 4], STONE[2], 0, 4, 4);
+    }
     else briar(s, seed);
     return s;
   });

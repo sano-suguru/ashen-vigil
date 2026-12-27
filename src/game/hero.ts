@@ -215,16 +215,17 @@ function startDodge(g: Game, dir: number): void {
   h.ghost = Math.max(h.ghost, DODGE_GHOST); h.heading = dir;
   if (h.combo === 2 && h.comboT > 0 && (!h.act || h.act.kind === 'attack' && h.act.fired) && g.flag('v.landing')) h.comboT = len + 0.4;
   else h.combo = 0;
-  const x0 = h.x, y0 = h.y;
+  const x0 = h.x, y0 = h.y, end = { x: x0, y: y0 };
   h.act = act({ kind: 'dodge', dur: len, hitAt: 0, fired: true, freeAt: len * 0.75, dir, pose: 'dodge', tick: (dt, t) => {
     const k = 1.25 - 0.6 * Math.min(1, t / len);
     const dist = back.rewind ? Math.min(dt, Math.max(0, len - t + dt)) * back.distance / len : DODGE_SPEED * k * dt;
     g.heroMove(Math.cos(dir) * dist, Math.sin(dir) * dist);
+    end.x = h.x; end.y = h.y;
     if (back.rewind || slash) strike(g, circle(h.x, h.y, 12), { type: 'cut', dmg: stPower * (back.rewind ? 1.3 : 0.65), bleed: slash ? stPower * 0.18 : 0, slow: slash ? 1.35 : 0, poise: 12, far: true }, { seen: cut });
     if (charge) strike(g, circle(h.x, h.y, 22), { dmg: g.power('fire', 'fire', ['melee']) * 1.2, type: 'fire', push: 220, poise: 30, burn: g.stats.wpn * 0.3 }, { seen, los: false });
   } });
   if (g.flag('dodgecrit')) g.buff('dodgecrit', 2);
-  boltDoor(g, x0, y0);
+  boltDoor(g, x0, y0, end, len);
   g.relics.alchemy.surge(g, dir);
   virtueDodge(g, dir, len);
   if (g.horde) ringShelter(g);
