@@ -91,18 +91,12 @@ export class Body {
   line(ps: readonly V3[], r: number, mat: number | ((i: number) => number), part: Part = Part.Extra): void { let k = 0; for (let i = 0; i + 1 < ps.length; i++) { const n = Math.max(1, Math.round(Math.hypot(ps[i + 1][0] - ps[i][0], ps[i + 1][1] - ps[i][1], ps[i + 1][2] - ps[i][2]) / 1.1)); for (let j = 0; j < n; j++) this.m.cap(part, lerp3(ps[i], ps[i + 1], j / n), lerp3(ps[i], ps[i + 1], (j + 0.7) / n), r, typeof mat === 'number' ? mat : mat(k++), true); } }
 }
 
-/** 主の立体を作る（姿ごとにキャッシュする）。 */
-const models = new Map<string, Model>();
-export function bossModel(id: string, a: BossArt, pose: BossPose, f: number): Model {
-  const key = `${id}:${pose}:${f}`; let m = models.get(key);
-  if (m) { models.delete(key); models.set(key, m); return m; }
-  m = new Model(a.r, a.mats, a.span?.[pose] ?? a.half, a.height);
+export function bossModel(a: BossArt, pose: BossPose, f: number): Model {
+  let m = new Model(a.r, a.mats, a.span?.[pose] ?? a.half, a.height);
   if (pose === 'down' && a.laid) {
     // 膝をついた人は膝を畳んだまま倒れ込み、横になる間に初めて脚が伸びる。
     a.make(m, pose, a.n.kneel ? f : 0);
     m = f + 1 < a.n.down! ? fallBack(m, f ? 1.04 : 0.42) : laid(m, a.laid);
   } else a.make(m, pose, f);
-  // 土地を越えて全姿勢の三次元配列を抱え込まない。焼いた絵は別のキャッシュに残る。
-  if (models.size >= 42) models.delete(models.keys().next().value!);
-  models.set(key, m); return m;
+  return m;
 }

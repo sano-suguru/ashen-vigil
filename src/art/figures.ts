@@ -4,6 +4,7 @@ import { figures } from '../render/atlas';
 //
 // 角度：ワールドの向き（atan2(dy, dx)）とカメラの回りから、画面の上での向きを 16 方向に丸める。番号 0 がこちら（画面の下）を向く。
 // 焼くのは重いので、1 フレームの目安（beginFrame）を越えたら同じ姿の別のコマや近い角度で代用する。
+import { PoseCache } from './stack/poses';
 import { warrior, gearKey as wornKey, POSE_N, type Gear, type Pose } from './stack/warrior';
 import type { OriginId } from '../game/origins';
 import { bake, shadeFigure, colorFigure, type FigureShading, clearBakes, tipOf, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
@@ -106,10 +107,12 @@ function compose(layers: Layer[]): Sprite {
   return { tile, ax: -x0, ay: -y0, body: { tile: b.tile, ax: b.ax, ay: b.ay }, ...tip };
 }
 
+const warriors = new PoseCache(9 << 20), bosses = new PoseCache(36 << 20);
+
 /** 主人公。軌跡は付けない（技と振りの絵が受け持つ）。 */
 export function warriorFigure(o: OriginId, step: number, pose: Pose, f: number, gear: Gear): Sprite {
   const n = POSE_N[pose], fr = ((f % n) + n) % n, name = `hero:${o}:${pose}:${fr}:${wornKey(gear)}`;
-  return figure(name, step, (a) => [{ b: bake(name, warrior(o, pose, fr, gear), a), dx: 0, dy: 0 }]);
+  return figure(name, step, a => warriors.draw(name, () => warrior(o, pose, fr, gear), m => [{ b: bake(name, m, a), dx: 0, dy: 0 }]));
 }
 
 /** 立体ひとつ（と、松明の炎）のレイヤー。 */
@@ -224,7 +227,7 @@ export function undeadFigure(kind: UndeadKind, step: number, pose: string, frame
 /** 主の専用の姿（stack/boss）。軌跡は付けない（打つ絵は render/strikes.ts が受け持つ）。 */
 export function bossFigure(id: string, step: number, pose: string, frame: number): Sprite {
   const a = BOSS_ART[id], p = (pose in a.n ? pose : 'attack' in a.n ? 'attack' : 'sweep') as BossPose, f = wrap(frame, a.n[p] ?? 1), name = `boss:${id}:${p}:${f}`;
-  return figure(name, step, (ang) => layers(name, bossModel(id, a, p, f), ang));
+  return figure(name, step, ang => bosses.draw(name, () => bossModel(a, p, f), m => layers(name, m, ang)));
 }
 export const bossFrames = (id: string, pose: string): number => { const n = BOSS_ART[id].n as Record<string, number>; return n[pose] ?? n.attack ?? n.sweep ?? 1; };
 
@@ -237,4 +240,3 @@ export function bonesFigure(step: number): Sprite {
 // ---------------------------------------------------------------------------------------------
 // 動物
 // ---------------------------------------------------------------------------------------------
-

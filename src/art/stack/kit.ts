@@ -39,20 +39,31 @@ interface Feature { p: V3; n: V3; mat: number }
 /** 部位。内側の線は、別の部位どうしの境目に引く。 */
 export const enum Part { Body = 1, Head, ArmR, ArmL, LegR, LegL, ItemR, ItemL, Extra }
 
+export interface Sections {
+  /** 層ごとの最初の行、行ごとの最初の点と終わり、細い物のある層。 */
+  start: Uint32Array;
+  runs: Uint32Array;
+  fine: Uint8Array;
+}
+
 export class Model {
   readonly w: number; readonly d: number; readonly h: number;
   readonly mat: Uint8Array;
   readonly thin: Uint8Array;
   readonly part: Uint8Array;
   readonly features: Feature[] = [];
+  /** 組み終わって、もう形を変えない姿だけ。 */
+  sections?: Sections;
   readonly c: number;
-  constructor(readonly r: number, readonly mats: Mat[], half = 13, height = 40) {
-    this.w = this.d = Math.ceil(half * r) * 2;
-    this.h = Math.ceil(height * r);
+  constructor(readonly r: number, readonly mats: Mat[], half = 13, height = 40, restore?: { w:number; h:number; bytes:Uint8Array }) {
+    this.w = this.d = restore?.w ?? Math.ceil(half * r) * 2;
+    this.h = restore?.h ?? Math.ceil(height * r);
     this.c = this.w / 2;
-    this.mat = new Uint8Array(this.w * this.d * this.h);
-    this.thin = new Uint8Array(this.mat.length);
-    this.part = new Uint8Array(this.mat.length);
+    const n = this.w*this.d*this.h;
+    const bytes = restore?.bytes ?? new Uint8Array(n*3);
+    this.mat = bytes.subarray(0,n);
+    this.thin = bytes.subarray(n,2*n);
+    this.part = bytes.subarray(2*n,3*n);
   }
   idx(i: number, j: number, k: number) { return i + (j + k * this.d) * this.w; }
 
@@ -211,19 +222,28 @@ export function shadeFigure(m: Model, angle: number): FigureShading {
   const cosE = Math.sqrt(1 - SQ * SQ);
 
   const { cells, depth, center } = projection(m.w, angle, W);
-  const { w, mat, thin } = m, size = w * w;
+  const { w, mat, thin, sections } = m, size = w * w;
   // 行の両端を求めれば、その間の点の投影も必ず両端の投影の間にある。
   // 外枠と細い物の有無だけを調べ、内側の陰は最後に一度だけ計算する。
   for (let z = 0; z < m.h; z++) {
     let x0 = W, x1 = -1, y0 = H, y1 = -1, hasThin = false;
     const base = z * size;
-    for (let y = 0; y < w; y++) {
-      const row = base + y * w;
-      let first = 0, last = w - 1;
-      while (first < w && !mat[row + first]) first++;
-      if (first === w) continue;
-      while (!mat[row + last]) last--;
-      if (!hasThin) for (let i = first; i <= last; i++) if (thin[row + i]) { hasThin = true; break; }
+    const from = sections ? sections.start[z]/2 : 0, to = sections ? sections.start[z+1]/2 : w;
+    if (sections) hasThin = !!sections.fine[z];
+    for (let j=from; j<to; j++) {
+      let y = j, first = 0, last = w - 1;
+      if (sections) {
+        const begin = sections.runs[j*2];
+        y = Math.floor((begin-base)/w);
+        first = begin % w;
+        last = first + sections.runs[j*2+1] - begin - 1;
+      } else {
+        const row = base + y*w;
+        while (first < w && !mat[row + first]) first++;
+        if (first === w) continue;
+        while (!mat[row + last]) last--;
+        if (!hasThin) for (let i = first; i <= last; i++) if (thin[row+i]) { hasThin = true; break; }
+      }
       const u = first + 0.5 - hw, v = y + 0.5 - hd, end = last + 0.5 - hw;
       const px = ax + u * c - v * s, qx = ax + end * c - v * s;
       const py = ay - z + (u * s + v * c) * SQ, qy = ay - z + (end * s + v * c) * SQ;
@@ -396,7 +416,8 @@ const tips = new WeakMap<Model, Tip | null>();
 export function tipOf(m: Model): Tip | null {
   const had = tips.get(m); if (had !== undefined) return had;
   let eye: V3 | null = null; const best: Record<number, { d: number; p: V3 }> = {}, mid = m.h * 0.35, { part, w, d, c } = m;
-  for (let at = 0; at < part.length; at++) { const q = part[at]; if (q !== Part.ItemR && q !== Part.ArmR && q !== Part.Head) continue; const i = at % w, j = Math.floor(at / w) % d, k = Math.floor(at / (w * d)), x = i + 0.5 - c, y = j + 0.5 - c, e = x * x + y * y + (k - mid) * (k - mid); if (!best[q] || e > best[q].d) best[q] = { d: e, p: [x, y, k + 0.5] }; }
+  const runs = m.sections?.runs ?? [0,part.length];
+  for (let t=0; t<runs.length; t+=2) for (let at=runs[t]; at<runs[t+1]; at++) { const q = part[at]; if (q !== Part.ItemR && q !== Part.ArmR && q !== Part.Head) continue; const i = at % w, j = Math.floor(at / w) % d, k = Math.floor(at / (w * d)), x = i + 0.5 - c, y = j + 0.5 - c, e = x * x + y * y + (k - mid) * (k - mid); if (!best[q] || e > best[q].d) best[q] = { d: e, p: [x, y, k + 0.5] }; }
   // 目は、頭のいちばん遠い所から少し下がった前
   const h = best[Part.Head]?.p; if (h) eye = [h[0] * 0.4, h[1] + 2 * m.r, h[2] - 3 * m.r];
   const it = best[Part.ItemR], p = it ? { p: it.p, armed: true } : eye ?? best[Part.ArmR]?.p ? { p: (eye ?? best[Part.ArmR].p), armed: false } : null; tips.set(m, p); return p;

@@ -402,12 +402,9 @@ function inHand(m: Model, hand: V3, pose: Pose, f: number): void {
   }
 }
 
-const cache = new Map<string, Model>();
 export const HERO_RES = 1.15;
 export const gearKey = (g: Gear): string => `${g.arm}:${g.head[0]}${g.head === 'none' ? 0 : g.headTier}${g.body[0]}${g.body === 'none' ? 0 : g.bodyTier}${g.hands}${g.feet}:${g.helm ?? ''}:${g.coat ?? ''}:${g.gloves ?? ''}:${g.boots ?? ''}`;
 export function warrior(o: OriginId, pose: Pose, f: number, gear: Gear, r = HERO_RES): Model {
-  const key = `${o}:${pose}:${f}:${gearKey(gear)}:${r}`; let m = cache.get(key); if (m) return m;
-  if (cache.size > 160) cache.delete(cache.keys().next().value!);
   const down = pose === 'down', g = rigOf(gear.fam, down ? 'idle' : pose, f);
   if (down) { g.handR = [-6.4, 0.6, 13]; g.dir = [-0.1, 0.05, -1]; g.handL = [6.4, 0.6, 13]; g.lean = 0; g.drop = 0; g.sway = 0; if (gear.fam === 'bow') { g.dir = [0, 0, 1]; g.edge = [1, 0, 0]; } }
   const hr = add(g.handR, [0, 0, REACH - g.drop * 0.5]), hl = add(g.handL, [0, 0, REACH - g.drop * 0.5]);
@@ -431,7 +428,7 @@ export function warrior(o: OriginId, pose: Pose, f: number, gear: Gear, r = HERO
   const wide = gear.fam === 'great' || gear.fam === 'mace' || gear.fam === 'bow';
   const span = Math.max(reachAt(0),reachAt(1)) + (wide ? 6 : 4);
   const half = span > 32 ? 40 : span > 25 || down ? 32 : 25;
-  m = new Model(r, matsOf(o, gear), half, 58);
+  let m = new Model(r, matsOf(o, gear), half, 58);
   const b = frame(m, g, f, gear);
   BODIES[o](b); evidence(b, o); overlay(b, o); regalia(b);
   if (free) inHand(m,hr,pose,f);
@@ -450,7 +447,7 @@ export function warrior(o: OriginId, pose: Pose, f: number, gear: Gear, r = HERO
     if (gear.fam === 'sword') shield(m, gear.tier, Part.ItemL, hl, g.face, o === 'knight' ? MAIN : o === 'cleanser' ? MAIN2 : ACC);
   }
   if (down) m = laid(m, 24);
-  cache.set(key, m); return m;
+  return m;
 }
 export { cross };
 /** 死んだ時に身につけていた物。鎧や武器を替えても、顔や背中でその人がわかる。 */
