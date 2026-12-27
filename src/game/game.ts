@@ -274,6 +274,7 @@ export class Game {
     this.bin();
     this.relics.prayers.tick(this, dt);
     this.relics.alchemy.tick(this, dt);
+    this.relics.iron.tick(this, dt);
     if (this.queue.length) { const due = this.queue; let any = false; for (const q of due) { q.t -= dt; if (q.t <= 0) any = true; } if (any) { this.queue = due.filter((q) => q.t > 0); for (const q of due) if (q.t <= 0) q.f(); } }
     if (this.spans.length) { for (const s of this.spans) { s.t -= dt; s.f(); } this.spans = this.spans.filter((s) => s.t > 0); }
     updateHero(this, it, dt);
@@ -437,8 +438,7 @@ export class Game {
       if (!end && reflectShot(this, s)) continue;
       // 矢を止める物そのものが狙いの時も、当たった所の仕掛けを動かす。
       if (s.team === 'hero' && !s.hit.hazard) {
-        if (s.hit.basic && (this.kegs.length || this.relics.alchemy.fuses.length)) this.relics.alchemy.kick(this, circle(s.x, s.y, s.r), Math.atan2(s.vy, s.vx));
-        this.mech?.blow?.(this, circle(s.x, s.y, s.r), s.hit, s);
+        if (s.hit.basic || this.mech?.blow) this.landHit(circle(s.x, s.y, s.r), s.hit, s);
       }
       if (!stopped && s.team === 'hero') {
         for (const f of this.foesNear(s.x, s.y, s.r + 30)) {
@@ -798,9 +798,14 @@ export class Game {
     for (const p of this.zone.posts) { if (p.flat) continue; const dx = p.x - x, dy = p.y - y, d = dx * c + dy * n; if (d > 0 && d < reach && Math.abs(-dx * n + dy * c) < w + (p.r || 14) && (!best || d < best.d)) best = { p, d }; }
     return best;
   }
-  landHit(s: Shape, h: Hit): void {
-    if (h.basic && (this.kegs.length || this.relics.alchemy.fuses.length)) this.relics.alchemy.kick(this, s, s.shape === 'arc' || s.shape === 'line' ? s.dir : this.hero.aim);
-    this.mech?.blow?.(this, s, h);
+  landHit(s: Shape, h: Hit, shot?: Shot): void {
+    const { iron, alchemy } = this.relics;
+    if (h.basic && (this.kegs.length || alchemy.fuses.length || iron.tongue)) {
+      const dir = shot ? Math.atan2(shot.vy, shot.vx) : s.shape === 'arc' || s.shape === 'line' ? s.dir : this.hero.aim;
+      if (this.kegs.length || alchemy.fuses.length) alchemy.kick(this, s, dir);
+      if (iron.tongue) iron.knock(this, s, dir);
+    }
+    this.mech?.blow?.(this, s, h, shot);
   }
   breakPots(s: Shape): void {
     const z = this.zone;

@@ -340,7 +340,6 @@ function all(g: Game, s: Skill, c: Cast, twice: boolean): void {
   if (twice && !s.tags.includes('move') && s.id !== 'shroud') g.after(0.26, () => { if (g.hero.dead <= 0) s.cast({ ...copy }); });
   const n = Math.min(5, P.ring);
   for (let i = 1; i <= n; i++) s.cast({ ...copy, dir: c.dir + (i * 6.283185) / (n + 1) });
-  const k = P.f.has('heavyecho') ? 1.4 : 0.5;
-  for (let i = 1; i <= P.echo; i++) g.after(0.24 * i, () => { const h = g.hero, self = s.tags.includes('self'); s.cast({ ...copy, ...(self && c.first ? { x: h.x, y: h.y } : {}), k: c.k * k }); });
+  for (let i = 1; i <= P.echo; i++) g.after(0.24 * i, () => { const h = g.hero, self = s.tags.includes('self'); s.cast({ ...copy, ...(self && c.first ? { x: h.x, y: h.y } : {}), k: c.k * 0.5 }); });
 }
 export { hitOf, BASES, familyOf };

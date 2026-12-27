@@ -47,6 +47,7 @@ export function onHeroHurt(g: Game, d: number, _type: Wound, o: { foe?: Foe | nu
     if (o.foe) { o.foe.poise -= 45; }
     return 0;
   }
+  if (!o.dot && d > 0) d = g.relics.iron.absorb(g, d);
   if (g.flag('lowguard') && h.hp < st.hp * 0.3) d *= 0.7;
   if (g.buffed('warcry')) d *= 0.8;
   if (!o.dot && o.foe && o.foe.state !== 'dead') {

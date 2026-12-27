@@ -133,3 +133,37 @@ export function rollingKegModel(frame: number): Model {
     return m;
   });
 }
+
+/** 外れた鐘の舌。球を貫く芯と裂けた革紐。 */
+export function clapperModel(): Model {
+  return once('tongue', () => {
+    const m = new Model(1, M([0x86602c, 0xdeb05e, 0x413224, 0x623e29, 0x464756]), 14, 47);
+    m.ell(Part.Body, [0, 0, 10], 9.8, 9.8, 9.7, (x, y, z) =>
+      Math.abs(z - 10) < 1.5 || Math.abs(z - 5) < 0.8 ? 2 : hsh(x, y, z) > 0.9 ? 3 : 1);
+    m.cap(Part.Body, [0, 0, 1], [0, 0, 27], 2.1, 5);
+    for (const z of [18, 21, 25]) m.disk(Part.Extra, [0, 0, z], [0, 0, 1], 3.8, 1.4, () => 2);
+    for (const side of [-1, 1]) {
+      m.cap(Part.ItemR, [0, side * 1.9, 26], [-2, side * 1.6, 33], 1, 4);
+      m.cap(Part.ItemR, [-2, side * 1.6, 33], [-2 + side * 3, side * 4, 38 + side * 2], 1, 4, true);
+    }
+    return m;
+  });
+}
+
+/** 角床。表面だけが焼入れされた鋼、角は打った棒を丸めるための円錐。 */
+export function anvilModel(): Model {
+  return once('anvil', () => {
+    const m = new Model(1, M([0x514743, 0x8e8682, 0x353037, lit(0xd3531e), 0xbdb6a5]), 23, 20);
+    m.fill(Part.Body, [-12, -7, 0], [11, 7, 18], (x, y, z) => {
+      if (z < 3) return Math.abs(x) < 10 && (Math.abs(x) > 4 || Math.abs(y) < 5) ? 3 : 0;
+      if (z >= 13) {
+        if (x < -6 && Math.abs(y) < 1.6 && x > -10) return 0;
+        return z > 16 ? 5 : z > 15 ? 2 : z < 14 ? 4 : 1;
+      }
+      const r = (z - 8) ** 2 / 6;
+      return Math.abs(y) < 3 + r && Math.abs(x) < 5 + r ? 1 : 0;
+    });
+    for (let x = 10; x < 22; x++) m.disk(Part.Extra, [x, 0, 15], [1, 0, 0], 3.5 * (22 - x) / 12 + 0.3, 1.2, () => x < 14 ? 1 : 2);
+    return m;
+  });
+}

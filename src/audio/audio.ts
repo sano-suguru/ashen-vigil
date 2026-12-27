@@ -48,6 +48,7 @@ export type SfxName =
   | 'tension' | 'skitter' | 'air_pipe' | 'grain_cut'
   | 'buckler'
   | 'ricochet'
+  | 'pendulum' | 'verdict' | 'bell_fall' | 'tempered'
   | 'coopers_hoop' | 'backwash' | 'bellows' | 'filter' | 'sucker' | 'blood_pull'
   | 'seal_stamp' | 'ruling' | 'spill' | 'sip' | 'brass_bowl' | 'snuff' | 'falling_glass'
   | 'relic_drop'
@@ -1202,6 +1203,39 @@ export class AudioEngine {
         this.noise(v, { start: 0.033, dur: 0.15, type: 'bandpass', f0: 2400, f1: 540, q: 1.2, gain: 0.53, attack: 0.014 });
         this.clang(v, 0.113, 365 * r, 0.13, 0.11);
         for (const start of [0, 0.032, 0.14]) this.noise(v, { start, dur: 0.14, type: 'lowpass', f0: 1300, f1: 200, q: 1.25, gain: 1.2 - start * 4, attack: 0.003 });
+        break;
+      }
+      case 'pendulum': {
+        const v = this.voice(bus, o, rv(0.28), lp);
+        this.clang(v, 0, 279 * r, 0.52, 0.46);
+        for (const start of [0, 0.41]) {
+          this.noise(v, { type: 'bandpass', f0: start ? 280 : 910, f1: start ? 1350 : 195, q: 1.76, start, dur: 0.39, gain: 1.17, attack: 0.12 });
+          this.tone(v, { type: 'triangle', f0: start ? 246 : 447, f1: start ? 460 : 252, start: start + 0.118, dur: 0.19, gain: 0.12, attack: 0.07 });
+        }
+        break;
+      }
+      case 'verdict': case 'bell_fall': {
+        const v = this.voice(bus, o, rv(0.53), lp), broken = name === 'bell_fall';
+        this.noise(v, { type: 'lowpass', f0: 1586, f1: 90, q: 1.2, dur: 0.24, gain: 1.14, attack: 0.008 });
+        this.tone(v, { type: 'sine', f0: 156 * r, f1: 47, dur: 0.27, gain: 0.61, attack: 0.006 });
+        for (const [ratio, level] of [[1, 0.36], [2.04, 0.23], [2.69, 0.27], [5.62, 0.13], [7.93, 0.085]]) {
+          const f = r * 184 * ratio;
+          this.tone(v, { type: 'sine', f0: f, f1: f * (broken ? 0.94 : 0.998), dur: broken ? 0.34 : 1.37, gain: level * 0.82, attack: 0.013 });
+        }
+        if (broken) {
+          this.noise(v, { type: 'bandpass', f0: 3261, f1: 151, q: 0.82, dur: 0.32, gain: 0.98, attack: 0.033 });
+          for (let i = 0; i < 9; i++) {
+            const start = 0.05 + i * 0.036, k = 1.2 + 0.55 * Math.cos(i * 2.348);
+            this.clang(v, start, 694 * r * k, 0.17, 0.085);
+            this.noise(v, { start, type: 'bandpass', f0: 903 * k, f1: 174 * k, q: 1.7, dur: 0.076, gain: 0.73 - i * 0.052, attack: 0.003 });
+          }
+        }
+        break;
+      }
+      case 'tempered': {
+        const v = this.voice(bus, o, rv(0.26), lp);
+        this.clang(v, 0.016, 661 * r, 0.58, 0.24);
+        this.noise(v, { type: 'bandpass', f0: 710, f1: 4623, f2: 2320, q: 1.31, dur: 0.46, gain: 0.48, attack: 0.067 });
         break;
       }
       case 'coopers_hoop': {

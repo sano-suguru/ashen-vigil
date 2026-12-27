@@ -3,9 +3,10 @@
 import type { Game } from './game';
 import type { Cast } from './skills';
 import type { Foe, Hit } from './types';
-import { arc, circle, line, ring, strike } from './combat';
+import { arc, circle, line, strike } from './combat';
 import { hypot } from '../core/math';
 import { FOES } from './foes';
+import { Iron } from './iron';
 import { Alchemy } from './alchemy';
 import { Prayers } from './prayers';
 import { UNIQUES } from './uniques';
@@ -15,6 +16,7 @@ export interface Blade { x: number; y: number; dir: number; life: number }
 export class Relics {
   prayers = new Prayers();
   alchemy = new Alchemy();
+  iron = new Iron();
   walls: RelicWall[] = [];
   swords: Blade[] = [];
   tolls = 0;
@@ -119,6 +121,7 @@ export function relicCast(c: Cast): void {
     g.fx({ k: 'relic', x, y, a: dir, text: it.unique });
   }
   g.relics.prayers.cast(c);
+  g.relics.iron.cast(c);
   if (P.f.has('blades')) {
     const swords = g.relics.swords.splice(0);
     for (const [i, blade] of swords.entries()) {
@@ -146,14 +149,6 @@ export function relicCast(c: Cast): void {
         strike(g, circle(bx, by, 25), { type: 'blunt', dmg: wp * 1.2, far: true, push: 90, poise: 35 }, { seen });
       });
     }
-  }
-  if (P.f.has('barred')) {
-    // 鎖の内側は動ける。外へ出ようとした相手だけを捕まえる。
-    const seen = new Set<number>();
-    for (let i = 0; i < 4; i++) g.after(0.28 + i * 0.39, () => {
-      strike(g, ring(x, y, 79, 58), { type: 'blunt', dmg: wp * 0.8, root: 1.3, poise: 32, far: true }, { seen });
-      g.fx({ k: 'ring', x, y, r: 72, type: 'blunt' });
-    });
   }
   if (P.f.has('fault')) {
     // 最初の二筋は裂け目の両端。最後に、立っていた地面ごと中央へ崩れる。
@@ -206,14 +201,6 @@ export function relicCast(c: Cast): void {
       g.shoot({ team: 'hero', x, y, z: 14, vx: Math.cos(a) * 340, vy: Math.sin(a) * 340, r: 5,
         hit: { dmg: wp * 1.2, type: 'pierce', poise: 12, far: true }, look: 'knife', life: 0.55, pierce: 2, ret: false, home: 0, chain: 0 });
     }
-  }
-  if (P.f.has('ironTide')) {
-    const seen = new Set<number>();
-    for (let i = 0; i < 5; i++) g.after(0.48 + i * 0.085, () => {
-      const r = (5 - i) * 42;
-      strike(g, ring(x, y, r + 18, r - 24), { type: 'blunt', dmg: wp * 1.1, far: true, push: -225, poise: 26 }, { seen });
-      g.fx({ k: 'ring', x, y, r, type: 'blunt' });
-    });
   }
 }
 

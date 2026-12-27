@@ -131,14 +131,40 @@ const LIST: Skill[] = [
   S({ id: 'crush', name: '砕き', fam: 'mace', desc: '頭上から叩き潰す。体勢を深く崩し、しばらく受けるダメージを増やす。', cost: 16, cd: 1, wind: 0.17, end: 0.48, pose: 'attack3', tags: ['melee', 'dir', 'area'], type: 'blunt', mult: 4.1,
     cast(c) { const { g, P } = c, x = c.x + Math.cos(c.dir) * 28, y = c.y + Math.sin(c.dir) * 28; strike(g, circle(x, y, 38 * P.area), hitOf(c, 4.1, { push: 120, poise: 110, stop: 6, mark: 4 })); g.fx({ k: 'slam', art: 'crush', x, y, a: c.dir, r: 38 * P.area, type: P.type }); leave(c, x, y, 40); } }),
   S({ id: 'toll', name: '鐘鳴らし', fam: 'mace', desc: '地を鳴らし、三つの輪を外へ広げる。輪はそれぞれ別に当たる。', cost: 24, cd: 4, wind: 0.18, end: 0.5, pose: 'attack3', tags: ['area', 'self'], type: 'blunt', mult: 2,
-    cast(c) { const { g, P } = c, n = 3 + P.n; g.fx({ k: 'tollbell', art: 'tollBell', x: c.x, y: c.y, r: 30 }); for (let i = 0; i < n; i++) g.after(i * 0.16, () => { const r = (46 + i * 42) * P.area; strike(g, ring(c.x, c.y, r, r - 46 * P.area), hitOf(c, 2, { push: P.f.has('inward') ? -150 : 130, poise: 34, stop: 2 }), { los: false }); g.fx({ k: 'ring', art: 'toll', x: c.x, y: c.y, r, type: P.type }); }); leave(c, c.x, c.y, 60); } }),
+    cast(c) { const { g, P } = c, n = 3 + P.n; g.fx({ k: 'tollbell', art: 'tollBell', x: c.x, y: c.y, r: 30 }); for (let i = 0; i < n; i++) g.after(i * 0.16, () => { const r = (46 + i * 42) * P.area; strike(g, ring(c.x, c.y, r, r - 46 * P.area), hitOf(c, 2, { push: 130, poise: 34, stop: 2 }), { los: false }); g.fx({ k: 'ring', art: 'toll', x: c.x, y: c.y, r, type: P.type }); }); leave(c, c.x, c.y, 60); } }),
   S({ id: 'break', name: '骨割り', fam: 'mace', desc: '体勢の崩れた敵を打つと、溜まった力がまわりへ爆ぜる。崩れていない敵には弱い。', cost: 12, cd: 0.6, wind: 0.11, end: 0.38, pose: 'attack2', tags: ['melee', 'dir'], type: 'blunt', mult: 1.9,
-    cast(c) { const { g, P } = c, broke: Foe[] = []; g.fx({ k: 'breakhit', art: 'break', x: c.x, y: c.y, a: c.dir, r: 50 * P.area, type: P.type }); for (const f of strike(g, arc(c.x, c.y, c.dir, 50 * P.area, 1.9), hitOf(c, 1.9, { push: 80, poise: 30, stop: 4 }))) if (f.state === 'stagger' || f.state === 'dead') broke.push(f); for (const f of broke) { g.fx({ k: 'burst', art: 'breakBurst', x: f.x, y: f.y, r: 74 * P.area, type: P.type }); strike(g, circle(f.x, f.y, 74 * P.area), hitOf(c, 3.6, { push: 200, poise: 40, stop: 3 })); /* 主の崩れは、一発で一部だけ使う。丸ごと使うと崩した得が無く、残すと動けないままにできる。 */ if (f.state === 'stagger') f.stateT = f.rank < 3 ? Math.min(f.stateT, 0.15) : f.stateT - 1.6; leave(c, f.x, f.y, 40); } } }),
-  S({ id: 'tremor', name: '震え足', fam: 'mace', desc: 'しばらくの間、踏み出す一歩ごとに足元が震え、まわりを打つ。立ち止まっている間は何も起きない。', cost: 28, cd: 12, wind: 0.12, end: 0.36, pose: 'cast2', tags: ['self', 'area'], type: 'blunt', mult: 1.4,
     cast(c) {
-      const { g, P } = c, left = { n: Math.round(12 * P.dur) }; let from = g.hero.walk - 2;
+      const { g, P } = c, seen = new Set<number>();
+      g.fx({ k: 'breakhit', art: 'break', x: c.x, y: c.y, a: c.dir, r: 50 * P.area, type: P.type });
+      const struck = strike(g, arc(c.x, c.y, c.dir, 50 * P.area, 1.9), hitOf(c, 1.9, { push: 80, poise: 30, stop: 4 }));
+      const broke = struck.filter(f => f.state === 'stagger' || f.state === 'dead');
+      const fractures: Foe[] = [];
+      for (const f of broke) {
+        // 大群の重なる中心でも同じ一振りの余波は一体につき一度。離れた二体の外側は両方に届く。
+        if (!fractures.some(q => hypot(f.x - q.x, f.y - q.y) < 48 * P.area)) {
+          fractures.push(f);
+          g.fx({ k: 'burst', art: 'breakBurst', x: f.x, y: f.y, r: 74 * P.area, type: P.type });
+        }
+        strike(g, circle(f.x, f.y, 74 * P.area), hitOf(c, 3.6, { push: 200, poise: 40, stop: 3 }), { seen });
+        if (P.f.has('marrow') && !c.repeat && f.immune <= 0) g.relics.iron.take(g, f);
+        // 主の崩れは一発で一部だけ使う。
+        if (f.state === 'stagger') f.stateT = f.rank < 3 ? Math.min(f.stateT, 0.15) : f.stateT - 1.6;
+        leave(c, f.x, f.y, 40);
+      }
+    } }),
+  S({ id: 'tremor', name: '震え足', fam: 'mace', desc: 'ひと踏みして足元を揺らす。7秒間、歩くたびにまわりを打つ。立ち止まると揺れは止まる。', cost: 28, cd: 12, wind: 0.12, end: 0.36, pose: 'cast2', tags: ['self', 'area'], type: 'blunt', mult: 1.4,
+    cast(c) {
+      const { g, P } = c, left = { n: Math.round(12 * P.dur) - 1 }; let from = g.hero.walk;
       const stomp = (): void => { const p = g.hero; strike(g, circle(p.x, p.y, 58 * P.area), hitOf(c, 1.4, { push: 50, poise: 26, far: true }), { los: false }); g.fx({ k: 'ring', art: 'tremor', x: p.x, y: p.y, r: 58 * P.area, type: P.type }); if (P.leave && left.n % 2) leave(c, p.x, p.y, 30); };
-      g.during(7 * P.dur, () => { if (g.hero.dead > 0 || left.n <= 0 || Math.abs(g.hero.walk - from) < 1.7) return; from = g.hero.walk; left.n--; stomp(); }); g.buff('tremor', 7 * P.dur);
+      stomp();
+      g.during(7 * P.dur, () => {
+        if (g.hero.dead > 0 || left.n <= 0 || Math.abs(g.hero.walk - from) < 1.7) return;
+        from = g.hero.walk;
+        left.n--;
+        stomp();
+        if (P.f.has('anvil') && !c.repeat) g.relics.iron.step(g);
+      });
+      g.buff('tremor', 7 * P.dur);
     } }),
   // ───── 弓
   S({ id: 'volley', name: '連ね矢', fam: 'bow', desc: '扇に五本の矢を放つ。寄られた時ほどまとめて当たる。', cost: 14, cd: 0, wind: 0.11, end: 0.36, pose: 'shoot', tags: ['shot', 'dir'], type: 'pierce', mult: 1.1,

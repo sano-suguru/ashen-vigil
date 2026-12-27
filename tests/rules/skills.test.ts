@@ -29,6 +29,12 @@ function cast(id: string, set: (g: Game) => void = () => undefined, ticks = 200)
   const parts: string[] = [], d0 = g.tally.dealt;
   for (let i = 0; i < ticks; i++) {
     const { seal, lamps } = g.relics.prayers;
+    const { tongue, chain, bell, shoes, splints } = g.relics.iron;
+    if (shoes) parts.push(`鉄靴${shoes.steps}/${shoes.still}`);
+    if (tongue) parts.push(`振り子${tongue.d}/${tongue.t}`);
+    if (chain) parts.push(`鎖${chain.t}/${chain.seen.size}`);
+    if (bell) parts.push(`影${bell.r}/${bell.t}`);
+    if (splints.length) parts.push(`髄${splints.length}`);
     const { mask, leeches, fuses } = g.relics.alchemy;
     if (mask) parts.push(`吸い口${mask.x}/${mask.y}/${mask.t}/${mask.taken}`);
     for (const q of leeches) parts.push(`蛭${q.host.id}/${q.t}`);

@@ -18,6 +18,7 @@ import { beginFrame, clearFigures } from '../art/figures';
 import { rebound } from '../game/ballistics';
 import { siegeLines, wetGround } from './siege';
 import { traces } from './traces';
+import { ironCel, ironRing } from './iron-art';
 import { leech, rollingKeg, sieve } from './alchemy-art';
 import { prayerCel } from './votives';
 import { barrierCel, buriedBlade } from './relic-art';
@@ -671,6 +672,9 @@ export class Renderer {
     }
     for (const p of g.patches) { const life = Math.min(1, p.t * 5) * Math.min(1, (p.life - p.t) * 2); this.stamp(patchCel(p.kind, p.r, p.id, time, life, p.team === 'foe'), p.x, p.y); if (p.kind === 'rot' && Math.random() < 0.06) this.fx.fume(p.x, p.y, 2, 1, [120, 136, 62], p.r * 0.8); }
     // 油は光が細く揺れる黒い帯。実際に火のつく所までで途切れる。
+    const { chain, bell } = g.relics.iron;
+    if (chain) this.stamp(ironRing(true, 72, chain.t), chain.x, chain.y, 0, Math.min(1, (1.68 - chain.t) * 6));
+    if (bell) this.stamp(ironRing(false, bell.r, bell.t), bell.x, bell.y, 0, 0.68);
     const { fuses, burning } = g.relics.alchemy;
     for (const list of [fuses, burning]) for (const q of list) {
       const first = 'first' in q ? Number(q.first) : -1;
@@ -713,6 +717,34 @@ export class Renderer {
     const { cam } = this;
     // 主人公のすぐ手前の煙は薄くし、煙の中でも姿を見失わないようにする。
     const h = g.hero, hy = cam.flatY(h.x, h.y), veil = (x: number, y: number): boolean => { const d = cam.flatY(x, y) - hy; return d > 0 && d < 46 && (x - h.x) ** 2 + (y - h.y) ** 2 - d * d < 34 * 34; };
+    const { bell, tongue, shoes, splints } = g.relics.iron;
+    if (bell) out.push({ key: cam.flatY(bell.x, bell.y) + 2, draw: () => {
+      this.stamp(ironCel('judge', time), bell.x, bell.y, 45 + 12 * bell.t, 0.92);
+    } });
+    if (tongue) {
+      const d = tongue.d, u = Math.cos(tongue.a), v = Math.sin(tongue.a), x = tongue.x + d * u, y = tongue.y + d * v;
+      const rise = Math.max(0, 1 - d / 46);
+      out.push({ key: cam.flatY(x, y) + 0.4 - 2 * rise, draw: () => {
+        this.blob(x, y, 14, 0.5);
+        if (rise) {
+          for (const s of [-1, 1]) {
+            this.stick(x - 10, y + s * 14, 1, x + 10, y + s * 14, 1, [231, 175, 70], 0.81 * rise, 1.4);
+            this.stick(x + s * 14, y - 10, 1, x + s * 14, y + 10, 1, [231, 175, 70], 0.81 * rise, 1.4);
+          }
+        }
+        if (d > 6) {
+          const tail = (tongue.coming ? 1 : -1) * Math.min(d, 24);
+          this.stick(x, y, 25 + tongue.z, x + u * tail, y + v * tail, 35 + tongue.z, [143, 106, 44], 0.74, 2);
+          this.stick(x, y, 7 + tongue.z, x + u * tail, y + v * tail, 7 + tongue.z, [230, 188, 117], 0.52, 1);
+        }
+        this.stamp(ironCel('tongue', time, cam.angle + tongue.a), x, y, 4 + 47 * rise + tongue.z, d ? 1 : 0.90);
+      } });
+    }
+    if (shoes?.steps === 3) out.push({ key: hy + 10, draw: () => this.stamp(ironCel('hot', time, cam.angle + h.heading), h.x, h.y, h.z) });
+    for (let i = 0; i < splints.length; i++) {
+      const a = time * 3 + i * (2 * Math.PI / 3), x = h.x + Math.cos(a) * 19, y = h.y + Math.sin(a) * 19;
+      out.push({ key: cam.flatY(x, y), draw: () => this.stamp(ironCel('marrow', time), x, y, 12 + Math.sin(a * 2) * 3, Math.min(1, splints[i] * 2)) });
+    }
     const { mask, leeches } = g.relics.alchemy;
     if (mask) out.push({ key: cam.flatY(mask.x, mask.y) + 9, draw: () => {
       this.stamp(sieve(time, mask.taken), mask.x, mask.y, 28, (mask.taken ? 0.99 : 0.72) * Math.min(1, mask.t * 4));

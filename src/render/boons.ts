@@ -1,6 +1,7 @@
 // 装備に宿る特別な効果の絵（src/game/virtues.ts）。技の絵を借りると、拾っても新しく見えず、技を使ったのと区別も付かない。
 // 名の持ち主の道具（杭・切り石・肉切り包丁・角灯・割り符）を、その場に出す。
 // 地に立てた蝋燭の輪は敵の大技の印なので、こちらでは使わない。体の手前に立つ物は低くし、主人公を隠さない。
+import { IRON_ART } from './iron-art';
 import { ALCHEMY_ART } from './alchemy-art';
 import { PRAYER_ART } from './votives';
 import { GLOW, Sheet, cel, dith, noise, rand, type Cel, type P3 } from './cels';
@@ -51,6 +52,7 @@ const JACK = [['.k.....k.', '.kk...kk.', '.kkk.kkk.', '..kkkkk..', '...khkkb.', 
 export const BOONS: Record<string, Strike> = {
   ...PRAYER_ART,
   ...ALCHEMY_ART,
+  ...IRON_ART,
   // 角笛に応じる二人は互いに走り抜ける。残像を重ねると、人数も危険な位置も読めなくなる。
   chargeLine: { n: 10, fps: 22, turn: 16, reach: () => 126, up: 46,
     air(s, f) {
