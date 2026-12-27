@@ -1,5 +1,7 @@
 // 大技の予兆。図形を塗らず、これから起きることの兆し（ひび・落ちてくる影・滲む血・火種）を、危ない所の地面に絵の部品で敷く。
 // 縁から先に現れて、危ない範囲がすぐ読める。中は当たる時へ向けて満ち、当たる直前に部品そのものが変わる。
+import { seesFlame } from '../game/holds';
+import type { Game } from '../game/game';
 import type { Omen, Tell } from '../game/types';
 import type { Camera } from './camera';
 import type { Scene } from './scene';
@@ -258,6 +260,7 @@ export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, nigh
     if (!t.omen) { // ふつうの一打：構えが隠れる時（か設定で出す時）だけ、当たる直前に縁の草と土が細く跳ねる
       if (!o.all && !(t.dur - t.t < 0.28 && o.hidden(t))) continue;
     }
+    if (t.glare) continue;
     if (t.fuel === 'wax') {
       drawTallow(t,ctx,e,cam,sc);
       continue;
@@ -305,8 +308,12 @@ export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, nigh
   }
 }
 /** 飛び道具の構え：放つ物が、放つ向きの体の脇で育つ。何本がどちらへ来るかを、地に線を引かずに読ませる。 */
-export function drawBrews(ctx: Scene, e: Emission, cam: Camera, sc: number, tells: readonly Tell[], time: number): void {
-  for (const t of tells) {
+export function drawBrews(ctx: Scene, e: Emission, cam: Camera, sc: number, g: Game, time: number): void {
+  for (const t of g.tells) {
+    if (t.glare) {
+      if (t.t<t.dur) drawGlare(t,g,ctx,e,cam,sc);
+      continue;
+    }
     if (t.tow) {
       const at = Math.min(1,t.t/t.dur), paying = Math.round(Math.min(1,at*2.7)*5);
       const p = cam.toScreen(t.x,t.y), stage = Math.floor(t.t*11)%5;
@@ -416,4 +423,62 @@ function drawTallow(t: Tell, ctx: Scene, e: Emission, cam: Camera, sc: number): 
   if (!c) return;
   const p = cam.toScreen(t.x+u*d, t.y+v*d);
   put(ctx,e,c,p.x,p.y,cam.zoom,sc,0.94,0.4);
+}
+
+// 灯と一緒に目が開く。主人公の頭上にも瞼を一枚出し、目が合わなくなった瞬間に閉じる。
+function drawGlare(t:Tell,g:Game,ctx:Scene,e:Emission,cam:Camera,sc:number):void {
+  const h=g.hero,k=cam.zoom, exposed=seesFlame(g,t), stage=Math.min(5,Math.floor(t.t/t.dur*6));
+  const at=cam.toScreen(t.x,t.y,t.glare==='stand'?92:68), here=cam.toScreen(h.x,h.y,h.z+48);
+  const flare=cel(`unveil:${stage}`,()=>{
+    const s=new Sheet(0,40,32,32);
+    for(let i=0;i<12;i++) {
+      const a=i*Math.PI/6, c=Math.cos(a), v=Math.sin(a);
+      const len=(i%3===0?14:9)+stage*(i%2?1:3);
+      s.line([c*6,0,v*6],[c*len,0,v*len],0xf5c865+GLOW,1.27,0.23);
+    }
+    s.put([0,0,0],0xffefc1,0.74,4+stage,4+stage);
+    return s;
+  });
+  if (flare) put(ctx,e,flare,at.x,at.y,k,sc,0.79,0.55);
+  if (h.dead>0 || Math.hypot(h.x-t.x,h.y-t.y)>t.r) return;
+  const toward=Math.atan2((t.y-h.y),(t.x-h.x))+cam.angle;
+  const dir=turnOf(Math.atan2(0.5*Math.sin(toward),Math.cos(toward)),16);
+  // 燭台の上が画面から切れても、柱を伝う火の粉で二度目の光の出所が見える。
+  if (t.glare==='stand') {
+    const spark=cel('candle-dust',()=>{
+      const s=new Sheet(0,3,6,4);
+      s.put([0,0,0],0x4d2721,0,5,5);
+      s.put([0,0,1],0xffdc89,1,3,4);
+      return s;
+    });
+    if (spark) for (let i=0;i<11;i++) {
+      const a=i*2.4+t.t*4, rise=(i*17+t.t*83)%85;
+      const p=cam.toScreen(t.x+15*Math.sin(a),t.y+15*Math.cos(a),rise+8);
+      put(ctx,e,spark,p.x,p.y,k,sc,0.83,0.22);
+    }
+  }
+  const eye=cel(`watch:${dir}|${exposed?stage:6}`,()=>{
+    const s=new Sheet(0,21,12,12), a=dir*Math.PI/8;
+    // 輪郭を先に描き、白目と瞳は一画素ずつ。隣の列の縁に白目が隠れないようにする。
+    for (let x=-10;x<=10;x++) {
+      const r=Math.abs(x/10), h=Math.round(4.8*(1-r**1.53));
+      for (let y=-h-1;y<=h+1;y++) {
+        if (exposed) {
+          const a=Math.abs(y), d=x*x+y*y;
+          const color=a>h?0x1e1419:a===h?0xc26937:d>16?0xffe7b6:d>7?0xd44826:0x220e11;
+          s.dot(x,y,color);
+        } else if (y>=h-2) s.dot(x,y,y===h-1||y===h?0xb2d5de:0x14181e);
+      }
+      if (!exposed && x%4===0) s.dot(x,h+2,0x14181e);
+    }
+    if (exposed) {
+      s.dot(-2,-2,0xfff4ca);
+      s.dot(-1,-2,0xfff4ca);
+      const x=Math.cos(a), y=Math.sin(a), outer=15+stage*0.56;
+      s.line([12*x,0,-8*y],[x*outer,0,-11*y],0x241319,2.6,1.48);
+      s.line([12*x,0,-8*y],[x*outer,0,-11*y],0xffb34c,1.7,0.7);
+    }
+    return s;
+  });
+  if (eye) put(ctx,e,eye,here.x,here.y,k,sc,1,0);
 }

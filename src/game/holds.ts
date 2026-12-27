@@ -1,9 +1,10 @@
 // 主の間に立つ物（柱・浮き床・灯台など）を、主の技が読む。物のない所で戦う時（大群を率いて来た時など）は、どれも空になる。
+import { heroFacing } from './handling';
 import type { Game } from './game';
 import type { Foe, Tell } from './types';
 import type { Prop } from '../world/zone';
 import { MARSHHOLD, type Marshhold } from '../world/land/marshhold';
-import { circle, line, inShape, foeStrike, type Shape } from './combat';
+import { circle, line, inShape, foeStrike, hurtHero, type Shape } from './combat';
 import { dmgOf, pose, face, type Script } from './foes';
 
 export type Hold = Marshhold;
@@ -90,4 +91,47 @@ export function* layWick(g: Game, f: Foe): Script {
     if (i+1<trail.length) yield spread;
   }
   yield 0.94;
+}
+
+// 主と主人公の間にある灯台の足は光を遮らない。石の衝立の陰なら正面を向いて戦い続けられる。
+export function seesFlame(g: Game, t: Tell): boolean {
+  const h=g.hero, dx=h.x-t.x, dy=h.y-t.y, d=Math.hypot(dx,dy);
+  if (d>t.r || d<8 || Math.cos(Math.atan2(-dy,-dx)-heroFacing(h))<0.14) return false;
+  for (const p of g.zone.posts) {
+    if (p.kind!=='marshhold' || p.variant!==MARSHHOLD.screen) continue;
+    const x=p.x-t.x, y=p.y-t.y, along=(x*dx+y*dy)/d;
+    if (along>0 && along<d && Math.abs(x*dy-y*dx)<d*p.r) return false;
+  }
+  return true;
+}
+
+export function* uncover(g: Game, f: Foe): Script {
+  if (f.cds.unveiled === undefined) {
+    f.cds.unveiled=0;
+    g.note('灯を直視するな。背を向けるか、石の衝立の陰へ。','warn');
+  }
+  const h=g.hero;
+  const stands=f.phase && !f.horde ? holds(g,'stand').filter(p=>Math.hypot(p.x-h.x,p.y-h.y)<286) : [];
+  // 次の灯は主人公を挟んで反対側にある物を優先。初めから一枚の衝立に頼り続けると背後から照らされる。
+  const angle=(p:Prop)=>Math.cos(Math.atan2(p.y-h.y,p.x-h.x)-f.heading);
+  face(g,f);
+  const second=stands.sort((a,b)=>angle(b)-angle(a))[0];
+  for (const p of second ? [f,second] : [f]) {
+    if (p!==f && !g.zone.posts.includes(second)) break;
+    const wind=p===f?1.48:1.13;
+    face(g,f);
+    pose(f,p===f?'unveil':'heave',wind+0.52,wind);
+    const t=g.tell(f,circle(p.x,p.y,514),wind,false,false,'holy');
+    t.glare=p===f?'crown':'stand';
+    g.fx({ k:'blindfold', x:t.x, y:t.y });
+    yield wind;
+    if (p!==f && !g.zone.posts.includes(second)) break;
+    if (p===f) { t.x=f.x; t.y=f.y; }
+    const lit=seesFlame(g,t);
+    if (lit) hurtHero(g,dmgOf(f)*f.dmgK*1.23,'holy',t.x,t.y,{foe:f,push:173});
+    g.fx({ k:'gleam', x:t.x, y:t.y, r:40, text:t.glare });
+    if (lit) g.fx({ k:'waxfall', x:h.x, y:h.y, r:24, text:f.kind });
+    yield 0.29;
+  }
+  yield 0.84;
 }

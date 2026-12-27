@@ -129,6 +129,10 @@ export class Effects {
       else this.puff(x, y, 1, 7, e.text === 'kiln' ? [144, 126, 106] : [132, 115, 91], { dir: a + Math.PI, v: 49, up: 24, grav: 127, life: 0.34, s: 1.6 });
       return;
     }
+    if (e.k === 'gleam') {
+      this.ember(x,y,e.text==='stand'?91:68,14,[248,207,137],17);
+      return;
+    }
     if (e.k === 'soak') {
       this.play('water',x,y,0,29);
       for (let i=0;i<9;i++) {

@@ -346,6 +346,8 @@ export interface Tell {
   tow?: 'out' | 'back' | 'slack';
   /** 水桶を倒せば、白い蝋も壺から出た油も、火の回る前に流せる。 */
   fuel?: 'wax' | 'jar';
+  /** むき出しになった灯から目をそらす。中心は頭上の灯か、灯台の上。 */
+  glare?: 'stand' | 'crown';
   safe?: boolean;
   /** 大技の兆し。ない物はふつうの一打で、構え・刃の光・音で読ませる（設計書「戦い」）。 */
   omen?: Omen;

@@ -298,7 +298,7 @@ export class Renderer {
     pm('物と人物');
     const sc = this.nrmK;
     p.emission.additive();
-    this.drawShots(g); if (!v.scenery) drawBrews(ctx, p.emission, cam, this.nrmK, g.tells, v.time);
+    this.drawShots(g); if (!v.scenery) drawBrews(ctx, p.emission, cam, this.nrmK, g, v.time);
     this.fx.drawLights(p.emission, cam, sc, dk);
     this.fx.drawMotes(ctx, p.emission, cam, px, sc);
     this.spawnAir(g, v, view);

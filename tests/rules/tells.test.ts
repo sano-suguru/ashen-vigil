@@ -2,7 +2,9 @@
 import { expect, test } from 'vitest';
 import { arena, foe, run, wear } from '../helpers/game';
 import { FOES } from '../../src/game/foes';
-import { stagger } from '../../src/game/combat';
+import { MARSHHOLD as M } from '../../src/world/land/marshhold';
+import { seesFlame } from '../../src/game/holds';
+import { stagger, circle } from '../../src/game/combat';
 
 function begin(kind: string, move: string) {
   const g = arena(), f = foe(g, kind, 145, 0, { rank: 3 });
@@ -227,4 +229,62 @@ test('動かずに芯を引きつけると火は一か所で済む', () => {
   run(g,48,{mx:-1});
   expect(g.patches.filter(t=>t.kind==='fire')).toHaveLength(1);
   expect(g.patches.find(t=>t.kind==='fire')?.x).toBeCloseTo(x,1);
+});
+
+test.each([
+  ['sword',1,0,false,true], ['sword',-1,0,false,false], ['sword',1,-1,false,true],
+  ['spear',1,-1,false,false], ['spear',1,0,true,false], ['spear',1,0,false,true],
+] as const)('灯を見る向きと衝立で光を避ける（%s、照準%i、移動%i、衝立%s）', (w,aim,mx,wall,hurt) => {
+  const {g,f}=begin('lampkeeper','unveil'), h=g.hero;
+  wear(g,w);
+  h.ghost=0; h.hp=g.stats.hp;
+  const hp=h.hp;
+  if (wall) g.zone.put('marshhold',M.screen,h.x+78,h.y,0,{r:30,breaks:M.screenDown});
+  const look=()=>({ax:h.x+100*aim,ay:h.y,mx});
+  run(g,72,look);
+  const t=g.tells.find(v=>v.glare)!;
+  expect(t.glare).toBe('crown');
+  expect(seesFlame(g,t)).toBe(hurt);
+  expect(h.hp).toBe(hp);
+  run(g,20,look);
+  expect(h.hp<hp).toBe(hurt);
+  expect(f.state).toBe('act');
+});
+
+test('灯守りから目を背けた先に別の灯が開く。構えを崩すとそこからは照らされない', () => {
+  const {g,f}=begin('lampkeeper','unveil'), h=g.hero;
+  wear(g,'sword');
+  g.zone.put('marshhold',M.stand,h.x-138,h.y,0,{r:11,breaks:M.standDown});
+  g.zone.put('marshhold',M.stand,h.x+93,h.y+68,0,{r:11,breaks:M.standDown});
+  const face={ax:h.x-100,ay:h.y};
+  h.ghost=0;h.hp=g.stats.hp;
+  run(g,112,face);
+  const t=g.tells.find(v=>v.glare==='stand')!;
+  expect(t.x).toBeLessThan(h.x);
+  expect(seesFlame(g,t)).toBe(true);
+  expect(h.hp).toBe(g.stats.hp);
+  stagger(g,f);
+  run(g,95,face);
+  expect(g.tells.some(v=>!!v.glare)).toBe(false);
+  expect(h.hp).toBe(g.stats.hp);
+});
+
+test('押した灯守りの頭から光る。先に倒した灯台からは目も光も出ない', () => {
+  const { g, f } = begin('lampkeeper','unveil'), h = g.hero;
+  wear(g,'sword');
+  const x = h.x - 138, y = h.y;
+  g.zone.put('marshhold',M.stand,x,y,0,{r:11,breaks:M.standDown});
+  const face = {ax:h.x-100,ay:h.y};
+  h.ghost = 0; h.hp = g.stats.hp;
+  run(g,15,face);
+  f.y += 59;
+  run(g,4,face);
+  expect(g.tells.find(v => v.glare)?.y).toBe(f.y);
+  run(g,91,face);
+  expect(g.tells.some(t => t.glare === 'stand')).toBe(true);
+  expect(g.smash(circle(x,y,17))).toBe(1);
+  run(g,2,face);
+  expect(g.tells.some(t => t.glare)).toBe(false);
+  run(g,80,face);
+  expect(h.hp).toBe(g.stats.hp);
 });

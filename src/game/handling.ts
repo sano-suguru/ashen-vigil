@@ -1,10 +1,27 @@
 // 武器そのものの握りと間合い。技の選択や細工の抽選で入れ替わることはない。
 // 技を選ぶ前から、立ち位置と、何打目まで振って退くかを選べるようにする。
-import type { Family, Item } from './types';
+import type { Act, Family, Hero, Item } from './types';
 import { WEAPONS, type Swing } from './weapons';
 
 // 武器の姿、防御の向き、次の一撃を同じ間隔で刻む。時刻は攻撃速度を掛けた動作中の秒数。
 export const WHIRL_STEP = 0.15, FLURRY_STEP = 0.065;
+
+/** 通常攻撃で踏み込んでから振り切るまでの区切り。大回転では区切りごとに体も向き直る。 */
+export function strokeStep(a: Act): number {
+  const after = a.t - a.hitAt;
+  return !a.fired ? (a.t < a.hitAt * 0.54 ? 0 : 1) : after < 0.06 ? 2 : after < 0.119 ? 3 : after < 0.204 ? 4 : 5;
+}
+
+/** 守る方向、光を見ているか、実際の戦装束の向きに一つの答えを使う。 */
+export function heroFacing(h: Hero): number {
+  const a=h.act;
+  if (!a) return h.heading;
+  if (a.kind==='stagger') return a.dir+Math.PI;
+  if (a.pose==='spin' && a.fired) return a.dir+Math.min(Math.max(3,a.step+1),Math.max(0,a.t-a.hitAt)/WHIRL_STEP)*2*Math.PI;
+  if (a.pose==='flurry' && a.fired) return h.aim;
+  if (a.pose==='wheel') return a.dir-[-0.36,-0.16,0,1.36,3.05,4.86][strokeStep(a)];
+  return a.dir;
+}
 
 type Stroke = Partial<Swing>;
 export interface Handling {

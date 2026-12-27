@@ -538,7 +538,12 @@ export class Game {
     if (fire > 0 && !(h.cds.fireFloor > 0)) { this.heroDot(fire, 'fire'); h.cds.fireFloor = 0.49; }
     if (rot > 0 && !(h.cds.rotFloor > 0)) { this.heroDot(rot, 'taint'); h.cds.rotFloor = 0.49; }
     this.patches = this.patches.filter((p) => p.t < p.life);
-    for (const t of this.tells) t.t += dt * (t.foe ? (this.foes.find((f) => f.id === t.foe)?.pace ?? 1) : 1);
+    for (const t of this.tells) {
+      const owner = t.foe ? this.foes.find(f => f.id === t.foe) : undefined;
+      t.t += dt * (owner?.pace ?? 1);
+      if (t.glare === 'crown' && owner) { t.x = owner.x; t.y = owner.y; }
+      if (t.glare === 'stand' && !this.zone.posts.some(p => p.x === t.x && p.y === t.y)) t.t = t.dur + 1;
+    }
     if (this.tells.length) this.tells = this.tells.filter((t) => t.t < t.dur + (t.stay ?? 0) + 0.06);
     for (const t of this.traps) { t.t += dt; if (t.t < 0.35) continue; for (const f of this.foesNear(t.x, t.y, t.r + 20)) if (f.state !== 'dead' && f.state !== 'sleep' && !f.hidden && f.z < 14 && hypot(f.x - t.x, f.y - t.y) < t.r * 0.7 + f.r && this.zone.sees(t.x, t.y, f.x, f.y)) { t.life = -1; t.fire(); break; } }
     this.traps = this.traps.filter((t) => t.t < t.life);

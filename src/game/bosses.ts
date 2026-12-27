@@ -7,7 +7,7 @@ import { arc, circle, line, ring, foeStrike, inShape, stagger, type Shape } from
 import { FIELDHOLD } from '../world/land/fieldhold';
 import { hypot } from '../core/math';
 import { HIGHHOLD as HOLD } from '../world/land/highhold';
-import { fell, holds, lees, sheltered } from './holds';
+import { fell, holds, lees, sheltered, uncover } from './holds';
 import { strew, onSafe } from './forms/steps';
 
 export interface BossDef { id: string; title: string; line: string; phases: readonly number[]; onPhase?(g: Game, f: Foe, phase: number): void }
@@ -346,7 +346,7 @@ Object.assign(FOES, {
       g.after(0.6, () => { if (f.state === 'dead') return; foeStrike(g, f, s, dmgOf(f) * 1.1, 'holy', { push: 180 }); g.fx({ k: 'waxburst', x, y, r: 62, type: 'holy' }); fell(g, 'screen', s); const down = fell(g, 'stand', s); for (const q of down) g.foePatch('fire', q.x, q.y, 44, 6, dmgOf(f) * 0.25); if (down.length) stagger(g, f, 2); });
       yield 0.7;
     }),
-    M('pillars', 0, 900, 6, function* (g, f) { pose(f, 'heave', 1.3, 0.7); drops(g, f, { n: f.phase ? 12 : 8, r: 30, wind: 0.8, every: 0.18, spread: 120, type: 'holy', fx: 'waxfall', lead: 0.5 }); yield 1.6; }),
+    M('unveil', 0, 520, 7.6, uncover, { w:1.4 }),
     M('choir', 0, 900, 14, (g, f) => call(g, f, ['wraith', 'wraith', 'wraith'], { r: 160 }), { w: 0.7 }),
   ] }),
   quarry: def({ name: '奈落の蟲', hp: 1950, dmg: 19, speed: 78, r: 16, poise: 380, weak: { cut: 0.15, fire: 0.15, blunt: -0.1 }, near: 0, sound: 'flesh', moves: [

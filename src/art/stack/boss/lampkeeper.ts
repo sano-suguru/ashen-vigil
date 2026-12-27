@@ -12,6 +12,14 @@ mats[SOOT] = { r: R(0x3b332d, 0x2a2521, 0x1c1917, 0x120f0e) }; mats[LINING] = { 
 
 function pose(p: string, f: number): Rig {
   switch (p) {
+    case 'unveil': {
+      // 布を指に掛けて引く。火を消す蓋だけは顔の反対側に伏せておく。
+      const g=rig({ lean:[0.14,0.04,-0.1,-0.18,0.16][f], nod:[0.21,0.08,-0.05,-0.2,0.14][f], twist:[0.16,0.1,-0.04,-0.22,0.05][f], drop:[0,-1,-1.8,-1.8,0.8][f] });
+      g.handL=([[6,8,27],[3,5.7,33],[9,5,35],[16,1,33],[10,6,29]] as V3[])[f];
+      g.handR=[-11,3,18+f*0.5];
+      g.dir=[-0.56,-0.31,0.76]; g.edge=[1,0,0];
+      return g;
+    }
     case 'attack': { // 蓋の口を前へ向け、光を絞る
       const g = rig({ drop: [0, -0.6, 0.8, 0.4][f], lean: [0, -0.14, 0.26, 0.18][f], twist: [-0.3, -0.7, 0.25, 0.15][f], nod: [0, -0.12, 0.2, 0.1][f], sway: [0.4, -1, 2.6, 1.6][f] });
       g.handR = ([[-10, 1, 21], [-11.4, -4, 25], [-5, 10, 22], [-5.4, 9, 21]] as V3[])[f]; g.dir = ([[-0.2, 0.5, 0.84], [-0.3, -0.36, 0.88], [0.06, 0.97, 0.12], [0.1, 0.98, 0]] as V3[])[f]; g.edge = [1, 0, 0]; g.handL = f === 1 ? [9, 6, 27] : add(g.handR, mul(norm(g.dir), -7)); return g; }
@@ -26,7 +34,7 @@ function pose(p: string, f: number): Rig {
 }
 
 export const LAMPKEEPER: BossArt = {
-  r: 2, half: 34, height: 66, mats, n: { walk: 4, attack: 4, heave: 4, guard: 1, stagger: 2, down: 3 }, laid: 15,
+  r: 2, half: 34, height: 66, mats, n: { walk: 4, attack: 4, heave: 4, unveil: 5, guard: 1, stagger: 2, down: 3 }, laid: 15,
   make(m, p, f) {
     const g = pose(p, f), b = new Body(m, g, { hip: 15, waist: 17.4, sho: 26.4, head: 30, wide: 7.6 }), dead = p === 'down', t = f * 1.7 + (p === 'walk' ? 0 : 5);
     // 足のない祭服。裾は焼けて裂け、先へ行くほど煤になって消える。
@@ -42,7 +50,14 @@ export const LAMPKEEPER: BossArt = {
     for (const s of [-1, 1] as const) { const h = s < 0 ? g.handR : g.handL, el = b.arm(s, { up: 2.3, fore: 1.7, mat: ROBE, low: SKIN, hand: SKIN, fist: 1.5 }), part = s < 0 ? Part.ArmR : Part.ArmL; for (let i = 0; i <= 6; i++) { const q = i / 6, c = lerp3(el, h, q * 0.72); m.ell(part, [c[0], c[1], c[2] - q * 1.7], 2 + q * 1.4, 2 + q * 1.3, 2.2 + q * 2.4, Math.sin(i * 2) > 0.3 ? ROBE2 : ROBE); } { const c = lerp3(el, h, 0.72), n = norm(add(h, mul(el, -1))); m.disk(part, [c[0] + n[0] * 1.2, c[1] + n[1] * 1.2, c[2] + n[2] * 1.2 - 1.7], n, 3.9, 1, (_x, _y, _z, q) => (q > 0.6 ? TRIM : LINING)); } const e = lerp3(el, h, 0.76); m.ell(part, [e[0], e[1], e[2] - 1.6], 2.4, 2.4, 3, LINING); m.cap(part, lerp3(el, h, 0.6), h, 1.35, SKIN); }
     // 頭：剃った頭に、目を巻いた布。布の下から光が筋になって落ちる。
     b.hball([0, 0.4, 32.6], 3.1, 3.4, 3.9, (x, y, z) => (y > 2 && z < 30.6 && Math.abs(x) < 1.1 ? S.DARK : !dead && y > 1.6 && z < 32 && z > 29.4 + (x > 0 ? 0.9 : 0) && Math.abs(Math.abs(x) - 1.5) < 0.42 ? LEAK : z > 35 - Math.abs(x) * 0.2 ? SOOT : SKIN)); b.hcap([0, 0, 27], [0, 0.3, 30], 1.8, SKIN);
-    b.head([-3.7, -3.6, 31.8], [3.7, 4.4, 34.6], (x, y, z) => { const e = (x / 3.5) ** 2 + ((y - 0.4) / 3.9) ** 2; return e > 1 || e < 0.6 ? 0 : !dead && y > 0.8 && Math.abs(Math.abs(x) - 1.5) < 0.95 && Math.abs(z - 32.9) < 0.6 ? LEAK : Math.abs(z - 34 - x * 0.12) < 0.3 ? S.CORD : BAND; }); b.hcap([2.4, -2.6, 33], [4, -5.4, 29.4], 0.7, BAND, Part.Extra); b.hcap([2, -3, 33], [2.4, -6.4 - g.sway * 0.4, 30.4], 0.65, BAND, Part.Extra);
+    if (p==='unveil' && f>=2 && f<=3) {
+      m.cap(Part.Extra,b.H([-2,3.6,33]),b.H([2,3.6,33]),0.76,CORE);
+      m.cap(Part.Extra,b.H([2.1,2.9,33]),g.handL,1.2,BAND);
+      m.cap(Part.Extra,g.handL,add(g.handL,[1,-2, -8]),0.9,BAND);
+    } else {
+      b.head([-3.7, -3.6, 31.8], [3.7, 4.4, 34.6], (x, y, z) => { const e = (x / 3.5) ** 2 + ((y - 0.4) / 3.9) ** 2; return e > 1 || e < 0.6 ? 0 : !dead && y > 0.8 && Math.abs(Math.abs(x) - 1.5) < 0.95 && Math.abs(z - 32.9) < 0.6 ? LEAK : Math.abs(z - 34 - x * 0.12) < 0.3 ? S.CORD : BAND; });
+      b.hcap([2.4, -2.6, 33], [4, -5.4, 29.4], 0.7, BAND, Part.Extra); b.hcap([2, -3, 33], [2.4, -6.4 - g.sway * 0.4, 30.4], 0.65, BAND, Part.Extra);
+    }
     if (!dead) for (const s of [-1, 1]) m.feature(b.H([s * 1.4, 4.4, 33]), [0, 1, 0], LEAK, false);
     // 背の燭架：三角に組んだ鉄に、五つの灯。蝋が枝を伝って氷柱になる。
     const top: V3 = [0, -5.4, 55], wing = (s: number, z: number, x: number): V3 => [s * x, -5.4, z], base = b.T([0, -5, 20]); const P = (v: V3): V3 => b.H([v[0], v[1] - g.nod * 4, v[2]]);

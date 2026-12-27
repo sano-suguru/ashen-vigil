@@ -1,6 +1,6 @@
 // 規則の中の動作（Act・Foe の pose）から、描く姿を選ぶ。規則は姿の枚数を知らない。
 import { TECHNIQUES, techniqueFrame } from '../art/stack/techniques';
-import { shieldFacing } from '../game/shield';
+import { heroFacing, strokeStep } from '../game/handling';
 import { STROKES } from '../art/stack/strokes';
 import { bonesFigure, bossFigure, bossFrames, heroFigure, residentFigure, shadeFigureOf, undeadFigure, undeadFrames, viewStep, warriorFigure, worldStep } from '../art/figures';
 import { EMERGE_KINDS, EMERGE_ENDS, type Job, type ResidentLook, type Sprite, type UndeadKind, type UndeadVariant } from '../art/kinds';
@@ -34,20 +34,20 @@ const t2 = (it: Item | undefined): number => (it ? gradeOf(it) : 0);
 /** 主人公の姿。 */
 export function heroShown(g: Game, cam: number, time: number): Sprite {
   const h = g.hero, a = h.act;
-  let dir = h.heading, pose: Pose = h.moving ? 'walk' : 'idle', f = h.moving ? Math.floor(h.walk * 6) : Math.floor(time * 1.6);
+  const dir = heroFacing(h);
+  let pose: Pose = h.moving ? 'walk' : 'idle', f = h.moving ? Math.floor(h.walk * 6) : Math.floor(time * 1.6);
   if (h.moving && g.family() === 'sword') {
     const d = Math.round((Math.atan2(h.wy, h.wx) - dir) * 2 / Math.PI);
     pose = (['walk', 'left', 'back', 'right'] as const)[(d + 4) % 4];
   }
   if (h.dead > 0) { pose = 'down'; f = 0; } else if (a) {
-    dir = a.dir;
     const swung = a.fired ? (a.t < a.hitAt + 0.07 ? 1 : a.t < a.hitAt + 0.19 ? 2 : 3) : 0;
     switch (a.kind) {
       case 'dodge':
         if (a.pose === 'charge') { pose = 'charge'; f = Math.min(5, Math.floor(a.t * 6 / a.dur)); }
         else { pose = 'dodge'; f = a.t < a.dur * 0.6 ? 0 : 1; }
         break;
-      case 'stagger': pose = 'hurt'; f = 0; dir = a.dir + Math.PI; break;
+      case 'stagger': pose = 'hurt'; f = 0; break;
       case 'rise': pose = a.t < 0.55 ? 'down' : 'kneel'; f = 0; break;
       case 'drink': pose = 'drink'; f = 0; break;
       case 'use': pose = 'kneel'; f = 0; break;
@@ -55,13 +55,7 @@ export function heroShown(g: Game, cam: number, time: number): Sprite {
         pose = (a.pose in POSE_N ? a.pose : 'attack') as Pose;
         f = pose === 'dodge' ? (a.fired ? 1 : 0) : pose === 'block' ? 0 : swung;
         if (pose in TECHNIQUES) f = techniqueFrame(a);
-        if (pose === 'spin') dir = shieldFacing(h);
-        if (pose === 'flurry' && a.fired) dir = h.aim;
-        if (pose in STROKES) {
-          const after = a.t - a.hitAt;
-          f = !a.fired ? (a.t < a.hitAt * 0.54 ? 0 : 1) : after < 0.06 ? 2 : after < 0.119 ? 3 : after < 0.204 ? 4 : 5;
-          if (pose === 'wheel') dir -= [-0.36,-0.16,0,1.36,3.05,4.86][f];
-        }
+        if (pose in STROKES) f = strokeStep(a);
     }
   } else if (h.buffs.block > 0) { pose = 'block'; f = 0; } else if (h.hurtT > 0.12) { pose = 'hurt'; f = 0; }
   return warriorFigure(g.origin, viewStep(worldStep(dir), cam), pose, f, gearOf(g));
