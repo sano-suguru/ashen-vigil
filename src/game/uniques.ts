@@ -93,9 +93,9 @@ const LIST: Unique[] = [
   U({ id: 'dutytag', name: '火の番の焼け札', kind: 'amulet', base: 'charm', skill: 'torch', text: '「火壺」の着弾点を囲んだ火の輪が、中心に向かって燃え縮む。', lore: '次の当番の名も、同じだ。', stats: [['fire', 24], ['burn', 20]], tweak: P => { f(P, 'kilnRing'); P.area *= 1.15; }, from: 16, boss: 'wickman' }),
   U({ id: 'birdcage', name: '鳥籠の兜', kind: 'head', base: 'helm', skill: 'toll', text: '「鐘鳴らし」の輪が遠くへ届いた後、逆向きに縮む。逃げた敵を引きずり戻す。', lore: '中の骨は、軽い。', stats: [['blunt', 22], ['area', 10]], tweak: P => f(P, 'ironTide'), from: 22, boss: 'heartward' }),
   U({ id: 'riderboot', name: '焼けた騎手の拍車', kind: 'feet', base: 'boots', text: '回避が長い突進になり、触れた敵を焼いて弾く。', lore: '馬はもう、いない。', stats: [['move', 9], ['fire', 14]], flags: { dodgecharge: 1 }, from: 7, boss: 'rider' }),
-  U({ id: 'hound', name: '館の猟犬の首輪', kind: 'amulet', base: 'charm', text: '通常攻撃の三打目が、獣の影となって前へ走る。', lore: '名は削り取られている。噛み跡で。', stats: [['melee', 18], ['speed', 8]], flags: { houndstrike: 1 }, from: 20, boss: 'manor' }),
-  U({ id: 'firstwatch', name: '最初の番人の兜', kind: 'head', base: 'helm', text: '体力が尽きる一打を受けた時、一度だけ踏みとどまり、まわりの時が止まる（夜が明けるまで一度）。', lore: '内側に、数え切れない夜の傷。', stats: [['hp', 60], ['resist', 10]], flags: { laststand: 1 }, from: 28, boss: 'firstkeeper' }),
-  U({ id: 'ballast', name: '溺死者のアンカー', kind: 'weapon', base: 'mace', text: '通常攻撃が敵を退けず引き寄せ、三打目で水が渦を巻く。', lore: '川上にはない。海の物だ。', stats: [['blunt', 30], ['area', 8]], flags: { anchor: 1 }, from: 13 }),
+  U({ id: 'hound', name: '館の猟犬の首輪', kind: 'amulet', base: 'charm', text: '通常攻撃の三打目で猟犬の影が走る。前方に出血した敵がいると、そこへ飛びつき足を鈍らせる。', lore: '名は削り取られている。噛み跡で。', stats: [['melee', 18], ['speed', 8]], flags: { houndstrike: 1 }, from: 20, boss: 'manor' }),
+  U({ id: 'firstwatch', name: '最初の番人の兜', kind: 'head', base: 'helm', text: '致命傷を受けると踏みとどまり、近くの敵と敵弾が1.5秒止まる。次の夜明けまで一度だけ。', lore: '内側に、数え切れない夜の傷。', stats: [['hp', 60], ['resist', 10]], flags: { laststand: 1 }, from: 28, boss: 'firstkeeper' }),
+  U({ id: 'ballast', name: '溺死者のアンカー', kind: 'weapon', base: 'mace', text: '通常攻撃が敵を引き寄せる。三打目で足元に渦が巻き、地上の敵を三度、中心へ巻き込む。', lore: '川上にはない。海の物だ。', stats: [['blunt', 30], ['area', 8]], flags: { anchor: 1 }, from: 13 }),
 ];
 export const UNIQUES: Record<string, Unique> = Object.fromEntries(LIST.map((u) => [u.id, u]));
 export const UNIQUE_IDS: readonly string[] = LIST.map((u) => u.id);

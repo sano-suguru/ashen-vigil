@@ -10,9 +10,9 @@ const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
 const PLATE = 32, LIT = 33, MAIN = 34, MAIN2 = 35, CAPE = 36, ACC = 37, SKIN = 38, HAIR = 39, LEATHER = 40, MAILM = 41, VOID = 42, EYE = 43, TRIM = 44, FUR = 45, FUR2 = 46, GLASS1 = 47, GLASS2 = 48, GLASS3 = 49, STRING = 50, LAMP = 51, ARMOR = 52, ARMOR_HI = 53, GLOVE = 54, BOOT = 55;
 
 export interface Gear { /** 武器の形（arms.ts の名）。 */ arm: string; fam: Family; tier: number; /** 頭と体の装備の種類と等級。 */ head: 'none' | 'helm' | 'hood'; headTier: number; body: 'none' | 'mail' | 'leather' | 'robe'; bodyTier: number; hands: number; feet: number; helm?: string; coat?: string; gloves?: string; boots?: string }
-export type Pose = 'idle' | 'walk' | 'back' | 'left' | 'right' | 'attack' | 'attack2' | 'attack3' | 'chop' | 'spin' | 'cast' | 'cast2' | 'shoot' | 'bash' | 'block' | 'dodge' | 'drink' | 'hurt' | 'down' | 'kneel';
+export type Pose = 'idle' | 'walk' | 'back' | 'left' | 'right' | 'attack' | 'attack2' | 'attack3' | 'chop' | 'spin' | 'cast' | 'cast2' | 'shoot' | 'bash' | 'block' | 'dodge' | 'charge' | 'drink' | 'hurt' | 'down' | 'kneel';
 /** 姿ごとの枚数。打つ姿は 0 溜め・1 当たる瞬間・2 振り抜き・3 戻り。 */
-export const POSE_N: Readonly<Record<Pose, number>> = { idle: 2, walk: 6, back: 6, left: 6, right: 6, attack: 4, attack2: 4, attack3: 4, chop: 4, spin: 1, cast: 4, cast2: 4, shoot: 4, bash: 2, block: 1, dodge: 2, drink: 1, hurt: 1, down: 1, kneel: 1 };
+export const POSE_N: Readonly<Record<Pose, number>> = { idle: 2, walk: 6, back: 6, left: 6, right: 6, attack: 4, attack2: 4, attack3: 4, chop: 4, spin: 1, cast: 4, cast2: 4, shoot: 4, bash: 2, block: 1, dodge: 2, charge: 6, drink: 1, hurt: 1, down: 1, kneel: 1 };
 
 interface Rig { drop: number; lean: number; twist: number; footR: V3; footL: V3; handR: V3; handL: V3; dir: V3; edge: V3; face: V3; sway: number; pull: number }
 
@@ -59,6 +59,17 @@ export function rigOf(fam: Family, pose: Pose, f: number): Rig {
       break;
     case 'bash': g.handL = f ? [1, 9.6, 18] : [3, 1, 18]; g.face = [0, 1, 0]; g.lean = f ? 0.34 : -0.05; g.footL = [2.4, 5, 0]; g.footR = [-2.6, -4, 0]; g.drop = 1.8; g.handR = [-6.4, -2, 14]; g.sway = 2; break;
     case 'block': g.drop = 2; g.lean = 0.14; g.footL = [2.8, 3, 0]; g.footR = [-3, -2.4, 0]; if (fam === 'sword') { g.handL = [1.4, 5.6, 18]; g.face = [0, 1, 0.05]; } else if (fam === 'bow') { g.handL = [3, 6, 17]; } else { g.handR = [-5, 5.4, 18]; g.handL = [5, 5.4, 20]; g.dir = [0.96, 0, 0.26]; g.edge = [0, 1, 0]; } break;
+    case 'charge': {
+      // 鐙を踏むように身体を低くする。離地、前足が土を噛む瞬間、後ろ足の蹴りまで。
+      const j = f % 3, front = f < 3;
+      g.drop = [3.4, 1.7, 2.9][j]; g.lean = [0.52, 0.63, 0.56][j]; g.sway = [3.1, 4.6, 3.7][j];
+      g.twist = front ? -0.2 : 0.15;
+      const foot = (side: number, fore: boolean): V3 => [side * 2.9, fore ? [2.8, 5.5, 5.1][j] : [-4.4, -6.8, -4.2][j], fore ? [0, 2.6, 0][j] : [1.5, 3.2, 4.3][j]];
+      g.footL = foot(1, front); g.footR = foot(-1, !front);
+      g.handR = [-5.2, 3.6 + j, 12.6]; g.handL = [4.5, 9 - j * 0.35, 16.5];
+      g.dir = [-0.29, 0.95, -0.09]; g.edge = [-0.1, 0.03, 1];
+      break;
+    }
     case 'dodge': g.lean = f ? 0.3 : 0.62; g.drop = f ? 4.4 : 2; g.footL = f ? [3.4, 5, 0] : [2.6, 5.6, 1.6]; g.footR = f ? [-3, -4, 0] : [-2.4, -6, 2.8]; g.handR = [-6.6, -3, 13.4]; g.dir = [-0.3, -0.75, 0.2]; g.handL = [5.4, 3.4, 15]; g.sway = 3.4; break;
     case 'drink': g.handL = [1.6, 4.2, 25.6]; g.lean = -0.14; g.face = [0.8, 0.5, 0.2]; if (two || fam === 'rite') { g.handR = [-6.4, 2.6, 15.6]; g.dir = [-0.05, 0.1, 0.99]; } break;
     case 'hurt': g.lean = -0.34; g.drop = 1.8; g.footR = [-3.2, -4, 0]; g.footL = [3, 2, 0]; g.handR = [-8, 0, 20]; g.dir = [-0.7, 0.3, 0.6]; g.handL = [7.4, 1, 20.4]; g.face = [0.8, 0.3, 0.5]; g.sway = -0.8; break;

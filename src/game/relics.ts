@@ -6,6 +6,7 @@ import type { Foe, Hit } from './types';
 import { circle, line, strike } from './combat';
 import { hypot } from '../core/math';
 import { FOES } from './foes';
+import { Keepsakes } from './keepsakes';
 import { Hearth } from './hearth';
 import { Revenants } from './revenants';
 import { Rites } from './rites';
@@ -30,6 +31,7 @@ export class Relics {
   rites = new Rites();
   dead = new Revenants();
   hearth = new Hearth();
+  keeps = new Keepsakes();
   walls: RelicWall[] = [];
   swords: Blade[] = [];
   tolls = 0;

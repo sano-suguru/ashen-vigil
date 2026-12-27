@@ -27,6 +27,7 @@ import { shieldFacing } from '../game/shield';
 import { bierCel, mirrorCel, coinCel } from './retinue-art';
 import { ironCel, ironRing } from './iron-art';
 import { leech, rollingKeg, sieve } from './alchemy-art';
+import { sandCel, tideCel, mastiffCel, shoeCel } from './keepsakes';
 import { bandRadius } from '../game/hearth';
 import { funeralCel, ribsCel } from './funeral';
 import { prayerCel } from './votives';
@@ -539,7 +540,7 @@ export class Renderer {
       } });
     }
     // 状態は、体に付いた物で見せる。
-    if (f.burnT > 0) out.push({ key: cam.flatY(x, y) + 0.3, draw: () => { this.flame(x - 3 * f.scale, y, 9 * f.scale + f.z, time * 1.3 + f.id, 0.9 * f.scale); this.flame(x + 3 * f.scale, y, 15 * f.scale + f.z, time * 1.5 + f.id * 2, 0.7 * f.scale); } });
+    if (f.burnT > 0) out.push({ key: cam.flatY(x, y) + 0.3, draw: () => { this.flame(x - 4 * f.scale, y, 7 * f.scale + f.z, time * 1.3 + f.id, 0.64 * f.scale); this.flame(x + 5 * f.scale, y, 12 * f.scale + f.z, time * 1.5 + f.id * 2, 0.47 * f.scale); } });
     if (f.root > 0) out.push({ key: cam.flatY(x, y) + 0.3, draw: () => { for (let i = 0; i < 5; i++) { const a = i * 1.26 + f.id; this.stick(f.x + Math.cos(a) * f.r * 1.3, f.y + Math.sin(a) * f.r * 1.3, 0, f.x + Math.cos(a) * f.r * 0.5, f.y + Math.sin(a) * f.r * 0.5, 12, [92, 72, 48]); } } });
     const bill = g.works.bounty === f.id; if (bill) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(billCel(Math.floor(time * 5)), f.x, f.y, (f.rank === 2 ? 64 : 51) * f.scale + f.z) });
     if (f.mark > 0 && !bill) { // 体力の棒と名前の上に置き、どちらも隠さない
@@ -731,6 +732,15 @@ export class Renderer {
       else this.stamp(patchCel(p.kind, p.r, p.id, time, life, p.team === 'foe' || !!p.hit.hazard && !p.hit.facility), p.x, p.y);
       if (p.kind === 'rot' && Math.random() < 0.06) this.fx.fume(p.x, p.y, 2, 1, [120, 136, 62], p.r * 0.8);
     }
+    const { hooves, pool, still } = g.relics.keeps;
+    if (pool) this.stamp(tideCel(pool.t), pool.x, pool.y, 0, Math.min(0.89, pool.t * 10, (0.81 - pool.t) * 6));
+    for (const q of hooves) this.stamp(shoeCel(cam.angle + q.a, q.t, q.left), q.x, q.y, 0, Math.min(1, (0.73 - q.t) * 3));
+    if (still) {
+      for (let i = 0; i < 60; i++) {
+        const a = i * Math.PI / 30, x = Math.sin(a), y = -Math.cos(a), d = i % 5 ? 255 : 243;
+        this.stick(still.x + x * d, still.y + y * d, 2, still.x + x * 260, still.y + y * 260, 2, i < 60 * still.t / 1.5 ? [228, 190, 116] : [77, 76, 79], Math.min(still.t * 3, 0.84), i % 5 ? 1 : 2);
+      }
+    }
     for (const q of g.relics.hearth.rings) {
       const r = bandRadius(q.age, q.scale) - 9, alpha = Math.min(1, q.age * 12, (0.82 - q.age) * 7);
       for (let i = 0; i < 22; i++) {
@@ -815,6 +825,14 @@ export class Renderer {
         if (kind !== 'inherit' || k < 1) this.stamp(funeralCel(kind === 'charnel' ? 'key' : kind === 'inherit' ? 'diadem' : kind === 'trade' ? 'veil' : 'winding', frame), x, y, z, Math.min(1, (1 - t) * 2));
       } });
     }
+    const { dog, still } = g.relics.keeps;
+    if (dog) out.push({ key: cam.flatY(dog.x, dog.y), draw: () => {
+      this.blob(dog.x, dog.y, 13, 0.27);
+      this.stamp(mastiffCel(cam.angle + dog.a, dog.t, dog.stop), dog.x, dog.y, 1, Math.min(0.94, 6 * (0.56 - dog.t)));
+    } });
+    if (still) out.push({ key: cam.flatY(still.x, still.y) + 3, draw: () => {
+      this.stamp(sandCel(still.t), still.x, still.y, 50, Math.min(1, still.t * 8));
+    } });
     const { wicks, tracks } = g.relics.hearth;
     for (const q of wicks) out.push({ key: cam.flatY(q.x, q.y) + 2, draw: () => {
       this.stamp(flyCel('nightlight', 'fire', 0, time), q.x, q.y, 17 + Math.sin(time * 7), Math.min(1, q.life * 4));

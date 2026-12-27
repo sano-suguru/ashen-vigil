@@ -58,10 +58,8 @@ export function onHeroHurt(g: Game, d: number, _type: Wound, o: { foe?: Foe | nu
   }
   if (g.flag('spite') && !o.dot) g.buff('spite', 3);
   if (!o.dot && o.foe) virtueOnHurt(g, d, o.foe.x, o.foe.y);
-  if (d >= h.hp + h.ward && g.flag('laststand') && !g.lastStandUsed) {
-    g.lastStandUsed = true; h.hp = Math.max(h.hp, st.hp * 0.25); h.ghost = 1.5;
-    for (const f of g.foesNear(h.x, h.y, 260)) { f.stop = Math.max(f.stop, 90); }
-    g.fx({ k: 'laststand', x: h.x, y: h.y });
+  if (d >= h.hp + h.ward && g.flag('laststand') && g.flags.lastStandDay !== g.day) {
+    g.relics.keeps.freeze(g);
     return 0;
   }
   return d;

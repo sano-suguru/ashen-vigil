@@ -123,7 +123,6 @@ export class Game {
   onWardBreak: (() => void) | null = null;
   /** 特別な効果が数えている物（倒した数、立ち止まった秒、賞金首）。保存しない。 */
   works: Record<string, number> = {};
-  lastStandUsed = false;
 
   horde: Horde | null = null;
   plan: HordePlan | null = null;
@@ -282,6 +281,7 @@ export class Game {
     this.relics.rites.tick(this, dt);
     this.relics.dead.tick(this, dt);
     this.relics.hearth.tick(this, dt);
+    this.relics.keeps.tick(this, dt);
     if (this.relics.earth.pit) this.relics.earth.tick(this, dt);
     if (this.queue.length) { const due = this.queue; let any = false; for (const q of due) { q.t -= dt; if (q.t <= 0) any = true; } if (any) { this.queue = due.filter((q) => q.t > 0); for (const q of due) if (q.t <= 0) q.f(); } }
     if (this.spans.length) { for (const s of this.spans) { s.t -= dt; s.f(); } this.spans = this.spans.filter((s) => s.t > 0); }
@@ -319,7 +319,6 @@ export class Game {
     if (this.time >= DAY_LEN) { this.time -= DAY_LEN; this.day++; this.dawn(); }
   }
   private dawn(): void {
-    this.lastStandUsed = false;
     const graves = this.structs.filter((b) => b.kind === 'grave' && b.hp > 0).length + (this.flags.buried ?? 0);
     if (graves) this.store.dust += Math.min(30, graves * 2);
     // 加わった者の働き。
@@ -425,6 +424,7 @@ export class Game {
     tickWires(this, dt);
     let gone = false;
     for (const s of this.shots) {
+      if (s.team === 'foe' && this.relics.keeps.still && this.relics.keeps.held(s)) continue;
       s.t += dt;
       if (s.home > 0) {
         const bird = s.quarry ? this.foes.find(f => f.id === s.quarry && f.hp > 0 && !f.hidden) : undefined;

@@ -105,6 +105,7 @@ export function updateFoes(g: Game, dt: number): void {
     if (f.state === 'dead') continue;
     const def = FOES[f.kind];
     f.pace = 1;
+    if (g.relics.keeps.still && g.relics.keeps.held(f)) { f.pace = 0; continue; }
     if (f.stop > 0) { f.stop--; f.pace = 0; continue; }
     if (f.hitT > 0) f.hitT -= dt;
     dots(g, f, dt);

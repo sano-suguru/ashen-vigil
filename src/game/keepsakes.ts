@@ -1,0 +1,104 @@
+// 武器を持ち替えても貯めた三打目を繰り返せない。放った時点の位置と一打の重さを使う。
+import type { Foe } from './types';
+import type { Game } from './game';
+import { hypot } from '../core/math';
+import { circle, strike } from './combat';
+import { movable } from './weapon-tech';
+import { runOn } from './earth';
+
+type Point = { x: number; y: number };
+interface Hound extends Point { a: number; t: number; hit: number; seen: Set<number>; scent?: Foe; stop: boolean }
+interface Whirlpool extends Point { t: number; stage: number; damage: number }
+
+export class Keepsakes {
+  still: (Point & { t: number }) | null = null;
+  dog: Hound | null = null;
+  pool: Whirlpool | null = null;
+  hooves: (Point & { a: number; t: number; left: boolean })[] = [];
+
+  freeze(g: Game): void {
+    // 凍るのはその場を中心にした敵と弾だけ。合図は敵の動作速度で進むので、解けた後に同じ構えから続く。
+    const h = g.hero;
+    g.flags.lastStandDay = g.day;
+    h.hp = Math.max(h.hp, g.stats.hp * 0.25);
+    h.ghost = Math.max(h.ghost, 1.5);
+    this.still = { x: h.x, y: h.y, t: 1.5 };
+    g.fx({ k: 'laststand', x: h.x, y: h.y });
+  }
+
+  held(p: Point): boolean {
+    return !!this.still && (p.x - this.still.x) ** 2 + (p.y - this.still.y) ** 2 <= 260 ** 2;
+  }
+
+  send(g: Game, a: number, base: number): void {
+    const { x, y } = g.hero;
+    let scent: Foe | undefined, best = 213;
+    for (const f of g.foesNear(x, y, best)) {
+      if (f.state === 'dead' || f.hidden || f.bleedT <= 0) continue;
+      const dx = f.x - x, dy = f.y - y, d = hypot(dx, dy);
+      if (d <= best && dx * Math.cos(a) + dy * Math.sin(a) > 0.24 * d && g.zone.sees(x, y, f.x, f.y)) {
+        scent = f; best = d;
+      }
+    }
+    this.dog = { x, y, a, t: 0, hit: base * 0.92, seen: new Set(), scent, stop: false };
+    g.fx({ k: 'hound', x, y, a });
+  }
+
+  drag(g: Game, dir: number, base: number): void {
+    const h = g.hero, d = runOn(g, h.x, h.y, dir, 48);
+    const x = h.x + Math.cos(dir) * d, y = h.y + Math.sin(dir) * d;
+    this.pool = { x, y, t: 0, stage: 0, damage: base * 0.4 };
+    g.fx({ k: 'anchorcast', x, y, a: dir });
+  }
+
+  gallop(g: Game, dir: number, left: boolean): void {
+    const { x, y } = g.hero;
+    const side = left ? -5.5 : 5.5;
+    this.hooves.push({ x: x - Math.sin(dir) * side, y: y + Math.cos(dir) * side, a: dir, t: 0, left });
+    g.fx({ k: 'spur', x, y, a: dir });
+  }
+
+  tick(g: Game, dt: number): void {
+    if (this.still && (this.still.t -= dt) <= 0) {
+      g.fx({ k: 'thaw', x: this.still.x, y: this.still.y });
+      this.still = null;
+    }
+    if (this.hooves.length) this.hooves = this.hooves.filter(q => (q.t += dt) < 0.73);
+    if (this.dog) this.bound(g, this.dog, dt);
+    const q = this.pool;
+    if (!q) return;
+    if ((q.t += dt) > 0.81) { this.pool = null; return; }
+    if (q.stage < 3 && q.t >= 0.12 + 0.2 * q.stage) {
+      const got = strike(g, circle(q.x, q.y, 83), { dmg: q.damage, type: 'blunt', push: 0, poise: 11, far: true, stop: 0, ground: true });
+      for (const f of got) {
+        if (f.hp <= 0 || !movable(f) || f.immune > 0 || f.z > 8) continue;
+        const x = q.x - f.x, y = q.y - f.y, k = 268 / Math.max(40, hypot(x, y)), turn = q.stage === 2 ? 0 : 0.58;
+        f.vx = (x + y * turn) * k;
+        f.vy = (y - x * turn) * k;
+      }
+      q.stage++;
+    }
+  }
+
+  private bound(g: Game, dog: Hound, dt: number): void {
+    const target = dog.scent;
+    if ((dog.t += dt) > 0.56 || g.hero.dead) { this.dog = null; return; }
+    if (dog.stop || dog.t > 0.46) return;
+    if (target && (target.hidden || target.state === 'dead' || !g.zone.sees(dog.x, dog.y, target.x, target.y))) delete dog.scent;
+    if (dog.scent) dog.a = Math.atan2(dog.scent.y - dog.y, dog.scent.x - dog.x);
+    const d = dt * 510, step = runOn(g, dog.x, dog.y, dog.a, d);
+    dog.x += Math.cos(dog.a) * step;
+    dog.y += Math.sin(dog.a) * step;
+    const got = strike(g, circle(dog.x, dog.y, 14), { dmg: dog.hit, type: 'cut', push: 108, poise: 20, stop: 2, far: true,
+      onHit: (_g, f) => {
+        if (dog.scent === f && movable(f) && f.immune <= 0) {
+          f.vx = f.vy = 0;
+          f.slow = Math.max(f.slow, 1.6);
+        }
+      } }, { seen: dog.seen });
+    if (step < d || dog.scent && got.includes(dog.scent)) {
+      dog.stop = true;
+      dog.t = 0.41;
+    }
+  }
+}

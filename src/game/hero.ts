@@ -166,7 +166,7 @@ const canDodge = (h: Hero, slip: boolean): boolean => h.dodges > 0 && h.dodgeCd 
 /** いまの動作を、次の攻撃や技で断ってよいか。 */
 function cancels(a: Act, by: 'attack' | 'skill'): boolean {
   if (a.kind === 'stagger' || a.kind === 'rise') return false;
-  if (a.kind === 'dodge') return a.t >= DODGE_LEN * 0.75;
+  if (a.kind === 'dodge') return a.t >= a.freeAt;
   if (a.kind === 'drink') return a.fired;
   if (a.kind === 'attack') return a.fired && (by === 'skill' || a.t >= a.freeAt + a.step * 0);
   return a.fired && a.t >= a.freeAt;
@@ -215,14 +215,20 @@ function startDodge(g: Game, dir: number): void {
   h.ghost = Math.max(h.ghost, DODGE_GHOST); h.heading = dir;
   if (h.combo === 2 && h.comboT > 0 && (!h.act || h.act.kind === 'attack' && h.act.fired) && g.flag('v.landing')) h.comboT = len + 0.4;
   else h.combo = 0;
+  let distRun = 0, prints = 0;
   const x0 = h.x, y0 = h.y, end = { x: x0, y: y0 };
-  h.act = act({ kind: 'dodge', dur: len, hitAt: 0, fired: true, freeAt: len * 0.75, dir, pose: 'dodge', tick: (dt, t) => {
+  h.act = act({ kind: 'dodge', dur: len, hitAt: 0, fired: true, freeAt: len * 0.75, dir, pose: charge ? 'charge' : 'dodge', tick: (dt, t) => {
     const k = 1.25 - 0.6 * Math.min(1, t / len);
     const dist = back.rewind ? Math.min(dt, Math.max(0, len - t + dt)) * back.distance / len : DODGE_SPEED * k * dt;
     g.heroMove(Math.cos(dir) * dist, Math.sin(dir) * dist);
+    distRun += hypot(h.x - end.x, h.y - end.y);
     end.x = h.x; end.y = h.y;
     if (back.rewind || slash) strike(g, circle(h.x, h.y, 12), { type: 'cut', dmg: stPower * (back.rewind ? 1.3 : 0.65), bleed: slash ? stPower * 0.18 : 0, slow: slash ? 1.35 : 0, poise: 12, far: true }, { seen: cut });
-    if (charge) strike(g, circle(h.x, h.y, 22), { dmg: g.power('fire', 'fire', ['melee']) * 1.2, type: 'fire', push: 220, poise: 30, burn: g.stats.wpn * 0.3 }, { seen, los: false });
+    if (charge) {
+      if (distRun > prints * 23) g.relics.keeps.gallop(g, dir, prints++ % 2 === 0);
+      // 押す向きは歩いた方向。先に追い越した後でも後ろへ弾かない。
+      strike(g, circle(h.x, h.y, 22), { dmg: g.power('fire', 'fire', ['melee']) * 1.2, type: 'fire', push: 220, poise: 30, burn: g.stats.wpn * 0.3 }, { seen, from: { x: h.x - Math.cos(dir) * 26, y: h.y - Math.sin(dir) * 26 } });
+    }
   } });
   if (g.flag('dodgecrit')) g.buff('dodgecrit', 2);
   boltDoor(g, x0, y0, end, len);
@@ -276,8 +282,8 @@ function swing(g: Game, s: Swing, i: number, shade?: number): void {
   if (shade !== undefined) return;
   aftermath(g, i, dir, got, base, reach);
   virtueSwing(g, last, dir, base, reach, () => { if (h.dead <= 0 && fam === g.family()) swing(g, s, i, dir); });
-  if (last && g.flag('houndstrike')) { const seen = new Set<number>(); for (let q = 0; q < 8; q++) g.after(q * 0.035, () => { const x = h.x + Math.cos(dir) * (20 + q * 22), y = h.y + Math.sin(dir) * (20 + q * 22); strike(g, circle(x, y, 26), { dmg: base * 0.9, type: 'cut', push: 120, poise: 20, stop: 2 }, { seen }); g.fx({ k: 'hound', x, y, a: dir }); }); }
-  if (last && anchor) { const x = h.x + Math.cos(dir) * 40, y = h.y + Math.sin(dir) * 40; for (let q = 1; q <= 3; q++) g.after(q * 0.12, () => { strike(g, circle(x, y, 78), { dmg: base * 0.35, type: 'blunt', push: -140, poise: 10 }, { los: false }); g.fx({ k: 'whirl', x, y, r: 78, type: 'blunt' }); }); }
+  if (last && g.flag('houndstrike')) g.relics.keeps.send(g, dir, base);
+  if (last && anchor) g.relics.keeps.drag(g, dir, base);
 }
 
 /** 技を使えるか（画面の表示も同じ関数で決める）。 */
