@@ -27,7 +27,11 @@ function cast(id: string, set: (g: Game) => void = () => undefined, ticks = 200)
   for (const f of weak) f.hp = 1;
   g.hero.spirit = g.stats.spirit = 999; g.hero.cds = {}; g.takeFx();
   const parts: string[] = [], d0 = g.tally.dealt;
-  for (let i = 0; i < ticks; i++) { g.hero.spirit = 999; g.hero.hp = g.stats.hp * 0.5; run(g, 1, { skills: i < 60 ? 1 : 0 }); if (id === 'riposte' && i === 6) foe(g, 'skeleton', 22); for (const e of g.takeFx()) if (e.k !== 'hit' && e.k !== 'relic') parts.push(`${e.k}${e.r ? Math.round(e.r) : ''}`); parts.push(`${Math.round((g.hero.cds[id] ?? 0) * 10)}/${Math.round(g.hero.hp * 10)}/${g.shots.map(s => [Math.round(s.x), Math.round(s.y), s.r, s.pierce, s.ret].join('.')).join('|')}/${g.patches.length}/${g.allies.length}`); }
+  for (let i = 0; i < ticks; i++) {
+    const { seal, lamps } = g.relics.prayers;
+    if (seal) parts.push(`指先${seal.x}/${seal.y}/${seal.life}`);
+    for (const p of lamps) parts.push(`聖灯${p.x}/${p.y}/${p.life}`);
+    g.hero.spirit = 999; g.hero.hp = g.stats.hp * 0.5; run(g, 1, { skills: i < 60 ? 1 : 0 }); if (id === 'riposte' && i === 6) foe(g, 'skeleton', 22); for (const e of g.takeFx()) if (e.k !== 'hit' && e.k !== 'relic') parts.push(`${e.k}${e.r ? Math.round(e.r) : ''}`); parts.push(`${Math.round((g.hero.cds[id] ?? 0) * 10)}/${Math.round(g.hero.hp * 10)}/${g.shots.map(s => [Math.round(s.x), Math.round(s.y), s.r, s.pierce, s.ret].join('.')).join('|')}/${g.patches.length}/${g.allies.length}`); }
   return { dealt: g.tally.dealt - d0, trace: parts.join(), g };
 }
 

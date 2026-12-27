@@ -18,6 +18,7 @@ import { beginFrame, clearFigures } from '../art/figures';
 import { rebound } from '../game/ballistics';
 import { siegeLines, wetGround } from './siege';
 import { traces } from './traces';
+import { prayerCel } from './votives';
 import { barrierCel, buriedBlade } from './relic-art';
 import { Post, fogMap } from './post';
 import { Camera, inView } from './camera';
@@ -696,6 +697,36 @@ export class Renderer {
     const { cam } = this;
     // 主人公のすぐ手前の煙は薄くし、煙の中でも姿を見失わないようにする。
     const h = g.hero, hy = cam.flatY(h.x, h.y), veil = (x: number, y: number): boolean => { const d = cam.flatY(x, y) - hy; return d > 0 && d < 46 && (x - h.x) ** 2 + (y - h.y) ** 2 - d * d < 34 * 34; };
+    const { lamps, cup, peal, seal, beam } = g.relics.prayers;
+    if (seal) {
+      const angle = Math.atan2(g.lastIntent.ay - seal.y, g.lastIntent.ax - seal.x);
+      out.push({ key: cam.flatY(seal.x, seal.y) + 21, draw: () => this.stamp(prayerCel('finger', time, angle + cam.angle), seal.x, seal.y, 0, Math.min(1, seal.life * 3)) });
+    }
+    if (beam) {
+      const { x, y, a, life, r } = beam, k = life / 0.35;
+      const dx = r * Math.cos(a), dy = r * Math.sin(a);
+      out.push({ key: cam.flatY(x + dx * 0.5, y + dy * 0.5) + 28, draw: () => {
+        this.stick(x, y, 8, x + dx, y + dy, 8, [239, 184, 80], k, k > 0.62 ? 2 : 1);
+        this.stick(x, y, 9, x + dx, y + dy, 9, [255, 250, 222], k);
+        for (let j = 0; j < r; j += 16) this.stick(x + dx * j / r, y + dy * j / r, 8, x + dx * j / r, y + dy * j / r, 8 + 21 * (1 - k), [252, 227, 166], k);
+      } });
+    }
+    if (cup) {
+      const p = cup.carrier ?? h;
+      out.push({ key: cam.flatY(p.x, p.y) + 1, draw: () =>
+        this.stamp(prayerCel('cup', time, 0, cup.left), p.x, p.y, p.z + (cup.carrier ? (GIANTS[cup.carrier.kind]?.height ?? 36) + 6 : 25), Math.min(1, cup.life * 3), cup.carrier ? 0 : -17) });
+    }
+    if (peal) for (let i = 0; i < peal.count; i++) {
+      const a = 6.283 * i / 5 + 0.37 * peal.life, x = peal.x + Math.cos(a) * peal.r, y = peal.y + Math.sin(a) * peal.r;
+      out.push({ key: cam.flatY(x, y), draw: () => {
+        this.blob(x, y, 7, 0.22);
+        this.stamp(prayerCel('bells', time + i * 0.17), x, y, 40 + 5 * Math.sin(time * 2 + i), 0.9);
+      } });
+    }
+    for (const p of lamps) out.push({ key: cam.flatY(p.x, p.y), draw: () => {
+      this.blob(p.x, p.y, 7, 0.38);
+      this.stamp(prayerCel('lamp', time), p.x, p.y, 0, Math.min(1, p.life * 2));
+    } });
     for (const b of g.relics.swords) {
       out.push({ key: cam.flatY(b.x, b.y), draw: () => this.stamp(buriedBlade(cam.angle + b.dir), b.x, b.y, 0, Math.min(0.89, b.life * 2)) });
     }

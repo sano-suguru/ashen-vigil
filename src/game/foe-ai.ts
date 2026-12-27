@@ -183,6 +183,7 @@ export function updateFoes(g: Game, dt: number): void {
       const m = choose(g, f, gap);
       if (m) {
         f.cds[m.id] = m.cd * g.rng.range(0.85, 1.2); f.state = 'act'; f.script = m.run(g, f); f.wait = 0; f.heading = Math.atan2(dy, dx);
+        g.relics.prayers.attack(g, f);
         if (t === h && f.rank < 3) { if (far) ranged++; else melee++; }
         continue;
       }

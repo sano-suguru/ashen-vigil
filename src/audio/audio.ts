@@ -48,6 +48,7 @@ export type SfxName =
   | 'tension' | 'skitter' | 'air_pipe' | 'grain_cut'
   | 'buckler'
   | 'ricochet'
+  | 'seal_stamp' | 'ruling' | 'spill' | 'sip' | 'brass_bowl' | 'snuff' | 'falling_glass'
   | 'relic_drop'
   | 'string_snap'
   | 'wings'
@@ -1200,6 +1201,53 @@ export class AudioEngine {
         this.noise(v, { start: 0.033, dur: 0.15, type: 'bandpass', f0: 2400, f1: 540, q: 1.2, gain: 0.53, attack: 0.014 });
         this.clang(v, 0.113, 365 * r, 0.13, 0.11);
         for (const start of [0, 0.032, 0.14]) this.noise(v, { start, dur: 0.14, type: 'lowpass', f0: 1300, f1: 200, q: 1.25, gain: 1.2 - start * 4, attack: 0.003 });
+        break;
+      }
+      case 'seal_stamp': {
+        const v = this.voice(bus, o, rv(0.13), lp);
+        this.noise(v, { dur: 0.051, type: 'lowpass', f0: 1940, f1: 290, q: 1.2, gain: 1.4, attack: 0.001 });
+        this.tone(v, { type: 'triangle', f0: 346 * r, f1: 92, dur: 0.082, gain: 0.67, attack: 0.002 });
+        this.clang(v, 0.056, 576 * r, 0.18, 0.12);
+        break;
+      }
+      case 'ruling': {
+        const v = this.voice(bus, o, rv(0.31), lp);
+        this.noise(v, { dur: 0.22, type: 'bandpass', f0: 620, f1: 4100, q: 2.6, gain: 0.95, attack: 0.015 });
+        this.clang(v, 0.082, 831 * r, 0.33, 0.26);
+        this.noise(v, { start: 0.087, dur: 0.094, type: 'lowpass', f0: 2180, f1: 470, q: 1.3, gain: 1.26, attack: 0.001 });
+        break;
+      }
+      case 'sip': case 'spill': {
+        const v = this.voice(bus, o, rv(0.16), lp), cup = name === 'sip';
+        if (cup) {
+          this.clang(v, 0, 1196 * r, 0.23, 0.2);
+          this.noise(v, { start: 0.03, dur: 0.18, type: 'bandpass', f0: 1110, f1: 370, q: 2.9, gain: 0.53, attack: 0.014 });
+        }
+        else this.noise(v, { dur: 0.36, type: 'bandpass', f0: 1906, f1: 390, q: 0.71, gain: 0.75, attack: 0.017 });
+        for (let i = 0; i < (cup ? 3 : 8); i++) {
+          const k = 1 + 0.43 * Math.cos(i * 4.13), start = (cup ? 0.1 : 0) + 0.041 * i * (1 + k * 0.24);
+          this.tone(v, { type: 'sine', f0: r * 154 * k, f1: 345 * k, dur: 0.053, gain: 0.25 / (1 + i * 0.24), start, attack: 0.006 });
+        }
+        break;
+      }
+      case 'brass_bowl': case 'snuff': {
+        const v = this.voice(bus, o, rv(0.23), lp);
+        if (name === 'brass_bowl') {
+          this.clang(v, 0.001, 374 * r, 0.48, 0.32);
+          this.clang(v, 0.039, 978 * r, 0.32, 0.18);
+          this.noise(v, { dur: 0.095, type: 'highpass', f0: 1200, f1: 2760, q: 0.8, gain: 0.35, attack: 0.015 });
+        } else {
+          this.noise(v, { dur: 0.27, type: 'bandpass', f0: 3270, f1: 355, q: 0.8, gain: 1.14, attack: 0.052 });
+          this.tone(v, { type: 'sine', start: 0.032, f0: 177 * r, f1: 58, dur: 0.24, gain: 0.61, attack: 0.087 });
+          this.clang(v, 0.108, 388 * r, 0.42, 0.25);
+        }
+        break;
+      }
+      case 'falling_glass': {
+        const v = this.voice(bus, o, rv(0.27), lp);
+        this.noise(v, { dur: 0.19, type: 'bandpass', f0: 3280, f1: 410, q: 4.7, gain: 0.95, attack: 0.006 });
+        this.tone(v, { type: 'sine', f0: 828 * r, f1: 138, dur: 0.12, gain: 0.29, attack: 0.006 });
+        for (const d of [0.03, 0.092, 0.124]) this.clang(v, d, (996 + d * 7100) * r, 0.19, 0.105);
         break;
       }
       case 'relic_drop': case 'crossing': {

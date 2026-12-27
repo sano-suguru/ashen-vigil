@@ -28,7 +28,7 @@ export interface Params {
   home: number;
   f: Set<string>;
 }
-export interface Cast { g: Game; id: string; P: Params; x: number; y: number; dir: number; ax: number; ay: number; k: number; first: boolean }
+export interface Cast { g: Game; id: string; P: Params; x: number; y: number; dir: number; ax: number; ay: number; k: number; first: boolean; repeat?: boolean }
 
 export interface Skill {
   id: string;
@@ -215,13 +215,42 @@ const LIST: Skill[] = [
     cast(c) { const { g, P } = c; g.fx({ k: 'smokeout', art: 'smokeBloom', x: c.x, y: c.y, r: 80 * P.area }); g.patch('smoke', c.x, c.y, 80 * P.area, 6 * P.dur, hitOf(c, 0.25, { slow: 1.2, poise: 6, push: 0, ...(P.f.has('rotsmoke') ? { rot: 0.4 } : {}) }), 0.5); } }),
   // ───── 祈り
   S({ id: 'smite', name: '裁きの光', fam: 'prayer', desc: '狙った敵に光を落とす。印を残し、受けるダメージを増やす。', cost: 14, cd: 0.3, wind: 0.12, end: 0.36, pose: 'cast', tags: ['aim', 'area'], type: 'holy', mult: 2.5,
-    cast(c) { const { g, P } = c, blow = (x: number, y: number, k: number) => { strike(g, circle(x, y, 34 * P.area), hitOf(c, 2.5 * k, { push: 50, poise: 24, mark: 3, stop: 2 }), { los: false }); g.fx({ k: 'beam', art: 'smite', x, y, r: 34 * P.area, type: P.type }); leave(c, x, y, 34); }; const f = g.nearest(c.ax, c.ay, 70); const x = f?.x ?? c.ax, y = f?.y ?? c.ay; blow(x, y, 1); const more = P.chain + P.n; if (more) { const list = g.foesNear(x, y, 170).filter((q) => q !== f && q.state !== 'dead').slice(0, more); list.forEach((q, i) => g.after(0.09 * (i + 1), () => blow(q.x, q.y, 0.7))); } } }),
+    cast(c) {
+      const { g, P } = c;
+      const blow = (x: number, y: number, k: number) => {
+        strike(g, circle(x, y, 34 * P.area), hitOf(c, 2.5 * k, { push: 50, poise: 24, mark: 3, stop: 2 }), { los: false });
+        g.fx({ k: 'beam', art: P.f.has('stars') ? 'zenith' : 'smite', x, y, r: 34 * P.area, type: P.type });
+        leave(c, x, y, 34);
+      };
+      const f = g.nearest(c.ax, c.ay, 70);
+      blow(f?.x ?? c.ax, f?.y ?? c.ay, 1);
+      if (P.f.has('stars') && !c.repeat) for (let i = 1; i <= 4; i++) g.after(0.24 * i, () => {
+        if (g.hero.dead > 0) return;
+        const p = g.aimPoint(g.lastIntent.ax, g.lastIntent.ay, 340);
+        blow(p.x, p.y, 0.65);
+      });
+    } }),
   S({ id: 'aegis', name: '護りの祈り', fam: 'prayer', desc: 'ダメージを受け止める護りをまとう。破れる時、まわりを打つ。', cost: 24, cd: 10, wind: 0.08, end: 0.34, pose: 'cast2', tags: ['self', 'guard', 'area'], type: 'holy', mult: 2,
     cast(c) { const { g, P } = c; g.ward(g.stats.hp * 0.3 * P.dmg, 8 * P.dur); g.onWardBreak = () => { const h = g.hero; strike(g, circle(h.x, h.y, 86 * P.area), hitOf(c, 2, { push: 220, poise: 60 }), { los: false }); g.fx({ k: 'ring', art: 'aegisBreak', x: h.x, y: h.y, r: 86 * P.area, type: P.type }); leave(c, h.x, h.y, 60); }; if (P.f.has('burst')) g.onWardBreak(); } }),
   S({ id: 'nova', name: '巡りの祈り', fam: 'prayer', desc: '光の輪を広げ、敵を退け、当たった数だけ体力を回復する。', cost: 26, cd: 5, wind: 0.13, end: 0.4, pose: 'cast2', tags: ['self', 'area'], type: 'holy', mult: 2,
     cast(c) { const { g, P } = c, seen = new Set<number>(); for (let i = 0; i < 6; i++) g.after(i * 0.04, () => { const r = (24 + i * 20) * P.area; const got = strike(g, circle(c.x, c.y, r), hitOf(c, 2, { push: P.pull ? 0 : 170, poise: 30, stop: 1 }), { seen, los: false }); if (got.length) g.heal(g.stats.hp * 0.022 * got.length, true); }); g.fx({ k: 'nova', art: 'nova', x: c.x, y: c.y, r: 124 * P.area, type: P.type }); leave(c, c.x, c.y, 70); } }),
   S({ id: 'hammers', name: '降る鐘', fam: 'prayer', desc: '狙った所のまわりへ、光の鐘をつぎつぎに落とす。', cost: 30, cd: 7, wind: 0.16, end: 0.44, pose: 'cast2', tags: ['aim', 'area'], type: 'holy', mult: 2.4,
-    cast(c) { const { g, P } = c, n = 6 + P.n * 2, R = 90; for (let i = 0; i < n; i++) g.after(0.12 + i * 0.13, () => { const q = P.f.has('seek') ? g.nearest(c.ax, c.ay, 200) : null, a = g.rng.range(0, 6.28), d = Math.sqrt(g.rng.next()) * R, x = q ? q.x : c.ax + Math.cos(a) * d, y = q ? q.y : c.ay + Math.sin(a) * d; g.fx({ k: 'bellfall', art: 'bellfall', x, y, r: 40 * P.area }); g.after(0.16, () => { strike(g, circle(x, y, 40 * P.area), hitOf(c, 2.4, { push: 90, poise: 40, stop: 2 }), { los: false }); g.fx({ k: 'slam', art: 'bellland', x, y, r: 40 * P.area, type: P.type }); leave(c, x, y, 34); }); }); } }),
+    cast(c) {
+      const { g, P } = c, hung = P.f.has('hanging');
+      const drop = (x: number, y: number) => {
+        g.fx({ k: 'bellfall', art: 'bellfall', x, y, r: 40 * P.area });
+        g.after(0.16, () => {
+          strike(g, circle(x, y, 40 * P.area), hitOf(c, hung ? 3.1 : 2.4, { push: 90, poise: hung ? 70 : 40, stop: 2 }), { los: false });
+          g.fx({ k: 'slam', art: 'bellland', x, y, r: 40 * P.area, type: P.type });
+          leave(c, x, y, 34);
+        });
+      };
+      if (hung && !c.repeat) { g.relics.prayers.belfry(c, drop); return; }
+      for (let i = 0; i < 6 + P.n * 2; i++) g.after(0.12 + i * 0.13, () => {
+        const a = g.rng.range(0, 6.28), d = Math.sqrt(g.rng.next()) * 90;
+        drop(c.ax + Math.cos(a) * d, c.ay + Math.sin(a) * d);
+      });
+    } }),
   S({ id: 'warden', name: '守り人の影', fam: 'prayer', desc: '眠った者の影を呼び、しばらく共に戦わせる。', cost: 34, cd: 16, wind: 0.2, end: 0.46, pose: 'cast2', tags: ['ally', 'aim'], type: 'holy', mult: 1.6,
     cast(c) { const { g, P } = c, n = 1 + P.n; fan(n, 40, (o) => { const a = c.dir + Math.PI / 2; g.fx({ k: 'shaderise', art: 'warden', x: c.ax + Math.cos(a) * o, y: c.ay + Math.sin(a) * o }); g.summon('shade', c.ax + Math.cos(a) * o, c.ay + Math.sin(a) * o, 14 * P.dur, hitOf(c, 1.6, { push: 110, poise: 30 }), g.stats.hp * 0.9); }); } }),
   // ───── 穢れ

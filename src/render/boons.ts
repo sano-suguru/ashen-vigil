@@ -1,6 +1,7 @@
 // 装備に宿る特別な効果の絵（src/game/virtues.ts）。技の絵を借りると、拾っても新しく見えず、技を使ったのと区別も付かない。
 // 名の持ち主の道具（杭・切り石・肉切り包丁・角灯・割り符）を、その場に出す。
 // 地に立てた蝋燭の輪は敵の大技の印なので、こちらでは使わない。体の手前に立つ物は低くし、主人公を隠さない。
+import { PRAYER_ART } from './votives';
 import { GLOW, Sheet, cel, dith, noise, rand, type Cel, type P3 } from './cels';
 import { BLOOD, BONE, EARTH, FIRE, HOLY, SMOKE, STEEL, STONE, WOOD, at4, dust, flames, hump, rocks, shard, bone, spray, twine, EDGE, type Strike } from './strikes';
 import { bellModel, belfryModel, blockModel, flaskModel, skullModel, stakeModel, watchLampModel } from '../art/stack/fxprops';
@@ -47,6 +48,7 @@ export const billCel = (f: number): Cel | null => { const g = f % 8; return cel(
 const JACK = [['.k.....k.', '.kk...kk.', '.kkk.kkk.', '..kkkkk..', '...khkkb.', '..kkkk...', '.kk......'], ['.........', '....kkb..', '.kkkkkkk.', 'kkkkkkkkk', 'kk.khk.kk', 'k..kk...k', '..kk.....']];
 
 export const BOONS: Record<string, Strike> = {
+  ...PRAYER_ART,
   // 角笛に応じる二人は互いに走り抜ける。残像を重ねると、人数も危険な位置も読めなくなる。
   chargeLine: { n: 10, fps: 22, turn: 16, reach: () => 126, up: 46,
     air(s, f) {
@@ -163,4 +165,3 @@ export const BOONS: Record<string, Strike> = {
   panes: { n: 8, fps: 15, turn: 1, reach: () => 48, up: 60, front: 9, light: [[200, 220, 255], 0.12], air(s, f) { glass(s, 1, at4(f, [0.2, 0.5, 0.78, 0.94, 1]), f); if (f < 4) for (let i = 0; i < 8; i++) shard(s, [Math.cos(i * 0.8) * (40 - f * 8), Math.sin(i * 0.8) * (40 - f * 8), 10 + 5 * (i % 3)], i, 4, 2); } },
   panesBack: { n: 8, fps: 15, turn: 1, reach: () => 48, up: 60, front: -9, air(s, f) { glass(s, -1, at4(f, [0.2, 0.5, 0.78, 0.94, 1]), f); } },
 };
-

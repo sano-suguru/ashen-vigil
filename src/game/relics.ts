@@ -6,11 +6,13 @@ import type { Foe, Hit } from './types';
 import { arc, circle, line, ring, strike } from './combat';
 import { hypot } from '../core/math';
 import { FOES } from './foes';
+import { Prayers } from './prayers';
 import { UNIQUES } from './uniques';
 
 export interface RelicWall { x: number; y: number; dir: number; half: number; time: number; life: number; kind: 'stone' | 'thorns' | 'bars' }
 export interface Blade { x: number; y: number; dir: number; life: number }
 export class Relics {
+  prayers = new Prayers();
   walls: RelicWall[] = [];
   swords: Blade[] = [];
   tolls = 0;
@@ -114,6 +116,7 @@ export function relicCast(c: Cast): void {
     if (!it?.unique || UNIQUES[it.unique].skill !== id) continue;
     g.fx({ k: 'relic', x, y, a: dir, text: it.unique });
   }
+  g.relics.prayers.cast(c);
   if (P.f.has('blades')) {
     const swords = g.relics.swords.splice(0);
     for (const [i, blade] of swords.entries()) {
@@ -231,6 +234,7 @@ export function boltDoor(g: Game, x: number, y: number): void {
 
 /** 棺貫き。抜いた穴の周りにいた者にも釘が当たる。 */
 export function relicWound(g: Game, f: Foe, hit: Hit): void {
+  g.relics.prayers.hit(g, f, hit);
   if (hit.far || !hit.skill) return;
   if (hit.skill === 'pierce' && g.flag('staple') && !(f.cds.staple > 0)) {
     f.cds.staple = 2.2;

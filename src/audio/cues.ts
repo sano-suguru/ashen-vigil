@@ -17,7 +17,26 @@ const STIR: Record<Signal, Cue> = {
   vermin: ['skitter', 0.76], pulse: ['ribbeat', 0.9], ember: ['fuse', 0.69],
   gravel: ['grit', 0.82], snarl: ['startle', 0.82], coin: ['change', 0.8], cradle: ['timber', 0.84],
 };
+// 道具が動き出す時の音。技本体の音に重ねるので、発動音は短く、同じ品が複数あっても一度だけ。
+// 壁がせり上がる音・石指の捺印・鴉の離陸など、実際に発生した時に鳴らすものはここでは鳴らさない。
+const HANDLING: Record<string, Cue> = {
+  thousand: ['iron_draw', 0.53], mirror: ['prism', 0.36], procession: ['march', 0.26],
+  headsman: ['chains_step', 0.47], abyss: ['crosswind', 0.34], furrow: ['chisel', 0.48],
+  hoarse: ['march', 0.53], tether: ['net', 0.46], longnail: ['hammer', 0.31], heel: ['wings', 0.41],
+  clapper: ['clapper', 0.45], marrow: ['ribbeat', 0.47], anvil: ['anvil', 0.45], judge: ['bell_split', 0.29],
+  weather: ['crosswind', 0.48], starfall: ['prism', 0.47], poacher: ['string_snap', 0.46],
+  vigil: ['torch_swap', 0.57], moths: ['leaves', 0.61], handbell: ['bell_thin', 0.31], hangrope: ['tension', 0.62],
+  slick: ['spill', 0.49], kiln: ['pot_break', 0.35], pyrewalk: ['hoof', 0.36], magazine: ['fuse', 0.42],
+  censer: ['air_pipe', 0.5], thorncoat: ['creak', 0.46], ringer: ['chains_step', 0.36], roll: ['armor_step', 0.49],
+  crown: ['bone_step', 0.42], leechring: ['sip', 0.36], bogheart: ['keel_step', 0.46], ribcage: ['skeleton_rattle', 0.35],
+  twin: ['exhale', 0.55], charnel: ['gate_ajar', 0.34], pall: ['shuffle', 0.49],
+  swallowedkey: ['gate_shut', 0.32], lastbreath: ['exhale', 0.39], broodshell: ['timber', 0.32],
+  thirdswing: ['collapse_stone', 0.36], nightlight: ['fuse', 0.26], erasedname: ['wraith_shriek', 0.28],
+  noknot: ['net', 0.45], pricetag: ['pick_up', 0.22], keystone: ['chisel', 0.5], dutytag: ['iron_draw', 0.29], birdcage: ['axle', 0.35],
+};
 const CUES: Record<string, Cue | readonly Cue[]> = {
+  seal: ['seal_stamp', 0.58, 0.24], decree: ['ruling', 0.71, 0.15], poisonCup: ['spill', 0.75, 0.22],
+  lampPlaced: ['brass_bowl', 0.62, 0.31], wick: ['snuff', 0.6, 0.14], tainted: ['sip', 0.7, 0.17],
   axle: ['axle', 0.43, 0.69], deathbell: ['bell_low', 0.51, 1.2],
   watchshot: ['watch_bow', 0.58, 0.15], ensnare: ['net', 0.62, 0.26], sanctuary: ['clapper', 0.71, 0.4],
   downwind: ['crosswind', 0.9, 2.1],
@@ -53,6 +72,12 @@ export class Cues {
       const far = e.x || e.y ? Math.hypot(e.x - h.x, e.y - h.y) : 0;
       if (far > 700) continue;
       const o = { pan: far > 12 ? panOf(e.x, e.y) : 0, distance: far };
+      if (e.k === 'relic') {
+        const sound = HANDLING[e.text ?? ''];
+        if (sound) this.play('relic:' + e.text, sound, now, o);
+        continue;
+      }
+      if (e.art === 'zenith') { this.play('zenith', ['falling_glass', 0.55, 0.14], now, o); continue; }
       if (e.k === 'stir' || e.k === 'bossdead') {
         const s = e.k === 'stir' ? e.text as Signal : QUIET[e.text!][0];
         this.play('room:' + s, STIR[s], now, o);

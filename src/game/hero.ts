@@ -326,19 +326,20 @@ function release(g: Game, s: Skill, c: Cast, twice = false): void {
   else if (s.id === 'vault') { /* 跳ぶ前にいた所から突く */ }
   if (P.trap) {
     // 仕掛け：踏まれた時、踏んだ敵の方を狙って放つ。
-    g.trap(c.ax, c.ay, 26, 16, 'rune', () => { const f = g.nearest(c.ax, c.ay, 90), dir = f ? Math.atan2(f.y - c.ay, f.x - c.ax) : c.dir; g.fx({ k: 'snap', x: c.ax, y: c.ay }); all(g, s, { ...c, x: c.ax, y: c.ay, dir, ...(f ? { ax: f.x, ay: f.y } : {}), first: false }); });
+    g.trap(c.ax, c.ay, 26, 16, 'rune', () => { const f = g.nearest(c.ax, c.ay, 90), dir = f ? Math.atan2(f.y - c.ay, f.x - c.ax) : c.dir; g.fx({ k: 'snap', x: c.ax, y: c.ay }); all(g, s, { ...c, x: c.ax, y: c.ay, dir, ...(f ? { ax: f.x, ay: f.y } : {}), first: false }, twice); });
     return;
   }
-  all(g, s, c);
-  if (twice && !s.tags.includes('move') && s.id !== 'shroud') g.after(0.26, () => { if (h.dead <= 0) s.cast({ ...c, first: false }); });
+  all(g, s, c, twice);
 }
-function all(g: Game, s: Skill, c: Cast): void {
+function all(g: Game, s: Skill, c: Cast, twice: boolean): void {
   const P = c.P;
   relicCast(c);
   s.cast(c);
+  const copy: Cast = { ...c, first: false, repeat: true };
+  if (twice && !s.tags.includes('move') && s.id !== 'shroud') g.after(0.26, () => { if (g.hero.dead <= 0) s.cast({ ...copy }); });
   const n = Math.min(5, P.ring);
-  for (let i = 1; i <= n; i++) s.cast({ ...c, dir: c.dir + (i * 6.283185) / (n + 1), first: false });
-  const k = P.f.has('fullecho') ? 1 : P.f.has('heavyecho') ? 1.4 : 0.5;
-  for (let i = 1; i <= P.echo; i++) g.after(0.24 * i, () => { const h = g.hero, self = s.tags.includes('self'); s.cast({ ...c, ...(self && c.first ? { x: h.x, y: h.y } : {}), k: c.k * k, first: false }); });
+  for (let i = 1; i <= n; i++) s.cast({ ...copy, dir: c.dir + (i * 6.283185) / (n + 1) });
+  const k = P.f.has('heavyecho') ? 1.4 : 0.5;
+  for (let i = 1; i <= P.echo; i++) g.after(0.24 * i, () => { const h = g.hero, self = s.tags.includes('self'); s.cast({ ...copy, ...(self && c.first ? { x: h.x, y: h.y } : {}), k: c.k * k }); });
 }
 export { hitOf, BASES, familyOf };

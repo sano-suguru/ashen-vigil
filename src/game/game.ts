@@ -272,6 +272,7 @@ export class Game {
     this.clock(dt);
     this.relics.tick(dt);
     this.bin();
+    this.relics.prayers.tick(this, dt);
     if (this.queue.length) { const due = this.queue; let any = false; for (const q of due) { q.t -= dt; if (q.t <= 0) any = true; } if (any) { this.queue = due.filter((q) => q.t > 0); for (const q of due) if (q.t <= 0) q.f(); } }
     if (this.spans.length) { for (const s of this.spans) { s.t -= dt; s.f(); } this.spans = this.spans.filter((s) => s.t > 0); }
     updateHero(this, it, dt);
@@ -688,6 +689,7 @@ export class Game {
     if (h.act && !h.act.fired) return;
     h.act = { kind: 'drink', t: 0, hitAt: 0.22, fired: false, freeAt: 0.3, dur: 0.42, dir: h.aim, pose: 'drink', step: 0, lunge: 0, lungeT: 0, fire: () => {
       h.flasks--;
+      this.relics.prayers.taste(this);
       const friends = this.flag('v.exchange') ? this.allies.filter(a => a.kind !== 'decoy' && a.hp > 0 && a.hp < a.max) : [];
       const n = this.stats.hp * 0.42 * (1 + this.stats.heal / 100) * (friends.length ? 0.5 : 1);
       for (const a of friends) { a.hp = Math.min(a.max, a.hp + n / friends.length); this.fx({ k: 'heal', x: a.x, y: a.y }); }
@@ -698,7 +700,6 @@ export class Game {
       h.statuses.rot = h.statuses.burn = 0; h.statuses.rotDps = h.statuses.burnDps = 0;
       this.fx({ k: 'heal', x: h.x, y: h.y, n });
       virtueFlask(this);
-      if (this.flag('flaskburn')) { strike(this, circle(h.x, h.y, 120), { dmg: this.stats.wpn * 1.5, type: 'fire', far: true, burn: this.stats.wpn, push: 140, poise: 30 }, { los: false }); this.fx({ k: 'blast', x: h.x, y: h.y, r: 120, type: 'fire' }); }
     } };
   }
   refund(id: string): void { const i = this.skillBar.findIndex((s) => s?.id === id), P = this.params[i], h = this.hero; if (!P) return; h.spirit = Math.min(this.stats.spirit, h.spirit + P.cost); if (P.hp) h.hp = Math.min(this.stats.hp, h.hp + this.stats.hp * P.hp); h.cds[id] = 0.3; }
