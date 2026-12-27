@@ -77,7 +77,7 @@ export function fireWeapon(g: Game, step: number, dir: number, hit: Hit, reach: 
       g.lobs.push({ x0: x, y0: y, x1: bx, y1: by, look: 'plunge', t: 0, dur: 0.22 + a / 2200, done() {
         if (g.zone.blocksShot(bx, by)) return;
         if (middle) pin?.(bx, by);
-        const down = { ...hit, dmg: hit.dmg * k, bypass: true };
+        const down = { ...hit, dmg: hit.dmg * k, bypass: true, bowshot: dir };
         const foes = strike(g, circle(bx, by, 33), down, { from: { x: bx, y: by - 1 } });
         g.fx({ k: 'shothit', x: bx, y: by, z: 2, a: dir, text: 'arrow' });
         const seen = new Set(foes.map(f => f.id));

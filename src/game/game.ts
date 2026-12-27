@@ -276,6 +276,7 @@ export class Game {
     this.relics.alchemy.tick(this, dt);
     this.relics.iron.tick(this, dt);
     this.relics.retinue.tick(this, dt);
+    this.relics.archery.tick(this, dt);
     if (this.relics.earth.pit) this.relics.earth.tick(this, dt);
     if (this.queue.length) { const due = this.queue; let any = false; for (const q of due) { q.t -= dt; if (q.t <= 0) any = true; } if (any) { this.queue = due.filter((q) => q.t > 0); for (const q of due) if (q.t <= 0) q.f(); } }
     if (this.spans.length) { for (const s of this.spans) { s.t -= dt; s.f(); } this.spans = this.spans.filter((s) => s.t > 0); }
@@ -452,6 +453,7 @@ export class Game {
           s.seen.add(f.id);
           const power = (s.returning && s.back ? 0.5 : 1) * (s.relay ? 0.75 ** (2 - Math.min(2, s.chain)) : 1);
           const hit = power !== 1 ? { ...s.hit, dmg: s.hit.dmg * power } : s.hit;
+          if (s.look === 'arrow' || s.look === 'greatarrow') hit.bowshot = Math.atan2(s.vy, s.vx);
           hitFoe(this, f, weak ? openJoint(this, f, hit) : hit, px, py);
           if (s.drill) s.hit.push = Math.min(420, (s.hit.push ?? 0) + 65);
           if (s.split) fracture(this, s, Math.atan2(s.vy, s.vx));
@@ -514,7 +516,7 @@ export class Game {
     this.patches = this.patches.filter((p) => p.t < p.life);
     for (const t of this.tells) t.t += dt * (t.foe ? (this.foes.find((f) => f.id === t.foe)?.pace ?? 1) : 1);
     if (this.tells.length) this.tells = this.tells.filter((t) => t.t < t.dur + (t.stay ?? 0) + 0.06);
-    for (const t of this.traps) { t.t += dt; if (t.t < 0.35) continue; for (const f of this.foesNear(t.x, t.y, t.r + 20)) if (f.state !== 'dead' && f.state !== 'sleep' && !f.hidden && f.z < 14 && hypot(f.x - t.x, f.y - t.y) < t.r * 0.7 + f.r) { t.life = -1; t.fire(); break; } }
+    for (const t of this.traps) { t.t += dt; if (t.t < 0.35) continue; for (const f of this.foesNear(t.x, t.y, t.r + 20)) if (f.state !== 'dead' && f.state !== 'sleep' && !f.hidden && f.z < 14 && hypot(f.x - t.x, f.y - t.y) < t.r * 0.7 + f.r && this.zone.sees(t.x, t.y, f.x, f.y)) { t.life = -1; t.fire(); break; } }
     this.traps = this.traps.filter((t) => t.t < t.life);
     for (const k of this.kegs) {
       if (k.roll) this.relics.alchemy.roll(this, k, dt);
@@ -781,7 +783,11 @@ export class Game {
     f.burn = Math.max(f.burn, d * 0.7 * (1 + this.stats.burn / 100)); f.burnT = 4;
     this.after(0.1, () => { strike(this, circle(f.x, f.y, 40), { dmg: d * 1.3, type: 'fire', far: true, burn: d * 0.4, poise: 16, push: 60 }, { los: false }); this.igniteAt(f.x, f.y, 34); });
   }
-  trap(x: number, y: number, r: number, life: number, look: string, fire: () => void): void { if (this.traps.length > 11) this.traps.shift(); this.traps.push({ id: this.nextId(), x, y, r, t: 0, life, look, fire }); }
+  trap(x: number, y: number, r: number, life: number, look: string, fire: () => void): Trap {
+    if (this.traps.length > 11) this.traps.shift()!.life = -1;
+    const t = { id: this.nextId(), x, y, r, t: 0, life, look, fire };
+    this.traps.push(t); return t;
+  }
   lob(x0: number, y0: number, x1: number, y1: number, look: string, done: () => void): void { const d = hypot(x1 - x0, y1 - y0); this.lobs.push({ x0, y0, x1, y1, t: 0, dur: 0.14 + d / 900, look, done }); }
   foeLob(_f: Foe, x: number, y: number, look: string, t: number, done: () => void): void { this.lobs.push({ x0: _f.x, y0: _f.y, x1: x, y1: y, t: 0, dur: t, look, done }); }
   keg(x: number, y: number, t: number, fire: Keg['fire'], loose = false): void { this.kegs.push({ id: this.nextId(), x, y, t, fire, loose }); }

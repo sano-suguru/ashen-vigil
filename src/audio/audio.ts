@@ -48,6 +48,7 @@ export type SfxName =
   | 'tension' | 'skitter' | 'air_pipe' | 'grain_cut'
   | 'buckler'
   | 'ricochet'
+  | 'drizzle' | 'orbit_chime'
   | 'windlass' | 'clawbar'
   | 'mirror_crack' | 'lid' | 'coin_edge'
   | 'pendulum' | 'verdict' | 'bell_fall' | 'tempered'
@@ -1205,6 +1206,24 @@ export class AudioEngine {
         this.noise(v, { start: 0.033, dur: 0.15, type: 'bandpass', f0: 2400, f1: 540, q: 1.2, gain: 0.53, attack: 0.014 });
         this.clang(v, 0.113, 365 * r, 0.13, 0.11);
         for (const start of [0, 0.032, 0.14]) this.noise(v, { start, dur: 0.14, type: 'lowpass', f0: 1300, f1: 200, q: 1.25, gain: 1.2 - start * 4, attack: 0.003 });
+        break;
+      }
+      case 'drizzle': {
+        const v = this.voice(bus, o, rv(0.24), lp);
+        this.noise(v, { type: 'bandpass', f0: 3201, f1: 890, q: 3, dur: 0.22, gain: 0.98, attack: 0.076 });
+        for (let i = 0; i < 7; i++) {
+          const start = 0.09 + i * 0.035, q = Math.cos(i * 2.5) * 117 + 215;
+          this.noise(v, { type: 'bandpass', f0: 2567 + q, f1: 120, q: 1.2, start, dur: 0.093, gain: 1.19 - i * 0.11, attack: 0.002 });
+          this.tone(v, { type: 'sine', f0: 234 + q * r, f1: 71, start, dur: 0.074, gain: 0.254 - 0.023 * i, attack: 0.003 });
+        }
+        break;
+      }
+      case 'orbit_chime': {
+        const v = this.voice(bus, o, rv(0.36), lp);
+        this.noise(v, { type: 'bandpass', f0: 1794, f1: 181, q: 1.1, dur: 0.19, gain: 1.11, attack: 0.014 });
+        this.tone(v, { type: 'sine', f0: 418 * r, f1: 398 * r, dur: 0.36, gain: 0.31, attack: 0.004 });
+        this.tone(v, { type: 'sine', f0: 1108 * r, f1: 796 * r, dur: 0.186, gain: 0.19, attack: 0.004 });
+        this.clang(v, 0.036, 1439 * r, 0.28, 0.093);
         break;
       }
       case 'windlass': {

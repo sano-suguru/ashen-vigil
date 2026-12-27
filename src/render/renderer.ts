@@ -19,6 +19,7 @@ import { rebound } from '../game/ballistics';
 import { siegeLines, wetGround } from './siege';
 import { traces } from './traces';
 import { furrow, pitCel } from './earth-art';
+import { fangCel, showers } from './archery-art';
 import { crossing } from '../game/javelins';
 import { shieldFacing } from '../game/shield';
 import { bierCel, mirrorCel, coinCel } from './retinue-art';
@@ -398,7 +399,21 @@ export class Renderer {
     for (const f of g.foes) if (f.state !== 'dead' && inView(view, f.x, f.y, 90)) this.pushFoe(g, out, f, v.time);
     for (const a of g.allies) if (inView(view, a.x, a.y, 60)) this.pushFigure(out, a, () => allyShown(g, a, cam.angle, v.time), a.x, a.y, 0, XRAY_ALLY, 0, a.kind === 'decoy' ? 0.55 : a.kind === 'shade' ? 0.9 : 1);
     for (const k of g.kegs) out.push({ key: cam.flatY(k.x, k.y), draw: () => { this.blob(k.x, k.y, 8, 0.4); this.stamp(k.roll ? rollingKeg(cam.angle + k.roll.a, k.roll.d) : kegCel(cam.angle, Math.floor(v.time * 12)), k.x, k.y); } });
-    for (const t of g.traps) out.push({ key: cam.flatY(t.x, t.y) - 4, draw: () => this.stamp(trapCel(t.look, t.r, Math.min(1, t.t / 0.35)), t.x, t.y) });
+    for (const t of g.traps) out.push({ key: cam.flatY(t.x, t.y) - 4, draw: () => {
+      if (t.hub && t.hub.life > 0) {
+        this.stick(t.x, t.y, 1, t.hub.x, t.hub.y, 1, [50, 32, 18], 0.74, 2);
+        this.stick(t.x, t.y, 2, t.hub.x, t.hub.y, 2, [202, 166, 112], 0.89);
+      }
+      this.stamp(trapCel(t.look, t.r, Math.min(1, t.t / 0.35)), t.x, t.y);
+    } });
+    const { teeth, cloud } = g.relics.archery;
+    for (const { f, t } of teeth) out.push({ key: cam.flatY(f.x, f.y) + 8, draw: () => {
+      this.stamp(fangCel(t), f.x, f.y, f.z + 5, Math.min(1, t * 2.25));
+    } });
+    if (cloud) {
+      const { x, y } = cloud.f ?? cloud.origin;
+      out.push({ key: cam.flatY(x, y) - cloud.r, draw: () => this.stamp(showers(cloud.r, v.time), x, y, 0, 0.77) });
+    }
     this.pushPatches(g, out, v.time);
     this.pushWorn(g, out, v.time);
     for (const o of g.orbs) { const c0 = o.still ?? h; for (let i = 0; i < o.n; i++) { if (o.fuel[i] <= 0) continue; const a = o.t * 3.4 + (i / o.n) * 6.283, x = c0.x + Math.cos(a) * o.r, y = c0.y + Math.sin(a) * o.r; out.push({ key: cam.flatY(x, y), draw: () => { this.blob(x, y, 4, 0.3); this.stamp(lanternCel(o.hit.type, Math.floor(v.time * 8) + i), x, y, 13, Math.min(1, (o.life - o.t) * 2)); } }); } }

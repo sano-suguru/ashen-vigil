@@ -188,25 +188,26 @@ const LIST: Skill[] = [
     } }),
   // ───── 弓
   S({ id: 'volley', name: '連ね矢', fam: 'bow', desc: '扇に五本の矢を放つ。寄られた時ほどまとめて当たる。', cost: 14, cd: 0, wind: 0.11, end: 0.36, pose: 'shoot', tags: ['shot', 'dir'], type: 'pierce', mult: 1.1,
-    cast(c) { const { g, P } = c; fan(g.flag('v.stake') ? 1 : 5 + P.n, P.f.has('narrow') ? 0.05 : 0.15, (o) => fly(c, c.dir + o, 640, hitOf(c, 1.1, { push: 50, poise: 8, stop: 1 }), { look: 'arrow', life: 0.62 })); g.fx({ k: 'shot', art: 'volley', x: c.x, y: c.y, a: c.dir }); } }),
+    cast(c) { const { g, P } = c; fan(g.flag('v.stake') ? 1 : 5 + P.n, 0.15, (o) => fly(c, c.dir + o, 640, hitOf(c, 1.1, { push: 50, poise: 8, stop: 1 }), { look: 'arrow', life: 0.62 })); g.fx({ k: 'shot', art: 'volley', x: c.x, y: c.y, a: c.dir }); } }),
   S({ id: 'longshot', name: '貫き矢', fam: 'bow', desc: '深く引いて放つ一本。どこまでも貫き、遠い敵ほどダメージが増える。', cost: 16, cd: 1.2, wind: 0.32, end: 0.6, pose: 'shoot', tags: ['shot', 'dir'], type: 'pierce', mult: 4.7, walk: 0.3, init: { pierce: 99 },
     cast(c) { const { g, P } = c; fan(1 + P.n, 0.1, (o) => { const h = hitOf(c, 4.7, { push: 170, poise: 40, stop: 4 }), base = h.dmg; fly(c, c.dir + o, 950, h, { look: 'greatarrow', life: 0.75, r: 10, onTick: (gg, s, dt) => {
         s.hit.dmg = base * Math.min(1.7, 0.8 + s.t * 1.6);
-        if (P.f.has('stars') && !s.back && Math.floor(s.t * 10) > Math.floor((s.t - dt) * 10) && !gg.zone.blocksShot(s.x, s.y)) {
+        // 加算時と減算時の丸めの差で、0.25 秒をまたいだ星だけが消えないようにする。
+        const t = s.t + 1e-6;
+        if (P.f.has('stars') && !s.back && t < 0.751 && Math.floor(t * 8) > Math.floor((t - dt) * 8) &&
+          !gg.zone.blocksShot(s.x, s.y) && gg.zone.sees(s.x - s.vx * dt, s.y - s.vy * dt, s.x, s.y)) {
           const { x, y } = s;
+          gg.fx({ k: 'starglow', art: 'starFletch', x, y, r: 44 });
           gg.after(0.42, () => {
             strike(gg, circle(x, y, 44), { dmg: base * 0.26, type: 'holy', far: true, mark: 2, poise: 17 });
-            gg.fx({ k: 'beam', art: 'smite', x, y, r: 42, type: 'holy' });
+            gg.fx({ k: 'shootingStar', x, y });
           });
         }
       } }); }); g.fx({ k: 'shot', art: 'longshot', x: c.x, y: c.y, a: c.dir }); } }),
   S({ id: 'rain', name: '雨矢', fam: 'bow', desc: '狙った所へ矢の雨を降らせる。', cost: 24, cd: 3.5, wind: 0.18, end: 0.42, pose: 'shoot', tags: ['shot', 'area', 'aim'], type: 'pierce', mult: 0.7,
-    cast(c) { const { g, P } = c, R = 66 * P.area, n = 9 + P.n * 3, follow = P.f.has('follow'); g.fx({ k: 'rainmark', x: c.ax, y: c.ay, r: R, n: n * 0.15 }); for (let i = 0; i < n; i++) g.after(0.25 + i * 0.14, () => { const p = follow ? g.hero : { x: c.ax, y: c.ay }; g.fx({ k: 'rain', art: 'rain', x: p.x, y: p.y, r: R, type: P.type }); strike(g, circle(p.x, p.y, R), hitOf(c, 0.7, { push: 12, poise: 7, stop: 0, slow: 0.4 }), { los: false }); }); } }),
+    cast(c) { c.g.relics.archery.rain(c, hitOf(c, 0.7, { push: 12, poise: 7, stop: 0, slow: 0.4 })); } }),
   S({ id: 'snare', name: '虎挟み', fam: 'bow', desc: '狙った所に罠を投げる。踏んだ敵を挟んで止め、受けるダメージを増やす。', cost: 12, cd: 1.5, wind: 0.09, end: 0.32, pose: 'cast', tags: ['area', 'aim', 'patch'], type: 'pierce', mult: 1.8,
-    cast(c) { const { g, P } = c; fan(1 + P.n, 46, (o, i) => { const a = c.dir + Math.PI / 2, x = c.ax + Math.cos(a) * o, y = c.ay + Math.sin(a) * o + (i % 2) * 8; g.trap(x, y, 26 * P.area, 14 * P.dur, 'jaw', () => { const caught = strike(g, circle(x, y, 34 * P.area), hitOf(c, 1.8, { push: 0, poise: 20, root: 2.6, bleed: 0.5, mark: 3 }), { los: false }); if (P.f.has('drag') && o) for (const f of caught) if (movable(f)) {
-        f.vx = (c.ax - f.x) * 7; f.vy = (c.ay - f.y) * 7;
-      }
-      g.fx({ k: 'snap', art: 'snap', x, y, r: 34 * P.area }); }); }); } }),
+    cast(c) { c.g.relics.archery.jaw(c, hitOf(c, 1.8, { push: 0, poise: 20, root: 2.6, bleed: 0.5, mark: 3 })); } }),
   // ───── 杖
   S({ id: 'orbit', name: '巡る灯', fam: 'rite', desc: '灯をまわりに巡らせる。灯は敵に触れるたびに痩せ、五度で消える。もう一度使うと、残った灯を狙った所へ投げつける。', cost: 26, cd: 9, wind: 0.1, end: 0.36, pose: 'cast2', tags: ['self', 'area'], type: 'holy', mult: 0.8,
     cast(c) { const { g, P } = c, n = 3 + P.n, life = 8 * P.dur, r = 54 * P.area; g.orbs.push({ t: 0, life, n, r, hit: hitOf(c, 0.8, { push: 40, poise: 9, stop: 1, far: true }), fuel: Array<number>(n).fill(5), seen: new Map(), look: P.type, still: P.f.has('stay') || !c.first ? { x: c.ax, y: c.ay } : null }); g.fx({ k: 'ring', art: 'orbit', x: c.x, y: c.y, r, type: P.type }); } }),

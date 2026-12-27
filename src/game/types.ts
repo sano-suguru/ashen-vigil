@@ -42,6 +42,8 @@ export interface Hit {
   reap?: boolean;
   /** 通常攻撃（気力が戻る）。 */
   basic?: boolean;
+  /** 矢が当たった瞬間の進行方向。壁で跳ねた後や、返ってきた矢にも使う。 */
+  bowshot?: number;
   /** 一段ごとの判定。飛び道具が届く前に次の段へ移っても混同しない。 */
   step?: number;
   bypass?: boolean;
@@ -241,7 +243,7 @@ export interface Foe {
 export interface Body { id: number; raised?: boolean; kind: string; x: number; y: number; t: number; rank: number; used: boolean; heading: number; dir: number; scale: number; tint: number }
 /** まわりを巡る灯。 */
 export interface Orbit { satellite?: boolean; t: number; life: number; n: number; r: number; hit: Hit; seen: Map<number, number>; look: string; still: { x: number; y: number } | null; /** 灯ごとの、あと何度焼けるか。0 で消える。 */ fuel: number[] }
-export interface Trap { id: number; x: number; y: number; r: number; t: number; life: number; look: string; fire: () => void }
+export interface Trap { hub?: Trap; id: number; x: number; y: number; r: number; t: number; life: number; look: string; fire: () => void }
 export interface Keg { loose?: boolean; roll?: { a: number; d: number }; id: number; x: number; y: number; t: number; fire: (x: number, y: number) => void }
 
 export interface Shot {

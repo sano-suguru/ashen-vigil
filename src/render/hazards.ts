@@ -18,6 +18,7 @@ const AIRS = [0xdcd6c4, 0x9c9684, 0x6c675a];
 /** 回りながら飛ぶ物の軸。地面に近い面で回す：縦の面で回すと、立った瞬間のコマが、宙に浮いた柱に見えた。k は 0〜1 で一回り。 */
 const spin = (k: number) => { const a = k * 6.283, c = Math.cos(a), d = Math.sin(a); return (u: number): P3 => [c * u, d * u * 0.9, d * u * 0.22]; };
 const FLY: Record<string, Fly> = {
+  jaw: { reach: 20, up: 27, n: 8, fps: 24, draw(s, f) { s.model(jawModel(0.28), [0, 0, 0], f * 0.785); } },
   raven: { reach: 23, up: 20, n: 8, fps: 22, draw: raven },
   arrow: { reach: 30, up: 8, n: 2, fps: 20, draw(s, f) { wake(s, -8, 18, f, AIRS, 2); fletch(s, -8, 4, 2, 0xe8e2d0, 0xb8b09a); shaft(s, -11, 3, 1, WOOD); head(s, 2, 5, 2.4, STEEL); } },
   greatarrow: { reach: 46, up: 14, n: 2, fps: 24, draw(s, f) { wake(s, -16, 30, f, [0xf6eed6, 0xc8bc98, 0x8a8064], 5); fletch(s, -14, 7, 3.4, 0xa03a30, 0x702620); shaft(s, -20, 8, 1.8, WOOD); head(s, 7, 10, 5, STEEL); for (const v of [-1, 1]) s.stroke([{ p: [18, 0, 0], w: 1 }, { p: [8, 6 * v, 2 * v], w: 1.6 }, { p: [-4, 9 * v, 3 * v], w: 0.7 }], 0xf6eed6); } },
@@ -136,7 +137,15 @@ export const trapCel = (look: string, r: number, k: number): Cel | null => { con
     for (const x of [-6, 6]) twine(s, [[x, -8, 2], [x + 0.6, 0, 3], [x, 8, 2]], 1.1); s.puff([0, 0, 4], 4, [0xc24a38, 0x96302a, 0x641e1c, 0x34100f], 1, 3); if (g > 2) s.tongue([0, 0, 5], 8, 2.6, WAXFIRE, 0.3);
   }
   else if (look === 'snare') { twine(s, Array.from({ length: 24 }, (_, i) => { const a = (i / 23) * 6.283; return [Math.cos(a) * 11, Math.sin(a) * 11, 1] as P3; }), 1.4); twine(s, [[11, 0, 1], [16, 3, 0], [21, 2, 0]], 1.2); knot(s, [11, 0, 2]); }
-  else s.model(jawModel(g / 3), [0, 0, 0]);
+  else {
+    s.model(jawModel(g / 3), [0, 0, 0]);
+    if (look === 'saw' || look === 'bloodyJaw') {
+      for (let i = 0; i < 13; i++) {
+        const a = i * 0.483;
+        s.line([9 * Math.cos(a), 9 * Math.sin(a), 3], [8 * Math.cos(a), 8 * Math.sin(a), 8], look === 'saw' ? 0xbd986b : i % 2 ? 0x782316 : 0x501716, 3, 1);
+      }
+    }
+  }
   return s;
 }); };
 /** 穢れの衣：足元から地を這って広がる腐り。縁は輪に揃えず、舌のように伸び縮みして、届く所まで黒い根が走る。 */
