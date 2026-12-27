@@ -1,4 +1,5 @@
 // 第三の土地：高地と灰の荒野。山の側は雪と岩、下は焼けた灰の野。残った人は、坑道の中から出てこない。
+import { REMNANT as R } from '../../land/remnantset';
 import { FIELDHOLD } from '../../land/fieldhold';
 import { HIGHHOLD as H } from '../../land/highhold';
 import { HIGHSET } from '../../land/highset';
@@ -31,9 +32,24 @@ export const HIGH: SiteDef = {
     b.pack('ledge', ['beetle*5'], { k0: 0.3 }); b.pack('ledge', ['armor', 'skeleton*3'], { k0: 0.5 }); b.chest('ledge', 1); b.packOn('ledge', 'mine', 0.4, ['skeleton*3', 'kite']); b.packOn('foot', 'ledge', 0.5, ['climber*2']);
     b.pack('pass', ['kite*2', 'climber'], { k0: 0.5 }); b.pack('saddle', ['armor', 'coal*2'], { k0: 0.3 }); b.pack('saddle', ['coal*3'], { k0: 0.5, rank: 2 }); b.chest('saddle', 2); b.put('landmark', 2, b.stage('saddle').x + 60, b.stage('saddle').y - 60, 0);
     b.pack('tovalley', ['skeleton*6', 'banner'], { k0: 0.4 }); b.pack('toquarry', ['beetle*3', 'climber'], { k0: 0.4 }); b.pack('totower', ['wraith*4'], { k0: 0.4 }); b.pack('tocity', ['armor*2', 'climber', 'banner'], { k0: 0.4, rank: 2 }); b.pack('shaft', ['beetle*4'], { k0: 0.4 });
+    // 鞍部を吹き抜ける北風と、野を東へ走る熱風。石の陰では煤が積もらない。
+    const saddle = b.stage('saddle');
+    for (const [id, s, dir, type] of [['saddle', saddle, -Math.PI / 2, R.shelter], ['ash', as, 0, R.bellows]] as const) {
+      for (const i of [-1, 1]) {
+        const p = { x: s.x + i * (id === 'ash' ? -78 : 117), y: s.y + i * (id === 'ash' ? 154 : 95) };
+        b.face('remnantset', type, p, dir, { tag: 'lee' });
+        b.z.marks.set(id + i, p);
+        b.clear.push({ x: p.x + 45 * Math.cos(dir), y: p.y + 45 * Math.sin(dir), r: 62 });
+      }
+      b.pack({ x: s.x - 90, y: s.y + 21 }, ['kite*2']);
+    }
     // 灰の野：弔いの火を焚き続けた野。焼いた物の灰が、野になった。
     for (const s of [as, py, b.stage('cinder')]) { b.z.scorches.push({ x: s.x, y: s.y, r: s.r * 0.9, age: 120 }); for (let i = 0; i < 9; i++) b.relic(rng.pick(['ashbed', 'charbeam', 'emptysack'] as const), s.x + rng.range(-0.8, 0.8) * s.r, s.y + rng.range(-0.8, 0.8) * s.r); }
     for (let i = 0; i < 5; i++) { const a = i * 1.257 + 0.3; b.put('pyre', i % 2, py.x + Math.cos(a) * 110, py.y + Math.sin(a) * 110, a); }
+    const broken = { x: as.x - 162, y: as.y - 23 };
+    b.face('remnantset', R.ashcart, broken, -0.38, { tag: 'brick' });
+    b.z.marks.set('brick', broken);
+    b.spot('work', { x: broken.x + 40, y: broken.y }, '荷台から耐火煉瓦を取る', { id: 'brick', when: 'uncovered', r: 43 });
     b.pack('ash', ['zombie*4', 'coal*2'], { k0: 0.1 }); b.pack('ash', ['armor*2', 'skeleton*4'], { k0: 0.5 }); b.pack('ash', ['wraith*3', 'coal'], { k0: 0.5 }); b.chest('ash', 1); b.pack('pyres', ['zombie*4', 'climber*2'], { k0: 0.5, rank: 1 }); b.chest('pyres', 2); b.note({ x: py.x, y: py.y + 20 }, 'high-pyre', ['gravestone', 1, 0]);
     b.pack('cinder', ['beetle*6'], { k0: 0.3 }); b.pack('cinder', ['kiln'], { k0: 0.5 }); b.houses(b.stage('cinder'), 4, 200, { kind: 'burnthouse', v: () => rng.int(0, 2), a0: 0.4 }); b.chest('cinder', 2);
     b.put('townmark', 2, kl.x, kl.y - 60, 1.57); b.pack('kiln', ['coal*2', 'beetle*4'], { k0: 0.4 }); b.pack('kiln', ['climber*3'], { k0: 0.5 }); b.chest('kiln', 1); b.pots('kiln', 7);

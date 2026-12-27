@@ -1,4 +1,5 @@
 // 文字を読まなくても、動かせるものと危ない場所が分かる足元の痕跡。
+import { front, pressure } from '../game/paths/downwind';
 import { watch } from '../game/paths/workshops';
 import { canal } from '../game/paths/depths';
 import { ROOMS } from '../game/paths/escarpment';
@@ -19,6 +20,43 @@ export function traces(g: Game, scene: Scene, cam: Camera, px: number) {
   const close = (p: P, r: number) => Math.abs(h.x - p.x) + Math.abs(h.y - p.y) < r + 970;
   const stroke = (p: P[], c: Color, a: number, gap = 0) => strokePoly(scene, project(cam, p), px, ...c, a, gap, false);
   const flag = (name: string) => !!g.flags[k + '/' + name];
+  if (k === 'high') {
+    const b = front(g);
+    if (b) {
+      for (let i = 0; i < 94; i++) {
+        const x = (i * 83.71 + t * 107) % 173 - 88;
+        const p = point(b.c, b.d, b.u + x, (i * 95) % (b.w * 2) - b.w + Math.sin(i + t * 4) * 6);
+        const q = pressure(g, b, p);
+        if (q <= 0.02) continue;
+        stroke([p, point(p, b.d, 4 + q * (i % 26), Math.cos(i + t) * 2)], b.ash ? [219, 183, 126] : [206, 212, 219], q * 0.59);
+      }
+    }
+  }
+  if (k === 'field' && close(z.mark('muzzle'), 510)) {
+    // 地面を抉った太矢の筋。見張り台や術の範囲と誤認しないよう、かすれを残す。
+    const p = z.mark('muzzle');
+    for (let i = 0; i < 12; i++) {
+      const a = point(p, 0, i * 43 + 5, Math.cos(i * 3.2) * 8);
+      if (z.blocksShot(a.x, a.y)) break;
+      for (const off of [0, 2, 3]) stroke([point(a, 0, 0, off), point(a, 0, 25 + 9 * Math.sin(i), off - 2)], off === 3 ? rope : mud, off === 3 ? 0.26 : 0.66);
+    }
+  }
+  if (k === 'marsh' && close(z.mark('fishnet'), 540)) {
+    const start = z.mark('pier'), end = z.mark('lock');
+    const d = Math.atan2(end.y - start.y, end.x - start.x);
+    for (const s of [-1, 1]) {
+      for (const off of [0, 1]) {
+        const lane = 34 * s + off;
+        stroke([point(start, d, 3, -52), point(start, d, 18, lane), point(end, d, -18, lane), point(end, d, -3, 52)], off ? mud : [168, 149, 109], off ? 0.56 : 0.44);
+      }
+    }
+    if (g.mechState.aboard) for (const boat of g.movingProps) {
+      for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
+        const a = boat.dir + Math.PI / 2, offset = ((t * 2.6 + i) % 3) * 16;
+        stroke([point(boat, a, -23 - offset, s * (16 + offset * 0.2)), point(boat, a, -43 - offset, s * (25 + offset * 0.24))], [179, 206, 207], 0.63 - offset * 0.011);
+      }
+    }
+  }
   if (k === 'cathedral' && !flag('stirred:patrol') && !g.flags['won:cathedral/wing'] && close(z.mark('wing'), 250)) {
     const q = watch(g), p = z.mark('tool');
     stroke([q, p], rope, 0.42, 5);

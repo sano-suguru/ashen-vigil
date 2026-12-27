@@ -124,6 +124,19 @@ export function updateFoes(g: Game, dt: number): void {
     f.moving = false;
     def.onUpdate?.(g, f, dt);
     if (f.state === 'sleep') {
+      if (f.post) {
+        const p = f.post, a = Math.atan2(p.y - f.y, p.x - f.x), len = hypot(f.x - p.x, f.y - p.y);
+        const step = Math.min(len, dt * (len > 70 ? 67 : 42));
+        const x = f.x, y = f.y;
+        if (step > 0.01 && f.root <= 0) go(g, f, Math.cos(a) * step, Math.sin(a) * step);
+        const walk = hypot(f.x - x, f.y - y);
+        f.walk += walk / 26; f.heading = f.moveDir = len > 5 ? a : p.heading;
+        f.moving = walk > 0.02; f.pose = f.moving ? 'walk' : 'idle';
+        const d = hypot(h.x - f.x, h.y - f.y);
+        // 葬列の後ろは死角。音が立つまでは前しか見ない。
+        if (h.dead <= 0 && d < 203 && (d < 49 || Math.cos(p.heading - Math.atan2(h.y - f.y, h.x - f.x)) > 0.22) && zone.sees(f.x, f.y, h.x, h.y)) wakePack(g, f);
+        continue;
+      }
       if ((f.think -= dt) > 0) continue;
       f.think = 0.2;
       const d = hypot(h.x - f.x, h.y - f.y);

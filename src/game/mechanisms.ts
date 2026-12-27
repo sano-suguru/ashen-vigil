@@ -1,4 +1,5 @@
 // 探索場所ごとの仕掛け。動かした物の印から、扉・水・床の様子を決める（入り直しても同じ様子になる）。
+import { ROADS } from './paths/roads';
 import { withWorkshop } from './paths/workshops';
 import { SAINTS } from './paths/saints';
 import { ESCARPMENT } from './paths/escarpment';
@@ -43,7 +44,7 @@ export function openGate(g: Game, quiet = false): void {
 }
 const MAIN: Record<string, Mech> = { ...SIEGE, ...FLOODPLAIN, ...ESCARPMENT, ...SAINTS };
 const MECHS: Record<string, Mech> = Object.fromEntries(Object.entries(MAIN).map(([id, main]) => [id, withWorkshop(id, main)]));
-const WALKS: Record<string, Mech> = Object.fromEntries(Object.entries({ ...FARMLAND, ...MARSHES, ...HEIGHTS, ...CAPITAL, ...BELOW, ...BETWEEN, ...DEEPEST }).map(([id, m]) => [id, {
+const WALKS: Record<string, Mech> = Object.fromEntries(Object.entries({ ...ROADS, ...FARMLAND, ...MARSHES, ...HEIGHTS, ...CAPITAL, ...BELOW, ...BETWEEN, ...DEEPEST }).map(([id, m]) => [id, {
   ...m,
   enter(g: Game) { resume(g); m.enter?.(g); },
 }]));

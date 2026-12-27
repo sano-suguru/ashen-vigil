@@ -224,6 +224,8 @@ export interface Foe {
   noLoot?: boolean;
   /** 狙っている相手（主人公・仲間・置いた物・灯）。 */
   tgt: { x: number; y: number; r: number } | null;
+  /** 戦いになるまで歩く持ち場。狙って攻撃する対象ではない。 */
+  post?: { x: number; y: number; heading: number };
   bait?: { x: number; y: number; r: number; trail?: number };
 }
 

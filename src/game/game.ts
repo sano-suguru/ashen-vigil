@@ -582,6 +582,7 @@ export class Game {
   /** art は護りの見た目。省けば祈りの護りの枠になる。 */
   ward(n: number, dur: number, art?: string): void { const h = this.hero; this.works.glass = art === 'panes' ? 1 : 0; h.ward = Math.max(h.ward, n); h.wardT = Math.max(h.wardT, dur); this.fx({ k: 'wardup', ...(art ? { art } : {}), x: h.x, y: h.y }); }
   heroMove(dx: number, dy: number): void {
+    if (this.mechState.aboard) return;
     const h = this.hero, z = this.zone;
     // 速い動きで壁を抜けないよう、細かく刻む。
     const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 4));
@@ -647,7 +648,11 @@ export class Game {
     h.hp = 0; h.dead = 3; h.act = null; this.tally.deaths++; this.toggles = {}; h.wx = h.wy = 0;
     const n = Object.values(this.bag).reduce((a, b) => a + b, 0);
     // 素材だけを、倒れた所に落とす。取りに戻る前にまた倒れたら、前の分は失われる。
-    if (n && this.zone.id !== 'home') { this.lost = { zone: this.zone.id, x: h.x, y: h.y, mats: this.bag }; this.bag = emptyMats(); }
+    if (n && this.zone.id !== 'home') {
+      // 渡し舟では、出発した桟橋に引き上げる。水中には拾いに行けない。
+      const p = this.mechState.aboard ? this.zone.mark(this.mechState.aboard === 1 ? 'pier' : 'lock') : h;
+      this.lost = { zone: this.zone.id, x: p.x, y: p.y, mats: this.bag }; this.bag = emptyMats();
+    }
     this.fx({ k: 'herodown', x: h.x, y: h.y, text: f?.name ?? (f ? FOES[f.kind].name : '') });
   }
   revive(): void {

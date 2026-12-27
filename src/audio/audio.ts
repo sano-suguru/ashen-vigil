@@ -43,7 +43,7 @@ export type SfxName =
   | 'finish'
   | 'block'
   | 'ribbeat' | 'timber'
-  | 'iron_draw' | 'fuse' | 'hoof' | 'prism' | 'chisel' | 'leaves' | 'exhale' | 'grit' | 'change'
+  | 'iron_draw' | 'fuse' | 'hoof' | 'prism' | 'chisel' | 'leaves' | 'exhale' | 'crosswind' | 'axle' | 'grit' | 'change'
   | 'soil_step' | 'keel_step' | 'iron_step' | 'chains_step'
   | 'tension' | 'skitter' | 'air_pipe' | 'grain_cut'
   | 'buckler'
@@ -1043,6 +1043,22 @@ export class AudioEngine {
           this.noise(v, { start, dur: 0.19, type: 'bandpass', f0: 930 * r, f1: 3450, f2: 1350, q: 1.4, gain: 0.42, attack: 0.092 });
           this.noise(v, { start: start + 0.092, dur: 0.035, type: 'bandpass', f0: 395 * r, f1: 875, q: 1.9, gain: 0.7, attack: 0.007 });
         }
+        break;
+      }
+      case 'axle': {
+        const v = this.voice(bus, o, rv(0.29), lp);
+        for (const start of [0, 0.225, 0.31, 0.57]) {
+          this.noise(v, { start, dur: 0.26, type: 'lowpass', f0: 520 * r, f1: 123 * r, q: 1.2, gain: 0.81, attack: 0.014 });
+          this.tone(v, { start, dur: 0.11, f0: 121 * r, f1: 81 * r, type: 'sine', gain: 0.22, attack: 0.008 });
+        }
+        for (const f of [472, 903]) this.noise(v, { start: 0.27, dur: 0.33, type: 'bandpass', f0: f * r * 0.86, f1: f * r * 1.17, f2: f * r, q: 24, gain: 0.5, attack: 0.11 });
+        break;
+      }
+      case 'crosswind': {
+        const v = this.voice(bus, o, rv(0.31), lp);
+        this.noise(v, { dur: 1.78, type: 'bandpass', f0: 156 * r, f1: 473 * r, f2: 220 * r, q: 1, gain: 0.75, attack: 0.55 });
+        this.noise(v, { dur: 1.57, type: 'bandpass', f0: 767 * r, f1: 1307 * r, f2: 946 * r, q: 18, gain: 0.61, attack: 0.74 });
+        for (let i = 0; i < 6; i++) this.noise(v, { start: rand(0.5, 1.43), dur: 0.047, type: 'bandpass', f0: 1733, f1: rand(613, 1670), q: 2, gain: 0.25, attack: 0.008 });
         break;
       }
       case 'exhale': {

@@ -211,7 +211,7 @@ export class Renderer {
     const want = this.airOf(cam.x, cam.y), ease = Math.min(1, v.real * 0.6);
     for (const k of ['fog', 'forest', 'green', 'haze'] as const) this.air[k] += (want[k] - this.air[k]) * ease;
     this.clouds.step({ seed: g.seed, day: g.day, t: g.time, weather: w }, z.indoor ? 0 : v.real, z.indoor ? 1 : dk, !!v.scenery);
-    this.wind.step(w, z.indoor ? 0 : v.real, this.clouds.windDir, 0, 0, cam.angle, z.indoor || !!v.scenery);
+    this.wind.step(w, z.indoor ? 0 : v.real, this.clouds.windDir, g.mechState.squall ?? 0, g.mechState.cross ?? 0, cam.angle, z.indoor || !!v.scenery);
 
     ctx.begin(p.target('scene', W, H));
     const zoom0 = cam.zoom; cam.zoom = zoom0 * this.dpr;
@@ -341,7 +341,7 @@ export class Renderer {
       this.pushModel(out, p.kind as ModelName, p.variant, p.x, p.y, p.rot ?? 0, q.scale, p.ruin ?? 0, hk, prefetch, p.flat);
     }
     for (const p of z.pots) if (inView(view, p.x, p.y, 20)) this.pushModel(out, p.kind as ModelName, p.variant, p.x, p.y, p.rot ?? 0, 1, 0, hk, prefetch);
-    for (const p of g.movingProps) if (inView(view, p.x, p.y, 95)) this.pushModel(out, p.kind as ModelName, p.v, p.x, p.y, p.dir, propScale(p.kind, p.v), p.z ?? 0, hk, prefetch);
+    for (const p of g.movingProps) if (inView(view, p.x, p.y, 95)) this.pushModel(out, p.kind as ModelName, p.v, p.x, p.y, p.dir, propScale(p.kind, p.v), 0, hk, prefetch, 0, p.z ?? 0);
     this.collectSpots(g, view, out, hk, v);
     if (z.id === 'home') for (const b of g.structs) if (inView(view, b.x, b.y, 170)) this.pushStruct(out, b, hk, v.time);
     if (v.ghost) { const q = v.ghost, d = BUILDS[q.kind]; out.push({ key: cam.flatY(q.x, q.y), draw: () => { this.normals = false; this.model(this.structModel(q.kind), d.variant, q.x, q.y, cam.angle + q.rot, 0, 1, propScale(d.model), q.ok ? 0.75 : 0.35); this.normals = true; } }); }
@@ -369,17 +369,17 @@ export class Renderer {
     for (const o of g.orbs) { const c0 = o.still ?? h; for (let i = 0; i < o.n; i++) { if (o.fuel[i] <= 0) continue; const a = o.t * 3.4 + (i / o.n) * 6.283, x = c0.x + Math.cos(a) * o.r, y = c0.y + Math.sin(a) * o.r; out.push({ key: cam.flatY(x, y), draw: () => { this.blob(x, y, 4, 0.3); this.stamp(lanternCel(o.hit.type, Math.floor(v.time * 8) + i), x, y, 13, Math.min(1, (o.life - o.t) * 2)); } }); } }
     for (const q of this.fx.plays) if (q.s.air && inView(view, q.x, q.y, q.r + 60)) out.push({ key: cam.flatY(q.x + Math.cos(q.a) * (q.s.ahead ?? 0), q.y + Math.sin(q.a) * (q.s.ahead ?? 0)) + (q.s.front ?? 0) + (q.id.startsWith('hit:') ? 12 : 0), draw: () => this.fx.drawAir(q, this.post.scene, this.post.emission, cam, this.nrmK, this.dk) });
     {
-      const z0 = h.z, blink = h.ghost > 0 && h.act?.kind === 'dodge';
+      const z0 = h.z + (g.mechState.aboard ? 6 : 0), blink = h.ghost > 0 && h.act?.kind === 'dodge';
       this.pushFigure(out, h, () => ({ sp: heroShown(g, cam.angle, v.time), scale: 1 }), h.x, h.y, z0, XRAY_HERO, h.hurtT > 0 ? Math.min(1, h.hurtT / 0.2) : 0, blink ? 0.72 : 1, true, h.wet);
     }
     return out;
   }
 
-  private pushModel(out: Item[], name: ModelName, v: number, x: number, y: number, rot: number, scale: number, ruin: number, hk: number, prefetch: boolean, flat = 0): void {
+  private pushModel(out: Item[], name: ModelName, v: number, x: number, y: number, rot: number, scale: number, ruin: number, hk: number, prefetch: boolean, flat = 0, z = 0): void {
     const { cam, sun } = this, angle = cam.angle + rot, key = cam.flatY(x, y) - flat, flex = FLEX[name] ?? 0;
     const see = !flat && key > hk && HIDES.has(name);
     if (prefetch) { const st = (Math.PI * 2) / ANGLE_STEPS; for (const d of [-2, 2]) prefetchBaked(name, v, angle + d * st, ruin, 1, scale); }
-    out.push({ key, draw: () => this.model(name, v, x, y, angle, ruin, 1, scale, 1, see, flex && !this.wind.still ? this.wind.lean(x, y, flex) : 0), ...(name === 'tuft' || name === 'stones' || name === 'bonebits' ? {} : { shadow: () => this.sunShadows.model(sun, name, v, x, y, angle, ruin, 1, scale) }) });
+    out.push({ key, draw: () => this.model(name, v, x, y, angle, ruin, 1, scale, 1, see, flex && !this.wind.still ? this.wind.lean(x, y, flex) : 0, z), ...(name === 'tuft' || name === 'stones' || name === 'bonebits' ? {} : { shadow: () => this.sunShadows.model(sun, name, v, x, y, angle, ruin, 1, scale) }) });
     if (name === 'brazier' && ruin < 0.5) out.push({ key: key + 0.1, draw: () => this.flame(x, y, BRAZIER_FIRE_Z[v] ?? 11, performance.now() / 1000 + x, v === 1 ? 2 : 1.25) });
   }
 
@@ -482,11 +482,11 @@ export class Renderer {
 
   // ───── 描く
 
-  private model(name: ModelName, v: number, x: number, y: number, angle: number, ruin: number, cut: number, scale: number, alpha = 1, see = false, lean = 0): void {
-    const b = getBaked(name, v, angle, ruin, cut, scale), { cam, post } = this, s = cam.toScreen(x, y), k = cam.zoom, ctx = post.scene;
+  private model(name: ModelName, v: number, x: number, y: number, angle: number, ruin: number, cut: number, scale: number, alpha = 1, see = false, lean = 0, z = 0): void {
+    const b = getBaked(name, v, angle, ruin, cut, scale), { cam, post } = this, s = cam.toScreen(x, y, z), k = cam.zoom, ctx = post.scene;
     const dx = Math.round(s.x - b.ax * k), dy = Math.round(s.y - b.ay * k), dw = b.sw * k, dh = b.sh * k, sl = Math.abs(lean) * dh;
     if (dx + dw + sl < 0 || dy + dh < 0 || dx - sl > ctx.canvas.width || dy > ctx.canvas.height) return;
-    const edge = cam.buryEdge(x, y, 0, Math.max(s.x - dx, dx + dw - s.x) + sl);
+    const edge = cam.buryEdge(x, y, z, Math.max(s.x - dx, dx + dw - s.x) + sl);
     if (alpha >= 0.5 && this.normals) this.xray.occlude(b, dx, dy, dw, dh, lean, s.y, edge);
     if (edge) this.clip(edge);
     if (lean) { ctx.save(); ctx.transform(1, 0, -lean, 1, lean * s.y, 0); post.surfaces.lean = lean; post.surfaces.base = s.y; }

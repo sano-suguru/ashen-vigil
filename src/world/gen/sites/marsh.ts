@@ -1,4 +1,5 @@
 // 第二の土地：沼と森。水位の上がった宿場道は沈み、残った人は沼の上に家を渡して暮らしている。
+import { REMNANT as R } from '../../land/remnantset';
 import { down } from './deep';
 import { type SiteDef, type Build, B_SWAMP, B_FOREST, G_PAVE, G_ROAD, G_RUIN, G_GRAVE, G_VILLAGE } from '../site';
 import { EX_POLE } from '../../execution';
@@ -26,10 +27,19 @@ export const MARSH: SiteDef = {
   regions: [['wood', 1.8, B_FOREST], ['charcoal', 1.8, B_FOREST], ['totree', 2, B_FOREST], ['den', 1.8, B_FOREST], ['hollow', 1.4, B_FOREST], ['tochapel', 1.7, B_FOREST]],
   exits: [{ at: 'home', to: 'home', label: '聖堂へ戻る', look: 'gate' }, { at: 'toabbey', to: 'abbey', label: '鐘の沈んだ修道院へ' }, { at: 'toinn', to: 'inn', label: '沈んだ宿場へ' }, { at: 'totree', to: 'tree', label: '首吊りの巨木へ' }, { at: 'tochapel', to: 'chapel', label: '灯の消えない礼拝堂へ' },
     { at: 'den', to: 'wolfden', label: '獣の穴へ', look: 'stair' }, { at: 'drowned', to: 'saltcellar', label: '塩蔵の跡へ', look: 'stair' }, { at: 'eelway', to: 'eelhouse', label: '鰻番の小屋へ' }, { at: 'sunkenway', to: 'sunkway', label: '沈み道へ' }, { at: 'singway', to: 'singinghole', label: '洞へ', look: 'stair' }, { at: 'charway', to: 'charcoaltown', label: '炭焼きの村へ' }, { at: 'saltway', to: 'saltpans', label: '釜場へ', look: 'stair' }, { at: 'watchway', to: 'watchpost', label: '見張り小屋へ' }, { at: 'candleway', to: 'candlehouse', label: '蝋燭造りの家へ', look: 'stair' }, { at: 'snareway', to: 'snarewood', label: '罠師の森へ' }],
+  dig(b, id) {
+    if (id === 'landing') b.c.along([b.stage('landing'), b.stage('sluice')], 87);
+    return false;
+  },
   // 集落の池：真ん中の沈め場と、道の来ない側の家の下。
   ponds(b) {
     const st = b.stage('stilts'), out = [{ x: st.x + 6, y: st.y - 86, r: 50 }];
     for (let i = 0; i < 9; i++) { const a = STILT_A0 + (i / 9) * 6.283, p = b.off('stilts', a, 292); if (!b.nearRoad(p.x, p.y, 150)) out.push({ ...p, r: 96 }); }
+    // 水門の抜け水。中心は二艘が行き違う。水際には二本の陸路を残す。
+    for (let i = 0; i <= 9; i++) {
+      const p = b.pt(2575 + 590 * i / 9, 2879 + 42 * i / 9);
+      out.push({ ...p, r: !i || i === 9 ? 96 : 114 + 16 * Math.sin(2.1 * i) });
+    }
     return out;
   },
   build(b) {
@@ -40,8 +50,21 @@ export const MARSH: SiteDef = {
     b.put('wreckcart', 0, dk.x - 80, dk.y + 60, 0.5); b.note({ x: dk.x + 70, y: dk.y - 60 }, 'marsh-dike', ['noticeboard', 0, 0]);
     b.pack('dike', ['leech*5', 'zombie*2'], { k0: 0.2 }); b.pack('dike', ['hanged*3'], { k0: 0.5 }); b.packOn('dike', 'fork', 0.55, ['zombie*3', 'bloated']);
     b.post({ x: fk.x + 20, y: fk.y - 40 }, ['hanged*2', 'leech*3']); b.note({ x: fk.x - 70, y: fk.y + 10 }, 'marsh-fork', ['noticeboard', 0, 0]);
+    const cross = b.dir('landing', 'sluice');
+    for (const side of [-1, 1]) {
+      const a = side === -1 ? cross : cross + Math.PI;
+      const id = side === -1 ? 'pier' : 'lock';
+      const p = b.off(side === -1 ? 'landing' : 'sluice', a, 138);
+      b.z.marks.set(id, p);
+      b.face('remnantset', R.capstan, { x: p.x + Math.sin(a) * 54, y: p.y - Math.cos(a) * 54 }, a);
+      b.spot('ferry', p, side === -1 ? '水門まで渡る' : '船着き場まで渡る', { id, r: 41 });
+      b.clear.push({ ...p, r: 70 });
+    }
+    const net = b.pt(2870, 2900);
+    b.z.marks.set('fishnet', net);
+    b.face('remnantset', R.fishnet, net, cross, { tag: 'fishnet', low: true });
     // 渡し場と、沼の上の集落。杭の上の家が輪になり、真ん中に沈め場がある。
-    b.face('townmark', 3, { x: ld.x + 40, y: ld.y - 70 }, 1.57); b.put('landing', 0, ld.x - 110, ld.y + 70, 0.2); b.put('wreck', rng.int(0, 4), ld.x + 120, ld.y + 100, rng.range(0, 6.28)); b.ring('flat', 'driftwood', () => rng.int(0, 2), 6, 0.8, false); b.pack('landing', ['zombie*4', 'worm'], { k0: 0.5 }); b.pots('landing', 5);
+    b.face('townmark', 3, { x: ld.x + 40, y: ld.y - 70 }, 1.57); b.put('wreck', rng.int(0, 4), ld.x + Math.sin(cross) * 126, ld.y - Math.cos(cross) * 126, rng.range(0, 6.28)); b.ring('flat', 'driftwood', () => rng.int(0, 2), 6, 0.8, false); b.pack('landing', ['zombie*4', 'worm'], { k0: 0.5 }); b.pots('landing', 5);
     b.c.patch(st.x, st.y, 240, G_VILLAGE, [G_ROAD]);
     // 家はどれも杭の上。道の来ない側は池の縁に張り出し、戸口から真ん中の沈め場へ渡し板を敷く。
     for (let i = 0, k = 0; i < 9; i++) {

@@ -1,4 +1,5 @@
 // 農地と古戦場の四つの場所。
+import { REMNANT as R } from '../../land/remnantset';
 import { FIELDHOLD as H } from '../../land/fieldhold';
 import { seenFrom } from '../arena/view';
 import { down } from './deep';
@@ -142,7 +143,12 @@ export const FIELD: SiteDef = {
     // 畑と農家：父を納屋に閉めた家。
     for (const [dx, dy, w, h, r] of [[-150, -150, 190, 120, 0.1], [90, -175, 170, 110, -0.08], [-120, 170, 210, 120, -0.05], [140, 165, 170, 130, 0.12]] as const) b.field(farm.x + dx, farm.y + dy, w, h, r, true);
     b.face('farm', 1, { x: farm.x + 40, y: farm.y + 30 + (b.dir('farm', 'mill') > 0 ? -110 : 110) }, 1.57, { ruin: 0.3 });
-    b.put('storehouse', 0, farm.x - 190, farm.y + 20, 1.5); b.put('well', 0, farm.x + 90, farm.y + 60);
+    b.put('remnantset', R.barn, farm.x - 190, farm.y + 20, 0, { tag: 'barn' });
+    const door = { x: farm.x - 190, y: farm.y + 68 };
+    b.z.marks.set('latch', door);
+    b.spot('work', door, 'かんぬきを外す（中から物音）', { id: 'barn', r: 34 });
+    b.pack(door, ['gleaner'], { name: '麦刈りハンス', rank: 1, wake: 'barn', guard: 'field/barn' });
+    b.put('well', 0, farm.x + 90, farm.y + 60);
     b.note({ x: farm.x + 96, y: farm.y + 8 }, 'field-farm', ['noticeboard', 0, 0]);
     b.pots('farm', 5); b.pack('farm', ['zombie*2', 'rat*3'], { k0: 0.5 }); b.pack('farm', ['crow*3'], { k0: 0.6 });
     b.packOn('farm', 'cross', 0.6, ['gleaner*2']);
@@ -172,6 +178,12 @@ export const FIELD: SiteDef = {
     const pl = b.stage('plain');
     for (let i = 0; i < 26; i++) { const p = b.spotIn('plain', 0, 1); b.relic(rng.pick(['sword', 'spear', 'helm', 'crow', 'wheel'] as const), p.x, p.y); }
     b.put('landmark', 2, pl.x + 40, pl.y - 60, 0); b.put('wreckcart', 0, pl.x - 200, pl.y + 80, 0.7); b.put('wreckcart', 0, pl.x + 230, pl.y + 110, 2.2);
+    const bow = { x: pl.x - 268, y: pl.y + 9 };
+    b.face('remnantset', R.scorpion, bow, 0, { tag: 'siege' });
+    for (let i = 0; i <= 10; i++) b.clear.push({ x: bow.x + 58 + i * 48, y: bow.y, r: 43 });
+    b.z.marks.set('string', { x: bow.x - 28, y: bow.y });
+    b.z.marks.set('muzzle', { x: bow.x + 56, y: bow.y });
+    b.spot('work', { x: bow.x - 45, y: bow.y }, '据え弩のねじり紐を抜く', { id: 'cord', r: 53 });
     b.pack('plain', ['rat*6', 'skeleton*2'], { k0: 0.1 }); b.pack('plain', ['skeleton*3', 'banner'], { k0: 0.5 }); b.pack('plain', ['dog*3'], { k0: 0.5 }); b.pack('plain', ['gleaner*2', 'horse'], { k0: 0.5 }); b.chest('plain', 1); b.chest('plain', 2);
     b.packOn('plain', 'toswords', 0.5, ['skeleton*3', 'pavise']); b.packOn('mill', 'plain', 0.5, ['zombie*2', 'rat*3']);
     b.pack('cellar', ['zombie*2', 'dog*2'], { k0: 0.3 });
