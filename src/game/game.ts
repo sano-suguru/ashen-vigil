@@ -281,6 +281,7 @@ export class Game {
     this.relics.archery.tick(this, dt);
     this.relics.rites.tick(this, dt);
     this.relics.dead.tick(this, dt);
+    this.relics.hearth.tick(this, dt);
     if (this.relics.earth.pit) this.relics.earth.tick(this, dt);
     if (this.queue.length) { const due = this.queue; let any = false; for (const q of due) { q.t -= dt; if (q.t <= 0) any = true; } if (any) { this.queue = due.filter((q) => q.t > 0); for (const q of due) if (q.t <= 0) q.f(); } }
     if (this.spans.length) { for (const s of this.spans) { s.t -= dt; s.f(); } this.spans = this.spans.filter((s) => s.t > 0); }
@@ -508,10 +509,9 @@ export class Game {
         }
         if (p.kind === 'bell') { if (p.chime?.folded) continue; ringBell(this, p); }
         if (p.kind === 'smoke' && inShape(s, h.x, h.y, 0)) this.heal(this.stats.hp * 0.03);
-        for (const f of this.foesNear(p.x, p.y, p.r + 30)) if (f.state !== 'dead' && f.state !== 'sleep' && inShape(s, f.x, f.y, f.r)) { if (p.hit.ground && f.z > 12 || p.hit.solid && FOES[f.kind].sound === 'ghost') continue; if (p.hit.dmg > 0) {
+        for (const f of this.foesNear(p.x, p.y, p.r + 30)) if (f.state !== 'dead' && f.state !== 'sleep' && inShape(s, f.x, f.y, f.r)) { if (p.hit.ground && f.z > 12 || p.hit.solid && FOES[f.kind].sound === 'ghost' || !this.zone.sees(p.x, p.y, f.x, f.y)) continue; if (p.hit.dmg > 0) {
           // 重なった火や沼は、一つ分だけ焼く。据えた鐘だけは、置いた数だけ鳴る。
           if (p.kind !== 'bell') { if (f.cds[`on.${p.kind}`] > 0) continue; f.cds[`on.${p.kind}`] = p.every * 0.95; }
-          if (p.kind === 'bell' && !this.zone.sees(p.x, p.y, f.x, f.y)) continue;
           hitFoe(this, f, p.kind === 'bell' ? chimeHit(p, f) : { ...p.hit, far: true, stop: 0, quiet: true }, p.x, p.y);
         } else { if (p.hit.oil) f.oil = Math.max(f.oil, p.hit.oil); if (p.hit.slow) f.slow = Math.max(f.slow, p.hit.slow); } }
       } else if (h.dead <= 0 && inShape(s, h.x, h.y, -3) && h.ghost <= 0) {

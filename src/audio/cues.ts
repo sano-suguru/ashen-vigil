@@ -36,6 +36,8 @@ const HANDLING: Record<string, Cue> = {
 };
 const CUES: Record<string, Cue | readonly Cue[]> = {
   inherit: [['chains_step', 0.54, 0.36], ['bell_strike', 0.25, 0.32]], charnel: ['iron_draw', 0.36, 0.27],
+  clayskip: ['pot_break', 0.68, 0.18], hearthring: ['fuse', 0.57, 0.33],
+  wispstep: ['torch_swap', 0.46, 0.17], backsweep: ['crosswind', 0.52, 0.69],
   unlace: [['tension', 0.44, 0.2], ['skeleton_rattle', 0.57, 0.19]], snaprib: ['hit_bone', 0.74, 0.07],
   trade: [['crosswind', 0.39, 0.54], ['exhale', 0.57, 0.33]], pall: ['leaves', 0.44, 0.43],
   briar: ['tension', 0.51, 0.19], bloomThorn: [['leaves', 0.48, 0.28], ['string_snap', 0.56, 0.25]],

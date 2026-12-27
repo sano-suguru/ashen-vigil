@@ -6,6 +6,7 @@ import type { Foe, Hit } from './types';
 import { circle, line, strike } from './combat';
 import { hypot } from '../core/math';
 import { FOES } from './foes';
+import { Hearth } from './hearth';
 import { Revenants } from './revenants';
 import { Rites } from './rites';
 import { Archery } from './archery';
@@ -28,6 +29,7 @@ export class Relics {
   archery = new Archery();
   rites = new Rites();
   dead = new Revenants();
+  hearth = new Hearth();
   walls: RelicWall[] = [];
   swords: Blade[] = [];
   tolls = 0;
@@ -170,19 +172,6 @@ export function relicCast(c: Cast): void {
     } else {
       g.gainSpirit(6); g.buff('credit', 2.3);
     }
-  }
-  if (P.f.has('pyrewalk')) {
-    g.after(0.42, () => {
-      const dx = h.x - x, dy = h.y - y, d = hypot(dx, dy), a = Math.atan2(-dy, -dx);
-      if (d < 12) return;
-      const bx = h.x, by = h.y, seen = new Set<number>();
-      for (let i = 0; i <= 6; i++) g.after(i * 0.055, () => {
-        const px = bx - dx * i / 6, py = by - dy * i / 6;
-        if (g.zone.blocksShot(px, py)) return;
-        strike(g, circle(px, py, 37), { type: 'fire', dmg: wp * 1.2, push: 160, poise: 20, far: true }, { seen, from: { x: bx, y: by } });
-        g.fx({ k: 'blast', x: px, y: py, r: 32, a, type: 'fire' });
-      });
-    });
   }
   if (P.f.has('wings')) wings(c);
 }

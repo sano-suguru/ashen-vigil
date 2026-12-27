@@ -267,32 +267,35 @@ const LIST: Skill[] = [
     } }),
   S({ id: 'torch', name: '火壺', fam: 'fire', desc: '燃える壺を投げ、当たりを焼く。油に落とせば一面が燃え上がる。', cost: 15, cd: 0.5, wind: 0.1, end: 0.34, pose: 'cast', tags: ['aim', 'area'], type: 'fire', mult: 2.7,
     cast(c) {
-      const { g, P } = c;
-      const go = (x0: number, y0: number, x: number, y: number, k: number, hops: number, seen: Set<number>): void => g.lob(x0, y0, x, y, 'firepot', () => {
-        const got = strike(g, circle(x, y, 46 * P.area), hitOf({ ...c, k }, 2.7, { push: 110, poise: 26, burn: 0.6, stop: 2 }), { los: false });
-        g.igniteAt(x, y, 46 * P.area); g.patch('fire', x, y, 40 * P.area, 2.5 * P.dur, hitOf({ ...c, k }, 0.4, { burn: 0.4, poise: 2, push: 0, far: true }), 0.5); g.fx({ k: 'blast', art: 'torch', x, y, r: 46 * P.area, type: 'fire' });
-        if (P.f.has('kiln') && !seen.size) {
-          const nx = x + Math.cos(c.dir) * 75, ny = y + Math.sin(c.dir) * 75;
-          seen.add(-1);
-          if (!g.zone.blocksShot(nx, ny)) go(x, y, nx, ny, k * 0.54, 0, seen);
-        }
-        if (P.f.has('kilnRing') && !seen.size) {
-          const scorched = new Set<number>();
-          for (let i = 0; i < 3; i++) g.after(0.32 + i * 0.19, () => {
-            const r = 102 - 32 * i;
-            strike(g, ring(x, y, r, r - 28), hitOf(c, 1.4, { poise: 22, push: -95, burn: 0.5, far: true }), { seen: scorched });
-            g.fx({ k: 'ring', x, y, r, type: 'fire' });
-          });
-        }
-        for (const f of got) seen.add(f.id);
-        // 飛び移る：まだ焼いていない近くの敵へ、少し弱まって。
-        if (hops > 0) { const f = g.foesNear(x, y, 210).filter((q) => q.state !== 'dead' && !seen.has(q.id)).sort((p, q) => hypot(p.x - x, p.y - y) - hypot(q.x - x, q.y - y))[0]; if (f) go(x, y, f.x, f.y, k * 0.8, hops - 1, seen); }
-      });
-      fan(1 + P.n, 60, (o) => { const a = c.dir + Math.PI / 2; go(c.x, c.y, c.ax + Math.cos(a) * o, c.ay + Math.sin(a) * o, c.k, P.chain, new Set()); });
+      c.g.relics.hearth.throw(c, hitOf(c, 2.7, { push: 110, poise: 26, burn: 0.6, stop: 2 }),
+        hitOf(c, 0.4, { burn: 0.4, poise: 2, push: 0, far: true }),
+        hitOf(c, 1.4, { poise: 22, push: -165, burn: 0.5, far: true }));
     } }),
-  S({ id: 'firewalk', name: '燃え道', fam: 'fire', desc: '油を撒きながら駆け抜け、通った跡を燃やす。', cost: 18, cd: 4, wind: 0.02, end: 0.36, pose: 'dodge', tags: ['move', 'dir', 'patch'], type: 'fire', mult: 0.9,
-    begin(c) { c.g.dash(c.dir, 500, 0.32, 0.2); },
-    cast(c) { const { g, P } = c; for (let i = 0; i < 7; i++) g.after(i * 0.05, () => { const h = g.hero; g.igniteAt(h.x, h.y, 24); g.patch('fire', h.x, h.y, 26 * P.area, 4 * P.dur, hitOf(c, 0.9, { burn: 0.55, poise: 5, push: 0 }), 0.5); }); } }),
+  S({ id: 'firewalk', name: '燃え道', fam: 'fire', desc: '駆け抜けた跡に火を残す。出だしに敵の攻撃をすり抜ける。', cost: 18, cd: 4, wind: 0.02, end: 0.36, pose: 'dodge', tags: ['move', 'dir', 'patch'], type: 'fire', mult: 0.9,
+    begin(c) {
+      const { g, P, x, y, dir } = c, h = g.hero, a = h.act;
+      if (!a) return;
+      const path = [{ x, y }], u = Math.cos(dir), v = Math.sin(dir);
+      const hit = hitOf(c, 0.9, { burn: 0.55, poise: 5, push: 0 });
+      if (P.f.has('pyrewalk')) {
+        const back = hitOf(c, 1.2, { push: 0, poise: 20, burn: 0.38, far: true });
+        g.after(0.42, () => g.relics.hearth.retrace(c, path, back));
+      }
+      a.walk = 0;
+      a.freeAt = 0.32;
+      a.tick = (dt, t) => {
+        if (t < 0.2) h.ghost = Math.max(h.ghost, dt * 1.2);
+        const d = Math.max(0, Math.min(dt, 0.32 - t + dt)) * 500;
+        if (d) g.heroMove(d * u, d * v);
+        const prev = path[path.length - 1];
+        if (hypot(h.x - prev.x, h.y - prev.y) < 21) return;
+        path.push({ x: h.x, y: h.y });
+        g.patch('fire', h.x, h.y, 26 * P.area, 4 * P.dur, hit, 0.5);
+      };
+    },
+    cast(c) {
+      c.g.patch('fire', c.x, c.y, 26 * c.P.area, 4 * c.P.dur, hitOf(c, 0.9, { burn: 0.55, poise: 5, push: 0 }), 0.5);
+    } }),
   S({ id: 'keg', name: '火薬樽', fam: 'fire', desc: '樽を置く。少しして大きく爆ぜる。火が触れればすぐに爆ぜる。', cost: 26, cd: 5, wind: 0.12, end: 0.36, pose: 'cast', tags: ['aim', 'area'], type: 'fire', mult: 7,
     cast(c) {
       const { g, P } = c, loose = P.f.has('loose');

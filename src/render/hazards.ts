@@ -71,6 +71,32 @@ const FLY: Record<string, Fly> = {
   knife: { reach: 20, up: 12, n: 8, fps: 34, draw(s, f) { const at = spin(f / 8); s.line(at(-8), at(-3), INK, 4); s.line(at(-8), at(-3), 0x7a3a2a, 2); s.stroke([{ p: at(-3), w: 4.6 }, { p: at(9), w: 1.6 }], INK); s.stroke([{ p: at(-3), w: 2.8 }, { p: at(9), w: 0.8 }], (_t, e) => STEEL[e > 0.5 ? 2 : 0]); wake(s, -6, 14, f, AIRS, 2); } },
   stick: { reach: 22, up: 18, n: 8, fps: 22, draw(s, f) { const at = spin(f / 8); s.line(at(-11), at(11), INK, 4.4); s.line(at(-11), at(11), WOOD[1], 2.6); s.put(at(11), WOOD[0], 0, 3, 3); } },
   pot: { reach: 14, up: 20, n: 4, fps: 12, draw(s, f) { s.model(potModel(false), [0, 0, -5], f * 1.57); } },
+  // 土の瓶は一度割れて火の入った下半分が跳ねる。
+  clay: { reach: 16, up: 26, n: 8, fps: 26, draw(s, f) {
+    const at = spin(f / 8);
+    s.line(at(-6), at(6), INK, 7, 3);
+    s.line(at(-6), at(6), 0x9b5737, 5, 1.5);
+    s.line(at(-2), at(5), 0xd9945b, 2, 1);
+    s.tongue([0, 0, 1], 8 + f % 4, 4, FIRE, f, -4);
+    s.put([-6 - f, 0, 2], FIRE[1], 0.7, 2);
+  } },
+  nightlight: { reach: 18, up: 32, n: 6, fps: 13, draw(s, f) {
+    s.line([-7, 0, 0], [7, 0, 0], INK, 5);
+    s.line([-6, 0, 0], [6, 0, 0], HOLY[3], 3);
+    s.line([0, 0, -3], [0, 0, 0], HOLY[2], 4);
+    s.put([0, 0, 4], INK, 0, 6, 9);
+    s.put([0, 0, 5], 0xdec793, 0.12, 4, 7);
+    s.put([1, 0, 4], HOLY[0], 0.4, 1, 5);
+    s.tongue([0, 0, 9], 9 + f % 3, 5, WAXFIRE, f, -1 - f % 3);
+  } },
+  backfire: { reach: 25, up: 29, n: 5, fps: 18, draw(s, f) {
+    for (let i = -1; i <= 1; i++) {
+      const x = i ? -6 : 4, h = 16 - f * 2 - Math.abs(i) * 3;
+      s.tongue([x, 10 * i, 0], h, 6, FIRE, i + f + 5, 5 + f);
+      s.line([x - 14, i * 8, 0], [x, i * 10, 1], FIRE[4], 3.1, 1.2);
+      s.put([x + h - 1, i * 9, h + 2], FIRE[1], 0.7);
+    }
+  } },
   firepot: { reach: 16, up: 30, n: 4, fps: 12, draw(s, f) { s.model(potModel(true), [0, 0, -5], f * 1.57); s.tongue([0, 0, 8], 9 + f % 2 * 3, 6, FIRE, rand(f, 3), -0.35); } },
   keg: { reach: 14, up: 26, n: 4, fps: 8, draw(s, f) { s.model(kegModel(), [0, 0, -6], f * 1.57); } },
   rock: { reach: 16, up: 16, n: 4, fps: 10, draw(s, f) { s.puff([0, 0, 0], 8, STONE, 1, 3 + f); s.rim(INK); s.line([-3, 0, 3], [2, 0, -2], STONE[3], 1); } },
@@ -102,7 +128,23 @@ export function patchCel(kind: Patch['kind'], r0: number, id: number, t: number,
   const P = PF[kind], f = Math.floor(t * P.fps + id) % P.n, q = id % 4, r = sizeOf(r0), k = Math.ceil(keep * 4) / 4; if (k <= 0) return null;
   return cel(`patch|${kind}|${r}|${q}|${f}|${k}|${foe ? 1 : 0}`, () => {
     const s = new Sheet(0, r + 6, 4), cut = (X: number, Y: number): boolean => k < 1 && !dith(X, Y, k);
-    if (kind === 'fire') s.plane(0, 0, 0, r + 4, (x, y, X, Y) => { const d = lobe(x, y, r, q); if (d > 1 || cut(X, Y)) return 0; const v = noise(x * 0.16 + 40, y * 0.16 + 40 + f * 0.4, q); if (d > 0.86) return dith(X, Y, 0.7) ? (v > 0.56 ? FIRE[4] + G : 0x1c1310) : 0; return v > 0.7 ? FIRE[2] + G : v > 0.6 ? FIRE[3] + G : v > 0.52 ? FIRE[5] : dith(X, Y, 0.8) ? 0x17110e : 0x241812; }), litter(s, r, q);
+    if (kind === 'fire' && !foe) {
+      // 味方の残り火は鎮火しかけた炭。主人公が踏むと傷を負う火の床と明るさを分ける。
+      s.plane(0, 0, 0, r + 4, (x, y, X, Y) => {
+        const d = lobe(x, y, r, q);
+        if (d > 1 || cut(X, Y)) return 0;
+        const fleck = rand(X, Y, q);
+        if (fleck < 0.11 + 0.64 * d ** 4) return 0;
+        const coals = noise(x * 0.24 + 20, y * 0.24 + 35, q) + fleck * 0.14;
+        if (coals > 0.73) {
+          const spark = noise(x * 0.17 + f * 0.3 + 6, y * 0.18 + 26, q);
+          if (spark > 0.72 && fleck > 0.6) return FIRE[3] + G;
+          return spark > 0.54 ? 0x9b361c : spark > 0.31 ? 0x692416 : 0x43241b;
+        }
+        return coals > 0.56 ? 0x482a1f : coals > 0.35 ? 0x30241b : 0x251d18;
+      });
+      litter(s, r, q);
+    } else if (kind === 'fire') s.plane(0, 0, 0, r + 4, (x, y, X, Y) => { const d = lobe(x, y, r, q); if (d > 1 || cut(X, Y)) return 0; const v = noise(x * 0.16 + 40, y * 0.16 + 40 + f * 0.4, q); if (d > 0.86) return dith(X, Y, 0.7) ? (v > 0.56 ? FIRE[4] + G : 0x1c1310) : 0; return v > 0.7 ? FIRE[2] + G : v > 0.6 ? FIRE[3] + G : v > 0.52 ? FIRE[5] : dith(X, Y, 0.8) ? 0x17110e : 0x241812; }), litter(s, r, q);
     else if (kind === 'oil') { // 飴色の縁、褐色の面、流れに沿って巻く艶と虹の膜。黒一色の面にすると、地に開いた穴に見える
       s.plane(0, 0, 0, r + 4, (x, y, X, Y) => { const d = lobe(x, y, r, q); if (d > 1 || cut(X, Y)) return 0; const u = noise(x * 0.045 + 20, y * 0.045 + 20, q) * 5 + f * 0.12, v = noise(x * 0.07 + Math.sin(u) * 0.9 + 30, y * 0.07 + Math.cos(u) * 0.9 + 30, q + 4), band = Math.abs(((v * 7) % 1) - 0.5); if (d > 0.95) return dith(X, Y, 0.7) ? 0x6e4a24 : 0; if (d > 0.88) return y < 0 ? 0x7a5630 : 0x4a3018; if (v > 0.68 && band < 0.1) return 0xa88450; if (v > 0.6 && band < 0.22) return 0x5e452b; if (v < 0.36 && band < 0.12) return [0x5c4a70, 0x3c6068, 0x6c5a30][Math.floor(v * 23) % 3]; return v > 0.5 ? 0x3a2817 : 0x291c11; });
       for (let i = 0; i < 7; i++) { const a = i * 0.9 + q, d = r * (0.98 + 0.12 * rand(i, q, 3)), k = 2 * rand(i, q, 4); const [X, Y] = s.at([Math.cos(a) * d, Math.sin(a) * d, 0]); const w = 2 + Math.round(k * 1.6); for (let v = -2; v <= 2; v++) for (let u = -w; u <= w; u++) if (Math.hypot(u / w, v / 2.2) <= 1) s.dot(Math.round(X) + u, Math.round(Y) + v, v < 0 ? 0x7a5630 : 0x291c11); } }
