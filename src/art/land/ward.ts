@@ -1,0 +1,138 @@
+import { VoxelModel, board, blue, bone, brass, dark, disc, flameCup, gold, grey, hh, ink, iron, leather, line, loop, paper, red, rope, step, vessel, white, wood } from './daily';
+import { CREAM, SLATE, col, drape, shade, VERDI } from './parts';
+
+function hides() {
+  const m = new VoxelModel(37, 19, 33);
+  for (const x of [3, 32]) {
+    m.box(x, 6, 0, x + 2, 8, 32, wood);
+    m.beam([x, 7, 17], [x, 16, 0], 1.3, dark);
+  }
+  for (const z of [3, 29]) m.box(2, 7, z, 34, 9, z + 1, board);
+  for (let z = 6; z < 28; z++) {
+    const u = z < 10 || z > 24, r = Math.round(9 + 2 * Math.cos(z * 0.6)) + (u ? 2 : 0);
+    for (let x = -r; x <= r; x++) {
+      if (u && Math.abs(x) < 6) continue;
+      const c = Math.abs(x) >= r - 1 ? 0x8e5533 : x < -1 ? 0x582f22 : 0x663825;
+      m.put(x + 18, 10, z, shade(c, 0.82 + 0.27 * hh(x, 0, z)));
+    }
+    if (z % 4 === 2) for (const v of [-1, 1]) rope(m, [18 + r * v, 10, z], [18 + v * 14, 9, z - 1], 0.9);
+  }
+  m.box(1, 8, 18, 6, 11, 24, paper); m.box(2, 12, 21, 6, 12, 22, dark);
+  return m;
+}
+
+function scroll() {
+  const m = new VoxelModel(41, 27, 26);
+  step(m, 2, 3, 35, 15, 8);
+  for (const y of [6, 17]) {
+    m.beam([4, y, 16], [32, y, 16], 2.95, paper);
+    for (const x of [3, 33]) {
+      m.box(x, y - 1, 8, x + 1, y + 1, 18, wood);
+      m.put(x, y + 2, 16, gold);
+    }
+  }
+  m.box(6, 6, 18, 31, 18, 18, paper);
+  for (let y = 7; y < 17; y += 2) {
+    for (let x = 7; x < 26; x++) if (x !== 12 && hh(x, y, 0) < 0.78) m.put(x, y, 19, ink);
+    if (y < 15) m.box(28, y, 19, 29, y, 19, red);
+  }
+  m.box(36, 7, 9, 38, 10, 12, iron);
+  line(m, [[37, 8, 11], [38, 10, 19], [33, 11, 24]], 0.73, bone);
+  drape(m, 14, 20, 29, 21, 17, 14, (u, v) => u + v > 1.3 ? 0x562d24 : 0xada37f, 13, 0.43, 0.14);
+  return m;
+}
+
+function physic() {
+  const m = new VoxelModel(34, 22, 30);
+  step(m, 1, 4, 30, 13, 9);
+  for (const x of [2, 29]) m.box(x, 3, 0, x + 1, 6, 26, wood);
+  for (const z of [14, 21]) {
+    m.box(2, 2, z, 30, 8, z + 1, board);
+    for (const x of [6, 11, 16, 23, 26]) {
+      const f = x > 23 ? leather : x % 2 ? grey : col(VERDI);
+      m.cyl(x, 6, z + 2, z + 4, 1.6, f); m.cyl(x, 6, z + 5, z + 5, 0.8, f);
+      m.put(x, 6, z + 6, 0xb8a273); m.put(x, 8, z + 3, 0xd5c592);
+    }
+  }
+  vessel(m, 22, 13, 10, 3.9, 3, white, 0x512324); m.beam([22, 13, 11], [27, 16, 16], 0.9, bone);
+  m.box(5, 10, 10, 13, 17, 11, white);
+  for (const x of [6, 10]) m.cyl(x, 13, 12, 12, 1.52, leather);
+  return m;
+}
+
+function crown() {
+  const m = new VoxelModel(41, 43, 33);
+  // 片方の鎖だけが残った燭台。落ちた側の蝋は床で固まっている。
+  disc(m, [20, 21, 8], 16, [0.21, 0.32, 1], (u, v, r) => r > 0.87 || Math.abs(Math.sin(Math.atan2(v, u) * 3)) * r < 0.074 ? 0x725031 : 0, 1.32);
+  for (let i = 0; i < 12; i++) {
+    const a = 0.524 * i, x = Math.round(20 + 14 * Math.cos(a)), y = Math.round(21 + 14 * Math.sin(a)), z = Math.round(8 - (x - 20) * 0.21 - (y - 21) * 0.32);
+    m.cyl(x, y, z, z + 3, 1.37, brass);
+    if (z < 6) m.beam([x, y, z + 2], [x + 4, y + 5, 1], 1.08, paper);
+    else m.cyl(x, y, z + 3, z + i % 4 + 6, 1, paper);
+  }
+  for (let i = 0; i < 5; i++) loop(m, 8 + i * 2, 15, 14 + i * 3, 2.4, iron);
+  m.ell(29, 34, 0, 8, 5, 1.3, paper);
+  return m;
+}
+
+function die() {
+  const m = new VoxelModel(35, 25, 34);
+  step(m, 2, 3, 30, 17, 8);
+  for (const x of [7, 26]) m.box(x, 8, 8, x + 2, 13, 23, iron);
+  m.cyl(18, 12, 9, 11, 4, grey);
+  m.cyl(18, 12, 12, 12, 2, brass);
+  m.box(6, 8, 21, 29, 14, 24, dark);
+  m.cyl(18, 12, 15, 28, 2, iron);
+  for (let i = 0; i < 6; i++) m.box(16, 10, 16 + i * 2, 20, 14, 16 + i * 2, brass);
+  m.box(3, 11, 28, 32, 13, 29, board);
+  for (const x of [3, 32]) m.ell(x, 12, 29, 2.6, 2.6, 2.6, iron);
+  for (let i = 0; i < 12; i++) m.cyl(6 + hh(i, 0, 0) * 21, 15 + i % 5, 9, 9 + i % 3, 1.4, i % 5 === 0 ? white : brass);
+  m.beam([5, 5, 19], [12, 7, 16], 0.72, dark);
+  return m;
+}
+
+function slate() {
+  const m = new VoxelModel(43, 22, 32);
+  for (const x of [5, 36]) {
+    m.box(x, 11, 0, x + 1, 13, 29, wood);
+    m.beam([x, 12, 21], [x, 2, 0], 1, dark);
+  }
+  m.box(2, 7, 8, 40, 11, 30, board); m.box(4, 11, 10, 38, 12, 28, col(SLATE));
+  for (const x of [6, 23]) {
+    m.box(x, 13, 15, x, 13, 25, white); m.box(x + 10, 13, 15, x + 10, 13, 25, white);
+    m.box(x - 1, 13, 24, x + 11, 13, 24, bone);
+    for (let j = 0; j < 5; j++) m.box(x + 2 + j * 2, 13, 18 + j % 2 * 2, x + 2 + j * 2, 13, 24, white);
+    if (x === 23) m.box(x + 2, 13, 17, x + 7, 13, 23, grey);
+  }
+  m.box(1, 13, 8, 40, 16, 9, dark); m.box(27, 15, 10, 32, 15, 10, bone);
+  return m;
+}
+
+function boiler() {
+  const m = new VoxelModel(35, 32, 31);
+  for (const [x, y] of [[4, 19], [29, 5], [26, 24]]) {
+    m.beam([x, y, 0], [17, 16, 29], 1.17, wood);
+    flameCup(m, 17 + (x - 17) * 0.35, 16 + (y - 16) * 0.45, 0);
+  }
+  vessel(m, 17, 16, 5, 10.7, 10, iron, 0x978e78);
+  for (const dx of [-1, 1]) line(m, [[17 + dx * 10, 16, 13], [17 + dx * 8, 16, 20], [17, 16, 23]], 0.89, grey);
+  rope(m, [17, 16, 23], [17, 16, 30], 0, iron);
+  drape(m, 13, 26, 21, 27, 15, 11, (_u, t) => t > 0.78 ? 0x86654d : CREAM[0], 5, 0.85, 0.06);
+  m.ell(17, 23, 15, 4.4, 4.1, 1.6, paper);
+  return m;
+}
+
+function cradle() {
+  const m = new VoxelModel(42, 28, 18);
+  step(m, 1, 3, 37, 19, 5, dark);
+  for (const x of [6, 31]) m.box(x, 4, 6, x + 1, 20, 11, wood);
+  m.box(5, 3, 6, 34, 5, 12, board); m.box(5, 19, 6, 34, 21, 12, board);
+  m.box(8, 6, 6, 30, 18, 6, blue);
+  m.ell(25, 13, 8, 4, 5, 1.3, grey);
+  m.box(0, 23, 6, 40, 25, 7, paper);
+  for (let x = 1; x < 40; x += 2) m.box(x, 24 - (x % 8 === 1 ? 1 : 0), 8, x, 25, 8, ink);
+  line(m, [[6, 6, 13], [5, 12, 15], [5, 20, 12]], 0.8, brass);
+  return m;
+}
+
+export const CITY_OBJECTS = { hides, scroll, physic, crown, die, slate, boiler, cradle };

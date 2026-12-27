@@ -1,0 +1,8 @@
+// 生活の痕跡。調べる品と、同じ文書の別の手掛かりを離して置けるようにする。
+export const REMNANT = {
+  picker: 0, nailed: 1, balance: 2, sorting: 3, collars: 4, yoke: 5, comb: 6, repairs: 7,
+  eel: 8, boots: 9, mouths: 10, kennel: 11, salt: 12, alarm: 13, taper: 14, pelts: 15,
+  keys: 16, folded: 17, bread: 18, dolls: 19, clappers: 20, lasts: 21, tally: 22, compass: 23,
+  hides: 24, scroll: 25, physic: 26, crown: 27, die: 28, slate: 29, boiler: 30, cradle: 31,
+} as const;
+export const REMNANT_N = Object.keys(REMNANT).length;

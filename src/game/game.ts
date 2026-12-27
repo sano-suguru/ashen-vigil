@@ -130,6 +130,18 @@ export class Game {
   lastIntent: Intent = { ...NO_INTENT };
   readonly heroFlow = new Flow(false, 1100);
   readonly hordeFlow = new Flow(true, 60000);
+  /** 合図の度に一枚だけ。誘われた者同士で道を共有する。 */
+  readonly baitFlow = new Map<number, Flow>();
+  trailTo(x: number, y: number): number {
+    const k = this.zone.cellOf(x, y);
+    if (!this.baitFlow.has(k)) {
+      const flow = new Flow(false, 5200);
+      const p = this.zone.near(x, y, 6);
+      flow.begin(this.zone, p.x, p.y);
+      this.baitFlow.set(k, flow);
+    }
+    return k;
+  }
   private readonly events: Fx[] = [];
   /** 画面に出す短い知らせ。 */
   notes: { text: string; kind: string }[] = [];
@@ -150,6 +162,8 @@ export class Game {
   private mech: Mech | undefined;
   /** 仕掛けの途中の様子（時間・波の数など。区画を出ると消える）。 */
   mechState: Record<string, number> = {};
+  /** 走る荷車や流れる足場など、地形の中で位置の変わる物。 */
+  movingProps: { x: number; y: number; kind: string; v: number; dir: number }[] = [];
   /** 頼まれた相手を立たせた時の zoneStamp。倒れて起き上がるまでの間に、もう一人立たせない。 */
   readonly stood: Record<string, number> = {};
 
@@ -182,7 +196,7 @@ export class Game {
     this.waking.clear();
     this.toggles = {}; this.parry = null; this.onWardBreak = null; this.works = {}; this.boss = null; this.near = null; this.recall = 0;
     for (const k of ['glow', 'stitch', 'bellrope', 'kindled', 'kindling', 'bloodBlade', 'wire', 'rewind', 'conduit', 'emberTrail', 'echo']) delete h.buffs[k];
-    this.heroFlow.reset(); this.hordeFlow.reset();
+    this.heroFlow.reset(); this.hordeFlow.reset(); this.baitFlow.clear();
     for (const k of this.used) this.bins[k].length = 0;
     this.used.length = 0;
     const p = z.marks.get(at) ?? z.mark('in'), q = z.near(p.x, p.y, 6);
@@ -192,7 +206,7 @@ export class Game {
     this.populate();
     if (this.lost?.zone === id) this.drops.push({ id: this.nextId(), x: this.lost.x, y: this.lost.y, t: 0, n: 0, key: 'lost' });
     for (const q of this.named[id] ?? []) this.drops.push({ id: this.nextId(), ...q, t: 0, key: 'remains' });
-    this.mech = mechOf(z.id); this.mechState = {};
+    this.mech = mechOf(z.id); this.mechState = {}; this.movingProps = [];
     onZoneEnter(this);
     this.zoneStamp++;
     this.heroFlow.begin(z, h.x, h.y); this.heroFlow.step(z, 1e9);
@@ -263,6 +277,7 @@ export class Game {
     hf.step(this.zone, 2600);
     if (this.horde) { const lf = this.hordeFlow; if (!lf.busy && lf.stamp !== this.zone.navStamp) lf.begin(this.zone, this.horde.x, this.horde.y); lf.step(this.zone, 2600); }
     this.mech?.tick?.(this, dt);
+    for (const f of this.baitFlow.values()) if (f.busy) f.step(this.zone, 1800);
     tickHunts(this);
     updateFoes(this, dt);
     this.updateAllies(dt);
@@ -404,6 +419,7 @@ export class Game {
       end ||= stopped;
       if (!end && reflectShot(this, s)) continue;
       if (!stopped && s.team === 'hero') {
+        this.mech?.blow?.(this, circle(s.x, s.y, s.r), s.hit);
         for (const f of this.foesNear(s.x, s.y, s.r + 30)) {
           if (f.state === 'dead' || f.hidden || s.seen.has(f.id)) continue;
           const weak = GIANTS[f.kind] && jointHit(f, circle(s.x, s.y, s.r), px, py);
@@ -732,6 +748,7 @@ export class Game {
     for (const p of this.zone.posts) { if (p.flat) continue; const dx = p.x - x, dy = p.y - y, d = dx * c + dy * n; if (d > 0 && d < reach && Math.abs(-dx * n + dy * c) < w + (p.r || 14) && (!best || d < best.d)) best = { p, d }; }
     return best;
   }
+  landHit(s: Shape, h: Hit): void { this.mech?.blow?.(this, s, h); }
   breakPots(s: Shape): void {
     const z = this.zone;
     for (let i = z.pots.length - 1; i >= 0; i--) {
@@ -780,6 +797,7 @@ export class Game {
     this.fx({ k: 'bossreset', x: f.x, y: f.y });
   }
   onFoeDead(f: Foe): void {
+    this.mech?.dead?.(this, f);
     if (f.hunt) huntDown(this, f);
     if (f.rank === 3 && f.boss) { this.tally.bosses++; onBossDead(this, f); this.boss = null; for (const q of this.foes) if (q !== f && q.pack === f.pack && q.state !== 'dead') { q.hp = 0; q.state = 'dead'; this.fx({ k: 'vanish', x: q.x, y: q.y }); } this.patches = this.patches.filter((p) => p.team !== 'foe'); this.tells = []; }
     if (f.rank === 2 && !f.horde) { const q = { x: f.x, y: f.y, n: f.level }; (this.named[this.zone.id] ??= []).push(q); this.drops.push({ id: this.nextId(), ...q, t: 0, key: 'remains' }); }

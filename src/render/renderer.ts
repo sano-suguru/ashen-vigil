@@ -14,6 +14,7 @@ import { B_ASH, B_FOREST, B_HIGH, B_SWAMP } from '../world/terrain';
 import type { ModelName } from '../art/models';
 import type { Sprite } from '../art/kinds';
 import { beginFrame, clearFigures } from '../art/figures';
+import { traces } from './traces';
 import { barrierCel, buriedBlade } from './relic-art';
 import { Post, fogMap } from './post';
 import { Camera, inView } from './camera';
@@ -231,6 +232,7 @@ export class Renderer {
     pm('地面');
     this.gatherBridges(view);
     this.fx.drawGround(ctx, p.emission, cam, this.nrmK, dk);
+    traces(g, this.post.scene, this.cam, px);
     this.drawPatches(g, px, v.time);
     if (!v.scenery) drawOmens(ctx, p.emission, cam, this.nrmK, dk, g.tells, { all: this.allTells, glow: this.fx.glow, hidden: (t) => this.veiled(g, t) });
     if (v.ghost) this.drawGhostRange(v, px);
@@ -339,6 +341,7 @@ export class Renderer {
       this.pushModel(out, p.kind as ModelName, p.variant, p.x, p.y, p.rot ?? 0, q.scale, p.ruin ?? 0, hk, prefetch, p.flat);
     }
     for (const p of z.pots) if (inView(view, p.x, p.y, 20)) this.pushModel(out, p.kind as ModelName, p.variant, p.x, p.y, p.rot ?? 0, 1, 0, hk, prefetch);
+    for (const p of g.movingProps) if (inView(view, p.x, p.y, 95)) this.pushModel(out, p.kind as ModelName, p.v, p.x, p.y, p.dir, propScale(p.kind, p.v), 0, hk, prefetch);
     this.collectSpots(g, view, out, hk, v);
     if (z.id === 'home') for (const b of g.structs) if (inView(view, b.x, b.y, 170)) this.pushStruct(out, b, hk, v.time);
     if (v.ghost) { const q = v.ghost, d = BUILDS[q.kind]; out.push({ key: cam.flatY(q.x, q.y), draw: () => { this.normals = false; this.model(this.structModel(q.kind), d.variant, q.x, q.y, cam.angle + q.rot, 0, 1, propScale(d.model), q.ok ? 0.75 : 0.35); this.normals = true; } }); }
@@ -383,9 +386,10 @@ export class Renderer {
         continue;
       }
       if (!s.look) continue;
+      if (!shown && (s.kind === 'work' || s.kind === 'handle')) continue;
       if (!shown && !used && s.kind !== 'post') continue;
       const [m, lv, rot] = s.look, variant = m === 'chest' && used ? lv + 2 : lv;
-      this.pushModel(out, m as ModelName, variant, s.x, s.y, rot, propScale(m), 0, hk, false);
+      this.pushModel(out, m as ModelName, variant, s.x, s.y, rot, propScale(m, variant), 0, hk, false);
       if (s.kind === 'post' && g.flags[`post:${s.data}`] === 1) out.push({ key: cam.flatY(s.x, s.y) + 0.2, draw: () => this.flame(s.x, s.y, m === 'brazier' ? BRAZIER_FIRE_Z[lv] : 20, v.time, 1.6) });
       if (used && s.kind === 'light') out.push({ key: cam.flatY(s.x, s.y) + 0.2, draw: () => this.flame(s.x, s.y, m === 'brazier' ? BRAZIER_FIRE_Z[lv] : 14, v.time, 1.7) });
     }
@@ -608,6 +612,12 @@ export class Renderer {
   }
   private drawPatches(g: Game, px: number, time: number): void {
     const { cam } = this, ctx = this.post.scene;
+    if (g.zone.id === 'chapeldeep') for (let i = 0; i < 11; i++) {
+      const p = g.zone.mark('oil' + i);
+      if (!g.flags['chapeldeep/ash' + i] && Math.hypot(p.x - g.hero.x, p.y - g.hero.y) < 728) {
+        this.stamp(patchCel('oil', 78, i, time, 1, false), p.x, p.y);
+      }
+    }
     for (const p of g.patches) { const life = Math.min(1, p.t * 5) * Math.min(1, (p.life - p.t) * 2); this.stamp(patchCel(p.kind, p.r, p.id, time, life, p.team === 'foe'), p.x, p.y); if (p.kind === 'rot' && Math.random() < 0.06) this.fx.fume(p.x, p.y, 2, 1, [120, 136, 62], p.r * 0.8); }
     // 二本を結ぶ糸はたわんで見える。先に刺した杭は、まだ糸がない間も目印になる。
     if (g.buffed('wire')) this.stamp(stuckCel(cam.angle), g.works.wireX, g.works.wireY, 0, 0.85);

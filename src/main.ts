@@ -248,6 +248,7 @@ function sound(g: Game, dt: number): void {
   lightT -= dt;
   const undead: Undead[] = g.foes.filter((f) => !f.hidden && f.state !== 'dead').map((f) => ({ id: f.id, kind: f.kind, x: f.x, y: f.y, heading: f.heading, moving: f.moving, deadT: 0, lurk: f.state === 'sleep' && dk < 0.5 }));
   audio.update({
+    earsCovered: z.id === 'abbeymid' && !!g.flags['abbeymid/wax'] && !g.flags['abbeymid/bare'],
     night: z.indoor ? 0.6 : dk, weather: renderer.weather, biome: z.terrain.biome[z.cellOf(h.x, h.y)], winter: z.snow > 0, dawn: Math.max(0, 1 - g.time / 60), dayT: g.time, dayLen: DUSK, calm: h.dead > 0,
     threat: Math.min(1, near / 14 + (g.horde ? 0.4 : 0) + (g.boss ? 0.6 : 0)), groans: groanSources(undead, h.x, h.y, 120, pan), water: waterSound(z, h.x, h.y, pan, (r, i) => z.rivers[r]?.pts[i]?.v ?? 0.5), indoors: z.indoor, paused: ui.open,
   }, dt);

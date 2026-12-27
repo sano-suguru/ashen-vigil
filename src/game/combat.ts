@@ -49,6 +49,7 @@ export function strike(g: Game, s: Shape, hit: Hit, o: { max?: number; seen?: Se
   }
   if (o.max !== undefined && out.length > o.max) { out.sort((a, b) => hypot(a.x - s.x, a.y - s.y) - hypot(b.x - s.x, b.y - s.y)); out.length = o.max; }
   for (const f of out) { o.seen?.add(f.id); hitFoe(g, f, !hit.far && jointHit(f, s, fx, fy) ? openJoint(g, f, hit) : hit, fx, fy); }
+  if (!hit.hazard) g.landHit(s, hit);
   g.breakPots(s);
   return out;
 }
@@ -58,7 +59,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (f.state === 'dead' || f.hidden) return 0;
   const def = FOES[f.kind], st = g.stats, dir = Math.atan2(f.y - fy, f.x - fx);
   if (f.immune > 0) { g.fx({ k: 'clang', x: f.x, y: f.y, z: 16, a: dir }); return 0; }
-  h = contact(g, f, h, dir);
+  if (!h.hazard) h = contact(g, f, h, dir);
   let k = 1 + (f.cds.shatter > 0 ? Math.max(0, def.weak?.[h.type] ?? 0) : def.weak?.[h.type] ?? 0);
   // 盾や門扉は、正面からの一打を受け止める。背か、崩れた時に通る。
   if (!h.bypass && !(f.cds.shatter > 0) && f.guard > 0 && f.state !== 'stagger') {
@@ -71,14 +72,14 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (f.mark > 0) edge += 0.2;
   if (h.type === 'fire' && f.oil > 0) edge += 0.5;
   if (f.oil > 0 && g.flag('oildmg')) edge += 0.25;
-  if (g.flag('fardmg')) edge += 0.25 * Math.max(0, Math.min(1, (hypot(f.x - g.hero.x, f.y - g.hero.y) - 60) / 260));
+  if (!h.hazard && g.flag('fardmg')) edge += 0.25 * Math.max(0, Math.min(1, (hypot(f.x - g.hero.x, f.y - g.hero.y) - 60) / 260));
   k *= edge;
   if (!(f.cds.shatter > 0) && f.traits.includes('hard') && h.type !== 'blunt') k *= 0.75;
   if (f.traits.includes('unquiet') && h.type === 'holy') k *= 1.4;
   if (f.traits.includes('warded')) k *= 0.8;
   // 悔悛者の伏せた盾は近くの列を守る。仲間が何人いても一人分。崩すか、輪の外に誘い出す。
   if (!h.bypass && f.cds.shelter > 0 && f.kind !== 'penitent' && f.rank < 3) k *= 0.61;
-  const crit = duelHit(g, h, f) || g.rng.next() < (h.crit ?? 0) + (h.far ? 0 : st.crit / 100) + (f.state === 'stagger' ? g.flag('stagcrit') * 0.2 : 0) + (f.root > 0 ? g.flag('snare-crit') * 0.35 : 0);
+  const crit = !h.hazard && (duelHit(g, h, f) || g.rng.next() < (h.crit ?? 0) + (h.far ? 0 : st.crit / 100) + (f.state === 'stagger' ? g.flag('stagcrit') * 0.2 : 0) + (f.root > 0 ? g.flag('snare-crit') * 0.35 : 0));
   if (crit) k *= 1.6 + st.critDmg / 100;
   let dmg = Math.max(1, h.dmg * k * g.rng.range(0.93, 1.07));
   // 通常の一撃は、すべてが重なっても3桁に収める（設計書「戦い」）。頭打ちにはせず、伸びを緩める。
@@ -88,6 +89,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (!h.quiet) { f.hitT = 0.16; f.stop = Math.max(f.stop, h.stop ?? 0); }
   const big = dmg > f.max * 0.25 || crit;
   if (!h.quiet) g.fx({ k: 'hit', x: f.x, y: f.y, z: 14 * f.scale, a: dir, n: dmg, type: h.type, r: big ? 1 : 0, id: f.id, text: f.kind });
+  if (f.bait && !h.hazard) f.cds.bait = 0;
   if (f.state === 'sleep') g.wake(f);
   const resist = GIANTS[f.kind] ? 0.32 : f.rank === 3 ? 0.12 : f.rank === 2 ? 0.35 : f.rank === 1 ? 0.6 : 1;
   if (h.push && !def.rooted && f.immune <= 0) { const p = h.push * resist / Math.max(0.6, f.r / 7); f.vx += Math.cos(dir) * p; f.vy += Math.sin(dir) * p; }
@@ -100,13 +102,15 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (h.mark) f.mark = Math.max(f.mark, h.mark);
   // 強い者は、崩れている間は体勢を削られず、立ち直ってからもしばらく踏みとどまる。続けて打つだけで、技を一つも出せないまま終わらせない。
   if (f.hp > 0 && f.immune <= 0 && !((f.rank >= 2 || GIANTS[f.kind]) && (f.state === 'stagger' || (f.cds.steady ?? 0) > 0))) {
-    f.poise -= (h.poise ?? 0) * (1 + st.poiseDmg / 100);
+    f.poise -= (h.poise ?? 0) * (h.hazard ? 1 : 1 + st.poiseDmg / 100);
     if (f.poise <= 0) stagger(g, f);
   }
   if (h.leech || (st.leech > 0 && !h.far)) g.heal(Math.min(dmg, f.max) * ((h.leech ?? 0) + (h.far ? 0 : st.leech / 100)) * drainK(g.level), true);
-  struck(g, f, h);
-  h.onHit?.(g, f, dmg);
-  onHeroHit(g, f, h, dmg, crit);
+  if (!h.hazard) {
+    struck(g, f, h);
+    h.onHit?.(g, f, dmg);
+    onHeroHit(g, f, h, dmg, crit);
+  }
   if (f.hp <= 0) kill(g, f, h, dir);
   return dmg;
 }
@@ -128,7 +132,7 @@ export function kill(g: Game, f: Foe, h: Hit, dir: number): void {
   f.hp = 0; f.state = 'dead'; f.deadT = 0; f.hitDir = dir;
   g.fx({ k: 'kill', x: f.x, y: f.y, a: dir, id: f.id, text: f.kind, r: f.rank, type: h.type, n: h.push ?? 0 });
   h.onKill?.(g, f);
-  onHeroKill(g, f, h);
+  if (!h.hazard) onHeroKill(g, f, h);
   foeDied(g, f);
 }
 

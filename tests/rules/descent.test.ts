@@ -1,0 +1,169 @@
+import { expect, test } from 'vitest';
+import { Game } from '../../src/game/game';
+import { circle, kill, strike } from '../../src/game/combat';
+import { spotShown, useSpot, usablePortal } from '../../src/game/spots';
+import { mechOf } from '../../src/game/mechanisms';
+import { angle, dist, flag, mark, spot } from '../../src/game/paths/wayside';
+import { saveGame, loadGame } from '../../src/game/save';
+import { run } from '../helpers/game';
+
+function enter(id: string, seed = 42) {
+  const g = new Game({ seed });
+  g.enter(id); g.hero.ghost = 0; g.time = 120;
+  // 一撃で倒れないようにし、敵と時間は通常通り動かす。
+  g.hero.ward = 100000; g.hero.wardT = 600;
+  return g;
+}
+function here(g: Game, id: string) {
+  const p = mark(g, id);
+  g.hero.x = p.x; g.hero.y = p.y;
+  return p;
+}
+function tap(g: Game, id: string) {
+  const p = spot(g, id);
+  expect(p, id).toBeTruthy();
+  expect(spotShown(g, p), id).toBe(true);
+  g.hero.x = p.x; g.hero.y = p.y; useSpot(g, p);
+}
+const hidden = (g: Game, id: string) => !spotShown(g, spot(g, id));
+const guard = (g: Game) => g.foes.find(f => f.hp > 0 && f.name && g.zone.packs[f.pack - 1]?.name);
+
+const stairs = (g: Game) => usablePortal(g, g.zone.portals.find(p => p.to.endsWith('deep'))!);
+const reload = (g: Game) => loadGame(JSON.parse(JSON.stringify(saveGame(g))))!;
+
+function finish(g: Game) {
+  const f = guard(g)!;
+  kill(g, f, { type: 'cut', dmg: 10000 }, 0);
+  if (f.traits.includes('unquiet')) {
+    expect(stairs(g)).not.toBe('');
+    run(g, 106);
+    const again = guard(g)!;
+    expect(again.cds.risen).toBeGreaterThan(0);
+    kill(g, again, { type: 'cut', dmg: 10000 }, 0);
+  }
+}
+test('横穴の端は待ち伏せを起こさず通れる。真ん中の穴に踏み込むと背後も塞がる', () => {
+  const g = enter('gallowsmid');
+  for (const id of ['a', 'd', 'y', 'z']) { here(g, id); run(g, 3); }
+  expect(stairs(g)).toBe(''); expect(guard(g)).toBeUndefined();
+  here(g, 'edge'); run(g, 3);
+  expect(guard(g)?.rank).toBe(2);
+  const ambush = (h: Game) => new Set(h.foes.filter(f => h.zone.packs[f.pack - 1]?.wake === 'pit').map(q => q.pack));
+  expect(ambush(g).size).toBe(3);
+  expect(ambush(reload(g)).size).toBe(3);
+});
+
+test('水牢では水が引く時を待つ、鎖を絡ませる、番人を討つのいずれでも階段が現れる', () => {
+  const g = enter('fortmid');
+  here(g, 'reach'); run(g, 80);
+  expect(g.mechState.high).toBe(1); expect(stairs(g)).toContain('水');
+  g.mechState.t = 9; here(g, 'reach'); run(g, 1);
+  expect(stairs(g)).toBe(''); expect(stairs(reload(g))).toBe('');
+  const dam = enter('fortmid', 11); tap(dam, 'plug'); expect(stairs(dam)).toBe('');
+  const f = enter('fortmid', 17); finish(f); expect(stairs(f)).toBe('');
+});
+
+test('従軍の旗を裂くと部隊の違う者だけが斬り合う。番人の一団を倒すまでは下りられない', () => {
+  const g = enter('swordsmid'), captain = guard(g)!, other = g.foes.find(q => q.pack !== captain.pack)!;
+  const p = mark(g, 'c');
+  g.foes = [captain, other];
+  const together = () => {
+    captain.x = p.x; captain.y = p.y; other.x = p.x + 35; other.y = p.y;
+  };
+  together(); tap(g, 'seam');
+  expect(stairs(g)).toContain(captain.name);
+  const before = other.hp;
+  g.tick = 29; mechOf('swordsmid')!.tick!(g, 0.01);
+  expect(other.hp).toBeLessThan(before); expect(captain.hp).toBeLessThan(captain.max);
+  finish(g); expect(stairs(g)).toBe('');
+});
+
+test('橋の塔は左右から射かける。火の攻撃は遠くから火薬樽に届き、次の射撃が止まる', () => {
+  const g = enter('bridgemid'), p = spot(g, 'oil');
+  here(g, 'c'); run(g, 76); expect(g.tells.some(t => t.omen === 'track')).toBe(true);
+  const s = circle(p.x, p.y, 12);
+  strike(g, s, { type: 'blunt', dmg: 6 }); expect(hidden(g, 'oil')).toBe(false);
+  strike(g, s, { type: 'fire', dmg: 6 }); expect(hidden(g, 'oil')).toBe(true);
+  const n = g.mechState.turn; g.foes = []; run(g, 260);
+  expect(g.mechState.turn).toBe(n); expect(g.tells).toHaveLength(0);
+});
+
+test('耳栓で鐘の打撃を防げる。外すとまた水の波が来る', () => {
+  const g = enter('abbeymid'); g.foes = [];
+  tap(g, 'wax'); here(g, 'c'); run(g, 65);
+  expect(g.tells.some(t => t.omen === 'safe')).toBe(true);
+  run(g, 220);
+  const a = g.hero.ward;
+  tap(g, 'bare'); const c = here(g, 'c'); g.hero.x = c.x + 93;
+  g.mechState.bell = 0; run(g, 15); expect(g.tells.some(t => t.omen === 'water')).toBe(true);
+  run(g, 58); expect(g.hero.ward).toBeLessThan(a);
+});
+
+test('帳場を通す経路と裏口の経路で請求が違う。署名だけでは下りられない', () => {
+  const g = enter('innmid');
+  expect(hidden(g, 'lift')).toBe(true); tap(g, 'sign'); expect(stairs(g)).toContain('寝台');
+  tap(g, 'lift'); expect(stairs(g)).toBe(''); expect(guard(g)).toBeTruthy();
+  const k = enter('innmid', 23);
+  tap(k, 'hook'); expect(guard(k)).toBeUndefined();
+  expect(stairs(reload(k))).toBe(''); expect(hidden(k, 'lift')).toBe(true);
+});
+
+test('吊り枝は武器でも切れる。端の細い結び目だけ荷があり、何度撃っても一つ', () => {
+  const g = enter('treemid');
+  const shot = (i: number) => { const p = spot(g, 'knot' + i); strike(g, circle(p.x, p.y, 8), { type: 'pierce', dmg: 1 }); };
+  shot(0); expect(g.tells.some(t => t.omen === 'root')).toBe(true);
+  shot(2); shot(2);
+  expect(g.drops.filter(q => q.item)).toHaveLength(1); expect(hidden(g, 'knot2')).toBe(true);
+});
+
+test('寮の四灯目は気配を隠し、五灯目は椅子の主を起こす。消した灯は戻らない', () => {
+  const g = enter('chapelmid');
+  expect(guard(g)).toBeUndefined(); tap(g, 'wick3'); run(g, 15);
+  expect(g.foes.some(f => f.cds.unseen > 0)).toBe(true); tap(g, 'wick4');
+  const h = reload(g), p = spot(h, 'wick4');
+  expect(guard(h)).toBeTruthy();
+  expect(h.zone.lights.filter(l => dist(l, p) < 3 && l.k > 0)).toHaveLength(0);
+});
+
+test('石の橇は坂の上から下まで実際に走る。滑車に杭を打つと止まる', () => {
+  const g = enter('quarrymid'); here(g, 'c'); g.foes = [];
+  run(g, 142); expect(g.movingProps).toHaveLength(1); const p = g.movingProps[0];
+  const from = { ...p }; run(g, 310);
+  expect(dist(p, from)).toBeGreaterThan(1500); expect(dist(p, mark(g, 'b'))).toBeLessThan(30);
+  tap(g, 'brake'); here(g, 'c'); run(g, 249); expect(g.movingProps).toHaveLength(0);
+});
+
+test('骨は距離を空けると庇い合えない', () => {
+  const g = enter('valleymid'), p = here(g, 'spine');
+  const [a, b] = g.foes.filter(f => f.kind === 'skeleton'); g.foes = [a,b];
+  a.x = p.x - 51; a.y = b.y = p.y; b.x = a.x - 38; run(g, 11);
+  expect(a.cds.shelter).toBeGreaterThan(0);
+  b.x -= 328; run(g, 36);
+  expect(a.cds.shelter).toBeLessThanOrEqual(0);
+});
+
+test('鏡は操作時の照準で光が反射する。星図は階段を使う条件ではない', () => {
+  const g = enter('towermid');
+  const d = angle(spot(g, 'aim'), mark(g, 'star'));
+  g.hero.aim = d + 1; tap(g, 'aim'); expect(flag(g, 'sky')).toBe(0); expect(stairs(g)).toBe('');
+  g.hero.aim = d - 0.2; tap(g, 'aim'); expect(flag(g, 'sky')).toBe(1);
+  expect(hidden(g, 'aim')).toBe(true);
+});
+
+test('肉を置くと虫は裏口を目指す。空の手では先に置けない', () => {
+  const g = enter('manormid');
+  expect(hidden(g, 'serve')).toBe(true); tap(g, 'platter'); run(g, 25);
+  const b = g.foes.find(f => f.kind === 'beetle' && f.bait)!;
+  expect(b).toBeDefined(); tap(g, 'serve');
+  expect(dist(b.bait!, spot(g, 'serve'))).toBeLessThan(1); expect(g.drops.some(d => d.item)).toBe(true);
+});
+
+test('札を持ち出すと戻しても別の札は選べない。どちらも階下には入れる', () => {
+  for (const i of ['draw', 'protest']) {
+    const g = enter('cryptmid');
+    expect(stairs(g)).toContain('札'); tap(g, i);
+    const h = reload(g); expect(stairs(h)).toBe('');
+    expect(hidden(h, 'draw') && hidden(h, 'protest')).toBe(true);
+    expect(!!guard(h)).toBe(i === 'protest');
+  }
+});

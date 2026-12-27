@@ -1,0 +1,15 @@
+import { quiet } from './parts';
+import { REMNANT } from '../../world/land/remnantset';
+import { FARM_OBJECTS } from './workyard';
+import { MARSH_OBJECTS } from './waterfront';
+import { HIGH_OBJECTS } from './highcraft';
+import { CITY_OBJECTS } from './ward';
+import type { VoxelModel } from '../../render/voxel';
+
+const pieces: Record<keyof typeof REMNANT, () => VoxelModel> = {
+  ...FARM_OBJECTS, ...MARSH_OBJECTS, ...HIGH_OBJECTS, ...CITY_OBJECTS,
+};
+
+const make = Object.keys(REMNANT) as (keyof typeof REMNANT)[];
+const builders = make.sort((a, b) => REMNANT[a] - REMNANT[b]).map(id => pieces[id]);
+export const remnantset = (v: number): VoxelModel => quiet(builders[v]());

@@ -92,6 +92,11 @@ export class Effects {
   on(e: Fx, g: Game): void {
     const { x, y } = e, a = e.a ?? 0, r = e.r ?? 30;
     if (e.k === 'hit') { this.hit(e, g); return; }
+    if (e.k === 'stain') { this.stain(x, y, 7, 'ichor', 6); return; }
+    if (e.k === 'gust') {
+      this.puff(x, y, 15, this.calm ? 3 : 7, [211, 204, 176], { dir: a, spread: 0.05, r: 14, up: 14, v: r, drag: 0.3, grav: 26, s: 1.22, life: 0.84 });
+      return;
+    }
     if (e.k === 'joint') {
       this.puff(x, y, e.z ?? 12, 6, [248, 202, 122], { dir: a, up: 66, grav: 224, v: 43, glow: 0.32, life: 0.28 });
       this.play('spark', x, y, a, 24, { z: e.z }); return;

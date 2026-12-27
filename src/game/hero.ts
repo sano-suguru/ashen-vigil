@@ -182,7 +182,7 @@ function timers(g: Game, dt: number): void {
   if (h.wardT > 0 && (h.wardT -= dt) <= 0) h.ward = 0;
   if (h.ward <= 0 && g.onWardBreak) { const f = g.onWardBreak; g.onWardBreak = null; f(); }
   if (s.slow > 0) s.slow -= dt;
-  if (s.root > 0) s.root -= dt;
+  if (s.root > 0) s.root = Math.max(0, s.root - dt);
   if (s.burn > 0) { s.burn -= dt; g.heroDot(s.burnDps * dt, 'fire'); if (s.burn <= 0) s.burnDps = 0; }
   if (s.rot > 0) { s.rot -= dt; g.heroDot(s.rotDps * dt, 'taint'); if (s.rot <= 0) s.rotDps = 0; }
   if (h.dead > 0) return;

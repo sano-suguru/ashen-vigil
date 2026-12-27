@@ -12,6 +12,8 @@ export type Mats = Record<Mat, number>;
 
 /** 一打の中身。 */
 export interface Hit {
+  /** 土地の罠。武具で発動・増幅しない。 */
+  hazard?: boolean;
   dmg: number;
   type: Wound;
   /** 押し戻す速さ。 */
@@ -220,10 +222,11 @@ export interface Foe {
   noLoot?: boolean;
   /** 狙っている相手（主人公・仲間・置いた物・灯）。 */
   tgt: { x: number; y: number; r: number } | null;
+  bait?: { x: number; y: number; r: number; trail?: number };
 }
 
 /** 骸。描画と、骸を使う技が読む。 */
-export interface Body { id: number; kind: string; x: number; y: number; t: number; rank: number; used: boolean; heading: number; dir: number; scale: number; tint: number }
+export interface Body { id: number; raised?: boolean; kind: string; x: number; y: number; t: number; rank: number; used: boolean; heading: number; dir: number; scale: number; tint: number }
 /** まわりを巡る灯。 */
 export interface Orbit { satellite?: boolean; t: number; life: number; n: number; r: number; hit: Hit; seen: Map<number, number>; look: string; still: { x: number; y: number } | null; /** 灯ごとの、あと何度焼けるか。0 で消える。 */ fuel: number[] }
 export interface Trap { id: number; x: number; y: number; r: number; t: number; life: number; look: string; fire: () => void }

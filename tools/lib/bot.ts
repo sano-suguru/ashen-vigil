@@ -217,8 +217,15 @@ export class Bot {
     const it: Intent = { ...NO_INTENT, ax: h.x + Math.cos(h.heading) * 50, ay: h.y + Math.sin(h.heading) * 50 };
     if (h.hp < g.stats.hp * 0.4 && h.flasks > 1) it.flask = g.tick % 2 === 0;
     if (!goal) return it;
-    const w = this.walkTo(goal.x, goal.y, near);
+    // 櫃や回転台は中心まで踏み込めない。画面に出た操作が目的と一致した時点で押す。
+    const p = g.near?.spot ?? g.near?.portal;
+    const touch = use && p && Math.hypot(goal.x - p.x, goal.y - p.y) <= 1 && hypot(h.x - p.x, h.y - p.y) < p.r + (g.near?.spot ? 8 : 0);
+    const w = touch ? null : this.walkTo(goal.x, goal.y, near);
     if (w) { it.mx = w.mx; it.my = w.my; it.ax = h.x + w.mx * 60; it.ay = h.y + w.my * 60; } else if (use) it.use = g.tick % 2 === 0;
+    if (it.use && g.zone.id === 'towermid' && g.near?.spot?.id === 'aim') {
+      const p = g.zone.mark('star');
+      it.ax = p.x; it.ay = p.y;
+    }
     return it;
   }
   /** この区画で、まだ触れていない物のうち行ける物。 */

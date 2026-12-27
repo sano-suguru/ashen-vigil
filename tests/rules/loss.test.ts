@@ -82,7 +82,7 @@ test('最後の主の後の大群では、道の知らせは出ない', () => {
   expect(g.nextLand()).toBeNull(); g.flags['land:marsh'] = 0; expect(g.nextLand()?.id).toBe('marsh');
 });
 test('回し直した仕掛けの波は、経験も物も持たない', () => {
-  const g = home(); g.enter('singinghole'); const s = g.zone.spots.find((q) => q.id === 'key0')!;
+  const g = home(); g.enter('singinghole'); const s = g.zone.spots.find((q) => q.id === 'pitch')!;
   const once = (): boolean[] => { g.foes = []; g.mechState = {}; g.hero.x = s.x; g.hero.y = s.y; useSpot(g, s); for (let i = 0; i < 60; i++) { g.hero.hp = g.stats.hp; g.update(act({}, g)); } return g.foes.map((f) => !!f.noLoot); };
-  const a = once(), b = once(); expect(a.length).toBeGreaterThan(0); expect(a.some(Boolean)).toBe(false); expect(b.every(Boolean)).toBe(true);
+  const a = once(), b = once(); expect(a.length).toBeGreaterThan(0); expect(a.some(Boolean)).toBe(false); expect(b).toHaveLength(a.length); expect(b.every(Boolean)).toBe(true);
 });

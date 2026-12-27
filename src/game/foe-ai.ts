@@ -55,6 +55,7 @@ export function wakePack(g: Game, f: Foe): void {
 
 function pickTarget(g: Game, f: Foe): void {
   const h = g.hero;
+  if (f.bait && f.cds.bait > 0 && !f.boss && (h.dead > 0 || hypot(h.x - f.x, h.y - f.y) > 49)) { f.tgt = f.bait; return; }
   let best: Foe['tgt'] = null, bd = 1e9;
   if (h.dead <= 0) { best = h; bd = hypot(h.x - f.x, h.y - f.y); }
   for (const a of g.allies) {
@@ -121,7 +122,7 @@ export function updateFoes(g: Game, dt: number): void {
       if ((f.think -= dt) > 0) continue;
       f.think = 0.2;
       const d = hypot(h.x - f.x, h.y - f.y);
-      if (h.dead <= 0 && d < (f.boss ? 230 : GIANTS[f.kind] ? 274 : 215) && zone.sees(f.x, f.y, h.x, h.y)) wakePack(g, f);
+      if (h.dead <= 0 && (!(f.cds.unseen > 0) || d < 37) && d < (f.boss ? 230 : GIANTS[f.kind] ? 274 : 215) && zone.sees(f.x, f.y, h.x, h.y)) wakePack(g, f);
       continue;
     }
     if (f.state === 'rise') { if ((f.stateT -= dt) <= 0) { f.state = 'chase'; f.immune = 0; f.pose = 'idle'; } continue; }
@@ -147,7 +148,7 @@ export function updateFoes(g: Game, dt: number): void {
     const t = f.tgt;
     if (!t) { f.pose = 'idle'; continue; }
     const dx = t.x - f.x, dy = t.y - f.y, d = hypot(dx, dy), gap = Math.max(0, d - t.r);
-    if (!f.horde && !f.boss && d > f.leash && !def.rooted) { f.state = 'sleep'; f.hp = Math.min(f.max, f.hp + f.max * 0.3); continue; }
+    if (t !== f.bait && !f.horde && !f.boss && d > f.leash && !def.rooted) { f.state = 'sleep'; f.hp = Math.min(f.max, f.hp + f.max * 0.3); continue; }
     // 主人公が間の外へ出たら、主は追わずに真ん中へ引き返す。縁で待たせると、外から安全に撃ち続けられ、そのまま5秒で癒えてしまう。
     if (f.boss && f.rank === 3 && !def.rooted && gap > 90 && hypot(h.x - f.homeX, h.y - f.homeY) > TETHER + 40) {
       const bx = f.homeX - f.x, by = f.homeY - f.y, b = hypot(bx, by);
@@ -175,6 +176,10 @@ export function updateFoes(g: Game, dt: number): void {
       else if (!free || far) { a = Math.atan2(dy, dx) + (f.id % 2 ? 1.5 : -1.5); sp *= 0.35; } else { f.heading = Math.atan2(dy, dx); f.pose = 'idle'; if (gap < want * 0.6) continue; a = Math.atan2(dy, dx); sp *= 0.5; }
     } else if (!free && sees && gap < want + 46) { a = Math.atan2(dy, dx) + (f.id % 2 ? 1.35 : -1.35); sp *= 0.5; }
     else if (sees && d < 260 && t !== g.horde || def.walls === 'through') a = Math.atan2(dy, dx);
+    else if (t === f.bait) {
+      const trail = f.bait?.trail;
+      a = (trail !== undefined ? g.baitFlow.get(trail)?.dir(f.x, f.y) : null) ?? Math.atan2(dy, dx);
+    }
     else a = (t === g.horde ? g.hordeFlow : g.heroFlow).dir(f.x, f.y) ?? Math.atan2(dy, dx);
     // 向きは急には変わらない（列の先頭が震えないように）。
     let q = a - f.moveDir; q -= Math.round(q / 6.283185) * 6.283185;

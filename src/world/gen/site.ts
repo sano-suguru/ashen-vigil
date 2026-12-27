@@ -142,7 +142,7 @@ export class Build {
   chest(at: string | Pt, tier = 1, o: { when?: string; id?: string } = {}): void {
     const p = typeof at === 'string' ? this.spotIn(at, 0.55, 0.92, 14) : at;
     this.spot('chest', p, '櫃を開ける', { data: String(tier), look: ['chest', tier > 1 ? 1 : 0, this.rng.range(-0.4, 0.4)], ...o });
-    this.z.disc(p.x, p.y, 7, 1);
+    if (!o.when) this.z.disc(p.x, p.y, 7, 1);
   }
   /** 言い残し。data は story.ts の文の名前。 */
   note(at: string | Pt, id: string, look: [string, number, number] = ['relic', RELICS.remains, 0]): void {
@@ -262,7 +262,7 @@ export function dress(z: Zone, c: Carver, k = 1, far = 60): void {
 }
 
 /** 場所の目玉になる物。道が通らない時も、ほかの物を退けてだめだった時だけ退ける。 */
-const KEEP = new Set(['landmark', 'townmark', 'belltower', 'markethall', 'woodchapel', 'oratory', 'cryptgate', 'lychgate', 'fountain', 'watchtower', 'altar', 'well']);
+const KEEP = new Set(['remnantset', 'landmark', 'townmark', 'belltower', 'markethall', 'woodchapel', 'oratory', 'cryptgate', 'lychgate', 'fountain', 'watchtower', 'altar', 'well']);
 
 /**
  * 部屋どうしの道を塞いでしまった物を退ける。飾りの置き方しだいで、奥へ行けない区画を作らないための守り。

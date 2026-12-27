@@ -31,6 +31,7 @@ export interface AmbientState {
   /** 近くの水の音（sources.ts の waterSound）。なければ鳴らさない。 */
   water?: WaterSound;
   indoors: boolean;
+  earsCovered?: boolean;
   paused: boolean;
 }
 
@@ -41,6 +42,7 @@ export type SfxName =
   | 'hit_bone'
   | 'finish'
   | 'block'
+  | 'ribbeat' | 'timber'
   | 'soil_step' | 'keel_step' | 'iron_step' | 'chains_step'
   | 'tension' | 'skitter' | 'air_pipe' | 'grain_cut'
   | 'buckler'
@@ -164,6 +166,7 @@ export class AudioEngine {
 
   private master: GainNode | null = null;
   private sfxBus: GainNode | null = null;
+  private hearing?: BiquadFilterNode;
   private ambBus: GainNode | null = null; // 一時停止フェード
   private ambMuffle: BiquadFilterNode | null = null; // 屋内のこもり
   private musicWetMuffle: BiquadFilterNode | null = null; // 音楽の残響の送りも同じようにこもらせる
@@ -307,7 +310,12 @@ export class AudioEngine {
     comp.release.value = 0.25;
     this.master = ctx.createGain();
     this.master.gain.value = this.volume;
-    this.master.connect(comp);
+    this.hearing = ctx.createBiquadFilter();
+    this.hearing.type = 'lowpass';
+    this.hearing.frequency.value = 21500;
+    this.hearing.Q.value = -2;
+    this.master.connect(this.hearing);
+    this.hearing.connect(comp);
     comp.connect(ctx.destination);
 
     // 共有リバーブ（生成ノイズのインパルス応答）
@@ -638,6 +646,7 @@ export class AudioEngine {
     const weather = state.weather;
 
     // 一時停止／屋内。霧の日は音がこもる。
+    this.hearing?.frequency.setTargetAtTime(state.earsCovered && !state.paused ? 435 : 21500, t, 0.12);
     this.ambBus.gain.setTargetAtTime(state.paused ? 0 : state.indoors ? 0.45 : 1, t, state.paused ? 0.12 : 0.6);
     const muffle = state.indoors ? 550 : weather === 'fog' ? 2600 : weather === 'snow' ? 6000 : 18000;
     this.ambMuffle!.frequency.setTargetAtTime(muffle, t, 0.8);
@@ -983,6 +992,27 @@ export class AudioEngine {
           this.noise(v, { start: s, dur: 0.035, type: 'bandpass', f0: rand(1800, 3200) * r, q: 5, gain: 0.7 - i * 0.15, attack: 0.001 });
         }
         this.tone(v, { type: 'square', f0: 820 * r, f1: 600, dur: 0.04, gain: 0.12, attack: 0.001 });
+        break;
+      }
+      case 'ribbeat': {
+        const v = this.voice(bus, o, rv(0.29), lp);
+        this.tone(v, { type: 'sine', f0: 116 * r, f1: 44, dur: 0.59, gain: 0.6, attack: 0.028 });
+        this.tone(v, { type: 'triangle', start: 0.016, f0: 188 * r, f1: 82, dur: 0.34, gain: 0.18, attack: 0.037 });
+        this.noise(v, { start: 0.08, dur: 0.41, type: 'bandpass', f0: 340, f1: 140, q: 0.7, gain: 0.81, attack: 0.021 });
+        break;
+      }
+      case 'timber': {
+        const v = this.voice(bus, o, rv(0.2), lp);
+        // 木馬の脚。接合部のかすれは荷重のかかる途中で詰まり、最後に橇が床を打つ。
+        const pitch = r * rand(0.89, 1.09), knock = rand(0.28, 0.37);
+        this.noise(v, { dur: knock, type: 'bandpass', f0: 420, f1: 846, f2: 577, q: 4, gain: 0.58, attack: 0.082 });
+        this.tone(v, { type: 'triangle', f0: 238 * pitch, f1: 415 * pitch, dur: knock, vibrato: [27, 10], gain: 0.086, attack: 0.066 });
+        for (const start of [0.118, 0.156, 0.214]) {
+          this.noise(v, { start, dur: 0.078, type: 'bandpass', f0: 694, f1: 540, q: 5.4, gain: 0.54, attack: 0.009 });
+          this.tone(v, { type: 'triangle', start, f0: (531 - 790 * start) * pitch, f1: 347 * pitch, dur: 0.125, gain: 0.073, attack: 0.009 });
+        }
+        this.tone(v, { type: 'sine', start: knock, dur: 0.16, f0: 142 * pitch, f1: 103, gain: 0.093, attack: 0.003 });
+        this.noise(v, { start: knock, dur: 0.111, type: 'lowpass', f0: 681, f1: 185, q: 0.6, gain: 0.93, attack: 0.009 });
         break;
       }
       case 'soil_step': case 'keel_step': case 'iron_step': case 'chains_step': {

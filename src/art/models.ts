@@ -264,7 +264,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'landing': return ferryPier();
     case 'wreck': return wreck(v);
     case 'execution': return executionPiece(v);
-    case 'fieldset': case 'marshset': case 'highset': case 'cityset': case 'fieldhold': case 'marshhold': case 'highhold': case 'cityhold': return landPiece(name, v);
+    case 'remnantset': case 'fieldset': case 'marshset': case 'highset': case 'cityset': case 'fieldhold': case 'marshhold': case 'highhold': case 'cityhold': return landPiece(name, v);
     case 'scrap': return scrapPile('scrap', v);
     case 'arms': return scrapPile('arms', v);
     case 'tuft': return tuft(v);

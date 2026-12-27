@@ -1,0 +1,155 @@
+import { type Plan, remnant, city as c, relic, type ObjectAt } from './plan';
+import { G_GRAVE, G_HOLY, G_RUIN, G_SWAMP } from '../site';
+
+const post: ObjectAt = ['colonnade', 1];
+
+export const STREETS: Record<string, Plan> = {
+  tannery: {
+    rooms: { in: [3500, 2930, 209], a: [2870, 2930, 207], b: [1880, 2930, 162, 1346, 323], c: [1920, 2080, 186, 1610, 340], d: [900, 2510, 157, 291, 1212], e: [2760, 1230, 185, 416, 424], y: [1410, 1160, 142], z: [3060, 2040, 244] },
+    links: [['in', 'a', 63, 0], ['a', 'b', 61, 0], ['b', 'd', 49, 0], ['d', 'c', 62, 0.03], ['b', 'c', 31], ['d', 'y', 32], ['y', 'e', 38], ['e', 'z', 41], ['c', 'z', 75, 0]],
+    bands: [['b', 0], ['d', 1], ['y', 3], ['e', 2]], notes: ['a', 'z'], coffers: [['d', 2], ['y', 3], ['z', 2]], spare: ['a', 'b', 'c', 'e', 'z'],
+    set(s) {
+      s.rows('b', 'a', c('vats'), 8, 161, 123);
+      for (const i of [-1, 1]) {
+        s.set(remnant('hides'), s.across('c', 'z', -87, i * 92), s.b.dir('c', 'z') + (i > 0 ? Math.PI : 0));
+        s.set(remnant('hides'), s.across('c', 'z', 89, i * 102), s.b.dir('c', 'z') + (i > 0 ? Math.PI : 0));
+      }
+      s.rows('c', 'z', c('sheets'), 7, 206, 132);
+      s.set(c('skiff'), s.at('z', -111, -76)); s.set(c('baggage'), s.at('a', 124, -43));
+      s.rows('e', 'z', c('wrapped'), 2, 141, 114);
+      s.earth('b', G_SWAMP, 508); s.earth('c', G_RUIN);
+      for (const i of [-2, -1, 0, 1, 2]) {
+        const p = s.across('b', 'a', i * 217, i % 2 * 45);
+        s.scatter(relic('blackwater'), p); s.mark('spill' + i, p);
+      }
+      s.action('rinse', 'e', '染みを洗い流す', c('basin'), { again: true });
+      s.wake('c', 'scent', 4);
+    },
+  },
+  namestore: {
+    rooms: { in: [2140, 610, 157], a: [2140, 1260, 192, 1380, 348], b: [1380, 2140, 158, 312, 1220], c: [2110, 2140, 224, 466, 1100], d: [2860, 2140, 148, 301, 1170], y: [3320, 2580, 123], z: [2120, 3100, 232, 1680, 401] },
+    links: [['in', 'a', 48], ['a', 'b', 37], ['a', 'c', 57, 0], ['a', 'd', 33], ['d', 'y', 30], ['b', 'z', 46], ['c', 'z', 49, 0], ['d', 'z', 38]],
+    bands: [['b', 2], ['c', 3], ['d', 1]], notes: ['a', 'y'], coffers: [['b', 2], ['y', 3], ['d', 1]], dark: 0.89, spare: ['a', 'b', 'c', 'd', 'z'],
+    set(s) {
+      for (const id of ['b', 'c', 'd']) {
+        for (const i of [-1, 1]) for (let j = -3; j <= 3; j++) s.set(c('ledgers'), s.at(id, 115 * i, j * 141), i * Math.PI / 2);
+        s.light(s.at(id, -58, -321), 199, [0.95, 0.67, 0.39], 60);
+      }
+      s.set(remnant('scroll'), s.at('c', 60, -61));
+      s.light(s.at('c', 27, -62), 122);
+      s.set(remnant('scroll'), s.at('z', -63, 44), -0.82);
+      s.rows('a', 'z', c('seekers'), 2, 141, 322);
+      s.action('ink', 'a', '村の名を墨で消す', c('slates'), { unless: 'copied' });
+      s.action('copied', 'z', '最初の頁を写す', c('ledgers'), { unless: 'ink' });
+      s.earth('z', G_HOLY, 206); s.well(s.at('z'), 392);
+      s.set(c('confess'), s.at('z', -170, -104)); s.set(c('confess'), s.at('z', 170, -104));
+    },
+  },
+  hospice: {
+    rooms: { in: [960, 3250, 213], a: [1360, 2770, 178], b: [2360, 2730, 168, 1150, 322], c: [2380, 1910, 271, 569, 503], d: [1340, 1920, 168, 350, 828], y: [3210, 1910, 143, 292, 616], z: [2370, 1010, 231, 1200, 358] },
+    links: [['in', 'a', 58], ['a', 'b', 53, 0], ['a', 'd', 51, 0], ['b', 'y', 41], ['b', 'c', 76, 0], ['d', 'c', 56, 0], ['y', 'c', 34, 0], ['d', 'z', 42], ['c', 'z', 39, 0]],
+    bands: [['d', 3], ['y', 2]], notes: ['b', 'z'], coffers: [['y', 2], ['z', 3]], spare: ['a', 'b', 'c', 'd', 'z'], wake: 'fever', holder: 'b',
+    set(s) {
+      s.rows('b', 'a', c('cots'), 6, 155, 116);
+      s.rows('z', 'a', c('wrapped'), 3, 95, 149);
+      s.rows('d', 'a', c('dole'), 3, 187, 123);
+      s.set(c('litter'), s.at('a', 109, 51)); s.set(c('confess'), s.at('a', -47, -116));
+      s.action('give', s.at('b', 200, 53), '六番の枕に薬を置く　薬瓶1本', c('cots'), { unless: 'take' });
+      s.action('take', s.at('b', -164, -54), '薬棚を開ける　薬を補う', remnant('physic'), { unless: 'give' });
+      s.set(remnant('physic'), s.at('c', -94, -11), -0.85);
+      s.set(c('cots'), s.at('c', -72, -86), 0.48);
+      s.rows('c', 'z', post, 4, 118, 213); s.set(c('basin'), s.at('c', 0, 117));
+    },
+  },
+  underbells: {
+    rooms: { in: [3060, 840, 168], a: [2490, 1160, 166], b: [1700, 1120, 179], c: [2160, 2050, 334, 668, 665], d: [1260, 2140, 168], y: [3060, 2120, 151], z: [1990, 3110, 235] },
+    links: [['in', 'a', 51], ['a', 'b', 47], ['b', 'd', 50], ['a', 'c', 55], ['a', 'y', 26], ['d', 'c', 48], ['c', 'y', 49], ['d', 'z', 40], ['c', 'z', 55]],
+    bands: [['d', 2], ['z', 4]], notes: ['a', 'd'], coffers: [['b', 2], ['y', 2], ['z', 3]],
+    spare: ['a', 'c', 'd', 'y'], dark: 0.73, holder: 'c', wake: 'toll',
+    set(s) {
+      s.set(c('bell'), s.at('a', -84, 40)); s.set(c('ropes'), s.at('a', -109, -83));
+      for (const u of [-159, 159]) for (const v of [-135, 135]) s.set(c('bell'), s.at('c', u, v));
+      s.set(remnant('crown'), s.at('c', 9, -99));
+      s.light(s.at('c', 9, -99), 168, [0.96, 0.68, 0.3], 49);
+      s.mark('silk', s.at('c', 8, 91));
+      s.action('mute', s.at('c', 8, 91), '残る一本を断つ', c('ropes'), { unless: 'toll' });
+      s.light(s.at('c'), 370, [0.74, 0.76, 0.68], 105);
+      s.set(c('ropes'), s.at('y')); s.set(c('votives'), s.at('d', 35, -58));
+      s.wake('b', 'toll', 0); s.wake('y', 'toll', 1);
+    },
+  },
+  mint: {
+    rooms: { in: [810, 1810, 170], a: [1400, 1810, 194, 316, 717], b: [2040, 1120, 164, 1110, 306], c: [2180, 1810, 214, 1310, 315], d: [2900, 1190, 157, 302, 567], e: [1790, 2580, 161], y: [2470, 2650, 169], z: [3200, 2030, 250, 438, 914] },
+    links: [['in', 'a', 42, 0], ['a', 'c', 55, 0], ['a', 'b', 41], ['b', 'd', 45, 0], ['d', 'z', 49], ['c', 'z', 40], ['a', 'e', 32], ['e', 'y', 36], ['y', 'c', 40]],
+    bands: [['b', 3], ['d', 4], ['c', 2]], notes: ['a', 'e'], coffers: [['d', 2], ['z', 2], ['y', 1]], spare: ['a', 'c', 'b', 'z', 'y'], dark: 0.81,
+    set(s) {
+      s.set(remnant('die'), s.across('c', 'a', 0, 99), s.b.dir('c', 'a') + Math.PI);
+      s.set(remnant('die'), s.across('c', 'a', 0, -99), s.b.dir('c', 'a'));
+      s.rows('c', 'a', c('press'), 4, 271, 120);
+      s.rows('b', 'a', c('queue'), 3, 124, 123);
+      s.rows('z', 'd', c('shields'), 4, 145, 124);
+      for (let i = 0; i < 4; i++) {
+        const p = s.across('c', 'a', (i - 1.5) * 271);
+        s.mark('die' + i, p); s.light(p, 139, [0.87, 0.61, 0.24], 69);
+        s.scatter(relic('helm'), p);
+      }
+      s.well(s.at('y')); s.action('blank', 'a', '試し打ちを拾う', c('lotbox'));
+      s.action('pay', 'z', '硬貨を裏返す', c('baggage'), { when: 'blank' });
+      s.set(c('dole'), s.at('z', 63, 92));
+    },
+  },
+  schoolhouse: {
+    rooms: { in: [650, 2810, 210], a: [1330, 2570, 176, 318, 644], b: [1940, 2020, 159], c: [1350, 1410, 202, 712, 427], d: [2390, 1410, 181, 774, 389], z: [2680, 2580, 233, 1070, 502] },
+    links: [['in', 'a', 42], ['a', 'c', 50, 0], ['c', 'd', 37, 0], ['c', 'b', 28], ['d', 'z', 40], ['a', 'b', 39], ['b', 'z', 51]],
+    bands: [], notes: ['a', 'z'], coffers: [['b', 2], ['c', 1], ['z', 2]], spare: ['a', 'c', 'd', 'z'], wake: 'evening', holder: 'z',
+    set(s) {
+      s.set(remnant('slate'), s.at('c', -89, -72), -0.28);
+      s.set(remnant('slate'), s.at('z', -24, -99));
+      for (const id of ['c', 'd']) s.rows(id, id === 'c' ? 'd' : 'c', c('slates'), 3, 162, 117);
+      for (const side of [-1, 1]) for (const k of [-2, -1, 0, 1, 2]) {
+        s.set(c('slates'), s.at('z', k * 186, side * 156));
+        s.scatter(relic('candles'), s.at('z', k * 186, side * 119));
+      }
+      s.set(c('psalm'), s.at('a', -49, -116)); s.earth('c', G_HOLY);
+      s.wake('c', 'extra', 1); s.wake('d', 'extra', 4);
+    },
+  },
+  laundry: {
+    rooms: { in: [730, 960, 205], a: [1280, 1490, 210], b: [1250, 2260, 181], c: [2100, 2270, 242, 950, 530], d: [2870, 2340, 178], e: [1460, 3080, 144], y: [3150, 1600, 150], z: [2520, 1210, 237] },
+    links: [['in', 'a', 69], ['a', 'b', 67], ['a', 'c', 41], ['b', 'e', 35], ['b', 'c', 66], ['c', 'd', 68], ['e', 'd', 47], ['d', 'y', 46], ['y', 'z', 59], ['z', 'c', 38]],
+    bands: [['b', 3], ['e', 4], ['y', 2]], notes: ['a', 'z'], coffers: [['y', 1], ['e', 2], ['d', 3, 'clean']], holder: 'd', wake: 'dirty',
+    spare: ['a', 'b', 'c', 'd', 'z'],
+    set(s) {
+      for (const k of [-1, 0, 1]) {
+        const p = s.at('c', 95 + 92 * k, k === -1 ? 101 : -84);
+        s.set(remnant('boiler'), p);
+        s.light(p, 85, [1, 0.45, 0.18], 8);
+      }
+      s.rows('b', 'a', c('vats'), 3, 111, 142); s.set(c('skiff'), s.at('a', -74, 53));
+      for (let i = 0; i < 5; i++) {
+        const p = s.at('c', (i - 2) * 167, i % 2 === 0 ? -94 : 94);
+        s.action('linen' + i, p, '白布をめくる', c('sheets'), { unless: 'clean' });
+        s.scatter(relic('blackwater'), s.at('c', (i - 2) * 167, 18));
+      }
+      s.rows('d', 'y', c('wrapped'), 2, 106, 112);
+      s.set(c('loom'), s.at('z', 128, -56));
+      s.earth('c', G_SWAMP, 331); s.wake('c', 'dirty', 0);
+    },
+  },
+  coffinshop: {
+    rooms: { in: [2050, 3350, 211], a: [2060, 2820, 172], b: [1260, 2130, 170, 352, 900], c: [2030, 2070, 245, 649, 509], d: [2800, 2140, 162, 317, 990], y: [940, 1380, 143], z: [2470, 1150, 210, 871, 338] },
+    links: [['in', 'a', 61], ['a', 'b', 48], ['a', 'c', 36, 0], ['a', 'd', 47], ['b', 'y', 39], ['b', 'c', 44], ['c', 'z', 49], ['z', 'd', 30], ['y', 'z', 29]],
+    bands: [['y', 4], ['d', 1]], notes: ['a', 'c'], coffers: [['d', 2], ['y', 2], ['z', 2]], holder: 'b', wake: 'measure', spare: ['a', 'b', 'c', 'd', 'z'],
+    set(s) {
+      s.rows('b', 'y', c('coffins'), 3, 136, 94); s.rows('d', 'z', c('baggage'), 4, 120, 110);
+      s.set(c('seekers'), s.at('a', 75, -26));
+      s.rows('c', 'a', c('coffins'), 4, 104, 205); s.earth('c', G_GRAVE);
+      s.set(remnant('cradle'), s.at('c', 87, -53), -0.12);
+      s.scatter(relic('flowers'), s.at('c', 66, -36));
+      s.action('measure', 'c', '自分の寸法に縄を切る', c('queue'));
+      s.set(c('litter'), s.at('z', -168, 60)); s.set(c('banner'), s.at('z', 204, -54));
+      s.set(c('coffins'), s.at('z', 247, -7));
+      s.mark('hole', s.at('z', 134, 0));
+    },
+  },
+};

@@ -14,9 +14,10 @@ import { KEEPS } from './story';
 import { hordeKind, type Horde, type HordePlan } from './hordes';
 import { dropUnique } from './death';
 import { mechOf } from './mechanisms';
+import { rouse } from './paths/wayside';
 
 export const flagOf = (g: Game, s: Spot): string => `${g.zone.id}/${s.id}`;
-const ONCE = new Set(['chest', 'lower', 'pull', 'light', 'bell', 'break', 'cut', 'snuff', 'crank', 'turn', 'relic', 'altar', 'free', 'keep']);
+const ONCE = new Set(['work', 'chest', 'lower', 'pull', 'light', 'bell', 'break', 'cut', 'snuff', 'crank', 'turn', 'relic', 'altar', 'free', 'keep']);
 
 export function spotShown(g: Game, s: Spot): boolean {
   if (s.when && !has(g, s.when)) return false;
@@ -31,6 +32,7 @@ export const has = (g: Game, name: string): boolean => !!(name.includes(':') ? g
 const guarded = (g: Game, s: Spot): boolean => g.zone.packs.some((p, i) => p.guard === `post:${s.data}` && g.foes.some((f) => f.pack === i + 1 && f.state !== 'dead'));
 
 export function useSpot(g: Game, s: Spot): void {
+  if (ONCE.has(s.kind) && !spotShown(g, s)) return;
   const key = flagOf(g, s), at = { x: s.x, y: s.y + 6 };
   switch (s.kind) {
     case 'chest': {
@@ -60,19 +62,29 @@ export function useSpot(g: Game, s: Spot): void {
       if (ONCE.has(s.kind)) g.flags[key] = 1;
       g.fx({ k: 'mech', x: s.x, y: s.y, text: s.kind });
       mechOf(g.zone.id)?.use?.(g, s);
-      wakeBy(g, s.id);
+      if (s.kind === 'work') rouse(g, s.id); else wakeBy(g, s.id);
     }
   }
 }
 /** 仕掛けで起きる群れを、地から起こす。 */
 export function wakeBy(g: Game, id: string): void {
-  g.zone.packs.forEach((p, i) => { if (p.wake === id && g.cleared[g.zone.id]?.[i] === undefined && !g.foes.some((f) => f.pack === i + 1 && f.state !== 'dead')) g.spawnPack(i, true); });
+  g.zone.packs.forEach((p, i) => { if (p.wake === id && g.cleared[g.zone.id]?.[i] === undefined && !g.waking.has(i + 1) && !g.foes.some((f) => f.pack === i + 1 && f.state !== 'dead')) g.spawnPack(i, true); });
 }
 
 export function usablePortal(g: Game, p: Portal): string {
   if (g.horde) return '大群の間は、ここを離れられない';
   if (g.boss) return '主が道を塞いでいる';
-  if (p.need && !has(g, p.need)) return p.need.startsWith('land:') ? 'まだ道は開いていない。この土地の主を倒し、次の大群を退ければ進める' : '塞がっている';
+  if (p.need && !has(g, p.need)) {
+    if (p.need.startsWith('land:')) return 'まだ道は開いていない。この土地の主を倒し、次の大群を退ければ進める';
+    if (p.need === 'drained') return '階段は水の底だ。水が引くのを待つか、巻上機を探す';
+    if (p.need === 'eleventh') return '寝台が蓋になっている。帳場の宿帳か、裏の戸を調べる';
+    if (p.need === 'ticket') return '白い札を差し込む隙間がある';
+    if (p.need.startsWith('won:')) {
+      const owner = g.zone.packs.find(q => q.guard === p.need!.slice(4))?.name;
+      if (owner) return '「' + owner + '」と、その手勢を倒して進む';
+    }
+    return '塞がっている';
+  }
   return '';
 }
 

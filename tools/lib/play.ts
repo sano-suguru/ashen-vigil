@@ -6,7 +6,7 @@ import { WORLD, LANDS } from '../../src/game/places';
 import { AIMS, canAim, commission, commissions, forge, forgeCost, temper, temperCost, engrave, affixRoom, buy, wares } from '../../src/game/craft';
 import { afford, build, cannotBuild, repairAll } from '../../src/game/base';
 import { BUILDS } from '../../src/game/builds';
-import { buryBoss, settleNamed, talk, choose } from '../../src/game/spots';
+import { buryBoss, settleNamed, talk, choose, usablePortal } from '../../src/game/spots';
 import { SLOTS } from '../../src/game/gear';
 import { UNIQUES } from '../../src/game/uniques';
 import { HUNTS, type Hunt } from '../../src/game/hunts';
@@ -45,24 +45,26 @@ export class Player {
   }
 
   /** 掛かる時間の見積もり。文は毎秒 7 字、良い品は比べて 6 秒、段階が上がれば選ぶのに 20 秒。 */
-  private spend(k: string, n = 0): void { this.desk += k === 'levelup' ? 20 : k === 'takemod' ? 12 : k === 'takeitem' ? (n >= 2 ? 6 : 1) : 0; }
+  private spend(k: string, n = 0): void { this.desk += k === 'levelup' ? 20 : k === 'takeitem' ? (n >= 2 ? 6 : 1) : 0; }
   /** 今いる場所を、主を倒すまで進める。limit は秒。 */
   clear(id: string, limit = 1500): SiteRun {
     const { g, bot } = this, t0 = g.tally.time, d0 = g.tally.deaths, r: SiteRun = { id, level: g.level, secs: 0, deaths: 0, done: false, bossSecs: 0 };
-    let dead = d0, bossAt = 0, zone = -1, open = new Set<string>(), bad = new Set<string>(), aim = null as { x: number; y: number; id: string } | null, aimT = 0, navAt = -1, openAt = 0, none = false;
+    let dead = d0, bossAt = 0, zone = -1, open = new Set<string>(), bad = new Set<string>(), aim = null as { x: number; y: number; id: string } | null, aimT = 0, navAt = -1, scanned = new Set<string>(), openAt = 0, none = false;
+    const below = MID_LIST.find(m => m.id === id)?.next?.[0];
     const marks = (): { x: number; y: number; id: string }[] => [...[...g.zone.marks].filter(([k]) => k !== 'bossgate' && !g.zone.packs.some((p) => p.boss && Math.hypot(p.x - g.zone.mark(k).x, p.y - g.zone.mark(k).y) < 260)).map(([k, p]) => ({ ...p, id: `見る:${g.zone.id}/${k}` })), ...g.zone.spots.filter((s) => s.kind === 'note' && !g.flags[`read:${s.data}`]).map((s) => ({ x: s.x, y: s.y, id: s.id }))].filter((m) => !this.seen.has(m.id));
     const boss = (): { x: number; y: number } | null => g.zone.packs.find((p) => p.boss && !g.flags[`slain:${p.boss}`]) ?? null;
     while (g.tally.time - t0 < limit * (this.fresh ? 1.6 : 1)) {
       // 主と相打ちになった後は、起き上がるまで待つ。前の場所のままで片付いたと数えないため。
       if (g.tally.deaths > dead) { dead = g.tally.deaths; bot.falls++; if (!this.fresh && this.lord(id) && dead - d0 >= 3) break; } // 三度退けられたら、同じ装備で挑み続けずに帰って鍛え直す
       if (g.hero.dead > 0) { this.tick(null, false, 30); continue; }
+      if (below && g.zone.id === below) { r.done = true; break; }
       if (g.zone.id !== id) { if (this.hordeDue()) break; g.enter(id, g.flags[`post:${id}`] === 1 ? 'post' : 'in'); }
       if (g.zoneStamp !== zone) { zone = g.zoneStamp; aim = null; none = false; bad = new Set(); navAt = -1; }
       if (g.boss && !bossAt) bossAt = g.tally.time;
       if (g.tick % 30 === 0 || !aim) {
-        const h = g.hero; if (this.explore) for (const m of marks()) if (Math.hypot(m.x - h.x, m.y - h.y) < 150) this.seen.add(m.id);
+        const h = g.hero; if (this.explore) for (const m of marks()) if (m.id.startsWith('見る:') && Math.hypot(m.x - h.x, m.y - h.y) < 150) this.seen.add(m.id);
         const list = [...bot.todo(), ...(this.explore ? marks() : [])].filter((s) => !bad.has(s.id) && (this.explore || !s.id.endsWith('/wing')));
-        if (navAt !== g.zone.navStamp || g.tick - openAt > 3600) { const f = new Flow(false, 60000); navAt = g.zone.navStamp; openAt = g.tick; f.begin(g.zone, h.x, h.y); f.step(g.zone, 1e9); open = new Set(list.filter((s) => { const p = g.zone.near(s.x, s.y, 5, 60); return f.dist(p.x, p.y) < 65535; }).map((s) => s.id)); }
+        if (navAt !== g.zone.navStamp || g.tick - openAt > 3600 || list.some(s => !scanned.has(s.id))) { scanned = new Set(list.map(s => s.id)); const f = new Flow(false, 60000); navAt = g.zone.navStamp; openAt = g.tick; f.begin(g.zone, h.x, h.y); f.step(g.zone, 1e9); open = new Set(list.filter((s) => { const p = g.zone.near(s.x, s.y, 5, 60); return f.dist(p.x, p.y) < 65535; }).map((s) => s.id)); }
         const near = list.filter((s) => open.has(s.id) && (!this.fresh || this.known(s))).sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0] ?? (this.fresh && !g.boss && (list.some((s) => open.has(s.id) && !this.known(s)) || (boss() && !this.known(boss()!))) ? (aim?.id.startsWith('端:') && !this.known(aim) ? aim : this.edge(bad)) : null);
         if (!near && bad.size && !boss()) bad.clear(); // 行けなかった所を、もう一度試す
         if (!near && bad.size && this.g.zone.marks.has('bossgate') && !g.flags[`${id}/open`]) bad.clear();
@@ -74,7 +76,14 @@ export class Player {
       if (aim && (aimT += 1 / 60) > 75) { bad.add(aim.id); aim = null; aimT = 0; }
       // 巻上機のように、その場でしのぐ仕掛け。
       const hold = g.mechState.on ? { x: g.mechState.x, y: g.mechState.y } : null;
-      const b = boss(), end = g.flags[`slain:${this.lord(id)}`] || (!b && !aim && none);
+      // 下り階段を実際に使う。通行条件や待ち伏せが残っている時は一掃済みにしない。
+      const stairs = below ? g.zone.portals.find(p => p.to === below) : undefined;
+      if (stairs && !aim && !g.boss) {
+        if (usablePortal(g, stairs)) { bad.clear(); navAt = -1; }
+        this.tick(stairs, !usablePortal(g, stairs), 8);
+        continue;
+      }
+      const b = boss(), end = g.flags[`slain:${this.lord(id)}`] || (!b && !aim && none && !hold && (!g.zone.marks.has('bossgate') || g.flags[g.zone.id + '/open']));
       if (end && !g.boss && (!aim || g.tally.time - t0 > limit * 0.8)) { if (this.lord(id) && g.zone.id === id && !g.flags[`done:${this.lord(id)}`]) buryBoss(g, this.lord(id)!); r.done = true; break; }
       if (hold && !g.boss) this.tick(hold, false, 60); else this.tick(g.boss ?? aim ?? b, !!aim && !g.boss && !/^(見る|端):/.test(aim.id), aim ? 14 : 30);
     }
@@ -202,6 +211,15 @@ export class Player {
   }
   private stop(why: string): false { this.why = why; return false; }
   /** 最初から最後の主まで。 */
+  /** 本編から奥の階に寄る時は、必ず途中の階で下り口まで歩く。sim:site は単一の試験用。 */
+  private descend(id: string): boolean {
+    const d = DEEP_LIST.find(q => q.id === id), mid = d && MID_LIST.find(q => q.up === d.up);
+    if (!d || !mid || !this.g.flags['slain:' + g_lord(d.up!)]) return false;
+    if (this.hordeDue()) this.night(); else this.home();
+    if (!this.clear(mid.id, 600).done || this.g.zone.id !== d.id) return false;
+    return this.clear(d.id).done;
+  }
+
   campaign(limitDeaths = 60): boolean {
     const { g } = this;
     this.home();
@@ -216,13 +234,12 @@ export class Player {
           if (this.hordeDue()) this.night(); else this.home();
           this.clear(s);
           // 二度続けて退けられたら、行ける奥の階を先に回り、段階と装備を上げて戻る。
-          if (k >= 1 && !g.flags[`slain:${g_lord(s)}`]) { const d = DEEP_LIST.find((q) => g.flags[`slain:${g_lord(q.up!)}`] && !g.flags[`slain:${g_lord(q.id)}`] && q.level >= g.level - 6); if (d) { if (this.hordeDue()) this.night(); else this.home(); this.clear(d.id); } }
+          if (k >= 1 && !g.flags[`slain:${g_lord(s)}`]) { const d = DEEP_LIST.find((q) => g.flags[`slain:${g_lord(q.up!)}`] && !g.flags[`slain:${g_lord(q.id)}`] && q.level >= g.level - 6); if (d) this.descend(d.id); }
         }
         if (!g.flags[`slain:${g_lord(s)}`]) return this.stop(`${s} の主を倒せない`);
         // 奥の階は寄り道なので、全部を見て回る時だけ。
-        const mid = this.explore && MID_LIST.find((d) => d.up === s)?.id; if (mid) { if (this.hordeDue()) this.night(); else this.home(); this.clear(mid, 600); }
         const below = DEEP_LIST.find((d) => d.up === s)?.id;
-        for (let k = 0; this.explore && below && k < 3 && !g.flags[`slain:${g_lord(below)}`]; k++) { if (this.hordeDue()) this.night(); else this.home(); this.clear(below); }
+        for (let k = 0; this.explore && below && k < 3 && !g.flags[`slain:${g_lord(below)}`]; k++) this.descend(below);
       }
       if (this.explore) for (const h of HUNTS) if (h.land === land.id) this.hunt(h);
       if (land.id !== 'city') for (let k = 0; k < 8 && g.nextLand(); k++) this.night();
