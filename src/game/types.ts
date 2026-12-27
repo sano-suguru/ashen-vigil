@@ -342,6 +342,8 @@ export interface Tell {
   brew?: { look: string; type: Wound; r: number; big: boolean; mouth?: number };
   /** 打ち始めてからも危ない間（突進が走り抜けるまで）。印を残す。 */
   stay?: number;
+  /** 渡し綱。水路を示す線の出発点に、横向きの綱がある。 */
+  tow?: 'out' | 'back' | 'slack';
   safe?: boolean;
   /** 大技の兆し。ない物はふつうの一打で、構え・刃の光・音で読ませる（設計書「戦い」）。 */
   omen?: Omen;

@@ -12,6 +12,9 @@ import { HIGHHOLD as HOLD } from '../world/land/highhold';
 import { holds, fell, kindle } from './holds';
 import { strew, onSafe } from './forms/steps';
 
+// 渡し綱を最後まで引いた直後は、竿や乗客の手が出る前に舟を出せる。
+const moored = (_g: Game, f: Foe): boolean => !(f.cds.board > 0) || f.cds.ferry > 0;
+
 /** 部屋じゅうの技の中心。大群を率いて来た時は部屋がないので、主人公のいる所にする。 */
 const heart = (g: Game, f: Foe): { x: number; y: number } => (f.horde ? { x: g.hero.x, y: g.hero.y } : { x: f.homeX, y: f.homeY });
 
@@ -62,18 +65,55 @@ Object.assign(FOES, {
   ] }),
   // 竿で岸から岸へ滑る。通った跡が腐るので、足場が減っていく。
   ferryman: def({ name: '渡し守', hp: 2050, dmg: 23, speed: 70, r: 14, poise: 330, weak: { fire: 0.2, blunt: 0.2, pierce: -0.12 }, near: 70, sound: 'bone', moves: [
-    M('pole', 0, 130, 2, (g, f) => blow(g, f, { wind: 0.58, rec: 0.5, shape: 'line', reach: 138, w: 15, type: 'pierce', lunge: 60, push: 160 })),
-    M('sweep', 0, 110, 3.2, (g, f) => blow(g, f, { wind: 0.72, rec: 0.55, reach: 112, w: 3.6, push: 260, pose: 'sweep' })),
+    M('pole', 0, 130, 2, (g, f) => blow(g, f, { wind: 0.58, rec: 0.5, shape: 'line', reach: 138, w: 15, type: 'pierce', lunge: 60, push: 160 }), { when:moored }),
+    M('sweep', 0, 110, 3.2, (g, f) => blow(g, f, { wind: 0.72, rec: 0.55, reach: 112, w: 3.6, push: 260, pose: 'sweep' }), { when:moored }),
     // 滑る舟を繋ぎ杭へ誘うと、綱が舳先に絡んで長く止まる。伏せた古い舟に当たれば、古い方が砕ける。
-    M('ferry', 60, 700, 5, function* (g, f) {
-      const n = 2 + f.phase * 2;
+    M('ferry', 0, 700, 6, function* (g, f) {
+      const leave = f.cds.board > 0;
+      delete f.cds.board;
+      const n = leave ? 1 : f.phase ? 3 : 2;
       for (let i = 0; i < n; i++) {
-        yield* charge(g, f, { wind: i ? 0.42 : 0.7, dist: 360, speed: 470, rec: 0.02, dmg: 1.05, w: 22, trail: 'rot' }); const bow = circle(f.x + Math.cos(f.heading) * 14, f.y + Math.sin(f.heading) * 14, f.r + 12);
+        yield* charge(g, f, { wind: leave ? 0.94 : i ? 0.42 : 0.7, dist: 360, speed: 470, rec: 0.02, dmg: 1.05, w: 22, trail: 'rot' }); const bow = circle(f.x + Math.cos(f.heading) * 14, f.y + Math.sin(f.heading) * 14, f.r + 12);
         if (fell(g, 'mooring', bow).length) { stagger(g, f, 2.8); return; } if (fell(g, 'hulk', bow).length) { stagger(g, f, 1.6); return; } yield i === n - 1 ? 1.18 : 0.08;
       }
+    }, { when: (g,f) => f.cds.board > 0 || Math.hypot(g.hero.x-f.x,g.hero.y-f.y) >= 60 }),
+    // 行きに二枚、帰りに二枚。銅貨の間に張った綱は同じ水路を戻り、盾で受ける向きも入れ替わる。
+    M('coins', 0, 900, 9, function* (g, f) {
+      const heading = face(g,f), width = f.phase ? 91 : 76, speed = 291;
+      const {x,y} = f, range = Math.min(436, Math.max(203, Math.hypot(g.hero.x-x,g.hero.y-y)+92));
+      const ticks = Math.ceil(range/speed*60);
+      for (const back of [false,true]) {
+        const a = heading + (back ? Math.PI : 0), u = Math.cos(a), v = Math.sin(a);
+        const wind = back ? 0.68 : 1.02;
+        const sx = x-(back ? u*range : 0), sy = y-(back ? v*range : 0);
+        pose(f, back ? 'guard' : 'heave', wind + ticks/60, wind);
+        const wake = g.tell(f, line(sx,sy,a,range,width),wind,false,false,'water');
+        wake.tow = back ? 'back' : 'out';
+        wake.stay = ticks/60;
+        g.fx({ k: 'fare', x:sx, y:sy });
+        yield wind;
+        g.fx({ k: 'haul', x:sx, y:sy });
+        // 綱に掛かるのは一往復で片道一度ずつ。回避して通り抜けた時も同じ綱は追ってこない。
+        let spent = false;
+        for (let i=0; i<=ticks; i++) {
+          const d = range*i/ticks;
+          wake.x = sx+u*d; wake.y = sy+v*d; wake.r = range-d;
+          if (!spent) {
+            const across = line(wake.x+v*width,wake.y-u*width,a+Math.PI/2,width*2,9);
+            const crossed = inShape(across,g.hero.x,g.hero.y,g.hero.r-1);
+            spent = foeStrike(g,f,across,dmgOf(f)*0.94,'blunt',{incoming:a+Math.PI,push:335}) || crossed;
+            if (spent) wake.tow = 'slack';
+          }
+          if (i < ticks) yield 1/60;
+        }
+        g.tells = g.tells.filter(t => t !== wake);
+      }
+      // 渡し賃が戻ってすぐは、舳先に張り付いても舟を出す。杭へ誘うのはこの時。
+      // 綱を受け取った後のよろめきから立ち直るまで覚えておく。途中で止められた時は空のまま。
+      f.cds.board = 4.8;
+      yield 0.96;
     }),
-    M('coins', 0, 900, 9, function* (g, f) { pose(f, 'heave', 1.5, 0.7); drops(g, f, { n: f.phase ? 13 : 8, r: 30, wind: 0.85, every: 0.14, spread: 160, type: 'taint', fx: 'upwell', leave: 'rot' }); yield 1.7; }),
-    M('fares', 0, 900, 17, (g, f) => call(g, f, ['zombie', 'zombie', 'bloated'], { r: 150 }), { w: 0.6 }),
+    M('fares', 0, 900, 17, (g, f) => call(g, f, ['zombie', 'zombie', 'bloated'], { r: 150 }), { w: 0.6, when:moored }),
   ] }),
   // 殻に入ると正面からは傷が通らない。卵から孵る子を先に片づけると、殻を開く。
   broodmother: def({ name: '根を食う母', hp: 2000, dmg: 23, speed: 74, r: 17, poise: 420, weak: { fire: 0.25, blunt: 0.25, cut: -0.12 }, near: 48, sound: 'flesh', moves: [

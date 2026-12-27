@@ -258,6 +258,10 @@ export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, nigh
     if (!t.omen) { // ふつうの一打：構えが隠れる時（か設定で出す時）だけ、当たる直前に縁の草と土が細く跳ねる
       if (!o.all && !(t.dur - t.t < 0.28 && o.hidden(t))) continue;
     }
+    if (t.tow) {
+      if (t.tow !== 'slack') drawCrossing(t,ctx,e,cam,sc);
+      continue;
+    }
     if (t.omen === 'noose') { const p = cam.toScreen(t.x, t.y), c = nooseCel(t.r, Math.min(STAGES - 1, Math.floor(at * STAGES)), t.id % 3); if (c) put(ctx, e, c, p.x, p.y, k, sc, 1, 0); continue; }
     const who = t.by ?? '', L = t.omen ? SPECIAL[`${t.omen}:${who}`] ?? LOOKS[t.omen] : HINT, p0 = cam.toScreen(t.x, t.y), R = (t.r + 20) * k;
     if (p0.x < -R || p0.y < -R || p0.x > W + R || p0.y > H + R) continue;
@@ -299,6 +303,13 @@ export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, nigh
 /** 飛び道具の構え：放つ物が、放つ向きの体の脇で育つ。何本がどちらへ来るかを、地に線を引かずに読ませる。 */
 export function drawBrews(ctx: Scene, e: Emission, cam: Camera, sc: number, tells: readonly Tell[], time: number): void {
   for (const t of tells) {
+    if (t.tow) {
+      const at = Math.min(1,t.t/t.dur), paying = Math.round(Math.min(1,at*2.7)*5);
+      const p = cam.toScreen(t.x,t.y), stage = Math.floor(t.t*11)%5;
+      const c = towCel(t.w,turnOf(t.dir+cam.angle,64),stage,paying,t.tow==='slack');
+      if (c) put(ctx,e,c,p.x,p.y,cam.zoom,sc,t.tow==='slack'?0.56:1,0);
+      continue;
+    }
     if (!t.brew || t.t >= t.dur) continue; const at = t.t / t.dur; if (at < 0.3) continue;
     const c = flyCel(t.brew.look, t.brew.type, t.dir + cam.angle, time), big = t.brew.big ? 1 : 0, d = t.brew.r + 16 + 14 * ((at - 0.3) / 0.7) + big * 16, p = cam.toScreen(t.x + Math.cos(t.dir) * d, t.y + Math.sin(t.dir) * d, t.brew.mouth ?? 20 + big * 24); if (!c) continue;
     const n = Math.min(1, 0.45 + 0.55 * ((at - 0.3) / 0.45)) * (t.brew.mouth ? 1.8 : 1 + big * 0.2) * cam.zoom; /* 主の体は当たりの円よりずっと大きい。同じ高さと大きさでは裾に紛れる */ put(ctx, e, c, p.x, p.y, n, sc, 1, 1);
@@ -314,3 +325,57 @@ export function put(ctx: Scene, e: Emission, c: Cel, x: number, y: number, k: nu
   if (c.glow && glow > 0) e.tile(c.glow, dx * sc, dy * sc, w * sc, h * sc, a * glow);
 }
 export { sizeOf };
+
+// 水面に泡を二筋だけ立てる。綱を下ろす向きに波頭が進み、帰りは進行方向が逆になる。
+function drawCrossing(t: Tell, ctx: Scene, e: Emission, cam: Camera, sc: number): void {
+  const u = Math.cos(t.dir), v = Math.sin(t.dir), step = turnOf(t.dir+cam.angle,32);
+  const wake = cel(`haul|${step}`, () => {
+    const s = new Sheet(step*Math.PI/16,16,6);
+    for (const side of [-1,1]) {
+      s.line([-10,side*5,0],[6,0,0],0x19231f,1,6);
+      s.line([-8,side*5,0],[6,0,0],0xa7b6a0,0.9,2);
+      s.put([0,side*4,1],0xdbd9bd,0,2,1);
+    }
+    return s;
+  });
+  if (!wake) return;
+  for (let d = t.t*69%29; d<=t.r; d+=29) for (const w of [-t.w,t.w]) {
+    const p = cam.toScreen(t.x+u*d-v*w,t.y+v*d+u*w);
+    put(ctx,e,wake,p.x,p.y,cam.zoom,sc,0.83,0);
+  }
+}
+function towCel(width: number, turn: number, step: number, paying: number, loose: boolean): Cel | null {
+  return cel(`fare|${width}|${turn}|${step}|${paying}|${+loose}`, () => {
+    const s = new Sheet(turn*Math.PI/32,width+15,25), w=width*(0.12+paying*0.176);
+    const at = (u:number) => [loose ? -13*(1-u*u) : 0,w*u,loose ? 1 : 6+5*u*u+Math.sin(u*7+step*1.256)] as const;
+    const line = Array.from({length:21},(_,i)=>({p:at(i/10-1),w:4}));
+    if (!loose) {
+      // 曳かれる綱の影と水が分かれる筋。柱や板の色と重なっても進行方向が読める。
+      for (let i=1;i<14;i++) {
+        const y=w*(i/7-1), x=1+Math.sin(i+step*1.256)*2;
+        s.line([x+2,y-5,0],[x+2,y+4,0],0x191618,4,5);
+        s.line([x,y-5,1],[x,y+3,1],i%3 ? 0x708786 : 0xadbea8,0.7,2);
+        s.line([x,y+3,1],[x-7,y+2,2],0x87938a,2.2,0.9);
+        if ((i+step)%3===0) s.put([x-2,y,4],0xe1dbc3,0,2);
+      }
+    }
+    s.stroke(line,0x140f0b);
+    s.stroke(line.map(q=>({...q,w:2.1})), t=>Math.floor(t*w*0.57)%2 ? 0x91704b : 0xe7cf96);
+    for (const side of [-1,1]) {
+      const [,y,z] = at(side), angle = step * 0.63;
+      const d=Math.max(0.34,Math.abs(Math.cos(angle)));
+      for (let a=-6;a<=6;a++)for(let b=-6;b<=6;b++){
+        const q=Math.hypot(a,b);
+        if(q>6) continue;
+        const c=q>5 ? 0x21110c : q>4 ? a+b<=0 ? 0xffdc8b : 0x8b5224 : Math.abs(a)<1 || (b===-1 && Math.abs(a)<=2)?0x6e3e21:0xca8239;
+        s.put([s.c*a*d,y-s.s*a*d,z+b],c,0,2,2);
+      }
+      s.put([0,y,z+5],0xffedb2,0,4,1);
+      for (let j=0;j<4;j++) {
+        const x=-2-j*2, v=side*(1+rand(step,j)*8);
+        s.line([x,y,1],[x-6,y+v,2],j%2 ? 0xd9e0c9 : 0x738478,2,0.66);
+      }
+    }
+    return s;
+  });
+}

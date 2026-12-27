@@ -1,6 +1,6 @@
 // 構えている敵を遅らせた時、攻撃より先に足元の予兆だけが消えないこと。
 import { expect, test } from 'vitest';
-import { arena, foe, run } from '../helpers/game';
+import { arena, foe, run, wear } from '../helpers/game';
 import { FOES } from '../../src/game/foes';
 import { stagger } from '../../src/game/combat';
 
@@ -136,4 +136,69 @@ test.each([0,1])('扇が回る向きが変わっても、兆しから四分の�
   expect(swings).toBe(3+phase);
   expect(h.hp).toBe(before);
   expect(h.dodges).toBe(stock);
+});
+
+test('渡し綱の帰りを盾で受けるには向き直る。横へ出ても、回避で抜けてもよい', () => {
+  const cross = (plan: 'side' | 'stay' | 'guard' | 'step' | 'roll') => {
+    const {g, f} = begin('ferryman','coins'), h = g.hero;
+    wear(g,'sword','weapon',{ virtues: [], make:0 });
+    h.ghost = 0;
+    const lost: number[] = [], tried = new Set<string>();
+    let blocks = 0, a = 1;
+    for (let n=0;n<350 && f.state==='act';n++) {
+      const wake = g.tells.find(t=>t.tow), hp = h.hp;
+      if (plan==='guard' && wake?.tow==='back') a = -1;
+      const dodge = plan==='roll' && wake?.tow && wake.tow!=='slack' && !tried.has(wake.tow)
+        && wake.t>=wake.dur && Math.abs(wake.x-h.x)<55;
+      if (dodge) tried.add(wake!.tow!);
+      run(g,1,{ ax:h.x + (plan==='side'?0:a*120), ay:h.y+(plan==='side'?120:0), dodge:!!dodge,
+        mx:dodge?(wake!.tow==='out'?1:-1):0, my:plan==='step' && n>12 && n<77?1:0 });
+      blocks += g.takeFx().filter(e=>e.k==='shield').length;
+      if (h.hp<hp) lost.push(hp-h.hp);
+    }
+    expect(g.tells.filter(t=>t.tow)).toHaveLength(0);
+    if (plan==='roll') expect(tried.size).toBe(2);
+    return {lost,blocks};
+  };
+  const side = cross('side'), turn = cross('guard'), fixed = cross('stay');
+  expect(side.lost).toHaveLength(2);
+  expect(turn.blocks).toBe(2);
+  expect(fixed.blocks).toBe(1);
+  expect(turn.lost[1]).toBeCloseTo(side.lost[1]*0.75);
+  expect(fixed.lost[1]).toBeCloseTo(side.lost[1]);
+  expect(cross('step').lost).toHaveLength(0);
+  expect(cross('roll').lost).toHaveLength(0);
+});
+
+test('舟が止まった時は動き始めた綱も消え、帰りの綱は出ない', () => {
+  const { g,f }=begin('ferryman','coins');
+  run(g,69);
+  const w = g.tells.find(t=>t.tow)!;
+  expect(w.t).toBeGreaterThan(w.dur);
+  expect(w.tow).toBe('out');
+  stagger(g,f,4);
+  expect(g.tells).not.toContain(w);
+  g.hero.ghost = 0;
+  const hp = g.hero.hp;
+  run(g,212);
+  expect(g.hero.hp).toBe(hp);
+  expect(g.takeFx().filter(e=>e.k==='fare')).toHaveLength(1);
+  expect(f.cds.board > 0).toBe(false);
+});
+
+test('渡し賃を受け取った後のよろめきから立ち直ると、舳先へ密着しても舟が動く', () => {
+  const {g,f}=begin('ferryman','coins');
+  g.hero.ghost=20;
+  g.hero.x=f.x-38;
+  f.cds.coins=9;
+  for (let i=0;i<290 && !(f.cds.board>0);i++) run(g,1);
+  expect(f.cds.board).toBeGreaterThan(0);
+  stagger(g,f);
+  run(g,171);
+  expect(f.cds.ferry).toBeGreaterThan(0);
+  expect(f.cds.board).toBeUndefined();
+  expect(g.tells.some(t=>t.foe===f.id && t.shape==='line' && !t.tow && t.stay)).toBe(true);
+  const x=f.x;
+  run(g,72);
+  expect(f.x).toBeLessThan(x-105);
 });
