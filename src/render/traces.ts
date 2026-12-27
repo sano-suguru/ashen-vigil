@@ -1,4 +1,5 @@
 // 文字を読まなくても、動かせるものと危ない場所が分かる足元の痕跡。
+import { ABBEY_POOLS } from '../game/paths/floodplain';
 import type { Game } from '../game/game';
 import type { Scene } from './scene';
 import type { Camera } from './camera';
@@ -15,7 +16,42 @@ export function traces(g: Game, scene: Scene, cam: Camera, px: number) {
   const close = (p: P, r: number) => Math.abs(h.x - p.x) + Math.abs(h.y - p.y) < r + 970;
   const stroke = (p: P[], c: Color, a: number, gap = 0) => strokePoly(scene, project(cam, p), px, ...c, a, gap, false);
   const flag = (name: string) => !!g.flags[k + '/' + name];
-  if (k === 'towermid' && !flag('sky')) {
+  if (k === 'bridge' && g.mechState.on) {
+    const p = { x: g.mechState.x, y: g.mechState.y }, n = Math.floor(g.mechState.t);
+    if (!close(p, 240)) return;
+    for (let i = 0; i < 22; i++) {
+      const d = -Math.PI / 2 + i * Math.PI / 11;
+      stroke([point(p, d, 62, -5), point(p, d, 62, 6)], i <= n ? rope : mud, 0.9);
+      if (i === 7 || i === 14) stroke([point(p, d, 58, -6), point(p, d, 72, -6)], rope, 1);
+    }
+    stroke(circlePts(p.x, p.y, 244), rope, 0.4, 5);
+  } else if (k === 'abbey' && g.mechState.tide > 0) {
+    const tide = g.mechState.tide;
+    for (const [id, r] of ABBEY_POOLS) {
+      const p = z.mark(id);
+      if (!close(p, r)) continue;
+      const rim = circlePts(p.x, p.y, r);
+      fillPoly(scene, project(cam, rim), px, 46, 116, 132, 0.28 * tide, 2);
+      stroke(rim, flood, 0.42 * tide, 7);
+      for (let i = 0; i < 25; i++) {
+        const life = (t * 0.36 + i * 0.374) % 1;
+        const q = point(p, 2.4 * i, (r - 14) * Math.sqrt(i / 25), life * 15);
+        stroke([q, point(q, -0.88, 7 + (i % 4) * 4, 1)], [193, 209, 204], 0.55 * tide * Math.sin(life * Math.PI));
+      }
+    }
+  } else if (k === 'inn') {
+    for (const s of z.spots) if (s.kind === 'light' && flag(s.id) && close(s, 310)) {
+      for (let i = 0; i < 54; i++) {
+        const a = i * 2 * Math.PI / 54;
+        stroke([point(s, a, 303, -5), point(s, a, 306, 8)], [192, 147, 83], 0.42);
+      }
+    }
+    const n = g.mechState.breath ?? 0;
+    if (n > 1) for (let i = 0; i < 5; i++) {
+      const a = (i - 2) * 0.56 + Math.PI / 2;
+      stroke([point(h, a, 21, -4), point(h, a, 21, 4)], i + 1 > n - 1 ? [173, 186, 145] : [92, 74, 40], 0.84);
+    }
+  } else if (k === 'towermid' && !flag('sky')) {
     const mirror = z.spots.find(s => s.id === 'aim')!, dst = z.mark('star');
     if (!close(mirror, 230)) return;
     const a = h.aim, near = Math.hypot(mirror.x - h.x, mirror.y - h.y) < 69;

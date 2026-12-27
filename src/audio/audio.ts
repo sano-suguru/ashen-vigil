@@ -65,6 +65,9 @@ export type SfxName =
   | 'knight_down'
   | 'bell_dawn'
   | 'bell_dusk'
+  | 'bell_low'
+  | 'bell_split'
+  | 'bell_thin'
   | 'bell_strike'
   | 'bell_strike_dawn'
   | 'bell_alarm'
@@ -1218,6 +1221,17 @@ export class AudioEngine {
         break;
       }
       // 聖堂の鐘の一打（揺れる鐘が端に振れるたびに鳴る。game/settlement.ts の stepBells）。音色は夕暮れ・夜明けの鐘と同じ。
+      case 'bell_low': case 'bell_split': case 'bell_thin': {
+        // 修道院の鐘は重みの違いと、ひびの震えで聞き分ける。同じ鐘の音高は変えない。
+        const v = this.voice(bus, o, rv(0.72), lp);
+        if (name === 'bell_low') this.bell(v, 0, 104, 5.8, 0.44);
+        else if (name === 'bell_thin') this.bell(v, 0, 365, 2.6, 0.38);
+        else {
+          this.bell(v, 0, 180, 1.9, 0.41);
+          this.bell(v, 0.034, 186, 1.36, 0.25);
+        }
+        break;
+      }
       case 'bell_strike': {
         const v = this.voice(bus, o, rv(0.75), lp);
         this.bell(v, 0, 155 * r, 7.5, 0.6);

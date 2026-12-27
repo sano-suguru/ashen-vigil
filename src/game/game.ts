@@ -455,6 +455,7 @@ export class Game {
 
   private updateGround(dt: number): void {
     const h = this.hero;
+    let fire = 0, rot = 0;
     for (const p of this.patches) {
       p.t += dt;
       if (p.follow) { p.x = h.x; p.y = h.y; }
@@ -473,8 +474,16 @@ export class Game {
           if (p.kind !== 'bell') { if (f.cds[`on.${p.kind}`] > 0) continue; f.cds[`on.${p.kind}`] = p.every * 0.95; }
           hitFoe(this, f, { ...p.hit, far: true, stop: 0, ...(p.kind === 'bell' ? {} : { quiet: true }) }, p.x, p.y);
         } else { if (p.hit.oil) f.oil = Math.max(f.oil, p.hit.oil); if (p.hit.slow) f.slow = Math.max(f.slow, p.hit.slow); } }
-      } else if (h.dead <= 0 && inShape(s, h.x, h.y, -3) && h.ghost <= 0) this.heroDot(p.hit.dmg, p.hit.type);
+      } else if (h.dead <= 0 && inShape(s, h.x, h.y, -3) && h.ghost <= 0) {
+        if (p.kind === 'fire') fire = Math.max(fire, p.hit.dmg);
+        else if (p.kind === 'rot') rot = Math.max(rot, p.hit.dmg);
+        else this.heroDot(p.hit.dmg, p.hit.type);
+      }
     }
+    // 一つの火の海を何枚の円で描いたかで、受ける傷が何倍にもならないようにする。
+    // 炎の外周をすり抜ける時も、踏んだ順やコマのずれにかかわらず、同じ火なら半秒に一度。
+    if (fire > 0 && !(h.cds.fireFloor > 0)) { this.heroDot(fire, 'fire'); h.cds.fireFloor = 0.49; }
+    if (rot > 0 && !(h.cds.rotFloor > 0)) { this.heroDot(rot, 'taint'); h.cds.rotFloor = 0.49; }
     this.patches = this.patches.filter((p) => p.t < p.life);
     for (const t of this.tells) t.t += dt * (t.foe ? (this.foes.find((f) => f.id === t.foe)?.pace ?? 1) : 1);
     if (this.tells.length) this.tells = this.tells.filter((t) => t.t < t.dur + (t.stay ?? 0) + 0.06);
@@ -785,12 +794,19 @@ export class Game {
     this.shots.push({ id: this.nextId(), team: 'foe', x: f.x + Math.cos(dir) * 8, y: f.y + Math.sin(dir) * 8, z: 13, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed, r: o.r ?? 5, hit: { dmg, type, ...(o.slow ? { slow: o.slow } : {}), ...(o.rot ? { rot: o.rot } : {}), ...(o.burn ? { burn: o.burn } : {}) }, t: 0, life: 420 / speed, pierce: 0, chain: 0, ret: false, back: false, look, home: o.home ?? 0, seen: new Set(), from: f.id });
     this.fx({ k: 'foeshot', x: f.x, y: f.y, a: dir, text: look });
   }
+  /** 遠くの眠った隊まで数えると、広い区画ほど笛や旗が働かない。起き上がり中の援軍は含める。 */
+  inBattle(at?: { x: number; y: number }, reach = 540): number {
+    let n = 0;
+    for (const q of this.foes) if (q.hp > 0 && q.state !== 'sleep' && q.state !== 'dead' && (!at || Math.hypot(q.x - at.x, q.y - at.y) < reach)) n++;
+    return n;
+  }
   /** 地から起き上がらせる。呼ばれた者は経験も物も持たない（呼ばせ続ける稼ぎを作らない）。 */
   rise(kind: string, x: number, y: number, level: number, by?: Foe, quick = false): Foe {
     const p = this.zone.near(x, y, 5), f = makeFoe(this, kind, p.x, p.y, level - this.depth * DEPTH.level, { ...(by?.horde ? { horde: true } : {}) });
     f.state = 'rise'; f.stateT = quick ? 0.8 : 1.1; f.pose = 'emerge'; f.poseDur = f.stateT; f.immune = 0;
     if (by) { f.pack = by.pack; f.noLoot = true; }
-    if (this.foes.length < FOE_CAP) this.foes.push(f);
+    if ((this.horde ? this.foes.length : this.inBattle()) >= FOE_CAP) return f;
+    this.foes.push(f);
     this.fx({ k: 'rise', x: p.x, y: p.y });
     return f;
   }

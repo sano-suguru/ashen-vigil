@@ -1,4 +1,5 @@
 // 農地と古戦場の四つの場所。
+import { FIELDHOLD as H } from '../../land/fieldhold';
 import { seenFrom } from '../arena/view';
 import { down } from './deep';
 import { type SiteDef, type Build, B_BATTLE, B_FARM, B_FOREST, G_BATTLE, G_GRAVE, G_VILLAGE, G_ROAD, G_PAVE, G_RUIN, G_OLDROAD } from '../site';
@@ -52,13 +53,13 @@ export const EXECUTION: SiteDef = {
     b.pack('camp', ['skeleton*3', 'archer*2'], { k0: 0.5 });
     b.pack('camp', ['gleaner*2', 'dog*2'], { k0: 0.5 });
     b.chest('camp', 1);
-    // 三つの吊り台。下ろすたびに群れが起きる。三つとも下ろすと丘の門が開く。
+    // 丘は最初の一台で開く。まだ掛かっている縄から死体が降る。
     const gallows = ['west', 'east', 'north'] as const;
     gallows.forEach((id, i) => {
       const s = b.stage(id);
       b.empty(id, 0.5);
-      b.face('landmark', 1, { x: s.x, y: s.y - 10 }, Math.PI / 2);
-      b.spot('lower', { x: s.x, y: s.y + 46 }, '吊られた者を下ろす', { id: `hang${i}`, data: `hang${i}`, r: 40 });
+      b.face('landmark', 1, { x: s.x, y: s.y - 10 }, Math.PI / 2, { tag: `hang${i}` });
+      b.spot('lower', { x: s.x, y: s.y + 46 }, '縄を切る（斬撃・矢でも切れる）', { id: `hang${i}`, data: `hang${i}`, r: 40 });
       // まわりの晒し物は台ごとに替える：街道の側は吊り籠、囲いの側は車刑の輪、灰の側は首の杭。
       b.ring(id, 'execution', () => (i === 0 ? EX_GIBBET : i === 1 ? EX_WHEEL : rng.pick([EX_POLE, EX_STAKE])), i === 2 ? 9 : 4, 0.7);
       b.pack({ x: s.x + 70, y: s.y + 60 }, ['hanged*3', i === 2 ? 'deadknight' : 'zombie*2'], { wake: `hang${i}`, r: 90 });
@@ -220,7 +221,7 @@ export const FORT: SiteDef = {
     (['west', 'east', 'north'] as const).forEach((id, i) => {
       const s = b.stage(id); b.empty(id, 0.5);
       b.put('watchtower', 0, s.x, s.y - 40, 0); b.wall('palisade', b.arc(s, 130, rng.range(0, 6), rng.range(8, 10), 5), { gap: 0.4 });
-      b.spot('light', { x: s.x, y: s.y + 26 }, '狼煙に火を入れる', { id: `fire${i}`, data: `fire${i}`, r: 36, look: ['pyre', 0, 0] });
+      b.spot('light', { x: s.x, y: s.y + 26 }, ['歩兵を呼び出す狼煙', '弓兵を呼び出す狼煙', '退却の狼煙'][i], { id: `fire${i}`, data: `fire${i}`, r: 36, look: ['pyre', 0, 0] });
       b.pack(id, [['pavise*2', 'skeleton*2'], ['zombie*3', 'dog*2'], ['deadknight', 'pavise']][i], { k0: 0.4 });
       b.pack({ x: s.x + 80, y: s.y + 70 }, ['skeleton*4', 'deadknight'], { wake: `fire${i}`, r: 90, rank: i }); b.pack({ x: s.x - 90, y: s.y + 60 }, i === 1 ? ['horse*2', 'skeleton*2'] : ['archer*2', 'banner'], { wake: `fire${i}`, r: 80 });
     });
@@ -254,7 +255,7 @@ export const SWORDS: SiteDef = {
     b.pack('van', ['skeleton*5'], { k0: 0.1 }); b.pack('van', ['skeleton*3', 'pavise', 'archer'], { k0: 0.5 }); b.pack('van', ['deadknight', 'banner', 'skeleton*3'], { k0: 0.5 });
     (['left', 'right', 'rear'] as const).forEach((id, i) => {
       const s = b.stage(id); b.empty(id, 0.5);
-      b.spot('pull', { x: s.x, y: s.y }, '剣を抜く', { id: `sword${i}`, data: `sword${i}`, r: 34, look: ['keepsword', 0, 0] });
+      b.spot('pull', { x: s.x, y: s.y }, ['歩兵の剣を抜く（突き上げを封じる）', '射手の剣を抜く（剣の雨を封じる）', '隊長の剣を抜く（兵の招集を封じる）'][i], { unless: 'sword', id: `sword${i}`, data: `sword${i}`, r: 34, look: ['keepsword', 0, 0] });
       b.ring(id, 'stonewall', 2, 5, 0.5); b.brazier(s.x + 60, s.y - 60);
       b.pack(id, [['skeleton*5', 'banner'], ['deadknight*2', 'archer', 'pavise'], ['horse*2', 'skeleton*3']][i], { k0: 0.4 });
       b.pack({ x: s.x, y: s.y + 60 }, [['deadknight', 'skeleton*6'], ['deadknight', 'skeleton*3', 'rat*3'], ['deadknight*2', 'archer*4']][i], { wake: `sword${i}`, r: 120, rank: 2 });
@@ -270,7 +271,7 @@ export const SWORDS: SiteDef = {
   },
 };
 
-/** 崩れた大橋：川の中州をつなぐ長い一本道。二つの巻上機を回す間、寄せてくる者をしのぐ。 */
+/** 崩れた大橋：川の中州をつなぐ長い一本道。巻上機の中州で守るか、向こうの留め金を壊す。 */
 export const BRIDGE: SiteDef = {
   id: 'bridge', name: '崩れた大橋', land: 'field', level: 8, biome: B_FARM, barrier: 'water', road: G_PAVE,
   exits: [{ at: 'in', to: 'field', label: '市へ戻る' }, down('far', 'bridgemid', 'rider', '詰所へ下りる')],
@@ -289,9 +290,9 @@ export const BRIDGE: SiteDef = {
     b.packOn('toll', 'pier', 0.5, ['cart*2', 'skeleton*3']); b.put('wreckcart', 0, (t.x + b.stage('pier').x) / 2, t.y - 24, 0.3);
     (['isle', 'isle2'] as const).forEach((id, i) => {
       const s = b.stage(id); b.empty(id, 0.5); b.put('watchtower', 0, s.x - 60, s.y - 50, 0);
-      b.spot('crank', { x: s.x, y: s.y + 10 }, '巻上機を回す', { id: `crank${i}`, data: `crank${i}`, r: 38, look: ['townmark', 1, 0] });
+      b.spot('crank', { x: s.x, y: s.y + 10 }, i ? '留め金を割る（鎖が暴れる）' : '巻上機を回す（中州を守る）', { unless: 'open', id: `crank${i}`, data: `crank${i}`, r: 38, look: ['fieldhold', i ? H.CHAINPOST : H.WINDLASS, 0] });
       b.pack(id, i ? ['zombie*4', 'rat*4'] : ['skeleton*3', 'pavise'], { k0: 0.3 });
-      for (let w = 0; w < 3; w++) b.pack({ x: s.x + rng.range(-120, 120), y: s.y + rng.range(-120, 120) }, [['gleaner*2'], ['skeleton*4', 'deadknight'], ['horse', 'deadknight', 'pavise']][w], { wake: `crank${i}w${w}`, r: 100 });
+      if (!i) for (let w = 0; w < 3; w++) b.pack({ x: s.x + rng.range(-120, 120), y: s.y + rng.range(-120, 120) }, [['gleaner*2'], ['skeleton*4', 'deadknight'], ['horse', 'deadknight', 'pavise']][w], { wake: `crank${i}w${w}`, r: 100 });
     });
     const sh = b.stage('shrine'); b.put('oratory', 0, sh.x, sh.y - 30, 0); b.pack('shrine', ['gleaner*2', 'hanged*2'], { k0: 0.3 }); b.chest('shrine', 2); b.note({ x: sh.x + 70, y: sh.y + 40 }, 'bridge-fire');
     const wr = b.stage('wreck'); for (let i = 0; i < 4; i++) b.put('wreckcart', 0, wr.x + rng.range(-100, 100), wr.y + rng.range(-90, 90), rng.range(0, 6)); b.pack('wreck', ['zombie*3', 'rat*4'], { k0: 0.2 }); b.pack('wreck', ['deadknight*2'], { k0: 0.3, rank: 2 }); b.chest('wreck', 2); b.pots('wreck', 6);

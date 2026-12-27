@@ -1,4 +1,6 @@
 // 探索場所ごとの仕掛け。動かした物の印から、扉・水・床の様子を決める（入り直しても同じ様子になる）。
+import { FLOODPLAIN } from './paths/floodplain';
+import { SIEGE } from './paths/siege';
 import { BELOW } from './paths/vaults';
 import { DEEPEST } from './paths/depths';
 import { BETWEEN } from './paths/descent';
@@ -12,7 +14,6 @@ import type { Foe, Hit, Shot } from './types';
 import type { Spot } from '../world/zone';
 import { FREE, SHUT } from '../world/zone';
 import { circle, foeStrike, strike, type Shape } from './combat';
-import { dmgOf } from './foes';
 import { foeDmg } from './scale';
 
 export interface Mech {
@@ -45,98 +46,20 @@ const all = (ids: readonly string[]): Mech => ({
   use(g, s) { if (!ids.includes(s.id)) return; const n = done(g, ids); if (n >= ids.length) openGate(g); else g.note(`あと ${ids.length - n}。`, 'info'); },
 });
 const flagged = (g: Game, id: string): boolean => !!g.flags[`${g.zone.id}/${id}`];
-/** 波を起こす。途中で離れて回し直した時は、経験も物も持たない（出入りで稼げるのを無くす）。 */
-const wave = (g: Game, id: string): void => { const key = `${g.zone.id}/came:${id}`, again = !!g.flags[key], from = g.foes.length; g.flags[key] = 1; spawnWake(g, id); if (again) for (const f of g.foes.slice(from)) f.noLoot = true; };
 const spawnWake = (g: Game, id: string): void => { g.zone.packs.forEach((p, i) => { if (p.wake === id && !(p.boss && g.flags[`slain:${p.boss}`])) g.spawnPack(i, true); }); };
-/** 巻上機：回し始めてから橋が下りるまで、寄せる群れをしのぐ。途中で離れると、回し直しになる。 */
-const CRANK = 26;
-const BRIDGE: Mech = {
-  enter(g) { if (done(g, ['crank0', 'crank1']) >= 2) openGate(g, true); },
-  use(g, s) { delete g.flags[`${g.zone.id}/${s.id}`]; if (g.mechState.on) return; g.mechState = { on: 1 + +s.id.slice(5), t: 0, x: s.x, y: s.y, wave: 0 }; g.note('橋が下りるまで、ここを離れるな。', 'warn'); },
-  tick(g, dt) {
-    const crank = g.mechState;
-    if (!crank.on) return;
-    const id = `crank${crank.on - 1}`;
-    const h = g.hero, near = Math.hypot(h.x - crank.x, h.y - crank.y) < 230;
-    if (h.dead > 0) { g.mechState = {}; return; }
-    if (near) crank.t += dt;
-    if (g.tick % 60 === 0) g.fx({ k: 'crank', x: crank.x, y: crank.y, n: crank.t / CRANK });
-    if (crank.wave < 3 && crank.t >= [0.5, 8, 16][crank.wave]) { wave(g, `${id}w${crank.wave}`); crank.wave++; }
-    if (crank.t < CRANK) return;
-    g.flags[`${g.zone.id}/${id}`] = 1; g.mechState = {};
-    const n = done(g, ['crank0', 'crank1']);
-    if (n >= 2) openGate(g); else { g.fx({ k: 'gateopen', x: h.x, y: h.y }); g.note('片側が下りた。もう一つある。', 'place'); }
-  },
-};
-/** 剣の塚：三本とも抜くと、塚が起き上がる。 */
-const SWORDS = ['sword0', 'sword1', 'sword2'];
-const BELLS = ['belllow', 'bellcrack', 'bellthin'], LAMPS = ['lamp0', 'lamp1', 'lamp2', 'lamp3', 'lamp4'], SNUFFS = ['snuff0', 'snuff1', 'snuff2', 'snuff3', 'snuff4'], PROPS = ['prop0', 'prop1', 'prop2'], WELLS = ['well0', 'well1', 'well2'];
+const PROPS = ['prop0', 'prop1', 'prop2'], WELLS = ['well0', 'well1', 'well2'];
 const RELICS_ = ['relic0', 'relic1', 'relic2'], ALTARS = ['altar0', 'altar1', 'altar2'];
 /** 像の向き（回すたびに一つ進む）と、書き置きの答え。 */
 const FACES = ['門', '火', '墓', '空'] as const, STATUES: Record<string, number> = { king: 2, knight: 1, child: 3 };
 const turn = (g: Game, s: Spot): void => { if (s.look) s.look = [s.look[0], s.look[1], (g.flags[`tower/${s.id}v`] ?? 0) * 1.5708]; };
-const lantern = (g: Game, s: Spot): void => { g.zone.lights.push({ x: s.x, y: s.y, r: 320, z: 20, rgb: [1, 0.72, 0.4], k: 1.2, flicker: 0.6, fire: true }); };
-const shade = (g: Game): void => { const n = done(g, SNUFFS); g.zone.dark = 0.35 + n * 0.12; for (let i = 0; i < SNUFFS.length; i++) if (flagged(g, SNUFFS[i])) { const s = g.zone.spots.find((q) => q.id === SNUFFS[i])!, l = g.zone.lights.findIndex((q) => Math.hypot(q.x - s.x, q.y - s.y) < 40); if (l >= 0) g.zone.lights.splice(l, 1); } };
 /** 番の群れを決まった数だけ倒すと奥が開く。 */
 const guards = (ids: readonly string[], tick: (g: Game) => void): Mech => {
   const n = (g: Game): number => ids.filter((i) => g.flags[`won:${g.zone.id}/${i}`]).length;
   return { enter(g) { if (n(g) >= ids.length) openGate(g, true); }, tick, won(g, id) { if (!ids.some((i) => id === `${g.zone.id}/${i}`)) return; g.flags[id] = 1; if (n(g) >= ids.length) openGate(g); else g.note(`あと ${ids.length - n(g)}。`, 'info'); } };
 };
 const MECHS: Record<string, Mech> = {
-  gallows: all(['hang0', 'hang1', 'hang2']),
-  fort: all(['fire0', 'fire1', 'fire2']),
-  swords: {
-    // 入り直した時は、近づくまで眠らせておく。起こして置くと、入口で主の戦いが始まってしまう。
-    enter(g) { if (done(g, SWORDS) >= 3) g.zone.packs.forEach((p, i) => { if (p.wake === 'all' && g.cleared[g.zone.id]?.[i] === undefined) g.spawnPack(i); }); },
-    use(g, s) { if (!SWORDS.includes(s.id)) return; const n = done(g, SWORDS); if (n < 3) { g.note(`あと ${3 - n} 本。`, 'info'); return; } g.note('野の真ん中で、剣が鳴っている。', 'warn'); const m = g.zone.mark('heap'); g.fx({ k: 'gateopen', x: m.x, y: m.y }); spawnWake(g, 'all'); },
-  },
-  bridge: BRIDGE,
-  // 三つの鐘を、決まった順に鳴らす。順は床の銘にある。違えれば、沈んだ者が起きる。
-  abbey: {
-    enter(g) { if (done(g, BELLS) >= 3) openGate(g, true); },
-    use(g, s) {
-      const n = BELLS.indexOf(s.id); if (n < 0) return;
-      g.fx({ k: 'bell', x: s.x, y: s.y, r: 260 });
-      if (n === done(g, BELLS) - 1) { if (n === 2) { openGate(g); g.note('水が引き、沈んだ堂へ下りられる。', 'place'); } else g.note('水が、一段引いた。', 'info'); return; }
-      for (const b of BELLS) delete g.flags[`${g.zone.id}/${b}`];
-      g.note('音が濁った。水の中で、何かが数え直している。', 'warn');
-      for (let i = 0; i < 6; i++) { const a = i * 1.047; g.rise(i % 2 ? 'hanged' : 'zombie', s.x + Math.cos(a) * 90, s.y + Math.sin(a) * 90, g.zoneLevel(), undefined, true).noLoot = true; }
-    },
-    wait: (g, id) => BELLS.includes(id) && BELLS[done(g, BELLS)] !== id,
-  },
-  // 吊り灯の外は、霧が毒を含む。灯をつなぎながら奥へ進む。
-  inn: {
-    enter(g) { for (const s of g.zone.spots) if (s.kind === 'light' && flagged(g, s.id)) lantern(g, s); if (done(g, LAMPS) >= 4) openGate(g, true); },
-    use(g, s) { if (!LAMPS.includes(s.id)) return; lantern(g, s); g.mechState.t = 0; const n = done(g, LAMPS); if (n === 4) openGate(g); else if (n < 4) g.note(`吊り灯がともった。あと ${4 - n}。`, 'info'); },
-    tick(g, dt) {
-      const m = g.mechState, h = g.hero, e = g.zone.mark('in');
-      if (h.dead > 0 || g.boss) { m.t = 0; return; }
-      const safe = Math.hypot(h.x - e.x, h.y - e.y) < 330 || g.zone.spots.some((s) => (s.kind === 'light' && flagged(g, s.id) || s.kind === 'post') && Math.hypot(h.x - s.x, h.y - s.y) < 310);
-      if (safe) { m.t = 0; return; }
-      m.t = (m.t ?? 0) + dt;
-      if (m.t < 5) return; // 息を止めていられる間に、次の灯へ走れる
-      if (!m.said) { m.said = 1; g.note('灯の外の霧は、毒を含む。吊り灯をともして進む。', 'warn'); }
-      h.statuses.rot = Math.max(h.statuses.rot, 0.6); h.statuses.rotDps = Math.max(h.statuses.rotDps, g.stats.hp * 0.024);
-    },
-  },
-  // 根の心は、近くを歩く者の足元へ根を伸ばし続ける。三つ断つと、巨木への道が緩む。
-  tree: guards(['heart0', 'heart1', 'heart2'], (g) => {
-    if (g.tick % 132) return;
-    const h = g.hero, f = g.foes.find((q) => q.kind === 'rootheart' && q.state !== 'dead' && q.state !== 'sleep' && Math.hypot(q.x - h.x, q.y - h.y) < 420);
-    if (!f || h.dead > 0) return;
-    const c = circle(h.x + h.wx * 0.3, h.y + h.wy * 0.3, 30); g.tell(f, c, 0.8, true);
-    g.after(0.8, () => { if (f.state === 'dead') return; foeStrike(g, f, c, dmgOf(f) * 0.9, 'pierce', { root: 0.5 }); g.fx({ k: 'rootring', x: c.x, y: c.y, r: 30 }); });
-  }),
-  // 灯を消すほど暗くなり、死者が強くなる。三つで奥が開く。すべて消せば、隠した櫃が見つかる。
-  chapel: {
-    enter(g) { shade(g); for (const f of g.foes) if (!f.boss) f.dmgK *= 1.1 ** done(g, SNUFFS); if (done(g, SNUFFS) >= 3) openGate(g, true); },
-    use(g, s) {
-      if (!SNUFFS.includes(s.id)) return;
-      const n = done(g, SNUFFS); shade(g); g.fx({ k: 'snuff', x: s.x, y: s.y });
-      for (const f of g.foes) if (!f.boss) f.dmgK *= 1.1;
-      if (n === 3) openGate(g); else if (n < 3) g.note(`灯が消えた。あと ${3 - n}。`, 'info'); else if (n === 5) { g.flags['chapel/dark'] = 1; g.note('灯のない所で、床の継ぎ目が一つだけ冷たい。', 'place'); }
-    },
-  },
+  ...SIEGE,
+  ...FLOODPLAIN,
   // 支えを外すと、上の段が崩れる。下にいる者はみな潰れるので、離れるか、おびき寄せる。
   quarry: {
     ...all(PROPS),

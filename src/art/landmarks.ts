@@ -107,7 +107,7 @@ function bellAbbey(): VoxelModel {
  * 処刑場の丘：丘の頂に立つ絞首台と鴉。丘は地形の盛り土で描くので、モデルに台座の土は持たない
  * （台座ごと焼くと、地面に置いた置物に見えた）。首切り台・柵・門・晒し台などは別の物（art/execution.ts）。
  */
-function gallows(): VoxelModel {
+function gallows(empty = false): VoxelModel {
   const m = new VoxelModel(46, 32, 44);
   // 板の台
   m.box(8, 8, 5, 36, 22, 6, (x, y, z) => woodC(x, y, z, C.woodGrey));
@@ -118,7 +118,13 @@ function gallows(): VoxelModel {
   m.box(10, 15, 37, 35, 16, 38, timberC);
   m.beam([13, 15, 30], [18, 15, 36], 0.6, timberC);
   m.beam([32, 15, 30], [27, 15, 36], 0.6, timberC);
-  for (const x of [17, 23, 29]) hanged(m, x, 16, 36, 6);
+  for (const x of [17, 23, 29]) {
+    if (!empty) hanged(m, x, 16, 36, 6);
+    else {
+      m.beam([x, 16, 36], [x - 1, 16, 30 + x % 5], 0.5, timberC);
+      m.box(x - 1, 11, 7, x + 1, 22, 7, 0x372326);
+    }
+  }
   // 鴉
   for (const x of [11, 15, 26, 34]) crow(m, x, 15, 39);
   crow(m, 6, 20, 0);
@@ -1042,7 +1048,7 @@ export function houseExtra(v: number): VoxelModel {
 
 /** 場所の目玉の建物。 */
 export function landmark(v: number): VoxelModel {
-  return [bellAbbey, gallows, knightTomb, giantBones, lampChapel, burntManor, swordField, hangTree, quarryPit, starTower, sunkenInn, beaconFort][v]?.() ?? new VoxelModel(1, 1, 1);
+  return [bellAbbey, gallows, knightTomb, giantBones, lampChapel, burntManor, swordField, hangTree, quarryPit, starTower, sunkenInn, beaconFort, () => gallows(true)][v]?.() ?? new VoxelModel(1, 1, 1);
 }
 
 /**

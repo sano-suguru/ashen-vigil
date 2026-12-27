@@ -122,7 +122,7 @@ export const INN: SiteDef = {
     b.pack('stores', ['leech*7'], { k0: 0.2 }); b.pack('stores', ['bloated*3'], { k0: 0.4, rank: 1 }); b.chest('stores', 2); b.pots('stores', 8); b.note('stores', 'inn-book');
     b.spot('keep', b.spotIn('mews', 0.1, 0.5), '人形を拾う', { id: 'doll', data: 'doll', look: ['relic', 1, 0] });
     b.packOn('street', 'stable', 0.5, ['zombie*3']); b.packOn('well', 'square', 0.5, ['bloated', 'zombie', 'stilt']); b.packOn('mews', 'cemetery', 0.5, ['crow*5']); b.packOn('square', 'stores', 0.5, ['hanged*3']);
-    b.pack('lane', ['bloated*2', 'stilt'], { k0: 0.2 }); b.shutGate('lane', 'hall', 'barricade', 0.35, 1); b.brazier(ln.x - 70, ln.y); b.brazier(ln.x + 70, ln.y);
+    b.pack('lane', ['bloated*2', 'stilt'], { k0: 0.2 }); b.brazier(ln.x - 70, ln.y); b.brazier(ln.x + 70, ln.y);
     b.empty('hall', 1); arena(b, 'hall', 'plague', b.dir('lane', 'hall'));
     b.pack({ x: hl.x, y: hl.y }, ['plague'], { boss: 'plague', r: 4 });
   },
@@ -167,7 +167,7 @@ export const CHAPEL: SiteDef = {
     b.pack('approach', ['boglight*3'], { k0: 0.2 }); b.pack('approach', ['zombie*3', 'leech*5'], { k0: 0.5 }); b.put('lychgate', 0, b.stage('lych').x, b.stage('lych').y - 30, 0); b.graves({ x: b.stage('lych').x, y: b.stage('lych').y + 90 }, 6, 2); b.pack('lych', ['stilt*2', 'wraith'], { k0: 0.3 });
     (['north', 'east', 'south', 'charnel', 'cells'] as const).forEach((id, i) => {
       const s = b.stage(id); b.empty(id, 0.4); b.z.lights.push({ x: s.x, y: s.y, r: 340, z: 24, rgb: [1, 0.82, 0.52], k: 1.25, flicker: 0.3, fire: true });
-      b.spot('snuff', { x: s.x, y: s.y + 8 }, '灯を消す', { id: `snuff${i}`, data: `snuff${i}`, r: 36, look: ['holylamp', 0, 0] }); b.ring(id, i % 2 ? 'colonnade' : 'tomb', () => rng.int(0, 1), 5, 0.7);
+      b.spot('snuff', { x: s.x, y: s.y + 8 }, '灯を消す（死者が強くなる）', { id: `snuff${i}`, data: `snuff${i}`, r: 36, look: ['holylamp', 0, 0] }); b.ring(id, i % 2 ? 'colonnade' : 'tomb', () => rng.int(0, 1), 5, 0.7);
       b.pack(id, [['hanged*3', 'boglight'], ['hanged', 'leech*3'], ['bloated', 'boglight*3'], ['bloated*2', 'wraith*3'], ['hanged*5', 'wraith']][i], { k0: 0.45 }); b.pack({ x: s.x + 50, y: s.y + 80 }, [['wraith*4'], ['stilt*2'], ['wraith*2', 'boglight*2'], ['wraith*3', 'zombie*3'], ['stilt', 'boglight*2']][i], { wake: `snuff${i}`, r: 100, rank: i % 3 });
     });
     b.face('landmark', 4, { x: yd.x, y: yd.y - 110 }, 1.57); b.graves({ x: yd.x - 20, y: yd.y + 130 }, 7, 3, 0.05, 0.4); b.pack('yard', ['wraith*4', 'banner'], { k0: 0.5 }); b.pack('yard', ['zombie*5'], { k0: 0.5 }); b.pack('yard', ['hanged*3'], { k0: 0.4, rank: 2 });

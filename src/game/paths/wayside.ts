@@ -23,7 +23,7 @@ export const here = (g: Game, zone: string) => g.zone.id === zone && !g.boss && 
 export function rouse(g: Game, id: string, rising = true): Foe[] {
   const pack: Foe[] = [];
   g.zone.packs.forEach((p, i) => {
-    if (p.wake !== id || g.cleared[g.zone.id]?.[i] !== undefined || g.waking.has(i + 1) || g.foes.some(f => f.pack === i + 1 && f.hp > 0)) return;
+    if (p.wake !== id || (p.boss && g.flags['slain:' + p.boss]) || g.cleared[g.zone.id]?.[i] !== undefined || g.waking.has(i + 1) || g.foes.some(f => f.pack === i + 1 && f.hp > 0)) return;
     pack.push(...g.spawnPack(i, rising));
   });
   if (g.zone.packs.some(p => p.wake === id)) done(g, 'stirred:' + id);

@@ -386,7 +386,7 @@ export class Renderer {
         continue;
       }
       if (!s.look) continue;
-      if (!shown && (s.kind === 'work' || s.kind === 'handle')) continue;
+      if (!shown && (s.kind === 'work' || s.kind === 'handle' || s.kind === 'pull' || s.kind === 'relic')) continue;
       if (!shown && !used && s.kind !== 'post') continue;
       const [m, lv, rot] = s.look, variant = m === 'chest' && used ? lv + 2 : lv;
       this.pushModel(out, m as ModelName, variant, s.x, s.y, rot, propScale(m, variant), 0, hk, false);

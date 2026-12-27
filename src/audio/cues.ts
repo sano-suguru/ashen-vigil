@@ -39,6 +39,11 @@ export class Cues {
       const far = e.x || e.y ? Math.hypot(e.x - h.x, e.y - h.y) : 0;
       if (far > 700) continue;
       const o = { pan: far > 12 ? panOf(e.x, e.y) : 0, distance: far };
+      if (e.k === 'bell' && e.text?.startsWith('bell')) {
+        this.play(e.text, [e.text === 'belllow' ? 'bell_low' : e.text === 'bellcrack' ? 'bell_split' : 'bell_thin', 0.64, 0.23], now, o);
+        continue;
+      }
+      if (e.k === 'crank') { this.play('crank', ['creak', 0.45, 0.88], now, o); continue; }
       if (e.k === 'hurt' && e.text === 'shield') { this.play('hurt', ['hurt', 0.3, 0.15], now, o); continue; }
       if (e.k === 'footfall') {
         this.play('footfall', [e.text === 'keel' ? 'keel_step' : e.text === 'kiln' ? 'iron_step' : e.text === 'shrinebearer' ? 'chains_step' : 'soil_step', 0.67, 0.24], now, o);
