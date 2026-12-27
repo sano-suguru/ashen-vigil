@@ -254,7 +254,12 @@ Object.assign(FOES, {
     // 肋の壁がまわりを囲み、内へ縮む。切れ目から抜ける。
     M('cage', 0, 900, 12, function* (g, f) { const { x, y } = g.hero, gap = g.rng.range(0, 6.283); pose(f, 'heave', 2.6, 0.8); for (let i = 0; i < 4; i++) { const r = 170 - i * 36; g.after(i * 0.42, () => { for (let k = 1; k < 9; k++) { const a = gap + k * 0.698, px = x + Math.cos(a) * r, py = y + Math.sin(a) * r; g.tell(f, circle(px, py, 30), 0.6, true); g.after(0.6, () => { if (f.state !== 'dead') { foeStrike(g, f, circle(px, py, 30), dmgOf(f), 'pierce', { push: 100 }); g.fx({ k: 'ribrise', x: px, y: py, r: 30, type: 'pierce' }); } }); } }); } yield 2.5; }, { when: P(1), w: 1.3 }),
     // 立つには数が要る。残っている束の数だけ起きるので、割らせた分だけ呼べなくなる。
-    M('muster', 0, 900, 13, (g, f) => call(g, f, ['skeleton', 'archer', 'skeleton', 'banner', 'skeleton'].slice(0, 1 + g.zone.posts.filter((p) => p.kind === 'highhold' && p.variant === HOLD.BUNDLE).length), { r: 150 })),
+    M('muster', 0, 900, 13, (g, f) => {
+      const field = (i: number) => f.horde || !g.flags['won:valley/flag' + i];
+      const files = [...(field(0) ? ['archer'] : []), ...(field(2) ? ['armor'] : []), ...(field(1) ? ['banner'] : []), 'skeleton', 'skeleton'];
+      const heaps = g.zone.posts.filter(p => p.kind === 'highhold' && p.variant === HOLD.BUNDLE);
+      return call(g, f, files.slice(0, 1 + heaps.length), { r: 150 });
+    }, { when: (g, f) => !!f.horde || [0, 1, 2].some(i => !g.flags['won:valley/flag' + i]) }),
     M('leap', 150, 600, 6, (g, f) => leapTo(g, f, { r: 80, air: 0.7, rec: 0.9, rings: f.phase ? 3 : 1, pose: 'slam', stuck: 2.2 })),
   ] }),
   stargazer: def({ name: '星読み', hp: 2500, dmg: 26, speed: 60, r: 12, poise: 300, weak: { cut: 0.1, holy: -0.2 }, near: 150, ai: 'fly', sound: 'ghost', nobody: true, moves: [
@@ -268,12 +273,12 @@ Object.assign(FOES, {
   manor: def({ name: '館の主', hp: 2600, dmg: 20, speed: 104, r: 14, poise: 330, weak: { fire: -0.2, holy: 0.15 }, near: 60, sound: 'flesh', moves: [
     M('rend', 0, 80, 2.8, function* (g, f) { const n = f.phase ? 4 : 3; for (let i = 0; i < n; i++) yield* blow(g, f, { wind: i ? 0.27 : 0.48, rec: i === n - 1 ? 1.1 : 0.06, reach: 78, w: 2, type: 'cut', lunge: 230, dmg: 0.55 }); }),
     M('pounce', 80, 480, 3.2, function* (g, f) { const n = f.phase ? 3 : 1; for (let i = 0; i < n; i++) yield* leapTo(g, f, { r: 56, air: i ? 0.34 : 0.42, rec: i === n - 1 ? 0.95 : 0.05, type: 'cut', pose: 'crouch', stuck: 2.2 }); }), // 長机を踏み抜くと、割れた板に足を取られる
-    M('hounds', 0, 900, 11, (g, f) => call(g, f, ['dog', 'dog', 'dog', 'dog'], { pose: 'chain', r: 160 })),
+    M('hounds', 0, 900, 11, (g, f) => call(g, f, !f.horde && g.flags['manor/well1'] ? ['dog'] : ['dog', 'dog', 'dog', 'dog'], { pose: 'chain', r: 160 })),
     // 骸を喰って癒える。骸を先に片付けるか、喰う間に崩す。
     M('feed', 0, 900, 9, function* (g, f) { const b = g.corpses(f.x, f.y, 420)[0]; if (!b) return; yield* leapTo(g, f, { r: 40, air: 0.4, rec: 0.1, at: b }); pose(f, 'crouch', 2.2); for (let t = 0; t < 2.2; t += 0.2) { f.hp = Math.min(f.max, f.hp + f.max * 0.0025); g.fx({ k: 'feed', x: f.x, y: f.y }); yield 0.2; } g.takeCorpse(b); yield 0.3; }, { when: (g, f) => f.hp < f.max * 0.8 && g.corpses(f.x, f.y, 420).length > 0, w: 1.2 }),
     // 鎖が燭台を引き倒すと、倒れた向きへ火が走る。主もその火は踏まない。
     M('chain', 90, 420, 6, function* (g, f) { yield* blow(g, f, { wind: 0.7, rec: 0.1, shape: 'line', reach: 400, w: 11, dmg: 0.9, push: -340, pose: 'chain', fx: 'whip', omen: 'chain' }); const d = f.heading + Math.PI; for (const p of felled(g, line(f.x, f.y, f.heading, 400, 11))) if (p.v === HOLD.CANDLES_DOWN) for (let i = 0; i < 4; i++) g.foePatch('fire', p.x + Math.cos(d) * i * 30, p.y + Math.sin(d) * i * 30, 24, 6, dmgOf(f) * 0.25); yield 0.4; }),
-    M('fires', 0, 900, 10, function* (g, f) { pose(f, 'chain', 1.2, 0.6); drops(g, f, { n: 12, r: 34, wind: 0.9, every: 0.16, spread: 170, type: 'fire', fx: 'blast', leave: 'fire' }); yield 1.3; }, { when: P(1) }),
+    M('fires', 0, 900, 10, function* (g, f) { pose(f, 'chain', 1.2, 0.6); drops(g, f, { n: !f.horde && g.flags['manor/well2'] ? 5 : 12, r: 34, wind: 0.9, every: 0.16, spread: 170, type: 'fire', fx: 'blast', leave: 'fire' }); yield 1.3; }, { when: P(1) }),
   ] }),
   // 三人の聖遺物台を、自分の一打で割らせる。割れるたびに一人分の骨が離れて崩れ、その聖者の技が弱る。骨の棚を割ると、棚の骨が起きる。
   reliquary: def({ name: '積まれた聖者', hp: 2200, dmg: 26, speed: 42, r: 16, poise: 420, weak: { blunt: 0.25, holy: -0.4, taint: 0.1 }, near: 54, sound: 'bone', moves: [

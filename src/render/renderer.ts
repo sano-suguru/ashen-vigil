@@ -393,6 +393,13 @@ export class Renderer {
       if (s.kind === 'post' && g.flags[`post:${s.data}`] === 1) out.push({ key: cam.flatY(s.x, s.y) + 0.2, draw: () => this.flame(s.x, s.y, m === 'brazier' ? BRAZIER_FIRE_Z[lv] : 20, v.time, 1.6) });
       if (used && s.kind === 'light') out.push({ key: cam.flatY(s.x, s.y) + 0.2, draw: () => this.flame(s.x, s.y, m === 'brazier' ? BRAZIER_FIRE_Z[lv] : 14, v.time, 1.7) });
     }
+    if (z.id === 'cathedral') for (let i = 0; i < 3; i++) {
+      if (!g.flags['cathedral/seat' + i]) continue;
+      const p = z.mark('seat' + i);
+      if (!inView(view, p.x, p.y, 90)) continue;
+      this.pushModel(out, 'relic', [16, 11, 1][i], p.x, p.y, 2 * i, 1.5, 0, hk, false);
+      if (!g.flags['cathedral/spent' + i] && !g.flags['slain:firstkeeper']) out.push({ key: cam.flatY(p.x, p.y) + 0.3, draw: () => this.flame(p.x, p.y, 7, v.time, 1.3) });
+    }
     if (z.id === 'home' && z.marks.has('lamp')) {
       const l = z.mark('lamp'), k = g.horde ? Math.max(0.3, g.horde.hp / g.horde.max) : 1;
       this.pushModel(out, 'holylamp', 0, l.x, l.y, 0, 1.5, 0, hk, false);
@@ -709,6 +716,11 @@ export class Renderer {
       else if (b.kind === 'smithy') out.push({ x: b.x + 8, y: b.y + 16, r: 150, z: 10, rgb: [1, 0.55, 0.26], k: 0.9, flicker: 0.8, fire: true });
     }
     for (const s of z.spots) if ((s.kind === 'post' && g.flags[`post:${s.data}`] === 1) || (s.kind === 'light' && g.flags[`${z.id}/${s.id}`])) if (seen(s.x, s.y, 220)) out.push({ x: s.x, y: s.y, r: 210, z: 16, rgb: [1, 0.68, 0.36], k: 1, flicker: 0.9, fire: true });
+    if (z.id === 'cathedral' && !g.flags['slain:firstkeeper']) for (let i = 0; i < 3; i++) {
+      if (!g.flags['cathedral/seat' + i] || g.flags['cathedral/spent' + i]) continue;
+      const p = z.mark('seat' + i);
+      if (seen(p.x, p.y, 143)) out.push({ ...p, r: 148, z: 12, rgb: [1, 0.78, 0.36], k: 1, flicker: 0.65, fire: true });
+    }
     for (const p of g.patches) if (seen(p.x, p.y, 160)) { if (p.kind === 'fire') out.push({ x: p.x, y: p.y, r: p.r * 2 + 40, z: 6, rgb: [1, 0.5, 0.2], k: 0.8 * Math.min(1, (p.life - p.t) * 1.5), flicker: 1.3, fire: true, person: true }); else if (p.kind === 'holy') out.push({ x: p.x, y: p.y, r: p.r * 1.6 + 20, z: 4, rgb: [1, 0.88, 0.56], k: 0.6, flicker: 0.2, person: true }); }
     let n = 0;
     for (const f of g.foes) if (f.burnT > 0 && f.state !== 'dead' && n < 8 && seen(f.x, f.y, 90)) { n++; out.push({ x: f.x, y: f.y, r: 80, z: 12, rgb: [1, 0.52, 0.22], k: 0.7, flicker: 1.4, fire: true, person: true }); }

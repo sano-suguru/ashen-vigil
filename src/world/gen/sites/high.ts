@@ -1,4 +1,6 @@
 // 第三の土地：高地と灰の荒野。山の側は雪と岩、下は焼けた灰の野。残った人は、坑道の中から出てこない。
+import { FIELDHOLD } from '../../land/fieldhold';
+import { HIGHHOLD as H } from '../../land/highhold';
 import { HIGHSET } from '../../land/highset';
 import { down } from './deep';
 import { type SiteDef, B_HIGH, B_ASH, G_PAVE, G_OLDROAD, G_ROCK, G_RUIN, G_WASTE, G_VILLAGE, G_ROAD } from '../site';
@@ -48,13 +50,24 @@ export const QUARRY: SiteDef = {
   links: [['in', 'rim', 58], ['rim', 'crane', 52], ['crane', 'prop0', 50], ['prop0', 'cut', 48], ['cut', 'prop1', 48], ['prop1', 'barracks', 48], ['barracks', 'ledge', 48], ['ledge', 'prop2', 48], ['prop2', 'store', 44], ['store', 'hoist', 46], ['hoist', 'face', 46], ['face', 'in', 44], ['rim', 'face', 42], ['hoist', 'lip', 50], ['ledge', 'lip', 46], ['lip', 'pit', 60, 0.02]],
   ground(b) { for (const id of ['pit', 'cut', 'prop0', 'prop1', 'prop2']) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.8, G_WASTE); } },
   build(b) {
-    const { rng } = b, pt = b.stage('pit'), lp = b.stage('lip'), cr = b.stage('crane');
+    const pt = b.stage('pit'), lp = b.stage('lip'), cr = b.stage('crane');
     b.post(b.off('in', b.dir('in', 'rim') + 1.3, 70)); b.note(b.off('in', b.dir('in', 'rim') - 0.9, 80), 'quarry-list', ['noticeboard', 0, 0]);
     b.put('townmark', 1, cr.x, cr.y - 60, 1.57); b.put('handcart', 0, cr.x + 90, cr.y + 40, 0.5);
     b.pack('rim', ['skeleton*4', 'climber*2'], { k0: 0.3 }); b.pack('rim', ['beetle*5'], { k0: 0.5 }); b.pack('crane', ['armor', 'coal'], { k0: 0.3 }); b.chest('crane', 1); b.pots('crane', 6);
     (['prop0', 'prop1', 'prop2'] as const).forEach((id, i) => {
-      const s = b.stage(id); b.empty(id, 0.6); b.put('watchtower', 0, s.x, s.y - 44, 0); b.spot('break', { x: s.x, y: s.y + 8 }, '支えを外す', { id, data: id, r: 36 });
-      b.ring(id, 'boulder', () => rng.int(0, 2), 5, 0.82); b.pack(id, [['armor*2', 'archer*2'], ['climber*3', 'archer'], ['armor', 'beetle*5']][i], { k0: 0.2, k1: 0.5 }); b.pack(id, [['beetle*6'], ['climber*3'], ['skeleton*4', 'banner']][i], { k0: 0.3, k1: 0.6 });
+      const s = b.stage(id); b.empty(id, 0.6); b.put('highhold', H.DERRICK, s.x, s.y - 44, i * 1.4, { tag: 'stone:' + id });
+      b.spot('break', { x: s.x, y: s.y + 8 }, ['吊り石を落とす', '橇の留め木を抜く', '崖の支えを折る'][i], { id, data: id, r: 36 });
+      if (i === 0) {
+        b.put('highset', HIGHSET.oretub, s.x + 106, s.y - 55, 0.4);
+        b.put('highhold', H.BENCH, s.x - 126, s.y + 50, -1.1);
+      } else if (i === 1) {
+        for (const x of [-108, 126]) b.put('highhold', H.SLEDGE, s.x + x, s.y + 64, b.dir(id, 'pit'));
+        b.put('highset', HIGHSET.winch, s.x + 53, s.y + 136, 0);
+      } else {
+        for (const p of b.arc(s, 144, -1.62, 0.1, 5)) b.put('boulder', b.rng.int(0, 2), p.x, p.y, b.rng.range(0, 3));
+        b.put('highset', HIGHSET.pitprops, s.x - 134, s.y - 52, 0.06);
+      }
+      b.pack(id, [['armor*2', 'archer*2'], ['climber*3', 'archer'], ['armor', 'beetle*5']][i], { k0: 0.2, k1: 0.5 }); b.pack(id, [['beetle*6'], ['climber*3'], ['skeleton*4', 'banner']][i], { k0: 0.3, k1: 0.6 });
     });
     b.pack('cut', ['zombie*5', 'coal'], { k0: 0.3 }); b.pack('cut', ['climber*2', 'beetle*3'], { k0: 0.5, rank: 2 }); b.chest('cut', 2);
     b.houses(b.stage('barracks'), 5, 180, { kind: 'highset', v: () => HIGHSET.minehouse, a0: 0.3 }); b.pack('barracks', ['climber', 'skeleton*4'], { k0: 0.2 }); b.chest('barracks', 1); b.pots('barracks', 7); b.note('barracks', 'quarry-wage');
@@ -87,7 +100,7 @@ export const VALLEY: SiteDef = {
     b.pack('hand', ['climber*2', 'skeleton*3'], { k0: 0.4 }); b.chest('hand', 1); b.pack('drift', ['climber*2', 'beetle*4'], { k0: 0.3 }); b.chest('drift', 2); b.pack('spine', ['skeleton*6'], { k0: 0.3 }); b.pack('spine', ['armor*2', 'kite*2'], { k0: 0.5 });
     b.put('oratory', 1, b.stage('shrine').x, b.stage('shrine').y - 40, 0); b.pack('shrine', ['wraith*3'], { k0: 0.3 }); b.chest('shrine', 2);
     b.packOn('mouth', 'camp', 0.5, ['kite*2']); b.packOn('hand', 'drift', 0.5, ['skeleton*3', 'beetle*4']); b.packOn('shrine', 'flag2', 0.5, ['climber', 'skeleton*4']);
-    b.pack('neck', ['climber*2', 'archer*3'], { k0: 0.2 }); b.shutGate('neck', 'skull', 'barricade', 0.35, 1); b.brazier(nk.x, nk.y - 70); b.brazier(nk.x, nk.y + 70);
+    b.pack('neck', ['climber*2', 'archer*3'], { k0: 0.2 }); b.brazier(nk.x, nk.y - 70); b.brazier(nk.x, nk.y + 70);
     b.empty('skull', 1); b.put('landmark', 3, sk.x + 30, sk.y - 240, 0); arena(b, 'skull', 'bones', b.dir('neck', 'skull'));
     b.pack({ x: sk.x, y: sk.y }, ['bones'], { boss: 'bones', r: 4 });
   },
@@ -101,12 +114,24 @@ export const TOWER: SiteDef = {
   links: [['in', 'stairs', 60], ['stairs', 'ward', 58], ['stairs', 'child', 48], ['ward', 'king', 48], ['king', 'archive', 44], ['archive', 'pool', 42], ['ward', 'knight', 50], ['king', 'knight', 44], ['knight', 'pool', 44], ['child', 'lens', 44], ['ward', 'bridge', 52], ['child', 'bridge', 46], ['lens', 'bridge', 44], ['knight', 'garden', 46], ['pool', 'garden', 42], ['bridge', 'door', 52], ['garden', 'door', 48], ['door', 'dome', 60, 0.02]],
   ground(b) { for (const id of ['ward', 'dome', 'door', 'king', 'knight', 'child']) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.75, G_RUIN, [G_PAVE]); } },
   build(b) {
-    const { rng } = b, wd = b.stage('ward'), dm = b.stage('dome'), dr = b.stage('door'), ar = b.stage('archive');
+    const wd = b.stage('ward'), dm = b.stage('dome'), dr = b.stage('door'), ar = b.stage('archive');
     b.post(b.off('in', b.dir('in', 'stairs') + 1.2, 70)); b.pack('stairs', ['wraith*3', 'skeleton*3'], { k0: 0.3 }); b.pack('stairs', ['armor*2'], { k0: 0.5 });
     b.face('landmark', 9, { x: wd.x, y: wd.y - 80 }, 1.57); b.note({ x: wd.x + 60, y: wd.y + 20 }, 'tower-lock', ['noticeboard', 0, 0]); b.pack('ward', ['wraith*4', 'banner'], { k0: 0.5 }); b.pack('ward', ['climber*2', 'archer*2'], { k0: 0.5, rank: 1 });
     ([['king', '王', 0], ['knight', '騎士', 1], ['child', '子ども', 2]] as const).forEach(([id, name, v], i) => {
-      const s = b.stage(id); b.empty(id, 0.5); b.spot('statue', { x: s.x, y: s.y + 34 }, `${name}の像を回す`, { id, data: name, r: 34 }); b.put('colossus', v, s.x, s.y - 16, 0, { tag: `statue:${id}` });
-      b.ring(id, 'colonnade', () => rng.int(0, 1), 6, 0.78); b.pack(id, [['armor*3'], ['climber*3', 'banner'], ['wraith*5']][i], { k0: 0.5 }); b.brazier(s.x + 90, s.y + 30);
+      const s = b.stage(id); b.empty(id, 0.5); b.spot('statue', { x: s.x, y: s.y + 34 }, `${name}の像を回す`, { id, data: name, r: 40, unless: 'open' }); b.put('colossus', v + 3, s.x, s.y - 16, 0, { tag: `statue:${id}` });
+      if (i === 0) {
+        b.graves({ x: s.x - 82, y: s.y - 119 }, 4, 2, 0.12, 0.6);
+        b.put('highhold', H.SHELF, s.x + 125, s.y - 75, -0.72);
+      } else if (i === 1) {
+        b.put('fieldhold', FIELDHOLD.STANDARD, s.x + 116, s.y + 74, 1.7);
+        for (const x of [-154, -99]) b.put('pyre', 0, s.x + x, s.y + 5, 1.7);
+        b.brazier(s.x - 105, s.y + 64, 210);
+      } else {
+        b.put('highhold', H.BIRDCAGE, s.x - 114, s.y - 72, -0.6);
+        b.put('highhold', H.SCOPE, s.x + 110, s.y - 68, -1.4);
+        for (const k of [-1, 0, 1]) b.decor('relic', 3, s.x + 52 + k * 27, s.y - 108, k);
+      }
+      b.pack(id, [['armor*3'], ['climber*3', 'banner'], ['wraith*5']][i], { k0: 0.5 }); b.brazier(s.x + 90, s.y + 30);
     });
     b.houses(ar, 2, 140, { kind: 'storehouse', v: () => 0, a0: 0.8 }); b.note({ x: ar.x, y: ar.y }, 'tower-stars', ['noticeboard', 0, 0]); b.light(ar.x + 30, ar.y + 10, 140); b.pack('archive', ['wraith*3', 'kite'], { k0: 0.4 }); b.chest('archive', 2); b.pots('archive', 5);
     b.pack('pool', ['kite*2'], { k0: 0.2, rank: 2 }); b.relic('blackwater', b.stage('pool').x, b.stage('pool').y); b.chest('pool', 2); b.pack('lens', ['armor*2', 'wraith*3'], { k0: 0.3 }); b.chest('lens', 1); b.spot('keep', b.spotIn('lens', 0.1, 0.5), '硝子を拾う', { id: 'lens', data: 'lens', look: ['relic', 11, 0] });
@@ -132,11 +157,11 @@ export const MANOR: SiteDef = {
     b.face('landmark', 5, { x: ct.x, y: ct.y - 120 }, 1.57); b.put('fountain', 0, ct.x, ct.y + 60, 0);
     for (const id of ['court', 'gallery', 'library', 'chapel', 'kitchens', 'hall'] as const) { b.ring(id, 'wallstub', () => rng.int(0, 1), 8, 0.93); const s = b.stage(id); for (let i = 0; i < 5; i++) b.relic(rng.pick(['charbeam', 'ashbed'] as const), s.x + rng.range(-0.7, 0.7) * s.r, s.y + rng.range(-0.7, 0.7) * s.r); }
     b.pack('drive', ['beetle*6'], { k0: 0.3 }); b.pack('drive', ['armor*2', 'skeleton*3'], { k0: 0.5 }); b.pack('court', ['coal', 'zombie*3'], { k0: 0.4 }); b.pack('court', ['climber*2', 'archer*3'], { k0: 0.5 }); b.pack('court', ['armor*3'], { k0: 0.5, rank: 2 });
-    (['well0', 'well1', 'well2'] as const).forEach((id, i) => { const s = b.stage(id); b.empty(id, 0.45); b.put('well', 0, s.x, s.y - 26, 0); b.spot('break', { x: s.x, y: s.y + 10 }, '井戸の堰を切る', { id, data: id, r: 36 }); b.pack(id, [['wraith*4', 'zombie*4'], ['climber*2', 'coal'], ['armor*3', 'banner']][i], { k0: 0.4 }); b.pack({ x: s.x + 70, y: s.y + 60 }, [['climber*2'], ['coal*2', 'zombie*3'], ['kite*3']][i], { wake: id, r: 90, rank: 1 }); });
+    (['well0', 'well1', 'well2'] as const).forEach((id, i) => { const s = b.stage(id); b.empty(id, 0.45); b.put('well', 0, s.x, s.y - 26, 0); b.spot('break', { x: s.x, y: s.y + 10 }, ['厨房の水を流す', '犬舎に水を流す', '広間へ水を流す'][i], { id, data: id, r: 36 }); b.pack(id, [['wraith*4', 'zombie*4'], ['climber*2', 'coal'], ['armor*3', 'banner']][i], { k0: 0.4 }); b.pack({ x: s.x + 70, y: s.y + 60 }, [['climber*2'], ['coal*2', 'zombie*3'], ['kite*3']][i], { wake: id, r: 90, rank: 1 }); });
     b.pack('kitchens', ['coal*2', 'zombie*3'], { k0: 0.3 }); b.chest('kitchens', 1); b.pots('kitchens', 8); b.wall('palisade', b.arc(b.stage('kennels'), 130, 0.4, 3.4, 5), { gap: 0.3 }); b.pack('kennels', ['beetle*5', 'coal'], { k0: 0.1 }); b.pack('kennels', ['climber*2'], { k0: 0.4, rank: 2 }); b.chest('kennels', 2); b.note('kennels', 'manor-dogs');
-    b.pack('gallery', ['wraith*3', 'armor*2'], { k0: 0.3 }); b.pack('gallery', ['climber*3'], { k0: 0.5 }); b.pack('library', ['wraith*6'], { k0: 0.3 }); b.chest('library', 2); b.note('library', 'manor-letter'); b.put('altar', 0, b.stage('chapel').x, b.stage('chapel').y - 60, 0); b.pack('chapel', ['zombie*4', 'wraith*2'], { k0: 0.3 }); b.chest('chapel', 1); b.pack('cellar', ['coal*3'], { k0: 0.2 }); b.pack('cellar', ['beetle*6'], { k0: 0.5 }); b.chest('cellar', 2); b.pots('cellar', 8);
+    b.pack('gallery', ['wraith*3', 'armor*2'], { k0: 0.3 }); b.pack('gallery', ['climber*3'], { k0: 0.5 }); b.pack('library', ['wraith*6'], { k0: 0.3 }); b.chest('library', 3, { when: 'well0', id: 'letters' }); b.note('library', 'manor-letter'); b.put('altar', 0, b.stage('chapel').x, b.stage('chapel').y - 60, 0); b.pack('chapel', ['zombie*4', 'wraith*2'], { k0: 0.3 }); b.chest('chapel', 1); b.pack('cellar', ['coal*3'], { k0: 0.2 }); b.pack('cellar', ['beetle*6'], { k0: 0.5 }); b.chest('cellar', 2); b.pots('cellar', 8);
     b.packOn('court', 'chapel', 0.5, ['zombie*6']); b.packOn('gallery', 'stairs', 0.4, ['coal*2', 'archer*3']); b.packOn('well2', 'stairs', 0.5, ['kite*2']);
-    b.pack('stairs', ['armor*2', 'coal*2'], { k0: 0.2 }); b.shutGate('stairs', 'hall', 'barricade', 0.35, 1); b.brazier(st.x - 60, st.y); b.brazier(st.x + 60, st.y);
+    b.pack('stairs', ['armor*2', 'coal*2'], { k0: 0.2 }); b.brazier(st.x - 60, st.y); b.brazier(st.x + 60, st.y);
     b.empty('hall', 1); arena(b, 'hall', 'manor', b.dir('stairs', 'hall'));
     b.pack({ x: hl.x, y: hl.y }, ['manor'], { boss: 'manor', r: 4 });
   },

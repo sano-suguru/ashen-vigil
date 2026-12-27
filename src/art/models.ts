@@ -12,6 +12,7 @@ import { buildBridge, BRIDGE_VARIANTS } from './bridges';
 import { herb, landmark, townmark, millWheel, ferryPier, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
 import { executionPiece, EXECUTION_VARIANTS } from './execution';
 import { landPiece } from './land';
+import { dial } from './land/dials';
 import { bogtree } from './land/homes';
 import { LAND_N, type LandKind } from '../world/land';
 import { localCount } from '../world/land/common';
@@ -178,7 +179,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   tomb: TOMB_VARIANTS,
   barricade: localCount('barricade'),
   gibbet: 1,
-  colossus: 3,
+  colossus: 6,
   colonnade: 2,
   wayshrine: 1,
   pyre: 2,
@@ -232,7 +233,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'tomb': return tomb(v);
     case 'barricade': return cityBarricade(v);
     case 'gibbet': return gibbet();
-    case 'colossus': return colossus(v);
+    case 'colossus': return v < 3 ? colossus(v) : dial(v - 3);
     case 'colonnade': return colonnade(v);
     case 'wayshrine': return wayShrine();
     case 'pyre': return pyre(v);

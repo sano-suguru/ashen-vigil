@@ -115,13 +115,14 @@ export function footSources(): [string, string, number, number][] {
   const out: [string, string, number, number][] = [];
   const B = 2.5;
   const add = (m: string, n: number, s: number) => { for (let v = 0; v < n; v++) out.push([`${m}:${v}`, m, v, s]); };
-  add('house', 7, B); add('townhouse', 24, B); add('burnthouse', 3, 1); add('smithy', 3, B); add('ruin', 6, B); add('landmark', 12, B); add('townmark', 4, B); add('execution', 14, B); for (const k of LAND_KINDS) for (let v = 0; v < LAND_N[k]; v++) out.push([`${k}:${v}`, k, v, landSize(k, v)]);
-  for (const m of ['chapel', 'shrine', 'woodchapel', 'handcart', 'storehouse', 'well', 'watchtower', 'cathedral', 'citygate', 'markethall', 'fountain', 'belltower', 'ossuary', 'landing', 'camp', 'altar', 'wreckcart']) add(m, 1, m === 'camp' || m === 'wreckcart' ? 1 : B);
-  add('citywall', 6, B); add('walltower', 2, B); add('sanctumwall', 1, B); add('stall', 4, B); add('oratory', 2, B); add('tomb', 8, B); add('barricade', localCount('barricade'), B); add('colossus', 3, B); add('colonnade', 2, B); add('pyre', 2, B);
+  add('house', 7, B); add('townhouse', 24, B); add('burnthouse', 3, 1); add('smithy', 3, B); add('ruin', 6, B); add('landmark', 13, B); add('townmark', 4, B); add('execution', 14, B); for (const k of LAND_KINDS) for (let v = 0; v < LAND_N[k]; v++) out.push([`${k}:${v}`, k, v, landSize(k, v)]);
+  add('chapel', 20, B);
+  for (const m of ['shrine', 'woodchapel', 'handcart', 'storehouse', 'well', 'watchtower', 'cathedral', 'citygate', 'markethall', 'fountain', 'belltower', 'ossuary', 'landing', 'camp', 'altar', 'wreckcart']) add(m, 1, m === 'camp' || m === 'wreckcart' ? 1 : B);
+  add('citywall', 6, B); add('walltower', 2, B); add('sanctumwall', 1, B); add('stall', 4, B); add('oratory', 2, B); add('tomb', 8, B); add('barricade', localCount('barricade'), B); add('colossus', 6, B); add('colonnade', 2, B); add('pyre', 2, B);
   add('rock', 4, 1.3); add('gravestone', localCount('gravestone'), 1.3); add('wreck', 5, 1.3); add('stonewall', localCount('stonewall'), B); add('palisade', localCount('palisade'), B); add('palisade_gate', 1, B);
   add('cryptgate', localCount('cryptgate'), B);
   // 本拠地の低い生け垣は踏み越えて歩けるが、土地の垣は編み垣や石板で、膝より高い所が続く。
   for (let v = LOCAL.hedge[0]; v < localCount('hedge'); v++) out.push([`hedge:${v}`, 'hedge', v, B]);
-  add('lychgate', 1, B); add('herbbench', 1, 1);
+  add('lychgate', 2, B); add('herbbench', 1, 1);
   return out;
 }

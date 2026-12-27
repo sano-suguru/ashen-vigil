@@ -1,4 +1,5 @@
 // 文字を読まなくても、動かせるものと危ない場所が分かる足元の痕跡。
+import { ROOMS } from '../game/paths/escarpment';
 import { ABBEY_POOLS } from '../game/paths/floodplain';
 import type { Game } from '../game/game';
 import type { Scene } from './scene';
@@ -16,7 +17,49 @@ export function traces(g: Game, scene: Scene, cam: Camera, px: number) {
   const close = (p: P, r: number) => Math.abs(h.x - p.x) + Math.abs(h.y - p.y) < r + 970;
   const stroke = (p: P[], c: Color, a: number, gap = 0) => strokePoly(scene, project(cam, p), px, ...c, a, gap, false);
   const flag = (name: string) => !!g.flags[k + '/' + name];
-  if (k === 'bridge' && g.mechState.on) {
+  if (k === 'cathedral' && !g.flags['slain:firstkeeper']) {
+    for (let i = 0; i < 3; i++) if (flag('seat' + i) && !flag('spent' + i)) {
+      const p = z.mark('seat' + i);
+      if (close(p, 80)) stroke(circlePts(p.x, p.y, 39), rope, 0.54 + Math.sin(t * 3) * 0.22, 3);
+    }
+  } else if (k === 'tower') {
+    for (const s of z.spots) if (s.kind === 'statue' && close(s, 170)) {
+      const p = { x: s.x, y: s.y - 50 }, face = g.flags['tower/' + s.id + 'v'] ?? 0;
+      const gold: Color = [219, 187, 113], dark: Color = [54, 51, 54];
+      stroke(circlePts(p.x, p.y, 62), dark, 0.72);
+      for (let i = 0; i < 4; i++) {
+        const d = (1 + i) * Math.PI / 2, q = point(p, d, 83, 0), lit = i === face;
+        const c = cam.toScreen(q.x, q.y);
+        fillPoly(scene, project(cam, circlePts(q.x, q.y, 17)), px, 39, 39, 46, lit ? 0.95 : 0.65);
+        stroke(circlePts(q.x, q.y, 17), lit ? gold : dark, 0.95);
+        if (lit) {
+          stroke([point(p, d, 29, 0), point(p, d, 66, 0)], gold, 0.96);
+          stroke([point(p, d, 53, -5), point(p, d, 63, 0), point(p, d, 53, 5)], gold, 1);
+        }
+        // どの向きから見ても正立する門・炎・墓碑・星。
+        const glyphs = [
+          [[-5, 5], [-5, -5], [5, -5], [5, 5], [2, 5], [2, -1], [0, -3], [-2, -1], [-2, 5], [-5, 5]],
+          [[0, -6], [3, -1], [4, -2], [5, 2], [2, 5], [0, 2], [-2, 5], [-5, 2], [-3, -2], [-2, -1], [0, -6]],
+          [[-5, 5], [5, 5], [3, 4], [3, -3], [0, -5], [-3, -3], [-3, 4], [-5, 5]],
+          [[0, -6], [1, -1], [5, 0], [1, 1], [0, 6], [-1, 1], [-5, 0], [-1, -1], [0, -6]],
+        ];
+        const ink: Color = lit ? [253, 221, 154] : [193, 183, 163];
+        strokePoly(scene, glyphs[i].flatMap(([x, y]) => [c.x + x * cam.zoom, c.y + y * cam.zoom]), px, ...ink, lit ? 1 : 0.74, 0, false);
+      }
+    }
+  } else if (k === 'manor' && !g.boss) {
+    for (let i = 0; i < ROOMS.length; i++) if (flag('well' + i)) {
+      for (const id of ROOMS[i]) {
+        const p = z.mark(id);
+        if (!close(p, 210)) continue;
+        for (let j = 0; j < 18; j++) {
+          const life = (t * 0.5 + j * 0.456) % 1;
+          const q = point(p, j * 2.4, 28 + Math.sqrt(j / 18) * 126, life * 18);
+          stroke([q, point(q, 0.37, 18, 3)], [119, 148, 152], 0.54 * Math.sin(Math.PI * life));
+        }
+      }
+    }
+  } else if (k === 'bridge' && g.mechState.on) {
     const p = { x: g.mechState.x, y: g.mechState.y }, n = Math.floor(g.mechState.t);
     if (!close(p, 240)) return;
     for (let i = 0; i < 22; i++) {

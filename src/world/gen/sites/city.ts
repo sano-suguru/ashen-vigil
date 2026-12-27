@@ -1,4 +1,5 @@
 // 最後の土地：聖都。門を閉ざして逃げてきた人を締め出し、中から先に静かになった町。
+import { CITYHOLD as T } from '../../land/cityhold';
 import { down } from './deep';
 import { type SiteDef, type Build, B_FARM, B_HIGH, G_PAVE, G_RUIN, G_GRAVE, G_HOLY } from '../site';
 import { smallSite } from './small';
@@ -55,8 +56,15 @@ export const CRYPT: SiteDef = {
     b.post({ x: st.x + 70, y: st.y + 60 }); b.note({ x: st.x - 80, y: st.y + 30 }, 'crypt-list', ['gravestone', 3, 0]);
     for (const id of ['west', 'east', 'ossu', 'wells', 'choir', 'relic0', 'relic1', 'relic2'] as const) { const s = b.stage(id); b.ring(id, 'tomb', () => rng.int(0, 7), 5, 0.7); b.ring(id, 'colonnade', () => rng.int(0, 1), 3, 0.9); b.brazier(s.x + s.r * 0.4, s.y - s.r * 0.35, 170); }
     b.pack('west', ['hand*6'], { k0: 0.2 }); b.pack('east', ['wraith*4'], { k0: 0.2 }); b.put('ossuary', 0, b.stage('ossu').x, b.stage('ossu').y - 60, 0); b.pack('ossu', ['skeleton*4', 'penitent'], { k0: 0.3 }); b.pack('ossu', ['armor*3'], { k0: 0.4, rank: 2 }); b.pack('wells', ['hand*7'], { k0: 0.3 }); b.pack('choir', ['wraith*6'], { k0: 0.3 }); b.pack('choir', ['deadknight*3'], { k0: 0.4, rank: 1 });
-    (['relic0', 'relic1', 'relic2'] as const).forEach((id, i) => { const s = b.stage(id); b.empty(id, 0.4); b.spot('relic', { x: s.x, y: s.y }, '遺品を拾う', { id, data: id, r: 30, look: ['relic', [2, 11, 1][i], 0] }); b.pack(id, [['deadknight*2', 'penitent'], ['armor*2', 'organ'], ['wraith*3', 'hand*5']][i], { k0: 0.4 }); b.pack({ x: s.x, y: s.y + 40 }, ['skeleton*5', 'deadknight*2'], { wake: id, r: 110, rank: 1 }); });
+    (['relic0', 'relic1', 'relic2'] as const).forEach((id, i) => { const s = b.stage(id); b.empty(id, 0.4); b.spot('relic', { x: s.x, y: s.y }, ['聖者の兜を拾う', '聖者の灯を拾う', '聖者の剣を拾う'][i], { id, data: id, r: 30, look: ['relic', [2, 11, 1][i], 0] }); b.pack(id, [['deadknight*2', 'penitent'], ['armor*2', 'organ'], ['wraith*3', 'hand*5']][i], { k0: 0.4 }); b.pack({ x: s.x, y: s.y + 40 }, [['deadknight', 'hand*5'], ['wraith*4', 'organ'], ['penitent*2', 'armor*2']][i], { wake: id, r: 110, rank: 1 }); });
     for (let i = 0; i < 3; i++) { const x = al.x + (i - 1) * 120, y = al.y - 20; b.put('altar', 0, x, y, 0); b.light(x, y, 130, 12, [0.8, 0.85, 1], { fire: false, k: 0.6, flicker: 0 }); b.spot('altar', { x, y: y + 34 }, '遺品を納める', { id: `altar${i}`, data: `altar${i}`, r: 30 }); }
+    // 戻す場所を違えた時、品の名を覚えている者が出て来る。
+    for (let i = 0; i < 3; i++) {
+      const p = b.stage('relic' + i), a = b.dir('relic' + i, 'altars');
+      b.put('cityhold', [T.helm, T.lamp, T.sword][i], p.x - Math.cos(a) * 92, p.y - Math.sin(a) * 92, a - Math.PI / 2);
+      b.pack({ x: al.x + (i - 1) * 135, y: al.y + 105 }, [['hand*6', 'armor'], ['wraith*2', 'organ'], ['deadknight', 'penitent*2']][i],
+        { name: ['兜を盗んだ手', '油を売った女', '剣を抜いた近衛兵'][i], rank: 2, wake: 'thief' + i, guard: 'thief:' + i, r: 75 });
+    }
     b.empty('altars', 0.6); b.pack('altars', ['armor*2', 'penitent'], { k0: 0.7 }); for (const id of ['west', 'wells'] as const) b.chest(id, 1); for (const id of ['ossu', 'choir'] as const) b.chest(id, 2); b.pots('east', 6); b.note('choir', 'crypt-hand');
     b.pack('door', ['deadknight*2', 'organ'], { k0: 0.1 }); b.shutGate('door', 'vault', 'barricade', 0.35, 0);
     b.empty('vault', 1); arena(b, 'vault', 'reliquary', b.dir('door', 'vault'));
@@ -79,6 +87,16 @@ export const CATHEDRAL: SiteDef = {
     b.graves(b.stage('cloister'), 5, 4, 0.05, 0.3); b.ring('cloister', 'colonnade', 0, 8, 0.85); b.pack('cloister', ['wraith*3', 'deadknight*2'], { k0: 0.3 }); b.pack('sacristy', ['armor*3'], { k0: 0.3, rank: 2 }); b.chest('sacristy', 2); b.note('sacristy', 'cathedral-vest'); b.pack('library', ['wraith*3', 'organ'], { k0: 0.3 }); b.chest('library', 2); b.note('library', 'cathedral-rule');
     b.pack('almonry', ['hand*5', 'zombie*3'], { k0: 0.3 }); b.chest('almonry', 1); b.put('belltower', 0, b.stage('bells').x, b.stage('bells').y - 60, 1.57); b.pack('bells', ['bell', 'penitent*2'], { k0: 0.3 }); b.chest('bells', 2); b.pack('garden', ['organ', 'hand*5'], { k0: 0.3, rank: 2 }); b.chest('garden', 1); b.pots('almonry', 7);
     b.packOn('cloister', 'sacristy', 0.5, ['skeleton*4', 'hand*3']); b.packOn('bells', 'garden', 0.5, ['armor*3']); b.packOn('sacristy', 'library', 0.5, ['deadknight*2', 'organ']);
+    // 弔鐘に答えるのは、ここまでで穢れを宿した土地の者だけ。
+    const bell = b.stage('bells');
+    b.spot('bell', { x: bell.x, y: bell.y + 14 }, '弔鐘を撞く', { id: 'vespers', r: 36 });
+    for (let i = 0; i < 3; i++) {
+      const c = b.off('bells', i * 2.09 + 0.3, 115);
+      b.pack(c, [['horse', 'skeleton*3'], ['wraith', 'boglight*2'], ['werewolf', 'dog*3']][i], {
+        wake: 'march' + i, guard: 'march:' + i, r: 66, rank: 2,
+        name: ['火を運んだ馬', '灯を消さない客', '館を出た猟犬'][i],
+      });
+    }
     // 身廊：柱の列の間で、大司教が待つ。
     b.empty('nave', 1); arena(b, 'nave', 'bishop', up);
     b.pack({ x: nv.x, y: nv.y }, ['bishop'], { boss: 'bishop', r: 4 });
