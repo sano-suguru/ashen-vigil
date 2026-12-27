@@ -27,7 +27,8 @@ function joint(b: Bridge): number {
   return Math.max(SPAN / 2, b.half - 10);
 }
 
-/** 持ち上げない区間（崩れた大橋の落ちた所。橋に沿った距離 at から ±half）。 */
+/** 聖堂へ続く道だけは、中央の桁の両脇にも桁を架ける。欄干の内側と歩ける幅を揃える。 */
+const extra = (b: Bridge) => b.broad ? RAIL_OFF * 2 : 0;
 
 const cache = new WeakMap<Bridge, BridgePiece[]>();
 
@@ -41,16 +42,21 @@ export function bridgePieces(b: Bridge): BridgePiece[] {
   const out: BridgePiece[] = [];
   const add = (part: BridgePart, p: { x: number; y: number }, ang: number, hl: number, hw: number) =>
     out.push({ part, variant: bridgeVariant(b.kind, part), ...p, ang, hl, hw });
-  const railed = b.kind !== 'log';
+  const railed = b.kind !== 'log', w = extra(b);
+  const rows = w ? [-w, 0, w] : [0];
   for (let i = 0; i < n; i++) {
     const a = -j + step * (i + 0.5);
-    if (railed && i > 0) add('pier', at(a - step / 2), b.ang, 2, HALF_W);
-    add('span', at(a), b.ang, SPAN / 2, HALF_W);
-    if (railed) for (const c of [-RAIL_OFF, RAIL_OFF]) add('rail', at(a, c), b.ang, SPAN / 2, 1);
+    for (const offset of rows) {
+      if (railed && i > 0) add('pier', at(a - step / 2, offset), b.ang, 2, HALF_W);
+      add('span', at(a, offset), b.ang, SPAN / 2, HALF_W);
+    }
+    if (railed) for (const c of [-RAIL_OFF - w, RAIL_OFF + w]) add('rail', at(a, c), b.ang, SPAN / 2, 1);
   }
   // たもとは x = 0 が岸の側なので、向こう岸のたもとは逆向きに置く。
-  add('end', at(-j - END / 2 + 1), b.ang, END / 2, HALF_W);
-  add('end', at(j + END / 2 - 1), b.ang + Math.PI, END / 2, HALF_W);
+  for (const offset of rows) {
+    add('end', at(-j - END / 2 + 1, offset), b.ang, END / 2, HALF_W);
+    add('end', at(j + END / 2 - 1, offset), b.ang + Math.PI, END / 2, HALF_W);
+  }
   cache.set(b, out);
   return out;
 }
@@ -63,7 +69,7 @@ export function deckLift(bridges: readonly Bridge[], x: number, y: number): numb
     if (dx > reach || dx < -reach || dy > reach || dy < -reach) continue;
     const ax = Math.cos(b.ang), ay = Math.sin(b.ang);
     const across = -dx * ay + dy * ax;
-    if (across > HALF_W || across < -HALF_W) continue;
+    if (Math.abs(across) > HALF_W + extra(b)) continue;
     const a = dx * ax + dy * ay;
     const along = Math.abs(a), j = joint(b), h = DECK_H[b.kind] * BRIDGE_SCALE;
     if (along <= j) return h;
@@ -71,4 +77,3 @@ export function deckLift(bridges: readonly Bridge[], x: number, y: number): numb
   }
   return 0;
 }
-

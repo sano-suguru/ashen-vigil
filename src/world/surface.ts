@@ -5,7 +5,7 @@ import { valueNoise, fbm } from '../core/rng';
 export const SHOAL_WALK = 0.5;
 
 /** 川に架かる橋。 */
-export interface Bridge { x: number; y: number; ang: number; half: number; kind: 'log' | 'wood' | 'stone'; river: number; i: number }
+export interface Bridge { x: number; y: number; ang: number; half: number; kind: 'log' | 'wood' | 'stone'; broad?: boolean; river: number; i: number }
 /** 焦げ跡。age は焼けてからの日数。 */
 export interface Scorch { x: number; y: number; r: number; age: number }
 
@@ -49,9 +49,3 @@ export function scorchTouches(s: { x: number; y: number; r: number }, x0: number
   const R = s.r * SCORCH_REACH;
   return s.x + R > x0 && s.x - R < x1 && s.y + R > y0 && s.y - R < y1;
 }
-
-
-
-
-
-

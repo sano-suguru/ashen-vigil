@@ -1,4 +1,4 @@
-import { GIANTS, footfall, tread } from './giants';
+import { GIANTS, footfall, stride, tread } from './giants';
 import { awaken } from './awaken';
 import { pushed } from './weapon-tech';
 // 敵の動き：気づく・近づく・間を計る・打つ・よろめく。一打そのものは foes.ts と bosses.ts。
@@ -174,7 +174,9 @@ export function updateFoes(g: Game, dt: number): void {
       if (f.moving) { const v = f.speed * 1.5 * (f.slow > 0 ? 0.7 : 1) * dt; f.moveDir = Math.atan2(by, bx); go(g, f, (bx / b) * v, (by / b) * v); f.walk += v / 26; }
       continue;
     }
-    const sees = d < 34 || t === g.horde || zone.sees(f.x, f.y, t.x, t.y);
+    // 鍛冶場などの中心までの見通しは、その建物自身で塞がる。外壁に触れた者はそこで殴れる。
+    const against = f.horde && d < t.r + f.r + 16 && g.structs.includes(t as Structure);
+    const sees = d < 34 || t === g.horde || against || zone.sees(f.x, f.y, t.x, t.y);
     const far = def.ai === 'ranged' || def.ai === 'fly', free = f.rank === 3 || t !== h || (far ? ranged < RANGED_TOKENS : melee < MELEE_TOKENS);
     if (sees && free && !(f.cds.any > 0)) {
       const m = choose(g, f, gap);
@@ -200,9 +202,10 @@ export function updateFoes(g: Game, dt: number): void {
     }
     else a = (t === g.horde ? g.hordeFlow : g.heroFlow).dir(f.x, f.y) ?? Math.atan2(dy, dx);
     // 向きは急には変わらない（列の先頭が震えないように）。
-    let q = a - f.moveDir; q -= Math.round(q / 6.283185) * 6.283185;
     const giant = GIANTS[f.kind];
-    f.moveDir += q * Math.min(1, dt * (giant ? 3.2 : 9));
+    if (giant && (t === g.horde || t === h) && gap > 68) a = stride(g, f, a, t.x, t.y, t === g.horde);
+    let q = a - f.moveDir; q -= Math.round(q / 6.283185) * 6.283185;
+    f.moveDir += q * Math.min(1, dt * (giant ? f.detour ? 6.1 : 3.2 : 9));
     const ox = f.x, oy = f.y;
     go(g, f, Math.cos(f.moveDir) * sp * dt, Math.sin(f.moveDir) * sp * dt);
     const moved = hypot(f.x - ox, f.y - oy);

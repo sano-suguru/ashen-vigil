@@ -746,7 +746,7 @@ export class Renderer {
     for (const l of z.lights) if (seen(l.x, l.y, l.r)) { if (g.horde && z.id === 'home' && l.r === 230) out.push({ ...l, r: l.r * (0.6 + 0.4 * (g.horde.hp / g.horde.max)) }); else out.push(l); }
     if (z.id === 'home') for (const b of g.structs) if (b.hp > 0 && seen(b.x, b.y, 200)) {
       if (b.kind === 'brazier') out.push({ x: b.x, y: b.y, r: 190, z: 11, rgb: [1, 0.62, 0.3], k: 1, flicker: 1, fire: true });
-      else if (b.kind === 'tower') out.push({ ...watchFire(b), r: 85, rgb: [1, 0.78, 0.46], k: 0.96, flicker: 0.42, fire: true });
+      else if (b.kind === 'tower') out.push({ ...watchFire(b), r: 72, rgb: [1, 0.78, 0.46], k: 0.69, flicker: 0.42, fire: true });
       else if (b.kind === 'holylamp') out.push({ x: b.x, y: b.y, r: 150, z: 22, rgb: [1, 0.86, 0.58], k: 0.9, flicker: 0.4, fire: true });
       else if (b.kind === 'firepot') out.push({ x: b.x, y: b.y, r: 90, z: 9, rgb: [1, 0.55, 0.25], k: 0.8, flicker: 1, fire: true });
       else if (b.kind === 'smithy') out.push({ x: b.x + 8, y: b.y + 16, r: 150, z: 10, rgb: [1, 0.55, 0.26], k: 0.9, flicker: 0.8, fire: true });

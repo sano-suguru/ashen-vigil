@@ -7,7 +7,8 @@ import { hitFoe } from '../../src/game/combat';
 import { crossWall, rebound } from '../../src/game/ballistics';
 import type { Game } from '../../src/game/game';
 import type { BuildKind } from '../../src/game/types';
-import { WALLED } from '../../src/world/zone';
+import { GIANTS, foothold } from '../../src/game/giants';
+import { SOLID, WALLED } from '../../src/world/zone';
 
 const C = 2048;
 function yard(raid = true) {
@@ -198,4 +199,40 @@ test.each([Math.PI / 2, Math.PI * 3 / 8, -Math.PI / 4])('バウンド弾は建�
   expect(s.hit.bypass).toBe(true);
   expect(g.shots.length).toBe(3);
   expect(g.shots.every(q => !q.split)).toBe(true);
+});
+
+test('聖堂へ渡る石橋は橋の中央に巨体の両足を置ける', () => {
+  const g = arena({ seed: 42 });
+  g.enter('home');
+  const z = g.zone, b = z.bridges[0];
+  for (const id in GIANTS) for (let d = -40; d <= 40; d += 4) {
+    expect(foothold(z, id, b.x + Math.cos(b.ang) * d, b.y + Math.sin(b.ang) * d), id).toBe(true);
+  }
+});
+
+test('視線を遮る鍛冶場も、触れる距離まで来た巨体は壊せる', () => {
+  const g = yard(), b = place(g, 'smithy', 269, 0), f = foe(g, 'keel', 333, 0);
+  f.horde = true;
+  expect(g.zone.sees(f.x, f.y, b.x, b.y)).toBe(false);
+  run(g, 210);
+  expect(b.hp).toBeLessThan(b.max);
+});
+
+test('人が抜ける隙間を通れない巨体は、近くの角を回る', () => {
+  const g = yard();
+  // 灯の中心へ向かう直線に、人ひとり分の隙間だけ残す。
+  for (const y of [-53, 53]) g.zone.disc(C + 295, C + y, 42, SOLID);
+  expect(g.zone.fits(C + 295, C, 6)).toBe(true);
+  expect(foothold(g.zone, 'kiln', C + 295, C)).toBe(false);
+  g.hordeFlow.begin(g.zone, C, C); g.hordeFlow.step(g.zone, 1e9);
+  const f = foe(g, 'kiln', 362, 0);
+  f.horde = true; f.heading = f.moveDir = Math.PI;
+  g.horde!.wave = 3; g.horde!.left = [];
+  let side = 0;
+  for (let i = 0; i < 900 && f.x > C + 245; i++) {
+    run(g, 1);
+    if (!foothold(g.zone, f.kind, f.x, f.y)) throw new Error('地形を踏み抜いた');
+    side = Math.max(side, Math.abs(f.y - C));
+  }
+  expect(side).toBeGreaterThan(91); expect(f.x).toBeLessThan(C + 250);
 });

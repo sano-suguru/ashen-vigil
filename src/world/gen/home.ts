@@ -26,9 +26,10 @@ export function buildHome(seed: number): Zone {
   z.water.build(z.rivers, [], z.terrain.h, new Int32Array(z.terrain.h.length));
   const road = roads[1], i = pts.reduce((best, p, k) => { const d = Math.min(...road.map((q) => Math.hypot(q.x - p.x, q.y - p.y))); return d < best.d ? { d, k } : best; }, { d: 1e9, k: 0 }).k, p = pts[i];
   const near = road.reduce((a, q) => (Math.hypot(q.x - p.x, q.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y) ? q : a));
-  const bridge = { x: p.x, y: near.y, ang: Math.atan2(road[road.length - 1].y - road[0].y, road[road.length - 1].x - road[0].x), half: 46, kind: 'stone' as const, river: 0, i };
+  const bridge = { x: p.x, y: near.y, ang: Math.atan2(road[road.length - 1].y - road[0].y, road[road.length - 1].x - road[0].x), half: 46, broad: true, kind: 'stone' as const, river: 0, i };
   z.bridges.push(bridge);
-  bridgeCells(z, bridge, (k) => { z.ground[k] = G_BRIDGE; });
+  // 聖堂への荷車がすれ違った石橋。川から上がる巨体が脚を置ける幅を取る。
+  bridgeCells(z, bridge, (k) => { z.ground[k] = G_BRIDGE; }, 30);
   z.wet();
   c.shut();
   for (const r of roads) c.road(r, 17, G_ROAD);
