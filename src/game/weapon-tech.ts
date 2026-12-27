@@ -56,7 +56,7 @@ export function contact(g: Game, f: Foe, h: Hit, dir: number): Hit {
   }
   if (g.flag('v.giant') && large(f) && Math.cos(dir - f.heading) > -0.25) {
     h = { ...h, slow: 1.6, poise: (h.poise ?? 0) + 24 };
-    g.fx({ k: 'thud', x: f.x, y: f.y, a: dir, r: 18, type: 'blunt' });
+    g.fx({ k: 'thud', text: 'giant', x: f.x, y: f.y, a: dir, r: 18, type: 'blunt' });
   }
   if (!h.basic) return h;
   if (h.step === 0 && g.flag('v.disarm') && f.state === 'act' && f.poseT < f.poseHit) {

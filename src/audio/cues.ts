@@ -2,7 +2,7 @@
 import { QUIET, type Signal } from '../game/awaken';
 import type { Fx } from '../game/types';
 import type { Game } from '../game/game';
-import { FOES } from '../game/foes';
+import { FOES, struck } from '../game/foes';
 import type { AudioEngine, SfxName } from './audio';
 
 /** [音, 大きさ, 続けて鳴らさない間（秒）]。 */
@@ -71,7 +71,7 @@ const CUES: Record<string, Cue | readonly Cue[]> = {
   vow: ['bell_strike', 0.27, 0.39], censer: ['chains_step', 0.88, 0.23], bolt_release: ['bolt_release', 0.69, 0.12],
   phantom: ['march', 0.66, 0.22], plant: ['thrust', 0.31, 0.1], crows: [['wings', 0.92, 0.29], ['crow_caw', 0.33, 1.5]],
   ferry: ['crossing', 0.84, 0.5], snap: ['string_snap', 0.72, 0.11],
-  sweep: ['swing', 0.7], cast: ['torch_swap', 0.35, 0.05], arrow: ['bow', 0.6, 0.04], shot: ['bow', 0.5, 0.05], dodge: ['dodge', 0.7], dash: ['dodge', 0.6], parry: ['block', 0.9], phase: ['wraith_shriek', 0.7], stagger: ['guard_break', 0.6, 0.1],
+  sweep: ['swing', 0.7], arrow: ['bow', 0.6, 0.04], shot: ['bow', 0.5, 0.05], dodge: ['dodge', 0.7], dash: ['dodge', 0.6], parry: ['block', 0.9], phase: ['wraith_shriek', 0.7], stagger: ['guard_break', 0.6, 0.1],
   blast: [['collapse_stone', 0.5, 0.12], ['heave', 0.4, 0.1]], nova: ['bell_toll', 0.55, 0.2], ring: ['bell_toll', 0.35, 0.15], slam: ['heave', 0.8, 0.06], thud: ['heave', 0.6, 0.08], quake: ['collapse_stone', 0.6, 0.2], crack: ['collapse_stone', 0.35, 0.12], bell: ['bell_strike', 0.4, 0.2], bellfall: ['bell_strike', 0.5, 0.08], ray: ['bell_strike_dawn', 0.3, 0.06], coldray: ['bell_strike_dawn', 0.3, 0.06], starnova: ['bell_toll', 0.55, 0.2], star: ['pot_break', 0.45, 0.08], rock: ['collapse_stone', 0.45, 0.12], crackline: ['collapse_stone', 0.55, 0.15], ribrise: [['bell_toll', 0.35, 0.15], ['skeleton_rattle', 0.55, 0.12]], beam: ['bell_strike_dawn', 0.35, 0.2],
   peal: ['bell_strike', 0.4, 0.2], waxray: ['bell_strike_dawn', 0.3, 0.06], fireray: ['torch_swap', 0.4, 0.1], waxfall: ['heave', 0.4, 0.08], waxline: ['heave', 0.5, 0.15], waxburst: ['pot_break', 0.55, 0.15], waxring: ['heave', 0.5, 0.15], wash: ['dodge', 0.6, 0.15], waterline: ['dodge', 0.5, 0.15], upwell: ['dodge', 0.5, 0.08], flood: ['dodge', 0.7, 0.2], floodfar: ['dodge', 0.7, 0.2], mire: ['dodge', 0.6, 0.08], drag: ['heave', 0.5, 0.15], firering: ['torch_swap', 0.7, 0.15], pyre: ['torch_swap', 0.8, 0.2],
   sword: ['block', 0.4, 0.06], swords: ['block', 0.55, 0.15], swordring: ['block', 0.6, 0.2], ribline: ['skeleton_rattle', 0.6, 0.12], ribring: [['bell_toll', 0.35, 0.15], ['skeleton_rattle', 0.55, 0.12]], hangfall: ['heave', 0.45, 0.08],
@@ -83,7 +83,23 @@ const CUES: Record<string, Cue | readonly Cue[]> = {
   mech: ['creak', 0.8], gateopen: ['gate_open', 0.9], guarddown: ['bell_toll', 0.4], post: ['torch_swap', 0.8], landopen: ['great_bell', 0.6], dusk: ['bell_dusk', 0.6], dawn: ['bell_dawn', 0.6], hordestart: [['horn', 0.9], ['bell_alarm', 0.5]], wave: ['horn', 0.6], hordewon: ['bell_dawn', 0.7], hordelost: ['great_bell', 0.6], bossreset: ['bell_toll', 0.3],
   howl: ['howl', 0.7, 0.8], hound: ['startle', 0.5, 0.3], foeshot: ['bow', 0.4, 0.06], foeswing: ['swing', 0.35, 0.05], kick: ['swing', 0.4, 0.05], clutch: ['swing', 0.35, 0.05], rope: ['swing', 0.4, 0.08], hang: ['gate_open', 0.5, 0.1], deny: ['ui_close', 0.35, 0.3], lost: ['pick_up', 0.5], recall: ['bell_strike_dawn', 0.3], arrive: ['bell_strike_dawn', 0.35], vanish: ['dodge', 0.4, 0.1], stick: ['wall_hit', 0.2, 0.06], dodged: ['swing', 0.3, 0.1], trap: ['whittle', 0.5, 0.1], sign: ['crow_caw', 0.5], collapse: ['collapse_stone', 0.8, 0.2],
 };
-const BONY = new Set(['bone', 'metal', 'armor']);
+// 技を出す前に手元で鳴る物。回避で中断できる溜めには着弾・点火・命中の音を足さない。
+// 踏み込み斬り、盾打ち、影渡りなどは実際に動き出した瞬間の音だけで伝える。
+const PREPARE: Record<string, Cue> = {
+  riposte: ['hilt', 0.44], whirl: ['iron_draw', 0.35], leap: ['heave', 0.48], wave: ['two_hand', 0.45],
+  sweep: ['two_hand', 0.57], warcry: ['exhale', 0.62], pierce: ['shaft', 0.52], hurl: ['tension', 0.38],
+  vault: ['shuffle', 0.43], flurry: ['shaft', 0.28, 0.42], crush: ['maul', 0.55], toll: ['clapper', 0.31],
+  break: ['maul', 0.36], tremor: ['iron_step', 0.43], volley: ['wood_bend', 0.38], longshot: ['wood_bend', 0.72],
+  rain: ['tension', 0.4], snare: ['whittle', 0.42], orbit: ['pendant', 0.48], sending: ['staff_light', 0.32],
+  knell: ['clapper', 0.42], rope: ['net', 0.44], oil: ['backwash', 0.24], torch: ['torch_swap', 0.42],
+  firewalk: ['fuse', 0.36], keg: ['coopers_hoop', 0.38], smoke: ['filter', 0.5],
+  smite: ['pendant', 0.3], aegis: ['iron_draw', 0.31], hammers: ['chains_step', 0.3],
+  warden: ['march', 0.33], raise: ['bone_step', 0.31], lance: ['blood_pull', 0.29], mire: ['sucker', 0.41],
+  bones: ['bone_step', 0.38], corpseburst: ['exhale', 0.33], shroud: ['wings', 0.37],
+};
+const SURFACE: Record<ReturnType<typeof struck>, SfxName> = {
+  bone: 'hit_bone', metal: 'hit_mail', wood: 'hit_wood', ghost: 'hit_spirit', flesh: 'hit_flesh',
+};
 
 export class Cues {
   private last = new Map<string, number>();
@@ -98,6 +114,15 @@ export class Cues {
       const far = e.x || e.y ? Math.hypot(e.x - h.x, e.y - h.y) : 0;
       if (far > 700) continue;
       const o = { pan: far > 12 ? panOf(e.x, e.y) : 0, distance: far };
+      if (e.k === 'cast') {
+        const prep = PREPARE[e.text ?? ''];
+        if (prep) this.play('ready:' + e.text, prep, now, o);
+        continue;
+      }
+      if (e.k === 'dash' && e.art === 'lunge') { this.play('running', ['sliding_cut', 0.75, 0.11], now, o); continue; }
+      if (e.k === 'cone' && e.art === 'bash') { this.play('drive', ['shield_drive', 0.76, 0.26], now, o); continue; }
+      if (e.k === 'heal' && e.text === 'leech') { this.play('leech', ['pulse_draw', 0.44, 0.6], now, o); continue; }
+      if (e.k === 'thud' && e.text === 'giant') { this.play('heel', ['heave', 0.36, 0.38], now, o); continue; }
       if (e.k === 'swingstart' || e.k === 'swing') {
         const start = e.k === 'swingstart', last = e.n === 2;
         // 引き始めと手を離す時を分ける。回避で取り消したのに矢の音が鳴らないようにする。
@@ -145,7 +170,7 @@ export class Cues {
         this.play('footfall', [e.text === 'keel' ? 'keel_step' : e.text === 'kiln' ? 'iron_step' : e.text === 'shrinebearer' ? 'chains_step' : 'soil_step', 0.67, 0.24], now, o);
         continue;
       }
-      if (e.k === 'shield') { this.play('shield', [e.n ? 'ricochet' : 'buckler', 0.95, 0.08], now, o); continue; }
+      if (e.k === 'shield') { this.play('shield', [e.n ? 'ricochet' : 'buckler', 0.82, 0.08], now, o); continue; }
       if (e.k === 'shothit' && e.n) { this.play('ricochet', ['ricochet', 0.52, 0.073], now, o); continue; }
       if (e.k === 'itemdrop' && (e.n ?? 0) >= 2) {
         this.play('treasure', ['relic_drop', e.n === 3 ? 0.85 : 0.48, 0.24], now, o); continue;
@@ -154,7 +179,14 @@ export class Cues {
         this.play('blockade', [e.text === 'bars' ? 'gate_shut' : e.text === 'bolt' ? 'iron_draw' : e.text === 'stone' ? 'collapse_stone' : e.text === 'piles' ? 'chisel' : 'creak', 0.58, 0.25], now, o);
         continue;
       }
-      if (e.k === 'hit') { const s = e.text ? FOES[e.text]?.sound : ''; this.play(BONY.has(s ?? '') ? 'hb' : 'hf', [BONY.has(s ?? '') ? 'hit_bone' : 'hit_flesh', 0.7, 0.035], now, o, 0.7 + Math.min(0.5, (e.n ?? 0) * 0.02)); continue; }
+      if (e.k === 'hit') {
+        const s = struck(e.text);
+        const sound = s !== 'flesh' ? SURFACE[s] : e.type === 'cut' ? 'hit_edge' : e.type === 'pierce' ? 'hit_point' : 'hit_flesh';
+        // 乱れ突きや分裂弾で複数が重なっても重低音を重ね続けない。強打はその上に通す。
+        const big = !!e.r, rapid = now - (this.last.get('impact') ?? -9) < 0.135;
+        this.play(big ? 'heavy-impact' : 'impact', [sound, big ? 0.81 : rapid ? 0.35 : 0.65, big ? 0.085 : 0.055], now, o);
+        continue;
+      }
       if (e.k === 'kill') { const s = e.text ? FOES[e.text]?.sound : ''; this.play('kill', [s === 'bone' ? 'skeleton_rattle' : s === 'ghost' ? 'wraith_shriek' : 'finish', 0.6, 0.06], now, o); continue; }
       if (e.k === 'bury' && e.text) this.audio.mourn();
       const c = CUES[e.k]; if (!c) continue;

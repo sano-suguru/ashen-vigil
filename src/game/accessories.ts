@@ -51,6 +51,13 @@ export function beginCast(g: Game, s: Skill, base: Params, slot: number): Params
   return P;
 }
 
+// 体力が上限の時も印は消費する。回復の絵と音は実際に取り戻せた分にだけ返す。
+function drawBlood(g: Game, n: number): void {
+  const h = g.hero, before = h.hp;
+  g.heal(n, true);
+  if (h.hp > before) g.fx({ k: 'heal', x: h.x, y: h.y, text: 'leech', n: h.hp - before });
+}
+
 export function wornStrike(g: Game, f: Foe, hit: Hit): void {
   if (hit.far || hit.quiet) return;
   const h = g.hero, w = g.works, wp = g.stats.wpn;
@@ -65,14 +72,12 @@ export function wornStrike(g: Game, f: Foe, hit: Hit): void {
   }
   if (on(g, 'stitch') && w.stitch === f.id && g.buffed('stitch')) {
     h.buffs.stitch = 0;
-    g.heal(w.clot, true);
-    g.fx({ k: 'heal', x: h.x, y: h.y, n: w.clot });
+    drawBlood(g, w.clot);
   }
   if (on(g, 'bite')) {
     if (hit.skill) { f.cds.bite = 4; f.bleed = Math.max(f.bleed, wp * 0.1); f.bleedT = Math.max(3, f.bleedT); }
     if (hit.basic && f.cds.bite > 0 && ready(g, 'bite', 0.75)) {
-      f.cds.bite = 0; g.heal(g.stats.hp * 0.035, true);
-      g.fx({ k: 'heal', x: h.x, y: h.y, n: g.stats.hp * 0.035 });
+      f.cds.bite = 0; drawBlood(g, g.stats.hp * 0.035);
     }
   }
   if (on(g, 'contagion') && (f.bleedT > 0 || f.rotT > 0) && ready(g, 'contagion', 0.55)) {

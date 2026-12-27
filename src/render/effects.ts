@@ -1,5 +1,6 @@
 // 出来事（Game の Fx）を、コマごとの絵・粒・地面の跡・数字にする。乱数は見た目だけに使う Math.random。
 import type { Fx, Wound } from '../game/types';
+import { struck } from '../game/foes';
 import type { Game } from '../game/game';
 import { SKILLS } from '../game/skills';
 import type { Camera } from './camera';
@@ -11,7 +12,7 @@ import { put } from './omens';
 import { FOE_STRIKES } from './foestrikes';
 import { TRAIL_OF } from './foecuts';
 import { TRAILS } from './swing-paths';
-import { BLOOD, FIRE, HOLY, ROT, STEEL, STONE, STRIKES, SWINGS, type Strike, type Stuff } from './strikes';
+import { BLOOD, FIRE, HOLY, ROT, STEEL, STONE, STRIKES, SWINGS, type Strike } from './strikes';
 import { QUIET, type Signal } from '../game/awaken';
 import { drawThread, type Thread } from './threads';
 import { BOONS } from './boons';
@@ -34,11 +35,6 @@ const DYES: Record<string, ReadonlyMap<number, number>> = Object.fromEntries(([[
   return [k, m];
 }));
 
-const STUFF: Record<string, Stuff> = {
-  skeleton: 'bone', archer: 'bone', banner: 'bone', bones: 'bone', reliquary: 'bone', horse: 'bone', ferryman: 'bone', swordchild: 'bone', heartward: 'bone',
-  armor: 'metal', bell: 'metal', deadknight: 'metal', swordheap: 'metal', foreman: 'metal', pierman: 'metal', turnkey: 'metal', warden: 'metal',
-  tree: 'wood', cart: 'wood', root: 'wood', wraith: 'ghost', lampkeeper: 'ghost', undersong: 'ghost', nurse: 'ghost', fallenstar: 'ghost',
-};
 /** 合図の名から絵へ。技の絵（Fx.art）がない物だけに使う。 */
 const ART: Record<string, string> = {
   ...Object.fromEntries(Object.keys(FOE_STRIKES).map((k) => [k, k])), // 主の力の技は、合図の名がそのまま絵の名
@@ -194,7 +190,7 @@ export class Effects {
       case 'starnova': case 'star': case 'ribrise': case 'crackline': this.quake(Math.min(0.7, 0.12 + r * 0.004)); break;
       case 'gore': this.quake(0.4); this.stain(x, y, r * 0.6, 'ichor', 6); break;
       case 'parry': this.quake(0.4); break;
-      case 'kill': { const f = g.foes.find((q) => q.id === e.id), st = STUFF[f?.kind ?? e.text ?? ''] ?? 'flesh'; if (st === 'flesh') this.stain(x, y, 11 + Math.random() * 6, 'blood', 40); break; }
+      case 'kill': { const f = g.foes.find((q) => q.id === e.id), st = struck(f?.kind ?? e.text); if (st === 'flesh') this.stain(x, y, 11 + Math.random() * 6, 'blood', 40); break; }
       case 'hurt': this.quake(0.3 + Math.min(0.5, (e.n ?? 0) / Math.max(1, g.stats.hp) * 2), a); this.stain(x, y, 6, 'blood', 30); break;
       case 'ward': this.puff(x, y, 14, 6, [255, 240, 200], { v: 70, up: 40, life: 0.35, glow: 0.8 }); break;
       case 'cast': if (e.text === 'tremor') this.play('tremor', x, y, a, 40); break; // 震え足は歩くまで何も起きないので、始まりを足元の地割れで知らせる
@@ -229,7 +225,7 @@ export class Effects {
   }
 
   private hit(e: Fx, g: Game): void {
-    const a = e.a ?? 0, big = !!e.r, z = e.z ?? 14, f = g.foes.find((q) => q.id === e.id), stuff = STUFF[f?.kind ?? ''] ?? 'flesh', w = e.type as Wound;
+    const a = e.a ?? 0, big = !!e.r, z = e.z ?? 14, f = g.foes.find((q) => q.id === e.id), stuff = struck(f?.kind ?? e.text), w = e.type as Wound;
     if (e.id) { if (this.wounds.size > 300) this.wounds.clear(); this.wounds.set(e.id, w); }
     this.play(`hit:${w}:${stuff}:${big ? 1 : 0}`, e.x, e.y, a, 30, { z });
     if (stuff === 'flesh' && Math.random() < (big ? 0.7 : 0.25)) this.stain(e.x + Math.cos(a) * 14, e.y + Math.sin(a) * 14, rnd(3, big ? 9 : 6), 'blood', 26);

@@ -39,6 +39,8 @@ export type SfxName =
   | 'swing'
   | 'two_hand' | 'shaft' | 'maul' | 'wood_bend' | 'bow_heavy' | 'staff_light' | 'pole_drop' | 'pendant' | 'hilt'
   | 'bow'
+  | 'hit_mail' | 'hit_wood' | 'hit_spirit' | 'hit_edge' | 'hit_point'
+  | 'shield_drive' | 'sliding_cut' | 'pulse_draw'
   | 'hit_flesh'
   | 'hit_bone'
   | 'finish'
@@ -1040,6 +1042,66 @@ export class AudioEngine {
         this.noise(v,{type:'bandpass',f0:1610*r,f1:785*r,q:1.96,dur:0.065,attack:0.003,gain:0.42});
         this.tone(v, { type: 'triangle', f0: 190 * r, f1: 120 * r, dur: 0.14, gain: 0.45, attack: 0.002 });
         this.noise(v, { start: 0.02, dur: 0.22, type: 'bandpass', f0: 2400 * r, f1: 900 * r, q: 2.2, gain: 0.3, attack: 0.04 });
+        break;
+      }
+      case 'sliding_cut': {
+        // 足が地を擦る短い音。その上を細い刃の風が追い越す。
+        const v = this.voice(bus, o, rv(0.055), lp);
+        this.noise(v, { type: 'bandpass', f0: 755*r, f1: 241, q: 0.92, dur: 0.17, gain: 0.44, attack: 0.009 });
+        this.noise(v, { type: 'bandpass', start: 0.019, f0: 1460*r, f1: 4500*r, f2: 1350*r, q: 2.1, dur: 0.158, gain: 0.53, attack: 0.047 });
+        this.tone(v, { type: 'sine', start: 0.041, f0: 1002*r, f1: 498*r, dur: 0.088, gain: 0.054, attack: 0.012 });
+        break;
+      }
+      case 'shield_drive': {
+        // 革帯が張る。盾の縁が撞着し、中央の板が一度だけ共鳴する。
+        const v = this.voice(bus, o, rv(0.18), lp);
+        this.noise(v, { type: 'bandpass', f0: 1810*r, f1: 540*r, q: 1.25, dur: 0.121, gain: 0.65, attack: 0.002 });
+        this.clang(v, 0.006, 553*r, 0.109, 0.234);
+        this.noise(v, { type: 'lowpass', f0: 420*r, f1: 130, q: 0.81, dur: 0.222, gain: 0.62, attack: 0.023 });
+        this.tone(v, { type: 'triangle', start: 0.025, f0: 173*r, f1: 111*r, dur: 0.127, gain: 0.38, attack: 0.005 });
+        break;
+      }
+      case 'pulse_draw': {
+        const v = this.voice(bus, o, rv(0.06), lp);
+        this.noise(v, { type: 'bandpass', f0: 301*r, f1: 1230*r, q: 2.8, dur: 0.172, gain: 0.4, attack: 0.1 });
+        this.tone(v, { type: 'sine', start: 0.109, f0: 144*r, f1: 99, dur: 0.11, gain: 0.31, attack: 0.006 });
+        break;
+      }
+      case 'hit_mail': {
+        const v = this.voice(bus, o, rv(0.13), lp);
+        this.noise(v, { type: 'highpass', f0: 2254*r, f1: 913*r, q: 0.8, dur: 0.053, gain: 0.28, attack: 0.002 });
+        this.clang(v, 0, rand(415,665), 0.155, 0.208);
+        this.tone(v, { type: 'triangle', f0: 214*r, f1: 128, dur: 0.14, gain: 0.32, attack: 0.002 });
+        break;
+      }
+      case 'hit_wood': {
+        const v = this.voice(bus, o, rv(0.07), lp);
+        this.tone(v, { type: 'triangle', f0: 236*r, f1: 148*r, dur: 0.134, gain: 0.51, attack: 0.002 });
+        for (let i=0;i<3;i++) this.noise(v, { type: 'bandpass', start: i * 0.014, f0: 855*r+i*635, f1: 590*r, q: 3.8, dur: 0.08-i*0.009, gain: 0.74-i*0.14, attack: 0.001 });
+        break;
+      }
+      case 'hit_spirit': {
+        const v = this.voice(bus, o, rv(0.27), lp);
+        this.noise(v, { type: 'bandpass', f0: 2125*r, f1: 610*r, f2: 143*r, q: 1.6, dur: 0.23, gain: 0.54, attack: 0.005 });
+        this.tone(v, { type: 'sine', f0: 555*r, f1: 166*r, dur: 0.158, gain: 0.127, attack: 0.007 });
+        break;
+      }
+      case 'hit_edge': {
+        const v = this.voice(bus, o, rv(0.12), lp);
+        // 切っ先、肉、引き抜き。刃の入る深さによって、どの音が後まで残るかを変える。
+        const deep = Math.random(), d = 0.022 + deep * 0.042;
+        this.noise(v, { type: 'bandpass', f0: 3730*r, f1: 471*r, q: 1.32, dur: 0.087+deep*0.04, gain: 0.64-deep*0.21, attack: 0.002 });
+        this.noise(v, { type: 'lowpass', start: 0.007, f0: 1850*r, f1: 243*r, q: 1, dur: 0.146, gain: 0.43+deep*0.26, attack: 0.011 });
+        this.tone(v, { type: 'sine', f0: 154*r, f1: 55*r, dur: 0.148, gain: 0.33+deep*0.15, attack: 0.004 });
+        this.noise(v, { type: 'bandpass', start: d, f0: 721*r, f1: 3100*r, f2: 1520*r, q: 1.8, dur: 0.114+deep*0.056, gain: 0.41, attack: 0.021 });
+        if (deep < 0.44) this.clang(v, d, rand(875,1438), 0.142, 0.051);
+        break;
+      }
+      case 'hit_point': {
+        const v = this.voice(bus, o, rv(0.078), lp);
+        this.noise(v, { type: 'bandpass', f0: 2175*r, f1: 218*r, dur: 0.056, q: 1.5, gain: 0.97, attack: 0.002 });
+        this.tone(v, { type: 'triangle', start: 0.004, f0: 318*r, f1: 87*r, dur: 0.076, gain: 0.46, attack: 0.003 });
+        this.noise(v, { type: 'bandpass', start: 0.026, f0: 593*r, f1: 381*r, dur: 0.11, q: 2.4, gain: 0.38, attack: 0.012 });
         break;
       }
       case 'hit_flesh': {

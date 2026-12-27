@@ -192,3 +192,9 @@ export const TRAITS: Record<string, { name: string; desc: string }> = {
   unquiet: { name: '眠らぬ', desc: '一度だけ起き上がる。聖ダメージに弱い' },
 };
 export const TRAIT_IDS = Object.keys(TRAITS);
+
+/** 命中音と飛び散る欠片を、打った相手の同じ材質から選ぶ。 */
+export function struck(kind?: string): 'flesh' | 'bone' | 'metal' | 'wood' | 'ghost' {
+  const s = kind && FOES[kind]?.sound;
+  return s === 'armor' ? 'metal' : s || 'flesh';
+}
