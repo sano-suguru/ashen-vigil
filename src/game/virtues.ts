@@ -1,6 +1,7 @@
 import { canSet, muster, wornStrike } from './accessories';
 // 装備に宿る特別な効果。数値でなく、いつ・どこで・誰に効かせるかが変わる物だけを置く（設計書「ビルド」）。
 // 三打目・回避・被弾・撃破など、プレイヤーが起こす出来事に結び付ける。立っているだけで敵が溶ける効果は作らない。
+import { imbuedType } from './gear';
 import { connect } from './weapon-tech';
 import type { Game } from './game';
 import type { Foe, Hit, Wound } from './types';
@@ -13,7 +14,7 @@ const on = (g: Game, id: string): boolean => g.flag(`v.${id}`) > 0;
 const ready = (g: Game, id: string, wait: number): boolean => { const c = g.hero.cds, k = `v.${id}`; if ((c[k] ?? 0) > 0) return false; c[k] = wait; return true; };
 const might = (g: Game, t: Wound): number => g.power(t, t === 'fire' ? 'fire' : t === 'taint' ? 'taint' : t === 'holy' ? 'prayer' : g.family(), ['area']);
 /** 武器の力の種類（移していなければ空）。 */
-export const temperOf = (g: Game): '' | 'fire' | 'holy' | 'taint' => (on(g, 'flame') ? 'fire' : on(g, 'hallow') ? 'holy' : on(g, 'blight') ? 'taint' : '');
+export const temperOf = (g: Game): '' | 'fire' | 'holy' | 'taint' => imbuedType(g.gear.weapon);
 
 /** 技の値の書き換え。 */
 export function virtueParams(g: Game, P: Params, s: Skill, weapon: boolean): void {

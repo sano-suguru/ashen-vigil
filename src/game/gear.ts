@@ -1,6 +1,6 @@
 // 装備：土台・効果・作り方。固有装備の効きは uniques.ts。
 import type { Rng } from '../core/rng';
-import type { Family, Item, ItemKind, SlotName, StatKey } from './types';
+import type { Family, Item, ItemKind, SlotName, StatKey, Wound } from './types';
 import { armorPower, weaponPower } from './scale';
 import { WEAPONS } from './weapons';
 import { UNIQUES } from './uniques';
@@ -159,6 +159,11 @@ export function baseStats(it: Item): [StatKey, number][] {
   return out;
 }
 export const familyOf = (it: Item | undefined): Family => BASES[it?.base ?? 'sword'].fam ?? 'sword';
+export function imbuedType(it: Item | undefined): '' | 'fire' | 'holy' | 'taint' {
+  const v = it?.virtues;
+  return v?.includes('flame') ? 'fire' : v?.includes('hallow') ? 'holy' : v?.includes('blight') ? 'taint' : '';
+}
+export const basicType = (it: Item | undefined): Wound => imbuedType(it) || WEAPONS[familyOf(it)].type;
 /** 装備のおおよその強さ（拾い物の色分けと、自動プレイの選び方に使う）。want は伸ばしたい効果の重み。 */
 export function itemScore(it: Item, want: Partial<Record<StatKey, number>> = {},
   worn?: ReturnType<typeof overlaps>, skills?: readonly string[]): number {

@@ -10,6 +10,7 @@ import { FOES } from './foes';
 import { armorCut, drainK, HARDNESS, DEPTH } from './scale';
 import { onHeroHit, onHeroKill, onHeroHurt } from './triggers';
 import { foeDied } from './death';
+import { affinity } from './matchup';
 import { duelHit } from './virtues';
 
 /** 一打の形。arc の w は開き、line の w は半分の幅、ring の w は内側の半径。 */
@@ -60,7 +61,11 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   const def = FOES[f.kind], st = g.stats, dir = Math.atan2(f.y - fy, f.x - fx);
   if (f.immune > 0) { g.fx({ k: 'clang', x: f.x, y: f.y, z: 16, a: dir }); return 0; }
   if (!h.hazard) h = contact(g, f, h, dir);
-  let k = 1 + (f.cds.shatter > 0 ? Math.max(0, def.weak?.[h.type] ?? 0) : def.weak?.[h.type] ?? 0);
+  if (f.boss && !f.horde && f.cds.study === undefined && !h.hazard && (h.basic || h.skill)) {
+    g.flags['faced:' + f.boss] = 1;
+    f.cds.study = 9 + Math.max(0, f.cds.arrived ?? 0);
+  }
+  let k = 1 + affinity(f, h.type);
   // 盾や門扉は、正面からの一打を受け止める。背か、崩れた時に通る。
   if (!h.bypass && !(f.cds.shatter > 0) && f.guard > 0 && f.state !== 'stagger') {
     const d = dir + Math.PI - f.heading;

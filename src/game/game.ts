@@ -894,7 +894,7 @@ export class Game {
   bossFull(f: Foe): number { return f.max * (this.flags[`won:${this.zone.id}/wing`] ? 1 - WING_CUT : 1); }
   /** 主人公が主の間を離れた・倒れた：主は元の所へ戻って癒える。 */
   bossReset(f: Foe): void {
-    this.stopScript(f); f.x = f.homeX; f.y = f.homeY; f.hp = this.bossFull(f); f.phase = 0; delete f.cds.last; f.guard = 0; f.away = 0; f.state = 'sleep'; f.think = 1; f.pose = 'idle'; f.poise = f.poiseMax; f.speed = FOES[f.kind].speed;
+    this.stopScript(f); f.x = f.homeX; f.y = f.homeY; f.hp = this.bossFull(f); f.phase = 0; delete f.cds.last; delete f.cds.study; f.guard = 0; f.away = 0; f.state = 'sleep'; f.think = 1; f.pose = 'idle'; f.poise = f.poiseMax; f.speed = FOES[f.kind].speed;
     for (const q of this.foes) if (q.pack === f.pack && q !== f) q.state = 'dead';
     this.boss = null; this.patches = this.patches.filter((p) => p.team !== 'foe'); this.tells = [];
     this.fx({ k: 'bossreset', x: f.x, y: f.y });

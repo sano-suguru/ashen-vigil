@@ -2,7 +2,7 @@
 import type { Ask, Game } from '../game/game';
 import type { BuildKind, Fx, Item, SlotName, StatKey, Structure } from '../game/types';
 import { FAMILY_NAMES, MAT_NAMES } from '../game/types';
-import { AFFIXES, affixName, affixText, BASES, familyOf, inspected, plain, selectable, itemName, itemScore, pattern, suitable, SLOTS } from '../game/gear';
+import { AFFIXES, affixName, affixText, BASES, basicType, familyOf, inspected, plain, selectable, itemName, itemScore, pattern, suitable, SLOTS } from '../game/gear';
 import { HANDS } from '../game/handling';
 import { quiver } from '../game/javelins';
 import { SKILLS } from '../game/skills';
@@ -41,7 +41,8 @@ import { btn, cls, el, img, text, width } from './dom';
 import { baseIcon, itemArt, itemArtSmall, miscIcon, skillIcon } from './icons';
 import { portrait } from './portrait';
 import { Vessel } from './vessel';
-import { costRow, itemCard, itemIcon, skillFacts } from './describe';
+import { affinity, faced } from '../game/matchup';
+import { costRow, itemCard, itemIcon, skillFacts, weakness } from './describe';
 import { MapView, mark } from './map';
 import { ACTIONS, keyName, resetKeys, saveSettings, type Action, type Settings } from '../settings';
 
@@ -74,7 +75,7 @@ export class Ui {
   private talentAt = '';
   private pickSlot: SlotName = 'weapon';
   private pickItem: Item | null = null;
-  private order: 'new' | 'rank' | 'lock' = 'new';
+  private order: 'new' | 'rank' | 'lock' | 'weak' = 'new';
   private filter = '';
   private weaponKind = '';
   private recycle = new Set<number>();
@@ -179,7 +180,7 @@ export class Ui {
         + (hd.bout === hd.bouts.length - 1 && !hd.led ? 1 : 0);
       text(this.bigNote, hd.lull > 0 ? `次は${roadsTo(nextRoads(hd))}から　あと ${Math.ceil(hd.lull)} 秒${this.building ? '' : `　${keyName(k.build)} で備える`}`
         : `${hd.bout + 1} / ${hd.bouts.length} の寄せ　／　残る死者 ${left}`);
-    } else if (b) { text(this.bigName, b.name ?? BOSSES[b.boss!]?.title ?? ''); width(this.bigFill, b.hp / b.max); cls(this.bigFill, 'lamp', false); text(this.bigNote, b.cds.arrived > 0 ? BOSSES[b.boss!].line : ''); }
+    } else if (b) { text(this.bigName, b.name ?? BOSSES[b.boss!]?.title ?? ''); width(this.bigFill, b.hp / b.max); cls(this.bigFill, 'lamp', false); text(this.bigNote, b.cds.arrived > 0 ? BOSSES[b.boss!].line : b.cds.study > 0 || b.cds.shatter > 0 ? weakness(b) : ''); }
     // 触れる物の案内。
     const n = g.near, at = n?.spot ?? n?.portal ?? n?.struct ?? n?.drop;
     if (at && !this.paused && !this.speech && h.dead <= 0) {
@@ -391,7 +392,15 @@ export class Ui {
     if (kind === 'weapon' && !stock.some(i => familyOf(i) === this.weaponKind)) this.weaponKind = '';
     const pool = kind === 'weapon' && this.weaponKind ? stock.filter(i => familyOf(i) === this.weaponKind) : stock;
     if (this.filter && !pool.some(i => i.virtues.includes(this.filter))) this.filter = '';
+    const lord = kind === 'weapon' && faced(g);
+    const compare = lord && weakness(lord);
+    if (this.order === 'weak' && !compare) this.order = 'new';
     const list = pool.filter(i => !this.filter || i.virtues.includes(this.filter)).sort((a, b) => {
+      // 弱点順を自分で選んだ時だけ、探す品の印よりも目の前の主を優先する。
+      if (this.order === 'weak' && lord) {
+        const worth = affinity(lord, basicType(b)) - affinity(lord, basicType(a));
+        if (worth) return worth;
+      }
       if (g.wish) {
         const sought = Number(fitsWish(b, g.wish)) - Number(fitsWish(a, g.wish));
         if (sought) return sought;
@@ -414,8 +423,8 @@ export class Ui {
     for (const id of ids) byEffect.append(new Option(VIRTUES[id].label, id));
     byEffect.value = this.filter;
     byEffect.onchange = () => { this.filter = byEffect.value; jump(); };
-    const order = el('div', 'sort', ...([['new', '新着'], ['rank', '等級'], ['lock', '保護']] as const).map(([id, word]) =>
-      btn(word, () => { this.order = id; jump(); }, this.order === id ? 'chip sel' : 'chip')), byEffect);
+    const order = el('div', 'sort', ...([['new', '新着'], ['rank', '等級'], ['lock', '保護'], ['weak', '弱点']] as const).map(([id, word]) =>
+      id === 'weak' && !compare ? null : btn(word, () => { this.order = id; jump(); }, this.order === id ? 'chip sel' : 'chip')), byEffect);
     const have = el('div', 'goods list scroll');
     const toggle = (it: Item) => {
       if (!selectable(it)) return;
@@ -423,11 +432,13 @@ export class Ui {
       this.confirmBreak = null; this.again();
     };
     for (const it of visible) {
+      const k = lord ? affinity(lord, basicType(it)) : 0;
+      const bonus = k ? el('div', k > 0 ? 'up' : 'down', (k > 0 ? '+' : '−') + Math.round(Math.abs(k) * 100) + '%') : null;
       const b = btn([itemIcon(it), el('span', 'nm', el('span', `rank${it.rank}`, fitsWish(it, g.wish) ? '◇ ' : '', it.lock ? '◆ ' : !it.seen ? '• ' : '', itemName(it)),
         el('span', it.virtues.length ? 'small engraved' : 'small', details(it))),
-        el('span', this.recycle.has(it.id) ? 'small down' : 'small', this.recycle.has(it.id) ? '分解' : 'Lv.' + it.level)],
+        el('span', this.recycle.has(it.id) ? 'small down' : 'small', this.recycle.has(it.id) ? '分解' : 'Lv.' + it.level, bonus)],
         () => { this.pickItem = it; it.seen = true; this.confirmBreak = null; this.again(); this.resetCard(); }, it === pick ? 'sel' : '');
-      b.title = [itemName(it), ...it.virtues.map(id => VIRTUES[id].text), selectable(it) ? '右クリックでまとめて分解に加える' : ''].join('\n');
+      b.title = [itemName(it), ...(lord && k ? [FOES[lord.kind].name + (k > 0 ? 'の弱点' : 'の耐性')] : []), ...it.virtues.map(id => VIRTUES[id].text), selectable(it) ? '右クリックでまとめて分解に加える' : ''].join('\n');
       b.oncontextmenu = e => { e.preventDefault(); toggle(it); };
       have.append(b);
     }
@@ -543,6 +554,9 @@ export class Ui {
     const key = (id: string, t: string): HTMLElement => { const m = document.createElement('canvas'), k = mark(id); m.width = m.height = 11; m.getContext('2d')!.drawImage(k, Math.floor((11 - k.width) / 2), Math.floor((11 - k.height) / 2)); return el('span', 'key', m, t); };
     const seen = Object.keys(WORLD).filter((id) => g.flags[`seen:${id}`]), open = openHunts(g), hunts = open.length ? [el('h3', '', '夜の頼まれ事'), ...open.map((h) => el('div', '', h.name, el('div', 'small', `${WORLD[h.land].name}　${h.place}　日が暮れてから`)))] : [];
     const signs: HTMLElement[] = [];
+    const lord = faced(g);
+    if (lord && weakness(lord)) signs.push(el('h3', '', FOES[lord.kind].name), el('div', '', weakness(lord)),
+      el('div', 'small', '持ち替える前に、装備や技の欄で効き目を比べられる。'));
     if (g.zone.id === 'home' && g.plan && g.plan.day - g.day <= 1) {
       const q = hordeKind(g.plan.kind), hd = g.horde;
       const roads = !hd ? g.plan.roads : hd.lull > 0 ? nextRoads(hd) : hd.roads;

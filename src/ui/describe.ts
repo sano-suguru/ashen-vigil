@@ -1,8 +1,10 @@
 // 装備・技の説明を組み立てる。
 import type { Game } from '../game/game';
-import type { Item, Mat, Mats, StatKey } from '../game/types';
+import type { Foe, Item, Mat, Mats, StatKey, Wound } from '../game/types';
 import { FAMILY_NAMES, MAT_NAMES, WOUND_NAMES } from '../game/types';
-import { affixText, affixName, BASES, baseStats, compareItems, familyOf, overlaps, fmt, itemLore, itemName, RANK_NAMES, SLOTS } from '../game/gear';
+import { affixText, affixName, BASES, basicType, baseStats, compareItems, familyOf, overlaps, fmt, itemLore, itemName, RANK_NAMES, SLOTS } from '../game/gear';
+import { affinity, faced } from '../game/matchup';
+import { FOES } from '../game/foes';
 import { UNIQUES } from '../game/uniques';
 import { VIRTUES } from '../game/properties';
 import { TAINTS } from '../game/taints';
@@ -14,6 +16,21 @@ import { bloodCost } from '../game/accessories';
 import { paramsOf, powerOf } from '../game/hero';
 import { el, img, type Child } from './dom';
 import { itemArt, miscIcon } from './icons';
+
+// 初めの一撃と地図で相手の性質を、個別の品や技でどれほど通るかを伝える。
+export function weakness(f: Foe): string {
+  const where = (sign: number) => (Object.keys(FOES[f.kind].weak ?? {}) as Wound[])
+    .filter(t => sign * affinity(f, t) > 0).map(t => WOUND_NAMES[t]).join('・');
+  const up = where(1), down = where(-1);
+  return [up && '弱点　' + up, f.cds.shatter > 0 ? '鎧破壊中' : down && '耐性　' + down].filter(Boolean).join('　／　');
+}
+function matchup(g: Game, type: Wound): HTMLElement | null {
+  const f = faced(g);
+  if (!f) return null;
+  const k = affinity(f, type);
+  if (!k) return null;
+  return el('span', k > 0 ? 'up' : 'down', `${FOES[f.kind].name}に${k > 0 ? ' +' : ' −'}${Math.round(Math.abs(k) * 100)}%`);
+}
 
 export function itemCard(it: Item, vs?: Item | null, g?: Game): HTMLElement {
   const u = it.unique ? UNIQUES[it.unique] : null, b = BASES[it.base];
@@ -27,6 +44,10 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game): HTMLElement {
   };
   const base = new Set(baseStats(it).map(([k]) => k));
   for (const [k, v] of after) if (base.has(k)) out.append(el('div', 'base', affixText(k, v), diff(k, v)));
+  if (b.fam) {
+    const type = basicType(it);
+    out.append(el('div', 'facts', el('span', '', '通常攻撃　' + WOUND_NAMES[type]), g ? matchup(g, type) : null));
+  }
   if (b.fam && !u) {
     const hint = handling(b.fam, it).hint;
     const replaces = b.fam === 'bow' && (it.virtues.includes('plunge') || it.virtues.includes('stake'));
@@ -68,7 +89,7 @@ export function skillFacts(g: Game, id: string): HTMLElement {
   if (P.hp) out.push(`体力 ${Math.round(P.hp * 100)}%`);
   if (P.cd > 0.05) out.push(`クールダウン ${fmt(P.cd)} 秒`);
   // 一つずつ折れない塊にする。数字と単位の間で行が替わると読めない。
-  return el('span', 'facts', ...out.map((t) => el('span', '', t)));
+  return el('span', 'facts', el('span', '', out[0]), matchup(g, P.type), ...out.slice(1).map((t) => el('span', '', t)));
 }
 export function costRow(cost: Partial<Mats>, have: Mats): HTMLElement {
   const e = el('span', 'cost');

@@ -1,4 +1,5 @@
 // 通常攻撃の命中。構えと間合いは handling、当てた時に働く細工は weapon-tech で決める。
+import { basicType } from './gear';
 import type { Game } from './game';
 import type { Foe, Hit } from './types';
 import { WEAPONS, type Swing } from './weapons';
@@ -41,7 +42,7 @@ export function swing(g: Game, s: Swing, i: number, shade?: number): void {
   const h = g.hero, fam = g.family(), w = WEAPONS[fam], last = i === 2, dir = shade ?? h.act?.dir ?? h.aim, st = g.stats;
   let reach = s.reach * (1 + st.area / 300);
   const near = s.shape !== 'shot';
-  const type = temperOf(g) || w.type;
+  const type = basicType(weapon);
   // 大矢や曲射は本数の代わりに威力を得る。長弓で一本に束ねた分を二度足さない。
   const replace = fam === 'bow' && last && (g.flag('v.stake') || g.flag('v.plunge'));
   const base = g.power(type, fam, near ? ['melee'] : ['shot']) * (replace ? w.swings[i].mult : s.mult);

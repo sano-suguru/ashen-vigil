@@ -7,7 +7,8 @@ import { inShape } from '../../src/game/combat';
 import { SKILLS } from '../../src/game/skills';
 import { skillReady } from '../../src/game/hero';
 import { WEAPONS } from '../../src/game/weapons';
-import { itemScore, overlaps, untouched, SLOTS, familyOf } from '../../src/game/gear';
+import { faced, affinity } from '../../src/game/matchup';
+import { basicType, itemScore, overlaps, untouched, SLOTS, familyOf } from '../../src/game/gear';
 import { TALENT_LIST, TALENTS, canTake } from '../../src/game/talents';
 import { knows, setSkill, skillSlots } from '../../src/game/learn';
 import { spotShown, flagOf } from '../../src/game/spots';
@@ -62,12 +63,16 @@ export class Bot {
     const wary = Math.min(3, this.falls) * 0.6, want = wary ? { ...plan.want, hp: (plan.want.hp ?? 1) + wary, armor: (plan.want.armor ?? 1) + wary, resist: (plan.want.resist ?? 1) + wary } : plan.want;
     // まだ覚えていない技や、別の部位で既に得ている働きを、強さに二重に足さない。
     const skills = plan.skills.filter(id => knows(g, id)).slice(0, skillSlots(g.level));
+    // ひと太刀入れるまでは分からない。短い鎧破壊のたびに着替えず、他の技のぶんも残す。
+    const lord = g.boss && faced(g);
+    const reliance = lord && plan.skills.slice(0, 2).every(s => SKILLS[s].fam in WEAPONS) ? 0.84 : 0.46;
+    const scale = (it: Item) => it.kind === 'weapon' && lord ? 1 + affinity(lord, basicType(it), false) * reliance : 1;
     for (const { slot, kind } of SLOTS) {
       const cur = g.gear[slot], other = overlaps(g.gear, cur);
-      let best: Item | undefined, rating = cur && (kind !== 'weapon' || familyOf(cur) === plan.fam) ? itemScore(cur, want, other, skills) : -Infinity;
+      let best: Item | undefined, rating = cur && (kind !== 'weapon' || familyOf(cur) === plan.fam) ? itemScore(cur, want, other, skills) * scale(cur) : -Infinity;
       for (const it of g.items) {
         if (it.kind !== kind || (kind === 'weapon' && familyOf(it) !== plan.fam)) continue;
-        const v = itemScore(it, want, other, skills);
+        const v = itemScore(it, want, other, skills) * scale(it);
         if (v > rating + 0.01) { best = it; rating = v; }
       }
       if (best) g.equip(best, slot);

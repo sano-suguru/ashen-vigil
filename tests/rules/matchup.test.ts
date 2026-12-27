@@ -1,0 +1,72 @@
+import { expect, test } from 'vitest';
+import { arena, foe, wear } from '../helpers/game';
+import { affinity, faced } from '../../src/game/matchup';
+import { Game } from '../../src/game/game';
+import { saveGame, loadGame } from '../../src/game/save';
+import { hitFoe } from '../../src/game/combat';
+import { basicType } from '../../src/game/gear';
+import { paramsOf } from '../../src/game/hero';
+import { Bot, PLANS } from '../../tools/lib/bot';
+
+test('退いても初めて刃を交えた主の弱点は分かる。別の土地の主や戦利品は明かさない', () => {
+  const g = new Game({ seed: 42 }); g.enter('home'); g.enter('chapel');
+  const lord = g.foes.find(f => f.boss === 'lampkeeper')!;
+  expect(lord).toBeDefined();
+  lord.cds.arrived = 3.2;
+  const jab = () => hitFoe(g, lord, { dmg: 20, type: 'pierce', basic: true }, lord.x + 20, lord.y);
+  lord.immune = 3; jab();
+  lord.immune = 0; hitFoe(g, lord, { dmg: 20, type: 'blunt', hazard: true }, lord.x, lord.y);
+  expect(faced(g)).toBeUndefined();
+  expect(jab()).toBeGreaterThan(0);
+  expect(faced(g)).toBe(lord);
+  expect(lord.cds.study).toBeCloseTo(12.2);
+  lord.cds.study = 1; jab();
+  expect(lord.cds.study).toBe(1);
+  g.bossReset(lord);
+  expect(faced(g)).toBe(lord);
+  expect(lord.cds.study).toBeUndefined();
+  g.enter('home'); expect(faced(g)).toBeUndefined();
+  const back = loadGame(saveGame(g))!;
+  back.enter('chapel');
+  const still = faced(back)!;
+  expect(still.boss).toBe('lampkeeper');
+  expect(back.flags['known:lampkeeper']).toBeFalsy();
+  expect(back.flags['slain:lampkeeper']).toBeFalsy();
+  still.state = 'dead';
+  expect(faced(back)).toBeUndefined();
+});
+
+test('武器を替える前の見立てと、替えた後の技や実際の一撃が一致する。鎧を割った間は耐性だけ消える', () => {
+  const g = arena(), f = foe(g, 'lampkeeper', 35, 0, { rank: 3 });
+  f.boss = f.kind; f.cds.shatter = 0;
+  const sword = wear(g, 'sword', 'weapon', { virtues: ['hallow'] });
+  const first = basicType(sword);
+  expect(first).toBe('holy');
+  expect(paramsOf(g, 'bash').type).toBe(first);
+  expect(affinity(f, first)).toBe(-0.4);
+  g.stats.crit = 0;
+  const hit = () => hitFoe(g, f, { type: first, dmg: 100, skill: 'bash' }, g.hero.x, g.hero.y);
+  const weak = hit();
+  expect(weak).toBeGreaterThan(55); expect(weak).toBeLessThan(65);
+  expect(faced(g)).toBe(f);
+  f.cds.shatter = 1;
+  expect(affinity(f, first)).toBe(0);
+  expect(affinity(f, 'taint')).toBe(0.2);
+  expect(hit()).toBeGreaterThan(92);
+  const spare = wear(g, 'sword', 'weapon', { virtues: ['blight'] });
+  expect(basicType(spare)).toBe('taint');
+  expect(paramsOf(g, 'lunge').type).toBe('taint');
+  expect(paramsOf(g, 'smite').type).toBe('holy');
+});
+
+test('自動プレイも初撃後に初めて袋の剣を比較する。弱点が見える前に持ち替えない', () => {
+  const g = arena({ origin: 'knight' }), bot = new Bot(g, PLANS.find(q => q.id === 'counter')!);
+  const f = g.boss = foe(g, 'lampkeeper', 75, 0, { rank: 3 });
+  f.boss = f.kind; g.items.length = 0;
+  const spare = wear(g, 'sword', 'weapon', { level: 3, virtues: ['blight'] });
+  const first = wear(g, 'sword', 'weapon', { level: 5, virtues: ['hallow'] });
+  g.items.push(spare);
+  bot.outfit(); expect(g.gear.weapon).toBe(first);
+  hitFoe(g, f, { type: 'holy', dmg: 10, basic: true }, g.hero.x, g.hero.y);
+  bot.outfit(); expect(g.gear.weapon).toBe(spare);
+});
