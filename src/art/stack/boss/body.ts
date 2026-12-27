@@ -88,7 +88,8 @@ export function bossModel(id: string, a: BossArt, pose: BossPose, f: number): Mo
   if (m) { models.delete(key); models.set(key, m); return m; }
   m = new Model(a.r, a.mats, a.half, a.height);
   if (pose === 'down' && a.laid) {
-    a.make(m, pose, 0);
+    // 膝をついた人は膝を畳んだまま倒れ込み、横になる間に初めて脚が伸びる。
+    a.make(m, pose, a.n.kneel ? f : 0);
     m = f + 1 < a.n.down! ? fallBack(m, f ? 1.04 : 0.42) : laid(m, a.laid);
   } else a.make(m, pose, f);
   // 土地を越えて全姿勢の三次元配列を抱え込まない。焼いた絵は別のキャッシュに残る。

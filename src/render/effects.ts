@@ -185,7 +185,12 @@ export class Effects {
       case 'structfell': case 'cratebreak': case 'doorbreak': this.quake(0.2); break;
       case 'gateopen': this.quake(0.5); break;
       case 'chest': case 'build': case 'deposit': case 'mech': this.puff(x, y, 6, 10, [200, 180, 130], { v: 40, up: 60, life: 0.6 }); break;
-      case 'itemdrop': this.puff(x, y, 3, 5 + (e.n ?? 0) * 6, RANK_RGB[e.n ?? 0], { v: 30, up: 90, life: 0.6, glow: 1, grav: 60 }); break;
+      case 'itemdrop': {
+        // 同じ所に何個も落ちると、金の粒が重なって主の崩れ方も品の色も隠してしまう。
+        const rank = e.n ?? 0;
+        if (rank) this.puff(x, y, 3, rank + 1, RANK_RGB[rank], { v: 33, up: 53, life: 0.5, glow: 0.57, grav: 107 });
+        break;
+      }
       case 'post': case 'hordewon': this.puff(x, y, 2, 30, [255, 196, 110], { v: 90, up: 150, life: 1.4, glow: 1, grav: -6 }); this.flash = this.calm ? 0.1 : 0.3; break;
       case 'bossdead': {
         if (e.type === 'spirit') this.fading.push({ kind: e.text!, x, y, heading: a, t: 0, life: 0.95 });

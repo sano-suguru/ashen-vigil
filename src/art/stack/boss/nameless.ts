@@ -31,7 +31,10 @@ function pose(p: string, f: number): Look {
     case 'heave': return o(rig({ lean: f ? -0.1 : 0.5, nod: -0.4, drop: f ? 0 : 4.6, footR: [-4, -3, f ? 3 : 0], footL: [4, 2, f ? 1.4 : 0], handR: [-6, f ? 0 : 6, f ? 34 : 18], handL: [9, f ? -2 : 4, f ? 28 : 16], dir: [0.1, f ? 0.36 : 0.7, f ? -0.93 : -0.7], edge: [1, 0, 0], sway: f ? 3 : 0 }), [0.3, -0.3, 0.9]);
     case 'kneel': return o(rig({ kneel: true, drop: 8.4, lean: 0.5, nod: 0.5, handR: [-3, 9.6, 10], handL: [6, 9, 14], dir: [0.1, 0.36, -0.93], edge: [1, 0, 0] }), [-0.7, 0.5, 0.4]);
     case 'stagger': return o({ ...reel(f), lean: -0.3 - f * 0.12, handR: [-11, 1, 16], dir: [-0.7, 0.3, -0.6], handL: [11, 0, 21] }, [0.7, -0.2, 0.6]);
-    case 'down': return o(rig({ handR: [-9, 0.6, 12], dir: [-0.14, 0.1, -0.98], handL: [8.6, 0.6, 13] }), [0.2, 0.1, -0.95]);
+    case 'down':
+      if (f < 2) return o(rig({ kneel: !f, drop: f ? 6.1 : 9.8, lean: f ? 0.05 : 0.27, nod: 0.24, twist: 0.19,
+        handR: [-7, 5, 9], dir: [-0.36, 0.22, -0.92], handL: [9, 4, 13] }), [0.57, 0.34, -0.84]);
+      return o(rig({ handR: [-9, 0.6, 12], dir: [-0.14, 0.1, -0.98], handL: [8.6, 0.6, 13] }), [0.2, 0.1, -0.95]);
     default: { const g = rig({ ...low, footR: [-2.6, 0, 0], footL: [2.6, 0, 0], drop: 1.4 }); stride(g, f, 4, 1.6); const s = Math.sin((f / 4) * 6.2832); g.lean = 0.42; g.nod = -0.24; g.handR = [-8.6, 5.6 + s, 17]; g.dir = [-0.08, 0.12, 0.99]; g.edge = [1, 0, 0]; g.handL = [7.6, 2 - s * 2, 11]; return o(g); }
   }
 }

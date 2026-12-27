@@ -37,7 +37,9 @@ function pose(p: string, f: number): Rig {
     case 'guard': return rig({ drop: 0.4, lean: 0.02, footR: [-3.8, 0, 0], footL: [3.8, 0.6, 0], handR: [-0.7, 6.8, 21], handL: [0.8, 7, 22.8], dir: [0, 0.03, -1], edge: [1, 0, 0] });
     case 'kneel': return rig({ kneel: true, drop: 8.4, lean: 0.34, nod: 0.45, handR: [-0.7, 9, 15], handL: [0.8, 9, 16.8], dir: [0, 0.06, -1], edge: [1, 0, 0] });
     case 'stagger': return reel(f);
-    case 'down': return rig({ handR: [-9.4, 0.6, 13], dir: [-0.2, 0.1, -0.97], handL: [9, 0.4, 13] });
+    case 'down':
+      if (f < 2) return rig({ kneel: !f, drop: f ? 5 : 8.6, lean: f ? -0.02 : 0.19, nod: 0.06, handR: [-5, 4, 13], dir: [-0.51, 0.48, -0.71], handL: [8, 4, 11] });
+      return rig({ handR: [-9.4, 0.6, 13], dir: [-0.2, 0.1, -0.97], handL: [9, 0.4, 13] });
     default: { // 歩き：大剣の先を引きずる
       const g = rig({ lean: 0.2, footR: [-3, 0, 0], footL: [3, 0, 0], nod: 0.1 }); stride(g, f); const s = Math.sin((f / 4) * 6.2832);
       g.handR = [-7.8, -1.4 - s, 13 - g.drop * 0.4]; g.dir = [-0.24, -0.86, -0.44]; g.edge = [0, -0.4, -0.9]; g.handL = [8.4, 1.6 + s * 2.4, 13]; return g;

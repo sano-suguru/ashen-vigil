@@ -604,8 +604,9 @@ export class Renderer {
     if (d.item) {
       const c = RANK_RGB[d.item.rank];
       this.model('drop', 5, d.x, d.y, cam.angle + d.id, 0, 1, 1);
-      glint(c, 0.35 + d.item.rank * 0.12, 10 + d.item.rank * 4);
-      if (d.item.rank > 0) beam(c, 22 + d.item.rank * 20, 0.28 + d.item.rank * 0.11);
+      const light = Math.min(1, 0.1 + Math.max(0, d.t - 0.16) * 3.3);
+      glint(c, (0.23 + d.item.rank * 0.11) * light, 8 + d.item.rank * 4);
+      if (d.item.rank > 0) beam(c, (22 + d.item.rank * 20) * light, 0.28 + d.item.rank * 0.11);
       // 並に細工があれば短い銀糸。逸品の三つ目は、目を凝らさなくても二股で分かる。
       if (d.item.virtues.length && (!d.item.rank || d.item.virtues.length >= 3)) {
         for (const v of [-1, 1]) {
