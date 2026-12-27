@@ -156,10 +156,11 @@ const HUES: Record<OriginId, { main: Ramp; main2: Ramp; cape: Ramp; acc: Ramp; f
 };
 const matCache = new Map<string, Mat[]>();
 function matsOf(o: OriginId, g: Gear): Mat[] {
-  const key = `${o}${g.body}${g.bodyTier}${g.headTier}${g.hands}${g.feet}:${g.helm ?? ''}:${g.coat ?? ''}:${g.gloves ?? ''}:${g.boots ?? ''}`; let m = matCache.get(key); if (m) return m;
+  const iron = Math.min(3, g.body === 'mail' ? g.bodyTier : g.headTier);
+  const key = `${o}:${iron}:${g.hands}:${g.feet}`; let m = matCache.get(key); if (m) return m;
   const h = HUES[o]; m = BASE.slice(); put(m, MAIN, h.main); put(m, MAIN2, h.main2); put(m, CAPE, h.cape); put(m, ACC, h.acc); const fur = h.fur ?? R(0x8f8374, 0x685e53, 0x463f38, 0x2c2824); put(m, FUR, fur); put(m, FUR2, [fur[1], fur[2], fur[3], fur[3]]);
   const pl = h.plate ?? IRONS[1]; put(m, PLATE, pl); put(m, LIT, [pl[0] + 0x101010, pl[0], pl[1], pl[2]]);
-  const ir = IRONS[Math.min(3, g.body === 'mail' ? g.bodyTier : g.headTier)]; put(m, ARMOR, ir); put(m, ARMOR_HI, [Math.min(0xf4f4f0, ir[0]), ir[0], ir[1], ir[2]]);
+  const ir = IRONS[iron]; put(m, ARMOR, ir); put(m, ARMOR_HI, [Math.min(0xf4f4f0, ir[0]), ir[0], ir[1], ir[2]]);
   if (g.hands >= 1) put(m, GLOVE, IRONS[g.hands]); if (g.feet >= 1) put(m, BOOT, g.feet === 1 ? R(0x7a6048, 0x564334, 0x3a2e25, 0x261f19) : IRONS[g.feet - 1]);
   matCache.set(key, m); return m;
 }
@@ -413,7 +414,8 @@ function inHand(m: Model, hand: V3, pose: Pose, f: number): void {
 }
 
 export const HERO_RES = 1.15;
-export const gearKey = (g: Gear): string => `${g.arm}:${g.head[0]}${g.head === 'none' ? 0 : g.headTier}${g.body[0]}${g.body === 'none' ? 0 : g.bodyTier}${g.hands}${g.feet}:${g.helm ?? ''}:${g.coat ?? ''}:${g.gloves ?? ''}:${g.boots ?? ''}`;
+export const gearKey = (g: Gear): string =>
+  `${g.fam}:${g.arm}:${g.tier}:${g.head}:${g.headTier}:${g.body}:${g.bodyTier}:${g.hands}:${g.feet}:${g.helm ?? ''}:${g.coat ?? ''}:${g.gloves ?? ''}:${g.boots ?? ''}`;
 export function warrior(o: OriginId, pose: Pose, f: number, gear: Gear, r = HERO_RES): Model {
   const down = pose === 'down', g = rigOf(gear.fam, down ? 'idle' : pose, f);
   if (down) { g.handR = [-6.4, 0.6, 13]; g.dir = [-0.1, 0.05, -1]; g.handL = [6.4, 0.6, 13]; g.lean = 0; g.drop = 0; g.sway = 0; if (gear.fam === 'bow') { g.dir = [0, 0, 1]; g.edge = [1, 0, 0]; } }

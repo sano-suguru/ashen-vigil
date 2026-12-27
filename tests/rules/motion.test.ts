@@ -5,7 +5,7 @@ import { HANDS } from '../../src/game/handling';
 import { shieldFacing } from '../../src/game/shield';
 import { SKILLS } from '../../src/game/skills';
 import { Part } from '../../src/art/stack/kit';
-import { POSE_N, rigOf, warrior, type Pose, type Rig } from '../../src/art/stack/warrior';
+import { gearKey, POSE_N, rigOf, warrior, type Pose, type Rig } from '../../src/art/stack/warrior';
 import { TECHNIQUES, techniqueFrame } from '../../src/art/stack/techniques';
 
 const families = Object.keys(HANDS) as Family[];
@@ -140,4 +140,14 @@ test('トライデントを突き切っても穂先は欠けず、構えた時�
   expect((end+0.5-thrust.c)/thrust.r).toBeGreaterThan(37);
   expect(end).toBeLessThan(thrust.d-1);
   expect(raised.mat.length).toBeLessThan(thrust.mat.length);
+});
+
+test('同じ等級で兜からフードに替えても、旅姿と装備画面に兜の形が残らない', () => {
+  const helm = { fam:'sword', arm:'sword1', tier:1, head:'helm', headTier:2, body:'robe', bodyTier:1, hands:0, feet:0 } as const;
+  const hood = { ...helm, head:'hood' } as const;
+  expect(gearKey(helm)).not.toEqual(gearKey(hood));
+  for (const r of [undefined, 2.1]) {
+    const a = warrior('herbalist','idle',0,helm,r), b = warrior('herbalist','idle',0,hood,r);
+    expect(a.mat.some((v,i) => b.mat[i] !== v)).toBe(true);
+  }
 });
