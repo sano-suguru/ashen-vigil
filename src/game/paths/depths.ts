@@ -56,6 +56,18 @@ function pitch(g: Game, i: number) {
   for (let j = 0; j < 11; j++) if (!flag(g, 'ash' + j) && dist(p, mark(g, 'oil' + j)) < 178) g.after(0.31, () => pitch(g, j));
 }
 
+/** 水門から来る押し波。杭の陰を伝えば、足の遅い者でも上れる。 */
+export function canal(t: number, across: number): { speed: number; travel: number } {
+  const core = Math.max(0, 1 - (across / 96) ** 2);
+  const speed = 7 + core * 8, gust = 4 + core * 78;
+  // 画面の泡は、流速（cos^4）を積分した距離だけ流す。波の切れ目で、泡が逆走しない。
+  const a = Math.PI * t / 5.4;
+  return {
+    speed: speed + gust * Math.cos(a) ** 4,
+    travel: speed * t + gust * (t * 0.375 + (Math.sin(a * 2) * 0.25 + Math.sin(a * 4) / 32) * 5.4 / Math.PI),
+  };
+}
+
 function boat(g: Game, outbound: boolean) {
   const h = g.hero, m = g.mechState;
   if (m.aboard || h.dead > 0 || g.boss) return;
@@ -283,7 +295,7 @@ export const DEEPEST: Record<string, Mech> = {
         rouse(g, 'wade'); g.note('水を掻く音に、水底の足が動いた。', 'warn');
       }
       h.wet = 1;
-      if (h.ghost <= 0) g.heroMove(0, Math.sign(mark(g, 'a').y - p.y) * dt * 84);
+      if (h.ghost <= 0) g.heroMove(0, Math.sign(mark(g, 'a').y - p.y) * dt * canal(g.tick / 60, h.x - p.x).speed);
     },
   },
   treedeep: {

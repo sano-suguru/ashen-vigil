@@ -1,4 +1,5 @@
 // 文字を読まなくても、動かせるものと危ない場所が分かる足元の痕跡。
+import { canal } from '../game/paths/depths';
 import { ROOMS } from '../game/paths/escarpment';
 import { ABBEY_POOLS } from '../game/paths/floodplain';
 import type { Game } from '../game/game';
@@ -17,7 +18,18 @@ export function traces(g: Game, scene: Scene, cam: Camera, px: number) {
   const close = (p: P, r: number) => Math.abs(h.x - p.x) + Math.abs(h.y - p.y) < r + 970;
   const stroke = (p: P[], c: Color, a: number, gap = 0) => strokePoly(scene, project(cam, p), px, ...c, a, gap, false);
   const flag = (name: string) => !!g.flags[k + '/' + name];
-  if (k === 'cathedral' && !g.flags['slain:firstkeeper']) {
+  if (k === 'inndeep') {
+    const c = z.mark('c'), sign = Math.sign(z.mark('a').y - c.y);
+    if (!close(c, 670)) return;
+    for (let i = 0; i < 118; i++) {
+      const dx = (i * 93 % 239) - 119, v = canal(t, dx);
+      const y = c.y + sign * ((i * 553 + v.travel) % 1284 - 642);
+      if (Math.abs(y - h.y) > 570) continue;
+      const x = c.x + dx + 2 * Math.sin(t + i), len = 3 + v.speed * 0.19;
+      stroke([{ x, y }, { x: x + 2, y: y + sign * len }], [162, 203, 205], 0.18 + v.speed * 0.003);
+      if (len > 14 && (i % 4 === 0)) stroke([{ x: x + 4, y }, { x: x + 6, y: y + sign * 7 }], flood, 0.48);
+    }
+  } else if (k === 'cathedral' && !g.flags['slain:firstkeeper']) {
     for (let i = 0; i < 3; i++) if (flag('seat' + i) && !flag('spent' + i)) {
       const p = z.mark('seat' + i);
       if (close(p, 80)) stroke(circlePts(p.x, p.y, 39), rope, 0.54 + Math.sin(t * 3) * 0.22, 3);

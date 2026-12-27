@@ -109,6 +109,20 @@ test('渡し舟は一度同じ岸に戻る。乗客に水死者は寄らず、�
   expect(flag(g, 'stirred:wade')).toBe(0);
   here(g, 'c'); run(g, 1); expect(flag(g, 'stirred:wade')).toBe(1);
 });
+test('水門の押し波の合間を縫えば初期装備で遡れる。係留杭の脇は流れが弱い', () => {
+  const g = enter('inndeep'), h = g.hero, c = here(g, 'c'), my = Math.sign(mark(g, 'y').y - c.y);
+  g.flags['inndeep/stirred:wade'] = 1;
+  g.foes = [];
+  const swim = (x: number) => {
+    g.tick = 0; h.y = c.y; h.x = c.x + x;
+    run(g, 324, { my });
+    return my * (h.y - c.y);
+  };
+  const centre = swim(0);
+  expect(centre).toBeGreaterThan(73);
+  expect(swim(82)).toBeGreaterThan(centre + 73);
+});
+
 test('殻の鈴は種で場所が変わる。耳を当てれば割らずに判る', () => {
   const ids = new Set<number>();
   for (const seed of [1, 2, 3, 11, 42, 89, 231]) {
