@@ -2,9 +2,10 @@
 import type { Game } from './game';
 import type { Hit, Foe, BuildKind, Mat, Mats, Structure } from './types';
 import { pressed } from './hordes';
-import { BUILDS, MAX_BUILD_LEVEL, upgradeCost } from './builds';
+import { BUILDS, BOLT_ARC, BOLT_REACH, boltLane, MAX_BUILD_LEVEL, upgradeCost } from './builds';
 import { footprint, eachFootCell, roundOf, WALK_THROUGH } from './footprint';
 import { circle, strike, hitFoe } from './combat';
+import { jammed } from './siege';
 import { spend } from './kindling';
 import { foeHp, foeDmg } from './scale';
 import { CELL, GRID_W, GRID_H } from './constants';
@@ -118,18 +119,25 @@ export function scrap(g: Game, b: Structure): void {
 }
 export function upgrade(g: Game, b: Structure): boolean {
   const cost = upgradeCost(b.kind, b.level);
-  if (pressed(g) || !g.structs.includes(b) || b.level >= MAX_BUILD_LEVEL || !afford(g.store, cost)) return false;
+  if (pressed(g) || !g.structs.includes(b) || b.hp <= 0 || b.level >= MAX_BUILD_LEVEL || !afford(g.store, cost)) return false;
   pay(g.store, cost); b.level++;
   const k = b.hp / b.max; b.max = structMax(g, b.kind, b.level); b.hp = b.max * k;
   if (b.kind === 'herbs') g.refresh();
   g.fx({ k: 'build', x: b.x, y: b.y });
   return true;
 }
-/** 全部直す代金。壊れきった物は置く時の半分、傷んだ物は傷みに応じて。 */
+// 一基ずつ直すので端数はその都度切り上げる。総額の表示も同じ単位で計算する。
+function mend(b: Structure): Partial<Mats> {
+  const cost: Partial<Mats> = {}, lost = 1 - b.hp / b.max;
+  for (const [k, c] of Object.entries(BUILDS[b.kind].cost)) cost[k as Mat] = Math.ceil(c * 0.5 * lost);
+  return cost;
+}
 export function repairCost(g: Game): Partial<Mats> {
   const out: Partial<Mats> = {};
-  for (const b of g.structs) { const lost = 1 - b.hp / b.max; if (lost < 0.02) continue; for (const [k, n] of Object.entries(BUILDS[b.kind].cost)) out[k as Mat] = (out[k as Mat] ?? 0) + (n as number) * 0.5 * lost; }
-  for (const k in out) out[k as Mat] = Math.ceil(out[k as Mat]!);
+  for (const b of g.structs) {
+    if (b.hp >= b.max * 0.98) continue;
+    for (const [k, n] of Object.entries(mend(b))) out[k as Mat] = (out[k as Mat] ?? 0) + n;
+  }
   return out;
 }
 /** 直せる物から直す（素材が足りなければ、足りる所まで）。 */
@@ -138,13 +146,17 @@ export function repairAll(g: Game): number {
   let n = 0;
   const order = [...g.structs].filter((b) => b.hp < b.max * 0.98).sort((a, b) => a.hp / a.max - b.hp / b.max);
   for (const b of order) {
-    const cost: Partial<Mats> = {}, lost = 1 - b.hp / b.max;
-    for (const [k, c] of Object.entries(BUILDS[b.kind].cost)) cost[k as Mat] = Math.ceil((c as number) * 0.5 * lost);
+    const cost = mend(b);
     if (!afford(g.store, cost)) continue;
     pay(g.store, cost);
     const dead = b.hp <= 0; b.hp = b.max; if (dead) paintStruct(g, b, true); n++;
   }
-  if (n) g.fx({ k: 'build', x: g.hero.x, y: g.hero.y });
+  if (n) {
+    stepAside(g);
+    if (order.some(b => b.kind === 'herbs')) g.refresh();
+    g.fx({ k: 'build', x: g.hero.x, y: g.hero.y });
+  }
+  if (n < order.length) g.note(`資材が足りない。${order.length} 基のうち ${n} 基を修理。`, 'warn');
   return n;
 }
 /** 段階が上がったら、置いた物の丈夫さも合わせる。 */
@@ -205,8 +217,15 @@ function oil(g: Game, b: Structure) {
 }
 
 function sight(g: Game, b: Structure, high: boolean) {
-  const range = high ? 289 : 346;
-  const list = g.foesNear(b.x, b.y, range).filter(f => awake(f) && inside(b, f, range));
+  const range = high ? 289 : BOLT_REACH;
+  const x0 = Math.cos(b.rot), y0 = Math.sin(b.rot);
+  const list = g.foesNear(b.x, b.y, range).filter(f => {
+    if (!awake(f) || !inside(b, f, range)) return false;
+    if (high) return true;
+    if (airborne(f)) return false;
+    const x = f.x - b.x, y = f.y - b.y, d = hypot(x, y);
+    return x0 * x + y0 * y >= d * Math.cos(BOLT_ARC) && boltLane(g.zone, b, Math.atan2(y, x), d) >= d;
+  });
   let best: Foe | undefined, score = -1e9;
   for (const f of list) {
     const x = f.x - b.x, y = f.y - b.y, r = hypot(x, y) || 1;
@@ -241,7 +260,10 @@ function shoot(g: Game, b: Structure, dt: number, high: boolean) {
   if (!b.aim) { sight(g, b, high); return; }
   const a = b.aim;
   const f = g.foes.find(q => q.id === a.id && awake(q));
-  if (f && (high || a.t > 0.21)) a.dir = Math.atan2(f.y - b.y, f.x - b.x);
+  if (f && (high || a.t > 0.21)) {
+    const d = Math.atan2(f.y - b.y, f.x - b.x);
+    if (high || Math.cos(d - b.rot) >= Math.cos(BOLT_ARC)) a.dir = d;
+  }
   b.heading = a.dir;
   if ((a.t -= dt) > 0) { b.cd = 0; return; }
   delete b.aim;
@@ -250,7 +272,7 @@ function shoot(g: Game, b: Structure, dt: number, high: boolean) {
   const speed = high ? 519 : 683, power = trapPower(g, b.level);
   const braced = !high && !!g.flags['salvage:field'] && !!f && f.cds.spotted > 0;
   const hit = high ? fixture(b, { dmg: power * 0.71, type: 'pierce', slow: 1.2, poise: 8, mark: 2.4 }) :
-    fixture(b, { dmg: power * 2.08, type: 'pierce', push: braced ? 338 : 155, poise: braced ? 82 : 49, bypass: true, stop: 3, pin: braced });
+    fixture(b, { dmg: power * 2.08, type: 'pierce', push: braced ? 338 : 155, poise: braced ? 82 : 49, bypass: true, stop: 3, pin: braced, ground: true, solid: true });
   g.shoot({ team: 'hero', x: b.x, y: b.y, z: high ? 91 : 13, vx: Math.cos(a.dir) * speed, vy: Math.sin(a.dir) * speed,
     r: high ? 5 : 8, hit, life: high ? 0.64 : 0.55, pierce: high ? 0 : 3, chain: 0, ret: false, look: high ? 'arrow' : 'greatarrow', home: high ? 3.9 : 0, ...(high ? { quarry: a.id } : {}), through: true });
   g.fx({ k: high ? 'watchshot' : 'ballista', x: b.x, y: b.y, a: a.dir });
@@ -271,7 +293,7 @@ function consecrate(g: Game, b: Structure) {
 export function ringShelter(g: Game) {
   const h = g.hero;
   if (!g.horde || !g.flags['salvage:city'] || h.cds.purged > 0) return;
-  const lamp = g.structsNear(h.x, h.y, 126).filter(b => b.kind === 'holylamp' && b.hp > 0 && !(b.echo && b.echo > 0) && hypot(b.x - h.x, b.y - h.y) <= 123)
+  const lamp = g.structsNear(h.x, h.y, 126).filter(b => b.kind === 'holylamp' && b.hp > 0 && !jammed(g, b) && !(b.echo && b.echo > 0) && hypot(b.x - h.x, b.y - h.y) <= 123)
     .sort((a, b) => hypot(a.x - h.x, a.y - h.y) - hypot(b.x - h.x, b.y - h.y))[0];
   if (!lamp) return;
   const inReach = g.foesNear(lamp.x, lamp.y, 149).filter(q => awake(q) && inside(lamp, q, 149) && (q.rank < 2 || q.r <= 14));
@@ -292,9 +314,10 @@ export function updateBase(g: Game, dt: number): void {
   for (const b of g.structs) {
     if (b.hitT > 0) b.hitT -= dt;
     if (b.hp <= 0) continue;
+    if (!g.foes.length && b.kind === 'ballista') { delete b.aim; delete b.heading; }
     if (b.aim && !g.foes.length) delete b.aim;
     if (b.echo && b.echo > 0) b.echo -= dt;
-    if ((b.cd -= dt) > 0) continue;
+    if ((b.cd -= dt) > 0 || jammed(g, b)) continue;
     b.cd = 0.24;
     switch (b.kind) {
       case 'spikes': spikes(g, b); break;

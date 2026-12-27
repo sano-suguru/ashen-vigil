@@ -1,5 +1,16 @@
 // 本拠地に置く物。強さは主人公の段階に合わせて伸び、素材で一段ずつ鍛えられる。
 import type { BuildKind, Mats } from './types';
+import { type Zone, WALLED } from '../world/zone';
+
+// 弩台の向きは設置時に決まる。巻き上げ中に追えるのは左右各75度。壁を横切る射線は門を開けて通す。
+export const BOLT_ARC = Math.PI * 5 / 12;
+export const BOLT_REACH = 346;
+export function boltLane(z: Zone, b: { x: number; y: number }, dir: number, range = BOLT_REACH): number {
+  const x = Math.cos(dir), y = Math.sin(dir);
+  for (let d = 4; d <= range; d += 4) if (z.nav[z.cellOf(b.x + x * d, b.y + y * d)] === WALLED) return d;
+  return range;
+}
+
 
 export interface BuildDef { name: string; desc: string; cost: Partial<Mats>; hp: number; model: string; variant: number; r: number; limit?: number; walls?: 'wall' | 'gate'; near?: boolean; from?: string }
 export const BUILDS: Record<BuildKind, BuildDef> = {
@@ -8,7 +19,7 @@ export const BUILDS: Record<BuildKind, BuildDef> = {
   gate: { name: '門', desc: '自分と仲間だけが通れる。敵は最も柔らかい所として狙う。', cost: { wood: 10, iron: 3 }, hp: 300, model: 'palisade_gate', variant: 0, r: 16, walls: 'gate' },
   spikes: { name: '杭の床', desc: '踏んだ敵を鈍らせる。押し込んで深く刺す。', cost: { wood: 5, iron: 1 }, hp: 260, model: 'spikes', variant: 0, r: 22 },
   firepot: { name: '油火', desc: '火を当てた敵を狙って油を撒く。霊と空には届かない。', cost: { wood: 5, iron: 3, dust: 3 }, hp: 140, model: 'firepot', variant: 0, r: 12 },
-  ballista: { name: '弩', desc: '盾もろとも４体まで射抜く。群れを一列に誘い込む。', cost: { wood: 14, iron: 9 }, hp: 160, model: 'ballista', variant: 0, r: 14, limit: 6 },
+  ballista: { name: '弩', desc: '地上の敵を盾ごと４体まで射抜く。門は通る。', cost: { wood: 14, iron: 9 }, hp: 160, model: 'ballista', variant: 0, r: 14, limit: 6 },
   holylamp: { name: '聖灯', desc: 'まわりの霊を焼き、死者の足を重くする。壁を抜ける者への備え。', cost: { stone: 6, iron: 3, dust: 10 }, hp: 150, model: 'holylamp', variant: 0, r: 10, limit: 6 },
   brazier: { name: '篝火', desc: '夜を照らす。近くで戦うと気力の戻りが増す。', cost: { wood: 6, iron: 2 }, hp: 140, model: 'brazier', variant: 0, r: 8, limit: 8 },
   smithy: { name: '鍛冶場', desc: '装備を作り、鍛え、穢れを宿す。', cost: { wood: 20, stone: 20, iron: 6 }, hp: 420, model: 'smithy', variant: 0, r: 34, limit: 1 },

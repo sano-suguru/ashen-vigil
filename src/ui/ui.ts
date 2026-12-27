@@ -83,6 +83,7 @@ export class Ui {
   private waitKey: Action | null = null;
   private lastText = '';
   private hintsDone = new Set<string>();
+  private hintSeconds = new Map<string, number>();
 
   private top = el('div', 'top'); private clock = el('div', 'clock'); private goalE = el('div', 'goal'); private mats = el('div', 'mats');
   private side = el('div', 'side'); private placeE = el('div', 'place-name');
@@ -110,7 +111,7 @@ export class Ui {
   setGame(g: Game | null): void {
     this.pickSlot = 'weapon'; this.pickSkill = this.bagPage = 0; this.order = 'new'; this.filter = '';
     this.pickItem = this.confirmBreak = null; this.recycle.clear();
-    this.g = g; this.closePanel(true); this.speech = null; this.building = null; this.toast.replaceChildren(); this.log.replaceChildren(); this.map.forget(); this.late = 1; this.title.replaceChildren(); this.hintsDone.clear();
+    this.g = g; this.closePanel(true); this.speech = null; this.building = null; this.toast.replaceChildren(); this.log.replaceChildren(); this.map.forget(); this.late = 1; this.title.replaceChildren(); this.hintsDone.clear(); this.hintSeconds.clear();
     cls(this.root, 'off', !g);
   }
   get paused(): boolean { return !!this.panel || !!this.building; }
@@ -174,7 +175,7 @@ export class Ui {
     this.say.hidden = !this.speech;
     cls(this.veil, 'on', h.dead > 0); if (h.dead > 0) text(this.veil, h.dead < 2.4 ? '倒れた' : ''); else text(this.veil, '');
     this.drain();
-    this.guide();
+    this.guide(real);
     this.buildBar();
   }
   private drain(): void {
@@ -205,30 +206,38 @@ export class Ui {
   private learned(n: number): string { const got = Object.values(SKILLS).filter((s) => learnAt(s.id) === n && (!(s.fam in { sword: 1, great: 1, spear: 1, mace: 1, bow: 1, rite: 1 }) || s.fam === this.g!.family())).map((s) => s.name); return got.length ? `使えるようになった技：${got.join('、')}` : skillSlots(n) > skillSlots(n - 1) ? '技の欄が一つ増えた' : '能力を一つ選べる'; }
 
   /** 初めての間だけ、いま要る操作を一つずつ出す。できたら消える。 */
-  private guide(): void {
+  private guide(real: number): void {
     const g = this.g!, k = this.host.settings.keys, d = this.hintsDone, h = g.hero, f = g.flags;
     if (!this.host.settings.hints) { this.hint.hidden = true; return; }
     if (h.moving) d.add('move'); if (h.act?.kind === 'attack') d.add('attack'); if (h.act?.kind === 'dodge') d.add('dodge'); if (h.act?.kind === 'skill') d.add('skill'); if (h.act?.kind === 'drink') d.add('flask');
     if (this.building) d.add('build'); if (g.recall > 0) d.add('recall');
+    // 技を使わずに切り抜けても、戦闘のたび同じ説明で足元を隠さない。
+    if (this.paused || this.speech || h.dead > 0 || g.horde || g.boss) { this.hint.hidden = true; return; }
     const danger = g.foes.some((q) => q.state === 'chase' || q.state === 'act');
     const list: [string, boolean, string][] = [
       ['move', !danger, `${keyName(k.up)}${keyName(k.left)}${keyName(k.down)}${keyName(k.right)} で歩く`],
+      ['flask', h.hp < g.stats.hp * 0.5 && h.flasks > 0, `${keyName(k.flask)} で薬を飲む`],
       ['attack', g.zone.id !== 'home', '左ボタンを押している間、マウスの方へ攻撃し続ける'],
       ['skill', danger, `右ボタンと ${keyName(k.s2)} で技を出す。技は気力を使い、通常攻撃を当てると気力が戻る`],
       ['dodge', danger && d.has('attack'), `赤い印は敵の攻撃の届く所。${keyName(k.dodge)} で回避する（攻撃の途中でも出せる）`],
-      ['shield', danger && g.family() === 'sword' && d.has('attack'), '剣と盾はマウスの方を守る。正面からの一撃を25％軽くする。後ろへ歩いても盾は正面を向く'],
-      ['flask', h.hp < g.stats.hp * 0.5 && h.flasks > 0, `${keyName(k.flask)} で薬を飲む`],
-      ['gear', !d.has('gear') && g.items.some((i) => !i.seen && itemScore(i) > itemScore0(g.gear[SLOTS.find((s) => s.kind === i.kind)!.slot])), `${keyName(k.bag)} で装備を替える`],
-      ['points', g.points > 0, `${keyName(k.talents)} で能力を選ぶ。いつでも選び直せる`],
-      ['detail', !d.has('detail') && g.items.some(i => !i.seen && i.virtues.length > 0), `細工のある装備を拾った。${keyName(k.bag)} で違いを比べる`],
+      ['shield', danger && g.family() === 'sword' && d.has('attack'), '盾はマウスの方を向く。後ろへ歩いても、正面からのダメージを25％減らす'],
+      ['gear', !danger && !d.has('gear') && g.items.some((i) => !i.seen && itemScore(i) > itemScore0(g.gear[SLOTS.find((s) => s.kind === i.kind)!.slot])), `${keyName(k.bag)} で装備を替える`],
+      ['points', !danger && g.points > 0, `${keyName(k.talents)} で能力を選ぶ。いつでも選び直せる`],
+      ['detail', !danger && !d.has('detail') && g.items.some(i => !i.seen && i.virtues.length > 0), `細工のある装備を拾った。${keyName(k.bag)} で違いを比べる`],
       ['build', g.zone.id === 'home' && !g.horde && !!f['seen:gallows'] && !f['built:smithy'] && afford(g.store, BUILDS.smithy.cost), `${keyName(k.build)} で本拠地に物を置く`],
       ['recall', g.zone.id !== 'home' && g.zone.portals.length > 0 && !danger && (g.hero.flasks === 0 || !!f['slain:headsman']), `${keyName(k.recall)} で門へ帰る。持ち帰った素材は、倒れても失わない`],
     ];
     if (d.has('gearseen')) d.add('gear');
     const now = list.find(([id, on]) => on && !d.has(id) && !f[`hint:${id}`]);
     for (const id of d) if (f[`hint:${id}`] === undefined) f[`hint:${id}`] = 1;
-    this.hint.hidden = !now || this.paused || h.dead > 0;
-    if (now) text(this.hint, now[2]);
+    this.hint.hidden = !now;
+    if (now) {
+      const [id, , msg] = now;
+      text(this.hint, msg);
+      const t = (this.hintSeconds.get(id) ?? 0) + Math.min(0.25, real);
+      if (t > 7 && id !== 'move' && id !== 'attack') d.add(id);
+      this.hintSeconds.set(id, t);
+    }
   }
 
   // ───── キー
@@ -334,6 +343,7 @@ export class Ui {
   }
   private gearPage(g: Game, box: HTMLElement): void {
     this.hintsDone.add('gearseen');
+    if (g.items.some(q => q.virtues.length > 0)) this.hintsDone.add('detail');
     const kind = SLOTS.find((s) => s.slot === this.pickSlot)!.kind, now = g.gear[this.pickSlot];
     const cell = (it: Item | undefined, name: string, cls0: string, f: () => void): HTMLButtonElement => { const b = btn(it ? [img(itemArt(it), 'art'), it.taint ? el('i', 'stain') : null] : el('span', 'small', name), f, `niche rank${it?.rank ?? 0}${it ? '' : ' empty'} ${cls0}`); b.title = it ? itemName(it) : name; return b; };
     const jump = (page = 0) => {
@@ -479,6 +489,16 @@ export class Ui {
     const key = (id: string, t: string): HTMLElement => { const m = document.createElement('canvas'), k = mark(id); m.width = m.height = 11; m.getContext('2d')!.drawImage(k, Math.floor((11 - k.width) / 2), Math.floor((11 - k.height) / 2)); return el('span', 'key', m, t); };
     const seen = Object.keys(WORLD).filter((id) => g.flags[`seen:${id}`]), open = openHunts(g), hunts = open.length ? [el('h3', '', '夜の頼まれ事'), ...open.map((h) => el('div', '', h.name, el('div', 'small', `${WORLD[h.land].name}　${h.place}　日が暮れてから`)))] : [];
     const signs: HTMLElement[] = [];
+    if (g.zone.id === 'home' && g.plan && g.plan.day - g.day <= 1) {
+      const q = hordeKind(g.plan.kind), hd = g.horde;
+      const roads = !hd ? g.plan.roads : hd.lull > 0 ? nextRoads(hd) : hd.roads;
+      signs.push(el('h3', '', key('horde', q.name)), el('div', 'gold', `${roadsTo(roads)}から`), el('div', '', q.hint));
+      if (q.front) {
+        const id = q.front.giant;
+        signs.push(el('h3', '', key('giant', FOES[id].name)), el('div', 'small', '守り切れば、次のどれかが付いた逸品を得る。'),
+          el('div', 'gold', TROPHY[id].map(v => VIRTUES[v].label).join('・')));
+      }
+    }
     if (g.sighting) {
       const { group } = g.sighting;
       signs.push(el('h3', '', key('spoor', '新しい足跡')), el('div', '', group.sign),
@@ -551,9 +571,14 @@ export class Ui {
   private rest(): void {
     this.show('small', '灯の前', (body) => {
       const g = this.g!, due = g.plan?.day === g.day && !g.flags[`horde:${g.day}`], done = !!g.flags[`horde:${g.day}`];
+      if (due && g.plan) {
+        const next = hordeKind(g.plan.kind);
+        body.append(el('div', 'gold', `${next.name}　${roadsTo(g.plan.roads)}から`), el('div', 'small', next.hint),
+          el('div', 'small', '守り火がある間、罠と射手が働く。攻撃を当てるたびに火が戻る。'));
+      }
       body.append(btn('日暮れまで休む', () => { this.closePanel(); g.waitTo('dusk'); }, '', g.time >= DAY_LEN * 0.6), btn(['夜明けまで眠る', due ? el('span', 'small', '　今夜は眠れない') : null], () => { this.closePanel(); g.waitTo('dawn'); this.host.save(); }, '', due),
         btn([el('span', 'nm', '灯を高く上げる', el('span', 'small', done ? '今夜の大群は、もう去った' : due ? 'すぐに大群を迎える' : g.plan ? '次の大群を、今夜に呼ぶ' : 'まだ、大群の来る気配はない'))], () => { this.closePanel(); this.host.save(); g.callHorde(); }, '', done || !g.plan));
-      const c = repairCost(g); if (Object.keys(c).length) body.append(btn([el('span', 'nm', '置いた物をすべて直す'), costRow(c, g.store)], () => { repairAll(g); this.again(); }));
+      const c = repairCost(g); if (Object.keys(c).length) body.append(btn([el('span', 'nm', afford(g.store, c) ? '置いた物をすべて直す' : '資材の足りる分だけ直す'), costRow(c, g.store)], () => { repairAll(g); this.again(); }));
     });
   }
   private travel(): void {
@@ -588,7 +613,7 @@ export class Ui {
     this.build.hidden = !b;
     if (!b) { this.hover = null; this.lastText = ''; return; }
     const k = this.host.settings.keys, h = this.hover, m = b.moving;
-    const key = `${b.kind}|${Object.values(g.store).join()}|${this.why}|${h?.id}|${h?.level}|${h?.hp}|${m?.id}`;
+    const key = `${g.day}|${g.plan?.kind}|${g.horde?.bout}|${b.kind}|${Object.values(g.store).join()}|${this.why}|${h?.id}|${h?.level}|${h?.hp}|${m?.id}`;
     if (this.lastText === key) return;
     this.lastText = key;
     const sel = h ? h.kind : b.kind, d = BUILDS[sel];
@@ -607,7 +632,7 @@ export class Ui {
     if (d.walls === 'wall') info.append(el('div', 'small', g.flag('v.bank') ? '点線は自分の立つ所から壁の中央を射たときのバウンド。'
       : 'バウンドの矢は壁の向きで跳ねる。突き飛ばした敵をぶつける場所にもなる。'));
     if (h) {
-      const can = h.level < MAX_BUILD_LEVEL;
+      const can = h.hp > 0 && h.level < MAX_BUILD_LEVEL;
       info.append(el('div', '', `レベル ${h.level}　${Math.ceil(100 * h.hp / h.max)}％　`,
         can ? `${keyName(k.s2)} 鍛える ` : '', can ? costRow(upgradeCost(h.kind, h.level), g.store) : null,
         h.hp > 0 ? `　${keyName(k.s3)} 移す` : '　壊れている', '　右ボタン 片付ける'));
@@ -615,7 +640,11 @@ export class Ui {
       this.why ? el('span', 'down', `　${this.why}`) : null));
     info.append(el('div', 'small keys', ...[m ? '左ボタンで移す　右で取消' : '左ボタンで置く',
       `${keyName(k.s4)}・ホイールで回す`, `${keyName(k.s6)} ですべて直す`, `${keyName(k.build)} で終える`].map(t => el('span', '', t))));
-    this.build.replaceChildren(palette, info);
+    const plan = g.plan;
+    const next = plan && plan.day - g.day <= 1 ? hordeKind(plan.kind) : null;
+    const roads = g.horde?.lull ? nextRoads(g.horde) : plan?.roads ?? [];
+    const sign = next && el('div', 'forecast small', el('b', 'gold', `${next.name}　${roadsTo(roads)}　`), next.hint);
+    this.build.replaceChildren(...(sign ? [sign] : []), palette, info);
   }
 
   // ───── 休止と設定

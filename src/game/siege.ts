@@ -1,0 +1,139 @@
+// 土地ごとの襲撃。手掛かりと割り込みの時間を残す。すでに置かれた仕掛けは、壊されない限り元どおりになる。
+import type { Game } from './game';
+import type { Body, Foe, Structure } from './types';
+import type { Horde } from './hordes';
+import { armed } from './kindling';
+import { GIANTS } from './giants';
+import { inShape, line } from './combat';
+import { hypot } from '../core/math';
+
+type Sack = { bearer: Foe; left: number };
+type Pool = { x: number; y: number; r: number; t: number };
+type Chain = { miner: Foe; target: Structure; t: number };
+type Dirge = { organ: Foe; corpse: Body; t: number };
+
+export const WET = 4.6;
+export const TAUT = 1.75;
+export const CHANT = 2.3;
+export const UNTIE = 2.65;
+
+export interface Siege {
+  sacks: Sack[];
+  pools: Pool[];
+  chains: Chain[];
+  dirges: Dirge[];
+  warned?: boolean;
+}
+export const siege = (): Siege => ({ sacks: [], pools: [], chains: [], dirges: [] });
+
+export const jammed = (g: Game, b: Structure): boolean =>
+  !!g.horde?.siege?.chains.some(q => q.target === b && q.t >= TAUT && q.miner.hp > 0 && q.miner.state !== 'stagger');
+
+function harvest(g: Game, h: Horde, q: Siege, dt: number) {
+  // 遠いうちは荷を下ろさない。聖堂の手前で袋の口を開く。一度だけ。
+  q.sacks = q.sacks.filter(s => {
+    const f = s.bearer;
+    if (f.hp <= 0) return false;
+    if (hypot(f.x - h.x, f.y - h.y) > 345 || f.state === 'stagger') return true;
+    if (s.left === UNTIE) {
+      g.fx({ k: 'stir', x: f.x, y: f.y, z: 17, text: 'rope' });
+      if (!q.warned) { q.warned = true; g.note('落穂拾いが袋を開ける。', 'warn'); }
+    }
+    if ((s.left -= dt) > 0) return true;
+    g.fx({ k: 'stir', x: f.x, y: f.y, z: 5, text: 'vermin' });
+    for (let i = 0; i < 5; i++) {
+      const a = f.heading + 1.257 * i;
+      const rat = g.rise('rat', f.x + 14 * Math.cos(a), f.y + 14 * Math.sin(a), f.level, f, true);
+      rat.leash = 1e9;
+    }
+    return false;
+  });
+}
+
+function tide(g: Game, h: Horde, q: Siege, dt: number) {
+  // 水を運ぶ者が通った跡を蛭が伝う。火をぶつければ相殺し、本人も火傷を消せる。
+  for (const f of g.foes) if (f.horde && (f.kind === 'keel' || f.kind === 'stilt') && f.hp > 0 && f.moving &&
+    !(f.cds.spill > 0) && hypot(f.x - h.x, f.y - h.y) < 560) {
+    const r = f.kind === 'keel' ? 46 : 27;
+    f.cds.spill = f.kind === 'keel' ? 0.91 : 0.69;
+    if (q.pools.some(p => p.r >= r && hypot(p.x - f.x, p.y - f.y) < r)) continue;
+    q.pools.push({ x: f.x, y: f.y, r, t: 0 });
+    if (q.pools.length > 18) q.pools.shift();
+    g.fx({ k: 'splash', x: f.x, y: f.y, r: r * 0.6 });
+  }
+  const hero = g.hero;
+  q.pools = q.pools.filter(p => {
+    if ((p.t += dt) > WET) return false;
+    if (hypot(p.x - hero.x, p.y - hero.y) <= p.r) hero.statuses.burn = 0;
+    const fire = g.patches.find(a => a.kind === 'fire' && a.t < a.life && hypot(p.x - a.x, p.y - a.y) <= p.r + a.r * 0.67);
+    if (fire) {
+      fire.life = fire.t; g.fx({ k: 'douse', x: fire.x, y: fire.y, r: fire.r });
+      return false;
+    }
+    for (const f of g.foesNear(p.x, p.y, p.r)) if (f.kind === 'leech' && f.hp > 0) {
+      f.k = Math.max(f.k, 0.46);
+      f.burnT = f.slow = 0;
+    }
+    return true;
+  });
+}
+
+function foundry(g: Game, q: Siege, dt: number) {
+  const hero = g.hero;
+  q.chains = q.chains.filter(c => {
+    const { miner: f, target: b } = c;
+    const d = hypot(f.x - b.x, f.y - b.y);
+    const cut = hero.act?.kind === 'dodge' && inShape(line(f.x, f.y, Math.atan2(b.y - f.y, b.x - f.x), d, 5), hero.x, hero.y, 5);
+    if (cut || f.hp <= 0 || f.state === 'stagger' || b.hp <= 0 || d > 214 || c.t > TAUT + 5.5) {
+      g.fx({ k: 'stir', x: (f.x + b.x) / 2, y: (f.y + b.y) / 2, z: 10, text: 'shackle' });
+      if (cut) { f.mark = Math.max(f.mark, 4); f.cds.cable = 8; }
+      return false;
+    }
+    if (c.t < TAUT && c.t + dt >= TAUT) {
+      delete b.aim;
+      g.fx({ k: 'stir', x: b.x, y: b.y, z: 16, text: 'iron' });
+    }
+    c.t += dt;
+    return true;
+  });
+  if (q.chains.length >= 2) return;
+  for (const f of g.foes) if (f.horde && f.kind === 'climber' && f.hp > 0 && f.state === 'chase' && !(f.cds.cable > 0)) {
+    f.cds.cable = 0.46;
+    const b = g.structsNear(f.x, f.y, 157).find(b => armed(b) && b.kind !== 'spikes' &&
+      hypot(b.x - f.x, b.y - f.y) <= 157 && !q.chains.some(c => c.target === b));
+    if (!b) continue;
+    q.chains.push({ miner: f, target: b, t: 0 });
+    f.cds.cable = 11;
+    g.fx({ k: 'stir', x: f.x, y: f.y, z: 14, text: 'shackle' });
+    if (!q.warned) { q.warned = true; g.note('鎖を越えるように回避すると切れる。', 'info'); }
+    if (q.chains.length >= 2) return;
+  }
+}
+
+function funeral(g: Game, q: Siege, dt: number) {
+  // 一つの亡骸は一度きり。主人公にも使える間を取り、呼ばれた手から次の手は生まれない。
+  q.dirges = q.dirges.filter(c => {
+    const { organ: f, corpse: b } = c;
+    if (b.used || b.raised || !g.bodies.includes(b) || f.hp <= 0 || f.state === 'stagger' || hypot(f.x - b.x, f.y - b.y) > 243) return false;
+    if ((c.t += dt) < CHANT) return true;
+    b.used = true;
+    g.rise('hand', b.x, b.y, f.level, f, true).leash = 1e9;
+    return false;
+  });
+  if (q.dirges.length >= 3) return;
+  for (const f of g.foes) if (f.horde && f.kind === 'organ' && f.hp > 0 && f.state !== 'stagger' && !(f.cds.dirge > 0)) {
+    f.cds.dirge = 0.58;
+    const b = g.corpses(f.x, f.y, 176).find(b => !b.raised && !GIANTS[b.kind] && b.kind !== 'hand' && !q.dirges.some(c => c.corpse === b));
+    if (!b) continue;
+    q.dirges.push({ organ: f, corpse: b, t: 0 }); f.cds.dirge = 7.7;
+    g.fx({ k: 'stir', x: b.x, y: b.y, z: 4, text: 'bone' });
+    if (q.dirges.length >= 3) return;
+  }
+}
+
+export function advanceSiege(g: Game, h: Horde, q: Siege, dt: number): void {
+  if (h.kind === 'harvest') harvest(g, h, q, dt);
+  if (h.kind === 'shoal') tide(g, h, q, dt);
+  if (h.kind === 'bellows') foundry(g, q, dt);
+  if (h.kind === 'vespers') funeral(g, q, dt);
+}

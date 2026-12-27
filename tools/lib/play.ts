@@ -169,7 +169,7 @@ export class Player {
     const want: [BuildKind, number][] = [['spikes', 6], ['ballista', 3], ['firepot', 5], ['holylamp', 2], ['spikes', 12], ['ballista', 6], ['firepot', 9], ['holylamp', 4]];
     // 人と同じく、武器を打ち直す分は手を付けずに残す。二巡目は、余りがある時だけ足す。
     const spare = (k: BuildKind, times: number): boolean => Object.entries(forgeCost(g)).every(([m, n]) => g.store[m as 'wood'] - ((BUILDS[k].cost as Record<string, number>)[m] ?? 0) >= n! * times);
-    for (const [j, [k, n]] of want.entries()) while (has(k) < n && spare(k, j < 4 ? 1 : 3)) { const i = has(k), a = roads[i % 3] + (k === 'ballista' ? 0.35 : 0), d = k === 'ballista' ? 95 : k === 'holylamp' ? 120 : 150 + Math.floor(i / 3) * 44; if (!put(k, L.x + Math.cos(a) * d, L.y + Math.sin(a) * d)) return; }
+    for (const [j, [k, n]] of want.entries()) while (has(k) < n && spare(k, j < 4 ? 1 : 3)) { const i = has(k), a = roads[i % 3] + (k === 'ballista' ? 0.35 : 0), d = k === 'ballista' ? 95 : k === 'holylamp' ? 120 : 150 + Math.floor(i / 3) * 44; if (!put(k, L.x + Math.cos(a) * d, L.y + Math.sin(a) * d, k === 'ballista' ? roads[i % 3] : 0)) return; }
   }
   /** 今夜の大群を守る（plan があれば、その日の夜まで進める）。 */
   night(): HordeRun | null {

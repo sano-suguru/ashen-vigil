@@ -110,16 +110,17 @@ export const rebound = (direction: number, wall: number): number => 2 * wall - d
 
 /** 一マスより速い矢も薄い壁を素通りしないよう、半マスずつ見る。建てた壁は実際に置いた角度を使う。 */
 export function crossWall(g: Game, s: Shot, px: number, py: number): boolean {
-  if (s.through) return false;
+  const bolt = s.hit.facility === 'ballista';
+  if (s.through && !bolt) return false;
   const z = g.zone, dx = s.x - px, dy = s.y - py;
   const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 4));
   const bankShot = s.banks !== undefined;
-  const building = bankShot && z === g.homeZone;
+  const building = (bankShot || bolt) && z === g.homeZone;
   for (let i = 1; i <= steps; i++) {
     const x = px + dx * i / steps, y = py + dy * i / steps;
     const barrier = g.relics.walls.length && (s.team === 'foe' || bankShot) ? g.relics.across(px, py, x, y) : undefined;
     const wall = building && z.nav[z.cellOf(x, y)] === WALLED;
-    if (!wall && !barrier && !z.blocksShot(x, y)) continue;
+    if (!wall && !barrier && (bolt || !z.blocksShot(x, y))) continue;
     s.x = x - dx / steps; s.y = y - dy / steps;
     const a = Math.atan2(s.vy, s.vx);
     g.fx({ k: 'shothit', x: s.x, y: s.y, z: s.z, a, text: s.look, n: s.banks });

@@ -102,6 +102,7 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .fuel::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(to right, transparent 0 calc(16.67% - var(--u)), #18140f calc(16.67% - var(--u)) 16.67%); }
 .bossbar .dying { color: #ffaf7e; }
 .dying .fill { background: #de7354; }
+.forecast { text-align: center; border-bottom: var(--u) solid #6e5739; padding-bottom: calc(var(--u) * 3); margin-bottom: calc(var(--u) * 3); }
 .pal .short { opacity: 0.68; }
 /* 知らせ */
 .toasts { position: absolute; left: 50%; bottom: calc(var(--s) * 104px); transform: translateX(-50%); text-align: center; }

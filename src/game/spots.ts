@@ -5,7 +5,7 @@ import { FOES } from './foes';
 import { regrow, seedlings } from '../world/regrow';
 import { payDust, purse } from './craft';
 import type { Spot, Portal } from '../world/zone';
-import { giftsOf } from './rewards';
+import { giftsOf, TROPHY } from './rewards';
 import { makeItem } from './gear';
 import { LANDS } from './places';
 import { TAINT_IDS } from './taints';
@@ -13,7 +13,7 @@ import { PEOPLE, NOTES, type TalkLine } from './story';
 import { SKILLS } from './skills';
 import { KEEPS } from './story';
 import { hordeKind, type Horde, type HordePlan } from './hordes';
-import { dropUnique } from './death';
+import { dropUnique, prize } from './death';
 import { mechOf } from './mechanisms';
 import { rouse } from './paths/wayside';
 
@@ -170,7 +170,12 @@ export function rewardHorde(g: Game, h: Horde, plan: HordePlan): void {
   const { x, y } = g.zone.mark('in'), lv = h.level + 1, keep = h.hp / h.max;
   g.fx({ k: 'hordewon', x: h.x, y: h.y, text: hordeKind(h.kind).name });
   const n = 2 + (keep > 0.6 ? 1 : 0) + (plan.big ? 1 : 0);
-  for (let i = 0; i < n; i++) g.dropItem(x, y, makeItem(g.rng, { level: lv, gifts: giftsOf('home'), base: i === 0 ? g.family() : undefined, rank: 2 }));
+  const giant = hordeKind(h.kind).front?.giant;
+  for (let i = 0; i < n; i++) {
+    const item = i === 1 && giant ? prize(g, lv, TROPHY[giant]) :
+      makeItem(g.rng, { level: lv, gifts: giftsOf('home'), base: i === 0 ? g.family() : undefined, rank: 2 });
+    g.dropItem(x, y, item);
+  }
   dropUnique(g, x, y, lv);
   for (const m of ['wood', 'stone', 'iron', 'dust'] as const) g.store[m] += Math.round((12 + lv * 1.6) * (0.6 + keep * 0.6));
   g.points += 1; // 守り切るたびに、能力を一つ多く選べる

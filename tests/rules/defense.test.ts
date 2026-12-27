@@ -236,3 +236,33 @@ test('人が抜ける隙間を通れない巨体は、近くの角を回る', ()
   }
   expect(side).toBeGreaterThan(91); expect(f.x).toBeLessThan(C + 250);
 });
+
+test('弩の台を回せば背後も狙える。地上の太矢は上空と霊を通り抜ける', () => {
+  const g = yard(), b = place(g, 'ballista', 94, 0, Math.PI);
+  const bird = dummy(g, 'crow', 159, 0), ghost = dummy(g, 'wraith', 205, 0), pick = dummy(g, 'zombie', 305, 0);
+  bird.z = 24;
+  run(g, 41);
+  expect(g.horde!.fire).toBe(FIRE_MAX);
+  expect(b.aim).toBeUndefined();
+  b.rot = 0; b.cd = 0;
+  run(g, 1);
+  expect(b.aim?.id).toBe(pick.id);
+  run(g, 58);
+  expect(bird.hp).toBe(bird.max);
+  expect(ghost.hp).toBe(ghost.max);
+  expect(pick.hp).toBeLessThan(pick.max);
+});
+
+test.each(['gate', 'palisade', 'wall'] as const)('弩の前に%sを置いた時、照準と実弾の両方が門だけを通る', k => {
+  const g = yard(), b = place(g, 'ballista', 80, 0), target = dummy(g, 'zombie', 310, 0);
+  const barrier = () => place(g, k, 200, 0, Math.PI / 2);
+  const first = barrier();
+  run(g, 2);
+  expect(!!b.aim).toBe(k === 'gate');
+  g.unpaint(first); first.hp = 0;
+  b.cd = 0; run(g, 31);
+  expect(g.shots.some(s => s.hit.facility === 'ballista')).toBe(true);
+  barrier();
+  run(g, 25);
+  expect(target.hp < target.max).toBe(k === 'gate');
+});

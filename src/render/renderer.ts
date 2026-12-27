@@ -8,13 +8,14 @@ import type { Prop, Zone } from '../world/zone';
 import type { Bridge } from '../world/surface';
 import { propScale } from '../world/zone';
 import { BRAZIER_FIRE_Z, WORLD_W, WORLD_H } from '../game/constants';
-import { BUILDS } from '../game/builds';
+import { BUILDS, BOLT_ARC, BOLT_REACH, boltLane } from '../game/builds';
 import { spotShown } from '../game/spots';
 import { B_ASH, B_FOREST, B_HIGH, B_SWAMP } from '../world/terrain';
 import type { ModelName } from '../art/models';
 import type { Sprite } from '../art/kinds';
 import { beginFrame, clearFigures } from '../art/figures';
 import { rebound } from '../game/ballistics';
+import { siegeLines, wetGround } from './siege';
 import { traces } from './traces';
 import { barrierCel, buriedBlade } from './relic-art';
 import { Post, fogMap } from './post';
@@ -71,6 +72,8 @@ export interface View {
   real: number;
   /** 置く場所を選んでいる時の、置く物の影。 */
   ghost?: { kind: Structure['kind']; x: number; y: number; rot: number; ok: boolean } | null;
+  /** 建築中に指している施設。射程を置いた後でも見直せる。 */
+  inspecting?: Structure | null;
   /** 触れる物を示す。 */
   hint?: boolean;
   /** タイムラプス：主人公と敵を描かず、引いて見る。 */
@@ -239,10 +242,12 @@ export class Renderer {
     pm('地面');
     this.gatherBridges(view);
     this.fx.drawGround(ctx, p.emission, cam, this.nrmK, dk);
+    if (g.horde?.siege) wetGround(g.horde.siege, this.post.scene, cam, px, v.time);
     traces(g, this.post.scene, this.cam, px);
     this.drawPatches(g, px, v.time);
     if (!v.scenery) drawOmens(ctx, p.emission, cam, this.nrmK, dk, g.tells, { all: this.allTells, glow: this.fx.glow, hidden: (t) => this.veiled(g, t) });
-    if (v.ghost) this.drawGhostRange(v, px);
+    if (v.inspecting) this.drawGhostRange(g, { ...v.inspecting, ok: v.inspecting.hp > 0 }, px);
+    else if (v.ghost) this.drawGhostRange(g, v.ghost, px);
     pm('地面の印');
     this.xray.begin(); this.sunShadows.begin();
     this.sun = sunState(cam.angle, dk, w, this.air.forest);
@@ -253,6 +258,7 @@ export class Renderer {
     if (this.sun.k > 0.02) { for (const d of list) d.shadow?.(); this.sunShadows.draw(ctx, this.sun, this.ground, this.dpr); }
     pm('日の影');
     for (const d of list) d.draw();
+    if (g.horde?.siege) siegeLines(g.horde.siege, this.post.scene, cam, px, v.time);
     if (v.ghost) this.drawRebound(g, v.ghost, px);
     pm('物と人物');
     const sc = this.nrmK;
@@ -732,8 +738,24 @@ export class Renderer {
     }
   }
 
-  private drawGhostRange(v: View, px: number): void {
-    const q = v.ghost!, d = BUILDS[q.kind], reach: Record<string, number> = { ballista: 346, tower: 289, spikes: 24, firepot: 121, holylamp: 130, brazier: 130 };
+  private drawGhostRange(g: Game, q: NonNullable<View['ghost']>, px: number): void {
+    const d = BUILDS[q.kind], reach: Record<string, number> = { tower: 289, spikes: 24, firepot: 121, holylamp: 130, brazier: 130 };
+    if (q.kind === 'ballista') {
+      // 太矢の届く範囲だけを薄く塗る。射線の途中に造った壁の分は欠け、門の幅だけが通る。
+      const scene = this.post.scene, outline = [{ x: q.x, y: q.y }];
+      for (let i = -90; i <= 90; i++) {
+        const a = q.rot + i / 90 * BOLT_ARC, r = boltLane(g.zone, q, a);
+        const tip = { x: q.x + r * Math.cos(a), y: q.y + r * Math.sin(a) };
+        outline.push(tip);
+        if (i % 30 === 0) {
+          const blocked = r < BOLT_REACH;
+          strokePoly(scene, project(this.cam, [q, tip]), px, 247, 212, 154, i ? 0.42 : 0.9, 5, false);
+          if (blocked) strokePoly(scene, project(this.cam, circlePts(tip.x, tip.y, 4)), px, 225, 115, 77, 0.88);
+        }
+      }
+      fillPoly(scene, project(this.cam, outline), px, 252, 221, 161, 0.10);
+      strokePoly(scene, project(this.cam, outline), px, 249, 219, 160, 0.76, 4);
+    }
     if (reach[q.kind]) strokePoly(this.post.scene, project(this.cam, circlePts(q.x, q.y, reach[q.kind])), px, 230, 220, 190, 0.5, 5);
     const [r, gr, b]: Color = q.ok ? [170, 210, 140] : [220, 70, 50];
     fillPoly(this.post.scene, project(this.cam, circlePts(q.x, q.y, d.r)), px, r, gr, b, 0.3);

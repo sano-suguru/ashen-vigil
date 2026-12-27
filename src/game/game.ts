@@ -335,6 +335,7 @@ export class Game {
     if (this.horde || !this.plan || this.zone.id !== 'home') return;
     this.flags[`horde:${this.day}`] = 1; this.time = Math.max(this.time, HORDE_AT);
     this.horde = startHorde(this, this.plan);
+    if (this.horde.siege) this.flags[`met:${this.plan.kind}`] = 1;
     this.fx({ k: 'hordestart', x: 0, y: 0, text: this.plan.kind });
   }
   endHorde(won: boolean): void {
@@ -431,6 +432,7 @@ export class Game {
       if (!stopped && s.team === 'hero') {
         for (const f of this.foesNear(s.x, s.y, s.r + 30)) {
           if (f.state === 'dead' || f.hidden || s.seen.has(f.id)) continue;
+          if (s.hit.ground && f.z > 12 || s.hit.solid && FOES[f.kind].sound === 'ghost') continue;
           if (s.quarry && s.quarry !== f.id && s.z > f.z + (GIANTS[f.kind]?.height ?? (16 + f.r))) continue;
           const weak = GIANTS[f.kind] && jointHit(f, circle(s.x, s.y, s.r), px, py);
           if (!weak && hypot(f.x - s.x, f.y - s.y) > f.r + s.r) continue;

@@ -1,4 +1,6 @@
 // 大群。毎回違う性格を持ち、前の日に見張りが兆しを告げる。どの守り方にも効かない相手がいる（設計書「拠点と大群」）。
+import { GIANTS, standingRoom } from './giants';
+import { advanceSiege, siege, UNTIE, type Siege } from './siege';
 import { FIRE_MAX } from './kindling';
 import type { Game } from './game';
 import type { Foe } from './types';
@@ -20,6 +22,8 @@ export interface HordeKind {
   roads: number;
   from: number;
   rank?: number;
+  /** 地方の大群。通って来る道と姿に合わせた巨体が一度だけ混じる。 */
+  front?: { land: string; giant: string; road: number };
 }
 export const HORDES: readonly HordeKind[] = [
   { id: 'herd', name: '帰り道の群れ', sign: '道の先で、砂埃が立っている。足並みは揃っていない。', hint: '数で押してくる。杭の床と油火が効く。', mix: [['zombie', 6], ['skeleton', 2]], n: 1.25, roads: 2, from: 1 },
@@ -33,6 +37,10 @@ export const HORDES: readonly HordeKind[] = [
   { id: 'march', name: '崩れない隊列', sign: '太鼓だ。叩いている者がいる。', hint: '旗持ちが全体を速め、強める。先に旗を折る。', mix: [['deadknight', 2.4], ['banner', 1], ['skeleton', 4], ['archer', 2]], n: 0.85, roads: 1, from: 9, rank: 1 },
   { id: 'hunt', name: '月の獣', sign: '群れの足跡が、人の足跡から始まっている。', hint: '速い。壁を越えて、まっすぐあなたに来る。', mix: [['werewolf', 1.2], ['dog', 5]], n: 0.8, roads: 2, from: 14 },
   { id: 'iron', name: '歩く空き殻', sign: '鎧の音だけがする。中身の足音がない。', hint: '硬く、壁を壊す。打の一打と、崩す技が通る。', mix: [['armor', 2.4], ['beetle', 3], ['wraith', 1]], n: 0.75, roads: 2, from: 17 },
+  { id: 'harvest', name: '刈り入れ', sign: '麦畑を鎌が動いている。小屋の屋根より高い所を。', hint: '落穂拾いが袋から墓鼠を放す。聖堂に着く前に袋ごと射抜け。', mix: [['gleaner', 2.1], ['zombie', 4], ['rat', 3], ['pavise', 0.65]], n: 0.83, roads: 2, from: 4, front: { land: 'field', giant: 'harrow', road: 0 } },
+  { id: 'shoal', name: '西の川上り', sign: '橋の裏に、舟底を擦った跡がある。', hint: '水を引いて歩く。水たまりで油火も火傷も消える。蛭を陸で叩く。', mix: [['stilt', 1.5], ['leech', 3], ['zombie', 3.6], ['boglight', 0.8]], n: 0.82, roads: 1, from: 8, front: { land: 'marsh', giant: 'keel', road: 1 } },
+  { id: 'bellows', name: '火床の行軍', sign: '坑夫が炉を運んでくる。鉤を掛けられたら、荷を引くのはこっちだ。', hint: '鎖が張ると弩も射手も止まる。飛び越えて切るか、坑夫の膝を折れ。', mix: [['climber', 1], ['coal', 1.6], ['kite', 1.2], ['skeleton', 3.6]], n: 0.68, roads: 2, from: 15, front: { land: 'high', giant: 'kiln', road: 2 } },
+  { id: 'vespers', name: '晩課', sign: '聖都の葬列だ。担いでいる棺の数が、ここからでも分かる。', hint: 'オルガンが鳴ると死体から手が出る。先に使ってしまうか、楽器を壊せ。', mix: [['penitent', 1.5], ['organ', 0.75], ['hand', 2.7], ['skeleton', 3.3]], n: 0.61, roads: 1, from: 20, front: { land: 'city', giant: 'shrinebearer', road: 2 } },
 ];
 export const hordeKind = (id: string): HordeKind => HORDES.find((h) => h.id === id)!;
 
@@ -41,6 +49,7 @@ export interface Horde {
   level: number;
   /** 出てくる途中の者と、もう一度起き上がる者の数（これが残る間は終わらない）。 */
   coming: number;
+  siege?: Siege;
   /** 灯（守る物）の所と、残り。 */
   x: number;
   y: number;
@@ -67,14 +76,18 @@ export interface Horde {
   /** 最後の波が出てからの秒。 */
   last: number;
   total: number;
-  /** 主人公がいない間の襲撃（計算だけで決まる）。 */
 }
 export interface HordePlan { day: number; kind: string; roads: number[]; lead: string | null; big: boolean }
 
 /** 次の大群を決める。同じ性格を続けない。 */
 export function planHorde(g: Game, day: number): HordePlan {
-  const lv = hordeLevel(g), pool = HORDES.filter((h) => h.from <= lv && !g.recentHordes.includes(h.id)), k = g.rng.pick(pool.length ? pool : HORDES.filter((h) => h.from <= lv));
-  const roads = g.rng.shuffle([0, 1, 2]).slice(0, k.roads);
+  const lv = hordeLevel(g);
+  const eligible = HORDES.filter(h => h.from <= lv && (!h.front || h.front.land === 'field' || g.flags[`land:${h.front.land}`]));
+  const pool = eligible.filter(h => !g.recentHordes.includes(h.id));
+  const first = pool.find(h => h.front?.land === g.land().id && !g.flags[`met:${h.id}`]);
+  const k = first && g.rng.chance(0.64) ? first : g.rng.pick(pool.length ? pool : eligible);
+  const shuffled = g.rng.shuffle([0, 1, 2]);
+  const roads = (k.front ? [k.front.road, ...shuffled.filter(r => r !== k.front!.road)] : shuffled).slice(0, k.roads);
   const big = !!g.nextLand();
   // 宿した主は、時々大群を率いて戻ってくる（弔えば来ない）。
   const bound = Object.keys(g.flags).filter((f) => f.startsWith('bound:')).map((f) => f.slice(6)).filter((b) => b !== 'root');
@@ -87,14 +100,25 @@ export function startHorde(g: Game, plan: HordePlan): Horde {
   const kind = hordeKind(plan.kind), level = hordeLevel(g), lamp = g.zone.mark('lamp');
   const count = Math.round((40 + Math.min(56, level * 3)) * kind.n * (plan.big ? 1.25 : 1) * (plan.lead ? 0.75 : 1));
   // 二つ目の寄せからは、別の性格の者が三割ほど混じる。一つの守り方だけでは夜を越せない。
-  const guest = HORDES.filter((q) => q.id !== kind.id && q.from <= level), mixed = guest.length ? g.rng.pick(guest) : kind;
-  const bouts = (level < 6 && !plan.big ? [0.55, 0.65] : [0.5, 0.6, 0.75]).map((share, i) => {
-    const n = count * share, list = i ? [...deal(kind, n * 0.7), ...deal(mixed, n * 0.3 * (mixed.n / kind.n))] : deal(kind, n);
+  const guest = HORDES.filter(q => !q.front && q.id !== kind.id && q.from <= level);
+  const mixed = guest.length ? g.rng.pick(guest) : kind;
+  const shares = level < 6 && !plan.big ? [0.55, 0.65] : [0.5, 0.6, 0.75];
+  const bouts = shares.map((share, i) => {
+    const n = count * share;
+    if (kind.front) {
+      // どの地方にも同じ旗・門破り・弓兵を加えると、先に倒す相手がいつも同じになる。
+      const last = i === shares.length - 1;
+      const pack = g.rng.shuffle(deal(kind, n));
+      if (i === shares.length - (plan.lead ? 2 : 1)) pack.splice(Math.ceil(pack.length * 0.38), 0, kind.front.giant);
+      if (last && kind.id === 'vespers') pack.push('organ');
+      return pack;
+    }
+    const list = i ? [...deal(kind, n * 0.7), ...deal(mixed, n * 0.3 * (mixed.n / kind.n))] : deal(kind, n);
     list.push(...roles(level, i, list));
     return g.rng.shuffle(list);
   }), list = bouts[0];
   const max = 900 * (1 + 0.1 * (level - 1));
-  return { kind: plan.kind, level, x: lamp.x, y: lamp.y, r: 26, hp: max, max, t: 0, fire: FIRE_MAX, nextFire: 0, bout: 0, bouts, lull: 0, wave: 0, left: list, spawnT: 1.5, roads: plan.roads, lead: plan.lead, led: false, total: list.length, last: 0, coming: 0 };
+  return { kind: plan.kind, level, ...(kind.front ? { siege: siege() } : {}), x: lamp.x, y: lamp.y, r: 26, hp: max, max, t: 0, fire: FIRE_MAX, nextFire: 0, bout: 0, bouts, lull: 0, wave: 0, left: list, spawnT: 1.5, roads: plan.roads, lead: plan.lead, led: false, total: list.length, last: 0, coming: 0 };
 }
 /** 性格の重みどおりに、n ほどの顔ぶれを配る。 */
 function deal(kind: HordeKind, n: number): string[] {
@@ -110,7 +134,12 @@ function roles(level: number, bout: number, list: readonly string[]): string[] {
 export const pressed = (g: Game): boolean => !!g.horde && g.horde.lull <= 0;
 
 /** 次の寄せの来る道。一つずつずらし、三本とも使った後は二本に絞って押し寄せる。 */
-export const nextRoads = (h: Horde): number[] => h.roads.map((r) => (r + 1) % 3).slice(0, 2);
+export function nextRoads(h: Horde): number[] {
+  const shifted = h.roads.map(r => (r + 1) % 3).slice(0, 2);
+  if (h.kind === 'shoal') return [1, (h.bout === 0 ? 0 : 2)];
+  if (h.kind === 'vespers') return h.bout === 0 ? [0] : [2, 1];
+  return shifted;
+}
 
 export const roadsTo = (roads: readonly number[]): string => roads.map(i => ['農地', '沼', '高地'][i]).join('・');
 
@@ -124,10 +153,11 @@ export function updateHorde(g: Game, dt: number): void {
   if (h.hp <= 0) { g.endHorde(false); return; }
   if (h.lull > 0) {
     if ((h.lull -= dt) > 0) return;
-    h.lull = 0; h.bout++; h.left = h.bouts[h.bout]; h.total = h.left.length; h.wave = 0; h.spawnT = 0.5; h.last = 0;
     h.roads = nextRoads(h);
+    h.lull = 0; h.bout++; h.left = h.bouts[h.bout]; h.total = h.left.length; h.wave = 0; h.spawnT = 0.5; h.last = 0;
     g.fx({ k: 'hordestart', x: 0, y: 0, text: h.kind, n: h.bout + 1 });
   }
+  if (h.siege) advanceSiege(g, h, h.siege, dt);
   const alive = g.foes.reduce((n, f) => n + (f.horde && f.state !== 'dead' ? 1 : 0), 0);
   if ((h.spawnT -= dt) <= 0 && h.left.length && h.wave < WAVES) {
     // 波は、前の波が減るか、時が経つと来る。最後の波がいちばん大きい。
@@ -146,6 +176,7 @@ export function updateHorde(g: Game, dt: number): void {
   if (!h.left.length && !h.coming && !alive && !g.foes.some((f) => f.horde && f.state !== 'dead')) {
     if (h.bout >= h.bouts.length - 1) { g.endHorde(true); return; }
     // 静まった。灯はいくらか持ち直し、薬も詰め直せる。
+    if (h.siege) h.siege = siege();
     h.lull = LULL; h.fire = Math.max(h.fire, FIRE_MAX / 2); h.hp = Math.min(h.max, h.hp + h.max * 0.15); g.hero.flasks = g.stats.flask;
     g.fx({ k: 'lull', x: h.x, y: h.y }); g.note('静まった。次の足音まで、少しある。', 'info');
   }
@@ -153,16 +184,27 @@ export function updateHorde(g: Game, dt: number): void {
 function roadEnd(g: Game, i: number): { x: number; y: number } { return g.zone.mark(`road${i}`); }
 function spawnWave(g: Game, h: Horde, list: string[], road: number): void {
   const p = roadEnd(g, road), lamp = { x: h.x, y: h.y }, kind = hordeKind(h.kind);
+  const carrier = h.kind === 'harvest' ? list.indexOf('gleaner') : -1;
   h.coming += list.length;
   list.forEach((k, i) => {
     let x: number, y: number;
     if (k === 'worm') { const a = g.rng.range(0, 6.283), d = g.rng.range(120, 230); x = lamp.x + Math.cos(a) * d; y = lamp.y + Math.sin(a) * d; } else { x = p.x + g.rng.range(-70, 70); y = p.y + g.rng.range(-70, 70); }
-    const q = g.zone.near(x, y, 6);
+    let q = g.zone.near(x, y, 6);
+    if (GIANTS[k]) {
+      // 船底は西の川を渡る。他の者はその寄せの道に従う。巨体を出せる足場は道の中央にも確保してある。
+      const mouth = k === 'keel' ? g.zone.bridges[0] ?? p : p;
+      const spot = standingRoom(g.zone, k, mouth.x, mouth.y) ?? standingRoom(g.zone, k, p.x, p.y)
+        ?? standingRoom(g.zone, k, q.x, q.y);
+      if (spot) q = spot;
+      else k = kind.mix[0][0]; // 巨体が立てない地図では、壁の中に出さず同じ列の先頭役で補う。
+    }
     g.after(i * 0.14, () => {
       if (g.horde !== h) return;
       h.coming--;
-      const f: Foe = makeFoe(g, k, q.x, q.y, h.level, { horde: true, ...(kind.rank && g.rng.chance(0.18) ? { rank: 1 } : g.rng.chance(0.03 + h.wave * 0.012) ? { rank: 1 } : {}) });
+      const f: Foe = makeFoe(g, k, q.x, q.y, h.level, { horde: true, ...(GIANTS[k] ? { traits: [] } : kind.rank && g.rng.chance(0.18) ? { rank: 1 } : g.rng.chance(0.03 + h.wave * 0.012) ? { rank: 1 } : {}) });
       f.state = 'chase'; f.leash = 1e9;
+      if (i === carrier) h.siege?.sacks.push({ bearer: f, left: UNTIE });
+      if (GIANTS[k]) { f.heading = f.moveDir = Math.atan2(h.y - f.y, h.x - f.x); g.fx({ k: 'footfall', x: f.x, y: f.y, text: k }); }
       if (k === 'worm') { f.state = 'rise'; f.stateT = 0.9; f.pose = 'emerge'; f.poseT = 0; f.poseDur = 0.9; }
       g.foes.push(f);
     });

@@ -1,4 +1,6 @@
 // 文字を読まなくても、動かせるものと危ない場所が分かる足元の痕跡。
+import { boltLane } from '../game/builds';
+import { jammed } from '../game/siege';
 import { front, pressure } from '../game/paths/downwind';
 import { watch } from '../game/paths/workshops';
 import { canal } from '../game/paths/depths';
@@ -24,10 +26,10 @@ export function traces(g: Game, scene: Scene, cam: Camera, px: number) {
     for (const b of g.structs) if (b.hp > 0 && close(b, 360)) {
       if (b.kind === 'ballista' && b.aim) {
         const a = b.aim, locked = a.t <= 0.21;
-        stroke([point(b, a.dir, 16, 0), point(b, a.dir, 337, 0)], [205, 196, 141], locked ? 0.68 : 0.31, 8);
+        stroke([point(b, a.dir, 16, 0), point(b, a.dir, boltLane(g.zone, b, a.dir), 0)], [205, 196, 141], locked ? 0.68 : 0.31, 8);
         if (locked) for (const side of [-1, 1]) stroke([point(b, a.dir, 29, side * 7), point(b, a.dir, 39, 0)], rope, 0.86);
       }
-      if (b.kind === 'holylamp' && g.flags['salvage:city'] && g.horde) {
+      if (b.kind === 'holylamp' && g.flags['salvage:city'] && g.horde && !jammed(g, b)) {
         const d = Math.hypot(h.x - b.x, h.y - b.y);
         if (b.echo && b.echo > 4.14) stroke(circlePts(b.x, b.y, 149 * (4.5 - b.echo) / 0.36), [233, 215, 186], (b.echo - 4.14) * 2, 0);
         if (d <= 150 && !(b.echo && b.echo > 0) && !(h.cds.purged > 0)) stroke(circlePts(b.x, b.y, 123), rope, d <= 123 ? 0.55 : 0.28, 6);

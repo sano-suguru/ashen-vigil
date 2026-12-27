@@ -1,0 +1,184 @@
+import { test, expect } from 'vitest';
+import { arena, foe, run } from '../helpers/game';
+import { addStruct, repairCost, repairAll } from '../../src/game/base';
+import { kill } from '../../src/game/combat';
+import { HORDES, nextRoads, planHorde, startHorde, updateHorde } from '../../src/game/hordes';
+import { advanceSiege, jammed, TAUT, CHANT, UNTIE } from '../../src/game/siege';
+import { rewardHorde } from '../../src/game/spots';
+import { TROPHY } from '../../src/game/rewards';
+import { foothold } from '../../src/game/giants';
+import type { Game } from '../../src/game/game';
+
+const C = 2048;
+function night(kind: string) {
+  const g = arena({ seed: 42 });
+  g.homeZone = g.zone;
+  g.zone.marks.set('lamp', { x: C, y: C });
+  g.plan = { day: 1, kind, roads: [0], lead: null, big: false };
+  g.horde = startHorde(g, g.plan);
+  g.horde.spawnT = 60;
+  return { g, h: g.horde, q: g.horde.siege! };
+}
+function guest(g: Game, k: string, x = 110, y = 0) {
+  const f = foe(g, k, x, y, { hp: 500 });
+  f.horde = true; f.think = 0;
+  return f;
+}
+
+test('道の開いていない地方の押し寄せは、段階だけでは来ない', () => {
+  const g = arena();
+  g.level = 36; g.depth = 2;
+  const local = new Set(Array.from({ length: 128 }, () => planHorde(g, 4).kind));
+  expect(local.has('harvest')).toBe(true);
+  for (const id of ['shoal', 'vespers', 'bellows']) expect(local.has(id)).toBe(false);
+  for (const d of ['marsh', 'high', 'city']) g.flags[`land:${d}`] = 1;
+  const all = new Set(Array.from({ length: 160 }, () => planHorde(g, 4).kind));
+  expect(HORDES.every(k => all.has(k.id))).toBe(true);
+});
+
+test.each(HORDES.filter(k => k.front))('「$name」の巨体は一晩一体。主が率いる時は一寄せ早く来る', k => {
+  const g = arena({ seed: 42 });
+  g.enter('home'); g.level = 16;
+  for (const lead of ['rider', null]) {
+    const plan = { day: 4, kind: k.id, roads: [k.front!.road], lead, big: true };
+    const h = g.horde = startHorde(g, plan), giant = k.front!.giant;
+    expect(h.bouts.flat().filter(id => id === giant)).toEqual([giant]);
+    expect(h.bouts[lead ? 1 : 2]).toContain(giant);
+    g.foes = [];
+    h.left = [giant]; h.spawnT = 0;
+    updateHorde(g, 1 / 60); run(g, 2);
+    const f = g.foes.find(f => f.kind === giant)!;
+    expect(foothold(g.zone, giant, f.x, f.y)).toBe(true);
+    expect(f.horde).toBe(true);
+    expect(f.rank).toBe(0);
+    g.drops = [];
+    rewardHorde(g, h, plan);
+    expect(g.drops.some(d => d.item?.virtues.some(v => TROPHY[giant].includes(v)))).toBe(true);
+  }
+});
+
+test('鼠の袋は遠くでは開かず、射抜けば止まる。零れた鼠は物も経験も増やさない', () => {
+  const { g, h, q } = night('harvest');
+  const a = guest(g, 'gleaner', 415), b = guest(g, 'gleaner', 100);
+  q.sacks.push({ bearer: a, left: UNTIE }, { bearer: b, left: UNTIE });
+  advanceSiege(g, h, q, UNTIE - 0.1);
+  expect(q.sacks[0].left).toBe(UNTIE);
+  kill(g, b, { dmg: 800, type: 'pierce' }, 0);
+  advanceSiege(g, h, q, 1);
+  expect(g.foes.some(f => f.kind === 'rat')).toBe(false);
+  expect(q.sacks.length).toBe(1);
+  a.x = C + 215;
+  advanceSiege(g, h, q, UNTIE + 0.01); advanceSiege(g, h, q, 4);
+  const rats = g.foes.filter(f => f.kind === 'rat');
+  expect(rats.length).toBe(5);
+  expect(rats.every(f => f.horde && f.noLoot)).toBe(true);
+});
+
+test('葦鷺の通った後は油火が消え、主人公の火傷も消える。水が残ると蛭が走る', () => {
+  const { g, h, q } = night('shoal');
+  const f = guest(g, 'stilt', 24), l = guest(g, 'leech', 46);
+  f.moving = true;
+  g.hero.statuses.burn = 2; l.slow = 5;
+  run(g, 1); f.moving = true; f.cds.spill = 0;
+  advanceSiege(g, h, q, 0.1);
+  expect(q.pools.length).toBe(1);
+  expect(g.hero.statuses.burn).toBe(0);
+  expect(l.slow).toBe(0); expect(l.k).toBeGreaterThan(0.3);
+  g.patch('fire', C + 30, C, 15, 3, { dmg: 2, type: 'fire', facility: 'firepot' }, 0.5);
+  advanceSiege(g, h, q, 0.1);
+  expect(q.pools.length).toBe(0);
+  expect(g.patches.every(p => p.life <= p.t)).toBe(true);
+});
+
+test('坑夫の鎖は張り切った時だけ迎撃を止める。鎖を回避で切れば相手に印を付ける', () => {
+  const { g, h, q } = night('bellows');
+  const f = guest(g, 'climber', 70), b = addStruct(g, 'tower', C - 70, C, 0, 1);
+  f.state = 'chase';
+  advanceSiege(g, h, q, 0.01);
+  expect(q.chains[0]?.target).toBe(b);
+  advanceSiege(g, h, q, TAUT - 0.01);
+  expect(jammed(g, b)).toBe(false);
+  advanceSiege(g, h, q, 0.02);
+  expect(jammed(g, b)).toBe(true);
+  run(g, 2, { dodge: true, my: 1 });
+  expect(g.hero.act?.kind).toBe('dodge');
+  expect(q.chains).toHaveLength(0);
+  expect(jammed(g, b)).toBe(false);
+  expect(f.mark).toBeGreaterThan(3);
+  expect(f.cds.cable).toBeGreaterThan(7);
+});
+
+test('坑夫を崩せば狙われた施設が復帰する。罠は初めから鉤が掛からない', () => {
+  const { g, h, q } = night('bellows');
+  const f = guest(g, 'climber', 56);
+  f.state = 'chase';
+  addStruct(g, 'spikes', C + 38, C, 0, 2);
+  advanceSiege(g, h, q, 0.01);
+  expect(q.chains).toHaveLength(0);
+  f.cds.cable = 0;
+  const b = addStruct(g, 'ballista', C - 64, C, 0, 2);
+  advanceSiege(g, h, q, 0.01);
+  advanceSiege(g, h, q, TAUT);
+  expect(jammed(g, b)).toBe(true);
+  f.state = 'stagger';
+  advanceSiege(g, h, q, 0.01);
+  expect(q.chains).toHaveLength(0);
+  expect(jammed(g, b)).toBe(false);
+});
+
+test('晩課で死体を取り合う。一度使った死体と、そこから起きた手は呼べない', () => {
+  const { g, h, q } = night('vespers');
+  const f = guest(g, 'organ', 71);
+  function lay(k: string, x: number) {
+    const z = guest(g, k, x);
+    kill(g, z, { dmg: 800, type: 'cut' }, 0);
+    const b = g.bodies[g.bodies.length - 1];
+    b.t = 1;
+    return b;
+  }
+  const near = lay('zombie', 41), next = lay('skeleton', 154);
+  advanceSiege(g, h, q, 0.01);
+  expect(q.dirges[0]?.corpse).toBe(near);
+  near.used = true;
+  advanceSiege(g, h, q, CHANT);
+  expect(g.foes.some(v => v.kind === 'hand')).toBe(false);
+  f.cds.dirge = 0;
+  advanceSiege(g, h, q, 0.01);
+  expect(q.dirges[0]?.corpse).toBe(next);
+  advanceSiege(g, h, q, CHANT);
+  const hand = g.foes.find(v => v.kind === 'hand')!;
+  expect(hand.horde && hand.noLoot && next.used).toBe(true);
+  kill(g, hand, { dmg: 800, type: 'cut' }, 0);
+  for (const b of g.bodies) b.t = 1;
+  f.cds.dirge = 0;
+  advanceSiege(g, h, q, 0.01);
+  expect(q.dirges).toHaveLength(0);
+});
+
+test.each(HORDES.filter(k => k.front))('「$name」の小休止で予告した道から次の寄せが来る', k => {
+  const { g, h } = night(k.id);
+  h.bouts = [['skeleton'], ['skeleton'], ['skeleton']];
+  h.roads = [k.front!.road];
+  for (let i = 0; i < 2; i++) {
+    h.lull = 0.005;
+    const roads = nextRoads(h);
+    updateHorde(g, 1 / 60);
+    expect(h.bout).toBe(i + 1);
+    expect(h.roads).toEqual(roads);
+  }
+});
+
+test('一括修理の表示額だけで全基直る。端数は各基で切り上げ、2％未満の傷には請求しない', () => {
+  const { g, h } = night('harvest');
+  h.lull = 8;
+  const set = [60, 120, 180, 240].map(x => addStruct(g, 'gate', C + x, C, 0, 1));
+  for (const b of set) b.hp = b.max * 0.97;
+  set[0].hp = set[0].max * 0.99;
+  const bill = repairCost(g);
+  expect(bill).toEqual({ wood: 3, iron: 3 });
+  g.store = { wood: 0, iron: 0, dust: 0, stone: 0, ...bill };
+  expect(repairAll(g)).toBe(3);
+  expect(g.store).toEqual({ wood: 0, iron: 0, dust: 0, stone: 0 });
+  expect(repairCost(g)).toEqual({});
+  expect(set[0].hp).toBeLessThan(set[0].max);
+});

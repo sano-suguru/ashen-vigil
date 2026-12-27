@@ -1,5 +1,6 @@
 // 地図：歩いて見えた所だけを描く。小さな地図（画面の隅）は暗い皮に、広げた地図は羊皮紙に墨で描く。印は色だけでなく形で見分ける。
 import type { Game } from '../game/game';
+import { GIANTS } from '../game/giants';
 import { nextRoads } from '../game/hordes';
 import { openHunts } from '../game/hunting';
 import { GRID_W, WORLD_W } from '../game/constants';
@@ -26,6 +27,10 @@ const MARKS: Record<string, (p: Pix) => void> = {
   spoor: (p) => {
     p.fill(1, 1, 7, 7, (x, y) => Math.abs(x - 4) + Math.abs(y - 4) < 4.6 && Math.abs(x - 4) + Math.abs(y - 4) > 2.1 ? 0xffca67 : 0);
     p.fill(3, 3, 5, 5, () => 0x942a1a);
+  },
+  giant: p => {
+    p.poly([[4, 0], [8, 4], [4, 8], [0, 4]], T.blood, 0.72);
+    p.fill(2, 2, 6, 6, (x, y) => Math.abs(x - 4) + Math.abs(y - 4) <= 2 ? 0xffc975 : -1);
   },
   foe: (p) => { p.fill(0, 0, 2, 2, () => 0xd0412c); },
   horde: (p) => { p.poly([[4, 0.6], [8, 7.6], [0.2, 7.6]], T.blood, 0.62); p.set(4, 3, 0xffe8c0); p.set(4, 4, 0xffe8c0); p.set(4, 6, 0xffe8c0); },
@@ -105,7 +110,7 @@ export class MapView {
     for (const h of openHunts(g)) if (h.land === z.id) { const m = z.mark(h.at); put(m.x, m.y, 'hunt', true); }
     if (g.lost?.zone === z.id) put(g.lost.x, g.lost.y, 'lost', true);
     if (z.id === 'home') { const l = z.mark('lamp'); put(l.x, l.y, 'lamp', true); if (g.plan && g.plan.day - g.day <= 1) for (const r of !g.horde ? g.plan.roads : g.horde.lull > 0 ? nextRoads(g.horde) : g.horde.roads) { const e = z.mark(`road${r}`); put(e.x, e.y, 'horde', true); } }
-    for (const f of g.foes) { if (f.state === 'dead' || f.hidden) continue; if (f.horde || (f.state !== 'sleep' && Math.hypot(f.x - g.hero.x, f.y - g.hero.y) < 420)) put(f.x, f.y, f.rank === 3 ? 'boss' : 'foe', f.rank === 3); }
+    for (const f of g.foes) { if (f.state === 'dead' || f.hidden) continue; if (f.horde || (f.state !== 'sleep' && Math.hypot(f.x - g.hero.x, f.y - g.hero.y) < 420)) put(f.x, f.y, f.rank === 3 ? 'boss' : GIANTS[f.kind] ? 'giant' : 'foe', f.rank === 3 || !!GIANTS[f.kind]); }
     // 自分は、向きの分かる矢じり。画素の角を保つため、線でなく点で塗る。
     const a = g.hero.aim, X = Math.round((g.hero.x * k - x0) * s), Y = Math.round((g.hero.y * k - y0) * s), c = Math.cos(a), n = Math.sin(a);
     const inside = (u: number, v: number, e: number): boolean => { const f = u * c + v * n, w = Math.abs(-u * n + v * c); return f > -3.4 - e && f < 5 + e && w < (5 + e - f) * 0.44 + e * 0.3 && !(f < -1.6 - e && w < 1.2 - e); };
