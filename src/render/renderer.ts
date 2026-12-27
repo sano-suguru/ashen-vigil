@@ -19,6 +19,8 @@ import { rebound } from '../game/ballistics';
 import { siegeLines, wetGround } from './siege';
 import { traces } from './traces';
 import { furrow, pitCel } from './earth-art';
+import { lampAt } from '../game/rites';
+import { candleStand, riteBell } from './rite-art';
 import { fangCel, showers } from './archery-art';
 import { crossing } from '../game/javelins';
 import { shieldFacing } from '../game/shield';
@@ -416,7 +418,38 @@ export class Renderer {
     }
     this.pushPatches(g, out, v.time);
     this.pushWorn(g, out, v.time);
-    for (const o of g.orbs) { const c0 = o.still ?? h; for (let i = 0; i < o.n; i++) { if (o.fuel[i] <= 0) continue; const a = o.t * 3.4 + (i / o.n) * 6.283, x = c0.x + Math.cos(a) * o.r, y = c0.y + Math.sin(a) * o.r; out.push({ key: cam.flatY(x, y), draw: () => { this.blob(x, y, 4, 0.3); this.stamp(lanternCel(o.hit.type, Math.floor(v.time * 8) + i), x, y, 13, Math.min(1, (o.life - o.t) * 2)); } }); } }
+    for (const o of g.orbs) {
+      if (o.watch && o.still) {
+        const { x, y } = o.still, z = o.watch.target ? 5 : 1;
+        out.push({ key: cam.flatY(x, y), draw: () => {
+          this.blob(x, y, 12, 0.37);
+          this.stamp(candleStand(cam.angle, v.time, !!o.watch?.ready), x, y, z, Math.min(1, (o.life - o.t) * 2));
+        } });
+      }
+      for (let i = 0; i < o.n; i++) {
+        if (o.fuel[i] <= 0) continue;
+        const { x, y } = lampAt(g, o, i);
+        out.push({ key: cam.flatY(x, y), draw: () => {
+          this.blob(x, y, 4, 0.3);
+          this.stamp(lanternCel(o.hit.type, Math.floor(v.time * 8) + i), x, y, 13, Math.min(1, (o.life - o.t) * 2) * (0.6 + o.fuel[i] * 0.08));
+        } });
+      }
+    }
+    const rope = g.relics.rites.rope;
+    if (rope) {
+      const { victims } = rope;
+      for (let i = 1; i < victims.length; i++) {
+        const a = victims[i - 1], b = victims[i], low = rope.next > 0 ? 17 : 9;
+        if (!g.zone.sees(a.x, a.y, b.x, b.y)) continue;
+        out.push({ key: cam.flatY((a.x + b.x) / 2, (a.y + b.y) / 2) - 6, draw: () => {
+          for (const f of [a, b]) {
+            const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
+            this.stick(f.x, f.y, 17, x, y, low, [41, 27, 15], 0.81, 2);
+            this.stick(f.x, f.y, 18, x, y, low + 1, rope.pulls > 1 ? [189, 151, 94] : [169, 96, 62], 0.82);
+          }
+        } });
+      }
+    }
     for (const q of this.fx.plays) if (q.s.air && inView(view, q.x, q.y, q.r + 60)) out.push({ key: cam.flatY(q.x + Math.cos(q.a) * (q.s.ahead ?? 0), q.y + Math.sin(q.a) * (q.s.ahead ?? 0)) + (q.s.front ?? 0) + (q.id.startsWith('hit:') ? 12 : 0), draw: () => this.fx.drawAir(q, this.post.scene, this.post.emission, cam, this.nrmK, this.dk) });
     {
       const z0 = h.z + (g.mechState.aboard ? 6 : 0), blink = h.ghost > 0 && h.act?.kind === 'dodge';
@@ -690,6 +723,7 @@ export class Renderer {
       }
     }
     for (const p of g.patches) {
+      if (p.chime?.folded || p.chime && p.follow) continue;
       const life = Math.min(1, p.t * 5) * Math.min(1, (p.life - p.t) * 2);
       if (p.furrow !== undefined) this.stamp(furrow(cam.angle + p.furrow, time + p.id, p.kind === 'fire'), p.x, p.y, 0, Math.min(1, life + 0.15));
       else this.stamp(patchCel(p.kind, p.r, p.id, time, life, p.team === 'foe'), p.x, p.y);
@@ -838,10 +872,23 @@ export class Renderer {
       }
     }
     for (const p of g.patches) {
+      if (p.chime?.folded) continue;
       const life = Math.min(1, p.t * 5) * Math.min(1, (p.life - p.t) * 2); if (life <= 0) continue;
       if (p.kind === 'fire' && p.furrow === undefined) { const m = Math.min(18, Math.round((p.r * p.r) / 170) + 3); for (let i = 0; i < m; i++) { const a = i * 2.4 + p.id, d = p.r * 0.86 * Math.sqrt((i + 0.5) / m), k = Math.sin(time * 2.2 + i * 1.9); if (k < -0.6) continue; const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d; out.push({ key: cam.flatY(x, y), draw: () => this.stamp(fireCel(i, Math.floor(time * 11) + i * 2, 5 * Math.round((life * (p.r < 30 ? 9 + 4 * k : (16 + 7 * k) * (1.5 - d / p.r))) / 5) + 2), x, y) }); } }
       else if (p.kind === 'smoke') { const m = Math.round((p.r * p.r) / 330) + 4; for (let i = 0; i < m; i++) { const a = i * 2.4 + p.id + Math.sin(time * 0.3 + i) * 0.1, d = p.r * 0.95 * Math.sqrt((i + 0.4) / m), x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d; out.push({ key: cam.flatY(x, y), draw: () => this.stamp(smokeCel(i, Math.floor(time * 3 + i * 1.7), life), x, y, 0, veil(x, y) ? 0.22 : 0.8) }); } }
-      else if (p.kind === 'bell') out.push({ key: cam.flatY(p.x, p.y), draw: () => this.stamp(bellCel(cam.angle, p.t % p.every), p.x, p.y) });
+      else if (p.kind === 'bell') {
+        const q = p.chime;
+        if (q && (q.side || p.follow)) {
+          const a = shieldFacing(h) + Math.PI * 0.66;
+          const x = p.follow && !q.side ? h.x + 24 * Math.cos(a) : p.x;
+          const y = p.follow && !q.side ? h.y + 24 * Math.sin(a) : p.y;
+          out.push({ key: cam.flatY(x, y), draw: () => {
+            if (p.follow && q.side) this.blob(x, y, 8, 0.23);
+            this.stamp(riteBell(q.side, !!p.follow, cam.angle + q.a, q.swing), x, y,
+              p.follow ? (q.side ? 8 : 17 + h.z) + 1.35 * Math.sin(time * 9) : 1, life * (veil(x, y) ? 0.56 : 1));
+          } });
+        } else out.push({ key: cam.flatY(p.x, p.y), draw: () => this.stamp(bellCel(cam.angle, q?.swing ?? p.t % p.every), p.x, p.y, 0, q?.faint ? 0.54 : 1) });
+      }
     }
   }
 

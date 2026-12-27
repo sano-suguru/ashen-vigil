@@ -1,6 +1,8 @@
 import { movable } from './weapon-tech';
 import { behead, runOn, till } from './earth';
 import { solid } from './alchemy';
+import { mothAt } from './rites';
+import { knell } from './chimes';
 import { hurl } from './javelins';
 import { armShot } from './ballistics';
 // 技。6 系統の武器と 3 系統の力。どの技も「どこから・どちらへ・どこを狙って」だけで動き、
@@ -210,22 +212,46 @@ const LIST: Skill[] = [
     cast(c) { c.g.relics.archery.jaw(c, hitOf(c, 1.8, { push: 0, poise: 20, root: 2.6, bleed: 0.5, mark: 3 })); } }),
   // ───── 杖
   S({ id: 'orbit', name: '巡る灯', fam: 'rite', desc: '灯をまわりに巡らせる。灯は敵に触れるたびに痩せ、五度で消える。もう一度使うと、残った灯を狙った所へ投げつける。', cost: 26, cd: 9, wind: 0.1, end: 0.36, pose: 'cast2', tags: ['self', 'area'], type: 'holy', mult: 0.8,
-    cast(c) { const { g, P } = c, n = 3 + P.n, life = 8 * P.dur, r = 54 * P.area; g.orbs.push({ t: 0, life, n, r, hit: hitOf(c, 0.8, { push: 40, poise: 9, stop: 1, far: true }), fuel: Array<number>(n).fill(5), seen: new Map(), look: P.type, still: P.f.has('stay') || !c.first ? { x: c.ax, y: c.ay } : null }); g.fx({ k: 'ring', art: 'orbit', x: c.x, y: c.y, r, type: P.type }); } }),
+    cast(c) {
+      const { g, P } = c, n = 3 + P.n, life = 8 * P.dur, r = 54 * P.area, stand = P.f.has('stay');
+      const still = stand || !c.first ? { x: c.ax, y: c.ay } : null;
+      g.orbs.push({ t: 0, life, n, r, hit: hitOf(c, 0.8, { push: 40, poise: 9, stop: 1, far: true }),
+        fuel: Array<number>(n).fill(5), seen: new Map(), look: P.type, still, ...(stand && !c.repeat ? { watch: { ready: true } } : {}) });
+      if (stand) g.fx({ k: 'setwatch', art: 'candleFoot', x: c.ax, y: c.ay });
+      else g.fx({ k: 'ring', art: 'orbit', x: c.x, y: c.y, r, type: P.type });
+    } }),
   S({ id: 'sending', name: '導きの灯', fam: 'rite', desc: '小さな灯を五つ放つ。灯は近い敵を自分で追う。', cost: 18, cd: 0.8, wind: 0.1, end: 0.36, pose: 'cast', tags: ['shot', 'dir'], type: 'holy', mult: 0.9, init: { home: 7 },
     cast(c) {
       const { g, P } = c, moths = P.f.has('moths'), n = Math.min(9, 5 + P.n);
-      g.fx({ k: 'sendoff', art: 'sending', x: c.x, y: c.y, a: c.dir });
-      fan(n, 0.5, (o, i) => {
-        const a = i * Math.PI * 2 / n + c.dir;
-        const p = moths ? g.zone.near(c.ax + Math.cos(a) * 102, c.ay + Math.sin(a) * 102, 4, 54) : c;
-        const d = moths ? Math.atan2(c.ay - p.y, c.ax - p.x) : c.dir + o;
-        fly({ ...c, x: p.x, y: p.y }, d, 260, hitOf(c, 0.9, { push: 40, poise: 9, stop: 1 }), { look: 'mote', life: 1.9, r: 7 });
+      let cx = c.ax, cy = c.ay;
+      if (moths && P.ring) {
+        // 十字撃ちの四群が同じ一点に湧かないようにする。
+        const d = Math.min(165, Math.max(86, hypot(c.ax - c.x, c.ay - c.y)));
+        const p = mothAt(g, c.x, c.y, c.dir, d); cx = p.x; cy = p.y;
+      }
+      if (moths) g.fx({ k: 'flutter', x: cx, y: cy });
+      else g.fx({ k: 'sendoff', art: 'sending', x: c.x, y: c.y, a: c.dir });
+      const count = moths && P.ring ? Math.min(4, Math.ceil(n / 2)) : n;
+      fan(count, 0.5, (o, i) => {
+        const a = i * Math.PI * 2 / count + c.dir;
+        const p = moths ? mothAt(g, cx, cy, a, (P.ring ? 70 : 100) * Math.sqrt(P.area)) : c;
+        const d = moths ? Math.atan2(cy - p.y, cx - p.x) : c.dir + o;
+        const at = moths ? { ...c, x: p.x - 10 * Math.cos(d), y: p.y - 10 * Math.sin(d) } : c;
+        const shot = fly(at, d, 260, hitOf(c, 0.9, { push: 40, poise: 9, stop: 1 }), { look: moths ? 'moth' : 'mote', life: 1.9, r: 7 });
+        if (moths) {
+          const home = shot.home;
+          shot.home = 0;
+          shot.onTick = (_, s) => {
+            // いったん内へ向かってから、まだ打っていない相手に向き直る。
+            if (!s.back && (s.t > 0.31 || s.seen.size)) { s.home = home; delete s.onTick; }
+          };
+        }
       });
     } }),
   S({ id: 'knell', name: '鐘の結界', fam: 'rite', desc: '狙った所に鐘を据える。鐘は鳴るたびにまわりを打ち、敵の足を重くする。', cost: 26, cd: 8, wind: 0.14, end: 0.4, pose: 'cast2', tags: ['area', 'aim', 'patch'], type: 'holy', mult: 1.1,
-    cast(c) { const { g, P } = c; if (!c.first) { const a = c.dir + g.patches.filter((q) => q.kind === 'bell').length * 2.4, d = 66 * P.area; c = { ...c, ax: c.ax + Math.cos(a) * d, ay: c.ay + Math.sin(a) * d }; } g.patch('bell', c.ax, c.ay, 84 * P.area, 7 * P.dur, hitOf(c, 1.1, { push: 30, poise: 22, slow: 1 }), P.f.has('fast') ? 0.55 : 1, P.f.has('carry')); } }),
+    cast(c) { knell(c, hitOf(c, 1.1, { push: 30, poise: 22, slow: 1 })); } }),
   S({ id: 'rope', name: '縛り縄', fam: 'rite', desc: '前の敵を縄で手元へ引き寄せ、一か所に束ねる。', cost: 14, cd: 3, wind: 0.1, end: 0.38, pose: 'cast', tags: ['dir', 'area'], type: 'holy', mult: 1.2,
-    cast(c) { const { g, P } = c, r = 220 * P.area; const got = strike(g, line(c.x, c.y, c.dir, r, 40), { ...hitOf(c, 1.2, { push: 0, poise: 40, root: 0.9 }) }); for (const f of got) { g.fx({ k: 'rope', art: 'rope', x: c.x, y: c.y, a: Math.atan2(f.y - c.y, f.x - c.x), r: hypot(f.x - c.x, f.y - c.y) }); if (movable(f) && f.state !== 'dead') { const tx = c.x + Math.cos(c.dir) * 34, ty = c.y + Math.sin(c.dir) * 34, a = Math.atan2(ty - f.y, tx - f.x), d = hypot(tx - f.x, ty - f.y); f.vx = Math.cos(a) * d * 6.5; f.vy = Math.sin(a) * d * 6.5; } } if (!got.length) g.fx({ k: 'rope', art: 'rope', x: c.x, y: c.y, a: c.dir, r }); } }),
+    cast(c) { c.g.relics.rites.tie(c, hitOf(c, 1.2, { push: 0, poise: 40, root: 0.9 })); } }),
   // ───── 火
   S({ id: 'oil', name: '油壺', fam: 'fire', desc: '油をまく。油を浴びた敵は足が鈍り、火ダメージが増し、火がつくと燃え広がる。', cost: 8, cd: 1, wind: 0.09, end: 0.3, pose: 'cast', tags: ['aim', 'area', 'patch'], type: 'fire', mult: 0.2,
     cast(c) {

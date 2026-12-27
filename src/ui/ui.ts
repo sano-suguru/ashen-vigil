@@ -152,11 +152,12 @@ export class Ui {
       text(s.key, keys[i]);
       const ammo = id === 'hurl' && g.params[i] ? quiver(g, g.params[i]!) : undefined;
       const ready = ammo && ammo.n >= ammo.max;
-      text(s.n, ammo ? `${ammo.n}/${ammo.max}` : '');
-      cls(s.e, 'on', !!ready || id === 'shroud' && !!g.toggles.shroud);
+      const lit = id === 'orbit' && g.lit();
+      text(s.n, ammo ? `${ammo.n}/${ammo.max}` : lit ? (g.orbs.some(o => o.watch?.ready) ? '移' : '放') : '');
+      cls(s.e, 'on', !!ready || lit || id === 'shroud' && !!g.toggles.shroud);
       if (!q) { s.cd.style.height = '0'; cls(s.e, 'no', false); return; }
       const P = g.params[i], cd = h.cds[id] ?? 0, full = Math.max(0.4, P?.cd ?? 1);
-      s.cd.style.height = `${Math.min(100, (cd / full) * 100).toFixed(0)}%`;
+      s.cd.style.height = lit ? '0' : `${Math.min(100, (cd / full) * 100).toFixed(0)}%`;
       const r = skillReady(g, i); cls(s.e, 'no', r === 'spirit' || r === 'hp' || r === 'weapon');
     });
     text(this.flaskN, String(h.flasks)); text(this.flask.lastElementChild as HTMLElement, keyName(k.flask)); cls(this.flask, 'no', h.flasks <= 0);

@@ -30,7 +30,7 @@ test('予兆の部品は、満ちるどの段でも、縁と中のどちらか�
 });
 test('飛ぶ物・残る物・印は、どのコマにも絵がある', () => {
   const all: [string, (f: number) => Cel | null][] = [
-    ...['arrow', 'greatarrow', 'foearrow', 'spear', 'boundSpears', 'pinion', 'jaw', 'raven', 'bone', 'quill', 'blood', 'mote', 'oil', 'torch', 'keg'].map((l): [string, (f: number) => Cel | null] => [l, (f) => HZ.flyCel(l, 'pierce', 0.4, f * 0.07)]),
+    ...['arrow', 'greatarrow', 'foearrow', 'spear', 'boundSpears', 'pinion', 'jaw', 'moth', 'raven', 'bone', 'quill', 'blood', 'mote', 'oil', 'torch', 'keg'].map((l): [string, (f: number) => Cel | null] => [l, (f) => HZ.flyCel(l, 'pierce', 0.4, f * 0.07)]),
     ...(['fire', 'rot', 'oil', 'holy', 'blood', 'caltrops', 'ghost'] as const).map((l): [string, (f: number) => Cel | null] => [`patch ${l}`, (f) => HZ.patchCel(l, 30, 1, 0.3 + f * 0.1, 1, false)]),
     ...['rune', 'snare', 'jaw', 'saw', 'bloodyJaw'].map((l): [string, (f: number) => Cel | null] => [`trap ${l}`, (f) => HZ.trapCel(l, 26, f / 7)]),
     ...['holy', 'fire', 'taint'].map((l): [string, (f: number) => Cel | null] => [`lantern ${l}`, (f) => HZ.lanternCel(l, f)]),

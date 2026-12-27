@@ -242,7 +242,9 @@ export interface Foe {
 /** 骸。描画と、骸を使う技が読む。 */
 export interface Body { id: number; raised?: boolean; kind: string; x: number; y: number; t: number; rank: number; used: boolean; heading: number; dir: number; scale: number; tint: number }
 /** まわりを巡る灯。 */
-export interface Orbit { satellite?: boolean; t: number; life: number; n: number; r: number; hit: Hit; seen: Map<number, number>; look: string; still: { x: number; y: number } | null; /** 灯ごとの、あと何度焼けるか。0 で消える。 */ fuel: number[] }
+export interface Orbit {
+  watch?: { ready: boolean; target?: { x: number; y: number } };
+  satellite?: boolean; t: number; life: number; n: number; r: number; hit: Hit; seen: Map<number, number>; look: string; still: { x: number; y: number } | null; /** 灯ごとの、あと何度焼けるか。0 で消える。 */ fuel: number[] }
 export interface Trap { hub?: Trap; id: number; x: number; y: number; r: number; t: number; life: number; look: string; fire: () => void }
 export interface Keg { loose?: boolean; roll?: { a: number; d: number }; id: number; x: number; y: number; t: number; fire: (x: number, y: number) => void }
 
@@ -299,6 +301,7 @@ export interface Patch {
   every: number;
   tick: number;
   follow?: boolean;
+  chime?: import('./chimes').Chime;
   /** 大地裂きの畝。油に火が入った後にも方向が残る。 */
   furrow?: number;
   /** 沼の心臓。回避するまで足元からの距離を保つ。 */

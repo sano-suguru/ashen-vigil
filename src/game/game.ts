@@ -1,4 +1,6 @@
 import { passing, returned, type Sighting } from './roam';
+import { advanceWatch, lampAt, moveWatch } from './rites';
+import { advanceBell, chimeHit, ringBell } from './chimes';
 import { Relics } from './relics';
 import { switchWeapon } from './learn';
 import { fallen } from './accessories';
@@ -277,6 +279,7 @@ export class Game {
     this.relics.iron.tick(this, dt);
     this.relics.retinue.tick(this, dt);
     this.relics.archery.tick(this, dt);
+    this.relics.rites.tick(this, dt);
     if (this.relics.earth.pit) this.relics.earth.tick(this, dt);
     if (this.queue.length) { const due = this.queue; let any = false; for (const q of due) { q.t -= dt; if (q.t <= 0) any = true; } if (any) { this.queue = due.filter((q) => q.t > 0); for (const q of due) if (q.t <= 0) q.f(); } }
     if (this.spans.length) { for (const s of this.spans) { s.t -= dt; s.f(); } this.spans = this.spans.filter((s) => s.t > 0); }
@@ -469,11 +472,12 @@ export class Game {
     if (gone) this.shots = this.shots.filter((s) => s.life >= 0);
     for (const o of this.orbs) {
       o.t += dt;
+      if (o.watch?.target) advanceWatch(this, o, dt);
       const c = o.still ?? h;
       for (let i = 0; i < o.n; i++) {
         if (o.fuel[i] <= 0) continue;
-        const a = o.t * 3.4 + (i / o.n) * 6.283, x = c.x + Math.cos(a) * o.r, y = c.y + Math.sin(a) * o.r;
-        for (const f of this.foesNear(x, y, 32)) { if (f.state === 'dead' || f.hidden || hypot(f.x - x, f.y - y) > f.r + 11 || (o.seen.get(f.id) ?? 0) > o.t) continue; o.seen.set(f.id, o.t + 0.5); hitFoe(this, f, o.hit, c.x, c.y); if (--o.fuel[i] <= 0) { this.fx({ k: 'allygone', x, y, text: 'lamp' }); break; } }
+        const { x, y } = lampAt(this, o, i);
+        for (const f of this.foesNear(x, y, 32)) { if (f.state === 'dead' || f.hidden || hypot(f.x - x, f.y - y) > f.r + 11 || (o.seen.get(f.id) ?? 0) > o.t || !this.zone.sees(x, y, f.x, f.y)) continue; o.seen.set(f.id, o.t + 0.5); hitFoe(this, f, o.hit, c.x, c.y); if (--o.fuel[i] <= 0) { this.fx({ k: 'allygone', x, y, text: 'lamp' }); break; } }
       }
     }
     this.orbs = this.orbs.filter((o) => o.t < o.life && o.fuel.some((n) => n > 0));
@@ -486,7 +490,8 @@ export class Game {
     let fire = 0, rot = 0;
     for (const p of this.patches) {
       p.t += dt;
-      if (p.tide) this.relics.alchemy.flow(this, p, dt);
+      if (p.chime) advanceBell(this, p, dt);
+      else if (p.tide) this.relics.alchemy.flow(this, p, dt);
       else if (p.follow) { p.x = h.x; p.y = h.y; }
       if ((p.tick -= dt) > 0) continue;
       p.tick += p.every;
@@ -496,12 +501,13 @@ export class Game {
           this.heroDot(2.4 * foeDmg(this.zoneLevel()), 'fire');
           h.cds.scald = p.every * 0.95;
         }
-        if (p.kind === 'bell') this.fx({ k: 'bell', x: p.x, y: p.y, r: p.r });
+        if (p.kind === 'bell') { if (p.chime?.folded) continue; ringBell(this, p); }
         if (p.kind === 'smoke' && inShape(s, h.x, h.y, 0)) this.heal(this.stats.hp * 0.03);
         for (const f of this.foesNear(p.x, p.y, p.r + 30)) if (f.state !== 'dead' && f.state !== 'sleep' && inShape(s, f.x, f.y, f.r)) { if (p.hit.ground && f.z > 12 || p.hit.solid && FOES[f.kind].sound === 'ghost') continue; if (p.hit.dmg > 0) {
           // 重なった火や沼は、一つ分だけ焼く。据えた鐘だけは、置いた数だけ鳴る。
           if (p.kind !== 'bell') { if (f.cds[`on.${p.kind}`] > 0) continue; f.cds[`on.${p.kind}`] = p.every * 0.95; }
-          hitFoe(this, f, { ...p.hit, far: true, stop: 0, ...(p.kind === 'bell' ? {} : { quiet: true }) }, p.x, p.y);
+          if (p.kind === 'bell' && !this.zone.sees(p.x, p.y, f.x, f.y)) continue;
+          hitFoe(this, f, p.kind === 'bell' ? chimeHit(p, f) : { ...p.hit, far: true, stop: 0, quiet: true }, p.x, p.y);
         } else { if (p.hit.oil) f.oil = Math.max(f.oil, p.hit.oil); if (p.hit.slow) f.slow = Math.max(f.slow, p.hit.slow); } }
       } else if (h.dead <= 0 && inShape(s, h.x, h.y, -3) && h.ghost <= 0) {
         if (p.kind === 'fire') fire = Math.max(fire, p.hit.dmg);
@@ -720,13 +726,13 @@ export class Game {
   lit(): boolean { return this.orbs.some((o) => !o.satellite && o.fuel.some((n) => n > 0)); }
   /** 巡る灯を、狙った所へ投げつける。残り火の多い灯ほど強く当たる。 */
   throwLamps(ax: number, ay: number): void {
+    if (moveWatch(this, ax, ay)) return;
     const h = this.hero; let n = 0;
     for (const o of this.orbs) {
       if (o.satellite) continue;
-      const c = o.still ?? h;
       o.fuel.forEach((left, i) => {
         if (left <= 0) return;
-        const a = o.t * 3.4 + (i / o.n) * 6.283, x = c.x + Math.cos(a) * o.r, y = c.y + Math.sin(a) * o.r;
+        const { x, y } = lampAt(this, o, i);
         this.after(n++ * 0.045, () => { const d = Math.atan2(ay - y, ax - x); this.shoot({ team: 'hero', x, y, z: 14, vx: Math.cos(d) * 470, vy: Math.sin(d) * 470, r: 10, hit: { ...o.hit, dmg: o.hit.dmg * (0.8 + left * 0.45), far: false, push: 130, poise: 20, stop: 3 }, life: 0.75, pierce: 0, chain: 0, ret: false, look: 'lamp', home: 2.5 }); });
       });
     }

@@ -3,6 +3,7 @@
 import { GLOW, Sheet, cel, dith, noise, rand, sizeOf, turnOf, type Cel, type P3 } from './cels';
 import { BLOOD, BONE, EARTH, FIRE, HERB, HOLY, ROT, STEEL, STONE, WAXFIRE, WOOD, bone, cage, chip, knot, spearHead, twine } from './strikes';
 import { bellFrame, bellModel, jawModel, kegModel, lanternModel, potModel } from '../art/stack/fxprops';
+import { moth } from './rite-art';
 import { raven } from './relic-art';
 import type { Patch } from '../game/types';
 
@@ -19,6 +20,7 @@ const AIRS = [0xdcd6c4, 0x9c9684, 0x6c675a];
 const spin = (k: number) => { const a = k * 6.283, c = Math.cos(a), d = Math.sin(a); return (u: number): P3 => [c * u, d * u * 0.9, d * u * 0.22]; };
 const FLY: Record<string, Fly> = {
   jaw: { reach: 20, up: 27, n: 8, fps: 24, draw(s, f) { s.model(jawModel(0.28), [0, 0, 0], f * 0.785); } },
+  moth: { reach: 17, up: 14, n: 8, fps: 35, draw: moth },
   raven: { reach: 23, up: 20, n: 8, fps: 22, draw: raven },
   arrow: { reach: 30, up: 8, n: 2, fps: 20, draw(s, f) { wake(s, -8, 18, f, AIRS, 2); fletch(s, -8, 4, 2, 0xe8e2d0, 0xb8b09a); shaft(s, -11, 3, 1, WOOD); head(s, 2, 5, 2.4, STEEL); } },
   greatarrow: { reach: 46, up: 14, n: 2, fps: 24, draw(s, f) { wake(s, -16, 30, f, [0xf6eed6, 0xc8bc98, 0x8a8064], 5); fletch(s, -14, 7, 3.4, 0xa03a30, 0x702620); shaft(s, -20, 8, 1.8, WOOD); head(s, 7, 10, 5, STEEL); for (const v of [-1, 1]) s.stroke([{ p: [18, 0, 0], w: 1 }, { p: [8, 6 * v, 2 * v], w: 1.6 }, { p: [-4, 9 * v, 3 * v], w: 0.7 }], 0xf6eed6); } },

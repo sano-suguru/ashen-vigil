@@ -121,7 +121,7 @@ export function fracture(g: Game, s: Pick<Shot, 'split' | 'x' | 'y' | 'z' | 'hit
     const a = dir + sign * 0.6;
     const q = g.shoot({ team: 'hero', x: s.x, y: s.y, z: s.z, vx: Math.cos(a) * 410, vy: Math.sin(a) * 410,
       hit: { type: s.hit.type, dmg: s.hit.dmg * 0.5, far: true, poise: 8, push: 40, bypass: s.hit.bypass },
-      life: 0.4, r: 4, pierce: 0, chain: 0, look: s.look === 'mote' ? 'mote' : 'knife', ret: false, home: 0 });
+      life: 0.4, r: 4, pierce: 0, chain: 0, look: s.look === 'mote' || s.look === 'moth' ? 'mote' : 'knife', ret: false, home: 0 });
     for (const id of s.seen) q.seen.add(id);
   }
 }

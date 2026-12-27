@@ -194,3 +194,28 @@ export function bierModel(full: boolean): Model {
     return m;
   });
 }
+
+/** 不寝番の燭台の台座。大釘を左右二本ずつ打った脚と、潰れた六つの蝋受け。 */
+export function watchStand(): Model {
+  return once('vigil-stand', () => {
+    const m = new Model(1, M([0x412f20, 0x795338, 0xb78646, 0xc5af7a, 0x636059, 0xf2d89c]), 22, 43);
+    m.disk(Part.Body, [0, 0, 3], [0, 0, 1], 6, 4, () => 1);
+    m.disk(Part.Body, [0, 0, 5], [0, 0, 1], 7.3, 1.4, () => 3);
+    for (const a of [-1, 1]) for (const b of [-1, 1]) {
+      m.cap(Part.Body, [a * 2, b, 5], [a * 7, b * 6, 1.2], 1.2, 2);
+      m.ell(Part.Body, [a * 7, b * 6, 1.1], 1.8, 1.8, 1.2, 5);
+    }
+    m.cap(Part.Body, [0, 0, 5], [0, 0, 31], 1.45, 2);
+    for (const z of [8, 17, 26]) m.ell(Part.Extra, [0, 0, z], 3, 3, 2, 3);
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3, x = 12 * Math.cos(a), y = 12 * Math.sin(a);
+      m.cap(Part.Body, [0, 0, 17], [x, y, 21], 1.3, 2);
+      m.cap(Part.Body, [x, y, 20], [x, y, 24], 1.2, 3);
+      m.disk(Part.Extra, [x, y, 24], [0, 0, 1], 3.4, 1.6, () => 2);
+      m.ell(Part.Extra, [x, y, 25], 2.5, 2.3, 1.4, i % 2 ? 4 : 6);
+    }
+    m.cap(Part.Body, [-5, 0, 30], [5, 0, 30], 1.2, 3);
+    m.cap(Part.Body, [0, 0, 29], [0, 0, 35], 1.2, 3);
+    return m;
+  });
+}

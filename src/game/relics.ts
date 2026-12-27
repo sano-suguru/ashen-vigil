@@ -6,6 +6,7 @@ import type { Foe, Hit } from './types';
 import { circle, line, strike } from './combat';
 import { hypot } from '../core/math';
 import { FOES } from './foes';
+import { Rites } from './rites';
 import { Archery } from './archery';
 import { wings } from './javelins';
 import { Retinue } from './retinue';
@@ -24,6 +25,7 @@ export class Relics {
   earth = new Earth();
   retinue = new Retinue();
   archery = new Archery();
+  rites = new Rites();
   walls: RelicWall[] = [];
   swords: Blade[] = [];
   tolls = 0;
@@ -211,6 +213,7 @@ export function boltDoor(g: Game, x: number, y: number): void {
 /** 棺貫き。抜いた穴の周りにいた者にも釘が当たる。 */
 export function relicWound(g: Game, f: Foe, hit: Hit): void {
   g.relics.prayers.hit(g, f, hit);
+  if (hit.basic) g.relics.rites.tug(g, f);
   if (hit.bowshot !== undefined) g.relics.archery.hit(g, f, hit);
   if (hit.far || !hit.skill) return;
   if (hit.skill === 'pierce' && g.flag('staple') && !(f.cds.staple > 0)) {

@@ -35,6 +35,8 @@ const HANDLING: Record<string, Cue> = {
   noknot: ['net', 0.45], pricetag: ['pick_up', 0.22], keystone: ['chisel', 0.5], dutytag: ['iron_draw', 0.29], birdcage: ['axle', 0.35],
 };
 const CUES: Record<string, Cue | readonly Cue[]> = {
+  pullknot: ['tension', 0.64, 0.31], setwatch: ['chisel', 0.46, 0.39], liftwatch: ['iron_draw', 0.56, 0.39],
+  flutter: ['leaves', 0.55, 0.35],
   rainChange: ['drizzle', 0.61, 0.39], wispBack: ['crosswind', 0.29, 0.41], rain: ['drizzle', 0.24, 0.34],
   looseTooth: [['clawbar', 0.59, 0.16], ['net', 0.31, 0.18]], shootingStar: ['orbit_chime', 0.34, 0.22],
   haft: ['timber', 0.31, 0.12], gather: ['windlass', 0.74, 0.26], bundle: [['string_snap', 0.46, 0.23], ['iron_draw', 0.61, 0.26]],
@@ -96,6 +98,11 @@ export class Cues {
       if (e.k === 'stir' || e.k === 'bossdead') {
         const s = e.k === 'stir' ? e.text as Signal : QUIET[e.text!][0];
         this.play('room:' + s, STIR[s], now, o);
+        continue;
+      }
+      if (e.k === 'bell' && e.text && ['low', 'step', 'high', 'echo'].includes(e.text)) {
+        const voice = e.text === 'low' ? 'bell_low' : e.text === 'step' ? 'clapper' : 'bell_thin';
+        this.play('choir-' + e.text, [voice, e.text === 'echo' ? 0.14 : 0.26, 0.4], now, o);
         continue;
       }
       if (e.k === 'bell' && e.text?.startsWith('bell')) {
