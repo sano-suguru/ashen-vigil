@@ -7,6 +7,7 @@ import { FREE, SHUT, SOLID, type Zone } from '../../src/world/zone';
 import { Game } from '../../src/game/game';
 import { makeLapse } from '../../src/lapse';
 import { FOES } from '../../src/game/foes';
+import { TRACES } from '../../src/game/heirlooms';
 import { BOSSES } from '../../src/game/deep-bosses';
 import { MODEL_VARIANTS, type ModelName } from '../../src/art/models';
 import { NOTES, PEOPLE, KEEPS } from '../../src/game/story';
@@ -30,6 +31,7 @@ describe.each(Object.keys(WORLD))('%s', (id) => {
     for (const p of [...z.props, ...z.decor, ...z.pots]) if (p.kind !== 'cliff' && !(p.variant < (MODEL_VARIANTS[p.kind as ModelName] ?? 0))) bad.add(`${p.kind}:${p.variant}`);
     for (const p of z.packs) for (const k of p.foes) if (!(p.boss ? BOSSES[k] : FOES[k])) bad.add(k);
     for (const s of z.spots) { if (s.kind === 'note' && !NOTES[s.data!]) bad.add(s.data!); if (s.kind === 'npc' && !PEOPLE[s.data!]) bad.add(s.data!); if (s.kind === 'keep' && !KEEPS[s.data!]) bad.add(s.data!); }
+    for (const t of TRACES) if (t.place === id && !z.spots.some(s => s.kind === 'note' && s.data === t.note)) bad.add(t.note);
     for (const p of z.portals) if (!WORLD[p.to] && !['marsh', 'high'].includes(p.to)) bad.add(`道 ${p.to}`);
     expect([...bad]).toEqual([]);
   });

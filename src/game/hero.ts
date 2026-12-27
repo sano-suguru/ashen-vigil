@@ -33,10 +33,11 @@ export function computeStats(g: Game): void {
   const s = emptyStats(), flags: Record<string, number> = {};
   const add = (list: readonly (readonly [StatKey, number])[], n = 1): void => { for (const [k, v] of list) s[k] += v * n; };
   const flag = (o: Record<string, number> | undefined, n = 1): void => { if (o) for (const k in o) flags[k] = (flags[k] ?? 0) + o[k] * n; };
+  const unique = new Set<string>();
   for (const it of Object.values(g.gear)) {
     if (!it) continue;
     add(baseStats(it)); add(it.affixes);
-    if (it.unique) flag(UNIQUES[it.unique].flags);
+    if (it.unique && !unique.has(it.unique)) { unique.add(it.unique); flag(UNIQUES[it.unique].flags); }
     for (const id of it.virtues) flags[`v.${id}`] = 1;
     if (it.taint) { add(TAINTS[it.taint].stats); flag(TAINTS[it.taint].flags); }
   }
@@ -59,7 +60,11 @@ export function computeStats(g: Game): void {
 
 export function paramsOf(g: Game, id: string): Params {
   const s = SKILLS[id], P = baseParams(s), st = g.stats;
-  for (const it of Object.values(g.gear)) if (it?.unique && UNIQUES[it.unique].skill === id) UNIQUES[it.unique].tweak?.(P);
+  const unique = new Set<string>();
+  for (const it of Object.values(g.gear)) if (it?.unique && !unique.has(it.unique) && UNIQUES[it.unique].skill === id) {
+    unique.add(it.unique);
+    UNIQUES[it.unique].tweak?.(P);
+  }
   virtueParams(g, P, s, s.fam in WEAPONS);
   P.area *= 1 + st.area / 100; P.dur *= 1 + st.dur / 100;
   P.cost *= 1 - st.cost / 100; P.cd *= 1 - st.cdr / 100;

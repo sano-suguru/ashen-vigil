@@ -1,34 +1,51 @@
 // 装備・技の説明を組み立てる。
 import type { Game } from '../game/game';
-import type { Item, Mat, Mats } from '../game/types';
+import type { Item, Mat, Mats, StatKey } from '../game/types';
 import { FAMILY_NAMES, MAT_NAMES, WOUND_NAMES } from '../game/types';
-import { affixText, BASES, baseStats, fmt, itemLore, itemName, RANK_NAMES, SLOTS } from '../game/gear';
+import { affixText, affixName, BASES, baseStats, compareItems, familyOf, overlaps, fmt, itemLore, itemName, RANK_NAMES, SLOTS } from '../game/gear';
 import { UNIQUES } from '../game/uniques';
 import { VIRTUES } from '../game/properties';
 import { TAINTS } from '../game/taints';
 import { SKILLS } from '../game/skills';
+import { knows, learnAt } from '../game/learn';
+import { WEAPONS } from '../game/weapons';
 import { bloodCost } from '../game/accessories';
 import { paramsOf, powerOf } from '../game/hero';
 import { el, img, type Child } from './dom';
 import { itemArt, miscIcon } from './icons';
 
-const stat = (k: string, v: number): string => (k === 'wpn' ? `攻撃力 ${fmt(v)}` : affixText(k as never, v));
-export function itemCard(it: Item, vs?: Item | null): HTMLElement {
+export function itemCard(it: Item, vs?: Item | null, g?: Game): HTMLElement {
   const u = it.unique ? UNIQUES[it.unique] : null, b = BASES[it.base];
   const out = el('div', `card rank${it.rank}`, el('div', 'head', el('span', `cell rank${it.rank}`, img(itemArt(it), 'art')), el('div', '', el('div', 'nm', itemName(it)), el('div', 'sub', `${RANK_NAMES[it.rank]}・${b.fam ? FAMILY_NAMES[b.fam] : SLOTS.find((s) => s.kind === it.kind)!.name}・レベル ${it.level}`))));
-  const diff = (k: string, v: number): Child => { if (!vs) return null; const o = [...baseStats(vs), ...vs.affixes].filter((x) => x[0] === k).reduce((s, x) => s + x[1], 0), d = v - o; return Math.abs(d) < 0.05 ? null : el('span', d > 0 ? 'up' : 'down', ` ${d > 0 ? '▲' : '▼'}${fmt(Math.abs(d))}`); };
-  for (const [k, v] of baseStats(it)) out.append(el('div', 'base', stat(k, v), diff(k, v)));
-  if (u) out.append(el('div', 'uniq', u.text));
+  const other = overlaps(g?.gear ?? {}, vs ?? it);
+  const { after, before, lost, shared, onlyBefore } = compareItems(it, vs, other);
+  const diff = (k: StatKey, v: number): Child => {
+    if (!vs) return null;
+    const d = v - (before.get(k) ?? 0);
+    return Math.abs(d) < 0.05 ? null : el('span', (d > 0) !== (k === 'taken') ? 'up' : 'down', ` ${d > 0 ? '▲' : '▼'}${fmt(Math.abs(d))}`);
+  };
+  const base = new Set(baseStats(it).map(([k]) => k));
+  for (const [k, v] of after) if (base.has(k)) out.append(el('div', 'base', affixText(k, v), diff(k, v)));
+  if (u) {
+    out.append(el('div', 'uniq', u.text));
+    if (g && u.skill) {
+      const s = SKILLS[u.skill], hand = it.kind === 'weapon' ? familyOf(it) : g.family();
+      const on = g.skillBar.some(q => q?.id === u.skill);
+      const need = s.fam in WEAPONS && s.fam !== hand;
+      if (!knows(g, s.id) || need || !on) {
+        const how = !knows(g, s.id) ? `レベル ${learnAt(s.id)} で覚える` : need ? `${FAMILY_NAMES[s.fam]}を持つと使える` : '技の欄で選ぶと使える';
+        out.append(el('div', 'small gold', `${s.name}　${how}`));
+      }
+    }
+  }
+  if (shared.length) out.append(el('div', 'small down', `${shared.join('・')}はほかの装備と重複。数値は両方、働きは一つ。`));
+  if (lost.length) out.append(el('div', 'small down', `外れる効果　${lost.join('・')}`));
   for (const id of it.virtues) {
     const v = VIRTUES[id];
     out.append(el('div', 'uniq virtue', el('b', '', v.label), '　', v.text));
   }
-  if (vs) {
-    const lost = vs.virtues.filter(id => !it.virtues.includes(id)).map(id => VIRTUES[id].label);
-    if (vs.unique && it.unique !== vs.unique) lost.unshift(UNIQUES[vs.unique].name);
-    if (lost.length) out.append(el('div', 'small down', '外れる効果　' + lost.join('・')));
-  }
-  for (const [k, v] of it.affixes) out.append(el('div', 'aff', stat(k, v), diff(k, v)));
+  for (const [k, v] of after) if (!base.has(k)) out.append(el('div', 'aff', affixText(k, v), diff(k, v)));
+  for (const [k] of onlyBefore) out.append(el('div', 'aff small', affixName(k), diff(k, 0)));
   out.append(el('div', 'lore', itemLore(it)));
   if (it.taint) out.append(el('div', 'taint', `宿る穢れ「${TAINTS[it.taint].name}」`), el('div', 'up', TAINTS[it.taint].gain), el('div', 'down', TAINTS[it.taint].loss));
   return out;

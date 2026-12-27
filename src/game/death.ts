@@ -7,7 +7,8 @@ import { GIANTS } from './giants';
 import { compatible, virtuesFor, VIRTUES } from './properties';
 import { makeItem } from './gear';
 import { UNIQUES, UNIQUE_IDS } from './uniques';
-import { FIRST, TROPHY, GIFTS, giftsOf, spoilsOf } from './rewards';
+import { TRACES } from './heirlooms';
+import { FIRST, TROPHY, GIFTS, giftsOf, regionOf, spoils, spoilsOf } from './rewards';
 import { circle, foeStrike } from './combat';
 
 export function foeDied(g: Game, f: Foe): void {
@@ -53,11 +54,11 @@ export function rollMats(g: Game, f: Foe, n: number): void {
 export function loot(g: Game, f: Foe): void {
   const { rng } = g, luck = g.luck();
   if (f.rank === 3) {
-    // 主：傾向の決まった固有装備か逸品と、素材を必ず落とす。
+    // 初討伐には持ち主の品、全ての討伐には相手の手口を映す逸品。主の品は鍛冶場でも打てる。
     const own = UNIQUE_IDS.filter((id) => UNIQUES[id].boss === f.boss), first = !g.flags[`slain:${f.boss}`], gifts = [...(GIFTS[f.boss ?? ''] ?? []), ...giftsOf(g.zone.id)];
     if (own.length && (first || rng.chance(0.45))) g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, unique: rng.pick(own), gifts }));
-    for (let i = 0; i < 2; i++) g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, rank: 2, gifts }));
-    g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, rank: 1, base: g.family(), gifts }));
+    g.dropItem(f.x, f.y, prize(g, f.level, GIFTS[f.boss ?? ''] ?? gifts));
+    if (!first || rng.chance(0.27)) g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, rank: 2, base: g.family(), gifts }));
     rollMats(g, f, 9);
     return;
   }
@@ -76,12 +77,14 @@ export function loot(g: Game, f: Foe): void {
     const base = g.family(), it = makeItem(rng, { level: f.level, rank: 1, base });
     it.virtues = [rng.pick(FIRST[base])];
     g.dropItem(f.x, f.y, it);
-  } else if (rng.chance([0.055 * q, 0.62, 1][f.rank])) {
-    const rank = f.rank === 2 ? rng.chance(0.4 + luck * 0.2) ? 2 : 1 : undefined;
-    const base = f.rank && rng.chance(0.3) ? g.family() : undefined;
-    g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, luck, gifts: spoilsOf(g.zone.id, f.kind), rank, base }));
+  } else if (rng.chance([0.032 * q, 0.41, 1][f.rank])) {
+    const rank = f.rank === 2 ? rng.chance(0.41 + luck * 0.2) ? 2 : 1 : undefined;
+    const base = f.rank && rng.chance(0.32) ? g.family() : undefined;
+    const item = rank === 2 && spoils[f.kind] ? prize(g, f.level, spoils[f.kind])
+      : makeItem(rng, { level: f.level, luck, gifts: spoilsOf(g.zone.id, f.kind), rank, base });
+    g.dropItem(f.x, f.y, item);
   }
-  if (rng.chance((f.rank === 2 ? 0.045 : f.rank === 1 ? 0.012 : 0.001) * (1 + luck))) dropUnique(g, f.x, f.y, f.level);
+  if (rng.chance((f.rank === 2 ? 0.045 : f.rank === 1 ? 0.009 : 0.0008) * (1 + luck))) dropUnique(g, f.x, f.y, f.level);
   if (rng.chance(f.rank ? 0.5 : 0.045)) g.dropOrb(f.x, f.y);
 }
 
@@ -106,11 +109,23 @@ export function prize(g: Game, level: number, find: readonly string[]) {
   return item;
 }
 
-/** 主の持ち物でない固有装備を一つ落とす。まだ持っていない物を選びやすい。 */
-export function dropUnique(g: Game, x: number, y: number, level: number): void {
-  const pool = UNIQUE_IDS.filter((id) => !UNIQUES[id].boss && UNIQUES[id].from <= level + 1);
+/**
+ * 一つの品を狙うなら、かつての持ち主がいた場所へ。そこにいる敵も宝箱も同じ傾向になる。
+ * 道中や防衛でも拾えるので、同じ場所へ通い続ける必要はない。既にある品にも細工の違いがある。
+ */
+export function heirloom(g: Game, level: number): string | undefined {
+  const here = g.zone.id, land = regionOf(here);
+  const pool = TRACES.filter(t => UNIQUES[t.id].from <= level + 1);
   if (!pool.length) return;
-  const fresh = pool.filter((id) => !g.found.has(id));
-  const id = g.rng.pick(fresh.length && g.rng.chance(0.75) ? fresh : pool);
-  if (id) g.dropItem(x, y, makeItem(g.rng, { level, unique: id, gifts: giftsOf(g.zone.id) }));
+  const near = pool.find(t => t.place === here);
+  if (near && g.rng.chance(0.56)) return near.id;
+  const local = pool.filter(t => regionOf(t.place) === land);
+  const from = local.length && g.rng.chance(0.58) ? local : pool;
+  const fresh = from.filter(t => !g.found.has(t.id));
+  return g.rng.pick(fresh.length && g.rng.chance(g.depth ? 0.54 : 0.23) ? fresh : from).id;
+}
+
+export function dropUnique(g: Game, x: number, y: number, level: number): void {
+  const unique = heirloom(g, level);
+  if (unique) g.dropItem(x, y, makeItem(g.rng, { level, unique, gifts: giftsOf(g.zone.id) }));
 }

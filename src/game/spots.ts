@@ -39,10 +39,13 @@ export function useSpot(g: Game, s: Spot): void {
     case 'chest': {
       g.flags[key] = 1; g.fx({ k: 'chest', x: s.x, y: s.y, n: +(s.data ?? 1) });
       const tier = +(s.data ?? 1), lv = g.zoneLevel();
-      for (let i = 0; i < Math.min(tier + 1, 3); i++) g.dropItem(at.x, at.y, makeItem(g.rng, { level: lv, gifts: giftsOf(g.zone.id), luck: tier * 0.5, ...(i === 0 && tier > 1 ? { rank: 2 } : {}) }));
+      // 物資の小箱と、守られた宝を分ける。一箱の中で三本を比べさせず、奥の箱ほど良い一品を入れる。
+      if (tier >= 2 || g.rng.chance(0.54)) {
+        const rank = tier > 2 ? 2 : tier === 2 ? g.rng.chance(0.22 + g.luck() * 0.15) ? 2 : 1 : undefined;
+        g.dropItem(at.x, at.y, makeItem(g.rng, { level: lv, gifts: giftsOf(g.zone.id), luck: g.luck(), rank }));
+      }
       for (let i = 0; i < 2 + tier; i++) g.dropMat(at.x, at.y, g.rng.pick(['wood', 'stone', 'iron', 'dust'] as const), g.rng.int(3, 6));
-      // 固有装備は、すみずみまで回った一周で八割ほど。残りを、もう一周と深い夜で探す理由にする。
-      if (g.rng.chance(tier > 2 ? 0.35 : tier === 2 ? 0.05 : 0)) dropUnique(g, at.x, at.y, lv);
+      if (g.rng.chance(tier > 2 ? 0.14 : tier === 2 ? 0.026 : 0)) dropUnique(g, at.x, at.y, lv);
       return;
     }
     case 'note': g.flags[`read:${s.data}`] = 1; if (NOTES[s.data!]) g.ask({ kind: 'note', id: s.data! }); return;

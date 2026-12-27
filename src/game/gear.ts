@@ -106,12 +106,17 @@ export function rollAffix(rng: Rng, kind: ItemKind, level: number, have: readonl
 
 
 export interface Roll { source?: 'starter' | 'smith' | 'shop'; level: number; luck?: number; kind?: ItemKind; base?: string; rank?: number; bias?: readonly StatKey[]; unique?: string; /** 付きやすい特別な効果（主ごとの傾向）。 */ gifts?: readonly string[] }
+/** 鍛冶場の見本を開くたびに乱数が進まないよう、地金と野の細工を分ける。 */
+export function pattern(id: string, level: number): Item {
+  const u = UNIQUES[id];
+  return { id: 0, kind: u.kind, base: u.base, rank: 3, level, unique: u.id, virtues: [], affixes: u.stats.map(([k, v]) => [k, uniqueStat(k, v, level)]) };
+}
 export function makeItem(rng: Rng, o: Roll): Item {
   const level = Math.max(1, Math.round(o.level));
   if (o.unique) {
     const u = UNIQUES[o.unique];
     const virtues = o.source ? [] : rollVirtues(rng, u.kind, BASES[u.base].fam, 1, o.gifts, false, u.exclude);
-    return { id: 0, kind: u.kind, base: u.base, rank: 3, level, unique: u.id, virtues, affixes: u.stats.map(([k, v]) => [k, uniqueStat(k, v, level)] as [StatKey, number]) };
+    return { ...pattern(u.id, level), virtues };
   }
   const kind = (o.base && BASES[o.base]?.kind) || o.kind || rng.pick<ItemKind>(['weapon', 'weapon', 'head', 'body', 'hands', 'feet', 'ring', 'ring', 'amulet']);
   const base = o.base ?? rng.pick(BY_KIND[kind]), luck = 1 + (o.luck ?? 0);
@@ -134,8 +139,8 @@ function uniqueStat(k: StatKey, v: number, level: number): number {
 /** 土台そのものの効き。 */
 export function baseStats(it: Item): [StatKey, number][] {
   const b = BASES[it.base], out: [StatKey, number][] = [];
-  if (b.wpn) out.push(['wpn', weaponPower(it.level) * b.wpn * (it.unique ? 1.12 : 1)]);
-  if (b.armor) out.push(['armor', armorPower(it.level) * b.armor * (it.unique ? 1.1 : 1)]);
+  if (b.wpn) out.push(['wpn', weaponPower(it.level) * b.wpn]);
+  if (b.armor) out.push(['armor', armorPower(it.level) * b.armor]);
   if (b.stat) for (const [k, v] of b.stat) out.push([k, v]);
   return out;
 }
@@ -150,4 +155,33 @@ export function itemScore(it: Item, want: Partial<Record<StatKey, number>> = {})
   for (const id of it.virtues) s += 3.5 * (want[VIRTUES[id].like] ?? 1);
   if (it.unique) s += 5;
   return s;
+}
+
+/** 他の部位に既にある働き。同じ細工と専用能力は一度だけ、数値は両方の装備から得る。 */
+export function overlaps(gear: Partial<Record<SlotName, Item>>, except?: Item | null) {
+  const gifts = new Set<string>(), relics = new Set<string>();
+  for (const b of Object.values(gear)) {
+    if (!b || b === except) continue;
+    for (const id of b.virtues) gifts.add(id);
+    if (b.unique) relics.add(b.unique);
+  }
+  return { gifts, relics };
+}
+
+export function compareItems(pick: Item, now: Item | null | undefined, other: ReturnType<typeof overlaps>) {
+  const labels = (a: string[]) => a.map(id => VIRTUES[id].label);
+  const lost = labels(now?.virtues.filter(id => !other.gifts.has(id) && !pick.virtues.includes(id)) ?? []);
+  if (now?.unique && pick.unique !== now.unique && !other.relics.has(now.unique)) lost.unshift(UNIQUES[now.unique].name);
+  const shared = labels(pick.virtues.filter(id => other.gifts.has(id)));
+  if (pick.unique && other.relics.has(pick.unique)) shared.unshift(UNIQUES[pick.unique].name);
+  const after = itemTotals(pick), before = now ? itemTotals(now) : new Map<StatKey, number>();
+  const onlyBefore = [...before.entries()].filter(([k]) => !after.has(k));
+  return { lost, shared, after, before, onlyBefore };
+}
+
+/** 土台と追加で同じ能力が付く品は、足した後で差を取る。 */
+export function itemTotals(it: Item): Map<StatKey, number> {
+  const out = new Map<StatKey, number>();
+  for (const [k, v] of [...baseStats(it), ...it.affixes]) out.set(k, (out.get(k) ?? 0) + v);
+  return out;
 }

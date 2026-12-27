@@ -49,12 +49,13 @@ function go(g: Game, f: Foe, dx: number, dy: number): void {
 export function wakePack(g: Game, f: Foe): void {
   if (f.state !== 'sleep') return;
   f.state = 'chase'; f.think = 0;
-  g.flags[`known:${f.kind}`] = 1;
+  // 主は討伐した時に初めて、その持ち物を鍛冶場で再現できる。
+  if (!f.boss) g.flags[`known:${f.kind}`] = 1;
   g.fx({ k: 'notice', x: f.x, y: f.y, id: f.id });
   if (f.boss) awaken(g, f);
   if (f.pack) for (const q of g.foes) if (q.pack === f.pack && q.state === 'sleep') {
     q.state = 'chase'; q.think = g.rng.range(0, 0.35);
-    if (q.boss) awaken(g, q);
+    if (q.boss) awaken(g, q); else g.flags[`known:${q.kind}`] = 1;
   }
 }
 

@@ -4,6 +4,7 @@ import type { Item, ItemKind, Mat, Mats, StatKey } from './types';
 import { Rng } from '../core/rng';
 import { AFFIXES, BASES, makeItem, rollAffix, rollValue } from './gear';
 import { UNIQUES, UNIQUE_IDS } from './uniques';
+import { traced } from './heirlooms';
 import { TAINTS } from './taints';
 import { virtuesFor, type Virtue } from './properties';
 import { afford, pay } from './base';
@@ -77,8 +78,8 @@ export function engrave(g: Game, it: Item, aimId: string): boolean {
   g.refresh(); g.fx({ k: 'forge', x: g.hero.x, y: g.hero.y, n: 1 });
   return true;
 }
-/** 名のある品を打つ。出会ったことのない物も作れるので、戦い方を選んでから揃えられる。主の品は、その主を倒した後に。 */
-export const canCommission = (g: Game, id: string): boolean => { const u = UNIQUES[id]; return u.from <= g.level && (!u.boss || !!g.flags[`known:${u.boss}`]); };
+/** 原物を落とさなくても、持ち主の記録か、持っていた主の討伐から形が分かる。 */
+export const canCommission = (g: Game, id: string): boolean => traced(g, id) && UNIQUES[id].from <= g.level;
 export const commissions = (g: Game): string[] => UNIQUE_IDS.filter((id) => canCommission(g, id));
 export function commission(g: Game, id: string): Item | null {
   if (!canCommission(g, id) || !spend(g, uniqueCost(g))) return null;
