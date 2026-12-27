@@ -263,6 +263,8 @@ export interface Shot {
   look: string;
   home: number;
   quarry?: number;
+  /** 地面に残せる投げ槍。手を離れた時から数え、着地するとこの秒数だけ残る。 */
+  plant?: number;
   seen: Set<number>;
   /** 坑道の反響は、一発の弾につき一度しか返らない。 */
   rang?: boolean;

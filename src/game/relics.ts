@@ -3,9 +3,10 @@
 import type { Game } from './game';
 import type { Cast } from './skills';
 import type { Foe, Hit } from './types';
-import { arc, circle, line, strike } from './combat';
+import { circle, line, strike } from './combat';
 import { hypot } from '../core/math';
 import { FOES } from './foes';
+import { wings } from './javelins';
 import { Retinue } from './retinue';
 import { Earth } from './earth';
 import { Iron } from './iron';
@@ -98,25 +99,6 @@ export function relicKill(g: Game, f: Foe, h: Hit): void {
   }
 }
 
-/** 再び刺さった穂先を指定した時だけ渡る。隔壁を飛ばしたり、足場のない地点へ飛んだりしない。 */
-export function crossToSpear(c: Cast): boolean {
-  const { g, ax, ay } = c, h = g.hero;
-  if (!c.P.f.has('warp') || !c.first) return false;
-  const spear = g.stuck.filter(s => hypot(s.x - ax, s.y - ay) <= 50 && hypot(s.x - h.x, s.y - h.y) <= 365)
-    .sort((a, b) => hypot(a.x - ax, a.y - ay) - hypot(b.x - ax, b.y - ay))[0];
-  if (!spear || !g.zone.sees(h.x, h.y, spear.x, spear.y)) return false;
-  const p = g.zone.near(spear.x, spear.y, 5, 24);
-  if (!g.zone.passes(p.x, p.y, 4) || !g.zone.sees(h.x, h.y, p.x, p.y)) return false;
-  g.stuck.splice(g.stuck.indexOf(spear), 1);
-  const d = hypot(h.x - p.x, h.y - p.y), a = Math.atan2(p.y - h.y, p.x - h.x);
-  g.fx({ k: 'ferry', x: h.x, y: h.y, a, r: d, text: 'farecoin' });
-  strike(g, line(h.x, h.y, a, d, 12), { type: 'pierce', dmg: g.stats.wpn * 2.1, poise: 32, skill: 'hurl' });
-  h.x = p.x; h.y = p.y; h.ghost = Math.max(h.ghost, 0.18);
-  h.cds.hurl = Math.max(h.cds.hurl, 0.65);
-  g.fx({ k: 'pullout', art: 'recall', x: h.x, y: h.y });
-  return true;
-}
-
 /** 技一回につき一度だけ。追加で分かれた方向や追撃からは再発動しない。 */
 export function relicCast(c: Cast): void {
   const { g, id, x, y, ax, ay, dir, P } = c, wp = g.stats.wpn, h = g.hero;
@@ -204,13 +186,7 @@ export function relicCast(c: Cast): void {
       g.fx({ k: 'shaderise', art: 'warden', x: p.x, y: p.y });
     }
   }
-  if (P.f.has('wings')) {
-    for (const sign of [-1, 1]) {
-      const a = dir + sign * 1.1;
-      g.shoot({ team: 'hero', x, y, z: 14, vx: Math.cos(a) * 340, vy: Math.sin(a) * 340, r: 5,
-        hit: { dmg: wp * 1.2, type: 'pierce', poise: 12, far: true }, look: 'knife', life: 0.55, pierce: 2, ret: false, home: 0, chain: 0 });
-    }
-  }
+  if (P.f.has('wings')) wings(c);
 }
 
 /** 墓門の閂。回避した線上の攻撃を切る。回避を連打しても一本だけ。 */
@@ -236,10 +212,11 @@ export function relicWound(g: Game, f: Foe, hit: Hit): void {
   if (hit.far || !hit.skill) return;
   if (hit.skill === 'pierce' && g.flag('staple') && !(f.cds.staple > 0)) {
     f.cds.staple = 2.2;
-    const x = f.x, y = f.y;
+    const x = f.x, y = f.y, dmg = 0.75 * g.stats.wpn, a = f.hitDir;
+    g.fx({ k: 'nail', art: 'coffinNail', x, y, a });
     g.after(0.7, () => {
-      strike(g, arc(x, y, f.hitDir, 38, 6.3), { dmg: g.stats.wpn * 0.75, type: 'pierce', far: true, root: 0.75, poise: 15 });
-      g.fx({ k: 'pullout', art: 'recall', x, y });
+      strike(g, circle(x, y, 38), { dmg, type: 'pierce', far: true, root: 0.75, poise: 15 });
+      g.fx({ k: 'nailpull', art: 'nailHole', x, y, a });
     });
   }
 }

@@ -1,0 +1,140 @@
+// 地面に刺さった槍と飛んでいる槍を別々に数えると、連打で余計な一投が出る。
+// 戻す操作が見込んでいる本数は手を離れてから手元へ向き直るまで。
+import type { Game } from './game';
+import type { Cast, Params } from './skills';
+import type { Hit, Shot } from './types';
+import { line, strike } from './combat';
+import { hypot } from '../core/math';
+
+type Point = { x: number; y: number };
+export function quiver(g: Game, P: Params): { n: number; max: number } {
+  let n = g.stuck.length;
+  for (const s of g.shots) if (s.plant) n++;
+  const max = P.f.has('tether') ? 6 : 3;
+  return { n: Math.min(n, max), max };
+}
+
+/** 通常攻撃の「投擲」でも同じ槍として扱う。寿命だけが短い。 */
+export function plant(g: Game, s: Shot): void {
+  if (g.hero.dead > 0) return;
+  const dir = Math.atan2(s.vy, s.vx);
+  const max = g.gear.hands?.unique === 'tether' ? 6 : 3;
+  while (g.stuck.length >= max) g.stuck.shift();
+  g.stuck.push({ x: s.x, y: s.y, dir, t: s.plant ?? 6 });
+  g.fx({ k: 'haft', x: s.x, y: s.y, a: dir });
+}
+
+export function crossing(g: Game, ax: number, ay: number): Point | undefined {
+  const h = g.hero;
+  let closest = 50, aim: Point | undefined;
+  for (const p of g.stuck) {
+    const d = hypot(p.x - ax, p.y - ay);
+    if (d > closest || hypot(p.x - h.x, p.y - h.y) > 365 || !g.zone.sees(h.x, h.y, p.x, p.y)) continue;
+    aim = p; closest = d;
+  }
+  return aim;
+}
+
+function crossToSpear(c: Cast, hit: Hit): boolean {
+  if (!c.P.f.has('warp') || !c.first) return false;
+  const { g } = c, h = g.hero, spear = crossing(g, c.ax, c.ay);
+  if (!spear) return false;
+  const p = g.zone.near(spear.x, spear.y, 5, 24);
+  if (!g.zone.passes(p.x, p.y, 4) || !g.zone.sees(h.x, h.y, p.x, p.y)) return false;
+  g.stuck = g.stuck.filter(s => s !== spear);
+  const d = hypot(h.x - p.x, h.y - p.y), a = Math.atan2(p.y - h.y, p.x - h.x);
+  g.fx({ k: 'ferry', x: h.x, y: h.y, a, r: d, text: 'farecoin' });
+  strike(g, line(h.x, h.y, a, d, 12), { ...hit, dmg: hit.dmg * 0.9, poise: 32 });
+  h.x = p.x; h.y = p.y; h.ghost = Math.max(h.ghost, 0.18);
+  h.cds.hurl = Math.max(h.cds.hurl, 0.65);
+  g.fx({ k: 'pullout', art: 'recall', x: h.x, y: h.y });
+  return true;
+}
+
+const motion = (p: Point, q: Point, speed: number, hit: Hit) => {
+  const a = Math.atan2(q.y - p.y, q.x - p.x);
+  return { team: 'hero' as const, x: p.x, y: p.y, z: 12, vx: speed * Math.cos(a), vy: speed * Math.sin(a), r: 9, hit,
+    life: Math.max(0.01, hypot(p.x - q.x, p.y - q.y) / speed), pierce: 99, chain: 0, ret: false, look: 'spear', home: 0 };
+};
+
+/** 手甲は狙った点に集め、束になって戻る。離れた敵を引っかけた所から、別の列へ歩いて通せる。 */
+function recall(c: Cast, hit: Hit): void {
+  const { g } = c, all: Point[] = g.stuck.splice(0);
+  g.shots = g.shots.filter(s => {
+    if (!s.plant) return true;
+    all.push(s); return false;
+  });
+  const tied = c.P.f.has('tether'), aim = tied ? { x: c.ax, y: c.ay } : g.hero;
+  const seen = [new Set<number>(), new Set<number>()];
+  let wait = 0, caught = 0;
+  const limit = tied ? 6 : 3;
+  for (const [i, p] of all.slice(-limit).entries()) {
+    g.fx({ k: 'pullout', art: 'recall', x: p.x, y: p.y });
+    const shot = g.shoot(motion(p, aim, 760, tied ? { ...hit, dmg: hit.dmg * 0.6, push: 34 } : hit));
+    if (!tied) { shot.back = true; shot.life += 0.32; continue; }
+    // 同じ敵の頭上に六本をまとめても、左右一度ずつまで。
+    shot.seen = seen[i % 2];
+    shot.onEnd = (_g, s) => { if (hypot(s.x - aim.x, s.y - aim.y) <= 16) caught++; };
+    wait = Math.max(wait, shot.life);
+  }
+  if (!tied) return;
+  g.fx({ k: 'gather', art: 'knot', x: aim.x, y: aim.y });
+  g.after(wait + 0.064, () => {
+    if (g.hero.dead > 0 || !caught) return;
+    const shot = g.shoot({ ...motion(aim, g.hero, 615, { ...hit, dmg: hit.dmg * (0.76 + 0.14 * caught), bypass: true, poise: 61, push: 265 }),
+      look: 'boundSpears', r: 14 });
+    shot.back = true; shot.life += 0.64;
+    g.fx({ k: 'bundle', art: 'breakCord', x: aim.x, y: aim.y });
+  });
+}
+
+export function hurl(c: Cast, out: Hit, returning: Hit): void {
+  const { g, P } = c;
+  if (crossToSpear(c, returning)) return;
+  const { n, max } = quiver(g, P);
+  if (c.first && n >= max) { recall(c, returning); return; }
+  // 残り一、二本でも投げられる。追加詠唱は影だけで、槍そのものは増やさない。
+  const tied = P.f.has('tether'), count = !tied ? 1 : c.first ? Math.min(3, max - n) : 3;
+  for (let i = 0; i < count; i++) {
+    const a = c.dir + (i - (count - 1) / 2) * 0.235, v = 620 * P.speed, x = Math.cos(a), y = Math.sin(a);
+    g.shoot({ team: 'hero', x: c.x + x * 10, y: c.y + y * 10, z: 13, vx: v * x, vy: v * y, r: 7 * Math.sqrt(P.area),
+      hit: tied ? { ...out, dmg: out.dmg * 0.72 } : out, life: 0.55, pierce: P.pierce, chain: P.chain, ret: false,
+      look: 'spear', home: P.home, ...(c.first ? { plant: 12, onEnd: plant } : {}) });
+  }
+}
+
+
+/** 鳥影の靴。足を離れた羽根は、着地の瞬間に狙っていた一点で交わる。 */
+export function wings(c: Cast): void {
+  const { g, dir, x, y } = c, h = g.hero, act = h.act;
+  const base = g.power('pierce', 'spear', ['shot']) * c.k;
+  const left = new Set<number>(), right = new Set<number>();
+  let done = false;
+  for (const side of [-1, 1]) {
+    const a = dir + side * 1.2, own = side < 0 ? left : right, across = side < 0 ? right : left;
+    let turned = false;
+    g.shoot({ team: 'hero', x, y, z: 12, vx: Math.cos(a) * 368, vy: Math.sin(a) * 368, r: 6,
+      hit: { dmg: base * 1.19, type: 'pierce', poise: 12, far: true,
+        onHit(_, f) {
+          own.add(f.id);
+          if (done || !across.has(f.id) || h.dead > 0 || h.act?.skill === 'vault' && h.act !== act) return;
+          h.cds.vault = Math.min(h.cds.vault, 0.12);
+          g.fx({ k: 'pinion', art: 'pairedWings', x: f.x, y: f.y, a: dir });
+          done = true;
+        } },
+      look: 'pinion', life: 0.85, pierce: 3, ret: false, home: 0, chain: 0,
+      onTick(_, s) {
+        if (!turned) {
+          const rise = s.t / 0.2;
+          s.z = 12 + 20 * Math.sin(rise * Math.PI / 2);
+          if (s.t + 1e-6 < 0.2) return;
+          const aim = g.aimPoint(g.lastIntent.ax, g.lastIntent.ay, 378);
+          const d = Math.max(0.15, hypot(aim.x - s.x, aim.y - s.y) / 645);
+          s.vx = (aim.x - s.x) / d; s.vy = (aim.y - s.y) / d;
+          s.life = s.t + d + 0.075;
+          turned = true;
+        }
+        s.z = 11 + 21 * Math.max(0, (s.life - s.t - 0.075) / (s.life - 0.275));
+      } });
+  }
+}

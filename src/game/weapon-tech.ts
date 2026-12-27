@@ -1,4 +1,5 @@
 // 近接武器の細工。振る前の間合い、当たる相手、振った後の地面の三か所で働く。
+import { plant } from './javelins';
 import type { Game } from './game';
 import type { Foe, Hit } from './types';
 import { arc, circle, hitFoe, inShape, line, stagger, strike } from './combat';
@@ -162,7 +163,7 @@ export function aftermath(g: Game, i: number, dir: number, count: number, base: 
   if (g.flag('v.javelin')) g.shoot({
     team: 'hero', x, y, z: 16, vx: c * 500, vy: s * 500, r: 7, hit: { type: 'pierce', dmg: base * 0.56, push: 50, poise: 16, far: true },
     life: 0.48, pierce: 0, chain: 0, ret: false, look: 'spear', home: 0,
-    onEnd(gg, q) { gg.stuck.push({ x: q.x, y: q.y, dir, t: 6 }); if (gg.stuck.length > 6) gg.stuck.shift(); },
+    plant: 6, onEnd: plant,
   });
   if (g.flag('v.quake')) {
     const bx = x + c * 22, by = y + s * 22, seen = new Set<number>();

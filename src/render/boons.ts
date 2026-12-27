@@ -2,6 +2,7 @@
 // 名の持ち主の道具（杭・切り石・肉切り包丁・角灯・割り符）を、その場に出す。
 // 地に立てた蝋燭の輪は敵の大技の印なので、こちらでは使わない。体の手前に立つ物は低くし、主人公を隠さない。
 import { EARTH_ART } from './earth-art';
+import { JAVELIN_ART } from './javelin-art';
 import { RETINUE_ART } from './retinue-art';
 import { IRON_ART } from './iron-art';
 import { ALCHEMY_ART } from './alchemy-art';
@@ -56,6 +57,7 @@ export const BOONS: Record<string, Strike> = {
   ...ALCHEMY_ART,
   ...IRON_ART,
   ...RETINUE_ART,
+  ...JAVELIN_ART,
   ...EARTH_ART,
   // 角笛に応じる二人は互いに走り抜ける。残像を重ねると、人数も危険な位置も読めなくなる。
   chargeLine: { n: 10, fps: 22, turn: 16, reach: () => 126, up: 46,

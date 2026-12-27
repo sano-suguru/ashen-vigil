@@ -22,6 +22,28 @@ const FLY: Record<string, Fly> = {
   arrow: { reach: 30, up: 8, n: 2, fps: 20, draw(s, f) { wake(s, -8, 18, f, AIRS, 2); fletch(s, -8, 4, 2, 0xe8e2d0, 0xb8b09a); shaft(s, -11, 3, 1, WOOD); head(s, 2, 5, 2.4, STEEL); } },
   greatarrow: { reach: 46, up: 14, n: 2, fps: 24, draw(s, f) { wake(s, -16, 30, f, [0xf6eed6, 0xc8bc98, 0x8a8064], 5); fletch(s, -14, 7, 3.4, 0xa03a30, 0x702620); shaft(s, -20, 8, 1.8, WOOD); head(s, 7, 10, 5, STEEL); for (const v of [-1, 1]) s.stroke([{ p: [18, 0, 0], w: 1 }, { p: [8, 6 * v, 2 * v], w: 1.6 }, { p: [-4, 9 * v, 3 * v], w: 0.7 }], 0xf6eed6); } },
   foearrow: { reach: 28, up: 8, n: 2, fps: 20, draw(s, f) { wake(s, -8, 16, f, [0xc07a5c, 0x7c3a30], 2); fletch(s, -8, 4, 2.4, 0x7c3a30, 0x48201e); shaft(s, -11, 3, 1.2, [0xb8a47c, 0x7a6a4c]); head(s, 2, 6, 3, [0xf0cdb0, 0xc07a5c, 0x7c3a30]); } },
+  boundSpears: { reach: 52, up: 17, n: 3, fps: 22, draw(s, f) {
+    wake(s, -20, 28, f, AIRS, 6);
+    for (const side of [-1, 1, 0]) {
+      const back: P3 = [-28, side * 5, 3 * side], neck: P3 = [6, side * 7, 2 * side];
+      s.line(back, neck, INK, 4); s.line(back, neck, WOOD[1], 2);
+      spearHead(s, neck, [21 - Math.abs(side) * 4, side * 8, side * 3], 4);
+    }
+    for (const x of [-14, -1]) {
+      s.line([x, -6, -4], [x, 6, 4], 0x452620, 5);
+      s.line([x + 1, -6, -4], [x - 1, 6, 4], 0xba6145, 2);
+    }
+  } },
+  pinion: { reach: 25, up: 19, n: 4, fps: 19, draw(s, f) {
+    const z = 6 * Math.sin(f * 1.57);
+    for (let i = 0; i < 6; i++) {
+      const x = i * 3;
+      s.line([-20 + x, 7 - i, z], [-12 + x, -1, 1], i % 2 ? 0xb8cbb9 : 0xe1e3d8, 1.9, 2.7);
+    }
+    s.line([-20, 0, z], [8, 0, 0], INK, 3, 1);
+    s.line([-19, 0, z], [8, 0, 0], STEEL[0], 1);
+    spearHead(s, [0, 0, 0], [14, 0, -2], 4.6);
+  } },
   spear: { reach: 48, up: 14, n: 4, fps: 16, draw(s, f) { // 石突きに結んだ赤い布が、飛ぶ間はためく。矢羽根の付いた矢と分ける
     shaft(s, -24, 8, 1.8, WOOD); s.stroke(Array.from({ length: 10 }, (_, i) => { const t = i / 9; return { p: [-20 - t * 20, Math.sin(t * 7 - f * 1.57) * 4 * t, 0] as P3, w: 5 * (1 - t * 0.6) }; }), (t, e) => (e > 0.72 ? 0x2c0c0c : Math.sin(t * 9 - f * 1.57) > 0 ? 0xb03a2c : 0x7a221e)); s.line([-20, 0, 0], [-17, 0, 0], 0x3a1210, 4); spearHead(s, [6, 0, 0], [26, 0, 0], 3.6); } },
   bone: { reach: 26, up: 18, n: 8, fps: 26, draw(s, f) { const at = spin(f / 16); bone(s, [0, 0, 0], at(1), 14, 3.4, 1.8); wake(s, -8, 12, f, [ROT[1], ROT[2], ROT[3]], 3); } },

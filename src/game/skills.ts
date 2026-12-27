@@ -1,7 +1,7 @@
 import { movable } from './weapon-tech';
 import { behead, runOn, till } from './earth';
 import { solid } from './alchemy';
-import { crossToSpear } from './relics';
+import { hurl } from './javelins';
 import { armShot } from './ballistics';
 // 技。6 系統の武器と 3 系統の力。どの技も「どこから・どちらへ・どこを狙って」だけで動き、
 // 装備の特殊効果と固有装備は、その技の値（Params）を書き換えて動きを変える。
@@ -141,8 +141,8 @@ const LIST: Skill[] = [
   // ───── 槍
   S({ id: 'pierce', name: '貫き', fam: 'spear', desc: '一息に突き抜け、列になった敵をすべて貫く。', cost: 15, cd: 0.4, wind: 0.12, end: 0.42, pose: 'attack3', tags: ['melee', 'dir'], type: 'pierce', mult: 2.7,
     cast(c) { const { g, P } = c, r = 150 * P.area; fan(1 + P.n, 0.3, (o) => { strike(g, line(c.x, c.y, c.dir + o, r, 13), hitOf(c, 2.7, { push: 90, poise: 24, stop: 4, bleed: 0.25 })); g.fx({ k: 'thrust', art: 'pierce', x: c.x, y: c.y, a: c.dir + o, r, type: P.type }); }); } }),
-  S({ id: 'hurl', name: '投げ槍', fam: 'spear', desc: '槍を投げる。槍は地に残り、三本たまった後にもう一度使うと、すべてが手元へ飛び帰って貫く。', cost: 10, cd: 0.3, wind: 0.11, end: 0.36, pose: 'shoot', tags: ['shot', 'dir'], type: 'pierce', mult: 1.65, init: { pierce: 2 },
-    cast(c) { const { g, P } = c, max = 3 + P.n; if (crossToSpear(c)) return; if (c.first && g.stuck.length >= max) { recall(c); return; } fan(1 + (P.f.has('volley') ? 2 : 0), 0.22, (o) => fly(c, c.dir + o, 620, hitOf(c, 1.65, { push: 90, poise: 16, stop: 2 }), { look: 'spear', life: 0.55, r: 7, onEnd: (gg, s) => { gg.stuck.push({ x: s.x, y: s.y, t: 12, dir: Math.atan2(s.vy, s.vx) }); if (gg.stuck.length > max + 3) gg.stuck.shift(); } })); } }),
+  S({ id: 'hurl', name: '投げ槍', fam: 'spear', desc: '地に12秒残る槍を投げる。三本投げたら次の一手で一斉に呼び戻す。帰りも敵を貫く。', cost: 10, cd: 0.3, wind: 0.11, end: 0.36, pose: 'shoot', tags: ['shot', 'dir'], type: 'pierce', mult: 1.65, init: { pierce: 2 },
+    cast(c) { hurl(c, hitOf(c, 1.65, { push: 90, poise: 16, stop: 2 }), hitOf(c, 2.4, { push: 70, poise: 20 })); } }),
   S({ id: 'vault', name: '跳び退き突き', fam: 'spear', desc: '後ろへ跳び退きながら、前の敵を突き散らす。跳ぶ間は攻撃を受けない。', cost: 12, cd: 2, wind: 0.05, end: 0.36, pose: 'attack', tags: ['melee', 'move', 'dir'], type: 'pierce', mult: 1.9,
     begin(c) { c.g.dash(c.dir + Math.PI, 430, 0.24, 0.24, 16); },
     cast(c) { const { g, P } = c; strike(g, arc(c.x, c.y, c.dir, 84 * P.area, 1.5), hitOf(c, 1.9, { push: 200, poise: 30, slow: 1.2 })); g.fx({ k: 'cone', art: 'vault', x: c.x, y: c.y, a: c.dir, r: 84 * P.area, type: P.type }); } }),
@@ -415,14 +415,6 @@ function riposteBlow(c: Cast): void {
   strike(g, circle(h.x, h.y, 66 * P.area), hitOf(c, 4.8, { push: 200, poise: 80, stop: 5 }));
   g.fx({ k: 'whirl', art: 'riposteBlow', x: h.x, y: h.y, a: c.dir, r: 66 * P.area, type: P.type });
   if (P.f.has('mirror') && !c.repeat) g.relics.retinue.cover(c);
-}
-function recall(c: Cast): void {
-  const { g } = c;
-  for (const s of g.stuck.splice(0)) {
-    g.fx({ k: 'pullout', art: 'recall', x: s.x, y: s.y });
-    const a = Math.atan2(c.y - s.y, c.x - s.x), d = hypot(c.x - s.x, c.y - s.y);
-    g.shoot({ team: 'hero', x: s.x, y: s.y, z: 12, vx: Math.cos(a) * 760, vy: Math.sin(a) * 760, r: 9, hit: hitOf(c, 2.4, { push: 70, poise: 20, stop: 2 }), life: d / 760 + 0.02, pierce: 99, chain: 0, ret: false, look: 'spear', home: 0, through: true });
-  }
 }
 
 export const SKILLS: Record<string, Skill> = Object.fromEntries(LIST.map((s) => [s.id, s]));

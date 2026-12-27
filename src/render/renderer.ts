@@ -19,6 +19,7 @@ import { rebound } from '../game/ballistics';
 import { siegeLines, wetGround } from './siege';
 import { traces } from './traces';
 import { furrow, pitCel } from './earth-art';
+import { crossing } from '../game/javelins';
 import { shieldFacing } from '../game/shield';
 import { bierCel, mirrorCel, coinCel } from './retinue-art';
 import { ironCel, ironRing } from './iron-art';
@@ -851,8 +852,17 @@ export class Renderer {
       }
       this.blob(x, y, 5, 0.35); this.stamp(flyCel(l.look, 'fire', Math.atan2(l.y1 - l.y0, l.x1 - l.x0) + cam.angle, l.t), x, y, z);
     }
-    for (const s of g.stuck) this.stamp(stuckCel(s.dir + cam.angle), s.x, s.y, 0, Math.min(1, s.t));
-    void time;
+    if (g.stuck.length) {
+      let aim;
+      if (g.family() === 'spear' && g.params.some(p => p?.f.has('warp'))) {
+        const p = g.aimPoint(g.lastIntent.ax, g.lastIntent.ay, 340);
+        aim = crossing(g, p.x, p.y);
+      }
+      for (const s of g.stuck) {
+        this.stamp(stuckCel(s.dir + cam.angle), s.x, s.y, 0, Math.min(1, s.t));
+        if (s === aim) this.stamp(coinCel(1), s.x - Math.cos(s.dir) * 13, s.y - Math.sin(s.dir) * 13, 31 + 2 * Math.sin(time * 6));
+      }
+    }
   }
   private blob(x: number, y: number, r: number, a: number): void { const t = dotEllipse(r, r / 2), p = this.cam.toScreen(x, y), k = this.cam.zoom, ctx = this.post.scene; ctx.globalAlpha = a; t.draw(ctx, p.x - (t.width / 2) * k, p.y - (t.height / 2) * k, t.width * k, t.height * k); ctx.globalAlpha = 1; }
 

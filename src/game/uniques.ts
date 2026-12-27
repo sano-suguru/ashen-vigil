@@ -37,9 +37,9 @@ const LIST: Unique[] = [
   U({ id: 'hoarse', name: '援軍なき角笛', kind: 'amulet', base: 'charm', skill: 'warcry', text: '「雄叫び」に左右から歩兵の影が応じる。角笛の主の前を横切って、敵の列を割る。', lore: '返事が来たのは、砦が落ちた翌朝だった。', stats: [['hp', 30], ['poise', 20]], tweak: P => { f(P, 'horn'); P.cd *= 0.75; }, from: 5 }),
   // ───── 槍
   U({ id: 'hedge', name: '千茨のパイク', kind: 'weapon', base: 'spear', skill: 'flurry', text: '「乱れ突き」の先に茨の柵を残す。抜けようとする敵に刺さり、血を流させる。', lore: '列の最後の一人が、列のまま立っていた。', stats: [['pierce', 25], ['speed', 5]], tweak: P => f(P, 'hedge'), from: 6 }),
-  U({ id: 'tether', name: '槍呼びの手甲', kind: 'hands', base: 'gauntlets', skill: 'hurl', text: '「投げ槍」が一度に三本飛び、手元の槍が六本まで増える。', lore: '投げた者より、槍の方が帰りたがった。', stats: [['pierce', 18], ['shot', 15]], tweak: (P) => { f(P, 'volley'); P.n += 3; }, from: 5 }),
+  U({ id: 'tether', name: '槍呼びの手甲', kind: 'hands', base: 'gauntlets', skill: 'hurl', text: '「投げ槍」を三本ずつ放つ。六本投げたら、次は狙った一点に集め、束にして手元へ引き戻す。束は盾を貫く。', lore: '投げた者より、槍の方が帰りたがった。', stats: [['pierce', 18], ['shot', 15]], tweak: P => f(P, 'tether'), from: 5 }),
   U({ id: 'longnail', name: '棺貫き', kind: 'weapon', base: 'spear', skill: 'pierce', text: '「貫き」で遠くの敵まで縫い止める。釘が抜けるとき、その穴の周りも打つ。', lore: '蓋を閉じるには、長すぎた。', stats: [['pierce', 30]], tweak: P => { P.area *= 1.7; P.root += 1.3; }, flags: { staple: 1 }, exclude: ['spit'], from: 24 }),
-  U({ id: 'heel', name: '鳥影の靴', kind: 'feet', base: 'boots', skill: 'vault', text: '「跳び退き突き」で左右に矢じりを飛ばす。着地後すぐに跳び直せる。', lore: '地に着いた跡がない。', stats: [['move', 6], ['crit', 6]], tweak: P => { P.cd = 0.45; f(P, 'wings'); }, from: 18 }),
+  U({ id: 'heel', name: '鳥影の靴', kind: 'feet', base: 'boots', skill: 'vault', text: '「跳び退き突き」で左右に羽根を放つ。着地時に狙った所で交差し、同じ敵に両方が当たると、すぐに跳び直せる。', lore: '地に着いた跡がない。', stats: [['move', 6], ['crit', 6]], tweak: P => { P.cd = 1.65; f(P, 'wings'); }, from: 18 }),
   // ───── 鈍器
   U({ id: 'clapper', name: '鐘守りの大槌', kind: 'weapon', base: 'mace', skill: 'toll', text: '「鐘鳴らし」の中心に鐘の舌が3秒残る。通常攻撃で打つと振り子のように往復し、帰りに敵をさらう。', lore: '沈んだ鐘の中で、いまも揺れている。', stats: [['blunt', 28], ['holy', 12]], tweak: P => f(P, 'tongue'), from: 8, boss: 'toller' }),
   U({ id: 'marrow', name: '髄啜りの手甲', kind: 'hands', base: 'gauntlets', skill: 'break', text: '「骨割り」で爆ぜた敵から骨髄を三片まで抜く。一片で一撃を半減。6秒後に余った一片につき体力を2%回復。', lore: '巨人の骨にも、歯形があった。', stats: [['blunt', 16], ['taint', 18]], tweak: P => f(P, 'marrow'), from: 17, boss: 'bones' }),
