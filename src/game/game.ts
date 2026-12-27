@@ -22,7 +22,7 @@ import { makeFoe, updateFoes, wakePack } from './foe-ai';
 import { FOES, OMENS } from './foes';
 import { Flow } from './flow';
 import { SKILLS, type Params, type Tag } from './skills';
-import { familyOf, makeItem, SLOTS } from './gear';
+import { familyOf, makeItem, materialsOf, plain, SLOTS } from './gear';
 import { xpNeed, LEVEL_CAP, HARDNESS, DEPTH, foeDmg } from './scale';
 import { DAY_LEN, DUSK, HORDE_AT, MIDNIGHT, darkness } from './clock';
 import { updateBase, paintStruct, rescale, BUILD_REACH } from './base';
@@ -913,12 +913,19 @@ export class Game {
     this.items.push(it);
     if (this.items.length > 60) {
       let oldest: Item | null = null;
-      for (const q of this.items) if (!q.lock && !q.rank && !q.virtues.length && !q.taint && !q.forged && q.reworked === undefined &&
+      for (const q of this.items) if (plain(q) &&
         (q.level < this.level || q.seen) && (!oldest || q.level < oldest.level || q.level === oldest.level && q.id < oldest.id)) oldest = q;
       if (oldest) this.salvage(oldest);
     }
   }
-  salvage(it: Item): void { const i = this.items.indexOf(it); if (i < 0 || it.lock) return; this.items.splice(i, 1); if (it.taint) this.taints.push(it.taint); const n = [1, 3, 8, 24][it.rank]; this.store.dust += n; if (it.rank > 0) this.store.iron += it.rank; }
+  salvage(it: Item): void {
+    const i = this.items.indexOf(it);
+    if (i < 0 || it.lock) return;
+    this.items.splice(i, 1);
+    if (it.taint) this.taints.push(it.taint);
+    const { dust, iron } = materialsOf(it);
+    this.store.dust += dust; this.store.iron += iron;
+  }
   equip(it: Item, slot?: SlotName): void {
     const to = slot ?? SLOTS.find((s) => s.kind === it.kind && !this.gear[s.slot])?.slot ?? SLOTS.find((s) => s.kind === it.kind)!.slot, i = this.items.indexOf(it);
     if (i < 0 || !SLOTS.some(s => s.slot === to && s.kind === it.kind)) return;

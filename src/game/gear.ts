@@ -146,14 +146,24 @@ export function baseStats(it: Item): [StatKey, number][] {
 }
 export const familyOf = (it: Item | undefined): Family => BASES[it?.base ?? 'sword'].fam ?? 'sword';
 /** 装備のおおよその強さ（拾い物の色分けと、自動プレイの選び方に使う）。want は伸ばしたい効果の重み。 */
-export function itemScore(it: Item, want: Partial<Record<StatKey, number>> = {}): number {
+export function itemScore(it: Item, want: Partial<Record<StatKey, number>> = {},
+  worn?: ReturnType<typeof overlaps>, skills?: readonly string[]): number {
   let s = 0;
   for (const [k, v] of [...baseStats(it), ...it.affixes]) {
     const a = AFFIXES.find((x) => x.key === k), unit = k === 'wpn' ? 1.6 : k === 'armor' ? 6 : a ? (a.lo + a.hi) / 2 + a.grow * 8 : 10;
     s += (v / unit) * (k === 'wpn' ? 5 : (want[k] ?? 1));
   }
-  for (const id of it.virtues) s += 3.5 * (want[VIRTUES[id].like] ?? 1);
-  if (it.unique) s += 5;
+  for (const id of it.virtues) {
+    if (worn?.gifts.has(id)) continue;
+    if (skills && ['mourner', 'drummer', 'exchange'].includes(id) &&
+      !skills.some(q => q === 'raise' || q === 'warden') && !worn?.gifts.has('ferry')) continue;
+    s += 3.5 * (want[VIRTUES[id].like] ?? 1);
+  }
+  if (it.unique && !worn?.relics.has(it.unique)) {
+    const skill = UNIQUES[it.unique].skill;
+    if (!skill || !skills) s += 5;
+    else if (skills.includes(skill)) s += 7;
+  }
   return s;
 }
 
@@ -185,3 +195,11 @@ export function itemTotals(it: Item): Map<StatKey, number> {
   for (const [k, v] of [...baseStats(it), ...it.affixes]) out.set(k, (out.get(k) ?? 0) + v);
   return out;
 }
+
+export const materialsOf = (it: Item) => ({ dust: [1, 3, 8, 24][it.rank], iron: it.rank });
+
+/** 鍛えた品と三つの細工を持つ品は必ず一つずつ選ぶ。固有品は分解の前に品名を確かめる。 */
+export const selectable = (it: Item): boolean => !it.lock && !it.taint && !it.unique;
+export const untouched = (it: Item): boolean => selectable(it) && !it.forged && it.reworked === undefined && it.virtues.length < 3;
+export const plain = (it: Item): boolean => untouched(it) && it.rank === 0 && !it.virtues.length;
+export const inspected = (it: Item): boolean => untouched(it) && !!it.seen && it.rank === 1;

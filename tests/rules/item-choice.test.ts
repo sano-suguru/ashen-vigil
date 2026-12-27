@@ -2,7 +2,7 @@ import { test, expect } from 'vitest';
 import { arena, learn, wear } from '../helpers/game';
 import { UNIQUES } from '../../src/game/uniques';
 import { VIRTUES } from '../../src/game/properties';
-import { baseStats, compareItems, itemTotals, makeItem, overlaps } from '../../src/game/gear';
+import { baseStats, compareItems, plain, inspected, materialsOf, itemScore, itemTotals, makeItem, overlaps } from '../../src/game/gear';
 
 test.each(Object.values(UNIQUES).filter(u => u.kind === 'ring'))('$nameを両方の指に着ける。数値は足し、専用の振る舞いは一つ', u => {
   const g = arena();
@@ -42,4 +42,38 @@ test('装備の比較は基礎値と追加分を合算する。無くなる数�
   expect(after.get('armor')! - before.get('armor')!).toBeCloseTo(3);
   expect(after.get('armor')).toBeCloseTo(baseStats(b).find(([k]) => k === 'armor')![1] + 16);
   expect(itemTotals(a).get('crit')).toBe(4);
+});
+
+test('自動で選ぶ時にも未習得の技や既に働く細工を二重に評価しない', () => {
+  const g = arena();
+  const glove = makeItem(g.rng, { level: 3, unique: 'poacher', source: 'smith' });
+  expect(itemScore(glove, {}, undefined, ['volley'])).toEqual(itemScore({ ...glove, unique: undefined }));
+  expect(itemScore(glove, {}, undefined, ['snare'])).toBeGreaterThan(itemScore({ ...glove, unique: undefined }));
+  const ring = makeItem(g.rng, { level: 12, rank: 2, base: 'ring' });
+  ring.virtues = ['tally', 'echo'];
+  const current = overlaps({ ring2: ring });
+  expect(itemScore(ring, {}, current)).toEqual(itemScore({ ...ring, virtues: [] }));
+  expect(itemScore({ ...ring, virtues: ['bite', 'echo'] }, {}, current)).toBeGreaterThan(itemScore(ring, {}, current));
+});
+
+test('並の掘り出し物と鍛えた品をまとめて選ばない。分解した時に戻る鉄と残滓は見積もりどおり', () => {
+  const g = arena();
+  const good = makeItem(g.rng, { level: 6, rank: 1, base: 'bow' });
+  const lucky = { ...good, rank: 0, seen: true };
+  expect(plain(lucky)).toBe(false);
+  expect(inspected(lucky)).toBe(false);
+  expect(inspected(good)).toBe(false);
+  good.seen = true;
+  expect(inspected(good)).toBe(true);
+  for (const change of [{ reworked: 0 }, { forged: 1 }, { lock: true }, { taint: 'sour' }, { unique: 'murder' }, { virtues: ['hound', 'relay', 'fork'] }]) {
+    expect(inspected({ ...good, ...change })).toBe(false);
+  }
+  for (const rank of [0, 1, 2, 3]) {
+    const it = { ...good, rank };
+    const old = { ...g.store };
+    g.addItem(it); g.salvage(it);
+    const { dust, iron } = materialsOf(it);
+    expect(g.store.dust).toBe(old.dust + dust);
+    expect(g.store.iron).toBe(old.iron + iron);
+  }
 });

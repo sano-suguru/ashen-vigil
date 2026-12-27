@@ -7,7 +7,7 @@ import { inShape } from '../../src/game/combat';
 import { SKILLS } from '../../src/game/skills';
 import { skillReady } from '../../src/game/hero';
 import { WEAPONS } from '../../src/game/weapons';
-import { itemScore, SLOTS, familyOf } from '../../src/game/gear';
+import { itemScore, overlaps, SLOTS, familyOf } from '../../src/game/gear';
 import { TALENT_LIST, TALENTS, canTake } from '../../src/game/talents';
 import { knows, setSkill, skillSlots } from '../../src/game/learn';
 import { spotShown, flagOf } from '../../src/game/spots';
@@ -60,27 +60,28 @@ export class Bot {
       g.talents[t.id] = (g.talents[t.id] ?? 0) + 1; g.points--;
     }
     const wary = Math.min(3, this.falls) * 0.6, want = wary ? { ...plan.want, hp: (plan.want.hp ?? 1) + wary, armor: (plan.want.armor ?? 1) + wary, resist: (plan.want.resist ?? 1) + wary } : plan.want;
-    const value = (it: Item): number => {
-      let v = itemScore(it, want);
-      if (it.unique) v += plan.skills.some(s => uniqueSkill(it) === s) ? 14 : 0;
-      return v;
-    };
+    // まだ覚えていない技や、別の部位で既に得ている働きを、強さに二重に足さない。
+    const skills = plan.skills.filter(id => knows(g, id)).slice(0, skillSlots(g.level));
     for (const { slot, kind } of SLOTS) {
-      const pool = g.items.filter((i) => i.kind === kind && (kind !== 'weapon' || familyOf(i) === plan.fam));
-      const best = pool.sort((a, b) => value(b) - value(a))[0], cur = g.gear[slot];
-      if (best && (!cur || value(best) > value(cur) + 0.01 || (kind === 'weapon' && familyOf(cur) !== plan.fam))) g.equip(best, slot);
+      const cur = g.gear[slot], other = overlaps(g.gear, cur);
+      let best: Item | undefined, rating = cur && (kind !== 'weapon' || familyOf(cur) === plan.fam) ? itemScore(cur, want, other, skills) : -Infinity;
+      for (const it of g.items) {
+        if (it.kind !== kind || (kind === 'weapon' && familyOf(it) !== plan.fam)) continue;
+        const v = itemScore(it, want, other, skills);
+        if (v > rating + 0.01) { best = it; rating = v; }
+      }
+      if (best) g.equip(best, slot);
     }
     // 同じ計画のまま最後まで通す。実際に袋に集まった品から選び、下取りは着替えを済ませた後。
     if (g.items.length > 72) {
       const spare = g.items.filter(i => !i.lock && !i.unique && !i.taint && !i.forged && i.reworked === undefined);
-      const ratings = new Map(spare.map(i => [i, value(i)]));
+      const ratings = new Map(spare.map(i => [i, itemScore(i, want, undefined, skills)]));
       spare.sort((a, b) => ratings.get(a)! - ratings.get(b)!);
       for (const it of spare.slice(0, Math.max(0, spare.length - 26))) g.salvage(it);
     }
     let n = 0;
-    for (const id of plan.skills) {
-      if (n >= skillSlots(g.level)) break;
-      if (!knows(g, id)) continue;
+    for (const id of skills) {
+      if (SKILLS[id].fam in WEAPONS && SKILLS[id].fam !== g.family()) continue;
       if (g.skillBar[n]?.id !== id) setSkill(g, n, id);
       n++;
     }
@@ -241,9 +242,7 @@ export class Bot {
     return [...wards, ...g.zone.spots.filter((s) => !m?.wait?.(g, s.id) && !['npc', 'note', 'trade', 'gate', 'rest', 'remains'].includes(s.kind) && spotShown(g, s) && !g.flags[flagOf(g, s)] && !(s.kind === 'post' && g.flags[`post:${s.data}`] === 1)).map((s) => ({ x: s.x, y: s.y, id: s.id }))];
   }
 }
-const uniqueSkill = (it: Item): string | undefined => (it.unique ? UNIQUES[it.unique].skill : undefined);
 import { mechOf } from '../../src/game/mechanisms';
-import { UNIQUES } from '../../src/game/uniques';
 void TALENTS;
 
 const D = (id: string, name: string, origin: Plan['origin'], fam: Plan['fam'], skills: Plan['skills'], lines: string[], want: Plan['want'], range?: number): Plan => ({ id, name, origin, fam, skills, lines, want, ...(range ? { range } : {}) });
@@ -255,7 +254,7 @@ export const PLANS: readonly Plan[] = [
   D('breaker', '崩し', 'sexton', 'mace', ['crush', 'break', 'toll', 'tremor', 'nova', 'raise'], ['weight', 'blade', 'bone'], { blunt: 2, poiseDmg: 2.2, armor: 1.5, hp: 1.6, dmg: 2, leech: 1.4 }),
   D('archer', '遠矢', 'hunter', 'bow', ['volley', 'longshot', 'snare', 'rain', 'shadow', 'smite'], ['string', 'wind', 'bone'], { pierce: 2, shot: 2, crit: 1.8, critDmg: 1.6, speed: 1.6, dmg: 2, hp: 1.4 }),
   D('lantern', '巡る灯', 'cleanser', 'rite', ['orbit', 'sending', 'nova', 'knell', 'smite', 'aegis'], ['light', 'wind', 'bone'], { holy: 2, rite: 2, area: 1.6, spiritRegen: 1.6, dmg: 2, hp: 1.4, cdr: 1.5 }, 90),
-  D('pyre', '火と油', 'herbalist', 'rite', ['torch', 'oil', 'firewalk', 'keg', 'smoke', 'leap'], ['ash', 'bone', 'wind'], { fire: 2.2, burn: 2, area: 1.6, dmg: 2, spirit: 1.4, spiritRegen: 1.8, hp: 1.4 }, 110),
+  D('pyre', '火と油', 'herbalist', 'rite', ['torch', 'oil', 'firewalk', 'keg', 'smoke', 'sending'], ['ash', 'bone', 'wind'], { fire: 2.2, burn: 2, area: 1.6, dmg: 2, spirit: 1.4, spiritRegen: 1.8, hp: 1.4 }, 110),
   D('choir', '骸起こし', 'sexton', 'mace', ['raise', 'mire', 'corpseburst', 'bones', 'warden', 'crush'], ['rot', 'bone', 'light'], { taint: 2, ally: 2.4, hp: 1.8, regen: 1.8, dmg: 1.6, armor: 1.2, heal: 1.2 }, 100),
   D('blood', '血の槍', 'hunter', 'bow', ['lance', 'bones', 'shroud', 'shadow', 'nova', 'mire'], ['rot', 'bone', 'string'], { taint: 2.2, hp: 2, regen: 2, leech: 2, dmg: 2, shot: 1.6, heal: 1.4 }, 170),
 ];
