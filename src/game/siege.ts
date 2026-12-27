@@ -3,12 +3,17 @@ import type { Game } from './game';
 import type { Body, Foe, Structure } from './types';
 import type { Horde } from './hordes';
 import { armed } from './kindling';
+import { solid } from './alchemy';
+import { runOn } from './earth';
 import { GIANTS } from './giants';
 import { inShape, line } from './combat';
 import { hypot } from '../core/math';
 
 type Sack = { bearer: Foe; left: number };
-type Pool = { x: number; y: number; r: number; t: number };
+type Pool = {
+  x: number; y: number; r: number; t: number;
+  current?: { dx: number; dy: number; left: number };
+};
 type Chain = { miner: Foe; target: Structure; t: number };
 type Dirge = { organ: Foe; corpse: Body; t: number };
 
@@ -50,6 +55,60 @@ function harvest(g: Game, h: Horde, q: Siege, dt: number) {
   });
 }
 
+/** 押し出した水は門を通る。弩の太矢を止める壁は水も止める。
+ * 落とした水溜まりと流れて来る水は同じ火を二度消せない。 */
+function surge(g: Game, p: Pool, dt: number): void {
+  const c = p.current;
+  if (!c || p.t <= 0.28) return;
+  const speed = p.r >= 40 ? 149 : 181;
+  let flow = Math.min(c.left, speed * Math.min(dt, p.t - 0.28));
+  // 広い扇でも中心は一つ。斜めの壁や一枚だけの柵で止められるようにする。
+  while (flow > 0) {
+    const d = Math.min(3, flow);
+    const x = p.x + c.dx * d, y = p.y + c.dy * d;
+    if (solid(g, x, y)) {
+      g.fx({ k: 'splash', x: p.x, y: p.y, r: p.r * 0.79 });
+      break;
+    }
+    p.x = x; p.y = y; c.left -= d; flow -= d;
+    if (flow <= 0 && c.left > 0.001) return;
+  }
+  delete p.current;
+}
+
+function floatPool(g: Game, h: Horde, q: Siege, f: Foe, r: number): void {
+  const p: Pool = { x: f.x, y: f.y, t: 0, r };
+  const d = hypot(h.x - f.x, h.y - f.y);
+  if (d >= 220 && !(f.cds.current > 0) && !q.pools.some(a => a.current && hypot(a.x - f.x, a.y - f.y) < 134)) {
+    // 勢いをつけてから出す。途中で担い手を倒しても来る。
+    f.cds.current = 7;
+    p.current = { dx: (h.x - f.x) / d, dy: (h.y - f.y) / d, left: Math.min(f.kind === 'keel' ? 412 : 332, d - 48) };
+    if (!q.warned) { q.warned = true; g.note('水が来る。蛭は水の上を滑る。', 'warn'); }
+  }
+  if (q.pools.length >= 18) {
+    const i = q.pools.findIndex(a => !a.current);
+    if (i < 0) return;
+    q.pools.splice(i, 1);
+  }
+  q.pools.push(p);
+  g.fx({ k: 'splash', x: f.x, y: f.y, r: r * 0.6, text: p.current ? 'surge' : undefined });
+}
+
+function carry(p: Pool, f: Foe): void {
+  const c = p.current;
+  if (!c || p.t < 0.28 || f.state !== 'chase') return;
+  // 蛭の横方向の速度や押し戻す一撃を打ち消さない。二つの波の重なりでも加速には上限を置く。
+  const speed = f.vx * c.dx + f.vy * c.dy;
+  if (speed >= 76 || speed < -26) return;
+  f.vx += (76 - speed) * c.dx;
+  f.vy += (76 - speed) * c.dy;
+}
+
+export function wetPath(g: Game, p: Pool, x: number, y: number): boolean {
+  const d = hypot(x - p.x, y - p.y);
+  return runOn(g, p.x, p.y, Math.atan2(y - p.y, x - p.x), d) >= d;
+}
+
 function tide(g: Game, h: Horde, q: Siege, dt: number) {
   // 水を運ぶ者が通った跡を蛭が伝う。火をぶつければ相殺し、本人も火傷を消せる。
   for (const f of g.foes) if (f.horde && (f.kind === 'keel' || f.kind === 'stilt') && f.hp > 0 && f.moving &&
@@ -57,20 +116,20 @@ function tide(g: Game, h: Horde, q: Siege, dt: number) {
     const r = f.kind === 'keel' ? 46 : 27;
     f.cds.spill = f.kind === 'keel' ? 0.91 : 0.69;
     if (q.pools.some(p => p.r >= r && hypot(p.x - f.x, p.y - f.y) < r)) continue;
-    q.pools.push({ x: f.x, y: f.y, r, t: 0 });
-    if (q.pools.length > 18) q.pools.shift();
-    g.fx({ k: 'splash', x: f.x, y: f.y, r: r * 0.6 });
+    floatPool(g, h, q, f, r);
   }
   const hero = g.hero;
   q.pools = q.pools.filter(p => {
     if ((p.t += dt) > WET) return false;
-    if (hypot(p.x - hero.x, p.y - hero.y) <= p.r) hero.statuses.burn = 0;
-    const fire = g.patches.find(a => a.kind === 'fire' && a.t < a.life && hypot(p.x - a.x, p.y - a.y) <= p.r + a.r * 0.67);
+    surge(g, p, dt);
+    if (hypot(p.x - hero.x, p.y - hero.y) <= p.r && wetPath(g, p, hero.x, hero.y)) hero.statuses.burn = 0;
+    const fire = g.patches.find(a => a.kind === 'fire' && a.t < a.life && hypot(p.x - a.x, p.y - a.y) <= p.r + a.r * 0.67 && wetPath(g, p, a.x, a.y));
     if (fire) {
       fire.life = fire.t; g.fx({ k: 'douse', x: fire.x, y: fire.y, r: fire.r });
       return false;
     }
-    for (const f of g.foesNear(p.x, p.y, p.r)) if (f.kind === 'leech' && f.hp > 0) {
+    for (const f of g.foesNear(p.x, p.y, p.r)) if (f.kind === 'leech' && f.hp > 0 && hypot(p.x - f.x, p.y - f.y) <= p.r && wetPath(g, p, f.x, f.y)) {
+      carry(p, f);
       f.k = Math.max(f.k, 0.46);
       f.burnT = f.slow = 0;
     }

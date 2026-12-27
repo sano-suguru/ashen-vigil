@@ -73,8 +73,13 @@ function pickTarget(g: Game, f: Foe): void {
     // 月の獣は生者の匂いを追う。灯の周囲で引き回せるが、遠くへ逃げ続けると灯へ戻る。
     const hunt = g.horde.kind === 'hunt' && (f.kind === 'werewolf' || f.kind === 'dog')
       && h.dead <= 0 && hypot(h.x - g.horde.x, h.y - g.horde.y) < 300;
-    const see = hunt ? 440 : FOES[f.kind].walls === 'break' ? 60 : 150;
-    if (bd > see) best = g.horde;
+    // 灯の外から射る者には、矢の届く弓兵が応じる。遮蔽物へ退いた相手に釣られて列を外れない。
+    const def = FOES[f.kind];
+    const fire = best === h && bd > 150 && bd <= 330 && def.ai === 'ranged' &&
+      hypot(h.x - g.horde.x, h.y - g.horde.y) < 356 && def.moves.some(m => m.max >= bd - h.r && m.min <= bd) &&
+      g.zone.sees(f.x, f.y, h.x, h.y);
+    const see = hunt ? 440 : def.walls === 'break' ? 60 : 150;
+    if (bd > see && !fire) best = g.horde;
     let near: Structure | null = null, nd = 1e9;
     for (const b of g.structsNear(f.x, f.y, 60)) { const d = hypot(b.x - f.x, b.y - f.y) - b.r - f.r; if (d < nd && b.kind !== 'spikes' && b.hp > 0) { nd = d; near = b; } }
     // 行く手を壁に塞がれたら、その壁を壊す。

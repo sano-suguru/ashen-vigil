@@ -66,6 +66,7 @@ const CUES: Record<string, Cue | readonly Cue[]> = {
   watchshot: ['watch_bow', 0.58, 0.15], ensnare: ['net', 0.62, 0.26], sanctuary: ['clapper', 0.71, 0.4],
   downwind: ['crosswind', 0.9, 2.1],
   joint: ['string_snap', 0.87, 0.12], sickle: ['grain_cut', 0.7, 0.19], gnaw: ['skitter', 0.55, 0.14],
+  douse: ['quench', 0.66, 0.39],
   towline: ['tension', 0.76, 0.15], pipes: ['air_pipe', 0.81, 0.21], splash: ['keel_step', 0.51, 0.22],
   vow: ['bell_strike', 0.27, 0.39], censer: ['chains_step', 0.88, 0.23], bolt_release: ['bolt_release', 0.69, 0.12],
   phantom: ['march', 0.66, 0.22], plant: ['thrust', 0.31, 0.1], crows: [['wings', 0.92, 0.29], ['crow_caw', 0.33, 1.5]],
@@ -137,6 +138,7 @@ export class Cues {
         this.play(e.text, [e.text === 'belllow' ? 'bell_low' : e.text === 'bellcrack' ? 'bell_split' : 'bell_thin', 0.64, 0.23], now, o);
         continue;
       }
+      if (e.k === 'splash' && e.text === 'surge') { this.play('surge', ['bow_wave', 0.81, 0.48], now, o); continue; }
       if (e.k === 'crank') { this.play('crank', ['creak', 0.45, 0.88], now, o); continue; }
       if (e.k === 'hurt' && e.text === 'shield') { this.play('hurt', ['hurt', 0.3, 0.15], now, o); continue; }
       if (e.k === 'footfall') {

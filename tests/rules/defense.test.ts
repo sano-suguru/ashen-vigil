@@ -266,3 +266,31 @@ test.each(['gate', 'palisade', 'wall'] as const)('弩の前に%sを置いた時�
   run(g, 25);
   expect(target.hp < target.max).toBe(k === 'gate');
 });
+
+test('弓兵は灯を守る主人公と撃ち合う。森の向こうや街道の先までは追わない', () => {
+  for (const where of ['near', 'blocked', 'away']) {
+    const g = yard();
+    if (where === 'away') g.hero.y += 391;
+    const f = foe(g, 'archer', 286);
+    f.horde = true; f.think = 0;
+    if (where === 'blocked') g.zone.nav[g.zone.cellOf(C + 161, C)] = SOLID;
+    run(g, 2);
+    expect(f.tgt === g.hero, where).toBe(where === 'near');
+    expect(f.tgt === g.horde, where).toBe(where !== 'near');
+  }
+});
+
+test('同じ配置へ一射。石壁・バウンド・分裂の三つがそろえば、角から両脇の敵を拾える', () => {
+  const shoot = (wall: boolean, virtues: string[]) => {
+    const g = yard(false);
+    wear(g, 'bow', 'weapon', { virtues, make: 0 });
+    if (wall) place(g, 'wall', 196, 74, Math.PI / 2);
+    const marks = [[140, 151], [121, 65], [152, 83]].map(([x, y]) => dummy(g, 'zombie', x, y));
+    run(g, 85, i => ({ ax: C + 235 * Math.cos(0.395), ay: C + 235 * Math.sin(0.395), attack: i === 0 }));
+    expect(g.shots.length).toBe(0);
+    return marks.map(f => f.hp < f.max);
+  };
+  expect(shoot(false, ['bank', 'fork'])).toEqual([false, false, false]);
+  expect(shoot(true, ['bank'])).toEqual([false, false, true]);
+  expect(shoot(true, ['bank', 'fork'])).toEqual([true, true, true]);
+});

@@ -58,6 +58,12 @@ export function reinforcements(g: Game, id: string, lv: number): Company[] {
 /** 道は予告どおりに。二手に分かれる時も、予告に無かった出口からは来ない。 */
 export function entry(kind: string, roads: number[], wave: number, unit: string, j: number): number {
   switch (kind) {
+    case 'harvest':
+      // 隊列の一歩外を走る鼠に陣を開かせ、反対から来た落穂拾いが袋を開ける。
+      return roads[(wave + (unit === 'rat' ? 1 : 0)) % roads.length];
+    case 'shoal':
+      // 水を押す者と蛭は同じ道から。脇の道が開くと、飛ぶものと屍者が陸から来る。
+      return roads[unit === 'boglight' || unit === 'zombie' ? roads.length - 1 : 0];
     case 'archers': // 弓兵の列へ出た時、もう一方から歩兵が灯まで通る。
       return roads[(wave + (unit === 'archer' || unit === 'pavise' ? 0 : 1)) % roads.length];
     case 'hunt':
@@ -71,6 +77,14 @@ export function entry(kind: string, roads: number[], wave: number, unit: string,
 /** 散る屍者、束で突っ込む獣、車輪を先に出す攻城の列。時差は道を歩く秒数に合わせる。 */
 export function delay(kind: string, unit: string, j: number): number {
   switch (kind) {
+    case 'harvest':
+      if (unit === 'rat') return 4.1 + Math.floor(j / 8) * 1.2 + (j % 8)*0.051;
+      if (unit === 'pavise' || unit === 'harrow') return j*0.036;
+      return j*0.094;
+    case 'shoal':
+      if (unit === 'leech') return 0.4 + (j % 6) * 0.11;
+      if (unit === 'stilt' || unit === 'keel') return j * 0.033;
+      return j * 0.12;
     case 'breakers': return j * 0.12 + (unit === 'cart' || unit === 'rammer' ? 0 : 3.7);
     case 'archers': return j * 0.1 + (unit === 'archer' || unit === 'pavise' ? 0 : 4);
     case 'dogs': return Math.floor(j / 7) * 1.6 + j % 7 * 0.05;

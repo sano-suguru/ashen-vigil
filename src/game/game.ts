@@ -363,7 +363,7 @@ export class Game {
     for (const f of this.foes) if (f.horde) { f.state = 'dead'; if (won === false) this.fx({ k: 'vanish', x: f.x, y: f.y }); }
     if (won) { this.tally.hordes++; rewardHorde(this, hd, plan); } else {
       for (const b of this.structs) { if (b.hp <= 0) continue; b.hp = Math.max(0, b.hp - b.max * this.rng.range(0.35, 0.8)); if (b.hp <= 0) this.unpaint(b); }
-      this.note('灯が倒れた。壊された物は、直せる。', 'warn');
+      this.note('灯が消えた。壊れた施設は修理できる。', 'warn');
       this.fx({ k: 'hordelost', x: hd.x, y: hd.y });
     }
     if (this.time < DAY_LEN - 40) this.time = DAY_LEN - 40; // 退けたら夜明けが近い
@@ -371,8 +371,9 @@ export class Game {
   }
   hurtLamp(d: number, f?: Foe): void {
     const hd = this.horde;
-    if (!hd) return;
-    if (f && hd.hp > 0) hd.record.damage[f.kind] = (hd.record.damage[f.kind] ?? 0) + Math.min(d, hd.hp);
+    if (!hd || hd.hp <= 0 || d <= 0) return;
+    d = Math.min(d, hd.hp);
+    if (f) hd.record.damage[f.kind] = (hd.record.damage[f.kind] ?? 0) + d;
     hd.hp -= d;
     this.fx({ k: 'lamphit', x: hd.x, y: hd.y, n: d, text: f?.kind, id: f?.id });
   }
@@ -710,7 +711,7 @@ export class Game {
     h.hp = this.stats.hp; h.spirit = this.stats.spirit; h.flasks = this.stats.flask; h.ghost = 2; h.dead = 0; h.ward = 0;
     if (this.zone.id === 'home') {
       // 大群のさなかは、門で起き上がって戦い続ける。代わりに灯が傷つく。倒れている間に済んだ大群の報いは、足元に残る。
-      const p = this.zone.mark('in'); h.x = p.x; h.y = p.y; if (horde) { horde.hp -= horde.max * 0.22; horde.record.deaths++; } h.statuses = { slow: 0, burn: 0, burnDps: 0, rot: 0, rotDps: 0, root: 0 };
+      const p = this.zone.mark('in'); h.x = p.x; h.y = p.y; if (horde) { horde.hp = Math.max(0, horde.hp - horde.max * 0.22); horde.record.deaths++; } h.statuses = { slow: 0, burn: 0, burnDps: 0, rot: 0, rotDps: 0, root: 0 };
     } else this.enter('home');
     h.act = { kind: 'rise', t: 0, hitAt: 0, fired: true, freeAt: 1, dur: 1, dir: 1.57, pose: 'down', step: 0, lunge: 0, lungeT: 0 };
     this.fx({ k: 'revive', x: h.x, y: h.y });

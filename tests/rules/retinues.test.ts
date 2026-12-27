@@ -91,3 +91,26 @@ test('車や門破りの後ろを歩く者も数え、出現待ちに次の波�
   expect(h.spawnT).toBeGreaterThan(12);
   expect(h.spawnT).toBeLessThan(18);
 });
+
+test('鼠が来る道は袋を担ぐ一行の反対側。一本道の夜は予告にない道へ出さない', () => {
+  for (let wave = 0; wave < 3; wave++) {
+    const road = entry('harvest', [2, 0], wave, 'gleaner', 5);
+    expect(entry('harvest', [2, 0], wave, 'rat', 1)).toBe(road === 2 ? 0 : 2);
+    expect(entry('harvest', [1], wave, 'rat', 1)).toBe(1);
+    expect(delay('harvest', 'rat', 3)).toBeGreaterThan(delay('harvest', 'gleaner', 12));
+    expect(delay('harvest', 'rat', 10)).toBeGreaterThan(delay('harvest', 'rat', 3) + 1);
+  }
+});
+
+test('川の水と蛭は西の橋。次の寄せから屍者と迷い火は陸路を来る', () => {
+  const g = camp();
+  const h = startHorde(g, { day: 1, kind: 'shoal', roads: [1], lead: null, big: false });
+  for (const r of [1, 0, 2]) {
+    for (let w = 0; w < 3; w++) {
+      for (const k of ['stilt', 'leech', 'keel']) expect(entry(h.kind, h.roads, w, k, 0)).toBe(1);
+      for (const k of ['zombie', 'boglight']) expect(entry(h.kind, h.roads, w, k, 0)).toBe(r);
+    }
+    h.roads = nextRoads(h);
+    h.bout++;
+  }
+});

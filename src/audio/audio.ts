@@ -53,7 +53,7 @@ export type SfxName =
   | 'windlass' | 'clawbar'
   | 'mirror_crack' | 'lid' | 'coin_edge'
   | 'pendulum' | 'verdict' | 'bell_fall' | 'tempered'
-  | 'coopers_hoop' | 'backwash' | 'bellows' | 'filter' | 'sucker' | 'blood_pull'
+  | 'coopers_hoop' | 'quench' | 'bow_wave' | 'backwash' | 'bellows' | 'filter' | 'sucker' | 'blood_pull'
   | 'seal_stamp' | 'ruling' | 'spill' | 'sip' | 'brass_bowl' | 'snuff' | 'falling_glass'
   | 'relic_drop'
   | 'string_snap'
@@ -1380,6 +1380,27 @@ export class AudioEngine {
           const start = 0.01 + i * 0.079, w = 1 - i * 0.14;
           this.clang(v, start, r * (i % 2 ? 524 : 731), 0.09, 0.16 * w);
           this.noise(v, { type: 'bandpass', f0: 735 * r, f1: 176, q: 1.4, dur: 0.068, gain: 0.84 * w, start, attack: 0.003 });
+        }
+        break;
+      }
+      case 'bow_wave': {
+        // 水面が盛り上がる低音から遠くへ走る泡へ。船底が地に突き立つ重い音とは切り分ける。
+        const v = this.voice(bus, o, rv(0.15), lp);
+        this.noise(v, { type: 'lowpass', f0: 98, f1: 510, f2: 208, q: 0.71, dur: 0.88, gain: 1.55, attack: 0.22 });
+        this.noise(v, { start: 0.17, type: 'bandpass', f0: 370, f1: 1620, f2: 700, q: 0.83, dur: 0.73, gain: 0.73, attack: 0.16 });
+        for (let i = 0; i < 8; i++) {
+          const start = 0.24 + i * 0.067 + rand(0, 0.03), hz = rand(231, 620);
+          this.tone(v, { type: 'sine', start, f0: hz, f1: hz * 2.3, dur: rand(0.038, 0.067), gain: 0.087, attack: 0.009 });
+        }
+        break;
+      }
+      case 'quench': {
+        const v = this.voice(bus, o, rv(0.12), lp);
+        this.noise(v, { type: 'bandpass', f0: 416, f1: 245, q: 0.8, dur: 0.14, gain: 0.86, attack: 0.005 });
+        this.noise(v, { start: 0.022, type: 'bandpass', f0: 3900, f1: 5800, f2: 1280, q: 0.63, dur: 0.68, gain: 0.46, attack: 0.058 });
+        for (let i = 0; i < 5; i++) {
+          const start = 0.051 + i * i * 0.019;
+          this.noise(v, { start, type: 'highpass', f0: rand(850, 2000), f1: 4150, q: 0.77, dur: 0.013, gain: 0.33 - i * 0.052, attack: 0.001 });
         }
         break;
       }

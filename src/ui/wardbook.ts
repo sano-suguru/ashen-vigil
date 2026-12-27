@@ -5,6 +5,9 @@ import { FOES } from '../game/foes';
 import { el, width } from './dom';
 
 const advice: Record<string, string> = {
+  leech: '蛭を乗せた波は柵で止まる。裏に火を残し、回り込んだところで焼け。',
+  rat: '鼠が食う前に骸を使え。群れは杭で足を止めてまとめて斬れる。',
+  climber: '鎖を張った坑夫を叩くか、鎖を横切るように回避して切れ。',
   archer: '弓兵は射程に入ると歩みを止める。壁の外へ出て崩せ。',
   crow: '鴉は地上の罠を踏まない。見張り台のそばに引き寄せて斬れ。',
   wraith: '石壁も霊は通す。聖灯のすぐそばで迎え撃て。',
@@ -16,7 +19,7 @@ const advice: Record<string, string> = {
 export function wardbook(body: HTMLElement, r: DefenseRecord): void {
   const raid = hordeKind(r.kind);
   body.append(el('div', 'balance', `${r.day}日目　${raid.name}`,
-    r.won ? el('span', 'up', `灯の残り　${Math.ceil(r.hp - 1e-8)} / ${Math.round(r.max)}`) : el('span', 'down', '灯が倒れた')));
+    r.won ? el('span', 'up', `灯の残り　${Math.ceil(r.hp - 1e-8)} / ${Math.round(r.max)}`) : el('span', 'down', '灯が消えた')));
   const harm = Object.entries(r.damage).sort((a, b) => b[1] - a[1]);
   if (harm.length) {
     body.append(el('h3', '', '灯が受けた傷', el('span', 'small', '　回復分を引く前の合計')));
@@ -24,7 +27,7 @@ export function wardbook(body: HTMLElement, r: DefenseRecord): void {
       const bar = el('i', ''); width(bar, d / harm[0][1]);
       body.append(el('div', 'foe-loss', FOES[id].name, el('div', 'gash', bar), el('span', '', String(Math.round(d)))));
     }
-  } else body.append(el('h3', '', '灯まで届いた敵はいない。'));
+  } else body.append(el('h3', '', '敵の攻撃で灯は傷つかなかった。'));
   if (r.deaths) body.append(el('div', 'small down', `自分が倒れた回数　${r.deaths}　起き上がるたびに灯を22％失う。`));
   const fixtures = BUILD_KINDS.filter(k => r.fired[k] !== undefined);
   if (fixtures.length) {

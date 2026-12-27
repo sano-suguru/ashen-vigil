@@ -2,22 +2,40 @@
 import type { Camera } from './camera';
 import type { Scene } from './scene';
 import type { Siege } from '../game/siege';
-import { CHANT, TAUT, UNTIE, WET } from '../game/siege';
+import type { Game } from '../game/game';
+import { runOn } from '../game/earth';
+import { wetPath, CHANT, TAUT, UNTIE, WET } from '../game/siege';
 import { circlePts, fillPoly, project, strokePoly } from './brush';
 
-export function wetGround(q: Siege, scene: Scene, cam: Camera, px: number, time: number) {
+export function wetGround(g: Game, q: Siege, scene: Scene, cam: Camera, px: number, time: number) {
   for (const p of q.pools) {
     const live = Math.min(1, (WET - p.t) * 1.6), r = p.r * Math.min(1, 0.51 + p.t * 3.1);
     const cs = circlePts(0, 0, r);
     for (const a of cs) {
       const k = 0.95 + 0.06 * Math.sin(a.x * 0.26 + a.y * 0.11) + 0.04 * Math.cos(0.53 * a.y);
-      a.x = p.x + a.x * k; a.y = p.y + a.y * k;
+      const u = runOn(g, p.x, p.y, Math.atan2(a.y, a.x), r * k) / r;
+      a.x = p.x + a.x * u; a.y = p.y + a.y * u;
     }
     const points = project(cam, cs);
     fillPoly(scene, points, px, 35, 73, 87, live * 0.7, 0.18);
     strokePoly(scene, points, px, 120, 146, 155, live * 0.67, 5);
+    const c = p.current;
+    if (c) {
+      // 前縁に細く泡が集まり、押し出す方向を水自体が示す。
+      const lift = Math.min(1, p.t / 0.27);
+      for (let i = -5; i <= 5; i++) {
+        const side = i * 0.16, swell = Math.sqrt(1 - side * side) * (0.67 + 0.25 * lift);
+        const x = p.x + r * (c.dx * swell - c.dy * side);
+        const y = p.y + r * (c.dy * swell + c.dx * side);
+        if (!wetPath(g, p, x, y)) continue;
+        const v = cam.toScreen(x, y, lift * (1.7 + 1.7 * Math.sin(time * 8 + i * 1.4)));
+        scene.dot(v.x, v.y, px, 0.81, 0.85, 0.81, live * 0.91);
+        if (i % 3 === 0) scene.dot(v.x, v.y + px, px, 0.44, 0.61, 0.69, live * 0.86);
+      }
+    }
     for (let i = -1; i <= 1; i++) {
       const wave = Math.sin(3 * time + p.x + i * 3), x = p.x + 0.42 * r * i, y = p.y + Math.cos(i * 4) * 0.46 * r + wave;
+      if (!wetPath(g, p, x - 5 - 3 * wave, y) || !wetPath(g, p, x + 4, y)) continue;
       strokePoly(scene, project(cam, [{ x: x - 5 - 3 * wave, y }, { x: x + 4, y }]), px, 180, 199, 193, live * 0.58, 0, false);
     }
   }

@@ -57,6 +57,9 @@ test('灯に当たった分だけ記録する。倒れた回数と敗因は残�
   foeStrike(g, f, target, 30, 'cut', { spare: true });
   const left = h.hp;
   foeStrike(g, a, target, 9999, 'pierce', { spare: true });
+  expect(h.hp).toBe(0);
+  g.hurtLamp(40, f);
+  expect(h.hp).toBe(0);
   updateHorde(g, 1 / 60);
   expect(g.lastDefense).toMatchObject({ hp: 0, won: false, deaths: 1, damage: { crow: 120, archer: left } });
   expect(canSave(g)).toBe(true);

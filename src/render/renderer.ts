@@ -256,7 +256,7 @@ export class Renderer {
     pm('地面');
     this.gatherBridges(view);
     this.fx.drawGround(ctx, p.emission, cam, this.nrmK, dk);
-    if (g.horde?.siege) wetGround(g.horde.siege, this.post.scene, cam, px, v.time);
+    if (g.horde?.siege) wetGround(g, g.horde.siege, this.post.scene, cam, px, v.time);
     traces(g, this.post.scene, this.cam, px);
     this.drawPatches(g, px, v.time);
     if (!v.scenery) drawOmens(ctx, p.emission, cam, this.nrmK, dk, g.tells, { all: this.allTells, glow: this.fx.glow, hidden: (t) => this.veiled(g, t) });
