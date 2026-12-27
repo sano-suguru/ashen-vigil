@@ -70,7 +70,7 @@ const CUES: Record<string, Cue | readonly Cue[]> = {
   vow: ['bell_strike', 0.27, 0.39], censer: ['chains_step', 0.88, 0.23], bolt_release: ['bolt_release', 0.69, 0.12],
   phantom: ['march', 0.66, 0.22], plant: ['thrust', 0.31, 0.1], crows: [['wings', 0.92, 0.29], ['crow_caw', 0.33, 1.5]],
   ferry: ['crossing', 0.84, 0.5], snap: ['string_snap', 0.72, 0.11],
-  swingstart: ['swing', 0.5], sweep: ['swing', 0.7], cast: ['torch_swap', 0.35, 0.05], arrow: ['bow', 0.6, 0.04], shot: ['bow', 0.5, 0.05], dodge: ['dodge', 0.7], dash: ['dodge', 0.6], parry: ['block', 0.9], phase: ['wraith_shriek', 0.7], stagger: ['guard_break', 0.6, 0.1],
+  sweep: ['swing', 0.7], cast: ['torch_swap', 0.35, 0.05], arrow: ['bow', 0.6, 0.04], shot: ['bow', 0.5, 0.05], dodge: ['dodge', 0.7], dash: ['dodge', 0.6], parry: ['block', 0.9], phase: ['wraith_shriek', 0.7], stagger: ['guard_break', 0.6, 0.1],
   blast: [['collapse_stone', 0.5, 0.12], ['heave', 0.4, 0.1]], nova: ['bell_toll', 0.55, 0.2], ring: ['bell_toll', 0.35, 0.15], slam: ['heave', 0.8, 0.06], thud: ['heave', 0.6, 0.08], quake: ['collapse_stone', 0.6, 0.2], crack: ['collapse_stone', 0.35, 0.12], bell: ['bell_strike', 0.4, 0.2], bellfall: ['bell_strike', 0.5, 0.08], ray: ['bell_strike_dawn', 0.3, 0.06], coldray: ['bell_strike_dawn', 0.3, 0.06], starnova: ['bell_toll', 0.55, 0.2], star: ['pot_break', 0.45, 0.08], rock: ['collapse_stone', 0.45, 0.12], crackline: ['collapse_stone', 0.55, 0.15], ribrise: [['bell_toll', 0.35, 0.15], ['skeleton_rattle', 0.55, 0.12]], beam: ['bell_strike_dawn', 0.35, 0.2],
   peal: ['bell_strike', 0.4, 0.2], waxray: ['bell_strike_dawn', 0.3, 0.06], fireray: ['torch_swap', 0.4, 0.1], waxfall: ['heave', 0.4, 0.08], waxline: ['heave', 0.5, 0.15], waxburst: ['pot_break', 0.55, 0.15], waxring: ['heave', 0.5, 0.15], wash: ['dodge', 0.6, 0.15], waterline: ['dodge', 0.5, 0.15], upwell: ['dodge', 0.5, 0.08], flood: ['dodge', 0.7, 0.2], floodfar: ['dodge', 0.7, 0.2], mire: ['dodge', 0.6, 0.08], drag: ['heave', 0.5, 0.15], firering: ['torch_swap', 0.7, 0.15], pyre: ['torch_swap', 0.8, 0.2],
   sword: ['block', 0.4, 0.06], swords: ['block', 0.55, 0.15], swordring: ['block', 0.6, 0.2], ribline: ['skeleton_rattle', 0.6, 0.12], ribring: [['bell_toll', 0.35, 0.15], ['skeleton_rattle', 0.55, 0.12]], hangfall: ['heave', 0.45, 0.08],
@@ -97,6 +97,26 @@ export class Cues {
       const far = e.x || e.y ? Math.hypot(e.x - h.x, e.y - h.y) : 0;
       if (far > 700) continue;
       const o = { pan: far > 12 ? panOf(e.x, e.y) : 0, distance: far };
+      if (e.k === 'swingstart' || e.k === 'swing') {
+        const start = e.k === 'swingstart', last = e.n === 2;
+        // 引き始めと手を離す時を分ける。回避で取り消したのに矢の音が鳴らないようにする。
+        let cue: Cue | undefined;
+        if (e.text === 'ghost') cue = ['swing', 0.17];
+        else if (e.type === 'bow') cue = start ? ['wood_bend', 0.43] : [e.art === 'longdraw' ? 'bow_heavy' : 'bow', 0.51];
+        else if (e.type === 'rite') {
+          if (start && last && e.art === 'cense') cue = ['pendant', 0.54];
+          else if (!start) cue = last && (e.art === 'crook' || e.art === 'cast2') ? ['pole_drop', 0.56] : ['staff_light', last ? 0.58 : 0.42];
+        } else if (start) {
+          if (e.art === 'pike' || e.art === 'fence' || e.type === 'spear' && e.art !== 'part') cue = ['shaft', 0.56];
+          else if (e.type === 'great') cue = ['two_hand', last ? 0.69 : 0.61];
+          else if (e.type === 'mace') cue = ['maul', last ? 0.63 : 0.56];
+          else cue = ['swing', e.art === 'press' ? 0.18 : 0.48];
+        } else if (e.art === 'press' || e.art === 'pick' || e.art === 'prongs') cue = ['hilt', 0.57];
+        else if (e.art === 'backbit' || e.art === 'wheel') cue = ['swing', 0.39];
+        else if (last && (e.type === 'mace' || e.type === 'great') && e.art !== 'lift' && e.art !== 'bit') cue = ['pole_drop', 0.58];
+        if (cue) this.play(e.k, cue, now, o);
+        continue;
+      }
       if (e.k === 'relic') {
         const sound = HANDLING[e.text ?? ''];
         if (sound) this.play('relic:' + e.text, sound, now, o);

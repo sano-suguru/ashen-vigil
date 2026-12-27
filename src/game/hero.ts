@@ -2,18 +2,18 @@ import { ringShelter } from './base';
 import { boltDoor, relicCast } from './relics';
 // 主人公：能力の計算、入力から動作まで。操作の決まり（回避は次の更新で出る・先行入力・押し続け）はここに集める。
 import type { Game } from './game';
-import type { Act, Hero, Hit, Intent, Stats, StatKey, Wound, Family, Power } from './types';
-import { WEAPONS, type Swing } from './weapons';
+import type { Act, Hero, Intent, Stats, StatKey, Wound, Family, Power } from './types';
+import { handling } from './handling';
+import { WEAPONS } from './weapons';
 import { SKILLS, baseParams, hitOf, type Cast, type Params, type Skill, type Tag } from './skills';
 import { UNIQUES } from './uniques';
 import { TAINTS } from './taints';
 import { TALENTS } from './talents';
 import { BASES, baseStats, familyOf } from './gear';
-import { arc, circle, line, strike } from './combat';
-import { canPawn, temperOf, virtueDodge, virtueHit, virtueParams, virtueSkill, virtueSwing, virtueTick } from './virtues';
+import { circle, strike } from './combat';
+import { canPawn, temperOf, virtueDodge, virtueParams, virtueSkill, virtueTick } from './virtues';
 import { beginCast, bloodCost, dodgeStart, wornTick } from './accessories';
-import { readyBlow, aftermath } from './weapon-tech';
-import { fireWeapon } from './ballistics';
+import { swing } from './swing';
 import { hypot } from '../core/math';
 
 /** 足の速さと、回避の速さ・長さ・無敵の間（秒）。 */
@@ -168,7 +168,7 @@ function cancels(a: Act, by: 'attack' | 'skill'): boolean {
   if (a.kind === 'stagger' || a.kind === 'rise') return false;
   if (a.kind === 'dodge') return a.t >= a.freeAt;
   if (a.kind === 'drink') return a.fired;
-  if (a.kind === 'attack') return a.fired && (by === 'skill' || a.t >= a.freeAt + a.step * 0);
+  if (a.kind === 'attack') return a.fired && (by === 'skill' || a.t >= a.freeAt);
   return a.fired && a.t >= a.freeAt;
 }
 
@@ -240,6 +240,10 @@ function startDodge(g: Game, dir: number): void {
 
 /** 踏み込む。狙いの先の敵に近い時は、めり込まないよう手前で止まる。 */
 function lunge(g: Game, a: Act, dt: number, it: Intent): void {
+  if (a.pose === 'withdraw' && Math.cos(a.dir) * it.mx + Math.sin(a.dir) * it.my < -0.4 && !(g.hero.statuses.root > 0) && !g.flag('v.butt')) {
+    g.heroMove(-Math.cos(a.dir) * 212 * dt, -Math.sin(a.dir) * 212 * dt);
+    return;
+  }
   const h = g.hero, f = g.nearest(h.x + Math.cos(a.dir) * 24, h.y + Math.sin(a.dir) * 24, 34);
   if (f && hypot(f.x - h.x, f.y - h.y) < f.r + 15) return;
   if (hypot(it.ax - h.x, it.ay - h.y) < 14) return;
@@ -252,38 +256,15 @@ function lunge(g: Game, a: Act, dt: number, it: Intent): void {
 const HEAVY: ReadonlySet<string> = new Set(['mace']);
 
 function startSwing(g: Game): void {
-  const h = g.hero, fam = g.family(), w = WEAPONS[fam], i = h.comboT > 0 ? h.combo % 3 : 0, s = w.swings[i];
+  const h = g.hero, fam = g.family(), i = h.comboT > 0 ? h.combo % 3 : 0;
+  const s = handling(fam, g.gear.weapon).swings[i];
+  if (!i) delete h.parting;
   const pursuit = g.flag('v.pursuit') && g.buffed('pursuit') && g.nearest(h.x + Math.cos(h.aim) * 80, h.y + Math.sin(h.aim) * 80, 52);
   const lunge = pursuit ? 52 / s.wind : i === 1 && g.flag('v.butt') ? 0 : s.lunge;
   if (pursuit) h.buffs.pursuit = 0;
   h.act = act({ kind: 'attack', dur: s.end, hitAt: s.wind, freeAt: s.wind + s.next, dir: h.aim, pose: s.pose, step: i, lunge, lungeT: s.wind, ...(HEAVY.has(fam) ? { armor: true } : {}), fire: () => swing(g, s, i) });
   h.combo = (i + 1) % 3; h.comboT = s.end + 0.5;
-  g.fx({ k: 'swingstart', x: h.x, y: h.y, a: h.aim, n: i, type: fam });
-}
-
-/** shade は、少し遅れて同じ所をなぞる影の一打（virtues.ts「二度死んだ兵」）。向きを覚えておき、ほかの効果は起こさない。 */
-function swing(g: Game, s: Swing, i: number, shade?: number): void {
-  const h = g.hero, fam = g.family(), w = WEAPONS[fam], last = i === 2, dir = shade ?? h.act?.dir ?? h.aim, st = g.stats;
-  let reach = s.reach * (1 + st.area / 300);
-  const near = s.shape !== 'shot';
-  const type = temperOf(g) || w.type;
-  const base = g.power(type, fam, near ? ['melee'] : ['shot']) * s.mult;
-  const crit = h.buffs.dodgecrit > 0 ? 0.25 : 0, anchor = g.flag('anchor') > 0;
-  const hit: Hit = { dmg: shade === undefined ? base : base * 0.6, type, push: anchor ? -120 : s.push, poise: s.poise, stop: s.stop, basic: true, step: i, crit, ...(last && g.flag('finisherbleed') ? { bleed: st.wpn * 0.5 } : {}) };
-  if (shade === undefined) virtueHit(g, hit, last); else { hit.far = true; delete hit.basic; }
-  if (shade === undefined) reach = readyBlow(g, i, dir, reach, hit);
-  let got = 0;
-  if (s.shape === 'arc') got = strike(g, arc(h.x, h.y, dir, reach, s.w), hit).length;
-  else if (s.shape === 'line') got = strike(g, line(h.x, h.y, dir, reach, s.w), hit).length;
-  else if (s.shape === 'circle') got = strike(g, circle(h.x + Math.cos(dir) * s.w, h.y + Math.sin(dir) * s.w, reach), hit, { from: h }).length;
-  else fireWeapon(g, i, dir, hit, s.reach, s.n ?? 1, s.w);
-  if (got && shade === undefined) h.stop = Math.max(h.stop, Math.min(4, s.stop)); // 自分も一瞬止まり、当たった重さが手に返る
-  g.fx({ k: 'swing', x: h.x, y: h.y, a: dir, r: reach, n: i, type: fam, text: shade === undefined ? temperOf(g) : 'ghost' });
-  if (shade !== undefined) return;
-  aftermath(g, i, dir, got, base, reach);
-  virtueSwing(g, last, dir, base, reach, () => { if (h.dead <= 0 && fam === g.family()) swing(g, s, i, dir); });
-  if (last && g.flag('houndstrike')) g.relics.keeps.send(g, dir, base);
-  if (last && anchor) g.relics.keeps.drag(g, dir, base);
+  g.fx({ k: 'swingstart', art: s.pose, x: h.x, y: h.y, a: h.aim, n: i, type: fam });
 }
 
 /** 技を使えるか（画面の表示も同じ関数で決める）。 */

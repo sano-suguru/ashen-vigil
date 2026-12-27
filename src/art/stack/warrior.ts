@@ -1,5 +1,6 @@
 // 主人公。骨組み（姿 × 武器の構え）は六つの出自で共通にし、体・頭・外套を出自ごとに作り分ける（設計書「主人公」）。
 // 得物を替えても誰かが分かるように、出自の輪郭（頭と肩と裾）は武器にも鎧にも隠さず、鎧と兜の種類はその上へ足す。
+import { STROKES, stroke, type StrokePose } from './strokes';
 import { Model, Part, add, hsh, laid, lerp3, type Mat, type Ramp, type V3 } from './kit';
 import { ARM_MATS, S, arm, cross, dot, mul, norm, shield, stringOf } from './arms';
 import type { Family } from '../../game/types';
@@ -10,11 +11,11 @@ const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
 const PLATE = 32, LIT = 33, MAIN = 34, MAIN2 = 35, CAPE = 36, ACC = 37, SKIN = 38, HAIR = 39, LEATHER = 40, MAILM = 41, VOID = 42, EYE = 43, TRIM = 44, FUR = 45, FUR2 = 46, GLASS1 = 47, GLASS2 = 48, GLASS3 = 49, STRING = 50, LAMP = 51, ARMOR = 52, ARMOR_HI = 53, GLOVE = 54, BOOT = 55;
 
 export interface Gear { /** 武器の形（arms.ts の名）。 */ arm: string; fam: Family; tier: number; /** 頭と体の装備の種類と等級。 */ head: 'none' | 'helm' | 'hood'; headTier: number; body: 'none' | 'mail' | 'leather' | 'robe'; bodyTier: number; hands: number; feet: number; helm?: string; coat?: string; gloves?: string; boots?: string }
-export type Pose = 'idle' | 'walk' | 'back' | 'left' | 'right' | 'attack' | 'attack2' | 'attack3' | 'chop' | 'spin' | 'cast' | 'cast2' | 'shoot' | 'bash' | 'block' | 'dodge' | 'charge' | 'drink' | 'hurt' | 'down' | 'kneel';
+export type Pose = StrokePose | 'idle' | 'walk' | 'back' | 'left' | 'right' | 'attack' | 'attack2' | 'attack3' | 'chop' | 'spin' | 'cast' | 'cast2' | 'shoot' | 'bash' | 'block' | 'dodge' | 'charge' | 'drink' | 'hurt' | 'down' | 'kneel';
 /** 姿ごとの枚数。打つ姿は 0 溜め・1 当たる瞬間・2 振り抜き・3 戻り。 */
-export const POSE_N: Readonly<Record<Pose, number>> = { idle: 2, walk: 6, back: 6, left: 6, right: 6, attack: 4, attack2: 4, attack3: 4, chop: 4, spin: 1, cast: 4, cast2: 4, shoot: 4, bash: 2, block: 1, dodge: 2, charge: 6, drink: 1, hurt: 1, down: 1, kneel: 1 };
+export const POSE_N: Readonly<Record<Pose, number>> = { ...STROKES, idle: 2, walk: 6, back: 6, left: 6, right: 6, attack: 4, attack2: 4, attack3: 4, chop: 4, spin: 1, cast: 4, cast2: 4, shoot: 4, bash: 2, block: 1, dodge: 2, charge: 6, drink: 1, hurt: 1, down: 1, kneel: 1 };
 
-interface Rig { drop: number; lean: number; twist: number; footR: V3; footL: V3; handR: V3; handL: V3; dir: V3; edge: V3; face: V3; sway: number; pull: number }
+export interface Rig { drop: number; lean: number; twist: number; footR: V3; footL: V3; handR: V3; handL: V3; dir: V3; edge: V3; face: V3; sway: number; pull: number }
 
 /** 構え。系統ごとに、手の位置と得物の向きから違える。 */
 export function rigOf(fam: Family, pose: Pose, f: number): Rig {
@@ -74,7 +75,7 @@ export function rigOf(fam: Family, pose: Pose, f: number): Rig {
     case 'drink': g.handL = [1.6, 4.2, 25.6]; g.lean = -0.14; g.face = [0.8, 0.5, 0.2]; if (two || fam === 'rite') { g.handR = [-6.4, 2.6, 15.6]; g.dir = [-0.05, 0.1, 0.99]; } break;
     case 'hurt': g.lean = -0.34; g.drop = 1.8; g.footR = [-3.2, -4, 0]; g.footL = [3, 2, 0]; g.handR = [-8, 0, 20]; g.dir = [-0.7, 0.3, 0.6]; g.handL = [7.4, 1, 20.4]; g.face = [0.8, 0.3, 0.5]; g.sway = -0.8; break;
     case 'kneel': g.drop = 6; g.lean = 0.3; g.footR = [-3, -4, 0]; g.footL = [3, 3.4, 0]; g.handR = [-3.4, 6, 12]; g.dir = [0, 0.05, -1]; g.handL = [3.6, 4.6, 11]; break;
-    default:
+    default: if (pose in STROKES) stroke(g, pose as StrokePose, f);
   }
   if (two && pose !== 'cast' && pose !== 'drink' && pose !== 'hurt' && pose !== 'cast2' && pose !== 'block') g.handL = add(g.handR, mul(norm(g.dir), fam === 'spear' ? 8.4 : fam === 'great' ? 4 : 4.2));
   if (two && (pose === 'cast2' || pose === 'kneel')) g.handL = add(g.handR, mul(norm(g.dir), 3.6));
@@ -82,7 +83,7 @@ export function rigOf(fam: Family, pose: Pose, f: number): Rig {
 }
 /** 系統ごとの三段。溜め・当たる・振り抜き・戻りで、手と刃の通る面を変える。 */
 function swing(g: Rig, fam: Family, pose: Pose, f: number): void {
-  const n = pose === 'attack' ? 0 : pose === 'attack2' ? 1 : pose === 'chop' ? 2 : 2, k = Math.min(3, f), hit = k === 1, thr = k === 2;
+  const n = pose === 'attack' ? 0 : pose === 'attack2' ? 1 : 2, k = Math.min(3, f), hit = k === 1, thr = k === 2;
   g.drop = [1.4, 2, 2, 1][k] + (n === 2 ? 0.8 : 0); g.lean = [-0.1, 0.26, 0.22, 0.1][k] * (n === 2 ? 1.5 : 1); g.sway = [0.2, 2.2, 1.6, 0.6][k];
   g.footL = [2.6, [1, 5, 5, 3][k] + (n === 2 && k ? 1 : 0), 0]; g.footR = [-2.8, [-2, -4, -4, -2][k], 0];
   const set = (h: V3, d: V3, e: V3, tw: number): void => { g.handR = h; g.dir = d; g.edge = e; g.twist = tw; };
@@ -91,7 +92,30 @@ function swing(g: Rig, fam: Family, pose: Pose, f: number): void {
     if (k === 0) set([-5.6, -6.4 - n, 16 + n], [0.12, 0.99, low], [0, 0, 1], -0.7); else if (hit) { set([-2.6, 7 + n * 1.4, 18.4 - n * 0.6], [0.04, 1, low], [0, 0, 1], 0.45); g.lean = 0.34 + n * 0.06; } else if (thr) set([-3, 5, 17.6], [0.06, 0.99, low + 0.06], [0, 0, 1], 0.3); else set([-4.8, 1, 15.6], [0.2, 0.86, 0.42], [0, -0.6, 0.8], -0.1);
     return;
   }
-  const heavy = fam === 'great' || fam === 'mace';
+  if (fam === 'mace') {
+    // 槌は柄が短く重みが先端に寄る。肘を体の近くに置き、踏み込んだ膝で受ける。
+    g.footR = [-3.8, [-2,-2.8,-2.8,-2][k], 0];
+    g.footL = [3.3, [1.7,4.2,4.2,2.9][k], k === 0 && n === 2 ? 1.4 : 0];
+    if (!n) {
+      if (!k) set([-6,-2,21],[-0.92,-0.2,0.36],[-0.1,0.88,0.14],-0.82);
+      else if (hit) set([-2,7,18],[0.12,0.99,-0.01],[0.8,-0.2,0.1],0.02);
+      else if (thr) set([3,5,15],[0.9,0.21,-0.25],[0.29,-0.7,-0.26],0.79);
+      else set([1,4,15],[0.94,-0.1,-0.26],[0.3,-0.6,-0.39],0.55);
+    } else if (n === 1) {
+      if (!k) set([4,2,16],[0.94,-0.17,-0.29],[-0.21,0.6,-0.2],0.85);
+      else if (hit) set([-1,6,15],[0.07,1,0.11],[-0.91,0,0.29],0.11);
+      else if (thr) set([-5,4,20],[-0.9,0.27,0.33],[-0.48,-0.8,0.23],-0.72);
+      else set([-5,1,18],[-0.71,0.36,0.54],[-0.3,-0.76,0.39],-0.49);
+    } else {
+      g.lean = [-0.12,0.31,0.43,0.28][k]; g.drop = [0.4,3.6,4.5,2.6][k];
+      if (!k) set([-5,2,26],[-0.42,-0.67,0.67],[0,0.71,0.71],-0.56);
+      else if (hit) set([-2,5,14],[0.23,0.73,-0.64],[0,-0.62,-0.86],0.34);
+      else if (thr) set([-1,5,12],[0.11,0.72,-0.69],[0,-0.71,-0.74],0.41);
+      else set([-4,4,12],[-0.38,0.84,-0.36],[0,-0.62,0.77],-0.18);
+    }
+    return;
+  }
+  const heavy = fam === 'great';
   if (n === 0) { // 右上から左下へ
     if (k === 0) set(heavy ? [-3.4, -1.4, 26] : [-5.4, -2.4, 26], [-0.5, -0.68, 0.52], [-0.2, 0.7, 0.7], -0.6); else if (hit) set([-0.6, 8, 17.6], [0.3, 0.92, -0.2], [0.9, 0, -0.4], 0.25); else if (thr) set([4, 5.4, 12.6], [0.86, 0.36, -0.36], [0.3, -0.7, -0.6], 0.7); else set([1.6, 5, 13], [0.5, 0.66, -0.55], [0.3, -0.7, -0.6], 0.3);
   } else if (n === 1) { // 左下から右上へ返す

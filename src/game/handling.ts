@@ -1,0 +1,80 @@
+// 武器そのものの握りと間合い。技の選択や細工の抽選で入れ替わることはない。
+// 技を選ぶ前から、立ち位置と、何打目まで振って退くかを選べるようにする。
+import type { Family, Item } from './types';
+import { WEAPONS, type Swing } from './weapons';
+
+type Stroke = Partial<Swing>;
+export interface Handling {
+  hint: string;
+  swings: readonly Swing[];
+}
+function hand(family: Family, hint: string, one?: Stroke, two?: Stroke, three?: Stroke): Handling {
+  const cuts = [one, two, three];
+  return { hint, swings: WEAPONS[family].swings.map((s, i) => cuts[i] ? { ...s, ...cuts[i] } : s) };
+}
+
+export const HANDS: Record<Family, readonly Handling[]> = {
+  sword: [
+    hand('sword', '素早く二度斬り、三打目で踏み込んで薙ぐ。'),
+    hand('sword', '二打目は左脇、三打目は右脇まで払う。', undefined,
+      { pose: 'inside', bias: -0.72, w: 2.94, reach: 41, push: 70, mult: 1 },
+      { pose: 'outside', bias: 0.76, w: 3.22, reach: 47, lunge: 90, mult: 1.66 }),
+    hand('sword', '三打目は盾の脇から長く突く。縦の列に強い。', undefined, { lunge: 65 },
+      { pose: 'fence', shape: 'line', reach: 76, w: 8, lunge: 210, push: 106, mult: 1.84 }),
+    hand('sword', '二打目で盾を押し当て、追いすがって斬り下ろす。', undefined,
+      { pose: 'press', w: 2.55, reach: 34, push: 216, mult: 0.86, poise: 23, stop: 3 },
+      { pose: 'splitter', shape: 'line', reach: 58, w: 15, lunge: 248, wind: 0.16, mult: 2, poise: 33 }),
+  ],
+  great: [
+    hand('great', '左右に薙ぎ、踏み込んで斧を叩きつける。'),
+    hand('great', '三打目に両手で刃を一周させ、背後まで斬る。', undefined, { lunge: 55 },
+      { pose: 'wheel', w: 0, reach: 58, push: 164, mult: 2.82, lunge: 0, poise: 44 }),
+    hand('great', '初撃は長い穂先で突き、二打目は斧で大きく払う。',
+      { pose: 'pike', shape: 'line', w: 10, reach: 83, lunge: 76, push: 65, mult: 2.06 },
+      { pose: 'beard', w: 3.25, reach: 57, lunge: 94, mult: 1.85 }, { w: 43, reach: 34 }),
+    hand('great', '三打目は正面に振り下ろし、返す刃で背後も割る。', undefined,
+      { pose: 'beard', w: 2.42, reach: 51, lunge: 72 },
+      { pose: 'bit', shape: 'arc', w: 1.83, reach: 58, lunge: 112, mult: 3.17 }),
+  ],
+  spear: [
+    hand('spear', 'まっすぐ二度突き、最後は深く踏み込む。'),
+    hand('spear', '二突き目に後ろへ歩くと、突いたまま身を引く。', undefined,
+      { pose: 'withdraw', reach: 77, lunge: 0, push: 36 }, { lunge: 166, reach: 90 }),
+    hand('spear', '二打目だけ横に刃を寝かせ、近くの敵を払う。', undefined,
+      { pose: 'part', shape: 'arc', reach: 52, w: 2.99, mult: 0.98, push: 93, poise: 16 }),
+    hand('spear', '二打目の爪で左右の敵を正面に寄せてから貫く。', undefined,
+      { pose: 'prongs', reach: 59, w: 29, lunge: 42, mult: 0.84, push: 0 },
+      { reach: 80, w: 13, lunge: 211 }),
+  ],
+  mace: [
+    hand('mace', '柄を短く握り、三打目を足元近くに叩き込む。'),
+    hand('mace', '三打目は一体に嘴を打ち込む。盾を上げていても通る。', undefined,
+      { lunge: 56 }, { pose: 'pick', shape: 'line', reach: 55, w: 10, mult: 3.08, poise: 89, push: 40 }),
+    hand('mace', '三打目で鉄球を前に落とす。落ちた所から四方に弾く。', undefined,
+      { pose: 'lower', w: 2.87, mult: 1.24, lunge: 59 }, { pose: 'starfall', reach: 36, w: 39, push: 280, lunge: 76 }),
+    hand('mace', '三打目は下からすくい、前の列をまとめて押し出す。', undefined,
+      { pose: 'lower', w: 2.13, reach: 44 }, { pose: 'lift', shape: 'arc', reach: 58, w: 1.98, push: 302, poise: 64 }),
+  ],
+  bow: [
+    hand('bow', '三射目で二本に射分け、斜めに開く。'),
+    hand('bow', '三射目は盾を抜く一矢。遠くまで届く。', undefined, undefined,
+      { pose: 'longdraw', n: 1, w: 0, reach: 566, mult: 2.89, wind: 0.16, poise: 29, push: 144 }),
+    hand('bow', '三射目の二本は狙った位置で交差する。', undefined, undefined,
+      { pose: 'cant', w: 0.09, mult: 1.48 }),
+    hand('bow', '三射目は今の向きと、二射目に狙った向きへ一本ずつ。', undefined,
+      { pose: 'drawback' }, { pose: 'parting', mult: 1.51 }),
+  ],
+  rite: [
+    hand('rite', '灯を二つ放ち、三打目は自分を中心に敵を退ける。'),
+    hand('rite', '三打目は杖をかざし、狙った地点で灯を弾けさせる。', undefined, undefined,
+      { pose: 'beacon', reach: 43, w: 188, push: 66, mult: 1.35 }),
+    hand('rite', '三打目で香炉を横に振り、遠い敵を手前に引く。', undefined, undefined,
+      { pose: 'cense', shape: 'arc', reach: 91, w: 2.76, push: -140, mult: 1.41 }),
+    hand('rite', '三打目は杖で地を叩き、一直線に光を走らせる。', undefined, undefined,
+      { pose: 'crook', shape: 'line', reach: 172, w: 15, push: 147, mult: 1.56 }),
+  ],
+};
+
+export function handling(fam: Family, weapon?: Item): Handling {
+  return HANDS[fam][weapon?.unique ? 0 : weapon?.make ?? 0] ?? HANDS[fam][0];
+}

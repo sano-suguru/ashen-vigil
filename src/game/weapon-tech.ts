@@ -88,7 +88,7 @@ export function struck(g: Game, f: Foe, hit: Hit): void {
     }
     if (g.flag('v.harpoon') && d >= 44) step(f, a + Math.PI, (d - 23) * 7);
     if (hit.step === 2 && g.flag('v.spit')) step(f, dir, 355);
-    if (hit.step === 2 && g.flag('v.toss')) { step(f, a, 465); f.cds.toss = 0.36; }
+    if (hit.step === 2 && g.flag('v.toss')) { step(f, hit.scatter ? Math.atan2(f.y - hit.scatter.y, f.x - hit.scatter.x) : hit.drive ?? a, 465); f.cds.toss = 0.36; }
     if (hit.step === 0 && g.flag('v.batter') && (g.lastIntent.mx || g.lastIntent.my)) {
       step(f, dir + (Math.sin(a - dir) < 0 ? -1.32 : 1.32), 390);
     }

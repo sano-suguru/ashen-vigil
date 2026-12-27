@@ -9,6 +9,8 @@ export interface Swing {
   mult: number;
   shape: 'arc' | 'line' | 'circle' | 'shot';
   reach: number;
+  /** 正面からずらす角。盾と次の一打の向きは変えない。 */
+  bias?: number;
   /** 弧の広さ・線の半幅。circle は前へ置く距離。 */
   w: number;
   lunge: number;

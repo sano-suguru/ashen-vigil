@@ -513,30 +513,63 @@ const rainAt = (i: number, q: number, r: number): [number, number] => { const a 
 
 // ───── ふつうの一打（系統 × 三段）
 
-const arcs = (list: readonly [number, number, number, number, number][], o: { w: number; n?: number; heavy?: boolean; z?: number }): Strike[] => list.map(([a0, a1, ky, kx, dz], i) => D({
+export const arcs = (list: readonly [number, number, number, number, number][], o: { w: number; n?: number; heavy?: boolean; z?: number }): Strike[] => list.map(([a0, a1, ky, kx, dz], i) => D({
   n: i === 2 ? 5 : 4, fps: i === 2 ? 20 : 24, turn: 32, reach: (r) => r + 6, up: 34, ahead: 10,
   air(s, f, r) { const last = i === 2, h = at4(f, [0.62, 1, 1, 1, 1]), t = at4(f, last ? [0, 0, 0.3, 0.58, 0.8] : [0, 0.12, 0.5, 0.78]), k = at4(f, [1, 1, 0.85, 0.6, 0.4]), w = o.w * (last ? 1.45 : 1); if (o.heavy) slash(s, { r: r * 0.94, w: w * 1.7, a0, a1, head: h, tail: t, z: (o.z ?? 13) + dz, kx, ky, ramp: [STEEL[3], STEEL[4], 0x1e2434, 0x161a26], keep: k * 0.9, seed: i + 8, glow: 0 }); slash(s, { r, w, a0, a1, head: h, tail: t, z: (o.z ?? 13) + dz, kx, ky, keep: k, seed: i, ramp: i === 1 && !o.heavy ? [STEEL[0], STEEL[1], STEEL[2], STEEL[3]] : STEEL }); if (last && f < 4) for (let j = 0; j < 7; j++) s.puff([Math.cos(-1 + j * 0.33) * r * 0.85, Math.sin(-1 + j * 0.33) * r * 0.85, 1], 4.5 - f, EARTH, 0.8 - f * 0.2, j); },
 }));
 /** 打ち物の跡：刃の光ではなく、鈍い灰色の塊が押した空気と土。 */
-const blunt = (a0: number, a1: number, ky: number, dz: number): Strike => D({ n: 4, fps: 22, turn: 32, reach: (r) => r + 8, up: 34, ahead: 10,
+export const blunt = (a0: number, a1: number, ky: number, dz: number): Strike => D({ n: 4, fps: 22, turn: 32, reach: (r) => r + 8, up: 34, ahead: 10,
   air(s, f, r) { const h = at4(f, [0.6, 1, 1, 1]), t = at4(f, [0.1, 0.3, 0.62, 0.84]), sg = a1 > a0 ? 1 : -1; for (let i = 0; i < 9; i++) { const u = t + (h - t) * (i / 8), a = a0 + (a1 - a0) * u, y = Math.sin(a) * r * 0.86; s.puff([Math.cos(a) * r * 0.86, y, 13 + dz + y * ky], 1.6 + 4.6 * (i / 8) * (1 - f * 0.12), [EARTH[0], EARTH[1], EARTH[2], EARTH[3]], i === 8 ? 1 : 0.35 + 0.5 * (i / 8) - f * 0.1, i); } const a = a0 + (a1 - a0) * h; if (f < 2) for (const o of [-0.34, 0, 0.34]) s.line([Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9, 13 + dz], [Math.cos(a + sg * 0.3 + o) * r * 1.12, Math.sin(a + sg * 0.3 + o) * r * 1.12, 13 + dz], STONE[0], 2 - f * 0.6, 0.8); } });
 export const SWINGS: Record<string, readonly Strike[]> = {
-  sword: arcs([[-1.75, 1.15, -0.22, 0.06, 1], [1.5, -1.35, -0.2, 0, 0], [-1.75, 1.75, 0, 0, 0]], { w: 9 }),
-  great: [...arcs([[-1.8, 1.4, -0.24, 0.05, 2], [1.7, -1.6, -0.18, 0, 0]], { w: 13, heavy: true }), STRIKES.leap],
-  spear: [STRIKES.jab, STRIKES.jab, D({ ...STRIKES.pierce, reach: (r) => r + 14 })],
-  mace: [blunt(-1.5, 0.9, -0.24, 4), blunt(1.3, -1, 0.2, -2), STRIKES.crush],
+  sword: arcs([[1.28, -1.06, 0.22, 0.06, 1], [-1.17, 1.16, 0.2, 0, 0], [1.58, -1.49, 0, 0, 0]], { w: 9 }),
+  great: [...arcs([[1.51, -1.35, 0.24, 0.05, 2], [-1.53, 1.43, 0.18, 0, 0]], { w: 13, heavy: true }), STRIKES.leap],
+  spear: [STRIKES.jab, STRIKES.jab, D({
+    n: 5, fps: 22, turn: 64, reach: r => r+9, up: 24, ahead: 35,
+    air(s, f, r) {
+      const end = r * [0.73,1,1,0.99,0.95][f], begin = end - [34,42,33,22,12][f];
+      s.line([begin-10,0,14],[end-16,0,14],0xb39a78,3-f*0.5,0.9-f*0.18);
+      spearHead(s, [end-18,0,14], [end,0,14], 4-f*0.48, 1-f*0.17);
+      if (f < 3) for (const sign of [-1,1]) s.line([begin-9,sign*4,14],[end-10,sign*3,14],STEEL[1],1,0.72-f*0.22);
+    },
+  })],
+  mace: [blunt(1.5, -0.9, 0.24, 4), blunt(-1.3, 1, 0.2, -2), D({
+    n: 6, fps: 20, turn: 16, reach: r => r+8, up: 43, ahead: 6,
+    ground(s, f, r) { cracks(s, r * 0.9, [0.37,0.86,1,1,1,1][f], 6, 19, {wide:2.2, deep:0x221c16}); },
+    air(s, f, r) {
+      if (f < 3) s.stroke([{p:[-18,12,38],w:1}, {p:[-5,4,19],w:5}, {p:[0,0,6],w:10-f*2}],
+        (t,e) => e > 0.7 ? STONE[2] : t > 0.68 ? STONE[0] : STONE[1]);
+      rocks(s,8,5,r*0.76,10,(f+0.45)/6,7,EARTH,2.6);
+      dust(s,9,r*(0.32+0.12*f),6.5-f*0.6,0.9-f*0.16,6);
+    },
+  })],
   bow: [STRIKES.volley, STRIKES.volley, STRIKES.volley],
-  rite: [STRIKES.sending, STRIKES.sending, STRIKES.nova],
+  rite: [STRIKES.sending, STRIKES.sending, D({
+    n: 6, fps: 21, turn: 1, reach: r => r + 12, up: 38,
+    ground(s, f, r) {
+      const d = r * [0.35,0.64,0.85,1,1.03,1.05][f];
+      // 一周を一枚に描く。八片ごとに同じ床を塗り直さない。
+      s.plane(1,0,0,d+1,(x,y) => {
+        const w = 4-f*0.56, v = d-Math.hypot(x,y);
+        if (v < 0 || v > w) return 0;
+        const a = ((Math.atan2(y,x)+Math.PI)*4/Math.PI)%1;
+        return a > 0.91 || v > w*Math.sin(a*3.43) || rand(x,y,f) < 0.13*f ? 0 : v < 1.1 ? HOLY[1] : HOLY[3];
+      });
+    },
+    air(s, f, r) {
+      if (f < 3) s.line([0,0,2], [0,0,28 - f*9], HOLY[1], 4 - f, 0.85);
+      dust(s, 11, r * Math.min(1, 0.44 + 0.22*f), 4 + f, 0.73 - f*0.13, 5);
+    },
+  })],
 };
 /** 両手武器の三段目：刃が地に食い込み、割れ目が前へ一筋走る。跳んで割る技（輪の板）とは別の絵にする。 */
 SWINGS.great = [SWINGS.great[0], SWINGS.great[1], D({ n: 7, fps: 17, turn: 16, reach: (r) => r * 1.5, up: 60, ahead: 2,
   ground(s, _f, r) { s.stroke([{ p: [-r * 0.6, 0, 0], w: 3 }, { p: [0, 1, 0], w: 9 }, { p: [r * 0.6, -2, 0], w: 6 }, { p: [r * 1.25, 1, 0], w: 1 }], (_t, e) => (e > 0.74 ? EARTH[1] : e > 0.5 ? EARTH[3] : 0x0d0a07)); cracks(s, r * 0.7, 1, 6, 13, { wide: 2 }); },
-  air(s, f, r) { if (f < 3) s.stroke(Array.from({ length: 14 }, (_, i) => { const a = 2.1 - (i / 13) * 2.3; return { p: [-r * 0.7 + Math.cos(a) * r * 1.15, 0, 6 + Math.sin(a) * 46] as P3, w: (i / 13) * [15, 11, 5][f] + 0.8 }; }), (t, e) => (f && rand(Math.floor(t * 26), f) < f * 0.2 ? 0 : e > 0.72 ? STEEL[3] : e > 0.4 ? STEEL[1] : STEEL[0] + G)); for (const [x, y, h] of [[-8, -7, 9], [2, 8, 13], [14, -8, 11], [24, 6, 8]] as const) s.stroke([{ p: [x, y, 0], w: 7 }, { p: [x + 3, y * 1.6, h * at4(f, [0.8, 1.2, 1.1, 0.9, 0.7, 0.4, 0.15])], w: 1.4 }], (t, e) => (e > 0.75 ? EARTH[4] : t > 0.65 ? EARTH[0] : EARTH[2])); rocks(s, 8, 6, r, 24, 0.1 + f * 0.14, 6); if (f < 5) dust(s, 7, r * (0.45 + f * 0.13), 8, 0.9 - f * 0.18, 5); } })];
-/** 杖の三段目：鎖の先の香炉を大きく振り回し、香の煙が弧に尾を引く。地に灯を並べる絵は敵の大技に使うので、こちらでは使わない。 */
-SWINGS.rite = [STRIKES.sending, STRIKES.sending, D({ n: 7, fps: 16, turn: 16, reach: (r) => r + 14, up: 42, light: [[255, 200, 120], 0.12],
-  air(s, f, r) { const a0 = -2.7, a = a0 + 5.6 * at4(f, [0.24, 0.5, 0.74, 0.92, 1, 1, 1]), d = r * at4(f, [0.7, 0.9, 1, 1, 0.98, 0.9, 0.8]), n = Math.round((a - a0) / 0.17);
-    for (let i = 0; i < n; i++) { const b = a0 + 0.17 * i, age = (a - b) / 5.6 + f * 0.06; if (age > 0.95) continue; s.puff([Math.cos(b) * d * (1 + age * 0.05), Math.sin(b) * d * (1 + age * 0.05), 12 + age * 13], 2.4 + 4.6 * Math.min(1, age * 2.4), [0xece4d0, 0xc0b69e, 0x8c826e, 0x5e5648], 1 - age * 0.95, i); if (i % 3 === 0 && age < 0.5) s.put([Math.cos(b) * d, Math.sin(b) * d, 9 - age * 14], FIRE[2], 1, 1, 2); }
-    if (f < 6) { const e: P3 = [Math.cos(a) * d, Math.sin(a) * d, 9], m = Math.round(d / 5); for (let i = 3; i < m; i++) { const t = i / m; link(s, [e[0] * t, e[1] * t, 18 + (12 - 18) * t - Math.sin(t * 3.14) * 3], i % 2 === 0, [0xe0b858, 0x9a7030, 0x4c3414]); } s.model(censerModel(), [e[0], e[1], 4], a); } } })];
+  air(s, f, r) { if (f < 3) s.stroke(Array.from({ length: 14 }, (_, i) => { const a = 2.1 - (i / 13) * 2.3; return { p: [-r * 0.7 + Math.cos(a) * r * 1.15, 0, 6 + Math.sin(a) * 46] as P3, w: (i / 13) * [15, 11, 5][f] + 0.8 }; }), (t, e) => (f && rand(Math.floor(t * 26), f) < f * 0.2 ? 0 : e > 0.72 ? STEEL[3] : e > 0.4 ? STEEL[1] : STEEL[0] + G)); for (const [x, y, h] of [[-8, -7, 9], [2, 8, 13], [14, -8, 11], [24, 6, 8]] as const) s.stroke([{ p: [x, y, 0], w: 7 }, { p: [x + 3, y * 1.6, h * at4(f, [0.8, 1.2, 1.1, 0.9, 0.7, 0.4, 0.15])], w: 1.4 }], (t, e) => (e > 0.75 ? EARTH[4] : t > 0.65 ? EARTH[0] : EARTH[2])); rocks(s, 7, 6, r, 14, 0.1 + f * 0.14, 6, STONE, 2.9); if (f < 5) dust(s, 7, r * (0.45 + f * 0.13), 6, 0.9 - f * 0.18, 5); } })];
+/** 香炉の三段目：鎖の先の香炉を大きく振り回し、香の煙が弧に尾を引く。地に灯を並べる絵は敵の大技に使うので、こちらでは使わない。 */
+export const CENSER = D({ n: 7, fps: 16, turn: 16, reach: (r) => r + 14, up: 42, light: [[255, 200, 120], 0.12],
+  air(s, f, r) { const a0 = 1.38, a = a0 - 2.76 * at4(f, [0.54, 0.85, 1, 1, 1, 1, 1]), d = r * at4(f, [0.85, 1, 0.91, 0.8, 0.64, 0.5, 0.32]), n = Math.round((a0 - a) / 0.14);
+    for (let i = 0; i < n; i++) { const b = a0 - 0.14 * i, age = (b - a) / 2.76 + f * 0.06; if (age > 0.95) continue; s.puff([Math.cos(b) * d * (1 + age * 0.05), Math.sin(b) * d * (1 + age * 0.05), 12 + age * 13], 2.4 + 4.6 * Math.min(1, age * 2.4), [0xece4d0, 0xc0b69e, 0x8c826e, 0x5e5648], 1 - age * 0.95, i); if (i % 3 === 0 && age < 0.5) s.put([Math.cos(b) * d, Math.sin(b) * d, 9 - age * 14], FIRE[2], 1, 1, 2); }
+    if (f < 6) { const e: P3 = [Math.cos(a) * d, Math.sin(a) * d, 9], m = Math.round(d / 5); for (let i = 3; i < m; i++) { const t = i / m; link(s, [e[0] * t, e[1] * t, 18 + (12 - 18) * t - Math.sin(t * 3.14) * 3], i % 2 === 0, [0xe0b858, 0x9a7030, 0x4c3414]); } s.model(censerModel(), [e[0], e[1], 4], a); } } });
 
 // ───── 当たった手応え（傷の種類 × 体の作り）
 

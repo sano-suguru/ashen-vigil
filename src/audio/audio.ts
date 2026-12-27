@@ -37,6 +37,7 @@ export interface AmbientState {
 
 export type SfxName =
   | 'swing'
+  | 'two_hand' | 'shaft' | 'maul' | 'wood_bend' | 'bow_heavy' | 'staff_light' | 'pole_drop' | 'pendant' | 'hilt'
   | 'bow'
   | 'hit_flesh'
   | 'hit_bone'
@@ -971,9 +972,72 @@ export class AudioEngine {
         this.noise(v, { dur: d, type: 'lowpass', f0: 300, f1: 600, q: 0.7, gain: 0.25, attack: d * 0.5 });
         break;
       }
+      case 'two_hand': {
+        // 斧の空振り。刃の広い腹が風を押した直後、薄い縁だけが鳴る。
+        const v = this.voice(bus, o, rv(0.11), lp);
+        this.noise(v, { type: 'lowpass', f0: 240*r, f1: 770*r, f2: 195, q: 0.91, dur: 0.34, attack: 0.109, gain: 0.72 });
+        this.noise(v, { type: 'bandpass', start: 0.024, f0: 490*r, f1: 1630*r, f2: 482, q: 1.65, dur: 0.29, gain: 0.4, attack: 0.105 });
+        this.tone(v, { type: 'sine', f0: 548*r, f1: 357*r, dur: 0.22, attack: 0.1, gain: 0.035 });
+        break;
+      }
+      case 'shaft': {
+        // 柄が手袋を滑る擦れと、穂先を通る短い風。
+        const v = this.voice(bus, o, rv(0.06), lp);
+        this.noise(v, { type: 'bandpass', f0: 780*r, f1: 381*r, q: 1.25, dur: 0.079, gain: 0.34, attack: 0.008 });
+        this.noise(v, { type: 'bandpass', f0: 1505*r, f1: 3920*r, f2: 1102*r, start: 0.035, q: 2.8, dur: 0.16, gain: 0.41, attack: 0.033 });
+        this.tone(v, { type: 'triangle', f0: 318*r, f1: 229*r, dur: 0.082, gain: 0.09, attack: 0.009 });
+        break;
+      }
+      case 'maul': {
+        const v = this.voice(bus, o, rv(0.09), lp);
+        this.noise(v, { type: 'bandpass', f0: 327*r, f1: 1150*r, f2: 299, q: 1.1, dur: 0.27, gain: 0.5, attack: 0.096 });
+        this.tone(v, { type: 'sine', f0: 141*r, f1: 54*r, start: 0.066, dur: 0.21, gain: 0.238, attack: 0.048 });
+        this.noise(v, { type: 'lowpass', f0: 958, f1: 371, q: 0.89, start: 0.093, dur: 0.123, gain: 0.33, attack: 0.014 });
+        break;
+      }
+      case 'wood_bend': {
+        const v = this.voice(bus, o, rv(0.07), lp);
+        this.noise(v, { type: 'bandpass', f0: 940*r, f1: 3100*r, q: 2.7, dur: 0.098, gain: 0.234, attack: 0.058 });
+        for (const start of [0,0.047]) this.tone(v, { type: 'triangle', start, f0: (273+start*810)*r, f1: (297+start*1270)*r, dur: 0.052, gain: 0.039, attack: 0.016 });
+        break;
+      }
+      case 'bow_heavy': {
+        const v = this.voice(bus, o, rv(0.12), lp);
+        this.tone(v, { type: 'triangle', f0: 175*r, f1: 91*r, dur: 0.21, gain: 0.52, attack: 0.003 });
+        this.tone(v, { type: 'sine', start: 0.019, f0: 416*r, f1: 240*r, dur: 0.145, gain: 0.12, attack: 0.014 });
+        this.noise(v, { type: 'bandpass', f0: 3100*r, f1: 1700*r, f2: 410, q: 2.1, dur: 0.36, attack: 0.068, gain: 0.39 });
+        break;
+      }
+      case 'staff_light': {
+        const v = this.voice(bus, o, rv(0.21), lp);
+        this.noise(v, { type: 'bandpass', f0: 481*r, f1: 1560*r, f2: 398, q: 1.9, dur: 0.25, attack: 0.039, gain: 0.47 });
+        this.clang(v,0,446*r,0.41,0.068);
+        this.noise(v, { type: 'highpass', f0: 1765*r, f1: 4127*r, q: 0.93, dur: 0.39, attack: 0.066, gain: 0.061 });
+        break;
+      }
+      case 'pole_drop': {
+        const v = this.voice(bus, o, rv(0.17), lp);
+        this.tone(v, { type: 'triangle', f0: 205*r, f1: 65, dur: 0.28, gain: 0.396, attack: 0.004 });
+        this.noise(v, { type: 'lowpass', f0: 1425*r, f1: 204, q: 1, dur: 0.22, attack: 0.003, gain: 0.57 });
+        for (const start of [0.05,0.092,0.17]) this.noise(v, { type: 'bandpass', start, f0: rand(741,1690), f1: 394, q: 2, dur: 0.076, attack: 0.003, gain: 0.27 });
+        break;
+      }
+      case 'pendant': {
+        const v = this.voice(bus, o, rv(0.24), lp);
+        for (const start of [0,0.041,0.138,0.17]) this.clang(v, start, rand(620,1010), 0.122, 0.143);
+        this.noise(v, { type: 'bandpass', start: 0.05, f0: 261*r, f1: 910*r, f2: 129, q: 2, dur: 0.34, gain: 0.42, attack: 0.096 });
+        break;
+      }
+      case 'hilt': {
+        const v = this.voice(bus, o, rv(0.11), lp);
+        this.clang(v, 0.015, 794*r, 0.139, 0.165);
+        this.noise(v, { type: 'bandpass', f0: 1683*r, f1: 581*r, q: 1.4, dur: 0.11, attack: 0.011, gain: 0.53 });
+        break;
+      }
       case 'bow': {
         // 弦の鳴り（短く低い弾き）と、矢が風を切る音。
         const v = this.voice(bus, o, rv(0.1), lp);
+        this.noise(v,{type:'bandpass',f0:1610*r,f1:785*r,q:1.96,dur:0.065,attack:0.003,gain:0.42});
         this.tone(v, { type: 'triangle', f0: 190 * r, f1: 120 * r, dur: 0.14, gain: 0.45, attack: 0.002 });
         this.noise(v, { start: 0.02, dur: 0.22, type: 'bandpass', f0: 2400 * r, f1: 900 * r, q: 2.2, gain: 0.3, attack: 0.04 });
         break;

@@ -66,8 +66,22 @@ export function tickWires(g: Game, dt: number): void {
 }
 
 /** 通常射撃。連射の二射目は最初の狙いを保持する。 */
-export function fireWeapon(g: Game, step: number, dir: number, hit: Hit, reach: number, count: number, spread: number): void {
-  const bow = g.family() === 'bow', h = g.hero, x = h.x, y = h.y, v = bow ? 620 : 380;
+// 矢が飛び始めるまでに横へずれる射型も、射手から矢尻までは飛行中と同じ壁を調べる。
+// 弾き返す壁に近ければ体の中心から射出して、最初の更新で向きを決める。
+function clearDraw(g: Game, x: number, y: number, dx: number, dy: number): boolean {
+  const z = g.zone, bank = g.flag('v.bank');
+  if (bank && g.relics.walls.length && g.relics.across(x, y, x+dx, y+dy)) return false;
+  const n = Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))/3);
+  for (let i = 1; i <= n; i++) {
+    const px = x+dx*i/n, py = y+dy*i/n;
+    if (z.blocksShot(px,py) || bank && z === g.homeZone && z.nav[z.cellOf(px,py)] === WALLED) return false;
+  }
+  return true;
+}
+
+export function fireWeapon(g: Game, step: number, dir: number, hit: Hit, reach: number, count: number, spread: number, pose?: string): void {
+  const bow = g.family() === 'bow', h = g.hero, x = h.x, y = h.y, v = pose === 'longdraw' ? 808 : bow ? 620 : 380;
+  if (pose === 'drawback') h.parting = dir;
   const pin = tie(g, step), weapon = g.gear.weapon;
   if (step === 2 && g.flag('v.plunge')) {
     const a = Math.min(reach, hypot(g.lastIntent.ax - x, g.lastIntent.ay - y)), tx = x + Math.cos(dir) * a, ty = y + Math.sin(dir) * a;
@@ -99,13 +113,30 @@ export function fireWeapon(g: Game, step: number, dir: number, hit: Hit, reach: 
     return;
   }
   const more = !!g.flag('v.fan'), n = g.flag('v.stake') ? 1 : count + (more ? 2 : 0);
-  const one = (a: number, k: number) => armShot(g, g.shoot({
-    team: 'hero', x: x + Math.cos(a) * 8, y: y + Math.sin(a) * 8, z: 13,
-    vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: bow ? 6 : 8,
-    hit: { ...hit, dmg: hit.dmg * k }, life: reach / v, pierce: g.flag('pierceall') ? 1 : 0, chain: 0, ret: false, look: bow ? 'arrow' : 'mote', home: bow ? 0 : 3,
-  }), true);
+  const one = (a: number, k: number, ox = 0, oy = 0) => {
+    const dx = ox + Math.cos(a)*8, dy = oy + Math.sin(a)*8;
+    const clear = clearDraw(g, x, y, dx, dy);
+    return armShot(g, g.shoot({
+      team: 'hero', x: clear ? x + dx : x, y: clear ? y + dy : y, z: 13,
+      vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: bow ? 6 : 8,
+      hit: { ...hit, dmg: hit.dmg * k }, life: reach / v, pierce: g.flag('pierceall') ? 1 : 0, chain: 0, ret: false, look: bow ? 'arrow' : 'mote', home: bow ? 0 : 3,
+    }), true);
+  };
+  const cross = Math.min(reach, Math.max(35, hypot(g.lastIntent.ax - x, g.lastIntent.ay - y)));
   for (let i = 0; i < n; i++) {
-    const s = one(dir + (i - (n - 1) / 2) * (spread || 0.16), more ? 0.65 : 1);
+    const offset = i - (n - 1) / 2;
+    let a = dir + offset * (spread || 0.16), ox = 0, oy = 0;
+    if (pose === 'parting' && n > 1) {
+      // 二射目の方向をそのまま使う。扇に足した二本はそれぞれの外側へ。
+      a = (offset < 0 ? h.parting ?? dir : dir) + Math.sign(offset) * (Math.abs(offset) - 0.5) * 0.17;
+    } else if (pose === 'cant' && n > 1 && Math.abs(offset) < 1) {
+      const side = offset * 24;
+      ox = -Math.sin(dir) * side; oy = Math.cos(dir) * side;
+      // 柱や壁越しに射出しない。狭い所では弓を立て直す。
+      if (clearDraw(g, x, y, ox, oy)) a = dir - Math.atan2(side, cross);
+      else { ox = oy = 0; a = dir; }
+    }
+    const s = one(a, more ? 0.65 : 1, ox, oy);
     if (pin && i === Math.floor(n / 2)) s.hitch = pin;
   }
   if (g.flag('v.salvo')) g.after(0.15, () => {

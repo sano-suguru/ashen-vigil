@@ -98,7 +98,11 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (f.bait && !h.hazard) f.cds.bait = 0;
   if (f.state === 'sleep') g.wake(f);
   const resist = GIANTS[f.kind] ? 0.32 : f.rank === 3 ? 0.12 : f.rank === 2 ? 0.35 : f.rank === 1 ? 0.6 : 1;
-  if (h.push && !def.rooted && f.immune <= 0) { const p = h.push * resist / Math.max(0.6, f.r / 7); f.vx += Math.cos(dir) * p; f.vy += Math.sin(dir) * p; }
+  if (h.push && !def.rooted && f.immune <= 0) {
+    const p = h.push * resist / Math.max(0.6, f.r / 7);
+    const a = h.scatter ? Math.atan2(f.y - h.scatter.y, f.x - h.scatter.x) : h.drive ?? dir;
+    f.vx += Math.cos(a) * p; f.vy += Math.sin(a) * p;
+  }
   if (h.facility === 'ballista' && h.pin && f.r < 16 && f.rank < 3 && !(f.cds.impactLock > 0)) {
     f.cds.impact = f.cds.pin = 0.47;
     f.bolt = h.dmg * 0.54;

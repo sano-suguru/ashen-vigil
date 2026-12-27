@@ -18,6 +18,9 @@ export interface Hit {
   facility?: BuildKind;
   /** 発射した位置と向き。射手や弩を移すと以前の戦績を引き継がない。 */
   station?: string;
+  /** 落とした鉄球を中心に弾く場合も、見通しと盾の判定は攻撃者から行う。 */
+  scatter?: { x: number; y: number };
+  drive?: number;
   dmg: number;
   type: Wound;
   /** 押し戻す速さ。 */
@@ -102,6 +105,8 @@ export interface Item {
   /** 0 並・1 良・2 逸・3 固有。 */
   rank: number;
   level: number;
+  /** 造りと来歴は入手時に決まる。お気に入りを鍛えても別の品にはならない。 */
+  make?: number;
   affixes: [StatKey, number][];
   unique?: string;
   /** 拾った個体に残る特殊効果。鍛冶では増やしたり移したりできない。 */
@@ -144,6 +149,8 @@ export interface Hero {
   buffer: { kind: 'attack' | 'skill' | 'dodge' | 'flask'; slot: number; t: number } | null;
   combo: number;
   comboT: number;
+  /** リカーブボウの二射目。持ち替えや連撃の途切れで消える。 */
+  parting?: number;
   stop: number;
   ghost: number;
   dodgeCd: number;

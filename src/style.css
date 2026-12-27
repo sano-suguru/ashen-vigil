@@ -175,6 +175,23 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .parch .trace { padding-top: calc(var(--s) * 5px); border-top: var(--u) solid #9d7e49; }
 .parch .target { background-color: #b6824766; }
 .relic { display: flex; gap: calc(var(--s) * 5px); align-items: center; margin-bottom: calc(var(--s) * 2px); }
+.smith .page.order { grid-template-columns: minmax(0, .62fr) minmax(0, 2fr); }
+.order-detail { display:flex; flex-direction:column; gap:calc(var(--s)*2px); }
+.order-head { display:flex; justify-content:space-between; align-items:center; }
+.patterns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-content:start; gap:calc(var(--s)*3px); padding-top:calc(var(--s)*4px); }
+.patterns .opt { align-items:stretch; border:var(--u) solid #4e4134; background:#221b1659; padding:calc(var(--s)*4px); }
+.patterns .opt:where(:hover, :focus-visible) { border-color:#c18746; background-color:#522f1e80; }
+.order-detail h3 { margin:calc(var(--s)*6px) 0 0; }
+.order-detail .description { min-height:calc(var(--s)*32px); color:#dbd1bb; }
+.order-detail .note { margin-top:auto; margin-bottom:calc(var(--s)*5px); }
+.smith .models.gifts { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.smith .gifts .opt { justify-content:center; color:#b1c9cd; }
+.patterns .bonus { color:#c4b9a9; margin-top:auto; padding-top:calc(var(--s)*2px); }
+.smith .models { display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap:calc(var(--s)*2px); margin:calc(var(--s)*3px) 0; }
+.smith .models .opt { border:var(--u) solid #604734; color:#dbc29b; }
+.smith .models .opt.sel { color:#ffeaaf; border-color:#c18746; }
+.smith .model { width:calc(var(--s)*14px); height:calc(var(--s)*14px); image-rendering:pixelated; }
+.smith .method, .card > .method { color:#dfc599; margin-block:calc(var(--s)*2px); }
 .have { position: absolute; right: calc(var(--s) * 4px); top: 0; } .forge-picks { display:flex; flex-wrap:wrap; gap:calc(var(--s) * 3px); margin:calc(var(--s) * 4px) 0; }
 .forge-picks .opt { padding:calc(var(--s) * 3px) calc(var(--s) * 5px); border:var(--u) solid #604734; color:#ddc69d; background-color:#211b19; }
 .forge-picks .opt.sel { color:#ffeaaf; border-color:#c18746; }

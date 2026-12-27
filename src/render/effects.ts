@@ -10,6 +10,7 @@ import { GLOW, Sheet, cel, dith, noise, rand, sizeOf, turnOf, type Cel } from '.
 import { put } from './omens';
 import { FOE_STRIKES } from './foestrikes';
 import { TRAIL_OF } from './foecuts';
+import { TRAILS } from './swing-paths';
 import { BLOOD, FIRE, HOLY, ROT, STEEL, STONE, STRIKES, SWINGS, type Strike, type Stuff } from './strikes';
 import { QUIET, type Signal } from '../game/awaken';
 import { drawThread, type Thread } from './threads';
@@ -160,8 +161,13 @@ export class Effects {
       return;
     }
     if (e.k === 'swing') {
-      const set = SWINGS[e.type ?? 'sword'] ?? SWINGS.sword, i = Math.min(set.length - 1, e.n ?? 0), last = i === 2, d = last && e.type === 'great' ? 32 : last && e.type === 'mace' ? 20 : 0, el = e.text ?? '';
-      this.play(`swing:${e.type}:${i}`, x + Math.cos(a) * d, y + Math.sin(a) * d, a, r, { s: set[i], dye: el, z: g.hero.z }); if (d) { this.quake(0.34); this.stain(x + Math.cos(a) * d, y + Math.sin(a) * d, r * 0.4, 'crater', 3.6); } return;
+      const set = SWINGS[e.type ?? 'sword'] ?? SWINGS.sword, i = Math.min(set.length - 1, e.n ?? 0);
+      const art = e.art as keyof typeof TRAILS | undefined;
+      const trail = art && TRAILS[art];
+      const ground = i === 2 && (!trail && (e.type === 'great' || e.type === 'mace') || art === 'starfall');
+      this.play(`swing:${e.type}:${i}:${trail ? art : ''}`, x, y, a, r, { s: trail || set[i], dye: e.text ?? '', z: g.hero.z });
+      if (ground) { this.quake(0.34); this.stain(x, y, r * 0.4, 'crater', 3.6); }
+      return;
     }
     if (e.art) {
       const s = STRIKES[e.art] ?? BOONS[e.art]; if (s) { const own = SKILLS[e.art.replace(/(Blow|Burst|Bell|Bloom|Break|land|fall)$/, '')]?.type, t = e.type ?? own, dye = own && t !== own && t && DYES[t] ? t : ''; this.play(e.art, x, y, a, r, { dye, z: e.z ?? 0 }); if (dye) this.play(`dress${dye}`, x + (s.turn > 1 ? Math.cos(a) * r * 0.5 : 0), y + (s.turn > 1 ? Math.sin(a) * r * 0.5 : 0), 0, r * 0.6); }

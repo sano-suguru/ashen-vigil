@@ -1,5 +1,5 @@
 // 技・装備・素材の絵。技は「何が起きるか」の一場面、装備は手に取った一つの物。どちらも、沈めた色の縁と五段の面だけで描く。
-import { BASES } from '../game/gear';
+import { BASES, gradeOf } from '../game/gear';
 import type { Item } from '../game/types';
 import { UNIQUES } from '../game/uniques';
 import { NAMED } from './named-art';
@@ -24,8 +24,7 @@ export const skillIcon = (id: string, fam?: string): string => once(`s:${id}`, (
 
 // ───── 装備
 
-export const gradeOf = (it: { level: number }): number => Math.min(3, Math.floor(it.level / 12));
-type Shown = Pick<Item, 'base' | 'level' | 'unique'>;
+type Shown = Pick<Item, 'base' | 'level' | 'make' | 'unique'>;
 function itemPix(it: Shown, half: boolean): Pix {
   const b = BASES[it.base], u = it.unique, g = gradeOf(it), arm = u && WEAPON[u] ? u : !u && b.fam ? `${b.fam}${g}` : '';
   const p = new Brush(ITEM_SIZE); if (arm) WEAPON[arm](p); else if (u) NAMED[u](p); else WEAR[it.base](p, g); return half ? p.half() : p;

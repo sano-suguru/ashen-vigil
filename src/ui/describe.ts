@@ -8,6 +8,7 @@ import { VIRTUES } from '../game/properties';
 import { TAINTS } from '../game/taints';
 import { SKILLS } from '../game/skills';
 import { knows, learnAt } from '../game/learn';
+import { handling } from '../game/handling';
 import { WEAPONS } from '../game/weapons';
 import { bloodCost } from '../game/accessories';
 import { paramsOf, powerOf } from '../game/hero';
@@ -26,6 +27,13 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game): HTMLElement {
   };
   const base = new Set(baseStats(it).map(([k]) => k));
   for (const [k, v] of after) if (base.has(k)) out.append(el('div', 'base', affixText(k, v), diff(k, v)));
+  if (b.fam && !u) {
+    const hint = handling(b.fam, it).hint;
+    const replaces = b.fam === 'bow' && (it.virtues.includes('plunge') || it.virtues.includes('stake'));
+    out.append(el('div', 'method', replaces
+      ? it.virtues.includes('plunge') ? '三射目は曲射が優先される。' : '大矢に合わせ、三射目も一本ずつ放つ。'
+      : hint));
+  }
   if (u) {
     out.append(el('div', 'uniq', u.text));
     if (g && u.skill) {

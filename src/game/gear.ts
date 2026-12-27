@@ -7,7 +7,7 @@ import { UNIQUES } from './uniques';
 import { rollVirtues, VIRTUES } from './properties';
 
 export interface Base { name: string; kind: ItemKind; fam?: Family; wpn?: number; armor?: number; stat?: readonly (readonly [StatKey, number])[]; names: readonly string[]; lore: readonly string[] }
-/** 名は、中世ヨーロッパに実在した武具から、等級ごとの絵（art/stack/arms.ts・ui/weapon-art.ts）の形に合う物を選ぶ。専門書でしか見ない名（ギャンベゾンなど）は、遊ぶ人が形を思い浮かべられないので、通りのよい呼び名に替える。 */
+/** 名は、中世ヨーロッパに実在した武具から、造りごとの絵（art/stack/arms.ts・ui/weapon-art.ts）の形に合う物を選ぶ。専門書でしか見ない名（ギャンベゾンなど）は、遊ぶ人が形を思い浮かべられないので、通りのよい呼び名に替える。 */
 export const BASES: Record<string, Base> = {
   sword: { name: '剣と盾', kind: 'weapon', fam: 'sword', wpn: 1, stat: [['armor', 8]], names: ['バゼラード', 'ファルシオン', 'ロングソード', 'バスタードソード'], lore: ['欠けた刃は、パンを切るのにも使われていた。', '市場の見回りが下げていた。鞘の方が立派だった。', '革の巻き直しが三度。持ち主は三人いたらしい。', '翼の形の鍔に、祝福を受けた日付が彫ってある。その冬に都が落ちた。'] },
   great: { name: '両手武器', kind: 'weapon', fam: 'great', wpn: 1, names: ['フェリングアックス', 'ツヴァイヘンダー', 'ハルバード', 'バトルアックス'], lore: ['薪小屋の壁に、掛かっていた跡だけが残る。', '倍の給金をもらう兵の剣。給金は二月分、未払いだった。', '門を守る列の得物。長さを揃えるため、柄の端が切ってある。', '両の刃で減り方が違う。片方は人に、片方は扉に使われた。'] },
@@ -87,7 +87,7 @@ export const RANK_NAMES = ['並', '良品', '逸品', '固有'] as const;
 /** 良い物は「持ち主・土地・役目＋武具の名」。宿る効果か、いちばん上の能力から持ち主が決まる（名を見れば何が付いているか見当がつく）。 */
 const OWNER: Partial<Record<StatKey, string>> = { dmg: '傭兵の', cut: '剣闘士の', pierce: '槍兵の', blunt: '鍛冶屋の', fire: '炭焼きの', holy: '修道士の', taint: '溺れ村の', crit: '見張り塔の', critDmg: '刺客の', speed: '伊達者の', hp: '農夫の', hpPct: '木こりの', regen: '産婆の', spirit: '見習い修道士の', spiritRegen: '隠者の', spiritHit: '従騎士の', armor: '砦の', resist: '巡礼の', move: '伝令の', leech: '蛭取りの', cdr: '書記の', area: '羊飼いの', dur: '蝋燭屋の', ally: '犬飼いの', thorns: '茨村の', heal: '施療院の', poiseDmg: '石工の', cost: '貧者の', burn: '窯場の', bleed: '屠場の', rot: '疫病墓地の', luck: '墓荒らしの' };
 /** 絵と名の等級（0〜3）。 */
-export const gradeOf = (it: Pick<Item, 'level'>): number => Math.min(3, Math.floor(it.level / 12));
+export const gradeOf = (it: Pick<Item, 'level' | 'make'>): number => it.make ?? Math.min(3, Math.floor(it.level / 12));
 
 export function itemName(it: Item): string {
   if (it.unique) return UNIQUES[it.unique].name;
@@ -116,7 +116,7 @@ function rollAffix(rng: Rng, base: string, level: number, have: readonly StatKey
 }
 
 
-export interface Roll { source?: 'starter' | 'smith' | 'shop'; level: number; luck?: number; kind?: ItemKind; base?: string; rank?: number; bias?: readonly StatKey[]; unique?: string; /** 付きやすい特別な効果（主ごとの傾向）。 */ gifts?: readonly string[] }
+export interface Roll { make?: number; source?: 'starter' | 'smith' | 'shop'; level: number; luck?: number; kind?: ItemKind; base?: string; rank?: number; bias?: readonly StatKey[]; unique?: string; /** 付きやすい特別な効果（主ごとの傾向）。 */ gifts?: readonly string[] }
 /** 鍛冶場の見本を開くたびに乱数が進まないよう、地金と野の細工を分ける。 */
 export function pattern(id: string, level: number): Item {
   const u = UNIQUES[id];
@@ -138,7 +138,10 @@ export function makeItem(rng: Rng, o: Roll): Item {
   // 並にも珍しい細工が混ざる。店に出る既製品に野でしか拾えない物を混ぜない。
   const nGifts = rank === 2 ? (o.source || !rng.chance(0.045) ? 2 : 3) : rank === 1 ? 1 : !o.source && rng.chance(0.12) ? 1 : 0;
   const virtues = nGifts ? rollVirtues(rng, kind, BASES[base].fam, nGifts, o.gifts, !!o.source) : [];
-  return { id: 0, kind, base, rank, level, affixes, virtues };
+  // 武器の形を進行度に結びつけると、後半に好みの形と珍しい細工を両立できない。
+  const ordered = o.source === 'starter' || o.source === 'smith';
+  const make = o.make ?? (kind !== 'weapon' ? gradeOf({ level }) : ordered ? 0 : rng.int(0, BASES[base].names.length - 1));
+  return { id: 0, kind, base, rank, level, make, affixes, virtues };
 }
 /** 固有装備の効果は、段階とともにゆっくり伸びる。 */
 function uniqueStat(k: StatKey, v: number, level: number): number {

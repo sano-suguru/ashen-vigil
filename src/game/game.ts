@@ -993,7 +993,15 @@ export class Game {
     this.items.splice(i, 1);
     const old = this.gear[to]; if (old) this.items.push(old);
     this.gear[to] = it; it.seen = true;
-    if (to === 'weapon' && familyOf(old) !== this.family()) switchWeapon(this);
+    if (to === 'weapon') {
+      delete this.hero.parting;
+      if (familyOf(old) !== this.family()) switchWeapon(this);
+      else {
+        // 振った後だけ別の弓に持ち替えても、二つの弓を混ぜた一射にはしない。
+        this.hero.combo = this.hero.comboT = 0;
+        if (this.hero.act?.kind === 'attack' && !this.hero.act.fired) this.hero.act = null;
+      }
+    }
     computeStats(this);
     this.fx({ k: 'equip', x: this.hero.x, y: this.hero.y });
   }

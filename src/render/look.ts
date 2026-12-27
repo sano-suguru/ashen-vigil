@@ -1,4 +1,5 @@
 // 規則の中の動作（Act・Foe の pose）から、描く姿を選ぶ。規則は姿の枚数を知らない。
+import { STROKES } from '../art/stack/strokes';
 import { bonesFigure, bossFigure, bossFrames, heroFigure, residentFigure, shadeFigureOf, undeadFigure, undeadFrames, viewStep, warriorFigure, worldStep } from '../art/figures';
 import { EMERGE_KINDS, EMERGE_ENDS, type Job, type ResidentLook, type Sprite, type UndeadKind, type UndeadVariant } from '../art/kinds';
 import type { Ally, Body, Foe, Item, Structure } from '../game/types';
@@ -6,7 +7,7 @@ import type { Game } from '../game/game';
 import { BOSS_ART } from '../art/stack/boss';
 import { ARMS } from '../art/stack/arms';
 import { POSE_N, type Gear, type Pose } from '../art/stack/warrior';
-import { familyOf } from '../game/gear';
+import { familyOf, gradeOf } from '../game/gear';
 
 export interface Shown { sp: Sprite; scale: number; sink?: number }
 
@@ -20,8 +21,7 @@ export const NPC_LOOKS: Record<string, ResidentLook> = {
 const townJobs: Job[] = ['farmer', 'gatherer', 'none', 'peddler', 'carpenter', 'none'];
 export function townLook(seed: number): ResidentLook { return look(townJobs[seed % 6], { sex: seed & 1 ? 'f' : 'm', hair: seed % 5, cloth: seed % 6, skin: seed % 3, ...(seed % 7 === 3 ? { age: 'elder' as const, grey: true } : {}) }); }
 
-/** 身に着けた物の見た目。等級は名前（gear.ts）と同じ、12 段階ごと。 */
-export const gradeOf = (it: Item): number => Math.min(3, Math.floor(it.level / 12));
+/** 身に着けた物の見た目。名前、袋の絵、手にする実物には同じ造りを使う。 */
 export const armOf = (it: Item | undefined): string => (it?.unique && ARMS[it.unique] ? it.unique : `${familyOf(it)}${it ? gradeOf(it) : 0}`);
 export function gearOf(g: Game): Gear {
   const q = g.gear, t = (k: 'head' | 'body' | 'hands' | 'feet'): number => (q[k] ? gradeOf(q[k]) : 0);
@@ -52,6 +52,11 @@ export function heroShown(g: Game, cam: number, time: number): Sprite {
       default:
         pose = (a.pose in POSE_N ? a.pose : 'attack') as Pose; f = pose === 'bash' ? Math.min(1, swung) : pose === 'dodge' ? (a.fired ? 1 : 0) : pose === 'block' || pose === 'spin' ? 0 : swung;
         if (pose === 'spin') { if (a.fired) dir += a.t * 22; }
+        if (pose in STROKES) {
+          const after = a.t - a.hitAt;
+          f = !a.fired ? (a.t < a.hitAt * 0.54 ? 0 : 1) : after < 0.06 ? 2 : after < 0.119 ? 3 : after < 0.204 ? 4 : 5;
+          if (pose === 'wheel') dir -= [-0.36,-0.16,0,1.36,3.05,4.86][f];
+        }
     }
   } else if (h.buffs.block > 0) { pose = 'block'; f = 0; } else if (h.hurtT > 0.12) { pose = 'hurt'; f = 0; }
   return warriorFigure(g.origin, viewStep(worldStep(dir), cam), pose, f, gearOf(g));

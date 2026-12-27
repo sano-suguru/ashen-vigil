@@ -3,6 +3,7 @@ import type { Ask, Game } from '../game/game';
 import type { BuildKind, Fx, Item, SlotName, StatKey, Structure } from '../game/types';
 import { FAMILY_NAMES, MAT_NAMES } from '../game/types';
 import { AFFIXES, affixName, affixText, BASES, familyOf, inspected, plain, selectable, itemName, itemScore, pattern, suitable, SLOTS } from '../game/gear';
+import { HANDS } from '../game/handling';
 import { quiver } from '../game/javelins';
 import { SKILLS } from '../game/skills';
 import { VIRTUES, virtuesFor } from '../game/properties';
@@ -14,7 +15,7 @@ import { canDrop, canTake, LINES, TALENT_LIST, TIER_NEED, lineCount, type Talent
 import { buildIcon, talentIcon } from './marks';
 import { TAINTS } from '../game/taints';
 import { UNIQUES } from '../game/uniques';
-import { AIMS, bind, canAim, commission, commissions, forge, forgeCost, smithGift, temper, temperCost, buy, purse, wares, unbind, uniqueCost } from '../game/craft';
+import { bind, commission, commissions, forge, forgeCost, orders, temper, temperCost, buy, purse, wares, unbind, uniqueCost } from '../game/craft';
 import { BUILDS, BUILD_KINDS, MAX_BUILD_LEVEL, upgradeCost } from '../game/builds';
 import { canSave } from '../game/save';
 import { afford, repairAll, repairCost, upgrade } from '../game/base';
@@ -84,6 +85,8 @@ export class Ui {
   private sample = '';
   private rack = { tab: 'on', page: 0 };
   private forgeBase = 'sword';
+  private forgeMake = 0;
+  private forgeGift = '';
   private speech: { name: string; lines: readonly string[]; i: number; x: number; y: number } | null = null;
   /** 建てる画面：置く物と向き。 */
   building: { kind: BuildKind; rot: number; moving?: Structure } | null = null;
@@ -572,9 +575,40 @@ export class Ui {
       body.append(el('div', 'tabs', ...tabs.map(([id, n]) => btn(n, () => { this.forgeTab = id; this.again(); }, id === this.forgeTab ? 'sel' : ''))), el('div', 'have', costRow(g.store, g.store)));
       const box = el('div', 'page two'); body.append(box);
       if (this.forgeTab === 'make') {
-        const cost = forgeCost(g), kind = BASES[this.forgeBase].kind;
-        box.append(el('div', 'scroll list', ...Object.entries(BASES).map(([id, b]) => btn([el('span', 'cell', img(baseIcon(id), 'art')), el('span', 'nm', b.name)], () => { this.forgeBase = id; this.again(); }, id === this.forgeBase ? 'sel' : ''))),
-          el('div', 'scroll list', el('div', '', `${BASES[this.forgeBase].name}・レベル ${g.level}・良品`), el('div', 'small', '細工は注文どおりに仕上がる。数値は打ってみるまで分からない。野でしか手に入らない細工もある。'), costRow(cost, g.store), ...AIMS.filter((a) => canAim(a, kind)).map((a) => btn([el('span', 'nm', a.name, el('span', 'engraved', '　' + smithGift(this.forgeBase, a.id).label), el('span', 'small', smithGift(this.forgeBase, a.id).text), el('span', 'small', a.keys.filter(key => AFFIXES.some(d => d.key === key && suitable(d, this.forgeBase))).map(affixName).join('・')))], () => { const it = forge(g, this.forgeBase, a.id); this.pay(it); if (it) this.sheetItem(it); }, '', !afford(g.store, cost)))));
+        const cost = forgeCost(g), base = this.forgeBase, { name, names, fam } = BASES[base];
+        box.classList.add('order');
+        const choices = el('div', 'order-detail', el('div', 'order-head', el('span','gold', `${name}　レベル ${g.level}　良品`), costRow(cost, g.store)));
+        if (fam) {
+          choices.append(el('div', 'models', ...names.map((n, make) => btn([
+            img(itemArtSmall({ base, level: g.level, make }), 'model'), n,
+          ], () => { this.forgeMake = make; this.again(); }, this.forgeMake === make ? 'sel' : ''))),
+          el('div', 'method', HANDS[fam][this.forgeMake].hint));
+        }
+        const menu = orders(base).sort((a, b) => b.aims.length - a.aims.length);
+        const {gift, aims} = menu.find(o => o.gift.id === this.forgeGift) ?? menu[0];
+        choices.append(el('h3', '', '細工を選ぶ'),
+          el('div', 'models gifts', ...menu.map(o => btn(o.gift.label, () => {
+            this.forgeGift = o.gift.id; this.again();
+          }, gift === o.gift ? 'sel' : ''))),
+          el('div', 'description', gift.text),
+          el('h3', '', '仕上げを選んで作る'),
+          el('div', 'small', '下にある効果から最大二つが付く。数値は打つまで分からない。'),
+          el('div', 'scroll patterns', ...aims.map(a => {
+            const stats = a.keys.filter(key => AFFIXES.some(d => d.key === key && suitable(d, base))).map(affixName);
+            return btn(el('span', 'nm', el('span', 'gold', a.name), el('span', 'small bonus', stats.join('・'))), () => {
+              const it = forge(g, base, a.id, fam ? this.forgeMake : undefined, gift.id);
+              this.pay(it); if (it) this.sheetItem(it);
+            }, '', !afford(g.store, cost));
+          })), el('div', 'small note', '鍛冶場で打てるのはここにある細工だけだ。珍しい品は野で探せ。'));
+        box.append(el('div', 'scroll list', ...Object.entries(BASES).map(([id, b]) => btn([
+          el('span', 'cell', img(baseIcon(id), 'art')), el('span', 'nm', b.name),
+        ], () => {
+          if (this.forgeBase !== id) {
+            this.forgeBase = id; this.forgeMake = 0; this.forgeGift = '';
+            choices.scrollTop = 0;
+          }
+          this.again();
+        }, id === base ? 'sel' : ''))), choices);
       } else if (this.forgeTab === 'mend') {
         const { list, picked: it } = rack(g, this.rack, this.pickItem, item => {
           this.pickItem = item; this.again(); this.resetCard();

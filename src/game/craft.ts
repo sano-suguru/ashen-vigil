@@ -20,6 +20,7 @@ export const AIMS: readonly Aim[] = [
   { id: 'wall', name: '防御', keys: ['armor', 'hp', 'hpPct', 'resist', 'thorns'] },
   { id: 'breath', name: '気力', keys: ['spiritRegen', 'spirit', 'spiritHit', 'cdr'] },
   { id: 'hands', name: '仲間と罠', keys: ['ally', 'area', 'dur', 'cdr'] },
+  { id: 'journey', name: '旅支度', keys: ['move', 'luck'] },
 ];
 export const canAim = (a: Aim, kind: ItemKind): boolean => AFFIXES.filter((x) => a.keys.includes(x.key) && x.kinds.includes(kind)).length > 0;
 
@@ -32,20 +33,36 @@ export const uniqueCost = (g: Game): Partial<Mats> => c({ iron: 26, dust: 70 }, 
 
 const spend = (g: Game, cost: Partial<Mats>): boolean => { if (!afford(g.store, cost)) return false; pay(g.store, cost); return true; };
 
-/** 製作品の細工は注文前に分かる。部位によって対応する細工がなければ同じ部位の標準品を使う。 */
-export function smithGift(base: string, aim: string): Virtue {
-  const {kind, fam} = BASES[base];
-  return virtuesFor(kind, aim, fam)[0] ?? virtuesFor(kind, undefined, fam).find(v => !v.foundOnly)!;
+// 鍛冶屋が手元で打てる細工を先に決め、その細工と相性の良い仕上げを選んでもらう。
+// 同じ仕上げを得意とする細工が複数ある。表の先頭しか作れない場合をなくす。
+export interface Order { gift: Virtue; aims: readonly Aim[] }
+export function orders(base: string): Order[] {
+  const b = BASES[base];
+  if (!b) return [];
+  const gifts = virtuesFor(b.kind, undefined, b.fam).filter(v => !v.foundOnly);
+  const out = gifts.map(gift => ({gift, aims: [] as Aim[]}));
+  for (const a of AIMS) if (a.keys.some(k => AFFIXES.some(d => d.key === k && suitable(d, base)))) {
+    const matches = out.filter(o => o.gift.aims.includes(a.id));
+    if (matches.length) for (const o of matches) o.aims.push(a);
+    else out[0]?.aims.push(a);
+  }
+  return out.filter(o => o.aims.length);
 }
-export function forge(g: Game, base: string, aimId: string): Item | null {
-  const aim = AIMS.find((a) => a.id === aimId), b = BASES[base];
-  if (!aim || !b || !canAim(aim, b.kind) || !spend(g, forgeCost(g))) return null;
-  const it = makeItem(g.rng, { level: g.level, base, kind: b.kind, rank: 1, source: 'smith' });
+export function smithGift(base: string, aim: string): Virtue {
+  const options = orders(base);
+  return (options.find(o => o.aims.some(a => a.id === aim)) ?? options[0]).gift;
+}
+export function forge(g: Game, base: string, aimId: string, make?: number, giftId?: string): Item | null {
+  const aim = AIMS.find(a => a.id === aimId), b = BASES[base];
+  if (make !== undefined && (!b?.fam || !Number.isInteger(make) || !b.names[make])) return null;
+  const order = orders(base).find(o => (giftId === undefined || o.gift.id === giftId) && !!aim && o.aims.includes(aim));
+  if (!order || !aim || !spend(g, forgeCost(g))) return null;
+  const it = makeItem(g.rng, { level: g.level, base, kind: b.kind, make, rank: 1, source: 'smith' });
   const pool = AFFIXES.filter((a) => aim.keys.includes(a.key) && suitable(a, base));
   const got: [StatKey, number][] = [];
   while (pool.length && got.length < 2) { const a = pool.splice(g.rng.int(0, pool.length - 1), 1)[0]; got.push([a.key, rollValue(g.rng, a, g.level)]); }
   it.affixes = [...got, ...it.affixes.filter((x) => !got.some((q) => q[0] === x[0]))].slice(0, it.affixes.length);
-  it.virtues = [smithGift(base, aim.id).id];
+  it.virtues = [order.gift.id];
   g.addItem(it); g.fx({ k: 'forge', x: g.hero.x, y: g.hero.y, n: 2 });
   return it;
 }

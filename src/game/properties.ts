@@ -27,7 +27,7 @@ const COMMON: readonly Virtue[] = [
   V('hallow', '聖印', '聖堂騎士の', ['weapon'], ['holy'], 'holy', '攻撃と武器の技を聖に変え、体勢の崩れた敵に印を刻む。元の属性の強さも残る。'),
   V('blight', '腐敗', '疫病村の', ['weapon'], ['taint'], 'taint', '攻撃と武器の技を穢れに変え、敵を腐らせる。元の属性の強さも残る。'),
   V('rift', '地割れ', '石切り場の', ['weapon'], ['steel', 'wall'], 'blunt', '通常攻撃の三打目で、前へ地割れが走る。', blade),
-  V('second', '影打ち', '二度死んだ兵の', ['weapon'], ['steel', 'edge'], 'melee', '通常攻撃の三打目を、少し遅れて影がなぞる。', blade),
+  V('second', '影打ち', '二度死んだ兵の', ['weapon'], ['steel', 'edge', 'hands'], 'melee', '通常攻撃の三打目を、少し遅れて影がなぞる。', blade),
   V('butcher', '血抜き', '屠殺人の', ['weapon'], ['edge'], 'bleed', '通常攻撃で血を流させ、三打目でその血を弾けさせる。流した血が多いほど強い。', blade),
   V('gale', '飛ぶ斬撃', '風見塔の', ['weapon'], ['edge', 'breath'], 'cut', '通常攻撃の三打目で、刃の形の風が敵を貫いて飛ぶ。', blade),
   V('tripwire', '弦の罠', '鳥刺しの', ['weapon'], ['steel', 'breath', 'edge', 'hands'], 'far', '通常射撃の二射目と三射目の終点に弦を張る。横切った敵は足を取られ出血する。', ['bow']),
@@ -41,8 +41,8 @@ const COMMON: readonly Virtue[] = [
   // ── 足
   V('stubble', '火の足跡', '野焼きの', ['feet'], ['fire'], 'fire', '回避した跡に火が残る。'),
   V('landing', '着地の衝撃', '石運びの', ['feet'], ['steel', 'wall'], 'poiseDmg', '回避の終わりに地を踏み鳴らし、まわりの体勢を崩す。二打目の後なら着地から三打目に続く。'),
-  V('caltrops', '鉄菱', '脱走兵の', ['feet'], ['hands', 'edge'], 'far', '回避を始めた所に鉄菱を撒く。踏んだ敵は足を取られ、血を流す。'),
-  V('sentry', '待ち伏せ', '歩哨の', ['feet'], ['breath', 'holy'], 'area', '1秒動かずにいると足場が固まり、次の技が二度出る。5秒に一度。'),
+  V('caltrops', '鉄菱', '脱走兵の', ['feet'], ['hands', 'journey'], 'far', '回避を始めた所に鉄菱を撒く。踏んだ敵は足を取られ、血を流す。'),
+  V('sentry', '待ち伏せ', '歩哨の', ['feet'], ['wall', 'journey'], 'area', '1秒動かずにいると足場が固まり、次の技が二度出る。5秒に一度。'),
   // ── 体
   V('furnace', '炉の逆火', '炉守りの', ['body'], ['fire', 'wall'], 'fire', '大きなダメージを受けると、まわりへ火が噴き出す。5秒に一度。'),
   V('window', '硝子の護り', '硝子職人の', ['body'], ['wall', 'holy'], 'hp', '体力が半分を切ると、色硝子の護りが体を包む。20秒に一度。'),
@@ -55,7 +55,7 @@ const COMMON: readonly Virtue[] = [
   // ── 指輪
   V('ossuary', '骨の爆発', '納骨堂の', ['ring'], ['steel', 'taint'], 'blunt', '自分の手で倒した敵の骨が弾け、まわりを打つ。'),
   V('pyre', '火葬', '火葬人の', ['ring'], ['fire'], 'burn', '燃えている敵を倒すと、その場に炎が残る。'),
-  V('tally', '六体斬り', '数え役の', ['ring', 'amulet'], ['breath'], 'cdr', '敵を六体倒すごとに、次の技が気力を使わず、強くなる。'),
+  V('tally', '六体斬り', '数え役の', ['ring', 'amulet'], ['breath', 'journey'], 'cdr', '敵を六体倒すごとに、次の技が気力を使わず、強くなる。'),
   V('bloom', '根縛り', '沼守りの', ['ring'], ['taint'], 'rot', '腐っている敵を倒すと、骸から根が伸びて、まわりの敵の足を縛る。'),
   // ── 首飾り
   V('quack', '煙幕', '薬売りの', ['amulet'], ['wall', 'hands'], 'heal', '薬を飲むと煙が広がり、まわりの敵を押し返す。'),
