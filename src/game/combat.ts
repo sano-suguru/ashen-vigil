@@ -184,7 +184,7 @@ export function hurtHero(g: Game, raw: number, type: Wound, fx: number, fy: numb
   }
   d = onHeroHurt(g, d, type, o);
   if (d <= 0) return true;
-  if (h.ward > 0) { const w = Math.min(h.ward, d); h.ward -= w; d -= w; g.fx({ k: 'ward', x: h.x, y: h.y, n: w }); }
+  if (h.ward > 0) { const w = Math.min(h.ward, d); h.ward -= w; d -= w; g.relics.prayers.absorb(g, w); g.fx({ k: 'ward', x: h.x, y: h.y, n: w }); }
   h.hp -= d;
   h.lastHitT = 0;
   if (!o.dot) {

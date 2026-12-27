@@ -16,6 +16,42 @@ export class Prayers {
   lamps: Place[] = [];
   cup: Dose | null = null;
   peal: Peal | null = null;
+  thorns: { store: number; left: number; r: number; t: number } | null = null;
+
+  guard(c: Cast, hit: Hit): void {
+    const { g, P } = c;
+    const left = g.stats.hp * 0.3 * P.dmg, t = 8 * P.dur;
+    g.ward(left, t);
+    this.thorns = P.f.has('briar') ? { store: 0, left, r: 62 * P.area, t } : null;
+    g.onWardBreak = () => {
+      const { x, y } = g.hero;
+      this.release(g, x, y, true);
+      strike(g, circle(x, y, 86 * P.area), hit);
+      g.fx({ k: 'ring', art: 'aegisBreak', x, y, r: 86 * P.area, type: P.type });
+    };
+  }
+
+  /** 別の効果で護りが補充されても、元の祈りが引き受けられる量を超えては蓄えない。 */
+  absorb(g: Game, d: number): void {
+    const q = this.thorns;
+    if (!q || q.left <= 0) return;
+    const load = Math.min(q.left, d);
+    q.left -= load; q.store += load * 2;
+    g.fx({ k: 'briar', x: g.hero.x, y: g.hero.y, n: q.store });
+  }
+
+  private release(g: Game, x: number, y: number, end: boolean): void {
+    const q = this.thorns;
+    if (end) this.thorns = null;
+    if (!q?.store) return;
+    const dmg = q.store, r = q.r;
+    q.store = 0;
+    // 先に通常攻撃の討伐判定を終え、同じ相手のドロップを二度出さない。
+    g.after(0.05, () => {
+      strike(g, circle(x, y, r), { type: 'pierce', dmg, poise: 31, bleed: dmg * 0.14, far: true, bypass: true });
+      g.fx({ k: 'bloomThorn', art: 'bloomThorn', x, y, r });
+    });
+  }
 
   cast(c: Cast): void {
     const { g, P, x, y, ax, ay, dir } = c;
@@ -53,6 +89,7 @@ export class Prayers {
 
   hit(g: Game, f: Foe, h: Hit): void {
     if (!h.basic || h.far) return;
+    if (this.thorns?.store) this.release(g, f.x, f.y, false);
     const q = this.seal;
     if (q) {
       const d = hypot(f.x - q.x, f.y - q.y);
@@ -103,6 +140,10 @@ export class Prayers {
   }
 
   tick(g: Game, dt: number): void {
+    if (this.thorns) {
+      if (g.hero.dead > 0) this.thorns = null;
+      else if ((this.thorns.t -= dt) <= 0 || this.thorns.left <= 0) this.release(g, g.hero.x, g.hero.y, true);
+    }
     if (this.beam && (this.beam.life -= dt) <= 0) this.beam = null;
     if (this.seal && (this.seal.life -= dt) <= 0) this.seal = null;
     if (this.cup && ((this.cup.life -= dt) <= 0 || this.cup.carrier?.state === 'dead')) this.cup = null;

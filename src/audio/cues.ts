@@ -35,6 +35,7 @@ const HANDLING: Record<string, Cue> = {
   noknot: ['net', 0.45], pricetag: ['pick_up', 0.22], keystone: ['chisel', 0.5], dutytag: ['iron_draw', 0.29], birdcage: ['axle', 0.35],
 };
 const CUES: Record<string, Cue | readonly Cue[]> = {
+  briar: ['tension', 0.51, 0.19], bloomThorn: [['leaves', 0.48, 0.28], ['string_snap', 0.56, 0.25]],
   pullknot: ['tension', 0.64, 0.31], setwatch: ['chisel', 0.46, 0.39], liftwatch: ['iron_draw', 0.56, 0.39],
   flutter: ['leaves', 0.55, 0.35],
   rainChange: ['drizzle', 0.61, 0.39], wispBack: ['crosswind', 0.29, 0.41], rain: ['drizzle', 0.24, 0.34],

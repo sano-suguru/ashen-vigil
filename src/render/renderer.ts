@@ -827,7 +827,11 @@ export class Renderer {
       const dead = q.host.state === 'dead', j = dead ? 0 : q.host.r * 0.76;
       this.stamp(leech(q.t), q.x + Math.cos(cam.angle) * j, q.y - Math.sin(cam.angle) * j, dead ? 3 : q.host.z + 15, Math.min(1, (6 - q.t) * 3));
     } });
-    const { lamps, cup, peal, seal, beam } = g.relics.prayers;
+    const { lamps, cup, peal, seal, beam, thorns } = g.relics.prayers;
+    if (thorns?.store) {
+      const n = Math.min(6, Math.ceil(6 * thorns.store / (thorns.store + 2 * thorns.left)));
+      out.push({ key: hy + 19, draw: () => this.stamp(prayerCel('briar', time, cam.angle, n), h.x, h.y, h.z + 3) });
+    }
     if (seal) {
       const angle = Math.atan2(g.lastIntent.ay - seal.y, g.lastIntent.ax - seal.x);
       out.push({ key: cam.flatY(seal.x, seal.y) + 21, draw: () => this.stamp(prayerCel('finger', time, angle + cam.angle), seal.x, seal.y, 0, Math.min(1, seal.life * 3)) });

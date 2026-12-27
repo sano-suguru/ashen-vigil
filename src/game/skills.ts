@@ -340,7 +340,7 @@ const LIST: Skill[] = [
       });
     } }),
   S({ id: 'aegis', name: '護りの祈り', fam: 'prayer', desc: 'ダメージを受け止める護りをまとう。破れる時、まわりを打つ。', cost: 24, cd: 10, wind: 0.08, end: 0.34, pose: 'cast2', tags: ['self', 'guard', 'area'], type: 'holy', mult: 2,
-    cast(c) { const { g, P } = c; g.ward(g.stats.hp * 0.3 * P.dmg, 8 * P.dur); g.onWardBreak = () => { const h = g.hero; strike(g, circle(h.x, h.y, 86 * P.area), hitOf(c, 2, { push: 220, poise: 60 }), { los: false }); g.fx({ k: 'ring', art: 'aegisBreak', x: h.x, y: h.y, r: 86 * P.area, type: P.type }); }; if (P.f.has('burst')) g.onWardBreak(); } }),
+    cast(c) { c.g.relics.prayers.guard(c, hitOf(c, 2, { push: 220, poise: 60 })); } }),
   S({ id: 'nova', name: '巡りの祈り', fam: 'prayer', desc: '光の輪を広げ、敵を退け、当たった数だけ体力を回復する。', cost: 26, cd: 5, wind: 0.13, end: 0.4, pose: 'cast2', tags: ['self', 'area'], type: 'holy', mult: 2,
     cast(c) { const { g, P } = c, seen = new Set<number>(); for (let i = 0; i < 6; i++) g.after(i * 0.04, () => { const r = (24 + i * 20) * P.area; const got = strike(g, circle(c.x, c.y, r), hitOf(c, 2, { push: P.pull ? 0 : 170, poise: 30, stop: 1 }), { seen, los: false }); if (got.length) g.heal(g.stats.hp * 0.022 * got.length, true); }); g.fx({ k: 'nova', art: 'nova', x: c.x, y: c.y, r: 124 * P.area, type: P.type }); } }),
   S({ id: 'hammers', name: '降る鐘', fam: 'prayer', desc: '狙った所のまわりへ、光の鐘をつぎつぎに落とす。', cost: 30, cd: 7, wind: 0.16, end: 0.44, pose: 'cast2', tags: ['aim', 'area'], type: 'holy', mult: 2.4,

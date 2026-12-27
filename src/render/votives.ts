@@ -4,13 +4,22 @@ import { BONE, HOLY, STEEL, ROT, type Strike } from './strikes';
 import { bellModel } from '../art/stack/fxprops';
 
 const ink = 0x1a1212, turn = 2 * Math.PI;
-type Kind = 'cup' | 'finger' | 'lamp' | 'bells';
+type Kind = 'briar' | 'cup' | 'finger' | 'lamp' | 'bells';
 
 export function prayerCel(kind: Kind, time: number, angle = 0, n = 0): Cel | null {
   const t = turnOf(angle, 16), f = Math.floor(time * 8) % 6;
   return cel(`votive-${kind}|${t}|${f}|${n}`, () => {
     const s = new Sheet(t * turn / 16, 26, 32);
-    if (kind === 'lamp') {
+    if (kind === 'briar') {
+      for (let i = 0; i < n; i++) {
+        const a = turn * i / n + f * 0.057, d = 18 + i % 2;
+        const p = (a: number, d: number, z: number): P3 => [Math.cos(a) * d, Math.sin(a) * d, z];
+        s.line(p(a - 0.49, d, 3), p(a + 0.55, d, 5), ink, 3);
+        s.line(p(a - 0.49, d, 4), p(a + 0.55, d, 6), 0x987352, 1);
+        s.line(p(a, d - 1, 4), p(a + 0.12, d + 3, 11), 0x943225, 4, 1);
+        s.put(p(a + 0.12, d + 3, 11), HOLY[2], 0.3, 2);
+      }
+    } else if (kind === 'lamp') {
       // 三脚の油皿。近づいた時に手前側の脚に落ちる影。
       for (const d of [-5, 5, 0]) s.line([0, 0, 10], [d, d ? -2 : 4, 0], ink, 1.9, 1);
       s.blade([-7, 0, 12], [7, 0, 12], k => 1 + 2.2 * Math.sin(Math.PI * k), (_, v) => v < -0.5 ? HOLY[1] : v < 0.15 ? HOLY[3] : 0x4b2113, ink);
@@ -58,6 +67,29 @@ export function prayerCel(kind: Kind, time: number, angle = 0, n = 0): Cel | nul
 }
 
 export const PRAYER_ART: Record<string, Strike> = {
+  bloomThorn: { n: 10, fps: 22, turn: 1, up: 41, reach: r => r + 8,
+    air(s, f, r) {
+      const k = Math.min(1, 0.22 + f * 0.26), fall = Math.min(1, (10 - f) * 0.21);
+      for (let i = 0; i < 9; i++) {
+        const a = i * turn / 9, h = (19 + rand(i) * 14) * fall;
+        const p = (t: number, z = 0, o = 0): P3 => {
+          const d = r * (0.1 + t * 0.9), b = a + 0.27 * Math.sin(t * Math.PI) + o;
+          return [Math.cos(b) * d, Math.sin(b) * d, Math.sin(t * Math.PI) * h * 0.59 + z];
+        };
+        for (let j = 0; j < 6; j++) {
+          const t = j / 6, u = (j + 1) / 6;
+          if (u > k || t < 0.14 * (f - 5)) continue;
+          s.line(p(t), p(u), ink, 4 * fall + 1);
+          s.line(p(t, 1), p(u, 1), 0x886849, 2.6 * fall);
+          const bud = j % 2 === 1;
+          s.line(p(u), p(u, h * 0.42, -0.15), bud ? 0x752018 : 0xb5925e, (bud ? 6 : 4) * fall, 1);
+          if (bud) {
+            s.put(p(u, h * 0.39, -0.15), 0xbc3025, 0.12, 4 * fall, 5 * fall);
+            s.put(p(u, h * 0.42, -0.15), HOLY[1], 0.53, 2 * fall, 2 * fall);
+          }
+        }
+      }
+    } },
   sentence: { n: 6, fps: 21, turn: 16, reach: r => r + 8, up: 48,
     air(s, f, r) {
       const z = f * 6;
