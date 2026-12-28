@@ -6,6 +6,7 @@ import type { Foe, Hit, Shot } from '../types';
 import type { Sighting } from '../roam';
 import type { Shape } from '../combat';
 import { prize } from '../death';
+import { roomInPack } from '../formation';
 
 export interface Point { x:number; y:number }
 export const dist = (a:Point,b:Point) => Math.hypot(a.x-b.x, a.y-b.y);
@@ -44,8 +45,9 @@ export class Company {
   constructor(g:Game, readonly sight:Sighting, readonly group:Foe[]) {
     // 入り口へ続く一番長く通れる筋。屋内では壁を越えず、屋外でも森の奥へ続く印は描かない。
     const f=this.leader;
+    const outside = g.foes.filter(q => !group.includes(q));
     const start=g.zone.near(sight.x,sight.y,8,82);
-    if (g.zone.fits(start.x,start.y,8)) {
+    if (g.zone.fits(start.x,start.y,8) && roomInPack(outside,f,start.x,start.y)) {
       f.x=f.homeX=start.x; f.y=f.homeY=start.y;
     }
     const toward=angle(f,g.zone.mark('in')), z=g.zone;
@@ -53,7 +55,9 @@ export class Company {
     const clutter=line ? furniture(z,center) : [];
     let best=-Infinity, length=0,dir=toward, wide=false;
     // 沼の鈴は両端の杭と脇を通る足の幅が要る。狭い橋や岩陰なら、同じ一団を置ける範囲で前後にずらす。
+    // 足跡を見つけてから追う相手。先に道を占めている群れの中に隊長や獣を隠さない。
     function search(place:Point) {
+      if (!roomInPack(outside,f,place.x,place.y)) return;
       for(let i=0;i<24;i++) {
         const d=toward+i*Math.PI/12;
         let m=0;
@@ -111,7 +115,7 @@ export class Company {
   private fit(g:Game, f:Foe, point:Point) {
     const z=g.zone, lead=this.leader;
     const accepts = (p:Point) => {
-      if (!z.fits(p.x,p.y,Math.min(7,f.r)) || this.group.some(u=>u!==f && dist(p,u)<f.r+u.r+4)) return false;
+      if (!z.fits(p.x,p.y,Math.min(7,f.r)) || !roomInPack(g.foes,f,p.x,p.y)) return false;
       if (!z.sees(lead.x,lead.y,p.x,p.y)) return false;
       const n=Math.ceil(dist(lead,p)/7);
       for(let j=1;j<n;j++) if(!z.fits(lead.x+(p.x-lead.x)*j/n, lead.y+(p.y-lead.y)*j/n,5)) return false;

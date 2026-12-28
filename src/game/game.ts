@@ -25,6 +25,7 @@ import type { Zone, Portal, Prop, Spot } from '../world/zone';
 import { circle, foeStrike, hitFoe, hurtHero, inShape, strike, type Shape } from './combat';
 import { computeStats, emptyStats, newHero, powerOf, updateHero } from './hero';
 import { makeFoe, updateFoes, wakePack } from './foe-ai';
+import { standApart } from './formation';
 import { FOES, OMENS } from './foes';
 import { Flow } from './flow';
 import { SKILLS, type Params, type Tag } from './skills';
@@ -280,6 +281,7 @@ export class Game {
       const fixed = k === 'rootheart' || k === 'boneflag';
       const rank = j === 0 ? lead : !verge && !(first && passage) && rng.chance(0.03) ? 1 : 0;
       const f = makeFoe(this, k, q.x, q.y, lv, p.boss ? { boss: p.boss } : { rank: GIANTS[k] || fixed ? 0 : rank, rng });
+      if (!up && !p.boss && !GIANTS[k]) standApart(this, f);
       f.pack = i + 1;
       if (fixed && p.guard) f.tint = Number(p.guard.slice(-1));
       if (p.boss) f.hp = this.bossFull(f);

@@ -182,6 +182,18 @@ test('墓蟲の突き上げは、重なった敵の胆汁だけを流す。離�
   expect(f.hp).toBeLessThan(f.max);
 });
 
+test('人狼の前へ犬を並べる時、別の群れが先にいる場所を避ける', () => {
+  const {g,c,f,party} = company('werewolf','marsh');
+  const p = along(f,c.dir,62);
+  const other = foe(g,'dog',p.x-g.hero.x,p.y-g.hero.y);
+  other.pack = 2;
+  c.place(g,party[1],62,0);
+  expect(dist(party[1],other)).toBeGreaterThanOrEqual(party[1].r+other.r+4);
+  expect(dist(party[1],p)).toBeLessThan(35);
+  expect(dist(other,p)).toBeCloseTo(0);
+  expect(g.zone.sees(f.x,f.y,party[1].x,party[1].y)).toBe(true);
+});
+
 test('群れの犬を向かわせても、人狼は視線が外れるのを待つ。見直すと隙は消える', () => {
   const {g,c,f,party}=company('werewolf','marsh');
   const toward={ax:f.x,ay:f.y};

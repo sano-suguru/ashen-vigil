@@ -57,6 +57,24 @@ test('四体の巨体は狙った関節にだけ継ぎ目の打撃が通る。�
   }
 });
 
+test('二つの群れが狭い場所で重なった時も、壁を越さずに各自の立ち位置を取る', () => {
+  const g = arena(), z = g.zone;
+  const x = g.hero.x + 200, y = g.hero.y;
+  for (let i = -72; i <= 72; i += 8) {
+    z.nav[z.cellOf(x+8, y+i)] = SOLID;
+    z.nav[z.cellOf(x-40, y+i)] = WATERY;
+  }
+  z.packs.push({ x:x+2, y, r:44, foes:['armor'] }, { x:x+2, y, r:44, foes:['beetle'] });
+  const a = g.spawnPack(0)[0], b = g.spawnPack(1)[0];
+  expect(Math.hypot(a.x-b.x, a.y-b.y)).toBeGreaterThan(a.r+b.r);
+  for (const f of [a,b]) {
+    expect(z.fits(f.x,f.y,7)).toBe(true);
+    expect(f.x).toBeLessThan(x+8);
+    expect(f.x).toBeGreaterThan(x-32);
+    expect([f.homeX,f.homeY]).toEqual([f.x,f.y]);
+  }
+});
+
 test('巨体は足を斜めにかすめる柱も、両足の間の杭や閉じた門も踏まない', () => {
   const {zone:z, hero:h} = arena();
   const k = z.cellOf(h.x, h.y);
