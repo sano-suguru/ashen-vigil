@@ -381,7 +381,47 @@ function burntHives(): VoxelModel {
   return m;
 }
 
+/** 戸板に横木を渡す大工の作業馬。外して来た古い扉に、内側から抜いた釘と三本の刻みが残る。 */
+function joiner(): VoxelModel {
+  const m = new VoxelModel(46, 32, 32), oak = grain(WOOD, 'x'), face = grain(GREY, 'z');
+  // 雨に当たって灰色になった扉を裏に立てる。閂の受けを縦桟に通す。
+  for (let i = 0; i < 5; i++) for (let z = 0; z < 30 - (i === 3 ? 4 : i === 0 ? 1 : 0); z++) {
+    const x = 2 + i * 4, y = 8 - Math.floor(z / 7);
+    m.box(x, y - 2, z, x + 3, y, z, i % 2 ? face : wood);
+    m.put(x, y, z, 0x342c21);
+  }
+  for (const [y, z] of [[9, 5], [6, 22]] as const) {
+    m.box(1, y, z, 22, y + 1, z + 2, oak);
+    for (const x of [4, 10, 18]) m.put(x, y + 2, z + 1, 0x34251d);
+  }
+  for (const x of [4, 16]) m.box(x, 7, 13, x + 1, 10, 17, iron);
+  m.box(3, 8, 14, 19, 9, 16, 0);
+  for (const x of [10, 12, 14]) m.box(x, 5, 25, x, 6, 28, col(CREAM));
+  // 作業馬の上で二枚だけ横木が付いたところ。手前には釘を打ち損じた痕。
+  for (const x of [12, 35]) {
+    for (const y of [11, 27]) m.beam([x, y, 0], [x, 19, 14], 1.45, dark);
+    m.box(x - 1, 12, 6, x + 1, 26, 6, oak);
+    m.box(x - 1, 9, 12, x + 1, 28, 14, wood);
+  }
+  for (let y = 11; y < 26; y += 4) m.box(y % 3 + 4, y, 15, 40 - y % 3, y + 3, 16, y % 3 === 0 ? grey : oak);
+  for (const x of [11, 32]) {
+    m.box(x, 9, 17, x + 3, 26, 18, face);
+    for (const y of [13, 17, 21]) m.put(x + 1, y, 19, 0x261f1b);
+  }
+  m.box(13, 24, 19, 13, 24, 22, iron);
+  m.beam([13, 24, 22], [15, 25, 23], 0.7, iron);
+  m.beam([18, 14, 17], [27, 23, 17], 0.82, 0x95714b);
+  m.beam([24, 26, 18], [30, 20, 18], 1.37, iron);
+  for (const y of [5, 8, 12]) m.box(24, y, 0, 44, y + 2, 1, grey);
+  for (let i = 0; i < 27; i++) {
+    const x = 6 + i * 19 % 37, y = Math.floor(24 + hh(i, 1, 0, 27) * 7);
+    m.box(x, y, 0, x + i % 3, y, 0, i % 5 ? 0x998059 : 0x6c3e25);
+  }
+  return m;
+}
+
 const MAKE: Record<number, () => VoxelModel> = {
+  [F.joiner]: joiner,
   [F.wax]: () => skeps('wax'), [F.thorns]: () => skeps('thorns'), [F.straw]: () => skeps('straw'), [F.burntHives]: burntHives,
   [F.hayrack]: hayrack, [F.haystack]: haystack, [F.scarecrow]: scarecrow, [F.sheaves]: sheaves, [F.threshing]: threshing, [F.skeps]: skeps, [F.shields]: shields, [F.spikes]: spikes, [F.horsebones]: horsebones, [F.trebuchet]: trebuchet,
   [F.wellsweep]: wellsweep, [F.cidermill]: cidermill, [F.plough]: plough, [F.pavises]: pavises, [F.gabions]: gabions, [F.wargrave]: wargrave, [F.manger]: manger, [F.appletree]: appletree, [F.shepwagon]: shepwagon, [F.tent]: tent,

@@ -4,7 +4,7 @@ export const FIELDSET = {
   wellsweep: 10, cidermill: 11, plough: 12, pavises: 13, gabions: 14, wargrave: 15, manger: 16, appletree: 17, shepwagon: 18, tent: 19,
   orthostat: 20, slabtomb: 21, tun: 22, skullcrates: 23,
   shuthouse: 24, shuthouse2: 25, hurdle: 26,
-  wax: 27, thorns: 28, straw: 29, burntHives: 30,
+  wax: 27, thorns: 28, straw: 29, burntHives: 30, joiner: 31,
 } as const;
 /** 型の数。 */
 export const FIELDSET_N = Object.keys(FIELDSET).length;

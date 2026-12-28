@@ -153,3 +153,14 @@ test('発掘の日誌は手前の崖上の木から外す。木の根元と紙�
     }
   }
 });
+
+test.each([42, 9377, 9999])('戸の開かない村では、墓の列と離れた大工の仕事場で釘箱を読む %i', seed => {
+  const z = buildZone('shutvillage', seed), box = z.spots.find(q => q.data === 'shut-count')!;
+  const bench = z.props.find(p => p.kind === 'fieldset' && p.variant === FIELDSET.joiner && !p.hidden)!;
+  expect(bench).toBeDefined();
+  const d = Math.hypot(bench.x - box.x, bench.y - box.y);
+  expect(d).toBeGreaterThan(52);
+  expect(d).toBeLessThan(175);
+  expect(z.fits(box.x, box.y, 12)).toBe(true);
+  expect(z.props.some(p => p.kind === 'gravestone' && Math.hypot(p.x - box.x, p.y - box.y) < 80)).toBe(false);
+});

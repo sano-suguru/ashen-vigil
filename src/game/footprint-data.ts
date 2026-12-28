@@ -256,6 +256,7 @@ export const FOOTPRINT_DATA: Record<string, readonly [number, number, number, st
   'fieldset:28': [32, 22, 2.1, '//8/AP//PwD//z9A////////////////////////////////////////////////////Qf///wH///8D////A7fJ9gORiEQDAAAAAAAAAAAAAAAAAAAAAA==', 70],
   'fieldset:29': [32, 22, 2.1, '//8/AP//PwD//z9A//////////////////////////////////////////////////9/Qf//fwH///8B/u//AP/v/wH4//8A/O//Af5r/wAoAKIBAAAAAA==', 70],
   'fieldset:30': [32, 22, 2.1, 'AAAAAAAAAAAAAAAAAAAAAIIPAED+HwBA/wcAQAYAAAAAAAAAgAMcAOAPfwDgD38A8J//AOAPfwDgD38AgAMcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==', 28],
+  'fieldset:31': [46, 32, 1.73, 'AAAAAAAAAAAAAADA/8MDAADw//8AAAD8/z8AAAD//w8AAOD//wcAAPj//wEAAPz/PwAAgP//H8AH4P//B/ABQP////8BwP///38A8P///x8A/P///wfA/////wfw/////wH8////fwD/////H4D/////A+D/////APj///8/AP7///8PAP////8BwP///38A8P///x8A/P///wcA4AAEcAAAOAAAHAAAAAAAAAAAAAAAAAAAAAAAAA==', 52],
   'marshset:0': [48, 38, 2.5, 'AAAAAAAA/v////9//v////9//v////9//v////9//v////9//v////9//v////9//v////9//v////9//v////9//v////9//v////9//v////9//v////9//v////9//v////9//v////9//v////9//v////9//v////9//v///99//v///89//v////9//v////9//v////t//v//f/t//v//f/t//v//T/9//v////9//v////9//v//T8h//v//z8h//v//z/h//v//z4h//v//z4h/AAAAAAAAAAAAAAAA', 105],
   'marshset:1': [38, 18, 1.8, 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgOAADoD4fNpH+P///3+Iz6d9BMDxAQ4AABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', 42],
   'marshset:2': [28, 26, 1.8, 'AAAAAAAAAAAAAAAAAAAAAgAAOFAA4IMeAP7wA/DHHwD+8APgix8AePABAIQEAABGAABwAACAHwAA+AEAwB8AAPjBBwAGAABgAAAAAAAAAAAAAAAAAAAAAAAAAA==', 45],

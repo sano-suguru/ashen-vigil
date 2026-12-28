@@ -26,9 +26,12 @@ export const FARMS: Record<string, Plan> = {
   shutvillage: {
     rooms: { in: [2080, 3510, 215], a: [2080, 2880, 216, 710, 316], b: [1510, 2180, 162, 310, 1290], c: [2630, 2270, 172, 344, 1110], d: [2120, 1710, 211, 832, 329], e: [3010, 1360, 150], y: [940, 2190, 142], z: [2010, 980, 232] },
     links: [['in', 'a', 54], ['a', 'b', 48, 0], ['a', 'c', 48, 0], ['b', 'd', 42], ['c', 'd', 42], ['d', 'e', 28], ['b', 'y', 31], ['d', 'z', 48]],
-    bands: [['b', 0], ['e', 2]], notes: ['a', 'y'], coffers: [['c', 1], ['e', 2], ['z', 2], ['y', 2, 'shutters']],
-    spare: ['b', 'c', 'd', 'z'], holder: 'd', wake: 'answer',
+    bands: [['b', 0], ['e', 2]], notes: ['a', s => s.at('y', 24, 11)], coffers: [['c', 1], ['e', 2], ['z', 2], ['y', 2, 'shutters']],
+    spare: ['b', 'c', 'd', 'z', 'y'], holder: 'd', wake: 'answer',
     set(s) {
+      s.set(f('joiner'), s.at('y', -78, 9), -0.12);
+      s.set(cart, s.at('y', 77, -54), 1.15);
+      s.scatter(relic('wheel'), s.at('y', 63, -18), -0.5);
       for (const k of ['b', 'c']) for (const i of [-1, 1]) for (let j = -2; j <= 2; j++) {
         if (k === 'c' && j === 0 && i === -1) continue;
         const at = s.at(k, i * 119, j * 202 + (k === 'b' ? 24 : 0));
