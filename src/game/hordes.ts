@@ -52,7 +52,8 @@ export interface DefenseRecord {
   damage: Record<string, number>;
   fired: Partial<Record<BuildKind, number>>;
   hits: Partial<Record<BuildKind, number>>;
-  posts: Record<string, { fired: number; hits: number }>;
+  /** aided は仕掛け固有の成果。部材を取り付ける前の夜と、働かなかった夜を区別する。 */
+  posts: Record<string, { fired: number; hits: number; aided?: number }>;
 }
 export interface Horde {
   record: DefenseRecord;

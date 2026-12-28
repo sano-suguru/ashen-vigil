@@ -15,6 +15,7 @@ import { foeDied } from './death';
 import { drink, escort } from './champions';
 import { affinity } from './matchup';
 import { duelHit } from './virtues';
+import { aid } from './kindling';
 
 // 罠や装備を重ねても、次の拘束までに必ず歩ける間を残す。
 export function bindFeet(f: Foe, seconds: number): void {
@@ -117,6 +118,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
     const { hits, posts } = g.horde.record;
     if (posts[h.station]) posts[h.station].hits++;
     hits[h.facility] = (hits[h.facility] ?? 0) + 1;
+    if (h.facility === 'tower' && (f.z > 12 || def.sound === 'ghost')) aid(g, h.station);
   }
   f.hitDir = dir;
   if (!h.quiet) { f.hitT = 0.16; f.stop = Math.max(f.stop, h.stop ?? 0); }
@@ -136,7 +138,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   }
   if (h.facility === 'ballista' && h.pin && f.r < 16 && f.rank < 3 && !(f.cds.impactLock > 0)) {
     f.cds.impact = f.cds.pin = 0.47;
-    f.bolt = h.dmg * 0.54;
+    f.bolt = { dmg: h.dmg * 0.54, station: h.station };
     f.cds.driven = 0.5;
   }
   if (h.burn) { const d = h.burn * (1 + st.burn / 100); if (f.burnT <= 0 || d >= f.burn) f.burn = d; f.burnT = Math.max(f.burnT, 4); if (f.oil > 0) { f.oil = 0; g.ignite(f); } }

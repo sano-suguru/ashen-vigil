@@ -23,7 +23,7 @@ import { BUILDS, BUILD_KINDS, MAX_BUILD_LEVEL, upgradeCost, SALVAGE, fitted, loc
 import { canSave } from '../game/save';
 import { afford, repairAll, repairCost, upgrade } from '../game/base';
 import { comingCompany, hordeKind, nextRoads, roadsTo, pressed } from '../game/hordes';
-import { wardbook } from './wardbook';
+import { postEffect, wardbook } from './wardbook';
 import { FIRE_MAX, armed, COST, station } from '../game/kindling';
 import { hourName, DAY_LEN, RECALL_TIME } from '../game/clock';
 import { HARDNESS, xpNeed } from '../game/scale';
@@ -926,7 +926,7 @@ export class Ui {
       : 'バウンドの矢は壁の向きで跳ねる。突き飛ばした敵をぶつける場所にもなる。'));
     if (h) {
       const prior = g.lastDefense, log = prior?.posts[station(h)];
-      if (prior && log) info.append(el('div', 'small', `${prior.day}日目　この位置で作動 ${log.fired}　直撃 ${log.hits}`));
+      if (prior && log) info.append(el('div', 'small', `${prior.day}日目　この位置で作動 ${log.fired}　直撃 ${log.hits}　${postEffect(h.kind, log.aided)}`));
       const can = h.hp > 0 && h.level < MAX_BUILD_LEVEL;
       info.append(el('div', '', `レベル ${h.level}　${Math.min(100, Math.ceil(h.hp / h.max * 100))}％　`,
         can ? `${keyName(k.s2)} 鍛える ` : '', can ? costRow(upgradeCost(h.kind, h.level), g.store) : null,

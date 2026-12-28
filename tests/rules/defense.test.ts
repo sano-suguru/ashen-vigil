@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { arena, foe, learn, run, wear } from '../helpers/game';
 import { addStruct, build, cannotBuild, moveStructure, ringShelter, scrap, upgrade } from '../../src/game/base';
 import { startHorde } from '../../src/game/hordes';
-import { FIRE_MAX } from '../../src/game/kindling';
+import { FIRE_MAX, station } from '../../src/game/kindling';
 import { hitFoe } from '../../src/game/combat';
 import { fixturePose } from '../../src/render/fixtures';
 import { buildModel } from '../../src/art/models';
@@ -101,6 +101,7 @@ test('見張り台は群れを越えて鴉を狙う。足場は回らず、射�
   run(g, 12);
   expect(bird.hp).toBeLessThan(bird.max);
   expect(bird.mark).toBeGreaterThan(1);
+  expect(g.horde!.record.posts[station(b)]).toMatchObject({ hits: 1, aided: 1 });
   expect(bird.slow).toBeGreaterThan(0);
   expect(close.hp).toBe(close.max);
 });
@@ -135,6 +136,7 @@ test('ねじり紐は攻撃を受けた敵を優先して壁へ縫い止める�
   expect(b.aim?.id).toBe(f.id);
   run(g, 62);
   expect(f.root).toBeGreaterThan(0); expect(f.cds.impactLock).toBeGreaterThan(0);
+  expect(g.horde!.record.posts[station(b)]).toEqual({ fired: 1, hits: 1, aided: 1 });
   expect(other.hp).toBe(other.max);
   expect(g.tally.dealt).toBe(dealt);
   expect(g.takeFx().some(e => e.k === 'slam')).toBe(true);
@@ -164,11 +166,12 @@ test('押し込めば深く刺さる。漁網は地上の敵だけを留め、�
 test('耐火煉瓦の油火は着火地点までの地上を焼く。飛行中の敵、霊、本人は無傷', () => {
   const g = yard(), f = dummy(g, 'zombie', 136, 0), near = dummy(g, 'zombie', 53, 0);
   const air = dummy(g, 'crow', 136, 13), ghost = dummy(g, 'wraith', 136, -15);
-  place(g, 'firepot', 22, 0); g.flags['salvage:high'] = 1;
+  const pot = place(g, 'firepot', 22, 0); g.flags['salvage:high'] = 1;
   hitFoe(g, f, { type: 'fire', skill: 'nova', dmg: 2 }, C, C);
   const hp = g.hero.hp;
   run(g, 90);
   expect(g.patches.filter(p => p.hit.facility === 'firepot').length).toBeGreaterThanOrEqual(4);
+  expect(g.horde!.record.posts[station(pot)].aided).toBe(1);
   expect(near.hp).toBeLessThan(near.max);
   expect(air.hp).toBe(air.max); expect(ghost.hp).toBe(ghost.max);
   expect(g.hero.hp).toBe(hp);
@@ -176,7 +179,7 @@ test('耐火煉瓦の油火は着火地点までの地上を焼く。飛行中�
 
 test('青銅の舌は聖灯の近くで回避すると鳴る。味方の矢と外の弾は残り、二灯でも連打できない', () => {
   const g = yard(), a = dummy(g, 'archer', 96, 18), b = dummy(g, 'archer', 245, 0);
-  place(g, 'holylamp', 80, 0); place(g, 'holylamp', 46, -70);
+  const left = place(g, 'holylamp', 80, 0), right = place(g, 'holylamp', 46, -70);
   g.flags['salvage:city'] = 1;
   g.foeShot(a, 0, 42, 1, 'pierce', 'arrow');
   g.foeShot(b, 0, 42, 1, 'pierce', 'arrow');
@@ -188,6 +191,8 @@ test('青銅の舌は聖灯の近くで回避すると鳴る。味方の矢と�
   g.foeShot(a, 0, 42, 1, 'pierce', 'arrow'); ringShelter(g);
   expect(g.shots.length).toBe(3);
   expect(g.takeFx().filter(e => e.k === 'sanctuary').length).toBe(1);
+  expect(g.horde!.record.posts[station(left)].aided).toBe(1);
+  expect(g.horde!.record.posts[station(right)]?.aided ?? 0).toBe(0);
 });
 
 test.each([Math.PI / 2, Math.PI * 3 / 8, -Math.PI / 4])('バウンド弾は建築中に示した反射角で跳ね、分裂は一度に二つまで　%f', rot => {
@@ -486,6 +491,7 @@ test.each(['harpoon', 'hook', 'snatch'])('細工 %s で手前の漁網に引き�
   expect(Math.hypot(f.x - b.x, f.y - b.y)).toBeGreaterThan(f.r + 24);
   run(g, 42, i => ({ attack: !cast && !i, ax: C + 110, skills: cast && !i ? 1 : 0 }));
   expect(f.root).toBeGreaterThan(1.7);
+  expect(g.horde!.record.posts[station(b)].aided).toBe(1);
   expect(g.takeFx().filter(e => e.k === 'ensnare')).toHaveLength(1);
 });
 

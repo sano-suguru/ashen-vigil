@@ -70,3 +70,25 @@ test('灯に当たった分だけ記録する。倒れた回数と敗因は残�
   q.endHorde(true);
   expect(q.lastDefense).toMatchObject({ day: q.day, won: true, deaths: 0, damage: {} });
 });
+
+test('壁のない射線で太矢を当てても縫い止めには数えない。未改修の記録と区別して残す', () => {
+  const g = new Game({ seed: 5 });
+  g.enter('home');
+  const h = g.zone.mark('lamp'), b = addStruct(g, 'ballista', h.x - 65, h.y, Math.PI, 2);
+  const lamp = addStruct(g, 'holylamp', h.x + 180, h.y - 120, 0, 1);
+  g.flags['salvage:field'] = 1;
+  g.plan = plan; g.beginHorde();
+  const f = foe(g, 'zombie', -167, 0, { still: true, hp: 1e6 });
+  f.horde = true; f.x = h.x - 167; f.y = h.y;
+  for (let d = 167; d <= 215; d++) expect(g.zone.blocksShot(h.x - d, h.y)).toBe(false);
+  hitFoe(g, f, { dmg: 2, type: 'pierce', facility: 'ballista', station: station(b), pin: true, hazard: true, push: 300 }, b.x, b.y);
+  b.cd = 3;
+  run(g, 44);
+  expect(f.x).toBeLessThan(h.x - 191);
+  expect(f.root).toBe(0);
+  g.endHorde(true);
+  const q = loadGame(JSON.parse(JSON.stringify(saveGame(g))))!;
+  const posts = q.lastDefense!.posts;
+  expect(posts[station(b)]).toEqual({ fired: 0, hits: 1, aided: 0 });
+  expect(posts[station(lamp)].aided).toBeUndefined();
+});

@@ -1,3 +1,4 @@
+import type { BuildKind } from '../game/types';
 import type { DefenseRecord } from '../game/hordes';
 import { hordeKind } from '../game/hordes';
 import { BUILDS, BUILD_KINDS } from '../game/builds';
@@ -18,6 +19,20 @@ const advice: Record<string, string> = {
   worm: '地面が動いたら足を止めるな。灯から離れて誘い出せ。',
 };
 
+const actions: Partial<Record<BuildKind, string>> = {
+  spikes: '押し込み', tower: '空中・霊', ballista: '縫い止め', firepot: '火の筋', holylamp: '防いだ弾',
+};
+export function postEffect(k: BuildKind, n?: number): string {
+  return n === undefined ? '部材なし' : `${actions[k]}　${n}`;
+}
+function total(r: DefenseRecord, kind: BuildKind): number | undefined {
+  let n: number | undefined;
+  for (const [key, post] of Object.entries(r.posts)) {
+    if (key.startsWith(kind + '/') && post.aided !== undefined) n = (n ?? 0) + post.aided;
+  }
+  return n;
+}
+
 export function wardbook(body: HTMLElement, r: DefenseRecord): void {
   const raid = hordeKind(r.kind);
   body.append(el('div', 'balance', `${r.day}日目　${raid.name}`,
@@ -33,9 +48,13 @@ export function wardbook(body: HTMLElement, r: DefenseRecord): void {
   if (r.deaths) body.append(el('div', 'small down', `自分が倒れた回数　${r.deaths}　起き上がるたびに灯を22％失う。`));
   const fixtures = BUILD_KINDS.filter(k => r.fired[k] !== undefined);
   if (fixtures.length) {
-    body.append(el('h3', 'volley', '迎撃', el('span', 'small', '作動'), el('span', 'small', '命中')));
-    for (const k of fixtures) body.append(el('div', 'volley', BUILDS[k].name,
-      el('span', r.fired[k] ? '' : 'down', String(r.fired[k])), el('span', '', String(r.hits[k] ?? 0))));
+    body.append(el('h3', 'volley', '迎撃', el('span', 'small', '作動'), el('span', 'small', '命中'), el('span', 'small', '仕掛けの働き')));
+    for (const k of fixtures) {
+      const n = total(r, k);
+      body.append(el('div', 'volley', BUILDS[k].name,
+        el('span', r.fired[k] ? '' : 'down', String(r.fired[k])), el('span', '', String(r.hits[k] ?? 0)),
+        el('span', n ? 'small gold' : 'small', postEffect(k, n))));
+    }
     body.append(el('div', 'small', '命中は直撃した数。貫いた敵も数える。'),
       el('div', 'small', '建築中に仕掛けを指すと、その位置の記録が読める。'));
     if (r.dry) body.append(el('div', 'small down', `守り火なし　${Math.max(0.1, r.dry).toFixed(1)}秒。通常攻撃か技で守り火が戻る。`));

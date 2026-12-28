@@ -7,7 +7,7 @@ import { boltLane } from './shot-path';
 import { footprint, eachFootCell, roundOf, WALK_THROUGH } from './footprint';
 import { circle, strike, hitFoe } from './combat';
 import { jammed } from './siege';
-import { spend, station } from './kindling';
+import { aid, spend, station } from './kindling';
 import { foeHp, foeDmg } from './scale';
 import { CELL, GRID_W, GRID_H } from './constants';
 import { FREE, WALLED, GATED, SOLID } from '../world/zone';
@@ -180,6 +180,7 @@ function spikes(g: Game, b: Structure) {
   for (const f of list) {
     // 投げ込むと深く刺さる。鎖の端で跳ねても連続では刺さらない。
     const driven = f.cds.driven > 0;
+    if (driven && f.horde) aid(g, station(b));
     const catchable = net && !(f.cds.untied > 0) && f.rank < 3 && f.r <= 14;
     f.cds.driven = 0; f.cds.puncture = 0.8;
     if (catchable) {
@@ -213,6 +214,7 @@ function oil(g: Game, b: Structure) {
     g.fx({ k: 'blast', x, y, r: 46, type: 'fire' });
   });
   if (heat && fitted(g, 'firepot')) {
+    if (target.horde) aid(g, station(b));
     const n = Math.max(1, Math.ceil(hypot(b.x - x, b.y - y) / 35));
     for (let j = 0; j < n; j++) {
       const u = j / n;
@@ -307,6 +309,7 @@ export function ringShelter(g: Game) {
   if (!inReach.length && !caught.length) return;
   h.cds.purged = 1.92; lamp.echo = 4.5;
   if (caught.length) {
+    aid(g, station(lamp), caught.length);
     const clear = new Set(caught);
     g.shots = g.shots.filter(s => !clear.has(s));
     for (const s of caught.slice(0, 9)) g.fx({ k: 'shothit', x: s.x, y: s.y, z: s.z, n: 1 });

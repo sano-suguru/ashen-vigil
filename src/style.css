@@ -147,7 +147,8 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: auto; max-width: 98vw; max-height: 96vh; display: flex; flex-direction: column; } .panel.small { font: inherit; color: var(--text); width: calc(var(--s) * 266px); } .panel.remains { width: calc(var(--s) * 286px); } .panel.sheet { width: calc(var(--s) * 276px); } .panel.keys { width: calc(var(--s) * 336px); }
 .panel.report { width: calc(var(--s) * 324px); }
 .report .balance { display: flex; justify-content: space-between; }
-.report .foe-loss, .report .volley { display: grid; grid-template-columns: 1fr calc(var(--s)*60px) calc(var(--s)*60px); align-items: center; }
+.report .foe-loss, .report .volley { display: grid; align-items: center; }
+.report .volley { grid-template-columns: 1fr calc(var(--s)*46px) calc(var(--s)*50px) calc(var(--s)*106px); }
 .report .foe-loss { grid-template-columns: 1fr 30% calc(var(--s)*45px); }
 .report .volley span, .report .foe-loss span { text-align: right; }
 .report .gash { height: calc(var(--s)*4px); background: #281f1b; }

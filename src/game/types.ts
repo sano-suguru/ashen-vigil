@@ -219,7 +219,7 @@ export interface Foe {
   hitDir: number;
   deadT: number;
   /** 壁へ縫い止められた時の太矢の威力。命中後に持ち替えた武器には依存しない。 */
-  bolt?: number;
+  bolt?: { dmg: number; station?: string };
   cds: Record<string, number>;
   think: number;
   tx: number;

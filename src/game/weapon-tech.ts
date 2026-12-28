@@ -6,6 +6,7 @@ import { arc, circle, hitFoe, inShape, line, stagger, strike } from './combat';
 import { hypot } from '../core/math';
 import { GIANTS } from './giants';
 import { FOES } from './foes';
+import { aid } from './kindling';
 
 const large = (f: Foe): boolean => f.rank === 3 || f.r >= 15 || f.scale >= 1.7;
 /** 薙ぎ払って運べる体。足の細い巨人は通路に入れるが、引きずれる重さではない。 */
@@ -120,7 +121,8 @@ export function pushed(g: Game, f: Foe, x: number, y: number, dt: number): void 
   if (!across(f.x + Math.sign(dx) * r, f.y) && !across(f.x, f.y + Math.sign(dy) * r)) return;
   const pin = f.cds.pin > 0;
   f.cds.impact = f.cds.pin = f.vx = f.vy = 0; f.cds.impactLock = 2.1;
-  hitFoe(g, f, { type: pin ? 'pierce' : 'blunt', dmg: f.bolt ?? g.stats.wpn * 0.9, far: true, poise: 70, root: pin ? 1.7 : 0, stop: 4,
+  if (pin && f.horde && !(f.immune > 0)) aid(g, f.bolt?.station);
+  hitFoe(g, f, { type: pin ? 'pierce' : 'blunt', dmg: f.bolt?.dmg ?? g.stats.wpn * 0.9, far: true, poise: 70, root: pin ? 1.7 : 0, stop: 4,
     ...(f.bolt ? { facility: 'ballista', hazard: true } : {}) }, x, y);
   delete f.bolt;
   g.fx({ k: 'slam', art: 'stake', x: f.x, y: f.y, r: 30, a: f.hitDir, type: 'blunt' });

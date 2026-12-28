@@ -2,6 +2,7 @@
 // 罠を並べても備蓄は増えない。手入れ・寄付・回収といった操作もいらない。
 import type { DefenseRecord } from './hordes';
 import type { Game } from './game';
+import { fitted } from './builds';
 import type { Foe, Hit, Structure } from './types';
 
 export const FIRE_MAX = 48;
@@ -14,8 +15,17 @@ export function postsAtDusk(g: Game, r: DefenseRecord): void {
   // 通り道から外れて一度も働かなかった位置こそ、次の移設の候補になる。
   for (const b of g.structs) if (armed(b)) {
     r.fired[b.kind] ??= 0;
-    r.posts[station(b)] ??= { fired: 0, hits: 0 };
+    const post = r.posts[station(b)] ??= { fired: 0, hits: 0 };
+    if (b.kind === 'spikes' || b.kind === 'tower' || fitted(g, b.kind)) post.aided ??= 0;
   }
+}
+
+// 射出後に弩を移せても、太矢で押された先で起きたことは元の射線に数える。
+export function aid(g: Game, key: string | undefined, count = 1): void {
+  const q = g.horde;
+  if (!q || q.lull > 0 || !key || !count) return;
+  const post = q.record.posts[key] ??= { fired: 0, hits: 0 };
+  post.aided = (post.aided ?? 0) + count;
 }
 
 export function spend(g: Game, b: Structure): boolean {
