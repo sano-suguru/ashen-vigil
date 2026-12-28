@@ -2,15 +2,28 @@ import type { Game } from '../game';
 import type { Mech } from '../mechanisms';
 import { circle, inShape, line, ring, foeStrike } from '../combat';
 import { foeDmg, foeHp } from '../scale';
+import { STEP } from '../../core/ticks';
+import { FIELDHOLD } from '../../world/land/fieldhold';
 import { MARSHHOLD } from '../../world/land/marshhold';
 import { HIGHHOLD } from '../../world/land/highhold';
 import { angle, at, cache, dist, done, fall, flag, forward, hurtBoth, lure, mark, moving, near, rouse, spot, wound } from './wayside';
 
+function down(g: Game, i: number) {
+  const tag = 'load' + i, post = g.zone.props.find(p => p.tag === tag);
+  if (!post || post.low) return;
+  g.zone.open(tag);
+  post.variant = FIELDHOLD.LOAD_DOWN; post.hidden = false; post.low = true;
+}
+
 function loose(g: Game, i: number) {
   const a = spot(g, 'loom' + i), p = mark(g, 'post' + i);
   done(g, 'loom' + i);
+  const m = g.mechState;
+  // 敵の攻撃で後から掛かった長い拘束まで解かない。
+  if (m.bound === i + 1 && g.hero.statuses.root <= 0.64 - (g.tick - m.snag - 1) * STEP + 0.001) g.hero.statuses.root = 0;
   g.fx({ k: 'rope', x: p.x, y: p.y, a: angle(p, a), r: dist(p, a) });
   fall(g, circle(p.x, p.y, 71), 0.65, 'shadow', 'slam', 31, 'blunt', 154);
+  g.after(0.65, () => down(g, i));
 }
 
 function cross(g: Game, id: string) {
@@ -32,9 +45,15 @@ function cross(g: Game, id: string) {
   });
 }
 
+function darken(g: Game) {
+  const pan = spot(g, 'spark');
+  for (const l of g.zone.lights) if (dist(l, pan) < 3) { l.k = 0; l.fire = false; }
+}
+
 function pitch(g: Game, i: number) {
   if (g.boss || flag(g, 'ash' + i)) return;
   done(g, 'ash' + i);
+  if (!i) darken(g);
   const p = mark(g, 'oil' + i);
   g.tell(null, circle(p.x, p.y, 79), 0.78, true, false, 'ember');
   g.after(0.78, () => {
@@ -143,6 +162,7 @@ function dig(g: Game) {
 
 export const DEEPEST: Record<string, Mech> = {
   gallowsdeep: {
+    enter(g) { for (let i = 0; i < 4; i++) if (flag(g, 'loom' + i)) down(g, i); },
     blow(g, shape) {
       for (let i = 0; i < 4; i++) {
         if (flag(g, 'loom' + i)) continue;
@@ -165,11 +185,12 @@ export const DEEPEST: Record<string, Mech> = {
         if (flag(g, 'loom' + i)) continue;
         const p = spot(g, 'loom' + i), q = mark(g, 'post' + i);
         if (dist(h, p) + dist(h, q) > dist(p, q) + 0.9) continue;
-        h.statuses.root = 0.64;
+        m.bound = i + 1; m.snag = g.tick;
+        h.statuses.root = Math.max(h.statuses.root, 0.64);
         m.knot = 2.7;
         g.fx({ k: 'bind', x: h.x, y: h.y, r: 31 });
         if (!m.warn) { m.warn = 1; g.note('足に縄が掛かった。刃や矢で切れる。', 'warn'); }
-        fall(g, circle(h.x, h.y, 52), 1.26, 'noose', 'hang', 19, 'blunt', 73);
+        fall(g, circle(h.x, h.y, 52), 1.26, 'noose', 'hang', 19, 'blunt', 73).active = () => !flag(g, 'loom' + i);
       }
     },
   },
@@ -211,6 +232,7 @@ export const DEEPEST: Record<string, Mech> = {
     },
   },
   chapeldeep: {
+    enter(g) { if (flag(g, 'ash0')) darken(g); },
     use(g, s) { if (s.id === 'spark') pitch(g, 0); },
     blow(g, s, hit) {
       if (!(hit.type === 'fire' || hit.burn)) return;

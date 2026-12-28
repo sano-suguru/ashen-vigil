@@ -22,9 +22,10 @@ export const UNDER: Record<string, Plan> = {
       s.earth('c', G_RUIN, 471);
       for (const i of [0, 1, 2, 3]) {
         const y = -573 + 362 * i, side = i % 2 === 0 ? 1 : -1;
-        const p = s.action('loom' + i, s.at('c', -134 * side, y), '巻きついた縄を断つ', yard('WINDER'));
-        s.mark('post' + i, s.at('c', 132 * side, y + 94));
-        s.set(yard('LOAD'), s.at('c', 142 * side, y + 117));
+        const p = s.action('loom' + i, s.at('c', -134 * side, y), '巻きついた縄を断つ', yard('WINDER'), { after: yard('WINDER_DOWN') });
+        const q = s.mark('post' + i, s.at('c', 132 * side, y + 94));
+        s.b.put('fieldhold', FIELDHOLD.LOAD, q.x, q.y, 0, { tag: 'load' + i });
+        s.b.clear.push({ ...q, r: 42 });
         s.light(p, 187, [0.93, 0.68, 0.38], 42);
       }
       s.set(f('sheaves'), s.at('e', -78, 89)); s.well(s.at('e'), 294);
@@ -80,7 +81,10 @@ export const UNDER: Record<string, Plan> = {
       s.rows('b', 'a', fen('roster'), 3, 89, 109);
       s.rows('c', 'z', fen('vat'), 4, 221, 483);
       s.set(fen('wicks'), s.at('a', 64, -77));
-      s.action('spark', s.at('c', 330, 281), '火皿を倒す', fen('rushlight'));
+      const pan = s.action('spark', s.at('c', 330, 281), '火皿を倒す', fen('rushlight'), {
+        after: fen('rushlightDown'), unless: 'ash0',
+      });
+      s.light(pan, 276);
       const pools = [[309, 224], [163, 226], [38, 150], [77, 7], [201, -76], [273, -209], [-27, -98], [-93, -244], [-168, -30], [-302, -76], [-331, 51]];
       for (const [i, [x, y]] of pools.entries()) {
         const p = s.mark('oil' + i, s.at('c', x, y));
@@ -89,7 +93,7 @@ export const UNDER: Record<string, Plan> = {
       }
       s.earth('c', G_SWAMP, 398); s.well(s.at('c', -154, 139), 264);
       s.set(m('saltcasks'), s.at('e', -88, -51)); s.set(fen('jars'), s.at('y', 85, -51));
-      for (const p of [s.at('c', 326, 274), s.at('e'), s.at('y')]) s.light(p, 276);
+      for (const p of [s.at('e'), s.at('y')]) s.light(p, 276);
     },
   },
   valleydeep: {
@@ -197,7 +201,7 @@ export const UNDER: Record<string, Plan> = {
     spare: ['a', 'b', 'c', 'd', 'e', 'f'],
     set(s) {
       for (const [i, k] of ['b', 'c', 'e'].entries()) {
-        const p = s.action('shell' + i, k, '殻に耳を当てる', fen('clutch'), { unless: 'hatch' + i, again: true });
+        const p = s.action('shell' + i, k, '殻に耳を当てる', fen('clutch'), { unless: 'hatch' + i, again: true, after: fen('clutchDown') });
         s.mark('brood' + i, p);
         s.wake(k, 'hatch' + i, i === 1 ? 4 : 0);
         s.set(fen('taproot'), s.at(k, -108, -98)); s.set(m('mushlog'), s.at(k, 99, 57));

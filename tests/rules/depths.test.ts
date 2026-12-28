@@ -2,10 +2,10 @@ import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import { canSave, loadGame, saveGame } from '../../src/game/save';
 import { circle, hurtHero, strike } from '../../src/game/combat';
-import { spotShown, useSpot } from '../../src/game/spots';
+import { spotLook, spotShown, useSpot } from '../../src/game/spots';
 import { mechOf } from '../../src/game/mechanisms';
 import { angle, dist, forward, flag, mark, spot } from '../../src/game/paths/wayside';
-import { run } from '../helpers/game';
+import { foe, run } from '../helpers/game';
 
 function enter(id: string, seed = 42) {
   const g = new Game({ seed });
@@ -25,6 +25,7 @@ function tap(g: Game, id: string) {
   expect(spotShown(g, p), id).toBe(true);
   g.hero.x = p.x; g.hero.y = p.y; useSpot(g, p);
 }
+const look = (g: Game, id: string) => spotLook(g, spot(g, id));
 function hit(g: Game, p: { x: number; y: number }, type: 'fire' | 'blunt' | 'cut' = 'cut') {
   strike(g, circle(p.x, p.y, 13), { type, dmg: 1 });
 }
@@ -37,7 +38,18 @@ test('縄蔵で線に触れると足が止まる。切ると重しの下だけ�
   expect(g.tells.some(t => t.omen === 'noose')).toBe(true);
   hit(g, a); expect(flag(g, 'loom2')).toBe(1);
   expect(g.tells.some(t => t.omen === 'shadow' && dist(t, q) < 1)).toBe(true);
-  run(g, 190); expect(g.hero.statuses.root).toBe(0);
+  const trapped = foe(g, 'zombie', q.x + 48 - a.x, q.y - a.y, { hp: 5000, still: true });
+  const untouched = g.hero.ward;
+  expect(g.hero.statuses.root).toBe(0);
+  run(g, 35); expect(trapped.hp).toBe(5000);
+  const load = (k: Game) => k.zone.props.find(p => p.tag === 'load2')!;
+  expect(load(g).low).toBeFalsy(); expect(g.tells.some(t => t.omen === 'noose')).toBe(false);
+  run(g, 8); expect(trapped.hp).toBeLessThan(5000);
+  run(g, 147); expect(g.hero.statuses.root).toBe(0); expect(g.hero.ward).toBe(untouched);
+  for (const k of [g, loadGame(saveGame(g))!]) {
+    expect(load(k).low).toBe(true); expect(load(k).hidden).toBe(false);
+    expect(look(k, 'loom2')).toBeTruthy(); expect(look(k, 'loom2')).not.toEqual(p.look);
+  }
 });
 
 test('剣塚は抜け穴で往復できる。巣の宝を取って初めて鼠が湧く', () => {
@@ -69,6 +81,11 @@ test('火皿から両端まで延焼する。火の武器なら途中から点�
     for (let i = 0; i < 11; i++) expect(flag(g, 'ash' + i), '油' + i).toBe(1);
     expect(g.hero.ward).toBeLessThan(ward);
     run(g, 245); hit(g, p, 'fire'); expect(g.patches).toHaveLength(0); expect(g.tells).toHaveLength(0);
+    for (const k of [g, loadGame(saveGame(g))!]) {
+      const pan = spot(k, 'spark');
+      expect(spotShown(k, pan)).toBe(false); expect(look(k, 'spark')).toEqual(pan.after);
+      expect(k.zone.lights.find(l => dist(l, pan) < 3)?.k).toBe(0);
+    }
   }
 });
 
@@ -165,6 +182,8 @@ test('殻の鈴は種で場所が変わる。耳を当てれば割らずに判�
     expect(bell).not.toBe(-1); ids.add(bell);
     expect(g.foes).toHaveLength(n); hit(g, mark(g, 'brood' + bell));
     expect(flag(g, 'sheep')).toBe(1); expect(g.foes).toHaveLength(n);
+    expect(look(g, 'shell' + bell)).toBeTruthy();
+    expect(look(g, 'shell' + bell)).not.toEqual(spot(g, 'shell' + bell).look);
     hit(g, mark(g, 'brood' + (bell + 1) % 3));
     expect(g.foes.length).toBeGreaterThan(n);
   }
