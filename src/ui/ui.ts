@@ -7,6 +7,7 @@ import { HANDS } from '../game/handling';
 import { quiver } from '../game/javelins';
 import { SKILLS } from '../game/skills';
 import { VIRTUES, virtuesFor } from '../game/properties';
+import { practiced, promptFor, taught, type Prompt } from '../game/guide';
 import { waymarks } from './waymarks';
 import { Quarry } from './quarry';
 import { FOES } from '../game/foes';
@@ -24,7 +25,7 @@ import { afford, repairAll, repairCost, upgrade } from '../game/base';
 import { comingCompany, hordeKind, nextRoads, roadsTo, pressed } from '../game/hordes';
 import { wardbook } from './wardbook';
 import { FIRE_MAX, armed, COST, station } from '../game/kindling';
-import { hourName, DAY_LEN } from '../game/clock';
+import { hourName, DAY_LEN, RECALL_TIME } from '../game/clock';
 import { HARDNESS, xpNeed } from '../game/scale';
 import { forecast } from '../game/skill-forecast';
 import { skillReady } from '../game/hero';
@@ -100,7 +101,6 @@ export class Ui {
   why = '';
   private waitKey: Action | null = null;
   private lastText = '';
-  private hintsDone = new Set<string>();
   private sideBySide = false;
   private comparison: Item | undefined;
   private hintSeconds = new Map<string, number>();
@@ -135,7 +135,7 @@ export class Ui {
     this.pickSlot = 'weapon'; this.pickSkill = this.bagPage = 0; this.order = 'new'; this.filters = []; this.weaponKind = '';
     this.pickItem = this.confirmBreak = null; this.sample = ''; this.rack = { tab: 'on', page: 0 }; this.recycle.clear();
     this.comparison = undefined;
-    this.g = g; this.closePanel(true); this.speech = null; this.building = null; this.toast.replaceChildren(); this.log.replaceChildren(); this.map.forget(); this.late = 1; this.title.replaceChildren(); this.hintsDone.clear(); this.hintSeconds.clear();
+    this.g = g; this.closePanel(true); this.speech = null; this.building = null; this.toast.replaceChildren(); this.log.replaceChildren(); this.map.forget(); this.late = 1; this.title.replaceChildren(); this.hintSeconds.clear();
     cls(this.root, 'off', !g);
   }
   get paused(): boolean { return !!this.panel || !!this.building; }
@@ -244,45 +244,43 @@ export class Ui {
 
   /** 初めての間だけ、いま要る操作を一つずつ出す。できたら消える。 */
   private guide(real: number): void {
-    const g = this.g!, k = this.host.settings.keys, d = this.hintsDone, h = g.hero, f = g.flags;
+    const g = this.g!;
     this.comparison = undefined;
     if (!this.host.settings.hints) { this.hint.hidden = true; return; }
-    if (h.moving) d.add('move'); if (h.act?.kind === 'attack') d.add('attack'); if (h.act?.kind === 'dodge') d.add('dodge'); if (h.act?.kind === 'skill') d.add('skill'); if (h.act?.kind === 'drink') d.add('flask');
-    if (this.building) d.add('build'); if (g.recall > 0) d.add('recall');
-    // 技を使わずに切り抜けても、戦闘のたび同じ説明で足元を隠さない。
-    if (this.paused || this.speech || h.dead > 0 || g.horde || g.boss) { this.hint.hidden = true; return; }
-    const danger = g.foes.some((q) => q.state === 'chase' || q.state === 'act');
-    if (this.quarry.readingTraits) d.add('traits');
-    const find = !danger && !d.has('detail') && !f['hint:detail'] ?
-      g.items.find(i => !i.seen && i.virtues.length && i.kind === 'weapon' && familyOf(i) === g.family()) ??
-      g.items.find(i => !i.seen && i.virtues.length) : undefined;
-    const list: [string, boolean, string][] = [
-      ['move', !danger, `${keyName(k.up)}${keyName(k.left)}${keyName(k.down)}${keyName(k.right)} で歩く`],
-      ['flask', h.hp < g.stats.hp * 0.5 && h.flasks > 0, `${keyName(k.flask)} で薬を飲む`],
-      ['attack', g.zone.id !== 'home', '左ボタンを押している間、マウスの方へ攻撃し続ける'],
-      ['skill', danger, `右ボタンと ${keyName(k.s2)} で技を出す。技は気力を使い、通常攻撃を当てると気力が戻る`],
-      ['dodge', danger && d.has('attack'), `赤い印は敵の攻撃の届く所。${keyName(k.dodge)} で回避する（攻撃の途中でも出せる）`],
-      ['shield', danger && g.family() === 'sword' && d.has('attack'), '盾はマウスの方を向く。後ろへ歩いても、正面からのダメージを25％減らす'],
-      ['traits', danger && !d.has('traits') && !f['hint:traits'] &&
-        g.foes.some(q => q.traits.length && !q.hidden && (q.state === 'chase' || q.state === 'act') && Math.hypot(q.x-h.x,q.y-h.y)<235),
-        '頭に印のある敵にマウスを重ねると、特性と対処法が分かる'],
-      ['detail', !!find, find ? `「${VIRTUES[find.virtues[0]].label}」の付いた装備を拾った。${keyName(k.bag)} で今の装備と比べる` : ''],
-      ['gear', !danger && !d.has('gear') && g.items.some(i => !i.seen), `${keyName(k.bag)} で装備を替える`],
-      ['points', !danger && g.points > 0, `${keyName(k.talents)} で能力を選ぶ。いつでも選び直せる`],
-      ['build', g.zone.id === 'home' && !g.horde && !!f['seen:gallows'] && !f['built:smithy'] && afford(g.store, BUILDS.smithy.cost), `${keyName(k.build)} で本拠地に物を置く`],
-      ['recall', g.zone.id !== 'home' && g.zone.portals.length > 0 && !danger && (g.hero.flasks === 0 || !!f['slain:headsman']), `${keyName(k.recall)} で門へ帰る。持ち帰った素材は、倒れても失わない`],
-    ];
-    if (d.has('gearseen')) d.add('gear');
-    const now = list.find(([id, on]) => on && !d.has(id) && !f[`hint:${id}`]);
-    for (const id of d) if (f[`hint:${id}`] === undefined) f[`hint:${id}`] = 1;
-    this.hint.hidden = !now;
-    if (now) {
-      const [id, , msg] = now;
-      if (id === 'detail') { this.comparison = find; d.add('gear'); }
-      text(this.hint, msg);
-      const t = (this.hintSeconds.get(id) ?? 0) + Math.min(0.25, real);
-      if (t > 7 && id !== 'move' && id !== 'attack') d.add(id);
-      this.hintSeconds.set(id, t);
+    practiced(g);
+    if (this.building) taught(g, 'build');
+    if (this.paused || this.speech) { this.hint.hidden = true; return; }
+    if (this.quarry.readingTraits) taught(g, 'traits');
+    const tip = promptFor(g);
+    if (!tip) { this.hint.hidden = true; return; }
+    const { id, item } = tip;
+    if (id === 'detail') { this.comparison = item; taught(g, 'gear'); }
+    this.hint.hidden = false;
+    text(this.hint, this.lesson(tip));
+    const t = (this.hintSeconds.get(id) ?? 0) + Math.min(0.25, real);
+    if (t > 7 && id !== 'move' && id !== 'attack') taught(g, id);
+    this.hintSeconds.set(id, t);
+  }
+  private lesson({ id, item }: Prompt): string {
+    const k = this.host.settings.keys;
+    switch (id) {
+      case 'move': return `${keyName(k.up)}${keyName(k.left)}${keyName(k.down)}${keyName(k.right)} で歩く`;
+      case 'flask': return `${keyName(k.flask)} で薬を飲む`;
+      case 'attack': return '左ボタンを押している間、マウスの方へ攻撃し続ける';
+      case 'dodge': return `敵が構えたら ${keyName(k.dodge)} で回避。攻撃の途中でも出せる`;
+      case 'shield': return 'マウスで盾を敵に向ける。後退中も正面からのダメージを25％減らす';
+      case 'skill': {
+        const keys = [this.g!.skillBar[0] && '右ボタン', this.g!.skillBar[1] && keyName(k.s2)].filter(Boolean);
+        return keys.join(' または ') + ' で技を出す。通常攻撃を当てると気力が戻る';
+      }
+      case 'traits': return '頭に印のある敵にマウスを重ねると、特性と対処法が分かる';
+      case 'detail': return `「${VIRTUES[item!.virtues[0]].label}」の付いた装備を拾った。${keyName(k.bag)} で今の装備と比べる`;
+      case 'gear': return `${keyName(k.bag)} で装備を替える`;
+      case 'points': return `${keyName(k.talents)} で能力を選ぶ。いつでも選び直せる`;
+      case 'skills': return `${keyName(k.skills)} で技を選ぶ。覚えた技は何度でも入れ替えられる`;
+      case 'build': return `${keyName(k.build)} で建てる。鍛冶場で武器を鍛えられる`;
+      case 'recall': return `${keyName(k.recall)} を押し、${RECALL_TIME}秒間立ち止まると門へ帰れる`;
+      case 'map': return `${keyName(k.map)} で地図を開く。見つけた道に旗を立てられる`;
     }
   }
 
@@ -379,6 +377,8 @@ export class Ui {
   private pay(ok: unknown): void { this.host.sound(ok ? 'select' : 'deny'); this.again(); }
 
   book(page: Page): void {
+    if (this.g && (page === 'map' || page === 'skills' || page === 'talents'))
+      taught(this.g, page === 'talents' ? 'points' : page);
     const it = this.comparison;
     if (page !== 'gear') this.sideBySide = false;
     if (page === 'gear' && !this.panel && it && this.g?.items.includes(it)) {
@@ -431,8 +431,8 @@ export class Ui {
     return b;
   }
   private gearPage(g: Game, box: HTMLElement): void {
-    this.hintsDone.add('gearseen');
-    if (g.items.some(q => q.virtues.length > 0)) this.hintsDone.add('detail');
+    taught(g, 'gear');
+    if (g.items.some(q => q.virtues.length > 0)) taught(g, 'detail');
     const kind = SLOTS.find((s) => s.slot === this.pickSlot)!.kind, now = g.gear[this.pickSlot];
     const cell = (it: Item | undefined, name: string, cls0: string, f: () => void): HTMLButtonElement => { const b = btn(it ? [img(itemArt(it), 'art'), it.taint ? el('i', 'stain') : null] : el('span', 'small', name), f, `niche rank${it?.rank ?? 0}${it ? '' : ' empty'} ${cls0}`); b.title = it ? itemName(it) : name; return b; };
     const jump = (page = 0) => {
