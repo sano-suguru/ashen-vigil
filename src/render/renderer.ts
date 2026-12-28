@@ -1,7 +1,6 @@
 import type { Block } from './numbers';
 import { bellCord, liveCoals, lastBreath, heels } from './tokens';
-import { badge, BADGE_SIZE, crownHeight } from './badges';
-import { escort } from '../game/champions';
+import { LifeBars } from './life';
 import { Preparation } from './prepare';
 // 一枚の絵を作る順番：地面 → 影 → 物と人物（奥から手前へ） → 効果 → 灯り → ポストプロセス → 雨雪・輪郭・文字。
 // Game を読むだけで、書き換えない。
@@ -117,6 +116,7 @@ const CAVE_AIR: readonly RGB[] = [[0.15, 0.16, 0.22], [0.2, 0.165, 0.14], [0.13,
 export class Renderer {
   readonly post: Post;
   readonly cam = new Camera();
+  private readonly bars = new LifeBars();
   readonly fx = new Effects();
   dpr = 1;
   level: 'high' | 'low' = 'high';
@@ -341,7 +341,7 @@ export class Renderer {
     top.begin(null, false);
     if (!z.indoor) this.drawWeather(top, w, v.real);
     this.drawRim(top, view);
-    if (!v.scenery) { this.xray.end(top, dk); this.drawNumbers(this.drawBars(g, top), v.reading); }
+    if (!v.scenery) { this.xray.end(top, dk); this.drawNumbers(this.drawBars(g, top, v.reading), v.reading); }
     top.flush();
     pm('文字の層');
     if (Math.abs(cam.angle - cam.aim()) < 1e-6) bakeIdle(this.level === 'low' ? 2 : 3);
@@ -1333,56 +1333,8 @@ export class Renderer {
 
   // ───── 体力の棒と数字
 
-  private drawBars(g: Game, o: Scene_): Block[] {
-    const { cam } = this, q = Math.max(1, Math.round(cam.zoom * 0.7));
-    const bar = (x: number, y: number, z: number, w: number, k: number, fg: string, h = 2): void => {
-      const s = cam.toScreen(x, y, z), X = Math.round(s.x - (w * q) / 2), Y = Math.round(s.y);
-      if (X < -100 || Y < -20 || X > o.canvas.width || Y > o.canvas.height) return;
-      o.fillStyle = 'rgba(12,10,10,0.75)'; o.fillRect(X - q, Y - q, (w + 2) * q, (h + 2) * q);
-      o.fillStyle = 'rgba(70,28,24,0.9)'; o.fillRect(X, Y, w * q, h * q);
-      o.fillStyle = fg; o.fillRect(X, Y, Math.max(0, Math.round(w * k)) * q, h * q);
-    };
-    // 主の体に重なる雑兵の棒は出さない。いちばん見るべき構えが、短い棒の列に埋もれる。
-    const lords = g.foes.filter((f) => f.rank === 3 && f.state !== 'dead' && !f.hidden).map((f) => ({ f, s: cam.toScreen(f.x, f.y), w: f.r * 1.7 * cam.zoom }));
-    // 密集した群れでは、強い者、次いで手前の者を優先する。小印を含む実際の占有範囲で重なりを調べる。
-    const k = Math.max(1, Math.round(this.dpr)), size = BADGE_SIZE*k;
-    const taken: Block[] = [];
-    const player=cam.toScreen(g.hero.x,g.hero.y,g.hero.z);
-    // 手前の弱い敵の表示で、主人公や奥で振りかぶった強敵の手元を覆わない。
-    const threats=g.foes.filter(f=>!f.hidden && f.rank!==3 && f.state==='act')
-      .map(f=>({f,feet:cam.toScreen(f.x,f.y,f.z),height:(crownHeight(f)-f.z-3)*cam.zoom}));
-    const candidates = g.foes.filter(f => f.state !== 'dead' && !f.hidden && f.rank !== 3 && f.state !== 'sleep' && (f.hp < f.max || f.rank));
-    for (const f of candidates.sort((a, b) => b.rank - a.rank || cam.flatY(b.x, b.y) - cam.flatY(a.x, a.y))) {
-      const top = crownHeight(f), at = cam.toScreen(f.x, f.y, top);
-      if (at.y < 0 || at.x < -30 || at.x > o.canvas.width + 30 || at.y > o.canvas.height+24*k) continue;
-      if (!f.rank && lords.some(p => Math.abs(p.s.x-at.x)<p.w && at.y<p.s.y+6*cam.zoom && at.y>p.s.y-70*cam.zoom)) continue;
-      const w = GIANTS[f.kind] ? 42 : f.rank === 2 ? 30 : f.rank === 1 ? 22 : 16;
-      const half = Math.max(w*q, f.traits.length*size)*0.5 + q;
-      const bottom = at.y + 6*q, upper = at.y - q - (f.traits.length ? size : 3*q);
-      if (Math.abs(player.x-at.x)<half+8*cam.zoom && upper<player.y && bottom>player.y-32*cam.zoom && g.hero.dead<=0) continue;
-      if (threats.some(p=>p.f!==f && p.f.rank>=f.rank && Math.abs(p.feet.x-at.x)<half+p.f.r*cam.zoom &&
-          upper<p.feet.y && bottom>p.feet.y-p.height)) continue;
-      if (taken.some(p => Math.abs(p.x-at.x)<p.half+half && upper<p.bottom && bottom>p.top)) continue;
-      taken.push({ x:at.x, half, bottom, top:upper });
-      bar(f.x, f.y, top, w, f.hp / f.max, f.rank ? '#d8953f' : '#c9553d', f.rank ? 3 : 2);
-      // 体の上には特性の小印だけ。名前と説明は狙った時に上へ出す。
-      if (!f.traits.length) continue;
-      const y = Math.round(at.y-q-size);
-      let x = Math.round(at.x - f.traits.length * size * 0.5);
-      for (const id of f.traits) {
-        const spent = id==='drinking' && (f.draughts===0 || f.cds.drinking>0) || id==='hard' && f.cds.shatter > 0 || id==='calling' && !!f.cds.called && !(f.cds.calling > 0) || id==='warded' && !escort(g,f);
-        badge(o,id,x,y,k,spent);
-        if (id === 'calling' && f.cds.calling > 0) {
-          o.fillStyle = '#ffe8af';
-          o.fillRect(x, y-k, Math.ceil(size*f.cds.calling/0.9), k);
-        }
-        x += size;
-      }
-    }
-    for (const a of g.allies) if (a.kind !== 'decoy' && a.hp < a.max) bar(a.x, a.y, 34, 16, a.hp / a.max, '#8fae74');
-    if (this.zone.id === 'home') for (const b of g.structs) if (b.hp > 0 && (b.hitT > 0 || (g.horde && b.hp < b.max * 0.6))) bar(b.x, b.y, 26, 20, b.hp / b.max, '#a9a08c');
-    if (g.horde) bar(g.horde.x, g.horde.y, 52, 40, Math.max(0, g.horde.hp / g.horde.max), '#f0c060', 4);
-    return taken;
+  private drawBars(g: Game, o: Scene_, reading?:number): Block[] {
+    return this.bars.draw(g,this.cam,o,this.dpr,reading);
   }
   private text(t: string, x: number, y: number, size: number, color: string, opacity: number): void {
     const o = this.overlay, k = this.dpr;
