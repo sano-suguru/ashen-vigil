@@ -6,6 +6,7 @@ import { arc, circle, inShape, line, stagger, strike } from './combat';
 import { hypot } from '../core/math';
 import { GIANTS } from './giants';
 import { FOES } from './foes';
+import { canImpact } from './impact';
 import { handling } from './handling';
 import type { Swing } from './weapons';
 
@@ -142,7 +143,7 @@ export function struck(g: Game, f: Foe, hit: Hit): void {
       }
     }
   }
-  if (movable(f) && (hit.pin || kit.statFlags['v.wallop']) && !(f.cds.impactLock > 0)) {
+  if (movable(f) && (hit.pin || kit.statFlags['v.wallop']) && canImpact(f, !!hit.pin)) {
     f.wallHit = { kit, dmg: kit.stats.wpn * 0.9, pin: !!hit.pin };
     f.cds.impact = 0.38;
   }

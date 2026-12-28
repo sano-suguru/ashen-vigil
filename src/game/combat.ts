@@ -1,6 +1,7 @@
 import { freeFraction } from './ground-path';
 import { flank, sideHit } from './eel';
 import { GIANTS, jointHit, openJoint } from './giants';
+import { canImpact } from './impact';
 import { drawLife, wounded } from './draining';
 import { virtueOnHurt } from './virtues';
 import { wornHurt } from './accessories';
@@ -18,6 +19,10 @@ import { drink, escort } from './champions';
 import { affinity } from './matchup';
 import { duelHit } from './virtues';
 import { aid } from './kindling';
+
+export function pushFactor(f: Foe): number {
+  return GIANTS[f.kind] ? 0.32 : f.rank === 3 ? 0.12 : f.rank === 2 ? 0.35 : f.rank === 1 ? 0.6 : 1;
+}
 
 // 罠や装備を重ねても、次の拘束までに必ず歩ける間を残す。
 export function bindFeet(f: Foe, seconds: number): void {
@@ -139,13 +144,13 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
     f.accident = hypot(f.x - g.hero.x, f.y - g.hero.y) > f.leash;
   } else if (f.accident && !h.hazard) f.accident = false;
   if (f.state === 'sleep') g.wake(f);
-  const resist = GIANTS[f.kind] ? 0.32 : f.rank === 3 ? 0.12 : f.rank === 2 ? 0.35 : f.rank === 1 ? 0.6 : 1;
+  const resist = pushFactor(f);
   if (h.push && !def.rooted && f.immune <= 0) {
     const p = h.push * resist / Math.max(0.6, f.r / 7);
     const a = h.scatter ? Math.atan2(f.y - h.scatter.y, f.x - h.scatter.x) : h.drive ?? dir;
     f.vx += Math.cos(a) * p; f.vy += Math.sin(a) * p;
   }
-  if (h.facility === 'ballista' && h.pin && f.r < 16 && f.rank < 3 && !(f.cds.impactLock > 0)) {
+  if (h.facility === 'ballista' && h.pin && f.r < 16 && f.rank < 3 && canImpact(f, true)) {
     f.cds.impact = 0.47;
     f.wallHit = { pin: true, dmg: h.dmg * 0.54, station: h.station };
     f.cds.driven = 0.5;

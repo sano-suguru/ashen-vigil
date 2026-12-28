@@ -2,9 +2,14 @@
 import type { Game } from './game';
 import type { Foe } from './types';
 import { discEntry, hypot } from '../core/math';
-import { hitFoe } from './combat';
+import { bindFeet, hitFoe, pushFactor } from './combat';
 import { aid } from './kindling';
 import { WALLED } from '../world/zone';
+
+// 盾で壁に押し込んだ直後の大矢は、同じ壁で二度傷を負わせずに縫い止める。
+export function canImpact(f: Foe, pin: boolean): boolean {
+  return !(f.cds.impactLock > 0) || pin && !(f.cds.binding > 0);
+}
 
 function hard(g: Game, x: number, y: number): boolean {
   const z = g.zone;
@@ -58,10 +63,16 @@ export function pushed(g: Game, f: Foe, x: number, y: number, dt: number, blocke
   // ゆっくり壁を擦っても打撃にはならない。大矢は押す力が残る間に壁に達すれば刺さる。
   if (!f.wallHit.pin && speed < 45 || hypot(x + dx - f.x, y + dy - f.y) < speed * dt * 0.25) return;
   const { kit, pin, dmg, station } = f.wallHit;
-  f.cds.impact = f.cds.toss = f.vx = f.vy = 0; f.cds.impactLock = 2.1;
+  f.cds.impact = f.cds.toss = f.vx = f.vy = 0;
   delete f.wallHit; delete f.thrown;
-  if (pin && f.horde && !(f.immune > 0)) aid(g, station);
-  hitFoe(g, f, { kit, type: pin ? 'pierce' : 'blunt', dmg, far: true, poise: 70, root: pin ? 1.7 : 0, stop: 4,
-    ...(kit ? {} : { facility: 'ballista', hazard: true }) }, f.x - dx, f.y - dy);
+  if (f.cds.impactLock > 0) {
+    if (!pin || f.immune > 0 || f.cds.binding > 0) return;
+    bindFeet(f, 1.7 * pushFactor(f));
+  } else {
+    f.cds.impactLock = 2.1;
+    hitFoe(g, f, { kit, type: pin ? 'pierce' : 'blunt', dmg, far: true, poise: 70, root: pin ? 1.7 : 0, stop: 4,
+      ...(kit ? {} : { facility: 'ballista', hazard: true }) }, f.x - dx, f.y - dy);
+  }
+  if (pin && f.horde && f.root > 0) aid(g, station);
   g.fx({ k: 'slam', art: pin ? 'wallPin' : 'wallCrash', x: f.x, y: f.y, r: 30, a: Math.atan2(vy, vx), type: pin ? 'pierce' : 'blunt' });
 }

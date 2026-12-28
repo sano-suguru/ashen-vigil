@@ -189,3 +189,29 @@ test.each(['wallop', 'stake'])('落城のガントレットで盾打ち。壁の
     expect(g.takeFx().some(e => e.art === (bow ? 'wallPin' : 'wallCrash'))).toBe(inside);
   }
 });
+
+test('壁激突から弓に持ち替える。大矢は同じ壁でも縫い止めるが、壁の傷を重ねず拘束を延長しない', () => {
+  const g = arena(), h = g.hero;
+  wear(g, 'sword');
+  wear(g, 'gauntlets', 'hands', { unique: 'gatekeeper', virtues: ['wallop'] });
+  learn(g, 'bash');
+  const it = makeItem(g.rng, { base: 'bow', source: 'starter', rank: 0, level: 12 });
+  it.virtues = ['stake']; g.addItem(it);
+  const f = foe(g, 'zombie', 22, 3, { hp: 9999, still: true });
+  const ax = h.x+49, ay = h.y+2, shots: number[] = [];
+  g.probe = (_f, hit, dmg) => { if (hit?.far) shots.push(dmg); };
+  run(g, 63, i => {
+    if (i === 25) g.equip(it);
+    return { ax, ay, skills: i === 2 ? 1 : 0, mx: i >= 22 && i <= 61 ? -1 : 0 };
+  });
+  expect(f.cds.impactLock).toBeGreaterThan(0);
+  expect(f.root).toBe(0);
+  expect(shots).toHaveLength(1);
+  run(g, 38, i => ({ ax, ay, attack: !i }));
+  const left = f.root;
+  expect(left).toBeGreaterThan(1);
+  run(g, 32, i => ({ ax, ay, attack: !i }));
+  expect(f.root).toBeLessThan(left - 0.32);
+  expect(shots).toHaveLength(1);
+  expect(g.takeFx().filter(e => e.art === 'wallPin')).toHaveLength(1);
+});
