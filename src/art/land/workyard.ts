@@ -52,19 +52,26 @@ function nailed() {
   return m;
 }
 
-function balance() {
+function balance(filled = false) {
   const m = new VoxelModel(45, 25, 34);
   step(m, 5, 6, 33, 12, 6);
   m.box(21, 8, 7, 23, 10, 31, wood);
   for (const x of [13, 30]) line(m, [[x, 8, 7], [22, 8, 18]], 1.6, dark);
-  line(m, [[3, 11, 26], [22, 11, 29], [41, 11, 32]], 1.2, brass);
+  const lift = filled ? 5 : 0;
+  line(m, [[3, 11, 26 + lift], [22, 11, 29], [41, 11, 32 - lift]], 1.2, brass);
   m.cyl(22, 11, 29, 33, 1.7, iron);
-  for (const [x, z] of [[8, 8], [36, 13]]) {
+  for (const [x, z] of [[8, 8 + lift], [36, 13 - lift]]) {
     disc(m, [x, 12, z], 6, [0, 0, 1], (_u, _v, r) => r > 0.79 ? gold : 0x6e502c);
     for (let i = 0; i < 3; i++) rope(m, [x, 11, z + 18], [x + 5 * Math.cos(i * 2.09), 12 + 5 * Math.sin(i * 2.09), z], 0, flax);
   }
-  m.ell(8, 12, 12, 4, 4, 4, paper); m.cyl(8, 12, 16, 18, 1.7, leather);
-  m.box(33, 11, 14, 39, 14, 14, white); m.put(34, 13, 15, ink);
+  m.ell(8, 12, 12 + lift, 4, 4, 4, paper); m.cyl(8, 12, 16 + lift, 18 + lift, 1.7, leather);
+  if (filled) {
+    m.ell(36, 12, 9, 5.7, 5.2, 3.8, white);
+    m.ell(35, 12, 12, 3.6, 3.4, 1.84, 0xe4dfd4);
+    for (let i = 0; i < 4; i++) m.ell(32 + 2 * i, 19, 1, 1.4, i % 2 === 1 ? 1.6 : 2.4, 1.2, white);
+  } else {
+    m.box(33, 11, 14, 39, 14, 14, white); m.put(34, 13, 15, ink);
+  }
   for (const x of [20, 23, 26]) m.cyl(x, 16, 7, 9 + x % 3, 1.6, iron);
   m.box(12, 19, 4, 17, 19, 6, blue);
   return m;
@@ -288,6 +295,6 @@ function atDoor(stage: number) {
 export const FARM_OBJECTS = {
   boltDoor: () => atDoor(0), peephole: () => atDoor(1), slip: () => atDoor(2), openDoor: () => atDoor(3),
   firepit: () => firepit(false), hotPit: () => firepit(true),
-  picker, nailed, balance, sorting, collars, yoke, comb, repairs,
+  picker, nailed, balance, weighed: () => balance(true), sorting, collars, yoke, comb, repairs,
   taut: () => tensioner(false), splitpin: () => tensioner(true),
 };

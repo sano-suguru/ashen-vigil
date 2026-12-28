@@ -42,7 +42,9 @@ export const VAULTS: Record<string, Plan> = {
         const x = (i - 2.5) * 176, y = i % 2 ? 1 : -1;
         s.set(f('tun'), s.at('c', x, y * 121));
         s.set(f('tun'), s.at('c', x - 48, y * 121));
-        s.action('bung' + i, s.at('c', x, y * 78), '樽の栓を抜く', relic('sack'));
+        s.action('bung' + i, s.at('c', x, y * 78), '樽の栓を抜く', remnant('oiltap'), {
+          after: remnant('emptyvat'), dir: y > 0 ? Math.PI : 0,
+        });
         s.mark('vat' + i, s.at('c', x, 0));
         s.scatter(relic('blackwater'), s.at('c', x, y * 46));
         s.light(s.at('c', x, -64 * y), 137, [0.97, 0.51, 0.25], 56);
@@ -64,7 +66,8 @@ export const VAULTS: Record<string, Plan> = {
       s.well(s.at('c', -80, -13), 274); s.well(s.at('b'), 159);
       s.set(['marshhold', M.nest], s.at('y', 85, -67));
       s.scatter(m('snare'), s.at('x', 20, 76));
-      s.action('scraps', s.at('a', 63, 57), '血の残った肉を奥へ投げる', relic('sack'));
+      s.action('scraps', s.at('a', 63, 57), '血の残った肉を奥へ投げる', remnant('bait'), { after: remnant('hide') });
+      s.light(s.at('a', 62, 43), 152, [0.85, 0.62, 0.5], 78);
       s.earth('b', G_SWAMP); s.earth('y', G_BATTLE);
     },
   },
@@ -74,7 +77,8 @@ export const VAULTS: Record<string, Plan> = {
     bands: [['b', 0], ['e', 1], ['c', 3], ['y', 2]], holder: 'd', notes: ['a'], coffers: [['y', 1], ['d', 2], ['e', 3]],
     set(s) {
       s.set(m('sunkboat'), s.at('a', 131, -62));
-      s.action('sack', 'a', '破れた塩袋を背負う', relic('sack'), { again: true, unless: 'spent' });
+      s.action('sack', 'a', '破れた塩袋を背負う', remnant('saltbag'), { unless: 'spent', after: remnant('spill') });
+      s.light(s.at('a', 0, -12), 183, [0.55, 0.72, 0.77], 82);
       s.rows('b', 'y', m('saltcasks'), 5, 99, 111);
       s.ford(s.at('c'), 113, 595, 11, 1);
       for (let i = -3; i <= 3; i++) {
@@ -85,7 +89,7 @@ export const VAULTS: Record<string, Plan> = {
       }
       s.set(m('sluice'), s.at('d', -55, -69));
       s.set(remnant('salt'), s.at('e', -173, 48)); s.set(remnant('salt'), s.at('e', -80, 48));
-      s.action('weigh', 'e', '塩を空の升にあける', remnant('balance'), { again: true, unless: 'spent' });
+      s.action('weigh', 'e', '天秤の空いた皿に塩をあける', remnant('balance'), { unless: 'spent', after: remnant('weighed'), other: true });
       s.well(s.at('e'), 318);
     },
   },
@@ -123,8 +127,8 @@ export const VAULTS: Record<string, Plan> = {
         if (i % 2) s.light(s.at('c', x * 0.81, y - 35), 166, [0.63, 0.76, 0.87], 60);
       }
       s.earth('c', G_GRAVE); s.well(s.at('c'), 205);
-      s.action('label', 'c', '裏返しの札に自分の名を写す', remnant('compass'));
-      s.action('peel', s.at('c', 0, 87), '銘を削り落とす', h('lyejars'), { when: 'label' });
+      s.action('label', 'c', '骨壺の札に自分の名を写す', remnant('urn'));
+      s.action('peel', 'c', '銘を削り落とす', remnant('namedurn'), { when: 'label', after: remnant('scraped') });
       s.rows('b', 'y', h('slabpillar'), 3, 193, 134);
       s.set(h('ashcart'), s.at('d', -65, 14));
       s.set(h('statue'), s.at('e', -98, -78)); s.b.graves(s.b.stage('e'), 4, 3);

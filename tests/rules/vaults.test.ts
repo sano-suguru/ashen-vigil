@@ -1,5 +1,6 @@
 import { test, expect } from 'vitest';
 import { CHUNK, ChunkBake } from '../../src/render/ground';
+import { goal } from '../../src/game/goals';
 import { Game } from '../../src/game/game';
 import { REMNANT } from '../../src/world/land/remnantset';
 import { spotLook, spotShown, useSpot } from '../../src/game/spots';
@@ -40,7 +41,10 @@ test('酒蔵の栓を斬って抜ける。火皿から隣の油まで燃え移�
   const g = enter('cellars'); g.foes = [];
   const p = spot(g, 'bung2');
   g.hero.x = p.x; g.hero.y = p.y; swing(g);
-  expect(spotShown(g, p)).toBe(false); use(g, 'bung3');
+  expect(spotShown(g, p)).toBe(false);
+  expect(spotLook(g, p)?.[1]).toBe(REMNANT.emptyvat);
+  expect(spotLook(g, spot(g, 'bung3'))?.[1]).toBe(REMNANT.oiltap);
+  use(g, 'bung3');
   expect(g.patches.filter(q => q.kind === 'oil')).toHaveLength(6);
   use(g, 'lantern'); walk(g, 'c');
   expect(g.patches.some(q => q.kind === 'fire')).toBe(true);
@@ -54,6 +58,7 @@ test('酒蔵の栓を斬って抜ける。火皿から隣の油まで燃え移�
 test('獣の穴では、怪我を隠せない時にも、先に肉を投げていれば群れはそちらを覚えている', () => {
   const g = enter('wolfden'); run(g, 11); expect(flag(g, 'stirred:howl')).toBe(0);
   use(g, 'scraps'); g.hero.hp = g.stats.hp * 0.36; run(g, 8);
+  expect(spotLook(g, spot(g, 'scraps'))?.[1]).toBe(REMNANT.hide);
   const dogs = g.foes.filter(f => f.kind === 'dog');
   expect(dogs.length).toBeGreaterThan(4);
   for (const f of dogs) expect(dist(f.bait!, mark(g, 'y'))).toBeLessThan(1);
@@ -76,12 +81,37 @@ test('沈んだ塩蔵の一袋。水を避けて届ければ隠し底が開き�
   const g = enter('saltcellar'); use(g, 'sack'); walk(g, 'c', 167);
   expect(g.zone.wade(g.hero.x, g.hero.y)).toBe(0);
   expect(g.zone.wade(mark(g, 'c').x, mark(g, 'c').y)).toBeGreaterThan(0.65); run(g, 32); use(g, 'weigh');
-  expect(flag(g, 'gift:ration')).toBe(1);
+  expect(flag(g, 'gift:ration')).toBe(1); expect(g.movingProps).toHaveLength(0);
+  expect(spotLook(g, spot(g, 'weigh'))?.[1]).toBe(REMNANT.weighed);
   expect(spotShown(g, spot(g, 'sack'))).toBe(false);
   const q = enter('saltcellar'); q.foes = []; use(q, 'sack'); walk(q, 'c');
   const fish = foe(q, 'leech', 35, 0, { still: true, hp: 6000 });
   run(q, 130); expect(fish.slow).toBeGreaterThan(5); expect(fish.hp).toBeLessThan(6000);
+  expect(q.movingProps).toHaveLength(0);
+  expect(spotLook(q, spot(q, 'weigh'))?.[1]).toBe(REMNANT.balance);
   expect(flag(q, 'gift:ration')).toBe(0); expect(spotShown(q, spot(q, 'weigh'))).toBe(false);
+});
+
+test('塩の残りは水深に従い、袋を運ぶ途中で蔵を離れた時だけ拾い直せる', () => {
+  const g = enter('saltcellar'); g.foes = [];
+  use(g, 'weigh');
+  expect(spotShown(g, spot(g, 'weigh'))).toBe(true);
+  use(g, 'sack'); expect(g.movingProps[0].v).toBe(REMNANT.laden);
+  expect(spotShown(g, spot(g, 'sack'))).toBe(false);
+  expect(spotLook(g, spot(g, 'sack'))?.[1]).toBe(REMNANT.spill);
+  walk(g, 'c', 167); run(g, 80);
+  expect(goal(g)).toContain('100％');
+  const p = mark(g, 'c'); g.placeHero(p); run(g, 60);
+  expect(g.movingProps[0].v).toBe(REMNANT.leaking);
+  expect(g.hero.wet).toBeCloseTo(g.zone.wade(p.x, p.y));
+  expect(g.mechState.carry).toBeCloseTo(0.52);
+  run(g, 42); expect(g.movingProps[0].v).toBe(REMNANT.dregs);
+  g.enter('home'); g.enter('saltcellar');
+  expect(g.movingProps).toHaveLength(0);
+  use(g, 'sack'); use(g, 'weigh');
+  g.enter('home'); g.enter('saltcellar');
+  expect(spotShown(g, spot(g, 'sack'))).toBe(false);
+  expect(spotLook(g, spot(g, 'weigh'))?.[1]).toBe(REMNANT.weighed);
 });
 
 test('古い坑道で連撃の一振りや飛び道具の滞在を三打に数えない。三打目で梁の間を崩してくる', () => {
@@ -104,7 +134,15 @@ test('灰の札に自分の名を付けると間合いの外の敵は気づか�
   swing(q); swing(q); run(q, 20);
   expect(q.allies.filter(a => a.kind === 'shade')).toHaveLength(1);
   expect(f.state).not.toBe('sleep'); expect(spotShown(q, spot(q, 'peel'))).toBe(false);
-  use(g, 'peel'); swing(g); expect(g.allies).toHaveLength(0); expect(flag(g, 'gift:ash')).toBe(1);
+  expect(spotLook(q, spot(q, 'peel'))?.[1]).toBe(REMNANT.shards);
+  q.enter('home'); q.enter('ashtomb');
+  expect(spotLook(q, spot(q, 'peel'))?.[1]).toBe(REMNANT.shards);
+  expect(dist(spot(g, 'label'), spot(g, 'peel'))).toBe(0);
+  expect(spotLook(g, spot(g, 'label'))).toBeUndefined();
+  expect(spotLook(g, spot(g, 'peel'))?.[1]).toBe(REMNANT.namedurn);
+  use(g, 'peel');
+  expect(spotLook(g, spot(g, 'peel'))?.[1]).toBe(REMNANT.scraped);
+  swing(g); expect(g.allies).toHaveLength(0); expect(flag(g, 'gift:ash')).toBe(1);
 });
 
 test('聖都の水槽では排水口に敵も寄る。柱の陰には流れが届かず、途中で帰っても鎖を引き直せる', () => {

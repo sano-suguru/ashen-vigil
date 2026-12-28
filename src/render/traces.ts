@@ -1,4 +1,5 @@
 // 文字を読まなくても、動かせるものと危ない場所が分かる足元の痕跡。
+import { heroFacing } from '../game/handling';
 import { boltLane } from '../game/shot-path';
 import { jammed } from '../game/siege';
 import { front, pressure } from '../game/paths/downwind';
@@ -252,10 +253,10 @@ export function traces(g: Game, scene: Scene, cam: Camera, px: number) {
   } else if (k === 'saltcellar') {
     const p = z.mark('c');
     if (g.mechState.carry > 0) {
-      const n = g.mechState.carry * 8;
+      const n = g.mechState.carry * 8, d = heroFacing(h);
       for (let i = 0; i < n; i++) {
-        const q = point(h, h.heading, -9 - ((t * 44 + i * 6) % 38), Math.cos(i * 10) * 6);
-        stroke([q, point(q, h.heading, 2, 1)], [233, 231, 216], 0.81);
+        const q = point(h, d, -9 - ((t * 44 + i * 6) % 38), Math.cos(i * 10) * 6);
+        stroke([q, point(q, d, 2, 1)], [233, 231, 216], 0.81);
       }
     }
     if (!close(p, 720)) return;

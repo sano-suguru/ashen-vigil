@@ -4,9 +4,10 @@ import type { Mech } from '../mechanisms';
 import { CELL, GRID_W } from '../constants';
 import { REMNANT } from '../../world/land/remnantset';
 import { G_BRICK, G_FORD, G_HEWN, G_MOSAIC } from '../../world/surface';
+import { heroFacing } from '../handling';
 import { ORIGINS } from '../origins';
 import { circle, inShape, ring, stagger, type Shape } from '../combat';
-import { angle, at, cache, dist, done, fall, flag, lure, mark, near, rouse, spot, wound, type Point } from './wayside';
+import { angle, at, cache, dist, done, fall, flag, lure, mark, near, rouse, spot, undo, wound, type Point } from './wayside';
 
 function quiet(g: Game) {
   const h = g.hero;
@@ -23,10 +24,18 @@ function uncork(g: Game, i: number) {
   }
 }
 
-const inBrine = (g: Game, p: Point) => {
-  const c = mark(g, 'c');
-  return Math.abs(p.x - c.x) < 113 && Math.abs(p.y - c.y) < 595;
-};
+const inBrine = (g: Game, p: Point) => g.zone.wade(p.x, p.y) > 0.1;
+
+function shoulder(g: Game) {
+  const h = g.hero, fill = g.mechState.carry;
+  if (!fill || h.dead > 0) { g.movingProps.length = 0; return; }
+  const d = heroFacing(h);
+  const bag = g.movingProps[0] ??= { x: 0, y: 0, kind: 'remnantset', dir: 0, v: REMNANT.laden };
+  bag.v = fill > 0.67 ? REMNANT.laden : fill > 0.28 ? REMNANT.leaking : REMNANT.dregs;
+  bag.x = h.x - Math.cos(d) * 10; bag.y = h.y - Math.sin(d) * 10;
+  bag.dir = d + Math.PI / 2;
+  bag.z = h.z + 14 - h.wet * 7;
+}
 
 // 柱は同じ場所に残る。水面と足の沈みを一緒に下げ、煉瓦の樋と石敷きだけを焼き直す。
 function bedOfCistern(g: Game): NonNullable<Game['zone']['drying']> {
@@ -151,25 +160,32 @@ export const BELOW: Record<string, Mech> = {
     },
   },
   saltcellar: {
+    enter(g) {
+      // 運ぶ途中で戻った時は一袋を元に戻す。皿に載せた時も水に捨てた時も、二袋目はない。
+      if (!flag(g, 'spent')) undo(g, 'sack');
+    },
     use(g, s) {
-      if (flag(g, 'spent')) return;
+      if (flag(g, 'spent')) return false;
       const m = g.mechState;
       if (s.id === 'sack') {
-        if (m.carry) return;
+        if (m.carry) return false;
         m.carry = 1;
+        shoulder(g);
         g.note('袋の口が閉じない。中央の水に入ると塩が溶ける。', 'info');
       } else if (s.id === 'weigh') {
-        if (!m.carry) { g.note('升の底に、粗い塩が残っている。', 'info'); return; }
+        if (!m.carry) { g.note('空いた皿の底に、粗い塩が残っている。', 'info'); return false; }
         done(g, 'spent'); m.carry = 0;
+        shoulder(g);
         cache(g, s, 'ration', ['contagion', 'molt', 'quack']);
-        g.note('隠し底が重みで沈み、底の袋が破れた。', 'place');
+        g.note('塩の重みで皿が下がる。台の隠し底が開いた。', 'place');
       }
     },
     tick(g, dt) {
       const m = g.mechState, h = g.hero;
-      if (!m.carry || h.dead > 0 || !inBrine(g, h)) return;
-      h.wet = 1;
+      if (!m.carry) return;
+      if (h.dead > 0 || !inBrine(g, h)) { shoulder(g); return; }
       m.carry = Math.max(0, m.carry - dt * 0.48);
+      shoulder(g);
       if (g.tick % 12 === 0) g.fx({ k: 'splash', x: h.x, y: h.y, r: 27 });
       if (m.carry > 0) return;
       // 破れた袋はもう拾えない。荷を捨てて渡れば足元の蛭も動けなくなる。
@@ -199,6 +215,7 @@ export const BELOW: Record<string, Mech> = {
   ashtomb: {
     enter(g) {
       if (flag(g, 'label') && !flag(g, 'peel')) g.mechState.mask = 1;
+      if (flag(g, 'peel') && !flag(g, 'gift:ash')) spot(g, 'peel').after = ['remnantset', REMNANT.shards, 0];
     },
     use(g, s) {
       if (s.id === 'label') {
@@ -220,6 +237,9 @@ export const BELOW: Record<string, Mech> = {
     blow(g) {
       if (!g.mechState.mask || flag(g, 'peel')) return;
       done(g, 'peel');
+      const jar = spot(g, 'peel');
+      jar.after = ['remnantset', REMNANT.shards, 0];
+      g.fx({ k: 'potbreak', x: jar.x, y: jar.y, r: 35, a: g.hero.heading });
       g.mechState.mask = 0;
       g.note('壺にひびが入り、自分の名が読めなくなった。', 'warn');
       // 札が割れる一撃で、同じ墓に入った影が一つ、戦列に加わる。

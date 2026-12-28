@@ -19,5 +19,7 @@ export const REMNANT = {
   firepit: 88, hotPit: 89,
   boltDoor: 90, peephole: 91, slip: 92, openDoor: 93,
   grate: 94, unchained: 95, caught: 96,
+  oiltap: 97, emptyvat: 98, bait: 99, hide: 100, saltbag: 101, spill: 102, laden: 103, leaking: 104, dregs: 105, weighed: 106,
+  urn: 107, namedurn: 108, scraped: 109, shards: 110,
 } as const;
 export const REMNANT_N = Object.keys(REMNANT).length;
