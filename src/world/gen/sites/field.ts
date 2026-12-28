@@ -264,7 +264,7 @@ export const FORT: SiteDef = {
     // 受け渡しの庭は三棟の内側。裏手はすぐ林になる。
     b.chest(b.spotIn('armory', 0.28, 0.47, 14), 2);
     b.chest(b.spotIn('armory', 0.28, 0.47, 14), 1);
-    b.spot('keep', b.spotIn('armory', 0.2, 0.5), '名簿を拾う', { id: 'ledger', data: 'ledger', look: ['relic', 9, 0] });
+    b.keep('ledger', b.spotIn('armory', 0.2, 0.5));
     b.pack('stable', ['horse'], { k0: 0.1 }); b.pack('stable', ['rat*6', 'horse'], { k0: 0.4 }); b.put('storehouse', 0, b.stage('stable').x, b.stage('stable').y - 90, 0); b.chest('stable', 1); b.pots('stable', 5);
     b.graves(b.stage('pit'), 4, 3, 0.3, 0.6); b.pack('pit', ['zombie*4', 'gleaner'], { k0: 0.2 }); b.chest('pit', 2);
     // 牢に残った脱走兵。
@@ -300,7 +300,7 @@ export const SWORDS: SiteDef = {
     });
     b.pack('heap', ['crow*6'], { k0: 0.2, k1: 0.6 }); b.pack('heap', ['skeleton*6', 'banner'], { k0: 0.6 }); b.pack('heap', ['skeleton*4', 'deadknight*2'], { k0: 0.7 });
     b.pack('ditch', ['zombie*4', 'rat*5'], { k0: 0.1 }); b.pack('ditch', ['rat*7'], { k0: 0.4 }); b.chest('ditch', 2);
-    b.spot('keep', b.spotIn('ditch', 0, 0.4), '指輪を拾う', { id: 'ring', data: 'ring', look: ['relic', 0, 0] });
+    b.keep('ring', b.spotIn('ditch', 0, 0.4));
     const t = b.stage('tents'); for (const [dx, dy] of [[-80, -40], [70, -60], [0, 70]] as const) { b.put('camp', 0, t.x + dx, t.y + dy, rng.range(0, 6)); b.light(t.x + dx + 4, t.y + dy + 8, 140); } b.pack('tents', ['skeleton*3', 'pavise'], { k0: 0.3 }); b.pack('tents', ['deadknight*2'], { k0: 0.2, rank: 2 }); b.chest('tents', 2); b.pots('tents', 8);
     b.pack('horses', ['horse*3'], { k0: 0.2 }); b.pack('horses', ['dog*4'], { k0: 0.4 }); b.chest('horses', 1); for (let i = 0; i < 5; i++) { const p = b.spotIn('horses', 0.2, 0.9); b.decor('deadstock', rng.int(0, 1), p.x, p.y); }
     const c = b.stage('chapel'); b.face('woodchapel', 0, { x: c.x, y: c.y - 40 }, 1.57, { ruin: 0.5 }); b.graves({ x: c.x + 20, y: c.y + 90 }, 5, 2); b.note({ x: c.x - 70, y: c.y + 30 }, 'swords-list'); b.pack('chapel', ['gleaner*3'], { k0: 0.4 }); b.chest('chapel', 1);

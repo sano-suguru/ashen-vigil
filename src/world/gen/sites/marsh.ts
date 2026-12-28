@@ -96,7 +96,7 @@ export const MARSH: SiteDef = {
     b.spot('npc', { x: st.x - 130, y: st.y + 84 }, '話す', { id: 'nils', data: 'nils', r: 30, unless: 'join:ferry' });
     // 水門：鍵のかかったままの番小屋。
     b.face('farm', 2, { x: sl.x, y: sl.y - 50 }, 1.57, { ruin: 0.4 }); b.pack('sluice', ['eel', 'bloated', 'zombie*4'], { k0: 0.3 }); b.pack('sluice', ['stilt*2'], { k0: 0.4, rank: 1 }); b.chest('sluice', 2);
-    b.spot('keep', { x: sl.x + 60, y: sl.y + 30 }, '鍵を拾う', { id: 'key', data: 'key', look: ['relic', 3, 0] });
+    b.keep('key', { x: sl.x + 60, y: sl.y + 30 });
     b.pack('flat', ['zombie*6'], { k0: 0.1 }); b.pack('flat', ['bloated', 'crow*3'], { k0: 0.4 }); b.pack('flat', ['stilt*2', 'leech*3'], { k0: 0.5, rank: 2 }); b.chest('flat', 1); b.packOn('flat', 'toinn', 0.5, ['bloated', 'hanged*3']);
     b.pack('drowned', ['zombie*5', 'hanged*2'], { k0: 0.3 }); b.pack('drowned', ['boglight*3'], { k0: 0.5 }); b.chest('drowned', 2); b.houses(b.stage('drowned'), 3, 170, { kind: 'burnthouse', v: () => rng.int(0, 2), a0: 0.2 });
     b.pack('toabbey', ['zombie*4', 'bell'], { k0: 0.4 });
@@ -165,7 +165,7 @@ export const INN: SiteDef = {
     b.pack('square', ['bloated*2', 'zombie*5'], { k0: 0.5 }); b.pack('square', ['hanged*3', 'boglight'], { k0: 0.5 }); b.face('landmark', 10, { x: sq.x, y: sq.y - 130 }, 1.57);
     b.graves(b.stage('cemetery'), 5, 3, 0.1, 0.7); b.pack('cemetery', ['worm*2', 'zombie*4'], { k0: 0.5 }); b.chest('cemetery', 1);
     b.pack('stores', ['leech*7'], { k0: 0.2 }); b.pack('stores', ['bloated*3'], { k0: 0.4, rank: 1 }); b.chest('stores', 2); b.pots('stores', 8); b.note('stores', 'inn-book');
-    b.spot('keep', b.spotIn('mews', 0.1, 0.5), '人形を拾う', { id: 'doll', data: 'doll', look: ['relic', 1, 0] });
+    b.keep('doll', b.spotIn('mews', 0.1, 0.5));
     b.packOn('street', 'stable', 0.5, ['zombie*3']); b.packOn('well', 'square', 0.5, ['bloated', 'zombie', 'stilt']); b.packOn('mews', 'cemetery', 0.5, ['crow*5']); b.packOn('square', 'stores', 0.5, ['hanged*3']);
     b.pack('lane', ['bloated*2', 'stilt'], { k0: 0.2 }); b.brazier(ln.x - 70, ln.y); b.brazier(ln.x + 70, ln.y);
     b.empty('hall', 1); arena(b, 'hall', 'plague', b.dir('lane', 'hall'));

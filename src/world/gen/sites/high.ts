@@ -88,7 +88,7 @@ export const QUARRY: SiteDef = {
     b.pack('cut', ['zombie*5', 'coal'], { k0: 0.3 }); b.pack('cut', ['climber*2', 'beetle*3'], { k0: 0.5, rank: 2 }); b.chest('cut', 2);
     b.houses(b.stage('barracks'), 5, 180, { kind: 'highset', v: () => HIGHSET.minehouse, a0: 0.3 }); b.pack('barracks', ['climber', 'skeleton*4'], { k0: 0.2 }); b.chest('barracks', 1); b.pots('barracks', 7); b.note('barracks', 'quarry-wage');
     b.pack('ledge', ['armor*2', 'coal'], { k0: 0.4 }); b.pack('store', ['beetle*7'], { k0: 0.3 }); b.chest('store', 2); b.chest('store', 1); b.pack('hoist', ['climber*2', 'archer*3'], { k0: 0.3 }); b.pack('hoist', ['armor*2'], { k0: 0.4, rank: 1 }); b.pack('face', ['beetle*4', 'skeleton*3'], { k0: 0.4 }); b.chest('face', 1);
-    b.spot('keep', b.spotIn('ledge', 0.3, 0.7), '歯を拾う', { id: 'tooth', data: 'tooth', look: ['relic', 0, 0] });
+    b.keep('tooth', b.spotIn('ledge', 0.3, 0.7));
     b.packOn('prop0', 'cut', 0.5, ['skeleton*5']); b.packOn('prop1', 'barracks', 0.5, ['armor', 'coal*2']); b.packOn('prop2', 'store', 0.5, ['climber*2']);
     b.pack('lip', ['armor*2'], { k0: 0.2 }); b.shutGate('lip', 'pit', 'rubble', 0.35, 1); b.brazier(lp.x - 50, lp.y - 60); b.brazier(lp.x - 50, lp.y + 60);
     b.empty('pit', 1); b.face('landmark', 8, { x: pt.x + 30, y: pt.y - 230 }, 1.57); arena(b, 'pit', 'quarry', b.dir('lip', 'pit'));
@@ -151,7 +151,7 @@ export const TOWER: SiteDef = {
       b.pack(id, [['armor*3'], ['climber*3', 'banner'], ['wraith*5']][i], { k0: 0.5 }); b.brazier(s.x + 90, s.y + 30);
     });
     b.houses(ar, 2, 140, { kind: 'storehouse', v: () => 0, a0: 0.8 }); b.note({ x: ar.x, y: ar.y }, 'tower-stars'); b.light(ar.x + 30, ar.y + 10, 140); b.pack('archive', ['wraith*3', 'kite'], { k0: 0.4 }); b.chest('archive', 2); b.pots('archive', 5);
-    b.pack('pool', ['kite*2'], { k0: 0.2, rank: 2 }); b.relic('blackwater', b.stage('pool').x, b.stage('pool').y); b.chest('pool', 2); b.pack('lens', ['armor*2', 'wraith*3'], { k0: 0.3 }); b.chest('lens', 1); b.spot('keep', b.spotIn('lens', 0.1, 0.5), '硝子を拾う', { id: 'lens', data: 'lens', look: ['relic', 11, 0] });
+    b.pack('pool', ['kite*2'], { k0: 0.2, rank: 2 }); b.relic('blackwater', b.stage('pool').x, b.stage('pool').y); b.chest('pool', 2); b.pack('lens', ['armor*2', 'wraith*3'], { k0: 0.3 }); b.chest('lens', 1); b.keep('lens', b.spotIn('lens', 0.1, 0.5));
     b.pack('bridge', ['climber*2', 'archer*3'], { k0: 0.3 }); b.pack('bridge', ['armor*2'], { k0: 0.5 }); b.graves(b.stage('garden'), 5, 3, 0.1, 0.4); b.pack('garden', ['wraith*5', 'skeleton*3'], { k0: 0.4 }); b.chest('garden', 1);
     b.packOn('king', 'archive', 0.5, ['armor', 'wraith*2']); b.packOn('child', 'lens', 0.5, ['skeleton*5']); b.packOn('knight', 'garden', 0.5, ['climber*2', 'wraith']);
     b.pack({ x: dr.x, y: dr.y }, ['armor*2', 'wraith*3'], { wake: 'aligned', r: 100, rank: 2 }); b.shutGate('door', 'dome', 'barricade', 0.35, 0); b.brazier(dr.x - 60, dr.y - 60); b.brazier(dr.x - 60, dr.y + 60);

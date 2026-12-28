@@ -243,7 +243,7 @@ export function model(name: ModelName, variant: number, snowy: number | false = 
   let m = models.get(key);
   if (m) return m;
   m = buildModel(name, variant);
-  if (sn) snowCover(m, name.length * 131 + variant, sn / SNOW_STEPS, name === 'testimony');
+  if (sn) snowCover(m, name.length * 131 + variant, sn / SNOW_STEPS, name === 'testimony' || name === 'belonging');
   models.set(key, m);
   return m;
 }

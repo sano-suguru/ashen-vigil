@@ -1,4 +1,5 @@
 // 最後の土地：聖都。門を閉ざして逃げてきた人を締め出し、中から先に静かになった町。
+import { ALTAR_STEP, offering } from '../../land/belongings';
 import { CITYHOLD as T } from '../../land/cityhold';
 import { down } from './deep';
 import { type SiteDef, type Build, B_FARM, B_HIGH, G_PAVE, G_RUIN, G_GRAVE, G_HOLY } from '../site';
@@ -29,7 +30,7 @@ export const CITY: SiteDef = {
     b.graves({ x: ou.x - 20, y: ou.y + 200 }, 7, 2, 0.05); b.pack('outer', ['zombie*4', 'hand*5'], { k0: 0.5 }); b.pack('outer', ['armor*2', 'skeleton*4'], { k0: 0.6 }); b.note({ x: gt.x - Math.cos(a) * 110 - 40, y: gt.y - 70 }, 'city-gate');
     b.post(b.off('outer', a + 2.3, 130), ['deadknight*2', 'penitent', 'organ']);
     b.spot('npc', b.off('outer', a - 2.2, 150), '話す', { id: 'waif', data: 'waif', r: 30, unless: 'join:child' });
-    b.pack('breach', ['deadknight*3', 'zombie*3'], { k0: 0.3 }); b.pack('canal', ['hand*6', 'penitent'], { k0: 0.3 }); b.chest('canal', 1); b.spot('keep', b.spotIn('canal', 0.1, 0.5), '印を拾う', { id: 'seal', data: 'seal', look: ['relic', 0, 0] });
+    b.pack('breach', ['deadknight*3', 'zombie*3'], { k0: 0.3 }); b.pack('canal', ['hand*6', 'penitent'], { k0: 0.3 }); b.chest('canal', 1); b.keep('seal', b.spotIn('canal', 0.1, 0.5));
     // 市の広場と、通りの町家。
     b.c.patch(mk.x, mk.y, 230, G_HOLY, [G_PAVE]); b.face('markethall', 0, { x: mk.x, y: mk.y - 150 }, 1.57); for (const [i, dx, dy] of [[0, -150, 109], [1, 130, 115], [2, -80, 130]] as const) b.put('stall', i, mk.x + dx, mk.y + dy, rng.range(-0.3, 0.3), { ruin: 0.3 });
     b.pack('market', ['skeleton*4', 'organ'], { k0: 0.4 }); b.pack('market', ['armor*3'], { k0: 0.5 }); b.pack('market', ['deadknight*2', 'penitent'], { k0: 0.5, rank: 1 }); b.chest('market', 1);
@@ -62,8 +63,8 @@ export const CRYPT: SiteDef = {
     b.post({ x: st.x + 70, y: st.y + 60 }); b.note({ x: st.x - 80, y: st.y + 30 }, 'crypt-list');
     for (const id of ['west', 'east', 'ossu', 'wells', 'choir', 'relic0', 'relic1', 'relic2'] as const) { const s = b.stage(id); b.ring(id, 'tomb', () => rng.int(0, 7), 5, 0.7); b.ring(id, 'colonnade', () => rng.int(0, 1), 3, 0.9); b.brazier(s.x + s.r * 0.4, s.y - s.r * 0.35, 170); }
     b.pack('west', ['hand*6'], { k0: 0.2 }); b.pack('east', ['wraith*4'], { k0: 0.2 }); b.put('ossuary', 0, b.stage('ossu').x, b.stage('ossu').y - 60, 0); b.pack('ossu', ['skeleton*4', 'penitent'], { k0: 0.3 }); b.pack('ossu', ['armor*3'], { k0: 0.4, rank: 2 }); b.pack('wells', ['hand*7'], { k0: 0.3 }); b.pack('choir', ['wraith*6'], { k0: 0.3 }); b.pack('choir', ['deadknight*3'], { k0: 0.4, rank: 1 });
-    (['relic0', 'relic1', 'relic2'] as const).forEach((id, i) => { const s = b.stage(id); b.empty(id, 0.4); b.spot('relic', { x: s.x, y: s.y }, ['聖者の兜を拾う', '聖者の灯を拾う', '聖者の剣を拾う'][i], { id, data: id, r: 30, look: ['relic', [2, 11, 1][i], 0] }); b.pack(id, [['deadknight*2', 'penitent'], ['armor*2', 'organ'], ['wraith*3', 'hand*5']][i], { k0: 0.4 }); b.pack({ x: s.x, y: s.y + 40 }, [['deadknight', 'hand*5'], ['wraith*4', 'organ'], ['penitent*2', 'armor*2']][i], { wake: id, r: 110, rank: 1 }); });
-    for (let i = 0; i < 3; i++) { const x = al.x + (i - 1) * 120, y = al.y - 20; b.put('altar', 0, x, y, 0); b.light(x, y, 130, 12, [0.8, 0.85, 1], { fire: false, k: 0.6, flicker: 0 }); b.spot('altar', { x, y: y + 34 }, '遺品を納める', { id: `altar${i}`, data: `altar${i}`, r: 30 }); }
+    (['relic0', 'relic1', 'relic2'] as const).forEach((id, i) => { const s = b.stage(id); b.empty(id, 0.4); b.spot('relic', { x: s.x, y: s.y }, ['聖者の兜を拾う', '聖者の灯を拾う', '聖者の剣を拾う'][i], { id, data: id, r: 30, look: offering(i) }); b.pack(id, [['deadknight*2', 'penitent'], ['armor*2', 'organ'], ['wraith*3', 'hand*5']][i], { k0: 0.4 }); b.pack({ x: s.x, y: s.y + 40 }, [['deadknight', 'hand*5'], ['wraith*4', 'organ'], ['penitent*2', 'armor*2']][i], { wake: id, r: 110, rank: 1 }); });
+    for (let i = 0; i < 3; i++) { const x = al.x + (i - 1) * 120, y = al.y - 20; b.put('altar', 0, x, y, 0); b.light(x, y, 130, 12, [0.8, 0.85, 1], { fire: false, k: 0.6, flicker: 0 }); b.spot('altar', { x, y: y + ALTAR_STEP }, '遺品を納める', { id: `altar${i}`, data: `altar${i}`, r: 30, look: offering(i, true) }); }
     // 戻す場所を違えた時、品の名を覚えている者が出て来る。
     for (let i = 0; i < 3; i++) {
       const p = b.stage('relic' + i), a = b.dir('relic' + i, 'altars');

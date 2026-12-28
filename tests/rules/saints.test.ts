@@ -1,9 +1,10 @@
 import { expect, test } from 'vitest';
+import { ALTAR_STEP, offering } from '../../src/world/land/belongings';
 import { Game } from '../../src/game/game';
 import { mechOf } from '../../src/game/mechanisms';
 import { spot } from '../../src/game/paths/wayside';
 import { vigilSeat } from '../../src/game/paths/saints';
-import { onBossDead, spotShown, useSpot } from '../../src/game/spots';
+import { onBossDead, spotLook, spotShown, useSpot } from '../../src/game/spots';
 import { loadGame, saveGame } from '../../src/game/save';
 
 function at(id: string) { const g = new Game({ seed: 22 }); g.enter('home'); g.enter(id); return g; }
@@ -13,14 +14,21 @@ const open = (g: Game, name: string) => g.zone.props.find(p => p.tag === 'saint:
 
 test.each(['helm', 'lamp', 'sword'])('地下墓所の %s。遺品一つで門が開く。対応する棺だけが初めから開く', name => {
   const g = at('crypt'), list = ['helm', 'lamp', 'sword'], i = list.indexOf(name);
+  const table = spot(g, 'altar' + i);
+  expect(g.zone.props.find(p => p.kind === 'altar' && p.x === table.x && p.y === table.y - ALTAR_STEP)).toBeDefined();
+  expect(spotLook(g, table)).toEqual(offering(i, true));
   press(g, 'altar' + i); expect(g.flags['crypt/open']).toBeUndefined();
-  press(g, 'relic' + i); press(g, 'altar' + i);
+  press(g, 'relic' + i);
+  expect(spotLook(g, spot(g, 'relic' + i))).toBeUndefined();
+  press(g, 'altar' + i);
+  expect(spotLook(g, table)).toEqual(offering(i));
   expect(g.flags['crypt/open']).toBe(1); expect(open(g, name)).toBe(true);
   expect(guard(g, 'thief:' + i)).toHaveLength(0);
   const z = loadGame(JSON.parse(JSON.stringify(saveGame(g))))!;
   expect(z.zone.id).toBe('crypt');
   for (const k of list) expect(open(z, k)).toBe(k === name);
   expect(spotShown(z, spot(z, 'altar' + i))).toBe(false);
+  expect(spotLook(z, spot(z, 'altar' + i))).toEqual(offering(i));
 });
 
 test('別の名に戻すと棺が残る。元の台に同じ品を戻せず、同じ荷を何度も取れない', () => {

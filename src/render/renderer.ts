@@ -21,6 +21,7 @@ import type { Bridge } from '../world/surface';
 import { propScale } from '../world/zone';
 import { BRAZIER_FIRE_Z, WORLD_W, WORLD_H } from '../game/constants';
 import { BUILDS, BOLT_ARC, BOLT_REACH } from '../game/builds';
+import { ALTAR_STEP, ALTAR_TOP } from '../world/land/belongings';
 import { spotLook, spotShown } from '../game/spots';
 import { B_ASH, B_FOREST, B_HIGH, B_SWAMP } from '../world/terrain';
 import type { ModelName } from '../art/models';
@@ -595,6 +596,10 @@ export class Renderer {
       const look = spotLook(g, s, shown, used);
       if (!look) continue;
       const [m, lv, rot] = look, variant = m === 'chest' && used ? lv + 2 : lv;
+      if (s.kind === 'altar') {
+        this.pushModel(out, 'offering', variant, s.x, s.y - ALTAR_STEP, rot, propScale(m, variant), 0, hk, false, 0, ALTAR_TOP);
+        continue;
+      }
       this.pushModel(out, m as ModelName, variant, s.x, s.y, rot, propScale(m, variant), 0, hk, false);
       // 鋳場の鐘。取り付けた舌だけ揺らし、返せない間は徐々に振幅を落とす。
       if (z.id === 'foundry' && s.id === 'strike') {

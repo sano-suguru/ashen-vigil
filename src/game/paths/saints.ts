@@ -1,3 +1,4 @@
+import { ALTAR_STEP, ALTAR_TOP } from '../../world/land/belongings';
 import type { Game } from '../game';
 import { openGate, type Mech } from '../mechanisms';
 import { cache, dist, done, flag, forward, mark, resume, rouse, spot, undo } from './wayside';
@@ -21,7 +22,7 @@ function lay(g: Game, n: number, i: number) {
     const p = g.zone.posts.find(k => k.tag === 'saint:' + relic.key);
     if (p) g.zone.fell(p);
   }
-  g.zone.lights.push({ x: q.x, y: q.y, r: 138, z: 18, rgb: i === n ? [0.54, 0.78, 1] : [1, 0.4, 0.2], k: 0.88, flicker: 0.3, fire: false });
+  g.zone.lights.push({ x: q.x, y: q.y - ALTAR_STEP, r: 138, z: ALTAR_TOP + 12, rgb: i === n ? [0.54, 0.78, 1] : [1, 0.4, 0.2], k: 0.88, flicker: 0.3, fire: false });
 }
 
 function labels(g: Game) {

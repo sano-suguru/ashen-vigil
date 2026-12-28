@@ -31,6 +31,8 @@ export function spotShown(g: Game, s: Spot): boolean {
 /** 操作できなくなっても、仕掛けそのものは残る。持ち出した物や移動中の物だけを外す。 */
 export function spotLook(g: Game, s: Spot, shown = spotShown(g, s), used = !!g.flags[flagOf(g, s)]): Spot['look'] {
   if (shown) return s.look;
+  // 深い夜で土地の印が消えても、拾った品だけは戻らない。
+  if (s.kind === 'keep') return g.flags[`got:${s.data}`] ? s.after : undefined;
   if (s.kind === 'work' || s.kind === 'handle') {
     if (s.when && !has(g, s.when)) return s.before;
     return used ? s.after : s.other ?? s.after;

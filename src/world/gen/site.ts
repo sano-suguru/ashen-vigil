@@ -4,6 +4,7 @@ import { orientation } from './orientation';
 import { dressLand } from './land';
 import { layOutChests, layOutNotes } from './land/reading';
 import { freeStuck, verge } from './land/compose';
+import { belonging, type Belonging } from '../land/belongings';
 import { testimony } from '../land/testimony';
 import { local } from '../land/common';
 import { Rng, valueNoise } from '../../core/rng';
@@ -158,6 +159,10 @@ export class Build {
   chest(at: string | Pt, tier = 1, o: { when?: string; id?: string } = {}): void {
     const p = typeof at === 'string' ? this.spotIn(at, 0.55, 0.92, 14) : at;
     this.spot('chest', p, '櫃を開ける', { data: String(tier), look: ['chest', tier > 1 ? 1 : 0, this.rng.range(-0.4, 0.4)], ...o });
+  }
+  keep(id: Belonging, p: Pt): void {
+    const { label, look, after } = belonging(id);
+    this.spot('keep', p, label, { id, data: id, look, after });
   }
   /** 言い残し。data は story.ts の文の名前。 */
   note(at: string | Pt, id: string): void {

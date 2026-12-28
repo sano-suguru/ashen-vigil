@@ -7,6 +7,7 @@ const SHADE: Record<string, [number, number]> = {
   tree: [29, 84], wayshrine: [20, 84], brazier: [23, 55], gibbet: [32, 110],
   rubble: [15, 13], reeds: [8, 17], bush: [10, 14], boulder: [10, 6],
   holylamp: [9, 30], pyre: [19, 27], arms: [7, 7], scrap: [7, 7], crate: [7, 7], pot: [5, 9], chest: [8, 11], relic: [12, 8], testimony: [24, 45],
+  belonging: [22, 36], offering: [12, 30],
 };
 
 function ledge(z: Zone, x: number, y: number) {
