@@ -24,5 +24,6 @@ export const REMNANT = {
   joined: 111, divided: 112,
   roast: 113, carved: 114, platter: 115, hatchway: 116, accepting: 117,
   lots: 118, exposed: 119, underbed: 120,
+  tie: 121, frayed: 122, bent: 123, released: 124, switchpole: 125, permit: 126, unfolded: 127,
 } as const;
 export const REMNANT_N = Object.keys(REMNANT).length;

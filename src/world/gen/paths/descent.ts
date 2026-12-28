@@ -143,10 +143,15 @@ export const STAIRS: Record<string, Plan> = {
     set(s) {
       for (const [i, id] of ['a', 'c', 'e'].entries()) {
         s.set(fen('rootarch'), s.at(id, -95, -76));
-        s.set(fen('cocoon'), s.at(id, 85, -65));
-        s.scatter(relic('remains'), s.at(id, 85, 33));
-        s.action('knot' + i, s.at(id, 81, -12), i === 2 ? '端のゆるい結び目を解く' : '重い枝を切り落とす', fen('ropes'));
-        s.light(s.at(id, 37, -11), 161, [0.76, 0.79, 0.5], 49);
+        if (i !== 2) s.set(fen('cocoon'), s.at(id, -47, 109));
+        s.scatter(relic('remains'), s.at(id, 85, 41));
+        const [job, before, after] = ([
+          ['重い枝を切り落とす', 'tie', 'frayed'],
+          ['しなった枝を縛る縄を切る', 'bent', 'released'],
+          ['端のゆるい結び目を解く', 'permit', 'unfolded'],
+        ] as const)[i];
+        s.action('knot' + i, s.at(id, 81, -12), job, remnant(before), { after: remnant(after) });
+        s.light(s.at(id, 57, 19), 171, [0.89, 0.91, 0.63], 51);
       }
       s.set(fen('taproot'), s.at('z', 87, -85));
       s.set(m('stiltroot'), s.at('d', -60, 93)); s.set(m('ragtree'), s.at('d', -106, -86));

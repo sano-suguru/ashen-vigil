@@ -1,5 +1,5 @@
 // 軍役、宿泊、くじ。道を選んだ後もその場に残っている物。
-import { VoxelModel, board, bone, dark, leather, step, white, blue, red, paper, brass, wood, iron, rope, hh, grey, gold } from './daily';
+import { VoxelModel, line, flax, board, bone, dark, leather, step, white, blue, red, paper, brass, wood, iron, rope, hh, grey, gold } from './daily';
 
 // 敵味方の旗を、同じ糸で裏から縫ってある。裂けば槍が外へ傾き、縫い目が別々に垂れる。
 function colors(torn: boolean) {
@@ -153,7 +153,87 @@ function underbed() {
   return m;
 }
 
+// 同じ洞で、幹に巻いた縄、横に引いた枝、通行証をくくった紐を見分ける。
+function rootstand() {
+  const m = new VoxelModel(48, 32, 45);
+  line(m, [[36, 11, 0], [32, 14, 15], [34, 11, 27], [29, 12, 39]], 3.72, dark);
+  for (let i = 0; i < 7; i++) {
+    const a = i * 0.94;
+    line(m, [[33, 12, 7], [34 + Math.cos(a) * 7, 12 + Math.sin(a) * 6, 2],
+      [34 + Math.cos(a) * 12, 12 + Math.sin(a) * 10, 0]], i % 2 ? 2.1 : 1.52, wood);
+  }
+  line(m, [[34, 14, 22], [40, 16, 29], [42, 20, 30]], 1.72, wood);
+  return m;
+}
+function anchor(released: boolean) {
+  const m = rootstand();
+  if (released) {
+    m.beam([30, 12, 38], [25, 13, 37], 2.6, board);
+    for (let i = 0; i < 5; i++) m.beam([26, 11 + i, 37], [20 + i, 11 + i, 41 - i], 0.84, flax);
+    rope(m, [29, 16, 34], [21, 21, 4], 8);
+    line(m, [[8, 21, 2], [17, 19, 4], [25, 20, 2]], 2.52, dark);
+    return m;
+  }
+  m.beam([30, 12, 38], [1, 10, 40], 3.54, board);
+  line(m, [[24, 12, 34], [12, 11, 31], [3, 7, 33]], 2.64, dark);
+  for (const x of [6, 9, 11]) {
+    m.box(x, 7, 29, x, 14, 42, flax);
+    m.box(x, 8, 34, x, 14, 35, red);
+  }
+  for (const x of [5, 9]) rope(m, [x, 14, 38], [21, 23, 10]);
+  for (const i of [0, 1, 2, 3]) m.ell(21, 22, 8 + i * 1.41, 3, 2, 1, i === 1 ? red : flax);
+  m.beam([18, 20, 0], [21, 22, 13], 1.57, wood);
+  return m;
+}
+function bent(released: boolean) {
+  const m = rootstand();
+  m.beam([9, 19, 0], [6, 22, 17], 1.34, iron);
+  if (released) {
+    line(m, [[33, 12, 25], [25, 15, 31], [25, 17, 42]], 1.93, board);
+    rope(m, [8, 20, 10], [26, 20, 2], 8);
+  } else {
+    line(m, [[34, 12, 28], [30, 12, 34], [18, 11, 32], [5, 13, 23], [3, 18, 11]], 2.11, wood);
+    line(m, [[24, 13, 33], [14, 14, 29], [8, 18, 21], [3, 19, 8]], 1.28, dark);
+    for (const z of [9, 12, 14]) {
+      m.beam([3, 18, z], [8, 23, z], 1.12, z === 12 ? red : flax);
+      rope(m, [3, 18, z], [31, 15, z - 3]);
+    }
+    m.beam([12, 22, 12], [10, 23, 5], 1.07, red);
+  }
+  return m;
+}
+function switchpole() {
+  const m = new VoxelModel(80, 17, 13);
+  line(m, [[0, 8, 6], [33, 8, 5], [67, 11, 6], [78, 6, 6]], 2.12, wood);
+  for (let i = 0; i < 6; i++) {
+    const x = 20 + i * 9;
+    m.beam([x, 8, 5], [x + 9, i % 2 ? 2 : 15, i % 2 ? 1 : 10], 0.91, dark);
+  }
+  for (const x of [58, 61, 64]) m.beam([x, 9, 5], [x, 12, 6], 2.28, x === 61 ? red : flax);
+  return m;
+}
+function papers(lowered: boolean) {
+  const m = rootstand();
+  line(m, [[31, 11, 37], [14, 14, 32], [6, 13, 35]], 1.57, wood);
+  const y = lowered ? 23 : 15, z = lowered ? 7 : 20;
+  rope(m, [11, 13, 33], [11, y, z + 6], lowered ? 7 : 0);
+  m.ell(11, y, z, 6, 5, 7, paper);
+  for (const i of [-3, 2]) m.cyl(11, y, z + i, z + i, i === 2 ? 6.1 : 5.9, flax);
+  m.beam([11, y - 1, z + 6], [12, y + 4, z - 3], 1.14, red);
+  if (lowered) {
+    m.box(19, 18, 0, 26, 29, 1, white);
+    m.ell(24, 27, 2, 1.68, 1.68, 1, red);
+  } else {
+    m.beam([18, 18, 20], [17, 19, 14], 1.31, brass);
+    rope(m, [9, 18, 22], [19, 18, 13]);
+  }
+  return m;
+}
+
 export const UNDERPASS = {
+  tie: () => anchor(false), frayed: () => anchor(true),
+  bent: () => bent(false), released: () => bent(true), switchpole,
+  permit: () => papers(false), unfolded: () => papers(true),
   underbed,
   roast: () => butcher(false), carved: () => butcher(true), platter,
   hatchway: () => delivery(false), accepting: () => delivery(true),

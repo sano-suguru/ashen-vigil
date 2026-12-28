@@ -1,12 +1,14 @@
 // 中層。階下の手前で引き返しても、動かした仕掛けと開けた階段はそのまま。
 import type { Game } from '../game';
 import type { Mech } from '../mechanisms';
-import { circle, inShape, line, ring } from '../combat';
+import { STEP } from '../../core/ticks';
+import { foeDmg } from '../scale';
+import { arc, circle, hurtAlly, hurtHero, inShape, line, ring } from '../combat';
 import { heroFacing } from '../handling';
 import { REMNANT } from '../../world/land/remnantset';
 import { MARSHHOLD } from '../../world/land/marshhold';
 import { HIGHSET } from '../../world/land/highset';
-import { angle, at, cache, dist, done, downhill, fall, flag, forward, hurtBoth, lure, mark, moving, near, rouse, spot, wound } from './wayside';
+import { angle, at, cache, dist, done, downhill, fall, flag, forward, hurtBoth, lure, mark, moving, near, rouse, spot, wound, type Point } from './wayside';
 
 function drain(g: Game, cause: string): void {
   if (flag(g, 'drained')) return;
@@ -72,6 +74,45 @@ function collectVotes(g: Game) {
   }
 }
 
+// 結び目から見て洞の奥だけを打つ。弧の予兆を一度に当たり判定にせず、横木の先が来た時に一人一度だけ当てる。
+function lash(g: Game, knot: Point, d: number) {
+  const wind = 0.93, width = 1.98, radius = 164, frames = 22;
+  g.fx({ k: 'bendwood', x: knot.x, y: knot.y });
+  g.tell(null, arc(knot.x, knot.y, d, radius, width), wind, true, false, 'root');
+  g.after(wind, () => {
+    const swept = new Set<number>(), raw = 20 * foeDmg(g.zoneLevel());
+    let struck = false, n = 0;
+    const wood = { kind: 'remnantset', v: REMNANT.switchpole, x: knot.x, y: knot.y, dir: d, z: 0 };
+    g.movingProps.push(wood);
+    g.fx({ k: 'swingweight', x: knot.x, y: knot.y });
+    g.during((frames - 0.5) * STEP, () => {
+      const t = ++n / frames;
+      const a = d - Math.cos(Math.PI * t) * width / 2, mid = forward(knot, a, radius / 2);
+      wood.x = mid.x; wood.y = mid.y; wood.dir = a; wood.z = 4 + Math.sin(t * Math.PI) * 5;
+      const area = line(knot.x, knot.y, a, radius, 15);
+      const h = g.hero;
+      if (!struck && h.dead <= 0 && inShape(area, h.x, h.y, h.r - 1)) {
+        const from = forward(h, a - Math.PI / 2, 30);
+        struck = true;
+        hurtHero(g, raw, 'blunt', from.x, from.y, { push: 221 });
+      }
+      for (const f of g.foes) if (!swept.has(f.id) && f.hp > 0 && !f.boss && !f.hidden && f.z < 18 && inShape(area, f.x, f.y, f.r)) {
+        swept.add(f.id);
+        wound(g, f, forward(f, a - Math.PI / 2, 30), 40, 'blunt', 394, 73);
+      }
+      for (const f of g.allies) if (!swept.has(f.id) && f.hp > 0 && inShape(area, f.x, f.y, f.r)) {
+        swept.add(f.id); f.killer = undefined; hurtAlly(g, f, raw);
+      }
+      g.breakPots(area);
+      if (n === frames) {
+        const i = g.movingProps.indexOf(wood);
+        if (i >= 0) g.movingProps.splice(i, 1);
+        g.fx({ k: 'bough', ...mid, a, r: radius / 2 });
+      }
+    });
+  });
+}
+
 function cutBranch(g: Game, i: number) {
   if (flag(g, 'cut' + i)) return;
   done(g, 'knot' + i); done(g, 'cut' + i);
@@ -82,8 +123,14 @@ function cutBranch(g: Game, i: number) {
     g.note('一人分の重みが、音もなく地面に下りた。', 'place');
     return;
   }
-  const d = angle(c, q) + (i === 1 ? Math.PI / 2 : 0), p = forward(c, d, -158);
-  fall(g, line(p.x, p.y, d, 324, 55), 0.87, 'root', 'crackline', 37, 'blunt', 201);
+  if (i === 1) { lash(g, q, angle(q, c)); return; }
+  const d = angle(c, q), p = forward(c, d, -158), s = line(p.x, p.y, d, 324, 55);
+  g.fx({ k: 'bendwood', x: c.x, y: c.y });
+  g.tell(null, s, 0.93, true, false, 'root');
+  g.after(0.93, () => {
+    g.fx({ k: 'bough', ...forward(p, d, s.r / 2), a: d, r: s.r / 2 });
+    hurtBoth(g, s, 37, 'blunt', 201, 78);
+  });
 }
 
 function snuff(g: Game, i: number) {

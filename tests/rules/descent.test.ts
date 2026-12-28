@@ -3,9 +3,9 @@ import { Game } from '../../src/game/game';
 import { circle, foeStrike, kill, strike } from '../../src/game/combat';
 import { spotLook, spotShown, useSpot, usablePortal } from '../../src/game/spots';
 import { mechOf } from '../../src/game/mechanisms';
-import { angle, dist, flag, mark, spot } from '../../src/game/paths/wayside';
+import { angle, dist, flag, forward, mark, spot } from '../../src/game/paths/wayside';
 import { saveGame, loadGame } from '../../src/game/save';
-import { run } from '../helpers/game';
+import { foe, run } from '../helpers/game';
 
 function enter(id: string, seed = 42) {
   const g = new Game({ seed });
@@ -189,6 +189,26 @@ test('吊り枝は武器でも切れる。端の細い結び目だけ荷があ�
   shot(0); expect(g.tells.some(t => t.omen === 'root')).toBe(true);
   shot(2); shot(2);
   expect(g.drops.filter(q => q.item)).toHaveLength(1); expect(hidden(g, 'knot2')).toBe(true);
+});
+
+test('曲げた枝は扇の手前から奥へ一度ずつ薙ぐ。縄の後ろへ抜けた者と振り切った側を巻き込まない', () => {
+  const g = enter('treemid'), knot = spot(g, 'knot1'), d = angle(knot, mark(g, 'c'));
+  g.foes = [];
+  tap(g, 'knot1');
+  expect(g.tells.some(t => t.shape === 'arc')).toBe(true);
+  const post = (a: number) => foe(g, 'zombie', Math.cos(a + d) * 111, Math.sin(a + d) * 111, { hp: 1e5, still: true });
+  const line = [-0.72, 0, 0.72, 1.53].map(post);
+  g.placeHero(forward(knot, d, -58));
+  const ward = g.hero.ward, hits: number[][] = line.map(() => []);
+  for (let i = 0; i < 94; i++) {
+    const before = line.map(f => f.hp);
+    run(g, 1);
+    for (const [j, f] of line.entries()) if (f.hp < before[j]) hits[j].push(i);
+  }
+  expect(hits.map(a => a.length)).toEqual([1, 1, 1, 0]);
+  expect(hits[0][0]).toBeLessThan(hits[1][0]); expect(hits[1][0]).toBeLessThan(hits[2][0]);
+  expect(g.hero.ward).toBe(ward); expect(g.movingProps).toHaveLength(0);
+  expect(look(reload(g), 'knot1')).toEqual(knot.after);
 });
 
 test('寮の四灯目は気配を隠し、五灯目は椅子の主を起こす。消した灯は戻らない', () => {
