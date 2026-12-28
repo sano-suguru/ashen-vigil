@@ -180,8 +180,9 @@ export function updateFoes(g: Game, dt: number): void {
         f.walk += walk / 26; f.heading = f.moveDir = len > 5 ? a : p.heading;
         f.moving = walk > 0.02; f.pose = f.moving ? 'walk' : 'idle';
         const d = hypot(h.x - f.x, h.y - f.y);
-        // 葬列の後ろは死角。音が立つまでは前しか見ない。
-        if (!f.waiting && h.dead <= 0 && d < 203 && (d < 49 || Math.cos(p.heading - Math.atan2(h.y - f.y, h.x - f.x)) > 0.22) && zone.sees(f.x, f.y, h.x, h.y)) wakePack(g, f);
+        // 葬列の後ろは死角。名を消した番兵は背後からでも触れれば振り向く。
+        const notice = f.cds.unseen > 0 ? d < 37 : d < 203 && (d < 49 || Math.cos(p.heading - Math.atan2(h.y - f.y, h.x - f.x)) > 0.22);
+        if (!f.waiting && h.dead <= 0 && notice && zone.sees(f.x, f.y, h.x, h.y)) wakePack(g, f);
         continue;
       }
       if (f.waiting || (f.think -= dt) > 0) continue;

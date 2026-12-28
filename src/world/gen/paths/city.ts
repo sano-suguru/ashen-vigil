@@ -27,22 +27,51 @@ export const STREETS: Record<string, Plan> = {
     },
   },
   namestore: {
-    rooms: { in: [2140, 610, 157], a: [2140, 1260, 192, 1380, 348], b: [1380, 2140, 158, 312, 1220], c: [2110, 2140, 224, 466, 1100], d: [2860, 2140, 148, 301, 1170], y: [3320, 2580, 123], z: [2120, 3100, 232, 1680, 401] },
-    links: [['in', 'a', 48], ['a', 'b', 37], ['a', 'c', 57, 0], ['a', 'd', 33], ['d', 'y', 30], ['b', 'z', 46], ['c', 'z', 49, 0], ['d', 'z', 38]],
-    bands: [['b', 2], ['c', 3], ['d', 1]], notes: ['a', 'y'], coffers: [['b', 2], ['y', 3], ['d', 1]], dark: 0.89, spare: ['a', 'b', 'c', 'd', 'z'],
+    rooms: {
+      in: [2030, 565, 154], a: [2030, 1210, 162, 663, 368], b: [1020, 2250, 168, 399, 1005],
+      c: [2030, 2230, 435], d: [2950, 1210, 145, 503, 612], y: [2950, 2440, 193, 423, 531],
+      z: [1910, 3210, 232, 902, 479],
+    },
+    links: [
+      ['in', 'a', 48], ['a', 'c', 66, 0], ['a', 'd', 43, 0], ['d', 'y', 35, 0],
+      ['y', 'c', 32, 0.025], ['b', 'c', 52], ['b', 'z', 40], ['c', 'z', 61, 0],
+    ],
+    bands: [['b', 2], ['c', 3], ['d', 1]], notes: ['a', 'y'], coffers: [['b', 2], ['y', 3], ['d', 1]],
+    dark: 0.89, spare: ['a', 'b', 'c', 'd', 'y', 'z'],
     set(s) {
-      for (const id of ['b', 'c', 'd']) {
-        for (const i of [-1, 1]) for (let j = -3; j <= 3; j++) s.set(c('ledgers'), s.at(id, 115 * i, j * 141), i * Math.PI / 2);
-        s.light(s.at(id, -58, -321), 199, [0.95, 0.67, 0.39], 60);
+      const side = Math.sign(s.at('d').x - s.at('a').x), deep = Math.sign(s.at('z').y - s.at('a').y);
+      // 受付の横から書記の詰所へ。番兵が読み上げを待つ壁に人名札が並ぶ。
+      s.action('ink', 'a', '村名を消す（写しを諦める）', remnant('scroll'), { unless: 'copied' });
+      s.set(c('lotbox'), s.at('a', -128 * side, 18 * deep));
+      for (const x of [-244, 186]) s.set(c('seekers'), s.at('a', x * side, -108 * deep));
+      s.light(s.at('a', -35 * side, -20 * deep), 207);
+      for (const x of [-1, 1]) {
+        for (let j = -2; j <= 2; j++) {
+          if (x > 0 || j !== 0) s.set(c(x > 0 ? 'ledgers' : 'seekers'), s.at('d', 198 * x * side, 106 * j), x * side * Math.PI / 2);
+          s.set(c('ledgers'), s.at('b', 138 * x * side, 158 * j), x * side * Math.PI / 2);
+        }
+        s.set(c('slates'), s.at('y', 94 * x, -171 * deep), deep < 0 ? 0 : Math.PI);
       }
-      s.set(remnant('scroll'), s.at('c', 60, -61));
-      s.light(s.at('c', 27, -62), 122);
-      s.set(remnant('scroll'), s.at('z', -63, 44), -0.82);
-      s.rows('a', 'z', c('seekers'), 2, 141, 322);
-      s.action('ink', 'a', '村の名を墨で消す', c('slates'), { unless: 'copied' });
-      s.action('copied', 'z', '最初の頁を写す', c('ledgers'), { unless: 'ink' });
+      s.light(s.at('d', side * 143, -61 * deep), 282, [0.86, 0.7, 0.42], 57);
+      s.light(s.at('b', -49 * side, 276 * deep), 199, [0.95, 0.67, 0.39], 60);
+      s.set(remnant('scroll'), s.at('y', 89 * side, 70 * deep), side * 0.65);
+      s.light(s.at('y', 72 * side, 67 * deep), 194);
+      // 閲覧室。四方から入る者を見渡せるよう机を中央に置き、放射状の棚の外にも回廊を残す。
+      s.earth('c', G_HOLY, 272); s.well(s.at('c'), 360);
+      for (const x of [-1, 1]) for (const y of [-1, 1]) {
+        const a = Math.atan2(y, x) - Math.PI / 2;
+        s.set(post, s.at('c', x * 216, y * 216), a);
+        for (const r of [96, 159]) s.set(c('ledgers'), s.at('c', x * r, y * r), a);
+        s.light(s.at('c', x * 126, y * 126), 144, [0.92, 0.68, 0.39], 43);
+      }
+      s.set(c('slates'), s.at('c', -53 * side, 4), side * Math.PI / 2);
+      s.action('copied', 'z', '最初の頁を写す', remnant('codex'), { unless: 'ink' });
       s.earth('z', G_HOLY, 206); s.well(s.at('z'), 392);
-      s.set(c('confess'), s.at('z', -170, -104)); s.set(c('confess'), s.at('z', 170, -104));
+      for (const x of [-1, 1]) {
+        s.set(c('confess'), s.at('z', x * 170, -129 * deep));
+        s.set(c('banner'), s.at('z', x * 115, 161 * deep));
+        s.set(c('slates'), s.at('z', x * 274, 34 * deep), Math.PI / 2);
+      }
     },
   },
   hospice: {

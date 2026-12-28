@@ -378,6 +378,41 @@ test('名簿を消すと番兵の目をすり抜けられる。武器を振る�
   expect(f.cds.unseen).toBe(0);
 });
 
+test('名簿を潰すと詰所の番兵は棚へ寄る。書記とその供は書かれた名を覚えている', () => {
+  const g = enter('namestore', 1);
+  const hall = mark(g, 'd'), scribe = guard(g)!;
+  const guards = g.foes.filter(f => dist(f, hall) < 194);
+  expect(guards.length).toBeGreaterThan(1);
+  tap(g, 'ink');
+  expect(g.movingProps.map(p => p.v)).toEqual([REMNANT.defaced, REMNANT.sealed]);
+  expect(g.foes.filter(f => f.pack === scribe.pack).every(f => !f.cds.unseen)).toBe(true);
+  run(g, 220);
+  here(g, 'd'); run(g, 32);
+  expect(guards.every(f => f.state === 'sleep' && f.post && dist(f, hall) > 73)).toBe(true);
+  g.hero.x = guards[0].x; g.hero.y = guards[0].y;
+  run(g, 1);
+  expect(guards.some(f => f.state !== 'sleep')).toBe(true);
+  expect(flag(g, 'blot')).toBe(0);
+  strike(g, circle(hall.x, hall.y, 14), { dmg: 8, type: 'cut', basic: true });
+  expect(guards.every(f => !f.post && !f.cds.unseen)).toBe(true);
+  g.enter('home'); g.enter('namestore');
+  expect(g.foes.every(f => !f.cds.unseen)).toBe(true);
+  expect(g.movingProps.map(p => p.v)).toEqual([REMNANT.defaced, REMNANT.sealed]);
+});
+
+test('名を写すと奥の原本だけが閉じ、書記に察知される。写しを得た後に村名を消すことはできない', () => {
+  const g = enter('namestore');
+  tap(g, 'copied');
+  expect(flag(g, 'gift:first')).toBe(1);
+  expect(hidden(g, 'ink')).toBe(true);
+  expect(guard(g)!.state).not.toBe('sleep');
+  expect(g.movingProps.map(p => p.v)).toEqual([REMNANT.scroll, REMNANT.sealed]);
+  g.enter('home'); g.enter('namestore');
+  expect(hidden(g, 'copied')).toBe(true);
+  expect(hidden(g, 'ink')).toBe(true);
+  expect(g.movingProps.map(p => p.v)).toEqual([REMNANT.scroll, REMNANT.sealed]);
+});
+
 test('施療院で薬は二重に取れない。空瓶を置くこともできない', () => {
   const g = enter('hospice'); g.hero.flasks = 0;
   tap(g, 'give'); expect(flag(g, 'give')).toBe(0); expect(guard(g)).toBeUndefined();

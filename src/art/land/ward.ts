@@ -135,4 +135,61 @@ function cradle() {
   return m;
 }
 
-export const CITY_OBJECTS = { hides, scroll, physic, crown, die, slate, boiler, cradle };
+// 名簿の上を横切った墨が巻き取り軸を伝い、垂れた紙の上で止まる。
+function defaced() {
+  const m = scroll();
+  for (let x = 7; x < 29; x++) {
+    const y = 10 + Math.round(1.4 * Math.sin(x / 4));
+    m.box(x, y, 19, x, y + (x < 24 ? 4 : 2), 19, ink);
+  }
+  m.beam([23, 11, 20], [20, 18, 20], 0.97, ink);
+  m.beam([20, 18, 20], [20, 21, 16], 0.87, ink);
+  m.beam([20, 21, 16], [20, 21, 7], 0.76, ink);
+  return m;
+}
+
+// 最初の頁は紙が剥がせないように、机と一緒に鎖で柱に留める。
+function codex(closed: boolean) {
+  const m = new VoxelModel(40, 29, 37);
+  step(m, 3, 4, 32, 19, 12);
+  for (const x of [4, 34]) {
+    m.box(x, 4, 0, x + 1, 6, 33, dark);
+    m.box(x - 1, 3, 26, x + 2, 7, 28, brass);
+    m.ell(x + 0.5, 5, 33, 2.3, 2.5, 3, brass);
+    for (let j = 0; j < 9; j++) {
+      const y = 7 + j, z = 25 - j - Math.round(3 * Math.sin(j / 2.8));
+      m.ell(x, y, z, j % 2 ? 1.3 : 0.65, 1.08, 1.03, iron);
+    }
+  }
+  drape(m, 8, 11, 16, 24, 12, 11, (u, v) => u < 0.085 || u > 0.91 || v > 0.88 ? gold : 0x732728, 17, 0.66, 0.28);
+  const spine = closed ? 13 : 19;
+  for (const side of closed ? [1] : [-1, 1]) {
+    for (let i = 0; i <= 13; i++) {
+      const x = spine + i * side, z = closed ? 18 : 15 + Math.round(2.1 * Math.sin(i * 0.27));
+      m.box(x, 5, 13, x, 22, 13, leather);
+      if (i === 13) continue;
+      m.box(x, 6, 14, x, 21, z, paper);
+      if (closed) m.box(x, 5, z + 1, x, 22, z + 1, leather);
+      else if (i > 1 && i < 11) {
+        for (let y = 8; y < 21; y += 2) if (hh(x, y, 4) < 0.74) m.put(x, y, z + 1, ink);
+        if (side < 0) m.box(x, 11, z + 1, x, 14, z + 1, ink);
+      }
+    }
+  }
+  if (closed) {
+    m.box(12, 5, 13, 14, 22, 19, dark);
+    for (const y of [6, 9, 18, 21]) m.box(12, y, 13, 26, y, 20, brass);
+    m.box(22, 12, 20, 27, 15, 20, brass);
+    m.ell(21, 13, 20, 2.5, 2.4, 1.3, red);
+  } else {
+    m.box(19, 6, 16, 19, 25, 16, red);
+    m.beam([19, 25, 16], [18, 26, 8], 0.7, red);
+    for (const x of [7, 31]) for (const y of [6, 21]) m.ell(x, y, 16, 1.3, 1.3, 1.2, brass);
+  }
+  return m;
+}
+
+export const CITY_OBJECTS = {
+  hides, scroll, physic, crown, die, slate, boiler, cradle, defaced,
+  codex: () => codex(false), sealed: () => codex(true),
+};

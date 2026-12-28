@@ -1,12 +1,35 @@
+import { REMNANT } from '../../world/land/remnantset';
 import type { Game } from '../game';
 import type { Mech } from '../mechanisms';
 import { circle, inShape, line, type Shape } from '../combat';
 import { darkness } from '../clock';
 import { at, cache, dist, done, fall, flag, mark, near, rouse, spot, undo, angle, lure } from './wayside';
 
-function erase(g: Game): void {
-  if (!flag(g, 'ink') || flag(g, 'blot')) return;
-  for (const f of g.foes) if (f.rank < 2 && f.state === 'sleep') f.cds.unseen = 3600;
+function registers(g: Game): void {
+  const ink = flag(g, 'ink');
+  if (!ink && !flag(g, 'copied')) return;
+  // 写すか消すかを決めた後も、受付では選んだ跡を、奥では閉じた原本を見せる。
+  for (const [id, v] of [['ink', ink ? REMNANT.defaced : REMNANT.scroll], ['copied', REMNANT.sealed]] as const) {
+    const p = spot(g, id);
+    g.movingProps.push({ kind: 'remnantset', v, x: p.x, y: p.y, dir: p.look![2] });
+  }
+  if (!ink || flag(g, 'blot')) return;
+  const east = mark(g, 'd'), west = mark(g, 'b'), desk = mark(g, 'y');
+  const side = Math.sign(east.x - west.x);
+  let i = 0, j = 0;
+  for (const f of g.foes) {
+    // 書記は初めから村名を知っている。配下も含めて書記の室だけが墨に反応しない。
+    const pack = g.zone.packs[f.pack - 1];
+    if (!pack || pack.name || f.state !== 'sleep') continue;
+    f.cds.unseen = 3600;
+    if (dist(pack, east) < 159) {
+      const x = east.x + 126 * side, y = east.y + (i++ - 2.5) * 49 * Math.sign(desk.y - east.y);
+      f.post = { x, y, heading: side > 0 ? 0 : Math.PI };
+    } else if (dist(pack, west) < 179) {
+      const x = west.x - 77 * side, y = west.y + (j++ - 1) * 94;
+      f.post = { x, y, heading: side > 0 ? Math.PI : 0 };
+    }
+  }
 }
 
 function bellStrike(g: Game, s: Shape): void {
@@ -53,12 +76,14 @@ export const CAPITAL: Record<string, Mech> = {
     wait(g, id) { return id === 'rinse' && !g.mechState.stain; },
   },
   namestore: {
-    enter: erase,
+    enter: registers,
     use(g, s) {
+      if (s.id !== 'ink' && s.id !== 'copied') return;
+      registers(g);
+      g.fx({ k: 'stir', x: s.x, y: s.y, z: 24, text: 'paper' });
       if (s.id === 'ink') {
-        erase(g);
-        g.note('番兵の目が滑った。武器を振れば気づかれる。', 'place');
-      } else if (s.id === 'copied') {
+        g.note('番兵が棚に向き直る。体が触れるか、武器を振れば気づかれる。', 'place');
+      } else {
         cache(g, s, 'first', ['second', 'echo', 'duel', 'double']);
         for (const f of near(g, s, 1030)) if (f.kind === 'wraith') g.wake(f);
         g.note('写した覚えのない筆跡が重なった。', 'place');
@@ -67,7 +92,11 @@ export const CAPITAL: Record<string, Mech> = {
     blow(g) {
       if (!flag(g, 'ink') || flag(g, 'blot')) return;
       done(g, 'blot');
-      for (const f of g.foes) f.cds.unseen = 0;
+      for (const f of g.foes) if (f.cds.unseen > 0) {
+        f.cds.unseen = 0;
+        delete f.post;
+      }
+      g.fx({ k: 'stir', x: g.hero.x, y: g.hero.y, z: 31, text: 'paper' });
       g.note('書庫の奥で頁を繰る音がする。', 'warn');
     },
   },
