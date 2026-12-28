@@ -31,7 +31,7 @@ export interface Plan {
   /** 残っている群れだけ。待ち伏せや、物を動かすと来るものは set に置く。 */
   bands: readonly Band[];
   /** 櫃を見つける場所。怪しい物を動かした後だけ見える物もある。 */
-  coffers: readonly (readonly [where: string, tier: 1 | 2 | 3, when?: string])[];
+  coffers: readonly (readonly [where: string, tier: 1 | 2 | 3, when?: string, id?: string])[];
   /** 部屋の一角、または墓標の列の空席など決まった位置を持つ読み物。 */
   notes: readonly [Reading, Reading?];
   /** わざわざ道を塞ぐのは、何かを閉じ込めた所だけ。 */

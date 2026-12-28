@@ -8,8 +8,8 @@ import { angle, dist, forward, mark, spot, flag } from '../../src/game/paths/way
 import { watch } from '../../src/game/paths/workshops';
 import { run, foe } from '../helpers/game';
 
-function enter(id: string) {
-  const g = new Game({ seed: 42 }); g.enter(id);
+function enter(id: string, seed = 42) {
+  const g = new Game({ seed }); g.enter(id);
   g.time = 150; g.hero.ward = 99999; g.hero.wardT = 900; g.hero.ghost = 0;
   return g;
 }
@@ -175,6 +175,19 @@ test('巡る明かりを避ければ賄いの櫃を開けられる。閂を打�
   hit(g); expect(owner(g)).toBeDefined();
   const t = enter('cathedral'); Object.assign(t.hero, watch(t)); run(t, 1);
   expect(owner(t)).toBeDefined();
+});
+
+test.each([7, 42, 321, 9377, 123456])('大聖堂 %i では、灯がどちらの端を照らしている時も閂を避けて箱に手が届く', seed => {
+  const g = enter('cathedral', seed), p = spot(g, 'stores');
+  const z = g.zone, q = z.near(p.x, p.y, 7, p.r);
+  expect(z.fits(q.x, q.y, 7)).toBe(true);
+  expect(dist(q, p)).toBeLessThan(p.r);
+  Object.assign(g.hero, { x: q.x, y: q.y });
+  for (const tick of [0, Math.round(Math.PI * 89)]) {
+    g.tick = tick; run(g, 1);
+    expect(owner(g)).toBeUndefined();
+  }
+  useSpot(g, p); expect(flag(g, 'stores')).toBe(1);
 });
 
 test('番人がいない時だけ聖者の兵と館の主の食事が消える。大群には影響しない', () => {

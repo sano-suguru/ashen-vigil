@@ -3,6 +3,7 @@
 
 /** モデルの上から見た形：[モデルの幅, 奥行き, モデルのマスの大きさ, 膝より高い柱のビット列（base64）, 見下ろした時に後ろを隠す高さ] */
 export const FOOTPRINT_DATA: Record<string, readonly [number, number, number, string, number]> = {
+  'millwheel:0': [45, 12, 1, 'AADgAAAAAAAcAAD4/////z///////8d3AA7GffgOwMG4D98BOBj34TsAB+M+fAfgYNzH///////5/////z8AAHAAAAA=', 44],
   'house:0': [30, 24, 2.5, 'AAAAAAAAAAAAAADw//8//P//D////8P////w//8//P//D////8P////w//8//P//H////8f////x//9//P//H////8P////w//8//P//D////wMAAAAAAAAA', 58],
   'house:1': [28, 26, 2.5, 'AAAAAAAAAAAAAID//z/4//+D//8/+P//g///P/j//4P//z/4//+D//8/+P//g///P/j//4P//z/4//+D//8/+P//g///P/j//4P//z/4//+D//8/AAAAAAAAAA==', 63],
   'house:2': [34, 22, 2.5, 'AAAAAAAAAAAAAAAAAP///z/8////8P///8P///8P////P/z////w////w////w////8//P////D////D////D////z/8////8P///8P///8PAAD8AwAAAAAAAAAAAA==', 50],

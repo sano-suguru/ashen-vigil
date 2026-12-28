@@ -117,6 +117,7 @@ export function footSources(): [string, string, number, number][] {
   const out: [string, string, number, number][] = [];
   const B = 2.5;
   const add = (m: string, n: number, s: number) => { for (let v = 0; v < n; v++) out.push([`${m}:${v}`, m, v, s]); };
+  add('millwheel', 1, 1);
   add('house', 7, B); add('townhouse', 24, B); add('burnthouse', 3, 1); add('smithy', 3, B); add('ruin', 6, B); add('landmark', 13, B); add('townmark', 4, B); add('execution', 14, B); for (const k of LAND_KINDS) for (let v = 0; v < LAND_N[k]; v++) out.push([`${k}:${v}`, k, v, landSize(k, v)]);
   add('chapel', 20, B);
   add('handcart', 2, B);

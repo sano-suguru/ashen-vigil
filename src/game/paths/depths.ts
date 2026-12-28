@@ -242,12 +242,10 @@ export const DEEPEST: Record<string, Mech> = {
     wait(g, id) { return (id === 'slit' || id === 'crawl') && (id === 'crawl' || !!g.mechState.inside || !!flag(g, 'stirred:theft')); },
     use(g, s) { if (s.id === 'slit' || s.id === 'crawl') cross(g, s.id); },
     tick(g) {
-      if (!at(g, 'c', 241) || flag(g, 'stirred:theft')) return;
-      const chest = g.zone.spots.find(s => s.kind === 'chest' && dist(s, mark(g, 'c')) < 256);
-      if (chest && flag(g, chest.id)) {
-        rouse(g, 'theft');
-        g.note('細い穴から足音が重なって聞こえる。', 'warn');
-      }
+      // 鼠は巣の櫃を開けた音で来る。足場に応じて櫃を寄せても、別の櫃で起こさない。
+      if (!flag(g, 'nest') || flag(g, 'stirred:theft')) return;
+      rouse(g, 'theft');
+      g.note('細い穴から足音が重なって聞こえる。', 'warn');
     },
   },
   bridgedeep: {

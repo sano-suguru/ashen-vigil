@@ -183,7 +183,7 @@ export const WINGS: Record<string, Wing> = {
       s.ford(w.p(-34, -153), 68, 57, 8);
       b.pack(w.p(47, 153), ['tree*2', 'crow*4'], { r: 55 });
       w.station(151, -14, ['hanged']); w.note(-63, -74);
-      w.chest(86, 206);
+      w.chest(221, 60);
     },
   },
   chapel: {

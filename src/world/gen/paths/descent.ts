@@ -177,7 +177,7 @@ export const STAIRS: Record<string, Plan> = {
     rooms: { in: [3330, 3220, 154], a: [2850, 2940, 168], b: [2400, 2940, 156], c: [2400, 2010, 160, 267, 1360], d: [1830, 2410, 155], e: [2900, 1570, 135], y: [1310, 1560, 169], z: [2400, 940, 266] },
     links: [['in', 'a', 51], ['a', 'b', 55, 0], ['b', 'c', 51, 0], ['c', 'z', 64, 0], ['b', 'd', 28], ['c', 'd', 34], ['c', 'e', 34], ['d', 'y', 39]],
     bands: [['a', 2], ['d', 0], ['e', 3], ['y', 1]], notes: ['a', 'y'], coffers: [['e', 2], ['d', 1], ['y', 3]],
-    stair: '', holder: 'c', dark: 0.68, spare: ['b', 'c', 'y', 'z'],
+    stair: '', holder: 'c', dark: 0.68, spare: ['b', 'c', 'e', 'y', 'z'],
     set(s) {
       s.set(h('pitframe'), s.at('b', 113, -43), Math.PI / 2);
       s.rows('c', 'z', hall('PROP'), 7, 177, 114);
@@ -186,7 +186,10 @@ export const STAIRS: Record<string, Plan> = {
       s.action('brake', s.at('z', 156, -42), '滑車に杭を噛ませる', h('winch'), { after: h('braked') });
       s.light(s.at('z', 156, 0), 159, [0.97, 0.71, 0.42], 59);
       s.set(hall('DERRICK'), s.at('z', -153, 35));
-      // 行き止まりは背負い子から橇に石を移す所。坑口の支柱が立つのは坂の中だけ。
+      // 坂から分かれる小さな採掘面。脇穴まで坑口の支柱を立てると選鉱桶も櫃も隠れる。
+      s.set(h('oretub'), s.at('e', -58, -53), -0.54);
+      s.scatter(relic('emptysack'), s.at('e', -21, -73), 0.43);
+      // もう一方は背負い子から橇に石を移す所。
       s.set(h('quarryblock'), s.at('y', -82, -67), 0.39);
       s.set(h('oresled'), s.at('y', 54, -94), -0.21);
       s.scatter(relic('emptysack'), s.at('y', 90, -48), -0.66);

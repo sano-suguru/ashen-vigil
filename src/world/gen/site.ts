@@ -2,7 +2,7 @@
 // 同じ場所でも、始めたゲームごとに左右・上下の反転と縁の揺れ、物と敵の細かな位置が変わる。
 import { orientation } from './orientation';
 import { dressLand } from './land';
-import { layOutNotes } from './land/reading';
+import { layOutChests, layOutNotes } from './land/reading';
 import { freeStuck, verge } from './land/compose';
 import { testimony } from '../land/testimony';
 import { local } from '../land/common';
@@ -158,7 +158,6 @@ export class Build {
   chest(at: string | Pt, tier = 1, o: { when?: string; id?: string } = {}): void {
     const p = typeof at === 'string' ? this.spotIn(at, 0.55, 0.92, 14) : at;
     this.spot('chest', p, '櫃を開ける', { data: String(tier), look: ['chest', tier > 1 ? 1 : 0, this.rng.range(-0.4, 0.4)], ...o });
-    if (!o.when) this.z.disc(p.x, p.y, 7, 1);
   }
   /** 言い残し。data は story.ts の文の名前。 */
   note(at: string | Pt, id: string): void {
@@ -279,7 +278,7 @@ export function dress(z: Zone, c: Carver, k = 1, far = 60): void {
 }
 
 /** 場所の目玉になる物。道が通らない時も、ほかの物を退けてだめだった時だけ退ける。 */
-const KEEP = new Set(['remnantset', 'landmark', 'townmark', 'belltower', 'markethall', 'woodchapel', 'oratory', 'cryptgate', 'lychgate', 'fountain', 'watchtower', 'altar', 'well']);
+const KEEP = new Set(['remnantset', 'landmark', 'townmark', 'millwheel', 'belltower', 'markethall', 'woodchapel', 'oratory', 'cryptgate', 'lychgate', 'fountain', 'watchtower', 'altar', 'well']);
 
 /**
  * 部屋どうしの道を塞いでしまった物を退ける。飾りの置き方しだいで、奥へ行けない区画を作らないための守り。
@@ -457,6 +456,7 @@ export function buildSite(def: SiteDef, seed: number): Zone {
   const start = z.marks.get('in') ?? [...z.marks.values()][0];
   const at = z.near(start.x, start.y, 7);
   z.marks.set('in', at);
+  layOutChests(z);
   freeStuck(b, at);
   c.reach(at);
   layOutNotes(z);

@@ -1,9 +1,10 @@
 // 区画の作り：どの場所も、入口から出入口・仕掛け・櫃・敵の群れまで歩いて行ける。奥の門は仕掛けを解くまで閉じている。
 import { describe, expect, test } from 'vitest';
 import { WORLD, LANDS, buildZone, noteSite } from '../../src/game/places';
-import { BRAZIER_FIRE_Z } from '../../src/game/constants';
+import { eachFootCell, footprint } from '../../src/game/footprint';
+import { BRAZIER_FIRE_Z, BUILDING_SCALE, GRID_W, CELL, MILL_WHEEL } from '../../src/game/constants';
 import { Flow } from '../../src/game/flow';
-import { FREE, SHUT, SOLID, type Zone } from '../../src/world/zone';
+import { FREE, SHUT, SOLID, propScale, type Zone } from '../../src/world/zone';
 import { Game } from '../../src/game/game';
 import { makeLapse } from '../../src/lapse';
 import { FOES } from '../../src/game/foes';
@@ -56,6 +57,21 @@ describe.each(Object.keys(WORLD))('%s', (id) => {
 // 場所の目玉（landmark の型と数）。部屋の道は中心どうしを結ぶので、道に掛かる物をただ退けると、中心に据えた目玉から消える。
 test.each([['gallows', 1, 3], ['fort', 11, 1], ['swords', 6, 1], ['abbey', 0, 1], ['inn', 10, 1], ['tree', 7, 1], ['chapel', 4, 1], ['quarry', 8, 1], ['valley', 3, 4], ['tower', 9, 1], ['manor', 5, 1]] as const)('%s の目玉の建物は、どのシードでも残る', (id, v, n) => {
   for (const seed of [1, 2, 3, 4, 5, 6]) expect(buildZone(id, seed).props.filter((p) => p.kind === 'landmark' && p.variant === v).length, `シード ${seed}`).toBe(n);
+});
+
+test.each([1, 42, 123456])('農地 %i の車輪は軸受けと同じ位置にあり、羽根を歩き抜けたり射抜いたりできない', seed => {
+  const z = buildZone('field', seed), mill = z.props.find(p => p.kind === 'townmark' && p.variant === 0)!;
+  const wheel = z.props.find(p => p.kind === 'millwheel')!, f = footprint('millwheel:0')!;
+  expect(propScale('millwheel')).toBe(f.s);
+  expect(f.height).toBe(44);
+  expect(wheel.x - mill.x).toBeCloseTo((MILL_WHEEL.x + 0.5 - MILL_WHEEL.w / 2) * BUILDING_SCALE);
+  expect(wheel.y - mill.y).toBeCloseTo((MILL_WHEEL.y + 0.5 - MILL_WHEEL.d / 2) * BUILDING_SCALE);
+  const n = eachFootCell(f, wheel.x, wheel.y, wheel.rot ?? 0, k => {
+    const x = (k % GRID_W + 0.5) * CELL, y = (Math.floor(k / GRID_W) + 0.5) * CELL;
+    expect(z.free(x, y)).toBe(false);
+    expect(z.blocksShot(x, y)).toBe(true);
+  });
+  expect(n).toBeGreaterThan(1);
 });
 
 test('塚の石の入口と騎士の墓は、道に橋が掛かるシードでも残る', () => {

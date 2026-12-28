@@ -1,4 +1,5 @@
 // 農地と古戦場の四つの場所。
+import { BUILDING_SCALE, MILL_WHEEL } from '../../../game/constants';
 import { Rng } from '../../../core/rng';
 import { REMNANT as R } from '../../land/remnantset';
 import { FIELDHOLD as H } from '../../land/fieldhold';
@@ -167,9 +168,11 @@ export const FIELD: SiteDef = {
     b.pots('farm', 5); b.pack('farm', crop, { k0: 0.5 }); b.pack('farm', edge, { k0: 0.6 });
     // 畑を過ぎて村へ向かう細道。四つ辻は前哨の衛兵が守っている。
     b.packOn('farm', 'hamlet', 0.58, road);
-    // 風車小屋の跡。
-    b.face('townmark', 0, { x: mill.x, y: mill.y - 40 }, 1.57); b.field(mill.x - 60, mill.y + 110, 220, 100, 0.06, true);
-    b.put('millwheel', 0, mill.x + 96, mill.y - 60, 0.4);
+    // 粉挽き小屋の水路の上に、羽根の欠けた車輪をはめる。
+    const house = b.put('townmark', 0, mill.x, mill.y - 40);
+    const { w, d, x, y } = MILL_WHEEL;
+    b.put('millwheel', 0, house.x + (x + 0.5 - w / 2) * BUILDING_SCALE, house.y + (y + 0.5 - d / 2) * BUILDING_SCALE);
+    b.field(mill.x - 60, mill.y + 110, 220, 100, 0.06, true);
     b.pack('mill', ['zombie*3', 'dog*2'], { k0: 0.4 }); b.chest('mill', 1); b.pots('mill', 6);
     // 四つ辻の前哨。
     b.post({ x: cr.x + 20, y: cr.y - 60 }, ['skeleton*3', 'zombie*2']);
@@ -225,7 +228,7 @@ export const FORT: SiteDef = {
   exits: [{ at: 'in', to: 'field', label: '街道へ戻る' }, down('keep', 'fortmid', 'warden', '水牢へ下りる')],
   stages: {
     in: [2080, 3820, 170], works: [2040, 3180, 260, 1.4], breach: [2060, 2640, 150], ward: [2060, 2060, 420, 1.15],
-    west: [980, 2120, 210], armory: [760, 1420, 190], east: [3140, 1980, 210], stable: [3380, 2700, 220, 1.2], north: [1340, 1200, 200], gate: [2100, 1290, 170], keep: [2140, 660, 320], pit: [900, 2960, 180],
+    west: [980, 2120, 210], armory: [760, 1420, 223], east: [3140, 1980, 210], stable: [3380, 2700, 220, 1.2], north: [1340, 1200, 200], gate: [2100, 1290, 170], keep: [2140, 660, 320], pit: [900, 2960, 180],
   },
   links: [['in', 'works', 72], ['works', 'breach', 66, 0.04], ['breach', 'ward', 70, 0.02], ['ward', 'west', 54], ['west', 'armory', 46], ['armory', 'north', 44], ['ward', 'north', 48], ['ward', 'east', 54], ['east', 'stable', 50], ['works', 'pit', 46], ['pit', 'west', 40], ['stable', 'works', 42], ['ward', 'gate', 64, 0.02], ['gate', 'keep', 66, 0.02]],
   ground(b) { for (const id of ['ward', 'keep', 'gate']) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.85, G_RUIN); } b.c.road(b.link('breach', 'ward'), 26, G_PAVE); b.c.road(b.link('ward', 'gate'), 26, G_PAVE); },
@@ -252,7 +255,7 @@ export const FORT: SiteDef = {
       b.pack(id, [['pavise*2', 'skeleton*2'], ['zombie*3', 'dog*2'], ['deadknight', 'pavise']][i], { k0: 0.4 });
       b.pack({ x: s.x + 80, y: s.y + 70 }, ['skeleton*4', 'deadknight'], { wake: `fire${i}`, r: 90, rank: i }); b.pack({ x: s.x - 90, y: s.y + 60 }, i === 1 ? ['horse*2', 'skeleton*2'] : ['archer*2', 'banner'], { wake: `fire${i}`, r: 80 });
     });
-    const ar = b.stage('armory'); b.houses(ar, 3, 120, { kind: 'storehouse', v: () => 0, a0: 0.4 }); b.pack('armory', ['deadknight*2', 'pavise'], { k0: 0 }); b.chest('armory', 2); b.chest('armory', 1);
+    const ar = b.stage('armory'); b.houses(ar, 3, 156, { kind: 'storehouse', v: () => 0, a0: 0.4 }); b.pack('armory', ['deadknight*2', 'pavise'], { k0: 0 }); b.chest('armory', 2); b.chest('armory', 1);
     b.spot('keep', b.spotIn('armory', 0.2, 0.5), '名簿を拾う', { id: 'ledger', data: 'ledger', look: ['relic', 9, 0] });
     b.pack('stable', ['horse'], { k0: 0.1 }); b.pack('stable', ['rat*6', 'horse'], { k0: 0.4 }); b.put('storehouse', 0, b.stage('stable').x, b.stage('stable').y - 90, 0); b.chest('stable', 1); b.pots('stable', 5);
     b.graves(b.stage('pit'), 4, 3, 0.3, 0.6); b.pack('pit', ['zombie*4', 'gleaner'], { k0: 0.2 }); b.chest('pit', 2);

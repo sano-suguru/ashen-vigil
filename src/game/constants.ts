@@ -17,8 +17,10 @@ export const BLADE_FAN = Math.PI * 11 / 8;
  * ボクセル 1 個をこの大きさで描く。足場（当たり判定）も同じ倍率。
  */
 export const BUILDING_SCALE = 2.5;
+/** 水車の軸。水路のある側の壁から突き出る。小屋は建物の粒、車輪だけは人と同じ粒。 */
+export const MILL_WHEEL = { w: 30, d: 24, x: 20, y: 19, z: 9 } as const;
 /** 木・岩などの物を描く倍率。 */
-export const PROP_SCALE: Record<string, number> = { tree: 1.35, stump: 1.35, rock: 1.3, bush: 1.2, gravestone: 1.3, ruin: 2.5, altar: 2.5, herb: 1.2, landmark: 2.5, townmark: 2.5, landing: 2.5, wreck: 1.3, execution: 2.5 /* world/execution.ts の EX_SCALE */, ...Object.fromEntries(LAND_KINDS.map((k) => [k, 2.5])) };
+export const PROP_SCALE: Record<string, number> = { tree: 1.35, stump: 1.35, rock: 1.3, bush: 1.2, gravestone: 1.3, ruin: 2.5, altar: 2.5, herb: 1.2, landmark: 2.5, townmark: 2.5, millwheel: 1, landing: 2.5, wreck: 1.3, execution: 2.5 /* world/execution.ts の EX_SCALE */, ...Object.fromEntries(LAND_KINDS.map((k) => [k, 2.5])) };
 
 /** 崖の岩肌の帯の、等高線を横切る幅の半分（src/world/cliffs.ts）。 */
 export const CLIFF_HALF_W = 9;

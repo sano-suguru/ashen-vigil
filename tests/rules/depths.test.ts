@@ -304,3 +304,21 @@ test('札の選択は階下の兵と影に続く。主が現れている間は�
     expect(g.tells).toHaveLength(0);
   }
 });
+
+test('剣塚の櫃は置き場所が変わっても、巣の一つだけが鼠を呼ぶ', () => {
+  const g = enter('swordsdeep', 104), nest = spot(g, 'nest');
+  expect(nest.kind).toBe('chest');
+  expect(nest.data).toBe('3');
+  for (const box of g.zone.spots.filter(s => s.kind === 'chest' && s !== nest)) {
+    useSpot(g, box);
+    run(g, 2);
+    expect(flag(g, 'stirred:theft')).toBe(0);
+  }
+  // 巣の櫃を別の物入れの真横へ移す。中心からの距離ではどの櫃を開けたかは分からない。
+  const side = g.zone.mark('y');
+  const p = g.zone.near(side.x, side.y, 14);
+  nest.x = p.x; nest.y = p.y;
+  expect(dist(nest, mark(g, 'c'))).toBeGreaterThan(321);
+  tap(g, 'nest'); run(g, 2);
+  expect(flag(g, 'stirred:theft')).toBe(1);
+});
