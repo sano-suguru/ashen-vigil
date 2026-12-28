@@ -313,6 +313,7 @@ export class Game {
     this.relics.prayers.tick(this, dt);
     this.relics.alchemy.tick(this, dt);
     this.relics.iron.tick(this, dt);
+    if (this.relics.horn.ranks.length) this.relics.horn.tick(this, dt);
     this.relics.retinue.tick(this, dt);
     this.relics.archery.tick(this, dt);
     this.relics.rites.tick(this, dt);

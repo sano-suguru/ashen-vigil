@@ -14,6 +14,7 @@ import { Archery } from './archery';
 import { wings } from './javelins';
 import { Retinue } from './retinue';
 import { Earth, runOn } from './earth';
+import { Horn } from './horn';
 import { Iron } from './iron';
 import { Alchemy } from './alchemy';
 import { Prayers } from './prayers';
@@ -25,6 +26,7 @@ export class Relics {
   prayers = new Prayers();
   alchemy = new Alchemy();
   iron = new Iron();
+  horn = new Horn();
   earth = new Earth();
   retinue = new Retinue();
   archery = new Archery();
@@ -142,19 +144,7 @@ export function relicCast(c: Cast): void {
     const at = runOn(g, x, y, dir, 206);
     if (at >= 18) g.after(0.045 * Math.floor(Math.max(0, at - 26) / 30), () => build(c, 'piles', at, 69, 2.5));
   }
-  if (P.f.has('horn')) {
-    for (const sign of [-1, 1]) {
-      const a = dir + sign * 1.65, angle = a + Math.PI;
-      const px = x + Math.cos(a) * 114, py = y + Math.sin(a) * 114;
-      const seen = new Set<number>();
-      for (let i = 0; i < 8; i++) g.after(0.14 + i * 0.055, () => {
-        const bx = px + Math.cos(angle) * i * 25, by = py + Math.sin(angle) * i * 25;
-        if (!g.zone.sees(x, y, bx, by)) return;
-        if (i === 0) g.fx({ k: 'phantom', art: 'chargeLine', x: bx + Math.cos(angle) * 88, y: by + Math.sin(angle) * 88, a: angle, n: sign });
-        strike(g, circle(bx, by, 25), { type: 'blunt', dmg: wp * 1.2, far: true, push: 90, poise: 35 }, { seen });
-      });
-    }
-  }
+  if (P.f.has('horn')) g.relics.horn.call(c);
   if (P.f.has('fault')) {
     // 最初の二筋は裂け目の両端。最後に、立っていた地面ごと中央へ崩れる。
     const seen = new Set<number>();

@@ -1,5 +1,6 @@
 // 身につけた品で地形に残るもの。壁は短い区間に分けて立たせ、兵や主人公と同じ順で隠す。
 import { cel, Sheet, turnOf, rand, type Cel, type P3 } from './cels';
+import { vanguard } from '../art/stack/vanguard';
 import { EARTH, STEEL, STONE, WOOD } from './strikes';
 import type { RelicWall } from '../game/relics';
 
@@ -83,6 +84,14 @@ export function barrierCel(kind: RelicWall['kind'], a: number, part: number, hin
       s.put([3, 3, 4], STONE[2], 0, 4, 4);
     }
     else briar(s, seed);
+    return s;
+  });
+}
+export function hornFootman(a: number, side: number, distance: number): Cel | null {
+  const t = turnOf(a, 32), step = Math.floor(distance / 8) % 8;
+  return cel(`vanguard|${side}|${t}|${step}`, () => {
+    const s = new Sheet(t * tau / 32, 30, 43);
+    s.model(vanguard(side, step), [0, 0, 0], 0, 0, 1, 0x162018);
     return s;
   });
 }

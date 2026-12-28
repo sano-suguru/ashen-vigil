@@ -43,7 +43,7 @@ import { millCel, skepCel, hookCel, sandCel, tideCel, mastiffCel, shoeCel } from
 import { bandRadius } from '../game/hearth';
 import { funeralCel, ribsCel } from './funeral';
 import { prayerCel } from './votives';
-import { barrierCel, buriedBlade } from './relic-art';
+import { barrierCel, buriedBlade, hornFootman } from './relic-art';
 import { Post, fogMap } from './post';
 import { Camera, inView } from './camera';
 import { Clouds, type Weather } from './clouds';
@@ -1160,6 +1160,11 @@ export class Renderer {
     for (const p of lamps) out.push({ key: cam.flatY(p.x, p.y), draw: () => {
       this.blob(p.x, p.y, 7, 0.38);
       this.stamp(prayerCel('lamp', time), p.x, p.y, 0, Math.min(1, p.life * 2));
+    } });
+    for (const p of g.relics.horn.ranks) out.push({ key: cam.flatY(p.x, p.y), draw: () => {
+      const k = Math.min(1, (0.12 - p.delay) * 9, p.fade * 10);
+      this.blob(p.x, p.y, 8, k * 0.27);
+      this.stamp(hornFootman(cam.angle + p.a, p.side, p.distance), p.x, p.y, 0, k * (veil(p.x, p.y) ? 0.48 : 0.89));
     } });
     for (const b of g.relics.swords) {
       out.push({ key: cam.flatY(b.x, b.y), draw: () => this.stamp(buriedBlade(cam.angle + b.dir), b.x, b.y, 0, Math.min(0.89, b.life * 2)) });

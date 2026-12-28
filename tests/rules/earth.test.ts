@@ -108,3 +108,28 @@ test('隣り合う油でも石壁をまたいでは燃え移らない', () => {
   g.igniteAt(x, y, 48);
   expect(q.kind).toBe('oil');
 });
+
+test('援軍なき角笛で前を横切る二人。盾を失うのは両翼から挟まれた時だけ', () => {
+  for (const blocked of ['none', 'left', 'front']) for (const reverse of [1, -1]) {
+    const g = heirloom('great', 'hoarse'), { x, y } = g.hero;
+    const f = foe(g, 'deadknight', 85 * reverse, 0, target), behind = foe(g, 'zombie', -67 * reverse, 0, target);
+    f.state = 'chase'; f.guard = 0.8; f.cds.any = 20; f.heading = reverse === 1 ? Math.PI : 0;
+    for (let i = -240; i <= 240; i += 4) {
+      if (blocked === 'left') g.zone.nav[g.zone.cellOf(x + i, y - 35)] = SOLID;
+      if (blocked === 'front') g.zone.nav[g.zone.cellOf(x + 56 * reverse, y + i)] = WALLED;
+    }
+    run(g, 21, i => ({ ...cast(i), ax: x + 230 * reverse, ay: y }));
+    expect(g.relics.horn.ranks).toHaveLength(blocked === 'left' ? 1 : 2);
+    expect(f.cds.shatter > 0).toBe(false);
+    // 雄叫びそのものの一撃はこの時点で済んでいる。
+    g.takeFx();
+    run(g, 39);
+    const hits = g.takeFx().filter(e => e.k === 'hit');
+    expect(hits.some(e => e.id === behind.id)).toBe(false);
+    expect(hits.filter(e => e.id === f.id)).toHaveLength(blocked === 'none' ? 2 : blocked === 'left' ? 1 : 0);
+    expect(f.cds.shatter > 0).toBe(blocked === 'none');
+    expect(g.relics.horn.ranks).toHaveLength(0);
+    run(g, 184);
+    expect(f.cds.shatter > 0).toBe(false);
+  }
+});

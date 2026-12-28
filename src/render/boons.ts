@@ -84,12 +84,6 @@ export const BOONS: Record<string, Strike> = {
   ...ARCHERY_ART,
   ...RITE_ART,
   ...EARTH_ART,
-  // 角笛に応じる二人は互いに走り抜ける。残像を重ねると、人数も危険な位置も読めなくなる。
-  chargeLine: { n: 10, fps: 22, turn: 16, reach: () => 126, up: 46,
-    air(s, f) {
-      const w = Math.min(1, (9.7 - f) * 0.4, (f + 1) * 0.38);
-      s.model(mono(hero(SOLDIER, 'shield', 'walk', f % 4, 1, 'spear'), [0xe6e7c4, 0x899c80, 0x505542, 0x31322f]), [f * 20 - 88, 0, 1], -1.5708, 0, w);
-    } },
   riverCoin: { n: 9, fps: 21, turn: 1, reach: () => 24, up: 25,
     air(s, f) { coin(s, [0, 0, 18 - f * f / 5], f); },
     ground(s, f) {
