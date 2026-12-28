@@ -100,6 +100,20 @@ export const MACE_ART: Record<string, Strike> = {
       }
     }
   },
+  cutQuill: { n: 6, fps: 24, turn: 16, reach: () => 25, up: 15, down: 12, front: 3,
+    air(s,f) {
+      const t = f/6;
+      // 盾で受けた時の光と区別し、払った弾の位置で小さな金片を二つに割る。
+      for (const sign of [-1,1]) {
+        const x = 12*t, y = sign*(1+16*t), z = t*(14-26*t), w = 1-t*0.72;
+        const a: P3 = [x,y,z], b: P3 = [x-6*w,y+4*w*sign,z+5*w];
+        s.line(a,b,EARTH[4],4*w,2*w);
+        s.line(a,b,STEEL[1],2.3*w,1.3*w);
+        if (f < 3) s.line([x,y,z], [x+2,y+sign*3,z-4],HOLY[1],1.5,0.6);
+        if (!f) s.line([0,0,0],[sign*6,-3,sign*4],STEEL[0],2,0.6);
+      }
+    }
+  },
   clearBlades: { n: 6, fps: 26, turn: 16, reach: () => 95, up: 35, ahead: 27,
     air(s, f, r) {
       for (let i = 0; i < 13; i++) {

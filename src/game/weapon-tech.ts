@@ -71,7 +71,7 @@ export function readyBlow(g: Game, i: number, dir: number, reach: number, hit: H
     hit.poise = (hit.poise ?? 0) * 2;
     g.shots = g.shots.filter(s => {
       if (s.team !== 'foe' || s.z > 30 + s.r || !inShape(swat, s.x, s.y, s.r) || blocksPath(g, 'foe', s.x, s.y, x-s.x, y-s.y)) return true;
-      g.fx({ k: 'clang', x: s.x, y: s.y, a: dir, z: s.z });
+      g.fx({ k: 'clang', art: 'cutQuill', x: s.x, y: s.y, a: Math.atan2(s.y-y, s.x-x), z: s.z });
       return false;
     });
     g.fx({ k: 'cone', art: 'clearBlades', x, y, a: dir, r: 85, type: 'cut' });
