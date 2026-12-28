@@ -628,8 +628,9 @@ export class Ui {
     }
     if (g.sighting) {
       const { group } = g.sighting;
-      signs.push(el('h3', '', key('spoor', '新しい足跡')), el('div', '', group.sign),
-        el('div', 'small', '一団を倒すと、次のどれかを持つ逸品が手に入る。'),
+      signs.push(el('h3', '', key('spoor', '新しい足跡')), el('div', '', group.sign));
+      if (g.company?.rule) signs.push(el('div','small',g.company.rule.clue));
+      signs.push(el('div', 'small', '一団の持ち物は、次のどれかが付いた逸品。'),
         el('div', 'gold', group.find.map(id => VIRTUES[id].label).join('・')));
     }
     for (const f of g.foes) if (TROPHY[f.kind] && g.flags[`known:${f.kind}`] && f.state !== 'dead' && !f.horde) {

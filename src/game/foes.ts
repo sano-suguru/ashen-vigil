@@ -81,7 +81,14 @@ export function* charge(g: Game, f: Foe, o: { wind: number; dist: number; speed:
   pose(f, 'run', t);
   for (let s = 0; s < t; s += 1 / 60) {
     const nx = f.x + (Math.cos(dir) * o.speed) / 60, ny = f.y + (Math.sin(dir) * o.speed) / 60;
-    if (!g.zone.fits(nx, ny, Math.min(f.r, 8)) && FOES[f.kind].walls !== 'over') { g.fx({ k: 'thud', x: f.x, y: f.y, r: 24 }); if (f.rank >= 2) { f.poise = 0; } break; }
+    if (FOES[f.kind].walls !== 'over' && (!g.zone.fits(nx,ny,Math.min(f.r,8)) ||
+        g.relics.walls.length && g.relics.across(f.x,f.y,nx,ny,Math.min(f.r,8))?.kind==='stone')) {
+      g.fx({ k:'thud', x:f.x, y:f.y, r:24 });
+      if (f.rank>=2) f.poise=0;
+      if (f===g.company?.leader) g.company.rule?.crash?.(g,f);
+      if (f.state !== 'act') return;
+      break;
+    }
     f.x = nx; f.y = ny; f.heading = dir; lane.x = nx; lane.y = ny; lane.r = Math.max(w, o.dist - s * o.speed);
     if (!seen.hit && foeStrike(g, f, circle(f.x, f.y, w), (o.dmg ?? 1.3) * dmgOf(f), o.type ?? 'blunt', { push: o.push ?? 240, ...(o.heavy ? { heavy: true } : {}), ...(o.walls ? { walls: o.walls } : {}) })) seen.hit = true;
     if (o.trail && Math.round(s * 60) % 7 === 0) g.foePatch(o.trail, f.x, f.y, 20, 3, dmgOf(f) * 0.35);

@@ -54,7 +54,14 @@ export function passing(g: Game, done: Record<number, number>, days: number): Si
     z.packs.some((b) => b.boss && Math.hypot(b.x - p.x, b.y - p.y) < 564);
   const candidates = z.packs.flatMap((p, i) => skip(p) ? [] : [i]);
   if (!candidates.length) return null;
-  const index = rng.pick(candidates);
+  // 初日の足跡は風車か畑の向こう。門・納屋前・もう一つの群れのただ中を避け、追わずに通れる余地を取る。
+  const first = z.id === 'field' && day === 1;
+  const close = first ? candidates.filter(i => {
+    const p = z.packs[i], from = z.mark('in'), latch = z.mark('latch'), d = Math.hypot(p.x-from.x,p.y-from.y);
+    return d >= 568 && d <= 1320 && Math.hypot(p.x-latch.x,p.y-latch.y) > 328 &&
+      !z.packs.some(q => q!==p && !q.wake && Math.hypot(p.x-q.x,p.y-q.y) < 210 + p.r + q.r);
+  }) : [];
+  const index = rng.pick(close.length ? close : candidates);
   // 掃討直後に入り直して別の一団を湧かせない。
   if (done[index] !== undefined && g.day - done[index] < days) return null;
   const group = choices[((z.seed >>> 1) + day) % choices.length];

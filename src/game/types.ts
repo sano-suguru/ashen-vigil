@@ -245,6 +245,8 @@ export interface Foe {
   detour?: { x: number; y: number; stamp: number; steps: { x: number; y: number }[] };
   /** 戦いになるまで歩く持ち場。狙って攻撃する対象ではない。 */
   post?: { x: number; y: number; heading: number };
+  /** 一団の合図を待つ。自分に危害を受ければすぐ動く。 */
+  waiting?: boolean;
   bait?: { x: number; y: number; r: number; trail?: number };
 }
 

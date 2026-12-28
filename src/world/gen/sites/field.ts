@@ -1,4 +1,5 @@
 // 農地と古戦場の四つの場所。
+import { Rng } from '../../../core/rng';
 import { REMNANT as R } from '../../land/remnantset';
 import { FIELDHOLD as H } from '../../land/fieldhold';
 import { seenFrom } from '../arena/view';
@@ -150,8 +151,22 @@ export const FIELD: SiteDef = {
     b.pack(door, ['gleaner'], { name: '麦刈りハンス', rank: 1, wake: 'barn', guard: 'field/barn' });
     b.put('well', 0, farm.x + 90, farm.y + 60);
     b.note({ x: farm.x + 96, y: farm.y + 8 }, 'field-farm', ['noticeboard', 0, 0]);
-    b.pots('farm', 5); b.pack('farm', ['zombie*2', 'rat*3'], { k0: 0.5 }); b.pack('farm', ['crow*3'], { k0: 0.6 });
-    b.packOn('farm', 'cross', 0.6, ['gleaner*2']);
+    // 何が畑に残ったか。こぼれた穀物に集まる獣、刈り取りの途中の農夫、戦場から来た兵。
+    // 村や納屋の位置は動かさない。畑の二か所が近い地形でも、同時に高火力の射手は置かない。
+    const tracks = new Rng(b.z.seed ^ 0x54d7129);
+    const [crop, edge, road] = tracks.pick([
+      [['zombie*2', 'rat*3'], ['crow*3'], ['gleaner*2']],
+      [['dog*2', 'crow'], ['zombie', 'rat*4'], ['skeleton*2', 'dog']],
+      [['gleaner', 'rat*4'], ['zombie', 'crow*2'], ['dog*3', 'gleaner']],
+      [['skeleton*2', 'zombie'], ['dog', 'rat*3'], ['archer', 'skeleton']],
+      [['crow*2', 'rat*2'], ['gleaner', 'dog'], ['zombie*2', 'crow*3']],
+      [['zombie', 'dog'], ['skeleton', 'crow*2'], ['pavise', 'rat*3']],
+      [['rat*5'], ['zombie', 'skeleton'], ['gleaner', 'crow*2']],
+      [['gleaner', 'crow'], ['dog*2', 'zombie'], ['zombie*2', 'dog']],
+    ]);
+    b.pots('farm', 5); b.pack('farm', crop, { k0: 0.5 }); b.pack('farm', edge, { k0: 0.6 });
+    // 畑を過ぎて村へ向かう細道。四つ辻は前哨の衛兵が守っている。
+    b.packOn('farm', 'hamlet', 0.58, road);
     // 風車小屋の跡。
     b.face('townmark', 0, { x: mill.x, y: mill.y - 40 }, 1.57); b.field(mill.x - 60, mill.y + 110, 220, 100, 0.06, true);
     b.put('millwheel', 0, mill.x + 96, mill.y - 60, 0.4);

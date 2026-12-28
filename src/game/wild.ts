@@ -68,6 +68,7 @@ export function wildFoes(): Record<string, FoeDef> {
           const d = face(g, f), s = line(f.x, f.y, d, 69, 8);
           pose(f, 'grab', 0.87, 0.52);
           g.tell(f, s, 0.52, false, false, 'rope'); yield 0.52;
+          if (g.company?.leader===f) g.company.rule?.reap?.(g,f,s);
           const caught = foeStrike(g, f, s, 7, 'cut', { push: -355, slow: 0.45 });
           g.fx({ k: 'towline', x: f.x, y: f.y, a: d, r: 69 });
           yield 0.14;
@@ -84,12 +85,23 @@ export function wildFoes(): Record<string, FoeDef> {
     pavise: { name: '大盾の弩兵', hp: 61, dmg: 18, speed: 37, r: 8, poise: 36, near: 147, ai: 'ranged', sound: 'armor', weak: { blunt: 0.25 },
       moves: [
         { id: 'crossbow', min: 0, max: 320, cd: 3.6, *run(g, f) {
+          if (f.cds.unstrung) {
+            delete f.cds.unstrung;
+            face(g,f);
+            pose(f,'kneel',1.38,0.84);
+            yield 0.25;
+            g.fx({ k:'wind_bolt', x:f.x, y:f.y });
+            yield 0.57;
+            g.fx({ k:'wind_bolt', x:f.x, y:f.y });
+            yield 0.56;
+          }
           const d = face(g, f);
           pose(f, 'attack', 2.65, 1.02);
           g.tell(f, line(f.x, f.y, d, 330, 5), 1.02, false, false, 'track');
           f.guard = 0.8;
           yield 1.02;
           f.guard = 0;
+          if (g.company?.leader===f) g.company.rule?.loose?.(g,f);
           g.foeShot(f, d, 356, 18, 'pierce', 'foearrow', { r: 4 });
           g.fx({ k: 'bolt_release', x: f.x, y: f.y });
           yield 0.2;

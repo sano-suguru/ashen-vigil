@@ -1,0 +1,173 @@
+// 足跡を残した一団。通常の行動や技に、その一団がそこへ来た理由だけを加える。
+// 当日の構成は roam.ts で再現する。ここで持つのは、目の前の戦闘が終われば消える位置と合図。
+import type { Game } from '../game';
+import type { Foe, Hit, Shot } from '../types';
+import type { Sighting } from '../roam';
+import type { Shape } from '../combat';
+import { prize } from '../death';
+
+export interface Point { x:number; y:number }
+export const dist = (a:Point,b:Point) => Math.hypot(a.x-b.x, a.y-b.y);
+export const angle = (a:Point,b:Point) => Math.atan2(b.y-a.y,b.x-a.x);
+export const along = (p:Point,d:number,step:number,side=0): Point =>
+  ({ x:p.x+Math.cos(d)*step-Math.sin(d)*side, y:p.y+Math.sin(d)*step+Math.cos(d)*side });
+
+export type Trace = Point & { dir:number; kind:string; v:number };
+export interface Action {
+  clue: string;
+  tick?(g:Game, dt:number): void;
+  blow?(g:Game, s:Shape, hit:Hit, shot?:Shot): void;
+  shot?(g:Game, f:Foe, shot:Shot): void;
+  fall?(g:Game, f:Foe): void;
+  crash?(g:Game, f:Foe): void;
+  reap?(g:Game, f:Foe, s:Shape): void;
+  loose?(g:Game, f:Foe): void;
+}
+
+export class Company {
+  readonly marks: Trace[] = [];
+  readonly dir: number;
+  readonly traces: Trace[] = [];
+  rule?: Action;
+  noticed = false;
+  finished = false;
+  constructor(g:Game, readonly sight:Sighting, readonly group:Foe[]) {
+    // 入り口へ続く一番長く通れる筋。屋内では壁を越えず、屋外でも森の奥へ続く印は描かない。
+    const f=this.leader;
+    const start=g.zone.near(sight.x,sight.y,8,82);
+    if (g.zone.fits(start.x,start.y,8)) {
+      f.x=f.homeX=start.x; f.y=f.homeY=start.y;
+    }
+    const toward = angle(f, g.zone.mark('in'));
+    let best = -Infinity, length = 0, dir = toward;
+    for (let i=0;i<24;i++) {
+      const d = toward + i*Math.PI/12;
+      let m = 0;
+      for (let s=6;s<=318;s+=6) {
+        const q = along(f,d,s);
+        if (s<=72 ? !g.zone.fits(q.x,q.y,8) : !g.zone.free(q.x,q.y)) break;
+        m = s;
+      }
+      const score = m + (m>=72 ? 160 : 0) + 96*Math.cos(toward-d);
+      if (score > best) { best=score; dir=d; length=m; }
+    }
+    this.dir = f.heading = f.moveDir = dir;
+    for (const q of this.retinue) this.fit(g,q,q);
+    for (let i=0;i<length-18;i+=26) {
+      const a = i*0.021, p = along(f,dir,i+14,Math.sin(a)*7);
+      if (g.zone.free(p.x,p.y)) this.traces.push({ ...p, dir:dir+Math.PI + Math.cos(a)*0.145, kind:sight.group.lead, v:i/26 });
+    }
+  }
+
+  get leader() { return this.group[0]; }
+  get retinue() { return this.group.slice(1); }
+
+  // 合流時の一度だけ。初期配置の見栄えより、全員が同じ側にいて歩けることを優先する。
+  place(g:Game, f:Foe, step:number, side:number, facing=this.dir) {
+    this.fit(g,f,along(this.leader,this.dir,step,side));
+    f.heading=f.moveDir=facing;
+  }
+
+  // 物置の向こうや格子の裏に一人だけ取り残されるのを避ける。近い点から探し、足元の幅も通す。
+  private fit(g:Game, f:Foe, point:Point) {
+    const z=g.zone, lead=this.leader;
+    const accepts = (p:Point) => {
+      if (!z.fits(p.x,p.y,Math.min(7,f.r)) || this.group.some(u=>u!==f && dist(p,u)<f.r+u.r+4)) return false;
+      if (!z.sees(lead.x,lead.y,p.x,p.y)) return false;
+      const n=Math.ceil(dist(lead,p)/7);
+      for(let j=1;j<n;j++) if(!z.fits(lead.x+(p.x-lead.x)*j/n, lead.y+(p.y-lead.y)*j/n,5)) return false;
+      f.x=f.homeX=p.x; f.y=f.homeY=p.y;
+      return true;
+    };
+    if (accepts(point)) return;
+    for (let r=9;r<=153;r+=9) for (let i=0;i<32;i++) {
+      const p=along(point, this.dir + i*Math.PI/16, r);
+      if (accepts(p)) return;
+    }
+  }
+
+  signal(g:Game, f:Foe) {
+    delete f.waiting;
+    if (f.state==='sleep') g.wake(f);
+  }
+
+  // 一騎討ちの立会人などは、戦利品や経験値を産まずに去る。復活待ちの者は消さない。
+  dismiss(g:Game, f:Foe) {
+    if (f.state==='dead') return;
+    g.stopScript(f);
+    f.hp=0; f.state='dead'; f.deadT=2;
+    g.departures.push(new Departure(g,f));
+  }
+
+  rejoin(old:Foe, now:Foe) {
+    const j = this.group.indexOf(old);
+    if (j>=0) this.group[j]=now;
+  }
+
+  tick(g:Game, dt:number) {
+    if (this.finished || g.sighting!==this.sight) return;
+    if (!this.noticed && g.hero.dead<=0 && dist(g.hero,this.sight)<375 && (g.zone.sees(g.hero.x,g.hero.y,this.sight.x,this.sight.y)
+      || this.traces.some(p=>dist(g.hero,p)<122) || dist(g.hero,this.sight)<223)) {
+      this.noticed=true;
+      g.note(this.rule?.clue ?? this.sight.group.sign, 'place');
+    }
+    this.rule?.tick?.(g,dt);
+  }
+
+  secure(g:Game, at:Point, level=this.leader.level): void {
+    if (g.sighting!==this.sight || this.finished) return;
+    this.finished=true;
+    claim(g,this.sight,at,level);
+  }
+}
+
+/** 仕掛けを利用すれば生き残りがいても積み荷を奪える。倒し切っても二度は出ない。 */
+export function claim(g:Game, s:Sighting, at:Point, level:number): void {
+  if (s!==g.sighting) return;
+  (g.cleared[g.zone.id] ??= {})[s.index]=g.day;
+  g.sighting=null; g.company=undefined;
+  const p=g.zone.near(at.x,at.y,6,78);
+  g.dropItem(p.x,p.y,prize(g,level,s.group.find));
+  g.dropMat(p.x,p.y,s.group.mat,12+Math.floor(level*0.7));
+}
+
+/** 追い払った敵は照準や戦利品の対象からすぐ外す。立会人は背を向け、犬は脇を駆け抜ける。 */
+export class Departure {
+  private age=0;
+  private dir=0;
+  private speed=0;
+  private delay=0;
+  opacity=1;
+
+  constructor(g:Game, readonly foe:Foe) {
+    const dog=foe.kind==='dog', away=angle(g.hero,foe);
+    this.delay=dog ? 0.05 : 0.26+foe.id%3*0.09;
+    this.speed=dog?162:63;
+    const toward=away+(dog?(foe.id%2?1.05:-1.05):0);
+    let best=-Infinity;
+    for(let i=0;i<20;i++) {
+      const a=toward+i*Math.PI/10;
+      let d=0;
+      for(;d<this.speed*1.25;d+=6) {
+        const p=along(foe,a,d+6);
+        if (!g.zone.fits(p.x,p.y,5)) break;
+      }
+      const score=d+Math.cos(toward-a)*this.speed*0.7;
+      if(score>best) { this.dir=a; best=score; }
+    }
+  }
+  step(g:Game,dt:number): boolean {
+    const f=this.foe;
+    this.age+=dt;
+    if(this.age<this.delay) return true;
+    const t=this.age-this.delay;
+    this.opacity=Math.max(0,Math.min(1,(1.25-t)*2));
+    if(!this.opacity) return false;
+    const difference=this.dir-f.heading;
+    f.heading+=Math.atan2(Math.sin(difference),Math.cos(difference))*Math.min(1,dt*19);
+    const stride=this.speed*dt*Math.min(1,t*9), p=along(f,this.dir,stride);
+    f.moving=g.zone.fits(p.x,p.y,5);
+    if(f.moving) { f.x=p.x; f.y=p.y; f.moveDir=this.dir; f.walk+=stride/(f.kind==='dog'?37:24); }
+    return true;
+  }
+}

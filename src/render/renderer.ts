@@ -31,6 +31,7 @@ import { shieldFacing } from '../game/shield';
 import { bierCel, mirrorCel, coinCel } from './retinue-art';
 import { ironCel, ironRing } from './iron-art';
 import { leech, rollingKeg, sieve } from './alchemy-art';
+import { trackCel } from './tracks';
 import { sandCel, tideCel, mastiffCel, shoeCel } from './keepsakes';
 import { bandRadius } from '../game/hearth';
 import { funeralCel, ribsCel } from './funeral';
@@ -416,6 +417,8 @@ export class Renderer {
     }
     for (const d of g.drops) if (inView(view, d.x, d.y, 40)) out.push({ key: cam.flatY(d.x, d.y), draw: () => this.drop(d, v.time) });
     for (const f of g.foes) if (f.state !== 'dead' && inView(view, f.x, f.y, 90)) this.pushFoe(g, out, f, v.time);
+    for (const {foe:f, opacity} of g.departures) if (inView(view,f.x,f.y,64))
+      this.pushFigure(out,f,()=>foeShown(g,f,cam.angle,v.time),f.x,f.y,0,null,0,opacity,false,0,'dead');
     for (const a of g.allies) if (inView(view, a.x, a.y, 60)) this.pushFigure(out, a, () => allyShown(g, a, cam.angle, v.time), a.x, a.y, 0, XRAY_ALLY, 0, a.kind === 'decoy' ? 0.55 : a.kind === 'shade' ? 0.9 : 1);
     for (const k of g.kegs) out.push({ key: cam.flatY(k.x, k.y), draw: () => { this.blob(k.x, k.y, 8, 0.4); this.stamp(k.roll ? rollingKeg(cam.angle + k.roll.a, k.roll.d) : kegCel(cam.angle, Math.floor(v.time * 12)), k.x, k.y); } });
     for (const t of g.traps) out.push({ key: cam.flatY(t.x, t.y) - 4, draw: () => {
@@ -733,6 +736,17 @@ export class Renderer {
   }
   private drawPatches(g: Game, px: number, time: number): void {
     const { cam } = this, ctx = this.post.scene;
+    if (g.company && Math.hypot(g.company.sight.x-g.hero.x,g.company.sight.y-g.hero.y)<1100) {
+      const c=g.company;
+      for (const p of c.traces) this.stamp(trackCel(p.kind,cam.angle+p.dir,p.v),p.x,p.y,0,0.86);
+      for (const p of c.marks) this.stamp(trackCel(p.kind,cam.angle+p.dir,p.v),p.x,p.y);
+      if (c.leader.kind==='pavise' && c.leader.hp>0) {
+        for (const q of c.group) if (q.waiting && q.hp>0) {
+          this.stick(c.leader.x,c.leader.y,4,q.x,q.y,3,[48,37,23],0.93,2);
+          this.stick(c.leader.x,c.leader.y,5,q.x,q.y,4,[197,155,98],0.8);
+        }
+      }
+    }
     if (g.zone.id === 'chapeldeep') for (let i = 0; i < 11; i++) {
       const p = g.zone.mark('oil' + i);
       if (!g.flags['chapeldeep/ash' + i] && Math.hypot(p.x - g.hero.x, p.y - g.hero.y) < 728) {

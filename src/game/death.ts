@@ -34,6 +34,7 @@ export function foeDied(g: Game, f: Foe): void {
       q.max = q.hp = f.max * 0.5; q.r = f.r; q.scale = f.scale; q.dmgK = f.dmgK;
       q.cds.risen = 999; q.pack = f.pack; q.noLoot = f.noLoot;
       if (f.hunt) q.hunt = f.hunt;
+      g.company?.rejoin(f,q);
       if (hd) q.horde = true;
     });
     return;

@@ -1,3 +1,4 @@
+import type { Rng } from '../core/rng';
 import { GIANTS, footfall, stride, tread } from './giants';
 import { answer } from './champions';
 import { awaken } from './awaken';
@@ -14,25 +15,26 @@ import { hypot as hypot_ } from '../core/math';
 const hypot = hypot_;
 const NAMES = ['歯のないオスヴァルト', '三度埋めたヘルガ', '井戸番ルッツ', '片靴のグレーテ', '数え役ヨスト', '泣き女イーダ', '舌抜きのベルント', '借り主クンツ', '夜回りのヴェンデル', '縄屋のメヒティルト', '灰かぶりのディルク', '戻り嫁アグネス', '耳削ぎのロルフ', '種籾のエッダ', '最後尾のハンネス', '名無しの従者'];
 
-export function makeFoe(g: Game, kind: string, x: number, y: number, level: number, o: { rank?: number; boss?: string; traits?: string[]; horde?: boolean } = {}): Foe {
+export function makeFoe(g: Game, kind: string, x: number, y: number, level: number, o: { rank?: number; boss?: string; traits?: string[]; horde?: boolean; rng?: Rng } = {}): Foe {
+  const rng = o.rng ?? g.rng;
   const def = FOES[kind], rank = o.boss ? 3 : (o.rank ?? 0), hard = HARDNESS[g.hard], L = level + g.depth * DEPTH.level;
   const hpK = [1, 2.4, 6, BOSS_HP][rank], big = [1, 1.12, 1.24, 1][rank];
   // 根を張って動かない相手に足の速さも、止められない呼び声も付けない。
-  const traits = o.traits ?? (rank === 1 || rank === 2 ? g.rng.shuffle([...TRAIT_IDS])
+  const traits = o.traits ?? (rank === 1 || rank === 2 ? rng.shuffle([...TRAIT_IDS])
     .filter(t => !def.rooted || !['swift','calling','burning'].includes(t)).slice(0, rank) : []);
   const max = def.hp * foeHp(L) * hpK * hard.hp * (1 + g.depth * DEPTH.hp) * (o.horde ? 0.75 : 1);
   const f: Foe = {
-    id: g.nextId(), kind, x, y, vx: 0, vy: 0, r: def.r * big, heading: g.rng.range(-3.14, 3.14), hp: max, max, level: L, rank, traits, phase: 0, pace: 1,
+    id: g.nextId(), kind, x, y, vx: 0, vy: 0, r: def.r * big, heading: rng.range(-3.14, 3.14), hp: max, max, level: L, rank, traits, phase: 0, pace: 1,
     state: 'sleep', pose: 'idle', poseT: 0, poseDur: 1, poseHit: 1, script: null, wait: 0, stateT: 0,
-    poise: 0, poiseMax: def.poise * [1, 1.7, 2.6, 1][rank], stop: 0, hitT: 0, hitDir: 0, deadT: 0, cds: {}, think: g.rng.range(0, 0.3), tx: x, ty: y, moving: false, walk: g.rng.range(0, 1),
-    speed: def.speed * g.rng.range(0.92, 1.08) * (traits.includes('swift') ? 1.35 : 1), burn: 0, burnT: 0, bleed: 0, bleedT: 0, rot: 0, rotT: 0, oil: 0, slow: 0, root: 0, mark: 0, guard: 0,
-    pack: 0, homeX: x, homeY: y, k: 0, z: def.ai === 'fly' && kind === 'crow' ? 26 : 0, hidden: false, dmgK: foeDmg(L) * [1, 1.2, 1.4, 0.8][rank], moveDir: 0, scale: (def.scale ?? 1) * big, tint: g.rng.int(0, 5), immune: 0, leash: 700, away: 0, tgt: null,
+    poise: 0, poiseMax: def.poise * [1, 1.7, 2.6, 1][rank], stop: 0, hitT: 0, hitDir: 0, deadT: 0, cds: {}, think: rng.range(0, 0.3), tx: x, ty: y, moving: false, walk: rng.range(0, 1),
+    speed: def.speed * rng.range(0.92, 1.08) * (traits.includes('swift') ? 1.35 : 1), burn: 0, burnT: 0, bleed: 0, bleedT: 0, rot: 0, rotT: 0, oil: 0, slow: 0, root: 0, mark: 0, guard: 0,
+    pack: 0, homeX: x, homeY: y, k: 0, z: def.ai === 'fly' && kind === 'crow' ? 26 : 0, hidden: false, dmgK: foeDmg(L) * [1, 1.2, 1.4, 0.8][rank], moveDir: 0, scale: (def.scale ?? 1) * big, tint: rng.int(0, 5), immune: 0, leash: 700, away: 0, tgt: null,
   };
   f.poise = f.poiseMax;
   if (rank === 2) {
     // 「石の耳削ぎの…」のように修飾を重ねず、獣や遺された道具に人名を付けない。
     const beast = ['rat', 'hand', 'leech', 'stilt', 'kite', 'boglight', 'organ', 'dog', 'crow', 'worm', 'beetle', 'bell', 'horse', 'tree'];
-    const name = beast.includes(kind) ? def.name : g.rng.pick(NAMES);
+    const name = beast.includes(kind) ? def.name : rng.pick(NAMES);
     f.name = kind === 'cart' ? '最後の荷車' : kind === 'armor' ? '首のない近衛' : name;
   }
   if (o.boss) { f.boss = o.boss; f.name = BOSSES[o.boss].title; f.traits = []; }
@@ -56,12 +58,13 @@ function go(g: Game, f: Foe, dx: number, dy: number): void {
 
 export function wakePack(g: Game, f: Foe): void {
   if (f.state !== 'sleep') return;
+  delete f.waiting;
   f.state = 'chase'; f.think = 0;
   // 主は討伐した時に初めて、その持ち物を鍛冶場で再現できる。
   if (!f.boss) g.flags[`known:${f.kind}`] = 1;
   g.fx({ k: 'notice', x: f.x, y: f.y, id: f.id });
   if (f.boss) awaken(g, f);
-  if (f.pack) for (const q of g.foes) if (q.pack === f.pack && q.state === 'sleep') {
+  if (f.pack) for (const q of g.foes) if (q.pack === f.pack && !q.waiting && q.state === 'sleep') {
     q.state = 'chase'; q.think = g.rng.range(0, 0.35);
     if (q.boss) awaken(g, q); else g.flags[`known:${q.kind}`] = 1;
   }
@@ -155,10 +158,10 @@ export function updateFoes(g: Game, dt: number): void {
         f.moving = walk > 0.02; f.pose = f.moving ? 'walk' : 'idle';
         const d = hypot(h.x - f.x, h.y - f.y);
         // 葬列の後ろは死角。音が立つまでは前しか見ない。
-        if (h.dead <= 0 && d < 203 && (d < 49 || Math.cos(p.heading - Math.atan2(h.y - f.y, h.x - f.x)) > 0.22) && zone.sees(f.x, f.y, h.x, h.y)) wakePack(g, f);
+        if (!f.waiting && h.dead <= 0 && d < 203 && (d < 49 || Math.cos(p.heading - Math.atan2(h.y - f.y, h.x - f.x)) > 0.22) && zone.sees(f.x, f.y, h.x, h.y)) wakePack(g, f);
         continue;
       }
-      if ((f.think -= dt) > 0) continue;
+      if (f.waiting || (f.think -= dt) > 0) continue;
       f.think = 0.2;
       const d = hypot(h.x - f.x, h.y - f.y);
       if (h.dead <= 0 && (!(f.cds.unseen > 0) || d < 37) && d < (f.boss ? 230 : GIANTS[f.kind] ? 274 : 215) && zone.sees(f.x, f.y, h.x, h.y)) wakePack(g, f);

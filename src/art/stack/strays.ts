@@ -57,10 +57,12 @@ export const STRAYS: Record<string, BossArt> = {
   }),
   pavise: upright(24, 39, ['attack', 'kneel'], (m, p, f) => {
     const reload = p === 'kneel', aim = p === 'attack', s = Math.sin(beat(p, f));
+    const pull = reload ? [0,0.39,0.74,1][f] : 0;
     const g = stand(p, f, {
-      drop: reload ? 5.8 : aim ? 1.1 : 0.42, lean: reload ? 0.34 : aim ? 0.17 : 0.07, kneel: reload,
-      handR: [-5, reload ? 6.2 : aim ? 5.4 : 4.2, reload ? 11 + action(p, f) * 3 : aim ? 25 - (f === 2 ? 2 : 0) : 18 + s],
-      handL: [3, 6.5, reload ? 12 : 17.5], nod: reload ? 0.55 : -0.1,
+      drop: reload ? 6.8-2.5*pull : aim ? 1.1 : 0.42, lean: reload ? 0.45-0.3*pull : aim ? 0.17 : 0.07, kneel: reload,
+      handR: [-5, reload ? 6.2 : aim ? 5.4 : 4.2, reload ? 12+4*pull : aim ? 25 - (f === 2 ? 2 : 0) : 18 + s],
+      handL: reload ? [-2+1.8*Math.cos(f*2), 8-pull*2, 11+5*pull+2*Math.sin(2*f)] : [3,6.5,17.5],
+      twist: reload ? Math.sin(f*2)*0.18:0, nod: reload ? 0.52-0.36*pull : -0.1,
     });
     const b = worker(m, g, C.Iron, C.Leather, C.Grey, 6.54, 10);
     arms(b, C.Steel, C.Iron, C.Leather); skull(b, p, C.Iron);
@@ -75,12 +77,18 @@ export const STRAYS: Record<string, BossArt> = {
       return u < 1.13 || Math.abs(h - 14) < 1.16 ? C.Wax : u > 4 ? C.Leather : C.Blood;
     });
     buckle(m, L, [x, y + 1.2, z + 14], 2);
-    const axis = g.handR, end = add(axis, [0, 9.2, aim ? 0.46 : 6.4]);
+    const axis = g.handR, end = add(axis, [0, reload ? 6+2*pull:9.2, reload ? -8.6+pull*7.7:aim ? 0.46 : 6.4]);
+    if (reload) {
+      const hub=add(axis,[2,0,0]);
+      m.cap(R,axis,hub,1.68,C.Iron);
+      m.cap(R,hub,g.handL,0.85,C.Edge,true);
+    }
     m.cap(R, add(axis, [0, -4.7, -0.5]), end, 1.21, C.Sap);
     for (const side of [-1, 1]) {
       const edge = add(end, [side * 6.8, -2.45, -0.55]);
       m.cap(R, end, edge, 0.94, C.Iron);
-      m.cap(R, edge, aim && f < 2 ? axis : end, 0.48, C.Wax, true);
+      const hook:V3=reload ? [axis[0],end[1]+(axis[1]-end[1])*pull,end[2]+(axis[2]-end[2])*pull] : aim && f < 2 ? axis : end;
+      m.cap(R, edge, hook, 0.48, C.Wax, true);
     }
   }),
   coal: upright(25, 43, ['heave', 'bash'], (m, p, f) => {

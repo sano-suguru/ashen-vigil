@@ -33,7 +33,9 @@ import { planHorde, pressed, resolveAway, startHorde, updateHorde, type DefenseR
 import { buildZone, WORLD, LANDS } from './places';
 import { useSpot, usablePortal, onZoneEnter, rewardHorde, onBossDead, spotShown } from './spots';
 import { mechOf, type Mech } from './mechanisms';
-import { dropUnique, prize } from './death';
+import { dropUnique } from './death';
+import { claim, Company, type Departure } from './passages/company';
+import { farmParty } from './passages/farm';
 import { ORIGINS, type OriginId } from './origins';
 
 const hypot = hypot_;
@@ -71,6 +73,8 @@ export class Game {
   /** 始めたゲームで分かった事・開けた物・倒した主。 */
   flags: Record<string, number> = {};
   sighting: Sighting | null = null;
+  company?: Company;
+  departures: Departure[] = [];
   /** 同時に倒れた「眠らぬ」が全員起きるまで、群れの番と報酬を保留する。 */
   waking = new Map<number, number>();
   /** 群れを片付けた日：区画 → 群れの番号 → 日。 */
@@ -227,6 +231,7 @@ export class Game {
     const z = this.zone, done = this.cleared[z.id] ?? {}, post = z.marks.get('post');
     // 落とされた前哨には、番のいなかった所にも敵が居座る。
     if (post && this.flags[`post:${z.id}`] === 2 && !z.packs.some((p) => p.guard === `post:${z.id}`)) z.packs.push({ x: post.x, y: post.y + 20, r: 60, guard: `post:${z.id}`, foes: z.packs.filter((p) => !p.boss && !p.guard && p.foes.length > 2)[0]?.foes ?? ['zombie', 'zombie', 'zombie'] });
+    this.company=undefined; this.departures=[];
     this.sighting = passing(this, done, REPOP_DAYS);
     z.packs.forEach((p, i) => {
       const day = done[i];
@@ -234,13 +239,25 @@ export class Game {
       if (p.wake) return;
       // 灯した前哨のまわりには戻らない。門から着いた途端に囲まれると、前哨の意味がない。
       if (post && !p.boss && this.flags[`post:${z.id}`] === 1 && (p.guard === `post:${z.id}` || !p.guard && hypot(p.x - post.x, p.y - post.y) < 320 + p.r)) return;
-      this.spawnPack(i);
+      const group = this.spawnPack(i);
+      if (this.sighting?.index === i && group.length === this.sighting.group.party.length+1) {
+        const c = this.company = new Company(this,this.sighting,group);
+        c.rule = farmParty(this,c);
+      }
     });
   }
   /** 群れを置く。wake を渡すと、起きた状態で地から出る。 */
   spawnPack(i: number, up = false): Foe[] {
     const z = this.zone, p = z.packs[i], out: Foe[] = [], lv = this.zoneLevel();
     const kinds = returned(this, i, p), passage = this.sighting?.index === i;
+    // 出直しても同じ相手と戦えるよう、道中の敵の特性は戦闘や戦利品の乱数から分ける。
+    const when = passage ? this.day : this.cleared[z.id]?.[i] ?? 0;
+    const rng = p.boss ? this.rng : new Rng(z.seed ^ Math.imul(i+1, 0x9e3779b1) ^ Math.imul(when + this.depth*13, 0x73291037));
+    const first = z.id === 'field' && this.day === 1 && !this.depth;
+    const verge = first && !passage && !p.rank && Math.hypot(p.x-z.mark('in').x,p.y-z.mark('in').y) < 820;
+    // 最初の畑の群れには特性二つの敵を混ぜない。足跡の隊長と納屋の番には印を一つ。
+    const lead = p.boss ? 0 : passage ? (!first && rng.chance(0.2) ? 2 : 1)
+      : p.rank ?? (rng.chance(0.12) ? 1 : !verge && rng.chance(0.03) ? 2 : 0);
     kinds.forEach((k, j) => {
       const a = (j / kinds.length) * 6.283 + 0.4, d = kinds.length === 1 ? 0 : p.r * (0.45 + 0.55 * ((j * 7) % 5) / 4);
       const at = z.near(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, 5);
@@ -248,8 +265,8 @@ export class Game {
       if (!q) return;
       // 呼び旗と根の心は近くの一団を支える仕掛け。旗に「再起」や兵士の通り名は付かない。
       const fixed = k === 'rootheart' || k === 'boneflag';
-      const lead = passage && !j ? (this.rng.chance(0.2) ? 2 : 1) : j === 0 && !p.boss ? p.rank ?? (this.rng.chance(0.11) ? 1 : this.rng.chance(0.03) ? 2 : 0) : 0;
-      const f = makeFoe(this, k, q.x, q.y, lv, p.boss ? { boss: p.boss } : GIANTS[k] || fixed ? {} : { rank: lead || (this.rng.chance(0.03) ? 1 : 0) });
+      const rank = j === 0 ? lead : !verge && !(first && passage) && rng.chance(0.03) ? 1 : 0;
+      const f = makeFoe(this, k, q.x, q.y, lv, p.boss ? { boss: p.boss } : { rank: GIANTS[k] || fixed ? 0 : rank, rng });
       f.pack = i + 1;
       if (fixed && p.guard) f.tint = Number(p.guard.slice(-1));
       if (p.boss) f.hp = this.bossFull(f);
@@ -300,6 +317,8 @@ export class Game {
     this.mech?.tick?.(this, dt);
     for (const f of this.baitFlow.values()) if (f.busy) f.step(this.zone, 1800);
     tickHunts(this);
+    this.company?.tick(this,dt);
+    if (this.departures.length) this.departures=this.departures.filter(d=>d.step(this,dt));
     updateFoes(this, dt);
     this.updateAllies(dt);
     this.updateShots(dt);
@@ -479,7 +498,8 @@ export class Game {
           const power = (s.returning && s.back ? 0.5 : 1) * (s.relay ? 0.75 ** (2 - Math.min(2, s.chain)) : 1);
           const hit = power !== 1 ? { ...s.hit, dmg: s.hit.dmg * power } : s.hit;
           if (s.look === 'arrow' || s.look === 'greatarrow') hit.bowshot = Math.atan2(s.vy, s.vx);
-          hitFoe(this, f, weak ? openJoint(this, f, hit) : hit, px, py);
+          const landed = hitFoe(this, f, weak ? openJoint(this, f, hit) : hit, px, py);
+          if (landed && f.hp>0 && this.company?.rule?.shot && this.company.group.includes(f)) this.company.rule.shot(this,f,s);
           if (s.drill) s.hit.push = Math.min(420, (s.hit.push ?? 0) + 65);
           if (s.split) fracture(this, s, Math.atan2(s.vy, s.vx));
           if (s.chain > 0) { const n = this.nearest(s.x, s.y, 200, s.seen); if (n) { s.chain--; const v = hypot(s.vx, s.vy), a = Math.atan2(n.y - s.y, n.x - s.x); s.vx = Math.cos(a) * v; s.vy = Math.sin(a) * v; s.life = Math.max(s.life, s.t + 0.55); end = false; break; } }
@@ -920,17 +940,13 @@ export class Game {
   onFoeDead(f: Foe): void {
     this.mech?.dead?.(this, f);
     if (f.hunt) huntDown(this, f);
+    if (this.company?.group.includes(f)) this.company.rule?.fall?.(this,f);
     if (f.rank === 3 && f.boss) { this.tally.bosses++; onBossDead(this, f); this.boss = null; for (const q of this.foes) if (q !== f && q.pack === f.pack && q.state !== 'dead') { q.hp = 0; q.state = 'dead'; this.fx({ k: 'vanish', x: q.x, y: q.y }); } this.patches = this.patches.filter((p) => p.team !== 'foe'); this.tells = []; }
     if (f.rank === 2 && !f.horde) { const q = { x: f.x, y: f.y, n: f.level }; (this.named[this.zone.id] ??= []).push(q); this.drops.push({ id: this.nextId(), ...q, t: 0, key: 'remains' }); }
     if (f.pack && !f.horde && !this.waking.has(f.pack) && !this.foes.some((q) => q !== f && q.pack === f.pack && q.state !== 'dead' && !q.noLoot)) {
       const i = f.pack - 1, p = this.zone.packs[i];
       (this.cleared[this.zone.id] ??= {})[i] = this.day;
-      if (this.sighting?.index === i) {
-        const q = this.sighting.group;
-        this.dropItem(f.x, f.y, prize(this, f.level, q.find));
-        this.dropMat(f.x, f.y, q.mat, 12 + Math.floor(f.level * 0.7));
-        this.sighting = null;
-      }
+      if (this.sighting?.index === i) claim(this,this.sighting,f,f.level);
       if (p?.guard) {
         this.flags[`won:${p.guard}`] = 1;
         this.fx({ k: 'guarddown', x: f.x, y: f.y, text: p.guard });
