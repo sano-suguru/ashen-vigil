@@ -744,7 +744,10 @@ export class Game {
     const h = this.hero;
     // 最後の一撃で硝子の護りが即座に付いても、先に割れた祈りの一撃を握りつぶさない。
     if (h.ward <= 0) this.breakWard();
-    this.works.glass = art === 'panes' ? 1 : 0; h.ward = Math.max(h.ward, n); h.wardT = Math.max(h.wardT, dur); this.fx({ k: 'wardup', ...(art ? { art } : {}), x: h.x, y: h.y });
+    this.works.glass = art === 'panes' ? 1 : 0;
+    this.works.tallow = art === 'tallow' ? n : 0;
+    h.ward = Math.max(h.ward, n); h.wardT = Math.max(h.wardT, dur);
+    this.fx({ k: 'wardup', ...(art ? { art } : {}), x: h.x, y: h.y });
   }
   /** 一歩も動かない時も、足の沈みと次の一歩の速さは移った先の水深で決まる。 */
   placeHero(p: { x: number; y: number }): void {

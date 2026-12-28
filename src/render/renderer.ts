@@ -1,6 +1,6 @@
 import { fireHeight, fixturePose } from './fixtures';
 import type { Block } from './numbers';
-import { castOff, planted } from './garments';
+import { castOff, planted, candleGuard } from './garments';
 import { filamentEye, guardPoint, bellCord, liveCoals, firesteel, lastBreath, heels, spur } from './tokens';
 import { pursuitStep } from '../game/weapon-tech';
 import { LifeBars } from './life';
@@ -1039,7 +1039,13 @@ export class Renderer {
     } });
     if (spines && g.flag('v.spines')) out.push({ key: key - 0.4, draw: () => this.stamp(quills(spines, this.cam.angle + h.aim), h.x, h.y, h.z) });
     if (lamp && g.flag('v.rearguard')) out.push({ key: key + 0.45, draw: () => this.stamp(watchlight(lamp), h.x, h.y, h.z) });
-    if (h.ward > 0 && !this.fx.plays.some((p) => p.id === 'aegis' || p.id === 'panes')) for (const s of [-1, 1]) out.push({ key: key + s * 0.6, draw: () => this.stamp((g.works.glass ? glassCel : wardCel)(s > 0, f), h.x, h.y, h.z) });
+    if (h.ward>0 && !this.fx.plays.some(p=>p.id==='aegis' || p.id==='panes' || p.id==='tallow')) {
+      const {tallow,glass}=g.works;
+      for (const s of [-1,1]) out.push({ key:key+s*0.6, draw:()=>{
+        const frame = tallow ? candleGuard(s>0,f,Math.min(h.ward/tallow,h.wardT*1.5)) : (glass?glassCel:wardCel)(s>0,f);
+        this.stamp(frame,h.x,h.y,h.z);
+      } });
+    }
     if (Object.keys(g.toggles).length) out.push({ key: key + 0.5, draw: () => this.stamp(hemCel(f), h.x, h.y, h.z) });
   }
   /** 残る物のうち、人の背丈にかかる絵：炎・煙・据えた鐘。奥行きの順に並べる。 */

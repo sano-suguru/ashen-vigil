@@ -65,9 +65,15 @@ export function beginCast(g: Game, s: Skill, base: Params): Params {
     w.echoIndex = index; g.buff('echo', 2);
   }
   h.cds['v.radius'] = 3; h.cds['v.load'] = 1;
-  if (on(g, 'gravewax') && !['raise', 'corpseburst'].includes(s.id) && !(h.cds['v.gravewax'] > 0)) {
-    const b = g.corpses(h.x, h.y, 42)[0];
-    if (b) { g.takeCorpse(b); h.cds['v.gravewax'] = 3; g.ward(g.stats.hp * 0.17, 5); }
+  // 衣を保つための骸は他の技を使っても温存する。祈りで上書きされる短い護りも要らない。
+  if (on(g,'gravewax') && affects(s,'gravewax',g) && !(h.cds['v.gravewax']>0) &&
+    h.ward<g.stats.hp*0.17 && g.toggles.shroud?.hp!==0) {
+    const b = g.corpses(h.x,h.y,42).find(q=>freeFraction(g,h.x,h.y,q.x-h.x,q.y-h.y,true)===1);
+    if (b) {
+      g.takeCorpse(b); h.cds['v.gravewax'] = 3;
+      g.fx({ k:'votive', art:'wick', x:b.x, y:b.y, a:Math.atan2(h.y-b.y,h.x-b.x), r:hypot(h.x-b.x,h.y-b.y) });
+      g.ward(g.stats.hp*0.17,5,'tallow');
+    }
   }
   if (on(g, 'bellrope') && s.cd >= 1) {
     w.ringX = h.x; w.ringY = h.y; w.ringIndex = index; w.ringOut = 0;
@@ -271,7 +277,7 @@ export function fallen(g: Game, a: Ally): void {
 }
 
 /** 技の詳細で表示する対象。通常攻撃だけの細工を技の強化と誤認させない。 */
-export function affects(s: Skill, id: string): boolean {
+export function affects(s: Skill, id: string, g?: Game): boolean {
   switch (id) {
     case 'hallow': return s.fam === 'prayer' ? direct(s) && s.type === 'holy' : !['fire', 'taint'].includes(s.fam);
     case 'flame': case 'blight': return !['fire', 'taint', 'prayer'].includes(s.fam);
@@ -288,7 +294,7 @@ export function affects(s: Skill, id: string): boolean {
     case 'pawned': return s.cost > 0;
     case 'tally': return true;
     case 'bellrope': return s.cd >= 1;
-    case 'gravewax': return s.id !== 'raise' && s.id !== 'corpseburst';
+    case 'gravewax': return s.id !== 'raise' && s.id !== 'corpseburst' && s.id !== 'aegis' && !(s.id === 'shroud' && g?.flag('shroudEats'));
     case 'belfry': case 'piledriver': return true;
     default: return false;
   }

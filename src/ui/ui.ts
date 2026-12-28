@@ -685,7 +685,7 @@ export class Ui {
         if (!it) continue;
         const u = it.unique ? UNIQUES[it.unique] : null;
         const special = u?.skill === s.id && !shown.has(u.name);
-        const effects = it.virtues.filter(id => !shown.has(id) && affects(s, id));
+        const effects = it.virtues.filter(id => !shown.has(id) && affects(s, id, g));
         if (!special && !effects.length) continue;
         side.append(itemLabel(it));
         if (special) {

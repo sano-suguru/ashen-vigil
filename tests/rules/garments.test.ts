@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
-import { arena, foe, run, wear } from '../helpers/game';
+import { arena, foe, run, wear, learn } from '../helpers/game';
 import { GATED, SOLID, WALLED, WATERY } from '../../src/world/zone';
-import { hurtHero } from '../../src/game/combat';
+import { hurtHero, kill } from '../../src/game/combat';
 import type { Game } from '../../src/game/game';
 
 const dummy = { still:true, hp:5000 };
@@ -158,5 +158,68 @@ test('走って受けた時、時間切れ、脱いだ鎧、別の土地に勢�
     run(g,9,i=>({mx:1,dodge:mode==='dodge' && !i}));
     expect(f.hp<f.max,mode).toBe(mode==='gate');
     expect(g.takeFx().some(e=>e.art==='shoulder'),mode).toBe(['wall','gate','fence'].includes(mode));
+  }
+});
+
+function withWax(skill:string) {
+  const g=arena();
+  g.level=24;
+  wear(g,'helm','head',{ virtues:['gravewax'] });
+  learn(g,skill);
+  kill(g,foe(g,'zombie',30,0,dummy),{type:'cut',dmg:6000},0);
+  run(g,19);
+  expect(g.bodies.length).toBe(1);
+  return g;
+}
+
+test('骸の護りは柵越しの骸を崩さない。手が届く骸を選び、護りが強ければ再使用も保留',()=>{
+  for (const mat of [SOLID,WALLED,WATERY,GATED]) {
+    const g=withWax('smite'), h=g.hero;
+    across(g,mat);
+    kill(g,foe(g,'zombie',-37,0,dummy),{type:'cut',dmg:6000},0);
+    run(g,18);
+    run(g,2,{skills:1});
+    expect(g.bodies.map(b=>b.x-h.x)).toEqual([mat===GATED?-37:30]);
+    expect(h.ward).toBeCloseTo(g.stats.hp*0.17);
+    const fx=g.takeFx();
+    expect(fx.find(e=>e.art==='wick')?.x).toBe(h.x+(mat===GATED?30:-37));
+    expect(fx.some(e=>e.art==='tallow')).toBe(true);
+    run(g,210); h.cds.smite=0; h.spirit=g.stats.spirit;
+    g.ward(g.stats.hp*0.3,8,'panes');
+    run(g,2,{skills:1});
+    expect(h.act?.skill).toBe('smite');
+    expect(g.bodies.length).toBe(1);
+    expect(g.works.glass).toBe(1);
+    expect(h.cds['v.gravewax']>0).toBe(false);
+  }
+});
+
+test('骸を使う技や護りの祈りと競合しない。棺覆いを着ている間は別の技を挟んでも衣に回せる',()=>{
+  for (const id of ['raise','corpseburst','aegis','shroud']) {
+    const g=withWax(id), h=g.hero;
+    if (id==='shroud') {
+      wear(g,'robe','body',{unique:'pall'});
+      learn(g,'smite',1);
+    }
+    run(g,2,{skills:1});
+    expect(h.act?.skill).toBe(id);
+    expect(h.ward).toBe(0);
+    expect(g.bodies).toHaveLength(1);
+    expect(g.takeFx().some(e=>e.art==='wick')).toBe(false);
+    run(g,29);
+    if (id==='aegis') {
+      expect(h.ward).toBeGreaterThan(g.stats.hp*0.17);
+      expect(g.bodies).toHaveLength(1);
+    }
+    if (id==='shroud') {
+      expect(g.toggles.shroud?.hp).toBe(0);
+      run(g,2,{skills:2});
+      expect(h.act?.skill).toBe('smite');
+      expect(h.ward).toBe(0);
+      expect(g.bodies).toHaveLength(1);
+      run(g,70);
+      expect(g.bodies).toHaveLength(0);
+      expect(g.toggles.shroud?.hp).toBe(0);
+    }
   }
 });

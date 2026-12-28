@@ -71,7 +71,53 @@ export function planted(impulse:number): Cel | null {
   });
 }
 
+// 残る護りの厚みだけ蝋を残す。時間切れの間際には両側の灯が一緒に小さくなる。
+export function candleGuard(front:boolean,frame:number,left:number): Cel | null {
+  const size=Math.ceil(Math.min(1,left)*3), f=frame%9;
+  return cel(`candle-guard|${front}|${size}|${f}`,()=>{
+    const s=new Sheet(0,29,32);
+    for (const b of [-1,1]) {
+      const x=b*(front?12:18), y=front?12:-7, h=(front?3:12)+size*2.3;
+      const p:P3=[x,y,h], q:P3=[x,y,1];
+      s.line(q,p,tar,5.4,4.7);
+      s.line(q,p,0xb58553,3.6,2.9);
+      s.line([x+0.6,y,h-3],p,0xfce6b5,1.2,2.4);
+      const t:P3=[x+Math.sin(f*tau/9+b)*2,y,h+3+size*1.35+Math.sin(f*tau/3+b)];
+      s.line(p,t,0xe55717,4.3,0.8);
+      s.line(p,t,0xffd164,2.2,0.7);
+      s.put([x,y,h+1.8],0xffefd5,0.4,1.8,2);
+    }
+    return s;
+  });
+}
+
 export const GARMENTS: Record<string,Strike> = {
+  // 先に蝋の雫が消えた骸を離れ、それから足元で一対ずつ芯が燃え上がる。
+  wick: { n:6, fps:19, turn:16, reach:r=>r+8, up:29, air(s,f,r) {
+    for (let i=-1; i<2; i++) {
+      const u=Math.max(0,Math.min(1,(f-i*0.6)/5));
+      const x=u*u*r, y=i*(3+Math.sin(Math.PI*u)*4);
+      const p:P3=[x,y,2+10*u+11*Math.sin(Math.PI*u)];
+      s.line(p,[x-5*u,y,3+u*10],0x704123,2.8,0.5);
+      s.put(p,0xffca6c,0.36,3,3);
+      if (!i) s.put([x,y,p[2]+2],0xffffcb,0.43,2,2);
+    }
+  } },
+  tallow: { n:10, fps:20, turn:1, reach:()=>31, up:33, front:10, air(s,f) {
+    for (const side of [-1,1]) for (const i of [-1,0,1]) {
+      const t=f-i-1;
+      if (t<0 || t>=8) continue;
+      const x=side*(19-i*i*5), y=3+i*11, h=4+(1-i)*3+Math.min(4,t)*2;
+      const stem:P3=[x,y,h], base:P3=[x,y,Math.max(0,t-4)*2];
+      s.line(base,stem,tar,6,5);
+      s.line(base,stem,0xd29f5d,4,3);
+      s.line([x+1,y,h-4],stem,0xffeec7,2,3);
+      const tip:P3=[x+Math.sin(t*1.7+i)*2,y+1,h+4+Math.sin(0.5*t)*6];
+      s.line(stem,tip,0xc45e14,6-t*0.55,0.7);
+      s.line([x,y,h+1],tip,0xffcd58,4-t*0.4,0.4);
+      s.put([x,y,h+3],0xfff6c9,0.31,2,3);
+    }
+  } },
   shoulder: { n:7, fps:21, turn:16, reach:r=>r+14, up:40, ground(s,f,r) {
     for (const j of [-1,1]) {
       const x = Math.min(1,0.28+0.22*f)*(r-8);
