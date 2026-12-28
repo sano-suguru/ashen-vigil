@@ -4,6 +4,7 @@ import { GIANTS } from '../game/giants';
 import { nextRoads } from '../game/hordes';
 import { HUNTS, type Hunt } from '../game/hunts';
 import { openHunts } from '../game/hunting';
+import { MAP_SIDE as N } from '../game/survey';
 import { GRID_W, WORLD_W } from '../game/constants';
 import { FREE, SOLID, SHUT, WATERY } from '../world/zone';
 import { G_BRIDGE, G_OLDROAD, G_PAVE, G_ROAD } from '../world/surface';
@@ -67,29 +68,26 @@ function ink(z: Zone, gx: number, gy: number, ox: number, oy: number, d: number,
   return n === WATERY ? (hatch ? 0x5c8496 : 0x36525f) : n === SOLID ? (edge ? 0x9a8c72 : hatch ? 0x35302a : 0x262220) : n === SHUT ? 0x9a4a2c : n !== FREE ? 0xa87c4c : road ? 0xa8966c : 0x5e5644;
 }
 
-const N = 256, S = GRID_W / N, SEE = 25;
+const S = GRID_W / N;
 export class MapView {
   private base = document.createElement('canvas');
   private seenImg = document.createElement('canvas');
-  private seen: Uint8Array = new Uint8Array(N * N);
+  private seen: Readonly<Uint8Array> = new Uint8Array(0);
   private stamp = -1;
   private nav = -1;
-  private at = -1;
-  /** 区画ごとに見た所（始めたゲームの間だけ覚える）。 */
-  private memo = new Map<string, Uint8Array>();
+  private surveyStamp = -1;
   readonly mini = document.createElement('canvas');
   constructor() { for (const c of [this.base, this.seenImg]) c.width = c.height = N; this.mini.className = 'mini'; this.mini.width = this.mini.height = 92; }
-  forget(): void { this.memo.clear(); this.stamp = -1; }
+  forget(): void { this.stamp = this.surveyStamp = -1; }
 
   update(g: Game): void {
     const z = g.zone;
-    if (this.stamp !== g.zoneStamp) { this.stamp = g.zoneStamp; this.nav = -1; this.at = -1; this.seen = this.memo.get(z.id) ?? new Uint8Array(N * N); this.memo.set(z.id, this.seen); if (z.id === 'home') this.seen.fill(1); this.fog(); }
+    if (this.stamp !== g.zoneStamp) { this.stamp = g.zoneStamp; this.nav = -1; }
     if (this.nav !== z.navStamp) { this.nav = z.navStamp; this.paint(g); }
-    const k = N / WORLD_W, cx = Math.floor(g.hero.x * k), cy = Math.floor(g.hero.y * k), at = cx + cy * N;
-    if (at !== this.at) {
-      this.at = at; let fresh = false;
-      for (let y = Math.max(0, cy - SEE); y <= Math.min(N - 1, cy + SEE); y++) for (let x = Math.max(0, cx - SEE); x <= Math.min(N - 1, cx + SEE); x++) if ((x - cx) ** 2 + (y - cy) ** 2 < SEE * SEE && !this.seen[x + y * N]) { this.seen[x + y * N] = 1; fresh = true; }
-      if (fresh) this.fog();
+    if (this.surveyStamp !== g.survey.stamp) {
+      this.surveyStamp = g.survey.stamp;
+      this.seen = g.survey.seen;
+      this.fog();
     }
     this.draw(g, this.mini, 46, false);
   }

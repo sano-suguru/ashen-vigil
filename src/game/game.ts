@@ -1,3 +1,4 @@
+import { Survey } from './survey';
 import { debrisOf } from './breakage';
 import { passing, returned, type Sighting } from './roam';
 import { advanceWatch, lampAt, moveWatch } from './rites';
@@ -45,7 +46,7 @@ import { ORIGINS, type OriginId } from './origins';
 
 const hypot = hypot_;
 /** セーブの形が変わったら 1 上げる（開発中は、違う版のセーブを捨てる）。 */
-export const SAVE_VERSION = 204;
+export const SAVE_VERSION = 205;
 const BIN = 64, BW = Math.ceil(WORLD_W / BIN), BH = Math.ceil(WORLD_H / BIN);
 // 同じ組を二度押さないため、右・左下・下・右下だけをこの順に見る。
 const NEXT_BIN = [1,BW-1,BW,BW+1];
@@ -75,6 +76,7 @@ export class Game {
   named: Record<string, { x: number; y: number; n: number }[]> = {};
   origin: OriginId;
 
+  survey = new Survey();
   zone!: Zone;
   homeZone: Zone | null = null;
   /** 始めたゲームで分かった事・開けた物・倒した主。 */
@@ -338,6 +340,7 @@ export class Game {
     if (this.zone === this.homeZone) { updateBase(this, dt); updateHorde(this, dt); }
     this.updateDrops(dt);
     this.updateUse(it, dt);
+    this.survey.visit(this.zone.id, h.x, h.y);
     if (this.foes.some((f) => f.state === 'dead')) this.foes = this.foes.filter((f) => f.state !== 'dead');
   }
 
@@ -716,6 +719,7 @@ export class Game {
   placeHero(p: { x: number; y: number }): void {
     const h = this.hero;
     h.x = p.x; h.y = p.y; h.wet = this.zone.wade(p.x, p.y);
+    this.survey.visit(this.zone.id, p.x, p.y);
   }
   heroMove(dx: number, dy: number): void {
     if (this.mechState.aboard) return;
