@@ -1015,8 +1015,8 @@ export class Renderer {
       this.stamp(bellCord(!!w.ringOut, cam.angle), w.ringX, w.ringY, 0, Math.min(0.84, b.bellrope*2));
     if (b.kindled > 0 && g.flag('v.brand'))
       this.stamp(liveCoals(time), w.kindX, w.kindY, 0, Math.min(1, b.kindled*3));
-    if (b.glow > 0 && g.flag('v.exchange'))
-      this.stamp(lastBreath(time), w.glowX, w.glowY, 0, Math.min(1, b.glow*2.5));
+    if (g.wisps.length && g.flag('v.exchange')) for (const p of g.wisps)
+      this.stamp(lastBreath(time - p.t*0.08), p.x, p.y, 0, Math.min(1, p.t*2.5));
     if (b.rewind > 0 && g.flag('v.rewind') && Math.hypot(w.rewindX-h.x,w.rewindY-h.y)<165)
       this.stamp(heels(cam.angle + (w.rewindDir ?? 0)), w.rewindX, w.rewindY, 0, Math.min(1, b.rewind*5));
     for (const k in g.toggles) this.stamp(shroudCel(g.toggles[k].r, Math.floor(time * 8)), g.hero.x, g.hero.y);

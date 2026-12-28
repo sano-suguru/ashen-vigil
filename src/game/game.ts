@@ -6,6 +6,7 @@ import { advanceWatch, sideLamps, lampAt, LAMP_RADIUS, moveWatch } from './rites
 import { advanceBell, chimeHit, ringBell } from './chimes';
 import { Relics } from './relics';
 import { switchWeapon } from './learn';
+import { canShare, shareDose } from './warband';
 import { fallen } from './accessories';
 // 遊びの状態のすべてと、一更新の順番。描画・UI・音は、ここを読むだけにする。
 // 同じシードと同じ操作なら同じ結果になる：乱数は rng、時刻は update の回数だけから進む。
@@ -142,6 +143,7 @@ export class Game {
   onWardBreak: (() => void) | null = null;
   /** 特別な効果が数えている物（倒した数、立ち止まった秒、賞金首）。保存しない。 */
   works: Record<string, number> = {};
+  wisps: { x:number; y:number; t:number }[] = [];
   shocks: { x: number; y: number }[] = [];
 
   horde: Horde | null = null;
@@ -224,8 +226,8 @@ export class Game {
     for (const d of this.drops) { if (d.item) this.addItem(d.item); }
     this.foes = []; this.allies = []; this.shots = []; this.patches = []; this.tells = []; this.drops = []; this.bodies = []; this.traps = []; this.kegs = []; this.lobs = []; this.orbs = []; this.relics = new Relics(); this.wires = []; this.hitches = []; this.stuck = []; this.queue = []; this.spans = [];
     this.waking.clear(); this.errands.clear();
-    this.toggles = {}; this.parry = null; this.onWardBreak = null; this.works = {}; this.shocks = []; this.braced = undefined; this.boss = null; this.near = null; this.recall = 0;
-    for (const k of ['glow', 'stitch', 'bellrope', 'kindled', 'rewind', 'conduit', 'emberTrail', 'echo']) delete h.buffs[k];
+    this.toggles = {}; this.parry = null; this.onWardBreak = null; this.works = {}; this.wisps = []; this.shocks = []; this.braced = undefined; this.boss = null; this.near = null; this.recall = 0;
+    for (const k of ['stitch', 'bellrope', 'kindled', 'rewind', 'conduit', 'emberTrail', 'echo']) delete h.buffs[k];
     this.heroFlow.reset(); this.hordeFlow.reset(); this.baitFlow.clear();
     for (const k of this.used) this.bins[k].length = 0;
     this.used.length = 0;
@@ -817,6 +819,7 @@ export class Game {
   }
   heroDown(f: Foe | null): void {
     const h = this.hero;
+    this.wisps = [];
     h.hp = 0; h.dead = 3; h.combo = h.comboT = 0; h.act = null; this.tally.deaths++; this.toggles = {}; h.wx = h.wy = 0;
     const n = Object.values(this.bag).reduce((a, b) => a + b, 0);
     // 素材だけを、倒れた所に落とす。取りに戻る前にまた倒れたら、前の分は失われる。
@@ -840,14 +843,15 @@ export class Game {
   }
   drink(): void {
     const h = this.hero;
-    if (h.flasks <= 0 || h.hp >= this.stats.hp - 1) { this.fx({ k: 'deny', x: h.x, y: h.y, text: h.flasks <= 0 ? 'flask' : 'full' }); return; }
+    const sharing = h.hp >= this.stats.hp-1;
+    if (h.flasks <= 0 || sharing && !canShare(this)) { this.fx({ k: 'deny', x: h.x, y: h.y, text: h.flasks <= 0 ? 'flask' : 'full' }); return; }
     if (h.act && !h.act.fired) return;
     h.act = { kind: 'drink', t: 0, hitAt: 0.22, fired: false, freeAt: 0.3, dur: 0.42, dir: h.aim, pose: 'drink', step: 0, lunge: 0, lungeT: 0, fire: () => {
+      // 自分が無傷で使った時、口をつける前に最後の仲間が倒れたら薬を戻す。
+      if (sharing && h.hp >= this.stats.hp-1 && !canShare(this)) return;
       h.flasks--;
       this.relics.prayers.taste(this);
-      const friends = this.flag('v.exchange') ? this.allies.filter(a => a.kind !== 'decoy' && a.hp > 0 && a.hp < a.max) : [];
-      const n = this.stats.hp * 0.42 * (1 + this.stats.heal / 100) * (friends.length ? 0.5 : 1);
-      for (const a of friends) { a.hp = Math.min(a.max, a.hp + n / friends.length); this.fx({ k: 'heal', x: a.x, y: a.y }); }
+      const n = shareDose(this, this.stats.hp * 0.42 * (1 + this.stats.heal / 100));
       let left = 8;
       h.hp = Math.min(this.stats.hp, h.hp + n * 0.4);
       const step = (): void => { if (h.dead > 0) return; h.hp = Math.min(this.stats.hp, h.hp + (n * 0.6) / 8); if (--left > 0) this.after(0.15, step); };

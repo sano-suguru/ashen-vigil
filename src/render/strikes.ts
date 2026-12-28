@@ -774,27 +774,6 @@ Object.assign(STRIKES, {
   bell: D({ n: 8, fps: 13, turn: 1, reach: (r) => r + 8, up: 40, ground: STRIKES.toll.ground! , air: (s, f, r, q) => { if (f < 5) STRIKES.toll.air!(s, f, r * (0.55 + f * 0.11), q); } }),
   // 号令に応えた者：目に赤い火が入り、足が土を掻く
   // 奮い立った者は足を踏み鳴らす。続いている間は、体から赤い火の粉が立つ（renderer の motes）ので、頭の上には印を出さない。
-  // 三打目の合図。足元では従者の輪に隠れるので、敵の頭上に軍旗の裂け端を出す。
-  pennant: D({ n:9, fps:14, turn:1, reach:()=>28, up:101, air(s,f,r) {
-    const y = Math.max(39,r)+[8,3,0,1,2,2,3,6,11][f], length = [7,13,17,18,18,18,16,11,5][f];
-    const ink = 0x181517;
-    s.line([0,0,y],[0,0,y+21],ink,4,4);
-    s.line([0,0,y],[0,0,y+20],0xd3a654,1.7);
-    s.line([0,0,y-2],[0,0,y+4],ink,1,8);
-    s.line([0,0,y],[0,0,y+4],0xfce7ad,1,5);
-    s.put([0,0,y+22],ink,0,5); s.put([0,0,y+22],0xffdb76,0.25,3);
-    for (let i=1; i<=length; i++) {
-      const z = y+19 + Math.round(Math.sin(i*0.42-f*1.33)*1.6) - Math.floor(i/9);
-      const cut = Math.max(0,i-length+5);
-      for (let j=0; j<=10; j++) {
-        if (Math.abs(j-5)<cut) continue;
-        const edge = !j || j===10 || cut && Math.abs(j-5)===cut;
-        const c = edge ? ink : j===1 || j===9 ? 0xe6c486 :
-          i===5 || j===5 && i<9 ? 0xfff1cf : Math.sin(i*0.37-f*1.33)>0 ? 0x47867c : 0x194241;
-        s.put([-i,0,z-j],c);
-      }
-    }
-  } }),
   roused: D({ n: 4, fps: 11, turn: 1, reach: () => 20, up: 20, seeds: 3, air(s, f, _r, q) { for (let i = 0; i < 4; i++) s.puff([(i - 1.5) * 5, 2 + (i % 2) * 2, 1 + f], 3.2 - f * 0.5, EARTH, 0.8 - f * 0.18, i + q); } }),
   horn: D({ n: 7, fps: 12, turn: 1, reach: () => 46, up: 66, seeds: 2, air(s, f, _r, q) { for (let i = 0; i < 12; i++) { const a = -0.5 + i * 0.36 + 0.2 * rand(i, q), d = 8 + f * 5 * (0.7 + 0.5 * rand(i, q, 2)); s.puff([Math.cos(a) * d, 0, 26 + Math.sin(a) * d * 0.8], 3 + 3.4 * rand(i, q, 3) + f * 0.5, [0xb0604c, 0x7c3a30, 0x4c2320, 0x2a1514], 0.9 - f * 0.13, i + q); } } }),
   kill: D({ n: 7, fps: 13, turn: 16, reach: () => 40, up: 40, seeds: 3, air(s, f, _r, q) { const t = (f + 0.5) / 7; for (let i = 0; i < 7; i++) { const a = i * 0.9 + q; s.puff([Math.cos(a) * (6 + f * 2.5), Math.sin(a) * (6 + f * 2.5), 5 + f * 3.4 + rand(i, q) * 8], 7 + f * 0.6, [0x5c5650, 0x423e3a, 0x2c2a28, 0x1c1b1a], 0.95 - f * 0.15, i + q); } spray(s, 9, [0, 0, 12], 0, 0.9, 34, 22, t, [0x8a8070, 0x5a5044, 0x342e28], q, 2.2); } }),

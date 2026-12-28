@@ -58,3 +58,54 @@ export function muster(g: Game, dir: number): void {
   g.focus = f.id; g.focusT = 3;
   g.fx({ k:'rally', art:'pennant', x:f.x, y:f.y, a:dir, r:Math.min(63, f.r+26) });
 }
+
+const patient = (a: Ally) => a.kind !== 'decoy' && a.hp > 0 && a.hp <= a.max-1 && a.t < a.life;
+
+export function canShare(g: Game): boolean {
+  return !!g.flag('v.exchange') && g.allies.some(patient);
+}
+
+/** 少ししか傷を負っていない者を先に満たして分け直す。使わなかった分は飲み手に戻す。 */
+export function shareDose(g: Game, dose: number): number {
+  if (!g.flag('v.exchange')) return dose;
+  const friends = g.allies.filter(patient).sort((a,b) => (a.max-a.hp)-(b.max-b.hp));
+  let left = dose/2;
+  for (const [i,a] of friends.entries()) {
+    const amount = Math.min(a.max-a.hp,left/(friends.length-i));
+    left -= amount;
+    a.hp = Math.min(a.max,a.hp+amount);
+    g.fx({ k:'heal', x:a.x, y:a.y, n:amount });
+  }
+  return dose/2 + left;
+}
+
+/** 同じ足場で倒れた者の火はひとつ。近い順に拾えるよう通り道に残し、満タンなら消さない。 */
+export function lastLight(g: Game, a: Ally): void {
+  if (!g.flag('v.exchange') || g.hero.dead > 0) return;
+  const list = g.wisps;
+  const i = list.findIndex(p => hypot(p.x-a.x,p.y-a.y)<30 && freeFraction(g,a.x,a.y,p.x-a.x,p.y-a.y,true) === 1);
+  if (i >= 0) list.splice(i,1);
+  if (list.length >= 3) list.shift();
+  list.push({ x:a.x, y:a.y, t:5 });
+  if (i < 0) g.fx({ k:'breath', art:'soulGlass', x:a.x, y:a.y, r:19 });
+}
+
+export function gather(g: Game, dt: number): void {
+  const h = g.hero, list = g.wisps;
+  if (!g.flag('v.exchange')) { list.length = 0; return; }
+  let closest = -1, best = 25;
+  for (let i=list.length-1; i>=0; i--) {
+    if ((list[i].t-=dt)<=0) list.splice(i,1);
+  }
+  if (h.spirit >= g.stats.spirit || h.cds['v.exchange'] > 0) return;
+  for (const [i,p] of list.entries()) {
+    const dx = p.x-h.x, dy = p.y-h.y, d = hypot(dx,dy);
+    if (d >= best || freeFraction(g,h.x,h.y,dx,dy,true)<1) continue;
+    closest = i; best = d;
+  }
+  if (closest<0) return;
+  list.splice(closest,1);
+  h.cds['v.exchange'] = 0.53;
+  g.gainSpirit(24);
+  g.fx({ k:'breath', art:'inhale', x:h.x, y:h.y });
+}

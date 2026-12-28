@@ -1,4 +1,5 @@
 // 画面の上の情報と、開いて使う画面。Game の値を読み、変える時は規則の関数（craft・base・learn など）だけを呼ぶ。
+import { canShare } from '../game/warband';
 import { ORIGINS } from '../game/origins';
 import type { Ask, Game } from '../game/game';
 import type { BuildKind, Fx, Item, SlotName, StatKey, Structure } from '../game/types';
@@ -187,6 +188,7 @@ export class Ui {
       cls(s.e, 'blood', !r && !!payment(g, i));
     });
     text(this.flaskN, String(h.flasks)); text(this.flask.lastElementChild as HTMLElement, keyName(k.flask)); cls(this.flask, 'no', h.flasks <= 0);
+    cls(this.flask, 'share', h.flasks>0 && canShare(g));
     // 主と大群の棒。
     const b = g.boss, hd = g.horde;
     this.big.hidden = !b && !hd; const bk = hd ? hd.hp / hd.max : b ? b.hp / b.max : 1; this.bigLag = bk > this.bigLag ? bk : Math.max(bk, this.bigLag - real * 0.25); width(this.bigLate, this.bigLag);

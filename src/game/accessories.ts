@@ -4,6 +4,7 @@ import type { Ally, Foe, Hit } from './types';
 import { shower, SKILL_IDS, type Skill, type Params } from './skills';
 import { arc, bindFeet, circle, line, strike } from './combat';
 import { drawLife } from './draining';
+import { gather, lastLight } from './warband';
 import { rankAndFile } from './weapon-tech';
 import { hypot } from '../core/math';
 
@@ -213,9 +214,7 @@ export function wornTick(g: Game, dt: number): void {
       g.fx({ k: 'bell', x: h.x, y: h.y, r: 35 });
     }
   }
-  if (g.buffed('glow') && on(g, 'exchange') && hypot(h.x - w.glowX, h.y - w.glowY) < 25) {
-    h.buffs.glow = 0; g.gainSpirit(24); g.fx({ k: 'heal', x: h.x, y: h.y });
-  }
+  if (g.wisps.length) gather(g,dt);
   if (on(g, 'watcher') && h.dead <= 0 && !(h.cds['v.watcher'] > 0) && (w.reveal = (w.reveal ?? 0) - dt) <= 0) {
     w.reveal = 0.1;
     notice(g);
@@ -250,10 +249,7 @@ function notice(g: Game): void {
 
 export function fallen(g: Game, a: Ally): void {
   if (a.hp > 0 || a.kind !== 'thrall' && a.kind !== 'shade') return;
-  if (on(g, 'exchange')) {
-    g.works.glowX = a.x; g.works.glowY = a.y; g.buff('glow', 5);
-    g.fx({ k: 'post', x: a.x, y: a.y, r: 25 });
-  }
+  lastLight(g,a);
   if (on(g, 'mourner') && ready(g, 'mourner', 1.5)) {
     const f = g.foes.find(q => q.id === a.killer && q.state !== 'dead');
     if (f) bindFeet(f, rankAndFile(f) ? 2 : 0.7);

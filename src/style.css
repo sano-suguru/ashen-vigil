@@ -106,6 +106,10 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .slots { position: absolute; left: calc(var(--s) * 69px); top: calc(var(--s) * 26px); }
 .slot { position: absolute; top: 0; width: calc(var(--s) * 26px); height: calc(var(--s) * 26px); overflow: visible; } .slot img { width: 100%; height: 100%; image-rendering: pixelated; display: block; } .slot.shut { background: var(--fill-stone) 0 0 / calc(var(--s) * 64px); opacity: 0.8; } .slot.no img { filter: grayscale(0.9) brightness(0.42); } .slot.on { box-shadow: 0 0 0 var(--u) #a9b35e; }
 .slot:nth-child(2) { left: calc(var(--s) * 32px); } .slot:nth-child(3) { left: calc(var(--s) * 64px); } .slot:nth-child(4) { left: calc(var(--s) * 96px); } .slot:nth-child(5) { left: calc(var(--s) * 128px); } .slot:nth-child(6) { left: calc(var(--s) * 160px); } .slot:nth-child(7) { left: calc(var(--s) * 194px); } .slot.flask img { width: calc(var(--s) * 22px); height: calc(var(--s) * 22px); margin: calc(var(--s) * 2px); }
+.slot.flask.share::after {
+  content: '+'; position: absolute; top: 0; right: 0; background: #1a2520; color: #c4e4a1;
+  border: var(--u) solid #8fae74; padding: 0 var(--u); font: calc(var(--s) * 10px)/calc(var(--s) * 8px) 'K12x10', monospace;
+}
 .slot .cd { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(8, 7, 9, 0.76); border-top: var(--u) solid #8a8478; } .slot .cd[style*='height: 0'] { border: 0; }
 .slot .key { position: absolute; left: calc(var(--s) * -2px); top: calc(var(--s) * -4px); min-width: calc(var(--s) * 9px); text-align: center; font: calc(var(--s) * 10px)/calc(var(--s) * 9px) 'K12x10', monospace; color: #f0e2ba; background: #1b1716; border: var(--u) solid #6c6a66; padding: 0 var(--u); }
 .slot .n { position: absolute; right: 0; bottom: 0; font: calc(var(--s) * 10px)/calc(var(--s) * 10px) 'K12x10', monospace; color: #fff4e0; text-shadow: var(--u) 0 #0a0708, calc(var(--s) * -1px) 0 #0a0708, 0 var(--u) #0a0708, 0 calc(var(--s) * -1px) #0a0708; }

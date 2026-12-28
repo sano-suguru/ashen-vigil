@@ -61,6 +61,47 @@ export function coinCel(n: number): Cel | null {
 }
 
 export const RETINUE_ART: Record<string, Strike> = {
+  // 息が地面に集まり、再び吸い込むと胸まで上る。足場に残る骨と同じ青緑。
+  soulGlass: { n:7, fps:14, turn:1, reach:()=>27, up:34, air(s,f) {
+    for (let i=0; i<6; i++) {
+      const a = i*2.4 + f*0.14, r = 4 + (6-f)*2.8;
+      const p = radial(r,a,(6-f)*(i%3+1.2));
+      const q = radial(r+4,a-0.15,p[2]+3);
+      s.line(p,q,0x183838,5,0.8);
+      s.line(p,q,0x7dc7ad,3,0.4);
+      s.put(p,0xcde8dc,0.35,2,2);
+    }
+  } },
+  inhale: { n:7, fps:15, turn:1, reach:()=>28, up:38, front:6, air(s,f) {
+    for (let i=0; i<3; i++) for (let j=4; j>=0; j--) {
+      const t = f - j*0.3;
+      if (t<0) continue;
+      const p = radial(19-t*3,i*2.094+t*0.42,1+t*4.6);
+      s.put(p, 0x20473c,0,5-j*0.55,6-j*0.66);
+      s.put(p, j<2 ? 0xc0ffd9 : 0x5ca488,0.27,3-j*0.5,4-j*0.5);
+    }
+  } },
+  // 三打目の合図。足元では従者の輪に隠れるので、敵の頭上に軍旗の裂け端を出す。
+  pennant: { n:9, fps:14, turn:1, reach:()=>28, up:101, air(s,f,r) {
+    const y = Math.max(39,r)+[8,3,0,1,2,2,3,6,11][f], length = [7,13,17,18,18,18,16,11,5][f];
+    const ink = 0x181517;
+    s.line([0,0,y],[0,0,y+21],ink,4,4);
+    s.line([0,0,y],[0,0,y+20],0xd3a654,1.7);
+    s.line([0,0,y-2],[0,0,y+4],ink,1,8);
+    s.line([0,0,y],[0,0,y+4],0xfce7ad,1,5);
+    s.put([0,0,y+22],ink,0,5); s.put([0,0,y+22],0xffdb76,0.25,3);
+    for (let i=1; i<=length; i++) {
+      const z = y+19 + Math.round(Math.sin(i*0.42-f*1.33)*1.6) - Math.floor(i/9);
+      const cut = Math.max(0,i-length+5);
+      for (let j=0; j<=10; j++) {
+        if (Math.abs(j-5)<cut) continue;
+        const edge = !j || j===10 || cut && Math.abs(j-5)===cut;
+        const c = edge ? ink : j===1 || j===9 ? 0xe6c486 :
+          i===5 || j===5 && i<9 ? 0xfff1cf : Math.sin(i*0.37-f*1.33)>0 ? 0x47867c : 0x194241;
+        s.put([-i,0,z-j],c);
+      }
+    }
+  } },
   lookingGlass: { n: 7, fps: 23, turn: 16, up: 45, reach: r => r + 8,
     air(s, f, r) {
       for (let i = 0; i < 28; i++) {

@@ -80,3 +80,75 @@ test('囮には命令を出さない。木柵の向こうは指せるが、見�
     else expect(a.x).toBeLessThan(x);
   }
 });
+
+test('薬一瓶のうち半分までを負傷者だけで分ける。軽傷の分を無駄にしない', () => {
+  for (const lack of [[0,0],[1,0],[1,2],[1,60],[50,60],[0,70]]) for (const reverse of [false,true]) {
+    const g = arena(), h = g.hero;
+    wear(g,'ring','ring1',{affixes:[],virtues:['exchange']});
+    const dose = g.stats.hp * 0.42 * (1+g.stats.heal/100);
+    const crew = lack.map((n,i) => {
+      const a = g.summon(i ? 'shade' : 'thrall',h.x+i*42,h.y,10,sickle,100);
+      a.hp -= n;
+      return a;
+    });
+    const decoy = g.summon('decoy',h.x,h.y,10,sickle,100);
+    decoy.hp = 1;
+    if (reverse) g.allies.reverse();
+    h.lastHitT = 0;
+    h.hp = 6;
+    run(g,103,i=>({flask:i===0}));
+    const gain = crew.map((a,i)=>a.hp-100+lack[i]);
+    expect(gain[0]+gain[1]).toBeCloseTo(Math.min(dose/2,lack[0]+lack[1]));
+    if (Math.min(...lack)>=dose/4) expect(gain[0]).toBeCloseTo(gain[1]);
+    expect(h.hp-6+gain[0]+gain[1]).toBeCloseTo(dose);
+    expect(decoy.hp).toBe(1);
+  }
+});
+
+test('無傷でも仲間のために薬を使える。飲み始めてから最後の仲間が倒れたら失わない', () => {
+  for (const mode of ['fresh','trace','hurt','dead','expired','ordinary']) {
+    const g = arena(), h = g.hero;
+    if (mode!=='ordinary') wear(g,'ring','ring1',{virtues:['exchange']});
+    h.hp = g.stats.hp; h.flasks = 1;
+    const a = g.summon('shade',h.x+60,h.y,mode==='expired'?0.1:9,sickle,80);
+    if (mode!=='fresh') a.hp = mode==='trace'?79.74:11;
+    g.drink();
+    if (mode==='dead') a.hp = 0;
+    run(g,23);
+    expect(h.flasks,mode).toBe(mode==='hurt'?0:1);
+    if (mode==='trace') expect(a.hp).toBeCloseTo(79.74);
+    else expect(a.hp > 11).toBe(mode==='hurt'||mode==='fresh');
+    expect(h.hp).toBe(g.stats.hp);
+    expect(!!g.wisps.length).toBe(mode==='dead');
+  }
+});
+
+test('離れた残り火は三か所まで。満タンでは拾わず、柵越しにも吸い込まない', () => {
+  const g = arena(), h = g.hero, { x, y } = h;
+  wear(g,'ring','ring1',{virtues:['exchange']});
+  h.spirit = g.stats.spirit;
+  for (const d of [48,100,109,185,250]) {
+    const a = g.summon('thrall',x+d,y,10,sickle,30);
+    a.hp = 0;
+  }
+  run(g,3);
+  expect(g.wisps.map(p=>p.x-x)).toEqual([109,185,250]);
+  h.x = x+109; run(g,2);
+  expect(g.wisps).toHaveLength(3);
+  h.spirit = 0; h.x = x+90;
+  const k = g.zone.cellOf(x+96,y);
+  g.zone.nav[k] = WALLED;
+  run(g,2);
+  expect(h.spirit).toBeLessThan(1);
+  g.zone.nav[k] = 0;
+  run(g,1);
+  expect(h.spirit).toBeGreaterThanOrEqual(24);
+  h.x = x+185;
+  run(g,12);
+  expect(g.wisps).toHaveLength(2);
+  run(g,24);
+  expect(h.spirit).toBeGreaterThanOrEqual(48);
+  expect(g.wisps).toHaveLength(1);
+  run(g,260);
+  expect(g.wisps).toHaveLength(0);
+});

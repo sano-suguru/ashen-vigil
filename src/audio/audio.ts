@@ -94,7 +94,7 @@ export type SfxName =
   | 'gate_ajar'
   | 'gate_shut'
   | 'wall_hit' | 'shaft_lock' | 'body_check'
-  | 'haft_end' | 'shaft_echo' | 'taut_wire' | 'spilt_lamp' | 'side_drum'
+  | 'haft_end' | 'shaft_echo' | 'taut_wire' | 'spilt_lamp' | 'side_drum' | 'last_breath' | 'draw_breath'
   | 'tune_bell' | 'sound_bells' | 'pebbles' | 'tremor'
   | 'build'
   | 'chop'
@@ -1186,6 +1186,14 @@ export class AudioEngine {
         this.noise(v, { type: 'bandpass', f0: 2175*r, f1: 218*r, dur: 0.056, q: 1.5, gain: 0.97, attack: 0.002 });
         this.tone(v, { type: 'triangle', start: 0.004, f0: 318*r, f1: 87*r, dur: 0.076, gain: 0.46, attack: 0.003 });
         this.noise(v, { type: 'bandpass', start: 0.026, f0: 593*r, f1: 381*r, dur: 0.11, q: 2.4, gain: 0.38, attack: 0.012 });
+        break;
+      }
+      case 'last_breath': case 'draw_breath': {
+        const v = this.voice(bus,o,rv(0.28),lp), take = name === 'draw_breath';
+        this.noise(v,{ type:'bandpass', f0:(take?418:1660)*r, f1:(take?1510:407)*r, dur:0.45, q:2.6, gain:1.34, attack:take?0.19:0.034 });
+        this.noise(v,{ type:'bandpass', f0:2360*r, f1:(take?3456:690)*r, dur:0.46, q:2.5, gain:0.58, attack:0.12 });
+        if (take) this.clang(v,0.205,989*r,0.19,0.084);
+        else for (const start of [0,0.08]) this.noise(v,{type:'bandpass',f0:3700*r,f1:590*r,start,dur:0.058,q:3,gain:1,attack:0.001});
         break;
       }
       case 'side_drum': {
