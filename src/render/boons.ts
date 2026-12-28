@@ -47,6 +47,25 @@ export const glassCel = (front: boolean, f: number): Cel | null => cel(`glass|${
 
 const COIN = [0xffe9a0, 0xe0b040, 0x94681e] as const;
 const coin = (s: Sheet, p: P3, spin: number): void => { const [X, Y] = s.at(p), w = [2, 1, 0, 1][spin & 3]; for (let j = -2; j <= 2; j++) for (let i = -w - 1; i <= w + 1; i++) { const e = Math.hypot(i / (w + 0.6), j / 2.3); s.dot(Math.round(X) + i, Math.round(Y) + j, e > 1 ? INK : i < 0 || !w ? COIN[0] : j > 0 ? COIN[2] : COIN[1], e > 1 ? 0 : 0.4); } };
+// 兜の看破。目が開くと同時に脚を止め、印が切れる直前に閉じる。
+const EYELIDS = [
+  ['...kkkkkkkkk...', 'kkkbbbbbbbbbkkk', '...kkkkkkkkk...'],
+  ['....kkkkkkk....','..kkbbwwwbbkk..','kkwwwwdkdwwwwkk','..kkbbhhhbbkk..','....kkkkkkk....'],
+  ['.....kkkkk.....','...kkbbbbbkk...','..kbwwhhhdhwbk.','.kbwwhgdkdhwwk.','kbwwwhdkkdhwwwk','.kkwwhdkddhwwk.','...kkwhhhwwkk..','.....kkkkkk....'],
+];
+const LID_INK: Record<string, number> = { k: INK, b: 0xb28a57, w: 0xeedbb1, d: 0x685140, h: 0x8ddbc3, g: G + 0xb3e2d9 };
+function lid(seconds: number): number {
+  const t = Math.min(seconds, 3 - seconds, Math.abs(seconds - 1.64));
+  return t < 0.04 ? 0 : t < 0.115 ? 1 : 2;
+}
+export function eyeCel(seconds: number): Cel | null {
+  const n = lid(seconds);
+  return cel(`notice|${n}`, () => {
+    const s = new Sheet(0, 12, 12, 5), eye = EYELIDS[n];
+    icon(s, 0, -6 - (eye.length >> 1), eye, LID_INK);
+    return s;
+  });
+}
 /** 賞金の触れ書き。釘で留めた羊皮紙に、顔の影と赤い蝋の封。 */
 const BILL = ['......kkk......', '..kkkkknkkkkk..', '.kaaaaannaaaabk', '.kabbbbbbbbbabk', '.kaaaakkkaaabk.', '.kaaakkkkkaabk.', '.kaaakkkkkaabk.', '.kaaaakkkaaabk.', '.kaakkkkkkkabk.', '.kaaaaaaaaaabk.', '.kabbbbbbaarrk.', '.kaaaaaaaarrrrk', '.kabbbbaaakrrkk', '..kkaakkbbkkrk.', '....kk..kk..k..'];
 const BILL_INK: Record<string, number> = { k: INK, a: 0xe6d6a8, b: 0x9a8454, n: 0xb0b4bc, r: 0xb0302a };

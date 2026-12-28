@@ -16,6 +16,13 @@ import { drink, escort } from './champions';
 import { affinity } from './matchup';
 import { duelHit } from './virtues';
 
+// 罠や装備を重ねても、次の拘束までに必ず歩ける間を残す。
+export function bindFeet(f: Foe, seconds: number): void {
+  if (f.rank === 3) return;
+  if (!(f.cds.binding > 0)) f.cds.binding = Math.max(2.8, seconds) + 1;
+  f.root = Math.max(f.root, Math.min(f.cds.binding - 1, seconds));
+}
+
 /** 一打の形。arc の w は開き、line の w は半分の幅、ring の w は内側の半径。 */
 export interface Shape { shape: 'arc' | 'circle' | 'line' | 'ring'; x: number; y: number; dir: number; r: number; w: number }
 export const arc = (x: number, y: number, dir: number, r: number, w: number): Shape => ({ shape: 'arc', x, y, dir, r, w });
@@ -137,11 +144,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (h.rot) { f.rot = Math.min(f.rot + h.rot * (1 + st.rot / 100), Math.max(f.rot, h.rot * 8)); f.rotT = 6; }
   if (h.oil) f.oil = Math.max(f.oil, h.oil);
   if (h.slow) f.slow = Math.max(f.slow, h.slow * (f.rank === 3 ? 0.4 : 1));
-  if (h.root && f.rank < 3) {
-    // 違う装備や罠を重ねても、連続して脚を止め続けることはできない。
-    if (!(f.cds.binding > 0)) f.cds.binding = Math.max(2.8, h.root * resist) + 1;
-    f.root = Math.max(f.root, Math.min(f.cds.binding - 1, h.root * resist));
-  }
+  if (h.root) bindFeet(f, h.root * resist);
   if (h.mark) f.mark = Math.max(f.mark, h.mark);
   // 強い者は、崩れている間は体勢を削られず、立ち直ってからもしばらく踏みとどまる。続けて打つだけで、技を一つも出せないまま終わらせない。
   if (f.hp > 0 && f.immune <= 0 && !((f.rank >= 2 || GIANTS[f.kind]) && (f.state === 'stagger' || (f.cds.steady ?? 0) > 0))) {

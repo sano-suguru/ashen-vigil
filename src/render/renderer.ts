@@ -63,7 +63,7 @@ import { drawBrews, drawOmens, put } from './omens';
 import type { Cel } from './cels';
 import { LOW_CUE, bellCel, cueOf, fireCel, flyCel, glintCel, hemCel, hazardous, kegCel, lanternCel, markCel, patchCel, shroudCel, smokeCel, stuckCel, trapCel, wardCel } from './hazards';
 import { bloodDrop, carrion, sealCel, tar } from './wounds';
-import { billCel, glassCel } from './boons';
+import { billCel, eyeCel, glassCel } from './boons';
 import { LAND_KINDS } from '../world/land';
 import { Xray, XRAY_ALLY, XRAY_FOE, XRAY_HERO } from './xray';
 import { allyShown, bodyShown, fallen, foeShown, heroShown, npcShown, reflectionShown, watchman } from './look';
@@ -671,7 +671,7 @@ export class Renderer {
     const bill = g.works.bounty === f.id; if (bill) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(billCel(Math.floor(time * 5)), f.x, f.y, (f.rank === 2 ? 64 : 51) * f.scale + f.z) });
     if (f.mark > 0 && !bill) { // 体力の棒と名前の上に置き、どちらも隠さない
       const old = this.marks.get(f), type = old && f.mark <= old.t ? old.type : this.fx.wounds.get(f.id) ?? 'blunt'; this.marks.set(f, { t: f.mark, type });
-      out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(markCel(type, Math.floor(time * 5)), f.x, f.y, (f.rank === 2 ? 64 : 51) * f.scale + f.z) });
+      out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(f.cds.revealed > 0 ? eyeCel(f.cds.revealed) : markCel(type, Math.floor(time * 5)), f.x, f.y, (f.rank === 2 ? 64 : 51) * f.scale + f.z) });
     }
     // 打つ直前の刃の光。ふつうの一打は、これと構えと音で読ませる。
     const left = f.poseHit - f.poseT; if (f.state === 'act' && f.poseHit > 0 && left > -0.02 && left < 0.24 && f.pose !== 'walk') out.push({ key: cam.flatY(x, y) + 20, draw: () => { const l = this.last.get(f), t = l?.sp.tip, cue = cueOf(f.kind, !!l?.sp.armed && !BARE.has(f.kind), f.pose), k = Math.floor(((0.24 - left) / 0.26) * 5); if (LOW_CUE.has(cue)) { const b = cue === 'kickoff' ? 14 * f.scale : 0; this.stamp(glintCel(k, cue), x - Math.cos(f.heading) * b, y - Math.sin(f.heading) * b, f.z); } else if (l && t) this.stamp(glintCel(k, cue), x, y, f.z, 1, t[0] * l.scale, t[1] * l.scale); } });

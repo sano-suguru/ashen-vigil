@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import type { Ally, Foe, Hit } from './types';
 import { shower, SKILL_IDS, type Skill, type Params } from './skills';
-import { arc, circle, line, strike } from './combat';
+import { arc, bindFeet, circle, line, strike } from './combat';
 import { hypot } from '../core/math';
 
 const on = (g: Game, id: string) => !!g.flag('v.' + id);
@@ -191,14 +191,36 @@ export function wornTick(g: Game, dt: number): void {
   if (g.buffed('glow') && on(g, 'exchange') && hypot(h.x - w.glowX, h.y - w.glowY) < 25) {
     h.buffs.glow = 0; g.gainSpirit(24); g.fx({ k: 'heal', x: h.x, y: h.y });
   }
-  if (on(g, 'watcher') && (w.reveal = (w.reveal ?? 0) - dt) <= 0) {
-    w.reveal = 0.18;
-    for (const f of g.foesNear(h.x, h.y, 134)) {
-      if (!f.hidden || f.boss || f.state === 'dead' || !g.zone.sees(h.x, h.y, f.x, f.y)) continue;
-      g.stopScript(f); f.hidden = false; f.immune = 0; f.state = 'chase'; f.root = 1.3; f.mark = 3;
-      g.fx({ k: 'chargeup', art: 'posted', x: f.x, y: f.y, z: 40 });
-    }
+  if (on(g, 'watcher') && h.dead <= 0 && !(h.cds['v.watcher'] > 0) && (w.reveal = (w.reveal ?? 0) - dt) <= 0) {
+    w.reveal = 0.1;
+    notice(g);
   }
+}
+
+function notice(g: Game): void {
+  const h = g.hero, c = Math.cos(h.heading), s = Math.sin(h.heading);
+  let best: Foe | undefined, score = Infinity;
+  for (const f of g.foesNear(h.x, h.y, 134)) {
+    if (f.boss || f.rank === 3 || f.state === 'dead' || f.state === 'sleep' || f.hp <= 0) continue;
+    const dx = h.x - f.x, dy = h.y - f.y, d = hypot(dx, dy);
+    if (!f.hidden) {
+      // 背後へ回った相手だけ。横切る者、立ち止まって弓を引く者には使わない。
+      if (d > 98 || f.state !== 'chase' || !f.moving || f.root > 0 || dx * c + dy * s < d * 0.5) continue;
+      if (dx * Math.cos(f.moveDir) + dy * Math.sin(f.moveDir) < d * 0.5) continue;
+      if (f.cds.binding > 0 && f.cds.binding <= 1) continue;
+    }
+    const cost = f.hidden ? d - 200 : d;
+    if (cost >= score || !g.zone.sees(h.x, h.y, f.x, f.y)) continue;
+    best = f; score = cost;
+  }
+  if (!best) return;
+  const f = best;
+  if (f.hidden) { g.stopScript(f); f.immune = 0; f.state = 'chase'; }
+  bindFeet(f, f.r >= 18 || f.rank === 2 ? 0.55 : 1.3);
+  f.mark = Math.max(f.mark, 3);
+  h.cds['v.watcher'] = 4; g.works.reveal = 0;
+  f.cds.revealed = 3;
+  g.fx({ k: 'noticed', x: f.x, y: f.y, id: f.id });
 }
 
 export function muster(g: Game, dir: number): void {
@@ -222,7 +244,7 @@ export function fallen(g: Game, a: Ally): void {
   }
   if (on(g, 'mourner') && ready(g, 'mourner', 1.5)) {
     const f = g.foes.find(q => q.id === a.killer && q.state !== 'dead');
-    if (f && f.rank < 3) f.root = Math.max(f.root, f.rank === 0 ? 2 : 0.7);
+    if (f) bindFeet(f, f.rank === 0 ? 2 : 0.7);
     strike(g, circle(a.x, a.y, 110), { type: 'taint', dmg: g.stats.wpn * 1.15, push: -260, poise: 24, far: true });
     g.fx({ k: 'roots', x: a.x, y: a.y, r: 95, type: 'taint' });
   }
