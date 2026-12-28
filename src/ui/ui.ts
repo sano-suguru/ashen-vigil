@@ -11,6 +11,8 @@ import { SKILLS } from '../game/skills';
 import { VIRTUES, virtuesFor } from '../game/properties';
 import { practiced, promptFor, taught, type Prompt } from '../game/guide';
 import { waymarks } from './waymarks';
+import { lastOpponent } from '../game/return-trip';
+import { baggage, darken, nearestPost } from './return-trip';
 import { Quarry } from './quarry';
 import { FOES } from '../game/foes';
 import { giftsOf, TROPHY } from '../game/rewards';
@@ -217,7 +219,7 @@ export class Ui {
     } else this.prompt.hidden = true;
     if (this.speech && Math.hypot(this.speech.x - h.x, this.speech.y - h.y) > 110) this.speech = null;
     this.say.hidden = !this.speech;
-    cls(this.veil, 'on', h.dead > 0); if (h.dead > 0) text(this.veil, h.dead < 2.4 ? '倒れた' : ''); else text(this.veil, '');
+    darken(g, this.veil);
     this.drain();
     this.guide(real);
     this.buildBar();
@@ -238,6 +240,10 @@ export class Ui {
     const g = this.g!;
     if (e.k === 'takeitem') { const it = g.items.find((q) => q.id === e.id); if (it) this.line(itemArtSmall(it), [fitsWish(it, g.wish) ? '◇ ' + itemName(it) : itemName(it), ...it.virtues.map(id => VIRTUES[id].label)].join('　'), `rank${it.rank}`); }
     if (e.k === 'takemat' && e.text && e.text !== 'lost') this.line(miscIcon(e.text), `${MAT_NAMES[e.text as never]} +${e.n}`, 'small');
+    if (e.k === 'takemat' && e.text === 'lost') this.line(null, '落とした荷を取り戻した', 'gold');
+    if (e.k === 'revive' && g.lastFall?.dropped && g.lost) {
+      this.line(null, `装備と経験値は残る　落とした荷は地図（${keyName(this.host.settings.keys.map)}）へ`, 'small');
+    }
     if (e.k === 'takeflask') this.line(miscIcon('phial'), '薬を補った', 'small');
     if (e.k === 'levelup') { this.bigTitle(`レベル ${e.n}`, this.learned(e.n!)); }
     if (e.k === 'bossstart') this.title.replaceChildren(); // 戦場に現れる合図を隠さない。ひと言は名前の下へ
@@ -477,7 +483,7 @@ export class Ui {
     const pool = kind === 'weapon' && this.weaponKind ? stock.filter(i => familyOf(i) === this.weaponKind) : stock;
     const { list, filters, counts } = matchingGear(pool, this.filters);
     this.filters = filters;
-    const lord = kind === 'weapon' && faced(g);
+    const lord = kind === 'weapon' && (faced(g) ?? lastOpponent(g));
     const compare = lord && weakness(lord);
     if (this.order === 'weak' && !compare) this.order = 'new';
     list.sort((a, b) => {
@@ -537,7 +543,7 @@ export class Ui {
           fitsWish(it, g.wish) || badge ? el('span', '', fitsWish(it, g.wish) ? '◇' : '', badge) : null,
           marked ? el('span', 'down', '分解') : 'Lv.' + it.level, bonus)],
         () => { this.pickItem = it; it.seen = true; this.confirmBreak = null; this.again(); this.resetCard(); }, it === pick ? 'sel' : '');
-      b.title = [itemName(it), ...(lord && k ? [FOES[lord.kind].name + (k > 0 ? 'の弱点' : 'の耐性')] : []), ...it.virtues.map(id => VIRTUES[id].text), selectable(it) ? '右クリックでまとめて分解に加える' : ''].join('\n');
+      b.title = [itemName(it), ...(lord && k ? [(lord.name ?? FOES[lord.kind].name) + (k > 0 ? 'の弱点' : 'の耐性')] : []), ...it.virtues.map(id => VIRTUES[id].text), selectable(it) ? '右クリックでまとめて分解に加える' : ''].join('\n');
       b.oncontextmenu = e => { e.preventDefault(); toggle(it); };
       have.append(b);
     }
@@ -762,8 +768,8 @@ export class Ui {
           : el('div', '', part.land === 'city' && g.flags['city/broken'] ? '止めた車の後ろに弔鐘が残っている。' : part.clue),
         el('div', 'small', part.effect));
     }
-    const lord = faced(g);
-    if (lord && weakness(lord)) signs.push(el('h3', '', FOES[lord.kind].name), el('div', '', weakness(lord)),
+    const lord = faced(g) ?? lastOpponent(g);
+    if (lord && weakness(lord)) signs.push(el('h3', '', lord.name ?? FOES[lord.kind].name), el('div', '', weakness(lord)),
       el('div', 'small', '持ち替える前に、装備や技の欄で効き目を比べられる。'));
     if (g.plan && g.plan.day - g.day <= 1 && (g.horde || !g.flags['horde:' + g.plan.day])) {
       if (g.zone.id !== 'home') signs.push(el('h3', '', defenseClock(g)),
@@ -789,9 +795,9 @@ export class Ui {
     for (const f of g.foes) if (TROPHY[f.kind] && g.flags[`known:${f.kind}`] && f.state !== 'dead' && !f.horde) {
       signs.push(el('h3', '', FOES[f.kind].name), el('div', 'small', TROPHY[f.kind].map(id => VIRTUES[id].label).join('・')));
     }
-    box.append(sheet, el('div', 'scroll legend', el('h3', '', g.zone.name), el('div', '', goal(g, keyName(this.host.settings.keys.recall))), guide,
+    box.append(sheet, el('div', 'scroll legend', el('h3', '', g.zone.name), el('div', '', goal(g, keyName(this.host.settings.keys.recall))), guide, baggage(g, key),
       btn(g.wish ? '◇ 探す品　' + sought(g.wish) : '細工の手掛かり', () => this.search(g, null), g.wish ? 'gold' : ''),
-      el('div', 'legendkeys small', ...([['road', '道'], ['stair', '階段'], ['gate', '門'], ['post', '前哨'], ['chest', '櫃'], ['npc', '人'], ['boss', '主'], ['hunt', '頼まれた相手'], ['lost', '遺品'], ['spot', '触れられる物']] as const).map(([id, t]) => key(id, t))), ...requests(true), ...signs, ...requests(false), el('h3', '', g.zone.id === 'home' ? '防衛で見つかる細工' : 'この土地で見つけやすい細工'),
+      el('div', 'legendkeys small', ...([['road', '道'], ['stair', '階段'], ['gate', '門'], ['post', '前哨'], ['chest', '櫃'], ['npc', '人'], ['boss', '主'], ['hunt', '頼まれた相手'], ['lost', '落とした荷'], ['spot', '触れられる物']] as const).map(([id, t]) => key(id, t))), ...requests(true), ...signs, ...requests(false), el('h3', '', g.zone.id === 'home' ? '防衛で見つかる細工' : 'この土地で見つけやすい細工'),
       el('div', 'small', giftsOf(g.zone.id).filter(id => !VIRTUES[id].weapon || virtuesFor('weapon', undefined, g.family()).some(v => v.id === id)).map(id => VIRTUES[id].label).join('・')), el('h3', '', '歩いた所'), ...seen.map((id) => el('div', id === g.zone.id ? 'gold' : '', `${WORLD[id].name}${g.flags[`site:${id}`] ? '　主は眠った' : id === 'home' ? '' : `　レベル ${levelFor(WORLD[id], g.level, g.depth)}`}`)), g.zone.id === 'home' ? null : btn('門へ帰る', () => { this.closePanel(); g.startRecall(); }, 'main')));
   }
   private smith(picked = ''): void {
@@ -914,10 +920,13 @@ export class Ui {
       if (g.flags['slain:firstkeeper'] && g.zone.id === 'home') body.append(btn('棺を覗く', () => this.ending(), 'main'));
       if (g.zone.id !== 'home') body.append(btn('聖堂の門へ', () => { this.closePanel(); g.enter('home'); }, 'main'));
       // 前哨が増えても見渡せるように、探す細工に手掛かりがある場所だけもう一段添える。
+      const closest = nearestPost(g);
       const stops = to.filter(p => WORLD[p]).map(p => ({ p, clues: huntClues(g, p) }));
-      stops.sort((a, b) => b.clues.length - a.clues.length);
+      stops.sort((a, b) => Number(b.p === closest) - Number(a.p === closest) || b.clues.length - a.clues.length);
       for (const { p, clues } of stops) {
         const w = WORLD[p], name = el('span', 'nm', w.name);
+        if (g.lost && p === closest) name.append(el('span', 'gold small', p === g.lost.zone
+          ? 'ここに荷を落とした' : '荷への道　' + WORLD[g.lost.zone].name));
         if (clues.length) {
           const met = [...new Set(clues.map(q => BOSSES[q.kind]?.title ?? FOES[q.kind].name))];
           name.append(el('span', 'gold small', '◇ 前に倒した相手　' + met.join('・')));

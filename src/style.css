@@ -143,6 +143,13 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .speech:not([hidden]) ~ .hint, .ui:has(.speech:not([hidden])) .hint { display: none; }
 .bigtitle { position: absolute; left: 0; right: 0; top: 24%; text-align: center; } .bt { animation: title 3.8s both; } .bt .a { font-size: calc(var(--s) * 28px); line-height: calc(var(--s) * 34px); } .bt .b { color: var(--gold); } @keyframes title { 0% { opacity: 0; } 12%, 72% { opacity: 1; } 100% { opacity: 0; } }
 .veil { position: absolute; inset: 0; background: #060505; opacity: 0; transition: opacity 0.5s; display: flex; align-items: center; justify-content: center; font-size: calc(var(--s) * 28px); } .veil.on { opacity: 0.72; transition: opacity 1.6s 0.3s; }
+.fall { display: grid; justify-items: center; gap: calc(var(--s) * 11px); line-height: calc(var(--s) * 32px); text-shadow: var(--shadow); }
+.fall .cause, .fall .where { min-height: var(--lh); font-size: var(--fs); line-height: var(--lh); }
+.baggage { padding-bottom: calc(var(--s) * 4px); border-bottom: var(--u) solid #50392b; }
+.baggage .small { margin-top: calc(var(--s) * 3px); }
+.return-route span { display: inline-block; white-space: pre; }
+.road-pin.baggage-road::after { content: '荷'; position: absolute; font-family: 'K12x10', monospace; font-size: var(--fs-small); right: 0; bottom: 79%; color: #ffefa0; text-shadow: var(--shadow); }
+
 .hurt { position: absolute; inset: 0; opacity: 0; transition: opacity 0.4s; box-shadow: inset 0 0 calc(var(--s) * 50px) calc(var(--s) * 6px) rgba(140, 20, 14, 0.6); } .hurt.on { opacity: 1; }
 .fade { position: absolute; inset: 0; background: #060505; opacity: 0; pointer-events: none; } .fade.on { opacity: 1; } .fade:not(.on) { transition: opacity 0.55s; }
 /* 建てる */

@@ -113,6 +113,7 @@ test('水路上の死亡で素材が水中に残らない', () => {
   run(g, 1, { use: true }); run(g, 130);
   expect(dist(g.hero, mark(g, 'lock'))).toBeGreaterThan(300);
   g.bag.iron = 7; g.heroDown(null);
+  expect(g.lost?.dock).toBe(true);
   expect(g.lost?.mats.iron).toBe(7);
   expect(dist(g.lost!, mark(g, 'lock'))).toBeLessThan(1);
 });

@@ -1,4 +1,5 @@
 import { keepPoint, type GuardPoint } from './spear';
+import type { Fall } from './return-trip';
 import { Survey } from './survey';
 import { debrisOf } from './breakage';
 import { passing, returned, type Sighting } from './roam';
@@ -50,7 +51,7 @@ import { ORIGINS, type OriginId } from './origins';
 
 const hypot = hypot_;
 /** セーブの形が変わったら 1 上げる（開発中は、違う版のセーブを捨てる）。 */
-export const SAVE_VERSION = 206;
+export const SAVE_VERSION = 207;
 const BIN = 64, BW = Math.ceil(WORLD_W / BIN), BH = Math.ceil(WORLD_H / BIN);
 // 同じ組を二度押さないため、右・左下・下・右下だけをこの順に見る。
 const NEXT_BIN = [1,BW-1,BW,BW+1];
@@ -117,7 +118,8 @@ export class Game {
   /** 持ち歩いている素材と、本拠地の素材。倒れると、持ち歩いている分だけを落とす。 */
   bag: Mats = emptyMats();
   store: Mats = emptyMats();
-  lost: { zone: string; x: number; y: number; mats: Mats } | null = null;
+  lost: { zone: string; x: number; y: number; mats: Mats; dock?: boolean } | null = null;
+  lastFall: Fall | null = null;
 
   foes: Foe[] = [];
   allies: Ally[] = [];
@@ -219,6 +221,8 @@ export class Game {
   /** 区画へ入る。敵と仕掛けは、片付けた印から置き直す。 */
   enter(id: string, at = 'in'): void {
     const from = this.zone?.id;
+    // 次に旅立つ時、門で読んだ敵の情報は畳む。前の荷の道しるべは残す。
+    if (from === 'home' && id !== 'home') this.lastFall = null;
     if (from === 'home' && this.horde) this.endHorde(false);
     if (id === 'home') { this.homeZone ??= buildZone('home', this.seed); this.zone = this.homeZone; } else this.zone = buildZone(id, this.seed);
     const z = this.zone, h = this.hero;
@@ -824,17 +828,20 @@ export class Game {
     const m = this.mechState;
     m.dockX = dock.x; m.dockY = dock.y; m.aboard = route;
   }
-  heroDown(f: Foe | null): void {
+  heroDown(f: Foe | null, type?: Wound): void {
     const h = this.hero;
     this.wisps = []; delete h.buffs.anchored; delete h.buffs.stitch;
     h.hp = 0; h.dead = 3; h.combo = h.comboT = 0; h.act = null; this.tally.deaths++; this.toggles = {}; h.wx = h.wy = 0;
     const n = Object.values(this.bag).reduce((a, b) => a + b, 0);
-    // 素材だけを、倒れた所に落とす。取りに戻る前にまた倒れたら、前の分は失われる。
-    if (n && this.zone.id !== 'home') {
+    // 新しい荷が落ちる時だけ前の荷を失う。手ぶらで取りに戻って倒れた時は残す。
+    const dropped = n > 0 && this.zone.id !== 'home';
+    this.lastFall = { zone: this.zone.id, type, raid: !!this.horde, dropped, replaced: dropped && !!this.lost,
+      cause: f ? { kind: f.kind, name: f.name, traits: [...f.traits] } : undefined };
+    if (dropped) {
       // 渡し舟では、出発した桟橋に引き上げる。水中には拾いに行けない。
       const m = this.mechState;
       const p = m.aboard ? { x: m.dockX, y: m.dockY } : h;
-      this.lost = { zone: this.zone.id, x: p.x, y: p.y, mats: this.bag }; this.bag = emptyMats();
+      this.lost = { zone: this.zone.id, x: p.x, y: p.y, mats: this.bag, ...(m.aboard ? { dock: true } : {}) }; this.bag = emptyMats();
     }
     this.fx({ k: 'herodown', x: h.x, y: h.y, text: f?.name ?? (f ? FOES[f.kind].name : '') });
   }

@@ -179,7 +179,7 @@ export function bindBoss(g: Game, id: string): void {
 }
 /** 結末を選んだ後の「深い夜」：主と群れと仕掛けが戻り、どこも強くなる。身につけた物・本拠地・開いた土地は残る。 */
 export function deepen(g: Game): void {
-  g.depth++;
+  g.depth++; g.lastFall = null;
   for (const k of Object.keys(g.flags)) {
     // 夜に倒した相手をもう一度探させない。知らせにまだ戻っていなくても報酬を受け取れる。
     if (k.startsWith('won:hunt/') || k.startsWith('met:hunt/')) continue;

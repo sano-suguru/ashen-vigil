@@ -292,7 +292,7 @@ export function hurtHero(g: Game, raw: number, type: Wound, fx: number, fy: numb
     g.fx({ k: 'hurt', x: h.x, y: h.y, a, n: d, type, r: o.heavy ? 1 : 0, text: guard ? 'shield' : '' });
     g.tally.hurt += d;
   }
-  if (h.hp <= 0) g.heroDown(o.foe ?? null);
+  if (h.hp <= 0) g.heroDown(o.foe ?? null, type);
   return true;
 }
 

@@ -165,6 +165,7 @@ test('舟の上で倒れても荷は乗った岸に残る。保存して戻っ�
     expect(dist(g.hero, p)).toBeGreaterThan(240);
     g.hero.ward = g.hero.wardT = g.hero.ghost = 0;
     hurtHero(g, 9900, 'blunt', g.hero.x + 12, g.hero.y);
+    expect(g.lost?.dock).toBe(true);
     expect(g.lost?.mats.iron).toBe(9);
     expect(dist(g.lost!, p)).toBeLessThan(1);
     run(g, 220);

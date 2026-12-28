@@ -1,10 +1,11 @@
 // 装備・技の説明を組み立てる。
 import type { Game } from '../game/game';
-import type { Foe, Item, Mat, Mats, StatKey, Wound } from '../game/types';
+import type { Item, Mat, Mats, StatKey, Wound } from '../game/types';
 import { FAMILY_NAMES, MAT_NAMES, WOUND_NAMES } from '../game/types';
 import { affixText, affixName, BASES, basicType, baseStats, compareItems, familyOf, overlaps, fmt, shownDelta, itemLore, itemOwner, patternName, RANK_NAMES, SLOTS } from '../game/gear';
 import { openWork } from '../game/craft';
-import { affinity, faced } from '../game/matchup';
+import { affinity, faced, type Opponent } from '../game/matchup';
+import { lastOpponent } from '../game/return-trip';
 import { FOES } from '../game/foes';
 import { UNIQUES } from '../game/uniques';
 import { VIRTUES } from '../game/properties';
@@ -18,18 +19,18 @@ import { el, img, type Child } from './dom';
 import { itemArt, miscIcon } from './icons';
 
 // 初めの一撃と地図で相手の性質を、個別の品や技でどれほど通るかを伝える。
-export function weakness(f: Foe): string {
-  const where = (sign: number) => (Object.keys(FOES[f.kind].weak ?? {}) as Wound[])
+export function weakness(f: Opponent): string {
+  const where = (sign: number) => (Object.keys(WOUND_NAMES) as Wound[])
     .filter(t => sign * affinity(f, t) > 0).map(t => WOUND_NAMES[t]).join('・');
   const up = where(1), down = where(-1);
-  return [up && '弱点　' + up, f.cds.shatter > 0 ? '鎧破壊中' : down && '耐性　' + down].filter(Boolean).join('　／　');
+  return [up && '弱点　' + up, (f.cds?.shatter ?? 0) > 0 ? '鎧破壊中' : down && '耐性　' + down].filter(Boolean).join('　／　');
 }
 function matchup(g: Game, type: Wound): HTMLElement | null {
-  const f = faced(g);
+  const f = faced(g) ?? lastOpponent(g);
   if (!f) return null;
   const k = affinity(f, type);
   if (!k) return null;
-  return el('span', k > 0 ? 'up' : 'down', `${FOES[f.kind].name}に${k > 0 ? ' +' : ' −'}${Math.round(Math.abs(k) * 100)}%`);
+  return el('span', k > 0 ? 'up' : 'down', `${f.name ?? FOES[f.kind].name}に${k > 0 ? ' +' : ' −'}${Math.round(Math.abs(k) * 100)}%`);
 }
 
 /** 持ち主と型の名の間で折る。ツヴァイヘンダーなどの一語を途中で割らない。 */

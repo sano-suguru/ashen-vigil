@@ -1,5 +1,6 @@
 import type { Game } from '../game/game';
 import { levelFor, WORLD } from '../game/places';
+import { wayBack } from '../game/return-trip';
 import { huntClues } from '../game/leads';
 import { usablePortal } from '../game/spots';
 import { VIRTUES } from '../game/properties';
@@ -33,6 +34,7 @@ export function waymarks(g: Game, map: MapView) {
     if (!roads.length) return;
     guide.append(flag(), map.way ? WORLD[map.way.to].name + '　もう一度選ぶと旗を外す' : '地図で道や階段を選ぶと、小地図に旗が立つ');
   }
+  const next = wayBack(g)[1];
   let current: HTMLButtonElement | null = null;
   for (const row of roads) {
     const { portal: p, x, y } = row, site = WORLD[p.to];
@@ -48,6 +50,8 @@ export function waymarks(g: Game, map: MapView) {
     }
     const clues = Array.from(past, ([name, effects]) => name + '　' + effects.join('・'));
     if (clues.length) clues.unshift('前に倒した敵と出やすい細工');
+    const sought = !!g.lost && p.to === next;
+    if (sought) clues.unshift('落とした荷に通じる道');
     const show = () => {
       current = b;
       tip.hidden = false;
@@ -63,7 +67,8 @@ export function waymarks(g: Game, map: MapView) {
     }, 'road-pin');
     b.style.left = `${x * 100}%`;
     b.style.top = `${y * 100}%`;
-    b.classList.toggle('quarry-road', !!clues.length);
+    b.classList.toggle('quarry-road', past.size > 0);
+    if (sought) b.classList.add('baggage-road');
     b.setAttribute('aria-label', [title, stop || status, ...clues].filter(Boolean).join('。'));
     const hide = () => { if (current === b) { tip.hidden = true; current = null; } };
     b.addEventListener('mouseenter', show); b.addEventListener('mouseleave', hide);

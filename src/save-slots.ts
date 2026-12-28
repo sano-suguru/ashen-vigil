@@ -42,8 +42,11 @@ export function slotInfo(i: number): SlotInfo | null {
 
 export function olderSlots(): boolean {
   try {
-    for (let i = 0; i < SLOT_COUNT; i++) if (localStorage.getItem(`lychgate.save.${i}`) !== null ||
-      localStorage.getItem(`lychgate.save.v${SAVE_VERSION - 1}.${i}`) !== null) return true;
+    for (let i = 0; i < SLOT_COUNT; i++) {
+      if (localStorage.getItem(`lychgate.save.${i}`) !== null) return true;
+      // 204 から版ごとに枠を分けた。間を何版か空けて戻った場合も、古い枠を残したと伝える。
+      for (let v = SAVE_VERSION - 1; v >= 204; v--) if (localStorage.getItem(`lychgate.save.v${v}.${i}`) !== null) return true;
+    }
   } catch { /* ブラウザの拒否は現在の枠で知らせる */ }
   return false;
 }

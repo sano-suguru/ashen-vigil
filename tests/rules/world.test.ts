@@ -21,6 +21,7 @@ describe.each(Object.keys(WORLD))('%s', (id) => {
     if (z.marks.has('bossgate')) { const ok = walk(z); if (ok(boss!.x, boss!.y)) bad.push('奥の門が閉じていない'); z.open('bossgate'); for (let k = 0; k < z.nav.length; k++) if (z.nav[k] === SHUT) z.nav[k] = FREE; z.navStamp++; }
     const ok = walk(z);
     for (const s of z.spots) if (!ok(s.x, s.y, s.r + 14)) bad.push(`${s.kind} ${s.id}`);
+    expect(z.portals.map(p => p.to).sort()).toEqual([...WORLD[id].roads].sort());
     for (const p of z.portals) if (!ok(p.x, p.y)) bad.push(`道 ${p.to}`);
     for (const p of z.packs) if (!ok(p.x, p.y)) bad.push(`群れ ${p.foes}`);
     for (const [k, p] of z.marks) if (!ok(p.x, p.y, 60)) bad.push(`印 ${k}`);

@@ -6,6 +6,7 @@ import { B_FOREST } from '../terrain';
 
 const C = 2048;
 /** 三つの道の向き（東・西・北）。土地の順と同じ。 */
+export const GATE_ROADS = ['field','marsh','high'] as const;
 export const ROADS = [{ ang: 0.12, d: 1120 }, { ang: 3.05, d: 1150 }, { ang: -1.42, d: 1100 }] as const;
 
 export function buildHome(seed: number): Zone {
@@ -73,7 +74,7 @@ export function buildHome(seed: number): Zone {
   b.spot('npc', { x: C - 262, y: C + 34 }, '話す', { id: 'miner', data: 'miner', r: 28, when: 'join:miner' });
   b.spot('npc', { x: C + 118, y: C + 170 }, '話す', { id: 'deserter', data: 'deserter', r: 28, when: 'join:deserter' });
   b.spot('npc', { x: C + 20, y: C + 236 }, '話す', { id: 'child', data: 'child', r: 28, when: 'join:child' });
-  const need = ['', 'land:marsh', 'land:high'], to = ['field', 'marsh', 'high'], label = ['農地と古戦場へ', '沼と森へ', '高地と灰の荒野へ'];
+  const need = ['', 'land:marsh', 'land:high'], to = GATE_ROADS, label = ['農地と古戦場へ', '沼と森へ', '高地と灰の荒野へ'];
   ends.forEach((e, k) => { z.portals.push({ id: to[k], x: e.x + Math.cos(ROADS[k].ang) * 40, y: e.y + Math.sin(ROADS[k].ang) * 40, r: 92, to: to[k], at: 'home', label: label[k], look: 'road', ...(need[k] ? { need: need[k] } : {}) }); });
 
   b.clear.push({ x: C, y: C, r: 640 });
