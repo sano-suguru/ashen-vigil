@@ -12,9 +12,14 @@ export function roomInPack(foes: readonly Foe[], f: Foe, x: number, y: number, m
 
 /** 体が収まらなければ、立てる幅を確保する。元の足元が通れる時は段差の向こうに出さない。
  * 出現の予兆の中で動かせるよう、一マスより短い距離から探す。 */
-export function footing(z: Zone, x: number, y: number, radius: number) {
+export function footing(z: Zone, x: number, y: number, radius: number, hero: { x: number; y: number }, sight: number) {
   if (!z.free(x, y)) {
     // 崖や地図の外へはみ出した候補には、もとの足場自体がない。
+    // 遠くで待つ相手を主人公の目の前に湧かせない。足場が一か所しかない時は出現そのものを優先する。
+    if (Math.hypot(hero.x - x, hero.y - y) >= sight) {
+      const outside = z.near(x, y, radius, 560, (u, v) => Math.hypot(hero.x - u, hero.y - v) >= sight);
+      if (outside.x !== x || outside.y !== y) return outside;
+    }
     return z.near(x, y, radius, 560);
   }
   for (const d of [1, 2, 3, 4, 6, 8, 12, 16, 24, 32]) {

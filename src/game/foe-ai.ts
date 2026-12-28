@@ -17,6 +17,8 @@ import { hypot as hypot_ } from '../core/math';
 const hypot = hypot_;
 const NAMES = ['歯のないオスヴァルト', '三度埋めたヘルガ', '井戸番ルッツ', '片靴のグレーテ', '数え役ヨスト', '泣き女イーダ', '舌抜きのベルント', '借り主クンツ', '夜回りのヴェンデル', '縄屋のメヒティルト', '灰かぶりのディルク', '戻り嫁アグネス', '耳削ぎのロルフ', '種籾のエッダ', '最後尾のハンネス', '名無しの従者'];
 
+const sight = (f: Foe) => f.boss ? 230 : GIANTS[f.kind] ? 274 : 215;
+
 export function makeFoe(g: Game, kind: string, x: number, y: number, level: number, o: { rank?: number; boss?: string; traits?: string[]; horde?: boolean; rng?: Rng; spread?: boolean } = {}): Foe {
   const rng = o.rng ?? g.rng;
   const def = FOES[kind], rank = o.boss ? 3 : (o.rank ?? 0), hard = HARDNESS[g.hard];
@@ -50,7 +52,7 @@ export function makeFoe(g: Game, kind: string, x: number, y: number, level: numb
     const fits = def.walls === 'through' ? z.flies(f.x, f.y, f.x, f.y)
       : def.walls === 'over' ? z.free(f.x, f.y) || z.nav[z.cellOf(f.x, f.y)] >= 4 : z.fits(f.x, f.y, r);
     if (!fits) {
-      const p = footing(z, f.x, f.y, r);
+      const p = footing(z, f.x, f.y, r, g.hero, sight(f));
       f.x = f.homeX = f.tx = p.x; f.y = f.homeY = f.ty = p.y;
     }
   }
@@ -210,7 +212,7 @@ export function updateFoes(g: Game, dt: number): void {
       if (f.waiting || (f.think -= dt) > 0) continue;
       f.think = 0.2;
       const d = hypot(h.x - f.x, h.y - f.y);
-      if (h.dead <= 0 && (!(f.cds.unseen > 0) || d < 37) && d < (f.boss ? 230 : GIANTS[f.kind] ? 274 : 215) && zone.sees(f.x, f.y, h.x, h.y)) wakePack(g, f);
+      if (h.dead <= 0 && (!(f.cds.unseen > 0) || d < 37) && d < sight(f) && zone.sees(f.x, f.y, h.x, h.y)) wakePack(g, f);
       continue;
     }
     if (f.state === 'rise') { if ((f.stateT -= dt) <= 0) { f.state = 'chase'; f.immune = 0; f.pose = 'idle'; if (f.boss) awaken(g, f); } continue; }

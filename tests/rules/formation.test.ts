@@ -52,3 +52,21 @@ test('待ち伏せのために地面から立たせる時も、通常の群れ�
   }
   expect(count).toBeGreaterThan(30);
 });
+
+test('崖から足場に寄せても、遠くで眠る手を目の前には呼ばない', () => {
+  const g = arena(), z = g.zone, { x, y } = g.hero;
+  for (let i = -32; i <= 32; i++) for (let j = 27; j <= 60; j++) z.nav[z.cellOf(x + j * CELL, y + i * CELL)] = SOLID;
+  const closest = z.near(x + 328, y, 7);
+  expect(Math.hypot(closest.x - x, closest.y - y)).toBeLessThan(215);
+  const f = makeFoe(g, 'hand', x + 328, y, 1);
+  expect(z.fits(f.x, f.y, Math.min(f.r, 7))).toBe(true);
+  expect(z.sees(x, y, f.x, f.y)).toBe(true);
+  expect(Math.hypot(f.x - x, f.y - y)).toBeGreaterThanOrEqual(215);
+  f.state = 'sleep';
+  g.foes.push(f);
+  run(g, 60);
+  expect(f.state).toBe('sleep');
+  g.hero.x += 100;
+  run(g, 60);
+  expect(f.state).not.toBe('sleep');
+});

@@ -252,11 +252,11 @@ export class Zone {
   }
 
   /** (x, y) から近い、立てる所。 */
-  near(x: number, y: number, r = 6, far = 240): { x: number; y: number } {
-    if (this.fits(x, y, r)) return { x, y };
+  near(x: number, y: number, r = 6, far = 240, accept?: (x: number, y: number) => boolean): { x: number; y: number } {
+    if (this.fits(x, y, r) && (!accept || accept(x, y))) return { x, y };
     for (let d = CELL; d <= far; d += CELL) for (let a = 0; a < 24; a++) {
       const px = x + Math.cos(a * 0.2618) * d, py = y + Math.sin(a * 0.2618) * d;
-      if (this.fits(px, py, r)) return { x: px, y: py };
+      if (this.fits(px, py, r) && (!accept || accept(px, py))) return { x: px, y: py };
     }
     return { x, y };
   }
