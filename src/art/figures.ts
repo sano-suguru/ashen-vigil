@@ -108,9 +108,11 @@ function compose(layers: Layer[]): Sprite {
 }
 
 /** 主人公。軌跡は付けない（技と振りの絵が受け持つ）。 */
-export function warriorFigure(o: OriginId, step: number, pose: Pose, f: number, gear: Gear): Sprite {
+export function warriorFigure(o: OriginId, step: number, pose: Pose, f: number, gear: Gear, reflection = false): Sprite {
   const n = POSE_N[pose], fr = ((f % n) + n) % n, name = heroKey(o,pose,fr,gear);
-  return figure(name, step, a => warriors.draw(name, () => warrior(o, pose, fr, gear), m => [{ b: bake(name, m, a), dx: 0, dy: 0 }]));
+  // 水面に映る時も同じ骨格を引き、色を付ける最後の段階だけを変える。
+  return figure(reflection ? name + ':water' : name, step, a => warriors.draw(name, () => warrior(o, pose, fr, gear),
+    m => [{ b: bake(name, m, a, reflection ? [0x75d1df,0.73,true] : undefined), dx: 0, dy: 0 }]));
 }
 
 /** 立体ひとつ（と、松明の炎）のレイヤー。 */

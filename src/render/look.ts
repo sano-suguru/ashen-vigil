@@ -35,8 +35,11 @@ const t2 = (it: Item | undefined): number => (it ? gradeOf(it) : 0);
 /** 運河に残る一撃の像。持ち替える前の得物を、記憶した方角に向ける。 */
 export function reflectionShown(g: Game,cam:number,dir:number,r:{gear:Game['gear'];pose:string;progress:number}) {
   const pose=(r.pose in POSE_N?r.pose:'attack') as Pose,n=POSE_N[pose];
-  const frame=Math.min(n-1,Math.floor(n*r.progress));
-  return warriorFigure(g.origin,viewStep(worldStep(dir),cam),pose,frame,gearOf(g,r.gear));
+  // 返す直前まで構えを保つ。六枚の斬撃は三枚目、四枚の射撃は二枚目が命中。
+  const impact=n>=6?2:1;
+  const frame=r.progress<0.5?Math.floor(impact*r.progress*2):
+    Math.min(n-1,impact+Math.floor((n-impact)*(r.progress-0.5)*2));
+  return warriorFigure(g.origin,viewStep(worldStep(dir),cam),pose,frame,gearOf(g,r.gear),true);
 }
 
 /** 主人公の姿。 */

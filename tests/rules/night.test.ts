@@ -447,3 +447,24 @@ test('証人の視線には連れの攻撃や罠を映さない。振った場�
     expect(s.props.some(p=>p.reflection)).toBe(false);
   }
 });
+
+test('運河の目が開いても傷は通る。映った足元を離れるか鎧を割れば体勢も崩せる',()=>{
+  for (const response of ['stay','leave','break','wait']){
+    const {g,s,f,h}=night('witness',139);
+    run(g,21);
+    g.landHit({x:h.x,y:h.y,shape:'circle',r:38,w:0,dir:0},{type:'fire',skill:'blast',dmg:10});
+    run(g,12);
+    const eye=s.props.find(p=>p.kind==='eye')!;
+    expect(eye.frame).toBe(2);
+    if(response==='leave')h.y+=72;
+    if(response==='break')f.cds.shatter=3;
+    if(response==='wait')run(g,52);
+    run(g,2);
+    expect(eye.frame===2,response).toBe(response==='stay');
+    const hp=f.hp;
+    hitFoe(g,f,{dmg:1,type:'blunt',poise:f.poiseMax*2},h.x,h.y);
+    expect(f.hp).toBeLessThan(hp);
+    expect(f.state==='stagger',response).toBe(response!=='stay');
+    if(response==='stay') expect(f.poise).toBe(f.poiseMax);
+  }
+});

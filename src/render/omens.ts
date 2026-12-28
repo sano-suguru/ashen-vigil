@@ -74,6 +74,20 @@ function hoof(s: Sheet, n: number, k: number): void { const pts = Array.from({ l
 const FEET = (print: (s: Sheet, k: number, q: number) => void): Look => ({ gap: 17, rim: 19, size: 15, draw(s, k, q, edge) { if (edge) LOOKS.track.draw(s, k, q, true); else print(s, k, q); } });
 /** 敵ごとの、道と踏み跡の絵。同じ絵を使い回すと、何が来るのかを地面から読めない。 */
 const SPECIAL: Record<string, Look> = {
+  // 運河にだけ張る薄い鏡。端のさざ波から、返す刃の幅と向きを先に知らせる。
+  'water:wraith': {gap:12,rim:8,size:10,draw(s,k,q,edge){
+    blot(s,(edge?4:6)+0.4*k,q,(d,X,Y)=>{
+      if (d>0.83 && !dith(X,Y,0.5))return 0;
+      const glint=(Y+q+k+Math.round(X*0.2))%5===0;
+      if (glint && d<0.72 && !edge)return k>1?GLOW+0x61969b:0x578486;
+      return dith(X,Y,0.52)?0x19303a:0x0c1925;
+    });
+    if (edge) {
+      const z=k+rand(q,3)*1.5;
+      s.line([-3,-1,0],[0,0,z],0x274e60,1.6);
+      s.line([0,0,z],[3,0,0],GLOW+(k>1?0xafe2d8:0x619ea5),1.1);
+    }
+  }},
   // 足で駆ける者は、その足の形で跡を残す。蹄は馬だけ
   ...Object.fromEntries(['warden', 'firstkeeper', 'nameless', 'swordchild', 'rammer', 'wickman'].map((who) => [`track:${who}`, FEET((s, k, q) => { // 引きずった靴：踵と爪先が分かれ、前へ土が寄る
     for (const [x, n] of [[-4.6, 4.4], [2.4, 6]] as const) { s.stroke([{ p: [x - 1, 0, 1.2], w: n + 1.6 }, { p: [x + 2, 0, 1.2], w: n + 1.6 }], EARTH[k > 1 ? 0 : 1]); s.stroke([{ p: [x - 1, 0, 0], w: n }, { p: [x + 2, 0, 0], w: n }], 0x120d09); } s.line([-14, rand(q, 1) * 2 - 1, 0], [-8, 0, 0], 0x1c150e, 1.6); })])),

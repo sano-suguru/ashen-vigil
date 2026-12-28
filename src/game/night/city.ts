@@ -322,8 +322,13 @@ function witness(s:Errand):ErrandRule {
   }
   return {
     id:'witness',min:0,max:243,cd:7.22,
-    clue:'水面の目は一撃だけ覚える。同じ場所を打ち返す。そこへ追手を誘い込める。',
+    clue:'水面の目が一撃を返す。水から出れば女を崩せる。追手を誘い込んでもいい。',
     interrupt:stop,
+    holds(g){
+      if(!saved || saved.mirror.reflection!.progress>=0.5)return false;
+      const h=g.hero,t=saved.shape;
+      return inShape(t,h.x,h.y,h.r) && g.zone.sees(t.x,t.y,h.x,h.y);
+    },
     observe(g){
       const f=s.leader, h=g.hero;
       const follow=watching && !saved;
@@ -331,7 +336,7 @@ function witness(s:Errand):ErrandRule {
       eye.y=follow?h.y:f.y;
       eye.lift=follow?0:60+2*Math.sin(g.tick/21);
       eye.opacity=f.state==='rise'?0:watching?1:0.55;
-      eye.frame=follow?1:saved?2:0;
+      eye.frame=follow?1:saved && this.holds?.(g) && !(f.cds.shatter>0)?2:0;
     },
     imitate(g,v,hit) {
       if(!watching || saved || (!hit.basic && !hit.skill) || hit.far || hit.hazard || hit.facility || hit.dmg<=0)return;

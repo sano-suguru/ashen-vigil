@@ -26,6 +26,8 @@ export interface ErrandRule extends Move {
   /** 戦闘中にだけ現れる物と、依頼人が目にした物を区別する。 */
   observe?(g: Game, dt: number): void;
   imitate?(g:Game,attack:Shape|Shot,hit:Hit):void;
+  /** 映る場所から打っているうちは、体勢を削れない。 */
+  holds?(g:Game):boolean;
   struck?(g: Game, hit: Hit): void;
   interrupt?(): void;
   returnTo?(g: Game): Point;

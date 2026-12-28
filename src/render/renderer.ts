@@ -448,7 +448,7 @@ export class Renderer {
       const reflection=p.reflection;
       if(reflection){
         // 重なった時は主人公の輪郭を手前に置く。水面の像に影や遮蔽を追加しない。
-        out.push({key:cam.flatY(p.x,p.y)-1,draw:()=>this.sprite(reflectionShown(g,cam.angle,p.dir,reflection),p.x,p.y,0,p.opacity,0.38,1)});
+        out.push({key:cam.flatY(p.x,p.y)-1,draw:()=>this.sprite(reflectionShown(g,cam.angle,p.dir,reflection),p.x,p.y,0,p.opacity,0,1)});
       }else out.push({ key:cam.flatY(p.x,p.y)+10, draw:()=>this.stamp(nightCel(p,cam.angle),p.x,p.y,p.lift,p.opacity) });
     }
     if (g.company) for(const p of g.company.marks) if(p.lift && inView(view,p.x,p.y,60))
