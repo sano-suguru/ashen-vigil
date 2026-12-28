@@ -9,6 +9,8 @@ const FAR = 65535, BUCKETS = 128;
 const PINCH = 60;
 const DX = [1, -1, 0, 0, 1, 1, -1, -1], DY = [0, 0, 1, -1, 1, -1, 1, -1];
 
+const DELTA = DX.map((x,i) => x+DY[i]*GRID_W);
+
 export class Flow {
   /** いま読める地図と、作りかけの地図。 */
   private cur = new Uint16Array(GRID_W * GRID_H).fill(FAR);
@@ -41,27 +43,32 @@ export class Flow {
   step(z: Zone, cells: number): void {
     if (!this.busy) return;
     const { next, buckets, max, walls } = this, nav = z.nav;
-    let n = cells;
-    while (this.left > 0 && n > 0) {
-      const b = buckets[this.at % BUCKETS];
-      if (!b.length) { this.at++; continue; }
-      const k = b.pop()!; this.left--; n--;
+    let n = cells, at = this.at, left = this.left;
+    while (left > 0 && n > 0) {
+      const b = buckets[at % BUCKETS];
+      if (!b.length) { at++; continue; }
+      const k = b.pop()!; left--; n--;
       const d = next[k];
-      if (d !== this.at || d > max) continue;
+      if (d !== at || d > max) continue;
       const x = k % GRID_W, y = (k / GRID_W) | 0;
       if (x < 1 || y < 1 || x > GRID_W - 2 || y > GRID_H - 2) continue;
       for (let i = 0; i < 8; i++) {
-        const j = k + DX[i] + DY[i] * GRID_W, v = nav[j];
+        const j = k + DELTA[i];
         let c = i < 4 ? 5 : 7;
+        // 壁や狭い道で増える分を調べる前に、空き地でも近道にならない方角を省く。
+        // 残りの処理量は取り出したマスで数えるので、一更新で決まる範囲は変わらない。
+        if (next[j] <= d+c) continue;
+        const v = nav[j];
         if (v !== FREE) { if ((v === WALLED || v === GATED) && walls) c += v === GATED ? 34 : 46; else continue; }
         else if (i >= 4 && (nav[k + DX[i]] !== FREE || nav[k + DY[i] * GRID_W] !== FREE)) continue;
         // 塞がりの脇は遠回りに数え、壁を擦らずに歩かせる。
         if (nav[j + 1] !== FREE || nav[j - 1] !== FREE || nav[j + GRID_W] !== FREE || nav[j - GRID_W] !== FREE) c += 5;
         if (i < 4) { const o = i < 2 ? GRID_W : 1; if ((nav[k + o] !== FREE || nav[j + o] !== FREE) && (nav[k - o] !== FREE || nav[j - o] !== FREE) && v === FREE) c += PINCH; }
         const e = d + c;
-        if (e < next[j]) { next[j] = e; buckets[e % BUCKETS].push(j); this.left++; }
+        if (e < next[j]) { next[j] = e; buckets[e % BUCKETS].push(j); left++; }
       }
     }
+    this.at = at; this.left = left;
     if (this.left <= 0) { this.next = this.cur; this.cur = next; this.busy = false; this.ready = true; }
   }
 

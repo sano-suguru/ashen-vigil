@@ -260,7 +260,8 @@ function sight(g: Game, b: Structure, high: boolean) {
 function shoot(g: Game, b: Structure, dt: number, high: boolean) {
   if (!b.aim) { sight(g, b, high); return; }
   const a = b.aim;
-  const f = g.foes.find(q => q.id === a.id && awake(q));
+  const target = g.foeById(a.id);
+  const f = target && awake(target) ? target : undefined;
   if (f && (high || a.t > 0.21)) {
     const d = Math.atan2(f.y - b.y, f.x - b.x);
     if (high || Math.cos(d - b.rot) >= Math.cos(BOLT_ARC)) a.dir = d;

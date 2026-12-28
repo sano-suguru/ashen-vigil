@@ -149,9 +149,13 @@ export function updateFoes(g: Game, dt: number): void {
     dots(g, f, dt);
     if ((f.state as string) === 'dead') continue;
     if (f.state !== 'act') f.poseT += dt;
-    for (const k in f.cds) if (f.cds[k] > 0) {
-      f.cds[k] -= dt;
-      if (k === 'calling' && f.cds[k] <= 0) answer(g, f);
+    const clocks=f.cds;
+    for (const k in clocks) {
+      const t=clocks[k];
+      if (t>0) {
+        clocks[k]=t-dt;
+        if (k==='calling' && t<=dt) answer(g,f);
+      }
     }
     if (f.immune > 0) f.immune -= dt;
     if (f.k > 0) f.k -= dt;
@@ -315,7 +319,9 @@ function phase(g: Game, f: Foe): void {
 function separate(g: Game, dt: number): void {
   const k = Math.min(1, dt * 14);
   g.eachPair((a, b) => {
-    const dx = b.x - a.x, dy = b.y - a.y, min = (a.r + b.r) * 0.92, d2 = dx * dx + dy * dy;
+    const min = (a.r + b.r) * 0.92, dx = b.x - a.x;
+    if (dx >= min || dx <= -min) return;
+    const dy = b.y - a.y, d2 = dx*dx + dy*dy;
     if (d2 >= min * min || d2 < 1e-6) return;
     const d = Math.sqrt(d2), p = ((min - d) / d) * 0.5 * k, wa = a.rank === 3 || FOES[a.kind].rooted ? 0 : GIANTS[a.kind] ? 0.15 : 1, wb = b.rank === 3 || FOES[b.kind].rooted ? 0 : GIANTS[b.kind] ? 0.15 : 1;
     if (wa) go(g, a, -dx * p * wa * (wb ? 1 : 2), -dy * p * wa * (wb ? 1 : 2));

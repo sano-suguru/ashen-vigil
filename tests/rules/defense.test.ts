@@ -369,3 +369,21 @@ test.each([
     expect(splinter?.x).toBeCloseTo(b.x+reach);
   }
 });
+
+test('狙った敵と同じ欄を使う新手が来ても、古い予兆や矢で新手を狙わない',()=>{
+  const g=arena();
+  const a=foe(g,'skeleton',36),b=foe(g,'crow',90);
+  for(let i=0;i<1023;i++) g.nextId();
+  const c=foe(g,'wraith',168);
+  expect(c.id-b.id).toBe(1024);
+  run(g,1);
+  expect(g.foeById(b.id)).toBe(b);
+  expect(g.foeById(c.id)).toBe(c);
+  g.foes=[c,a];
+  expect(g.foeById(b.id)).toBeUndefined();
+  expect(g.foeById(c.id)).toBe(c);
+  expect(g.foeById(a.id)).toBe(a);
+  const d=foe(g,'archer',47);
+  expect(g.foeById(d.id)).toBe(d);
+  expect(g.foeById(undefined)).toBeUndefined();
+});

@@ -1154,7 +1154,7 @@ export class Renderer {
 
   /** 構えが物陰や群れに隠れているか（隠れた一打だけ、当たる直前に細い縁で補う）。 */
   private veiled(g: Game, t: { foe: number }): boolean {
-    const f = g.foes.find((q) => q.id === t.foe); if (!f) return true;
+    const f = g.foeById(t.foe); if (!f) return true;
     if (this.xray.veiled.has(f)) return true;
     const y = this.cam.flatY(f.x, f.y), s = this.cam.toScreen(f.x, f.y); let n = 0;
     for (const q of g.foesNear(f.x, f.y, 34 + f.r)) if (q !== f && q.state !== 'dead' && this.cam.flatY(q.x, q.y) > y && Math.abs(this.cam.toScreen(q.x, q.y).x - s.x) < 12 * this.cam.zoom && ++n > (f.boss ? 4 : 0)) return true; // 主の体は、二、三体の雑兵では隠れない

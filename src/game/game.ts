@@ -47,6 +47,8 @@ const hypot = hypot_;
 /** セーブの形が変わったら 1 上げる（開発中は、違う版のセーブを捨てる）。 */
 export const SAVE_VERSION = 204;
 const BIN = 64, BW = Math.ceil(WORLD_W / BIN), BH = Math.ceil(WORLD_H / BIN);
+// 同じ組を二度押さないため、右・左下・下・右下だけをこの順に見る。
+const NEXT_BIN = [1,BW-1,BW,BW+1];
 /** 主人公から遠い敵は動かさない（眠ったまま待つ）。 */
 export const FOE_CAP = 130;
 
@@ -168,6 +170,7 @@ export class Game {
   private spans: { t: number; f: () => void }[] = [];
   private ids = 1;
   private spined = false;
+  private readonly byNumber = new Uint32Array(1024);
   private readonly bins: Foe[][] = Array.from({ length: BW * BH }, () => []);
   private used: number[] = [];
   /** 使える物・道・話せる相手のうち、いちばん近い物。 */
@@ -421,7 +424,8 @@ export class Game {
     const h = this.hero;
     // 従えた者は、主人公が打った敵へ向かう。指していない間は、すぐ近くへ来た者だけを払う（放っておいて敵が減る遊びにしない）。
     if (this.focusT > 0) this.focusT -= dt;
-    const mark = this.allies.length && this.focusT > 0 ? this.foes.find((f) => f.id === this.focus && f.state !== 'dead' && !f.hidden) : undefined;
+    const target = this.allies.length && this.focusT > 0 ? this.foeById(this.focus) : undefined;
+    const mark = target && target.state !== 'dead' && !target.hidden ? target : undefined;
     for (const a of this.allies) {
       a.t += dt; a.poseT += dt;
       if (a.hp <= 0 || a.t >= a.life || a.kind === 'decoy') continue;
@@ -471,7 +475,8 @@ export class Game {
       if (s.team === 'foe' && this.relics.keeps.still && this.relics.keeps.held(s)) continue;
       s.t += dt;
       if (s.home > 0) {
-        const bird = s.quarry ? this.foes.find(f => f.id === s.quarry && f.hp > 0 && !f.hidden) : undefined;
+        const target = s.quarry ? this.foeById(s.quarry) : undefined;
+        const bird = target && target.hp>0 && !target.hidden ? target : undefined;
         const t = s.team === 'hero' ? bird ?? this.nearest(s.x, s.y, 170, s.seen) : h.dead > 0 ? null : h;
         if (s.quarry) {
           // 見張り台からは足元へも撃ち下ろす。遠くの鳥を狙った矢は地上の敵の頭を越える。
@@ -522,7 +527,7 @@ export class Game {
           if (s.pierce-- <= 0) { end = true; break; }
         }
         if (!end) this.breakPots({ shape: 'circle', x: s.x, y: s.y, dir: 0, r: s.r, w: 0 });
-      } else if (!stopped && foeStrike(this, this.foes.find((f) => f.id === s.from) ?? null, circle(s.x, s.y, s.r), s.hit.dmg, s.hit.type, { incoming: Math.atan2(-s.vy, -s.vx), push: s.hit.push ?? 60, ...(s.hit.slow ? { slow: s.hit.slow } : {}), ...(s.hit.rot ? { rot: s.hit.rot } : {}), ...(s.hit.burn ? { burn: s.hit.burn } : {}) })) end = true;
+      } else if (!stopped && foeStrike(this, this.foeById(s.from) ?? null, circle(s.x, s.y, s.r), s.hit.dmg, s.hit.type, { incoming: Math.atan2(-s.vy, -s.vx), push: s.hit.push ?? 60, ...(s.hit.slow ? { slow: s.hit.slow } : {}), ...(s.hit.rot ? { rot: s.hit.rot } : {}), ...(s.hit.burn ? { burn: s.hit.burn } : {}) })) end = true;
       if (end && s.hitch) { s.hitch(s.x, s.y); delete s.hitch; }
       if (end && s.ret && !s.back && s.team === 'hero' && (s.returning || s.t >= s.life * 0.9)) { s.back = true; s.home = s.chain = 0; end = false; s.life = s.t + 1.2; s.seen.clear(); s.pierce = 99; s.ret = false; }
       if (end) { s.life = -1; gone = true; s.onEnd?.(this, s); }
@@ -578,7 +583,7 @@ export class Game {
     if (rot > 0 && !(h.cds.rotFloor > 0)) { this.heroDot(rot, 'taint'); h.cds.rotFloor = 0.49; }
     this.patches = this.patches.filter((p) => p.t < p.life);
     for (const t of this.tells) {
-      const owner = t.foe ? this.foes.find(f => f.id === t.foe) : undefined;
+      const owner = t.foe ? this.foeById(t.foe) : undefined;
       t.t += dt * (owner?.pace ?? 1);
       if (t.glare === 'crown' && owner) { t.x = owner.x; t.y = owner.y; }
       if (t.glare === 'stand' && !this.zone.posts.some(p => p.x === t.x && p.y === t.y)) t.t = t.dur + 1;
@@ -622,12 +627,24 @@ export class Game {
     for (let i = 0; i < used.length; i++) bins[used[i]].length = 0;
     used.length = 0;
     this.spined = false;
-    for (const f of this.foes) {
+    const {foes,byNumber} = this;
+    for (let i=0;i<foes.length;i++) {
+      const f=foes[i];
+      byNumber[f.id & (byNumber.length-1)]=i;
       if (f.kind==='eel') this.spined=true;
       const k = Math.max(0, Math.min(BW - 1, (f.x / BIN) | 0)) + Math.max(0, Math.min(BH - 1, (f.y / BIN) | 0)) * BW;
       if (!bins[k].length) used.push(k);
       bins[k].push(f);
     }
+  }
+  /** 予兆・矢・見張り台が、毎回大群を先頭から探すのを避ける。
+   * 番号は増え続けるので、直近の添字だけを覚える。同じ欄に重なった時や途中で倒れた時にも
+   * 別の相手に移らないよう、必ず本当の番号と照合する。 */
+  foeById(id: number | undefined): Foe | undefined {
+    if (id===undefined) return;
+    const f=this.foes[this.byNumber[id & (this.byNumber.length-1)]];
+    if (f?.id===id) return f;
+    return this.foes.find(q=>q.id===id);
   }
   /** 長い背がある時だけ、頭が遠い相手も一打の候補に加える。索敵には尾を含めない。 */
   inReach(x:number,y:number,r:number): Foe[] {
@@ -648,10 +665,10 @@ export class Game {
         if (f.state === 'dead' || f.state === 'sleep' || f.hidden) continue;
         for (let j = i + 1; j < a.length; j++) if (a[j].state !== 'dead' && !a[j].hidden) fn(f, a[j]);
       }
-      for (const [dx, dy] of [[1, 0], [-1, 1], [0, 1], [1, 1]] as const) {
-        const nx = bx + dx, ny = by + dy;
-        if (nx < 0 || nx >= BW || ny >= BH) continue;
-        const b = bins[nx + ny * BW];
+      for (let edge=0; edge<4; edge++) {
+        if (by===BH-1 && edge>0) break;
+        if (bx===0 && edge===1 || bx===BW-1 && (edge===0 || edge===3)) continue;
+        const b = bins[k+NEXT_BIN[edge]];
         if (!b.length) continue;
         for (let i = 0; i < a.length; i++) { const f = a[i]; if (f.state === 'dead' || f.hidden) continue; for (let j = 0; j < b.length; j++) if (b[j].state !== 'dead' && !b[j].hidden) fn(f, b[j]); }
       }

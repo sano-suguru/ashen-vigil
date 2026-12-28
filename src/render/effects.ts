@@ -206,7 +206,7 @@ export class Effects {
       case 'starnova': case 'star': case 'ribrise': case 'crackline': this.quake(Math.min(0.7, 0.12 + r * 0.004)); break;
       case 'gore': this.quake(0.4); this.stain(x, y, r * 0.6, 'ichor', 6); break;
       case 'parry': this.quake(0.4); break;
-      case 'kill': { const f = g.foes.find((q) => q.id === e.id), st = struck(f?.kind ?? e.text); if (st === 'flesh') this.stain(x, y, 11 + Math.random() * 6, 'blood', 40); break; }
+      case 'kill': { const f = g.foeById(e.id), st = struck(f?.kind ?? e.text); if (st === 'flesh') this.stain(x, y, 11 + Math.random() * 6, 'blood', 40); break; }
       case 'hurt': this.quake(0.3 + Math.min(0.5, (e.n ?? 0) / Math.max(1, g.stats.hp) * 2), a); this.stain(x, y, 6, 'blood', 30); break;
       case 'ward': this.puff(x, y, 14, 6, [255, 240, 200], { v: 70, up: 40, life: 0.35, glow: 0.8 }); break;
       case 'cast': if (e.text === 'tremor') this.play('tremor', x, y, a, 40); break; // 震え足は歩くまで何も起きないので、始まりを足元の地割れで知らせる
@@ -257,7 +257,7 @@ export class Effects {
   }
 
   private hit(e: Fx, g: Game): void {
-    const a = e.a ?? 0, big = !!e.r, z = e.z ?? 14, f = g.foes.find((q) => q.id === e.id), stuff = struck(f?.kind ?? e.text), w = e.type as Wound;
+    const a = e.a ?? 0, big = !!e.r, z = e.z ?? 14, f = g.foeById(e.id), stuff = struck(f?.kind ?? e.text), w = e.type as Wound;
     if (e.id) { if (this.wounds.size > 300) this.wounds.clear(); this.wounds.set(e.id, w); }
     this.play(`hit:${w}:${stuff}:${big ? 1 : 0}`, e.x, e.y, a, 30, { z });
     if (stuff === 'flesh' && Math.random() < (big ? 0.7 : 0.25)) this.stain(e.x + Math.cos(a) * 14, e.y + Math.sin(a) * 14, rnd(3, big ? 9 : 6), 'blood', 26);
