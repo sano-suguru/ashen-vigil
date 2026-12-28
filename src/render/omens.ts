@@ -105,7 +105,6 @@ const SPECIAL: Record<string, Look> = {
   // 蜘蛛の脚：尖った先が、斜めに深く刺さった穴
   'track:broodmother': FEET((s, k, q) => { for (let i = 0; i < 3; i++) { const x = (i - 1) * 9 + rand(i, q) * 3, y = (rand(i, q, 1) - 0.5) * 9; s.stroke([{ p: [x - 4, y, 1.4], w: 1.4 }, { p: [x + 1, y, 1.4], w: 5 + k * 0.5 }], EARTH[k > 1 ? 0 : 1]); s.stroke([{ p: [x - 4, y, 0], w: 1 }, { p: [x + 1.4, y, 0], w: 4.4 + k * 0.5 }], 0x0e0a07); } }),
   // 渡し守：舳先が分ける水
-  'track:ferryman': LOOKS.water,
   // 荷車：板の継ぎ目が残る二本の轍
   'track:cart': { gap: 11, rim: 11, size: 13, draw(s, k, q, edge) { if (!edge) { if (k > 1) chip(s, [0, 0, k * rand(q, 1) * 2], 1.6 + rand(q, 2) * 1.2, WOOD, q); return; } const w = 3 + k * 0.8; s.plane(0, 0, 0, 14, (x, y, X, Y) => { const e = (y + 1.4 * (noise(x * 0.3 + 40, 9, q) - 0.5)) / w; if (Math.abs(x) > 6.5) return 0; const a = Math.abs(e); if (a > 1.7) return 0; if (a > 1) return noise(x * 0.35 + 9, e + 9, q + 3) > 0.5 ? EARTH[e < 0 ? 0 : 1] : 0; return q % 2 && Math.abs(x - e * 2) < 0.8 ? EARTH[2] : a > 0.6 && e > 0 ? (dith(X, Y, 0.5) ? EARTH[2] : 0x1c150e) : 0x120d09; }); if (k > 1 && q % 3 === 0) chip(s, [0, w + 3, 2 + k * rand(q, 4)], 1.4 + rand(q, 5) * 1.4, EARTH, q); } },
   // 虫：転がる殻が土を均した、幅いっぱいの圧し跡。殻の節の形が三日月に並ぶ
@@ -207,7 +206,7 @@ function lay(t: Tell, L: Look, who: string, eye: { x: number; y: number }, all: 
     }
     return out;
   }
-  if (t.shape === 'line' && t.omen === 'track' && who !== 'ferryman') { // 走る者の跡は、体の幅のままに並べる
+  if (t.shape === 'line' && t.omen === 'track') { // 走る者の跡は、体の幅のままに並べる
     const n = Math.max(2, Math.round(t.r / L.gap)), put1 = (u: number, v: number, edge: boolean, da = 0): void => { const [x, y] = turn(u, v); push(x, y, t.dir + da, edge, (u / t.r) * 0.75); };
     for (let i = 0; i < n; i++) { const u = ((i + 0.5) / n) * t.r; if (who === 'cart' || who === 'pierman') { for (const v of [-1, 1]) put1(u, v * t.w * 0.72, true); if (rand(i, q0) < 0.3) put1(u, (rand(i, q0, 1) - 0.5) * t.w, false); } else if (who === 'beetle') put1(u, 0, false); else { put1(u, (i % 2 ? 1 : -1) * t.w * 0.42 + (rand(i, q0) - 0.5) * 3, false, (rand(i, q0, 1) - 0.5) * 0.3); if (rand(i, q0, 2) < 0.7) put1(u + L.gap / 2, (i % 2 ? -1 : 1) * t.w * 0.92, true, rand(i, q0, 3) * 6); } }
     return out;
@@ -343,6 +342,10 @@ export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, nigh
       if (!o.all && !(t.dur - t.t < 0.28 && o.hidden(t))) continue;
     }
     if (t.glare) continue;
+    if (t.by === 'ferryman' && t.shape === 'line' && t.omen === 'track') {
+      drawBowWave(t, ctx, e, cam, sc, o.glow ? 0.24 + 0.46 * night : 0);
+      continue;
+    }
     if (t.by==='eel' && t.omen==='water' && t.shape==='line') {
       if (t.w<20) drawCrossing(t,ctx,e,cam,sc);
       else drawCurrent(t,ctx,e,cam,sc);
@@ -388,8 +391,12 @@ export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, nigh
     if (t.omen === 'shadow' && t.shape === 'circle') { const c = fallCel(t.cast ?? 'rock', t.r, stage, t.id % 3, turnOf((t.cast === 'sword' ? t.id * 2.4 : t.dir) + cam.angle, 16)); if (c) put(ctx, e, c, p0.x, p0.y, k, sc, 1, 0); continue; }
     if (t.omen === 'crack' && t.shape === 'circle' && t.foe && (PRESS[who] || who === 'armor')) { const c = who === 'armor' ? grooveCel('scrape', t.r, 6.2, stage, t.id % 3, 0) : pressCel(who, t.r, stage, t.id % 3, turnOf(t.dir + cam.angle, 16)); if (c) put(ctx, e, c, p0.x, p0.y, k, sc, 1, 0); continue; }
     if (t.omen && t.shape === 'arc' && t.w < 6.2 && t.r < 280) { const c = grooveCel(t.omen, t.r, t.w, stage, t.id % 3, turnOf(t.dir + cam.angle, 32)); if (c) put(ctx, e, c, p0.x, p0.y, k, sc, 1, o.glow ? 0.25 + 0.75 * night : 0); if (t.omen === 'track') continue; }
+    // 蹄や舟の通った後ろは空ける。印の配置は構え始めのものを使っているので、今の先頭で切る。
+    const moving = t.shape === 'line' && !!t.stay && at === 1;
+    const u = moving ? Math.cos(t.dir) : 0, v = moving ? Math.sin(t.dir) : 0;
     for (const s of spots) {
       if (!t.omen && !s.edge) continue;
+      if (moving && (s.x-t.x)*u + (s.y-t.y)*v < 0) continue;
       if (s.at > at * 1.15 && (!s.edge || t.shape === 'arc' || t.r > 400)) continue;
       const p = cam.toScreen(s.x, s.y); if (p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > H + 40) continue;
       const st = s.edge ? stage : Math.min(stage, Math.max(0, Math.floor((at - s.at * 0.8) * STAGES * 1.3))), c = stamp(L, SPECIAL[`${t.omen}:${who}`] ? `${t.omen}:${who}` : t.omen ?? 'hint', st, s, cam.angle);
@@ -438,6 +445,52 @@ export function put(ctx: Scene, e: Emission, c: Cel, x: number, y: number, k: nu
   if (c.glow && glow > 0) e.tile(c.glow, dx * sc, dy * sc, w * sc, h * sc, a * glow);
 }
 export { sizeOf };
+
+// 渦の先を判別できるよう、舳先の形の波が静かな泡を追い越す。角をいくつも曲がっても
+// 一番先に白く立つのは、次に船体が通る所。通過した水路には澱だけが残る。
+function drawBowWave(t: Tell, ctx: Scene, e: Emission, cam: Camera, sc: number, light: number): void {
+  const u = Math.cos(t.dir), v = Math.sin(t.dir), turn = turnOf(t.dir + cam.angle, 32);
+  const at = Math.min(1, t.t / t.dur), press = Math.max(0, (at - 0.22) / 0.78);
+  const foam = cel(`wake:foam:${turn}`, () => {
+    const s = new Sheet(turn * Math.PI / 16, 14, 6);
+    s.stroke([{p:[-11,1,0],w:2},{p:[-3,-1,0],w:6},{p:[9,0,0],w:2}], MURK[4]);
+    s.line([-9,2,0],[-2,0,1], MURK[2],1,4);
+    s.line([-5,1,1],[7,0,1], MURK[1],2.8,1.6);
+    s.put([2,0,2],MURK[0],0.7,4,2);
+    s.put([-7,-2,1],MURK[0],0.5,2,2);
+    return s;
+  });
+  if (foam) {
+    const count = Math.max(1, Math.round(t.r / 23));
+    for (const side of [-1,1]) for (let i=0; i<count; i++) {
+      const d = (i + 0.4 + 0.2*rand(i,t.id,side))*t.r/count;
+      const w = side * (t.w - 1.5 - 2.5*rand(i,side,t.id));
+      const p = cam.toScreen(t.x + u*d - v*w, t.y + v*d + u*w);
+      put(ctx,e,foam,p.x,p.y,cam.zoom,sc,0.6 + 0.4*at,light);
+    }
+  }
+  if (press <= 0) return;
+  const crest = cel(`wake:crest:${turn}`, () => {
+    const s = new Sheet(turn * Math.PI / 16, 24, 8);
+    for (const side of [-1,1]) {
+      s.stroke([{p:[-12,17*side,0],w:3},{p:[-2,7*side,0],w:9},{p:[6,0,0],w:5}],MURK[4]);
+      s.stroke([{p:[-13,17*side,1],w:1},{p:[-1,7*side,2],w:5},{p:[8,0,2],w:2}],MURK[2]);
+      s.line([-8,13*side,1],[3,4*side,3],MURK[1],1,3);
+      s.line([0,6*side,3],[7,1*side,2],MURK[0]+GLOW,3,1.6);
+      s.put([-1,6*side,5],MURK[0],0.9,2,1);
+      s.put([-7,6*side,1],MURK[1],0,2,2);
+      s.put([-10,3*side,0],MURK[2],0,3,2);
+    }
+    return s;
+  });
+  if (crest) {
+    const spacing = Math.min(59,t.r);
+    for (let d = t.t * 104 % spacing; d < t.r; d += spacing) {
+      const p = cam.toScreen(t.x + u*d,t.y + v*d);
+      put(ctx,e,crest,p.x,p.y,cam.zoom,sc,press,light);
+    }
+  }
+}
 
 // 水面に泡を二筋だけ立てる。綱を下ろす向きに波頭が進み、帰りは進行方向が逆になる。
 function drawCrossing(t: Tell, ctx: Scene, e: Emission, cam: Camera, sc: number): void {

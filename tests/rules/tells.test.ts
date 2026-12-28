@@ -288,3 +288,39 @@ test('押した灯守りの頭から光る。先に倒した灯台からは目�
   run(g,80,face);
   expect(h.hp).toBe(g.stats.hp);
 });
+
+test.each(['通常', '減速', '途中で停止'])('渡し守の渦の十八の曲がり角は、次の角まで舟と筋が揃う（%s）', speed => {
+  const {g,f} = begin('ferryman','last');
+  g.hero.ghost = 60;
+  const tracks = new Set<number>();
+  for (let i = 0; i < 660; i++) {
+    if (speed === '減速') f.slow = 1;
+    if (speed === '途中で停止' && (i === 11 || i === 124 || i === 240)) f.stop = 21;
+    run(g, 1);
+    if (f.pose !== 'run') {
+      if (tracks.size) break;
+      continue;
+    }
+    const ahead = g.tells.find(t => t.foe === f.id && t.shape === 'line' && t.dir === f.heading);
+    if (!ahead) throw Error(`${i}歩目で舟の筋が消えた`);
+    tracks.add(ahead.id);
+    expect(ahead.x).toBeCloseTo(f.x,5);
+    expect(ahead.y).toBeCloseTo(f.y,5);
+    expect(ahead.w).toBe(24);
+    expect(ahead.r).toBeGreaterThan(0);
+    expect(ahead.t).toBeGreaterThanOrEqual(ahead.dur - 1/60);
+    expect(ahead.t).toBeLessThanOrEqual(ahead.dur + ahead.stay! + 1/60);
+  }
+  expect(tracks.size).toBe(18);
+});
+
+test('渡し守の舟が止められれば、その先の筋も出ない', () => {
+  const {g,f} = begin('ferryman','last');
+  run(g,92);
+  expect(g.tells.length).toBeGreaterThan(1);
+  stagger(g,f,3);
+  for (let i=0; i<115; i++) {
+    run(g, 1);
+    expect(g.tells.some(t => t.foe === f.id)).toBe(false);
+  }
+});
