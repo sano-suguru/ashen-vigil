@@ -320,6 +320,8 @@ export interface Shot {
   look: string;
   home: number;
   quarry?: number;
+  /** 曲がる前の射線にいた一体を優先。巨体の狙った部位へは直進する。 */
+  guided?: { id: number; part: boolean };
   /** 地面に残せる投げ槍。手を離れた時から数え、着地するとこの秒数だけ残る。 */
   plant?: number;
   seen: Set<number>;

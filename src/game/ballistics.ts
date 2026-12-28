@@ -188,6 +188,7 @@ export function hitWall(g: Game, s: Shot, at: Contact): boolean {
     const speed = hypot(s.vx,s.vy);
     s.vx = Math.cos(d)*speed; s.vy = Math.sin(d)*speed;
     if (s.banks) {
+      delete s.guided;
       s.banks--; s.hit.bypass = true; s.life = Math.max(s.life, s.t + BANK_TIME);
       fracture(g, s, d);
       return false;

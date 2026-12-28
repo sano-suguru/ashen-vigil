@@ -43,6 +43,27 @@ function touches(g: Game, s: Shot, x: number, y: number, dx: number, dy: number)
   return out;
 }
 
+/** 何もない所へ広げた矢には近くの敵、狙って放った一本にはその射線上の敵。
+ * 初めの一度だけ射線を調べ、命中か反射で解く。障害物や新たに割り込んだ敵は抜けない。 */
+export function guideShot(g: Game, s: Shot, dt: number): Foe | null {
+  const h = s.hit;
+  if (s.t <= dt && !s.back && (h.basic || h.skill === 'volley' || h.skill === 'longshot')) {
+    const dx = s.vx*s.life, dy = s.vy*s.life;
+    const p = wallAhead(g,s,s.x,s.y,dx,dy);
+    const first = touches(g,s,s.x,s.y,p ? p.x-s.x : dx,p ? p.y-s.y : dy)[0];
+    if (first) s.guided = { id: first.foe.id, part: !!(first.weak || first.part) };
+  }
+  if (s.guided) {
+    const target = g.foeById(s.guided.id);
+    if (target && target.hp > 0 && !target.hidden && target.state !== 'dead' && !s.seen.size && !s.back) {
+      const x = target.x-s.x, y = target.y-s.y, r = 170+target.r;
+      return s.guided.part || x*x+y*y > r*r ? null : target;
+    }
+    delete s.guided;
+  }
+  return g.nearest(s.x,s.y,170,s.seen);
+}
+
 /** 今の一歩を進める。チェインで向きが変われば、残りの距離で元の列を貫かない。 */
 export function advanceShot(g: Game, s: Shot, px: number, py: number): boolean {
   const wall = wallAhead(g, s, px, py, s.x - px, s.y - py);

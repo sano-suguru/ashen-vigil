@@ -10,7 +10,7 @@ import { fallen } from './accessories';
 // 遊びの状態のすべてと、一更新の順番。描画・UI・音は、ここを読むだけにする。
 // 同じシードと同じ操作なら同じ結果になる：乱数は rng、時刻は update の回数だけから進む。
 import { freeFraction } from './ground-path';
-import { advanceShot } from './shot-hit';
+import { advanceShot, guideShot } from './shot-hit';
 import { crossWall, reflectShot, tickWires, type Hitch } from './ballistics';
 import { sealed, virtueDodged, virtueFlask } from './virtues';
 import { WINGS, WING_CUT } from '../world/gen/sites/wing';
@@ -496,7 +496,7 @@ export class Game {
       if (s.home > 0) {
         const target = s.quarry ? this.foeById(s.quarry) : undefined;
         const bird = target && target.hp>0 && !target.hidden ? target : undefined;
-        const t = s.team === 'hero' ? bird ?? this.nearest(s.x, s.y, 170, s.seen) : h.dead > 0 ? null : h;
+        const t = s.team === 'hero' ? bird ?? guideShot(this, s, flight) : h.dead > 0 ? null : h;
         if (s.quarry) {
           // 見張り台からは足元へも撃ち下ろす。遠くの鳥を狙った矢は地上の敵の頭を越える。
           const z = bird ? bird.z + Math.min(22, bird.r * 1.5) : 11;
