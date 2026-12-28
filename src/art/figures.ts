@@ -14,7 +14,6 @@ import { resident, RES_POSES, type Hold, type ResPose } from './stack/resident';
 import { hero, heroFlame, HERO_POSES, type HeroWeapon } from './stack/hero';
 import { garbOf, matsOf, type Look } from './stack/resmats';
 import { wraith, WR_POSES } from './stack/wraith';
-import { lord, LD_POSES } from './stack/lord';
 import { bloated, BL_POSES } from './stack/bloat';
 import { horse, HS_POSES } from './stack/horse';
 import { BOSS_ART, bossModel, type BossPose } from './stack/boss';
@@ -194,7 +193,6 @@ export const UNDEAD: Readonly<Record<UndeadKind, UndeadDef>> = {
   skeleton: { poses: SK_POSES, model: (p, f) => skeleton(p as never, f) },
   archer: { poses: ARCHER_POSES, model: (p, f) => archer(p as never, f) },
   wraith: { poses: WR_POSES, model: (p, f) => wraith(p as never, f) },
-  sourcelord: { poses: LD_POSES, model: (p, f) => lord(p as never, f) },
   deadknight: { poses: [['walk', 4], ['attack', 3], ['thrust', 3], ['sweep', 3], ['guard', 1], ['stagger', 1], ['down', 1]], model: (p, f) => deadKnight((p === 'sweep' ? 'attack3' : p) as never, f) },
   bloated: { poses: BL_POSES, model: (p, f) => bloated(p as never, f) },
   banner: { poses: SK_POSES, model: (p, f) => bannerSkel(p as never, f) },
