@@ -68,3 +68,37 @@ test('重なった衝撃波で崩した敵から次の波を出さない。離�
   expect(g.hero.cds.knell).toBeCloseTo(3.8);
   expect(g.shocks).toHaveLength(0);
 });
+
+function thirdStrike(weapon: string, temper = '', automatic = false) {
+  const g = arena(), h = g.hero;
+  wear(g, 'helm', 'head', { virtues: ['bounty'] });
+  wear(g, weapon, 'weapon', { virtues: automatic ? [] : temper ? ['gale', temper] : ['gale'] });
+  if (automatic) wear(g, 'gauntlets', 'hands', { virtues: ['knives'] });
+  const f = foe(g, 'archer', automatic ? 0 : 196, automatic ? 196 : 0, { rank: 2, still: true, hp: temper ? 1e5 : 1 });
+  foe(g, 'zombie', 25, 0, { still: true, hp: 700 });
+  f.mark = 4;
+  run(g, 2);
+  expect(g.works.bounty).toBe(f.id);
+  expect(f.mark).toBeGreaterThan(3.9);
+  h.cds.smite = 8;
+  h.comboT = 1.3; h.combo = 2;
+  f.oil = 6;
+  run(g, 80, i => ({ attack: i === 0 }));
+  expect(f.hp).toBeLessThan(f.max);
+  return { g, f };
+}
+test.each(['great', 'sword', 'spear', 'mace'])('%s の飛ぶ斬撃で前衛の先の賞金首を討ち、武器の加工も通せる', weapon => {
+  const { g, f } = thirdStrike(weapon);
+  expect(f.state).toBe('dead');
+  expect(g.hero.cds.smite).toBeLessThanOrEqual(0);
+  expect(g.takeFx().filter(e => e.art === 'payout')).toHaveLength(1);
+  expect(thirdStrike(weapon, 'flame').f.burnT).toBeGreaterThan(0);
+  expect(thirdStrike(weapon, 'blight').f.rotT).toBeGreaterThan(0);
+  expect(thirdStrike(weapon, 'hallow').f.cds.hallow).toBeGreaterThan(0);
+});
+test('自動で敵を選ぶ投げナイフのとどめでは賞金を受け取らない', () => {
+  const { g, f } = thirdStrike('sword', '', true);
+  expect(f.state).toBe('dead');
+  expect(g.hero.cds.smite).toBeGreaterThan(6);
+  expect(g.takeFx().some(e => e.art === 'payout')).toBe(false);
+});

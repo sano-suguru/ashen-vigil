@@ -31,11 +31,18 @@ export function virtueParams(g: Game, P: Params, s: Skill, weapon: boolean): voi
   }
   if (on(g, 'fan') && (s.id === 'volley' || s.id === 'sending')) { P.n += 2; P.dmg *= 0.65; }
 }
+function imbue(g: Game, h: Hit): void {
+  const t = temperOf(g);
+  if (!t) return;
+  h.type = t;
+  if (t === 'fire') h.burn = (h.burn ?? 0) + g.stats.wpn * 0.16;
+  if (t === 'taint') h.rot = (h.rot ?? 0) + g.stats.wpn * 0.07;
+  if (t === 'holy') h.hallow = true;
+}
 /** 通常攻撃の一打の中身に足す。 */
 export function virtueHit(g: Game, h: Hit, last: boolean): void {
-  const w = g.stats.wpn, buffs = g.hero.buffs, t = temperOf(g);
-  if (t) { h.type = t; if (t === 'fire') h.burn = (h.burn ?? 0) + w * 0.16; if (t === 'taint') h.rot = (h.rot ?? 0) + w * 0.07; }
-  if (t === 'holy') h.hallow = true;
+  const w = g.stats.wpn, buffs = g.hero.buffs;
+  imbue(g, h);
   if (on(g, 'butcher')) { if (last) h.reap = { spills: [], seen: new Set() }; else h.bleed = (h.bleed ?? 0) + w * 0.16; }
   if (buffs.pile > 0) { h.dmg *= 1.8; h.poise = (h.poise ?? 0) * 2.5 + 30; h.push = (h.push ?? 0) + 120; h.stop = (h.stop ?? 0) + 2; }
 }
@@ -48,7 +55,13 @@ export function virtueSwing(g: Game, last: boolean, dir: number, base: number, r
   muster(g, dir);
   if (on(g, 'rift')) { const seen = new Set<number>(), x0 = h.x, y0 = h.y, d = might(g, 'blunt') * 0.9; for (let q = 0; q < 5; q++) g.after(0.05 + q * 0.055, () => { const x = x0 + c * (34 + q * 25), y = y0 + n * (34 + q * 25); if (g.zone.blocksShot(x, y)) return; strike(g, circle(x, y, 21), { dmg: d, type: 'blunt', far: true, push: 90, poise: 26, stop: 3 }, { seen, from: { x: x0, y: y0 } }); g.fx({ k: 'thud', art: 'hewn', x, y, a: dir, r: 24, type: 'blunt' }); }); }
   if (on(g, 'second')) { g.after(0.2, () => g.fx({ k: 'crowd', art: 'again', x: g.hero.x, y: g.hero.y, a: dir, r: 30 })); g.after(0.3, again); }
-  if (on(g, 'gale')) g.shoot({ team: 'hero', x: h.x + c * 20, y: h.y + n * 20, z: 13, vx: c * 400, vy: n * 400, r: 17, hit: { dmg: base * 0.5, type: temperOf(g) || 'cut', far: true, push: 70, poise: 10, stop: 2 }, life: 0.62, pierce: 5, chain: 0, ret: false, look: 'gale', home: 0 });
+  if (on(g, 'gale')) {
+    // 第三打の狙いをそのまま先へ通す。自分で仕留めた一撃には数えるが、
+    // 通常攻撃をもう一度振ったことにして、気力や血抜きを二重に得ることはない。
+    const hit: Hit = { dmg: base * 0.5, type: 'cut', push: 70, poise: 10, stop: 2 };
+    imbue(g, hit);
+    g.shoot({ team: 'hero', x: h.x + c * 20, y: h.y + n * 20, z: 13, vx: c * 400, vy: n * 400, r: 17, hit, life: 0.62, pierce: 5, chain: 0, ret: false, look: 'gale', home: 0 });
+  }
   if (on(g, 'knives')) {
     const far = g.foesNear(h.x, h.y, 250).filter((f) => f.state !== 'dead' && !f.hidden && f.state !== 'sleep' && hypot(f.x - h.x, f.y - h.y) > 62 && g.zone.sees(h.x, h.y, f.x, f.y)).sort((a, b) => hypot(a.x - h.x, a.y - h.y) - hypot(b.x - h.x, b.y - h.y)).slice(0, 3);
     for (let i = 0; i < 3 && far.length; i++) { const f = far[i % far.length], d = Math.atan2(f.y - h.y, f.x - h.x) + (i >= far.length ? 0.12 * i : 0); g.after(i * 0.05, () => { g.shoot({ team: 'hero', x: h.x, y: h.y, z: 15, vx: Math.cos(d) * 520, vy: Math.sin(d) * 520, r: 6, hit: { dmg: might(g, 'pierce') * 0.6, type: 'pierce', far: true, push: 30, poise: 10 }, life: 0.55, pierce: 0, chain: 0, ret: false, look: 'knife', home: 0 }); }); }
@@ -202,6 +215,6 @@ export function virtueTick(g: Game, dt: number): void {
     w.bounty = 0; if ((h.cds['v.bounty'] ?? 0) > 0) return;
     let best: Foe | null = null, bs = -1;
     for (const f of g.foesNear(h.x, h.y, 320)) { if (f.state === 'dead' || f.state === 'sleep' || f.hidden || f.rank === 3 || !g.zone.sees(h.x, h.y, f.x, f.y)) continue; const s = f.rank * 1000 + f.max * 0.5 + hypot(f.x - h.x, f.y - h.y); if (s > bs) { bs = s; best = f; } }
-    if (best) { w.bounty = best.id; best.mark = 0.6; g.fx({ k: 'chargeup', art: 'posted', x: best.x, y: best.y, z: 48 }); }
+    if (best) { w.bounty = best.id; best.mark = Math.max(best.mark, 0.6); g.fx({ k: 'chargeup', art: 'posted', x: best.x, y: best.y, z: 48 }); }
   }
 }

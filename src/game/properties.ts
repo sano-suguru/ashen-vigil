@@ -29,7 +29,7 @@ const COMMON: readonly Virtue[] = [
   V('rift', '地割れ', '石切り場の', ['weapon'], ['steel', 'wall'], 'blunt', '通常攻撃の三打目で、前へ地割れが走る。', blade),
   V('second', '影打ち', '二度死んだ兵の', ['weapon'], ['steel', 'edge', 'hands'], 'melee', '通常攻撃の三打目を、少し遅れて影がなぞる。', blade),
   V('butcher', '血抜き', '屠殺人の', ['weapon'], ['edge'], 'bleed', '二打目まで出血させ、三打目で血を弾けさせる。敵が動くと出血のダメージは1.5倍。爆発は重ねても最も深い傷の倍まで。', blade),
-  V('gale', '飛ぶ斬撃', '風見塔の', ['weapon'], ['edge', 'breath'], 'cut', '通常攻撃の三打目で、刃の形の風が敵を貫いて飛ぶ。', blade),
+  V('gale', '飛ぶ斬撃', '風見塔の', ['weapon'], ['edge', 'breath'], 'cut', '三打目を振った先へ、敵を貫く刃が飛ぶ。火炎・腐敗・聖印が乗り、自分の一打として仕留められる。', blade),
   V('tripwire', '弦の罠', '鳥刺しの', ['weapon'], ['steel', 'breath', 'edge', 'hands'], 'far', '通常射撃の二射目と三射目の終点に弦を張る。横切った敵は足を取られ出血する。', ['bow']),
   V('beacon', '誘い火', '夜道の案内人の', ['weapon'], ['steel', 'breath', 'edge', 'hands'], 'ally', '通常攻撃の三打目で目の前に、敵の目を引く灯を残す。', ['rite']),
   // ── 手
