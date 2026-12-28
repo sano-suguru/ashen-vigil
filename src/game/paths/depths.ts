@@ -74,7 +74,7 @@ function boat(g: Game, outbound: boolean) {
   const p = mark(g, outbound ? 'piera' : 'piery'), to = mark(g, outbound ? 'piery' : 'piera');
   // 往路は一度、同じ岸へ帰る。先に岸を歩けば、向こうから迎えに来る。
   const circleBack = outbound && !flag(g, 'returned') && !flag(g, 'crossed');
-  m.aboard = 1;
+  g.embark(spot(g, outbound ? 'pass' : 'back'));
   const row = (a: { x: number; y: number }, b: { x: number; y: number }, last: boolean) => {
     moving(g, a, b, ['marshhold', MARSHHOLD.raft], 274, (q, d) => {
       if (h.dead > 0 || g.boss) { m.aboard = 0; h.z = 0; return true; }

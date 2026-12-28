@@ -774,6 +774,11 @@ export class Game {
     h.buffer = null; h.ghost = Math.max(h.ghost, dur + 0.25);
   }
   heroDot(d: number, type: Wound): void { hurtHero(this, d, type, this.hero.x, this.hero.y, { dot: true }); }
+  /** 舟が引き返しても荷を拾えるよう、乗った岸を覚える。地上と地下で桟橋の名も航路も違う。 */
+  embark(dock: { x: number; y: number }, route = 1): void {
+    const m = this.mechState;
+    m.dockX = dock.x; m.dockY = dock.y; m.aboard = route;
+  }
   heroDown(f: Foe | null): void {
     const h = this.hero;
     h.hp = 0; h.dead = 3; h.act = null; this.tally.deaths++; this.toggles = {}; h.wx = h.wy = 0;
@@ -781,7 +786,8 @@ export class Game {
     // 素材だけを、倒れた所に落とす。取りに戻る前にまた倒れたら、前の分は失われる。
     if (n && this.zone.id !== 'home') {
       // 渡し舟では、出発した桟橋に引き上げる。水中には拾いに行けない。
-      const p = this.mechState.aboard ? this.zone.mark(this.mechState.aboard === 1 ? 'pier' : 'lock') : h;
+      const m = this.mechState;
+      const p = m.aboard ? { x: m.dockX, y: m.dockY } : h;
       this.lost = { zone: this.zone.id, x: p.x, y: p.y, mats: this.bag }; this.bag = emptyMats();
     }
     this.fx({ k: 'herodown', x: h.x, y: h.y, text: f?.name ?? (f ? FOES[f.kind].name : '') });
@@ -1109,7 +1115,11 @@ export class Game {
     if (h.dead > 0) return;
     let bd = 1e9;
     for (const s of z.spots) { const d = hypot(s.x - h.x, s.y - h.y); if (d < s.r + 8 && d < bd && spotShown(this, s) && !(s.kind === 'rest' && pressed(this))) { bd = d; this.near = { spot: s }; } }
-    for (const d of this.drops) if (d.key) { const q = hypot(d.x - h.x, d.y - h.y); if (q < 30 && q < bd) { bd = q; this.near = { drop: d }; } }
+    for (const d of this.drops) if (d.key) {
+      const q = hypot(d.x - h.x, d.y - h.y);
+      // 舟から引き上げた荷は乗り場と同じ位置。距離が同じなら拾ってから乗る。
+      if (q < 30 && (q < bd || q === bd && d.key === 'lost')) { bd = q; this.near = { drop: d }; }
+    }
     if (z.id === 'home' && !pressed(this)) for (const b of this.structs) if (b.kind === 'smithy' || b.kind === 'herbs' || b.hp <= 0) { const d = hypot(b.x - h.x, b.y - h.y) - b.r * 0.6; if (d < 24 && d < bd) { bd = d; this.near = { struct: b }; } }
     for (const p of z.portals) { const d = hypot(p.x - h.x, p.y - h.y); if (d < p.r && d < bd) { bd = d; this.near = { portal: p }; } }
     if (this.recall > 0) {

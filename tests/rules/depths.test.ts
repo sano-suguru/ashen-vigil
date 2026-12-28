@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
-import { circle, strike } from '../../src/game/combat';
+import { canSave, loadGame, saveGame } from '../../src/game/save';
+import { circle, hurtHero, strike } from '../../src/game/combat';
 import { spotShown, useSpot } from '../../src/game/spots';
 import { mechOf } from '../../src/game/mechanisms';
 import { angle, dist, forward, flag, mark, spot } from '../../src/game/paths/wayside';
@@ -109,6 +110,35 @@ test('渡し舟は一度同じ岸に戻る。乗客に水死者は寄らず、�
   expect(flag(g, 'stirred:wade')).toBe(0);
   here(g, 'c'); run(g, 1); expect(flag(g, 'stirred:wade')).toBe(1);
 });
+test('舟の上で倒れても荷は乗った岸に残る。保存して戻っても、拾う操作が乗船に取られない', () => {
+  for (const dock of ['pass', 'back', 'pier', 'lock']) {
+    const zone = dock === 'pier' || dock === 'lock' ? 'marsh' : 'inndeep';
+    const g = enter(zone); g.foes = [];
+    g.bag.iron = 9; g.xp = 9;
+    const p = spot(g, dock);
+    tap(g, dock); run(g, 105);
+    expect(g.mechState.aboard).toBeGreaterThan(0);
+    expect(dist(g.hero, p)).toBeGreaterThan(240);
+    g.hero.ward = g.hero.wardT = g.hero.ghost = 0;
+    hurtHero(g, 9900, 'blunt', g.hero.x + 12, g.hero.y);
+    expect(g.lost?.mats.iron).toBe(9);
+    expect(dist(g.lost!, p)).toBeLessThan(1);
+    run(g, 220);
+    expect(g.zone.id).toBe('home'); expect(canSave(g)).toBe(true);
+    const q = loadGame(JSON.parse(JSON.stringify(saveGame(g))))!;
+    q.enter(zone); q.foes = [];
+    expect(q.gear.weapon).toEqual(g.gear.weapon); expect(q.xp).toBe(9);
+    expect(q.zone.pass(p.x, p.y)).toBe(true);
+    q.hero.x = p.x; q.hero.y = p.y; run(q, 3);
+    expect(q.near?.drop?.key).toBe('lost');
+    run(q, 1, { use: true }); run(q, 1);
+    expect(q.lost).toBeNull(); expect(q.bag.iron).toBe(9);
+    expect(q.mechState.aboard).toBeFalsy();
+    expect(q.near?.spot?.id).toBe(dock);
+    run(q, 1, { use: true }); expect(q.mechState.aboard).toBeGreaterThan(0);
+  }
+});
+
 test('水門の押し波の合間を縫えば初期装備で遡れる。係留杭の脇は流れが弱い', () => {
   const g = enter('inndeep'), h = g.hero, c = here(g, 'c'), my = Math.sign(mark(g, 'y').y - c.y);
   g.flags['inndeep/stirred:wade'] = 1;

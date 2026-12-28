@@ -102,7 +102,7 @@ const marsh: Mech = {
   use(g, s) {
     const m = g.mechState;
     if (s.kind !== 'ferry' || m.aboard) return;
-    m.aboard = s.id === 'pier' ? 1 : 2;
+    g.embark(s, s.id === 'pier' ? 1 : 2);
     m.progress = 0;
     m.startX = g.hero.x; m.startY = g.hero.y;
     g.fx({ k: 'stir', x: s.x, y: s.y, text: 'rope', z: 20 });
