@@ -107,7 +107,7 @@ export const FENS: Record<string, Plan> = {
       s.set(remnant('salt'), s.across('c', 'd', -67, 99), s.b.dir('c', 'd'));
       s.set(m('sluice'), s.at('a', -100, 53)); s.well(s.at('y'));
       s.rows('z', 'a', m('saltcasks'), 3, 107, 129);
-      s.action('brine', 'c', '梃子を下げて塩水を抜く', m('valve'), { after: m('sluiced'), r: 42 });
+      s.action('brine', 'c', 'レバーを下げて塩水を抜く', m('valve'), { after: m('sluiced'), r: 42 });
     },
   },
   watchpost: {

@@ -108,6 +108,32 @@ test('水の要らない牢を見抜くと、囚人が加勢してくれる', ()
   expect(spotShown(g, spot(g, 'cell2'))).toBe(false); expect(g.allies).toHaveLength(0);
 });
 
+test('夜番の房を番号で決め打ちできない。選んだ格子だけが開き、他の二つは閉じている', () => {
+  const positions = new Set<string>();
+  for (const seed of [42, 1, 2, 17, 9377, 123456]) {
+    const g = enter('fortdeep', seed), ids = ['cell0', 'cell1', 'cell2'];
+    const order = ids.map(id => spot(g, id)).sort((a, b) => a.x - b.x);
+    expect(order.map(p => p.label)).toEqual(['一番牢を開ける', '二番牢を開ける', '三番牢を開ける']);
+    positions.add(spot(g, 'cell2').label);
+    const old = ids.map(id => look(g, id));
+    expect(new Set(old.map(v => v?.[1])).size).toBe(3);
+    const id = ids[seed % 3];
+    tap(g, id);
+    for (const [i, key] of ids.entries()) {
+      expect(look(g, key)).toBeTruthy();
+      if (id !== key) expect(look(g, key)).toEqual(old[i]);
+      else expect(look(g, key)).not.toEqual(old[i]);
+    }
+    if (id === 'cell2') expect(g.allies).toHaveLength(2);
+    else {
+      const pack = g.foes.filter(f => g.zone.packs[f.pack - 1]?.wake === id);
+      expect(pack.length).toBeGreaterThan(2);
+      expect(pack.every(f => g.zone.passes(f.x, f.y, 3))).toBe(true);
+    }
+  }
+  expect(positions.size).toBe(3);
+});
+
 test('聖歌隊席は静かに通り抜けられる。攻撃には席を横切る一度の反響が返る', () => {
   const g = enter('abbeydeep');
   const c = here(g, 'c'); run(g, 284); expect(flag(g, 'stirred:chord')).toBe(0);

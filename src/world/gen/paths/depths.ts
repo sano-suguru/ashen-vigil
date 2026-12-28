@@ -1,5 +1,5 @@
 // 深層。戦う場所の外にも、その主の技や生前の暮らしを読み取れるものを残す。
-import { type Plan, type ObjectAt, city as c, field as f, marsh as m, high as h, relic } from './plan';
+import { type Plan, type ObjectAt, city as c, field as f, marsh as m, high as h, relic, remnant } from './plan';
 import { FIELDHOLD } from '../../land/fieldhold';
 import { MARSHHOLD } from '../../land/marshhold';
 import { HIGHHOLD } from '../../land/highhold';
@@ -120,18 +120,24 @@ export const UNDER: Record<string, Plan> = {
   fortdeep: {
     rooms: { in: [810, 890, 157], a: [1510, 940, 166], b: [2690, 990, 151, 1146, 303], c: [1900, 1810, 188, 1216, 535], d: [860, 2040, 152], e: [3040, 1990, 154], f: [1540, 2540, 187], y: [2910, 2980, 146], z: [2090, 3290, 376] },
     links: [['in', 'a', 39], ['a', 'b', 48], ['a', 'c', 54, 0], ['a', 'd', 40], ['b', 'e', 33], ['d', 'c', 48], ['c', 'e', 55], ['c', 'f', 39], ['e', 'y', 31], ['f', 'z', 44], ['y', 'z', 43]],
-    bands: [['a', 0], ['b', 2], ['d', 1], ['f', 3], ['y', 4]], notes: ['a', 'e'], coffers: [['b', 2], ['e', 3, 'prison'], ['d', 2]], dark: 0.85,
+    bands: [['a', 0], ['b', 2], ['d', 1], ['f', 3], ['y', 4]], notes: ['e', 'a'], coffers: [['b', 2], ['e', 3, 'prison'], ['d', 2]], dark: 0.85,
     spare: ['a', 'b', 'c', 'd', 'e', 'f'],
     set(s) {
       s.set(yard('KEYBOARD'), s.at('a', 39, -73));
       s.set(yard('WARDERDESK'), s.at('a', -69, 86));
       s.rows('b', 'a', yard('CAGE'), 5, 173, 117);
-      for (const [i, x] of [-366, 0, 386].entries()) {
-        s.set(yard('CELLBLOCK'), s.at('c', x, -164)); s.set(yard('GRILLE'), s.at('c', x, 183), Math.PI);
-        s.scatter(relic('blackwater'), s.at('c', x, -79));
-        s.action('cell' + i, s.at('c', x, -44), ['一番の牢を開ける', '二番の牢を開ける', '水の要らない牢を開ける'][i], yard('GATEPOST'));
-        s.light(s.at('c', x, -90), 196, i === 2 ? [0.81, 0.66, 0.34] : [0.26, 0.57, 0.71], 49);
-        if (i < 2) s.wake(s.at('c', x, 123), 'cell' + i, i ? 4 : 0);
+      const cells = [['halter', 'loose'], ['shielded', 'unlocked'], ['thirst', 'freed']] as const;
+      for (const [j, x] of [-366, 0, 386].entries()) {
+        const i = (j + (s.b.z.seed >>> 4)) % 3;
+        const [shut, open] = cells[i];
+        s.set(yard(i === 2 ? 'CAGE' : 'CELLBLOCK'), s.at('c', x, -164));
+        s.set(yard('GRILLE'), s.at('c', x, 183), Math.PI);
+        if (i !== 2) s.scatter(relic('blackwater'), s.at('c', x, -23), i);
+        else s.scatter(relic('candles'), s.at('c', x + 36, 13), 0);
+        s.action('cell' + i, s.at('c', x, -44), ['一番牢を開ける', '二番牢を開ける', '三番牢を開ける'][j],
+          remnant(shut), { after: remnant(open), r: 43 });
+        s.light(s.at('c', x, -9), 185, i === 2 ? [0.84, 0.66, 0.39] : [0.47, 0.71, 0.85], 57);
+        if (i < 2) s.wake(s.at('c', x, -86), 'cell' + i, i ? 4 : 0);
       }
       s.rows('d', 'c', yard('CHAINPOST'), 3, 80, 101); s.set(f('tun'), s.at('e', -65, -47));
       s.set(yard('GATEHOUSE'), s.at('f', 62, -104));

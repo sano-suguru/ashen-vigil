@@ -53,7 +53,7 @@ export const CRAGS: Record<string, Plan> = {
       s.set(h('bellows'), s.at('c', -115, 128));
       s.rows('y', 'b', f('tun'), 2, 106, 86);
       s.light(s.at('c', 114, 116), 303, [1, 0.38, 0.19]); s.well(s.at('e'), 149);
-      for (const [i, p] of [s.at('c', -130, -104), s.at('c', 103, -89), s.at('e', -12, 0)].entries()) s.action('pot-' + i, p, '灰汁の甕を割る', h('jar'), { after: h('broken'), r: 37 });
+      for (const [i, p] of [s.at('c', -130, -104), s.at('c', 103, -89), s.at('e', -12, 0)].entries()) s.action('pot-' + i, p, '灰汁の壺を割る', h('jar'), { after: h('broken'), r: 37 });
     },
   },
   ashvillage: {

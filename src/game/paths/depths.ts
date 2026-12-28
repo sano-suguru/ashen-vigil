@@ -286,7 +286,7 @@ export const DEEPEST: Record<string, Mech> = {
         for (const x of [-28, 17]) g.summon('shade', s.x + x, s.y, 38, { type: 'holy', dmg: 12 * foeHp(g.zoneLevel()), poise: 13 }, g.stats.hp * 0.7);
         g.note('二人が牢から出た。片方が奥の金具を外す。', 'place');
       } else {
-        g.note('水が漏れ出し、奥の者が顔を出した。', 'warn');
+        g.note(s.id === 'cell0' ? '桶が鳴り、縄の端がこちらへ伸びた。' : '盾を並べて出てくる。後ろにまだいる。', 'warn');
         g.fx({ k: 'splash', x: s.x, y: s.y, r: 110 });
       }
     },
