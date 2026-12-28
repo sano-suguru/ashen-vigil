@@ -3,7 +3,7 @@ import type { Game } from './game';
 import type { Foe, Mat, StatKey } from './types';
 import { FOES } from './foes';
 import { regrow, seedlings } from '../world/regrow';
-import { payDust, purse } from './craft';
+import { payDust, purse, visitStall } from './craft';
 import type { Spot, Portal } from '../world/zone';
 import { giftsOf, TROPHY } from './rewards';
 import { makeItem } from './gear';
@@ -69,7 +69,7 @@ export function useSpot(g: Game, s: Spot): void {
       g.flags[`post:${s.data}`] = 1; g.fx({ k: 'post', x: s.x, y: s.y }); g.note('前哨に灯がともった。門から行き来できる。', 'place'); wakeBy(g, 'post');
       g.hero.flasks = g.stats.flask; g.hero.hp = g.stats.hp;
       return;
-    case 'trade': g.ask({ kind: 'trade', id: s.data! }); return;
+    case 'trade': visitStall(g, s.data!); g.ask({ kind: 'trade', id: s.data! }); return;
     case 'taken': return;
     // 頼まれた品・名残の品。全体の印になる。
     case 'keep': g.flags[`got:${s.data}`] = 1; g.flags[key] = 1; g.fx({ k: 'takekeep', x: s.x, y: s.y }); g.note(`「${KEEPS[s.data!] ?? s.data}」を拾った。`, 'info'); return;

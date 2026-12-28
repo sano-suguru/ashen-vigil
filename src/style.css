@@ -180,6 +180,10 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .niche .better { position: absolute; right: 0; top: 0; border: calc(var(--s) * 3px) solid transparent; border-bottom: calc(var(--s) * 5px) solid #9db872; border-top: 0; } .niche .fresh { position: absolute; left: var(--u); top: var(--u); width: calc(var(--s) * 3px); height: calc(var(--s) * 3px); background: #ffe9a0; } .niche .stain { position: absolute; left: var(--u); bottom: var(--u); width: calc(var(--s) * 4px); height: calc(var(--s) * 4px); background: #7f9c4c; }
 .facts { display: flex; flex-wrap: wrap; column-gap: calc(var(--s) * 8px); } .facts > span { white-space: nowrap; }
 .cost { display: inline-flex; align-items: center; gap: calc(var(--s) * 2px); flex: none; } .cost .mi:not(:first-child) { margin-left: calc(var(--s) * 3px); }
+.panel.trade { width:min(96vw, calc(var(--s) * 630px)); height:min(94vh, calc(var(--s) * 440px)); }
+.trade > .body { flex:1; overflow:hidden; }
+.trade .balance { display:flex; align-items:center; justify-content:space-between; margin-bottom:calc(var(--s)*4px); }
+.trade .acts { align-items:center; gap:calc(var(--s)*7px); min-height:calc(var(--s)*24px); }
 .panel.book, .panel.smith { width: min(96vw, calc(var(--s) * 860px)); height: min(94vh, calc(var(--s) * 540px)); } .book > .body, .smith > .body { flex: 1; overflow: hidden; }
 /* 押せる所は、革の札にして見せる。文字だけだと、説明の行と見分けられない。 */
 .panel > .opt.close, .panel > .body > .opt, .save-row .opt { width: 100%; padding: calc(var(--s) * 4px) calc(var(--s) * 9px); margin-top: calc(var(--s) * 2px); border-style: solid; border-width: 0; border-image: var(--tag-dark) 6 fill / calc(var(--s) * 6px) round; image-rendering: pixelated; background: none; } .panel > .opt.close { width: fit-content; margin: calc(var(--s) * 3px) auto 0; } .panel > .opt.close:hover, .panel > .body > .opt:hover, .panel > .body > .opt:focus-visible, .save-row .opt:is(:hover, :focus-visible) { border-image-source: var(--tag-on); color: #f6e6b8; }

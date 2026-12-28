@@ -4,7 +4,8 @@ import type { Item, ItemKind, Mat, Mats, StatKey } from './types';
 import { Rng } from '../core/rng';
 import { AFFIXES, BASES, makeItem, pattern, suitable, rollValue, workedPlain } from './gear';
 import { UNIQUES, UNIQUE_IDS } from './uniques';
-import { traced } from './heirlooms';
+import { traced, traceOf } from './heirlooms';
+import { regionOf } from './rewards';
 import { TAINTS } from './taints';
 import { compatible, virtuesFor, type Virtue } from './properties';
 import { afford, pay } from './base';
@@ -132,12 +133,41 @@ export function unbind(g: Game, it: Item): void { if (it.taint) { g.taints.push(
 
 /** 売り買い。人の残る場所ごとに、品ぞろえは日で変わる（同じ日には同じ物）。残滓で払う。 */
 export interface Ware { id: string; item?: Item; mats?: Mat; n?: number; cost: number }
+export const STALLS: Record<string, { name: string; land: string; stock: readonly string[] }> = {
+  market: { name: '橋の市', land: 'field', stock: ['sword', 'spear', 'mail', 'bow'] },
+  stilts: { name: '高床の船着き場', land: 'marsh', stock: ['bow', 'rite', 'leather', 'spear'] },
+  mine: { name: '坑口の荷車', land: 'high', stock: ['great', 'mace', 'helm', 'gauntlets'] },
+  ward: { name: '石壁の小窓', land: 'city', stock: ['rite', 'sword', 'robe', 'charm'] },
+};
+const turn = (g: Game): number => Math.floor(g.day / 2);
+export const restockDay = (g: Game): number => (turn(g) + 1) * 2;
+const offerLevel = (g: Game) => Math.max(g.zone.level, Math.min(g.level, g.zone.cap || 99));
+
+/** 残滓を集めて戻った時に品が変わらないよう、最初に見た時の強さを控える。
+ * レベルによって使う乱数の数まで変わる。開き直しただけでは更新しない。 */
+export function visitStall(g: Game, shop: string): void {
+  if (g.flags['stock:' + shop] === turn(g) + 1) return;
+  g.flags['stock:' + shop] = turn(g) + 1;
+  g.flags['price:' + shop] = offerLevel(g);
+}
+
 export function wares(g: Game, shop: string): Ware[] {
-  const half = Math.floor(g.day / 2), rng = new Rng((g.seed ^ (half * 7919) ^ (shop.charCodeAt(0) * 65537 + shop.charCodeAt(1) * 257)) >>> 0), lv = Math.max(g.zone.level, Math.min(g.level, g.zone.cap || 99)), out: Ware[] = [], key = (i: number): string => `sold:${shop}:${half}:${i}`;
-  const add = (w: Omit<Ware, 'id'>): void => { const id = key(out.length + gone); if (g.flags[id]) gone++; else out.push({ ...w, id }); };
-  let gone = 0;
-  for (let i = 0; i < 4; i++) { add({ item: makeItem(rng, { level: lv, source: 'shop', rank: 1 }), cost: Math.round(7 * (1 + lv * 0.07)) }); }
-  const u = rng.pick(UNIQUE_IDS.filter((q) => !UNIQUES[q].boss && UNIQUES[q].from <= Math.max(6, lv))); add({ item: makeItem(rng, { level: lv, source: 'shop', unique: u }), cost: Math.round(46 * (1 + lv * 0.05)) });
+  const half = turn(g), rng = new Rng((g.seed ^ (half * 7919) ^ (shop.charCodeAt(0) * 65537 + shop.charCodeAt(1) * 257)) >>> 0);
+  const stall = STALLS[shop], lv = g.flags['stock:' + shop] === half + 1 ? g.flags['price:' + shop] : offerLevel(g);
+  const out: Ware[] = [];
+  function put(i: number, item: Item, cost: number): void {
+    const id = `sold:${shop}:${half}:${i}`;
+    if (!g.flags[id]) out.push({ id, item, cost });
+  }
+  // 地元で使う道具を店先に一つ。残りは旅人の持ち込んだ物も混ざる。
+  for (let i = 0; i < 4; i++) {
+    const base = i === 0 && stall ? rng.pick(stall.stock) : undefined;
+    put(i, makeItem(rng, { base, level: lv, source: 'shop', rank: 1 }), Math.round(7 * (1 + lv * 0.07)));
+  }
+  const pool = UNIQUE_IDS.filter(id => !UNIQUES[id].boss && UNIQUES[id].from <= Math.max(6, lv));
+  const local = stall ? pool.filter(id => regionOf(traceOf[id].place) === stall.land) : [];
+  const u = rng.pick(local.length && rng.chance(0.65) ? local : pool);
+  put(4, makeItem(rng, { level: lv, source: 'shop', unique: u }), Math.round(46 * (1 + lv * 0.05)));
   for (const [k, n] of [['iron', 6], ['stone', 16], ['wood', 20]] as const) out.push({ id: '', mats: k, n, cost: 5 });
   return out;
 }

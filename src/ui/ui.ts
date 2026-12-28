@@ -19,7 +19,7 @@ import { canDrop, canTake, LINES, TALENT_LIST, TIER_NEED, lineCount, type Talent
 import { buildIcon, talentIcon } from './marks';
 import { TAINTS } from '../game/taints';
 import { UNIQUES } from '../game/uniques';
-import { bind, commission, commissions, forge, forgeCost, orders, temper, temperCost, buy, purse, wares, unbind, uniqueCost } from '../game/craft';
+import { bind, commission, commissions, forge, forgeCost, orders, temper, temperCost, STALLS, unbind, uniqueCost } from '../game/craft';
 import { BUILDS, BUILD_KINDS, MAX_BUILD_LEVEL, upgradeCost, SALVAGE, fitted, localPart } from '../game/builds';
 import { canSave } from '../game/save';
 import { afford, repairAll, repairCost, upgrade } from '../game/base';
@@ -37,6 +37,7 @@ import { BOSS_TAINT, buryBoss, bindBoss, affordable, posts, nextRite, settleName
 import { fitsWish, huntClues } from '../game/leads';
 import { sought, study } from './search';
 import { refit } from './refit';
+import { market } from './market';
 import { familyMenu, bagPages, newFinds, rack, details, replaced, returns, checkScrap, compareCopies } from './inventory';
 import { inscription, journal, owner, seal } from './journal';
 import { NOTES, REMAINS } from '../game/story';
@@ -350,14 +351,8 @@ export class Ui {
     this.show('sheet', t.name, (b) => b.append(...t.lines.map((l) => el('div', 'tx', l)), ...t.choose!.map((c, k) => btn(c.label, () => { this.closePanel(true); const l = choose(this.g!, t, k); if (l.length) this.speak(t.name, l); }, '', !affordable(this.g!, c.give)))));
   }
   private trade(shop: string): void {
-    this.show('trade', '売り買い', (b) => {
-      const g = this.g!, list = el('div', 'scroll list');
-      b.append(el('div', '', '持っている残滓：', el('span', 'gold', String(purse(g))), el('span', 'small', '　並ぶ物は二日ごとに替わる')), list);
-      for (const w of wares(g, shop)) {
-        const nm = w.item ? el('span', `nm rank${w.item.rank}`, itemName(w.item), el('span', 'small', `レベル ${w.item.level}`)) : el('span', 'nm', `${MAT_NAMES[w.mats!]} ${w.n}`);
-        const now = w.item ? replaced(g, w.item) : null;
-        list.append(el('div', 'ware', btn([w.item ? itemIcon(w.item) : img(miscIcon(w.mats!), 'mi'), nm, el('span', 'gold', `残滓 ${w.cost}`)], () => this.pay(buy(g, w)), '', purse(g) < w.cost), w.item ? itemCard(w.item, now ?? null, g) : null));
-      }
+    this.show('trade', STALLS[shop]?.name ?? '品物', body => {
+      market(this.g!, body, shop, paid => this.host.sound(paid ? 'select' : 'deny'));
     });
   }
 
