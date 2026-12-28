@@ -31,7 +31,9 @@ export const CRAGS: Record<string, Plan> = {
     set(s) {
       s.earth('c', G_BATTLE, 381);
       s.rows('c', 'd', h('windpoles'), 4, 143, 153);
-      s.rows('d', 'c', h('cairn'), 3, 72, 86);
+      // 帰らない一人の墓だけ、風下の列に石を積んでいない。
+      for (const x of [-103, -35, 35, 103]) s.set(h('cairn'), s.at('d', x, -80 + Math.abs(x) * 0.24));
+      s.set(h('cairn'), s.at('d', -124, 23), -0.23);
       s.rows('z', 'a', h('windwall'), 3, 109, 144);
       s.b.graves(s.b.stage('a'), 4, 3, 0.21, 0.1);
       s.set(f('shields'), s.at('y', 0, -57)); s.scatter(relic('bouquet'), s.at('d', 36, -40));

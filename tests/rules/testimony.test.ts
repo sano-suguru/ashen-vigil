@@ -1,5 +1,9 @@
 import { expect, test } from 'vitest';
 import { MODEL_VARIANTS, buildModel } from '../../src/art/models';
+import { CAM_BASE } from '../../src/game/constants';
+import { footprint } from '../../src/game/footprint';
+import { FIELDSET } from '../../src/world/land/fieldset';
+import { HIGHHOLD } from '../../src/world/land/highhold';
 import { buildZone } from '../../src/game/places';
 import { NOTES } from '../../src/game/story';
 import { mosaicWear } from '../../src/render/mosaic';
@@ -60,5 +64,38 @@ test.each([42, 9377, 123456])('寝台の移動に合わせて、煤の下に隠�
   };
   for (const t of [0.2, 0.45, 0.66, 0.85]) {
     expect(red(t, 0)).toBeGreaterThan(Math.min(red(t, -42), red(t, 42)) + 20);
+  }
+});
+
+test('細長い骨の束も、踏み越えられる馬の骨も、最初の視点で籠や首輪を覆わない', () => {
+  for (const [id, note, kind, v] of [
+    ['valleymid', 'valleymid-b', 'highhold', HIGHHOLD.BUNDLE],
+    ['wolfden', 'den-name', 'fieldset', FIELDSET.horsebones],
+  ] as const) {
+    const z = buildZone(id, 42), s = z.spots.find(p => p.data === note)!;
+    const a = CAM_BASE, f = footprint(kind + ':' + v)!;
+    expect(f.height).toBeGreaterThan(f.reach);
+    const blockers = [...z.props, ...z.decor].filter(p => p.kind === kind && p.variant === v);
+    expect(blockers.length).toBeGreaterThan(0);
+    for (const p of blockers) {
+      const dx = p.x - s.x, dy = p.y - s.y;
+      const y = Math.sin(a) * dx + Math.cos(a) * dy;
+      if (y > 0 && y < 2 * f.height) expect(Math.abs(Math.cos(a) * dx - Math.sin(a) * dy), id).toBeGreaterThan(f.reach);
+    }
+  }
+});
+
+test.each([
+  [321, 'quarrymid', 'quarrymid-b'], [9377, 'quarrymid', 'quarrymid-b'], [11, 'chapeldeep', 'cl-turn'],
+] as const)('荷降ろし場の梁や当番表の裏に手記の物を隠さない %i %s', (seed, id, key) => {
+  const z = buildZone(id, seed), s = z.spots.find(q => q.data === key)!;
+  const a = CAM_BASE;
+  for (const p of z.props) {
+    if (p.hidden) continue;
+    const dx = p.x - s.x, dy = p.y - s.y;
+    if (Math.abs(dx) > 200 || Math.abs(dy) > 200) continue;
+    const along = Math.sin(a) * dx + Math.cos(a) * dy;
+    const f = footprint(p.kind + ':' + p.variant);
+    if (f && along > 0 && along < 2 * (f.height - 10)) expect(Math.abs(Math.cos(a) * dx - Math.sin(a) * dy), p.kind + ':' + p.variant).toBeGreaterThan(f.reach);
   }
 });

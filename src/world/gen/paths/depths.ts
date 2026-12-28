@@ -79,7 +79,11 @@ export const UNDER: Record<string, Plan> = {
     bands: [['c', 1], ['d', 2], ['e', 0], ['y', 4]], notes: ['a', 'b'], coffers: [['c', 3], ['e', 2], ['y', 2]], dark: 0.89,
     spare: ['a', 'b', 'c', 'e', 'y'],
     set(s) {
-      s.rows('b', 'a', fen('roster'), 3, 89, 109);
+      // 当番表の表を入口側から読めるようにし、板の前を灯を運ぶ通り道にする。
+      s.set(fen('roster'), s.at('b', -63, -69), -0.38);
+      s.set(fen('roster'), s.at('b', 71, -84), 0.23);
+      s.scatter(relic('candles'), s.at('b', -12, -24), -0.29);
+      s.light(s.at('b', -12, -24), 174, [1, 0.58, 0.25]);
       s.rows('c', 'z', fen('vat'), 4, 221, 483);
       s.set(fen('wicks'), s.at('a', 64, -77));
       const pan = s.action('spark', s.at('c', 330, 281), '火皿を倒す', fen('rushlight'), {

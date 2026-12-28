@@ -2,7 +2,7 @@
 import { buildModel, type ModelName } from '../../src/art/models';
 import { footSources, FOOT_MIN_H } from '../../src/game/footprint';
 
-export type FootRow = [number, number, number, string];
+export type FootRow = [number, number, number, string, number];
 
 function fromModel(model: string, v: number, s: number): FootRow {
   const m = buildModel(model as ModelName, v), { w, d } = m;
@@ -17,7 +17,14 @@ function fromModel(model: string, v: number, s: number): FootRow {
       }
   let bin = '';
   for (const b of bytes) bin += String.fromCharCode(b);
-  return [w, d, s, btoa(bin)];
+  // 人の背より細い物でも上が高いと、ずっと奥に置いた紙を隠す。
+  // 余白を含む m.h ではなく最上段までの実寸を使う。
+  let layers = 0;
+  for (let i = m.vox.length - 1; i >= 0; i--) if (m.vox[i]) {
+    layers = 1 + Math.floor(i / (w * d));
+    break;
+  }
+  return [w, d, s, btoa(bin), Math.ceil(layers * s)];
 }
 
 export function footprintTable(): Record<string, FootRow> {

@@ -24,12 +24,14 @@ export interface Footprint {
   bits: Uint8Array;
   /** 真ん中から形の端までの最も遠い距離（ワールドの単位）。 */
   reach: number;
+  /** 細い柱や棚が奥の物を隠す、実際に積んだ高さ。 */
+  height: number;
 }
 
 const cache = new Map<string, Footprint | null>();
 
 /** 表の文字列（base64 のビット列）を形にデコードする。 */
-function decode(w: number, d: number, s: number, b64: string): Footprint {
+function decode(w: number, d: number, s: number, b64: string, height: number): Footprint {
   const raw = atob(b64);
   const bits = new Uint8Array(w * d);
   let reach = 0;
@@ -39,7 +41,7 @@ function decode(w: number, d: number, s: number, b64: string): Footprint {
     const x = (i % w) + 0.5 - w / 2, y = Math.floor(i / w) + 0.5 - d / 2;
     reach = Math.max(reach, (Math.hypot(x, y) + 0.71) * s);
   }
-  return { w, d, s, bits, reach };
+  return { w, d, s, bits, reach, height };
 }
 
 /**
@@ -71,7 +73,7 @@ export function footprint(key: string): Footprint | null {
   let f = cache.get(key);
   if (f !== undefined) return f;
   const e = FOOTPRINT_DATA[key];
-  f = e ? decode(e[0], e[1], e[2], e[3]) : null;
+  f = e ? decode(...e) : null;
   if (f && FILL_INSIDE.has(key)) fillInside(f);
   cache.set(key, f);
   return f;
