@@ -1,44 +1,11 @@
-// 本拠地の門と、主人公が置く守りの物・宝の櫃のモデル。
-import { VoxelModel, shade, pick, hash3 } from '../render/voxel';
+// 主人公が置く守りの物・宝の櫃のモデル。
+import { VoxelModel, pick, hash3 } from '../render/voxel';
 import { C, hh, jit } from './models';
 
 const wood = (s: number) => (x: number, y: number, z: number) => jit(pick(C.timber, x >> 1, y >> 1, s), x, y, z, 0.08, s);
 const plank = (s: number) => (x: number, y: number, z: number) => jit(pick(C.wood, x, z >> 1, s), x, y, z, 0.07, s);
 const grey = (s: number) => (x: number, y: number, z: number) => jit(pick(C.woodGrey, x >> 1, y, s), x, y, z, 0.07, s);
 const stoneC = (s: number) => (x: number, y: number, z: number) => jit(pick(C.stone, (x + z) >> 1, y >> 1, s), x, y, z, 0.07, s);
-
-/**
- * 門（lychgate）：墓地の入口の、屋根を掛けた門。真ん中に棺を置く石の台がある。人は台の脇を通る。
- * v = 1 は蓋の開いた棺が載っている（主人公の起き上がった棺）。
- */
-export function lychgate(v: number): VoxelModel {
-  const m = new VoxelModel(30, 20, 26), S = 6101;
-  for (const x of [4, 25]) {
-    m.box(x - 1, 3, 0, x + 1, 16, 3, stoneC(S));
-    for (const y of [4, 15]) { m.box(x, y, 4, x, y, 15, wood(S)); m.beam([x, y, 11], [x === 4 ? x + 3 : x - 3, y, 15], 0.5, wood(S + 1)); }
-    m.box(x, 4, 15, x, 15, 15, wood(S));
-    for (let y = 5; y < 15; y += 2) m.box(x, y, 4, x, y, 8, grey(S));
-    m.box(x, 4, 9, x, 15, 9, wood(S + 2));
-  }
-  m.box(3, 4, 16, 26, 4, 16, wood(S)); m.box(3, 15, 16, 26, 15, 16, wood(S));
-  for (let y = 0; y < 20; y++) {
-    const k = Math.min(y, 19 - y), z = 15 + Math.round(k * 0.92);
-    for (let x = 1; x <= 28; x++) {
-      if (hh(x >> 1, y >> 1, 3, S) < 0.05) continue;
-      const c = jit(shade(pick(C.shingle, x >> 1, y >> 1, S), (y & 1) ? 0.86 : 1.05), x, y, z, 0.07, S);
-      m.put(x, y, z, c); m.put(x, y, z - 1, shade(c, 0.7));
-      if (hh(x, y, 9, S) < 0.13) m.put(x, y, z, jit(pick(C.moss, x, y, S), x, y, z, 0.1));
-    }
-  }
-  m.box(1, 9, 24, 28, 10, 24, wood(S + 3));
-  m.box(11, 6, 0, 18, 13, 2, stoneC(S + 4));
-  if (v === 1) {
-    m.box(12, 5, 3, 17, 14, 5, plank(S + 5)); m.box(13, 6, 4, 16, 13, 5, 0); m.box(13, 6, 3, 16, 13, 3, jit(0x4c463c, 1, 1, 1));
-    m.beam([20, 6, 1], [20, 14, 4], 1, plank(S + 6));
-  }
-  m.light(4, 17, 12, 90);
-  return m;
-}
 
 /** 宝の櫃：木の櫃と鉄帯の櫃。2・3 は開いた姿。 */
 export function chest(v: number): VoxelModel {

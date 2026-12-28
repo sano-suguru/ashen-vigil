@@ -6,6 +6,8 @@ import { Preparation } from './prepare';
 // 一枚の絵を作る順番：地面 → 影 → 物と人物（奥から手前へ） → 効果 → 灯り → ポストプロセス → 雨雪・輪郭・文字。
 // Game を読むだけで、書き換えない。
 import { RECALL_TIME } from '../game/clock';
+import { ORIGINS } from '../game/origins';
+import { LANDS } from '../game/places';
 import { rareFind } from '../game/gear';
 import { fitsWish } from '../game/leads';
 import { GIANTS, joint } from '../game/giants';
@@ -406,6 +408,7 @@ export class Renderer {
       // 前哨の祠は道端の祠と違い、奪い返されると灯が消える。火は手前の蝋燭に合わせる。
       const post = p.kind === 'wayshrine' && p.variant === 1 && g.flags[`post:${z.id}`] === 1;
       this.pushModel(out, p.kind as ModelName, post ? 2 : p.variant, p.x, p.y, p.rot ?? 0, q.scale, p.ruin ?? 0, hk, prefetch, p.flat);
+      if (p.kind === 'lychgate') this.pushGate(out, g, p.x, p.y, p.variant, q.scale, hk, v.time);
       if (post) out.push({ key: cam.flatY(p.x, p.y) + 0.1, draw: () => {
         for (const dx of [-2.5, -0.5, 2.5]) this.flame(p.x + dx * q.scale, p.y + (dx === -0.5 ? 4.5 : 3.5) * q.scale, 2 * q.scale, v.time + dx, dx === -0.5 ? 0.86 : 0.47);
       } });
@@ -546,6 +549,31 @@ export class Renderer {
     if (prefetch) { const st = (Math.PI * 2) / ANGLE_STEPS; for (const d of [-2, 2]) prefetchBaked(name, v, angle + d * st, ruin, 1, scale); }
     out.push({ key, draw: () => this.model(name, v, x, y, angle, ruin, 1, scale, 1, see, flex && !this.wind.still ? this.wind.lean(x, y, flex) : 0, z), ...(name === 'tuft' || name === 'stones' || name === 'bonebits' ? {} : { shadow: () => this.sunShadows.model(sun, name, v, x, y, angle, ruin, 1, scale) }) });
     if (name === 'brazier' && ruin < 0.5) out.push({ key: key + 0.1, draw: () => this.flame(x, y, BRAZIER_FIRE_Z[v] ?? 11, performance.now() / 1000 + x, v === 1 ? 2 : 1.25) });
+  }
+
+  private pushGate(out: Item[], g: Game, x: number, y: number, home: number, scale: number, hk: number, time: number): void {
+    // 両所とも南北に通る。近くでは屋根を透かし、台と通路、弔った数を見せる。
+    const { cam, sun } = this, key = cam.flatY(x, y), angle = cam.angle;
+    const cut = (Math.hypot(g.hero.x - x, g.hero.y - y) - 67) / 43;
+    out.push({ key: key + 0.1, draw: () => {
+      if (!home) {
+        for (let i = 0; i < 5; i++) if (!g.flags['chapel/snuff' + i]) {
+          this.flame(x + (i % 2 ? 1.5 : -1.5) * scale, y + (5 * i - 9.5) * scale, 9 * scale, time + i, 0.87);
+        }
+        return;
+      }
+      this.model('keepsake', ORIGINS[g.origin].look, x, y + 7 * scale, angle, 0, 1, scale, 1, key > hk, 0, 6 * scale);
+      LANDS.forEach(({ lord }, i) => {
+        const wax = !!g.flags['buried:' + lord];
+        if (!wax && !g.flags['bound:' + lord]) return;
+        const px = x + (i % 2 ? 16.5 : -16.5) * scale, py = y + (i < 2 ? -4.5 : 4.5) * scale;
+        this.model('votive', +wax, px, py, angle, 0, 1, scale, 1, key > hk, 0, 12 * scale);
+        if (wax) this.flame(px, py, 17.3 * scale, time + i, 0.95);
+      });
+    } });
+    out.push({ key: key + 0.2, draw: () => {
+      if (cut > 0) this.model('lychroof', home, x, y, angle, 0, 1, scale, Math.min(1, cut), key > hk);
+    }, shadow: () => this.sunShadows.model(sun, 'lychroof', home, x, y, angle, 0, 1, scale) });
   }
 
   private collectSpots(g: Game, view: ReturnType<Camera['viewRect']>, out: Item[], hk: number, v: View): void {

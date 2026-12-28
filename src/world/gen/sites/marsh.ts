@@ -208,7 +208,11 @@ export const CHAPEL: SiteDef = {
   build(b) {
     const { rng } = b, yd = b.stage('yard');
     b.post(b.off('in', b.dir('in', 'approach') + 1.2, 70)); b.note(b.off('in', b.dir('in', 'approach') - 0.9, 90), 'chapel-rule', ['noticeboard', 0, 0]);
-    b.pack('approach', ['boglight*3'], { k0: 0.2 }); b.pack('approach', ['zombie*3', 'leech*5'], { k0: 0.5 }); b.put('lychgate', 0, b.stage('lych').x, b.stage('lych').y - 30, 0); b.graves({ x: b.stage('lych').x, y: b.stage('lych').y + 90 }, 6, 2); b.pack('lych', ['stilt*2', 'wraith'], { k0: 0.3 });
+    b.pack('approach', ['boglight*3'], { k0: 0.2 }); b.pack('approach', ['zombie*3', 'leech*5'], { k0: 0.5 });
+    // 墓列の北。石台の両側や入口に、林から木や岩が張り出してはいけない。
+    const gate = { x: b.stage('lych').x, y: b.stage('lych').y - 30 };
+    b.put('lychgate', 0, gate.x, gate.y, 0); b.clear.push({ ...gate, r: 89 });
+    b.graves({ x: b.stage('lych').x, y: b.stage('lych').y + 90 }, 6, 2); b.pack('lych', ['stilt*2', 'wraith'], { k0: 0.3 });
     (['north', 'east', 'south', 'charnel', 'cells'] as const).forEach((id, i) => {
       const s = b.stage(id); b.empty(id, 0.4); b.z.lights.push({ x: s.x, y: s.y, r: 340, z: 24, rgb: [1, 0.82, 0.52], k: 1.25, flicker: 0.3, fire: true });
       b.spot('snuff', { x: s.x, y: s.y + 8 }, '灯を消す（死者が強くなる）', { id: `snuff${i}`, data: `snuff${i}`, r: 36, look: ['holylamp', 0, 0] }); b.ring(id, i % 2 ? 'colonnade' : 'tomb', () => rng.int(0, 1), 5, 0.7);

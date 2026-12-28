@@ -1,4 +1,5 @@
 // 画面の上の情報と、開いて使う画面。Game の値を読み、変える時は規則の関数（craft・base・learn など）だけを呼ぶ。
+import { ORIGINS } from '../game/origins';
 import type { Ask, Game } from '../game/game';
 import type { BuildKind, Fx, Item, SlotName, StatKey, Structure } from '../game/types';
 import { FAMILY_NAMES, MAT_NAMES } from '../game/types';
@@ -886,6 +887,7 @@ export class Ui {
   private travel(): void {
     this.show('small', this.g!.depth ? `門　深い夜 ${this.g!.depth}` : '門', (body) => {
       const g = this.g!, to = posts(g).filter((p) => p !== g.zone.id);
+      if (!to.length && g.zone.id === 'home' && !g.flags['slain:firstkeeper']) body.append(el('p', 'pre', ORIGINS[g.origin].coffin));
       if (g.flags['slain:firstkeeper'] && g.zone.id === 'home') body.append(btn('棺を覗く', () => this.ending(), 'main'));
       if (g.zone.id !== 'home') body.append(btn('聖堂の門へ', () => { this.closePanel(); g.enter('home'); }, 'main'));
       // 前哨が増えても見渡せるように、探す細工に手掛かりがある場所だけもう一段添える。

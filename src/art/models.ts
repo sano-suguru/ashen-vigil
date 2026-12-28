@@ -3,7 +3,8 @@
 // 柵・石壁・門は x 方向に伸びる（向きは描画側で回す）。扉や窓は主に +y（南）面。
 // 壊れた姿・焼けた姿は描画側で作るので、ここでは無傷の姿だけを組む。
 
-import { lychgate, chest, spikes, firepot, ballista, holylamp, herbbench } from './works';
+import { lychgate, lychRoof, votive, keepsake } from './land/lych';
+import { chest, spikes, firepot, ballista, holylamp, herbbench } from './works';
 import { VoxelModel, hash3, shade, pick, MAT, matOf, withMat, LIT_PANE_HI } from '../render/voxel';
 import { CHAPEL_LAMPS, CHAPEL_WINDOWS } from '../game/constants';
 import { tuft, stones, bonebits, pot, crate as crateModel, dropSack, DROP_KINDS, relic, RELIC_COUNT, reeds, wetRock, driftwood, snag, boulder } from './scatter';
@@ -94,7 +95,7 @@ export type ModelName =
   | 'colonnade'
   | 'wayshrine'
   | 'pyre'
-  | 'lychgate'
+  | 'lychgate' | 'lychroof' | 'votive' | 'keepsake'
   | 'chest'
   | 'spikes'
   | 'firepot'
@@ -184,7 +185,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   wayshrine: 3,
   pyre: 2,
   // 1 は蓋の開いた棺が載っている。
-  lychgate: 2,
+  lychgate: 2, lychroof: 2, votive: 2, keepsake: 6,
   // 木の櫃・鉄帯の櫃と、それぞれの開いた姿。
   chest: 4,
   spikes: 3,
@@ -202,6 +203,9 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
   if (own) return own;
   switch (name) {
     case 'lychgate': return lychgate(v);
+    case 'lychroof': return lychRoof(v);
+    case 'votive': return votive(v);
+    case 'keepsake': return keepsake(v);
     case 'chest': return chest(v);
     case 'spikes': return spikes(v);
     case 'firepot': return firepot(v);

@@ -686,7 +686,7 @@ export const FOOTPRINT_DATA: Record<string, readonly [number, number, number, st
   'hedge:6': [24, 8, 2.5, 'AAAAAAAABMAAP84A/38AP39g+ENqAAAA'],
   'hedge:7': [24, 7, 2.5, 'AAAAAAAAAADn////////////AAAA'],
   'hedge:8': [24, 7, 2.5, 'AAAAAAAA8AAA/w///w//////AAAA'],
-  'lychgate:0': [30, 20, 2.5, '8v//n/z//+f////5//9//v//nz//vyf////J//9//v//n////+f////5/P9//v//kv//v+TP///5//9/zv//n/P//+f////5//9/'],
-  'lychgate:1': [30, 20, 2.5, '8v//n/z//+f////5//9//v//nz//vyf////J//9//v//n////+f////5/P9//v//kv//v+TP///5//9/zv//n/P//+f////5//9/'],
+  'lychgate:0': [40, 28, 2.5, 'AAAAAAAAAAAAAAgAAAAQPAD/AHg+AP8AfD4A/wB8PAD/AHgoAP8AUCgA/wBQKAD/AFAoAP8AUCgA/wBQPAD/AHg+AP8AfD4A/wB8PAD/AHgoAP8AUCgA/wBQKAD/AFAoAP8AUCgA/wBQKAD/AFA8AP8AOD4A/wB8PgD/AHwcAA4AOAAAAAAAAAAAAAA='],
+  'lychgate:1': [40, 28, 2.5, 'AAAAAAAAAAAAAD4AAAB8PgB+AHw+AH4AfH4A/wB8fgD/AHx+AP8AfHwA/wA4fgD/AHx+AP8AfH4A/wB8fgD/AHx+AP8AfHwA/wA4fgD/AHx+AP8AfH4AfgB8fgB+AHx+AH4AfHwAfgA4fgB+AHx+AH4AfH4AfgB8PgB+AHw+AAAAfAAAAAAAAAAAAAA='],
   'herbbench:0': [34, 20, 1, 'AAAAAAAAAAAAAAAAAP///z/4////4P///4P///8HAAAAAAAEABwAfABwAPABwAHgDwAAAB8AAAB8AAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=='],
 };

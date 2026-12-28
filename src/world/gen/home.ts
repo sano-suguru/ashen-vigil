@@ -46,8 +46,8 @@ export function buildHome(seed: number): Zone {
   z.marks.set('gate', { x: C, y: C + 330 });
   z.marks.set('in', { x: C, y: C + 284 });
   // 門の両脇の、低く崩れた石塀と墓地。
-  b.wall('stonewall', [{ x: C - 330, y: C + 336 }, { x: C - 48, y: C + 336 }], { gap: 0.42 });
-  b.wall('stonewall', [{ x: C + 48, y: C + 336 }, { x: C + 330, y: C + 336 }], { gap: 0.42 });
+  b.wall('stonewall', [{ x: C - 330, y: C + 336 }, { x: C - 54, y: C + 336 }], { gap: 0.42 });
+  b.wall('stonewall', [{ x: C + 54, y: C + 336 }, { x: C + 330, y: C + 336 }], { gap: 0.42 });
   c.patch(C - 230, C + 215, 130, G_GRAVE); c.patch(C + 225, C + 230, 100, G_GRAVE);
   b.graves({ x: C - 235, y: C + 215 }, 5, 4, 0.04, 0.3);
   b.graves({ x: C + 230, y: C + 235 }, 4, 3, -0.05, 0.4);
