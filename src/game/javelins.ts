@@ -105,9 +105,9 @@ export function hurl(c: Cast, out: Hit, returning: Hit): void {
   if (back) { recall(c, returning); return; }
   // 残り一、二本でも投げられる。追加詠唱は影だけで、槍そのものは増やさない。
   for (let i = 0; i < count; i++) {
-    const a = c.dir + (i - (count - 1) / 2) * 0.235, v = 620 * P.speed, x = Math.cos(a), y = Math.sin(a);
-    g.shoot({ team: 'hero', x: c.x + x * 10, y: c.y + y * 10, z: 13, vx: v * x, vy: v * y, r: 7 * Math.sqrt(P.area),
-      hit: tied ? { ...out, dmg: out.dmg * TIED_OUT } : out, life: 0.55, pierce: P.pierce, chain: P.chain, ret: false,
+    const a = c.dir + (i - (count - 1) / 2) * 0.235, x = Math.cos(a), y = Math.sin(a);
+    g.shoot({ team: 'hero', x: c.x + x * 10, y: c.y + y * 10, z: 13, vx: 620 * x, vy: 620 * y, r: 7 * Math.sqrt(P.area),
+      hit: tied ? { ...out, dmg: out.dmg * TIED_OUT } : out, life: 0.55, pierce: P.pierce, chain: 0, ret: false,
       look: 'spear', home: P.home, ...(c.first ? { plant: 12, onEnd: plant } : {}) });
   }
 }

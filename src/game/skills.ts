@@ -20,19 +20,19 @@ export interface Params {
   supply?: Hit['supply'];
   splitSpots?: Set<number>;
   power?: number;
-  dmg: number; area: number; n: number; speed: number; dur: number; cost: number; hp: number; cd: number; wind: number;
+  dmg: number; area: number; n: number; dur: number; cost: number; hp: number; cd: number; wind: number;
   type: Wound;
   /** 遅れて繰り返す数。 */
   echo: number;
   /** まわりにも放つ向きの数。 */
   ring: number;
-  chain: number; pierce: number; ret: boolean;
+  pierce: number; ret: boolean;
   /** 狙った所に仕掛け、敵が踏んだら放つ。 */
   trap: boolean;
   /** 倒した敵が爆ぜる強さ。 */
   burst: number;
   pull: number; push: number; crit: number; leech: number; poise: number;
-  burn: number; bleed: number; rot: number; slow: number; mark: number; root: number;
+  burn: number; bleed: number; rot: number; slow: number; root: number;
   /** 飛ぶ物が敵を追う強さ。 */
   home: number;
   f: Set<string>;
@@ -76,7 +76,7 @@ export function hitOf(c: Cast, mult: number, o: Partial<Hit> = {}): Hit {
   if (P.bleed || o.bleed) h.bleed = w * ((o.bleed ?? 0) + P.bleed);
   if (P.rot || o.rot) h.rot = w * ((o.rot ?? 0) + P.rot);
   if (P.slow || o.slow) h.slow = (o.slow ?? 0) + P.slow;
-  if (P.mark || o.mark) h.mark = (o.mark ?? 0) + P.mark;
+  if (o.mark) h.mark = o.mark;
   if (P.root || o.root) h.root = (o.root ?? 0) + P.root;
   if (o.oil) h.oil = o.oil;
   if (o.far) h.far = true;
@@ -89,10 +89,14 @@ function burstAt(g: Game, f: Foe, dmg: number, type: Wound, skill: string): void
   const { x, y } = f;
   g.after(0.09, () => { g.fx({ k: 'burst', x, y, r: 46, type }); strike(g, circle(x, y, 46), { dmg, type, far: true, skill, push: 90, poise: 14 }); });
 }
-interface ShotOpts { r?: number; z?: number; life?: number; pierce?: number; look: string; chain?: number; home?: number; ret?: boolean; onEnd?: Shot['onEnd']; onTick?: Shot['onTick']; through?: boolean }
+interface ShotOpts { r?: number; life: number; look: string; onTick?: Shot['onTick'] }
 function fly(c: Cast, dir: number, speed: number, hit: Hit, o: ShotOpts): Shot {
-  const { g, P } = c;
-  const shot = g.shoot({ team: 'hero', x: c.x + Math.cos(dir) * 10, y: c.y + Math.sin(dir) * 10, z: o.z ?? 13, vx: Math.cos(dir) * speed * P.speed, vy: Math.sin(dir) * speed * P.speed, r: (o.r ?? 6) * Math.sqrt(P.area), hit, life: o.life ?? 0.9, pierce: (o.pierce ?? 0) + P.pierce, chain: (o.chain ?? 0) + P.chain, ret: o.ret ?? P.ret, look: o.look, home: (o.home ?? 0) + P.home, ...(o.onEnd ? { onEnd: o.onEnd } : {}), ...(o.onTick ? { onTick: o.onTick } : {}), ...(o.through ? { through: true } : {}) });
+  const { g, P } = c, dx = Math.cos(dir), dy = Math.sin(dir);
+  const shot = g.shoot({
+    team: 'hero', x: c.x + dx * 10, y: c.y + dy * 10, z: 13, vx: dx * speed, vy: dy * speed,
+    r: (o.r ?? 6) * Math.sqrt(P.area), hit, life: o.life, pierce: P.pierce, chain: 0, ret: P.ret,
+    look: o.look, home: P.home, ...(o.onTick ? { onTick: o.onTick } : {}),
+  });
   if (!armsShot(c.id)) return shot;
   if (P.splitSpots) shot.splitSpots = P.splitSpots;
   return armShot(g, shot, false, P.f);
@@ -548,5 +552,5 @@ export function hastenSkills(g: Game, seconds: number): void {
 }
 export { stagger };
 export function baseParams(s: Skill): Params {
-  return { dmg: 1, area: 1, n: 0, speed: 1, dur: 1, cost: s.cost, hp: s.hp ?? 0, cd: s.cd, wind: 1, type: s.type, echo: 0, ring: 0, chain: 0, pierce: 0, ret: false, trap: false, burst: 0, pull: 0, push: 1, crit: 0, leech: 0, poise: 1, burn: 0, bleed: 0, rot: 0, slow: 0, mark: 0, root: 0, home: 0, ...s.init, f: new Set() };
+  return { dmg: 1, area: 1, n: 0, dur: 1, cost: s.cost, hp: s.hp ?? 0, cd: s.cd, wind: 1, type: s.type, echo: 0, ring: 0, pierce: 0, ret: false, trap: false, burst: 0, pull: 0, push: 1, crit: 0, leech: 0, poise: 1, burn: 0, bleed: 0, rot: 0, slow: 0, root: 0, home: 0, ...s.init, f: new Set() };
 }
