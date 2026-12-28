@@ -29,7 +29,7 @@ import { standApart } from './formation';
 import { FOES, OMENS } from './foes';
 import { Flow } from './flow';
 import { SKILLS, type Params, type Tag } from './skills';
-import { familyOf, makeItem, materialsOf, plain, slotFor, SLOTS } from './gear';
+import { familyOf, makeItem, materialsOf, slotFor, SLOTS } from './gear';
 import { xpNeed, LEVEL_CAP, HARDNESS, DEPTH, depthFactor, foeDmg } from './scale';
 import { DAY_LEN, DUSK, HORDE_AT, MIDNIGHT, RECALL_TIME, reached, darkness } from './clock';
 import { updateBase, paintStruct, rescale, BUILD_REACH } from './base';
@@ -1079,16 +1079,10 @@ export class Game {
   }
   /** 持ち物の番号。題の裏や早送りの舞台にも別の Game があるので、世界ごとに数える。 */
   itemSeq = 1;
-  /** 持ち物に入れる。溢れた分は、いちばん弱い並の物から残滓に変わる（持ち物の整理をさせない）。 */
+  /** 並にも未経験の型がある。拾った瞬間や移動時に分解せず、袋でまとめて選ばせる。 */
   addItem(it: Item): void {
     it.id = this.itemSeq++;
     this.items.push(it);
-    if (this.items.length > 60) {
-      let oldest: Item | null = null;
-      for (const q of this.items) if (plain(q) &&
-        (q.level < this.level || q.seen) && (!oldest || q.level < oldest.level || q.level === oldest.level && q.id < oldest.id)) oldest = q;
-      if (oldest) this.salvage(oldest);
-    }
   }
   salvage(it: Item): void {
     const i = this.items.indexOf(it);

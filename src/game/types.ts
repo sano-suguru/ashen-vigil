@@ -123,7 +123,7 @@ export interface Item {
   reworked?: number;
   /** 宿した穢れ（taints.ts の名前）。 */
   taint?: string;
-  /** 地金を鍛えたお気に入りも自動分解や一括処理から外す。 */
+  /** 地金を鍛えたお気に入りを一括分解の候補から外す。 */
   tempered?: boolean;
   /** 数値の打ち替え・追加をした回数。 */
   forged?: number;

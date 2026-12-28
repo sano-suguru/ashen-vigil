@@ -134,6 +134,23 @@ test('並の掘り出し物と鍛えた品をまとめて選ばない。分解�
   }
 });
 
+test('袋の中身やレベルにかかわらず、手に入れた型を試すまでに勝手に分解しない', () => {
+  const g = arena();
+  g.level = 20;
+  const before = { ...g.store };
+  for (let i = 0; i < 60; i++) g.addItem(makeItem(g.rng, { rank: 1, level: 22 }));
+  const shot = (make: number) => makeItem(g.rng, { rank: 0, base: 'bow', level: 3, make, source: 'starter' });
+  const a = shot(2), b = shot(1);
+  g.addItem(a);
+  expect(g.items).toContain(a);
+  a.seen = true;
+  g.addItem(b);
+  expect(g.items.slice(-2)).toEqual([a, b]);
+  expect(g.store).toEqual(before);
+  g.equip(b); g.equip(a);
+  expect(g.gear.weapon).toBe(a); expect(g.items).toContain(b);
+});
+
 test('鍛えた並は地金に戻さず、次の装備が来ても袋に残す', () => {
   const g = arena();
   g.store.iron = g.store.dust = 999; g.level = 8;

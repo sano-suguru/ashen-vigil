@@ -167,7 +167,7 @@ export function newFinds(g: Game, box: HTMLElement, compare: (it: Item, slot: Sl
   const col = el('div', 'mid'), goods = el('div', 'goods list scroll'), card = el('div', 'scroll cards');
   box.append(col, card);
   let tab = tabs[0], index = 0;
-  const size = 8;
+  const size = 6;
   function draw(): void {
     if (!all.some(d => !d.it.seen)) { done(); return; }
     const list = tab.list.filter(d => !d.it.seen);
@@ -181,13 +181,18 @@ export function newFinds(g: Game, box: HTMLElement, compare: (it: Item, slot: Sl
       const n = t.list.filter(d => !d.it.seen).length;
       filters.append(btn(t.label + ' ' + n, () => { tab = t; focus(0); }, t === tab ? 'chip sel' : 'chip', !n));
     }
-    goods.replaceChildren(...list.slice(page * size, (page + 1) * size).map(({ it: q, sought, pair: link }, i) =>
+    const shown = list.slice(page * size, (page + 1) * size);
+    goods.replaceChildren(...shown.map(({ it: q, sought, pair: link }, i) =>
       btn([itemIcon(q), el('span', 'nm', el('span', 'rank' + q.rank, sought ? '◇ ' : '', itemName(q)),
         el('span', q.virtues.length ? 'small engraved' : 'small', details(q))),
         el('span', 'small', link ? el('div', 'gold', '連携') : null, 'Lv.' + q.level)], () => focus(page * size + i), it === q ? 'sel' : '')));
     col.replaceChildren(filters, el('div', 'small', tab.note), goods);
     const pages = bagPages(page, Math.ceil(list.length / size), i => focus(i * size));
     if (pages) col.append(pages);
+    if (shown.length > 1) col.append(btn(`このページの${shown.length}点を確認済みに`, () => {
+      for (const q of shown) q.it.seen = true;
+      focus(page * size);
+    }, 'chip small'));
     goods.scrollTop = top;
     const read = () => { it.seen = true; focus(index); };
     const compareInBag = () => { it.seen = true; compare(it, slot); };
