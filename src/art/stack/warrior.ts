@@ -1,5 +1,6 @@
 // 主人公。骨組み（姿 × 武器の構え）は六つの出自で共通にし、体・頭・外套を出自ごとに作り分ける（設計書「主人公」）。
 // 得物を替えても誰かが分かるように、出自の輪郭（頭と肩と裾）は武器にも鎧にも隠さず、鎧と兜の種類はその上へ足す。
+import { STEP_DISTANCE, STRIDE_FRAMES } from '../../game/gait';
 import { TECHNIQUES, technique, handFree, type Technique } from './techniques';
 import { STROKES, stroke, type StrokePose } from './strokes';
 import { Model, Part, add, hsh, laid, lerp3, type Mat, type Ramp, type V3 } from './kit';
@@ -14,7 +15,7 @@ const PLATE = 32, LIT = 33, MAIN = 34, MAIN2 = 35, CAPE = 36, ACC = 37, SKIN = 3
 export interface Gear { /** 武器の形（arms.ts の名）。 */ arm: string; fam: Family; tier: number; /** 頭と体の装備の種類と等級。 */ head: 'none' | 'helm' | 'hood'; headTier: number; body: 'none' | 'mail' | 'leather' | 'robe'; bodyTier: number; hands: number; feet: number; helm?: string; coat?: string; gloves?: string; boots?: string }
 export type Pose = Technique | StrokePose | 'idle' | 'walk' | 'back' | 'left' | 'right' | 'attack' | 'attack2' | 'attack3' | 'chop' | 'cast' | 'cast2' | 'shoot' | 'block' | 'dodge' | 'charge' | 'drink' | 'hurt' | 'down' | 'kneel';
 /** 姿ごとの枚数。打つ姿は 0 溜め・1 当たる瞬間・2 振り抜き・3 戻り。 */
-export const POSE_N: Readonly<Record<Pose, number>> = { ...STROKES, ...TECHNIQUES, idle: 2, walk: 6, back: 6, left: 6, right: 6, attack: 4, attack2: 4, attack3: 4, chop: 4, cast: 4, cast2: 4, shoot: 4, block: 1, dodge: 2, charge: 6, drink: 1, hurt: 1, down: 1, kneel: 1 };
+export const POSE_N: Readonly<Record<Pose, number>> = { ...STROKES, ...TECHNIQUES, idle: 2, walk: STRIDE_FRAMES, back: STRIDE_FRAMES, left: STRIDE_FRAMES, right: STRIDE_FRAMES, attack: 4, attack2: 4, attack3: 4, chop: 4, cast: 4, cast2: 4, shoot: 4, block: 1, dodge: 2, charge: 6, drink: 1, hurt: 1, down: 1, kneel: 1 };
 
 export interface Rig { drop: number; lean: number; twist: number; footR: V3; footL: V3; handR: V3; handL: V3; dir: V3; edge: V3; face: V3; sway: number; pull: number }
 
@@ -31,19 +32,7 @@ export function rigOf(fam: Family, pose: Pose, f: number): Rig {
   switch (pose) {
     case 'idle': g.drop += f % 2 ? 0.5 : 0; g.sway = f % 2 ? 0.7 : 0.3; break;
     case 'walk': case 'back': case 'left': case 'right': {
-      const a = (f / 6) * 6.2832, s = Math.sin(a), c = Math.cos(a);
-      g.footR = [-1.8, s * 4.4, Math.max(0, c) * 2.2]; g.footL = [1.8, -s * 4.4, Math.max(0, -c) * 2.2]; g.drop = 0.5 + Math.abs(s) * 0.9; g.lean = 0.16; g.twist = (g.twist || 0) - s * 0.12; g.sway = 1.6 + Math.abs(c) * 0.5;
-      if (fam === 'sword') {
-        if (pose === 'back') {
-          g.footR = [-2.6, -s * 3.7 - 1, Math.max(0, c) * 1.8]; g.footL = [2.6, s * 3.7 + 1, Math.max(0, -c) * 1.8];
-          g.lean = -0.04; g.sway = -0.45; g.drop += 0.74;
-        } else if (pose === 'left' || pose === 'right') {
-          const dx = (pose === 'left' ? 1 : -1) * s * 2.35;
-          g.footR = [-3.5 + dx, -2, Math.max(0, c) * 1.85]; g.footL = [3.5 - dx, 2, Math.max(0, -c) * 1.85];
-          g.drop += 1; g.twist = pose === 'left' ? -0.1 : 0.15;
-        }
-        g.handR = add(g.handR, [0, -s * 1.4, 0]); g.handL = add(g.handL, [0, s * 0.45, 0]);
-      } else { g.handR = add(g.handR, [0, -s * 0.7, Math.abs(c) * 0.5]); if (fam === 'rite') g.handL = [4.8, 1 + s * 2, 14]; }
+      running(g, fam, pose, f);
       break;
     }
     case 'attack': case 'attack2': case 'attack3': case 'chop': swing(g, fam, pose, f); break;
@@ -89,6 +78,33 @@ export function rigOf(fam: Family, pose: Pose, f: number): Rig {
   }
   return g;
 }
+/** 靴底が地面についている間は、胴が進むだけ踵を引く。横歩きでは先に出す脚と引き寄せる脚を分ける。 */
+function running(g: Rig, fam: Family, pose: 'walk' | 'back' | 'left' | 'right', f: number): void {
+  // 人物の格子は 1 マス = HERO_RES。カメラを回しても靴と地面が同じだけ動く。
+  const step = STEP_DISTANCE * 2 / STRIDE_FRAMES / HERO_RES, back = pose === 'back', across = pose === 'left' || pose === 'right';
+  const foot = (side: number, i: number): V3 => {
+    if (across) {
+      const lead = (side < 0) === (pose === 'left');
+      const x = lead ? [7.6, 1.6 + step, 1.6, 1.3, 1.4, 2, 4.4, 6.5] : [1.8, 1.6, 1.6 + step, 8.25, 7.3, 5.2, 2.6, 1.5];
+      return [side * x[i], side * 2, [0.64, 0, 0, 0.52, 1.35, 2.25, 2.65, 1.67][i]];
+    }
+    const y = [5.16, step, 0, -step, -7.2, -5.4, -2.1, 2.53][i];
+    return [side * (back ? 2.5 : 1.92), back ? -y : y, [1.14, 0, 0, 0, 1.41, 3.6, 4.34, 2.85][i] * (back ? 0.8 : 1)];
+  };
+  g.footR = foot(-1, f); g.footL = foot(1, (f + 4) % STRIDE_FRAMES);
+  const s = Math.sin((f + 1) * Math.PI / 4) * (back ? -1 : 1) * (across ? 0.45 : 1);
+  g.drop = [0.18, 0.94, 1.78, 1.14][f % 4] + (across ? 1 : back ? 0.8 : 0);
+  g.lean = back ? -0.04 : across ? 0.065 : 0.16;
+  g.twist = (g.twist || 0) - s * 0.14 + (pose === 'left' ? -0.1 : pose === 'right' ? 0.15 : 0);
+  g.sway = back ? -0.45 : across ? 0.5 : 1.65 + Math.abs(s) * 0.55;
+  if (fam === 'sword') {
+    g.handR = add(g.handR, [0, -s * 1.6, 0]); g.handL = add(g.handL, [0, s * 0.5, 0]);
+  } else {
+    g.handR = add(g.handR, [0, -s * 0.78, Math.abs(s) * 0.45]);
+    if (fam === 'rite') g.handL = [4.8, 1 + s * 2, 14];
+  }
+}
+
 /** 系統ごとの三段。溜め・当たる・振り抜き・戻りで、手と刃の通る面を変える。 */
 function swing(g: Rig, fam: Family, pose: Pose, f: number): void {
   const n = pose === 'attack' ? 0 : pose === 'attack2' ? 1 : 2, k = Math.min(3, f), hit = k === 1, thr = k === 2;

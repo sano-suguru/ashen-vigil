@@ -2,6 +2,7 @@
 // 環境音（風・雨・雷・遠くの鐘・夜のうめき・夜の重いうねり）と効果音を扱う。音楽は music.ts。
 // 鳴らせる前（ブラウザが許すまで・AudioContext が無い環境）は、すべての呼び出しが何もしない。
 
+import type { Sole } from './tread';
 import { DUSK_LEAD, Music, type MusicState } from './music';
 import { GROAN_FAR, pickGroan, type Approacher, type GroanSource, type WaterSound } from './sources';
 
@@ -66,7 +67,7 @@ export type SfxName =
   | 'march'
   | 'guard_break'
   | 'dodge'
-  | 'step'
+  | Sole
   | 'shuffle'
   | 'bone_step'
   | 'horn'
@@ -1787,6 +1788,60 @@ export class AudioEngine {
         this.noise(v, { start: 0.12, dur: 0.12, type: 'bandpass', f0: 500 * r, q: 1, gain: 0.25, attack: 0.01 });
         break;
       }
+      case 'wet_boot': {
+        // 泥を踏む膜の音。続く細かな滴は蛙と同じ高さで鳴らさない。
+        const v = this.voice(bus, o, rv(0.06), lp);
+        this.noise(v, { type: 'lowpass', f0: 1020, f1: 190, q: 0.75, dur: 0.112, gain: 0.35, attack: 0.011 });
+        this.tone(v, { type: 'sine', f0: 126 * r, f1: 42, dur: 0.08, gain: 0.23, attack: 0.005 });
+        this.noise(v, { start: 0.02, type: 'bandpass', f0: 580, f1: 1830, f2: 650, q: 0.76, dur: 0.163, gain: 0.157, attack: 0.028 });
+        for (let i = 0; i < 3; i++) {
+          const f = rand(620, 1760);
+          this.tone(v, { start: 0.04 + i * rand(0.018, 0.045), type: 'sine', f0: f, f1: f * 1.18, dur: rand(0.012, 0.027), gain: 0.039, attack: 0.002 });
+        }
+        break;
+      }
+      case 'boards': {
+        // 板を叩いてから荷重で梁が軋む。
+        const v = this.voice(bus, o, rv(0.09), lp);
+        this.noise(v, { type: 'lowpass', f0: 1320, f1: 260, q: 1, dur: 0.054, gain: 0.31, attack: 0.002 });
+        for (const [f, dur, gain] of [[94, 0.135, 0.21], [233, 0.068, 0.105], [415, 0.046, 0.063]])
+          this.tone(v, { type: 'sine', f0: f * r, f1: f * r * 0.91, dur, gain, attack: 0.004 });
+        this.noise(v, { start: 0.051, type: 'bandpass', f0: 760, f1: 410, q: 14, dur: rand(0.09, 0.185), gain: 0.09, attack: 0.04 });
+        break;
+      }
+      case 'cobbles': {
+        const v = this.voice(bus, o, rv(0.15), lp);
+        this.tone(v, { type: 'sine', f0: 148 * r, f1: 68, dur: 0.065, gain: 0.23, attack: 0.002 });
+        for (const i of [0, 1]) {
+          const start = i * rand(0.039, 0.065);
+          this.noise(v, { start, type: 'bandpass', f0: i ? 850 : 1820, f1: 510, q: 1.2, dur: 0.039, gain: i ? 0.26 : 0.47, attack: 0.001 });
+          this.tone(v, { start, type: 'sine', f0: (i ? 321 : 622) * r, dur: 0.027, gain: 0.061, attack: 0.002 });
+        }
+        break;
+      }
+      case 'scree': {
+        const v = this.voice(bus, o, rv(0.04), lp);
+        this.noise(v, { type: 'lowpass', f0: 690, f1: 310, q: 0.7, dur: 0.097, gain: 0.36, attack: 0.008 });
+        this.tone(v, { type: 'sine', f0: 91 * r, f1: 59, dur: 0.071, gain: 0.19, attack: 0.003 });
+        for (let i = 0; i < 7; i++)
+          this.noise(v, { start: i * rand(0.014, 0.026), type: 'bandpass', f0: rand(830, 3140), dur: rand(0.014, 0.028), q: 2.3, gain: 0.24 - i * 0.022, attack: 0.001 });
+        break;
+      }
+      case 'stubble': {
+        const v = this.voice(bus, o, rv(0.02), lp);
+        this.noise(v, { type: 'bandpass', f0: 1230, f1: 3400, dur: 0.19, q: 0.82, gain: 0.071, attack: 0.038 });
+        this.tone(v, { type: 'sine', f0: 82 * r, f1: 49, dur: 0.073, gain: 0.23, attack: 0.003 });
+        for (const start of [0.016, rand(0.037, 0.065)])
+          this.noise(v, { start, type: 'highpass', f0: 2370, q: 0.58, dur: 0.033, gain: rand(0.019, 0.032), attack: 0.004 });
+        break;
+      }
+      case 'cinders': {
+        const v = this.voice(bus, o, rv(0.018), lp);
+        this.noise(v, { type: 'lowpass', f0: 760, f1: 98, q: 0.89, dur: 0.147, gain: 0.45, attack: 0.017 });
+        this.noise(v, { start: 0.046, type: 'bandpass', f0: 2080, f1: 420, q: 2, dur: 0.184, gain: 0.09, attack: 0.047 });
+        this.tone(v, { type: 'sine', f0: 63 * r, f1: 48, dur: 0.086, gain: 0.156, attack: 0.009 });
+        break;
+      }
       case 'step': {
         const v = this.voice(bus, o, rv(0.02), lp);
         this.noise(v, { dur: rand(0.05, 0.09), type: 'lowpass', f0: rand(380, 650), f1: 200, q: 0.8, gain: rand(0.22, 0.32), attack: 0.004 });
@@ -2323,6 +2378,9 @@ export class AudioEngine {
     const g = ctx.createGain();
     const t0 = v.t + start;
     const a = Math.max(0.001, Math.min(attack, dur * 0.9));
+    // 開始が標本の間だと、雑音の最初の一粒だけ予約した時刻より早く出る。
+    // GainNode の初期値 1 がその一粒に掛かると、小さな足音にも鋭いクリックが混じる。
+    g.gain.value = EPS;
     g.gain.setValueAtTime(EPS, t0);
     g.gain.exponentialRampToValueAtTime(Math.max(EPS * 2, peak), t0 + a);
     g.gain.exponentialRampToValueAtTime(EPS, t0 + dur);

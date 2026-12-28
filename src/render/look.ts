@@ -1,5 +1,6 @@
 // 規則の中の動作（Act・Foe の pose）から、描く姿を選ぶ。規則は姿の枚数を知らない。
 import { TECHNIQUES, techniqueFrame } from '../art/stack/techniques';
+import { strideFrame } from '../game/gait';
 import { heroFacing, strokeStep } from '../game/handling';
 import { STROKES } from '../art/stack/strokes';
 import { bonesFigure, bossFigure, bossFrames, heroFigure, residentFigure, shadeFigureOf, undeadFigure, undeadFrames, viewStep, warriorFigure, worldStep } from '../art/figures';
@@ -46,7 +47,7 @@ export function reflectionShown(g: Game,cam:number,dir:number,r:{gear:Game['gear
 export function heroShown(g: Game, cam: number, time: number): Sprite {
   const h = g.hero, a = h.act;
   const dir = heroFacing(h);
-  let pose: Pose = h.moving ? 'walk' : 'idle', f = h.moving ? Math.floor(h.walk * 6) : Math.floor(time * 1.6);
+  let pose: Pose = h.moving ? 'walk' : 'idle', f = h.moving ? strideFrame(h.walk) : Math.floor(time * 1.6);
   if (h.moving && g.family() === 'sword') {
     const d = Math.round((Math.atan2(h.wy, h.wx) - dir) * 2 / Math.PI);
     pose = (['walk', 'left', 'back', 'right'] as const)[(d + 4) % 4];

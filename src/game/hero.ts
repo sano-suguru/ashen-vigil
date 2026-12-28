@@ -1,4 +1,5 @@
 import { ringShelter } from './base';
+import { STEP_DISTANCE } from './gait';
 import { boltDoor, relicCast } from './relics';
 // 主人公：能力の計算、入力から動作まで。操作の決まり（回避は次の更新で出る・先行入力・押し続け）はここに集める。
 import type { Game } from './game';
@@ -155,7 +156,7 @@ export function updateHero(g: Game, it: Intent, dt: number): void {
     const ox = h.x, oy = h.y;
     g.heroMove(h.wx * dt, h.wy * dt);
     const moved = hypot(h.x - ox, h.y - oy);
-    h.walk += moved / 30; h.moving = moved > 0.1;
+    h.walk += moved / STEP_DISTANCE; h.moving = moved > 0.1;
     if (!h.act) h.heading = md;
   } else { h.moving = false; h.wx = h.wy = 0; if (!h.act) h.heading += wrap(h.aim - h.heading) * Math.min(1, dt * 14); }
   if (!h.act && g.family() === 'sword') h.heading = h.aim;

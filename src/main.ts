@@ -13,6 +13,7 @@ import { build, cannotBuild, moveStructure, onTop, scrap } from './game/base';
 import { snapWall } from './game/snap';
 import { Renderer, type View } from './render/renderer';
 import { AudioEngine } from './audio/audio';
+import { Boots } from './audio/tread';
 import { Cues } from './audio/cues';
 import { approachers, groanSources, waterSound, type Undead } from './audio/sources';
 import { Input } from './input';
@@ -338,9 +339,9 @@ function sound(g: Game, dt: number): void {
     threat: Math.min(1, near / 14 + (g.horde ? 0.4 : 0) + (g.boss ? 0.6 : 0)), groans: groanSources(undead, h.x, h.y, 120, pan), water: waterSound(z, h.x, h.y, pan, (r, i) => z.rivers[r]?.pts[i]?.v ?? 0.5), indoors: z.indoor, paused: ui.open,
   }, dt);
   audio.updateSteps(approachers(undead, h.x, h.y, pan), dt);
-  if (h.moving && !h.act && !ui.paused) { stepT -= dt; if (stepT <= 0) { stepT = 0.3; audio.play('step', { volume: 0.22 }); } } else stepT = 0.05;
+  if (boots.next(h, ui.paused)) audio.play(boots.at(z, h, z.id === 'marsh' && !!g.mechState.aboard), { volume: 0.22 });
 }
-let stepT = 0;
+const boots = new Boots();
 
 // 題の裏：聖堂の夕べをゆっくり眺める。
 let backdrop: Game | null = null;
