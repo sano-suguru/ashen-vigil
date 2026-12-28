@@ -7,7 +7,9 @@ import { WORLD } from './game/places';
 export const SLOT_COUNT = 3;
 // 形の違う記録は読み込まない。以前の版を開き直せるよう、旧版の枠には書き込まない。
 const key = (i: number): string => `lychgate.save.v${SAVE_VERSION}.${i}`;
-export interface SlotInfo { line: string; at: number; problem?: 'access' | 'damaged' }
+export type SlotInfo = { line: string; at: number } & (
+  { problem: 'access' | 'damaged' } | { problem?: never; traveler: string; place: string; elapsed: string }
+);
 interface Stored { d: SaveData; at: number }
 // 壊れた記録と空き枠を混同すると、初めから遊んだ時の自動保存で古い枠を潰す。
 function read(i: number): Stored | 'damaged' | 'access' | null {
@@ -32,7 +34,10 @@ export function slotInfo(i: number): SlotInfo | null {
   if (s === 'access') return { line: '記録の読み書きが許されていません。', at: 0, problem: s };
   if (s === 'damaged') return { line: `記録 ${i + 1} を読み込めません。`, at: 0, problem: s };
   const d = s.d.s as unknown as Pick<Game, 'level' | 'day' | 'depth' | 'tally'>, t = Math.round(d.tally.time / 60);
-  return { line: `${ORIGINS[s.d.origin as OriginId].name}　レベル ${d.level}　${d.day} 日目　${WORLD[s.d.zone].name}　${Math.floor(t / 60)}時間${t % 60}分${d.depth ? `　深さ ${d.depth}` : ''}`, at: s.at };
+  const traveler = `${ORIGINS[s.d.origin as OriginId].name}　レベル ${d.level}`;
+  const place = `${d.day} 日目　${WORLD[s.d.zone].name}`;
+  const elapsed = `${Math.floor(t / 60)}時間${t % 60}分${d.depth ? `　深さ ${d.depth}` : ''}`;
+  return { line: [traveler, place, elapsed].join('　'), traveler, place, elapsed, at: s.at };
 }
 
 export function olderSlots(): boolean {

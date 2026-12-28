@@ -108,6 +108,8 @@ export class Ui {
   private hintSeconds = new Map<string, number>();
 
   private quarry = new Quarry();
+  // タブを離れた時の自動保存失敗も、戻ってくるまで消えないようにする。
+  private saveNotice = el('div', 'small down');
   private top = el('div', 'top'); private clock = el('div', 'clock'); private hour = el('span', ''); private alarm = el('span', ''); private goalE = el('div', 'goal'); private mats = el('div', 'mats');
   private side = el('div', 'side'); private placeE = el('div', 'place-name');
   private bars = el('div', 'dock'); private blood = new Vessel('blood'); private lamp = new Vessel('lamp'); private hpT = el('div', 'num hp'); private spT = el('div', 'num sp'); private xp = el('div', 'fill xp');
@@ -122,7 +124,7 @@ export class Ui {
 
   constructor(private host: UiHost) {
     this.clock.append(this.hour, this.alarm);
-    this.top.append(el('div', 'when', this.sky, this.clock), this.goalE, this.mats);
+    this.top.append(el('div', 'when', this.sky, this.clock), this.goalE, this.mats, this.saveNotice);
     this.side.append(el('div', 'glass iron-rim', this.map.mini), this.placeE);
     const skills = el('div', 'slots');
     for (let i = 0; i < 6; i++) { const im = img(''), cd = el('div', 'cd'), key = el('div', 'key'), n = el('div', 'n'), e = el('div', 'slot', im, cd, key, n); this.slots.push({ e, im, cd, key, n, id: '' }); skills.append(e); }
@@ -157,6 +159,8 @@ export class Ui {
     text(this.alarm, alarm);
     cls(this.clock, 'warn', day === 0 && !!alarm);
     text(this.goalE, goal(g, keyName(k.recall)));
+    text(this.saveNotice, this.host.temporary ? '記録せずに遊んでいます'
+      : this.host.saveFailed ? '記録が止まりました。空き容量と設定の確認を' : '');
     const home = g.zone.id === 'home', m = home ? g.store : g.bag, mt = `${home}${m.wood},${m.stone},${m.iron},${m.dust}`;
     if (this.mats.dataset.k !== mt) { this.mats.dataset.k = mt; this.mats.replaceChildren(el('span', 'small', home ? '蔵' : '荷'), ...(['wood', 'stone', 'iron', 'dust'] as const).map((q) => el('span', 'material', img(miscIcon(q), 'mi'), String(m[q])))); }
     text(this.placeE, g.zone.name);

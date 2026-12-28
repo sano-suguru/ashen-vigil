@@ -50,7 +50,6 @@ function record(): boolean {
   if (!game || slot < 0 || !canSave(game)) return false;
   const ok = writeSlot(slot, game);
   saveT = 0;
-  if (!ok && !saveFailed) game.note('記録できません。ブラウザの空き容量と設定を確認してください。', 'warn');
   if (ok && saveFailed) game.note('記録を再開しました。', 'info');
   saveFailed = !ok;
   return ok;
@@ -107,23 +106,27 @@ function titleScreen(): void {
     for (let i = 0; i < SLOT_COUNT; i++) {
       const s = slotInfo(i);
       if (s?.problem === 'access') {
-        b.append(el('div', 'small down', s.line), btn('記録せずに遊ぶ', () => originScreen(-1), 'main'));
+        b.append(el('div', 'small down notice', s.line), btn('記録せずに遊ぶ', () => originScreen(-1), 'main'));
         break;
       }
       if (s === null) {
         if (empty) continue;
         empty = true;
         b.append(btn('初めから', () => originScreen(i), 'main'));
-        if (olderSlots()) b.append(el('div', 'small', '旧版の記録は残っています。この版では読み込めません。'));
+        if (olderSlots()) b.append(el('div', 'small notice', '旧版の記録は残っています。この版では読み込めません。'));
         continue;
       }
-      const row = el('div', 'save-row'), label = el('span', 'nm', '続きから', el('span', 'small', s.line));
+      const row = el('div', 'save-row');
       if (s.problem) row.append(el('div', 'small down', s.line));
-      else row.append(btn(label, () => {
-        const g = readSlot(i);
-        if (!g) { label.replaceChildren(el('span', 'small down', '読み込めません。記録はそのまま残します。')); return; }
-        ui.closePanel(true); begin(g, i);
-      }, 'main'));
+      else {
+        const label = el('span', 'nm', `続きから　${s.traveler}`,
+          el('span', 'small save-when', el('span', '', s.place), el('span', '', s.elapsed)));
+        row.append(btn(label, () => {
+          const g = readSlot(i);
+          if (!g) { label.replaceChildren(el('span', 'small down', '読み込めません。記録はそのまま残します。')); return; }
+          ui.closePanel(true); begin(g, i);
+        }, 'main'));
+      }
       const erase = btn('消す', () => {
         // 確認を同じ位置に置くと、連打だけで消えてしまう。
         const confirm = btn('この記録を消す', () => {
