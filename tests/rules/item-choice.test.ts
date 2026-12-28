@@ -5,7 +5,27 @@ import { AIMS, choices, engrave, change, temper } from '../../src/game/craft';
 import { BASES, affixRange } from '../../src/game/gear';
 import { UNIQUES } from '../../src/game/uniques';
 import { VIRTUES } from '../../src/game/properties';
-import { baseStats, compareItems, matchingGear, plain, inspected, materialsOf, itemScore, itemTotals, makeItem, overlaps } from '../../src/game/gear';
+import { baseStats, compareItems, matchingGear, plain, inspected, materialsOf, itemScore, itemTotals, makeItem, overlaps, slotFor } from '../../src/game/gear';
+
+test('拾った指輪で示す比較相手を装備でも使い、選んだ指は勝手に替えない', () => {
+  const g = arena();
+  const [a, b, c] = ['slick', 'moths', 'moths'].map(unique => makeItem(g.rng, { level: 12, unique }));
+  for (const it of [a,b,c]) g.addItem(it);
+  expect(slotFor(g.gear, a)).toBe('ring1');
+  g.equip(a);
+  expect(slotFor(g.gear, b)).toBe('ring2');
+  g.equip(b);
+  expect(slotFor(g.gear, c)).toBe('ring2');
+  g.equip(c);
+  expect(g.gear.ring1).toBe(a);
+  expect(g.gear.ring2).toBe(c);
+  expect(g.items).toContain(b);
+  g.equip(b, 'ring1');
+  expect(g.gear.ring1).toBe(b);
+  expect(g.gear.ring2).toBe(c);
+  expect(slotFor(g.gear, c)).toBe('ring2');
+  expect(g.items).toContain(a);
+});
 
 test.each(Object.values(UNIQUES).filter(u => u.kind === 'ring'))('「$name」を両方の指に着ける。数値は足し、専用の振る舞いは一つ', u => {
   const g = arena();

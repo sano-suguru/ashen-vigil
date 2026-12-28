@@ -1,7 +1,7 @@
 import type { Item } from '../game/types';
 import type { Game } from '../game/game';
 import { FAMILY_NAMES } from '../game/types';
-import { familyOf, itemName, materialsOf, SLOTS } from '../game/gear';
+import { familyOf, itemName, materialsOf, slotFor, SLOTS } from '../game/gear';
 import { WEAPONS } from '../game/weapons';
 import { VIRTUES } from '../game/properties';
 import { el, btn } from './dom';
@@ -30,11 +30,9 @@ export function familyMenu(pool: readonly Item[], selected: string, change: (id:
   return menu;
 }
 
-/** 袋と鍛冶場で比べる相手をそろえる。指輪は空き、同じ固有品、左の順。 */
 export function replaced(g: Game, it: Item): Item | null {
-  const slots = SLOTS.filter(s => s.kind === it.kind).map(s => g.gear[s.slot]);
-  if (slots.includes(it) || slots.some(t => !t)) return null;
-  return (it.unique ? slots.find(t => t?.unique === it.unique) : undefined) ?? slots[0] ?? null;
+  const old = g.gear[slotFor(g.gear, it)];
+  return old && old !== it ? old : null;
 }
 
 export function returns(items: readonly Item[]): string {

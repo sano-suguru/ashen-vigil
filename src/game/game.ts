@@ -27,7 +27,7 @@ import { makeFoe, updateFoes, wakePack } from './foe-ai';
 import { FOES, OMENS } from './foes';
 import { Flow } from './flow';
 import { SKILLS, type Params, type Tag } from './skills';
-import { familyOf, makeItem, materialsOf, plain, SLOTS } from './gear';
+import { familyOf, makeItem, materialsOf, plain, slotFor, SLOTS } from './gear';
 import { xpNeed, LEVEL_CAP, HARDNESS, DEPTH, foeDmg } from './scale';
 import { DAY_LEN, DUSK, HORDE_AT, MIDNIGHT, RECALL_TIME, reached, darkness } from './clock';
 import { updateBase, paintStruct, rescale, BUILD_REACH } from './base';
@@ -1080,7 +1080,7 @@ export class Game {
     this.store.dust += dust; this.store.iron += iron;
   }
   equip(it: Item, slot?: SlotName): void {
-    const to = slot ?? SLOTS.find((s) => s.kind === it.kind && !this.gear[s.slot])?.slot ?? SLOTS.find((s) => s.kind === it.kind)!.slot, i = this.items.indexOf(it);
+    const to = slot ?? slotFor(this.gear, it), i = this.items.indexOf(it);
     if (i < 0 || !SLOTS.some(s => s.slot === to && s.kind === it.kind)) return;
     this.items.splice(i, 1);
     const old = this.gear[to]; if (old) this.items.push(old);

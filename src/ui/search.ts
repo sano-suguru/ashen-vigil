@@ -50,7 +50,7 @@ function trail(g: Game, id: string): HTMLElement {
 interface Row { w: Wish; use?: string; from?: string }
 
 /** 袋の一品から探す。地図からは探している品と、今いる土地の手掛かりを先に出す。 */
-export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish | null) => void, see: (i: Item, id: string) => void): void {
+export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish | null) => void, see: (i: Item, wish: Wish) => void): void {
   const col = el('div', 'scroll list'), page = el('div', 'scroll');
   box.append(col, page);
   const found = el('div', 'search-mark');
@@ -79,7 +79,7 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
       if (bag.length) {
         const newest = bag.reduce((a, b) => a.id > b.id ? a : b);
         page.append(btn([itemIcon(newest), el('span', 'nm', el('span', 'rank' + newest.rank, itemName(newest)),
-          el('span', 'small', '袋に' + bag.length + '点　新しい品を見る'))], () => see(newest, w.id)));
+          el('span', 'small', '袋に' + bag.length + '点　新しい品を見る'))], () => see(newest, w)));
       }
     }
     page.append(trail(g, w.id));

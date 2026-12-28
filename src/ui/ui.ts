@@ -2,7 +2,7 @@
 import type { Ask, Game } from '../game/game';
 import type { BuildKind, Fx, Item, SlotName, StatKey, Structure } from '../game/types';
 import { FAMILY_NAMES, MAT_NAMES } from '../game/types';
-import { AFFIXES, affixName, affixText, BASES, basicType, familyOf, inspected, matchingGear, plain, selectable, itemName, pattern, suitable, SLOTS } from '../game/gear';
+import { AFFIXES, affixName, affixText, BASES, basicType, familyOf, inspected, matchingGear, plain, selectable, itemName, pattern, suitable, slotFor, SLOTS } from '../game/gear';
 import { HANDS } from '../game/handling';
 import { quiver } from '../game/javelins';
 import { SKILLS } from '../game/skills';
@@ -83,6 +83,8 @@ export class Ui {
   private recycle = new Set<number>();
   private confirmBreak: Item | null = null;
   private bagPage = 0;
+  /** 試しに装備した後、袋の条件から外れた元の品にもすぐ戻れるようにする。 */
+  private previous: Partial<Record<SlotName, Item>> = {};
   private pickSkill = 0;
   private forgeTab: 'make' | 'mend' | 'named' | 'bind' = 'make';
   private sample = '';
@@ -128,7 +130,7 @@ export class Ui {
   }
 
   setGame(g: Game | null): void {
-    this.quarry.hide();
+    this.quarry.hide(); this.previous = {};
     this.pickSlot = 'weapon'; this.pickSkill = this.bagPage = 0; this.order = 'new'; this.filters = []; this.weaponKind = '';
     this.pickItem = this.confirmBreak = null; this.sample = ''; this.rack = { tab: 'on', page: 0 }; this.recycle.clear();
     this.comparison = undefined;
@@ -379,7 +381,7 @@ export class Ui {
     const it = this.comparison;
     if (page !== 'gear') this.sideBySide = false;
     if (page === 'gear' && !this.panel && it && this.g?.items.includes(it)) {
-      this.pickSlot = SLOTS.find(s => s.kind === it.kind)!.slot;
+      this.pickSlot = slotFor(this.g.gear, it);
       this.sideBySide = true; this.filters = []; this.weaponKind = ''; this.pickItem = it; this.bagPage = -1;
     }
     this.comparison = undefined;
@@ -399,9 +401,9 @@ export class Ui {
         g.wish = w;
         for (const q of g.items) if (fitsWish(q, w)) this.recycle.delete(q.id);
         this.host.sound('select');
-      }, (q, id) => {
-        this.pickSlot = SLOTS.find(s => s.kind === q.kind)!.slot;
-        this.filters = [id]; this.weaponKind = q.kind === 'weapon' ? familyOf(q) : '';
+      }, (q, wish) => {
+        this.pickSlot = slotFor(g.gear, q);
+        this.filters = wish.pair ? [wish.pair, wish.id] : [wish.id]; this.weaponKind = q.kind === 'weapon' ? familyOf(q) : '';
         this.order = 'new'; this.pickItem = q; this.bagPage = -1; this.book('gear');
       });
     }, { back: it ? 'gear' : 'map' });
@@ -487,14 +489,14 @@ export class Ui {
     if (!list.length) have.append(el('div', 'small', 'この部位の替えはない。'));
     const cards = el('div', 'cards scroll');
     const pair = this.sideBySide && !!pick && !!now;
-    const swap = (): void => {
-      // 描き直すと左列の役割も変わる。候補のリストだけ同じ位置に保つ。
+    // 指を替えたり、二品を並べると列の役割が入れ替わる。候補の位置だけを残す。
+    const redrawGear = () => {
       const top = have.scrollTop;
-      this.sideBySide = !pair;
       this.book('gear');
-      const list = this.panel?.querySelector('.mid .list');
+      const list = this.panel?.querySelector('.mid .goods');
       if (list) list.scrollTop = top;
     };
+    const swap = (): void => { this.sideBySide = !pair; redrawGear(); };
     if (pick) {
       const actions = el('div', 'acts', btn('装備する', () => { this.recycle.delete(pick.id); this.wear(g, pick); }, 'main'),
         btn(pick.lock ? '保護を外す' : '保護する', () => { pick.lock = !pick.lock; pick.seen = true; this.recycle.delete(pick.id); this.confirmBreak = null; this.again(); }));
@@ -517,7 +519,15 @@ export class Ui {
     const weak = g.items.filter(it => plain(it) && it.level <= g.level);
     const viewed = list.filter(i => inspected(i) && !fitsWish(i, g.wish));
     const junk = g.items.filter(it => selectable(it) && this.recycle.has(it.id));
-    const heading = el('div', 'sort', el('h3', '', SLOTS.find(s => s.slot === this.pickSlot)!.name + '　' + list.length + '点'));
+    const finger = this.pickSlot === 'ring1' ? '左' : '右';
+    const name = kind === 'ring' ? finger + 'の指輪' : SLOTS.find(s => s.slot === this.pickSlot)!.name;
+    const heading = el('div', 'sort', el('h3', '', name + '　' + list.length + '点'));
+    if (kind === 'ring') heading.append(btn('もう片方', () => {
+      this.pickSlot = this.pickSlot === 'ring1' ? 'ring2' : 'ring1';
+      this.confirmBreak = null;
+      // 空いている指を選ぶと全身表示に戻る。列の位置は変わっても、同じ候補を残す。
+      redrawGear();
+    }, 'chip gold'));
     if (kind === 'weapon') heading.append(familyMenu(stock, this.weaponKind, id => { this.weaponKind = id; this.filters = []; jump(); }));
     const fresh = list.filter(it => !it.seen);
     if (fresh.length) {
@@ -535,8 +545,20 @@ export class Ui {
     if (junk.length) middle.append(el('div', 'acts', btn(`分解を確認　${junk.length}点`, () => this.scrap(g)), btn('解除', () => { this.recycle.clear(); this.again(); })));
     else {
       const mark = (items: readonly Item[]) => { for (const it of items) this.recycle.add(it.id); this.again(); };
-      if (weak.length) middle.append(btn(`細工なしの並を選ぶ（全部位 ${weak.length}点）`, () => mark(weak), 'chip small'));
-      if (viewed.length) middle.append(btn(`確認済みの良品を選ぶ（この欄 ${viewed.length}点）`, () => mark(viewed), 'chip small'));
+      if (weak.length) middle.append(btn(`細工なしの並を選ぶ　全部位 ${weak.length}点`, () => mark(weak), 'chip small'));
+      if (viewed.length) middle.append(btn(`確認済みの良品を選ぶ　欄内 ${viewed.length}点`, () => mark(viewed), 'chip small'));
+    }
+    const prev = this.previous[this.pickSlot];
+    if (prev && prev !== pick && g.items.includes(prev)) {
+      const back = btn('外した品を比べる', () => {
+        this.sideBySide = true; this.confirmBreak = null; this.pickItem = prev; this.bagPage = -1;
+        if (kind === 'weapon' && this.weaponKind && this.weaponKind !== familyOf(prev)) this.weaponKind = '';
+        this.filters = this.filters.filter(id => prev.virtues.includes(id));
+        this.book('gear');
+        this.panel?.querySelector('.goods .sel')?.scrollIntoView({ block: 'nearest' });
+      }, 'chip gold');
+      back.title = itemName(prev);
+      middle.append(back);
     }
     if (pair && current) {
       box.classList.add('paired');
@@ -563,11 +585,13 @@ export class Ui {
   private wear(g: Game, it: Item): void {
     const previous = g.gear[this.pickSlot];
     g.equip(it, this.pickSlot);
+    this.previous[this.pickSlot] = previous;
     this.pickItem = this.sideBySide ? previous ?? null : null;
     if (this.pickItem) this.bagPage = -1;
     this.host.sound('select'); this.again(); this.resetCard();
     const current = this.panel?.querySelector('.current');
     if (current) current.scrollTop = 0;
+    this.panel?.querySelector('.goods .sel')?.scrollIntoView({ block: 'nearest' });
   }
   private keyStats(g: Game): HTMLElement { const s = g.stats, row = (a: string, b: string): HTMLElement => el('div', 'st', el('span', '', a), el('b', '', b)); return el('div', 'tally', row('攻撃力', String(Math.round(s.wpn))), row('体力', String(Math.round(s.hp))), row('気力', String(Math.round(s.spirit))), row('防御', String(Math.round(s.armor))), row('クリティカル', `${Math.round(s.crit)}%`), row('薬', String(s.flask))); }
   private statBox(g: Game): HTMLElement {

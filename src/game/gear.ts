@@ -31,6 +31,19 @@ export const SLOTS: readonly { slot: SlotName; kind: ItemKind; name: string }[] 
   { slot: 'feet', kind: 'feet', name: '足' }, { slot: 'ring1', kind: 'ring', name: '指輪' }, { slot: 'ring2', kind: 'ring', name: '指輪' }, { slot: 'amulet', kind: 'amulet', name: '首' },
 ];
 
+/**
+ * 店・鍛冶・拾った時の比較で示す相手と、指を指定しなかった装備先を揃える。
+ * 空いていれば両方の数値を得る。塞がっていれば、同じ固有品より別の働きを残す。
+ */
+export function slotFor(gear: Partial<Record<SlotName, Item>>, it: Item): SlotName {
+  if (it.kind !== 'ring') return SLOTS.find(s => s.kind === it.kind)!.slot;
+  const { ring1: a, ring2: b } = gear;
+  if (it === a || it === b) return it === a ? 'ring1' : 'ring2';
+  if (!a) return 'ring1';
+  if (!b || it.unique && it.unique === b.unique && it.unique !== a.unique) return 'ring2';
+  return 'ring1';
+}
+
 /** 効果：表示の形・付く装備・段階ごとの値。grow は段階に比例して伸びる量。 */
 export interface Affix { key: StatKey; text: string; kinds: readonly ItemKind[]; lo: number; hi: number; grow: number; w: number }
 const J: ItemKind[] = ['ring', 'amulet'], A: ItemKind[] = ['head', 'body', 'hands', 'feet'], G: ItemKind[] = ['hands', 'ring', 'amulet', 'weapon'];
