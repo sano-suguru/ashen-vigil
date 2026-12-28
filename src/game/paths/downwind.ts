@@ -38,7 +38,7 @@ export const DOWNWIND: Mech = {
   use(g, s) {
     if (s.id !== 'brick') return;
     g.flags['salvage:high'] = 1;
-    g.note('割れていない耐火煉瓦を集めた。聖堂の油火の炉に使える。', 'place');
+    g.note('耐火煉瓦で油火を強化。火を当てた敵まで油が燃え広がる。', 'place');
   },
   tick(g, dt) {
     const b = front(g), h = g.hero, m = g.mechState;

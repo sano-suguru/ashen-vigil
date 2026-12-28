@@ -52,6 +52,7 @@ export class Player {
     const { g, bot } = this, t0 = g.tally.time, d0 = g.tally.deaths, r: SiteRun = { id, level: g.level, secs: 0, deaths: 0, done: false, bossSecs: 0 };
     let dead = d0, bossAt = 0, zone = -1, open = new Set<string>(), bad = new Set<string>(), aim = null as { x: number; y: number; id: string } | null, aimT = 0, navAt = -1, scanned = new Set<string>(), openAt = 0, none = false;
     let previous = '', committed = false;
+    const sailed = new Set<string>();
     const below = MID_LIST.find(m => m.id === id)?.next?.[0];
     const marks = (): { x: number; y: number; id: string }[] => [...[...g.zone.marks].filter(([k]) => k !== 'bossgate' && !g.zone.packs.some((p) => p.boss && Math.hypot(p.x - g.zone.mark(k).x, p.y - g.zone.mark(k).y) < 260)).map(([k, p]) => ({ ...p, id: `見る:${g.zone.id}/${k}` })), ...g.zone.spots.filter((s) => s.kind === 'note' && !g.flags[`read:${s.data}`]).map((s) => ({ x: s.x, y: s.y, id: s.id }))].filter((m) => !this.seen.has(m.id));
     const boss = (): { x: number; y: number } | null => g.zone.packs.find((p) => p.boss && !g.flags[`slain:${p.boss}`]) ?? null;
@@ -62,10 +63,18 @@ export class Player {
       if (below && g.zone.id === below) { r.done = true; break; }
       if (g.zone.id !== id) { if (this.hordeDue()) break; g.enter(id, g.flags[`post:${id}`] === 1 ? 'post' : 'in'); }
       if (g.zoneStamp !== zone) { zone = g.zoneStamp; aim = null; previous = ''; committed = false; none = false; bad = new Set(); navAt = -1; }
+      // 水上から徒歩の経路を引くと、行ける場所が空になり、船上で探索済みになってしまう。
+      // 網を取り損ねた時だけ帰りの便も試す。着いた岸で、あらためて道を調べる。
+      if (g.mechState.aboard) {
+        if (id === 'marsh') sailed.add(g.mechState.aboard === 1 ? 'pier' : 'lock');
+        aim = null; navAt = -1; previous = ''; committed = false;
+        this.tick(null);
+        continue;
+      }
       if (g.boss && !bossAt) bossAt = g.tally.time;
       if (g.tick % 30 === 0 || !aim) {
         const h = g.hero; if (this.explore) for (const m of marks()) if (m.id.startsWith('見る:') && Math.hypot(m.x - h.x, m.y - h.y) < 150) this.seen.add(m.id);
-        const list = [...bot.todo(), ...(this.explore ? marks() : [])].filter((s) => !bad.has(s.id) && (this.explore || !s.id.endsWith('/wing')));
+        const list = [...bot.todo(), ...(this.explore ? marks() : [])].filter((s) => !bad.has(s.id) && !sailed.has(s.id) && (this.explore || !s.id.endsWith('/wing')));
         if (navAt !== g.zone.navStamp || g.tick - openAt > 3600 || list.some(s => !scanned.has(s.id))) { scanned = new Set(list.map(s => s.id)); const f = new Flow(false, 60000); navAt = g.zone.navStamp; openAt = g.tick; f.begin(g.zone, h.x, h.y); f.step(g.zone, 1e9); open = new Set(list.filter((s) => { const p = g.zone.near(s.x, s.y, 5, 60); return f.dist(p.x, p.y) < 65535; }).map((s) => s.id)); }
         const options = list.filter(s => open.has(s.id) && (!this.fresh || this.known(s)));
         let near = options.sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0] ?? (this.fresh && !g.boss && (list.some((s) => open.has(s.id) && !this.known(s)) || (boss() && !this.known(boss()!))) ? (aim?.id.startsWith('端:') && !this.known(aim) ? aim : this.edge(bad)) : null);
@@ -94,7 +103,7 @@ export class Player {
       }
       const b = boss(), end = g.flags[`slain:${this.lord(id)}`] || (!b && !aim && none && !hold && (!g.zone.marks.has('bossgate') || g.flags[g.zone.id + '/open']));
       if (end && !g.boss && (!aim || g.tally.time - t0 > limit * 0.8)) { if (this.lord(id) && g.zone.id === id && !g.flags[`done:${this.lord(id)}`]) buryBoss(g, this.lord(id)!); r.done = true; break; }
-      if (hold && !g.boss) this.tick(hold, false, 60); else this.tick(g.boss ?? aim ?? b, !!aim && !g.boss && !/^(見る|端):/.test(aim.id), aim ? 14 : 30);
+      if (hold && !g.boss) this.tick(hold, false, 60); else this.tick(g.boss ?? aim ?? b, !!aim && !g.boss && !/^(見る|端):/.test(aim.id), aim ? aim.id === 'clapper' ? 10 : 14 : 30);
     }
     bot.falls = r.done ? 0 : bot.falls;
     r.secs = Math.round(g.tally.time - t0); r.deaths = g.tally.deaths - d0; r.bossSecs = bossAt ? Math.round(g.tally.time - bossAt) : 0;

@@ -8,14 +8,29 @@ export const BOLT_REACH = 346;
 // 一組を回収すれば、すでに建てた分も含めて仕掛けに使える。修繕や移設で取り直さない。
 export function fitted(g: { flags: Record<string, number> }, kind: BuildKind): boolean {
   const row = SALVAGE[kind];
-  return !!row && !!g.flags[`salvage:${row[0]}`];
+  return !!row && !!g.flags[`salvage:${row.land}`];
 }
-export const SALVAGE: Partial<Record<BuildKind, readonly [land: string, place: string, part: string, effect: string]>> = {
-  ballista: ['field', '古戦場', 'ねじり紐', '自分が攻撃を当てた敵に太矢を放つと、壁に縫い止める。'],
-  spikes: ['marsh', '沼の渡し場', '漁網', '小さな敵の足を絡め取る。押し込むと長く留める。'],
-  firepot: ['high', '灰の荒野', '耐火煉瓦', '自分が火を当てた敵まで油に火が走る。'],
-  holylamp: ['city', '市内の葬列', '青銅の舌', '近くで回避すると鐘が鳴り、敵の弾を消す。'],
+interface Part {
+  land: string; place: string; name: string; effect: string; clue: string;
+  /** 調べて取れるもの。網だけは水路の上で攻撃を届かせて取る。 */
+  spot?: string;
+}
+export const SALVAGE: Partial<Record<BuildKind, Part>> = {
+  ballista: { land: 'field', place: '古戦場', name: 'ねじり紐', spot: 'cord',
+    clue: '据え弩の裏に回ると、弓を引く太い紐に手が届く。',
+    effect: '自分が攻撃を当てた敵に太矢を放つと、壁に縫い止める。' },
+  spikes: { land: 'marsh', place: '沼の渡し場', name: '漁網',
+    clue: '舟で渡る途中、水路の杭に干した網を切り落とせる。',
+    effect: '小さな敵の足を絡め取る。押し込むと長く留める。' },
+  firepot: { land: 'high', place: '灰の荒野', name: '耐火煉瓦', spot: 'brick',
+    clue: '灰をかぶった荷台。風が通り過ぎると積み荷が見える。',
+    effect: '自分が火を当てた敵まで油に火が走る。' },
+  holylamp: { land: 'city', place: '市内の葬列', name: '青銅の舌', spot: 'clapper',
+    clue: '市壁に沿って葬列が行く。弔鐘には車の後ろから手が届く。',
+    effect: '近くで回避すると鐘が鳴り、敵の弾を消す。' },
 };
+const stations = new Map(Object.entries(SALVAGE).map(([kind, row]) => [row.land, { kind: kind as BuildKind, ...row }]));
+export const localPart = (land: string) => stations.get(land);
 
 export interface BuildDef { name: string; desc: string; cost: Partial<Mats>; hp: number; model: string; variant: number; r: number; limit?: number; walls?: 'wall' | 'gate'; near?: boolean; from?: string }
 export const BUILDS: Record<BuildKind, BuildDef> = {

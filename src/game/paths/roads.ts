@@ -53,7 +53,7 @@ const field: Mech = {
     } else if (s.id === 'cord') {
       if (!flag(g, 'slack')) cut(g);
       g.flags['salvage:field'] = 1;
-      g.note('ねじり紐を抜いた。聖堂の弩に使える。', 'place');
+      g.note('ねじり紐を回収。すべての弩が敵を壁に縫い止められる。', 'place');
     }
   },
   blow(g, s) {
@@ -115,7 +115,7 @@ const marsh: Mech = {
       g.fx({ k: 'stir', ...net, z: 32, text: 'rope' });
       g.fx({ k: 'splash', ...net, r: 56 });
       change(g, 'fishnet', R.barepost);
-      g.note('漁網を回収した。聖堂の杭の床に張れる。', 'place');
+      g.note('漁網を回収。どの杭の床でも敵の足を絡め取れる。', 'place');
     }
   },
   tick(g, dt) {

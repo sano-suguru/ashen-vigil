@@ -1,6 +1,7 @@
 // 地図：歩いて見えた所だけを描く。小さな地図（画面の隅）は暗い皮に、広げた地図は羊皮紙に墨で描く。印は色だけでなく形で見分ける。
 import type { Game } from '../game/game';
 import { GIANTS } from '../game/giants';
+import { localPart, fitted } from '../game/builds';
 import { nextRoads } from '../game/hordes';
 import { HUNTS, type Hunt } from '../game/hunts';
 import { openHunts } from '../game/hunting';
@@ -20,6 +21,11 @@ const MARKS: Record<string, (p: Pix) => void> = {
   npc: (p) => { p.ball(4, 2.4, 1.7, [0x8a6a4c, 0xe0bc94, 0xf0d4b0]); p.poly([[1, 8], [2.4, 4.6], [5.6, 4.6], [7, 8]], T.blue, 0.6); },
   chest: (p) => { p.fill(0, 2, 8, 7, (x, y) => (x === 4 && y === 4 ? 0xfff0a0 : y === 4 || x === 0 || x === 8 ? 0xd09a40 : 0x8a5630)); },
   post: (p) => { p.flame(4, 6, 6, 4.4, 1); p.fill(1, 7, 7, 8, () => 0x8a7e6c); },
+  salvage: (p) => { // 頭に鉄の帯を巻いた木槌
+    p.poly([[0, 7], [5, 2], [6.5, 3.5], [1.5, 8.5]], T.gold, 0.55);
+    p.fill(1, 0, 8, 6, (x, y) => x + y < 4 || x + y > 8 || x - y < 0 || x - y > 5
+      ? -1 : x + y <= 5 ? 0xf2e2c5 : x - y === 2 ? 0xb07544 : 0x84949a);
+  },
   spot: (p) => { p.poly([[4, 0.4], [7.6, 4], [4, 7.6], [0.4, 4]], T.bone, 0.6); },
   boss: (p) => { p.ball(4, 3.6, 3.6, T.bone); p.fill(2, 6, 6, 8, (x) => (x % 2 ? 0x3a2c22 : 0xd8ccae)); for (const x of [2, 3, 5, 6]) p.set(x, 4, 0x7a1812); },
   hunt: (p) => { p.fill(0, 1, 8, 7, (x, y) => (Math.abs(y - 4) <= 3 - Math.abs(x - 4) * 0.72 ? (Math.hypot(x - 4, y - 4) < 1.5 ? 0x2a1430 : 0xc890d8) : -1)); },
@@ -130,7 +136,17 @@ export class MapView {
       ctx.globalCompositeOperation = 'source-in'; ctx.drawImage(this.base, x0, y0, w, w, 0, 0, W, W); ctx.globalCompositeOperation = 'source-over';
     }
     const put = (x: number, y: number, id: string, clamp = false): void => { const m = mark(id), r = m.width / 2; let X = (x * k - x0) * s, Y = (y * k - y0) * s; if (clamp) { X = Math.max(r, Math.min(W - r, X)); Y = Math.max(r, Math.min(W - r, Y)); } ctx.drawImage(m, Math.round(X - r), Math.round(Y - r)); };
-    for (const q of z.spots) if (this.known(q.x, q.y) && spotShown(g, q)) put(q.x, q.y, !big && q.kind === 'npc' ? 'man' : spotMark(q.kind));
+    // 行き方は凡例で知っても、手の届く場所は歩いて見てから記す。動く葬列も未踏の先へ出たら隠す。
+    const part = localPart(z.id);
+    const looking = part && !fitted(g, part.kind);
+    for (const q of z.spots) if (this.known(q.x, q.y) && spotShown(g, q)) {
+      const icon = looking && part.spot === q.id ? 'salvage' : !big && q.kind === 'npc' ? 'man' : spotMark(q.kind);
+      put(q.x, q.y, icon);
+    }
+    if (looking && !part.spot) {
+      const net = z.mark('fishnet');
+      if (this.known(net.x, net.y)) put(net.x, net.y, 'salvage');
+    }
     for (const p of z.portals) if (this.known(p.x, p.y)) {
       put(p.x, p.y, p.look);
       roads?.push({ x: (p.x * k - x0) * s / W, y: (p.y * k - y0) * s / W, portal: p });

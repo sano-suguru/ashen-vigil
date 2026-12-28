@@ -19,7 +19,7 @@ import { buildIcon, talentIcon } from './marks';
 import { TAINTS } from '../game/taints';
 import { UNIQUES } from '../game/uniques';
 import { bind, commission, commissions, forge, forgeCost, orders, temper, temperCost, buy, purse, wares, unbind, uniqueCost } from '../game/craft';
-import { BUILDS, BUILD_KINDS, MAX_BUILD_LEVEL, upgradeCost, SALVAGE, fitted } from '../game/builds';
+import { BUILDS, BUILD_KINDS, MAX_BUILD_LEVEL, upgradeCost, SALVAGE, fitted, localPart } from '../game/builds';
 import { canSave } from '../game/save';
 import { afford, repairAll, repairCost, upgrade } from '../game/base';
 import { comingCompany, hordeKind, nextRoads, roadsTo, pressed } from '../game/hordes';
@@ -714,6 +714,15 @@ export class Ui {
       ];
     };
     const signs: HTMLElement[] = [];
+    const part = localPart(g.zone.id);
+    if (part) {
+      const building = BUILDS[part.kind].name, ready = fitted(g, part.kind);
+      signs.push(el('h3', '', ready ? part.name : key('salvage', part.name), el('span', ready ? 'up small' : 'gold small',
+        ready ? `　${building}を強化済み` : `　${building}の部材`)),
+        ready ? el('div', 'small', '建ててある分にも、これから建てる分にも効く。')
+          : el('div', '', part.land === 'city' && g.flags['city/broken'] ? '止めた車の後ろに弔鐘が残っている。' : part.clue),
+        el('div', 'small', part.effect));
+    }
     const lord = faced(g);
     if (lord && weakness(lord)) signs.push(el('h3', '', FOES[lord.kind].name), el('div', '', weakness(lord)),
       el('div', 'small', '持ち替える前に、装備や技の欄で効き目を比べられる。'));
@@ -911,7 +920,7 @@ export class Ui {
     const power = COST[sel as keyof typeof COST];
     const from = fitted(g, sel);
     if (power) info.append(el('div', 'small', `守り火 ${power}　`, part
-      ? from ? el('span', 'gold', `${part[2]}　${part[3]}`) : `${part[1]}で${part[2]}を探すと強化できる。`
+      ? from ? el('span', 'gold', `${part.name}　${part.effect}`) : `${part.place}で${part.name}を探すと強化できる。`
       : '通常攻撃や技を当てると、すべての仕掛けに火が戻る。'));
     if (d.walls === 'wall') info.append(el('div', 'small', g.flag('v.bank') ? '点線は壁の中央を狙う通常攻撃の初弾。丸は反射点。敵がいない時の往路を示す。'
       : 'バウンドの矢は壁の向きで跳ねる。突き飛ばした敵をぶつける場所にもなる。'));

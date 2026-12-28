@@ -47,7 +47,7 @@ export const PROCESSION: Mech = {
     if (s.id !== 'clapper' || quiet(g)) return;
     g.flags['salvage:city'] = 1;
     carriage(g).v = R.silent;
-    g.note('鐘の舌を抜いた。青銅は聖灯に吊るせる。', 'place');
+    g.note('青銅の舌で聖灯を強化。近くで回避すると、鐘の音で敵の弾が消える。', 'place');
     g.fx({ k: 'stir', x: s.x, y: s.y, z: 13, text: 'coin' });
   },
   blow(g, s) {

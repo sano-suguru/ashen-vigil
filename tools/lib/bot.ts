@@ -254,7 +254,12 @@ export class Bot {
 
   /** 一歩ぶんの操作。goal は、戦っていない時に向かう所。 */
   step(goal: { x: number; y: number } | null, use = false, near = 14): Intent {
-    const { g } = this, h = g.hero, fight = this.fight(g.horde ? 420 : 330);
+    const { g } = this, h = g.hero;
+    if (g.zone.id === 'marsh' && g.mechState.aboard && !g.flags['salvage:marsh']) {
+      const net = g.zone.mark('fishnet');
+      if (hypot(h.x - net.x, h.y - net.y) < 70) return { ...NO_INTENT, ax: net.x, ay: net.y, attack: true };
+    }
+    const fight = this.fight(g.horde ? 420 : 330);
     if (fight) return fight;
     const it: Intent = { ...NO_INTENT, ax: h.x + Math.cos(h.heading) * 50, ay: h.y + Math.sin(h.heading) * 50 };
     if (h.hp < g.stats.hp * 0.4 && h.flasks > 1) it.flask = g.tick % 2 === 0;
@@ -280,7 +285,10 @@ export class Bot {
       if (p.wake === 'patrol' && !g.flags['cathedral/stirred:patrol']) return { ...g.zone.mark('tool'), id: p.guard! };
       return { x: p.x, y: p.y + 40, id: p.guard! };
     });
-    return [...wards, ...g.zone.spots.filter((s) => !m?.wait?.(g, s.id) && !['npc', 'note', 'trade', 'gate', 'rest', 'remains'].includes(s.kind) && spotShown(g, s) && !g.flags[flagOf(g, s)] && !(s.kind === 'post' && g.flags[`post:${s.data}`] === 1)).map((s) => ({ x: s.x, y: s.y, id: s.id }))];
+    // 葬列の鐘の位置は毎歩変わる。座標を書き写すと、もう通り過ぎた所へ向かってしまう。
+    return [...wards, ...g.zone.spots.filter(s => !m?.wait?.(g, s.id) && !['npc', 'note', 'trade', 'gate', 'rest', 'remains'].includes(s.kind)
+      && spotShown(g, s) && !g.flags[flagOf(g, s)] && !(s.kind === 'post' && g.flags[`post:${s.data}`] === 1)
+      && !(s.kind === 'ferry' && g.flags['salvage:marsh']))];
   }
 }
 import { mechOf } from '../../src/game/mechanisms';
