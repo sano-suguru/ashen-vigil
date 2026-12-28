@@ -7,7 +7,8 @@ import type { Hunt } from '../hunts';
 import { dist, type Point } from '../passages/company';
 
 export type Token = 'rushlight' | 'pannier' | 'beam' | 'pan' | 'weight' | 'wreath' | 'veil' | 'sinker' | 'nametag' | 'collar' | 'scent'
-  | 'tally' | 'anvil' | 'slag' | 'pinion' | 'kettle' | 'drip';
+  | 'tally' | 'anvil' | 'slag' | 'pinion' | 'kettle' | 'drip'
+  | 'docket' | 'receipt' | 'door' | 'sill';
 export interface StageProp extends Point {
   kind: Token;
   lift: number;

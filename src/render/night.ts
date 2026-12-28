@@ -81,7 +81,7 @@ function wreath(s:Sheet,f:number) {
 export function nightCel(p:StageProp,angle:number) {
   const d=turnOf(p.dir+angle,16), f=p.frame;
   return cel(`nt:${p.kind}:${d}:${f}`,()=>{
-    const s=new Sheet(d*tau/16,p.kind==='pan'?40:24,18,21);
+    const s=new Sheet(d*tau/16,p.kind==='pan'?40:p.kind==='sill'?58:p.kind==='door'?31:24,p.kind==='door'?52:18,21);
     switch(p.kind) {
       case 'rushlight': {
         s.put([0,0,2],ink,0,7,10);
@@ -92,6 +92,61 @@ export function nightCel(p:StageProp,angle:number) {
         break;
       }
       case 'pannier': load(s,f); break;
+      case 'door': {
+        // 門を斜めから見下ろした時も向こうにいる者を隠さない。板が抜けた跡に鉄が残る。
+        for(let j=-4;j<=4;j++){
+          const x=j*6,z=30-j*1.9;
+          if(Math.abs(j)===4 || j===3 || j===-3) {
+            s.line([x,0,1],[x,0,z],0x3d2925,6);
+            s.line([x-1,0,1],[x-1,0,z],0x6f4940,2);
+          } else {
+            s.line([x,0,2],[x,0,z+4],0x25252c,3);
+            s.line([x-0.4,0,2],[x-0.4,0,z+3],GLOW+0x626673,1);
+            s.line([x,0,z+1],[x,0,z+8],0x928e7e,3.6,0.8);
+          }
+        }
+        const hot=f===3?0xead47f:f===2?0xf99739:0x8fa4a1;
+        for(const z of [3,16,23]){
+          const left:P3=[-25,0,z===23?38:z];
+          const right:P3=[25,0,z];
+          s.line(left,right,0x2b252a,4);
+          s.line([left[0],0,left[2]+2],[25,0,z+1],GLOW+(z===23?hot:0x786e62),1);
+          for(const x of [-23,-18,18,23])s.put([x,0,z===23?z+(25-x)*0.3:z],hot,0.51,2);
+        }
+        s.line([-25,0,0],[-25,0,39],GLOW+hot,2);
+        if(f===3) s.line([-26,0,13],[14,0,13],GLOW+0xd69a42,3);
+        else {
+          s.put([-18,0,12],hot,0.6,7);
+          s.put([-18,0,12],ink,0,4);
+        }
+        s.rim(ink);
+        break;
+      }
+      case 'sill': {
+        for(const y of [-12,12]) for(let i=-9;i<=9;i++) {
+          const x=i*6;
+          s.put([x,y,0],0x312522,0,7,3);
+          s.put([x,y,0],f===3?0xe0cd86:f?0xca6d37:0x776453,0.65,4,1);
+        }
+        for(const x of [-52,-26,0,26,52]) s.line([x,-14,0],[x,14,0],0x523930,3);
+        break;
+      }
+      case 'docket': {
+        // 通行札。渡す側に切込み、受け取る側には割った封蝋の跡。
+        s.put([0,0,1],ink,0,9,13);
+        s.put([0,0,1],f?0xec5b30:0x9e3930,f?0.81:0.26,7,11);
+        s.put([0,0,4],0xffcd82,f?0.79:0.35,5,2);
+        s.put([0,0,-1],0x672323,0,4);
+        s.put([0,0,-1],f?0xfff3b6:0xa76132,0.94,2);
+        s.put([-3,0,-3],ink,0,2,1);
+        break;
+      }
+      case 'receipt': {
+        s.put([0,0,0],0x291a1a,0,5,8);
+        s.put([0,0,0],f?0xffeda6:0xaf8a67,f?0.89:0.37,3,6);
+        s.put([0,0,-1],f?0xe64929:0x7e2824,0.63,f?5:3,2);
+        break;
+      }
       case 'tally': {
         for(const x of [-16,16]) s.line([x,0,0],[x,0,19],0x452b20,4);
         for(let i=0;i<14;i++)s.line([-20,0,6+i],[20,0,6+i],i%6?0x67422c:0x392625,1.9);

@@ -314,3 +314,58 @@ test('崖の鍋は一杯ずつ減る。回避で蹴倒した鍋は、主がも�
     expect(s.rule!.when!(g,s.leader)).toBe(!tip);
   }
 });
+
+test('門前の列に赤い札が行き渡ると一人増える。途中を切れば最後尾まで倒れ込む。空席からは増えない',()=>{
+  for(const action of ['allow','kill','shove','empty']){
+    const {g,s,h,f}=night('queue',222);
+    h.ghost=10;
+    if(action!=='empty')for(let i=0;i<7;i++){
+      const q=foe(g,'zombie',84);
+      q.speed=0;q.cds.any=10;
+      s.escorts.push(q);
+    }
+    s.rule=errandRule(g,s);
+    if(action==='empty') {
+      expect(s.rule!.when!(g,f)).toBe(false);continue;
+    }
+    const coords=s.escorts.map(q=>q.x);
+    expect(coords[0]).toBeCloseTo(f.x-25);
+    expect(coords[6]).toBeCloseTo(f.x-157);
+    run(g,63);
+    expect(s.props.filter(p=>p.kind==='docket'&&p.frame)).toHaveLength(1);
+    const q=s.escorts[2];
+    if(action==='kill')kill(g,q,{type:'cut',dmg:1000},0);
+    if(action==='shove')q.y+=124;
+    run(g,48);
+    expect(f.state==='stagger',action).toBe(action!=='allow');
+    expect(s.escorts[0].state==='stagger').toBe(action!=='allow');
+    run(g,121);
+    expect(g.takeFx().some(e=>e.k==='pressgate')).toBe(action==='allow');
+    expect(s.escorts.filter(q=>q.noLoot)).toHaveLength(action==='allow'?1:0);
+    expect(s.props.some(p=>p.kind==='receipt')).toBe(false);
+  }
+});
+
+test('騎士の門は二つの扉が合った時にだけ当たる。騎士と扉を挟んで立つと復活まで封じ、一度で依頼を果たせる',()=>{
+  for(const action of ['stay','outside','side','inside','cancel']){
+    const {g,f,h,s}=night('knocker');
+    run(g,48);
+    expect(g.takeFx().some(e=>e.k==='doorbeat')).toBe(true);
+    expect(s.props.filter(p=>p.kind==='door')).toHaveLength(2);
+    if(action==='outside') h.x-=61;
+    if(action==='side') h.y+=92;
+    if(action==='inside') h.x+=61;
+    if(action==='cancel') stagger(g,f,2.6);
+    run(g,85);
+    expect(g.takeFx().some(e=>e.k==='doorbar')).toBe(action!=='cancel');
+    expect(h.hp<g.stats.hp,action).toBe(action==='stay');
+    expect(!f.traits.includes('unquiet')).toBe(action==='outside');
+    if(action==='cancel')expect(s.props).toHaveLength(0);
+    if(action==='outside')expect(f.state).toBe('stagger');
+    kill(g,f,{dmg:f.max,type:'holy'},0);
+    run(g,103);
+    const won=!!g.flags['won:hunt/knocker'];
+    expect(won).toBe(action==='outside');
+    expect(g.foes.some(q=>q.hunt==='knocker'&&q.hp>0)).toBe(!won);
+  }
+});

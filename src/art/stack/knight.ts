@@ -314,13 +314,21 @@ function yaw(p: V3, a: number): V3 {
  * 陣羽織・暗い外套の色に替え、鎧に錆の斑、外套と陣羽織に破れ、羽根飾りは根元だけ残して折り、目の切れ込みの両端に
  * 緑に灯る目を置く。盾の縁は鉄、印は褪せる。姿は騎士と同じ（構え＝受ける・よろめき＝怯む）。
  */
-export type DkPose = 'walk' | 'attack' | 'attack3' | 'thrust' | 'guard' | 'forge' | 'stagger' | 'down';
+export type DkPose = 'walk' | 'attack' | 'attack3' | 'thrust' | 'guard' | 'forge' | 'knock' | 'stagger' | 'down';
 export function deadKnight(pose: DkPose, f: number, r = 1, hammer=false): Model {
   const key = `${hammer?'smith':'dead'}:${pose}:${f}:${r}`;
   let m = cache.get(key);
   if (m) return m;
-  const kp: KnPose = pose === 'guard' ? 'block' : pose === 'stagger' ? 'hurt' : pose==='forge' ? 'idle' : pose;
+  const kp: KnPose = pose === 'guard' ? 'block' : pose === 'stagger' ? 'hurt' : pose==='forge'||pose==='knock' ? 'idle' : pose;
   const g = kp === 'down' ? { ...rigOf('shield', 'idle', 0), handR: [-4.6, 0.6, 13.5] as V3, sword: [0, 0.08, -1] as V3, handL: [4.6, 1.8, 15] as V3, shieldN: [0.15, 1, 0] as V3 } : rigOf('shield', kp, f);
+  if(pose==='knock'){
+    // 門を叩く騎士。剣の柄頭を引いてから盾の内側に二度打ち付ける。
+    const hand:V3[]=[[-5,7,12],[-8,4,17],[-11,0,21],[-8,7,21],[1,9,17],[-5,7,14]];
+    const shaft:V3[]=[[-0.3,1,-0.46],[-0.37,0.6,0.87],[-0.62,0,0.87],[-0.7,0.5,0.6],[-0.87,0.18,0.49],[-0.6,0.6,0.3]];
+    Object.assign(g,{handR:hand[f],sword:shaft[f],handL:[f===4?5:4,8,16],shieldN:[0.97,0.12,0.2],
+      stride:[-1.7,1.4],bob:[0,1,1.4,1.1,2,1.6][f],lean:[0.17,0.1,0.02,0.08,0.28,0.19][f],
+      twist:[-0.09,-0.36,-0.6,-0.47,0.4,0.14][f]});
+  }
   if(pose==='forge'){
     // 足を踏み出す前に、利き腕で槌を引く。振り下ろす時は盾の側で体を支える。
     const hand: V3[]=[[-5,4,14],[-6,1,19],[-4,-1,25],[-4,5,24],[-3,9,13],[-4,6,16]];
