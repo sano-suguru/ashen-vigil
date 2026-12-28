@@ -7,6 +7,7 @@ import type { ModelName } from '../art/models';
 import type { Fx, Wound } from '../game/types';
 import { struck } from '../game/foes';
 import type { Game } from '../game/game';
+import { runOn } from '../game/ground-path';
 import { SKILLS } from '../game/skills';
 import type { Camera } from './camera';
 import type { Scene } from './scene';
@@ -184,9 +185,19 @@ export class Effects {
       if (ground) { this.quake(0.34); this.stain(x, y, r * 0.4, 'crater', 3.6); }
       return;
     }
+    if (e.art === 'tremorDust') {
+      this.quake(0.09);
+      // 震源ごとに同じ割れ目が開く。走る向きに沿って柵と塀の手前で止める。
+      for (const [i, offset] of [0.24,1.18,2.93,4.13,5.23].entries()) {
+        const d = a + offset, length = runOn(g,x,y,d,r * (i === 1 || i === 4 ? 0.66 : 1));
+        if (length >= 10) this.play(e.art,x,y,d,length);
+      }
+      return;
+    }
     if (e.art) {
       const s = STRIKES[e.art] ?? BOONS[e.art]; if (s) { const own = SKILLS[e.art.replace(/(Blow|Burst|Bell|Bloom|Break|land|fall)$/, '')]?.type, t = e.type ?? own, dye = own && t !== own && t && DYES[t] ? t : ''; this.play(e.art, x, y, a, r, { dye, z: e.z ?? 0 }); if (dye) this.play(`dress${dye}`, x + (s.turn > 1 ? Math.cos(a) * r * 0.5 : 0), y + (s.turn > 1 ? Math.sin(a) * r * 0.5 : 0), 0, r * 0.6); }
       if (e.art === 'bodyCheck') this.quake(0.09);
+      else if (e.art === 'chips') this.quake(0.045);
       else if (e.art === 'wallPin') this.quake(0.16);
       else if (e.art === 'cleaver') this.quake(0.18);
       else if (DUSTY.has(e.k) || e.k === 'blast' || e.k === 'gore' || e.k === 'burst') { this.quake(Math.min(0.85, 0.16 + r * 0.006)); this.stain(x, y, r * 0.5, e.type === 'fire' ? 'soot' : e.type === 'taint' ? 'ichor' : 'crater', 3.6); }

@@ -159,10 +159,21 @@ const FLY: Record<string, Fly> = {
   } },
   firepot: { reach: 16, up: 30, n: 4, fps: 12, draw(s, f) { s.model(potModel(true), [0, 0, -5], f * 1.57); s.tongue([0, 0, 8], 9 + f % 2 * 3, 6, FIRE, rand(f, 3), -0.35); } },
   keg: { reach: 14, up: 26, n: 4, fps: 8, draw(s, f) { s.model(kegModel(), [0, 0, -6], f * 1.57); } },
+  stone: { reach: 11, up: 14, n: 8, fps: 31,
+    draw(s, f) {
+      const angle = f * Math.PI / 4;
+      const point = (x: number, z: number): P3 =>
+        [x*Math.cos(angle)-z*Math.sin(angle),0,z*Math.cos(angle)+x*Math.sin(angle)];
+      s.line(point(-4,0), point(3,1), STONE[3], 5, 7);
+      s.line(point(-3,2), point(4,0), STONE[1], 5, 6);
+      s.line(point(-2,1), point(0,-3), STONE[2], 4, 2);
+      s.line(point(-4,2), point(1,3), STONE[0], 2.7, 1);
+      s.rim(INK);
+    }
+  },
   rock: { reach: 16, up: 16, n: 4, fps: 10, draw(s, f) { s.puff([0, 0, 0], 8, STONE, 1, 3 + f); s.rim(INK); s.line([-3, 0, 3], [2, 0, -2], STONE[3], 1); } },
   star: { reach: 22, up: 44, n: 3, fps: 14, draw(s, f) { for (let i = 0; i < 6; i++) s.puff([-i * 1.2, 0, i * 6], 5.4 - i * 0.8, [0xf4f9ff, 0xb8d2f6, 0x7f9cd0, 0x4a5f8c], 1 - i * 0.1, i + f, 0.9); for (let k = -8; k <= 8; k++) { s.put([k, 0, 0], 0xf4f9ff, 1); s.put([0, 0, k], 0xf4f9ff, 1); } } },
 };
-Object.assign(FLY, { stone: FLY.rock });
 const BY_TYPE: Record<string, string> = { fire: 'ember', holy: 'mote', taint: 'rotmote' };
 // 武器の火口は穂先の根元。夜でも矢羽根・槍の布・鉄の先端はそれぞれ読み取れる幅を残す。
 const NECK: Record<string,number> = { arrow: 1, greatarrow: 6, spear: 6, boundSpears: 4 };

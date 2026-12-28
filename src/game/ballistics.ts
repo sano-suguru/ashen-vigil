@@ -6,7 +6,7 @@ import { hypot } from '../core/math';
 import { circle, inShape, line, strike } from './combat';
 import { blocked, facesShield, shieldFacing } from './shield';
 
-export const STAKE_VOLLEY = 2.35;
+export const STAKE_VOLLEY = 2.35, STAKE_POISE = 46;
 export const ARROW_RADIUS = 6, STAKE_RADIUS = 11;
 
 export function armShot(g: Game, s: Shot, basic = false, parts?: ReadonlySet<string>): Shot {
@@ -20,7 +20,8 @@ export function armShot(g: Game, s: Shot, basic = false, parts?: ReadonlySet<str
   if (has('stake') && (basic || s.hit.skill === 'volley')) {
     // 連ね矢は、範囲を変える装身具の分も乗せてから太くする。
     s.r = basic ? STAKE_RADIUS : s.r * STAKE_RADIUS / ARROW_RADIUS; s.look = 'greatarrow';
-    s.hit.pin = true; s.hit.push = 440; s.hit.poise = 46;
+    s.hit.pin = true; s.hit.push = 440;
+    if (!basic) s.hit.poise = STAKE_POISE;
     s.hit.dmg *= basic ? s.hit.step === 2 ? 1.7 : 1.12 : STAKE_VOLLEY;
     s.vx *= HEAVY_SPEED; s.vy *= HEAVY_SPEED; s.life /= HEAVY_SPEED;
   }

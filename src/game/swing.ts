@@ -1,5 +1,6 @@
 // 通常攻撃の命中。構えと間合いは handling、当てた時に働く細工は weapon-tech で決める。
 import { basicType } from './gear';
+import { maceStroke } from './mace';
 import type { Game } from './game';
 import type { Foe, Hit } from './types';
 import { HEW_TIME } from './handling';
@@ -9,7 +10,7 @@ import { temperOf, virtueHit, virtueSwing } from './virtues';
 import { readyBlow, aftermath, movable } from './weapon-tech';
 import { swingDoor } from './hinge';
 import { turnMill } from './mill';
-import { fireWeapon } from './ballistics';
+import { fireWeapon, STAKE_POISE } from './ballistics';
 import { hypot } from '../core/math';
 
 // 正面の刃と後ろの盾が同じ一体に重なっても、一振りで二体分の傷を入れない。
@@ -74,6 +75,8 @@ export function swing(g: Game, s: Swing, i: number, shade?: number): void {
   const base = g.power(type, fam, near ? ['melee'] : ['shot']) * (replace ? w.swings[i].mult : s.mult);
   const crit = h.buffs.dodgecrit > 0 ? 0.25 : 0, anchor = g.flag('anchor') > 0;
   const hit: Hit = { kit: g.kit, dmg: shade === undefined ? base : base * 0.6, type, push: anchor ? -120 : s.push, poise: s.poise, stop: s.stop, basic: true, step: i, crit, ...(last && g.flag('finisherbleed') ? { bleed: st.wpn * 0.5 } : {}) };
+  // 手甲の補正より先に大矢の重みを決める。射出時に補正を上書きしない。
+  if (fam === 'bow' && g.flag('v.stake')) hit.poise = STAKE_POISE;
   if (shade === undefined && g.zone === g.homeZone) hit.supply = { spent: false };
   if (shade === undefined) virtueHit(g, hit, last); else { hit.far = true; delete hit.basic; }
   if (shade === undefined) reach = readyBlow(g, i, dir, reach, hit);
@@ -103,6 +106,7 @@ export function swing(g: Game, s: Swing, i: number, shade?: number): void {
   if (fam === 'sword' || fam === 'great') takeBack(g, s, hit, i, dir, reach, front);
   if (shade !== undefined) return;
   if (g.relics.walls.length && g.flag('latch')) swingDoor(g, dir);
+  if (fam === 'mace') maceStroke(g, s, i, dir, base, reach, front);
   aftermath(g, i, dir, base, reach);
   virtueSwing(g, last, dir, base, reach, () => { if (h.dead <= 0 && weapon === g.gear.weapon) swing(g, s, i, dir); }, hit.supply);
   if (last && g.flag('houndstrike')) g.relics.keeps.send(g, dir, base);

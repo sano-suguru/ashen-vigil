@@ -253,6 +253,10 @@ export class Cues {
         if (prep) this.play('ready:' + e.text, prep, now, o);
         continue;
       }
+      if (e.k === 'tune') { this.play('tuneBell', ['tune_bell', 0.61, 0.24], now, o); continue; }
+      if (e.art === 'resound') { this.play('ringBells', ['sound_bells', 0.7, 0.35], now, o); continue; }
+      if (e.art === 'chips') { this.play('chips', ['pebbles', 0.66, 0.21], now, o); continue; }
+      if (e.art === 'tremorDust') { this.play('tremor', ['tremor', 0.62, 0.23], now, o); continue; }
       if (e.art === 'wallPin') { this.play('wallPin', ['shaft_lock', 0.75, 0.12], now, o); continue; }
       if (e.art === 'wallCrash') { this.play('wallCrash', ['wall_hit', 0.73, 0.14], now, o); continue; }
       if (e.art === 'bodyCheck') { this.play('bodyCheck', ['body_check', 0.67, 0.13], now, o); continue; }

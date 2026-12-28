@@ -138,3 +138,15 @@ it('拾い物の音。固有・細工三つ・細工付きの並は普通の品�
   expect(cue([events[3], { ...events[5], x: 3500 }], 20)).toEqual(['silver_drop']);
   expect(cue([events[5]], 20.05)).toEqual(['relic_drop']);
 });
+
+it('打ち込んだ鈴が五つ重なっても一斉に一度。石と余震の間も別に取る', () => {
+  const cue = hear(), p = { x: 0, y: 0 };
+  expect(cue([{ ...p, k: 'tune' }], 1)).toEqual(['tune_bell']);
+  const group = Array.from({ length: 5 }, (_,i) => ({ x: i*15, y: 0, k: 'bell', art: 'resound' }));
+  expect(cue(group, 1.7)).toEqual(['sound_bells']);
+  const shake = { ...p, k: 'thud', art: 'tremorDust' };
+  const chip = { ...shake, art: 'chips' };
+  expect(cue([shake,chip,chip,chip], 1.94)).toEqual(['tremor','pebbles']);
+  expect(cue([shake], 2.28)).toEqual(['tremor']);
+  expect(cue([shake], 2.63)).toEqual(['tremor']);
+});

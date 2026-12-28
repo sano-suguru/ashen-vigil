@@ -65,6 +65,7 @@ import { Effects, RANK_RGB } from './effects';
 import { SunShadows } from './shadows';
 import { drawBrews, drawOmens, put } from './omens';
 import type { Cel } from './cels';
+import { gongCel } from './mace-art';
 import { LOW_CUE, bellCel, cueOf, fireCel, flyCel, glintCel, hemCel, hazardous, kegCel, lanternCel, markCel, patchCel, powder, shroudCel, smokeCel, stuckCel, trapCel, wardCel } from './hazards';
 import { bloodDrop, carrion, sealCel, tar } from './wounds';
 import { billCel, eyeCel, glassCel, quills, watchlight } from './boons';
@@ -699,7 +700,9 @@ export class Renderer {
     if (f.burnT > 0) out.push({ key: cam.flatY(x, y) + 0.3, draw: () => { this.flame(x - 4 * f.scale, y, 7 * f.scale + f.z, time * 1.3 + f.id, 0.64 * f.scale); this.flame(x + 5 * f.scale, y, 12 * f.scale + f.z, time * 1.5 + f.id * 2, 0.47 * f.scale); } });
     if (f.root > 0) out.push({ key: cam.flatY(x, y) + 0.3, draw: () => { for (let i = 0; i < 5; i++) { const a = i * 1.26 + f.id; this.stick(f.x + Math.cos(a) * f.r * 1.3, f.y + Math.sin(a) * f.r * 1.3, 0, f.x + Math.cos(a) * f.r * 0.5, f.y + Math.sin(a) * f.r * 0.5, 12, [92, 72, 48]); } } });
     const bill = g.works.bounty === f.id; if (bill) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(billCel(Math.floor(time * 5)), f.x, f.y, (f.rank === 2 ? 64 : 51) * f.scale + f.z) });
-    if (f.mark > 0 && !bill) { // 体力の棒と名前の上に置き、どちらも隠さない
+    if (f.cds.gong > 0) {
+      out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(gongCel(f.cds.gong), f.x, f.y, (f.rank === 2 ? 64 : 51) * f.scale + f.z + (bill ? 17 : 0)) });
+    } else if (f.mark > 0 && !bill) { // 体力の棒と名前の上に置き、どちらも隠さない
       const old = this.marks.get(f), type = old && f.mark <= old.t ? old.type : this.fx.wounds.get(f.id) ?? 'blunt'; this.marks.set(f, { t: f.mark, type });
       out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(f.cds.revealed > 0 ? eyeCel(f.cds.revealed) : markCel(type, Math.floor(time * 5)), f.x, f.y, (f.rank === 2 ? 64 : 51) * f.scale + f.z) });
     }
@@ -1262,6 +1265,12 @@ export class Renderer {
     }
     for (const l of g.lobs) {
       const k = Math.min(1, l.t / l.dur), d = Math.hypot(l.x1 - l.x0, l.y1 - l.y0), z = 14 + Math.sin(k * Math.PI) * (18 + d * 0.22), x = l.x0 + (l.x1 - l.x0) * k, y = l.y0 + (l.y1 - l.y0) * k;
+      if (l.look === 'stone') {
+        const height = 2 + Math.sin(k * Math.PI) * (19 + d * 0.22);
+        this.blob(l.x1, l.y1, 5 + 4 * k, 0.16 + 0.22 * k);
+        this.stamp(flyCel(l.look, 'blunt', Math.atan2(l.y1-l.y0, l.x1-l.x0) + cam.angle, l.t), x, y, height);
+        continue;
+      }
       if (l.look === 'plunge') {
         // 矢尻を放物線の接線に沿わせて、最後は足元に突き立てる。
         const dz = Math.PI * (44 + d * 0.28) * Math.cos(k * Math.PI) - 12;

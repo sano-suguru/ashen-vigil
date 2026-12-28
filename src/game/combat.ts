@@ -113,7 +113,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   let edge = 1;
   // 薙ぎ払いで今から崩れる相手は含めない。出血・吸収・戦績にも同じ一打の実ダメージを使う。
   if (f.state === 'stagger') edge += h.skill === 'sweep' ? 1 : 0.4;
-  if (f.mark > 0) edge += 0.2;
+  if (f.mark > 0 || f.cds.gong > 0) edge += 0.2;
   if (h.type === 'fire' && f.oil > 0) edge += 0.5;
   if (f.oil > 0 && flags.oildmg) edge += 0.25;
   if (!h.hazard && flags.fardmg) edge += 0.25 * Math.max(0, Math.min(1, (hypot(f.x - g.hero.x, f.y - g.hero.y) - 60) / 260));

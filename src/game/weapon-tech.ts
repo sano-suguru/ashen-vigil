@@ -1,4 +1,5 @@
 // 近接武器の細工。振る前の間合い、当たる相手、振った後の地面の三か所で働く。
+import { contact as blocksPath } from './shot-path';
 import { plant } from './javelins';
 import type { Game } from './game';
 import type { Foe, Hit } from './types';
@@ -69,11 +70,11 @@ export function readyBlow(g: Game, i: number, dir: number, reach: number, hit: H
     const swat = arc(x, y, dir, 85, 2.45);
     hit.poise = (hit.poise ?? 0) * 2;
     g.shots = g.shots.filter(s => {
-      if (s.team !== 'foe' || !inShape(swat, s.x, s.y, s.r)) return true;
+      if (s.team !== 'foe' || s.z > 30 + s.r || !inShape(swat, s.x, s.y, s.r) || blocksPath(g, 'foe', s.x, s.y, x-s.x, y-s.y)) return true;
       g.fx({ k: 'clang', x: s.x, y: s.y, a: dir, z: s.z });
       return false;
     });
-    g.fx({ k: 'cone', art: 'bash', x, y, a: dir, r: 80, type: 'cut' });
+    g.fx({ k: 'cone', art: 'clearBlades', x, y, a: dir, r: 85, type: 'cut' });
   }
   h.cds['v.load'] = 1;
   if (g.flag('v.lining') && g.buffed('spark')) {
@@ -124,7 +125,7 @@ export function struck(g: Game, f: Foe, hit: Hit): void {
   }
   if (hit.basic) {
     const dir = h.act?.dir ?? h.aim;
-    if (kit.statFlags['v.gong'] && hit.step === 0) { f.cds.gong = 2.7; f.mark = Math.max(f.mark, 2.7); }
+    if (kit.statFlags['v.gong'] && hit.step === 0) f.cds.gong = 2.7;
     if (!movable(f)) return;
     if (hit.step === 1 && kit.statFlags['v.hook']) {
       const x = h.x + Math.cos(dir) * 32 - f.x, y = h.y + Math.sin(dir) * 32 - f.y;
@@ -181,30 +182,6 @@ export function aftermath(g: Game, i: number, dir: number, base: number, reach: 
     life: 0.48, pierce: 0, chain: 0, ret: false, look: 'spear', home: 0,
     plant: 6, onEnd: plant,
   });
-  if (g.flag('v.quake')) {
-    const bx = x + c * 22, by = y + s * 22, seen = new Set<number>();
-    for (const delay of [0.22, 0.55, 0.9]) g.after(delay, () => {
-      strike(g, circle(bx, by, 58), { type: 'blunt', dmg: base * 0.42, ground: true, poise: 55, far: true }, { seen, from: { x, y } });
-      g.fx({ k: 'thud', x: bx, y: by, r: 57, type: 'blunt' });
-    });
-  }
-  if (g.flag('v.gong')) {
-    const marked = g.foesNear(x, y, 310).filter(f => f.cds.gong > 0 && f.state !== 'dead').slice(0, 5);
-    const seen = new Set<number>();
-    for (const f of marked) {
-      f.cds.gong = 0;
-      strike(g, circle(f.x, f.y, 54), { type: 'blunt', dmg: base * 0.6, poise: 38, far: true }, { seen });
-      g.fx({ k: 'bell', x: f.x, y: f.y, r: 55 });
-    }
-  }
-  if (g.flag('v.rubble')) for (let j = -1; j <= 1; j++) {
-    const bx = x + c * 88 - s * 42 * j, by = y + s * 88 + c * 42 * j;
-    if (g.zone.blocksShot(bx, by)) continue;
-    g.lob(x, y, bx, by, 'stone', () => {
-      strike(g, circle(bx, by, 27), { type: 'blunt', dmg: base * 0.32, poise: 30, far: true });
-      g.fx({ k: 'thud', x: bx, y: by, r: 25, type: 'blunt' });
-    });
-  }
   if (g.flag('v.satellites')) {
     g.orbs = g.orbs.filter(o => !o.satellite);
     g.orbs.push({ t: 0, life: 4, n: 2, r: 38, hit: { type: 'holy', dmg: base * 0.48, far: true, poise: 16 }, seen: new Map(), fuel: [1, 1], look: 'holy', still: null, satellite: true });

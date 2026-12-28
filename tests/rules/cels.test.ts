@@ -31,6 +31,16 @@ test('踏み込み斬りと返し刃は、狭い間合いで斜めに向けて�
     expect(bad).toEqual([]);
   }
 });
+test('柵で止まった短い余震も、打ち払う手甲も、どの方向でも最後の動きまで残る', () => {
+  const bad: string[] = [];
+  for (const id of ['tremorDust','clearBlades']) {
+    const k = BOONS[id];
+    for (const r of id === 'tremorDust' ? [10,22,39,60] : [85]) {
+      for (let i = 0; i < k.turn; i++) bad.push(...blank(`${id}/${r}/${i}`,k,r,i*2*Math.PI/k.turn));
+    }
+  }
+  expect(bad).toEqual([]);
+});
 test('技と当たりと得物の振りは、どのコマにも絵がある', () => {
   const bad = [...Object.entries({ ...STRIKES, ...BOONS }).flatMap(([id, k]) => blank(id, k, 60)), ...Object.entries(SWINGS).flatMap(([id, l]) => l.flatMap((k, i) => blank(`${id}/${i}`, k, 48)))];
   expect(bad).toEqual([]);

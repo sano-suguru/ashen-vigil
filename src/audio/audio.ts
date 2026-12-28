@@ -94,6 +94,7 @@ export type SfxName =
   | 'gate_ajar'
   | 'gate_shut'
   | 'wall_hit' | 'shaft_lock' | 'body_check'
+  | 'tune_bell' | 'sound_bells' | 'pebbles' | 'tremor'
   | 'build'
   | 'chop'
   | 'mine'
@@ -1184,6 +1185,38 @@ export class AudioEngine {
         this.noise(v, { type: 'bandpass', f0: 2175*r, f1: 218*r, dur: 0.056, q: 1.5, gain: 0.97, attack: 0.002 });
         this.tone(v, { type: 'triangle', start: 0.004, f0: 318*r, f1: 87*r, dur: 0.076, gain: 0.46, attack: 0.003 });
         this.noise(v, { type: 'bandpass', start: 0.026, f0: 593*r, f1: 381*r, dur: 0.11, q: 2.4, gain: 0.38, attack: 0.012 });
+        break;
+      }
+      case 'tune_bell': {
+        // 槌が縁に触れた瞬間の金属音。手で止めたように短く切る。
+        const v = this.voice(bus, o, rv(0.09), lp);
+        this.collar(v, 0, 760*r, 0.26, 0.46);
+        this.tone(v, { type: 'triangle', f0: 327*r, f1: 231*r, dur: 0.06, gain: 0.24, attack: 0.001 });
+        break;
+      }
+      case 'sound_bells': {
+        // 重なった鈴もまとめて一度。低い胴の響きに縁の唸りを残す。
+        const v = this.voice(bus, o, rv(0.29), lp);
+        this.bell(v, 0, 271*r, 1.01, 0.47);
+        this.collar(v, 0.017, 728*r, 0.96, 0.29);
+        this.collar(v, 0.063, 743*r, 0.62, 0.18);
+        break;
+      }
+      case 'pebbles': {
+        const v = this.voice(bus, o, rv(0.14), lp);
+        for (const [i,at] of [0,0.026,0.053,0.132,0.22].entries()) {
+          const b = (i%2 ? 1260 : 755)*r;
+          this.noise(v, { type: 'bandpass', start: at, f0: b*2, f1: b*0.68, q: 1.66, attack: 0.001, dur: 0.083, gain: 0.93/(1+i*0.44) });
+          this.tone(v, { type: 'sine', start: at, f0: b*0.48, f1: b*0.31, dur: 0.055, gain: 0.56/(1+i*0.5), attack: 0.001 });
+        }
+        this.noise(v, { type: 'lowpass', f0: 830, f1: 220, dur: 0.18, gain: 0.7, attack: 0.004, q: 1.2 });
+        break;
+      }
+      case 'tremor': {
+        const v = this.voice(bus, o, rv(0.08), lp);
+        this.noise(v, { type: 'bandpass', f0: 679*r, f1: 120, dur: 0.22, q: 1.4, gain: 0.83, attack: 0.011 });
+        this.tone(v, { type: 'sine', f0: 119*r, f1: 43, dur: 0.246, gain: 0.88, attack: 0.026 });
+        this.noise(v, { type: 'lowpass', start: 0.094, f0: 1320*r, f1: 340*r, dur: 0.178, q: 0.98, gain: 0.61, attack: 0.009 });
         break;
       }
       case 'shaft_lock': {
