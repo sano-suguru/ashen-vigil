@@ -13,7 +13,7 @@ const LIST: Talent[] = [
   T('blade', 1, 'tempo', '間合い', '攻撃速度 +5%（二度まで）', [['speed', 5]], undefined, 2),
   T('blade', 1, 'deep', '裂き傷', '通常攻撃の三打目が血を流させる', [['bleed', 20]], { finisherbleed: 1 }),
   T('blade', 2, 'press', '畳みかけ', '敵を倒すと 4 秒の間、ダメージと移動速度 +12%', undefined, { killrush: 1 }),
-  T('blade', 3, 'execute', '断ち', '体力が 2 割を切った並の敵は、その場で倒れる', [['critDmg', 15]], { execute: 1 }),
+  T('blade', 3, 'execute', '断ち', '直接攻撃で体力が 2 割を切った雑兵を仕留める', [['critDmg', 15]], { execute: 1 }),
   T('weight', 0, 'heft', '重み', '打撃ダメージ +10%、のけぞらせる力 +8%（三度まで）', [['blunt', 10], ['poiseDmg', 8]], undefined, 3),
   T('weight', 1, 'crack', 'ひび', '体勢の崩れた敵へのクリティカル率 +20%', undefined, { stagcrit: 1 }),
   T('weight', 1, 'steady', '根張り', 'のけぞりにくくなり、防御力 +8%', [['poise', 40]], { armorpct: 8 }),

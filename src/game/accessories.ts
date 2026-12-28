@@ -4,6 +4,7 @@ import type { Ally, Foe, Hit } from './types';
 import { shower, SKILL_IDS, type Skill, type Params } from './skills';
 import { arc, bindFeet, circle, line, strike } from './combat';
 import { drawLife } from './draining';
+import { rankAndFile } from './weapon-tech';
 import { hypot } from '../core/math';
 
 const on = (g: Game, id: string) => !!g.flag('v.' + id);
@@ -267,7 +268,7 @@ export function fallen(g: Game, a: Ally): void {
   }
   if (on(g, 'mourner') && ready(g, 'mourner', 1.5)) {
     const f = g.foes.find(q => q.id === a.killer && q.state !== 'dead');
-    if (f) bindFeet(f, f.rank === 0 ? 2 : 0.7);
+    if (f) bindFeet(f, rankAndFile(f) ? 2 : 0.7);
     strike(g, circle(a.x, a.y, 110), { type: 'taint', dmg: g.stats.wpn * 1.15, push: -260, poise: 24, far: true });
     g.fx({ k: 'roots', x: a.x, y: a.y, r: 95, type: 'taint' });
   }

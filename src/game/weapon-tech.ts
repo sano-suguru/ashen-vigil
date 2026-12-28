@@ -13,6 +13,8 @@ import { aid } from './kindling';
 const large = (f: Foe): boolean => f.rank === 3 || f.r >= 15 || f.scale >= 1.7;
 /** 薙ぎ払って運べる体。足の細い巨人は通路に入れるが、引きずれる重さではない。 */
 export const movable = (f: Foe): boolean => f.rank < 3 && !GIANTS[f.kind] && !FOES[f.kind].rooted && f.r < 23;
+/** 広い道に立つ巨体も、根や旗も通常の群れに配置できる。雑兵を即座に仕留める手からは外す。 */
+export const rankAndFile = (f: Foe): boolean => f.rank === 0 && movable(f);
 export const driveFoe = (f: Foe, dir: number, speed: number): void => {
   const k = speed * (f.rank === 2 ? 0.36 : f.rank === 1 ? 0.7 : 1);
   f.vx = Math.cos(dir) * k; f.vy = Math.sin(dir) * k;
@@ -99,12 +101,15 @@ export function contact(g: Game, f: Foe, h: Hit, dir: number): Hit {
   }
   if (!h.basic) return h;
   if (h.step === 0 && g.flag('v.disarm') && f.state === 'act' && f.poseT < f.poseHit) {
-    if (f.rank === 0 && !(f.cds.disarm > 0)) { stagger(g, f, 0.55); f.cds.disarm = 2.5; }
-    else h = { ...h, poise: (h.poise ?? 0) + 48 };
+    if (!rankAndFile(f)) h = { ...h, poise: (h.poise ?? 0) + 48 };
+    else if (!(f.cds.disarm > 0)) {
+      stagger(g, f, 0.55); f.cds.disarm = 2.5;
+      g.fx({ k: 'clang', x: f.x, y: f.y, z: 16, a: dir });
+    }
   }
   if (h.step === 2 && g.flag('v.cleave') && f.state === 'stagger') {
-    if (f.rank === 0) { f.hp = Math.min(f.hp, 1); g.fx({ k: 'execute', x: f.x, y: f.y, a: dir }); }
-    else h = { ...h, bleed: g.stats.wpn * 0.6 };
+    if (rankAndFile(f)) { f.hp = Math.min(f.hp, 1); g.fx({ k: 'execute', x: f.x, y: f.y, a: dir }); }
+    else h = { ...h, bleed: (h.bleed ?? 0) + g.stats.wpn * 0.6 };
   }
   if (g.flag('v.harpoon') && hypot(f.x - k.x, f.y - k.y) < 44) h = { ...h, bleed: (h.bleed ?? 0) + g.stats.wpn * 0.22 };
   return h;

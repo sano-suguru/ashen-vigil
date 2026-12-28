@@ -7,6 +7,7 @@ import type { Foe, Hit, Wound } from './types';
 import { circle, strike, hitFoe } from './combat';
 import { relicKill, relicWound } from './relics';
 import { virtueOnHit, virtueOnKill } from './virtues';
+import { rankAndFile } from './weapon-tech';
 import { hypot } from '../core/math';
 
 export function onHeroHit(g: Game, f: Foe, h: Hit, dmg: number, broke: boolean): void {
@@ -21,7 +22,7 @@ export function onHeroHit(g: Game, f: Foe, h: Hit, dmg: number, broke: boolean):
   virtueOnHit(g, f, h); relicWound(g, f, h);
   if (h.type === 'holy' && g.flag('holymark')) f.mark = Math.max(f.mark, 2.5);
   if (f.traits.includes('calling')) callForHelp(g, f);
-  if (g.flag('execute') && f.rank === 0 && f.hp > 0 && f.hp < f.max * 0.2 && !h.far) { f.hp = 0; g.fx({ k: 'execute', x: f.x, y: f.y }); }
+  if (g.flag('execute') && rankAndFile(f) && f.hp > 0 && f.hp < f.max * 0.2 && !h.far) { f.hp = 0; g.fx({ k: 'execute', x: f.x, y: f.y }); }
   // すでに崩れた敵に追い打ちしても、波の届いた敵が倒れても、二重には起こさない。
   if (broke && !h.far) {
     if (g.flag('staggerwave')) shock(g, f);
