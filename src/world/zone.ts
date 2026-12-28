@@ -139,6 +139,25 @@ export class Zone {
     return n === SOLID || n === SHUT;
   }
 
+  /** 死霊と鴉は壁を抜けても、仕掛けで閉ざした区画には入れない。
+   * 急降下は一歩で一マスより遠くへ飛ぶ。斜めに門の端をかすめても、途中のマスを調べる。 */
+  flies(ax:number, ay:number, bx:number, by:number):boolean {
+    if (bx<CELL || by<CELL || bx>=WORLD_W-CELL || by>=WORLD_H-CELL) return false;
+    let i=Math.floor(ax/CELL), j=Math.floor(ay/CELL);
+    const x=Math.floor(bx/CELL), y=Math.floor(by/CELL);
+    if (this.nav[x+y*GRID_W]===SHUT) return false;
+    if (i===x && j===y) return true;
+    const sx=x>i?1:-1, sy=y>j?1:-1;
+    const dx=Math.abs(bx-ax), dy=Math.abs(by-ay);
+    let u=(sx>0?(i+1)*CELL-ax:ax-i*CELL)*dy, v=(sy>0?(j+1)*CELL-ay:ay-j*CELL)*dx;
+    while (i!==x || j!==y) {
+      if (j===y || i!==x && u<v) { i+=sx; u+=CELL*dy; }
+      else { j+=sy; v+=CELL*dx; }
+      if (this.nav[i+j*GRID_W]===SHUT) return false;
+    }
+    return true;
+  }
+
   sees(ax: number, ay: number, bx: number, by: number): boolean {
     const dx = bx - ax, dy = by - ay, n = Math.ceil(Math.sqrt(dx * dx + dy * dy) / 6);
     for (let i = 1; i < n; i++) if (this.blocksShot(ax + (dx * i) / n, ay + (dy * i) / n)) return false;

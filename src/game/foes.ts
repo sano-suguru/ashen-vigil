@@ -118,7 +118,12 @@ export const FOES: Record<string, FoeDef> = {
   ] },
   wraith: { name: '死霊', hp: 36, dmg: 13, speed: 62, r: 6, poise: 26, weak: GHOST, near: 110, ai: 'fly', walls: 'through', nobody: true, sound: 'ghost', moves: [
     { id: 'wail', min: 30, max: 220, cd: 2.4, run: (g, f) => bolt(g, f, { wind: 0.6, rec: 0.5, speed: 150, look: 'wisp', type: 'taint', home: 1.6, slow: 1 }) },
-    { id: 'pass', min: 40, max: 170, cd: 5, w: 0.7, *run(g, f) {
+    { id: 'pass', min: 40, max: 170, cd: 5, w: 0.7,
+      when(g,f) {
+        const t=g.targetOf(f), d=Math.atan2(t.y-f.y,t.x-f.x);
+        return g.zone.flies(f.x,f.y,f.x+Math.cos(d)*9.4*18,f.y+Math.sin(d)*9.4*18);
+      },
+      *run(g, f) {
       const d = face(g,f), vx = Math.cos(d)*9.4, vy = Math.sin(d)*9.4;
       pose(f,'pass',0.85,0.55);
       // 通る筋すべてには当たらない。手を開く二箇所だけに冷気を溜める。
@@ -132,7 +137,9 @@ export const FOES: Record<string, FoeDef> = {
       const dx = f.x-hits[0].s.x+vx*9, dy = f.y-hits[0].s.y+vy*9;
       for (let i=1; i<=18; i++) {
         const slide = Math.max(0,1-i/9);
-        f.x=hits[0].s.x+vx*(i-9)+dx*slide; f.y=hits[0].s.y+vy*(i-9)+dy*slide;
+        const x=hits[0].s.x+vx*(i-9)+dx*slide, y=hits[0].s.y+vy*(i-9)+dy*slide;
+        if (!g.zone.flies(f.x,f.y,x,y)) return;
+        f.x=x; f.y=y;
         for (const q of hits) if (q.tick===i) foeStrike(g, f, q.s, dmgOf(f), 'taint', {slow:1.5});
         yield 1/60;
       }
@@ -177,7 +184,21 @@ export const FOES: Record<string, FoeDef> = {
     { id: 'leap', min: 16, max: 84, cd: 1.9, *run(g, f) { const d = face(g, f); pose(f, 'attack', 0.75, 0.38); g.tell(f, line(f.x, f.y, d, 86, 9), 0.38, false, false, null).stay = 0.2; yield 0.38; let hit = false; for (let i = 0; i < 13; i++) { const nx = f.x + Math.cos(d) * 6.4, ny = f.y + Math.sin(d) * 6.4; if (g.zone.free(nx, ny)) { f.x = nx; f.y = ny; } f.z = Math.sin((i / 13) * 3.14) * 12; if (!hit) hit = foeStrike(g, f, circle(f.x, f.y, 14), dmgOf(f), 'cut', { push: 60 }); yield 1 / 60; } f.z = 0; yield 0.45; } },
   ] },
   crow: { name: '屍喰い鴉', hp: 13, dmg: 7, speed: 118, r: 5, poise: 4, weak: { pierce: 0.4 }, near: 90, ai: 'fly', walls: 'through', sound: 'flesh', xp: 0.6, moves: [
-    { id: 'dive', min: 30, max: 150, cd: 2.4, *run(g, f) { const t = g.targetOf(f), x = t.x, y = t.y; face(g, f); pose(f, 'attack', 0.85, 0.5); g.tell(f, circle(x, y, 17), 0.62); yield 0.42; const sx = f.x, sy = f.y; for (let i = 1; i <= 12; i++) { f.x = sx + ((x - sx) * i) / 12; f.y = sy + ((y - sy) * i) / 12; f.z = 26 * (1 - i / 12); yield 1 / 60; } foeStrike(g, f, circle(x, y, 17), dmgOf(f), 'pierce'); yield 0.5; } },
+    { id: 'dive', min: 30, max: 150, cd: 2.4, *run(g, f) {
+      const {x,y} = g.targetOf(f);
+      face(g,f); pose(f,'attack',0.85,0.5);
+      g.tell(f,circle(x,y,17),0.62);
+      yield 0.42;
+      const sx=f.x,sy=f.y;
+      for(let i=1;i<=12;i++){
+        const nx=sx+(x-sx)*i/12, ny=sy+(y-sy)*i/12;
+        if (!g.zone.flies(f.x,f.y,nx,ny)) return;
+        f.x=nx;f.y=ny;f.z=26*(1-i/12);
+        yield 1/60;
+      }
+      foeStrike(g,f,circle(x,y,17),dmgOf(f),'pierce');
+      yield 0.5;
+    } },
   ], onUpdate(_g, f, dt) { if (f.state === 'chase') f.z += (26 - f.z) * Math.min(1, dt * 3); } },
   cart: { name: '骸の荷車', hp: 150, dmg: 22, speed: 40, r: 13, poise: 90, weak: WOOD, near: 40, ai: 'melee', walls: 'break', sound: 'wood', xp: 2.2, moves: [
     { id: 'ram', min: 30, max: 200, cd: 3.5, run: (g, f) => charge(g, f, { wind: 0.9, dist: 180, speed: 260, pose: 'brace', rec: 1, heavy: true, w: 19, walls: 3 }) },

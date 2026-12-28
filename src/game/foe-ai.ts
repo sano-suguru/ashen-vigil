@@ -48,7 +48,7 @@ function go(g: Game, f: Foe, dx: number, dy: number): void {
   if (GIANTS[f.kind]) return tread(g, f, dx, dy);
   const z = g.zone, w = FOES[f.kind].walls, r = Math.min(f.r, 7);
   if (g.relics.walls.length && w !== 'through' && f.z < 16 && f.rank < 3 && f.r < 20 && g.relics.across(f.x, f.y, f.x + dx, f.y + dy, r)) return;
-  const can = w === 'through' ? (x: number, y: number) => { return z.nav[z.cellOf(x, y)] !== 3; } // 霊と鴉は、閉じた門のほかは何でも抜ける
+  const can = w === 'through' ? (x: number, y: number) => z.flies(f.x,f.y,x,y) // 霊と鴉は、閉じた門のほかは何でも抜ける
     : w === 'over' ? (x: number, y: number) => { const n = z.nav[z.cellOf(x, y)]; return n === 0 || n >= 4; }
       : (x: number, y: number) => z.fits(x, y, r);
   if (can(f.x + dx, f.y + dy)) { f.x += dx; f.y += dy; return; }
@@ -98,6 +98,22 @@ function pickTarget(g: Game, f: Foe): void {
     if (near && nd < 14 && (bd > 60 || !g.zone.sees(f.x, f.y, h.x, h.y) || f.k > 0.5) && FOES[f.kind].walls !== 'through' && FOES[f.kind].walls !== 'over') best = near;
   }
   f.tgt = best;
+}
+
+// 死霊と鴉は壁を越えて近道する。間合いを開ける時は、姿を現した側で撃てる空間を取る。
+// 木立や狭い廊下で真後ろへ下がると、すぐ壁へ潜り直し、近くにいるのに互いに攻撃が届かない。
+function peelAway(g: Game, f: Foe, t: { x:number; y:number }, a:number): number {
+  const z=g.zone;
+  const nx=f.x+Math.cos(a)*22, ny=f.y+Math.sin(a)*22;
+  if (!z.blocksShot(nx,ny) && z.sees(nx,ny,t.x,t.y)) return a;
+  const dir=Math.atan2(f.y-t.y,f.x-t.x), turn=(f.id%2?1:-1)*Math.PI/8;
+  for(let i=0;i<16;i++){
+    const b=dir+(i%2 ? (i+1)/2 : -i/2)*turn;
+    const x=t.x+Math.cos(b)*58,y=t.y+Math.sin(b)*58;
+    if(!z.blocksShot(x,y) && z.sees(x,y,t.x,t.y) && z.sees(f.x,f.y,x,y))
+      return Math.atan2(y-f.y,x-f.x);
+  }
+  return a;
 }
 
 const usable = (g: Game, f: Foe, m: Move, d: number): boolean => d >= m.min - 4 && d <= m.max * (FOES[f.kind].rooted ? 1 : f.scale) && !(f.cds[m.id] > 0) && (!m.when || m.when(g, f));
@@ -203,7 +219,10 @@ export function updateFoes(g: Game, dt: number): void {
     }
     // 鍛冶場などの中心までの見通しは、その建物自身で塞がる。外壁に触れた者はそこで殴れる。
     const against = f.horde && d < t.r + f.r + 16 && g.structs.includes(t as Structure);
-    const sees = d < 34 || t === g.horde || against || zone.sees(f.x, f.y, t.x, t.y);
+    const flying = def.walls==='through';
+    const sees = t === g.horde || against || (flying
+      ? !zone.blocksShot(f.x,f.y) && zone.sees(f.x,f.y,t.x,t.y)
+      : d < 34 || zone.sees(f.x, f.y, t.x, t.y));
     const far = def.ai === 'ranged' || def.ai === 'fly', free = f.rank === 3 || t !== h || (far ? ranged < RANGED_TOKENS : melee < MELEE_TOKENS);
     if (sees && free && !(f.cds.any > 0)) {
       const m = choose(g, f, gap);
@@ -232,8 +251,9 @@ export function updateFoes(g: Game, dt: number): void {
     // 向きは急には変わらない（列の先頭が震えないように）。
     const giant = GIANTS[f.kind];
     if (giant && (t === g.horde || t === h) && gap > 68) a = stride(g, f, a, t.x, t.y, t === g.horde);
+    if (flying && sees && gap < want && t!==g.horde) a=peelAway(g,f,t,a);
     let q = a - f.moveDir; q -= Math.round(q / 6.283185) * 6.283185;
-    f.moveDir += q * Math.min(1, dt * (giant ? f.detour ? 6.1 : 3.2 : 9));
+    f.moveDir += q * Math.min(1, dt * (giant ? f.detour ? 6.1 : 3.2 : flying && gap < want ? 18 : 9));
     const ox = f.x, oy = f.y;
     go(g, f, Math.cos(f.moveDir) * sp * dt, Math.sin(f.moveDir) * sp * dt);
     const moved = hypot(f.x - ox, f.y - oy);

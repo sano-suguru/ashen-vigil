@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { SHUT, SOLID } from '../../src/world/zone';
 import { FOES } from '../../src/game/foes';
 import { BOSS_ART, type BossPose } from '../../src/art/stack/boss';
 import { crownHeight } from '../../src/render/badges';
@@ -120,5 +121,51 @@ test('手を振る死霊、旗、鎧の刃、坑夫のつるはしが、体力�
       }
     }
     expect(crownHeight(f)-high*f.scale,kind).toBeGreaterThan(3.5);
+  }
+});
+
+test('行き止まりに押し込んだ死霊と鴉が壁から出て、見える場所まで飛んでから攻め直す',()=>{
+  for (const kind of ['wraith','crow']) {
+    const g=arena(), z=g.zone, h=g.hero;
+    for(let i=-28;i<=28;i++)for(let j=-28;j<=28;j++)
+      if(Math.abs(i)>=2 || j>=2) z.nav[z.cellOf(h.x+i*8,h.y+j*8)]=SOLID;
+    const f=foe(g,kind,24,-6);
+    f.tgt=h; f.moveDir=0;
+    h.ghost=30;
+    let attacks=0;
+    for(let t=0;t<210;t++){
+      const before=f.state;
+      run(g,1);
+      if (before!=='act' && f.state==='act') {
+        expect(z.blocksShot(f.x,f.y)).toBe(false);
+        expect(z.sees(f.x,f.y,h.x,h.y)).toBe(true);
+        attacks++;
+      }
+    }
+    expect(attacks,kind).toBeGreaterThan(0);
+  }
+});
+
+test('水上や壁を抜ける技も、閉ざされた門を越えない。予兆を出した後に道が塞がることもある',()=>{
+  for(const [kind,id] of [['wraith','pass'],['crow','dive']]) {
+    const {g,f}=wind(kind,id,147),h=g.hero,z=g.zone;
+    const k=z.cellOf(h.x+44,h.y);
+    const when=FOES[kind].moves.find(m=>m.id===id)!.when;
+    // 仕掛けが切り替わる直前の予兆を追う。門に沿って回り込んだ後の二撃目は待たせる。
+    expect(g.tells.some(t=>t.foe===f.id)).toBe(true);
+    f.cds[id]=5; f.cds.wail=5;
+    z.nav[k]=SOLID;
+    expect(z.flies(f.x,f.y,h.x,h.y)).toBe(true);
+    expect(when?.(g,f)??true).toBe(true);
+    z.nav[k]=SHUT;
+    expect(z.flies(f.x,f.y,h.x,h.y)).toBe(false);
+    if(when)expect(when(g,f)).toBe(false);
+    const hp=h.hp;
+    for(let i=0;i<66;i++){
+      run(g,1);
+      expect(f.x-h.x).toBeGreaterThanOrEqual(48);
+    }
+    expect(h.hp).toBe(hp);
+    expect(g.tells.some(t=>t.foe===f.id)).toBe(false);
   }
 });
