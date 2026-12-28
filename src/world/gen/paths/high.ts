@@ -115,7 +115,7 @@ export const CRAGS: Record<string, Plan> = {
     bands: [['b', 0], ['d', 1], ['z', 4]], notes: ['a', 'e'], coffers: [['b', 1], ['z', 2], ['f', 3, 'ore']],
     spare: ['a', 'c', 'e', 'y', 'f'], wake: 'fourth', holder: 'a', dark: 0.94,
     set(s) {
-      s.action('hail', 'a', '坑道へ呼びかける', h('pitframe'), { again: true, unless: 'fourth' });
+      s.action('hail', 'a', '坑道へ呼びかける', h('pitframe'), { again: true, unless: 'fourth', after: true });
       for (const k of ['f', 'e', 'y']) {
         s.set(h('pitprops'), s.at(k, 84, -59));
         s.scatter(relic('spear'), s.at(k, 15, -45));

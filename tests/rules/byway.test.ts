@@ -452,9 +452,19 @@ test('竈はパンを焼くか名簿を焼くかが残る。補給を選べば�
 
 test('坑道の三つの返事で鉱石が見える。もう一度答えると呼び役が起きる', () => {
   const g = enter('echomine');
-  for (let i = 0; i < 3; i++) tap(g, 'hail');
+  const n = g.zone.lights.length;
+  for (let i = 0; i < 3; i++) {
+    tap(g, 'hail');
+    const lights = g.zone.lights.slice(n);
+    expect(lights).toHaveLength(i + 1);
+    g.enter('home'); g.enter('echomine');
+    expect(g.zone.lights.slice(n)).toEqual(lights);
+  }
   expect(flag(g, 'ore')).toBe(1); expect(guard(g)).toBeUndefined();
   tap(g, 'hail'); expect(guard(g)).toBeTruthy(); expect(hidden(g, 'hail')).toBe(true);
+  g.enter('home'); g.enter('echomine');
+  expect(g.zone.lights).toHaveLength(n + 3);
+  expect(spotLook(g, spot(g, 'hail'))).toEqual(spot(g, 'hail').look);
 });
 
 test('石工の墓碑には最初の一人だけを納め、親方を連れ込んだ時だけ逸品になる', () => {

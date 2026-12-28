@@ -7,6 +7,13 @@ function taps(s: Shape, p: Point, r: number): boolean {
   return inShape(s, p.x, p.y, r);
 }
 
+// 声の回数は区画を離れても残る。返事のあった坑道の印もそれに揃える。
+function voiceLight(g: Game, n: number) {
+  const p = mark(g, ['e', 'y', 'f'][n - 1]);
+  g.zone.lights.push({ ...p, z: 73, r: 249, k: 1.1, fire: false, soft: true, rgb: [0.66, 0.74, 0.98], flicker: 0.14 });
+  return p;
+}
+
 function giveWay(g: Game): void {
   if (g.mechState.giving || flag(g, 'open')) return;
   const p = spot(g, 'brace'), dest = mark(g, 'z'), d = angle(p, dest);
@@ -158,6 +165,9 @@ export const HEIGHTS: Record<string, Mech> = {
     },
   },
   echomine: {
+    enter(g) {
+      for (let i = 1; i <= Math.min(3, flag(g, 'voices')); i++) voiceLight(g, i);
+    },
     use(g, s) {
       if (s.id !== 'hail') return;
       const n = done(g, 'voices', flag(g, 'voices') + 1);
@@ -167,9 +177,7 @@ export const HEIGHTS: Record<string, Mech> = {
         g.note('口を閉じても、声が返ってくる。', 'warn');
         return;
       }
-      const p = mark(g, ['e', 'y', 'f'][n - 1]);
-      g.zone.lights.push({ ...p, z: 73, r: 249, k: 1.1, fire: false, soft: true, rgb: [0.66, 0.74, 0.98], flicker: 0.14 });
-      g.fx({ k: 'crank', ...p, n: n / 3 });
+      g.fx({ k: 'crank', ...voiceLight(g, n), n: n / 3 });
       if (n === 3) done(g, 'ore');
       g.note(['', '遠くで灯が揺れた。', '……二つ。', '三つ目の灯の下で、箱が開いた。'][n], 'place');
     },
