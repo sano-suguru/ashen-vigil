@@ -8,7 +8,7 @@ import { GIANTS, foothold, joint, standingRoom, tread } from '../../src/game/gia
 import { otherPassages, returned } from '../../src/game/roam';
 import { regionOf, spoils, TROPHY } from '../../src/game/rewards';
 import { compatible, VIRTUES, virtuesFor } from '../../src/game/properties';
-import { SOLID, WATERY } from '../../src/world/zone';
+import { GATED, SOLID, WATERY } from '../../src/world/zone';
 import { loadGame, saveGame } from '../../src/game/save';
 import { arena, foe, run } from '../helpers/game';
 
@@ -54,6 +54,24 @@ test('四体の巨体は狙った関節にだけ継ぎ目の打撃が通る。�
     hitFoe(g, f, { ...strikeHit, poise: 999 }, g.hero.x, g.hero.y);
     expect(f.poise).toBe(hold);
     g.foes = [];
+  }
+});
+
+test('巨体は足を斜めにかすめる柱も、両足の間の杭や閉じた門も踏まない', () => {
+  const {zone:z, hero:h} = arena();
+  const k = z.cellOf(h.x, h.y);
+  for (const [id, spec] of Object.entries(GIANTS)) {
+    for (const solid of [SOLID,GATED,WATERY]) {
+      z.nav[k] = solid;
+      const crosses = id === 'keel' && solid === WATERY;
+      for (const sx of [-1,1]) for (const sy of [-1,1]) {
+        const x = h.x + (sx>0 ? 8 : 0), y = h.y + (sy>0 ? 8 : 0);
+        const at = (r:number) => foothold(z,id,x+sx*r*Math.SQRT1_2,y+sy*r*Math.SQRT1_2);
+        expect(at(0.5),id).toBe(crosses);
+        expect(at(spec.width-0.1),id).toBe(crosses);
+        expect(at(spec.width+0.1),id).toBe(true);
+      }
+    }
   }
 });
 

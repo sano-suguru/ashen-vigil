@@ -1,11 +1,13 @@
 // 広い道に出る巨体。胴の当たり、踏み入れられる道幅、攻撃時に突き出す弱点は別々に扱う。
 import type { Game } from './game';
 import type { Foe, Hit, Wound } from './types';
-import { type Zone, WATERY } from '../world/zone';
-import { CELL, WORLD_W, WORLD_H } from './constants';
+import { type Zone, FREE as FREE_, WATERY as WATERY_ } from '../world/zone';
+import { CELL as CELL_, GRID_W as GRID_W_, WORLD_W, WORLD_H } from './constants';
 import { arc, circle, foeStrike, inShape, line, ring, type Shape } from './combat';
 import { face, pose, type FoeDef, type Script } from './foes';
 import { hypot } from '../core/math';
+
+const CELL = CELL_, GRID_W = GRID_W_, FREE = FREE_, WATERY = WATERY_;
 
 interface Giant {
   step: number;
@@ -49,16 +51,25 @@ export function openJoint(g: Game, f: Foe, h: Hit): Hit {
   return { ...h, dmg: h.dmg * (f.cds.expose > 0 ? 1.7 : 1.28), poise: (h.poise ?? 0) * 1.7 + 7, bypass: true };
 }
 
-// 深い水を脚で渡るのは船底だけ。門・崖・柱は越えない。八方のほか、脚の間に細い杭を挟まないよう内側も調べる。
+// 船底だけ深い水に踏み入れる。外周の数点だけでは、斜めの角や一本の杭を
+// 脚の間に挟んだまま通れてしまう。足場の円と重なるマスを内側まで調べる。
 export function foothold(z: Zone, kind: string, x: number, y: number): boolean {
-  const w = GIANTS[kind].width, a = w * 0.71;
+  const w = GIANTS[kind].width;
   if (x - w < CELL || y - w < CELL || x + w >= WORLD_W - CELL || y + w >= WORLD_H - CELL) return false;
-  const can = kind === 'keel'
-    ? (u: number, v: number) => z.free(u, v) || z.nav[z.cellOf(u, v)] === WATERY
-    : (u: number, v: number) => z.free(u, v);
-  return can(x, y) && can(x - w, y) && can(x + w, y) && can(x, y - w) && can(x, y + w) &&
-    can(x - a, y - a) && can(x + a, y - a) && can(x - a, y + a) && can(x + a, y + a) &&
-    can(x - a / 2, y) && can(x + a / 2, y) && can(x, y - a / 2) && can(x, y + a / 2);
+  const sx = Math.floor((x-w)/CELL), ex = Math.ceil((x+w)/CELL);
+  const sy = Math.floor((y-w)/CELL), ey = Math.ceil((y+w)/CELL);
+  const nav = z.nav;
+  for (let row = sy; row < ey; row++) {
+    const offset = row * GRID_W;
+    for (let col = sx; col < ex; col++) {
+      const tile = nav[offset+col];
+      if (tile === FREE || tile === WATERY && kind === 'keel') continue;
+      const dx = Math.max(0, col*CELL-x, x-(col+1)*CELL);
+      const dy = Math.max(0, row*CELL-y, y-(row+1)*CELL);
+      if (dx * dx + dy * dy < w * w) return false;
+    }
+  }
+  return true;
 }
 
 /** 立てる狭い隙間へ強引に押し込まず、同じ広場で足場の続く所を選ぶ。 */
