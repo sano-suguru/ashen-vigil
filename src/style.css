@@ -242,6 +242,10 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .sort { display:flex; gap:calc(var(--s) * 2px); margin-bottom:calc(var(--s) * 5px); }
 .sort .chip { flex:none; width:auto; }
 .by-effect { min-width:0; flex:1; font:inherit; color:#e1cfaa; background:#1c1918; border:var(--u) solid #675339; }
+.mid .sort { align-items: center; flex-wrap: wrap; }
+.mid .sort .by-effect { min-width: calc(var(--s) * 75px); font-family: 'K12x10', monospace; font-size: var(--fs-small); height: calc(var(--s) * 19px); }
+.mid .sieve { margin-bottom:calc(var(--s) * 4px); gap:calc(var(--s) * 3px); }
+.mid .sieve .chip { padding: calc(var(--s) * 1px) calc(var(--s) * 4px); background-color: #202c2b; }
 .mid .goods { min-height:0; flex:1; margin-bottom:calc(var(--s) * 4px); }
 .goods .opt { text-align:left; }
 .goods .nm { flex:1; min-width:0; white-space:normal; }

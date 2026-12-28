@@ -5,7 +5,7 @@ import { AIMS, choices, engrave, change, temper } from '../../src/game/craft';
 import { BASES, affixRange } from '../../src/game/gear';
 import { UNIQUES } from '../../src/game/uniques';
 import { VIRTUES } from '../../src/game/properties';
-import { baseStats, compareItems, plain, inspected, materialsOf, itemScore, itemTotals, makeItem, overlaps } from '../../src/game/gear';
+import { baseStats, compareItems, matchingGear, plain, inspected, materialsOf, itemScore, itemTotals, makeItem, overlaps } from '../../src/game/gear';
 
 test.each(Object.values(UNIQUES).filter(u => u.kind === 'ring'))('「$name」を両方の指に着ける。数値は足し、専用の振る舞いは一つ', u => {
   const g = arena();
@@ -138,4 +138,24 @@ test('火炎の弓の通常射撃と連ね矢は、刺突と火の補正をそ�
   };
   const zero = result(0, 0), mixed = result(10, 15);
   for (let i = 0; i < zero.length; i++) expect(mixed[i] / zero[i]).toBeCloseTo(1.25);
+});
+
+test('袋で細工を重ねて絞る。持ち替えたら、残った品に当てはまる条件を残す', () => {
+  const g = arena();
+  const bow = (...virtues: string[]) => ({ ...makeItem(g.rng, { base: 'bow', level: 17 }), virtues });
+  const one = bow('bank', 'fork'), two = bow('drill', 'bank', 'fork'), three = bow('fork', 'drill'), four = bow('bank', 'fan');
+  const stock = [one, two, three, four];
+  const first = matchingGear(stock, ['bank']);
+  expect(first.list).toEqual([one, two, four]);
+  expect(Object.fromEntries(first.counts)).toEqual({ fork: 2, drill: 1, fan: 1 });
+  const second = matchingGear(stock, [...first.filters, 'fork']);
+  expect(second.list).toEqual([one, two]);
+  expect(Object.fromEntries(second.counts)).toEqual({ drill: 1 });
+  const last = matchingGear(stock, ['bank', 'fork', 'drill']);
+  expect(last.list).toEqual([two]);
+  expect(last.counts.size).toBe(0);
+  expect(matchingGear([one, three], last.filters).filters).toEqual(['bank', 'fork']);
+  expect(matchingGear([three], last.filters).filters).toEqual(['fork', 'drill']);
+  expect(matchingGear([], last.filters).filters).toEqual([]);
+  expect(stock.every(it => !it.seen)).toBe(true);
 });

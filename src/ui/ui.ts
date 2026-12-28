@@ -2,7 +2,7 @@
 import type { Ask, Game } from '../game/game';
 import type { BuildKind, Fx, Item, SlotName, StatKey, Structure } from '../game/types';
 import { FAMILY_NAMES, MAT_NAMES } from '../game/types';
-import { AFFIXES, affixName, affixText, BASES, basicType, familyOf, inspected, plain, selectable, itemName, pattern, suitable, SLOTS } from '../game/gear';
+import { AFFIXES, affixName, affixText, BASES, basicType, familyOf, inspected, matchingGear, plain, selectable, itemName, pattern, suitable, SLOTS } from '../game/gear';
 import { HANDS } from '../game/handling';
 import { quiver } from '../game/javelins';
 import { SKILLS } from '../game/skills';
@@ -78,7 +78,7 @@ export class Ui {
   private pickSlot: SlotName = 'weapon';
   private pickItem: Item | null = null;
   private order: 'new' | 'rank' | 'lock' | 'weak' = 'new';
-  private filter = '';
+  private filters: string[] = [];
   private weaponKind = '';
   private recycle = new Set<number>();
   private confirmBreak: Item | null = null;
@@ -129,7 +129,7 @@ export class Ui {
 
   setGame(g: Game | null): void {
     this.quarry.hide();
-    this.pickSlot = 'weapon'; this.pickSkill = this.bagPage = 0; this.order = 'new'; this.filter = this.weaponKind = '';
+    this.pickSlot = 'weapon'; this.pickSkill = this.bagPage = 0; this.order = 'new'; this.filters = []; this.weaponKind = '';
     this.pickItem = this.confirmBreak = null; this.sample = ''; this.rack = { tab: 'on', page: 0 }; this.recycle.clear();
     this.comparison = undefined;
     this.g = g; this.closePanel(true); this.speech = null; this.building = null; this.toast.replaceChildren(); this.log.replaceChildren(); this.map.forget(); this.late = 1; this.title.replaceChildren(); this.hintsDone.clear(); this.hintSeconds.clear();
@@ -380,7 +380,7 @@ export class Ui {
     if (page !== 'gear') this.sideBySide = false;
     if (page === 'gear' && !this.panel && it && this.g?.items.includes(it)) {
       this.pickSlot = SLOTS.find(s => s.kind === it.kind)!.slot;
-      this.sideBySide = true; this.filter = this.weaponKind = ''; this.pickItem = it; this.bagPage = -1;
+      this.sideBySide = true; this.filters = []; this.weaponKind = ''; this.pickItem = it; this.bagPage = -1;
     }
     this.comparison = undefined;
     this.page = page;
@@ -401,7 +401,7 @@ export class Ui {
         this.host.sound('select');
       }, (q, id) => {
         this.pickSlot = SLOTS.find(s => s.kind === q.kind)!.slot;
-        this.filter = id; this.weaponKind = q.kind === 'weapon' ? familyOf(q) : '';
+        this.filters = [id]; this.weaponKind = q.kind === 'weapon' ? familyOf(q) : '';
         this.order = 'new'; this.pickItem = q; this.bagPage = -1; this.book('gear');
       });
     }, { back: it ? 'gear' : 'map' });
@@ -416,17 +416,18 @@ export class Ui {
       this.again();
       this.panel?.querySelectorAll('.goods, .cards').forEach(view => { view.scrollTop = 0; });
     };
-    const slot = (s: (typeof SLOTS)[number]): HTMLElement => cell(g.gear[s.slot], s.name, s.slot === this.pickSlot ? 'sel' : '', () => { this.pickSlot = s.slot; this.filter = ''; jump(); });
+    const slot = (s: (typeof SLOTS)[number]): HTMLElement => cell(g.gear[s.slot], s.name, s.slot === this.pickSlot ? 'sel' : '', () => { this.pickSlot = s.slot; this.filters = []; jump(); });
     const by = (q: SlotName): HTMLElement => slot(SLOTS.find((s) => s.slot === q)!);
     const worn = el('div', 'worn', el('div', 'doll', el('div', 'col', by('weapon'), by('hands'), by('ring1'), by('ring2')), portrait(g), el('div', 'col', by('head'), by('body'), by('feet'), by('amulet'))), this.keyStats(g), this.statBox(g));
     const stock = g.items.filter(i => i.kind === kind);
     if (kind === 'weapon' && !stock.some(i => familyOf(i) === this.weaponKind)) this.weaponKind = '';
     const pool = kind === 'weapon' && this.weaponKind ? stock.filter(i => familyOf(i) === this.weaponKind) : stock;
-    if (this.filter && !pool.some(i => i.virtues.includes(this.filter))) this.filter = '';
+    const { list, filters, counts } = matchingGear(pool, this.filters);
+    this.filters = filters;
     const lord = kind === 'weapon' && faced(g);
     const compare = lord && weakness(lord);
     if (this.order === 'weak' && !compare) this.order = 'new';
-    const list = pool.filter(i => !this.filter || i.virtues.includes(this.filter)).sort((a, b) => {
+    list.sort((a, b) => {
       // 弱点順を自分で選んだ時だけ、探す品の印よりも目の前の主を優先する。
       if (this.order === 'weak' && lord) {
         const worth = affinity(lord, basicType(b)) - affinity(lord, basicType(a));
@@ -447,15 +448,25 @@ export class Ui {
     const visible = list.slice(this.bagPage * size, (this.bagPage + 1) * size);
     if (!this.pickItem || !visible.includes(this.pickItem)) this.pickItem = visible[0] ?? null;
     const pick = this.pickItem;
-    const byEffect = document.createElement('select'); byEffect.className = 'by-effect';
+    const byEffect = document.createElement('select'); byEffect.className = 'by-effect small';
     byEffect.setAttribute('aria-label', '細工で絞り込む');
-    byEffect.append(new Option('すべての細工', ''));
-    const ids = [...new Set(pool.flatMap(i => i.virtues))].sort((a, b) => VIRTUES[a].label.localeCompare(VIRTUES[b].label, 'ja'));
-    for (const id of ids) byEffect.append(new Option(VIRTUES[id].label, id));
-    byEffect.value = this.filter;
-    byEffect.onchange = () => { this.filter = byEffect.value; jump(); };
+    byEffect.append(new Option(filters.length ? '条件を消す' : 'すべての細工', ''));
+    if (filters.length) byEffect.append(new Option(counts.size ? '細工を追加' : '絞り込み中', '+', true, true));
+    const ids = [...counts.keys()].sort((a, b) => VIRTUES[a].label.localeCompare(VIRTUES[b].label, 'ja'));
+    for (const id of ids) byEffect.append(new Option(`${VIRTUES[id].label}（${counts.get(id)}）`, id));
+    byEffect.onchange = () => {
+      if (byEffect.value === '+') return;
+      this.filters = byEffect.value ? [...filters, byEffect.value] : [];
+      jump();
+    };
     const order = el('div', 'sort', ...([['new', '新着'], ['rank', '等級'], ['lock', '保護'], ['weak', '弱点']] as const).map(([id, word]) =>
       id === 'weak' && !compare ? null : btn(word, () => { this.order = id; jump(); }, this.order === id ? 'chip sel' : 'chip')), byEffect);
+    const tags = el('div', 'chips sieve');
+    for (const id of filters) {
+      const b = btn(VIRTUES[id].label + ' ×', () => { this.filters = filters.filter(f => f !== id); jump(); }, 'chip small engraved');
+      b.title = VIRTUES[id].label + 'を条件から外す';
+      tags.append(b);
+    }
     const have = el('div', 'goods list scroll');
     const toggle = (it: Item) => {
       if (!selectable(it)) return;
@@ -465,7 +476,7 @@ export class Ui {
     for (const it of visible) {
       const k = lord ? affinity(lord, basicType(it)) : 0;
       const bonus = k ? el('div', k > 0 ? 'up' : 'down', (k > 0 ? '+' : '−') + Math.round(Math.abs(k) * 100) + '%') : null;
-      const b = btn([itemIcon(it), el('span', 'nm', el('span', `rank${it.rank}`, fitsWish(it, g.wish) ? '◇ ' : '', it.lock ? '◆ ' : !it.seen ? '◆ ' : '', itemName(it)),
+      const b = btn([itemIcon(it), el('span', 'nm', el('span', `rank${it.rank}`, fitsWish(it, g.wish) ? '◇ ' : '', it.lock ? el('span', 'small engraved', '保護 ') : !it.seen ? el('span', 'small gold', '新 ') : null, itemName(it)),
         el('span', it.virtues.length ? 'small engraved' : 'small', details(it))),
         el('span', this.recycle.has(it.id) ? 'small down' : 'small', this.recycle.has(it.id) ? '分解' : 'Lv.' + it.level, bonus)],
         () => { this.pickItem = it; it.seen = true; this.confirmBreak = null; this.again(); this.resetCard(); }, it === pick ? 'sel' : '');
@@ -486,7 +497,7 @@ export class Ui {
     };
     if (pick) {
       const actions = el('div', 'acts', btn('装備する', () => { this.recycle.delete(pick.id); this.wear(g, pick); }, 'main'),
-        btn(pick.lock ? '保護を外す' : '保護する', () => { pick.lock = !pick.lock; this.recycle.delete(pick.id); this.confirmBreak = null; this.again(); }));
+        btn(pick.lock ? '保護を外す' : '保護する', () => { pick.lock = !pick.lock; pick.seen = true; this.recycle.delete(pick.id); this.confirmBreak = null; this.again(); }));
       if (now && !pair) actions.append(btn('並べて比較', swap, 'gold'));
       cards.append(actions);
       const links = el('div', 'acts');
@@ -507,8 +518,20 @@ export class Ui {
     const viewed = list.filter(i => inspected(i) && !fitsWish(i, g.wish));
     const junk = g.items.filter(it => selectable(it) && this.recycle.has(it.id));
     const heading = el('div', 'sort', el('h3', '', SLOTS.find(s => s.slot === this.pickSlot)!.name + '　' + list.length + '点'));
-    if (kind === 'weapon') heading.append(familyMenu(stock, this.weaponKind, id => { this.weaponKind = id; this.filter = ''; jump(); }));
-    const middle = el('div', 'mid', heading, order, have, bagPages(this.bagPage, pages, jump));
+    if (kind === 'weapon') heading.append(familyMenu(stock, this.weaponKind, id => { this.weaponKind = id; this.filters = []; jump(); }));
+    const fresh = list.filter(it => !it.seen);
+    if (fresh.length) {
+      // その場に留まり、比べている欄の中だけで次へ進む。条件を変えただけでは確認済みにしない。
+      const read = btn(`未確認 ${fresh.length}`, () => {
+        const it = fresh[0];
+        it.seen = true; this.pickItem = it; this.bagPage = -1; this.confirmBreak = null;
+        this.again(); this.resetCard();
+        this.panel?.querySelector('.mid .goods .sel')?.scrollIntoView({ block: 'nearest' });
+      }, 'chip small gold');
+      read.title = 'この欄の未確認の品を一つ開く';
+      heading.append(read);
+    }
+    const middle = el('div', 'mid', heading, order, filters.length ? tags : null, have, bagPages(this.bagPage, pages, jump));
     if (junk.length) middle.append(el('div', 'acts', btn(`分解を確認　${junk.length}点`, () => this.scrap(g)), btn('解除', () => { this.recycle.clear(); this.again(); })));
     else {
       const mark = (items: readonly Item[]) => { for (const it of items) this.recycle.add(it.id); this.again(); };

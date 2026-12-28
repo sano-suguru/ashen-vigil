@@ -222,3 +222,19 @@ export const selectable = (it: Item): boolean => !it.lock && !it.taint && !it.un
 export const untouched = (it: Item): boolean => selectable(it) && !it.tempered && !it.forged && it.reworked === undefined && it.virtues.length < 3;
 export const plain = (it: Item): boolean => untouched(it) && it.rank === 0 && !it.virtues.length;
 export const inspected = (it: Item): boolean => untouched(it) && !!it.seen && it.rank === 1;
+
+/** 細工を重ねて選ぶ。最後の一本を装備して候補が消えたら、残りの条件は保つ。 */
+export function matchingGear(pool: readonly Item[], requested: readonly string[]) {
+  const filters: string[] = [];
+  let list = pool.slice();
+  for (const id of requested) {
+    if (filters.includes(id)) continue;
+    const next = list.filter(it => it.virtues.includes(id));
+    if (next.length) { list = next; filters.push(id); }
+  }
+  const counts = new Map<string, number>();
+  for (const it of list) for (const id of it.virtues) {
+    if (!filters.includes(id)) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return { filters, list, counts };
+}

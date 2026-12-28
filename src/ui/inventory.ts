@@ -18,9 +18,9 @@ export function bagPages(current: number, count: number, jump: (page: number) =>
 }
 
 export function familyMenu(pool: readonly Item[], selected: string, change: (id: string) => void): HTMLElement {
-  const menu = document.createElement('select'); menu.className = 'by-effect';
+  const menu = document.createElement('select'); menu.className = 'by-effect small';
   menu.setAttribute('aria-label', '武器の種類で絞り込む');
-  menu.append(new Option(`すべての武器（${pool.length}）`, ''));
+  menu.append(new Option('全系統', ''));
   for (const fam of Object.keys(WEAPONS) as (keyof typeof WEAPONS)[]) {
     const count = pool.filter(i => familyOf(i) === fam).length;
     if (count) menu.append(new Option(`${FAMILY_NAMES[fam]}（${count}）`, fam));
@@ -90,7 +90,7 @@ export function rack(g: Game, state: Rack, current: Item | null, choose: (it: It
   for (const fam of Object.keys(WEAPONS) as (keyof typeof WEAPONS)[]) section(fam, FAMILY_NAMES[fam], bag.filter(i => i.kind === 'weapon' && familyOf(i) === fam));
   for (const { kind, name } of SLOTS) if (kind !== 'weapon' && !groups.has(kind)) section(kind, name, bag.filter(i => i.kind === kind));
   if (!groups.has(state.tab)) state.tab = 'on';
-  const menu = document.createElement('select'); menu.className = 'by-effect'; menu.setAttribute('aria-label', '鍛える品を絞り込む');
+  const menu = document.createElement('select'); menu.className = 'by-effect small'; menu.setAttribute('aria-label', '鍛える品を絞り込む');
   for (const [id, [title, items]] of groups) menu.append(new Option(`${title}（${items.length}）`, id));
   menu.value = state.tab;
   const jump = (page: number) => { state.page = page; choose(null); };
