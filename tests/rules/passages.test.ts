@@ -1,9 +1,10 @@
 import { expect, test } from 'vitest';
 import { FOES } from '../../src/game/foes';
-import { circle, hitFoe, kill, stagger } from '../../src/game/combat';
+import { circle, foeStrike, hitFoe, kill, stagger } from '../../src/game/combat';
 import { along, Company, dist, furniture } from '../../src/game/passages/company';
 import { marshParty } from '../../src/game/passages/marsh';
 import { highParty } from '../../src/game/passages/high';
+import { cityParty } from '../../src/game/passages/city';
 import { farmParty } from '../../src/game/passages/farm';
 import { otherPassages } from '../../src/game/roam';
 import { loadGame, saveGame } from '../../src/game/save';
@@ -23,7 +24,7 @@ function company(kind:string, land='field') {
     return f;
   });
   const c=g.company=new Company(g,sight,group);
-  c.rule=farmParty(g,c) ?? marshParty(g,c) ?? highParty(g,c);
+  c.rule=farmParty(g,c) ?? marshParty(g,c) ?? highParty(g,c) ?? cityParty(g,c);
   return {g,c,f:c.leader,party:c.retinue};
 }
 
@@ -336,4 +337,81 @@ test.each([[42,'high',2],[42,'masoncamp',4],[123456,'echomine',7]] as const)('�
     act(g,c.leader,'stokefire');run(g,60);
     expect(g.tells.some(t=>t.omen==='ember'&&!t.foe)).toBe(false);
   }
+});
+
+test.each(['vow','front','dodge','other','broken'])('苦行僧の背後の輪。身代わりは祈っている間の従者の一撃だけ　%s',role=>{
+  const {g,f,c,party}=company('penitent','city');
+  for(const q of party)stagger(g,q,9);
+  act(g,f,'penance');run(g,48);
+  const p=c.marks[0],h=g.hero;
+  expect(p.kind).toBe('vigil');
+  expect(p.x).toBeLessThan(f.x);
+  if(role!=='front') {h.x=p.x;h.y=p.y;}
+  if(role==='dodge')h.ghost=1;
+  if(role==='broken')stagger(g,f,2);
+  const from=role==='other'?foe(g,'armor',20):party[0];
+  const hp=h.hp;
+  foeStrike(g,from,circle(h.x,h.y,27),10,'cut');
+  expect(h.hp===hp).toBe(role==='vow'||role==='dodge');
+  expect(f.hp<f.max).toBe(role==='vow');
+  if(role==='vow') {
+    expect(f.state).toBe('stagger');
+    expect(party[0].cds.shelter).toBe(0);
+    expect(c.marks.length).toBe(0);
+    foeStrike(g,from,circle(h.x,h.y,27),10,'cut');
+    expect(h.hp).toBeLessThan(hp);
+  }
+});
+
+test.each(['steal','late','stone','stagger'])('金の楽譜は実際に鳴った列でだけ拾える　%s',choice=>{
+  const {g,f,c,party}=company('organ','city');
+  for(const q of party)stagger(g,q,9);
+  act(g,f,'fugue');run(g,12);
+  const p=c.marks[0],h=g.hero;
+  expect(p.kind).toBe('folio');
+  expect(p.lift).toBeUndefined();
+  if(choice==='stone')g.relics.walls.push({x:f.x+47,y:f.y,dir:0,time:0,half:74,life:3,kind:'stone'});
+  if(choice==='stagger')stagger(g,f,2.5);
+  run(g,44);
+  if(choice==='stone'||choice==='stagger'){
+    expect(p.lift).toBeUndefined();
+    h.x=p.x;h.y=p.y;
+    run(g,62);
+    expect(c.finished).toBe(false);
+    expect(c.marks.every(q=>q.x<=f.x+47)).toBe(true);
+    return;
+  }
+  expect(p.lift).toBeGreaterThan(0);
+  if(choice==='late')run(g,112);
+  h.x=p.x-16;h.y=p.y;
+  run(g,3);
+  expect(c.finished).toBe(false);
+  run(g,3,{mx:1});
+  expect(c.finished).toBe(choice==='steal');
+  if (choice==='steal'){
+    expect(f.state).toBe('stagger');
+    expect(g.tells.some(s=>s.foe===f.id)).toBe(false);
+    expect(g.drops.some(d=>d.item?.virtues.some(k=>c.sight.group.find.includes(k)))).toBe(true);
+  }
+});
+
+test.each(['early','flight','passed','wrong'])('手に渡る前の指輪は投げた側から奪える　%s',timing=>{
+  const {g,c,party}=company('wraith','city');
+  const jewel=c.marks[0], old=party.find(q=>dist(q,jewel)<1)!;
+  expect(old).toBeTruthy();
+  for(const q of c.group)stagger(g,q,8);
+  if(timing==='flight')run(g,205);
+  if(timing==='passed'||timing==='wrong')run(g,228);
+  if(timing==='flight')expect(jewel.lift).toBeGreaterThan(35);
+  const now=party.find(q=>dist(q,jewel)<1);
+  if(timing==='passed'||timing==='wrong') {
+    expect(now).toBeTruthy();expect(now).not.toBe(old);
+  }
+  kill(g,timing==='passed'?now!:old,tap,0);
+  expect(c.finished).toBe(timing!=='wrong');
+  if(timing!=='wrong')expect(party.filter(q=>q.hp>0).every(q=>q.stateT>2 && q.stateT<3)).toBe(true);
+  else { expect(g.sighting).toBeTruthy();kill(g,now!,tap,0); }
+  const next=g.drops.filter(d=>d.item?.virtues.some(k=>c.sight.group.find.includes(k)));
+  expect(next.length).toBeGreaterThanOrEqual(1);
+  expect(g.sighting).toBeNull();
 });

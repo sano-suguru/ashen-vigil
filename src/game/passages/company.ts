@@ -19,7 +19,7 @@ export function furniture(z:Zone, p:Point) {
     .filter(q=>dist(q,p)<212);
 }
 
-export type Trace = Point & { dir:number; kind:string; v:number };
+export type Trace = Point & { dir:number; kind:string; v:number; lift?:number };
 export interface Action {
   clue: string;
   tick?(g:Game, dt:number): void;
@@ -28,6 +28,7 @@ export interface Action {
   fall?(g:Game, f:Foe): void;
   crash?(g:Game, f:Foe): void;
   impact?(g:Game, f:Foe, s:Shape): void;
+  intercede?(g:Game, from:Foe): boolean;
   loose?(g:Game, f:Foe): void;
   intercept?(g:Game, shot:Shot): 'caught' | 'turned' | undefined;
 }

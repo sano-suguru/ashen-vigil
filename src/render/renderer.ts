@@ -420,6 +420,8 @@ export class Renderer {
     for (const {foe:f, opacity} of g.departures) if (inView(view,f.x,f.y,64))
       this.pushFigure(out,f,()=>foeShown(g,f,cam.angle,v.time),f.x,f.y,0,null,0,opacity,false,0,'dead');
     for (const a of g.allies) if (inView(view, a.x, a.y, 60)) this.pushFigure(out, a, () => allyShown(g, a, cam.angle, v.time), a.x, a.y, 0, XRAY_ALLY, 0, a.kind === 'decoy' ? 0.55 : a.kind === 'shade' ? 0.9 : 1);
+    if (g.company) for(const p of g.company.marks) if(p.lift && inView(view,p.x,p.y,60))
+      out.push({ key:cam.flatY(p.x,p.y)+9, draw:()=>this.stamp(trackCel(p.kind,cam.angle+p.dir,p.v),p.x,p.y,p.lift) });
     for (const k of g.kegs) out.push({ key: cam.flatY(k.x, k.y), draw: () => { this.blob(k.x, k.y, 8, 0.4); this.stamp(k.roll ? rollingKeg(cam.angle + k.roll.a, k.roll.d) : kegCel(cam.angle, Math.floor(v.time * 12)), k.x, k.y); } });
     for (const t of g.traps) out.push({ key: cam.flatY(t.x, t.y) - 4, draw: () => {
       if (t.hub && t.hub.life > 0) {
@@ -756,7 +758,7 @@ export class Renderer {
           this.stick(p.x,p.y,z+3,x,y,z+1,[204,172,107],0.88);
         }
       }
-      for (const p of c.marks) this.stamp(trackCel(p.kind,cam.angle+p.dir,p.v),p.x,p.y);
+      for (const p of c.marks) if(!p.lift)this.stamp(trackCel(p.kind,cam.angle+p.dir,p.v),p.x,p.y);
       if (c.leader.kind==='pavise' && c.leader.hp>0) {
         for (const q of c.group) if (q.waiting && q.hp>0) {
           this.stick(c.leader.x,c.leader.y,4,q.x,q.y,3,[48,37,23],0.93,2);

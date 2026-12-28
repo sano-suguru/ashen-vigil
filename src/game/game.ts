@@ -37,6 +37,7 @@ import { dropUnique } from './death';
 import { claim, Company, type Departure } from './passages/company';
 import { marshParty } from './passages/marsh';
 import { highParty } from './passages/high';
+import { cityParty } from './passages/city';
 import { farmParty } from './passages/farm';
 import { ORIGINS, type OriginId } from './origins';
 
@@ -244,7 +245,7 @@ export class Game {
       const group = this.spawnPack(i);
       if (this.sighting?.index === i && group.length === this.sighting.group.party.length+1) {
         const c = this.company = new Company(this,this.sighting,group);
-        c.rule = farmParty(this,c) ?? marshParty(this,c) ?? highParty(this,c);
+        c.rule = farmParty(this,c) ?? marshParty(this,c) ?? highParty(this,c) ?? cityParty(this,c);
       }
     });
   }

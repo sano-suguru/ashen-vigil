@@ -108,6 +108,29 @@ Object.assign(SPECIAL, {
   'safe:wickman': floor([0xb09a62, 0x8a7646, 0x655431], { ink: 0x352a18, w: 6.4, h: 4.4, mark: (x, y) => (((Math.floor(x + 20) >> 1) + (Math.floor(y + 20) >> 1)) % 2 ? 0x6a5a36 : 0) }),
   // 宿：浮き床の板
   'safe:plague': floor([0x9a7e58, 0x725a3c, 0x523f2a], { ink: 0x2c2115, w: 7, h: 3.2, mark: (x, y) => (Math.abs(Math.abs(x) - 5.4) < 0.7 && Math.abs(y) < 0.7 ? 0x2a1f14 : 0) }),
+  // 三列が同時に並ぶ。床の左右の継ぎ目が先に鳴る列から開き、管がせり出す。
+  'holy:organ': { gap:29, rim:24, size:14, draw(s,k,q,edge) {
+    if(!edge) {
+      for(let j=0;j<3;j++) {
+        const x=rand(j,q,2)*16-8, y=(j-1)*4, n=2+rand(j,q,8)*4;
+        s.line([x-n,y,0],[x+n,y,0],0x372423,2);
+        if (k>=2) s.line([x-1,y,0],[x+n,y,0],k===2?0x97533c:0xda975d,1);
+      }
+      return;
+    }
+    const w=1+rand(q,1)*2;
+    s.line([-10,0,0],[9,w,0],0x1d161a,4,3);
+    s.line([-10,0,1],[9,w,1],[0x856154,0xad8564,0xd27442,0xf9a451][k],1);
+    const n=q%3+1;
+    for(let j=0;j<n;j++) {
+      const x=(j-(n-1)/2)*4,y=w*0.5,h=1+k*(0.83+rand(j,q,7)*1.86);
+      s.line([x,y,0],[x,y,h+1],0x211920,5);
+      s.line([x,y,1],[x,y,h],j%2?0x725449:0x97785a,3);
+      s.put([x,y,h],k>1?0xffca82:0xc49752,0,4,2);
+      s.put([x,y,h],k>1?0xe75f34:0x372229,k>1?0.2:0,2,1);
+      if(k>2 && j===0)s.line([x,y,h+1],[x-1,y,h+4],0xffdfb4,1);
+    }
+  } },
   // 灯守り：油を張った黒い溜まりに、燃え残りの芯が立つ。蝋燭を立てる司教と分ける
   'holy:lampkeeper': { gap: 19, rim: 14, size: 13, draw(s, k, q, edge) {
     const w = (edge ? 5 : 4) + k * 1.3; blot(s, w, q, (d, X, Y) => (d > 0.82 ? (dith(X, Y, 0.65) ? 0x3a3344 : 0) : noise(X * 0.26 + 40, Y * 0.5 + 40, q) > 0.7 ? 0x5a4e6c : 0x1f1a27)); if (edge) { const l = (rand(q, 4) - 0.5) * 4, h = 3.4 + k * 0.5; s.line([0, 0, 0], [l, 0, h], 0x15121a, 3.6, 2.6); s.line([0, 0, 0], [l, 0, h], 0x6e6478, 1.6, 1); s.tongue([l, 0, h], 3 + k * 2.6 + 2 * rand(q, 5), 4 + k * 0.4, GUTTER, rand(q, k)); } else if (k > 0 && q % 3) s.tongue([rand(q, 8) * 6 - 3, 0, 0], 1.4 + k * 2.2 * rand(q, 9), 3, GUTTER, rand(q, k)); } },
@@ -148,6 +171,18 @@ function lay(t: Tell, L: Look, who: string, eye: { x: number; y: number }, all: 
   const torn = t.omen === 'crack' || t.omen === 'root' || t.omen === 'chain'; // 割れ目の縁は、つながって輪に見えないよう、向きも間もばらす
   const arcEdge = (r: number, a0: number, a1: number): void => { const n = Math.max(3, Math.round((Math.abs(a1 - a0) * r) / rim)); for (let i = 0; i < n; i++) { if (rand(i, q0, 9) < (torn ? 0.38 : 0.14)) continue; const a = a0 + ((a1 - a0) * (i + 0.5)) / n, d = r * wob(a); push(Math.cos(a) * d, Math.sin(a) * d, a + Math.PI / 2 + (rand(i, q0, 8) - 0.5) * (torn ? 2.4 : 0.5), true, 0); } };
   const lineEdge = (u0: number, v0: number, u1: number, v1: number): void => { const len = Math.hypot(u1 - u0, v1 - v0), n = Math.max(1, Math.round(len / rim)), sg = Math.sign(v0) || 1, side = v0 === v1; for (let i = 0; i < n; i++) { if (side && rand(i, sg, q0) < 0.2) continue; const k = (i + 0.3 + 0.4 * rand(i, sg, q0 + 1)) / n, [x, y] = turn(u0 + (u1 - u0) * k, v0 + (v1 - v0) * k - (side ? sg * rand(i, sg, q0 + 2) * Math.min(5, t.w * 0.3) : 0)); push(x, y, t.dir + Math.atan2(v1 - v0, u1 - u0) + (rand(i, sg, q0 + 3) - 0.5) * 0.55, true, side ? k * 0.35 : 0); } };
+  if (who==='organ' && t.shape==='line' && t.omen==='holy') {
+    const count=Math.max(1,Math.round(t.r/25));
+    for(let i=0;i<count;i++) {
+      for(const side of [-1,1]) {
+        const [x,y]=turn((i+0.5)*t.r/count,(t.w-2)*side);
+        push(x,y,t.dir+(side===1?Math.PI:0),true,0);
+      }
+      const [x,y]=turn((i+0.5)*t.r/count,0);
+      push(x,y,t.dir,false,i/count);
+    }
+    return out;
+  }
   if (t.shape === 'line' && t.omen === 'track' && who !== 'ferryman') { // 走る者の跡は、体の幅のままに並べる
     const n = Math.max(2, Math.round(t.r / L.gap)), put1 = (u: number, v: number, edge: boolean, da = 0): void => { const [x, y] = turn(u, v); push(x, y, t.dir + da, edge, (u / t.r) * 0.75); };
     for (let i = 0; i < n; i++) { const u = ((i + 0.5) / n) * t.r; if (who === 'cart' || who === 'pierman') { for (const v of [-1, 1]) put1(u, v * t.w * 0.72, true); if (rand(i, q0) < 0.3) put1(u, (rand(i, q0, 1) - 0.5) * t.w, false); } else if (who === 'beetle') put1(u, 0, false); else { put1(u, (i % 2 ? 1 : -1) * t.w * 0.42 + (rand(i, q0) - 0.5) * 3, false, (rand(i, q0, 1) - 0.5) * 0.3); if (rand(i, q0, 2) < 0.7) put1(u + L.gap / 2, (i % 2 ? -1 : 1) * t.w * 0.92, true, rand(i, q0, 3) * 6); } }

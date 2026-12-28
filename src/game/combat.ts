@@ -181,6 +181,8 @@ export function hurtHero(g: Game, raw: number, type: Wound, fx: number, fy: numb
   const h = g.hero, st = g.stats;
   if (h.dead > 0) return false;
   if (!o.dot && h.ghost > 0) { g.dodged(o.foe ?? null); return false; }
+  if (!o.dot && !g.parry && o.foe && g.company?.rule?.intercede && g.company.group.includes(o.foe) &&
+    g.company.rule.intercede(g,o.foe))return true;
   const hard = HARDNESS[g.hard], lvl = o.foe?.level ?? g.zoneLevel();
   let d = raw * hard.dmg * (1 + g.depth * DEPTH.dmg) * (1 + st.taken / 100);
   const incoming = o.incoming ?? Math.atan2(fy - h.y, fx - h.x);
