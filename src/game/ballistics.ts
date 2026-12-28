@@ -1,7 +1,7 @@
 // 弾の振る舞いは矢・灯を放つときだけ決める。迎撃施設や砕けた破片に装備の効果を再適用しない。
 import type { Game } from './game';
 import type { Hit, Item, Shot } from './types';
-import { BANK_LIMIT, BANK_TIME, GUIDED_SPEED, HEAVY_SPEED, SPLINTER, contact, rebound, releaseSpeed } from './shot-path';
+import { BANK_LIMIT, BANK_TIME, GUIDED_SPEED, HEAVY_SPEED, SPLINTER, contact, type Contact, rebound, releaseSpeed } from './shot-path';
 import { hypot } from '../core/math';
 import { circle, inShape, line, strike } from './combat';
 import { blocked, facesShield, shieldFacing } from './shield';
@@ -163,12 +163,20 @@ export function fracture(g: Game, s: Pick<Shot, 'split' | 'splitSpots' | 'splitS
 
 export { rebound };
 
-/** 壁で砕ける時も反射する時も、接点と面を一度だけ求める。 */
-export function crossWall(g: Game, s: Shot, px: number, py: number): boolean {
+/** 飛んでいる間だけでなく、矢の縁が敵に触れる時も両者の間の壁を見る。 */
+export function wallAhead(g: Game, s: Shot, x: number, y: number, dx: number, dy: number): Contact | undefined {
   const bolt = s.hit.facility === 'ballista';
-  if (s.through && !bolt) return false;
-  const at = contact(g, bolt ? 'bolt' : s.banks !== undefined ? 'bank' : s.team, px, py, s.x-px, s.y-py);
-  if (!at) return false;
+  if (s.through && !bolt) return;
+  return contact(g, bolt ? 'bolt' : s.banks !== undefined ? 'bank' : s.team, x, y, dx, dy);
+}
+
+export function crossWall(g: Game, s: Shot, px: number, py: number): boolean {
+  const at = wallAhead(g, s, px, py, s.x - px, s.y - py);
+  return !!at && hitWall(g, s, at);
+}
+
+/** 壁の前で敵に止められた矢は、壁に対して分裂・反射を起こさない。 */
+export function hitWall(g: Game, s: Shot, at: Contact): boolean {
   s.x = at.x; s.y = at.y;
   const a = Math.atan2(s.vy,s.vx);
   g.fx({ k: 'shothit', x: s.x, y: s.y, z: s.z, a, text: s.look, n: s.banks });

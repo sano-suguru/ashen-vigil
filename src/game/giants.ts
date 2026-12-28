@@ -38,8 +38,11 @@ export function joint(f: Foe) {
 export function jointHit(f: Foe, s: Shape, fx: number, fy: number): boolean {
   if (!GIANTS[f.kind]) return false;
   const p = joint(f);
-  return inShape(s, p.x, p.y, p.r) &&
-    ((p.x - f.x) * (fx - f.x) + (p.y - f.y) * (fy - f.y) >= -2 || f.state === 'stagger');
+  return inShape(s, p.x, p.y, p.r) && jointFaces(f, p, fx, fy);
+}
+
+export function jointFaces(f: Foe, p: { x: number; y: number }, fx: number, fy: number): boolean {
+  return (p.x - f.x) * (fx - f.x) + (p.y - f.y) * (fy - f.y) >= -2 || f.state === 'stagger';
 }
 
 export function openJoint(g: Game, f: Foe, h: Hit): Hit {

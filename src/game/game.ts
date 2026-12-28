@@ -9,13 +9,13 @@ import { fallen } from './accessories';
 // 遊びの状態のすべてと、一更新の順番。描画・UI・音は、ここを読むだけにする。
 // 同じシードと同じ操作なら同じ結果になる：乱数は rng、時刻は update の回数だけから進む。
 import { freeFraction } from './ground-path';
-import { crossWall, fracture, reflectShot, tickWires, type Hitch } from './ballistics';
+import { advanceShot } from './shot-hit';
+import { crossWall, reflectShot, tickWires, type Hitch } from './ballistics';
 import { sealed, virtueDodged, virtueFlask } from './virtues';
 import { WINGS, WING_CUT } from '../world/gen/sites/wing';
 import type { Errand } from './night/errand';
 import { tickHunts, huntDown } from './hunting';
-import { flank, sideHit } from './eel';
-import { GIANTS, jointHit, openJoint, standingRoom } from './giants';
+import { GIANTS, standingRoom } from './giants';
 import { Rng } from '../core/rng';
 import { STEP } from '../core/ticks';
 import { hypot as hypot_ } from '../core/math';
@@ -507,43 +507,26 @@ export class Game {
       s.x += s.vx * flight; s.y += s.vy * flight;
       s.onTick?.(this, s, flight);
       let end = s.t >= s.life;
-      const stopped = crossWall(this, s, px, py);
-      end ||= stopped;
-      if (!end && this.relics.alchemy.catchShot(this, s)) { s.life = -1; gone = true; continue; }
-      if (!end && s.team==='foe' && this.company?.rule?.intercept) {
-        const into=this.company.rule.intercept(this,s);
-        if (into==='turned') continue;
-        if (into==='caught') { s.life=-1; gone=true; continue; }
-      }
-      if (!end && sealed(this, s)) { s.life = -1; gone = true; continue; }
-      if (!end && reflectShot(this, s)) continue;
-      if (!end && this.relics.dead.block(this, s)) { s.life = -1; gone = true; continue; }
-      // 矢を止める物そのものが狙いの時も、当たった所の仕掛けを動かす。
-      if (s.team === 'hero' && !s.hit.hazard) {
-        if (s.hit.basic || s.hit.kindle || this.mech?.blow || this.company?.rule?.blow) this.landHit(circle(s.x, s.y, s.r), s.hit, s);
-      }
-      if (!stopped && s.team === 'hero') {
-        for (const f of this.inReach(s.x, s.y, s.r + 30)) {
-          if (f.state === 'dead' || f.hidden || s.seen.has(f.id)) continue;
-          if (s.hit.ground && f.z > 12 || s.hit.solid && FOES[f.kind].sound === 'ghost') continue;
-          if (s.quarry && s.quarry !== f.id && s.z > f.z + (GIANTS[f.kind]?.height ?? (16 + f.r))) continue;
-          const weak = GIANTS[f.kind] && jointHit(f, circle(s.x, s.y, s.r), px, py);
-          const far = hypot(f.x-s.x,f.y-s.y) > f.r+s.r;
-          const part = far && f.spine && flank(this,f,circle(s.x,s.y,s.r),px,py);
-          if (!weak && far && !part) continue;
-          s.seen.add(f.id);
-          const power = (s.returning && s.back ? 0.5 : 1) * (s.hops ? 0.75 ** s.hops : 1);
-          const hit = power !== 1 ? { ...s.hit, dmg: s.hit.dmg * power } : s.hit;
-          if (s.look === 'arrow' || s.look === 'greatarrow') hit.bowshot = Math.atan2(s.vy, s.vx);
-          const landed = hitFoe(this, f, weak ? openJoint(this, f, hit) : part ? sideHit(this,f,hit,part) : hit, px, py);
-          if (landed && f.hp>0 && this.company?.rule?.shot && this.company.group.includes(f)) this.company.rule.shot(this,f,s);
-          if (s.drill) s.hit.push = Math.min(420, (s.hit.push ?? 0) + 65);
-          if (s.split) fracture(this, s, Math.atan2(s.vy, s.vx), f.id);
-          if (s.chain > 0) { const n = this.nearest(s.x, s.y, 200, s.seen); if (n) { s.chain--; if (s.hops !== undefined) s.hops++; const v = hypot(s.vx, s.vy), a = Math.atan2(n.y - s.y, n.x - s.x); s.vx = Math.cos(a) * v; s.vy = Math.sin(a) * v; s.life = Math.max(s.life, s.t + 0.55); end = false; break; } }
-          if (s.pierce-- <= 0) { end = true; break; }
+      if (s.team === 'hero') {
+        end = advanceShot(this, s, px, py);
+        // 矢を止める物そのものを狙う仕掛けも、実際に届いた場所だけで動かす。
+        if (!s.hit.hazard && (s.hit.basic || s.hit.kindle || this.mech?.blow || this.company?.rule?.blow))
+          this.landHit(circle(s.x, s.y, s.r), s.hit, s);
+        if (!end) this.breakPots(circle(s.x, s.y, s.r));
+      } else {
+        const stopped = crossWall(this, s, px, py);
+        end ||= stopped;
+        if (!end && this.relics.alchemy.catchShot(this, s)) { s.life = -1; gone = true; continue; }
+        if (!end && this.company?.rule?.intercept) {
+          const into=this.company.rule.intercept(this,s);
+          if (into==='turned') continue;
+          if (into==='caught') { s.life=-1; gone=true; continue; }
         }
-        if (!end) this.breakPots({ shape: 'circle', x: s.x, y: s.y, dir: 0, r: s.r, w: 0 });
-      } else if (!stopped && foeStrike(this, this.foeById(s.from) ?? null, circle(s.x, s.y, s.r), s.hit.dmg, s.hit.type, { incoming: Math.atan2(-s.vy, -s.vx), push: s.hit.push ?? 60, ...(s.hit.slow ? { slow: s.hit.slow } : {}), ...(s.hit.rot ? { rot: s.hit.rot } : {}), ...(s.hit.burn ? { burn: s.hit.burn } : {}) })) end = true;
+        if (!end && sealed(this, s)) { s.life = -1; gone = true; continue; }
+        if (!end && reflectShot(this, s)) continue;
+        if (!end && this.relics.dead.block(this, s)) { s.life = -1; gone = true; continue; }
+        if (!stopped && foeStrike(this, this.foeById(s.from) ?? null, circle(s.x, s.y, s.r), s.hit.dmg, s.hit.type, { incoming: Math.atan2(-s.vy, -s.vx), push: s.hit.push ?? 60, ...(s.hit.slow ? { slow: s.hit.slow } : {}), ...(s.hit.rot ? { rot: s.hit.rot } : {}), ...(s.hit.burn ? { burn: s.hit.burn } : {}) })) end = true;
+      }
       if (end && s.hitch) { s.hitch(s.x, s.y); delete s.hitch; }
       if (end && s.ret && !s.back && s.team === 'hero' && (s.returning || s.t >= s.life * 0.9)) { s.back = true; s.home = s.chain = 0; end = false; s.life = s.t + 1.2; s.seen.clear(); s.pierce = 99; s.ret = false; }
       if (end) { s.life = -1; gone = true; s.onEnd?.(this, s); }

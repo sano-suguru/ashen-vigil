@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { SOLID } from '../../src/world/zone';
 import { armShot } from '../../src/game/ballistics';
 import { arena, foe, run, wear } from '../helpers/game';
 
@@ -17,4 +18,89 @@ test.each([0,1,2])('ブーメランが戻るとき、実際に飛び移った %i
   expect(hits[1]/hits[0]).toBeGreaterThanOrEqual(ratio*0.93/1.07);
   expect(hits[1]/hits[0]).toBeLessThanOrEqual(ratio*1.07/0.93);
   expect(g.shots).toHaveLength(0);
+});
+
+const dummy = { hp: 1e5, still: true };
+function dart(g: ReturnType<typeof arena>, x: number, y = 0, r = 6) {
+  return g.shoot({ team: 'hero', x: g.hero.x + x, y: g.hero.y + y, z: 12, vx: 950, vy: 0, r,
+    hit: { type: 'pierce', dmg: 10, crit: -1, push: 0, poise: 0 }, life: 0.72, chain: 0,
+    home: 0, pierce: 0, ret: false, look: 'arrow' });
+}
+
+test('狭めた矢の縁をかすめる墓鼠。刻みの真ん中と両端で同じ幅まで当たり、外には届かない', () => {
+  const g = arena(), r = 3.6, f = foe(g, 'rat', 166, 0, dummy);
+  for (const k of [0, 0.02, 0.22, 0.4, 0.5, 0.62, 0.98, 1]) for (const extra of [0.04, -0.04]) {
+    const before = f.hp;
+    dart(g, 166 - k * 950 / 60, f.r + r + extra, r);
+    run(g, 1);
+    expect(f.hp < before, String(k)).toBe(extra < 0);
+    g.shots.length = 0;
+  }
+});
+
+test.each([false, true])('先に触れた鼠から順に、貫通が足りる所まで当てる。奥からの配置 %s', reverse => {
+  const g = arena();
+  const rats = (reverse ? [1, 0] : [0, 1]).map(i => foe(g, 'rat', 50 + 10 * i, 0, dummy));
+  const front = rats[+reverse], back = rats[1 - +reverse];
+  dart(g, 37);
+  run(g, 1);
+  expect(front.hp).toBeLessThan(front.max);
+  expect(back.hp).toBe(back.max);
+  const through = dart(g, 37);
+  through.pierce = 1;
+  run(g, 1);
+  expect([...through.seen]).toEqual([front.id, back.id]);
+  expect(back.hp).toBeLessThan(back.max);
+});
+
+test('敵を先に貫いて壁に当てる。破片は手前の敵から一対だけ出て、反射は壁一枚に一度', () => {
+  const g = arena();
+  wear(g, 'bow', 'weapon', { virtues: ['fork', 'bank', 'drill'] });
+  const front = foe(g, 'rat', 41, 0, dummy);
+  for (let y = -32; y <= 32; y += 4) g.zone.nav[g.zone.cellOf(2048 + 48, 2048 + y)] = SOLID;
+  const s = armShot(g, dart(g, 33), true);
+  run(g, 1);
+  expect(front.hp).toBeLessThan(front.max);
+  expect(s.banks).toBe(1);
+  expect(s.vx).toBeLessThan(0);
+  const shards = g.shots.filter(q => q.look === 'shard');
+  expect(shards).toHaveLength(2);
+  expect(shards.every(q => q.vx > 0 && q.seen.has(front.id))).toBe(true);
+  run(g, 3);
+  expect(g.takeFx().filter(e => e.k === 'hit' && e.id === front.id)).toHaveLength(1);
+});
+
+test('先に鼠に止まれば壁で跳ねず、幅が壁の向こうにかかっただけでは別の鼠を射抜けない', () => {
+  const g = arena();
+  wear(g, 'bow', 'weapon', { virtues: ['bank'] });
+  const front = foe(g, 'rat', 41, 0, dummy), behind = foe(g, 'rat', 60, 40, dummy);
+  for (let y = -32; y <= 64; y += 4) g.zone.nav[g.zone.cellOf(2048 + 48, 2048 + y)] = SOLID;
+  const s = armShot(g, dart(g, 33), true);
+  const broad = armShot(g, dart(g, 33, 40, 16), true);
+  run(g, 1);
+  expect(front.hp).toBeLessThan(front.max);
+  expect(s.banks).toBe(2);
+  expect(g.shots).not.toContain(s);
+  expect(broad.banks).toBe(1);
+  expect(behind.hp).toBe(behind.max);
+});
+
+test('チェインが手前の鼠に当たった瞬間に向き直る。元の線の奥には同じ刻みで当てない', () => {
+  const g = arena();
+  wear(g, 'bow', 'weapon', { virtues: ['relay', 'drill'] });
+  const back = foe(g, 'rat', 64, 0, dummy);
+  const side = foe(g, 'rat', 40, 17, dummy);
+  const front = foe(g, 'rat', 54, 0, dummy);
+  const shot = armShot(g, dart(g, 41), true);
+  run(g, 1);
+  expect([...shot.seen]).toEqual([front.id]);
+  expect(shot.x).toBeCloseTo(front.x - front.r - shot.r);
+  expect(shot.vy).toBeGreaterThan(0);
+  expect(shot.hops).toBe(1);
+  run(g, 1);
+  expect([...shot.seen]).toEqual([front.id, side.id]);
+  expect(back.hp).toBe(back.max);
+  run(g, 9);
+  expect([...shot.seen]).toEqual([front.id, side.id, back.id]);
+  expect(shot.hops).toBe(2);
 });
