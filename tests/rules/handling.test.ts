@@ -1,12 +1,12 @@
 import { expect, test } from 'vitest';
-import { arena, foe, run, wear } from '../helpers/game';
+import { arena, foe, learn, run, wear } from '../helpers/game';
 import { Game } from '../../src/game/game';
 import type { Family, Intent } from '../../src/game/types';
 import { loadGame, saveGame } from '../../src/game/save';
 import { BASES, itemLore, itemName, gradeOf, makeItem } from '../../src/game/gear';
 import { VIRTUES } from '../../src/game/properties';
 import { forge, orders, temper } from '../../src/game/craft';
-import { HANDS, handling } from '../../src/game/handling';
+import { HANDS, handling, swingMarks } from '../../src/game/handling';
 import { fireWeapon } from '../../src/game/ballistics';
 import { WALLED, SOLID } from '../../src/world/zone';
 import { POSE_N, rigOf, type Pose } from '../../src/art/stack/warrior';
@@ -235,4 +235,57 @@ test('灯を狙った先との間に壁があれば手前で弾ける', () => {
   const e=g.takeFx().find(e=>e.k==='swing')!;
   expect(e.x-x).toBeLessThan(64);
   expect(near.hp).toBeLessThan(near.max); expect(far.hp).toBe(far.max);
+});
+
+test('二打目の振りかぶりでのけぞらされたら、振れなかった二打目を飛ばして三打目にはならない', () => {
+  const g = arena(), h = g.hero;
+  wear(g, 'bow', 'weapon');
+  h.combo = 1; h.comboT = 0.8;
+  run(g, 1, { attack: true });
+  expect(h.act?.step).toBe(1);
+  expect(h.act?.fired).toBe(false);
+  g.heroStagger(0);
+  expect(h.act?.kind).toBe('stagger');
+  run(g, 27);
+  run(g, 1, { attack: true });
+  expect(h.act?.kind).toBe('attack');
+  expect(h.act?.step).toBe(0);
+});
+
+test('六系統の照準の印は、通常攻撃を放つ瞬間に増える。三打目を放つまで二つ残る', () => {
+  for (const family of families) {
+    const g = arena(), h = g.hero, seen = new Set<string>();
+    wear(g, family, 'weapon');
+    expect(swingMarks(h)).toBe(0);
+    for (let t = 0; t < 140 && seen.size < 6; t++) {
+      run(g, 1, { attack: true });
+      if (h.act?.kind !== 'attack') continue;
+      const { step, fired } = h.act;
+      seen.add(`${step}-${fired}`);
+      expect(swingMarks(h), family).toBe((step + Number(fired)) % 3);
+    }
+    expect(seen.size, family).toBe(6);
+  }
+});
+
+test('印は連続攻撃の権利に従う。着地の衝撃があれば回避を挟んでも三打目を狙える', () => {
+  for (const act of ['dodge', 'landing', 'skill', 'rest', 'swap']) {
+    const g = arena(), h = g.hero;
+    wear(g, 'bow', 'weapon');
+    learn(g, 'volley', 0);
+    if (act === 'landing') wear(g, 'boots', 'feet', { virtues: ['landing'] });
+    for (let t = 0; t < 65 && swingMarks(h) !== 2; t++) run(g, 1, { attack: true });
+    expect(swingMarks(h)).toBe(2);
+    if (act === 'skill') {
+      run(g, 1, { skills: 1 });
+      expect(h.act?.skill).toBe('volley');
+    } else if (act === 'swap') {
+      const other = makeItem(g.rng, { base: 'bow', level: 3 });
+      g.items.push(other); g.equip(other);
+    } else if (act === 'rest') run(g, 70);
+    else run(g, 1, { dodge: true });
+    expect(swingMarks(h), act).toBe(act === 'landing' ? 2 : 0);
+    run(g, 90);
+    expect(swingMarks(h)).toBe(0);
+  }
 });

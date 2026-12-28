@@ -1,6 +1,7 @@
 // 本体：固定刻みの更新、入力、描画・音・画面への受け渡し。規則は src/game にあり、ここは Game を動かして読むだけにする。
 import './style.css';
 import { Game } from './game/game';
+import { swingMarks } from './game/handling';
 import { canSave } from './game/save';
 import { NO_INTENT, type BuildKind, type Intent } from './game/types';
 import { STEP } from './core/ticks';
@@ -268,7 +269,7 @@ function buildMode(g: Game): View['ghost'] {
 // ───── 毎フレーム
 
 const pan = (x: number, y: number): number => { const p = renderer.toCss(x, y); return Math.max(-1, Math.min(1, ((p.x / innerWidth) * 2 - 1) * 1.1)); };
-let prev = 0, lightT = 0;
+let prev = 0, lightT = 0, marked = 0;
 function frame(now: number): void {
   requestAnimationFrame(frame);
   const real = Math.min(0.1, Math.max(0.001, (now - prev) / 1000)); prev = now;
@@ -302,6 +303,8 @@ export function tick(g: Game, real: number): void {
   if (g.plan?.day === g.day && !g.horde && !g.flags[`horde:${g.day}`] && g.time > HORDE_AT - 3 && saveT > 5) saveT = 1e9;
   if (saveT > (saveFailed ? 15 : 90)) record();
   const h = g.hero, moving = !pause;
+  const marks = pause || ui.building ? 0 : swingMarks(h);
+  if (marked !== marks) { marked = marks; canvas.dataset.swings = String(marks); }
   if (moving) smooth.apply(g, acc / STEP);
   // 狙う先へ少しだけ画面を寄せ、遠くの相手を見やすくする。
   const m = renderer.toWorld(input.mouseX, input.mouseY), dx = (m.x - h.x) * 0.1, dy = (m.y - h.y) * 0.1, l = Math.hypot(dx, dy), k = ui.building ? 0 : Math.min(1, 34 / (l || 1));

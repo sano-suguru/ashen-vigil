@@ -269,7 +269,7 @@ export class Ui {
     switch (id) {
       case 'move': return `${keyName(k.up)}${keyName(k.left)}${keyName(k.down)}${keyName(k.right)} で歩く`;
       case 'flask': return `${keyName(k.flask)} で薬を飲む`;
-      case 'attack': return '左ボタンを押している間、マウスの方へ攻撃し続ける';
+      case 'attack': return 'マウスで狙い、左長押しで三連撃。金の印が二つで次が三打目';
       case 'dodge': return `敵が構えたら ${keyName(k.dodge)} で回避。攻撃の途中でも出せる`;
       case 'shield': return 'マウスで盾を敵に向ける。後退中も正面からのダメージを25％減らす';
       case 'skill': {
@@ -1005,7 +1005,7 @@ export class Ui {
   reportRow = false;
   keys(back = ''): void {
     const s = this.host.settings;
-    this.show('keys', '操作', (b) => b.append(el('div', 'small', '左ボタン：攻撃　右ボタン：技 1　マウス：狙い'), el('div', 'keygrid scroll', ...ACTIONS.map((a) => btn([el('span', 'nm', a.name), el('span', 'kbd', this.waitKey === a.id ? '……' : keyName(s.keys[a.id]))], () => { this.waitKey = a.id; this.again(); }))), btn('初めに戻す', () => { resetKeys(s); saveSettings(s); this.again(); })), back ? { back } : {});
+    this.show('keys', '操作', (b) => b.append(el('div', 'small', 'マウスで狙う　左長押しで三連撃　金の印が二つで次が三打目　右で技 1'), el('div', 'keygrid scroll', ...ACTIONS.map((a) => btn([el('span', 'nm', a.name), el('span', 'kbd', this.waitKey === a.id ? '……' : keyName(s.keys[a.id]))], () => { this.waitKey = a.id; this.again(); }))), btn('初めに戻す', () => { resetKeys(s); saveSettings(s); this.again(); })), back ? { back } : {});
   }
   /** 題の画面など、外から組み立てる画面。 */
   custom(kind: string, title: string, draw: (b: HTMLElement) => void, o: { back?: string; stay?: boolean } = {}): void { this.show(kind, title, draw, o); }

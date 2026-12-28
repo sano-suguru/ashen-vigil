@@ -226,7 +226,7 @@ export class Game {
     for (const k of this.used) this.bins[k].length = 0;
     this.used.length = 0;
     const p = z.marks.get(at) ?? z.mark('in'), q = z.near(p.x, p.y, 6);
-    this.placeHero(q); h.act = null; h.buffer = null; h.vx = h.vy = h.wx = h.wy = 0; h.z = 0; h.stop = 0; h.ghost = 0.6;
+    this.placeHero(q); h.combo = h.comboT = 0; h.act = null; h.buffer = null; h.vx = h.vy = h.wx = h.wy = 0; h.z = 0; h.stop = 0; h.ghost = 0.6;
     h.statuses = { slow: 0, burn: 0, burnDps: 0, rot: 0, rotDps: 0, root: 0 };
     if (id === 'home') { this.deposit(); for (const b of this.structs) { delete b.aim; if (b.hp > 0) paintStruct(this, b, true); } h.hp = this.stats.hp; h.flasks = this.stats.flask; }
     this.populate();
@@ -781,6 +781,8 @@ export class Game {
     const h = this.hero;
     if (this.stats.poise >= 100 || (h.cds.stagger ?? 0) > 0) return;
     h.cds.stagger = 2.2;
+    // 振り始めに次の段を予約する。出せずに潰された攻撃は、続く一打の足掛かりにならない。
+    if (h.act?.kind === 'attack' && !h.act.fired) h.combo = h.comboT = 0;
     const dur = 0.42 * (1 - Math.min(0.6, this.stats.poise / 200));
     h.act = { kind: 'stagger', t: 0, hitAt: 0, fired: true, freeAt: dur, dur, dir: a + Math.PI, pose: 'hurt', step: 0, lunge: 0, lungeT: 0 };
     h.buffer = null; h.ghost = Math.max(h.ghost, dur + 0.25);
@@ -793,7 +795,7 @@ export class Game {
   }
   heroDown(f: Foe | null): void {
     const h = this.hero;
-    h.hp = 0; h.dead = 3; h.act = null; this.tally.deaths++; this.toggles = {}; h.wx = h.wy = 0;
+    h.hp = 0; h.dead = 3; h.combo = h.comboT = 0; h.act = null; this.tally.deaths++; this.toggles = {}; h.wx = h.wy = 0;
     const n = Object.values(this.bag).reduce((a, b) => a + b, 0);
     // 素材だけを、倒れた所に落とす。取りに戻る前にまた倒れたら、前の分は失われる。
     if (n && this.zone.id !== 'home') {

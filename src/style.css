@@ -42,6 +42,8 @@ html, body {
 }
 #app { position: fixed; inset: 0; }
 canvas.view { position: absolute; inset: 0; display: block; cursor: var(--crosshair); image-rendering: pixelated; }
+canvas.view[data-swings="1"] { cursor: var(--crosshair1); }
+canvas.view[data-swings="2"] { cursor: var(--crosshair2); }
 img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-block; }
 .small { color: var(--text-dim); }
 .parch .small { color: var(--ink-soft); }

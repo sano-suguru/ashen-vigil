@@ -12,6 +12,13 @@ export function strokeStep(a: Act): number {
   return !a.fired ? (a.t < a.hitAt * 0.54 ? 0 : 1) : after < 0.06 ? 2 : after < 0.119 ? 3 : after < 0.204 ? 4 : 5;
 }
 
+/** 通常攻撃で振り終えた回数。振りかぶりではまだ狙いを変えたり、回避で取り消したりできる。 */
+export function swingMarks(h: Hero): number {
+  const a = h.act;
+  if (a?.kind === 'attack' && !a.fired) return a.step;
+  return h.comboT > 0 ? h.combo : 0;
+}
+
 /** 守る方向、光を見ているか、実際の戦装束の向きに一つの答えを使う。 */
 export function heroFacing(h: Hero): number {
   const a=h.act;
