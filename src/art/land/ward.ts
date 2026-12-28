@@ -42,12 +42,13 @@ function scroll() {
   return m;
 }
 
-function physic() {
+function physic(drained = false) {
   const m = new VoxelModel(34, 22, 30);
   step(m, 1, 4, 30, 13, 9);
   for (const x of [2, 29]) m.box(x, 3, 0, x + 1, 6, 26, wood);
   for (const z of [14, 21]) {
     m.box(2, 2, z, 30, 8, z + 1, board);
+    if (drained) continue;
     for (const x of [6, 11, 16, 23, 26]) {
       const f = x > 23 ? leather : x % 2 ? grey : col(VERDI);
       m.cyl(x, 6, z + 2, z + 4, 1.6, f); m.cyl(x, 6, z + 5, z + 5, 0.8, f);
@@ -72,6 +73,51 @@ function crown() {
   }
   for (let i = 0; i < 5; i++) loop(m, 8 + i * 2, 15, 14 + i * 3, 2.4, iron);
   m.ell(29, 34, 0, 8, 5, 1.3, paper);
+  return m;
+}
+
+// 貨幣鋳造所の二つの机。領主の門を刻んだ試し打ちだけが、木の捺し型に立ててある。
+function pattern(missing: boolean) {
+  const m = new VoxelModel(37, 24, 30);
+  step(m, 2, 3, 32, 18, 10);
+  m.box(2, 3, 11, 34, 4, 13, dark);
+  m.box(11, 6, 11, 25, 10, 22, wood);
+  m.box(10, 6, 11, 26, 13, 12, iron);
+  m.box(10, 12, 11, 26, 13, 13, brass);
+  disc(m, [18, 10.5, 17], 5.6, [0, 1, 0], () => ink);
+  if (!missing) {
+    disc(m, [18, 11, 17], 5.25, [0, 1, 0], (_, __, d) => d > 0.8 ? 0xffda76 : gold);
+    for (const x of [15, 20]) m.box(x, 12, 15, x + 1, 12, 19, brass);
+    m.box(15, 12, 18, 21, 12, 19, 0x633b17);
+    m.put(18, 12, 17, 0x633b17);
+  }
+  for (let i = 0; i < 18; i++) {
+    const x = 5 + hh(i, 0, 27) * 26, y = 15 + hh(i, 0, 6) * 4;
+    m.cyl(x, y, 11, 11 + i % 3, 1.6, i % 7 ? brass : white);
+  }
+  for (const x of [6, 30]) m.cyl(x, 9, 11, 14 + (x % 5), 2.6, iron);
+  return m;
+}
+
+function countingBoard() {
+  const m = new VoxelModel(43, 27, 27);
+  step(m, 3, 3, 36, 21, 10);
+  m.box(4, 3, 11, 38, 23, 11, leather);
+  for (const x of [4, 25]) m.box(x, 4, 12, x + 1, 22, 16, wood);
+  for (const i of [0, 1, 2, 3]) {
+    const y = 6 + i * 5;
+    m.box(6, y, 14, 24, y, 14, iron);
+    for (let j = 0; j < 6; j++) {
+      const x = 7 + j * 2 + (j < i + 1 ? 0 : 6);
+      m.box(x, y - 1, 13, x, y + 1, 15, i % 2 ? brass : paper);
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    const x = 30 + i % 2 * 5, y = 7 + (i & 2) * 3;
+    for (let z = 12; z < 17 + i * 2; z++) m.cyl(x, y, z, z, 2.25, z % 2 ? brass : gold);
+  }
+  m.box(29, 17, 12, 37, 22, 12, paper);
+  m.cyl(33, 19, 13, 13, 2, red);
   return m;
 }
 
@@ -190,6 +236,7 @@ function codex(closed: boolean) {
 }
 
 export const CITY_OBJECTS = {
-  hides, scroll, physic, crown, die, slate, boiler, cradle, defaced,
+  blanks: () => pattern(false), cavity: () => pattern(true), counter: countingBoard,
+  hides, scroll, physic, drained: () => physic(true), crown, die, slate, boiler, cradle, defaced,
   codex: () => codex(false), sealed: () => codex(true),
 };

@@ -1,3 +1,4 @@
+import { LINEN_FRAMES, LINEN_START } from '../../world/land/cityset';
 import type { Game } from '../game';
 import type { Mech } from '../mechanisms';
 import { circle, inShape, line, type Shape } from '../combat';
@@ -172,7 +173,7 @@ export const CAPITAL: Record<string, Mech> = {
     tick(g) {
       if (flag(g, 'clean') || !at(g, 'c', 703)) return;
       const s = spot(g, 'linen' + movingSheet(g));
-      if (s.look) s.look[2] = Math.sin(g.tick * 0.061) * 0.41;
+      if (s.look) s.look[1] = LINEN_START + Math.floor(g.tick / 8) % LINEN_FRAMES;
       if (g.tick % 92 === 0) g.fx({ k: 'stain', x: s.x + 12, y: s.y + 8 });
     },
     use(g, s) {

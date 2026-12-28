@@ -14,6 +14,7 @@ export const REMNANT = {
   defaced: 69, codex: 70, sealed: 71,
   crowBell: 72, houndBell: 73, eweBell: 74, wolfBell: 75,
   crowRung: 76, houndRung: 77, eweRung: 78, wolfRung: 79,
-  coldBasket: 80, coldClay: 81, darkLamp: 82, innLamp: 83,
+  coldBasket: 80, coldClay: 81, darkLamp: 82, innLamp: 83, drained: 84,
+  blanks: 85, cavity: 86, counter: 87,
 } as const;
 export const REMNANT_N = Object.keys(REMNANT).length;

@@ -4,6 +4,7 @@ import { circle, hitFoe, kill, strike } from '../../src/game/combat';
 import { spotLook, spotShown, useSpot } from '../../src/game/spots';
 import { mechOf } from '../../src/game/mechanisms';
 import { at, dist, flag, mark, spot } from '../../src/game/paths/wayside';
+import { CITYSET, LINEN_FRAMES, LINEN_START } from '../../src/world/land/cityset';
 import { REMNANT } from '../../src/world/land/remnantset';
 import { NOTES } from '../../src/game/story';
 import { foe, run, act } from '../helpers/game';
@@ -440,9 +441,13 @@ test('施療院で薬は二重に取れない。空瓶を置くこともでき�
   const g = enter('hospice'); g.hero.flasks = 0;
   tap(g, 'give'); expect(flag(g, 'give')).toBe(0); expect(guard(g)).toBeUndefined();
   tap(g, 'take'); expect(g.hero.flasks).toBe(g.stats.flask); expect(guard(g)).toBeTruthy(); expect(hidden(g, 'give')).toBe(true);
+  expect(spotLook(g, spot(g, 'give'))?.[1]).toBe(CITYSET.cots);
+  expect(spotLook(g, spot(g, 'take'))?.[1]).toBe(REMNANT.drained);
   const h = enter('hospice'), n = h.hero.flasks;
   tap(h, 'give'); expect(h.hero.flasks).toBe(n - 1); expect(guard(h)).toBeUndefined();
   expect(flag(h, 'gift:pillow')).toBe(1);
+  expect(spotLook(h, spot(h, 'give'))?.[1]).toBe(CITYSET.tonic);
+  expect(spotLook(h, spot(h, 'take'))?.[1]).toBe(REMNANT.physic);
 });
 
 test('鐘の真下で戦うと番が起きるが、綱を先に断ち切れば起きない', () => {
@@ -451,6 +456,7 @@ test('鐘の真下で戦うと番が起きるが、綱を先に断ち切れば�
     if (cut) tap(g, 'mute');
     strike(g, circle(p.x, p.y, 45), { dmg: 10, type: 'blunt', basic: true });
     expect(!!guard(g)).toBe(!cut);
+    expect(spotLook(g, spot(g, 'mute'))?.[1]).toBe(cut ? CITYSET.cutRope : CITYSET.ropes);
   }
 });
 
@@ -483,11 +489,23 @@ test('習い字の家は昼には空。夜、奥の教室では斬撃を返し�
 test('揺れる白布は見た目と答えが一致し、他の白布を開けると洗い女が出る', () => {
   for (const right of [true, false]) {
     const g = enter('laundry'); here(g, 'c'); run(g, 15);
-    const lines = g.zone.spots.filter(s => s.id.startsWith('linen')), pair = lines.filter(s => s.look![2] !== 0);
+    const lines = g.zone.spots.filter(s => s.id.startsWith('linen')), pair = lines.filter(s => s.look![1] >= LINEN_START);
     expect(pair).toHaveLength(1);
-    tap(g, right ? pair[0].id : lines.find(q => !q.look![2])!.id);
+    const moving = pair[0], still = lines.find(q => q !== moving)!;
+    const frames = new Set<number>();
+    for (let i = 0; i < LINEN_FRAMES; i++) {
+      frames.add(spotLook(g, moving)![1]); run(g, 8);
+      expect(lines.every(q => q.look![2] === 0)).toBe(true);
+      expect(lines.filter(q => q.look![1] === CITYSET.sheets)).toHaveLength(4);
+    }
+    expect(frames.size).toBe(LINEN_FRAMES);
+    const lifted = right ? moving : still;
+    tap(g, lifted.id);
     expect(!!guard(g)).toBe(!right);
     expect(!!flag(g, 'clean')).toBe(right);
+    expect(spotLook(g, lifted)?.[1]).toBe(CITYSET.gathered);
+    if (right) expect(spotLook(g, still)?.[1]).toBe(CITYSET.sheets);
+    else expect(spotShown(g, moving)).toBe(true);
   }
 });
 

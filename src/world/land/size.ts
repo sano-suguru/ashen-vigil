@@ -9,6 +9,7 @@ import { HIGHSET as H } from './highset';
 const FULL = 2.5;
 const SIZE: Readonly<Record<string, Readonly<Record<number, number>>>> = {
   remnantset: {
+    [R.blanks]: 1.91, [R.cavity]: 1.91, [R.counter]: 1.85,
     [R.taut]: 1.41, [R.splitpin]: 1.41,
     [R.innLamp]: 1.78, [R.darkLamp]: 1.78,
     [R.crowBell]: 1.58, [R.houndBell]: 1.58, [R.eweBell]: 1.58, [R.wolfBell]: 1.58,
@@ -21,7 +22,7 @@ const SIZE: Readonly<Record<string, Readonly<Record<number, number>>>> = {
     [R.picker]: 1.97, [R.nailed]: 2.35, [R.balance]: 1.82, [R.sorting]: 1.96, [R.collars]: 2.03, [R.yoke]: 1.81, [R.comb]: 1.93,
     [R.eel]: 1.84, [R.boots]: 1.63, [R.kennel]: 1.9, [R.salt]: 1.9, [R.taper]: 1.86, [R.pelts]: 1.94,
     [R.keys]: 1.67, [R.folded]: 1.91, [R.bread]: 1.72, [R.clappers]: 1.96, [R.lasts]: 1.6, [R.compass]: 1.94,
-    [R.scroll]: 1.94, [R.physic]: 1.84, [R.die]: 2.13, [R.slate]: 1.95, [R.boiler]: 1.9, [R.cradle]: 1.82,
+    [R.scroll]: 1.94, [R.physic]: 1.84, [R.drained]: 1.84, [R.die]: 2.13, [R.slate]: 1.95, [R.boiler]: 1.9, [R.cradle]: 1.82,
     [R.grindstone]: 1.78, [R.crossbar]: 1.97, [R.shroud]: 1.72, [R.shoeing]: 1.76, [R.lift]: 2.06, [R.hatch]: 2.23, [R.trough]: 1.97,
     [R.spigot]: 1.93, [R.pail]: 2.01, [R.roll]: 1.69, [R.calendar]: 1.9, [R.leash]: 1.78, [R.screen]: 1.94, [R.bolt]: 1.85, [R.bare]: 1.78, [R.greatblade]: 1.78,
   },

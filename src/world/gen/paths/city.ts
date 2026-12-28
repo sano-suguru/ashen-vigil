@@ -79,12 +79,16 @@ export const STREETS: Record<string, Plan> = {
     links: [['in', 'a', 58], ['a', 'b', 53, 0], ['a', 'd', 51, 0], ['b', 'y', 41], ['b', 'c', 76, 0], ['d', 'c', 56, 0], ['y', 'c', 34, 0], ['d', 'z', 42], ['c', 'z', 39, 0]],
     bands: [['d', 3], ['y', 2]], notes: ['b', 'z'], coffers: [['y', 2], ['z', 3]], spare: ['a', 'b', 'c', 'd', 'z'], wake: 'fever', holder: 'b',
     set(s) {
-      s.rows('b', 'a', c('cots'), 6, 155, 116);
+      // 薬棚と六番の枕も二列の中に入れる。ほかの寝台の前へ重ねると二つの枕が重なり、手が届かない。
+      for (const y of [-1, 1]) for (const i of [-5, -3, -1, 1, 3, 5]) {
+        if (y < 0 && Math.abs(i) === 3) continue;
+        s.set(c('cots'), s.at('b', i * 77, y * 116), y > 0 ? Math.PI : 0);
+      }
       s.rows('z', 'a', c('wrapped'), 3, 95, 149);
       s.rows('d', 'a', c('dole'), 3, 187, 123);
       s.set(c('litter'), s.at('a', 109, 51)); s.set(c('confess'), s.at('a', -47, -116));
-      s.action('give', s.at('b', 200, 53), '六番の枕に薬を置く　薬瓶1本', c('cots'), { unless: 'take' });
-      s.action('take', s.at('b', -164, -54), '薬棚を開ける　薬を補う', remnant('physic'), { unless: 'give' });
+      s.action('give', s.at('b', 231, -96), '六番の枕に薬を置く　薬瓶1本', c('cots'), { unless: 'take', after: c('tonic'), other: true });
+      s.action('take', s.at('b', -231, -96), '薬棚を開ける　薬を補う', remnant('physic'), { unless: 'give', after: remnant('drained'), other: true });
       s.set(remnant('physic'), s.at('c', -94, -11), -0.85);
       s.set(c('cots'), s.at('c', -72, -86), 0.48);
       s.rows('c', 'z', post, 4, 118, 213); s.set(c('basin'), s.at('c', 0, 117));
@@ -101,7 +105,7 @@ export const STREETS: Record<string, Plan> = {
       s.set(remnant('crown'), s.at('c', 9, -99));
       s.light(s.at('c', 9, -99), 168, [0.96, 0.68, 0.3], 49);
       s.mark('silk', s.at('c', -97, 54));
-      s.action('mute', s.at('c', -97, 54), '残る一本を断つ', c('ropes'), { unless: 'toll' });
+      s.action('mute', s.at('c', -97, 54), '残る一本を断つ', c('ropes'), { unless: 'toll', after: c('cutRope'), other: true });
       s.light(s.at('c'), 370, [0.74, 0.76, 0.68], 105);
       s.set(c('ropes'), s.at('y')); s.set(c('votives'), s.at('d', 35, -58));
       s.wake('b', 'toll', 0); s.wake('y', 'toll', 1);
@@ -123,9 +127,13 @@ export const STREETS: Record<string, Plan> = {
         s.mark('die' + i, p); s.light(p, 139, [0.87, 0.61, 0.24], 69);
         s.scatter(relic('helm'), p);
       }
-      s.well(s.at('y')); s.action('blank', 'a', '試し打ちを拾う', c('lotbox'));
-      s.action('pay', 'z', '硬貨を裏返す', c('baggage'), { when: 'blank' });
-      s.set(c('dole'), s.at('z', 63, 92));
+      s.well(s.at('y'));
+      // 試し打ちと勘定台には天窓。灯りの列が奥の型打ちへ続く。
+      const blank = s.action('blank', 'a', '試し打ちを拾う', remnant('blanks'), { after: remnant('cavity') });
+      const pay = s.action('pay', 'z', '硬貨を裏返す', remnant('counter'), { when: 'blank', before: true, after: true });
+      s.light({ x: blank.x + 12, y: blank.y + 32 }, 175, [1, 0.85, 0.64], 62);
+      s.well({ x: pay.x - 15, y: pay.y + 30 }, 162);
+      s.set(c('dole'), s.at('z', 0, -112));
     },
   },
   schoolhouse: {
@@ -158,7 +166,7 @@ export const STREETS: Record<string, Plan> = {
       s.rows('b', 'a', c('vats'), 3, 111, 142); s.set(c('skiff'), s.at('a', -74, 53));
       for (let i = 0; i < 5; i++) {
         const p = s.at('c', (i - 2) * 167, i % 2 === 0 ? -94 : 94);
-        s.action('linen' + i, p, '白布をめくる', c('sheets'), { unless: 'clean' });
+        s.action('linen' + i, p, '白布をめくる', c('sheets'), { unless: 'clean', after: c('gathered'), other: true });
         s.scatter(relic('blackwater'), s.at('c', (i - 2) * 167, 18));
       }
       s.rows('d', 'y', c('wrapped'), 2, 106, 112);
@@ -176,7 +184,7 @@ export const STREETS: Record<string, Plan> = {
       s.rows('c', 'a', c('coffins'), 4, 104, 205); s.earth('c', G_GRAVE);
       s.set(remnant('cradle'), s.at('c', 87, -53), -0.12);
       s.scatter(relic('flowers'), s.at('c', 66, -36));
-      s.action('measure', 'c', '自分の寸法に縄を切る', c('queue'));
+      s.action('measure', 'c', '自分の寸法に縄を切る', c('queue'), { after: true });
       s.set(c('litter'), s.at('z', -168, 60)); s.set(c('banner'), s.at('z', 204, -54));
       s.set(c('coffins'), s.at('z', 247, -7));
       s.mark('hole', s.at('z', 134, 0));
