@@ -2,6 +2,7 @@
 // 環境音（風・雨・雷・遠くの鐘・夜のうめき・夜の重いうねり）と効果音を扱う。音楽は music.ts。
 // 鳴らせる前（ブラウザが許すまで・AudioContext が無い環境）は、すべての呼び出しが何もしない。
 
+import { buildingSound, reflection, type Nearby, type Room, type Source } from './air';
 import type { Sole } from './tread';
 import { DUSK_LEAD, Music, type MusicState } from './music';
 import { GROAN_FAR, pickGroan, type Approacher, type GroanSource, type WaterSound } from './sources';
@@ -17,6 +18,9 @@ export interface AmbientState {
   windMul?: number;
   /** 主人公のいる土地の種類（world/terrain の B_*）。土地ごとの環境音に使う。 */
   biome?: number;
+  /** 風雨とは別に、建物の内側から聞こえる音と、まだそこにある物の位置。 */
+  room?: Room;
+  source?: Nearby;
   /** 冬か（凍えた静けさ）。 */
   winter?: boolean;
   /** 夜明けの合唱の強さ 0..1（夜が明けた時に 1、1 分かけて 0）。 */
@@ -184,6 +188,11 @@ export class AudioEngine {
   private master: GainNode | null = null;
   private sfxBus: GainNode | null = null;
   private hearing?: BiquadFilterNode;
+  private inside: GainNode | null = null;
+  private room?: Room;
+  private source?: Source;
+  private roomTimer = 0;
+  private sourceTimer = 0;
   private ambBus: GainNode | null = null; // 一時停止フェード
   private ambMuffle: BiquadFilterNode | null = null; // 屋内のこもり
   private musicWetMuffle: BiquadFilterNode | null = null; // 音楽の残響の送りも同じようにこもらせる
@@ -348,6 +357,9 @@ export class AudioEngine {
 
     this.sfxBus = ctx.createGain();
     this.sfxBus.connect(this.master);
+    // 地下で風雨がこもっても、室内の木・紙・石の音はこもらせない。
+    this.inside = ctx.createGain();
+    this.inside.connect(this.master);
 
     this.ambMuffle = ctx.createBiquadFilter();
     this.ambMuffle.type = 'lowpass';
@@ -668,6 +680,7 @@ export class AudioEngine {
     const muffle = state.indoors ? 550 : weather === 'fog' ? 2600 : weather === 'snow' ? 6000 : 18000;
     this.ambMuffle!.frequency.setTargetAtTime(muffle, t, 0.8);
     this.musicWetMuffle!.frequency.setTargetAtTime(muffle, t, 0.8);
+    this.inside!.gain.setTargetAtTime(state.paused ? 0 : 1 - threat * 0.84, t, 0.14);
     if (state.paused) return;
 
     // 突風のランダムウォーク
@@ -737,7 +750,9 @@ export class AudioEngine {
     this.waves(dt, threat);
     this.dawn = clamp(Number(state.dawn) || 0, 0, 1);
     if (this.activeVoices >= MAX_VOICES) return;
-    if (!state.indoors) this.landAmbience(dt, state.biome ?? -1, night, weather, !!state.winter);
+    this.buildings(state, dt, threat);
+    // 通りや大聖堂にも雨だれは落ちるが、農地の雲雀は入ってこない。
+    if (!state.indoors) this.landAmbience(dt, state.room ? -1 : state.biome ?? -1, night, weather, !!state.winter);
 
     // 嵐の雷
     if (weather === 'storm') {
@@ -780,6 +795,31 @@ export class AudioEngine {
         }
       }
     }
+  }
+
+  private buildings({ room, source, calm }: AmbientState, dt: number, threat: number): void {
+    if (room !== this.room) {
+      this.room = room;
+      this.roomTimer = rand(2.6, 5.8);
+    }
+    if (source?.kind !== this.source) {
+      this.source = source?.kind;
+      this.sourceTimer = rand(0.23, 0.73);
+    }
+    if (calm || threat > 0.54) return;
+    if (source && (this.sourceTimer -= dt) <= 0) {
+      this.sourceTimer = rand(4.1, 7.3);
+      this.detail(source.kind, source.pan, source.volume, 0.21);
+      this.roomTimer = Math.max(this.roomTimer, 1.7);
+    } else if (room && (this.roomTimer -= dt) <= 0) {
+      this.roomTimer = rand(8.4, 18.2);
+      this.detail(room, rand(-0.78, 0.78), rand(0.075, 0.12), 0.09 + reflection[room]);
+    }
+  }
+
+  private detail(kind: Room | Source, pan: number, volume: number, echo: number): void {
+    const v = this.voice(this.inside!, { pan, volume }, echo);
+    buildingSound(kind, p => this.noise(v, p, p.dur >= 0.17), p => this.tone(v, p));
   }
 
   /** 鳥と虫の波を進め、脅威で虫を黙らせる。 */
@@ -968,7 +1008,8 @@ export class AudioEngine {
     const o: PlayOpts = { volume: vol, pan: opts.pan };
     const r = rand(0.94, 1.06); // 毎回わずかに音程を変える
     const bus = this.sfxBus!;
-    const rv = (x: number): number => Math.min(1, x + farness * 0.5);
+    const wall = this.room && !name.startsWith('ui_') ? reflection[this.room] : 0;
+    const rv = (x: number): number => Math.min(1, x + farness * 0.5 + (1 - x) * wall);
 
     switch (name) {
       case 'swing': {
@@ -2373,7 +2414,7 @@ export class AudioEngine {
   }
 
   /** 減衰エンベロープ付きゲインを作る */
-  private env(v: Voice, start: number, attack: number, dur: number, peak: number): GainNode {
+  private env(v: Voice, start: number, attack: number, dur: number, peak: number, sustained = false): GainNode {
     const ctx = this.ctx!;
     const g = ctx.createGain();
     const t0 = v.t + start;
@@ -2382,7 +2423,11 @@ export class AudioEngine {
     // GainNode の初期値 1 がその一粒に掛かると、小さな足音にも鋭いクリックが混じる。
     g.gain.value = EPS;
     g.gain.setValueAtTime(EPS, t0);
-    g.gain.exponentialRampToValueAtTime(Math.max(EPS * 2, peak), t0 + a);
+    if (sustained) {
+      // 柱の軋みや水の唸りには、打音の後にすぐ消えず、荷重が抜けるまで響く胴がある。
+      g.gain.linearRampToValueAtTime(peak * 0.62, t0 + a);
+      g.gain.exponentialRampToValueAtTime(peak * 0.13, t0 + a + (dur - a) * 0.59);
+    } else g.gain.exponentialRampToValueAtTime(Math.max(EPS * 2, peak), t0 + a);
     g.gain.exponentialRampToValueAtTime(EPS, t0 + dur);
     g.connect(v.input);
     v.nodes.push(g);
@@ -2404,6 +2449,7 @@ export class AudioEngine {
       attack: number;
       brown?: boolean;
     },
+    sustained = false,
   ): void {
     const ctx = this.ctx!;
     const start = p.start ?? 0;
@@ -2423,7 +2469,7 @@ export class AudioEngine {
         f.frequency.exponentialRampToValueAtTime(Math.max(20, p.f1), t0 + p.dur);
       }
     }
-    const g = this.env(v, start, p.attack, p.dur, p.gain);
+    const g = this.env(v, start, p.attack, p.dur, p.gain, sustained);
     src.connect(f);
     f.connect(g);
     src.start(t0, Math.random() * 1.5);

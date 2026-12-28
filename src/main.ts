@@ -1,5 +1,6 @@
 // 本体：固定刻みの更新、入力、描画・音・画面への受け渡し。規則は src/game にあり、ここは Game を動かして読むだけにする。
 import './style.css';
+import { regionOf } from './game/rewards';
 import { Game } from './game/game';
 import { swingMarks } from './game/handling';
 import { canSave } from './game/save';
@@ -12,6 +13,7 @@ import { BUILDS } from './game/builds';
 import { build, cannotBuild, moveStructure, onTop, scrap } from './game/base';
 import { snapWall } from './game/snap';
 import { Renderer, type View } from './render/renderer';
+import { chamber, nearby } from './audio/air';
 import { AudioEngine } from './audio/audio';
 import { Boots } from './audio/tread';
 import { Cues } from './audio/cues';
@@ -333,6 +335,7 @@ function sound(g: Game, dt: number): void {
   lightT -= dt;
   const undead: Undead[] = g.foes.filter((f) => !f.hidden && f.state !== 'dead').map((f) => ({ id: f.id, kind: f.kind, x: f.x, y: f.y, heading: f.heading, moving: f.moving, deadT: 0, lurk: f.state === 'sleep' && dk < 0.5 }));
   audio.update({
+    room: chamber(z, regionOf(z.id) === 'city'), source: nearby(g, pan),
     ...(g.mechState.squall ? { windMul: 1 + g.mechState.squall * 2.8 } : {}),
     earsCovered: z.id === 'abbeymid' && !!g.flags['abbeymid/wax'] && !g.flags['abbeymid/bare'],
     night: z.indoor ? 0.6 : dk, weather: renderer.weather, biome: z.terrain.biome[z.cellOf(h.x, h.y)], winter: z.snow > 0, dawn: Math.max(0, 1 - g.time / 60), dayT: g.time, dayLen: DUSK, calm: h.dead > 0,
