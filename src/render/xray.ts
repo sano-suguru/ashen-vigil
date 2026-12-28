@@ -13,6 +13,12 @@ const EDGE_HERO = 0.9, EDGE = 0.4, PLATE = 0.62, BODY = 0.8, NIGHT_DIM = 0.45, F
 
 interface Fig { src: Tile; tint: string; hero: boolean; alpha: number; lean: number; by: number; x0: number; y0: number; x1: number; y1: number; hit: boolean; /** 隠れた割合の目安。 */ hid: number; /** 手前の体に隠れた割合の目安。 */ hidBy: number; bury: number[] | null; owner: object | null }
 interface Occ { b: Baked; x0: number; y0: number; x1: number; y1: number; upto: number; lean: number; by: number; cut: number[] | null }
+interface Patch {
+  p: Fig; occ: Occ[]; alpha: number;
+  ox: number; oy: number; w: number; h: number; u: number; v: number;
+}
+// 大群でも透かし用の画像を人数分抱えない。1024 四方を超える時は前から描いて使い直す。
+const SIDE = 1024;
 export interface Part { src: Tile; dx: number; dy: number; dw: number; dh: number; lean: number; by: number }
 
 const sprites = new WeakMap<Tile, Map<string, Tile>>();
@@ -111,35 +117,55 @@ export class Xray {
     const { figs, occs } = this;
     this.veiled.clear(); for (const p of figs) if (p.hid > 0.4 && p.owner) this.veiled.add(p.owner);
     const night = 1 - NIGHT_DIM * dk;
+    const batch: Patch[] = [];
+    let u = 0, v = 0, width = 0, height = 0;
+    const flush = () => {
+      if (!batch.length) return;
+      this.sheet(o, batch, width, height);
+      u = v = width = height = batch.length = 0;
+    };
     if (occs.length || figs.some((p) => p.bury)) figs.forEach((p, i) => {
       if (!p.hit) return;
       const ox = Math.floor(p.x0), oy = Math.floor(p.y0), W = Math.ceil(p.x1) - ox, H = Math.ceil(p.y1) - oy;
       if (ox + W < 0 || oy + H < 0 || ox > o.canvas.width || oy > o.canvas.height) return;
-      const tmp = this.post.scratch('xray', W, H), x = this.post.work;
-      x.begin(tmp);
-      if (p.lean) x.transform(1, 0, p.lean, 1, p.lean * (oy - p.by), 0);
-      let any = false;
+      const alpha = (p.hero ? 1 : night) * p.alpha * (p.hero && !p.bury ? Math.min(1, Math.max(0, (p.hid - 0.35) / 0.35)) : 1);
+      if (!alpha) return;
+      const occ: Occ[] = [];
       for (const q of occs) {
         const top = q.lean * (q.by - q.y0);
         if (q.upto <= i || q.x0 + Math.min(0, top) >= p.x1 || q.x1 + Math.max(0, top) <= p.x0 || q.y0 >= p.y1 || q.y1 <= p.y0) continue;
+        occ.push(q);
+      }
+      if (!p.bury && !occ.length) return;
+      if (!p.bury && !occ.some(q => q.cut) && W <= SIDE && H <= SIDE) {
+        if (u + W > SIDE) { u = 0; v = height; }
+        if (v + H > SIDE) flush();
+        batch.push({ p, occ, alpha, ox, oy, w: W, h: H, u, v });
+        u += W; width = Math.max(width, u); height = Math.max(height, v + H);
+        return;
+      }
+      // 足元を斜面が横切る所では地形の切り口を個別に抜く。重なり順を保つため、奥の分は先に送る。
+      flush();
+      const tmp = this.post.scratch('xray', W, H), x = this.post.work;
+      x.begin(tmp);
+      if (p.lean) x.transform(1, 0, p.lean, 1, p.lean * (oy - p.by), 0);
+      for (const q of occ) {
         if (q.cut) { x.save(); x.clip(edgeRegion(q.cut, -1e5, -ox, -oy)); }
         if (q.lean) { x.save(); x.transform(1, 0, -q.lean, 1, q.lean * (q.by - oy), 0); }
         q.b.color.draw(x, q.b.sx, q.b.sy, q.b.sw, q.b.sh, q.x0 - ox, q.y0 - oy, q.x1 - q.x0, q.y1 - q.y0);
         if (q.lean) x.restore();
         if (q.cut) x.restore();
-        any = true;
       }
-      if (p.bury) { x.fillStyle = '#000'; x.fill(edgeRegion(p.bury, 1e5, -ox, -oy)); any = true; }
-      if (!any) return;
+      if (p.bury) { x.fillStyle = '#000'; x.fill(edgeRegion(p.bury, 1e5, -ox, -oy)); }
       if (p.lean) x.setTransform(1, 0, 0, 1, 0, 0);
       x.globalCompositeOperation = 'source-in';
       outline(p.src, p.tint, p.hero).draw(x, p.x0 - ox, p.y0 - oy, p.x1 - p.x0, p.y1 - p.y0);
       x.globalCompositeOperation = 'source-over';
-      // 主人公は手前の物を抜いて姿が見えている。足元や肩が少し掛かっただけの時まで縁を引くと、水色の切れ端が浮いて見える。
-      o.globalAlpha = (p.hero ? 1 : night) * p.alpha * (p.hero && !p.bury ? Math.min(1, Math.max(0, (p.hid - 0.35) / 0.35)) : 1);
+      o.globalAlpha = alpha;
       x.flush();
-      this.overlay(o, tmp.tex, p, ox, oy, W, H);
+      this.overlay(o, tmp.tex, p, ox, oy, W, H); o.flush();
     });
+    flush();
     // 障害物越しの敵で主人公を再び覆わないよう、人同士の重なりは最後に扱う。
     const p = this.hero;
     if (p) {
@@ -150,12 +176,38 @@ export class Xray {
     o.globalAlpha = 1;
   }
 
-  // 被弾時には足を軸に体が反る。抜き型に逆の傾きを掛けておき、実際の姿と同じだけ傾けて重ねる。
-  private overlay(o: Scene, tex: WebGLTexture, p: Fig, x: number, y: number, w: number, h: number): void {
-    if (p.lean) { o.save(); o.transform(1, 0, -p.lean, 1, p.lean * p.by, 0); }
-    o.image(tex, 0, 0, w, h, x, y, w, h);
-    if (p.lean) o.restore();
+  /** 手前の物だけでマスクを作り、全員の輪郭を一度に抜いてから、奥の人から順に戻す。 */
+  private sheet(o: Scene, batch: Patch[], width: number, height: number): void {
+    const tmp = this.post.scratch('xray-sheet', width, height), x = this.post.work;
+    x.begin(tmp);
+    for (const { p, occ, ox, oy, w, h, u, v } of batch) {
+      for (const q of occ) {
+        const b = q.b;
+        // 足を支点にした被弾時の反りを戻し、木は風で動いた分だけ傾ける。
+        const shift = p.lean * (oy - p.by) + q.lean * (q.by - oy);
+        x.setTransform(1, 0, p.lean - q.lean, 1, shift, 0);
+        x.silhouette(b.color.gpu!.tex!, b.sx, b.sy, b.sw, b.sh,
+          q.x0 - ox, q.y0 - oy, q.x1 - q.x0, q.y1 - q.y0, u, v, w, h);
+      }
+    }
+    x.globalCompositeOperation = 'source-in';
+    for (const { p, ox, oy, u, v } of batch) {
+      x.setTransform(1, 0, 0, 1, u, v);
+      outline(p.src, p.tint, p.hero).draw(x, p.x0 - ox, p.y0 - oy, p.x1 - p.x0, p.y1 - p.y0);
+    }
+    x.globalCompositeOperation = 'source-over';
+    for (const { p, ox, oy, w, h, u, v, alpha } of batch) {
+      o.globalAlpha = alpha;
+      this.overlay(o, tmp.tex, p, ox, oy, w, h, u, v);
+    }
     o.flush();
+  }
+
+  // 被弾時には足を軸に体が反る。抜き型に逆の傾きを掛けておき、実際の姿と同じだけ傾けて重ねる。
+  private overlay(o: Scene, tex: WebGLTexture, p: Fig, x: number, y: number, w: number, h: number, u = 0, v = 0): void {
+    if (p.lean) { o.save(); o.transform(1, 0, -p.lean, 1, p.lean * p.by, 0); }
+    o.image(tex, u, v, w, h, x, y, w, h);
+    if (p.lean) o.restore();
   }
 
   /** 手前の体に覆われた所は姿を、背後の敵に溶け込む所は縁だけを出す。空いた床に縁を残さない。 */
@@ -179,7 +231,7 @@ export class Xray {
     x.globalCompositeOperation = 'source-over';
     x.flush();
     o.globalAlpha = p.alpha * opacity;
-    this.overlay(o, tmp.tex, p, ox, oy, W, H);
+    this.overlay(o, tmp.tex, p, ox, oy, W, H); o.flush();
   }
 
   covers(dx: number, dy: number, dw: number, dh: number, lean: number, by: number): boolean {

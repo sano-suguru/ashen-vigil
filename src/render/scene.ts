@@ -36,7 +36,14 @@ const VS = `
     rect = box; src = part; col = tint; axes = basis; info = param;
     vec2 p = box.xy + corner * box.zw;
     if (param.w == 1. || param.w == 2. || param.w == 11.) p = mix(floor(box.xy), ceil(box.xy + box.zw), corner);
-    gl_Position = vec4(((mat2(basis) * p + param.xy) * 2. / size - 1.) * vec2(1., flip), 0., 1.);
+    // 透ける人物ごとの小さな枠。傾いた木も、枠の上端と下端で必要な幅だけ描く。
+    vec2 offset = vec2(0.);
+    if (param.w < 0.) {
+      float top = param.x, bottom = top + basis.z * tint.w;
+      p = clamp(p, vec2(-max(top, bottom), 0.), vec2(tint.z - min(top, bottom), tint.w));
+      offset = tint.xy;
+    }
+    gl_Position = vec4(((mat2(basis) * p + param.xy + offset) * 2. / size - 1.) * vec2(1., flip), 0., 1.);
   }`;
 
 // 法線と人物のフラグは、切り抜きの有無で色が変わらないよう同じ式で作る。
@@ -51,7 +58,7 @@ export function figureShader(): string {
   }`;
 }
 
-// 描き方は info.w で渡す。0 は元画像、1 と 2 は四角と楕円、3 は雲、4 は影、5 は色替え。
+// 描き方は info.w で渡す。-1 は物陰の型取り、0 は元画像、1 と 2 は四角と楕円、3 は雲、4 は影、5 は色替え。
 // 6 は建物の面、7〜10 は人物の面（6 に layers の MARK を加える）、11 は輪郭の切り抜き、12 は文字。
 const fragment = () => `
   precision highp float;
@@ -75,6 +82,11 @@ const fragment = () => `
   void main() {
     vec2 q = gl_FragCoord.xy;
     if (flip < 0.) q.y = size.y - q.y;
+    if (info.w < 0.) {
+      q -= col.xy;
+      // 傾きではみ出た分で隣の人物まで隠さない。
+      if (q.x < 0. || q.x >= col.z) { color = vec4(0.); return; }
+    }
     vec2 d = inverse(mat2(axes)) * (q - info.xy) - rect.xy;
     int mode = int(info.w);
     // 法線は傾きだけを戻す。境界の計算順を切り抜きのある場合と揃える。
@@ -108,7 +120,7 @@ const fragment = () => `
         color = vec4(glow, 1.) * v.a;
         return;
       }
-      color = v * col;
+      color = mode < 0 ? vec4(v.a) : v * col;
       if (mode == 5) color.rgb = min(color.rgb, vec3(color.a));
     }
     if (masked) color *= texelFetch(mask, ivec2(q - maskOrigin), 0).r;
@@ -325,6 +337,12 @@ export class Scene {
     if (mode === 3) this.flush();
   }
 
+  /** 色を使わない物陰の型だけ、色の欄に描き先の小さい枠を渡す。 */
+  silhouette(tex: WebGLTexture, sx: number, sy: number, sw: number, sh: number, x: number, y: number,
+             w: number, h: number, u: number, v: number, width: number, height: number): void {
+    this.quad(tex, sx, sy, sw, sh, x, y, w, h, -1, [u, v, width, height]);
+  }
+
   glyph(tex: WebGLTexture, sx: number, sy: number, w: number, h: number, x: number, y: number): void {
     this.quad(tex, sx, sy, w, h, x, y, w, h, 12, this.ink);
   }
@@ -349,7 +367,7 @@ export class Scene {
     v[i++] = x; v[i++] = y; v[i++] = w; v[i++] = h;
     v[i++] = sx; v[i++] = sy; v[i++] = sw; v[i++] = sh;
     const a = color[3] * this.globalAlpha;
-    const k = mode === 1 || mode === 2 ? 1 : a;
+    const k = mode < 0 || mode === 1 || mode === 2 ? 1 : a;
     v[i++] = color[0] * k; v[i++] = color[1] * k; v[i++] = color[2] * k; v[i++] = a;
     v[i++] = m.a; v[i++] = m.b; v[i++] = m.c; v[i++] = m.d;
     v[i++] = m.e; v[i++] = m.f; v[i++] = id; v[i++] = mode;
