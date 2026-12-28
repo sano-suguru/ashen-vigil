@@ -164,14 +164,19 @@ test('聖都の水槽では排水口に敵も寄る。柱の陰には流れが�
   expect(g.hero.wet).toBeGreaterThan(0.6);
   const blocked = g.zone.nav.slice();
   // 排水中に用意した絵を使っても、終わった後で初めて描く時と同じ床になる。
+  const surface = new Uint8ClampedArray(CHUNK * CHUNK * 4);
   const floor = (preview: boolean) => {
     const out = new Uint8ClampedArray(CHUNK * CHUNK * 4);
     const q = new ChunkBake(g.zone, Math.floor(p.x / CHUNK), Math.floor(p.y / CHUNK), out, { step: 0, warm: [], shade: [] }, preview ? g.zone.drying : undefined);
-    for (let j = 0; j < CHUNK; j++) q.row(j);
+    for (let j = 0; j < CHUNK; j++) {
+      q.row(j);
+      if (preview) q.inundate(j, surface);
+    }
     return out;
   };
   const water = floor(false), bed = floor(true);
   expect(bed.some((v, i) => v !== water[i])).toBe(true);
+  expect(surface.every((v, i) => v === water[i])).toBe(true);
   run(g, 240);
   expect(g.zone.drying).toBeUndefined();
   expect(floor(false).every((v, i) => v === bed[i])).toBe(true);
@@ -187,6 +192,22 @@ test('聖都の水槽では排水口に敵も寄る。柱の陰には流れが�
     const chest = g.zone.spots.find(s => s.when === 'bottom')!;
     expect(spotShown(g, chest)).toBe(true);
     expect(dist(chest, p)).toBeLessThan(84);
+  }
+});
+
+test('鎖を引いてから歩いて水流を抜けられる。最後まで残るなら内側の波に回避を合わせる', () => {
+  for (const [wait, roll] of [[0, false], [240, true], [240, false]] as const) {
+    const g = enter('cistern');
+    g.foes = []; g.level = 28; g.refresh(); g.hero.hp = g.stats.hp;
+    const s = spot(g, 'waste');
+    g.placeHero(s); useSpot(g, s);
+    const max = g.hero.hp;
+    // 排水口を横切る経路。水流に沿って楽に抜ける向きだけで試さない。
+    run(g, 348, i => ({ mx: 0, my: i < wait ? 0 : 1, dodge: roll && i === wait, ax: s.x, ay: s.y + 1000 }));
+    if (wait && !roll) expect(g.hero.hp).toBeLessThan(max);
+    else expect(g.hero.hp).toBe(max);
+    expect(g.hero.dead).toBe(0);
+    expect(flag(g, 'bottom')).toBe(1);
   }
 });
 

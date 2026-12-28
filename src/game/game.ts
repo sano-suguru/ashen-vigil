@@ -185,7 +185,7 @@ export class Game {
   /** 仕掛けの途中の様子（時間・波の数など。区画を出ると消える）。 */
   mechState: Record<string, number> = {};
   /** 走る荷車や流れる足場など、地形の中で位置の変わる物。 */
-  movingProps: { x: number; y: number; z?: number; kind: string; v: number; dir: number }[] = [];
+  movingProps: { x: number; y: number; z?: number; kind: string; v: number; dir: number; carried?: boolean }[] = [];
   /** 頼まれた相手を立たせた時の zoneStamp。倒れて起き上がるまでの間に、もう一人立たせない。 */
   readonly errands = new Map<string, Errand>();
   readonly stood: Record<string, number> = {};

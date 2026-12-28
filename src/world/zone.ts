@@ -105,7 +105,7 @@ export class Zone {
   /** 描き直す地面の範囲（描画が読んで空にする）。 */
   readonly groundDirty: GroundChange[] = [];
   /** 排水が済むまでの間だけ持つ、次に露出する床。移動と水深の判定は最後まで元の床を使う。 */
-  drying?: { area: GroundChange; ground: Zone['ground']; edge: WaterField['edge']; running?: boolean };
+  drying?: { area: GroundChange; ground: Zone['ground']; edge: WaterField['edge'] };
   /** 塞いだマスが変わるたびに増える（道を引き直す合図）。 */
   navStamp = 0;
 

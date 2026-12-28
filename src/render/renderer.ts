@@ -408,7 +408,13 @@ export class Renderer {
       } });
     }
     for (const p of z.pots) if (inView(view, p.x, p.y, 20)) this.pushModel(out, p.kind as ModelName, p.variant, p.x, p.y, p.rot ?? 0, 1, 0, hk, prefetch);
-    for (const p of g.movingProps) if (inView(view, p.x, p.y, 95)) this.pushModel(out, p.kind as ModelName, p.v, p.x, p.y, p.dir, propScale(p.kind, p.v), 0, hk, prefetch, 0, p.z ?? 0);
+    for (const p of g.movingProps) if (inView(view, p.x, p.y, 95)) {
+      const name = p.kind as ModelName, scale = propScale(p.kind, p.v);
+      // 背負っている物は戦装束と同じ。主人公を隠す壁として透かしたり、足元にもう一つ影を置いたりしない。
+      if (p.carried) out.push({ key: cam.flatY(p.x, p.y), draw: () =>
+        this.model(name, p.v, p.x, p.y, p.dir + cam.angle, 0, 1, scale, 1, false, 0, p.z ?? 0, true) });
+      else this.pushModel(out, name, p.v, p.x, p.y, p.dir, scale, 0, hk, prefetch, 0, p.z ?? 0);
+    }
     this.collectSpots(g, view, out, hk, v);
     if (z.id === 'home') for (const b of g.structs) if (inView(view, b.x, b.y, 170)) this.pushStruct(out, b, hk, v.time);
     if (v.ghost) { const q = v.ghost, d = BUILDS[q.kind]; out.push({ key: cam.flatY(q.x, q.y), draw: () => { this.normals = false; this.model(this.structModel(q.kind), d.variant, q.x, q.y, cam.angle + q.rot - (q.kind === 'ballista' ? Math.PI / 2 : 0), 0, 1, propScale(d.model), q.ok ? 0.75 : 0.35); this.normals = true; } }); }
@@ -667,12 +673,12 @@ export class Renderer {
 
   // ───── 描く
 
-  private model(name: ModelName, v: number, x: number, y: number, angle: number, ruin: number, cut: number, scale: number, alpha = 1, see = false, lean = 0, z = 0): void {
+  private model(name: ModelName, v: number, x: number, y: number, angle: number, ruin: number, cut: number, scale: number, alpha = 1, see = false, lean = 0, z = 0, carried = false): void {
     const b = getBaked(name, v, angle, ruin, cut, scale), { cam, post } = this, s = cam.toScreen(x, y, z), k = cam.zoom, ctx = post.scene;
     const dx = Math.round(s.x - b.ax * k), dy = Math.round(s.y - b.ay * k), dw = b.sw * k, dh = b.sh * k, sl = Math.abs(lean) * dh;
     if (dx + dw + sl < 0 || dy + dh < 0 || dx - sl > ctx.canvas.width || dy > ctx.canvas.height) return;
     const edge = cam.buryEdge(x, y, z, Math.max(s.x - dx, dx + dw - s.x) + sl);
-    if (alpha >= 0.5 && this.normals) this.xray.occlude(b, dx, dy, dw, dh, lean, s.y, edge);
+    if (!carried && alpha >= 0.5 && this.normals) this.xray.occlude(b, dx, dy, dw, dh, lean, s.y, edge);
     if (edge) this.clip(edge);
     if (lean) { ctx.save(); ctx.transform(1, 0, -lean, 1, lean * s.y, 0); post.surfaces.lean = lean; post.surfaces.base = s.y; }
     if (see && this.xray.covers(dx, dy, dw, dh, lean, s.y)) {

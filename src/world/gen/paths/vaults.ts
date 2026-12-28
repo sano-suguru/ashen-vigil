@@ -47,7 +47,8 @@ export const VAULTS: Record<string, Plan> = {
         });
         s.mark('vat' + i, s.at('c', x, 0));
         s.scatter(relic('blackwater'), s.at('c', x, y * 46));
-        s.light(s.at('c', x, -64 * y), 137, [0.97, 0.51, 0.25], 56);
+        s.light(s.at('c', x, -61 * y), 137, [0.97, 0.51, 0.25], 56);
+        s.light(s.at('c', x, 51 * y), 103, [0.78, 0.67, 0.43], 66);
       }
       s.action('lantern', s.at('c', 0, -81), '火皿を傾ける', ['brazier', 0], { again: true });
       s.light(s.at('c', 0, -81), 177);

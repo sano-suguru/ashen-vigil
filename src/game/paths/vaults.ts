@@ -30,7 +30,7 @@ function shoulder(g: Game) {
   const h = g.hero, fill = g.mechState.carry;
   if (!fill || h.dead > 0) { g.movingProps.length = 0; return; }
   const d = heroFacing(h);
-  const bag = g.movingProps[0] ??= { x: 0, y: 0, kind: 'remnantset', dir: 0, v: REMNANT.laden };
+  const bag = g.movingProps[0] ??= { x: 0, y: 0, kind: 'remnantset', dir: 0, v: REMNANT.laden, carried: true };
   bag.v = fill > 0.67 ? REMNANT.laden : fill > 0.28 ? REMNANT.leaking : REMNANT.dregs;
   bag.x = h.x - Math.cos(d) * 10; bag.y = h.y - Math.sin(d) * 10;
   bag.dir = d + Math.PI / 2;
@@ -256,7 +256,6 @@ export const BELOW: Record<string, Mech> = {
       if (s.id !== 'waste' || flag(g, 'bottom') || g.mechState.run) return false;
       const p = mark(g, 'c');
       g.mechState.run = 5.6;
-      (g.zone.drying ??= bedOfCistern(g)).running = true;
       s.look = ['remnantset', REMNANT.unchained, 0];
       g.note('鎖が抜ける。柱の向こうへ回れ。', 'warn');
       g.fx({ k: 'gateopen', ...p });
@@ -270,7 +269,9 @@ export const BELOW: Record<string, Mech> = {
       if (m.run <= 4.4) {
         if (pull(h) && h.dead <= 0 && h.ghost <= 0) {
           const d = angle(h, c);
-          h.wet = 1; g.heroMove(dt * Math.cos(d) * 85, dt * Math.sin(d) * 85);
+          // 足を取られても徒歩で流れに逆らえる。初めのうちは弱く、白い波が立つ頃に最も強くなる。
+          const drag = 39 * Math.min(1, (4.4 - m.run) * 1.38, m.run);
+          g.heroMove(dt * Math.cos(d) * drag, dt * Math.sin(d) * drag);
         }
         for (const f of near(g, c, 540)) if (f.z < 10 && pull(f)) {
           const a = angle(f, c);
@@ -279,8 +280,10 @@ export const BELOW: Record<string, Mech> = {
       }
       if (!m.drain && m.run <= 3.4) {
         m.drain = 1;
-        for (const [r, w] of [[195, 0.97], [104, 1.59]] as const) fall(g, ring(c.x, c.y, r, r - 49), w, 'water', 'splash', 18, 'blunt', 45);
-        fall(g, circle(c.x, c.y, 68), 2.14, 'water', 'splash', 37, 'blunt', 144);
+        // 水は外から引く。外周を柱より手前までに収め、引いた直後に退いた人を背中から打たない。
+        for (const [r, inner, wind] of [[161, 122, 1.37], [103, 68, 1.91]] as const)
+          fall(g, ring(c.x, c.y, r, inner), wind, 'water', 'splash', 15, 'blunt', 45);
+        fall(g, circle(c.x, c.y, 60), 2.46, 'water', 'splash', 28, 'blunt', 144);
       }
       if (m.run > 0) return;
       done(g, 'bottom'); drainCistern(g);
