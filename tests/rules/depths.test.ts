@@ -68,6 +68,7 @@ test('橋脚が順に撓む。石工の賃金を送り届けると次の荷は�
   expect(shadows.length).toBeGreaterThanOrEqual(2);
   expect(Math.abs(shadows[1].x - shadows[0].x)).toBeCloseTo(193);
   tap(g, 'wage'); here(g, 'c'); run(g, 450);
+  expect(look(g, 'wage')).toBeTruthy(); expect(look(g, 'wage')).not.toEqual(spot(g, 'wage').look);
   expect(g.tells).toHaveLength(0);
 });
 
@@ -228,6 +229,7 @@ test('坑口は石を砕く攻撃か鶴嘴で広げる。小さな攻撃の連�
 
 test('星に近づくと両軍の矢が同じ角度で曲がる。耳栓で声だけは防げる', () => {
   const g = enter('towerdeep'); tap(g, 'cover'); const p = here(g, 'mass');
+  expect(look(g, 'cover')).toBeTruthy(); expect(look(g, 'cover')).not.toEqual(spot(g, 'cover').look);
   const shots = (['hero', 'foe'] as const).map(team => g.shoot({
     team, x: p.x + 229, y: p.y, z: 5, vx: 0, vy: 229, r: 3, hit: { type: 'pierce', dmg: 8 },
     life: 1.4, pierce: 1, chain: 0, ret: false, look: 'arrow', home: 0,
@@ -257,6 +259,8 @@ test('札の選択は階下の兵と影に続く。主が現れている間は�
     const g = enter('cryptmid'); tap(g, path); g.enter('cryptdeep'); g.hero.ghost = 0;
     const c = here(g, 'c'); expect(!!flag(g, 'stirred:warrant')).toBe(path === 'protest');
     tap(g, 'print'); expect(flag(g, 'record')).toBe(1);
+    expect(look(g, 'print')).toBeTruthy(); expect(look(g, 'print')).not.toEqual(spot(g, 'print').look);
+    expect(look(loadGame(saveGame(g))!, 'print')).toEqual(look(g, 'print'));
     run(g, 3, { attack: true, ax: c.x + 67, ay: c.y });
     expect(g.tells.some(t => t.omen === 'shadow')).toBe(true);
     g.tells = []; g.boss = g.foes.find(f => !!f.boss)!; g.mechState.mirror = 0;

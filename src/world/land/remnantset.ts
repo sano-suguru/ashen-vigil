@@ -26,5 +26,6 @@ export const REMNANT = {
   lots: 118, exposed: 119, underbed: 120,
   tie: 121, frayed: 122, bent: 123, released: 124, switchpole: 125, permit: 126, unfolded: 127,
   halter: 128, loose: 129, shielded: 130, unlocked: 131, thirst: 132, freed: 133,
+  wages: 134, paid: 135, plugs: 136, empty: 137, tablet: 138, rubbing: 139,
 } as const;
 export const REMNANT_N = Object.keys(REMNANT).length;

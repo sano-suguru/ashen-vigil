@@ -1,5 +1,5 @@
 // 地下に置き去りにされた道具。手を出す前に危険と中身を読めるようにする。
-import { VoxelModel, board, bone, brass, dark, flax, grey, hh, iron, paper, red, rope, vessel, wood } from './daily';
+import { VoxelModel, board, bone, brass, dark, flax, gold, grey, hh, iron, leather, paper, red, rope, step, vessel, wood } from './daily';
 
 // 桶には水、戸には鎖。吊り縄を掛けた房、盾を押し付けた房、飲み水を受け取らなかった二人の房。
 function cell(ward: 'rope' | 'guard' | 'dry', open: boolean) {
@@ -68,7 +68,105 @@ function cell(ward: 'rope' | 'guard' | 'dry', open: boolean) {
   return m;
 }
 
+// 袋は左の桝から石工の荷の上へ移す。空いた桝には紐の跡が残る。
+function wages(paid: boolean) {
+  const m = new VoxelModel(54, 32, 32);
+  step(m, 2, 6, 24, 19, 12);
+  m.box(4, 8, 13, 23, 22, 13, 0x513428);
+  for (const x of [4, 23]) m.box(x, 8, 13, x, 22, 15, dark);
+  for (const y of [8, 22]) m.box(4, y, 13, 23, y, 15, board);
+  for (let i = 0; i < 13; i++) m.box(6 + i, 10, 13, 6 + i, 12, 13, i % 5 === 0 ? red : paper);
+  m.box(26, 3, 2, 48, 25, 4, wood);
+  for (const y of [3, 23]) m.box(26, y, 5, 48, y + 2, 10, board);
+  for (const x of [27, 45]) m.box(x, 4, 0, x + 2, 24, 5, dark);
+  for (const y of [7, 17]) {
+    m.beam([30, y, 8], [45, y, 8], 4.7, leather);
+    for (const x of [32, 40]) m.cyl(x, y, 12, 13, 1.56, flax);
+  }
+  m.box(30, 8, 13, 44, 19, 13, paper);
+  for (const x of [30, 44]) rope(m, [x, 2, 4], [x, 25, 8], -9);
+  const x = paid ? 37 : 14, y = paid ? 14 : 17;
+  m.ell(x, y, 18, 5.2, 4.87, 5.3, red);
+  m.cyl(x, y, 22, 24, 2.36, flax);
+  m.cyl(x, y, 25, 26, 3.23, leather);
+  rope(m, [x, y + 2, 23], [x + 4, y + 6, 17], 1.3);
+  m.ell(x, y + 5, 19, 1.86, 0.71, 2.22, brass);
+  if (!paid) for (let i = 0; i < 5; i++) m.cyl(19 + i % 2 * 2, 14 + i * 2, 14, 14, 1.61, brass);
+  return m;
+}
+
+// 蜜蝋の栓は糸で対にしてある。歯を立てた溝を見せるように、手前の組だけ台へ出した。
+function stoppers(taken: boolean) {
+  const m = new VoxelModel(39, 31, 35);
+  step(m, 4, 4, 31, 23, 11);
+  m.box(7, 5, 12, 30, 16, 18, 0x39241b);
+  for (const x of [7, 29]) m.box(x, 5, 12, x + 1, 16, 19, wood);
+  for (const y of [5, 16]) m.box(7, y, 12, 30, y, 19, board);
+  for (let i = 0; i < 20; i++) {
+    const x = 10 + i % 5 * 4, y = 7 + Math.floor(i / 5) * 2.5;
+    m.ell(x, y, 19 + hh(i, 2, 1, 9), 1.64, 1.27, 1.63, i % 4 ? paper : flax);
+  }
+  m.box(7, 4, 19, 30, 6, 30, wood);
+  for (const x of [10, 25]) {
+    m.box(x, 4, 19, x + 1, 7, 30, brass);
+    m.box(x, 16, 13, x + 1, 17, 19, brass);
+  }
+  m.box(10, 18, 12, 31, 26, 12, 0x44201a);
+  if (!taken) {
+    for (const x of [15, 27]) {
+      m.beam([x - 1, 24, 13], [x + 1, 20, 15], 2.25, paper);
+      for (const j of [0, 2, 4]) m.put(x, 24 - j, 15 + j / 2, 0x925439);
+    }
+    rope(m, [14, 23, 14], [26, 23, 14], 1.26, flax);
+  }
+  m.cyl(6, 23, 12, 13, 3.24, brass); m.cyl(6, 23, 14, 21, 1.92, paper);
+  m.ell(6, 23, 23, 0.93, 0.73, 1.85, 0xffcb5b);
+  return m;
+}
+
+// 名を削った石。紙の上には切り傷の白い線だけが写る。
+function rubbing(printed: boolean) {
+  const m = new VoxelModel(49, 35, 44);
+  m.box(3, 1, 0, 45, 27, 2, grey);
+  m.box(7, 3, 3, 41, 13, 32, grey);
+  for (let x = 7; x <= 41; x++) {
+    const z = 34 + 7 * Math.cos((x - 24) / 13) - hh(x >> 2, 0, 1, 25) * 2;
+    m.box(x, 4, 30, x, 13, z, grey);
+  }
+  for (const x of [10, 38]) {
+    m.box(x, 10, 7, x + 1, 14, 33, 0x3f3936);
+    m.box(x, 14, 7, x, 14, 32, 0x94867a);
+  }
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 22; j++) {
+    const z = 29 - 7 * i;
+    const off = hh(i, j >> 1, 1, 5) > 0.6 ? 1 : 0;
+    m.box(14 + j, 13, z - 3 + off, 14 + j, 13, z + off, 0x312b29);
+    m.put(14 + j, 13, z - 4 + off, 0xada093);
+  }
+  m.box(14, 13, 8, 34, 13, 9, 0x322927);
+  if (printed) {
+    m.box(13, 14, 7, 35, 14, 16, paper);
+    for (let i = 0; i < 21; i++) for (let j = 0; j < 8; j++) {
+      if (j === 1 || i > 15 && (i === 16 || i === 20 || j === 6)) continue;
+      m.put(14 + i, 14, 8 + j, hh(i, j, 1, 23) < 0.81 ? 0x272422 : 0x625d54);
+    }
+    for (const x of [13, 35]) m.put(x, 15, 16, gold);
+  } else {
+    for (const x of [30, 34]) m.box(x, 14, 8, x, 14, 14, 0x241e19);
+    m.box(30, 14, 14, 34, 14, 14, 0x241e19);
+    m.box(16, 16, 3, 35, 27, 4, paper);
+    m.beam([16, 27, 5], [35, 27, 5], 1.81, paper);
+  }
+  m.beam([15, 18, 5], [25, 26, 5], 1.2, 0x141111);
+  m.beam([4, 24, 3], [10, 14, 4], 1.45, iron);
+  for (let i = 0; i < 18; i++) m.ell(26 + i % 8 * 2, 19 + hh(i, 1, 0, 82) * 11, 3, 1.1, 1.4, 0.96, grey);
+  return m;
+}
+
 export const LOWER = {
+  wages: () => wages(false), paid: () => wages(true),
+  plugs: () => stoppers(false), empty: () => stoppers(true),
+  tablet: () => rubbing(false), rubbing: () => rubbing(true),
   halter: () => cell('rope', false), loose: () => cell('rope', true),
   shielded: () => cell('guard', false), unlocked: () => cell('guard', true),
   thirst: () => cell('dry', false), freed: () => cell('dry', true),

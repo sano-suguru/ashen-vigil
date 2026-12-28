@@ -66,7 +66,8 @@ export const UNDER: Record<string, Plan> = {
         }
       }
       s.set(yard('SLUICE'), s.at('a', -93, 17)); s.set(yard('ASHLARS'), s.at('d', 75, 103));
-      s.action('wage', s.at('d', -38, -58), '石工の未払い分を家へ送る', c('ledgers'));
+      s.action('wage', s.at('d', -38, -58), '石工の家へ送る荷に賃金を戻す', remnant('wages'), { after: remnant('paid') });
+      s.light(s.at('d', -21, -30), 127, [0.9, 0.65, 0.41], 47);
       for (const k of ['b', 'c', 'd']) {
         s.earth(k, G_SWAMP, 349); s.light(s.at(k, -67, 4), 337, [0.72, 0.81, 0.84], 95);
       }
@@ -252,7 +253,8 @@ export const UNDER: Record<string, Plan> = {
         if (i % 4 === 0) s.light(p, 144, [0.34, 0.72, 0.88], 54);
       }
       s.earth('c', G_HOLY, 354);
-      s.action('cover', s.at('b', 53, -72), '名を呼ぶ声を遮る', h('ashcart'));
+      s.action('cover', s.at('b', 53, -72), '蝋の耳栓で耳を塞ぐ', remnant('plugs'), { after: remnant('empty') });
+      s.light(s.at('b', 30, -61), 126, [1, 0.66, 0.48], 39);
       s.light(s.at('c'), 426, [0.51, 0.66, 1], 82); s.well(s.at('a'), 194);
       s.wake('c', 'callstar', 0);
     },
@@ -289,7 +291,8 @@ export const UNDER: Record<string, Plan> = {
       s.set(c('lotbox'), s.at('a', -81, -79));
       s.rows('c', 'h', c('slates'), 7, 147, 185);
       s.set(c('sentry'), s.at('c', -82, -168));
-      s.action('print', s.at('c', 83, -107), '削りかけの名を炭で写す', c('ledgers'));
+      s.action('print', s.at('c', 83, -107), '削りかけの名を炭で写す', remnant('tablet'), { after: remnant('rubbing') });
+      s.light(s.at('c', 102, -72), 139, [0.92, 0.84, 0.71], 52);
       s.earth('c', G_HOLY, 578);
       for (const k of ['d', 'h']) {
         s.rows(k, 'c', c('coffins'), 2, 126, 120);
