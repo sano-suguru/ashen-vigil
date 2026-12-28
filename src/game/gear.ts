@@ -54,7 +54,7 @@ export const AFFIXES: readonly Affix[] = [
   { key: 'armor', text: '防御力 +{}', kinds: A, lo: 7, hi: 12, grow: 1.7, w: 9 },
   { key: 'resist', text: '火・聖・穢れの耐性 +{}%', kinds: [...A, ...J], lo: 4, hi: 8, grow: 0.12, w: 7 },
   { key: 'move', text: '移動速度 +{}%', kinds: ['feet'], lo: 3, hi: 6, grow: 0.08, w: 9 },
-  { key: 'leech', text: 'ダメージの {}% を体力として吸収', kinds: ['weapon', 'ring'], lo: 0.4, hi: 0.8, grow: 0.015, w: 4 },
+  { key: 'leech', text: '直接奪った体力の {}% を吸収', kinds: ['weapon', 'ring'], lo: 0.4, hi: 0.8, grow: 0.015, w: 4 },
   { key: 'cdr', text: 'クールダウン -{}%', kinds: ['head', 'amulet', 'hands'], lo: 3, hi: 6, grow: 0.1, w: 5 },
   { key: 'area', text: '技の範囲 +{}%', kinds: ['weapon', 'amulet', 'head'], lo: 4, hi: 8, grow: 0.14, w: 5 },
   { key: 'dur', text: '効果時間 +{}%', kinds: ['amulet', 'head', 'feet'], lo: 6, hi: 12, grow: 0.2, w: 3 },

@@ -98,6 +98,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   let dmg = Math.max(1, h.dmg * k * g.rng.range(0.93, 1.07));
   // 通常の一撃は、すべてが重なっても3桁に収める（設計書「戦い」）。頭打ちにはせず、伸びを緩める。
   if (h.basic && dmg > 700) dmg = 700 + (dmg - 700) * 0.35;
+  const wound = Math.max(0, Math.min(f.hp, dmg));
   f.hp -= dmg;
   if (h.facility && h.station && f.horde && !h.quiet && g.horde) {
     const { hits, posts } = g.horde.record;
@@ -137,7 +138,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
     f.poise -= (h.poise ?? 0) * (h.hazard ? 1 : 1 + st.poiseDmg / 100);
     if (f.poise <= 0) stagger(g, f);
   }
-  if (h.leech || (st.leech > 0 && !h.far)) g.heal(Math.min(dmg, f.max) * ((h.leech ?? 0) + (h.far ? 0 : st.leech / 100)) * drainK(g.level), true);
+  if (h.leech || (st.leech > 0 && !h.far)) drain(g, h, wound);
   if (!h.hazard) {
     struck(g, f, h);
     h.onHit?.(g, f, dmg);
@@ -145,6 +146,22 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   }
   if (f.hp <= 0) kill(g, f, h, dir);
   return dmg;
+}
+
+// 一匹の傷は表示通り吸う。何十匹を薙いでも一振りで全快しないよう、
+// 短い間に吸える総量を体力に対する割合で持つ。過剰に与えた傷や満タンの時の分は数えない。
+function drain(g: Game, hit: Hit, wound: number): void {
+  const h = g.hero, st = g.stats;
+  if (wound <= 0 || h.hp <= 0 || h.hp >= st.hp || h.dead > 0) return;
+  const prev = h.drained;
+  const used = prev ? Math.max(0, prev.used - (g.tick - prev.tick) / 60 * 0.08) : 0;
+  if (used >= 0.16) return;
+  // 骨の輪の固有回復だけは主人公の成長に沿う。装備の吸収率を二度伸ばさない。
+  const rate = (hit.far ? 0 : st.leech * 0.01) + (hit.leech ? hit.leech * drainK(g.level) : 0);
+  const n = Math.min(st.hp - h.hp, (0.16 - used) * st.hp, wound * rate);
+  if (n <= 0) return;
+  h.drained = { tick: g.tick, used: Math.min(0.16, used + n / st.hp) };
+  g.heal(n, true);
 }
 
 export function stagger(g: Game, f: Foe, t?: number): void {

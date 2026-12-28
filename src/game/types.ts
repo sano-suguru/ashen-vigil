@@ -149,6 +149,8 @@ export interface Hero {
   act: Act | null;
   /** 先行入力。 */
   buffer: { kind: 'attack' | 'skill' | 'dodge' | 'flask'; slot: number; t: number } | null;
+  /** 体力を割合で吸収した分。持ち替えで吸い直せないよう、装備には置かない。 */
+  drained?: { tick: number; used: number };
   combo: number;
   comboT: number;
   /** リカーブボウの二射目。持ち替えや連撃の途切れで消える。 */

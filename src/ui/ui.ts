@@ -573,6 +573,7 @@ export class Ui {
   private statBox(g: Game): HTMLElement {
     const s = g.stats, out = el('div', 'stats scroll');
     for (const k of ['dmg', 'cut', 'pierce', 'blunt', 'fire', 'holy', 'taint', 'melee', 'shot', 'ally', 'critDmg', 'speed', 'area', 'dur', 'cdr', 'cost', 'spiritRegen', 'spiritHit', 'resist', 'move', 'leech', 'regen', 'thorns', 'heal', 'poiseDmg', 'taken'] as StatKey[]) if (Math.abs(s[k]) > 0.05) out.append(el('div', 'small', affixText(k, s[k])));
+    if (s.leech > 0) out.append(el('div', 'small', '体力吸収は最大体力の16%まで。吸える量は毎秒8%分戻る。'));
     return out;
   }
   private skillPage(g: Game, box: HTMLElement): void {
