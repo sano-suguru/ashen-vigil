@@ -1,3 +1,4 @@
+import { footing, standApart } from './formation';
 import type { Rng } from '../core/rng';
 import { GIANTS, footfall, stride, tread } from './giants';
 import { followEel } from './eel';
@@ -16,7 +17,7 @@ import { hypot as hypot_ } from '../core/math';
 const hypot = hypot_;
 const NAMES = ['歯のないオスヴァルト', '三度埋めたヘルガ', '井戸番ルッツ', '片靴のグレーテ', '数え役ヨスト', '泣き女イーダ', '舌抜きのベルント', '借り主クンツ', '夜回りのヴェンデル', '縄屋のメヒティルト', '灰かぶりのディルク', '戻り嫁アグネス', '耳削ぎのロルフ', '種籾のエッダ', '最後尾のハンネス', '名無しの従者'];
 
-export function makeFoe(g: Game, kind: string, x: number, y: number, level: number, o: { rank?: number; boss?: string; traits?: string[]; horde?: boolean; rng?: Rng } = {}): Foe {
+export function makeFoe(g: Game, kind: string, x: number, y: number, level: number, o: { rank?: number; boss?: string; traits?: string[]; horde?: boolean; rng?: Rng; spread?: boolean } = {}): Foe {
   const rng = o.rng ?? g.rng;
   const def = FOES[kind], rank = o.boss ? 3 : (o.rank ?? 0), hard = HARDNESS[g.hard];
   const hpK = [1, 2.4, 6, BOSS_HP][rank], big = [1, 1.12, 1.24, 1][rank];
@@ -42,6 +43,17 @@ export function makeFoe(g: Game, kind: string, x: number, y: number, level: numb
   }
   if (o.boss) { f.boss = o.boss; f.name = BOSSES[o.boss].title; f.traits = []; }
   if (o.horde) f.horde = true;
+  // 待ち伏せや呼び出しも、実際に一歩目を踏み出せる体の幅で置く。
+  if (g.zone && !GIANTS[kind]) {
+    if (o.spread) standApart(g, f);
+    const z = g.zone, r = Math.min(f.r, 7);
+    const fits = def.walls === 'through' ? z.flies(f.x, f.y, f.x, f.y)
+      : def.walls === 'over' ? z.free(f.x, f.y) || z.nav[z.cellOf(f.x, f.y)] >= 4 : z.fits(f.x, f.y, r);
+    if (!fits) {
+      const p = footing(z, f.x, f.y, r);
+      f.x = f.homeX = f.tx = p.x; f.y = f.homeY = f.ty = p.y;
+    }
+  }
   return f;
 }
 

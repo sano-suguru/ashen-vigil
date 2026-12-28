@@ -1,3 +1,4 @@
+import type { Zone } from '../world/zone';
 import type { Game } from './game';
 import type { Foe } from './types';
 
@@ -7,6 +8,26 @@ export function roomInPack(foes: readonly Foe[], f: Foe, x: number, y: number, m
     if (dx * dx + dy * dy < gap * gap && other !== f && other.state !== 'dead' && !other.hidden) return false;
   }
   return true;
+}
+
+/** 体が収まらなければ、立てる幅を確保する。元の足元が通れる時は段差の向こうに出さない。
+ * 出現の予兆の中で動かせるよう、一マスより短い距離から探す。 */
+export function footing(z: Zone, x: number, y: number, radius: number) {
+  if (!z.free(x, y)) {
+    // 崖や地図の外へはみ出した候補には、もとの足場自体がない。
+    return z.near(x, y, radius, 560);
+  }
+  for (const d of [1, 2, 3, 4, 6, 8, 12, 16, 24, 32]) {
+    for (let i = 0; i < 16; i++) {
+      const a = i * Math.PI / 8, u = Math.cos(a), v = Math.sin(a);
+      const xx = x + u * d, yy = y + v * d;
+      if (!z.fits(xx, yy, radius)) continue;
+      let clear = true;
+      for (let t = 2; t < d; t += 2) if (!z.free(x + u * t, y + v * t)) { clear = false; break; }
+      if (clear) return { x: xx, y: yy };
+    }
+  }
+  return { x, y };
 }
 
 /** 隣り合う二つの群れが同じ場所に寄せられた時、大きい敵の足元に小さい敵を隠さない。
