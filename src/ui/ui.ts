@@ -321,7 +321,15 @@ export class Ui {
     if (this.speech && code === k.use) { this.nextLine(); return true; }
     return false;
   }
-  private back(): void { if (this.panel?.dataset.back === 'map') this.book('map'); else if (this.panel?.dataset.back === 'gear') this.book('gear'); else if (this.panel?.dataset.back === 'rest') this.rest(); else if (this.panel?.dataset.back === 'menu') this.menu(); else if (this.panel?.dataset.stay) return; else this.closePanel(); }
+  private back(): void {
+    const action = this.panel?.dataset.back;
+    if (action === 'map') this.book('map');
+    else if (action === 'gear') this.book('gear');
+    else if (action === 'rest') this.rest();
+    else if (action === 'menu') this.menu();
+    else if (action === 'smith') this.smith(this.panel?.dataset.shape);
+    else if (!this.panel?.dataset.stay) this.closePanel();
+  }
 
   // ───── 会話と、触れた物への答え
 
@@ -364,7 +372,10 @@ export class Ui {
     this.panel?.remove();
     const body = el('div', 'body'), p = el('div', `panel iron ${kind}`, title && el('h2', '', title), body);
     if (o.back) p.dataset.back = o.back; if (o.stay) p.dataset.stay = '1';
-    if (!o.stay) { const x = btn(o.back === 'rest' ? '灯の前に戻る（Esc）' : o.back === 'gear' ? '袋に戻る（Esc）' : o.back === 'map' ? '地図に戻る（Esc）' : '閉じる（Esc）', () => this.back(), 'close'); p.append(x); }
+    if (!o.stay) {
+      const back = o.back === 'rest' ? '灯の前に戻る' : o.back === 'gear' ? '袋に戻る' : o.back === 'map' ? '地図に戻る' : o.back === 'smith' ? '鍛冶場に戻る' : '閉じる';
+      p.append(btn(back + '（Esc）', () => this.back(), 'close'));
+    }
     this.redraw = () => { const top = body.scrollTop, tops = [...body.querySelectorAll('.scroll')].map((q) => q.scrollTop); body.replaceChildren(); draw(body); body.scrollTop = top; body.querySelectorAll('.scroll').forEach((q, i) => { q.scrollTop = tops[i] ?? 0; }); };
     draw(body);
     this.panel = p; this.root.append(p); cls(this.root, 'modal', true);
@@ -777,8 +788,7 @@ export class Ui {
       el('div', 'legendkeys small', ...([['road', '道'], ['stair', '階段'], ['gate', '門'], ['post', '前哨'], ['chest', '櫃'], ['npc', '人'], ['boss', '主'], ['hunt', '頼まれた相手'], ['lost', '遺品'], ['spot', '触れられる物']] as const).map(([id, t]) => key(id, t))), ...requests(true), ...signs, ...requests(false), el('h3', '', g.zone.id === 'home' ? '防衛で見つかる細工' : 'この土地で見つけやすい細工'),
       el('div', 'small', giftsOf(g.zone.id).filter(id => !VIRTUES[id].weapon || virtuesFor('weapon', undefined, g.family()).some(v => v.id === id)).map(id => VIRTUES[id].label).join('・')), el('h3', '', '歩いた所'), ...seen.map((id) => el('div', id === g.zone.id ? 'gold' : '', `${WORLD[id].name}${g.flags[`site:${id}`] ? '　主は眠った' : id === 'home' ? '' : `　レベル ${levelFor(WORLD[id], g.level, g.depth)}`}`)), g.zone.id === 'home' ? null : btn('門へ帰る', () => { this.closePanel(); g.startRecall(); }, 'main')));
   }
-  private smith(): void {
-    let picked = '';
+  private smith(picked = ''): void {
     this.show('smith', '鍛冶場', (body) => {
       const g = this.g!, tabs = [['make', '作る'], ['mend', '鍛え直す'], ['named', '名のある品'], ['bind', '穢れを宿す']] as const;
       body.append(el('div', 'tabs', ...tabs.map(([id, n]) => btn(n, () => { this.forgeTab = id; this.again(); }, id === this.forgeTab ? 'sel' : ''))), el('div', 'have', costRow(g.store, g.store)));
@@ -806,7 +816,7 @@ export class Ui {
             const stats = a.keys.filter(key => AFFIXES.some(d => d.key === key && suitable(d, base))).map(affixName);
             return btn(el('span', 'nm', el('span', 'gold', a.name), el('span', 'small bonus', stats.join('・'))), () => {
               const it = forge(g, base, a.id, fam ? this.forgeMake : undefined, gift.id);
-              this.pay(it); if (it) this.sheetItem(it);
+              this.finish(it);
             }, '', !afford(g.store, cost));
           })), el('div', 'small note', '鍛冶場で打てるのはここにある細工だけだ。珍しい品は野で探せ。'));
         box.append(el('div', 'scroll list', ...Object.entries(BASES).map(([id, b]) => btn([
@@ -833,7 +843,7 @@ export class Ui {
         }
       } else if (this.forgeTab === 'named') {
         ledger(g, box, picked, id => { picked = id; }, id => {
-          const made = commission(g, id); this.pay(made); if (made) this.sheetItem(made);
+          this.finish(commission(g, id));
         }, () => this.book('notes'));
       } else {
         const worn = SLOTS.map((s) => g.gear[s.slot]).filter((i): i is Item => !!i);
@@ -843,8 +853,31 @@ export class Ui {
           el('div', 'scroll list', el('div', 'small', '一つの装備に一つ。いつでも外せる。'), it?.taint ? btn('外す', () => { unbind(g, it); this.again(); }) : null, ...(g.taints.length ? [...new Set(g.taints)].map((t) => btn([img(miscIcon('taint'), 'mi'), el('span', 'nm', `${TAINTS[t].name}${g.taints.filter((q) => q === t).length > 1 ? ` ×${g.taints.filter((q) => q === t).length}` : ''}`, el('span', 'small up', TAINTS[t].gain), el('span', 'small down', TAINTS[t].loss))], () => { if (it) this.pay(bind(g, it, t)); })) : [el('div', '', '宿す穢れがない。強い敵の亡骸に残る。')])));
       }
     });
+    this.panel?.querySelector('.goods .sel')?.scrollIntoView({ block: 'nearest' });
   }
-  private sheetItem(it: Item): void { this.host.sound('open'); const e = el('div', 'gotitem iron', itemCard(it)); this.panel?.append(e); setTimeout(() => e.remove(), 2600); }
+  /** 仕上がりを見ている間に次の一つを打てないよう、鍛冶場とは別の画面にする。 */
+  private finish(it: Item | null): void {
+    if (!it) { this.pay(false); return; }
+    const g = this.g!, old = replaced(g, it);
+    this.host.sound('select');
+    this.show('sheet', '仕上がった品', body => {
+      const compare = () => {
+        it.seen = true;
+        this.pickSlot = slotFor(g.gear, it);
+        this.filters = []; this.weaponKind = ''; this.order = 'new';
+        this.compareWithWorn(it);
+      };
+      const lock = () => {
+        it.seen = true; it.lock = !it.lock; this.recycle.delete(it.id);
+        this.host.sound('select'); this.again();
+      };
+      body.append(el('div', 'acts', btn(old ? '装備欄で比べる' : '装備欄で選ぶ', compare, 'main'),
+        btn(it.lock ? '保護を外す' : '保護する', lock, 'chip')));
+      if (old) body.append(el('div', 'small', itemLabel(old), ' と比較'));
+      body.append(itemCard(it, old, g));
+    }, { back: 'smith' });
+    if (it.unique && this.panel) this.panel.dataset.shape = it.unique;
+  }
   private herbs(id: number): void {
     this.show('small', '薬草台', (body) => {
       const g = this.g!, b = g.structs.find((q) => q.id === id); if (!b) return;
