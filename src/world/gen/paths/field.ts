@@ -107,7 +107,7 @@ export const FARMS: Record<string, Plan> = {
     bands: [['a', 0], ['z', 1], ['e', 3]], notes: ['a', 'z'], coffers: [['d', 1], ['y', 2], ['z', 2], ['c', 3, 'bucket']],
     spare: ['b', 'c', 'e'], holder: 'c', wake: 'wellup',
     set(s) {
-      for (const id of ['b', 'e', 'd']) s.action('signal-' + id, id, '井戸端の篝火を焚く', ['brazier', 0]);
+      for (const id of ['b', 'e', 'd']) s.action('signal-' + id, id, '井戸端の篝火を焚く', remnant('coldBasket'), { after: ['brazier', 0] });
       s.set(f('wellsweep'), s.at('c', 81, -42)); s.set(['well', 0], s.at('c', 22, -26));
       s.set(remnant('yoke'), s.at('c', -65, -32), 0.23);
       s.set(f('tun'), s.at('c', -112, -41));

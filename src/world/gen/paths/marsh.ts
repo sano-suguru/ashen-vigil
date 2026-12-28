@@ -112,7 +112,7 @@ export const FENS: Record<string, Plan> = {
     spare: ['a', 'c', 'e'],
     set(s) {
       for (const k of ['a', 'e']) s.b.brazier(s.at(k).x, s.at(k).y - 91, 219);
-      s.action('last', 'c', '三つ目の狼煙を上げる', ['brazier', 0]);
+      s.action('last', 'c', '三つ目の狼煙を上げる', remnant('coldClay'), { after: ['brazier', 0] });
       s.set(remnant('alarm'), s.at('c', -19, -106));
       s.scatter(relic('charbeam'), s.at('c', 32, -76));
       s.set(m('lamppole'), s.at('c', -116, -73));

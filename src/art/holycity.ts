@@ -1473,14 +1473,14 @@ export function gibbet(): VoxelModel {
  * v0 は石の柱の上に小さな切妻の龕と聖者、v1 は木の小屋根の下に粗い聖者の像、v2 は焼けて倒れた祠。
  * 足もとに溶けた蝋燭と手向けの物（今も誰かが灯す）。
  */
-export function wayShrine(): VoxelModel {
+export function wayShrine(v = 0): VoxelModel {
   const m = new VoxelModel(12, 12, 32);
   const S = 2301;
   const st = (x: number, y: number, z: number) => masonry(x + y, z, S, x, y, { moss: 0.8, soot: 0.2 });
   m.box(2, 2, 0, 9, 9, 0, (x, y, z) => masonry(x + y, z, S + 2, x, y, { moss: 1, dark: true }));
   const candles = (z: number, pts: number[][]) => {
-    for (const [x, y] of pts) { m.put(x, y, z, 0x9a9280); m.put(x, y, z + 1, C.emberHot); }
-    m.light(5, 10, z + 1, 24); // 真ん中の蝋燭の火（夜の灯りの所。light.ts）
+    for (const [x, y] of pts) { m.put(x, y, z, 0x9a9280); m.put(x, y, z + 1, v === 1 ? 0x292626 : C.emberHot); }
+    if (v !== 1) m.light(5, 10, z + 1, 24); // 真ん中の蝋燭の火（夜の灯りの所。light.ts）
   };
   {
     m.box(4, 4, 1, 7, 7, 12, st); // 柱
@@ -1495,6 +1495,17 @@ export function wayShrine(): VoxelModel {
     m.box(5, 5, 29, 6, 6, 31, C.ironDark); // 鉄の十字
     m.box(4, 5, 30, 7, 6, 30, C.ironDark);
     candles(1, [[3, 9], [8, 9], [5, 10]]);
+    // 路傍の祠は元の姿、前哨は芯だけを残す。火を持ち帰れる祠にだけ白布を出す。
+    if (v === 2) {
+      m.box(4, 8, 11, 7, 10, 12, 0x913326);
+      for (const x of [3, 7]) {
+        m.box(x, 9, 6, x + 1, 9, 12, 0xddd3ad);
+        m.box(x, 9, 8, x + 1, 9, 8, 0x853927);
+        m.put(x, 9, 5, 0xb8b499);
+      }
+      m.put(5, 10, 12, 0xd5a95c);
+      m.light(5, 8, 16, 12);
+    }
   }
   mossTops(m, 0.12, S + 9);
   return m;

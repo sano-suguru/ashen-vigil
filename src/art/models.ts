@@ -181,7 +181,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   gibbet: 1,
   colossus: 6,
   colonnade: 2,
-  wayshrine: 1,
+  wayshrine: 3,
   pyre: 2,
   // 1 は蓋の開いた棺が載っている。
   lychgate: 2,
@@ -235,7 +235,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'gibbet': return gibbet();
     case 'colossus': return v < 3 ? colossus(v) : dial(v - 3);
     case 'colonnade': return colonnade(v);
-    case 'wayshrine': return wayShrine();
+    case 'wayshrine': return wayShrine(v);
     case 'pyre': return pyre(v);
     case 'house': return kitchenGarden(v >= 4 ? houseExtra(v) : house(v), v);
     case 'storehouse': return storehouse();

@@ -39,12 +39,16 @@ test('縄を射ると道が開く。残る二台だけが招集に応じる。�
 
 test.each([0, 1, 2])('狼煙 %i の後は遠くの二塔から返事がある。守備長の援軍が変わる', i => {
   const g = start('fort'), p = spot(g, 'fire' + i);
+  expect(p.look).toEqual(['pyre', 1, 0]);
+  expect(g.zone.lights.some(l => l.smoke === 'signal')).toBe(false);
   if (i === 1) g.landHit(circle(p.x, p.y, 12), { type: 'fire', dmg: 11 });
   else press(g, p.id);
   expect(g.flags['fort/open']).toBeUndefined();
+  expect(g.zone.lights.filter(l => l.smoke === 'signal')).toHaveLength(1);
   step(g, 6); back(g); step(g, 6);
   expect(g.flags['fort/open']).toBe(1);
   expect(g.flags['fort/signal']).toBe(i + 1);
+  expect(g.zone.lights.filter(l => l.smoke === 'signal')).toHaveLength(3);
   expect(can(g, 'horn')).toBe(i !== 2);
   if (i === 2) return;
   const n = g.foes.length;

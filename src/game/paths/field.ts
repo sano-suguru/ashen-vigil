@@ -6,8 +6,8 @@ import { at, cache, dist, done, downhill, flag, hurtBoth, lure, mark, near, rous
 
 const bells = ['a-bell', 'e-bell', 'b-bell', 'd-bell'];
 const signals = ['signal-b', 'signal-d', 'signal-e'];
-const lit = (g: Game, p: Point) => {
-  g.zone.lights.push({ x: p.x, y: p.y, r: 282, rgb: [1, 0.65, 0.4], k: 1, z: 21, flicker: 0.5, fire: true });
+const lit = (g: Game, p: Point, z = 21) => {
+  g.zone.lights.push({ x: p.x, y: p.y, r: 282, rgb: [1, 0.65, 0.4], k: 1, z, flicker: 0.5, fire: true });
 };
 
 function releaseCart(g: Game) {
@@ -120,12 +120,12 @@ export const FARMLAND: Record<string, Mech> = {
   drywell: {
     enter(g) {
       for (const k of signals) {
-        if (flag(g, 'bucket')) lit(g, spot(g, k)); else undo(g, k);
+        if (flag(g, 'bucket')) lit(g, spot(g, k), 36); else undo(g, k);
       }
     },
     use(g, s) {
       if (!signals.includes(s.id)) return;
-      lit(g, s);
+      lit(g, s, 36);
       g.mechState[s.id] = 38;
       if (!signals.every(k => flag(g, k))) { g.note('篝火は38秒もつ。三つを同時に。', 'info'); return; }
       done(g, 'bucket');

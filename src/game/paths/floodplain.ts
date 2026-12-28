@@ -53,7 +53,7 @@ const abbey: Mech = {
 export const ABBEY_POOLS: readonly [string, number][] = pools;
 
 function lantern(g: Game, s: Spot) {
-  g.zone.lights.push({ x: s.x, y: s.y, r: 322, z: 24, rgb: [1, 0.72, 0.4], k: 1.2, flicker: 0.6, fire: true });
+  g.zone.lights.push({ x: s.x, y: s.y, r: 322, z: 37, rgb: [1, 0.72, 0.4], k: 1.2, flicker: 0.6, fire: true, smoke: 'covered' });
 }
 // 霧を防げるのは火の周り。道のどこにも鍵はない。一息で走れれば道中の灯りは要らない。
 const inn: Mech = {

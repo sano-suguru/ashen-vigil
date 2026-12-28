@@ -36,7 +36,7 @@ export function spotLook(g: Game, s: Spot, shown = spotShown(g, s), used = !!g.f
     return used ? s.after : s.other ?? s.after;
   }
   if (s.kind === 'pull' || s.kind === 'relic') return undefined;
-  return used || s.kind === 'post' ? s.look : undefined;
+  return used ? s.after ?? s.look : s.kind === 'post' ? s.look : undefined;
 }
 
 /** 印の名前は、区画の中の物（id）か、全体の物（: を含む）。 */

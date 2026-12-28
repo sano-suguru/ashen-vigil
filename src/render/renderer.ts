@@ -315,7 +315,7 @@ export class Renderer {
     this.fx.drawLights(p.emission, cam, sc, dk);
     this.fx.drawMotes(ctx, p.emission, cam, px, sc);
     this.spawnAir(g, v, view);
-    this.drawSmoke(v, sc);
+    this.drawSmoke(g, v, sc);
     this.normals = false;
     p.scene.flush(); p.surfaces.flush();
     this.drawGlows(sc);
@@ -400,7 +400,12 @@ export class Renderer {
     for (let by = by0; by <= by1; by++) for (let bx = bx0; bx <= bx1; bx++) for (const q of this.bins[bx + by * BN]) {
       const { p } = q;
       if (p.hidden || !inView(view, p.x, p.y, q.margin)) continue;
-      this.pushModel(out, p.kind as ModelName, p.variant, p.x, p.y, p.rot ?? 0, q.scale, p.ruin ?? 0, hk, prefetch, p.flat);
+      // 前哨の祠は道端の祠と違い、奪い返されると灯が消える。火は手前の蝋燭に合わせる。
+      const post = p.kind === 'wayshrine' && p.variant === 1 && g.flags[`post:${z.id}`] === 1;
+      this.pushModel(out, p.kind as ModelName, post ? 2 : p.variant, p.x, p.y, p.rot ?? 0, q.scale, p.ruin ?? 0, hk, prefetch, p.flat);
+      if (post) out.push({ key: cam.flatY(p.x, p.y) + 0.1, draw: () => {
+        for (const dx of [-2.5, -0.5, 2.5]) this.flame(p.x + dx * q.scale, p.y + (dx === -0.5 ? 4.5 : 3.5) * q.scale, 2 * q.scale, v.time + dx, dx === -0.5 ? 0.86 : 0.47);
+      } });
     }
     for (const p of z.pots) if (inView(view, p.x, p.y, 20)) this.pushModel(out, p.kind as ModelName, p.variant, p.x, p.y, p.rot ?? 0, 1, 0, hk, prefetch);
     for (const p of g.movingProps) if (inView(view, p.x, p.y, 95)) this.pushModel(out, p.kind as ModelName, p.v, p.x, p.y, p.dir, propScale(p.kind, p.v), 0, hk, prefetch, 0, p.z ?? 0);
@@ -534,8 +539,9 @@ export class Renderer {
       if (!look) continue;
       const [m, lv, rot] = look, variant = m === 'chest' && used ? lv + 2 : lv;
       this.pushModel(out, m as ModelName, variant, s.x, s.y, rot, propScale(m, variant), 0, hk, false);
-      if (s.kind === 'post' && g.flags[`post:${s.data}`] === 1) out.push({ key: cam.flatY(s.x, s.y) + 0.2, draw: () => this.flame(s.x, s.y, m === 'brazier' ? BRAZIER_FIRE_Z[lv] : 20, v.time, 1.6) });
-      if (used && s.kind === 'light') out.push({ key: cam.flatY(s.x, s.y) + 0.2, draw: () => this.flame(s.x, s.y, m === 'brazier' ? BRAZIER_FIRE_Z[lv] : 14, v.time, 1.7) });
+      if (used && s.kind === 'light' && m === 'pyre') out.push({ key: cam.flatY(s.x, s.y) + 0.2, draw: () => {
+        for (const dx of [-9, 9, 0]) this.flame(s.x + dx, s.y + 5, dx ? 12 : 21, v.time + dx, dx ? 1.47 : 2.12);
+      } });
     }
     if (z.id === 'cathedral') for (let i = 0; i < 3; i++) {
       if (!g.flags['cathedral/seat' + i]) continue;
@@ -1219,7 +1225,8 @@ export class Renderer {
       else if (b.kind === 'firepot') out.push({ x: b.x, y: b.y, r: 90, z: 9, rgb: [1, 0.55, 0.25], k: 0.8, flicker: 1, fire: true });
       else if (b.kind === 'smithy') out.push({ x: b.x + 8, y: b.y + 16, r: 150, z: 10, rgb: [1, 0.55, 0.26], k: 0.9, flicker: 0.8, fire: true });
     }
-    for (const s of z.spots) if ((s.kind === 'post' && g.flags[`post:${s.data}`] === 1) || (s.kind === 'light' && g.flags[`${z.id}/${s.id}`])) if (seen(s.x, s.y, 220)) out.push({ x: s.x, y: s.y, r: 210, z: 16, rgb: [1, 0.68, 0.36], k: 1, flicker: 0.9, fire: true });
+    // 宿場の吊り灯と砦の狼煙は点火時に土地の光源へ加わる。同じ光を二度足さない。
+    for (const s of z.spots) if (s.kind === 'post' && g.flags[`post:${s.data}`] === 1 && seen(s.x, s.y, 220)) out.push({ x: s.x, y: s.y, r: 210, z: 16, rgb: [1, 0.68, 0.36], k: 1, flicker: 0.9, fire: true });
     for(const job of g.errands.values()) errandLights(job,out,seen);
     if (z.id === 'cathedral' && !g.flags['slain:firstkeeper']) for (let i = 0; i < 3; i++) {
       if (!g.flags['cathedral/seat' + i] || g.flags['cathedral/spent' + i]) continue;
@@ -1294,15 +1301,31 @@ export class Renderer {
   }
 
   /** 焚き火と焼け跡の煙。 */
-  private drawSmoke(v: View, sc: number): void {
-    if (this.level === 'low') return;
+  private drawSmoke(g: Game, v: View, sc: number): void {
+    // 画質を下げても、遠くの狼煙が返事をしたかは煙で読み取れるようにする。
+    const sparse = this.level === 'low';
+    if (sparse && !this.zone.lights.some(l => l.smoke === 'signal')) return;
     const { cam, smoke } = this, o = cam.toScreen(0, 0), q = Math.max(1, Math.round(cam.zoom)) * 2, T = v.time;
     smoke.begin(q, o.x, o.y, this.canvas.width, this.canvas.height);
     const w = Math.cos(this.clouds.windDir + cam.angle) * this.wind.strength * 26;
     for (const l of this.zone.lights) if (l.fire && l.r >= 140) {
+      const signal = l.smoke === 'signal';
+      if (l.smoke === 'covered' || sparse && !signal) continue;
       const s = cam.toScreen(l.x, l.y, l.z + 14);
       if (s.x < -200 || s.x > this.canvas.width + 200 || s.y < -100 || s.y > this.canvas.height + 300) continue;
-      for (let i = 0; i < 7; i++) { const t = ((T * 0.22 + i / 7 + l.x * 0.13) % 1 + 1) % 1; smoke.splat(s.x + (w * t * 2 + Math.sin(T + i * 2.1) * 3) * cam.zoom, s.y - t * 78 * cam.zoom, (4 + t * 11) * cam.zoom, 0.2 * Math.sin(t * Math.PI), 92, 88, 84); }
+      const count = signal ? sparse ? 10 : 15 : 7;
+      const h = signal && !v.scenery ? cam.toScreen(g.hero.x, g.hero.y, 22) : null;
+      for (let i = 0; i < count; i++) {
+        const t = ((T * 0.22 + i / count + l.x * 0.13) % 1 + 1) % 1;
+        const drift = w * t * (signal ? 3.7 : 2) + Math.sin(T + i * 2.1) * (signal ? 6 : 3);
+        const rise = signal ? 153 : 78, size = signal ? 10 + 21 * t : 4 + 11 * t;
+        const x = s.x + drift * cam.zoom, y = s.y - t * rise * cam.zoom;
+        // 視点を回して煙の下へ入っても、主人公の手元と足元を隠さない。
+        const veil = h && Math.hypot(x - h.x, y - h.y) < (size + 22) * cam.zoom;
+        const density = signal ? veil ? 0.091 : sparse ? 0.94 : 0.72 : 0.2;
+        const ash = signal ? 114 * t - 16 : 0;
+        smoke.splat(x, y, size * cam.zoom, density * Math.sin(t * Math.PI), 92 + ash, 88 + ash, 84 + ash);
+      }
     }
     smoke.draw(this.post.scene, this.post.emission, sc);
   }

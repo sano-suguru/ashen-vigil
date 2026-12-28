@@ -15,6 +15,11 @@ function showTaper(g: Game) {
   g.zone.lights.push({ x, y, r: 238, rgb: [0.97, 0.76, 0.45], k: 1.18, z: 26, fire: true, flicker: 0.7 });
 }
 
+function watchFire(g: Game) {
+  const p = mark(g, 'c');
+  g.zone.lights.push({ ...p, z: 23, r: 345, rgb: [1, 0.55, 0.28], k: 1.45, fire: true, flicker: 0.6, smoke: 'signal' });
+}
+
 export const MARSHES: Record<string, Mech> = {
   eelhouse: {
     enter(g) { if (flag(g, 'haul') && !flag(g, 'landed')) undo(g, 'haul'); },
@@ -134,10 +139,11 @@ export const MARSHES: Record<string, Mech> = {
     },
   },
   watchpost: {
+    enter(g) { if (flag(g, 'last')) watchFire(g); },
     use(g, s) {
       if (s.id !== 'last') return;
       const p = mark(g, 'c');
-      g.zone.lights.push({ ...p, z: 23, r: 345, rgb: [1, 0.55, 0.28], k: 1.45, fire: true, flicker: 0.6 });
+      watchFire(g);
       // 火を見た死者が集まり、犬と狼は森の反対側へ走る。
       for (const f of g.foes) {
         if (f.noLoot || f.rank >= 2) continue;

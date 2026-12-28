@@ -248,7 +248,7 @@ export const FORT: SiteDef = {
     (['west', 'east', 'north'] as const).forEach((id, i) => {
       const s = b.stage(id); b.empty(id, 0.5);
       b.put('watchtower', 0, s.x, s.y - 40, 0); b.wall('palisade', b.arc(s, 130, rng.range(0, 6), rng.range(8, 10), 5), { gap: 0.4 });
-      b.spot('light', { x: s.x, y: s.y + 26 }, ['歩兵を呼び出す狼煙', '弓兵を呼び出す狼煙', '退却の狼煙'][i], { id: `fire${i}`, data: `fire${i}`, r: 36, look: ['pyre', 0, 0] });
+      b.spot('light', { x: s.x, y: s.y + 26 }, ['歩兵を呼び出す狼煙', '弓兵を呼び出す狼煙', '退却の狼煙'][i], { id: `fire${i}`, data: `fire${i}`, r: 36, look: ['pyre', 1, 0] });
       b.pack(id, [['pavise*2', 'skeleton*2'], ['zombie*3', 'dog*2'], ['deadknight', 'pavise']][i], { k0: 0.4 });
       b.pack({ x: s.x + 80, y: s.y + 70 }, ['skeleton*4', 'deadknight'], { wake: `fire${i}`, r: 90, rank: i }); b.pack({ x: s.x - 90, y: s.y + 60 }, i === 1 ? ['horse*2', 'skeleton*2'] : ['archer*2', 'banner'], { wake: `fire${i}`, r: 80 });
     });

@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import { mechOf } from '../../src/game/mechanisms';
-import { spotShown, useSpot } from '../../src/game/spots';
+import { REMNANT } from '../../src/world/land/remnantset';
+import { spotLook, spotShown, useSpot } from '../../src/game/spots';
 import { spot } from '../../src/game/paths/wayside';
 import { arena, foe, run } from '../helpers/game';
 
@@ -37,8 +38,15 @@ test('霧の宿は戸が開いている。灯をともせば息が戻り、宿�
   expect(g.hero.statuses.rot).toBe(0);
   time(g, 1.1); expect(g.hero.statuses.rot).toBeGreaterThan(0);
   g.hero.statuses.rot = 0;
+  const lamp = () => spotLook(g, spot(g, 'lamp1'));
+  expect(lamp()).toEqual(['remnantset', REMNANT.darkLamp, 0]);
   press(g, 'lamp1'); time(g, 7); expect(g.hero.statuses.rot).toBe(0); expect(g.mechState.breath).toBe(0);
+  expect(lamp()).toEqual(['remnantset', REMNANT.innLamp, 0]);
+  expect(g.zone.lights.filter(l => l.smoke === 'covered')).toHaveLength(1);
   go(g, 'hall'); time(g, 7); expect(g.hero.statuses.rot).toBe(0);
+  g.enter('home'); g.enter('inn');
+  expect(lamp()).toEqual(['remnantset', REMNANT.innLamp, 0]);
+  expect(g.zone.lights.filter(l => l.smoke === 'covered')).toHaveLength(1);
 });
 
 test('巨木は生垣の前で根を誘って抜ける。三つの心臓は残せる', () => {

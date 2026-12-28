@@ -151,4 +151,38 @@ function pelts() {
   return m;
 }
 
-export const MARSH_OBJECTS = { eel, boots, mouths, kennel, salt, alarm, taper, pelts };
+// 宿場の吊り灯。水に浸かっていた跡は脚の途中まで。切子の窓の奥に灯心がある。
+function innLamp(lit: boolean) {
+  const m = new VoxelModel(32, 22, 41);
+  const moss = col(SLIME);
+  for (const x of [5, 25]) {
+    m.box(x - 1, 7, 0, x + 1, 11, 39, (px, y, z) => z <= (y + px) % 4 + 3 ? moss(px, y, z) : wood(px, y, z));
+    m.beam([x, 9, 12], [x, 18, 0], 1.34, dark);
+    m.beam([x, 8, 26], [x < 10 ? x + 8 : x - 8, 8, 36], 1.2, board);
+    m.box(x - 2, 6, 12, x + 2, 12, 13, iron);
+    for (const z of [32, 34]) m.box(x - 2, 6, z, x + 2, 12, z, flax);
+  }
+  m.box(0, 8, 35, 30, 11, 37, board);
+  m.box(1, 7, 38, 29, 13, 38, dark);
+  loop(m, 15, 10, 32, 3, iron);
+  m.cyl(15, 10, 16, 17, 5.4, brass);
+  m.cyl(15, 10, 18, 25, 4.4, (x, y, z) => lit ? (z + x) % 3 ? 0xffdf81 : 0xe98931 : (y + x) % 2 ? 0x353537 : 0x4b4a45);
+  for (let k = 0; k < 6; k++) {
+    const a = k * Math.PI / 3, x = Math.round(15 + 4.5 * Math.cos(a)), y = Math.round(10 + 4.5 * Math.sin(a));
+    m.box(x, y, 17, x, y, 26, iron);
+  }
+  m.cyl(15, 10, 22, 22, 4.82, brass);
+  for (let j = 0; j < 5; j++) m.cyl(15, 10, 26 + j, 26 + j, 6 - j, j === 4 ? brass : iron);
+  if (lit) {
+    m.light(15, 14, 20, 11);
+    m.light(15, 6, 20, 7);
+  }
+  rope(m, [2, 13, 34], [4, 16, 16], 2.4);
+  m.box(2, 14, 15, 6, 15, 21, board);
+  m.box(3, 16, 16, 4, 16, 19, white);
+  return m;
+}
+export const MARSH_OBJECTS = {
+  eel, boots, mouths, kennel, salt, alarm, taper, pelts,
+  darkLamp: () => innLamp(false), innLamp: () => innLamp(true),
+};

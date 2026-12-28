@@ -150,7 +150,13 @@ export const INN: SiteDef = {
   build(b) {
     const { rng } = b, sq = b.stage('square'), hl = b.stage('hall'), ln = b.stage('lane');
     b.post(b.off('in', b.dir('in', 'street') + 1.2, 70)); b.note(b.off('in', b.dir('in', 'street') - 0.8, 90), 'inn-sign', ['noticeboard', 0, 0]);
-    (['street', 'well', 'tannery', 'square', 'cemetery'] as const).forEach((id, i) => { const s = b.stage(id); b.empty(id, 0.32); b.spot('light', { x: s.x, y: s.y + 10 }, '吊り灯をともす', { id: `lamp${i}`, data: `lamp${i}`, r: 34, look: ['brazier', 0, 0] }); });
+    (['street', 'well', 'tannery', 'square', 'cemetery'] as const).forEach((id, i) => {
+      const s = b.stage(id);
+      b.empty(id, 0.32);
+      b.spot('light', { x: s.x, y: s.y + 10 }, '吊り灯をともす', {
+        id: `lamp${i}`, data: `lamp${i}`, r: 34, look: ['remnantset', R.darkLamp, 0], after: ['remnantset', R.innLamp, 0],
+      });
+    });
     for (const [id, n] of [['street', 5], ['well', 5], ['square', 7], ['mews', 4]] as const) b.houses(b.stage(id), n, b.stage(id).r * 0.86, { kind: 'burnthouse', v: () => rng.int(0, 2), a0: rng.range(0, 1) });
     b.put('well', 0, b.stage('well').x + 80, b.stage('well').y - 40);
     b.pack('street', ['stilt*2'], { k0: 0.5 }); b.pack('stable', ['leech*5', 'zombie*3'], { k0: 0.3 }); b.chest('stable', 1); b.pack('well', ['bloated*2', 'zombie*4'], { k0: 0.5 }); b.pack('mews', ['hanged*3'], { k0: 0.3 }); b.chest('mews', 2);

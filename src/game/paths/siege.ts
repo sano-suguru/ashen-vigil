@@ -56,7 +56,7 @@ const gallows: Mech = {
 
 function beacon(g: Game, id: string, relay: boolean) {
   const p = spot(g, id);
-  g.zone.lights.push({ x: p.x, y: p.y, z: 32, r: 256, rgb: [1, 0.57, 0.23], k: 1.36, flicker: 0.7, fire: true });
+  g.zone.lights.push({ x: p.x, y: p.y, z: 26, r: 256, rgb: [1, 0.57, 0.23], k: 1.36, flicker: 0.7, fire: true, smoke: 'signal' });
   done(g, id);
   // 返事の火で遠方の隊が地を抜けてこちらまで来ないよう、持ち場に置く。
   rouse(g, id, !relay);

@@ -12,6 +12,8 @@ export interface LightSource {
   /** 揺れの強さ。 */
   flicker: number;
   fire?: boolean;
+  /** 屋外の合図は風に流れる長い煙、覆いのある灯は揺れと影だけ。 */
+  smoke?: 'signal' | 'covered';
   pulse?: boolean;
   /** 炎の見えない光（天井の穴・苔・星の欠片）。芯の光の玉を描かない。 */
   soft?: boolean;

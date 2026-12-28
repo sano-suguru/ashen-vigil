@@ -213,7 +213,7 @@ export class Build {
   /** 前哨：灯すと、門から行き来できる。guard の群れを倒すまで灯せない。 */
   post(at: Pt, guard?: readonly string[]): void {
     const p = this.z.near(at.x, at.y, 14);
-    this.z.put('wayshrine', 0, p.x, p.y - 16, 0);
+    this.z.put('wayshrine', 1, p.x, p.y - 16, 0);
     this.z.marks.set('post', { x: p.x, y: p.y + 26 });
     this.spot('post', { x: p.x, y: p.y }, '灯をともす', { id: 'post', data: this.z.id, r: 32 });
     this.clear.push({ x: p.x, y: p.y, r: 70 });

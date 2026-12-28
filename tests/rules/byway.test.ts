@@ -100,13 +100,18 @@ test('囲いの鈴を鳴らす順は柱に残る。間違えると最初から�
 
 test('井戸の篝火は消える。三つを揃えると井戸から水番が起き、櫃が残る', () => {
   const g = enter('drywell'); g.foes = [];
+  const basket = () => spotLook(g, spot(g, 'signal-b'));
+  expect(basket()).toEqual(['remnantset', REMNANT.coldBasket, 0]);
   tap(g, 'signal-b'); tap(g, 'signal-d');
+  expect(basket()).toEqual(['brazier', 2, 0]);
   expect(g.foes.length).toBeGreaterThan(0);
   for (let i = 0; i < 60 * 39; i++) { g.foes = []; g.update(act({}, g)); }
   expect(flag(g, 'signal-b')).toBe(0); expect(flag(g, 'signal-d')).toBe(0);
+  expect(basket()).toEqual(['remnantset', REMNANT.coldBasket, 0]);
   for (const id of ['signal-b', 'signal-d', 'signal-e']) tap(g, id);
   expect(guard(g)?.name).toContain('水番');
   expect(flag(g, 'bucket')).toBe(1);
+  expect(basket()).toEqual(['brazier', 2, 0]);
 });
 
 test('養蜂場で欲しい細工の箱だけを残せる。ほかの箱からは取れない', () => {
@@ -245,10 +250,17 @@ test('塩釜から立つ湯気は帯で敵の鎧を緩める。塩水を抜け�
 test('見張り小屋の煙で獣と死者が離れる。誘導先を一団で共有する', () => {
   const g = enter('watchpost'); g.foes = [];
   const pair = ['dog', 'stilt', 'zombie'].map(k => foe(g, k, 90));
+  const fire = () => spotLook(g, spot(g, 'last'));
+  expect(fire()).toEqual(['remnantset', REMNANT.coldClay, 0]);
   tap(g, 'last');
+  expect(fire()).toEqual(['brazier', 3, 0]);
   expect(g.baitFlow.size).toBe(2);
   expect(pair[1].bait?.trail).toBe(pair[2].bait?.trail);
   expect(pair[0].bait?.trail).not.toBe(pair[1].bait?.trail);
+  g.enter('home'); g.enter('watchpost');
+  expect(fire()).toEqual(['brazier', 3, 0]);
+  expect(g.zone.lights.filter(l => l.smoke === 'signal')).toHaveLength(1);
+  expect(g.baitFlow.size).toBe(0);
 });
 
 test('蝋燭は消えても取り直せる。回避で蝋をこぼし、溜まった蝋で継ぎ足せる', () => {
