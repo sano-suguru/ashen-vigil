@@ -2,6 +2,8 @@
 import type { Game } from '../game';
 import type { Mech } from '../mechanisms';
 import { circle, inShape, line, ring } from '../combat';
+import { heroFacing } from '../handling';
+import { REMNANT } from '../../world/land/remnantset';
 import { MARSHHOLD } from '../../world/land/marshhold';
 import { HIGHSET } from '../../world/land/highset';
 import { angle, at, cache, dist, done, downhill, fall, flag, forward, hurtBoth, lure, mark, moving, near, rouse, spot, wound } from './wayside';
@@ -43,6 +45,28 @@ function slideBed(g: Game, settled = false) {
 function setMirror(g: Game) {
   const s = spot(g, 'aim');
   if (s.after) s.after[2] = angle(s, mark(g, 'star')) - Math.PI / 2;
+}
+
+function carryMeat(g: Game) {
+  const h = g.hero;
+  if (!flag(g, 'platter') || flag(g, 'serve') || h.dead > 0) {
+    g.movingProps.length = 0;
+    return;
+  }
+  const a = heroFacing(h), shoulder = forward(h, a, -3, 12);
+  const dish = g.movingProps[0] ??= { kind: 'remnantset', v: REMNANT.platter, carried: true, x: 0, y: 0, dir: 0 };
+  dish.x = shoulder.x; dish.y = shoulder.y; dish.dir = a;
+  dish.z = h.z + 28 + (h.moving ? Math.abs(Math.sin(h.walk)) * 1.7 : 0);
+}
+
+// 箱を壊した者を死霊が探し、兵は階段手前の廊下を押さえる。別の部屋で眠ったままにしない。
+function collectVotes(g: Game) {
+  const crossing = mark(g, 'e');
+  for (const f of g.foes) {
+    if (!f.pack || f.hp <= 0 || g.zone.packs[f.pack - 1]?.wake !== 'protest') continue;
+    if (f.kind === 'wraith') { f.leash = 3170; g.wake(f); }
+    else lure(g, f, crossing, 27);
+  }
 }
 
 function cutBranch(g: Game, i: number) {
@@ -310,8 +334,10 @@ export const BETWEEN: Record<string, Mech> = {
     },
   },
   manormid: {
+    enter(g) { carryMeat(g); },
     use(g, s) {
-      if (s.id === 'platter') g.note('窯の裏で、無数の脚が鳴った。肉の匂いを追ってくる。', 'warn');
+      carryMeat(g);
+      if (s.id === 'platter') g.note('肉の匂いを追って、無数の脚が鳴った。裏口は食堂を抜けた先だ。', 'warn');
       if (s.id === 'serve') {
         for (const f of g.foes) if (f.kind === 'beetle' || f.kind === 'zombie') lure(g, f, s, 19);
         g.note('裏口の向こうへ、皿を出した手を引き込まれかけた。', 'warn');
@@ -319,20 +345,23 @@ export const BETWEEN: Record<string, Mech> = {
       }
     },
     tick(g) {
-      if (!flag(g, 'platter') || flag(g, 'serve') || g.tick % 22) return;
+      carryMeat(g);
+      if (!g.movingProps.length || g.tick % 22) return;
       for (const f of near(g, g.hero, 771)) if (f.kind === 'beetle' || f.kind === 'zombie') {
         lure(g, f, g.hero, 1.2, true);
       }
     },
   },
   cryptmid: {
+    enter(g) { if (flag(g, 'protest')) collectVotes(g); },
     use(g, s) {
       if (s.id !== 'draw' && s.id !== 'protest') return;
       done(g, 'ticket');
       if (s.id === 'draw') {
         g.note('白。階下の扉を一人だけ通れる。', 'place');
       } else {
-        g.note('底の白い札が廊下に散った。階下から兵の声がする。', 'warn');
+        rouse(g, 'protest'); collectVotes(g);
+        g.note('白、白、白。廊下へ走る鉄靴の音。壁から白い手が出てくる。', 'warn');
         cache(g, s, 'box', ['snatch', 'hallow', 'exchange']);
       }
     },

@@ -31,12 +31,18 @@ function oresled(): VoxelModel {
 }
 
 /** 竪坑の巻き上げ機：四つ脚の上の太い胴に縄を巻く。縄は張ったまま、暗い穴へ下りている。 */
-function winch(): VoxelModel {
+function winch(braked = false): VoxelModel {
   const m = new VoxelModel(44, 36, 38), cx = 20, cy = 17;
   for (let y = 3; y < 32; y++) for (let x = 5; x < 36; x++) { const e = Math.max(Math.abs(x - cx), Math.abs(y - cy)); if (e < 8) m.put(x, y, 0, 0x060607); else if (e < 11) { const h = 3 + (hh(x >> 2, y >> 2, 0) < 0.4 ? 1 : 0); for (let z = 0; z <= h; z++) m.put(x, y, z, z === h ? greyX(x, y, z) : dry(SLATE, 1)(x, y, z)); } }
   for (const k of [-1, 1]) for (const s of [-1, 1]) m.beam([cx + k * 14, cy + s * 11, 0], [cx + k * 11, cy + s * 1.5, 30], 1.2, dark); for (const k of [-1, 1]) { m.beam([cx + k * 12.6, cy - 6, 13], [cx + k * 12.6, cy + 6, 13], 0.8, dark); m.beam([cx + k * 11, cy - 3, 30], [cx + k * 11, cy + 3, 30], 1, dark); }
   m.beam([cx - 15, cy, 26], [cx + 17, cy, 26], 1, iron); m.beam([cx - 8, cy, 26], [cx + 8, cy, 26], 3.4, (x, y, z) => (Math.abs(x - cx) < 5 ? shade(ROPE[x & 1], 0.95) : grain(GREY, 'x')(x, y, z))); disc(m, [cx + 10, cy, 26], 6, [1, 0, 0], (_u, _v, d) => (d > 0.8 ? IRON[0] : d < 0.25 || (d > 0.4 && d < 0.5) ? RUST[0] : 0));
   for (const s of [-1, 1]) { m.beam([cx - 15, cy, 26], [cx - 15, cy + s * 6, 26 + s * 3], 0.6, iron); m.beam([cx - 15, cy + s * 6, 26 + s * 3], [cx - 18, cy + s * 6, 26 + s * 3], 0.6, grey); }
+  if (braked) {
+    m.beam([24, 13, 21], [38, 27, 31], 1.86, grain(WOOD, 'x'));
+    m.beam([36, 25, 30], [38, 27, 31], 2.14, col(RED));
+    m.ell(39, 28, 32, 1.8, 1.7, 1.6, col(BRONZE));
+    rope(m, [36, 27, 30], [35, 30, 18], 2);
+  }
   m.beam([cx + 1, cy + 3, 25], [cx + 1, cy + 3, 0], 0.5, (_x, _y, z) => ROPE[z & 1]); m.box(cx - 13, cy - 2, 32, cx + 13, cy + 2, 32, (x, y, z) => (hh(x >> 2, y, 0) < 0.25 ? 0 : greyX(x, y, z))); m.box(37, 24, 0, 42, 29, 5, (x, y, z) => (x === 37 || x === 42 || y === 24 || y === 29 || z === 0 ? (z === 5 || z === 1 ? IRON[1] : grey(x, y, z)) : 0)); drift(m, 9, 31, 8, 4, 2, 6); return m;
 }
 
@@ -417,7 +423,7 @@ const MAKE: Record<number, () => VoxelModel> = {
   [H.tomb]: () => bedStone('ready'), [H.waiting]: () => bedStone('open'), [H.epitaph]: () => bedStone('shut'),
   [H.jar]: () => lyeJar(false), [H.broken]: () => lyeJar(true),
   [H.shoring]: () => shoring(false), [H.fallen]: () => shoring(true), [H.testBell]: testBell, [H.clapper]: clapper,
-  [H.cairn]: cairn, [H.oresled]: oresled, [H.winch]: winch, [H.bloomery]: bloomery, [H.bellmould]: bellmould, [H.windwall]: windwall, [H.ramskulls]: ramskulls, [H.pitprops]: pitprops, [H.chimney]: chimney, [H.burntgate]: burntgate,
+  [H.cairn]: cairn, [H.oresled]: oresled, [H.winch]: () => winch(), [H.braked]: () => winch(true), [H.bloomery]: bloomery, [H.bellmould]: bellmould, [H.windwall]: windwall, [H.ramskulls]: ramskulls, [H.pitprops]: pitprops, [H.chimney]: chimney, [H.burntgate]: burntgate,
   [H.pitframe]: pitframe, [H.oretub]: oretub, [H.quarryblock]: quarryblock, [H.statue]: statue, [H.bellows]: bellows, [H.ashcart]: ashcart, [H.urnsteps]: urnsteps, [H.windpoles]: windpoles, [H.armillary]: armillary, [H.giantbone]: giantbone,
   [H.lyejars]: lyejars, [H.slabpillar]: slabpillar, [H.ashroof]: ashroof, [H.greatoven]: greatoven, [H.minehouse]: () => minehouse(0), [H.minehouse2]: () => minehouse(1),
 };

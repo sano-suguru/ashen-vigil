@@ -214,18 +214,44 @@ test('鏡は操作時の照準で光が反射する。星図は階段を使う�
 
 test('肉を置くと虫は裏口を目指す。空の手では先に置けない', () => {
   const g = enter('manormid');
+  const laden = look(g, 'platter'), door = look(g, 'serve');
+  expect(door).toBeTruthy(); expect(laden).toBeTruthy();
   expect(hidden(g, 'serve')).toBe(true); tap(g, 'platter'); run(g, 25);
+  expect(look(g, 'platter')).toBeTruthy(); expect(look(g, 'platter')).not.toEqual(laden);
+  expect(look(g, 'serve')).toEqual(door);
+  for (const k of [g, reload(g)]) {
+    const p = k.movingProps.find(p => p.carried)!;
+    expect(p).toBeTruthy(); here(k, 'd'); run(k, 1);
+    expect(dist(p, k.hero)).toBeLessThan(16);
+  }
   const b = g.foes.find(f => f.kind === 'beetle' && f.bait)!;
   expect(b).toBeDefined(); tap(g, 'serve');
+  expect(look(g, 'serve')).toBeTruthy(); expect(look(g, 'serve')).not.toEqual(door);
+  for (const k of [g, reload(g)]) {
+    expect(k.movingProps.some(p => p.carried)).toBe(false);
+    expect(look(k, 'serve')).toEqual(look(g, 'serve'));
+  }
   expect(dist(b.bait!, spot(g, 'serve'))).toBeLessThan(1); expect(g.drops.some(d => d.item)).toBe(true);
 });
 
 test('札を持ち出すと戻しても別の札は選べない。どちらも階下には入れる', () => {
   for (const i of ['draw', 'protest']) {
     const g = enter('cryptmid');
+    const box = look(g, 'protest');
     expect(stairs(g)).toContain('札'); tap(g, i);
     const h = reload(g); expect(stairs(h)).toBe('');
     expect(hidden(h, 'draw') && hidden(h, 'protest')).toBe(true);
     expect(!!guard(h)).toBe(i === 'protest');
+    expect(look(h, 'draw')).toBeTruthy(); expect(look(h, 'protest')).toBeTruthy();
+    if (i === 'draw') { expect(look(h, 'protest')).toEqual(box); continue; }
+    expect(look(h, 'protest')).not.toEqual(box);
+    for (const k of [g, h]) {
+      const patrol = k.foes.filter(f => k.zone.packs[f.pack - 1]?.wake === 'protest');
+      expect(patrol.length).toBeGreaterThan(2);
+      for (const f of patrol) {
+        if (f.kind === 'wraith') expect(f.leash).toBeGreaterThan(2500);
+        else expect(dist(f.bait!, mark(k, 'e'))).toBeLessThan(1);
+      }
+    }
   }
 });

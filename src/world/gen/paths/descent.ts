@@ -116,7 +116,9 @@ export const STAIRS: Record<string, Plan> = {
       s.set(fen('counter'), s.at('a', -95, -75));
       s.action('sign', 'a', '十一人目の欄に署名する', remnant('codex'), { unless: 'eleventh', after: remnant('sealed'), other: true });
       s.light(s.at('a', -22, 18), 111, [1, 0.7, 0.43], 36);
-      s.action('lift', 'z', '寝台をずらす', fen('bedstead'), { when: 'sign', unless: 'eleventh', before: true });
+      const bed = s.action('lift', 'z', '寝台をずらす', fen('bedstead'), { when: 'sign', unless: 'eleventh', before: true });
+      const [kind, variant] = remnant('underbed');
+      s.b.z.decor.push({ kind, variant, x: bed.x, y: bed.y, r: 0, rot: 0, flat: 73 });
       const corner = s.at('z', -104, 7);
       s.mark('tucked', corner); s.b.clear.push({ ...corner, r: 49 });
       s.light(s.at('z', -56, 24), 203, [1, 0.79, 0.47], 53);
@@ -176,7 +178,8 @@ export const STAIRS: Record<string, Plan> = {
       s.rows('c', 'z', hall('PROP'), 7, 177, 114);
       for (const side of [-1, 1]) for (let i = -8; i <= 8; i++) s.scatter(relic('charbeam'), s.across('c', 'z', 115 * i, side * 49), Math.PI / 2);
       s.earth('c', G_ROCK, 618);
-      s.action('brake', s.at('z', 156, -42), '滑車に杭を噛ませる', h('winch'), { after: true });
+      s.action('brake', s.at('z', 156, -42), '滑車に杭を噛ませる', h('winch'), { after: h('braked') });
+      s.light(s.at('z', 156, 0), 159, [0.97, 0.71, 0.42], 59);
       s.set(hall('DERRICK'), s.at('z', -153, 35));
       s.light(s.at('c'), 376, [0.81, 0.69, 0.55], 63); s.well(s.at('z'), 283);
     },
@@ -222,8 +225,9 @@ export const STAIRS: Record<string, Plan> = {
       s.set(h('greatoven'), s.at('c', 37, -165)); s.set(hall('HEARTH'), s.at('a', -64, -118));
       s.rows('c', 'd', hall('TABLE'), 3, 154, 162); s.rows('b', 'c', h('lyejars'), 4, 176, 103);
       s.rows('d', 'e', hall('CHAIRS'), 6, 160, 121);
-      s.action('platter', 'c', '四十皿目の肉を運ぶ', hall('SUPPER'));
-      s.action('serve', 'e', '裏口に肉を置く', c('litter'), { when: 'platter' });
+      s.action('platter', 'c', '四十皿目の肉を運ぶ', remnant('roast'), { after: remnant('carved') });
+      s.action('serve', 'e', '裏口に肉を置く', remnant('hatchway'), { when: 'platter', before: true, after: remnant('accepting') });
+      s.light(s.at('e', 14, 25), 162, [0.93, 0.69, 0.47], 36);
       s.earth('d', G_WASTE, 427); s.light(s.at('c', 26, -149), 369, [1, 0.38, 0.17]);
       s.light(s.at('a', -58, -71), 218);
     },
@@ -236,8 +240,11 @@ export const STAIRS: Record<string, Plan> = {
     set(s) {
       s.rows('b', 'a', c('queue'), 4, 168, 143);
       s.rows('c', 'd', c('slates'), 3, 160, 167);
-      s.action('draw', 'c', '箱から札を一枚引く', c('lotbox'), { unless: 'protest' });
-      s.action('protest', 'y', '底板を外し、箱ごと運ぶ', c('ledgers'), { unless: 'draw' });
+      s.action('draw', 'c', '箱から札を一枚引く', c('lotbox'), { unless: 'protest', after: true });
+      s.action('protest', 'y', '控えの箱の底を抜き、札をぶちまける', remnant('lots'), {
+        unless: 'draw', after: remnant('exposed'), other: true,
+      });
+      s.light(s.at('y', 14, 23), 127, [0.81, 0.7, 0.61], 46);
       s.set(c('confess'), s.at('z', 97, -120));
       s.light(s.at('c'), 304, [0.72, 0.62, 0.47], 73);
       s.earth('c', G_HOLY);
