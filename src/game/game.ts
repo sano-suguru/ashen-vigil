@@ -446,7 +446,10 @@ export class Game {
       const dh = hypot(h.x - a.x, h.y - a.y);
       const aim = a.quarry;
       if (aim && (a.t > 4 || aim.state === 'dead' || aim.hidden || hypot(aim.x - a.x, aim.y - a.y) > 196 || !this.zone.sees(a.x, a.y, aim.x, aim.y))) delete a.quarry;
-      const f = dh >= 420 ? null : a.quarry ?? (mark && hypot(mark.x - a.x, mark.y - a.y) < 340 && this.zone.sees(a.x, a.y, mark.x, mark.y) ? mark : this.nearest(a.x, a.y, 96));
+      const order = a.order;
+      delete a.order;
+      const called = order && order.hp > 0 && !order.hidden && this.zone.sees(a.x,a.y,order.x,order.y) ? order : undefined;
+      const f = dh >= 420 ? null : called ?? a.quarry ?? (mark && hypot(mark.x - a.x, mark.y - a.y) < 340 && this.zone.sees(a.x, a.y, mark.x, mark.y) ? mark : this.nearest(a.x, a.y, 96));
       let tx = h.x, ty = h.y, stop = 46;
       if (f) { tx = f.x; ty = f.y; stop = a.reach + f.r - 4; }
       const dx = tx - a.x, dy = ty - a.y, d = hypot(dx, dy);
@@ -456,7 +459,13 @@ export class Game {
         a.heading = Math.atan2(dy, dx);
         if (a.cd <= 0) {
           a.cd = a.kind === 'shade' ? 1.1 : 0.95; a.pose = 'attack'; a.poseT = 0; a.poseDur = 0.45;
-          this.after(0.2, () => { if (a.hp > 0 && a.t < a.life && this.allies.includes(a)) strike(this, { shape: 'arc', x: a.x, y: a.y, dir: a.heading, r: a.reach + 10, w: 2 }, a.hit); });
+          // 号令で呼び直すと振りかけた一打もやり直し。新しい場所に前の一打を持ち込まない。
+          const started = a.windup = a.t;
+          this.after(0.2, () => {
+            if (a.windup !== started || a.hp <= 0 || a.t >= a.life || !this.allies.includes(a)) return;
+            delete a.windup;
+            strike(this, { shape:'arc', x:a.x, y:a.y, dir:a.heading, r:a.reach+10, w:2 }, a.hit);
+          });
         }
         continue;
       }

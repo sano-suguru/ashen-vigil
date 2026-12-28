@@ -94,7 +94,7 @@ export type SfxName =
   | 'gate_ajar'
   | 'gate_shut'
   | 'wall_hit' | 'shaft_lock' | 'body_check'
-  | 'haft_end' | 'shaft_echo' | 'taut_wire' | 'spilt_lamp'
+  | 'haft_end' | 'shaft_echo' | 'taut_wire' | 'spilt_lamp' | 'side_drum'
   | 'tune_bell' | 'sound_bells' | 'pebbles' | 'tremor'
   | 'build'
   | 'chop'
@@ -1186,6 +1186,15 @@ export class AudioEngine {
         this.noise(v, { type: 'bandpass', f0: 2175*r, f1: 218*r, dur: 0.056, q: 1.5, gain: 0.97, attack: 0.002 });
         this.tone(v, { type: 'triangle', start: 0.004, f0: 318*r, f1: 87*r, dur: 0.076, gain: 0.46, attack: 0.003 });
         this.noise(v, { type: 'bandpass', start: 0.026, f0: 593*r, f1: 381*r, dur: 0.11, q: 2.4, gain: 0.38, attack: 0.012 });
+        break;
+      }
+      case 'side_drum': {
+        const v = this.voice(bus,o,rv(0.19),lp);
+        for (const [start,gain] of [[0,0.61],[0.062,0.28],[0.154,1]]) {
+          this.noise(v,{ type:'highpass', start, f0:520*r, f1:2206*r, q:0.75, dur:0.143, gain:0.32*gain, attack:0.002 });
+          this.noise(v,{ type:'bandpass', start, f0:1980*r, f1:640*r, dur:0.168, q:0.9, gain:1.17*gain, attack:0.003 });
+          this.tone(v,{ type:'sine', start, f0:210*r, f1:111*r, dur:0.148, gain:0.82*gain, attack:0.002 });
+        }
         break;
       }
       case 'spilt_lamp': {

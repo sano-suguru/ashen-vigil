@@ -1,4 +1,5 @@
-import { affects, canRepeat, canSet, muster, wornStrike } from './accessories';
+import { muster } from './warband';
+import { affects, canRepeat, canSet, wornStrike } from './accessories';
 // 装備に宿る特別な効果。数値でなく、いつ・どこで・誰に効かせるかが変わる物だけを置く（設計書「ビルド」）。
 // 三打目・回避・被弾・撃破など、プレイヤーが起こす出来事に結び付ける。立っているだけで敵が溶ける効果は作らない。
 import { imbuedType } from './gear';

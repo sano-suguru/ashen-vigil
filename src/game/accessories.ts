@@ -248,19 +248,6 @@ function notice(g: Game): void {
   g.fx({ k: 'noticed', x: f.x, y: f.y, id: f.id });
 }
 
-export function muster(g: Game, dir: number): void {
-  if (!on(g, 'drummer') || !g.allies.length) return;
-  const h = g.hero, f = g.nearest(h.x + 100 * Math.cos(dir), h.y + 100 * Math.sin(dir), 144);
-  if (!f || !g.zone.sees(h.x, h.y, f.x, f.y)) return;
-  for (const a of g.allies) {
-    if (a.kind !== 'thrall' && a.kind !== 'shade') continue;
-    const p = g.zone.near(f.x + Math.cos(a.id * 4) * 18, f.y + Math.sin(a.id * 4) * 18, 5);
-    a.x = p.x; a.y = p.y; a.cd = 0; a.pose = 'idle';
-  }
-  g.focus = f.id; g.focusT = 3;
-  g.fx({ k: 'rally', x: f.x, y: f.y, a: dir });
-}
-
 export function fallen(g: Game, a: Ally): void {
   if (a.hp > 0 || a.kind !== 'thrall' && a.kind !== 'shade') return;
   if (on(g, 'exchange')) {
