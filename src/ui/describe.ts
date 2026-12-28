@@ -31,10 +31,11 @@ function matchup(g: Game, type: Wound): HTMLElement | null {
   return el('span', k > 0 ? 'up' : 'down', `${FOES[f.kind].name}に${k > 0 ? ' +' : ' −'}${Math.round(Math.abs(k) * 100)}%`);
 }
 
-export function itemCard(it: Item, vs?: Item | null, g?: Game): HTMLElement {
+export function itemCard(it: Item, vs?: Item | null, g?: Game, copies = false): HTMLElement {
   const u = it.unique ? UNIQUES[it.unique] : null, b = BASES[it.base];
   const out = el('div', `card rank${it.rank}`, el('div', 'head', el('span', `cell rank${it.rank}`, img(itemArt(it), 'art')), el('div', '', el('div', 'nm', itemName(it)), el('div', 'sub', `${RANK_NAMES[it.rank]}・${b.fam ? FAMILY_NAMES[b.fam] : SLOTS.find((s) => s.kind === it.kind)!.name}・レベル ${it.level}`))));
-  const other = overlaps(g?.gear ?? {}, vs ?? it);
+  // 同型の二品では、どちらも装備していない時に今着ている品が差を打ち消さないようにする。
+  const other = overlaps(copies ? {} : g?.gear ?? {}, vs ?? it);
   const { after, before, lost, shared, onlyBefore } = compareItems(it, vs, other);
   const diff = (k: StatKey, v: number): Child => {
     if (!vs) return null;
@@ -43,18 +44,18 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game): HTMLElement {
   };
   const base = new Set(baseStats(it).map(([k]) => k));
   for (const [k, v] of after) if (base.has(k)) out.append(el('div', 'base', affixText(k, v), diff(k, v)));
-  if (b.fam) {
+  if (b.fam && !copies) {
     const type = basicType(it);
     out.append(el('div', 'facts', el('span', '', '通常攻撃　' + WOUND_NAMES[type]), g ? matchup(g, type) : null));
   }
-  if (b.fam && !u) {
+  if (b.fam && !u && !copies) {
     const hint = handling(b.fam, it).hint;
     const replaces = b.fam === 'bow' && (it.virtues.includes('plunge') || it.virtues.includes('stake'));
     out.append(el('div', 'method', replaces
       ? it.virtues.includes('plunge') ? '三射目は曲射が優先される。' : '大矢に合わせ、三射目も一本ずつ放つ。'
       : hint));
   }
-  if (u) {
+  if (u && !copies) {
     out.append(el('div', 'uniq', u.text));
     if (g && u.skill) {
       const s = SKILLS[u.skill], hand = it.kind === 'weapon' ? familyOf(it) : g.family();
@@ -67,6 +68,7 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game): HTMLElement {
     }
   }
   if (shared.length) out.append(el('div', 'small down', `${shared.join('・')}はほかの装備と重複。数値は両方、働きは一つ。`));
+  if (vs?.taint && it.taint !== vs.taint) out.append(el('div', 'small', `外れる穢れ　${TAINTS[vs.taint].name}`));
   if (lost.length) out.append(el('div', 'small down', `外れる効果　${lost.join('・')}`));
   for (const id of it.virtues) {
     const v = VIRTUES[id];
@@ -74,7 +76,7 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game): HTMLElement {
   }
   for (const [k, v] of after) if (!base.has(k)) out.append(el('div', 'aff', affixText(k, v), diff(k, v)));
   for (const [k] of onlyBefore) out.append(el('div', 'aff small', affixName(k), diff(k, 0)));
-  out.append(el('div', 'lore', itemLore(it)));
+  if (!copies) out.append(el('div', 'lore', itemLore(it)));
   if (it.taint) out.append(el('div', 'taint', `宿る穢れ「${TAINTS[it.taint].name}」`), el('div', 'up', TAINTS[it.taint].gain), el('div', 'down', TAINTS[it.taint].loss));
   return out;
 }

@@ -102,9 +102,16 @@ const OWNER: Partial<Record<StatKey, string>> = { dmg: '傭兵の', cut: '剣闘
 /** 絵と名の等級（0〜3）。 */
 export const gradeOf = (it: Pick<Item, 'level' | 'make'>): number => it.make ?? Math.min(3, Math.floor(it.level / 12));
 
+export const patternName = (it: Item) => it.unique ? UNIQUES[it.unique].name : BASES[it.base].names[gradeOf(it)];
+
+/** 同じ固有品、または元の形が同じ品。持ち主の名も、細工の並び順も区別しない。 */
+export const samePattern = (a: Item, b: Item): boolean => a.unique || b.unique
+  ? a.unique === b.unique
+  : a.base === b.base && gradeOf(a) === gradeOf(b);
+
 export function itemName(it: Item): string {
-  if (it.unique) return UNIQUES[it.unique].name;
-  const n = BASES[it.base].names[gradeOf(it)];
+  const n = patternName(it);
+  if (it.unique) return n;
   return `${it.virtues.length ? VIRTUES[it.virtues[0]].owner : it.rank > 0 && it.affixes.length ? OWNER[it.affixes[0][0]] ?? '' : ''}${n}`;
 }
 export const itemLore = (it: Item): string => (it.unique ? UNIQUES[it.unique].lore : BASES[it.base].lore[gradeOf(it)]);

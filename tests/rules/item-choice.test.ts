@@ -5,7 +5,7 @@ import { AIMS, choices, engrave, change, temper } from '../../src/game/craft';
 import { BASES, affixRange } from '../../src/game/gear';
 import { UNIQUES } from '../../src/game/uniques';
 import { VIRTUES } from '../../src/game/properties';
-import { baseStats, compareItems, matchingGear, plain, inspected, materialsOf, itemScore, itemTotals, makeItem, overlaps, slotFor } from '../../src/game/gear';
+import { baseStats, compareItems, matchingGear, plain, inspected, materialsOf, itemScore, itemTotals, makeItem, overlaps, samePattern, slotFor } from '../../src/game/gear';
 
 test('拾った指輪で示す比較相手を装備でも使い、選んだ指は勝手に替えない', () => {
   const g = arena();
@@ -25,6 +25,20 @@ test('拾った指輪で示す比較相手を装備でも使い、選んだ指�
   expect(g.gear.ring2).toBe(c);
   expect(slotFor(g.gear, c)).toBe('ring2');
   expect(g.items).toContain(a);
+});
+
+test('一本ずつ比べる候補は、細工の違う同じ型か、同名の固有品だけ', () => {
+  const g = arena();
+  const a = makeItem(g.rng, { level: 3, base: 'bow', make: 1, rank: 0 });
+  const b = makeItem(g.rng, { level: 31, base: 'bow', make: 1, rank: 2 });
+  const c = makeItem(g.rng, { level: 31, base: 'bow', make: 0, rank: 2 });
+  const u = makeItem(g.rng, { level: 3, unique: 'murder' });
+  const v = makeItem(g.rng, { level: 30, unique: 'murder', source: 'smith' });
+  expect(samePattern(a, b)).toBe(true);
+  expect(samePattern(a, c)).toBe(false);
+  expect(samePattern(a, u)).toBe(false);
+  expect(samePattern(u, c)).toBe(false);
+  expect(samePattern(u, v)).toBe(true);
 });
 
 test.each(Object.values(UNIQUES).filter(u => u.kind === 'ring'))('「$name」を両方の指に着ける。数値は足し、専用の振る舞いは一つ', u => {

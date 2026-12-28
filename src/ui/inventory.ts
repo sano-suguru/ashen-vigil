@@ -1,7 +1,8 @@
 import type { Item } from '../game/types';
 import type { Game } from '../game/game';
 import { FAMILY_NAMES } from '../game/types';
-import { familyOf, itemName, materialsOf, slotFor, SLOTS } from '../game/gear';
+import { TAINTS } from '../game/taints';
+import { familyOf, itemName, materialsOf, patternName, slotFor, SLOTS } from '../game/gear';
 import { WEAPONS } from '../game/weapons';
 import { VIRTUES } from '../game/properties';
 import { el, btn } from './dom';
@@ -73,6 +74,54 @@ export function checkScrap(g: Game, box: HTMLElement, items: Item[], unmark: (it
       el('div', 'acts', btn(`${items.length}点を分解する`, execute, 'main')));
   }
   draw();
+}
+
+/** 同じ形の二品を着替えず比べる。装備中の別の品を比較の数値に混ぜない。 */
+export function compareCopies(g: Game, box: HTMLElement, sample: Item, copies: Item[],
+                              choose: (it: Item) => void, locked: (it: Item) => void): void {
+  const bag = new Set(g.items);
+  const wearing = (it: Item) => !bag.has(it);
+  const left = el('div', 'mid'), list = el('div', 'goods list scroll');
+  const reference = el('div', 'cards scroll current'), choice = el('div', 'cards scroll');
+  const heading = el('h3', '', patternName(sample) + '　' + copies.length + '点');
+  box.append(left, reference, choice);
+
+  copies.sort((a,b) => Number(wearing(b)) - Number(wearing(a)) || b.id - a.id);
+  let base = sample, selected = copies.find(it => it !== base)!, shown: Item | undefined;
+  function render(keep = false): void {
+    const all = copies.filter(it => it !== base), size = 24, page = Math.floor(all.indexOf(selected) / size);
+    const focus = (q: Item) => { selected = q; render(); };
+    const flip = () => { [selected, base] = [base, selected]; render(); };
+    const top = list.scrollTop, refTop = reference.scrollTop, viewTop = choice.scrollTop;
+    list.replaceChildren(...all.slice(page * size, (page + 1) * size).map(q =>
+      btn([itemIcon(q), el('span', 'nm', el('span', 'rank' + q.rank,
+        wearing(q) ? '装備中　' : q.lock ? '保護　' : '', 'Lv.' + q.level),
+        el('span', 'small engraved', details(q)),
+        q.taint ? el('span', 'small taint', TAINTS[q.taint].name) : null)],
+        () => focus(q), q === selected ? 'sel' : '')));
+    left.replaceChildren(heading, list);
+    const pages = bagPages(page, Math.ceil(all.length / size), n => focus(all[n * size]));
+    if (pages) left.append(pages);
+    const position = (it: Item) => wearing(it) ? '装備中' : '袋の品';
+    reference.replaceChildren(
+      el('div', 'acts', el('span', 'compared', '基準　' + position(base))),
+      itemCard(base, null, g, true));
+    const actions = el('div', 'acts', btn('基準にする', flip));
+    if (bag.has(selected)) {
+      actions.append(btn('袋で選ぶ', () => choose(selected), 'main'),
+        btn(selected.lock ? '保護を外す' : '保護する', () => {
+          selected.lock = !selected.lock; selected.seen = true;
+          locked(selected); render(true);
+        }, 'chip'));
+    } else actions.append(el('span', 'compared', position(selected)));
+    choice.replaceChildren(actions, itemCard(selected, base, g, true));
+    list.scrollTop = top;
+    list.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
+    reference.scrollTop = shown === base ? refTop : 0;
+    shown = base;
+    choice.scrollTop = keep ? viewTop : 0;
+  }
+  render();
 }
 
 export interface Rack { tab: string; page: number }
