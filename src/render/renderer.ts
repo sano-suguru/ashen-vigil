@@ -1,6 +1,6 @@
 import { fireHeight, fixturePose } from './fixtures';
 import type { Block } from './numbers';
-import { castOff } from './garments';
+import { castOff, planted } from './garments';
 import { filamentEye, guardPoint, bellCord, liveCoals, firesteel, lastBreath, heels, spur } from './tokens';
 import { pursuitStep } from '../game/weapon-tech';
 import { LifeBars } from './life';
@@ -1006,6 +1006,8 @@ export class Renderer {
     }
     // どこへ戻るかを、使える時間だけ足元に残す。敵の予兆は必ずこの上に描く。
     const w = g.works, h = g.hero, b = h.buffs;
+    if (b.anchored>0 && g.flag('v.anchored') && h.dead<=0)
+      this.stamp(planted(w.impulse),h.x,h.y,0,Math.min(1,b.anchored*5));
     if (b.conduit > 0 && g.flag('v.conduit')) {
       this.stamp(filamentEye(time), w.lightX,w.lightY,0,Math.min(1,b.conduit*3));
     }

@@ -53,7 +53,52 @@ export function castOff(dir: number, age: number, burn: boolean, rot: boolean): 
   });
 }
 
+/** 左右の鉄鋲が一対ずつ起きる。防御の向きや、折り返す場所の印とは別に足元に付いていく。 */
+export function planted(impulse:number): Cel | null {
+  const rows = impulse<145 ? 1 : impulse<300 ? 2 : 3;
+  return cel(`planted|${rows}`,()=> {
+    const s = new Sheet(0,34,12);
+    for (const side of [-1,1]) for (let i=0; i<rows; i++) {
+      const x = (12+i*5)*side, y=4-i*2;
+      const heel:P3=[x,y+4,0], nail:P3=[x+side*2,y-4,7];
+      s.line(heel,nail,tar,6,5);
+      s.line(heel,nail,0x774520,4,3);
+      s.line([x-side,y+4,1],nail,0xda9747,1.6,2);
+      s.put(nail,0xffe4a0,0.21,4,2);
+      s.put([x,y,1],tar,0,2,2);
+    }
+    return s;
+  });
+}
+
 export const GARMENTS: Record<string,Strike> = {
+  shoulder: { n:7, fps:21, turn:16, reach:r=>r+14, up:40, ground(s,f,r) {
+    for (const j of [-1,1]) {
+      const x = Math.min(1,0.28+0.22*f)*(r-8);
+      s.line([Math.max(0,x-27),j*11,0],[x,j*12,0],0x473323,0.8,3);
+      s.line([Math.max(0,x-23),j*11+2,0],[x,j*12+2,0],0xad8863,0.5,1.5);
+      for (let i=0; i<5; i++) {
+        const d = (i*3+f*2.8)%25;
+        s.put([x-d,j*(11+i*2),Math.max(0,6-f)],i%2 ? 0x7f6750 : 0x4d351e,0,2,3);
+      }
+    }
+  }, air(s,f,r) {
+    const x = Math.min(1,0.24+f*0.18)*(r-3), lift = 19-f*1.25;
+    const p:P3 = [x,0,lift];
+    // 先頭は分厚い肩当ての縁。後ろへ砂が弾ける。
+    for (const side of [-1,1]) {
+      const edge:P3=[x-9,side*10,lift+3], tail:P3=[x-16,side*14,lift+1];
+      if (f<5) {
+        s.line(p,edge,tar,7-f,6-f);
+        s.line(p,edge,STEEL[2],5-f,3);
+        s.line(p,edge,STEEL[0],2,1);
+        s.line(edge,tail,0x855c39,3,1);
+        s.put(edge,0xffd08c,0.14,3,2);
+      }
+      const end:P3=[x-13-f*3,side*(10+2*f),lift+Math.sin(f*0.76)*4];
+      s.line(edge,end,STEEL[f<3?1:3],2.2-f*0.23,0.4);
+    }
+  } },
   // 結び目が飛び、引きずっていた二本の縄が逆に地面へ跳ねる。
   looseEnds: { n:7, fps:17, turn:8, reach:r=>r+6, up:18, ground(s,f,r) {
     for (const side of [-1,1]) {

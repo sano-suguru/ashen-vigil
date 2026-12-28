@@ -258,6 +258,8 @@ export class Cues {
       if (e.art === 'ironKnot') { this.play('mourning', ['ankle_iron',0.68,0.2], now, o); continue; }
       if (e.art === 'soulGlass') { this.play('lastBreath', ['last_breath',0.51,0.3], now, o); continue; }
       if (e.art === 'inhale') { this.play('drawBreath', ['draw_breath',0.62,0.24], now, o); continue; }
+      if (e.art === 'shoulder') { this.play('shoulder', ['body_check',0.69,0.24], now, o); continue; }
+      if (e.k === 'weight') { this.play('weight', ['iron_step',0.54,0.2], now, o); continue; }
       if (e.art === 'looseEnds') { this.play('escape', ['tension',0.65,0.25], now, o); continue; }
       if (e.art === 'heelBlade') { this.play('heel', ['sliding_cut',0.56,0.15], now, o); continue; }
       if (e.k === 'shed') { this.play('molt', ['cast_off',0.65,0.18], now, o); continue; }

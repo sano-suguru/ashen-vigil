@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { arena, foe, run, wear } from '../helpers/game';
 import { GATED, SOLID, WALLED, WATERY } from '../../src/world/zone';
+import { hurtHero } from '../../src/game/combat';
 import type { Game } from '../../src/game/game';
 
 const dummy = { still:true, hp:5000 };
@@ -100,5 +101,62 @@ test('回避の十四コマ目と次の境目で刃がかすめる。左右の�
     run(g,19,i=>({dodge:!i, ax:x+200*Math.cos(a), ay:y+200*Math.sin(a)}));
     expect(hit.sort()).toEqual(inside.map(f=>f.id).sort());
     expect(outside.every(f=>f.hp===f.max)).toBe(true);
+  }
+});
+
+test('踏ん張って受けた分だけ初めの一歩が伸び、重なった打撃にも上限がある。背中の敵は巻き込まない', () => {
+  const sprint = (force:number, count:number, dir:number) => {
+    const g = arena(), h = g.hero, {x,y} = h;
+    wear(g,'mail','body',{virtues:['anchored']});
+    const q = foe(g,'zombie',40*dir,9,dummy), flank = foe(g,'zombie',28*dir,37,dummy);
+    const rear = foe(g,'zombie',-35*dir,0,dummy);
+    run(g,1);
+    for (let i=0;i<count;i++) hurtHero(g,4,'cut',x+110,y,{foe:q,push:force});
+    expect(h.vx).toBe(0);
+    expect(g.buffed('anchored')).toBe(true);
+    run(g,1,{mx:dir});
+    expect(q.hp).toBeLessThan(q.max);
+    expect(g.buffed('anchored')).toBe(false);
+    run(g,13,{mx:dir});
+    const distance = (h.x-x)*dir;
+    run(g,5); run(g,3,{mx:-dir});
+    expect(flank.hp).toBe(flank.max);
+    expect(rear.hp).toBe(rear.max);
+    const effects = g.takeFx();
+    expect(effects.filter(e=>e.art==='shoulder')).toHaveLength(1);
+    expect(effects.filter(e=>e.k==='weight')).toHaveLength(1);
+    return distance;
+  };
+  const light = sprint(85,1,1), heavy = sprint(240,1,1);
+  expect(heavy).toBeGreaterThan(light+11);
+  expect(sprint(240,1,-1)).toBeCloseTo(heavy);
+  const limit = sprint(500,1,-1);
+  expect(limit).toBeGreaterThan(heavy+8);
+  expect(sprint(150,3,1)).toBeCloseTo(limit);
+  expect(sprint(3600,1,1)).toBeCloseTo(limit);
+});
+
+test('走って受けた時、時間切れ、脱いだ鎧、別の土地に勢いを残さない。壁を越えず、根が絡んだ時は放たない', () => {
+  for (const mode of ['running','pull','wait','other','root','wall','fence','gate','dodge','passage']) {
+    const g = arena(), h = g.hero, {x,y} = h;
+    const coat = wear(g,'mail','body',{virtues:['anchored']});
+    const f = foe(g,'rat',36,0,dummy);
+    run(g,1,{mx:mode==='running'?1:0});
+    if (mode==='wall'||mode==='gate'||mode==='fence') across(g,mode==='wall'?SOLID:mode==='gate'?GATED:WALLED,23);
+    hurtHero(g,11,'cut',x+90,y,{foe:f,push:mode==='pull'?-232:232});
+    if (mode==='running'||mode==='pull') {
+      expect(Math.abs(h.vx)).toBeGreaterThan(110);
+      expect(g.buffed('anchored')).toBe(false);
+    }
+    if (mode==='other') {
+      const spare = {...coat,id:19};
+      g.items.push(spare); g.equip(spare); g.equip(coat);
+    }
+    if (mode==='wait') run(g,126);
+    if (mode==='root') h.statuses.root = 2;
+    if (mode==='passage') g.enter('home');
+    run(g,9,i=>({mx:1,dodge:mode==='dodge' && !i}));
+    expect(f.hp<f.max,mode).toBe(mode==='gate');
+    expect(g.takeFx().some(e=>e.art==='shoulder'),mode).toBe(['wall','gate','fence'].includes(mode));
   }
 });

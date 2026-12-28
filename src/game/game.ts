@@ -227,7 +227,7 @@ export class Game {
     this.foes = []; this.allies = []; this.shots = []; this.patches = []; this.tells = []; this.drops = []; this.bodies = []; this.traps = []; this.kegs = []; this.lobs = []; this.orbs = []; this.relics = new Relics(); this.wires = []; this.hitches = []; this.stuck = []; this.queue = []; this.spans = [];
     this.waking.clear(); this.errands.clear();
     this.toggles = {}; this.parry = null; this.onWardBreak = null; this.works = {}; this.wisps = []; this.shocks = []; this.braced = undefined; this.boss = null; this.near = null; this.recall = 0;
-    for (const k of ['stitch', 'bellrope', 'kindled', 'rewind', 'conduit', 'emberTrail', 'echo']) delete h.buffs[k];
+    for (const k of ['stitch', 'anchored', 'bellrope', 'kindled', 'rewind', 'conduit', 'emberTrail', 'echo']) delete h.buffs[k];
     this.heroFlow.reset(); this.hordeFlow.reset(); this.baitFlow.clear();
     for (const k of this.used) this.bins[k].length = 0;
     this.used.length = 0;
@@ -823,7 +823,7 @@ export class Game {
   }
   heroDown(f: Foe | null): void {
     const h = this.hero;
-    this.wisps = [];
+    this.wisps = []; delete h.buffs.anchored; delete h.buffs.stitch;
     h.hp = 0; h.dead = 3; h.combo = h.comboT = 0; h.act = null; this.tally.deaths++; this.toggles = {}; h.wx = h.wy = 0;
     const n = Object.values(this.bag).reduce((a, b) => a + b, 0);
     // 素材だけを、倒れた所に落とす。取りに戻る前にまた倒れたら、前の分は失われる。
@@ -1149,6 +1149,7 @@ export class Game {
     this.items.splice(i, 1);
     const old = this.gear[to]; if (old) this.items.push(old);
     this.gear[to] = it; it.seen = true;
+    if (to==='body') { delete this.hero.buffs.anchored; delete this.hero.buffs.stitch; }
     if (to === 'weapon') {
       delete this.hero.parting;
       delete this.hero.buffs.emberTrail;

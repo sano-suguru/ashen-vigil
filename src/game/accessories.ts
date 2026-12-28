@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import type { Ally, Foe, Hit } from './types';
 import { shower, SKILL_IDS, type Skill, type Params } from './skills';
-import { arc, bindFeet, circle, line, strike } from './combat';
+import { bindFeet, circle, line, strike } from './combat';
 import { drawLife } from './draining';
 import { freeFraction } from './ground-path';
 import { gather, lastLight, mourn } from './warband';
@@ -164,8 +164,11 @@ export function wornHurt(g: Game, f: Foe | null, dmg: number, push: number): boo
     g.patch('oil', h.x, h.y, 47, 4, { type: 'fire', dmg: 0, oil: 4, slow: 0.65 }, 0.35);
     g.buff('spark', 4);
   }
-  if (on(g, 'anchored') && !h.moving && push > 0) {
-    g.buff('anchored', 2);
+  if (on(g,'anchored') && !h.moving && h.dead<=0 && h.hp>0 && push>0) {
+    const stored = g.buffed('anchored') ? g.works.impulse : 0;
+    g.works.impulse = Math.min(360,stored+push);
+    g.buff('anchored',2);
+    if (!stored) g.fx({ k:'weight', x:h.x, y:h.y });
     return true;
   }
   return false;
@@ -202,15 +205,22 @@ export function dodgeStart(g: Game, dir: number, len: number): { dir: number; re
   return { dir, rewind: false, distance: 0 };
 }
 
+/** 歩いた向きに肩を入れる。壁を押すだけ、回避、体を押された時の移動では放たない。 */
+export function shoulder(g: Game, dx:number, dy:number): void {
+  const h = g.hero;
+  if (!g.buffed('anchored') || !on(g,'anchored') || h.dead>0 || g.mechState.aboard) return;
+  const a = Math.atan2(dy,dx), impulse = g.works.impulse;
+  h.buffs.anchored = 0; g.works.impulse = 0;
+  h.vx += Math.cos(a)*impulse; h.vy += Math.sin(a)*impulse;
+  const r = 24+impulse/8;
+  strike(g,line(h.x,h.y,a,r,16), { type:'blunt', far:true, dmg:g.stats.wpn*(0.72+impulse/860),
+    push:55+impulse, poise:16+impulse*0.1, drive:a },
+    { allow:f => freeFraction(g,h.x,h.y,f.x-h.x,f.y-h.y,true)===1 && (f.x-h.x)*dx+(f.y-h.y)*dy>=0 });
+  g.fx({ k:'barge', art:'shoulder', x:h.x, y:h.y, a,r });
+}
+
 export function wornTick(g: Game, dt: number): void {
   const h = g.hero, w = g.works;
-  if (g.buffed('anchored') && h.moving && on(g, 'anchored')) {
-    h.buffs.anchored = 0;
-    const a = Math.atan2(h.wy, h.wx);
-    h.vx += Math.cos(a) * 240; h.vy += Math.sin(a) * 240;
-    strike(g, arc(h.x, h.y, a, 55, 2), { type: 'blunt', far: true, dmg: g.stats.wpn, push: 275, poise: 40 });
-    g.fx({ k: 'cone', art: 'bash', x: h.x, y: h.y, a, r: 55, type: 'blunt' });
-  }
   if (g.buffed('bellrope') && on(g, 'bellrope')) {
     const d = hypot(h.x - w.ringX, h.y - w.ringY);
     if (d > 42) w.ringOut = 1;

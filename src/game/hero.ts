@@ -14,7 +14,7 @@ import { TALENTS } from './talents';
 import { BASES, baseStats, familyOf } from './gear';
 import { circle, line, strike } from './combat';
 import { backToWall, canPawn, temperOf, virtueDodge, virtueParams, virtueSkill, virtueTick } from './virtues';
-import { beginCast, bloodCost, dodgeStart, wornTick } from './accessories';
+import { beginCast, bloodCost, dodgeStart, shoulder, wornTick } from './accessories';
 import { swing } from './swing';
 import { pursuitStep } from './weapon-tech';
 import { hypot } from '../core/math';
@@ -59,6 +59,8 @@ export function computeStats(g: Game): void {
   g.kit = { stats: s, statFlags: flags, family: g.family(), weapon: g.gear.weapon?.unique, uniques: unique, temper: temperOf(g) };
   if (!flags['v.bounty'] && g.works.bounty) g.works.bounty = 0;
   const h = g.hero;
+  if (!flags['v.anchored']) delete h.buffs.anchored;
+  if (!flags['v.stitch']) delete h.buffs.stitch;
   h.hp = Math.min(h.hp, s.hp); h.spirit = Math.min(h.spirit, s.spirit); h.flasks = Math.min(h.flasks, s.flask);
   g.params = g.skillBar.map((q) => (q ? paramsOf(g, q.id) : null));
 }
@@ -163,6 +165,7 @@ export function updateHero(g: Game, it: Intent, dt: number): void {
     g.heroMove(h.wx * dt, h.wy * dt);
     const moved = hypot(h.x - ox, h.y - oy);
     h.walk += moved / STEP_DISTANCE; h.moving = moved > 0.1;
+    if (h.moving && h.buffs.anchored>0) shoulder(g,h.x-ox,h.y-oy);
     if (!h.act) h.heading = md;
   } else { h.moving = false; h.wx = h.wy = 0; if (!h.act) h.heading += wrap(h.aim - h.heading) * Math.min(1, dt * 14); }
   if (!h.act && g.family() === 'sword') h.heading = h.aim;
