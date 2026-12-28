@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
-import { PAIRS, discoveries, fitsWish, huntClues, leads, sources, target } from '../../src/game/leads';
+import { PAIRS, discoveries, fitsWish, huntClues, leadSlot, leads, sources, target } from '../../src/game/leads';
 import { BASES, makeItem } from '../../src/game/gear';
 import { VIRTUE_IDS, compatible, virtuesFor } from '../../src/game/properties';
 import { Rng } from '../../src/core/rng';
@@ -124,4 +124,25 @@ test('六体撃破が残る方の指で比べる。並の細工と三つ付き�
   expect(g.gear).toMatchObject({ ring1: tally, ring2: left });
   g.gear.ring1 = left; g.gear.ring2 = tally;
   expect(discoveries(g)[1].slot).toEqual('ring1');
+});
+
+test('相性から指輪を探す。左右のどちらから調べても、地図から戻っても、組にする方の指輪を残す',()=>{
+  for (const [from,id] of [['stray','ossuary'],['ossuary','stray'],['tally','miniature'],['miniature','tally']]) {
+    for (const slot of ['ring1','ring2'] as const) {
+      const g=arena(), other=slot==='ring1'?'ring2':'ring1';
+      const source=wear(g,'ring',slot,{virtues:[from]}), free=wear(g,'ring',other,{virtues:['contagion']});
+      const w=target(source,leads(source).find(l=>l.id===id)!);
+      const item={...makeItem(g.rng,{level:1,base:'ring',rank:1}),virtues:[id]};
+      g.addItem(item);
+      expect(fitsWish(item,w)).toBe(true);
+      expect(leadSlot(g.gear,item,w,source)).toBe(other);
+      expect(leadSlot(g.gear,item,w,null)).toBe(other);
+      expect(leadSlot(g.gear,source,{id:from},source)).toBe(slot);
+      g.equip(item,leadSlot(g.gear,item,w,source));
+      expect(g.gear[slot]).toBe(source);
+      expect(g.items.includes(free)).toBe(true);
+      expect(g.flag('v.'+from)).toBeTruthy();
+      expect(g.flag('v.'+id)).toBeTruthy();
+    }
+  }
 });

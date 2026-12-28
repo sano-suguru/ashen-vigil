@@ -18,18 +18,18 @@ export const PAIRS: readonly Pair[] = [
   join('fan', 'drill', '扇の先を群れの前列に合わせ、後ろの射手まで抜く。自分の柵で道を絞ると狙いやすい。'),
   join('relay', 'hound', '飛び回る一体に最初の一発だけ届かせ、周りの群れへ飛び移らせる。'),
   join('stake', 'wallop', '真後ろが壁の相手を狙う。聖堂なら杭の床の奥に柵を立てておく。'),
-  join('return', 'salvo', '二射目が出てから横へ動き、二本の帰り道で広く薙ぐ。'),
+  join('return', 'salvo', '二射目が出てから横へ動く。二本の帰り道に、行きに撃たなかった群れを入れる。'),
   join('tripwire', 'setpiece', '弦を渡した先に攻撃技を仕掛け、足を取られた群れを迎える。'),
   join('plunge', 'bounty', '射手に札が付いたら壁に隠れ、三射目を頭上に落とす。仕留めれば技がすぐに使える。'),
   join('bank', 'tripwire', '壁伝いに射てば、曲がり角の向こうにも弦を渡せる。'),
   join('drill', 'stake', '路地の突き当たりへ向けて引く。手前を抜き、押された後列を壁際に留める。'),
   join('conduit', 'beacon', '灯のそばに集まった敵の両端を交互に狙い、間に光の筋を引く。'),
   join('conduit', 'drill', '三体を縦に並べ、一射で奥まで抜く。最初と最後の間にいる敵には糸も通る。'),
-  join('ferry', 'mourner', '群れの奥の骸を起こす。倒されると周りを引き込むので、次の一射をそこへ。'),
+  join('ferry', 'mourner', '群れの奥の骸を起こす。射手に倒されると、見通せる射手の足が止まる。骸へ引き寄せられた敵ごと狙う。'),
   join('ferry', 'drummer', '一、二射目で骸から兵を起こし、三射目を撃つ方角に集める。'),
   join('satellites', 'snatch', '遠い敵に技を当てて片脇に引き寄せ、灯で正面へ。二体が重なったら、まとめて撃つ。'),
   join('reflect', 'anchored', '弓兵に盾を向けたまま踏ん張る。歩兵の打撃を受けたら、蓄えた勢いで射手へ詰める。'),
-  join('retort', 'stitch', '盾で受けた相手を覚える。すぐ同じ相手に初段を返せば傷が塞がる。'),
+  join('retort', 'stitch', '盾越しに傷を負ったら、縫い目の付いた敵へ2秒以内に初段を返す。盾で押し、傷も塞がる。'),
   join('scissor', 'rearguard', '囲まれたら敵を前後に置き、二打目で両側を払い、戻る気力で抜ける。'),
   join('disarm', 'shards', '敵が振りかぶった所に初段を当てる。崩れた相手を続けて叩き、周りに骨片を飛ばす。'),
   join('pursuit', 'ossuary', '群れの端から一体ずつ仕留め、飛び散る骨の中へ踏み込む。'),
@@ -55,7 +55,7 @@ export const PAIRS: readonly Pair[] = [
   join('second', 'hook', '二振り目でかき集めた先へ三振り目を置く。退いた後の一打は影に任せる。'),
   join('butcher', 'contagion', '三打目で血を抜く前に、出血した敵を群れの中でもう一度打つ。'),
   join('gale', 'bounty', '前衛の向こうに札の付いた射手を置く。三打目の刃を通し、射手を仕留めて技の待ち時間を消す。'),
-  join('duel', 'switch', '初段の傷を残したら、反撃を引きつけて背へ回り、急所を突く。'),
+  join('duel', 'switch', '正面から初段を当て、反撃を引きつけて回避。背の切り欠きに回って急所を突く。'),
   join('knives', 'wallop', '壁際に押し込んだ敵へ三打目を振る。離れた相手には短剣が飛ぶ。'),
   join('stubble', 'lining', '油が漏れたら退く。火の跡を追ってきた敵へ、油に火が付く間合いから通常攻撃を放つ。'),
   join('landing', 'cleave', '二打の後に囲まれたら、回避で着地の衝撃を入れ、崩れた敵を狙う。'),
@@ -75,7 +75,7 @@ export const PAIRS: readonly Pair[] = [
   join('exchange', 'drummer', '骸起こしで兵を集める。薬を分け、三打目で前線へ送り返す。'),
   join('echo', 'brand', '二つの攻撃技を続ける。後の技がもう一度出る間に通常攻撃で火を入れる。'),
   join('cross', 'rearguard', '群れの中央では戻る気力を使い、向きを狙う技で四方に退路を開く。'),
-  join('gravewax', 'piledriver', '骸の上で技を使う。護りがあるうちに次の通常攻撃を打ち込む。'),
+  join('gravewax', 'piledriver', '骸のそばで攻撃技を使う。護りの蝋燭が灯る間に、次の通常攻撃を打ち込む。'),
   join('load', 'brace', '弓を持つ敵の手前で一息待つ。矢を払い、突っ込んできた歩兵を穂先で受ける。'),
   join('radius', 'setpiece', '三秒待ってから、広くした攻撃技を敵の足元へ仕掛ける。'),
 ];
@@ -129,6 +129,21 @@ export function huntClues(g: Game, to: string): { effect: string; kind: string }
     if (kind) clues.push({ effect, kind });
   }
   return clues;
+}
+
+/** 左右を手で選んだ時はそのまま使う。手掛かりから袋に移る時は、組にしたい側を外さない。 */
+export function leadSlot(gear:Game['gear'], pick:Item, wish:Wish, source:Item|null):SlotName {
+  const slot=slotFor(gear,pick);
+  if (pick.kind!=='ring' || wish.pair || gear[slot]===pick) return slot;
+  const combines=(it?:Item|null) => it && PAIRS.some(p=>
+    p.lhs===wish.id && it.virtues.includes(p.rhs) || p.rhs===wish.id && it.virtues.includes(p.lhs));
+  if (source && source.kind==='ring' && !source.virtues.includes(wish.id) && combines(source)) {
+    if (gear.ring1===source) return 'ring2';
+    if (gear.ring2===source) return 'ring1';
+  }
+  // 地図の目印から戻った時は、今の左右の細工を見直す。
+  const other=slot==='ring1'?'ring2':'ring1';
+  return combines(gear[slot]) && !combines(gear[other]) ? other : slot;
 }
 
 interface Find {

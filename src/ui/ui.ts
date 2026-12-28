@@ -35,7 +35,7 @@ import { defenseClock, goal } from '../game/goals';
 import { WORLD, levelFor } from '../game/places';
 import { openHunts } from '../game/hunting';
 import { BOSS_TAINT, buryBoss, bindBoss, affordable, posts, nextRite, settleNamed, talk, choose, type Said } from '../game/spots';
-import { fitsWish, huntClues } from '../game/leads';
+import { fitsWish, huntClues, leadSlot } from '../game/leads';
 import { sought, study } from './search';
 import { refit } from './refit';
 import { market } from './market';
@@ -432,7 +432,7 @@ export class Ui {
         for (const q of g.items) if (fitsWish(q, w)) this.recycle.delete(q.id);
         this.host.sound('select');
       }, (q, wish) => {
-        this.pickSlot = slotFor(g.gear, q);
+        this.pickSlot = leadSlot(g.gear, q, wish, it);
         this.filters = wish.pair ? [wish.pair, wish.id] : [wish.id]; this.weaponKind = q.kind === 'weapon' ? familyOf(q) : '';
         this.order = 'new'; this.pickItem = q; this.bagPage = -1; this.book('gear');
       });

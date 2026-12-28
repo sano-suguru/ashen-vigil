@@ -2,6 +2,7 @@ import type { Game } from '../game/game';
 import type { Item, ItemKind } from '../game/types';
 import { FAMILY_NAMES } from '../game/types';
 import { BASES, SLOTS } from '../game/gear';
+import { inlays } from '../game/craft';
 import { VIRTUES } from '../game/properties';
 import { FOES } from '../game/foes';
 import { BOSSES } from '../game/deep-bosses';
@@ -9,7 +10,7 @@ import { WORLD, LANDS } from '../game/places';
 import { TROPHY, giftsOf } from '../game/rewards';
 import { openHunts } from '../game/hunting';
 import { hordeKind } from '../game/hordes';
-import { PAIRS, fitsWish, leads, sources, target, type Wish } from '../game/leads';
+import { PAIRS, fitsWish, leadSlot, leads, sources, target, type Wish } from '../game/leads';
 import { el, btn } from './dom';
 import { itemIcon, itemLabel } from './describe';
 
@@ -28,7 +29,7 @@ const same = (w: Wish, v: Game['wish']) => v && w.family === v.family && w.slot 
 export function sought(w: Wish): string {
   return (w.pair ? label(w.pair) + ' ＋ ' : '') + label(w.id);
 }
-function trail(g: Game, id: string): HTMLElement {
+function trail(g: Game, id: string, pair: boolean): HTMLElement {
   const v = VIRTUES[id], s = sources(g, id);
   const box = el('div', 'trail', el('h3', '', v.label), el('div', '', v.text));
   const line = (title: string, a: string[]) => { if (a.length) box.append(el('div', 'small', el('span', 'gold', title + '　'), a.join('、'))); };
@@ -41,7 +42,7 @@ function trail(g: Game, id: string): HTMLElement {
   line('前に倒した敵', s.beasts.map(mark));
   line('巨体の戦利品', s.giants.map(mark));
   line('主の戦利品', s.lords.map(k => BOSSES[k].title + '（' + WORLD[g.tracks[k]].name + (g.flags['slain:' + k] ? '・討伐済み' : '') + '）'));
-  if (!v.foundOnly) box.append(el('div', 'small', '鍛冶場の新しい品にも付くことがある。'));
+  if (!pair && !v.foundOnly) box.append(el('div', 'small', '鍛冶場の「作る」でこの細工を選べる。'));
   if (!s.lands.length && !s.beasts.length && !s.giants.length && !s.lords.length && v.foundOnly)
     box.append(el('div', 'small', '宝箱や敵の戦利品を探す。倒した敵のうち、持ちやすい相手がここに残る。'));
   return box;
@@ -62,7 +63,7 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
     found.replaceChildren();
     if (g.wish) {
       const q = g.wish;
-      found.append(btn(['◇ 探す品　', sought(q)], () => show({ w: q }), same(w, q) ? 'gold' : ''));
+      found.append(btn(['◇ 探す品　', sought(q)], () => show(same(w,q) ? row : rows.find(([r])=>same(r.w,q))?.[0] ?? {w:q}), same(w, q) ? 'gold' : ''));
     }
     for (const [other, b] of rows) b.classList.toggle('sel', same(w, other.w) === true);
     const match = [...worn, ...g.items].filter(i => fitsWish(i, w));
@@ -78,12 +79,25 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
       for (const m of match) if (worn.includes(m)) page.append(el('div', 'up', '装備中　', itemLabel(m)));
       if (bag.length) {
         const newest = bag.reduce((a, b) => a.id > b.id ? a : b);
+        const to=leadSlot(g.gear,newest,w,it);
+        const hand=to==='ring1' ? '　左手で比べる' : to==='ring2' ? '　右手で比べる' : '';
         page.append(btn([itemIcon(newest), el('span', 'nm', itemLabel(newest),
-          el('span', 'small', '袋に' + bag.length + '点　新しい品を見る'))], () => see(newest, w)));
+          el('span', 'small', '袋に' + bag.length + '点　新しい品を見る' + hand))], () => see(newest, w)));
       }
     }
-    page.append(trail(g, w.id));
-    if (w.pair) page.append(trail(g, w.pair));
+    if (w.pair) {
+      // 製作で二枠を指定できるようには見せない。今まさに選んだ並を使える時は先に知らせる。
+      const first=VIRTUES[w.id], other=VIRTUES[w.pair];
+      const add=it && inlays(it).find(v=>
+        v===first && it.virtues.includes(other.id) || v===other && it.virtues.includes(first.id));
+      if (add) page.append(el('div','up',`この品なら鍛冶場の「鍛え直す」で「${add.label}」を足せる。数値の空き枠が一つ埋まる。`));
+      else if (!first.foundOnly || !other.foundOnly) {
+        const [keep,extra]=first.foundOnly ? [first,other] : [other,first];
+        page.append(el('div','small',`「${keep.label}」付きの並なら、鍛冶場で数値の空き枠に「${extra.label}」を足す手もある。`));
+      } else page.append(el('div','small','どちらも鍛冶場では付けられない。二つ揃った逸品を探す。'));
+    }
+    page.append(trail(g, w.id, !!w.pair));
+    if (w.pair) page.append(trail(g, w.pair, true));
     else if (row.from) page.append(el('h3', '', '組み合わせる細工　' + label(row.from)), el('div', 'small', VIRTUES[row.from].text));
     page.scrollTop = keep ? top : 0;
   }
