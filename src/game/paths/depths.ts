@@ -1,6 +1,7 @@
 import type { Game } from '../game';
 import type { Mech } from '../mechanisms';
-import { circle, inShape, line, ring, foeStrike } from '../combat';
+import { REMNANT } from '../../world/land/remnantset';
+import { circle, hurtAlly, hurtHero, inShape, line, ring, foeStrike } from '../combat';
 import { foeDmg, foeHp } from '../scale';
 import { STEP } from '../../core/ticks';
 import { FIELDHOLD } from '../../world/land/fieldhold';
@@ -137,25 +138,69 @@ function hatch(g: Game, i: number) {
   g.note('割れた殻から、次々に子が這い出す。', 'warn');
 }
 
-function dig(g: Game) {
+function showSeam(g: Game, digs: number) {
+  const p = spot(g, 'mine');
+  if (digs >= 3) {
+    p.after = ['remnantset', REMNANT.dugout, 0];
+    done(g, 'exposed');
+  } else if (digs > 0) {
+    p.look = ['remnantset', digs === 1 ? REMNANT.chipped : REMNANT.cleft, 0];
+    p.label = digs === 1 ? 'ひびに刃を当てる' : '割れ目をこじ開ける';
+  }
+}
+
+// 一度の崩落。影は三つ重なるが、下にいる者は最も近い岩から一度だけ打たれる。
+function caveIn(g: Game) {
+  const p = spot(g, 'mine');
+  const rocks = [0, 2.12, 4.39].map(a => {
+    const q = forward(p, a, 59);
+    const area = circle(q.x, q.y, 97);
+    g.tell(null, area, 1.65, true, false, 'shadow');
+    return area;
+  });
+  g.after(1.65, () => {
+    showSeam(g, 3);
+    if (g.boss) return;
+    for (const s of rocks) {
+      g.fx({ k: 'rock', x: s.x, y: s.y, r: s.r, type: 'blunt' });
+      g.breakPots(s);
+    }
+    const nearest = (q: { x: number; y: number; r: number }, r = q.r) => {
+      const s = rocks.reduce((a, b) => dist(q, a) <= dist(q, b) ? a : b);
+      return inShape(s, q.x, q.y, r) ? s : undefined;
+    };
+    const raw = 26, dmg = raw * foeDmg(g.zoneLevel()), h = g.hero, rock = nearest(h, h.r - 1);
+    if (rock) hurtHero(g, dmg, 'blunt', rock.x, rock.y, { push: 263 });
+    for (const a of g.allies) if (a.hp > 0 && nearest(a)) {
+      a.killer = undefined;
+      hurtAlly(g, a, dmg);
+    }
+    for (const f of g.foes) {
+      if (f.hp <= 0 || f.boss || f.hidden || f.z >= 18) continue;
+      const s = nearest(f);
+      if (s) wound(g, f, s, raw * 2, 'blunt', 263, 19);
+    }
+  });
+}
+
+function dig(g: Game): false | void {
   const m = g.mechState;
-  if (m.wait > 0 || flag(g, 'vein') || g.boss) return;
+  if (m.wait > 0 || flag(g, 'vein') || g.boss) return false;
   const p = spot(g, 'mine'), d = angle(p, g.hero);
-  m.wait = 1.4; m.digs = (m.digs ?? 0) + 1;
+  m.wait = 1.4;
+  m.digs = done(g, 'dug', (m.digs ?? 0) + 1);
+  if (m.digs < 3) showSeam(g, m.digs);
   g.fx({ k: 'rock', x: p.x, y: p.y, r: 47 });
   if (m.digs === 1) {
     g.note('下から一度、叩き返された。', 'warn');
-    fall(g, line(p.x, p.y, d, 270, 47), 0.82, 'crack', 'crackline', 31, 'blunt');
+    fall(g, line(p.x, p.y, d, 270, 47), 0.82, 'crack', 'crackline', 18, 'blunt');
   } else if (m.digs === 2) {
     rouse(g, 'crack');
-    fall(g, ring(p.x, p.y, 213, 66), 1.12, 'bone', 'ribrise', 37, 'pierce');
+    fall(g, ring(p.x, p.y, 213, 66), 1.12, 'bone', 'ribrise', 22, 'pierce');
     g.note('岩の奥が空洞だ。音に虫が集まった。', 'warn');
   } else {
     done(g, 'vein');
-    for (const a of [0, 2.12, 4.39]) {
-      const q = forward(p, a, 59);
-      fall(g, circle(q.x, q.y, 97), 1.65, 'shadow', 'rock', 39, 'blunt', 263);
-    }
+    caveIn(g);
     g.note('天井にひびが走った。離れろ。', 'warn');
   }
 }
@@ -342,7 +387,11 @@ export const DEEPEST: Record<string, Mech> = {
     },
   },
   quarrydeep: {
-    use(g, s) { if (s.id === 'mine') dig(g); },
+    enter(g) {
+      const n = flag(g, 'dug');
+      if (n) { g.mechState.digs = n; showSeam(g, n); }
+    },
+    use(g, s) { if (s.id === 'mine') return dig(g); },
     blow(g, s, hit) {
       if (hit.type !== 'blunt' && (hit.poise ?? 0) < 25) return;
       const p = spot(g, 'mine');

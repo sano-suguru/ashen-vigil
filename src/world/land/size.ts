@@ -17,6 +17,7 @@ const SIZE: Readonly<Record<string, Readonly<Record<number, number>>>> = {
     [R.permit]: 1.89, [R.unfolded]: 1.89,
     [R.halter]: 1.74, [R.loose]: 1.74, [R.shielded]: 1.74, [R.unlocked]: 1.74, [R.thirst]: 1.74, [R.freed]: 1.74,
     [R.wages]: 1.86, [R.paid]: 1.86, [R.plugs]: 1.75, [R.empty]: 1.75, [R.tablet]: 1.78, [R.rubbing]: 1.78,
+    [R.seam]: 1.67, [R.chipped]: 1.67, [R.cleft]: 1.67, [R.dugout]: 1.67,
     [R.grate]: 1.63, [R.unchained]: 1.63, [R.caught]: 1.63,
     [R.oiltap]: 1.58, [R.emptyvat]: 1.58, [R.bait]: 1.77, [R.hide]: 1.77,
     [R.saltbag]: 1.72, [R.spill]: 1.72, [R.laden]: 1.04, [R.leaking]: 1.04, [R.dregs]: 1.04, [R.weighed]: 1.82,

@@ -163,7 +163,61 @@ function rubbing(printed: boolean) {
   return m;
 }
 
+// 支柱の奥で鉱脈を割る。割れ目の向こうからも、内側へ指が回り込んでくる。
+function seam(digs: number) {
+  const m = new VoxelModel(68, 44, 50);
+  for (const x of [3, 58]) {
+    m.box(x, 7, 0, x + 5, 22, 42, dark);
+    m.box(x + 1, 21, 0, x + 4, 23, 39, board);
+    for (const z of [6, 34]) m.box(x - 1, 12, z, x + 6, 23, z + 2, iron);
+    m.beam([x + 2, 37, 1], [x + 2, 19, 24], 2.27, wood);
+  }
+  if (digs < 3) {
+    m.box(1, 9, 40, 65, 20, 45, wood);
+    for (let x = 8; x < 59; x++) for (let z = 0; z < 43; z++) {
+      const lip = 35 + 2 * Math.sin(z * 0.7) - Math.abs(z - 22) * 0.45;
+      const crack = digs === 1 ? (22 - Math.abs(z - 23) * 1.32) * 0.15 : digs === 2 ? (25 - Math.abs(z - 19)) * 0.39 : -1;
+      if (Math.abs(x - lip) < crack) continue;
+      const band = x + z * 0.62 + Math.sin(z * 0.47) * 2;
+      const a = Math.floor(band / 8), b = Math.floor((z + 2 * a) / 6), k = hh(a, 1, b, 19);
+      const edge = band - a * 8 < 1 || (z + 2 * a) % 6 === 5;
+      const y = 15 + k * 7 + hh(x, 0, z, 24) * 2 - (edge ? 2 : 0);
+      const ore = Math.abs(band - 46.5) < 2 && hh(x, 2, z, 27) < 0.73;
+      m.box(x, 3, z, x, y, z, edge ? 0x332e2c : k < 0.33 ? grey : k < 0.74 ? 0x554c47 : 0x8d8173);
+      if (ore) m.put(x, Math.floor(y) + 1, z, k < 0.74 ? 0xdabc73 : gold);
+    }
+    if (digs === 2) {
+      m.beam([30, 7, 18], [24, 24, 21], 2.4, bone);
+      for (let i = 0; i < 4; i++) {
+        m.beam([25, 24, 18 + i * 2], [19, 25, 17 + i * 3], 0.92, bone);
+        m.beam([19, 25, 17 + i * 3], [16 + Math.abs(i - 2), 23, 16 + i * 3], 0.81, paper);
+      }
+    }
+  } else {
+    m.beam([3, 14, 42], [20, 6, 12], 3.44, board);
+    m.beam([23, 7, 7], [63, 15, 39], 3.15, wood);
+    m.beam([19, 6, 10], [26, 8, 11], 1.54, flax);
+  }
+  for (let i = 0; i < 19 + digs * 7; i++) {
+    const x = 3 + hh(i, 1, 4, 43) * 61, y = 15 + hh(i, 3, 9, 12) * 21;
+    const r = 1 + hh(i, 1, 3, 21) * (Math.abs(x - 34) < 14 ? 2 : 4);
+    m.ell(x, y, r * 0.43, r, r * 0.91, r * 0.8, i % 2 ? 0x897968 : 0x564f4b);
+  }
+  // 左に坑灯、右に柄を立てたつるはし。
+  m.box(6, 22, 26, 12, 29, 27, iron); m.box(6, 22, 35, 12, 29, 36, iron);
+  m.cyl(9, 26, 28, 34, 2.77, 0xe58231);
+  m.ell(9, 28, 31, 1.86, 1.1, 3.15, 0xffeb9c);
+  for (const x of [6, 12]) m.cyl(x, 27, 27, 35, 0.84, dark);
+  const x = digs === 3 ? 48 : 55;
+  m.beam([43, 38, 1], [x, 25, 30], 1.42, board);
+  m.beam([x - 7, 27, 27], [x, 25, 30], 1.39, iron);
+  m.beam([x, 25, 30], [x + 9, 24, 26], 1.12, iron);
+  m.beam([x + 9, 24, 26], [x + 11, 24, 23], 0.8, grey);
+  return m;
+}
+
 export const LOWER = {
+  seam: () => seam(0), chipped: () => seam(1), cleft: () => seam(2), dugout: () => seam(3),
   wages: () => wages(false), paid: () => wages(true),
   plugs: () => stoppers(false), empty: () => stoppers(true),
   tablet: () => rubbing(false), rubbing: () => rubbing(true),

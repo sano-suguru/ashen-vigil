@@ -224,12 +224,16 @@ export const UNDER: Record<string, Plan> = {
   quarrydeep: {
     rooms: { in: [3270, 920, 154], a: [2980, 1610, 201], b: [2960, 2640, 172, 340, 892], c: [2180, 2200, 245, 580, 784], d: [2010, 1200, 187], e: [1380, 1730, 160], f: [1270, 2490, 147], y: [1000, 1050, 154], z: [1760, 3280, 397] },
     links: [['in', 'a', 56], ['a', 'c', 44], ['a', 'b', 35], ['a', 'd', 59], ['b', 'c', 28], ['d', 'e', 46], ['e', 'y', 39], ['e', 'f', 30], ['c', 'f', 35], ['b', 'z', 32], ['c', 'z', 61, 0.09], ['f', 'z', 39]],
-    bands: [['b', 3], ['c', 2], ['f', 0], ['y', 4]], notes: ['a', 'e'], coffers: [['y', 3], ['b', 2], ['f', 1], ['c', 3, 'vein']], dark: 0.81,
+    bands: [['b', 3], ['c', 2], ['f', 0], ['y', 4]], notes: ['a', 'e'], coffers: [['y', 3], ['b', 2], ['f', 1]], dark: 0.81,
     spare: ['a', 'b', 'c', 'd', 'f'],
     set(s) {
       s.set(hall('STAIR'), s.at('a', 83, -91)); s.rows('b', 'a', h('pitprops'), 3, 224, 111);
       s.set(hall('CART'), s.at('c', -91, 156), Math.PI * 0.32); s.set(hall('LADDERS'), s.at('c', 164, -174));
-      s.action('mine', s.at('c', -103, -102), '坑口を鶴嘴で掘る', hall('FACE'), { again: true, unless: 'vein' });
+      const face = s.action('mine', s.at('c', -103, -102), 'つるはしで岩を割る', remnant('seam'), { again: true, unless: 'vein', after: remnant('cleft') });
+      const cache = s.mark('behind', { x: face.x, y: face.y + 29 });
+      s.b.chest(cache, 3, { when: 'exposed', id: 'inrock' });
+      s.b.clear.push({ ...cache, r: 37 });
+      s.light({ x: face.x - 38, y: face.y + 27 }, 183, [1, 0.68, 0.33], 51);
       s.earth('c', G_ROCK, 441);
       for (const [id, x, y] of [['c', 120, 218], ['c', 87, -212], ['d', -96, 38], ['b', 13, -97], ['f', 91, -77]] as const) {
         s.set(h('oretub'), s.at(id, x, y)); s.light(s.at(id, x - 34, y + 29), 216, [0.96, 0.66, 0.21]);

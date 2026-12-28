@@ -225,6 +225,41 @@ test('坑口は石を砕く攻撃か鶴嘴で広げる。小さな攻撃の連�
   expect(g.tells.some(t => t.shape === 'ring')).toBe(true);
   run(g, 89); tap(g, 'mine'); expect(flag(g, 'vein')).toBe(1);
   expect(g.tells.filter(t => t.omen === 'shadow')).toHaveLength(3);
+  const coffer = spot(g, 'inrock');
+  expect(dist(coffer, p)).toBeLessThan(42);
+  expect(spotShown(g, coffer)).toBe(false);
+  g.foes = []; run(g, 98);
+  expect(spotShown(g, coffer)).toBe(false);
+  expect(look(g, 'mine')).toBeTruthy();
+  const cleft = look(g, 'mine');
+  g.summon('decoy', p.x - 20, p.y, 4, { dmg: 1, type: 'cut' }, 1e6);
+  const f = foe(g, 'zombie', 15, 0, { still: true, hp: 1e6 });
+  g.takeFx(); run(g, 5);
+  const fx = g.takeFx();
+  expect(fx.filter(q => q.k === 'ward')).toHaveLength(1);
+  expect(fx.filter(q => q.k === 'allyhit')).toHaveLength(1);
+  expect(fx.filter(q => q.k === 'hit' && q.id === f.id)).toHaveLength(1);
+  expect(spotShown(g, coffer)).toBe(true);
+  expect(look(g, 'mine')).toBeTruthy(); expect(look(g, 'mine')).not.toEqual(cleft);
+  tap(g, 'inrock');
+  g.enter('home'); g.enter('quarrydeep');
+  expect(spotShown(g, spot(g, 'inrock'))).toBe(false);
+});
+
+test('割れ目は掘るごとに広がる。離れている間に落盤が済んでも坑口の先の櫃は残る', () => {
+  let g = enter('quarrydeep');
+  const views = new Set([look(g, 'mine')?.[1]]);
+  for (let i = 1; i <= 3; i++) {
+    tap(g, 'mine');
+    expect(canSave(g)).toBe(true);
+    g = loadGame(JSON.parse(JSON.stringify(saveGame(g))))!;
+    expect(g.mechState.digs).toBe(i);
+    expect(spotShown(g, spot(g, 'inrock'))).toBe(i === 3);
+    expect(spotShown(g, spot(g, 'mine'))).toBe(i < 3);
+    expect(look(g, 'mine')).toBeTruthy();
+    views.add(look(g, 'mine')?.[1]);
+  }
+  expect(views.size).toBe(4);
 });
 
 test('星に近づくと両軍の矢が同じ角度で曲がる。耳栓で声だけは防げる', () => {
