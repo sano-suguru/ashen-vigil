@@ -18,6 +18,18 @@ interface Look { g: Rig; bar: Bar; /** 剣を抜いているか（閂を両手�
 function pose(p: string, f: number): Look {
   const o = (g: Rig, bar: Bar = 'yoke', sword = true, blow = g.sway): Look => ({ g, bar, sword, blow });
   switch (p) {
+    case 'chain': { // 両端を跳ね上げてから肘を伸ばし、鎖を前に振り出す。
+      const y = [-1.6, 1.6, 12.2, 10.5][f], z = [29.5, 37, 20.6, 15.4][f];
+      return o(rig({ footR: [-4.6, -3.2, 0], footL: [4.6, [1, 1.2, 5.4, 5.4][f], 0],
+        drop: [1.8, 0, 2.2, 3.1][f], lean: [0.15, -0.22, 0.32, 0.38][f], nod: [0.34, -0.25, 0.06, 0.22][f],
+        handR: [-9.2, y, z], handL: [9.2, y, z], sway: [0.4, 1.3, -4.3, -2][f] }), 'front', false, [0, -1, 2, 1.6][f]);
+    }
+    case 'bash': { // 胸元に引き付け、後ろ足で蹴って前の膝に体重を移す。
+      const y = [8, 5.2, 14, 10][f], z = [17, 19.4, 20.5, 16.6][f];
+      return o(rig({ footR: [-4.1, [-3.2, -5.2, -4.6, -2][f], 0], footL: [4.1, [5.4, 5, 7, 6][f], 0],
+        drop: [2.8, 4.2, 2.9, 3.6][f], lean: [0.19, -0.18, 0.47, 0.27][f], nod: [0.12, 0.24, 0.1, 0.28][f],
+        handR: [-7.8, y, z], handL: [7.8, y, z], sway: [-0.6, -1.5, 3.6, 0.2][f] }), 'front', false);
+    }
     case 'attack': { // 剣の片手の薙ぎ。閂は肩に渡したまま、胴のひねりで一緒に回る
       const g = rig({ footR: [-3.2, [-2, -3.4, -4.4, -4.4][f], 0], footL: [3.2, [2.4, 1.6, 6.4, 6.6][f], 0], drop: [1, 1.8, 2.6, 2.6][f], sway: [0.4, 0, 3, 1.8][f], handL: [12, -1.4, 26.6] });
       if (f === 0) { g.handR = [-9.4, 0.6, 21]; g.dir = [-0.6, -0.3, 0.74]; g.twist = -0.4; } else if (f === 1) { g.handR = [-9, -4.6, 23]; g.dir = [-0.5, -0.8, 0.34]; g.twist = -0.8; g.lean = -0.02; } else if (f === 2) { g.handR = [-1.6, 10.4, 18]; g.dir = [0.24, 0.96, -0.06]; g.twist = 0.35; g.lean = 0.3; } else { g.handR = [5.4, 7.4, 16.4]; g.dir = [0.92, 0.16, -0.3]; g.twist = 0.85; g.lean = 0.24; }
@@ -42,7 +54,7 @@ function pose(p: string, f: number): Look {
 }
 
 export const FIRSTKEEPER: BossArt = {
-  r: 1.8, half: 34, height: 60, span: { run: 36, chop: 36, sweep: 37 }, mats, n: { walk: 4, attack: 4, crouch: 1, run: 2, chop: 4, sweep: 4, guard: 1, slam: 4, heave: 2, kneel: 1, stagger: 2, down: 3 }, laid: 16,
+  r: 1.8, half: 34, height: 60, span: { run: 36, chop: 36, sweep: 37 }, mats, n: { walk: 4, attack: 4, crouch: 1, run: 2, chain: 4, bash: 4, chop: 4, sweep: 4, guard: 1, slam: 4, heave: 2, kneel: 1, stagger: 2, down: 3 }, laid: 16,
   make(m, p, f) {
     const { g, bar, sword, blow } = pose(p, f), b = new Body(m, g, { hip: 15, waist: 17.4, sho: 25.4, head: 28.4, wide: 6.6 }), kneel = !!g.kneel;
     b.legs({ thigh: 2.3, shin: 1.8, mat: MAIL2, low: PLATE2, boot: BOOT, foot: 2.1, hipX: 2.5 });
@@ -74,7 +86,7 @@ export const FIRSTKEEPER: BossArt = {
     const beam = (c: V3, d: V3, half: number, off = 0): void => {
       const u = norm(d), A = b.hold(c, u, Math.abs(u[2]) > 0.8 ? [0, 1, 0] : [0, 0, 1], bar === 'club' ? Part.ItemR : Part.ItemL);
       A.slab(off - half, off + half, 1.5, (t) => (Math.abs(t - off) > half - 0.5 ? [-1.2, 1.2] : [-1.6, 1.6]), (t, q, v) => { const e = Math.abs(t - off); if (Math.abs((e % 7) - 5.6) < 0.8) return Math.abs(q) < 0.4 && Math.abs(v) > 1 ? S.RUST : BANDS; return q > 1 && hsh(t * 0.6, v, 0, 5) < 0.4 ? MOSS : Math.abs(((q * 1.7 + 6) % 1.6) - 0.8) < 0.22 || hsh(t * 0.3, q, v, 3) < 0.16 ? OAK2 : OAK; });
-      for (const s of [-1, 1]) { const e = A.at(off + s * (half - 1.4), -1.4), n = bar === 'club' ? 2 : 4; b.line([e, add(e, [0, -g.sway * 0.5, -n]), add(e, [s * 0.3, -g.sway * 1.1, -n * 1.9])], 0.6, (i) => (i % 2 ? BANDS : S.RUST), Part.Extra); m.disk(Part.Extra, add(e, [s * 0.3, -g.sway * 1.1, -n * 1.9 - 1.6]), [0, 1, 0], 1.7, 1, (_x, _y, _z, rr) => (rr > 0.5 ? BANDS : 0)); }
+      for (const s of [-1, 1]) { const e = A.at(off + s * (half - 1.4), -1.4), n = p === 'chain' && f >= 2 ? 1 : bar === 'club' ? 2 : 4; b.line([e, add(e, [0, -g.sway * 0.5, -n]), add(e, [s * 0.3, -g.sway * 1.1, -n * 1.9])], 0.6, (i) => (i % 2 ? BANDS : S.RUST), Part.Extra); m.disk(Part.Extra, add(e, [s * 0.3, -g.sway * 1.1, -n * 1.9 - 1.6]), [0, 1, 0], 1.7, 1, (_x, _y, _z, rr) => (rr > 0.5 ? BANDS : 0)); }
     };
     if (bar === 'yoke') { const c = b.T([0, -3.4, 26.6]), e = b.T([10, -3.4, 26.9]); beam(c, [e[0] - c[0], e[1] - c[1], e[2] - c[2]], 19); for (const s of [-1, 1]) { const q = b.T([s * 4.4, -3.2, 26.6]); m.cap(Part.Extra, q, b.T([s * 3.6, 3.6, 24]), 0.6, S.CORD, true); } b.line([b.T([-9, -3.6, 25.6]), b.T([-9.4, -4.2, 22.4]), b.T([-9, -4.4, 19.4])], 0.7, (i) => (i % 3 ? IVY : MOSS)); b.line([b.T([5.4, -4, 25.4]), b.T([5.9, -4.8, 21]), b.T([5.2, -5, 17])], 0.7, (i) => (i % 3 ? IVY : MOSS)); }
     else if (bar === 'club') beam(g.handR, g.dir, 18, 10);

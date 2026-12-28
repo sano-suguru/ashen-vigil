@@ -23,7 +23,9 @@ export function makeFoe(g: Game, kind: string, x: number, y: number, level: numb
   // 根を張って動かない相手に足の速さも、止められない呼び声も付けない。
   const traits = o.traits ?? (rank === 1 || rank === 2 ? rng.shuffle([...TRAIT_IDS])
     .filter(t => !def.rooted || !['swift','calling','burning'].includes(t)).slice(0, rank) : []);
-  const max = def.hp * foeHp(level) * hpK * hard.hp * (1 + depthFactor(g.depth) * DEPTH.hp) * (o.horde ? 0.75 : 1);
+  // 大聖堂は続けて二人と戦う。夜の深さで増える体力を二人で分け、最初の旅の強さはそのままにする。
+  const extra = o.boss === 'bishop' || o.boss === 'firstkeeper' ? DEPTH.hp / 2 : DEPTH.hp;
+  const max = def.hp * foeHp(level) * hpK * hard.hp * (1 + depthFactor(g.depth) * extra) * (o.horde ? 0.75 : 1);
   const f: Foe = {
     id: g.nextId(), kind, x, y, vx: 0, vy: 0, r: def.r * big, heading: rng.range(-3.14, 3.14), hp: max, max, level, rank, traits, phase: 0, pace: 1,
     state: 'sleep', pose: 'idle', poseT: 0, poseDur: 1, poseHit: 1, script: null, wait: 0, stateT: 0,

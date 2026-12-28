@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import { FOES } from '../../src/game/foes';
-import { hitFoe } from '../../src/game/combat';
+import { hitFoe, stagger } from '../../src/game/combat';
 import type { Foe } from '../../src/game/types';
 import { act } from '../helpers/game';
 
@@ -35,6 +35,43 @@ test('最初の番人は、数え石の方へ踏み込むと、閂が引っ掛�
   g.hero.x = s.x + Math.cos(a) * 30; g.hero.y = s.y + Math.sin(a) * 30; play(g, f, 'lunge', 3);
   expect(s.low).toBe(true); expect(f.state).toBe('stagger');
 });
+test('閂の両端の鎖は中央を空ける。間で待ち、横木を引く間に脇へ出れば無傷', () => {
+  const { g, f } = meet('cathedral', 'firstkeeper'), h = g.hero;
+  g.tells = [];
+  for (const [flank, step, cut, struck] of [[0, 0, false, true], [0, 35, false, false], [-23, -35, true, false], [23, 35, true, false]] as const) {
+    const action = FOES[f.kind].moves.find(m => m.id === 'yoke')!.run(g, f);
+    h.hp = g.stats.hp; h.ghost = h.ward = h.stop = 0; h.x = f.x + 49; h.y = f.y;
+    h.heading = h.aim = Math.PI; h.vx = h.vy = 0;
+    g.tells = []; g.takeFx(); f.vx = f.vy = 0;
+    action.next();
+    expect(g.tells.map(t => [t.omen, t.y - f.y, t.dir])).toEqual([['chain', -23, 0], ['chain', 23, 0]]);
+    h.y = f.y + flank; action.next();
+    expect(h.hp < g.stats.hp).toBe(cut);
+    expect(g.takeFx().filter(e => e.k === 'chain')).toHaveLength(2);
+    h.y = f.y + step;
+    action.next();
+    expect(g.tells[2]).toMatchObject({ x: f.x, y: f.y, dir: 0, shape: 'line', w: 18 });
+    const hp = h.hp;
+    action.next();
+    expect(h.hp < hp).toBe(struck);
+    const events = g.takeFx();
+    expect(events.filter(e => e.k === 'gatebar')).toHaveLength(1);
+    if (struck) { expect(events.some(e => e.k === 'shield')).toBe(true); expect(h.vx).toBeGreaterThan(0); }
+  }
+});
+
+test('鎖を打った番人を崩したら、横木の予兆も当たりも残らない', () => {
+  const { g, f } = meet('cathedral', 'firstkeeper');
+  stand(g, f.x + 45, f.y);
+  f.script = FOES[f.kind].moves.find(m => m.id === 'yoke')!.run(g, f); f.state = 'act'; f.wait = 0;
+  for (let i = 0; i < 85 && f.pose !== 'bash'; i++) g.update(act({}, g));
+  expect(f.pose).toBe('bash'); expect(g.tells.some(t => t.foe === f.id)).toBe(true);
+  stagger(g, f, 2.5);
+  expect(g.tells.some(t => t.foe === f.id)).toBe(false);
+  for (let i = 0; i < 74; i++) g.update(act({}, g));
+  expect(g.takeFx().some(e => e.k === 'gatebar')).toBe(false);
+});
+
 test('名を消された番人が石を彫る間に打つと、石が割れて下敷きになる。放っておくと癒える', () => {
   for (const hit of [true, false]) {
     const { g, f } = meet('cryptdeep', 'nameless'); f.hp = f.max * 0.6; const n = g.zone.posts.length, hp = f.hp; stand(g, f.x + 60, f.y); let t = 0;

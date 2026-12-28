@@ -633,7 +633,33 @@ for (const w of ['cut', 'pierce', 'blunt', 'fire', 'holy', 'taint']) for (const 
 // ───── 敵と場の出来事
 
 export const link = (s: Sheet, p: P3, flat: boolean, ramp: readonly number[]): void => { const [X, Y] = s.at(p), x = Math.round(X), y = Math.round(Y); for (let j = -2; j <= 2; j++) for (let i = -3; i <= 3; i++) { const e = flat ? Math.abs(j) : Math.hypot(i / 1.5, j); if (flat ? e > 0.6 || Math.abs(i) > 2 : e > 2.2 || e < 0.9) { continue; } s.dot(x + i, y + j, j < 0 ? ramp[0] : j > 0 ? ramp[2] : ramp[1]); } };
-const chainArt = (iron: boolean): Strike => D({ n: 5, fps: 13, turn: 64, reach: (r) => r + 8, up: 26, ahead: 30, air(s, f, r) { const k = at4(f, [0.7, 1, 1, 0.9, 0.7]), n = Math.round((r * k) / 5); for (let i = 1; i < n; i++) { const t = i / n, y = Math.sin(t * 7 + f) * (5 - f) * 0.7; if (f > 3 && rand(i, f) < 0.4) continue; if (iron) { s.put([t * r * k, y, 9], 0x141210, 0, 7, 5); link(s, [t * r * k, y, 10], i % 2 === 0, [0xb4b0a8, 0x76726c, 0x3c3a3a]); } } if (iron) s.stroke([{ p: [r * k - 4, 0, 10], w: 5 }, { p: [r * k + 4, 0, 10], w: 1.4 }], 0x9a968e); } });
+// 鎖の影は先に一続きに敷く。画面奥へ投げても手前の輪が奥の金属を塗り潰さない。
+const chainArt = (gate: boolean): Strike => D({ n: 5, fps: gate ? 18 : 13, turn: 64, reach: r => r + 9, up: 26, ahead: 30,
+  air(s, f, r) {
+    const k = at4(f, gate ? [0.89, 1, 0.94, 0.68, 0.29] : [0.73, 1, 1, 0.9, 0.7]);
+    const first = gate ? Math.min(12, r * 0.22) : 0, end = Math.max(first + 3, r * k);
+    const n = Math.max(2, Math.round((end - first) / 6.5));
+    const points = Array.from({ length: n + 1 }, (_, i): P3 => {
+      const t = i / n, lift = Math.sin(t * Math.PI) * (gate ? 6 - f : 2);
+      return [first + (end - first) * t, Math.sin(t * 7 + f) * (5 - f) * 0.65, (gate ? 16 - 9 * t : 10) + lift];
+    });
+    s.stroke(points.map(p => ({ p, w: 3.8 })), 0x171514);
+    for (let i = 1; i < points.length; i++) {
+      const [x, y, z] = points[i], [u, v, h] = points[i - 1];
+      if (i % 2 && i < n) {
+        s.line([u, v, h], [x, y, z], 0x86827e, 1.8);
+        continue;
+      }
+      const w = gate && i === n ? 3.5 : 2.2;
+      const top: P3 = [(x + u) / 2, (y + v) / 2 + w, (z + h) / 2 + 1.2];
+      const bottom: P3 = [(x + u) / 2, (y + v) / 2 - w, (z + h) / 2 - 1.2];
+      s.line([u, v, h], bottom, 0x6f665e, 2);
+      s.line(bottom, [x, y, z], 0x90816b, 1.8);
+      s.line([u, v, h], top, 0xada7a2, 1.7);
+      s.line(top, [x, y, z], gate && i === n ? 0xeed295 : 0xd6d3cc, 1.7);
+    }
+  },
+});
 Object.assign(STRIKES, {
   // 敵の刃：弧の広さは一打の広さで選ぶ
   foeswing: foeCut(1.1, 0.42, 'rust'), foewide: foeCut(1.7, 0.36, 'rust'), poleswing: foeCut(1.1, 0.4, 'pole'), polewide: foeCut(1.7, 0.36, 'pole'), axeswing: foeCut(1.1, 0.46, 'axe'), axewide: foeCut(1.7, 0.4, 'axe'), ironswing: foeCut(1.1, 0.46, 'iron'), ironwide: foeCut(1.7, 0.4, 'iron'),
@@ -650,7 +676,26 @@ Object.assign(STRIKES, {
   foechop: D({ n: 6, fps: 17, turn: 32, reach: (r) => r + 8, up: 56, ahead: 12, ground(s, _f, r) { s.stroke([{ p: [8, 0, 0], w: 4 }, { p: [r * 0.5, 2, 0], w: 11 }, { p: [r * 0.85, -2, 0], w: 6 }, { p: [r, 0, 0], w: 1 }], (_t, e) => (e > 0.76 ? EARTH[1] : e > 0.52 ? EARTH[3] : 0x0d0a07)); }, air(s, f, r) { if (f < 2) s.stroke(Array.from({ length: 12 }, (_, i) => { const a = 1.9 - (i / 11) * 1.9; return { p: [Math.cos(a) * r * 0.92, 0, 4 + Math.sin(a) * 48] as P3, w: (i / 11) * (13 - f * 6) + 0.6 }; }), (_t, e) => (e > 0.7 ? DULL[3] : e > 0.36 ? DULL[2] : DULL[0])); for (let i = 0; i < 6; i++) { const x = r * (0.25 + i * 0.13); s.stroke([{ p: [x, (i % 2 ? 7 : -7), 0], w: 6 }, { p: [x + 3, (i % 2 ? 11 : -11), (7 + 6 * rand(i, 3)) * at4(f, [0.8, 1.2, 1, 0.7, 0.4, 0.15])], w: 1.4 }], (t, e) => (e > 0.75 ? EARTH[4] : t > 0.6 ? EARTH[0] : EARTH[2])); } if (f < 5) for (let i = 0; i < 6; i++) s.puff([r * (0.2 + i * 0.15), (rand(i, 2) - 0.5) * 26, 3 + f * 2], 7 + f, EARTH, 0.85 - f * 0.17, i); } }),
   slam: D({ n: 7, fps: 16, turn: 1, reach: (r) => r * 1.25, up: 44, seeds: 3, ground(s, f, r, q) { if (f > 3) { turned(s, r * 0.5, q + 2); return; } cracks(s, r, at4(f, [0.7, 1]), 8, q + 21, { wide: 3.4 }); pit(s, r * 0.36, q + 2); }, air(s, f, r, q) { rocks(s, 9, r * 0.2, r, 20, 0.1 + f * 0.14, q + 4, STONE, 3); if (f < 6) dust(s, 11, r * (0.45 + f * 0.11), 8 + r * 0.04 + f, 0.95 - f * 0.16, q); } }),
   ring: D({ ...STRIKES.toll }),
-  chain: chainArt(true),
+  chain: chainArt(false), 'chain:firstkeeper': chainArt(true),
+  // 番人の横木。鎖の先が床を両脇から擦り、閂の縁に沿って石の粉が跳ねる。
+  'gatebar:firstkeeper': D({ n: 6, fps: 17, turn: 64, reach: r => r + 17, up: 28,
+    ground(s, f, r) {
+      for (const v of [-18, 18]) {
+        const x = r * (f < 1 ? 0.66 : 0.95);
+        s.line([12 + 8 * f, v, 1], [x, v, 1], STONE[3], 5 - 0.6 * f);
+        if (f < 3) s.line([x - 15, v, 1], [x, v, 1], STONE[0], 2);
+      }
+    },
+    air(s, f, r) {
+      for (let i = 0; i < 21; i++) {
+        const t = (f + 0.5 - rand(i, 4)) / 5.5;
+        if (t < 0 || t >= 1) continue;
+        const y = (rand(i, 2) - 0.5) * 42;
+        const x = (r - 8 * rand(i, 6)) * (f ? 0.94 : 0.7) + 14 * t;
+        s.line([x - 4, y, 1], [x, y * (1 + 0.35 * t), 2 + t * (1 - t) * 62 * rand(i, 5)], STONE[i % 4], 3 - t * 2);
+      }
+    },
+  }),
   hang: D({ n: 7, fps: 11, turn: 1, seeds: 3, reach: (r) => r * 1.05, up: 96, // 落とし戸が開き、頭に袋を被せた体が落ちて縄が張る
     ground(s, _f, r, q) { deck(s, sizeOf(r), 1, q); }, air(s, f, r, q) { const R = sizeOf(r); gibbet(s, R, q); const y = -4, sw = at4(f, [0, 2, -4, 5, -5, 4, -2]), z = at4(f, [38, 14, 7, 10, 8, 9, 9]), top: P3 = [R * 0.02, -R * 0.42, 88], n: P3 = [R * 0.02 + sw * 0.6, y, z + 27];
       const body: P3 = [R * 0.02 + sw, y, z + 8]; s.stroke([{ p: [n[0] + 2, y, z + 33], w: 12 }, { p: [n[0] + 1, y, z + 24], w: 12 }, { p: [n[0], y, z + 16], w: 19 }, { p: [body[0], y, z + 2], w: 17 }, { p: [body[0] + sw * 0.3, y, z - 11], w: 13 }], 0x120e0c); /* 暗い縁取り。床板や土に紛れさせない */ for (const k of [-1, 1]) s.stroke([{ p: [body[0] + k * 2.4, y, z + 6], w: 5.4 }, { p: [body[0] + k * 2.4 + sw * 0.3, y, z - 9], w: 4 }], (u, e) => (u > 0.74 ? 0x8c8676 : e < 0 ? 0x4a4238 : 0x2f2922));

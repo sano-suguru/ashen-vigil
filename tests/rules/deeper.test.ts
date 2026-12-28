@@ -16,6 +16,20 @@ function returned(): Game {
   return g;
 }
 
+test('大聖堂で連戦する二人は、深い夜の体力の上乗せを分け合う', () => {
+  const g = returned(), h = g.hero;
+  const rise = (boss: string, depth: number) => {
+    g.depth = depth;
+    return makeFoe(g, boss, h.x, h.y, g.level, { boss }).max;
+  };
+  const solo = rise('headsman', 4) / rise('headsman', 0) - 1;
+  expect(solo).toBeGreaterThan(0);
+  for (const boss of ['bishop', 'firstkeeper']) {
+    expect(rise(boss, 0) / FOES[boss].hp).toBeCloseTo(rise('headsman', 0) / FOES.headsman.hp);
+    expect(rise(boss, 4) / rise(boss, 0) - 1).toBeCloseTo(solo / 2);
+  }
+});
+
 test('夜の深さは主にも呼ばれた者にも段階として加算しない。体力・傷・運には上限がある', () => {
   const g = returned(), h = g.hero;
   const measure = (depth: number) => {

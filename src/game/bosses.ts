@@ -416,8 +416,32 @@ Object.assign(FOES, {
   ] }),
   // 最初の番人：主人公と同じ間合いで動き、回避と踏み込みを使う。肩の閂は石の間より長く、駆け抜ける先に数え石があると引っ掛かって転ぶ。
   firstkeeper: def({ name: '最初の番人', hp: 2850, dmg: 22, speed: 98, r: 10, poise: 330, weak: {}, near: 46, sound: 'armor', moves: [
-    M('combo', 0, 66, 2.4, function* (g, f) { yield* blow(g, f, { wind: 0.45, rec: 0.06, reach: 60, w: 2, type: 'cut', lunge: 170, dmg: 0.7 }); yield* blow(g, f, { wind: 0.32, rec: 0.06, reach: 60, w: 2, type: 'cut', lunge: 170, dmg: 0.7 }); yield* blow(g, f, { wind: 0.55, rec: 1, reach: 72, w: 2.8, type: 'blunt', lunge: 260, dmg: 1.1, heavy: true, pose: 'sweep', omen: null }); }),
-    M('lunge', 60, 330, 2.6, function* (g, f) {
+    M('combo', 0, 66, 4.6, function* (g, f) { yield* blow(g, f, { wind: 0.45, rec: 0.06, reach: 60, w: 2, type: 'cut', lunge: 170, dmg: 0.7 }); yield* blow(g, f, { wind: 0.32, rec: 0.06, reach: 60, w: 2, type: 'cut', lunge: 170, dmg: 0.7 }); yield* blow(g, f, { wind: 0.55, rec: 1, reach: 72, w: 2.8, type: 'blunt', lunge: 260, dmg: 1.1, heavy: true, pose: 'sweep', omen: null }); }),
+    // 閂を肩から下ろす。鎖を投げた時点で向きは固定。両脇を打った後、空いた中央へ樫の横木を突き出す。
+    M('yoke', 0, 105, 6.2, function* (g, f) {
+      const dir = face(g, f), c = Math.cos(dir), n = Math.sin(dir);
+      pose(f, 'chain', 0.92, 0.72);
+      const chains = [-23, 23].map(off => {
+        const x = f.x - n * off, y = f.y + c * off;
+        const s = line(x, y, dir, g.postOn(x, y, dir, 104, 6)?.d ?? 104, 7);
+        g.tell(f, s, 0.72, false, false, 'chain');
+        return s;
+      });
+      yield 0.72;
+      for (const s of chains) {
+        g.fx({ k: 'chain', x: s.x, y: s.y, a: dir, r: s.r, text: f.kind });
+        foeStrike(g, f, s, 0.72 * dmgOf(f), 'cut', { incoming: dir + Math.PI, push: 105 });
+      }
+      yield 0.2;
+      const bar = line(f.x, f.y, dir, 62, 18);
+      pose(f, 'bash', 1.66, 0.66); g.tell(f, bar, 0.66);
+      yield 0.66;
+      f.vx += c * 285; f.vy += n * 285;
+      foeStrike(g, f, bar, 1.15 * dmgOf(f), 'blunt', { incoming: dir + Math.PI, push: 360, heavy: true });
+      g.fx({ k: 'gatebar', x: bar.x, y: bar.y, a: dir, r: bar.r, text: f.kind });
+      yield 1;
+    }),
+    M('lunge', 60, 330, 4.4, function* (g, f) {
       const n = f.phase ? 2 : 1;
       for (let i = 0; i < n; i++) {
         const run = charge(g, f, { wind: i ? 0.3 : 0.45, dist: 260, speed: 720, rec: i === n - 1 ? 0.6 : 0.08, dmg: 1.1, w: 15, type: 'cut', pose: 'crouch' });

@@ -58,6 +58,7 @@ const CUES: Record<string, Cue | readonly Cue[]> = {
   scoop: [['grit',0.62,0.4],['iron_draw',0.48,0.3]],
   smother: [['snuff',0.83,0.48],['bone_step',0.53,0.2]],
   flourfire: [['fuse',0.57,0.3],['exhale',0.48,0.36]],
+  gatebar: [['drop_bar', 0.85, 0.42], ['shield_drive', 0.45, 0.43]],
   doorbeat: [['gate_shut',0.72,0.39],['hit_mail',0.58,0.45]],
   doorbar: [['gate_shut',0.92,0.52],['timber',0.65,0.44]],
   doorlock: [['iron_draw',0.66,0.36],['bell_thin',0.49,0.38]],
@@ -292,6 +293,8 @@ export class Cues {
         this.play('footfall', [e.text === 'keel' ? 'keel_step' : e.text === 'kiln' ? 'iron_step' : e.text === 'shrinebearer' ? 'chains_step' : 'soil_step', 0.67, 0.24], now, o);
         continue;
       }
+      // 同時に二本。音量を重ねず、閂の両端から一度に外れる音にする。
+      if (e.k === 'chain' && e.text === 'firstkeeper') { this.play('links', ['chains_step', 0.92, 0.25], now, o); continue; }
       if (e.k === 'shield') { this.play('shield', [e.n ? 'ricochet' : 'buckler', 0.82, 0.08], now, o); continue; }
       if (e.k === 'shothit' && e.n) { this.play('ricochet', ['ricochet', 0.52, 0.073], now, o); continue; }
       if (e.k === 'itemdrop' && (e.n ?? 0) >= 2) {
