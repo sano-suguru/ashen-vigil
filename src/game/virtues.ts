@@ -6,7 +6,7 @@ import { connect } from './weapon-tech';
 import type { Game } from './game';
 import type { Foe, Hit, Wound } from './types';
 import type { Params, Skill } from './skills';
-import { arc, circle, strike } from './combat';
+import { arc, circle, hitFoe, strike, strikeTargets } from './combat';
 import { hypot } from '../core/math';
 
 const on = (g: Game, id: string): boolean => g.flag(`v.${id}`) > 0;
@@ -28,7 +28,7 @@ export function virtueParams(g: Game, P: Params, s: Skill, weapon: boolean): voi
 export function virtueHit(g: Game, h: Hit, last: boolean): void {
   const w = g.stats.wpn, buffs = g.hero.buffs, t = temperOf(g);
   if (t) { h.type = t; if (t === 'fire') h.burn = (h.burn ?? 0) + w * 0.16; if (t === 'taint') h.rot = (h.rot ?? 0) + w * 0.07; }
-  if (on(g, 'butcher')) { if (last) h.reap = true; else h.bleed = (h.bleed ?? 0) + w * 0.16; }
+  if (on(g, 'butcher')) { if (last) h.reap = { spills: [], seen: new Set() }; else h.bleed = (h.bleed ?? 0) + w * 0.16; }
   if (buffs.pile > 0) { h.dmg *= 1.8; h.poise = (h.poise ?? 0) * 2.5 + 30; h.push = (h.push ?? 0) + 120; h.stop = (h.stop ?? 0) + 2; }
 }
 /** 通常攻撃を振った時。again は同じ一打をもう一度出す。 */
@@ -60,10 +60,42 @@ export function duelHit(g: Game, h: Hit, f: Foe): boolean {
   g.hero.buffs.duel = 0; h.push = (h.push ?? 0) + 260; g.fx({ k: 'execute', art: 'riposteLine', x: g.hero.x, y: g.hero.y, a: Math.atan2(f.y - g.hero.y, f.x - g.hero.x), r: 46 });
   return true;
 }
+// 同じ振りで血を弾けさせるほど強くなる。押し合う群れ全員の出血・吸収・崩しが
+// 一体ずつに重なると敵の数の二乗で強くなるため、最も深い傷に周囲の分を加えて一撃にする。
+function burstBlood(g: Game, pool: NonNullable<Hit['reap']>): void {
+  const spills = pool.spills.splice(0).sort((a, b) => b.dmg - a.dmg);
+  const wounds = new Map<Foe, { source: typeof spills[number]; more: number }>();
+  const stains: typeof spills = [];
+  for (const p of spills) {
+    const s = circle(p.x, p.y, 44), hit: Hit = { dmg: p.dmg, type: 'cut', far: true, push: 60, poise: 14 };
+    for (const f of strikeTargets(g, s, hit, { seen: pool.seen })) {
+      const wound = wounds.get(f);
+      if (wound) wound.more += p.dmg;
+      else wounds.set(f, { source: p, more: 0 });
+    }
+    g.landHit(s, hit);
+    g.breakPots(s);
+    if (!stains.some(q => hypot(q.x - p.x, q.y - p.y) < 32)) {
+      g.fx({ k: 'gore', art: 'cleaver', x: p.x, y: p.y, r: 42, type: 'cut' });
+      stains.push(p);
+    }
+  }
+  for (const [f, { source, more }] of wounds) {
+    pool.seen.add(f.id);
+    const dmg = source.dmg + Math.min(source.dmg, more / 3);
+    hitFoe(g, f, { type: 'cut', dmg, far: true, push: 60, poise: 14 }, source.x, source.y);
+  }
+}
+
 export function virtueOnHit(g: Game, f: Foe, h: Hit): void {
   wornStrike(g, f, h);
   if (h.basic && h.step !== 2 && on(g, 'conduit')) connect(g, f);
-  if (h.reap && f.bleed > 0) { const d = f.bleed * 5; f.bleed = 0; f.bleedT = 0; const { x, y } = f; g.after(0.05, () => { strike(g, circle(x, y, 44), { dmg: d, type: 'cut', far: true, push: 60, poise: 14 }, { los: false }); g.fx({ k: 'gore', art: 'cleaver', x, y, r: 42, type: 'cut' }); }); }
+  const pool = h.reap;
+  if (pool && f.bleed > 0) {
+    if (!pool.spills.length) g.after(0.05, () => burstBlood(g, pool));
+    pool.spills.push({ x: f.x, y: f.y, dmg: f.bleed * 5 });
+    f.bleed = f.bleedT = 0;
+  }
   if (h.far || f.state !== 'stagger') return;
   if (on(g, 'hallow') && h.type === 'holy') f.mark = Math.max(f.mark, 3);
   if (on(g, 'shards') && !(f.cds.shards > 0)) {

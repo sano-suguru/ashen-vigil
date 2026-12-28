@@ -182,7 +182,8 @@ export class Effects {
     }
     if (e.art) {
       const s = STRIKES[e.art] ?? BOONS[e.art]; if (s) { const own = SKILLS[e.art.replace(/(Blow|Burst|Bell|Bloom|Break|land|fall)$/, '')]?.type, t = e.type ?? own, dye = own && t !== own && t && DYES[t] ? t : ''; this.play(e.art, x, y, a, r, { dye, z: e.z ?? 0 }); if (dye) this.play(`dress${dye}`, x + (s.turn > 1 ? Math.cos(a) * r * 0.5 : 0), y + (s.turn > 1 ? Math.sin(a) * r * 0.5 : 0), 0, r * 0.6); }
-      if (DUSTY.has(e.k) || e.k === 'blast' || e.k === 'gore' || e.k === 'burst') { this.quake(Math.min(0.85, 0.16 + r * 0.006)); this.stain(x, y, r * 0.5, e.type === 'fire' ? 'soot' : e.type === 'taint' ? 'ichor' : 'crater', 3.6); }
+      if (e.art === 'cleaver') this.quake(0.18);
+      else if (DUSTY.has(e.k) || e.k === 'blast' || e.k === 'gore' || e.k === 'burst') { this.quake(Math.min(0.85, 0.16 + r * 0.006)); this.stain(x, y, r * 0.5, e.type === 'fire' ? 'soot' : e.type === 'taint' ? 'ichor' : 'crater', 3.6); }
       return;
     }
     // 爆ぜる物は、傷の種類で絵が違う

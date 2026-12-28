@@ -1,5 +1,5 @@
 // 装備に宿る特別な効果の絵（src/game/virtues.ts）。技の絵を借りると、拾っても新しく見えず、技を使ったのと区別も付かない。
-// 名の持ち主の道具（杭・切り石・肉切り包丁・角灯・割り符）を、その場に出す。
+// 名の持ち主の道具（杭・切り石・角灯・割り符）を、その場に出す。
 // 地に立てた蝋燭の輪は敵の大技の印なので、こちらでは使わない。体の手前に立つ物は低くし、主人公を隠さない。
 import { EARTH_ART } from './earth-art';
 import { RITE_ART } from './rite-art';
@@ -102,14 +102,37 @@ export const BOONS: Record<string, Strike> = {
   footing: { n: 12, fps: 13, turn: 1, reach: (r) => r + 8, up: 16,
     ground(s, f, r) { const R = r + 4, k = f / 5; s.plane(0, 0, 0, R, (x, y) => { const d = Math.hypot(x, y) / R, a = Math.atan2(y, x), ring = Math.floor(d * 3.2), n = [5, 9, 14, 18][ring] ?? 18, u = ((a + 3.1416) / 6.283) * n + ring * 0.5, c = Math.floor(u), e = Math.max(Math.abs((u - c) - 0.5) * 2, Math.abs(d * 3.2 - ring - 0.5) * 2); if (ring > 2 || rand(c % n, ring, 2) * 0.7 + ring * 0.12 > k || f > 8 && rand(c, ring, 5) < (f - 8) * 0.28) return 0; return e > 0.84 ? 0x14100c : y - Math.cos(u) > 0.4 * R * d ? 0x4a443a : rand(c, ring, 9) > 0.5 ? 0x8a8070 : 0x6e6658; }); },
     air(s, f, r) { for (let i = 0; i < 6; i++) { const a = i * 1.05, d = r * 0.9; if (f < 6) s.puff([Math.cos(a) * d, Math.sin(a) * d, 1 + f * 0.6], 3.6 - f * 0.4, EARTH, 0.8 - f * 0.12, i); } if (f >= 6) s.put([r * 0.7, 2, 2], STONE[0]); if (f >= 6) for (let i = 0; i < 6; i++) s.put([Math.cos(i) * r, Math.sin(i) * r, 1], STONE[1]); } },
-  /** 屠殺人：肉切り包丁が落ち、溜めた血だけが噴く。腐りの緑も骨も混ぜない。 */
-  cleaver: { n: 9, fps: 17, turn: 1, reach: (r) => r * 1.35, up: 80, seeds: 2, ahead: 6,
-    ground(s, f, r, q) { const R = r * at4(f, [0.3, 0.6, 0.85, 1]); s.plane(0, 0, 0, R * 1.2, (x, y, X, Y) => { const a = Math.atan2(y, x), d = Math.hypot(x, y) / (R * (0.55 + 0.6 * noise(Math.cos(a) * 3.4 + 9, Math.sin(a) * 3.4 + 9, q))); return d > 1 || f > 6 && !dith(X, Y, 1.2 - (f - 6) * 0.35) ? 0 : d > 0.86 ? BLOOD[1] : noise(x * 0.13 + 9, y * 0.2 + 9, q) > 0.66 ? BLOOD[0] : d > 0.4 ? BLOOD[2] : BLOOD[3]; }); },
-    air(s, f, r, q) { const t = (f + 0.5) / 9;
-      if (f) for (const i of deep(s, 9, (i) => [Math.cos(i * 0.698 + q), Math.sin(i * 0.698 + q)])) { const a = i * 0.698 + q, w = 0.65 + 0.5 * rand(i, q), pts = Array.from({ length: 7 }, (_, j) => { const u = Math.max(0, t * 1.5 - j * 0.055), d = r * 1.05 * w * u; return { p: [Math.cos(a) * d, Math.sin(a) * d, Math.max(0, 5 + 125 * w * u * (1 - u * 1.05))] as P3, w: Math.max(0.8, (5.6 - j * 0.7) * (1.15 - t * 0.8)) }; }); s.stroke(pts, (_u, e) => (e > 0.72 ? BLOOD[3] : e < 0.3 ? 0xe25a4c : BLOOD[i % 2])); }
-      const z = at4(f, [34, 6, 4, 4, 4, 4, 4]), k = at4(f, [1, 1, 1, 1, 0.75, 0.45, 0.2]); if (f < 7) { const [X, Y] = s.at([0, 0, z]); // 刃は幅広の四角。角に掛け金の穴
-        icon(s, X + 6, Y - 17, ['......kkkkk', '.....kwwwwk', '....kwwwwwk', '...kddkkkkk', '..kddk.....', '..kkk......'], { k: INK, w: 0x9a7448, d: 0x6e4e30 }, k);
-        for (let y = 0; y < 13; y++) for (let x = 0; x < 19; x++) { const X1 = Math.round(X) - 14 + x + Math.round(y * 0.3), Y1 = Math.round(Y) - 13 + y; if (k < 1 && !dith(X1 + 64, Y1 + 64, k)) continue; const e = x === 0 || x === 18 || y === 0 || y === 12, hole = Math.hypot(x - 4, y - 4) < 1.5; if (hole && !e) continue; s.dot(X1, Y1, e ? INK : y > 10 ? 0xf4f9ff : y > 8 ? STEEL[1] : noise(x * 0.3 + 4, y * 0.3 + 4, 3) > 0.6 && y > 4 ? BLOOD[1] : x + y < 9 ? 0x9aa0a8 : 0x6c727c, y > 10 && f < 3 ? 1 : 0); } } } },
+  /** 屠殺人：地を走る血の筋。重なる敵の向こうにも、刃先がきらめく。 */
+  cleaver: { n: 9, fps: 19, turn: 1, reach: (r) => r * 1.12, up: 22, seeds: 2,
+    ground(s, f, r, q) {
+      const front = r * at4(f, [0.36, 0.64, 0.87, 1]);
+      s.plane(0, 0, 0, front, (x, y, X, Y) => {
+        const a = Math.atan2(y, x) * 5, d = Math.hypot(x, y) / front;
+        if (d > 1 || !dith(X, Y, 1.36 - f * 0.14)) return 0;
+        const m = noise(Math.cos(a) * 1.6 + d * 1.4 + 12, Math.sin(a) * 1.6 + 12, q);
+        if (m + 0.15 * noise(20 + x / 4, 20 + y / 3, q) < 0.39 + d * 0.36) return 0;
+        return d > 0.82 && f < 4 ? BLOOD[0] : m < 0.72 || d < 0.27 ? BLOOD[3] : BLOOD[2];
+      });
+    },
+    air(s, f, r, q) {
+      for (let i = 0; i < 7; i++) {
+        const a = i * 0.898 + q * 0.66, t = (f + 0.65 + rand(i, q)) / 7.5;
+        if (t > 1) continue;
+        const point = (u: number): P3 => {
+          const d = r * (0.26 + u * (0.52 + 0.22 * rand(i, 7, q)));
+          return [Math.cos(a) * d, Math.sin(a) * d, hump(u) * (8 + 8 * rand(i, 6, q))];
+        };
+        const p = point(t);
+        if (Math.abs(s.at(p)[0]) < 9 && s.at(p)[1] < 5) continue;
+        s.line(point(Math.max(0, t - 0.23)), p, BLOOD[2], 1, 2.5);
+        s.put(p, f < 3 ? 0xe15042 : BLOOD[0], 0, 2);
+      }
+      if (f < 4) {
+        const a = q ? 2.9 : 0.24, p = (v: number): P3 => [Math.cos(a + v) * r * 0.82, Math.sin(a + v) * r * 0.82, 9 - f * 2 + 9 * v];
+        s.stroke([-0.42, -0.25, -0.1, 0.03, 0.21].map((v, i) => ({ p: p(v + f * 0.12), w: [1, 2, 3.2, 2, 0.5][i] })),
+          (t, e) => e > 0.5 ? BLOOD[1] : f > 1 ? BLOOD[0] : t > 0.4 ? STEEL[1] : BLOOD[0]);
+      }
+    } },
   /** 納骨堂：積まれた髑髏の柱が崩れ、髑髏と腿の骨が転がり出る。 */
   charnel: { n: 10, fps: 15, turn: 1, reach: (r) => r * 1.2, up: 56, seeds: 2,
     ground(s, f, r, q) { s.plane(0, 0, 0, r, (x, y, X, Y) => { const d = Math.hypot(x, y) / (r * at4(f, [0.35, 0.55, 0.7])), v = noise(x * 0.11 + 30, y * 0.16 + 30, q); return d > 1 || v < 0.44 + d * 0.2 || !dith(X, Y, 1.1 - f * 0.08) ? 0 : v > 0.7 ? 0x9a8f70 : 0x5e543e; }); },

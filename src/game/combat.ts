@@ -40,8 +40,9 @@ export function inShape(s: Shape, x: number, y: number, r: number): boolean {
   }
 }
 
-/** 主人公の側の一打。当たった敵を返す。 */
-export function strike(g: Game, s: Shape, hit: Hit, o: { max?: number; seen?: Set<number>; los?: boolean; from?: { x: number; y: number } } = {}): Foe[] {
+interface Aim { max?: number; seen?: Set<number>; los?: boolean; from?: { x: number; y: number } }
+/** 重なる複数の範囲も、一打と同じ遮蔽・高さ・巨体の判定で当たる相手を決める。 */
+export function strikeTargets(g: Game, s: Shape, hit: Hit, o: Aim = {}): Foe[] {
   const out: Foe[] = [], fx = o.from?.x ?? s.x, fy = o.from?.y ?? s.y;
   for (const f of g.foesNear(s.x, s.y, s.r + 40)) {
     if (f.state === 'dead' || f.hidden || o.seen?.has(f.id) || !inShape(s, f.x, f.y, f.r) && !jointHit(f, s, fx, fy)) continue;
@@ -50,6 +51,12 @@ export function strike(g: Game, s: Shape, hit: Hit, o: { max?: number; seen?: Se
     out.push(f);
   }
   if (o.max !== undefined && out.length > o.max) { out.sort((a, b) => hypot(a.x - s.x, a.y - s.y) - hypot(b.x - s.x, b.y - s.y)); out.length = o.max; }
+  return out;
+}
+
+/** 主人公の側の一打。当たった敵を返す。 */
+export function strike(g: Game, s: Shape, hit: Hit, o: Aim = {}): Foe[] {
+  const out = strikeTargets(g, s, hit, o), fx = o.from?.x ?? s.x, fy = o.from?.y ?? s.y;
   for (const f of out) { o.seen?.add(f.id); hitFoe(g, f, !hit.far && jointHit(f, s, fx, fy) ? openJoint(g, f, hit) : hit, fx, fy); }
   if (!hit.hazard) g.landHit(s, hit);
   g.breakPots(s);

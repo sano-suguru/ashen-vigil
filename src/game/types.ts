@@ -44,7 +44,7 @@ export interface Hit {
   root?: number;
   mark?: number;
   /** 流れる血を一度に弾けさせる（virtues.ts「屠殺人」）。 */
-  reap?: boolean;
+  reap?: { spills: { x: number; y: number; dmg: number }[]; seen: Set<number> };
   /** 通常攻撃（気力が戻る）。 */
   basic?: boolean;
   /** 矢が当たった瞬間の進行方向。壁で跳ねた後や、返ってきた矢にも使う。 */

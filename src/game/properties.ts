@@ -28,7 +28,7 @@ const COMMON: readonly Virtue[] = [
   V('blight', '腐敗', '疫病村の', ['weapon'], ['taint'], 'taint', '攻撃と武器の技を穢れに変え、敵を腐らせる。元の属性の強さも残る。'),
   V('rift', '地割れ', '石切り場の', ['weapon'], ['steel', 'wall'], 'blunt', '通常攻撃の三打目で、前へ地割れが走る。', blade),
   V('second', '影打ち', '二度死んだ兵の', ['weapon'], ['steel', 'edge', 'hands'], 'melee', '通常攻撃の三打目を、少し遅れて影がなぞる。', blade),
-  V('butcher', '血抜き', '屠殺人の', ['weapon'], ['edge'], 'bleed', '通常攻撃で血を流させ、三打目でその血を弾けさせる。流した血が多いほど強い。', blade),
+  V('butcher', '血抜き', '屠殺人の', ['weapon'], ['edge'], 'bleed', '通常攻撃で出血させ、三打目で血を弾けさせる。重なった血は一つになり、最も深い傷の倍まで威力が増す。', blade),
   V('gale', '飛ぶ斬撃', '風見塔の', ['weapon'], ['edge', 'breath'], 'cut', '通常攻撃の三打目で、刃の形の風が敵を貫いて飛ぶ。', blade),
   V('tripwire', '弦の罠', '鳥刺しの', ['weapon'], ['steel', 'breath', 'edge', 'hands'], 'far', '通常射撃の二射目と三射目の終点に弦を張る。横切った敵は足を取られ出血する。', ['bow']),
   V('beacon', '誘い火', '夜道の案内人の', ['weapon'], ['steel', 'breath', 'edge', 'hands'], 'ally', '通常攻撃の三打目で目の前に、敵の目を引く灯を残す。', ['rite']),
