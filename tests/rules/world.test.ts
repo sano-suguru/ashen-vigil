@@ -11,7 +11,7 @@ import { regionOf } from '../../src/game/rewards';
 import { TRACES } from '../../src/game/heirlooms';
 import { BOSSES } from '../../src/game/deep-bosses';
 import { MODEL_VARIANTS, type ModelName } from '../../src/art/models';
-import { NOTES, PEOPLE, KEEPS } from '../../src/game/story';
+import { NOTES, PEOPLE, KEEPS, noteText } from '../../src/game/story';
 
 const f = new Flow(false, 60000);
 const walk = (z: Zone): ((x: number, y: number, r?: number) => boolean) => { const m = z.mark('in'); f.begin(z, m.x, m.y); f.step(z, 1e9); return (x, y, r = 46) => { const p = z.near(x, y, 4, r); return f.dist(p.x, p.y) < 65535; }; };
@@ -85,3 +85,11 @@ test('出入口は往復できる', () => {
   for (const id in zones) for (const p of zones[id].portals) { const to = zones[p.to]; expect(to.marks.has(p.at), `${id}→${p.to} の ${p.at}`).toBe(true); expect(to.portals.some((q) => q.to === id), `${p.to} から ${id} へ戻れない`).toBe(true); }
 });
 test('土地の主は、その土地の場所にいる', () => { for (const l of LANDS) if (WORLD[l.at]) expect(buildZone(l.at, 1).packs.some((p) => p.boss === l.lord)).toBe(true); });
+
+test.each([42, 9377, 123456, 11])('反転した土地の道しるべを手記でも同じ方角で読める %s', seed => {
+  const f = buildZone('field', seed), m = buildZone('marsh', seed);
+  const cross = f.mark('cross'), fork = m.mark('fork');
+  const lines = (key: string) => noteText(seed, key).split('\n').slice(0, 2).map(line => line[0]);
+  expect(lines('field-cross')).toEqual([f.mark('tobridge').x > cross.x ? '東' : '西', f.mark('togallows').y < cross.y ? '北' : '南']);
+  expect(lines('marsh-fork')).toEqual([m.mark('toinn').y > fork.y ? '南' : '北', m.mark('wood').y < fork.y ? '北' : '南']);
+});

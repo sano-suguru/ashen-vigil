@@ -1,4 +1,5 @@
 // 世界のつながり：区画の名前・強さ・作り方と、土地の順番。
+import { zoneSeed } from '../world/gen/orientation';
 import type { Zone } from '../world/zone';
 import { buildSite, type SiteDef } from '../world/gen/site';
 import { buildHome, GATE_ROADS } from '../world/gen/home';
@@ -18,7 +19,6 @@ export const LANDS: readonly Land[] = [
   { id: 'city', name: '聖都', lord: 'firstkeeper', at: 'cathedral', sites: ['crypt', 'cathedral'], horde: 40 },
 ];
 export interface Place { name: string; land: string; level: number; cap: number; roads: readonly string[]; build(seed: number): Zone }
-const hash = (s: string): number => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 /** 寄り道をした人ほど奥の主が軽くなる、を防ぐ。場所の強さは、主人公に合わせて上限まで上がる。 */
 const CAP = 4;
 const keepUp = (d: SiteDef): SiteDef => ({ ...d, cap: d.cap ?? d.level + CAP });
@@ -38,5 +38,5 @@ export const WORLD: Record<string, Place> = {
 export function buildZone(id: string, seed: number): Zone {
   const p = WORLD[id];
   if (!p) throw new Error(`区画 ${id} はない`);
-  return p.build((seed ^ hash(id)) >>> 0);
+  return p.build(zoneSeed(seed, id));
 }

@@ -1,5 +1,6 @@
 // 探索場所の組み立て。場所ごとの定義（gen/sites/*）が、手で決めた部屋のつながりと、段階ごとの物・敵・仕掛けを持つ。
 // 同じ場所でも、始めたゲームごとに左右・上下の反転と縁の揺れ、物と敵の細かな位置が変わる。
+import { orientation } from './orientation';
 import { dressLand } from './land';
 import { layOutNotes } from './land/reading';
 import { freeStuck, verge } from './land/compose';
@@ -73,12 +74,12 @@ export class Build {
   readonly land: string | undefined;
 
   constructor(readonly z: Zone, readonly def: Pick<SiteDef, 'stages' | 'biome'> & Partial<Pick<SiteDef, 'id' | 'land'>>, flip = true) {
-    this.rng = new Rng(z.seed ^ 0x51f7);
+    const { rng, fx, fy } = orientation(z.seed, flip);
+    this.rng = rng; this.fx = fx; this.fy = fy;
     this.c = new Carver(z, this.rng);
     // 聖都へ向かう出発地は高地だが、門や火鉢は中の町と同じ職人が作ったもの。
     this.land = def.land === 'home' || def.id === 'city' ? def.id : def.land;
     this.c.land = this.land;
-    this.fx = flip && this.rng.chance(0.5); this.fy = flip && this.rng.chance(0.5);
   }
 
   /** 定義の座標を、反転した区画の座標へ。 */

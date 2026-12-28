@@ -4,7 +4,7 @@ import { BASES } from '../game/gear';
 import { regionOf } from '../game/rewards';
 import { LANDS, WORLD, noteSite } from '../game/places';
 import { BOSSES } from '../game/deep-bosses';
-import { NOTES } from '../game/story';
+import { NOTES, noteText } from '../game/story';
 import { ORIGINS, readInscription } from '../game/origins';
 import { beside, TRACES, traceOf, traced } from '../game/heirlooms';
 import { el, btn, img } from './dom';
@@ -21,7 +21,7 @@ export const owner = (id: string): string => {
 /** 引用した文字と、読み手の目に入った物を同じ書き手の言葉に見せない。 */
 export function inscription(g: Game, key: string): HTMLElement {
   const n = NOTES[key], t = beside[key];
-  const paper = el('div', 'parch', el('h3', '', n.title), el('p', 'pre', readInscription(g.origin, key, n.text)));
+  const paper = el('div', 'parch', el('h3', '', n.title), el('p', 'pre', readInscription(g.origin, key, noteText(g.seed, key))));
   if (t) paper.append(el('p', 'trace', t.line));
   const doc = el('div', '', paper);
   if (t) doc.append(el('div', 'relic finding', seal(t.id), el('div', 'nm',
@@ -52,7 +52,7 @@ export function journal(g: Game, box: HTMLElement): void {
     entries.set(n, title);
     if (!bySite.has(site)) bySite.set(site, []);
     bySite.get(site)!.push(n);
-    left.append(title, el('p', 'pre', readInscription(g.origin, n, NOTES[n].text)));
+    left.append(title, el('p', 'pre', readInscription(g.origin, n, noteText(g.seed, n))));
     if (t) {
       left.append(el('p', 'trace', t.line), el('p', 'small', `${owner(t.id)}　${UNIQUES[t.id].name}`));
     }

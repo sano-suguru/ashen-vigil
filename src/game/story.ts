@@ -1,7 +1,24 @@
 // 物語の文。語り口の決まりは設計書「語り口」「ゲーム内の言葉」。
+import { orientation, zoneSeed } from '../world/gen/orientation';
 import { huntTalk } from './hunts';
 // 一つの歴史：聖都の大聖堂は、滅びを止めるため、一人の番人を弔わずに門へ据えた。眠らせない業は番人から死者すべてへ移り、
 // 誰も眠れなくなった。聖堂の者たちはその古い習わしの切れ端だけを知っていて、くじで選んだ者を、弔わずに門へ置いた。
+export function noteText(seed: number, key: string): string {
+  const text = NOTES[key].text;
+  const id = key === 'field-cross' ? 'field' : key === 'marsh-fork' ? 'marsh' : undefined;
+  if (!id) return text;
+  const { fx, fy } = orientation(zoneSeed(seed, id));
+  // 板の行頭にある方角だけを直す。本文や出自ごとの書き込みは変えない。
+  return text.replace(/^[東西南北](?=　)/gm, dir => {
+    switch (dir) {
+      case '東': return fx ? '西' : dir;
+      case '西': return fx ? '東' : dir;
+      case '南': return fy ? '北' : dir;
+      default: return fy ? '南' : dir;
+    }
+  });
+}
+
 export const NOTES: Record<string, { title: string; text: string }> = {
   'fd-wall': { title: '牢の壁', text: '「門を開けろと言った者　三人\n　閉めておけと言った者　二人\n　どちらも、同じ牢に入れた」' },
   'fd-meal': { title: '番兵の腰袋', text: '「水桶は戸口まで。飲む間だけ鎖を延ばせ。\n　手を入れて、わしは指を失くした。\n\n　水を飲まない二人は夜番に回す。」' },
