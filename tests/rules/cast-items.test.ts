@@ -165,3 +165,15 @@ test('大矢の罠を置き、高い武器に持ち替えても、その場に�
   expect(q.banks).toBeGreaterThan(0);
   expect(q.hit.dmg).toBeCloseTo(dmg);
 });
+
+test.each([[], ['fan'], ['stake']].map(virtues => ({ virtues })))('十字撃ちの連ね矢は、照準の先の一体を射抜く $virtues', ({ virtues }) => {
+  const g = arena();
+  wear(g, 'bow', 'weapon', { virtues });
+  wear(g, 'helm', 'head', { virtues: ['cross'] });
+  learn(g, 'volley');
+  for (const a of [0.72, 2.6, 4.1]) foe(g, 'zombie', Math.cos(a) * 78, Math.sin(a) * 78, { still: true, hp: 1000 });
+  const f = foe(g, 'zombie', 278, 0, { still: true, hp: 1000 });
+  run(g, 48, t => ({ ax: f.x, ay: f.y, skills: t ? 0 : 1 }));
+  expect(g.hero.cds['v.cross']).toBeGreaterThan(1);
+  expect(f.hp).toBeLessThan(1000);
+});

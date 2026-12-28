@@ -203,7 +203,15 @@ const LIST: Skill[] = [
     } }),
   // ───── 弓
   S({ id: 'volley', name: '連ね矢', fam: 'bow', desc: '扇に五本の矢を放つ。寄られた時ほどまとめて当たる。', cost: 14, cd: 0, wind: 0.11, end: 0.36, pose: 'volley', tags: ['shot', 'dir'], type: 'pierce', mult: 1.1,
-    cast(c) { const { g, P } = c; fan(shower(P), P.ring ? 0.27 : 0.15, (o) => fly(c, c.dir + o, 640, hitOf(c, 1.1, { push: 50, poise: 8, stop: 1 }), { look: 'arrow', life: 0.62 })); g.fx({ k: 'shot', art: 'volley', x: c.x, y: c.y, a: c.dir }); } }),
+    cast(c) {
+      const { g, P } = c, n = shower(P);
+      // 四本の時も照準に一本。斜めの矢は隣の三本との間に入る。
+      fan(n, P.ring ? Math.PI / 8 : 0.15, o => {
+        const a = c.dir + o + (P.ring && n === 4 ? Math.PI / 16 : 0);
+        fly(c, a, 640, hitOf(c, 1.1, { push: 50, poise: 8, stop: 1 }), { look: 'arrow', life: 0.62 });
+      });
+      g.fx({ k: 'shot', art: 'volley', x: c.x, y: c.y, a: c.dir });
+    } }),
   S({ id: 'longshot', name: '貫き矢', fam: 'bow', desc: '深く引いて放つ一本。どこまでも貫き、遠い敵ほどダメージが増える。', cost: 16, cd: 1.2, wind: 0.32, end: 0.6, pose: 'longshot', tags: ['shot', 'dir'], type: 'pierce', mult: 4.7, walk: 0.3, init: { pierce: 99 },
     cast(c) { const { g, P } = c; fan(1 + P.n, 0.1, (o) => { const h = hitOf(c, 4.7, { push: 170, poise: 40, stop: 4 }), base = h.dmg; fly(c, c.dir + o, 950, h, { look: 'greatarrow', life: 0.75, r: 10, onTick: (gg, s, dt) => {
         s.hit.dmg = base * Math.min(1.7, 0.8 + s.t * 1.6);
