@@ -191,7 +191,7 @@ function timers(g: Game, dt: number): void {
   h.lastHitT += dt;
   if (g.parry && (g.parry.t -= dt) <= 0) g.parry = null;
   if (h.wardT > 0 && (h.wardT -= dt) <= 0) h.ward = 0;
-  if (h.ward <= 0 && g.onWardBreak) { const f = g.onWardBreak; g.onWardBreak = null; f(); }
+  if (h.ward <= 0) g.breakWard();
   if (s.slow > 0) s.slow -= dt;
   if (s.root > 0) s.root = Math.max(0, s.root - dt);
   if (s.burn > 0) { s.burn -= dt; g.heroDot(s.burnDps * dt, 'fire'); if (s.burn <= 0) s.burnDps = 0; }
@@ -297,8 +297,8 @@ export function useSkill(g: Game, slot: number, it: Intent, quiet = false): bool
     return true;
   }
   if (quiet && s.id === 'shroud') return false;
-  const P = beginCast(g, s, g.params[slot]!, slot);
-  const gift = virtueSkill(g, P.cost), full = h.spirit >= g.stats.spirit - 0.5;
+  const P = beginCast(g, s, g.params[slot]!);
+  const gift = virtueSkill(g, s, P.cost), full = h.spirit >= g.stats.spirit - 0.5;
   if (!gift.free) h.spirit = Math.max(0, h.spirit - P.cost);
   if (P.hp) { const d = g.stats.hp * P.hp; h.hp = Math.max(1, h.hp - d); g.fx({ k: 'bloodpay', x: h.x, y: h.y, n: d }); }
   h.cds[q.id] = P.cd;
@@ -330,7 +330,7 @@ function all(g: Game, s: Skill, c: Cast, twice: boolean): void {
   relicCast(c);
   s.cast(c);
   const copy: Cast = { ...c, first: false, repeat: true };
-  if (twice && !s.tags.includes('move') && s.id !== 'shroud') g.after(0.26, () => { if (g.hero.dead <= 0) s.cast({ ...copy }); });
+  if (twice) g.after(0.26, () => { if (g.hero.dead <= 0) s.cast({ ...copy }); });
   const n = Math.min(5, P.ring);
   for (let i = 1; i <= n; i++) s.cast({ ...copy, dir: c.dir + (i * 6.283185) / (n + 1) });
   for (let i = 1; i <= P.echo; i++) g.after(0.24 * i, () => { const h = g.hero, self = s.tags.includes('self'); s.cast({ ...copy, ...(self && c.first ? { x: h.x, y: h.y } : {}), k: c.k * 0.5 }); });

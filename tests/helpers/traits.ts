@@ -114,17 +114,17 @@ export const PROOFS: Record<string, () => boolean> = {
   watcher() { const g = gear('watcher'), f = target(g, 92); f.hidden = true; run(g, 2); return !f.hidden && f.root > 0 && f.mark > 0; },
   cross() {
     const g = gear('cross'); target(g, 30); target(g, -35); target(g, 0, 26); learn(g, 'bash'); run(g, 1);
-    return beginCast(g, SKILLS.bash, g.params[0]!, 0).ring === 3;
+    return beginCast(g, SKILLS.bash, g.params[0]!).ring === 3;
   },
   drummer() { const g = gear('drummer'), f = light(g), a = g.allies[0]; a.x -= 185; attack(g, 2, 31); return Math.abs(a.x - f.x) < 32 && f.hp < f.max; },
   gravewax() { const g = gear('gravewax'); kill(g, target(g, 16), hit(), 0); run(g, 18); run(g, 2, { skills: 1 }); return g.hero.ward > 0 && !g.bodies.length; },
   contagion() { const g = gear('contagion'), f = target(g, 28), b = target(g, 78); run(g, 1); blow(g, f, { ...hit(), bleed: 4 }); return b.bleed > 0 && b.bleed < f.bleed; },
   bite() { const g = gear('bite'), f = target(g, 30); g.hero.hp = 40; blow(g, f, magic); blow(g, f); return g.hero.hp > 45 && !f.cds.bite; },
-  echo() { const g = gear('echo'); learn(g, 'bash'); learn(g, 'smite', 1); beginCast(g, SKILLS.bash, g.params[0]!, 0); return beginCast(g, SKILLS.smite, g.params[1]!, 1).echo > 0; },
-  radius() { const g = gear('radius'); learn(g, 'nova'); const a = beginCast(g, SKILLS.nova, g.params[0]!, 0), b = beginCast(g, SKILLS.nova, g.params[0]!, 0); return a.area > b.area * 1.4; },
+  echo() { const g = gear('echo'); learn(g, 'bash'); learn(g, 'smite', 1); beginCast(g, SKILLS.bash, g.params[0]!); return beginCast(g, SKILLS.smite, g.params[1]!).echo > 0; },
+  radius() { const g = gear('radius'); learn(g, 'nova'); const a = beginCast(g, SKILLS.nova, g.params[0]!), b = beginCast(g, SKILLS.nova, g.params[0]!); return a.area > b.area * 1.4; },
   exchange() { const g = gear('exchange'); light(g); const a = g.allies[0]; a.hp = 1; g.hero.hp = 45; run(g, 27, { flask: true }); return a.hp > 1 && g.hero.hp > 45; },
   mourner() { const g = gear('mourner'), f = light(g); run(g, 1); foeStrike(g, f, circle(f.x, f.y, 30), 30, 'cut'); run(g, 2); return f.root > 0 && !g.allies.length; },
-  brand() { const g = gear('brand'); learn(g, 'smite'); const f = target(g, 50); beginCast(g, SKILLS.smite, g.params[0]!, 0); blow(g, f, magic); blow(g, f); return g.patches.some(p => p.kind === 'fire'); },
+  brand() { const g = gear('brand'); learn(g, 'smite'); const f = target(g, 100); run(g, 29, i => ({ skills: i ? 0 : 1 })); if (!g.buffed('kindled')) return false; blow(g, f); return g.patches.some(p => p.kind === 'fire'); },
   martyr() { const g = gear('martyr'); learn(g, 'smite'); const P = g.params[0]!; if (!bloodCost(g, SKILLS.smite, P)) return false; const f = target(g, 100); g.hero.spirit = 0; run(g, 26, { skills: 1 }); return f.hp < f.max && g.hero.hp < g.stats.hp && g.takeFx().some(q => q.k === 'ray'); },
-  bellrope() { const g = gear('bellrope'); learn(g, 'nova'); beginCast(g, SKILLS.nova, g.params[0]!, 0); g.hero.cds.nova = 4; g.hero.x += 62; wornTick(g, 0.1); g.hero.x -= 62; wornTick(g, 0.1); return g.hero.cds.nova === 2; },
+  bellrope() { const g = gear('bellrope'); learn(g, 'nova'); beginCast(g, SKILLS.nova, g.params[0]!); g.hero.cds.nova = 4; g.hero.x += 62; wornTick(g, 0.1); g.hero.x -= 62; wornTick(g, 0.1); return g.hero.cds.nova === 2; },
 };

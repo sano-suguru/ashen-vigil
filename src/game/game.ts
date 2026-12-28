@@ -210,7 +210,7 @@ export class Game {
     this.foes = []; this.allies = []; this.shots = []; this.patches = []; this.tells = []; this.drops = []; this.bodies = []; this.traps = []; this.kegs = []; this.lobs = []; this.orbs = []; this.relics = new Relics(); this.wires = []; this.hitches = []; this.stuck = []; this.queue = []; this.spans = [];
     this.waking.clear();
     this.toggles = {}; this.parry = null; this.onWardBreak = null; this.works = {}; this.boss = null; this.near = null; this.recall = 0;
-    for (const k of ['glow', 'stitch', 'bellrope', 'kindled', 'kindling', 'bloodBlade', 'rewind', 'conduit', 'emberTrail', 'echo']) delete h.buffs[k];
+    for (const k of ['glow', 'stitch', 'bellrope', 'kindled', 'rewind', 'conduit', 'emberTrail', 'echo']) delete h.buffs[k];
     this.heroFlow.reset(); this.hordeFlow.reset(); this.baitFlow.clear();
     for (const k of this.used) this.bins[k].length = 0;
     this.used.length = 0;
@@ -671,7 +671,16 @@ export class Game {
   gainSpirit(n: number): void { this.hero.spirit = Math.min(this.stats.spirit, this.hero.spirit + n); }
   heal(n: number, leech = false): void { const h = this.hero; if (h.dead > 0 || n <= 0) return; h.hp = Math.min(this.stats.hp, h.hp + n * (1 + (leech ? 0 : this.stats.heal) / 100)); if (!leech) this.fx({ k: 'heal', x: h.x, y: h.y, n }); }
   /** art は護りの見た目。省けば祈りの護りの枠になる。 */
-  ward(n: number, dur: number, art?: string): void { const h = this.hero; this.works.glass = art === 'panes' ? 1 : 0; h.ward = Math.max(h.ward, n); h.wardT = Math.max(h.wardT, dur); this.fx({ k: 'wardup', ...(art ? { art } : {}), x: h.x, y: h.y }); }
+  breakWard(): void {
+    const f = this.onWardBreak;
+    if (f) { this.onWardBreak = null; f(); }
+  }
+  ward(n: number, dur: number, art?: string): void {
+    const h = this.hero;
+    // 最後の一撃で硝子の護りが即座に付いても、先に割れた祈りの一撃を握りつぶさない。
+    if (h.ward <= 0) this.breakWard();
+    this.works.glass = art === 'panes' ? 1 : 0; h.ward = Math.max(h.ward, n); h.wardT = Math.max(h.wardT, dur); this.fx({ k: 'wardup', ...(art ? { art } : {}), x: h.x, y: h.y });
+  }
   heroMove(dx: number, dy: number): void {
     if (this.mechState.aboard) return;
     const h = this.hero, z = this.zone;

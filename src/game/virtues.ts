@@ -1,4 +1,4 @@
-import { canSet, muster, wornStrike } from './accessories';
+import { canRepeat, canSet, muster, wornStrike } from './accessories';
 // 装備に宿る特別な効果。数値でなく、いつ・どこで・誰に効かせるかが変わる物だけを置く（設計書「ビルド」）。
 // 三打目・回避・被弾・撃破など、プレイヤーが起こす出来事に結び付ける。立っているだけで敵が溶ける効果は作らない。
 import { imbuedType } from './gear';
@@ -131,12 +131,12 @@ export function virtueOnHurt(g: Game, d: number, incoming?: number): void {
   }
 }
 /** 技を使う時。威力に掛ける数と、もう一度出すかを返す。cost は払う気力。 */
-export function virtueSkill(g: Game, cost: number): { k: number; twice: boolean; free: boolean } {
+export function virtueSkill(g: Game, s: Skill, cost: number): { k: number; twice: boolean; free: boolean } {
   const h = g.hero, out = { k: 1, twice: false, free: false };
   if (h.buffs.tally > 0) { h.buffs.tally = 0; out.free = true; out.k *= 1.4; }
   if (on(g, 'pawned') && !out.free && cost > h.spirit) { const d = Math.min(h.hp - 1, ((cost - h.spirit) / g.stats.spirit) * g.stats.hp * 0.6); h.hp -= d; out.k *= 1.2; g.fx({ k: 'bloodpay', x: h.x, y: h.y, n: d }); }
   if (on(g, 'belfry') && h.spirit >= g.stats.spirit - 0.5 && ready(g, 'belfry', 3)) g.after(0.12, () => { strike(g, circle(h.x, h.y, 96), { dmg: might(g, 'holy') * 0.6, type: 'holy', far: true, push: 60, poise: 60, stop: 3 }, { from: h }); g.fx({ k: 'bell', art: 'belfry', x: h.x, y: h.y, r: 96, type: 'holy' }); g.fx({ k: 'ring', art: 'jackdaws', x: h.x, y: h.y, r: 90 }); });
-  if (on(g, 'sentry') && (g.works.still ?? 0) >= 1 && ready(g, 'sentry', 5)) { out.twice = true; g.works.still = 0; }
+  if (on(g, 'sentry') && canRepeat(s) && (g.works.still ?? 0) >= 1 && ready(g, 'sentry', 5)) { out.twice = true; g.works.still = 0; }
   if (on(g, 'piledriver')) g.buff('pile', 4);
   return out;
 }

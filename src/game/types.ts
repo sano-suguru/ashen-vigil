@@ -12,6 +12,8 @@ export type Mats = Record<Mat, number>;
 
 /** 一打の中身。 */
 export interface Hit {
+  /** ひと振りで生じる複数の刃、飛び道具、設置した罠が共有する。最初に当たった一撃だけが使う。 */
+  firstHit?: { ember: boolean; blood: number };
   /** 土地の罠。武具で発動・増幅しない。 */
   hazard?: boolean;
   /** 拠点の仕掛け。落石などと同じく、自分の武具の追撃は起こさない。 */

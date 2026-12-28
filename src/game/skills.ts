@@ -16,6 +16,7 @@ import { hypot } from '../core/math';
 export type Tag = 'melee' | 'shot' | 'area' | 'move' | 'dir' | 'aim' | 'ally' | 'guard' | 'self' | 'patch';
 /** 技の値。特殊効果と固有装備が書き換える。 */
 export interface Params {
+  firstHit?: Hit['firstHit'];
   dmg: number; area: number; n: number; speed: number; dur: number; cost: number; hp: number; cd: number; wind: number;
   type: Wound;
   /** 遅れて繰り返す数。 */
@@ -64,6 +65,7 @@ export function hitOf(c: Cast, mult: number, o: Partial<Hit> = {}): Hit {
   const { g, P } = c, s = SKILLS[c.id], far = s.tags.includes('ally') || s.tags.includes('patch');
   const w = g.power(P.type, s.fam, s.tags) * P.dmg * c.k;
   const h: Hit = { dmg: w * mult, type: P.type, skill: c.id, poise: (o.poise ?? 14) * P.poise, push: (o.push ?? 60) * P.push, stop: o.stop ?? 2, crit: P.crit + (o.crit ?? 0) + (!far && g.hero.buffs.dodgecrit > 0 ? 0.25 : 0), ...(far ? { far: true } : {}) };
+  if (P.firstHit) h.firstHit = P.firstHit;
   if (P.leech) h.leech = P.leech;
   if (P.burn || o.burn) h.burn = w * ((o.burn ?? 0) + P.burn);
   if (P.bleed || o.bleed) h.bleed = w * ((o.bleed ?? 0) + P.bleed);
