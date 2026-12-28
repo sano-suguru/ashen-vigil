@@ -1,10 +1,28 @@
 // 一突き目に留めた穂先、二突き目の石突き、三突き目から飛んでいく影。
 import type { Game } from './game';
-import type { Foe } from './types';
+import type { Foe, Hit, Item } from './types';
 import { circle, strike } from './combat';
 import { plant } from './javelins';
 import { hypot } from '../core/math';
 import { BUTT_TIME } from './handling';
+
+export interface GuardPoint {
+  x: number; y: number; startX: number; startY: number; dir: number; life: number;
+  seen: Set<number>; weapon?: Item; hit: Hit;
+}
+
+export function keepPoint(g: Game, dt: number): void {
+  const p = g.braced, h = g.hero;
+  if (!p) return;
+  p.life -= dt;
+  if (p.life <= 0 || h.dead > 0 || p.weapon !== g.gear.weapon || h.act?.kind === 'dodge'
+    || h.act?.kind === 'stagger' || hypot(h.x - p.startX, h.y - p.startY) >= 18 || !g.zone.sees(h.x,h.y,p.x,p.y)) {
+    g.braced = undefined;
+    return;
+  }
+  const struck = strike(g, circle(p.x,p.y,13), p.hit, { seen: p.seen, from: h });
+  if (struck.length) g.fx({ k: 'caughtPoint', x: p.x, y: p.y, a: p.dir, z: 11 });
+}
 
 function butt(g: Game, dir: number, base: number, front: Foe[]): void {
   const h = g.hero, a = h.act, weapon = g.gear.weapon;
@@ -28,11 +46,15 @@ function butt(g: Game, dir: number, base: number, front: Foe[]): void {
 export function spearStroke(g: Game, i: number, dir: number, base: number, reach: number, front: Foe[]): void {
   const h = g.hero, { x, y } = h, c = Math.cos(dir), s = Math.sin(dir);
   if (i === 0 && g.flag('v.brace') && !g.lastIntent.mx && !g.lastIntent.my) {
-    const bx = x + c * reach, by = y + s * reach, seen = new Set<number>();
-    g.fx({ k: 'post', art: 'stake', x: bx, y: by, r: 18, a: dir });
-    g.during(0.75, () => {
-      if (hypot(h.x - x, h.y - y) < 18 && h.dead <= 0) strike(g, circle(bx, by, 13), { dmg: base * 0.85, type: 'pierce', push: 180, root: 0.7, poise: 34, far: true }, { seen, from: h });
-    });
+    const bx = x+c*reach, by = y+s*reach;
+    // 一人が構えられるのは一本だけ。突いた時からそこにいた敵を直後にもう一度打たない。
+    g.braced = undefined;
+    if (!g.zone.blocksShot(bx,by) && g.zone.sees(x,y,bx,by)) {
+      g.braced = { x: bx, y: by, startX: x, startY: y, dir, life: 0.75,
+        seen: new Set(front.map(f => f.id)), weapon: g.gear.weapon,
+        hit: { kit: g.kit, dmg: base * 0.85, type: 'pierce', push: 180, root: 0.7, poise: 34, far: true } };
+      g.fx({ k: 'setPoint', x: bx, y: by, a: dir });
+    }
   }
   if (i === 1 && g.flag('v.butt')) butt(g, dir, base, front);
   if (i !== 2 || !g.flag('v.javelin')) return;

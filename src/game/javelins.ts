@@ -30,7 +30,7 @@ export function plant(g: Game, s: Shot): void {
   const dir = Math.atan2(s.vy, s.vx);
   const max = g.gear.hands?.unique === 'tether' ? 6 : 3;
   while (g.stuck.length >= max) g.stuck.shift();
-  g.stuck.push({ x: s.x, y: s.y, dir, t: s.plant ?? 6 });
+  g.stuck.push({ x: s.x, y: s.y, dir, t: s.plant ?? 6, shadow: s.look === 'shadowSpear' });
   g.fx({ k: 'haft', x: s.x, y: s.y, a: dir });
 }
 

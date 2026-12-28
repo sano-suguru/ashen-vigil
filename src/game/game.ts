@@ -1,3 +1,4 @@
+import { keepPoint, type GuardPoint } from './spear';
 import { Survey } from './survey';
 import { debrisOf } from './breakage';
 import { passing, returned, type Sighting } from './roam';
@@ -131,7 +132,8 @@ export class Game {
   relics = new Relics();
   hitches: Hitch[] = [];
   wires: { x: number; y: number; bx: number; by: number; t: number; dmg: number }[] = [];
-  stuck: { x: number; y: number; t: number; dir: number }[] = [];
+  stuck: { x: number; y: number; t: number; dir: number; shadow?: boolean }[] = [];
+  braced?: GuardPoint;
   structs: Structure[] = [];
   /** 主人公が最後に自分で打った敵。従えた者はこれに向かう。 */
   focus = 0; focusT = 0;
@@ -222,7 +224,7 @@ export class Game {
     for (const d of this.drops) { if (d.item) this.addItem(d.item); }
     this.foes = []; this.allies = []; this.shots = []; this.patches = []; this.tells = []; this.drops = []; this.bodies = []; this.traps = []; this.kegs = []; this.lobs = []; this.orbs = []; this.relics = new Relics(); this.wires = []; this.hitches = []; this.stuck = []; this.queue = []; this.spans = [];
     this.waking.clear(); this.errands.clear();
-    this.toggles = {}; this.parry = null; this.onWardBreak = null; this.works = {}; this.shocks = []; this.boss = null; this.near = null; this.recall = 0;
+    this.toggles = {}; this.parry = null; this.onWardBreak = null; this.works = {}; this.shocks = []; this.braced = undefined; this.boss = null; this.near = null; this.recall = 0;
     for (const k of ['glow', 'stitch', 'bellrope', 'kindled', 'rewind', 'conduit', 'emberTrail', 'echo']) delete h.buffs[k];
     this.heroFlow.reset(); this.hordeFlow.reset(); this.baitFlow.clear();
     for (const k of this.used) this.bins[k].length = 0;
@@ -324,6 +326,7 @@ export class Game {
     this.relics.keeps.tick(this, dt);
     if (this.relics.earth.pit) this.relics.earth.tick(this, dt);
     if (this.queue.length) { const due = this.queue; let any = false; for (const q of due) { q.t -= dt; if (q.t <= 0) any = true; } if (any) { this.queue = due.filter((q) => q.t > 0); for (const q of due) if (q.t <= 0) q.f(); } }
+    if (this.braced) keepPoint(this, dt);
     if (this.spans.length) { for (const s of this.spans) { s.t -= dt; s.f(); } this.spans = this.spans.filter((s) => s.t > 0); }
     updateHero(this, it, dt);
     if (this.relics.sprout && this.relics.sprout.act !== this.hero.act) delete this.relics.sprout;

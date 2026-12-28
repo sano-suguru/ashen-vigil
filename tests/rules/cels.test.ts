@@ -4,7 +4,7 @@ import { afterAll, expect, test, vi } from 'vitest';
 import { Sheet, clearCels, type Cel } from '../../src/render/cels';
 import { STEEL, STRIKES, SWINGS, type Strike } from '../../src/render/strikes';
 import { BOONS, billCel, glassCel } from '../../src/render/boons';
-import { bellCord, heels, lastBreath, liveCoals } from '../../src/render/tokens';
+import { guardPoint, bellCord, heels, lastBreath, liveCoals } from '../../src/render/tokens';
 import { mandible } from '../../src/render/alchemy-art';
 import { LOOKS } from '../../src/render/omens';
 import * as HZ from '../../src/render/hazards';
@@ -92,7 +92,7 @@ test('飛ぶ物・残る物・印は、どのコマにも絵がある', () => {
     ...(['blade', 'cloth', 'dirt', 'leaf', 'rust', 'claw', 'cord', 'mist'] as const).map((l): [string, (f: number) => Cel | null] => [`glint ${l}`, (f) => HZ.glintCel(f % 5, l)]),
     ['鎌脚', f => mandible(0.18, f ? (f - 1) / 23 + 0.01 : -1, true)], ['沼の殻', f => mandible(f * Math.PI / 4, -1, false)],
     ['鐘綱', f => bellCord(f % 2 === 0, f*0.4)], ['残り火', f => liveCoals(f/8)], ['吐息', f => lastBreath(f/9)], ['折り返し', f => heels(f*0.4)],
-    ['bill', billCel], ['glass', (f) => glassCel(f % 2 === 0, f * 9)], ['stuck', (f) => HZ.stuckCel(f)], ['smoke', (f) => HZ.smokeCel(f, f, 1)], ['fire', (f) => HZ.fireCel(f, f, 20)], ['bell', (f) => HZ.bellCel(0.4, f * 0.2)], ['keg', (f) => HZ.kegCel(0.4, f)], ['shroud', (f) => HZ.shroudCel(40, f)], ['hem', (f) => HZ.hemCel(f)], ['ward', (f) => HZ.wardCel(true, f)], ['ward back', (f) => HZ.wardCel(false, f)],
+    ['bill', billCel], ['glass', (f) => glassCel(f % 2 === 0, f * 9)], ['stuck', (f) => HZ.stuckCel(f)], ['影の槍', f => HZ.stuckCel(f,true)], ['迎撃', f => guardPoint(f,f%5/9)], ['smoke', (f) => HZ.smokeCel(f, f, 1)], ['fire', (f) => HZ.fireCel(f, f, 20)], ['bell', (f) => HZ.bellCel(0.4, f * 0.2)], ['keg', (f) => HZ.kegCel(0.4, f)], ['shroud', (f) => HZ.shroudCel(40, f)], ['hem', (f) => HZ.hemCel(f)], ['ward', (f) => HZ.wardCel(true, f)], ['ward back', (f) => HZ.wardCel(false, f)],
   ];
   const bad = all.flatMap(([id, make]) => Array.from({ length: 8 }, (_, f) => f).filter((f) => !make(f)).map((f) => `${id} ${f}`));
   expect(bad).toEqual([]);

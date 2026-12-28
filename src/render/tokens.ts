@@ -1,6 +1,6 @@
 // 攻撃の予兆よりも下に残す。触る、打つ、戻る物を、それぞれ違う道具で見分ける。
 import { cel, rand, noise, Sheet, turnOf, type Cel, type P3 } from './cels';
-import { twine } from './strikes';
+import { twine, spearHead, STEEL, WOOD } from './strikes';
 
 const ink = 0x1a1411;
 const tau = Math.PI * 2;
@@ -132,6 +132,26 @@ export function spur(angle: number): Cel | null {
     }
     s.line([8,0,0], [13,0,0], 0x2b180d, 4, 1);
     s.line([8,0,0], [12,0,0], 0xffde98, 2, 1);
+    return s;
+  });
+}
+
+/** 迎撃を続けている位置。鉄の穂先と斜めに立てた支えを残す。 */
+export function guardPoint(dir: number, left: number): Cel | null {
+  const a = turnOf(dir,32), catchLight = left >= 0.57 || left < 0.14;
+  return cel(`standing-tip|${a}|${+catchLight}`, () => {
+    const s = new Sheet(a*tau/32, 45, 28);
+    for (const side of [-1,1]) {
+      const foot: P3 = [-5,side*6,0];
+      s.line(foot, [-9,side,10], ink, 4.2,3.8);
+      s.line(foot, [-9,side,10], WOOD[0], 2.4,1.5);
+    }
+    s.line([-39,0,5], [-7,0,12], ink, 4.8,4);
+    s.line([-39,0,6], [-7,0,13], WOOD[0], 2,2.7);
+    s.line([-15,0,10], [-10,0,12], 0x7c2d24,4);
+    s.line([-12,0,11], [-16,-3,4], 0xae3f22,3,1.1);
+    spearHead(s,[-9,0,12],[11,0,17],3.4);
+    if (catchLight) s.line([2,0,15],[10,0,17],STEEL[0],1.8,0.2);
     return s;
   });
 }

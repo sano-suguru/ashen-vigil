@@ -226,7 +226,25 @@ export function flyCel(look: string, type: string, dir: number, t: number): Cel 
   });
 }
 /** 地に刺さった槍。 */
-export const stuckCel = (dir: number): Cel | null => { const a = turnOf(dir, 16); return cel(`stuck|${a}`, () => { const s = new Sheet((a / 16) * 6.283185, 20, 34); s.stroke([{ p: [0, 0, 0], w: 6 }, { p: [1, 0, 1], w: 4 }], EARTH[3]); s.line([0, 0, 0], [-13, 0, 24], INK, 3.4); s.line([0, 0, 0], [-13, 0, 24], WOOD[0], 1.6); s.line([-1, 0, 2], [-3, 0, 6], STEEL[0], 3); s.line([-3.4, 0, 7], [-4.6, 0, 9], 0x8a3028, 3); return s; }); };
+export const stuckCel = (dir: number, shadow = false): Cel | null => {
+  const a = turnOf(dir, 16);
+  return cel(`stuck|${a}|${+shadow}`, () => {
+    const s = new Sheet((a/16)*6.283185, 23, 37);
+    s.stroke([{ p: [0, 0, 0], w: 6 }, { p: [1, 0, 1], w: 4 }], EARTH[3]);
+    s.line([0,0,0], [-13,0,24], INK, 3.4);
+    s.line([0,0,0], [-13,0,24], shadow ? 0x86a7aa : WOOD[0], 1.6);
+    s.line([-1,0,2], [-3,0,6], STEEL[0], 3);
+    s.line([-3.4,0,7], [-4.6,0,9], shadow ? 0x21323d : 0x8a3028, 3);
+    if (shadow) {
+      for (const side of [-1,1]) {
+        const p: P3 = [-12,0,22], q: P3 = [-14,side*3,27], tip: P3 = [-17,side*6,32];
+        s.line(p,q,0x151923,4.3,3); s.line(q,tip,0x273143,3.2,1);
+        s.line(p,q,0x8aafab,2,0.48);
+      }
+    }
+    return s;
+  });
+};
 
 // ───── 残る物
 

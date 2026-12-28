@@ -1,6 +1,6 @@
 import { fireHeight, fixturePose } from './fixtures';
 import type { Block } from './numbers';
-import { bellCord, liveCoals, lastBreath, heels, spur } from './tokens';
+import { guardPoint, bellCord, liveCoals, lastBreath, heels, spur } from './tokens';
 import { pursuitStep } from '../game/weapon-tech';
 import { LifeBars } from './life';
 import { Preparation } from './prepare';
@@ -1019,6 +1019,11 @@ export class Renderer {
   private pushWorn(g: Game, out: Item[], time: number): void {
     const h = g.hero, key = this.cam.flatY(h.x, h.y), f = Math.floor(time * 8); if (h.dead > 0) return;
     const { spines, lamp } = g.works;
+    const p = g.braced;
+    if (p) out.push({ key: this.cam.flatY(p.x, p.y), draw: () => {
+      this.blob(p.x,p.y,7,0.28);
+      this.stamp(guardPoint(this.cam.angle+p.dir, p.life),p.x,p.y,0,Math.min(1,0.36+p.life*6));
+    } });
     if (spines && g.flag('v.spines')) out.push({ key: key - 0.4, draw: () => this.stamp(quills(spines, this.cam.angle + h.aim), h.x, h.y, h.z) });
     if (lamp && g.flag('v.rearguard')) out.push({ key: key + 0.45, draw: () => this.stamp(watchlight(lamp), h.x, h.y, h.z) });
     if (h.ward > 0 && !this.fx.plays.some((p) => p.id === 'aegis' || p.id === 'panes')) for (const s of [-1, 1]) out.push({ key: key + s * 0.6, draw: () => this.stamp((g.works.glass ? glassCel : wardCel)(s > 0, f), h.x, h.y, h.z) });
@@ -1292,7 +1297,7 @@ export class Renderer {
         aim = crossing(g, p.x, p.y);
       }
       for (const s of g.stuck) {
-        this.stamp(stuckCel(s.dir + cam.angle), s.x, s.y, 0, Math.min(1, s.t));
+        this.stamp(stuckCel(s.dir + cam.angle, s.shadow), s.x, s.y, 0, Math.min(1, s.t));
         if (s === aim) this.stamp(coinCel(1), s.x - Math.cos(s.dir) * 13, s.y - Math.sin(s.dir) * 13, 31 + 2 * Math.sin(time * 6));
       }
     }

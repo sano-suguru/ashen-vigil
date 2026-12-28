@@ -86,3 +86,38 @@ test('石突きは正面と後ろに一人ずつ。足止め中は退けない�
     if (mode === 'root') expect(h.x).toBe(x);
   }
 });
+
+test('構えた迎撃の穂先は一本だけ。突いた相手へ二度入らず、後から入った敵を止める', () => {
+  for (const mode of ['still','swap','leave','dodge','stagger','wall','late']) {
+    const g = arena(), h = g.hero;
+    wear(g, 'spear','weapon',{ virtues:['brace'] });
+    const first = foe(g,'zombie',67,0,still);
+    const victims: number[] = [];
+    g.probe = f => { victims.push(f.id); };
+    if (mode === 'wall') g.zone.nav[g.zone.cellOf(h.x+45,h.y)] = SOLID;
+    run(g, 10,i => ({ attack: !i }));
+    if (mode === 'wall') {
+      expect(g.braced).toBeUndefined();
+      expect(victims).toEqual([]);
+      continue;
+    }
+    expect(g.braced).toBeDefined();
+    expect(victims).toEqual([first.id]);
+    const p = g.braced!;
+    if (mode === 'swap') wear(g, 'spear', 'weapon', { make: 3, virtues:['brace'] });
+    if (mode === 'dodge') run(g, 2, { dodge:true });
+    if (mode === 'stagger') h.act!.kind = 'stagger';
+    if (mode === 'late') run(g, 46);
+    if (mode === 'leave') { h.y += 32; run(g,2); h.y -= 32; }
+    const last = foe(g,'rat',p.x-h.x,p.y-h.y,still);
+    run(g, 15);
+    if (mode === 'still') {
+      expect(victims).toEqual([first.id,last.id]);
+      expect(last.root).toBeGreaterThan(0);
+      expect(g.takeFx().filter(e => e.k === 'caughtPoint')).toHaveLength(1);
+    } else {
+      expect(victims).toEqual([first.id]);
+      expect(g.braced).toBeUndefined();
+    }
+  }
+});

@@ -253,6 +253,8 @@ export class Cues {
         if (prep) this.play('ready:' + e.text, prep, now, o);
         continue;
       }
+      if (e.k === 'setPoint') { this.play('prepareTip', ['wood_bend', 0.34, 0.15], now, o); continue; }
+      if (e.k === 'caughtPoint') { this.play('halt', ['haft_end', 0.66, 0.15], now, o); continue; }
       if (e.k === 'castShadow') { this.play('javelin', ['shaft_echo', 0.53, 0.23], now, o); continue; }
       if (e.art === 'heelSweep') { this.play('lever', ['haft_end', 0.66, 0.23], now, o); continue; }
       if (e.k === 'tune') { this.play('tuneBell', ['tune_bell', 0.61, 0.24], now, o); continue; }
