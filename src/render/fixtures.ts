@@ -19,7 +19,8 @@ export function fixturePose(g: Game, kind: BuildKind, b?: Structure): number {
       const part = +fitted(g, kind);
       return !b || b.cd < 3.04 ? part : b.cd > 3.37 ? part + 2 : part + 4;
     }
-    case 'spikes': return fitted(g, kind) ? b && b.cd > 0.29 ? 2 : 1 : 0;
+    // cd は建てたときにもばらつく。杭が刺さっても、網に掛けられない巨体には引き上げない。
+    case 'spikes': return fitted(g, kind) ? (b?.echo ?? 0) > 0 ? 2 : 1 : 0;
     case 'holylamp': {
       if (!fitted(g, kind)) return 0;
       if (!b?.echo || b.echo < 3.69) return 1;

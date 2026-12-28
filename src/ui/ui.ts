@@ -919,7 +919,7 @@ export class Ui {
       const prior = g.lastDefense, log = prior?.posts[station(h)];
       if (prior && log) info.append(el('div', 'small', `${prior.day}日目　この位置で作動 ${log.fired}　直撃 ${log.hits}`));
       const can = h.hp > 0 && h.level < MAX_BUILD_LEVEL;
-      info.append(el('div', '', `レベル ${h.level}　${Math.ceil(100 * h.hp / h.max)}％　`,
+      info.append(el('div', '', `レベル ${h.level}　${Math.min(100, Math.ceil(h.hp / h.max * 100))}％　`,
         can ? `${keyName(k.s2)} 鍛える ` : '', can ? costRow(upgradeCost(h.kind, h.level), g.store) : null,
         h.hp > 0 ? `　${keyName(k.s3)} 移す` : '　壊れている', '　右ボタン 片付ける'));
     } else info.append(el('div', '', m ? '材料不要。耐久とレベルはそのまま。' : costRow(d.cost, g.store),

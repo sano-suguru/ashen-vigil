@@ -179,7 +179,7 @@ function spikes(g: Game, b: Structure) {
     const catchable = net && !(f.cds.untied > 0) && f.rank < 3 && f.r <= 14;
     f.cds.driven = 0; f.cds.puncture = 0.57;
     if (catchable) {
-      f.cds.untied = 4.7; f.vx = f.vy = 0;
+      b.echo = 0.25; f.cds.untied = 4.7; f.vx = f.vy = 0;
       g.fx({ k: 'ensnare', x: f.x, y: f.y, r: 18, id: f.id });
     }
     hitFoe(g, f, fixture(b, { dmg: base * (driven ? 1.83 : 0.49), type: 'pierce', slow: 0.8, poise: driven ? 36 : 4,

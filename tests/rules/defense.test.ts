@@ -429,6 +429,10 @@ test('標的の確認だけで網や投げ腕は動かない。実際に踏ま�
   run(g, 4);
   const poses = () => [fixturePose(g, 'spikes', b), fixturePose(g, 'firepot', pot)];
   expect(poses()).toEqual([1,1]);
+  const cooldown = b.cd;
+  b.cd = 0.43; // 建てた直後の待ちと巻き上がった網を混同しない。
+  expect(poses()).toEqual([1,1]);
+  b.cd = cooldown;
   const f = dummy(g, 'rat', 48, 0);
   run(g, 14);
   expect(poses()).toEqual([2,1]); expect(f.root).toBeGreaterThan(0);
