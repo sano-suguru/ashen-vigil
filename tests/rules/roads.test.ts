@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { DOWNWIND, front, pressure } from '../../src/game/paths/downwind';
 import { DAY_LEN } from '../../src/game/clock';
+import { buildZone } from '../../src/game/places';
 import { Game } from '../../src/game/game';
 import { spotShown, useSpot } from '../../src/game/spots';
 import { mark, spot, flag, dist } from '../../src/game/paths/wayside';
@@ -18,6 +19,19 @@ function stand(g: Game, id: string, dx = 0) {
   g.hero.x = p.x + dx; g.hero.y = p.y;
 }
 const shape = (g: Game, tag: string) => g.zone.props.find(q => q.tag === tag)?.variant;
+
+test.each([
+  ['field', 2, R.harvest], ['marsh', 42, R.strand], ['high', 6, R.leeward], ['city', 42, R.bier],
+] as const)('%s の入口では街道を塞がず、進む先の出来事を見せる', (id, seed, variant) => {
+  const z = buildZone(id, seed), p = z.mark('in');
+  const q = z.props.find(o => o.tag === 'margin' && !o.hidden)!;
+  expect([q.kind, q.variant]).toEqual(['remnantset', variant]);
+  expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeLessThan(215);
+  expect(z.fits(p.x, p.y, 7)).toBe(true);
+  const back = z.portals.find(t => t.to === (id === 'city' ? 'high' : 'home'))!;
+  expect(z.sees(p.x, p.y, back.x, back.y)).toBe(true);
+  if (id === 'city') expect(z.props.some(o => o.kind === 'brazier' && o.variant === 4)).toBe(false);
+});
 
 test('農地の納屋は開けるまで静かで、置き去りにした男は再訪しても一人だけ', () => {
   const g = enter('field');

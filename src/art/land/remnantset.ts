@@ -1,3 +1,4 @@
+import { VERGES } from './verge';
 import { LOWER } from './depths';
 import { UNDERPASS } from './underpass';
 import { CELLAR_OBJECTS } from './cellar';
@@ -14,7 +15,7 @@ import { CITY_OBJECTS } from './ward';
 import type { VoxelModel } from '../../render/voxel';
 
 const pieces: Record<keyof typeof REMNANT, () => VoxelModel> = {
-  ...FARM_OBJECTS, ...FOLD, ...UNLIT, ...MARSH_OBJECTS, ...HIGH_OBJECTS, ...CITY_OBJECTS, ...WORKSHOPS, ...OPEN_ROAD, ...CELLAR_OBJECTS, ...UNDERPASS, ...LOWER,
+  ...FARM_OBJECTS, ...FOLD, ...UNLIT, ...MARSH_OBJECTS, ...HIGH_OBJECTS, ...CITY_OBJECTS, ...WORKSHOPS, ...OPEN_ROAD, ...CELLAR_OBJECTS, ...UNDERPASS, ...LOWER, ...VERGES,
 };
 
 const make = Object.keys(REMNANT) as (keyof typeof REMNANT)[];

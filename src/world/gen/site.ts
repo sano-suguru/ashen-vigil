@@ -1,7 +1,7 @@
 // 探索場所の組み立て。場所ごとの定義（gen/sites/*）が、手で決めた部屋のつながりと、段階ごとの物・敵・仕掛けを持つ。
 // 同じ場所でも、始めたゲームごとに左右・上下の反転と縁の揺れ、物と敵の細かな位置が変わる。
 import { dressLand } from './land';
-import { freeStuck } from './land/compose';
+import { freeStuck, verge } from './land/compose';
 import { local } from '../land/common';
 import { Rng, valueNoise } from '../../core/rng';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, BRAZIER_FIRE_Z } from '../../game/constants';
@@ -71,7 +71,9 @@ export class Build {
   constructor(readonly z: Zone, readonly def: Pick<SiteDef, 'stages' | 'biome'> & Partial<Pick<SiteDef, 'id' | 'land'>>, flip = true) {
     this.rng = new Rng(z.seed ^ 0x51f7);
     this.c = new Carver(z, this.rng);
-    this.land = def.land === 'home' ? def.id : def.land; this.c.land = this.land;
+    // 聖都へ向かう出発地は高地だが、門や火鉢は中の町と同じ職人が作ったもの。
+    this.land = def.land === 'home' || def.id === 'city' ? def.id : def.land;
+    this.c.land = this.land;
     this.fx = flip && this.rng.chance(0.5); this.fy = flip && this.rng.chance(0.5);
   }
 
@@ -442,6 +444,7 @@ export function buildSite(def: SiteDef, seed: number): Zone {
   else if (def.barrier === 'cliff') c.rubble(0.13);
   else if (def.barrier === 'town') { c.town(330, b.halls); c.rubble(0.03, ['rubble']); }
   else swampEdge(z, c);
+  verge(b);
   if (!def.indoor && def.barrier !== 'town') c.groves(0.5, [...b.clear, ...z.spots.map((s) => ({ x: s.x, y: s.y, r: 44 }))], biome);
   clearLinks(b);
   dress(z, c, 1, 60);
