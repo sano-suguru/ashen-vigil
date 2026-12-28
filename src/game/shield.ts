@@ -2,10 +2,15 @@ import type { Game } from './game';
 import { heroFacing as shieldFacing } from './handling';
 export { shieldFacing };
 
+/** 盾の軽減と、ほかの武器でも身に着けられる「盾の衝撃」で正面の角度をそろえる。 */
+export function inFront(g: Game, incoming: number): boolean {
+  return Math.cos(incoming - shieldFacing(g.hero)) > Math.cos(1.1);
+}
+
 export function facesShield(g: Game, dx: number, dy: number): boolean {
   const h = g.hero;
   if (g.family() !== 'sword' || h.act?.kind === 'stagger' || h.act?.kind === 'rise' || h.act?.kind === 'dodge' || !(dx || dy)) return false;
-  return Math.cos(Math.atan2(dy, dx) - shieldFacing(h)) > Math.cos(1.1);
+  return inFront(g, Math.atan2(dy, dx));
 }
 
 export function blocked(g: Game, angle: number, returned = false): void {

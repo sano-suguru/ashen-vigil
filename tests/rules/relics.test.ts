@@ -35,6 +35,54 @@ describe('盾の向きと被弾', () => {
     const back = loss(180); expect(loss(64)).toBeCloseTo(back);
     expect(loss(0)).toBeCloseTo(back * 0.75); expect(loss(62)).toBeCloseTo(back * 0.75);
   });
+  test.each(['背後へ回る', '消える'])('射手が発射後に%s。盾の衝撃は矢の来た方だけを押し返す', move => {
+    const g = arena();
+    wear(g, 'mail', 'body', { virtues: ['gatewall'] });
+    const source = foe(g, 'skeleton', 140, 0, { still: true });
+    const shot = arrow(g, 56, -370, 'foe');
+    shot.from = source.id;
+    if (move === '消える') g.foes = [];
+    else source.x = g.hero.x - 140;
+    const front = foe(g, 'zombie', 35, 0, { still: true, hp: 1e4 });
+    const back = foe(g, 'zombie', -35, 0, { still: true, hp: 1e4 });
+    run(g, 16);
+    const effects = g.takeFx();
+    expect(effects.some(e => e.k === 'shield')).toBe(true);
+    expect(effects.find(e => e.art === 'portcullis')?.a).toBeCloseTo(0);
+    expect(front.x).toBeGreaterThan(g.hero.x + 40);
+    expect(back.hp).toBe(back.max);
+  });
+
+  test.each([62, 64, 180])('盾の衝撃は盾の守る角度と同じ（%i度）', degrees => {
+    const g = arena(), h = g.hero;
+    const f = foe(g, 'zombie', 33, 0);
+    wear(g, 'mail', 'body', { virtues: ['gatewall'] });
+    h.heading = h.aim = 0;
+    hurtHero(g, 5, 'cut', f.x, f.y, { foe: f, incoming: degrees * Math.PI / 180 });
+    const fx = g.takeFx();
+    expect(fx.some(e => e.art === 'portcullis')).toBe(degrees === 62);
+    expect(fx.some(e => e.k === 'shield')).toBe(degrees === 62);
+  });
+
+  test('護りが吸った分で炉や硝子を使い切らない。次の矢は直後でも新しい護りで受ける', () => {
+    const g = arena(), h = g.hero, f = foe(g, 'skeleton', 90, 0, { still: true });
+    wear(g, 'mail', 'body', { virtues: ['window', 'furnace'] });
+    h.hp = g.stats.hp * 0.55; h.heading = 0;
+    const harm = () => hurtHero(g, g.stats.hp * 0.35, 'pierce', f.x, f.y, { foe: f });
+    g.ward(g.stats.hp * 0.6, 2);
+    harm();
+    expect(h.hp).toBeCloseTo(g.stats.hp * 0.55);
+    expect(h.cds['v.window']).toBeFalsy();
+    expect(h.cds['v.furnace']).toBeFalsy();
+    h.ward = 0;
+    harm();
+    expect(h.cds['v.furnace']).toBe(5);
+    expect(h.ward).toBeCloseTo(g.stats.hp * 0.3);
+    const before = h.hp;
+    harm();
+    expect(h.hp).toBeCloseTo(before);
+  });
+
   test('反射は正面の一発だけを跳ね返し、着弾時の敵の能力は返さない', () => {
     const g = arena(); wear(g, 'sword', 'weapon', { virtues: ['reflect'] });
     const target = foe(g, 'skeleton', 115, 0, { still: true, hp: 900 });

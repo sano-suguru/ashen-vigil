@@ -5,7 +5,7 @@ import type { Game } from './game';
 import type { Foe, Hit, Wound } from './types';
 import { circle, strike, hitFoe } from './combat';
 import { relicKill, relicWound } from './relics';
-import { virtueOnHit, virtueOnHurt, virtueOnKill } from './virtues';
+import { virtueOnHit, virtueOnKill } from './virtues';
 import { hypot } from '../core/math';
 
 export function onHeroHit(g: Game, f: Foe, h: Hit, dmg: number, crit: boolean): void {
@@ -58,7 +58,6 @@ export function onHeroHurt(g: Game, d: number, _type: Wound, o: { foe?: Foe | nu
     if (f.traits.includes('rotting')) { h.statuses.rot = 4; h.statuses.rotDps = Math.max(h.statuses.rotDps, d * 0.12); }
   }
   if (g.flag('spite') && !o.dot) g.buff('spite', 3);
-  if (!o.dot && o.foe) virtueOnHurt(g, d, o.foe.x, o.foe.y);
   if (d >= h.hp + h.ward && g.flag('laststand') && g.flags.lastStandDay !== g.day) {
     g.relics.keeps.freeze(g);
     return 0;

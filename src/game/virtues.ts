@@ -6,6 +6,7 @@ import { connect } from './weapon-tech';
 import type { Game } from './game';
 import type { Foe, Hit, Wound } from './types';
 import type { Params, Skill } from './skills';
+import { inFront } from './shield';
 import { arc, circle, hitFoe, strike, strikeTargets } from './combat';
 import { hypot } from '../core/math';
 
@@ -119,12 +120,15 @@ export function virtueOnKill(g: Game, f: Foe, h: Hit): void {
   if (g.works.bounty === f.id) { for (const k in g.hero.cds) if (!k.startsWith('v.')) g.hero.cds[k] = 0; g.gainSpirit(20); g.works.bounty = 0; g.hero.cds['v.bounty'] = 2.5; g.fx({ k: 'execute', art: 'payout', x: f.x, y: f.y, r: 26 }); }
 }
 /** 打たれた時。d は受けるダメージ。 */
-export function virtueOnHurt(g: Game, d: number, fx: number, fy: number): void {
+export function virtueOnHurt(g: Game, d: number, incoming?: number): void {
   const h = g.hero, st = g.stats;
   if (on(g, 'furnace') && d >= st.hp * 0.08 && ready(g, 'furnace', 5)) g.after(0.06, () => { strike(g, circle(h.x, h.y, 92), { dmg: might(g, 'fire') * 1.4, type: 'fire', far: true, push: 170, poise: 34, burn: st.wpn * 0.4 }, { from: h }); g.fx({ k: 'blast', art: 'furnace', x: h.x, y: h.y, r: 84, type: 'fire' }); });
-  if (on(g, 'window') && h.hp - d < st.hp * 0.5 && h.hp > d && ready(g, 'window', 20)) g.after(0.02, () => g.ward(st.hp * 0.3, 8, 'panes'));
+  if (on(g, 'window') && d > 0 && h.hp < st.hp * 0.5 && ready(g, 'window', 20)) g.ward(st.hp * 0.3, 8, 'panes');
   if (on(g, 'spines') && (g.works.spines = (g.works.spines ?? 0) + 1) >= 4) { g.works.spines = 0; const p = might(g, 'pierce') * 0.9; for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283; g.shoot({ team: 'hero', x: h.x, y: h.y, z: 13, vx: Math.cos(a) * 380, vy: Math.sin(a) * 380, r: 8, hit: { dmg: p, type: 'pierce', far: true, push: 90, poise: 16 }, life: 0.4, pierce: 2, chain: 0, ret: false, look: 'quill', home: 0 }); } g.fx({ k: 'burst', art: 'impale', x: h.x, y: h.y, r: 40, type: 'taint' }); }
-  if (on(g, 'gatewall')) { const a = Math.atan2(fy - h.y, fx - h.x), q = a - h.heading; if (Math.cos(q) > 0.3 && ready(g, 'gatewall', 4)) { strike(g, arc(h.x, h.y, a, 74, 1.9), { dmg: might(g, 'blunt') * 0.8, type: 'blunt', far: true, push: 300, poise: 60, stop: 4 }, { from: h }); g.fx({ k: 'cone', art: 'portcullis', x: h.x, y: h.y, a, r: 66, type: 'blunt' }); } }
+  if (on(g, 'gatewall') && incoming !== undefined && inFront(g, incoming) && ready(g, 'gatewall', 4)) {
+    strike(g, arc(h.x, h.y, incoming, 74, 1.9), { dmg: might(g, 'blunt') * 0.8, type: 'blunt', far: true, push: 300, poise: 60, stop: 4 }, { from: h });
+    g.fx({ k: 'cone', art: 'portcullis', x: h.x, y: h.y, a: incoming, r: 66, type: 'blunt' });
+  }
 }
 /** 技を使う時。威力に掛ける数と、もう一度出すかを返す。cost は払う気力。 */
 export function virtueSkill(g: Game, cost: number): { k: number; twice: boolean; free: boolean } {
