@@ -503,14 +503,14 @@ export class Game {
           const weak = GIANTS[f.kind] && jointHit(f, circle(s.x, s.y, s.r), px, py);
           if (!weak && hypot(f.x - s.x, f.y - s.y) > f.r + s.r) continue;
           s.seen.add(f.id);
-          const power = (s.returning && s.back ? 0.5 : 1) * (s.relay ? 0.75 ** (2 - Math.min(2, s.chain)) : 1);
+          const power = (s.returning && s.back ? 0.5 : 1) * (s.hops ? 0.75 ** s.hops : 1);
           const hit = power !== 1 ? { ...s.hit, dmg: s.hit.dmg * power } : s.hit;
           if (s.look === 'arrow' || s.look === 'greatarrow') hit.bowshot = Math.atan2(s.vy, s.vx);
           const landed = hitFoe(this, f, weak ? openJoint(this, f, hit) : hit, px, py);
           if (landed && f.hp>0 && this.company?.rule?.shot && this.company.group.includes(f)) this.company.rule.shot(this,f,s);
           if (s.drill) s.hit.push = Math.min(420, (s.hit.push ?? 0) + 65);
           if (s.split) fracture(this, s, Math.atan2(s.vy, s.vx));
-          if (s.chain > 0) { const n = this.nearest(s.x, s.y, 200, s.seen); if (n) { s.chain--; const v = hypot(s.vx, s.vy), a = Math.atan2(n.y - s.y, n.x - s.x); s.vx = Math.cos(a) * v; s.vy = Math.sin(a) * v; s.life = Math.max(s.life, s.t + 0.55); end = false; break; } }
+          if (s.chain > 0) { const n = this.nearest(s.x, s.y, 200, s.seen); if (n) { s.chain--; if (s.hops !== undefined) s.hops++; const v = hypot(s.vx, s.vy), a = Math.atan2(n.y - s.y, n.x - s.x); s.vx = Math.cos(a) * v; s.vy = Math.sin(a) * v; s.life = Math.max(s.life, s.t + 0.55); end = false; break; } }
           if (s.pierce-- <= 0) { end = true; break; }
         }
         if (!end) this.breakPots({ shape: 'circle', x: s.x, y: s.y, dir: 0, r: s.r, w: 0 });

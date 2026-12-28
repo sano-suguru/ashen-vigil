@@ -293,7 +293,8 @@ export interface Shot {
   banks?: number;
   split?: boolean;
   drill?: boolean;
-  relay?: boolean;
+  /** チェインで実際に飛び移った回数。折り返し時に残り回数を捨てても威力を引き継ぐ。 */
+  hops?: number;
   returning?: boolean;
   /** 放物線で飛ぶ物の、落ちる所。 */
   arc?: { x0: number; y0: number; x1: number; y1: number; h: number };

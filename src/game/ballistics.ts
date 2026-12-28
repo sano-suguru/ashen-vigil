@@ -11,7 +11,7 @@ export function armShot(g: Game, s: Shot, basic = false): Shot {
   if (g.flag('v.bank')) s.banks = BANK_LIMIT;
   if (g.flag('v.fork')) s.split = true;
   if (g.flag('v.hound')) { s.home += 6; s.vx *= GUIDED_SPEED; s.vy *= GUIDED_SPEED; s.life /= GUIDED_SPEED; }
-  if (g.flag('v.relay')) { s.chain = Math.max(s.chain, 2); s.relay = true; }
+  if (g.flag('v.relay')) { s.chain = Math.max(s.chain, 2); s.hops = 0; }
   if (g.flag('v.return')) { s.ret = s.returning = true; }
   if (g.flag('v.stake') && (basic || s.hit.skill === 'volley')) {
     s.r = 11; s.look = 'greatarrow';
@@ -93,7 +93,7 @@ export function fireWeapon(g: Game, step: number, dir: number, hit: Hit, reach: 
         if (to || ret) {
           const d = Math.atan2((to ?? h).y - by, (to ?? h).x - bx);
           const s = g.shoot({ team: 'hero', x: bx, y: by, z: 11, vx: Math.cos(d) * v, vy: Math.sin(d) * v, r: 6,
-            hit: down, life: to ? 0.55 : 1.2, pierce: to ? 0 : 99, chain: to ? 1 : 0, relay: !!to, ret, returning: ret, look: 'arrow', home: 0 });
+            hit: down, life: to ? 0.55 : 1.2, pierce: to ? 0 : 99, chain: to ? 1 : 0, hops: to ? 1 : 0, ret, returning: ret, look: 'arrow', home: 0 });
           if (to) s.seen = seen; else { s.back = true; s.ret = false; }
         }
       } });
