@@ -4,12 +4,17 @@ import { guardTurn } from '../../game/handling';
 import type { Rig } from './warrior';
 import type { V3 } from './kit';
 
-export const BACKSWING = { rearGuard: 6, rearHigh: 6, rearEdge: 6, fellLeft: 6, fellRight: 6 };
+export const BACKSWING = { lever: 6, rearGuard: 6, rearHigh: 6, rearEdge: 6, fellLeft: 6, fellRight: 6 };
 export type Backswing = keyof typeof BACKSWING;
 
 type Key = readonly [number, number, number, number, number, number];
 const arms: Record<Backswing, readonly Key[]> = {
   // 右手の位置、刃の水平角と仰角、胸のねじり。
+  lever: [ // 穂先を上げ、後ろ手を一気に引き抜く。足元の石突きは腰の後ろを通る。
+    [-3,7,16,0.09,0.06,0.14],[-5,2,18,0.33,0.29,-0.19],
+    [-6,-7,15,0.2,0.37,-0.82],[-6,-9,14,-0.18,0.31,-1.11],
+    [-6,-3,17,-0.45,0.74,-0.78],[-6,0,16,-0.28,1.15,-0.31],
+  ],
   rearGuard: [
     [3,4,13,1.7,-0.31,0.65], [1,7,15,0.91,-0.18,0.17],
     [-1,10,19,-0.05,0.14,-0.86], [-6,8,22,-0.81,0.36,-1.14],
@@ -42,6 +47,15 @@ export function backswing(g: Rig, pose: Backswing, f: number): void {
   const c = Math.cos(yaw), s = Math.sin(yaw), h = Math.cos(pitch);
   g.handR = [x,y,z]; g.dir = [s*h,c*h,Math.sin(pitch)];
   g.edge = [c,-s,0]; g.twist = twist;
+  if (pose === 'lever') {
+    g.drop = [2.8,2,3.1,3.4,2.3,1.4][f];
+    g.lean = [0.3,0.18,-0.16,-0.24,-0.06,0.05][f];
+    g.sway = [2.4,1.4,1.9,2.7,1.5,0.6][f];
+    g.footL = [2.8,[5,4.8,5.6,5.9,4,1.7][f],f === 4 ? 1.8 : 0];
+    g.footR = [-3,[-3,-3,-3.7,-6,-4.8,-3][f],f === 2 ? 2.3 : 0];
+    g.face = [0,1,0.04];
+    return;
+  }
   if (pose === 'fellLeft' || pose === 'fellRight') {
     const left = pose === 'fellLeft', k = left ? 1 : -1;
     g.drop = [2.1,3,3.7,3.3,2.7,1.2][f];

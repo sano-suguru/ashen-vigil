@@ -109,6 +109,8 @@ export interface Act {
   pursuit?: boolean;
   /** 切り倒しで、最初の弧を振り抜いた先まで腰を返す。 */
   felling?: boolean;
+  /** 二突き目の後、石突きを引き抜き後ろに弾く。 */
+  lever?: boolean;
   skill?: string;
   slot?: number;
   fire?: () => void;

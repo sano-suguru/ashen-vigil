@@ -94,6 +94,7 @@ export type SfxName =
   | 'gate_ajar'
   | 'gate_shut'
   | 'wall_hit' | 'shaft_lock' | 'body_check'
+  | 'haft_end' | 'shaft_echo'
   | 'tune_bell' | 'sound_bells' | 'pebbles' | 'tremor'
   | 'build'
   | 'chop'
@@ -1185,6 +1186,22 @@ export class AudioEngine {
         this.noise(v, { type: 'bandpass', f0: 2175*r, f1: 218*r, dur: 0.056, q: 1.5, gain: 0.97, attack: 0.002 });
         this.tone(v, { type: 'triangle', start: 0.004, f0: 318*r, f1: 87*r, dur: 0.076, gain: 0.46, attack: 0.003 });
         this.noise(v, { type: 'bandpass', start: 0.026, f0: 593*r, f1: 381*r, dur: 0.11, q: 2.4, gain: 0.38, attack: 0.012 });
+        break;
+      }
+      case 'haft_end': {
+        const v = this.voice(bus, o, rv(0.07), lp);
+        this.noise(v, { type: 'bandpass', f0: 1600*r, f1: 690*r, q: 1.4, dur: 0.128, gain: 0.71, attack: 0.022 });
+        this.tone(v, { type: 'triangle', f0: 398*r, f1: 180*r, start: 0.018, dur: 0.073, gain: 0.58, attack: 0.003 });
+        this.clang(v, 0.026, 749*r, 0.183, 0.24);
+        this.tone(v, { type: 'sine', f0: 157*r, f1: 59*r, start: 0.027, dur: 0.122, gain: 0.66, attack: 0.003 });
+        break;
+      }
+      case 'shaft_echo': {
+        // 実際の柄の音にわずかに遅れて、風を切る音が離れていく。
+        const v = this.voice(bus, o, rv(0.25), lp);
+        this.noise(v, { type: 'bandpass', f0: 434*r, f1: 2460*r, q: 2.1, dur: 0.23, gain: 0.96, attack: 0.078 });
+        this.noise(v, { type: 'bandpass', f0: 3923*r, f1: 816*r, q: 7.2, start: 0.071, dur: 0.26, gain: 0.76, attack: 0.052 });
+        this.tone(v, { type: 'sine', f0: 770*r, f1: 200, start: 0.06, dur: 0.233, gain: 0.18, attack: 0.07 });
         break;
       }
       case 'tune_bell': {

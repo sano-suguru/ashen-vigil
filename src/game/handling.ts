@@ -4,7 +4,13 @@ import type { Act, Family, Hero, Item } from './types';
 import { WEAPONS, type Swing } from './weapons';
 
 // 武器の姿、防御の向き、次の一撃を同じ間隔で刻む。時刻は攻撃速度を掛けた動作中の秒数。
-export const HEW_TIME = 0.16;
+export const HEW_TIME = 0.16, BUTT_TIME = 0.078;
+
+export function leverStep(a: Act): number {
+  const age = a.t - a.hitAt + 1e-6;
+  return age < 0.022 ? -1 : age < 0.048 ? 0 : age < BUTT_TIME ? 1 : age < 0.113 ? 2
+    : age < 0.148 ? 3 : age < 0.202 ? 4 : 5;
+}
 
 /** 剣を振り抜く二打目だけ盾を背に送る。もとから盾を押し出す型は剣が後ろに回る。 */
 export function shears(pose: string): string {

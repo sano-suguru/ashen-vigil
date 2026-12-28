@@ -2,7 +2,7 @@
 import { TECHNIQUES, techniqueFrame } from '../art/stack/techniques';
 import { strideFrame } from '../game/gait';
 import { BACKSWING } from '../art/stack/backswing';
-import { heroFacing, strokeStep, fellStep } from '../game/handling';
+import { heroFacing, strokeStep, fellStep, leverStep } from '../game/handling';
 import { STROKES } from '../art/stack/strokes';
 import { bonesFigure, bossFigure, bossFrames, heroFigure, residentFigure, shadeFigureOf, undeadFigure, undeadFrames, viewStep, warriorFigure, worldStep } from '../art/figures';
 import { EMERGE_KINDS, EMERGE_ENDS, type Job, type ResidentLook, type Sprite, type UndeadKind, type UndeadVariant } from '../art/kinds';
@@ -69,6 +69,10 @@ export function heroShown(g: Game, cam: number, time: number): Sprite {
         f = pose === 'dodge' ? (a.fired ? 1 : 0) : pose === 'block' ? 0 : swung;
         if (pose in TECHNIQUES) f = techniqueFrame(a);
         if (pose in STROKES || pose in BACKSWING) f = strokeStep(a);
+        if (a.lever && leverStep(a) >= 0) {
+          pose = 'lever';
+          f = leverStep(a);
+        }
         if (a.felling && fellStep(a) >= 0) {
           pose = a.step === 1 ? 'fellRight' : 'fellLeft';
           f = fellStep(a);

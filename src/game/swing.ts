@@ -1,5 +1,6 @@
 // 通常攻撃の命中。構えと間合いは handling、当てた時に働く細工は weapon-tech で決める。
 import { basicType } from './gear';
+import { spearStroke } from './spear';
 import { maceStroke } from './mace';
 import type { Game } from './game';
 import type { Foe, Hit } from './types';
@@ -102,12 +103,13 @@ export function swing(g: Game, s: Swing, i: number, shade?: number): void {
     fireWeapon(g, i, dir, hit, s.reach, s.n ?? 1, s.w, s.pose);
   }
   if (front.length && shade === undefined) h.stop = Math.max(h.stop, Math.min(4, s.stop)); // 自分も一瞬止まり、当たった重さが手に返る
-  g.fx({ k: 'swing', x: dx, y: dy, a, r: reach, n: i, type: fam, art: s.pose, text: shade === undefined ? temperOf(g) : 'ghost' });
+  g.fx({ k: 'swing', x: dx, y: dy, a, r: reach, n: i, type: fam, art: hit.basic && last && g.flag('v.spit') ? 'spit' : s.pose, text: shade === undefined ? temperOf(g) : 'ghost' });
   if (fam === 'sword' || fam === 'great') takeBack(g, s, hit, i, dir, reach, front);
   if (shade !== undefined) return;
   if (g.relics.walls.length && g.flag('latch')) swingDoor(g, dir);
   if (fam === 'mace') maceStroke(g, s, i, dir, base, reach, front);
-  aftermath(g, i, dir, base, reach);
+  if (fam === 'spear') spearStroke(g, i, dir, base, reach, front);
+  aftermath(g, i, dir, base);
   virtueSwing(g, last, dir, base, reach, () => { if (h.dead <= 0 && weapon === g.gear.weapon) swing(g, s, i, dir); }, hit.supply);
   if (last && g.flag('houndstrike')) g.relics.keeps.send(g, dir, base);
   if (last && weapon?.unique === 'winter') g.relics.keeps.hive(g, dir);

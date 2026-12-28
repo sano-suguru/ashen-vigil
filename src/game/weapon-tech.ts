@@ -1,6 +1,5 @@
 // 近接武器の細工。振る前の間合い、当たる相手、振った後の地面の三か所で働く。
 import { contact as blocksPath } from './shot-path';
-import { plant } from './javelins';
 import type { Game } from './game';
 import type { Foe, Hit } from './types';
 import { arc, circle, inShape, line, stagger, strike } from './combat';
@@ -64,7 +63,12 @@ export function readyBlow(g: Game, i: number, dir: number, reach: number, hit: H
     strike(g, arc(x, y, dir, 46, 2), { type: 'blunt', dmg: g.stats.wpn * 0.8, far: true, poise: 48, stop: 2 });
     g.fx({ k: 'cone', art: 'bash', x, y, a: dir, r: 46, type: 'blunt' });
   }
-  if (i === 2 && g.flag('v.spit')) { hit.push = 300; reach *= 2; }
+  if (i === 2 && g.flag('v.spit')) {
+    hit.push = 300;
+    reach *= 2;
+    const wall = blocksPath(g,'hero',x,y,Math.cos(dir)*reach,Math.sin(dir)*reach);
+    if (wall) reach = hypot(wall.x-x,wall.y-y);
+  }
   if (i === 1 && g.flag('v.hook')) { hit.push = 0; reach *= 1.4; }
   if (g.flag('v.load') && !(h.cds['v.load'] > 0)) {
     const swat = arc(x, y, dir, 85, 2.45);
@@ -101,6 +105,9 @@ export function contact(g: Game, f: Foe, h: Hit, dir: number): Hit {
     g.fx({ k: 'thud', text: 'giant', x: f.x, y: f.y, a: dir, r: 18, type: 'blunt' });
   }
   if (!h.basic) return h;
+  if (h.step === 1 && kit.statFlags['v.butt'] && hypot(f.x-k.x,f.y-k.y) <= f.r + 27) {
+    h = { ...h, push: (h.push ?? 0) + 215, poise: (h.poise ?? 0) + 22 };
+  }
   if (h.step === 0 && kit.statFlags['v.disarm'] && f.state === 'act' && f.poseT < f.poseHit) {
     if (!rankAndFile(f)) h = { ...h, poise: (h.poise ?? 0) + 48 };
     else if (!(f.cds.disarm > 0)) {
@@ -132,7 +139,7 @@ export function struck(g: Game, f: Foe, hit: Hit): void {
       driveFoe(f, Math.atan2(y, x), Math.min(500, hypot(x, y) * 7.5));
     }
     if (kit.statFlags['v.harpoon'] && d >= 44) driveFoe(f, a + Math.PI, (d - 23) * 7);
-    if (hit.step === 2 && kit.statFlags['v.spit']) driveFoe(f, dir, 355);
+    if (hit.step === 2 && kit.statFlags['v.spit']) driveFoe(f, dir, kit.statFlags['v.wallop'] ? 480 : 355);
     if (hit.step === 2 && kit.statFlags['v.toss']) {
       driveFoe(f, hit.scatter ? Math.atan2(f.y - hit.scatter.y, f.x - hit.scatter.x) : hit.drive ?? a, 465);
       f.thrown = hit.toss ?? { kit, seen: new Set([f.id]) }; f.cds.toss = 0.36;
@@ -150,7 +157,7 @@ export function struck(g: Game, f: Foe, hit: Hit): void {
   }
 }
 
-export function aftermath(g: Game, i: number, dir: number, base: number, reach: number): void {
+export function aftermath(g: Game, i: number, dir: number, base: number): void {
   const h = g.hero, { x, y } = h, c = Math.cos(dir), s = Math.sin(dir), w = g.works;
   if (g.flag('v.trail')) {
     if (g.buffed('emberTrail')) {
@@ -164,24 +171,7 @@ export function aftermath(g: Game, i: number, dir: number, base: number, reach: 
     }
     w.coalX = x; w.coalY = y; g.buff('emberTrail', 2);
   }
-  if (i === 0 && g.flag('v.brace') && !g.lastIntent.mx && !g.lastIntent.my) {
-    const bx = x + c * reach, by = y + s * reach, seen = new Set<number>();
-    g.fx({ k: 'post', art: 'stake', x: bx, y: by, r: 18, a: dir });
-    g.during(0.75, () => {
-      if (hypot(h.x - x, h.y - y) < 18 && h.dead <= 0) strike(g, circle(bx, by, 13), { dmg: base * 0.85, type: 'pierce', push: 180, root: 0.7, poise: 34, far: true }, { seen, from: h });
-    });
-  }
-  if (i === 1 && g.flag('v.butt')) {
-    strike(g, circle(x, y, 27), { type: 'blunt', dmg: base * 0.63, push: 215, poise: 22, far: true });
-    h.vx -= c * 220; h.vy -= s * 220;
-    g.fx({ k: 'stomp', x, y, r: 25, a: dir, type: 'blunt' });
-  }
   if (i !== 2) return;
-  if (g.flag('v.javelin')) g.shoot({
-    team: 'hero', x, y, z: 16, vx: c * 500, vy: s * 500, r: 7, hit: { type: 'pierce', dmg: base * 0.56, push: 50, poise: 16, far: true },
-    life: 0.48, pierce: 0, chain: 0, ret: false, look: 'spear', home: 0,
-    plant: 6, onEnd: plant,
-  });
   if (g.flag('v.satellites')) {
     g.orbs = g.orbs.filter(o => !o.satellite);
     g.orbs.push({ t: 0, life: 4, n: 2, r: 38, hit: { type: 'holy', dmg: base * 0.48, far: true, poise: 16 }, seen: new Map(), fuel: [1, 1], look: 'holy', still: null, satellite: true });

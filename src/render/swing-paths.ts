@@ -81,7 +81,7 @@ const aftercut = (side: number): Strike => ({
   },
 });
 
-export const TRAILS: Record<StrokePose | 'backbit' | 'backShield' | 'backEdge' | 'fellRight' | 'fellLeft', Strike> = {
+export const TRAILS: Record<StrokePose | 'spit' | 'backbit' | 'backShield' | 'backEdge' | 'fellRight' | 'fellLeft', Strike> = {
   fellLeft: aftercut(1), fellRight: aftercut(-1),
   backEdge: arcs([[-1.31,1.3,-0.23,0,0]], { w: 6 })[0],
   backShield: {
@@ -118,6 +118,31 @@ export const TRAILS: Record<StrokePose | 'backbit' | 'backShield' | 'backEdge' |
   },
   withdraw: point('spear'),
   part: arcs([[1.5,-1.5,-0.14,0,0]],{w:6})[0],
+  spit: {
+    n: 7, fps: 29, turn: 64, reach: r => r+9, up: 28, ahead: 48,
+    air(s, f, r) {
+      // 一本の柄の延長線上に、猪を受け止める横木と、引き戻すときの擦れ。
+      const k = 1-f*0.118, u = Math.min(1, r/52);
+      const d = r*[0.97,1,1,0.96,0.86,0.68,0.48][f], b = d-22*u;
+      const start = Math.min(r*0.2,29);
+      s.line([start,0,16], [b,0,15], 0x201b12, 3.5*k, 4*k);
+      s.line([start,0,16], [b,0,15], 0xa4865f, 2*k, 2.4*k);
+      s.line([b,-7*u,15], [b,7*u,15], STEEL[4], 4*k);
+      s.line([b,-6*u,16], [b,6*u,16], STEEL[1], 2*k);
+      spearHead(s,[b-2*u,0,15],[d,0,15],4.8*k,1);
+      if (f < 3) {
+        for (const side of [-1,1]) {
+          s.line([r*0.37,side*6,15],[b,side*4,15], STEEL[1],0.3,1.6*k);
+          s.line([b,side*6*u,15],[b-6*u,side*5*u,15],STEEL[2],1.7,0.6);
+        }
+      } else if (r > 40) {
+        for (const i of [1,2,3]) {
+          const x = d*0.91+i*(f-2)*4;
+          s.line([x,4-i*3,17],[x+7,3-i*3,17-0.56*(f-2)*i],STEEL[1],1,0.45);
+        }
+      }
+    }
+  },
   prongs: {
     n: 5, fps: 21, turn: 32, reach: r => r+12, up: 32, ahead: 18,
     air(s,f,r) {

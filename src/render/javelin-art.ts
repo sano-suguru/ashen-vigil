@@ -4,6 +4,24 @@ import { EARTH, STEEL, WOOD, twine, knot, type Strike } from './strikes';
 const dark = 0x1c1718;
 
 export const JAVELIN_ART: Record<string, Strike> = {
+  heelSweep: { n: 6, fps: 24, turn: 32, reach: () => 40, up: 26,
+    air(s,f) {
+      const reach = [18,27,28,24,18,12][f], z = 12 + f*0.7, k = 1-f*0.15;
+      const a = -Math.PI-0.42+f*0.2;
+      const end: P3 = [Math.cos(a)*reach,Math.sin(a)*reach,z];
+      const base: P3 = [Math.cos(a)*(reach-11),Math.sin(a)*(reach-11),z+3];
+      s.line(base,end,0x2c211b,5*k,6*k);
+      s.line(base,end,STEEL[2],2*k,4*k);
+      s.put(end,STEEL[0],0,2.8*k,3*k);
+      for (const side of [-1,1]) {
+        const sweep = Array.from({length:14},(_,i) => {
+          const b = (i/13*1.77+1.41 + 0.21*f)*side;
+          return {p:[Math.cos(b)*reach,Math.sin(b)*reach,10+2*Math.sin(b)] as P3,w:(0.8+0.15*i)*k};
+        });
+        s.stroke(sweep, side > 0 ? WOOD[0] : STEEL[1]);
+      }
+    }
+  },
   knot: { n: 10, fps: 17, turn: 1, up: 28, reach: () => 38,
     air(s, f) {
       for (let i = 0; i < 3; i++) {

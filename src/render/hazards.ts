@@ -86,6 +86,18 @@ const FLY: Record<string, Fly> = {
     s.line([-19, 0, z], [8, 0, 0], STEEL[0], 1);
     spearHead(s, [0, 0, 0], [14, 0, -2], 4.6);
   } },
+  shadowSpear: { reach: 51, up: 16, n: 6, fps: 21, draw(s,f) {
+    // 影は鏃を当たり位置の先に、尾は黒ずんだ糸とする。
+    for (const j of [-1,1]) {
+      s.stroke(Array.from({ length: 12 }, (_, i) => {
+        const t = i/11;
+        return { p: [-18-27*t,j*(1+5*t),1+Math.sin(t*8-f*1.04)*t*4] as P3,w:2.9-2.1*t };
+      }), j > 0 ? 0x1f262d : 0x435469);
+    }
+    shaft(s,-26,-7,2.6,[0xc7dee6,0x97b1bd,0x394e60,0x171d27]);
+    spearHead(s,[-11,0,0],[7,0,0],4.5,1,[0xe2f0ef,0x87b9b5,0x416675,0x23333e]);
+    s.line([-11,0,0],[-7,0,0],0xd2ddcf,3.4);
+  } },
   spear: { reach: 48, up: 14, n: 4, fps: 16, draw(s, f) { // 石突きに結んだ赤い布が、飛ぶ間はためく。矢羽根の付いた矢と分ける
     shaft(s, -24, 8, 1.8, WOOD); s.stroke(Array.from({ length: 10 }, (_, i) => { const t = i / 9; return { p: [-20 - t * 20, Math.sin(t * 7 - f * 1.57) * 4 * t, 0] as P3, w: 5 * (1 - t * 0.6) }; }), (t, e) => (e > 0.72 ? 0x2c0c0c : Math.sin(t * 9 - f * 1.57) > 0 ? 0xb03a2c : 0x7a221e)); s.line([-20, 0, 0], [-17, 0, 0], 0x3a1210, 4); spearHead(s, [6, 0, 0], [26, 0, 0], 3.6); } },
   bone: { reach: 26, up: 18, n: 8, fps: 26, draw(s, f) { const at = spin(f / 16); bone(s, [0, 0, 0], at(1), 14, 3.4, 1.8); wake(s, -8, 12, f, [ROT[1], ROT[2], ROT[3]], 3); } },
