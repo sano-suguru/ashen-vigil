@@ -255,7 +255,7 @@ export function tick(g: Game, real: number): void {
   const m = renderer.toWorld(input.mouseX, input.mouseY), dx = (m.x - h.x) * 0.1, dy = (m.y - h.y) * 0.1, l = Math.hypot(dx, dy), k = ui.building ? 0 : Math.min(1, 34 / (l || 1));
   if (!ui.building) renderer.cam.update(real, h.x + dx * k, h.y + dy * k); else { const e = edge(); renderer.cam.update(real, renderer.cam.x + e.x, renderer.cam.y + e.y); }
   if (input.wheel && !ui.building && !ui.open) renderer.cam.zoomBy(input.wheel, innerHeight);
-  renderer.render(g, { time: clock, dt: pause ? 0 : real, real, ghost, inspecting: ui.building ? ui.hover : null, hint: true });
+  renderer.render(g, { time: clock, dt: pause ? 0 : real, real, ghost, inspecting: ui.building ? ui.hover : null, hint: true, reading: ui.reading });
   const at = (x: number, y: number, z = 0): { x: number; y: number } => renderer.toCss(x, y, z);
   ui.frame(real, at, { x:input.mouseX, y:input.mouseY });
   if (moving) smooth.restore();

@@ -59,6 +59,7 @@ export class Quarry {
 
   constructor() { this.label.hidden = true; }
 
+  get reading() { return this.current?.id; }
   get readingTraits() { return !!this.current?.traits.length; }
 
   hide() {

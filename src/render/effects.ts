@@ -1,4 +1,6 @@
 // 出来事（Game の Fx）を、コマごとの絵・粒・地面の跡・数字にする。乱数は見た目だけに使う Math.random。
+import { crownHeight } from './badges';
+import { DamageNumbers } from './numbers';
 import { collapse } from './collapse';
 import type { Material } from '../game/breakage';
 import type { ModelName } from '../art/models';
@@ -28,7 +30,6 @@ interface Mote { x: number; y: number; z: number; vx: number; vy: number; vz: nu
 interface Play { id: string; s: Strike; x: number; y: number; z: number; a: number; r: number; t: number; q: number; dye: string; k: number }
 /** 地面に残る染み。 */
 interface Stain { x: number; y: number; r: number; t: number; life: number; look: 'blood' | 'soot' | 'ichor' | 'crater'; q: number }
-interface Num { x: number; y: number; z: number; t: number; text: string; type: string; big: boolean; vx: number }
 
 /** 力の宿った武器の技。形はそのまま、鋼と血の色だけを力の色へ置き換える。 */
 const DYES: Record<string, ReadonlyMap<number, number>> = Object.fromEntries(([['fire', FIRE], ['holy', HOLY], ['taint', ROT], ['ghost', [0xe8f2ff, 0xb4cdf0, 0x7c98c4, 0x46608e, 0x243250]]] as [string, readonly number[]][]).map(([k, to]) => {
@@ -58,7 +59,7 @@ export class Effects {
   motes: Mote[] = [];
   plays: Play[] = [];
   stains: Stain[] = [];
-  nums: Num[] = [];
+  readonly damage = new DamageNumbers();
   shake = 0;
   shakeA = 0;
   flash = 0;
@@ -70,9 +71,8 @@ export class Effects {
   glow = true;
   /** 敵が最後に受けた傷の種類（印の絵を選ぶ）。 */
   readonly wounds = new Map<number, string>();
-  private hold = new Map<number, Num>();
 
-  clear(): void { this.fading.length = this.threads.length = this.motes.length = this.plays.length = this.stains.length = this.nums.length = 0; this.shake = 0; this.hold.clear(); this.wounds.clear(); }
+  clear(): void { this.fading.length = this.threads.length = this.motes.length = this.plays.length = this.stains.length = 0; this.shake = 0; this.damage.clear(); this.wounds.clear(); }
 
   private puff(x: number, y: number, z: number, n: number, rgb: Color, o: { v?: number; up?: number; s?: number; life?: number; glow?: number; grav?: number; a?: number; dir?: number; spread?: number; drag?: number; r?: number } = {}): void {
     if (this.motes.length > 500) n = Math.ceil(n / 4);
@@ -256,18 +256,7 @@ export class Effects {
     this.play(`hit:${w}:${stuff}:${big ? 1 : 0}`, e.x, e.y, a, 30, { z });
     if (stuff === 'flesh' && Math.random() < (big ? 0.7 : 0.25)) this.stain(e.x + Math.cos(a) * 14, e.y + Math.sin(a) * 14, rnd(3, big ? 9 : 6), 'blood', 26);
     if (big) this.quake(0.32, a);
-    this.number(e, big);
-  }
-
-  /** 傷の数字。続けて当たった分は一つの数にまとめる（数字で敵が見えなくならないように）。 */
-  private number(e: Fx, big: boolean): void {
-    if (!this.numbers) return;
-    const n = e.n ?? 0, id = e.id ?? 0, old = this.hold.get(id);
-    if (old && old.t < 0.22 && !big) { const v = parseInt(old.text, 10) + Math.round(n); old.text = String(v); old.t = Math.min(old.t, 0.1); return; }
-    if (this.nums.length > 40) this.nums.shift();
-    const q: Num = { x: e.x + rnd(-5, 5), y: e.y, z: (e.z ?? 14) + 12, t: 0, text: String(Math.max(1, Math.round(n))), type: e.type ?? 'cut', big, vx: rnd(-8, 8) };
-    this.nums.push(q); this.hold.set(id, q);
-    if (this.hold.size > 120) this.hold.clear();
+    if (this.numbers) this.damage.add(e, f?.rank ?? 0, f ? crownHeight(f) : z + 18);
   }
 
   private stir(s: Signal, x: number, y: number, z: number) {
@@ -314,7 +303,7 @@ export class Effects {
       m.x += m.vx * dt; m.y += m.vy * dt; m.z += m.vz * dt;
       if (m.z < 0) { m.z = 0; m.vz = 0; m.vx *= 0.6; m.vy *= 0.6; }
     }
-    let j = 0; for (const n of this.nums) { n.t += dt; n.x += n.vx * dt; if (n.t < (n.big ? 0.8 : 0.6)) this.nums[j++] = n; } this.nums.length = j;
+    this.damage.step(dt);
     this.shake = Math.max(0, this.shake - dt * (2.2 + this.shake * 3));
     this.flash = Math.max(0, this.flash - dt * 2.4);
   }

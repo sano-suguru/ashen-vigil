@@ -141,6 +141,8 @@ export class Ui {
 
   // ───── 毎フレーム
 
+  get reading() { return this.quarry.reading; }
+
   frame(real: number, screen: (x: number, y: number, z?: number) => { x: number; y: number }, mouse?: { x:number; y:number }): void {
     const g = this.g; if (!g) return;
     const h = g.hero, st = g.stats, k = this.host.settings.keys, day = g.plan ? g.plan.day - g.day : null;
@@ -832,7 +834,7 @@ export class Ui {
     this.show('small', '設定', (b) => {
       const vol = (name: string, k: 'vol' | 'music'): HTMLElement => { const i = document.createElement('input'); i.type = 'range'; i.min = '0'; i.max = '1'; i.step = '0.05'; i.value = String(s[k]); i.oninput = () => { s[k] = +i.value; saveSettings(s); this.host.applySettings(); }; return el('label', 'opt', el('span', 'nm', name), i); };
       const flip = (name: string, k: 'shake' | 'calm' | 'digits' | 'tells' | 'hints' | 'report', desc = ''): HTMLElement => btn([el('span', 'nm', name, desc && el('span', 'small', desc)), el('span', s[k] ? 'gold' : 'small', s[k] ? '入' : '切')], () => { s[k] = !s[k]; set(); });
-      b.append(vol('音の大きさ', 'vol'), vol('音楽の大きさ', 'music'), flip('画面の揺れ', 'shake'), flip('光の点滅を抑える', 'calm'), flip('ダメージの数字', 'digits'), flip('すべての攻撃に印を出す', 'tells', '構えだけの攻撃も、当たる所を地面に示す'), flip('操作の案内', 'hints'),
+      b.append(vol('音の大きさ', 'vol'), vol('音楽の大きさ', 'music'), flip('画面の揺れ', 'shake'), flip('光の点滅を抑える', 'calm'), flip('ダメージの数字', 'digits', '密集時は狙った敵と強敵を優先'), flip('すべての攻撃に印を出す', 'tells', '構えだけの攻撃も、当たる所を地面に示す'), flip('操作の案内', 'hints'),
         btn([el('span', 'nm', '描画の細かさ'), el('span', 'gold', { auto: '自動', high: '細かい', low: '軽い' }[s.quality])], () => { s.quality = s.quality === 'auto' ? 'high' : s.quality === 'high' ? 'low' : 'auto'; set(); }), btn('操作のキーを替える', () => this.keys(back)), this.reportRow ? flip('動作の記録を送る', 'report', 'この試作版の、重さと不具合だけを送る') : '');
     }, back ? { back } : {});
   }

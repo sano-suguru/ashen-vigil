@@ -1,3 +1,4 @@
+import type { Block } from './numbers';
 import { badge, BADGE_SIZE, crownHeight } from './badges';
 import { escort } from '../game/champions';
 import { Preparation } from './prepare';
@@ -95,6 +96,8 @@ export interface View {
   inspecting?: Structure | null;
   /** 触れる物を示す。 */
   hint?: boolean;
+  /** 名前や特性を読んでいる敵。数字の場所が重なった時に優先する。 */
+  reading?: number;
   /** タイムラプス：主人公と敵を描かず、引いて見る。 */
   scenery?: boolean;
   /** scenery でも、立っている主人公だけは描く（門の番を続ける結末）。 */
@@ -335,7 +338,7 @@ export class Renderer {
     top.begin(null, false);
     if (!z.indoor) this.drawWeather(top, w, v.real);
     this.drawRim(top, view);
-    if (!v.scenery) { this.xray.end(top, dk); this.drawBars(g, top); this.drawNumbers(); }
+    if (!v.scenery) { this.xray.end(top, dk); this.drawNumbers(this.drawBars(g, top), v.reading); }
     top.flush();
     pm('文字の層');
     if (Math.abs(cam.angle - cam.aim()) < 1e-6) bakeIdle(this.level === 'low' ? 2 : 3);
@@ -1245,7 +1248,7 @@ export class Renderer {
 
   // ───── 体力の棒と数字
 
-  private drawBars(g: Game, o: Scene_): void {
+  private drawBars(g: Game, o: Scene_): Block[] {
     const { cam } = this, q = Math.max(1, Math.round(cam.zoom * 0.7));
     const bar = (x: number, y: number, z: number, w: number, k: number, fg: string, h = 2): void => {
       const s = cam.toScreen(x, y, z), X = Math.round(s.x - (w * q) / 2), Y = Math.round(s.y);
@@ -1258,7 +1261,7 @@ export class Renderer {
     const lords = g.foes.filter((f) => f.rank === 3 && f.state !== 'dead' && !f.hidden).map((f) => ({ f, s: cam.toScreen(f.x, f.y), w: f.r * 1.7 * cam.zoom }));
     // 密集した群れでは、強い者、次いで手前の者を優先する。小印を含む実際の占有範囲で重なりを調べる。
     const k = Math.max(1, Math.round(this.dpr)), size = BADGE_SIZE*k;
-    const taken: { x:number; half:number; bottom:number; top:number }[] = [];
+    const taken: Block[] = [];
     const candidates = g.foes.filter(f => f.state !== 'dead' && !f.hidden && f.rank !== 3 && f.state !== 'sleep' && (f.hp < f.max || f.rank));
     for (const f of candidates.sort((a, b) => b.rank - a.rank || cam.flatY(b.x, b.y) - cam.flatY(a.x, a.y))) {
       const top = crownHeight(f), at = cam.toScreen(f.x, f.y, top);
@@ -1287,18 +1290,20 @@ export class Renderer {
     for (const a of g.allies) if (a.kind !== 'decoy' && a.hp < a.max) bar(a.x, a.y, 34, 16, a.hp / a.max, '#8fae74');
     if (this.zone.id === 'home') for (const b of g.structs) if (b.hp > 0 && (b.hitT > 0 || (g.horde && b.hp < b.max * 0.6))) bar(b.x, b.y, 26, 20, b.hp / b.max, '#a9a08c');
     if (g.horde) bar(g.horde.x, g.horde.y, 52, 40, Math.max(0, g.horde.hp / g.horde.max), '#f0c060', 4);
+    return taken;
   }
-  private text(t: string, x: number, y: number, size: number, color: string): void {
+  private text(t: string, x: number, y: number, size: number, color: string, opacity: number): void {
     const o = this.overlay, k = this.dpr;
     o.font = `${Math.round(size * k)}px K12x10, "Noto Sans JP", sans-serif`; o.textAlign = 'center'; o.textBaseline = 'alphabetic';
-    o.fillStyle = 'rgba(10,8,8,0.8)'; const d = Math.max(1, Math.round(k));
+    o.fillStyle = `rgba(10,8,8,${(opacity * 0.8).toFixed(2)})`; const d = Math.max(1, Math.round(k));
     o.fillText(t, x + d, y + d); o.fillText(t, x - d, y); o.fillText(t, x, y - d);
     o.fillStyle = color; o.fillText(t, x, y);
   }
-  private drawNumbers(): void {
-    for (const n of this.fx.nums) {
-      const k = n.t / (n.big ? 0.8 : 0.6), up = 12 * (1 - (1 - k) * (1 - k)), s = this.cam.toScreen(n.x, n.y, n.z + up), a = Math.min(1, (1 - k) * 2.5);
-      this.text(n.text, s.x, s.y, n.big ? 19 : 13, `rgba(${NUM_RGB[n.type] ?? NUM_RGB.cut},${a.toFixed(2)})`);
+  private drawNumbers(bars: readonly Block[], reading?: number): void {
+    if (!this.fx.numbers) return;
+    const { cam, canvas, dpr } = this;
+    for (const n of this.fx.damage.labels((x,y,z) => cam.toScreen(x,y,z), canvas.width, canvas.height, dpr, bars, reading)) {
+      this.text(n.text, n.x, n.bottom - 2*dpr, n.size, `rgba(${NUM_RGB[n.type] ?? NUM_RGB.cut},${n.opacity.toFixed(2)})`, n.opacity);
     }
   }
 
