@@ -1,7 +1,8 @@
 // 戦場に残る油、火薬、薬煙。持ち替えた後の威力は設置時のものを保つ。
 import type { Game } from './game';
-import type { Shot, Keg, Foe, Patch } from './types';
-import { type Shape, arc, circle, inShape, strike } from './combat';
+import { driveFoe, movable } from './weapon-tech';
+import type { Shot, Keg, Foe, Patch, Hit } from './types';
+import { type Shape, arc, circle, hitFoe, inShape, line, strike, strikeTargets } from './combat';
 import { WALLED } from '../world/zone';
 import { hypot } from '../core/math';
 
@@ -14,7 +15,23 @@ export function solid(g: Game, x: number, y: number): boolean {
   return z.blocksShot(x, y) || z.nav[z.cellOf(x, y)] === WALLED;
 }
 
+/** 両脇へ伸びる途中に壁があれば、抜けた先が空いていても手前に留まる。 */
+export function freeFraction(g: Game, x: number, y: number, dx: number, dy: number): number {
+  const n = Math.ceil(hypot(dx, dy) / 4);
+  for (let i = 1; i <= n; i++) if (solid(g, x + dx * i / n, y + dy * i / n)) return (i - 1) / n;
+  return 1;
+}
+
+interface Mandible {
+  pad: Patch; center: Patch; x: number; y: number; a: number; cx: number; cy: number;
+  hit: Hit; inside: boolean; ready: boolean; phase: number; seen: Set<number>;
+}
+const tread = (g: Game, p: Patch) => g.hero.z < 4 && hypot(g.hero.x - p.x, g.hero.y - p.y) <= 23;
+const still = (p: Patch) => !p.tide || (p.tide.a === undefined ? p.tide.placed : p.tide.travel >= 173);
+const OPEN = 0.08, BITE = 0.27;
+
 export class Alchemy {
+  mandibles: Mandible[] = [];
   fuses: Fuse[] = [];
   burning: (Fuse & { first: number })[] = [];
   mask: Mask | null = null;
@@ -141,6 +158,55 @@ export class Alchemy {
     }
   }
 
+  /** 殻は直近に作った一対だけ。沼の伝播やエコーで複製しない。 */
+  shell(g: Game, center: Patch, sides: Patch[], bite: Hit): void {
+    this.mandibles = sides.map(pad => ({
+      pad, center, x: pad.x, y: pad.y, a: 0, cx: center.x, cy: center.y,
+      hit: { ...bite, type: 'blunt', solid: true, ground: true, onKill: center.hit.onKill },
+      inside: tread(g, pad), ready: false, phase: -1, seen: new Set(),
+    }));
+  }
+
+  /** 沼が流れた後に判定。回避で流れてきた殻を足元で勝手に踏ませない。 */
+  jaws(g: Game, dt: number): void {
+    this.mandibles = this.mandibles.filter(q => {
+      const { pad, center } = q;
+      if (g.hero.dead > 0 || !g.patches.includes(pad) || !g.patches.includes(center)) return false;
+      if (q.phase < 0) {
+        q.x = pad.x; q.y = pad.y; q.cx = center.x; q.cy = center.y;
+        const dx = q.cx - q.x, dy = q.cy - q.y;
+        q.a = Math.atan2(dy, dx);
+        const inside = tread(g, pad), entered = !q.inside && inside && q.ready;
+        q.inside = inside;
+        q.ready = still(pad) && still(center) && hypot(dx, dy) > 32 && !solid(g, q.x, q.y) && freeFraction(g, q.x, q.y, dx, dy) === 1;
+        if (!q.ready || !entered) return true;
+        q.phase = 0;
+        g.fx({ k: 'jawopen', x: q.x, y: q.y, a: q.a });
+        q.hit.onHit = (_, f) => {
+          if (!movable(f)) return;
+          const u = q.cx - f.x, v = q.cy - f.y;
+          if (freeFraction(g, f.x, f.y, u, v) === 1) driveFoe(f, Math.atan2(v, u), Math.min(535, hypot(u, v) * 7.25));
+        };
+      }
+      const prev = q.phase;
+      q.phase += dt;
+      if (prev < BITE && q.phase >= OPEN) {
+        const dx = q.cx - q.x, dy = q.cy - q.y;
+        if (solid(g, q.x, q.y) || freeFraction(g, q.x, q.y, dx, dy) < 1) return false;
+        const k = Math.min(1, (q.phase - Math.max(prev, OPEN)) / (BITE - Math.max(prev, OPEN)));
+        const s = line(q.x, q.y, q.a, hypot(dx, dy) * k, 18);
+        // 歯の下を運ばれている敵に二度当てず、連続した一振りで地形を何度も打たない。
+        for (const f of strikeTargets(g, s, q.hit, { seen: q.seen })) {
+          q.seen.add(f.id);
+          hitFoe(g, f, q.hit, q.x, q.y);
+        }
+        q.x += dx * k; q.y += dy * k;
+        if (q.phase >= BITE) g.fx({ k: 'jawsnap', x: q.cx, y: q.cy, a: q.a });
+      }
+      return q.phase < 0.43;
+    });
+  }
+
   surge(g: Game, dir: number): void {
     let n = 0;
     for (const p of g.patches) if (p.tide && p.tide.a === undefined) {
@@ -156,8 +222,7 @@ export class Alchemy {
     if (q.a === undefined) {
       if (q.placed) return;
       // 中心の沼だけが足元に付く。甲殻鎧で増えた左右の二つは横の間隔を保つ。
-      let k = 1;
-      while (k > 0 && solid(g, g.hero.x + k * q.dx, g.hero.y + k * q.dy)) k -= 0.25;
+      const k = freeFraction(g, g.hero.x, g.hero.y, q.dx, q.dy);
       p.x = g.hero.x + k * q.dx;
       p.y = g.hero.y + k * q.dy;
       return;

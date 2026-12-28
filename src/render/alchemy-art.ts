@@ -1,8 +1,17 @@
 import { cel, Sheet, turnOf, rand, type Cel, type P3 } from './cels';
 import { BLOOD, BONE, FIRE, ROT, type Strike } from './strikes';
-import { rollingKegModel } from '../art/stack/fxprops';
+import { mandibleModel, rollingKegModel } from '../art/stack/fxprops';
 
 const ink = 0x191113;
+export function mandible(angle: number, phase: number, ready: boolean): Cel | null {
+  const t = turnOf(angle, 16), frame = phase < 0 ? Number(ready) : Math.min(8, 2 + Math.floor(phase * 23));
+  return cel(`mandible|${t}|${frame}`, () => {
+    const s = new Sheet(t * Math.PI / 8, 31, 25);
+    s.model(mandibleModel(frame), [0, 0, 0]);
+    return s;
+  });
+}
+
 export function rollingKeg(angle: number, d: number): Cel | null {
   const t = turnOf(angle, 16), f = Math.floor(d / 5.89) % 8;
   return cel(`barrel|${t}|${f}`, () => {

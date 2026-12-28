@@ -588,6 +588,7 @@ export class Game {
     if (fire > 0 && !(h.cds.fireFloor > 0)) { this.heroDot(fire, 'fire'); h.cds.fireFloor = 0.49; }
     if (rot > 0 && !(h.cds.rotFloor > 0)) { this.heroDot(rot, 'taint'); h.cds.rotFloor = 0.49; }
     this.patches = this.patches.filter((p) => p.t < p.life);
+    if (this.relics.alchemy.mandibles.length) this.relics.alchemy.jaws(this, dt);
     for (const t of this.tells) {
       const owner = t.foe ? this.foeById(t.foe) : undefined;
       t.t += dt * (owner?.pace ?? 1);

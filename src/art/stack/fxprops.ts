@@ -265,3 +265,37 @@ export function watchStand(): Model {
     return m;
   });
 }
+
+/** 根を食う母の鎌脚。踏み込むと背の縄が沈んで節が立ち、象牙の左右の爪が最後に噛み合う。 */
+export function mandibleModel(frame: number): Model {
+  return once('mandible' + frame, () => {
+    const m = new Model(1, M([0x3a231d, 0x6e4537, 0xb2885a, 0xf0d5a2, 0x957241, 0x514b24, 0xa99952, lit(0xfed17a)]), 26, 25);
+    const [lift, spread, press] = [
+      [0, 0, 0], [0.08, 0.2, 0], [0.45, 0.6, 1], [0.82, 1, 1], [1, 1, 1],
+      [0.96, 0.81, 1], [0.8, 0.6, 1], [0.32, 0.22, 1], [0.08, 0, 1],
+    ][frame];
+    const z = 4 - press * 2;
+    m.ell(Part.Body, [-4, 0, z], 11.8, 10.5, 4.2, (x, y, h) => {
+      if (h < z - 1) return 1;
+      const k = (x + Math.abs(y) * 0.42 + 18) % 5;
+      return k < 1 ? 1 : k < 2 ? 7 : 6;
+    });
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 2; i++) {
+        const dx = i * 6;
+        m.cap(Part.Extra, [-11 + dx, side * 8, z + 1], [-6 + dx, 0, z + 4], 1.17, (x, y) => Math.sin(x - y * side) > 0.35 ? 3 : 5);
+      }
+      const a: V3 = [-4, side * 7, z], b: V3 = [2, side * (11 + 4 * spread), 4 + lift * 4];
+      const c: V3 = [10 + 2 * lift, side * (9 + 8 * spread), 4 + lift * 11];
+      const tip: V3 = [14 + 3 * lift, side * (0.5 + 12 * spread), 3 + lift * 16];
+      m.cap(Part.Body, a, b, 3.7, 1);
+      m.cap(Part.Body, b, c, 3, (_x, _y, h, k) => h < b[2] ? 1 : k > 0.8 ? 3 : 2);
+      m.cap(Part.Extra, [1, b[1], b[2] + 3.1], [9, c[1], c[2] + 2.3], 1, 3);
+      m.cap(Part.Head, c, tip, 2.8, (_x, _y, _z, t) => t < 0.62 ? 3 : 4);
+      m.cap(Part.Head, tip, [tip[0] + 2, tip[1] - side * (2 + 4 * spread), tip[2] - 2], 1.32, 4);
+      m.cap(Part.Head, [6, b[1], b[2] + 1.7], [8, b[1] - side * 5, b[2] + 3.6], 1.4, 4);
+      m.ell(Part.Extra, [2, side * 5.5, z + 3.3], 1.6, 1.4, 1.3, frame ? 8 : 5);
+    }
+    return m;
+  });
+}

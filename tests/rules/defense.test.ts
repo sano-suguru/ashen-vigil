@@ -515,3 +515,17 @@ test.each(['rat', 'zombie'])('打ち飛ばした %s が杭の床を通過する�
     expect(contact).toBe(true);
   }
 });
+
+test('甲殻鎧で沼へ引き込むと、中央の杭が深く刺さり、漁網が絡む', () => {
+  const g = yard(), f = dummy(g, 'zombie', 140, 58);
+  g.flags['salvage:marsh'] = 1;
+  const b = place(g, 'spikes', 140, 0);
+  wear(g, 'mail', 'body', { unique: 'broodshell', rank: 3, virtues: [] });
+  learn(g, 'mire');
+  run(g, 37, i => ({ skills: i === 0 ? 1 : 0, ax: C + 140, ay: C }));
+  expect(f.root).toBeLessThanOrEqual(0);
+  g.hero.x = C + 140; g.hero.y = C + 70;
+  run(g, 26);
+  expect(f.root).toBeGreaterThan(1.9);
+  expect(g.horde!.record.posts[station(b)]).toMatchObject({ aided: 1, hits: 1 });
+});

@@ -108,6 +108,11 @@ export function skillText(f: Forecast): string {
       if (P.f.has('carry')) return '鐘を携えて歩く。移動を続けると間隔が縮まり、近くの敵を何度も打つ。';
       break;
     case 'mire':
+      if (P.f.has('mandibles')) {
+        if (!P.f.has('carry')) return '敵が倒れると沼が広がる。最初の列の端にある殻を踏むと、敵を中央へかき寄せる。';
+        return P.trap ? '罠から沼が広がる。端の殻を踏んで敵を寄せる。回避で沼を流した後も使える。'
+          : '回避で足元の沼を送り出す。止まった沼の端で殻を踏むと、敵を中央へかき寄せる。';
+      }
       if (P.f.has('carry')) return P.trap ? '回避すると罠から進む方向へ沼が流れる。' : '足元に沼をまとう。回避すると進む方向へ沼が流れる。';
       break;
     case 'rain':

@@ -107,6 +107,7 @@ const CUES: Record<string, Cue | readonly Cue[]> = {
   hotiron: ['tempered', 0.61, 0.44], dropiron: [['anvil', 0.66, 0.3], ['collapse_stone', 0.38, 0.37]],
   splinter: ['bone_step', 0.54, 0.14], crackmarrow: ['skeleton_rattle', 0.66, 0.22],
   clasp: ['sucker', 0.57, 0.12], drawblood: ['blood_pull', 0.71, 0.15],
+  jawopen: ['sheep_bell', 0.63, 0.13], jawsnap: ['brood_bite', 0.74, 0.15],
   barrel: ['coopers_hoop', 0.71, 0.37], kindle: ['fuse', 0.88, 0.18], tide: ['backwash', 0.7, 0.43],
   inhale: ['filter', 0.67, 0.09], exhale: ['bellows', 0.73, 0.55],
   seal: ['seal_stamp', 0.58, 0.24], decree: ['ruling', 0.71, 0.15], poisonCup: ['spill', 0.75, 0.22],

@@ -56,7 +56,7 @@ export type SfxName =
   | 'windlass' | 'clawbar' | 'well_hook' | 'pan_drop' | 'lamp_wick' | 'current' | 'arc_flash' | 'eel_snap' | 'swarm' | 'millstone'
   | 'mirror_crack' | 'lid' | 'coin_edge'
   | 'pendulum' | 'verdict' | 'bell_fall' | 'tempered'
-  | 'coopers_hoop' | 'quench' | 'quench_vat' | 'bow_wave' | 'backwash' | 'bellows' | 'filter' | 'sucker' | 'blood_pull' | 'blood_clot' | 'blood_edge'
+  | 'coopers_hoop' | 'quench' | 'quench_vat' | 'bow_wave' | 'backwash' | 'bellows' | 'filter' | 'sucker' | 'blood_pull' | 'blood_clot' | 'blood_edge' | 'sheep_bell' | 'brood_bite'
   | 'seal_stamp' | 'ruling' | 'spill' | 'sip' | 'brass_bowl' | 'snuff' | 'falling_glass'
   | 'relic_drop'
   | 'string_snap'
@@ -1045,6 +1045,25 @@ export class AudioEngine {
         this.noise(v,{type:'bandpass',f0:1610*r,f1:785*r,q:1.96,dur:0.065,attack:0.003,gain:0.42});
         this.tone(v, { type: 'triangle', f0: 190 * r, f1: 120 * r, dur: 0.14, gain: 0.45, attack: 0.002 });
         this.noise(v, { start: 0.02, dur: 0.22, type: 'bandpass', f0: 2400 * r, f1: 900 * r, q: 2.2, gain: 0.3, attack: 0.04 });
+        break;
+      }
+      case 'sheep_bell': {
+        // 殻を踏み抜いた底で一対の小鈴。鎌の折り畳みが解け、泥が跳ねる。
+        const v = this.voice(bus, o, rv(0.12), lp);
+        this.noise(v, { type: 'bandpass', f0: 910*r, f1: 277*r, q: 1.5, dur: 0.095, gain: 0.62, attack: 0.004 });
+        this.clang(v, 0.012, 878*r, 0.366, 0.143);
+        this.clang(v, 0.098, 1046*r, 0.217, 0.108);
+        this.noise(v, { type: 'bandpass', start: 0.066, f0: 204*r, f1: 945*r, q: 2.4, dur: 0.184, gain: 0.6, attack: 0.084 });
+        break;
+      }
+      case 'brood_bite': {
+        const v = this.voice(bus, o, rv(0.1), lp);
+        for (const t of [0, 0.027]) {
+          this.noise(v, { type: 'bandpass', start: t, f0: 3130*r, f1: 1476*r, q: 1.6, dur: 0.059, gain: 0.57, attack: 0.002 });
+          this.tone(v, { type: 'triangle', start: t, f0: 518*r, f1: 171*r, dur: 0.049, gain: 0.19, attack: 0.001 });
+        }
+        this.tone(v, { type: 'sine', start: 0.027, f0: 158*r, f1: 62*r, dur: 0.145, gain: 0.33, attack: 0.007 });
+        this.noise(v, { type: 'lowpass', start: 0.025, f0: 788*r, f1: 273*r, q: 2.4, dur: 0.173, gain: 0.52, attack: 0.017 });
         break;
       }
       case 'blood_clot': {

@@ -102,3 +102,9 @@ it('払った血が集まる音から、刃が戻る音へ。通常の光線で�
   expect(cue([{ ...p, k: 'ray' }], 1.38)).toEqual(['blood_edge']);
   expect(cue([{ k: 'ray', x: 0, y: 0 }], 2)).not.toContain('blood_edge');
 });
+
+it('殻を踏むと鈴が鳴る。かき寄せてからあごを打ち合わせる', () => {
+  const cue = hear();
+  expect(cue([{ k: 'jawopen', x: 2118, y: 2118 }], 2)).toEqual(['sheep_bell']);
+  expect(cue([{ k: 'jawsnap', x: 2118, y: 2048 }], 2.28)).toEqual(['brood_bite']);
+});

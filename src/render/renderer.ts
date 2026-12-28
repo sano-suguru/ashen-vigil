@@ -32,7 +32,7 @@ import { crossing } from '../game/javelins';
 import { shieldFacing } from '../game/shield';
 import { bierCel, mirrorCel, coinCel } from './retinue-art';
 import { ironCel, ironRing } from './iron-art';
-import { leech, rollingKeg, sieve } from './alchemy-art';
+import { leech, mandible, rollingKeg, sieve } from './alchemy-art';
 import type { Vertebra } from '../game/eel';
 import { eelCel, nightCel, knotCel, errandLights } from './night';
 import { trackCel } from './tracks';
@@ -933,6 +933,10 @@ export class Renderer {
     const { chain, bell } = g.relics.iron;
     if (chain) this.stamp(ironRing(true, 72, chain.t), chain.x, chain.y, 0, Math.min(1, (1.68 - chain.t) * 6));
     if (bell) this.stamp(ironRing(false, bell.r, bell.t), bell.x, bell.y, 0, 0.68);
+    for (const q of g.relics.alchemy.mandibles) if (q.phase < 0 && (q.ready || q.pad.tide)) {
+      const k = Math.min(1, q.pad.t * 9, (q.pad.life - q.pad.t) * 4);
+      this.stamp(mandible(cam.angle + q.a, q.phase, q.ready), q.x, q.y, 0, k * (q.ready ? 1 : 0.58));
+    }
     const { fuses, burning } = g.relics.alchemy;
     for (const list of [fuses, burning]) for (const q of list) {
       const first = 'first' in q ? Number(q.first) : -1;
@@ -1083,7 +1087,10 @@ export class Renderer {
       const a = time * 3 + i * (2 * Math.PI / 3), x = h.x + Math.cos(a) * 19, y = h.y + Math.sin(a) * 19;
       out.push({ key: cam.flatY(x, y), draw: () => this.stamp(ironCel('marrow', time), x, y, 12 + Math.sin(a * 2) * 3, Math.min(1, splints[i] * 2)) });
     }
-    const { mask, leeches } = g.relics.alchemy;
+    const { mask, leeches, mandibles } = g.relics.alchemy;
+    for (const q of mandibles) if (q.phase >= 0) out.push({ key: cam.flatY(q.x, q.y) + 15, draw: () => {
+      this.stamp(mandible(cam.angle + q.a, q.phase, true), q.x, q.y, 0, Math.min(1, (0.43 - q.phase) * 8));
+    } });
     if (mask) out.push({ key: cam.flatY(mask.x, mask.y) + 9, draw: () => {
       this.stamp(sieve(time, mask.taken), mask.x, mask.y, 28, (mask.taken ? 0.99 : 0.72) * Math.min(1, mask.t * 4));
     } });

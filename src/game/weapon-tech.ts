@@ -11,7 +11,7 @@ import { aid } from './kindling';
 const large = (f: Foe): boolean => f.rank === 3 || f.r >= 15 || f.scale >= 1.7;
 /** 薙ぎ払って運べる体。足の細い巨人は通路に入れるが、引きずれる重さではない。 */
 export const movable = (f: Foe): boolean => f.rank < 3 && !GIANTS[f.kind] && !FOES[f.kind].rooted && f.r < 23;
-const step = (f: Foe, dir: number, speed: number): void => {
+export const driveFoe = (f: Foe, dir: number, speed: number): void => {
   const k = speed * (f.rank === 2 ? 0.36 : f.rank === 1 ? 0.7 : 1);
   f.vx = Math.cos(dir) * k; f.vy = Math.sin(dir) * k;
   // 鉤や返しで引く向きは一打の押す力とは別に決まる。手前の杭へ引きずり込む時も深く刺さる。
@@ -78,7 +78,7 @@ export function struck(g: Game, f: Foe, hit: Hit): void {
   if (hit.far || hit.quiet || f.hp <= 0) return;
   const h = g.hero, d = hypot(h.x - f.x, h.y - f.y), a = Math.atan2(f.y - h.y, f.x - h.x);
   if (hit.skill && g.flag('v.snatch') && d > 62) {
-    if (movable(f)) step(f, a + Math.PI, Math.min(520, (d - 25) * 7));
+    if (movable(f)) driveFoe(f, a + Math.PI, Math.min(520, (d - 25) * 7));
     else f.mark = Math.max(f.mark, 3);
   }
   if (hit.basic) {
@@ -87,13 +87,13 @@ export function struck(g: Game, f: Foe, hit: Hit): void {
     if (!movable(f)) return;
     if (hit.step === 1 && g.flag('v.hook')) {
       const x = h.x + Math.cos(dir) * 32 - f.x, y = h.y + Math.sin(dir) * 32 - f.y;
-      step(f, Math.atan2(y, x), Math.min(500, hypot(x, y) * 7.5));
+      driveFoe(f, Math.atan2(y, x), Math.min(500, hypot(x, y) * 7.5));
     }
-    if (g.flag('v.harpoon') && d >= 44) step(f, a + Math.PI, (d - 23) * 7);
-    if (hit.step === 2 && g.flag('v.spit')) step(f, dir, 355);
-    if (hit.step === 2 && g.flag('v.toss')) { step(f, hit.scatter ? Math.atan2(f.y - hit.scatter.y, f.x - hit.scatter.x) : hit.drive ?? a, 465); f.cds.toss = 0.36; }
+    if (g.flag('v.harpoon') && d >= 44) driveFoe(f, a + Math.PI, (d - 23) * 7);
+    if (hit.step === 2 && g.flag('v.spit')) driveFoe(f, dir, 355);
+    if (hit.step === 2 && g.flag('v.toss')) { driveFoe(f, hit.scatter ? Math.atan2(f.y - hit.scatter.y, f.x - hit.scatter.x) : hit.drive ?? a, 465); f.cds.toss = 0.36; }
     if (hit.step === 0 && g.flag('v.batter') && (g.lastIntent.mx || g.lastIntent.my)) {
-      step(f, dir + (Math.sin(a - dir) < 0 ? -1.32 : 1.32), 390);
+      driveFoe(f, dir + (Math.sin(a - dir) < 0 ? -1.32 : 1.32), 390);
     }
   }
   if (movable(f) && (hit.pin || g.flag('v.wallop')) && !(f.cds.impactLock > 0)) {

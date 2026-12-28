@@ -1,6 +1,6 @@
 import { movable } from './weapon-tech';
 import { behead, runOn, till } from './earth';
-import { solid } from './alchemy';
+import { solid, freeFraction } from './alchemy';
 import { mothAt } from './rites';
 import { knell } from './chimes';
 import { hurl, RECALL } from './javelins';
@@ -9,7 +9,7 @@ import { armShot } from './ballistics';
 // 装備の特殊効果と固有装備は、その技の値（Params）を書き換えて動きを変える。
 import type { Game } from './game';
 import { FLURRY_STEP, WHIRL_STEP } from './handling';
-import type { Family, Foe, Hit, Power, Shot, Wound } from './types';
+import type { Family, Foe, Hit, Patch, Power, Shot, Wound } from './types';
 import { arc, circle, line, ring, strike, stagger } from './combat';
 import { hypot } from '../core/math';
 
@@ -29,10 +29,8 @@ export interface Params {
   pierce: number; ret: boolean;
   /** 狙った所に仕掛け、敵が踏んだら放つ。 */
   trap: boolean;
-  /** 倒した敵が爆ぜる強さ。 */
-  burst: number;
   pull: number; push: number; crit: number; leech: number; poise: number;
-  burn: number; bleed: number; rot: number; slow: number; root: number;
+  burn: number; bleed: number; rot: number; root: number;
   /** 飛ぶ物が敵を追う強さ。 */
   home: number;
   f: Set<string>;
@@ -75,19 +73,13 @@ export function hitOf(c: Cast, mult: number, o: Partial<Hit> = {}): Hit {
   if (P.burn || o.burn) h.burn = w * ((o.burn ?? 0) + P.burn);
   if (P.bleed || o.bleed) h.bleed = w * ((o.bleed ?? 0) + P.bleed);
   if (P.rot || o.rot) h.rot = w * ((o.rot ?? 0) + P.rot);
-  if (P.slow || o.slow) h.slow = (o.slow ?? 0) + P.slow;
+  if (o.slow) h.slow = o.slow;
   if (o.mark) h.mark = o.mark;
   if (P.root || o.root) h.root = (o.root ?? 0) + P.root;
   if (o.oil) h.oil = o.oil;
   if (o.far) h.far = true;
   if (P.pull) { const { x, y } = c; h.onHit = (gg, f) => { if (movable(f)) { const a = Math.atan2(y - f.y, x - f.x); f.vx = Math.cos(a) * P.pull; f.vy = Math.sin(a) * P.pull; } o.onHit?.(gg, f, 0); }; } else if (o.onHit) h.onHit = o.onHit;
-  if (P.burst > 0) h.onKill = (gg, f) => { o.onKill?.(gg, f); burstAt(gg, f, w * P.burst, P.type, c.id); };
-  else if (o.onKill) h.onKill = o.onKill;
   return h;
-}
-function burstAt(g: Game, f: Foe, dmg: number, type: Wound, skill: string): void {
-  const { x, y } = f;
-  g.after(0.09, () => { g.fx({ k: 'burst', x, y, r: 46, type }); strike(g, circle(x, y, 46), { dmg, type, far: true, skill, push: 90, poise: 14 }); });
 }
 interface ShotOpts { r?: number; life: number; look: string; onTick?: Shot['onTick'] }
 function fly(c: Cast, dir: number, speed: number, hit: Hit, o: ShotOpts): Shot {
@@ -435,23 +427,27 @@ const LIST: Skill[] = [
     cast(c) {
       const { g, P } = c, carry = P.f.has('carry') && !c.repeat;
       if (carry) g.patches = g.patches.filter(p => !p.tide || p.tide.a !== undefined);
-      const make = (x: number, y: number, r: number, gen: number) => {
+      const make = (x: number, y: number, r: number, gen: number): Patch => {
         const h = hitOf(c, 0.55, { rot: 0.35, slow: 0.7, poise: 4, push: 0, stop: 0 });
-        const k0 = h.onKill;
         h.onKill = (gg, f) => {
-          k0?.(gg, f);
           if (gen < 3 && gg.patches.length < 26) make(f.x, f.y, r * 0.8, gen + 1);
         };
         const tide = carry && !gen ? { dx: x - g.hero.x, dy: y - g.hero.y, placed: P.trap, travel: 0 } : undefined;
-        g.patch('rot', x, y, r, 6 * P.dur, h, 0.5, false, tide);
+        return g.patch('rot', x, y, r, 6 * P.dur, h, 0.5, false, tide);
       };
-      const x = carry && !P.trap ? g.hero.x : c.ax, y = carry && !P.trap ? g.hero.y : c.ay;
-      g.fx({ k: 'mire', art: 'mireBurst', x, y, r: 60 * P.area });
-      make(x, y, 60 * P.area, 0);
-      for (let i = 0; i < P.n; i++) {
-        const a = c.dir + Math.PI / 2 + (i / P.n) * 6.283, d = 70 * P.area;
-        make(x + Math.cos(a) * d, y + Math.sin(a) * d, 60 * P.area, 0);
+      const x = carry && !P.trap ? g.hero.x : c.ax, y = carry && !P.trap ? g.hero.y : c.ay, r = 60 * P.area;
+      g.fx({ k: 'mire', art: 'mireBurst', x, y, r });
+      const center = make(x, y, r, 0);
+      if (!P.f.has('mandibles')) return;
+      const sides: Patch[] = [];
+      for (const sign of [1, -1]) {
+        const dx = -Math.sin(c.dir) * sign * 70 * P.area, dy = Math.cos(c.dir) * sign * 70 * P.area;
+        const k = freeFraction(g, x, y, dx, dy);
+        if (k < 0.55) continue;
+        const side = make(x + dx * k, y + dy * k, r, 0);
+        if (side !== center && !sides.includes(side)) sides.push(side);
       }
+      if (!c.repeat) g.relics.alchemy.shell(g, center, sides, hitOf(c, 1.85, { poise: 26, push: 0, stop: 0 }));
     } }),
   S({ id: 'bones', name: '骨の輪', fam: 'taint', desc: '骨の刃をまわりへ放つ。命中のたび体力が少し回復する。', cost: 18, cd: 1, wind: 0.12, end: 0.36, pose: 'bones', tags: ['shot', 'self'], type: 'taint', mult: 1.05, init: { pierce: 1, leech: 0.02 },
     cast(c) {
@@ -552,5 +548,5 @@ export function hastenSkills(g: Game, seconds: number): void {
 }
 export { stagger };
 export function baseParams(s: Skill): Params {
-  return { dmg: 1, area: 1, n: 0, dur: 1, cost: s.cost, hp: s.hp ?? 0, cd: s.cd, wind: 1, type: s.type, echo: 0, ring: 0, pierce: 0, ret: false, trap: false, burst: 0, pull: 0, push: 1, crit: 0, leech: 0, poise: 1, burn: 0, bleed: 0, rot: 0, slow: 0, root: 0, home: 0, ...s.init, f: new Set() };
+  return { dmg: 1, area: 1, n: 0, dur: 1, cost: s.cost, hp: s.hp ?? 0, cd: s.cd, wind: 1, type: s.type, echo: 0, ring: 0, pierce: 0, ret: false, trap: false, pull: 0, push: 1, crit: 0, leech: 0, poise: 1, burn: 0, bleed: 0, rot: 0, root: 0, home: 0, ...s.init, f: new Set() };
 }

@@ -132,3 +132,93 @@ test('設置の手甲を着けると、罠が起点になる。回避するま�
   run(g, 15, { my: -1, dodge: true });
   expect(p.y).toBeLessThan(1990);
 });
+
+test('穢れ沼の両端は、踏んだ側から一度だけかき寄せる。踏まずに待っても敵が乗っても開かない', () => {
+  const g = heirloom('sword', 'broodshell'), a = g.relics.alchemy;
+  const lower = foe(g, 'zombie', 106, 56, still), upper = foe(g, 'zombie', 106, -62, still);
+  run(g, 71, cast(106));
+  expect(a.mandibles.length).toBe(2);
+  expect(a.mandibles.every(q => q.ready && q.phase < 0)).toBe(true);
+  const jaw = a.mandibles.find(q => q.y > 2048)!;
+  g.hero.x = 2154; g.hero.y = 2118;
+  run(g, 29);
+  expect(lower.y).toBeLessThan(2075);
+  expect(upper.y).toBe(1986);
+  expect(jaw.seen).toEqual(new Set([lower.id]));
+  expect(a.mandibles.length).toBe(1);
+  run(g, 76, { my: -1 });
+  run(g, 26);
+  expect(upper.y).toBeGreaterThan(2022);
+  expect(a.mandibles.length).toBe(0);
+  run(g, 88, { my: 1 });
+  expect(g.takeFx().filter(e => e.k === 'jawsnap')).toHaveLength(2);
+});
+
+test('殻の向きは罠を踏んだ相手で決まる。回避で流れる途中では作動しない', () => {
+  const g = heirloom('sword', 'broodshell', 'bogheart'), a = g.relics.alchemy;
+  wear(g, 'gauntlets', 'hands', { virtues: ['setpiece'] });
+  g.refresh();
+  foe(g, 'zombie', 180, -5, still);
+  run(g, 43, cast(180));
+  expect(a.mandibles.every(q => q.ready)).toBe(true);
+  expect(a.mandibles.map(q => q.x).sort()).toEqual([2158, 2298]);
+  run(g, 19, i => ({ dodge: i === 0, mx: -1 }));
+  expect(a.mandibles.every(q => !q.ready)).toBe(true);
+  run(g, 25);
+  expect(a.mandibles.every(q => q.ready && q.phase < 0)).toBe(true);
+  g.hero.x = a.mandibles[0].x; g.hero.y = a.mandibles[0].y;
+  run(g, 36);
+  expect(g.takeFx().filter(e => e.k === 'jawsnap')).toHaveLength(1);
+});
+
+test('片側が壁なら反対だけ。置き直しても重複せず、途中に壁ができたら止まる', () => {
+  const g = heirloom('sword', 'broodshell'), a = g.relics.alchemy;
+  g.zone.nav[g.zone.cellOf(2148, 2027)] = SOLID;
+  run(g, 211, cast(100));
+  expect(g.patches).toHaveLength(2);
+  expect(a.mandibles).toHaveLength(1);
+  const old = a.mandibles[0];
+  run(g, 26, cast(100));
+  expect(g.patches).toHaveLength(2);
+  expect(a.mandibles).toHaveLength(1);
+  expect(a.mandibles[0]).not.toBe(old);
+  g.hero.x = 2148; g.hero.y = 2118;
+  run(g, 3);
+  g.zone.nav[g.zone.cellOf(2148, 2074)] = SOLID;
+  run(g, 41);
+  expect(a.mandibles).toHaveLength(0);
+  const events = g.takeFx();
+  expect(events.filter(e => e.k === 'jawopen')).toHaveLength(1);
+  expect(events.filter(e => e.k === 'jawsnap')).toHaveLength(0);
+});
+
+test.each(['crow', 'wraith', 'harrow'])('殻は空中や霊に触れず、巨体は運ばない（%s）', kind => {
+  const g = heirloom('sword', 'broodshell'), a = g.relics.alchemy;
+  const f = foe(g, kind, 172, 43, still);
+  run(g, 28, cast(172));
+  const jaw = a.mandibles.find(q => q.y > 2048)!;
+  g.hero.x = jaw.x; g.hero.y = jaw.y;
+  const y = f.y;
+  for (let i = 0; i < 35; i++) { if (kind === 'crow') f.z = 21; run(g, 1); }
+  expect(jaw.seen.has(f.id)).toBe(kind === 'harrow');
+  expect(f.y).toBe(y);
+});
+
+
+test('エコーと、倒した敵から広がる沼は踏める殻を追加しない', () => {
+  const g = heirloom('sword', 'broodshell'), a = g.relics.alchemy;
+  wear(g, 'ring', 'ring1', { virtues: ['echo'] });
+  g.refresh(); g.buff('echo', 1); g.works.echoIndex = -1;
+  const f = foe(g, 'zombie', 160, 63, { hp: 1, still: true });
+  run(g, 17, cast(110));
+  const first = a.mandibles.slice();
+  expect(first.length).toBe(2);
+  run(g, 39, cast(110));
+  expect(g.takeFx().filter(e => e.k === 'mire')).toHaveLength(2);
+  expect(f.state).toBe('dead');
+  expect(g.patches.length).toBeGreaterThan(3);
+  expect(a.mandibles).toHaveLength(2);
+  expect(a.mandibles.every((q, i) => q === first[i])).toBe(true);
+  run(g, 380);
+  expect(a.mandibles).toHaveLength(0);
+});
