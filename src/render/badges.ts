@@ -1,12 +1,25 @@
 import type { Foe } from '../game/types';
 import { GIANTS } from '../game/giants';
 
-// カーソルで読める体の高さと、印や棒を置く高さを揃える。
+// 同じ姿が向きを変えるたびに印が上下すると、狙いをつけた所から外れてしまう。
+// 16方向の構えで中央に重なる兜、角、旗、振り上げた武器までを含め、姿ごとに余白を取る。
+const height:Readonly<Record<string,number>>={
+  zombie:37,skeleton:43,archer:44,wraith:54,deadknight:48,bloated:32,banner:55,hanged:52,horse:50,
+  dog:31,crow:23,cart:39,bell:42,worm:16,tree:59,beetle:14,armor:59,werewolf:45,eel:30,
+  gleaner:43,pavise:44,coal:43,climber:55,penitent:48,organ:58,rat:16,leech:20,stilt:60,
+  boglight:28,kite:44,hand:27,rootheart:61,boneflag:67,rammer:62,
+};
+// 飛び掛かる犬や垂れた鞭の上に、跳躍のための空白を常に取ると、後ろの個体の印に見える。
+// 張り出した得物は構えから振り終わりまで同じ位置を使い、歩行中には頭へ寄せる。
+const lowered: Readonly<Record<string,number>>={
+  dog:20,zombie:32,hanged:32,skeleton:36,archer:36,horse:36,armor:46,deadknight:37,
+  rammer:52,climber:45,leech:16,rootheart:55,
+};
+const named:Readonly<Record<string,number>>={twentieth:63,nolantern:53};
 export function crownHeight(f: Foe): number {
-  const h = GIANTS[f.kind]?.height ?? (f.hunt === 'nolantern' ? 53 : f.kind === 'boneflag' ? 55 : f.kind === 'rootheart' ? 45 :
-    f.kind === 'dog' || f.kind === 'beetle' ? 18 : f.r < 6 ? 14 :
-    f.kind === 'stilt' || f.kind === 'organ' ? 50 : 35);
-  return h * f.scale + f.z;
+  const h = (f.hunt ? named[f.hunt] : undefined) ?? GIANTS[f.kind]?.height ?? height[f.kind] ?? 35;
+  const low = f.state==='act'?undefined:lowered[f.kind];
+  return (low ?? h) * f.scale + f.z;
 }
 
 // 強敵の頭上と照準先に出る同じ小印。色を落としても、滴、足羽、角笛、二重の盾を輪郭で読めるようにする。

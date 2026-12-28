@@ -1343,6 +1343,10 @@ export class Renderer {
     // 密集した群れでは、強い者、次いで手前の者を優先する。小印を含む実際の占有範囲で重なりを調べる。
     const k = Math.max(1, Math.round(this.dpr)), size = BADGE_SIZE*k;
     const taken: Block[] = [];
+    const player=cam.toScreen(g.hero.x,g.hero.y,g.hero.z);
+    // 手前の弱い敵の表示で、主人公や奥で振りかぶった強敵の手元を覆わない。
+    const threats=g.foes.filter(f=>!f.hidden && f.rank!==3 && f.state==='act')
+      .map(f=>({f,feet:cam.toScreen(f.x,f.y,f.z),height:(crownHeight(f)-f.z-3)*cam.zoom}));
     const candidates = g.foes.filter(f => f.state !== 'dead' && !f.hidden && f.rank !== 3 && f.state !== 'sleep' && (f.hp < f.max || f.rank));
     for (const f of candidates.sort((a, b) => b.rank - a.rank || cam.flatY(b.x, b.y) - cam.flatY(a.x, a.y))) {
       const top = crownHeight(f), at = cam.toScreen(f.x, f.y, top);
@@ -1351,6 +1355,9 @@ export class Renderer {
       const w = GIANTS[f.kind] ? 42 : f.rank === 2 ? 30 : f.rank === 1 ? 22 : 16;
       const half = Math.max(w*q, f.traits.length*size)*0.5 + q;
       const bottom = at.y + 6*q, upper = at.y - q - (f.traits.length ? size : 3*q);
+      if (Math.abs(player.x-at.x)<half+8*cam.zoom && upper<player.y && bottom>player.y-32*cam.zoom && g.hero.dead<=0) continue;
+      if (threats.some(p=>p.f!==f && p.f.rank>=f.rank && Math.abs(p.feet.x-at.x)<half+p.f.r*cam.zoom &&
+          upper<p.feet.y && bottom>p.feet.y-p.height)) continue;
       if (taken.some(p => Math.abs(p.x-at.x)<p.half+half && upper<p.bottom && bottom>p.top)) continue;
       taken.push({ x:at.x, half, bottom, top:upper });
       bar(f.x, f.y, top, w, f.hp / f.max, f.rank ? '#d8953f' : '#c9553d', f.rank ? 3 : 2);

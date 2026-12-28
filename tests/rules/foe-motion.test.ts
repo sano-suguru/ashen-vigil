@@ -1,7 +1,9 @@
 import { expect, test } from 'vitest';
 import { FOES } from '../../src/game/foes';
 import { BOSS_ART, type BossPose } from '../../src/art/stack/boss';
-import { undeadFrames } from '../../src/art/figures';
+import { crownHeight } from '../../src/render/badges';
+import { shadeFigure } from '../../src/art/stack/kit';
+import { UNDEAD, undeadFrames } from '../../src/art/figures';
 import { arena, foe, run } from '../helpers/game';
 
 function wind(kind: string, id: string, range: number) {
@@ -96,5 +98,27 @@ test('人狼は予告した時刻と場所で着地する。空中で押され�
       expect(f.x).toBeCloseTo(mark.x, 0);
       expect(f.y).toBeCloseTo(mark.y, 0);
     }
+  }
+});
+
+test('手を振る死霊、旗、鎧の刃、坑夫のつるはしが、体力の棒を横切らない',()=>{
+  const g=arena();
+  for(const [kind,pose,frame] of [
+    ['wraith','beckon',3],['banner','walk',2],['armor','attack',1],['miner','attack',1],['tree','walk',0],['dog','walk',2],['dog','attack',1],
+    ['hammerer','forge',3],['bell','walk',1],
+  ] as const){
+    const f=foe(g,kind==='miner'?'armor':kind==='hammerer'?'deadknight':kind,91,2,{rank:2});
+    if(kind==='miner') f.hunt='twentieth';
+    if(kind==='hammerer') f.hunt='hammerer';
+    f.state=pose==='walk'?'chase':'act';f.pose=pose;
+    const m=UNDEAD[kind].model(pose,frame);
+    let high=0;
+    for(let j=0;j<16;j++){
+      const p=shadeFigure(m,j*Math.PI/8);
+      for(let y=0;y<p.height;y++)for(let x=Math.max(0,Math.floor(p.ax)-10);x<Math.min(p.width,p.ax+10);x++){
+        if(p.pixels[x+p.width*y]) high=Math.max(high,p.ay-y);
+      }
+    }
+    expect(crownHeight(f)-high*f.scale,kind).toBeGreaterThan(3.5);
   }
 });
