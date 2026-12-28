@@ -206,7 +206,7 @@ export const WINGS: Record<string, Wing> = {
     },
   },
   quarry: {
-    at: 'lip', stage: [1030, 2110, 232], width: 29, owner: '飯を落とす係', fell: '底に餌が落ちてこない。蟲は一度潜ると、しばらく地上で喘ぐ。',
+    at: 'lip', stage: [1030, 2110, 232], width: 29, owner: '飯を落とす係', fell: '底に餌が落ちてこない。蟲は一度潜ると、しばらく地上でもがく。',
     dig(w) { w.box(-63, 0, 287, 140); w.bay(-33, 61, 136); w.box(94, 97, 172, 338, -0.33); w.box(91, -61, 156, 181, 0.42); },
     set(w) {
       const { s, b } = w;

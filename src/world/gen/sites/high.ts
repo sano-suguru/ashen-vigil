@@ -72,7 +72,7 @@ export const QUARRY: SiteDef = {
     b.pack('rim', ['skeleton*4', 'climber*2'], { k0: 0.3 }); b.pack('rim', ['beetle*5'], { k0: 0.5 }); b.pack('crane', ['armor', 'coal'], { k0: 0.3 }); b.chest('crane', 1); b.pots('crane', 6);
     (['prop0', 'prop1', 'prop2'] as const).forEach((id, i) => {
       const s = b.stage(id); b.empty(id, 0.6); b.put('highhold', H.DERRICK, s.x, s.y - 44, i * 1.4, { tag: 'stone:' + id });
-      b.spot('break', { x: s.x, y: s.y + 8 }, ['吊り石を落とす', '橇の留め木を抜く', '崖の支えを折る'][i], { id, data: id, r: 36 });
+      b.spot('break', { x: s.x, y: s.y + 8 }, ['吊り石を落とす', 'そりの留め木を抜く', '崖の支えを折る'][i], { id, data: id, r: 36 });
       if (i === 0) {
         b.put('highset', HIGHSET.oretub, s.x + 106, s.y - 55, 0.4);
         b.put('highhold', H.BENCH, s.x - 126, s.y + 50, -1.1);

@@ -22,7 +22,7 @@ const abbey: Mech = {
     if (n === sounded(g) - 1) {
       if (n === 2) {
         openGate(g);
-        g.note('閘門の水が引いた。堂へ下りられる。', 'place');
+        g.note('水門の水が引いた。堂へ下りられる。', 'place');
       } else g.note('水が一段引いた。', 'info');
       return;
     }

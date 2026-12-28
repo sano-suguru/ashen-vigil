@@ -104,7 +104,7 @@ export const BELOW: Record<string, Mech> = {
     dead(g, f) {
       if (f.kind !== 'dog' || flag(g, 'stirred:howl')) return;
       traceScent(g, f);
-      g.note('犬の血の匂いを嗅ぎつけて、群れが寄ってくる。', 'warn');
+      g.note('犬の血の匂いに、群れが寄ってくる。', 'warn');
     },
     use(g, s) {
       if (s.id !== 'scraps') return;

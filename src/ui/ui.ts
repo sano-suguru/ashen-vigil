@@ -452,7 +452,7 @@ export class Ui {
     for (const it of visible) {
       const k = lord ? affinity(lord, basicType(it)) : 0;
       const bonus = k ? el('div', k > 0 ? 'up' : 'down', (k > 0 ? '+' : '−') + Math.round(Math.abs(k) * 100) + '%') : null;
-      const b = btn([itemIcon(it), el('span', 'nm', el('span', `rank${it.rank}`, fitsWish(it, g.wish) ? '◇ ' : '', it.lock ? '◆ ' : !it.seen ? '• ' : '', itemName(it)),
+      const b = btn([itemIcon(it), el('span', 'nm', el('span', `rank${it.rank}`, fitsWish(it, g.wish) ? '◇ ' : '', it.lock ? '◆ ' : !it.seen ? '◆ ' : '', itemName(it)),
         el('span', it.virtues.length ? 'small engraved' : 'small', details(it))),
         el('span', this.recycle.has(it.id) ? 'small down' : 'small', this.recycle.has(it.id) ? '分解' : 'Lv.' + it.level, bonus)],
         () => { this.pickItem = it; it.seen = true; this.confirmBreak = null; this.again(); this.resetCard(); }, it === pick ? 'sel' : '');

@@ -127,7 +127,7 @@ const inn: Mech = {
     } else {
       h.statuses.rot = 0; g.heal(g.stats.hp * 0.26);
       g.ward(g.stats.hp * 0.15, 14);
-      g.note('舌の奥が痺れた。胸が少し軽い。', 'info');
+      g.note('舌の奥がしびれた。胸が少し軽い。', 'info');
     }
   },
   tick(g) {

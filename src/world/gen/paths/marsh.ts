@@ -19,8 +19,8 @@ export const FENS: Record<string, Plan> = {
       s.set(m('eelpots'), s.at('c', -109, 21));
       s.rows('c', 'z', m('nets'), 4, 184, 119);
       s.set(m('stilthouse'), s.at('a', 128, -51));
-      s.action('haul', 'a', '沼の底から筌を揚げる', m('eelpots'));
-      s.action('empty', 'a', '筌をひっくり返す', m('eelpots'), { when: 'landed' });
+      s.action('haul', 'a', '沼の底から魚かごを揚げる', m('eelpots'));
+      s.action('empty', 'a', '魚かごをひっくり返す', m('eelpots'), { when: 'landed' });
       s.set(m('sunkboat'), s.at('z', 119, 46));
       s.set(m('boathouse'), s.at('d', -76, -92));
       s.earth('c', G_SWAMP);
@@ -128,7 +128,7 @@ export const FENS: Record<string, Plan> = {
     spare: ['a', 'c', 'z', 'y'],
     set(s) {
       s.action('taper', 'a', '長い蝋燭に火を移す', m('waxstump'), { again: true, unless: 'melt' });
-      s.action('mould', 'z', '蝋で固めた鎖を炙る', city('waxfield'), { again: true, unless: 'melt' });
+      s.action('mould', 'z', '蝋で固めた鎖を火にかざす', city('waxfield'), { again: true, unless: 'melt' });
       s.rows('z', 'y', m('waxstump'), 8, 114, 140);
       s.set(remnant('taper'), s.at('c', 72, -83));
       s.light(s.at('c', 71, -50), 149);

@@ -22,7 +22,7 @@ const ROADS: Record<string, readonly Passage[]> = {
     { lead: 'deadknight', party: ['banner', 'archer', 'skeleton'], sign: '柄に黒い布を巻いた剣が、道の左右に立っている。', find: ['retort', 'giant', 'gale', 'second', 'drummer'], mat: 'iron' },
   ],
   marsh: [
-    { lead: 'stilt', party: ['leech', 'leech', 'leech', 'boglight'], sign: '水際に長い趾の跡。泥に突き刺さったままの兜。', find: ['stake', 'spit', 'drill', 'slip', 'razor'], mat: 'iron' },
+    { lead: 'stilt', party: ['leech', 'leech', 'leech', 'boglight'], sign: '水際に三本指の長い足跡。泥に突き刺さったままの兜。', find: ['stake', 'spit', 'drill', 'slip', 'razor'], mat: 'iron' },
     { lead: 'hanged', party: ['wraith', 'boglight', 'hanged'], sign: '枝から濡れた縄が垂れる。土の上に似た形の筋が続く。', find: ['hook', 'harpoon', 'molt', 'rearguard', 'setpiece'], mat: 'wood' },
     { lead: 'bloated', party: ['worm', 'leech', 'leech', 'leech'], sign: '泡の帯が水辺を離れ、道に伸びている。', find: ['blight', 'contagion', 'ferry', 'bloom', 'butcher'], mat: 'dust' },
     { lead: 'werewolf', party: ['dog', 'dog', 'dog'], sign: '犬の足跡に、ひとの踵が混じる。', find: ['bite', 'hound', 'pursuit', 'butt', 'stray'], mat: 'wood', at: ['marsh', 'wolfden', 'tree', 'snarewood', 'watchpost', 'charcoaltown'] },

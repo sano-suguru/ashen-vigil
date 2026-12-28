@@ -14,7 +14,7 @@ export function quiver(g: Game, P: Params): { n: number; max: number } {
   return { n: Math.min(n, max), max };
 }
 
-/** 通常攻撃の「投擲」でも同じ槍として扱う。寿命だけが短い。 */
+/** 通常攻撃の「ジャベリン」でも同じ槍として扱う。寿命だけが短い。 */
 export function plant(g: Game, s: Shot): void {
   if (g.hero.dead > 0) return;
   const dir = Math.atan2(s.vy, s.vx);

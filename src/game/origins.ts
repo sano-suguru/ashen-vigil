@@ -42,7 +42,7 @@ export const ORIGINS: Record<OriginId, Origin> = {
     past: '埋めた棺の鍵を腰に提げている。最後の一本は、どの錠にも合わなかった。',
     gear: [['mace', 'weapon'], ['boots', 'feet']], skills: ['crush', 'raise'], look: 3,
     traces: {
-      'gallows-pit': '縁に古い仕事道具がある。棺の外へ鈴を吊す、短い真鍮の棒。',
+      'gallows-pit': '縁に古い仕事道具がある。棺の外へ鈴を吊す、短い黄銅の棒。',
       'marsh-graves': '石を押すと、泥の下で鈴が鳴る。隣の墓、その隣の墓でも。',
       'high-pyre': '灰の中に鉄の箱がある。最後の鍵が回る。中には、紐を切った鈴が詰まっていた。',
     },

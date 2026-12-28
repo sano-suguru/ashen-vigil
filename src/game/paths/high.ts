@@ -86,7 +86,7 @@ export const HEIGHTS: Record<string, Mech> = {
         s.vx = v * Math.cos(q); s.vy = v * Math.sin(q);
       }
       if (!at(g, 'c', 779)) return;
-      if (!g.mechState.wind) { g.mechState.wind = 1; g.note('横風が矢を攫う。石垣の裏で旗が垂れている。', 'place'); }
+      if (!g.mechState.wind) { g.mechState.wind = 1; g.note('横風が矢をさらう。石垣の裏で旗が垂れている。', 'place'); }
       if (t % 7 === 0) {
         const p = forward(g.hero, d, -210, g.tick * 39 % 340 - 170);
         g.fx({ k: 'gust', ...p, a: d, r: 383 });

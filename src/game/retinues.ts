@@ -32,7 +32,7 @@ const crews = {
   lost: { name: '死霊', hint: '壁を抜けて来る。聖灯の下へ戻れ。', mix: [['wraith', 1], ['zombie', 2]], size: 0.74, min: 6 },
   holes: { name: '墓蟲', hint: '道を外れて土が動く。灯の近くで待ち受けろ。', mix: [['worm', 1], ['beetle', 2]], size: 0.79, min: 10 },
   foundry: { name: '火掻き', hint: '火掻きを倒せば、そばの火も消える。', mix: [['coal', 1], ['skeleton', 2]], size: 0.68, land: 'high' },
-  choir: { name: '悔悛者', hint: 'ひざまずいて周囲を守る。祈る者から崩せ。', mix: [['penitent', 1], ['hand', 3]], size: 0.81, land: 'city' },
+  choir: { name: '苦行僧', hint: 'ひざまずいて周囲を守る。祈る者から崩せ。', mix: [['penitent', 1], ['hand', 3]], size: 0.81, land: 'city' },
   skitter: { name: '骸喰い虫', hint: '骸喰い虫の背は刃を弾く。打ち砕け。', mix: [['beetle', 1]], size: 1.38, min: 6 },
 } satisfies Record<string, Company>;
 

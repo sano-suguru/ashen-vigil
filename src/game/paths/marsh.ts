@@ -25,14 +25,14 @@ export const MARSHES: Record<string, Mech> = {
         return;
       }
       if (s.id !== 'haul') return;
-      g.note('筌が寄ってくる。中で何かが暴れている。', 'place');
+      g.note('魚かごが寄ってくる。中で何かが暴れている。', 'place');
       moving(g, mark(g, 'z'), s, ['marshset', MARSHSET.eelpots], 173, (p, d) => {
         for (const f of near(g, p, 232)) if (f.kind === 'leech' || f.kind === 'worm' || f.kind === 'bloated') lure(g, f, p, 2.5, true);
         if (g.tick % 27 === 0) g.fx({ k: 'splash', x: p.x, y: p.y, a: d, r: 22 });
       }, () => {
         done(g, 'landed');
         g.fx({ k: 'gateopen', x: s.x, y: s.y });
-        g.note('岸で筌が横倒しになった。', 'place');
+        g.note('岸で魚かごが横倒しになった。', 'place');
       }, Math.PI / 2);
     },
   },

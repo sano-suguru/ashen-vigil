@@ -245,7 +245,7 @@ export function wildFoes(): Record<string, FoeDef> {
           yield 0.87;
         } },
       ] },
-    penitent: { name: '悔悛者', hp: 98, dmg: 18, speed: 49, r: 9, poise: 53, near: 53, ai: 'support', sound: 'armor', weak: { taint: 0.24, blunt: 0.14 },
+    penitent: { name: '苦行僧', hp: 98, dmg: 18, speed: 49, r: 9, poise: 53, near: 53, ai: 'support', sound: 'armor', weak: { taint: 0.24, blunt: 0.14 },
       onUpdate(g, f) {
         if (f.state !== 'act' || !(f.cds.vow > 0) || f.cds.vowTick > 0) return;
         f.cds.vowTick = 0.12;

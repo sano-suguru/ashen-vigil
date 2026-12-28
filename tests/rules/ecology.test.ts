@@ -145,7 +145,7 @@ test('迷い火の危険な足跡は、留まれば一か所、走れば三か�
   }
 });
 
-test('悔悛者は輪の中の味方だけを守り、本人を崩せば味方にもすぐ傷が通る', () => {
+test('苦行僧は輪の中の味方だけを守り、本人を崩せば味方にもすぐ傷が通る', () => {
   const g = arena(), f = foe(g, 'penitent', 144), a = foe(g, 'armor', 132, 40, { still: true }), b = foe(g, 'armor', 273, 0, { still: true });
   begin(g, f, 'penance'); run(g, 54);
   expect(a.cds.shelter).toBeGreaterThan(0); expect(b.cds.shelter).toBeUndefined();

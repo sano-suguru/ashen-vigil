@@ -67,7 +67,7 @@ export const PAIRS: readonly Pair[] = [
   join('tally', 'miniature', '六体目を倒したら、大きな相手に的を絞って、次の技を使う。'),
   join('quack', 'sentry', '薬を飲んで煙の中に留まる。追手が足を鈍らせた隙に足場を固める。'),
   join('nightwatch', 'double', '薬の後は、分身に気を取られた相手の背へ回って打つ。'),
-  join('slip', 'harpoon', '泥に取られたら敵の脇をすり抜ける。遅れた相手だけを銛で引き抜く。'),
+  join('slip', 'harpoon', '泥に取られたら敵の脇をすり抜ける。遅れた相手だけを槍の返しで引き抜く。'),
   join('rewind', 'bellrope', '技で付けた輪から回避で出て、もう一度回避して斬り戻り、輪を踏む。'),
   join('molt', 'caltrops', '燃やされたら敵を引きつけて回避する。鉄菱を踏む相手に抜け殻ごと火を押し付ける。'),
   join('watcher', 'setpiece', '足を止めるには近づく必要がある。先に退路へ技を仕掛けてから探る。'),

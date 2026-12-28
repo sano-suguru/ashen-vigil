@@ -10,15 +10,25 @@ import * as HZ from '../../src/render/hazards';
 afterAll(clearCels);
 /** 塗られた画素の数。 */
 const inked = (s: Sheet): number => { let n = 0; for (const v of s.px) if (v) n++; return n; };
-function blank(name: string, k: Strike, r: number): string[] {
+function blank(name: string, k: Strike, r: number, angle = 0.4): string[] {
   const out: string[] = [];
   for (let f = 0; f < k.n; f++) {
     let n = 0;
-    for (const draw of [k.ground, k.air]) if (draw) { const s = new Sheet(0.4, k.reach(r), k.up, k.down ?? 0); draw(s, f, r, 1); n += inked(s); }
+    for (const draw of [k.ground, k.air]) if (draw) { const s = new Sheet(angle, k.reach(r), k.up, k.down ?? 0); draw(s, f, r, 1); n += inked(s); }
     if (n < 6) out.push(`${name} ${f}`);
   }
   return out;
 }
+test('踏み込み斬りと返し刃は、狭い間合いで斜めに向けても最後の刃先まで残る', () => {
+  for (const id of ['lunge', 'riposte']) {
+    const strike = STRIKES[id];
+    const bad: string[] = [];
+    for (const r of id === 'lunge' ? [30,34,38,46,50,60,72,84,96] : [22]) {
+      for (let i = 0; i < strike.turn; i++) bad.push(...blank(`${id}/${r}/${i}`,strike,r,i*Math.PI*2/strike.turn));
+    }
+    expect(bad).toEqual([]);
+  }
+});
 test('技と当たりと得物の振りは、どのコマにも絵がある', () => {
   const bad = [...Object.entries({ ...STRIKES, ...BOONS }).flatMap(([id, k]) => blank(id, k, 60)), ...Object.entries(SWINGS).flatMap(([id, l]) => l.flatMap((k, i) => blank(`${id}/${i}`, k, 48)))];
   expect(bad).toEqual([]);
