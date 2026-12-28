@@ -3,9 +3,10 @@ import { TESTIMONIES, type Testimony } from '../../world/land/testimony';
 import { MID_LETTERS } from './mid-letters';
 import { DEEP_LETTERS } from './deep-letters';
 import { FARM_LETTERS } from './farm-letters';
+import { MARSH_LETTERS } from './marsh-letters';
 import type { Carve } from './letters';
 
-const CARVE: Record<Testimony, Carve> = { ...FARM_LETTERS, ...DEEP_LETTERS, ...MID_LETTERS };
+const CARVE: Record<Testimony, Carve> = { ...MARSH_LETTERS, ...FARM_LETTERS, ...DEEP_LETTERS, ...MID_LETTERS };
 
 export function carvedNote(variant: number): VoxelModel {
   const m = new VoxelModel(32, 24, 28);
