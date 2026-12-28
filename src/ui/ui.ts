@@ -36,7 +36,7 @@ import { BOSS_TAINT, buryBoss, bindBoss, affordable, posts, nextRite, settleName
 import { fitsWish, huntClues } from '../game/leads';
 import { sought, study } from './search';
 import { refit } from './refit';
-import { familyMenu, bagPages, rack, details, replaced, returns, checkScrap, compareCopies } from './inventory';
+import { familyMenu, bagPages, newFinds, rack, details, replaced, returns, checkScrap, compareCopies } from './inventory';
 import { inscription, journal, owner, seal } from './journal';
 import { NOTES, REMAINS } from '../game/story';
 import { QUIET } from '../game/awaken';
@@ -389,10 +389,27 @@ export class Ui {
     this.page = page;
     this.show('book', '', (body) => {
       const g = this.g!, k = this.host.settings.keys;
-      body.append(el('div', 'tabs', ...PAGES.map(([id, name, a]) => btn([name, a ? el('span', 'kbd', keyName(k[a])) : null], () => this.book(id), id === this.page ? 'sel' : ''))));
+      const tabs = el('div', 'tabs', ...PAGES.map(([id, name, a]) => btn([name, a ? el('span', 'kbd', keyName(k[a])) : null], () => this.book(id), id === this.page ? 'sel' : '')));
+      if (this.page === 'gear') {
+        const n = g.items.filter(it => !it.seen).length;
+        if (n) tabs.append(btn(`拾い物　全部位 ${n}`, () => this.finds(g), 'finds gold'));
+      }
+      body.append(tabs);
       const box = el('div', `page ${this.page}`); body.append(box);
       if (this.page === 'gear') this.gearPage(g, box); else if (this.page === 'skills') this.skillPage(g, box); else if (this.page === 'talents') this.talentPage(g, box); else if (this.page === 'map') this.mapPage(g, box); else journal(g, box);
     });
+  }
+  private finds(g: Game): void {
+    this.confirmBreak = null;
+    this.show('book', '拾い物', b => {
+      const box = el('div', 'page two'); b.append(box);
+      newFinds(g, box, (it, slot) => {
+        this.pickSlot = slot; this.filters = []; this.weaponKind = ''; this.order = 'new';
+        this.compareWithWorn(it);
+      }, it => {
+        this.recycle.delete(it.id); it.lock = true; this.host.sound('select');
+      }, () => this.book('gear'));
+    }, { back: 'gear' });
   }
   private search(g: Game, it: Item | null): void {
     this.confirmBreak = null;

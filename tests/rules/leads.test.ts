@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
-import { PAIRS, fitsWish, huntClues, leads, sources, target } from '../../src/game/leads';
+import { PAIRS, discoveries, fitsWish, huntClues, leads, sources, target } from '../../src/game/leads';
 import { BASES, makeItem } from '../../src/game/gear';
 import { VIRTUE_IDS, compatible, virtuesFor } from '../../src/game/properties';
 import { Rng } from '../../src/core/rng';
@@ -88,4 +88,40 @@ test('地図の入口では、探す細工を落としやすく、実際にそ�
   g.flags['slain:headsman'] = 1; expect(huntClues(g, 'gallows')).toEqual([]);
   delete g.flags['slain:headsman'];
   expect(huntClues(g, 'gallows')).toEqual([{ effect: 'butcher', kind: 'headsman' }]);
+});
+
+test('一点で成立する例だけを勧める。外す弓の細工や、既に組めた細工は含めない', () => {
+  const g = arena();
+  wear(g, 'bow', 'weapon', { virtues: ['bank', 'plunge'] });
+  wear(g, 'mail', 'body', { virtues: ['spines'] });
+  const put = (base: string, ...virtues: string[]) => {
+    const it = { ...makeItem(g.rng, { base, rank: 2, level: 3 }), virtues };
+    g.addItem(it);
+    return it;
+  };
+  const fork = put('bow', 'fork'), first = put('helm', 'bounty'), pair = put('bow', 'bank', 'fork');
+  const already = put('bow', 'drill', 'fan'); already.seen = true;
+  g.wish = { family: 'bow', id: 'fork', pair: 'bank' };
+  const items = discoveries(g);
+  expect(items.map(d => d.it.id)).toEqual([pair.id, first.id, fork.id]);
+  expect(items[0]).toMatchObject({ slot: 'weapon', sought: true, pair: { lhs: 'bank', rhs: 'fork' } });
+  expect(items[1]).toMatchObject({ slot: 'head', sought: false, pair: { lhs: 'plunge', rhs: 'bounty' } });
+  expect(items[2].pair).toBeUndefined();
+  expect(g.items.filter(q => q.seen)).toEqual([already]);
+  wear(g, 'charm', 'amulet', { virtues: ['bounty'] });
+  expect(discoveries(g).some(d => d.it === first && d.pair)).toBe(false);
+});
+
+test('六体斬りが残る方の指で比べる。並の細工と三つ付きも値やレベルで埋もれない', () => {
+  const g = arena(), tally = wear(g, 'ring', 'ring1', { virtues: ['tally'] });
+  const left = wear(g, 'ring', 'ring2', { virtues: ['echo'] });
+  const ring = { ...makeItem(g.rng, { base: 'ring', rank: 0, level: 1 }), virtues: ['miniature'] };
+  const bow = { ...makeItem(g.rng, { base: 'bow', rank: 2, level: 25 }), virtues: ['bank', 'fork', 'salvo'] };
+  g.addItem(ring); g.addItem(bow);
+  const [a, b] = discoveries(g);
+  expect(a.rare).toBe(true);
+  expect(b).toMatchObject({ it: ring, slot: 'ring2', pair: { lhs: 'tally', rhs: 'miniature' }, rare: true });
+  expect(g.gear).toMatchObject({ ring1: tally, ring2: left });
+  g.gear.ring1 = left; g.gear.ring2 = tally;
+  expect(discoveries(g)[1].slot).toEqual('ring1');
 });

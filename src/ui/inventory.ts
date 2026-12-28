@@ -1,4 +1,5 @@
-import type { Item } from '../game/types';
+import type { Item, SlotName } from '../game/types';
+import { discoveries } from '../game/leads';
 import type { Game } from '../game/game';
 import { FAMILY_NAMES } from '../game/types';
 import { TAINTS } from '../game/taints';
@@ -150,4 +151,61 @@ export function rack(g: Game, state: Rack, current: Item | null, choose: (it: It
     btn([itemIcon(it), el('span', 'nm', el('span', `rank${it.rank}`, itemName(it)), el('span', 'small', details(it))), el('span', 'small', `Lv.${it.level}`)],
       () => choose(it), it === picked ? 'sel' : ''))), bagPages(state.page, count, jump));
   return { list, picked };
+}
+
+/** 画面を開く・部位を絞るだけでは確認済みにしない。保護や比較のあとも、手を付けていない品は残る。 */
+export function newFinds(g: Game, box: HTMLElement, compare: (it: Item, slot: SlotName) => void,
+                         protect: (it: Item) => void, done: () => void): void {
+  const all = discoveries(g);
+  const tabs = [
+    { label: 'すべて', list: all, note: '全部位の未確認品。拾った順に、新しいものから。' },
+    { label: '連携', list: all.filter(d => d.pair), note: '今の装備を一点替えると、新たに組める細工の例。' },
+    { label: '掘り出し物', list: all.filter(d => d.rare), note: '細工のある並と、三つの細工が付いた逸品。' },
+    { label: '固有', list: all.filter(d => d.it.unique), note: '同じ固有品でも、細工が違うことがある。' },
+  ];
+  if (g.wish) tabs.push({ label: '◇', list: all.filter(d => d.sought), note: '地図や袋から手掛かりを追っている品。' });
+  const col = el('div', 'mid'), goods = el('div', 'goods list scroll'), card = el('div', 'scroll cards');
+  box.append(col, card);
+  let tab = tabs[0], index = 0;
+  const size = 8;
+  function draw(): void {
+    if (!all.some(d => !d.it.seen)) { done(); return; }
+    const list = tab.list.filter(d => !d.it.seen);
+    if (!list.length) { tab = tabs[0]; index = 0; draw(); return; }
+    index = Math.min(index, list.length - 1);
+    const { it, slot, pair } = list[index], now = g.gear[slot];
+    const top = goods.scrollTop, page = Math.floor(index / size);
+    const focus = (i: number) => { index = i; draw(); goods.querySelector('.sel')?.scrollIntoView({ block: 'nearest' }); };
+    const filters = el('div', 'sort');
+    for (const t of tabs) {
+      const n = t.list.filter(d => !d.it.seen).length;
+      filters.append(btn(t.label + ' ' + n, () => { tab = t; focus(0); }, t === tab ? 'chip sel' : 'chip', !n));
+    }
+    goods.replaceChildren(...list.slice(page * size, (page + 1) * size).map(({ it: q, sought, pair: link }, i) =>
+      btn([itemIcon(q), el('span', 'nm', el('span', 'rank' + q.rank, sought ? '◇ ' : '', itemName(q)),
+        el('span', q.virtues.length ? 'small engraved' : 'small', details(q))),
+        el('span', 'small', link ? el('div', 'gold', '連携') : null, 'Lv.' + q.level)], () => focus(page * size + i), it === q ? 'sel' : '')));
+    col.replaceChildren(filters, el('div', 'small', tab.note), goods);
+    const pages = bagPages(page, Math.ceil(list.length / size), i => focus(i * size));
+    if (pages) col.append(pages);
+    goods.scrollTop = top;
+    const read = () => { it.seen = true; focus(index); };
+    const compareInBag = () => { it.seen = true; compare(it, slot); };
+    card.replaceChildren(el('div', 'acts',
+      btn('装備欄で比べる', compareInBag, 'main'),
+      btn('保護して次へ', () => { protect(it); read(); }),
+      btn('確認して次へ', read)));
+    if (pair) {
+      const name = (id: string) => VIRTUES[id].label;
+      const from = it.virtues.includes(pair.lhs) ? pair.rhs : pair.lhs;
+      const source = it.virtues.includes(from) ? 'この一品で' : '装備中の細工と';
+      card.append(el('div', 'small gold', source + '　' + name(pair.lhs) + ' ＋ ' + name(pair.rhs)),
+        el('div', 'small', pair.use));
+    }
+    const which = slot === 'ring1' ? '左手の' : slot === 'ring2' ? '右手の' : '';
+    if (now) card.append(el('div', 'small', which + itemName(now) + ' と比較'));
+    card.append(itemCard(it, now, g));
+    card.scrollTop = 0;
+  }
+  draw();
 }

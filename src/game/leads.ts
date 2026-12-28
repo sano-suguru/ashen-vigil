@@ -1,8 +1,8 @@
 // 戦利品を見て次の獲物を選ぶ時の手掛かり。組み合わせ自体にボーナスは設けない。
 import type { Game } from './game';
-import type { Item, Family } from './types';
+import type { Item, Family, SlotName } from './types';
 import { VIRTUES, compatible } from './properties';
-import { BASES, familyOf } from './gear';
+import { BASES, familyOf, overlaps, slotFor } from './gear';
 import { GIFTS, REGIONAL, TROPHY, spoils } from './rewards';
 import { WORLD } from './places';
 
@@ -129,4 +129,39 @@ export function huntClues(g: Game, to: string): { effect: string; kind: string }
     if (kind) clues.push({ effect, kind });
   }
   return clues;
+}
+
+interface Find {
+  it: Item;
+  slot: SlotName;
+  sought: boolean;
+  rare: boolean;
+  pair?: Pair;
+}
+
+/** 袋の中で替えたつもりで見せる。外れる指輪の細工や、今も両方ある組み合わせは勧めない。 */
+export function discoveries(g: Pick<Game, 'items' | 'gear' | 'wish'>): Find[] {
+  const gear = g.gear, before = overlaps(gear).gifts;
+  const pairs = PAIRS.filter(p => !before.has(p.lhs) || !before.has(p.rhs));
+  const rest = new Map<SlotName, Set<string>>();
+  function link(it: Item, slot: SlotName) {
+    let kept = rest.get(slot);
+    if (!kept) { kept = overlaps(gear, gear[slot]).gifts; rest.set(slot, kept); }
+    for (const p of pairs) {
+      if (it.virtues.includes(p.lhs) && (kept.has(p.rhs) || it.virtues.includes(p.rhs)) ||
+          it.virtues.includes(p.rhs) && kept.has(p.lhs)) return p;
+    }
+  }
+  const out: Find[] = [];
+  for (const it of g.items) if (!it.seen) {
+    let slot = slotFor(gear, it), pair = link(it, slot);
+    if (!pair && it.kind === 'ring') {
+      const other = slot === 'ring1' ? 'ring2' : 'ring1';
+      pair = link(it, other);
+      if (pair) slot = other;
+    }
+    out.push({ it, slot, pair, sought: fitsWish(it, g.wish),
+      rare: it.rank === 0 && it.virtues.length > 0 || it.rank === 2 && it.virtues.length >= 3 });
+  }
+  return out.sort((a, b) => b.it.id - a.it.id);
 }
