@@ -5,6 +5,8 @@ import type { Cast } from './skills';
 import type { Foe, Hit, Orbit } from './types';
 import { hypot } from '../core/math';
 
+export const LAMP_RADIUS = 54;
+
 interface Rope { victims: Foe[]; t: number; next: number; pulls: number; dmg: number }
 type Point = { x: number; y: number };
 

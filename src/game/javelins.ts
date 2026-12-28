@@ -54,16 +54,16 @@ function crossToSpear(c: Cast, hit: Hit): boolean {
   g.stuck = g.stuck.filter(s => s !== spear);
   const d = hypot(h.x - p.x, h.y - p.y), a = Math.atan2(p.y - h.y, p.x - h.x);
   g.fx({ k: 'ferry', x: h.x, y: h.y, a, r: d, text: 'farecoin' });
-  strike(g, line(h.x, h.y, a, d, 12), { ...hit, dmg: hit.dmg * 0.9, poise: 32 });
+  strike(g, line(h.x, h.y, a, d, 12 * c.P.area), { ...hit, dmg: hit.dmg * 0.9, poise: 32 });
   g.placeHero(p); h.ghost = Math.max(h.ghost, 0.18);
   h.cds.hurl = Math.max(h.cds.hurl, 0.65);
   g.fx({ k: 'pullout', art: 'recall', x: h.x, y: h.y });
   return true;
 }
 
-const motion = (p: Point, q: Point, speed: number, hit: Hit) => {
+const motion = (p: Point, q: Point, speed: number, r: number, hit: Hit) => {
   const a = Math.atan2(q.y - p.y, q.x - p.x);
-  return { team: 'hero' as const, x: p.x, y: p.y, z: 12, vx: speed * Math.cos(a), vy: speed * Math.sin(a), r: 9, hit,
+  return { team: 'hero' as const, x: p.x, y: p.y, z: 12, vx: speed * Math.cos(a), vy: speed * Math.sin(a), r, hit,
     life: Math.max(0.01, hypot(p.x - q.x, p.y - q.y) / speed), pierce: 99, chain: 0, ret: false, look: 'spear', home: 0 };
 };
 
@@ -80,7 +80,7 @@ function recall(c: Cast, hit: Hit): void {
   const limit = tied ? 6 : 3;
   for (const [i, p] of all.slice(-limit).entries()) {
     g.fx({ k: 'pullout', art: 'recall', x: p.x, y: p.y });
-    const shot = g.shoot(motion(p, aim, 760, tied ? { ...hit, dmg: hit.dmg * TIED_IN, push: 34 } : hit));
+    const shot = g.shoot(motion(p, aim, 760, 9 * c.P.area, tied ? { ...hit, dmg: hit.dmg * TIED_IN, push: 34 } : hit));
     if (!tied) { shot.back = true; shot.life += 0.32; continue; }
     // 同じ敵の頭上に六本をまとめても、左右一度ずつまで。
     shot.seen = seen[i % 2];
@@ -91,8 +91,8 @@ function recall(c: Cast, hit: Hit): void {
   g.fx({ k: 'gather', art: 'knot', x: aim.x, y: aim.y });
   g.after(wait + 0.064, () => {
     if (g.hero.dead > 0 || !caught) return;
-    const shot = g.shoot({ ...motion(aim, g.hero, 615, { ...hit, dmg: hit.dmg * (0.76 + 0.14 * caught), bypass: true, poise: 61, push: 265 }),
-      look: 'boundSpears', r: 14 });
+    const shot = g.shoot({ ...motion(aim, g.hero, 615, 14 * c.P.area, { ...hit, dmg: hit.dmg * (0.76 + 0.14 * caught), bypass: true, poise: 61, push: 265 }),
+      look: 'boundSpears' });
     shot.back = true; shot.life += 0.64;
     g.fx({ k: 'bundle', art: 'breakCord', x: aim.x, y: aim.y });
   });
@@ -106,7 +106,7 @@ export function hurl(c: Cast, out: Hit, returning: Hit): void {
   // 残り一、二本でも投げられる。追加詠唱は影だけで、槍そのものは増やさない。
   for (let i = 0; i < count; i++) {
     const a = c.dir + (i - (count - 1) / 2) * 0.235, x = Math.cos(a), y = Math.sin(a);
-    g.shoot({ team: 'hero', x: c.x + x * 10, y: c.y + y * 10, z: 13, vx: 620 * x, vy: 620 * y, r: 7 * Math.sqrt(P.area),
+    g.shoot({ team: 'hero', x: c.x + x * 10, y: c.y + y * 10, z: 13, vx: 620 * x, vy: 620 * y, r: 7 * P.area,
       hit: tied ? { ...out, dmg: out.dmg * TIED_OUT } : out, life: 0.55, pierce: P.pierce, chain: 0, ret: false,
       look: 'spear', home: P.home, ...(c.first ? { plant: 12, onEnd: plant } : {}) });
   }

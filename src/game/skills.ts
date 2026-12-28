@@ -2,10 +2,10 @@ import { weave } from './barricade';
 import { runOn, solid, freeFraction } from './ground-path';
 import { movable } from './weapon-tech';
 import { behead, FAULT_HALF_ANGLE, till } from './earth';
-import { mothAt } from './rites';
+import { mothAt, LAMP_RADIUS } from './rites';
 import { knell } from './chimes';
 import { hurl, RECALL } from './javelins';
-import { armShot } from './ballistics';
+import { ARROW_RADIUS, armShot } from './ballistics';
 // 技。6 系統の武器と 3 系統の力。どの技も「どこから・どちらへ・どこを狙って」だけで動き、
 // 装備の特殊効果と固有装備は、その技の値（Params）を書き換えて動きを変える。
 import type { Game } from './game';
@@ -88,11 +88,11 @@ function fly(c: Cast, dir: number, speed: number, hit: Hit, o: ShotOpts): Shot {
   const { g, P } = c, dx = Math.cos(dir), dy = Math.sin(dir);
   const shot = g.shoot({
     team: 'hero', x: c.x + dx * 10, y: c.y + dy * 10, z: 13, vx: dx * speed, vy: dy * speed,
-    r: (o.r ?? 6) * Math.sqrt(P.area), hit, life: o.life, pierce: P.pierce, chain: 0, ret: P.ret,
+    r: (o.r ?? 6) * P.area, hit, life: o.life, pierce: P.pierce, chain: 0, ret: P.ret,
     look: o.look, home: P.home, ...(o.onTick ? { onTick: o.onTick } : {}),
   });
   if (!armsShot(c.id)) return shot;
-  if (P.splitSpots) shot.splitSpots = P.splitSpots;
+  if (P.splitSpots) { shot.splitSpots = P.splitSpots; shot.splitScale = P.area; }
   return armShot(g, shot, false, P.f);
 }
 export const armsShot = (id: string) => id === 'volley' || id === 'longshot' || id === 'sending';
@@ -220,7 +220,7 @@ const LIST: Skill[] = [
       // 四本の時も照準に一本。斜めの矢は隣の三本との間に入る。
       fan(n, P.ring ? Math.PI / 8 : 0.15, o => {
         const a = c.dir + o + (P.ring && n === 4 ? Math.PI / 16 : 0);
-        fly(c, a, 640, hitOf(c, 1.1, { push: 50, poise: 8, stop: 1 }), { look: 'arrow', life: 0.62 });
+        fly(c, a, 640, hitOf(c, 1.1, { push: 50, poise: 8, stop: 1 }), { look: 'arrow', life: 0.62, r: ARROW_RADIUS });
       });
       g.fx({ k: 'shot', art: 'volley', x: c.x, y: c.y, a: c.dir });
     } }),
@@ -231,10 +231,10 @@ const LIST: Skill[] = [
         const t = s.t + 1e-6;
         if (P.f.has('stars') && !s.back && t < 0.751 && Math.floor(t * 8) > Math.floor((t - dt) * 8) &&
           !gg.zone.blocksShot(s.x, s.y) && gg.zone.sees(s.x - s.vx * dt, s.y - s.vy * dt, s.x, s.y)) {
-          const { x, y } = s;
-          gg.fx({ k: 'starglow', art: 'starFletch', x, y, r: 44 });
+          const { x, y } = s, r = 44 * P.area;
+          gg.fx({ k: 'starglow', art: 'starFletch', x, y, r });
           gg.after(0.42, () => {
-            strike(gg, circle(x, y, 44), { dmg: base * 0.26, type: 'holy', far: true, mark: 2, poise: 17 });
+            strike(gg, circle(x, y, r), { dmg: base * 0.26, type: 'holy', far: true, mark: 2, poise: 17 });
             gg.fx({ k: 'shootingStar', x, y });
           });
         }
@@ -246,7 +246,7 @@ const LIST: Skill[] = [
   // ───── 杖
   S({ id: 'orbit', name: '巡る灯', fam: 'rite', desc: '灯をまわりに巡らせる。灯は敵に触れるたびに痩せ、五度で消える。もう一度使うと、残った灯を狙った所へ投げつける。', cost: 26, cd: 9, wind: 0.1, end: 0.36, pose: 'orbit', tags: ['self', 'area'], type: 'holy', mult: 0.8,
     cast(c) {
-      const { g, P } = c, n = 3 + P.n, life = 8 * P.dur, r = 54 * P.area, stand = P.f.has('stay');
+      const { g, P } = c, n = 3 + P.n, life = 8 * P.dur, r = LAMP_RADIUS * P.area, stand = P.f.has('stay');
       const still = stand || !c.first ? { x: c.ax, y: c.ay } : null;
       g.orbs.push({ t: 0, life, n, r, hit: hitOf(c, 0.8, { push: 40, poise: 9, stop: 1, far: true }),
         fuel: Array<number>(n).fill(5), seen: new Map(), look: P.type, still, ...(stand && !c.repeat ? { watch: { ready: true } } : {}) });
@@ -266,7 +266,7 @@ const LIST: Skill[] = [
       else g.fx({ k: 'sendoff', art: 'sending', x: c.x, y: c.y, a: c.dir });
       fan(count, 0.5, (o, i) => {
         const a = i * Math.PI * 2 / count + c.dir;
-        const p = moths ? mothAt(g, cx, cy, a, (P.ring ? 70 : 100) * Math.sqrt(P.area)) : c;
+        const p = moths ? mothAt(g, cx, cy, a, (P.ring ? 70 : 100) * P.area) : c;
         const d = moths ? Math.atan2(cy - p.y, cx - p.x) : c.dir + o;
         const at = moths ? { ...c, x: p.x - 10 * Math.cos(d), y: p.y - 10 * Math.sin(d) } : c;
         const shot = fly(at, d, 260, hitOf(c, 0.9, { push: 40, poise: 9, stop: 1 }), { look: moths ? 'moth' : 'mote', life: 1.9, r: 7 });

@@ -317,6 +317,7 @@ export interface Shot {
   split?: boolean;
   /** 設置やエコーも、一回の技を起点とする破片は同じ場所で増やさない。 */
   splitSpots?: Set<number>;
+  splitScale?: number;
   drill?: boolean;
   /** チェインで実際に飛び移った回数。折り返し時に残り回数を捨てても威力を引き継ぐ。 */
   hops?: number;

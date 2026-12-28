@@ -7,6 +7,7 @@ import { circle, inShape, line, strike } from './combat';
 import { blocked, facesShield, shieldFacing } from './shield';
 
 export const STAKE_VOLLEY = 2.35;
+export const ARROW_RADIUS = 6, STAKE_RADIUS = 11;
 
 export function armShot(g: Game, s: Shot, basic = false, parts?: ReadonlySet<string>): Shot {
   const has = (id: string) => parts ? parts.has(id) : g.flag('v.' + id);
@@ -18,7 +19,7 @@ export function armShot(g: Game, s: Shot, basic = false, parts?: ReadonlySet<str
   if (has('return')) { s.ret = s.returning = true; }
   if (has('stake') && (basic || s.hit.skill === 'volley')) {
     // 連ね矢は、範囲を変える装身具の分も乗せてから太くする。
-    s.r = basic ? 11 : s.r * 11 / 6; s.look = 'greatarrow';
+    s.r = basic ? STAKE_RADIUS : s.r * STAKE_RADIUS / ARROW_RADIUS; s.look = 'greatarrow';
     s.hit.pin = true; s.hit.push = 440; s.hit.poise = 46;
     s.hit.dmg *= basic ? s.hit.step === 2 ? 1.7 : 1.12 : STAKE_VOLLEY;
     s.vx *= HEAVY_SPEED; s.vy *= HEAVY_SPEED; s.life /= HEAVY_SPEED;
@@ -115,7 +116,7 @@ export function fireWeapon(g: Game, step: number, dir: number, hit: Hit, reach: 
     const clear = clearDraw(g, x, y, dx, dy);
     return armShot(g, g.shoot({
       team: 'hero', x: clear ? x + dx : x, y: clear ? y + dy : y, z: 13,
-      vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: bow ? 6 : 8,
+      vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: bow ? ARROW_RADIUS : 8,
       hit: { ...hit, dmg: hit.dmg * k }, life: reach / v, pierce: g.flag('pierceall') ? 1 : 0, chain: 0, ret: false, look: bow ? 'arrow' : 'mote', home: bow ? 0 : 3,
     }), true);
   };
@@ -141,7 +142,7 @@ export function fireWeapon(g: Game, step: number, dir: number, hit: Hit, reach: 
   });
 }
 
-export function fracture(g: Game, s: Pick<Shot, 'split' | 'splitSpots' | 'x' | 'y' | 'z' | 'hit' | 'seen' | 'look'>, dir: number, foe?: number): void {
+export function fracture(g: Game, s: Pick<Shot, 'split' | 'splitSpots' | 'splitScale' | 'x' | 'y' | 'z' | 'hit' | 'seen' | 'look'>, dir: number, foe?: number): void {
   if (!s.split) return;
   s.split = false;
   const spots = s.splitSpots;
@@ -155,7 +156,7 @@ export function fracture(g: Game, s: Pick<Shot, 'split' | 'splitSpots' | 'x' | '
     const a = dir + sign * SPLINTER.angle;
     const q = g.shoot({ team: 'hero', x: s.x, y: s.y, z: s.z, vx: Math.cos(a) * SPLINTER.speed, vy: Math.sin(a) * SPLINTER.speed,
       hit: { type: s.hit.type, dmg: s.hit.dmg * 0.5, far: true, poise: 8, push: 40, bypass: s.hit.bypass },
-      life: SPLINTER.life, r: 4, pierce: 0, chain: 0, look: s.look === 'mote' || s.look === 'moth' ? s.hit.type === 'holy' ? 'wick' : 'mote' : 'shard', ret: false, home: 0 });
+      life: SPLINTER.life, r: 4 * (s.splitScale ?? 1), pierce: 0, chain: 0, look: s.look === 'mote' || s.look === 'moth' ? s.hit.type === 'holy' ? 'wick' : 'mote' : 'shard', ret: false, home: 0 });
     for (const id of s.seen) q.seen.add(id);
   }
 }

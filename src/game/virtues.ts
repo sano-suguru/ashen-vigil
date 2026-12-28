@@ -1,4 +1,4 @@
-import { canRepeat, canSet, muster, wornStrike } from './accessories';
+import { affects, canRepeat, canSet, muster, wornStrike } from './accessories';
 // 装備に宿る特別な効果。数値でなく、いつ・どこで・誰に効かせるかが変わる物だけを置く（設計書「ビルド」）。
 // 三打目・回避・被弾・撃破など、プレイヤーが起こす出来事に結び付ける。立っているだけで敵が溶ける効果は作らない。
 import { imbuedType } from './gear';
@@ -24,7 +24,7 @@ export function virtueParams(g: Game, P: Params, s: Skill, weapon: boolean): voi
   if (t) { P.type = t; if (t === 'fire') { P.burn += 0.25; P.f.add('kindle'); } if (t === 'taint') P.rot += 0.1; }
   if (P.type === 'holy' && on(g, 'hallow')) P.f.add('hallow');
   if (on(g, 'setpiece') && canSet(s)) { P.trap = true; P.dmg *= 1.45; }
-  if (on(g, 'miniature') && !s.tags.includes('ally')) { P.area *= 0.6; P.dmg *= 1.4; }
+  if (on(g, 'miniature') && affects(s, 'miniature')) { P.area *= 0.6; P.dmg *= 1.4; }
   // 設置した後に持ち替えても、放つ矢は仕掛けた時の武器に従う。
   if (armsShot(s.id)) {
     for (const id of ['drill', 'bank', 'fork', 'hound', 'relay', 'return']) if (on(g, id)) P.f.add(id);

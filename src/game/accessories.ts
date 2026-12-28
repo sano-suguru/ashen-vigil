@@ -35,8 +35,9 @@ const echoReady = (g: Game, index: number) => on(g, 'echo') && g.buffed('echo') 
 export function castParams(g: Game, s: Skill, base: Params): Params & { power: number } {
   const h = g.hero, P = { ...base, power: g.power(base.type, s.fam, s.tags) }, blood = bloodCost(g, s, P);
   if (blood) { P.hp += blood; P.cost = 0; }
+  // 練り直す間隔だけを見る。跳躍・反撃・帰りの槍も、集中と同じ部分が広がる。
+  if (on(g, 'radius') && !(h.cds['v.radius'] > 0) && affects(s, 'radius')) P.area *= 1.45;
   if (!offensive(s)) return P;
-  if (on(g, 'radius') && !(h.cds['v.radius'] > 0)) P.area *= 1.45;
   if (echoReady(g, SKILL_IDS.indexOf(s.id))) P.echo = Math.max(1, P.echo);
   if (on(g, 'cross') && !(h.cds['v.cross'] > 0) && canSurround(s) &&
     g.foesNear(h.x, h.y, 92).filter(f => f.state !== 'dead' && f.state !== 'sleep' && !f.hidden).length >= 3) {
@@ -281,12 +282,12 @@ export function affects(s: Skill, id: string): boolean {
     case 'fan': return s.id === 'volley' || s.id === 'sending';
     case 'stake': return s.id === 'volley';
     case 'drill': case 'bank': case 'fork': case 'hound': case 'relay': case 'return': return ['volley', 'sending', 'longshot'].includes(s.id);
-    case 'echo': case 'radius': case 'brand': return offensive(s);
+    case 'echo': case 'brand': return offensive(s);
     case 'martyr': return offensive(s) && s.cost > 0;
     case 'setpiece': return canSet(s);
     case 'cross': return canSurround(s);
     case 'snatch': case 'bite': case 'wallop': return direct(s);
-    case 'miniature': return !s.tags.includes('ally');
+    case 'radius': case 'miniature': return !s.tags.includes('ally');
     case 'sentry': return canRepeat(s);
     case 'pawned': return s.cost > 0;
     case 'tally': return true;

@@ -696,6 +696,8 @@ export class Ui {
         }
       }
       if (!shown.size) side.append(el('p', 'small', 'この技を変える細工は着けていない。'));
+      if (!facts.command && !s.tags.includes('ally') && (facts.expanded || Math.abs((facts.width ?? facts.P.area) - 1) >= 0.005))
+        side.append(el('p', 'small', (facts.width ? '当たる幅' : '範囲') + 'は装備の効果がない時を100%としている。'));
       side.append(el('p', 'small', '威力は今の装備と構えでの一撃。敵の鎧や耐性で変わる。'));
       side.append(el('p', 'small', '武器を持ち替えると武器の技も替わる。火・祈り・穢れの技はそのまま使える。'));
       side.append(btn('この技を外す', () => { setSkill(g, this.pickSkill, null); this.again(); }));

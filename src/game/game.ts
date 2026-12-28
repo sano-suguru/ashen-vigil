@@ -1,7 +1,7 @@
 import { Survey } from './survey';
 import { debrisOf } from './breakage';
 import { passing, returned, type Sighting } from './roam';
-import { advanceWatch, lampAt, moveWatch } from './rites';
+import { advanceWatch, lampAt, LAMP_RADIUS, moveWatch } from './rites';
 import { advanceBell, chimeHit, ringBell } from './chimes';
 import { Relics } from './relics';
 import { switchWeapon } from './learn';
@@ -862,7 +862,7 @@ export class Game {
         if (left <= 0) return;
         const { x, y } = lampAt(this, o, i);
         if (o.hit.kindle && this.patches.length) this.lightOil(circle(x, y, 11));
-        this.after(n++ * 0.045, () => { const d = Math.atan2(ay - y, ax - x); this.shoot({ team: 'hero', x, y, z: 14, vx: Math.cos(d) * 470, vy: Math.sin(d) * 470, r: 10, hit: { ...o.hit, supply, dmg: o.hit.dmg * (0.8 + left * 0.45), far: false, push: 130, poise: 20, stop: 3 }, life: 0.75, pierce: 0, chain: 0, ret: false, look: 'lamp', home: 2.5 }); });
+        this.after(n++ * 0.045, () => { const d = Math.atan2(ay - y, ax - x); this.shoot({ team: 'hero', x, y, z: 14, vx: Math.cos(d) * 470, vy: Math.sin(d) * 470, r: 10 * o.r / LAMP_RADIUS, hit: { ...o.hit, supply, dmg: o.hit.dmg * (0.8 + left * 0.45), far: false, push: 130, poise: 20, stop: 3 }, life: 0.75, pierce: 0, chain: 0, ret: false, look: 'lamp', home: 2.5 }); });
       });
     }
     this.orbs = this.orbs.filter(o => o.satellite);

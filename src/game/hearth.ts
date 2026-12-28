@@ -57,7 +57,7 @@ export class Hearth {
         }
         if (offset || c.repeat) return;
         if (P.f.has('kilnRing')) {
-          this.rings.push({ ...p, age: 0, stage: 0, scale: Math.sqrt(P.area), hit: halo, seen: new Set() });
+          this.rings.push({ ...p, age: 0, stage: 0, scale: P.area, hit: halo, seen: new Set() });
           g.fx({ k: 'hearthring', x: p.x, y: p.y });
         }
         left(p, 4);

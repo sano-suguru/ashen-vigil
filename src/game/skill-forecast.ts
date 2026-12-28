@@ -6,7 +6,7 @@ import { castParams } from './accessories';
 import { skillGift } from './virtues';
 import { SKILLS, bellDamage, longshotScale, shower, type Params } from './skills';
 import { nextThrow, RECALL, TIED_IN, TIED_OUT } from './javelins';
-import { STAKE_VOLLEY } from './ballistics';
+import { ARROW_RADIUS, STAKE_RADIUS, STAKE_VOLLEY } from './ballistics';
 
 /** 技をもう一度押すと、すでに出ている物に働きかける。 */
 function commandOf(g: Game, id: string): string {
@@ -47,11 +47,13 @@ export function forecast(g: Game, id: string) {
   if (id === 'hammers') mult = bellDamage(P);
   if (throwNext?.back) mult = RECALL;
   if (throwNext?.tied) mult *= throwNext.back ? TIED_IN : TIED_OUT;
+  const width = ['volley', 'longshot', 'sending', 'hurl', 'bones', 'lance'].includes(id)
+    ? P.area * (P.f.has('stake') ? STAKE_RADIUS / ARROW_RADIUS : 1) : undefined;
   const power = P.power * mult * P.dmg * gift.k;
   const near = id === 'longshot' ? power * longshotScale(1 / 60) : power;
   const far = id === 'longshot' ? power * longshotScale(1) : power;
   return {
-    s, P, gift, count, command, throwNext, near, far, expanded: P.area > base.area,
+    s, P, gift, count, command, throwNext, near, far, width, expanded: P.area > base.area,
     spirit: command ? 0 : gift.spirit, hp: command ? 0 : P.hp * g.stats.hp + gift.pawn,
     cooldown: g.hero.cds[id] ?? 0,
   };

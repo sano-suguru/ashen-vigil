@@ -166,7 +166,10 @@ export function skillFacts(g: Game, f: Forecast, detail = false): HTMLElement {
   if (P.echo) out.push(VIRTUES.echo.label);
   if (gift.free) out.push(VIRTUES.tally.label);
   if (gift.full) out.push('溢れ');
-  if (f.expanded) out.push(VIRTUES.radius.label);
+  const scope = f.width ?? P.area;
+  if (detail && !s.tags.includes('ally') && (f.expanded || Math.abs(scope - 1) >= 0.005)) {
+    out.push(`${f.width ? '当たる幅' : '範囲'} ${Math.round(scope * 100)}%${f.expanded ? '（拡大込み）' : ''}`);
+  } else if (f.expanded) out.push(VIRTUES.radius.label);
   if (spirit) out.push(`気力 ${fmt(spirit)}`);
   if (hp) {
     const n = hp * 100 / g.stats.hp;
