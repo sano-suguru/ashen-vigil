@@ -1,6 +1,7 @@
 // 本体：固定刻みの更新、入力、描画・音・画面への受け渡し。規則は src/game にあり、ここは Game を動かして読むだけにする。
 import './style.css';
 import { Game } from './game/game';
+import { canSave } from './game/save';
 import { NO_INTENT, type BuildKind, type Intent } from './game/types';
 import { STEP } from './core/ticks';
 import { ORIGINS, ORIGIN_IDS, type OriginId } from './game/origins';
@@ -22,7 +23,7 @@ import { btn, el } from './ui/dom';
 import { Ui } from './ui/ui';
 import { portrait } from './ui/portrait';
 import { loadSettings } from './settings';
-import { dropSlot, readSlot, SLOT_COUNT, slotInfo, writeSlot } from './save-slots';
+import { dropSlot, olderSlots, readSlot, SLOT_COUNT, slotInfo, writeSlot } from './save-slots';
 import { Smooth } from './smooth';
 import { makeLapse, type Lapse, type LapseKind } from './lapse';
 import { deepen } from './game/spots';
@@ -42,12 +43,26 @@ const blankPress = () => ({ skills: 0, attack: false, dodge: false, flask: false
 let latch = blankPress();
 /** 会話を送った押しで、もう一度話しかけない。 */
 let swallowUse = false;
+let saveFailed = false;
+
+// 戦いの間は直前の記録を守る。容量不足などで書けない時も、毎フレーム全装備を保存し直さない。
+function record(): boolean {
+  if (!game || slot < 0 || !canSave(game)) return false;
+  const ok = writeSlot(slot, game);
+  saveT = 0;
+  if (!ok && !saveFailed) game.note('記録できません。ブラウザの空き容量と設定を確認してください。', 'warn');
+  if (ok && saveFailed) game.note('記録を再開しました。', 'info');
+  saveFailed = !ok;
+  return ok;
+}
 
 const ui = new Ui({
   settings,
   applySettings,
-  save: () => { if (game) writeSlot(slot, game); },
-  quit: () => { if (game) writeSlot(slot, game); leave(); },
+  save: record,
+  get saveFailed() { return saveFailed; },
+  get temporary() { return slot < 0; },
+  quit: leave,
   sound: (n) => audio.play(n === 'open' ? 'ui_open' : n === 'close' ? 'ui_close' : 'ui_select', { volume: n === 'deny' ? 0.25 : 0.5 }),
   ending: (choice) => { if (game) { const g = game; play(choice, () => credits(g, choice)); } },
 });
@@ -80,7 +95,7 @@ input.onKey = (code) => {
 // ───── 題と始め方
 
 function begin(g: Game, at: number): void {
-  game = g; slot = at; acc = 0; saveT = 0; zoneSeen = -1; input.clear();
+  game = g; slot = at; saveFailed = false; acc = 0; saveT = 0; zoneSeen = -1; input.clear();
   ui.setGame(g);
 }
 function leave(): void { game = null; backdrop = null; // 描く側はいた区画の地面を持っているので、題の裏も作り直す
@@ -91,10 +106,38 @@ function titleScreen(): void {
     let empty = false;
     for (let i = 0; i < SLOT_COUNT; i++) {
       const s = slotInfo(i);
-      if (!s && empty) continue; // 空いた枠は一つだけ見せる
-      empty ||= !s;
-      b.append(s ? btn(el('span', 'nm', '続きから', el('span', 'small', s.line)), () => { const g = readSlot(i); if (g) { ui.closePanel(true); begin(g, i); } }, 'main') : btn('初めから', () => originScreen(i), 'main'));
-      if (s) { const x = btn('消す', () => { if (x.dataset.sure) { dropSlot(i); titleScreen(); } else { x.dataset.sure = '1'; x.textContent = 'もう一度押すと消える'; } }, 'small'); b.append(x); }
+      if (s?.problem === 'access') {
+        b.append(el('div', 'small down', s.line), btn('記録せずに遊ぶ', () => originScreen(-1), 'main'));
+        break;
+      }
+      if (s === null) {
+        if (empty) continue;
+        empty = true;
+        b.append(btn('初めから', () => originScreen(i), 'main'));
+        if (olderSlots()) b.append(el('div', 'small', '旧版の記録は残っています。この版では読み込めません。'));
+        continue;
+      }
+      const row = el('div', 'save-row'), label = el('span', 'nm', '続きから', el('span', 'small', s.line));
+      if (s.problem) row.append(el('div', 'small down', s.line));
+      else row.append(btn(label, () => {
+        const g = readSlot(i);
+        if (!g) { label.replaceChildren(el('span', 'small down', '読み込めません。記録はそのまま残します。')); return; }
+        ui.closePanel(true); begin(g, i);
+      }, 'main'));
+      const erase = btn('消す', () => {
+        // 確認を同じ位置に置くと、連打だけで消えてしまう。
+        const confirm = btn('この記録を消す', () => {
+          const now = slotInfo(i);
+          if (now?.at !== s.at || now.problem !== s.problem) { titleScreen(); return; }
+          if (dropSlot(i)) titleScreen();
+          else confirm.textContent = '消せませんでした';
+        }, 'down');
+        row.replaceChildren(el('div', 'small', s.line), el('div', 'erase-choices', confirm, btn('やめる', titleScreen, 'main')));
+        row.classList.add('confirm');
+      }, 'erase');
+      erase.setAttribute('aria-label', `記録 ${i + 1} を消す`);
+      row.append(erase);
+      b.append(row);
     }
     b.append(btn('設定', () => { ui.settings(); back(); }), btn('操作', () => { ui.keys(); back(); }));
   }, { stay: true });
@@ -149,11 +192,17 @@ function lapseFrame(real: number): void {
 /** 結末の後：歩いた道のりを見せ、深い夜へ続ける。 */
 function credits(g: Game, choice: 'sleep' | 'keep'): void {
   g.flags[`end:${choice}`] = 1; const t = Math.round(g.tally.time / 60), n = Object.keys(g.flags).filter((k) => k.startsWith('buried:')).length, m = Object.keys(g.flags).filter((k) => k.startsWith('bound:')).length;
-  const next = (): void => { deepen(g); writeSlot(slot, g); };
+  const next = (title: boolean): void => {
+    ui.closePanel(true);
+    deepen(g);
+    const saved = record();
+    if (!title) return;
+    if (saved || slot < 0) leave(); else ui.menu();
+  };
   ui.custom('small remains', choice === 'sleep' ? '眠った' : '門の番', (b) => b.append(
     el('p', 'pre', `${ORIGINS[g.origin as OriginId].name}　レベル ${g.level}\n${g.day} 日　${Math.floor(t / 60)}時間${t % 60}分\n倒した死者　${g.tally.kills}\n弔った主　${n}　穢れを取った主　${m}\n退けた大群　${g.tally.hordes}\n倒れた数　${g.tally.deaths}`),
-    btn(el('span', 'nm', '深い夜へ', el('span', 'small', choice === 'sleep' ? '……また、目が覚めた。主も死者も戻り、前より強い。装備と技と本拠地は残る。' : '主も死者も戻り、前より強い。装備と技と本拠地は残る。')), () => { ui.closePanel(true); next(); }, 'main'),
-    btn('題へ戻る', () => { ui.closePanel(true); next(); leave(); })), { stay: true });
+    btn(el('span', 'nm', '深い夜へ', el('span', 'small', choice === 'sleep' ? '……また、目が覚めた。主も死者も戻り、前より強い。装備と技と本拠地は残る。' : '主も死者も戻り、前より強い。装備と技と本拠地は残る。')), () => next(false), 'main'),
+    btn(slot < 0 ? '記録せずに題へ戻る' : '深い夜を記録して題へ戻る', () => next(true))), { stay: true });
 }
 ui.onAsk = (a) => { if (a.kind === 'lapse') play(a.id as LapseKind); };
 
@@ -240,7 +289,7 @@ export function tick(g: Game, real: number): void {
       if (g.zoneStamp !== zoneSeen) break;
     }
   } else { acc = 0; if (ui.building) ghost = buildMode(g); }
-  if (g.zoneStamp !== zoneSeen) { zoneSeen = g.zoneStamp; fade.classList.add('on'); renderer.setZone(g); renderer.warm(g, 1500); requestAnimationFrame(() => requestAnimationFrame(() => fade.classList.remove('on'))); writeSlot(slot, g); saveT = 0; acc = 0; }
+  if (g.zoneStamp !== zoneSeen) { zoneSeen = g.zoneStamp; fade.classList.add('on'); renderer.setZone(g); renderer.warm(g, 1500); requestAnimationFrame(() => requestAnimationFrame(() => fade.classList.remove('on'))); record(); acc = 0; }
   const list = g.takeFx(), t = performance.now() / 1000;
   for (const e of list) { renderer.fx.on(e, g); ui.on(e); if (e.k === 'dawn' || e.k === 'hordewon' || e.k === 'hordelost') saveT = 1e9; }
   if (!settings.shake) renderer.fx.shake = 0;
@@ -248,7 +297,7 @@ export function tick(g: Game, real: number): void {
   clock += pause ? 0 : real; saveT += real;
   // 大群の間は記録できないので、来る直前に残しておく。
   if (g.plan?.day === g.day && !g.horde && !g.flags[`horde:${g.day}`] && g.time > HORDE_AT - 3 && saveT > 5) saveT = 1e9;
-  if (saveT > 90 && writeSlot(slot, g)) saveT = 0;
+  if (saveT > (saveFailed ? 15 : 90)) record();
   const h = g.hero, moving = !pause;
   if (moving) smooth.apply(g, acc / STEP);
   // 狙う先へ少しだけ画面を寄せ、遠くの相手を見やすくする。
@@ -298,7 +347,7 @@ function titleFrame(real: number): void {
   audio.updateMusic({ started: false, time: false, between: false, paused: false, day: 1, t: 318, dayLen: DUSK, nightLen: DAY_LEN - DUSK, season: 2 });
 }
 
-for (const e of ['pagehide', 'visibilitychange'] as const) window.addEventListener(e, () => { if (game && (e === 'pagehide' || document.hidden)) writeSlot(slot, game); });
+for (const e of ['pagehide', 'visibilitychange'] as const) window.addEventListener(e, () => { if (e === 'pagehide' || document.hidden) record(); });
 
 if (import.meta.env.DEV && query.has('zone')) {
   // 検査の道具のための入口：?zone=区画&seed=数&origin=出自

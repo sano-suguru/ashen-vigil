@@ -237,6 +237,12 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .keygrid { display: grid; grid-template-columns: 1fr 1fr; }
 /* 題 */
 .panel.title-screen { width: calc(var(--s) * 300px); background: none; border: none; box-shadow: none; text-align: center; } .ui:has(.title-screen)::before { background: linear-gradient(90deg, transparent, rgba(6, 5, 5, 0.62) 30% 70%, transparent); } .title-screen .logo img { width: calc(var(--s) * 240px); } .title-screen .opt { justify-content: center; text-align: center; } .title-screen .opt .nm { align-items: center; }
+.save-row, .erase-choices { display: flex; align-items: stretch; gap: calc(var(--s) * 3px); }
+.save-row { align-items: center; }
+.save-row > :first-child { flex: 1; min-width: 0; }
+.save-row .erase { width: auto; color: var(--text-dim); font-size: var(--fs-small); }
+.save-row.confirm { display: block; padding-top: calc(var(--s) * 3px); }
+.erase-choices .opt { flex: 1; }
 .panel.origin { width: calc(var(--s) * 654px); }
 .cand { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(var(--s) * 3px); }
 .cand .opt { padding: calc(var(--s) * 3px); align-items: center; }

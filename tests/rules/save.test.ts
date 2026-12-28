@@ -62,3 +62,51 @@ test('保存と明示的な消去は今の版の枠だけを触る', async () =>
     expect(old.map(k => store.get(k))).toEqual(old.map(() => '旧記録'));
   } finally { vi.unstubAllGlobals(); }
 });
+
+test('保存先が一杯なら古い記録を消さない。空きができれば同じ枠へ書き直せる', async () => {
+  const { vi } = await import('vitest'), { writeSlot, readSlot } = await import('../../src/save-slots');
+  let full = false;
+  const store = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem(k: string, val: string) {
+      if (full) throw new Error('QuotaExceededError');
+      store.set(k, val);
+    },
+  });
+  try {
+    const g = new Game({ seed: 164, origin: 'knight' }); g.enter('home');
+    expect(writeSlot(0, g)).toBe(true);
+    const original = [...store];
+    g.level = 4; g.refresh();
+    full = true;
+    expect(writeSlot(0, g)).toBe(false);
+    expect([...store]).toEqual(original);
+    expect(readSlot(0)?.level).toBe(1);
+    full = false;
+    expect(writeSlot(0, g)).toBe(true);
+    expect(readSlot(0)?.level).toBe(4);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+test('壊れた記録と読み出しを拒まれた記録を空き枠として勧めない', async () => {
+  const { vi } = await import('vitest'), { readSlot, slotInfo } = await import('../../src/save-slots');
+  const bad = ['{"d":', JSON.stringify({ at: 8, d: { v: SAVE_VERSION, s: {} } }), JSON.stringify({ at: 8, d: { v: SAVE_VERSION - 1 } })];
+  let current: string | null = null;
+  const write = vi.fn(), erase = vi.fn();
+  vi.stubGlobal('localStorage', {
+    getItem: () => { if (current === 'refuse') throw new Error('SecurityError'); return current; },
+    setItem: write, removeItem: erase,
+  });
+  try {
+    expect(slotInfo(1)).toBeNull();
+    for (current of bad) {
+      expect(slotInfo(1)?.problem).toBe('damaged');
+      expect(readSlot(1)).toBeNull();
+    }
+    current = 'refuse';
+    expect(slotInfo(1)?.problem).toBe('access');
+    expect(readSlot(1)).toBeNull();
+    expect(write).not.toHaveBeenCalled(); expect(erase).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});

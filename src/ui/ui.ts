@@ -60,7 +60,9 @@ const SALVAGE: Partial<Record<BuildKind, [string, string, string, string]>> = {
 export interface UiHost {
   settings: Settings;
   applySettings(): void;
-  save(): void;
+  save(): boolean;
+  readonly saveFailed: boolean;
+  readonly temporary: boolean;
   quit(): void;
   sound(name: 'open' | 'close' | 'select' | 'deny'): void;
   ending(choice: 'sleep' | 'keep'): void;
@@ -929,8 +931,25 @@ export class Ui {
     this.show('small', '休止', (b) => {
       const g = this.g!;
       b.append(btn('続ける', () => this.closePanel(), 'main'), btn('設定', () => this.settings('menu')), btn('操作', () => this.keys('menu')),
-        btn([el('span', 'nm', `難しさ：${HARDNESS[g.hard].name}`, el('span', 'small', HARDNESS[g.hard].desc))], () => { g.hard = (g.hard + 1) % HARDNESS.length; this.again(); }),
-        btn(canSave(g) ? '記録して題へ戻る' : ['題へ戻る', el('span', 'small down', '　戦いの間と倒れている間は記録できない。直前の記録から続く')], () => { this.closePanel(); this.host.quit(); }));
+        btn([el('span', 'nm', `難しさ：${HARDNESS[g.hard].name}`, el('span', 'small', HARDNESS[g.hard].desc))], () => { g.hard = (g.hard + 1) % HARDNESS.length; this.again(); }));
+      const leave = () => { this.closePanel(); this.host.quit(); };
+      if (this.host.temporary) { b.append(btn('記録せずに題へ戻る', leave)); return; }
+      if (!canSave(g)) {
+        b.append(btn(['題へ戻る', el('span', 'small down', '　戦いの間と倒れている間は記録できない。直前の記録から続く')], leave));
+        return;
+      }
+      if (this.host.saveFailed) b.append(el('p', 'small down', '記録できませんでした。ブラウザの空き容量と設定を確認し、もう一度お試しください。'));
+      b.append(btn('記録して題へ戻る', () => {
+        if (this.host.save()) leave(); else this.again();
+      }));
+      if (this.host.saveFailed) {
+        const skip = btn('記録せずに題へ戻る', () => {
+          if (skip.dataset.sure) { leave(); return; }
+          skip.dataset.sure = '1';
+          skip.textContent = 'もう一度押すと、記録していない分を失います';
+        }, 'small down');
+        b.append(skip);
+      }
     });
   }
   settings(back = ''): void {
