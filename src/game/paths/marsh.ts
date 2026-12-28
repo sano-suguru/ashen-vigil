@@ -31,14 +31,17 @@ export const MARSHES: Record<string, Mech> = {
       }
       if (s.id !== 'haul') return;
       g.note('魚かごが寄ってくる。中で何かが暴れている。', 'place');
-      moving(g, mark(g, 'z'), s, ['marshset', MARSHSET.eelpots], 173, (p, d) => {
+      moving(g, mark(g, 'z'), mark(g, 'a'), ['marshset', MARSHSET.creel], 173, (p, d, t) => {
+        const k = Math.min(1, t * 17, (1 - t) * 17);
+        p.dir = d - Math.PI / 2 + k * (0.081 * Math.sin(t * 45) + 0.048 * Math.sin(t * 169));
+        p.z = k * (1.2 * Math.sin(t * 76) + 0.84 * Math.sin(t * 155) - 0.42);
         for (const f of near(g, p, 232)) if (f.kind === 'leech' || f.kind === 'worm' || f.kind === 'bloated') lure(g, f, p, 2.5, true);
         if (g.tick % 27 === 0) g.fx({ k: 'splash', x: p.x, y: p.y, a: d, r: 22 });
       }, () => {
         done(g, 'landed');
-        g.fx({ k: 'gateopen', x: s.x, y: s.y });
+        g.fx({ k: 'stir', ...mark(g, 'a'), text: 'panel', z: 7 });
         g.note('岸で魚かごが横倒しになった。', 'place');
-      }, Math.PI / 2);
+      }, -Math.PI / 2);
     },
   },
   sunkway: {
@@ -200,7 +203,7 @@ export const MARSHES: Record<string, Mech> = {
     tick(g) {
       for (let i = 0; i < 6; i++) {
         const k = 'snare' + i;
-        if (flag(g, k)) continue;
+        if (flag(g, k) || flag(g, 'sprung' + i)) continue;
         const p = mark(g, 'wire' + i), h = g.hero;
         if (dist(h, p) > 530) continue;
         const f = near(g, p, 24).find(q => q.z < 7 && !q.boss && q.state !== 'sleep');
@@ -211,7 +214,7 @@ export const MARSHES: Record<string, Mech> = {
         } else if (dist(h, p) < 26 && h.ghost <= 0 && h.dead <= 0) {
           hurtHero(g, 8 * foeDmg(g.zoneLevel()), 'pierce', p.x, p.y, { root: 0.66 });
         } else continue;
-        done(g, k); g.fx({ k: 'roots', ...p, r: 31 });
+        done(g, 'sprung' + i); g.fx({ k: 'roots', ...p, r: 31 });
       }
     },
   },

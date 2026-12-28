@@ -111,7 +111,32 @@ export function traces(g: Game, scene: Scene, cam: Camera, px: number) {
       stroke([point(q, d, 41, -4), point(q, d, 41, 4)], j < (1 - g.mechState.winding / 3.4) * 18 ? rope : mud, 0.91);
     }
   }
-  if (k === 'inndeep') {
+  if (k === 'eelhouse' && !flag('landed')) {
+    // まだ揚がらない籠が岸から見えなくても、手繰る綱と水紋で近づいた距離が分かる。
+    const winch = z.spots.find(s => s.id === 'haul')!, basket = g.movingProps[0];
+    const sign = Math.sign(z.mark('z').y - winch.y);
+    const post = { x: winch.x + 57, y: winch.y + sign * 58 };
+    const end = basket ?? { x: post.x + 10, y: post.y + sign * 128 };
+    const taut = basket ? Math.min(1, Math.abs(end.y - post.y) / 120) : 0;
+    const path = [winch, post];
+    const n = Math.max(2, Math.floor(Math.abs(end.y - post.y) / 52));
+    for (let i = 1; i < n; i++) {
+      const u = i / n;
+      path.push({ x: post.x + (end.x - post.x) * u + Math.sin(Math.PI * u) * (taut ? 3 * Math.sin(i - 12 * t) : 17),
+        y: post.y + (end.y - post.y) * u });
+    }
+    path.push(end);
+    stroke(path.map(p => ({ x: p.x + 1, y: p.y + 2 })), mud, 0.75);
+    stroke(path, rope, basket ? 0.86 : 0.6);
+    stroke(path, [133, 94, 53], 0.86, 4);
+    if (basket && close(basket, 95) && z.wade(basket.x, basket.y) > 0.2) {
+      for (const side of [-1, 1]) for (let i = 0; i < 2; i++) {
+        const a = (t * 1.86 + i * 0.5) % 1;
+        const q = (u: number, v: number) => ({ x: basket.x + side * (u + a * 13), y: basket.y + sign * (v + a * 53) });
+        stroke([q(6, -19), q(15, -6), q(21, 26), q(29, 44)], [183, 210, 192], (1 - a) * 0.71);
+      }
+    }
+  } else if (k === 'inndeep') {
     const c = z.mark('c'), sign = Math.sign(z.mark('a').y - c.y);
     if (!close(c, 670)) return;
     for (let i = 0; i < 118; i++) {

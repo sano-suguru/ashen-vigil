@@ -2,7 +2,7 @@
 // 水かさの増した土地で、杭と舟と葦で暮らした跡。黒く濡れた木・藻の緑・枯れ葦の色と、樹に掛けた布の褪せた白と青緑を、この土地の色にする。
 import { stilthouse } from './homes';
 import { MARSHSET as M } from '../../world/land/marshset';
-import { C, VoxelModel, hh, jit, pick, shade, mix, vn, col, grain, line, rope, disc, drape, sheaf, mound, floor, water, skull, rock, dry, cover, BOG, SLIME, REED, PEAT, IRON, ROPE, BONE, BARK, GREY, quiet, type V3 } from './parts';
+import { C, VoxelModel, hh, jit, pick, shade, mix, vn, col, grain, line, rope, disc, drape, sheaf, mound, floor, water, skull, rock, dry, cover, BOG, RED, SLIME, REED, PEAT, IRON, ROPE, BONE, BARK, GREY, quiet, type V3 } from './parts';
 
 const bog = grain(BOG, 'z'), bogX = grain(BOG, 'x'), bogY = grain(BOG, 'y'), reed = col(REED, 0.12), slime = col(SLIME), wet = col([0x2c2f24, 0x262a20, 0x32362a]);
 const RAG = [0xa8a898, 0x9a9c90, 0xb2b0a0], TEAL = [0x3e6a68, 0x355c5c, 0x4a7672], WAX = [0xc8bc94, 0xb8ac84, 0xd4caa4];
@@ -200,11 +200,29 @@ function holestone(): VoxelModel {
 }
 
 /** 罠師の仕掛け：若木をたわめた撥ね罠に、獣が吊られたまま。根もとに歯の付いた鉄の罠と、剥いだ皮の枠。 */
-function snare(): VoxelModel {
+function snare(state: 'yard' | 'set' | 'cut' | 'sprung' = 'yard'): VoxelModel {
   const m = new VoxelModel(38, 24, 36), b = col([0x4a4032, 0x40372b, 0x544a3a]);
   floor(m, 18, 13, 16, 9, wet, 14, 0.4); line(m, [[4, 10, 0], [4, 10, 12], [6, 10, 22], [11, 10, 30], [18, 10, 32], [23, 10, 29]], 0.9, b); for (const [x, z, dx] of [[5, 18, -4], [9, 28, -4], [15, 32, 2]] as const) m.beam([x, 10, z], [x + dx, 9, z + 4], 0.5, b);
   rope(m, [23, 10, 29], [23, 10, 21]); m.ell(23, 10, 15, 1.8, 1.8, 4, col([0x6a5640, 0x5c4a36])); m.ell(23, 11, 9.6, 1.4, 2, 1.6, 0x6a5640); m.put(23, 13, 9, 0x2a1a14); m.put(22, 10, 7, 0x6a5640); m.put(24, 10, 7, 0x6a5640); for (const k of [-1, 1]) { m.beam([23 + k, 10, 18], [23, 10, 22], 0.5, 0x5c4a36); m.beam([23 + k, 10, 12], [23 + k * 3, 11, 9], 0.5, 0x5c4a36); } m.put(23, 12, 13, 0x5a201a); m.put(23, 12, 14, 0x5a201a);
-  pile(m, 28, 10, 5, 0.8); for (let a = 0; a < 20; a++) { const t = a * 0.314; m.put(16 + Math.cos(t) * 5, 18 + Math.sin(t) * 4, a % 2 ? 1 : 3, IRON[a % 3]); m.put(16 + Math.cos(t) * 5, 18 + Math.sin(t) * 4, 1, IRON[1]); } m.box(15, 17, 1, 17, 19, 1, IRON[2]); m.beam([21, 18, 1], [27, 18, 0], 0.5, col(IRON));
+  pile(m, 28, 10, 5, 0.8);
+  if (state === 'set' || state === 'yard') {
+    // 獲物を吊った古い木の前にもう一つ輪がある。こちらだけがまだ掛かる。
+    if (state === 'set') {
+      m.beam([4, 11, 7], [28, 11, 6], 0.7, 0xd2c496);
+      m.beam([6, 11, 7], [13, 14, 1], 0.5, 0x928472);
+    }
+    for (let a = 0; a < 20; a++) { const t = a * 0.314; m.put(16 + Math.cos(t) * 5, 18 + Math.sin(t) * 4, a % 2 ? 1 : 3, IRON[a % 3]); m.put(16 + Math.cos(t) * 5, 18 + Math.sin(t) * 4, 1, IRON[1]); } m.box(15, 17, 1, 17, 19, 1, IRON[2]);
+    m.beam([21, 18, 1], [27, 18, 0], 0.5, col(IRON));
+  } else if (state === 'cut') {
+    m.beam([4, 11, 6], [7, 12, 1], 0.54, 0xc4baa9);
+    m.beam([28, 10, 5], [26, 15, 0], 0.58, 0x968f7a);
+    m.box(26, 9, 5, 30, 12, 6, col(RED));
+  } else {
+    // ワイヤーが切れずに跳ね上がった。木の股に輪が残り、餌の足元が濡れる。
+    rope(m, [8, 10, 26], [14, 13, 22], 1);
+    disc(m, [14, 14, 18], 4.2, [0, 1, 0], (_x, _y, r) => r > 0.71 ? 0xb4ac93 : 0);
+    floor(m, 17, 15, 10, 5, col([0x3e1919, 0x502421]), 14, 0.72);
+  }
   // 皮を張った枠
   for (const [a, c] of [[[31, 4, 0], [31, 4, 19]], [[37, 14, 0], [37, 14, 19]], [[31, 4, 18], [37, 14, 18]], [[31, 4, 5], [37, 14, 5]]] as [V3, V3][]) m.beam(a, c, 0.6, b); for (let i = 1; i < 10; i++) for (let z = 7; z < 17; z++) if (Math.hypot((i - 5) / 4, (z - 12) / 5) < 1) m.put(31 + i * 0.6, 4 + i, z, jit(Math.abs(i - 5) < 1 ? 0x5a4030 : 0x7a5c42, i, z, 0, 0.08)); return m;
 }
@@ -252,7 +270,55 @@ function saltcasks(): VoxelModel {
   for (let k = 0; k < 6; k++) { m.put(28 + (k & 1), 12 + (k > 1 ? 1 : 0), 12 - k, 0x2a211a); m.put(30, 12 + (k > 2 ? 1 : 0), 12 - k, 0x33281f); } return m;
 }
 
+// 鰻番の筌。流れに横腹を見せる編み籠と、内側にだけ開く返し口。
+// 手前は綱を掛ける口。揚げた後には水が溜まり、ひっくり返すと口の縛りを解いた跡が残る。
+function creel(state: 'tow' | 'beached' | 'drained') {
+  const m = new VoxelModel(26, 43, 19), x = 12, z = 7;
+  const rim = col([0xb9a46a, 0xb4935a, 0x907548]), reed = col([0x6b4e2a, 0x815e34, 0x9b7946]);
+  const dry = state === 'drained';
+  if (state !== 'tow') floor(m, x, 22, 12, 19, water, 4, dry ? 0.5 : 0.9);
+  for (let i = 0; i < 30; i++) {
+    const y = i + 4, k = i < 4 ? i * 1.08 + 3.2 : 7.68 - 0.005 * (i - 13) ** 2;
+    const hoop = i % 7 === 0 || i === 29;
+    for (let j = 0; j < 48; j++) {
+      if (dry && j >= 8 && j <= 14 && i > 20) continue;
+      const a = j * Math.PI / 24, r = k + ((i + (j >> 1)) % 2 ? 0.24 : -0.17);
+      const u = x + r * Math.cos(a), v = z + 0.86 * r * Math.sin(a);
+      if (hoop || j % 4 === 0 || i % 2) {
+        const c = hoop ? rim : v < 4 ? bog : reed;
+        m.put(u, y, v, c(j, i, Math.round(v)));
+      }
+    }
+    if (!dry && i > 3 && i < 25) {
+      const t = i * 0.47;
+      m.ell(x + Math.sin(t) * 4, y, 7 - 2.4 * Math.cos(t), 2.12, 1.38, 2, slime);
+      m.ell(10 - Math.sin(t) * 2.5, y, 6, 2.5, 1, 1.6, wet);
+    }
+  }
+  if (!dry) {
+    for (const u of [-1, 1]) rope(m, [x + u * 5, 32, z], [x, 40, z], 1);
+    m.ell(x, 39, z, 2, 1.6, 2, col(RED));
+    for (let i = 0; i < 18; i++) {
+      const a = i * Math.PI / 9;
+      m.beam([x + 5.5 * Math.cos(a), 33, z + 4.8 * Math.sin(a)], [x + 2 * Math.cos(a), 27, z + 2 * Math.sin(a)], 0.55, reed);
+    }
+    if (state === 'beached') {
+      // 引き上げるまで結び目の下に隠れていた包み。
+      m.ell(x, 24, 14, 3.7, 4.3, 2, col(RAG));
+      m.box(8, 23, 14, 16, 24, 16, bog);
+      m.box(12, 20, 14, 12, 28, 17, rim);
+    }
+  } else {
+    rope(m, [18, 31, z], [23, 38, 1], 1);
+    m.ell(19, 39, 1, 3.2, 1.42, 1, col(RED));
+    m.beam([6, 32, z], [2, 33, 0], 0.73, rim);
+  }
+  return m;
+}
+
 const MAKE: Record<number, () => VoxelModel> = {
+  [M.creel]: () => creel('tow'), [M.beached]: () => creel('beached'), [M.drained]: () => creel('drained'),
+  [M.wire]: () => snare('set'), [M.cutSnare]: () => snare('cut'), [M.sprung]: () => snare('sprung'),
   [M.boathouse]: boathouse, [M.eelpots]: eelpots, [M.reeds]: reeds, [M.duckboard]: duckboard, [M.sunkboat]: sunkboat, [M.signpost]: signpost, [M.ragtree]: ragtree, [M.kiln]: kiln, [M.mushlog]: mushlog, [M.bogstakes]: bogstakes,
   [M.nets]: nets, [M.stiltroot]: stiltroot, [M.peat]: peat, [M.lamppole]: lamppole, [M.sluice]: sluice, [M.saltpan]: saltpan, [M.holestone]: holestone, [M.snare]: snare, [M.keelup]: keelup, [M.waxstump]: waxstump,
   [M.rootpillar]: rootpillar, [M.boatcoffin]: boatcoffin, [M.saltcasks]: saltcasks, [M.stilthouse]: () => stilthouse(0), [M.stilthouse2]: () => stilthouse(1),

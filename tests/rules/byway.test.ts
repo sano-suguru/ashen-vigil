@@ -5,6 +5,7 @@ import { spotLook, spotShown, useSpot } from '../../src/game/spots';
 import { mechOf } from '../../src/game/mechanisms';
 import { at, dist, flag, mark, spot } from '../../src/game/paths/wayside';
 import { CITYSET, LINEN_FRAMES, LINEN_START } from '../../src/world/land/cityset';
+import { MARSHSET } from '../../src/world/land/marshset';
 import { FIELDSET } from '../../src/world/land/fieldset';
 import { REMNANT } from '../../src/world/land/remnantset';
 import { NOTES } from '../../src/game/story';
@@ -226,11 +227,42 @@ test('鰻番の筌は岸まで時間がかかる。途中の脚を持つ死者�
   const g = enter('eelhouse'); g.foes = [];
   const f = foe(g, 'worm', 0);
   Object.assign(f, mark(g, 'c')); f.state = 'sleep';
+  const winch = spot(g, 'haul'), pot = spot(g, 'empty');
   tap(g, 'haul'); expect(hidden(g, 'empty')).toBe(true);
+  expect(spotLook(g, winch)?.[1]).toBe(REMNANT.capstan);
+  expect(spotLook(g, pot)).toBeUndefined();
   run(g, 360); expect(g.movingProps).toHaveLength(1); expect(f.bait).toBeDefined();
-  run(g, 440); expect(g.movingProps).toHaveLength(0); tap(g, 'empty');
+  const pulled = g.movingProps[0];
+  expect(pulled.v).toBe(MARSHSET.creel);
+  expect(g.zone.wade(pulled.x, pulled.y)).toBeGreaterThan(0.5);
+  run(g, 440); expect(g.movingProps).toHaveLength(0);
+  expect(spotLook(g, pot)?.[1]).toBe(MARSHSET.beached);
+  tap(g, 'empty');
+  expect(spotLook(g, pot)?.[1]).toBe(MARSHSET.drained);
   expect(g.foes.filter(q => q.kind === 'leech')).toHaveLength(6);
   expect(flag(g, 'gift:haul')).toBe(1);
+});
+
+test('筌は水路の中を通り、途中で岸を離れた場合だけ引き直せる', () => {
+  const g = enter('eelhouse', 9377);
+  g.foes = [];
+  tap(g, 'haul'); run(g, 125);
+  expect(g.movingProps.length).toBe(1);
+  g.enter('home'); g.enter('eelhouse'); g.foes = [];
+  expect(g.movingProps.length).toBe(0); expect(hidden(g, 'empty')).toBe(true);
+  tap(g, 'haul');
+  for (let i = 0; i < 33; i++) {
+    run(g, 20);
+    if (i < 2 || i > 30) continue;
+    const p = g.movingProps[0];
+    expect(g.zone.wade(p.x, p.y)).toBeGreaterThan(0.5);
+    expect(g.zone.pass(p.x, p.y)).toBe(true);
+  }
+  run(g, 140); g.enter('home'); g.enter('eelhouse');
+  expect(hidden(g, 'haul')).toBe(true); expect(hidden(g, 'empty')).toBe(false);
+  tap(g, 'empty'); g.enter('home'); g.enter('eelhouse');
+  expect(spotLook(g, spot(g, 'empty'))?.[1]).toBe(MARSHSET.drained);
+  expect(hidden(g, 'empty')).toBe(true);
 });
 
 test('沈み道では水流に足を取られ、流れの途切れる間にまっすぐ進める', () => {
@@ -309,6 +341,11 @@ test('罠を切れば鉄、狼を誘えば毛皮の逸品。外した罠で足�
   here(g, 'wire1'); const f = foe(g, 'werewolf', 2, 2, { hp: 5000 });
   run(g, 2); expect(f.root).toBeGreaterThan(1); expect(flag(g, 'gift:pelt')).toBe(1);
   here(g, 'wire2'); run(g, 3); expect(g.hero.statuses.root).toBeGreaterThan(0);
+  g.enter('home'); g.enter('snarewood');
+  for (const [i, v] of [MARSHSET.cutSnare, MARSHSET.sprung, MARSHSET.sprung, MARSHSET.wire].entries()) {
+    expect(spotLook(g, spot(g, 'snare' + i))?.[1]).toBe(v);
+    expect(hidden(g, 'snare' + i)).toBe(i < 3);
+  }
 });
 
 test('坑夫の牢は支柱を手で引くか、離れて武器を当てて抜ける。崩れる間はまだ通れない', () => {

@@ -11,7 +11,7 @@ export const FENS: Record<string, Plan> = {
   eelhouse: {
     rooms: { in: [2800, 3370, 206], a: [2680, 2830, 207], b: [1710, 2510, 181], c: [2680, 1840, 179, 305, 1110], d: [1260, 1780, 189], e: [1790, 1120, 165], y: [880, 2430, 124], z: [2680, 850, 259] },
     links: [['in', 'a', 59], ['a', 'b', 40], ['b', 'y', 29], ['a', 'c', 53, 0], ['b', 'd', 40], ['d', 'e', 39], ['e', 'z', 52], ['d', 'c', 38], ['c', 'z', 48, 0]],
-    bands: [['b', 0], ['y', 1], ['e', 3]], notes: ['a', 'e'], coffers: [['d', 1], ['y', 2], ['z', 2]],
+    bands: [['b', 0], ['y', 1], ['e', 3]], notes: ['a', 'e'], coffers: [['d', 1], ['y', 2]],
     spare: ['a', 'c', 'd', 'z'],
     set(s) {
       s.set(remnant('eel'), s.at('c', -92, -24), 1.06);
@@ -19,11 +19,16 @@ export const FENS: Record<string, Plan> = {
       s.set(m('eelpots'), s.at('c', -109, 21));
       s.rows('c', 'z', m('nets'), 4, 184, 119);
       s.set(m('stilthouse'), s.at('a', 128, -51));
-      s.action('haul', 'a', '沼の底から魚かごを揚げる', m('eelpots'));
-      s.action('empty', 'a', '魚かごをひっくり返す', m('eelpots'), { when: 'landed' });
+      // 籠は沼の底から真っ直ぐ引く。水路は両岸に人の通る土手を残す。
+      const a = s.at('a'), z = s.at('z'), dir = s.b.dir('z', 'a') - Math.PI / 2;
+      s.action('haul', s.at('a', -69, -13), '沼の底から魚かごを揚げる', remnant('capstan'), { after: true });
+      s.action('empty', 'a', '魚かごをひっくり返す', m('beached'), { when: 'landed', after: m('drained'), r: 70, dir });
       s.set(m('sunkboat'), s.at('z', 119, 46));
+      s.b.chest(s.at('z', -125, 48), 2);
       s.set(m('boathouse'), s.at('d', -76, -92));
       s.earth('c', G_SWAMP);
+      s.ford({ x: a.x, y: (a.y + z.y) * 0.5 }, 55, Math.abs(z.y - a.y) * 0.5 - 51, 12, 7);
+      for (let y = Math.min(a.y, z.y); y <= Math.max(a.y, z.y); y += 52) s.b.clear.push({ x: a.x, y, r: 54 });
       s.wake('a', 'empty', ['leech*6', 'worm']);
       s.wake('c', 'haul', 2);
     },
@@ -62,7 +67,7 @@ export const FENS: Record<string, Plan> = {
       s.set(remnant('mouths'), s.at('c', -16, -134));
       s.light(s.at('c', -18, -85), 154, [0.44, 0.8, 0.71], 58);
       s.well(s.at('c'), 321); s.set(m('rootpillar'), s.at('a', -92, -11));
-      s.action('pitch', 'c', '石の響きを聴く', m('holestone'), { again: true, unless: 'open' });
+      s.action('pitch', 'c', '石の響きを聴く', m('holestone'), { again: true, unless: 'open', after: true });
       s.wake(s.at('c', -166, 55), 'bass', 1);
       s.wake(s.at('c', 154, -46), 'breath', 3);
       s.wake(s.at('c', 63, 136), 'end', 4);
@@ -150,7 +155,9 @@ export const FENS: Record<string, Plan> = {
       for (let i = 0; i < laps.length; i++) {
         const [a, d] = laps[i];
         const p = s.between(a, d, 0.47);
-        s.action('snare' + i, p, '細いワイヤーを切る', m('snare'), { r: 57, dir: s.b.dir(a, d) });
+        s.action('snare' + i, p, '細いワイヤーを切る', m('wire'), {
+          r: 57, dir: s.b.dir(a, d), unless: 'sprung' + i, after: m('cutSnare'), other: m('sprung'),
+        });
         s.mark('wire' + i, p);
         s.scatter(relic('crow'), { x: p.x + 16, y: p.y + 9 });
       }
