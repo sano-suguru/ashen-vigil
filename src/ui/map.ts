@@ -12,6 +12,7 @@ import { G_BRIDGE, G_OLDROAD, G_PAVE, G_ROAD } from '../world/surface';
 import { spotShown } from '../game/spots';
 import { beside } from '../game/heirlooms';
 import type { Portal, Spot, Zone } from '../world/zone';
+import { drawRose, rosePosition } from './north';
 import { noise, Pix, T } from './draw';
 
 /** 印の絵。小さな地図でも形で分かるよう、7〜11 画素で描く。 */
@@ -145,7 +146,14 @@ export class MapView {
       ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, W, W); ctx.drawImage(this.seenImg, x0, y0, w, w, 0, 0, W, W);
       ctx.globalCompositeOperation = 'source-in'; ctx.drawImage(this.base, x0, y0, w, w, 0, 0, W, W); ctx.globalCompositeOperation = 'source-over';
     }
-    const put = (x: number, y: number, id: string, clamp = false): void => { const m = mark(id), r = m.width / 2; let X = (x * k - x0) * s, Y = (y * k - y0) * s; if (clamp) { X = Math.max(r, Math.min(W - r, X)); Y = Math.max(r, Math.min(W - r, Y)); } ctx.drawImage(m, Math.round(X - r), Math.round(Y - r)); };
+    const marks = big ? [] as { x: number; y: number }[] : undefined;
+    const put = (x: number, y: number, id: string, clamp = false): void => {
+      const m = mark(id), r = m.width / 2;
+      let X = (x * k - x0) * s, Y = (y * k - y0) * s;
+      if (clamp) { X = Math.max(r, Math.min(W - r, X)); Y = Math.max(r, Math.min(W - r, Y)); }
+      marks?.push({ x: X, y: Y });
+      ctx.drawImage(m, Math.round(X - r), Math.round(Y - r));
+    };
     // 行き方は凡例で知っても、手の届く場所は歩いて見てから記す。動く葬列も未踏の先へ出たら隠す。
     const part = localPart(z.id);
     const looking = part && !fitted(g, part.kind);
@@ -180,7 +188,9 @@ export class MapView {
       const x=Math.round(heroX+dx*u), y=Math.round(heroY+dy*u);
       // 現地に着いた時は自分の矢印の下に隠さず、すぐ脇に出す。
       const aside = Math.max(Math.abs(dx),Math.abs(dy))<13;
-      ctx.drawImage(m,x-5,y-5+(aside ? (y>W/2?-13:13) : 0));
+      const py = y + (aside ? (y > W / 2 ? -13 : 13) : 0);
+      marks?.push({ x, y: py });
+      ctx.drawImage(m, x - 5, py - 5);
     }
     if (!big && this.way) {
       // 四隅でも方角を変えない。入口まで来たら矢じりに旗を重ねない。
@@ -190,6 +200,15 @@ export class MapView {
         const u = Math.max(13, Math.min(W / 2 - 6, d)) / d;
         ctx.drawImage(mark('way'), Math.round(heroX + u * dx) - 5, Math.round(heroY + u * dy) - 5);
       }
+    }
+    if (marks) {
+      marks.push({ x: heroX, y: heroY });
+      const corner = rosePosition(W, marks, (x, y) => {
+        const u = x0 + x / s, v = y0 + y / s;
+        // 歩ける所と水面を避ける。縁に引いた斜線まで含めると、余白があっても記号が消える。
+        return walk(z, u * S, v * S) && !!this.seen[Math.floor(u) + Math.floor(v) * N];
+      });
+      if (corner) drawRose(ctx, corner);
     }
     // 自分は、向きの分かる矢じり。画素の角を保つため、線でなく点で塗る。
     const a = g.hero.aim, X = Math.round((g.hero.x * k - x0) * s), Y = Math.round((g.hero.y * k - y0) * s), c = Math.cos(a), n = Math.sin(a);
