@@ -46,18 +46,28 @@ test('実らない果樹園は、通り抜けても静か。籠を持ち出す�
 test('戸を二度叩けば裏で櫃の音がする。三度目まで番人は起きない', () => {
   const g = enter('shutvillage');
   const box = g.zone.spots.find(s => s.when === 'shutters' && s.kind === 'chest')!;
-  expect(spotShown(g, box)).toBe(false); tap(g, 'knock'); tap(g, 'shutters');
+  const door = () => g.zone.spots.filter(s => ['knock', 'shutters', 'answer'].includes(s.id))
+    .flatMap(s => { const look = spotLook(g, s); return look ? [look[1]] : []; });
+  expect(spotShown(g, box)).toBe(false);
+  expect(door()).toEqual([REMNANT.boltDoor]);
+  tap(g, 'knock'); expect(door()).toEqual([REMNANT.peephole]);
+  tap(g, 'shutters'); expect(door()).toEqual([REMNANT.slip]);
   expect(spotShown(g, box)).toBe(true); expect(guard(g)).toBeUndefined();
   tap(g, 'answer'); expect(guard(g)).toBeTruthy();
   const count = g.foes.length;
   g.enter('home'); g.enter('shutvillage');
   expect(g.foes.length).toBe(count);
   expect(hidden(g, 'answer')).toBe(true);
+  expect(door()).toEqual([REMNANT.openDoor]);
 });
 
 test('徴税人は遠くの荷車まで実際に歩く。手を出せばすぐ向き直る', () => {
   const g = enter('taxcamp'), f = guard(g)!;
+  const cart = spot(g, 'decree');
+  expect(spotLook(g, cart)).toEqual(['handcart', 0, 0]);
   tap(g, 'decree'); here(g, 'd');
+  expect(spotLook(g, cart)).toEqual(['handcart', 1, 0]);
+  expect(dist(mark(g, 'levy'), cart)).toBeLessThan(6);
   const p = mark(g, 'levy'), d = dist(p, f);
   run(g, 384); expect(dist(p, f)).toBeLessThan(d - 140);
   expect(f.tgt === f.bait).toBe(true);
@@ -455,13 +465,16 @@ test('名を写すと奥の原本だけが閉じ、書記に察知される。�
 
 test('施療院で薬は二重に取れない。空瓶を置くこともできない', () => {
   const g = enter('hospice'); g.hero.flasks = 0;
-  tap(g, 'give'); expect(flag(g, 'give')).toBe(0); expect(guard(g)).toBeUndefined();
+  g.takeFx(); tap(g, 'give');
+  expect(g.takeFx().some(e => e.k === 'mech' && e.type === 'give')).toBe(false);
+  expect(flag(g, 'give')).toBe(0); expect(guard(g)).toBeUndefined();
   tap(g, 'take'); expect(g.hero.flasks).toBe(g.stats.flask); expect(guard(g)).toBeTruthy(); expect(hidden(g, 'give')).toBe(true);
   expect(spotLook(g, spot(g, 'give'))?.[1]).toBe(CITYSET.cots);
   expect(spotLook(g, spot(g, 'take'))?.[1]).toBe(REMNANT.drained);
   const h = enter('hospice'), n = h.hero.flasks;
   tap(h, 'give'); expect(h.hero.flasks).toBe(n - 1); expect(guard(h)).toBeUndefined();
   expect(flag(h, 'gift:pillow')).toBe(1);
+  expect(h.takeFx().some(e => e.k === 'mech' && e.type === 'give')).toBe(true);
   expect(spotLook(h, spot(h, 'give'))?.[1]).toBe(CITYSET.tonic);
   expect(spotLook(h, spot(h, 'take'))?.[1]).toBe(REMNANT.physic);
 });
@@ -516,7 +529,11 @@ test('揺れる白布は見た目と答えが一致し、他の白布を開け�
     }
     expect(frames.size).toBe(LINEN_FRAMES);
     const lifted = right ? moving : still;
-    tap(g, lifted.id);
+    g.takeFx(); tap(g, lifted.id);
+    const sounds = g.takeFx();
+    expect(sounds.some(e => e.k === 'mech' && e.type === lifted.id)).toBe(true);
+    expect(sounds.some(e => e.k === 'unpin')).toBe(right);
+    expect(sounds.some(e => e.k === 'gateopen')).toBe(false);
     expect(!!guard(g)).toBe(!right);
     expect(!!flag(g, 'clean')).toBe(right);
     expect(spotLook(g, lifted)?.[1]).toBe(CITYSET.gathered);

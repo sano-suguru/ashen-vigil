@@ -137,6 +137,7 @@ const CUES: Record<string, Cue | readonly Cue[]> = {
   potbreak: ['pot_break', 0.6, 0.05], cratebreak: ['crate_break', 0.6, 0.05], build: ['build', 0.7, 0.08], scrap: ['collapse_wood', 0.5], structfell: ['collapse_wood', 0.8, 0.1], ballista: ['bolt_release', 0.81, 0.11], greatarrow: ['bow', 0.8], doorbreak: ['wall_hit', 0.6, 0.08], lamphit: ['door_break', 0.6, 0.3], forge: [['hammer', 0.8], ['anvil', 0.5]], bind: ['wraith_shriek', 0.4], bury: ['great_bell', 0.35],
   lull: ['bell_toll', 0.35], snuff: ['dodge', 0.5],
   pulse: ['ribbeat', 0.83, 0.3], creak: ['timber', 0.77, 0.29],
+  unpin: ['unpin', 0.77],
   mech: ['creak', 0.8], gateopen: ['gate_open', 0.9], guarddown: ['bell_toll', 0.4], post: ['torch_swap', 0.8], landopen: ['great_bell', 0.6], dusk: ['bell_dusk', 0.6], dawn: ['bell_dawn', 0.6], hordestart: [['horn', 0.9], ['bell_alarm', 0.5]], wave: ['horn', 0.6], hordewon: ['bell_dawn', 0.7], hordelost: ['great_bell', 0.6], bossreset: ['bell_toll', 0.3],
   howl: ['howl', 0.7, 0.8], hound: ['startle', 0.5, 0.3], foeshot: ['bow', 0.4, 0.06], foeswing: ['swing', 0.35, 0.05], kick: ['swing', 0.4, 0.05], clutch: ['swing', 0.35, 0.05], rope: ['swing', 0.4, 0.08], hang: ['gate_open', 0.5, 0.1], deny: ['ui_close', 0.35, 0.3], lost: ['pick_up', 0.5], recall: ['bell_strike_dawn', 0.3], arrive: ['bell_strike_dawn', 0.35], vanish: ['dodge', 0.4, 0.1], stick: ['wall_hit', 0.2, 0.06], dodged: ['swing', 0.3, 0.1], trap: ['whittle', 0.5, 0.1], sign: ['crow_caw', 0.5], collapse: ['collapse_stone', 0.8, 0.2],
 };
@@ -154,6 +155,44 @@ const PREPARE: Record<string, Cue> = {
   warden: ['march', 0.33], raise: ['bone_step', 0.31], lance: ['blood_pull', 0.29], mire: ['sucker', 0.41],
   bones: ['bone_step', 0.38], corpseburst: ['exhale', 0.33], shroud: ['wings', 0.37],
 };
+// 触れた物の音。門の開閉、騒ぎ出した群れの音は、実際に動いた所から別に届く。
+// false は専用の合図だけで足りるもの。数字違いの同じ道具は同じ材質の音を使う。
+const TOUCH: Record<string, Cue | false> = {
+  basket: ['well_hook', 0.58], knock: ['knuckle', 0.89], shutters: ['reply', 0.97], answer: ['drop_bar', 0.92],
+  decree: ['seal_stamp', 0.51], ossuary: ['skeleton_rattle', 0.55, 0.54], signal: ['torch_swap', 0.72],
+  hive: ['leaves', 0.43], chock: false, barn: ['gate_ajar', 0.67], cord: ['string_snap', 0.71],
+  haul: ['windlass', 0.74], empty: ['net', 0.51], pitch: ['chisel', 0.33, 0.23], kennel: ['snuff', 0.45],
+  brine: ['spill', 0.68], last: ['fuse', 0.74], taper: ['lamp_wick', 0.66], mould: ['loose_iron', 0.54], snare: ['string_snap', 0.59],
+  brace: ['timber', 0.71], pot: ['spill', 0.66], tongue: ['iron_draw', 0.5], cast: ['clapper', 0.58], strike: false,
+  bread: ['leaves', 0.48], smoke: ['fuse', 0.74], hail: false, slate: ['chisel', 0.7], brick: ['grit', 0.53],
+  rinse: ['current', 0.4], ink: false, copied: false, give: ['flask_down', 0.85], take: ['cabinet', 0.75],
+  mute: ['string_snap', 0.62], blank: ['change', 0.6], pay: ['coin_edge', 0.63], linen: ['linen', 0.85], measure: ['tension', 0.61],
+  plug: ['chains_step', 0.69], seam: ['drape', 0.69], oil: ['torch_swap', 0.55], wax: ['filter', 0.47],
+  bare: ['exhale', 0.58], sign: ['seal_stamp', 0.49], lift: ['timber', 0.59], hook: ['clawbar', 0.7],
+  knot: ['grain_cut', 0.51], wick: ['snuff', 0.69], brake: ['clawbar', 0.54], aim: ['prism', 0.48, 0.26],
+  platter: ['brass_bowl', 0.58], serve: ['lid', 0.53], draw: ['leaves', 0.69], protest: ['hit_wood', 0.54],
+  loom: ['string_snap', 0.56], slit: ['grit', 0.57], crawl: ['grit', 0.52], wage: ['change', 0.61],
+  spark: ['pan_drop', 0.61], cell: ['iron_draw', 0.59], pass: ['keel_step', 0.64], back: ['keel_step', 0.53],
+  shell: ['egg_sack', 0.33, 0.57], mine: ['chisel', 0.65, 0.23], cover: ['axle', 0.67], print: ['leaves', 0.59],
+  bung: ['coopers_hoop', 0.61], lantern: ['brass_bowl', 0.44], scraps: ['hit_flesh', 0.39], sack: ['drape', 0.4],
+  weigh: ['grit', 0.52], label: ['seal_stamp', 0.53], peel: ['chisel', 0.66], waste: ['chains_step', 0.61],
+};
+const WORKSHOP: Record<string, Cue | false> = {
+  fort: false, swords: ['iron_draw', 0.44], abbey: ['tension', 0.57], inn: ['cabinet', 0.49], tree: ['spill', 0.66],
+  chapel: ['backwash', 0.47], quarry: ['windlass', 0.54, 0.67], valley: ['chisel', 0.53], manor: ['chains_step', 0.57], crypt: ['hit_bone', 0.54],
+};
+const HAND: Record<string, Cue | false> = {
+  light: ['torch_swap', 0.61], lower: ['string_snap', 0.62], pull: ['iron_draw', 0.68], crank: ['windlass', 0.53],
+  ferry: ['keel_step', 0.61], bell: false, snuff: ['snuff', 0.62], cortege: ['clapper', 0.42],
+  break: ['clawbar', 0.63], statue: ['grit', 0.48], stone: ['chisel', 0.6], relic: ['pendant', 0.54], altar: ['tempered', 0.46],
+};
+function touch(g: Game, e: Fx): Cue | false | undefined {
+  if (e.text !== 'work' && e.text !== 'handle') return HAND[e.text ?? ''];
+  const id = e.type ?? '';
+  if (id === 'tool') return WORKSHOP[g.zone.id];
+  if (id.endsWith('-bell')) return false;
+  return TOUCH[id.startsWith('signal-') ? 'signal' : id.replace(/-?[0-9]+$/, '')];
+}
 const SURFACE: Record<ReturnType<typeof struck>, SfxName> = {
   bone: 'hit_bone', metal: 'hit_mail', wood: 'hit_wood', ghost: 'hit_spirit', flesh: 'hit_flesh',
 };
@@ -181,6 +220,11 @@ export class Cues {
       if (e.k === 'ribrise' && (struckSkin || e.text === 'drum')) {
         if (e === drum) this.play('respond', ['drum_answer', 0.72, 0.22], now, o);
         continue;
+      }
+      if (e.k === 'mech') {
+        const cue = touch(g, e);
+        if (cue) this.play('hand:' + cue[0], cue, now, o);
+        if (cue !== undefined) continue;
       }
       if (e.k === 'cast') {
         const prep = PREPARE[e.text ?? ''];

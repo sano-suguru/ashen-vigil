@@ -75,8 +75,9 @@ export function useSpot(g: Game, s: Spot): void {
     case 'keep': g.flags[`got:${s.data}`] = 1; g.flags[key] = 1; g.fx({ k: 'takekeep', x: s.x, y: s.y }); g.note(`「${KEEPS[s.data!] ?? s.data}」を拾った。`, 'info'); return;
     default: {
       if (ONCE.has(s.kind)) g.flags[key] = 1;
-      g.fx({ k: 'mech', x: s.x, y: s.y, text: s.kind });
       mechOf(g.zone.id)?.use?.(g, s);
+      // 薬が足りない等で取り消した作業は、瓶を置いた音まで鳴らさない。
+      if (!ONCE.has(s.kind) || g.flags[key]) g.fx({ k: 'mech', x: s.x, y: s.y, text: s.kind, type: s.id });
       if (s.kind === 'work') rouse(g, s.id); else wakeBy(g, s.id);
     }
   }

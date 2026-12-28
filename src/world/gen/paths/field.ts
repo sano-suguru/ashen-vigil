@@ -38,9 +38,9 @@ export const FARMS: Record<string, Plan> = {
       s.scatter(relic('crow'), s.at('c', -74, -47));
       s.rows('d', 'z', f('hurdle'), 3, 85, 162);
       s.set(f('shuthouse'), s.at('d', 0, -100));
-      for (const [id, label, when] of [['knock', '戸を叩く', ''], ['shutters', 'もう一度、叩く', 'knock'], ['answer', '三度目の呼び声に答える', 'shutters']]) {
-        s.action(id, 'd', label, ['barricade', 0], { when });
-      }
+      s.action('knock', 'd', '戸を叩く', remnant('boltDoor'));
+      s.action('shutters', 'd', 'もう一度、叩く', remnant('peephole'), { when: 'knock' });
+      s.action('answer', 'd', '三度目の呼び声に答える', remnant('slip'), { when: 'shutters', after: remnant('openDoor') });
       s.set(hook, s.at('z', 58, -62));
       s.wake('b', 'answer', 1); s.wake('c', 'answer', 4);
     },
@@ -57,9 +57,10 @@ export const FARMS: Record<string, Plan> = {
       s.rows('c', 'a', f('gabions'), 7, 134, 148);
       s.rows('z', 'c', f('tent'), 3, 173, 209);
       for (const u of [-140, -84, 98, 165]) s.scatter(relic('sack'), s.across('z', 'c', u, 110));
-      s.set(cart, s.at('a', 48, 108)); s.set(f('sheaves'), s.at('a', 86, 103));
-      s.action('decree', 'a', '徴収状を荷車に括る', ['noticeboard', 0]);
-      s.mark('levy', s.at('a', 62, 87));
+      s.set(['noticeboard', 0], s.at('a', -35, -81));
+      s.set(f('sheaves'), s.at('a', 112, 61));
+      const p = s.action('decree', s.at('a', 25, 74), '徴収状を荷車に括る', cart, { after: ['handcart', 1] });
+      s.mark('levy', p);
       s.set(f('pavises'), s.at('z', -84, -52));
     },
   },

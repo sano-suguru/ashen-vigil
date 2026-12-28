@@ -236,7 +236,57 @@ function firepit(burning: boolean) {
   return m;
 }
 
+// 三度叩ける戸。最初は板戸、返事があれば覗き窓、次は戸の下から紙片。閂が落ちるまで誰も出ない。
+function atDoor(stage: number) {
+  const m = new VoxelModel(40, 28, 37);
+  m.box(1, 3, 0, 38, 18, 1, grey);
+  for (const x of [2, 31]) {
+    m.box(x, 3, 1, x + 6, 13, 27, grey);
+    m.box(x + 2, 13, 0, x + 4, 15, 28, wood);
+  }
+  m.box(3, 2, 25, 36, 15, 29, dark);
+  for (let y = 0; y <= 18; y++) {
+    const z = 34 - Math.floor(y / 3);
+    m.box(0, y, z - 1, 39, y, z, y % 3 ? board : dark);
+  }
+  for (let x = 7; x < 32; x += 6) m.box(x, 12, 28, x + 1, 18, 29, wood);
+  if (stage < 3) {
+    for (let x = 9; x <= 30; x++) m.box(x, 9, 2, x, 12, 24, x % 4 === 0 || x === 19 ? dark : wood);
+    for (const z of [5, 22]) for (const x of [7, 25]) {
+      m.box(x, 13, z, x + 7, 13, z + 1, iron);
+      m.put(x + 4, 14, z + 1, 0xd6bc86);
+    }
+    m.box(5, 14, 9, 34, 16, 11, board);
+    m.box(16, 15, 9, 21, 17, 11, iron);
+    m.box(12, 13, 14, 26, 14, 20, dark);
+    if (stage > 0) {
+      m.box(13, 15, 15, 25, 15, 19, ink);
+      for (const x of [14, 20, 24]) m.box(x, 16, 15, x, 16, 19, iron);
+      if (stage === 1) {
+        m.box(16, 15, 16, 18, 15, 17, 0x986446);
+        m.put(17, 15, 17, 0xe5d5b1);
+      }
+    } else m.box(13, 15, 15, 25, 15, 19, board);
+    if (stage === 2) {
+      m.box(15, 12, 2, 25, 22, 2, paper);
+      m.cyl(22, 19, 3, 3, 1.7, red);
+    }
+  } else {
+    // 扉の向こうは空だ。梁と前板だけが残り、抜けて来た足跡が向こうへ続く。
+    for (const x of [8, 29]) {
+      m.box(x, 9, 2, x + 2, 20, 24, wood);
+      for (const z of [6, 21]) m.box(x, 10, z, x + 2, 21, z + 1, iron);
+    }
+    m.beam([4, 20, 2], [34, 24, 1], 1.67, board);
+    for (const y of [3, 8, 14]) m.ell(y === 8 ? 22 : 16, y, 2, 1.6, 2.8, 0.74, ink);
+    m.box(12, 22, 2, 22, 26, 2, paper);
+    m.put(20, 25, 3, 0x812a1c);
+  }
+  return m;
+}
+
 export const FARM_OBJECTS = {
+  boltDoor: () => atDoor(0), peephole: () => atDoor(1), slip: () => atDoor(2), openDoor: () => atDoor(3),
   firepit: () => firepit(false), hotPit: () => firepit(true),
   picker, nailed, balance, sorting, collars, yoke, comb, repairs,
   taut: () => tensioner(false), splitpin: () => tensioner(true),

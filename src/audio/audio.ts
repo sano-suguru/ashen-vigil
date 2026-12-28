@@ -79,6 +79,7 @@ export type SfxName =
   | 'bell_low'
   | 'bell_split'
   | 'bell_thin'
+  | 'knuckle' | 'reply' | 'drop_bar' | 'flask_down' | 'cabinet' | 'linen' | 'unpin'
   | 'fold_crow' | 'fold_hound' | 'fold_ewe' | 'fold_wolf'
   | 'bell_strike'
   | 'bell_strike_dawn'
@@ -1807,6 +1808,63 @@ export class AudioEngine {
         break;
       }
       // 聖堂の鐘の一打（揺れる鐘が端に振れるたびに鳴る。game/settlement.ts の stepBells）。音色は夕暮れ・夜明けの鐘と同じ。
+      case 'knuckle': case 'reply': case 'drop_bar': {
+        const v = this.voice(bus, o, rv(0.18), lp);
+        // こちらの拳は近い。戸の裏の返事は高音を落とし、閂だけは土の上で一度跳ねる。
+        const wood = (start: number, hz: number, k: number, near: boolean) => {
+          const p = hz * r;
+          this.noise(v, { start, type: 'bandpass', f0: near ? 1260 : 521, f1: 374, q: 1.4, dur: 0.055, attack: 0.001, gain: 0.67 * k });
+          this.tone(v, { start, type: 'sine', f0: p * 1.22, f1: p, dur: 0.142, attack: 0.002, gain: 0.44 * k });
+          this.tone(v, { start, type: 'sine', f0: p * 1.83, f1: p * 1.78, dur: 0.094, attack: 0.003, gain: 0.2 * k });
+          this.noise(v, { start, type: 'lowpass', f0: 400, f1: 103, q: 1.3, dur: 0.172, attack: 0.005, gain: 0.53 * k });
+        };
+        if (name === 'drop_bar') {
+          this.noise(v, { dur: 0.226, type: 'bandpass', f0: 480, f1: 1062, q: 3, gain: 0.69, attack: 0.058 });
+          this.clang(v, 0.14, 746 * r, 0.153, 0.11);
+          wood(0.246, 109, 1.08, true); wood(0.34, 134, 0.64, true); wood(0.385, 128, 0.25, false);
+          this.noise(v, { start: 0.18, dur: 0.49, type: 'bandpass', f0: 731, f1: 133, q: 1.84, gain: 0.39, attack: 0.069 });
+        } else {
+          wood(0, 187, 0.92, true);
+          if (name === 'knuckle') {
+            this.noise(v, { start: 0.162, dur: 0.175, type: 'bandpass', f0: 349, f1: 761, q: 1.1, gain: 0.43, attack: 0.045 });
+            wood(0.31, 247, 0.36, false);
+          } else {
+            wood(0.317, 135, 0.6, false); wood(0.474, 145, 0.51, false);
+            this.noise(v, { start: 0.56, dur: 0.28, type: 'bandpass', f0: 3165, f1: 974, q: 0.79, gain: 0.34, attack: 0.056 });
+          }
+        }
+        break;
+      }
+      case 'linen': {
+        const v = this.voice(bus, o, rv(0.19), lp);
+        this.noise(v, { type: 'bandpass', f0: 940, f1: 2380, q: 0.78, dur: 0.31, attack: 0.102, gain: 0.46 });
+        this.noise(v, { type: 'lowpass', start: 0.054, f0: 443, f1: 232, q: 0.7, dur: 0.44, attack: 0.146, gain: 1.32 });
+        this.noise(v, { type: 'bandpass', start: 0.241, f0: 1634, f1: 481, q: 1.32, dur: 0.26, attack: 0.047, gain: 0.44 });
+        break;
+      }
+      case 'unpin': {
+        // 布をめくりきった所で、綱の先の鉄の留め金が外れる。
+        const v = this.voice(bus, o, rv(0.31), lp);
+        this.noise(v, { type: 'bandpass', start: 0.209, f0: 586, f1: 1041, q: 3.7, dur: 0.139, attack: 0.064, gain: 0.44 });
+        this.clang(v, 0.316, 926 * r, 0.166, 0.12);
+        this.noise(v, { type: 'lowpass', start: 0.364, f0: 1687, f1: 282, q: 1.3, dur: 0.111, attack: 0.002, gain: 0.48 });
+        this.clang(v, 0.448, 671 * r, 0.22, 0.077);
+        break;
+      }
+      case 'flask_down': case 'cabinet': {
+        const v = this.voice(bus, o, rv(0.21), lp), put = name === 'flask_down';
+        this.noise(v, { dur: put ? 0.19 : 0.41, type: 'bandpass', f0: put ? 1267 : 527, f1: 182, q: 1.2, gain: 0.39, attack: 0.046 });
+        for (let i = 0; i < (put ? 1 : 4); i++) {
+          const start = 0.084 + i * 0.075 + (i % 2) * 0.032;
+          const p = r * (put ? 1327 : [1576, 1463, 1622, 1343][i]), k = put ? 1.11 : 0.87;
+          this.noise(v, { start, dur: 0.132, type: 'lowpass', f0: 816, f1: 243, q: 1.13, gain: 0.43 * k, attack: 0.004 });
+          this.tone(v, { start, dur: 0.24, type: 'sine', f0: p, f1: p * 0.997, gain: 0.104 * k, attack: 0.002 });
+          this.tone(v, { start, dur: 0.12, type: 'sine', f0: p * 2.32, gain: 0.046 * k, attack: 0.001 });
+          this.noise(v, { start, dur: 0.062, type: 'bandpass', f0: 4380, f1: 1240, q: 0.64, gain: 0.21 * k, attack: 0.001 });
+        }
+        this.tone(v, { start: put ? 0.112 : 0.377, dur: 0.128, type: 'sine', f0: 215, f1: 426, gain: 0.113, attack: 0.012 });
+        break;
+      }
       case 'fold_crow': case 'fold_hound': case 'fold_ewe': case 'fold_wolf': {
         // 柵の木栓が抜けた後、丸鈴の玉、首輪の双鈴、銅の鈴、割れた鉄がそれぞれ違う時間だけ鳴る。
         const v = this.voice(bus, o, rv(0.26), lp);

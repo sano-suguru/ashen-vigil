@@ -179,7 +179,7 @@ export const CAPITAL: Record<string, Mech> = {
     use(g, s) {
       if (!s.id.startsWith('linen')) return;
       if (s.id === 'linen' + movingSheet(g)) {
-        done(g, 'clean'); g.fx({ k: 'gateopen', x: s.x, y: s.y });
+        done(g, 'clean'); g.fx({ k: 'unpin', x: s.x, y: s.y });
         g.note('綱の端が、向こうの干し場の櫃に繋がっていた。', 'place');
       } else {
         rouse(g, 'dirty'); g.note('布の下で足が床を蹴った。', 'warn');

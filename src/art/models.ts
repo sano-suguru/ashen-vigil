@@ -109,7 +109,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   chapel: 20,
   woodchapel: 1,
   shrine: 1,
-  handcart: 1,
+  handcart: 2,
   house: 7,
   storehouse: 1,
   well: 1,
@@ -211,7 +211,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'chapel': return chapel(v);
     case 'shrine': return shrine();
     case 'woodchapel': return woodChapel();
-    case 'handcart': return handcart();
+    case 'handcart': return handcart(variant === 1);
     case 'burnthouse': return burntHouse(v);
     case 'wreckcart': return burntCart();
     case 'wallstub': return wallStub(v);
@@ -1551,8 +1551,8 @@ function woodChapel(): VoxelModel {
 }
 
 /** 荷車：開拓者が引いてきた、食料の袋と樽を積んだ荷車（倉庫か礼拝堂が建つまでの食料の置き場）。 */
-function handcart(): VoxelModel {
-  const m = new VoxelModel(28, 16, 12);
+function handcart(writ = false): VoxelModel {
+  const m = new VoxelModel(28, 16, writ ? 22 : 12);
   const S = 151;
   // 車輪（南北に一つずつ）
   for (const y of [2, 13])
@@ -1576,6 +1576,18 @@ function handcart(): VoxelModel {
   m.box(6, 5, 7, 12, 10, 7, (x, y, z) => (hh(x, y, z, S) < 0.3 ? 0 : jit(0x7a7060, x, y, z, 0.06)));
   // 荷台の脇に下ろした袋
   sack(m, 24, 7, 0);
+  if (writ) {
+    // 麦の袋を積んだ荷車の側板に、徴収人の赤い封を下げた。
+    m.box(16, 11, 4, 16, 11, 21, timberC);
+    m.box(8, 11, 18, 17, 11, 18, timberC);
+    m.box(15, 10, 6, 17, 12, 7, C.rope);
+    for (let z = 10; z <= 18; z++) {
+      const y = z < 14 ? 13 : 12;
+      for (let x = 9; x < 15; x++) m.put(x, y, z, x > 9 && x < 14 && (z === 15 || z === 17) ? 0x624229 : 0xe9cd9a);
+    }
+    m.box(10, 13, 9, 12, 14, 11, 0x991b18);
+    m.box(11, 14, 6, 11, 14, 9, 0xac3121);
+  }
   return m;
 }
 

@@ -117,7 +117,8 @@ export function footSources(): [string, string, number, number][] {
   const add = (m: string, n: number, s: number) => { for (let v = 0; v < n; v++) out.push([`${m}:${v}`, m, v, s]); };
   add('house', 7, B); add('townhouse', 24, B); add('burnthouse', 3, 1); add('smithy', 3, B); add('ruin', 6, B); add('landmark', 13, B); add('townmark', 4, B); add('execution', 14, B); for (const k of LAND_KINDS) for (let v = 0; v < LAND_N[k]; v++) out.push([`${k}:${v}`, k, v, landSize(k, v)]);
   add('chapel', 20, B);
-  for (const m of ['shrine', 'woodchapel', 'handcart', 'storehouse', 'well', 'watchtower', 'cathedral', 'citygate', 'markethall', 'fountain', 'belltower', 'ossuary', 'landing', 'camp', 'altar', 'wreckcart']) add(m, 1, m === 'camp' || m === 'wreckcart' ? 1 : B);
+  add('handcart', 2, B);
+  for (const m of ['shrine', 'woodchapel', 'storehouse', 'well', 'watchtower', 'cathedral', 'citygate', 'markethall', 'fountain', 'belltower', 'ossuary', 'landing', 'camp', 'altar', 'wreckcart']) add(m, 1, m === 'camp' || m === 'wreckcart' ? 1 : B);
   add('citywall', 6, B); add('walltower', 2, B); add('sanctumwall', 1, B); add('stall', 4, B); add('oratory', 2, B); add('tomb', 8, B); add('barricade', localCount('barricade'), B); add('colossus', 6, B); add('colonnade', 2, B); add('pyre', 2, B);
   add('rock', 4, 1.3); add('gravestone', localCount('gravestone'), 1.3); add('wreck', 5, 1.3); add('stonewall', localCount('stonewall'), B); add('palisade', localCount('palisade'), B); add('palisade_gate', 1, B);
   add('cryptgate', localCount('cryptgate'), B);

@@ -23,6 +23,17 @@ it('踏み込み斬りと盾打ちは中断できる構えで鳴らさず、回�
   expect(cue([{ ...p, k: 'dodge' }, { ...p, k: 'shield' }], 1.4)).toEqual(['dodge', 'buckler']);
 });
 
+it('布や瓶に木の軋みを重ねず、囲いの鈴と署名の音を区別する', () => {
+  const cue = hear(), p = { x: 0, y: 0 };
+  const touch = (type: string): Fx => ({ ...p, k: 'mech', text: 'work', type });
+  expect(cue([touch('linen4'), { ...p, k: 'unpin' }], 1)).toEqual(['linen', 'unpin']);
+  expect(cue([touch('give'), touch('take')], 2)).toEqual(['flask_down', 'cabinet']);
+  expect(cue([touch('e-bell'), { ...p, k: 'bell', text: 'fold', n: 1 }], 3)).toEqual(['fold_hound']);
+  expect(cue([touch('sign')], 4)).toEqual(['seal_stamp']);
+  expect(cue([touch('knock'), touch('shutters'), touch('answer')], 5)).toEqual(['knuckle', 'reply', 'drop_bar']);
+  expect(cue([touch('signal-b'), touch('signal-d')], 6)).toEqual(['torch_swap']);
+});
+
 it('短時間の多重ヒットをまとめても強打を隠さない。重装兵には骨の音を使わない', () => {
   const cue = hear(), hit = { k: 'hit', type: 'cut', x: 0, y: 0, text: 'zombie' };
   expect(cue([hit, hit, hit], 1)).toEqual(['hit_edge']);
