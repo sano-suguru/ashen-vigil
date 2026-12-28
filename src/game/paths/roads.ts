@@ -140,6 +140,7 @@ const marsh: Mech = {
     h.x = x + (boat.x - x) * jump; h.y = y + (boat.y - y) * jump;
     h.wet = 0; h.vx = h.wx = h.vy = h.wy = 0;
     if (t < 1) return;
+    h.wet = g.zone.wade(h.x, h.y);
     m.aboard = m.endX = 0;
     done(g, 'reverse', 1 - flag(g, 'reverse'));
     line.reverse();

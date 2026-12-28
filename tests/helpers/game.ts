@@ -15,6 +15,14 @@ export function arena(o: Partial<GameOpts> = {}): Game {
   g.heroFlow.begin(z, 2048, 2048); g.heroFlow.step(z, 1e9); g.takeFx();
   return g;
 }
+/** 目的地だけに浅瀬を作る。 */
+export function poolAt(g: Game, p: { x: number; y: number }) {
+  for (let i = -16; i <= 16; i += 8) for (let j = -16; j <= 16; j += 8) {
+    const k = g.zone.cellOf(p.x + i, p.y + j);
+    g.zone.water.dry[k] = 0; g.zone.water.edge[k] = -12;
+  }
+}
+
 /** 敵を (dx, dy) に置く。still なら動かず、打っても倒れない。 */
 export function foe(g: Game, kind: string, dx: number, dy = 0, o: { level?: number; rank?: number; still?: boolean; hp?: number } = {}): Foe {
   const f = makeFoe(g, kind, g.hero.x + dx, g.hero.y + dy, o.level ?? 1, { rank: o.rank ?? 0, traits: [] });

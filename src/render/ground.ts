@@ -447,19 +447,19 @@ export class ChunkBake {
   readonly rowShade: Shade[] = [];
   readonly nDrift: RowNoise; readonly nDriftFine: RowNoise;
 
-  constructor(readonly world: Zone, readonly cx: number, readonly cy: number, readonly d: Uint8ClampedArray, snow: GroundSnow) {
+  constructor(readonly world: Zone, readonly cx: number, readonly cy: number, readonly d: Uint8ClampedArray, snow: GroundSnow, bed?: Zone['drying']) {
     const seed = (this.seed = world.seed);
     // このチャンクにかかる物だけを見る。
     const X0 = (this.X0 = cx * CHUNK), Y0 = (this.Y0 = cy * CHUNK), X1 = X0 + CHUNK, Y1 = Y0 + CHUNK;
     const hit = (o: { x: number; y: number; r: number }) => o.x + o.r > X0 && o.x - o.r < X1 && o.y + o.r > Y0 && o.y - o.r < Y1;
     // 焦げ跡の縁は半径の SCORCH_REACH 倍まで揺れるので、そこまでを拾う（半径までだと、隣のチャンクにはみ出した所がチャンクの境で直線に切れる）。
     this.scorches = world.scorches.filter((s) => scorchTouches(s, X0, Y0, X1, Y1));
-    this.wedge = world.water.edge;
+    this.wedge = bed?.edge ?? world.water.edge;
     this.lo = { ox: 0, oy: 0, k: 0, soil: 0, pi: NaN, pj: NaN, c: 0, s: 0, period: 1, si: NaN, sj: NaN, base: 0, vert: false, rk: NaN, len: 1, shift: 0, balk: new RowNoise(seed + 143), bend: new RowNoise(seed + 153) };
     this.nCol = new BandNoise(seed + 5, 23, X0, CHUNK); this.nBig = new BandNoise(seed + 9, 140, X0, CHUNK); this.nSpot = new BandNoise(seed + 7, 6, X0, CHUNK);
     this.nHeap = new RowNoise(seed + 141); this.nPud = new RowNoise(seed + 31); this.nCrack = new RowNoise(seed + 51); this.nCrackUp = new RowNoise(seed + 51);
     this.micro = new MicroShape(seed, X0); this.ash = new AshDrift(seed, X0);
-    this.ground = world.ground; this.biome = world.terrain.biome;
+    this.ground = bed?.ground ?? world.ground; this.biome = world.terrain.biome;
     this.cliffs = cliffsNear(world.props, X0, Y0, X1, Y1);
     this.cliffMap = world.cliffs;
     this.snow = snow.step / SNOW_STEPS;
@@ -757,6 +757,7 @@ export class Ground {
   private chunks = new Map<number, Chunk>();
   /** 何フレームかに分けて焼いているチャンク（先のチャンクか、焼き直しを待つチャンク）。 */
   private job: Bake | null = null;
+  private drying?: { bed: NonNullable<Zone['drying']>; tiles: Map<number, Bake> };
   private frame = 0;
   /** 焼くべきチャンクが多くなってから、まだなくなっていない（BAKE_HURRY_MS）。 */
   private hurry = false;
@@ -1026,15 +1027,30 @@ export class Ground {
   }
 
   /** 焼き直す範囲を捨てる。 */
-  private takeDirty(): void {
+  private takeDirty(complete: boolean): void {
     const d = this.world.groundDirty;
     if (!d.length) return;
     this.netGen++;
+    let fade = 0;
     for (const r of d) {
       this.stale(r);
+      fade = Math.max(fade, r.fadeMs ?? 0);
       // メッシュは、崖の所に加えて、測り直す土台の所も作り直す（土台は高さだけなので、チャンクのテクスチャは崖の所だけ）。
       const f = this.lift.forget(r.x0, r.y0, r.x1, r.y1);
       this.gl?.forget(f.x0, f.y0, f.x1, f.y1);
+    }
+    // 水を抜くなど一面が変わる時は、雪解けと同様に見える床が全部揃うまで前の絵を保つ。
+    // 読み込み直後は前の絵がない。焦げ跡や建築などの小さな変更も従来通り順に反映する。
+    if (fade && !complete && this.chunks.size && !this.swap) {
+      this.swap = { from: this.snow.step, old: this.snow, fade: NaN, quick: true, ms: fade, wait: 0 };
+      this.readyAt = NaN;
+    }
+    if (this.drying) {
+      const { bed, tiles } = this.drying;
+      if (d.length === 1 && d[0] === bed.area) {
+        for (const q of tiles.values()) if (q.py === CHUNK && this.chunks.has(q.key)) this.finishBake(q);
+      }
+      this.drying = undefined;
     }
     d.length = 0;
   }
@@ -1133,7 +1149,18 @@ export class Ground {
     if (rw * rh > KEEP) this.hurry = false;
     // 輪の焼き直し待ちで焼く時間を延ばすのは、溶かし始める前だけ（溶かし始めた後まで、夜明けのたびに長く延ばさない）。
     else if (stale.length + (this.holding ? ring.length : 0) + missing >= rw + rh) this.hurry = true;
-    const end = performance.now() + (this.hurry ? BAKE_HURRY_MS : BAKE_MS);
+    const now = performance.now(), end = now + (this.hurry ? BAKE_HURRY_MS : BAKE_MS);
+    // 入口からは見える床と周りの先読みが先。排水中だけは焼き直しが溜まった時と同じ上限を使う。
+    // 走っている時にも歩く先が揃うよう、三回に一回は必ず先読みに返す。
+    const bed = this.world.drying;
+    if (bed && !this.swap && !stale.length && (!missing || (bed.running ? this.frame % 3 !== 0 : this.hurry && this.frame % 4 === 1))) {
+      const until = now + (bed.running ? BAKE_HURRY_MS : BAKE_MS);
+      this.prepareBed(bed, cx0, cy0, cx1, cy1, until);
+      if (!missing && performance.now() < until) {
+        const a = bed.area;
+        this.prepareBed(bed, Math.floor(a.x0 / CHUNK), Math.floor(a.y0 / CHUNK), Math.floor(a.x1 / CHUNK), Math.floor(a.y1 / CHUNK), until);
+      }
+    }
     for (;;) {
       // 次のチャンクは時間が残っているかを見る前に探す。最後のチャンクを焼き終えた所で時間が切れても、焼くべきチャンクがなくなったと分かり、延ばした時間を戻せる。
       let key = -1;
@@ -1153,6 +1180,24 @@ export class Ground {
       }
       if (!this.bakeRows(this.job, end)) return;
       this.finishBake(this.job);
+    }
+  }
+
+  // 空いた時間に排水後の床の絵を用意する。水面・流れ・影は切り替えるまで元のまま。
+  private prepareBed(bed: NonNullable<Zone['drying']>, x0: number, y0: number, x1: number, y1: number, end: number) {
+    if (!this.drying || this.drying.bed !== bed) this.drying = { bed, tiles: new Map() };
+    const { tiles } = this.drying, a = bed.area;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      if (x * CHUNK > a.x1 || (x + 1) * CHUNK <= a.x0 || y * CHUNK > a.y1 || (y + 1) * CHUNK <= a.y0) continue;
+      const key = y * this.cols + x;
+      let q = tiles.get(key);
+      if (q?.py === CHUNK) continue;
+      if (performance.now() >= end) return;
+      if (!q) {
+        q = this.startBake(this.world, x, y, false, bed);
+        tiles.set(key, q);
+      }
+      if (!this.bakeRows(q, end)) return;
     }
   }
 
@@ -1192,7 +1237,7 @@ export class Ground {
 
   /** 起動の画面で、見える範囲のチャンクを前もって焼く。一つ焼くたびに、焼いた数と全部の数を返す（最初のフレームが重くならないように）。 */
   *warm(view: { x0: number; y0: number; x1: number; y1: number }, complete = false): Generator<{ done: number; total: number }> {
-    this.takeDirty();
+    this.takeDirty(complete);
     const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
     const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
     const total = (cx1 - cx0 + 1) * (cy1 - cy0 + 1);
@@ -1234,9 +1279,9 @@ export class Ground {
   }
 
   /** チャンクを焼き始める（行ごとに分けて焼く：一つの関数の中の大きなループのままだと、チャンクを焼く回数が少ないので最適化されきらず、行の終わりごとに最適化が外れる）。 */
-  private startBake(world: Zone, cx: number, cy: number, old = false): Bake {
+  private startBake(world: Zone, cx: number, cy: number, old = false, bed?: Zone['drying']): Bake {
     const img = pixels(CHUNK, CHUNK);
-    return { key: cx + cy * this.cols, cx, cy, k: new ChunkBake(world, cx, cy, img.data, old ? this.swap!.old : this.snow), img, py: 0, old };
+    return { key: cx + cy * this.cols, cx, cy, k: new ChunkBake(world, cx, cy, img.data, old ? this.swap!.old : this.snow, bed), img, py: 0, old };
   }
 
   private paint({ img, k, cx, cy }: Bake) {
@@ -1252,7 +1297,7 @@ export class Ground {
   draw(m: number[], view: { x0: number; y0: number; x1: number; y1: number }, now = performance.now(), complete = false): void {
     this.frame++;
     this.liftFresh = false;
-    this.takeDirty();
+    this.takeDirty(complete);
     const stale: number[] = [];
     const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
     const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));

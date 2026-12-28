@@ -53,7 +53,7 @@ export class Revenants {
       this.twin = null;
       this.trace(g, 'trade', h, a, 0.23);
       const { x, y } = h;
-      h.x = a.x; h.y = a.y;
+      g.placeHero(a);
       h.ghost = Math.max(h.ghost, 0.16);
       a.x = x; a.y = y; a.t = 0; a.life = 0.3;
       g.after(0.26, () => { if (a.hp > 0 && g.allies.includes(a)) burst(x, y); });

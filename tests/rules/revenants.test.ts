@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import { skillReady } from '../../src/game/hero';
 import { SOLID } from '../../src/world/zone';
-import { foe, run, wear } from '../helpers/game';
+import { foe, run, wear, poolAt } from '../helpers/game';
 import { heirloom } from '../helpers/heirloom';
 
 function body(g: Game, dx: number, dy = 0, kind = 'zombie') {
@@ -28,11 +28,13 @@ test('囮は長押しで入れ替わらない。他の囮が出ても残り、�
   expect(f.hp).toBe(f.max);
   for (const role of ['double', 'beacon', 'double'] as const) g.summon('decoy', h.x, h.y, 1, { dmg: 0, type: 'holy' }, 1, role);
   expect(g.allies.map(a => a.role)).toEqual(['twin', 'beacon', 'double']);
+  poolAt(g, g.allies[0]);
   h.spirit = 0;
   run(g, 2);
   expect(skillReady(g, 0)).toBe('');
   run(g, 9, cast);
   expect(h.act?.pose).toBe('trade');
+  expect(h.wet).toBeCloseTo(12 / 14);
   expect(h.x).toBeCloseTo(x);
   expect(skillReady(g, 0)).toBe('cd');
   expect(f.hp).toBe(f.max);

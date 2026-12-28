@@ -27,7 +27,7 @@ function cross(g: Game, id: string) {
   g.after(0.62, () => {
     g.mechState.inside = 0;
     if (h.dead > 0 || dist(h, { x, y }) > 44) return;
-    h.x = p.x; h.y = p.y; h.vx = 0; h.vy = 0;
+    g.placeHero(p); h.vx = 0; h.vy = 0;
     g.fx({ k: 'footfall', ...p, text: 'harrow', r: 16 });
   });
 }
@@ -90,7 +90,7 @@ function boat(g: Game, outbound: boolean) {
         h.z = 0; m.aboard = 0;
         const landing = spot(g, circleBack || !outbound ? 'pass' : 'back');
         const end = g.zone.near(landing.x, landing.y, 6);
-        h.x = end.x; h.y = end.y; h.wet = g.zone.wade(end.x, end.y);
+        g.placeHero(end);
         if (circleBack) {
           done(g, 'returned'); g.note('同じ岸だ。舟底に、もう一つ船賃が転がっている。', 'place');
         } else {

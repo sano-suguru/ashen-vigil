@@ -18,5 +18,6 @@ export const REMNANT = {
   blanks: 85, cavity: 86, counter: 87,
   firepit: 88, hotPit: 89,
   boltDoor: 90, peephole: 91, slip: 92, openDoor: 93,
+  grate: 94, unchained: 95, caught: 96,
 } as const;
 export const REMNANT_N = Object.keys(REMNANT).length;

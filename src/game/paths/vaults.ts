@@ -1,6 +1,9 @@
 // 街道のすぐ下。進行の鍵は置かず、足を止める、負傷を隠す、火の行き先を読むといった寄り道にする。
 import type { Game } from '../game';
 import type { Mech } from '../mechanisms';
+import { CELL, GRID_W } from '../constants';
+import { REMNANT } from '../../world/land/remnantset';
+import { G_BRICK, G_FORD, G_HEWN, G_MOSAIC } from '../../world/surface';
 import { ORIGINS } from '../origins';
 import { circle, inShape, ring, stagger, type Shape } from '../combat';
 import { angle, at, cache, dist, done, fall, flag, lure, mark, near, rouse, spot, wound, type Point } from './wayside';
@@ -24,6 +27,38 @@ const inBrine = (g: Game, p: Point) => {
   const c = mark(g, 'c');
   return Math.abs(p.x - c.x) < 113 && Math.abs(p.y - c.y) < 595;
 };
+
+// 柱は同じ場所に残る。水面と足の沈みを一緒に下げ、煉瓦の樋と石敷きだけを焼き直す。
+function bedOfCistern(g: Game): NonNullable<Game['zone']['drying']> {
+  const z = g.zone, c = mark(g, 'c'), ground = z.ground.slice(), edge = z.water.edge.slice();
+  const x0 = c.x - 510, x1 = c.x + 510, y0 = c.y - 510, y1 = c.y + 510;
+  for (let j = Math.floor(y0 / CELL); j <= Math.floor(y1 / CELL); j++) {
+    const dy = Math.abs((j + 0.5) * CELL - c.y);
+    for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) {
+      const k = j * GRID_W + i;
+      edge[k] = 512;
+      if (ground[k] !== G_FORD) continue;
+      const dx = Math.abs((i + 0.5) * CELL - c.x);
+      const octagon = Math.max(dx, dy, (dx + dy) * 0.71);
+      ground[k] = Math.min(dx, dy) < 18 || dx > 429 || dy > 425 ? G_BRICK :
+        octagon < 122 || octagon > 165 && octagon < 191 ? G_MOSAIC : G_HEWN;
+    }
+  }
+  return { area: { x0, y0, x1, y1, fadeMs: 420 }, ground, edge };
+}
+
+function drainCistern(g: Game) {
+  const z = g.zone, w = z.water, { area, ground, edge } = z.drying ?? bedOfCistern(g);
+  const x0 = Math.floor(area.x0 / CELL), x1 = Math.floor(area.x1 / CELL) + 1;
+  for (let j = Math.floor(area.y0 / CELL); j <= Math.floor(area.y1 / CELL); j++) {
+    const k = j * GRID_W, a = k + x0, b = k + x1;
+    z.ground.set(ground.subarray(a, b), a); w.edge.set(edge.subarray(a, b), a);
+    w.dry.fill(1, a, b); w.shoal.fill(0, a, b);
+  }
+  g.hero.wet = z.wade(g.hero.x, g.hero.y);
+  z.drying = undefined;
+  z.groundDirty.push(area);
+}
 
 function traceScent(g: Game, at: Point) {
   if (flag(g, 'stirred:howl')) return;
@@ -193,10 +228,16 @@ export const BELOW: Record<string, Mech> = {
     wait: (_g, id) => id === 'peel',
   },
   cistern: {
+    enter(g) {
+      if (flag(g, 'bottom')) drainCistern(g);
+      else g.zone.drying = bedOfCistern(g);
+    },
     use(g, s) {
-      if (s.id !== 'waste' || flag(g, 'bottom') || g.mechState.run) return;
+      if (s.id !== 'waste' || flag(g, 'bottom') || g.mechState.run) return false;
       const p = mark(g, 'c');
       g.mechState.run = 5.6;
+      (g.zone.drying ??= bedOfCistern(g)).running = true;
+      s.look = ['remnantset', REMNANT.unchained, 0];
       g.note('鎖が抜ける。柱の向こうへ回れ。', 'warn');
       g.fx({ k: 'gateopen', ...p });
     },
@@ -222,7 +263,7 @@ export const BELOW: Record<string, Mech> = {
         fall(g, circle(c.x, c.y, 68), 2.14, 'water', 'splash', 37, 'blunt', 144);
       }
       if (m.run > 0) return;
-      done(g, 'bottom');
+      done(g, 'bottom'); drainCistern(g);
       g.note('鉄格子に棺と櫃がひっかかった。', 'place');
     },
     wait: (g, id) => id === 'waste' && !!g.mechState.run,

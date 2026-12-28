@@ -11,6 +11,8 @@ import type { LightSource } from '../game/light';
 // Vitest でループの中の import した値が遅くならないよう、ローカル変数にコピーする（AGENTS.md）。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_;
 
+export interface GroundChange { x0: number; y0: number; x1: number; y1: number; fadeMs?: number }
+
 /** 区画に据わった物。kind は描画のモデルの名前（src/art/models.ts）。 */
 export interface Prop {
   kind: string;
@@ -101,7 +103,9 @@ export class Zone {
   /** 名前のある場所（着く所・主の間・仕掛けの真ん中など）。 */
   readonly marks = new Map<string, { x: number; y: number }>();
   /** 描き直す地面の範囲（描画が読んで空にする）。 */
-  readonly groundDirty: { x0: number; y0: number; x1: number; y1: number }[] = [];
+  readonly groundDirty: GroundChange[] = [];
+  /** 排水が済むまでの間だけ持つ、次に露出する床。移動と水深の判定は最後まで元の床を使う。 */
+  drying?: { area: GroundChange; ground: Zone['ground']; edge: WaterField['edge']; running?: boolean };
   /** 塞いだマスが変わるたびに増える（道を引き直す合図）。 */
   navStamp = 0;
 

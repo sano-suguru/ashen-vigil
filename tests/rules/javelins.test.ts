@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { foe, learn, run, wear } from '../helpers/game';
+import { foe, learn, run, wear, poolAt } from '../helpers/game';
 import { heirloom } from '../helpers/heirloom';
 import { quiver, crossing } from '../../src/game/javelins';
 import { hitFoe } from '../../src/game/combat';
@@ -52,8 +52,10 @@ test('渡しの先を一本選ぶと、残った五本はそのまま。もう�
   run(g, 50, i => ({ ...launch(i), ay: 1765 }));
   const q = g.stuck[1];
   expect(crossing(g, q.x, q.y)).toBe(q);
+  poolAt(g, q);
   run(g, 50, i => ({ ax: q.x, ay: q.y, skills: +!i }));
   expect(Math.hypot(h.x - q.x, h.y - q.y)).toBeLessThan(10);
+  expect(h.wet).toBeCloseTo(12 / 14);
   expect(g.stuck).toHaveLength(5);
   run(g, 19, i => ({ ax: q.x + 151, ay: q.y + 123, skills: +!i }));
   expect(g.shots.filter(s => s.plant)).toHaveLength(1);

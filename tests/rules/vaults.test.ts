@@ -1,6 +1,8 @@
 import { test, expect } from 'vitest';
+import { CHUNK, ChunkBake } from '../../src/render/ground';
 import { Game } from '../../src/game/game';
-import { spotShown, useSpot } from '../../src/game/spots';
+import { REMNANT } from '../../src/world/land/remnantset';
+import { spotLook, spotShown, useSpot } from '../../src/game/spots';
 import { dist, flag, mark, spot } from '../../src/game/paths/wayside';
 import { circle, strike } from '../../src/game/combat';
 import { loadGame, saveGame } from '../../src/game/save';
@@ -60,6 +62,16 @@ test('獣の穴では、怪我を隠せない時にも、先に肉を投げて�
   expect(bleeding.foes.some(f => f.kind === 'werewolf' && f.bait && dist(f.bait, bleeding.hero) < 4)).toBe(true);
 });
 
+test('足を踏み出さずに浅瀬を出入りしても水深が移動先に合う', () => {
+  const g = enter('saltcellar'); g.foes = [];
+  const c = walk(g, 'c', 176, 68);
+  for (const dx of [0, 176, 0, 176]) {
+    g.blink(c.x + dx, c.y + 68);
+    expect(g.zone.wade(g.hero.x, g.hero.y)).toBeCloseTo(dx ? 0 : 11 / 14);
+    expect(g.hero.wet).toBe(g.zone.wade(g.hero.x, g.hero.y));
+  }
+});
+
 test('沈んだ塩蔵の一袋。水を避けて届ければ隠し底が開き、溶かせば水中の蛭を止める', () => {
   const g = enter('saltcellar'); use(g, 'sack'); walk(g, 'c', 167);
   expect(g.zone.wade(g.hero.x, g.hero.y)).toBe(0);
@@ -98,7 +110,11 @@ test('灰の札に自分の名を付けると間合いの外の敵は気づか�
 test('聖都の水槽では排水口に敵も寄る。柱の陰には流れが届かず、途中で帰っても鎖を引き直せる', () => {
   const g = enter('cistern'); g.foes = [];
   use(g, 'waste'); run(g, 14); g.enter('home'); g.enter('cistern');
-  expect(g.mechState.run).toBeUndefined(); g.foes = []; use(g, 'waste'); walk(g, 'c', 260, 0);
+  expect(g.mechState.run).toBeUndefined(); g.foes = [];
+  const mouth = () => spotLook(g, spot(g, 'waste'))?.[1];
+  expect(mouth()).toBe(REMNANT.grate);
+  use(g, 'waste'); walk(g, 'c', 260, 21); g.heroMove(0, -21);
+  expect(mouth()).toBe(REMNANT.unchained);
   const f = foe(g, 'armor', -260, -266, { still: true, hp: 3000 });
   const before = g.hero.x, p = mark(g, 'c');
   expect(g.zone.sees(g.hero.x, g.hero.y, p.x, p.y)).toBe(false);
@@ -106,9 +122,34 @@ test('聖都の水槽では排水口に敵も寄る。柱の陰には流れが�
   expect(g.hero.x).toBeCloseTo(before);
   expect(dist(f, p)).toBeLessThan(240);
   expect(flag(g, 'bottom')).toBe(0);
+  expect(g.zone.wade(p.x, p.y)).toBeGreaterThan(0.6);
+  expect(g.hero.wet).toBeGreaterThan(0.6);
+  const blocked = g.zone.nav.slice();
+  // 排水中に用意した絵を使っても、終わった後で初めて描く時と同じ床になる。
+  const floor = (preview: boolean) => {
+    const out = new Uint8ClampedArray(CHUNK * CHUNK * 4);
+    const q = new ChunkBake(g.zone, Math.floor(p.x / CHUNK), Math.floor(p.y / CHUNK), out, { step: 0, warm: [], shade: [] }, preview ? g.zone.drying : undefined);
+    for (let j = 0; j < CHUNK; j++) q.row(j);
+    return out;
+  };
+  const water = floor(false), bed = floor(true);
+  expect(bed.some((v, i) => v !== water[i])).toBe(true);
   run(g, 240);
+  expect(g.zone.drying).toBeUndefined();
+  expect(floor(false).every((v, i) => v === bed[i])).toBe(true);
   expect(flag(g, 'bottom')).toBe(1);
-  expect(spotShown(g, g.zone.spots.find(s => s.when === 'bottom')!)).toBe(true);
+  expect(g.zone.groundDirty).toHaveLength(1);
+  expect(g.hero.wet).toBe(0);
+  expect(g.zone.nav.every((v, i) => v === blocked[i])).toBe(true);
+  for (const again of [false, true]) {
+    if (again) { g.enter('home'); g.enter('cistern'); }
+    expect(g.zone.wade(p.x, p.y)).toBe(0);
+    expect(mouth()).toBe(REMNANT.caught);
+    expect(g.zone.sees(before, p.y, p.x, p.y)).toBe(false);
+    const chest = g.zone.spots.find(s => s.when === 'bottom')!;
+    expect(spotShown(g, chest)).toBe(true);
+    expect(dist(chest, p)).toBeLessThan(84);
+  }
 });
 
 test('坑道に一発だけ長く残った弾の反響は一度だけ', () => {

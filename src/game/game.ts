@@ -223,7 +223,7 @@ export class Game {
     for (const k of this.used) this.bins[k].length = 0;
     this.used.length = 0;
     const p = z.marks.get(at) ?? z.mark('in'), q = z.near(p.x, p.y, 6);
-    h.x = q.x; h.y = q.y; h.wet = z.wade(q.x, q.y); h.act = null; h.buffer = null; h.vx = h.vy = h.wx = h.wy = 0; h.z = 0; h.stop = 0; h.ghost = 0.6;
+    this.placeHero(q); h.act = null; h.buffer = null; h.vx = h.vy = h.wx = h.wy = 0; h.z = 0; h.stop = 0; h.ghost = 0.6;
     h.statuses = { slow: 0, burn: 0, burnDps: 0, rot: 0, rotDps: 0, root: 0 };
     if (id === 'home') { this.deposit(); for (const b of this.structs) { delete b.aim; if (b.hp > 0) paintStruct(this, b, true); } h.hp = this.stats.hp; h.flasks = this.stats.flask; }
     this.populate();
@@ -712,6 +712,11 @@ export class Game {
     if (h.ward <= 0) this.breakWard();
     this.works.glass = art === 'panes' ? 1 : 0; h.ward = Math.max(h.ward, n); h.wardT = Math.max(h.wardT, dur); this.fx({ k: 'wardup', ...(art ? { art } : {}), x: h.x, y: h.y });
   }
+  /** 一歩も動かない時も、足の沈みと次の一歩の速さは移った先の水深で決まる。 */
+  placeHero(p: { x: number; y: number }): void {
+    const h = this.hero;
+    h.x = p.x; h.y = p.y; h.wet = this.zone.wade(p.x, p.y);
+  }
   heroMove(dx: number, dy: number): void {
     if (this.mechState.aboard) return;
     const h = this.hero, z = this.zone;
@@ -748,7 +753,7 @@ export class Game {
       if (left <= STEP * 0.5) h.z = 0;
     });
   }
-  blink(x: number, y: number): void { const h = this.hero, p = this.aimPoint(x, y, 260), q = this.zone.near(p.x, p.y, 5, 80); this.fx({ k: 'vanish', x: h.x, y: h.y }); h.x = q.x; h.y = q.y; h.ghost = Math.max(h.ghost, 0.2); this.fx({ k: 'vanish', x: h.x, y: h.y }); }
+  blink(x: number, y: number): void { const h = this.hero, p = this.aimPoint(x, y, 260), q = this.zone.near(p.x, p.y, 5, 80); this.fx({ k: 'vanish', x: h.x, y: h.y }); this.placeHero(q); h.ghost = Math.max(h.ghost, 0.2); this.fx({ k: 'vanish', x: h.x, y: h.y }); }
   yank(x: number, y: number): void { const h = this.hero, dx = x - h.x, dy = y - h.y; this.during(0.22, () => this.heroMove((dx / 0.22) * STEP, (dy / 0.22) * STEP)); }
   /** 狙った所を、届く範囲の、壁の手前に収める。 */
   aimPoint(ax: number, ay: number, reach: number): { x: number; y: number } {
@@ -797,7 +802,7 @@ export class Game {
     h.hp = this.stats.hp; h.spirit = this.stats.spirit; h.flasks = this.stats.flask; h.ghost = 2; h.dead = 0; h.ward = 0;
     if (this.zone.id === 'home') {
       // 大群のさなかは、門で起き上がって戦い続ける。代わりに灯が傷つく。倒れている間に済んだ大群の報いは、足元に残る。
-      const p = this.zone.mark('in'); h.x = p.x; h.y = p.y; if (horde) { horde.hp = Math.max(0, horde.hp - horde.max * 0.22); horde.record.deaths++; } h.statuses = { slow: 0, burn: 0, burnDps: 0, rot: 0, rotDps: 0, root: 0 };
+      this.placeHero(this.zone.mark('in')); if (horde) { horde.hp = Math.max(0, horde.hp - horde.max * 0.22); horde.record.deaths++; } h.statuses = { slow: 0, burn: 0, burnDps: 0, rot: 0, rotDps: 0, root: 0 };
     } else this.enter('home');
     h.act = { kind: 'rise', t: 0, hitAt: 0, fired: true, freeAt: 1, dur: 1, dir: 1.57, pose: 'down', step: 0, lunge: 0, lungeT: 0 };
     this.fx({ k: 'revive', x: h.x, y: h.y });

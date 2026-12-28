@@ -107,7 +107,7 @@ export function moveStructure(g: Game, b: Structure, x: number, y: number, rot: 
 
 function stepAside(g: Game) {
   // 立っている所に壁を置いた時は、主人公を外へ出す。
-  if (g.zone === g.homeZone) { const h = g.hero; if (!g.zone.passes(h.x, h.y, 4)) { const p = g.zone.near(h.x, h.y, 5); h.x = p.x; h.y = p.y; } }
+  if (g.zone === g.homeZone) { const h = g.hero; if (!g.zone.passes(h.x, h.y, 4)) { const p = g.zone.near(h.x, h.y, 5); g.placeHero(p); } }
 }
 /** 片付ける。素材は 8 割戻る。 */
 export function scrap(g: Game, b: Structure): void {

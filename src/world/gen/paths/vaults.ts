@@ -135,7 +135,7 @@ export const VAULTS: Record<string, Plan> = {
     rooms: { in: [2080, 3640, 155], a: [2080, 3020, 213, 1100, 382], b: [1270, 2210, 178, 341, 1770], c: [2090, 2090, 391, 1100, 1030], d: [2990, 2110, 173, 280, 1700], e: [2100, 1110, 172, 1370, 294], y: [2290, 548, 121] },
     links: [['in', 'a', 52], ['a', 'b', 47], ['a', 'd', 41], ['b', 'e', 39], ['d', 'e', 41], ['b', 'c', 64], ['c', 'd', 44], ['a', 'c', 37], ['c', 'e', 43], ['e', 'y', 31]],
     bands: [['b', 0], ['a', 2], ['e', 3], ['c', 1]], holder: 'd', notes: ['a'],
-    coffers: [['a', 1], ['d', 2], ['y', 3], ['c', 3, 'bottom']], dark: 0.72,
+    coffers: [['a', 1], ['d', 2], ['y', 3]], dark: 0.72,
     set(s) {
       s.earth('c', G_SWAMP, 592);
       s.ford(s.at('c'), 453, 447, 10, 1);
@@ -143,7 +143,8 @@ export const VAULTS: Record<string, Plan> = {
         s.set(['colonnade', 0], s.at('c', x, y));
         if (Math.abs(x) > 300) s.light(s.at('c', x, y), 223, [0.28, 0.62, 0.77], 84);
       }
-      s.action('waste', s.at('c', 0, -38), '排水口の鉄鎖を引く', c('ropes'), { again: true, unless: 'bottom' });
+      s.action('waste', s.at('c', 0, -38), '排水口の鉄鎖を引く', remnant('grate'), { again: true, unless: 'bottom', after: remnant('caught'), r: 52 });
+      s.b.chest(s.at('c', 51, 6), 3, { when: 'bottom' });
       s.light(s.at('c', 0, -65), 332, [0.42, 0.79, 0.82], 95);
       s.rows('e', 'c', c('baggage'), 2, 334, 113);
       s.set(c('skiff'), s.at('d', -74, 58)); s.set(c('dole'), s.at('a', 204, -98));

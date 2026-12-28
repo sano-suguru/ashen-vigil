@@ -55,7 +55,7 @@ function crossToSpear(c: Cast, hit: Hit): boolean {
   const d = hypot(h.x - p.x, h.y - p.y), a = Math.atan2(p.y - h.y, p.x - h.x);
   g.fx({ k: 'ferry', x: h.x, y: h.y, a, r: d, text: 'farecoin' });
   strike(g, line(h.x, h.y, a, d, 12), { ...hit, dmg: hit.dmg * 0.9, poise: 32 });
-  h.x = p.x; h.y = p.y; h.ghost = Math.max(h.ghost, 0.18);
+  g.placeHero(p); h.ghost = Math.max(h.ghost, 0.18);
   h.cds.hurl = Math.max(h.cds.hurl, 0.65);
   g.fx({ k: 'pullout', art: 'recall', x: h.x, y: h.y });
   return true;
