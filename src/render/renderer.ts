@@ -511,6 +511,21 @@ export class Renderer {
     for (const q of this.fx.plays) if (q.s.air && inView(view, q.x, q.y, q.r + 60)) out.push({ key: cam.flatY(q.x + Math.cos(q.a) * (q.s.ahead ?? 0), q.y + Math.sin(q.a) * (q.s.ahead ?? 0)) + (q.s.front ?? 0) + (q.id.startsWith('hit:') ? 12 : 0), draw: () => this.fx.drawAir(q, this.post.scene, this.post.emission, cam, this.nrmK, this.dk) });
     {
       const z0 = h.z + (g.mechState.aboard ? 6 : 0), blink = h.ghost > 0 && h.act?.kind === 'dodge';
+      if (z.id === 'candlehouse' && g.mechState.wax > 0) {
+        const wick = z.lights[g.mechState.torch];
+        const { x, y, z: tip } = wick, wax = g.mechState.wax, cup = tip - 4 - wax * 0.46;
+        out.push({ key: cam.flatY(x, y), draw: () => {
+          const dx = Math.cos(cam.angle), dy = -Math.sin(cam.angle);
+          this.stick(h.x, h.y, cup + 2, x, y, cup, [73, 44, 22], 1, 2);
+          this.stick(x, y, cup, x, y, tip - 2, [122, 75, 32], 1, 4);
+          this.stick(x, y, cup + 1, x, y, tip - 2, [255, 226, 151], 1, 2.4);
+          this.stick(x - 2 * dx, y - 2 * dy, tip - 3, x - 2 * dx, y - 2 * dy, Math.max(cup, tip - 7), [232, 192, 116]);
+          this.stick(x - 3 * dx, y - 3 * dy, cup - 1, x + 3 * dx, y + 3 * dy, cup - 1, [61, 34, 16], 1, 3);
+          this.stick(x - 4 * dx, y - 4 * dy, cup, x + 4 * dx, y + 4 * dy, cup, [195, 123, 58], 1, 1.6);
+          this.stick(x, y, tip - 2, x, y, tip + 1, [59, 28, 16]);
+          this.flame(x, y, tip, v.time * 0.7, 0.49 + Math.min(wax, 9) * 0.021);
+        } });
+      }
       this.pushFigure(out, h, () => ({ sp: heroShown(g, cam.angle, v.time), scale: 1 }), h.x, h.y, z0, XRAY_HERO, h.hurtT > 0 ? Math.min(1, h.hurtT / 0.2) : 0, blink ? 0.72 : 1, true, h.wet);
     }
     return out;

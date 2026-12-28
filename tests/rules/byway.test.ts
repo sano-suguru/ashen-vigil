@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { goal } from '../../src/game/goals';
 import { Game } from '../../src/game/game';
 import { circle, hitFoe, kill, strike } from '../../src/game/combat';
 import { spotLook, spotShown, useSpot } from '../../src/game/spots';
@@ -302,8 +303,19 @@ test('塩釜から立つ湯気は帯で敵の鎧を緩める。塩水を抜け�
   Object.assign(f, p); g.tick = 106;
   run(g, 7); expect(g.tells.some(t => t.shape === 'line' && t.omen === 'water')).toBe(true);
   run(g, 54); expect(f.cds.shatter).toBeGreaterThan(0);
-  tap(g, 'brine'); run(g, 150); const hp = f.hp;
-  run(g, 350); expect(f.hp).toBe(hp);
+  const pans = (variant: number) => g.zone.props.filter(p => p.kind === 'marshset' && p.variant === variant);
+  const n = pans(MARSHSET.brine).length;
+  expect(n).toBeGreaterThanOrEqual(12);
+  expect(g.tells.some(t => t.omen === 'water')).toBe(true);
+  const hp = f.hp;
+  tap(g, 'brine'); run(g, 2);
+  expect(g.tells.some(t => t.omen === 'water')).toBe(false);
+  expect(pans(MARSHSET.dry)).toHaveLength(n);
+  run(g, 498); expect(f.hp).toBe(hp);
+  g.enter('home'); g.enter('saltpans');
+  expect(spotLook(g, spot(g, 'brine'))?.[1]).toBe(MARSHSET.sluiced);
+  expect(pans(MARSHSET.dry)).toHaveLength(n);
+  expect(pans(MARSHSET.brine)).toHaveLength(0);
 });
 
 test('見張り小屋の煙で獣と死者が離れる。誘導先を一団で共有する', () => {
@@ -324,14 +336,29 @@ test('見張り小屋の煙で獣と死者が離れる。誘導先を一団で�
 
 test('蝋燭は消えても取り直せる。回避で蝋をこぼし、溜まった蝋で継ぎ足せる', () => {
   const g = enter('candlehouse'); g.foes = [];
+  g.takeFx();
   tap(g, 'mould'); expect(flag(g, 'melt')).toBe(0);
+  expect(g.takeFx().some(f => f.k === 'mech')).toBe(false);
+  expect(spotLook(g, spot(g, 'mould'))?.[1]).toBe(MARSHSET.waxChain);
   const n = g.zone.lights.length;
-  tap(g, 'taper'); run(g, 11, i => ({ dodge: i === 0, mx: 1 })); expect(g.mechState.wax).toBeLessThan(28);
+  tap(g, 'taper');
+  const light = g.zone.lights[n], tip = light.z;
+  expect(goal(g)).toContain('32秒'); expect(light.person).toBe(true);
+  run(g, 11, i => ({ dodge: i === 0, mx: 1 })); expect(g.mechState.wax).toBeLessThan(28);
+  expect(goal(g)).toContain('27秒'); expect(light.z).toBeLessThan(tip);
+  expect(dist(light, g.hero)).toBeCloseTo(14);
   here(g, 'drip'); run(g, 3); expect(g.mechState.wax).toBeGreaterThan(31);
+  run(g, 1450); expect(light.z).toBeLessThan(tip - 8);
+  tap(g, 'taper'); expect(g.zone.lights).toHaveLength(n + 1);
+  expect(goal(g)).toContain('32秒');
   run(g, 2000); expect(g.zone.lights).toHaveLength(n);
   tap(g, 'taper'); tap(g, 'mould'); run(g, 3);
   expect(flag(g, 'melt')).toBe(1);
   expect(g.zone.lights).toHaveLength(n);
+  g.enter('home'); g.enter('candlehouse');
+  expect(spotLook(g, spot(g, 'mould'))?.[1]).toBe(MARSHSET.melted);
+  expect(spotLook(g, spot(g, 'taper'))?.[1]).toBe(MARSHSET.waxstump);
+  expect(goal(g)).not.toContain('蝋燭');
 });
 
 test('罠を切れば鉄、狼を誘えば毛皮の逸品。外した罠で足は止まらない', () => {

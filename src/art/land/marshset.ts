@@ -182,12 +182,50 @@ function sluice(): VoxelModel {
 }
 
 /** 塩釜：低い煉瓦の焚き口に据えた浅い鉄の釜。縁に塩が白く垂れ、板の上に塩の円錐が並ぶ。 */
-function saltpan(): VoxelModel {
+function saltpan(state: 'cool' | 'hot' | 'empty' = 'cool'): VoxelModel {
   const m = new VoxelModel(42, 32, 17), brick = (x: number, y: number, z: number): number => jit((x + y + (z >> 1) * 3) % 5 === 0 || z % 2 === 0 ? 0x4a3830 : pick([0x6a463a, 0x5c3c32, 0x744e40], (x + y) >> 2, z >> 1, 1), x, y, z, 0.08), salt = col([0xc4c6c0, 0xb4b6b0, 0xd2d4ce], 0.05);
   floor(m, 20, 18, 19, 13, col([0x3a332c, 0x2c2723, 0x9a9a92]), 12, 0.6);
   m.box(5, 4, 0, 30, 21, 6, (x, y, z) => (x > 13 && x < 22 && y > 15 && z < 5 ? (y > 19 ? 0 : z === 0 ? (hh(x, y, 0) < 0.4 ? C.emberHot : C.char[0]) : 0x0d0b0a) : x < 8 || x > 27 || y < 7 || y > 18 ? brick(x, y, z) : C.char[1]));
   for (let y = 2; y <= 23; y++) for (let x = 3; x <= 32; x++) for (let z = 7; z <= 10; z++) { const e = x < 5 || x > 30 || y < 4 || y > 21; if (z === 7 || e) m.put(x, y, z, e && (z === 10 || hh(x + y, 3, 0) < 0.4) ? salt(x, y, z) : col(IRON)(x, y, z)); else if (z === 8) m.put(x, y, z, hh(x >> 1, y >> 1, 0, 4) < 0.55 ? salt(x, y, z) : 0x8a9490); } for (let x = 4; x < 32; x++) for (let k = 0; k < hh(x, 5, 0) * 6; k++) m.put(x, 23, 9 - k, salt(x, 23, k));
+  if (state !== 'cool') {
+    // 杓子を置いたまま水位を下げる。塩の結晶の切れ目に鉄の地が覗く。
+    for (let x = 5; x <= 30; x++) for (let y = 4; y <= 21; y++) {
+      const crust = hh(x >> 1, y >> 1, 0, 4), rim = Math.min(x - 5, 30 - x, y - 4, 21 - y);
+      if (state === 'empty') m.put(x, y, 8, crust < 0.11 && rim > 1 ? 0x554b3f : jit(0xe2dcca, x, y, 3, 0.09));
+      else m.put(x, y, 9, rim < 1 && crust < 0.4 ? salt(x, y, 9) : jit(pick([0x275454, 0x326362, 0x426c65, 0x79a9a0], x >> 2, y, 8), x, y, 3, 0.06));
+    }
+    if (state === 'empty') m.box(15, 16, 0, 21, 19, 0, col(C.char));
+  }
   m.box(33, 5, 3, 41, 28, 3, grain(GREY, 'y')); for (const y of [7, 26]) m.box(35, y, 0, 39, y, 2, bog); for (const y of [9, 16, 23]) for (let z = 0; z < 8; z++) m.cyl(37, y, 4 + z, 4 + z, 3 - z * 0.36, salt); m.beam([9, 28, 1], [27, 26, 1], 1, grain(BARK, 'x')); m.beam([8, 30, 1], [22, 30, 1], 1, grain(BARK, 'x', 3)); line(m, [[12, 26, 1], [16, 12, 13]], 0.5, bog); m.box(15, 11, 9, 18, 14, 10, 0x5c4b3a); return m;
+}
+
+// 落とし栓を抜くための長い梃子。支点で受け、短い側に鎖を掛ける。
+function valve(open: boolean) {
+  const m = new VoxelModel(36, 31, 26), iron = col(IRON), salt = col([0xc4c6c0, 0xd2d4ce, 0xb4ada1]);
+  floor(m, 17, 15, 15, 13, wet, 56, 0.55);
+  for (const x of [5, 28]) m.box(x - 2, 4, 0, x + 2, 25, 2, bogY);
+  m.box(1, 7, 3, 34, 22, 4, bogX);
+  for (const y of [6, 22]) m.box(2, y, 5, 34, y + 1, 7, bogX);
+  m.box(7, 8, 5, 30, 21, 5, open ? salt : col([0x294744, 0x254747, 0x42695e]));
+  m.cyl(9, 15, 6, 7, 6, iron);
+  m.cyl(9, 15, 7, 7, 4.4, open ? 0x14110e : 0x2b4945);
+  for (const y of [12, 18]) {
+    m.box(15, y - 1, 5, 17, y + 1, 16, bog);
+    m.beam([23, y, 6], [16, y, 14], 1.1, bog);
+  }
+  m.box(15, 9, 13, 17, 20, 15, iron);
+  m.put(16, 21, 14, 0xbd8b4b);
+  const end = open ? 6 : 23, top = open ? 18 : 10;
+  m.beam([6, 15, top], [32, 15, end], 1.5, bogX);
+  m.beam([27, 15, open ? 8 : 21], [33, 15, end], 1.6, col([0xca8443, 0xb35a2d]));
+  m.cyl(9, 15, top - 4, top - 2, 3.8, bog);
+  m.cyl(9, 15, top - 2, top - 1, 4.1, iron);
+  for (let i = 0; i < 3; i++) rope(m, [8 + i, 13, top - 3], [9, 15, top + 2], 0, col(ROPE));
+  for (let x = 5; x < 34; x++) {
+    const t = Math.round(hh(x, 12, 2) * 9);
+    if (t < 6) m.box(x, 24, 2 + t, x, 24, 7, salt);
+  }
+  return m;
 }
 
 /** 穴の石：傾いた立石の穴に布と縄を通し、骨と歯を下げる。前の窪みに、水と小さな銭。 */
@@ -242,6 +280,54 @@ function waxstump(): VoxelModel {
   for (let z = 0; z < 9; z++) for (let y = 0; y < 28; y++) for (let x = 0; x < 28; x++) { const a = Math.atan2(y - c, x - c), d = Math.hypot(x - c, y - c), r = 6.4 + Math.sin(a * 5) * 0.7 + Math.max(0, 3 - z) * 1.1; const run = z > 7 - hh(Math.round(a * 5), 0, 0, 7) * 10; if (d < r) m.put(x, y, z, z === 8 || (d > r - 1.2 && run) ? wax(x, y, z) : jit(shade(BARK[Math.abs(Math.round(a * 5)) % 4], 1.15), x, y, z, 0.08)); else if (run && d < r + 0.9) m.put(x, y, z, wax(x, y, z)); }
   for (let i = 0; i < 24; i++) { const a = i * 2.4, r = Math.sqrt(i) * 1.18, x = Math.round(c + Math.cos(a) * r), y = Math.round(c + Math.sin(a) * r), h = 2 + Math.round(hh(i, 0, 0, 8) * 6) - (i > 16 ? 1 : 0); m.box(x, y, 9, x, y, 9 + h, wax); if (h > 4) m.put(x + 1, y, 9, wax(x, y, 0)); m.put(x, y, 10 + h, i % 5 === 0 ? C.emberHot : 0x1c1814); }
   for (const [x, y, h] of [[4, 18, 3], [22, 20, 2], [21, 6, 4]] as const) { m.box(x, y, 0, x, y, h, wax); m.put(x, y, h + 1, 0x1c1814); m.cyl(x, y, 0, 0, 1.6, wax); } return m;
+}
+
+// 蝋引き職人の台。吊り具から降ろせない束が、火にあぶると槽へ抜け落ちる。
+function waxChain(free: boolean) {
+  const m = new VoxelModel(34, 27, 33), wax = col(WAX, 0.05);
+  const bronze = col([0x956033, 0xb1874f, 0x765139]), iron = col([0x363236, 0x615342, 0x53473c]);
+  floor(m, 16, 13, 15, 10, wet, 36, 0.5);
+  for (const x of [4, 29]) {
+    m.box(x - 1, 8, 0, x + 1, 12, 26, bog);
+    m.box(x - 2, 7, 2, x + 2, 12, 4, iron);
+    m.beam([x, 18, 1], [x, 12, 12], 1.2, bog);
+    m.beam([x, 11, 14], [x < 10 ? 11 : 22, 10, 23], 1, bog);
+  }
+  m.box(1, 9, 23, 32, 11, 26, bogX);
+  for (const x of [4, 16, 29]) {
+    m.box(x - 1, 8, 22, x + 1, 12, 27, iron);
+    m.put(x, 13, 25, 0xbe9151);
+  }
+  // 槽の銅縁と、こびりついた蝋。
+  for (let z = 1; z < 9; z++) m.cyl(16, 14, z, z, 7 + z * 0.42, z === 8 ? bronze : iron);
+  m.cyl(16, 14, 8, 8, 8.9, free ? col([0xa58255, 0xcda971, 0xd5bb89]) : wax);
+  for (let i = 0; i < 4; i++) {
+    const z = 21 - i * 4;
+    if (free && i > 0) {
+      const x = 11 + i * 2, y = 19 - i * 2;
+      m.box(x - 2, y, 9, x + 2, y + 2, 9, iron);
+      m.box(x - 1, y + 1, 9, x + 1, y + 1, 9, wax);
+      continue;
+    }
+    for (let j = 0; j < 20; j++) {
+      const a = j * Math.PI / 10, dx = Math.round(1.7 * Math.cos(a));
+      m.put(16 + (i % 2 ? 0 : dx), 12 + (i % 2 ? dx : 0), z + Math.round(Math.sin(a) * 2.55), j < 8 ? 0x968574 : 0x2f2b2a);
+    }
+  }
+  if (!free) {
+    for (let x = 10; x <= 22; x++) {
+      const top = 13 + Math.floor(hh(x, 0, 1) * 5);
+      m.box(x, 11, 9, x, 15, top, wax);
+      m.box(x, 16, 9, x, 16, top - 2, wax);
+    }
+    m.box(15, 17, 11, 18, 17, 14, bronze);
+    m.box(16, 18, 12, 16, 18, 13, 0x201a14);
+  }
+  for (const x of [7, 10, 14, 15, 17, 23]) {
+    const y = 14 + Math.round(Math.sqrt(102 - (x - 16) ** 2));
+    m.box(x, y, 2 + Math.round(hh(x, y, 1) * 5), x, y, 8, wax);
+  }
+  return m;
 }
 
 /** 根に絡まれた柱：沈んだ堂の円柱を、上から下りた根が締め上げて傾けている。 */
@@ -318,6 +404,8 @@ function creel(state: 'tow' | 'beached' | 'drained') {
 
 const MAKE: Record<number, () => VoxelModel> = {
   [M.creel]: () => creel('tow'), [M.beached]: () => creel('beached'), [M.drained]: () => creel('drained'),
+  [M.brine]: () => saltpan('hot'), [M.dry]: () => saltpan('empty'), [M.valve]: () => valve(false), [M.sluiced]: () => valve(true),
+  [M.waxChain]: () => waxChain(false), [M.melted]: () => waxChain(true),
   [M.wire]: () => snare('set'), [M.cutSnare]: () => snare('cut'), [M.sprung]: () => snare('sprung'),
   [M.boathouse]: boathouse, [M.eelpots]: eelpots, [M.reeds]: reeds, [M.duckboard]: duckboard, [M.sunkboat]: sunkboat, [M.signpost]: signpost, [M.ragtree]: ragtree, [M.kiln]: kiln, [M.mushlog]: mushlog, [M.bogstakes]: bogstakes,
   [M.nets]: nets, [M.stiltroot]: stiltroot, [M.peat]: peat, [M.lamppole]: lamppole, [M.sluice]: sluice, [M.saltpan]: saltpan, [M.holestone]: holestone, [M.snare]: snare, [M.keelup]: keelup, [M.waxstump]: waxstump,

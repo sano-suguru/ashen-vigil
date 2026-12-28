@@ -1,6 +1,7 @@
 import type { Game } from '../game';
 import { openGate, type Mech } from '../mechanisms';
 import { circle, line, ring, hurtHero } from '../combat';
+import { heroFacing } from '../handling';
 import { darkness } from '../clock';
 import { foeDmg } from '../scale';
 import { MARSHSET } from '../../world/land/marshset';
@@ -10,9 +11,25 @@ function fullMoon(g: Game): boolean {
   return darkness(g.time) >= 0.68 && (g.day + g.zone.seed) % 3 !== 0;
 }
 
-function showTaper(g: Game) {
-  const { x, y } = g.hero;
-  g.zone.lights.push({ x, y, r: 238, rgb: [0.97, 0.76, 0.45], k: 1.18, z: 26, fire: true, flicker: 0.7 });
+// 腰帯の真鍮の受け皿。残りが短くなるほど芯が下がり、照らす範囲も狭まる。
+function carryTaper(g: Game) {
+  const m = g.mechState, h = g.hero, light = g.zone.lights[m.torch];
+  const a = heroFacing(h) + 1.65, y = m.roll ? 9 : 19 + Math.cos(h.walk * Math.PI * 4) * 0.65;
+  light.x = h.x + Math.cos(a) * 14; light.y = h.y + Math.sin(a) * 14;
+  light.z = h.z + y + 4 + m.wax * 0.46; light.r = 73 + m.wax * 5.5;
+}
+
+function douse(g: Game) {
+  const m = g.mechState;
+  if (m.torch === undefined) return;
+  g.zone.lights.splice(m.torch, 1);
+  m.wax = 0;
+  delete m.torch;
+}
+
+function emptyPans(g: Game) {
+  // 同じ鉄釜の中の水だけを替える。通路と当たり判定には触れない。
+  for (const p of g.zone.props) if (p.kind === 'marshset' && p.variant === MARSHSET.brine) p.variant = MARSHSET.dry;
 }
 
 function watchFire(g: Game) {
@@ -120,8 +137,10 @@ export const MARSHES: Record<string, Mech> = {
     },
   },
   saltpans: {
+    enter(g) { if (flag(g, 'brine')) emptyPans(g); },
     use(g, s) {
       if (s.id !== 'brine') return;
+      emptyPans(g);
       g.fx({ k: 'splash', x: s.x, y: s.y, r: 126 });
       g.note('塩水が抜け、白い底が見えた。', 'place');
     },
@@ -133,11 +152,12 @@ export const MARSHES: Record<string, Mech> = {
         if (n !== 0 && n !== 43 && n !== 86) continue;
         const p = mark(g, id + (n / 43 - 1));
         const d = angle(mark(g, id + '-1'), mark(g, id + '1')) + Math.PI / 2, q = forward(p, d, -123);
-        fall(g, line(q.x, q.y, d, 246, 31), 0.87, 'water', 'splash', 11, 'fire', 43, () => {
+        const t = fall(g, line(q.x, q.y, d, 246, 31), 0.87, 'water', 'splash', 11, 'fire', 43, () => {
           for (const f of near(g, p, 119)) {
             f.rotT = 0; f.cds.shatter = 6;
           }
         });
+        t.active = () => !flag(g, 'brine');
       }
     },
   },
@@ -161,19 +181,23 @@ export const MARSHES: Record<string, Mech> = {
   candlehouse: {
     use(g, s) {
       const m = g.mechState;
-      if (s.id === 'taper' && !m.wax) {
-        m.wax = 32; m.torch = g.zone.lights.length; m.drip = 0;
-        showTaper(g); g.note('走ればもつ。転がれば、蝋がこぼれる。', 'place');
+      if (s.id === 'taper') {
+        if (m.wax > 31 || flag(g, 'melt')) return false;
+        if (!m.wax) {
+          m.torch = g.zone.lights.length;
+          g.zone.lights.push({ x: g.hero.x, y: g.hero.y, r: 0, rgb: [0.97, 0.76, 0.45], k: 1.18, z: 0, fire: true, flicker: 0.7, person: true, smoke: 'covered' });
+        }
+        m.wax = 32; m.drip = 0; m.roll = 0;
+        carryTaper(g); g.note('転がると、受け皿から蝋がこぼれる。', 'place');
       } else if (s.id === 'mould') {
-        if (!m.wax) { g.note('芯に火が要る。', 'info'); return; }
-        done(g, 'melt');
-        g.fx({ k: 'gateopen', x: s.x, y: s.y }); g.note('鎖が蝋の中へ沈んだ。', 'place');
+        if (!m.wax) { g.note('芯に火が要る。', 'info'); return false; }
+        done(g, 'melt'); douse(g);
+        g.note('鎖が蝋の中へ沈んだ。', 'place');
       }
     },
     tick(g, dt) {
       const m = g.mechState, h = g.hero;
       if (!m.wax) return;
-      const l = g.zone.lights[m.torch];
       m.wax -= dt;
       const rolling = h.act?.kind === 'dodge';
       if (rolling && !m.roll) {
@@ -185,12 +209,10 @@ export const MARSHES: Record<string, Mech> = {
         m.drip = 1; m.wax = Math.min(32, m.wax + 17);
         g.note('床の蝋が芯に絡む。', 'info');
       }
-      l.x = h.x + Math.cos(h.heading) * 7; l.y = h.y + Math.sin(h.heading) * 7;
-      l.z = 24; l.r = 73 + m.wax * 5.5;
-      if (m.wax <= 0 || h.dead > 0 || flag(g, 'melt')) {
-        m.wax = 0; g.zone.lights.splice(m.torch, 1);
-        if (!flag(g, 'melt')) g.note('火が消えた。', 'info');
-      }
+      if (m.wax <= 0 || h.dead > 0) {
+        douse(g);
+        if (h.dead <= 0) { g.fx({ k: 'snuff', x: h.x, y: h.y }); g.note('火が消えた。', 'info'); }
+      } else carryTaper(g);
     },
     wait(g, id) { return id === 'taper' ? !!g.mechState.wax : id === 'mould' && !g.mechState.wax; },
   },

@@ -98,7 +98,7 @@ export const FENS: Record<string, Plan> = {
     set(s) {
       for (const k of ['b', 'c', 'd']) {
         const to = k === 'b' ? 'a' : k === 'c' ? 'd' : 'z';
-        s.rows(k, to, m('saltpan'), 3, 126, 122);
+        s.rows(k, to, m('brine'), 3, 126, 122);
         s.light(s.at(k), 237, [1, 0.78, 0.45]);
         s.earth(k, G_GRAVE);
         s.scatter(relic('blackwater'), s.at(k, 0, 23));
@@ -107,7 +107,7 @@ export const FENS: Record<string, Plan> = {
       s.set(remnant('salt'), s.across('c', 'd', -67, 99), s.b.dir('c', 'd'));
       s.set(m('sluice'), s.at('a', -100, 53)); s.well(s.at('y'));
       s.rows('z', 'a', m('saltcasks'), 3, 107, 129);
-      s.action('brine', 'c', '塩水を抜く', m('saltcasks'));
+      s.action('brine', 'c', '梃子を下げて塩水を抜く', m('valve'), { after: m('sluiced'), r: 42 });
     },
   },
   watchpost: {
@@ -132,8 +132,10 @@ export const FENS: Record<string, Plan> = {
     bands: [['b', 2], ['c', 0], ['d', 1]], notes: ['a', 'y'], coffers: [['c', 1], ['d', 2], ['z', 3, 'melt']], dark: 0.97,
     spare: ['a', 'c', 'z', 'y'],
     set(s) {
-      s.action('taper', 'a', '長い蝋燭に火を移す', m('waxstump'), { again: true, unless: 'melt' });
-      s.action('mould', 'z', '蝋で固めた鎖を火にかざす', city('waxfield'), { again: true, unless: 'melt' });
+      s.action('taper', 'a', '長い蝋燭に火を移す', m('waxstump'), { again: true, unless: 'melt', after: true });
+      s.action('mould', 'z', '蝋で固めた鎖を火にかざす', m('waxChain'), { again: true, unless: 'melt', after: m('melted'), r: 46 });
+      s.light(s.at('a', 1, 3), 80, [1, 0.64, 0.32], 26);
+      s.well(s.at('z', -8, 34), 137);
       s.rows('z', 'y', m('waxstump'), 8, 114, 140);
       s.set(remnant('taper'), s.at('c', 72, -83));
       s.light(s.at('c', 71, -50), 149);

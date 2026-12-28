@@ -30,6 +30,7 @@ export function goal(g: Game, recallKey = ''): string {
     if (g.zone.id !== 'home' && g.time >= DUSK - 40) return recallGoal(g, recallKey);
   }
   if (g.boss) return '';
+  if (g.zone.id === 'candlehouse' && g.mechState.wax > 0) return `蝋燭　残り${Math.ceil(g.mechState.wax)}秒　回避で5秒失う`;
   if (f['slain:firstkeeper']) return '門へ戻り、棺を覗く';
   if (g.zone.id === 'home' && !f['built:smithy'] && f['slain:headsman'] === undefined && f['seen:field'] === undefined) return '東の道から、農地と古戦場へ';
   if (!f['built:smithy'] && g.store.wood >= 20 && g.store.stone >= 20 && g.store.iron >= 6) return '本拠地に鍛冶場を置く';

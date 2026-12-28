@@ -22,7 +22,8 @@ import type { Shape } from './combat';
 export interface Mech {
   enter?(g: Game): void;
   tick?(g: Game, dt: number): void;
-  use?(g: Game, s: Spot): void;
+  /** 手が足りないなどで触っても動かない時は false。作動音も群れも出さない。 */
+  use?(g: Game, s: Spot): void | false;
   /** 主人公の一撃で、当てた物や鳴った場所に反応する。 */
   blow?(g: Game, s: Shape, h: Hit, shot?: Shot): void;
   boss?(g: Game, f: Foe): void;
