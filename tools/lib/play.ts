@@ -51,6 +51,7 @@ export class Player {
   clear(id: string, limit = 1500): SiteRun {
     const { g, bot } = this, t0 = g.tally.time, d0 = g.tally.deaths, r: SiteRun = { id, level: g.level, secs: 0, deaths: 0, done: false, bossSecs: 0 };
     let dead = d0, bossAt = 0, zone = -1, open = new Set<string>(), bad = new Set<string>(), aim = null as { x: number; y: number; id: string } | null, aimT = 0, navAt = -1, scanned = new Set<string>(), openAt = 0, none = false;
+    let previous = '', committed = false;
     const below = MID_LIST.find(m => m.id === id)?.next?.[0];
     const marks = (): { x: number; y: number; id: string }[] => [...[...g.zone.marks].filter(([k]) => k !== 'bossgate' && !g.zone.packs.some((p) => p.boss && Math.hypot(p.x - g.zone.mark(k).x, p.y - g.zone.mark(k).y) < 260)).map(([k, p]) => ({ ...p, id: `見る:${g.zone.id}/${k}` })), ...g.zone.spots.filter((s) => s.kind === 'note' && !g.flags[`read:${s.data}`]).map((s) => ({ x: s.x, y: s.y, id: s.id }))].filter((m) => !this.seen.has(m.id));
     const boss = (): { x: number; y: number } | null => g.zone.packs.find((p) => p.boss && !g.flags[`slain:${p.boss}`]) ?? null;
@@ -60,21 +61,28 @@ export class Player {
       if (g.hero.dead > 0) { this.tick(null, false, 30); continue; }
       if (below && g.zone.id === below) { r.done = true; break; }
       if (g.zone.id !== id) { if (this.hordeDue()) break; g.enter(id, g.flags[`post:${id}`] === 1 ? 'post' : 'in'); }
-      if (g.zoneStamp !== zone) { zone = g.zoneStamp; aim = null; none = false; bad = new Set(); navAt = -1; }
+      if (g.zoneStamp !== zone) { zone = g.zoneStamp; aim = null; previous = ''; committed = false; none = false; bad = new Set(); navAt = -1; }
       if (g.boss && !bossAt) bossAt = g.tally.time;
       if (g.tick % 30 === 0 || !aim) {
         const h = g.hero; if (this.explore) for (const m of marks()) if (m.id.startsWith('見る:') && Math.hypot(m.x - h.x, m.y - h.y) < 150) this.seen.add(m.id);
         const list = [...bot.todo(), ...(this.explore ? marks() : [])].filter((s) => !bad.has(s.id) && (this.explore || !s.id.endsWith('/wing')));
         if (navAt !== g.zone.navStamp || g.tick - openAt > 3600 || list.some(s => !scanned.has(s.id))) { scanned = new Set(list.map(s => s.id)); const f = new Flow(false, 60000); navAt = g.zone.navStamp; openAt = g.tick; f.begin(g.zone, h.x, h.y); f.step(g.zone, 1e9); open = new Set(list.filter((s) => { const p = g.zone.near(s.x, s.y, 5, 60); return f.dist(p.x, p.y) < 65535; }).map((s) => s.id)); }
-        const near = list.filter((s) => open.has(s.id) && (!this.fresh || this.known(s))).sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0] ?? (this.fresh && !g.boss && (list.some((s) => open.has(s.id) && !this.known(s)) || (boss() && !this.known(boss()!))) ? (aim?.id.startsWith('端:') && !this.known(aim) ? aim : this.edge(bad)) : null);
+        const options = list.filter(s => open.has(s.id) && (!this.fresh || this.known(s)));
+        let near = options.sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0] ?? (this.fresh && !g.boss && (list.some((s) => open.has(s.id) && !this.known(s)) || (boss() && !this.known(boss()!))) ? (aim?.id.startsWith('端:') && !this.known(aim) ? aim : this.edge(bad)) : null);
+        // 迂回中に二地点の直線距離の順位が入れ替わると、毎回折り返してどちらにも着かない。
+        // すぐ元の目標を選び直した時だけ、今の目標が行ける間は歩き通す。75秒の上限はそのまま。
+        if (aim && near && near.id !== aim.id) {
+          if (near.id === previous && aimT <= 4) committed = true;
+          if (committed && options.some(s => s.id === aim?.id)) near = aim;
+        }
         if (!near && bad.size && !boss()) bad.clear(); // 行けなかった所を、もう一度試す
         if (!near && bad.size && this.g.zone.marks.has('bossgate') && !g.flags[`${id}/open`]) bad.clear();
         none = !near;
-        if (near?.id !== aim?.id) { aim = near; aimT = 0; }
+        if (near?.id !== aim?.id) { previous = aim?.id ?? ''; committed = false; aim = near; aimT = 0; }
       }
       if (this.fresh && g.tick % 15 === 0) this.see();
       if (this.fresh && !g.boss && g.tick % 30 === 0) this.look();
-      if (aim && (aimT += 1 / 60) > 75) { bad.add(aim.id); aim = null; aimT = 0; }
+      if (aim && (aimT += 1 / 60) > 75) { bad.add(aim.id); aim = null; previous = ''; committed = false; aimT = 0; }
       // 巻上機のように、その場でしのぐ仕掛け。
       const hold = g.mechState.on ? { x: g.mechState.x, y: g.mechState.y } : null;
       // 下り階段を実際に使う。通行条件や待ち伏せが残っている時は一掃済みにしない。
