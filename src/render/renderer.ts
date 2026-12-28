@@ -1,6 +1,7 @@
 import { fireHeight, fixturePose } from './fixtures';
 import type { Block } from './numbers';
-import { bellCord, liveCoals, lastBreath, heels } from './tokens';
+import { bellCord, liveCoals, lastBreath, heels, spur } from './tokens';
+import { pursuitStep } from '../game/weapon-tech';
 import { LifeBars } from './life';
 import { Preparation } from './prepare';
 // 一枚の絵を作る順番：地面 → 影 → 物と人物（奥から手前へ） → 効果 → 灯り → ポストプロセス → 雨雪・輪郭・文字。
@@ -996,6 +997,10 @@ export class Renderer {
     }
     // どこへ戻るかを、使える時間だけ足元に残す。敵の予兆は必ずこの上に描く。
     const w = g.works, h = g.hero, b = h.buffs;
+    if (b.pursuit > 0 && (!h.act || h.act.fired)) {
+      const step = pursuitStep(g);
+      if (step) this.stamp(spur(h.aim + cam.angle), h.x + Math.cos(h.aim)*step, h.y + Math.sin(h.aim)*step, 0, Math.min(1, b.pursuit*6));
+    }
     if (b.bellrope > 0 && g.flag('v.bellrope'))
       this.stamp(bellCord(!!w.ringOut, cam.angle), w.ringX, w.ringY, 0, Math.min(0.84, b.bellrope*2));
     if (b.kindled > 0 && g.flag('v.brand'))

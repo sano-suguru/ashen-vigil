@@ -289,3 +289,53 @@ test('印は連続攻撃の権利に従う。着地の衝撃があれば回避�
     expect(swingMarks(h)).toBe(0);
   }
 });
+
+for (const family of ['sword','spear','mace','great'] as const) {
+  test(`${family}。攻撃速度が変わっても、同じ一歩で同じ位置まで刃が届く`, () => {
+    for (const [make, hand] of HANDS[family].entries()) for (const [i, s] of hand.swings.entries()) {
+      let hit: boolean | undefined;
+      for (const speed of [0, 60, -25]) {
+        const g = start(family, make, i), h = g.hero;
+        const x = h.x, target = dummy(g, 118);
+        g.stats.speed = speed;
+        fire(g, { ax: x + 138 });
+        expect(h.x - x, `${make}/${i} 速度${speed}`).toBeCloseTo(s.wind * s.lunge, 4);
+        hit ??= target.hp < target.max;
+        expect(target.hp < target.max).toBe(hit);
+      }
+    }
+  });
+}
+
+test('追撃。倒したすぐ後で剣を振ると、普通なら足りない二人目まで踏み込む', () => {
+  for (const speed of [0, 60, -25]) {
+    const g = start('sword', 0, 0, ['pursuit']), h = g.hero;
+    const one = foe(g, 'zombie', 30, 0, { hp: 1, still: true }), two = dummy(g, 104);
+    g.stats.speed = speed;
+    fire(g); run(g, 23);
+    expect(one.state).toBe('dead');
+    expect(g.buffed('pursuit')).toBe(true);
+    const x = h.x;
+    fire(g);
+    expect(h.x - x).toBeCloseTo(52);
+    expect(g.buffed('pursuit')).toBe(false);
+    expect(two.hp).toBeLessThan(two.max);
+  }
+});
+
+test('壁の奥、隠れた相手、手の内、足止め中、届かない相手や真横の敵に追撃を使わない', () => {
+  for (const condition of ['wall','near','root','immune','hidden','far','side','foot']) {
+    const g = start('great', 0, 0, ['pursuit']), h = g.hero;
+    const f = dummy(g, condition === 'near' ? 36 : condition === 'far' ? 130 : 93, condition === 'side' ? 43 : 0);
+    if (condition === 'wall') for (let y = -60; y <= 60; y += 4) g.zone.nav[g.zone.cellOf(h.x + 32, h.y + y)] = SOLID;
+    if (condition === 'root') h.statuses.root = 1;
+    if (condition === 'hidden') f.hidden = true;
+    if (condition === 'immune') f.immune = 1;
+    g.buff('pursuit', 2);
+    fire(g, { ax: h.x + (condition === 'foot' ? 4 : 120) });
+    expect(h.x - 2048).toBeLessThanOrEqual(condition === 'root' || condition === 'foot' ? 0 : 15);
+    expect(g.buffed('pursuit'), condition).toBe(true);
+    run(g, 120);
+    expect(g.buffed('pursuit')).toBe(false);
+  }
+});

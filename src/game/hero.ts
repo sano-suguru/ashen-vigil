@@ -16,6 +16,7 @@ import { circle, strike } from './combat';
 import { backToWall, canPawn, temperOf, virtueDodge, virtueParams, virtueSkill, virtueTick } from './virtues';
 import { beginCast, bloodCost, dodgeStart, wornTick } from './accessories';
 import { swing } from './swing';
+import { pursuitStep } from './weapon-tech';
 import { hypot } from '../core/math';
 
 /** 足の速さと、回避の速さ・長さ・無敵の間（秒）。 */
@@ -141,12 +142,15 @@ export function updateHero(g: Game, it: Intent, dt: number): void {
   if (a) {
     speed *= a.kind === 'attack' ? 0.35 : a.kind === 'drink' ? 0.6 : a.walk ?? (a.kind === 'skill' ? 0.2 : 0);
     const rate = a.kind === 'attack' || (a.kind === 'skill' && a.skill && SKILLS[a.skill].tags.some((t) => t === 'melee' || t === 'shot')) ? 1 + st.speed / 100 : 1;
-    const step = dt * rate;
+    const step = dt * rate, before = a.t;
     // 当たる前の一振りは、狙いを追う。
     if ((a.kind === 'attack' || a.kind === 'skill') && !a.fired) a.dir = h.aim;
     a.t += step;
     a.tick?.(dt, a.t);
-    if (a.kind === 'attack' && a.t < a.hitAt && g.family() !== 'bow' && g.family() !== 'rite') lunge(g, a, dt, it);
+    // 踏み込みを振りと同じ時刻で進め、命中の刻みも端まで使う。
+    // 実時間のまま動かすと、攻撃速度を上げた武器ほど間合いが縮む。
+    if (a.kind === 'attack' && before < a.lungeT && (a.lunge || a.pose === 'withdraw') && !(h.statuses.root > 0))
+      lunge(g, a, Math.min(step, a.lungeT - before), it);
     if (!a.fired && a.t >= a.hitAt - 1e-6) { a.fired = true; a.fire?.(); }
     if (h.act === a && a.t >= a.dur) h.act = null;
     h.heading = a.dir;
@@ -244,7 +248,7 @@ function startDodge(g: Game, dir: number): void {
 
 /** 踏み込む。狙いの先の敵に近い時は、めり込まないよう手前で止まる。 */
 function lunge(g: Game, a: Act, dt: number, it: Intent): void {
-  if (a.pose === 'withdraw' && Math.cos(a.dir) * it.mx + Math.sin(a.dir) * it.my < -0.4 && !(g.hero.statuses.root > 0) && !g.flag('v.butt')) {
+  if (a.pose === 'withdraw' && Math.cos(a.dir) * it.mx + Math.sin(a.dir) * it.my < -0.4 && !g.flag('v.butt')) {
     g.heroMove(-Math.cos(a.dir) * 212 * dt, -Math.sin(a.dir) * 212 * dt);
     return;
   }
@@ -252,7 +256,7 @@ function lunge(g: Game, a: Act, dt: number, it: Intent): void {
   if (f && hypot(f.x - h.x, f.y - h.y) < f.r + 15) return;
   if (hypot(it.ax - h.x, it.ay - h.y) < 14) return;
   // 届く先に敵がなく、歩いてもいないなら、その場で振る（押している間に少しずつ流れていかない）。
-  if (!it.mx && !it.my && !g.nearest(h.x + Math.cos(a.dir) * 60, h.y + Math.sin(a.dir) * 60, 75)) return;
+  if (!a.pursuit && !it.mx && !it.my && !g.nearest(h.x + Math.cos(a.dir) * 60, h.y + Math.sin(a.dir) * 60, 75)) return;
   g.heroMove(Math.cos(a.dir) * a.lunge * dt, Math.sin(a.dir) * a.lunge * dt);
 }
 
@@ -263,10 +267,10 @@ function startSwing(g: Game): void {
   const h = g.hero, fam = g.family(), i = h.comboT > 0 ? h.combo % 3 : 0;
   const s = handling(fam, g.gear.weapon).swings[i];
   if (!i) delete h.parting;
-  const pursuit = g.flag('v.pursuit') && g.buffed('pursuit') && g.nearest(h.x + Math.cos(h.aim) * 80, h.y + Math.sin(h.aim) * 80, 52);
-  const lunge = pursuit ? 52 / s.wind : i === 1 && g.flag('v.butt') ? 0 : s.lunge;
+  const pursuit = pursuitStep(g, s);
+  const lunge = pursuit ? pursuit / s.wind : i === 1 && g.flag('v.butt') ? 0 : s.lunge;
   if (pursuit) h.buffs.pursuit = 0;
-  h.act = act({ kind: 'attack', dur: s.end, hitAt: s.wind, freeAt: s.wind + s.next, dir: h.aim, pose: s.pose, step: i, lunge, lungeT: s.wind, ...(HEAVY.has(fam) ? { armor: true } : {}), fire: () => swing(g, s, i) });
+  h.act = act({ kind: 'attack', dur: s.end, hitAt: s.wind, freeAt: s.wind + s.next, dir: h.aim, pose: s.pose, step: i, lunge, lungeT: s.wind, pursuit: !!pursuit, ...(HEAVY.has(fam) ? { armor: true } : {}), fire: () => swing(g, s, i) });
   h.combo = (i + 1) % 3; h.comboT = s.end + 0.5;
   g.fx({ k: 'swingstart', art: s.pose, x: h.x, y: h.y, a: h.aim, n: i, type: fam });
 }

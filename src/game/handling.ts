@@ -70,7 +70,7 @@ export const HANDS: Record<Family, readonly Handling[]> = {
     hand('spear', '二打目だけ横に刃を寝かせ、近くの敵を払う。', undefined,
       { pose: 'part', shape: 'arc', reach: 52, w: 2.99, mult: 0.98, push: 93, poise: 16 }),
     hand('spear', '二打目の爪で左右の敵を正面に寄せてから貫く。', undefined,
-      { pose: 'prongs', reach: 59, w: 29, lunge: 42, mult: 0.84, push: 0 },
+      { pose: 'prongs', reach: 59, w: 29, lunge: 32, mult: 0.84, push: 0 },
       { reach: 80, w: 13, lunge: 211 }),
   ],
   mace: [

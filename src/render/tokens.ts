@@ -116,3 +116,22 @@ export function heels(angle: number): Cel | null {
     return s;
   });
 }
+
+/** 追撃の着地点。巻き戻しの靴跡より先が細く、中心を空けた拍車。 */
+export function spur(angle: number): Cel | null {
+  const q = turnOf(angle, 24);
+  return cel('spur|' + q, () => {
+    const s = new Sheet(q * tau / 24, 17, 4);
+    for (const sign of [-1, 1]) {
+      const a: P3 = [-10, sign * 6, 0], b: P3 = [2, sign * 5, 0], c: P3 = [8, 0, 0];
+      s.line(a, b, 0x241509, 3, 4);
+      s.line(b, c, 0x241509, 4, 3);
+      s.line(a, b, 0xaa7234, 1, 2);
+      s.line(b, c, 0xf0ce7a, 1, 2);
+      s.put([-8, sign * 6, 0], 0xebc281, 1, 1);
+    }
+    s.line([8,0,0], [13,0,0], 0x2b180d, 4, 1);
+    s.line([8,0,0], [12,0,0], 0xffde98, 2, 1);
+    return s;
+  });
+}

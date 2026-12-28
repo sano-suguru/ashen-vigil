@@ -91,6 +91,8 @@ export interface Act {
   /** 踏み込みの速さと、続く時間。 */
   lunge: number;
   lungeT: number;
+  /** 追撃で既に踏み込める距離を確かめた一歩。 */
+  pursuit?: boolean;
   skill?: string;
   slot?: number;
   fire?: () => void;

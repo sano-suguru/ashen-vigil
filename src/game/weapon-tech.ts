@@ -6,6 +6,8 @@ import { arc, circle, hitFoe, inShape, line, stagger, strike } from './combat';
 import { hypot } from '../core/math';
 import { GIANTS } from './giants';
 import { FOES } from './foes';
+import { handling } from './handling';
+import type { Swing } from './weapons';
 import { aid } from './kindling';
 
 const large = (f: Foe): boolean => f.rank === 3 || f.r >= 15 || f.scale >= 1.7;
@@ -17,6 +19,40 @@ export const driveFoe = (f: Foe, dir: number, speed: number): void => {
   // 鉤や返しで引く向きは一打の押す力とは別に決まる。手前の杭へ引きずり込む時も深く刺さる。
   if (f.horde && k > 60) f.cds.driven = 0.64;
 };
+
+/**
+ * 追撃で届く相手を狙った時だけ一歩伸びる。短い突きと幅のある薙ぎで
+ * 届く場所は違う。途中で壁や手前の敵を追い越せないのは通常の一歩と同じ。
+ */
+export function pursuitStep(g: Game, swing?: Swing): number {
+  const h = g.hero, { x, y, aim } = h;
+  if (!g.buffed('pursuit') || !g.flag('v.pursuit') || h.statuses.root > 0 || g.mechState.aboard || h.dead > 0) return 0;
+  if (hypot(g.lastIntent.ax - x, g.lastIntent.ay - y) < 14) return 0;
+  const s = swing ?? handling(g.family(), g.gear.weapon).swings[h.comboT > 0 ? h.combo % 3 : 0];
+  const c = Math.cos(aim), v = Math.sin(aim), ordinary = s.lunge * s.wind;
+  const foes = g.foesNear(x + c * 68, y + v * 68, 132);
+  let step = 52;
+  for (let i = 4; i <= step; i += 4) {
+    if (!g.zone.passes(x + c*i, y + v*i, 4)) { step = i - 4; break; }
+  }
+  for (const f of foes) {
+    if (f.state === 'dead' || f.hidden) continue;
+    const dx = f.x-x, dy = f.y-y, u = c*dx + v*dy, w = c*dy - v*dx, r = f.r + 15;
+    if (u > 0 && Math.abs(w) < r) step = Math.min(step, u - Math.sqrt(r*r - w*w));
+  }
+  if (step <= ordinary + 3) return 0;
+  const a = aim + (s.bias ?? 0), r = s.reach * (1 + g.stats.area / 300);
+  const at = (d: number) => s.shape === 'circle' ? circle(x+c*(d+s.w), y+v*(d+s.w), r)
+    : (s.shape === 'line' ? line : arc)(x+c*d, y+v*d, a, r, s.w);
+  const near = at(ordinary), far = at(step);
+  for (const f of foes) {
+    if (f.hidden || f.state === 'dead' || f.state === 'rise' || f.immune > 0) continue;
+    const dx = f.x-x, dy = f.y-y;
+    if (dx*c + dy*v <= 0 || Math.abs(c*dy - v*dx) > f.r + 26) continue;
+    if (inShape(far,f.x,f.y,f.r) && !inShape(near,f.x,f.y,f.r) && g.zone.sees(x,y,f.x,f.y)) return step;
+  }
+  return 0;
+}
 
 export function readyBlow(g: Game, i: number, dir: number, reach: number, hit: Hit): number {
   const h = g.hero, { x, y } = h;
