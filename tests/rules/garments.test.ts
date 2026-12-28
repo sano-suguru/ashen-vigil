@@ -1,0 +1,104 @@
+import { expect, test } from 'vitest';
+import { arena, foe, run, wear } from '../helpers/game';
+import { GATED, SOLID, WALLED, WATERY } from '../../src/world/zone';
+import type { Game } from '../../src/game/game';
+
+const dummy = { still:true, hp:5000 };
+const dodge = (i:number) => ({dodge:!i});
+
+function across(g:Game, mat:number, distance=15):void {
+  for (let t=-70; t<=70; t+=4) g.zone.nav[g.zone.cellOf(g.hero.x+distance,g.hero.y+t)] = mat;
+}
+
+test('追い剥ぎの刃はすり抜けた敵だけを一度ずつ斬る。背後、横に離れた相手、着地点より先は無傷', () => {
+  for (const angle of [0,0.63,1.57,2.12,3.14,4.41]) {
+    const g = arena(), h = g.hero, {x,y} = h;
+    wear(g,'boots','feet',{virtues:['razor']});
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const row = [-8,18,48,72,98].map(d=>foe(g,'rat',c*d,d*s,dummy));
+    row.push(foe(g,'rat',c*35-s*33,s*35+c*33,dummy));
+    const hits:number[] = [];
+    g.probe = (f,hit) => { if (hit) hits.push(row.indexOf(f)); };
+    run(g,19,i=>({dodge:!i, ax:x+c*110, ay:y+s*110}));
+    expect(hits).toEqual([1,2,3]);
+    expect(row.map(f=>f.slow>0 && f.bleed>0)).toEqual([false,true,true,true,false,false]);
+    expect(g.takeFx().filter(e=>e.art==='heelBlade')).toHaveLength(3);
+  }
+});
+
+test('柵で回避が止まると向こうにある足は斬れない。脱出の縄や抜け殻も木柵を越えず、門なら通る', () => {
+  for (const mat of [WALLED,WATERY,SOLID,GATED]) {
+    const g = arena(), h = g.hero, {x} = h;
+    wear(g,'boots','feet',{virtues:['slip','razor']});
+    wear(g,'mail','body',{virtues:['molt']});
+    const far = foe(g,'rat',27,0,dummy), near = foe(g,'rat',-13,1,dummy);
+    across(g,mat);
+    h.statuses.root = 2; h.statuses.rot = 5;
+    run(g,19,dodge);
+    expect(h.statuses.root + h.statuses.rot).toBe(0);
+    expect((h.x-x)>70).toBe(mat===GATED);
+    expect(near.root).toBeGreaterThan(0);
+    expect(near.rot).toBeGreaterThan(0);
+    expect(near.bleed).toBe(0);
+    expect(far.hp < far.max, String(mat)).toBe(mat===GATED);
+    if (mat===GATED) expect(Math.min(far.bleed,far.rot,far.root)).toBeGreaterThan(0);
+  }
+});
+
+test('同じ場所に強い火や沼があっても、脱いだ上着は燃焼と腐敗を運ぶ。一体に一度ずつ、遅れた追手にも移る', () => {
+  for (const floor of ['rot','fire','none']) {
+    const g = arena(), h = g.hero, { x,y } = h;
+    wear(g,'mail','body',{virtues:['molt']});
+    wear(g,'boots','feet',{virtues:['stubble']});
+    if (floor==='rot'||floor==='fire') g.patch(floor,x,y,45,6,{dmg:61,type:floor==='rot'?'taint':'fire'},0.56);
+    const f = foe(g,'zombie',23,0,dummy), late = foe(g,'rat',275,0,dummy);
+    const raised = foe(g,'rat',-24,0,dummy);
+    raised.state = 'rise'; raised.stateT = 6;
+    Object.assign(h.statuses,{burn:2.1,burnDps:7,rot:4.1,rotDps:9});
+    const touched:number[]=[];
+    g.probe = (q,b) => { if (b?.rot && b.burn) touched.push(q.id); };
+    run(g,27,dodge);
+    expect(h.statuses.burn+h.statuses.burnDps+h.statuses.rot+h.statuses.rotDps).toBe(0);
+    expect(f.burn>0&&f.rot>0).toBe(true);
+    expect(raised.rot).toBe(0);
+    expect(late.rot).toBe(0);
+    const p = g.patches.find(p=>p.molt)!;
+    expect([p.x,p.y]).toEqual([x,y]);
+    late.x = x+15;
+    run(g,141);
+    expect(late.rot).toBeGreaterThan(0);
+    expect(touched).toEqual([f.id,late.id]);
+    run(g,15);
+    expect(g.patches.some(p=>p.molt)).toBe(false);
+  }
+});
+
+test('根を外せない回避や回復待ちでは上着を脱がず、炎か腐敗の片方だけなら他方を作らない', () => {
+  for (const how of ['locked','stuck','burn','rot','clean']) {
+    const g = arena(), h = g.hero;
+    wear(g,'mail','body',{virtues:['molt']});
+    if (how==='locked') h.dodgeCd=1;
+    if (how==='stuck') h.statuses.root=1;
+    if (how!=='clean' && how!=='burn') h.statuses.rot=3;
+    if (how==='burn') h.statuses.burn=3;
+    run(g,5,dodge);
+    const p = g.patches.find(p=>p.molt);
+    expect(!!p?.hit.rot).toBe(how==='rot');
+    expect(!!p?.hit.burn).toBe(how==='burn');
+    expect(h.statuses.rot>0).toBe(how==='stuck'||how==='locked');
+  }
+});
+
+test('回避の十四コマ目と次の境目で刃がかすめる。左右の刃の厚みは斜めでも変わらない', () => {
+  for (let j=0; j<20; j++) {
+    const g = arena(), {x,y} = g.hero, a = j*Math.PI/10;
+    wear(g,'boots','feet',{virtues:['razor','rewind']});
+    const make = (u:number, v:number) => foe(g,'rat',u*Math.cos(a)-v*Math.sin(a),u*Math.sin(a)+v*Math.cos(a),dummy);
+    const inside = [make(5,15.97),make(77,15.97),make(77,-15.97)], outside = [make(24,-16.03),make(49,16.03)];
+    const hit:number[] = [];
+    g.probe = (f,b) => { if (b?.type==='cut') hit.push(f.id); };
+    run(g,19,i=>({dodge:!i, ax:x+200*Math.cos(a), ay:y+200*Math.sin(a)}));
+    expect(hit.sort()).toEqual(inside.map(f=>f.id).sort());
+    expect(outside.every(f=>f.hp===f.max)).toBe(true);
+  }
+});

@@ -4,6 +4,7 @@ import type { Ally, Foe, Hit } from './types';
 import { shower, SKILL_IDS, type Skill, type Params } from './skills';
 import { arc, bindFeet, circle, line, strike } from './combat';
 import { drawLife } from './draining';
+import { freeFraction } from './ground-path';
 import { gather, lastLight, mourn } from './warband';
 import { hypot } from '../core/math';
 
@@ -174,13 +175,20 @@ export function dodgeStart(g: Game, dir: number, len: number): { dir: number; re
   const h = g.hero, { x, y, statuses: st } = h, w = g.works;
   if (on(g, 'slip') && (st.root > 0 || st.slow > 0)) {
     st.root = st.slow = 0;
-    strike(g, circle(x, y, 58), { type: 'pierce', dmg: g.stats.wpn * 0.4, root: 1.2, far: true });
-    g.fx({ k: 'roots', x, y, r: 58 });
+    strike(g, circle(x,y,58), { kit:g.kit, type:'pierce', dmg:g.stats.wpn*0.4, root:1.2, far:true, ground:true },
+      { allow:f => f.state!=='rise' && freeFraction(g,x,y,f.x-x,f.y-y,true)===1 });
+    g.fx({ k:'escape', art:'looseEnds', x,y, a:dir, r:58 });
   }
   if (on(g, 'double') && ready(g, 'double', 4)) g.summon('decoy', x, y, 2, { dmg: 0, type: 'taint' }, g.stats.hp * 0.16, 'double');
   if (on(g, 'molt') && (st.burn > 0 || st.rot > 0)) {
-    const fire = st.burn > 0, wp = g.stats.wpn;
-    g.patch(fire ? 'fire' : 'rot', x, y, 37, 3, { dmg: wp * 0.24, burn: fire ? wp * 0.35 : 0, rot: st.rot > 0 ? wp * 0.15 : 0, type: fire ? 'fire' : 'taint' }, 0.5);
+    const fire = st.burn>0, rot = st.rot>0, wp = g.stats.wpn;
+    // 一つの殻に両方を移す。大きな火の上でも腐敗が消えず、踏み続けても移るのは一度。
+    const hit: Hit = { kit:g.kit, dmg:wp*0.43, burn:fire ? wp*0.42 : 0, rot:rot ? wp*0.38 : 0,
+      far:true, ground:true, type:fire ? 'fire' : 'taint' };
+    g.patches.push({ team:'hero', kind:fire?'fire':'rot', id:g.nextId(), x,y, r:37, every:0.1, life:3, t:0, tick:0.03,
+      hit, molt:{dir,seen:new Set()} });
+    if (fire) g.igniteAt(x,y,37,true);
+    g.fx({ k:'shed', x,y, a:dir });
     st.burn = st.rot = st.burnDps = st.rotDps = 0;
   }
   const distance = hypot(w.rewindX - x, w.rewindY - y);

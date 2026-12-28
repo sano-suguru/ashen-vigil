@@ -12,7 +12,7 @@ import { UNIQUES } from './uniques';
 import { TAINTS } from './taints';
 import { TALENTS } from './talents';
 import { BASES, baseStats, familyOf } from './gear';
-import { circle, strike } from './combat';
+import { circle, line, strike } from './combat';
 import { backToWall, canPawn, temperOf, virtueDodge, virtueParams, virtueSkill, virtueTick } from './virtues';
 import { beginCast, bloodCost, dodgeStart, wornTick } from './accessories';
 import { swing } from './swing';
@@ -217,7 +217,7 @@ function timers(g: Game, dt: number): void {
 function startDodge(g: Game, dir: number): void {
   const h = g.hero, charge = g.flag('dodgecharge') > 0, len = charge ? 0.4 : DODGE_LEN, seen = new Set<number>();
   const back = dodgeStart(g, dir, len); dir = back.dir;
-  const slash = !!g.flag('v.razor'), stPower = g.stats.wpn;
+  const kit = g.kit, slash = !!g.flag('v.razor'), stPower = g.stats.wpn;
   const cut = new Set<number>();
   h.stop = 0; h.dodges--; h.dodgeCd = DODGE_GAP + len + (g.flag('slowdodge') ? 0.35 : 0);
   if ((h.cds.dodge ?? 0) <= 0) h.cds.dodge = 0.55 + len;
@@ -230,9 +230,24 @@ function startDodge(g: Game, dir: number): void {
     const k = 1.25 - 0.6 * Math.min(1, t / len);
     const dist = back.rewind ? Math.min(dt, Math.max(0, len - t + dt)) * back.distance / len : DODGE_SPEED * k * dt;
     g.heroMove(Math.cos(dir) * dist, Math.sin(dir) * dist);
-    distRun += hypot(h.x - end.x, h.y - end.y);
+    const dx = h.x-end.x, dy = h.y-end.y, step = hypot(dx,dy);
+    distRun += step;
+    if ((back.rewind || slash) && step>0.01) {
+      // 通り過ぎた時だけ脛を払う。柵で止まっても背負った敵に刃は届かない。
+      const path = Math.atan2(dy,dx);
+      const caught = strike(g,line(end.x,end.y,path,step,12), { kit, type:'cut', dmg:stPower*(back.rewind ? 1.3 : 0.65),
+        bleed:slash ? stPower*0.18 : 0, slow:slash ? 1.35 : 0, poise:12, far:true }, {
+        seen:cut, alongGround:true,
+        allow:f => {
+          if (f.immune>0 || f.state==='rise') return false;
+          const along = dx*(f.x-end.x)+dy*(f.y-end.y);
+          // ちょうど二コマの境にいる敵を両方の丸め誤差で逃さない。重なりは cut で一度に制限する。
+          return along>=-1e-8 && along<=step*step+1e-8;
+        }
+      });
+      if (slash && caught.length) g.fx({ k:'passCut', art:'heelBlade', x:h.x, y:h.y, a:path, r:18 });
+    }
     end.x = h.x; end.y = h.y;
-    if (back.rewind || slash) strike(g, circle(h.x, h.y, 12), { type: 'cut', dmg: stPower * (back.rewind ? 1.3 : 0.65), bleed: slash ? stPower * 0.18 : 0, slow: slash ? 1.35 : 0, poise: 12, far: true }, { seen: cut });
     if (charge) {
       if (distRun > prints * 23) g.relics.keeps.gallop(g, dir, prints++ % 2 === 0);
       // 押す向きは歩いた方向。先に追い越した後でも後ろへ弾かない。

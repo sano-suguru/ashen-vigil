@@ -590,7 +590,11 @@ export class Game {
           if (p.hit.ground && !p.hit.facility && freeFraction(this,p.x,p.y,f.x-p.x,f.y-p.y,true) < 1) continue;
           if (p.hit.dmg > 0) {
             // 重なった火や沼は、一つ分だけ焼く。据えた鐘だけは、置いた数だけ鳴る。
-            if (p.kind !== 'bell') {
+            if (p.molt) {
+              if (p.molt.seen.has(f.id) || f.state==='rise' || f.immune>0 || f.cds.shed>0) continue;
+              p.molt.seen.add(f.id);
+              f.cds.shed = 0.55;
+            } else if (p.kind !== 'bell') {
               if (f.cds[`on.${p.kind}`] > 0) continue;
               f.cds[`on.${p.kind}`] = p.every * 0.95;
             }
@@ -896,7 +900,7 @@ export class Game {
   }
   patch(kind: Patch['kind'], x: number, y: number, r: number, life: number, hit: Hit, every: number, follow = false, tide?: Patch['tide']): Patch {
     // 同じ所に同じ物を重ねない（重ねると一か所の傷だけが際限なく増える）。
-    const old = this.patches.find((p) => p.team === 'hero' && p.kind === kind && !!hit.ground === !!p.hit.ground && hypot(p.x - x, p.y - y) < Math.min(r, p.r) * 0.55 && p.follow === follow && !p.tide && !tide && !!p.hit.hazard === !!hit.hazard && p.hit.facility === hit.facility && p.hit.screen === hit.screen);
+    const old = this.patches.find((p) => p.team === 'hero' && p.kind === kind && !p.molt && !!hit.ground === !!p.hit.ground && hypot(p.x - x, p.y - y) < Math.min(r, p.r) * 0.55 && p.follow === follow && !p.tide && !tide && !!p.hit.hazard === !!hit.hazard && p.hit.facility === hit.facility && p.hit.screen === hit.screen);
     if (old) {
       old.t = 0; old.life = Math.max(old.life, life); old.r = Math.max(old.r, r);
       if (hit.dmg > old.hit.dmg) old.hit = hit;

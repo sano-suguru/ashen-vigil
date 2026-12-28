@@ -1,5 +1,6 @@
 import { fireHeight, fixturePose } from './fixtures';
 import type { Block } from './numbers';
+import { castOff } from './garments';
 import { filamentEye, guardPoint, bellCord, liveCoals, firesteel, lastBreath, heels, spur } from './tokens';
 import { pursuitStep } from '../game/weapon-tech';
 import { LifeBars } from './life';
@@ -922,7 +923,8 @@ export class Renderer {
     for (const p of g.patches) {
       if (p.chime?.folded || p.chime && p.follow) continue;
       const life = Math.min(1, p.t * 5) * Math.min(1, (p.life - p.t) * 2);
-      if (p.furrow !== undefined) this.stamp(furrow(cam.angle + p.furrow, time + p.id, p.kind === 'fire'), p.x, p.y, 0, Math.min(1, life + 0.15));
+      if (p.molt) this.stamp(castOff(p.molt.dir+cam.angle,p.t,!!p.hit.burn,!!p.hit.rot),p.x,p.y,0,Math.min(1,(p.life-p.t)*3));
+      else if (p.furrow !== undefined) this.stamp(furrow(cam.angle + p.furrow, time + p.id, p.kind === 'fire'), p.x, p.y, 0, Math.min(1, life + 0.15));
       else this.stamp(patchCel(p.kind, p.r, p.id, time, life, hazardous(p)), p.x, p.y);
       if (p.kind === 'rot' && Math.random() < 0.06) this.fx.fume(p.x, p.y, 2, 1, [120, 136, 62], p.r * 0.8);
     }
@@ -1226,7 +1228,7 @@ export class Renderer {
     for (const p of g.patches) {
       if (p.chime?.folded) continue;
       const life = Math.min(1, p.t * 5) * Math.min(1, (p.life - p.t) * 2); if (life <= 0) continue;
-      if (p.kind === 'fire' && p.furrow === undefined) {
+      if (p.kind === 'fire' && p.furrow === undefined && !p.molt) {
         const low = !hazardous(p), m = Math.min(low ? 8 : 15, Math.round(p.r * p.r / (low ? 292 : 210)) + 3);
         for (let i = 0; i < m; i++) {
           const a = i * 2.4 + p.id, d = p.r * 0.86 * Math.sqrt((i + 0.5) / m), k = Math.sin(time * 2.2 + i * 1.9);

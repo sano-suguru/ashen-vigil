@@ -2,6 +2,7 @@
 // 名の持ち主の道具（杭・切り石・角灯・割り符）を、その場に出す。
 // 地に立てた蝋燭の輪は敵の大技の印なので、こちらでは使わない。体の手前に立つ物は低くし、主人公を隠さない。
 import { breakSeal } from './wounds';
+import { GARMENTS } from './garments';
 import { EARTH_ART } from './earth-art';
 import { RITE_ART } from './rite-art';
 import { ARCHERY_ART } from './archery-art';
@@ -111,6 +112,7 @@ export const BOONS: Record<string, Strike> = {
   ...IRON_ART,
   ...IMPACT_ART,
   ...MACE_ART,
+  ...GARMENTS,
   ...RETINUE_ART,
   ...JAVELIN_ART,
   ...ARCHERY_ART,

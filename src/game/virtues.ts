@@ -80,10 +80,10 @@ export function virtueSwing(g: Game, last: boolean, dir: number, base: number, r
   }
 }
 export function virtueDodge(g: Game, dir: number, len: number): void {
-  const h = g.hero, x0 = h.x, y0 = h.y, w = g.stats.wpn;
-  if (on(g, 'stubble')) for (let q = 0; q < 3; q++) g.after(0.02 + q * len * 0.36, () => { if (h.dead <= 0) g.patch('fire', h.x, h.y, 20, 2.6, { dmg: might(g, 'fire') * 0.22, type: 'fire', far: true, burn: w * 0.14, poise: 2 }, 0.45); });
-  if (on(g, 'caltrops')) g.patch('caltrops', x0, y0, 30, 6, { dmg: might(g, 'pierce') * 0.16, type: 'pierce', far: true, slow: 1.1, bleed: w * 0.1, ground: true }, 0.6);
-  if (on(g, 'landing')) g.after(len, () => { if (h.dead > 0) return; strike(g, circle(h.x, h.y, 50), { dmg: might(g, 'blunt') * 0.45, type: 'blunt', far: true, push: 90, poise: 42, stop: 3 }, { from: h }); g.fx({ k: 'stomp', art: 'burden', x: h.x, y: h.y, a: dir, r: 50, type: 'blunt' }); });
+  const h = g.hero, x0 = h.x, y0 = h.y, w = g.stats.wpn, kit = g.kit;
+  if (on(g, 'stubble')) for (let q = 0; q < 3; q++) g.after(0.02 + q * len * 0.36, () => { if (h.dead <= 0) g.patch('fire', h.x, h.y, 20, 2.6, { kit, ground:true, dmg: might(g, 'fire',kit) * 0.22, type: 'fire', far: true, burn: w * 0.14, poise: 2 }, 0.45); });
+  if (on(g, 'caltrops')) g.patch('caltrops', x0, y0, 30, 6, { kit, dmg: might(g, 'pierce') * 0.16, type: 'pierce', far: true, slow: 1.1, bleed: w * 0.1, ground: true }, 0.6);
+  if (on(g, 'landing')) g.after(len, () => { if (h.dead > 0) return; strike(g, circle(h.x, h.y, 50), { kit, dmg: might(g, 'blunt',kit) * 0.45, type: 'blunt', far: true, push: 90, poise: 42, stop: 3 }, { from: h }); g.fx({ k: 'stomp', art: 'burden', x: h.x, y: h.y, a: dir, r: 50, type: 'blunt' }); });
 }
 /** 引き付けて回避した時。 */
 export function virtueDodged(g: Game): void { if (on(g, 'duel')) { g.buff('duel', 3); g.fx({ k: 'chargeup', art: 'gauntlet', x: g.hero.x, y: g.hero.y, a: g.hero.aim }); } }

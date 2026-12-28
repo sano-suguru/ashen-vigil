@@ -372,6 +372,8 @@ export interface Patch {
   chime?: import('./chimes').Chime;
   /** 大地裂きの畝。油に火が入った後にも方向が残る。 */
   furrow?: number;
+  /** 脱いだ上着。元からある火や沼と別に、踏んだ敵を一度だけ汚す。 */
+  molt?: { dir:number; seen:Set<number> };
   /** 沼の心臓。回避するまで足元からの距離を保つ。 */
   tide?: { dx: number; dy: number; a?: number; placed: boolean; travel: number };
 }
