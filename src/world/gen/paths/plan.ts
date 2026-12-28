@@ -1,5 +1,6 @@
 // 寄り道では先に人や物の動線を引く。丸い広場に統一すると、行列と屋内の作業台で立ち位置が変わらなくなる。
 import { type Build, type Pt, type SiteDef, RELICS, G_OLDROAD, G_PAVE, G_ROAD } from '../site';
+import type { SpotLook } from '../../zone';
 import { G_FORD } from '../../surface';
 import { REMNANT } from '../../land/remnantset';
 import { FIELDSET as F } from '../../land/fieldset';
@@ -8,6 +9,11 @@ import { HIGHSET as H } from '../../land/highset';
 import { CITYSET as C } from '../../land/cityset';
 
 export type ObjectAt = readonly [kind: string, v: number];
+type Action = {
+  when?: string; unless?: string; r?: number; dir?: number; again?: boolean;
+  /** true の場合は、使う前と同じ姿のままその場に残す。 */
+  before?: ObjectAt | true; after?: ObjectAt | true; other?: ObjectAt | true;
+};
 export const remnant = (k: keyof typeof REMNANT): ObjectAt => ['remnantset', REMNANT[k]];
 export const field = (k: keyof typeof F): ObjectAt => ['fieldset', F[k]];
 export const marsh = (k: keyof typeof M): ObjectAt => ['marshset', M[k]];
@@ -107,9 +113,14 @@ export class Scene {
       this.set(item, at, a + (side === 1 ? Math.PI : 0));
     }
   }
-  action(id: string, at: string | Pt, label: string, item: ObjectAt, o: { when?: string; unless?: string; r?: number; dir?: number; again?: boolean } = {}): Pt {
+  action(id: string, at: string | Pt, label: string, item: ObjectAt, o: Action = {}): Pt {
     const b = this.b, q = typeof at === 'string' ? b.stage(at) : at, p = b.z.near(q.x, q.y, 9);
-    b.spot(o.again ? 'handle' : 'work', p, label, { id, r: o.r ?? 31, look: [...item, o.dir ?? 0], when: o.when, unless: o.unless });
+    const look = (model?: ObjectAt | true): SpotLook | undefined =>
+      model ? [...(model === true ? item : model), o.dir ?? 0] : undefined;
+    b.spot(o.again ? 'handle' : 'work', p, label, {
+      id, r: o.r ?? 31, when: o.when, unless: o.unless,
+      look: look(item), before: look(o.before), after: look(o.after), other: look(o.other),
+    });
     b.clear.push({ ...p, r: 44 });
     return p;
   }

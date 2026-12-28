@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import { circle, hitFoe, kill, strike } from '../../src/game/combat';
-import { spotShown, useSpot } from '../../src/game/spots';
+import { spotLook, spotShown, useSpot } from '../../src/game/spots';
 import { mechOf } from '../../src/game/mechanisms';
 import { at, dist, flag, mark, spot } from '../../src/game/paths/wayside';
 import { REMNANT } from '../../src/world/land/remnantset';
@@ -378,13 +378,15 @@ test('名簿を消すと番兵の目をすり抜けられる。武器を振る�
   expect(f.cds.unseen).toBe(0);
 });
 
+const registers = (g: Game) => ['ink', 'copied'].map(id => spotLook(g, spot(g, id)));
+
 test('名簿を潰すと詰所の番兵は棚へ寄る。書記とその供は書かれた名を覚えている', () => {
   const g = enter('namestore', 1);
   const hall = mark(g, 'd'), scribe = guard(g)!;
   const guards = g.foes.filter(f => dist(f, hall) < 194);
   expect(guards.length).toBeGreaterThan(1);
   tap(g, 'ink');
-  expect(g.movingProps.map(p => p.v)).toEqual([REMNANT.defaced, REMNANT.sealed]);
+  expect(registers(g)).toEqual([['remnantset', REMNANT.defaced, 0], ['remnantset', REMNANT.sealed, 0]]);
   expect(g.foes.filter(f => f.pack === scribe.pack).every(f => !f.cds.unseen)).toBe(true);
   run(g, 220);
   here(g, 'd'); run(g, 32);
@@ -397,7 +399,7 @@ test('名簿を潰すと詰所の番兵は棚へ寄る。書記とその供は�
   expect(guards.every(f => !f.post && !f.cds.unseen)).toBe(true);
   g.enter('home'); g.enter('namestore');
   expect(g.foes.every(f => !f.cds.unseen)).toBe(true);
-  expect(g.movingProps.map(p => p.v)).toEqual([REMNANT.defaced, REMNANT.sealed]);
+  expect(registers(g)).toEqual([['remnantset', REMNANT.defaced, 0], ['remnantset', REMNANT.sealed, 0]]);
 });
 
 test('名を写すと奥の原本だけが閉じ、書記に察知される。写しを得た後に村名を消すことはできない', () => {
@@ -406,11 +408,11 @@ test('名を写すと奥の原本だけが閉じ、書記に察知される。�
   expect(flag(g, 'gift:first')).toBe(1);
   expect(hidden(g, 'ink')).toBe(true);
   expect(guard(g)!.state).not.toBe('sleep');
-  expect(g.movingProps.map(p => p.v)).toEqual([REMNANT.scroll, REMNANT.sealed]);
+  expect(registers(g)).toEqual([['remnantset', REMNANT.scroll, 0], ['remnantset', REMNANT.sealed, 0]]);
   g.enter('home'); g.enter('namestore');
   expect(hidden(g, 'copied')).toBe(true);
   expect(hidden(g, 'ink')).toBe(true);
-  expect(g.movingProps.map(p => p.v)).toEqual([REMNANT.scroll, REMNANT.sealed]);
+  expect(registers(g)).toEqual([['remnantset', REMNANT.scroll, 0], ['remnantset', REMNANT.sealed, 0]]);
 });
 
 test('施療院で薬は二重に取れない。空瓶を置くこともできない', () => {

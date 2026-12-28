@@ -28,6 +28,17 @@ export function spotShown(g: Game, s: Spot): boolean {
   if (s.kind === 'post') return !guarded(g, s);
   return true;
 }
+/** 操作できなくなっても、仕掛けそのものは残る。持ち出した物や移動中の物だけを外す。 */
+export function spotLook(g: Game, s: Spot, shown = spotShown(g, s), used = !!g.flags[flagOf(g, s)]): Spot['look'] {
+  if (shown) return s.look;
+  if (s.kind === 'work' || s.kind === 'handle') {
+    if (s.when && !has(g, s.when)) return s.before;
+    return used ? s.after : s.other ?? s.after;
+  }
+  if (s.kind === 'pull' || s.kind === 'relic') return undefined;
+  return used || s.kind === 'post' ? s.look : undefined;
+}
+
 /** 印の名前は、区画の中の物（id）か、全体の物（: を含む）。 */
 export const has = (g: Game, name: string): boolean => !!(name.includes(':') ? g.flags[name] : g.flags[`${g.zone.id}/${name}`]);
 const guarded = (g: Game, s: Spot): boolean => g.zone.packs.some((p, i) => p.guard === `post:${s.data}` && g.foes.some((f) => f.pack === i + 1 && f.state !== 'dead'));

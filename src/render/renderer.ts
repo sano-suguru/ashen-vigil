@@ -15,7 +15,7 @@ import type { Bridge } from '../world/surface';
 import { propScale } from '../world/zone';
 import { BRAZIER_FIRE_Z, WORLD_W, WORLD_H } from '../game/constants';
 import { BUILDS, BOLT_ARC, BOLT_REACH } from '../game/builds';
-import { spotShown } from '../game/spots';
+import { spotLook, spotShown } from '../game/spots';
 import { B_ASH, B_FOREST, B_HIGH, B_SWAMP } from '../world/terrain';
 import type { ModelName } from '../art/models';
 import type { Sprite } from '../art/kinds';
@@ -530,10 +530,9 @@ export class Renderer {
         this.pushFigure(out, s, () => ({ sp: npcShown(s.data ?? s.id, a, cam.angle, v.time), scale: 1 }), s.x, s.y, 0, XRAY_ALLY, 0);
         continue;
       }
-      if (!s.look) continue;
-      if (!shown && (s.kind === 'work' || s.kind === 'handle' || s.kind === 'pull' || s.kind === 'relic')) continue;
-      if (!shown && !used && s.kind !== 'post') continue;
-      const [m, lv, rot] = s.look, variant = m === 'chest' && used ? lv + 2 : lv;
+      const look = spotLook(g, s, shown, used);
+      if (!look) continue;
+      const [m, lv, rot] = look, variant = m === 'chest' && used ? lv + 2 : lv;
       this.pushModel(out, m as ModelName, variant, s.x, s.y, rot, propScale(m, variant), 0, hk, false);
       if (s.kind === 'post' && g.flags[`post:${s.data}`] === 1) out.push({ key: cam.flatY(s.x, s.y) + 0.2, draw: () => this.flame(s.x, s.y, m === 'brazier' ? BRAZIER_FIRE_Z[lv] : 20, v.time, 1.6) });
       if (used && s.kind === 'light') out.push({ key: cam.flatY(s.x, s.y) + 0.2, draw: () => this.flame(s.x, s.y, m === 'brazier' ? BRAZIER_FIRE_Z[lv] : 14, v.time, 1.7) });

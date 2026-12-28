@@ -42,7 +42,13 @@ export interface Portal { id: string; x: number; y: number; r: number; to: strin
 /** 敵の群れの置き場。wake の印が立つまで眠る（仕掛けで起きる）。 */
 export interface Pack { x: number; y: number; r: number; foes: string[]; rank?: number; wake?: string; boss?: string; guard?: string; /** 群れの長の名（道中の名のある敵）。 */ name?: string }
 /** 触れて動かす物・話す相手。 */
-export interface Spot { id: string; kind: string; x: number; y: number; r: number; label: string; data?: string; look?: [string, number, number]; when?: string; unless?: string }
+export type SpotLook = [string, number, number];
+export interface Spot {
+  id: string; kind: string; x: number; y: number; r: number; label: string; data?: string;
+  when?: string; unless?: string; look?: SpotLook;
+  /** 操作ができるようになる前・使った後・もう一方を選んだ場合にその場に残る物。 */
+  before?: SpotLook; after?: SpotLook; other?: SpotLook;
+}
 
 /** 地下の壁の材：根の出た土と支えの杭・濡れた板・切り岩・切石積み・煉瓦・焼けた岩・積んだ骨。 */
 export const WALL_EARTH = 1, WALL_PLANK = 2, WALL_HEWN = 3, WALL_ASHLAR = 4, WALL_BRICK = 5, WALL_SLAG = 6, WALL_BONE = 7;

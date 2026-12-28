@@ -5,7 +5,7 @@ import { freeStuck } from './land/compose';
 import { local } from '../land/common';
 import { Rng, valueNoise } from '../../core/rng';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, BRAZIER_FIRE_Z } from '../../game/constants';
-import { Zone, type Prop, type Pack, FREE as FREE_, SOLID as SOLID_, WATERY, SHUT as SHUT_ } from '../zone';
+import { Zone, type Prop, type Pack, type Spot, FREE as FREE_, SOLID as SOLID_, WATERY, SHUT as SHUT_ } from '../zone';
 import { Carver, plainGround, bridgeCells, GROUND_OF, type Barrier, type Pt } from './carve';
 import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from '../terrain';
 import { G_ROAD, G_OLDROAD, G_PAVE, G_GRAVE, G_RUIN, G_ROCK, G_VILLAGE, G_BRIDGE, G_WATER, G_HOLY, G_FOREST, G_SWAMP, G_GRASS, G_FIELD, G_WASTE, G_BATTLE, G_TILLED, G_DEEP as G_DEEP_, fieldNoise, FIELD_AT } from '../surface';
@@ -134,9 +134,17 @@ export class Build {
     return this.pack(p, foes, o);
   }
 
-  spot(kind: string, at: Pt, label: string, o: { id?: string; r?: number; data?: string; look?: [string, number, number]; when?: string; unless?: string } = {}): string {
+  spot(kind: string, at: Pt, label: string, o: Partial<Omit<Spot, 'kind' | 'x' | 'y' | 'label'>> = {}): string {
     const id = o.id ?? this.name();
-    this.z.spots.push({ id, kind, x: at.x, y: at.y, r: o.r ?? 26, label, ...(o.data !== undefined ? { data: o.data } : {}), ...(o.look ? { look: [o.look[0], this.own(o.look[0], o.look[1]), o.look[2]] } : {}), ...(o.when ? { when: o.when } : {}), ...(o.unless ? { unless: o.unless } : {}) });
+    const spot: Spot = { id, kind, x: at.x, y: at.y, r: o.r ?? 26, label };
+    if (o.data !== undefined) spot.data = o.data;
+    if (o.when) spot.when = o.when;
+    if (o.unless) spot.unless = o.unless;
+    for (const key of ['look', 'before', 'after', 'other'] as const) {
+      const art = o[key];
+      if (art) spot[key] = [art[0], this.own(art[0], art[1]), art[2]];
+    }
+    this.z.spots.push(spot);
     return id;
   }
   /** 宝の櫃。tier が高いほど良い物が入る。 */

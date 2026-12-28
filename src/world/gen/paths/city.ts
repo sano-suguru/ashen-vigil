@@ -41,7 +41,7 @@ export const STREETS: Record<string, Plan> = {
     set(s) {
       const side = Math.sign(s.at('d').x - s.at('a').x), deep = Math.sign(s.at('z').y - s.at('a').y);
       // 受付の横から書記の詰所へ。番兵が読み上げを待つ壁に人名札が並ぶ。
-      s.action('ink', 'a', '村名を消す（写しを諦める）', remnant('scroll'), { unless: 'copied' });
+      s.action('ink', 'a', '村名を消す（写しを諦める）', remnant('scroll'), { unless: 'copied', after: remnant('defaced'), other: true });
       s.set(c('lotbox'), s.at('a', -128 * side, 18 * deep));
       for (const x of [-244, 186]) s.set(c('seekers'), s.at('a', x * side, -108 * deep));
       s.light(s.at('a', -35 * side, -20 * deep), 207);
@@ -65,7 +65,7 @@ export const STREETS: Record<string, Plan> = {
         s.light(s.at('c', x * 126, y * 126), 144, [0.92, 0.68, 0.39], 43);
       }
       s.set(c('slates'), s.at('c', -53 * side, 4), side * Math.PI / 2);
-      s.action('copied', 'z', '最初の頁を写す', remnant('codex'), { unless: 'ink' });
+      s.action('copied', 'z', '最初の頁を写す', remnant('codex'), { unless: 'ink', after: remnant('sealed') });
       s.earth('z', G_HOLY, 206); s.well(s.at('z'), 392);
       for (const x of [-1, 1]) {
         s.set(c('confess'), s.at('z', x * 170, -129 * deep));

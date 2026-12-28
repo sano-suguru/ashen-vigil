@@ -1,19 +1,11 @@
-import { REMNANT } from '../../world/land/remnantset';
 import type { Game } from '../game';
 import type { Mech } from '../mechanisms';
 import { circle, inShape, line, type Shape } from '../combat';
 import { darkness } from '../clock';
 import { at, cache, dist, done, fall, flag, mark, near, rouse, spot, undo, angle, lure } from './wayside';
 
-function registers(g: Game): void {
-  const ink = flag(g, 'ink');
-  if (!ink && !flag(g, 'copied')) return;
-  // 写すか消すかを決めた後も、受付では選んだ跡を、奥では閉じた原本を見せる。
-  for (const [id, v] of [['ink', ink ? REMNANT.defaced : REMNANT.scroll], ['copied', REMNANT.sealed]] as const) {
-    const p = spot(g, id);
-    g.movingProps.push({ kind: 'remnantset', v, x: p.x, y: p.y, dir: p.look![2] });
-  }
-  if (!ink || flag(g, 'blot')) return;
+function erase(g: Game): void {
+  if (!flag(g, 'ink') || flag(g, 'blot')) return;
   const east = mark(g, 'd'), west = mark(g, 'b'), desk = mark(g, 'y');
   const side = Math.sign(east.x - west.x);
   let i = 0, j = 0;
@@ -76,12 +68,12 @@ export const CAPITAL: Record<string, Mech> = {
     wait(g, id) { return id === 'rinse' && !g.mechState.stain; },
   },
   namestore: {
-    enter: registers,
+    enter: erase,
     use(g, s) {
       if (s.id !== 'ink' && s.id !== 'copied') return;
-      registers(g);
       g.fx({ k: 'stir', x: s.x, y: s.y, z: 24, text: 'paper' });
       if (s.id === 'ink') {
+        erase(g);
         g.note('番兵が棚に向き直る。体が触れるか、武器を振れば気づかれる。', 'place');
       } else {
         cache(g, s, 'first', ['second', 'echo', 'duel', 'double']);
