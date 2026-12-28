@@ -6,7 +6,7 @@ import { SOLID, type Spot, type Zone } from '../../zone';
 const SHADE: Record<string, [number, number]> = {
   tree: [29, 84], wayshrine: [20, 84], brazier: [23, 55], gibbet: [32, 110],
   rubble: [15, 13], reeds: [8, 17], bush: [10, 14], boulder: [10, 6],
-  arms: [7, 7], scrap: [7, 7], crate: [7, 7], pot: [5, 9], chest: [8, 11], relic: [12, 8], testimony: [24, 45],
+  holylamp: [9, 30], pyre: [19, 27], arms: [7, 7], scrap: [7, 7], crate: [7, 7], pot: [5, 9], chest: [8, 11], relic: [12, 8], testimony: [24, 45],
 };
 
 function ledge(z: Zone, x: number, y: number) {
@@ -36,6 +36,14 @@ export function layOutChests(z: Zone): void {
 
 export function layOutNotes(z: Zone): void {
   for (const s of z.spots) {
+    if (s.kind === 'snuff') {
+      // 献げ物の木は天蓋が高く、広場の縁からも火を隠す。灯台と火を一緒に動かす。
+      const light = z.lights.find(l => l.x === s.x && l.y === s.y && l.r === 340);
+      if (light) {
+        settle(z, s, 76);
+        light.x = s.x; light.y = s.y;
+      }
+    }
     if (s.kind === 'keep' || s.kind === 'relic') settle(z, s, 72);
     if (s.kind === 'note') settle(z, s, 152);
   }

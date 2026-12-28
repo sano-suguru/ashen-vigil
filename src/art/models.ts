@@ -195,7 +195,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   spikes: 3,
   firepot: 6,
   ballista: 8,
-  holylamp: 4,
+  holylamp: 5,
   herbbench: 1,
 };
 

@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { holylamp } from '../../src/art/works';
 import { Game } from '../../src/game/game';
 import { mechOf } from '../../src/game/mechanisms';
 import { REMNANT } from '../../src/world/land/remnantset';
@@ -73,6 +74,21 @@ test('三つの心臓のどれを壊しても奥へ行ける。消えた脈は�
   expect(g.zone.lights.filter(l => l.pulse)).toHaveLength(m - 1);
   g.enter('home'); g.enter('tree');
   expect(g.zone.lights.filter(l => l.pulse)).toHaveLength(m - 1);
+});
+
+test.each([5, 7, 42, 9377])('礼拝堂 %i で消した灯から光が消え、戻っても芯が落ちたままになる', seed => {
+  const g = new Game({ seed }); g.enter('chapel');
+  function lit(i: number) {
+    const p = spot(g, 'snuff' + i);
+    const model = holylamp(spotLook(g, p)![1]);
+    return [model.lights.length, g.zone.lights.filter(l => l.x === p.x && l.y === p.y && l.r === 340).length];
+  }
+  expect(lit(2)).toEqual([1, 1]);
+  press(g, 'snuff2');
+  expect(lit(2)).toEqual([0, 0]);
+  g.enter('marsh'); g.enter('chapel');
+  expect(lit(2)).toEqual([0, 0]);
+  for (const i of [0, 1, 3, 4]) expect(lit(i)).toEqual([1, 1]);
 });
 
 test('礼拝堂は一灯で開き、三灯の蝋と五灯の床下は別の報酬。消した後から起きた者にも影響する', () => {

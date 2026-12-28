@@ -40,10 +40,12 @@ export const VAULTS: Record<string, Plan> = {
       s.set(f('cidermill'), s.at('d', 170, -52)); s.b.pots('d', 11);
       for (let i = 0; i < 6; i++) {
         const x = (i - 2.5) * 176, y = i % 2 ? 1 : -1;
-        s.set(f('tun'), s.at('c', x, y * 121));
-        s.set(f('tun'), s.at('c', x - 48, y * 121));
-        s.action('bung' + i, s.at('c', x, y * 78), '樽の栓を抜く', remnant('oiltap'), {
-          after: remnant('emptyvat'), dir: y > 0 ? Math.PI : 0,
+        // 樽の口と受け皿を同じ向きに。手前の列は斜めに出し、向こう側の栓を路地から狙えるようにする。
+        const angle = y > 0 ? -0.72 : Math.PI / 2, dir = angle - Math.PI / 2;
+        s.set(f('tun'), s.at('c', x + (y > 0 ? -25 : -4), y * 123), angle);
+        s.set(f('tun'), s.at('c', x + (y > 0 ? -87 : -57), y * 123), Math.PI / 2);
+        s.action('bung' + i, s.at('c', x + (y > 0 ? 12 : 0), y * 78), '樽の栓を抜く', remnant('oiltap'), {
+          after: remnant('emptyvat'), dir,
         });
         s.mark('vat' + i, s.at('c', x, 0));
         s.scatter(relic('blackwater'), s.at('c', x, y * 46));

@@ -187,7 +187,7 @@ function shade(g: Game) {
   // 灯に重なった別の光まで、消すたびに削らない。
   for (const id of out) {
     const p = spot(g, id);
-    const i = g.zone.lights.findIndex(l => l.x === p.x && l.y === p.y - 8 && l.r === 340);
+    const i = g.zone.lights.findIndex(l => l.x === p.x && l.y === p.y && l.r === 340);
     if (i >= 0) g.zone.lights.splice(i, 1);
   }
   return out.length;

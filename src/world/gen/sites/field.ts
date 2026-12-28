@@ -1,5 +1,5 @@
 // 農地と古戦場の四つの場所。
-import { BUILDING_SCALE, MILL_WHEEL } from '../../../game/constants';
+import { BUILDING_SCALE, CAM_BASE, MILL_WHEEL } from '../../../game/constants';
 import { Rng } from '../../../core/rng';
 import { REMNANT as R } from '../../land/remnantset';
 import { FIELDHOLD as H } from '../../land/fieldhold';
@@ -250,12 +250,20 @@ export const FORT: SiteDef = {
     // 三つの火。
     (['west', 'east', 'north'] as const).forEach((id, i) => {
       const s = b.stage(id); b.empty(id, 0.5);
-      b.put('watchtower', 0, s.x, s.y - 40, 0); b.wall('palisade', b.arc(s, 130, rng.range(0, 6), rng.range(8, 10), 5), { gap: 0.4 });
+      // 弧を一周以上回すと杭が重なる。狼煙の前だけは口を開けておく。
+      const front = Math.PI / 2 - CAM_BASE;
+      b.put('watchtower', 0, s.x, s.y - 40, 0);
+      b.wall('palisade', b.arc(s, 130, front + rng.range(0.6, 1.3), front + rng.range(5, 5.68), 7), { gap: 0.31 });
       b.spot('light', { x: s.x, y: s.y + 26 }, ['歩兵を呼び出す狼煙', '弓兵を呼び出す狼煙', '退却の狼煙'][i], { id: `fire${i}`, data: `fire${i}`, r: 36, look: ['pyre', 1, 0] });
       b.pack(id, [['pavise*2', 'skeleton*2'], ['zombie*3', 'dog*2'], ['deadknight', 'pavise']][i], { k0: 0.4 });
       b.pack({ x: s.x + 80, y: s.y + 70 }, ['skeleton*4', 'deadknight'], { wake: `fire${i}`, r: 90, rank: i }); b.pack({ x: s.x - 90, y: s.y + 60 }, i === 1 ? ['horse*2', 'skeleton*2'] : ['archer*2', 'banner'], { wake: `fire${i}`, r: 80 });
     });
-    const ar = b.stage('armory'); b.houses(ar, 3, 156, { kind: 'storehouse', v: () => 0, a0: 0.4 }); b.pack('armory', ['deadknight*2', 'pavise'], { k0: 0 }); b.chest('armory', 2); b.chest('armory', 1);
+    const ar = b.stage('armory');
+    b.houses(ar, 3, 156, { kind: 'storehouse', v: () => 0, a0: 0.4 });
+    b.pack('armory', ['deadknight*2', 'pavise'], { k0: 0 });
+    // 受け渡しの庭は三棟の内側。裏手はすぐ林になる。
+    b.chest(b.spotIn('armory', 0.28, 0.47, 14), 2);
+    b.chest(b.spotIn('armory', 0.28, 0.47, 14), 1);
     b.spot('keep', b.spotIn('armory', 0.2, 0.5), '名簿を拾う', { id: 'ledger', data: 'ledger', look: ['relic', 9, 0] });
     b.pack('stable', ['horse'], { k0: 0.1 }); b.pack('stable', ['rat*6', 'horse'], { k0: 0.4 }); b.put('storehouse', 0, b.stage('stable').x, b.stage('stable').y - 90, 0); b.chest('stable', 1); b.pots('stable', 5);
     b.graves(b.stage('pit'), 4, 3, 0.3, 0.6); b.pack('pit', ['zombie*4', 'gleaner'], { k0: 0.2 }); b.chest('pit', 2);

@@ -132,7 +132,8 @@ export function ballista(v: number): VoxelModel {
 export function holylamp(v: number): VoxelModel {
   const m = new VoxelModel(18, 18, 33), S = 6601;
   m.box(4,4,0,13,13,2,stoneC(S)); m.box(5,5,3,12,12,4,stoneC(S+1));
-  if (v) {
+  const cold = v === 4; // 礼拝堂で芯を落とした灯。鐘付きではない。
+  if (v && !cold) {
     for (const x of [3,14]) {
       m.box(x-1,7,0,x+1,10,18,stoneC(S+2));
       for (const z of [4,15]) m.box(x-1,6,z,x+1,11,z,C.bronze);
@@ -148,9 +149,15 @@ export function holylamp(v: number): VoxelModel {
   } else m.box(7,7,5,10,10,17,stoneC(S+2));
   m.box(5,5,18,12,12,18,stoneC(S));
   for (const x of [6,11]) for (const y of [6,11]) m.box(x,y,19,x,y,24,C.ironDark);
-  m.box(7,7,19,10,10,22,0xe8dca0); m.box(5,5,25,12,12,25,stoneC(S));
+  if (cold) {
+    m.box(6,6,19,11,11,19,0x584235);
+    m.box(7,7,20,9,9,20,0x988261);
+    m.put(8,9,21,0x201815);
+    m.box(6,6,24,11,11,24,0x271f1c);
+  } else m.box(7,7,19,10,10,22,0xe8dca0);
+  m.box(5,5,25,12,12,25,stoneC(S));
   m.box(6,6,26,11,11,27,stoneC(S)); m.box(8,8,28,9,9,29,C.gold);
-  m.light(9,9,21,120);
+  if (!cold) m.light(9,9,21,120);
   return m;
 }
 
