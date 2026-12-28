@@ -44,6 +44,7 @@ import { BOSSES } from '../game/deep-bosses';
 import { btn, cls, el, img, text, width } from './dom';
 import { baseIcon, itemArt, itemArtSmall, miscIcon, skillIcon } from './icons';
 import { portrait } from './portrait';
+import { drainLevel, hasDrain } from '../game/draining';
 import { Vessel } from './vessel';
 import { affinity, faced } from '../game/matchup';
 import { costRow, itemCard, itemIcon, skillFacts, skillNote, skillText, weakness } from './describe';
@@ -159,7 +160,9 @@ export class Ui {
     text(this.placeE, g.zone.name);
     this.map.update(g);
     const hk = h.hp / st.hp; this.late = hk > this.late ? hk : Math.max(hk, this.late - real * 0.45);
-    this.blood.draw(real, hk, this.late, h.ward / st.hp, hk < 0.3 && h.dead <= 0); text(this.hpT, String(Math.max(0, Math.ceil(h.hp))));
+    this.blood.draw(real, hk, this.late, h.ward / st.hp, hk < 0.3 && h.dead <= 0,
+      drainLevel(g), (h.drained?.tick ?? 0) > g.tick);
+    text(this.hpT, String(Math.max(0, Math.ceil(h.hp))));
     const sk = h.spirit / st.spirit; this.lampLate = Math.max(sk, this.lampLate - real * 0.6); this.lamp.draw(real, sk, this.lampLate); text(this.spT, String(Math.floor(h.spirit))); width(this.xp, g.xp / xpNeed(g.level));
     text(this.lv, String(g.level)); cls(this.lv, 'more', g.points > 0); this.lv.title = 'レベル'; this.sky.style.setProperty('--t', String(g.time / DAY_LEN));
     cls(this.hurt, 'on', hk < 0.3 && h.dead <= 0);
@@ -638,7 +641,8 @@ export class Ui {
   private statBox(g: Game): HTMLElement {
     const s = g.stats, out = el('div', 'stats scroll');
     for (const k of ['dmg', 'cut', 'pierce', 'blunt', 'fire', 'holy', 'taint', 'melee', 'shot', 'ally', 'critDmg', 'speed', 'area', 'dur', 'cdr', 'cost', 'spiritRegen', 'spiritHit', 'resist', 'move', 'leech', 'regen', 'thorns', 'heal', 'poiseDmg', 'taken'] as StatKey[]) if (Math.abs(s[k]) > 0.05) out.append(el('div', 'small', affixText(k, s[k])));
-    if (s.leech > 0) out.append(el('div', 'small', '体力吸収は最大体力の16%まで。吸える量は毎秒8%分戻る。'));
+    if (hasDrain(g)) out.append(el('div', 'small gold', '体力吸収　赤い石一つで4%'),
+      el('div', 'small', '体力の玉の下に、あとどれだけ吸えるかを示す。最大16%。毎秒8%分戻る。直撃で傷を負うと、4秒間は石が満ちない。'));
     return out;
   }
   private skillPage(g: Game, box: HTMLElement): void {

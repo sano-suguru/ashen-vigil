@@ -1,5 +1,6 @@
 import { flank, sideHit } from './eel';
 import { GIANTS, jointHit, openJoint } from './giants';
+import { drawLife, wounded } from './draining';
 import { virtueOnHurt } from './virtues';
 import { wornHurt } from './accessories';
 import { contact, struck } from './weapon-tech';
@@ -171,17 +172,10 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
 // 一匹の傷は表示通り吸う。何十匹を薙いでも一振りで全快しないよう、
 // 短い間に吸える総量を体力に対する割合で持つ。過剰に与えた傷や満タンの時の分は数えない。
 function drain(g: Game, hit: Hit, wound: number): void {
-  const h = g.hero, st = g.stats;
-  if (wound <= 0 || h.hp <= 0 || h.hp >= st.hp || h.dead > 0) return;
-  const prev = h.drained;
-  const used = prev ? Math.max(0, prev.used - (g.tick - prev.tick) / 60 * 0.08) : 0;
-  if (used >= 0.16) return;
+  const st = g.stats;
   // 骨の輪の固有回復だけは主人公の成長に沿う。装備の吸収率を二度伸ばさない。
   const rate = (hit.far ? 0 : st.leech * 0.01) + (hit.leech ? hit.leech * drainK(g.level) : 0);
-  const n = Math.min(st.hp - h.hp, (0.16 - used) * st.hp, wound * rate);
-  if (n <= 0) return;
-  h.drained = { tick: g.tick, used: Math.min(0.16, used + n / st.hp) };
-  g.heal(n, true);
+  drawLife(g, wound * rate);
 }
 
 export function stagger(g: Game, f: Foe, t?: number): void {
@@ -265,6 +259,8 @@ export function hurtHero(g: Game, raw: number, type: Wound, fx: number, fy: numb
   if (h.ward > 0) { const w = Math.min(h.ward, d); h.ward -= w; d -= w; g.relics.prayers.absorb(g, w); g.fx({ k: 'ward', x: h.x, y: h.y, n: w }); }
   if (!o.dot && o.foe) drink(g, o.foe, Math.min(d, h.hp));
   h.hp -= d;
+  // 護りで防げた一撃、毒や火の残り、技の代償では吸収を妨げない。
+  if (d > 0 && !o.dot) wounded(g);
   h.lastHitT = 0;
   if (!o.dot) {
     // 射手は着弾までに動いたり倒れたりする。盾が受けた方向と、護りを通った傷だけを渡す。

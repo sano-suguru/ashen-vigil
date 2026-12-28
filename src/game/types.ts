@@ -155,7 +155,7 @@ export interface Hero {
   act: Act | null;
   /** 先行入力。 */
   buffer: { kind: 'attack' | 'skill' | 'dodge' | 'flask'; slot: number; t: number } | null;
-  /** 体力を割合で吸収した分。持ち替えで吸い直せないよう、装備には置かない。 */
+  /** 吸収した割合と、その分が戻り始める時刻。持ち替えで吸い直せないよう、装備には置かない。 */
   drained?: { tick: number; used: number };
   combo: number;
   comboT: number;
