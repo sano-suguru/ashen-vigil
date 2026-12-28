@@ -1,8 +1,8 @@
 // 技・当たり・飛ぶ物・残る物・予兆の絵に、何も描かれないコマがないこと。
 // 太さや位置の計算が NaN になると、エラーにならずに一コマだけ絵が消える（踏み込み斬りの刃が、丸ごと描かれていなかったことがある）。
-import { afterAll, expect, test } from 'vitest';
+import { afterAll, expect, test, vi } from 'vitest';
 import { Sheet, clearCels, type Cel } from '../../src/render/cels';
-import { STRIKES, SWINGS, type Strike } from '../../src/render/strikes';
+import { STEEL, STRIKES, SWINGS, type Strike } from '../../src/render/strikes';
 import { BOONS, billCel, glassCel } from '../../src/render/boons';
 import { bellCord, heels, lastBreath, liveCoals } from '../../src/render/tokens';
 import { mandible } from '../../src/render/alchemy-art';
@@ -40,6 +40,38 @@ test('予兆の部品は、満ちるどの段でも、縁と中のどちらか�
   for (const [id, L] of Object.entries(LOOKS)) for (let k = 0; k < 4; k++) { let n = 0; for (const edge of [true, false]) { const s = new Sheet(0.4, L.size + 4, 26); L.draw(s, k, 1, edge); n += inked(s); } if (n < 4) bad.push(`${id} ${k}`); }
   expect(bad).toEqual([]);
 });
+test('矢羽根と束ねた穂先が真横でも潰れず、鏃に付いた火口、聖印と腐敗の殻が混ざらない', () => {
+  // 焼いた後の GPU 領域に頼らず、実際の描画に使った画素を軸の垂直方向に測る。
+  clearCels();
+  const bake = vi.spyOn(Sheet.prototype, 'bake');
+  try {
+    for (const id of ['arrow', 'boundSpears']) for (let i=0; i<32; i++) {
+      const angle = i * Math.PI / 16;
+      const plain = HZ.flyCel(id, 'pierce', angle, 0.1);
+      const s = bake.mock.instances.at(-1);
+      if (!(s instanceof Sheet)) throw new Error('画素を描いたシートが見つからない');
+      const [u,v] = s.at([1,0,0]);
+      const colors: readonly number[] = id === 'arrow' ? [0xe8e2d0,0xb8b09a] : STEEL;
+      let lo = Infinity, hi = -Infinity;
+      for (let j=0; j<s.px.length; j++) if (colors.includes(s.px[j] & 0xffffff)) {
+        const d = ((Math.floor(j/s.w)-s.oy)*u - (j%s.w-s.ox)*v) / Math.hypot(u,v);
+        lo = Math.min(lo,d); hi = Math.max(hi,d);
+      }
+      expect(hi-lo+1, `${id} ${i}`).toBeGreaterThan(id === 'arrow' ? 4 : 14);
+      const tiles = new Set([plain]);
+      for (const type of ['fire','holy','taint']) {
+        const c = HZ.flyCel(id,type,angle,0.1);
+        expect(c?.glow).toBeTruthy();
+        tiles.add(c);
+      }
+      expect(tiles.size).toBe(4);
+    }
+  } finally {
+    bake.mockRestore();
+    clearCels();
+  }
+});
+
 test('飛ぶ物・残る物・印は、どのコマにも絵がある', () => {
   const all: [string, (f: number) => Cel | null][] = [
     ...['arrow', 'greatarrow', 'foearrow', 'spear', 'boundSpears', 'pinion', 'jaw', 'moth', 'raven', 'bone', 'quill', 'blood', 'mote', 'wick', 'shard', 'oil', 'torch', 'keg'].map((l): [string, (f: number) => Cel | null] => [l, (f) => HZ.flyCel(l, 'pierce', 0.4, f * 0.07)]),

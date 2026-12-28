@@ -5,12 +5,21 @@ import { BLOOD, BONE, EARTH, FIRE, HERB, HOLY, ROT, STEEL, STONE, WAXFIRE, WOOD,
 import { bellFrame, bellModel, jawModel, kegModel, lanternModel, potModel } from '../art/stack/fxprops';
 import { moth } from './rite-art';
 import { raven } from './relic-art';
+import { SQ } from './stack';
 import type { Patch } from '../game/types';
 
 const G = GLOW, INK = 0x100d0b;
 const shaft = (s: Sheet, a: number, b: number, w: number, col: readonly number[]): void => { s.line([a, 0, 0], [b, 0, 0], INK, w + 2); s.line([a, 0, 0.4], [b, 0, 0.4], col[0], w); if (w > 1.4) s.line([a, 0, -0.6], [b, 0, -0.6], col[1], w * 0.5); };
 const head = (s: Sheet, x: number, len: number, w: number, col: readonly number[]): void => { s.stroke([{ p: [x, 0, 0], w: w + 2 }, { p: [x + len, 0, 0], w: 1.6 }], INK); s.stroke([{ p: [x, 0, 0], w }, { p: [x + len, 0, 0], w: 0.8 }], (t, e) => (e > 0.5 ? col[2] : t > 0.4 ? col[0] : col[1])); };
-const fletch = (s: Sheet, x: number, len: number, w: number, a: number, b: number): void => { for (const v of [-1, 1]) s.stroke([{ p: [x, 0, 0], w: 1 }, { p: [x - len, w * v, w * 0.5 * v], w: 2.2 }, { p: [x - len - 2, w * v, w * 0.5 * v], w: 1 }], v < 0 ? a : b); };
+// 斜め上から見ると、羽や束の横幅が向きによって潰れる。軸と直角に読める幅を残す。
+function breadth(s: Sheet): number {
+  const [x,y] = s.at([1,0,0]);
+  return Math.hypot(x,y) / SQ;
+}
+function fletch(s: Sheet, x: number, len: number, w: number, a: number, b: number): void {
+  const width = w * breadth(s);
+  for (const d of [-width, width]) s.stroke([{ p: [x,0,0], w: 1.2 }, { p: [x-len,d,0], w: 2.4 }, { p: [x-len-2,d,0], w: 1 }], d < 0 ? a : b);
+}
 /** 速さの筋。玉の尾の代わりに、切れた細い線を引く。 */
 const wake = (s: Sheet, x: number, len: number, f: number, cols: readonly number[], wide = 3): void => { for (let i = 0; i < 4; i++) { const y = (i - 1.5) * wide * 0.7, a = x - len * (0.15 + 0.5 * rand(i, f)), b = a - len * (0.25 + 0.3 * rand(i, f, 2)); s.line([a, y, 0], [b, y, 0], cols[i % cols.length], 1, 0.6); } };
 
@@ -33,19 +42,38 @@ const FLY: Record<string, Fly> = {
   } },
   moth: { reach: 17, up: 14, n: 8, fps: 35, draw: moth },
   raven: { reach: 23, up: 20, n: 8, fps: 22, draw: raven },
-  arrow: { reach: 30, up: 8, n: 2, fps: 20, draw(s, f) { wake(s, -8, 18, f, AIRS, 2); fletch(s, -8, 4, 2, 0xe8e2d0, 0xb8b09a); shaft(s, -11, 3, 1, WOOD); head(s, 2, 5, 2.4, STEEL); } },
-  greatarrow: { reach: 46, up: 14, n: 2, fps: 24, draw(s, f) { wake(s, -16, 30, f, [0xf6eed6, 0xc8bc98, 0x8a8064], 5); fletch(s, -14, 7, 3.4, 0xa03a30, 0x702620); shaft(s, -20, 8, 1.8, WOOD); head(s, 7, 10, 5, STEEL); for (const v of [-1, 1]) s.stroke([{ p: [18, 0, 0], w: 1 }, { p: [8, 6 * v, 2 * v], w: 1.6 }, { p: [-4, 9 * v, 3 * v], w: 0.7 }], 0xf6eed6); } },
-  foearrow: { reach: 28, up: 8, n: 2, fps: 20, draw(s, f) { wake(s, -8, 16, f, [0xc07a5c, 0x7c3a30], 2); fletch(s, -8, 4, 2.4, 0x7c3a30, 0x48201e); shaft(s, -11, 3, 1.2, [0xb8a47c, 0x7a6a4c]); head(s, 2, 6, 3, [0xf0cdb0, 0xc07a5c, 0x7c3a30]); } },
+  arrow: { reach: 30, up: 9, n: 2, fps: 20, draw(s, f) {
+    wake(s, -9, 17, f, AIRS, 2);
+    shaft(s, -11, 3, 1, WOOD);
+    fletch(s, -7, 4, 2.1, 0xe8e2d0, 0xb8b09a);
+    head(s, 2, 5, 2.8, STEEL);
+  } },
+  greatarrow: { reach: 46, up: 14, n: 2, fps: 24, draw(s, f) {
+    wake(s, -16, 30, f, [0xf6eed6, 0xc8bc98, 0x8a8064], 5);
+    shaft(s, -20, 8, 1.8, WOOD);
+    fletch(s, -13, 7, 3.4, 0xa03a30, 0x702620);
+    head(s, 7, 10, 5, STEEL);
+    const d = breadth(s);
+    for (const v of [-d, d]) s.stroke([{ p: [18,0,0], w: 1 }, { p: [8,3.6*v,0], w: 1.3 }, { p: [-3,5.4*v,0], w: 0.6 }], 0xf6eed6);
+  } },
+  foearrow: { reach: 28, up: 8, n: 2, fps: 20, draw(s, f) {
+    wake(s, -8, 16, f, [0xc07a5c, 0x7c3a30], 2);
+    shaft(s, -11, 3, 1.2, [0xb8a47c, 0x7a6a4c]);
+    fletch(s, -7, 4, 2.4, 0x7c3a30, 0x48201e);
+    head(s, 2, 6, 3, [0xf0cdb0, 0xc07a5c, 0x7c3a30]);
+  } },
   boundSpears: { reach: 52, up: 17, n: 3, fps: 22, draw(s, f) {
     wake(s, -20, 28, f, AIRS, 6);
+    const d = breadth(s);
     for (const side of [-1, 1, 0]) {
-      const back: P3 = [-28, side * 5, 3 * side], neck: P3 = [6, side * 7, 2 * side];
-      s.line(back, neck, INK, 4); s.line(back, neck, WOOD[1], 2);
-      spearHead(s, neck, [21 - Math.abs(side) * 4, side * 8, side * 3], 4);
+      const gap = d * side, back: P3 = [-28, 3.7*gap, 0], neck: P3 = [6, 6.2*gap, 0];
+      s.line(back, neck, INK, 3.75); s.line(back, neck, WOOD[1], 1.8);
+      spearHead(s, neck, [side ? 17 : 21, 8.1*gap, 0], side ? 2.65 : 3.45);
     }
     for (const x of [-14, -1]) {
-      s.line([x, -6, -4], [x, 6, 4], 0x452620, 5);
-      s.line([x + 1, -6, -4], [x - 1, 6, 4], 0xba6145, 2);
+      const gap = (x < -10 ? 5.45 : 6.45)*d;
+      s.line([x,-gap,0], [x,gap,0], 0x452620, 4.6);
+      s.line([x+1,-gap,0], [x-1,gap,0], 0xba6145, 2);
     }
   } },
   pinion: { reach: 25, up: 19, n: 4, fps: 19, draw(s, f) {
@@ -136,11 +164,43 @@ const FLY: Record<string, Fly> = {
 };
 Object.assign(FLY, { stone: FLY.rock });
 const BY_TYPE: Record<string, string> = { fire: 'ember', holy: 'mote', taint: 'rotmote' };
+// 武器の火口は穂先の根元。夜でも矢羽根・槍の布・鉄の先端はそれぞれ読み取れる幅を残す。
+const NECK: Record<string,number> = { arrow: 1, greatarrow: 6, spear: 6, boundSpears: 4 };
+function binding(s: Sheet, x: number, type: string, f: number): void {
+  const w = breadth(s), k = x > 1 ? 1.18 : 1;
+  if (type === 'fire') {
+    const d = x - (f % 2 ? 9 : 13)*k;
+    s.stroke([{p:[x+1,0,0],w:3.6*k},{p:[x-3,0,0.6],w:5.4*k},
+      {p:[d+3,0,2],w:2.5*k},{p:[d-2,0,3],w:0.8}], t => t < 0.42 ? FIRE[4] : FIRE[3]);
+    s.stroke([{p:[x,0,0.5],w:3.2*k},{p:[x-5,0,1.8],w:2.3},{p:[d,0,3],w:0.7}],
+      t => (t < 0.35 ? FIRE[0] : t < 0.63 ? FIRE[1] : FIRE[2]) + G);
+    s.put([d-3, -1.8*w, f%2 ? 3 : 2], FIRE[2], 0.9, 2, 1);
+  } else if (type === 'holy') {
+    const a: P3 = [x-1,-w*4*k,0], b: P3 = [x-1,w*4*k,0];
+    s.line(a, b, 0x5c3820, 3);
+    s.line(a, b, HOLY[2], 1.5, 0.65);
+    s.line([x-6*k,0,0], [x+1,0,0], HOLY[1], 2, 0.85);
+    s.put([x-1,0,0], HOLY[0], 1, 2);
+  } else {
+    for (const sign of [-1,1]) {
+      s.stroke([{p:[x-6,0,0],w:1.8}, {p:[x-2,3*k*w*sign,0],w:3.4}, {p:[x+1,0,0],w:1}],
+        t => t<0.3 ? ROT[3] : t<0.65 ? ROT[1] : ROT[2]);
+    }
+    s.put([x-3,0,0], ROT[4], 0, 4, 3);
+    s.put([x-7-(f%2)*4,w,-3-(f%2)], ROT[1], 0.2, 2, 2);
+  }
+}
 /** 飛ぶ物。look が無い時は力の種類で決める。 */
 export function flyCel(look: string, type: string, dir: number, t: number): Cel | null {
   if (look === 'lamp') return lanternCel(type, Math.floor(t * 12)); // 投げつけた巡る灯は、巡っていた時と同じ姿で飛ぶ
   const id = look === 'mote' ? BY_TYPE[type] ?? 'mote' : FLY[look] ? look : BY_TYPE[type] ?? 'mote', d = FLY[id], f = Math.floor(t * d.fps) % d.n, a = turnOf(dir, 32);
-  return cel(`fly|${id}|${f}|${a}`, () => { const s = new Sheet((a / 32) * 6.283185, d.reach, d.up, d.up * 0.5); d.draw(s, f); return s; });
+  const wrap = NECK[id] && BY_TYPE[type] ? type : '';
+  return cel(`fly|${id}|${f}|${a}|${wrap}`, () => {
+    const s = new Sheet((a / 32) * 6.283185, d.reach, d.up, d.up * 0.5);
+    d.draw(s, f);
+    if (wrap) binding(s, NECK[id], wrap, f);
+    return s;
+  });
 }
 /** 地に刺さった槍。 */
 export const stuckCel = (dir: number): Cel | null => { const a = turnOf(dir, 16); return cel(`stuck|${a}`, () => { const s = new Sheet((a / 16) * 6.283185, 20, 34); s.stroke([{ p: [0, 0, 0], w: 6 }, { p: [1, 0, 1], w: 4 }], EARTH[3]); s.line([0, 0, 0], [-13, 0, 24], INK, 3.4); s.line([0, 0, 0], [-13, 0, 24], WOOD[0], 1.6); s.line([-1, 0, 2], [-3, 0, 6], STEEL[0], 3); s.line([-3.4, 0, 7], [-4.6, 0, 9], 0x8a3028, 3); return s; }); };
