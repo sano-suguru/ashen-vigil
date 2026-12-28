@@ -537,6 +537,12 @@ function riposteBlow(c: Cast): void {
 
 export const SKILLS: Record<string, Skill> = Object.fromEntries(LIST.map((s) => [s.id, s]));
 export const SKILL_IDS: readonly string[] = LIST.map((s) => s.id);
+
+/** 回避・装備の再発動・床の再被弾も同じ時計を使う。響きや賞金首は技にだけ働く。 */
+export function hastenSkills(g: Game, seconds: number): void {
+  const cds = g.hero.cds;
+  for (const id of SKILL_IDS) if (cds[id] > 0) cds[id] = Math.max(0, cds[id] - seconds);
+}
 export { stagger };
 export function baseParams(s: Skill): Params {
   return { dmg: 1, area: 1, n: 0, speed: 1, dur: 1, cost: s.cost, hp: s.hp ?? 0, cd: s.cd, wind: 1, type: s.type, echo: 0, ring: 0, chain: 0, pierce: 0, ret: false, trap: false, burst: 0, pull: 0, push: 1, crit: 0, leech: 0, poise: 1, burn: 0, bleed: 0, rot: 0, slow: 0, mark: 0, root: 0, home: 0, ...s.init, f: new Set() };

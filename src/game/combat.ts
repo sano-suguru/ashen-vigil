@@ -67,6 +67,7 @@ export function strike(g: Game, s: Shape, hit: Hit, o: Aim = {}): Foe[] {
 /** 敵一体に一打を当てる。与えた傷を返す。 */
 export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number {
   if (f.state === 'dead' || f.hidden) return 0;
+  const standing = f.state !== 'stagger';
   const def = FOES[f.kind], st = g.stats, dir = Math.atan2(f.y - fy, f.x - fx);
   if (f.immune > 0) { g.fx({ k: 'clang', x: f.x, y: f.y, z: 16, a: dir }); return 0; }
   if (!h.hazard) h = contact(g, f, h, dir);
@@ -140,7 +141,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (!h.hazard) {
     struck(g, f, h);
     h.onHit?.(g, f, dmg);
-    onHeroHit(g, f, h, dmg, crit);
+    onHeroHit(g, f, h, dmg, standing && f.state === 'stagger');
   }
   if (f.hp <= 0) kill(g, f, h, dir);
   return dmg;

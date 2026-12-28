@@ -131,6 +131,7 @@ export class Game {
   onWardBreak: (() => void) | null = null;
   /** 特別な効果が数えている物（倒した数、立ち止まった秒、賞金首）。保存しない。 */
   works: Record<string, number> = {};
+  shocks: { x: number; y: number }[] = [];
 
   horde: Horde | null = null;
   plan: HordePlan | null = null;
@@ -209,7 +210,7 @@ export class Game {
     for (const d of this.drops) { if (d.item) this.addItem(d.item); }
     this.foes = []; this.allies = []; this.shots = []; this.patches = []; this.tells = []; this.drops = []; this.bodies = []; this.traps = []; this.kegs = []; this.lobs = []; this.orbs = []; this.relics = new Relics(); this.wires = []; this.hitches = []; this.stuck = []; this.queue = []; this.spans = [];
     this.waking.clear();
-    this.toggles = {}; this.parry = null; this.onWardBreak = null; this.works = {}; this.boss = null; this.near = null; this.recall = 0;
+    this.toggles = {}; this.parry = null; this.onWardBreak = null; this.works = {}; this.shocks = []; this.boss = null; this.near = null; this.recall = 0;
     for (const k of ['glow', 'stitch', 'bellrope', 'kindled', 'rewind', 'conduit', 'emberTrail', 'echo']) delete h.buffs[k];
     this.heroFlow.reset(); this.hordeFlow.reset(); this.baitFlow.clear();
     for (const k of this.used) this.bins[k].length = 0;

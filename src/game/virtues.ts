@@ -5,7 +5,7 @@ import { imbuedType } from './gear';
 import { connect } from './weapon-tech';
 import type { Game } from './game';
 import type { Foe, Hit, Wound } from './types';
-import { armsShot, type Params, type Skill } from './skills';
+import { armsShot, hastenSkills, type Params, type Skill } from './skills';
 import { inFront } from './shield';
 import { arc, circle, hitFoe, strike, strikeTargets } from './combat';
 import { hypot } from '../core/math';
@@ -122,7 +122,7 @@ export function virtueOnKill(g: Game, f: Foe, h: Hit): void {
   if (on(g, 'pyre') && f.burnT > 0 && ready(g, 'pyre', 0.4)) { g.patch('fire', x, y, 34, 3.5, { dmg: might(g, 'fire') * 0.3, type: 'fire', far: true, burn: w * 0.2, poise: 3 }, 0.45); g.fx({ k: 'blast', art: 'bier', x, y, r: 34, type: 'fire' }); }
   if (on(g, 'bloom') && f.rotT > 0 && ready(g, 'bloom', 0.5)) { strike(g, circle(x, y, 62), { dmg: might(g, 'taint') * 0.5, type: 'taint', far: true, root: 1.2, rot: w * 0.06 }, { los: false }); g.fx({ k: 'roots', art: 'rootring', x, y, r: 58, type: 'taint' }); }
   if (on(g, 'tally') && !(g.hero.buffs.tally > 0)) { const n = (g.works.tally = (g.works.tally ?? 0) + 1); if (n >= 6) { g.works.tally = 0; g.buff('tally', 12); g.fx({ k: 'post', art: 'notches', x: g.hero.x, y: g.hero.y, r: 22 }); } }
-  if (g.works.bounty === f.id) { for (const k in g.hero.cds) if (!k.startsWith('v.')) g.hero.cds[k] = 0; g.gainSpirit(20); g.works.bounty = 0; g.hero.cds['v.bounty'] = 2.5; g.fx({ k: 'execute', art: 'payout', x: f.x, y: f.y, r: 26 }); }
+  if (g.works.bounty === f.id && on(g, 'bounty')) { hastenSkills(g, Infinity); g.gainSpirit(20); g.works.bounty = 0; g.hero.cds['v.bounty'] = 2.5; g.fx({ k: 'execute', art: 'payout', x: f.x, y: f.y, r: 26 }); }
 }
 /** 打たれた時。d は受けるダメージ。 */
 export function virtueOnHurt(g: Game, d: number, incoming?: number): void {

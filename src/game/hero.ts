@@ -53,6 +53,7 @@ export function computeStats(g: Game): void {
   s.crit += 5; s.flask += 3; s.dodge = Math.min(3, 1 + s.dodge);
   s.cdr = Math.min(50, s.cdr); s.cost = Math.min(50, s.cost); s.move = Math.min(45, s.move); s.speed = Math.min(60, s.speed); s.leech = Math.min(5, s.leech);
   g.stats = s; g.statFlags = flags;
+  if (!flags['v.bounty'] && g.works.bounty) g.works.bounty = 0;
   const h = g.hero;
   h.hp = Math.min(h.hp, s.hp); h.spirit = Math.min(h.spirit, s.spirit); h.flasks = Math.min(h.flasks, s.flask);
   g.params = g.skillBar.map((q) => (q ? paramsOf(g, q.id) : null));

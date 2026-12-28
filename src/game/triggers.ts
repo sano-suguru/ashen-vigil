@@ -1,4 +1,5 @@
 // 能力・固有装備・宿した穢れの、当てた時・倒した時・打たれた時の効き。
+import { hastenSkills } from './skills';
 import { callForHelp } from './champions';
 import { rekindle } from './kindling';
 import type { Game } from './game';
@@ -8,7 +9,7 @@ import { relicKill, relicWound } from './relics';
 import { virtueOnHit, virtueOnKill } from './virtues';
 import { hypot } from '../core/math';
 
-export function onHeroHit(g: Game, f: Foe, h: Hit, dmg: number, crit: boolean): void {
+export function onHeroHit(g: Game, f: Foe, h: Hit, dmg: number, broke: boolean): void {
   if (g.horde) {
     rekindle(g, f, h);
     if ((h.basic || h.skill) && Math.abs(h.push ?? 0) > 60) f.cds.driven = 0.5;
@@ -21,12 +22,30 @@ export function onHeroHit(g: Game, f: Foe, h: Hit, dmg: number, crit: boolean): 
   if (h.type === 'holy' && g.flag('holymark')) f.mark = Math.max(f.mark, 2.5);
   if (f.traits.includes('calling')) callForHelp(g, f);
   if (g.flag('execute') && f.rank === 0 && f.hp > 0 && f.hp < f.max * 0.2 && !h.far) { f.hp = 0; g.fx({ k: 'execute', x: f.x, y: f.y }); }
-  if (f.state === 'stagger' && !f.cds.waved) {
-    f.cds.waved = 1.5;
-    if (g.flag('staggerwave')) { const { x, y } = f; g.after(0.08, () => { strike(g, circle(x, y, 60), { dmg: g.stats.wpn * 1.2, type: 'blunt', far: true, push: 140, poise: 24 }); g.fx({ k: 'ring', x, y, r: 60, type: 'blunt' }); }); }
-    if (g.flag('staggercd')) for (const k in g.hero.cds) g.hero.cds[k] = Math.max(0, g.hero.cds[k] - 1);
+  // すでに崩れた敵に追い打ちしても、波の届いた敵が倒れても、二重には起こさない。
+  if (broke && !h.far) {
+    if (g.flag('staggerwave')) shock(g, f);
+    if (g.flag('staggercd')) hastenSkills(g, 1);
   }
-  void crit;
+}
+
+function shock(g: Game, f: Foe): void {
+  const queue = g.shocks;
+  queue.push({ x: f.x, y: f.y });
+  if (queue.length !== 1) return;
+  // 同時に崩した人数で届く範囲は広がる。重なった所で同じ相手を二度打たない。
+  const dmg = g.stats.wpn * 1.2;
+  g.after(0.08, () => {
+    g.shocks = [];
+    const seen = new Set<number>(), waves: typeof queue = [];
+    const hit: Hit = { dmg, type: 'blunt', far: true, push: 140, poise: 24 };
+    for (const { x, y } of queue) {
+      strike(g, circle(x, y, 60), hit, { seen });
+      if (waves.some(p => hypot(p.x - x, p.y - y) < 44 && g.zone.sees(x, y, p.x, p.y))) continue;
+      waves.push({ x, y });
+      g.fx({ k: 'ring', x, y, r: 60, type: 'blunt' });
+    }
+  });
 }
 
 export function onHeroKill(g: Game, f: Foe, h: Hit): void {
