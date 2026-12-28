@@ -209,6 +209,7 @@ export function stagger(g: Game, f: Foe, t?: number): void {
 export function kill(g: Game, f: Foe, h: Hit, dir: number): void {
   if (f.state === 'dead') return;
   g.stopScript(f);
+  if (g.works.stitch===f.id) delete g.hero.buffs.stitch;
   f.hp = 0; f.state = 'dead'; f.deadT = 0; f.hitDir = dir;
   g.fx({ k: 'kill', x: f.x, y: f.y, a: dir, id: f.id, text: f.kind, r: f.rank, type: h.type, n: h.push ?? 0 });
   h.onKill?.(g, f);

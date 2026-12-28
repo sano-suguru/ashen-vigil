@@ -1,6 +1,6 @@
 import { fireHeight, fixturePose } from './fixtures';
 import type { Block } from './numbers';
-import { castOff, planted, candleGuard } from './garments';
+import { castOff, planted, candleGuard, needleMark } from './garments';
 import { filamentEye, guardPoint, bellCord, liveCoals, firesteel, lastBreath, heels, spur } from './tokens';
 import { pursuitStep } from '../game/weapon-tech';
 import { LifeBars } from './life';
@@ -688,6 +688,10 @@ export class Renderer {
       } });
     }
     // 体の影に使う絵を基準に高さを決める。炎や振り上げた刃の軌跡に蠅を飛ばさない。
+    if (g.works.stitch===f.id && g.buffed('stitch')) {
+      const z=f.z+Math.min(25,f.r+3);
+      out.push({key:cam.flatY(x,y)+0.6, draw:()=>this.stamp(needleMark(g.hero.buffs.stitch),x,y,z,1,Math.min(28,f.r+7))});
+    }
     if (f.bleedT > 0 || f.rotT > 0 || f.oil > 0 || f.cds.hallow > 0) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => {
       const last = this.last.get(f);
       if (!last) return;

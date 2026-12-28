@@ -91,7 +91,38 @@ export function candleGuard(front:boolean,frame:number,left:number): Cel | null 
   });
 }
 
+// 傷をつけた相手の脇。白い糸が赤い布を留め、一秒に一針ずつほどける。
+export function needleMark(left:number): Cel | null {
+  const n=Math.min(3,Math.ceil(left)), shift=Math.floor(left*7)%6;
+  return cel(`needle|${n}|${shift}`,()=>{
+    const s=new Sheet(0,19,21);
+    const a=Math.sin(tau*shift/6)*1.35, low:P3=[-3+a,0,0], top:P3=[1,0,16];
+    s.line(low,top,tar,7.4,9);
+    s.line(low,top,0xb82c23,5,6);
+    s.line(low,top,0x630c0b,1.7);
+    for (let i=0; i<n; i++) {
+      const x=i-1+a*(2-i)*0.34, z=4+i*4.5;
+      const p:P3=[x-3,0,z-1], q:P3=[x+3,0,z+1];
+      s.line(p,q,0x46160b,3.8);
+      s.line(p,q,0xffe9c5,2);
+    }
+    s.line([1,0,14],[6,0,20],tar,4,2); s.line([1,0,14],[6,0,20],STEEL[0],2.4,0.7);
+    return s;
+  });
+}
+
 export const GARMENTS: Record<string,Strike> = {
+  suture: { n:8, fps:18, turn:1, reach:()=>27, up:34, front:11, air(s,f) {
+    // 右から左、次は逆に糸を通す。最後は一筋に引き絞って途切れる。
+    for (let i=0; i<3; i++) {
+      const t=f-i, b=i%2===0?1:-1, z=8+6*i, w=Math.max(1,18-3.6*(t-1));
+      if (t<0 || t>5) continue;
+      const p:P3=[b*w,0,z+2], q:P3=[-b*w,0,z-2];
+      s.line(p,q,0x661c13,3,2);
+      s.line(p,q,0xffdfb7,1.6,1);
+      if (t<3) s.put(q,STEEL[0],0.33,3,2);
+    }
+  } },
   // 先に蝋の雫が消えた骸を離れ、それから足元で一対ずつ芯が燃え上がる。
   wick: { n:6, fps:19, turn:16, reach:r=>r+8, up:29, air(s,f,r) {
     for (let i=-1; i<2; i++) {

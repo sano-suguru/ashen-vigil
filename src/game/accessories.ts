@@ -89,7 +89,8 @@ function drawBlood(g: Game, n: number, source: 'stitch' | 'bite'): void {
   // 縫合は今受けた一撃を閉じる。敵から吸う分と取り合わない。
   if (source === 'bite') drawLife(g, n);
   else g.heal(n, true);
-  if (h.hp > before) g.fx({ k: 'heal', x: h.x, y: h.y, text: 'leech', n: h.hp - before });
+  if (h.hp>before) g.fx({ k:'heal', x:h.x, y:h.y, n:h.hp-before,
+    ...(source==='stitch' ? { art:'suture' } : { text:'leech' }) });
 }
 
 // 手前の敵に当てて身をかわす、奥に刺してから列を変える。死んだ相手も刺し跡は動かない。
@@ -174,8 +175,12 @@ export function wornStrike(g: Game, f: Foe, hit: Hit): void {
 
 export function wornHurt(g: Game, f: Foe | null, dmg: number, push: number): boolean {
   const h = g.hero;
-  if (dmg > 0 && f && on(g, 'stitch')) {
-    g.works.stitch = f.id; g.works.clot = Math.min(dmg * 0.48, 0.15 * g.stats.hp); g.buff('stitch', 3);
+  if (dmg>0 && h.hp>0 && f && f.hp>0 && f.state!=='dead' && on(g,'stitch')) {
+    // 後から浅い傷をつけられても深い傷を失わない。小さな被弾で三秒を延ばすこともできない。
+    const n=Math.min(dmg*0.48,0.15*g.stats.hp);
+    if (!g.buffed('stitch') || n>g.works.clot) {
+      g.works.stitch=f.id; g.works.clot=n; g.buff('stitch',3);
+    }
   }
   if (dmg > 0 && on(g, 'lining') && ready(g, 'lining', 5)) {
     g.patch('oil', h.x, h.y, 47, 4, { type: 'fire', dmg: 0, oil: 4, slow: 0.65 }, 0.35);
@@ -299,7 +304,7 @@ export function affects(s: Skill, id: string, g?: Game): boolean {
     case 'martyr': return offensive(s) && s.cost > 0;
     case 'setpiece': return canSet(s);
     case 'cross': return canSurround(s);
-    case 'snatch': case 'bite': case 'wallop': case 'contagion': return direct(s);
+    case 'snatch': case 'bite': case 'wallop': case 'contagion': case 'stitch': return direct(s);
     case 'radius': case 'miniature': return !s.tags.includes('ally');
     case 'sentry': return canRepeat(s);
     case 'pawned': return s.cost > 0;

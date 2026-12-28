@@ -59,6 +59,7 @@ export function computeStats(g: Game): void {
   g.kit = { stats: s, statFlags: flags, family: g.family(), weapon: g.gear.weapon?.unique, uniques: unique, temper: temperOf(g) };
   if (!flags['v.bounty'] && g.works.bounty) g.works.bounty = 0;
   const h = g.hero;
+  if (!flags['v.stitch']) delete h.buffs.stitch;
   if (!flags['v.anchored']) delete h.buffs.anchored;
   if (!flags['v.stitch']) delete h.buffs.stitch;
   h.hp = Math.min(h.hp, s.hp); h.spirit = Math.min(h.spirit, s.spirit); h.flasks = Math.min(h.flasks, s.flask);

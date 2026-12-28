@@ -266,3 +266,57 @@ test('感染は石壁で止まり、飛び越せる柵ならうつる。対象�
   expect(b.rotT).toBe(4);
   expect(h.cds['v.contagion']).toBeGreaterThan(0);
 });
+
+test('縫合の三針は深い傷をつけた相手にだけ残る。浅い傷で延びず、別の相手や間接攻撃では取り戻せない',()=>{
+  const g=arena(), h=g.hero;
+  wear(g,'mail','body',{virtues:['stitch']});
+  h.hp=g.stats.hp;
+  const a=foe(g,'zombie',31,0,dummy), b=foe(g,'zombie',30,29,dummy);
+  const hit={type:'cut' as const,basic:true,dmg:9};
+  const hurt=(foe:typeof a,d:number)=>hurtHero(g,d,'cut',foe.x,foe.y,{foe});
+  hurt(a,33);
+  const first=g.works.clot;
+  expect(first).toBeCloseTo(Math.min((g.stats.hp-h.hp)*0.48,g.stats.hp*0.15));
+  expect(first).toBeGreaterThan(0);
+  run(g,23);
+  const time=h.buffs.stitch;
+  hurt(b,7);
+  expect(h.buffs.stitch).toBe(time);
+  expect(g.works.stitch).toBe(a.id);
+  const after=h.hp;
+  hitFoe(g,b,hit,h.x,h.y);
+  hitFoe(g,a,{type:'fire',dmg:8,far:true,skill:'oil',burn:2},h.x,h.y);
+  hitFoe(g,a,{...hit,quiet:true},h.x,h.y);
+  expect(h.hp).toBe(after);
+  hitFoe(g,a,{type:'cut',dmg:8,skill:'lunge'},h.x,h.y);
+  hitFoe(g,a,hit,h.x,h.y);
+  expect(h.hp-after).toBeCloseTo(first);
+  expect(g.takeFx().filter(e=>e.art==='suture')).toHaveLength(1);
+  expect(g.buffed('stitch')).toBe(false);
+  hurt(b,8);
+  hurt(a,48);
+  expect(g.works.stitch).toBe(a.id);
+  expect(g.works.clot).toBeGreaterThan(first);
+  run(g,183);
+  const lost=h.hp;
+  hitFoe(g,a,hit,h.x,h.y);
+  expect(h.hp).toBe(lost);
+});
+
+test('縫合は倒れた敵や倒れた後に届く矢を覚えない。とどめを自分で刺せば取り戻せる',()=>{
+  for (const last of [true,false]) {
+    const g=arena(), h=g.hero;
+    wear(g,'mail','body',{virtues:['stitch']});
+    const a=foe(g,'zombie',28,0,{...dummy,hp:8}), b=foe(g,'zombie',-64,39,dummy);
+    const hit={type:'pierce' as const,basic:true,dmg:19};
+    hurtHero(g,14,'cut',a.x,a.y,{foe:a});
+    kill(g,b,hit,0);
+    hurtHero(g,48,'pierce',b.x,b.y,{foe:b});
+    expect(g.works.stitch).toBe(a.id);
+    const before=h.hp;
+    hitFoe(g,a,{...hit,hazard:!last},h.x,h.y);
+    expect(a.state).toBe('dead');
+    expect(g.buffed('stitch')).toBe(false);
+    expect(h.hp>before).toBe(last);
+  }
+});

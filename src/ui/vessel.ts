@@ -11,13 +11,19 @@ export class Vessel {
   private frame: Pix;
   constructor(private kind: 'blood' | 'lamp') { this.canvas.width = this.canvas.height = N; this.canvas.className = `vessel ${kind}`; this.ctx = this.canvas.getContext('2d')!; this.frame = kind === 'blood' ? cage() : lantern(); }
   /** k は今の量、late は遅れて引く量、ward は護り、low は危ない時の脈打ち。 */
-  draw(dt: number, k: number, late: number, ward = 0, low = false, drain = -1, paused = false): void {
-    this.clock += dt; const f = Math.floor(this.clock * 7), key = `${f}:${(k * 60) | 0}:${(late * 60) | 0}:${(ward * 30) | 0}:${low}:${drain}:${paused}`; if (key === this.key) return; this.key = key;
+  draw(dt: number, k: number, late: number, ward = 0, low = false, drain = -1, paused = false, clot = 0): void {
+    this.clock += dt; const f = Math.floor(this.clock * 7), key = `${f}:${(k * 60) | 0}:${(late * 60) | 0}:${(ward * 30) | 0}:${low}:${drain}:${paused}:${clot}`; if (key === this.key) return; this.key = key;
     const p = new Pix(N), blood = this.kind === 'blood', t = blood ? T.blood : T.blue, pulse = low ? 0.5 + Math.sin(f * 0.9) * 0.5 : 0, lv = (q: number): number => C + R - q * R * 2;
     p.fill(0, 0, N, N, (x, y) => {
       const u = (x - C) / R, v = (y - C) / R, d = Math.hypot(u, v); if (d > 1) return -1;
       const wave = Math.sin(x * 0.42 + f * 0.7) * 0.9 + Math.sin(x * 0.23 - f * 0.45) * 0.7, top = lv(k) + (k > 0.01 && k < 0.99 ? wave : 0), lag = lv(late) + wave * 0.6;
       if (y >= top && k > 0) { const swirl = noise((x + Math.floor(Math.sin(y * 0.3 + f * 0.3) * 3)) >> 2, (y - f) >> 2, 4) * 0.24, edge = y < top + 1.4; return edge ? t[0] : tone(t, 0.26 + (y - C) * 0.012 + d * d * 0.34 + (swirl - 0.12) - pulse * 0.2 - (u < -0.2 && v < 0.2 && d < 0.8 ? 0.1 : 0), x, y, 0.5); }
+      if (clot>0 && y>=lv(Math.min(1,k+clot))) {
+        // 傷を負った直後の残像が引いた後も、一打で取り戻せる分だけ針目を残す。
+        const seam=y-lv(Math.min(1,k+clot)), warp=(x+y)%6;
+        if (seam<1 && warp<4) return 0xffe7c0;
+        return warp===1 ? 0xe2b489 : warp===2 ? 0x6a3020 : 0x852c29;
+      }
       if (y >= lag) return blood ? tone([0xe8c890, 0xb8905c, 0x7a5a3c], 0.3 + d * 0.5, x, y) : 0x7a8a90;
       return blood ? tone([0x3a2420, 0x261816, 0x150e0e], 0.2 + d * 0.8 - pulse * 0.4, x, y) : tone([0x24303a, 0x182028, 0x0d1216], 0.2 + d * 0.8, x, y);
     });
