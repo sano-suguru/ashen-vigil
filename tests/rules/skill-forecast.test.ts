@@ -1,0 +1,123 @@
+import { expect, test, vi } from 'vitest';
+import { act, arena, foe, learn, run, wear } from '../helpers/game';
+import { forecast } from '../../src/game/skill-forecast';
+import { skillReady, useSkill } from '../../src/game/hero';
+import { SKILL_IDS, SKILLS } from '../../src/game/skills';
+import { WEAPONS } from '../../src/game/weapons';
+
+test('技の帳面を何度開いても、待ち伏せ・エコー・十字撃ち・六体斬りを消費しない', () => {
+  const g = arena(), h = g.hero;
+  g.level = 20;
+  wear(g, 'bow', 'weapon', { virtues: ['fan', 'bank', 'fork'] });
+  wear(g, 'helm', 'head', { virtues: ['cross'] });
+  wear(g, 'boots', 'feet', { virtues: ['sentry'] });
+  wear(g, 'ring', 'ring1', { virtues: ['echo', 'tally'] });
+  wear(g, 'ring', 'ring2', { virtues: ['radius'] });
+  learn(g, 'volley');
+  for (let i = 0; i < 3; i++) foe(g, 'zombie', -60, 37 * (i - 1), { still: true });
+  run(g, 90);
+  g.buff('tally', 3); g.buff('echo', 1); g.works.echoIndex = SKILL_IDS.indexOf('smite');
+  const state = () => JSON.stringify([g.rng.state, h, g.works, g.stats, g.params, g.gear]);
+  g.takeFx();
+  const before = state();
+  for (let i = 0; i < 3; i++) for (const id of SKILL_IDS) forecast(g, id);
+  const f = forecast(g, 'volley');
+  expect(f.P.echo).toBe(1);
+  expect(f.P.ring).toBe(3);
+  expect(f.count).toBe(4);
+  expect(f.gift.twice && f.expanded && f.gift.free).toBe(true);
+  expect(f.spirit).toBe(0);
+  expect(g.takeFx()).toHaveLength(0);
+  expect(state()).toBe(before);
+  expect(useSkill(g, 0, act({}, g))).toBe(true);
+  const after = forecast(g, 'volley');
+  expect(after.gift.twice || after.expanded || after.gift.free).toBe(false);
+  expect(after.P.ring + after.P.echo).toBe(0);
+  expect(after.count).toBe(7);
+  expect(after.spirit).toBeGreaterThan(0);
+});
+
+test.each(SKILL_IDS)('%s の発動で減った気力・体力とクールダウンを開く直前に照合する', id => {
+  const g = arena(), s = SKILLS[id], h = g.hero;
+  g.level = 24;
+  if (s.fam in WEAPONS) wear(g, s.fam);
+  wear(g, 'charm', 'amulet', { virtues: ['martyr'] });
+  wear(g, 'ring', 'ring1', { virtues: ['miniature'] });
+  wear(g, 'mail', 'body', { virtues: ['pawned'] });
+  learn(g, id);
+  h.spirit = 4;
+  const hp = h.hp = g.stats.hp;
+  const f = forecast(g, id);
+  expect(useSkill(g, 0, act({}, g))).toBe(true);
+  expect(hp - h.hp).toBeCloseTo(f.hp);
+  expect(4 - h.spirit).toBeCloseTo(f.spirit);
+  expect(h.cds[id]).toBeCloseTo(f.P.cd);
+});
+
+test.each(['normal', 'stake', 'fan', 'cross', 'tally', 'pawned', 'martyr', 'full'])('連ね矢の表示と放った矢の数・威力・消費が一致する　%s', kind => {
+  const g = arena(), h = g.hero;
+  wear(g, 'bow', 'weapon', { virtues: kind === 'stake' ? ['stake'] : kind === 'fan' || kind === 'cross' ? ['fan', 'drill'] : [] });
+  if (kind === 'cross') wear(g, 'helm', 'head', { virtues: ['cross'] });
+  if (kind === 'tally') wear(g, 'ring', 'ring1', { virtues: ['tally'] });
+  if (kind === 'pawned') wear(g, 'mail', 'body', { virtues: ['pawned'] });
+  if (kind === 'martyr') wear(g, 'charm', 'amulet', { virtues: ['martyr'] });
+  learn(g, 'volley');
+  for (const y of [-35, 0, 35]) foe(g, 'zombie', -56, y, { still: true, hp: 1e4 });
+  run(g, 10);
+  const spirit = h.spirit = kind === 'pawned' ? 2 : g.stats.spirit, hp = h.hp = g.stats.hp;
+  if (kind === 'tally') g.buff('tally', 4);
+  if (kind === 'full') g.statFlags.fullspirit = 1;
+  const f = forecast(g, 'volley'), shots = vi.spyOn(g, 'shoot');
+  expect(useSkill(g, 0, act({}, g))).toBe(true);
+  expect(hp - h.hp).toBeCloseTo(f.hp);
+  expect(spirit - h.spirit).toBeCloseTo(f.spirit);
+  run(g, 12);
+  expect(shots).toHaveBeenCalledTimes(f.count * (f.P.ring + 1));
+  expect(shots.mock.results[0].value.hit.dmg).toBeCloseTo(f.near);
+});
+
+test('体力が四割を切る支払いは血の契約に置き換えず、気力不足になる', () => {
+  const g = arena(), h = g.hero;
+  wear(g, 'mail', 'body', { virtues: ['pawned'] });
+  learn(g, 'smite');
+  h.spirit = 0; h.hp = g.stats.hp * 0.41;
+  const f = forecast(g, 'smite');
+  expect(f.hp).toBe(0);
+  expect(f.spirit).toBeGreaterThan(0);
+  expect(skillReady(g, 0)).toBe('spirit');
+  expect(useSkill(g, 0, act({}, g), true)).toBe(false);
+});
+
+test.each([false, true])('投げ槍は残りを投げ、上限で呼び戻す。手甲 %s', tied => {
+  const g = arena();
+  wear(g, 'spear');
+  if (tied) wear(g, 'gauntlets', 'hands', { unique: 'tether' });
+  learn(g, 'hurl');
+  for (let i = 0; i < (tied ? 3 : 4); i++) {
+    const f = forecast(g, 'hurl'), back = i === (tied ? 2 : 3);
+    expect(f.throwNext?.back).toBe(back);
+    expect(f.count).toBe(back ? tied ? 6 : 3 : tied ? 3 : 1);
+    run(g, 12, t => ({ skills: t ? 0 : 1 }));
+    expect(g.shots).toHaveLength(f.count);
+    expect(g.shots[0].hit.dmg).toBeCloseTo(f.near);
+    run(g, 48);
+  }
+});
+
+test.each([false, true])('巡る灯の二度目は気力を消費しない。燭台 %s', stand => {
+  const g = arena();
+  wear(g, 'rite', 'weapon', stand ? { unique: 'vigil' } : {});
+  learn(g, 'orbit');
+  const f = forecast(g, 'orbit');
+  expect(f.count).toBe(stand ? 6 : 3);
+  expect(f.spirit).toBeGreaterThan(0);
+  run(g, 40, t => ({ skills: t ? 0 : 1 }));
+  expect(g.orbs[0].n).toBe(f.count);
+  const next = forecast(g, 'orbit');
+  expect(next.spirit).toBe(0);
+  expect(next.command).toContain(stand ? '運ぶ' : '放つ');
+  g.hero.spirit = 0;
+  expect(skillReady(g, 0)).toBe('');
+  expect(useSkill(g, 0, act({}, g))).toBe(true);
+  expect(g.hero.spirit).toBe(0);
+});

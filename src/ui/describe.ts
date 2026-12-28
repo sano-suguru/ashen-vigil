@@ -12,8 +12,7 @@ import { SKILLS } from '../game/skills';
 import { knows, learnAt } from '../game/learn';
 import { handling } from '../game/handling';
 import { WEAPONS } from '../game/weapons';
-import { bloodCost } from '../game/accessories';
-import { paramsOf, powerOf } from '../game/hero';
+import type { Forecast } from '../game/skill-forecast';
 import { el, img, type Child } from './dom';
 import { itemArt, miscIcon } from './icons';
 
@@ -80,16 +79,91 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game): HTMLElement {
   return out;
 }
 export const itemIcon = (it: Item): HTMLElement => { const e = el('span', `cell rank${it.rank}${it.taint ? ' bound' : ''}`, img(itemArt(it), 'art')); return e; };
-export function skillFacts(g: Game, id: string): HTMLElement {
-  const s = SKILLS[id], P = paramsOf(g, id), pow = powerOf(g, P.type, s.fam, s.tags) * s.mult * P.dmg, out = [`${WOUND_NAMES[P.type]}ダメージ ${Math.round(pow)}`];
-  if (P.trap) out.unshift(P.f.has('carry') ? '設置・回避で沼が罠から流れる' : '設置');
-  const blood = bloodCost(g, s, P);
-  if (blood) out.push('体力 ' + Math.round(blood * 100) + '%');
-  else if (P.cost) out.push(`気力 ${Math.round(P.cost)}`);
-  if (P.hp) out.push(`体力 ${Math.round(P.hp * 100)}%`);
-  if (P.cd > 0.05) out.push(`クールダウン ${fmt(P.cd)} 秒`);
-  // 一つずつ折れない塊にする。数字と単位の間で行が替わると読めない。
-  return el('span', 'facts', el('span', '', out[0]), matchup(g, P.type), ...out.slice(1).map((t) => el('span', '', t)));
+/** 固有装備や包囲で変わった本数を、元の技の説明と同時に出さない。 */
+export function skillText(f: Forecast): string {
+  const { s, P, count, command, throwNext } = f;
+  if (command) return `次は${command}。もう一度押して合図する。`;
+  switch (s.id) {
+    case 'volley':
+      if (P.f.has('stake')) return P.ring ? '前後左右に大矢を一本ずつ放つ。壁際の敵を縫い止める。' : '重い矢を一本放つ。壁際の敵を縫い止め、巨体の体勢を崩す。';
+      if (P.ring) return `前後左右に${count}本ずつ放つ。一本は照準の先へ飛ぶ。`;
+      return `扇に${count}本の矢を放つ。寄られた時ほどまとめて当たる。`;
+    case 'sending':
+      if (P.f.has('moths')) return P.ring ? '前後左右に蛾の輪を作る。内側へ飛んでから敵を追う。' : '狙った所を蛾が囲む。内側へ飛んでから敵を追う。';
+      return P.ring ? `前後左右に灯を${count}つずつ放つ。近い敵を追う。` : `小さな灯を${count}つ放つ。灯は近い敵を自分で追う。`;
+    case 'hurl':
+      if (throwNext?.back) return throwNext.tied ? '次は槍を狙った所へ集める。束になった槍が手元に戻る。' : '次は投げた槍を一斉に呼び戻す。帰りも敵を貫く。';
+      if (throwNext?.tied) return `地に12秒残る槍を${count}本投げる。六本まで投げ、次の一手で束ねて戻す。`;
+      break;
+    case 'orbit':
+      if (P.f.has('stay')) return '狙った所に燭台を据える。次の合図で運び、三度目で灯を放つ。';
+      break;
+    case 'hammers':
+      if (P.f.has('hanging')) return '光の鐘が宙に留まる。攻撃に移った敵を狙って落ちる。';
+      break;
+    case 'knell':
+      if (P.f.has('carry')) return '鐘を携えて歩く。移動を続けると間隔が縮まり、近くの敵を何度も打つ。';
+      break;
+    case 'mire':
+      if (P.f.has('carry')) return P.trap ? '回避すると罠から進む方向へ沼が流れる。' : '足元に沼をまとう。回避すると進む方向へ沼が流れる。';
+      break;
+    case 'rain':
+      if (P.f.has('weather')) return P.trap ? '罠の上から雨矢を降らせる。通常攻撃で敵に雨雲を移す。' : '雨矢が自分について回る。通常攻撃で敵に雨雲を移す。';
+      break;
+  }
+  return s.desc;
+}
+
+function units({ s, P, count, throwNext }: Forecast): string {
+  if (s.id === 'hurl' && throwNext?.back) return `回収 ${count}本`;
+  if (count === 1) return '';
+  const unit = ['volley', 'hurl', 'bones'].includes(s.id) ? '本'
+    : s.id === 'wave' ? '筋' : s.id === 'rain' || s.id === 'toll' ? '回'
+    : ['keg', 'knell', 'hammers'].includes(s.id) ? '個' : s.id === 'mire' ? 'か所'
+    : ['flurry', 'whirl', 'lunge'].includes(s.id) ? '連撃' : '発';
+  return P.ring ? `${count}${unit}ずつ` : `${count}${unit}`;
+}
+
+export function skillNote(f: Forecast): string {
+  if (f.command) return '';
+  const out: string[] = [];
+  if (f.P.firstHit?.blood) out.push('血の代償で気力の代わりに体力を払う。');
+  if (f.gift.pawn) out.push('血の契約で不足した気力を体力で補う。');
+  if (f.P.trap) out.push('狙った所に仕掛け、敵が踏むと発動する。');
+  if (f.P.ring && f.s.id !== 'volley' && f.s.id !== 'sending') out.push('囲まれているので前後左右に放つ。');
+  if (f.s.id === 'longshot') out.push('遠くに届くほど威力が上がる。');
+  if (f.throwNext?.back && f.throwNext.tied) out.push('集まった本数が多いほど、戻る槍束の威力が増す。');
+  return out.join('');
+}
+
+export function skillFacts(g: Game, f: Forecast, detail = false): HTMLElement {
+  if (f.command) return el('span', 'facts', el('span', '', '消費なし'));
+  const { P, s, gift, count, spirit, hp, near, far } = f;
+  const amount = Math.round(near) + (near === far ? '' : '〜' + Math.round(far));
+  const unit = count > 1 || P.ring ? '一撃 ' : '';
+  const out = [`${unit}${WOUND_NAMES[P.type]} ${amount}${s.id === 'corpseburst' ? '〜' : ''}`];
+  if (P.ring) out.push('四方向');
+  const n = units(f);
+  if (n) out.push(n);
+  if (P.trap) out.push('設置');
+  if (gift.twice) out.push('待ち伏せ');
+  if (P.echo) out.push('エコー');
+  if (gift.free) out.push('六体斬り');
+  if (gift.full) out.push('溢れ');
+  if (f.expanded) out.push('範囲拡大');
+  if (spirit) out.push(`気力 ${fmt(spirit)}`);
+  if (hp) {
+    const n = hp * 100 / g.stats.hp;
+    const cost = Number(n.toFixed(1));
+    out.push(`体力 ${cost || '0.1%未満'}${cost ? '%' : ''}`);
+  }
+  if (P.cd > 0.05) out.push(`クールダウン ${fmt(P.cd)}秒`);
+  const e = el('span', 'facts', el('span', '', out[0]), matchup(g, P.type), ...out.slice(1).map(t => el('span', '', t)));
+  if (detail) {
+    if (f.cooldown > 0) e.append(el('span', 'down', `あと${fmt(f.cooldown)}秒`));
+    if (spirit > g.hero.spirit || hp >= g.hero.hp - 1) e.append(el('span', 'down', spirit > g.hero.spirit ? '気力不足' : '体力不足'));
+  }
+  return e;
 }
 export function costRow(cost: Partial<Mats>, have: Mats): HTMLElement {
   const e = el('span', 'cost');

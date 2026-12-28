@@ -14,6 +14,16 @@ export function quiver(g: Game, P: Params): { n: number; max: number } {
   return { n: Math.min(n, max), max };
 }
 
+export const RECALL = 2.4;
+export const TIED_OUT = 0.72, TIED_IN = 0.6;
+
+export function nextThrow(g: Game, P: Params, first: boolean) {
+  const { n, max } = quiver(g, P), tied = P.f.has('tether');
+  const back = first && n >= max;
+  const count = back ? max : !tied ? 1 : first ? Math.min(3, max - n) : 3;
+  return { count, tied, back };
+}
+
 /** 通常攻撃の「ジャベリン」でも同じ槍として扱う。寿命だけが短い。 */
 export function plant(g: Game, s: Shot): void {
   if (g.hero.dead > 0) return;
@@ -70,7 +80,7 @@ function recall(c: Cast, hit: Hit): void {
   const limit = tied ? 6 : 3;
   for (const [i, p] of all.slice(-limit).entries()) {
     g.fx({ k: 'pullout', art: 'recall', x: p.x, y: p.y });
-    const shot = g.shoot(motion(p, aim, 760, tied ? { ...hit, dmg: hit.dmg * 0.6, push: 34 } : hit));
+    const shot = g.shoot(motion(p, aim, 760, tied ? { ...hit, dmg: hit.dmg * TIED_IN, push: 34 } : hit));
     if (!tied) { shot.back = true; shot.life += 0.32; continue; }
     // 同じ敵の頭上に六本をまとめても、左右一度ずつまで。
     shot.seen = seen[i % 2];
@@ -91,14 +101,13 @@ function recall(c: Cast, hit: Hit): void {
 export function hurl(c: Cast, out: Hit, returning: Hit): void {
   const { g, P } = c;
   if (crossToSpear(c, returning)) return;
-  const { n, max } = quiver(g, P);
-  if (c.first && n >= max) { recall(c, returning); return; }
+  const { tied, count, back } = nextThrow(g, P, c.first);
+  if (back) { recall(c, returning); return; }
   // 残り一、二本でも投げられる。追加詠唱は影だけで、槍そのものは増やさない。
-  const tied = P.f.has('tether'), count = !tied ? 1 : c.first ? Math.min(3, max - n) : 3;
   for (let i = 0; i < count; i++) {
     const a = c.dir + (i - (count - 1) / 2) * 0.235, v = 620 * P.speed, x = Math.cos(a), y = Math.sin(a);
     g.shoot({ team: 'hero', x: c.x + x * 10, y: c.y + y * 10, z: 13, vx: v * x, vy: v * y, r: 7 * Math.sqrt(P.area),
-      hit: tied ? { ...out, dmg: out.dmg * 0.72 } : out, life: 0.55, pierce: P.pierce, chain: P.chain, ret: false,
+      hit: tied ? { ...out, dmg: out.dmg * TIED_OUT } : out, life: 0.55, pierce: P.pierce, chain: P.chain, ret: false,
       look: 'spear', home: P.home, ...(c.first ? { plant: 12, onEnd: plant } : {}) });
   }
 }

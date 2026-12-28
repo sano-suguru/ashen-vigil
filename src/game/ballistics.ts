@@ -6,6 +6,8 @@ import { hypot } from '../core/math';
 import { circle, inShape, line, strike } from './combat';
 import { blocked, facesShield, shieldFacing } from './shield';
 
+export const STAKE_VOLLEY = 2.35;
+
 export function armShot(g: Game, s: Shot, basic = false, parts?: ReadonlySet<string>): Shot {
   const has = (id: string) => parts ? parts.has(id) : g.flag('v.' + id);
   if (has('drill')) { s.drill = true; s.pierce += 2; }
@@ -18,7 +20,7 @@ export function armShot(g: Game, s: Shot, basic = false, parts?: ReadonlySet<str
     // 連ね矢は、範囲を変える装身具の分も乗せてから太くする。
     s.r = basic ? 11 : s.r * 11 / 6; s.look = 'greatarrow';
     s.hit.pin = true; s.hit.push = 440; s.hit.poise = 46;
-    s.hit.dmg *= basic ? s.hit.step === 2 ? 1.7 : 1.12 : 2.35;
+    s.hit.dmg *= basic ? s.hit.step === 2 ? 1.7 : 1.12 : STAKE_VOLLEY;
     s.vx *= HEAVY_SPEED; s.vy *= HEAVY_SPEED; s.life /= HEAVY_SPEED;
   }
   if (!basic) return s;

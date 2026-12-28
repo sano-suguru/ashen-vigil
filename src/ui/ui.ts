@@ -25,6 +25,7 @@ import { wardbook } from './wardbook';
 import { FIRE_MAX, armed, COST, station } from '../game/kindling';
 import { hourName, DAY_LEN } from '../game/clock';
 import { HARDNESS, xpNeed } from '../game/scale';
+import { forecast } from '../game/skill-forecast';
 import { skillReady } from '../game/hero';
 import { defenseClock, goal } from '../game/goals';
 import { WORLD, levelFor } from '../game/places';
@@ -43,7 +44,7 @@ import { baseIcon, itemArt, itemArtSmall, miscIcon, skillIcon } from './icons';
 import { portrait } from './portrait';
 import { Vessel } from './vessel';
 import { affinity, faced } from '../game/matchup';
-import { costRow, itemCard, itemIcon, skillFacts, weakness } from './describe';
+import { costRow, itemCard, itemIcon, skillFacts, skillNote, skillText, weakness } from './describe';
 import { MapView, mark } from './map';
 import { ACTIONS, keyName, resetKeys, saveSettings, type Action, type Settings } from '../settings';
 
@@ -557,24 +558,41 @@ export class Ui {
     const fams = [g.family(), 'fire', 'prayer', 'taint'] as const, list = el('div', 'scroll list');
     for (const f of fams) {
       list.append(el('h3', '', FAMILY_NAMES[f]));
-      for (const s of Object.values(SKILLS).filter((q) => q.fam === f)) { const ok = knows(g, s.id), on = g.skillBar.findIndex((q) => q?.id === s.id); list.append(btn([img(skillIcon(s.id), 'ic'), el('span', 'nm', el('span', '', s.name, on >= 0 ? el('span', 'kbd', keys[on]) : null), el('span', 'small', ok ? s.desc : `レベル ${learnAt(s.id)} で使える`), ok ? el('span', 'small gold', skillFacts(g, s.id)) : null)], () => { setSkill(g, this.pickSkill, s.id); this.host.sound('select'); this.again(); }, cur?.id === s.id ? 'sel' : '', !ok)); }
+      for (const s of Object.values(SKILLS).filter(q => q.fam === f)) {
+        const facts = knows(g, s.id) ? forecast(g, s.id) : null, on = g.skillBar.findIndex(q => q?.id === s.id);
+        list.append(btn([img(skillIcon(s.id), 'ic'), el('span', 'nm',
+          el('span', '', s.name, on >= 0 ? el('span', 'kbd', keys[on]) : null),
+          el('span', 'small', facts ? skillText(facts) : `レベル ${learnAt(s.id)} で使える`),
+          facts ? el('span', 'small gold', skillFacts(g, facts)) : null)],
+          () => { setSkill(g, this.pickSkill, s.id); this.host.sound('select'); this.again(); }, cur?.id === s.id ? 'sel' : '', !facts));
+      }
     }
     const side = el('div', 'detail scroll');
     if (cur) {
-      const s = SKILLS[cur.id];
-      side.append(el('h3', '', s.name), el('div', '', s.desc), el('div', 'gold', skillFacts(g, cur.id)), el('h3', '', 'この技に働く装備'));
+      const facts = forecast(g, cur.id), s = facts.s;
+      side.append(el('h3', '', s.name), el('div', '', skillText(facts)), el('div', 'gold', skillFacts(g, facts, true)));
+      const note = skillNote(facts);
+      if (note) side.append(el('p', 'small', note));
+      side.append(el('h3', '', 'この技に働く装備'));
       const shown = new Set<string>();
       for (const it of Object.values(g.gear)) {
         if (!it) continue;
         const u = it.unique ? UNIQUES[it.unique] : null;
-        if (u?.skill === s.id && !shown.has(u.name)) {
-          side.append(el('div', 'rank3', u.name), el('p', 'small', u.text)); shown.add(u.name);
+        const special = u?.skill === s.id && !shown.has(u.name);
+        const effects = it.virtues.filter(id => !shown.has(id) && affects(s, id));
+        if (!special && !effects.length) continue;
+        side.append(el('div', `rank${it.rank}`, itemName(it)));
+        if (special) {
+          side.append(el('p', 'small', u.text));
+          shown.add(u.name);
         }
-        for (const id of it.virtues) if (!shown.has(id) && affects(s, id)) {
-          side.append(el('div', 'engraved', VIRTUES[id].label), el('div', 'small', itemName(it)), el('p', 'small', VIRTUES[id].text)); shown.add(id);
+        for (const id of effects) {
+          side.append(el('p', 'small', el('span', 'engraved', VIRTUES[id].label + '　'), VIRTUES[id].text));
+          shown.add(id);
         }
       }
       if (!shown.size) side.append(el('p', 'small', 'この技を変える細工は着けていない。'));
+      side.append(el('p', 'small', '威力は今の装備と構えでの一撃。敵の鎧や耐性で変わる。'));
       side.append(el('p', 'small', '武器を持ち替えると武器の技も替わる。火・祈り・穢れの技はそのまま使える。'));
       side.append(btn('この技を外す', () => { setSkill(g, this.pickSkill, null); this.again(); }));
     } else side.append(el('div', 'small', '技を選ぶと、この欄に入る'));

@@ -298,12 +298,11 @@ export function useSkill(g: Game, slot: number, it: Intent, quiet = false): bool
   }
   if (quiet && s.id === 'shroud') return false;
   const P = beginCast(g, s, g.params[slot]!);
-  const gift = virtueSkill(g, s, P.cost), full = h.spirit >= g.stats.spirit - 0.5;
-  if (!gift.free) h.spirit = Math.max(0, h.spirit - P.cost);
+  const gift = virtueSkill(g, s, P.cost);
+  h.spirit = Math.max(0, h.spirit - gift.spirit);
   if (P.hp) { const d = g.stats.hp * P.hp; h.hp = Math.max(1, h.hp - d); g.fx({ k: 'bloodpay', x: h.x, y: h.y, n: d }); }
   h.cds[q.id] = P.cd;
-  let k = gift.k;
-  if (g.flag('fullspirit') && full) k *= 1.35;
+  const k = gift.k;
   const p = g.aimPoint(it.ax, it.ay, 340);
   const c: Cast = { g, id: q.id, P, x: h.x, y: h.y, dir: h.aim, ax: p.x, ay: p.y, k, first: true };
   const wind = s.wind * (s.id === 'keg' ? 1 : P.wind), end = Math.max(wind + 0.12, s.end);

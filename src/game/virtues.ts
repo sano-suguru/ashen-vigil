@@ -135,18 +135,29 @@ export function virtueOnHurt(g: Game, d: number, incoming?: number): void {
     g.fx({ k: 'cone', art: 'portcullis', x: h.x, y: h.y, a: incoming, r: 66, type: 'blunt' });
   }
 }
-/** 技を使う時。威力に掛ける数と、もう一度出すかを返す。cost は払う気力。 */
-export function virtueSkill(g: Game, s: Skill, cost: number): { k: number; twice: boolean; free: boolean } {
-  const h = g.hero, out = { k: 1, twice: false, free: false };
-  if (h.buffs.tally > 0) { h.buffs.tally = 0; out.free = true; out.k *= 1.4; }
-  if (on(g, 'pawned') && !out.free && cost > h.spirit) { const d = Math.min(h.hp - 1, ((cost - h.spirit) / g.stats.spirit) * g.stats.hp * 0.6); h.hp -= d; out.k *= 1.2; g.fx({ k: 'bloodpay', x: h.x, y: h.y, n: d }); }
+const pawnCost = (g: Game, cost: number) => Math.max(0, cost - g.hero.spirit) * 0.6 * g.stats.hp / g.stats.spirit;
+/** 気力が足りなくても技を出せるか。押しっぱなしで攻撃できるので、下限が低いと、払い続けて次の一打で倒れる。 */
+export const canPawn = (g: Game, cost: number): boolean => g.buffed('tally') ||
+  (on(g, 'pawned') && g.hero.hp > pawnCost(g, cost) + g.stats.hp * 0.4);
+
+export function skillGift(g: Game, s: Skill, cost: number) {
+  const h = g.hero, free = g.buffed('tally');
+  const pawn = !free && cost > h.spirit && canPawn(g, cost) ? pawnCost(g, cost) : 0;
+  const twice = on(g, 'sentry') && canRepeat(s) && (g.works.still ?? 0) >= 1 && !(h.cds['v.sentry'] > 0);
+  const full = !!g.flag('fullspirit') && h.spirit >= g.stats.spirit - 0.5;
+  const k = (free ? 1.4 : pawn ? 1.2 : 1) * (full ? 1.35 : 1);
+  return { k, twice, free, full, pawn, spirit: free ? 0 : pawn ? h.spirit : cost };
+}
+
+export function virtueSkill(g: Game, s: Skill, cost: number) {
+  const h = g.hero, out = skillGift(g, s, cost);
+  if (out.free) h.buffs.tally = 0;
+  if (out.pawn) { h.hp -= out.pawn; g.fx({ k: 'bloodpay', x: h.x, y: h.y, n: out.pawn }); }
   if (on(g, 'belfry') && h.spirit >= g.stats.spirit - 0.5 && ready(g, 'belfry', 3)) g.after(0.12, () => { strike(g, circle(h.x, h.y, 96), { dmg: might(g, 'holy') * 0.6, type: 'holy', far: true, push: 60, poise: 60, stop: 3 }, { from: h }); g.fx({ k: 'bell', art: 'belfry', x: h.x, y: h.y, r: 96, type: 'holy' }); g.fx({ k: 'ring', art: 'jackdaws', x: h.x, y: h.y, r: 90 }); });
-  if (on(g, 'sentry') && canRepeat(s) && (g.works.still ?? 0) >= 1 && ready(g, 'sentry', 5)) { out.twice = true; g.works.still = 0; }
+  if (out.twice) { h.cds['v.sentry'] = 5; g.works.still = 0; }
   if (on(g, 'piledriver')) g.buff('pile', 4);
   return out;
 }
-/** 気力が足りなくても技を出せるか。押しっぱなしで攻撃できるので、下限が低いと、払い続けて次の一打で倒れる。 */
-export const canPawn = (g: Game, cost: number): boolean => g.hero.buffs.tally > 0 || (on(g, 'pawned') && g.hero.hp > ((cost - g.hero.spirit) / g.stats.spirit) * g.stats.hp * 0.6 + g.stats.hp * 0.4);
 export function virtueFlask(g: Game): void {
   const h = g.hero;
   if (on(g, 'quack')) { strike(g, circle(h.x, h.y, 80), { dmg: g.stats.wpn * 0.3, type: 'blunt', far: true, push: 260, poise: 30 }, { from: h }); g.patch('smoke', h.x, h.y, 72, 5, { dmg: 0, type: 'fire', slow: 1.2, far: true }, 0.5); g.fx({ k: 'smokeout', art: 'tonic', x: h.x, y: h.y, r: 78 }); }

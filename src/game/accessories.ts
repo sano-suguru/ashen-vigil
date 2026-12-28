@@ -28,23 +28,32 @@ export function bloodCost(g: Game, s: Skill, P: Params): number {
     ? Math.min(0.1, 0.018 + P.cost * 0.002) : 0;
 }
 
-/** 一度使った値が以降の技に残らないよう、技ごとの元の値から作る。 */
-export function beginCast(g: Game, s: Skill, base: Params): Params {
-  const h = g.hero, w = g.works, P = { ...base };
-  const blood = bloodCost(g, s, P), index = SKILL_IDS.indexOf(s.id);
-  P.power = g.power(P.type, s.fam, s.tags);
-  if (P.f.has('fork')) P.splitSpots = new Set();
+const echoReady = (g: Game, index: number) => on(g, 'echo') && g.buffed('echo') && g.works.echoIndex !== index && !(g.hero.cds['v.echo'] > 0);
+
+/** 次の一手の見積もり。技の帳面から読んでも、印や待ち時間には触れない。 */
+export function castParams(g: Game, s: Skill, base: Params): Params & { power: number } {
+  const h = g.hero, P = { ...base, power: g.power(base.type, s.fam, s.tags) }, blood = bloodCost(g, s, P);
   if (blood) { P.hp += blood; P.cost = 0; }
+  if (!offensive(s)) return P;
+  if (on(g, 'radius') && !(h.cds['v.radius'] > 0)) P.area *= 1.45;
+  if (echoReady(g, SKILL_IDS.indexOf(s.id))) P.echo = Math.max(1, P.echo);
+  if (on(g, 'cross') && !(h.cds['v.cross'] > 0) && canSurround(s) &&
+    g.foesNear(h.x, h.y, 92).filter(f => f.state !== 'dead' && f.state !== 'sleep' && !f.hidden).length >= 3) {
+    const spread = s.id === 'volley' || s.id === 'sending', count = spread ? shower(P) : 1;
+    P.ring = 3;
+    P.dmg *= 0.6 * count / (spread ? shower(P) : 1);
+  }
+  if (blood || on(g, 'brand')) P.firstHit = { ember: on(g, 'brand'), blood: blood ? g.stats.wpn : 0 };
+  return P;
+}
+
+export function beginCast(g: Game, s: Skill, base: Params): Params {
+  const h = g.hero, w = g.works, P = castParams(g, s, base), index = SKILL_IDS.indexOf(s.id);
+  if (P.f.has('fork')) P.splitSpots = new Set();
   if (offensive(s)) {
-    if (on(g, 'radius') && !(h.cds['v.radius'] > 0)) P.area *= 1.45;
-    if (on(g, 'echo') && g.buffed('echo') && w.echoIndex !== index && ready(g, 'echo', 1.6)) P.echo = Math.max(1, P.echo);
+    if (P.echo > base.echo) h.cds['v.echo'] = 1.6;
+    if (P.ring > base.ring) h.cds['v.cross'] = 2.5;
     w.echoIndex = index; g.buff('echo', 2);
-    if (on(g, 'cross') && canSurround(s) && g.foesNear(h.x, h.y, 92).filter(f => f.state !== 'dead' && f.state !== 'sleep' && !f.hidden).length >= 3 && ready(g, 'cross', 2.5)) {
-      const spread = s.id === 'volley' || s.id === 'sending', count = spread ? shower(P) : 1;
-      P.ring = 3;
-      P.dmg *= 0.6 * count / (spread ? shower(P) : 1);
-    }
-    if (blood || on(g, 'brand')) P.firstHit = { ember: on(g, 'brand'), blood: blood ? g.stats.wpn : 0 };
   }
   h.cds['v.radius'] = 3; h.cds['v.load'] = 1;
   if (on(g, 'gravewax') && !['raise', 'corpseburst'].includes(s.id) && !(h.cds['v.gravewax'] > 0)) {
@@ -234,7 +243,8 @@ export function affects(s: Skill, id: string): boolean {
     case 'snatch': case 'bite': case 'wallop': return direct(s);
     case 'miniature': return !s.tags.includes('ally');
     case 'sentry': return canRepeat(s);
-    case 'pawned': case 'tally': return s.cost > 0;
+    case 'pawned': return s.cost > 0;
+    case 'tally': return true;
     case 'bellrope': return s.cd >= 1;
     case 'gravewax': return s.id !== 'raise' && s.id !== 'corpseburst';
     case 'belfry': case 'piledriver': return true;

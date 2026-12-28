@@ -3,7 +3,7 @@ import { behead, runOn, till } from './earth';
 import { solid } from './alchemy';
 import { mothAt } from './rites';
 import { knell } from './chimes';
-import { hurl } from './javelins';
+import { hurl, RECALL } from './javelins';
 import { armShot } from './ballistics';
 // 技。6 系統の武器と 3 系統の力。どの技も「どこから・どちらへ・どこを狙って」だけで動き、
 // 装備の特殊効果と固有装備は、その技の値（Params）を書き換えて動きを変える。
@@ -100,6 +100,8 @@ export function shower(P: Params): number {
   if (P.f.has('stake')) return 1;
   return P.ring ? Math.ceil((5 + P.n) / 2) : 5 + P.n;
 }
+export const longshotScale = (t: number) => Math.min(1.7, 0.8 + t * 1.6);
+export const bellDamage = (P: Params) => P.f.has('hanging') ? 3.1 : 2.4;
 /** 扇に n 本。 */
 function fan(n: number, spread: number, f: (a: number, i: number) => void): void { for (let i = 0; i < n; i++) f((i - (n - 1) / 2) * spread, i); }
 
@@ -157,7 +159,7 @@ const LIST: Skill[] = [
   S({ id: 'pierce', name: '貫き', fam: 'spear', desc: '一息に突き抜け、列になった敵をすべて貫く。', cost: 15, cd: 0.4, wind: 0.12, end: 0.42, pose: 'pierce', tags: ['melee', 'dir'], type: 'pierce', mult: 2.7,
     cast(c) { const { g, P } = c, r = 150 * P.area; fan(1 + P.n, 0.3, (o) => { strike(g, line(c.x, c.y, c.dir + o, r, 13), hitOf(c, 2.7, { push: 90, poise: 24, stop: 4, bleed: 0.25 })); g.fx({ k: 'thrust', art: 'pierce', x: c.x, y: c.y, a: c.dir + o, r, type: P.type }); }); } }),
   S({ id: 'hurl', name: '投げ槍', fam: 'spear', desc: '地に12秒残る槍を投げる。三本投げたら次の一手で一斉に呼び戻す。帰りも敵を貫く。', cost: 10, cd: 0.3, wind: 0.11, end: 0.36, pose: 'hurl', tags: ['shot', 'dir'], type: 'pierce', mult: 1.65, init: { pierce: 2 },
-    cast(c) { hurl(c, hitOf(c, 1.65, { push: 90, poise: 16, stop: 2 }), hitOf(c, 2.4, { push: 70, poise: 20 })); } }),
+    cast(c) { hurl(c, hitOf(c, 1.65, { push: 90, poise: 16, stop: 2 }), hitOf(c, RECALL, { push: 70, poise: 20 })); } }),
   S({ id: 'vault', name: '跳び退き突き', fam: 'spear', desc: '後ろへ跳び退きながら、前の敵を突き散らす。跳ぶ間は攻撃を受けない。', cost: 12, cd: 2, wind: 0.05, end: 0.36, pose: 'vault', tags: ['melee', 'move', 'dir'], type: 'pierce', mult: 1.9,
     begin(c) { c.g.dash(c.dir + Math.PI, 430, 0.24, 0.24, 16); },
     cast(c) { const { g, P } = c; strike(g, arc(c.x, c.y, c.dir, 84 * P.area, 1.5), hitOf(c, 1.9, { push: 200, poise: 30, slow: 1.2 })); g.fx({ k: 'cone', art: 'vault', x: c.x, y: c.y, a: c.dir, r: 84 * P.area, type: P.type }); } }),
@@ -214,7 +216,7 @@ const LIST: Skill[] = [
     } }),
   S({ id: 'longshot', name: '貫き矢', fam: 'bow', desc: '深く引いて放つ一本。どこまでも貫き、遠い敵ほどダメージが増える。', cost: 16, cd: 1.2, wind: 0.32, end: 0.6, pose: 'longshot', tags: ['shot', 'dir'], type: 'pierce', mult: 4.7, walk: 0.3, init: { pierce: 99 },
     cast(c) { const { g, P } = c; fan(1 + P.n, 0.1, (o) => { const h = hitOf(c, 4.7, { push: 170, poise: 40, stop: 4 }), base = h.dmg; fly(c, c.dir + o, 950, h, { look: 'greatarrow', life: 0.75, r: 10, onTick: (gg, s, dt) => {
-        s.hit.dmg = base * Math.min(1.7, 0.8 + s.t * 1.6);
+        s.hit.dmg = base * longshotScale(s.t);
         // 加算時と減算時の丸めの差で、0.25 秒をまたいだ星だけが消えないようにする。
         const t = s.t + 1e-6;
         if (P.f.has('stars') && !s.back && t < 0.751 && Math.floor(t * 8) > Math.floor((t - dt) * 8) &&
@@ -372,7 +374,7 @@ const LIST: Skill[] = [
       const drop = (x: number, y: number) => {
         g.fx({ k: 'bellfall', art: 'bellfall', x, y, r: 40 * P.area });
         g.after(0.16, () => {
-          strike(g, circle(x, y, 40 * P.area), hitOf(c, hung ? 3.1 : 2.4, { push: 90, poise: hung ? 70 : 40, stop: 2 }), { los: false });
+          strike(g, circle(x, y, 40 * P.area), hitOf(c, bellDamage(P), { push: 90, poise: hung ? 70 : 40, stop: 2 }), { los: false });
           g.fx({ k: 'slam', art: 'bellland', x, y, r: 40 * P.area, type: P.type });
         });
       };
