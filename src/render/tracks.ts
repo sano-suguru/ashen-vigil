@@ -47,6 +47,107 @@ export function trackCel(kind:string, a:number, v:number) {
     const point=(x:number,y:number,z=0):P3=>[x,y*k,z];
     switch(kind) {
       case 'grain': grain(s); break;
+      case 'climber':
+        for(let y=0;y<2;y++) {
+          const b=y?4:-1;
+          for(let i=0;i<9;i++) {
+            if(rand(i,v,y)<0.19)continue;
+            const x=-12+i*3,w=2*Math.sin(i*0.31+v*2.1);
+            s.put([x,b+w,0],cut,0,4,2);
+            s.put([x,b+1+w,0],i%3?0x756757:0xbcb7a4,0,2,1);
+          }
+        }
+        if (v%4===1) {
+          s.line(point(8,8),point(-4,9),night,3,5);
+          s.line(point(7,8,1),point(-5,9,2),0x9b9080,1,2);
+          s.line(point(-3,6,1),point(-5,12,3),night,3);
+          s.line(point(-4,6,3),point(-6,12,4),0xe0cfa4,1);
+        } else imprint(s,-4,8*k,6);
+        break;
+      case 'link':
+        s.put([0,0,10],night,0,15,9);
+        s.put([0,0,10],0xbb7526,0,11,7);
+        s.put([0,0,10],cut,0,5,3);
+        s.put([-2,0,13],0xffebae,0.27,7,2);
+        s.put([-5,0,11],0xfff1ad,0.36,2,4);
+        s.put([4,0,8],0xebbc64,0.18,2,2);
+        break;
+      case 'coal':
+        for(let i=0;i<6;i++) {
+          const x=rand(i,v)*24-12, y=rand(v,i)*13-7;
+          s.put([x,y,0],cut,0,i%4+4,i%2+2);
+          s.put([x-1,y,1],i%3?0x423738:0x645757,0,i%3+1,2);
+          if(i===0&&v%3>0)s.put([x,y,1],0xdb5625,0.17,2,1);
+        }
+        if(v%3)imprint(s,-3,8*k,5);
+        break;
+      case 'powder':
+        for(let i=0;i<31;i++) {
+          const x=rand(v,i,2)*27-13, y=rand(i+1,v)*9-5+Math.sin(x*0.18+v*2);
+          s.put([x,y,0],(i+v)%3?0x251b1c:night,0,2+i%4,2);
+          if(i%4===1)s.put([x,y,1],0x67595a,0,2,1);
+          if(i%6===0)s.put([x-1,y+1,1],i%12===0?0xffb646:0xc35724,0.18,2,1);
+        }
+        break;
+      case 'blasting':
+        // 丸い樽の金輪は全周に掛かる。照明側の二枚だけ反射を拾う。
+        s.plane(0,0,0,16,(x,y,X,Y)=>x*x+y*y+(rand(X,Y)-0.5)*25<123?0x22181b:0);
+        const wood=[0x421d18,0x813026,0xad4631,0xca5a34,0xaa4129,0x883320,0x6e2b26,0x512322,0x311d1e];
+        for(let z=0;z<21;z++) {
+          const rad=8.4+1.8*Math.sin(z*Math.PI/20), belt=(z>=3&&z<=5||z>=15&&z<=17);
+          for(let x=-10;x<=10;x++) {
+            if(Math.abs(x)>rad)continue;
+            const h=Math.floor(3.4*Math.sqrt(1-(x/rad)**2));
+            const shade=wood[Math.floor((x/rad+1)*4.1)];
+            s.dot(x,h-z,Math.abs(x)>rad-1||!z?night:belt?z===3||z===15?0x302528:x===-5||x===3?0xe3cb89:x<1?0x978678:0x706457:
+              x%5===2||x%5===-3?0x4e2318:shade);
+          }
+        }
+        for(let y=-4;y<=4;y++) for(let x=-9;x<=9;x++) {
+          const r=(x/9)**2+(y/4.4)**2;
+          if(r<=1)s.dot(x,y-20,r>0.78?0x29181b:r>0.51?(y>0?0xb6824b:0x74472c):night);
+        }
+        s.line([0,0,20],[3,0,25],0x4b3526,3);
+        s.line([3,0,25],[9,0,23],0xc29655,2);
+        s.put([9,0,23],v?0xffd480:0xac4127,v?0.45:0,v?6:3);
+        if (v) {
+          s.line([8,0,23],[11,0,28],0xdb5417,4,1);
+          s.put([9,0,25],0xfff1ab,0.65,3);
+          for(let i=-1;i<2;i++)s.put([9+i*4,0,30+i],0xfdb245,0.44,2);
+        }
+        break;
+      case 'armor':
+        imprint(s,-7,-5,7,4);
+        imprint(s,6,6,7,4);
+        if(v%3===1) {
+          s.line(point(-10,-9),point(6,-4),0x462420,3,1);
+          s.line(point(-9,-9),point(6,-4),0xa9814c);
+          s.line(point(6,-4),point(9,-5),0xaca899,3,1);
+          s.line(point(8,-5,1),point(2,-13,4),0x8b633c,2);
+          s.line(point(2,-13,4),point(0,-16,5),bone,3,1);
+          s.put(point(9,-6,1),0x56432d,0,5);
+          s.put(point(10,-6,2),bone,0,3);
+        }
+        break;
+      case 'kite':
+        if(v%3===0) {
+          for(let j=-1;j<3;j++) {
+            const x=j*3-1,y=j%2?-4:3;
+            s.put([x,y,1],0x332c24,0,7,4);
+            s.put([x-1,y,2],0x958574,0,5,3);
+            s.put([x,y,3],0xc6b896,0,2,1);
+          }
+          s.line(point(-6,3,2),point(8,-3,2),night,2);
+          s.line(point(-1,0,3),point(-5,6,3),cut);
+        } else {
+          const y=v%3===1?-3:9;
+          s.blade(point(-6,y,0),point(9,y+4,2),t=>Math.sin(t*3.14)*3.1,t=>t>0.72?0x352333:0x836545,night);
+          s.line(point(-9,y-1,0),point(7,y+4,2),0xc6af81);
+          s.line(point(5,y-7,0),point(-2,y-10,0),night,6,1);
+          s.put(point(4,y-7,1),0x978e83,0,3,2);
+          s.put(point(1,y-9,1),0xb9d3e4,0.1,2);
+        }
+        break;
       case 'stilt': {
         const x=rand(3,v)*9-4;
         for (let i=-1;i<=1;i++) {

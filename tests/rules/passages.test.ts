@@ -3,6 +3,7 @@ import { FOES } from '../../src/game/foes';
 import { circle, hitFoe, kill, stagger } from '../../src/game/combat';
 import { along, Company, dist, furniture } from '../../src/game/passages/company';
 import { marshParty } from '../../src/game/passages/marsh';
+import { highParty } from '../../src/game/passages/high';
 import { farmParty } from '../../src/game/passages/farm';
 import { otherPassages } from '../../src/game/roam';
 import { loadGame, saveGame } from '../../src/game/save';
@@ -22,7 +23,7 @@ function company(kind:string, land='field') {
     return f;
   });
   const c=g.company=new Company(g,sight,group);
-  c.rule=farmParty(g,c) ?? marshParty(g,c);
+  c.rule=farmParty(g,c) ?? marshParty(g,c) ?? highParty(g,c);
   return {g,c,f:c.leader,party:c.retinue};
 }
 
@@ -246,4 +247,93 @@ test.each([
   }
   expect(g.zone.fits(bag.x,bag.y,6)).toBe(true);
   expect(c.traces.length).toBeGreaterThan(2);
+});
+
+test('仲間が留まり、鉤を放った側だけが進む。張った留め金を打つと両方が倒れ、荷が外れる',()=>{
+  const {g,f,c,party:[other]}=company('climber','high');
+  c.rule!.tick!(g,1/60);
+  expect(c.marks).toHaveLength(0);
+  act(g,f,'winch');
+  run(g,55);
+  const link=c.marks.find(m=>m.kind==='link')!;
+  expect(link).toBeTruthy();
+  const missed=along(link,c.dir,0,34);
+  g.landHit(circle(missed.x,missed.y,8),tap);
+  expect(c.finished).toBe(false);
+  g.landHit(circle(link.x,link.y,8),tap);
+  expect(c.finished).toBe(true);
+  expect(c.cords).toHaveLength(0);
+  expect([other,f].every(q=>q.state==='stagger' && q.stateT>2)).toBe(true);
+  expect(g.drops.some(d=>d.item?.virtues.some(k=>c.sight.group.find.includes(k)))).toBe(true);
+});
+
+test.each(['coal','weapon','patch'])('火薬に触れた火だけが時差を置いて樽をひとつ破裂させる　%s',from=>{
+  const {g,f,c}=company('coal','high');
+  const p=c.traces.filter(m=>m.kind==='powder').at(-1)!;
+  expect(dist(p,c.marks[0])).toBeGreaterThan(120);
+  g.landHit(circle(p.x,p.y,9),tap);
+  expect(g.tells).toHaveLength(0);
+  for(const q of c.group)stagger(g,q,9);
+  if(from==='coal') {
+    // 火掻きの狙いが火薬を横切る位置。
+    Object.assign(g.hero,along(c.marks[0],c.dir,22));
+    act(g,f,'stokefire');
+  }
+  if(from==='weapon') g.landHit(circle(p.x,p.y,9),{type:'fire',dmg:7});
+  if(from==='patch') g.foePatch('fire',p.x,p.y,9,3,1);
+  run(g,66);
+  expect(c.finished).toBe(false);
+  expect(g.tells.filter(t=>t.omen==='ember' && !t.foe)).toHaveLength(1);
+  run(g,135);
+  expect(c.finished).toBe(true);
+  expect(g.takeFx().filter(q=>q.k==='blast')).toHaveLength(1);
+  expect(f.hp).toBeLessThan(f.max);
+});
+
+test.each([true,false])('鎧を挟むと、死霊の鬼火は空の鎧をすり抜けて戻る　直線上 %s',direct=>{
+  const {g,f,c,party}=company('armor','high');
+  for(const q of c.group)stagger(g,q,9);
+  if(direct)party[0].y=f.y;
+  g.hero.x-=54;
+  const h=g.hero, hp=h.hp;
+  act(g,party[0],'wail');
+  run(g,129);
+  expect(h.hp<hp).toBe(!direct);
+  expect(party[0].hp<party[0].max).toBe(direct);
+  expect(f.hp).toBe(f.max);
+});
+
+test.each([true,false])('射手の矢は石を拾いに降りた鳥にだけ当たる　降下 %s',down=>{
+  const {g,f,c,party}=company('kite','high');
+  for(const q of c.group)stagger(g,q,9);
+  const hp=g.hero.hp;
+  party[1].y=f.y;
+  f.z=down?0:23; f.pose=down?'crouch':'idle';
+  act(g,party[1],'shot');
+  run(g,109);
+  expect(f.hp<f.max).toBe(down);
+  expect(g.hero.hp<hp).toBe(!down);
+});
+
+test.each([[42,'high',2],[42,'masoncamp',4],[123456,'echomine',7]] as const)('凹凸のある道でも樽に火薬が続き、物陰に埋もれない　種 %i の %s、%i 日目',(seed,id,day)=>{
+  const g=arena({seed});g.day=day;g.enter(id);
+  const c=g.company!, barrel=c.marks[0], trail=c.traces.filter(p=>p.kind==='powder');
+  expect(barrel.kind).toBe('blasting');
+  expect(g.zone.fits(barrel.x,barrel.y,8)).toBe(true);
+  expect(trail.length).toBeGreaterThanOrEqual(2);
+  for (const [i,q] of trail.entries()) {
+    const prev=i?trail[i-1]:barrel;
+    expect(dist(prev,q)).toBeLessThan(23);
+    expect(g.zone.sees(prev.x,prev.y,q.x,q.y)).toBe(true);
+  }
+  expect(g.zone.props.every(p=>p.flat || p.hidden || dist(p,barrel)>25)).toBe(true);
+  expect(c.group.every(q=>dist(q,barrel)>24)).toBe(true);
+  if(id==='high') {
+    // 登り口で待つだけでは点かない。旗竿の上端とも離す。
+    expect(g.zone.props.filter(p=>p.kind==='highset').every(p=>dist(p,barrel)>94)).toBe(true);
+    const path=along(c.leader,c.dir,170);
+    Object.assign(g.hero,path);
+    act(g,c.leader,'stokefire');run(g,60);
+    expect(g.tells.some(t=>t.omen==='ember'&&!t.foe)).toBe(false);
+  }
 });

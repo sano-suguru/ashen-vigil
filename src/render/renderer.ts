@@ -739,9 +739,19 @@ export class Renderer {
     if (g.company && Math.hypot(g.company.sight.x-g.hero.x,g.company.sight.y-g.hero.y)<1100) {
       const c=g.company;
       for (const p of c.traces) this.stamp(trackCel(p.kind,cam.angle+p.dir,p.v),p.x,p.y,0,0.86);
-      for (const {a,b,z} of c.cords) {
+      for (const {a,b,z,iron} of c.cords) {
         const x=(a.x+b.x)*0.5, y=(a.y+b.y)*0.5;
         for (const p of [a,b]) {
+          if (iron) {
+            this.stick(p.x,p.y,11,x,y,z,[20,18,23],1,3);
+            const n=Math.ceil(Math.hypot(p.x-x,p.y-y)/4);
+            for (let i=0;i<n;i++) {
+              const t=i/n, end=(i+0.72)/n;
+              this.stick(p.x+(x-p.x)*t,p.y+(y-p.y)*t,12+(z-11)*t,
+                p.x+(x-p.x)*end,p.y+(y-p.y)*end,12+(z-11)*end,i%2?[126,128,123]:[205,198,173],0.88,1);
+            }
+            continue;
+          }
           this.stick(p.x,p.y,z+2,x,y,z,[34,23,15],1,2);
           this.stick(p.x,p.y,z+3,x,y,z+1,[204,172,107],0.88);
         }

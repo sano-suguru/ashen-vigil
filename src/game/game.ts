@@ -36,6 +36,7 @@ import { mechOf, type Mech } from './mechanisms';
 import { dropUnique } from './death';
 import { claim, Company, type Departure } from './passages/company';
 import { marshParty } from './passages/marsh';
+import { highParty } from './passages/high';
 import { farmParty } from './passages/farm';
 import { ORIGINS, type OriginId } from './origins';
 
@@ -243,7 +244,7 @@ export class Game {
       const group = this.spawnPack(i);
       if (this.sighting?.index === i && group.length === this.sighting.group.party.length+1) {
         const c = this.company = new Company(this,this.sighting,group);
-        c.rule = farmParty(this,c) ?? marshParty(this,c);
+        c.rule = farmParty(this,c) ?? marshParty(this,c) ?? highParty(this,c);
       }
     });
   }
@@ -482,6 +483,11 @@ export class Game {
       const stopped = crossWall(this, s, px, py);
       end ||= stopped;
       if (!end && this.relics.alchemy.catchShot(this, s)) { s.life = -1; gone = true; continue; }
+      if (!end && s.team==='foe' && this.company?.rule?.intercept) {
+        const into=this.company.rule.intercept(this,s);
+        if (into==='turned') continue;
+        if (into==='caught') { s.life=-1; gone=true; continue; }
+      }
       if (!end && reflectShot(this, s)) continue;
       if (!end && this.relics.dead.block(this, s)) { s.life = -1; gone = true; continue; }
       // 矢を止める物そのものが狙いの時も、当たった所の仕掛けを動かす。

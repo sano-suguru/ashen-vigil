@@ -29,11 +29,12 @@ export interface Action {
   crash?(g:Game, f:Foe): void;
   impact?(g:Game, f:Foe, s:Shape): void;
   loose?(g:Game, f:Foe): void;
+  intercept?(g:Game, shot:Shot): 'caught' | 'turned' | undefined;
 }
 
 export class Company {
   readonly marks: Trace[] = [];
-  readonly cords: { a:Point; b:Point; z:number }[] = [];
+  readonly cords: { a:Point; b:Point; z:number; iron?:boolean }[] = [];
   readonly dir: number;
   readonly traces: Trace[] = [];
   rule?: Action;
