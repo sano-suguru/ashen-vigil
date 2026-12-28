@@ -52,20 +52,36 @@ export class Flow {
       if (d !== at || d > max) continue;
       const x = k % GRID_W, y = (k / GRID_W) | 0;
       if (x < 1 || y < 1 || x > GRID_W - 2 || y > GRID_H - 2) continue;
-      for (let i = 0; i < 8; i++) {
+      // 平地の歩数でも近道にならない方角をまとめて省く。上位から DX・DY の順で調べる。
+      // 同じ手間のマスを積む順を変えると、更新の切れ目で敵の辿る道まで変わってしまう。
+      const east = k + 1, west = k - 1, north = k - GRID_W, south = k + GRID_W;
+      const straight = d + 5, diagonal = d + 7;
+      let open =
+        (Number(next[east] > straight) << 31) |
+        (Number(next[west] > straight) << 30) |
+        (Number(next[south] > straight) << 29) |
+        (Number(next[north] > straight) << 28) |
+        (Number(next[south + 1] > diagonal) << 27) |
+        (Number(next[north + 1] > diagonal) << 26) |
+        (Number(next[south - 1] > diagonal) << 25) |
+        (Number(next[north - 1] > diagonal) << 24);
+      while (open) {
+        const i = Math.clz32(open);
+        open ^= 0x80000000 >>> i;
         const j = k + DELTA[i];
-        let c = i < 4 ? 5 : 7;
-        // 壁や狭い道で増える分を調べる前に、空き地でも近道にならない方角を省く。
-        // 残りの処理量は取り出したマスで数えるので、一更新で決まる範囲は変わらない。
-        if (next[j] <= d+c) continue;
+        let cost = i < 4 ? straight : diagonal;
         const v = nav[j];
-        if (v !== FREE) { if ((v === WALLED || v === GATED) && walls) c += v === GATED ? 34 : 46; else continue; }
-        else if (i >= 4 && (nav[k + DX[i]] !== FREE || nav[k + DY[i] * GRID_W] !== FREE)) continue;
+        if (v !== FREE) {
+          if (!walls || (v !== WALLED && v !== GATED)) continue;
+          cost += v === GATED ? 34 : 46;
+        } else if (i >= 4 && (nav[k + DX[i]] !== FREE || nav[k + DY[i] * GRID_W] !== FREE)) continue;
         // 塞がりの脇は遠回りに数え、壁を擦らずに歩かせる。
-        if (nav[j + 1] !== FREE || nav[j - 1] !== FREE || nav[j + GRID_W] !== FREE || nav[j - GRID_W] !== FREE) c += 5;
-        if (i < 4) { const o = i < 2 ? GRID_W : 1; if ((nav[k + o] !== FREE || nav[j + o] !== FREE) && (nav[k - o] !== FREE || nav[j - o] !== FREE) && v === FREE) c += PINCH; }
-        const e = d + c;
-        if (e < next[j]) { next[j] = e; buckets[e % BUCKETS].push(j); left++; }
+        if (nav[j + 1] !== FREE || nav[j - 1] !== FREE || nav[j + GRID_W] !== FREE || nav[j - GRID_W] !== FREE) cost += 5;
+        if (i < 4 && v === FREE) {
+          const o = i < 2 ? GRID_W : 1;
+          if ((nav[k + o] !== FREE || nav[j + o] !== FREE) && (nav[k - o] !== FREE || nav[j - o] !== FREE)) cost += PINCH;
+        }
+        if (cost < next[j]) { next[j] = cost; buckets[cost % BUCKETS].push(j); left++; }
       }
     }
     this.at = at; this.left = left;
