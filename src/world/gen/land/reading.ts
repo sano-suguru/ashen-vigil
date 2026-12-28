@@ -4,8 +4,9 @@ import type { Zone } from '../../zone';
 
 // 足元が丸い物と踏み越えられる物は、幹や土台でなく枝張りや庇まで見る。
 const SHADE: Record<string, [number, number]> = {
-  tree: [29, 84], wayshrine: [20, 84], brazier: [16, 59], gibbet: [32, 110],
-  rubble: [14, 15], reeds: [9, 17], bush: [12, 19], boulder: [13, 29],
+  tree: [29, 84], wayshrine: [20, 84], brazier: [23, 55], gibbet: [32, 110],
+  rubble: [15, 13], reeds: [8, 17], bush: [10, 14], boulder: [10, 6],
+  arms: [7, 7], scrap: [7, 7], crate: [7, 7], pot: [5, 9], chest: [8, 11], relic: [12, 8], testimony: [24, 45],
 };
 
 function ledge(z: Zone, x: number, y: number) {
@@ -31,16 +32,23 @@ export function layOutNotes(z: Zone): void {
     if (s.kind !== 'note') continue;
     const start = z.near(s.x, s.y, 5, 40);
     const fixtures = [...z.spots.filter(p => p !== s), ...z.portals];
-    const pieces = z.pots.filter(p => Math.abs(p.x - s.x) < 130 && Math.abs(p.y - s.y) < 130);
-    const tall: { x: number; y: number; r: number; height: number }[] = [];
-    for (const list of [z.props, z.decor]) for (const p of list) {
-      if (p.hidden || p.kind === 'cliff' || Math.abs(p.x - s.x) > 290 || Math.abs(p.y - s.y) > 290) continue;
-      const size = SHADE[p.kind];
-      if (size) tall.push({ x: p.x, y: p.y, r: size[0], height: size[1] });
-      else {
-        const f = footprint(p.kind + ':' + p.variant);
-        if (f && f.height >= 16) tall.push({ x: p.x, y: p.y, r: f.reach, height: f.height });
-      }
+    const far = 152;
+    const pieces = z.pots.filter(p => Math.abs(p.x - s.x) < far + 26 && Math.abs(p.y - s.y) < far + 26);
+    const tall: { x: number; y: number; r: number; top: number }[] = [];
+    const shadeOf = (x: number, y: number, kind: string, v: number) => {
+      if (Math.abs(x - s.x) > far + 300 || Math.abs(y - s.y) > far + 300) return;
+      const size = SHADE[kind], f = size ? null : footprint(kind + ':' + v);
+      if (!size && !f) return;
+      // 横たえた遺体は膝より下に収まり衝突判定を持たないが、布が床を覆っている。
+      const r = f ? f.reach || Math.max(f.w, f.d) * f.s * 0.5 : size[0];
+      tall.push({ x, y, r, top: z.cliffs.lift(x, y) + (f ? f.height : size[1]) });
+    };
+    for (const list of [z.props, z.decor, z.pots]) for (const p of list) {
+      if (!p.hidden && !p.flat && p.kind !== 'cliff' && p.kind !== 'tuft') shadeOf(p.x, p.y, p.kind, p.variant);
+    }
+    // 仕掛けは開閉のどちらの姿でも隠さない。触れられない間だけ現れる蓋も含む。
+    for (const p of z.spots) if (p !== s) {
+      for (const look of [p.look, p.before, p.after, p.other]) if (look) shadeOf(p.x, p.y, look[0], look[1]);
     }
     const c = Math.cos(CAM_BASE), sn = Math.sin(CAM_BASE);
     let least = Infinity, bx = s.x, by = s.y;
@@ -57,21 +65,24 @@ export function layOutNotes(z: Zone): void {
         if (dd <= 5) return false;
         tight = true;
       }
+      const h = z.cliffs.lift(x, y);
       let shade = 0;
       for (const p of tall) {
         const dx = p.x - x, dy = p.y - y, inFront = sn * dx + c * dy;
-        if (inFront <= 0) continue;
-        const cover = Math.min(p.r + 12 - Math.abs(c * dx - sn * dy), p.height - inFront * 0.5);
-        shade = Math.max(shade, cover);
+        const side = Math.abs(c * dx - sn * dy);
+        if (side >= p.r + 22) continue;
+        // 床置きの物同士を離す。背の高い物は、その先端が手記の手前の縁に届くかも見る。
+        if (Math.abs(inFront) < p.r + 16) shade = Math.max(shade, p.r + 16 - Math.hypot(dx, dy));
+        if (inFront > 0) shade = Math.max(shade, Math.min(p.r + 22 - side, p.top - h + 13 - inFront * 0.5));
       }
-      let score = Math.max(0, shade) + n * 0.1 + (tight ? 100 : 0);
+      let score = shade + n * 0.1 + (tight ? 100 : 0);
       if (score >= least) return false;
       const rise = ledge(z, x, y);
       score += rise;
       if (score < least) { least = score; bx = x; by = y; }
       return !tight && !shade && !rise;
     };
-    z.near(s.x, s.y, 7, 96, consider);
+    z.near(s.x, s.y, 7, far, consider);
     s.x = bx; s.y = by;
   }
 }

@@ -68,8 +68,12 @@ export const FARMS: Record<string, Plan> = {
     rooms: { in: [2060, 640, 160], a: [2080, 1180, 211, 810, 309], b: [1180, 1880, 168], c: [2090, 2030, 287], d: [3000, 1800, 199], y: [3300, 2450, 132], e: [1130, 2710, 167], z: [2110, 3080, 272] },
     links: [['in', 'a', 48], ['a', 'b', 38], ['a', 'c', 28], ['a', 'd', 38], ['c', 'b', 75], ['d', 'c', 42], ['d', 'y', 34], ['b', 'e', 36], ['e', 'z', 48], ['c', 'z', 66], ['y', 'z', 35]],
     bands: [['b', 0], ['d', 1], ['e', 3], ['c', 2]], notes: ['a', 'y'], coffers: [['e', 1], ['y', 2], ['c', 3, 'quiet']],
-    spare: ['a', 'c', 'z'], dark: 0.77,
+    spare: ['a', 'c', 'y', 'z'], dark: 0.77,
     set(s) {
+      // 赤毛の子を別に寄せた棚。立石を並べる墓穴の外に設ける。
+      s.set(f('skullcrates'), s.at('y', -54, -59), 0.21);
+      s.scatter(relic('bouquet'), s.at('y', -28, -28));
+      s.well(s.at('y', 29, 9), 118);
       s.rows('a', 'c', f('wargrave'), 2, 132, 224);
       s.rows('c', 'z', f('skullcrates'), 4, 104, 164);
       s.earth('c', G_GRAVE, 249); s.earth('z', G_BATTLE, 171);

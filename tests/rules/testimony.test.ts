@@ -122,3 +122,34 @@ test.each(['valley-diggers', 'valley-wing', 'tower-lock', 'tower-stars', 'tower-
   expect(bare).toBeGreaterThan(100);
   expect(rim).toBeGreaterThan(0);
 });
+
+test.each([
+  ['swordsdeep', 'wd-hole', 'crawl', 9377], ['swordsdeep', 'wd-price', 'slit', 6],
+  ['cryptmid', 'cryptmid-b', 'protest', 9377], ['manormid', 'manormid-b', 'serve', 9377],
+] as const)('仕掛けが開いても閉じても手記の中央を覆わない %s・%s', (id, name, blocker, seed) => {
+  const z = buildZone(id, seed);
+  const q = z.spots.find(s => s.data === name)!, door = z.spots.find(s => s.id === blocker)!;
+  expect(door.look).toBeDefined();
+  const dx = door.x - q.x, dy = door.y - q.y;
+  const side = Math.abs(dx * Math.cos(CAM_BASE) - dy * Math.sin(CAM_BASE));
+  const front = dx * Math.sin(CAM_BASE) + dy * Math.cos(CAM_BASE);
+  for (const look of [door.look, door.before, door.after, door.other]) if (look) {
+    const f = footprint(look[0] + ':' + look[1])!;
+    expect(f).toBeTruthy();
+    if (front > 0 && front * 0.5 < f.height) expect(side, look[0]).toBeGreaterThan(f.reach);
+  }
+});
+
+test('発掘の日誌は手前の崖上の木から外す。木の根元と紙は同じ高さにない', () => {
+  const z = buildZone('valley', 42), q = z.spots.find(s => s.data === 'valley-diggers')!;
+  const h = z.cliffs.lift(q.x, q.y);
+  const trees = z.props.filter(p => p.kind === 'tree' && !p.hidden && z.cliffs.lift(p.x, p.y) > h + 30);
+  expect(trees.length).toBeGreaterThan(0);
+  for (const p of trees) {
+    const dx = p.x - q.x, dy = p.y - q.y;
+    const front = dx * Math.sin(CAM_BASE) + dy * Math.cos(CAM_BASE);
+    if (front > 0 && front * 0.5 < z.cliffs.lift(p.x, p.y) - h + 60) {
+      expect(Math.abs(dx * Math.cos(CAM_BASE) - dy * Math.sin(CAM_BASE))).toBeGreaterThan(19);
+    }
+  }
+});

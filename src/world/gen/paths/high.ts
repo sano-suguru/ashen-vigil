@@ -27,7 +27,7 @@ export const CRAGS: Record<string, Plan> = {
   windgraves: {
     rooms: { in: [2050, 3540, 214], a: [2160, 2950, 171], b: [1330, 2760, 149], c: [2040, 1950, 251, 1350, 447, 0.4], d: [1110, 1370, 168], e: [2870, 2060, 147], y: [3190, 1530, 120], z: [2430, 880, 241] },
     links: [['in', 'a', 45], ['a', 'b', 72], ['b', 'c', 34], ['b', 'd', 32], ['a', 'c', 58], ['c', 'e', 69], ['e', 'y', 35], ['c', 'z', 64], ['d', 'z', 32]],
-    bands: [['b', 3], ['d', 1], ['c', 2, 1], ['e', 0]], notes: ['a', 'd'], coffers: [['y', 3], ['b', 1], ['d', 1], ['z', 2]], spare: ['a', 'c', 'd', 'z', 'y'],
+    bands: [['b', 3], ['d', 1], ['c', 2, 1], ['e', 0]], notes: ['a', s => s.at('d', 57, 29)], coffers: [['y', 3], ['b', 1], ['d', 1], ['z', 2]], spare: ['a', 'c', 'd', 'z', 'y'],
     set(s) {
       s.earth('c', G_BATTLE, 381);
       s.rows('c', 'd', h('windpoles'), 4, 143, 153);
@@ -39,7 +39,7 @@ export const CRAGS: Record<string, Plan> = {
       s.set(f('shields'), s.at('y', 0, -57)); s.scatter(relic('bouquet'), s.at('d', 36, -40));
       s.mark('lee', s.at('c', 62, -32));
       s.set(remnant('folded'), s.at('c', -52, -48), -0.25);
-      s.set(remnant('folded'), s.across('d', 'c', -51, 32), 0.25);
+      s.set(remnant('folded'), s.at('d', -43, 41), 0.25);
       s.set(h('windwall'), s.at('c', 62, -78));
     },
   },

@@ -79,8 +79,8 @@ export function bywaySite(o: Byway): SiteDef {
         b.pack(id, o.foes[i], { k0: 0.13, k1: 0.65, rank, guard: key ? o.id + '/' + key : undefined });
       }
       for (const [id, tier, when] of plan.coffers) b.chest(id, tier, { when });
-      b.note(plan.notes[0], o.note);
-      if (o.note2) b.note(plan.notes[1] ?? 'z', o.note2);
+      scene.note(plan.notes[0], o.note);
+      if (o.note2) scene.note(plan.notes[1] ?? 'z', o.note2);
       if (plan.seal) b.shutGate(plan.seal, 'z', 'barricade', 0.5, 0, 64);
       const s = b.stage(plan.holder ?? 'z');
       b.pack({ x: s.x, y: s.y }, o.last, down ? { boss: o.owner, r: 4 } : { rank: 2, r: Math.min(76, s.r * 0.39), name: o.owner, guard, wake: plan.wake });

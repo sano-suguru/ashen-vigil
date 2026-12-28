@@ -246,8 +246,10 @@ export const STAIRS: Record<string, Plan> = {
     rooms: { in: [3440, 700, 162], a: [2860, 1090, 181], b: [2140, 1080, 200, 880, 366], c: [1450, 1760, 247, 744, 449], d: [2720, 1980, 172], e: [1990, 2630, 190, 782, 379], f: [890, 2510, 161], y: [720, 1190, 135], z: [2830, 3080, 242] },
     links: [['in', 'a', 49], ['a', 'b', 70, 0], ['b', 'c', 55], ['b', 'y', 36], ['y', 'f', 38], ['f', 'e', 43], ['f', 'c', 29], ['c', 'e', 60], ['c', 'd', 68], ['d', 'e', 43], ['e', 'z', 48, 0.02]],
     bands: [['b', 0], ['d', 1], ['f', 2]], notes: ['a', 'y'], coffers: [['d', 1], ['y', 2], ['z', 3]],
-    stair: 'ticket', holder: 'd', wake: 'protest', dark: 0.73, spare: ['a', 'b', 'c', 'e', 'z'],
+    stair: 'ticket', holder: 'd', wake: 'protest', dark: 0.73, spare: ['a', 'b', 'c', 'e', 'y', 'z'],
     set(s) {
+      // 控えをしまう部屋だけ棺の列から外し、札と帳簿を見比べられるようにする。
+      s.set(c('ledgers'), s.at('y', -71, -51), -0.14);
       s.rows('b', 'a', c('queue'), 4, 168, 143);
       s.rows('c', 'd', c('slates'), 3, 160, 167);
       s.action('draw', 'c', '箱から札を一枚引く', c('lotbox'), { unless: 'protest', after: true });

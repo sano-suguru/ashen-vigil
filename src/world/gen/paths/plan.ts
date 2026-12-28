@@ -23,6 +23,8 @@ export const relic = (k: keyof typeof RELICS): ObjectAt => ['relic', RELICS[k]];
 export type Room = readonly [x: number, y: number, radius: number, width?: number, depth?: number, direction?: number];
 type Band = readonly [room: string, group: number, rank?: number, guard?: string];
 
+type Reading = string | ((s: Scene) => Pt);
+
 export interface Plan {
   rooms: Readonly<Record<string, Room>>;
   links: SiteDef['links'];
@@ -30,7 +32,8 @@ export interface Plan {
   bands: readonly Band[];
   /** 櫃を見つける場所。怪しい物を動かした後だけ見える物もある。 */
   coffers: readonly (readonly [where: string, tier: 1 | 2 | 3, when?: string])[];
-  notes: readonly [string, string?];
+  /** 部屋の一角、または墓標の列の空席など決まった位置を持つ読み物。 */
+  notes: readonly [Reading, Reading?];
   /** わざわざ道を塞ぐのは、何かを閉じ込めた所だけ。 */
   seal?: string;
   /** 下への階段。倒す相手がいない場合は通行に必要な印か、初めから開通なら空文字。 */
@@ -55,6 +58,9 @@ export function cut(b: Build, plan: Plan, id: string): boolean {
 
 export class Scene {
   constructor(readonly b: Build, readonly o: { foes: readonly (readonly string[])[] }) {}
+  note(place: Reading, id: string): void {
+    this.b.note(typeof place === 'string' ? place : place(this), id);
+  }
   at(id: string, x = 0, y = 0): Pt {
     const s = this.b.stage(id);
     return { x: s.x + x, y: s.y + y };

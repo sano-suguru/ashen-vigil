@@ -25,11 +25,12 @@ export function smallSite(o: Small): SiteDef {
     build(b) {
       threshold(b, o.id, 'in', 'a');
       for (const id of Object.keys(stages)) if (id !== 'in') b.empty(id);
-      plan.set(new Scene(b, o));
+      const scene = new Scene(b, o);
+      plan.set(scene);
       for (const [id, i, rank] of plan.bands) b.pack(id, o.foes[i], { k0: 0.06, k1: 0.63, rank });
       b.pack(plan.holder ?? 'e', o.last, { rank: 2, r: 71, wake: plan.wake });
       for (const [id, tier, when] of plan.coffers) b.chest(id, tier, { when });
-      b.note(plan.notes[0], o.note);
+      scene.note(plan.notes[0], o.note);
     },
   };
 }
