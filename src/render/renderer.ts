@@ -554,6 +554,18 @@ export class Renderer {
       if (!look) continue;
       const [m, lv, rot] = look, variant = m === 'chest' && used ? lv + 2 : lv;
       this.pushModel(out, m as ModelName, variant, s.x, s.y, rot, propScale(m, variant), 0, hk, false);
+      // 鋳場の鐘。取り付けた舌だけ揺らし、返せない間は徐々に振幅を落とす。
+      if (z.id === 'foundry' && s.id === 'strike') {
+        const t = g.tick - g.mechState.peal, left = g.mechState.silent;
+        const swing = left > 0 ? (0.18 + 0.71 * Math.exp(-t / 196)) * Math.min(1, left) * Math.sin(1.35 + t * 0.133) : 0;
+        const dx = 16 * Math.sin(swing), bottom = 23 - 18 * Math.cos(swing);
+        // 鐘口より奥へ。横へ振れた舌が青銅の手前を横切らないようにする。
+        out.push({ key: cam.flatY(s.x, s.y) - 0.15, draw: () => {
+          this.stick(s.x, s.y, 21, s.x + dx, s.y, bottom, [43, 30, 18], 1, 3.2);
+          this.stick(s.x + dx, s.y, bottom - 1, s.x + dx, s.y, bottom + 2, [61, 34, 20], 1, 6);
+          this.stick(s.x + dx - 1, s.y, bottom + 1, s.x + dx, s.y, bottom + 2, left > 0 ? [227, 120, 55] : [208, 164, 96], 1, 4.5);
+        } });
+      }
       if (used && s.kind === 'light' && m === 'pyre') out.push({ key: cam.flatY(s.x, s.y) + 0.2, draw: () => {
         for (const dx of [-9, 9, 0]) this.flame(s.x + dx, s.y + 5, dx ? 12 : 21, v.time + dx, dx ? 1.47 : 2.12);
       } });

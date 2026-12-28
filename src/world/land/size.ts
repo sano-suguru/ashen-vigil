@@ -34,6 +34,10 @@ const SIZE: Readonly<Record<string, Readonly<Record<number, number>>>> = {
     [M.waxChain]: 1.84, [M.melted]: 1.84,
     [M.brine]: 1.8, [M.dry]: 1.8, [M.valve]: 1.76, [M.sluiced]: 1.76,
     [M.eelpots]: 1.8, [M.reeds]: 1.8, [M.duckboard]: 2.1, [M.signpost]: 2, [M.mushlog]: 1.9, [M.bogstakes]: 2, [M.nets]: 2, [M.peat]: 1.9, [M.lamppole]: 2.1, [M.saltpan]: 1.8, [M.snare]: 2, [M.waxstump]: 1.7, [M.boatcoffin]: 2.1, [M.saltcasks]: 1.8 },
-  highset: { [H.cairn]: 2.1, [H.oresled]: 2, [H.winch]: 2.1, [H.bloomery]: 2.2, [H.bellmould]: 2.1, [H.windwall]: 2.1, [H.ramskulls]: 2.1, [H.pitprops]: 2, [H.oretub]: 1.7, [H.bellows]: 1.9, [H.ashcart]: 2, [H.urnsteps]: 1.9, [H.armillary]: 1.7, [H.lyejars]: 1.7, [H.giantbone]: 2.3 },
+  highset: {
+    [H.shoring]: 1.82, [H.fallen]: 1.82, [H.testBell]: 1.89, [H.clapper]: 1.88,
+    [H.bread]: 1.76, [H.eaten]: 1.76, [H.ration]: 1.76, [H.burnt]: 1.76,
+    [H.tomb]: 1.74, [H.waiting]: 1.74, [H.epitaph]: 1.74, [H.jar]: 1.79, [H.broken]: 1.79,
+    [H.cairn]: 2.1, [H.oresled]: 2, [H.winch]: 2.1, [H.bloomery]: 2.2, [H.bellmould]: 2.1, [H.windwall]: 2.1, [H.ramskulls]: 2.1, [H.pitprops]: 2, [H.oretub]: 1.7, [H.bellows]: 1.9, [H.ashcart]: 2, [H.urnsteps]: 1.9, [H.armillary]: 1.7, [H.lyejars]: 1.7, [H.giantbone]: 2.3 },
 };
 export const landSize = (kind: string, v: number): number => SIZE[kind]?.[v] ?? FULL;

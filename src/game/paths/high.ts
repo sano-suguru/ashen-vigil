@@ -1,7 +1,13 @@
+import { HIGHSET } from '../../world/land/highset';
 import type { Game } from '../game';
 import { openGate, type Mech } from '../mechanisms';
 import { circle, inShape, line, stagger, type Shape } from '../combat';
 import { at, cache, dist, done, fall, flag, forward, lure, mark, near, rouse, spot, angle, type Point } from './wayside';
+
+function closeTomb(g: Game) {
+  const p = spot(g, 'slate');
+  p.after = ['highset', HIGHSET.epitaph, p.look?.[2] ?? 0];
+}
 
 function taps(s: Shape, p: Point, r: number): boolean {
   return inShape(s, p.x, p.y, r);
@@ -17,12 +23,16 @@ function voiceLight(g: Game, n: number) {
 function giveWay(g: Game): void {
   if (g.mechState.giving || flag(g, 'open')) return;
   const p = spot(g, 'brace'), dest = mark(g, 'z'), d = angle(p, dest);
+  // 梁が軋む予兆の間はまだ立っている。崩落した瞬間に残骸に替える。
+  const fallen = p.after;
+  p.after = p.look;
   done(g, 'brace'); g.mechState.giving = 1;
   g.note('土留めが軋む。', 'warn');
   rouse(g, 'brace');
   g.fx({ k: 'wallhit', x: p.x, y: p.y });
   const q = forward(p, d, -91);
   fall(g, line(q.x, q.y, d, 316, 36), 1.34, 'crack', 'slam', 17, 'blunt', 276, () => {
+    p.after = fallen;
     openGate(g, true); rouse(g, 'breach');
     g.fx({ k: 'postfell', x: p.x, y: p.y, text: 'timber', r: 79 });
     g.note('落ちた土の向こうにも格子がある。', 'place');
@@ -54,7 +64,7 @@ function splash(g: Game, i: number): void {
 function peal(g: Game): void {
   const m = g.mechState;
   if (!flag(g, 'cast') || m.silent > 0) return;
-  m.silent = 13.3;
+  m.silent = 13.3; m.peal = g.tick;
   const p = mark(g, 'c');
   g.fx({ k: 'bell', ...p, r: 342 });
   for (const f of near(g, p, 426)) {
@@ -141,11 +151,11 @@ export const HEIGHTS: Record<string, Mech> = {
   },
   foundry: {
     use(g, s) {
-      if (s.id === 'tongue') g.note('重い。広間の型になら合いそうだ。', 'place');
+      if (s.id === 'tongue') g.note('重い。広間に吊るした鐘と、同じ刻印だ。', 'place');
       if (s.id === 'cast') g.fx({ k: 'wallhit', x: s.x, y: s.y });
       if (s.id === 'strike') {
-        if (g.mechState.silent > 0) g.note('鐘はまだ震えている。', 'info');
-        else peal(g);
+        if (g.mechState.silent > 0) { g.note('鐘はまだ震えている。', 'info'); return false; }
+        peal(g);
       }
     },
     blow(g, s) { if (flag(g, 'cast') && taps(s, mark(g, 'c'), 25)) peal(g); },
@@ -184,6 +194,7 @@ export const HEIGHTS: Record<string, Mech> = {
     wait(g, id) { return id === 'hail' && flag(g, 'voices') >= 3; },
   },
   masoncamp: {
+    enter(g) { if (flag(g, 'filled')) closeTomb(g); },
     // 墓石は一人分。刻んだ場で斃れた者を先に取るため、雑兵を離してから親方を連れ込む。
     use(g, s) {
       if (s.id !== 'slate') return;
@@ -200,10 +211,11 @@ export const HEIGHTS: Record<string, Mech> = {
       if (!flag(g, 'slate') || flag(g, 'filled') || f.noLoot) return;
       const p = mark(g, 'c');
       if (dist(p, f) > 154) return;
-      done(g, 'filled');
+      done(g, 'filled'); closeTomb(g);
       const b = g.bodies.find(q => q.id === f.id);
       if (b) g.takeCorpse(b);
-      if (g.zone.packs[f.pack - 1]?.name) {
+      // 親方と一緒に来た骸骨の pack にも同じ名が付く。本人の銘で見分ける。
+      if (f.name && f.name === g.zone.packs[f.pack - 1]?.name) {
         cache(g, p, 'epitaph', ['rubble', 'wallop', 'anchored', 'piledriver']);
         g.note('石に親方の名が残った。日付は空白。', 'place');
       } else {

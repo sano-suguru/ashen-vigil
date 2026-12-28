@@ -6,6 +6,7 @@ import { spotLook, spotShown, useSpot } from '../../src/game/spots';
 import { mechOf } from '../../src/game/mechanisms';
 import { at, dist, flag, mark, spot } from '../../src/game/paths/wayside';
 import { CITYSET, LINEN_FRAMES, LINEN_START } from '../../src/world/land/cityset';
+import { HIGHSET } from '../../src/world/land/highset';
 import { MARSHSET } from '../../src/world/land/marshset';
 import { FIELDSET } from '../../src/world/land/fieldset';
 import { REMNANT } from '../../src/world/land/remnantset';
@@ -382,8 +383,11 @@ test('坑夫の牢は支柱を手で引くか、離れて武器を当てて抜�
     if (manual) tap(g, 'brace');
     else strike(g, circle(p.x, p.y, 6), { dmg: 4, type: 'pierce', far: true });
     expect(flag(g, 'open')).toBe(0);
-    run(g, 85);
+    run(g, 76); expect(spotLook(g, p)?.[1]).toBe(HIGHSET.shoring);
+    run(g, 9); expect(spotLook(g, p)?.[1]).toBe(HIGHSET.fallen);
     expect(flag(g, 'open')).toBe(1);
+    g.enter('home'); g.enter('gaol');
+    expect(spotLook(g, spot(g, 'brace'))?.[1]).toBe(HIGHSET.fallen);
     expect(g.zone.free(mark(g, 'bossgate').x, mark(g, 'bossgate').y)).toBe(true);
   }
 });
@@ -416,6 +420,7 @@ test('灰汁は炎を消して敵の鎧を緩める。先に割った後から�
       strike(g, circle(p.x, p.y, 12), { dmg: 12, type: 'fire' });
       run(g, 54);
     }
+    expect(spotLook(g, p)?.[1]).toBe(HIGHSET.broken);
     expect(f.cds.shatter).toBeGreaterThan(0); expect(flag(g, 'gift:alkali')).toBe(1);
     expect(g.patches.some(q => q.kind === 'fire')).toBe(false);
   }
@@ -431,12 +436,21 @@ test('灰の村では転がると梁から敵が来る。立ち止まれば取�
 
 test('鋳場の鐘は舌を戻して打つと飛来弾を返す。響く間は打ち直せない', () => {
   const g = enter('foundry'); g.foes = [];
-  tap(g, 'tongue'); tap(g, 'cast');
+  const bell = () => ['cast', 'strike'].filter(id => spotLook(g, spot(g, id))?.[1] === HIGHSET.testBell);
+  expect(bell()).toEqual(['cast']);
+  tap(g, 'tongue'); expect(bell()).toEqual(['cast']);
+  tap(g, 'cast'); expect(bell()).toEqual(['strike']);
   const f = foe(g, 'archer', 88), c = here(g, 'c');
   g.foeShot(f, Math.PI, 190, 14, 'pierce', 'arrow');
   strike(g, circle(c.x, c.y, 23), { type: 'cut', dmg: 19 });
   expect(g.shots[0].team).toBe('hero'); expect(g.shots[0].vx).toBeGreaterThan(0);
+  g.takeFx();
   g.foeShot(f, Math.PI, 190, 14, 'pierce', 'arrow'); tap(g, 'strike'); expect(g.shots[1].team).toBe('foe');
+  expect(g.takeFx().some(e => e.k === 'bell' || e.k === 'mech')).toBe(false);
+  expect(goal(g)).toContain('鐘を打てるまで');
+  g.shots = []; g.foes = []; run(g, 804);
+  expect(goal(g)).not.toContain('鐘を打てるまで');
+  tap(g, 'strike'); expect(g.takeFx().some(e => e.k === 'bell')).toBe(true);
 });
 
 test('竈はパンを焼くか名簿を焼くかが残る。補給を選べば襲われない', () => {
@@ -447,6 +461,8 @@ test('竈はパンを焼くか名簿を焼くかが残る。補給を選べば�
     expect(!!guard(g)).toBe(id === 'smoke');
     g.enter('home'); g.enter('ovenhouse');
     expect(hidden(g, 'bread') && hidden(g, 'smoke')).toBe(true);
+    expect(spotLook(g, spot(g, 'bread'))?.[1]).toBe(id === 'bread' ? HIGHSET.eaten : HIGHSET.bread);
+    expect(spotLook(g, spot(g, 'smoke'))?.[1]).toBe(id === 'smoke' ? HIGHSET.burnt : HIGHSET.ration);
   }
 });
 
@@ -468,14 +484,19 @@ test('坑道の三つの返事で鉱石が見える。もう一度答えると�
 });
 
 test('石工の墓碑には最初の一人だけを納め、親方を連れ込んだ時だけ逸品になる', () => {
-  for (const rank of [0, 2]) {
+  for (const rank of [0, 1, 2]) {
     const g = enter('masoncamp'); tap(g, 'slate');
-    const f = rank ? guard(g)! : foe(g, 'armor', 40, 0);
+    expect(spotLook(g, spot(g, 'slate'))?.[1]).toBe(HIGHSET.waiting);
+    const master = guard(g)!;
+    const f = rank === 2 ? master : rank === 1 ? g.foes.find(q => q.pack === master.pack && q.kind === 'skeleton')! : foe(g, 'armor', 40, 0);
     f.x = g.hero.x + 40; f.y = g.hero.y; f.traits = [];
-    expect(f.kind).toBe('armor');
+    expect(f.kind).toBe(rank === 1 ? 'skeleton' : 'armor');
     kill(g, f, { dmg: 5, type: 'cut' }, 0); run(g, 5);
     expect(flag(g, 'filled')).toBe(1);
     expect(!!flag(g, 'gift:epitaph')).toBe(rank === 2);
+    expect(spotLook(g, spot(g, 'slate'))?.[1]).toBe(HIGHSET.epitaph);
+    g.enter('home'); g.enter('masoncamp');
+    expect(spotLook(g, spot(g, 'slate'))?.[1]).toBe(HIGHSET.epitaph);
   }
 });
 

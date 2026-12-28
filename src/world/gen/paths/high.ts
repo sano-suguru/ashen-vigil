@@ -18,7 +18,8 @@ export const CRAGS: Record<string, Plan> = {
       s.rows('d', 'e', h('pitprops'), 5, 157, 124);
       s.earth('z', G_ROCK);
       s.well(s.at('z'), 284); s.light(s.at('c', -104, 51), 196, [0.74, 0.56, 0.27], 48);
-      s.action('brace', s.across('c', 'z', 275), '割れた支柱を引き倒す', h('pitprops'));
+      s.well(s.across('c', 'z', 264, -28), 121);
+      s.action('brace', s.across('c', 'z', 275), '割れた支柱を引き倒す', h('shoring'), { after: h('fallen'), r: 42, dir: s.b.dir('c', 'z') + Math.PI / 2 });
       s.wake('d', 'brace', 0); s.wake('z', 'breach', 1);
       for (const k of [-1, 1]) s.set(h('pitframe'), s.at('z', k * 143, 56));
     },
@@ -52,7 +53,7 @@ export const CRAGS: Record<string, Plan> = {
       s.set(h('bellows'), s.at('c', -115, 128));
       s.rows('y', 'b', f('tun'), 2, 106, 86);
       s.light(s.at('c', 114, 116), 303, [1, 0.38, 0.19]); s.well(s.at('e'), 149);
-      for (const [i, p] of [s.at('c', -130, -104), s.at('c', 103, -89), s.at('e', -12, 0)].entries()) s.action('pot-' + i, p, '灰汁の壺を傾ける', h('lyejars'));
+      for (const [i, p] of [s.at('c', -130, -104), s.at('c', 103, -89), s.at('e', -12, 0)].entries()) s.action('pot-' + i, p, '灰汁の甕を割る', h('jar'), { after: h('broken'), r: 37 });
     },
   },
   ashvillage: {
@@ -86,9 +87,10 @@ export const CRAGS: Record<string, Plan> = {
         s.light(s.at(id, -6, -196), 261, [1, 0.45, 0.15]);
       }
       s.well(s.at('c'), 328);
-      s.action('tongue', 'y', '磨かれた鐘舌を抜き取る', ['relic', 6]);
-      s.action('cast', 'c', '鐘に舌を掛ける', h('bellmould'), { when: 'tongue' });
-      s.action('strike', 'c', '鐘を打ち、音を足止めに使う', h('bellmould'), { when: 'cast', again: true });
+      s.action('tongue', 'y', '磨かれた鐘の舌を取る', h('clapper'), { r: 38 });
+      s.light(s.at('y', 11, 16), 133, [1, 0.73, 0.42], 68);
+      s.action('cast', 'c', '鐘に舌を掛ける', h('testBell'), { when: 'tongue', before: true, r: 50 });
+      s.action('strike', 'c', '鐘を打って矢を返す', h('testBell'), { when: 'cast', again: true, r: 50 });
       s.rows('z', 'e', h('slabpillar'), 3, 123, 141); s.earth('z', G_RUIN);
       for (let i = -4; i <= 4; i++) s.scatter(relic('spear'), s.at('y', i * 20, -51), 0);
     },
@@ -103,8 +105,8 @@ export const CRAGS: Record<string, Plan> = {
       s.light(s.at('c', -29, -65), 243, [1, 0.58, 0.24]);
       s.set(remnant('lasts'), s.at('c', 52, -101));
       s.rows('c', 'a', f('sheaves'), 3, 90, 141);
-      s.action('bread', s.at('c', -84, -8), '熾火でパンを焼く　薬を補う', relic('sack'), { unless: 'smoke' });
-      s.action('smoke', s.at('c', 60, -27), '人名簿を火にくべる', ['noticeboard', 0], { unless: 'bread' });
+      s.action('bread', s.at('c', -84, -8), 'パンを焼き薬を補う　残り火は一度きり', h('bread'), { unless: 'smoke', after: h('eaten'), other: true, r: 43 });
+      s.action('smoke', s.at('c', 60, -27), '配給簿をくべる　残り火は一度きり', h('ration'), { unless: 'bread', after: h('burnt'), other: true, r: 43 });
       s.set(h('ashcart'), s.at('z', -104, 35)); s.set(h('burntgate'), s.at('z', 73, -93));
       s.set(h('minehouse'), s.at('b', 0, -135));
     },
@@ -137,7 +139,7 @@ export const CRAGS: Record<string, Plan> = {
       s.earth('c', G_GRAVE);
       s.scatter(tally('SUPPER'), s.at('c', 92, 40));
       s.set(h('statue'), s.at('b', 67, 67));
-      s.action('slate', 'c', '日付のない石に名を刻む', ['gravestone', 2]);
+      s.action('slate', 'c', '日付のない石に名を刻む', h('tomb'), { after: h('waiting'), r: 43 });
     },
   },
 };
