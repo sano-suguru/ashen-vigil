@@ -29,11 +29,11 @@ import { FOES, OMENS } from './foes';
 import { Flow } from './flow';
 import { SKILLS, type Params, type Tag } from './skills';
 import { familyOf, makeItem, materialsOf, plain, slotFor, SLOTS } from './gear';
-import { xpNeed, LEVEL_CAP, HARDNESS, DEPTH, foeDmg } from './scale';
+import { xpNeed, LEVEL_CAP, HARDNESS, DEPTH, depthFactor, foeDmg } from './scale';
 import { DAY_LEN, DUSK, HORDE_AT, MIDNIGHT, RECALL_TIME, reached, darkness } from './clock';
 import { updateBase, paintStruct, rescale, BUILD_REACH } from './base';
 import { planHorde, pressed, resolveAway, startHorde, updateHorde, type DefenseRecord, type Horde, type HordePlan } from './hordes';
-import { buildZone, WORLD, LANDS } from './places';
+import { buildZone, WORLD, LANDS, levelFor } from './places';
 import { useSpot, usablePortal, onZoneEnter, rewardHorde, onBossDead, spotShown } from './spots';
 import { mechOf, type Mech } from './mechanisms';
 import { dropUnique } from './death';
@@ -291,7 +291,7 @@ export class Game {
     return out;
   }
   /** 区画の強さ。クリア後の深い夜では、どこも主人公に合わせて強くなる。 */
-  zoneLevel(): number { const z = this.zone; return this.depth > 0 ? Math.max(z.level, this.level) : z.cap ? Math.max(z.level, Math.min(z.cap, this.level)) : z.level; }
+  zoneLevel(): number { return levelFor(this.zone, this.level, this.depth); }
   landLevel(): number { const n = this.land().horde; return this.depth ? Math.max(n, this.level) : n; }
   /** 主を倒したのに、まだ大群を退けておらず、先の道が開いていない土地の次。なければ null。 */
   nextLand(): (typeof LANDS)[number] | null { for (let i = 0; i < LANDS.length - 1; i++) if (this.flags[`slain:${LANDS[i].lord}`] && !this.flags[`land:${LANDS[i + 1].id}`]) return LANDS[i + 1]; return null; }
@@ -992,7 +992,7 @@ export class Game {
   }
   /** 地から起き上がらせる。呼ばれた者は経験も物も持たない（呼ばせ続ける稼ぎを作らない）。 */
   rise(kind: string, x: number, y: number, level: number, by?: Foe, quick = false): Foe {
-    const p = this.zone.near(x, y, 5), f = makeFoe(this, kind, p.x, p.y, level - this.depth * DEPTH.level, { ...(by?.horde ? { horde: true } : {}) });
+    const p = this.zone.near(x, y, 5), f = makeFoe(this, kind, p.x, p.y, level, { ...(by?.horde ? { horde: true } : {}) });
     f.state = 'rise'; f.stateT = quick ? 0.8 : 1.1; f.pose = 'emerge'; f.poseDur = f.stateT; f.immune = 0;
     if (by) { f.pack = by.pack; f.noLoot = true; }
     if ((this.horde ? this.foes.length : this.inBattle()) >= FOE_CAP) return f;
@@ -1034,7 +1034,7 @@ export class Game {
 
   // ───── 得る物
 
-  luck(): number { return this.stats.luck / 100 + HARDNESS[this.hard].luck + this.depth * DEPTH.luck; }
+  luck(): number { return this.stats.luck / 100 + HARDNESS[this.hard].luck + depthFactor(this.depth) * DEPTH.luck; }
   gainXp(n: number): void {
     if (this.level >= LEVEL_CAP) return;
     // 弱い区画では、経験が少しずつ減る（同じ場所を回るより、先へ進む方が早い）。

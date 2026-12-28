@@ -144,13 +144,20 @@ export const BOSS_TAINT: Record<string, string> = {
   turnkey: 'weight', undersong: 'voices', ferryman: 'cold', broodmother: 'hunger', foreman: 'weight', fallenstar: 'fever', nurse: 'grudge', nameless: 'voices',
   ropewife: 'root', swordchild: 'grudge', pierman: 'weight', wickman: 'fever', heartward: 'hunger',
 };
+// 同じ主を弔うたびに増分が減る。遺体の前で選ぶときにも実際の値を見せる。
+export function nextRite(g: Game, id: string): [StatKey, number] {
+  const n = (g.flags[`rite:${id}`] ?? 0) + 1, [stat, v] = RITE[id];
+  return [stat, Math.round((v * 10) / n ** 2) / 10];
+}
 /** 亡骸を弔う：消えない小さな力と、その者がもう大群に加わらない安心。宿せる力は失う。 */
 export function buryBoss(g: Game, id: string): void {
   if (g.flags[`done:${id}`]) return;
   g.flags[`done:${id}`] = 1; g.flags[`buried:${id}`] = 1; g.flags.buried = (g.flags.buried ?? 0) + 1;
-  // 深い夜で同じ主を何度も弔える。二度目からは減らし、際限なく積み上がらないようにする。
-  const n = g.flags[`rite:${id}`] = (g.flags[`rite:${id}`] ?? 0) + 1, [stat, v] = RITE[id];
-  g.rites.push([stat, Math.round((v * 10) / n ** 2) / 10]); g.refresh();
+  const rite = nextRite(g, id), key = `rite:${id}`;
+  if (rite[1] > 0) {
+    g.flags[key] = (g.flags[key] ?? 0) + 1;
+    g.rites.push(rite); g.refresh();
+  }
   g.fx({ k: 'bury', x: g.hero.x, y: g.hero.y, text: id });
   settled(g, id);
 }
@@ -173,7 +180,11 @@ export function bindBoss(g: Game, id: string): void {
 /** 結末を選んだ後の「深い夜」：主と群れと仕掛けが戻り、どこも強くなる。身につけた物・本拠地・開いた土地は残る。 */
 export function deepen(g: Game): void {
   g.depth++;
-  for (const k of Object.keys(g.flags)) if (/^(slain|done|buried|bound|won|site|horde|lord):/.test(k) || (k.includes('/') && !k.startsWith('home/'))) delete g.flags[k];
+  for (const k of Object.keys(g.flags)) {
+    // 夜に倒した相手をもう一度探させない。知らせにまだ戻っていなくても報酬を受け取れる。
+    if (k.startsWith('won:hunt/') || k.startsWith('met:hunt/')) continue;
+    if (/^(slain|done|buried|bound|won|site|horde|lord):/.test(k) || (k.includes('/') && !k.startsWith('home/'))) delete g.flags[k];
+  }
   g.cleared = {}; g.named = {}; g.enter('home'); g.schedule(2);
 }
 /** 名のある敵の亡骸。弔えば経験と残滓、宿せば穢れが一つ。 */

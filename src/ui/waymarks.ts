@@ -36,7 +36,7 @@ export function waymarks(g: Game, map: MapView) {
   let current: HTMLButtonElement | null = null;
   for (const row of roads) {
     const { portal: p, x, y } = row, site = WORLD[p.to];
-    const lv = g.depth ? Math.max(g.level, site.level) : levelFor(site, g.level);
+    const lv = levelFor(site, g.level, g.depth);
     const stop = usablePortal(g, p);
     const first = !g.flags['seen:' + p.to];
     const status = first ? '未踏' : g.flags['site:' + p.to] ? '主は眠った' : '';

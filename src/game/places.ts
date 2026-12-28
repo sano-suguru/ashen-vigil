@@ -23,7 +23,7 @@ const hash = (s: string): number => { let h = 2166136261; for (let i = 0; i < s.
 const CAP = 4;
 const keepUp = (d: SiteDef): SiteDef => ({ ...d, cap: d.cap ?? d.level + CAP });
 /** 段階 l の者が入った時の、場所の強さ。 */
-export const levelFor = (p: { level: number; cap: number }, l: number): number => Math.max(p.level, Math.min(p.cap, l));
+export const levelFor = (p: { level: number; cap: number }, l: number, depth = 0): number => Math.max(p.level, depth ? l : Math.min(p.cap, l));
 const site = (d: SiteDef): [string, Place] => [d.id, { name: d.name, land: d.land, level: d.level, cap: d.cap ?? d.level, build: (seed) => buildSite(d, seed) }];
 export const WORLD: Record<string, Place> = {
   home: { name: '聖堂', land: 'home', level: 1, cap: 1, build: buildHome },

@@ -9,7 +9,7 @@ import { hypot } from '../core/math';
 import type { Game } from './game';
 import type { Ally, Foe, Hit, Structure, Wound } from './types';
 import { FOES } from './foes';
-import { armorCut, foeHp, drainK, HARDNESS, DEPTH } from './scale';
+import { armorCut, foeHp, drainK, HARDNESS, DEPTH, depthFactor } from './scale';
 import { onHeroHit, onHeroKill, onHeroHurt } from './triggers';
 import { foeDied } from './death';
 import { drink, escort } from './champions';
@@ -234,7 +234,7 @@ export function hurtHero(g: Game, raw: number, type: Wound, fx: number, fy: numb
   if (!o.dot && !g.parry && o.foe && g.company?.rule?.intercede && g.company.group.includes(o.foe) &&
     g.company.rule.intercede(g,o.foe))return true;
   const hard = HARDNESS[g.hard], lvl = o.foe?.level ?? g.zoneLevel();
-  let d = raw * hard.dmg * (1 + g.depth * DEPTH.dmg) * (1 + st.taken / 100);
+  let d = raw * hard.dmg * (1 + depthFactor(g.depth) * DEPTH.dmg) * (1 + st.taken / 100);
   const incoming = o.incoming ?? Math.atan2(fy - h.y, fx - h.x);
   const directed = !o.dot && (o.incoming !== undefined || fx !== h.x || fy !== h.y);
   if (directed && !g.parry && g.relics.retinue.shatter(g, incoming)) return true;

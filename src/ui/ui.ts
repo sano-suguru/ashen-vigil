@@ -32,8 +32,8 @@ import { skillReady } from '../game/hero';
 import { defenseClock, goal } from '../game/goals';
 import { WORLD, levelFor } from '../game/places';
 import { openHunts } from '../game/hunting';
-import { BOSS_TAINT, buryBoss, bindBoss, affordable, posts, RITE, settleNamed, talk, choose, type Said } from '../game/spots';
-import { fitsWish } from '../game/leads';
+import { BOSS_TAINT, buryBoss, bindBoss, affordable, posts, nextRite, settleNamed, talk, choose, type Said } from '../game/spots';
+import { fitsWish, huntClues } from '../game/leads';
 import { sought, study } from './search';
 import { refit } from './refit';
 import { familyMenu, bagPages, rack, details, replaced, returns, checkScrap, compareCopies } from './inventory';
@@ -747,7 +747,7 @@ export class Ui {
     box.append(sheet, el('div', 'scroll legend', el('h3', '', g.zone.name), el('div', '', goal(g, keyName(this.host.settings.keys.recall))), guide,
       btn(g.wish ? '◇ 探す品　' + sought(g.wish) : '細工の手掛かり', () => this.search(g, null), g.wish ? 'gold' : ''),
       el('div', 'legendkeys small', ...([['road', '道'], ['stair', '階段'], ['gate', '門'], ['post', '前哨'], ['chest', '櫃'], ['npc', '人'], ['boss', '主'], ['hunt', '頼まれた相手'], ['lost', '遺品'], ['spot', '触れられる物']] as const).map(([id, t]) => key(id, t))), ...requests(true), ...signs, ...requests(false), el('h3', '', g.zone.id === 'home' ? '防衛で見つかる細工' : 'この土地で見つけやすい細工'),
-      el('div', 'small', giftsOf(g.zone.id).filter(id => !VIRTUES[id].weapon || virtuesFor('weapon', undefined, g.family()).some(v => v.id === id)).map(id => VIRTUES[id].label).join('・')), el('h3', '', '歩いた所'), ...seen.map((id) => el('div', id === g.zone.id ? 'gold' : '', `${WORLD[id].name}${g.flags[`site:${id}`] ? '　主は眠った' : id === 'home' ? '' : `　レベル ${WORLD[id].level}`}`)), g.zone.id === 'home' ? null : btn('門へ帰る', () => { this.closePanel(); g.startRecall(); }, 'main')));
+      el('div', 'small', giftsOf(g.zone.id).filter(id => !VIRTUES[id].weapon || virtuesFor('weapon', undefined, g.family()).some(v => v.id === id)).map(id => VIRTUES[id].label).join('・')), el('h3', '', '歩いた所'), ...seen.map((id) => el('div', id === g.zone.id ? 'gold' : '', `${WORLD[id].name}${g.flags[`site:${id}`] ? '　主は眠った' : id === 'home' ? '' : `　レベル ${levelFor(WORLD[id], g.level, g.depth)}`}`)), g.zone.id === 'home' ? null : btn('門へ帰る', () => { this.closePanel(); g.startRecall(); }, 'main')));
   }
   private smith(): void {
     this.show('smith', '鍛冶場', (body) => {
@@ -856,11 +856,22 @@ export class Ui {
     });
   }
   private travel(): void {
-    this.show('small', '門', (body) => {
+    this.show('small', this.g!.depth ? `門　深い夜 ${this.g!.depth}` : '門', (body) => {
       const g = this.g!, to = posts(g).filter((p) => p !== g.zone.id);
       if (g.flags['slain:firstkeeper'] && g.zone.id === 'home') body.append(btn('棺を覗く', () => this.ending(), 'main'));
       if (g.zone.id !== 'home') body.append(btn('聖堂の門へ', () => { this.closePanel(); g.enter('home'); }, 'main'));
-      for (const p of to) if (WORLD[p]) body.append(btn([el('span', 'nm', WORLD[p].name, el('span', 'small', `レベル ${levelFor(WORLD[p], g.level)}`))], () => { this.closePanel(); g.enter(p, 'post'); }));
+      // 前哨が増えても見渡せるように、探す細工に手掛かりがある場所だけもう一段添える。
+      const stops = to.filter(p => WORLD[p]).map(p => ({ p, clues: huntClues(g, p) }));
+      stops.sort((a, b) => b.clues.length - a.clues.length);
+      for (const { p, clues } of stops) {
+        const w = WORLD[p], name = el('span', 'nm', w.name);
+        if (clues.length) {
+          const met = [...new Set(clues.map(q => BOSSES[q.kind]?.title ?? FOES[q.kind].name))];
+          name.append(el('span', 'gold small', '◇ 前に倒した相手　' + met.join('・')));
+        }
+        const level = el('span', 'small', `レベル ${levelFor(w, g.level, g.depth)}`);
+        body.append(btn([name, level], () => { this.closePanel(); g.enter(p, 'post'); }));
+      }
       if (!to.length) body.append(el('div', 'small', g.zone.id === 'home' ? '土地の前哨に灯をともすと、ここから行けるようになる。' : 'ほかに灯のともった前哨はない。'));
     });
   }
@@ -868,9 +879,11 @@ export class Ui {
     const g = this.g!, boss = a.id !== 'named', drop = g.drops.find((d) => String(d.id) === a.data);
     if (!boss && !drop) return;
     this.show('small remains', '', (body) => {
-      const t = boss ? TAINTS[BOSS_TAINT[a.id]] : null, r = boss ? RITE[a.id] : null;
+      const t = boss ? TAINTS[BOSS_TAINT[a.id]] : null, r = boss ? nextRite(g, a.id) : null;
+      const gift = !r ? '経験と残滓を得て、薬が満ちる'
+        : r[1] ? `${affixText(r[0], r[1])}（消えない）` : '力はもう増えない。大群には戻らない';
       body.append(el('p', 'pre', boss ? REMAINS[a.id] ?? `${BOSSES[a.id].title}は、もう動かない。` : 'もう動かない。まだ、少し温い。'),
-        btn(el('span', 'nm', '土に還す', el('span', 'small up', boss ? `${affixText(r![0], r![1])}（消えない）` : '経験と残滓を得て、薬が満ちる'), el('span', 'small down', boss ? 'この者の力は使えない' : '穢れは得られない')), () => { this.closePanel(); if (boss) buryBoss(g, a.id); else settleNamed(g, drop!.id, true); }),
+        btn(el('span', 'nm', '土に還す', el('span', 'small up', gift), el('span', 'small down', boss ? 'この者の力は使えない' : '穢れは得られない')), () => { this.closePanel(); if (boss) buryBoss(g, a.id); else settleNamed(g, drop!.id, true); }),
         btn(el('span', 'nm', '穢れを取る', ...(boss ? [el('span', 'small up', `「${t!.name}」：${t!.gain}`), el('span', 'small down', `${t!.loss}。この者は、いつか大群を率いて戻る`)] : [el('span', 'small up', '装備に宿せる穢れを一つ得る'), el('span', 'small down', '体力の半分を失う')])), () => { this.closePanel(); if (boss) bindBoss(g, a.id); else settleNamed(g, drop!.id, false); }),
         el('div', 'small', '閉じれば、後で決められる。'));
     });
