@@ -6,6 +6,8 @@ import { FIELDSET } from '../../src/world/land/fieldset';
 import { HIGHHOLD } from '../../src/world/land/highhold';
 import { buildZone } from '../../src/game/places';
 import { NOTES } from '../../src/game/story';
+import { model } from '../../src/render/stack';
+import { SNOW_STEPS } from '../../src/render/snow';
 import { mosaicWear } from '../../src/render/mosaic';
 import { TESTIMONIES, testimony } from '../../src/world/land/testimony';
 import { propScale } from '../../src/world/zone';
@@ -98,4 +100,24 @@ test.each([
     const f = footprint(p.kind + ':' + p.variant);
     if (f && along > 0 && along < 2 * (f.height - 10)) expect(Math.abs(Math.cos(a) * dx - Math.sin(a) * dy), p.kind + ':' + p.variant).toBeGreaterThan(f.reach);
   }
+});
+
+test.each(['valley-diggers', 'valley-wing', 'tower-lock', 'tower-stars', 'tower-wing'] as const)('真冬も手前に払った雪の内側で文字や星が消えない %s', key => {
+  const v = testimony(key)!.look[1];
+  const dry = model('testimony', v, false), winter = model('testimony', v, SNOW_STEPS);
+  let rim = 0, bare = 0;
+  for (let y = 0; y < dry.d; y++) for (let x = 0; x < dry.w; x++) {
+    for (let z = dry.h - 1; z >= 0; z--) {
+      const ground = dry.get(x, y, z);
+      if (!ground) continue;
+      const changed = ground !== winter.get(x, y, z);
+      if (x >= 8 && x <= 23 && y >= 7 && y <= 16) {
+        expect(changed, `${x},${y}`).toBe(false);
+        bare++;
+      } else if (changed) rim++;
+      break;
+    }
+  }
+  expect(bare).toBeGreaterThan(100);
+  expect(rim).toBeGreaterThan(0);
 });

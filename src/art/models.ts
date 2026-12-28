@@ -2671,7 +2671,7 @@ function foliage(m: VoxelModel, cx: number, cy: number, cz: number, rx: number, 
  * 冬：上を向いた面に雪を積もらせる（ところどころ地が覗く）。どの物にも、焼く前に掛ける（stack.ts）。
  * level は雪の深さ（0..1）で、浅いほど地の覗く所が多い。
  */
-export function snowCover(m: VoxelModel, seed: number, level = 1): void {
+export function snowCover(m: VoxelModel, seed: number, level = 1, brushed = false): void {
   for (let y = 0; y < m.d; y++)
     for (let x = 0; x < m.w; x++) {
       for (let z = m.h - 1; z >= 0; z--) {
@@ -2681,7 +2681,14 @@ export function snowCover(m: VoxelModel, seed: number, level = 1): void {
         const rgb = v & 0xffffff;
         if (rgb === C.ember || rgb === C.emberHot || rgb === C.forgeHot || rgb === C.forgeCore) break;
         // 風で吹き溜まる所と、吹き払われる所（一様に塗らない）。
-        if (hh(x, y, 0, seed) < 0.2 + (1 - level) * 0.55 + (vn(x, y, 0, 3, seed) - 0.5) * 0.3) break;
+        let bare = 0.2 + (1 - level) * 0.55 + (vn(x, y, 0, 3, seed) - 0.5) * 0.3;
+        if (brushed) {
+          // 帳面や星図では、誰かが手で払った帯を残す。板の端や脚には吹き溜まる。
+          const across = (x + 0.5) / m.w - 0.5;
+          const along = (y + 0.5) / m.d - 0.5 + across * (hh(0, 0, 0, seed) - 0.5) * 0.38;
+          bare += Math.max(0, 1.53 - 6.3 * across * across - 10.6 * along * along);
+        }
+        if (hh(x, y, 0, seed) < bare) break;
         const c = mix(0xd4d8dc, 0xb8c0cc, hh(x, y, z, seed + 1) * 0.6);
         // 雪を載せても板屋根の傾きは残す。
         m.put(x, y, z, m.shingleRoof && matOf(v) === MAT.shingle ? withMat(c, MAT.snowShingle) : c);
