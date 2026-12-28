@@ -1,5 +1,5 @@
 // 手記に残る物の材料。画面上の糊の照りや刃先は残し、木と地の明るさは周りの道具に揃える。
-import type { VoxelModel } from '../../render/voxel';
+import type { ColorFn, VoxelModel } from '../../render/voxel';
 import { BLUE, BRONZE, BURNT, CREAM, DARK, GREY, RED, RUST, SLATE, STRAW, VERDI, WOOD, col, grain } from './parts';
 
 export type Carve = (m: VoxelModel) => void;
@@ -36,7 +36,7 @@ export function ledger(m: VoxelModel, x: number, y: number, z: number, cover = g
 }
 
 /** 結び目を除いて太さの揃った輪。 */
-export function loop(m: VoxelModel, x: number, y: number, z: number, rx: number, ry = rx, paint = cord, width = 0.5) {
+export function loop(m: VoxelModel, x: number, y: number, z: number, rx: number, ry = rx, paint: ColorFn = cord, width = 0.5) {
   for (let i = 0; i < 32; i++) {
     const t = Math.PI / 16 * i, u = Math.PI / 16 * (i + 1);
     m.beam([x + Math.cos(t) * rx, y + Math.sin(t) * ry, z], [x + Math.cos(u) * rx, y + Math.sin(u) * ry, z], width, paint);
