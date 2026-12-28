@@ -2,7 +2,7 @@ import { test, expect } from 'vitest';
 import { WEAPONS } from '../../src/game/weapons';
 import { arena, learn, wear, run } from '../helpers/game';
 import { AIMS, choices, engrave, change, temper } from '../../src/game/craft';
-import { BASES, affixRange } from '../../src/game/gear';
+import { BASES, affixRange, affixText, shownDelta } from '../../src/game/gear';
 import { UNIQUES } from '../../src/game/uniques';
 import { VIRTUES } from '../../src/game/properties';
 import { baseStats, compareItems, matchingGear, plain, inspected, materialsOf, itemScore, itemTotals, makeItem, overlaps, samePattern, slotFor } from '../../src/game/gear';
@@ -79,6 +79,25 @@ test('装備の比較は基礎値と追加分を合算する。無くなる数�
   expect(after.get('armor')! - before.get('armor')!).toBeCloseTo(3);
   expect(after.get('armor')).toBeCloseTo(baseStats(b).find(([k]) => k === 'armor')![1] + 16);
   expect(itemTotals(a).get('crit')).toBe(4);
+});
+
+test('表示した二品の数値を引くと矢印の増減になる。攻撃力は四分の一、防具は合算した値の小数第一位まで', () => {
+  expect(affixText('wpn', 19.75)).toBe('攻撃力 19.75');
+  expect(shownDelta('wpn', 19, 19.75)).toBe(-0.75);
+  expect(shownDelta('armor', 40.392, 134.688)).toBe(-94.3);
+  expect(shownDelta('move', 12.6, 4)).toBe(8.6);
+  const g = arena();
+  for (const base of ['bow', 'mail', 'helm', 'gauntlets', 'boots']) {
+    let last = 0;
+    for (let level = 1; level <= 50; level++) {
+      const it = makeItem(g.rng, { base, level, rank: 2 });
+      const k = base === 'bow' ? 'wpn' : 'armor';
+      const v = itemTotals(it).get(k)!;
+      const text = (n: number) => Number(affixText(k, n).match(/\d+(?:\.\d+)?/)![0]);
+      expect(text(v) - text(last)).toBeCloseTo(shownDelta(k, v, last), 8);
+      last = v;
+    }
+  }
 });
 
 test('自動で選ぶ時にも未習得の技や既に働く細工を二重に評価しない', () => {

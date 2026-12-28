@@ -84,13 +84,23 @@ export const AFFIXES: readonly Affix[] = [
 const EXTRA: Partial<Record<StatKey, string>> = { melee: '近接ダメージ +{}%', shot: '飛び道具のダメージ +{}%', far: '罠と離れた一打のダメージ +{}%', sword: '剣と盾のダメージ +{}%', great: '両手武器のダメージ +{}%', spear: '槍のダメージ +{}%', mace: '鈍器のダメージ +{}%', bow: '弓のダメージ +{}%', rite: '杖のダメージ +{}%', prayer: '祈りのダメージ +{}%', flask: '薬の数 +{}', poise: 'のけぞりにくさ +{}%', dodge: '続けて回避できる数 +{}', taken: '受けるダメージ +{}%', wpn: '攻撃力 {}' };
 const TEXT = new Map<StatKey, string>([...AFFIXES.map((a) => [a.key, a.text] as const), ...(Object.entries(EXTRA) as [StatKey, string][])]);
 export const fmt = (n: number): string => (Math.abs(n) < 10 && n % 1 ? n.toFixed(1) : String(Math.round(n)));
+// 攻撃力は一段 0.75。比較の矢印だけを丸めると 20 → 19 なのに 0.8 下がったように見える。
+// 防具は基礎値と追加分を合算してから、二品を同じ桁にそろえて差を取る。
+export function shownValue(k: StatKey, value: number): number {
+  const scale = k === 'wpn' ? 100 : 10;
+  return Math.sign(value) * Math.round(Math.abs(value) * scale) / scale;
+}
+export function shownDelta(k: StatKey, now: number, old: number): number {
+  return shownValue(k, shownValue(k, now) - shownValue(k, old));
+}
+
 export function affixRange(d: Affix, level: number): string {
   const n = d.grow * (level - 1), lo = fmt(d.lo + n * 0.8), hi = fmt(d.hi + n);
   return d.text.replace('{}', lo === hi ? lo : `${lo}〜${hi}`);
 }
 export function affixText(k: StatKey, v: number): string {
-  const t = TEXT.get(k) ?? `${k} +{}`;
-  return v < 0 ? t.replace('+{}', `-${fmt(-v)}`).replace('-{}', `+${fmt(-v)}`).replace('{}', `-${fmt(-v)}`) : t.replace('{}', fmt(v));
+  const t = TEXT.get(k) ?? `${k} +{}`, n = String(Math.abs(shownValue(k, v)));
+  return v < 0 ? t.replace('+{}', `-${n}`).replace('-{}', `+${n}`).replace('{}', `-${n}`) : t.replace('{}', n);
 }
 /** 数を抜いた能力の名（鍛冶で向きを選ぶ時など）。文の途中に数が入る物は、抜くと読めないので短い名を持つ。 */
 const SHORT: Partial<Record<StatKey, string>> = { hpPct: '体力（%）', leech: '体力吸収', regen: '体力の回復', thorns: 'ダメージ反射' };

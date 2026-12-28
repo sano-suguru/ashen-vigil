@@ -2,7 +2,7 @@
 import type { Game } from '../game/game';
 import type { Foe, Item, Mat, Mats, StatKey, Wound } from '../game/types';
 import { FAMILY_NAMES, MAT_NAMES, WOUND_NAMES } from '../game/types';
-import { affixText, affixName, BASES, basicType, baseStats, compareItems, familyOf, overlaps, fmt, itemLore, itemName, RANK_NAMES, SLOTS } from '../game/gear';
+import { affixText, affixName, BASES, basicType, baseStats, compareItems, familyOf, overlaps, fmt, shownDelta, itemLore, itemName, RANK_NAMES, SLOTS } from '../game/gear';
 import { affinity, faced } from '../game/matchup';
 import { FOES } from '../game/foes';
 import { UNIQUES } from '../game/uniques';
@@ -39,8 +39,8 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game, copies = false): 
   const { after, before, lost, shared, onlyBefore } = compareItems(it, vs, other);
   const diff = (k: StatKey, v: number): Child => {
     if (!vs) return null;
-    const d = v - (before.get(k) ?? 0);
-    return Math.abs(d) < 0.05 ? null : el('span', (d > 0) !== (k === 'taken') ? 'up' : 'down', ` ${d > 0 ? '▲' : '▼'}${fmt(Math.abs(d))}`);
+    const d = shownDelta(k, v, before.get(k) ?? 0);
+    return d === 0 ? null : el('span', (d > 0) !== (k === 'taken') ? 'up' : 'down', ` ${d > 0 ? '▲' : '▼'}${Math.abs(d)}`);
   };
   const base = new Set(baseStats(it).map(([k]) => k));
   for (const [k, v] of after) if (base.has(k)) out.append(el('div', 'base', affixText(k, v), diff(k, v)));
