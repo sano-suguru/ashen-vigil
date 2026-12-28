@@ -82,15 +82,22 @@ export const STAIRS: Record<string, Plan> = {
     rooms: { in: [2130, 3570, 168], a: [2300, 2860, 186, 1350, 322], b: [1380, 2280, 183, 328, 1280], c: [2170, 1850, 214, 1105, 318], d: [2970, 2170, 185, 339, 1330], y: [3160, 1160, 156], z: [1380, 1080, 251] },
     links: [['in', 'a', 57], ['a', 'b', 48], ['b', 'c', 52, 0.02], ['c', 'd', 46], ['d', 'a', 48], ['d', 'y', 39], ['b', 'z', 35], ['c', 'z', 42]],
     bands: [['d', 1], ['c', 0], ['b', 2]], notes: ['a', 'y'], coffers: [['b', 1], ['d', 1], ['y', 2], ['z', 3]], dark: 0.69,
-    stair: '', holder: 'c', spare: ['a', 'b', 'c', 'd', 'z'],
+    stair: '', holder: 'c', spare: ['a', 'b', 'c', 'd', 'y', 'z'],
     set(s) {
       s.rows('a', 'c', ['colonnade', 1], 2, 216, 511);
       s.set(fen('lectern'), s.at('a', 131, -44));
       s.rows('b', 'z', fen('pier'), 6, 193, 119);
       s.rows('c', 'd', fen('pews'), 5, 182, 115);
       s.rows('d', 'y', fen('stalls'), 5, 212, 117);
-      s.action('wax', s.at('a', -176, -41), '蝋で耳を塞ぐ', m('waxstump'));
-      s.action('bare', 'y', '耳から蝋を外す', m('waxstump'), { when: 'wax' });
+      const wax = s.action('wax', s.at('a', -176, -41), '蝋で耳を塞ぐ', m('waxstump'), { after: true });
+      // 右廊の突き当たり。声のする水溜まりの前で耳を開ける。根柱の陰には台を置かない。
+      s.earth('y', G_SWAMP, 142);
+      const pool = s.at('y', 0, -61);
+      s.ford(pool, 72, 35, 8); s.well(pool, 167);
+      s.set(fen('lecternDown'), s.at('y', -101, -27), -0.41);
+      s.set(fen('stalls'), s.at('y', 113, -37), 1.48);
+      const bare = s.action('bare', s.at('y', 0, 26), '耳から蝋を外す', m('waxstump'), { when: 'wax', before: true, after: true });
+      for (const p of [wax, bare]) s.light({ x: p.x, y: p.y + 9 }, 107, [1, 0.86, 0.59], 22);
       s.set(fen('arch'), s.at('z', -91, -95)); s.well(s.at('z'), 279);
       for (const id of ['b', 'c', 'd']) {
         s.earth(id, G_SWAMP, 455);

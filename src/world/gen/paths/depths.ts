@@ -170,8 +170,9 @@ export const UNDER: Record<string, Plan> = {
     set(s) {
       for (const [id, to] of [['a', 'y'], ['y', 'a']]) {
         const east = id === 'a';
-        s.set(fen('quay'), s.across(id, to, 109, 98));
-        s.set(fen('mooring'), s.across(id, to, 115, -56));
+        // 渡し賃の台と、その手前に引き上げる荷を、どちらの岸でも係留杭の陰に置かない。
+        s.set(fen('quay'), s.across(id, to, 92, 143));
+        s.set(fen('mooring'), s.across(id, to, 124, -123));
         s.action(east ? 'pass' : 'back', s.across(id, to, 62), east ? '渡し舟を呼ぶ' : '向こう岸へ戻る', fen('toll'), { again: true });
         s.mark('pier' + id, s.across(id, to, 120));
         s.light(s.across(id, to, 74, -49), 197);
