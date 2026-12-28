@@ -7,6 +7,7 @@ import { SKILLS } from '../game/skills';
 import { BOSS_ART, type BossPose } from '../art/stack/boss';
 import { POSE_N, gearKey, type Gear, type Pose } from '../art/stack/warrior';
 import { heroKey, foeKey, posesFor, type Carved, type Carving } from '../art/actors';
+import { sentinelArt } from '../art/stack/standards';
 import { gearOf } from './look';
 
 function raid(g: Game) {
@@ -30,7 +31,7 @@ export function carvings(g: Game, gear: Gear): Carving[] {
   const meet = (kind: string, dist: number) => {
     if (kind in BOSS_ART && dist < (near.get(kind) ?? Infinity)) near.set(kind,dist);
   };
-  for (const f of g.foes) meet(f.kind, Math.hypot(f.x-x, f.y-y));
+  for (const f of g.foes) meet(sentinelArt(f.kind, f.tint), Math.hypot(f.x-x, f.y-y));
   for (const p of g.zone.packs) {
     if (p.boss && g.flags['slain:'+p.boss]) continue;
     const d = Math.hypot(p.x-x,p.y-y);

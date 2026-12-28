@@ -1,10 +1,11 @@
 import type { Game } from '../game';
+import type { Foe } from '../types';
 import type { Spot } from '../../world/zone';
 import { openGate, type Mech } from '../mechanisms';
 import { circle, foeStrike, line } from '../combat';
 import { dmgOf } from '../foes';
 import { foeDmg } from '../scale';
-import { angle, at, cache, dist, done, flag, forward, mark, resume, rouse, spot, undo } from './wayside';
+import { angle, at, cache, dist, done, flag, forward, hurtBoth, mark, resume, rouse, spot, undo } from './wayside';
 
 const bells = ['belllow', 'bellcrack', 'bellthin'];
 const sounded = (g: Game) => bells.filter(id => flag(g, id)).length;
@@ -89,7 +90,59 @@ function wither(g: Game, id: string) {
   if (i >= 0) g.zone.lights.splice(i, 1);
   return s;
 }
+// 幹まで行く前に、どの枝を残すか試せる。尖った根は走る先を読む。吊り縄からは一人ずつ。
+// 重い横木は、進路を横切って落ちる。木の側へ抜ければ、追ってきた敵にぶつけられる。
+function branch(g: Game, f: Foe) {
+  const h = g.hero, guard = g.zone.packs[f.pack - 1]?.guard;
+  if (guard === 'tree/heart1') {
+    if (f.cds.noose > 0 || g.inBattle(f, 430) >= 12 ||
+        g.foes.some(q => q.pack === f.pack && q.noLoot && q.hp > 0)) return;
+    const p = forward(h, angle(f,h), 73);
+    const drop = g.zone.near(p.x, p.y, 6, 70);
+    if (!g.zone.free(drop.x, drop.y)) return;
+    f.cds.signal = 1; f.cds.noose = 8;
+    g.mechState['branch' + f.id] = g.tell(f, circle(drop.x, drop.y, 23), 0.92, true, false, 'noose').id;
+    g.fx({ k: 'unwind', x: drop.x, y: drop.y });
+    g.after(0.92, () => {
+      if (f.hp <= 0 || g.boss || g.hero.dead > 0) return;
+      g.rise('hanged', drop.x, drop.y, f.level, f, true);
+      g.fx({ k: 'hang', x: drop.x, y: drop.y, r: 23 });
+    });
+  } else if (guard === 'tree/heart2') {
+    const d = angle(f, h) + Math.PI/2;
+    const a = forward(h, d, -68);
+    const s = line(a.x, a.y, d, 136, 18);
+    f.cds.signal = 1;
+    g.mechState['branch' + f.id] = g.tell(f, s, 1, true, false, 'shadow').id;
+    g.fx({ k: 'bendwood', x: h.x, y: h.y });
+    g.after(1, () => {
+      if (f.hp <= 0 || g.boss || g.hero.dead > 0) return;
+      const mid = forward(s, d, s.r * 0.5);
+      g.fx({ k: 'bough', x: mid.x, y: mid.y, a: d, r: s.r*0.5 });
+      hurtBoth(g, s, dmgOf(f)*1.15, 'blunt', 130, 44);
+    });
+  } else {
+    const c = circle(h.x + h.wx * 0.3, h.y + h.wy * 0.3, 30);
+    f.cds.signal = 1;
+    g.mechState['branch' + f.id] = g.tell(f, c, 0.82, true, false, 'root').id;
+    g.after(0.82, () => {
+      if (f.hp <= 0 || g.boss || g.hero.dead > 0) return;
+      foeStrike(g, f, c, dmgOf(f) * 0.9, 'pierce', { root: 0.5 });
+      g.fx({ k: 'rootring', x: c.x, y: c.y, r: 30 });
+    });
+  }
+}
+
 const tree: Mech = {
+  dead(g, f) {
+    if (f.kind !== 'rootheart') return;
+    const mark = g.mechState['branch' + f.id];
+    g.tells = g.tells.filter(t => t.id !== mark);
+    for (const q of g.foes) if (q.noLoot && q.pack === f.pack && q.hp > 0) {
+      q.hp = 0; q.state = 'dead'; g.stopScript(q);
+      g.fx({ k: 'vanish', x: q.x, y: q.y });
+    }
+  },
   enter(g) {
     if (flag(g, 'open')) openGate(g, true);
     for (const k of ['tree/heart0', 'tree/heart1', 'tree/heart2']) if (g.flags['won:' + k]) wither(g, k);
@@ -106,15 +159,7 @@ const tree: Mech = {
     if (g.hero.dead > 0 || g.boss) return;
     const m = g.mechState, h = g.hero;
     const f = g.foes.find(q => q.kind === 'rootheart' && q.hp > 0 && q.state !== 'sleep' && dist(h, q) < 430);
-    if (f && g.tick % 132 === 0) {
-      const c = circle(h.x + h.wx * 0.3, h.y + h.wy * 0.3, 30);
-      g.tell(f, c, 0.82, true, false, 'root');
-      g.after(0.82, () => {
-        if (f.hp <= 0) return;
-        foeStrike(g, f, c, dmgOf(f) * 0.9, 'pierce', { root: 0.5 });
-        g.fx({ k: 'rootring', x: c.x, y: c.y, r: 30 });
-      });
-    }
+    if (f && g.tick % 132 === 0) branch(g, f);
     if (flag(g, 'open')) return;
     const gate = mark(g, 'bossgate');
     if (dist(gate, h) > 240) return;

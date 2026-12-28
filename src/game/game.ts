@@ -246,9 +246,12 @@ export class Game {
       const at = z.near(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, 5);
       const q = GIANTS[k] ? standingRoom(z, k, at.x, at.y) : at;
       if (!q) return;
+      // 呼び旗と根の心は近くの一団を支える仕掛け。旗に「再起」や兵士の通り名は付かない。
+      const fixed = k === 'rootheart' || k === 'boneflag';
       const lead = passage && !j ? (this.rng.chance(0.2) ? 2 : 1) : j === 0 && !p.boss ? p.rank ?? (this.rng.chance(0.11) ? 1 : this.rng.chance(0.03) ? 2 : 0) : 0;
-      const f = makeFoe(this, k, q.x, q.y, lv, p.boss ? { boss: p.boss } : GIANTS[k] ? {} : { rank: lead || (this.rng.chance(0.03) ? 1 : 0) });
+      const f = makeFoe(this, k, q.x, q.y, lv, p.boss ? { boss: p.boss } : GIANTS[k] || fixed ? {} : { rank: lead || (this.rng.chance(0.03) ? 1 : 0) });
       f.pack = i + 1;
+      if (fixed && p.guard) f.tint = Number(p.guard.slice(-1));
       if (p.boss) f.hp = this.bossFull(f);
       if (j === 0 && p.name) f.name = p.name;
       if (passage && j === 0) f.name = FOES[k].name;

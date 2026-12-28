@@ -6,6 +6,7 @@ import { bonesFigure, bossFigure, bossFrames, heroFigure, residentFigure, shadeF
 import { EMERGE_KINDS, EMERGE_ENDS, type Job, type ResidentLook, type Sprite, type UndeadKind, type UndeadVariant } from '../art/kinds';
 import type { Ally, Body, Foe, Item, Structure } from '../game/types';
 import type { Game } from '../game/game';
+import { sentinelArt } from '../art/stack/standards';
 import { BOSS_ART } from '../art/stack/boss';
 import { ARMS } from '../art/stack/arms';
 import { POSE_N, type Gear, type Pose } from '../art/stack/warrior';
@@ -89,17 +90,26 @@ function bossSprite(kind: string, step: number, pose: string, f: Foe | null, wal
   return null;
 }
 
-const kindOf = (kind: string): UndeadKind => (kind === 'rootheart' ? 'tree' : kind === 'boneflag' ? 'banner' : (kind as UndeadKind));
+// 支柱や木の根は地面から生えている。内部の攻撃方向に連れて台座ごと回さない。
+const fixed = (kind: string) => kind === 'rootheart' || kind === 'boneflag';
 
 export function foeShown(g: Game, f: Foe, cam: number, time: number): Shown {
-  const step = viewStep(worldStep(f.heading), cam), walk = Math.floor(f.walk * 4);
+  const step = viewStep(worldStep(fixed(f.kind) ? Math.PI / 2 : f.heading), cam), walk = Math.floor(f.walk * 4);
   let pose: string, fr = 0;
   if (f.state === 'stagger') { pose = 'stagger'; fr = Math.min(1, Math.floor(f.poseT * 6)); } else if (f.state === 'act') pose = f.pose === 'idle' ? 'walk' : f.pose; else pose = 'walk';
   if (!f.moving && pose === 'walk' && BOSS_ART[f.kind]?.n.idle) pose = 'idle';
+  if (fixed(f.kind)) {
+    const id = sentinelArt(f.kind, f.tint);
+    if (pose === 'walk' && f.cds.signal > 0)
+      return { sp: bossFigure(id, step, 'call', Math.min(3, 4 - Math.ceil(f.cds.signal * 4))), scale: f.scale };
+    if (pose === 'walk') fr = Math.floor(time * (f.kind === 'rootheart' ? 3.6 : 5) + f.id);
+    else fr = strikeFrame(f, bossFrames(id, pose));
+    return { sp: bossFigure(id, step, pose, fr), scale: f.scale };
+  }
   const boss = bossSprite(f.kind, step, pose, f, f.moving || f.pose === 'run' ? walk : f.kind === 'kite' || f.kind === 'boglight' ? Math.floor(time * 7 + f.id) : 0);
   if (boss) return { sp: boss, scale: BOSS_ART[f.kind].display ?? (f.rank < 3 ? f.scale : 1),
     ...(f.state === 'rise' ? { sink: 25 * (1 - Math.min(1, f.poseT / f.poseDur)) } : {}) };
-  const kind = kindOf(f.kind), scale = f.scale;
+  const kind = f.kind as UndeadKind, scale = f.scale;
   if (f.state === 'rise') {
     const p = Math.min(1, f.poseT / Math.max(0.01, f.poseDur));
     if (EMERGE_KINDS.has(kind)) { let i = 0; while (i < 5 && p > EMERGE_ENDS[i]) i++; return { sp: undeadFigure(kind, step, 'emerge', i), scale }; }
@@ -144,12 +154,12 @@ export function fallen(kind: string, heading: number, t: number, cam: number): S
 
 export function bodyShown(g: Game, b: Body, cam: number): Shown {
   if (!b.used && FALL[b.kind]) return fallen(b.kind, b.heading, b.t, cam);
-  const step = viewStep(worldStep(b.heading), cam);
+  const step = viewStep(worldStep(fixed(b.kind) ? Math.PI / 2 : b.heading), cam);
   if (b.used) return { sp: bonesFigure(step), scale: 1 };
   const art = BOSS_ART[b.kind], collapse = Math.min((art?.n.down ?? 1) - 1, Math.floor(b.t / 0.19));
-  const boss = bossSprite(b.kind, step, 'down', null, collapse);
+  const boss = bossSprite(sentinelArt(b.kind, b.tint), step, 'down', null, collapse);
   if (boss) return { sp: boss, scale: art.display ?? (b.rank < 3 ? b.scale : 1) };
-  return { sp: undeadFigure(kindOf(b.kind), step, 'down', 0, variantOf(g, b)), scale: b.scale };
+  return { sp: undeadFigure(b.kind as UndeadKind, step, 'down', 0, variantOf(g, b)), scale: b.scale };
 }
 
 export function allyShown(g: Game, a: Ally, cam: number, time: number): Shown {

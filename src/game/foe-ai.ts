@@ -123,7 +123,7 @@ export function updateFoes(g: Game, dt: number): void {
     if (f.immune > 0) f.immune -= dt;
     if (f.k > 0) f.k -= dt;
     // 押された速さ。
-    if (Math.abs(f.vx) + Math.abs(f.vy) > 2) {
+    if (!def.rooted && Math.abs(f.vx) + Math.abs(f.vy) > 2) {
       const { x, y } = f;
       const n = Math.max(1, Math.ceil(Math.max(Math.abs(f.vx), Math.abs(f.vy)) * dt / 5));
       for (let j = 0; j < n; j++) go(g, f, f.vx * dt / n, f.vy * dt / n);

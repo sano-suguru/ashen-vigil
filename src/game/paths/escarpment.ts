@@ -65,8 +65,13 @@ const valley: Mech = {
       const b = g.bodies.find(q => !q.used && q.t > 2.7 && q.kind !== 'boneflag' && dist(q, f) < 340);
       if (!b || g.inBattle(f, 380) >= 13 || (f.cds.lift ?? 0) > 0) continue;
       g.takeCorpse(b);
-      g.rise(b.kind === 'archer' ? 'archer' : 'skeleton', b.x, b.y, f.level, f, true);
-      f.cds.lift = 2.4;
+      // 旗印は王に従う兵種を示す。支援役や重装は同時に一人、弓は二人まで。
+      const guard = g.zone.packs[f.pack - 1]?.guard;
+      const rank = guard === 'valley/flag0' ? 'archer' : guard === 'valley/flag2' ? 'armor' : 'banner';
+      const full = g.foes.filter(q => q.pack === f.pack && q.noLoot && q.hp > 0 && q.kind === rank).length >= (rank === 'archer' ? 2 : 1);
+      g.rise(full ? 'skeleton' : rank, b.x, b.y, f.level, f, true);
+      f.cds.lift = rank === 'armor' ? 4.3 : 2.4; f.cds.signal = 1;
+      g.fx({ k: 'salute', x: f.x, y: f.y, text: rank });
       g.fx({ k: 'rally', x: b.x, y: b.y });
       if (!g.mechState.shown) {
         g.mechState.shown = 1; g.note('谷の旗が骨を呼び戻す。先に旗を折るか、亡骸を使え。', 'warn');

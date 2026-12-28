@@ -80,6 +80,8 @@ const CUES: Record<string, Cue | readonly Cue[]> = {
   vow: ['bell_strike', 0.27, 0.39], censer: ['chains_step', 0.88, 0.23], bolt_release: ['bolt_release', 0.69, 0.12],
   phantom: ['march', 0.66, 0.22], plant: ['thrust', 0.31, 0.1], crows: [['wings', 0.92, 0.29], ['crow_caw', 0.33, 1.5]],
   unroll: [['leaves',0.6],['chisel',0.32]], meridian: [['prism',0.63],['crosswind',0.42]], sidereal: ['tension',0.56],
+  salute: ['chains_step', 0.59, 0.32], unwind: ['tension', 0.64], bendwood: ['creak', 0.68],
+  bough: [['timber', 0.89], ['leaves', 0.48]], rootring: ['heave', 0.52, 0.28],
   blindfold:['drape',0.68], gleam:['bell_split',0.59],
   soak: ['quench_vat', 0.9], tallow: ['spill', 0.55], catchfire: [['torch_swap', 0.55], ['fuse', 0.65]],
   fare: ['coin_edge', 0.88], haul: [['timber', 0.37], ['crossing', 0.79]],

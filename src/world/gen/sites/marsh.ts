@@ -166,7 +166,7 @@ export const INN: SiteDef = {
   },
 };
 
-/** 首吊りの巨木：どの道も幹へ集まる。根の心を三つ断つまで、幹のまわりの根は解けない。 */
+/** 首吊りの巨木：どの道も幹へ集まる。根の心をどれか断つか、根に生垣を裂かせる。 */
 export const TREE: SiteDef = {
   id: 'tree', name: '首吊りの巨木', land: 'marsh', level: 14, biome: B_FOREST, barrier: 'forest', dark: 0.3,
   exits: [{ at: 'in', to: 'marsh', label: '森の外へ戻る' }, down('trunk', 'treemid', 'root', '洞へ潜る')],
@@ -181,7 +181,7 @@ export const TREE: SiteDef = {
     (['heart0', 'heart1', 'heart2'] as const).forEach((id, i) => {
       const s = b.stage(id); b.empty(id, 0.45); b.pack({ x: s.x, y: s.y - 10 }, ['rootheart'], { guard: `tree/${id}`, r: 4, rank: 0 });
       b.pack(id, [['hanged*4', 'tree*2'], ['werewolf', 'tree*2'], ['wraith*3', 'tree*2']][i], { k0: 0.5 }); b.pack(id, [['zombie*3', 'leech*4'], ['crow*6'], ['stilt*2', 'hanged']][i], { k0: 0.55 });
-      b.z.lights.push({ x: s.x, y: s.y - 10, r: 170, z: 16, rgb: [0.95, 0.4, 0.3], k: 0.8, flicker: 0, pulse: true });
+      b.z.lights.push({ x: s.x, y: s.y - 10, r: 170, z: 16, rgb: [0.85, 0.28, 0.15], k: 0.56, flicker: 0, pulse: true });
     });
     b.pack('nests', ['crow*7'], { k0: 0.1 }); b.pack('nests', ['werewolf*2'], { k0: 0.4, rank: 2 }); b.chest('nests', 2); b.note('nests', 'tree-letter');
     b.pack('ring', ['hanged*3', 'boglight'], { k0: 0.3 }); b.pack('ring', ['tree*3', 'zombie*4'], { k0: 0.5 }); b.pack('thorn', ['tree*3', 'dog*4'], { k0: 0.3 }); b.chest('thorn', 1); b.pots('thorn', 4);

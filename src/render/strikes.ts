@@ -656,6 +656,23 @@ Object.assign(STRIKES, {
     const k = at4(f, [0.72, 1, 1, 0.92, 0.8, 0.66]), amp = at4(f, [15, 9, 4, 6, 9, 11]), P = (t: number): P3 => [4 + (r * k - 4) * t, Math.sin(t * 5.4 - f * 1.5) * amp * Math.sin(t * 2.6), 13 * (1 - t) + at4(f, [14, 4, 0, 0, 0, 0]) * Math.sin(t * 3.14) + 1]; twine(s, Array.from({ length: 22 }, (_, i) => P(i / 21)), 1.3);
     const e = P(1); for (let i = 0; i < 5; i++) { const a = -0.9 + i * 0.45, l = 7 + 3 * rand(i, 2); s.stroke([{ p: e, w: 1.6 }, { p: [e[0] + Math.cos(a) * l, e[1] + Math.sin(a) * l, e[2] + 2], w: 0.6 }], HEMP[i % 3]); } if (f > 0 && f < 5) { for (let i = 0; i < 4; i++) s.puff([e[0] + (rand(i, 3) - 0.3) * 12, e[1] + (rand(i, 4) - 0.5) * 14, 1 + f], 5 - f * 0.6, EARTH, 0.95 - f * 0.17, i); } } }),
   roots: D({ n: 9, fps: 11, turn: 1, reach: (r) => r + 10, up: 54, seeds: 3, ground(s, _f, r, q) { cracks(s, r, 1, 7, q + 40, { wide: 3 }); }, air(s, f, r, q) { const k = at4(f, [0.5, 1, 1.05, 1, 1, 0.9, 0.7, 0.4, 0.15]), n = Math.max(6, Math.round(r / 5)); for (let i = 0; i < n; i++) { const a = i * 2.4 + q, d = r * 0.82 * Math.sqrt((i + 0.4) / n), h = (16 + 18 * rand(i, q)) * k, x = Math.cos(a) * d, y = Math.sin(a) * d, b = a + 2; const pts = [0, 0.35, 0.7, 1].map((t) => ({ p: [x + Math.cos(b) * h * 0.4 * t * t, y + Math.sin(b) * h * 0.4 * t * t, h * Math.sin(t * 1.7)] as P3, w: 5 * (1 - t) + 1 })); s.stroke(pts.map((o) => ({ p: o.p, w: o.w + 1.8 })), 0x18110a); s.stroke(pts, (t, e) => (e < 0.35 ? 0x7c6448 : t > 0.8 ? 0x7c6448 : 0x4e3c2a)); } if (f < 3) dust(s, 6, r * 0.6, 6, 0.8 - f * 0.25, q); } }),
+  bough: D({ n: 8, fps: 13, turn: 32, reach: r => r+22, up: 48, seeds: 2, air(s,f,r,q) {
+    // 横木の重い方が先に地を打つ。節で二つに割れ、両端だけが少し跳ねる。
+    for (const d of [-1,1]) {
+      const jump = d < 0 ? [2,5,7,4,1,0,0,0][f] : [10,2,1,5,3,1,0,0][f];
+      const at = (t:number): P3 => [d*(f+r*t*0.9),d*(f*t + 2*Math.sin(t*6)),2+jump*t];
+      if (f<7) {
+        s.stroke([0,0.35,0.68,1].map(t => ({ p:at(t), w:(12-4*t)*Math.min(1,(7-f)*0.38) })),
+          (u,e) => u<0.045 ? 0xbf9560 : e>0.45 ? WOODS[3] : e< -0.42 ? WOODS[0] : WOODS[1]);
+        const a=at(0.54);
+        s.stroke([{p:a,w:4},{p:[a[0]+d*10,a[1]+d*12,a[2]+12-f],w:1.3}],WOODS[2]);
+      }
+      for (let i=0; i<8; i++) {
+        const v = (f+0.22)/8, t = rand(i,q,7);
+        chip(s,...s.at([r*t*d,(i%2?-1:1)*(5+v*17),v*(1-v)*(22+t*69)]),3-v*1.8,i,WOODS);
+      }
+    }
+  } }),
   rootring: D({ n: 9, fps: 9, turn: 1, reach: (r) => r + 10, up: 60, air(s, f, r) { const k = at4(f, [0.5, 1, 1, 1, 1, 1, 0.8, 0.5, 0.2]), n = Math.round(r / 3.4); for (const i of Array.from({ length: n }, (_, j) => j).sort((a, b) => Math.sin(a / n * 6.283) - Math.sin(b / n * 6.283))) { const a = (i / n) * 6.283, d = r * (0.8 + 0.12 * rand(i, 1)), h = (26 + 16 * rand(i, 2)) * k, pts = [0, 0.5, 1].map((t) => ({ p: [Math.cos(a) * (d - h * 0.35 * t * t), Math.sin(a) * (d - h * 0.35 * t * t), h * t] as P3, w: 5.5 * (1 - t) + 1 })); s.stroke(pts.map((o) => ({ p: o.p, w: o.w + 1.8 })), 0x18110a); s.stroke(pts, (_t, e) => (e < 0.4 ? 0x7c6448 : 0x4e3c2a)); } } }),
   gore: D({ ...STRIKES.corpseburst }),
   foeblast: D({ ...STRIKES.torch, reach: (r) => r * 1.35 }),

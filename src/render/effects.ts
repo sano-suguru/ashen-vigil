@@ -41,7 +41,7 @@ const DYES: Record<string, ReadonlyMap<number, number>> = Object.fromEntries(([[
 /** 合図の名から絵へ。技の絵（Fx.art）がない物だけに使う。 */
 const ART: Record<string, string> = {
   ...Object.fromEntries(Object.keys(FOE_STRIKES).map((k) => [k, k])), // 主の力の技は、合図の名がそのまま絵の名
-  hang: 'hang', kick: 'foekick', clutch: 'foeclutch', foeswing: 'foeswing', foechop: 'foechop', slam: 'slam', thud: 'slam', quake: 'slam', stomp: 'slam', crack: 'slam', rock: 'rock', ring: 'ring', bell: 'bell', gore: 'gore', execute: 'break', chain: 'chain', whip: 'cordwhip', rope: 'rope', beam: 'beam', starline: 'beam', ray: 'ray', gouge: 'gouge', bonerise: 'bonerise', roots: 'roots', rootring: 'rootring', crackline: 'crackline', star: 'starfall', ribrise: 'ribrise', starnova: 'starnova', coldray: 'coldray',
+  bough: 'bough', hang: 'hang', kick: 'foekick', clutch: 'foeclutch', foeswing: 'foeswing', foechop: 'foechop', slam: 'slam', thud: 'slam', quake: 'slam', stomp: 'slam', crack: 'slam', rock: 'rock', ring: 'ring', bell: 'bell', gore: 'gore', execute: 'break', chain: 'chain', whip: 'cordwhip', rope: 'rope', beam: 'beam', starline: 'beam', ray: 'ray', gouge: 'gouge', bonerise: 'bonerise', roots: 'roots', rootring: 'rootring', crackline: 'crackline', star: 'starfall', ribrise: 'ribrise', starnova: 'starnova', coldray: 'coldray',
   horn: 'horn', howl: 'horn', rally: 'roused', phase: 'horn', smoke: 'soot', snuff: 'soot', hordelost: 'soot', dodge: 'dodge', parry: 'spark', clang: 'spark', guard: 'spark', stagger: 'stagger', kill: 'kill', vanish: 'vanish', allygone: 'vanish', fizzle: 'vanish', arrive: 'vanish', summon: 'rise', rise: 'rise', dirt: 'puffs', burrow: 'rise',
   hurt: 'hurt', levelup: 'crown', landopen: 'crown', bury: 'crown', revive: 'crown', heal: 'heal', takeflask: 'heal', wardup: 'aegis', bloodpay: 'bloodpay', splash: 'water', douse: 'water', potbreak: 'shards', cratebreak: 'debris', structfell: 'debris', postfell: 'debris', doorbreak: 'debris', gateopen: 'debris', scrap: 'debris', post: 'flare', hordewon: 'flare', bind: 'grab', wallhands: 'wallhands', lull: 'crown', starburst: 'beam',
 };
@@ -201,7 +201,7 @@ export class Effects {
     if (id) this.play(id, x, y, a, e.r ?? (id === 'slam' ? 34 : 30), { dye: !own && (e.k === 'slam' || e.k === 'ring') && e.type && DYES[e.type] ? e.type : '' });
     switch (e.k) {
       case 'slam': case 'thud': case 'quake': case 'stomp': case 'rock': case 'crack': case 'foechop': this.quake(Math.min(0.8, 0.14 + r * 0.006)); this.stain(x, y, r * 0.45, 'crater', 3.6); break;
-      case 'gouge': case 'bonerise': this.quake(0.3); break;
+      case 'bough': case 'gouge': case 'bonerise': this.quake(0.3); break;
       case 'starnova': case 'star': case 'ribrise': case 'crackline': this.quake(Math.min(0.7, 0.12 + r * 0.004)); break;
       case 'gore': this.quake(0.4); this.stain(x, y, r * 0.6, 'ichor', 6); break;
       case 'parry': this.quake(0.4); break;

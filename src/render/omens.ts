@@ -252,6 +252,28 @@ const fanMark = (w:number, r:number, stage:number, turn:number): Cel | null =>
     return s;
   });
 
+// 巨木の横木。中心には太る枝影、折れる向きと垂直に逃げる両側には剝がれた白い木肌が降る。
+const boughMark = (r: number, width: number, turn: number, step: number) =>
+  cel(`bough-fall|${r}|${width}|${turn}|${step}`, () => {
+    const s = new Sheet(turn / 64 * Math.PI * 2, r+width+3, 44);
+    const shade = step > 5 ? 0x0e0907 : 0x19140f;
+    s.line([-r,-3,0],[0,2,0],shade,3+step,5+step);
+    s.line([0,2,0],[r,-2,0],shade,5+step,2+step);
+    for (const d of [-1,1]) {
+      s.line([r*d*0.46,0,0],[r*d*0.78,d*width*0.84,0],shade,4+step*0.34,0.4);
+      const light = step < 4 ? 0xbd8c57 : 0xf1cb86;
+      for (let i=0; i<=8; i++) {
+        const x = r*(i/4-1), y = d*(width-2+rand(i,d,0)*3);
+        s.line([x-6,y,1],[x+5,y+d,0],0x1c0d06,3,1);
+        s.line([x-5,y,1.5],[x+2+step*0.4,y+d,1],i%3 ? light : 0x995e2a,2,1);
+        if (i === 8 || (i+step)%3 === 0) continue;
+        const z = ((i+7-step)%6)*6+3;
+        s.line([x+3+Math.sin(z)*3,y*0.85,z],[x+7,y*0.9,z-3],light,1,2);
+      }
+    }
+    return s;
+  });
+
 const LAID = new WeakMap<Tell, Spot[]>();
 /** 予兆を地面に描く。only は、ふつうの攻撃にも印を出すか（設定）。 */
 export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, night: number, tells: readonly Tell[], o: { all: boolean; glow: boolean; hidden: (t: Tell) => boolean }): void {
@@ -277,6 +299,12 @@ export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, nigh
     let spots = LAID.get(t); if (!spots) LAID.set(t, (spots = lay(t, L, who, cam, tells)));
     const stage = Math.min(STAGES - 1, Math.floor(at * STAGES));
     ctx.globalAlpha = 1;
+    if (who === 'rootheart' && t.omen === 'shadow' && t.shape === 'line') {
+      const h = t.r/2, p = cam.toScreen(t.x+Math.cos(t.dir)*h,t.y+Math.sin(t.dir)*h);
+      const mark = boughMark(h, t.w, turnOf(t.dir + cam.angle,64), Math.min(7,Math.floor(at*8)));
+      if (mark) put(ctx,e,mark,p.x,p.y,k,sc,1,0);
+      continue;
+    }
     // 筋に沿って落ちる（または引き戻される）剣：剣の形を筋の上に並べる。割れ目で縁取ると、筋どうしが重なって一面のひびに見える
     if (t.omen === 'shadow' && t.shape === 'line' && t.cast) { for (let d = 34, i = 0; d < t.r; d += 50, i++) { const p = cam.toScreen(t.x + Math.cos(t.dir) * d, t.y + Math.sin(t.dir) * d); if (p.x < -50 || p.y < -50 || p.x > W + 50 || p.y > H + 50) continue; const c = fallCel(t.cast, 31, stage, (t.id + i) % 3, turnOf(t.dir + cam.angle, 32) / 2); if (c) put(ctx, e, c, p.x, p.y, k, sc, 1, 0); } continue; }
     if (t.safe && t.by === 'swordchild' && t.shape === 'arc') continue;

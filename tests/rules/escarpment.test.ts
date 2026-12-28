@@ -90,3 +90,25 @@ test('水はそれぞれの棟だけに流れる。犬舎の水で犬が減り�
   press(g, 'well0');
   expect(g.patches).toHaveLength(0); expect(spotShown(g, coffer)).toBe(true);
 });
+
+test('三本の旗が王に貸す兵を、谷でも先に見られる。旗手や鎧を何人も重ねない', () => {
+  const g = at('valley');
+  for (const flag of g.foes.filter(q => q.kind === 'boneflag')) {
+    const i = Number(g.zone.packs[flag.pack-1].guard!.slice(-1));
+    expect(flag.tint).toBe(i);
+    expect(flag.traits).toEqual([]);
+    flag.state = 'chase';
+    for (let j=0; j<3; j++) {
+      flag.cds.lift = 0;
+      g.bodies.push({ kind:'skeleton', id:g.nextId(), x:flag.x, y:flag.y, t:5, rank:0, heading:0, dir:0, scale:1, tint:0, used:false });
+      g.tick += 60;
+      const n = g.foes.length;
+      mechOf('valley')!.tick!(g,1/60);
+      expect(g.foes[n]?.kind).toBe(j < (i===0 ? 2 : 1) ? ['archer','banner','armor'][i] : 'skeleton');
+      expect(g.foes[n].noLoot).toBe(true);
+    }
+    g.onFoeDead(flag);
+    expect(g.foes.some(q => q.pack === flag.pack && q.noLoot && q.hp > 0)).toBe(false);
+    flag.state = 'dead'; flag.hp = 0;
+  }
+});

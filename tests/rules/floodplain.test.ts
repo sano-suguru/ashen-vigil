@@ -3,7 +3,7 @@ import { Game } from '../../src/game/game';
 import { mechOf } from '../../src/game/mechanisms';
 import { spotShown, useSpot } from '../../src/game/spots';
 import { spot } from '../../src/game/paths/wayside';
-import { arena, run } from '../helpers/game';
+import { arena, foe, run } from '../helpers/game';
 
 function at(id: string) { const g = new Game({ seed: 11 }); g.enter('home'); g.enter(id); return g; }
 function go(g: Game, mark: string) {
@@ -94,4 +94,51 @@ test('敵の火の境目で同じ火に重ねて焼かれない。強い方が�
   expect(one[1]).toBeGreaterThan(one[0]);
   expect(exposure([4, 8])).toEqual(one);
   expect(exposure([8, 4])).toEqual(one);
+});
+
+test('三つの根に近づき、進路の棘・退路の縄・追手ごと潰す横木を見分ける', () => {
+  for (const i of [0,1,2]) {
+    const g = at('tree'), h = g.hero;
+    const f = g.foes.find(q => g.zone.packs[q.pack - 1]?.guard === 'tree/heart' + i)!;
+    expect(f.kind).toBe('rootheart');
+    expect(f.tint).toBe(i);
+    expect(f.rank).toBe(0);
+    g.foes = [f]; f.state = 'chase'; f.vx = 115;
+    const x = f.x, p = g.zone.near(f.x-118, f.y, 7);
+    h.x = p.x; h.y = p.y; h.wx = 80; h.ghost = 2;
+    g.tick = 132;
+    mechOf('tree')!.tick!(g, 1/60);
+    const warn = g.tells.find(t => t.omen === ['root','noose','shadow'][i])!;
+    expect(f.cds.signal).toBe(1);
+    if (i === 0) expect(warn.x).toBeCloseTo(h.x+24);
+    if (i === 1) expect(warn.x).toBeLessThan(h.x);
+    if (i === 2) {
+      expect(warn.shape).toBe('line');
+      const q = foe(g,'zombie',0,0,{ still:true }), hp = q.hp;
+      h.x = f.x - 58;
+      run(g,65);
+      expect(q.hp).toBeLessThan(hp);
+    } else {
+      run(g,65);
+      expect(g.foes.some(q => q.kind === 'hanged' && q.noLoot && q.pack === f.pack)).toBe(i === 1);
+      if (!i) expect(g.takeFx().some(e => e.k === 'rootring')).toBe(true);
+    }
+    expect(f.x).toBe(x);
+    f.hp = 0; f.state = 'dead'; g.onFoeDead(f);
+    expect(g.foes.some(q => q.noLoot && q.pack === f.pack && q.hp > 0)).toBe(false);
+  }
+});
+
+test('根が切れたら、予告も次の落下も消える', () => {
+  const g = at('tree'), h = g.hero;
+  const f = g.foes.find(q => g.zone.packs[q.pack - 1]?.guard === 'tree/heart2')!;
+  f.state = 'chase'; g.foes = [f];
+  h.x = f.x; h.y = f.y + 90;
+  g.tick = 132;
+  mechOf('tree')!.tick!(g, 1/60);
+  expect(g.tells.some(t => t.by === f.kind)).toBe(true);
+  f.hp = 0; f.state = 'dead'; g.onFoeDead(f);
+  expect(g.tells.some(t => t.by === f.kind)).toBe(false);
+  run(g, 66);
+  expect(g.takeFx().some(e => e.k === 'bough')).toBe(false);
 });
