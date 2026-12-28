@@ -151,7 +151,7 @@ export function dodgeStart(g: Game, dir: number, len: number): { dir: number; re
       h.buffs.rewind = 0;
       return { dir: Math.atan2(w.rewindY - y, w.rewindX - x), rewind: true, distance };
     }
-    w.rewindX = x; w.rewindY = y; g.buff('rewind', len + 1);
+    w.rewindX = x; w.rewindY = y; w.rewindDir = dir; g.buff('rewind', len + 1);
   }
   return { dir, rewind: false, distance: 0 };
 }
@@ -169,7 +169,8 @@ export function wornTick(g: Game, dt: number): void {
     const d = hypot(h.x - w.ringX, h.y - w.ringY);
     if (d > 42) w.ringOut = 1;
     const id = SKILL_IDS[w.ringIndex];
-    if (w.ringOut && d < 32 && h.cds[id] > 0) {
+    if (!(h.cds[id] > 0)) h.buffs.bellrope = 0;
+    else if (w.ringOut && d < 32) {
       h.cds[id] *= 0.5; h.buffs.bellrope = 0;
       g.fx({ k: 'bell', x: h.x, y: h.y, r: 35 });
     }

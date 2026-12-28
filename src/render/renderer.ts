@@ -1,4 +1,5 @@
 import type { Block } from './numbers';
+import { bellCord, liveCoals, lastBreath, heels } from './tokens';
 import { badge, BADGE_SIZE, crownHeight } from './badges';
 import { escort } from '../game/champions';
 import { Preparation } from './prepare';
@@ -834,6 +835,16 @@ export class Renderer {
         this.stick(u, v, 8, x, y, 2, [228, 181, 113], a);
       }
     }
+    // どこへ戻るかを、使える時間だけ足元に残す。敵の予兆は必ずこの上に描く。
+    const w = g.works, h = g.hero, b = h.buffs;
+    if (b.bellrope > 0 && g.flag('v.bellrope'))
+      this.stamp(bellCord(!!w.ringOut, cam.angle), w.ringX, w.ringY, 0, Math.min(0.84, b.bellrope*2));
+    if (b.kindled > 0 && g.flag('v.brand'))
+      this.stamp(liveCoals(time), w.kindX, w.kindY, 0, Math.min(1, b.kindled*3));
+    if (b.glow > 0 && g.flag('v.exchange'))
+      this.stamp(lastBreath(time), w.glowX, w.glowY, 0, Math.min(1, b.glow*2.5));
+    if (b.rewind > 0 && g.flag('v.rewind') && Math.hypot(w.rewindX-h.x,w.rewindY-h.y)<165)
+      this.stamp(heels(cam.angle + (w.rewindDir ?? 0)), w.rewindX, w.rewindY, 0, Math.min(1, b.rewind*5));
     for (const k in g.toggles) this.stamp(shroudCel(g.toggles[k].r, Math.floor(time * 8)), g.hero.x, g.hero.y);
     if (g.recall > 0) { const k = 1 - g.recall / RECALL_TIME; strokePoly(ctx, project(cam, arcPts(g.hero.x, g.hero.y, 0, 22, 6.28 * k)), px, 220, 226, 240, 0.8, 0, false); }
   }

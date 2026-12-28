@@ -64,6 +64,10 @@ test('技の欄を入れ替えても鐘綱を引いた技が半減し、同じ�
   h.x -= 70; wornTick(g, 0.1);
   expect(h.cds.nova).toBe(2);
   expect(h.cds.bash).toBe(2);
+  beginCast(g, SKILLS.nova, g.params[1]!);
+  h.cds.nova = 0;
+  wornTick(g, 0.1);
+  expect(g.buffed('bellrope')).toBe(false);
   expect(beginCast(g, SKILLS.nova, g.params[1]!).echo).toBe(0);
   expect(beginCast(g, SKILLS.bash, g.params[0]!).echo).toBe(1);
 });

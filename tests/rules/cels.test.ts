@@ -4,6 +4,7 @@ import { afterAll, expect, test } from 'vitest';
 import { Sheet, clearCels, type Cel } from '../../src/render/cels';
 import { STRIKES, SWINGS, type Strike } from '../../src/render/strikes';
 import { BOONS, billCel, glassCel } from '../../src/render/boons';
+import { bellCord, heels, lastBreath, liveCoals } from '../../src/render/tokens';
 import { LOOKS } from '../../src/render/omens';
 import * as HZ from '../../src/render/hazards';
 
@@ -46,6 +47,7 @@ test('飛ぶ物・残る物・印は、どのコマにも絵がある', () => {
     ...['holy', 'fire', 'taint'].map((l): [string, (f: number) => Cel | null] => [`lantern ${l}`, (f) => HZ.lanternCel(l, f)]),
     ...['steel', 'holy', 'taint'].map((l): [string, (f: number) => Cel | null] => [`mark ${l}`, (f) => HZ.markCel(l, f)]),
     ...(['blade', 'cloth', 'dirt', 'leaf', 'rust', 'claw', 'cord', 'mist'] as const).map((l): [string, (f: number) => Cel | null] => [`glint ${l}`, (f) => HZ.glintCel(f % 5, l)]),
+    ['鐘綱', f => bellCord(f % 2 === 0, f*0.4)], ['残り火', f => liveCoals(f/8)], ['吐息', f => lastBreath(f/9)], ['折り返し', f => heels(f*0.4)],
     ['bill', billCel], ['glass', (f) => glassCel(f % 2 === 0, f * 9)], ['stuck', (f) => HZ.stuckCel(f)], ['smoke', (f) => HZ.smokeCel(f, f, 1)], ['fire', (f) => HZ.fireCel(f, f, 20)], ['bell', (f) => HZ.bellCel(0.4, f * 0.2)], ['keg', (f) => HZ.kegCel(0.4, f)], ['shroud', (f) => HZ.shroudCel(40, f)], ['hem', (f) => HZ.hemCel(f)], ['ward', (f) => HZ.wardCel(true, f)], ['ward back', (f) => HZ.wardCel(false, f)],
   ];
   const bad = all.flatMap(([id, make]) => Array.from({ length: 8 }, (_, f) => f).filter((f) => !make(f)).map((f) => `${id} ${f}`));
