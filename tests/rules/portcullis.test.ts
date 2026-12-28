@@ -40,3 +40,42 @@ test('通路を塞ぐ石杭の両端は壁で切れ、隣の部屋に出ない',
   expect(behind.hp).toBe(behind.max);
   expect(behind.root).toBe(0);
 });
+
+test('墓門の閂は縦に振ればそのまま。横から押せば起点を残して払う。奥の敵も一度だけ', () => {
+  for (const side of [0, 1, -1]) {
+    const g = heirloom('sword', 'lychkey'), h = g.hero, { x, y } = h;
+    const target = (dy: number) => foe(g, 'zombie', 28, dy, { hp: 1e4, still: true });
+    const south = target(59), north = target(-59);
+    run(g, 26, i => ({ dodge: !i, mx: i < 19 ? 1 : 0 }));
+    const w = g.relics.walls[0], tip = w.half * 2;
+    expect(w.kind).toBe('bolt'); expect(tip).toBeGreaterThan(84);
+    expect(g.relics.across(x + 20, y - 6, x + 20, y + 6)).toBe(w);
+    run(g, 39, i => ({ attack: !i, ax: h.x + (side ? 0 : 100), ay: y + side * 120 }));
+    const fx = g.takeFx();
+    expect(fx.filter(e => e.k === 'latch').length).toBe(Math.abs(side));
+    expect(fx.filter(e => e.k === 'hit').map(e => e.id)).toEqual(!side ? [] : [side === 1 ? south.id : north.id]);
+    expect(w.x).toBeCloseTo(x + (side ? 0 : tip / 2));
+    expect(w.y).toBeCloseTo(y + side * tip / 2);
+    if (side) {
+      expect(g.relics.across(x + 20, y - 6, x + 20, y + 6)).toBeUndefined();
+      expect(g.relics.across(x - 8, y + side * 47, x + 8, y + side * 47)).toBe(w);
+      expect((side === 1 ? south : north).x).toBeLessThan(x + 22);
+      run(g, 24, { attack: true, ax: x - 120, ay: y });
+      expect(g.takeFx().some(e => e.k === 'hinge')).toBe(false);
+    }
+    run(g, 40); expect(g.relics.walls).toHaveLength(0);
+  }
+});
+
+test('敵を挟んだ壁を、回す格子が貫通しない', () => {
+  const g = heirloom('bow', 'lychkey'), h = g.hero, { x, y } = h;
+  const target = foe(g, 'skeleton', 19, 69, { still: true, hp: 1e4 });
+  // 遠い端にぶつかる障害物。弓は格子を押せるが、敵がいる側まで開かない。
+  for (let i = 35; i <= 63; i++) g.zone.nav[g.zone.cellOf(x + i, y + 44)] = SOLID;
+  run(g, 30, i => ({ dodge: !i, mx: i < 18 ? 1 : 0 }));
+  run(g, 43, i => ({ attack: !i, ax: h.x, ay: y + 129 }));
+  const w = g.relics.walls[0];
+  expect(w.dir).toBeGreaterThan(Math.PI / 2);
+  expect(w.dir).toBeLessThan(Math.PI * 0.75);
+  expect(target.hp).toBe(target.max);
+});

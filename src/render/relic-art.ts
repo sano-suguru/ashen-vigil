@@ -19,16 +19,16 @@ function masonry(s: Sheet, seed: number): void {
   s.put([0, -4, 16], 0xd9c79c, 0, 3, 2);
 }
 /** 横板の上には鏃。横から見た時にも石壁と区別できる。 */
-function lattice(s: Sheet, seed: number): void {
+function lattice(s: Sheet, seed: number, gate: boolean): void {
   for (const y of [-4, 4]) {
     const z = 24 + (seed % 3) * 2;
     const a: P3 = [0, y, 0], b: P3 = [0, y, z], t: P3 = [0, y, z + 6];
-    s.line(a, b, ink, 4.8); s.line(a, b, STEEL[2], 2);
-    s.blade(b, t, u => 2.9 * (1 - u), (_, v) => v < 0 ? STEEL[0] : STEEL[2], ink);
+    s.line(a, b, ink, 4.8); s.line(a, b, gate ? 0x56616a : STEEL[2], 2);
+    s.blade(b, t, u => 2.9 * (1 - u), (_, v) => gate ? (v < 0 ? 0xa2a8ae : 0x56616a) : v < 0 ? STEEL[0] : STEEL[2], ink);
   }
   for (const z of [6, 19]) {
     s.line([0, -8, z], [0, 8, z], ink, 3.5); s.line([0, -8, z + 1], [0, 8, z + 1], 0x837669, 1.7);
-    for (const y of [-4, 4]) s.put([0, y, z], 0xe0be84, 0, 2);
+    for (const y of [-4, 4]) s.put([0, y, z], gate ? 0x92743b : 0xe0be84, 0, 2);
   }
 }
 /** 血のついた枝。棘の先は主人公の立っていた方と反対に伸びる。 */
@@ -45,18 +45,28 @@ function briar(s: Sheet, seed: number): void {
     s.put([4, y + sign * 4, h * 0.43], 0x948f49, 0, 3, 2);
   }
 }
-export function barrierCel(kind: RelicWall['kind'], a: number, part: number): Cel | null {
+export function barrierCel(kind: RelicWall['kind'], a: number, part: number, hinge = false): Cel | null {
   const t = turnOf(a, 32), seed = part % 5;
-  return cel('barricade|' + kind + '|' + t + '|' + seed, () => {
+  return cel('barricade|' + kind + '|' + t + '|' + seed + (hinge ? '|post' : kind === 'bolt' && !part ? '|lock' : ''), () => {
     const s = new Sheet(t * tau / 32, 24, 38);
     if (kind === 'stone') masonry(s, seed);
     else if (kind === 'bars' || kind === 'bolt') {
-      lattice(s, seed);
+      lattice(s, seed, kind === 'bolt');
       if (kind === 'bolt') {
         s.line([-1, -8, 11], [-1, 8, 11], ink, 6);
-        s.line([-1, -8, 12], [-1, 8, 12], 0x92724e, 3);
-        s.line([-2, 2, 9], [-2, 2, 16], STEEL[3], 3);
-        s.put([-3, 2, 11], 0xecc582, 0.19, 2);
+        s.line([-1, -8, 12], [-1, 8, 12], 0x735445, 3);
+        if (hinge) {
+          // 回避を始めた端、金具の巻かれた柱が回転の軸になる。
+          s.line([0, 6, 0], [0, 6, 31], ink, 9);
+          s.line([-1, 6, 0], [-1, 6, 30], 0x463f37, 6);
+          for (const z of [5, 22, 29]) {
+            s.line([0, 6, z - 1], [0, 6, z + 1], 0x85653f, 6);
+            s.put([-3, 6, z], 0xd7a658, 0.08, 2);
+          }
+        } else if (!part) {
+          s.line([-2, 2, 9], [-2, 2, 16], STEEL[3], 3);
+          s.put([-3, 2, 11], 0xecc582, 0.19, 2);
+        }
       }
     } else if (kind === 'piles') {
       // 河岸の石杭。片側だけ斜めに割れて、抜け止めに刻んだ二本の溝が見える。

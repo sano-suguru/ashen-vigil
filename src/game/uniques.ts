@@ -79,7 +79,7 @@ const LIST: Unique[] = [
   U({ id: 'charnel', name: '納骨堂の鍵', kind: 'ring', base: 'ring', skill: 'corpseburst', text: '「骸爆ぜ」が次の骸へと渡る。連なった十体まで。同じ敵には二度まで。', lore: '開ける扉は、内側にしかない。', stats: [['taint', 20], ['area', 8]], tweak: (P) => f(P, 'charnel'), from: 24 }),
   U({ id: 'pall', name: '棺覆いのローブ', kind: 'body', base: 'robe', skill: 'shroud', text: '「穢れの衣」が血を取らずに広がる。近くの骸を一つずつ取り込み、骸が尽きたら衣を脱ぎ捨てる。', lore: '遺体を包み直すたび、布は指一本ぶん長くなった。', stats: [['taint', 16], ['resist', 12]], tweak: P => { f(P, 'painless'); P.area *= 1.35; }, flags: { shroudEats: 1 }, from: 24 }),
   // ───── 技を選ばない物
-  U({ id: 'lychkey', name: '墓門の閂', kind: 'amulet', base: 'charm', text: '回避した線に短い間、鉄格子が立つ。追手を遮り、飛び道具を止める。3秒に一度。', lore: '内から掛けるようにできている。', stats: [['hp', 35], ['dodge', 1]], flags: { latch: 1 }, from: 5 }),
+  U({ id: 'lychkey', name: '墓門の閂', kind: 'amulet', base: 'charm', text: '回避の跡に鉄格子が立ち、敵と敵弾を遮る。そばで格子を横切る向きに通常攻撃すると、根元から回って敵を払う。3秒に一度。', lore: '内から掛ける閂。蝶番の側にも爪の跡がある。', stats: [['hp', 35], ['dodge', 1]], flags: { latch: 1 }, from: 5 }),
   U({ id: 'lastmeal', name: '毒見役の銀匙', kind: 'ring', base: 'ring', text: '薬を飲んで10秒以内の通常攻撃で敵一体に毒を渡す。相手は12秒間、攻撃のたびに毒を撒く。二度まで。薬で燃焼か腐敗を治せば三度。', lore: '領主の名は柄に彫ってある。毒見役の名は、まだ黒い匙の裏に。', stats: [['flask', 1], ['heal', 15]], flags: { taster: 1 }, from: 22 }),
   // ───── 奥の階の主
   U({ id: 'swallowedkey', name: '牢番の鍵束', kind: 'amulet', base: 'charm', skill: 'crush', text: '「砕き」の周りを鎖で囲う。内側は動けるが、鎖に触れた敵の足は縛られる。', lore: '一本だけ、どの錠にも合う。', stats: [['blunt', 20], ['poiseDmg', 18]], tweak: P => { f(P, 'barred'); P.pull = 100; P.push = 0; }, from: 6, boss: 'turnkey' }),

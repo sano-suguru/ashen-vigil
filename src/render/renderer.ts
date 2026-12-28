@@ -1171,7 +1171,7 @@ export class Renderer {
         const rise = Math.max(0, Math.min(1, (w.time - Math.abs(t) * 0.0011) * 10 + 0.22, (w.life - w.time) * 5));
         out.push({ key: cam.flatY(x, y), draw: () => {
           this.blob(x, y, 10, 0.35 * rise);
-          this.stamp(barrierCel(w.kind, cam.angle + w.dir, i), x, y, -(1 - rise) * 12, rise * (veil(x, y) ? 0.41 : 1));
+          this.stamp(barrierCel(w.kind, cam.angle + w.dir, i, w.kind === 'bolt' && i === n - 1), x, y, -(1 - rise) * 12, rise * (veil(x, y) ? 0.41 : 1));
         } });
       }
     }

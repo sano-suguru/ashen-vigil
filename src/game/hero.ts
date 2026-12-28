@@ -1,6 +1,7 @@
 import { ringShelter } from './base';
 import { STEP_DISTANCE } from './gait';
-import { boltDoor, relicCast } from './relics';
+import { boltDoor } from './hinge';
+import { relicCast } from './relics';
 // 主人公：能力の計算、入力から動作まで。操作の決まり（回避は次の更新で出る・先行入力・押し続け）はここに集める。
 import type { Game } from './game';
 import type { Act, Hero, Intent, Stats, StatKey, Wound, Family, Power } from './types';

@@ -19,7 +19,7 @@ import { Alchemy } from './alchemy';
 import { Prayers } from './prayers';
 import { UNIQUES } from './uniques';
 
-export interface RelicWall { x: number; y: number; dir: number; half: number; time: number; life: number; kind: 'stone' | 'thorns' | 'bars' | 'bolt' | 'piles' }
+export interface RelicWall { swung?: boolean; x: number; y: number; dir: number; half: number; time: number; life: number; kind: 'stone' | 'thorns' | 'bars' | 'bolt' | 'piles' }
 export interface Blade { x: number; y: number; dir: number; life: number }
 export class Relics {
   prayers = new Prayers();
@@ -184,23 +184,6 @@ export function relicCast(c: Cast): void {
     }
   }
   if (P.f.has('wings')) wings(c);
-}
-
-/** 墓門の閂。回避した線上の攻撃を切る。回避を連打しても一本だけ。 */
-export function boltDoor(g: Game, x: number, y: number, end: { x: number; y: number }, len: number): void {
-  if (!g.flag('latch') || g.hero.cds['v.latch'] > 0) return;
-  const h = g.hero;
-  g.hero.cds['v.latch'] = 3;
-  g.after(len, () => {
-    if (h.dead > 0) return;
-    const d = hypot(end.x - x, end.y - y);
-    if (d < 12) return;
-    const a = Math.atan2(end.y - y, end.x - x);
-    const centre = { x: (x + end.x) / 2, y: (y + end.y) / 2 };
-    g.relics.walls = g.relics.walls.filter(w => w.kind !== 'bolt');
-    g.relics.walls.push({ ...centre, dir: a + Math.PI / 2, half: d / 2, time: 0, life: 1.3, kind: 'bolt' });
-    g.fx({ k: 'wallrise', ...centre, r: d / 2, a: a + Math.PI / 2, text: 'bolt' });
-  });
 }
 
 /** 棺貫き。抜いた穴の周りにいた者にも釘が当たる。 */

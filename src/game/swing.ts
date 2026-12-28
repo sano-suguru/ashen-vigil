@@ -6,6 +6,7 @@ import { WEAPONS, type Swing } from './weapons';
 import { arc, circle, line, strike } from './combat';
 import { temperOf, virtueHit, virtueSwing } from './virtues';
 import { readyBlow, aftermath, movable } from './weapon-tech';
+import { swingDoor } from './hinge';
 import { turnMill } from './mill';
 import { fireWeapon } from './ballistics';
 import { hypot } from '../core/math';
@@ -77,6 +78,7 @@ export function swing(g: Game, s: Swing, i: number, shade?: number): void {
   if (got && shade === undefined) h.stop = Math.max(h.stop, Math.min(4, s.stop)); // 自分も一瞬止まり、当たった重さが手に返る
   g.fx({ k: 'swing', x: dx, y: dy, a, r: reach, n: i, type: fam, art: s.pose, text: shade === undefined ? temperOf(g) : 'ghost' });
   if (shade !== undefined) return;
+  if (g.relics.walls.length && g.flag('latch')) swingDoor(g, dir);
   aftermath(g, i, dir, got, base, reach);
   virtueSwing(g, last, dir, base, reach, () => { if (h.dead <= 0 && weapon === g.gear.weapon) swing(g, s, i, dir); }, hit.supply);
   if (last && g.flag('houndstrike')) g.relics.keeps.send(g, dir, base);

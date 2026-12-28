@@ -154,6 +154,10 @@ export class Effects {
     if (e.k === 'shothit') {
       this.puff(x, y, e.z ?? 11, e.n ? 6 : 2, e.n ? [244, 218, 166] : [150, 134, 106], { dir: a + Math.PI, spread: 1.3, v: 87, up: 35, life: 0.19, glow: e.n ? 0.4 : 0 }); return;
     }
+    if (e.k === 'latch') {
+      this.puff(x, y, 8, 5, [207, 161, 80], { dir: a, spread: 1.9, v: 60, up: 46, grav: 188, life: 0.23 });
+      return;
+    }
     if (e.k === 'wallrise') {
       const thorns = e.text === 'thorns';
       for (let i = -r; i <= r; i += 14) this.puff(x - Math.sin(a) * i, y + Math.cos(a) * i, 2, 3, thorns ? [130, 124, 56] : [155, 142, 121], { v: 42, up: 80, grav: 228, life: 0.35, s: 2 });
