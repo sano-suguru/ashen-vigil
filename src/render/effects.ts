@@ -210,6 +210,10 @@ export class Effects {
       case 'hurt': this.quake(0.3 + Math.min(0.5, (e.n ?? 0) / Math.max(1, g.stats.hp) * 2), a); this.stain(x, y, 6, 'blood', 30); break;
       case 'ward': this.puff(x, y, 14, 6, [255, 240, 200], { v: 70, up: 40, life: 0.35, glow: 0.8 }); break;
       case 'cast': if (e.text === 'tremor') this.play('tremor', x, y, a, 40); break; // 震え足は歩くまで何も起きないので、始まりを足元の地割れで知らせる
+      case 'millroll': this.puff(x, y, 1, 2, [128, 114, 90], { v: 18, up: 22, life: 0.19 }); break;
+      case 'millbank': this.puff(x, y, 3, 6, [163, 145, 112], { v: 48, up: 58, life: 0.36 }); break;
+      case 'milltap': this.play('hit:blunt:metal:0', x, y, a, 19, { z: 10 }); break;
+      case 'millsink': this.puff(x, y, 2, 11, [145, 174, 186], { v: 32, up: 84, life: 0.46 }); break;
       case 'drinkBlood': this.puff(x, y, e.z ?? 12, 6, [155, 26, 23], { v: 38, up: 77, life: 0.39 }); break;
       case 'honey': this.puff(x, y, 9, 7, [218, 151, 32], { v: 39, up: 32, life: 0.34 }); break;
       case 'shothit': this.play('hit:pierce:wood:0', x, y, a, 20, { z: e.z ?? 10 }); break;

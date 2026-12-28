@@ -74,6 +74,18 @@ export const WEAPON: Record<string, Draw> = {
   furrow(p) { haft(p, 0, 20, C.wood, 3); p.sweep([xy(5, 1), xy(9, 7), xy(14, 6), xy(17, 1)], 2.7, C.wood, { w0: 2.4, w1: 2.4, ink: true }); B(p, [[18, -3, 1], [22, -6.6], [27, -5.4], [35, 0, 1], [30, 5], [23, 8.6, 1], [22, 4], [18, 3, 1]], RIM, { r: 3.6, base: 1.7, k: 2 }); p.flat(on([[34.4, 0], [29.6, 4.4], [24, 7.4], [24.6, 5.6], [29, 3], [32, 0]]), C.steel[0], true); p.orb(...xy(22, 8.6), 1.7, C.oil); p.orb(24.6, 21, 1.5, C.oil); },
   hedge(p) { for (const [t, s, l] of [[5, 1, 5.4], [9, -1, 6], [13.6, 1, 6.6], [18, -1, 6.4]] as const) S(p, [[t - 1.4, 0], [t + 3.4, s * l], [t + 2, 0]], C.leaf, { r: 1.6, base: 1 }); haft(p, 0, 22, C.leaf, 3.4); for (const [t, s] of [[8, 1], [16, -1]] as const) B(p, [[t, s], [t + 1, s * 5], [t + 5, s * 6.4, 1], [t + 4, s * 2]], C.leaf, { r: 1.8 }); B(p, both([[20.6, -1.6, 1], [23, -3.8], [28, -2.6], [35, 0, 1]]), C.bone, { r: 2.8, base: 1.6 }); band(p, 19, 2.4, C.earth, 2.4); },
   longnail(p) { S(p, both([[5, -3.4], [22, -1.9], [35, 0]]), [0xd0a898, 0x966c68, 0x684a50, 0x48323e, 0x30202c, 0x180e16], { r: 3, base: 1.7, k: 2 }); B(p, [[1.4, -6.6], [4, -6.8, 1], [5.6, -4], [5.6, 4], [4, 6.8, 1], [1.4, 6.6], [0.4, 0]], [0xd0a898, 0x966c68, 0x684a50, 0x48323e, 0x30202c, 0x180e16], { r: 2.6, base: 1.5 }); for (const t of [12, 17, 24]) p.flat(on([[t, -0.4], [t + 2, 0.6], [t + 1, 1.4]]), 0xb8623c, true); },
+  pestle(p) {
+    haft(p, 0, 23, C.wood, 3.2);
+    p.rod(...xy(7), ...xy(13), 4, C.blood);
+    p.orb(16.5, 11.6, 10.8, RIM);
+    p.orb(17.9, 10.4, 9.44, C.earth);
+    hoop(p, 17.9, 10.4, 9.5, 1.95, C.dusk);
+    for (let i=0; i<5; i++) {
+      const a = 1.256 * i + 2;
+      p.rod(17.9 + Math.cos(a) * 3, 10.4 + Math.sin(a) * 3, 17.9 + Math.cos(a + 0.34) * 7, 10.4 + Math.sin(a + 0.34) * 7, 1.42, C.dusk);
+    }
+    p.orb(17.9, 10.4, 2.23, BRASS);
+  },
   clapper(p) { haft(p, 4, 20, RIM, 3.4); hoop(p, ...xy(2.4), 3.6, 1.9, RIM); B(p, both([[17, -1.6, 1], [21, -5], [27, -6.4], [32, -4], [33.6, 0]]), C.gold, { r: 5, base: 1.5, k: 2 }); p.flat(on([[20, -5.4], [21.2, -5.8], [21.2, 5.8], [20, 5.4]]), C.gold[3], true); band(p, 13.6, 2.4, RIM); },
   judge(p) { haft(p, 0, 30, RIM, 3); S(p, [[16.6, -9.4], [28.6, -9.4], [28.6, 9.4], [16.6, 9.4]], C.gold, { r: 3, base: 1.5 }); for (const u of [-7, 5]) S(p, [[16, u], [29.2, u], [29.2, u + 2], [16, u + 2]], C.holy, { r: 1, base: 0.8, ink: false }); p.flat(on([[18.6, -0.8], [26.6, -0.8], [26.6, 0.8], [18.6, 0.8]]), C.gold[4], true); p.flat(on([[22.4, -3], [24, -3], [24, 3], [22.4, 3]]), C.gold[4], true); knob(p, 0, 2.2, C.gold); band(p, 11, 2.2, C.gold); },
   murder(p) { const q: Ramp = [0xa8b4d8, 0x5c6694, 0x3a4068, 0x262a48, 0x181a30, 0x0a0a16]; for (let i = 0; i < 9; i++) { const t = 2 + i * 3.6, e = Math.abs(i - 4), u = -7 + e * e * 0.5; B(p, [[t - 1, u + 3, 1], [t - 1.4, u - 2], [t + (i - 4) * 0.4, u - 6.4 + e * 0.4, 1], [t + 2.4, u - 2], [t + 2.4, u + 3, 1]], q, { r: 1.6, base: 1.5 }); } bow(p, C.earth, 2.9, 0, { half: 13, d: 10, grip: C.blood }); },

@@ -16,14 +16,14 @@ export const rebound = (direction: number, wall: number): number => 2 * wall - d
 
 // 斜めの壁を通行用のマスで跳ね返すと、階段状の同じ縁に続けて当たる。
 // 壁に沿った座標で幅・厚さの二つの区間に入る時刻を比べ、端から入るときは木口で返す。
-function cut(b: Post, x: number, y: number, dx: number, dy: number) {
+function cut(b: Post, x: number, y: number, dx: number, dy: number, pad = 0) {
   const wx = x - b.x, wy = y - b.y;
-  if (Math.abs(wx) > 44 + Math.abs(dx) || Math.abs(wy) > 44 + Math.abs(dy)) return;
+  if (Math.abs(wx) > 44 + pad + Math.abs(dx) || Math.abs(wy) > 44 + pad + Math.abs(dy)) return;
   const d = BUILDS[b.kind];
   if (d.walls !== 'wall') return;
   const fp = footprint(`${d.model}:${d.variant}`);
   if (!fp) return;
-  const hw = fp.w * fp.s / 2, hd = fp.d * fp.s / 2;
+  const hw = fp.w * fp.s / 2 + pad, hd = fp.d * fp.s / 2 + pad;
   const c = Math.cos(b.rot), s = Math.sin(b.rot);
   const u = wx*c + wy*s, v = wy*c - wx*s;
   const du = dx*c + dy*s, dv = dy*c - dx*s;
@@ -48,11 +48,11 @@ function cut(b: Post, x: number, y: number, dx: number, dy: number) {
   return { t: Math.max(0,enter), plane: edge ? b.rot + Math.PI/2 : b.rot, wall: b };
 }
 
-function parapet(g: Game, x: number, y: number, dx: number, dy: number, plan?: Proposal) {
-  let first = plan && cut(plan.wall,x,y,dx,dy);
+function parapet(g: Game, x: number, y: number, dx: number, dy: number, plan?: Proposal, pad = 0) {
+  let first = plan && cut(plan.wall,x,y,dx,dy,pad);
   for (const b of g.structs) {
     if (b.hp <= 0 || b === plan?.moving || b === plan?.wall || (b.kind !== 'wall' && b.kind !== 'palisade')) continue;
-    const at = cut(b,x,y,dx,dy);
+    const at = cut(b,x,y,dx,dy,pad);
     if (at && (!first || at.t < first.t)) first = at;
   }
   return first;
@@ -68,6 +68,23 @@ export function boltLane(g: Game, b: Position, dir: number, range = BOLT_REACH):
 function touch(stone: {t:number; plane:number; wall:Post}, px:number, py:number, dx:number, dy:number): Contact {
   const t = Math.max(0,stone.t - 0.001 / Math.max(1,Math.hypot(dx,dy)));
   return { x:px+dx*t, y:py+dy*t, plane:stone.plane, wall:stone.wall };
+}
+
+// 転がる石臼は外周で接触する。進行方向だけを延ばすと斜めの入射で壁に食い込む。
+// 施設は壁の面を広げ、岩と閉じた戸は通行マスに沿った外周で見る。水際では跳ね返さない。
+export function millContact(g: Game, x: number, y: number, dx: number, dy: number, r: number): Contact | undefined {
+  const z = g.zone;
+  if (z === g.homeZone) {
+    const at = parapet(g, x, y, dx, dy, undefined, r);
+    if (at) return touch(at, x, y, dx, dy);
+  }
+  const wall = g.relics.across(x, y, x + dx, y + dy, r);
+  if (wall) return { x, y, plane: wall.dir + Math.PI/2 };
+  const blocked = (u: number, v: number) => z.blocksShot(u, v) || (!g.structs.length && z.nav[z.cellOf(u,v)] === WALLED);
+  const u = x + dx + Math.sign(dx)*r, v = y + dy + Math.sign(dy)*r;
+  const across = !!dx && (blocked(u,y) || blocked(u,y-r) || blocked(u,y+r));
+  const along = !!dy && (blocked(x,v) || blocked(x-r,v) || blocked(x+r,v));
+  if (across || along || blocked(u,v)) return { x, y, plane: across === along ? null : across ? Math.PI/2 : 0 };
 }
 
 type Path = 'foe' | 'hero' | 'bolt' | 'bank';

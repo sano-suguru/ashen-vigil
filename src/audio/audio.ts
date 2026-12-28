@@ -53,7 +53,7 @@ export type SfxName =
   | 'buckler'
   | 'ricochet'
   | 'drizzle' | 'orbit_chime'
-  | 'windlass' | 'clawbar' | 'well_hook' | 'swarm'
+  | 'windlass' | 'clawbar' | 'well_hook' | 'swarm' | 'millstone'
   | 'mirror_crack' | 'lid' | 'coin_edge'
   | 'pendulum' | 'verdict' | 'bell_fall' | 'tempered'
   | 'coopers_hoop' | 'quench' | 'quench_vat' | 'bow_wave' | 'backwash' | 'bellows' | 'filter' | 'sucker' | 'blood_pull'
@@ -1364,13 +1364,26 @@ export class AudioEngine {
         this.clang(v, 0.036, 1439 * r, 0.28, 0.093);
         break;
       }
+      case 'millstone': {
+        const v = this.voice(bus, o, rv(0.14), lp);
+        this.noise(v, { type: 'lowpass', f0: 365, f1: 110, q: 1.6, dur: 0.38, gain: 1.21, attack: 0.017 });
+        for (let i = 0; i < 5; i++) {
+          const start = i * 0.056 + (i % 2) * 0.012;
+          this.noise(v, { type: 'bandpass', start, f0: 1120, f1: 324, q: 2, dur: 0.066, gain: 0.68 - 0.089 * i, attack: 0.007 });
+          this.tone(v, { type: 'triangle', start, f0: (136 - i * 8) * r, f1: (61 + i * 4) * r, dur: 0.128, gain: 0.29 - 0.033 * i, attack: 0.004 });
+        }
+        break;
+      }
       case 'swarm': {
         const v = this.voice(bus, o, rv(0.08), lp);
-        for (const [i, f] of [158, 202, 231].entries()) {
-          this.tone(v, { type: 'sawtooth', start: i * 0.026, f0: f * r, f1: f * 1.32 * r, dur: 0.24, gain: 0.041, attack: 0.048 });
-          this.tone(v, { type: 'triangle', start: i * 0.026 + 0.107, f0: f * 2.6 * r, f1: f * 1.43 * r, dur: 0.31 - i * 0.032, gain: 0.086, attack: 0.058 });
+        // 籠から少しずつ離れる。近い周波数の羽音を重ね、一塊の笛のように揃えない。
+        for (const [i, f] of [192, 208, 171, 217].entries()) {
+          const start = i * 0.035;
+          this.tone(v, { type: 'sawtooth', start, f0: f * r, f1: (f + (i % 2 ? -17 : 14)) * r, dur: 0.54 - start,
+            gain: 0.042, attack: 0.054 + i * 0.008, vibrato: [9 + i * 1.29, 5 + i] });
         }
-        this.noise(v, { type: 'bandpass', f0: 2230, f1: 930, q: 1.8, dur: 0.28, gain: 0.21, attack: 0.05 });
+        this.noise(v, { type: 'bandpass', f0: 2030, f1: 1090, q: 1.7, dur: 0.44, gain: 0.23, attack: 0.053 });
+        this.noise(v, { type: 'bandpass', start: 0.116, f0: 640, f1: 861, q: 3.8, dur: 0.36, gain: 0.39, attack: 0.036 });
         break;
       }
       case 'well_hook': {

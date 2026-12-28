@@ -7,6 +7,28 @@ const lit = (c: number): Mat => ({ r: [c, c, c, c], flat: c, glow: true });
 const memo = new Map<string, Model>();
 const once = (key: string, make: () => Model): Model => { let m = memo.get(key); if (!m) memo.set(key, (m = make())); return m; };
 
+// 鉄輪を巻いた挽き臼。目の欠けと溝の傾きで一回転が読める。
+export function stoneWheel(frame: number): Model {
+  return once('stoneWheel' + frame, () => {
+    const m = new Model(1, M([0x8b7960,0xa49675,0x4b4541,0x342f31,0x6a4a37,0xc69958,0x9c3826]), 14, 23);
+    const a = frame * Math.PI / 8;
+    m.fill(Part.Body, [-10,-5,0], [10,5,20], (x,y,z) => {
+      const u = z - 10, r = Math.hypot(x,u), t = Math.atan2(x,u) - a;
+      if (r > 10 || Math.abs(y) > 3.6 || r < 1.85) return 0;
+      if (r > 8.3) {
+        if (Math.sin(t*5) > 0.83) return Math.cos(t)>0.9 ? 7 : 5;
+        return Math.abs(y) > 2.7 ? 3 : 4;
+      }
+      if (r < 3) return 6;
+      if (Math.cos(t + 0.43) > 0.954) return 3;
+      if (Math.sin(6*t + r*0.42) > 0.7) return 4;
+      const k = hsh(Math.floor(r),Math.floor(3*Math.cos(t)),Math.floor(4*Math.sin(t)));
+      return k < 0.2 ? 3 : k < 0.6 ? 1 : 2;
+    });
+    return m;
+  });
+}
+
 /** 藁を編んだ巣桶。二つの口のうち、蜂が残る方にだけ蜜が溜まる。 */
 export function skepModel(brood: number): Model {
   return once('skep' + brood, () => {

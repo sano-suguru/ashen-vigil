@@ -1,8 +1,17 @@
-import { skepModel } from '../art/stack/fxprops';
+import { skepModel, stoneWheel } from '../art/stack/fxprops';
 import { cel, Sheet, turnOf, type P3 } from './cels';
 import { FIRE, STEEL, HOLY } from './strikes';
 
 const ink = 0x100f14, tau = 2 * Math.PI;
+
+export function millCel(a: number, arc: number) {
+  const d = turnOf(a, 16), frame = Math.round(arc * 16 / tau) % 16;
+  return cel('stoneWheel|' + d + '|' + frame, () => {
+    const s = new Sheet(d * tau / 16, 15, 29);
+    s.model(stoneWheel(frame), [0, 0, 0]);
+    return s;
+  });
+}
 
 /** 藁を輪にして積み、二口のうち蜂が残る側だけ羽音がする。 */
 export function skepCel(brood: number, t: number) {

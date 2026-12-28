@@ -4,6 +4,7 @@ import type { Cast } from './skills';
 import type { Foe } from './types';
 import { arc, circle, ring, inShape, strike, hitFoe, type Shape } from './combat';
 import { hypot } from '../core/math';
+import { rollMill, type Millstone } from './mill';
 import { solid } from './alchemy';
 
 interface Clapper {
@@ -16,6 +17,7 @@ interface Shoes { steps: number; still: number; base: number; t: number }
 const cycle = 0.84;
 
 export class Iron {
+  mill: Millstone | null = null;
   tongue: Clapper | null = null;
   bell: Seal | null = null;
   chain: Manacle | null = null;
@@ -138,6 +140,7 @@ export class Iron {
   }
 
   tick(g: Game, dt: number): void {
+    if (this.mill) rollMill(g, this.mill, dt);
     if (g.hero.dead > 0) {
       this.splints.length = 0;
       this.tongue = this.chain = this.bell = this.shoes = null;

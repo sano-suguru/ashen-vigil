@@ -1050,6 +1050,7 @@ export class Game {
     if (to === 'weapon') {
       delete this.hero.parting;
       this.relics.keeps.hook = this.relics.keeps.skep = null;
+      this.relics.iron.mill = null;
       if (familyOf(old) !== this.family()) switchWeapon(this);
       else {
         // 振った後だけ別の弓に持ち替えても、二つの弓を混ぜた一射にはしない。

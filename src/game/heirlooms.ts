@@ -11,6 +11,7 @@ export const TRACES: readonly Trace[] = [
   at('wellchain', 'drywell', 'well-rope', '井戸蓋から抜いた剣の先にも鉤がある。釣瓶の底に溜まっていたのは歯だ。'),
   at('poacher', 'sheepfold', 'shep-bell', '鈴を鳴らさずに外せるよう、人差し指の先に細い鉤が縫ってある。'),
   at('murder', 'gallows', 'gallows-pit', '弓弦に編んだ髪を鴉がつつく。引いてやると離れて、穴の縁に並んだ。'),
+  at('pestle', 'gallowsmid', 'gallowsmid-b', '横穴に並んで続く二本の溝。片方は臼の幅だ。もう片方は、底に爪が残っている。'),
   at('hoarse', 'fort', 'fort-order', '角笛の欠けた吹き口に、折れた前歯が深く食い込んでいる。'),
   at('hedge', 'swords', 'swords-list', '剣の列の尽きた先に、茨の枯れた槍垣。'),
   at('tether', 'wagonyard', 'wagon-first', '荷車から伸びた綱は、手袋の掌に縫いつけた小さな滑車を通る仕掛けだ。手を開くと、綱が戻ってくる。'),

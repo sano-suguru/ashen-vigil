@@ -6,6 +6,7 @@ import { WEAPONS, type Swing } from './weapons';
 import { arc, circle, line, strike } from './combat';
 import { temperOf, virtueHit, virtueSwing } from './virtues';
 import { readyBlow, aftermath, movable } from './weapon-tech';
+import { turnMill } from './mill';
 import { fireWeapon } from './ballistics';
 import { hypot } from '../core/math';
 
@@ -79,5 +80,6 @@ export function swing(g: Game, s: Swing, i: number, shade?: number): void {
   virtueSwing(g, last, dir, base, reach, () => { if (h.dead <= 0 && weapon === g.gear.weapon) swing(g, s, i, dir); });
   if (last && g.flag('houndstrike')) g.relics.keeps.send(g, dir, base);
   if (last && weapon?.unique === 'winter') g.relics.keeps.hive(g, dir);
+  if (weapon?.unique === 'pestle') turnMill(g, last ? circle(dx, dy, reach) : arc(dx, dy, a, reach, s.w), dir, last, base);
   if (last && anchor) g.relics.keeps.drag(g, dir, base);
 }
