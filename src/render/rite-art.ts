@@ -60,7 +60,41 @@ export function moth(s: Sheet, f: number): void {
   s.put([5, 0, 1], HOLY[0], 0.9, 2);
 }
 
+// 祭壇を挟む二つの油皿。柄を外側へ、嘴を敵を押す側へ向ける。
+export function sideCup(dir: number, i: number, time: number): Cel | null {
+  const t = turnOf(dir, 32), frame = Math.floor(time*9 + i*2)%5;
+  return cel(`sideCup|${t}|${i}|${frame}`, () => {
+    const s = new Sheet(t*Math.PI/16,22,28,9), sign = i ? -1 : 1;
+    s.line([0,-10*sign,4],[0,sign,0],dark,4,6);
+    s.line([0,-10*sign,4],[0,sign,0],0xbc8e4c,1.8,3);
+    s.line([0,-2*sign,-2],[2,4*sign,1],dark,9,8);
+    s.line([0,-2*sign,-1],[2,5*sign,2],0x935a29,6,6);
+    s.line([0,-4*sign,2],[5,8*sign,4],dark,3,5);
+    s.line([0,-4*sign,3],[5,8*sign,5],0xe7bb67,2,2.6);
+    s.line([0,0,-1],[-1,0,-6],0x1d1714,2.5);
+    s.put([-1,0,-6],0xdba363,0,2,2);
+    s.tongue([3,4*sign,4],9+frame%3,4,WAXFIRE,frame,0.13);
+    s.tongue([5,7*sign,5],5+frame%2,2,WAXFIRE,frame+2);
+    return s;
+  });
+}
+
 export const RITE_ART: Record<string, Strike> = {
+  sidelight: { n:7,fps:26,turn:16,reach:() => 40,up:32,ahead:9,
+    air(s,f) {
+      const t = f/7;
+      // 火芯が先へ伸びて消え、皿が傾きながら落ちる。
+      for (const i of [-1,0,1]) {
+        const x = 27*t + 7*(1-Math.abs(i)), y = i*(2+9*Math.sin(t*3.14)), z = 13-6*t;
+        s.blade([x-13*(1-t),y,z+1], [x+5,y*0.6,z-1],
+          q => (1-t)*(0.6+Math.sin(q*3.14)*(i ? 1.3 : 3.6)),
+          (q,v) => q > 0.8 || Math.abs(v)>0.65 ? HOLY[1] : q>0.4 ? 0xe19134 : 0x863315);
+      }
+      const x = -6*t, z = 13-15*t*t, dx = 6*Math.cos(6*t), dz = 6*Math.sin(6*t);
+      s.line([x-dx,0,z-dz],[x+dx,0,z+dz],dark,4.4,3);
+      s.line([x-dx,0,z-dz],[x+dx,0,z+dz],0xca954d,2.4,1.3);
+    }
+  },
   handChime: { n: 6, fps: 22, turn: 1, up: 8, reach: r => r + 7,
     ground(s, f, r) {
       // 腰の鈴は据えた鐘より頻繁に鳴る。輪を描き切らず、足元を空ける。

@@ -27,7 +27,7 @@ export const PAIRS: readonly Pair[] = [
   join('conduit', 'drill', '三体を縦に並べ、一射で奥まで抜く。最初と最後の間にいる敵には糸も通る。'),
   join('ferry', 'mourner', '群れの奥の骸を起こす。倒されると周りを引き込むので、次の一射をそこへ。'),
   join('ferry', 'drummer', '一、二射目で骸から兵を起こし、三射目を撃つ方角に集める。'),
-  join('satellites', 'snatch', '灯を身にまとってから遠い敵に技を当て、灯の通るあたりへ引き寄せる。'),
+  join('satellites', 'snatch', '遠い敵に技を当てて片脇に引き寄せ、灯で正面へ。二体が重なったら、まとめて撃つ。'),
   join('reflect', 'anchored', '弓兵に盾を向けたまま踏ん張る。歩兵の打撃を受けたら、蓄えた勢いで射手へ詰める。'),
   join('retort', 'stitch', '盾で受けた相手を覚える。すぐ同じ相手に初段を返せば傷が塞がる。'),
   join('scissor', 'rearguard', '囲まれたら敵を前後に置き、二打目で両側を払い、戻る気力で抜ける。'),

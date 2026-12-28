@@ -30,7 +30,7 @@ import { siegeLines, wetGround } from './siege';
 import { traces } from './traces';
 import { furrow, pitCel } from './earth-art';
 import { lampAt } from '../game/rites';
-import { candleStand, riteBell } from './rite-art';
+import { candleStand, riteBell, sideCup } from './rite-art';
 import { fangCel, showers } from './archery-art';
 import { crossing } from '../game/javelins';
 import { shieldFacing } from '../game/shield';
@@ -503,7 +503,9 @@ export class Renderer {
         const { x, y } = lampAt(g, o, i);
         out.push({ key: cam.flatY(x, y), draw: () => {
           this.blob(x, y, 4, 0.3);
-          this.stamp(lanternCel(o.hit.type, Math.floor(v.time * 8) + i), x, y, 13, Math.min(1, (o.life - o.t) * 2) * (0.6 + o.fuel[i] * 0.08));
+          const alpha = Math.min(1,(o.life-o.t)*2);
+          if (o.satellite) this.stamp(sideCup((o.heading ?? g.hero.aim) + cam.angle,i,v.time),x,y,13,alpha);
+          else this.stamp(lanternCel(o.hit.type, Math.floor(v.time * 8) + i), x, y, 13, alpha * (0.6 + o.fuel[i]*0.08));
         } });
       }
     }

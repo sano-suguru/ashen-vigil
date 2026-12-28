@@ -255,6 +255,7 @@ export class Cues {
       }
       if (e.k === 'setPoint') { this.play('prepareTip', ['wood_bend', 0.34, 0.15], now, o); continue; }
       if (e.k === 'caughtPoint') { this.play('halt', ['haft_end', 0.66, 0.15], now, o); continue; }
+      if (e.art === 'sidelight') { this.play('sideCup', ['spilt_lamp',0.59,0.1], now, o); continue; }
       if (e.art === 'filament') { this.play('filament', ['taut_wire', 0.54, 0.2], now, o); continue; }
       if (e.k === 'castShadow') { this.play('javelin', ['shaft_echo', 0.53, 0.23], now, o); continue; }
       if (e.art === 'heelSweep') { this.play('lever', ['haft_end', 0.66, 0.23], now, o); continue; }

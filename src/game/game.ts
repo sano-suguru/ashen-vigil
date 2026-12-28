@@ -2,7 +2,7 @@ import { keepPoint, type GuardPoint } from './spear';
 import { Survey } from './survey';
 import { debrisOf } from './breakage';
 import { passing, returned, type Sighting } from './roam';
-import { advanceWatch, lampAt, LAMP_RADIUS, moveWatch } from './rites';
+import { advanceWatch, sideLamps, lampAt, LAMP_RADIUS, moveWatch } from './rites';
 import { advanceBell, chimeHit, ringBell } from './chimes';
 import { Relics } from './relics';
 import { switchWeapon } from './learn';
@@ -538,6 +538,7 @@ export class Game {
     if (gone) this.shots = this.shots.filter((s) => s.life >= 0);
     for (const o of this.orbs) {
       o.t += dt;
+      if (o.satellite) { sideLamps(this,o,dt); continue; }
       if (o.watch?.target) advanceWatch(this, o, dt);
       const c = o.still ?? h;
       for (let i = 0; i < o.n; i++) {

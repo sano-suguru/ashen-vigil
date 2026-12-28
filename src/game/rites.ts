@@ -1,5 +1,5 @@
 import { hitFoe, line, strike } from './combat';
-import { movable } from './weapon-tech';
+import { driveFoe, movable } from './weapon-tech';
 import type { Game } from './game';
 import type { Cast } from './skills';
 import type { Foe, Hit, Orbit } from './types';
@@ -82,7 +82,8 @@ export function advanceWatch(g: Game, o: Orbit, dt: number): void {
 
 /** 灯の軌道は壁の手前に折りたたむ。絵、衝突、投げ始める場所で同じ点を使う。 */
 export function lampAt(g: Game, o: Orbit, i: number): Point {
-  const c = o.still ?? g.hero, a = o.t * 3.4 + (i / o.n) * 6.283;
+  const c = o.still ?? g.hero;
+  const a = o.satellite ? (o.heading ?? g.hero.aim) + (i ? 1.07 : -1.07) : o.t * 3.4 + i*2*Math.PI/o.n;
   const dx = Math.cos(a), dy = Math.sin(a);
   let x = c.x + dx * o.r, y = c.y + dy * o.r;
   if (!g.zone.sees(c.x, c.y, x, y) || g.zone.blocksShot(x, y)) {
@@ -93,6 +94,33 @@ export function lampAt(g: Game, o: Orbit, i: number): Point {
     return { x: c.x, y: c.y };
   }
   return { x, y };
+}
+
+/** 左右の小皿。触れた敵を正面の一列に集める。片方が先に当たっても、
+ * 残った方は別の敵を待つ。急に振り向いても後ろへ飛ばさず、肩を回す速さで追わせる。 */
+export function sideLamps(g: Game, o: Orbit, dt: number): void {
+  const h = g.hero;
+  if (h.dead > 0) { o.life = 0; return; }
+  const a = o.heading ?? h.aim, diff = h.aim-a;
+  o.heading = a + Math.max(-9*dt, Math.min(9*dt, Math.atan2(Math.sin(diff), Math.cos(diff))));
+  const cx = h.x + 55*Math.cos(o.heading), cy = h.y + 55*Math.sin(o.heading);
+  for (let i=0; i<2; i++) {
+    if (!o.fuel[i]) continue;
+    const p = lampAt(g,o,i);
+    let closest: Foe | undefined, best = Infinity;
+    for (const f of g.foesNear(p.x,p.y,11)) {
+      if (f.hidden || f.state === 'dead' || f.state === 'rise' || f.immune > 0 || o.seen.has(f.id)) continue;
+      const d = hypot(f.x-p.x,f.y-p.y) - f.r;
+      if (d > best || (d === best && closest && f.id > closest.id) || !g.zone.sees(p.x,p.y,f.x,f.y)) continue;
+      best = d; closest = f;
+    }
+    if (!closest || !hitFoe(g,closest,o.hit,p.x,p.y)) continue;
+    o.seen.set(closest.id,o.life);
+    o.fuel[i] = 0;
+    const dx = cx-closest.x, dy = cy-closest.y, angle = Math.atan2(dy,dx);
+    if (movable(closest) && closest.hp > 0) driveFoe(closest,angle,Math.min(400,hypot(dx,dy)*7.3));
+    g.fx({ k:'cup', art:'sidelight', x:p.x, y:p.y, a:angle, r:32 });
+  }
 }
 
 /** 灯は狙った場所を囲む。壁の向こうの別室には蛾を出さない。 */

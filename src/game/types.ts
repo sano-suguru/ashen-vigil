@@ -299,7 +299,14 @@ export interface Body { hunt?: string; spine?: Foe['spine']; id: number; raised?
 /** まわりを巡る灯。 */
 export interface Orbit {
   watch?: { ready: boolean; target?: { x: number; y: number } };
-  satellite?: boolean; t: number; life: number; n: number; r: number; hit: Hit; seen: Map<number, number>; look: string; still: { x: number; y: number } | null; /** 灯ごとの、あと何度焼けるか。0 で消える。 */ fuel: number[] }
+  /** 両脇の灯は回転せず、狙いに遅れて体の両側を押さえる。 */
+  satellite?: boolean;
+  heading?: number;
+  t: number; life: number; n: number; r: number; hit: Hit; seen: Map<number, number>; look: string;
+  still: { x: number; y: number } | null;
+  /** 灯ごとの、あと何度焼けるか。0 で消える。 */
+  fuel: number[];
+}
 export interface Trap { hub?: Trap; id: number; x: number; y: number; r: number; t: number; life: number; look: string; fire: () => void }
 export interface Keg { loose?: boolean; roll?: { a: number; d: number }; id: number; x: number; y: number; t: number; fire: (x: number, y: number) => void }
 

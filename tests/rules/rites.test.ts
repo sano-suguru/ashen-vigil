@@ -149,3 +149,54 @@ test('蛾と十字撃ちを重ねても、同じ獲物のすぐ横に四群が�
     expect(shots).toHaveLength(3);
   }
 });
+
+test('両脇の灯は同じ方向を保ち、別々の敵を正面へ。技の灯を投げても消えない', () => {
+  const g = heirloom('rite'), h = g.hero;
+  wear(g,'rite','weapon',{virtues:['satellites']});
+  learn(g,'orbit');
+  h.combo = 2; h.comboT = 1;
+  run(g,27,i => ({attack:!i}));
+  const o = g.orbs[0], left = lampAt(g,o,0);
+  expect(o.satellite).toBe(true);
+  expect(g.lit()).toBe(false);
+  run(g,50,invoke);
+  expect(g.orbs).toHaveLength(2);
+  expect(g.lit()).toBe(true);
+  expect(lampAt(g,o,0)).toEqual(left);
+  g.throwLamps(h.x+260,h.y);
+  expect(g.orbs).toEqual([o]);
+  run(g,43);
+  const pair = [-40,40].map(d => foe(g,'zombie',25,d,dummy));
+  const hits: number[] = [];
+  g.probe = (f,atk) => { if (atk?.far) hits.push(f.id); };
+  run(g,50);
+  expect(hits).toEqual(pair.map(q => q.id));
+  expect(g.orbs).toHaveLength(0);
+  for (const f of pair) {
+    expect(Math.abs(f.y-h.y)).toBeLessThan(12);
+    expect(f.x-h.x).toBeGreaterThan(46);
+  }
+});
+
+test('両脇の灯は照準に遅れて向き直る。背後へ何もしなくても回って来ることはない', () => {
+  for (const wall of [true,false]) {
+    const g = heirloom('rite'), h = g.hero;
+    wear(g,'rite','weapon',{virtues:['satellites']});
+    h.combo = 2; h.comboT = 1;
+    run(g,31,i => ({attack:!i}));
+    const f = foe(g,'rat',-26,-42,dummy), o = g.orbs[0];
+    run(g,39);
+    expect(f.hp).toBe(f.max);
+    if (wall) for (let y=-88;y<=88;y+=8) g.zone.nav[g.zone.cellOf(h.x-14,h.y+y)] = SOLID;
+    const turn = {ax:h.x-160,ay:h.y};
+    run(g,2,turn);
+    expect(o.heading).toBeGreaterThan(0);
+    expect(o.heading).toBeLessThan(0.4);
+    run(g,32,turn);
+    expect(o.heading).toBeCloseTo(Math.PI);
+    expect(f.hp < f.max).toBe(!wall);
+    expect(o.fuel.filter(n => !n)).toHaveLength(wall ? 0 : 1);
+    run(g,210);
+    expect(g.orbs).toHaveLength(0);
+  }
+});
