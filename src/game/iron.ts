@@ -1,11 +1,11 @@
 // 鈍器の遺品。複写された技は二つ目の仕掛けを作らない。
+import { solid } from './ground-path';
 import type { Game } from './game';
 import type { Cast } from './skills';
 import type { Foe } from './types';
 import { arc, circle, ring, inShape, strike, hitFoe, type Shape } from './combat';
 import { hypot } from '../core/math';
 import { rollMill, type Millstone } from './mill';
-import { solid } from './alchemy';
 
 interface Clapper {
   x: number; y: number; base: number; t: number; a: number; reach: number; d: number; z: number;

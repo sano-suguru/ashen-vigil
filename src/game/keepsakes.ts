@@ -1,10 +1,10 @@
 // 武器を持ち替えても貯めた三打目を繰り返せない。放った時点の位置と一打の重さを使う。
+import { runOn } from './ground-path';
 import type { Foe, Hit } from './types';
 import type { Game } from './game';
 import { hypot } from '../core/math';
 import { circle, hitFoe, line, strike, strikeTargets } from './combat';
 import { movable } from './weapon-tech';
-import { runOn } from './earth';
 
 type Point = { x: number; y: number };
 interface Hook extends Point { t: number; damage: number; taut: boolean; hit: Set<number> }

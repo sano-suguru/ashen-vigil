@@ -1,10 +1,10 @@
 // 旅先で出会うもの。固有の隙は敵を崩しても消えないよう、攻撃の待ち時間とは分けて持つ。
+import { runOn } from './ground-path';
 import type { Game } from './game';
 import type { Foe } from './types';
 import { arc, circle, foeStrike, hurtHero, line, ring } from './combat';
 import { blow, face, pose, type FoeDef } from './foes';
 import { hypot } from '../core/math';
-import { runOn } from './earth';
 import type { Shape } from './combat';
 
 /** 三つの音は別々の列を通る。予兆を出した後で盾打ちの石壁が間に合う。

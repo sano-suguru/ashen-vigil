@@ -1,5 +1,6 @@
 // 固有品のうち、死体・建物・過去の一打など別の時点にまたがるもの。
 // 足場を変える物も区画を出れば消える。経路地図に一時障害物を焼き込まない。
+import { runOn } from './ground-path';
 import type { Game } from './game';
 import type { Cast } from './skills';
 import type { Foe, Hit } from './types';
@@ -13,7 +14,7 @@ import { Rites } from './rites';
 import { Archery } from './archery';
 import { wings } from './javelins';
 import { Retinue } from './retinue';
-import { Earth, runOn } from './earth';
+import { Earth, collapse } from './earth';
 import { Horn } from './horn';
 import { Iron } from './iron';
 import { Alchemy } from './alchemy';
@@ -72,7 +73,7 @@ function build(c: Cast, kind: RelicWall['kind'], d: number, half: number, life: 
     const seen = new Set<number>(), power = g.stats.wpn;
     g.during(life, () => {
       if (!g.relics.walls.includes(w)) return;
-      strike(g, pikes, { type: 'pierce', dmg: power, push: kind === 'piles' ? 0 : 110, bleed: kind === 'thorns' ? power * 0.2 : 0, root: kind === 'piles' ? 1.1 : 0, poise: 28, far: true }, { seen, from: w });
+      strike(g, pikes, { type: 'pierce', dmg: power, push: kind === 'piles' ? 0 : 110, bleed: kind === 'thorns' ? power * 0.2 : 0, root: kind === 'piles' ? 1.1 : 0, poise: 28, far: true }, { seen, from: w, alongGround: true });
     });
   }
 }
@@ -145,16 +146,7 @@ export function relicCast(c: Cast): void {
     if (at >= 18) g.after(0.045 * Math.floor(Math.max(0, at - 26) / 30), () => build(c, 'piles', at, 69, 2.5));
   }
   if (P.f.has('horn')) g.relics.horn.call(c);
-  if (P.f.has('fault')) {
-    // 最初の二筋は裂け目の両端。最後に、立っていた地面ごと中央へ崩れる。
-    const seen = new Set<number>();
-    for (let i = 0; i < 6; i++) g.after(0.44 + i * 0.045, () => {
-      const px = x + Math.cos(dir) * (36 + i * 30), py = y + Math.sin(dir) * (36 + i * 30);
-      if (!g.zone.sees(x, y, px, py)) return;
-      strike(g, circle(px, py, 45), { type: 'blunt', dmg: wp * 1.8, poise: 54, ground: true, push: -180, far: true }, { seen });
-      g.fx({ k: 'slam', art: 'hewn', x: px, y: py, a: dir, r: 40, type: 'blunt' });
-    });
-  }
+  if (P.f.has('fault')) collapse(c);
   if (P.f.has('sacrifice')) {
     const total = g.relics.tolls;
     g.relics.tolls = (total + 1) % 3;

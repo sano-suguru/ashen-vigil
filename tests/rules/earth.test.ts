@@ -133,3 +133,71 @@ test('援軍なき角笛で前を横切る二人。盾を失うのは両翼か�
     expect(f.cds.shatter > 0).toBe(false);
   }
 });
+
+test('岩盤砕きの二筋が重なる足元でも初撃は一度。その後、両岸の敵は亀裂の中へ滑る', () => {
+  for (const side of [-1, 1]) {
+    const g = heirloom('great', 'thirdswing'), { x, y } = g.hero;
+    const near = foe(g, 'zombie', 28, 0, target);
+    const bank = foe(g, 'zombie', 113, side * 26, target);
+    const out = foe(g, 'zombie', 130, side * 95, target);
+    run(g, 39, cast);
+    const early = g.takeFx();
+    expect(early.filter(e => e.k === 'hit' && e.id === near.id)).toHaveLength(1);
+    expect(early.filter(e => e.art === 'riftLip')).toHaveLength(14);
+    expect(bank.hp).toBeLessThan(bank.max);
+    const cut = bank.hp;
+    run(g, 56);
+    expect(bank.hp).toBeLessThan(cut);
+    expect(Math.abs(bank.y - y)).toBeLessThan(6);
+    expect(bank.x - x).toBeGreaterThan(104);
+    expect(out.hp).toBe(out.max);
+    const late = g.takeFx();
+    expect(late.filter(e => e.k === 'hit' && e.id === near.id)).toHaveLength(1);
+    expect(late.filter(e => e.art === 'subsidence')).toHaveLength(7);
+  }
+});
+
+test.each([SOLID, WALLED])('地走りと細工の地割れ、岩盤砕きの崩落は柵や壁（%i）で止まる', tile => {
+  for (const art of ['wave', 'rift', 'thirdswing']) {
+    const g = art === 'thirdswing' ? heirloom('great', 'thirdswing') : arena();
+    if (art !== 'thirdswing') {
+      wear(g, 'great', 'weapon', { virtues: art === 'rift' ? ['rift'] : [] });
+      learn(g, 'wave');
+    }
+    // 両手武器の三打目は41踏み込んでから34先に最初の一枚が立つ。
+    const { x, y } = g.hero, wall = art === 'rift' ? 80 : 56;
+    for (let dy = -160; dy <= 160; dy += 4) g.zone.nav[g.zone.cellOf(x + wall, y + dy)] = tile;
+    const rear = foe(g, 'zombie', wall + 36, 0, target), far = foe(g, 'zombie', 172, -25, target);
+    if (art === 'rift') {
+      g.hero.combo = 2; g.hero.comboT = 0.5;
+      run(g, 75, i => ({ attack: i === 0 }));
+    } else run(g, 75, cast);
+    const all = g.takeFx();
+    const fx = all.filter(e => e.art === (art === 'rift' ? 'hewn' : art === 'thirdswing' ? 'subsidence' : 'wave'));
+    expect(fx.length, art).toBeGreaterThan(0);
+    expect(fx.every(e => e.x < x + wall)).toBe(true);
+    // WALLED は本拠の柵。三打目の斧の先が届くが、後発の地割れは越せない。
+    const direct = art === 'rift' && tile === WALLED;
+    const hits = all.filter(e => e.k === 'hit' && e.id === rear.id);
+    expect(hits, art).toHaveLength(direct ? 1 : 0);
+    if (direct) {
+      expect(all.indexOf(hits[0])).toBeLessThan(all.indexOf(fx[0]));
+      expect(rear.hp).toBeCloseTo(rear.max - hits[0].n!);
+    } else expect(rear.hp).toBe(rear.max);
+    expect(far.hp).toBe(far.max);
+  }
+});
+
+test.each([SOLID, WALLED])('初めの地割れの位置が壁（%i）より奥なら、その手前にも後にも走らない', tile => {
+  const g = arena();
+  wear(g, 'great', 'weapon', { virtues: ['rift'] });
+  const { x, y } = g.hero;
+  for (let dy = -180; dy <= 180; dy += 4) g.zone.nav[g.zone.cellOf(x + 56, y + dy)] = tile;
+  const beyond = foe(g, 'zombie', 121, 0, target);
+  g.hero.combo = 2; g.hero.comboT = 0.5;
+  run(g, 75, i => ({ attack: i === 0 }));
+  const fx = g.takeFx();
+  expect(fx.some(e => e.k === 'swing' && e.n === 2)).toBe(true);
+  expect(fx.some(e => e.art === 'hewn')).toBe(false);
+  expect(beyond.hp).toBe(beyond.max);
+});

@@ -1,10 +1,9 @@
 // 土地ごとの襲撃。手掛かりと割り込みの時間を残す。すでに置かれた仕掛けは、壊されない限り元どおりになる。
+import { solid, runOn } from './ground-path';
 import type { Game } from './game';
 import type { Body, Foe, Structure } from './types';
 import type { Horde } from './hordes';
 import { armed } from './kindling';
-import { solid } from './alchemy';
-import { runOn } from './earth';
 import { GIANTS } from './giants';
 import { inShape, line } from './combat';
 import { hypot } from '../core/math';

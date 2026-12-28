@@ -32,6 +32,52 @@ export function pitCel(r: number, time: number): Cel | null {
 }
 
 export const EARTH_ART: Record<string, Strike> = {
+  // 岩盤砕き。切り口が持ち上がり、その間の土が沈んで縁から小石が転げ落ちる。
+  riftLip: { n: 10, fps: 20, turn: 32, reach: () => 34, up: 20, seeds: 3,
+    ground(s, f, _r, q) {
+      s.plane(0, 0, 0, 24, (x, y) => {
+        if (Math.abs(x) > 16) return 0;
+        const centre = 3 * Math.sin(x * 0.27 + q);
+        const l = Math.abs(y - centre);
+        if (l > 3.6 + 2 * rand(Math.floor(x), q)) return 0;
+        return l < 2 ? 0x17120e : l > 3 || f >= 8 ? EARTH[3] : EARTH[1];
+      });
+    },
+    air(s, f, _r, q) {
+      const k = Math.min(1, (f + 1) / 3, (10 - f) / 4);
+      for (let i = 0; i < 5; i++) {
+        const x = -13 + i * 6.7, y = 3 * Math.sin(x * 0.27 + q), z = 4 + 9 * rand(q, i, 4);
+        const tip: P3 = [x + 4 * k, y + (i % 2 ? 3 : -3), z * k];
+        const a: P3 = [x, y, 0];
+        s.blade(a, tip, u => 3.7 - u * 1.72, (u, v) => u > 0.8 ? 0xad9674 : v > 0.33 ? EARTH[2] : v < -0.1 ? 0x8c755a : 0x59483b, ink);
+      }
+      if (f < 5) rocks(s, 5, 2, 16, 16, (f + 1) / 6, q, EARTH, 1.1);
+    } },
+  subsidence: { n: 10, fps: 17, turn: 32, reach: r => r + 21, up: 19, seeds: 3,
+    ground(s, f, r, q) {
+      const k = Math.min(1, (f + 1) / 3, (10 - f) / 4);
+      s.plane(0, 0, 0, r + 19, (x, y, X, Y) => {
+        if (Math.abs(x) > 16.6) return 0;
+        const side = Math.sign(y), chip = Math.floor(x / 4) + 21;
+        const depth = r - Math.abs(y) + 5 * (rand(chip, q, side) - 0.5);
+        if (depth < 0) return 0;
+        if (depth < 1.8) return 0x8f7754;
+        if (depth < 6.6 * k) return depth < 2.8 * k || chip % 3 === 0 ? 0x473528 : 0x30251e;
+        if (depth < r * k) return noise(X * 0.05 + 71, Y * 0.09 + 54, q) < 0.52 ? 0x19110e : 0x211c16;
+        return rand(Math.floor(x / 7), Math.floor(y / 6), q) > 0.5 ? 0x514334 : 0x463829;
+      });
+    },
+    air(s, f, r, q) {
+      for (const sign of [-1, 1]) for (let i = 0; i < 5; i++) {
+        const t = (f - i % 3) / 6;
+        if (t < 0 || t >= 1) continue;
+        const x = (rand(i, sign, q) - 0.5) * 28, y = sign * (r - 2) * (1 - t * 0.83);
+        const z = Math.sin(Math.PI * t) * (4 + rand(i, 5, q) * 9);
+        s.put([x, y, z], ink, 0, 5, 4);
+        s.put([x, y, z + 1.3], i % 2 ? EARTH[1] : 0x79634e, 0, 3, 3);
+        if (i === 2 || i === 4) s.puff([x + 1, y, z], 3.5 + t * 4, EARTH, (1 - t) * 0.71, q);
+      }
+    } },
   executioner: { n: 7, fps: 22, turn: 16, reach: r => r + 14, up: 47,
     air(s, f, r) {
       const head = Math.min(1, 0.4 + f * 0.25), tail = Math.max(0, (f - 1) * 0.18);

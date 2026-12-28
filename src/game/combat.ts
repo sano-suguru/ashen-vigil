@@ -1,3 +1,4 @@
+import { freeFraction } from './ground-path';
 import { flank, sideHit } from './eel';
 import { GIANTS, jointHit, openJoint } from './giants';
 import { drawLife, wounded } from './draining';
@@ -51,7 +52,7 @@ export function inShape(s: Shape, x: number, y: number, r: number): boolean {
   }
 }
 
-interface Aim { max?: number; seen?: Set<number>; los?: boolean; from?: { x: number; y: number } }
+interface Aim { alongGround?: boolean; max?: number; seen?: Set<number>; los?: boolean; from?: { x: number; y: number } }
 /** 重なる複数の範囲も、一打と同じ遮蔽・高さ・巨体の判定で当たる相手を決める。 */
 export function strikeTargets(g: Game, s: Shape, hit: Hit, o: Aim = {}): Foe[] {
   const out: Foe[] = [], fx = o.from?.x ?? s.x, fy = o.from?.y ?? s.y;
@@ -60,6 +61,7 @@ export function strikeTargets(g: Game, s: Shape, hit: Hit, o: Aim = {}): Foe[] {
     if (hit.ground && f.z > 12 || hit.solid && FOES[f.kind].sound === 'ghost') continue;
     const head = (inShape(s, f.x, f.y, f.r) || jointHit(f,s,fx,fy)) && (o.los===false || g.zone.sees(fx,fy,f.x,f.y));
     if (!head && !(f.spine && flank(g,f,s,fx,fy))) continue;
+    if (o.alongGround && freeFraction(g, fx, fy, f.x - fx, f.y - fy) < 1) continue;
     out.push(f);
   }
   if (o.max !== undefined && out.length > o.max) { out.sort((a, b) => hypot(a.x - s.x, a.y - s.y) - hypot(b.x - s.x, b.y - s.y)); out.length = o.max; }

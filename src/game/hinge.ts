@@ -1,7 +1,7 @@
 // 墓門の閂。回避の起点が蝶番、終点が取っ手。回転する格子そのものが弾と敵を遮る。
+import { runOn } from './ground-path';
 import type { Game } from './game';
 import { hypot } from '../core/math';
-import { runOn } from './earth';
 import { hitFoe, line, strikeTargets } from './combat';
 import { driveFoe, movable } from './weapon-tech';
 

@@ -1,6 +1,6 @@
+import { runOn, solid, freeFraction } from './ground-path';
 import { movable } from './weapon-tech';
-import { behead, runOn, till } from './earth';
-import { solid, freeFraction } from './alchemy';
+import { behead, FAULT_HALF_ANGLE, till } from './earth';
 import { mothAt } from './rites';
 import { knell } from './chimes';
 import { hurl, RECALL } from './javelins';
@@ -131,15 +131,16 @@ const LIST: Skill[] = [
     } }),
   S({ id: 'wave', name: '地走り', fam: 'great', desc: '刃を地に打ち込み、裂け目を前へ走らせる。', cost: 18, cd: 0.6, wind: 0.2, end: 0.5, pose: 'wave', tags: ['melee', 'dir', 'area'], type: 'cut', mult: 2.6,
     cast(c) {
-      const { g, P } = c, n = 1 + P.n, plough = P.f.has('furrow'), shared = new Set<number>();
-      fan(n, plough ? 0.32 : 0.4, (o) => {
-        const seen = plough ? shared : new Set<number>(), d = c.dir + o;
+      const { g, P } = c, n = 1 + P.n, plough = P.f.has('furrow'), fault = P.f.has('fault'), shared = new Set<number>();
+      fan(n, plough ? 0.32 : FAULT_HALF_ANGLE * 2, (o) => {
+        const seen = plough || fault ? shared : new Set<number>(), d = c.dir + o;
         const end = runOn(g, c.x, c.y, d, 206);
         for (let i = 0; i < 7 && 26 + i * 30 <= end; i++) g.after(i * 0.045, () => {
           const x = c.x + Math.cos(d) * (26 + i * 30), y = c.y + Math.sin(d) * (26 + i * 30);
-          if (solid(g, x, y) || !g.zone.sees(c.x, c.y, x, y)) return;
-          strike(g, circle(x, y, 26 * P.area), hitOf(c, 2.6, { push: 140, poise: 36, stop: 3 }), { seen });
-          if (!plough || o === 0 || i >= 2) g.fx({ k: 'crack', art: plough ? 'plough' : 'wave', x, y, a: d, r: 26 * P.area, type: P.type });
+          if (runOn(g, c.x, c.y, d, 26 + i * 30) < 26 + i * 30) return;
+          const hit = hitOf(c, 2.6, { push: fault ? 35 : 140, poise: 36, stop: 3 });
+          strike(g, circle(x, y, 26 * P.area), hit, { seen, alongGround: true });
+          if (!plough || o === 0 || i >= 2) g.fx({ k: 'crack', art: plough ? 'plough' : fault ? 'riftLip' : 'wave', x, y, a: d, r: 26 * P.area, type: P.type });
           if (plough && !c.repeat && i % 2 === 1) till(c, x, y, d);
         });
       });

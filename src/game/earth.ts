@@ -4,23 +4,11 @@ import type { Cast } from './skills';
 import type { Foe } from './types';
 import { hitFoe, line, strike } from './combat';
 import { hypot } from '../core/math';
-import { solid } from './alchemy';
-import { movable } from './weapon-tech';
+import { runOn } from './ground-path';
+import { driveFoe, movable } from './weapon-tech';
 import { FOES } from './foes';
 
 interface Pit { x: number; y: number; r: number; t: number; next: number; base: number }
-
-/** 溝を掘る際は、当たる点の間も調べる。キャラクターが撃てる高さの柵でも亀裂は止まる。 */
-export function runOn(g: Game, x: number, y: number, a: number, reach: number): number {
-  const u = Math.cos(a), v = Math.sin(a);
-  let prev = 0;
-  for (let d = 3; d < reach + 3; d += 3) {
-    const l = Math.min(d, reach);
-    if (solid(g, x + u * l, y + v * l)) break;
-    prev = l;
-  }
-  return prev;
-}
 
 /** 打ち込み済みの畝に次の刃が擦れた時だけ火花が散る。火は既存の油を伝う。 */
 export function till(c: Cast, x: number, y: number, a: number): void {
@@ -54,6 +42,30 @@ export function behead(c: Cast, foes: Foe[], prepared: Set<number>): void {
     });
     if (++n === 3) break;
   }
+}
+
+export const FAULT_HALF_ANGLE = 0.2;
+
+/** 岩盤砕き。両岸が届いた区間だけ地面が落ちる。押す先は亀裂の軸で、術者側へは戻さない。 */
+export function collapse(c: Cast): void {
+  const { x, y, dir, g } = c, seen = new Set<number>();
+  const u = Math.cos(dir), v = Math.sin(dir), co = Math.cos(FAULT_HALF_ANGLE), si = Math.sin(FAULT_HALF_ANGLE);
+  const floor = () => Math.min(runOn(g, x, y, dir, 206) / co,
+    runOn(g, x, y, dir - FAULT_HALF_ANGLE, 206), runOn(g, x, y, dir + FAULT_HALF_ANGLE, 206));
+  const end = floor(), power = g.stats.wpn;
+  for (let i = 0; i < 7 && 26 + i * 30 <= end; i++) g.after(0.44 + i * 0.045, () => {
+    const d = 26 + i * 30;
+    if (floor() < d) return;
+    const px = x + u * d * co, py = y + v * d * co, r = Math.max(9, si * d);
+    const hit = { type: 'blunt', dmg: power * 1.8, ground: true, poise: 54, far: true } as const;
+    const struck = strike(g, line(px - 15 * u, py - 15 * v, dir, 30, r), hit, { seen, from: { x: px, y: py }, alongGround: true });
+    for (const f of struck) {
+      if (!movable(f) || f.immune > 0 || f.hp <= 0) continue;
+      const lateral = (f.y - y) * u - (f.x - x) * v;
+      driveFoe(f, dir - Math.sign(lateral) * Math.PI / 2, Math.min(Math.abs(lateral) * 7.3, 357));
+    }
+    g.fx({ k: 'slam', art: 'subsidence', x: px, y: py, a: dir, r, type: 'blunt' });
+  });
 }
 
 export class Earth {

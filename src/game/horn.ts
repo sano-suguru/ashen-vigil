@@ -1,9 +1,8 @@
 // 「援軍なき角笛」。二列の隙間へ敵を誘い、進路が交わる所で盾を外す。
+import { freeFraction, solid, runOn } from './ground-path';
 import type { Game } from './game';
 import type { Cast } from './skills';
 import { circle, hitFoe, strikeTargets } from './combat';
-import { freeFraction, solid } from './alchemy';
-import { runOn } from './earth';
 
 interface Footman {
   x: number; y: number; a: number; side: number; delay: number; fade: number;

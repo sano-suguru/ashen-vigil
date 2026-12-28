@@ -3,6 +3,7 @@ import { canRepeat, canSet, muster, wornStrike } from './accessories';
 // 三打目・回避・被弾・撃破など、プレイヤーが起こす出来事に結び付ける。立っているだけで敵が溶ける効果は作らない。
 import { imbuedType } from './gear';
 import { connect } from './weapon-tech';
+import { runOn } from './ground-path';
 import type { Game } from './game';
 import type { Foe, Hit, Shot, Wound } from './types';
 import { armsShot, hastenSkills, type Params, type Skill } from './skills';
@@ -53,7 +54,16 @@ export function virtueSwing(g: Game, last: boolean, dir: number, base: number, r
   if (h.buffs.watch > 0) g.shoot({ team: 'hero', x: h.x + c * 12, y: h.y + n * 12, z: 14, vx: c * 330, vy: n * 330, r: 9, hit: { dmg: might(g, 'holy') * 0.55, type: 'holy', far: true, push: 40, poise: 8 }, life: 0.8, pierce: 0, chain: 0, ret: false, look: 'mote', home: 5 });
   if (!last) return;
   muster(g, dir);
-  if (on(g, 'rift')) { const seen = new Set<number>(), x0 = h.x, y0 = h.y, d = might(g, 'blunt') * 0.9; for (let q = 0; q < 5; q++) g.after(0.05 + q * 0.055, () => { const x = x0 + c * (34 + q * 25), y = y0 + n * (34 + q * 25); if (g.zone.blocksShot(x, y)) return; strike(g, circle(x, y, 21), { dmg: d, type: 'blunt', far: true, push: 90, poise: 26, stop: 3 }, { seen, from: { x: x0, y: y0 } }); g.fx({ k: 'thud', art: 'hewn', x, y, a: dir, r: 24, type: 'blunt' }); }); }
+  if (on(g, 'rift')) {
+    const seen = new Set<number>(), x0 = h.x, y0 = h.y, d = might(g, 'blunt') * 0.9;
+    const reach = runOn(g, x0, y0, dir, 134);
+    for (let q = 0; q < 5 && 34 + q * 25 <= reach; q++) g.after(0.05 + q * 0.055, () => {
+      const r = 34 + q * 25, x = x0 + c * r, y = y0 + n * r;
+      if (runOn(g, x0, y0, dir, r) < r) return;
+      strike(g, circle(x, y, 21), { dmg: d, type: 'blunt', ground: true, far: true, push: 90, poise: 26, stop: 3 }, { seen, from: { x: x0, y: y0 }, alongGround: true });
+      g.fx({ k: 'thud', art: 'hewn', x, y, a: dir, r: 24, type: 'blunt' });
+    });
+  }
   if (on(g, 'second')) { g.after(0.2, () => g.fx({ k: 'crowd', art: 'again', x: g.hero.x, y: g.hero.y, a: dir, r: 30 })); g.after(0.3, again); }
   if (on(g, 'gale')) {
     // 第三打の狙いをそのまま先へ通す。自分で仕留めた一撃には数えるが、

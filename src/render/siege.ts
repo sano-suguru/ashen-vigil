@@ -3,7 +3,7 @@ import type { Camera } from './camera';
 import type { Scene } from './scene';
 import type { Siege } from '../game/siege';
 import type { Game } from '../game/game';
-import { runOn } from '../game/earth';
+import { runOn } from '../game/ground-path';
 import { wetPath, CHANT, TAUT, UNTIE, WET } from '../game/siege';
 import { circlePts, fillPoly, project, strokePoly } from './brush';
 

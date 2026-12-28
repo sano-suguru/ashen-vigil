@@ -3,24 +3,12 @@ import type { Game } from './game';
 import { driveFoe, movable } from './weapon-tech';
 import type { Shot, Keg, Foe, Patch, Hit } from './types';
 import { type Shape, arc, circle, hitFoe, inShape, line, strike, strikeTargets } from './combat';
-import { WALLED } from '../world/zone';
+import { solid, freeFraction } from './ground-path';
 import { hypot } from '../core/math';
 
 interface Fuse { x: number; y: number; dx: number; dy: number; n: number; t: number; power: number }
 interface Mask { x: number; y: number; r: number; t: number; taken: number; inside: boolean; power: number }
 interface Leech { x: number; y: number; t: number; host: Foe; amount: number }
-
-export function solid(g: Game, x: number, y: number): boolean {
-  const z = g.zone;
-  return z.blocksShot(x, y) || z.nav[z.cellOf(x, y)] === WALLED;
-}
-
-/** 両脇へ伸びる途中に壁があれば、抜けた先が空いていても手前に留まる。 */
-export function freeFraction(g: Game, x: number, y: number, dx: number, dy: number): number {
-  const n = Math.ceil(hypot(dx, dy) / 4);
-  for (let i = 1; i <= n; i++) if (solid(g, x + dx * i / n, y + dy * i / n)) return (i - 1) / n;
-  return 1;
-}
 
 interface Mandible {
   pad: Patch; center: Patch; x: number; y: number; a: number; cx: number; cy: number;
