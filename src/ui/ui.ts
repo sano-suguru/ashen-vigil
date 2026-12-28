@@ -3,7 +3,7 @@ import { ORIGINS } from '../game/origins';
 import type { Ask, Game } from '../game/game';
 import type { BuildKind, Fx, Item, SlotName, StatKey, Structure } from '../game/types';
 import { FAMILY_NAMES, MAT_NAMES } from '../game/types';
-import { AFFIXES, affixName, affixText, BASES, basicType, familyOf, inspected, matchingGear, plain, selectable, shownValue, itemName, pattern, patternName, samePattern, suitable, slotFor, SLOTS } from '../game/gear';
+import { AFFIXES, affixName, affixText, BASES, basicType, familyOf, inspected, matchingGear, plain, selectable, shownValue, itemName, patternName, samePattern, suitable, slotFor, SLOTS } from '../game/gear';
 import { HANDS } from '../game/handling';
 import { quiver } from '../game/javelins';
 import { SKILLS } from '../game/skills';
@@ -19,7 +19,7 @@ import { canDrop, canTake, LINES, TALENT_LIST, TIER_NEED, lineCount, type Talent
 import { buildIcon, talentIcon } from './marks';
 import { TAINTS } from '../game/taints';
 import { UNIQUES } from '../game/uniques';
-import { bind, commission, commissions, forge, forgeCost, orders, temper, temperCost, STALLS, unbind, uniqueCost } from '../game/craft';
+import { bind, commission, forge, forgeCost, orders, temper, temperCost, STALLS, unbind } from '../game/craft';
 import { BUILDS, BUILD_KINDS, MAX_BUILD_LEVEL, upgradeCost, SALVAGE, fitted, localPart } from '../game/builds';
 import { canSave } from '../game/save';
 import { afford, repairAll, repairCost, upgrade } from '../game/base';
@@ -39,7 +39,8 @@ import { sought, study } from './search';
 import { refit } from './refit';
 import { market } from './market';
 import { familyMenu, bagPages, newFinds, rack, details, replaced, returns, checkScrap, compareCopies } from './inventory';
-import { inscription, journal, owner, seal } from './journal';
+import { ledger } from './orders';
+import { inscription, journal } from './journal';
 import { NOTES, REMAINS } from '../game/story';
 import { QUIET } from '../game/awaken';
 import { BOSSES } from '../game/deep-bosses';
@@ -87,7 +88,6 @@ export class Ui {
   private previous: Partial<Record<SlotName, Item>> = {};
   private pickSkill = 0;
   private forgeTab: 'make' | 'mend' | 'named' | 'bind' = 'make';
-  private sample = '';
   private rack = { tab: 'on', page: 0 };
   private forgeBase = 'sword';
   private forgeMake = 0;
@@ -133,7 +133,7 @@ export class Ui {
   setGame(g: Game | null): void {
     this.quarry.hide(); this.previous = {};
     this.pickSlot = 'weapon'; this.pickSkill = this.bagPage = 0; this.order = 'new'; this.filters = []; this.weaponKind = '';
-    this.pickItem = this.confirmBreak = null; this.sample = ''; this.rack = { tab: 'on', page: 0 }; this.recycle.clear();
+    this.pickItem = this.confirmBreak = null; this.rack = { tab: 'on', page: 0 }; this.recycle.clear();
     this.comparison = undefined;
     this.g = g; this.closePanel(true); this.speech = null; this.building = null; this.toast.replaceChildren(); this.log.replaceChildren(); this.map.forget(); this.late = 1; this.title.replaceChildren(); this.hintSeconds.clear();
     cls(this.root, 'off', !g);
@@ -778,6 +778,7 @@ export class Ui {
       el('div', 'small', giftsOf(g.zone.id).filter(id => !VIRTUES[id].weapon || virtuesFor('weapon', undefined, g.family()).some(v => v.id === id)).map(id => VIRTUES[id].label).join('・')), el('h3', '', '歩いた所'), ...seen.map((id) => el('div', id === g.zone.id ? 'gold' : '', `${WORLD[id].name}${g.flags[`site:${id}`] ? '　主は眠った' : id === 'home' ? '' : `　レベル ${levelFor(WORLD[id], g.level, g.depth)}`}`)), g.zone.id === 'home' ? null : btn('門へ帰る', () => { this.closePanel(); g.startRecall(); }, 'main')));
   }
   private smith(): void {
+    let picked = '';
     this.show('smith', '鍛冶場', (body) => {
       const g = this.g!, tabs = [['make', '作る'], ['mend', '鍛え直す'], ['named', '名のある品'], ['bind', '穢れを宿す']] as const;
       body.append(el('div', 'tabs', ...tabs.map(([id, n]) => btn(n, () => { this.forgeTab = id; this.again(); }, id === this.forgeTab ? 'sel' : ''))), el('div', 'have', costRow(g.store, g.store)));
@@ -831,25 +832,9 @@ export class Ui {
           box.append(side);
         }
       } else if (this.forgeTab === 'named') {
-        const cost = uniqueCost(g), ids = commissions(g);
-        if (!ids.includes(this.sample)) this.sample = ids[0] ?? '';
-        const list = el('div', 'scroll list', el('p', 'small', '書き置きから形が分かった品と、主を討って得た品を作れる。'));
-        const side = el('div', 'scroll list');
-        for (const id of ids) {
-          const u = UNIQUES[id];
-          list.append(btn([seal(id), el('span', 'nm', el('span', 'rank3', u.name), el('span', 'small', owner(id), g.found.has(id) ? '' : '　未入手'))],
-            () => { this.sample = id; this.again(); }, id === this.sample ? 'sel' : ''));
-        }
-        if (this.sample) {
-          const it = pattern(this.sample, g.level);
-          side.append(btn(['この品を作る', costRow(cost, g.store)], () => {
-            const made = commission(g, this.sample); this.pay(made); if (made) this.sheetItem(made);
-          }, 'main', !afford(g.store, cost)), el('div', 'small', '専用の力は残る。野で拾う品だけに、ほかの細工が一つ付く。'), itemCard(it, replaced(g, it), g));
-        } else {
-          side.append(el('h3', '', '今はまだ作れる品がない'), el('div', 'small', '手記に作り方と必要なレベルを控えてある。'),
-            btn('手記を開く', () => this.book('notes'), 'main'));
-        }
-        box.append(list, side);
+        ledger(g, box, picked, id => { picked = id; }, id => {
+          const made = commission(g, id); this.pay(made); if (made) this.sheetItem(made);
+        }, () => this.book('notes'));
       } else {
         const worn = SLOTS.map((s) => g.gear[s.slot]).filter((i): i is Item => !!i);
         if (!this.pickItem || !worn.includes(this.pickItem)) this.pickItem = worn[0] ?? null;

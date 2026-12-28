@@ -4,7 +4,7 @@ import type { Item, ItemKind, Mat, Mats, StatKey } from './types';
 import { Rng } from '../core/rng';
 import { AFFIXES, BASES, makeItem, pattern, suitable, rollValue, workedPlain } from './gear';
 import { UNIQUES, UNIQUE_IDS } from './uniques';
-import { traced, traceOf } from './heirlooms';
+import { traced, traceOf, TRACES } from './heirlooms';
 import { regionOf } from './rewards';
 import { TAINTS } from './taints';
 import { compatible, virtuesFor, type Virtue } from './properties';
@@ -115,6 +115,21 @@ export const engrave = (g: Game, it: Item, aim: string): boolean => rework(g, it
 /** 原物を落とさなくても、持ち主の記録か、持っていた主の討伐から形が分かる。 */
 export const canCommission = (g: Game, id: string): boolean => traced(g, id) && UNIQUES[id].from <= g.level;
 export const commissions = (g: Game): string[] => UNIQUE_IDS.filter((id) => canCommission(g, id));
+/**
+ * 作れる前の型も残す。初めの土地ではどの手にも一つ手掛かりを出せる。
+ * 遠い土地の名や主の遺品は、そこまで行った者だけに明かす。
+ */
+export function orderBook(g: Game) {
+  const known = UNIQUE_IDS.filter(id => traced(g, id));
+  const wants = TRACES.filter(t => !traced(g, t.id) &&
+    (g.flags[`seen:${t.place}`] || (UNIQUES[t.id].kind === 'weapon' && regionOf(t.place) === 'field')));
+  const hand = g.family();
+  const score = (id: string) => Number(BASES[UNIQUES[id].base].fam === hand);
+  const byHand = (a: string, b: string) => score(b) - score(a) || UNIQUES[a].from - UNIQUES[b].from;
+  const ready = (id: string) => Number(g.level >= UNIQUES[id].from);
+  known.sort((a, b) => ready(b) - ready(a) || byHand(a, b));
+  return { known, wanted: wants.map(t => t.id).sort(byHand) };
+}
 export function commission(g: Game, id: string): Item | null {
   if (!canCommission(g, id) || !spend(g, uniqueCost(g))) return null;
   const it = makeItem(g.rng, { level: g.level, unique: id, source: 'smith' });

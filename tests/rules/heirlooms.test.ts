@@ -1,9 +1,9 @@
 import { test, expect } from 'vitest';
-import { arena, foe } from '../helpers/game';
+import { arena, foe, wear } from '../helpers/game';
 import { makeFoe, wakePack } from '../../src/game/foe-ai';
 import { pattern } from '../../src/game/gear';
 import { TRACES, beside, traced } from '../../src/game/heirlooms';
-import { commission, canCommission } from '../../src/game/craft';
+import { commission, canCommission, orderBook } from '../../src/game/craft';
 import { UNIQUE_IDS, UNIQUES } from '../../src/game/uniques';
 import { NOTES } from '../../src/game/story';
 import { BOSSES } from '../../src/game/deep-bosses';
@@ -96,4 +96,37 @@ test('主を起こしただけで、まだ落としていない固有品の見�
   expect(lord.state).not.toBe('sleep');
   expect(g.flags['known:headsman']).toBeUndefined();
   expect(canCommission(g, 'headsman')).toBe(false);
+});
+
+test('初めの鍛冶場。持つ武器に合わせて注文控えを開き、まだ見ぬ地方も主の品も先に明かさない', () => {
+  const g = arena();
+  for (const family of ['sword', 'great', 'mace', 'bow', 'spear', 'rite']) {
+    wear(g, family);
+    const { wanted, known } = orderBook(g);
+    expect(known).toEqual([]);
+    expect(wanted).toHaveLength(6);
+    expect(UNIQUES[wanted[0]].base).toBe(family);
+    expect(wanted.every(id => !canCommission(g, id))).toBe(true);
+  }
+});
+
+test('訪れた先の古い注文を見つけ、読めば型を見られる。鍛えられるのは腕が追いついてから', () => {
+  const g = arena();
+  for (const t of TRACES) g.flags['seen:' + t.place] = 1;
+  expect(orderBook(g).wanted.sort()).toEqual(TRACES.map(t => t.id).sort());
+  expect(new Set(TRACES.map(t => t.order)).size).toEqual(TRACES.length);
+  for (const { note, id } of TRACES) {
+    const u = UNIQUES[id];
+    g.flags['read:' + note] = 1;
+    g.level = u.from - 1;
+    const { known, wanted } = orderBook(g);
+    expect(wanted).not.toContain(id);
+    expect(known).toContain(id);
+    expect(canCommission(g, id)).toBe(false);
+    g.level++;
+    expect(canCommission(g, id)).toBe(true);
+  }
+  expect(orderBook(g).wanted).toHaveLength(0);
+  g.found = new Set(UNIQUE_IDS);
+  expect(orderBook(g).known.sort()).toEqual([...UNIQUE_IDS].sort());
 });
