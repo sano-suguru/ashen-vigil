@@ -456,7 +456,7 @@ export function warrior(o: OriginId, pose: Pose, f: number, gear: Gear, r = HERO
         arm(m,gear.arm,Part.ItemR,belt,[-0.18,-Math.sqrt(1-0.18**2-tilt**2),-tilt],[1,0,-0.2]);
       } else arm(m,gear.arm,Part.ItemL,hl,g.dir,g.edge);
     } else if (pose !== 'hurl' || f < 2 || f === 5) arm(m, gear.arm, Part.ItemR, hr, g.dir, g.edge);
-    if (gear.fam === 'sword') shield(m, gear.tier, Part.ItemL, hl, g.face, o === 'knight' ? MAIN : o === 'cleanser' ? MAIN2 : ACC);
+    if (gear.fam === 'sword') shield(m, gear.tier, Part.ItemL, hl, g.face, o === 'knight' ? MAIN : o === 'cleanser' ? MAIN2 : ACC, gear.arm);
   }
   if (down) m = laid(m, 24);
   return m;

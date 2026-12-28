@@ -26,6 +26,7 @@ const f = (P: Params, name: string): void => { P.f.add(name); };
 
 const LIST: Unique[] = [
   // ───── 剣と盾
+  U({ id: 'wellchain', name: '井戸蓋の盾', kind: 'weapon', base: 'sword', text: '盾で受けた場所と自分を3秒間、鎖で結ぶ。離れて鎖を張ると、触れた地上の敵の足を一度ずつ払う。壁や距離で外れる。', lore: '釣瓶は引き上げた。鎖を井戸の蓋に巻きつけた。夜中に、下から三度引かれた。', stats: [['move', 8], ['poiseDmg', 21], ['armor', 7]], from: 3 }),
   U({ id: 'thousand', name: '千刃の剣', kind: 'weapon', base: 'sword', skill: 'whirl', text: '直接倒した敵の所に12秒間、刃が残る。「旋回斬り」で七本まで一斉に呼び戻し、間の敵を貫く。', lore: '剣塚には、柄だけが残っていた。一本抜くと、足の下で鉄が鳴った。', stats: [['cut', 25], ['speed', 6]], tweak: P => { f(P, 'blades'); P.pull = 90; P.push = 0; }, exclude: ['second'], from: 5, boss: 'swordheap' }),
   U({ id: 'gatekeeper', name: '落城のガントレット', kind: 'hands', base: 'gauntlets', skill: 'bash', text: '「盾打ち」で前に石壁を立てる。敵と敵弾を3秒近く遮る。自分はすり抜けられる。', lore: '砦の石を一つ、手の甲に留めてある。目地から赤い砂が落ちる。', stats: [['armor', 30], ['poiseDmg', 20]], tweak: P => { f(P, 'breach'); P.push *= 1.4; }, exclude: ['gatewall', 'setpiece'], from: 2, boss: 'warden' }),
   U({ id: 'mirror', name: '割れ鏡の手甲', kind: 'hands', base: 'gauntlets', skill: 'riposte', text: '「返し刃」が決まると背に鏡が浮く。4秒以内に後ろから受ける一撃を防ぎ、相手へ破片を浴びせる。', lore: '映った顔が、先に目を閉じる。', stats: [['holy', 18], ['crit', 5]], tweak: P => f(P, 'mirror'), from: 20 }),

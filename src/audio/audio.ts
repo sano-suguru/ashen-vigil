@@ -53,7 +53,7 @@ export type SfxName =
   | 'buckler'
   | 'ricochet'
   | 'drizzle' | 'orbit_chime'
-  | 'windlass' | 'clawbar'
+  | 'windlass' | 'clawbar' | 'well_hook'
   | 'mirror_crack' | 'lid' | 'coin_edge'
   | 'pendulum' | 'verdict' | 'bell_fall' | 'tempered'
   | 'coopers_hoop' | 'quench' | 'quench_vat' | 'bow_wave' | 'backwash' | 'bellows' | 'filter' | 'sucker' | 'blood_pull'
@@ -1362,6 +1362,16 @@ export class AudioEngine {
         this.tone(v, { type: 'sine', f0: 418 * r, f1: 398 * r, dur: 0.36, gain: 0.31, attack: 0.004 });
         this.tone(v, { type: 'sine', f0: 1108 * r, f1: 796 * r, dur: 0.186, gain: 0.19, attack: 0.004 });
         this.clang(v, 0.036, 1439 * r, 0.28, 0.093);
+        break;
+      }
+      case 'well_hook': {
+        const v = this.voice(bus, o, rv(0.18), lp);
+        this.noise(v, { type: 'lowpass', f0: 762, f1: 163, q: 1.2, dur: 0.13, gain: 0.87, attack: 0.004 });
+        for (const [i, start] of [0.032, 0.093, 0.14, 0.171].entries()) {
+          const f = (1480 + i * 124) * r;
+          this.tone(v, { type: 'sine', start, f0: f, f1: f * 0.936, dur: 0.13, gain: 0.066 - i * 0.013, attack: 0.002 });
+          this.noise(v, { type: 'bandpass', start, f0: f * 1.65, f1: f, q: 3, dur: 0.04, gain: 0.81 - 0.14 * i, attack: 0.002 });
+        }
         break;
       }
       case 'windlass': {

@@ -1,4 +1,4 @@
-// 主人公の得物。系統ごとの 4 等級と、固有の武器 14 本を、色でなく輪郭から変える（設計書「武器」）。
+// 主人公の得物。系統ごとの 4 つの型と、固有の武器を、色でなく輪郭から変える（設計書「武器」）。
 // 形は、握った手を原点に、柄の向き t・刃の向き u・面の向き v で組む。装備の絵（ui/weapon-art.ts）は、小さくても読めるように別に描くので、形を変えたら合わせて直す。
 import { Model, Part, add, hsh, ramp, type Mat, type Ramp, type V3 } from './kit';
 
@@ -81,6 +81,13 @@ export const ARMS: Readonly<Record<string, { /** 後ろへ伸びる長さと、�
   rite3: { back: 14, len: 19, make(a) { haft(a, 14, 11, S.CLOTH, 0.9); a.ball(-14, 0, 1.2, S.GOLD); a.ball(11, 0, 1.6, S.GOLD); let p: [number, number] = [11, 0]; for (let i = 1; i <= 12; i++) { const q = i / 12, an = -1.57 + q * 7.6, r = 4 * (1 - q * 0.62), n: [number, number] = [16 - Math.sin(-an) * r * 1, 1 + Math.cos(an) * r * -1]; if (i > 1) a.rod(p[0], n[0], 0.85, S.GOLD, p[1], n[1]); else a.rod(11, n[0], 0.85, S.GOLD, 0, n[1]); p = n; } a.ball(16, 1, 1.3, S.HOLY); } },
 
   // ───── 固有
+  wellchain: { back: 4, len: 16, make(a) {
+    hilt(a, 2.8, S.BRONZE);
+    a.slab(2, 16, 0.86, t => [-1.2, t >= 13 ? 2.5 - (t - 13) * 0.8 : 0.8],
+      (_t, u) => u < -0.2 ? S.STEEL : u > 0.52 ? S.EDGE : S.DARK);
+    a.rod(15, 12.4, 0.92, S.EDGE, 1.1, 3.8);
+    a.rod(12.4, 10.6, 0.72, S.EDGE, 3.8, 3.7);
+  } },
   thousand: { back: 4, len: 19, make(a) { hilt(a, 2.2, S.DARK); a.rod(1, 18, 1, S.DARK); for (let i = 0; i < 6; i++) { const t = 4 + i * 2.6, w = 3.6 - i * 0.3, k = i % 2 ? 1 : -1; a.rod(t, t + 0.7 * k, 0.62, i % 3 === 0 ? S.GOLD : i % 3 === 1 ? S.RUST : S.STEEL, -w, w); a.ball(t + 0.7 * k, w, 0.8, S.BRONZE); a.rod(t, t + 2.2, 0.6, S.HIDE, k * w * 0.5, k * (w * 0.5 + 1)); } a.blade(17, 20, 1, { taper: 0.1 }); } },
   headsman: { back: 7, len: 24, make(a) { a.rod(-6, 2, 0.85, S.HIDE); a.ball(-6.6, 0, 1.3, S.DARK); a.rod(2, 2, 1, S.DARK, -2.4, 3); a.slab(2.6, 24, 0.8, (t) => [-1.8, 3.6 + (t - 2.6) * 0.09], (t, u) => (u > 3.6 ? S.EDGE : t > 21 && u < -0.4 ? S.DARK : hsh(t * 0.7, u, 0, 9) < 0.16 ? S.BLOOD : S.DARK)); a.slab(19.6, 21.4, 0.95, () => [-0.4, 1], S.BLOOD); } },
   furrow: { back: 8, len: 21, make(a) { haft(a, 8, 12, S.WOOD, 1); a.rod(0, 8, 0.8, S.WOOD, -3, 0); a.slab(9, 21, 0.9, (t) => { const q = (t - 9) / 12; return [q * 5 - 1, 5.6 - q * 0.4 - (q > 0.8 ? (q - 0.8) * 4 : 0)]; }, (t, u) => (u > 4 - (t - 9) * 0.04 ? S.EDGE : hsh(t, u, 0, 2) < 0.2 ? S.RUST : S.DARK)); a.rod(10, 14, 0.8, S.DARK, 0, 1.6); } },
@@ -109,8 +116,23 @@ export function stringOf(id: string, o: V3, d: V3, edge: V3): [V3, V3] { const A
 export function arm(m: Model, id: string, part: Part, o: V3, d: V3, edge: V3): void { (ARMS[id] ?? ARMS.sword1).make(new Arm(m, part, o, d, edge)); }
 
 /** 剣に添える盾。等級ごとに、丸い板 → 鉄の丸盾 → 凧盾 → 角ばった大盾。 */
-export function shield(m: Model, tier: number, part: Part, at: V3, facing: V3, field: number): void {
+export function shield(m: Model, tier: number, part: Part, at: V3, facing: V3, field: number, arm?: string): void {
   const n = norm(facing), up = norm(cross(cross(n, [0, 0, 1]), n)), side = cross(up, n), c = add(at, mul(n, 1));
+  if (arm === 'wellchain') {
+    m.disk(part, c, n, 5.62, 1.85, (x, y, z, rr) => {
+      const p: V3 = [x - c[0], y - c[1], z - c[2]], u = dot(p, side), v = dot(p, up);
+      if (rr > 0.8) return rr > 0.91 ? S.STEEL : S.DARK;
+      if (Math.abs(v) < 0.92) return Math.abs(u) > 2.7 ? S.BRONZE : S.DARK;
+      return Math.abs(u) < 0.6 ? S.HIDE : Math.abs(u) > 2.36 ? S.WOOD : S.PALE;
+    });
+    const pin = add(c, mul(n, 1.24));
+    m.disk(part, pin, n, 2.12, 1.53, (_x, _y, _z, rr) => rr < 0.39 ? S.DARK : S.BRONZE);
+    for (let i = 0; i < 4; i++) {
+      const link = add(pin, mul(up, -1.52 * i - 1.1));
+      m.ell(part, link, i % 2 ? 0.73 : 1.19, 0.91, 1.21, i % 2 ? S.DARK : S.STEEL);
+    }
+    return;
+  }
   if (tier === 0) { m.disk(part, c, n, 4.4, 1.7, (x, y, z, rr) => { const u = dot([x - c[0], y - c[1], z - c[2]], side); return rr > 0.86 ? S.CORD : rr < 0.24 ? S.DARK : Math.floor(u + 20) % 3 === 0 ? S.HIDE : S.WOOD; }); return; }
   const spec = tier === 1 ? { hw: 3.6, top: 4, bot: 5, pt: 0.5 } : tier === 2 ? { hw: 4, top: 4.6, bot: 7.4, pt: 0.8 } : { hw: 4.6, top: 6.4, bot: 6.6, pt: 0.22 };
   m.fill(part, add(c, [-9, -9, -9]), add(c, [9, 9, 9]), (x, y, z) => {

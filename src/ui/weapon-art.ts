@@ -58,6 +58,17 @@ export const WEAPON: Record<string, Draw> = {
   rite2(p) { haft(p, 0, 31, C.earth, 2.8); for (const x of [18.6, 24.4]) p.sweep([[21.8, 6.4], [x, 14]], 1.2, C.gold, { w0: 1, w1: 1, k: 0, base: 1 }); p.orb(21.4, 18.4, 5.8, C.gold); p.flat(curve([[15.6, 17], [21.4, 18.6], [27.2, 17], [27.2, 18.4], [21.4, 20], [15.6, 18.4]]), C.gold[3], true); for (const x of [18, 21, 24]) p.flat([[x, 20.4], [x + 1.4, 20.4], [x + 1.4, 22], [x, 22]], C.flame[1], true); p.solid(curve([[16.6, 14.6, 1], [18.6, 11.4], [21.4, 10], [24.2, 11.4], [26.2, 14.6, 1]]), C.gold, { r: 2 }); p.sweep([[21, 9], [17.6, 6], [20, 3], [17, 0.6]], 1.9, C.smoke, { peak: 0.4, base: 1.4, k: 0.6 }); },
   rite3(p) { haft(p, 0, 17, C.bone, 2.8); p.sweep([xy(16), xy(21, -2), xy(26, -7.4), xy(32.4, -4), xy(32.4, 3), xy(27, 6.8), xy(23, 3), xy(26, -0.4)], 3.4, C.gold, { w0: 3, w1: 1.4, peak: 0.3, ink: true, r: 1.8 }); knob(p, 15.4, 2.9, C.gold); p.orb(...xy(15.4), 1.4, C.blood); band(p, 8, 2, C.gold); knob(p, 0, 1.8, C.gold); },
   // ───── 固有
+  wellchain(p) {
+    p.orb(17.6, 17.9, 9.8, C.dusk);
+    p.orb(17.6, 17.9, 8.8, C.steel);
+    p.orb(17.6, 17.9, 6.7, C.wood);
+    for (const x of [15, 19.4]) p.rod(x, 12.1, x, 23.7, 0.8, C.earth);
+    p.rod(10, 17.5, 25, 17.5, 2, C.dusk);
+    p.orb(17.5, 17.5, 2.4, BRASS);
+    for (let i = 0; i < 4; i++) hoop(p, 18.3 + i, 19.1 + i * 2.2, 1.68, 1.15, i % 2 ? C.steel : C.dusk);
+    S(p, [[9, -2], [31, -1.3], [33, 1], [29, 5.1], [25, 5.3], [29, 2.2], [27, 1.2], [9, 1]], C.steel);
+    hilt(p, 8, 4, BRASS, C.earth, 6, 1);
+  },
   thousand(p) { for (const [x, y] of [[3, 9.6], [15.6, 26.4], [21.4, 20]] as const) { const a = axis(x, y, x + 5.6, y - 5.6); p.rod(...axy(a(0)), ...axy(a(3)), 1.4, C.dusk); p.solid([a(2.6, -1), a(8, -0.9), a(9.6, 0), a(8, 0.9), a(2.6, 1)], C.dusk, { r: 1, base: 1 }); p.solid([a(2, -2.4), a(3.2, -2.4), a(3.2, 2.4), a(2, 2.4)], C.dusk, { base: 1 }); } blade(p, 10, 35, 3.6); hilt(p, 9.4, 7.4, C.gold, C.dusk, 6.6, 2.4); },
   headsman(p) { S(p, [[9.6, -4.4], [33, -5.6], [33, 5.6], [9.6, 4.4]], RIM, { r: 4, base: 1.6, k: 1.7 }); p.flat(on([[13, 3.4], [33, 4], [33, 5.6], [12, 4.6]]), C.blood[1], true); for (const [t, u, l] of [[29, 0.6, 3], [24, -1, 5], [18, 1, 3]] as const) p.sweep([xy(t, 4.4), xy(t, 4.4 - l + u)], 2, C.blood, { w0: 2, base: 1.6, k: 0.6 }); p.hole(on([[28, -2.4], [30.4, -2.4], [30.4, 0], [28, 0]]), RIM[5]); hilt(p, 9, 6.4, RIM, C.earth, 7.4, 0); },
   furrow(p) { haft(p, 0, 20, C.wood, 3); p.sweep([xy(5, 1), xy(9, 7), xy(14, 6), xy(17, 1)], 2.7, C.wood, { w0: 2.4, w1: 2.4, ink: true }); B(p, [[18, -3, 1], [22, -6.6], [27, -5.4], [35, 0, 1], [30, 5], [23, 8.6, 1], [22, 4], [18, 3, 1]], RIM, { r: 3.6, base: 1.7, k: 2 }); p.flat(on([[34.4, 0], [29.6, 4.4], [24, 7.4], [24.6, 5.6], [29, 3], [32, 0]]), C.steel[0], true); p.orb(...xy(22, 8.6), 1.7, C.oil); p.orb(24.6, 21, 1.5, C.oil); },

@@ -3,6 +3,25 @@ import { FIRE, STEEL, HOLY } from './strikes';
 
 const ink = 0x100f14, tau = 2 * Math.PI;
 
+export function hookCel(taut: boolean) {
+  return cel(taut ? 'wellhook1' : 'wellhook0', () => {
+    const s = new Sheet(0, 12, 19);
+    for (const i of [-1, 1]) {
+      s.line([0, 0, 3], [i * 7, i, 1], ink, 4);
+      s.line([i * 7, i, 1], [i * 5, i, 5], 0x96603a, 2);
+    }
+    s.line([0, 0, 0], [-2, 0, 9], ink, 6);
+    s.line([0, 0, 1], [-2, 0, 9], 0x926446, 3);
+    for (const c of [ink, taut ? 0xf6d599 : 0x9b8370]) {
+      const r = c === ink ? 4.5 : 2.3;
+      s.line([-2, 0, 6], [-5, 0, 10], c, r);
+      s.line([-5, 0, 10], [-1, 0, 13], c, r);
+      s.line([-1, 0, 13], [1, 0, 10], c, r);
+    }
+    return s;
+  });
+}
+
 /** 猟犬の影は潰れた耳と真鍮の首輪。後脚の蹴りで胴が伸び、前脚で着地して次に縮む。 */
 export function mastiffCel(a: number, t: number, stop: boolean) {
   const dir = turnOf(a, 16), f = stop ? 8 : Math.floor(t * 27) % 8;

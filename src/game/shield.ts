@@ -15,6 +15,7 @@ export function facesShield(g: Game, dx: number, dy: number): boolean {
 
 export function blocked(g: Game, angle: number, returned = false): void {
   const h = g.hero;
+  if (g.gear.weapon?.unique === 'wellchain') g.relics.keeps.dropHook(g);
   if (g.flag('v.retort')) g.buff('retort', 2);
   // 多段攻撃の一発ごとに画面や音が跳ねないよう、盾の戻り始めまでまとめる。
   if (g.buffed('block') && !returned) return;

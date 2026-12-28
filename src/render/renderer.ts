@@ -34,7 +34,7 @@ import { bierCel, mirrorCel, coinCel } from './retinue-art';
 import { ironCel, ironRing } from './iron-art';
 import { leech, rollingKeg, sieve } from './alchemy-art';
 import { trackCel } from './tracks';
-import { sandCel, tideCel, mastiffCel, shoeCel } from './keepsakes';
+import { hookCel, sandCel, tideCel, mastiffCel, shoeCel } from './keepsakes';
 import { bandRadius } from '../game/hearth';
 import { funeralCel, ribsCel } from './funeral';
 import { prayerCel } from './votives';
@@ -783,7 +783,27 @@ export class Renderer {
       else this.stamp(patchCel(p.kind, p.r, p.id, time, life, hazardous(p)), p.x, p.y);
       if (p.kind === 'rot' && Math.random() < 0.06) this.fx.fume(p.x, p.y, 2, 1, [120, 136, 62], p.r * 0.8);
     }
-    const { hooves, pool, still } = g.relics.keeps;
+    const { hooves, pool, still, hook } = g.relics.keeps;
+    if (hook) {
+      // 岩床の上では弛みを暗く。足がかかる時だけ交互に節の上端を見せる。
+      const h = g.hero, a = Math.min(1, hook.t * 6);
+      const dx = h.x - hook.x, dy = h.y - hook.y, length = Math.hypot(dx, dy);
+      const n = Math.max(5, Math.ceil(length / 5.4));
+      let x = hook.x, y = hook.y, z = 8;
+      for (let i = 1; i <= n; i++) {
+        const t = i / n, bow = Math.sin(t * Math.PI);
+        const u = hook.x + dx * t + (hook.taut ? 0 : 7 * bow);
+        const v = hook.y + dy * t + (hook.taut ? 0 : 8 * bow);
+        const w = Math.max(0.5, 8 + t * 3 - (hook.taut ? 4.6 : 13) * bow);
+        this.stick(x, y, z, u, v, w, [29, 22, 19], a, i % 2 ? 3.7 : 2.7);
+        const gap = i % 2 ? 0.13 : 0.22;
+        this.stick(x + (u - x) * gap, y + (v - y) * gap, z + 1,
+          u - (u - x) * gap, v - (v - y) * gap, w + 1, !hook.taut ? [119, 92, 70] :
+            length > 165 ? [235, 110, 56] : i % 2 ? [230, 196, 132] : [147, 133, 111], a, i % 2 ? 1.84 : 1.12);
+        x = u; y = v; z = w;
+      }
+      this.stamp(hookCel(hook.taut), hook.x, hook.y, 0, a);
+    }
     if (pool) this.stamp(tideCel(pool.t), pool.x, pool.y, 0, Math.min(0.89, pool.t * 10, (0.81 - pool.t) * 6));
     for (const q of hooves) this.stamp(shoeCel(cam.angle + q.a, q.t, q.left), q.x, q.y, 0, Math.min(1, (0.73 - q.t) * 3));
     if (still) {

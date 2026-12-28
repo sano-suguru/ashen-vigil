@@ -7,6 +7,7 @@ export interface Trace { id: string; place: string; note: string; line: string }
 const at = (id: string, place: string, note: string, line: string): Trace => ({ id, place, note, line });
 export const TRACES: readonly Trace[] = [
   at('furrow', 'orchard', 'orchard-row', '根に食い込んだままの刃。刃先を伝って、黒い油が溝にしたたる。'),
+  at('wellchain', 'drywell', 'well-rope', '井戸蓋から抜いた剣の先にも鉤がある。釣瓶の底に溜まっていたのは歯だ。'),
   at('poacher', 'sheepfold', 'shep-bell', '鈴を鳴らさずに外せるよう、人差し指の先に細い鉤が縫ってある。'),
   at('murder', 'gallows', 'gallows-pit', '弓弦に編んだ髪を鴉がつつく。引いてやると離れて、穴の縁に並んだ。'),
   at('hoarse', 'fort', 'fort-order', '角笛の欠けた吹き口に、折れた前歯が深く食い込んでいる。'),

@@ -2,19 +2,51 @@
 import type { Foe } from './types';
 import type { Game } from './game';
 import { hypot } from '../core/math';
-import { circle, strike } from './combat';
+import { circle, hitFoe, line, strike, strikeTargets } from './combat';
 import { movable } from './weapon-tech';
 import { runOn } from './earth';
 
 type Point = { x: number; y: number };
+interface Hook extends Point { t: number; damage: number; taut: boolean; hit: Set<number> }
 interface Hound extends Point { a: number; t: number; hit: number; seen: Set<number>; scent?: Foe; stop: boolean }
 interface Whirlpool extends Point { t: number; stage: number; damage: number }
 
 export class Keepsakes {
   still: (Point & { t: number }) | null = null;
+  hook: Hook | null = null;
   dog: Hound | null = null;
   pool: Whirlpool | null = null;
   hooves: (Point & { a: number; t: number; left: boolean })[] = [];
+
+  dropHook(g: Game): void {
+    const h = g.hero;
+    if (this.hook || h.cds.wellchain > 0) return;
+    this.hook = { x: h.x, y: h.y, t: 3, damage: g.stats.wpn * 1.05, taut: false, hit: new Set() };
+    h.cds.wellchain = 4;
+    g.fx({ k: 'dropHook', x: h.x, y: h.y });
+  }
+
+  /** 鎖は構えた場所から伸びる。後ずさりで追っ手を止め、横への回避で列を払える。
+   * 毎歩の当たり判定で壺や地形に何度も衝撃を与えない。 */
+  private trip(g: Game, p: Hook, dt: number): void {
+    const h = g.hero, dx = h.x - p.x, dy = h.y - p.y, d = hypot(dx, dy);
+    if (h.dead || g.gear.weapon?.unique !== 'wellchain' || (p.t -= dt) <= 0 ||
+        d > 194 || !g.zone.sees(p.x, p.y, h.x, h.y) || g.relics.across(p.x, p.y, h.x, h.y)) {
+      this.hook = null;
+      g.fx({ k: 'unhook', x: p.x, y: p.y });
+      return;
+    }
+    p.taut = d >= 34;
+    if (!p.taut) return;
+    const path = line(p.x, p.y, Math.atan2(dy, dx), d, 3);
+    const blow = { type: 'blunt', dmg: p.damage, ground: true, solid: true, far: true, poise: 65, slow: 0.52, stop: 2 } as const;
+    for (const f of strikeTargets(g, path, blow, { seen: p.hit })) {
+      if (f.state === 'rise' || f.immune > 0) continue;
+      p.hit.add(f.id);
+      hitFoe(g, f, blow, p.x, p.y);
+      g.fx({ k: 'trip', x: f.x, y: f.y, a: path.dir });
+    }
+  }
 
   freeze(g: Game): void {
     // 凍るのはその場を中心にした敵と弾だけ。合図は敵の動作速度で進むので、解けた後に同じ構えから続く。
@@ -64,6 +96,7 @@ export class Keepsakes {
       this.still = null;
     }
     if (this.hooves.length) this.hooves = this.hooves.filter(q => (q.t += dt) < 0.73);
+    if (this.hook) this.trip(g, this.hook, dt);
     if (this.dog) this.bound(g, this.dog, dt);
     const q = this.pool;
     if (!q) return;

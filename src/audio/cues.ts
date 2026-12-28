@@ -45,6 +45,7 @@ const FRACTURE: Record<Material, Cue> = {
 };
 const CUES: Record<string, Cue | readonly Cue[]> = {
   inherit: [['chains_step', 0.54, 0.36], ['bell_strike', 0.25, 0.32]], charnel: ['iron_draw', 0.36, 0.27],
+  dropHook: ['well_hook', 0.81, 0.38], trip: [['chains_step', 0.71, 0.18], ['timber', 0.35, 0.2]], unhook: ['tension', 0.4, 0.36],
   anchorcast: [['keel_step', 0.8, 0.24], ['chains_step', 0.44, 0.25]], spur: ['hoof', 0.61, 0.098],
   laststand: [['bell_strike_dawn', 0.65, 3], ['gate_shut', 0.58, 3]], thaw: ['iron_draw', 0.52, 2],
   clayskip: ['pot_break', 0.68, 0.18], hearthring: ['fuse', 0.57, 0.33],
