@@ -14,9 +14,10 @@ import { propScale } from '../../src/world/zone';
 
 test('手記の絵は文と対応し、色を落として上・正面・横から見ても同じ形の組がない', () => {
   const seen = new Map<string, string>();
+  expect([...TESTIMONIES].sort()).toEqual(Object.keys(NOTES).sort());
   expect(TESTIMONIES.length).toBe(MODEL_VARIANTS.testimony);
   for (const [v, id] of TESTIMONIES.entries()) {
-    const { label, look } = testimony(id)!;
+    const { label, look } = testimony(id);
     expect(NOTES[id]?.text, id).toBeTruthy();
     expect(look.slice(0, 2)).toEqual(['testimony', v]);
     expect(label).not.toBe('調べる');
@@ -56,7 +57,7 @@ test.each([42, 9377, 123456])('崖・柵・櫃と重なっていた手記を読�
 test.each([42, 9377, 123456])('寝台の移動に合わせて、煤の下に隠れた模様が戸口から寝台まで続く %s', seed => {
   const z = buildZone('manordeep', seed), door = z.mark('nurseryDoor');
   const bed = z.spots.find(s => s.data === 'md-bed')!;
-  expect(bed.look).toEqual(testimony('md-bed')!.look);
+  expect(bed.look).toEqual(testimony('md-bed').look);
   const dx = bed.x - door.x, dy = bed.y - door.y, len = Math.hypot(dx, dy);
   const finish = mosaicWear(z, () => true)!;
   const red = (t: number, offset: number) => {
@@ -103,7 +104,7 @@ test.each([
 });
 
 test.each(['valley-diggers', 'valley-wing', 'tower-lock', 'tower-stars', 'tower-wing'] as const)('真冬も手前に払った雪の内側で文字や星が消えない %s', key => {
-  const v = testimony(key)!.look[1];
+  const v = testimony(key).look[1];
   const dry = model('testimony', v, false), winter = model('testimony', v, SNOW_STEPS);
   let rim = 0, bare = 0;
   for (let y = 0; y < dry.d; y++) for (let x = 0; x < dry.w; x++) {

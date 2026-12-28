@@ -62,9 +62,9 @@ export const MARSH: SiteDef = {
     wetEdge(b, ['dike', 'fork', 'landing', 'flat', 'drowned', 'sluice', 'stilts', 'graves']);
     // 堤：水を止めていた土手。切れた所から沼が広がった。
     b.wall('palisade', b.arc(dk, 230, b.dir('dike', 'sluice') - 1, b.dir('dike', 'sluice') + 1, 5), { gap: 0.4 });
-    b.put('wreckcart', 0, dk.x - 80, dk.y + 60, 0.5); b.note({ x: dk.x + 70, y: dk.y - 60 }, 'marsh-dike', ['noticeboard', 0, 0]);
+    b.put('wreckcart', 0, dk.x - 80, dk.y + 60, 0.5); b.note({ x: dk.x + 70, y: dk.y - 60 }, 'marsh-dike');
     b.pack('dike', ['leech*5', 'zombie*2'], { k0: 0.2 }); b.pack('dike', ['hanged*3'], { k0: 0.5 }); b.packOn('dike', 'fork', 0.55, ['zombie*3', 'bloated']);
-    b.post({ x: fk.x + 20, y: fk.y - 40 }, ['hanged*2', 'leech*3']); b.note({ x: fk.x - 70, y: fk.y + 10 }, 'marsh-fork', ['noticeboard', 0, 0]);
+    b.post({ x: fk.x + 20, y: fk.y - 40 }, ['hanged*2', 'leech*3']); b.note({ x: fk.x - 70, y: fk.y + 10 }, 'marsh-fork');
     const cross = b.dir('landing', 'sluice');
     for (const side of [-1, 1]) {
       const a = side === -1 ? cross : cross + Math.PI;
@@ -105,7 +105,7 @@ export const MARSH: SiteDef = {
     b.put('oratory', 1, wd.x, wd.y - 60, 1.57);
     b.pack('hollow', ['werewolf', 'dog*3'], { k0: 0.1, rank: 1 }); b.pack('hollow', ['tree', 'boglight*2'], { k0: 0.5 }); b.chest('hollow', 2);
     b.pack('den', ['werewolf*2'], { k0: 0.4 }); b.pack('totree', ['hanged*4'], { k0: 0.4 }); for (let i = 0; i < 4; i++) { const p = b.spotIn('totree', 0.4, 0.9, 14); b.put('execution', EX_POLE, p.x, p.y, 0); }
-    b.graves(b.stage('graves'), 6, 4, 0.2, 0.7); b.pack('graves', ['leech*6', 'boglight*2'], { k0: 0.4 }); b.pack('graves', ['hanged', 'stilt*2'], { k0: 0.5 }); b.note('graves', 'marsh-graves', ['gravestone', 2, 0]);
+    b.graves(b.stage('graves'), 6, 4, 0.2, 0.7); b.pack('graves', ['leech*6', 'boglight*2'], { k0: 0.4 }); b.pack('graves', ['hanged', 'stilt*2'], { k0: 0.5 }); b.note('graves', 'marsh-graves');
     b.pack('tochapel', ['wraith*4'], { k0: 0.4 }); b.packOn('fork', 'wood', 0.5, ['dog*4']); b.packOn('hollow', 'graves', 0.5, ['zombie*2', 'tree']); b.packOn('dike', 'charcoal', 0.5, ['hanged*3']); b.packOn('sluice', 'toabbey', 0.5, ['keel']);
   },
 };
@@ -120,7 +120,7 @@ export const ABBEY: SiteDef = {
   build(b) {
     const { rng } = b, ct = b.stage('court'), dm = b.stage('dorm'), nv = b.stage('nave'), lk = b.stage('locks');
     wetEdge(b, ['in', 'jetty', 'garth', 'locks', 'scriptorium'], 11);
-    b.post(b.off('in', b.dir('in', 'jetty') + 1.1, 80)); b.note(b.off('jetty', b.dir('jetty', 'court') + 0.8, 120), 'abbey-rule', ['noticeboard', 0, 0]);
+    b.post(b.off('in', b.dir('in', 'jetty') + 1.1, 80)); b.note(b.off('jetty', b.dir('jetty', 'court') + 0.8, 120), 'abbey-rule');
     b.pack('jetty', ['zombie*3', 'hanged*2'], { k0: 0.2 }); b.pots('jetty', 6); b.packOn('jetty', 'court', 0.6, ['eel', 'leech*4']);
     b.face('landmark', 0, { x: ct.x, y: ct.y - 90 }, 1.57); b.put('fountain', 0, ct.x, ct.y + 100, 0);
     b.pack('court', ['zombie*3', 'stilt'], { k0: 0.4 }); b.pack('court', ['bell', 'wraith*2'], { k0: 0.5 }); b.pack('court', ['hanged*2', 'boglight*2'], { k0: 0.5, rank: 1 }); b.chest('court', 1);
@@ -132,7 +132,7 @@ export const ABBEY: SiteDef = {
     });
     b.graves(b.stage('garth'), 5, 4, 0.05, 0.6); b.pack('garth', ['zombie*5', 'bloated*2'], { k0: 0.3 }); b.pack('garth', ['stilt*2'], { k0: 0.4 }); b.chest('garth', 2);
     b.ring('dorm', 'tomb', () => rng.int(0, 7), 6, 0.6); b.pack('dorm', ['wraith*4'], { k0: 0.2 }); b.pack('dorm', ['boglight', 'wraith*3'], { k0: 0.5 }); b.light(dm.x, dm.y + 20, 150); b.chest('dorm', 1); b.pots('dorm', 6);
-    const sc = b.stage('scriptorium'); b.houses(sc, 2, 130, { kind: 'storehouse', v: () => 0, a0: 0.7 }); b.note({ x: sc.x + 10, y: sc.y + 20 }, 'abbey-order', ['noticeboard', 0, 0]); b.light(sc.x + 34, sc.y + 24, 140); b.pack('scriptorium', ['wraith*2', 'stilt'], { k0: 0.4, rank: 2 }); b.chest('scriptorium', 2);
+    const sc = b.stage('scriptorium'); b.houses(sc, 2, 130, { kind: 'storehouse', v: () => 0, a0: 0.7 }); b.note({ x: sc.x + 10, y: sc.y + 20 }, 'abbey-order'); b.light(sc.x + 34, sc.y + 24, 140); b.pack('scriptorium', ['wraith*2', 'stilt'], { k0: 0.4, rank: 2 }); b.chest('scriptorium', 2);
     b.packOn('garth', 'thin', 0.5, ['zombie*4']); b.packOn('dorm', 'crack', 0.5, ['stilt*2', 'leech*4']); b.packOn('scriptorium', 'locks', 0.5, ['hanged*3', 'zombie*2']);
     b.pack('locks', ['hanged*3', 'bell'], { k0: 0.2 }); b.shutGate('locks', 'nave', 'barricade', 0.35, 0); b.brazier(lk.x - 70, lk.y + 40); b.brazier(lk.x + 70, lk.y + 40);
     b.empty('nave', 1); arena(b, 'nave', 'toller', b.dir('locks', 'nave'));
@@ -149,7 +149,7 @@ export const INN: SiteDef = {
   ground(b) { b.z.fog = 2.6; for (const id of ['street', 'well', 'square', 'hall']) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.8, G_VILLAGE, [G_ROAD]); } },
   build(b) {
     const { rng } = b, sq = b.stage('square'), hl = b.stage('hall'), ln = b.stage('lane');
-    b.post(b.off('in', b.dir('in', 'street') + 1.2, 70)); b.note(b.off('in', b.dir('in', 'street') - 0.8, 90), 'inn-sign', ['noticeboard', 0, 0]);
+    b.post(b.off('in', b.dir('in', 'street') + 1.2, 70)); b.note(b.off('in', b.dir('in', 'street') - 0.8, 90), 'inn-sign');
     (['street', 'well', 'tannery', 'square', 'cemetery'] as const).forEach((id, i) => {
       const s = b.stage(id);
       b.empty(id, 0.32);
@@ -180,7 +180,7 @@ export const TREE: SiteDef = {
   links: [['in', 'glade', 68], ['glade', 'ropes', 52], ['glade', 'bog', 50], ['glade', 'ring', 58], ['ropes', 'heart0', 48], ['ropes', 'ring', 46], ['bog', 'heart1', 48], ['bog', 'ring', 46], ['heart0', 'nests', 44], ['nests', 'heart2', 44, 0.04], ['heart2', 'thorn', 46], ['thorn', 'heart1', 44], ['ring', 'roots', 50], ['thorn', 'roots', 42], ['roots', 'trunk', 58, 0.01]],
   build(b) {
     const tr = b.stage('trunk'), rt = b.stage('roots');
-    b.post(b.off('in', b.dir('in', 'glade') + 1.2, 70)); b.note(b.off('in', b.dir('in', 'glade') - 0.8, 90), 'tree-boards', ['noticeboard', 0, 0]);
+    b.post(b.off('in', b.dir('in', 'glade') + 1.2, 70)); b.note(b.off('in', b.dir('in', 'glade') - 0.8, 90), 'tree-boards');
     for (const id of ['glade', 'ropes', 'ring', 'nests', 'heart0', 'heart1', 'heart2'] as const) for (let i = 0; i < 4; i++) { const p = b.spotIn(id, 0.5, 0.95, 14); b.put('execution', EX_POLE, p.x, p.y, 0); }
     b.pack('glade', ['hanged*4'], { k0: 0.2 }); b.pack('glade', ['dog*5'], { k0: 0.5 }); b.pack('glade', ['tree*2', 'crow*3'], { k0: 0.6 }); b.chest('glade', 1);
     b.pack('ropes', ['hanged*4', 'boglight'], { k0: 0.2 }); b.chest('ropes', 2); b.pack('bog', ['worm*2', 'bloated*2'], { k0: 0.3 }); b.pack('bog', ['tree*3'], { k0: 0.5 }); b.chest('bog', 1); wetEdge(b, ['bog']);
@@ -207,7 +207,7 @@ export const CHAPEL: SiteDef = {
   ground(b) { for (const id of ['yard', 'lych', 'south', 'porch']) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.8, G_GRAVE, [G_PAVE]); } },
   build(b) {
     const { rng } = b, yd = b.stage('yard');
-    b.post(b.off('in', b.dir('in', 'approach') + 1.2, 70)); b.note(b.off('in', b.dir('in', 'approach') - 0.9, 90), 'chapel-rule', ['noticeboard', 0, 0]);
+    b.post(b.off('in', b.dir('in', 'approach') + 1.2, 70)); b.note(b.off('in', b.dir('in', 'approach') - 0.9, 90), 'chapel-rule');
     b.pack('approach', ['boglight*3'], { k0: 0.2 }); b.pack('approach', ['zombie*3', 'leech*5'], { k0: 0.5 });
     // 墓列の北。石台の両側や入口に、林から木や岩が張り出してはいけない。
     const gate = { x: b.stage('lych').x, y: b.stage('lych').y - 30 };

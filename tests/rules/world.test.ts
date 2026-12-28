@@ -7,6 +7,7 @@ import { FREE, SHUT, SOLID, type Zone } from '../../src/world/zone';
 import { Game } from '../../src/game/game';
 import { makeLapse } from '../../src/lapse';
 import { FOES } from '../../src/game/foes';
+import { testimony } from '../../src/world/land/testimony';
 import { regionOf } from '../../src/game/rewards';
 import { TRACES } from '../../src/game/heirlooms';
 import { BOSSES } from '../../src/game/deep-bosses';
@@ -35,6 +36,9 @@ describe.each(Object.keys(WORLD))('%s', (id) => {
     for (const s of z.spots) { if (s.kind === 'note' && !NOTES[s.data!]) bad.add(s.data!); if (s.kind === 'npc' && !PEOPLE[s.data!]) bad.add(s.data!); if (s.kind === 'keep' && !KEEPS[s.data!]) bad.add(s.data!); }
     for (const s of z.spots) if (s.kind === 'note') {
       const site = noteSite(s.data!);
+      const { look, label } = testimony(s.data!);
+      expect(s.label).toBe(label);
+      expect(s.look?.slice(0, 2)).toEqual(look.slice(0, 2));
       if (site !== z.id) bad.add('手記の地名 ' + s.data);
       const land = LANDS.some(l => l.id === id) ? id : WORLD[id].land;
       if (regionOf(site) !== land) bad.add('手記の地方 ' + s.data);

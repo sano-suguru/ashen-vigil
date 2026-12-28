@@ -184,11 +184,12 @@ const OBJECTS = {
 
 export type Testimony = keyof typeof OBJECTS;
 export const TESTIMONIES = Object.keys(OBJECTS) as Testimony[];
+const index = new Map<string, number>(TESTIMONIES.map((id, i) => [id, i]));
 export const sizeOfTestimony = (v: number) => OBJECTS[TESTIMONIES[v]][1];
 
 export function testimony(key: string, flipX = false, flipY = false) {
-  const v = TESTIMONIES.indexOf(key as Testimony);
-  if (v < 0) return;
+  const v = index.get(key);
+  if (v === undefined) throw new Error(`手記「${key}」を読む物がない`);
   const [label, , rot] = OBJECTS[TESTIMONIES[v]];
   // 先を尖らせた板自体も、農地では大橋、沼では宿場へ向ける。
   const turn = (key === 'field-cross' && flipX) || (key === 'marsh-fork' && flipY);

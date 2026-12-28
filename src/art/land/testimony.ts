@@ -12,7 +12,11 @@ import { PEAK_LETTERS } from './peak-letters';
 import { CLOSE_LETTERS } from './close-letters';
 import type { Carve } from './letters';
 
-const CARVE: Record<Testimony, Carve> = { ...CLOSE_LETTERS, ...PEAK_LETTERS, ...FEN_LETTERS, ...ROAD_LETTERS, ...GATE_LETTERS, ...RIDGE_LETTERS, ...MARSH_LETTERS, ...FARM_LETTERS, ...DEEP_LETTERS, ...MID_LETTERS };
+const CARVE: Record<Testimony, Carve> = {
+  ...ROAD_LETTERS, ...FEN_LETTERS, ...PEAK_LETTERS, ...CLOSE_LETTERS,
+  ...FARM_LETTERS, ...MARSH_LETTERS, ...RIDGE_LETTERS, ...GATE_LETTERS,
+  ...MID_LETTERS, ...DEEP_LETTERS,
+};
 
 export function carvedNote(variant: number): VoxelModel {
   const m = new VoxelModel(32, 24, 28);

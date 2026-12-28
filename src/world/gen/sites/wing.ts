@@ -52,8 +52,8 @@ class Workshop {
   station(u: number, v: number, group: string[], wake?: string) {
     this.b.pack(this.p(u, v), group, { rank: 2, r: group.length > 1 ? 54 : 17, name: this.w.owner, guard: this.name + '/wing', wake });
   }
-  note(u: number, v: number, item: ObjectAt = relic('remains')) {
-    const p = this.p(u, v); this.b.note(this.b.z.near(p.x, p.y, 8), this.name + '-wing', [item[0], item[1], this.a]);
+  note(u: number, v: number) {
+    const p = this.p(u, v); this.b.note(this.b.z.near(p.x, p.y, 8), this.name + '-wing');
   }
   chest(u: number, v: number, when?: string) {
     const p = this.p(u, v); this.b.chest(this.b.z.near(p.x, p.y, 13), 3, { id: 'stores', when });
@@ -74,7 +74,7 @@ export const WINGS: Record<string, Wing> = {
       s.scatter(relic('ashbed'), w.p(55, 61));
       s.scatter(relic('helm'), w.p(83, 54));
       b.pack(w.p(38, -102), ['rat*6'], { r: 53 });
-      w.note(-143, 66, relic('emptysack')); w.chest(130, -137);
+      w.note(-143, 66); w.chest(130, -137);
       w.station(114, 15, ['deadknight']);
     },
   },
@@ -111,7 +111,7 @@ export const WINGS: Record<string, Wing> = {
       w.set(['fieldhold', F.OPENBARROW], 29, -210);
       s.scatter(relic('flowers'), w.p(-28, 27)); s.well(w.p(103, -36), 177);
       b.pack(w.p(178, 26), ['skeleton*6'], { r: 49, wake: 'procession' });
-      w.chest(15, -156); w.note(-73, -61, relic('sword'));
+      w.chest(15, -156); w.note(-73, -61);
       w.station(64, 18, ['banner', 'deadknight']);
     },
   },
@@ -128,7 +128,7 @@ export const WINGS: Record<string, Wing> = {
       }
       w.set(field('horsebones'), 259, -36, 0.92); w.set(high('bloomery'), -111, -149);
       b.pack(w.p(171, 9), ['horse*3'], { r: 67 });
-      w.note(-170, -145, relic('sack')); w.chest(-37, -143);
+      w.note(-170, -145); w.chest(-37, -143);
       w.station(104, 2, ['deadknight', 'archer']);
     },
   },
@@ -144,7 +144,7 @@ export const WINGS: Record<string, Wing> = {
       s.mark('anchor', w.p(-26, 231)); s.set(marsh('bogstakes'), w.p(147, 97));
       b.pack(w.p(-24, 133), ['leech*5'], { r: 34 });
       w.station(-29, 47, ['bell', 'hanged*2']);
-      w.note(-9, -76, relic('sack')); w.chest(188, 57);
+      w.note(-9, -76); w.chest(188, 57);
     },
   },
   inn: {
@@ -162,7 +162,7 @@ export const WINGS: Record<string, Wing> = {
       w.b.wall('palisade', [w.p(54, -79), w.p(54, -24)], { v: 2 });
       s.scatter(relic('charbeam'), w.p(14, -81), w.a);
       s.scatter(relic('ashbed'), w.p(-30, -156));
-      w.station(134, -8, ['bloated']); w.note(-147, 27, relic('sack'));
+      w.station(134, -8, ['bloated']); w.note(-147, 27);
       w.chest(205, 91);
     },
   },
@@ -182,7 +182,7 @@ export const WINGS: Record<string, Wing> = {
       s.scatter(relic('blackwater'), w.p(13, -122));
       s.ford(w.p(-34, -153), 68, 57, 8);
       b.pack(w.p(47, 153), ['tree*2', 'crow*4'], { r: 55 });
-      w.station(151, -14, ['hanged']); w.note(-63, -74, relic('bouquet'));
+      w.station(151, -14, ['hanged']); w.note(-63, -74);
       w.chest(86, 206);
     },
   },
@@ -202,7 +202,7 @@ export const WINGS: Record<string, Wing> = {
       for (let i = 0; i < 5; i++) s.scatter(relic('candles'), w.p(-134 + 47 * i, 55 - i * 5));
       b.pack(w.p(120, -119), ['boglight*3'], { r: 30 });
       w.station(36, 16, ['wraith', 'hanged']);
-      w.note(-83, -42, relic('candles')); w.chest(148, -52, 'won:chapel/wing');
+      w.note(-83, -42); w.chest(148, -52, 'won:chapel/wing');
     },
   },
   quarry: {
@@ -218,7 +218,7 @@ export const WINGS: Record<string, Wing> = {
       w.set(high('chimney'), 201, 144);
       w.set(high('pitprops'), -113, -40, 1.55);
       b.pack(w.p(137, 193), ['climber*2'], { r: 29, wake: 'supper' });
-      w.station(31, 72, ['armor', 'coal*2']); w.note(-33, 122, relic('sack'));
+      w.station(31, 72, ['armor', 'coal*2']); w.note(-33, 122);
       w.chest(114, -120, 'supper');
     },
   },
@@ -234,7 +234,7 @@ export const WINGS: Record<string, Wing> = {
       w.set(high('ramskulls'), 170, -99);
       s.scatter(relic('helm'), w.p(98, 42)); s.scatter(relic('spear'), w.p(84, 57));
       b.pack(w.p(57, 146), ['skeleton*4'], { r: 62, wake: 'rollcall' });
-      w.note(-24, 11, relic('helm')); w.chest(174, -31);
+      w.note(-24, 11); w.chest(174, -31);
       w.station(109, 116, ['climber', 'banner']);
     },
   },
@@ -251,7 +251,7 @@ export const WINGS: Record<string, Wing> = {
         s.mark('noon' + side, w.p(25, side * 136));
       }
       w.set(['highhold', H.SCOPE], 161, -38, 0.73);
-      w.note(-116, -21, remnant('scroll')); w.chest(118, 64);
+      w.note(-116, -21); w.chest(118, 64);
       w.station(34, -76, ['wraith', 'kite*2']);
     },
   },
@@ -266,7 +266,7 @@ export const WINGS: Record<string, Wing> = {
       w.set(['highhold', H.SCREEN], 32, 165, 1.57);
       w.set(['highhold', H.HEARTH], 73, -129); s.light(w.p(67, -114), 191);
       b.pack(w.p(133, 103), ['dog*4'], { r: 39 });
-      w.station(53, -87, ['climber']); w.note(-48, 45, relic('sack')); w.chest(189, 101);
+      w.station(53, -87, ['climber']); w.note(-48, 45); w.chest(189, 101);
     },
   },
   crypt: {
@@ -281,7 +281,7 @@ export const WINGS: Record<string, Wing> = {
       w.set(['cityhold', C.casketDown], 117, 168, 0.23);
       s.light(w.p(108, 128), 165); s.mark('handpile', w.p(57, 130));
       b.pack(w.p(57, 130), ['hand*6'], { r: 50, wake: 'rattle' });
-      w.station(16, -22, ['deadknight']); w.note(-106, -58, relic('candles'));
+      w.station(16, -22, ['deadknight']); w.note(-106, -58);
       w.chest(146, 105);
     },
   },
@@ -298,7 +298,7 @@ export const WINGS: Record<string, Wing> = {
         w.set(city('censer'), 149, side * 111);
         s.mark('watch' + side, w.p(-7, side * 148));
       }
-      w.note(-184, -28, relic('candles')); w.chest(102, -126);
+      w.note(-184, -28); w.chest(102, -126);
       b.pack(w.p(157, -5), ['penitent*3'], { r: 64, wake: 'patrol' });
       w.station(117, 86, ['organ', 'wraith'], 'patrol');
     },

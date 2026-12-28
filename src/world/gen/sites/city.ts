@@ -26,7 +26,7 @@ export const CITY: SiteDef = {
     const a = b.dir('outer', 'gate');
     b.face('citygate', 0, { x: gt.x, y: gt.y }, a + Math.PI); for (const o of [-1, 1]) { for (let i = 0; i < 3; i++) b.put('citywall', rng.int(0, 5), gt.x - Math.sin(a) * (94 + i * 78) * o, gt.y + Math.cos(a) * (94 + i * 78) * o, a + Math.PI / 2); b.put('walltower', 0, gt.x - Math.sin(a) * 330 * o, gt.y + Math.cos(a) * 330 * o, 0); }
     for (let i = 0; i < 6; i++) { const p = b.spotIn('outer', 0.35, 0.85, 26); if (b.nearRoad(p.x, p.y, 40)) continue; b.put('camp', 0, p.x, p.y, rng.range(0, 6)); if (i < 2) b.light(p.x + 4, p.y + 8, 140); }
-    b.graves({ x: ou.x - 20, y: ou.y + 200 }, 7, 2, 0.05); b.pack('outer', ['zombie*4', 'hand*5'], { k0: 0.5 }); b.pack('outer', ['armor*2', 'skeleton*4'], { k0: 0.6 }); b.note({ x: gt.x - Math.cos(a) * 110 - 40, y: gt.y - 70 }, 'city-gate', ['noticeboard', 0, 0]);
+    b.graves({ x: ou.x - 20, y: ou.y + 200 }, 7, 2, 0.05); b.pack('outer', ['zombie*4', 'hand*5'], { k0: 0.5 }); b.pack('outer', ['armor*2', 'skeleton*4'], { k0: 0.6 }); b.note({ x: gt.x - Math.cos(a) * 110 - 40, y: gt.y - 70 }, 'city-gate');
     b.post(b.off('outer', a + 2.3, 130), ['deadknight*2', 'penitent', 'organ']);
     b.spot('npc', b.off('outer', a - 2.2, 150), '話す', { id: 'waif', data: 'waif', r: 30, unless: 'join:child' });
     b.pack('breach', ['deadknight*3', 'zombie*3'], { k0: 0.3 }); b.pack('canal', ['hand*6', 'penitent'], { k0: 0.3 }); b.chest('canal', 1); b.spot('keep', b.spotIn('canal', 0.1, 0.5), '印を拾う', { id: 'seal', data: 'seal', look: ['relic', 0, 0] });
@@ -59,7 +59,7 @@ export const CRYPT: SiteDef = {
   ground(b) { for (const id of Object.keys(CRYPT.stages)) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.9, id === 'ossu' || id === 'vault' ? G_GRAVE : G_RUIN, [G_PAVE]); } },
   build(b) {
     const { rng } = b, al = b.stage('altars'), vt = b.stage('vault'), st = b.stage('stair');
-    b.post({ x: st.x + 70, y: st.y + 60 }); b.note({ x: st.x - 80, y: st.y + 30 }, 'crypt-list', ['gravestone', 3, 0]);
+    b.post({ x: st.x + 70, y: st.y + 60 }); b.note({ x: st.x - 80, y: st.y + 30 }, 'crypt-list');
     for (const id of ['west', 'east', 'ossu', 'wells', 'choir', 'relic0', 'relic1', 'relic2'] as const) { const s = b.stage(id); b.ring(id, 'tomb', () => rng.int(0, 7), 5, 0.7); b.ring(id, 'colonnade', () => rng.int(0, 1), 3, 0.9); b.brazier(s.x + s.r * 0.4, s.y - s.r * 0.35, 170); }
     b.pack('west', ['hand*6'], { k0: 0.2 }); b.pack('east', ['wraith*4'], { k0: 0.2 }); b.put('ossuary', 0, b.stage('ossu').x, b.stage('ossu').y - 60, 0); b.pack('ossu', ['skeleton*4', 'penitent'], { k0: 0.3 }); b.pack('ossu', ['armor*3'], { k0: 0.4, rank: 2 }); b.pack('wells', ['hand*7'], { k0: 0.3 }); b.pack('choir', ['wraith*6'], { k0: 0.3 }); b.pack('choir', ['deadknight*3'], { k0: 0.4, rank: 1 });
     (['relic0', 'relic1', 'relic2'] as const).forEach((id, i) => { const s = b.stage(id); b.empty(id, 0.4); b.spot('relic', { x: s.x, y: s.y }, ['聖者の兜を拾う', '聖者の灯を拾う', '聖者の剣を拾う'][i], { id, data: id, r: 30, look: ['relic', [2, 11, 1][i], 0] }); b.pack(id, [['deadknight*2', 'penitent'], ['armor*2', 'organ'], ['wraith*3', 'hand*5']][i], { k0: 0.4 }); b.pack({ x: s.x, y: s.y + 40 }, [['deadknight', 'hand*5'], ['wraith*4', 'organ'], ['penitent*2', 'armor*2']][i], { wake: id, r: 110, rank: 1 }); });
@@ -87,7 +87,7 @@ export const CATHEDRAL: SiteDef = {
   ground(b) { for (const id of ['steps', 'nave', 'choir', 'apse']) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.95, G_HOLY, [G_PAVE]); } for (const id of ['cloister', 'sacristy', 'library', 'almonry', 'bells']) { const s = b.stage(id); b.c.patch(s.x, s.y, s.r * 0.8, G_RUIN, [G_PAVE]); } },
   build(b) {
     const st = b.stage('steps'), nv = b.stage('nave'), ap = b.stage('apse'), ch = b.stage('choir'), up = b.dir('steps', 'nave');
-    b.post(b.off('in', up + 1.6, 100)); b.note(b.off('in', up - 1.4, 100), 'cathedral-word', ['noticeboard', 0, 0]);
+    b.post(b.off('in', up + 1.6, 100)); b.note(b.off('in', up - 1.4, 100), 'cathedral-word');
     for (const o of [-1, 1]) { for (let i = 0; i < 4; i++) { const x = st.x + o * 130, y = st.y - 150 + i * 100; if (b.z.fits(x, y, 14)) b.put('saint', i % 3, x, y, 0); } b.brazier(st.x + o * 80, st.y); }
     b.pack('steps', ['armor*3', 'deadknight*2'], { k0: 0.3 }); b.pack('steps', ['wraith*3', 'hand*4'], { k0: 0.5 }); b.pack('steps', ['deadknight*3', 'penitent'], { k0: 0.5, rank: 1 });
     b.graves(b.stage('cloister'), 5, 4, 0.05, 0.3); b.ring('cloister', 'colonnade', 0, 8, 0.85); b.pack('cloister', ['wraith*3', 'deadknight*2'], { k0: 0.3 }); b.pack('sacristy', ['armor*3'], { k0: 0.3, rank: 2 }); b.chest('sacristy', 2); b.note('sacristy', 'cathedral-vest'); b.pack('library', ['wraith*3', 'organ'], { k0: 0.3 }); b.chest('library', 2); b.note('library', 'cathedral-rule');
