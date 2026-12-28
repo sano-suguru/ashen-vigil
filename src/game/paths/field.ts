@@ -105,7 +105,7 @@ export const FARMLAND: Record<string, Mech> = {
     use(g, s) {
       if (!bells.includes(s.id)) return;
       const n = bells.filter(k => flag(g, k)).length;
-      g.fx({ k: 'bell', x: s.x, y: s.y, r: n * 49 });
+      g.fx({ k: 'bell', x: s.x, y: s.y, r: n * 49, text: 'fold', n: bells.indexOf(s.id) });
       if (s.id !== bells[n - 1]) {
         for (const k of bells) undo(g, k);
         g.note('鈴を掻き消す犬の声。柵が軋んで閉まる。', 'warn');

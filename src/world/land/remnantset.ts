@@ -12,5 +12,7 @@ export const REMNANT = {
   carriage: 61, silent: 62, carriage1: 63, silent1: 64, carriage2: 65, silent2: 66,
   taut: 67, splitpin: 68,
   defaced: 69, codex: 70, sealed: 71,
+  crowBell: 72, houndBell: 73, eweBell: 74, wolfBell: 75,
+  crowRung: 76, houndRung: 77, eweRung: 78, wolfRung: 79,
 } as const;
 export const REMNANT_N = Object.keys(REMNANT).length;

@@ -79,6 +79,7 @@ export type SfxName =
   | 'bell_low'
   | 'bell_split'
   | 'bell_thin'
+  | 'fold_crow' | 'fold_hound' | 'fold_ewe' | 'fold_wolf'
   | 'bell_strike'
   | 'bell_strike_dawn'
   | 'bell_alarm'
@@ -1806,6 +1807,31 @@ export class AudioEngine {
         break;
       }
       // 聖堂の鐘の一打（揺れる鐘が端に振れるたびに鳴る。game/settlement.ts の stepBells）。音色は夕暮れ・夜明けの鐘と同じ。
+      case 'fold_crow': case 'fold_hound': case 'fold_ewe': case 'fold_wolf': {
+        // 柵の木栓が抜けた後、丸鈴の玉、首輪の双鈴、銅の鈴、割れた鉄がそれぞれ違う時間だけ鳴る。
+        const v = this.voice(bus, o, rv(0.26), lp);
+        this.noise(v, { dur: 0.052, type: 'bandpass', f0: 780, f1: 254, q: 2, gain: 0.37, attack: 0.001 });
+        if (name === 'fold_crow') {
+          for (const [at, w] of [[0.022, 1], [0.087, 0.66], [0.126, 0.29], [0.268, 0.16]]) {
+            this.collar(v, at, 1073, 0.39, 0.33 * w);
+            this.noise(v, { start: at, dur: 0.025, type: 'highpass', f0: 2890, q: 0.71, gain: 0.16 * w, attack: 0.001 });
+          }
+        } else if (name === 'fold_hound') {
+          this.collar(v, 0.017, 849, 0.58, 0.32);
+          this.collar(v, 0.096, 992, 0.46, 0.28);
+          this.clang(v, 0.233, 1184, 0.14, 0.12);
+          this.collar(v, 0.33, 849, 0.29, 0.15);
+        } else if (name === 'fold_ewe') {
+          this.collar(v, 0.031, 581, 1.43, 0.36);
+          this.tone(v, { start: 0.032, type: 'sine', f0: 1189, dur: 1.29, gain: 0.094, attack: 0.002 });
+          this.collar(v, 0.343, 581, 1.12, 0.16);
+        } else {
+          this.clang(v, 0.063, 331, 0.31, 0.31);
+          for (const f of [365, 378]) this.collar(v, 0.064, f, 1.2, 0.24);
+          this.noise(v, { start: 0.067, dur: 0.205, type: 'bandpass', f0: 880, f1: 192, q: 2.6, gain: 0.35, attack: 0.004 });
+        }
+        break;
+      }
       case 'bell_low': case 'bell_split': case 'bell_thin': {
         // 修道院の鐘は重みの違いと、ひびの震えで聞き分ける。同じ鐘の音高は変えない。
         const v = this.voice(bus, o, rv(0.72), lp);
@@ -2269,6 +2295,17 @@ export class AudioEngine {
     }
     // 打撃音
     this.noise(v, { start, dur: 0.04, type: 'bandpass', f0: f * 4, q: 2, gain: gain * 0.3, attack: 0.001 });
+  }
+
+  /** 家畜の鈴は教会の大鐘より薄く、低い唸りよりも、口縁のわずかにずれた振動を残す。 */
+  private collar(v: Voice, start: number, f: number, decay: number, gain: number): void {
+    for (const [ratio, w, length] of [
+      [1, 0.78, 0.89], [1.016, 0.39, 0.74], [1.65, 0.48, 1], [2.82, 0.35, 0.62],
+      [3.67, 0.26, 0.41], [4.93, 0.21, 0.36], [6.17, 0.17, 0.18],
+    ]) {
+      this.tone(v, { start, type: 'sine', f0: f * ratio, dur: decay * length, gain: gain * w, attack: 0.0016 });
+    }
+    this.noise(v, { start, dur: 0.025, type: 'bandpass', f0: f * 3, q: 1.85, gain: gain * 0.52, attack: 0.001 });
   }
 
   /** 金属のクラン（防御・破砕） */

@@ -222,6 +222,11 @@ export class Cues {
         this.play('room:' + s, STIR[s], now, o);
         continue;
       }
+      if (e.k === 'bell' && e.text === 'fold') {
+        const sound = (['fold_crow', 'fold_hound', 'fold_ewe', 'fold_wolf'] as const)[e.n ?? 0];
+        this.play(sound, [sound, 0.81, 0.21], now, o);
+        continue;
+      }
       if (e.k === 'bell' && e.text && ['low', 'step', 'high', 'echo'].includes(e.text)) {
         const voice = e.text === 'low' ? 'bell_low' : e.text === 'step' ? 'clapper' : 'bell_thin';
         this.play('choir-' + e.text, [voice, e.text === 'echo' ? 0.14 : 0.26, 0.4], now, o);

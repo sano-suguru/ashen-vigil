@@ -83,10 +83,19 @@ test('囲いの鈴を鳴らす順は柱に残る。間違えると最初から�
     const word = /「(.+)」/.exec(spot(g, id).label)![1], pos = NOTES['shep-count'].text.indexOf(word);
     expect(pos).toBeGreaterThan(at); at = pos;
   }
-  tap(g, 'a-bell'); tap(g, 'b-bell'); expect(flag(g, 'a-bell')).toBe(0);
+  const bells = ['a-bell', 'e-bell', 'b-bell', 'd-bell'];
+  const row = () => bells.map(id => spotLook(g, spot(g, id))?.[1]);
+  const still = [REMNANT.crowBell, REMNANT.houndBell, REMNANT.eweBell, REMNANT.wolfBell];
+  expect(row()).toEqual(still);
+  tap(g, 'a-bell'); expect(row()).toEqual([REMNANT.crowRung, ...still.slice(1)]);
+  tap(g, 'b-bell'); expect(flag(g, 'a-bell')).toBe(0);
+  expect(row()).toEqual(still);
+  g.takeFx();
   expect(flag(g, 'open')).toBe(0);
-  for (const id of ['a-bell', 'e-bell', 'b-bell', 'd-bell']) tap(g, id);
+  for (const id of bells) tap(g, id);
   expect(flag(g, 'open')).toBe(1);
+  expect(row()).toEqual([REMNANT.crowRung, REMNANT.houndRung, REMNANT.eweRung, REMNANT.wolfRung]);
+  expect(g.takeFx().filter(e => e.k === 'bell' && e.text === 'fold').map(e => e.n)).toEqual([0, 1, 2, 3]);
 });
 
 test('井戸の篝火は消える。三つを揃えると井戸から水番が起き、櫃が残る', () => {

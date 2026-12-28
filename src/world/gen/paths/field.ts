@@ -91,7 +91,13 @@ export const FARMS: Record<string, Plan> = {
       s.rows('z', 'd', f('hurdle'), 4, 93, 192);
       s.rows('d', 'z', f('manger'), 2, 139, 112);
       s.set(f('shepwagon'), s.at('a', 100, 8));
-      for (const [id, label] of [['a', '鴉'], ['e', '犬'], ['b', '羊'], ['d', '狼']]) s.action(id + '-bell', id, '「' + label + '」の鈴を鳴らす', ['gravestone', 2]);
+      for (const [id, label, first, rung] of [
+        ['a', '鴉', 'crowBell', 'crowRung'], ['e', '犬', 'houndBell', 'houndRung'],
+        ['b', '羊', 'eweBell', 'eweRung'], ['d', '狼', 'wolfBell', 'wolfRung'],
+      ] as const) {
+        const p = s.action(id + '-bell', id, '「' + label + '」の鈴を鳴らす', remnant(first), { after: remnant(rung) });
+        s.light({ x: p.x + 11, y: p.y + 12 }, 104, [1, 0.68, 0.36], 46);
+      }
       s.earth('z', G_FIELD, 235);
     },
   },
