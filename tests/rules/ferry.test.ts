@@ -1,4 +1,7 @@
 import { expect, test } from 'vitest';
+import { MARSHSET } from '../../src/world/land/marshset';
+import { Flow } from '../../src/game/flow';
+import { buildZone } from '../../src/game/places';
 import { Game } from '../../src/game/game';
 import { ORIGIN_IDS } from '../../src/game/origins';
 import { loadGame, saveGame } from '../../src/game/save';
@@ -6,6 +9,22 @@ import { fitted, localPart } from '../../src/game/builds';
 import { addStruct } from '../../src/game/base';
 import { PLANS } from '../../tools/lib/bot';
 import { Player } from '../../tools/lib/play';
+
+test.each([5, 10, 29, 42, 9377])('水門 %i では船着きから鍵と番小屋の前へ出られ、畑に櫃が埋まらない', seed => {
+  const z = buildZone('marsh', seed);
+  expect(z.props.some(p => p.kind === 'farm')).toBe(false);
+  const roof = z.props.find(p => p.kind === 'marshset' && p.variant === MARSHSET.lockhouse)!;
+  const key = z.spots.find(p => p.id === 'key')!;
+  const ferry = z.mark('lock');
+  expect(z.blocksShot(roof.x, roof.y)).toBe(true);
+  expect(z.fits(key.x, key.y, 6)).toBe(true);
+  expect(z.fits(ferry.x, ferry.y, 5)).toBe(true);
+  expect(Math.hypot(key.x - roof.x, key.y - roof.y)).toBeGreaterThan(50);
+  const flow = new Flow(false, 60000), door = z.near(roof.x - 13, roof.y + 38, 6);
+  flow.begin(z, ferry.x, ferry.y); flow.step(z, 1e9);
+  expect(flow.dist(key.x, key.y)).toBeLessThan(65535);
+  expect(flow.dist(door.x, door.y)).toBeLessThan(65535);
+});
 
 test.each(ORIGIN_IDS)('自動探索は舟から網を狙い、対岸に降りてから鍵を拾って帰る　%s', origin => {
   const g = new Game({ seed: 42, origin });

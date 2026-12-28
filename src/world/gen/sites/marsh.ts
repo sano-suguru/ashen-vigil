@@ -95,7 +95,9 @@ export const MARSH: SiteDef = {
     b.spot('npc', { x: st.x + 128, y: st.y + 20 }, '話す', { data: 'eelwife', r: 28 });
     b.spot('npc', { x: st.x - 130, y: st.y + 84 }, '話す', { id: 'nils', data: 'nils', r: 30, unless: 'join:ferry' });
     // 水門：鍵のかかったままの番小屋。
-    b.face('farm', 2, { x: sl.x, y: sl.y - 50 }, 1.57, { ruin: 0.4 }); b.pack('sluice', ['eel', 'bloated', 'zombie*4'], { k0: 0.3 }); b.pack('sluice', ['stilt*2'], { k0: 0.4, rank: 1 }); b.chest('sluice', 2);
+    b.put('marshset', MARSHSET.lockhouse, sl.x - 15, sl.y - 82);
+    b.clear.push({ x: sl.x - 15, y: sl.y - 82, r: 58 });
+    b.pack('sluice', ['eel', 'bloated', 'zombie*4'], { k0: 0.3 }); b.pack('sluice', ['stilt*2'], { k0: 0.4, rank: 1 }); b.chest('sluice', 2);
     b.keep('key', { x: sl.x + 60, y: sl.y + 30 });
     b.pack('flat', ['zombie*6'], { k0: 0.1 }); b.pack('flat', ['bloated', 'crow*3'], { k0: 0.4 }); b.pack('flat', ['stilt*2', 'leech*3'], { k0: 0.5, rank: 2 }); b.chest('flat', 1); b.packOn('flat', 'toinn', 0.5, ['bloated', 'hanged*3']);
     b.pack('drowned', ['zombie*5', 'hanged*2'], { k0: 0.3 }); b.pack('drowned', ['boglight*3'], { k0: 0.5 }); b.chest('drowned', 2); b.houses(b.stage('drowned'), 3, 170, { kind: 'burnthouse', v: () => rng.int(0, 2), a0: 0.2 });

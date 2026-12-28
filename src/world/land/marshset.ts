@@ -6,7 +6,7 @@ export const MARSHSET = {
   stilthouse: 23, stilthouse2: 24,
   creel: 25, beached: 26, drained: 27, cutSnare: 28, sprung: 29, wire: 30,
   waxChain: 31, melted: 32,
-  brine: 33, dry: 34, valve: 35, sluiced: 36,
+  brine: 33, dry: 34, valve: 35, sluiced: 36, lockhouse: 37,
 } as const;
 /** 型の数。 */
 export const MARSHSET_N = Object.keys(MARSHSET).length;

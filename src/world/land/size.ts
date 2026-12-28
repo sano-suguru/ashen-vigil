@@ -45,6 +45,7 @@ const SIZE: Readonly<Record<string, Readonly<Record<number, number>>>> = {
   marshset: {
     [M.creel]: 1.66, [M.beached]: 1.66, [M.drained]: 1.66, [M.cutSnare]: 2, [M.sprung]: 2, [M.wire]: 2,
     [M.waxChain]: 1.84, [M.melted]: 1.84,
+    [M.lockhouse]: 2.25,
     [M.brine]: 1.8, [M.dry]: 1.8, [M.valve]: 1.76, [M.sluiced]: 1.76,
     [M.eelpots]: 1.8, [M.reeds]: 1.8, [M.duckboard]: 2.1, [M.signpost]: 2, [M.mushlog]: 1.9, [M.bogstakes]: 2, [M.nets]: 2, [M.peat]: 1.9, [M.lamppole]: 2.1, [M.saltpan]: 1.8, [M.snare]: 2, [M.waxstump]: 1.7, [M.boatcoffin]: 2.1, [M.saltcasks]: 1.8 },
   highset: {

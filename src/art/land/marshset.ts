@@ -402,7 +402,53 @@ function creel(state: 'tow' | 'beached' | 'drained') {
   return m;
 }
 
+/** 水門の番小屋。窓は堤を向き、戸に絡めた鎖は窓の内側まで入っている。 */
+function lockhouse(): VoxelModel {
+  const m = new VoxelModel(42, 31, 34), iron = col(IRON), sill = dry(GREY);
+  const pine = grain([0x7b5e42, 0x674f39, 0x726044], 'z'), mark = col(RAG), tar = col([0x161a16, 0x201b16]);
+  // 粉を吹いた石の下は一度水をかぶった。手前の通い板は一枚だけ沈んでいる。
+  floor(m, 17, 13, 17, 12, wet, 348);
+  m.box(4, 4, 0, 28, 20, 6, (x, y, z) => z < 4 + hh(x, y, 19) * 3 ? slime(x, y, z) : sill(x, y, z));
+  for (let i = 0; i < 3; i++) m.box(6, 21 + 2 * i, 0, 14, 22 + 2 * i, 5 - 2 * i, bogX);
+  for (let x = 16; x <= 29; x += 3) m.box(x, 22, 0, x + 1, 27, x === 22 ? 0 : 2, bogY);
+  for (const x of [4, 28]) for (const y of [4, 20]) pile(m, x, y, y === 4 ? 28 : 21, 1.6);
+  m.box(5, 5, 7, 27, 19, 19, tar);
+  for (let y = 4; y <= 20; y++) {
+    const h = 26 - Math.floor((y - 4) * 0.44);
+    m.box(4, y, 7, 28, y, h, (x, y, z) => y === 20 && x % 3 === 1 ? bog(x, y, z) : pine(x, y, z));
+    for (const x of [4, 28]) m.put(x, y, 10, mark(x, y, 10));
+  }
+  for (const z of [7, 18]) m.box(3, 20, z, 29, 21, z + 1, z === 7 ? slime : bogX);
+  m.box(7, 20, 7, 13, 21, 17, bog);
+  m.box(16, 20, 10, 25, 21, 16, tar);
+  for (const x of [18, 20, 23]) m.box(x, 22, 10, x, 22, 16, iron);
+  m.box(15, 21, 9, 26, 25, 9, bogX);
+  m.box(15, 21, 16, 26, 24, 17, bogX);
+  m.beam([6, 22, 9], [15, 22, 13], 0.82, bogX);
+  rope(m, [5, 23, 15], [19, 23, 13], 1.73, iron);
+  m.box(11, 23, 10, 13, 24, 12, 0x9e7543); m.put(12, 24, 11, 0x201d16);
+  // 覆いは斜めに重ねた割板。下を通る細い樋から水位標へ落ちる。
+  for (let x = 1; x <= 31; x++) {
+    const stop = x > 26 ? 22 + (x % 3) : 25 + (x % 2);
+    for (let y = 1; y < stop; y++) {
+      const z = 30 - Math.floor(y * 0.44);
+      m.put(x, y, z - 1, bogY(x, y, z));
+      m.put(x, y, z, x % 4 ? bogY(x >> 1, y, z) : y % 5 ? slime(x, y, z) : pine(x, y, z));
+    }
+  }
+  for (const y of [3, 14]) m.box(2, y, 31 - Math.floor(y * 0.44), 30, y + 1, 31 - Math.floor(y * 0.44), bogX);
+  m.box(2, 25, 18, 34, 26, 18, bogX);
+  m.box(30, 23, 0, 31, 25, 18, bog);
+  for (const [x, y] of [[34, 9], [38, 18]]) pile(m, x, y, 13, 1.4);
+  m.box(32, 16, 0, 35, 17, 30, bog);
+  for (let z = 4; z <= 28; z += 2) m.box(32, 18, z, z % 6 ? 33 : 35, 18, z, z === 10 ? col(RED) : mark);
+  m.box(31, 15, 30, 36, 18, 31, bogX);
+  rope(m, [34, 9, 11], [38, 18, 11], 3);
+  return m;
+}
+
 const MAKE: Record<number, () => VoxelModel> = {
+  [M.lockhouse]: lockhouse,
   [M.creel]: () => creel('tow'), [M.beached]: () => creel('beached'), [M.drained]: () => creel('drained'),
   [M.brine]: () => saltpan('hot'), [M.dry]: () => saltpan('empty'), [M.valve]: () => valve(false), [M.sluiced]: () => valve(true),
   [M.waxChain]: () => waxChain(false), [M.melted]: () => waxChain(true),

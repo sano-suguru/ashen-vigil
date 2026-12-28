@@ -6,7 +6,7 @@ import { SOLID, type Spot, type Zone } from '../../zone';
 const SHADE: Record<string, [number, number]> = {
   tree: [29, 84], wayshrine: [20, 84], brazier: [23, 55], gibbet: [32, 110],
   rubble: [15, 13], reeds: [8, 17], bush: [10, 14], boulder: [10, 6],
-  holylamp: [9, 30], pyre: [19, 27], arms: [7, 7], scrap: [7, 7], crate: [7, 7], pot: [5, 9], chest: [8, 11], relic: [12, 8], testimony: [24, 45],
+  farm: [52, 12], wallstub: [17, 15], holylamp: [9, 30], arms: [7, 7], scrap: [7, 7], crate: [7, 7], pot: [5, 9], chest: [8, 11], relic: [12, 8], testimony: [24, 45],
   belonging: [22, 36], offering: [12, 30],
 };
 
@@ -76,6 +76,11 @@ function settle(z: Zone, s: Spot, far: number): void {
     for (const look of [p.look, p.before, p.after, p.other]) if (look) shadeOf(p.x, p.y, look[0], look[1]);
   }
   const c = Math.cos(CAM_BASE), sn = Math.sin(CAM_BASE);
+  // 大きな石板はそれ自体が壁になる。手前の空き地に置いた板が、すでに据えた箱や仕掛けを隠さないかも見る。
+  const self = s.look && SHADE[s.look[0]];
+  const behind = self ? z.spots.filter(p => p !== s && Math.abs(p.x - s.x) <= far + 200 && Math.abs(p.y - s.y) <= far + 200)
+    .map(p => ({ x: p.x, y: p.y, ground: z.cliffs.lift(p.x, p.y) })) : [];
+
   let least = Infinity, bx = s.x, by = s.y;
   // ぴったりの候補がない狭い部屋では、入った時の視点から一番よく見える所を控える。
   const consider = (x: number, y: number) => {
@@ -101,6 +106,12 @@ function settle(z: Zone, s: Spot, far: number): void {
       // 床置きの物同士を離す。背の高い物は、その先端が手記の手前の縁に届くかも見る。
       if (Math.abs(inFront) < p.r + 16) shade = Math.max(shade, p.r + 16 - Math.hypot(dx, dy));
       if (inFront > 0) shade = Math.max(shade, Math.min(p.r + 22 - side, p.top - h + 13 - inFront * 0.5));
+    }
+    if (self) for (const p of behind) {
+      const dx = x - p.x, dy = y - p.y, inFront = sn * dx + c * dy;
+      if (inFront <= 0) continue;
+      const side = Math.abs(c * dx - sn * dy);
+      shade = Math.max(shade, Math.min(self[0] + 15 - side, h + self[1] + 11 - p.ground - inFront * 0.5));
     }
     let score = shade + n * 0.1 + (tight ? 100 : 0);
     if (score >= least) return false;
