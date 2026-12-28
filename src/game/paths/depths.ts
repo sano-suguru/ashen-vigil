@@ -172,7 +172,6 @@ function caveIn(g: Game) {
     const raw = 26, dmg = raw * foeDmg(g.zoneLevel()), h = g.hero, rock = nearest(h, h.r - 1);
     if (rock) hurtHero(g, dmg, 'blunt', rock.x, rock.y, { push: 263 });
     for (const a of g.allies) if (a.hp > 0 && nearest(a)) {
-      a.killer = undefined;
       hurtAlly(g, a, dmg);
     }
     for (const f of g.foes) {

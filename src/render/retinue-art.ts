@@ -60,7 +60,45 @@ export function coinCel(n: number): Cel | null {
   });
 }
 
+/** 脚を横切る半分を描く。根や杭と違い錠前の下から鎖が伸びる。 */
+export function ankleIron(radius:number): Cel | null {
+  const r = Math.min(22,Math.max(7,Math.round(radius/3)*3));
+  return cel(`ankle|${r}`,()=> {
+    const s = new Sheet(0,r+18,17);
+    for (let i=-6; i<6; i++) {
+      const p = radial(r,Math.PI/2+i*0.24,7), q = radial(r,Math.PI/2+(i+1)*0.24,7);
+      s.line(p,q,dark,5);
+      s.line(p,q,i%3===0 ? STEEL[1] : STEEL[3],2.5);
+    }
+    for (let i=0; i<5; i++) {
+      const p:P3 = [r*0.25+i*3,r*0.86+i*2,6-i*1.35];
+      s.put(p,dark,0,5,i%2?4:6);
+      s.put(p,STEEL[i%2?1:2],0,3,i%2?2:4);
+    }
+    s.put([r*0.22,r*0.86,6],dark,0,8,9);
+    s.put([r*0.22,r*0.86,6],copper[2],0,6,6);
+    s.put([r*0.22,r*0.86,7],copper[0],0.12,6,2);
+    s.put([r*0.22,r*0.86,5],dark,0,2,3);
+    return s;
+  });
+}
+
 export const RETINUE_ART: Record<string, Strike> = {
+  ironKnot: { n:8, fps:17, turn:1, reach:()=>35, up:24, ground(s,f) {
+    const r = 7 + (7-f)*2.5;
+    for (let i=0; i<5; i++) {
+      const a = i*1.257+0.36, p = radial(r,a,0), q = radial(r+6,a+0.17,2);
+      s.line(p,q,dark,5,4);
+      s.line(p,q,STEEL[2],2.5,2);
+      s.put(p,copper[0],0,2,2);
+    }
+    const head:P3 = [0,0,1+Math.max(0,5-f)*2.2];
+    s.line([0,0,0],head,dark,4,6);
+    s.line([0,0,0],head,STEEL[3],2,3);
+    s.put(head,dark,0,11,6);
+    s.put(head,copper[1],0,8,4);
+    s.put(head,copper[0],0.1,6,2);
+  } },
   // 息が地面に集まり、再び吸い込むと胸まで上る。足場に残る骨と同じ青緑。
   soulGlass: { n:7, fps:14, turn:1, reach:()=>27, up:34, air(s,f) {
     for (let i=0; i<6; i++) {

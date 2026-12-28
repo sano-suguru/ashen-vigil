@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { arena, foe, run, wear } from '../helpers/game';
 import { SOLID, WALLED } from '../../src/world/zone';
+import { foeStrike, hurtAlly, circle } from '../../src/game/combat';
 import { muster } from '../../src/game/warband';
 
 const dummy = { hp:3000, still:true };
@@ -151,4 +152,64 @@ test('離れた残り火は三か所まで。満タンでは拾わず、柵越�
   expect(g.wisps).toHaveLength(1);
   run(g,260);
   expect(g.wisps).toHaveLength(0);
+});
+
+test('仲間を倒した射手に足枷。地を這う鎖は柵で止まり、石壁は足枷も遮る。主を縛らない', () => {
+  for (const mode of ['arrow','fence','wall','boss','hidden','rise','immune','hazard','expired','decoy']) {
+    const g = arena(), { x, y } = g.hero;
+    wear(g,'charm','amulet',{virtues:['mourner']});
+    const a = g.summon(mode==='decoy'?'decoy':'shade',x+62,y,10,sickle,20);
+    a.speed = 0; a.cd = 5;
+    const f = foe(g,'archer',159,0,{...dummy,rank:mode==='boss'?3:0});
+    const witness = foe(g,'zombie',144,52,dummy);
+    run(g,1); g.takeFx();
+    if (mode==='fence'||mode==='wall') for (let i=-81; i<=81; i+=6) {
+      g.zone.nav[g.zone.cellOf(x+120,y+i)] = mode==='fence' ? WALLED : SOLID;
+    }
+    if (mode==='hidden') f.hidden = true;
+    if (mode==='immune') f.immune = 3;
+    if (mode==='rise') { f.state = 'rise'; f.stateT = 11; }
+    const blow = (d:number) => foeStrike(g,f,circle(a.x,a.y,4),d,'cut');
+    if (mode==='expired') a.t = a.life;
+    else if (mode==='hazard') { blow(3); hurtAlly(g,a,55); }
+    else if (mode==='arrow'||mode==='fence') {
+      g.shoot({team:'foe',from:f.id,x:f.x,y:f.y,vx:-448,vy:0,z:8,r:7,look:'arrow',home:0,life:1,
+        hit:{type:'pierce',dmg:64},chain:0,pierce:0,ret:false});
+    } else blow(50);
+    run(g,26);
+    const chain = mode==='arrow'||mode==='fence', tug = !['wall','fence','expired','decoy'].includes(mode);
+    expect(f.root>0,mode).toBe(chain);
+    expect(f.cds.fetter>0,mode).toBe(chain);
+    expect(witness.x<x+144,mode).toBe(tug);
+    expect(witness.hp<witness.max,mode).toBe(tug);
+    const ev = g.takeFx();
+    expect(ev.some(e=>e.art==='ironKnot'),mode).toBe(mode!=='expired' && mode!=='decoy');
+    expect(ev.some(e=>e.art==='mourningLink'),mode).toBe(tug);
+  }
+});
+
+test('弔いは連続して倒れても一度だけ。鎖を描く本数は抑え、囲んだ全員に一度当てる', () => {
+  const g = arena(), {x,y} = g.hero;
+  wear(g,'charm','amulet',{virtues:['mourner']});
+  const foes = Array.from({length:12},(_,i)=>foe(g,'zombie',112+Math.cos(i*0.52)*89,Math.sin(i*0.52)*89,dummy));
+  const kill = (i:number) => {
+    const a = g.summon('thrall',x+112,y,5,sickle,25);
+    hurtAlly(g,a,35,foes[i].id);
+    hurtAlly(g,a,90,foes[1].id);
+    expect(a.killer).toBe(foes[i].id);
+  };
+  const hits: number[] = [];
+  g.probe = f => hits.push(f.id);
+  kill(0); kill(1);
+  run(g,5);
+  expect(new Set(hits).size).toBe(12);
+  expect(hits).toHaveLength(12);
+  expect(g.takeFx().filter(e=>e.art==='mourningLink')).toHaveLength(4);
+  expect(foes[0].root).toBeGreaterThan(1);
+  expect(foes[1].root).toBe(0);
+  run(g,88);
+  kill(2);
+  run(g,2);
+  expect(foes[2].root).toBeGreaterThan(1);
+  expect(g.takeFx().filter(e=>e.art==='ironKnot')).toHaveLength(1);
 });

@@ -1,6 +1,8 @@
 // 従者への命令と、従者を失った時の装身具。
 import type { Game } from './game';
 import type { Ally, Foe } from './types';
+import { bindFeet, circle, strike } from './combat';
+import { rankAndFile } from './weapon-tech';
 import { freeFraction } from './ground-path';
 import { hypot } from '../core/math';
 
@@ -108,4 +110,24 @@ export function gather(g: Game, dt: number): void {
   h.cds['v.exchange'] = 0.53;
   g.gainSpirit(24);
   g.fx({ k:'breath', art:'inhale', x:h.x, y:h.y });
+}
+
+/** 足枷は矢をたどって射手にも届く。倒れた足場へ引き込む鎖は地面を這い、柵を越えない。 */
+export function mourn(g: Game, a: Ally): void {
+  const f = g.foeById(a.killer);
+  if (f && f.hp>0 && f.state!=='dead' && f.state!=='rise' && !f.hidden && f.immune<=0 &&
+      f.rank<3 && g.zone.sees(a.x,a.y,f.x,f.y)) {
+    const before = f.root;
+    bindFeet(f,rankAndFile(f) ? 2 : 0.7);
+    if (f.root>before) f.cds.fetter = f.root;
+  }
+  const { x, y } = a;
+  const foes = strike(g,circle(x,y,110),{ type:'taint', dmg:g.stats.wpn*1.15, push:-260, poise:24, far:true },
+    { alongGround:true, allow:q => q.state!=='rise' && q.immune<=0 });
+  g.fx({ k:'mourn', art:'ironKnot', x, y, r:24 });
+  const reach = (q: Foe) => hypot(q.x-x,q.y-y);
+  // 鎖の先が密集したときも、敵の足と予兆を隠さない。
+  for (const q of foes.filter(q => q.hp>0 && reach(q)>15).sort((u,v)=>reach(v)-reach(u)).slice(0,4)) {
+    g.fx({ k:'tug', art:'mourningLink', x,y, z:1, a:Math.atan2(q.y-y,q.x-x), r:reach(q), n:7 });
+  }
 }

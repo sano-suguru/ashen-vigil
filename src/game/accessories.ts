@@ -4,8 +4,7 @@ import type { Ally, Foe, Hit } from './types';
 import { shower, SKILL_IDS, type Skill, type Params } from './skills';
 import { arc, bindFeet, circle, line, strike } from './combat';
 import { drawLife } from './draining';
-import { gather, lastLight } from './warband';
-import { rankAndFile } from './weapon-tech';
+import { gather, lastLight, mourn } from './warband';
 import { hypot } from '../core/math';
 
 const on = (g: Pick<Game, 'statFlags'>, id: string) => !!g.statFlags['v.' + id];
@@ -250,14 +249,8 @@ function notice(g: Game): void {
 export function fallen(g: Game, a: Ally): void {
   if (a.hp > 0 || a.kind !== 'thrall' && a.kind !== 'shade') return;
   lastLight(g,a);
-  if (on(g, 'mourner') && ready(g, 'mourner', 1.5)) {
-    const f = g.foes.find(q => q.id === a.killer && q.state !== 'dead');
-    if (f) bindFeet(f, rankAndFile(f) ? 2 : 0.7);
-    strike(g, circle(a.x, a.y, 110), { type: 'taint', dmg: g.stats.wpn * 1.15, push: -260, poise: 24, far: true });
-    g.fx({ k: 'roots', x: a.x, y: a.y, r: 95, type: 'taint' });
-  }
+  if (on(g,'mourner') && g.hero.dead <= 0 && ready(g,'mourner',1.5)) mourn(g,a);
 }
-
 
 /** 技の詳細で表示する対象。通常攻撃だけの細工を技の強化と誤認させない。 */
 export function affects(s: Skill, id: string): boolean {

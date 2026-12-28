@@ -221,7 +221,7 @@ export function foeStrike(g: Game, f: Foe | null, s: Shape, dmg: number, type: W
   let any = false;
   const h = g.hero, k = (f?.dmgK ?? 1);
   if (!o.spare && h.dead <= 0 && inShape(s, h.x, h.y, h.r - 1)) any = hurtHero(g, dmg * k, type, s.x, s.y, { ...o, foe: f });
-  for (const a of g.allies) if (inShape(s, a.x, a.y, a.r)) { if (a.hp > 0) a.killer = f?.id; hurtAlly(g, a, dmg * k); any = true; }
+  for (const a of g.allies) if (inShape(s, a.x, a.y, a.r)) { hurtAlly(g, a, dmg*k, f?.id); any = true; }
   if (f?.horde || o.walls) for (const b of g.structsNear(s.x, s.y, s.r + 50)) if (inShape(s, b.x, b.y, Math.max(14, b.r))) { hurtStruct(g, b, dmg * k * (o.walls ?? 1)); any = true; }
   if (f?.regiment && !(o.incoming !== undefined && any)) {
     // 同士討ちにも実際の剣先と矢の位置を使う。主人公の装備効果を乗せず、矢は最初の命中で止める。
@@ -295,8 +295,11 @@ export function hurtHero(g: Game, raw: number, type: Wound, fx: number, fy: numb
   return true;
 }
 
-export function hurtAlly(g: Game, a: Ally, d: number): void {
+export function hurtAlly(g: Game, a: Ally, d: number, source?: number): void {
+  if (a.hp <= 0) return;
   a.hp -= d;
+  // 最後に傷をつけた敵と、命を奪った者を分ける。落石で倒れたら縛る相手はいない。
+  if (a.hp <= 0) a.killer = source;
   g.fx({ k: 'allyhit', x: a.x, y: a.y });
 }
 

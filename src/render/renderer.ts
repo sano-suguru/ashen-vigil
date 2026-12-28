@@ -34,7 +34,7 @@ import { candleStand, riteBell, sideCup } from './rite-art';
 import { fangCel, showers } from './archery-art';
 import { crossing } from '../game/javelins';
 import { shieldFacing } from '../game/shield';
-import { bierCel, mirrorCel, coinCel } from './retinue-art';
+import { bierCel, mirrorCel, coinCel, ankleIron } from './retinue-art';
 import { ironCel, ironRing } from './iron-art';
 import { leech, mandible, rollingKeg, sieve } from './alchemy-art';
 import type { Vertebra } from '../game/eel';
@@ -700,7 +700,9 @@ export class Renderer {
       if (f.cds.hallow > 0) this.stamp(sealCel(), x, y, z + high * 0.48);
     } });
     if (f.burnT > 0) out.push({ key: cam.flatY(x, y) + 0.3, draw: () => { this.flame(x - 4 * f.scale, y, 7 * f.scale + f.z, time * 1.3 + f.id, 0.64 * f.scale); this.flame(x + 5 * f.scale, y, 12 * f.scale + f.z, time * 1.5 + f.id * 2, 0.47 * f.scale); } });
-    if (f.root > 0) out.push({ key: cam.flatY(x, y) + 0.3, draw: () => { for (let i = 0; i < 5; i++) { const a = i * 1.26 + f.id; this.stick(f.x + Math.cos(a) * f.r * 1.3, f.y + Math.sin(a) * f.r * 1.3, 0, f.x + Math.cos(a) * f.r * 0.5, f.y + Math.sin(a) * f.r * 0.5, 12, [92, 72, 48]); } } });
+    if (f.root > 0 && f.cds.fetter>0) out.push({ key:cam.flatY(x,y)+0.32, draw:() =>
+      this.stamp(ankleIron(f.r),x,y,0,Math.min(1,f.root*6)) });
+    else if (f.root > 0) out.push({ key: cam.flatY(x, y) + 0.3, draw: () => { for (let i = 0; i < 5; i++) { const a = i * 1.26 + f.id; this.stick(f.x + Math.cos(a) * f.r * 1.3, f.y + Math.sin(a) * f.r * 1.3, 0, f.x + Math.cos(a) * f.r * 0.5, f.y + Math.sin(a) * f.r * 0.5, 12, [92, 72, 48]); } } });
     const bill = g.works.bounty === f.id; if (bill) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(billCel(Math.floor(time * 5)), f.x, f.y, (f.rank === 2 ? 64 : 51) * f.scale + f.z) });
     if (f.cds.gong > 0) {
       out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(gongCel(f.cds.gong), f.x, f.y, (f.rank === 2 ? 64 : 51) * f.scale + f.z + (bill ? 17 : 0)) });

@@ -255,6 +255,7 @@ export class Cues {
       }
       if (e.k === 'setPoint') { this.play('prepareTip', ['wood_bend', 0.34, 0.15], now, o); continue; }
       if (e.k === 'caughtPoint') { this.play('halt', ['haft_end', 0.66, 0.15], now, o); continue; }
+      if (e.art === 'ironKnot') { this.play('mourning', ['ankle_iron',0.68,0.2], now, o); continue; }
       if (e.art === 'soulGlass') { this.play('lastBreath', ['last_breath',0.51,0.3], now, o); continue; }
       if (e.art === 'inhale') { this.play('drawBreath', ['draw_breath',0.62,0.24], now, o); continue; }
       if (e.art === 'pennant') { this.play('order', ['side_drum',0.58,0.24], now, o); continue; }

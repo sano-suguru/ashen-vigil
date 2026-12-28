@@ -94,7 +94,7 @@ export type SfxName =
   | 'gate_ajar'
   | 'gate_shut'
   | 'wall_hit' | 'shaft_lock' | 'body_check'
-  | 'haft_end' | 'shaft_echo' | 'taut_wire' | 'spilt_lamp' | 'side_drum' | 'last_breath' | 'draw_breath'
+  | 'haft_end' | 'shaft_echo' | 'taut_wire' | 'spilt_lamp' | 'side_drum' | 'last_breath' | 'draw_breath' | 'ankle_iron'
   | 'tune_bell' | 'sound_bells' | 'pebbles' | 'tremor'
   | 'build'
   | 'chop'
@@ -1186,6 +1186,15 @@ export class AudioEngine {
         this.noise(v, { type: 'bandpass', f0: 2175*r, f1: 218*r, dur: 0.056, q: 1.5, gain: 0.97, attack: 0.002 });
         this.tone(v, { type: 'triangle', start: 0.004, f0: 318*r, f1: 87*r, dur: 0.076, gain: 0.46, attack: 0.003 });
         this.noise(v, { type: 'bandpass', start: 0.026, f0: 593*r, f1: 381*r, dur: 0.11, q: 2.4, gain: 0.38, attack: 0.012 });
+        break;
+      }
+      case 'ankle_iron': {
+        const v = this.voice(bus,o,rv(0.24),lp);
+        for (const [start,pitch,gain] of [[0,570,0.07],[0.044,864,0.052],[0.102,612,0.065],[0.134,818,0.04],[0.176,441,0.16]]) {
+          this.clang(v,start,pitch*r,0.085,gain);
+          this.noise(v,{type:'bandpass',start,f0:2800*r,f1:870*r,q:1.86,dur:0.081,gain:4*gain,attack:0.003});
+        }
+        this.tone(v,{type:'triangle',start:0.17,f0:207*r,f1:72*r,dur:0.14,gain:0.43,attack:0.007});
         break;
       }
       case 'last_breath': case 'draw_breath': {

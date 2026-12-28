@@ -105,7 +105,7 @@ function lash(g: Game, knot: Point, d: number) {
         wound(g, f, forward(f, a - Math.PI / 2, 30), 40, 'blunt', 394, 73);
       }
       for (const f of g.allies) if (!swept.has(f.id) && f.hp > 0 && inShape(area, f.x, f.y, f.r)) {
-        swept.add(f.id); f.killer = undefined; hurtAlly(g, f, raw);
+        swept.add(f.id); hurtAlly(g, f, raw);
       }
       g.breakPots(area);
       if (n === frames) {

@@ -97,6 +97,10 @@ export class Effects {
   /** 出来事を一つ受け取る。 */
   on(e: Fx, g: Game): void {
     const { x, y } = e, a = e.a ?? 0, r = e.r ?? 30;
+    if (e.art === 'mourningLink') {
+      this.threads.push({ at:e, t:0, life:0.39 });
+      return;
+    }
     if (e.art === 'filament') {
       this.threads.push({ at:e, t:0, life:0.32 });
       return;

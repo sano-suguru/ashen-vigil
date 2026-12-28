@@ -10,6 +10,23 @@ export function drawThread(scene: Scene, cam: Camera, px: number, { at, t, life 
   const spark = text === 'lamp' || text === 'glass';
   const u = t / life, n = Math.min(320, Math.ceil(d * cam.zoom / px)), peak = Math.min(1, u * 3.4);
   const dx = d * Math.cos(a), dy = d * Math.sin(a);
+  if (at.art === 'mourningLink') {
+    // 先に張った鎖が倒れた足場の方へ戻る。輪の交互の向きと、地面に落ちた弛み。
+    const reach = Math.pow(1-u,0.74), flash = Math.max(0,1-u*3.5);
+    const n = Math.max(4,Math.min(200,Math.ceil(d*reach*cam.zoom/px)));
+    for (let i=0; i<=n; i++) {
+      const q = i/n, k = q*reach, link = (i+Math.floor(u*11))%7;
+      const sag = Math.sin(q*Math.PI)*Math.sin(q*7+u*8)*4*u;
+      const p = cam.toScreen(x+dx*k - Math.sin(a)*sag,y+dy*k + Math.cos(a)*sag,1+q*end+Math.sin(Math.PI*q)*flash*6);
+      const X = Math.round(p.x/px)*px, Y = Math.round(p.y/px)*px;
+      const light = link===1 || link===4;
+      const fade = Math.min(1,(1-u)*3);
+      scene.dot(X,Y+px,px,0.1,0.08,0.06,fade);
+      scene.dot(X,Y,px,light?0.94:0.36+flash*0.26,light?0.87:0.33+flash*0.27,light?0.69:0.4+flash*0.28,fade);
+      if (link>0 && link<4) scene.dot(X,Y-px,px,0.5,0.54,0.59,fade);
+    }
+    return;
+  }
   if (at.art === 'filament') {
     // 糸が張った瞬間だけ芯まで白くなり、ほどけた両端から細く切れる。
     const k = Math.max(0,u-0.46)*0.9, flash = 1 - Math.min(1,u*2.5);
