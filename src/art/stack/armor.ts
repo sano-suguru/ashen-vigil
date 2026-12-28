@@ -2,7 +2,7 @@
 //   錆びた古い鉄の部品が、それぞれ離れて宙に浮く：上へ尖る兜（目の切れ込みに霊気の光）、上が広く腰へ絞る胸当て（中央の稜・
 //   腹の板の継ぎ目・首元の開き）、二段の草摺、大きく張り出した肩当て（胸から離れて浮く）、小手と籠手。腕はなく、籠手だけが
 //   宙で長い剣を握る。部品の間と、腰の下でうねって消える長い尾に、淡い霊気が満ちる。
-// 姿：歩き 4（浮き沈み、部品の間が息をするように開く）・攻撃 3（剣を振り上げる → 横に振る → 戻る）・構え・
+// 姿：歩き 4（浮き沈み、部品の間が息をするように開く）・縦斬り・小手が離れて回る二段の薙ぎ・構え・
 //   よろめき 2（構えが尽きて崩れる：部品が落ちて重なり、霊気が弱まる）・倒れ（ばらばらに転がった鎧と、こぼれた灰）。
 import { Model, Part, hsh, add, type Mat, type Ramp, type V3 } from './kit';
 
@@ -23,8 +23,8 @@ MATS[BLADE] = { r: rp(0x686a70, 0.3, 0.36) };
 MATS[BLADE_D] = { r: (() => { const r = rp(0x686a70, 0.3, 0.36); return [r[1], r[2], r[3], r[3]] as Ramp; })() };
 MATS[ASH] = { r: rp(0xa8a096, 0.2, 0.3) };
 
-export type ArPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
-export const AR_POSES: [ArPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
+export type ArPose = 'walk' | 'attack' | 'spin' | 'reap' | 'guard' | 'stagger' | 'down';
+export const AR_POSES: [ArPose, number][] = [['walk', 4], ['attack', 4], ['spin', 6], ['reap', 6], ['guard', 1], ['stagger', 2], ['down', 1]];
 
 const cache = new Map<string, Model>();
 export function armor(pose: ArPose, f: number, r = 1): Model {
@@ -35,11 +35,12 @@ export function armor(pose: ArPose, f: number, r = 1): Model {
 }
 
 function build(pose: ArPose, f: number, r: number): Model {
-  const m = new Model(r, MATS, 18, 44);
+  const orbit = pose==='spin' || pose==='reap';
+  const m = new Model(r, MATS, orbit || pose==='attack' ? 30 : 18, pose==='attack' ? 56 : 44);
   const broken = pose === 'stagger', k4 = f % 4;
-  const bob = pose === 'walk' ? [0, 1, 1, 0][k4] : 0;
+  const bob = pose === 'walk' ? [0, 1, 1, 0][k4] : pose==='attack' ? [1,2,-3,-2][f]
+    : pose==='spin' ? [-1,-1,0,1,2,1][f] : pose==='reap' ? [0,-1,-2,-3,-3,-1][f] : 0;
   const lift = broken ? 0.3 : 8 + bob, gap = broken ? 0 : pose === 'walk' ? 2 + (k4 % 2) : 2;
-  const raise = pose === 'attack' && f === 0, swing = pose === 'attack' && f === 1;
   const fauldB = 4 + lift - (broken ? 3.5 : 0), fauldT = fauldB + 3, brB = fauldT + gap + 1, brT = brB + 9, hB = brT + gap + 1, hT = hB + 6.5;
   const shX = 7 + gap;
   const tilt = broken ? (f ? 0.18 : -0.12) : 0; // 崩れる時は胸当てと兜が傾く
@@ -81,12 +82,26 @@ function build(pose: ArPose, f: number, r: number): Model {
     m.ell(Part.Extra, pc, 2.6, 2.8, 1.8, (_x, _y, z) => (Math.abs(z - pc[2]) < 0.35 ? HA_D : HA));
   }
   // 小手（宙に浮く一片）と籠手。右の籠手が長い剣を握る。左の籠手は開いて空。
-  const hand: V3 = raise ? [-shX + 2.5, 0.4, hT + 2.5] : swing ? [-shX - 3.5, 3.4, brT - 2] : [-shX - 0.5, 1.4, brT - 8 - (broken ? 3 : 0)];
-  if (!raise) m.box(Part.ArmR, -shX - 1.4, -0.9, brT - 6.2 - (broken ? 3 : 0), -shX + 0.4, 0.9, brT - 3.6 - (broken ? 3 : 0), HA_D);
+  let hand: V3 = [-shX-0.5,1.4,brT-8-(broken?3:0)], dir: V3 = [-0.25,0.32,-0.91];
+  if (pose==='attack') {
+    // 一直線の振り下ろし。兜の上で剣先を後ろに倒し、着地とともに刃が前へ走る。
+    hand = [[-8,3,32],[-3.4,0,39],[-1.6,9,16],[-2.4,8,10]][f] as V3;
+    dir = [[-0.14,0.16,1],[0.1,-0.78,0.63],[0,0.95,-0.52],[0.08,0.71,-0.64]][f] as V3;
+  } else if (orbit) {
+    // 胸も兜も相手を向いたまま。小手が肩を離れ、大きく一周してから腰の下を逆に回る。
+    const high = pose==='spin', a = (high?[-1.42,-2.53,-3.35,-4.19,-5.77,-6.67]:[-0.43,0.97,2.67,4.52,6.04,7.72])[f];
+    const d = (high?[9,11,12,13,13,12]:[13,13,13,12,13,9])[f];
+    hand = [Math.sin(a)*d,Math.cos(a)*d,high?[21,25,28,27,24,17][f]:[16,11,10,9,10,17][f]];
+    dir = [Math.sin(a+(high?0.32:-0.35)),Math.cos(a+(high?0.32:-0.35)),high?0.08:-0.16];
+    const fore = add(hand,[-0.28*hand[0],-0.28*hand[1],2]);
+    m.ell(Part.ArmR,fore,1.7,1.8,2,HA_D);
+    m.cap(Part.Extra,add(fore,[0,0,1]),[-shX,0,brT-3],0.7,GH2,true);
+  }
+  if (!orbit && (pose!=='attack' || f>=2)) m.box(Part.ArmR, -shX-1.4,-0.9,brT-6.2-(broken?3:0),-shX+0.4,0.9,brT-3.6-(broken?3:0),HA_D);
   m.box(Part.ArmR, hand[0] - 1.3, hand[1] - 1.3, hand[2] - 1.3, hand[0] + 1.3, hand[1] + 1.3, hand[2] + 1.3, HA);
   m.box(Part.ArmL, shX - 0.4, -0.9, brT - 6.2 - (broken ? 3 : 0), shX + 1.4, 0.9, brT - 3.6 - (broken ? 3 : 0), HA_D);
   m.box(Part.ArmL, shX - 0.5, 0.2, brT - 9.6 - (broken ? 3 : 0), shX + 2.2, 2.2, brT - 8.0 - (broken ? 3 : 0), HA_D);
-  const bd = norm(raise ? [0.15, -0.1, 1] : swing ? [-0.9, 0.42, -0.12] : [-0.25, 0.32, -0.91]);
+  const bd = norm(dir);
   let wd = cross(bd, [0, 0, 1]);
   if (Math.hypot(...wd) < 0.3) wd = [1, 0, 0];
   wd = norm(wd);

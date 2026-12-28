@@ -138,7 +138,7 @@ const MAIL = 16;
 
 
 function build(off: Off, g: Rig, r: number, f: number, bl = 12): Model {
-  const m = new Model(r, MATS, 15, 36);
+  const m = new Model(r, MATS, 24, 41);
   const hip = 12 - g.bob, waist = 15 - g.bob, sho = 22 - g.bob, helmB = 23.6 - g.bob;
   // 胴の傾きとひねり（働く姿だけ。住民の build と同じ形）：ひねりは帯から上で肩へ向けて増し、肩でいっぱい、首から上は戻す。
   // T は胴の中の点を世界へ、Ti は世界の点を胴の中へ。どちらもない姿では何も変えない（前の姿のまま）。

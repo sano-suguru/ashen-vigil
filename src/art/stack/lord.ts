@@ -67,7 +67,7 @@ export function lord(pose: LdPose, f: number, r = 1): Model {
 }
 
 function build(g: Rig, r: number, f: number): Model {
-  const m = new Model(r, MATS, 22, 48);
+  const m = new Model(r, MATS, 26, 54);
   const dy = -g.dy; // + で上がる
   const hip = 16 + dy, waist = hip + 4, ys = 31 + dy, sho = ys - 3;
   const pivot: V3 = [0, 0, hip];

@@ -15,15 +15,16 @@ MATS[LEG] = { r: (() => { const r = rp(0x2c2a33, 0.34, 0.45); return [r[1], r[2]
 MATS[BONE] = { r: rp(0xa59c82, 0.3, 0.38) };
 MATS[GLOW] = { r: R(0xd8eec0, 0xd8eec0, 0xd8eec0, 0xd8eec0), flat: 0xc8dcb0, glow: true };
 
-export type BtPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
-export const BT_POSES: [BtPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
+export type BtPose = 'walk' | 'attack' | 'brace' | 'run' | 'brake' | 'guard' | 'stagger' | 'down';
+export const BT_POSES: [BtPose, number][] = [['walk', 4], ['attack', 3], ['brace', 3], ['run', 6], ['brake', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
 
 const cache = new Map<string, Model>();
 export function beetle(pose: BtPose, f: number, r = 1): Model {
   const key = `${pose}:${f}:${r}`;
   let m = cache.get(key);
   if (!m) {
-    m = pose === 'down' ? flipped(r) : build(pose === 'walk' ? f % 2 : 0, pose === 'attack' ? (f === 0 ? 'rear' : 'bite') : '', r);
+    if (pose==='run'|| pose==='brace'|| pose==='brake') m = curled(pose,f,r);
+    else m = pose === 'down' ? flipped(r) : build(pose === 'walk' ? f % 2 : 0, pose === 'attack' ? (f === 0 ? 'rear' : 'bite') : '', r);
     cache.set(key, m);
   }
   return m;
@@ -69,5 +70,29 @@ function flipped(r: number): Model {
   m.ell(Part.Body, [0, 0, 1.4], 2.4, 3.0, 1.3, SHELL);
   for (const y of [-1.4, 0.2, 1.8]) for (const sd of [-1, 1]) m.cap(Part.LegR, [sd * 1.2, y, 2.4], [sd * 1.6, y + 0.4, 3.6], 0.42, LEG, true);
   m.ell(Part.Head, [0, 3.0, 1.2], 1.1, 0.9, 0.8, SHELL);
+  return m;
+}
+
+/** 縮めた脚を腹へ抱え、割れた白い筋を残して殻ごと前へ転がる。 */
+function curled(pose:'brace'|'run'|'brake',f:number,r:number):Model {
+  const m=new Model(r,MATS,9,12);
+  const fold=pose==='brace'?[0.24,0.64,1][f]:pose==='brake'?[1,0.54,0.15][f]:1;
+  const a=pose==='run'?f*Math.PI/3:pose==='brake'?[-0.67,-0.31,0][f]:0;
+  const c=Math.cos(a), s=Math.sin(a), dz=2.1+fold*1.6;
+  const at=(x:number,y:number,z:number):V3=>[x,y*c+z*s,dz+z*c-y*s];
+  m.ell(Part.Body,[0,0,dz],2.7,3.6,dz,(x,y,z)=>{
+    const u=y*c-(z-dz)*s, h=y*s+(z-dz)*c;
+    if (h<-0.7) return Math.abs(u)>2.5?BONE:LEG;
+    return Math.abs(x)<0.56 || Math.abs(u-1)<0.58 ? BONE:SHELL;
+  });
+  const spread=1-fold, head=at(0,3.2,-fold);
+  m.ell(Part.Head,head,1.35,1.18,1.12,SHELL);
+  for (const side of [-1,1]) {
+    m.ell(Part.Head,at(side*0.85,3.8,0.1-fold),0.65,0.65,0.68,GLOW);
+    m.cap(Part.ItemR,head,at(side*(1+spread),3+spread*2,-2),0.6,BONE,true);
+    for (let j=-1;j<=1;j++) {
+      m.cap(Part.Extra,at(side*2,j*1.9,-0.8),at(side*(2.6+spread*3),j*1.2,-2.3),0.6,LEG,true);
+    }
+  }
   return m;
 }

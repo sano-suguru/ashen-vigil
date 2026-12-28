@@ -2,7 +2,7 @@
 //   腐れた板の荷台（板の継ぎ目と柱、ところどころ黒ずみ、一枚抜けて中の亡骸がのぞく）。錆びた鉄の輪の大きな車輪が二つ、
 //   輻は木。引き手の方へ伸びる轅と、後ろの支え木。荷台には亡骸が積まれ（ぼろ布の胴・灰緑の頭）、横から垂れた腕が揺れ、
 //   後ろから裸足の足がはみ出し、上にこわばった腕が突き出る。
-// 姿：歩き 4（車輪が回る）・攻撃 3・構え（空の荷台）・よろめき 2・倒れ（壊れた荷車：傾いた荷台、外れた車輪、こぼれた骨）。
+// 姿：歩き 4（車輪が回る）・轅を振り下ろす・突進・急停止・構え（空の荷台）・よろめき 2・倒れ（壊れた荷車：傾いた荷台、外れた車輪、こぼれた骨）。
 import { Model, Part, hsh, add, type Mat, type Ramp, type V3 } from './kit';
 
 const PALE = 0xefe6d0, DEEP = 0x1a120e;
@@ -20,22 +20,31 @@ MATS[SLIT] = { r: [0x0e0a08, 0x0e0a08, 0x0e0a08, 0x0e0a08], flat: 0x0e0a08 };
 MATS[BONE] = { r: rp(0xa59c82, 0.3, 0.38) };
 MATS[HUB] = { r: rp(0x6a5038, 0.22, 0.34) };
 
-export type CtPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
-export const CT_POSES: [CtPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
+export type CtPose = 'walk' | 'attack' | 'brace' | 'run' | 'brake' | 'guard' | 'stagger' | 'down';
+export const CT_POSES: [CtPose, number][] = [['walk', 4], ['attack', 4], ['brace', 3], ['run', 4], ['brake', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
 
 const cache = new Map<string, Model>();
 export function cart(pose: CtPose, f: number, r = 1): Model {
   const key = `${pose}:${f}:${r}`;
   let m = cache.get(key);
-  if (!m) { m = pose === 'down' ? broken(r) : build(pose !== 'guard', ((f % 4) * Math.PI) / 8, f, r); cache.set(key, m); }
+  if (!m) { m = pose === 'down' ? broken(r) : build(pose, f, r); cache.set(key, m); }
   return m;
 }
 
 const BX = 10.5, BY0 = -15, BY1 = 14, BZ0 = 9, BZ1 = 17;
-function build(loaded: boolean, spin: number, f: number, r: number): Model {
-  const m = new Model(r, MATS, 28, 26);
+function build(pose: CtPose, f: number, r: number): Model {
+  // 車軸を支点にする。近間では轅を高く上げて叩きつけ、走り出す前には低く構え直す。
+  const pitch = pose==='attack'?[0.14,0.52,-0.36,-0.23][f]:pose==='brace'?[0.09,-0.02,-0.21][f]:
+    pose==='run'?[-0.22,-0.14,-0.12,-0.17][f]:pose==='brake'?[-0.31,0.18,0.07][f]:
+    pose==='stagger'?(f?-0.21:0.2):0;
+  const spin = (pose==='walk'||pose==='run'?-1:1)*f*Math.PI/16;
+  const m = new Model(r, MATS, 28, 29), c=Math.cos(pitch), sn=Math.sin(pitch);
+  const turn = ([x,y,z]:V3):V3=>[x,y*c-(z-6)*sn,6+y*sn+(z-6)*c];
+  const fill = (part:Part,test:(x:number,y:number,z:number)=>number) => {
+    m.fill(part,[-BX-1,-24,0],[BX+1,24,28],(x,y,z)=>test(x,y*c+(z-6)*sn,6-y*sn+(z-6)*c));
+  };
   // 荷台：板の壁（厚さ 1.2）と床。板の継ぎ目は 3 ごと、柱は四隅と横の中ほど。抜けた板の穴。
-  m.fill(Part.Body, [-BX - 1, BY0 - 1, BZ0], [BX + 1, BY1 + 1, BZ1], (x, y, z) => {
+  fill(Part.Body, (x, y, z) => {
     if (Math.abs(x) > BX || y < BY0 || y > BY1 || z < BZ0 || z > BZ1) return 0;
     const wall = Math.abs(x) > BX - 1.2 || y < BY0 + 1.2 || y > BY1 - 1.2, floor = z < BZ0 + 1.2;
     if (!wall && !floor) return 0;
@@ -46,13 +55,18 @@ function build(loaded: boolean, spin: number, f: number, r: number): Model {
     return WOOD;
   });
   // 轅：引き手の方へ、後ろの支え木。
-  for (const sd of [-1, 1]) m.cap(Part.Extra, [sd * 6, BY1, 11.5], [sd * 5, BY1 + 12, 10.5], 0.75, sd < 0 ? WOOD : WOOD_D, true);
-  m.cap(Part.Extra, [0, BY1 + 8, 11], [0, BY1 + 8.5, 11], 0.6, WOOD_D); // 横木
-  m.cap(Part.Extra, [0, BY0 + 1, BZ0], [0, BY0 - 1.5, 1.5], 0.7, WOOD_D, true);
+  for (const side of [-1,1]) {
+    const end = turn([side*5,BY1+12,10.5]);
+    m.cap(Part.Extra,turn([side*6,BY1,11.5]),end,1,side<0?WOOD:WOOD_D,true);
+    m.ell(Part.Extra,end,1.35,1.5,1.4,RUST);
+  }
+  m.cap(Part.Extra,turn([-5.4,BY1+8,11]),turn([5.4,BY1+8,11]),1,WOOD_D);
+  const prop=turn([0,BY0-1.5,1.5]);
+  m.cap(Part.Extra,turn([0,BY0+1,BZ0]),[prop[0],prop[1],Math.max(0.7,prop[2])],0.7,WOOD_D,true);
   // 車軸と車輪。
   m.cap(Part.Extra, [-BX - 1.5, 0, 6], [BX + 1.5, 0, 6], 0.7, WOOD_D);
-  for (const sd of [-1, 1]) wheel(m, [sd * (BX + 1.8), 0, 6], 6, spin * sd, sd < 0 ? Part.ItemR : Part.ItemL);
-  if (loaded) heap(m, f);
+  for (const sd of [-1, 1]) wheel(m, [sd * (BX + 1.8), 0, 6], 6, spin, sd < 0 ? Part.ItemR : Part.ItemL);
+  if (pose!=='guard') heap(m,f,turn,fill,pitch,pose==='run');
   else for (const [x, y] of [[-6, -8], [5, 6]]) m.ell(Part.Extra, [x, y, BZ0 + 1.6], 1.6, 1.2, 0.4, RAG); // 空の荷台に残る布切れ
   return m;
 }
@@ -72,9 +86,9 @@ function wheel(m: Model, c: V3, rad: number, spin: number, part: Part): void {
 }
 
 /** 荷台の亡骸の山：ぼろ布の胴と灰緑の頭が重なり、腕が垂れ、足がはみ出し、こわばった腕が突き出る。 */
-function heap(m: Model, f: number): void {
-  m.fill(Part.Extra, [-BX, BY0, BZ0 + 1], [BX, BY1, BZ1 + 5], (x, y, z) => {
-    if (Math.abs(x) > BX - 1.2 || y < BY0 + 1.2 || y > BY1 - 1.2) return 0;
+function heap(m: Model, f: number, at:(p:V3)=>V3, fill:(p:Part,test:(x:number,y:number,z:number)=>number)=>void, pitch:number, rush:boolean): void {
+  fill(Part.Extra, (x, y, z) => {
+    if (Math.abs(x)>BX-1.2 || y<BY0+1.2 || y>BY1-1.2 || z<BZ0+1) return 0;
     const h = BZ1 + 1.4 + 1.6 * Math.cos(x * 0.3) * Math.cos(y * 0.18) + hsh(Math.floor(x / 2), Math.floor(y / 2), 0, 181) * 1.5;
     if (z > h) return 0;
     const k = hsh(Math.floor(x / 2), Math.floor(y / 2.5), Math.floor(z), 183);
@@ -82,17 +96,24 @@ function heap(m: Model, f: number): void {
   });
   // 頭（落ちくぼんだ目・垂れた顎）。前の縁に垂れた頭と、山の上の頭。
   for (const [p, out] of [[[-3, BY1 - 0.4, BZ1 + 0.6], [0, 1, 0]], [[4, -4, BZ1 + 3.6], [0, 0, 1]], [[-6, -10, BZ1 + 2.8], [0, 0, 1]]] as [V3, V3][]) {
-    m.ell(Part.Head, p, 1.4, 1.4, 1.3, SKIN);
-    m.feature(add(p, scale(out, 1.4)), out, SLIT);
+    m.ell(Part.Head,at(p),1.4,1.4,1.3,SKIN);
+    const normal:V3=[0,out[1]*Math.cos(pitch)-out[2]*Math.sin(pitch),out[1]*Math.sin(pitch)+out[2]*Math.cos(pitch)];
+    m.feature(at(add(p,scale(out,1.4))),normal,SLIT);
   }
   // 荷台の横から垂れて揺れる腕。
-  const sw = (f % 2) * 0.6;
-  m.cap(Part.Extra, [BX - 0.4, 1, BZ1 + 0.6], [BX + 0.6, 1 + sw, BZ1 - 4.5], 0.7, SKIN);
-  // 後ろからはみ出す足。
-  m.cap(Part.Extra, [2, BY0 + 1, BZ1 + 1], [2.4, BY0 - 4, BZ1 + 1.6], 0.75, RAG);
-  m.ell(Part.Extra, [2.5, BY0 - 4.6, BZ1 + 1.8], 0.7, 0.9, 0.6, SKIN);
-  // 上に突き出た、こわばった腕。
-  m.cap(Part.Extra, [1, 3, BZ1 + 3.4], [2, 4.4, BZ1 + 7.4], 0.65, SKIN);
+  const sw=(f%2)*0.6, arm=at([BX-0.4,1,BZ1+0.6]);
+  m.cap(Part.Extra,arm,add(arm,[1,sw-(rush?4:0)-pitch*5,rush?-3:-5]),0.7,SKIN);
+  m.cap(Part.Extra,at([2,BY0+1,BZ1+1]),at([2.4,BY0-4,BZ1+1.6]),0.75,RAG);
+  m.ell(Part.Extra,at([2.5,BY0-4.6,BZ1+1.8]),0.7,0.9,0.6,SKIN);
+  m.cap(Part.Extra,at([1,3,BZ1+3.4]),at([2,4.4,BZ1+7.4]),0.65,SKIN);
+  // 荷車を押す腕。走る間は後ろへ、急停止では荷台の外へ投げ出される。
+  for (const side of [-1,1]) {
+    const start=at([side*6.2,-1,BZ1+1]), u=rush?-8+sw:9*Math.sin(-pitch*3);
+    const elbow=add(start,[side*2,u*0.4,3]), end=add(elbow,[side*2.6,u*0.65,-0.5+sw]);
+    m.cap(Part.Extra,start,elbow,1,RAG);
+    m.cap(Part.Extra,elbow,end,0.72,SKIN,true);
+    m.ell(Part.Extra,end,1,1.5,0.7,SKIN);
+  }
 }
 
 /** 倒れ：壊れた荷車。傾いて崩れた荷台、外れた車輪、こぼれた骨。 */

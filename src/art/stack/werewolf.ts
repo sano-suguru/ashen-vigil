@@ -2,11 +2,14 @@
 //   後ろ脚で立つが、背を丸めて前へ大きくかがむ。脚は獣の脚（膝が前、踵が後ろへ折れ、つま先で立つ）。
 //   毛は黒に近い灰茶で、胸と腹は少し明るい。長い腕の先に骨色の鉤爪。狼の頭で、耳が立ち、口が裂けて牙がのぞく。
 //   目は屍者の白い濁りではなく、生きた獣の琥珀色に光る（アンデッドとの違い）。腰に人だった時の服の切れ端が残る。
-// 姿：歩き 4（前かがみで大股）・攻撃 3（身を沈める → 跳ぶ → 裂く）・構え（かがんで構える）・よろめき 2（頭がのけぞる）・倒れ（横倒し）。
+// 左右から爪を振って噛み付く。遠くからは腕を後ろに引いて沈んでから跳ぶ。遠吠えは喉を反らす。
 import { Model, Part, hsh, laid, ramp, type Mat, type V3 } from './kit';
 
-export type WwPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
-export const WW_POSES: [WwPose, number][] = [['walk', 4], ['attack', 4], ['guard', 1], ['stagger', 2], ['down', 1]];
+export type WwPose = 'walk' | 'attack' | 'return' | 'bite' | 'crouch' | 'pounce' | 'howl' | 'guard' | 'stagger' | 'down';
+export const WW_POSES: [WwPose, number][] = [
+  ['walk', 4], ['attack', 4], ['return', 4], ['bite', 4], ['crouch', 2], ['pounce', 5], ['howl', 4],
+  ['guard', 1], ['stagger', 2], ['down', 1],
+];
 
 const FUR = 1, FUR2 = 2, BELLY = 3, CLAW = 4, EYE = 5, MOUTH = 6, TOOTH = 7, RAG = 8, NOSE = 9, PAD = 10;
 const MATS: Mat[] = [];
@@ -50,15 +53,43 @@ function rigOf(pose: WwPose, f: number): Rig {
         hands: [[-5.8, 6 - s * 0.8, 10.5], [5.8, 6 + s * 0.8, 10.5]], tail: f % 2,
       };
     }
-    case 'attack':
-      // 3 は身を沈めはじめ：頭を下げて獲物を見据え、腰を半ば落として腕を開く（ここから 0 の深い溜めへ）。
-      if (f === 3) return { ...base, hip: [0, -2, 13.5], chest: [0, 4.2, 22], head: [0, 8.6, 24.4], snout: [0, 0.96, -0.2], feet: [[-3.2, 1.0, 0.6], [3.2, -0.4, 0.6]], knee: [4, 4], hands: [[-6.2, 3, 10], [6.2, 3, 10]], mouth: 0.6 };
-      // 身を沈める：腰を落とし、腕を後ろへ引く。
-      if (f === 0) return { ...base, hip: [0, -2.5, 11.5], chest: [0, 3.5, 19.5], head: [0, 8.0, 21.5], snout: [0, 0.95, -0.25], feet: [[-3.4, 1.5, 0.6], [3.4, -1, 0.6]], knee: [5, 5], hands: [[-5.8, -0.5, 9], [5.8, -0.5, 9]] };
-      // 跳ぶ：体を前へ伸ばし、腕を前へ突き出す。
-      if (f === 1) return { ...base, hip: [0, -2, 15.5], chest: [0, 6.5, 22], head: [0, 11.5, 23.5], snout: [0, 0.96, -0.2], feet: [[-3, -5.5, 4], [3, -4, 3]], knee: [1.5, 1.5], hands: [[-4.8, 13.5, 21], [4.8, 13.5, 20]], mouth: 1, tail: 1 };
-      // 裂く：右の鉤爪を振り下ろした後。
-      return { ...base, hip: [0, -1, 14.5], chest: [0, 5.5, 23], head: [0, 9.8, 25.6], snout: [0, 0.94, -0.28], feet: [[-3.2, 2.5, 0.6], [3.2, -1.5, 0.6]], hands: [[-3.5, 12, 8.5], [6, 4, 15]], mouth: 1 };
+    case 'attack': {
+      // 左脚を軸に、立てた右の爪を斜めに振り下ろす。
+      const claw: V3[] = [[-13, 3, 24], [-15, 6, 30], [-4, 18, 19], [4, 12, 13]];
+      return { ...base, chest: [[-1, -1, 1, 1][f], 5, 25 - f], head: [1, 9, 28 - f * 1.8],
+        hands: [claw[f], [7, 7 - f, 14]], feet: [[-3.6, -2 + f * 1.4, 0.6], [3, 3, 0.6]], mouth: 0.7 };
+    }
+    case 'return': {
+      // 体を沈めたまま左の爪で下からすくい上げる。右脚に乗せ替え、顎を引く。
+      const claw: V3[] = [[10, 5, 12], [13, 8, 10], [6, 18, 22], [-2, 14, 31]];
+      return { ...base, hip: [0, -1, 12 + f], chest: [1 - f * 0.7, 5, 20 + f * 2], head: [-1.2, 9 - f, 22 + f * 2.4],
+        hands: [[3 - f * 3.8, 11 - f * 2, 12 + f], claw[f]], feet: [[-3.6, 3, 0.6], [3, 2 - f * 1.6, 0.6]], mouth: 0.8 };
+    }
+    case 'bite': {
+      const lean = [0, -1, 5, 2][f];
+      return { ...base, hip: [0, -1, 15 - lean * 0.5], chest: [0, 4 + lean, 25 - lean],
+        head: [0, 8 + lean * 1.2, 28 - lean * 2], snout: [0, 0.9, -0.45],
+        hands: [[-8, 4 + lean * 1.5, 14 - lean * 1.2], [7, 6 + lean, f ? 17 - lean * 1.8 : 23]],
+        feet: [[-3.6, 3, 0.6], [3, -2 + lean, 0.6]], mouth: [0.6, 1.6, 0.15, 0.4][f], tail: 1 };
+    }
+    case 'crouch':
+      return { ...base, hip: [0, -3, 13 - f * 4], chest: [0, 4, 21 - f * 6], head: [0, 8, 24 - f * 7],
+        snout: [0, 1, -0.16], knee: [5, 5], hands: [[-7, 7 - f * 12, 9], [7, 7 - f * 12, 9]] };
+    case 'pounce': {
+      // 後ろ脚は離陸時に伸び切り、着地前に畳む。爪で地を引っ掻き、次の一歩を踏み出す。
+      const leg = [-5, -7, -3, 2, 0][f], z = [2, 6, 5, 0.6, 0.6][f];
+      const arm = [9, 17, 15, 11, 4][f], h = [20, 24, 14, 4, 9][f];
+      const chest = [22, 21, 20, 14, 19][f];
+      return { ...base, hip: [0, -2, [15, 18, 17, 10, 12][f]], chest: [0, 6, chest],
+        head: [0, 11, chest + 2], snout: [0, 0.95, f === 2 ? -0.56 : -0.16],
+        feet: [[-3.6, leg, z], [3.6, leg - 1, z]], knee: f < 2 ? [1, 1] : [4, 4],
+        hands: [[-6, arm, h], [6, arm, h]], mouth: f === 3 ? 0 : 1, tail: 1 };
+    }
+    case 'howl': {
+      const rise = [0.18, 0.85, 1, 0.44][f];
+      return { ...base, chest: [0, 4 - 4 * rise, 23 + rise * 5], head: [0, 8 - 9 * rise, 25 + rise * 8],
+        snout: [0, 1 - 0.78 * rise, rise], hands: [[-7 - rise * 3, 7 - 11 * rise, 15], [7 + rise * 3, 7 - 11 * rise, 15]], mouth: rise * 1.5 };
+    }
     case 'guard':
       return { ...base, hip: [0, -2, 13.5], chest: [0, 4.2, 22.4], head: [0, 8.4, 25.6], hands: [[-6.2, 7.5, 13], [6.2, 7.5, 13]], knee: [4.2, 4.2], mouth: 1 };
     case 'stagger':
@@ -83,7 +114,7 @@ const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const mid = (a: V3, b: V3, t = 0.5): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 function build(g: Rig): Model {
-  const m = new Model(1, MATS, 15, 40);
+  const m = new Model(1, MATS, g.head[1] > 10 || g.hands.some(p => p[1] > 15) ? 24 : 20, g.head[2] >= 32 ? 44 : 40);
   const fur = (x: number, y: number, z: number) => (hsh(x, y, z, 3) < 0.22 ? FUR2 : FUR);
   // 胴：腰から胸へ前に傾いた太い胴。胸と腹は明るい毛。肩は盛り上がる。
   const up = sub(g.chest, g.hip), len = Math.hypot(up[0], up[1], up[2]);

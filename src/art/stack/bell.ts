@@ -84,7 +84,7 @@ function build(ang: number, r: number): Model {
 
 /** 倒れ：崩れ落ちた櫓（柱が地に重なる）と、割れて横倒しの鐘、散る骨。 */
 function fallen(r: number): Model {
-  const m = new Model(r, MATS, 18, 12);
+  const m = new Model(r, MATS, 18, 15);
   for (const [a, b, mat] of [[[-14, 2, 0.8], [6, 4, 0.8], WOOD_D], [[-6, -1, 0.8], [13, -3, 0.8], WOOD], [[-10, 3, 0.8], [-2, 9, 1.6], WOOD_D], [[4, -8, 0.8], [12, -6, 0.8], WOOD]] as [V3, V3, number][]) {
     m.cap(Part.Body, a, b, 0.85, mat, true);
   }

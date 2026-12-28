@@ -46,7 +46,7 @@ export function dog(pose: DgPose, f: number, r = 1): Model {
 }
 
 function build(g: Rig, r: number): Model {
-  const m = new Model(r, MATS, 15, 22);
+  const m = new Model(r, MATS, 17, 22);
   const by = g.by;
   // 胴：肩が盛り上がり（き甲の高まり）、胸は深く、腹は細く巻き上がる、尻は低い。
   const topAt = (y: number) => 9.6 + Math.max(0, 1 - ((y - 3.0) / 3.0) ** 2) * 1.8 - Math.max(0, -y - 4) * 0.25 + by;

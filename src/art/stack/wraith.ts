@@ -16,10 +16,10 @@ MATS[CLAW] = { r: R(0xb9b5a0, 0x9a9684, 0x6e6b5c, 0x4c4a40) }; // 骨の爪：�
 MATS[WISP] = { r: R(0x58676b, 0x3c464b, 0x283035, 0x1a2024), dither: true };
 MATS[WISP_D] = { r: R(0x3c464b, 0x283035, 0x1a2024, 0x12171a), dither: true };
 
-export type WrPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
-export const WR_POSES: [WrPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
+export type WrPose = 'walk' | 'attack' | 'pass' | 'guard' | 'stagger' | 'down';
+export const WR_POSES: [WrPose, number][] = [['walk', 4], ['attack', 3], ['pass', 4], ['guard', 1], ['stagger', 2], ['down', 1]];
 
-interface Rig { bob: number; lean: number; handR: V3; handL: V3; slice?: number }
+interface Rig { bob: number; lean: number; handR: V3; handL: V3; slice?: number; drift?: number }
 
 function rigOf(pose: WrPose, f: number): Rig {
   const reach = (b: number): Rig => ({ bob: b, lean: 0.12, handR: [-2.3, 7.4, 18.2 + b], handL: [2.3, 7.2, 18.0 + b] });
@@ -29,6 +29,13 @@ function rigOf(pose: WrPose, f: number): Rig {
       if (f === 0) return { bob: 2, lean: -0.05, handR: [-3.6, 1.2, 31.5], handL: [3.6, 1.2, 31.5] };
       if (f === 1) return { bob: 0, lean: 0.32, handR: [-1.9, 9.6, 17.4], handL: [1.9, 9.4, 17.2] };
       return { ...reach(1), lean: 0.02 };
+    case 'pass': return {
+      // 両腕を水平に広げてから一度畳む。通り過ぎる間は低く傾いて指を開く。
+      bob:[1,0,1.8,2.4][f], lean:[-0.15,-0.23,0.84,1.09][f],
+      handR:[[-10,1,23],[-4.3,-8,17],[-9,10,17],[-11.6,4,14]][f] as V3,
+      handL:[[10,1,23],[4.3,-8,17],[9,10,17],[11.6,4,14]][f] as V3,
+      drift:[1.2,2,11,15][f],
+    };
     case 'guard': return { bob: 1, lean: 0.06, handR: [-1.5, 4.2, 19.6], handL: [1.5, 4.2, 19.6] };
     case 'stagger': return { bob: f ? -1 : 0, lean: -0.18 - f * 0.08, handR: [-8.4, 0.6, 19.2], handL: [8.4, 1.0, 18.8], slice: f + 1 };
     default: return reach(0);
@@ -44,14 +51,14 @@ export function wraith(pose: WrPose, f: number, r = 1): Model {
 }
 
 function build(g: Rig, r: number, f: number): Model {
-  const m = new Model(r, MATS, 15, 38);
+  const m = new Model(r, MATS, g.drift ? 23 : 15, 38);
   const b = g.bob, waist = 9 + b, sho = 25 + b;
   const pivot: V3 = [0, 0, waist];
   const T = (p: V3): V3 => rot(p, pivot, g.lean);
   const Ti = (x: number, y: number, z: number): V3 => rot([x, y, z], pivot, -g.lean);
 
   // 胴：肩が最も広く、下へすぼまる。裾は破れて切れ切れ。縦の襞は暗い一段。
-  m.fill(Part.Body, [-5, -5, waist - 1], [5, 6, sho + 1.5], (x, y, z) => {
+  m.fill(Part.Body, [-5, g.drift ? -9 : -6, waist - 2], [5, g.drift ? 19 : 8, sho + 1.5], (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     if (lz > sho + 0.4 || lz < waist) return 0;
     const t = (sho - lz) / (sho - waist); // 0 肩 … 1 裾
@@ -96,7 +103,7 @@ function build(g: Rig, r: number, f: number): Model {
   for (let i = -2; i <= 2; i++) {
     const len = 3.5 + hsh(i, 0, 0, 9) * 3.5 - Math.abs(i) * 0.8 + ((i + f) % 3 === 0 ? 0.8 : 0);
     const a = T([i * 1.0, 0.2 * ((i * 7) % 3 - 1), waist + 0.3]);
-    const tip = add(a, [i * 0.3, -1.2 - (f % 2) * 0.5, -len]);
+    const tip = add(a, [i * 0.3, -(g.drift ?? 1.2) - (f % 2) * 0.5, g.drift ? -len*0.5 : -len]);
     m.cap(Part.Extra, a, tip, 0.55, Math.abs(i) >= 2 ? WISP_D : WISP);
   }
   if (g.slice) sliceShift(m, g.slice);

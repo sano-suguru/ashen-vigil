@@ -66,6 +66,7 @@ const VARIANTS: (UndeadVariant | undefined)[] = [undefined, 'thorn', 'drowned', 
 /** 予兆・打つ瞬間・打ち終わりに分けて、攻撃の絵の番号を決める（n 枚）。 */
 function strikeFrame(f: Foe, n: number): number {
   if (n <= 1) return 0;
+  if (f.pose === 'brace' || f.pose === 'brake' || f.kind === 'werewolf' && f.pose === 'crouch') return Math.min(n-1,Math.floor(f.poseT*n/Math.max(0.01,f.poseDur)));
   if (n === 2) return f.poseT < f.poseHit ? 0 : 1;
   if (f.poseT < f.poseHit) return n > 3 ? Math.min(n - 3, Math.floor((f.poseT / Math.max(0.01, f.poseHit)) * (n - 2))) : 0;
   // 次の打撃がすぐ続く時も、当たったまま固まらず、二拍目を振り出す位置まで動かす。
@@ -104,7 +105,10 @@ export function foeShown(g: Game, f: Foe, cam: number, time: number): Shown {
     if (EMERGE_KINDS.has(kind)) { let i = 0; while (i < 5 && p > EMERGE_ENDS[i]) i++; return { sp: undeadFigure(kind, step, 'emerge', i), scale }; }
     return { sp: undeadFigure(kind, step, 'walk', 0), scale, sink: (1 - p) * 26 };
   }
-  if (pose === 'run') { pose = 'walk'; fr = Math.floor(f.poseT * 14); } else if (pose === 'walk') fr = f.moving ? walk : f.kind === 'crow' || f.kind === 'wraith' ? Math.floor(time * 8 + f.id) : f.kind === 'bell' || f.kind === 'tree' ? Math.floor(time * 2 + f.id) : 0; else if (pose !== 'stagger' && pose !== 'guard' && pose !== 'down') { if (!undeadFrames(kind, pose)) pose = 'attack'; fr = strikeFrame(f, undeadFrames(kind, pose)); }
+  if (pose === 'run') {
+    if (!undeadFrames(kind,'run')) pose = 'walk';
+    fr = Math.floor(f.poseT * (kind==='beetle'?24:kind==='horse'?19:14));
+  } else if (pose === 'walk') fr = f.moving ? walk : f.kind === 'crow' || f.kind === 'wraith' ? Math.floor(time * 8 + f.id) : f.kind === 'bell' || f.kind === 'tree' ? Math.floor(time * 2 + f.id) : 0; else if (pose !== 'stagger' && pose !== 'guard' && pose !== 'down') { if (!undeadFrames(kind, pose)) pose = 'attack'; fr = strikeFrame(f, undeadFrames(kind, pose)); }
   return { sp: undeadFigure(kind, step, pose, fr, variantOf(g, f)), scale };
 }
 function variantOf(g: Game, f: { kind: string; tint: number }): UndeadVariant | undefined {

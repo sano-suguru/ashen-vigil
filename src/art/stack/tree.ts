@@ -23,15 +23,15 @@ MATS[ROOT] = { r: rp(0x6a5644, 0.26, 0.4) }; // 土から出たばかりの根�
 MATS[DIRT] = { r: rp(0x4a3c2c, 0.2, 0.36) };
 MATS[DIRT_D] = { r: rp(0x2e251b, 0.16, 0.32) };
 
-export type TrPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
-export const TR_POSES: [TrPose, number][] = [['walk', 4], ['attack', 4], ['guard', 1], ['stagger', 2], ['down', 1]];
+export type TrPose = 'walk' | 'attack' | 'roots' | 'guard' | 'stagger' | 'down';
+export const TR_POSES: [TrPose, number][] = [['walk', 4], ['attack', 4], ['roots', 4], ['guard', 1], ['stagger', 2], ['down', 1]];
 
 const cache = new Map<string, Model>();
 export function tree(pose: TrPose, f: number, r = 1): Model {
   const key = `${pose}:${f}:${r}`;
   let m = cache.get(key);
   if (!m) {
-    m = pose === 'down' ? fallen(r) : build(pose === 'walk' ? [0, 1, 0, -1][f] : 0, r, pose === 'attack' ? BEND[f] : 0);
+    m = pose === 'down' ? fallen(r) : build(pose === 'walk' ? [0, 1, 0, -1][f] : 0, r, pose === 'attack' ? BEND[f] : 0, pose==='roots'?f:-1);
     cache.set(key, m);
   }
   return m;
@@ -39,8 +39,8 @@ export function tree(pose: TrPose, f: number, r = 1): Model {
 
 /** 薙ぐ時の反り：幹ごと後ろへ溜めてから、前へ倒れ込む。根は動かないので、上へ行くほど大きく動く。 */
 const BEND = [-7, -13, 12, 5];
-function build(sway: number, r: number, bend = 0): Model {
-  const m = new Model(r, MATS, 22, 52);
+function build(sway: number, r: number, bend = 0, root = -1): Model {
+  const m = new Model(r, MATS, bend || root>=0 ? 28 : 22, 52);
   const lean = (z: number): number => bend * (Math.min(48, z) / 40) ** 1.6;
   const axis = (z: number): V3 => [Math.sin(z * 0.22) * 1.5, Math.cos(z * 0.18) * 0.9 - 0.9 + lean(z), z];
   // 幹：根元は太く、上へ細りながら捩じれる。樹皮には螺旋の筋。
@@ -68,8 +68,15 @@ function build(sway: number, r: number, bend = 0): Model {
   // 根：地を這って広がる（太い根と、その上の細い根）。
   for (const [ang, len] of [[3.3, 16], [2.5, 11], [-0.2, 12], [0.6, 17], [4.4, 9], [1.4, 8], [5.2, 13]] as [number, number][]) {
     const base: V3 = [0, -0.9, 1.6], tip: V3 = [Math.cos(ang) * len, Math.sin(ang) * len * 0.8 - 0.9, 0.5];
-    m.cap(Part.Extra, base, lerp3(base, tip, 0.55), 1.2, BARK);
-    m.cap(Part.Extra, lerp3(base, tip, 0.55), tip, 0.75, BARK_D);
+    const knee=lerp3(base,tip,0.55);
+    if (root>=0) {
+      knee[2] += [4,9,0.8,1.5][root]*(len/13);
+      if (root===2) { tip[0]*=1.38; tip[1]*=1.38; }
+      m.cap(Part.Extra,knee,add(knee,[Math.sin(ang)*3,Math.cos(ang)*4,-knee[2]]),0.66,BARK_D,true);
+      m.ell(Part.Extra,knee,1.6,1.6,1.3,root<2?BONE:BARK);
+    }
+    m.cap(Part.Extra,base,knee,1.2,BARK);
+    m.cap(Part.Extra,knee,tip,0.75,BARK_D);
   }
   // 根元に半ば呑まれた亡骸：根に沿って寝た布の胴、灰緑の頭、上へ伸びる片腕。
   const cb: V3 = [6.5, 3.2, 1.0];
@@ -83,6 +90,11 @@ function build(sway: number, r: number, bend = 0): Model {
     [[0, -1, 30], [2, 0, 48]], [[-10, -2.5, 38], [-8, -1, 46]], [[0, -0.6, 29], [-3, 9, 41]], [[0, -1.2, 29], [3, -11, 43]], [[-1.5, 6, 37], [2, 10, 45]],
   ];
   if (bend) for (const q of brs) for (const e of q) { e[1] += lean(e[2]); e[2] -= Math.abs(bend) * 0.012 * e[2] * (e[2] / 40); }
+  // 足元を狙う時は、根が地を押す直前まで枝先を内側に絞り、発動の瞬間に開く。
+  if (root>=0) for (const ends of brs) for (const e of ends) {
+    const u=Math.max(0,(e[2]-29)/18), k=1-u*[0.29,0.73,-0.54,-0.14][root];
+    e[0]*=k; e[1]*=k; e[2]-=u*[1,1,9,3][root];
+  }
   const tops: V3[] = [];
   for (const [a0, b0] of brs) {
     const b1: V3 = add(b0, [b0[0] > 0 ? sway : -sway, 0, 0]);
@@ -101,7 +113,7 @@ function build(sway: number, r: number, bend = 0): Model {
 
 /** 倒れ：折れた切り株（ささくれた上端）と、横たわる幹と枝。 */
 function fallen(r: number): Model {
-  const m = new Model(r, MATS, 22, 12);
+  const m = new Model(r, MATS, 30, 16);
   m.fill(Part.Body, [-6, -6, 0], [6, 6, 8], (x, y, z) => {
     const d = Math.hypot(x, y + 0.9);
     if (d > 4.6) return 0;

@@ -88,7 +88,7 @@ export function* charge(g: Game, f: Foe, o: { wind: number; dist: number; speed:
     yield 1 / 60;
   }
   g.tells = g.tells.filter((q) => q !== lane);
-  pose(f, 'idle', o.rec);
+  pose(f, o.pose==='brace' ? 'brake' : 'idle', o.rec);
   yield o.rec;
 }
 
@@ -110,7 +110,27 @@ export const FOES: Record<string, FoeDef> = {
   ] },
   wraith: { name: '死霊', hp: 36, dmg: 13, speed: 62, r: 6, poise: 26, weak: GHOST, near: 110, ai: 'fly', walls: 'through', nobody: true, sound: 'ghost', moves: [
     { id: 'wail', min: 30, max: 220, cd: 2.4, run: (g, f) => bolt(g, f, { wind: 0.6, rec: 0.5, speed: 150, look: 'wisp', type: 'taint', home: 1.6, slow: 1 }) },
-    { id: 'pass', min: 40, max: 170, cd: 5, w: 0.7, *run(g, f) { const d = face(g, f); pose(f, 'attack', 0.9, 0.55); g.tell(f, line(f.x, f.y, d, 170, 12), 0.55).stay = 0.3; yield 0.55; for (let i = 0; i < 18; i++) { f.x += Math.cos(d) * 9.4; f.y += Math.sin(d) * 9.4; if (i === 8 || i === 15) foeStrike(g, f, circle(f.x, f.y, 24), dmgOf(f), 'taint', { slow: 1.5 }); yield 1 / 60; } yield 0.6; } },
+    { id: 'pass', min: 40, max: 170, cd: 5, w: 0.7, *run(g, f) {
+      const d = face(g,f), vx = Math.cos(d)*9.4, vy = Math.sin(d)*9.4;
+      pose(f,'pass',0.85,0.55);
+      // 通る筋すべてには当たらない。手を開く二箇所だけに冷気を溜める。
+      const hits = [9,16].map(tick => {
+        const s = circle(f.x+vx*tick,f.y+vy*tick,24);
+        g.tell(f,s,0.55+(tick-1)/60);
+        return {s,tick};
+      });
+      yield 0.55;
+      // 構えの間に押されても、今いる所から最初の印へ滑り込む。
+      const dx = f.x-hits[0].s.x+vx*9, dy = f.y-hits[0].s.y+vy*9;
+      for (let i=1; i<=18; i++) {
+        const slide = Math.max(0,1-i/9);
+        f.x=hits[0].s.x+vx*(i-9)+dx*slide; f.y=hits[0].s.y+vy*(i-9)+dy*slide;
+        for (const q of hits) if (q.tick===i) foeStrike(g, f, q.s, dmgOf(f), 'taint', {slow:1.5});
+        yield 1/60;
+      }
+      pose(f,'guard',0.6);
+      yield 0.6;
+    } },
   ] },
   deadknight: { name: '屍騎士', hp: 92, dmg: 17, speed: 58, r: 8, poise: 52, weak: ARMOR, near: 28, ai: 'melee', sound: 'armor', xp: 2, moves: [
     { id: 'cleave', min: 0, max: 36, cd: 1.2, run: (g, f) => blow(g, f, { wind: 0.62, rec: 0.5, reach: 46, w: 2.2, lunge: 90, type: 'cut', push: 160 }) },
@@ -119,7 +139,19 @@ export const FOES: Record<string, FoeDef> = {
   ] },
   bloated: { name: '膨れ屍', hp: 80, dmg: 15, speed: 36, r: 9, poise: 40, weak: { pierce: 0.3, fire: 0.3, blunt: -0.2 }, near: 22, ai: 'melee', sound: 'flesh', moves: [
     { id: 'slam', min: 0, max: 30, cd: 1.8, run: (g, f) => blow(g, f, { wind: 0.7, rec: 0.6, shape: 'circle', ahead: 16, reach: 32, push: 180 }) },
-    { id: 'spew', min: 40, max: 150, cd: 4.5, *run(g, f) { const t = g.targetOf(f), x = t.x, y = t.y; face(g, f); pose(f, 'attack', 1.1, 0.7); g.tell(f, circle(x, y, 34), 0.95); yield 0.7; g.foeLob(f, x, y, 'bile', 0.25, () => { foeStrike(g, f, circle(x, y, 34), dmgOf(f) * 0.8, 'taint', { rot: 0.3 * dmgOf(f) }); g.foePatch('rot', x, y, 32, 4, dmgOf(f) * 0.3); }); yield 0.5; } },
+    { id: 'spew', min: 40, max: 150, cd: 4.5, *run(g, f) {
+      const {x,y} = g.targetOf(f);
+      face(g,f); pose(f,'spew',1.2,0.7);
+      const s = circle(x,y,34), mark = g.tell(f,s,0.95);
+      yield 0.7;
+      // 口を離れた後は、吐いた主を倒しても胆汁とその落下点は消えない。
+      mark.foe = 0; mark.t = mark.dur-0.25;
+      g.foeLob(f,x,y,'bile',0.25,()=>{
+        foeStrike(g,f,s,dmgOf(f)*0.8,'taint',{rot:0.3*dmgOf(f)});
+        g.foePatch('rot',x,y,32,4,dmgOf(f)*0.3);
+      });
+      yield 0.5;
+    } },
   ], onDeath(g, f) { const { x, y } = f; g.tell(null, circle(x, y, 54), 0.75, false, false, 'rot'); g.after(0.75, () => { foeStrike(g, f, circle(x, y, 54), dmgOf(f) * 1.4, 'taint', { push: 200, rot: 0.3 * dmgOf(f) }); g.fx({ k: 'gore', x, y, r: 54, type: 'taint' }); g.foePatch('rot', x, y, 40, 4, dmgOf(f) * 0.3); }); } },
   banner: { name: '旗持ち', hp: 58, dmg: 10, speed: 56, r: 7, poise: 30, weak: BONE, near: 130, ai: 'support', sound: 'bone', xp: 1.8, moves: [
     { id: 'call', min: 0, max: 320, cd: 6, *run(g, f) { pose(f, 'guard', 1.1, 0.8); g.fx({ k: 'horn', x: f.x, y: f.y }); yield 0.8; for (const q of g.foesNear(f.x, f.y, 190)) if (q !== f && q.state !== 'dead') { q.k = Math.max(q.k, 6); g.fx({ k: 'rally', x: q.x, y: q.y }); } yield 0.6; } },
@@ -130,8 +162,8 @@ export const FOES: Record<string, FoeDef> = {
     { id: 'choke', min: 50, max: 130, cd: 6, run: (g, f) => blow(g, f, { wind: 0.75, rec: 0.7, shape: 'line', reach: 130, w: 9, dmg: 0.7, root: 0.9, push: -300, fx: 'rope', pose: 'choke' }) },
   ] },
   horse: { name: '骸の馬', hp: 74, dmg: 18, speed: 96, r: 10, poise: 44, weak: BONE, near: 120, ai: 'melee', sound: 'bone', xp: 1.7, moves: [
-    { id: 'charge', min: 60, max: 280, cd: 2.6, run: (g, f) => charge(g, f, { wind: 0.7, dist: 270, speed: 420, rec: 0.7, heavy: true, w: 15 }) },
-    { id: 'stomp', min: 0, max: 34, cd: 2, run: (g, f) => blow(g, f, { wind: 0.55, rec: 0.5, shape: 'circle', ahead: 16, reach: 30, push: 220 }) },
+    { id: 'charge', min: 60, max: 280, cd: 2.6, run: (g, f) => charge(g, f, { wind: 0.7, dist: 270, speed: 420, pose: 'brace', rec: 0.7, heavy: true, w: 15 }) },
+    { id: 'stomp', min: 0, max: 34, cd: 2, run: (g, f) => blow(g, f, { wind: 0.55, rec: 0.5, shape: 'circle', ahead: 16, reach: 30, pose: 'rear', push: 220 }) },
   ] },
   dog: { name: '骸の犬', hp: 20, dmg: 8, speed: 128, r: 6, poise: 8, weak: FLESH, near: 44, ai: 'pack', walls: 'over', sound: 'flesh', xp: 0.7, moves: [
     { id: 'leap', min: 16, max: 84, cd: 1.9, *run(g, f) { const d = face(g, f); pose(f, 'attack', 0.75, 0.38); g.tell(f, line(f.x, f.y, d, 86, 9), 0.38, false, false, null).stay = 0.2; yield 0.38; let hit = false; for (let i = 0; i < 13; i++) { const nx = f.x + Math.cos(d) * 6.4, ny = f.y + Math.sin(d) * 6.4; if (g.zone.free(nx, ny)) { f.x = nx; f.y = ny; } f.z = Math.sin((i / 13) * 3.14) * 12; if (!hit) hit = foeStrike(g, f, circle(f.x, f.y, 14), dmgOf(f), 'cut', { push: 60 }); yield 1 / 60; } f.z = 0; yield 0.45; } },
@@ -140,13 +172,13 @@ export const FOES: Record<string, FoeDef> = {
     { id: 'dive', min: 30, max: 150, cd: 2.4, *run(g, f) { const t = g.targetOf(f), x = t.x, y = t.y; face(g, f); pose(f, 'attack', 0.85, 0.5); g.tell(f, circle(x, y, 17), 0.62); yield 0.42; const sx = f.x, sy = f.y; for (let i = 1; i <= 12; i++) { f.x = sx + ((x - sx) * i) / 12; f.y = sy + ((y - sy) * i) / 12; f.z = 26 * (1 - i / 12); yield 1 / 60; } foeStrike(g, f, circle(x, y, 17), dmgOf(f), 'pierce'); yield 0.5; } },
   ], onUpdate(_g, f, dt) { if (f.state === 'chase') f.z += (26 - f.z) * Math.min(1, dt * 3); } },
   cart: { name: '骸の荷車', hp: 150, dmg: 22, speed: 40, r: 13, poise: 90, weak: WOOD, near: 40, ai: 'melee', walls: 'break', sound: 'wood', xp: 2.2, moves: [
-    { id: 'ram', min: 30, max: 200, cd: 3.5, run: (g, f) => charge(g, f, { wind: 0.9, dist: 180, speed: 260, rec: 1, heavy: true, w: 19, walls: 3 }) },
+    { id: 'ram', min: 30, max: 200, cd: 3.5, run: (g, f) => charge(g, f, { wind: 0.9, dist: 180, speed: 260, pose: 'brace', rec: 1, heavy: true, w: 19, walls: 3 }) },
     { id: 'crush', min: 0, max: 40, cd: 2, run: (g, f) => blow(g, f, { wind: 0.8, rec: 0.6, shape: 'circle', ahead: 18, reach: 38, push: 240, heavy: true, walls: 2 }) },
   ] },
   // 門破り：人には目もくれず、丸太で壁と門を突く。突く前に大きく引くので、その間に崩せば丸太を取り落とす。
   rammer: { name: '門破り', hp: 140, dmg: 17, speed: 66, r: 10, poise: 62, weak: { ...FLESH, pierce: 0.15 }, near: 26, ai: 'melee', walls: 'break', sound: 'flesh', xp: 2.2, moves: [
     { id: 'batter', min: 0, max: 40, cd: 1.6, run: (g, f) => blow(g, f, { wind: 0.85, rec: 0.75, shape: 'line', reach: 58, w: 12, lunge: 170, push: 300, heavy: true, walls: 4 }) },
-    { id: 'charge', min: 60, max: 190, cd: 5, run: (g, f) => charge(g, f, { wind: 0.9, dist: 200, speed: 270, rec: 1.1, heavy: true, w: 14, walls: 5 }) },
+    { id: 'charge', min: 60, max: 190, cd: 5, run: (g, f) => charge(g, f, { wind: 0.9, dist: 200, speed: 270, pose: 'brace', rec: 1.1, heavy: true, w: 14, walls: 5 }) },
   ] },
   bell: { name: '鳴る鐘', hp: 86, dmg: 13, speed: 30, r: 10, poise: 70, weak: { blunt: 0.4, cut: -0.4, pierce: -0.4 }, near: 150, ai: 'support', sound: 'metal', xp: 2, moves: [
     { id: 'toll', min: 0, max: 260, cd: 4, *run(g, f) { pose(f, 'attack', 1.5, 0.9); g.tell(f, circle(f.x, f.y, 96), 0.9); yield 0.9; g.fx({ k: 'bell', x: f.x, y: f.y, r: 96 }); foeStrike(g, f, circle(f.x, f.y, 96), dmgOf(f), 'blunt', { slow: 1.4, push: 60 }); if (g.inBattle(f, 260) < 10) for (let i = 0; i < 2; i++) g.rise('zombie', f.x + g.rng.range(-70, 70), f.y + g.rng.range(-70, 70), f.level, f); yield 0.8; } },
@@ -156,11 +188,11 @@ export const FOES: Record<string, FoeDef> = {
   ] },
   tree: { name: '枝絡み', hp: 88, dmg: 14, speed: 0, r: 9, poise: 999, weak: WOOD, near: 0, ai: 'rooted', rooted: true, sound: 'wood', xp: 1.6, moves: [
     { id: 'lash', min: 0, max: 76, cd: 1.5, run: (g, f) => blow(g, f, { wind: 0.6, rec: 0.5, reach: 84, w: 1.6, type: 'cut', push: 140, omen: 'root' /* 根付いて向きが変わらず、枝の構えだけでは薙ぐ側が読めない */ }) },
-    { id: 'roots', min: 50, max: 260, cd: 3.4, *run(g, f) { const t = g.targetOf(f), x = t.x, y = t.y; pose(f, 'attack', 1.2, 0.8); g.tell(f, circle(x, y, 26), 0.8); yield 0.8; foeStrike(g, f, circle(x, y, 26), dmgOf(f), 'pierce', { root: 1 }); g.fx({ k: 'roots', x, y, r: 26 }); yield 0.5; } },
+    { id: 'roots', min: 50, max: 260, cd: 3.4, *run(g, f) { const t = g.targetOf(f), x = t.x, y = t.y; pose(f, 'roots', 1.3, 0.8); g.tell(f, circle(x, y, 26), 0.8); yield 0.8; foeStrike(g, f, circle(x, y, 26), dmgOf(f), 'pierce', { root: 1 }); g.fx({ k: 'roots', x, y, r: 26 }); yield 0.5; } },
   ] },
   beetle: { name: '骸喰い虫', hp: 30, dmg: 10, speed: 84, r: 8, poise: 34, weak: { blunt: 0.35, pierce: 0.1, cut: -0.4 }, near: 22, ai: 'pack', sound: 'metal', moves: [
     { id: 'bite', min: 0, max: 24, cd: 1.3, run: (g, f) => blow(g, f, { wind: 0.42, rec: 0.4, reach: 28, w: 1.5, lunge: 90, type: 'cut' }) },
-    { id: 'roll', min: 60, max: 200, cd: 4.5, run: (g, f) => charge(g, f, { wind: 0.55, dist: 190, speed: 300, rec: 0.7, dmg: 1.1 }) },
+    { id: 'roll', min: 60, max: 200, cd: 4.5, run: (g, f) => charge(g, f, { wind: 0.55, dist: 190, speed: 300, pose: 'brace', rec: 0.7, dmg: 1.1 }) },
   ] },
   // 仕掛けの番：巨木へ通う根の心と、骨を起こし続ける呼び旗。動かず、まわりの者に守られている。
   rootheart: { name: '根の心', hp: 230, dmg: 14, speed: 0, r: 11, poise: 999, weak: { ...WOOD, fire: 0.6 }, near: 0, ai: 'rooted', rooted: true, sound: 'wood', xp: 3, moves: [
@@ -170,13 +202,40 @@ export const FOES: Record<string, FoeDef> = {
     { id: 'pole', min: 0, max: 56, cd: 1.8, run: (g, f) => blow(g, f, { wind: 0.55, rec: 0.5, shape: 'circle', reach: 62, push: 240 }) },
   ] },
   armor: { name: '空の鎧', hp: 120, dmg: 20, speed: 46, r: 9, poise: 80, weak: { ...ARMOR, holy: 0.2, taint: -0.4 }, near: 30, ai: 'melee', nobody: true, walls: 'break', sound: 'armor', xp: 2.2, moves: [
-    { id: 'spin', min: 0, max: 50, cd: 3.6, *run(g, f) { yield* blow(g, f, { wind: 0.75, rec: 0.16, shape: 'circle', reach: 56, type: 'cut', push: 190 }); yield* blow(g, f, { wind: 0.42, rec: 0.8, shape: 'circle', reach: 56, type: 'cut', push: 190, heavy: true }); } },
+    { id: 'spin', min: 0, max: 50, cd: 3.6, *run(g, f) { yield* blow(g, f, { wind: 0.75, rec: 0.16, pose: 'spin', shape: 'circle', reach: 56, type: 'cut', push: 190 }); yield* blow(g, f, { wind: 0.42, rec: 0.8, pose: 'reap', shape: 'circle', reach: 56, type: 'cut', push: 190, heavy: true }); } },
     { id: 'chop', min: 0, max: 44, cd: 1.5, run: (g, f) => blow(g, f, { wind: 0.66, rec: 0.5, shape: 'line', reach: 64, w: 13, type: 'cut', dmg: 1.2, heavy: true }) },
   ] },
   werewolf: { name: '人狼', hp: 130, dmg: 18, speed: 118, r: 9, poise: 60, weak: { fire: 0.2, holy: 0.2 }, near: 34, ai: 'melee', walls: 'over', sound: 'flesh', xp: 3, moves: [
-    { id: 'rend', min: 0, max: 40, cd: 1.6, *run(g, f) { for (let i = 0; i < 3; i++) yield* blow(g, f, { wind: i ? 0.24 : 0.45, rec: i === 2 ? 0.7 : 0.08, reach: 44, w: 1.9, lunge: 190, type: 'cut', dmg: 0.75 }); } },
-    { id: 'pounce', min: 60, max: 230, cd: 3.4, *run(g, f) { const t = g.targetOf(f), x = t.x, y = t.y, sx = f.x, sy = f.y; face(g, f); pose(f, 'attack', 1.1, 0.75); g.tell(f, circle(x, y, 40), 0.8); yield 0.45; for (let i = 1; i <= 21; i++) { const nx = sx + ((x - sx) * i) / 21, ny = sy + ((y - sy) * i) / 21; if (g.zone.free(nx, ny)) { f.x = nx; f.y = ny; } f.z = Math.sin((i / 21) * 3.14) * 34; yield 1 / 60; } f.z = 0; foeStrike(g, f, circle(f.x, f.y, 40), dmgOf(f) * 1.3, 'cut', { push: 220, heavy: true }); g.fx({ k: 'thud', x: f.x, y: f.y, r: 40 }); yield 0.7; } },
-    { id: 'howl', min: 80, max: 400, cd: 13, w: 0.5, *run(g, f) { pose(f, 'guard', 1); g.fx({ k: 'howl', x: f.x, y: f.y }); yield 0.7; if (g.inBattle(f, 320) < 9) for (let i = 0; i < 3; i++) g.rise('dog', f.x + g.rng.range(-60, 60), f.y + g.rng.range(-60, 60), f.level, f); yield 0.4; } },
+    { id: 'rend', min: 0, max: 40, cd: 1.6, *run(g, f) {
+      for (const strike of ['attack', 'return', 'bite']) {
+        const bite = strike === 'bite';
+        yield* blow(g, f, { pose: strike, wind: strike === 'attack' ? 0.45 : 0.24, rec: bite ? 0.7 : 0.08,
+          reach: bite ? 48 : 44, w: bite ? 1.15 : 1.9, lunge: 190, type: bite ? 'pierce' : 'cut', dmg: 0.75, fx: bite ? 'clutch' : undefined });
+      }
+    } },
+    { id: 'pounce', min: 60, max: 230, cd: 3.4, *run(g, f) {
+      const t = g.targetOf(f), { x, y } = g.zone.near(t.x, t.y, 7, 32);
+      const mark = circle(x, y, 40);
+      face(g, f); pose(f, 'crouch', 0.45); g.tell(f, mark, 0.8);
+      yield 0.45;
+      const sx = f.x, sy = f.y;
+      pose(f, 'pounce', 1.05, 0.35);
+      for (let i = 1; i <= 21; i++) {
+        const nx = sx + (x - sx) * i / 21, ny = sy + (y - sy) * i / 21;
+        if (g.zone.free(nx, ny)) { f.x = nx; f.y = ny; }
+        f.z = Math.sin(i * Math.PI / 21) * 34;
+        yield 1 / 60;
+      }
+      // 跳んだ後で建物が立ったら、不意に別の場所を打たずに着地だけする。
+      f.z = 0;
+      if (g.zone.free(x, y)) {
+        f.x = x; f.y = y;
+        foeStrike(g, f, mark, dmgOf(f) * 1.3, 'cut', { push: 220, heavy: true });
+      }
+      g.fx({ k: 'thud', x: f.x, y: f.y, r: 40 });
+      yield 0.7;
+    } },
+    { id: 'howl', min: 80, max: 400, cd: 13, w: 0.5, *run(g, f) { pose(f, 'howl', 1.1, 0.7); g.fx({ k: 'howl', x: f.x, y: f.y }); yield 0.7; if (g.inBattle(f, 320) < 9) for (let i = 0; i < 3; i++) g.rise('dog', f.x + g.rng.range(-60, 60), f.y + g.rng.range(-60, 60), f.level, f); yield 0.4; } },
   ] },
 };
 

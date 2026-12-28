@@ -189,7 +189,7 @@ const ZOMBIE: Look = { sex: 'm', age: 'adult', job: 'none', hair: 0, skin: 0, cl
 /** 屍者は掴みかかる構えを、吊られ屍は縄を振る・縄の輪を掛ける構えを別に持つ。 */
 const ZOMBIE_POSES: Poses = [...UNDEAD_POSES, ['grab', 4]], HANGED_POSES: Poses = [...UNDEAD_POSES, ['whip', 4], ['choke', 4]];
 interface UndeadDef { poses: Poses; model: (p: string, f: number, v?: UndeadVariant) => Model }
-const UNDEAD: Record<UndeadKind, UndeadDef> = {
+export const UNDEAD: Readonly<Record<UndeadKind, UndeadDef>> = {
   zombie: { poses: ZOMBIE_POSES, model: (p, f, v) => resident({ ...ZOMBIE, variant: v }, p as never, f) },
   skeleton: { poses: SK_POSES, model: (p, f) => skeleton(p as never, f) },
   archer: { poses: ARCHER_POSES, model: (p, f) => archer(p as never, f) },
