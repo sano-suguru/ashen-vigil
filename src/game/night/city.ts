@@ -51,7 +51,6 @@ function waiting(g:Game,s:Errand):ErrandRule {
   const live=()=>people.filter(q=>q.hp>0 && dist(q,s.leader)<300);
   return {
     id:'admit',min:0,max:245,cd:8.47,
-    clue:'赤い札が先頭まで届くと列が延びる。受け取る一人を倒すか、押し出して列を切る。',
     when:()=>live().length>0,
     observe(g){
       if(passing)return;
@@ -148,7 +147,6 @@ function closeGate(s:Errand):ErrandRule {
   function remove() {s.hide(...panels);panels.length=0;}
   return {
     id:'barred',min:0,max:201,cd:8.71,
-    clue:'二度目の音で扉が閉まる。騎士と門を挟んで向き合う所まで下がれば、二度と起きない。',
     interrupt(){ if(!closed)remove(); },
     observe(_g,dt){
       if(closed>0){
@@ -255,7 +253,6 @@ function bakehouse(g:Game,s:Errand):ErrandRule {
   };
   return {
     id:'rake',min:0,max:218,cd:5.81,
-    clue:'灰の下に骨がある。死体が近いと順に火が移る。先に死体を使えば次の火は消える。',
     when:g=>links(g).length>0,
     interrupt(){s.hide(...ash);ash.length=0;fuel.frame=+empty;},
     *run(g,f){
@@ -322,7 +319,6 @@ function witness(s:Errand):ErrandRule {
   }
   return {
     id:'witness',min:0,max:243,cd:7.22,
-    clue:'水面の目が一撃を返す。水から出れば女を崩せる。追手を誘い込んでもいい。',
     interrupt:stop,
     holds(g){
       if(!saved || saved.mirror.reflection!.progress>=0.5)return false;

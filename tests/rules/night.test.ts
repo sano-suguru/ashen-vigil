@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { loadGame, saveGame } from '../../src/game/save';
 import { errandRule } from '../../src/game/night';
 import { Errand } from '../../src/game/night/errand';
 import { hitFoe, kill, stagger } from '../../src/game/combat';
@@ -467,4 +468,21 @@ test('運河の目が開いても傷は通る。映った足元を離れるか�
     expect(f.state==='stagger',response).toBe(response!=='stay');
     if(response==='stay') expect(f.poise).toBe(f.poiseMax);
   }
+});
+
+test('頼まれ事の名を聞いただけでは手口は分からない。目にした手口は夜を逃しても地図に残る',()=>{
+  const {g,h,s,f}=night('queue',360);
+  g.flags['hunt:queue']=1;
+  g.flags['hunt:witness']=1;
+  s.tick(g,1/60);
+  expect(g.flags['met:hunt/queue']).toBeUndefined();
+  f.x=h.x+202;
+  s.tick(g,1/60);
+  s.tick(g,1/60);
+  expect(g.notes.filter(n=>n.text===s.task.clue)).toHaveLength(1);
+  expect(g.flags['met:hunt/queue']).toBe(1);
+  g.enter('home');
+  const q=loadGame(JSON.parse(JSON.stringify(saveGame(g))))!;
+  expect(q.flags['met:hunt/queue']).toBe(1);
+  expect(q.flags['met:hunt/witness']).toBeUndefined();
 });

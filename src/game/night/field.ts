@@ -10,7 +10,6 @@ function lampless(s: Errand): ErrandRule {
   let wave = 0;
   return {
     id:'beckon', min:0, max:244, cd:6.6,
-    clue:'夜番が手を振る。呼ばれたら背を向けるか、懐へ入る。',
     observe(g) {
       for (const [i,p] of lamps.entries()) {
         const q = s.escorts[i], side = along(q,q.heading,6,5);
@@ -51,7 +50,6 @@ function panniers(s: Errand): ErrandRule {
   let left = false;
   return {
     id:'strap', min:0, max:250, cd:7.5,
-    clue:'馬が走り出すと空荷が落ちる。革紐が張っているうちに、荷を踏む。',
     observe(g) {
       const h = g.hero, f = s.leader;
       if (!left) {
@@ -90,7 +88,6 @@ function balance(s: Errand): ErrandRule {
   let plates:StageProp[] = [];
   return {
     id:'scales',min:0,max:189,cd:8.6,
-    clue:'二枚の秤皿。重い方に分銅が落ちる。屍騎士も一人に数える。',
     interrupt() { s.hide(...plates); plates=[]; },
     *run(g,f) {
       const d=face(g,f), h=g.hero;
@@ -144,7 +141,6 @@ function groom(g:Game, s:Errand): ErrandRule {
   let veil:StageProp|undefined;
   return {
     id:'vow',min:0,max:216,cd:8.2,
-    clue:'白い花冠を間に入れると、婿は剣を下ろす。花の下で鎧が鳴る。',
     returnTo() { crown.frame=1; return crown; },
     interrupt() { if (veil) { s.hide(veil); veil=undefined; } },
     *run(g,f) {

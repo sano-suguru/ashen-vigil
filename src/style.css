@@ -192,6 +192,7 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .commission, .commission .quarry-name { display: flex; gap: 0 calc(var(--s) * 6px); align-items: baseline; flex-wrap: wrap; }
 .commission { padding-block: calc(var(--s) * 2px); }
 .commission + .commission { border-top: var(--u) solid #392f25; }
+.commission .quarry-clue { flex-basis: 100%; padding: calc(2px * var(--s)) 0; line-height: calc(var(--s) * 14px); color: #b1c1b9; }
 .commission .key { display: inline-flex; vertical-align: bottom; }
 .commission .gold { margin-left: auto; color: #edcc8a; }
 .legendkeys { display: grid; grid-template-columns: repeat(3, auto); gap: calc(var(--s) * 2px) calc(var(--s) * 8px); justify-content: start; margin: calc(var(--s) * 4px) 0 calc(var(--s) * 6px); } .key { display: flex; align-items: center; gap: calc(var(--s) * 3px); } .key canvas { width: calc(var(--s) * 11px); height: calc(var(--s) * 11px); image-rendering: pixelated; }

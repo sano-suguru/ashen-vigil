@@ -662,7 +662,8 @@ export class Ui {
         ...rows.map(h => el('div','commission',
           el('div', 'quarry-name', here ? key(nightPin(h), h.name) : h.name,
             el('span','small', here ? h.place : WORLD[h.land].name+'・'+h.place)),
-          el('span', 'small gold', h.find.map(id=>VIRTUES[id].label).join(' ／ ')))),
+          el('span', 'small gold', h.find.map(id=>VIRTUES[id].label).join(' ／ ')),
+          here && g.flags[`met:hunt/${h.id}`] ? el('div','small quarry-clue',h.clue) : null)),
       ];
     };
     const signs: HTMLElement[] = [];

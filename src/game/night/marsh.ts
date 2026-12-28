@@ -8,7 +8,6 @@ import type { Errand, ErrandRule, StageProp } from './errand';
 function eel(): ErrandRule {
   return {
     id:'galvanic',min:0,max:178,cd:7.9,
-    clue:'大鰻が身を固めたら、白く光る背を叩く。間に合わなければ横へ。',
     when: (_g,f)=>!!f.spine,
     *run(g,f) {
       face(g,f);
@@ -79,7 +78,6 @@ function sinker(zone:Game,s:Errand):ErrandRule {
   let swing=false;
   return {
     id:'stonecast',min:0,max:160,cd:7.6,
-    clue:'沈めた時の石を振り回す。縄の内へ飛び込むか、男を押して足を崩す。',
     observe(g) {
       const f=s.leader;
       if(swing) return;
@@ -133,7 +131,6 @@ function names(s:Errand):ErrandRule {
   return {
     id:'rollcall',min:0,max:254,cd:6.8,
     when:()=>next<list.length,
-    clue:'札が白くなったら、鐘が鳴り終わるまで歩かない。足音が返事になる。',
     interrupt() { listening=false; },
     observe(g) {
       const f=s.leader;
@@ -188,7 +185,6 @@ function track(s:Errand):ErrandRule {
   let trail:StageProp[]=[];
   return {
     id:'trail',min:0,max:198,cd:8.3,
-    clue:'人狼が地面に鼻を寄せた。遠吠えが聞こえたら足跡から離れる。',
     interrupt(){s.hide(...trail); trail=[]; collar.frame=0;},
     *run(g,f) {
       const h=g.hero;

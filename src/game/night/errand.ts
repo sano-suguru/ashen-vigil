@@ -22,7 +22,6 @@ export interface StageProp extends Point {
 }
 
 export interface ErrandRule extends Move {
-  clue: string;
   /** 戦闘中にだけ現れる物と、依頼人が目にした物を区別する。 */
   observe?(g: Game, dt: number): void;
   imitate?(g:Game,attack:Shape|Shot,hit:Hit):void;
@@ -58,7 +57,8 @@ export class Errand {
     if (d > 620 && this.leader.state === 'sleep') return;
     if (!this.noticed && d < 292 && (d < 128 || g.zone.sees(g.hero.x,g.hero.y,this.leader.x,this.leader.y))) {
       this.noticed = true;
-      g.note(this.rule.clue, 'place');
+      g.flags[`met:hunt/${this.task.id}`] = 1;
+      g.note(this.task.clue, 'place');
     }
     this.rule.observe?.(g,dt);
   }

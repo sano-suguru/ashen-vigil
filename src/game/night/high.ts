@@ -19,7 +19,6 @@ function underforge(s:Errand):ErrandRule {
   let open=false, block:StageProp|undefined;
   return {
     id:'anvil', min:0, max:227, cd:7.83,
-    clue:'鉄を打つ音を聞いたら、火花が消える前に打ち返す。地の底からの一打を止められる。',
     interrupt(){
       open=false;
       if(block) s.hide(block);
@@ -86,7 +85,6 @@ function pit(g:Game,s:Errand):ErrandRule {
   const embers:StageProp[]=[];
   return {
     id:'pit', min:0,max:192,cd:9.9,
-    clue:'坑口を離れた一人が、油をこぼして逃げる。追うなら火の筋を外す。先を塞ぐと転ぶ。',
     interrupt(){s.hide(...embers); embers.length=0;},
     *run(g,f){
       const {end,dir}=passage(g,s), h=g.hero;
@@ -145,7 +143,6 @@ function pyres(s:Errand):ErrandRule {
   return {
     id:'pinions',min:0,max:257,cd:7,
     when:g=>living(g).length>0,
-    clue:'赤い羽根を持つ鴉を落とすと、女も崩れる。炎は両翼から二列に落ちる。',
     interrupt(){s.hide(...feathers);feathers.length=0;},
     *run(g,f) {
       const h=g.hero;
@@ -226,7 +223,6 @@ function draught(g:Game,s:Errand):ErrandRule {
     id:'kettle',min:0,max:189,cd:8.43,
     when:(g,f)=>!overturned && (f.draughts??DRAUGHTS)>0 && dist(f,pot)<159 &&
       g.zone.sees(f.x,f.y,pot.x,pot.y) && !g.relics.across(f.x,f.y,pot.x,pot.y,5),
-    clue:'回避で鍋を蹴倒すと、人狼の吸血を絶てる。顔を突っ込んだ時が狙い目。',
     interrupt(){paw=false;s.hide(...drops);drops.length=0;},
     observe(g) {
       if(overturned)return;
