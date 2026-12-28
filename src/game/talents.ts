@@ -31,7 +31,7 @@ const LIST: Talent[] = [
   T('ash', 3, 'inferno', '燃え盛り', '燃焼ダメージがクリティカルになる', [['burn', 30]], { burncrit: 1 }),
   T('light', 0, 'wick', '灯芯', '聖ダメージ +10%（三度まで）', [['holy', 10]], undefined, 3),
   T('light', 1, 'solace', '慰め', '護りがある間、与えるダメージ +15%', undefined, { warddmg: 1 }),
-  T('light', 1, 'mark', '印', '聖の一打が印を残す', undefined, { holymark: 1 }),
+  T('light', 1, 'mark', '印', '聖の一打が2.5秒間、追撃の強まる印を残す', undefined, { holymark: 1 }),
   T('light', 2, 'rest', '安息', '聖ダメージで倒した敵は光を残し、触れると体力と気力が戻る', undefined, { holyorb: 1 }),
   T('light', 3, 'vigil', '寝ずの番', '10 秒ごとに、体力の 12% の護りを得る', [['area', 10]], { autoward: 1 }),
   T('rot', 0, 'filth', '泥濘', '穢れダメージ +10%、腐敗ダメージ +8%（三度まで）', [['taint', 10], ['rot', 8]], undefined, 3),

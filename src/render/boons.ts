@@ -1,6 +1,7 @@
 // 装備に宿る特別な効果の絵（src/game/virtues.ts）。技の絵を借りると、拾っても新しく見えず、技を使ったのと区別も付かない。
 // 名の持ち主の道具（杭・切り石・角灯・割り符）を、その場に出す。
 // 地に立てた蝋燭の輪は敵の大技の印なので、こちらでは使わない。体の手前に立つ物は低くし、主人公を隠さない。
+import { breakSeal } from './wounds';
 import { EARTH_ART } from './earth-art';
 import { RITE_ART } from './rite-art';
 import { ARCHERY_ART } from './archery-art';
@@ -55,6 +56,7 @@ export const billCel = (f: number): Cel | null => { const g = f % 8; return cel(
 const JACK = [['.k.....k.', '.kk...kk.', '.kkk.kkk.', '..kkkkk..', '...khkkb.', '..kkkk...', '.kk......'], ['.........', '....kkb..', '.kkkkkkk.', 'kkkkkkkkk', 'kk.khk.kk', 'k..kk...k', '..kk.....']];
 
 export const BOONS: Record<string, Strike> = {
+  intercede: { n: 7, fps: 23, turn: 1, reach: () => 20, up: 9, down: 8, front: 18, air: breakSeal },
   ...PRAYER_ART,
   ...ALCHEMY_ART,
   ...IRON_ART,

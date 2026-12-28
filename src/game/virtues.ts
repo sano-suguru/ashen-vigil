@@ -4,7 +4,7 @@ import { canRepeat, canSet, muster, wornStrike } from './accessories';
 import { imbuedType } from './gear';
 import { connect } from './weapon-tech';
 import type { Game } from './game';
-import type { Foe, Hit, Wound } from './types';
+import type { Foe, Hit, Shot, Wound } from './types';
 import { armsShot, hastenSkills, type Params, type Skill } from './skills';
 import { inFront } from './shield';
 import { arc, circle, hitFoe, strike, strikeTargets } from './combat';
@@ -21,6 +21,7 @@ export const temperOf = (g: Game): '' | 'fire' | 'holy' | 'taint' => imbuedType(
 export function virtueParams(g: Game, P: Params, s: Skill, weapon: boolean): void {
   const t = weapon ? temperOf(g) : '';
   if (t) { P.type = t; if (t === 'fire') P.burn += 0.25; if (t === 'taint') P.rot += 0.1; }
+  if (P.type === 'holy' && on(g, 'hallow')) P.f.add('hallow');
   if (on(g, 'setpiece') && canSet(s)) { P.trap = true; P.dmg *= 1.45; }
   if (on(g, 'miniature') && !s.tags.includes('ally')) { P.area *= 0.6; P.dmg *= 1.4; }
   // 設置した後に持ち替えても、放つ矢は仕掛けた時の武器に従う。
@@ -34,6 +35,7 @@ export function virtueParams(g: Game, P: Params, s: Skill, weapon: boolean): voi
 export function virtueHit(g: Game, h: Hit, last: boolean): void {
   const w = g.stats.wpn, buffs = g.hero.buffs, t = temperOf(g);
   if (t) { h.type = t; if (t === 'fire') h.burn = (h.burn ?? 0) + w * 0.16; if (t === 'taint') h.rot = (h.rot ?? 0) + w * 0.07; }
+  if (t === 'holy') h.hallow = true;
   if (on(g, 'butcher')) { if (last) h.reap = { spills: [], seen: new Set() }; else h.bleed = (h.bleed ?? 0) + w * 0.16; }
   if (buffs.pile > 0) { h.dmg *= 1.8; h.poise = (h.poise ?? 0) * 2.5 + 30; h.push = (h.push ?? 0) + 120; h.stop = (h.stop ?? 0) + 2; }
 }
@@ -103,12 +105,33 @@ export function virtueOnHit(g: Game, f: Foe, h: Hit): void {
     f.bleed = f.bleedT = 0;
   }
   if (h.far || f.state !== 'stagger') return;
-  if (on(g, 'hallow') && h.type === 'holy') f.mark = Math.max(f.mark, 3);
+  if (h.hallow && h.type === 'holy') {
+    f.mark = Math.max(f.mark, 3);
+    // 体勢を崩した前衛を、後ろの射手との間に残す。連打しても同じ印に弾を何発も受けさせない。
+    if (!(f.cds.hallow > 0 || f.cds.spentSeal > 0)) {
+      f.cds.hallow = 3;
+      g.works.hallow = 1;
+    }
+  }
   if (on(g, 'shards') && !(f.cds.shards > 0)) {
     f.cds.shards = 1.2; const a = Math.atan2(f.y - g.hero.y, f.x - g.hero.x), d = might(g, 'pierce') * 0.5;
     for (let i = -2; i <= 2; i++) { const b = a + i * 0.26; g.shoot({ team: 'hero', x: f.x, y: f.y, z: 14, vx: Math.cos(b) * 420, vy: Math.sin(b) * 420, r: 7, hit: { dmg: d, type: 'pierce', far: true, push: 50, poise: 8 }, life: 0.42, pierce: 1, chain: 0, ret: false, look: 'bone', home: 0 }).seen.add(f.id); }
   }
 }
+
+/** 射手本人の弾は受けない。壁で止まる時や、すでに倒れた者に紋だけ残っている時も同じ。 */
+export function sealed(g: Game, s: Shot): boolean {
+  if (s.team !== 'foe' || !g.works.hallow) return false;
+  for (const f of g.foesNear(s.x, s.y, s.r + 3)) {
+    if (!(f.cds.hallow > 0) || f.id === s.from || f.state === 'dead' || f.hidden || f.hp <= 0 || f.z > s.z + 10) continue;
+    f.cds.hallow = 0;
+    f.cds.spentSeal = 3;
+    g.fx({ k: 'intercede', x: f.x, y: f.y, z: f.z + f.r * 1.62, art: 'intercede' });
+    return true;
+  }
+  return false;
+}
+
 export function virtueOnKill(g: Game, f: Foe, h: Hit): void {
   const { x, y } = f, w = g.stats.wpn;
   if (h.far) return;

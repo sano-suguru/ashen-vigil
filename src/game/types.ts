@@ -16,6 +16,8 @@ export interface Hit {
   impact?: { x:number; y:number };
   /** ひと振りで生じる複数の刃、飛び道具、設置した罠が共有する。最初に当たった一撃だけが使う。 */
   firstHit?: { ember: boolean; blood: number };
+  /** 放った武器の聖印。着弾するまでに持ち替えても、後から付いたり消えたりしない。 */
+  hallow?: boolean;
   /** 土地の罠。武具で発動・増幅しない。 */
   hazard?: boolean;
   /** 拠点の仕掛け。落石などと同じく、自分の武具の追撃は起こさない。 */

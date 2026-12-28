@@ -129,6 +129,7 @@ const CUES: Record<string, Cue | readonly Cue[]> = {
   blindfold:['drape',0.68], gleam:['bell_split',0.59],
   soak: ['quench_vat', 0.9], tallow: ['spill', 0.55], catchfire: [['torch_swap', 0.55], ['fuse', 0.65]],
   fare: ['coin_edge', 0.88], haul: [['timber', 0.37], ['crossing', 0.79]],
+  intercede: [['block', 0.52, 0.1], ['pendant', 0.43, 0.14]],
   ferry: ['crossing', 0.84, 0.5], snap: ['string_snap', 0.72, 0.11],
   sweep: ['swing', 0.7], arrow: ['bow', 0.6, 0.04], shot: ['bow', 0.5, 0.05], dodge: ['dodge', 0.7], dash: ['dodge', 0.6], parry: ['block', 0.9], phase: ['wraith_shriek', 0.7], stagger: ['guard_break', 0.6, 0.1],
   blast: [['collapse_stone', 0.5, 0.12], ['heave', 0.4, 0.1]], nova: ['bell_toll', 0.55, 0.2], ring: ['bell_toll', 0.35, 0.15], slam: ['heave', 0.8, 0.06], thud: ['heave', 0.6, 0.08], quake: ['collapse_stone', 0.6, 0.2], crack: ['collapse_stone', 0.35, 0.12], bell: ['bell_strike', 0.4, 0.2], bellfall: ['bell_strike', 0.5, 0.08], ray: ['bell_strike_dawn', 0.3, 0.06], coldray: ['bell_strike_dawn', 0.3, 0.06], starnova: ['bell_toll', 0.55, 0.2], star: ['pot_break', 0.45, 0.08], rock: ['collapse_stone', 0.45, 0.12], crackline: ['collapse_stone', 0.55, 0.15], ribrise: [['bell_toll', 0.35, 0.15], ['skeleton_rattle', 0.55, 0.12]], beam: ['bell_strike_dawn', 0.35, 0.2],

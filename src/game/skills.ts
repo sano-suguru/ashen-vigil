@@ -68,6 +68,7 @@ export function hitOf(c: Cast, mult: number, o: Partial<Hit> = {}): Hit {
   const w = (P.power ?? g.power(P.type, s.fam, s.tags)) * P.dmg * c.k;
   const h: Hit = { dmg: w * mult, type: P.type, skill: c.id, poise: (o.poise ?? 14) * P.poise, push: (o.push ?? 60) * P.push, stop: o.stop ?? 2, crit: P.crit + (o.crit ?? 0) + (!far && g.hero.buffs.dodgecrit > 0 ? 0.25 : 0), ...(far ? { far: true } : {}) };
   if (P.firstHit) h.firstHit = P.firstHit;
+  if (P.f.has('hallow')) h.hallow = true;
   if (P.leech) h.leech = P.leech;
   if (P.burn || o.burn) h.burn = w * ((o.burn ?? 0) + P.burn);
   if (P.bleed || o.bleed) h.bleed = w * ((o.bleed ?? 0) + P.bleed);

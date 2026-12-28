@@ -62,6 +62,7 @@ import { SunShadows } from './shadows';
 import { drawBrews, drawOmens, put } from './omens';
 import type { Cel } from './cels';
 import { LOW_CUE, bellCel, cueOf, fireCel, flyCel, glintCel, hemCel, hazardous, kegCel, lanternCel, markCel, patchCel, shroudCel, smokeCel, stuckCel, trapCel, wardCel } from './hazards';
+import { bloodDrop, carrion, sealCel, tar } from './wounds';
 import { billCel, glassCel } from './boons';
 import { LAND_KINDS } from '../world/land';
 import { Xray, XRAY_ALLY, XRAY_FOE, XRAY_HERO } from './xray';
@@ -652,7 +653,19 @@ export class Renderer {
         if (f.cds.shelter > 0) this.stick(x - 3, y, z, x + 3, y, z, [222, 195, 121], 0.93, 1.6);
       } });
     }
-    // 状態は、体に付いた物で見せる。
+    // 体の影に使う絵を基準に高さを決める。炎や振り上げた刃の軌跡に蠅を飛ばさない。
+    if (f.bleedT > 0 || f.rotT > 0 || f.oil > 0 || f.cds.hallow > 0) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => {
+      const last = this.last.get(f);
+      if (!last) return;
+      const sp = last.sp.body ?? last.sp, t = time + 0.37 * f.id;
+      const high = Math.min(sp.ay * last.scale, GIANTS[f.kind]?.height ?? 28 * f.scale);
+      const z = last.z + deckLift(this.bridges, x, y);
+      const side = Math.min(7, f.r * 0.52);
+      if (f.bleedT > 0) this.stamp(bloodDrop(t, f.moving), x, y, z + Math.min(13, high * 0.38), 1, -side);
+      if (f.oil > 0) this.stamp(tar(t), x, y, z + high * 0.59, 1, side - 1);
+      if (f.rotT > 0) this.stamp(carrion(t), x, y, z + high * 0.66, 1, -side);
+      if (f.cds.hallow > 0) this.stamp(sealCel(), x, y, z + high * 0.48);
+    } });
     if (f.burnT > 0) out.push({ key: cam.flatY(x, y) + 0.3, draw: () => { this.flame(x - 4 * f.scale, y, 7 * f.scale + f.z, time * 1.3 + f.id, 0.64 * f.scale); this.flame(x + 5 * f.scale, y, 12 * f.scale + f.z, time * 1.5 + f.id * 2, 0.47 * f.scale); } });
     if (f.root > 0) out.push({ key: cam.flatY(x, y) + 0.3, draw: () => { for (let i = 0; i < 5; i++) { const a = i * 1.26 + f.id; this.stick(f.x + Math.cos(a) * f.r * 1.3, f.y + Math.sin(a) * f.r * 1.3, 0, f.x + Math.cos(a) * f.r * 0.5, f.y + Math.sin(a) * f.r * 0.5, 12, [92, 72, 48]); } } });
     const bill = g.works.bounty === f.id; if (bill) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => this.stamp(billCel(Math.floor(time * 5)), f.x, f.y, (f.rank === 2 ? 64 : 51) * f.scale + f.z) });
@@ -1339,7 +1352,7 @@ export class Renderer {
     if (v.dt <= 0) return;
     const { fx, dk } = this, rate = v.dt * (this.level === 'low' ? 3 : 8);
     for (const l of this.lamps) if (l.fire && Math.random() < rate * (0.3 + dk) * l.k * 0.7) fx.ember(l.x, l.y, l.z + 6, 1);
-    for (const f of g.foes) { if (f.state === 'dead' || f.hidden || !inView(view, f.x, f.y)) continue; if (f.burnT > 0 && Math.random() < rate) fx.ember(f.x, f.y, 14 * f.scale, 1, [255, 150, 60], 6 * f.scale); if (f.rotT > 0 && Math.random() < rate * 0.5) fx.fume(f.x, f.y, 10 * f.scale, 1, [122, 142, 64], 5); if (f.k > 0 && !f.boss && Math.random() < rate * 0.16) fx.ember(f.x, f.y, 20 * f.scale + f.z, 1, [196, 48, 30], 5 * f.scale); if (f.rank === 3 && Math.random() < rate * 0.8) fx.fume(f.x, f.y, 3, 1, [70, 72, 60], f.r * 1.4); }
+    for (const f of g.foes) { if (f.state === 'dead' || f.hidden || !inView(view, f.x, f.y)) continue; if (f.burnT > 0 && Math.random() < rate) fx.ember(f.x, f.y, 14 * f.scale, 1, [255, 150, 60], 6 * f.scale); if (f.k > 0 && !f.boss && Math.random() < rate * 0.16) fx.ember(f.x, f.y, 20 * f.scale + f.z, 1, [196, 48, 30], 5 * f.scale); if (f.rank === 3 && Math.random() < rate * 0.8) fx.fume(f.x, f.y, 3, 1, [70, 72, 60], f.r * 1.4); }
     const h = g.hero;
     if (h.buffs && Object.values(h.buffs).some((t) => t > 0) && Math.random() < rate * 0.6) fx.ember(h.x, h.y, 5, 1, [255, 220, 150], 7);
     if (this.air.haze > 0.5 && !this.zone.indoor && Math.random() < v.dt * 20) { const w = this.clouds.windDir; fx.motes.push({ x: view.x0 + Math.random() * (view.x1 - view.x0), y: view.y0 + Math.random() * (view.y1 - view.y0), z: 60 + Math.random() * 60, vx: Math.cos(w) * 26, vy: Math.sin(w) * 26, vz: -8, t: 0, life: 6, s: 1, r: 176, g: 172, b: 166, a: 0.5, glow: 0, grav: 0, drag: 0 }); }

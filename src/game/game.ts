@@ -9,7 +9,7 @@ import { fallen } from './accessories';
 // 遊びの状態のすべてと、一更新の順番。描画・UI・音は、ここを読むだけにする。
 // 同じシードと同じ操作なら同じ結果になる：乱数は rng、時刻は update の回数だけから進む。
 import { crossWall, fracture, reflectShot, tickWires, type Hitch } from './ballistics';
-import { virtueDodged, virtueFlask } from './virtues';
+import { sealed, virtueDodged, virtueFlask } from './virtues';
 import { WINGS, WING_CUT } from '../world/gen/sites/wing';
 import type { Errand } from './night/errand';
 import { tickHunts, huntDown } from './hunting';
@@ -505,6 +505,7 @@ export class Game {
         if (into==='turned') continue;
         if (into==='caught') { s.life=-1; gone=true; continue; }
       }
+      if (!end && sealed(this, s)) { s.life = -1; gone = true; continue; }
       if (!end && reflectShot(this, s)) continue;
       if (!end && this.relics.dead.block(this, s)) { s.life = -1; gone = true; continue; }
       // 矢を止める物そのものが狙いの時も、当たった所の仕掛けを動かす。

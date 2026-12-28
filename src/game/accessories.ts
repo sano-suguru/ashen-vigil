@@ -232,7 +232,8 @@ export function fallen(g: Game, a: Ally): void {
 /** 技の詳細で表示する対象。通常攻撃だけの細工を技の強化と誤認させない。 */
 export function affects(s: Skill, id: string): boolean {
   switch (id) {
-    case 'flame': case 'hallow': case 'blight': return !['fire', 'taint', 'prayer'].includes(s.fam);
+    case 'hallow': return s.fam === 'prayer' ? direct(s) && s.type === 'holy' : !['fire', 'taint'].includes(s.fam);
+    case 'flame': case 'blight': return !['fire', 'taint', 'prayer'].includes(s.fam);
     case 'fan': return s.id === 'volley' || s.id === 'sending';
     case 'stake': return s.id === 'volley';
     case 'drill': case 'bank': case 'fork': case 'hound': case 'relay': case 'return': return ['volley', 'sending', 'longshot'].includes(s.id);

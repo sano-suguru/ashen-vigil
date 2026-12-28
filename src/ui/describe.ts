@@ -45,8 +45,9 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game, copies = false): 
   const base = new Set(baseStats(it).map(([k]) => k));
   for (const [k, v] of after) if (base.has(k)) out.append(el('div', 'base', affixText(k, v), diff(k, v)));
   if (b.fam && !copies) {
-    const type = basicType(it);
-    out.append(el('div', 'facts', el('span', '', '通常攻撃　' + WOUND_NAMES[type]), g ? matchup(g, type) : null));
+    const type = basicType(it), native = WEAPONS[b.fam].type;
+    out.append(el('div', 'facts', el('span', '', '通常攻撃　' + WOUND_NAMES[type]),
+      type === native ? null : el('span', 'small', WOUND_NAMES[native] + 'の補正も有効'), g ? matchup(g, type) : null));
   }
   if (b.fam && !u && !copies) {
     const hint = handling(b.fam, it).hint;
