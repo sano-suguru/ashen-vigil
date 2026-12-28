@@ -10,6 +10,7 @@ import { GRID_W, WORLD_W } from '../game/constants';
 import { FREE, SOLID, SHUT, WATERY } from '../world/zone';
 import { G_BRIDGE, G_OLDROAD, G_PAVE, G_ROAD } from '../world/surface';
 import { spotShown } from '../game/spots';
+import { handover } from '../game/keeps';
 import { beside } from '../game/heirlooms';
 import type { Portal, Spot, Zone } from '../world/zone';
 import { drawRose, rosePosition } from './north';
@@ -35,6 +36,12 @@ const MARKS: Record<string, (p: Pix) => void> = {
     p.fill(0, 1, 6, 7, (x, y) => y === 3 && x > 0 && x < 5 ? 0x835539 : y === 7 ? 0xc58d40 : 0xffe598);
     p.fill(5, 5, 7, 8, x => x === 6 ? -1 : 0x95190f);
     p.ball(6, 5, 2.45, [0x711811, 0xd44424, 0xff8556]);
+  },
+  parcel: p => {
+    p.ball(4, 2, 2.3, T.gold);
+    p.set(4, 2, 0x59322b);
+    p.poly([[0, 4], [8, 4], [7, 8], [1, 8]], T.blood, 0.68);
+    p.fill(4, 4, 4, 8, () => 0xffdf9b);
   },
   spot: (p) => { p.poly([[4, 0.4], [7.6, 4], [4, 7.6], [0.4, 4]], T.bone, 0.6); },
   boss: (p) => { p.ball(4, 3.6, 3.6, T.bone); p.fill(2, 6, 6, 8, (x) => (x % 2 ? 0x3a2c22 : 0xd8ccae)); for (const x of [2, 3, 5, 6]) p.set(x, 4, 0x7a1812); },
@@ -106,7 +113,9 @@ export class MapView {
   update(g: Game): void {
     const z = g.zone;
     if (this.stamp !== g.zoneStamp) { this.stamp = g.zoneStamp; this.nav = -1; this.way = undefined; }
-    if (this.way && 'kind' in this.way && g.flags['read:' + this.way.data]) this.way = undefined;
+    const q = this.way;
+    if (q && 'kind' in q && (!spotShown(g, q) || (q.kind === 'note' && g.flags['read:' + q.data]) ||
+      (q.kind === 'npc' && !handover(g, q.data!)))) this.way = undefined;
     if (this.nav !== z.navStamp) { this.nav = z.navStamp; this.paint(g); }
     if (this.surveyStamp !== g.survey.stamp) {
       this.surveyStamp = g.survey.stamp;
@@ -159,9 +168,10 @@ export class MapView {
     const looking = part && !fitted(g, part.kind);
     for (const q of z.spots) if (this.known(q.x, q.y) && spotShown(g, q)) {
       // 既読の本文と場所は手記に残す。未踏の場所や他の階からは印を出さない。
-      if (q.kind === 'note') {
-        if (g.flags['read:' + q.data]) continue;
-        put(q.x, q.y, beside[q.data!] ? 'seal' : 'leaf');
+      const parcel = q.kind === 'keep' || (q.kind === 'npc' && handover(g, q.data!));
+      if (parcel || q.kind === 'note') {
+        if (!parcel && g.flags['read:' + q.data]) continue;
+        put(q.x, q.y, parcel ? 'parcel' : beside[q.data!] ? 'seal' : 'leaf');
         pins?.push({ x: (q.x * k - x0) * s / W, y: (q.y * k - y0) * s / W, point: q });
         continue;
       }

@@ -204,7 +204,7 @@ export const NOTES: Record<string, { title: string; text: string }> = {
  * 言葉の一つ。when・unless は印の名前（空白で区切って、すべて）。give は言い終えた時に渡る物：
  * 'skill:技' 'join:人' 'heirloom' 'taint' 'unique' 'rite:能力:値' 'iron:10'（素材）'flag:印' を空白で並べる。
  */
-export interface TalkLine { origin?: import('./origins').OriginId; when?: string; unless?: string; once?: string; lines: readonly string[]; give?: string; choose?: readonly { label: string; give?: string; lines: readonly string[] }[] }
+export interface TalkLine { seek?: import('../world/land/belongings').Belonging; origin?: import('./origins').OriginId; when?: string; unless?: string; once?: string; lines: readonly string[]; give?: string; choose?: readonly { label: string; give?: string; lines: readonly string[] }[] }
 export const PEOPLE: Record<string, { name: string; look: number; talk: readonly TalkLine[] }> = {
   smith: { name: '鍛冶屋ゴットリープ', look: 2, talk: [
     { once: 'smith0', lines: ['……立ったか。', '炉を置く場所を決めてくれ。石と木と、鉄が少し。', '礼はいらん。使えるうちは、使う。'] },
@@ -234,8 +234,8 @@ export const PEOPLE: Record<string, { name: string; look: number; talk: readonly
   ] },
   tobias: { name: '檻の男', look: 8, talk: [{ once: 'tob0', give: 'join:deserter', lines: ['鍵はいい。開いてる。ずっと開いてた。', '出たら、並ばされると思っただけだ。', '……聖堂？　壁はあるか。じゃあ行く。'] }, { lines: ['先に行ってくれ。足が、まだ。'] }] },
   deserter: { name: '脱走兵トビアス', look: 8, talk: [
-    { once: 'des0', lines: ['……砦の名は、出さないでくれ。', '扉を開けろと叫んだのは、俺じゃない。', '俺は、開けなかった方だ。'] },
-    { when: 'got:ledger', once: 'des1', choose: [
+    { once: 'des0', seek: 'ledger', lines: ['……砦の名は、出さないでくれ。', '扉を開けろと叫んだのは、俺じゃない。俺は、開けなかった方だ。', '武器庫の名簿から、俺の名を削っておけばよかった。'] },
+    { when: 'got:ledger', seek: 'ledger', once: 'des1', choose: [
       { label: '名簿を渡す', give: 'skill:warcry flag:q:ledger', lines: ['……ある。俺の名だ。「戦死」になってる。', 'ありがたい。死んだ者は、裁かれない。', '代わりに、列を保たせる声の出し方を教える。'] },
       { label: '名簿を燃やす', give: 'rite:armor:30 flag:q:ledger', lines: ['見たのか。', '……見てないなら、いい。灰は軽いな。'] },
     ], lines: ['その綴じ方は、うちの砦の名簿だ。', '……俺の名のところに、何と書いてある？'] },
@@ -250,13 +250,13 @@ export const PEOPLE: Record<string, { name: string; look: number; talk: readonly
     { lines: ['残滓でなら、何でも。', '値切るのは、生きてる客だけにしてくれ。'] },
   ] },
   widow: { name: '荷ほどきのリーゼ', look: 5, talk: [
-    { when: 'got:ring', once: 'wid1', choose: [
+    { when: 'got:ring', seek: 'ring', once: 'wid1', choose: [
       { label: '指輪を渡す', give: 'skill:keg flag:q:ring', lines: ['……この字、わたしの字じゃない。', 'いいの。売れば、薪になるから。', '火薬の詰め方なら教える。あの人が、教えてくれたの。'] },
       { label: '見つからなかったと言う', give: 'dust:30 flag:q:ring', lines: ['そう。……そうだと思った。', 'ここまでの足代。受け取って。わたし、借りは作らないの。'] },
     ], lines: ['千の剣の野から来たの？', '指輪を、見なかった？　内側に名前がある。'] },
     ...huntTalk('widow'),
     { origin: 'hunter', when: 'read:field-cross', once: 'story:field-cross', lines: ['矢羽根なら抜いて売ったよ。', '領主の猟場の連中は、羽根より抜いた場所に金を払った。'] },
-    { unless: 'q:ring', lines: ['あの人は、千の剣の野にいる。', '指輪は、内側に名前を彫らせた。……わたしの名前とは、言ってない。'] },
+    { unless: 'q:ring', seek: 'ring', lines: ['あの人は、千の剣の野にいる。', '指輪は、内側に名前を彫らせた。……わたしの名前とは、言ってない。'] },
     { lines: ['死んだ人の荷は、軽い順に売れるの。', '靴は、最後まで残る。'] },
   ] },
   tollboy: { name: '通行料係のフィン', look: 7, talk: [
@@ -275,21 +275,21 @@ export const PEOPLE: Record<string, { name: string; look: number; talk: readonly
   ] },
   sinker: { name: '沈め役のオーセ', look: 6, talk: [
     { once: 'sink0', lines: ['ここでは弔わない。沈める。', '石を抱かせて、名は呼ばない。呼ぶと、返事をするから。', 'おまえは、どこから上がってきた？'] },
-    { when: 'got:key', once: 'sink1', choose: [
+    { when: 'got:key', seek: 'key', once: 'sink1', choose: [
       { label: '鍵を渡す', give: 'skill:corpseburst flag:q:key', lines: ['沈める場所が、増える。', '骸は、軽いうちに片付けろ。中から割る手がある。'] },
       { label: '鍵を沼へ捨てる', give: 'rite:resist:5 flag:q:key', lines: ['……そうか。', '深い所に落ちたな。あそこは、もう誰も拾わない。'] },
     ], lines: ['それは水門の鍵だ。', '開ければ堤の向こうが沈む。畑だったから、もう誰もいない。', '……いないことに、なっている。'] },
     ...huntTalk('sinker'),
-    { unless: 'q:key', lines: ['水門の鍵が、番小屋にあるはずだ。', '見つけたら、よそへは言うな。'] },
+    { unless: 'q:key', seek: 'key', lines: ['水門の鍵が、番小屋にあるはずだ。', '見つけたら、よそへは言うな。'] },
     { lines: ['水は、返さない。', '浮いてきたら、それはもう別の者だ。'] },
   ] },
   eelwife: { name: '鰻売りのドルテ', look: 5, talk: [
-    { when: 'got:doll', once: 'eel1', choose: [
+    { when: 'got:doll', seek: 'doll', once: 'eel1', choose: [
       { label: '人形を渡す', give: 'skill:smoke flag:q:doll', lines: ['うちの子のじゃない。……うちの子のは、右目がない。', 'でも、もらっておく。', '煙の焚き方を教える。隠れるのは、うちの子が上手だった。'] },
       { label: '自分で持っている', give: 'heirloom flag:q:doll', lines: ['そうしな。', 'かわりにこれ。鰻の腹から出た。'] },
     ], lines: ['それ、どこで？　宿場？', '……見せて。右目は、ある？'] },
     ...huntTalk('eelwife'),
-    { unless: 'q:doll', lines: ['宿場から逃げる時、手が一つ離れた。', '人形を持ってた方の手。', '鰻、食べる？　今年のは、よく肥えてる。'] },
+    { unless: 'q:doll', seek: 'doll', lines: ['宿場から逃げる時、手が一つ離れた。', '人形を持ってた方の手。', '鰻、食べる？　今年のは、よく肥えてる。'] },
     { lines: ['鰻はよく肥える。', '何を食べてるかは、聞かない決まり。'] },
   ] },
   // ── 高地
@@ -299,21 +299,22 @@ export const PEOPLE: Record<string, { name: string; look: number; talk: readonly
   ] },
   foreman: { name: '坑頭バルド', look: 2, talk: [
     { once: 'for0', lines: ['そこで止まれ。線より中へ入るな。', '話すだけなら息は減らない。物を売るなら、置いて下がれ。', '中は十九人だ。二十人目の席は、ない。'] },
-    { when: 'got:tooth', once: 'for1', choose: [
+    { when: 'got:tooth', seek: 'tooth', once: 'for1', choose: [
       { label: '歯を渡す', give: 'skill:hammers flag:q:tooth', lines: ['坑の守りにする。……大きいな。人のじゃない、と言ってくれ。', '鎚の投げ方を教える。手を離れても、戻ってくるやり方だ。'] },
       { label: '人の骨を束ねた物だと言う', give: 'iron:25 flag:q:tooth', lines: ['……知ってる。掘ったのは、うちだ。', '鉄を持っていけ。その話は、置いていけ。'] },
     ], lines: ['その歯は、石切り場のか。'] },
     ...huntTalk('foreman'),
+    { unless: 'q:tooth', once: 'for3', seek: 'tooth', lines: ['石切り場で、でかい歯が出た。', '見つけたら、布で包んでくれ。あれを見た夜は、奥歯が痛む。'] },
     { when: 'join:miner', once: 'for2', lines: ['ヴェラは死んだ。そう決めた。', '……元気でやってるなら、死んだままでいい。分け前の話になる。'] },
     { lines: ['火は小さく。声も小さく。', '春になったら開ける。前の春にも、そう言った。'] },
   ] },
   cook: { name: '賄いのミラ', look: 5, talk: [
-    { when: 'got:lens', once: 'cook1', choose: [
+    { when: 'got:lens', seek: 'lens', once: 'cook1', choose: [
       { label: '硝子を渡す', give: 'skill:shroud flag:q:lens', lines: ['空って、こんなに遠いの。', '……もういい。返す。いや、返さない。', '寒さを着る方法、教えたげる。下の者は、みんなできる。'] },
       { label: '見せるだけにする', give: 'rite:spirit:8 flag:q:lens', lines: ['けち。', 'でも、見えた。鳥はいなかった。'] },
     ], lines: ['それ、星見の塔の硝子？　空が見えるやつ？'] },
     ...huntTalk('cook'),
-    { unless: 'q:lens', lines: ['十九人って言われたでしょ。鍋は十八人分しか作ってない。', '誰も、足りないって言わないの。', '星見の塔に、空を覗く硝子があるんだって。'] },
+    { unless: 'q:lens', seek: 'lens', lines: ['十九人って言われたでしょ。鍋は十八人分しか作ってない。', '誰も、足りないって言わないの。', '星見の塔に、空を覗く硝子があるんだって。'] },
     { lines: ['苔の汁、飲む？', '死んでても味はわかる？　……どっちの答えでも、傷つくけど。'] },
   ] },
   // ── 聖都
@@ -326,13 +327,13 @@ export const PEOPLE: Record<string, { name: string; look: number; talk: readonly
   ] },
   warder: { name: '小窓の声', look: 9, talk: [
     { once: 'ward0', lines: ['門なら閉まっている。何度も言わせるな。', '……中へ、入っている？　どこから。', 'いや、いい。答えるな。記録に残る。'] },
-    { when: 'got:seal', once: 'ward1', choose: [
+    { when: 'got:seal', seek: 'seal', once: 'ward1', choose: [
       { label: '印を返す', give: 'skill:warden flag:q:seal', lines: ['これで門を開けられる。……開けられた、だな。', '門に立たせる者の、呼び方がある。番人の業だ。', '呼んだ後のことは、知らん。'] },
       { label: '印を砕く', give: 'unique flag:q:seal', lines: ['それでいい。', '開けなかったのではなく、開けられなかったことになる。礼を置く。'] },
     ], lines: ['その印は……市門の。', '運河に捨てたはずだ。わたしが。'] },
     ...huntTalk('warder'),
     { origin: 'knight', when: 'read:city-oath', once: 'story:city-oath', lines: ['獅子をつけた兵の勘定は済んだ。', '足りなければ外で数え直せ。そう伝えろとしか聞いていない。'] },
-    { unless: 'q:seal', lines: ['門を閉じたのは決まりだ。', '開ける印は、失われた。運河のあたりで。誰の手からかは、わからない。'] },
+    { unless: 'q:seal', seek: 'seal', lines: ['門を閉じたのは決まりだ。', '開ける印は、失われた。運河のあたりで。誰の手からかは、わからない。'] },
     { lines: ['ここは安全だ。', '安全な間は、静かにしてくれ。'] },
   ] },
   nun: { name: '写本師エルケ', look: 6, talk: [

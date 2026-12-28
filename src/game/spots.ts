@@ -9,9 +9,8 @@ import { giftsOf, TROPHY } from './rewards';
 import { makeItem } from './gear';
 import { LANDS } from './places';
 import { TAINT_IDS } from './taints';
-import { PEOPLE, NOTES, type TalkLine } from './story';
-import { SKILLS } from './skills';
-import { KEEPS } from './story';
+import { PEOPLE, NOTES, KEEPS, type TalkLine } from './story';
+import { hasErrand, teach } from './keeps';
 import { hordeKind, type Horde, type HordePlan } from './hordes';
 import { dropUnique, prize } from './death';
 import { mechOf } from './mechanisms';
@@ -74,7 +73,7 @@ export function useSpot(g: Game, s: Spot): void {
     case 'trade': visitStall(g, s.data!); g.ask({ kind: 'trade', id: s.data! }); return;
     case 'taken': return;
     // 頼まれた品・名残の品。全体の印になる。
-    case 'keep': g.flags[`got:${s.data}`] = 1; g.flags[key] = 1; g.fx({ k: 'takekeep', x: s.x, y: s.y }); g.note(`「${KEEPS[s.data!] ?? s.data}」を拾った。`, 'info'); return;
+    case 'keep': g.flags[`got:${s.data}`] = 1; g.flags[key] = 1; g.fx({ k: 'takekeep', x: s.x, y: s.y }); g.note(`「${KEEPS[s.data!] ?? s.data}」を拾った。手記の「探し物」に記した。`, 'info'); return;
     default: {
       if (ONCE.has(s.kind)) g.flags[key] = 1;
       if (mechOf(g.zone.id)?.use?.(g, s) === false) {
@@ -228,6 +227,7 @@ export interface Said { name: string; lines: readonly string[]; who: string; i: 
 const allOf = (g: Game, names: string): boolean => names.split(' ').every((n) => !!g.flags[n]);
 export function talk(g: Game, id: string): Said {
   const p = PEOPLE[id], plan = g.plan;
+  if (hasErrand(id)) g.flags['spoke:' + id] = 1;
   for (let i = 0; i < p.talk.length; i++) {
     const t = p.talk[i];
     if (t.once && g.flags[`said:${t.once}`]) continue;
@@ -236,6 +236,7 @@ export function talk(g: Game, id: string): Said {
     if (t.unless && t.unless.split(' ').some((n) => g.flags[n])) continue;
     // 見張りは、前の日から大群の兆しを告げる。
     if (id === 'lookout' && plan && plan.day - g.day <= 1 && !t.once) { const k = hordeKind(plan.kind); return { name: p.name, lines: [k.sign, k.hint], who: id, i }; }
+    if (t.seek) g.flags['asked:' + t.seek] = 1;
     if (!t.choose) { if (t.once) g.flags[`said:${t.once}`] = 1; give(g, t.give); }
     return { name: p.name, lines: t.lines, who: id, i, ...(t.choose ? { choose: t.choose } : {}) };
   }
@@ -249,6 +250,7 @@ export function choose(g: Game, s: Said, k: number): readonly string[] {
   if (!affordable(g, c.give)) return ['……残滓が足りない。'];
   if (t.once) { if (g.flags[`said:${t.once}`]) return []; g.flags[`said:${t.once}`] = 1; }
   give(g, c.give);
+  if (t.seek) g.flags['answer:' + t.seek] = k + 1;
   return c.lines;
 }
 /** 人から受け取る物（story.ts の give）。 */
@@ -258,7 +260,7 @@ export function give(g: Game, what?: string): void {
   for (const w of what.split(' ')) {
     const [k, a, b] = w.split(':');
     switch (k) {
-      case 'skill': g.flags[`learn:${a}`] = 1; g.note(`技「${SKILLS[a].name}」を教わった。`, 'place'); g.fx({ k: 'learn', x: h.x, y: h.y, text: a }); break;
+      case 'skill': teach(g, a); break;
       case 'join': g.flags[`join:${a}`] = 1; g.note(`${PEOPLE[a].name}が、本拠地へ向かった。`, 'place'); break;
       case 'heirloom': g.dropItem(h.x, h.y + 8, makeItem(g.rng, { level: g.level, kind: 'ring', rank: 2, gifts: giftsOf(g.zone.id) })); break;
       case 'taint': g.taints.push(b || a || g.rng.pick(TAINT_IDS)); g.note('穢れを受け取った。鍛冶場で装備に宿せる。', 'info'); break;

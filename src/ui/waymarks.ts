@@ -3,6 +3,8 @@ import { levelFor, WORLD } from '../game/places';
 import { wayBack } from '../game/return-trip';
 import { huntClues } from '../game/leads';
 import { usablePortal } from '../game/spots';
+import { handover } from '../game/keeps';
+import { PEOPLE, KEEPS } from '../game/story';
 import { beside } from '../game/heirlooms';
 import { UNIQUES } from '../game/uniques';
 import { BASES } from '../game/gear';
@@ -19,7 +21,7 @@ function flag(): HTMLCanvasElement {
   return cv;
 }
 
-/** 発見した入口と未読の物を指して行き先を読む。地図を開いたまま歩けないので、一本だけ旗を立てておける。 */
+/** 発見した入口と探し物、未読の物を指して行き先を読む。地図を開いたまま歩けないので、一本だけ旗を立てておける。 */
 export function waymarks(g: Game, map: MapView) {
   const cv = document.createElement('canvas');
   cv.className = 'bigmap'; cv.width = cv.height = 326;
@@ -36,12 +38,17 @@ export function waymarks(g: Game, map: MapView) {
     guide.replaceChildren();
     if (!points.length) return;
     const p = map.way;
-    const name = p && ('to' in p ? WORLD[p.to].name : p.label);
-    guide.append(flag(), name ? name + '　もう一度選ぶと旗を外す' : '道・階段・未読の印を選ぶと、小地図に旗が立つ');
+    const name = p && ('to' in p ? WORLD[p.to].name : p.kind === 'npc' ? PEOPLE[p.data!].name : p.label);
+    guide.append(flag(), name ? name + '　もう一度選ぶと旗を外す' : '道・階段・未読・探し物の印を選ぶと、小地図に旗が立つ');
   }
   const next = wayBack(g)[1];
   function describe(p: MapPin['point']) {
     if (!('to' in p)) {
+      if (p.kind === 'npc') {
+        const id = handover(g, p.data!);
+        return { title: PEOPLE[p.data!].name, status: id ? KEEPS[id] : '', clues: [], quarry: false, sought: false };
+      }
+      if (p.kind === 'keep') return { title: p.label, status: '探し物', clues: [], quarry: false, sought: false };
       const t = beside[p.data!];
       const status = t ? '固有品の手掛かり　' + BASES[UNIQUES[t.id].base].name : '未読';
       return { title: p.label, status, clues: [], quarry: false, sought: false };

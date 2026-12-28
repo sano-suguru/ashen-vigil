@@ -2,6 +2,8 @@
 import { BASES, gradeOf } from '../game/gear';
 import type { Item } from '../game/types';
 import { UNIQUES } from '../game/uniques';
+import { KEEPS_ART } from './keeps-art';
+import type { Belonging } from '../world/land/belongings';
 import { NAMED } from './named-art';
 import { WEAR } from './wear-art';
 import { WEAPON } from './weapon-art';
@@ -21,6 +23,12 @@ const FAM: Record<string, string> = {};
 /** 技の系統を教える（起動時に一度。技の表は規則の側にあるので、絵の側に写しを持たない）。 */
 export function skillFamilies(list: Record<string, { fam: string }>): void { for (const id in list) FAM[id] = list[id].fam; }
 export const skillIcon = (id: string, fam?: string): string => once(`s:${id}`, () => { const p = new Brush(SKILL_SIZE); field(p, fam ?? FAM[id] ?? 'sword'); SKILL[id]?.(p); return p.url(); });
+
+export const keepIcon = (id: Belonging): string => once(`keeps:${id}`, () => {
+  const p = new Brush(ITEM_SIZE);
+  KEEPS_ART[id](p);
+  return p.url();
+});
 
 // ───── 装備
 

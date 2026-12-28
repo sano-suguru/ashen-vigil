@@ -8,7 +8,8 @@ import { NOTES, noteText } from '../game/story';
 import { ORIGINS, readInscription } from '../game/origins';
 import { beside, TRACES, traceOf, traced } from '../game/heirlooms';
 import { el, btn, img } from './dom';
-import { uniqueArt, baseIcon } from './icons';
+import { keeps, type Lead } from '../game/keeps';
+import { uniqueArt, baseIcon, keepIcon } from './icons';
 
 export const seal = (id: string): HTMLElement => el('span', 'cell rank3', img(uniqueArt(id), 'art'));
 const level = (g: Game, id: string): string =>
@@ -32,6 +33,13 @@ export function inscription(g: Game, key: string): HTMLElement {
 function rumor(place: string, id: string, note: string): HTMLElement {
   return el('div', 'relic finding', el('span', 'cell', img(baseIcon(UNIQUES[id].base), 'art')),
     el('div', 'nm', el('span', '', WORLD[place].name), el('span', 'small', `「${NOTES[note].title}」を探す　${BASES[UNIQUES[id].base].name}の手掛かり`)));
+}
+
+function finding(q: Lead) {
+  const place = q.place && [WORLD[q.place].name, q.near].filter(Boolean).join('・');
+  const location = [q.person, place].filter(Boolean).join('　');
+  return el('div', 'relic finding', el('span', 'cell', img(keepIcon(q.id), 'art')), el('div', 'nm',
+    el('span', 'gold', q.name), location ? el('span', 'small gold', location) : null, el('span', 'small', q.text)));
 }
 
 export function journal(g: Game, box: HTMLElement): void {
@@ -103,15 +111,27 @@ export function journal(g: Game, box: HTMLElement): void {
       }
     }
   }
-  type Tab = 'hints' | 'found' | 'contents';
+  const matters = keeps(g), open = matters.filter(m => m.state !== 'closed').length;
+  type Tab = 'keeps' | 'hints' | 'found' | 'contents';
   function draw(tab: Tab): void {
     const tabFor = (id: Tab, label: string) => btn(label, () => draw(id), tab === id ? 'sel' : '');
     tabs.replaceChildren(tabFor('hints', `手掛かり ${learn.length + lost.length}`),
       tabFor('found', `固有装備 ${g.found.size}/${UNIQUE_IDS.length}`), tabFor('contents', `目次 ${read.length}`));
+    if (matters.length) tabs.append(tabFor('keeps', open ? `探し物 ${open}` : '探し物'));
     list.replaceChildren();
     list.scrollTop = 0;
     if (tab === 'contents') { contents(''); return; }
     filters.replaceChildren();
+    if (tab === 'keeps') {
+      const group = (state: Lead['state'], heading: string) => {
+        const items = matters.filter(q => q.state === state);
+        if (items.length) list.append(el('h3', '', heading), ...items.map(finding));
+      };
+      group('held', '手元にある品');
+      group('seek', '行方を聞いた品');
+      group('closed', '話を済ませた品');
+      return;
+    }
     if (tab === 'found') {
       list.append(...[...g.found].reverse().map(line));
       if (!g.found.size) list.append(el('p', 'small', '主を討つと、最初の一度はその主ゆかりの品が手に入る。'));
@@ -122,5 +142,7 @@ export function journal(g: Game, box: HTMLElement): void {
     if (!learn.length && !lost.length) list.append(el('h3', '', '名のある品'), el('p', 'small', '書き置きのそばに持ち主の痕跡が残ることがある。形が分かれば鍛冶場で作れる。'));
     list.append(el('p', 'small', '野で拾う品には専用の力のほかに細工が一つ付く。土地の名が残る品は、その地で探すと見つけやすい。'));
   }
-  draw(!learn.length && !lost.length && g.found.size ? 'found' : 'hints');
+  if (learn.length || lost.length) draw('hints');
+  else if (open) draw('keeps');
+  else draw(g.found.size ? 'found' : 'hints');
 }
