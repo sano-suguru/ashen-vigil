@@ -50,6 +50,7 @@ export const spoils: Record<string, readonly string[]> = {
   wraith: ['double', 'molt', 'ferry', 'echo'], hanged: ['snatch', 'hook', 'harpoon', 'mourner'],
   beetle: ['quarry', 'anchored', 'spines', 'rubble'], armor: ['bank', 'toss', 'stake', 'giant'],
   werewolf: ['bite', 'razor', 'pursuit'], banner: ['cross', 'drummer', 'exchange', 'bellrope'],
+  eel: ['conduit', 'snatch', 'relay', 'slip'],
   worm: ['fork', 'contagion', 'slip', 'quake'], crow: ['relay', 'hound', 'salvo', 'javelin'],
   horse: ['pursuit', 'butt', 'batter', 'wallop'], dog: ['hook', 'cleave', 'tripwire'],
 };

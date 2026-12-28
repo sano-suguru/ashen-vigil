@@ -319,6 +319,11 @@ export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, nigh
       if (!o.all && !(t.dur - t.t < 0.28 && o.hidden(t))) continue;
     }
     if (t.glare) continue;
+    if (t.by==='eel' && t.omen==='water' && t.shape==='line') {
+      if (t.w<20) drawCrossing(t,ctx,e,cam,sc);
+      else drawCurrent(t,ctx,e,cam,sc);
+      continue;
+    }
     if (t.transit) { drawStarTrack(t,ctx,e,cam,sc); continue; }
     if (t.fuel === 'wax') {
       drawTallow(t,ctx,e,cam,sc);
@@ -683,4 +688,30 @@ function cellKey(step: number, inside: boolean): Cel | null {
     }
     return s;
   });
+}
+
+// 濡れた泥では水しぶきだけだと攻撃の向きが消える。白い背から泡の縁を伝い、先で枝分かれする。
+function drawCurrent(t: Tell, ctx: Scene, e: Emission, cam: Camera, sc: number): void {
+  const dir=turnOf(t.dir+cam.angle,32), u=Math.cos(t.dir), v=Math.sin(t.dir);
+  const ahead=t.t/t.dur, arc=cel(`gal:${dir}`,()=>{
+    const s=new Sheet(dir*Math.PI/16,14,4);
+    s.line([-9,2,0],[1,-1,0],0x10201e,0,4);
+    s.line([0,-1,0],[9,1,0],0x10201e,0,4);
+    s.line([-9,2,1],[1,-1,1],0x92c0ad,0.55,2);
+    s.line([0,-1,1],[9,1,1],0x95b6a9,0.43,2);
+    s.line([0,-1,2],[3,-4,3],0xbed7ca,0.75,1);
+    s.put([1,-1,1],0xffefc5,0.82,2,1);
+    s.put([-6,4,0],0x98baae,0.75,2,1);
+    return s;
+  });
+  if (!arc) return;
+  for (const side of [-1,0,1]) {
+    const off=(t.w-2)*side;
+    for(let d=side?11:8+t.t*133%34;d<t.r;d+=side?22:34) {
+      if (!side && d/t.r>ahead*1.25) break;
+      const p=cam.toScreen(t.x+u*d-v*off,t.y+v*d+u*off);
+      const bright=side && d>t.r*ahead;
+      put(ctx,e,arc,p.x,p.y,cam.zoom,sc,bright?0.7:0.97,bright?0.31:0.77);
+    }
+  }
 }

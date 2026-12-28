@@ -1,5 +1,6 @@
 import type { Rng } from '../core/rng';
 import { GIANTS, footfall, stride, tread } from './giants';
+import { followEel } from './eel';
 import { answer } from './champions';
 import { awaken } from './awaken';
 import { pushed } from './weapon-tech';
@@ -33,7 +34,7 @@ export function makeFoe(g: Game, kind: string, x: number, y: number, level: numb
   f.poise = f.poiseMax;
   if (rank === 2) {
     // 「石の耳削ぎの…」のように修飾を重ねず、獣や遺された道具に人名を付けない。
-    const beast = ['rat', 'hand', 'leech', 'stilt', 'kite', 'boglight', 'organ', 'dog', 'crow', 'worm', 'beetle', 'bell', 'horse', 'tree'];
+    const beast = ['rat', 'hand', 'leech', 'stilt', 'kite', 'boglight', 'organ', 'dog', 'crow', 'worm', 'eel', 'beetle', 'bell', 'horse', 'tree'];
     const name = beast.includes(kind) ? def.name : rng.pick(NAMES);
     f.name = kind === 'cart' ? '最後の荷車' : kind === 'armor' ? '首のない近衛' : name;
   }
@@ -244,7 +245,10 @@ export function updateFoes(g: Game, dt: number): void {
     f.heading = far && sees ? Math.atan2(dy, dx) : f.moveDir;
   }
   separate(g, dt);
-  for (const f of g.foes) if (f.boss && f.rank === 3 && f.state !== 'dead' && f.state !== 'sleep') tether(g, f, dt);
+  for (const f of g.foes) {
+    if (f.boss && f.rank === 3 && f.state !== 'dead' && f.state !== 'sleep') tether(g,f,dt);
+    if (f.kind==='eel') followEel(g,f);
+  }
 }
 /** 主が自分の間の外へ追って出る限り。癒えて戻る所（560）より内に置く。 */
 const TETHER = 460;

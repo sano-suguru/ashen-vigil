@@ -12,6 +12,8 @@ export type Mats = Record<Mat, number>;
 
 /** 一打の中身。 */
 export interface Hit {
+  /** 頭を外れた一打の接点。攻撃単位で写し、貫通した矢に残さない。 */
+  impact?: { x:number; y:number };
   /** ひと振りで生じる複数の刃、飛び道具、設置した罠が共有する。最初に当たった一撃だけが使う。 */
   firstHit?: { ember: boolean; blood: number };
   /** 土地の罠。武具で発動・増幅しない。 */
@@ -172,6 +174,7 @@ export interface Hero {
 }
 
 export interface Foe {
+  spine?: import('./eel').Vertebra[];
   id: number;
   kind: string;
   x: number;
@@ -257,7 +260,7 @@ export interface Foe {
 }
 
 /** 骸。描画と、骸を使う技が読む。 */
-export interface Body { id: number; raised?: boolean; kind: string; x: number; y: number; t: number; rank: number; used: boolean; heading: number; dir: number; scale: number; tint: number }
+export interface Body { spine?: Foe['spine']; id: number; raised?: boolean; kind: string; x: number; y: number; t: number; rank: number; used: boolean; heading: number; dir: number; scale: number; tint: number }
 /** まわりを巡る灯。 */
 export interface Orbit {
   watch?: { ready: boolean; target?: { x: number; y: number } };

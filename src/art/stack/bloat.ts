@@ -27,8 +27,8 @@ MATS[SPOT] = { r: rp(0x4f5a49, 0.15, 0.3) };
 MATS[EYE] = { r: R(0xcdc68e, 0xcdc68e, 0xcdc68e, 0xcdc68e), flat: 0xcdc68e, glow: true };
 MATS[SOCKET] = { r: R(0x2a1a14, 0x2a1a14, 0x2a1a14, 0x2a1a14), flat: 0x2a1a14 };
 
-export type BlPose = 'walk' | 'attack' | 'spew' | 'guard' | 'stagger' | 'down' | 'emerge';
-export const BL_POSES: [BlPose, number][] = [['walk', 4], ['attack', 3], ['spew', 4], ['guard', 1], ['stagger', 2], ['down', 1], ['emerge', 6]];
+export type BlPose = 'flail' | 'walk' | 'attack' | 'spew' | 'guard' | 'stagger' | 'down' | 'emerge';
+export const BL_POSES: [BlPose, number][] = [['walk', 4], ['attack', 3], ['spew', 4], ['flail', 7], ['guard', 1], ['stagger', 2], ['down', 1], ['emerge', 6]];
 
 interface Rig { crouch: number; lean: number; stride: [number, number]; pulse: number; sick?: boolean; handR: V3; handL: V3 }
 
@@ -46,6 +46,16 @@ function rigOf(pose: BlPose, f: number): Rig {
       if (f === 1) { r.crouch = 1; r.lean = 0.24; r.stride = [2.2, -1.8]; r.pulse = 1; r.handR = [-3.0, 8.4, 11]; r.handL = [3.0, 8.4, 11]; }
       if (f === 2) { r.lean = 0.1; r.handR = [-3.6, 7.6, 14]; r.handL = [3.6, 7.4, 14]; }
       break;
+    case 'flail': {
+      // 水底の石を引きずり、縄を束ね、足を踏み換えて腹の重みで振る。
+      r.crouch = [2.2,1.4,0.5,0,0.6,0.3,1.2][f];
+      r.lean = [0.31,0.14,-0.08,-0.32,-0.2,-0.26,0.07][f];
+      const lead=[-2,-2,1,2,-2,2,-1][f];
+      r.stride=[lead,-lead];
+      const h=[4,8,12,15,15,16,10][f], w=[5,5,7,7,7,8,6][f];
+      r.handR=[-2,w-0.5,h]; r.handL=[1,w,h+0.5];
+      break;
+    }
     case 'spew':
       // 腹を脇から締めて反り返り、噴き出す瞬間に両腕を背後へ逃がす。
       r.sick=true; r.crouch=[1.1,0,0.5,1.8][f]; r.lean=[0.12,-0.42,0.35,0.48][f];

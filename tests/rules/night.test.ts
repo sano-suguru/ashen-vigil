@@ -1,8 +1,10 @@
 import { expect, test } from 'vitest';
+import { marshErrand } from '../../src/game/night/marsh';
 import { fieldErrand } from '../../src/game/night/field';
 import { Errand } from '../../src/game/night/errand';
-import { kill, stagger } from '../../src/game/combat';
+import { hitFoe, kill, stagger } from '../../src/game/combat';
 import { familyOf } from '../../src/game/gear';
+import { FOES } from '../../src/game/foes';
 import { HUNTS } from '../../src/game/hunts';
 import { VIRTUES, compatible, virtuesFor } from '../../src/game/properties';
 import { arena, foe, run } from '../helpers/game';
@@ -23,6 +25,7 @@ test('夜の依頼を果たすと地図に挙げた細工の片方が必ず入�
       if (f.traits.includes('unquiet')) {
         expect(g.drops.filter(d=>d.item)).toHaveLength(0);
         run(g,103);
+        expect(g.foes.find(v=>v!==f && v.hunt===q.id)?.poiseMax).toBe(f.poiseMax);
         const second=g.foes.find(v=>v.hunt===q.id && v.hp>0)!;
         expect(second).toBeDefined();
         kill(g,second,{dmg:1,type:'cut'},0);
@@ -49,7 +52,7 @@ function night(id: string, dx = 142) {
   f.tgt = g.hero; f.think = 0;
   g.errands.set(id,new Errand(task,{x:f.x,y:f.y},f,[]));
   const s = g.errands.get(id)!;
-  s.rule = fieldErrand(g,s);
+  s.rule = fieldErrand(g,s) ?? marshErrand(g,s);
   return {g, f, s, h:g.hero};
 }
 
@@ -133,4 +136,95 @@ test('秤の傾きが決まってから崩しても、皿と予兆、これか�
   expect(g.tells).toHaveLength(0);
   run(g,72);
   expect(h.hp).toBe(g.stats.hp);
+});
+
+test('重石は縄の内側を巻き込まず、一周で一度だけ当たる。振り始めに足場を崩すと男の方が倒れる',()=>{
+  for(const action of ['stay','close','push']){
+    const {g,f,h,s}=night('floater',92);
+    run(g,39);
+    expect(g.tells.some(t=>t.foe===f.id&&t.shape==='ring')).toBe(true);
+    if (action==='close') h.x=f.x-33;
+    if (action==='push') f.vy=292;
+    run(g,48);
+    expect(f.state==='stagger').toBe(action==='push');
+    if (action!=='push') expect(s.props.some(p=>p.kind==='sinker'&&p.lift>5)).toBe(true);
+    run(g,91);
+    const hits=g.takeFx().filter(e=>e.k==='hurt');
+    expect(hits,action).toHaveLength(action==='stay'?1:0);
+    expect(h.hp<g.stats.hp,action).toBe(action==='stay');
+  }
+});
+
+test('鐘に足音で返事をすると、その名の死者が一人起きる。足を止めて斬ることはできる',()=>{
+  for(const walking of [false,true]){
+    const {g,h,f,s}=night('caller');
+    run(g,62);
+    expect(s.props).toHaveLength(3);
+    expect(s.props.filter(p=>p.frame)).toHaveLength(1);
+    run(g,45,walking?{my:1}:{attack:true});
+    expect(f.state==='stagger').toBe(!walking);
+    expect(s.props).toHaveLength(2);
+    const y=h.y;
+    run(g,46,{mx:1});
+    const dead=g.foes.find(q=>q!==f);
+    expect(!!dead).toBe(walking);
+    if(dead) {
+      expect(dead.name).toBe('渡し守ネス');
+      expect(dead.noLoot).toBe(true);
+      expect(Math.abs(dead.y-y)).toBeLessThan(32);
+      expect(h.hp).toBe(g.stats.hp);
+    }
+  }
+});
+
+test('人狼が四つ足で追うのは遠吠えの前の足跡。曲がった所もたどるが、吠えた後に動いた先へは向き直らない',()=>{
+  for(const side of [false,true]){
+    const {g,h,f,s}=night('doghusband',133);
+    run(g,18);
+    run(g,29,{my:1});
+    run(g,29,{mx:-1});
+    run(g,20);
+    const trail=s.props.filter(p=>p.kind==='scent');
+    expect(trail.length).toBeGreaterThanOrEqual(5);
+    expect(trail.every(p=>p.frame===1)).toBe(true);
+    const end=trail[trail.length-1];
+    run(g,35,side?{my:1}:{});
+    let near=Infinity;
+    for(let i=0;i<74;i++){
+      run(g,1);
+      near=Math.min(near,Math.hypot(f.x-trail[2].x,f.y-trail[2].y));
+    }
+    expect(near).toBeLessThan(11);
+    expect(h.hp<g.stats.hp).toBe(!side);
+    expect(Math.hypot(end.x-f.x,end.y-f.y)).toBeLessThan(18);
+    expect(s.props.every(p=>p.kind!=='scent'||!p.opacity)).toBe(true);
+  }
+});
+
+test('森の墓地では三枚の札を使い切ると、鐘を打ってもそれ以上の死者は起きない',()=>{
+  const {g,h,f,s}=night('caller');
+  h.ghost=999; h.moving=true;
+  const named=s.rule!;
+  for(let i=0;i<3;i++){
+    expect(named.when?.(g,f)).toBe(true);
+    for(const _ of named.run(g,f)) s.tick(g,1/60);
+    expect(g.foes).toHaveLength(i+2);
+    expect(s.props).toHaveLength(2-i);
+  }
+  expect(new Set(g.foes.slice(1).map(q=>q.name)).size).toBe(3);
+  expect(named.when?.(g,f)).toBe(false);
+  expect(f.traits).not.toContain('calling');
+  for(let i=0;i<4;i++) for(const _ of FOES.bell.moves[0].run(g,f)) s.tick(g,1/60);
+  expect(g.foes).toHaveLength(4);
+});
+
+test('人狼は鼻を伏せた時だけ軽い打撃に踏ん張る。重い一打、遠吠え中の反撃、鎧の破壊では崩れる',()=>{
+  for(const mode of ['light','heavy','bark','open']){
+    const {g,f,h}=night('doghusband',133);
+    run(g,mode==='bark'?102:31);
+    expect(f.pose).toBe(mode==='bark'?'howl':'scent');
+    if(mode==='open') f.cds.shatter=2;
+    hitFoe(g,f,{dmg:1,type:'blunt',poise:f.poiseMax*(mode==='heavy'?2.45:1.1)},h.x,h.y);
+    expect(f.state==='stagger',mode).toBe(mode!=='light');
+  }
 });

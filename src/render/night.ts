@@ -1,4 +1,5 @@
 // 夜の頼みで、依頼人が見たもの。夜空へ上げる目印と、足を置く地面の物は別に描く。
+import { eelBack } from '../art/stack/eel';
 import type { StageProp } from '../game/night/errand';
 import { cel, dith, GLOW, Sheet, turnOf, type P3 } from './cels';
 
@@ -90,6 +91,54 @@ export function nightCel(p:StageProp,angle:number) {
         break;
       }
       case 'pannier': load(s,f); break;
+      case 'scent': {
+        // 踵と靴底。獣の足跡と取り違えないよう、足裏に泥の溝を残す。
+        const base=f?0xb3543c:0x6c5342;
+        s.line([-6,0,0],[-3,0,0],0x1b1615,6);
+        s.line([-6,0,0],[-3,0,0],base,4);
+        s.line([-1,0,0],[5,0,0],ink,7,5);
+        s.line([0,0,0],[5,0,0],base,5,3);
+        for (const x of [-5,0,3]) s.line([x,1,0],[x+1,-1,0],GLOW+(f?0xed8550:0xc5aa75),1);
+        break;
+      }
+      case 'collar': {
+        for(let i=0;i<29;i++){
+          const a=1.4+i*0.17;
+          const u=Math.cos(a)*12,v=Math.sin(a)*9;
+          s.put([u,v,1],0x42231b,0.24,4,5);
+          s.put([u,v,3],i%4?0x985335:0xb5905b,0.39,3,1);
+        }
+        s.put([8,-2,1],0xffcf63,f?0.93:0.38,7,5);
+        s.put([8,-2,1],ink,0,5,3);
+        s.put([8,-2,1],0xb49a75,0.4,1,5);
+        s.rim(ink);
+        break;
+      }
+      case 'nametag': {
+        s.put([0,0,4],ink,0,7,12);
+        s.put([0,0,4],f?0xffeed0:0x9d7553,f?0.94:0.23,5,10);
+        s.put([0,0,9],0x332624,0,2,1);
+        for (let i=1;i<8;i+=2) s.put([0,0,i],f?0x965b35:0x513a30,0,i===3?1:3,1);
+        if(f) {
+          s.put([0,0,7],0xfffae3,1,4,1);
+          s.put([0,0,0],0xffefc8,1,3,2);
+        }
+        break;
+      }
+      case 'sinker': {
+        // 扁平な石に二重に縄を掛ける。濡れた上側の稜が夜もわずかに見える。
+        for (let i=0;i<=10;i++) {
+          const w=10-Math.max(0,i-6)*1.1;
+          s.line([-w+1,0,i],[w-1,0,i],i===10?0x9a9d92:i>5?0x62646a:0x39353a,5,4);
+          s.put([-w+3,0,i],i===10?0xc3b997:0x78756e,f?0.44:0.16,3,2);
+          for (const side of [-1,1]) s.put([side*4,0,i],i%2?0x583b2a:0xad8054,0.33,2,3);
+        }
+        s.line([-5,0,11],[5,0,11],GLOW+0xa8b7b3,2,1);
+        s.put([0,0,12],0xc4aa77,0.3,5,4);
+        s.put([0,0,12],ink,0,3,2);
+        s.rim(ink);
+        break;
+      }
       case 'pan': pan(s,f); break;
       case 'beam': scale(s,f); break;
       case 'weight': {
@@ -108,6 +157,23 @@ export function nightCel(p:StageProp,angle:number) {
       case 'wreath': wreath(s,f); break;
       case 'veil': s.put([0,0,0],f===1?0xffe5b2:0xcdaea6,0.8,3); break;
     }
+    return s;
+  });
+}
+
+export function eelCel(r: number, angle: number, live: boolean, down: boolean, tail: boolean) {
+  const size=Math.max(3, Math.min(8,Math.round(r))), d=turnOf(angle,16);
+  return cel(`eel:${size}:${d}:${+live}:${+down}:${+tail}`,()=>{
+    const s=new Sheet(d*tau/16,16,23,10);
+    s.model(eelBack(size,live,down,tail),[0,0,0],0,0,1,0x263b3b);
+    return s;
+  });
+}
+
+export function knotCel() {
+  return cel('nt:knot',()=>{
+    const s=new Sheet(0,3,2);
+    s.put([0,0,0],0xf2ca8a,0.71,2,1);
     return s;
   });
 }

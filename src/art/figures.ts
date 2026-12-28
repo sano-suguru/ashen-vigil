@@ -21,6 +21,7 @@ import { dog, DG_POSES } from './stack/dog';
 import { crow, CR_POSES } from './stack/crow';
 import { cart, CT_POSES } from './stack/cart';
 import { bell, BE_POSES } from './stack/bell';
+import { eelHead, EEL_POSES } from './stack/eel';
 import { wormHead, WM_POSES } from './stack/worm';
 import { tree, TR_POSES } from './stack/tree';
 import { beetle, BT_POSES } from './stack/beetle';
@@ -202,6 +203,7 @@ export const UNDEAD: Readonly<Record<UndeadKind, UndeadDef>> = {
   crow: { poses: CR_POSES, model: (p, f) => crow(p as never, f) },
   cart: { poses: CT_POSES, model: (p, f) => cart(p as never, f) },
   bell: { poses: BE_POSES, model: (p, f) => bell(p as never, f) },
+  eel: { poses: EEL_POSES, model: (p, f) => eelHead(p as never, f) },
   worm: { poses: WM_POSES, model: (p, f) => wormHead(p as never, f) },
   tree: { poses: TR_POSES, model: (p, f) => tree(p as never, f) },
   beetle: { poses: BT_POSES, model: (p, f) => beetle(p as never, f) },

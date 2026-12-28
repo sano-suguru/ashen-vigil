@@ -4,6 +4,7 @@ import { HUNTS, type Hunt } from './hunts';
 import { makeFoe } from './foe-ai';
 import { DUSK } from './clock';
 import { Errand } from './night/errand';
+import { marshErrand } from './night/marsh';
 import { fieldErrand } from './night/field';
 import { hypot } from '../core/math';
 
@@ -27,7 +28,7 @@ export function tickHunts(g: Game): void {
       return f;
     });
     const scene = new Errand(h, m, actors[0], actors.slice(1));
-    scene.rule = fieldErrand(g,scene);
+    scene.rule = fieldErrand(g,scene) ?? marshErrand(g,scene);
     g.errands.set(h.id,scene);
   }
 }

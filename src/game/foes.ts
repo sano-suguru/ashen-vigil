@@ -1,5 +1,6 @@
 // 敵の種類。姿（src/art/stack）の数だけ違う動きを持たせ、どの一打にも予兆を出す（設計書「戦い」）。
 // 動きは generator で書く。yield した秒だけ待ち、よろめきや死で途中から捨てられる。
+import { mudEel } from './eel';
 import { greatFoes } from './giants';
 import { wildFoes } from './wild';
 import type { Game } from './game';
@@ -188,8 +189,9 @@ export const FOES: Record<string, FoeDef> = {
     { id: 'charge', min: 60, max: 190, cd: 5, run: (g, f) => charge(g, f, { wind: 0.9, dist: 200, speed: 270, pose: 'brace', rec: 1.1, heavy: true, w: 14, walls: 5 }) },
   ] },
   bell: { name: '鳴る鐘', hp: 86, dmg: 13, speed: 30, r: 10, poise: 70, weak: { blunt: 0.4, cut: -0.4, pierce: -0.4 }, near: 150, ai: 'support', sound: 'metal', xp: 2, moves: [
-    { id: 'toll', min: 0, max: 260, cd: 4, *run(g, f) { pose(f, 'attack', 1.5, 0.9); g.tell(f, circle(f.x, f.y, 96), 0.9); yield 0.9; g.fx({ k: 'bell', x: f.x, y: f.y, r: 96 }); foeStrike(g, f, circle(f.x, f.y, 96), dmgOf(f), 'blunt', { slow: 1.4, push: 60 }); if (g.inBattle(f, 260) < 10) for (let i = 0; i < 2; i++) g.rise('zombie', f.x + g.rng.range(-70, 70), f.y + g.rng.range(-70, 70), f.level, f); yield 0.8; } },
+    { id: 'toll', min: 0, max: 260, cd: 4, *run(g, f) { pose(f, 'attack', 1.5, 0.9); g.tell(f, circle(f.x, f.y, 96), 0.9); yield 0.9; g.fx({ k: 'bell', x: f.x, y: f.y, r: 96 }); foeStrike(g, f, circle(f.x, f.y, 96), dmgOf(f), 'blunt', { slow: 1.4, push: 60 }); if (f.hunt !== 'caller' && g.inBattle(f, 260) < 10) for (let i = 0; i < 2; i++) g.rise('zombie', f.x + g.rng.range(-70, 70), f.y + g.rng.range(-70, 70), f.level, f); yield 0.8; } },
   ] },
+  eel: mudEel(),
   worm: { name: '墓蟲', hp: 60, dmg: 16, speed: 90, r: 9, poise: 30, weak: { cut: 0.3, fire: 0.2 }, near: 0, ai: 'melee', sound: 'flesh', xp: 1.5, moves: [
     { id: 'burrow', min: 0, max: 400, cd: 1.6, *run(g, f) { pose(f, 'down', 0.4); yield 0.35; f.hidden = true; for (let t = 0; t < 1.6; t += 1 / 30) { const q = g.targetOf(f), a = Math.atan2(q.y - f.y, q.x - f.x), d = hypot(q.x - f.x, q.y - f.y); if (d < 14) break; const nx = f.x + Math.cos(a) * 4.6, ny = f.y + Math.sin(a) * 4.6; if (g.zone.free(nx, ny)) { f.x = nx; f.y = ny; } if (Math.round(t * 30) % 4 === 0) g.fx({ k: 'dirt', x: f.x, y: f.y }); yield 1 / 30; } g.tell(f, circle(f.x, f.y, 34), 0.6); yield 0.6; f.hidden = false; pose(f, 'attack', 0.5, 0.1); foeStrike(g, f, circle(f.x, f.y, 34), dmgOf(f), 'pierce', { push: 200, heavy: true }); g.fx({ k: 'thud', x: f.x, y: f.y, r: 34 }); yield 1.5; } },
   ] },

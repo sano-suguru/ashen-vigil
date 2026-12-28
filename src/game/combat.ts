@@ -1,3 +1,4 @@
+import { flank, sideHit } from './eel';
 import { GIANTS, jointHit, openJoint } from './giants';
 import { virtueOnHurt } from './virtues';
 import { wornHurt } from './accessories';
@@ -45,10 +46,11 @@ interface Aim { max?: number; seen?: Set<number>; los?: boolean; from?: { x: num
 /** 重なる複数の範囲も、一打と同じ遮蔽・高さ・巨体の判定で当たる相手を決める。 */
 export function strikeTargets(g: Game, s: Shape, hit: Hit, o: Aim = {}): Foe[] {
   const out: Foe[] = [], fx = o.from?.x ?? s.x, fy = o.from?.y ?? s.y;
-  for (const f of g.foesNear(s.x, s.y, s.r + 40)) {
-    if (f.state === 'dead' || f.hidden || o.seen?.has(f.id) || !inShape(s, f.x, f.y, f.r) && !jointHit(f, s, fx, fy)) continue;
+  for (const f of g.inReach(s.x, s.y, s.r + 40)) {
+    if (f.state === 'dead' || f.hidden || o.seen?.has(f.id)) continue;
     if (hit.ground && f.z > 12 || hit.solid && FOES[f.kind].sound === 'ghost') continue;
-    if (o.los !== false && !g.zone.sees(fx, fy, f.x, f.y)) continue;
+    const head = (inShape(s, f.x, f.y, f.r) || jointHit(f,s,fx,fy)) && (o.los===false || g.zone.sees(fx,fy,f.x,f.y));
+    if (!head && !(f.spine && flank(g,f,s,fx,fy))) continue;
     out.push(f);
   }
   if (o.max !== undefined && out.length > o.max) { out.sort((a, b) => hypot(a.x - s.x, a.y - s.y) - hypot(b.x - s.x, b.y - s.y)); out.length = o.max; }
@@ -58,7 +60,11 @@ export function strikeTargets(g: Game, s: Shape, hit: Hit, o: Aim = {}): Foe[] {
 /** 主人公の側の一打。当たった敵を返す。 */
 export function strike(g: Game, s: Shape, hit: Hit, o: Aim = {}): Foe[] {
   const out = strikeTargets(g, s, hit, o), fx = o.from?.x ?? s.x, fy = o.from?.y ?? s.y;
-  for (const f of out) { o.seen?.add(f.id); hitFoe(g, f, !hit.far && jointHit(f, s, fx, fy) ? openJoint(g, f, hit) : hit, fx, fy); }
+  for (const f of out) {
+    o.seen?.add(f.id);
+    const part = f.spine && (!inShape(s,f.x,f.y,f.r) || !g.zone.sees(fx,fy,f.x,f.y)) && flank(g,f,s,fx,fy);
+    hitFoe(g, f, part ? sideHit(g,f,hit,part) : !hit.far && jointHit(f, s, fx, fy) ? openJoint(g, f, hit) : hit, fx, fy);
+  }
   if (!hit.hazard) g.landHit(s, hit);
   g.breakPots(s);
   return out;
@@ -108,7 +114,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   f.hitDir = dir;
   if (!h.quiet) { f.hitT = 0.16; f.stop = Math.max(f.stop, h.stop ?? 0); }
   const big = dmg > f.max * 0.25 || crit;
-  if (!h.quiet) g.fx({ k: 'hit', x: f.x, y: f.y, z: 14 * f.scale, a: dir, n: dmg, type: h.type, r: big ? 1 : 0, id: f.id, text: f.kind });
+  if (!h.quiet) g.fx({ k: 'hit', x: h.impact?.x ?? f.x, y: h.impact?.y ?? f.y, z: (h.impact ? 6 : 14) * f.scale, a: dir, n: dmg, type: h.type, r: big ? 1 : 0, id: f.id, text: f.kind });
   if (f.bait && !h.hazard) f.cds.bait = 0;
   if (f.state === 'sleep') g.wake(f);
   const resist = GIANTS[f.kind] ? 0.32 : f.rank === 3 ? 0.12 : f.rank === 2 ? 0.35 : f.rank === 1 ? 0.6 : 1;
@@ -135,7 +141,9 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (h.mark) f.mark = Math.max(f.mark, h.mark);
   // 強い者は、崩れている間は体勢を削られず、立ち直ってからもしばらく踏みとどまる。続けて打つだけで、技を一つも出せないまま終わらせない。
   if (f.hp > 0 && f.immune <= 0 && !((f.rank >= 2 || GIANTS[f.kind]) && (f.state === 'stagger' || (f.cds.steady ?? 0) > 0))) {
-    f.poise -= (h.poise ?? 0) * (h.hazard ? 1 : 1 + st.poiseDmg / 100);
+    // 四つ足で地面に踏ん張っている間は軽い連打に耐える。吠えて頭を上げたら同じ強さで崩せる。
+    const brace = f.pose === 'scent' && !(f.cds.shatter > 0);
+    f.poise -= (h.poise ?? 0) * (h.hazard ? 1 : 1 + st.poiseDmg / 100) * (brace ? 0.46 : 1);
     if (f.poise <= 0) stagger(g, f);
   }
   if (h.leech || (st.leech > 0 && !h.far)) drain(g, h, wound);

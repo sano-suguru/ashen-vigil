@@ -53,7 +53,7 @@ export type SfxName =
   | 'buckler'
   | 'ricochet'
   | 'drizzle' | 'orbit_chime'
-  | 'windlass' | 'clawbar' | 'well_hook' | 'pan_drop' | 'lamp_wick' | 'swarm' | 'millstone'
+  | 'windlass' | 'clawbar' | 'well_hook' | 'pan_drop' | 'lamp_wick' | 'current' | 'arc_flash' | 'eel_snap' | 'swarm' | 'millstone'
   | 'mirror_crack' | 'lid' | 'coin_edge'
   | 'pendulum' | 'verdict' | 'bell_fall' | 'tempered'
   | 'coopers_hoop' | 'quench' | 'quench_vat' | 'bow_wave' | 'backwash' | 'bellows' | 'filter' | 'sucker' | 'blood_pull'
@@ -1362,6 +1362,32 @@ export class AudioEngine {
         this.tone(v, { type: 'sine', f0: 418 * r, f1: 398 * r, dur: 0.36, gain: 0.31, attack: 0.004 });
         this.tone(v, { type: 'sine', f0: 1108 * r, f1: 796 * r, dur: 0.186, gain: 0.19, attack: 0.004 });
         this.clang(v, 0.036, 1439 * r, 0.28, 0.093);
+        break;
+      }
+      case 'eel_snap': {
+        const v=this.voice(bus,o,rv(0.17),lp);
+        this.noise(v,{type:'bandpass',f0:1821,f1:792,q:0.68,dur:0.084,gain:0.95,attack:0.002});
+        this.tone(v,{type:'triangle',f0:371*r,f1:132*r,dur:0.12,gain:0.4,attack:0.005});
+        this.noise(v,{type:'lowpass',start:0.027,f0:2488,f1:175,q:0.8,dur:0.175,gain:1.18,attack:0.008});
+        break;
+      }
+      case 'current': {
+        const v=this.voice(bus,o,rv(0.17),lp);
+        for (let i=0;i<9;i++) {
+          const start=0.24*i-0.012*i*i;
+          this.noise(v,{type:'bandpass',start,f0:840+i*140,f1:483+i*117,q:2.5,dur:0.055,gain:0.83,attack:0.002});
+          this.tone(v,{type:'sine',start,f0:953*r,f1:(337+i*7)*r,dur:0.024,attack:0.004,gain:0.16});
+        }
+        this.tone(v,{type:'triangle',f0:61*r,f1:166*r,dur:1.42,attack:0.29,gain:0.27});
+        break;
+      }
+      case 'arc_flash': {
+        const v=this.voice(bus,o,rv(0.33),lp);
+        this.tone(v,{type:'sine',f0:316*r,f1:62*r,dur:0.28,attack:0.002,gain:0.45});
+        for (const start of [0,0.039,0.134]) {
+          this.noise(v,{type:'highpass',start,f0:2212,f1:4650,q:0.85,dur:0.046,gain:0.48,attack:0.003});
+          this.noise(v,{type:'bandpass',start,f0:1800,f1:144,q:1.5,dur:0.34,gain:1.12,attack:0.012});
+        }
         break;
       }
       case 'pan_drop': {

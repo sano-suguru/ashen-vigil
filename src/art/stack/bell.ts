@@ -22,14 +22,14 @@ MATS[SLIT] = { r: [0x0e0a08, 0x0e0a08, 0x0e0a08, 0x0e0a08], flat: 0x0e0a08 };
 MATS[BONE] = { r: rp(0xa59c82, 0.3, 0.38) };
 MATS[GLOW] = { r: [0xd8eec0, 0xd8eec0, 0xd8eec0, 0xd8eec0], flat: 0xb8d0a0, glow: true }; // 緑がかった鈍い照り
 
-export type BePose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
-export const BE_POSES: [BePose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
+export type BePose = 'rollcall' | 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
+export const BE_POSES: [BePose, number][] = [['walk', 4], ['attack', 3], ['rollcall', 9], ['guard', 1], ['stagger', 2], ['down', 1]];
 
 const cache = new Map<string, Model>();
 export function bell(pose: BePose, f: number, r = 1): Model {
   const key = `${pose}:${f}:${r}`;
   let m = cache.get(key);
-  if (!m) { m = pose === 'down' ? fallen(r) : build(pose === 'attack' ? [-0.28, 0, 0.28][f] : 0, r); cache.set(key, m); }
+  if (!m) { m = pose === 'down' ? fallen(r) : build(pose==='rollcall' ? [0,0.18,0.27,0.37,0.36,0.19,-0.13,-0.24,-0.09][f] : pose === 'attack' ? [-0.28, 0, 0.28][f] : 0, r); cache.set(key, m); }
   return m;
 }
 

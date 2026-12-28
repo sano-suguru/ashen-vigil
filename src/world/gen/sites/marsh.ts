@@ -94,7 +94,7 @@ export const MARSH: SiteDef = {
     b.spot('npc', { x: st.x + 128, y: st.y + 20 }, '話す', { data: 'eelwife', r: 28 });
     b.spot('npc', { x: st.x - 130, y: st.y + 84 }, '話す', { id: 'nils', data: 'nils', r: 30, unless: 'join:ferry' });
     // 水門：鍵のかかったままの番小屋。
-    b.face('farm', 2, { x: sl.x, y: sl.y - 50 }, 1.57, { ruin: 0.4 }); b.pack('sluice', ['bloated*2', 'zombie*4'], { k0: 0.3 }); b.pack('sluice', ['stilt*2'], { k0: 0.4, rank: 1 }); b.chest('sluice', 2);
+    b.face('farm', 2, { x: sl.x, y: sl.y - 50 }, 1.57, { ruin: 0.4 }); b.pack('sluice', ['eel', 'bloated', 'zombie*4'], { k0: 0.3 }); b.pack('sluice', ['stilt*2'], { k0: 0.4, rank: 1 }); b.chest('sluice', 2);
     b.spot('keep', { x: sl.x + 60, y: sl.y + 30 }, '鍵を拾う', { id: 'key', data: 'key', look: ['relic', 3, 0] });
     b.pack('flat', ['zombie*6'], { k0: 0.1 }); b.pack('flat', ['bloated', 'crow*3'], { k0: 0.4 }); b.pack('flat', ['stilt*2', 'leech*3'], { k0: 0.5, rank: 2 }); b.chest('flat', 1); b.packOn('flat', 'toinn', 0.5, ['bloated', 'hanged*3']);
     b.pack('drowned', ['zombie*5', 'hanged*2'], { k0: 0.3 }); b.pack('drowned', ['boglight*3'], { k0: 0.5 }); b.chest('drowned', 2); b.houses(b.stage('drowned'), 3, 170, { kind: 'burnthouse', v: () => rng.int(0, 2), a0: 0.2 });
@@ -121,7 +121,7 @@ export const ABBEY: SiteDef = {
     const { rng } = b, ct = b.stage('court'), dm = b.stage('dorm'), nv = b.stage('nave'), lk = b.stage('locks');
     wetEdge(b, ['in', 'jetty', 'garth', 'locks', 'scriptorium'], 11);
     b.post(b.off('in', b.dir('in', 'jetty') + 1.1, 80)); b.note(b.off('jetty', b.dir('jetty', 'court') + 0.8, 120), 'abbey-rule', ['noticeboard', 0, 0]);
-    b.pack('jetty', ['zombie*3', 'hanged*2'], { k0: 0.2 }); b.pots('jetty', 6); b.packOn('jetty', 'court', 0.6, ['worm', 'leech*4']);
+    b.pack('jetty', ['zombie*3', 'hanged*2'], { k0: 0.2 }); b.pots('jetty', 6); b.packOn('jetty', 'court', 0.6, ['eel', 'leech*4']);
     b.face('landmark', 0, { x: ct.x, y: ct.y - 90 }, 1.57); b.put('fountain', 0, ct.x, ct.y + 100, 0);
     b.pack('court', ['zombie*3', 'stilt'], { k0: 0.4 }); b.pack('court', ['bell', 'wraith*2'], { k0: 0.5 }); b.pack('court', ['hanged*2', 'boglight*2'], { k0: 0.5, rank: 1 }); b.chest('court', 1);
     // 三つの鐘。鳴らす順は、写字室の銘に残っている。

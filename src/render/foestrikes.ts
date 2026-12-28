@@ -71,6 +71,30 @@ export const FOE_STRIKES: Record<string, Strike> = {
   waxline: { n: 7, fps: 14, turn: 64, reach: (r) => r + 10, up: 34, ahead: 16, light: [[214, 200, 235], 0.1],
     ground(s, _f, r) { const m = Math.round(r / 13); for (let i = 0; i < m; i++) { const x = 10 + ((i + 0.5) / m) * (r - 10); if (rand(i, 11) < 0.2) continue; s.stroke([{ p: [x - 6 - 5 * rand(i, 12), (rand(i, 3) - 0.5) * 12, 0], w: 1.6 }, { p: [x, (rand(i, 4) - 0.5) * 12, 0], w: 5 + 7 * rand(i, 5) }, { p: [x + 5 + 5 * rand(i, 13), (rand(i, 6) - 0.5) * 12, 0], w: 1.6 }], (_t, e) => (e > 0.76 ? 0x17131a : e > 0.5 ? TALLOW[3] : TALLOW[2])); } },
     air(s, f, r) { const m = Math.round(r / 12), c = s.c; along(s, m, (i) => { const x = 12 + ((i + 0.5) / m) * (r - 12), t = f - (i / m) * 0.9; if (t < 0) return; const y = (rand(i, 7) - 0.5) * 13, h = (9 + 15 * rand(i, 8)) * at4(Math.floor(t), [0.75, 1.05, 1, 0.8, 0.55, 0.35]); gush(s, x, y, h, 4 + 2.4 * rand(i, 9), (rand(i, 10) - 0.5) * 7 + c * 2, i); if (t < 3 && i % 3 === 0) s.tongue([x, y, h], 7 - t * 1.6, 4.4, GUTTER, rand(i, f)); if (t > 1 && i % 4 === 1) s.puff([x, y, h + 4 + t * 3], 4 + t * 0.7, SMOKE, 0.7 - t * 0.1, i); }); } },
+  // 水を伝う。向かい合う二筋の間に、最初の一瞬だけ芯が通り、両岸の泡が一拍遅れて弾ける。
+  discharge: { n:5,fps:24,turn:64,reach:r=>r+12,up:20,down:6,ahead:20,
+    air(s,f,r) {
+      const n=Math.max(1,Math.ceil(r/12));
+      let p:P3=[0,0,8];
+      for (let i=1;i<=n;i++) {
+        const d=r*i/n, y=12*(rand(i,f,42)-0.5), h=2+rand(i,f)*4;
+        const end:P3=[d,y,h];
+        if (f<2 || f<4 && rand(i,f,19)>0.64) {
+          s.line(p,end,0x162935,0,4);
+          s.line(p,end,f===0?0xe5f4da:0x8bbcbb,0.84,f===0?2:1);
+        }
+        if (i%2===f%2) {
+          const side=i%4<2?1:-1, tip:P3=[d,side*(16+rand(i,f)*6),2];
+          const fork:P3=[d-10,side*12,h];
+          if(f<3){s.line(p,fork,0x74aab2,0.54,1);s.line(fork,tip,0xb9ddce,0.78,1);}
+          if(f>=1) {
+            s.put([d,tip[1],f*1.6],f===4?MURK[1]:MURK[0],0.72,2,1);
+            s.put([d+2,tip[1]+1,3],MURK[2],0.3,3,2);
+          }
+        }
+        p=end;
+      }
+    } },
   // 薙ぐ光：煮えた蝋の流れ。煤の縁が付き、下へ垂れ続ける
   waxray: { n: 3, fps: 20, turn: 64, reach: (r) => r + 6, up: 24, down: 4, ahead: 20,
     air(s, f, r) {

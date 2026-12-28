@@ -12,6 +12,7 @@ import { virtueDodged, virtueFlask } from './virtues';
 import { WINGS, WING_CUT } from '../world/gen/sites/wing';
 import type { Errand } from './night/errand';
 import { tickHunts, huntDown } from './hunting';
+import { flank, sideHit } from './eel';
 import { GIANTS, jointHit, openJoint, standingRoom } from './giants';
 import { Rng } from '../core/rng';
 import { STEP } from '../core/ticks';
@@ -166,6 +167,7 @@ export class Game {
   private queue: { t: number; f: () => void }[] = [];
   private spans: { t: number; f: () => void }[] = [];
   private ids = 1;
+  private spined = false;
   private readonly bins: Foe[][] = Array.from({ length: BW * BH }, () => []);
   private used: number[] = [];
   /** 使える物・道・話せる相手のうち、いちばん近い物。 */
@@ -500,17 +502,19 @@ export class Game {
         if (s.hit.basic || this.mech?.blow || this.company?.rule?.blow) this.landHit(circle(s.x, s.y, s.r), s.hit, s);
       }
       if (!stopped && s.team === 'hero') {
-        for (const f of this.foesNear(s.x, s.y, s.r + 30)) {
+        for (const f of this.inReach(s.x, s.y, s.r + 30)) {
           if (f.state === 'dead' || f.hidden || s.seen.has(f.id)) continue;
           if (s.hit.ground && f.z > 12 || s.hit.solid && FOES[f.kind].sound === 'ghost') continue;
           if (s.quarry && s.quarry !== f.id && s.z > f.z + (GIANTS[f.kind]?.height ?? (16 + f.r))) continue;
           const weak = GIANTS[f.kind] && jointHit(f, circle(s.x, s.y, s.r), px, py);
-          if (!weak && hypot(f.x - s.x, f.y - s.y) > f.r + s.r) continue;
+          const far = hypot(f.x-s.x,f.y-s.y) > f.r+s.r;
+          const part = far && f.spine && flank(this,f,circle(s.x,s.y,s.r),px,py);
+          if (!weak && far && !part) continue;
           s.seen.add(f.id);
           const power = (s.returning && s.back ? 0.5 : 1) * (s.hops ? 0.75 ** s.hops : 1);
           const hit = power !== 1 ? { ...s.hit, dmg: s.hit.dmg * power } : s.hit;
           if (s.look === 'arrow' || s.look === 'greatarrow') hit.bowshot = Math.atan2(s.vy, s.vx);
-          const landed = hitFoe(this, f, weak ? openJoint(this, f, hit) : hit, px, py);
+          const landed = hitFoe(this, f, weak ? openJoint(this, f, hit) : part ? sideHit(this,f,hit,part) : hit, px, py);
           if (landed && f.hp>0 && this.company?.rule?.shot && this.company.group.includes(f)) this.company.rule.shot(this,f,s);
           if (s.drill) s.hit.push = Math.min(420, (s.hit.push ?? 0) + 65);
           if (s.split) fracture(this, s, Math.atan2(s.vy, s.vx), f.id);
@@ -617,11 +621,17 @@ export class Game {
     const { bins, used } = this;
     for (let i = 0; i < used.length; i++) bins[used[i]].length = 0;
     used.length = 0;
+    this.spined = false;
     for (const f of this.foes) {
+      if (f.kind==='eel') this.spined=true;
       const k = Math.max(0, Math.min(BW - 1, (f.x / BIN) | 0)) + Math.max(0, Math.min(BH - 1, (f.y / BIN) | 0)) * BW;
       if (!bins[k].length) used.push(k);
       bins[k].push(f);
     }
+  }
+  /** 長い背がある時だけ、頭が遠い相手も一打の候補に加える。索敵には尾を含めない。 */
+  inReach(x:number,y:number,r:number): Foe[] {
+    return this.foesNear(x,y,this.spined?r+125:r);
   }
   foesNear(x: number, y: number, r: number): Foe[] {
     const out: Foe[] = [], { bins } = this, R = r + 36; // 最大の半径と、一更新の間に動いた分のゆとり
@@ -919,6 +929,7 @@ export class Game {
   wake(f: Foe): void { wakePack(this, f); }
   stopScript(f: Foe): void {
     if (f.hunt) this.errands.get(f.hunt)?.rule?.interrupt?.();
+    if (f.spine) f.cds.live=0;
     if (f.carving) delete f.carving;
     f.script = null; f.wait = 0; f.guard = 0; f.hidden = false; f.immune = Math.min(f.immune, 0.05);
     if (f.kind !== 'crow' && f.kind !== 'boglight' && f.kind !== 'kite') f.z = 0;

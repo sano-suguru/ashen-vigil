@@ -33,7 +33,8 @@ import { shieldFacing } from '../game/shield';
 import { bierCel, mirrorCel, coinCel } from './retinue-art';
 import { ironCel, ironRing } from './iron-art';
 import { leech, rollingKeg, sieve } from './alchemy-art';
-import { nightCel } from './night';
+import type { Vertebra } from '../game/eel';
+import { eelCel, nightCel, knotCel } from './night';
 import { trackCel } from './tracks';
 import { millCel, skepCel, hookCel, sandCel, tideCel, mastiffCel, shoeCel } from './keepsakes';
 import { bandRadius } from '../game/hearth';
@@ -110,7 +111,7 @@ export interface View {
 }
 
 /** 得物を持たず、蹄・牙・枝・車輪で打つ者。刃の光を出さない。 */
-const BARE = new Set(['horse', 'dog', 'cart', 'beetle', 'tree', 'rootheart', 'root', 'bell', 'crow', 'worm', 'werewolf']);
+const BARE = new Set(['eel', 'horse', 'dog', 'cart', 'beetle', 'tree', 'rootheart', 'root', 'bell', 'crow', 'worm', 'werewolf']);
 /** 地下の闇の色。壁の材（zone.ts の WALL_*）の照り返しで決まる。どこも同じ紺だと、どの地下か分からない。0 は材を決めていない地下。 */
 const CAVE_AIR: readonly RGB[] = [[0.15, 0.16, 0.22], [0.2, 0.165, 0.14], [0.13, 0.18, 0.16], [0.16, 0.175, 0.205], [0.185, 0.18, 0.185], [0.21, 0.16, 0.15], [0.21, 0.145, 0.14], [0.19, 0.18, 0.155]];
 export class Renderer {
@@ -416,12 +417,13 @@ export class Renderer {
         this.mark = 'person';
       } });
     }
-    for (const b of g.bodies) if (inView(view, b.x, b.y, 60)) {
-      const slide = b.rank !== 3 && !GIANTS[b.kind] && b.t < 0.22 ? (1 - b.t / 0.22) ** 2 * 13 : 0, x = b.x - Math.cos(b.dir) * slide, y = b.y - Math.sin(b.dir) * slide;
+    for (const b of g.bodies) if (inView(view, b.x, b.y, b.spine ? 135 : 60)) {
+      if (b.spine) this.backbone(out,b.spine,false,true);
+      const slide = !b.spine && b.rank !== 3 && !GIANTS[b.kind] && b.t < 0.22 ? (1 - b.t / 0.22) ** 2 * 13 : 0, x = b.x - Math.cos(b.dir) * slide, y = b.y - Math.sin(b.dir) * slide;
       out.push({ key: cam.flatY(x, y) - 6, draw: () => { const s = bodyShown(g, b, cam.angle); this.mark = 'plain'; this.sprite(s.sp, x, y, 0, 1, b.t < 0.05 ? 0.9 : 0, s.scale); this.mark = 'person'; } });
     }
     for (const d of g.drops) if (inView(view, d.x, d.y, 40)) out.push({ key: cam.flatY(d.x, d.y), draw: () => this.drop(d, v.time) });
-    for (const f of g.foes) if (f.state !== 'dead' && inView(view, f.x, f.y, 90)) this.pushFoe(g, out, f, v.time);
+    for (const f of g.foes) if (f.state !== 'dead' && inView(view, f.x, f.y, f.spine ? 135 : 90)) this.pushFoe(g, out, f, v.time);
     for (const {foe:f, opacity} of g.departures) if (inView(view,f.x,f.y,64))
       this.pushFigure(out,f,()=>foeShown(g,f,cam.angle,v.time),f.x,f.y,0,null,0,opacity,false,0,'dead');
     for (const a of g.allies) if (inView(view, a.x, a.y, 60)) this.pushFigure(out, a, () => allyShown(g, a, cam.angle, v.time), a.x, a.y, 0, XRAY_ALLY, 0, a.kind === 'decoy' ? 0.55 : a.kind === 'shade' ? 0.9 : 1);
@@ -430,7 +432,7 @@ export class Renderer {
         // 長い紐を一枚絵にすると途中で主人公の頭を横切る。束の奥行きに沿って振り分ける。
         const r=p.tie, z=p.height ?? 1;
         const hue:Color=p.kind==='veil' ? [216,202,180] : p.frame===2 ? [226,163,85] : [130,89,59];
-        const n=Math.ceil(Math.hypot(r.x-p.x,r.y-p.y)/14);
+        const n=Math.ceil(Math.hypot(r.x-p.x,r.y-p.y)/(p.kind==='sinker'?9:14));
         let x=p.x,y=p.y,w=p.lift;
         for(let i=1;i<=n;i++) {
           const a=x,b=y,c=w,t=i/n;
@@ -439,6 +441,7 @@ export class Renderer {
           out.push({key:cam.flatY((a+u)/2,(b+v)/2)-2, draw:()=>{
             this.stick(a,b,c,u,v,j,[24,16,17],p.opacity*0.75,2.4);
             this.stick(a,b,c,u,v,j,hue,p.opacity*0.92);
+            if (p.kind==='sinker' && p.frame) this.stamp(knotCel(),u,v,j,p.frame===2?0.94:0.55);
           }});
         }
       }
@@ -560,8 +563,21 @@ export class Renderer {
     }
   }
 
+  private backbone(out: Item[], joints: Vertebra[], live: boolean, down: boolean, rise = 1): void {
+    const { cam } = this;
+    for (let i=joints.length-1; i>=0; i--) {
+      const p=joints[i], k=down ? -10 : -3, hot=live && i>=3 && i<=5;
+      if (rise<(i+1)/(joints.length+1)) continue;
+      out.push({ key:cam.flatY(p.x,p.y)+k, draw:()=>{
+        if (!down) this.blob(p.x,p.y,p.r+1,0.33);
+        this.stamp(eelCel(p.r,cam.angle+p.a,hot,down,i===joints.length-1),p.x,p.y,down?0:p.lift);
+      } });
+    }
+  }
+
   private pushFoe(g: Game, out: Item[], f: Foe, time: number): void {
     const { cam } = this;
+    if (f.spine && !f.hidden) this.backbone(out,f.spine,f.cds.live>0,false,f.state==='rise'?f.poseT/f.poseDur:1);
     if (f.hidden) { out.push({ key: cam.flatY(f.x, f.y) - 4, draw: () => { const s = Math.sin(time * 12 + f.id); this.disc(f.x + s * 2, f.y, 11 + s, [70, 56, 42], 0.55); this.disc(f.x - s * 2, f.y - 2, 7, [96, 78, 58], 0.6); } }); if (Math.random() < 0.3) this.fx.on({ k: 'dirt', x: f.x, y: f.y }, g); return; }
     const kick = f.hitT > 0 ? f.hitT * (GIANTS[f.kind] ? 6 : 16) : 0, x = f.x + Math.cos(f.hitDir) * kick, y = f.y + Math.sin(f.hitDir) * kick;
     const bob = f.kind === 'wraith' || f.boss === 'lampkeeper' || f.boss === 'stargazer' || f.boss === 'fallenstar' || f.boss === 'nurse' ? 3 + Math.sin(time * 2.6 + f.id) * 2 : 0;

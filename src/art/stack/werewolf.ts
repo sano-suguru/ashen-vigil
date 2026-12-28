@@ -5,9 +5,9 @@
 // 左右から爪を振って噛み付く。遠くからは腕を後ろに引いて沈んでから跳ぶ。遠吠えは喉を反らす。
 import { Model, Part, hsh, laid, ramp, type Mat, type V3 } from './kit';
 
-export type WwPose = 'walk' | 'attack' | 'return' | 'bite' | 'crouch' | 'pounce' | 'howl' | 'guard' | 'stagger' | 'down';
+export type WwPose = 'scent' | 'run' | 'walk' | 'attack' | 'return' | 'bite' | 'crouch' | 'pounce' | 'howl' | 'guard' | 'stagger' | 'down';
 export const WW_POSES: [WwPose, number][] = [
-  ['walk', 4], ['attack', 4], ['return', 4], ['bite', 4], ['crouch', 2], ['pounce', 5], ['howl', 4],
+  ['scent',6], ['run',6], ['walk', 4], ['attack', 4], ['return', 4], ['bite', 4], ['crouch', 2], ['pounce', 5], ['howl', 4],
   ['guard', 1], ['stagger', 2], ['down', 1],
 ];
 
@@ -44,6 +44,20 @@ function rigOf(pose: WwPose, f: number): Rig {
     feet: [[-3, 0.5, 0.6], [3, 0.5, 0.6]], knee: [3.2, 3.2], hands: [[-5.6, 6.5, 10], [5.6, 6.5, 10]], mouth: 0, tail: 0,
   };
   switch (pose) {
+    case 'scent': {
+      // 前脚をついて鼻先を地面すれすれに下ろし、最後の一息だけ獲物の方へ首を上げる。
+      const low=[0.3,0.79,1,0.91,1,0.79][f], side=[0,0.4,1,0.15,-1,0][f];
+      return { ...base,hip:[0,-4,15-3*low],chest:[0,6,24-11*low],
+        head:[side*3.8,10,27-18*low],snout:[side*0.26,1,-0.62*low],
+        feet:[[-4,-6,0.6],[4,-1,0.6]],knee:[4,5],hands:[[-7,10,9-8*low],[7,7,9-8*low]],tail:1 };
+    }
+    case 'run': {
+      // 首輪を外した犬は四つ脚に戻る。前脚を突き、後脚を腹の下へ駆り込み、背を伸ばして跳ねる。
+      const x=[-8,-3,2,4,0,-7][f], y=[15,11,7,5,10,16][f];
+      const arm=[1,1,1.6,4,9,6][f], leg=[7,4,1,1,1,4][f], up=[2,-1,-3,-1,1,4][f];
+      return { ...base,hip:[0,-5,12+up],chest:[0,6,15+up],head:[0,12,16+up],snout:[0,1,-0.19],mouth:1,
+        feet:[[-3,x-2,leg],[3,x,leg]],hands:[[-5.8,y-3,arm],[5.8,y,arm]],tail:1 };
+    }
     case 'walk': {
       const s = [1, 0, -1, 0][f] * 4.2, up = [0, 1.6, 0, 1.6][f], bob = f % 2 ? -0.5 : 0;
       return {
