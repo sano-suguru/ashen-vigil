@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import type { Hit, Foe, BuildKind, Mat, Mats, Structure } from './types';
 import { pressed } from './hordes';
-import { BUILDS, BOLT_ARC, BOLT_REACH, MAX_BUILD_LEVEL, upgradeCost } from './builds';
+import { BUILDS, BOLT_ARC, BOLT_REACH, MAX_BUILD_LEVEL, upgradeCost, fitted } from './builds';
 import { boltLane } from './shot-path';
 import { footprint, eachFootCell, roundOf, WALK_THROUGH } from './footprint';
 import { circle, strike, hitFoe } from './combat';
@@ -169,7 +169,7 @@ const inside = (b: Structure, f: Foe, r: number) => hypot(f.x - b.x, f.y - b.y) 
 const fixture = (b: Structure, hit: Hit): Hit => ({ ...hit, facility: b.kind, station: station(b), hazard: true, far: true });
 
 function spikes(g: Game, b: Structure) {
-  const net = !!g.flags['salvage:marsh'];
+  const net = fitted(g, 'spikes');
   const list = g.foesNear(b.x, b.y, 52).filter(f => awake(f) && inside(b, f, 24) && !airborne(f) && FOES[f.kind].sound !== 'ghost' && !(f.cds.puncture > 0));
   if (!list.length || !spend(g, b)) return;
   const base = trapPower(g, b.level);
@@ -208,7 +208,7 @@ function oil(g: Game, b: Structure) {
     g.patch('fire', x, y, 38, 3, flame, 0.5);
     g.fx({ k: 'blast', x, y, r: 46, type: 'fire' });
   });
-  if (heat && g.flags['salvage:high']) {
+  if (heat && fitted(g, 'firepot')) {
     const n = Math.max(1, Math.ceil(hypot(b.x - x, b.y - y) / 35));
     for (let j = 0; j < n; j++) {
       const u = j / n;
@@ -237,7 +237,7 @@ function sight(g: Game, b: Structure, high: boolean) {
     } else {
       // 太矢は盾と列。実際にその射線で当たる相手を三体まで数える。
       v += (f.r > 18 ? 3.8 : 0) + (f.guard > 0 ? 2.4 : 0) + (f.rank === 3 ? 2 : f.rank * 0.44);
-      if (f.cds.spotted > 0 && g.flags['salvage:field']) v += 3.1;
+      if (f.cds.spotted > 0 && fitted(g, 'ballista')) v += 3.1;
       if (v + 3 * 1.32 <= score) continue;
       let n = 0;
       for (const q of list) {
@@ -272,7 +272,7 @@ function shoot(g: Game, b: Structure, dt: number, high: boolean) {
   if (high && !f || !spend(g, b)) return;
   b.cd = high ? 0.99 : 1.96;
   const speed = high ? 519 : 683, power = trapPower(g, b.level);
-  const braced = !high && !!g.flags['salvage:field'] && !!f && f.cds.spotted > 0;
+  const braced = !high && fitted(g, 'ballista') && !!f && f.cds.spotted > 0;
   const hit = high ? fixture(b, { dmg: power * 0.71, type: 'pierce', slow: 1.2, poise: 8, mark: 2.4 }) :
     fixture(b, { dmg: power * 2.08, type: 'pierce', push: braced ? 338 : 155, poise: braced ? 82 : 49, bypass: true, stop: 3, pin: braced, ground: true, solid: true });
   g.shoot({ team: 'hero', x: b.x, y: b.y, z: high ? 91 : 13, vx: Math.cos(a.dir) * speed, vy: Math.sin(a.dir) * speed,
@@ -294,7 +294,7 @@ function consecrate(g: Game, b: Structure) {
 /** 聖灯に吊った弔鐘。ひと跳びで複数の灯を鳴らせない。 */
 export function ringShelter(g: Game) {
   const h = g.hero;
-  if (!g.horde || !g.flags['salvage:city'] || h.cds.purged > 0) return;
+  if (!g.horde || !fitted(g, 'holylamp') || h.cds.purged > 0) return;
   const lamp = g.structsNear(h.x, h.y, 126).filter(b => b.kind === 'holylamp' && b.hp > 0 && !jammed(g, b) && !(b.echo && b.echo > 0) && hypot(b.x - h.x, b.y - h.y) <= 123)
     .sort((a, b) => hypot(a.x - h.x, a.y - h.y) - hypot(b.x - h.x, b.y - h.y))[0];
   if (!lamp) return;

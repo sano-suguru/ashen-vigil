@@ -4,6 +4,8 @@ import { addStruct, build, cannotBuild, moveStructure, ringShelter, scrap, upgra
 import { startHorde } from '../../src/game/hordes';
 import { FIRE_MAX } from '../../src/game/kindling';
 import { hitFoe } from '../../src/game/combat';
+import { fixturePose } from '../../src/render/fixtures';
+import { buildModel } from '../../src/art/models';
 import { bankPath, boltLane } from '../../src/game/shot-path';
 import { crossWall, rebound } from '../../src/game/ballistics';
 import type { Game } from '../../src/game/game';
@@ -386,4 +388,50 @@ test('狙った敵と同じ欄を使う新手が来ても、古い予兆や矢�
   const d=foe(g,'archer',47);
   expect(g.foeById(d.id)).toBe(d);
   expect(g.foeById(undefined)).toBeUndefined();
+});
+
+test.each([
+  ['ballista', 'field'], ['spikes', 'marsh'], ['firepot', 'high'], ['holylamp', 'city'],
+] as const)('%s の部材は設置済みの物と建築前の見本の両方に付き、形も変わる', (k, land) => {
+  const g = yard(false), b = place(g, k, 40, 80);
+  const old = fixturePose(g, k, b);
+  expect(fixturePose(g, k)).toBe(old);
+  g.flags['salvage:' + land] = 1;
+  const next = fixturePose(g, k, b);
+  expect(fixturePose(g, k)).toBe(next);
+  const outline = (v: number) => buildModel(k, v).vox.map(n => n ? 1 : 0);
+  const before = outline(old), after = outline(next);
+  expect(after.some((n, i) => n !== before[i])).toBe(true);
+});
+
+test('弩の弦が引き絞られ、巻き上げの完了と同時に太矢が離れる', () => {
+  const g = yard();
+  dummy(g, 'zombie', 240, 0);
+  const b = place(g, 'ballista', 70, 0);
+  g.flags['salvage:field'] = 1;
+  const look = () => fixturePose(g, 'ballista', b);
+  expect(look()).toBe(1);
+  run(g, 12);
+  expect(look()).toBe(3);
+  run(g, 15);
+  expect(look()).toBe(5); expect(g.shots.length).toBe(0);
+  run(g, 5);
+  expect(look()).toBe(7); expect(g.shots.filter(s => s.look === 'greatarrow')).toHaveLength(1);
+  run(g, 25);
+  expect(look()).toBe(1);
+});
+
+test('標的の確認だけで網や投げ腕は動かない。実際に踏ませると網だけが上がる', () => {
+  const g = yard();
+  const b = place(g, 'spikes', 50, 0), pot = place(g, 'firepot', -110, 0);
+  g.flags['salvage:high'] = g.flags['salvage:marsh'] = 1;
+  dummy(g, 'zombie', 270, 0);
+  run(g, 4);
+  const poses = () => [fixturePose(g, 'spikes', b), fixturePose(g, 'firepot', pot)];
+  expect(poses()).toEqual([1,1]);
+  const f = dummy(g, 'rat', 48, 0);
+  run(g, 14);
+  expect(poses()).toEqual([2,1]); expect(f.root).toBeGreaterThan(0);
+  run(g, 17);
+  expect(poses()).toEqual([1,1]);
 });

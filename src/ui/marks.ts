@@ -73,8 +73,40 @@ const BUILD: Record<string, Draw> = {
   tower(p) { for (const s of [-1, 1]) p.rod(12 + s * 5, 12, 12 + s * 7.4, 23, 2.4, C.wood); p.rod(7, 15, 17.6, 21, 1.7, C.wood); p.rod(17, 15, 6.4, 21, 1.7, C.wood); for (const x of [5.6, 16.4]) box(p, x, 6, x + 2, 11, C.wood); box(p, 3.4, 10.4, 20.6, 14, C.wood, 1.3); p.solid([[1.6, 7.6], [12, 0.6], [22.4, 7.6]], S, { r: 2.6, base: 1.7 }); },
   grave(p) { grave(p, K, 12, 7.6); p.blob([[1, 23, 1], [3, 20], [12, 18.6], [21, 20], [23, 23, 1]], C.earth, { r: 2, base: 1.7 }); },
 };
+// 建築の札でも部材そのものを描き、色だけで取り付けを知らせない。
+const WITH_PART: Record<string, Draw> = {
+  ballista(p) {
+    BUILD.ballista(p);
+    for (const x of [5.5, 18.5]) {
+      p.rod(x, 4.8, x, 12.2, 4, C.gold);
+      for (const y of [5, 11.3]) p.rod(x-2, y, x+2, y, 1.4, IRON);
+    }
+  },
+  spikes(p) {
+    BUILD.spikes(p);
+    for (const y of [10,16]) for (const x of [3,9,15]) {
+      p.rod(x,y,x+6,y+6,1.5,C.teal,{ink:false});
+      p.rod(x,y+6,x+6,y,1.5,C.teal,{ink:false});
+    }
+    p.dots([[3,10],[21,10],[9,16],[15,16],[21,22],[3,22]],C.bone[1]);
+  },
+  firepot(p) {
+    flame(p, K, 13, 15, 8, 0.06);
+    p.solid([[2,13],[22,13],[22,22],[2,22]], C.wood);
+    for (const i of [0,1,2]) {
+      const y = 14.5 + 3*i;
+      for (const x of [3,9,15]) p.rod(x,y,x+5,y,2.2,C.flame,{base:3,k:0,ink:false});
+    }
+    p.orb(12,19,4,DARK,3); p.rod(9,20,15,20,1.7,C.flame,{base:1});
+  },
+  holylamp(p) {
+    BUILD.holylamp(p);
+    bell(p, K, 16, 6, 0.08, C.gold);
+  },
+};
 const cache = new Map<string, string>();
 const paint = (k: string, f: Draw | undefined, small = false): string => { const at = small ? `${k}'` : k; let u = cache.get(at); if (u) return u; const p = new Brush(SIZE); f?.(p); u = (small ? p.half() : p).url(); cache.set(at, u); return u; };
 export const talentIcon = (id: string): string => paint(`t:${id}`, TALENT[id]);
-export const buildIcon = (id: string): string => paint(`b:${id}`, BUILD[id]);
+export const buildIcon = (id: string, fitted = false): string => fitted && WITH_PART[id]
+  ? paint(`part:${id}`, WITH_PART[id]) : paint(`b:${id}`, BUILD[id]);
 export const MARKED = { builds: Object.keys(BUILD), talents: Object.keys(TALENT) };

@@ -19,7 +19,7 @@ import { buildIcon, talentIcon } from './marks';
 import { TAINTS } from '../game/taints';
 import { UNIQUES } from '../game/uniques';
 import { bind, commission, commissions, forge, forgeCost, orders, temper, temperCost, buy, purse, wares, unbind, uniqueCost } from '../game/craft';
-import { BUILDS, BUILD_KINDS, MAX_BUILD_LEVEL, upgradeCost } from '../game/builds';
+import { BUILDS, BUILD_KINDS, MAX_BUILD_LEVEL, upgradeCost, SALVAGE, fitted } from '../game/builds';
 import { canSave } from '../game/save';
 import { afford, repairAll, repairCost, upgrade } from '../game/base';
 import { comingCompany, hordeKind, nextRoads, roadsTo, pressed } from '../game/hordes';
@@ -49,13 +49,6 @@ import { affinity, faced } from '../game/matchup';
 import { costRow, itemCard, itemIcon, skillFacts, skillNote, skillText, weakness } from './describe';
 import { MapView, mark, nightPin } from './map';
 import { ACTIONS, keyName, resetKeys, saveSettings, type Action, type Settings } from '../settings';
-
-const SALVAGE: Partial<Record<BuildKind, [string, string, string, string]>> = {
-  ballista: ['field', '古戦場', 'ねじり紐', '自分が攻撃を当てた敵に太矢を放つと、壁に縫い止める。'],
-  spikes: ['marsh', '沼の渡し場', '漁網', '小さな敵の足を絡め取る。押し込むと長く留める。'],
-  firepot: ['high', '灰の荒野', '耐火煉瓦', '自分が火を当てた敵まで油に火が走る。'],
-  holylamp: ['city', '市内の葬列', '青銅の舌', '近くで回避すると鐘が鳴り、敵の弾を消す。'],
-};
 
 export interface UiHost {
   settings: Settings;
@@ -911,12 +904,12 @@ export class Ui {
     const pick = (kind: BuildKind) => { delete b.moving; b.kind = kind; };
     // 素材がなくても、何に効くかと、どこへ部材を探しに行けるかは読める。
     const palette = el('div', 'pal', ...BUILD_KINDS.map((q, i) =>
-      btn([img(buildIcon(q), 'mark'), i < 10 ? el('span', 'kbd', String((i + 1) % 10)) : null, el('span', 'small', BUILDS[q].name)],
+      btn([img(buildIcon(q, fitted(g, q)), 'mark'), i < 10 ? el('span', 'kbd', String((i + 1) % 10)) : null, el('span', 'small', BUILDS[q].name)],
         () => pick(q), q === b.kind ? 'sel' : afford(g.store, BUILDS[q].cost) ? '' : 'short')));
     const info = el('div', 'inf', el('div', '', el('b', 'gold', m ? `移設　${d.name}　レベル ${m.level}` : d.name), `　${d.desc}`));
     const part = SALVAGE[sel];
     const power = COST[sel as keyof typeof COST];
-    const from = part && g.flags[`salvage:${part[0]}`];
+    const from = fitted(g, sel);
     if (power) info.append(el('div', 'small', `守り火 ${power}　`, part
       ? from ? el('span', 'gold', `${part[2]}　${part[3]}`) : `${part[1]}で${part[2]}を探すと強化できる。`
       : '通常攻撃や技を当てると、すべての仕掛けに火が戻る。'));

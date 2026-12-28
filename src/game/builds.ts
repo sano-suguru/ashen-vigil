@@ -5,6 +5,18 @@ import type { BuildKind, Mats } from './types';
 export const BOLT_ARC = Math.PI * 5 / 12;
 export const BOLT_REACH = 346;
 
+// 一組を回収すれば、すでに建てた分も含めて仕掛けに使える。修繕や移設で取り直さない。
+export function fitted(g: { flags: Record<string, number> }, kind: BuildKind): boolean {
+  const row = SALVAGE[kind];
+  return !!row && !!g.flags[`salvage:${row[0]}`];
+}
+export const SALVAGE: Partial<Record<BuildKind, readonly [land: string, place: string, part: string, effect: string]>> = {
+  ballista: ['field', '古戦場', 'ねじり紐', '自分が攻撃を当てた敵に太矢を放つと、壁に縫い止める。'],
+  spikes: ['marsh', '沼の渡し場', '漁網', '小さな敵の足を絡め取る。押し込むと長く留める。'],
+  firepot: ['high', '灰の荒野', '耐火煉瓦', '自分が火を当てた敵まで油に火が走る。'],
+  holylamp: ['city', '市内の葬列', '青銅の舌', '近くで回避すると鐘が鳴り、敵の弾を消す。'],
+};
+
 export interface BuildDef { name: string; desc: string; cost: Partial<Mats>; hp: number; model: string; variant: number; r: number; limit?: number; walls?: 'wall' | 'gate'; near?: boolean; from?: string }
 export const BUILDS: Record<BuildKind, BuildDef> = {
   palisade: { name: '柵', desc: '安く立てられる木の壁。敵は壊して通る。', cost: { wood: 6 }, hp: 170, model: 'palisade', variant: 0, r: 16, walls: 'wall' },

@@ -1,3 +1,4 @@
+import { fireHeight, fixturePose } from './fixtures';
 import type { Block } from './numbers';
 import { bellCord, liveCoals, lastBreath, heels } from './tokens';
 import { LifeBars } from './life';
@@ -416,8 +417,8 @@ export class Renderer {
       else this.pushModel(out, name, p.v, p.x, p.y, p.dir, scale, 0, hk, prefetch, 0, p.z ?? 0);
     }
     this.collectSpots(g, view, out, hk, v);
-    if (z.id === 'home') for (const b of g.structs) if (inView(view, b.x, b.y, 170)) this.pushStruct(out, b, hk, v.time);
-    if (v.ghost) { const q = v.ghost, d = BUILDS[q.kind]; out.push({ key: cam.flatY(q.x, q.y), draw: () => { this.normals = false; this.model(this.structModel(q.kind), d.variant, q.x, q.y, cam.angle + q.rot - (q.kind === 'ballista' ? Math.PI / 2 : 0), 0, 1, propScale(d.model), q.ok ? 0.75 : 0.35); this.normals = true; } }); }
+    if (z.id === 'home') for (const b of g.structs) if (inView(view, b.x, b.y, 170)) this.pushStruct(g, out, b, hk, v.time);
+    if (v.ghost) { const q = v.ghost, d = BUILDS[q.kind]; out.push({ key: cam.flatY(q.x, q.y), draw: () => { this.normals = false; this.model(this.structModel(q.kind), fixturePose(g, q.kind, q.moving), q.x, q.y, cam.angle + q.rot - (q.kind === 'ballista' ? Math.PI / 2 : 0), 0, 1, propScale(d.model), q.ok ? 0.75 : 0.35); this.normals = true; } }); }
     if (v.scenery) { if (v.keeper) this.pushFigure(out, h, () => ({ sp: heroShown(g, cam.angle, v.time), scale: 1 }), h.x, h.y, 0, null, 0); return out; }
     for (const ghost of this.fx.fading) {
       const { kind, x, y, heading, t, life } = ghost;
@@ -591,13 +592,13 @@ export class Renderer {
   }
 
   private structModel(k: Structure['kind']): ModelName { return BUILDS[k].model as ModelName; }
-  private pushStruct(out: Item[], b: Structure, hk: number, time: number): void {
+  private pushStruct(g: Game, out: Item[], b: Structure, hk: number, time: number): void {
     const { cam } = this, d = BUILDS[b.kind], name = this.structModel(b.kind), scale = propScale(d.model), key = cam.flatY(b.x, b.y);
-    const v = b.kind === 'smithy' ? Math.min(2, b.level >> 1) : b.kind === 'palisade' ? (b.level > 2 ? 1 : 0) : b.kind === 'wall' ? (b.level > 2 ? 1 : 0) : b.kind === 'gate' ? 0 : d.variant;
+    const v = fixturePose(g, b.kind, b);
     const ruin = b.hp <= 0 ? 1 : Math.max(0, 0.9 - b.hp / b.max) * 0.95, shake = b.hitT > 0 ? Math.sin(time * 90) * 1.2 * Math.min(1, b.hitT * 6) : 0;
     const angle = cam.angle + (b.kind === 'ballista' ? (b.heading ?? b.rot) - Math.PI / 2 : b.rot);
     out.push({ key, draw: () => this.model(name, v, b.x + shake, b.y, angle, Math.round(ruin * 4) / 4, 1, scale, 1, key > hk && HIDES.has(name)), shadow: () => this.sunShadows.model(this.sun, name, v, b.x, b.y, angle, Math.round(ruin * 4) / 4, 1, scale) });
-    if (b.hp > 0 && (b.kind === 'brazier' || b.kind === 'holylamp' || b.kind === 'firepot')) out.push({ key: key + 0.1, draw: () => this.flame(b.x, b.y, b.kind === 'holylamp' ? 22 : b.kind === 'firepot' ? 9 : 11, time + b.id, b.kind === 'brazier' ? 1.3 : 0.8) });
+    if (b.hp > 0 && (b.kind === 'brazier' || b.kind === 'holylamp' || b.kind === 'firepot')) out.push({ key: key + 0.1, draw: () => this.flame(b.x, b.y, b.kind === 'holylamp' ? 22 : b.kind === 'firepot' ? fireHeight(g) : 11, time + b.id, b.kind === 'brazier' ? 1.3 : 0.8) });
     if (b.hp > 0 && b.kind === 'tower') {
       const a = watchFire(b);
       out.push({ key, draw: () => this.flame(a.x, a.y, a.z, time * 0.83 + b.id, 0.62) });
@@ -1266,7 +1267,7 @@ export class Renderer {
       if (b.kind === 'brazier') out.push({ x: b.x, y: b.y, r: 190, z: 11, rgb: [1, 0.62, 0.3], k: 1, flicker: 1, fire: true });
       else if (b.kind === 'tower') out.push({ ...watchFire(b), r: 72, rgb: [1, 0.78, 0.46], k: 0.69, flicker: 0.42, fire: true });
       else if (b.kind === 'holylamp') out.push({ x: b.x, y: b.y, r: 150, z: 22, rgb: [1, 0.86, 0.58], k: 0.9, flicker: 0.4, fire: true });
-      else if (b.kind === 'firepot') out.push({ x: b.x, y: b.y, r: 90, z: 9, rgb: [1, 0.55, 0.25], k: 0.8, flicker: 1, fire: true });
+      else if (b.kind === 'firepot') out.push({ x: b.x, y: b.y, r: 90, z: fireHeight(g), rgb: [1, 0.55, 0.25], k: 0.8, flicker: 1, fire: true });
       else if (b.kind === 'smithy') out.push({ x: b.x + 8, y: b.y + 16, r: 150, z: 10, rgb: [1, 0.55, 0.26], k: 0.9, flicker: 0.8, fire: true });
     }
     // 宿場の吊り灯と砦の狼煙は点火時に土地の光源へ加わる。同じ光を二度足さない。

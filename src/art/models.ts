@@ -187,10 +187,10 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   lychgate: 2,
   // 木の櫃・鉄帯の櫃と、それぞれの開いた姿。
   chest: 4,
-  spikes: 1,
-  firepot: 1,
-  ballista: 1,
-  holylamp: 1,
+  spikes: 3,
+  firepot: 6,
+  ballista: 8,
+  holylamp: 4,
   herbbench: 1,
 };
 
@@ -203,10 +203,10 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
   switch (name) {
     case 'lychgate': return lychgate(v);
     case 'chest': return chest(v);
-    case 'spikes': return spikes();
-    case 'firepot': return firepot();
-    case 'ballista': return ballista();
-    case 'holylamp': return holylamp();
+    case 'spikes': return spikes(v);
+    case 'firepot': return firepot(v);
+    case 'ballista': return ballista(v);
+    case 'holylamp': return holylamp(v);
     case 'herbbench': return herbbench();
     case 'chapel': return chapel(v);
     case 'shrine': return shrine();
