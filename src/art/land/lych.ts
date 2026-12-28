@@ -207,7 +207,7 @@ export function keepsake(v: number): VoxelModel {
     line(m, [[3, 0, 0], [4, 1, 1], [6, 4, 2]], 0.7, flax);
     m.cyl(5, 4, 2, 3, 1.4, brass);
     for (let i = -2; i < 3; i++) {
-      line(m, [[5, 5, 2], [5 + i, 7 + i % 2, 3]], 0.75, i ? blue : 0x5c7aa7);
+      line(m, [[5, 5, 2], [5 + i, 7 + i % 2, 3]], 0.75, i ? blue : () => 0x5c7aa7);
     }
   } else if (v === 2) {
     m.box(3, 2, 0, 6, 6, 1, paper);
@@ -228,7 +228,7 @@ export function keepsake(v: number): VoxelModel {
     m.put(4, 5, 4, 0);
   } else {
     // ほどけた革帯と真鍮の名札。
-    line(m, [[3, 1, 0], [6, 3, 1], [5, 5, 1], [3, 4, 0], [3, 3, 2]], 0.84, 0x824329);
+    line(m, [[3, 1, 0], [6, 3, 1], [5, 5, 1], [3, 4, 0], [3, 3, 2]], 0.84, () => 0x824329);
     m.box(4, 6, 2, 5, 7, 2, brass);
     m.put(3, 2, 2, latch); m.put(5, 7, 2, 0xd0a053);
   }
