@@ -68,7 +68,9 @@ function strikeFrame(f: Foe, n: number): number {
   if (n <= 1) return 0;
   if (n === 2) return f.poseT < f.poseHit ? 0 : 1;
   if (f.poseT < f.poseHit) return n > 3 ? Math.min(n - 3, Math.floor((f.poseT / Math.max(0.01, f.poseHit)) * (n - 2))) : 0;
-  return f.poseT < f.poseHit + 0.12 ? n - 2 : n - 1;
+  // 次の打撃がすぐ続く時も、当たったまま固まらず、二拍目を振り出す位置まで動かす。
+  const contact = Math.min(0.12,Math.max(0.05,(f.poseDur-f.poseHit)*0.55));
+  return f.poseT < f.poseHit + contact ? n - 2 : n - 1;
 }
 
 function bossSprite(kind: string, step: number, pose: string, f: Foe | null, walk: number): Sprite | null {

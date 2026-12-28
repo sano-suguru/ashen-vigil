@@ -24,7 +24,21 @@ function pose(p: string, f: number): Pull {
     // 腹を抱え、のけぞってから地へ落とす。
     case 'slam': { const g = rig({ drop: [0.4, -0.6, 4.6, 5][f], lean: [-0.16, -0.34, 0.4, 0.42][f], footL: [5, 3, 0], footR: [-5, -1, 0], handR: ([[-10, 8, 20], [-11, 5, 27], [-11, 11, 6], [-11.4, 11, 5]] as V3[])[f], handL: ([[10, 8, 20], [11, 5, 27], [11, 11, 6], [11.4, 11, 5]] as V3[])[f] }); return o(g, f < 2 ? [-0.4, -0.7, 0.5] : [-0.5, 0.8, -0.3], f < 2 ? [2, -5, -8] : [3, 6, -4], [1.05, 1.16, 0.92, 0.95][f], [-0.2, -0.5, 0.5, 0.5][f]); }
     case 'guard': return o(rig({ drop: 1.6, lean: 0.1, handR: [-6.4, 10.4, 26], handL: [6.4, 10.4, 26] }), [0.2, 0.3, -1], [-0.6, 2, -9], 1.06, -0.5);
-    case 'grab': case 'rise': return o(rig({ drop: 0.6, lean: -0.16, handR: [-14, 4, 28], handL: [14, 4, 28] }), [-0.4, 0.2, -1], [2, 0, -10], 1.1, -0.5);
+    // 格子を吊る鎖を左肩で引き上げ、拳を落とす。右の鍵は低く下がったまま。
+    case 'grab': return o(rig({
+      handL:[[12.6,8,24],[8,4,40],[8.5,16,14],[12,14,12]][f] as V3,
+      handR:[-13,[-2,-5,1,3][f],[19,21,18,17][f]], twist:[0.14,0.51,-0.28,-0.12][f],
+      drop:[1,0.2,4.3,4][f], lean:[0.03,-0.17,0.36,0.41][f],
+      footL:[5.5,4.4,0], footR:[-4.6,-3,0],
+    }), [-0.48,0,-1], [[3,0,11],[2,-1,12],[3,0,18],[0,1,7]][f] as V3, f<2?0.94:1.02);
+    // 最後に一つ残る開いた房へ、鍵束を差し向ける。左は鉄鎖を手繰って締める。
+    case 'lock': return o(rig({
+      handR:[[-9,7,21],[-4,14.6,24],[-2,14,23],[-4,12,17]][f] as V3,
+      handL:[[9,9,17],[14,2,19],[8,12,18],[7,10,13]][f] as V3,
+      footL:[5,-2,0], footR:[-5,[1,2,6,5][f],0],
+      lean:[0.1,0,0.17,0.2][f], twist:[-0.21,0.26,0.52,0.3][f], drop:[1,0.7,2.4,3][f],
+    }), [[-0.45,0.8,0.04],[0.14,1,-0.14],[0.56,0.7,-0.6],[0.34,0.6,-0.94]][f] as V3, [2,1,-12], f<2?1.07:0.93, -0.15);
+    case 'rise': return o(rig({ drop: 0.6, lean: -0.16, handR: [-14, 4, 28], handL: [14, 4, 28] }), [-0.4, 0.2, -1], [2, 0, -10], 1.1, -0.5);
     case 'stagger': return o(reel(f, { handR: [-13, 1, 17], handL: [13, 0, 21], footR: [-5, -4, 0], footL: [5, 2.4, 0] }), [-0.8, -0.2, -0.6], [4, -3, -8], 0.96, -0.5 - f * 0.1);
     case 'down': return o(rig({ handR: [-12, 1, 14], handL: [12, 1, 13], footR: [-4.4, 0, 0], footL: [4.4, 0, 0] }), [-0.1, -0.3, -1], [1, -1, -8], 0.86, -0.2);
     default: { const g = rig({ lean: 0.04, footR: [-4.4, 0, 0], footL: [4.4, 0, 0] }); stride(g, f, 3, 1.6); const s = Math.sin((f / 4) * 6.2832); g.handR = [-12.4, 3 - s * 1.6, 17]; g.handL = [12.4, 3 + s * 2, 16.4]; return o(g, [0.1 * s, -0.3 * s, -1], [1, -1.6 - s * 1.6, -9 + Math.abs(s)], 1 + Math.abs(s) * 0.03); }
@@ -36,7 +50,7 @@ function key(b: Body, part: Part, o: V3, d: V3, e: V3, len: number, w: number, m
 }
 
 export const TURNKEY: BossArt = {
-  r: 2.05, half: 34, height: 60, span: { attack: 38, chain: 37, stagger: 36 }, mats, n: { walk: 4, attack: 4, chain: 4, slam: 4, guard: 1, rise: 1, stagger: 2, down: 3 }, laid: 26,
+  r: 2.05, half: 34, height: 60, span: { attack: 38, chain: 37, lock: 41, stagger: 36 }, mats, n: { walk: 4, attack: 4, chain: 4, slam: 4, guard: 1, grab: 4, lock: 4, rise: 1, stagger: 2, down: 3 }, laid: 26,
   make(m, p, f) {
     const { g, fly, out, fat, back } = pose(p, f), b = new Body(m, g, { hip: 13.6, waist: 17, sho: 28, head: 32, wide: 6.6 });
     // 細い脚。水に浸かって黒ずんだ脛。
@@ -68,6 +82,6 @@ export const TURNKEY: BossArt = {
     { const d = norm(fly), c = add(g.handR, mul(d, 6.6)), side: V3 = Math.abs(d[0]) < 0.6 ? [1, 0, 0] : [0, 0, 1], a = new Arm(m, Part.ItemR, c, d, side); b.line([g.handR, add(g.handR, mul(d, 2.6))], 0.8, (i) => (i % 2 ? LINK : S.DARK), Part.ItemR); for (let i = 0; i < 20; i++) { const q = i * 0.3142, r = 4; a.rod(Math.cos(q) * r, Math.cos(q + 0.32) * r, 0.85, i % 5 ? S.DARK : S.RUST, Math.sin(q) * r, Math.sin(q + 0.32) * r); }
       for (let i = 0; i < 7; i++) { const q = (i - 3) * 0.44, o = a.at(Math.cos(q) * 5.2, Math.sin(q) * 5.2, (i % 2) * 0.9), dir = norm(add(mul(a.d, Math.cos(q * 0.7)), mul(a.e, Math.sin(q * 0.7)))); key(b, Part.ItemR, add(o, mul(dir, 1)), dir, i % 2 ? a.n : a.e, 8.6 + (i % 3) * 1.4, 0.95, i % 3 === 1 ? KEY2 : KEY); } }
     // 三本の鎖。先に、開いたままの手枷。
-    for (const k of [-1, 0, 1]) { const o = g.handL, long = p === 'chain' && f > 1, e = add(o, [out[0] + k * (long ? 6.4 : 1.8), out[1] + (long ? 0 : k * 0.9), Math.max(1.6 - o[2], out[2] - (k ? 0 : 2))]), c = add(lerp3(o, e, 0.5), [k * 0.6, 0, long ? -2 : -1.2]); b.line([o, c, e], 0.72, (i) => (i % 2 ? LINK : S.DARK), Part.ItemL); for (let i = 0; i < 6; i++) { const q = i * 0.9 + 0.5; m.ell(Part.ItemL, add(e, [Math.cos(q) * 1.6, Math.sin(q) * 0.9, -1.4 + Math.sin(q) * 1.4]), 0.75, 0.75, 0.75, i % 3 ? HOOP : S.RUST); } }
+    for (const k of [-1, 0, 1]) { const o = g.handL, long = p === 'chain' && f > 1 || p === 'grab', e = add(o, [out[0] + k * (long ? 6.4 : 1.8), out[1] + (long ? 0 : k * 0.9), Math.max(1.6 - o[2], out[2] - (k ? 0 : 2))]), c = add(lerp3(o, e, 0.5), [k * 0.6, 0, long ? -2 : -1.2]); b.line([o, c, e], 0.72, (i) => (i % 2 ? LINK : S.DARK), Part.ItemL); for (let i = 0; i < 6; i++) { const q = i * 0.9 + 0.5; m.ell(Part.ItemL, add(e, [Math.cos(q) * 1.6, Math.sin(q) * 0.9, -1.4 + Math.sin(q) * 1.4]), 0.75, 0.75, 0.75, i % 3 ? HOOP : S.RUST); } }
   },
 };

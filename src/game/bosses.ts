@@ -240,8 +240,8 @@ Object.assign(FOES, {
       const id = f.horde ? 0 : g.flags['fort/signal'];
       return call(g, f, id === 1 ? ['archer', 'archer'] : id === 2 ? ['skeleton', 'pavise'] : ['archer', 'archer', 'skeleton', 'skeleton'], { pose: 'horn', r: 190 });
     }, { w: 0.8, when: (g, f) => !!f.horde || g.flags['fort/signal'] !== 3 }),
-    M('fury', 0, 90, 3, function* (g, f) { for (let i = 0; i < 3; i++) yield* blow(g, f, { wind: i ? 0.32 : 0.5, rec: i === 2 ? 0.9 : 0.08, reach: 70, w: 2.2, type: 'blunt', lunge: 200, dmg: 0.8, pose: i === 2 ? 'slam' : 'attack' }); }, { when: P(1), w: 1.6 }),
-    M('cross', 60, 500, 6, (g, f) => leapTo(g, f, { r: 58, air: 0.45, rec: 0.5, rings: 2, pose: 'slam' }), { when: P(1) }),
+    M('fury', 0, 90, 3, function* (g, f) { for (let i = 0; i < 3; i++) yield* blow(g, f, { wind: i ? 0.32 : 0.5, rec: i === 2 ? 0.9 : 0.08, reach: 70, w: 2.2, type: 'blunt', lunge: 200, dmg: 0.8, pose: ['sweep','backhand','chop'][i] }); }, { when: P(1), w: 1.6 }),
+    M('cross', 60, 500, 6, (g, f) => leapTo(g, f, { r: 58, air: 0.45, rec: 0.5, rings: 2, pose: 'leap' }), { when: P(1) }),
   ], // 盾は、歩いて寄る間だけ上がっている。打つ時は下がるので、崩せない弓にも打ちどきがある。
   onUpdate(g, f) { if (f.phase === 0) f.guard = f.state === 'chase' && !unsupported(g, f) ? 0.6 : 0; } }),
   swordheap: def({ name: '剣塚の骸', hp: 1950, dmg: 22, speed: 48, r: 15, poise: 340, weak: { blunt: 0.25, holy: 0.1 }, near: 50, sound: 'metal', moves: [

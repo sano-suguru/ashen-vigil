@@ -1,8 +1,44 @@
 // 農地と古戦場の主の、最後の形。
+import type { Game } from '../game';
+import type { Foe } from '../types';
 import { charge, pose, face, dmgOf, reachOf, type Move } from '../foes';
 import { crash, leapTo, loads } from '../bosses';
 import { circle, line, ring, foeStrike, inShape, type Shape } from '../combat';
 import { FAR, steps, strew } from './steps';
+
+type Place = { x: number; y: number };
+const cellWidth = 108;
+
+/** 手前の縁を一歩越すまで、壁・格子の柱・牢番を通り抜けずに歩ける房。
+ * 見てから歩く間を残す。選び直しで乱数は進めない。 */
+function openCell(g: Game, f: Foe, at: (i:number,j:number)=>Place, i:number, j:number): Place {
+  const h = g.hero;
+  const path = (p: Place) => {
+    const dx = p.x-h.x, dy = p.y-h.y, d = Math.hypot(dx,dy);
+    if (d<62 || d>134 || !g.zone.fits(p.x,p.y,14)) return false;
+    const gap = Math.min(f.r+h.r+2, Math.hypot(h.x-f.x,h.y-f.y));
+    for (let w = 1; w<=d-34; w++) {
+      const x = h.x+dx*w/d, y = h.y+dy*w/d;
+      if (!g.zone.fits(x,y,h.r) || Math.hypot(x-f.x,y-f.y)<gap) return false;
+    }
+    return true;
+  };
+  const sides = [at(i+1,j),at(i-1,j),at(i,j+1),at(i,j-1)].filter(path);
+  if (sides.length) return g.rng.pick(sides);
+  const corners = [at(i+1,j+1),at(i-1,j-1),at(i+1,j-1),at(i-1,j+1),at(i,j)].filter(path);
+  if (corners.length) return g.rng.pick(corners);
+
+  // 狭い袋小路では、落ちた格子の途中に残る隙間を使う。どちらにも出られない時だけ足元を残す。
+  for (const d of [cellWidth,72]) {
+    const holes: Place[] = [];
+    for (let k=0; k<16; k++) {
+      const a = k*Math.PI/8, p = {x:h.x+Math.cos(a)*d,y:h.y+Math.sin(a)*d};
+      if (path(p)) holes.push(p);
+    }
+    if (holes.length) return g.rng.pick(holes);
+  }
+  return {x:h.x,y:h.y};
+}
 
 export const FIELD_FORMS: Record<string, Move['run']> = {
   // 門が両側から閉じ、挟まれた柱を砕く。残った細い所を、門番が通る。
@@ -26,17 +62,21 @@ export const FIELD_FORMS: Record<string, Move['run']> = {
   },
   // 床じゅうに牢の格子が下り、房が一つずつ閉まる。開いている房は、いつも一つだけ。隣へ移り、また格子が下りる。
   *turnkey(g, f) {
-    const W = 108, a = face(g, f), c = Math.cos(a), n = Math.sin(a), { x: X, y: Y } = g.hero, at = (i: number, j: number) => ({ x: X + (c * i - n * j) * W, y: Y + (n * i + c * j) * W });
+    const W = cellWidth, a = face(g, f), c = Math.cos(a), n = Math.sin(a), { x: X, y: Y } = g.hero, at = (i: number, j: number) => ({ x: X + (c * i - n * j) * W, y: Y + (n * i + c * j) * W });
     // 初めの格子は、いま立っている所を通る。
     const ks = [-4, -3, -2, -1, 0, 1, 2, 3, 4], bars = ks.flatMap((k) => { const p = at(-4.5, k), q = at(k, -4.5); return [line(p.x, p.y, a, W * 9, 13), line(q.x, q.y, a + Math.PI / 2, W * 9, 13)]; });
     const grid = (q: Shape): void => { for (const s of [0, 0.5]) g.fx({ k: 'chain', x: q.x + Math.cos(q.dir) * q.r * s, y: q.y + Math.sin(q.dir) * q.r * s, a: q.dir, r: q.r / 2 }); };
     const shut = (_q: Shape, safe: readonly Shape[]): void => { for (const i of [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5]) for (const j of [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5]) { const p = at(i, j); if (!safe.some((s) => inShape(s, p.x, p.y, 28))) g.fx({ k: 'doorbreak', x: p.x, y: p.y, a, r: 40 }); } };
     for (let r = 0; r < 2 + (f.phase > 2 ? 1 : 0); r++) {
+      f.heading = a;
+      g.fx({k:'stir',text:'shackle',x:f.x,y:f.y,z:34});
       yield* steps(g, f, [{ s: bars, wind: r ? 0.85 : 1.1 }], { type: 'blunt', fx: 'chain', pose: 'grab', rec: 0.05, show: grid });
       const h = g.hero, u = ((h.x - X) * c + (h.y - Y) * n) / W, v = (-(h.x - X) * n + (h.y - Y) * c) / W, i = Math.floor(u) + 0.5, j = Math.floor(v) + 0.5;
-      // 隣の房のうち、壁に埋まっていない所を開けておく。
-      const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([p, q]) => at(i + p, j + q)).filter((p) => g.zone.fits(p.x, p.y, 14)), open = near.length ? g.rng.pick(near) : at(i, j);
-      yield* steps(g, f, [{ s: [circle(open.x, open.y, FAR)], safe: circle(open.x, open.y, 48), wind: 1.25 }], { type: 'blunt', fx: 'doorbreak', pose: 'grab', rec: 0.05, show: shut });
+      const open = openCell(g,f,at,i,j);
+      // 目を離しても、鎖が下りた後に残る一房の方から錠の音がする。鍵束もそちらに向ける。
+      f.heading = Math.atan2(open.y-f.y,open.x-f.x);
+      g.fx({k:'stir',text:'coin',x:open.x,y:open.y,z:8});
+      yield* steps(g, f, [{ s: [circle(open.x, open.y, FAR)], safe: circle(open.x, open.y, 48), wind: 1.25 }], { type: 'blunt', fx: 'doorbreak', pose: 'lock', rec: 0.05, show: shut });
     }
     pose(f, 'stagger', 2.3); yield 2.3; // 呑んだ鍵を吐き戻す
   },  // 天井に掛けた自分の縄で、部屋の端から端へ揺れて渡る。行き先は、いつも主人公の立つ所の向こう。五つ目で縄が伸びきり、ただ吊られる。

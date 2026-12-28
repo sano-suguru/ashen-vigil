@@ -312,6 +312,12 @@ export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, nigh
 /** 飛び道具の構え：放つ物が、放つ向きの体の脇で育つ。何本がどちらへ来るかを、地に線を引かずに読ませる。 */
 export function drawBrews(ctx: Scene, e: Emission, cam: Camera, sc: number, g: Game, time: number): void {
   for (const t of g.tells) {
+    if (t.by==='turnkey' && t.safe && t.t<t.dur) {
+      const p=cam.toScreen(t.x,t.y), h=g.hero, d=Math.hypot(h.x-t.x,h.y-t.y);
+      const c=cellKey(Math.min(4,Math.floor(t.t*11)),d<=t.r+5);
+      if (c) put(ctx,e,c,p.x,p.y,cam.zoom,sc,d<32?0.54:0.9,0.16);
+      continue;
+    }
     if (t.cord && t.t < t.dur) drawCord(t,ctx,e,cam,sc);
     if (t.transit) { drawComet(t,ctx,e,cam,sc); continue; }
     if (t.glare) {
@@ -577,4 +583,41 @@ function drawCord(t: Tell, ctx: Scene, e: Emission, cam: Camera, sc: number): vo
     const c = b ? bead : yarn;
     if (c) put(ctx,e,c,at.x,at.y,k,sc,b ? 0.98 : 0.47+0.46*stage,0.36);
   }
+}
+
+// 牢番が開けた一房。手前の壁が藁を隠す時にも、外れた鎖と鍵を辿れる。
+// 足が入れば鍵は消えて、両端の割れた鎖だけが残る。
+function cellKey(step: number, inside: boolean): Cel | null {
+  return cel(`freed|${step}|${+inside}`,()=>{
+    const s = new Sheet(0,54,22), iron=0x242426, gold=0xe8c87a;
+    for (const side of [-1,1]) {
+      const at=(i:number,z=0) => {
+        const a = (i+1.95)*0.142;
+        return [side*Math.sin(a)*46,Math.cos(a)*46,z] as const;
+      };
+      for (let i=0; i<18; i++) {
+        if (i%6===4) continue;
+        s.line(at(i),at(i+1.1),iron,3.6);
+        s.line(at(i,0.8),at(i+0.94,0.8),i%2?0xb7a171:gold,1.4);
+        if (i%3===0) s.put(at(i+0.36,0.8),0xffedba,0,2,1);
+      }
+      const origin = at(0,0.5);
+      s.line(origin,[origin[0]+side*(1+step),origin[1],4],iron,4);
+      s.line(origin,[origin[0]+side*(1+step),origin[1],5],gold,2);
+    }
+    if (!inside) {
+      // 鍵の輪を上にして落ち、歯が床板に当たる。閂と同じ真鍮の地と白く擦れた角。
+      const lean = 0.35+step*0.075, c=Math.cos(lean), v=Math.sin(lean);
+      const place=(x:number,y:number)=>[0.87*(x*c-y*v),0,6+2*(4-step)-0.87*(x*v+y*c)] as const;
+      const bow = Array.from({length:19},(_,i)=>place(6.6*Math.sin(i*Math.PI/9)-11,6.6*Math.cos(i*Math.PI/9)));
+      for (let pass=0;pass<3;pass++) {
+        const paint = [iron,0xab8746,0xf2d99c+GLOW][pass], w=[6,3.7,1.65][pass];
+        const shaft=(x:number,y:number,u:number,b:number) => s.line(place(x,y),place(u,b),paint,w);
+        s.stroke(bow.map(p=>({p,w})),paint);
+        shaft(-5,0,18,0); shaft(-1,-2,-1,2);
+        shaft(16,1,16,6); shaft(10,1,10,5);
+      }
+    }
+    return s;
+  });
 }
