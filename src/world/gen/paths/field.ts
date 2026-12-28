@@ -77,7 +77,7 @@ export const FARMS: Record<string, Plan> = {
       s.set(remnant('sorting'), s.at('c', 13, -118), -0.13);
       s.light(s.at('c', 44, -75), 157);
       s.b.brazier(s.at('c').x - 67, s.at('c').y - 105, 173);
-      s.action('ossuary', 'c', '骨を火床へ寄せる', f('slabtomb'), { again: true, unless: 'quiet' });
+      s.action('ossuary', 'c', '骨を火床へ寄せる', remnant('firepit'), { again: true, unless: 'quiet', after: remnant('hotPit') });
       s.set(f('shields'), s.at('z', -80, 70)); s.set(f('orthostat'), s.at('z', 115, -25));
     },
   },
@@ -123,7 +123,8 @@ export const FARMS: Record<string, Plan> = {
     bands: [['b', 1], ['y', 2], ['d', 0]], notes: ['a', 'c'], coffers: [['z', 2], ['y', 1], ['d', 2]], spare: ['a', 'c', 'b', 'd', 'z'], wake: 'sting', holder: 'b',
     set(s) {
       for (const [i, id] of ['b', 'c', 'd'].entries()) {
-        s.action('hive-' + i, id, ['蜜蝋の巣箱を残す', '針の巣箱を残す', '藁の巣箱を残す'][i], f('skeps'), { unless: 'drawn' });
+        const model = (['wax', 'thorns', 'straw'] as const)[i];
+        s.action('hive-' + i, id, ['蜜蝋の巣箱を残す', '針の巣箱を残す', '藁の巣箱を残す'][i], f(model), { unless: 'drawn', after: true, other: f('burntHives') });
         s.set(f('hayrack'), s.at(id, 85, 63));
         s.scatter(relic('ashbed'), s.at(id, -81, 29));
       }

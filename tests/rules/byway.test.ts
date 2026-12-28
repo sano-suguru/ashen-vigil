@@ -5,6 +5,7 @@ import { spotLook, spotShown, useSpot } from '../../src/game/spots';
 import { mechOf } from '../../src/game/mechanisms';
 import { at, dist, flag, mark, spot } from '../../src/game/paths/wayside';
 import { CITYSET, LINEN_FRAMES, LINEN_START } from '../../src/world/land/cityset';
+import { FIELDSET } from '../../src/world/land/fieldset';
 import { REMNANT } from '../../src/world/land/remnantset';
 import { NOTES } from '../../src/game/story';
 import { foe, run, act } from '../helpers/game';
@@ -68,6 +69,7 @@ test('骨穴で倒した者の骨を焼ける。放置すると一度だけ起�
   const g = enter('bonepit');
   here(g, 'c'); g.foes = [];
   tap(g, 'ossuary'); expect(flag(g, 'quiet')).toBe(0);
+  expect(spotLook(g, spot(g, 'ossuary'))?.[1]).toBe(REMNANT.firepit);
   const f = foe(g, 'skeleton', 42);
   kill(g, f, { dmg: 1, type: 'blunt' }, 0);
   run(g, 410); const q = g.foes.find(x => x.id !== f.id)!;
@@ -75,6 +77,12 @@ test('骨穴で倒した者の骨を焼ける。放置すると一度だけ起�
   kill(g, q, { dmg: 1, type: 'blunt' }, 0); run(g, 425);
   expect(g.xp).toBe(xp); expect(g.foes).toHaveLength(0);
   tap(g, 'ossuary'); expect(flag(g, 'quiet')).toBe(1);
+  for (const revisit of [false, true]) {
+    if (revisit) { g.enter('home'); g.enter('bonepit'); }
+    const fire = spot(g, 'ossuary');
+    expect(spotLook(g, fire)?.[1]).toBe(REMNANT.hotPit);
+    expect(g.zone.lights.filter(l => l.fire && dist(l, fire) < 1)).toHaveLength(1);
+  }
 });
 
 test('囲いの鈴を鳴らす順は柱に残る。間違えると最初から。狼まで鳴らすと開く', () => {
@@ -121,7 +129,15 @@ test('養蜂場で欲しい細工の箱だけを残せる。ほかの箱から�
     tap(g, 'hive-' + n);
     expect([['lining', 'furnace', 'rearguard'], ['stake', 'drill', 'spines'], ['tripwire', 'caltrops', 'bloom']][n].some(id => spent(g, id))).toBe(true);
     expect(!!guard(g)).toBe(n === 1);
-    expect(g.zone.spots.some(s => s.id.startsWith('hive-') && spotShown(g, s))).toBe(false);
+    for (const revisit of [false, true]) {
+      if (revisit) { g.enter('home'); g.enter('beehives'); }
+      expect(g.zone.spots.some(s => s.id.startsWith('hive-') && spotShown(g, s))).toBe(false);
+      for (let i = 0; i < 3; i++) {
+        const hive = spot(g, 'hive-' + i);
+        expect(spotLook(g, hive)?.[1]).toBe(n === i ? [FIELDSET.wax, FIELDSET.thorns, FIELDSET.straw][n] : FIELDSET.burntHives);
+        expect(g.zone.lights.filter(l => l.fire && dist(l, hive) < 1)).toHaveLength(n === i ? 0 : 1);
+      }
+    }
   }
 });
 

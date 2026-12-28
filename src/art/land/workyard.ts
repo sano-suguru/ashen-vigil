@@ -188,7 +188,56 @@ function tensioner(loose: boolean) {
   return m;
 }
 
+// 火床の背は煤けた割石。奥の扉を塞いだ格子の下に火を移す。灰の受け箱から骨の端が出る。
+function firepit(burning: boolean) {
+  const m = new VoxelModel(41, 35, 28);
+  m.box(2, 3, 0, 38, 27, 1, grey);
+  for (const x of [4, 32]) {
+    m.box(x, 4, 2, x + 4, 25, 9, grey);
+    m.box(x - 1, 3, 10, x + 5, 26, 11, iron);
+    for (const y of [6, 14, 23]) m.cyl(x + 2, y, 12, 12, 1, brass);
+  }
+  for (let i = 0; i < 5; i++) {
+    for (let n = 0; n < 5; n++) {
+      const a = 3 + n * 7 - 3 * (i % 2);
+      m.box(a, 1, 2 + 4 * i, a + 6, 6, 4 + 4 * i, i < 3 && n > 0 && n < 4 ? dark : grey);
+    }
+  }
+  for (const x of [3, 32]) m.box(x, 1, 2, x + 5, 7, 23, grey);
+  m.box(1, 1, 23, 39, 7, 24, grey);
+  for (let x = 11; x < 32; x += 3) {
+    m.box(x, 7, 3, x, 7, 20, iron);
+    m.box(x, 8, 5, x, 24, 6, iron);
+  }
+  m.box(9, 7, 19, 31, 7, 20, iron);
+  m.box(8, 24, 4, 32, 24, 5, iron);
+  m.box(10, 24, 2, 30, 30, 3, dark);
+  m.box(10, 30, 2, 30, 31, 4, iron);
+  m.beam([20, 25, 4], [15, 33, 1], 0.79, bone);
+  for (let i = 0; i < 65; i++) {
+    const x = 11 + hh(i, 0, 29) * 18, y = 9 + hh(i, 1, 32) * 13;
+    const z = 7.3 + 2 * hh(i, 0, 67);
+    m.ell(x, y, z, 1.86, 1.37, 1.52, burning && i % 4 ? i % 3 ? 0xd44a16 : 0xf99125 : dark);
+  }
+  m.beam([7, 7, 13], [5, 22, 13], 0.95, iron);
+  m.box(5, 6, 13, 9, 6, 14, iron);
+  if (burning) {
+    for (const [x, y, z] of [[16, 16, 12], [22, 13, 9], [20, 20, 11], [26, 15, 13]]) {
+      m.beam([x - 4, y, z], [x + 4, y - 2, z - 2], 0.95, bone);
+      skull(m, x - 2, y - 2, z, true);
+      m.ell(x, y + 1, z, 2, 1, 3, 0xff970d);
+      m.put(x, y + 2, z, 0xffdb76);
+    }
+    m.light(20, 16, 15, 12);
+  } else {
+    skull(m, 34, 10, 12, true);
+    m.beam([35, 13, 12], [34, 21, 13], 0.82, bone);
+  }
+  return m;
+}
+
 export const FARM_OBJECTS = {
+  firepit: () => firepit(false), hotPit: () => firepit(true),
   picker, nailed, balance, sorting, collars, yoke, comb, repairs,
   taut: () => tensioner(false), splitpin: () => tensioner(true),
 };

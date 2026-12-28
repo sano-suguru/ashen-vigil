@@ -79,8 +79,8 @@ function threshing(): VoxelModel {
 }
 
 /** 蜜蜂の籠：板屋根の下の棚に、藁を巻いて編んだ籠が三つ。一つは落ちて割れ、黒い巣が見える。 */
-function skeps(): VoxelModel {
-  const m = new VoxelModel(32, 18, 21);
+function skeps(trim?: 'wax' | 'thorns' | 'straw'): VoxelModel {
+  const m = new VoxelModel(32, trim ? 22 : 18, trim ? 34 : 21);
   const skep = (cx: number, cy: number, z0: number): void => { for (let z = 0; z < 8; z++) { const r = z < 5 ? 3.4 : 3.4 * Math.sqrt(1 - ((z - 4) / 4.4) ** 2); m.cyl(cx, cy, z0 + z, z0 + z, r, (x, y) => jit(shade(pick(STRAW_NEW, Math.round(Math.atan2(y - cy, x - cx) * 3), z, 0), z & 1 ? 0.68 : 0.98), x, y, z, 0.05)); } m.put(cx, cy + 3, z0 + 1, 0x18120c); m.put(cx + 1, cy + 3, z0 + 1, 0x18120c); m.put(cx, cy, z0 + 8, STRAW[3]); };
   for (const x of [1, 30]) { m.box(x, 2, 0, x, 2, 18, dark); m.box(x, 12, 0, x, 12, 14, dark); m.beam([x, 2, 5], [x, 12, 5], 0.5, dark); }
   m.box(0, 3, 5, 31, 11, 5, grain(GREY, 'x')); m.box(15, 3, 0, 16, 4, 4, dark); m.box(15, 10, 0, 16, 11, 4, dark);
@@ -90,6 +90,40 @@ function skeps(): VoxelModel {
   m.beam([25, 4, 17], [30, 12, 6], 0.5, grey);
   // 落ちて割れた籠
   for (let z = 0; z < 6; z++) for (let y = 9; y < 18; y++) for (let x = 19; x < 29; x++) { const d = Math.hypot(x - 24, (y - 13.5), (z - 1) * 1.1); if (d < 4.3 && d > 2.8 && !(x > 24 && z > 2)) m.put(x, y, z, jit(shade(pick(STRAW, x, y, 0), (x & 1) ? 0.7 : 1), x, y, z, 0.06)); }
+  if (trim === 'wax') {
+    // 巣板が張り出し、軒から蜜が垂れている。
+    for (const x of [4, 12, 19]) {
+      const len = x === 12 ? 9 : 5;
+      for (let i = 0; i <= len; i++) for (let j = -3; j < 4; j++) {
+        if (i * i + j * j * 3 > len * len) continue;
+        const c = (j - Math.floor(i / 2)) % 3 === 0 && i % 2 === 0 ? 0x834616 : 0xeeb949;
+        m.put(x + j, 14 + (i >> 2), 14 - i, jit(c, j, x, i, 0.085));
+      }
+      m.box(x, 16, 13 - len, x, 16, 15 - len, 0xffce65);
+    }
+  } else if (trim === 'thorns') {
+    // 取り払おうとした者を刺した針を、軒に集めてある。
+    for (let i = 0; i < 8; i++) {
+      const x = 2 + 3 * i, h = 25 + (i % 2) * 7;
+      const u = x + Math.round((i - 3) * 0.6);
+      m.beam([x, 11, 14], [u, 17, h - 2], 0.99, 0x95867a);
+      m.beam([u, 16, h - 5], [u, 17, h], 0.67, 0xe9e1ce);
+      m.box(x, 12, 16, x, 16, 17, iron);
+    }
+    m.box(0, 14, 17, 24, 14, 18, dark);
+    for (let x = 0; x <= 24; x++) m.put(x, 15, 18 + x % 2, 0xc7ae81);
+  } else if (trim === 'straw') {
+    for (const x of [6, 19]) {
+      for (let i = 0; i < 21; i++) {
+        const u = x + hh(i, 2, x) * 12 - 6, tone = i % 3 === 0 ? 0xc6a760 : i % 3 === 1 ? 0x95723c : 0xffdf97;
+        m.beam([x, 15, 15], [u, 14 + i % 5, 23 + 9 * hh(i, x, 0)], 0.67, tone);
+        m.beam([x, 15, 15], [u, 15 + i % 6, 3 + hh(i, x, 0) * 4], 0.75, tone);
+      }
+      m.box(x - 2, 12, 13, x + 2, 18, 16, dark);
+      m.box(x - 2, 17, 15, x + 3, 19, 15, 0x822517);
+      m.box(x - 1, 17, 10, x, 19, 15, 0xac3828);
+    }
+  }
   m.box(22, 13, 0, 25, 14, 3, (x, _y, z) => ((x + z) % 2 ? 0x2a1c10 : 0x4a3218)); floor(m, 24, 14, 6, 3, col([0x3a2814, 0x4a3418]), 3, 0.5);
   return m;
 }
@@ -329,7 +363,26 @@ function skullcrates(): VoxelModel {
   for (const [x, y, c] of [[5, 18, RED[2]], [10, 20, BLUE[2]]] as const) { m.ell(x, y, 2, 2.4, 2.4, 2.4, iron); m.box(x - 1, y + 2, 1, x + 1, y + 2, 2, 0x14130f); m.box(x, y + 3, 1, x + 1, y + 3, 3, c); } skull(m, 14, 22, 0, true); skull(m, 34, 6, 0, true); return m;
 }
 
+// 残すと決めた巣箱の両隣。焦げた脚と、燃え尽きて板から崩れ落ちた籠。
+function burntHives(): VoxelModel {
+  const m = new VoxelModel(32, 22, 34);
+  const char = col(C.char);
+  for (const x of [1, 30]) {
+    m.box(x, 4, 0, x, 5, x === 1 ? 12 : 7, char);
+    m.beam([x, 5, 5], [x, 11, 1], 0.79, char);
+  }
+  for (let i = 0; i < 7; i++) m.beam([2, 5 + i, 4], [30 - i * 2, 8 + i, 1], 0.85, char);
+  for (const x of [8, 19]) {
+    m.ell(x, 12, 3, 5, 4, 3.4, (x, y, z) => hh(x, y, z) < 0.1 ? 0xd64e12 : char(x, y, z));
+    m.ell(x, 12, 6, 3, 3, 2.7, (x, y, z) => (x + y + z) % 6 ? 0x3e3027 : 0xe58129);
+  }
+  m.beam([1, 6, 11], [16, 4, 1], 1.22, char);
+  m.light(14, 12, 8, 7);
+  return m;
+}
+
 const MAKE: Record<number, () => VoxelModel> = {
+  [F.wax]: () => skeps('wax'), [F.thorns]: () => skeps('thorns'), [F.straw]: () => skeps('straw'), [F.burntHives]: burntHives,
   [F.hayrack]: hayrack, [F.haystack]: haystack, [F.scarecrow]: scarecrow, [F.sheaves]: sheaves, [F.threshing]: threshing, [F.skeps]: skeps, [F.shields]: shields, [F.spikes]: spikes, [F.horsebones]: horsebones, [F.trebuchet]: trebuchet,
   [F.wellsweep]: wellsweep, [F.cidermill]: cidermill, [F.plough]: plough, [F.pavises]: pavises, [F.gabions]: gabions, [F.wargrave]: wargrave, [F.manger]: manger, [F.appletree]: appletree, [F.shepwagon]: shepwagon, [F.tent]: tent,
   [F.orthostat]: orthostat, [F.slabtomb]: slabtomb, [F.tun]: tun, [F.skullcrates]: skullcrates, [F.shuthouse]: () => shuthouse(0), [F.shuthouse2]: () => shuthouse(1), [F.hurdle]: hurdle,

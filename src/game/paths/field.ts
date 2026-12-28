@@ -74,6 +74,7 @@ export const FARMLAND: Record<string, Mech> = {
     },
   },
   bonepit: {
+    enter(g) { if (flag(g, 'quiet')) lit(g, spot(g, 'ossuary'), 25); },
     wait(g, id) { return id === 'ossuary' && !g.bodies.some(b => !b.used && dist(b, spot(g, id)) <= 260); },
     use(g, s) {
       if (s.id !== 'ossuary') return;
@@ -83,7 +84,7 @@ export const FARMLAND: Record<string, Mech> = {
         g.takeCorpse(b);
         g.fx({ k: 'snuff', x: b.x, y: b.y });
       }
-      done(g, 'quiet'); lit(g, s);
+      done(g, 'quiet'); lit(g, s, 25);
       hurtBoth(g, circle(s.x, s.y, 110), Math.min(38, 7 * remains.length), 'holy', 245, 40, false);
       g.note('火が骨を呑む。床を掻く音がやんだ。', 'place');
     },
@@ -146,6 +147,10 @@ export const FARMLAND: Record<string, Mech> = {
     },
   },
   beehives: {
+    enter(g) {
+      const spared = flag(g, 'drawn');
+      if (spared) for (let i = 0; i < 3; i++) if (i + 1 !== spared) lit(g, spot(g, 'hive-' + i), 13);
+    },
     use(g, s) {
       if (!s.id.startsWith('hive-') || flag(g, 'drawn')) return;
       const n = +s.id.slice(-1);
@@ -154,7 +159,7 @@ export const FARMLAND: Record<string, Mech> = {
         const p = spot(g, 'hive-' + i);
         g.fx({ k: 'blast', x: p.x, y: p.y, type: 'fire', r: 88 });
         hurtBoth(g, circle(p.x, p.y, 126), 22, 'fire');
-        lit(g, p);
+        lit(g, p, 13);
       }
       cache(g, s, 'wax', [['lining', 'furnace', 'rearguard'], ['spines', 'stake', 'drill'], ['bloom', 'tripwire', 'caltrops']][n]);
       if (n === 1) rouse(g, 'sting');
