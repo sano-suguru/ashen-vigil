@@ -116,14 +116,14 @@ export function hurl(c: Cast, out: Hit, returning: Hit): void {
 /** 鳥影の靴。足を離れた羽根は、着地の瞬間に狙っていた一点で交わる。 */
 export function wings(c: Cast): void {
   const { g, dir, x, y } = c, h = g.hero, act = h.act;
-  const base = g.power('pierce', 'spear', ['shot']) * c.k;
+  const base = g.power('pierce', 'spear', ['shot'], c.P.kit) * c.k;
   const left = new Set<number>(), right = new Set<number>();
   let done = false;
   for (const side of [-1, 1]) {
     const a = dir + side * 1.2, own = side < 0 ? left : right, across = side < 0 ? right : left;
     let turned = false;
     g.shoot({ team: 'hero', x, y, z: 12, vx: Math.cos(a) * 368, vy: Math.sin(a) * 368, r: 6,
-      hit: { dmg: base * 1.19, type: 'pierce', poise: 12, far: true,
+      hit: { kit: c.P.kit, dmg: base * 1.19, type: 'pierce', poise: 12, far: true,
         onHit(_, f) {
           own.add(f.id);
           if (done || !across.has(f.id) || h.dead > 0 || h.act?.skill === 'vault' && h.act !== act) return;

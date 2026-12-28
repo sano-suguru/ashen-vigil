@@ -11,6 +11,7 @@ import { rankAndFile } from './weapon-tech';
 import { hypot } from '../core/math';
 
 export function onHeroHit(g: Game, f: Foe, h: Hit, dmg: number, broke: boolean): void {
+  const kit = h.kit ?? g.kit;
   if (g.horde) {
     rekindle(g, f, h);
     if (!h.quiet && (h.basic || h.skill || h.supply) && Math.abs(h.push ?? 0) > 60) f.cds.driven = 0.5;
@@ -18,28 +19,28 @@ export function onHeroHit(g: Game, f: Foe, h: Hit, dmg: number, broke: boolean):
   }
   g.tally.dealt += dmg; g.probe?.(f, h, dmg);
   if (!h.far) { g.focus = f.id; g.focusT = 5; }
-  if (h.basic) g.gainSpirit(4 + g.stats.spiritHit);
+  if (h.basic) g.gainSpirit(4 + kit.stats.spiritHit);
   virtueOnHit(g, f, h); relicWound(g, f, h);
-  if (h.type === 'holy' && g.flag('holymark')) f.mark = Math.max(f.mark, 2.5);
+  if (h.type === 'holy' && kit.statFlags['holymark']) f.mark = Math.max(f.mark, 2.5);
   if (f.traits.includes('calling')) callForHelp(g, f);
-  if (g.flag('execute') && rankAndFile(f) && f.hp > 0 && f.hp < f.max * 0.2 && !h.far) { f.hp = 0; g.fx({ k: 'execute', x: f.x, y: f.y }); }
+  if (kit.statFlags['execute'] && rankAndFile(f) && f.hp > 0 && f.hp < f.max * 0.2 && !h.far) { f.hp = 0; g.fx({ k: 'execute', x: f.x, y: f.y }); }
   // すでに崩れた敵に追い打ちしても、波の届いた敵が倒れても、二重には起こさない。
   if (broke && !h.far) {
-    if (g.flag('staggerwave')) shock(g, f);
-    if (g.flag('staggercd')) hastenSkills(g, 1);
+    if (kit.statFlags['staggerwave']) shock(g, f, kit);
+    if (kit.statFlags['staggercd']) hastenSkills(g, 1);
   }
 }
 
-function shock(g: Game, f: Foe): void {
+function shock(g: Game, f: Foe, kit = g.kit): void {
   const queue = g.shocks;
   queue.push({ x: f.x, y: f.y });
   if (queue.length !== 1) return;
   // 同時に崩した人数で届く範囲は広がる。重なった所で同じ相手を二度打たない。
-  const dmg = g.stats.wpn * 1.2;
+  const dmg = kit.stats.wpn * 1.2;
   g.after(0.08, () => {
     g.shocks = [];
     const seen = new Set<number>(), waves: typeof queue = [];
-    const hit: Hit = { dmg, type: 'blunt', far: true, push: 140, poise: 24 };
+    const hit: Hit = { kit, dmg, type: 'blunt', far: true, push: 140, poise: 24 };
     for (const { x, y } of queue) {
       strike(g, circle(x, y, 60), hit, { seen });
       if (waves.some(p => hypot(p.x - x, p.y - y) < 44 && g.zone.sees(x, y, p.x, p.y))) continue;
@@ -50,12 +51,13 @@ function shock(g: Game, f: Foe): void {
 }
 
 export function onHeroKill(g: Game, f: Foe, h: Hit): void {
+  const kit = h.kit ?? g.kit;
   virtueOnKill(g, f, h); relicKill(g, f, h);
-  if (g.flag('killrush')) g.buff('rush', 4);
+  if (kit.statFlags['killrush']) g.buff('rush', 4);
   const near = (r: number) => g.foesNear(f.x, f.y, r).filter((q) => q !== f && q.state !== 'dead');
-  if (g.flag('firespread') && f.burnT > 0) for (const q of near(80)) { q.burn = Math.max(q.burn, f.burn * 0.8); q.burnT = 4; }
-  if (g.flag('rotspread') && f.rotT > 0) for (const q of near(80)) { q.rot = Math.max(q.rot, f.rot * 0.7); q.rotT = 6; }
-  if (g.flag('holyorb') && h.type === 'holy' && g.rng.chance(0.4)) g.dropOrb(f.x, f.y);
+  if (kit.statFlags['firespread'] && f.burnT > 0) for (const q of near(80)) { q.burn = Math.max(q.burn, f.burn * 0.8); q.burnT = 4; }
+  if (kit.statFlags['rotspread'] && f.rotT > 0) for (const q of near(80)) { q.rot = Math.max(q.rot, f.rot * 0.7); q.rotT = 6; }
+  if (kit.statFlags['holyorb'] && h.type === 'holy' && g.rng.chance(0.4)) g.dropOrb(f.x, f.y);
 }
 
 /** 主人公が受ける傷を、能力などで書き換える。0 を返せば受けなかった。 */

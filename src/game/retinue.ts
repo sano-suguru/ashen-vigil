@@ -1,27 +1,28 @@
 // 踏み込みの跡をたどる棺と、手甲の裏で一度だけ受ける鏡。
 import type { Game } from './game';
 import type { Cast } from './skills';
-import type { Act } from './types';
+import type { Act, AttackKit } from './types';
 import { arc, circle, strike } from './combat';
 import { shieldFacing } from './shield';
 import { hypot } from '../core/math';
 
 interface Step { x: number; y: number }
 interface Bier extends Step {
+  kit?: AttackKit;
   path: Step[]; a: number; age: number; spent: boolean; fire: number; base: number; act: Act;
   seen: Set<number>;
 }
 
 export class Retinue {
   biers: Bier[] = [];
-  mirror: { t: number; base: number } | null = null;
+  mirror: { kit?: AttackKit; t: number; base: number } | null = null;
 
   march(c: Cast): void {
     const { g, x, y, dir } = c;
     if (!g.hero.act || c.repeat || !c.P.f.has('march')) return;
     if (this.biers.length === 3) this.biers.shift();
-    this.biers.push({ x, y, path: [{ x, y }], a: dir, age: -0.36, spent: false, act: g.hero.act, seen: new Set<number>(),
-      base: g.power('blunt', 'sword', ['melee']) * c.k, fire: g.power('fire', 'sword', ['area']) * c.k });
+    this.biers.push({ kit: c.P.kit, x, y, path: [{ x, y }], a: dir, age: -0.36, spent: false, act: g.hero.act, seen: new Set<number>(),
+      base: g.power('blunt', 'sword', ['melee'], c.P.kit) * c.k, fire: g.power('fire', 'sword', ['area'], c.P.kit) * c.k });
   }
 
   private follow(g: Game, b: Bier, dt: number): boolean {
@@ -50,18 +51,18 @@ export class Retinue {
       }
     }
     const x = b.x, y = b.y;
-    strike(g, circle(x, y, 21), { type: 'blunt', dmg: b.base, poise: 21, push: 196, ground: true, far: true },
+    strike(g, circle(x, y, 21), { kit: b.kit, type: 'blunt', dmg: b.base, poise: 21, push: 196, ground: true, far: true },
       { seen: b.seen, from: { x: x - 9 * Math.cos(b.a), y: y - 9 * Math.sin(b.a) } });
     if (b.path.length || h.act === b.act && b.act.t <= b.act.freeAt) return true;
     if (b.spent) {
-      g.patch('fire', x, y, 54, 3.6, { type: 'fire', dmg: b.fire * 0.66, burn: b.fire * 0.25, poise: 7, far: true }, 0.5);
+      g.patch('fire', x, y, 54, 3.6, { kit: b.kit, type: 'fire', dmg: b.fire * 0.66, burn: b.fire * 0.25, poise: 7, far: true }, 0.5);
       g.fx({ k: 'cremate', art: 'pyre', x, y, r: 54, a: b.a });
     } else g.fx({ k: 'woodfall', art: 'emptyBier', x, y, a: b.a });
     return false;
   }
 
   cover(c: Cast): void {
-    this.mirror = { t: 4, base: c.g.power('holy', 'sword', ['melee']) * c.P.dmg * c.k };
+    this.mirror = { kit: c.P.kit, t: 4, base: c.g.power('holy', 'sword', ['melee'], c.P.kit) * c.P.dmg * c.k };
   }
   /** 正面で返し刃を使い、背を向けて退く。真横や足下からの攻撃に鏡を消費しない。 */
   shatter(g: Game, incoming: number): boolean {
@@ -69,7 +70,7 @@ export class Retinue {
     if (!q || Math.cos(incoming - shieldFacing(g.hero)) > -0.36) return false;
     this.mirror = null;
     const { x, y } = g.hero;
-    strike(g, arc(x, y, incoming, 168, 1.36), { type: 'holy', dmg: q.base * 2.7, poise: 61, push: 215, far: true });
+    strike(g, arc(x, y, incoming, 168, 1.36), { kit: q.kit, type: 'holy', dmg: q.base * 2.7, poise: 61, push: 215, far: true });
     g.fx({ k: 'breakglass', art: 'lookingGlass', x, y, a: incoming, r: 168 });
     return true;
   }

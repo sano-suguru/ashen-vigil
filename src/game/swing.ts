@@ -73,7 +73,7 @@ export function swing(g: Game, s: Swing, i: number, shade?: number): void {
   const replace = fam === 'bow' && last && (g.flag('v.stake') || g.flag('v.plunge'));
   const base = g.power(type, fam, near ? ['melee'] : ['shot']) * (replace ? w.swings[i].mult : s.mult);
   const crit = h.buffs.dodgecrit > 0 ? 0.25 : 0, anchor = g.flag('anchor') > 0;
-  const hit: Hit = { dmg: shade === undefined ? base : base * 0.6, type, push: anchor ? -120 : s.push, poise: s.poise, stop: s.stop, basic: true, step: i, crit, ...(last && g.flag('finisherbleed') ? { bleed: st.wpn * 0.5 } : {}) };
+  const hit: Hit = { kit: g.kit, dmg: shade === undefined ? base : base * 0.6, type, push: anchor ? -120 : s.push, poise: s.poise, stop: s.stop, basic: true, step: i, crit, ...(last && g.flag('finisherbleed') ? { bleed: st.wpn * 0.5 } : {}) };
   if (shade === undefined && g.zone === g.homeZone) hit.supply = { spent: false };
   if (shade === undefined) virtueHit(g, hit, last); else { hit.far = true; delete hit.basic; }
   if (shade === undefined) reach = readyBlow(g, i, dir, reach, hit);

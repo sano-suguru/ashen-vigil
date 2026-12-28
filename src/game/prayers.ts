@@ -6,7 +6,7 @@ import type { Foe, Hit } from './types';
 import { circle, line, strike } from './combat';
 import { hypot } from '../core/math';
 
-interface Place { x: number; y: number; life: number; power: number }
+interface Place { kit?: Hit['kit']; x: number; y: number; life: number; power: number }
 interface Dose { carrier: Foe | null; life: number; left: number; power: number }
 interface Peal extends Omit<Place, 'power'> { count: number; next: number; r: number; hit: (x: number, y: number) => void }
 
@@ -20,7 +20,7 @@ export class Prayers {
 
   guard(c: Cast, hit: Hit): void {
     const { g, P } = c;
-    const left = g.stats.hp * 0.3 * P.dmg, t = 8 * P.dur;
+    const left = (P.kit ?? g.kit).stats.hp * 0.3 * P.dmg, t = 8 * P.dur;
     g.ward(left, t);
     this.thorns = P.f.has('briar') ? { store: 0, left, r: 62 * P.area, t } : null;
     g.onWardBreak = () => {
@@ -57,7 +57,7 @@ export class Prayers {
     const { g, P, x, y, ax, ay, dir } = c;
     if (P.f.has('point')) {
       g.fx({ k: 'seal', x: ax, y: ay });
-      this.seal = { x: ax, y: ay, life: 4, power: g.power('holy', 'prayer', ['area']) * 2.1 * c.k };
+      this.seal = { kit: P.kit, x: ax, y: ay, life: 4, power: g.power('holy', 'prayer', ['area'], P.kit) * 2.1 * c.k };
     }
     if (P.f.has('votive')) {
       this.lamps.length = 0;
@@ -71,7 +71,7 @@ export class Prayers {
               const bx = x + Math.cos(a) * r, by = y + Math.sin(a) * r;
               if (!g.zone.sees(x, y, bx, by) || !g.zone.fits(bx, by, 6) || this.lamps.some(p => hypot(p.x - bx, p.y - by) < 46)) continue;
               g.fx({ k: 'lampPlaced', x: bx, y: by });
-              this.lamps.push({ x: bx, y: by, life: 7, power: g.power('holy', 'prayer', ['area']) * 1.55 * c.k });
+              this.lamps.push({ kit: P.kit, x: bx, y: by, life: 7, power: g.power('holy', 'prayer', ['area'], P.kit) * 1.55 * c.k });
               break search;
             }
           }
@@ -100,7 +100,7 @@ export class Prayers {
         while (reach < Math.min(440, d + 72) && !g.zone.blocksShot(q.x + Math.cos(a) * (reach + 4), q.y + Math.sin(a) * (reach + 4))) reach += 4;
         // 今の一撃の死亡処理を先に済ませる。重複した討伐・ドロップを避ける。
         g.after(0.03, () => {
-          strike(g, line(q.x, q.y, a, reach, 14), { dmg: q.power, type: 'holy', far: true, bypass: true, mark: 3, poise: 36 });
+          strike(g, line(q.x, q.y, a, reach, 14), { kit: q.kit, dmg: q.power, type: 'holy', far: true, bypass: true, mark: 3, poise: 36 });
           this.beam = { x: q.x, y: q.y, a, r: reach, life: 0.35 };
           g.fx({ k: 'decree', art: 'sentence', x: q.x + d * Math.cos(a), y: q.y + d * Math.sin(a), a, r: 28 });
         });
@@ -152,7 +152,7 @@ export class Prayers {
       for (const p of this.lamps) {
         if ((p.life -= dt) <= 0 || hypot(h.x - p.x, h.y - p.y) > 22 || h.z > 8 || h.dead > 0) continue;
         p.life = 0;
-        const hit = strike(g, circle(p.x, p.y, 114), { dmg: p.power, type: 'holy', push: -190, poise: 20, far: true });
+        const hit = strike(g, circle(p.x, p.y, 114), { kit: p.kit, dmg: p.power, type: 'holy', push: -190, poise: 20, far: true });
         if (hit.length) g.heal(g.stats.hp * 0.018 * Math.min(3, hit.length), true);
         g.fx({ k: 'wick', art: 'lampDraw', x: p.x, y: p.y, r: 114 });
       }

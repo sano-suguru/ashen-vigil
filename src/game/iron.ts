@@ -2,18 +2,18 @@
 import { solid } from './ground-path';
 import type { Game } from './game';
 import type { Cast } from './skills';
-import type { Foe } from './types';
+import type { AttackKit, Foe } from './types';
 import { arc, circle, ring, inShape, strike, hitFoe, type Shape } from './combat';
 import { hypot } from '../core/math';
 import { rollMill, type Millstone } from './mill';
 
 interface Clapper {
-  x: number; y: number; base: number; t: number; a: number; reach: number; d: number; z: number;
+  x: number; y: number; kit?: AttackKit; base: number; t: number; a: number; reach: number; d: number; z: number;
   coming: boolean; seen: Set<number>;
 }
-interface Seal { x: number; y: number; r: number; t: number; base: number }
-interface Manacle { x: number; y: number; t: number; base: number; seen: Set<number> }
-interface Shoes { steps: number; still: number; base: number; t: number }
+interface Seal { x: number; y: number; r: number; t: number; kit?: AttackKit; base: number }
+interface Manacle { x: number; y: number; t: number; kit?: AttackKit; base: number; seen: Set<number> }
+interface Shoes { steps: number; still: number; kit?: AttackKit; base: number; t: number }
 const cycle = 0.84;
 
 export class Iron {
@@ -27,25 +27,25 @@ export class Iron {
   cast(c: Cast): void {
     const { g, P, x, y, dir } = c;
     if (P.f.has('tongue')) {
-      this.tongue = { x, y, base: g.power('blunt', 'mace', ['area']) * c.k * P.dmg, t: -3, a: dir, reach: 0, d: 0, z: 0, coming: false, seen: new Set() };
+      this.tongue = { kit: P.kit, x, y, base: g.power('blunt', 'mace', ['area'], P.kit) * c.k * P.dmg, t: -3, a: dir, reach: 0, d: 0, z: 0, coming: false, seen: new Set() };
     }
     if (P.f.has('sentence')) {
       // 設置の手甲でも発動場所を基準にする。切り返しを連発して前の鐘を何度も落とさない。
       const r = Math.min(75, Math.max(42, 49 * P.area));
       const dx = Math.cos(dir) * 28, dy = Math.sin(dir) * 28;
       const at = g.zone.sees(x, y, x + dx, y + dy) && !solid(g, x + dx, y + dy);
-      this.bell = { x: at ? x + dx : x, y: at ? y + dy : y, t: 0, r, base: g.power('holy', 'mace', ['area']) * c.k * P.dmg };
+      this.bell = { kit: P.kit, x: at ? x + dx : x, y: at ? y + dy : y, t: 0, r, base: g.power('holy', 'mace', ['area'], P.kit) * c.k * P.dmg };
     }
-    if (P.f.has('barred')) this.chain = { x, y, t: 0, base: g.stats.wpn * c.k, seen: new Set() };
+    if (P.f.has('barred')) this.chain = { kit: P.kit, x, y, t: 0, base: (P.kit ?? g.kit).stats.wpn * c.k, seen: new Set() };
     if (P.f.has('ironTide')) {
-      const seen = new Set<number>(), r0 = Math.min(296, (46 + 42 * (2 + P.n)) * P.area + 72), base = g.stats.wpn * c.k;
+      const seen = new Set<number>(), r0 = Math.min(296, (46 + 42 * (2 + P.n)) * P.area + 72), base = (P.kit ?? g.kit).stats.wpn * c.k;
       for (let i = 0; i < 6; i++) g.after(0.16 * (3 + P.n) + i * 0.09, () => {
         const r = (6 - i) * r0 / 6;
-        strike(g, ring(x, y, r + 6, Math.max(0, r - r0 / 6)), { type: 'blunt', dmg: base * 1.1, far: true, push: -266, poise: 26 }, { seen });
+        strike(g, ring(x, y, r + 6, Math.max(0, r - r0 / 6)), { kit: P.kit, type: 'blunt', dmg: base * 1.1, far: true, push: -266, poise: 26 }, { seen });
         g.fx({ k: 'cage', art: 'closingCage', x, y, r, type: 'blunt' });
       });
     }
-    if (P.f.has('anvil')) this.shoes = { steps: 0, still: 0, base: g.power('fire', 'mace', ['area']) * c.k * P.dmg, t: 7 * P.dur };
+    if (P.f.has('anvil')) this.shoes = { kit: P.kit, steps: 0, still: 0, base: g.power('fire', 'mace', ['area'], P.kit) * c.k * P.dmg, t: 7 * P.dur };
   }
 
   /** 振り子を打った向きと、壁までの距離を記録。来た道を通って一度だけ戻る。 */
@@ -76,7 +76,7 @@ export class Iron {
     q.z = q.d * q.d / 1140;
     const x = q.x + Math.cos(q.a) * q.d, y = q.y + Math.sin(q.a) * q.d;
     const force = q.coming ? -380 : 82;
-    strike(g, circle(x, y, 20), { type: 'blunt', dmg: q.base * (q.coming ? 1.7 : 1.2), far: true, poise: 27, push: force, stop: 1 }, { seen: q.seen, from: q });
+    strike(g, circle(x, y, 20), { kit: q.kit, type: 'blunt', dmg: q.base * (q.coming ? 1.7 : 1.2), far: true, poise: 27, push: force, stop: 1 }, { seen: q.seen, from: q });
     if (t >= 1) this.tongue = null;
   }
 
@@ -86,7 +86,7 @@ export class Iron {
     if (p.t < 0.8 && !away) return;
     this.bell = null;
     const r = p.r * (away ? 1 : 2.32);
-    strike(g, circle(p.x, p.y, r), { type: 'holy', dmg: p.base * (away ? 4.35 : 2.55), far: true, push: away ? 26 : 216, poise: away ? 45 : 81, stop: 4 });
+    strike(g, circle(p.x, p.y, r), { kit: p.kit, type: 'holy', dmg: p.base * (away ? 4.35 : 2.55), far: true, push: away ? 26 : 216, poise: away ? 45 : 81, stop: 4 });
     g.fx({ k: away ? 'verdict' : 'clemency', art: away ? 'ironVerdict' : 'breakingBell', x: p.x, y: p.y, r });
   }
 
@@ -99,7 +99,7 @@ export class Iron {
       if (Math.abs(hypot(f.x - p.x, f.y - p.y) - 72) > f.r + 7 || !g.zone.sees(p.x, p.y, f.x, f.y)) continue;
       p.seen.add(f.id);
       f.cds.unshackled = 2.8;
-      hitFoe(g, f, { type: 'blunt', dmg: p.base * 0.8, root: 1.3, poise: 32, far: true }, p.x, p.y);
+      hitFoe(g, f, { kit: p.kit, type: 'blunt', dmg: p.base * 0.8, root: 1.3, poise: 32, far: true }, p.x, p.y);
       g.fx({ k: 'lockchain', art: 'ironCuff', x: f.x, y: f.y });
     }
   }
@@ -132,9 +132,9 @@ export class Iron {
     p.still = 0; p.steps = 0;
     const { x, y, aim: a } = g.hero;
     const at = g.aimPoint(x + 38 * Math.cos(a), y + 38 * Math.sin(a), 38);
-    const victims = strike(g, circle(at.x, at.y, 47), { type: 'blunt', dmg: p.base * 1.7, poise: 67, push: 85, far: true, stop: 4 });
+    const victims = strike(g, circle(at.x, at.y, 47), { kit: p.kit, type: 'blunt', dmg: p.base * 1.7, poise: 67, push: 85, far: true, stop: 4 });
     for (const f of victims) if (f.immune <= 0) f.cds.shatter = 3;
-    strike(g, arc(at.x, at.y, a, 118, 1.67), { type: 'fire', dmg: p.base * 1.3, burn: p.base * 0.3, poise: 19, far: true });
+    strike(g, arc(at.x, at.y, a, 118, 1.67), { kit: p.kit, type: 'fire', dmg: p.base * 1.3, burn: p.base * 0.3, poise: 19, far: true });
     g.igniteAt(at.x, at.y, 45);
     g.fx({ k: 'dropiron', art: 'dropAnvil', x: at.x, y: at.y, r: 118, a });
   }

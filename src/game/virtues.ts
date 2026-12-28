@@ -11,10 +11,10 @@ import { inFront } from './shield';
 import { arc, circle, hitFoe, strike, strikeTargets } from './combat';
 import { hypot } from '../core/math';
 
-const on = (g: Game, id: string): boolean => g.flag(`v.${id}`) > 0;
+const on = (g: Pick<Game, 'statFlags'>, id: string): boolean => g.statFlags[`v.${id}`] > 0;
 /** 間を空けて起きる効果。使えたら次までの秒を置く。 */
 const ready = (g: Game, id: string, wait: number): boolean => { const c = g.hero.cds, k = `v.${id}`; if ((c[k] ?? 0) > 0) return false; c[k] = wait; return true; };
-const might = (g: Game, t: Wound): number => g.power(t, t === 'fire' ? 'fire' : t === 'taint' ? 'taint' : t === 'holy' ? 'prayer' : g.family(), ['area']);
+const might = (g: Game, t: Wound, kit = g.kit): number => g.power(t, t === 'fire' ? 'fire' : t === 'taint' ? 'taint' : t === 'holy' ? 'prayer' : kit.family, ['area'], kit);
 /** 武器の力の種類（移していなければ空）。 */
 export const temperOf = (g: Game): '' | 'fire' | 'holy' | 'taint' => imbuedType(g.gear.weapon);
 
@@ -68,7 +68,7 @@ export function virtueSwing(g: Game, last: boolean, dir: number, base: number, r
   if (on(g, 'gale')) {
     // 第三打の狙いをそのまま先へ通す。自分で仕留めた一撃には数えるが、
     // 通常攻撃をもう一度振ったことにして、気力や出血を二重に得ることはない。
-    const hit: Hit = { supply, dmg: base * 0.5, type: 'cut', push: 70, poise: 10, stop: 2 };
+    const hit: Hit = { kit: g.kit, supply, dmg: base * 0.5, type: 'cut', push: 70, poise: 10, stop: 2 };
     imbue(g, hit);
     g.shoot({ team: 'hero', x: h.x + c * 20, y: h.y + n * 20, z: 13, vx: c * 400, vy: n * 400, r: 17, hit, life: 0.62, pierce: 5, chain: 0, ret: false, look: 'gale', home: 0 });
   }
@@ -119,8 +119,9 @@ function burstBlood(g: Game, pool: NonNullable<Hit['reap']>): void {
 }
 
 export function virtueOnHit(g: Game, f: Foe, h: Hit): void {
+  const kit = h.kit ?? g.kit;
   wornStrike(g, f, h);
-  if (h.basic && h.step !== 2 && on(g, 'conduit')) connect(g, f);
+  if (h.basic && h.step !== 2 && on(kit, 'conduit')) connect(g, f, kit);
   const pool = h.reap;
   if (pool && f.bleed > 0) {
     if (!pool.spills.length) g.after(0.05, () => burstBlood(g, pool));
@@ -136,8 +137,8 @@ export function virtueOnHit(g: Game, f: Foe, h: Hit): void {
       g.works.hallow = 1;
     }
   }
-  if (on(g, 'shards') && !(f.cds.shards > 0)) {
-    f.cds.shards = 1.2; const a = Math.atan2(f.y - g.hero.y, f.x - g.hero.x), d = might(g, 'pierce') * 0.5;
+  if (on(kit, 'shards') && !(f.cds.shards > 0)) {
+    f.cds.shards = 1.2; const a = Math.atan2(f.y - g.hero.y, f.x - g.hero.x), d = might(g, 'pierce', kit) * 0.5;
     for (let i = -2; i <= 2; i++) { const b = a + i * 0.26; g.shoot({ team: 'hero', x: f.x, y: f.y, z: 14, vx: Math.cos(b) * 420, vy: Math.sin(b) * 420, r: 7, hit: { dmg: d, type: 'pierce', far: true, push: 50, poise: 8 }, life: 0.42, pierce: 1, chain: 0, ret: false, look: 'bone', home: 0 }).seen.add(f.id); }
   }
 }
@@ -156,19 +157,19 @@ export function sealed(g: Game, s: Shot): boolean {
 }
 
 export function virtueOnKill(g: Game, f: Foe, h: Hit): void {
-  const { x, y } = f, w = g.stats.wpn;
+  const { x, y } = f, kit = h.kit ?? g.kit, w = kit.stats.wpn;
   if (h.far) return;
-  if (on(g, 'pursuit')) g.buff('pursuit', 2);
-  if (on(g, 'stray') && ready(g, 'stray', 0.3)) {
+  if (on(kit, 'pursuit')) g.buff('pursuit', 2);
+  if (on(kit, 'stray') && ready(g, 'stray', 0.3)) {
     const q = g.foesNear(x, y, 240).filter((o) => o !== f && o.state !== 'dead' && !o.hidden && o.state !== 'sleep').sort((a, b) => hypot(a.x - x, a.y - y) - hypot(b.x - x, b.y - y))[0];
-    if (q) { const a = Math.atan2(q.y - y, q.x - x) + 0.7; g.fx({ k: 'crowd', art: 'strayed', x, y, r: 20 }); g.shoot({ team: 'hero', x, y, z: 18, vx: Math.cos(a) * 260, vy: Math.sin(a) * 260, r: 9, hit: { dmg: might(g, 'holy') * 0.9, type: 'holy', far: true, push: 50, poise: 14 }, life: 1.4, pierce: 0, chain: 0, ret: false, look: 'wisp', home: 8, through: true }); }
+    if (q) { const a = Math.atan2(q.y - y, q.x - x) + 0.7; g.fx({ k: 'crowd', art: 'strayed', x, y, r: 20 }); g.shoot({ team: 'hero', x, y, z: 18, vx: Math.cos(a) * 260, vy: Math.sin(a) * 260, r: 9, hit: { dmg: might(g, 'holy', kit) * 0.9, type: 'holy', far: true, push: 50, poise: 14 }, life: 1.4, pierce: 0, chain: 0, ret: false, look: 'wisp', home: 8, through: true }); }
   }
   // 骨の爆ぜが別の爆ぜを呼ぶと、一撃で群れが消える。自分の手で倒した時だけにする。
-  if (on(g, 'ossuary') && !h.far && ready(g, 'ossuary', 0.25)) g.after(0.08, () => { strike(g, circle(x, y, 52), { dmg: might(g, 'blunt') * 0.8, type: 'blunt', far: true, push: 120, poise: 20 }, { los: false }); g.fx({ k: 'burst', art: 'charnel', x, y, r: 48, type: 'blunt' }); });
-  if (on(g, 'pyre') && f.burnT > 0 && ready(g, 'pyre', 0.4)) { g.patch('fire', x, y, 34, 3.5, { dmg: might(g, 'fire') * 0.3, type: 'fire', far: true, burn: w * 0.2, poise: 3 }, 0.45); g.fx({ k: 'blast', art: 'bier', x, y, r: 34, type: 'fire' }); }
-  if (on(g, 'bloom') && f.rotT > 0 && ready(g, 'bloom', 0.5)) { strike(g, circle(x, y, 62), { dmg: might(g, 'taint') * 0.5, type: 'taint', far: true, root: 1.2, rot: w * 0.06 }, { los: false }); g.fx({ k: 'roots', art: 'rootring', x, y, r: 58, type: 'taint' }); }
-  if (on(g, 'tally') && !(g.hero.buffs.tally > 0)) { const n = (g.works.tally = (g.works.tally ?? 0) + 1); if (n >= 6) { g.works.tally = 0; g.buff('tally', 12); g.fx({ k: 'post', art: 'notches', x: g.hero.x, y: g.hero.y, r: 22 }); } }
-  if (g.works.bounty === f.id && on(g, 'bounty')) { hastenSkills(g, Infinity); g.gainSpirit(20); g.works.bounty = 0; g.hero.cds['v.bounty'] = 2.5; g.fx({ k: 'execute', art: 'payout', x: f.x, y: f.y, r: 26 }); }
+  if (on(kit, 'ossuary') && !h.far && ready(g, 'ossuary', 0.25)) g.after(0.08, () => { strike(g, circle(x, y, 52), { dmg: might(g, 'blunt', kit) * 0.8, type: 'blunt', far: true, push: 120, poise: 20 }, { los: false }); g.fx({ k: 'burst', art: 'charnel', x, y, r: 48, type: 'blunt' }); });
+  if (on(kit, 'pyre') && f.burnT > 0 && ready(g, 'pyre', 0.4)) { g.patch('fire', x, y, 34, 3.5, { dmg: might(g, 'fire', kit) * 0.3, type: 'fire', far: true, burn: w * 0.2, poise: 3 }, 0.45); g.fx({ k: 'blast', art: 'bier', x, y, r: 34, type: 'fire' }); }
+  if (on(kit, 'bloom') && f.rotT > 0 && ready(g, 'bloom', 0.5)) { strike(g, circle(x, y, 62), { dmg: might(g, 'taint', kit) * 0.5, type: 'taint', far: true, root: 1.2, rot: w * 0.06 }, { los: false }); g.fx({ k: 'roots', art: 'rootring', x, y, r: 58, type: 'taint' }); }
+  if (on(kit, 'tally') && !(g.hero.buffs.tally > 0)) { const n = (g.works.tally = (g.works.tally ?? 0) + 1); if (n >= 6) { g.works.tally = 0; g.buff('tally', 12); g.fx({ k: 'post', art: 'notches', x: g.hero.x, y: g.hero.y, r: 22 }); } }
+  if (g.works.bounty === f.id && on(kit, 'bounty')) { hastenSkills(g, Infinity); g.gainSpirit(20); g.works.bounty = 0; g.hero.cds['v.bounty'] = 2.5; g.fx({ k: 'execute', art: 'payout', x: f.x, y: f.y, r: 26 }); }
 }
 /** 打たれた時。d は受けるダメージ。 */
 export function virtueOnHurt(g: Game, d: number, incoming?: number): void {

@@ -10,8 +10,20 @@ export type Mat = 'wood' | 'stone' | 'iron' | 'dust';
 export const MAT_NAMES: Record<Mat, string> = { wood: '木材', stone: '石材', iron: '鉄', dust: '残滓' };
 export type Mats = Record<Mat, number>;
 
+/** 放った時の装備。持ち替えるたびに能力計算が新しい表を作るので、矢・罠・エコーは古い表を共有できる。
+ * 体力、構えや効果を再び使えるまでの時間は常にその場のものを見る。 */
+export interface AttackKit {
+  readonly stats: Stats;
+  readonly statFlags: Record<string, number>;
+  readonly family: Family;
+  readonly weapon?: string;
+  readonly uniques: ReadonlySet<string>;
+  readonly temper: '' | 'fire' | 'holy' | 'taint';
+}
+
 /** 一打の中身。 */
 export interface Hit {
+  kit?: AttackKit;
   /** 頭を外れた一打の接点。攻撃単位で写し、貫通した矢に残さない。 */
   impact?: { x:number; y:number };
   /** ひと振りで生じる複数の刃、飛び道具、設置した罠が共有する。最初に当たった一撃だけが使う。 */

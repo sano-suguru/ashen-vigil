@@ -26,12 +26,13 @@ export function armShot(g: Game, s: Shot, basic = false, parts?: ReadonlySet<str
   }
   if (!basic) return s;
   if (g.flag('v.ferry')) {
+    const { stats } = s.hit.kit ?? g.kit;
     s.onTick = (game, shot) => {
       if (!game.bodies.length || game.hero.cds['v.ferry'] > 0) return;
       const b = game.corpses(shot.x, shot.y, 20)[0];
       if (!b || game.allies.filter(a => a.kind === 'thrall').length >= 5) return;
       game.takeCorpse(b); game.hero.cds['v.ferry'] = 1;
-      game.summon('thrall', b.x, b.y, 6, { type: 'taint', dmg: game.stats.wpn * 0.75, poise: 9 }, game.stats.hp * 0.25);
+      game.summon('thrall', b.x, b.y, 6, { type: 'taint', dmg: stats.wpn * 0.75, poise: 9 }, stats.hp * 0.25);
     };
   }
   return s;
@@ -79,6 +80,7 @@ function clearDraw(g: Game, x: number, y: number, dx: number, dy: number): boole
 /** 通常射撃。連射の二射目は最初の狙いを保持する。 */
 export function fireWeapon(g: Game, step: number, dir: number, hit: Hit, reach: number, count: number, spread: number, pose?: string): void {
   const bow = g.family() === 'bow', h = g.hero, x = h.x, y = h.y, v = releaseSpeed(bow,pose);
+  if (!hit.kit) hit = { ...hit, kit: g.kit };
   if (pose === 'drawback') h.parting = dir;
   const pin = tie(g, step), weapon = g.gear.weapon;
   if (step === 2 && g.flag('v.plunge')) {

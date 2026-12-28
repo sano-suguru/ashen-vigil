@@ -59,7 +59,7 @@ export class Relics {
 
 export function relicKill(g: Game, f: Foe, h: Hit): void {
   if (h.far || f.noLoot && !f.horde || f.traits.includes('unquiet') && !f.cds.risen) return;
-  const weapon = g.gear.weapon?.unique;
+  const kit = h.kit ?? g.kit, { weapon, stats } = kit;
   const { x, y } = f;
   if (weapon === 'thousand') {
     const store = g.relics.swords;
@@ -69,7 +69,7 @@ export function relicKill(g: Game, f: Foe, h: Hit): void {
   }
   if (weapon === 'murder' && !FOES[f.kind].nobody && !(g.hero.cds['v.crows'] > 0)) {
     g.hero.cds['v.crows'] = 0.38;
-    const dmg = g.stats.wpn * 0.95;
+    const dmg = stats.wpn * 0.95;
     g.after(0.19, () => {
       const body = g.bodies.find(b => b.id === f.id && !b.used);
       if (!body) return;
@@ -80,7 +80,7 @@ export function relicKill(g: Game, f: Foe, h: Hit): void {
         skip.add(q.id);
         const a = Math.atan2(q.y - y, q.x - x) + (n ? -0.82 : 0.82);
         g.shoot({ team: 'hero', x, y, z: 16, vx: Math.cos(a) * 270, vy: Math.sin(a) * 270, r: 8,
-          hit: { dmg, type: 'pierce', far: true, bleed: dmg * 0.17, push: 55, poise: 17 },
+          hit: { kit, dmg, type: 'pierce', far: true, bleed: dmg * 0.17, push: 55, poise: 17 },
           life: 1.25, pierce: 0, chain: 0, ret: false, look: 'raven', home: 0, through: true,
           onTick(_, s) {
             if (q.state !== 'dead' && s.t > 0.06) {
@@ -98,10 +98,10 @@ export function relicKill(g: Game, f: Foe, h: Hit): void {
 
 /** 技一回につき一度だけ。追加で分かれた方向や追撃からは再発動しない。 */
 export function relicCast(c: Cast): void {
-  const { g, id, x, y, dir, P } = c, wp = g.stats.wpn, h = g.hero;
-  for (const it of Object.values(g.gear)) {
-    if (!it?.unique || UNIQUES[it.unique].skill !== id) continue;
-    g.fx({ k: 'relic', x, y, a: dir, text: it.unique });
+  const { g, id, x, y, dir, P } = c, kit = P.kit ?? g.kit, wp = kit.stats.wpn, h = g.hero;
+  for (const unique of kit.uniques) {
+    if (UNIQUES[unique].skill !== id) continue;
+    g.fx({ k: 'relic', x, y, a: dir, text: unique });
   }
   g.relics.prayers.cast(c);
   g.relics.iron.cast(c);
@@ -113,7 +113,7 @@ export function relicCast(c: Cast): void {
       if (r > 520) continue;
       g.after(i * 0.045, () => {
         g.shoot({ team: 'hero', x: blade.x, y: blade.y, z: 14, vx: Math.cos(a) * 610, vy: Math.sin(a) * 610,
-          r: 9, hit: { type: 'cut', dmg: wp * 1.1, poise: 14, push: 54, far: true },
+          r: 9, hit: { kit, type: 'cut', dmg: wp * 1.1, poise: 14, push: 54, far: true },
           life: Math.max(0.05, r / 610), pierce: 4, chain: 0, ret: false, look: 'sword', home: 0 });
       });
     }
@@ -152,12 +152,13 @@ export function relicWound(g: Game, f: Foe, hit: Hit): void {
   if (hit.basic) g.relics.rites.tug(g, f);
   if (hit.bowshot !== undefined) g.relics.archery.hit(g, f, hit);
   if (hit.far || !hit.skill) return;
-  if (hit.skill === 'pierce' && g.flag('staple') && !(f.cds.staple > 0)) {
+  const kit = hit.kit ?? g.kit;
+  if (hit.skill === 'pierce' && kit.statFlags.staple && !(f.cds.staple > 0)) {
     f.cds.staple = 2.2;
-    const x = f.x, y = f.y, dmg = 0.75 * g.stats.wpn, a = f.hitDir;
+    const x = f.x, y = f.y, dmg = 0.75 * kit.stats.wpn, a = f.hitDir;
     g.fx({ k: 'nail', art: 'coffinNail', x, y, a });
     g.after(0.7, () => {
-      strike(g, circle(x, y, 38), { dmg, type: 'pierce', far: true, root: 0.75, poise: 15 });
+      strike(g, circle(x, y, 38), { kit, dmg, type: 'pierce', far: true, root: 0.75, poise: 15 });
       g.fx({ k: 'nailpull', art: 'nailHole', x, y, a });
     });
   }

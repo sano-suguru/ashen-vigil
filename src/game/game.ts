@@ -20,7 +20,7 @@ import { Rng } from '../core/rng';
 import { STEP } from '../core/ticks';
 import { hypot as hypot_ } from '../core/math';
 import { CELL, WORLD_W, WORLD_H } from './constants';
-import type { Ally, Body, BuildKind, Drop, Family, Foe, Fx, Hero, Hit, Intent, Item, Keg, Mat, Mats, Omen, Orbit, Patch, Power, Shot, SkillSlot, SlotName, StatKey, Stats, Structure, Tell, Trap, Wound } from './types';
+import type { Ally, AttackKit, Body, BuildKind, Drop, Family, Foe, Fx, Hero, Hit, Intent, Item, Keg, Mat, Mats, Omen, Orbit, Patch, Power, Shot, SkillSlot, SlotName, StatKey, Stats, Structure, Tell, Trap, Wound } from './types';
 import { NO_INTENT } from './types';
 import type { Zone, Portal, Prop, Spot } from '../world/zone';
 import { circle, foeStrike, hitFoe, hurtHero, inShape, strike, type Shape } from './combat';
@@ -96,6 +96,7 @@ export class Game {
   xp = 0;
   points = 0;
   stats: Stats = emptyStats();
+  kit!: AttackKit;
   statFlags: Record<string, number> = {};
   params: (Params | null)[] = [];
   gear: Partial<Record<SlotName, Item>> = {};
@@ -699,7 +700,7 @@ export class Game {
   flag(n: string): number { return this.statFlags[n] ?? 0; }
   buff(n: string, t: number): void { this.hero.buffs[n] = Math.max(this.hero.buffs[n] ?? 0, t); }
   buffed(n: string): boolean { return (this.hero.buffs[n] ?? 0) > 0; }
-  power(type: Wound, fam: Family | Power, tags: readonly Tag[]): number { return powerOf(this, type, fam, tags); }
+  power(type: Wound, fam: Family | Power, tags: readonly Tag[], kit?: AttackKit): number { return powerOf(this, type, fam, tags, kit); }
   family(): Family { return familyOf(this.gear.weapon); }
   gainSpirit(n: number): void { this.hero.spirit = Math.min(this.stats.spirit, this.hero.spirit + n); }
   heal(n: number, leech = false): void { const h = this.hero; if (h.dead > 0 || n <= 0) return; h.hp = Math.min(this.stats.hp, h.hp + n * (1 + (leech ? 0 : this.stats.heal) / 100)); if (!leech) this.fx({ k: 'heal', x: h.x, y: h.y, n }); }

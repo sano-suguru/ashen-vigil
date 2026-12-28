@@ -7,7 +7,7 @@ import { drawLife } from './draining';
 import { rankAndFile } from './weapon-tech';
 import { hypot } from '../core/math';
 
-const on = (g: Game, id: string) => !!g.flag('v.' + id);
+const on = (g: Pick<Game, 'statFlags'>, id: string) => !!g.statFlags['v.' + id];
 function ready(g: Game, id: string, t: number): boolean {
   const key = 'v.' + id;
   if (g.hero.cds[key] > 0) return false;
@@ -52,6 +52,7 @@ export function castParams(g: Game, s: Skill, base: Params): Params & { power: n
 
 export function beginCast(g: Game, s: Skill, base: Params): Params {
   const h = g.hero, w = g.works, P = castParams(g, s, base), index = SKILL_IDS.indexOf(s.id);
+  P.kit = g.kit;
   // 日暮れ前に置いた罠や起こした兵が、寄せの最中に初めて当たることがある。
   if (g.zone === g.homeZone) P.supply = { spent: false };
   if (P.f.has('fork')) P.splitSpots = new Set();
@@ -105,7 +106,7 @@ function returnBlade(g: Game, { x, y }: { x: number; y: number }, paid: number):
 }
 
 export function wornStrike(g: Game, f: Foe, hit: Hit): void {
-  const h = g.hero, w = g.works, wp = g.stats.wpn, first = hit.firstHit;
+  const h = g.hero, w = g.works, kit = hit.kit ?? g.kit, wp = kit.stats.wpn, first = hit.firstHit;
   // 鐘や沼が初めて触れた時も同じ。技を空振りした後、別の技に代金や火を移さない。
   if (first?.ember) {
     first.ember = false;
@@ -118,7 +119,7 @@ export function wornStrike(g: Game, f: Foe, hit: Hit): void {
     returnBlade(g, hit.impact ?? f, paid);
   }
   if (hit.far || hit.quiet) return;
-  if (on(g, 'switch') && hit.basic) {
+  if (on(kit, 'switch') && hit.basic) {
     const angle = Math.atan2(h.y - f.y, h.x - f.x);
     if (f.cds.incised > 0 && Math.cos(angle - f.heading) < -0.35 && ready(g, 'switch', 0.75)) {
       f.cds.incised = 0;
@@ -127,17 +128,17 @@ export function wornStrike(g: Game, f: Foe, hit: Hit): void {
       g.fx({ k: 'gore', x: f.x, y: f.y, a: angle, r: 26, type: 'cut' });
     } else if (Math.cos(angle - f.heading) > 0) f.cds.incised = 4;
   }
-  if (on(g, 'stitch') && w.stitch === f.id && g.buffed('stitch')) {
+  if (on(kit, 'stitch') && w.stitch === f.id && g.buffed('stitch')) {
     h.buffs.stitch = 0;
     drawBlood(g, w.clot, 'stitch');
   }
-  if (on(g, 'bite')) {
+  if (on(kit, 'bite')) {
     if (hit.skill) { f.cds.bite = 4; f.bleed = Math.max(f.bleed, wp * 0.1); f.bleedT = Math.max(3, f.bleedT); }
     if (hit.basic && f.cds.bite > 0 && ready(g, 'bite', 0.75)) {
-      f.cds.bite = 0; drawBlood(g, g.stats.hp * 0.035, 'bite');
+      f.cds.bite = 0; drawBlood(g, kit.stats.hp * 0.035, 'bite');
     }
   }
-  if (on(g, 'contagion') && (f.bleedT > 0 || f.rotT > 0) && ready(g, 'contagion', 0.55)) {
+  if (on(kit, 'contagion') && (f.bleedT > 0 || f.rotT > 0) && ready(g, 'contagion', 0.55)) {
     let n = 0;
     for (const q of g.foesNear(f.x, f.y, 85)) {
       if (q === f || q.state === 'dead' || q.state === 'sleep' || q.hidden || q.bleedT > 0 || q.rotT > 0 || !g.zone.sees(f.x, f.y, q.x, q.y)) continue;
@@ -147,7 +148,7 @@ export function wornStrike(g: Game, f: Foe, hit: Hit): void {
       if (++n === 3) break;
     }
   }
-  if (hit.basic && on(g, 'brand') && g.buffed('kindled') && hypot(f.x - w.kindX, f.y - w.kindY) <= 60 && g.zone.sees(w.kindX, w.kindY, f.x, f.y)) {
+  if (hit.basic && on(kit, 'brand') && g.buffed('kindled') && hypot(f.x - w.kindX, f.y - w.kindY) <= 60 && g.zone.sees(w.kindX, w.kindY, f.x, f.y)) {
     h.buffs.kindled = 0;
     g.patch('fire', w.kindX, w.kindY, 55, 4, { dmg: wp * 0.38, type: 'fire', burn: wp * 0.25, far: true }, 0.5);
   }

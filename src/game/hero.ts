@@ -4,7 +4,7 @@ import { boltDoor } from './hinge';
 import { relicCast } from './relics';
 // 主人公：能力の計算、入力から動作まで。操作の決まり（回避は次の更新で出る・先行入力・押し続け）はここに集める。
 import type { Game } from './game';
-import type { Act, Hero, Intent, Stats, StatKey, Wound, Family, Power } from './types';
+import type { Act, AttackKit, Hero, Intent, Stats, StatKey, Wound, Family, Power } from './types';
 import { handling, shears } from './handling';
 import { WEAPONS } from './weapons';
 import { SKILLS, baseParams, hitOf, type Cast, type Params, type Skill, type Tag } from './skills';
@@ -56,6 +56,7 @@ export function computeStats(g: Game): void {
   s.crit += 5; s.flask += 3; s.dodge = Math.min(3, 1 + s.dodge);
   s.cdr = Math.min(50, s.cdr); s.cost = Math.min(50, s.cost); s.move = Math.min(45, s.move); s.speed = Math.min(60, s.speed); s.leech = Math.min(5, s.leech);
   g.stats = s; g.statFlags = flags;
+  g.kit = { stats: s, statFlags: flags, family: g.family(), weapon: g.gear.weapon?.unique, uniques: unique, temper: temperOf(g) };
   if (!flags['v.bounty'] && g.works.bounty) g.works.bounty = 0;
   const h = g.hero;
   h.hp = Math.min(h.hp, s.hp); h.spirit = Math.min(h.spirit, s.spirit); h.flasks = Math.min(h.flasks, s.flask);
@@ -78,11 +79,11 @@ export function paramsOf(g: Game, id: string): Params {
 }
 
 /** 一打の元になる強さ。 */
-export function powerOf(g: Game, type: Wound, fam: Family | Power, tags: readonly Tag[]): number {
-  const s = g.stats, f = g.statFlags;
+export function powerOf(g: Game, type: Wound, fam: Family | Power, tags: readonly Tag[], kit?: AttackKit): number {
+  const { stats: s, statFlags: f } = kit ?? g;
   let p = s.dmg + s[type];
   // 火矢にも矢柄の鋭さは残る。敵の耐性は変換後の属性だけで判定する。
-  if (fam in WEAPONS && type === temperOf(g)) {
+  if (fam in WEAPONS && type === (kit?.temper ?? temperOf(g))) {
     const native = WEAPONS[fam as Family].type;
     if (native !== type) p += s[native];
   }

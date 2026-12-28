@@ -85,7 +85,8 @@ export function strike(g: Game, s: Shape, hit: Hit, o: Aim = {}): Foe[] {
 export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number {
   if (f.state === 'dead' || f.hidden) return 0;
   const standing = f.state !== 'stagger';
-  const def = FOES[f.kind], st = g.stats, dir = Math.atan2(f.y - fy, f.x - fx);
+  const { stats: st, statFlags: flags } = h.kit ?? g.kit;
+  const def = FOES[f.kind], dir = Math.atan2(f.y - fy, f.x - fx);
   if (f.immune > 0) { g.fx({ k: 'clang', x: f.x, y: f.y, z: 16, a: dir }); return 0; }
   if (!h.hazard) h = contact(g, f, h, dir);
   if (f.boss && !f.horde && f.cds.study === undefined && !h.hazard && (h.basic || h.skill)) {
@@ -104,13 +105,13 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (f.state === 'stagger') edge += h.skill === 'sweep' ? 1 : 0.4;
   if (f.mark > 0) edge += 0.2;
   if (h.type === 'fire' && f.oil > 0) edge += 0.5;
-  if (f.oil > 0 && g.flag('oildmg')) edge += 0.25;
-  if (!h.hazard && g.flag('fardmg')) edge += 0.25 * Math.max(0, Math.min(1, (hypot(f.x - g.hero.x, f.y - g.hero.y) - 60) / 260));
+  if (f.oil > 0 && flags.oildmg) edge += 0.25;
+  if (!h.hazard && flags.fardmg) edge += 0.25 * Math.max(0, Math.min(1, (hypot(f.x - g.hero.x, f.y - g.hero.y) - 60) / 260));
   k *= edge;
   if (f.traits.includes('warded') && escort(g, f)) k *= 0.7;
   // 苦行僧の伏せた盾は近くの列を守る。仲間が何人いても一人分。崩すか、輪の外に誘い出す。
   if (!h.bypass && f.cds.shelter > 0 && f.kind !== 'penitent' && f.rank < 3) k *= 0.61;
-  const crit = !h.hazard && (duelHit(g, h, f) || g.rng.next() < (h.crit ?? 0) + (h.far ? 0 : st.crit / 100) + (f.state === 'stagger' ? g.flag('stagcrit') * 0.2 : 0) + (f.root > 0 ? g.flag('snare-crit') * 0.35 : 0));
+  const crit = !h.hazard && (duelHit(g, h, f) || g.rng.next() < (h.crit ?? 0) + (h.far ? 0 : st.crit / 100) + (f.state === 'stagger' ? (flags.stagcrit ?? 0) * 0.2 : 0) + (f.root > 0 ? (flags['snare-crit'] ?? 0) * 0.35 : 0));
   if (crit) k *= 1.6 + st.critDmg / 100;
   let dmg = Math.max(1, h.dmg * k * g.rng.range(0.93, 1.07));
   // 通常の一撃は、すべてが重なっても3桁に収める（設計書「戦い」）。頭打ちにはせず、伸びを緩める。
@@ -174,7 +175,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
 // 一匹の傷は表示通り吸う。何十匹を薙いでも一振りで全快しないよう、
 // 短い間に吸える総量を体力に対する割合で持つ。過剰に与えた傷や満タンの時の分は数えない。
 function drain(g: Game, hit: Hit, wound: number): void {
-  const st = g.stats;
+  const st = (hit.kit ?? g.kit).stats;
   // 骨の輪の固有回復だけは主人公の成長に沿う。装備の吸収率を二度伸ばさない。
   const rate = (hit.far ? 0 : st.leech * 0.01) + (hit.leech ? hit.leech * drainK(g.level) : 0);
   drawLife(g, wound * rate);

@@ -17,6 +17,7 @@ import { hypot } from '../core/math';
 export type Tag = 'melee' | 'shot' | 'area' | 'move' | 'dir' | 'aim' | 'ally' | 'guard' | 'self' | 'patch';
 /** 技の値。特殊効果と固有装備が書き換える。 */
 export interface Params {
+  kit?: Hit['kit'];
   firstHit?: Hit['firstHit'];
   supply?: Hit['supply'];
   splitSpots?: Set<number>;
@@ -65,8 +66,8 @@ export interface Skill {
 /** 技の一打を作る。mult は技の倍率。 */
 export function hitOf(c: Cast, mult: number, o: Partial<Hit> = {}): Hit {
   const { g, P } = c, s = SKILLS[c.id], far = s.tags.includes('ally') || s.tags.includes('patch');
-  const w = (P.power ?? g.power(P.type, s.fam, s.tags)) * P.dmg * c.k;
-  const h: Hit = { dmg: w * mult, type: P.type, skill: c.id, poise: (o.poise ?? 14) * P.poise, push: (o.push ?? 60) * P.push, stop: o.stop ?? 2, crit: P.crit + (o.crit ?? 0) + (!far && g.hero.buffs.dodgecrit > 0 ? 0.25 : 0), ...(far ? { far: true } : {}) };
+  const w = (P.power ?? g.power(P.type, s.fam, s.tags, P.kit)) * P.dmg * c.k;
+  const h: Hit = { kit: P.kit ?? g.kit, dmg: w * mult, type: P.type, skill: c.id, poise: (o.poise ?? 14) * P.poise, push: (o.push ?? 60) * P.push, stop: o.stop ?? 2, crit: P.crit + (o.crit ?? 0) + (!far && g.hero.buffs.dodgecrit > 0 ? 0.25 : 0), ...(far ? { far: true } : {}) };
   if (P.firstHit) h.firstHit = P.firstHit;
   if (P.supply) h.supply = P.supply;
   if (P.f.has('hallow')) h.hallow = true;
@@ -234,7 +235,7 @@ const LIST: Skill[] = [
           const { x, y } = s, r = 44 * P.area;
           gg.fx({ k: 'starglow', art: 'starFletch', x, y, r });
           gg.after(0.42, () => {
-            strike(gg, circle(x, y, r), { dmg: base * 0.26, type: 'holy', far: true, mark: 2, poise: 17 });
+            strike(gg, circle(x, y, r), { kit: P.kit, dmg: base * 0.26, type: 'holy', far: true, mark: 2, poise: 17 });
             gg.fx({ k: 'shootingStar', x, y });
           });
         }
@@ -288,7 +289,7 @@ const LIST: Skill[] = [
   S({ id: 'oil', name: '油壺', fam: 'fire', desc: '油をまく。油を浴びた敵は足が鈍り、火ダメージが増し、火がつくと燃え広がる。', cost: 8, cd: 1, wind: 0.09, end: 0.3, pose: 'oil', tags: ['aim', 'area', 'patch'], type: 'fire', mult: 0.2,
     cast(c) {
       const { g, P, x, y, ax, ay } = c, r = 64 * P.area;
-      const power = g.power('fire', 'fire', ['area', 'patch']) * P.dmg * c.k;
+      const power = g.power('fire', 'fire', ['area', 'patch'], P.kit) * P.dmg * c.k;
       g.lob(x, y, ax, ay, 'pot', () => {
         strike(g, circle(ax, ay, r), hitOf(c, 0.2, { push: 0, poise: 4, oil: 7, slow: 2 }), { los: false });
         g.patch('oil', ax, ay, r, 9 * P.dur, { dmg: 0, type: 'fire', oil: 4, slow: 0.6, far: true }, 0.3);
@@ -351,7 +352,7 @@ const LIST: Skill[] = [
       g.fx({ k: 'smokeout', art: 'smokeBloom', x, y, r });
       g.patch('smoke', x, y, r, 6 * P.dur, hitOf(c, 0.25, { slow: 1.2, poise: 6, push: 0 }), 0.5);
       if (P.f.has('sieve') && !c.repeat) {
-        g.relics.alchemy.mask = { x, y, r, t: 6 * P.dur, taken: 0, inside: true, power: g.power('taint', 'fire', ['area']) * P.dmg };
+        g.relics.alchemy.mask = { x, y, r, t: 6 * P.dur, taken: 0, inside: true, power: g.power('taint', 'fire', ['area'], P.kit) * P.dmg };
       }
     } }),
   // ───── 祈り
@@ -362,8 +363,8 @@ const LIST: Skill[] = [
         strike(g, circle(x, y, 34 * P.area), hitOf(c, 2.5 * k, { push: 50, poise: 24, mark: 3, stop: 2 }), { los: false });
         g.fx({ k: 'beam', art: P.f.has('stars') ? 'zenith' : 'smite', x, y, r: 34 * P.area, type: P.type });
         if (P.f.has('stars')) {
-          const dmg = g.power('holy', 'prayer', ['patch']) * P.dmg * c.k * 0.45;
-          g.patch('holy', x, y, 34, 3.5 * P.dur, { dmg, type: 'holy', far: true, skill: 'smite' }, 0.5);
+          const dmg = g.power('holy', 'prayer', ['patch'], P.kit) * P.dmg * c.k * 0.45;
+          g.patch('holy', x, y, 34, 3.5 * P.dur, { kit: P.kit, dmg, type: 'holy', far: true, skill: 'smite' }, 0.5);
         }
       };
       const f = g.nearest(c.ax, c.ay, 70);
@@ -399,7 +400,7 @@ const LIST: Skill[] = [
       const { g, P } = c;
       fan(1 + P.n, 40, o => {
         const a = c.dir + Math.PI / 2;
-        const w = g.summon('shade', c.ax + Math.cos(a) * o, c.ay + Math.sin(a) * o, 14 * P.dur, hitOf(c, 1.6, { push: 110, poise: 30 }), g.stats.hp * 0.9);
+        const w = g.summon('shade', c.ax + Math.cos(a) * o, c.ay + Math.sin(a) * o, 14 * P.dur, hitOf(c, 1.6, { push: 110, poise: 30 }), (P.kit ?? g.kit).stats.hp * 0.9);
         g.fx({ k: 'shaderise', art: 'warden', x: w.x, y: w.y });
       });
       if (P.f.has('pincer') && !c.repeat) g.relics.dead.wings(c, hitOf(c, 0.96, { push: 46, poise: 22 }));
@@ -407,7 +408,7 @@ const LIST: Skill[] = [
   // ───── 穢れ
   S({ id: 'raise', name: '骸起こし', fam: 'taint', desc: '近くの骸を起こして従える。骸は、自分の打った敵へ群がる。気力は要らず、体力を払う。', cost: 0, hp: 0.07, cd: 0.6, wind: 0.14, end: 0.38, pose: 'raise', tags: ['ally', 'aim'], type: 'taint', mult: 0.95,
     cast(c) {
-      const { g, P } = c, crowned = P.f.has('crown');
+      const { g, P } = c, stats = (P.kit ?? g.kit).stats, crowned = P.f.has('crown');
       const cap = crowned ? 9 : 5, n = Math.min(crowned ? 4 : 2, cap - g.allies.filter(a => a.kind === 'thrall').length);
       let count = 0;
       for (const b of g.corpses(c.ax, c.ay, 210)) {
@@ -416,7 +417,7 @@ const LIST: Skill[] = [
         g.takeCorpse(b);
         g.fx({ k: 'raise', art: 'raise', x: b.x, y: b.y });
         const role = crowned ? g.allies.some(a => a.role === 'king') ? 'heir' : 'king' : undefined;
-        g.summon('thrall', b.x, b.y, 24 * P.dur, hitOf(c, 0.95, { push: 40, poise: 12 }), g.stats.hp * 0.5 * P.dmg * (1 + g.stats.ally / 100), role);
+        g.summon('thrall', b.x, b.y, 24 * P.dur, hitOf(c, 0.95, { push: 40, poise: 12 }), stats.hp * 0.5 * P.dmg * (1 + stats.ally / 100), role);
         count++;
       }
       if (!count) {
@@ -483,7 +484,7 @@ const LIST: Skill[] = [
       };
       g.after(0.35, () => burst(c.x, c.y));
       if (c.first && P.f.has('twin')) {
-        const a = g.summon('decoy', c.x, c.y, 3, hitOf(c, 0), g.stats.hp * 0.58, 'twin');
+        const a = g.summon('decoy', c.x, c.y, 3, hitOf(c, 0), (P.kit ?? g.kit).stats.hp * 0.58, 'twin');
         g.relics.dead.twin = { a, burst };
       }
     } }),

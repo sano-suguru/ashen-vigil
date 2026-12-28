@@ -88,56 +88,56 @@ export function readyBlow(g: Game, i: number, dir: number, reach: number, hit: H
 /** 同じ振りを複数の相手に当てたとき、最初の相手の重さや姿勢を次に持ち越さない。 */
 export function contact(g: Game, f: Foe, h: Hit, dir: number): Hit {
   if (h.far || h.quiet) return h;
-  const k = g.hero;
+  const k = g.hero, kit = h.kit ?? g.kit;
   if (h.pin && large(f)) h = { ...h, poise: (h.poise ?? 0) + 68 };
-  if (g.flag('v.wallop') && (h.push ?? 0) >= 0) h = { ...h, push: Math.min(560, (h.push ?? 0) + 170) };
-  if (h.basic && g.flag('v.quarry')) {
+  if (kit.statFlags['v.wallop'] && (h.push ?? 0) >= 0) h = { ...h, push: Math.min(560, (h.push ?? 0) + 170) };
+  if (h.basic && kit.statFlags['v.quarry']) {
     if (!(f.cds.shatter > 0)) g.fx({ k: 'clang', x: f.x, y: f.y, z: 16, a: dir });
     f.cds.shatter = 3;
   }
-  if (g.flag('v.giant') && large(f) && Math.cos(dir - f.heading) > -0.25) {
+  if (kit.statFlags['v.giant'] && large(f) && Math.cos(dir - f.heading) > -0.25) {
     h = { ...h, slow: 1.6, poise: (h.poise ?? 0) + 24 };
     g.fx({ k: 'thud', text: 'giant', x: f.x, y: f.y, a: dir, r: 18, type: 'blunt' });
   }
   if (!h.basic) return h;
-  if (h.step === 0 && g.flag('v.disarm') && f.state === 'act' && f.poseT < f.poseHit) {
+  if (h.step === 0 && kit.statFlags['v.disarm'] && f.state === 'act' && f.poseT < f.poseHit) {
     if (!rankAndFile(f)) h = { ...h, poise: (h.poise ?? 0) + 48 };
     else if (!(f.cds.disarm > 0)) {
       stagger(g, f, 0.55); f.cds.disarm = 2.5;
       g.fx({ k: 'clang', x: f.x, y: f.y, z: 16, a: dir });
     }
   }
-  if (h.step === 2 && g.flag('v.cleave') && f.state === 'stagger') {
+  if (h.step === 2 && kit.statFlags['v.cleave'] && f.state === 'stagger') {
     if (rankAndFile(f)) { f.hp = Math.min(f.hp, 1); g.fx({ k: 'execute', x: f.x, y: f.y, a: dir }); }
-    else h = { ...h, bleed: (h.bleed ?? 0) + g.stats.wpn * 0.6 };
+    else h = { ...h, bleed: (h.bleed ?? 0) + kit.stats.wpn * 0.6 };
   }
-  if (g.flag('v.harpoon') && hypot(f.x - k.x, f.y - k.y) < 44) h = { ...h, bleed: (h.bleed ?? 0) + g.stats.wpn * 0.22 };
+  if (kit.statFlags['v.harpoon'] && hypot(f.x - k.x, f.y - k.y) < 44) h = { ...h, bleed: (h.bleed ?? 0) + kit.stats.wpn * 0.22 };
   return h;
 }
 
 export function struck(g: Game, f: Foe, hit: Hit): void {
   if (hit.far || hit.quiet || f.hp <= 0) return;
-  const h = g.hero, d = hypot(h.x - f.x, h.y - f.y), a = Math.atan2(f.y - h.y, f.x - h.x);
-  if (hit.skill && g.flag('v.snatch') && d > 62) {
+  const h = g.hero, kit = hit.kit ?? g.kit, d = hypot(h.x - f.x, h.y - f.y), a = Math.atan2(f.y - h.y, f.x - h.x);
+  if (hit.skill && kit.statFlags['v.snatch'] && d > 62) {
     if (movable(f)) driveFoe(f, a + Math.PI, Math.min(520, (d - 25) * 7));
     else f.mark = Math.max(f.mark, 3);
   }
   if (hit.basic) {
     const dir = h.act?.dir ?? h.aim;
-    if (g.flag('v.gong') && hit.step === 0) { f.cds.gong = 2.7; f.mark = Math.max(f.mark, 2.7); }
+    if (kit.statFlags['v.gong'] && hit.step === 0) { f.cds.gong = 2.7; f.mark = Math.max(f.mark, 2.7); }
     if (!movable(f)) return;
-    if (hit.step === 1 && g.flag('v.hook')) {
+    if (hit.step === 1 && kit.statFlags['v.hook']) {
       const x = h.x + Math.cos(dir) * 32 - f.x, y = h.y + Math.sin(dir) * 32 - f.y;
       driveFoe(f, Math.atan2(y, x), Math.min(500, hypot(x, y) * 7.5));
     }
-    if (g.flag('v.harpoon') && d >= 44) driveFoe(f, a + Math.PI, (d - 23) * 7);
-    if (hit.step === 2 && g.flag('v.spit')) driveFoe(f, dir, 355);
-    if (hit.step === 2 && g.flag('v.toss')) { driveFoe(f, hit.scatter ? Math.atan2(f.y - hit.scatter.y, f.x - hit.scatter.x) : hit.drive ?? a, 465); f.cds.toss = 0.36; }
-    if (hit.step === 0 && g.flag('v.batter') && (g.lastIntent.mx || g.lastIntent.my)) {
+    if (kit.statFlags['v.harpoon'] && d >= 44) driveFoe(f, a + Math.PI, (d - 23) * 7);
+    if (hit.step === 2 && kit.statFlags['v.spit']) driveFoe(f, dir, 355);
+    if (hit.step === 2 && kit.statFlags['v.toss']) { driveFoe(f, hit.scatter ? Math.atan2(f.y - hit.scatter.y, f.x - hit.scatter.x) : hit.drive ?? a, 465); f.cds.toss = 0.36; }
+    if (hit.step === 0 && kit.statFlags['v.batter'] && (g.lastIntent.mx || g.lastIntent.my)) {
       driveFoe(f, dir + (Math.sin(a - dir) < 0 ? -1.32 : 1.32), 390);
     }
   }
-  if (movable(f) && (hit.pin || g.flag('v.wallop')) && !(f.cds.impactLock > 0)) {
+  if (movable(f) && (hit.pin || kit.statFlags['v.wallop']) && !(f.cds.impactLock > 0)) {
     delete f.bolt;
     f.cds.impact = 0.38;
     if (hit.pin) f.cds.pin = 0.38;
@@ -233,7 +233,7 @@ export function aftermath(g: Game, i: number, dir: number, base: number, reach: 
 }
 
 /** 命中点を結ぶ。倒した敵をもう一度叩かない。 */
-export function connect(g: Game, f: Foe): void {
+export function connect(g: Game, f: Foe, kit = g.kit): void {
   const w = g.works;
   if (g.buffed('conduit')) {
     const d = hypot(w.lightX - f.x, w.lightY - f.y);
@@ -242,7 +242,7 @@ export function connect(g: Game, f: Foe): void {
       const ray = line(w.lightX, w.lightY, a, d, 10);
       g.fx({ k: 'ray', x: w.lightX, y: w.lightY, a, r: d, type: 'holy' });
       const seen = new Set([f.id]);
-      g.after(0.03, () => strike(g, ray, { type: 'holy', dmg: g.stats.wpn * 0.67, far: true, poise: 12 }, { seen }));
+      g.after(0.03, () => strike(g, ray, { type: 'holy', kit, dmg: kit.stats.wpn * 0.67, far: true, poise: 12 }, { seen }));
     }
   }
   w.lightX = f.x; w.lightY = f.y; g.buff('conduit', 3);
