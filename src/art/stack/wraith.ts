@@ -16,8 +16,8 @@ MATS[CLAW] = { r: R(0xb9b5a0, 0x9a9684, 0x6e6b5c, 0x4c4a40) }; // 骨の爪：�
 MATS[WISP] = { r: R(0x58676b, 0x3c464b, 0x283035, 0x1a2024), dither: true };
 MATS[WISP_D] = { r: R(0x3c464b, 0x283035, 0x1a2024, 0x12171a), dither: true };
 
-export type WrPose = 'walk' | 'attack' | 'pass' | 'beckon' | 'guard' | 'stagger' | 'down';
-export const WR_POSES: [WrPose, number][] = [['walk', 4], ['attack', 3], ['pass', 4], ['beckon', 6], ['guard', 1], ['stagger', 2], ['down', 1]];
+export type WrPose = 'walk' | 'attack' | 'pass' | 'moult' | 'beckon' | 'guard' | 'stagger' | 'down';
+export const WR_POSES: [WrPose, number][] = [['walk', 4], ['attack', 3], ['pass', 4], ['moult', 7], ['beckon', 6], ['guard', 1], ['stagger', 2], ['down', 1]];
 
 interface Rig { bob: number; lean: number; handR: V3; handL: V3; slice?: number; drift?: number; wave?: boolean }
 
@@ -36,6 +36,12 @@ function rigOf(pose: WrPose, f: number): Rig {
       handL:[[10,1,23],[4.3,-8,17],[9,10,17],[11.6,4,14]][f] as V3,
       drift:[1.2,2,11,15][f],
     };
+    // 一羽を胸元に招き、指をばらばらに開く。投げ下ろす瞬間だけ両袖が垂れる。
+    case 'moult': {
+      const x=[8,5,2,10,13,11,5][f],z=[14,20,28,30,25,9,11][f];
+      return {bob:[0,1,2,3,3,0,0][f],lean:[0.07,-0.06,-0.09,0,0.06,0.32,0.24][f],wave:true,
+        handR:[-x,6,z],handL:[x,5,z+2]};
+    }
     // 夜番は肘を外へ張り、頭巾の上で、ないはずの灯を二度振る。
     case 'beckon': return {
       bob: 1, lean: -0.06, wave: true,

@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest';
-import { marshErrand } from '../../src/game/night/marsh';
-import { fieldErrand } from '../../src/game/night/field';
+import { errandRule } from '../../src/game/night';
 import { Errand } from '../../src/game/night/errand';
 import { hitFoe, kill, stagger } from '../../src/game/combat';
 import { familyOf } from '../../src/game/gear';
@@ -52,7 +51,7 @@ function night(id: string, dx = 142) {
   f.tgt = g.hero; f.think = 0;
   g.errands.set(id,new Errand(task,{x:f.x,y:f.y},f,[]));
   const s = g.errands.get(id)!;
-  s.rule = fieldErrand(g,s) ?? marshErrand(g,s);
+  s.rule = errandRule(g,s);
   return {g, f, s, h:g.hero};
 }
 
@@ -226,5 +225,92 @@ test('人狼は鼻を伏せた時だけ軽い打撃に踏ん張る。重い一�
     if(mode==='open') f.cds.shatter=2;
     hitFoe(g,f,{dmg:1,type:'blunt',poise:f.poiseMax*(mode==='heavy'?2.45:1.1)},h.x,h.y);
     expect(f.state==='stagger',mode).toBe(mode!=='light');
+  }
+});
+
+test('坑口から逃げる鎧を正面から止めると、こぼした油には火が入らない。火の筋は端が重なっても一度だけ当たる',()=>{
+  for(const action of ['bar','follow','detour']){
+    const {g,s,h,f}=night('twentieth',121);
+    const x=f.x;
+    run(g,56);
+    expect(f.x).toBeGreaterThan(x);
+    const start=s.props.find(p=>p.kind==='slag')!;
+    h.x=action==='bar'?f.x+37:start.x+16;
+    h.y=f.y+(action==='detour'?53:0);
+    run(g,60);
+    if(action==='bar'){
+      expect(f.state).toBe('stagger');
+      expect(s.props.some(p=>p.kind==='slag')).toBe(false);
+    } else {
+      expect(f.x-x).toBeGreaterThan(132);
+      expect(g.tells.filter(t=>t.foe===f.id&&t.omen==='ember').length).toBeGreaterThan(3);
+    }
+    run(g,74);
+    expect(h.hp<g.stats.hp,action).toBe(action==='follow');
+    expect(g.takeFx().filter(e=>e.k==='hurt')).toHaveLength(action==='follow'?1:0);
+  }
+});
+
+test('窯の鎚が鳴ってから直接打ち返した時だけ地鳴りが止まる。火床の余熱や連れの攻撃では止まらない',()=>{
+  for(const action of ['early','answer','heat','ally','late']){
+    const {g,s,h,f}=night('hammerer');
+    const answer=()=>hitFoe(g,f,{type:'cut',dmg:1,hazard:action==='heat',far:action==='ally'},h.x,h.y);
+    run(g,28);
+    if(action==='early') answer();
+    run(g,35);
+    expect(g.takeFx().some(e=>e.k==='forgeknock')).toBe(true);
+    expect(s.props.some(p=>p.kind==='anvil'&&p.frame>0)).toBe(true);
+    if(action!=='early'&&action!=='late')answer();
+    run(g,32);
+    if(action==='late')answer();
+    run(g,16);
+    expect(g.takeFx().some(e=>e.k==='undermill'),action).toBe(action!=='answer');
+    expect(f.state==='stagger').toBe(action==='answer');
+    expect(s.props.length).toBe(action==='answer'?0:1);
+    expect(h.hp===g.stats.hp).toBe(action==='answer');
+  }
+});
+
+test('焼き場では生きた鴉だけが火を運べる。二列の予兆が出た後で担い手を落としても女が崩れる',()=>{
+  for(const action of ['first','next','gap']){
+    const {g,f,s,h}=night('birdwife',188);
+    expect(s.rule?.when?.(g,f)).toBe(false);
+    const near=foe(g,'crow',91),far=foe(g,'crow',117);
+    for(const q of [near,far]){q.speed=0;q.cds.any=8;s.escorts.push(q);}
+    run(g,79);
+    const lines=g.tells.filter(t=>t.foe===f.id);
+    expect(lines.length).toBe(2);
+    expect(s.props[0].lift).toBeGreaterThan(36);
+    if(action==='gap')h.y=(lines[0].y+lines[1].y)/2;
+    else kill(g,action==='first'?near:far,{type:'pierce',dmg:999},0);
+    run(g,61);
+    expect(f.state==='stagger',action).toBe(action==='first');
+    expect(h.hp<g.stats.hp).toBe(action==='next');
+    expect(g.tells.filter(t=>t.foe===f.id)).toHaveLength(0);
+    if(action==='first') expect(s.props).toHaveLength(0);
+  }
+});
+
+test('崖の鍋は一杯ずつ減る。回避で蹴倒した鍋は、主がもう一度起きても空のまま',()=>{
+  for(const tip of [true,false]){
+    const {g,h,f,s}=night('potwatcher',115);
+    const pot=s.props[0];
+    run(g,56);
+    expect(f.pose).toBe('lap');
+    if(tip){
+      h.y=pot.y;h.x=pot.x-43;
+      run(g,14,i=>({dodge:i===0,mx:1}));
+      expect(f.state).toBe('stagger');
+      expect(pot.frame).toBe(4);
+    }else{
+      run(g,131);
+      expect(g.takeFx().some(e=>e.k==='spitbroth')).toBe(true);
+    }
+    expect(f.draughts).toBe(tip?0:2);
+    kill(g,f,{type:'cut',dmg:1000},0);
+    run(g,103);
+    expect(s.leader).not.toBe(f);
+    expect(s.leader.draughts).toBe(tip?0:2);
+    expect(s.rule!.when!(g,s.leader)).toBe(!tip);
   }
 });

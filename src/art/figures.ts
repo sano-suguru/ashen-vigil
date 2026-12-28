@@ -194,6 +194,8 @@ export const UNDEAD: Readonly<Record<UndeadKind, UndeadDef>> = {
   skeleton: { poses: SK_POSES, model: (p, f) => skeleton(p as never, f) },
   archer: { poses: ARCHER_POSES, model: (p, f) => archer(p as never, f) },
   wraith: { poses: WR_POSES, model: (p, f) => wraith(p as never, f) },
+  hammerer: { poses: [['walk',4],['attack',3],['thrust',3],['sweep',3],['forge',6],['guard',1],['stagger',1],['down',1]],
+    model:(p,f)=>deadKnight((p==='sweep'?'attack3':p) as never,f,1,true) },
   deadknight: { poses: [['walk', 4], ['attack', 3], ['thrust', 3], ['sweep', 3], ['guard', 1], ['stagger', 1], ['down', 1]], model: (p, f) => deadKnight((p === 'sweep' ? 'attack3' : p) as never, f) },
   bloated: { poses: BL_POSES, model: (p, f) => bloated(p as never, f) },
   banner: { poses: SK_POSES, model: (p, f) => bannerSkel(p as never, f) },
@@ -207,6 +209,7 @@ export const UNDEAD: Readonly<Record<UndeadKind, UndeadDef>> = {
   worm: { poses: WM_POSES, model: (p, f) => wormHead(p as never, f) },
   tree: { poses: TR_POSES, model: (p, f) => tree(p as never, f) },
   beetle: { poses: BT_POSES, model: (p, f) => beetle(p as never, f) },
+  miner: {poses:[...AR_POSES,['run',6]],model:(p,f)=>armor(p as never,f,1,'miner')},
   armor: { poses: AR_POSES, model: (p, f) => armor(p as never, f) },
   werewolf: { poses: WW_POSES, model: (p, f) => werewolf(p as never, f) },
 };

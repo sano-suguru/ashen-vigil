@@ -1,6 +1,7 @@
 // 夜の頼みで、依頼人が見たもの。夜空へ上げる目印と、足を置く地面の物は別に描く。
 import { eelBack } from '../art/stack/eel';
-import type { StageProp } from '../game/night/errand';
+import type { LightSource } from '../game/light';
+import type { Errand, StageProp } from '../game/night/errand';
 import { cel, dith, GLOW, Sheet, turnOf, type P3 } from './cels';
 
 const ink=0x140e15, tau=2*Math.PI;
@@ -91,6 +92,88 @@ export function nightCel(p:StageProp,angle:number) {
         break;
       }
       case 'pannier': load(s,f); break;
+      case 'tally': {
+        for(const x of [-16,16]) s.line([x,0,0],[x,0,19],0x452b20,4);
+        for(let i=0;i<14;i++)s.line([-20,0,6+i],[20,0,6+i],i%6?0x67422c:0x392625,1.9);
+        s.line([-21,0,20],[21,0,20],0xa07752,3);
+        for(let i=0;i<20;i++){
+          const x=(i%10)*4-18, z=i<10?17:11;
+          const y=s.c>0?1:-1;
+          s.put([x,y,z-1],ink,0,3,5);
+          if(i!==19) s.put([x,y,z-2],i%3?0xb5894e:0x91643b,0.38,2,3);
+          s.put([x,y,z],0xf7c87a,i===19?0.96:0.55,1);
+        }
+        s.rim(ink);
+        break;
+      }
+      case 'slag': {
+        s.plane(0,0,0,20,(x,y,X,Y)=>{
+          const d=y-Math.cos(x*0.26)*2;
+          if(Math.abs(d)>5.5-Math.sin(x*0.37)*2 || Math.abs(x)>17.8)return 0;
+          if(d<-3 || Math.abs(d-1.2)<0.8) return f?GLOW+0xc74b26:0x856c64;
+          return dith(X,Y,f?0.86:0.66)? (f===2?GLOW+0xf88a2f:0x18141c):0;
+        });
+        for(let i=0;i<10;i++){
+          const x=i*3.3-15;
+          s.put([x,Math.cos(i)*4,1],f?0xffad45:0xdc8b44,f?0.98:0.48,i%3+1,1+f);
+        }
+        break;
+      }
+      case 'pinion': {
+        if(f===3) {
+          for(let x=-9;x<=10;x+=4) {
+            const z=Math.cos(x*1.7)*4;
+            s.line([x,0,1],[x-3,0,10+z],GLOW+0xda4a20,5,1);
+            s.line([x,0,0],[x-2,0,8+z],GLOW+0xffaf3d,3,1);
+          }
+        } else {
+          for(let i=-4;i<7;i++){
+            const z=f?-i+4:3;
+            for(const y of [-1,1]) s.line([i,0,z],[i-3,y*(4-0.07*i*i),z+(f?4:0)],i%3 ? GLOW+0xbd351e:0x752018,2,1);
+          }
+          s.line([8,0,f?-4:3],[-11,0,f?15:3],GLOW+(f===2?0xffe9a3:0xff832d),2,1);
+          s.rim(ink);
+        }
+        break;
+      }
+      case 'kettle': {
+        for(const x of [-7,7])s.line([x,0,0],[-x,1,3],f===4?ink:GLOW+0xbe451a,4);
+        if(f===4) {
+          s.plane(0,0,0,17,(x,y)=>x<1 || Math.abs(y)>8+Math.sin(x*0.59)*3?0:Math.sin(y*x)>-0.47?0x745336:0x43291c);
+          s.line([-11,0,5],[0,0,4],0x4e4545,12);
+          s.line([0,-6,3],[0,6,4],0xada591,4);
+        } else {
+          for(let z=3;z<=13;z++){
+            const w=9-(8-z)**2*0.12;
+            s.line([-w,0,z],[w,0,z],z===13?0x9f907e:z===6?0x61504a:0x26232b,5);
+            s.put([-5,0,z],z%5?0x6b635e:0xc29055,0.3,2,2);
+          }
+          s.plane(14,0,0,7,(_x,y)=>Math.abs(y)>4?0:f>0?GLOW+0xcc7337:ink);
+          for(let i=0;i<f;i++)s.put([(i-1)*4,0,14],0xffda77,0.81,2,2);
+          for(const x of [-9,9])s.put([x,0,12],0x8c847a,0.26,5,3);
+        }
+        s.rim(ink);
+        break;
+      }
+      case 'drip': {
+        s.line([0,0,1],[-6-f,0,5],GLOW+0xbb803e,4,1);
+        s.put([0,0,1],0xffcf64,0.69,2,2);
+        s.rim(ink);
+        break;
+      }
+      case 'anvil': {
+        // 台木は焼けて黒い。鉄が赤いうちに端から一筋ずつ火が落ちる。
+        for(let i=0;i<6;i++) s.line([-5,0,i],[5,0,i],i===4?0x766050:0x4c3530,8);
+        for(let i=6;i<10;i++) s.line([-5,0,i],[4,0,i],i===9?0x8e9090:0x393841,5);
+        s.line([-11,0,11],[9,0,11],0x636873,2,6);
+        s.line([-8,0,13],[9,0,13],f?GLOW+0xffb647:0xb5aaa1,1,2);
+        if(f) for(let i=0;i<6;i++){
+          const d=(7-f)*1.7+i;
+          s.put([Math.cos(i*4)*d,Math.sin(i*4)*d,12+f*0.6+4*Math.sin(d*0.43)],i%3?0xffb13d:0xffefb2,1,2,1);
+        }
+        s.rim(ink);
+        break;
+      }
       case 'scent': {
         // 踵と靴底。獣の足跡と取り違えないよう、足裏に泥の溝を残す。
         const base=f?0xb3543c:0x6c5342;
@@ -176,4 +259,28 @@ export function knotCel() {
     s.put([0,0,0],0xf2ca8a,0.71,2,1);
     return s;
   });
+}
+
+// 予兆の火と手元を照らす灯りは別物。灯りの位置は、その人か持ち物に追従する。
+// 画面全体の露出を上げず、特に横から見た時の暗い腕と、落ちる火花の距離を読めるようにする。
+export function errandLights(job:Errand,out:LightSource[],seen:(x:number,y:number,r:number)=>boolean) {
+  const f=job.leader;
+  if(f.hp<=0 || f.state==='rise')return;
+  if (job.task.id==='twentieth' && seen(f.x,f.y,113)) {
+    const d=f.heading, n=f.pose==='run'?-16:8;
+    out.push({x:f.x+n*Math.cos(d)-Math.sin(d)*12,y:f.y+n*Math.sin(d)+Math.cos(d)*12,z:17,
+      r:99,rgb:[1,0.64,0.38],k:0.73,flicker:0.63,person:true,soft:true});
+  }
+  for(const p of job.props) {
+    if(!p.opacity || !seen(p.x,p.y,125)) continue;
+    let k=0,r=88,z=p.lift;
+    switch(p.kind){
+      case 'anvil': k=p.frame?0.76+p.frame*0.067:0.29; r=107;z+=14;break;
+      case 'kettle': k=p.frame===4?0:0.66;r=111;z+=7;break;
+      case 'pinion': if(p.frame===1 || p.frame===2){k=0.68;r=66;}break;
+      case 'rushlight': k=0.36*p.opacity;r=62;break;
+      case 'slag': if(p.frame===2){k=0.5;r=64;}break;
+    }
+    if(k)out.push({x:p.x,y:p.y,r,z,rgb:[1,0.56,0.26],k,flicker:0.68,person:true,soft:true});
+  }
 }

@@ -71,7 +71,7 @@ function strikeFrame(f: Foe, n: number): number {
     const t = Math.floor(f.poseT * 12);
     return t < 2 ? t : 5 - Math.abs((t-2)%6 - 3);
   }
-  if (f.kind === 'eel' && f.pose !== 'attack' || f.pose === 'scent' || f.pose === 'flail' || f.pose === 'rollcall' || f.pose === 'brace' || f.pose === 'brake' || f.kind === 'pavise' && f.pose === 'kneel' || f.kind === 'werewolf' && f.pose === 'crouch') return Math.min(n-1,Math.floor(f.poseT*n/Math.max(0.01,f.poseDur)));
+  if (f.kind === 'eel' && f.pose !== 'attack' || f.pose === 'scent' || f.pose === 'lap' || f.pose === 'flail' || f.pose === 'rollcall' || f.pose === 'brace' || f.pose === 'brake' || f.kind === 'pavise' && f.pose === 'kneel' || f.kind === 'werewolf' && f.pose === 'crouch') return Math.min(n-1,Math.floor(f.poseT*n/Math.max(0.01,f.poseDur)));
   if (n === 2) return f.poseT < f.poseHit ? 0 : 1;
   if (f.poseT < f.poseHit) return n > 3 ? Math.min(n - 3, Math.floor((f.poseT / Math.max(0.01, f.poseHit)) * (n - 2))) : 0;
   // 次の打撃がすぐ続く時も、当たったまま固まらず、二拍目を振り出す位置まで動かす。
@@ -117,7 +117,7 @@ export function foeShown(g: Game, f: Foe, cam: number, time: number): Shown {
   const boss = bossSprite(f.kind, step, pose, f, f.moving || f.pose === 'run' ? walk : f.kind === 'kite' || f.kind === 'boglight' ? Math.floor(time * 7 + f.id) : 0);
   if (boss) return { sp: boss, scale: BOSS_ART[f.kind].display ?? (f.rank < 3 ? f.scale : 1),
     ...(f.state === 'rise' ? { sink: 25 * (1 - Math.min(1, f.poseT / f.poseDur)) } : {}) };
-  const kind = f.kind as UndeadKind, scale = f.scale;
+  const kind = enemyArt(f), scale = f.scale;
   if (f.state === 'rise') {
     const p = Math.min(1, f.poseT / Math.max(0.01, f.poseDur));
     if (EMERGE_KINDS.has(kind)) { let i = 0; while (i < 5 && p > EMERGE_ENDS[i]) i++; return { sp: undeadFigure(kind, step, 'emerge', i), scale }; }
@@ -128,6 +128,11 @@ export function foeShown(g: Game, f: Foe, cam: number, time: number): Shown {
     fr = Math.floor(f.poseT * (kind==='werewolf'?25:kind==='beetle'?24:kind==='horse'?19:14));
   } else if (pose === 'walk') fr = f.moving ? walk : f.kind === 'crow' || f.kind === 'wraith' ? Math.floor(time * 8 + f.id) : f.kind === 'bell' || f.kind === 'tree' ? Math.floor(time * 2 + f.id) : 0; else if (pose !== 'stagger' && pose !== 'guard' && pose !== 'down') { if (!undeadFrames(kind, pose)) pose = 'attack'; fr = strikeFrame(f, undeadFrames(kind, pose)); }
   return { sp: undeadFigure(kind, step, pose, fr, variantOf(g, f)), scale };
+}
+function enemyArt(f:{kind:string;hunt?:string}):UndeadKind {
+  if(f.hunt==='hammerer')return 'hammerer';
+  if(f.hunt==='twentieth')return 'miner';
+  return f.kind as UndeadKind;
 }
 function variantOf(g: Game, f: { kind: string; tint: number }): UndeadVariant | undefined {
   if (f.kind !== 'zombie' || f.tint % 3 === 0) return undefined;
@@ -167,7 +172,7 @@ export function bodyShown(g: Game, b: Body, cam: number): Shown {
   const art = BOSS_ART[b.kind], collapse = Math.min((art?.n.down ?? 1) - 1, Math.floor(b.t / 0.19));
   const boss = bossSprite(sentinelArt(b.kind, b.tint), step, 'down', null, collapse);
   if (boss) return { sp: boss, scale: art.display ?? (b.rank < 3 ? b.scale : 1) };
-  return { sp: undeadFigure(b.kind as UndeadKind, step, 'down', 0, variantOf(g, b)), scale: b.scale };
+  return { sp: undeadFigure(enemyArt(b), step, 'down', 0, variantOf(g, b)), scale: b.scale };
 }
 
 export function allyShown(g: Game, a: Ally, cam: number, time: number): Shown {

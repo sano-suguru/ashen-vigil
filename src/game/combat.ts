@@ -148,6 +148,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   }
   if (h.leech || (st.leech > 0 && !h.far)) drain(g, h, wound);
   if (!h.hazard) {
+    if (f.hunt && !h.far && f.hp>0) g.errands.get(f.hunt)?.rule?.struck?.(g,h);
     struck(g, f, h);
     h.onHit?.(g, f, dmg);
     onHeroHit(g, f, h, dmg, standing && f.state === 'stagger');

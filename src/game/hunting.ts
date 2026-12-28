@@ -4,8 +4,7 @@ import { HUNTS, type Hunt } from './hunts';
 import { makeFoe } from './foe-ai';
 import { DUSK } from './clock';
 import { Errand } from './night/errand';
-import { marshErrand } from './night/marsh';
-import { fieldErrand } from './night/field';
+import { errandRule } from './night';
 import { hypot } from '../core/math';
 
 /** 引き受けて、まだ倒していない頼み。 */
@@ -28,7 +27,7 @@ export function tickHunts(g: Game): void {
       return f;
     });
     const scene = new Errand(h, m, actors[0], actors.slice(1));
-    scene.rule = fieldErrand(g,scene) ?? marshErrand(g,scene);
+    scene.rule = errandRule(g,scene);
     g.errands.set(h.id,scene);
   }
 }

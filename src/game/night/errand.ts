@@ -1,12 +1,13 @@
 // 夜の頼まれ事。土地の目印や連れとの関係だけをここに置く。
 // 本人の技は同じ種類の敵と共通の手順で選び、予兆・中断・同時に攻める人数の上限を守る。
-import type { Foe } from '../types';
+import type { Foe, Hit } from '../types';
 import type { Move } from '../foes';
 import type { Game } from '../game';
 import type { Hunt } from '../hunts';
 import { dist, type Point } from '../passages/company';
 
-export type Token = 'rushlight' | 'pannier' | 'beam' | 'pan' | 'weight' | 'wreath' | 'veil' | 'sinker' | 'nametag' | 'collar' | 'scent';
+export type Token = 'rushlight' | 'pannier' | 'beam' | 'pan' | 'weight' | 'wreath' | 'veil' | 'sinker' | 'nametag' | 'collar' | 'scent'
+  | 'tally' | 'anvil' | 'slag' | 'pinion' | 'kettle' | 'drip';
 export interface StageProp extends Point {
   kind: Token;
   lift: number;
@@ -21,6 +22,7 @@ export interface ErrandRule extends Move {
   clue: string;
   /** 戦闘中にだけ現れる物と、依頼人が目にした物を区別する。 */
   observe?(g: Game, dt: number): void;
+  struck?(g: Game, hit: Hit): void;
   interrupt?(): void;
   returnTo?(g: Game): Point;
 }

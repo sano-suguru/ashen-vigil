@@ -34,7 +34,7 @@ import { bierCel, mirrorCel, coinCel } from './retinue-art';
 import { ironCel, ironRing } from './iron-art';
 import { leech, rollingKeg, sieve } from './alchemy-art';
 import type { Vertebra } from '../game/eel';
-import { eelCel, nightCel, knotCel } from './night';
+import { eelCel, nightCel, knotCel, errandLights } from './night';
 import { trackCel } from './tracks';
 import { millCel, skepCel, hookCel, sandCel, tideCel, mastiffCel, shoeCel } from './keepsakes';
 import { bandRadius } from '../game/hearth';
@@ -1217,6 +1217,7 @@ export class Renderer {
       else if (b.kind === 'smithy') out.push({ x: b.x + 8, y: b.y + 16, r: 150, z: 10, rgb: [1, 0.55, 0.26], k: 0.9, flicker: 0.8, fire: true });
     }
     for (const s of z.spots) if ((s.kind === 'post' && g.flags[`post:${s.data}`] === 1) || (s.kind === 'light' && g.flags[`${z.id}/${s.id}`])) if (seen(s.x, s.y, 220)) out.push({ x: s.x, y: s.y, r: 210, z: 16, rgb: [1, 0.68, 0.36], k: 1, flicker: 0.9, fire: true });
+    for(const job of g.errands.values()) errandLights(job,out,seen);
     if (z.id === 'cathedral' && !g.flags['slain:firstkeeper']) for (let i = 0; i < 3; i++) {
       if (!g.flags['cathedral/seat' + i] || g.flags['cathedral/spent' + i]) continue;
       const p = z.mark('seat' + i);

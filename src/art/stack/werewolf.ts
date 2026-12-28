@@ -5,9 +5,9 @@
 // 左右から爪を振って噛み付く。遠くからは腕を後ろに引いて沈んでから跳ぶ。遠吠えは喉を反らす。
 import { Model, Part, hsh, laid, ramp, type Mat, type V3 } from './kit';
 
-export type WwPose = 'scent' | 'run' | 'walk' | 'attack' | 'return' | 'bite' | 'crouch' | 'pounce' | 'howl' | 'guard' | 'stagger' | 'down';
+export type WwPose = 'scent' | 'lap' | 'run' | 'walk' | 'attack' | 'return' | 'bite' | 'crouch' | 'pounce' | 'howl' | 'guard' | 'stagger' | 'down';
 export const WW_POSES: [WwPose, number][] = [
-  ['scent',6], ['run',6], ['walk', 4], ['attack', 4], ['return', 4], ['bite', 4], ['crouch', 2], ['pounce', 5], ['howl', 4],
+  ['scent',6], ['lap',7], ['run',6], ['walk', 4], ['attack', 4], ['return', 4], ['bite', 4], ['crouch', 2], ['pounce', 5], ['howl', 4],
   ['guard', 1], ['stagger', 2], ['down', 1],
 ];
 
@@ -44,6 +44,12 @@ function rigOf(pose: WwPose, f: number): Rig {
     feet: [[-3, 0.5, 0.6], [3, 0.5, 0.6]], knee: [3.2, 3.2], hands: [[-5.6, 6.5, 10], [5.6, 6.5, 10]], mouth: 0, tail: 0,
   };
   switch (pose) {
+    case 'lap': {
+      const t=[0.25,0.71,1,0.76,1,0.86,0.39][f];
+      return {...base,hip:[0,-3,14],chest:[0,5,23-5*t],head:[0,10+3*t,24-10*t],
+        snout:[0,1,-0.56*t],feet:[[-5,-6,0.6],[4,-2,0.6]],knee:[5,4],
+        hands:[[-8,11,12-5*t],[9,12,13-5*t]],mouth:f%2?1:2,tail:1};
+    }
     case 'scent': {
       // 前脚をついて鼻先を地面すれすれに下ろし、最後の一息だけ獲物の方へ首を上げる。
       const low=[0.3,0.79,1,0.91,1,0.79][f], side=[0,0.4,1,0.15,-1,0][f];
@@ -191,6 +197,15 @@ function build(g: Rig): Model {
     m.cap(part, sh, el, 1.9, fur);
     m.cap(part, el, hd, 1.4, fur);
     m.ell(part, hd, 1.5, 1.5, 1.3, PAD);
+    // 前肢に体重を預ける時は指の付け根を返す。肘から真っ直ぐ延ばすと爪が土に埋まる。
+    if(hd[2]<3.6){
+      for(const o of [-0.86,0,0.86]){
+        const toe:V3=[hd[0]+o,hd[1]+1.6,0.66*hd[2]];
+        m.cap(part,hd,toe,0.64,PAD);
+        m.cap(part,toe,[toe[0]+o*0.4,toe[1]+2.1,0.43],0.42,CLAW,true);
+      }
+      continue;
+    }
     // 鉤爪：手の向き（肘から手へ）の先へ、三本。
     const d = sub(hd, el), dl = Math.hypot(d[0], d[1], d[2]) || 1;
     for (const o of [-0.8, 0, 0.8]) {

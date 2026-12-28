@@ -137,8 +137,8 @@ const cache = new Map<string, Model>();
 const MAIL = 16;
 
 
-function build(off: Off, g: Rig, r: number, f: number, bl = 12): Model {
-  const m = new Model(r, MATS, 24, 41);
+function build(off: Off, g: Rig, r: number, f: number, bl = 12, hammer = false): Model {
+  const m = new Model(r, MATS, hammer ? 27 : 24, hammer ? 49 : 41);
   const hip = 12 - g.bob, waist = 15 - g.bob, sho = 22 - g.bob, helmB = 23.6 - g.bob;
   // 胴の傾きとひねり（働く姿だけ。住民の build と同じ形）：ひねりは帯から上で肩へ向けて増し、肩でいっぱい、首から上は戻す。
   // T は胴の中の点を世界へ、Ti は世界の点を胴の中へ。どちらもない姿では何も変えない（前の姿のまま）。
@@ -233,8 +233,20 @@ function build(off: Off, g: Rig, r: number, f: number, bl = 12): Model {
   m.ell(Part.ItemR, add(g.handR, scale(sd, -grip - 0.3)), 0.7, 0.7, 0.7, GOLD);
   const gc = add(g.handR, scale(sd, 1.1));
   const across = norm(cross(sd, Math.abs(sd[2]) > 0.9 ? [0, 1, 0] : [0, 0, 1]));
-  m.cap(Part.ItemR, add(gc, scale(across, -2.1)), add(gc, scale(across, 2.1)), 0.55, GOLD);
-  m.cap(Part.ItemR, add(gc, scale(sd, 0.6)), add(gc, scale(sd, bl)), off === 'both' ? 1.05 : 0.72, (_x, _y, _z, t) => (t > 0.62 ? BLADE_TIP : BLADE), true);
+  if (hammer) {
+    // 厚い角槌。柄の延長ではなく、手首の曲げに沿った頭の端を下ろす。
+    const at = add(gc,scale(sd,10.2)), face = norm(cross(sd,across));
+    m.cap(Part.ItemR,g.handR,at,0.89,MAIL);
+    for (let i=-3;i<=3;i++) {
+      const a=add(at,scale(face,i));
+      m.cap(Part.ItemR,add(a,scale(across,-1)),add(a,scale(across,1)),Math.abs(i)===3?1.57:1.39,
+        Math.abs(i)===3?BLADE_TIP:i===0?GOLD:IRON_HI);
+    }
+    m.cap(Part.ItemR,add(gc,scale(sd,6)),add(gc,scale(sd,7)),1.2,GOLD);
+  } else {
+    m.cap(Part.ItemR, add(gc, scale(across, -2.1)), add(gc, scale(across, 2.1)), 0.55, GOLD);
+    m.cap(Part.ItemR, add(gc, scale(sd, 0.6)), add(gc, scale(sd, bl)), off === 'both' ? 1.05 : 0.72, (_x, _y, _z, t) => (t > 0.62 ? BLADE_TIP : BLADE), true);
+  }
 
   if (off === 'shield') {
     // 凧形の盾：上が平らで下が尖る。面は暗い赤に明るい縁と金の十字、裏は鉄と革の帯。
@@ -302,14 +314,22 @@ function yaw(p: V3, a: number): V3 {
  * 陣羽織・暗い外套の色に替え、鎧に錆の斑、外套と陣羽織に破れ、羽根飾りは根元だけ残して折り、目の切れ込みの両端に
  * 緑に灯る目を置く。盾の縁は鉄、印は褪せる。姿は騎士と同じ（構え＝受ける・よろめき＝怯む）。
  */
-export type DkPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
-export function deadKnight(pose: DkPose, f: number, r = 1): Model {
-  const key = `dead:${pose}:${f}:${r}`;
+export type DkPose = 'walk' | 'attack' | 'attack3' | 'thrust' | 'guard' | 'forge' | 'stagger' | 'down';
+export function deadKnight(pose: DkPose, f: number, r = 1, hammer=false): Model {
+  const key = `${hammer?'smith':'dead'}:${pose}:${f}:${r}`;
   let m = cache.get(key);
   if (m) return m;
-  const kp: KnPose = pose === 'guard' ? 'block' : pose === 'stagger' ? 'hurt' : pose;
+  const kp: KnPose = pose === 'guard' ? 'block' : pose === 'stagger' ? 'hurt' : pose==='forge' ? 'idle' : pose;
   const g = kp === 'down' ? { ...rigOf('shield', 'idle', 0), handR: [-4.6, 0.6, 13.5] as V3, sword: [0, 0.08, -1] as V3, handL: [4.6, 1.8, 15] as V3, shieldN: [0.15, 1, 0] as V3 } : rigOf('shield', kp, f);
-  const src = build('shield', g, r, f);
+  if(pose==='forge'){
+    // 足を踏み出す前に、利き腕で槌を引く。振り下ろす時は盾の側で体を支える。
+    const hand: V3[]=[[-5,4,14],[-6,1,19],[-4,-1,25],[-4,5,24],[-3,9,13],[-4,6,16]];
+    const shaft: V3[]=[[-0.25,1,0.15],[-0.3,0.35,1],[0,-0.56,1],[0,0.8,0.68],[0,1,-0.44],[0,1,-0.05]];
+    Object.assign(g,{handR:hand[f],sword:shaft[f],handL:[6,0,14],shieldN:[0.9,0.35,0.12],
+      stride:[-2,2.7],bob:[1,0,0,1,3,1.5][f],lean:[0.07,-0.08,-0.17,0.04,0.31,0.22][f],
+      twist:[-0.18,0.18,0.27,0.08,-0.2,-0.04][f]});
+  }
+  const src = build('shield', g, r, f, 12, hammer);
   const helmB = 23.6 - g.bob;
   const mats = src.mats.slice();
   mats[IRON] = { r: R(0x5e5a55, 0x3b3835, 0x282624, 0x191817) };
