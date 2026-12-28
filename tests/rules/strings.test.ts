@@ -54,7 +54,7 @@ test('連射した曲射も二本がそれぞれ着弾し、破片に分裂を�
   expect(g.lobs).toHaveLength(2);
   run(g, 17);
   expect(f.hp).toBeLessThan(f.max);
-  expect(g.shots.filter(s => s.look === 'knife')).toHaveLength(4);
+  expect(g.shots.filter(s => s.look === 'shard')).toHaveLength(4);
   run(g, 47);
   expect(g.shots).toHaveLength(0);
 });

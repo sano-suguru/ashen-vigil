@@ -509,7 +509,7 @@ export class Game {
           const landed = hitFoe(this, f, weak ? openJoint(this, f, hit) : hit, px, py);
           if (landed && f.hp>0 && this.company?.rule?.shot && this.company.group.includes(f)) this.company.rule.shot(this,f,s);
           if (s.drill) s.hit.push = Math.min(420, (s.hit.push ?? 0) + 65);
-          if (s.split) fracture(this, s, Math.atan2(s.vy, s.vx));
+          if (s.split) fracture(this, s, Math.atan2(s.vy, s.vx), f.id);
           if (s.chain > 0) { const n = this.nearest(s.x, s.y, 200, s.seen); if (n) { s.chain--; if (s.hops !== undefined) s.hops++; const v = hypot(s.vx, s.vy), a = Math.atan2(n.y - s.y, n.x - s.x); s.vx = Math.cos(a) * v; s.vy = Math.sin(a) * v; s.life = Math.max(s.life, s.t + 0.55); end = false; break; } }
           if (s.pierce-- <= 0) { end = true; break; }
         }

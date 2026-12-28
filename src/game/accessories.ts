@@ -1,7 +1,7 @@
 // 防具と装身具。所持品の付け替えで同じ一打を何度も得ないよう、待ち時間は主人公が持つ。
 import type { Game } from './game';
 import type { Ally, Foe, Hit } from './types';
-import { SKILL_IDS, type Skill, type Params } from './skills';
+import { shower, SKILL_IDS, type Skill, type Params } from './skills';
 import { arc, circle, line, strike } from './combat';
 import { hypot } from '../core/math';
 
@@ -32,13 +32,17 @@ export function bloodCost(g: Game, s: Skill, P: Params): number {
 export function beginCast(g: Game, s: Skill, base: Params): Params {
   const h = g.hero, w = g.works, P = { ...base };
   const blood = bloodCost(g, s, P), index = SKILL_IDS.indexOf(s.id);
+  P.power = g.power(P.type, s.fam, s.tags);
+  if (P.f.has('fork')) P.splitSpots = new Set();
   if (blood) { P.hp += blood; P.cost = 0; }
   if (offensive(s)) {
     if (on(g, 'radius') && !(h.cds['v.radius'] > 0)) P.area *= 1.45;
     if (on(g, 'echo') && g.buffed('echo') && w.echoIndex !== index && ready(g, 'echo', 1.6)) P.echo = Math.max(1, P.echo);
     w.echoIndex = index; g.buff('echo', 2);
     if (on(g, 'cross') && canSurround(s) && g.foesNear(h.x, h.y, 92).filter(f => f.state !== 'dead' && f.state !== 'sleep' && !f.hidden).length >= 3 && ready(g, 'cross', 2.5)) {
-      P.ring = 3; P.dmg *= 0.6;
+      const spread = s.id === 'volley' || s.id === 'sending', count = spread ? shower(P) : 1;
+      P.ring = 3;
+      P.dmg *= 0.6 * count / (spread ? shower(P) : 1);
     }
     if (blood || on(g, 'brand')) P.firstHit = { ember: on(g, 'brand'), blood: blood ? g.stats.wpn : 0 };
   }

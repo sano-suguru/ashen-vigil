@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { arena, foe, learn, run, wear } from '../helpers/game';
 import { affects, beginCast, canSet, wornTick } from '../../src/game/accessories';
 import { hitFoe, hurtHero } from '../../src/game/combat';
@@ -115,4 +115,53 @@ test('移動と防御では待ち伏せを空費しない。地面に残る火�
     expect(affects(SKILLS.firewalk, id)).toBe(false);
     expect(affects(SKILLS.flurry, id)).toBe(true);
   }
+});
+
+test.each(['volley', 'sending'])('%s を十字撃ちしてエコーと待ち伏せを重ねる。広がりと正面の総威力を保ち、同じ敵の上で分裂を繰り返さない', id => {
+  const g = arena(), s = SKILLS[id];
+  g.level = 15;
+  wear(g, s.fam, 'weapon', { virtues: ['fan', 'fork', 'drill'] });
+  wear(g, 'helm', 'head', { virtues: ['cross'] });
+  wear(g, 'ring', 'ring1', { virtues: ['echo'] });
+  wear(g, 'boots', 'feet', { virtues: ['sentry'] });
+  learn(g, id); learn(g, 'smite', 1);
+  for (let i = 0; i < 3; i++) {
+    const a = i * Math.PI * 2 / 3;
+    foe(g, 'zombie', Math.cos(a) * 74, Math.sin(a) * 74, { still: true, hp: 1e6 });
+  }
+  run(g, 78, t => ({ skills: t ? 0 : 2 }));
+  const base = g.params[0]!, power = g.power(base.type, s.fam, s.tags) * base.dmg * s.mult;
+  const shoot = vi.spyOn(g, 'shoot');
+  run(g, 210, t => ({ skills: t ? 0 : 1 }));
+  const shots = shoot.mock.results.map(q => q.value as ReturnType<typeof g.shoot>);
+  const first = shots.filter(o => o.hit.skill === id);
+  expect(first).toHaveLength(4 * 4 + 4 + 4);
+  expect(first.slice(0, 4).reduce((n, q) => n + q.hit.dmg, 0)).toBeCloseTo(7 * power * 0.6);
+  expect(first[16].hit.dmg).toBeCloseTo(first[0].hit.dmg * 0.5);
+  expect(first[20].hit.dmg).toBeCloseTo(first[0].hit.dmg);
+  expect(first.every(q => q.splitSpots === first[0].splitSpots)).toBe(true);
+  const n = first[0].splitSpots!.size;
+  expect(n).toBeGreaterThan(0);
+  expect(n).toBeLessThanOrEqual(3);
+  expect(shots.length - first.length).toBe(n * 2);
+  expect(g.shots).toHaveLength(0);
+});
+
+test('大矢の罠を置き、高い武器に持ち替えても、その場には仕掛けた弓の一本が残る', () => {
+  const g = arena(), s = SKILLS.volley;
+  wear(g, 'bow', 'weapon', { virtues: ['stake', 'bank'] });
+  wear(g, 'gauntlets', 'hands', { virtues: ['setpiece'] });
+  learn(g, s.id);
+  const base = g.params[0]!, dmg = g.power(base.type, s.fam, s.tags) * base.dmg * s.mult * 2.35;
+  run(g, 55, t => ({ skills: t ? 0 : 1 }));
+  expect(g.traps).toHaveLength(1);
+  wear(g, 'mace', 'weapon', { level: 26 });
+  const shoot = vi.spyOn(g, 'shoot');
+  foe(g, 'zombie', 104, 0, { still: true, hp: 1e6 });
+  run(g, 20);
+  expect(shoot).toHaveBeenCalledTimes(1);
+  const q = shoot.mock.results[0].value;
+  expect(q.look).toBe('greatarrow');
+  expect(q.banks).toBeGreaterThan(0);
+  expect(q.hit.dmg).toBeCloseTo(dmg);
 });

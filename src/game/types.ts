@@ -294,6 +294,8 @@ export interface Shot {
   /** 発射時に決まる挙動。破片は親の効果を継がない。 */
   banks?: number;
   split?: boolean;
+  /** 設置やエコーも、一回の技を起点とする破片は同じ場所で増やさない。 */
+  splitSpots?: Set<number>;
   drill?: boolean;
   /** チェインで実際に飛び移った回数。折り返し時に残り回数を捨てても威力を引き継ぐ。 */
   hops?: number;

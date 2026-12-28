@@ -17,6 +17,8 @@ export type Tag = 'melee' | 'shot' | 'area' | 'move' | 'dir' | 'aim' | 'ally' | 
 /** 技の値。特殊効果と固有装備が書き換える。 */
 export interface Params {
   firstHit?: Hit['firstHit'];
+  splitSpots?: Set<number>;
+  power?: number;
   dmg: number; area: number; n: number; speed: number; dur: number; cost: number; hp: number; cd: number; wind: number;
   type: Wound;
   /** 遅れて繰り返す数。 */
@@ -63,7 +65,7 @@ export interface Skill {
 /** 技の一打を作る。mult は技の倍率。 */
 export function hitOf(c: Cast, mult: number, o: Partial<Hit> = {}): Hit {
   const { g, P } = c, s = SKILLS[c.id], far = s.tags.includes('ally') || s.tags.includes('patch');
-  const w = g.power(P.type, s.fam, s.tags) * P.dmg * c.k;
+  const w = (P.power ?? g.power(P.type, s.fam, s.tags)) * P.dmg * c.k;
   const h: Hit = { dmg: w * mult, type: P.type, skill: c.id, poise: (o.poise ?? 14) * P.poise, push: (o.push ?? 60) * P.push, stop: o.stop ?? 2, crit: P.crit + (o.crit ?? 0) + (!far && g.hero.buffs.dodgecrit > 0 ? 0.25 : 0), ...(far ? { far: true } : {}) };
   if (P.firstHit) h.firstHit = P.firstHit;
   if (P.leech) h.leech = P.leech;
@@ -88,7 +90,15 @@ interface ShotOpts { r?: number; z?: number; life?: number; pierce?: number; loo
 function fly(c: Cast, dir: number, speed: number, hit: Hit, o: ShotOpts): Shot {
   const { g, P } = c;
   const shot = g.shoot({ team: 'hero', x: c.x + Math.cos(dir) * 10, y: c.y + Math.sin(dir) * 10, z: o.z ?? 13, vx: Math.cos(dir) * speed * P.speed, vy: Math.sin(dir) * speed * P.speed, r: (o.r ?? 6) * Math.sqrt(P.area), hit, life: o.life ?? 0.9, pierce: (o.pierce ?? 0) + P.pierce, chain: (o.chain ?? 0) + P.chain, ret: o.ret ?? P.ret, look: o.look, home: (o.home ?? 0) + P.home, ...(o.onEnd ? { onEnd: o.onEnd } : {}), ...(o.onTick ? { onTick: o.onTick } : {}), ...(o.through ? { through: true } : {}) });
-  return ['volley', 'longshot', 'sending'].includes(c.id) ? armShot(g, shot) : shot;
+  if (!armsShot(c.id)) return shot;
+  if (P.splitSpots) shot.splitSpots = P.splitSpots;
+  return armShot(g, shot, false, P.f);
+}
+export const armsShot = (id: string) => id === 'volley' || id === 'longshot' || id === 'sending';
+/** 連ね矢と導きの灯の一方向の本数。十字撃ちは正面に矢を残しつつ、四方を埋め尽くさない。 */
+export function shower(P: Params): number {
+  if (P.f.has('stake')) return 1;
+  return P.ring ? Math.ceil((5 + P.n) / 2) : 5 + P.n;
 }
 /** 扇に n 本。 */
 function fan(n: number, spread: number, f: (a: number, i: number) => void): void { for (let i = 0; i < n; i++) f((i - (n - 1) / 2) * spread, i); }
@@ -193,7 +203,7 @@ const LIST: Skill[] = [
     } }),
   // ───── 弓
   S({ id: 'volley', name: '連ね矢', fam: 'bow', desc: '扇に五本の矢を放つ。寄られた時ほどまとめて当たる。', cost: 14, cd: 0, wind: 0.11, end: 0.36, pose: 'volley', tags: ['shot', 'dir'], type: 'pierce', mult: 1.1,
-    cast(c) { const { g, P } = c; fan(g.flag('v.stake') ? 1 : 5 + P.n, 0.15, (o) => fly(c, c.dir + o, 640, hitOf(c, 1.1, { push: 50, poise: 8, stop: 1 }), { look: 'arrow', life: 0.62 })); g.fx({ k: 'shot', art: 'volley', x: c.x, y: c.y, a: c.dir }); } }),
+    cast(c) { const { g, P } = c; fan(shower(P), P.ring ? 0.27 : 0.15, (o) => fly(c, c.dir + o, 640, hitOf(c, 1.1, { push: 50, poise: 8, stop: 1 }), { look: 'arrow', life: 0.62 })); g.fx({ k: 'shot', art: 'volley', x: c.x, y: c.y, a: c.dir }); } }),
   S({ id: 'longshot', name: '貫き矢', fam: 'bow', desc: '深く引いて放つ一本。どこまでも貫き、遠い敵ほどダメージが増える。', cost: 16, cd: 1.2, wind: 0.32, end: 0.6, pose: 'longshot', tags: ['shot', 'dir'], type: 'pierce', mult: 4.7, walk: 0.3, init: { pierce: 99 },
     cast(c) { const { g, P } = c; fan(1 + P.n, 0.1, (o) => { const h = hitOf(c, 4.7, { push: 170, poise: 40, stop: 4 }), base = h.dmg; fly(c, c.dir + o, 950, h, { look: 'greatarrow', life: 0.75, r: 10, onTick: (gg, s, dt) => {
         s.hit.dmg = base * Math.min(1.7, 0.8 + s.t * 1.6);
@@ -225,7 +235,7 @@ const LIST: Skill[] = [
     } }),
   S({ id: 'sending', name: '導きの灯', fam: 'rite', desc: '小さな灯を五つ放つ。灯は近い敵を自分で追う。', cost: 18, cd: 0.8, wind: 0.1, end: 0.36, pose: 'sending', tags: ['shot', 'dir'], type: 'holy', mult: 0.9, init: { home: 7 },
     cast(c) {
-      const { g, P } = c, moths = P.f.has('moths'), n = Math.min(9, 5 + P.n);
+      const { g, P } = c, moths = P.f.has('moths'), count = shower(P);
       let cx = c.ax, cy = c.ay;
       if (moths && P.ring) {
         // 十字撃ちの四群が同じ一点に湧かないようにする。
@@ -234,7 +244,6 @@ const LIST: Skill[] = [
       }
       if (moths) g.fx({ k: 'flutter', x: cx, y: cy });
       else g.fx({ k: 'sendoff', art: 'sending', x: c.x, y: c.y, a: c.dir });
-      const count = moths && P.ring ? Math.min(4, Math.ceil(n / 2)) : n;
       fan(count, 0.5, (o, i) => {
         const a = i * Math.PI * 2 / count + c.dir;
         const p = moths ? mothAt(g, cx, cy, a, (P.ring ? 70 : 100) * Math.sqrt(P.area)) : c;

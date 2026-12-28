@@ -6,14 +6,15 @@ import { hypot } from '../core/math';
 import { circle, inShape, line, strike } from './combat';
 import { blocked, facesShield, shieldFacing } from './shield';
 
-export function armShot(g: Game, s: Shot, basic = false): Shot {
-  if (g.flag('v.drill')) { s.drill = true; s.pierce += 2; }
-  if (g.flag('v.bank')) s.banks = BANK_LIMIT;
-  if (g.flag('v.fork')) s.split = true;
-  if (g.flag('v.hound')) { s.home += 6; s.vx *= GUIDED_SPEED; s.vy *= GUIDED_SPEED; s.life /= GUIDED_SPEED; }
-  if (g.flag('v.relay')) { s.chain = Math.max(s.chain, 2); s.hops = 0; }
-  if (g.flag('v.return')) { s.ret = s.returning = true; }
-  if (g.flag('v.stake') && (basic || s.hit.skill === 'volley')) {
+export function armShot(g: Game, s: Shot, basic = false, parts?: ReadonlySet<string>): Shot {
+  const has = (id: string) => parts ? parts.has(id) : g.flag('v.' + id);
+  if (has('drill')) { s.drill = true; s.pierce += 2; }
+  if (has('bank')) s.banks = BANK_LIMIT;
+  if (has('fork')) s.split = true;
+  if (has('hound')) { s.home += 6; s.vx *= GUIDED_SPEED; s.vy *= GUIDED_SPEED; s.life /= GUIDED_SPEED; }
+  if (has('relay')) { s.chain = Math.max(s.chain, 2); s.hops = 0; }
+  if (has('return')) { s.ret = s.returning = true; }
+  if (has('stake') && (basic || s.hit.skill === 'volley')) {
     // 連ね矢は、範囲を変える装身具の分も乗せてから太くする。
     s.r = basic ? 11 : s.r * 11 / 6; s.look = 'greatarrow';
     s.hit.pin = true; s.hit.push = 440; s.hit.poise = 46;
@@ -138,15 +139,21 @@ export function fireWeapon(g: Game, step: number, dir: number, hit: Hit, reach: 
   });
 }
 
-export function fracture(g: Game, s: Pick<Shot, 'split' | 'x' | 'y' | 'z' | 'hit' | 'seen' | 'look'>, dir: number): void {
+export function fracture(g: Game, s: Pick<Shot, 'split' | 'splitSpots' | 'x' | 'y' | 'z' | 'hit' | 'seen' | 'look'>, dir: number, foe?: number): void {
   if (!s.split) return;
   s.split = false;
+  const spots = s.splitSpots;
+  if (spots) {
+    const key = foe ?? -1 - g.zone.cellOf(s.x, s.y);
+    if (spots.size >= 4 || spots.has(key)) return;
+    spots.add(key);
+  }
   // 複数の敵に刺さっても、一発が生む破片は二つまで。破片は発動の起点にしない。
   for (const sign of [-1, 1]) {
     const a = dir + sign * SPLINTER.angle;
     const q = g.shoot({ team: 'hero', x: s.x, y: s.y, z: s.z, vx: Math.cos(a) * SPLINTER.speed, vy: Math.sin(a) * SPLINTER.speed,
       hit: { type: s.hit.type, dmg: s.hit.dmg * 0.5, far: true, poise: 8, push: 40, bypass: s.hit.bypass },
-      life: SPLINTER.life, r: 4, pierce: 0, chain: 0, look: s.look === 'mote' || s.look === 'moth' ? 'mote' : 'knife', ret: false, home: 0 });
+      life: SPLINTER.life, r: 4, pierce: 0, chain: 0, look: s.look === 'mote' || s.look === 'moth' ? s.hit.type === 'holy' ? 'wick' : 'mote' : 'shard', ret: false, home: 0 });
     for (const id of s.seen) q.seen.add(id);
   }
 }

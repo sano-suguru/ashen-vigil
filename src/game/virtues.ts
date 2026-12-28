@@ -5,7 +5,7 @@ import { imbuedType } from './gear';
 import { connect } from './weapon-tech';
 import type { Game } from './game';
 import type { Foe, Hit, Wound } from './types';
-import type { Params, Skill } from './skills';
+import { armsShot, type Params, type Skill } from './skills';
 import { inFront } from './shield';
 import { arc, circle, hitFoe, strike, strikeTargets } from './combat';
 import { hypot } from '../core/math';
@@ -23,6 +23,11 @@ export function virtueParams(g: Game, P: Params, s: Skill, weapon: boolean): voi
   if (t) { P.type = t; if (t === 'fire') P.burn += 0.25; if (t === 'taint') P.rot += 0.1; }
   if (on(g, 'setpiece') && canSet(s)) { P.trap = true; P.dmg *= 1.45; }
   if (on(g, 'miniature') && !s.tags.includes('ally')) { P.area *= 0.6; P.dmg *= 1.4; }
+  // 設置した後に持ち替えても、放つ矢は仕掛けた時の武器に従う。
+  if (armsShot(s.id)) {
+    for (const id of ['drill', 'bank', 'fork', 'hound', 'relay', 'return']) if (on(g, id)) P.f.add(id);
+    if (s.id === 'volley' && on(g, 'stake')) P.f.add('stake');
+  }
   if (on(g, 'fan') && (s.id === 'volley' || s.id === 'sending')) { P.n += 2; P.dmg *= 0.65; }
 }
 /** 通常攻撃の一打の中身に足す。 */

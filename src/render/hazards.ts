@@ -58,6 +58,23 @@ const FLY: Record<string, Fly> = {
   bile: { reach: 24, up: 14, n: 3, fps: 12, draw(s, f) { s.puff([0, 0, 0], 6.5, [ROT[0], ROT[1], ROT[2], ROT[4]], 1, f); for (let i = 0; i < 4; i++) s.puff([-7 - i * 3.4, (rand(i, f) - 0.5) * 5, -i * 0.6], 3 - i * 0.5, [ROT[1], ROT[2], ROT[4]], 1, i); s.rim(ROT[5]); } },
   wisp: { reach: 26, up: 22, n: 4, fps: 10, draw(s, f) { const c = [0xf2f8ff, 0xb4cdf0, 0x6e90c4, 0x3c5484]; s.puff([0, 0, 0], 5, [c[0], c[1], c[1], c[2]], 1, f, 1); for (let i = 0; i < 5; i++) s.puff([-5 - i * 3.6, Math.sin(i + f) * 2.4, 1 + i * 0.7], 3.6 - i * 0.6, [c[1], c[2], c[3]], 1, i + f, 0.7); s.put([2, -1.6, 0.6], 0x141c30, 0, 1, 2); s.put([2, 1.6, 0.6], 0x141c30, 0, 1, 2); } },
   foemote: { reach: 24, up: 20, n: 4, fps: 12, draw(s, f) { const c = [0xffe0b0, 0xe8764c, 0xa03228, 0x4a1418]; s.puff([0, 0, 0], 5.4, [c[0], c[1], c[2], c[3]], 1, f, 0.9); for (let i = 0; i < 4; i++) { const a = i * 1.57 + f * 0.4; s.stroke([{ p: [Math.cos(a) * 4, 0, Math.sin(a) * 4], w: 3 }, { p: [Math.cos(a) * 9 - 3, 0, Math.sin(a) * 9], w: 0.8 }], c[2]); } wake(s, -6, 12, f, [c[1], c[3]], 3); } },
+  wick: { reach: 17, up: 14, n: 5, fps: 17, draw(s, f) {
+    // 芯だけが折れて飛ぶ。元の蝋燭との大きさの差で、さらに枝分かれするかを見せる。
+    const z = 1.2 * Math.cos(f * Math.PI * 0.4);
+    s.line([-4, 0, z], [3, 0, 0], 0x463221, 3);
+    s.line([-3, 0, z], [3, 0, 0], 0xf5d094, 1);
+    s.tongue([1, 0, -1], 7 + Math.round(z), 5, WAXFIRE, 0.35 + 0.09 * z, -0.76 * s.c);
+    s.put([-6 - f, Math.sin(f), 1 + f], HOLY[2], 1, 1, 2);
+  } },
+  shard: { reach: 16, up: 12, n: 4, fps: 18, draw(s, f) {
+    // 割れた矢柄のささくれ。手甲の投げナイフと区別する。
+    const k = Math.cos(f * Math.PI / 2);
+    s.line([-5, 0, k], [3, 0, 0], INK, 3.5);
+    s.line([-5, 0, k], [3, 0, 0], WOOD[0], 1.4);
+    s.line([-8, k * 2, 2], [-3, 0, k], WOOD[1], 1.3);
+    s.blade([0, 0, 0], [7, 0, 0], t => 2.7 * (1 - t), (_, e) => STEEL[e < 0 ? 0 : 2], INK);
+    s.put([-10, -k * 3, 1], WOOD[0], 0, 2, 1);
+  } },
   mote: { reach: 26, up: 26, n: 6, fps: 12, draw(s, f) { // 芯のある蝋燭が、火を後ろへなびかせて飛ぶ。火の雫だけにすると、ほかの祈りと見分けられない
     const w = Math.sin(f * 1.05) * 0.8; for (const ink of [true, false]) { const o = ink ? 1 : 0; for (let j = -8 - o; j <= 5 + o; j++) for (let i = -2 - o; i <= 2 + o; i++) s.dot(i, j + 1, ink ? 0x3a2a18 : j < -6 && Math.abs(i) < 2 ? 0xfff0c0 : i < -1 ? 0xfff8e4 : i < 1 ? 0xecdcb4 : 0xb89c6c, !ink && j < -5 ? 1 : 0); }
     s.dot(-2, -2, 0xfff8e4); s.dot(-3, -3, 0xecdcb4); s.dot(-3, -2, 0xecdcb4); s.dot(-3, -1, 0xb89c6c); s.dot(3, -4, 0xecdcb4); s.dot(3, -3, 0xb89c6c); s.dot(0, -9, 0x2a1a10); s.dot(0, -10, 0x2a1a10);
