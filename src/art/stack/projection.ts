@@ -1,6 +1,6 @@
 // 立体の一層と、潰して重ねる絵の一行との対応。向きと横幅が同じなら、別の姿でも使える。
 // 目の前の透明な空間を何度も逆回転させないよう、見に行く順で配列の添字を持つ。
-import { SQ } from '../../render/stack';
+import { SQ } from '../../render/voxel';
 
 interface MapOfLayer {
   readonly cells: Int32Array;

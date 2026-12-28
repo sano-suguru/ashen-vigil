@@ -2,14 +2,13 @@ import type { Post } from './post';
 import { ColorPage, TexturePage, Shelf, shades, nextAtlasFrame, resetAtlases, type Tile } from './atlas';
 // スプライトスタッキング。ボクセルモデルを層ごとに回して重ね、1 枚の画像に焼き込む。
 // 角度（16 方向）・傷み・建設の進み具合ごとにキャッシュする。焼いた画像は、大きな画像（アトラス）に敷き詰めて持つ。
-import { VoxelModel, hash3 as hash3_, shade as shade_, matOf as matOf_, MAT as MAT_, LIT_PANE_HI } from './voxel';
+import { SQ, VoxelModel, hash3 as hash3_, shade as shade_, matOf as matOf_, MAT as MAT_, LIT_PANE_HI } from './voxel';
 import { buildModel, snowCover, type ModelName } from '../art/models';
 import { SNOW_STEPS } from './snow';
 // 焼く処理の重いループで使うので、import した値はローカル変数にコピーする（Vitest では import した値を使うたびにプロパティ参照に変換され、何倍も遅くなる）。
 const hash3 = hash3_, matOf = matOf_, shade = shade_, MAT = { ...MAT_ } as typeof MAT_;
 
-/** 画面の縦のつぶれ（見下ろしの角度）。 */
-export const SQ = 0.5;
+export { SQ };
 // 焼き込みの細かさ：焼いた画像の 1 ピクセルが、ワールドの 1 単位（人物のドット 1 つ）になるように焼く。
 // 1 ボクセルを scale 単位の大きさで描くモデル（建物は 2.5）は、1 ボクセルを scale ピクセルで焼く。
 // こうして、建物・木・人物のドットの太さを画面の上でそろえる。

@@ -1,3 +1,4 @@
+import { Preparation } from './prepare';
 // 一枚の絵を作る順番：地面 → 影 → 物と人物（奥から手前へ） → 効果 → 灯り → ポストプロセス → 雨雪・輪郭・文字。
 // Game を読むだけで、書き換えない。
 import { RECALL_TIME } from '../game/clock';
@@ -116,6 +117,7 @@ export class Renderer {
   ground!: Ground;
   private zone!: Zone;
   private zoneAt = -1;
+  private readonly prep = new Preparation();
   private readonly overlay: Overlay;
   private clouds = new Clouds();
   private wind = new Wind();
@@ -185,6 +187,7 @@ export class Renderer {
     const z = g.zone;
     this.zoneAt = g.zoneStamp;
     this.zone = z;
+    this.prep.refresh(g,true);
     this.ground?.dispose();
     this.ground = new Ground(z, this.post);
     this.sunShadows.reset(); this.flowKey = this.sheenKey = '';
@@ -226,6 +229,7 @@ export class Renderer {
     this.prof?.begin();
     const pm = (n: string): void => this.prof?.mark(n);
     this.frame++;
+    if (this.frame%16===0) this.prep.refresh(g);
     beginFrame(); beginBakeFrame(); setSnow(z.snow);
     this.dk = v.dark ?? g.dark();
     this.weather = v.weather ?? (z.indoor ? 'clear' : weatherOf(g.seed, g.day, z.snow > 0, g.plan?.day === g.day));

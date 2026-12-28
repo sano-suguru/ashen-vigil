@@ -5,9 +5,8 @@ import { figures, type Tile } from '../../render/atlas';
 //       こちらを向いた時、人物の右手は画面の左、つまり -x の側になる。
 // 素材：前のドット絵の rampOf と同じ作りの 4 段の色（明・中・陰・深い陰）。光る物・半ば透ける物（網目で描く）も選べる。
 // 焼き方：屍者の試しと同じ 4 つの工夫（色の段・部位の境目の線・細い物の拾い方・目鼻の置き直し）を常に入れる。
-import { hash3 } from '../../render/voxel';
+import { SQ, hash3 } from '../../render/voxel';
 import { projection } from './projection';
-import { SQ } from '../../render/stack';
 
 export type V3 = [number, number, number];
 export type Ramp = [number, number, number, number];

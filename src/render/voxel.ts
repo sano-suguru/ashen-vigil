@@ -3,6 +3,9 @@
 // 色は 0xRRGGBB。0 は空。
 // 色の上位 7 ビット（25..31）には素材（模様の描き方）を入れられる（withMat）。焼く時に素材ごとの模様を描く（stack.ts）。
 
+/** 画面の縦のつぶれ（見下ろしの角度）。 */
+export const SQ = 0.5;
+
 /** 素材。焼く時に、ボクセルより細かい「形のある模様」を描く。0 は素材なし。 */
 export const MAT = { stone: 1, board: 2, slate: 3, shingle: 4, thatch: 5, beam: 6, pane: 7, sash: 8, snowShingle: 9 } as const;
 
