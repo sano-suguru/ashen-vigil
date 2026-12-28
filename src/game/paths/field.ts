@@ -1,6 +1,7 @@
 import type { Game } from '../game';
 import { openGate, type Mech } from '../mechanisms';
-import { circle, line } from '../combat';
+import { REMNANT } from '../../world/land/remnantset';
+import { circle, inShape, line } from '../combat';
 import { at, cache, dist, done, downhill, flag, hurtBoth, lure, mark, near, rouse, spot, undo, angle, type Point } from './wayside';
 
 const bells = ['a-bell', 'e-bell', 'b-bell', 'd-bell'];
@@ -8,6 +9,28 @@ const signals = ['signal-b', 'signal-d', 'signal-e'];
 const lit = (g: Game, p: Point) => {
   g.zone.lights.push({ x: p.x, y: p.y, r: 282, rgb: [1, 0.65, 0.4], k: 1, z: 21, flicker: 0.5, fire: true });
 };
+
+function releaseCart(g: Game) {
+  const s = spot(g, 'chock'), to = mark(g, 'z'), d = angle(s, to);
+  const pin = g.movingProps.find(q => q.kind === 'remnantset' && q.v === REMNANT.taut);
+  if (!pin) return;
+  done(g, 'chock');
+  pin.v = REMNANT.splitpin;
+  g.mechState.recoil = 0.48;
+  g.fx({ k: 'stir', x: pin.x, y: pin.y, text: 'rope', z: 17 });
+  g.tell(null, line(s.x, s.y, d, dist(s, to), 29), 1.17, true, false, 'track');
+  g.fx({ k: 'wallhit', x: s.x, y: s.y }); g.note('荷車が坂を下ってくる。', 'warn');
+  // 蹴った瞬間に静物の表示が消える。予兆の間も車体を残す。
+  const cart = { x: s.x, y: s.y, kind: 'handcart', v: 0, dir: d };
+  g.movingProps.push(cart);
+  g.after(1.17, () => {
+    g.movingProps.splice(g.movingProps.indexOf(cart), 1);
+    downhill(g, s, to, ['handcart', 0], 272, 27, 28, p => {
+      if (dist(p, to) < 192) cache(g, p, 'third', ['wallop', 'quake', 'bank']);
+      g.movingProps.push({ ...p, kind: 'wreckcart', v: 0, dir: d });
+    });
+  });
+}
 
 export const FARMLAND: Record<string, Mech> = {
   orchard: {
@@ -139,15 +162,27 @@ export const FARMLAND: Record<string, Mech> = {
     },
   },
   wagonyard: {
+    enter(g) {
+      // 走り切る前に死んだり門をくぐった場合は、荷も車止めもまだ残る。
+      const spent = flag(g, 'gift:third');
+      if (!spent) undo(g, 'chock');
+      g.movingProps.push({ ...mark(g, 'knot'), kind: 'remnantset', v: spent ? REMNANT.splitpin : REMNANT.taut, dir: 0 });
+      if (spent) g.movingProps.push({ ...mark(g, 'z'), kind: 'wreckcart', v: 0, dir: angle(mark(g, 'b'), mark(g, 'z')) });
+    },
     use(g, s) {
-      if (s.id !== 'chock') return;
-      const to = mark(g, 'z'), d = angle(s, to);
-      g.tell(null, line(s.x, s.y, d, dist(s, to), 29), 1.17, true, false, 'track');
-      g.fx({ k: 'wallhit', x: s.x, y: s.y }); g.note('轅の前を空けろ。', 'warn');
-      g.after(1.17, () => downhill(g, s, to, ['handcart', 0], 272, 27, 28, p => {
-        if (dist(p, to) < 192) cache(g, p, 'third', ['wallop', 'quake', 'bank']);
-        g.movingProps.push({ ...p, kind: 'wreckcart', v: 0, dir: d });
-      }));
+      if (s.id === 'chock') releaseCart(g);
+    },
+    blow(g, s, h) {
+      if (flag(g, 'chock') || h.hazard || h.facility || !(h.dmg > 0)) return;
+      const p = mark(g, 'knot');
+      if (inShape(s, p.x, p.y, 14) && g.zone.sees(s.x, s.y, p.x, p.y)) releaseCart(g);
+    },
+    tick(g, dt) {
+      const m = g.mechState;
+      if (m.recoil > 0) m.recoil -= dt;
+      if (m.noticed || flag(g, 'chock') || !at(g, 'knot', 186)) return;
+      m.noticed = 1;
+      g.note('赤い結び目から車止めまで、綱が張ってある。', 'place');
     },
   },
 };

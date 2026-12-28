@@ -264,6 +264,22 @@ export function traces(g: Game, scene: Scene, cam: Camera, px: number) {
   } else if (k === 'wagonyard' || k === 'quarrymid') {
     const from = z.mark('b'), to = z.mark('z'), d = Math.atan2(to.y - from.y, to.x - from.x);
     const end = Math.hypot(from.x - to.x, from.y - to.y);
+    if (k === 'wagonyard' && (!flag('chock') || g.mechState.recoil > 0)) {
+      const p = z.mark('knot'), pull = flag('chock') ? 1 - g.mechState.recoil / 0.48 : 0;
+      const bend = { x: p.x - Math.cos(d) * 38, y: from.y + (p.y - from.y) * 0.62 };
+      const wheel = { x: from.x, y: from.y + Math.sign(p.y - from.y) * 14 };
+      const at = (u: number, sway: number) => ({ x: bend.x + u * (wheel.x - bend.x), y: bend.y + u * (wheel.y - bend.y) + sway });
+      const path = pull <= 0 ? [p, bend, wheel] : [
+        at(pull, Math.sin(14 * pull) * 11), at(0.07 + 0.93 * pull, -5), at(0.18 + 0.82 * pull, 2), wheel,
+      ];
+      stroke(path.map(q => ({ x: q.x, y: q.y + 2 })), mud, 0.93);
+      stroke(path, rope, 0.89);
+      stroke(path, [128, 78, 42], 0.81, 5);
+      if (!pull) {
+        const wind = Math.sin(t * 4) * 1.2;
+        for (const u of [0.04, 0.89]) stroke([at(u, -2), at(u + 0.004, 4), at(u, 10 + wind)], [199, 62, 29], 0.94);
+      }
+    }
     for (let u = 21; u < end - 80; u += 43) {
       const p = point(from, d, u, Math.cos(u / 88) * 1.7);
       if (!close(p, 76)) continue;

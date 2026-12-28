@@ -9,6 +9,7 @@ import { HIGHSET as H } from './highset';
 const FULL = 2.5;
 const SIZE: Readonly<Record<string, Readonly<Record<number, number>>>> = {
   remnantset: {
+    [R.taut]: 1.41, [R.splitpin]: 1.41,
     [R.carriage]: 1.75, [R.silent]: 1.75, [R.carriage1]: 1.75, [R.silent1]: 1.75, [R.carriage2]: 1.75, [R.silent2]: 1.75,
     [R.shelter]: 1.96, [R.bellows]: 1.79, [R.ashcart]: 1.87, [R.fired]: 1.87,
     [R.punt]: 1.42, [R.capstan]: 1.65, [R.fishnet]: 1.57, [R.barepost]: 1.57,

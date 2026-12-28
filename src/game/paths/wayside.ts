@@ -98,7 +98,7 @@ export function downhill(g: Game, from: Point, to: Point, look: readonly [string
     if (g.tick % 10 === 0) g.fx({ k: 'footfall', x: p.x, y: p.y, text: 'kiln', r: 11, a: d });
   }, p => {
     g.fx({ k: 'slam', x: p.x, y: p.y, r: r * 2.1 }); end?.(p);
-  }, -Math.PI / 2);
+  }, look[0] === 'handcart' ? 0 : -Math.PI / 2);
 }
 
 

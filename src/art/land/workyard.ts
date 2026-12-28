@@ -158,4 +158,37 @@ function repairs() {
   return m;
 }
 
-export const FARM_OBJECTS = { picker, nailed, balance, sorting, collars, yoke, comb, repairs };
+// 番号札の代わりに、次に下ろす荷の綱にだけ赤い布を巻く。
+function tensioner(loose: boolean) {
+  const m = new VoxelModel(29, 23, 26);
+  m.box(3, 6, 0, 25, 15, 2, wood);
+  for (const [x, side] of [[5, -1], [23, 1]]) {
+    m.box(x - 2, 8, 0, x + 2, 13, 18, board);
+    m.box(x - 2, 8, 18, x + 2, 13, 19, wood);
+    m.box(x - 3, 7, 15, x + 3, 14, 16, iron);
+    m.beam([x, 9, 8], [x + side * 4, 5, 1], 1.5, dark);
+    for (const z of [10, 12]) m.box(x - 3, 7, z, x + 3, 14, z, flax);
+    m.box(x - 2, 7, 11, x + 2, 13, 11, leather);
+    if (loose) {
+      const k = x - 3 * side;
+      line(m, [[x, 14, 12], [k, 15, 11], [k - 2 * side, 16, 6], [k, 18, 1]], 0.89, flax);
+      for (let i = 0; i < 3; i++) m.beam([k, 18, 1], [k + i * 2 - 2, 19 + i, 0], 0.51, board);
+    }
+  }
+  if (loose) {
+    line(m, [[12, 16, 1], [14, 17, 1], [18, 21, 0]], 1.6, red);
+  } else {
+    for (const z of [11, 13]) m.beam([5, 13, z], [23, 13, z], 1.1, flax);
+    m.ell(14, 13, 13, 4, 3, 4, 0xc63e24);
+    for (const x of [11, 14, 17]) m.beam([x, 16, 10], [x + 1, 16, 16], 0.78, x === 14 ? 0xf48a49 : flax);
+    line(m, [[14, 14, 14], [12, 16, 18], [14, 15, 22], [18, 14, 21]], 1.25, red);
+    line(m, [[14, 15, 13], [17, 16, 9], [16, 19, 3]], 1.46, () => 0xc63e24);
+    line(m, [[13, 15, 11], [12, 16, 8], [9, 17, 6]], 1.35, red);
+  }
+  return m;
+}
+
+export const FARM_OBJECTS = {
+  picker, nailed, balance, sorting, collars, yoke, comb, repairs,
+  taut: () => tensioner(false), splitpin: () => tensioner(true),
+};

@@ -48,7 +48,7 @@ export const NOTES: Record<string, { title: string; text: string }> = {
   'bee-lot': { title: '蜂の帳', text: '「冬の前に、巣箱を一つ残して焼く。\n　残す箱は、くじで決める。」' },
   'bee-chair': { title: '残した箱', text: '蓋を開けると、中に椅子が一つ。\n子どもの椅子だ。' },
   'wagon-queue': { title: '橋待ちの札', text: '「順番を譲る時は、買い手の印を重ねて押せ。」\n焦げた板が紙のように薄い。' },
-  'wagon-first': { title: '一番の荷車', text: '車輪はとっくに地面に根を張った。\n轅の縄だけが真新しい。' },
+  'wagon-first': { title: '一番の荷車', text: '坂の下で綱を切れ。赤い布のところだ。\n一番の車を通したら、おまえも逃げろ。' },
   'candle-make': { title: '親方からの伝言', text: '「芯は麻。脂は羊。\n　司祭が来たら、おまえはそれだけ言え。あとはおれが話す。」' },
   'candle-ten': { title: '棚の蝋燭', text: '根元を黒い紙で巻いて、爪の形を隠している。' },
   'snare-week': { title: '罠の見回り', text: '「一日目　兎。二日目　兎。三日目　なし。四日目　靴。\n　五日目　見に行かない。」' },

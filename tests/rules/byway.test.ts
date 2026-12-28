@@ -127,6 +127,47 @@ test('遠い荷車の傷はその場で癒えない。仲間に起こされて�
   expect(f.hp).toBeGreaterThan(hp);
 });
 
+test('待ち列から伸びた綱の赤い結び目だけが切れる。重ねて撃っても荷車は一台', () => {
+  const g = enter('wagonyard', 8); g.foes = [];
+  const p = here(g, 'knot'), hit = circle(p.x, p.y, 6);
+  const carts = () => g.movingProps.filter(q => q.kind === 'handcart');
+  const pin = () => g.movingProps.find(q => q.kind === 'remnantset')!.v;
+  expect(pin()).toBe(REMNANT.taut);
+  strike(g, circle(p.x + 36, p.y, 5), { dmg: 73, type: 'cut', basic: true });
+  strike(g, hit, { hazard: true, dmg: 500, type: 'fire' });
+  strike(g, hit, { dmg: 0, type: 'blunt' });
+  expect(hidden(g, 'chock')).toBe(false);
+  for (let i = 0; i < 4; i++) strike(g, hit, { basic: true, type: 'cut', dmg: 10 });
+  expect(hidden(g, 'chock')).toBe(true);
+  expect(pin()).toBe(REMNANT.splitpin);
+  expect(carts()).toHaveLength(1);
+  expect(dist(carts()[0], mark(g, 'b'))).toBeLessThan(5);
+  run(g, 174);
+  expect(carts()).toHaveLength(1);
+  expect(dist(carts()[0], mark(g, 'b'))).toBeGreaterThan(390);
+  run(g, 365);
+  expect(g.hero.ward).toBe(100000);
+  expect(flag(g, 'gift:third')).toBe(1);
+  g.enter('home'); g.enter('wagonyard');
+  expect(hidden(g, 'chock')).toBe(true);
+  expect(pin()).toBe(REMNANT.splitpin);
+  expect(g.movingProps.filter(q => q.kind === 'wreckcart')).toHaveLength(1);
+  strike(g, hit, { dmg: 100, type: 'blunt' });
+  expect(carts()).toHaveLength(0);
+});
+
+test('発車しかけた荷を見捨てて帰ると、次に来た時は綱を切り直せる', () => {
+  const g = enter('wagonyard', 1);
+  tap(g, 'chock'); run(g, 101);
+  g.enter('home'); g.enter('wagonyard');
+  expect(hidden(g, 'chock')).toBe(false);
+  const p = here(g, 'knot');
+  strike(g, circle(p.x, p.y, 7), { type: 'blunt', dmg: 10 });
+  expect(hidden(g, 'chock')).toBe(true);
+  expect(g.movingProps.filter(q => q.kind === 'handcart')).toHaveLength(1);
+  expect(flag(g, 'gift:third')).toBe(0);
+});
+
 test('荷車は横切る主人公と敵に一度だけ当たり、脇道は安全。最後まで落ちれば車内の品を掘れる', () => {
   const g = enter('wagonyard', 1); g.foes = [];
   tap(g, 'chock');

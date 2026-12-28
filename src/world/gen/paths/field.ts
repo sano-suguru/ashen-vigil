@@ -128,15 +128,18 @@ export const FARMS: Record<string, Plan> = {
     },
   },
   wagonyard: {
-    rooms: { in: [3500, 2760, 210], a: [2980, 2680, 168], b: [2980, 1970, 151], c: [2200, 1970, 160, 870, 265], d: [2050, 2690, 154, 1304, 196], y: [2370, 1400, 132], z: [1170, 1970, 236, 530, 372] },
-    links: [['in', 'a', 58], ['a', 'b', 52, 0], ['b', 'c', 60, 0], ['c', 'z', 65, 0], ['c', 'y', 36], ['a', 'd', 42], ['d', 'z', 48]],
+    rooms: { in: [3500, 2760, 210], a: [2980, 2680, 168], b: [2980, 1970, 151], c: [2200, 1970, 160, 870, 265], d: [2200, 2690, 154, 1304, 196], y: [2370, 1400, 132], z: [1170, 1970, 236, 530, 372] },
+    links: [['in', 'a', 58], ['a', 'b', 52, 0], ['b', 'c', 60, 0], ['c', 'z', 65, 0], ['c', 'y', 36], ['c', 'd', 59, 0], ['a', 'd', 42], ['d', 'z', 48]],
     bands: [['b', 0], ['c', 1], ['d', 2, 1], ['y', 3]], notes: ['a', 'y'], coffers: [['d', 2]], spare: ['b', 'c', 'd', 'z'],
     set(s) {
       s.b.chest(s.at('b', -38, 102), 1);
       s.b.chest(s.at('z', 49, -141), 3);
       s.rows('d', 'a', cart, 6, 174, 69);
-      // 車大工の台を倉庫へ曲がる角の向かいに置き、横道の口は空ける。
-      s.set(remnant('repairs'), s.at('c', 0, s.at('y').y < s.at('c').y ? 101 : -101));
+      // 倉庫と待ち列を行き来する荷担ぎの十字路。両脇の廃車の間に車大工の台がある。
+      const side = Math.sign(s.at('d').y - s.at('c').y), uphill = Math.sign(s.at('b').x - s.at('c').x);
+      const knot = s.mark('knot', s.at('c', 28 * uphill, 67 * side));
+      s.b.clear.push({ ...knot, r: 32 });
+      s.set(remnant('repairs'), s.at('c', 182 * uphill, 101 * side));
       s.scatter(relic('spear'), s.at('c', -36, -81));
       s.rows('c', 'b', ['wreckcart', 0], 4, 182, 101);
       s.action('chock', 'b', '車止めを蹴り外す', cart, { dir: s.b.dir('b', 'z') });
