@@ -1,5 +1,5 @@
 // 区画（本拠地・土地・探索場所・地下）。地形と物と、歩けるマスを持つ。遊びの状態（敵・主人公・落とし物）は Game が持つ。
-import { WORLD_W, WORLD_H, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, PROP_SCALE, BUILDING_SCALE } from '../game/constants';
+import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, PROP_SCALE, BUILDING_SCALE } from '../game/constants';
 import { footprint, eachFootCell, WALK_THROUGH, roundOf } from '../game/footprint';
 import { landSize } from './land/size';
 import { CliffMap } from './cliffs';
@@ -9,7 +9,7 @@ import { SHOAL_WALK, type Bridge, type Scorch, G_WATER, G_BRIDGE } from './surfa
 import type { LightSource } from '../game/light';
 
 // Vitest でループの中の import した値が遅くならないよう、ローカル変数にコピーする（AGENTS.md）。
-const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_;
+const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_;
 
 /** 区画に据わった物。kind は描画のモデルの名前（src/art/models.ts）。 */
 export interface Prop {

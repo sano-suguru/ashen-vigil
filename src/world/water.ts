@@ -88,8 +88,15 @@ export class WaterField {
 
   build(rivers: readonly River[], lakes: readonly Lake[], h: Float32Array, comp: Int32Array): void {
     const edge = this.edge, near = this.near;
-    edge.fill(Infinity); near.fill(0x7fffffff);
-    this.lake.fill(-1); this.lakeEdge.fill(BAND);
+    near.fill(0x7fffffff); this.lake.fill(-1); this.lakeEdge.fill(BAND);
+    this.lakeBounds.length = 0; this.shoal.fill(0);
+    // 水のない地下では最近点が全マスで不在。距離変換の初期値のままなので、川と湖の作業表も要らない。
+    const big = 1e9;
+    if (!rivers.length && !lakes.length) {
+      edge.fill(Math.sqrt(big) * CELL); this.dry.fill(1);
+      return;
+    }
+    edge.fill(Infinity);
     // 岸の線の出入りは、マスごとに川ごとに一度だけ求める（一つのマスは近くの多くの区間から測られるため）。
     // 川ごとに表を消さず、どの川が書いた値かを wobsOf に残す（表は世界の全マスで、川の数だけ消すと重い）。
     const wobs = new Float32Array(GRID_W * GRID_H), wobsOf = new Int32Array(GRID_W * GRID_H).fill(-1);
@@ -121,8 +128,6 @@ export class WaterField {
     });
     // 湖：水面より低い所（高さを直線でつないで、岸をなめらかに）。岸からの距離は、湖の内と外それぞれの距離の表で。
     const lakeId = this.lake, sh = this.shoal;
-    this.lakeBounds.length = 0;
-    sh.fill(0);
     const LAKE_SHALLOW = 0.004, LAKE_SOFT = 0.002;
     // 岸の高さのむらは最大 0.008 / 2 + 0.003 / 2 = 0.0055。丸めの余裕も残す。
     const shoreMargin = 0.006;
@@ -229,7 +234,7 @@ export class WaterField {
       }
     }
     // 遠い所：水のマスからの距離（ユークリッド距離変換）。
-    const f = new Float64Array(GRID_W * GRID_H), big = 1e9;
+    const f = new Float64Array(GRID_W * GRID_H);
     for (let k = 0; k < f.length; k++) f[k] = edge[k] <= 0 ? 0 : big;
     edt2d(f, GRID_W, GRID_H);
     for (let k = 0; k < f.length; k++) {

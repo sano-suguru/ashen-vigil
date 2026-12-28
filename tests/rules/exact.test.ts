@@ -5,6 +5,8 @@ import { hypot, hypotFinite } from '../../src/core/math';
 import { Rng, valueNoise } from '../../src/core/rng';
 import { TCELL, TW, TH } from '../../src/world/terrain';
 import { CELL, GRID_W, GRID_H } from '../../src/game/constants';
+import { Carver } from '../../src/world/gen/carve';
+import { Zone } from '../../src/world/zone';
 import { edt2d, edt2dBox, WaterField } from '../../src/world/water';
 
 describe('二つの値の hypot', () => {
@@ -153,3 +155,33 @@ test('水面の上下と岸の近くで、高さのむらを常に足した時�
   }
 });
 
+
+test('道のすぐ外まで測った内側の距離は、全域で測った値とマスごとに一致する', () => {
+  const c = new Carver(new Zone({id:'road', seed:47, name:'道', level:1}), new Rng(47)), unit=CELL;
+  c.room(951,371,272,0.13,1.27);
+  c.box(216,963,260,112,0.46,21);
+  c.path({x:216,y:963},{x:951,y:371},36);
+  c.open[0]=1;
+  c.measure();
+  const inside = Float64Array.from(c.open,x=>x?1e9:0), outside = Float64Array.from(c.open,x=>x?0:1e9);
+  edt2d(inside, GRID_W, GRID_H);
+  edt2d(outside, GRID_W, GRID_H);
+  const diff = c.sd.findIndex((v,k)=>v!==Math.fround(unit*(c.open[k]?0.5-Math.sqrt(inside[k]):Math.sqrt(outside[k])-0.5)));
+  expect(diff).toBe(-1);
+});
+
+test('湖を掘った直後に陸だけの区画へ変えても、前の浅瀬や岸が残らない', () => {
+  const w=new WaterField(), h=new Float32Array(TW*TH), comp=new Int32Array(h.length).fill(-1);
+  for (let y=0;y<6;y++) comp.fill(0,y*TW,y*TW+8);
+  w.build([], [{x:51,y:42,r:55,level:0.004,comp:0,seed:8}], h, comp);
+  expect(w.edge.some(d=>d<0)).toBe(true);
+  w.build([], [], h, comp);
+  const dry=Math.fround(Math.sqrt(1e9)*CELL);
+  expect(w.lakeBounds).toEqual([]);
+  expect(w.edge.every(d=>d===dry)).toBe(true);
+  expect(w.lakeEdge.every(d=>d===64)).toBe(true);
+  expect(w.dry.every(d=>d===1)).toBe(true);
+  expect(w.lake.every(d=>d===-1)).toBe(true);
+  expect(w.near.every(d=>d===0x7fffffff)).toBe(true);
+  expect(w.shoal.every(d=>d===0)).toBe(true);
+});

@@ -3,9 +3,10 @@
 import { eachFootCell, footprint } from '../../../game/footprint';
 import type { LandKind } from '../../land';
 import { G_BRIDGE, G_OLDROAD, G_PAVE, G_ROAD, G_WATER } from '../../surface';
-import { CELL, GRID_W } from '../../../game/constants';
-import { FREE, SHUT, SOLID, type Prop } from '../../zone';
+import { CELL as CELL_, GRID_W as GRID_W_ } from '../../../game/constants';
+import { FREE as FREE_, SHUT as SHUT_, SOLID, type Prop } from '../../zone';
 import type { RELICS, Build, Pt, SiteDef } from '../site';
+const GRID_W = GRID_W_, CELL = CELL_, FREE = FREE_, SHUT = SHUT_;
 
 /** [番号, 横, 手前（部屋の真ん中の側）, 向きのずれ]。横と手前はワールドの単位。最初の一つが組の主役。 */
 export type Item = readonly [n: number, u: number, v: number, turn?: number];
@@ -113,9 +114,10 @@ export function dressPlan<S extends string>(b: Build, def: SiteDef, kind: LandKi
  */
 export function freeStuck(b: Build, from: Pt): void {
   const { z } = b, { nav } = z, open = b.c.open;
+  const steps = [1, -1, GRID_W, -GRID_W];
   const reached = (): Uint8Array => {
     const seen = new Uint8Array(nav.length), stack = [z.cellOf(from.x, from.y)]; seen[stack[0]] = 1;
-    while (stack.length) { const k = stack.pop()!; for (const d of [1, -1, GRID_W, -GRID_W]) { const n = k + d; if (!seen[n] && (nav[n] === FREE || nav[n] === SHUT)) { seen[n] = 1; stack.push(n); } } }
+    while (stack.length) { const k = stack.pop()!; for (const d of steps) { const n = k + d; if (!seen[n] && (nav[n] === FREE || nav[n] === SHUT)) { seen[n] = 1; stack.push(n); } } }
     return seen;
   };
   const goals = [...z.spots.map((s) => ({ x: s.x, y: s.y, r: s.r })), ...z.portals.map((p) => ({ x: p.x, y: p.y, r: 30 })), ...z.packs.map((p) => ({ x: p.x, y: p.y, r: 30 }))];
