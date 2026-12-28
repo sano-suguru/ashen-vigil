@@ -74,6 +74,16 @@ function hoof(s: Sheet, n: number, k: number): void { const pts = Array.from({ l
 const FEET = (print: (s: Sheet, k: number, q: number) => void): Look => ({ gap: 17, rim: 19, size: 15, draw(s, k, q, edge) { if (edge) LOOKS.track.draw(s, k, q, true); else print(s, k, q); } });
 /** 敵ごとの、道と踏み跡の絵。同じ絵を使い回すと、何が来るのかを地面から読めない。 */
 const SPECIAL: Record<string, Look> = {
+  // 仕掛けた火薬。火の走る先は床の導火線で読めるように、内側は煙の下にわずかな火花を散らす。
+  'ember:powder': { gap: 39, rim: 14, size: 11, draw(s, k, q, edge) {
+    if (edge) { LOOKS.ember.draw(s, k, q, true); return; }
+    blot(s, 3 + k * 0.72, q, (d, x, y) => d < 0.75 && dith(x, y, 0.83 - d * 0.31) ? 0x251a17 : 0);
+    if (k > 0) {
+      const x = rand(q, 1) * 4 - 2;
+      s.line([0, 0, 0], [x, -1, 1], FIRE[3] + GLOW, 1.35, 0.5);
+      if (k === 3 && q % 3 === 0) s.tongue([x, 0, 1], 3.3, 2.6, FIRE, rand(q, k));
+    }
+  } },
   // 運河にだけ張る薄い鏡。端のさざ波から、返す刃の幅と向きを先に知らせる。
   'water:wraith': {gap:12,rim:8,size:10,draw(s,k,q,edge){
     blot(s,(edge?4:6)+0.4*k,q,(d,X,Y)=>{
@@ -348,7 +358,7 @@ export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, nigh
       continue;
     }
     if (t.omen === 'noose') { const p = cam.toScreen(t.x, t.y), c = nooseCel(t.r, Math.min(STAGES - 1, Math.floor(at * STAGES)), t.id % 3); if (c) put(ctx, e, c, p.x, p.y, k, sc, 1, 0); continue; }
-    const who = t.by ?? '', L = t.omen ? SPECIAL[`${t.omen}:${who}`] ?? LOOKS[t.omen] : HINT, p0 = cam.toScreen(t.x, t.y), R = (t.r + 20) * k;
+    const who = t.fuel === 'powder' ? 'powder' : t.by ?? '', L = t.omen ? SPECIAL[`${t.omen}:${who}`] ?? LOOKS[t.omen] : HINT, p0 = cam.toScreen(t.x, t.y), R = (t.r + 20) * k;
     if (p0.x < -R || p0.y < -R || p0.x > W + R || p0.y > H + R) continue;
     let spots = LAID.get(t); if (!spots) LAID.set(t, (spots = lay(t, L, who, cam, tells)));
     const stage = Math.min(STAGES - 1, Math.floor(at * STAGES));

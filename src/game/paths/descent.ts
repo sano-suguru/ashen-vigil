@@ -28,12 +28,16 @@ function powder(g: Game) {
   g.note('火がついた。樽を離れ、導火線の横へ。', 'warn');
   const oil = spot(g, 'oil'), burnt = oil.after, fuse = BRIDGE_FUSE;
   oil.after = oil.look;
-  fall(g, circle(oil.x, oil.y, fuse.radius), fuse.barrel, 'ember', 'slam', 33, 'fire', 149, () => { oil.after = burnt; });
+  fall(g, circle(oil.x, oil.y, fuse.radius), fuse.barrel, 'ember', 'slam', 33, 'fire', 149, () => { oil.after = burnt; }).fuel = 'powder';
   for (const id of ['b', 'd']) {
     const q = mark(g, id), d = angle(oil, q), a = forward(oil, d, fuse.mouth);
     const deck = line(a.x, a.y, d, dist(oil, q) - fuse.mouth - fuse.end, 39);
-    g.after(0.92, () => fall(g, deck, fuse.deck - 0.92, 'ember', 'crackline', 32, 'fire', 116));
-    g.after(fuse.barrel, () => fall(g, circle(q.x, q.y, 184), fuse.tower - fuse.barrel, 'ember', 'slam', 46, 'fire', 204));
+    g.after(0.92, () => {
+      fall(g, deck, fuse.deck - 0.92, 'ember', 'crackline', 32, 'fire', 116).fuel = 'powder';
+    });
+    g.after(fuse.barrel, () => {
+      fall(g, circle(q.x, q.y, 184), fuse.tower - fuse.barrel, 'ember', 'slam', 46, 'fire', 204).fuel = 'powder';
+    });
   }
 }
 
