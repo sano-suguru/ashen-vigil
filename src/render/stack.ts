@@ -519,6 +519,9 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   // 下の端では切らない（ずらすと画像の中へ上がってくる行がある）。上の端は層ごとに切る。
   let baseN = 0;
   let baseO: Int32Array, baseSi: Int32Array, baseLx: Float32Array, baseLy: Float32Array;
+  // 奥行きは画面で半分になる。1 マスが 2px 未満だと、隣り合う 2 行の中心の間に
+  // 手前の面が丸ごと入ることがある。そこだけ、手前の面の候補とすぐ前のマスも控える。
+  let lip: Int32Array | undefined, lips = 0;
   {
     const e = ax, f = ay;
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
@@ -532,15 +535,31 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     baseO = new Int32Array(cap); baseSi = new Int32Array(cap);
     baseLx = new Float32Array(detail ? cap : 0); baseLy = new Float32Array(detail ? cap : 0);
     const mw = m.w, md = m.d;
+    if (Math.abs(ib) > 1 || Math.abs(id) > 1) lip = new Int32Array(cap * 3);
+    // 直角の境界上で、次の行の逆変換と一行ずらした座標の丸めを揃える。
+    const bias = lip ? 1e-8 : 0;
     for (let Y = Y0; Y <= Y1; Y++) {
       const py = Y + 0.5 - f, px0 = X0 + 0.5 - e;
       // 行の中では、層の座標は X に比例して進む。
-      let lx = ia * px0 + ib * py + hw, ly = ic * px0 + id * py + hd;
+      let lx = ia * px0 + ib * py + hw + bias, ly = ic * px0 + id * py + hd + bias;
       let o = X0 + Y * W;
       for (let X = X0; X <= X1; X++, o++, lx += ia, ly += ic) {
         if (lx < 0 || ly < 0 || lx >= mw || ly >= md) continue;
         baseO[baseN] = o;
         baseSi[baseN] = (lx | 0) + (ly | 0) * mw;
+        if (lip) {
+          const x = lx + ib * 0.5, y = ly + id * 0.5;
+          if (x >= 0 && x < mw && y >= 0 && y < md) {
+            const mid = (x | 0) + (y | 0) * mw;
+            const u = lx + ib, v = ly + id;
+            const next = u >= 0 && u < mw && v >= 0 && v < md ? (u | 0) + (v | 0) * mw : -1;
+            if (mid !== baseSi[baseN] && mid !== next) {
+              lip[lips++] = o;
+              lip[lips++] = mid;
+              lip[lips++] = next;
+            }
+          }
+        }
         if (detail) {
           baseLx[baseN] = lx;
           baseLy[baseN] = ly;
@@ -564,6 +583,17 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
         mapLy[n] = baseLy[j];
       }
       mapSrc[n++] = si;
+    }
+    // 上面は従来通り中心を採り、縁でだけ隙間に落ちる側面の色と法線を重ねる。
+    if (lip) for (let j = 0; j < lips; j += 3) {
+      const mid = lip[j + 1];
+      if (!filled[mid]) continue;
+      const next = lip[j + 2];
+      if (next >= 0 && filled[next]) continue;
+      const o = lip[j] - shift;
+      if (o < 0 || o >= WH) continue;
+      mapDst[n] = o;
+      mapSrc[n++] = mid;
     }
     return n;
   };
