@@ -1,6 +1,6 @@
 import { fireHeight, fixturePose } from './fixtures';
 import type { Block } from './numbers';
-import { guardPoint, bellCord, liveCoals, lastBreath, heels, spur } from './tokens';
+import { filamentEye, guardPoint, bellCord, liveCoals, lastBreath, heels, spur } from './tokens';
 import { pursuitStep } from '../game/weapon-tech';
 import { LifeBars } from './life';
 import { Preparation } from './prepare';
@@ -1000,6 +1000,9 @@ export class Renderer {
     }
     // どこへ戻るかを、使える時間だけ足元に残す。敵の予兆は必ずこの上に描く。
     const w = g.works, h = g.hero, b = h.buffs;
+    if (b.conduit > 0 && g.flag('v.conduit')) {
+      this.stamp(filamentEye(time), w.lightX,w.lightY,0,Math.min(1,b.conduit*3));
+    }
     if (b.pursuit > 0 && (!h.act || h.act.fired)) {
       const step = pursuitStep(g);
       if (step) this.stamp(spur(h.aim + cam.angle), h.x + Math.cos(h.aim)*step, h.y + Math.sin(h.aim)*step, 0, Math.min(1, b.pursuit*6));

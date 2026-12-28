@@ -155,3 +155,21 @@ export function guardPoint(dir: number, left: number): Cel | null {
     return s;
   });
 }
+
+/** 光の糸の留め具。糸が通る穴を中心に、次の一本まで短い糸端を残す。 */
+export function filamentEye(time: number): Cel | null {
+  const q = Math.floor(time*11)%8;
+  return cel(`filament|${q}`, () => {
+    const s = new Sheet(0,23,16), t = q*tau/8;
+    const hook: P3[] = [[-9,0,0],[-4,-6,2],[6,-6,2],[10,0,0],[4,5,2],[-4,6,2],[-9,0,0]];
+    for (let i=1; i<hook.length; i++) {
+      s.line(hook[i-1],hook[i],ink,3.2,3);
+      s.line(hook[i-1],hook[i],i === q ? 0xfff2cd : 0xd7ac59,1.4);
+    }
+    const x = 2*Math.sin(t), z = 8+Math.cos(t);
+    s.line([9,0,0],[14,0,z],0xf1c878,2.1,1.4);
+    s.line([14,0,z],[14+x,3,z+3],0xffeed1,1.4,0.7);
+    s.put([-4,-6,3],0xf8f3d9,0,3,2);
+    return s;
+  });
+}

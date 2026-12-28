@@ -24,6 +24,8 @@ export interface AttackKit {
 /** 一打の中身。 */
 export interface Hit {
   kit?: AttackKit;
+  /** 一本の杖を振って生じた全弾は、最初の結び目と焼いた相手を共有する。 */
+  spool?: { start?: { x: number; y: number; id: number }; burnt: Set<number>; count: number };
   /** 投げ返しでは一振りに巻き込んだ相手を共有し、押し合う敵に何度も同じ傷を与えない。 */
   toss?: { kit: AttackKit; seen: Set<number> };
   /** 頭を外れた一打の接点。攻撃単位で写し、貫通した矢に残さない。 */

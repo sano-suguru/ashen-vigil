@@ -94,7 +94,7 @@ export type SfxName =
   | 'gate_ajar'
   | 'gate_shut'
   | 'wall_hit' | 'shaft_lock' | 'body_check'
-  | 'haft_end' | 'shaft_echo'
+  | 'haft_end' | 'shaft_echo' | 'taut_wire'
   | 'tune_bell' | 'sound_bells' | 'pebbles' | 'tremor'
   | 'build'
   | 'chop'
@@ -1186,6 +1186,14 @@ export class AudioEngine {
         this.noise(v, { type: 'bandpass', f0: 2175*r, f1: 218*r, dur: 0.056, q: 1.5, gain: 0.97, attack: 0.002 });
         this.tone(v, { type: 'triangle', start: 0.004, f0: 318*r, f1: 87*r, dur: 0.076, gain: 0.46, attack: 0.003 });
         this.noise(v, { type: 'bandpass', start: 0.026, f0: 593*r, f1: 381*r, dur: 0.11, q: 2.4, gain: 0.38, attack: 0.012 });
+        break;
+      }
+      case 'taut_wire': {
+        const v = this.voice(bus, o, rv(0.31), lp);
+        this.noise(v, { type: 'bandpass', f0: 1190*r, f1: 4530*r, dur: 0.108, q: 2.3, gain: 0.53, attack: 0.028 });
+        for (const [f,k] of [[384,0.43],[771,0.21],[1577,0.19],[1998,0.11],[2910,0.09]]) {
+          this.tone(v, { type:'sine', f0:f*1.18*r, f1:f*r, start:0.025, gain:k, attack:0.002, dur:0.51-k*0.39 });
+        }
         break;
       }
       case 'haft_end': {

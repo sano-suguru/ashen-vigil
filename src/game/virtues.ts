@@ -44,6 +44,7 @@ function imbue(g: Game, h: Hit): void {
 export function virtueHit(g: Game, h: Hit, last: boolean): void {
   const w = g.stats.wpn, buffs = g.hero.buffs;
   imbue(g, h);
+  if (!last && on(g, 'conduit')) h.spool = { burnt: new Set(), count: 0 };
   if (on(g, 'butcher')) { if (last) h.reap = { spills: [], seen: new Set() }; else h.bleed = (h.bleed ?? 0) + w * 0.16; }
   if (buffs.pile > 0) { h.dmg *= 1.8; h.poise = (h.poise ?? 0) * 2.5 + 30; h.push = (h.push ?? 0) + 120; h.stop = (h.stop ?? 0) + 2; }
 }
@@ -121,7 +122,7 @@ function burstBlood(g: Game, pool: NonNullable<Hit['reap']>): void {
 export function virtueOnHit(g: Game, f: Foe, h: Hit): void {
   const kit = h.kit ?? g.kit;
   wornStrike(g, f, h);
-  if (h.basic && h.step !== 2 && on(kit, 'conduit')) connect(g, f, kit);
+  if (h.basic && h.step !== 2 && on(kit, 'conduit')) connect(g, f, kit, h.spool);
   const pool = h.reap;
   if (pool && f.bleed > 0) {
     if (!pool.spills.length) g.after(0.05, () => burstBlood(g, pool));

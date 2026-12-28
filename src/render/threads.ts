@@ -10,6 +10,23 @@ export function drawThread(scene: Scene, cam: Camera, px: number, { at, t, life 
   const spark = text === 'lamp' || text === 'glass';
   const u = t / life, n = Math.min(320, Math.ceil(d * cam.zoom / px)), peak = Math.min(1, u * 3.4);
   const dx = d * Math.cos(a), dy = d * Math.sin(a);
+  if (at.art === 'filament') {
+    // 糸が張った瞬間だけ芯まで白くなり、ほどけた両端から細く切れる。
+    const k = Math.max(0,u-0.46)*0.9, flash = 1 - Math.min(1,u*2.5);
+    const peak = Math.min(1,u*14+0.5);
+    for (let i = 0; i <= n; i++) {
+      const q = i/n;
+      if (q < k || q > peak-k || u > 0.46 && i%12 < k*18) continue;
+      const wave = Math.sin(Math.PI*q)*Math.sin(u*15.7+q*9)*Math.min(6,d*0.042)*u;
+      const p = cam.toScreen(x+dx*q, y+dy*q, z+wave);
+      const X = Math.round(p.x/px)*px, Y = Math.round(p.y/px)*px;
+      const knot = Math.abs(q-u*1.42) < 0.05;
+      scene.dot(X,Y+px,px,0.29,0.17,0.09,(1-u)*0.91);
+      scene.dot(X,Y,px,1,0.79+flash*0.2,knot ? 1 : 0.46+flash*0.37,1-u*0.68);
+      if (knot) scene.dot(X,Y-px,px,1,0.92,0.81,1-u);
+    }
+    return;
+  }
   const tension = Math.abs(Math.cos(4.6 * u)) * 0.09 * d;
   for (let i = 0; i <= n; i++) {
     const q = i / n;

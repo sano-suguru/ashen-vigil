@@ -97,6 +97,10 @@ export class Effects {
   /** 出来事を一つ受け取る。 */
   on(e: Fx, g: Game): void {
     const { x, y } = e, a = e.a ?? 0, r = e.r ?? 30;
+    if (e.art === 'filament') {
+      this.threads.push({ at:e, t:0, life:0.32 });
+      return;
+    }
     if (e.k === 'stir') {
       if (e.r) this.threads.push({ at: e, t: 0, life: e.text === 'iron' ? 0.72 : 0.54 });
       this.stir(e.text as Signal, x, y, e.z ?? 0);

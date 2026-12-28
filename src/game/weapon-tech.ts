@@ -179,18 +179,28 @@ export function aftermath(g: Game, i: number, dir: number, base: number): void {
   if (g.flag('v.beacon')) g.summon('decoy', x + c * 84, y + s * 84, 2.4, { type: 'holy', dmg: 0 }, g.stats.hp * 0.15, 'beacon');
 }
 
-/** 命中点を結ぶ。倒した敵をもう一度叩かない。 */
-export function connect(g: Game, f: Foe, kit = g.kit): void {
+/** 射線上の二点を結ぶ。分かれた弾も貫いた弾も最初の点から糸を張るので、
+ * 三人を貫いた時は一人目と三人目の間で二人目が焼ける。 */
+export function connect(g: Game, f: Foe, kit = g.kit, spool?: Hit['spool']): void {
   const w = g.works;
-  if (g.buffed('conduit')) {
-    const d = hypot(w.lightX - f.x, w.lightY - f.y);
-    if (d > 20 && d < 360 && g.zone.sees(w.lightX, w.lightY, f.x, f.y)) {
-      const a = Math.atan2(f.y - w.lightY, f.x - w.lightX);
-      const ray = line(w.lightX, w.lightY, a, d, 10);
-      g.fx({ k: 'ray', x: w.lightX, y: w.lightY, a, r: d, type: 'holy' });
-      const seen = new Set([f.id]);
-      g.after(0.03, () => strike(g, ray, { type: 'holy', kit, dmg: kit.stats.wpn * 0.67, far: true, poise: 12 }, { seen }));
-    }
-  }
-  w.lightX = f.x; w.lightY = f.y; g.buff('conduit', 3);
+  const at = { x:f.x, y:f.y, id:f.id };
+  const old = g.buffed('conduit') ? { x:w.lightX, y:w.lightY, id:w.lightFoe } : undefined;
+  const start = spool ? (spool.start ??= old ?? at) : old;
+  w.lightX = at.x; w.lightY = at.y; w.lightFoe = f.id; g.buff('conduit', 3);
+  if (!start || start.id === at.id || (spool && spool.count >= 3)) return;
+  const dx = at.x - start.x, dy = at.y - start.y, d = hypot(dx,dy);
+  if (d <= 20 || d >= 360 || !g.zone.sees(start.x,start.y,at.x,at.y)) return;
+  const a = Math.atan2(dy,dx), ray = line(start.x,start.y,a,d,10);
+  if (spool) spool.count++;
+  g.fx({ k: 'ray', art: 'filament', x:start.x, y:start.y, z:11, a, r:d, n:11, type:'holy' });
+  g.after(0.03, () => {
+    if (!g.zone.sees(start.x,start.y,at.x,at.y)) return;
+    const hit: Hit = { type:'holy', kit, dmg:kit.stats.wpn*0.67, far:true, poise:12 };
+    const crossed = strike(g, ray, hit, { seen: spool?.burnt, allow(q) {
+      if (q.id === start.id || q.id === at.id || q.cds.thread > 0) return false;
+      const t = (q.x-start.x)*dx + (q.y-start.y)*dy;
+      return t > 0 && t < d*d;
+    } });
+    for (const q of crossed) q.cds.thread = 0.18;
+  });
 }

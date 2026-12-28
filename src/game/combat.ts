@@ -57,12 +57,12 @@ export function inShape(s: Shape, x: number, y: number, r: number): boolean {
   }
 }
 
-interface Aim { alongGround?: boolean; max?: number; seen?: Set<number>; los?: boolean; from?: { x: number; y: number } }
+interface Aim { allow?: (f: Foe) => boolean; alongGround?: boolean; max?: number; seen?: Set<number>; los?: boolean; from?: { x: number; y: number } }
 /** 重なる複数の範囲も、一打と同じ遮蔽・高さ・巨体の判定で当たる相手を決める。 */
 export function strikeTargets(g: Game, s: Shape, hit: Hit, o: Aim = {}): Foe[] {
   const out: Foe[] = [], fx = o.from?.x ?? s.x, fy = o.from?.y ?? s.y;
   for (const f of g.inReach(s.x, s.y, s.r + 40)) {
-    if (f.state === 'dead' || f.hidden || o.seen?.has(f.id)) continue;
+    if (f.state === 'dead' || f.hidden || o.seen?.has(f.id) || o.allow && !o.allow(f)) continue;
     if (hit.ground && f.z > 12 || hit.solid && FOES[f.kind].sound === 'ghost') continue;
     const head = (inShape(s, f.x, f.y, f.r) || jointHit(f,s,fx,fy)) && (o.los===false || g.zone.sees(fx,fy,f.x,f.y));
     if (!head && !(f.spine && flank(g,f,s,fx,fy))) continue;

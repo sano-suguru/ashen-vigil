@@ -24,7 +24,7 @@ export const PAIRS: readonly Pair[] = [
   join('bank', 'tripwire', '壁伝いに射てば、曲がり角の向こうにも弦を渡せる。'),
   join('drill', 'stake', '路地の突き当たりへ向けて引く。手前を抜き、押された後列を壁際に留める。'),
   join('conduit', 'beacon', '灯のそばに集まった敵の両端を交互に狙い、間に光の筋を引く。'),
-  join('conduit', 'drill', '縦に並ぶ敵の奥まで一射で抜き、命中した場所同士をつなぐ。'),
+  join('conduit', 'drill', '三体を縦に並べ、一射で奥まで抜く。最初と最後の間にいる敵には糸も通る。'),
   join('ferry', 'mourner', '群れの奥の骸を起こす。倒されると周りを引き込むので、次の一射をそこへ。'),
   join('ferry', 'drummer', '一、二射目で骸から兵を起こし、三射目を撃つ方角に集める。'),
   join('satellites', 'snatch', '灯を身にまとってから遠い敵に技を当て、灯の通るあたりへ引き寄せる。'),
