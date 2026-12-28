@@ -29,7 +29,7 @@ import { standApart } from './formation';
 import { FOES, OMENS } from './foes';
 import { Flow } from './flow';
 import { SKILLS, type Params, type Tag } from './skills';
-import { familyOf, makeItem, materialsOf, slotFor, SLOTS } from './gear';
+import { familyOf, makeItem, materialsOf, rareFind, slotFor, SLOTS } from './gear';
 import { xpNeed, LEVEL_CAP, HARDNESS, DEPTH, depthFactor, foeDmg } from './scale';
 import { DAY_LEN, DUSK, HORDE_AT, MIDNIGHT, RECALL_TIME, reached, darkness } from './clock';
 import { updateBase, paintStruct, rescale, BUILD_REACH } from './base';
@@ -1054,7 +1054,12 @@ export class Game {
     }
   }
   private scatter(x: number, y: number): { x: number; y: number } { const a = this.rng.range(0, 6.283), d = this.rng.range(8, 26); return this.zone.near(x + Math.cos(a) * d, y + Math.sin(a) * d, 4, 60); }
-  dropItem(x: number, y: number, item: Item, first = false): void { const p = this.scatter(x, y); if (item.unique) this.found.add(item.unique); this.drops.push({ id: this.nextId(), ...p, t: 0, item, n: 1, ...(first ? { first } : {}) }); this.fx({ k: 'itemdrop', x: p.x, y: p.y, n: item.rank }); }
+  dropItem(x: number, y: number, item: Item, first = false): void {
+    const p = this.scatter(x, y);
+    if (item.unique) this.found.add(item.unique);
+    this.drops.push({ id: this.nextId(), ...p, t: 0, item, n: 1, ...(first ? { first } : {}) });
+    this.fx({ k: 'itemdrop', x: p.x, y: p.y, n: item.rank, text: rareFind(item) ? 'rare' : undefined });
+  }
   dropMat(x: number, y: number, mat: Mat, n: number): void { const p = this.scatter(x, y); this.drops.push({ id: this.nextId(), ...p, t: 0, mat, n }); }
   dropOrb(x: number, y: number): void { const p = this.scatter(x, y); this.drops.push({ id: this.nextId(), ...p, t: 0, n: 1, orb: this.rng.chance(0.35) ? 'flask' : 'hp' }); }
   dropUnique(x: number, y: number): void { dropUnique(this, x, y, this.zoneLevel()); }

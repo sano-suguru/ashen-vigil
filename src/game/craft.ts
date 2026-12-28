@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import type { Item, ItemKind, Mat, Mats, StatKey } from './types';
 import { Rng } from '../core/rng';
-import { AFFIXES, BASES, makeItem, pattern, suitable, rollValue } from './gear';
+import { AFFIXES, BASES, makeItem, pattern, suitable, rollValue, workedPlain } from './gear';
 import { UNIQUES, UNIQUE_IDS } from './uniques';
 import { traced } from './heirlooms';
 import { TAINTS } from './taints';
@@ -74,7 +74,6 @@ export function temper(g: Game, it: Item): boolean {
   return true;
 }
 /** 細工入りの並だけが、数値の一枠を二つ目の細工に回せる。現物を探す余地を残す。 */
-export const workedPlain = (it: Item): boolean => !it.unique && it.rank === 0 && it.virtues.length > 0;
 export const affixRoom = (it: Item): number => it.unique ? 0 :
   Math.max(0, (it.level > 22 ? 5 : 4) - it.affixes.length - Number(workedPlain(it) && it.virtues.length > 1));
 export const openWork = (it: Item): boolean => workedPlain(it) && it.virtues.length === 1 && affixRoom(it) > 0;

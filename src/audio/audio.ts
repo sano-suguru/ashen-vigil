@@ -58,7 +58,7 @@ export type SfxName =
   | 'pendulum' | 'verdict' | 'bell_fall' | 'tempered'
   | 'coopers_hoop' | 'quench' | 'quench_vat' | 'bow_wave' | 'backwash' | 'bellows' | 'filter' | 'sucker' | 'blood_pull' | 'blood_clot' | 'blood_edge' | 'sheep_bell' | 'brood_bite'
   | 'seal_stamp' | 'ruling' | 'spill' | 'sip' | 'brass_bowl' | 'snuff' | 'falling_glass'
-  | 'relic_drop'
+  | 'relic_drop' | 'leather_drop' | 'iron_drop' | 'steel_drop' | 'silver_drop' | 'gold_drop'
   | 'string_snap'
   | 'wings'
   | 'crossing'
@@ -1708,6 +1708,37 @@ export class AudioEngine {
         this.noise(v, { dur: 0.19, type: 'bandpass', f0: 3280, f1: 410, q: 4.7, gain: 0.95, attack: 0.006 });
         this.tone(v, { type: 'sine', f0: 828 * r, f1: 138, dur: 0.12, gain: 0.29, attack: 0.006 });
         for (const d of [0.03, 0.092, 0.124]) this.clang(v, d, (996 + d * 7100) * r, 0.19, 0.105);
+        break;
+      }
+      case 'leather_drop': case 'iron_drop': {
+        // 普通の品は革包みの着地。良品だけ留め具が転がる。
+        const v = this.voice(bus, o, rv(0.055), lp);
+        this.noise(v, { type: 'bandpass', f0: 885*r, f1: 261*r, q: 1.06, dur: 0.112, gain: 0.54, attack: 0.004 });
+        this.tone(v, { type: 'sine', f0: 157*r, f1: 79*r, dur: 0.09, gain: 0.25, attack: 0.003 });
+        if (name === 'iron_drop') {
+          this.clang(v, 0.031, 1212*r, 0.146, 0.193);
+          this.clang(v, 0.088, 1091*r, 0.082, 0.112);
+        }
+        break;
+      }
+      case 'steel_drop': {
+        // 逸品は鞘から鋼が少し滑り、硬い地面に当たる。
+        const v = this.voice(bus, o, rv(0.16), lp);
+        this.noise(v, { type: 'bandpass', f0: 635*r, f1: 3076*r, q: 2.3, dur: 0.093, gain: 0.35, attack: 0.027 });
+        this.clang(v, 0.047, 742*r, 0.37, 0.25);
+        this.clang(v, 0.065, 1374*r, 0.21, 0.163);
+        this.tone(v, { type: 'triangle', start: 0.047, f0: 245*r, f1: 96*r, dur: 0.125, gain: 0.22, attack: 0.004 });
+        break;
+      }
+      case 'silver_drop': case 'gold_drop': {
+        // 銀糸の二股、金の三つの細工。薄い金属片が跳ねて止まる。
+        const gold = name === 'gold_drop', v = this.voice(bus, o, rv(0.19), lp);
+        const f = (gold ? 946 : 1512) * r;
+        for (const t of gold ? [0, 0.105, 0.172] : [0, 0.119]) {
+          this.clang(v, t, f * (1 + t * 0.33), 0.252, t ? 0.219 : 0.259);
+          this.noise(v, { type: 'highpass', start: t, f0: 2732*r, f1: 4430*r, q: 1, dur: 0.058, gain: 0.126, attack: 0.003 });
+        }
+        if (gold) this.clang(v, 0.154, 461*r, 0.493, 0.211);
         break;
       }
       case 'relic_drop': case 'crossing': {

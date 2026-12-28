@@ -6,6 +6,7 @@ import { Preparation } from './prepare';
 // 一枚の絵を作る順番：地面 → 影 → 物と人物（奥から手前へ） → 効果 → 灯り → ポストプロセス → 雨雪・輪郭・文字。
 // Game を読むだけで、書き換えない。
 import { RECALL_TIME } from '../game/clock';
+import { rareFind } from '../game/gear';
 import { fitsWish } from '../game/leads';
 import { GIANTS, joint } from '../game/giants';
 import type { Game } from '../game/game';
@@ -824,7 +825,7 @@ export class Renderer {
       glint(c, (0.23 + d.item.rank * 0.11) * light, 8 + d.item.rank * 4);
       if (d.item.rank > 0) beam(c, (22 + d.item.rank * 20) * light, 0.28 + d.item.rank * 0.11);
       // 並に細工があれば短い銀糸。逸品の三つ目は、目を凝らさなくても二股で分かる。
-      if (d.item.virtues.length && (!d.item.rank || d.item.virtues.length >= 3)) {
+      if (rareFind(d.item)) {
         for (const v of [-1, 1]) {
           const k = cam.angle, a = 0.67 + Math.sin(time * 4 + d.id) * 0.16;
           this.stick(d.x, d.y, 5, d.x + Math.cos(k) * v * 6, d.y - Math.sin(k) * v * 6, 20, d.item.rank ? c : [196, 213, 234], a);

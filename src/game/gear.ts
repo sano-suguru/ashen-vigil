@@ -245,6 +245,10 @@ export function itemTotals(it: Item): Map<StatKey, number> {
   return out;
 }
 
+/** 掘り出し物の目印は落ちた時の音・銀糸・拾い物の絞り込みで揃える。 */
+export const workedPlain = (it: Item): boolean => !it.unique && it.rank === 0 && it.virtues.length > 0;
+export const rareFind = (it: Item): boolean => workedPlain(it) || it.rank === 2 && it.virtues.length >= 3;
+
 export const materialsOf = (it: Item) => ({ dust: [1, 3, 8, 24][it.rank], iron: it.rank });
 
 /** 鍛えた品と三つの細工を持つ品は必ず一つずつ選ぶ。固有品は分解の前に品名を確かめる。 */

@@ -1,10 +1,9 @@
 import type { Item, SlotName } from '../game/types';
-import { workedPlain } from '../game/craft';
 import { discoveries } from '../game/leads';
 import type { Game } from '../game/game';
 import { FAMILY_NAMES } from '../game/types';
 import { TAINTS } from '../game/taints';
-import { familyOf, itemName, materialsOf, patternName, slotFor, SLOTS } from '../game/gear';
+import { familyOf, itemName, materialsOf, patternName, slotFor, SLOTS, workedPlain } from '../game/gear';
 import { WEAPONS } from '../game/weapons';
 import { VIRTUES } from '../game/properties';
 import { el, btn } from './dom';

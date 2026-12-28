@@ -138,7 +138,7 @@ const CUES: Record<string, Cue | readonly Cue[]> = {
   peal: ['bell_strike', 0.4, 0.2], waxray: ['bell_strike_dawn', 0.3, 0.06], fireray: ['torch_swap', 0.4, 0.1], waxfall: ['heave', 0.4, 0.08], waxline: ['heave', 0.5, 0.15], waxburst: ['pot_break', 0.55, 0.15], waxring: ['heave', 0.5, 0.15], wash: ['dodge', 0.6, 0.15], waterline: ['dodge', 0.5, 0.15], upwell: ['dodge', 0.5, 0.08], flood: ['dodge', 0.7, 0.2], floodfar: ['dodge', 0.7, 0.2], mire: ['dodge', 0.6, 0.08], drag: ['heave', 0.5, 0.15], firering: ['torch_swap', 0.7, 0.15], pyre: ['torch_swap', 0.8, 0.2],
   sword: ['block', 0.4, 0.06], swords: ['block', 0.55, 0.15], swordring: ['block', 0.6, 0.2], bladefan: [['sliding_cut', 0.63], ['string_snap', 0.44]], ribline: ['skeleton_rattle', 0.6, 0.12], ribring: ['skeleton_rattle', 0.36, 0.12], downbeat: ['hide_center', 0.93], upbeat: ['hide_rim', 0.84], hangfall: ['heave', 0.45, 0.08],
   gore: ['claw', 0.6, 0.08], bile: ['claw', 0.4, 0.1], bones: ['skeleton_rattle', 0.6, 0.1], summon: ['heave', 0.5, 0.1], rise: ['heave', 0.4, 0.12], dirt: ['heave', 0.25, 0.2], whip: ['swing', 0.6, 0.08], hurt: ['hurt', 0.8, 0.12], ward: ['block', 0.5, 0.1], wardup: ['bell_strike_dawn', 0.4], guard: ['block', 0.6, 0.06], clang: ['block', 0.5, 0.05],
-  herodown: [['knight_down', 0.9], ['great_bell', 0.5]], revive: ['heave', 0.7], heal: ['heal', 0.6, 0.3], levelup: ['bell_dawn', 0.45], itemdrop: ['anvil', 0.25, 0.08], takeitem: ['pick_up', 0.7, 0.05], takemat: ['pick_up', 0.35, 0.05], takeflask: ['pick_up', 0.4], equip: ['pick_up', 0.6], chest: [['creak', 0.7], ['pick_up', 0.4]], deposit: ['collapse_wood', 0.3],
+  herodown: [['knight_down', 0.9], ['great_bell', 0.5]], revive: ['heave', 0.7], heal: ['heal', 0.6, 0.3], levelup: ['bell_dawn', 0.45], takeitem: ['pick_up', 0.7, 0.05], takemat: ['pick_up', 0.35, 0.05], takeflask: ['pick_up', 0.4], equip: ['pick_up', 0.6], chest: [['creak', 0.7], ['pick_up', 0.4]], deposit: ['collapse_wood', 0.3],
   potbreak: ['pot_break', 0.6, 0.05], cratebreak: ['crate_break', 0.6, 0.05], build: ['build', 0.7, 0.08], scrap: ['collapse_wood', 0.5], structfell: ['collapse_wood', 0.8, 0.1], ballista: ['bolt_release', 0.81, 0.11], greatarrow: ['bow', 0.8], doorbreak: ['wall_hit', 0.6, 0.08], lamphit: ['door_break', 0.6, 0.3], forge: [['hammer', 0.8], ['anvil', 0.5]], bind: ['wraith_shriek', 0.4], bury: ['great_bell', 0.35],
   lull: ['bell_toll', 0.35], snuff: ['dodge', 0.5],
   pulse: ['ribbeat', 0.83, 0.3], creak: ['timber', 0.77, 0.29],
@@ -202,6 +202,14 @@ const SURFACE: Record<ReturnType<typeof struck>, SfxName> = {
   bone: 'hit_bone', metal: 'hit_mail', wood: 'hit_wood', ghost: 'hit_spirit', flesh: 'hit_flesh',
 };
 
+// 箱や主から一度に何点も落ちた時は、一番気づいてほしい品の位置で一度だけ鳴らす。
+// 並の掘り出し物は普通の逸品より少なく、銀糸が低くて草に隠れる。
+const dropPriority = (e: Fx) => e.n === 3 ? 5 : e.text === 'rare' ? (e.n === 2 ? 4 : 3) : e.n ?? 0;
+const DROPS: readonly Cue[] = [
+  ['leather_drop', 0.49, 0.14], ['iron_drop', 0.47, 0.16], ['steel_drop', 0.55, 0.23],
+  ['silver_drop', 0.67, 0.26], ['gold_drop', 0.7, 0.26], ['relic_drop', 0.77, 0.26],
+];
+
 export class Cues {
   private last = new Map<string, number>();
   constructor(private audio: AudioEngine) {}
@@ -213,7 +221,14 @@ export class Cues {
     const h = g.hero;
     // いくつもの太鼓が応える部屋でも、足元に近い物の向きで一度だけ鳴らす。
     let drum: Fx | undefined, struckSkin = false;
+    let drop: Fx | undefined, highest = -1, distance = 700;
     for (const e of list) {
+      if (e.k === 'itemdrop') {
+        const priority = dropPriority(e), d = Math.hypot(e.x - h.x, e.y - h.y);
+        if (d <= 700 && (priority > highest || priority === highest && d < distance)) {
+          drop = e; highest = priority; distance = d;
+        }
+      }
       if (e.k === 'downbeat' || e.k === 'upbeat') struckSkin = true;
       if (e.k !== 'ribrise' || e.text !== 'drum') continue;
       if (!drum || Math.hypot(e.x-h.x, e.y-h.y) < Math.hypot(drum.x-h.x, drum.y-h.y)) drum = e;
@@ -302,8 +317,9 @@ export class Cues {
       if (e.k === 'chain' && e.text === 'firstkeeper') { this.play('links', ['chains_step', 0.92, 0.25], now, o); continue; }
       if (e.k === 'shield') { this.play('shield', [e.n ? 'ricochet' : 'buckler', 0.82, 0.08], now, o); continue; }
       if (e.k === 'shothit' && e.n) { this.play('ricochet', ['ricochet', 0.52, 0.073], now, o); continue; }
-      if (e.k === 'itemdrop' && (e.n ?? 0) >= 2) {
-        this.play('treasure', ['relic_drop', e.n === 3 ? 0.85 : 0.48, 0.24], now, o); continue;
+      if (e.k === 'itemdrop') {
+        if (e === drop) this.play(highest === 5 ? 'relic' : highest >= 3 ? 'treasure' : 'itemdrop', DROPS[highest], now, o);
+        continue;
       }
       if (e.k === 'wallrise') {
         this.play('blockade', [e.text === 'bars' ? 'gate_shut' : e.text === 'bolt' ? 'iron_draw' : e.text === 'stone' ? 'collapse_stone' : e.text === 'piles' ? 'chisel' : 'creak', 0.58, 0.25], now, o);

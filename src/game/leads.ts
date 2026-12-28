@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import type { Item, Family, SlotName } from './types';
 import { VIRTUES, compatible } from './properties';
-import { BASES, familyOf, overlaps, slotFor } from './gear';
+import { BASES, familyOf, overlaps, slotFor, rareFind } from './gear';
 import { GIFTS, REGIONAL, TROPHY, spoils } from './rewards';
 import { WORLD } from './places';
 
@@ -161,7 +161,7 @@ export function discoveries(g: Pick<Game, 'items' | 'gear' | 'wish'>): Find[] {
       if (pair) slot = other;
     }
     out.push({ it, slot, pair, sought: fitsWish(it, g.wish),
-      rare: it.rank === 0 && it.virtues.length > 0 || it.rank === 2 && it.virtues.length >= 3 });
+      rare: rareFind(it) });
   }
   return out.sort((a, b) => b.it.id - a.it.id);
 }

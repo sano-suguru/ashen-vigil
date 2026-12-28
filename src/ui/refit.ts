@@ -1,10 +1,10 @@
 import type { Game } from '../game/game';
 import type { Item } from '../game/types';
 import { afford } from '../game/base';
-import { AIMS, affixRoom, change, changeCost, choices, engrave, forgeCost, inlay, inlays, workedPlain } from '../game/craft';
+import { AIMS, affixRoom, change, changeCost, choices, engrave, forgeCost, inlay, inlays } from '../game/craft';
 import { VIRTUES } from '../game/properties';
 import { replaced } from './inventory';
-import { affixText, affixRange, overlaps } from '../game/gear';
+import { affixText, affixRange, overlaps, workedPlain } from '../game/gear';
 import { costRow } from './describe';
 import { el, btn } from './dom';
 

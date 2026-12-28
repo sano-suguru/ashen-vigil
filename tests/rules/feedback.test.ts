@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { arena, foe, wear } from '../helpers/game';
 import { HIGHHOLD as H } from '../../src/world/land/highhold';
 import { MARSHHOLD as M } from '../../src/world/land/marshhold';
+import { makeItem } from '../../src/game/gear';
 import { circle, hitFoe } from '../../src/game/combat';
 import { Cues } from '../../src/audio/cues';
 import type { AudioEngine, SfxName } from '../../src/audio/audio';
@@ -107,4 +108,24 @@ it('殻を踏むと鈴が鳴る。かき寄せてからあごを打ち合わせ�
   const cue = hear();
   expect(cue([{ k: 'jawopen', x: 2118, y: 2118 }], 2)).toEqual(['sheep_bell']);
   expect(cue([{ k: 'jawsnap', x: 2118, y: 2048 }], 2.28)).toEqual(['brood_bite']);
+});
+
+it('拾い物の音。固有・細工三つ・細工付きの並は普通の品と区別し、同時なら順不同で一度だけ', () => {
+  const g = arena(), cue = hear();
+  const kinds = [[0, []], [1, ['bank']], [2, ['drill', 'bank']], [0, ['bank']], [2, ['drill', 'bank', 'fork']], [3, ['hound']]] as const;
+  const events = kinds.map(([rank, gifts]) => {
+    const it = makeItem(g.rng, { level: 12, base: 'bow', rank, unique: rank === 3 ? 'murder' : undefined });
+    it.virtues = [...gifts];
+    g.dropItem(g.hero.x, g.hero.y, it);
+    return g.takeFx().find(e => e.k === 'itemdrop')!;
+  });
+  const sounds = ['leather_drop', 'iron_drop', 'steel_drop', 'silver_drop', 'gold_drop', 'relic_drop'];
+  for (const [i, e] of events.entries()) {
+    expect(cue([e], 3 * i)).toEqual([sounds[i]]);
+    const part = events.slice(0, i + 1);
+    expect(cue(part, 3 * i + 1)).toEqual([sounds[i]]);
+    expect(cue(part.reverse(), 3 * i + 2)).toEqual([sounds[i]]);
+  }
+  expect(cue([events[3], { ...events[5], x: 3500 }], 20)).toEqual(['silver_drop']);
+  expect(cue([events[5]], 20.05)).toEqual(['relic_drop']);
 });
