@@ -652,15 +652,19 @@ export class Ui {
     const cv = document.createElement('canvas'); cv.className = 'bigmap'; cv.width = cv.height = 326; this.map.draw(g, cv, 0, true);
     const key = (id: string, t: string): HTMLElement => { const m = document.createElement('canvas'), k = mark(id); m.width = m.height = 11; m.getContext('2d')!.drawImage(k, Math.floor((11 - k.width) / 2), Math.floor((11 - k.height) / 2)); return el('span', 'key', m, t); };
     const seen = Object.keys(WORLD).filter((id) => g.flags[`seen:${id}`]);
-    const open = openHunts(g).sort((a,b) => Number(b.land === g.zone.id) - Number(a.land === g.zone.id));
-    const hunts = open.length ? [
-      el('h3', '', key('hunt', '夜の頼まれ事')),
-      el('div', 'small', '日暮れから。印の相手は、どちらかの細工を持つ。'),
-      ...open.map(h => el('div', 'commission',
-        el('div', '', h.land === g.zone.id ? key(nightPin(h),h.name) : h.name, el('span', 'small', `　${h.place}`)),
-        el('div', 'small', h.land === g.zone.id ? '' : WORLD[h.land].name + '　',
-          el('span', 'gold', h.find.map(id => VIRTUES[id].label).join(' ／ '))))),
-    ] : [];
+    const open = openHunts(g);
+    const requests = (here: boolean): HTMLElement[] => {
+      const rows = open.filter(h => (h.land === g.zone.id) === here);
+      if (!rows.length) return [];
+      return [
+        el('h3', '', key('hunt', here ? '夜の頼まれ事' : 'ほかの土地の頼まれ事')),
+        el('div','small', here ? '日暮れから。倒すと二つのうち、どちらかの細工を得る。' : '夜に会える相手と、持っている細工。'),
+        ...rows.map(h => el('div','commission',
+          el('div', 'quarry-name', here ? key(nightPin(h), h.name) : h.name,
+            el('span','small', here ? h.place : WORLD[h.land].name+'・'+h.place)),
+          el('span', 'small gold', h.find.map(id=>VIRTUES[id].label).join(' ／ ')))),
+      ];
+    };
     const signs: HTMLElement[] = [];
     const lord = faced(g);
     if (lord && weakness(lord)) signs.push(el('h3', '', FOES[lord.kind].name), el('div', '', weakness(lord)),
@@ -691,7 +695,7 @@ export class Ui {
     }
     box.append(cv, el('div', 'scroll legend', el('h3', '', g.zone.name), el('div', '', goal(g, keyName(this.host.settings.keys.recall))),
       btn(g.wish ? '◇ 探す品　' + sought(g.wish) : '細工の手掛かり', () => this.search(g, null), g.wish ? 'gold' : ''),
-      el('div', 'legendkeys small', ...([['road', '道'], ['stair', '階段'], ['gate', '門'], ['post', '前哨'], ['chest', '櫃'], ['npc', '人'], ['boss', '主'], ['hunt', '頼まれた相手'], ['lost', '遺品'], ['spot', '触れられる物']] as const).map(([id, t]) => key(id, t))), ...signs, ...hunts, el('h3', '', g.zone.id === 'home' ? '防衛で見つかる細工' : 'この土地で見つけやすい細工'),
+      el('div', 'legendkeys small', ...([['road', '道'], ['stair', '階段'], ['gate', '門'], ['post', '前哨'], ['chest', '櫃'], ['npc', '人'], ['boss', '主'], ['hunt', '頼まれた相手'], ['lost', '遺品'], ['spot', '触れられる物']] as const).map(([id, t]) => key(id, t))), ...requests(true), ...signs, ...requests(false), el('h3', '', g.zone.id === 'home' ? '防衛で見つかる細工' : 'この土地で見つけやすい細工'),
       el('div', 'small', giftsOf(g.zone.id).filter(id => !VIRTUES[id].weapon || virtuesFor('weapon', undefined, g.family()).some(v => v.id === id)).map(id => VIRTUES[id].label).join('・')), el('h3', '', '歩いた所'), ...seen.map((id) => el('div', id === g.zone.id ? 'gold' : '', `${WORLD[id].name}${g.flags[`site:${id}`] ? '　主は眠った' : id === 'home' ? '' : `　レベル ${WORLD[id].level}`}`)), g.zone.id === 'home' ? null : btn('門へ帰る', () => { this.closePanel(); g.startRecall(); }, 'main')));
   }
   private smith(): void {
