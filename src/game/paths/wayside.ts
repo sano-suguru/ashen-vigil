@@ -53,13 +53,14 @@ export function hurtBoth(g: Game, s: Shape, raw: number, type: Wound, push = 0, 
 }
 
 export function fall(g: Game, s: Shape, wind: number, omen: Omen, fx: string, raw: number, type: Wound, push = 0, after?: () => void) {
-  g.tell(null, s, wind, true, false, omen);
+  const tell=g.tell(null, s, wind, true, false, omen);
   g.after(wind, () => {
-    if (g.boss) return;
+    if (g.boss || tell.active && !tell.active()) return;
     g.fx({ k: fx, x: s.x, y: s.y, a: s.dir, r: s.r, n: s.w, type });
     hurtBoth(g, s, raw, type, push);
     after?.();
   });
+  return tell;
 }
 
 export function moving(g: Game, from: Point, to: Point, look: readonly [string, number], speed: number, each: (p: Point & { z: number; dir: number }, d: number, t: number) => boolean | void, end?: (p: Point) => void, turn = 0) {

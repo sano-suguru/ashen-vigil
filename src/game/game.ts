@@ -575,7 +575,7 @@ export class Game {
       if (t.glare === 'crown' && owner) { t.x = owner.x; t.y = owner.y; }
       if (t.glare === 'stand' && !this.zone.posts.some(p => p.x === t.x && p.y === t.y)) t.t = t.dur + 1;
     }
-    if (this.tells.length) this.tells = this.tells.filter((t) => t.t < t.dur + (t.stay ?? 0) + 0.06);
+    if (this.tells.length) this.tells = this.tells.filter(t => t.t < t.dur + (t.stay ?? 0) + 0.06 && (!t.active || t.active()));
     for (const t of this.traps) { t.t += dt; if (t.t < 0.35) continue; for (const f of this.foesNear(t.x, t.y, t.r + 20)) if (f.state !== 'dead' && f.state !== 'sleep' && !f.hidden && f.z < 14 && hypot(f.x - t.x, f.y - t.y) < t.r * 0.7 + f.r && this.zone.sees(t.x, t.y, f.x, f.y)) { t.life = -1; t.fire(); break; } }
     this.traps = this.traps.filter((t) => t.t < t.life);
     for (const k of this.kegs) {

@@ -86,3 +86,22 @@ test('回し直した仕掛けの波は、経験も物も持たない', () => {
   const once = (): boolean[] => { g.foes = []; g.mechState = {}; g.hero.x = s.x; g.hero.y = s.y; useSpot(g, s); for (let i = 0; i < 60; i++) { g.hero.hp = g.stats.hp; g.update(act({}, g)); } return g.foes.map((f) => !!f.noLoot); };
   const a = once(), b = once(); expect(a.length).toBeGreaterThan(0); expect(a.some(Boolean)).toBe(false); expect(b).toHaveLength(a.length); expect(b.every(Boolean)).toBe(true);
 });
+
+test('歌の洞で挑戦を中断すると、古い波の予兆も打撃も消える。再開した波は鳴る',()=>{
+  const g=home();
+  g.enter('singinghole');
+  const p=g.zone.spots.find(q=>q.id==='pitch')!,h=g.hero;
+  h.x=p.x;h.y=p.y;
+  useSpot(g,p);
+  run(g,54);
+  const waves=g.tells.filter(t=>t.omen==='water' && t.active);
+  expect(waves.length).toBeGreaterThanOrEqual(2);
+  g.mechState={};g.foes=[];g.takeFx();
+  run(g,1);
+  expect(g.tells.some(t=>waves.includes(t))).toBe(false);
+  useSpot(g,p);run(g,58);
+  expect(g.takeFx().some(q=>q.k==='ring')).toBe(false);
+  expect(g.tells.some(t=>t.omen==='water')).toBe(true);
+  run(g,18);
+  expect(g.takeFx().some(q=>q.k==='ring')).toBe(true);
+});

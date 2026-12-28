@@ -85,7 +85,8 @@ export const MARSHES: Record<string, Mech> = {
         seq.forEach((r, i) => {
           g.after(i * 0.61, () => {
             if (!m.on || m !== g.mechState) return;
-            fall(g, r ? ring(c.x, c.y, r + 86, r) : circle(c.x, c.y, 86), 0.98, 'water', 'ring', 12, 'holy');
+            const t=fall(g, r ? ring(c.x, c.y, r + 86, r) : circle(c.x, c.y, 86), 0.98, 'water', 'ring', 12, 'holy');
+            t.active=()=>g.mechState===m && !!m.on && g.hero.dead<=0;
           });
         });
       }

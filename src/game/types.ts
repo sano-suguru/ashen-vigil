@@ -328,6 +328,8 @@ export interface Transit {
   tick: number; steps: number; next: number;
 }
 export interface Tell {
+  /** 波の途中で試練が途切れたら、予兆と打撃を同時に止める。 */
+  active?: () => boolean;
   id: number;
   foe: number;
   shape: 'arc' | 'circle' | 'line' | 'ring';
