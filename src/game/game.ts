@@ -324,6 +324,7 @@ export class Game {
     if (this.queue.length) { const due = this.queue; let any = false; for (const q of due) { q.t -= dt; if (q.t <= 0) any = true; } if (any) { this.queue = due.filter((q) => q.t > 0); for (const q of due) if (q.t <= 0) q.f(); } }
     if (this.spans.length) { for (const s of this.spans) { s.t -= dt; s.f(); } this.spans = this.spans.filter((s) => s.t > 0); }
     updateHero(this, it, dt);
+    if (this.relics.sprout && this.relics.sprout.act !== this.hero.act) delete this.relics.sprout;
     const h = this.hero;
     // 敵の道しるべ：主人公の動いたマスが変わり、見えない敵が道を尋ねていれば作り直す。
     const gx = Math.floor(h.x / 8), gy = Math.floor(h.y / 8), hf = this.heroFlow;

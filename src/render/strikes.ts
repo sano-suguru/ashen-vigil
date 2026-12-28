@@ -400,8 +400,14 @@ export const STRIKES: Record<string, Strike> = {
       if (f < 5) [-0.5, 0.5, 0].forEach((a, i) => { const to = r * at4(f, [0.72, 0.98, 1.02, 1.04, 1.05]) * (i === 2 ? 1.04 : 0.94), k = at4(f, [1, 1, 0.8, 0.5, 0.28]), P = (u: number): P3 => [Math.cos(a) * u, Math.sin(a) * u, 14]; pole(s, P(to * 0.52), P(to - 20), 0.9, k * 0.6); spearHead(s, P(to - 22), P(to), 4, k); }); } }),
   jab: D({ n: 6, fps: 22, turn: 64, reach: (r) => r + 14, up: 30, ahead: 30, // 槍のふつうの突き：伸びていく同じ穂先が、間を置いて三つ残る
     air(s, f, r) { for (let i = 0; i < 3; i++) { const born = i, age = f - born; if (age < 0 || age > 3) continue; const to = r * (0.52 + i * 0.24), k = at4(age, i === 2 ? [1, 1, 0.7, 0.4] : [0.8, 0.5, 0.3, 0.15]); if (i === 2 && age < 2) pole(s, [to - 40, 0, 13], [to - 17, 0, 13], 0.9, 0.7 - age * 0.3); spearHead(s, [to - 19, 0, 13], [to, 0, 13], 3.6, k, i === 2 ? STEEL : [STEEL[1], STEEL[2], STEEL[3], STEEL[4]], i === 2); } if (f > 2) spray(s, 5, [r * 0.9, 0, 13], 0, 0.5, 16, 7, (f - 2) / 4, BLOOD, 2, 1.8); } }),
-  flurry: D({ n: 5, fps: 19, turn: 64, reach: (r) => r + 14, up: 44, down: 8, ahead: 30, // 乱れ突き：高さも向きもばらばらの短い穂先が、扇に散って次々に出る。一本の長い穂（貫き）と、最初のコマから形で分かれる
-    air(s, f, r) { const L = [[0.3, 0.7, 24], [-0.34, 0.86, 6], [0.02, 0.98, 30], [-0.16, 0.74, 19], [0.2, 0.92, 2]] as const; for (const i of [0, 1, 2, 3, 4]) { const [a, k, z] = L[i], age = f - (i >> 1); if (age < 0 || age > 3) continue; const to = r * k * at4(age, [0.92, 1]), keep = at4(age, [1, 1, 0.55, 0.25]), P = (u: number): P3 => [Math.cos(a) * u, Math.sin(a) * u, 13 + (z - 13) * Math.min(1, u / (r * 0.8))]; s.blade(P(to * 0.42), P(to - 15), (t) => 0.4 + t * 1.3, (t, v) => (rand(Math.floor(t * 9), i, f) < 0.2 + age * 0.22 ? 0 : v < 0 ? STEEL[2] : STEEL[3])); spearHead(s, P(to - 17), P(to), 3.4, keep); if (age === 1) spray(s, 4, P(to), a, 0.6, 13, 6, 0.4, BLOOD, i, 1.8); } } }),
+  // 六突きの間隔は約4フレーム。一突きにつき、当たりの方角に穂先を一つだけ描く。
+  flurry: D({ n: 4, fps: 38, turn: 64, reach: r => r + 11, up: 27, ahead: 23,
+    air(s, f, r) {
+      const to = r * at4(f, [0.89, 1, 0.94, 0.75]), k = at4(f, [0.89, 1, 0.64, 0.29]);
+      const tip: P3 = [to, 0, 15], grip: P3 = [Math.max(21, to - 24), 0, 14];
+      pole(s, [21, 0, 13], grip, 0.88, k * 0.86);
+      spearHead(s, grip, tip, 2.8, k, [0xefece1, 0xb7b8b0, 0x7e8179, 0x454449]);
+    } }),
   recall: D({ n: 5, fps: 18, turn: 1, reach: () => 24, up: 30, ground(s, f) { s.plane(0, 0, 0, 9, (x, y) => { const d = Math.hypot(x, y); return d < 4 ? 0x0c0a08 : d < 7 - f * 0.4 && rand(Math.floor(Math.atan2(y, x) * 4), 2) < 0.8 ? EARTH[y * s.c > 0 ? 1 : 3] : 0; }); }, air(s, f) { rocks(s, 8, 3, 20, 20, 0.12 + f * 0.17, 3, EARTH, 3); if (f < 3) spearHead(s, [0, 0, 4 + f * 9], [0, 0, 22 + f * 9], 4, 1 - f * 0.3); } }),
   // ── 鈍器
   crush: D({ n: 8, fps: 17, turn: 1, reach: (r) => r * 1.7, up: 66, ahead: -4, seeds: 2, // 真上から潰した丸い窪み。灰色の石が輪のまま真上へ噴く

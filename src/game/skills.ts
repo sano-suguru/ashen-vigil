@@ -1,3 +1,4 @@
+import { weave } from './barricade';
 import { runOn, solid, freeFraction } from './ground-path';
 import { movable } from './weapon-tech';
 import { behead, FAULT_HALF_ANGLE, till } from './earth';
@@ -164,7 +165,15 @@ const LIST: Skill[] = [
     begin(c) { c.g.dash(c.dir + Math.PI, 430, 0.24, 0.24, 16); },
     cast(c) { const { g, P } = c; strike(g, arc(c.x, c.y, c.dir, 84 * P.area, 1.5), hitOf(c, 1.9, { push: 200, poise: 30, slow: 1.2 })); g.fx({ k: 'cone', art: 'vault', x: c.x, y: c.y, a: c.dir, r: 84 * P.area, type: P.type }); } }),
   S({ id: 'flurry', name: '乱れ突き', fam: 'spear', desc: '前へ六度、続けざまに突く。押し続ける間、止まらずに突き続ける。', cost: 17, cd: 0, wind: 0.07, end: 0.5, pose: 'flurry', tags: ['melee', 'dir'], type: 'pierce', mult: 0.75, walk: 0.35,
-    cast(c) { const { g, P } = c, n = 6 + P.n * 2; sequence(c, n, FLURRY_STEP, () => { const p = c.first ? g.hero : c, a = (c.first ? g.hero.aim : c.dir) + g.rng.range(-0.34, 0.34); strike(g, line(p.x, p.y, a, 88 * P.area, 8), hitOf(c, 0.75, { push: 20, poise: 7, stop: 1 })); g.fx({ k: 'thrust', art: 'flurry', x: p.x, y: p.y, a, r: 88 * P.area, type: P.type, n: 1 }); }); } }),
+    cast(c) {
+      const { g, P } = c, n = 6 + P.n * 2, thread = weave(c, n);
+      sequence(c, n, FLURRY_STEP, () => {
+        const p = c.first ? g.hero : c, aim = c.first ? g.hero.aim : c.dir, a = aim + g.rng.range(-0.34, 0.34);
+        thread?.(p.x, p.y, aim);
+        strike(g, line(p.x, p.y, a, 88 * P.area, 8), hitOf(c, 0.75, { push: 20, poise: 7, stop: 1 }));
+        g.fx({ k: 'thrust', art: 'flurry', x: p.x, y: p.y, a, r: 88 * P.area, type: P.type, n: 1 });
+      });
+    } }),
   // ───── 鈍器
   S({ id: 'crush', name: '砕き', fam: 'mace', desc: '頭上から叩き潰す。体勢を深く崩し、しばらく受けるダメージを増やす。', cost: 16, cd: 1, wind: 0.17, end: 0.48, pose: 'crush', tags: ['melee', 'dir', 'area'], type: 'blunt', mult: 4.1,
     cast(c) { const { g, P } = c, x = c.x + Math.cos(c.dir) * 28, y = c.y + Math.sin(c.dir) * 28; strike(g, circle(x, y, 38 * P.area), hitOf(c, 4.1, { push: 120, poise: 110, stop: 6, mark: 4 })); g.fx({ k: 'slam', art: 'crush', x, y, a: c.dir, r: 38 * P.area, type: P.type }); } }),

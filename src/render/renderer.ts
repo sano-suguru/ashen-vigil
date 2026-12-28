@@ -1169,6 +1169,24 @@ export class Renderer {
     for (const b of g.relics.swords) {
       out.push({ key: cam.flatY(b.x, b.y), draw: () => this.stamp(buriedBlade(cam.angle + b.dir), b.x, b.y, 0, Math.min(0.89, b.life * 2)) });
     }
+    const tip = g.relics.sprout;
+    if (tip) {
+      // 地面を這う細い蔓は、まだ敵を遮らない。最後に槍を突いた瞬間に立ち上がる。
+      const { anchor, row } = tip;
+      out.push({ key: cam.flatY(anchor.x, anchor.y) - 9, draw: () => {
+        const { x, y } = anchor;
+        this.stick(x, y, 0, x, y, 12, [45, 28, 17], 1, 4);
+        this.stick(x, y, 7, x - 3, y + 2, 15, [180, 123, 65], 1, 2);
+        this.stick(x, y, 7, x + 4, y - 3, 13, [125, 41, 27], 1, 3);
+        if (!row) return;
+        const u = -Math.sin(row.dir), v = Math.cos(row.dir);
+        for (let d = -row.half; d < row.half; d += 11) {
+          const n = Math.min(row.half, d + 11), a = row.x + u * d, b = row.y + v * d;
+          this.stick(a, b, 1, row.x + u * n, row.y + v * n, 1, [59, 37, 16], 0.91, 3);
+          this.stick(a, b, 1, a + u * 3 + v * 3, b + v * 3 - u * 3, 5, [199, 162, 84], 0.95, 1.5);
+        }
+      } });
+    }
     for (const w of g.relics.walls) {
       const n = Math.max(1, Math.ceil(2 * w.half / 15));
       for (let i = 0; i < n; i++) {

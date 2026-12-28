@@ -1,5 +1,6 @@
 // 固有品のうち、死体・建物・過去の一打など別の時点にまたがるもの。
 // 足場を変える物も区画を出れば消える。経路地図に一時障害物を焼き込まない。
+import { build, type Sprout } from './barricade';
 import { runOn } from './ground-path';
 import type { Game } from './game';
 import type { Cast } from './skills';
@@ -36,6 +37,7 @@ export class Relics {
   hearth = new Hearth();
   keeps = new Keepsakes();
   walls: RelicWall[] = [];
+  sprout?: Sprout;
   swords: Blade[] = [];
   tolls = 0;
   tick(dt: number): void {
@@ -52,29 +54,6 @@ export class Relics {
       if (Math.abs(c * (y1 - w.y) - s * (x1 - w.x)) < w.half + radius) return w;
     }
     return undefined;
-  }
-}
-
-function build(c: Cast, kind: RelicWall['kind'], d: number, half: number, life: number): void {
-  const { g, dir } = c, reach = runOn(g, c.x, c.y, dir, d);
-  const x = c.x + Math.cos(dir) * reach, y = c.y + Math.sin(dir) * reach;
-  // 通路を横切る壁は両端を建物の手前で切る。罠から出た杭も、罠の位置を起点にする。
-  const left = runOn(g, x, y, dir - Math.PI / 2, half), right = runOn(g, x, y, dir + Math.PI / 2, half);
-  const shift = (right - left) / 2;
-  half = (left + right) / 2;
-  if (half < 4) return;
-  const w = { x: x - Math.sin(dir) * shift, y: y + Math.cos(dir) * shift, dir, kind, half, life, time: 0 };
-  // 同じ品の壁は次の一枚を立てるまで。道を完全に閉ざせない。
-  g.relics.walls = g.relics.walls.filter(b => b.kind !== kind);
-  g.relics.walls.push(w);
-  g.fx({ k: 'wallrise', x: w.x, y: w.y, a: dir, r: half, text: kind });
-  if (kind !== 'stone') {
-    const pikes = line(w.x + Math.sin(dir) * half, w.y - Math.cos(dir) * half, dir + Math.PI / 2, half * 2, 14);
-    const seen = new Set<number>(), power = g.stats.wpn;
-    g.during(life, () => {
-      if (!g.relics.walls.includes(w)) return;
-      strike(g, pikes, { type: 'pierce', dmg: power, push: kind === 'piles' ? 0 : 110, bleed: kind === 'thorns' ? power * 0.2 : 0, root: kind === 'piles' ? 1.1 : 0, poise: 28, far: true }, { seen, from: w, alongGround: true });
-    });
   }
 }
 
@@ -140,7 +119,6 @@ export function relicCast(c: Cast): void {
     }
   }
   if (P.f.has('breach')) build(c, 'stone', 39, 54, 2.8);
-  if (P.f.has('hedge')) build(c, 'thorns', 78, 62, 2.1);
   if (P.f.has('barrier')) {
     const at = runOn(g, x, y, dir, 206);
     if (at >= 18) g.after(0.045 * Math.floor(Math.max(0, at - 26) / 30), () => build(c, 'piles', at, 69, 2.5));

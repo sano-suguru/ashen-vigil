@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest';
 import { arena, learn, run, wear } from '../helpers/game';
 import type { Family } from '../../src/game/types';
+import { Effects } from '../../src/render/effects';
+import { Sheet } from '../../src/render/cels';
 import { HANDS } from '../../src/game/handling';
 import { shieldFacing } from '../../src/game/shield';
 import { SKILLS } from '../../src/game/skills';
@@ -73,6 +75,34 @@ test('乱れ突きは六度、穂先を引いてから前に出す', () => {
     previous=f;
   }
   expect(thrusts).toEqual([2,4,2,4,2,4]);
+});
+
+test('乱れ突きの絵は打った方向に伸びる。高速でも穂先の残像で敵を埋めない', () => {
+  for (const speed of [0, 60]) {
+    const g = arena(), fx = new Effects(), h = g.hero;
+    wear(g, 'spear'); learn(g, 'flurry'); h.spirit = g.stats.spirit; g.stats.speed = speed;
+    let strikes = 0, peak = 0, covered = 0;
+    for (let i = 0; i < 42; i++) {
+      run(g, 1, { skills: i === 0 ? 1 : 0, ax: h.x + 200, ay: h.y + i - 18 });
+      for (const e of g.takeFx()) if (e.art === 'flurry') {
+        fx.on(e, g); strikes++;
+        expect(fx.plays.at(-1)?.a).toBe(e.a);
+      }
+      fx.step(1 / 60);
+      peak = Math.max(peak, fx.plays.length);
+      const pixels = new Set<number>();
+      for (const p of fx.plays) {
+        const s = new Sheet(p.a + Math.PI / 8, 128, 48, 15);
+        p.s.air!(s, Math.floor(p.t * p.s.fps), p.r, p.q);
+        for (let j = 0; j < s.px.length; j++) if (s.px[j]) pixels.add(j);
+      }
+      covered = Math.max(covered, pixels.size);
+    }
+    expect(strikes).toBe(6); expect(peak).toBeGreaterThan(0);
+    expect(peak).toBeLessThanOrEqual(speed ? 3 : 2);
+    expect(covered).toBeGreaterThan(85);
+    expect(covered).toBeLessThan(700);
+  }
 });
 
 test('回避すると手元の連打は止まる。押し続けても前の連打を重ねない', () => {

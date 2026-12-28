@@ -79,3 +79,48 @@ test('敵を挟んだ壁を、回す格子が貫通しない', () => {
   expect(w.dir).toBeLessThan(Math.PI * 0.75);
   expect(target.hp).toBe(target.max);
 });
+
+test('千茨のパイクは初めと終わりの穂先で張る。斜めの柵に触れた一体を一度だけ刺す', () => {
+  for (const sign of [1, -1]) {
+    const g = heirloom('spear', 'hedge'), { x, y } = g.hero;
+    const pattern = (i: number) => ({ skills: i === 0 ? 1 : 0, ax: i < 11 ? x + 173 : x, ay: i < 11 ? y : y + sign * 173 });
+    run(g, 18, pattern);
+    expect(g.relics.walls).toHaveLength(0);
+    expect(g.relics.sprout?.anchor.x).toBeCloseTo(x + 78);
+    const preview = g.relics.sprout!.row!;
+    run(g, 14, i => pattern(i + 18));
+    expect(g.relics.sprout).toBeUndefined();
+    expect(g.relics.walls).toHaveLength(1);
+    const w = g.relics.walls[0];
+    expect(w.kind).toBe('thorns');
+    expect([w.x, w.y, w.half]).toEqual([preview.x, preview.y, preview.half]);
+    expect(w.x - x).toBeCloseTo(39); expect(w.y - y).toBeCloseTo(39 * sign);
+    expect(w.half).toBeGreaterThan(62);
+    const caught = foe(g, 'zombie', 24, sign * 54, { still: true, hp: 1e5 });
+    const other = foe(g, 'zombie', 12, -sign * 42, { still: true, hp: 1e5 });
+    run(g, 31);
+    expect(caught.bleed).toBeGreaterThan(0);
+    expect(other.hp).toBe(other.max);
+    expect(g.takeFx().filter(e => e.k === 'hit' && e.id === caught.id)).toHaveLength(1);
+    run(g, 108);
+    expect(g.relics.walls).toHaveLength(0);
+  }
+});
+
+test('千茨のパイクを振らずに使うと短い柵。茨は壁で切れ、回避でやめれば芽も消える', () => {
+  for (const mode of ['short', 'wall', 'dodge']) {
+    const g = heirloom('spear', 'hedge'), { x, y } = g.hero;
+    if (mode === 'wall') for (let i = 8; i < 84; i += 3) g.zone.nav[g.zone.cellOf(x + i, y + 2)] = SOLID;
+    run(g, 37, i => ({ skills: i === 0 ? 1 : 0, dodge: mode === 'dodge' && i === 13,
+      ax: x + 120, ay: mode === 'short' ? y : y + 156 * (i < 11 ? -1 : 1) }));
+    expect(g.relics.sprout).toBeUndefined();
+    if (mode === 'dodge') { expect(g.relics.walls).toHaveLength(0); continue; }
+    const w = g.relics.walls[0];
+    if (mode === 'short') {
+      expect(w.half).toBe(37); expect(w.x - x).toBeCloseTo(78);
+    } else {
+      expect(w.half).toBeGreaterThan(25);
+      expect(w.y + w.half).toBeLessThan(y);
+    }
+  }
+});
