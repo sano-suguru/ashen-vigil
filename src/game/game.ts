@@ -1049,7 +1049,7 @@ export class Game {
     this.gear[to] = it; it.seen = true;
     if (to === 'weapon') {
       delete this.hero.parting;
-      this.relics.keeps.hook = null;
+      this.relics.keeps.hook = this.relics.keeps.skep = null;
       if (familyOf(old) !== this.family()) switchWeapon(this);
       else {
         // 振った後だけ別の弓に持ち替えても、二つの弓を混ぜた一射にはしない。

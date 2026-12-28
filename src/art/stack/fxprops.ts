@@ -7,6 +7,30 @@ const lit = (c: number): Mat => ({ r: [c, c, c, c], flat: c, glow: true });
 const memo = new Map<string, Model>();
 const once = (key: string, make: () => Model): Model => { let m = memo.get(key); if (!m) memo.set(key, (m = make())); return m; };
 
+/** 藁を編んだ巣桶。二つの口のうち、蜂が残る方にだけ蜜が溜まる。 */
+export function skepModel(brood: number): Model {
+  return once('skep' + brood, () => {
+    const m = new Model(1, M([0x925b2d, 0xc7934a, 0x64432d, 0x3d2518, 0x241811, 0x9a3221, 0xebba63]), 13, 25);
+    for (const side of [-1, 1]) m.box(Part.Body, -7, side * 6 - 1.1, 0, 7, side * 6 + 1.1, 3, 4);
+    m.disk(Part.Body, [0, 0, 2.6], [0, 0, 1], 10.5, 1.82, () => 3);
+    m.fill(Part.Body, [-10, -10, 3], [10, 10, 19], (x, y, z) => {
+      const row = Math.floor((z - 3) / 2.47), u = Math.hypot(x, y);
+      const w = 9.8 - Math.max(0, z - 8) ** 2 * 0.048;
+      if (u > w - (0.48 * Math.cos((z - 3) * 2.54) + 0.24)) return 0;
+      if (x > 5 && Math.abs(Math.abs(y) - 3.4) < 1.93 && z < 8)
+        return z < 5.6 && (brood > 1 || y > 0) ? 7 : 5;
+      if (row === 1 && Math.abs(y) > 6) return 6;
+      return row % 2 ? (hsh(x, y, z) < 0.8 ? 1 : 3) : (hsh(x, y, z) < 0.6 ? 2 : 1);
+    });
+    for (const k of [-1, 1]) {
+      m.cap(Part.Extra, [-6, k * 6, 9], [-3.4, k * 3.1, 19], 0.75, 4);
+      m.cap(Part.Extra, [-3.4, k * 3.1, 19], [1.4, k * 2.2, 20.8], 0.76, 1);
+    }
+    m.cap(Part.Extra, [0.4, 2.2, 20.8], [0.4, -2.2, 20.8], 0.98, 1);
+    return m;
+  });
+}
+
 /** 鐘。sway は揺れ（ラジアン）。gold は祈りの光で編んだ鐘、そうでなければ青銅。 */
 export function bellModel(h: number, gold: boolean, sway = 0, yoke = true): Model {
   return once(`bell${h}${gold}${sway.toFixed(1)}${yoke}`, () => {

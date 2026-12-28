@@ -97,6 +97,17 @@ export const ARMS: Readonly<Record<string, { /** 後ろへ伸びる長さと、�
   judge: { back: 7, len: 17, make(a) { haft(a, 7, 14, S.DARK, 0.95); a.ball(-7, 0, 1.4, S.GOLD); a.slab(11, 18, 2.6, () => [-5.4, 5.4], (_t, u) => (Math.abs(u) > 4.3 ? S.GOLD : Math.abs(u) < 0.9 ? S.GOLD : S.STONE)); } },
   murder: { back: 13, len: 13, make(a) { bow(a, 13, 4.6, 2, { mat: S.FEATHER, tip: S.BONE, rad: 0.9 }); for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { const t = (3 + i * 1.7) * s, c = 4.6 * (1 - (t / 13) ** 2); a.rod(t, t + 2.6 * s, 0.75, S.FEATHER, c - 3.6, c + 0.6 + (i % 2) * 1.2); } a.ball(0, 1.6, 1.7, S.FEATHER); a.rod(0, -0.4, 0.7, S.BONE, 2.6, 5); } },
   starfall: { back: 17, len: 17, make(a) { bow(a, 17, 5, 2.4, { mat: S.BLUE, tip: S.STAR, rad: 1 }); for (const an of [0, 1.57, 3.14, 4.71]) a.rod(0, Math.cos(an) * 3.8, 0.7, S.STAR, 0.8, 0.8 + Math.sin(an) * 3.8); a.ball(0, 0.8, 1.4, S.STAR); for (const s of [-1, 1]) a.ball(10 * s, 3.6, 1, S.STAR); } },
+  winter: { back: 13, len: 21, make(a) {
+    haft(a, 13, 12, S.WOOD, 0.92);
+    for (let i = 0; i < 5; i++) {
+      a.m.disk(a.part, a.at(10 + 1.92 * i), a.d, 4.58 - i * i * 0.16, 2.09,
+        (_x, _y, _z, rr) => rr > 0.81 ? (i % 2 ? S.PALE : S.BRONZE) : S.GOLD);
+    }
+    for (const k of [1, -1]) a.ball(12, 1.84 * k, 1.05, S.DARK, 4 * k);
+    a.rod(18, 21, 1.26, S.WOOD);
+    a.ball(20.7, 0, 1.52, S.GOLD);
+    a.rod(8, 3.7, 0.58, S.RED, 1, 3.8); a.rod(3.7, 2.4, 0.86, S.RED, 3.8, 3.4);
+  } },
   vigil: { back: 13, len: 19, make(a) { haft(a, 13, 14, S.DARK, 0.85); for (const [u, h] of [[-4.6, 0], [-2.4, 1], [0, 2], [2.4, 1], [4.6, 0]]) { a.rod(13.6, 14.2, 0.75, S.DARK, 0, u); a.rod(14.2, 16.4 + h, 0.85, S.CLOTH, u, u); a.rod(17 + h, 18.6 + h, 0.65, S.FLAME, u, u); } } },
   handbell: { back: 13, len: 19, make(a) { haft(a, 13, 12, S.WOOD, 0.85); a.rod(11, 12.4, 1.2, S.GOLD); for (let t = 12; t < 19; t += 0.55) { const q = (t - 12) / 7, r = 1.4 + q * q * 3.4 + (q > 0.9 ? 0.6 : 0); a.m.disk(a.part, a.at(t), a.d, r, 0.9, (_x, _y, _z, rr) => (rr > 0.62 || t < 13 ? (q > 0.85 ? S.GOLD : S.BRONZE) : 0)); } a.rod(13, 20.6, 0.7, S.DARK); a.ball(21, 0, 1.4, S.DARK); } },
   thirdswing: { back: 9, len: 20, make(a) { haft(a, 9, 18, S.WOOD, 0.85); a.rod(15, 18.6, 1.4, S.DARK); a.slab(13, 19, 0.75, (t) => { const q = 19 - t; return [q < 0.4 ? -2 : -2 - Math.sqrt(q) * 3, -1]; }, (_t, u) => (u < -6 ? S.EDGE : S.STEEL)); a.slab(13, 19, 0.75, (t) => { const q = 19 - t; return [1, q < 0.4 ? 2 : 2 + Math.sqrt(q) * 3]; }, (_t, u) => (u > 6 ? S.EDGE : S.STEEL)); a.blade(18, 25, 1, { taper: 0.1 }); } },

@@ -210,6 +210,7 @@ export class Effects {
       case 'hurt': this.quake(0.3 + Math.min(0.5, (e.n ?? 0) / Math.max(1, g.stats.hp) * 2), a); this.stain(x, y, 6, 'blood', 30); break;
       case 'ward': this.puff(x, y, 14, 6, [255, 240, 200], { v: 70, up: 40, life: 0.35, glow: 0.8 }); break;
       case 'cast': if (e.text === 'tremor') this.play('tremor', x, y, a, 40); break; // 震え足は歩くまで何も起きないので、始まりを足元の地割れで知らせる
+      case 'honey': this.puff(x, y, 9, 7, [218, 151, 32], { v: 39, up: 32, life: 0.34 }); break;
       case 'shothit': this.play('hit:pierce:wood:0', x, y, a, 20, { z: e.z ?? 10 }); break;
       case 'wallhit': this.play('hit:blunt:wood:0', x, y, a, 20, { z: 10 }); break;
       case 'postfell': {

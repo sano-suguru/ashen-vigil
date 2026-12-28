@@ -20,6 +20,17 @@ const AIRS = [0xdcd6c4, 0x9c9684, 0x6c675a];
 const spin = (k: number) => { const a = k * 6.283, c = Math.cos(a), d = Math.sin(a); return (u: number): P3 => [c * u, d * u * 0.9, d * u * 0.22]; };
 const FLY: Record<string, Fly> = {
   jaw: { reach: 20, up: 27, n: 8, fps: 24, draw(s, f) { s.model(jawModel(0.28), [0, 0, 0], f * 0.785); } },
+  bees: { reach: 19, up: 16, n: 8, fps: 33, draw(s, f) {
+    // 群れの先頭に大きな一匹。後ろはそれぞれ違う高さに浮き沈みする。
+    for (let i = 4; i >= 0; i--) {
+      const t = f * 0.785 + 2.37 * i, x = 4 - i * 4 + Math.sin(t) * 1.4;
+      const y = Math.cos(t) * (i ? 5.4 : 1.8), z = Math.sin(t + i) * 2.2;
+      const w = i ? 1.8 : 3.2;
+      s.line([x + w, y, z], [x - w, y, z], INK, w + 1.2);
+      s.put([x - w / 2, y, z], 0xffb032, 0, w * 0.7, w);
+      s.line([x, y, z + 1], [x + 1, y + w * Math.cos(t), z + 2 + (f + i) % 2 * w], 0xdfdbc2, 1, 2);
+    }
+  } },
   moth: { reach: 17, up: 14, n: 8, fps: 35, draw: moth },
   raven: { reach: 23, up: 20, n: 8, fps: 22, draw: raven },
   arrow: { reach: 30, up: 8, n: 2, fps: 20, draw(s, f) { wake(s, -8, 18, f, AIRS, 2); fletch(s, -8, 4, 2, 0xe8e2d0, 0xb8b09a); shaft(s, -11, 3, 1, WOOD); head(s, 2, 5, 2.4, STEEL); } },

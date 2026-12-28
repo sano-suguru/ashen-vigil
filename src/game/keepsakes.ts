@@ -1,5 +1,5 @@
 // 武器を持ち替えても貯めた三打目を繰り返せない。放った時点の位置と一打の重さを使う。
-import type { Foe } from './types';
+import type { Foe, Hit } from './types';
 import type { Game } from './game';
 import { hypot } from '../core/math';
 import { circle, hitFoe, line, strike, strikeTargets } from './combat';
@@ -13,10 +13,51 @@ interface Whirlpool extends Point { t: number; stage: number; damage: number }
 
 export class Keepsakes {
   still: (Point & { t: number }) | null = null;
+  skep: (Point & { t: number; brood: number }) | null = null;
   hook: Hook | null = null;
   dog: Hound | null = null;
   pool: Whirlpool | null = null;
   hooves: (Point & { a: number; t: number; left: boolean })[] = [];
+
+  hive(g: Game, dir: number): void {
+    // 狙った敵と挟み撃ちになる位置に置く。壁の向こうへ巣を押し込まない。
+    const h = g.hero;
+    const d = hypot(g.lastIntent.ax - h.x, g.lastIntent.ay - h.y) + 56;
+    const p = g.aimPoint(h.x + Math.cos(dir) * d, h.y + Math.sin(dir) * d, 246);
+    this.skep = { ...p, t: 6, brood: 2 };
+    g.fx({ k: 'straw', ...p });
+  }
+
+  /** 蜂は照準へまっすぐ飛ぶ一群。分裂や連続発射は灯にだけ働く。
+   * 巣の方が近ければ蜂が先に着く。別の射撃の当たりと混ぜない。 */
+  sting(g: Game, hit: Hit): void {
+    const p = this.skep;
+    if (!p) return;
+    const h = g.hero;
+    if (hypot(h.x - p.x, h.y - p.y) > 355) return;
+    const lamps = new Set<number>(), previous = hit.onHit;
+    let stung = 0, waxed = false;
+    const meet = (game: Game, f: Foe) => {
+      if (waxed || f.hp <= 0 || stung !== f.id || !lamps.has(f.id)) return;
+      waxed = true;
+      f.slow = Math.max(f.slow, f.rank === 3 ? 0.48 : 1.2);
+      game.fx({ k: 'honey', x: f.x, y: f.y, z: 8 });
+    };
+    hit.onHit = (game, f, n) => {
+      previous?.(game, f, n);
+      if (n > 0) { lamps.add(f.id); meet(game, f); }
+    };
+    const tx = g.lastIntent.ax, ty = g.lastIntent.ay;
+    const a = hypot(tx - p.x, ty - p.y) < 4 ? Math.atan2(h.y - p.y, h.x - p.x) : Math.atan2(ty - p.y, tx - p.x);
+    g.shoot({
+      team: 'hero', x: p.x, y: p.y, z: 12, vx: 326 * Math.cos(a), vy: 326 * Math.sin(a), r: 7, life: 0.9,
+      pierce: 0, chain: 0, ret: false, look: 'bees', home: 0,
+      hit: { type: 'pierce', dmg: hit.dmg * 0.69, far: true, poise: 6, stop: 0,
+        onHit(game, f, n) { if (n > 0) { stung = f.id; meet(game, f); } } },
+    });
+    g.fx({ k: 'swarming', x: p.x, y: p.y, a });
+    if (--p.brood === 0) this.skep = null;
+  }
 
   dropHook(g: Game): void {
     const h = g.hero;
@@ -96,6 +137,7 @@ export class Keepsakes {
       this.still = null;
     }
     if (this.hooves.length) this.hooves = this.hooves.filter(q => (q.t += dt) < 0.73);
+    if (this.skep && (g.hero.dead || g.gear.weapon?.unique !== 'winter' || (this.skep.t -= dt) <= 0)) this.skep = null;
     if (this.hook) this.trip(g, this.hook, dt);
     if (this.dog) this.bound(g, this.dog, dt);
     const q = this.pool;

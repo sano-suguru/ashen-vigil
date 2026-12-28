@@ -68,12 +68,16 @@ export function swing(g: Game, s: Swing, i: number, shade?: number): void {
     dx = point.x; dy = point.y;
     if (s.pose === 'starfall' || s.pose === 'beacon') hit.scatter = point;
     got = strike(g, circle(dx, dy, reach), hit, { from: h }).length;
-  } else fireWeapon(g, i, dir, hit, s.reach, s.n ?? 1, s.w, s.pose);
+  } else {
+    if (shade === undefined && weapon?.unique === 'winter') g.relics.keeps.sting(g, hit);
+    fireWeapon(g, i, dir, hit, s.reach, s.n ?? 1, s.w, s.pose);
+  }
   if (got && shade === undefined) h.stop = Math.max(h.stop, Math.min(4, s.stop)); // 自分も一瞬止まり、当たった重さが手に返る
   g.fx({ k: 'swing', x: dx, y: dy, a, r: reach, n: i, type: fam, art: s.pose, text: shade === undefined ? temperOf(g) : 'ghost' });
   if (shade !== undefined) return;
   aftermath(g, i, dir, got, base, reach);
   virtueSwing(g, last, dir, base, reach, () => { if (h.dead <= 0 && weapon === g.gear.weapon) swing(g, s, i, dir); });
   if (last && g.flag('houndstrike')) g.relics.keeps.send(g, dir, base);
+  if (last && weapon?.unique === 'winter') g.relics.keeps.hive(g, dir);
   if (last && anchor) g.relics.keeps.drag(g, dir, base);
 }

@@ -34,7 +34,7 @@ import { bierCel, mirrorCel, coinCel } from './retinue-art';
 import { ironCel, ironRing } from './iron-art';
 import { leech, rollingKeg, sieve } from './alchemy-art';
 import { trackCel } from './tracks';
-import { hookCel, sandCel, tideCel, mastiffCel, shoeCel } from './keepsakes';
+import { skepCel, hookCel, sandCel, tideCel, mastiffCel, shoeCel } from './keepsakes';
 import { bandRadius } from '../game/hearth';
 import { funeralCel, ribsCel } from './funeral';
 import { prayerCel } from './votives';
@@ -910,7 +910,11 @@ export class Renderer {
         if (kind !== 'inherit' || k < 1) this.stamp(funeralCel(kind === 'charnel' ? 'key' : kind === 'inherit' ? 'diadem' : kind === 'trade' ? 'veil' : 'winding', frame), x, y, z, Math.min(1, (1 - t) * 2));
       } });
     }
-    const { dog, still } = g.relics.keeps;
+    const { dog, still, skep } = g.relics.keeps;
+    if (skep) out.push({ key: cam.flatY(skep.x, skep.y), draw: () => {
+      this.blob(skep.x, skep.y, 11, 0.28);
+      this.stamp(skepCel(skep.brood, time), skep.x, skep.y, 0, Math.min(1, skep.t * 6));
+    } });
     if (dog) out.push({ key: cam.flatY(dog.x, dog.y), draw: () => {
       this.blob(dog.x, dog.y, 13, 0.27);
       this.stamp(mastiffCel(cam.angle + dog.a, dog.t, dog.stop), dog.x, dog.y, 1, Math.min(0.94, 6 * (0.56 - dog.t)));

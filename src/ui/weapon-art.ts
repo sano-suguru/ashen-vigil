@@ -78,6 +78,16 @@ export const WEAPON: Record<string, Draw> = {
   judge(p) { haft(p, 0, 30, RIM, 3); S(p, [[16.6, -9.4], [28.6, -9.4], [28.6, 9.4], [16.6, 9.4]], C.gold, { r: 3, base: 1.5 }); for (const u of [-7, 5]) S(p, [[16, u], [29.2, u], [29.2, u + 2], [16, u + 2]], C.holy, { r: 1, base: 0.8, ink: false }); p.flat(on([[18.6, -0.8], [26.6, -0.8], [26.6, 0.8], [18.6, 0.8]]), C.gold[4], true); p.flat(on([[22.4, -3], [24, -3], [24, 3], [22.4, 3]]), C.gold[4], true); knob(p, 0, 2.2, C.gold); band(p, 11, 2.2, C.gold); },
   murder(p) { const q: Ramp = [0xa8b4d8, 0x5c6694, 0x3a4068, 0x262a48, 0x181a30, 0x0a0a16]; for (let i = 0; i < 9; i++) { const t = 2 + i * 3.6, e = Math.abs(i - 4), u = -7 + e * e * 0.5; B(p, [[t - 1, u + 3, 1], [t - 1.4, u - 2], [t + (i - 4) * 0.4, u - 6.4 + e * 0.4, 1], [t + 2.4, u - 2], [t + 2.4, u + 3, 1]], q, { r: 1.6, base: 1.5 }); } bow(p, C.earth, 2.9, 0, { half: 13, d: 10, grip: C.blood }); },
   starfall(p) { bow(p, [0xf4f4ff, 0xa8b4f0, 0x6470b8, 0x3e4482, 0x282a58, 0x12112a], 3.6, 3, { half: 11.8, d: 13.6, tip: C.gold, grip: C.gold, string: 0xfff4c0 }); p.burst(8.4, 8.4, 6.4, [C.holy[2], C.holy[0]], 4, 0, 3); p.burst(20.6, 20.4, 3.8, [C.holy[1], C.holy[0]], 4, 0, 3); p.dots([[24, 25], [15, 24]], C.holy[1]); },
+  winter(p) {
+    haft(p, 1, 18, C.wood, 2.95);
+    p.sweep([xy(15), xy(12, 4), xy(8, 6), xy(7, 8)], 2.4, C.blood);
+    for (let i = 0; i < 5; i++) {
+      const w = 7.5 - 0.32 * i * i;
+      p.rod(...xy(16 + i * 3, -w), ...xy(16 + i * 3, w), 4.1, i % 2 ? BRASS : C.gold);
+    }
+    for (const k of [-1, 1]) p.orb(...xy(18.2, k * 3.6), 1.8, C.dusk);
+    p.orb(...xy(31), 1.65, C.wood);
+  },
   vigil(p) { haft(p, 0, 20, RIM, 2.8); p.sweep([xy(17.6, -8.6), xy(15.6, -5), xy(15.6, 5), xy(17.6, 8.6)], 3, RIM, { w0: 2.4, w1: 2.4, ink: true }); for (const u of [-8.4, 8.4, 0]) { const [x, y] = xy(u ? 19 : 20, u); p.solid([[x - 1.7, y - 3], [x + 1.7, y - 3], [x + 1.7, y + 2.4], [x - 1.7, y + 2.4]], C.bone, { r: 1.6, base: 1.2 }); flame(p, x, y - 2.4, 6.4, 3.8, 0.08); } },
   handbell(p) { haft(p, 1, 14, C.wood, 3.4); B(p, [[12.6, -2, 1], [14.4, -4.4], [20, -5.2], [25, -7.4], [28.6, -9.8, 1], [30, 0], [28.6, 9.8, 1], [25, 7.4], [20, 5.2], [14.4, 4.4], [12.6, 2, 1]], C.gold, { r: 5, base: 1.6, k: 2 }); p.flat(on([[24, -7.4], [25.4, -8], [26.4, 0], [25.4, 8], [24, 7.4], [25, 0]]), C.gold[3], true); knob(p, 31, 2.4, C.gold); knob(p, 1, 2.2, C.gold); },
   thirdswing(p) { haft(p, 0, 27, C.wood, 3); for (const s of [-1, 1]) p.sweep([xy(24, 0), xy(24.6, s * 5), xy(22, s * 9.6), xy(15.4, s * 13.6)], 5, C.steel, { w0: 4.8, peak: 0.1, ink: true, r: 2.4, base: s < 0 ? 1.4 : 1.8 }); S(p, both([[26, -2.2], [34.6, 0]]), C.steel, { r: 2, base: 1.6 }); S(p, [[21, -2.8], [27.6, -2.8], [27.6, 2.8], [21, 2.8]], RIM, { r: 2, base: 1.5 }); },

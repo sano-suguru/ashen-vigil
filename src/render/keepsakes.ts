@@ -1,7 +1,27 @@
+import { skepModel } from '../art/stack/fxprops';
 import { cel, Sheet, turnOf, type P3 } from './cels';
 import { FIRE, STEEL, HOLY } from './strikes';
 
 const ink = 0x100f14, tau = 2 * Math.PI;
+
+/** 藁を輪にして積み、二口のうち蜂が残る側だけ羽音がする。 */
+export function skepCel(brood: number, t: number) {
+  const f = Math.floor(t * 24) % 12;
+  return cel('winter|' + brood + '|' + f, () => {
+    const s = new Sheet(0, 24, 31);
+    s.model(skepModel(brood), [0, 0, 0], 1.32);
+    for (const side of [-1, 1]) {
+      const ready = side < 0 || brood > 1;
+      if (!ready) continue;
+      const a = f * tau / 12 + side * 2.4;
+      const p: P3 = [(12 + Math.sin(a) * 4) * side, Math.sin(a * 2) * 4, 11 + Math.cos(a) * 7];
+      s.put(p, ink, 0, 5, 3);
+      s.put(p, 0xffb12c, 0, 2, 2);
+      s.put([p[0], p[1], p[2] + 2 + f % 2], 0xe4e4d7, 0, 3, 2);
+    }
+    return s;
+  });
+}
 
 export function hookCel(taut: boolean) {
   return cel(taut ? 'wellhook1' : 'wellhook0', () => {
