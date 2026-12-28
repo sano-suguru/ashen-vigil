@@ -25,9 +25,14 @@ const keepUp = (d: SiteDef): SiteDef => ({ ...d, cap: d.cap ?? d.level + CAP });
 /** 段階 l の者が入った時の、場所の強さ。 */
 export const levelFor = (p: { level: number; cap: number }, l: number, depth = 0): number => Math.max(p.level, depth ? l : Math.min(p.cap, l));
 const site = (d: SiteDef): [string, Place] => [d.id, { name: d.name, land: d.land, level: d.level, cap: d.cap ?? d.level, roads: (d.exits ?? []).map(e => e.to), build: (seed) => buildSite(d, seed) }];
+const sites = [...FIELD_SITES, ...MARSH_SITES, ...HIGH_SITES, ...CITY_SITES, ...BYWAY_SITES, ...DEEP_SITES];
+const notes = new Map(sites.flatMap(s => (s.notes ?? []).map(n => [n, s.id] as const)));
+/** 土地と主の所では手記の先頭が区画名。寄り道と下層は、部屋を組み立てて探さずに配置の定義から引く。 */
+export function noteSite(key: string): string { return notes.get(key) ?? key.split('-')[0]; }
+
 export const WORLD: Record<string, Place> = {
   home: { name: '聖堂', land: 'home', level: 1, cap: 1, roads: GATE_ROADS, build: buildHome },
-  ...Object.fromEntries([...FIELD_SITES, ...MARSH_SITES, ...HIGH_SITES, ...CITY_SITES, ...BYWAY_SITES, ...DEEP_SITES].map(withWing).map(keepUp).map(site)),
+  ...Object.fromEntries(sites.map(withWing).map(keepUp).map(site)),
 };
 /** 区画を作る。同じ種と名前なら同じ区画になる。 */
 export function buildZone(id: string, seed: number): Zone {

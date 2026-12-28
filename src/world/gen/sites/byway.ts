@@ -47,6 +47,7 @@ export function bywaySite(o: Byway): SiteDef {
   const need = guard ? 'won:' + guard : plan.stair || undefined;
   const floor = lining(o.id);
   return {
+    notes: o.note2 ? [o.note, o.note2] : [o.note],
     stages, links: plan.links, plain: true, id: o.id, name: o.name, land: o.land, level: o.level,
     biome: out ? out.biome[o.land] : o.look === 'cave' ? B_SWAMP : B_HIGH, barrier: out ? out.barrier[o.land] : 'cliff',
     ...(out ? {} : { indoor: true, dark: plan.dark ?? 0.83, ...floor }),

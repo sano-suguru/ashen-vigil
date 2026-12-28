@@ -10,7 +10,8 @@ import { GRID_W, WORLD_W } from '../game/constants';
 import { FREE, SOLID, SHUT, WATERY } from '../world/zone';
 import { G_BRIDGE, G_OLDROAD, G_PAVE, G_ROAD } from '../world/surface';
 import { spotShown } from '../game/spots';
-import type { Portal, Zone } from '../world/zone';
+import { beside } from '../game/heirlooms';
+import type { Portal, Spot, Zone } from '../world/zone';
 import { noise, Pix, T } from './draw';
 
 /** 印の絵。小さな地図でも形で分かるよう、7〜11 画素で描く。 */
@@ -25,6 +26,14 @@ const MARKS: Record<string, (p: Pix) => void> = {
     p.poly([[0, 7], [5, 2], [6.5, 3.5], [1.5, 8.5]], T.gold, 0.55);
     p.fill(1, 0, 8, 6, (x, y) => x + y < 4 || x + y > 8 || x - y < 0 || x - y > 5
       ? -1 : x + y <= 5 ? 0xf2e2c5 : x - y === 2 ? 0xb07544 : 0x84949a);
+  },
+  leaf: p => {
+    p.fill(1, 0, 7, 8, (x, y) => x - y > 5 ? -1 : x > 4 && y < 3 ? 0xb2874c : x < 7 && x > 1 && (y === 4 || y === 6) ? 0x614231 : 0xffefc2);
+  },
+  seal: p => {
+    p.fill(0, 1, 6, 7, (x, y) => y === 3 && x > 0 && x < 5 ? 0x835539 : y === 7 ? 0xc58d40 : 0xffe598);
+    p.fill(5, 5, 7, 8, x => x === 6 ? -1 : 0x95190f);
+    p.ball(6, 5, 2.45, [0x711811, 0xd44424, 0xff8556]);
   },
   spot: (p) => { p.poly([[4, 0.4], [7.6, 4], [4, 7.6], [0.4, 4]], T.bone, 0.6); },
   boss: (p) => { p.ball(4, 3.6, 3.6, T.bone); p.fill(2, 6, 6, 8, (x) => (x % 2 ? 0x3a2c22 : 0xd8ccae)); for (const x of [2, 3, 5, 6]) p.set(x, 4, 0x7a1812); },
@@ -80,9 +89,9 @@ function ink(z: Zone, gx: number, gy: number, ox: number, oy: number, d: number,
 }
 
 const S = GRID_W / N;
-export interface MappedRoad { x: number; y: number; portal: Portal }
+export interface MapPin { x: number; y: number; point: Portal | Spot }
 export class MapView {
-  way?: Portal;
+  way?: Portal | Spot;
   private base = document.createElement('canvas');
   private seenImg = document.createElement('canvas');
   private seen: Readonly<Uint8Array> = new Uint8Array(0);
@@ -96,6 +105,7 @@ export class MapView {
   update(g: Game): void {
     const z = g.zone;
     if (this.stamp !== g.zoneStamp) { this.stamp = g.zoneStamp; this.nav = -1; this.way = undefined; }
+    if (this.way && 'kind' in this.way && g.flags['read:' + this.way.data]) this.way = undefined;
     if (this.nav !== z.navStamp) { this.nav = z.navStamp; this.paint(g); }
     if (this.surveyStamp !== g.survey.stamp) {
       this.surveyStamp = g.survey.stamp;
@@ -113,7 +123,7 @@ export class MapView {
   private known(x: number, y: number): boolean { return !!this.seen[Math.floor((x * N) / WORLD_W) + Math.floor((y * N) / WORLD_W) * N]; }
 
   /** half は映す半分の広さ（地図の点）。0 なら、歩いた所が紙いっぱいに入る広さ。 */
-  draw(g: Game, cv: HTMLCanvasElement, half: number, big: boolean, roads?: MappedRoad[]): void {
+  draw(g: Game, cv: HTMLCanvasElement, half: number, big: boolean, pins?: MapPin[]): void {
     const ctx = cv.getContext('2d')!, W = cv.width, k = N / WORLD_W, z = g.zone;
     let x0 = g.hero.x * k - half, y0 = g.hero.y * k - half, s = W / (half * 2);
     ctx.imageSmoothingEnabled = false;
@@ -140,6 +150,13 @@ export class MapView {
     const part = localPart(z.id);
     const looking = part && !fitted(g, part.kind);
     for (const q of z.spots) if (this.known(q.x, q.y) && spotShown(g, q)) {
+      // 既読の本文と場所は手記に残す。未踏の場所や他の階からは印を出さない。
+      if (q.kind === 'note') {
+        if (g.flags['read:' + q.data]) continue;
+        put(q.x, q.y, beside[q.data!] ? 'seal' : 'leaf');
+        pins?.push({ x: (q.x * k - x0) * s / W, y: (q.y * k - y0) * s / W, point: q });
+        continue;
+      }
       const icon = looking && part.spot === q.id ? 'salvage' : !big && q.kind === 'npc' ? 'man' : spotMark(q.kind);
       put(q.x, q.y, icon);
     }
@@ -149,7 +166,7 @@ export class MapView {
     }
     for (const p of z.portals) if (this.known(p.x, p.y)) {
       put(p.x, p.y, p.look);
-      roads?.push({ x: (p.x * k - x0) * s / W, y: (p.y * k - y0) * s / W, portal: p });
+      pins?.push({ x: (p.x * k - x0) * s / W, y: (p.y * k - y0) * s / W, point: p });
     }
     if (g.sighting && (big || this.known(g.sighting.x, g.sighting.y))) put(g.sighting.x, g.sighting.y, 'spoor', big);
     if (g.lost?.zone === z.id) put(g.lost.x, g.lost.y, 'lost', true);

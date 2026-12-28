@@ -17,7 +17,7 @@ export function smallSite(o: Small): SiteDef {
   const plan = VAULTS[o.id], floor = lining(o.id), stages: SiteDef['stages'] = {};
   for (const [k, [x, y, r]] of Object.entries(plan.rooms)) stages[k] = [x, y, r];
   return {
-    id: o.id, name: o.name, land: o.land, level: o.level, stages, links: plan.links,
+    notes: [o.note], id: o.id, name: o.name, land: o.land, level: o.level, stages, links: plan.links,
     biome: o.look === 'cave' ? B_SWAMP : B_HIGH, barrier: 'cliff', indoor: true, dark: plan.dark ?? 0.84, ...floor,
     road: floor.floor ?? (o.look === 'cave' || o.look === 'mine' ? G_ROCK : G_PAVE),
     dig: (b, id) => id === 'in' ? dig(b, o.id, 'in', 'a') : cut(b, plan, id),

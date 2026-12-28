@@ -797,7 +797,7 @@ export class Ui {
     }
     box.append(sheet, el('div', 'scroll legend', el('h3', '', g.zone.name), el('div', '', goal(g, keyName(this.host.settings.keys.recall))), guide, baggage(g, key),
       btn(g.wish ? '◇ 探す品　' + sought(g.wish) : '細工の手掛かり', () => this.search(g, null), g.wish ? 'gold' : ''),
-      el('div', 'legendkeys small', ...([['road', '道'], ['stair', '階段'], ['gate', '門'], ['post', '前哨'], ['chest', '櫃'], ['npc', '人'], ['boss', '主'], ['hunt', '頼まれた相手'], ['lost', '落とした荷'], ['spot', '触れられる物']] as const).map(([id, t]) => key(id, t))), ...requests(true), ...signs, ...requests(false), el('h3', '', g.zone.id === 'home' ? '防衛で見つかる細工' : 'この土地で見つけやすい細工'),
+      el('div', 'legendkeys small', ...([['road', '道'], ['stair', '階段'], ['gate', '門'], ['post', '前哨'], ['chest', '櫃'], ['npc', '人'], ['boss', '主'], ['hunt', '頼まれた相手'], ['lost', '落とした荷'], ['leaf', '未読'], ['seal', '固有品の手掛かり'], ['spot', '触れられる物']] as const).map(([id, t]) => key(id, t))), ...requests(true), ...signs, ...requests(false), el('h3', '', g.zone.id === 'home' ? '防衛で見つかる細工' : 'この土地で見つけやすい細工'),
       el('div', 'small', giftsOf(g.zone.id).filter(id => !VIRTUES[id].weapon || virtuesFor('weapon', undefined, g.family()).some(v => v.id === id)).map(id => VIRTUES[id].label).join('・')), el('h3', '', '歩いた所'), ...seen.map((id) => el('div', id === g.zone.id ? 'gold' : '', `${WORLD[id].name}${g.flags[`site:${id}`] ? '　主は眠った' : id === 'home' ? '' : `　レベル ${levelFor(WORLD[id], g.level, g.depth)}`}`)), g.zone.id === 'home' ? null : btn('門へ帰る', () => { this.closePanel(); g.startRecall(); }, 'main')));
   }
   private smith(picked = ''): void {

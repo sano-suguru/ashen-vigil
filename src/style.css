@@ -231,6 +231,12 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .index { display: flex; flex-direction: column; padding-top: calc(var(--s) * 3px); }
 .finding { padding: calc(var(--s) * 5px) 0; border-bottom: var(--u) solid #3a352e; }
 .parch .trace { padding-top: calc(var(--s) * 5px); border-top: var(--u) solid #9d7e49; }
+.parch .entry { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: calc(var(--s) * 6px); }
+.index .tabs { flex-wrap: wrap; }
+.index .regions { margin-top: 0; }
+.index .regions:empty { display: none; }
+.index .chapter { justify-content: space-between; align-items: baseline; text-align: left; flex-wrap: wrap; }
+.index .chapter.reading { color: var(--gold); background: #d7b46b24; }
 .parch .target { background-color: #b6824766; }
 .relic { display: flex; gap: calc(var(--s) * 5px); align-items: center; margin-bottom: calc(var(--s) * 2px); }
 .smith .page.order { grid-template-columns: minmax(0, .62fr) minmax(0, 2fr); }

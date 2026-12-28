@@ -15,6 +15,8 @@ const GRID_W = GRID_W_, CELL = CELL_, SOLID = SOLID_, FREE = FREE_, SHUT = SHUT_
 
 export interface SiteDef {
   id: string;
+  /** 手記のキーに区画名を持たない場所でも、読んだ土地を手帳に記せるようにする。 */
+  notes?: readonly string[];
   name: string;
   land: string;
   level: number;

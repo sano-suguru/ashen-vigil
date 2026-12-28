@@ -1,7 +1,8 @@
 import type { Game } from '../game/game';
 import { UNIQUES, UNIQUE_IDS } from '../game/uniques';
 import { BASES } from '../game/gear';
-import { WORLD } from '../game/places';
+import { regionOf } from '../game/rewards';
+import { LANDS, WORLD, noteSite } from '../game/places';
 import { BOSSES } from '../game/deep-bosses';
 import { NOTES } from '../game/story';
 import { ORIGINS, readInscription } from '../game/origins';
@@ -39,38 +40,79 @@ export function journal(g: Game, box: HTMLElement): void {
   left.append(el('h3', '', ORIGINS[g.origin].name), el('p', 'pre', ORIGINS[g.origin].past));
   const read = Object.keys(g.flags).filter(k => k.startsWith('read:') && g.flags[k]).reverse().map(k => k.slice(5)).filter(n => NOTES[n]);
   if (!read.length) left.append(el('p', '', '拾った書き置きは、後でここから読み返せる。'));
-  const entries = new Map<string, HTMLElement>();
+  const entries = new Map<string, HTMLElement>(), bySite = new Map<string, string[]>();
+  function turnTo(page: HTMLElement) {
+    left.querySelector('.target')?.classList.remove('target');
+    page.classList.add('target');
+    page.scrollIntoView({ block: 'start', inline: 'nearest' });
+  }
   for (const n of read) {
-    const t = beside[n], title = el('h3', '', NOTES[n].title);
+    const t = beside[n], site = noteSite(n);
+    const title = el('h3', 'entry', NOTES[n].title, el('span', 'small', WORLD[site].name));
+    entries.set(n, title);
+    if (!bySite.has(site)) bySite.set(site, []);
+    bySite.get(site)!.push(n);
     left.append(title, el('p', 'pre', readInscription(g.origin, n, NOTES[n].text)));
     if (t) {
       left.append(el('p', 'trace', t.line), el('p', 'small', `${owner(t.id)}　${UNIQUES[t.id].name}`));
-      entries.set(t.id, title);
     }
   }
 
   const learn = UNIQUE_IDS.filter(id => traced(g, id) && !g.found.has(id));
   const lost = TRACES.filter(t => g.flags[`seen:${t.place}`] && !g.flags[`read:${t.note}`] && !g.found.has(t.id));
-  const tabs = el('div', 'tabs');
-  right.append(tabs, list);
+  const tabs = el('div', 'tabs'), filters = el('div', 'tabs regions');
+  right.append(tabs, filters, list);
   function line(id: string): HTMLElement {
-    const u = UNIQUES[id], page = entries.get(id);
+    const u = UNIQUES[id], key = traceOf[id]?.note, page = key && entries.get(key);
     const children = [seal(id), el('span', 'nm', el('span', 'rank3', u.name),
       el('span', 'small gold', owner(id), '　', level(g, id)), el('span', 'small', u.text))];
     if (!page) return el('div', 'relic finding', ...children);
-    const link = btn(children, () => {
-      left.querySelector('.target')?.classList.remove('target'); page.classList.add('target');
-      page.scrollIntoView({ block: 'start', inline: 'nearest' });
-    }, 'relic finding');
-    link.title = `「${page.textContent}」を読み返す`;
+    const link = btn(children, () => turnTo(page), 'relic finding');
+    link.title = `「${NOTES[key].title}」を読み返す`;
     return link;
   }
-  function draw(found: boolean): void {
-    tabs.replaceChildren(btn(`手掛かり ${learn.length + lost.length}`, () => draw(false), found ? '' : 'sel'),
-      btn(`固有装備 ${g.found.size}/${UNIQUE_IDS.length}`, () => draw(true), found ? 'sel' : ''));
+  function contents(land: string) {
+    // 手記を手に入れた場所だけを並べる。未訪の区画数や残りの題を先に明かさない。
+    const places = [...bySite.keys()];
+    const here = places.indexOf(g.zone.id);
+    if (here > 0) places.unshift(...places.splice(here, 1));
+    const regions = LANDS.filter(l => places.some(s => regionOf(s) === l.id));
+    filters.replaceChildren();
+    function filter(id: string, name: string) {
+      filters.append(btn(name, () => contents(id), land === id ? 'sel' : ''));
+    }
+    if (regions.length > 1) {
+      filter('', 'すべて');
+      for (const r of regions) filter(r.id, r.name.split('と')[0]);
+    }
     list.replaceChildren();
     list.scrollTop = 0;
-    if (found) {
+    if (!places.length) list.append(el('p', 'small', '土地で読んだものを場所ごとに記す。'));
+    for (const site of places) {
+      const p = WORLD[site];
+      if (land && regionOf(site) !== land) continue;
+      list.append(el('h3', '', p.name, site === g.zone.id ? el('span', 'small', '　現在地') : null));
+      for (const key of bySite.get(site)!) {
+        const t = beside[key];
+        const b = btn([NOTES[key].title, t && el('span', 'rank3 small', UNIQUES[t.id].name)], () => {
+          list.querySelector('.reading')?.classList.remove('reading');
+          b.classList.add('reading');
+          turnTo(entries.get(key)!);
+        }, 'chapter');
+        list.append(b);
+      }
+    }
+  }
+  type Tab = 'hints' | 'found' | 'contents';
+  function draw(tab: Tab): void {
+    const tabFor = (id: Tab, label: string) => btn(label, () => draw(id), tab === id ? 'sel' : '');
+    tabs.replaceChildren(tabFor('hints', `手掛かり ${learn.length + lost.length}`),
+      tabFor('found', `固有装備 ${g.found.size}/${UNIQUE_IDS.length}`), tabFor('contents', `目次 ${read.length}`));
+    list.replaceChildren();
+    list.scrollTop = 0;
+    if (tab === 'contents') { contents(''); return; }
+    filters.replaceChildren();
+    if (tab === 'found') {
       list.append(...[...g.found].reverse().map(line));
       if (!g.found.size) list.append(el('p', 'small', '主を討つと、最初の一度はその主ゆかりの品が手に入る。'));
       return;
@@ -80,5 +122,5 @@ export function journal(g: Game, box: HTMLElement): void {
     if (!learn.length && !lost.length) list.append(el('h3', '', '名のある品'), el('p', 'small', '書き置きのそばに持ち主の痕跡が残ることがある。形が分かれば鍛冶場で作れる。'));
     list.append(el('p', 'small', '野で拾う品には専用の力のほかに細工が一つ付く。土地の名が残る品は、その地で探すと見つけやすい。'));
   }
-  draw(!learn.length && !lost.length && !!g.found.size);
+  draw(!learn.length && !lost.length && g.found.size ? 'found' : 'hints');
 }
