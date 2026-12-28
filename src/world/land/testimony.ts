@@ -117,15 +117,33 @@ const OBJECTS = {
   'wash-line': ['干し綱に触れる', 1.45, -0.51],
   'coffin-size': ['棺の寸法を読む', 1.47, -0.34],
   'coffin-small': ['小さな棺をのぞく', 1.52, 0.17],
+  'field-farm': ['戸口の板を読む', 1.67, -0.3],
+  'field-cross': ['道しるべを読む', 1.71, 0],
+  'gallows-road': ['荷車の札を剥がす', 1.65, -0.15],
+  'gallows-pit': ['墓の布を調べる', 1.51, -0.58],
+  'gallows-wing': ['砥石の脇の帳面を開く', 1.43, 0.38],
+  'fort-order': ['砦の命令書を読む', 1.68, -0.32],
+  'fort-wall': ['壁の石灰を剥ぐ', 1.66, 0.19],
+  'fort-wing': ['閂の当番札を読む', 1.6, -0.41],
+  'swords-letter': ['濡れた手紙を開く', 1.61, -0.21],
+  'swords-list': ['司祭の帳面を読む', 1.49, 0.26],
+  'swords-wing': ['剣の脇の板を見る', 1.57, -0.33],
+  'bridge-toll': ['橋の料金を確かめる', 1.67, -0.4],
+  'bridge-fire': ['誓文の署名を比べる', 1.46, 0.47],
+  'bridge-wing': ['厩の札を確かめる', 1.55, -0.27],
+  'barrow-name': ['石の脇の土を払う', 1.52, 0.48],
+  'wine-count': ['樽の印を見る', 1.43, -0.24],
 } as const;
 
 export type Testimony = keyof typeof OBJECTS;
 export const TESTIMONIES = Object.keys(OBJECTS) as Testimony[];
 export const sizeOfTestimony = (v: number) => OBJECTS[TESTIMONIES[v]][1];
 
-export function testimony(key: string) {
+export function testimony(key: string, flipX = false, flipY = false) {
   const v = TESTIMONIES.indexOf(key as Testimony);
   if (v < 0) return;
   const [label, , rot] = OBJECTS[TESTIMONIES[v]];
-  return { label, look: ['testimony', v, rot] as [string, number, number] };
+  // 先を尖らせた板自体も、農地では大橋、沼では宿場へ向ける。
+  const turn = (key === 'field-cross' && flipX) || (key === 'marsh-fork' && flipY);
+  return { label, look: ['testimony', v, turn ? rot + Math.PI : rot] as [string, number, number] };
 }

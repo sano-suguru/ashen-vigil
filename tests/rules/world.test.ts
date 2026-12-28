@@ -89,6 +89,8 @@ test('土地の主は、その土地の場所にいる', () => { for (const l of
 test.each([42, 9377, 123456, 11])('反転した土地の道しるべを手記でも同じ方角で読める %s', seed => {
   const f = buildZone('field', seed), m = buildZone('marsh', seed);
   const cross = f.mark('cross'), fork = m.mark('fork');
+  const heading = f.spots.find(p => p.data === 'field-cross')!.look![2];
+  expect(Math.cos(heading)).toBeCloseTo(Math.sign(f.mark('tobridge').x - cross.x));
   const lines = (key: string) => noteText(seed, key).split('\n').slice(0, 2).map(line => line[0]);
   expect(lines('field-cross')).toEqual([f.mark('tobridge').x > cross.x ? '東' : '西', f.mark('togallows').y < cross.y ? '北' : '南']);
   expect(lines('marsh-fork')).toEqual([m.mark('toinn').y > fork.y ? '南' : '北', m.mark('wood').y < fork.y ? '北' : '南']);

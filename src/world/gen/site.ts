@@ -163,7 +163,7 @@ export class Build {
   /** 言い残し。data は story.ts の文の名前。 */
   note(at: string | Pt, id: string, look: [string, number, number] = ['relic', RELICS.remains, 0]): void {
     const p = typeof at === 'string' ? this.spotIn(at, 0.5, 0.9, 10) : at;
-    const object = testimony(id);
+    const object = testimony(id, this.fx, this.fy);
     this.spot('note', p, object?.label ?? '調べる', { data: id, look: object?.look ?? look });
   }
   pots(at: string | Pt, n: number, spread = 26): void {
