@@ -243,6 +243,8 @@ export interface Foe {
   tint: number;
   immune: number;
   leash: number;
+  /** 追跡範囲の外で巻き込まれた事故。主人公と刃を交えるまでは離脱の回復を付けない。 */
+  accident?: boolean;
   /** 番人がいま名を削っている石と、刻み終えた画数。 */
   carving?: { x: number; y: number; count: number };
   /** 主の間の外に、主人公が居続けた秒数。 */

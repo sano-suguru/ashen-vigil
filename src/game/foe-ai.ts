@@ -213,7 +213,12 @@ export function updateFoes(g: Game, dt: number): void {
     const t = f.tgt;
     if (!t) { f.pose = 'idle'; continue; }
     const dx = t.x - f.x, dy = t.y - f.y, d = hypot(dx, dy), gap = Math.max(0, d - t.r);
-    if (t !== f.bait && !f.horde && !f.boss && d > f.leash && !def.rooted) { f.state = 'sleep'; f.hp = Math.min(f.max, f.hp + f.max * 0.3); continue; }
+    if (t !== f.bait && !f.horde && !f.boss && d > f.leash && !def.rooted) {
+      f.state = 'sleep';
+      if (!f.accident) f.hp = Math.min(f.max, f.hp + f.max * 0.3);
+      continue;
+    }
+    if (f.accident && t === h) f.accident = false;
     // 主人公が間の外へ出たら、主は追わずに真ん中へ引き返す。縁で待たせると、外から安全に撃ち続けられ、そのまま5秒で癒えてしまう。
     if (f.boss && f.rank === 3 && !def.rooted && gap > 90 && hypot(h.x - f.homeX, h.y - f.homeY) > TETHER + 40) {
       const bx = f.homeX - f.x, by = f.homeY - f.y, b = hypot(bx, by);

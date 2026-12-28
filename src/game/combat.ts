@@ -116,6 +116,10 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   const big = dmg > f.max * 0.25 || crit;
   if (!h.quiet) g.fx({ k: 'hit', x: h.impact?.x ?? f.x, y: h.impact?.y ?? f.y, z: (h.impact ? 6 : 14) * f.scale, a: dir, n: dmg, type: h.type, r: big ? 1 : 0, id: f.id, text: f.kind });
   if (f.bait && !h.hazard) f.cds.bait = 0;
+  // 荷車などが遠くで当たると、同じ一歩で起きて眠り直す。仲間に再び起こされても傷を残す。
+  if (h.hazard && !h.facility && !f.horde && !f.boss && wound > 0) {
+    f.accident = hypot(f.x - g.hero.x, f.y - g.hero.y) > f.leash;
+  } else if (f.accident && !h.hazard) f.accident = false;
   if (f.state === 'sleep') g.wake(f);
   const resist = GIANTS[f.kind] ? 0.32 : f.rank === 3 ? 0.12 : f.rank === 2 ? 0.35 : f.rank === 1 ? 0.6 : 1;
   if (h.push && !def.rooted && f.immune <= 0) {

@@ -110,6 +110,23 @@ test('養蜂場で欲しい細工の箱だけを残せる。ほかの箱から�
   }
 });
 
+test('遠い荷車の傷はその場で癒えない。仲間に起こされても残り、主人公を追って諦めた時は癒える', () => {
+  const g = enter('wagonyard', 1);
+  tap(g, 'chock'); here(g, 'a');
+  const f = guard(g)!;
+  run(g, 590);
+  expect(f.hp).toBeGreaterThan(f.max * 0.6);
+  expect(f.hp).toBeLessThan(f.max);
+  expect(f.state).toBe('sleep');
+  const hp = f.hp;
+  g.wake(f); run(g, 48);
+  expect(f.hp).toBe(hp);
+  here(g, 'z'); g.wake(f); run(g, 12);
+  expect(f.tgt).toBe(g.hero);
+  here(g, 'a'); run(g, 270);
+  expect(f.hp).toBeGreaterThan(hp);
+});
+
 test('荷車は横切る主人公と敵に一度だけ当たり、脇道は安全。最後まで落ちれば車内の品を掘れる', () => {
   const g = enter('wagonyard', 1); g.foes = [];
   tap(g, 'chock');
