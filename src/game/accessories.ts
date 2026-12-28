@@ -112,6 +112,26 @@ function returnBlade(g: Game, { x, y }: { x: number; y: number }, paid: number):
   });
 }
 
+// 病を受けていない近い三体へ。柵は飛び越すが、石壁や閉じた扉は越えない。
+// 攻撃そのものは増やさない。無人の場所で殴った時は次の機会を失わない。
+function spread(g:Game, from:Foe):void {
+  const {x,y} = from;
+  const score = (q:Foe) => (q.x-x)**2 + (q.y-y)**2;
+  const nearby = g.foesNear(x,y,85).filter(q=>q!==from && q.hp>0 && !q.hidden && q.immune<=0 &&
+    q.state!=='sleep' && q.state!=='dead' && q.state!=='rise' && q.bleedT<=0 && q.rotT<=0);
+  nearby.sort((a,b)=>score(a)-score(b) || a.id-b.id);
+  let n=0;
+  for (const q of nearby) {
+    if (!g.zone.sees(x,y,q.x,q.y)) continue;
+    if (from.bleedT>0) { q.bleedT=Math.min(from.bleedT,4); q.bleed=from.bleed*0.65; }
+    if (from.rotT>0) { q.rotT=Math.min(from.rotT,4); q.rot=from.rot*0.65; }
+    g.fx({ k:'flies', art:'scourge', id:q.id, x,y, a:Math.atan2(q.y-y,q.x-x), r:hypot(q.x-x,q.y-y),
+      z:from.z+Math.min(16,from.r), n:q.z+Math.min(16,q.r), type:q.rotT>0?'taint':'cut' });
+    if (++n===3) break;
+  }
+  if (n) g.hero.cds['v.contagion']=0.55;
+}
+
 export function wornStrike(g: Game, f: Foe, hit: Hit): void {
   const h = g.hero, w = g.works, kit = hit.kit ?? g.kit, wp = kit.stats.wpn, first = hit.firstHit;
   // 鐘や沼が初めて触れた時も同じ。技を空振りした後、別の技に代金や火を移さない。
@@ -145,16 +165,7 @@ export function wornStrike(g: Game, f: Foe, hit: Hit): void {
       f.cds.bite = 0; drawBlood(g, kit.stats.hp * 0.035, 'bite');
     }
   }
-  if (on(kit, 'contagion') && (f.bleedT > 0 || f.rotT > 0) && ready(g, 'contagion', 0.55)) {
-    let n = 0;
-    for (const q of g.foesNear(f.x, f.y, 85)) {
-      if (q === f || q.state === 'dead' || q.state === 'sleep' || q.hidden || q.bleedT > 0 || q.rotT > 0 || !g.zone.sees(f.x, f.y, q.x, q.y)) continue;
-      if (f.bleedT > 0) { q.bleedT = Math.min(f.bleedT, 4); q.bleed = f.bleed * 0.65; }
-      if (f.rotT > 0) { q.rotT = Math.min(f.rotT, 4); q.rot = f.rot * 0.65; }
-      g.fx({ k: 'gore', x: q.x, y: q.y, r: 13, type: 'taint' });
-      if (++n === 3) break;
-    }
-  }
+  if (on(kit,'contagion') && (f.bleedT>0 || f.rotT>0) && !(h.cds['v.contagion']>0)) spread(g,f);
   if (hit.basic && on(kit, 'brand') && g.buffed('kindled') && hypot(f.x - w.kindX, f.y - w.kindY) <= 60 && g.zone.sees(w.kindX, w.kindY, f.x, f.y)) {
     h.buffs.kindled = 0;
     g.patch('fire', w.kindX, w.kindY, 55, 4, { dmg: wp * 0.38, type: 'fire', burn: wp * 0.25, far: true }, 0.5);
@@ -288,7 +299,7 @@ export function affects(s: Skill, id: string, g?: Game): boolean {
     case 'martyr': return offensive(s) && s.cost > 0;
     case 'setpiece': return canSet(s);
     case 'cross': return canSurround(s);
-    case 'snatch': case 'bite': case 'wallop': return direct(s);
+    case 'snatch': case 'bite': case 'wallop': case 'contagion': return direct(s);
     case 'radius': case 'miniature': return !s.tags.includes('ally');
     case 'sentry': return canRepeat(s);
     case 'pawned': return s.cost > 0;

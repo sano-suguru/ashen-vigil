@@ -10,6 +10,22 @@ export function drawThread(scene: Scene, cam: Camera, px: number, { at, t, life 
   const spark = text === 'lamp' || text === 'glass';
   const u = t / life, n = Math.min(320, Math.ceil(d * cam.zoom / px)), peak = Math.min(1, u * 3.4);
   const dx = d * Math.cos(a), dy = d * Math.sin(a);
+  if (at.art === 'scourge') {
+    // 飛び散った病がそれぞれの傷へ潜る。矢や、敵の攻撃を示す線と間違えないように。
+    const foul=at.type==='taint';
+    for (let i=0; i<8; i++) {
+      const k=u*1.44-i*0.063;
+      if (k<0 || k>1) continue;
+      const t=i*2.4+k*7, h=Math.sin(Math.PI*k), v=3+h*(4+i), l=4.5+i*1.8;
+      const p=cam.toScreen(x+dx*k+Math.cos(t)*v,y+dy*k+Math.sin(t)*v,z+(end-z)*k+l*h);
+      const X=Math.round(p.x/px)*px, Y=Math.round(p.y/px)*px;
+      const ink=Math.min(1,0.45+h*1.35);
+      scene.dot(X,Y,px*2,0.12,0.06,0.05,ink);
+      scene.dot(X,Y,px,foul?0.77:0.96,foul?0.84:0.28,foul?0.31:0.14,ink);
+      if (i%3===0) scene.dot(X+px,Y-px,px,0.94,0.86,0.67,ink);
+    }
+    return;
+  }
   if (at.art === 'mourningLink') {
     // 先に張った鎖が倒れた足場の方へ戻る。輪の交互の向きと、地面に落ちた弛み。
     const reach = Math.pow(1-u,0.74), flash = Math.max(0,1-u*3.5);

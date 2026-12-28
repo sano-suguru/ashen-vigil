@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { arena, foe, run, wear, learn } from '../helpers/game';
 import { GATED, SOLID, WALLED, WATERY } from '../../src/world/zone';
-import { hurtHero, kill } from '../../src/game/combat';
+import { hurtHero, kill, hitFoe } from '../../src/game/combat';
 import type { Game } from '../../src/game/game';
 
 const dummy = { still:true, hp:5000 };
@@ -222,4 +222,47 @@ test('骸を使う技や護りの祈りと競合しない。棺覆いを着て�
       expect(g.toggles.shroud?.hp).toBe(0);
     }
   }
+});
+
+test('感染は近くから三体。まだ立っていない者、無敵の者、すでに出血した者には回さない',()=>{
+  for (const reverse of [false,true]) {
+    const g=arena(), h=g.hero;
+    wear(g,'ring','ring1',{virtues:['contagion']});
+    const f=foe(g,'zombie',53,0,dummy);
+    const qs=[51,46,-30,22,62,-46].map(d=>foe(g,'rat',53,d,dummy));
+    const [asleep,protectedFoe,rising,old]=[-15,0,15,31].map(d=>foe(g,'rat',70,d,dummy));
+    if (reverse) g.foes.reverse();
+    run(g,2);
+    asleep.state='sleep'; protectedFoe.immune=1; rising.state='rise'; old.bleedT=0.4; old.bleed=1;
+    f.rotT=1.7; f.rot=7;
+    hitFoe(g,f,{type:'cut',dmg:4,bleed:3,basic:true},h.x,h.y);
+    expect(qs.map(q=>q.rot>0)).toEqual([false,true,true,true,false,false]);
+    expect(g.takeFx().filter(e=>e.art==='scourge').map(e=>e.id)).toEqual([qs[3].id,qs[2].id,qs[1].id]);
+    expect(qs[2].rotT).toBe(1.7);
+    expect(qs[2].bleedT).toBe(4);
+    expect(qs[2].rot).toBeCloseTo(4.55);
+    expect([asleep,protectedFoe,rising,old].map(q=>q.rot)).toEqual([0,0,0,0]);
+    expect(old.bleedT).toBe(0.4);
+    hitFoe(g,f,{type:'cut',dmg:6,basic:true},h.x,h.y);
+    expect(qs.filter(q=>q.rot>0)).toHaveLength(3);
+  }
+});
+
+test('感染は石壁で止まり、飛び越せる柵ならうつる。対象なし・間接攻撃・傷の継続では次の機会を失わない',()=>{
+  const g=arena(), h=g.hero;
+  wear(g,'ring','ring1',{virtues:['contagion']});
+  const f=foe(g,'zombie',26,0,dummy), b=foe(g,'rat',82,0,dummy);
+  across(g,SOLID,52);
+  run(g,1);
+  f.rotT=4; f.rot=3;
+  const hit={type:'holy' as const,dmg:7,skill:'smite'};
+  hitFoe(g,f,hit,h.x,h.y);
+  expect(b.rotT).toBe(0);
+  across(g,WALLED,52);
+  for (const delivery of [{far:true},{quiet:true}]) hitFoe(g,f,{...hit,...delivery},h.x,h.y);
+  expect(b.rotT).toBe(0);
+  expect(h.cds['v.contagion']>0).toBe(false);
+  hitFoe(g,f,hit,h.x,h.y);
+  expect(b.rotT).toBe(4);
+  expect(h.cds['v.contagion']).toBeGreaterThan(0);
 });
