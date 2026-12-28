@@ -737,6 +737,32 @@ Object.assign(STRIKES, {
   rock: D({ n: 7, fps: 16, turn: 1, reach: (r) => r * 1.3, up: 40, seeds: 3, ground(s, f, r, q) { if (f > 2) { turned(s, r * 0.72, q); return; } pit(s, r * 0.6, q); cracks(s, r * 0.9, 1, 6, q, { wide: 2.4 }); }, air(s, f, r, q) { rocks(s, 6, 0, r * 0.35, 5, 0.3 + f * 0.05, q, STONE, 7); rocks(s, 10, r * 0.2, r * 1.1, 24, 0.1 + f * 0.14, q + 5, STONE, 3); if (f < 6) dust(s, 9, r * (0.5 + f * 0.12), 8 + f, 0.95 - f * 0.16, q, [STONE[0], STONE[1], STONE[2], STONE[3]]); } }),
   beam: D({ n: 5, fps: 18, turn: 64, reach: (r) => r + 6, up: 26, ahead: 20, light: [[190, 215, 255], 0.2], air(s, f, r) { // 氷の柱が、線に沿って次々に突き出ては砕ける
     const n = Math.max(3, Math.round(r / 9)); for (let i = 0; i < n; i++) { const x = 8 + (i / n) * (r - 8), g = f - (rand(i, 4) < 0.5 ? 0 : 1); if (g < 0) continue; const h = (9 + 11 * rand(i, 1)) * at4(g, [0.8, 1, 0.9, 0.55, 0.25]), y = (rand(i, 2) - 0.5) * 9, l = (rand(i, 3) - 0.3) * 9; s.blade([x, y, 0], [x + l, y + (rand(i, 5) - 0.5) * 6, h], (t) => 2.8 * (1 - t) + 0.3, (t, v, X, Y) => (!dith(X + 64, Y + 64, 1.2 - f * 0.18) ? 0 : t > 0.7 ? 0xf2f8ff + G : v < -0.2 ? 0xc6dcf8 : v < 0.4 ? 0x86a6d8 : 0x4a6298), 0x1c2438); } spray(s, Math.round(r / 12), [r * 0.5, 0, 4], 0, 3.14, r * 0.5, 14, (f + 0.5) / 5, [0xf2f8ff, 0xa9c6ee, 0x5a78b0], 3, 1.8); } }),
+  // 血が払われた技の着弾点。浮いた雫が一本の刃に集まるまで、主人公は移動できる。
+  'clot:martyr': D({ n: 6, fps: 16, turn: 1, reach: () => 20, up: 42,
+    air(s, f) {
+      const z = 19 + f * 1.4, r = 15 - f * 2.5;
+      for (let i = 0; i < 5; i++) {
+        const a = i * 2.513 + f * 0.38;
+        s.line([Math.cos(a - 0.55) * (r + 4), Math.sin(a - 0.55) * (r + 4), z - 8],
+          [Math.cos(a) * r, Math.sin(a) * r, z - 2], BLOOD[i % 2], 0.4, 2);
+      }
+      s.blade([0, 0, z - 5 - f], [0, 0, z + f + 2], t => Math.sin(t * Math.PI) * 2.8,
+        (t, v) => v > 0 ? BLOOD[1] : t > 0.54 ? 0xffc1a3 : 0xe05a49, BLOOD[3]);
+    } }),
+  'ray:martyr': D({ n: 5, fps: 24, turn: 64, reach: r => r + 10, up: 33, ahead: 13,
+    air(s, f, r) {
+      // 第一コマで当たる筋を出す。縁と血の尾は主人公の方へ引き戻して消す。
+      const to = Math.min(r, r * (0.32 + f * 0.29)), from = Math.max(0, to - Math.min(44, r * 0.6) * (1 - f * 0.14));
+      const at = (d: number): P3 => [d, 0, 22 - 12 * d / r];
+      if (f < 3) s.line(at(r * 0.29 * f), at(r), BLOOD[2], 4 - f, 2);
+      if (!f) s.line(at(0), at(r), 0xf18868, 2, 1);
+      s.blade(at(from), at(to), t => Math.sin(Math.PI * Math.sqrt(t)) * (4 - f * 0.55),
+        (t, v) => v < -0.56 ? 0xffd9b3 : v < 0 ? 0xe04e45 : t < 0.7 ? BLOOD[2] : BLOOD[1], BLOOD[3]);
+      for (let i = 0; i < 9; i++) {
+        const d = r * rand(i, 2), k = f - 2 * d / r;
+        if (k > 0) s.put([d + 4 * k, (i % 2 ? 1 : -1) * k, 20 - 11 * d / r - k * k], BLOOD[i % 3], 0, 2, 2);
+      }
+    } }),
   ray: D({ n: 3, fps: 20, turn: 64, reach: (r) => r + 6, up: 24, ahead: 20, air(s, f, r) { // 溶けた光が帯になって流れ、縁から蝋のように垂れる
     const w = at4(f, [4.6, 3.6, 2]); s.stroke(Array.from({ length: 18 }, (_, i) => { const t = i / 17; return { p: [8 + (r - 8) * t, Math.sin(t * r * 0.05 + f * 2) * 1.4, 12] as P3, w: w * (1.4 + 0.9 * noise(t * r * 0.12 + 9, f + 5, 3)) }; }), (t, e) => (e > 0.8 ? HOLY[4] : e > 0.6 ? HOLY[3] : e > 0.4 ? HOLY[1] + G : rand(Math.floor(t * r * 0.25), f) < 0.3 ? HOLY[2] + G : HOLY[0] + G)); for (let i = 0; i < r / 13; i++) { const x = 10 + i * 13 + 6 * rand(i, f), l = 3 + 7 * rand(i, f, 2); s.stroke([{ p: [x, 0, 11], w: 2.2 }, { p: [x, 0, 11 - l], w: 1.2 }], (t) => (t < 0.5 ? HOLY[2] : HOLY[3])); } } }),
   bell: D({ n: 8, fps: 13, turn: 1, reach: (r) => r + 8, up: 40, ground: STRIKES.toll.ground! , air: (s, f, r, q) => { if (f < 5) STRIKES.toll.air!(s, f, r * (0.55 + f * 0.11), q); } }),

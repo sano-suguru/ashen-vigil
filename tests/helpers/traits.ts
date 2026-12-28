@@ -125,6 +125,17 @@ export const PROOFS: Record<string, () => boolean> = {
   exchange() { const g = gear('exchange'); light(g); const a = g.allies[0]; a.hp = 1; g.hero.hp = 45; run(g, 27, { flask: true }); return a.hp > 1 && g.hero.hp > 45; },
   mourner() { const g = gear('mourner'), f = light(g); run(g, 1); foeStrike(g, f, circle(f.x, f.y, 30), 30, 'cut'); run(g, 2); return f.root > 0 && !g.allies.length; },
   brand() { const g = gear('brand'); learn(g, 'smite'); const f = target(g, 100); run(g, 29, i => ({ skills: i ? 0 : 1 })); if (!g.buffed('kindled')) return false; blow(g, f); return g.patches.some(p => p.kind === 'fire'); },
-  martyr() { const g = gear('martyr'); learn(g, 'smite'); const P = g.params[0]!; if (!bloodCost(g, SKILLS.smite, P)) return false; const f = target(g, 100); g.hero.spirit = 0; run(g, 26, { skills: 1 }); return f.hp < f.max && g.hero.hp < g.stats.hp && g.takeFx().some(q => q.k === 'ray'); },
+  martyr() {
+    const g = gear('martyr');
+    learn(g, 'smite');
+    if (!bloodCost(g, SKILLS.smite, g.params[0]!)) return false;
+    const f = target(g, 100); g.hero.spirit = 0;
+    run(g, 26, { skills: 1 });
+    const hp = f.hp, first = g.takeFx();
+    if (hp >= f.max || g.hero.hp >= g.stats.hp || !first.some(q => q.k === 'clot') || first.some(q => q.k === 'ray')) return false;
+    // 主人公が横へ動く猶予を置いて、同じ敵を戻りの刃が切る。
+    run(g, 18);
+    return f.hp < hp && g.takeFx().filter(q => q.k === 'ray' && q.text === 'martyr').length === 1;
+  },
   bellrope() { const g = gear('bellrope'); learn(g, 'nova'); beginCast(g, SKILLS.nova, g.params[0]!); g.hero.cds.nova = 4; g.hero.x += 62; wornTick(g, 0.1); g.hero.x -= 62; wornTick(g, 0.1); return g.hero.cds.nova === 2; },
 };

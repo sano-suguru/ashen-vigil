@@ -53,3 +53,12 @@ test('飛ぶ物・残る物・印は、どのコマにも絵がある', () => {
   const bad = all.flatMap(([id, make]) => Array.from({ length: 8 }, (_, f) => f).filter((f) => !make(f)).map((f) => `${id} ${f}`));
   expect(bad).toEqual([]);
 });
+
+test('戻る血の刃。短くても、縦に戻っても、血が集まってから手元へ着くまでの姿が残る', () => {
+  expect(blank('雫', STRIKES['clot:martyr'], 12)).toEqual([]);
+  const s = STRIKES['ray:martyr'], bad: string[] = [];
+  for (const r of [8, 14, 32, 80, 145, 320, 540]) {
+    for (let i = 0; i < s.turn; i += r > 160 ? s.turn / 8 : 1) bad.push(...blank(`${r}/${i}`, s, r, i * Math.PI * 2 / s.turn));
+  }
+  expect(bad).toEqual([]);
+});

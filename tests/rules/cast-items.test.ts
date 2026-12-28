@@ -2,6 +2,8 @@ import { expect, test, vi } from 'vitest';
 import { arena, foe, learn, run, wear } from '../helpers/game';
 import { affects, beginCast, canSet, wornTick } from '../../src/game/accessories';
 import { hitFoe, hurtHero } from '../../src/game/combat';
+import { payment } from '../../src/game/hero';
+import { SOLID } from '../../src/world/zone';
 import { setSkill } from '../../src/game/learn';
 import { WEAPONS } from '../../src/game/weapons';
 import { SKILLS, SKILL_IDS } from '../../src/game/skills';
@@ -176,4 +178,57 @@ test.each([[], ['fan'], ['stake']].map(virtues => ({ virtues })))('十字撃ち�
   run(g, 48, t => ({ ax: f.x, ay: f.y, skills: t ? 0 : 1 }));
   expect(g.hero.cds['v.cross']).toBeGreaterThan(1);
   expect(f.hp).toBeLessThan(1000);
+});
+
+test('血の代償は最初の手に一度だけ。別の技も次の八秒間は気力で出せる', () => {
+  const g = arena(), h = g.hero;
+  wear(g, 'bow');
+  wear(g, 'charm', 'amulet', { virtues: ['martyr'] });
+  learn(g, 'volley', 0); learn(g, 'longshot', 1);
+  h.hp = g.stats.hp; h.spirit = g.stats.spirit;
+  const before = h.spirit;
+  expect(payment(g, 0)).toBe('blood');
+  expect(payment(g, 1)).toBe('blood');
+  run(g, 1, { skills: 1 });
+  const after = h.hp;
+  expect(after).toBeLessThan(g.stats.hp);
+  expect(h.spirit).toBe(before);
+  expect(payment(g, 1)).toBe('');
+  run(g, 75);
+  run(g, 1, { skills: 2 });
+  expect(h.act?.skill).toBe('longshot');
+  expect(h.hp).toBeGreaterThanOrEqual(after);
+  expect(h.spirit).toBeLessThan(before);
+  run(g, 400);
+  expect(payment(g, 0)).toBe('');
+  run(g, 6);
+  expect(payment(g, 0)).toBe('blood');
+  h.hp = g.stats.hp * 0.699;
+  expect(payment(g, 0)).toBe('');
+});
+
+test('戻る血の刃は最初に当たった場所から走る。横に動いて列を選べるが、石壁の向こうへは届かない', () => {
+  for (const mode of ['stay', 'move', 'wall']) {
+    const g = arena(), h = g.hero, z = g.zone;
+    wear(g, 'bow');
+    wear(g, 'charm', 'amulet', { virtues: ['martyr'] });
+    learn(g, 'longshot');
+    h.hp = g.stats.hp;
+    const target = (x: number, y: number) => foe(g, 'zombie', x, y, { still: true, hp: 700 });
+    const far = target(140, 0), center = target(64, 0), side = target(64, 50);
+    const { firstHit } = beginCast(g, SKILLS.longshot, g.params[0]!);
+    hitFoe(g, far, { dmg: 10, type: 'pierce', skill: 'longshot', firstHit }, h.x, h.y);
+    expect(firstHit?.blood).toBe(0);
+    far.y -= 65;
+    if (mode === 'wall') for (let i = -96; i <= 96; i += 4) z.nav[z.cellOf(h.x + 96, h.y + i)] = SOLID;
+    run(g, 16);
+    expect(g.takeFx().filter(e => e.k === 'ray')).toHaveLength(0);
+    if (mode !== 'stay') h.y += 91;
+    run(g, 16);
+    expect(center.hp < 700, mode).toBe(mode === 'stay');
+    expect(side.hp < 700, mode).toBe(mode === 'move');
+    const rays = g.takeFx().filter(e => e.k === 'ray');
+    expect(rays).toHaveLength(1);
+    if (mode === 'wall') expect(rays[0].r).toBeLessThan(62);
+  }
 });

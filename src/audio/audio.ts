@@ -56,7 +56,7 @@ export type SfxName =
   | 'windlass' | 'clawbar' | 'well_hook' | 'pan_drop' | 'lamp_wick' | 'current' | 'arc_flash' | 'eel_snap' | 'swarm' | 'millstone'
   | 'mirror_crack' | 'lid' | 'coin_edge'
   | 'pendulum' | 'verdict' | 'bell_fall' | 'tempered'
-  | 'coopers_hoop' | 'quench' | 'quench_vat' | 'bow_wave' | 'backwash' | 'bellows' | 'filter' | 'sucker' | 'blood_pull'
+  | 'coopers_hoop' | 'quench' | 'quench_vat' | 'bow_wave' | 'backwash' | 'bellows' | 'filter' | 'sucker' | 'blood_pull' | 'blood_clot' | 'blood_edge'
   | 'seal_stamp' | 'ruling' | 'spill' | 'sip' | 'brass_bowl' | 'snuff' | 'falling_glass'
   | 'relic_drop'
   | 'string_snap'
@@ -1045,6 +1045,23 @@ export class AudioEngine {
         this.noise(v,{type:'bandpass',f0:1610*r,f1:785*r,q:1.96,dur:0.065,attack:0.003,gain:0.42});
         this.tone(v, { type: 'triangle', f0: 190 * r, f1: 120 * r, dur: 0.14, gain: 0.45, attack: 0.002 });
         this.noise(v, { start: 0.02, dur: 0.22, type: 'bandpass', f0: 2400 * r, f1: 900 * r, q: 2.2, gain: 0.3, attack: 0.04 });
+        break;
+      }
+      case 'blood_clot': {
+        // 着弾の裏で一度脈打ち、空気を吸い込む。返る刃の直前だけ音を切って間を置く。
+        const v = this.voice(bus, o, rv(0.09), lp);
+        this.tone(v, { type: 'sine', start: 0.061, f0: 164*r, f1: 63*r, dur: 0.136, gain: 0.41, attack: 0.014 });
+        this.noise(v, { type: 'lowpass', start: 0.041, f0: 851*r, f1: 280*r, q: 1.8, dur: 0.11, gain: 0.43, attack: 0.011 });
+        this.noise(v, { type: 'bandpass', start: 0.073, f0: 433*r, f1: 2275*r, q: 2.2, dur: 0.251, gain: 0.44, attack: 0.177 });
+        break;
+      }
+      case 'blood_edge': {
+        // 引き絞る水滴が切れて、刃の擦れる音が手元に戻る。鐘の光線と同じ余韻にしない。
+        const v = this.voice(bus, o, rv(0.095), lp);
+        this.noise(v, { type: 'bandpass', f0: 447*r, f1: 1250*r, q: 2.7, dur: 0.079, gain: 0.46, attack: 0.019 });
+        this.tone(v, { type: 'sine', f0: 281*r, f1: 98*r, dur: 0.096, gain: 0.16, attack: 0.006 });
+        this.noise(v, { type: 'bandpass', start: 0.021, f0: 3000*r, f1: 4930*r, f2: 921*r, q: 1.58, dur: 0.142, gain: 0.51, attack: 0.023 });
+        this.clang(v, 0.052, 1417*r, 0.135, 0.096);
         break;
       }
       case 'sliding_cut': {

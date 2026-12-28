@@ -237,6 +237,8 @@ export class Cues {
       }
       if (e.k === 'dash' && e.art === 'lunge') { this.play('running', ['sliding_cut', 0.75, 0.11], now, o); continue; }
       if (e.k === 'cone' && e.art === 'bash') { this.play('drive', ['shield_drive', 0.76, 0.26], now, o); continue; }
+      if (e.k === 'clot' && e.text === 'martyr') { this.play('clot', ['blood_clot', 0.61, 0.4], now, o); continue; }
+      if (e.k === 'ray' && e.text === 'martyr') { this.play('returnBlade', ['blood_edge', 0.68, 0.14], now, o); continue; }
       if (e.k === 'heal' && e.text === 'leech') { this.play('leech', ['pulse_draw', 0.44, 0.6], now, o); continue; }
       if (e.k === 'thud' && e.text === 'giant') { this.play('heel', ['heave', 0.36, 0.38], now, o); continue; }
       if (e.k === 'swingstart' || e.k === 'swing') {

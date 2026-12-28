@@ -95,3 +95,10 @@ it('柱が折れて地形の型が変わる直前の材質で、破片と音が�
     expect(g.smash(circle(x,y-86,2))).toBe(0);
   }
 });
+
+it('払った血が集まる音から、刃が戻る音へ。通常の光線で鳴る鐘とは別に聞こえる', () => {
+  const cue = hear(), p = { x: 0, y: 0, text: 'martyr' };
+  expect(cue([{ ...p, k: 'clot' }], 1)).toEqual(['blood_clot']);
+  expect(cue([{ ...p, k: 'ray' }], 1.38)).toEqual(['blood_edge']);
+  expect(cue([{ k: 'ray', x: 0, y: 0 }], 2)).not.toContain('blood_edge');
+});

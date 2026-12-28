@@ -25,7 +25,7 @@ export const canSet = (s: Skill) => offensive(s) && !['flurry', 'firewalk', 'sha
 export const canSurround = (s: Skill) => offensive(s) && s.tags.includes('dir') && !['bones', 'rope', 'flurry'].includes(s.id);
 
 export function bloodCost(g: Game, s: Skill, P: Params): number {
-  return on(g, 'martyr') && !g.buffed('tally') && offensive(s) && P.cost > 0 && g.hero.hp >= g.stats.hp * 0.7
+  return on(g, 'martyr') && !(g.hero.cds['v.martyr'] > 0) && !g.buffed('tally') && offensive(s) && P.cost > 0 && g.hero.hp >= g.stats.hp * 0.7
     ? Math.min(0.1, 0.018 + P.cost * 0.002) : 0;
 }
 
@@ -44,7 +44,7 @@ export function castParams(g: Game, s: Skill, base: Params): Params & { power: n
     P.ring = 3;
     P.dmg *= 0.6 * count / (spread ? shower(P) : 1);
   }
-  if (blood || on(g, 'brand')) P.firstHit = { ember: on(g, 'brand'), blood: blood ? g.stats.wpn : 0 };
+  if (blood || on(g, 'brand')) P.firstHit = { ember: on(g, 'brand'), blood: blood ? g.stats.wpn * 2 + g.stats.hp * blood : 0 };
   return P;
 }
 
@@ -53,6 +53,8 @@ export function beginCast(g: Game, s: Skill, base: Params): Params {
   // 日暮れ前に置いた罠や起こした兵が、寄せの最中に初めて当たることがある。
   if (g.zone === g.homeZone) P.supply = { spent: false };
   if (P.f.has('fork')) P.splitSpots = new Set();
+  // 代償は支払った時に数える。空振りや、手元から離れた古い罠が次に払う時を決めない。
+  if (P.firstHit?.blood) h.cds['v.martyr'] = 8;
   if (offensive(s)) {
     if (P.echo > base.echo) h.cds['v.echo'] = 1.6;
     if (P.ring > base.ring) h.cds['v.cross'] = 2.5;
@@ -80,6 +82,26 @@ function drawBlood(g: Game, n: number, source: 'stitch' | 'bite'): void {
   if (h.hp > before) g.fx({ k: 'heal', x: h.x, y: h.y, text: 'leech', n: h.hp - before });
 }
 
+// 手前の敵に当てて身をかわす、奥に刺してから列を変える。死んだ相手も刺し跡は動かない。
+function returnBlade(g: Game, { x, y }: { x: number; y: number }, paid: number): void {
+  g.fx({ k: 'clot', text: 'martyr', x, y, r: 12 });
+  g.after(0.38, () => {
+    const h = g.hero;
+    if (h.dead) return;
+    const dx = h.x - x, dy = h.y - y, a = Math.atan2(dy, dx);
+    // 罠を残して先へ進むこともある。画面外の壁や閉ざした門の先まで線を延ばさない。
+    const limit = Math.min(540, hypot(dx, dy)), ca = Math.cos(a), sa = Math.sin(a);
+    let d = 0;
+    while (d < limit) {
+      const next = Math.min(limit, d + 4);
+      if (g.zone.blocksShot(x + next * ca, y + next * sa)) break;
+      d = next;
+    }
+    strike(g, line(x, y, a, d, 13), { type: 'cut', dmg: paid * 1.07, far: true, bleed: paid * 0.18, poise: 15 });
+    g.fx({ k: 'ray', text: 'martyr', x, y, r: d, a, type: 'cut' });
+  });
+}
+
 export function wornStrike(g: Game, f: Foe, hit: Hit): void {
   const h = g.hero, w = g.works, wp = g.stats.wpn, first = hit.firstHit;
   // 鐘や沼が初めて触れた時も同じ。技を空振りした後、別の技に代金や火を移さない。
@@ -91,12 +113,7 @@ export function wornStrike(g: Game, f: Foe, hit: Hit): void {
   if (first?.blood) {
     const paid = first.blood;
     first.blood = 0;
-    const a = Math.atan2(h.y - f.y, h.x - f.x), d = hypot(h.x - f.x, h.y - f.y);
-    const s = line(f.x, f.y, a, d, 13);
-    g.after(0.09, () => {
-      strike(g, s, { type: 'cut', dmg: paid * 1.07, far: true, bleed: paid * 0.18, poise: 15 });
-      g.fx({ k: 'ray', x: s.x, y: s.y, r: d, a, type: 'cut' });
-    });
+    returnBlade(g, hit.impact ?? f, paid);
   }
   if (hit.far || hit.quiet) return;
   if (on(g, 'switch') && hit.basic) {
