@@ -93,6 +93,8 @@ export interface Act {
   lungeT: number;
   /** 追撃で既に踏み込める距離を確かめた一歩。 */
   pursuit?: boolean;
+  /** 切り倒しで、最初の弧を振り抜いた先まで腰を返す。 */
+  felling?: boolean;
   skill?: string;
   slot?: number;
   fire?: () => void;

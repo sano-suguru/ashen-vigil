@@ -164,17 +164,8 @@ export function pushed(g: Game, f: Foe, x: number, y: number, dt: number): void 
   g.fx({ k: 'slam', art: 'stake', x: f.x, y: f.y, r: 30, a: f.hitDir, type: 'blunt' });
 }
 
-export function aftermath(g: Game, i: number, dir: number, count: number, base: number, reach: number): void {
+export function aftermath(g: Game, i: number, dir: number, base: number, reach: number): void {
   const h = g.hero, { x, y } = h, c = Math.cos(dir), s = Math.sin(dir), w = g.works;
-  if (i === 1 && g.flag('v.scissor')) {
-    strike(g, arc(x, y, dir + Math.PI, 43, 2.6), { type: 'blunt', dmg: base * 0.8, push: 220, poise: 35, far: true });
-    g.fx({ k: 'cone', art: 'bash', x, y, a: dir + Math.PI, r: 43, type: 'blunt' });
-  }
-  if (count >= 2 && g.flag('v.hew')) g.after(0.2, () => {
-    if (h.dead > 0) return;
-    strike(g, arc(x, y, dir + Math.PI, 65, 3.6), { type: 'cut', dmg: base * 0.65, push: 150, poise: 20, far: true });
-    g.fx({ k: 'whirl', x, y, a: dir + Math.PI, r: 64, type: 'cut' });
-  });
   if (g.flag('v.trail')) {
     if (g.buffed('emberTrail')) {
       const n = Math.min(7, Math.ceil(hypot(x - w.coalX, y - w.coalY) / 26));

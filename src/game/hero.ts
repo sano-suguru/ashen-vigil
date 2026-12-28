@@ -5,7 +5,7 @@ import { relicCast } from './relics';
 // 主人公：能力の計算、入力から動作まで。操作の決まり（回避は次の更新で出る・先行入力・押し続け）はここに集める。
 import type { Game } from './game';
 import type { Act, Hero, Intent, Stats, StatKey, Wound, Family, Power } from './types';
-import { handling } from './handling';
+import { handling, shears } from './handling';
 import { WEAPONS } from './weapons';
 import { SKILLS, baseParams, hitOf, type Cast, type Params, type Skill, type Tag } from './skills';
 import { UNIQUES } from './uniques';
@@ -267,10 +267,11 @@ function startSwing(g: Game): void {
   const h = g.hero, fam = g.family(), i = h.comboT > 0 ? h.combo % 3 : 0;
   const s = handling(fam, g.gear.weapon).swings[i];
   if (!i) delete h.parting;
+  const pose = i === 1 && fam === 'sword' && g.flag('v.scissor') ? shears(s.pose) : s.pose;
   const pursuit = pursuitStep(g, s);
   const lunge = pursuit ? pursuit / s.wind : i === 1 && g.flag('v.butt') ? 0 : s.lunge;
   if (pursuit) h.buffs.pursuit = 0;
-  h.act = act({ kind: 'attack', dur: s.end, hitAt: s.wind, freeAt: s.wind + s.next, dir: h.aim, pose: s.pose, step: i, lunge, lungeT: s.wind, pursuit: !!pursuit, ...(HEAVY.has(fam) ? { armor: true } : {}), fire: () => swing(g, s, i) });
+  h.act = act({ kind: 'attack', dur: s.end, hitAt: s.wind, freeAt: s.wind + s.next, dir: h.aim, pose, step: i, lunge, lungeT: s.wind, pursuit: !!pursuit, ...(HEAVY.has(fam) ? { armor: true } : {}), fire: () => swing(g, s, i) });
   h.combo = (i + 1) % 3; h.comboT = s.end + 0.5;
   g.fx({ k: 'swingstart', art: s.pose, x: h.x, y: h.y, a: h.aim, n: i, type: fam });
 }

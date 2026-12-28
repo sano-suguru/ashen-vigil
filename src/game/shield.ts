@@ -1,6 +1,14 @@
 import type { Game } from './game';
-import { heroFacing as shieldFacing } from './handling';
-export { shieldFacing };
+import type { Hero } from './types';
+import { guardTurn, heroFacing, strokeStep } from './handling';
+
+export function shieldFacing(h: Hero): number {
+  const a = h.act;
+  if (a && (a.pose === 'rearGuard' || a.pose === 'rearHigh')) {
+    return a.dir + guardTurn(strokeStep(a));
+  }
+  return heroFacing(h);
+}
 
 /** 盾の軽減と、ほかの武器でも身に着けられる「盾の衝撃」で正面の角度をそろえる。 */
 export function inFront(g: Game, incoming: number): boolean {

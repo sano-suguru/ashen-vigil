@@ -263,6 +263,9 @@ export class Cues {
       if (e.k === 'ray' && e.text === 'martyr') { this.play('returnBlade', ['blood_edge', 0.68, 0.14], now, o); continue; }
       if (e.k === 'heal' && e.text === 'leech') { this.play('leech', ['pulse_draw', 0.44, 0.6], now, o); continue; }
       if (e.k === 'thud' && e.text === 'giant') { this.play('heel', ['heave', 0.36, 0.38], now, o); continue; }
+      if (e.art === 'backShield') { this.play('rim', ['shield_drive', 0.53, 0.15], now, o); continue; }
+      if (e.art === 'backEdge') { this.play('edge', ['swing', 0.43, 0.15], now, o); continue; }
+      if (e.art === 'fellRight' || e.art === 'fellLeft') { this.play('hewing', ['two_hand', 0.51, 0.14], now, o); continue; }
       if (e.k === 'swingstart' || e.k === 'swing') {
         const start = e.k === 'swingstart', last = e.n === 2;
         // 引き始めと手を離す時を分ける。回避で取り消したのに矢の音が鳴らないようにする。

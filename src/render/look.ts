@@ -1,7 +1,8 @@
 // 規則の中の動作（Act・Foe の pose）から、描く姿を選ぶ。規則は姿の枚数を知らない。
 import { TECHNIQUES, techniqueFrame } from '../art/stack/techniques';
 import { strideFrame } from '../game/gait';
-import { heroFacing, strokeStep } from '../game/handling';
+import { BACKSWING } from '../art/stack/backswing';
+import { heroFacing, strokeStep, fellStep } from '../game/handling';
 import { STROKES } from '../art/stack/strokes';
 import { bonesFigure, bossFigure, bossFrames, heroFigure, residentFigure, shadeFigureOf, undeadFigure, undeadFrames, viewStep, warriorFigure, worldStep } from '../art/figures';
 import { EMERGE_KINDS, EMERGE_ENDS, type Job, type ResidentLook, type Sprite, type UndeadKind, type UndeadVariant } from '../art/kinds';
@@ -67,7 +68,11 @@ export function heroShown(g: Game, cam: number, time: number): Sprite {
         pose = (a.pose in POSE_N ? a.pose : 'attack') as Pose;
         f = pose === 'dodge' ? (a.fired ? 1 : 0) : pose === 'block' ? 0 : swung;
         if (pose in TECHNIQUES) f = techniqueFrame(a);
-        if (pose in STROKES) f = strokeStep(a);
+        if (pose in STROKES || pose in BACKSWING) f = strokeStep(a);
+        if (a.felling && fellStep(a) >= 0) {
+          pose = a.step === 1 ? 'fellRight' : 'fellLeft';
+          f = fellStep(a);
+        }
     }
   } else if (h.buffs.block > 0) { pose = 'block'; f = 0; } else if (h.hurtT > 0.12) { pose = 'hurt'; f = 0; }
   return warriorFigure(g.origin, viewStep(worldStep(dir), cam), pose, f, gearOf(g));

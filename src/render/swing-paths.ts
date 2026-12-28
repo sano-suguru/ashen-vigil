@@ -65,7 +65,37 @@ const bow = (tilt: number, len: number, bend: number): Strike => ({
 const [inside,outside] = arcs([[1.52,-1.52,-0.18,0,2],[-1.61,1.61,-0.15,0,0]], { w: 8 });
 const [bit,backbit,beard] = arcs([[1.1,-1.02,0.19,0,3],[0.91,-0.82,-0.13,0,-1],[-1.55,1.6,0.28,0,1]],{ w: 11, heavy: true });
 
-export const TRAILS: Record<StrokePose | 'backbit', Strike> = {
+// 振り返る軸足から刃までが一度につながるのは命中の瞬間だけ。背後の予兆を覆わない。
+const aftercut = (side: number): Strike => ({
+  n: 5, fps: 29, turn: 32, reach: r => r + 7, up: 39, ahead: 10,
+  air(s, f, r) {
+    const head = [0.56,0.79,0.96,1,1][f], tail = [0.06,0.31,0.55,0.77,0.91][f];
+    const path = { a0: side*1.78, a1: -side*1.78, head, tail, z: 14, ky: side*0.17, glow: 0 };
+    slash(s, { ...path, r, w: 6.5-f*0.63, keep: 1-f*0.09, ramp: [STEEL[0],0x95a7bd,STEEL[3],STEEL[4]] });
+    if (f < 3) {
+      slash(s, { ...path, r: r*0.82, w: 3, tail: tail+0.17, keep: 0.71, ramp: [STEEL[2],STEEL[3],STEEL[4],STEEL[4]] });
+      const a = side * (1.78 - 3.56*head);
+      const p = (d: number): P3 => [Math.cos(a)*d,Math.sin(a)*d,14 + side*0.17*Math.sin(a)*d];
+      s.stroke([{ p:p(21 + 6*f),w:1 }, { p:p(r*0.69),w:4.5-f }, { p:p(r),w:1 }], STEEL[2]);
+    }
+  },
+});
+
+export const TRAILS: Record<StrokePose | 'backbit' | 'backShield' | 'backEdge' | 'fellRight' | 'fellLeft', Strike> = {
+  fellLeft: aftercut(1), fellRight: aftercut(-1),
+  backEdge: arcs([[-1.31,1.3,-0.23,0,0]], { w: 6 })[0],
+  backShield: {
+    n: 4, fps: 24, turn: 32, up: 28, reach: r => r + 8,
+    air(s, f, r) {
+      const x = [0.56,0.8,0.97,1][f]*r, y = 7 + 2*f;
+      const k = f === 0 ? STEEL[2] : f === 1 ? 0xffe6ab : STONE[1];
+      for (const sign of [-1,1]) {
+        const v = sign*y;
+        s.stroke([{ p:[x-9,1.35*v,19], w:1 }, { p:[x,v,16], w:3.3-f*0.72 }, { p:[x-4,0.63*v,10], w:1 }], k);
+      }
+      if (f > 0) spray(s, 6, [x-3,0,8], 0, 1.59, 10, 6, f / 4, STONE, 2);
+    },
+  },
   inside, outside, fence: point('sword'), splitter: hew(false),
   press: {
     n: 4, fps: 22, turn: 16, reach: r => r+8, up: 35, ahead: 13,

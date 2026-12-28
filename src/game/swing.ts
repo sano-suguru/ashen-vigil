@@ -2,6 +2,7 @@
 import { basicType } from './gear';
 import type { Game } from './game';
 import type { Foe, Hit } from './types';
+import { HEW_TIME } from './handling';
 import { WEAPONS, type Swing } from './weapons';
 import { arc, circle, line, strike } from './combat';
 import { temperOf, virtueHit, virtueSwing } from './virtues';
@@ -11,20 +12,43 @@ import { turnMill } from './mill';
 import { fireWeapon } from './ballistics';
 import { hypot } from '../core/math';
 
-function sweep(g: Game, s: Swing, hit: Hit, i: number, a: number, reach: number): number {
-  const h = g.hero;
-  const seen = s.pose === 'bit' ? new Set<number>() : undefined;
-  const got = strike(g, arc(h.x, h.y, a, reach, s.w), hit, { seen }).length;
-  if (seen) {
-    const x = h.x, y = h.y, weapon = g.gear.weapon;
-    // 振り抜いた刃が背後に回る。近すぎて両方の弧に重なる一体には一度だけ。
-    g.after(0.12, () => {
-      if (h.dead > 0 || weapon !== g.gear.weapon || h.act?.kind === 'dodge' || h.act?.kind === 'stagger') return;
-      strike(g, arc(x, y, a + Math.PI, reach * 0.87, 1.66), { ...hit, dmg: hit.dmg * 0.73 }, { seen });
-      g.fx({ k: 'swing', art: 'backbit', x, y, text: hit.far ? 'ghost' : temperOf(g), a: a + Math.PI, r: reach * 0.87, n: i, type: g.family() });
-    });
+// 正面の刃と後ろの盾が同じ一体に重なっても、一振りで二体分の傷を入れない。
+function takeBack(g: Game, s: Swing, hit: Hit, i: number, dir: number, reach: number, front: Foe[]) {
+  const h = g.hero, a = h.act, weapon = g.gear.weapon;
+  const shears = i === 1 && hit.basic && g.flag('v.scissor');
+  const hew = hit.basic && g.flag('v.hew') && front.filter(f => f.immune <= 0).length >= 2;
+  if (!shears && !hew && s.pose !== 'bit') return;
+  const seen = new Set(front.map(f => f.id)), back = dir + Math.PI;
+  if (shears) {
+    const blade = s.pose === 'press', type = blade ? 'cut' : 'blunt';
+    const caught = strike(g, arc(h.x, h.y, back, 43, 2.6),
+      { type, dmg: hit.dmg * 0.8, push: blade ? 98 : 220, poise: blade ? 15 : 35, far: true }, { seen });
+    g.fx({ k: 'swing', art: blade ? 'backEdge' : 'backShield', x: h.x, y: h.y, a: back, r: 43, type: 'sword', n: i });
+    if (caught.length) h.stop = Math.max(h.stop, 2);
+    return;
   }
-  return got;
+
+  // 両刃斧の返しがある時は弧を広げる。別の振りを重ねて同じ相手に二度は当てない。
+  const bit = s.pose === 'bit', wheel = s.pose === 'wheel';
+  const r = hew ? (bit || wheel ? 78 : 65) : reach * 0.87;
+  const returning: Hit = bit ? { ...hit, dmg: hit.dmg * 0.73 } :
+    { type: 'cut', dmg: hit.dmg * 0.65, push: 150, poise: 20, far: true };
+  const returnCut = () => {
+    if (h.dead > 0 || weapon !== g.gear.weapon) return;
+    const caught = strike(g, arc(h.x, h.y, back, r, hew ? 3.6 : 1.66), returning, { seen });
+    const art = !hew ? 'backbit' : i === 1 || wheel ? 'fellRight' : 'fellLeft';
+    g.fx({ k: 'swing', art, x: h.x, y: h.y, text: hit.far ? 'ghost' : temperOf(g), a: back, r, n: i, type: 'great' });
+    if (caught.length && !hit.far) h.stop = Math.max(h.stop, 2);
+  };
+  if (hit.far) { g.after(0.12, returnCut); return; }
+  if (a?.kind !== 'attack') return;
+  // 回避・武器交換・よろめきで振りを断てる。速度を上げても命中と刃の位置が離れない。
+  if (!bit && !wheel) a.felling = true;
+  a.tick = (_, t) => {
+    if (t - a.hitAt + 1e-6 < (bit || wheel ? 0.12 : HEW_TIME)) return;
+    delete a.tick;
+    returnCut();
+  };
 }
 
 // 三叉の穂は手前には引かず、左右から次の一突きの幅に集める。大物は動かない。
@@ -53,16 +77,15 @@ export function swing(g: Game, s: Swing, i: number, shade?: number): void {
   if (shade === undefined && g.zone === g.homeZone) hit.supply = { spent: false };
   if (shade === undefined) virtueHit(g, hit, last); else { hit.far = true; delete hit.basic; }
   if (shade === undefined) reach = readyBlow(g, i, dir, reach, hit);
-  let got = 0, dx = h.x, dy = h.y;
+  let front: Foe[] = [], dx = h.x, dy = h.y;
   const a = dir + (s.bias ?? 0);
   if (s.pose === 'pick' || s.pose === 'longdraw') hit.bypass = true;
   if (s.pose === 'lift') hit.drive = dir;
   if (s.shape === 'arc') {
-    got = sweep(g, s, hit, i, a, reach);
+    front = strike(g, arc(h.x, h.y, a, reach, s.w), hit);
   } else if (s.shape === 'line') {
-    const foes = strike(g, line(h.x, h.y, a, reach, s.w), hit, { max: s.pose === 'pick' ? 1 : undefined });
-    got = foes.length;
-    if (s.pose === 'prongs' && shade === undefined) align(g, foes, a);
+    front = strike(g, line(h.x, h.y, a, reach, s.w), hit, { max: s.pose === 'pick' ? 1 : undefined });
+    if (s.pose === 'prongs' && shade === undefined) align(g, front, a);
   } else if (s.shape === 'circle') {
     const distance = hypot(g.lastIntent.ax - h.x, g.lastIntent.ay - h.y);
     const point = s.pose === 'beacon'
@@ -70,16 +93,17 @@ export function swing(g: Game, s: Swing, i: number, shade?: number): void {
       : { x: h.x + Math.cos(a) * s.w, y: h.y + Math.sin(a) * s.w };
     dx = point.x; dy = point.y;
     if (s.pose === 'starfall' || s.pose === 'beacon') hit.scatter = point;
-    got = strike(g, circle(dx, dy, reach), hit, { from: h }).length;
+    front = strike(g, circle(dx, dy, reach), hit, { from: h });
   } else {
     if (shade === undefined && weapon?.unique === 'winter') g.relics.keeps.sting(g, hit);
     fireWeapon(g, i, dir, hit, s.reach, s.n ?? 1, s.w, s.pose);
   }
-  if (got && shade === undefined) h.stop = Math.max(h.stop, Math.min(4, s.stop)); // 自分も一瞬止まり、当たった重さが手に返る
+  if (front.length && shade === undefined) h.stop = Math.max(h.stop, Math.min(4, s.stop)); // 自分も一瞬止まり、当たった重さが手に返る
   g.fx({ k: 'swing', x: dx, y: dy, a, r: reach, n: i, type: fam, art: s.pose, text: shade === undefined ? temperOf(g) : 'ghost' });
+  if (fam === 'sword' || fam === 'great') takeBack(g, s, hit, i, dir, reach, front);
   if (shade !== undefined) return;
   if (g.relics.walls.length && g.flag('latch')) swingDoor(g, dir);
-  aftermath(g, i, dir, got, base, reach);
+  aftermath(g, i, dir, base, reach);
   virtueSwing(g, last, dir, base, reach, () => { if (h.dead <= 0 && weapon === g.gear.weapon) swing(g, s, i, dir); }, hit.supply);
   if (last && g.flag('houndstrike')) g.relics.keeps.send(g, dir, base);
   if (last && weapon?.unique === 'winter') g.relics.keeps.hive(g, dir);

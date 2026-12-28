@@ -2,6 +2,7 @@
 // 得物を替えても誰かが分かるように、出自の輪郭（頭と肩と裾）は武器にも鎧にも隠さず、鎧と兜の種類はその上へ足す。
 import { STEP_DISTANCE, STRIDE_FRAMES } from '../../game/gait';
 import { TECHNIQUES, technique, handFree, type Technique } from './techniques';
+import { BACKSWING, backswing, type Backswing } from './backswing';
 import { STROKES, stroke, type StrokePose } from './strokes';
 import { Model, Part, add, hsh, laid, lerp3, type Mat, type Ramp, type V3 } from './kit';
 import { ARM_MATS, ARMS, S, arm, cross, dot, mul, norm, shield, stringOf } from './arms';
@@ -13,9 +14,9 @@ const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
 const PLATE = 32, LIT = 33, MAIN = 34, MAIN2 = 35, CAPE = 36, ACC = 37, SKIN = 38, HAIR = 39, LEATHER = 40, MAILM = 41, VOID = 42, EYE = 43, TRIM = 44, FUR = 45, FUR2 = 46, GLASS1 = 47, GLASS2 = 48, GLASS3 = 49, STRING = 50, LAMP = 51, ARMOR = 52, ARMOR_HI = 53, GLOVE = 54, BOOT = 55;
 
 export interface Gear { /** 武器の形（arms.ts の名）。 */ arm: string; fam: Family; tier: number; /** 頭と体の装備の種類と等級。 */ head: 'none' | 'helm' | 'hood'; headTier: number; body: 'none' | 'mail' | 'leather' | 'robe'; bodyTier: number; hands: number; feet: number; helm?: string; coat?: string; gloves?: string; boots?: string }
-export type Pose = Technique | StrokePose | 'idle' | 'walk' | 'back' | 'left' | 'right' | 'attack' | 'attack2' | 'attack3' | 'chop' | 'cast' | 'cast2' | 'shoot' | 'block' | 'dodge' | 'charge' | 'drink' | 'hurt' | 'down' | 'kneel';
+export type Pose = Technique | Backswing | StrokePose | 'idle' | 'walk' | 'back' | 'left' | 'right' | 'attack' | 'attack2' | 'attack3' | 'chop' | 'cast' | 'cast2' | 'shoot' | 'block' | 'dodge' | 'charge' | 'drink' | 'hurt' | 'down' | 'kneel';
 /** 姿ごとの枚数。打つ姿は 0 溜め・1 当たる瞬間・2 振り抜き・3 戻り。 */
-export const POSE_N: Readonly<Record<Pose, number>> = { ...STROKES, ...TECHNIQUES, idle: 2, walk: STRIDE_FRAMES, back: STRIDE_FRAMES, left: STRIDE_FRAMES, right: STRIDE_FRAMES, attack: 4, attack2: 4, attack3: 4, chop: 4, cast: 4, cast2: 4, shoot: 4, block: 1, dodge: 2, charge: 6, drink: 1, hurt: 1, down: 1, kneel: 1 };
+export const POSE_N: Readonly<Record<Pose, number>> = { ...STROKES, ...TECHNIQUES, ...BACKSWING, idle: 2, walk: STRIDE_FRAMES, back: STRIDE_FRAMES, left: STRIDE_FRAMES, right: STRIDE_FRAMES, attack: 4, attack2: 4, attack3: 4, chop: 4, cast: 4, cast2: 4, shoot: 4, block: 1, dodge: 2, charge: 6, drink: 1, hurt: 1, down: 1, kneel: 1 };
 
 export interface Rig { drop: number; lean: number; twist: number; footR: V3; footL: V3; handR: V3; handL: V3; dir: V3; edge: V3; face: V3; sway: number; pull: number }
 
@@ -65,12 +66,13 @@ export function rigOf(fam: Family, pose: Pose, f: number): Rig {
     case 'kneel': g.drop = 6; g.lean = 0.3; g.footR = [-3, -4, 0]; g.footL = [3, 3.4, 0]; g.handR = [-3.4, 6, 12]; g.dir = [0, 0.05, -1]; g.handL = [3.6, 4.6, 11]; break;
     default:
       if (pose in TECHNIQUES) technique(g, pose as Technique, f, fam);
+      else if (pose in BACKSWING) backswing(g, pose as Backswing, f);
       else if (pose in STROKES) stroke(g, pose as StrokePose, f);
   }
   const gripping = two && !handFree(pose) && (pose !== 'hurl' || f===5) && pose !== 'cast' && pose !== 'drink' && pose !== 'hurt' && pose !== 'cast2' && pose !== 'block';
   if (gripping) g.handL = add(g.handR, mul(norm(g.dir), fam === 'spear' ? 8.4 : fam === 'great' ? 4 : 4.2));
   if (two && (pose === 'cast2' || pose === 'kneel')) g.handL = add(g.handR, mul(norm(g.dir), 3.6));
-  if (pose in TECHNIQUES || pose in STROKES || pose === 'shoot' || pose === 'chop' || pose.startsWith('attack')) {
+  if (pose in TECHNIQUES || pose in BACKSWING || pose in STROKES || pose === 'shoot' || pose === 'chop' || pose.startsWith('attack')) {
     // 右手で弦を引くほど左肩を前へ出す。弓を構えたまま肩だけ逆を向かないようにする。
     if (fam === 'bow' && (pose === 'shoot' || pose in STROKES || g.pull || pose === 'longshot' || pose === 'volley' || pose === 'rain')) g.twist = Math.abs(g.twist);
     if (pose === 'vault') g.twist = -g.twist;

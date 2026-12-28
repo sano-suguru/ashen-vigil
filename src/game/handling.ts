@@ -4,6 +4,16 @@ import type { Act, Family, Hero, Item } from './types';
 import { WEAPONS, type Swing } from './weapons';
 
 // 武器の姿、防御の向き、次の一撃を同じ間隔で刻む。時刻は攻撃速度を掛けた動作中の秒数。
+export const HEW_TIME = 0.16;
+
+/** 剣を振り抜く二打目だけ盾を背に送る。もとから盾を押し出す型は剣が後ろに回る。 */
+export function shears(pose: string): string {
+  return pose === 'press' ? 'rearEdge' : pose === 'inside' ? 'rearHigh' : 'rearGuard';
+}
+
+/** 盾を脇に引いてから背へ送る。右手の刃を返す型では盾は前を向いたまま。 */
+export const guardTurn = (step: number) => step === 2 || step === 3 ? Math.PI : step === 1 || step === 4 ? -0.87 : 0;
+
 export const WHIRL_STEP = 0.15, FLURRY_STEP = 0.065;
 
 /** 通常攻撃で踏み込んでから振り切るまでの区切り。大回転では区切りごとに体も向き直る。 */
@@ -19,11 +29,21 @@ export function swingMarks(h: Hero): number {
   return h.comboT > 0 ? h.combo : 0;
 }
 
-/** 守る方向、光を見ているか、実際の戦装束の向きに一つの答えを使う。 */
+/** 切り倒しの二歩目。刃が真後ろへ回る三枚目と命中をそろえる。 */
+export function fellStep(a: Act): number {
+  const age = a.t - a.hitAt + 1e-6;
+  return age < 0.056 ? -1 : age < 0.107 ? 0 : age < HEW_TIME ? 1 : age < 0.205 ? 2 : age < 0.26 ? 3 : age < 0.31 ? 4 : 5;
+}
+
+/** 光を見ているかは戦装束の向きで決める。背後に盾を送る瞬間だけ盾と体の向きが分かれる。 */
 export function heroFacing(h: Hero): number {
   const a=h.act;
   if (!a) return h.heading;
   if (a.kind==='stagger') return a.dir+Math.PI;
+  if (a.felling) {
+    const f = fellStep(a);
+    if (f >= 0) return a.dir + (a.step === 1 ? 1 : -1) * [0.38, 1.43, 2.84, 3.95, 5.35, 6.15][f];
+  }
   if (a.pose==='spin' && a.fired) return a.dir+Math.min(Math.max(3,a.step+1),Math.max(0,a.t-a.hitAt)/WHIRL_STEP)*2*Math.PI;
   if (a.pose==='flurry' && a.fired) return h.aim;
   if (a.pose==='wheel') return a.dir-[-0.36,-0.16,0,1.36,3.05,4.86][strokeStep(a)];

@@ -1,10 +1,11 @@
 import { expect, test } from 'vitest';
-import { arena, learn, run, wear } from '../helpers/game';
+import { arena, foe, learn, run, wear } from '../helpers/game';
 import type { Family } from '../../src/game/types';
 import { Effects } from '../../src/render/effects';
 import { Sheet } from '../../src/render/cels';
-import { HANDS } from '../../src/game/handling';
-import { shieldFacing } from '../../src/game/shield';
+import { BACKSWING } from '../../src/art/stack/backswing';
+import { HANDS, fellStep, strokeStep } from '../../src/game/handling';
+import { facesShield, shieldFacing } from '../../src/game/shield';
 import { SKILLS } from '../../src/game/skills';
 import { Part } from '../../src/art/stack/kit';
 import { gearKey, POSE_N, rigOf, warrior, type Pose, type Rig } from '../../src/art/stack/warrior';
@@ -179,5 +180,78 @@ test('同じ等級で兜からフードに替えても、旅姿と装備画面�
   for (const r of [undefined, 2.1]) {
     const a = warrior('herbalist','idle',0,helm,r), b = warrior('herbalist','idle',0,hood,r);
     expect(a.mat.some((v,i) => b.mat[i] !== v)).toBe(true);
+  }
+});
+
+test('刃と盾を反対に送る構えと後ろ薙ぎ。どの瞬間も両腕が届き、片足が地につく', () => {
+  const paths = new Set<string>();
+  for (const [key, n] of Object.entries(BACKSWING)) {
+    const fam = key.startsWith('rear') ? 'sword' : 'great', path = [];
+    for (let i = 0; i < n; i++) {
+      const g = rigOf(fam, key as Pose, i);
+      for (const side of [-1, 1]) expect(armLength(g, side), key + i).toBeLessThan(11.01);
+      expect(Math.min(g.footL[2], g.footR[2])).toBe(0);
+      if (fam === 'great') expect(Math.hypot(...g.handR.map((x, k) => x - g.handL[k]))).toBeCloseTo(4);
+      path.push(g.handR.map(Math.round));
+    }
+    paths.add(JSON.stringify(path));
+  }
+  expect(paths.size).toBe(Object.keys(BACKSWING).length);
+});
+
+test.each([0, 1, 2, 3])('挟み斬り。型 %i の盾の向きと防御は振り始めから戻すまで合う。密着した敵は二度打たない', make => {
+  const g = arena(), h = g.hero;
+  wear(g, 'sword', 'weapon', { make, virtues: ['scissor'] });
+  const front = foe(g, 'zombie', 31, 0, { hp: 1e5, still: true });
+  const back = foe(g, 'zombie', -27, 0, { hp: 1e5, still: true });
+  const close = foe(g, 'zombie', 7, -5, { hp: 1e5, still: true });
+  h.combo = 1; h.comboT = 1;
+  let struck = false;
+  const hits: number[] = [];
+  for (let t = 0; t < 32; t++) {
+    run(g, 1, { attack: !t });
+    const events = g.takeFx();
+    hits.push(...events.filter(e => e.k === 'hit').map(e => e.id!));
+    const a = h.act;
+    if (!a) continue;
+    const rig = rigOf('sword', a.pose as Pose, strokeStep(a));
+    const yaw = Math.atan2(-rig.face[0], rig.face[1]);
+    expect(Math.cos(shieldFacing(h) - a.dir - yaw)).toBeCloseTo(1);
+    if (!events.some(e => e.art === (make === 3 ? 'backEdge' : 'backShield'))) continue;
+    expect(facesShield(g, 1, 0)).toBe(make === 3);
+    expect(facesShield(g, -1, 0)).toBe(make !== 3);
+    expect(rig.handL[1] * (make === 3 ? 1 : -1)).toBeGreaterThan(6);
+    expect(rig.handR[1] * (make === 3 ? -1 : 1)).toBeGreaterThan(5);
+    struck = true;
+  }
+  expect(struck).toBe(true);
+  expect(facesShield(g, 1, 0)).toBe(true);
+  for (const f of [front, back, close]) expect(hits.filter(id => id === f.id)).toHaveLength(1);
+});
+
+test('切り倒し。振り抜きと一緒に動き、回避や持ち替えで消える。元の位置を後から打たない', () => {
+  for (const speed of [-25, 0, 60]) for (const mode of ['walk', 'dodge', 'swap', 'one']) {
+    const g = arena(), h = g.hero;
+    wear(g, 'great', 'weapon', { virtues: ['hew'] });
+    g.stats.speed = speed;
+    const dummy = { still: true, hp: 1e5 };
+    const first = foe(g, 'zombie', 41, -12, dummy);
+    if (mode !== 'one') foe(g, 'zombie', 42, 10, dummy);
+    const behind = foe(g, 'zombie', -34, 0, dummy);
+    let returned = 0, swapped = false;
+    for (let t = 0; t < 55; t++) {
+      const after = first.hp < first.max;
+      if (mode === 'swap' && after && !swapped) { wear(g, 'bow'); swapped = true; }
+      run(g, 1, { attack: !t, dodge: mode === 'dodge' && after, my: +(mode === 'walk') });
+      const e = g.takeFx().find(e => e.art === 'fellLeft');
+      if (!e) continue;
+      expect(fellStep(h.act!)).toBe(2);
+      expect(Math.abs(h.y - e.y)).toBeLessThan(1);
+      expect(e.y).toBeGreaterThan(2048);
+      returned++;
+    }
+    expect(first.hp).toBeLessThan(first.max);
+    expect(returned).toBe(+(mode === 'walk'));
+    expect(behind.hp < behind.max).toBe(mode === 'walk');
   }
 });
