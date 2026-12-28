@@ -201,3 +201,27 @@ test.each([SOLID, WALLED])('初めの地割れの位置が壁（%i）より奥�
   expect(fx.some(e => e.art === 'hewn')).toBe(false);
   expect(beyond.hp).toBe(beyond.max);
 });
+
+test('要石の鎧の杭は大地裂きの畝に続き、岩盤砕きのときは陥没を待ち受ける', () => {
+  for (const blade of ['furrow', 'thirdswing']) for (const lit of [false, true]) {
+    const g = heirloom('great', blade, 'keystone');
+    if (lit) { g.gear.weapon!.virtues = ['flame']; g.refresh(); }
+    const { x, y } = g.hero;
+    const foot = foe(g, 'zombie', 206, 45, target), inside = foe(g, 'zombie', 152, 24, target);
+    run(g, 69, i => ({ skills: +!i, ax: x+246, ay: y }));
+    const row = g.relics.walls[0];
+    expect(row.kind).toBe('piles');
+    expect(row.x - x).toBeCloseTo(206);
+    expect(foot.root).toBeGreaterThan(0);
+    if (blade === 'furrow') {
+      const furrows = g.patches.filter(p => p.furrow !== undefined);
+      expect(furrows.some(p => p.y < y - 28)).toBe(true);
+      expect(furrows.some(p => p.y > y + 28)).toBe(true);
+      expect(furrows.some(p => Math.abs(p.y-y) < 1)).toBe(true);
+      expect(furrows.every(p => p.kind === (lit ? 'fire' : 'oil'))).toBe(true);
+    } else {
+      expect(Math.abs(inside.y-y)).toBeLessThan(7);
+      expect(g.takeFx().filter(e => e.art === 'subsidence')).toHaveLength(7);
+    }
+  }
+});
