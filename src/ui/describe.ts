@@ -3,6 +3,7 @@ import type { Game } from '../game/game';
 import type { Foe, Item, Mat, Mats, StatKey, Wound } from '../game/types';
 import { FAMILY_NAMES, MAT_NAMES, WOUND_NAMES } from '../game/types';
 import { affixText, affixName, BASES, basicType, baseStats, compareItems, familyOf, overlaps, fmt, shownDelta, itemLore, itemName, RANK_NAMES, SLOTS } from '../game/gear';
+import { openWork } from '../game/craft';
 import { affinity, faced } from '../game/matchup';
 import { FOES } from '../game/foes';
 import { UNIQUES } from '../game/uniques';
@@ -75,6 +76,7 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game, copies = false): 
     const v = VIRTUES[id];
     out.append(el('div', 'uniq virtue', el('b', '', v.label), '　', v.text));
   }
+  if (openWork(it)) out.append(el('div', 'small gold work-hint', '鍛冶場で空き枠に基本の細工を一つ足せる。'));
   for (const [k, v] of after) if (!base.has(k)) out.append(el('div', 'aff', affixText(k, v), diff(k, v)));
   for (const [k] of onlyBefore) out.append(el('div', 'aff small', affixName(k), diff(k, 0)));
   if (!copies) out.append(el('div', 'lore', itemLore(it)));

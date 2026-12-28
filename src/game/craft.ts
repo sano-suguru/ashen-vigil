@@ -6,7 +6,7 @@ import { AFFIXES, BASES, makeItem, pattern, suitable, rollValue } from './gear';
 import { UNIQUES, UNIQUE_IDS } from './uniques';
 import { traced } from './heirlooms';
 import { TAINTS } from './taints';
-import { virtuesFor, type Virtue } from './properties';
+import { compatible, virtuesFor, type Virtue } from './properties';
 import { afford, pay } from './base';
 
 /** 選べる効果の束。作る時は、選んだ束から優先して数値を二つ付ける。 */
@@ -73,8 +73,26 @@ export function temper(g: Game, it: Item): boolean {
   it.level = g.level; it.tempered = true; g.refresh(); g.fx({ k: 'forge', x: g.hero.x, y: g.hero.y, n: 1 });
   return true;
 }
+/** 細工入りの並だけが、数値の一枠を二つ目の細工に回せる。現物を探す余地を残す。 */
+export const workedPlain = (it: Item): boolean => !it.unique && it.rank === 0 && it.virtues.length > 0;
+export const affixRoom = (it: Item): number => it.unique ? 0 :
+  Math.max(0, (it.level > 22 ? 5 : 4) - it.affixes.length - Number(workedPlain(it) && it.virtues.length > 1));
+export const openWork = (it: Item): boolean => workedPlain(it) && it.virtues.length === 1 && affixRoom(it) > 0;
+
+export function inlays(it: Item): Virtue[] {
+  if (!openWork(it)) return [];
+  return orders(it.base).map(o => o.gift).filter(v => compatible(v.id, it.virtues));
+}
+export function inlay(g: Game, it: Item, id: string): boolean {
+  if (!g.items.includes(it) && !Object.values(g.gear).includes(it)) return false;
+  if (!inlays(it).some(v => v.id === id) || !spend(g, forgeCost(g))) return false;
+  it.virtues.push(id); it.seen = true;
+  it.forged = (it.forged ?? 0) + 1;
+  g.refresh(); g.fx({ k: 'forge', x: g.hero.x, y: g.hero.y, n: 2 });
+  return true;
+}
+
 /** 選んだ束から実際に入るものだけを示す。埋まった束を選んで関係のない効果が付くのを防ぐ。 */
-export const affixRoom = (it: Item): number => it.unique ? 0 : Math.max(0, (it.level > 22 ? 5 : 4) - it.affixes.length);
 export function choices(it: Item, i: number | null, aim: Aim) {
   if (it.unique || (i === null ? affixRoom(it) === 0 : !it.affixes[i] || it.reworked != null && it.reworked !== i)) return [];
   return AFFIXES.filter(a => aim.keys.includes(a.key) && suitable(a, it.base) && !it.affixes.some((q, j) => j !== i && q[0] === a.key));

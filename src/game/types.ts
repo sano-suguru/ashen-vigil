@@ -117,7 +117,7 @@ export interface Item {
   make?: number;
   affixes: [StatKey, number][];
   unique?: string;
-  /** 拾った個体に残る特殊効果。鍛冶では増やしたり移したりできない。 */
+  /** 拾った個体に残る特殊効果。細工付きの並にだけ、鍛冶屋が打てる基本の細工を一つ足せる。 */
   virtues: string[];
   /** 数値を打ち替えた最初の枠。次もこの枠だけ打ち替えられる。 */
   reworked?: number;

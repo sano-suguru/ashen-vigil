@@ -1,4 +1,5 @@
 import type { Item, SlotName } from '../game/types';
+import { workedPlain } from '../game/craft';
 import { discoveries } from '../game/leads';
 import type { Game } from '../game/game';
 import { FAMILY_NAMES } from '../game/types';
@@ -137,6 +138,7 @@ export function rack(g: Game, state: Rack, current: Item | null, choose: (it: It
   section('on', '装備中', worn);
   section('safe', '保護した品', bag.filter(i => i.lock));
   section('bag', '袋の中・新着順', bag);
+  section('bare', '細工のある並', [...worn, ...bag].filter(workedPlain));
   section('made', '鍛えた品', bag.filter(i => i.tempered || i.forged || i.reworked != null));
   for (const fam of Object.keys(WEAPONS) as (keyof typeof WEAPONS)[]) section(fam, FAMILY_NAMES[fam], bag.filter(i => i.kind === 'weapon' && familyOf(i) === fam));
   for (const { kind, name } of SLOTS) if (kind !== 'weapon' && !groups.has(kind)) section(kind, name, bag.filter(i => i.kind === kind));
@@ -163,7 +165,7 @@ export function newFinds(g: Game, box: HTMLElement, compare: (it: Item, slot: Sl
   const tabs = [
     { label: 'すべて', list: all, note: '全部位の未確認品。拾った順に、新しいものから。' },
     { label: '連携', list: all.filter(d => d.pair), note: '今の装備を一点替えると、新たに組める細工の例。' },
-    { label: '掘り出し物', list: all.filter(d => d.rare), note: '細工のある並と、三つの細工が付いた逸品。' },
+    { label: '掘り出し物', list: all.filter(d => d.rare), note: '細工のある並と、細工が三つの逸品。並は鍛冶場で基本の細工を一つ足せる。' },
     { label: '固有', list: all.filter(d => d.it.unique), note: '同じ固有品でも、細工が違うことがある。' },
   ];
   if (g.wish) tabs.push({ label: '◇', list: all.filter(d => d.sought), note: '地図や袋から手掛かりを追っている品。' });
