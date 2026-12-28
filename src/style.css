@@ -280,6 +280,8 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .goods .opt { text-align:left; }
 .goods .nm { flex:1; min-width:0; white-space:normal; }
 .engraved, .virtue b { color:#a9cdca; }
+.gift-names { display:flex; flex-wrap:wrap; column-gap:0.7em; }
+.gift-names > span { max-width:100%; white-space:normal; }
 .detail p { margin:calc(var(--s) * 4px) 0 calc(var(--s) * 9px); }
 .cards .acts { flex-wrap:wrap; }
 .page.gear.paired { grid-template-columns: minmax(calc(var(--s)*222px), 0.94fr) minmax(0, 1fr) minmax(0, 1.08fr); }

@@ -9,7 +9,7 @@ import { WEAPONS } from '../../src/game/weapons';
 import { SKILLS, SKILL_IDS } from '../../src/game/skills';
 
 const traps = SKILL_IDS.filter(id => canSet(SKILLS[id]));
-test.each(traps)('%s を設置して3秒以上待つ。残り火と血の代償は、同じ敵に重なっても最初の一撃のみ', id => {
+test.each(traps)('%s を設置して3秒以上待つ。残り火と血の刃は、同じ敵に重なっても最初の一撃のみ', id => {
   const g = arena(), h = g.hero, s = SKILLS[id];
   g.level = 20;
   if (s.fam in WEAPONS) wear(g, s.fam);
@@ -180,7 +180,7 @@ test.each([[], ['fan'], ['stake']].map(virtues => ({ virtues })))('十字撃ち�
   expect(f.hp).toBeLessThan(1000);
 });
 
-test('血の代償は最初の手に一度だけ。別の技も次の八秒間は気力で出せる', () => {
+test('血の刃は最初の手に一度だけ。別の技も次の八秒間は気力で出せる', () => {
   const g = arena(), h = g.hero;
   wear(g, 'bow');
   wear(g, 'charm', 'amulet', { virtues: ['martyr'] });

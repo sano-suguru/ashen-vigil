@@ -29,7 +29,7 @@ function swing() {
   return { g, h, target, cut, burst };
 }
 
-describe('血抜き', () => {
+describe('出血', () => {
   it.each([1, 2, 4, 64])('重なった傷が%d個でも、一人に一撃。深い傷の倍で止まる', count => {
     const { target, cut, burst } = swing();
     const group = Array.from({ length: count }, () => target());

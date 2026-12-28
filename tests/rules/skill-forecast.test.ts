@@ -5,7 +5,7 @@ import { payment, skillReady, useSkill } from '../../src/game/hero';
 import { SKILL_IDS, SKILLS } from '../../src/game/skills';
 import { WEAPONS } from '../../src/game/weapons';
 
-test('技の帳面を何度開いても、待ち伏せ・エコー・十字撃ち・六体斬りを消費しない', () => {
+test('技の帳面を何度開いても、待ち伏せ・エコー・十字撃ち・六体撃破を消費しない', () => {
   const g = arena(), h = g.hero;
   g.level = 20;
   wear(g, 'bow', 'weapon', { virtues: ['fan', 'bank', 'fork'] });

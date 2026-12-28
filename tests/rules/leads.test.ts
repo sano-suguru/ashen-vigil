@@ -112,7 +112,7 @@ test('一点で成立する例だけを勧める。外す弓の細工や、既�
   expect(discoveries(g).some(d => d.it === first && d.pair)).toBe(false);
 });
 
-test('六体斬りが残る方の指で比べる。並の細工と三つ付きも値やレベルで埋もれない', () => {
+test('六体撃破が残る方の指で比べる。並の細工と三つ付きも値やレベルで埋もれない', () => {
   const g = arena(), tally = wear(g, 'ring', 'ring1', { virtues: ['tally'] });
   const left = wear(g, 'ring', 'ring2', { virtues: ['echo'] });
   const ring = { ...makeItem(g.rng, { base: 'ring', rank: 0, level: 1 }), virtues: ['miniature'] };

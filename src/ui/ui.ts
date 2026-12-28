@@ -1005,7 +1005,9 @@ export class Ui {
   reportRow = false;
   keys(back = ''): void {
     const s = this.host.settings;
-    this.show('keys', '操作', (b) => b.append(el('div', 'small', 'マウスで狙う　左長押しで三連撃　金の印が二つで次が三打目　右で技 1'), el('div', 'keygrid scroll', ...ACTIONS.map((a) => btn([el('span', 'nm', a.name), el('span', 'kbd', this.waitKey === a.id ? '……' : keyName(s.keys[a.id]))], () => { this.waitKey = a.id; this.again(); }))), btn('初めに戻す', () => { resetKeys(s); saveSettings(s); this.again(); })), back ? { back } : {});
+    this.show('keys', '操作', (b) => b.append(
+      el('div', 'small', 'マウスで狙う　左長押しで三連撃　右で技 1', el('br'), '照準に金の印が二つ出ると、次が三打目。'),
+      el('div', 'keygrid scroll', ...ACTIONS.map((a) => btn([el('span', 'nm', a.name), el('span', 'kbd', this.waitKey === a.id ? '……' : keyName(s.keys[a.id]))], () => { this.waitKey = a.id; this.again(); }))), btn('初めに戻す', () => { resetKeys(s); saveSettings(s); this.again(); })), back ? { back } : {});
   }
   /** 題の画面など、外から組み立てる画面。 */
   custom(kind: string, title: string, draw: (b: HTMLElement) => void, o: { back?: string; stay?: boolean } = {}): void { this.show(kind, title, draw, o); }

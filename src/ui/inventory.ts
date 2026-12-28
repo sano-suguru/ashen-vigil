@@ -9,8 +9,11 @@ import { VIRTUES } from '../game/properties';
 import { el, btn } from './dom';
 import { itemIcon, itemCard } from './describe';
 
-export const details = (it: Item): string =>
-  it.virtues.length ? it.virtues.map(id => VIRTUES[id].label).join('・') : it.unique ? '専用能力' : '細工なし';
+// 三つの細工を持つ品も、袋の幅に合わせて名前の切れ目で折り返す。
+export function details(it: Item): string | HTMLElement {
+  if (!it.virtues.length) return it.unique ? '専用能力' : '細工なし';
+  return el('span', 'gift-names', ...it.virtues.map(id => el('span', '', VIRTUES[id].label)));
+}
 
 export function bagPages(current: number, count: number, jump: (page: number) => void): HTMLElement | null {
   return count <= 1 ? null : el('div', 'bag-pages',

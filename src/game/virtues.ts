@@ -57,7 +57,7 @@ export function virtueSwing(g: Game, last: boolean, dir: number, base: number, r
   if (on(g, 'second')) { g.after(0.2, () => g.fx({ k: 'crowd', art: 'again', x: g.hero.x, y: g.hero.y, a: dir, r: 30 })); g.after(0.3, again); }
   if (on(g, 'gale')) {
     // 第三打の狙いをそのまま先へ通す。自分で仕留めた一撃には数えるが、
-    // 通常攻撃をもう一度振ったことにして、気力や血抜きを二重に得ることはない。
+    // 通常攻撃をもう一度振ったことにして、気力や出血を二重に得ることはない。
     const hit: Hit = { supply, dmg: base * 0.5, type: 'cut', push: 70, poise: 10, stop: 2 };
     imbue(g, hit);
     g.shoot({ team: 'hero', x: h.x + c * 20, y: h.y + n * 20, z: 13, vx: c * 400, vy: n * 400, r: 17, hit, life: 0.62, pierce: 5, chain: 0, ret: false, look: 'gale', home: 0 });
