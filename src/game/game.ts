@@ -8,6 +8,7 @@ import { switchWeapon } from './learn';
 import { fallen } from './accessories';
 // 遊びの状態のすべてと、一更新の順番。描画・UI・音は、ここを読むだけにする。
 // 同じシードと同じ操作なら同じ結果になる：乱数は rng、時刻は update の回数だけから進む。
+import { freeFraction } from './ground-path';
 import { crossWall, fracture, reflectShot, tickWires, type Hitch } from './ballistics';
 import { sealed, virtueDodged, virtueFlask } from './virtues';
 import { WINGS, WING_CUT } from '../world/gen/sites/wing';
@@ -519,7 +520,7 @@ export class Game {
       if (!end && this.relics.dead.block(this, s)) { s.life = -1; gone = true; continue; }
       // 矢を止める物そのものが狙いの時も、当たった所の仕掛けを動かす。
       if (s.team === 'hero' && !s.hit.hazard) {
-        if (s.hit.basic || this.mech?.blow || this.company?.rule?.blow) this.landHit(circle(s.x, s.y, s.r), s.hit, s);
+        if (s.hit.basic || s.hit.kindle || this.mech?.blow || this.company?.rule?.blow) this.landHit(circle(s.x, s.y, s.r), s.hit, s);
       }
       if (!stopped && s.team === 'hero') {
         for (const f of this.inReach(s.x, s.y, s.r + 30)) {
@@ -555,6 +556,7 @@ export class Game {
       for (let i = 0; i < o.n; i++) {
         if (o.fuel[i] <= 0) continue;
         const { x, y } = lampAt(this, o, i);
+        if (o.hit.kindle && this.patches.length) this.lightOil(circle(x, y, 11));
         for (const f of this.foesNear(x, y, 32)) { if (f.state === 'dead' || f.hidden || hypot(f.x - x, f.y - y) > f.r + 11 || (o.seen.get(f.id) ?? 0) > o.t || !this.zone.sees(x, y, f.x, f.y)) continue; o.seen.set(f.id, o.t + 0.5); hitFoe(this, f, o.hit, c.x, c.y); if (--o.fuel[i] <= 0) { this.fx({ k: 'allygone', x, y, text: 'lamp' }); break; } }
       }
     }
@@ -580,6 +582,7 @@ export class Game {
           h.cds.scald = p.every * 0.95;
         }
         if (p.kind === 'bell') { if (p.chime?.folded) continue; ringBell(this, p); }
+        if (p.hit.kindle) this.lightOil(s);
         if (p.kind === 'smoke' && !p.hit.screen && inShape(s, h.x, h.y, 0)) this.heal(this.stats.hp * 0.03);
         for (const f of this.foesNear(p.x, p.y, p.r + 30)) if (f.state !== 'dead' && f.state !== 'sleep' && inShape(s, f.x, f.y, f.r)) { if (p.hit.ground && f.z > 12 || p.hit.solid && FOES[f.kind].sound === 'ghost' || !this.zone.sees(p.x, p.y, f.x, f.y)) continue; if (p.hit.dmg > 0) {
           // 重なった火や沼は、一つ分だけ焼く。据えた鐘だけは、置いた数だけ鳴る。
@@ -858,6 +861,7 @@ export class Game {
       o.fuel.forEach((left, i) => {
         if (left <= 0) return;
         const { x, y } = lampAt(this, o, i);
+        if (o.hit.kindle && this.patches.length) this.lightOil(circle(x, y, 11));
         this.after(n++ * 0.045, () => { const d = Math.atan2(ay - y, ax - x); this.shoot({ team: 'hero', x, y, z: 14, vx: Math.cos(d) * 470, vy: Math.sin(d) * 470, r: 10, hit: { ...o.hit, supply, dmg: o.hit.dmg * (0.8 + left * 0.45), far: false, push: 130, poise: 20, stop: 3 }, life: 0.75, pierce: 0, chain: 0, ret: false, look: 'lamp', home: 2.5 }); });
       });
     }
@@ -898,8 +902,21 @@ export class Game {
   }
   /** 油に火がつく：油の染みは燃え、油を浴びた敵へ燃え移る。樽は爆ぜる。 */
   igniteAt(x: number, y: number, r: number): void {
-    if (this.relics.alchemy.fuses.length) this.relics.alchemy.light(this, circle(x, y, r));
-    for (const p of this.patches) if (p.kind === 'oil' && hypot(p.x - x, p.y - y) < r + p.r && this.zone.sees(x, y, p.x, p.y)) {
+    const s = circle(x, y, r);
+    if (this.relics.alchemy.fuses.length) this.relics.alchemy.light(this, s);
+    this.lightOil(s);
+    for (const f of this.foesNear(x, y, r)) if (f.oil > 0 && f.state !== 'dead' && this.zone.sees(x, y, f.x, f.y)) {
+      f.oil = 0; this.ignite(f);
+    }
+    for (const k of this.kegs) if (hypot(k.x - x, k.y - y) < r + 10 && this.zone.sees(x,y,k.x,k.y)) k.t = Math.min(k.t, 0.08);
+  }
+
+  /** 地面の油に着火する。武器は振った範囲、矢は飛んだ場所、鐘は鳴る瞬間にだけ接触する。
+   *  一撃の角度・幅を保つ。敵が油を浴びているときは hitFoe が別に扱う。 */
+  private lightOil(s: Shape, from: { x: number; y: number } = s, ground = false): void {
+    for (const p of this.patches) {
+      if (p.kind !== 'oil' || !inShape(s, p.x, p.y, p.r) || !this.zone.sees(from.x, from.y, p.x, p.y)) continue;
+      if (ground && freeFraction(this, from.x, from.y, p.x-from.x, p.y-from.y) < 1) continue;
       p.kind = 'fire'; p.t = 0; p.life = 5; p.every = 0.45; p.tick = 0.1;
       const d = this.power('fire', 'fire', ['patch', 'area']) * 0.8;
       if (p.hit.hazard) {
@@ -909,15 +926,13 @@ export class Game {
       if (p.furrow === undefined) this.fx({ k: 'blast', x: p.x, y: p.y, r: p.r, type: 'fire' });
       const { x: qx, y: qy, r: qr } = p; this.after(0.12, () => this.igniteAt(qx, qy, qr));
     }
-    for (const f of this.foesNear(x, y, r)) if (f.oil > 0 && f.state !== 'dead') { f.oil = 0; this.ignite(f); }
-    for (const k of this.kegs) if (hypot(k.x - x, k.y - y) < r + 10) k.t = Math.min(k.t, 0.08);
   }
   /** 油を浴びた敵が燃え上がる。 */
   ignite(f: Foe): void {
     const d = this.power('fire', 'fire', ['area']);
     this.fx({ k: 'blast', x: f.x, y: f.y, r: 34, type: 'fire' });
     f.burn = Math.max(f.burn, d * 0.7 * (1 + this.stats.burn / 100)); f.burnT = 4;
-    this.after(0.1, () => { strike(this, circle(f.x, f.y, 40), { dmg: d * 1.3, type: 'fire', far: true, burn: d * 0.4, poise: 16, push: 60 }, { los: false }); this.igniteAt(f.x, f.y, 34); });
+    this.after(0.1, () => { strike(this, circle(f.x, f.y, 40), { dmg: d * 1.3, type: 'fire', far: true, burn: d * 0.4, poise: 16, push: 60 }); this.igniteAt(f.x, f.y, 34); });
   }
   trap(x: number, y: number, r: number, life: number, look: string, fire: () => void): Trap {
     if (this.traps.length > 11) this.traps.shift()!.life = -1;
@@ -955,7 +970,8 @@ export class Game {
     for (const p of this.zone.posts) { if (p.flat) continue; const dx = p.x - x, dy = p.y - y, d = dx * c + dy * n; if (d > 0 && d < reach && Math.abs(-dx * n + dy * c) < w + (p.r || 14) && (!best || d < best.d)) best = { p, d }; }
     return best;
   }
-  landHit(s: Shape, h: Hit, shot?: Shot): void {
+  landHit(s: Shape, h: Hit, shot?: Shot, aim?: { from?: { x: number; y: number }; alongGround?: boolean }): void {
+    if (h.kindle && this.patches.length) this.lightOil(s, aim?.from, aim?.alongGround || h.ground);
     if(this.errands.size && !shot)this.errands.get('witness')?.rule?.imitate?.(this,s,h);
     const { iron, alchemy } = this.relics;
     if (h.basic && (this.kegs.length || alchemy.fuses.length || iron.tongue)) {

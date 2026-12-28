@@ -70,6 +70,7 @@ export function hitOf(c: Cast, mult: number, o: Partial<Hit> = {}): Hit {
   if (P.firstHit) h.firstHit = P.firstHit;
   if (P.supply) h.supply = P.supply;
   if (P.f.has('hallow')) h.hallow = true;
+  if (P.f.has('kindle')) h.kindle = true;
   if (P.leech) h.leech = P.leech;
   if (P.burn || o.burn) h.burn = w * ((o.burn ?? 0) + P.burn);
   if (P.bleed || o.bleed) h.bleed = w * ((o.bleed ?? 0) + P.bleed);
@@ -293,7 +294,7 @@ const LIST: Skill[] = [
         g.patch('oil', ax, ay, r, 9 * P.dur, { dmg: 0, type: 'fire', oil: 4, slow: 0.6, far: true }, 0.3);
         g.fx({ k: 'splash', art: 'splash', x: ax, y: ay, r });
         if (P.f.has('fuse')) g.relics.alchemy.pour(g, x, y, ax, ay, power);
-        if (g.patches.some(q => q.kind === 'fire' && hypot(q.x - ax, q.y - ay) < q.r + 50)) g.igniteAt(ax, ay, r);
+        if (g.patches.some(q => q.kind === 'fire' && hypot(q.x - ax, q.y - ay) < q.r + r && g.zone.sees(q.x, q.y, ax, ay))) g.igniteAt(ax, ay, r);
       });
     } }),
   S({ id: 'torch', name: '火壺', fam: 'fire', desc: '燃える壺を投げ、当たりを焼く。油に落とせば一面が燃え上がる。', cost: 15, cd: 0.5, wind: 0.1, end: 0.34, pose: 'torch', tags: ['aim', 'area'], type: 'fire', mult: 2.7,

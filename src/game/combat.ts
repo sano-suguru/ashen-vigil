@@ -76,7 +76,7 @@ export function strike(g: Game, s: Shape, hit: Hit, o: Aim = {}): Foe[] {
     const part = f.spine && (!inShape(s,f.x,f.y,f.r) || !g.zone.sees(fx,fy,f.x,f.y)) && flank(g,f,s,fx,fy);
     hitFoe(g, f, part ? sideHit(g,f,hit,part) : !hit.far && jointHit(f, s, fx, fy) ? openJoint(g, f, hit) : hit, fx, fy);
   }
-  if (!hit.hazard) g.landHit(s, hit);
+  if (!hit.hazard) g.landHit(s, hit, undefined, o);
   g.breakPots(s);
   return out;
 }

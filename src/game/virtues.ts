@@ -21,7 +21,7 @@ export const temperOf = (g: Game): '' | 'fire' | 'holy' | 'taint' => imbuedType(
 /** 技の値の書き換え。 */
 export function virtueParams(g: Game, P: Params, s: Skill, weapon: boolean): void {
   const t = weapon ? temperOf(g) : '';
-  if (t) { P.type = t; if (t === 'fire') P.burn += 0.25; if (t === 'taint') P.rot += 0.1; }
+  if (t) { P.type = t; if (t === 'fire') { P.burn += 0.25; P.f.add('kindle'); } if (t === 'taint') P.rot += 0.1; }
   if (P.type === 'holy' && on(g, 'hallow')) P.f.add('hallow');
   if (on(g, 'setpiece') && canSet(s)) { P.trap = true; P.dmg *= 1.45; }
   if (on(g, 'miniature') && !s.tags.includes('ally')) { P.area *= 0.6; P.dmg *= 1.4; }
@@ -36,7 +36,7 @@ function imbue(g: Game, h: Hit): void {
   const t = temperOf(g);
   if (!t) return;
   h.type = t;
-  if (t === 'fire') h.burn = (h.burn ?? 0) + g.stats.wpn * 0.16;
+  if (t === 'fire') { h.burn = (h.burn ?? 0) + g.stats.wpn * 0.16; h.kindle = true; }
   if (t === 'taint') h.rot = (h.rot ?? 0) + g.stats.wpn * 0.07;
   if (t === 'holy') h.hallow = true;
 }
