@@ -76,6 +76,8 @@ function strikeFrame(f: Foe, n: number): number {
 }
 
 function bossSprite(kind: string, step: number, pose: string, f: Foe | null, walk: number): Sprite | null {
+  // guard は旗持ちや屍騎士も取る。主の姿を引く前にどちらの表を使うか決める。
+  if (!(kind in BOSS_ART)) return null;
   if (kind === 'stargazer' && pose === 'chart' && f) {
     const dt = f.poseT - f.poseHit;
     const frame = dt < 0 ? Math.floor(3*f.poseT/f.poseHit) : 3 + Math.min(7, Math.floor(8*dt/(f.poseDur-f.poseHit)));
@@ -83,11 +85,13 @@ function bossSprite(kind: string, step: number, pose: string, f: Foe | null, wal
   }
   if (kind === 'wickman' && pose === 'stagger' && f && f.cds.doused > 0) return bossFigure(kind, step, 'doused', f.poseT < 0.22 ? 0 : f.cds.doused > 0.38 ? 1 : 2);
   const fr = (n: number): number => (f ? strikeFrame(f, n) : 0);
-  const base = pose === 'down' || pose === 'stagger' || pose === 'guard' || pose === 'walk' ? pose : null;
-  const wf = pose === 'down' ? walk : pose === 'guard' && f ? fr(bossFrames(kind, pose)) : pose === 'stagger' ? Math.min(1, Math.floor((f?.poseT ?? 0) * 6)) : pose === 'walk' ? walk : 0;
   // 形態が進んで得物や体が変わる主は、id:1 の姿に替える。死に際は必ず変わった後なので、骸も同じ姿で横たわる。
-  if (kind in BOSS_ART) { const p = base ?? pose, id = (!f || f.phase > 0) && `${kind}:1` in BOSS_ART ? `${kind}:1` : kind; return bossFigure(id, step, p, base ? wf : pose === 'run' ? Math.floor((f?.poseT ?? 0) * 14) : fr(bossFrames(id, p))); }
-  return null;
+  const id = (!f || f.phase > 0) && `${kind}:1` in BOSS_ART ? `${kind}:1` : kind;
+  const frame = pose === 'down' || pose === 'walk' ? walk
+    : pose === 'stagger' ? Math.min(1, Math.floor((f?.poseT ?? 0) * 6))
+    : pose === 'run' ? Math.floor((f?.poseT ?? 0) * 14)
+    : fr(bossFrames(id, pose));
+  return bossFigure(id, step, pose, frame);
 }
 
 // 支柱や木の根は地面から生えている。内部の攻撃方向に連れて台座ごと回さない。
