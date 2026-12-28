@@ -17,18 +17,21 @@ function drain(g: Game, cause: string): void {
   g.note(cause + '　下り階段が露出した。', 'place');
 }
 
+// 樽の中心からでも半秒迷ってから徒歩で逃げられる。導火線の端、塔の下で同じ火を二度は受けない。
+export const BRIDGE_FUSE = { barrel: 1.83, deck: 2.59, tower: 3.28, radius: 119, mouth: 148, end: 205 };
 function powder(g: Game) {
   if (flag(g, 'spent')) return;
   done(g, 'oil'); done(g, 'spent');
-  g.note('導火線を伝って、左右の塔に火が走る。', 'warn');
-  const c = mark(g, 'c'), oil = spot(g, 'oil');
-  const burnt = oil.after;
+  g.mechState.fuse = g.tick;
+  g.note('火がついた。樽を離れ、導火線の横へ。', 'warn');
+  const oil = spot(g, 'oil'), burnt = oil.after, fuse = BRIDGE_FUSE;
   oil.after = oil.look;
-  fall(g, circle(oil.x, oil.y, 134), 1.23, 'ember', 'slam', 33, 'fire', 186, () => { oil.after = burnt; });
+  fall(g, circle(oil.x, oil.y, fuse.radius), fuse.barrel, 'ember', 'slam', 33, 'fire', 149, () => { oil.after = burnt; });
   for (const id of ['b', 'd']) {
-    const q = mark(g, id);
-    g.after(0.54, () => fall(g, line(c.x, c.y, angle(c, q), dist(c, q), 57), 1.23, 'ember', 'crackline', 42, 'fire', 116));
-    g.after(1.23, () => fall(g, circle(q.x, q.y, 184), 0.96, 'ember', 'slam', 46, 'fire', 204));
+    const q = mark(g, id), d = angle(oil, q), a = forward(oil, d, fuse.mouth);
+    const deck = line(a.x, a.y, d, dist(oil, q) - fuse.mouth - fuse.end, 39);
+    g.after(0.92, () => fall(g, deck, fuse.deck - 0.92, 'ember', 'crackline', 32, 'fire', 116));
+    g.after(fuse.barrel, () => fall(g, circle(q.x, q.y, 184), fuse.tower - fuse.barrel, 'ember', 'slam', 46, 'fire', 204));
   }
 }
 

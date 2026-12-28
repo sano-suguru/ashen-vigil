@@ -4,6 +4,7 @@ import { boltLane } from '../game/shot-path';
 import { jammed } from '../game/siege';
 import { front, pressure } from '../game/paths/downwind';
 import { watch } from '../game/paths/workshops';
+import { BRIDGE_FUSE } from '../game/paths/descent';
 import { canal } from '../game/paths/depths';
 import { ROOMS } from '../game/paths/escarpment';
 import { ABBEY_POOLS } from '../game/paths/floodplain';
@@ -187,6 +188,27 @@ export function traces(g: Game, scene: Scene, cam: Camera, px: number) {
           const life = (t * 0.5 + j * 0.456) % 1;
           const q = point(p, j * 2.4, 28 + Math.sqrt(j / 18) * 126, life * 18);
           stroke([q, point(q, 0.37, 18, 3)], [119, 148, 152], 0.54 * Math.sin(Math.PI * life));
+        }
+      }
+    }
+  } else if (k === 'bridgemid') {
+    const oil = z.spots.find(s => s.id === 'oil')!, fuse = BRIDGE_FUSE;
+    const since = !flag('spent') ? -1 : g.mechState.fuse == null ? fuse.tower : (g.tick - g.mechState.fuse) / 60;
+    for (const way of ['b', 'd']) {
+      const p = z.mark(way), d = Math.atan2(p.y - oil.y, p.x - oil.x), r = Math.hypot(p.y - oil.y, p.x - oil.x);
+      if (!close(oil, r)) continue;
+      const tip = since < fuse.barrel ? 0 : since < fuse.deck ? (since - fuse.barrel) / (fuse.deck - fuse.barrel) * r : r;
+      const lead = (offset: number) => [oil, point(oil, d, r * 0.32, offset + 4), point(oil, d, r * 0.74, offset - 4), p];
+      stroke(lead(1), mud, 0.9);
+      if (tip === r) continue;
+      stroke(lead(0), rope, 0.69);
+      stroke(lead(-1), [135, 80, 41], 0.8, 6);
+      if (since >= 0) {
+        const a = tip || 30 + Math.sin(Math.PI * since / fuse.barrel) * 49;
+        stroke([point(oil, d, Math.max(0, a - 29), 0), point(oil, d, a, 0)], [255, 142, 46], 1);
+        for (let i = 0; i < 3; i++) {
+          const u = (since * 4.7 + i / 3) % 1;
+          stroke([point(oil, d, a, 0), point(oil, d, a + u * 11, (i - 1) * u * 12)], [255, 229, 156], 1 - u * 0.7);
         }
       }
     }

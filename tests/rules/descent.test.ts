@@ -120,13 +120,28 @@ test('橋の塔は左右から射かける。火の攻撃は遠くから火薬�
   const s = circle(p.x, p.y, 12);
   strike(g, s, { type: 'blunt', dmg: 6 }); expect(hidden(g, 'oil')).toBe(false);
   strike(g, s, { type: 'fire', dmg: 6 }); expect(hidden(g, 'oil')).toBe(true);
-  const n = g.mechState.turn; g.foes = []; run(g, 68);
+  const n = g.mechState.turn; g.foes = []; run(g, 108);
   expect(look(g, 'oil')).toEqual(p.look);
-  run(g, 11);
+  run(g, 4);
   expect(look(g, 'oil')).toBeTruthy(); expect(look(g, 'oil')).not.toEqual(p.look);
   expect(look(reload(g), 'oil')).toEqual(look(g, 'oil'));
-  run(g, 181);
+  run(g, 148);
   expect(g.mechState.turn).toBe(n); expect(g.tells).toHaveLength(0);
+});
+
+test('樽を点火して半秒後から徒歩で導火線の横へ抜けられる。樽の前で立ち尽くせば一度だけ爆風に当たる', () => {
+  const g = enter('bridgemid'), h = g.hero;
+  g.foes = []; tap(g, 'oil');
+  const full = h.ward;
+  run(g, 30); run(g, 92, { my: -1 }); run(g, 119);
+  expect(h.ward).toBe(full);
+  const k = enter('bridgemid');
+  k.foes = []; tap(k, 'oil');
+  run(k, 113);
+  const left = k.hero.ward;
+  expect(left).toBeLessThan(full);
+  run(k, 127);
+  expect(k.hero.ward).toBe(left);
 });
 
 test('耳栓で鐘の打撃を防げる。外すとまた水の波が来る', () => {
