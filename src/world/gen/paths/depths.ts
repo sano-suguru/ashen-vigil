@@ -152,6 +152,7 @@ export const UNDER: Record<string, Plan> = {
     spare: ['a', 'b', 'c', 'd', 'e', 'y'],
     set(s) {
       s.set(fen('lectern'), s.at('a', -81, -96));
+      s.light(s.at('a', -53, -76), 234, [0.46, 0.83, 0.75], 67);
       s.set(fen('organ'), s.at('y', 61, -72)); s.set(fen('arch'), s.at('c', 0, -430));
       // 聖歌隊は向かい合わせ。中央に渡し舟と同じ水の帯を置くと、音が左右に返ることを読み取れない。
       for (const side of [-1, 1]) for (let i = -2; i <= 2; i++) {
@@ -269,7 +270,10 @@ export const UNDER: Record<string, Plan> = {
     bands: [['b', 2], ['e', 3], ['y', 4]], notes: ['a', 'd'], coffers: [['y', 3], ['e', 2], ['c', 3, 'bed']], dark: 0.89,
     spare: ['a', 'b', 'c', 'd', 'e', 'f'],
     set(s) {
-      s.set(hall('DOOR'), s.at('a', 212, -74)); s.set(hall('PILLAR'), s.at('a', -227, 90));
+      const door = s.at('a', 212, -74);
+      s.b.z.marks.set('nurseryDoor', door);
+      s.light(s.at('a', 96, -59), 305, [0.48, 0.55, 0.68], 101);
+      s.set(hall('DOOR'), door); s.set(hall('PILLAR'), s.at('a', -227, 90));
       for (const i of [-1, 0, 1]) {
         s.set(hall('BED'), s.at('c', 243 * i, -146));
         s.scatter(relic('flowers'), s.at('c', 243 * i, -82));

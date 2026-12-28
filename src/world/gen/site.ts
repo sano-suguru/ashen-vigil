@@ -1,7 +1,9 @@
 // 探索場所の組み立て。場所ごとの定義（gen/sites/*）が、手で決めた部屋のつながりと、段階ごとの物・敵・仕掛けを持つ。
 // 同じ場所でも、始めたゲームごとに左右・上下の反転と縁の揺れ、物と敵の細かな位置が変わる。
 import { dressLand } from './land';
+import { layOutNotes } from './land/reading';
 import { freeStuck, verge } from './land/compose';
+import { testimony } from '../land/testimony';
 import { local } from '../land/common';
 import { Rng, valueNoise } from '../../core/rng';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, BRAZIER_FIRE_Z } from '../../game/constants';
@@ -158,7 +160,8 @@ export class Build {
   /** 言い残し。data は story.ts の文の名前。 */
   note(at: string | Pt, id: string, look: [string, number, number] = ['relic', RELICS.remains, 0]): void {
     const p = typeof at === 'string' ? this.spotIn(at, 0.5, 0.9, 10) : at;
-    this.spot('note', p, '調べる', { data: id, look });
+    const object = testimony(id);
+    this.spot('note', p, object?.label ?? '調べる', { data: id, look: object?.look ?? look });
   }
   pots(at: string | Pt, n: number, spread = 26): void {
     const p = typeof at === 'string' ? this.spotIn(at, 0.6, 0.95, 10) : at;
@@ -453,6 +456,7 @@ export function buildSite(def: SiteDef, seed: number): Zone {
   z.marks.set('in', at);
   freeStuck(b, at);
   c.reach(at);
+  layOutNotes(z);
   return z;
 }
 

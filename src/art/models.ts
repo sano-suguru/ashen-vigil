@@ -12,6 +12,8 @@ import { burntHouse, burntCart, wallStub, carcass, BURNT_HOUSE_VARIANTS, WALL_ST
 import { buildBridge, BRIDGE_VARIANTS } from './bridges';
 import { herb, landmark, townmark, millWheel, ferryPier, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
 import { executionPiece, EXECUTION_VARIANTS } from './execution';
+import { TESTIMONIES } from '../world/land/testimony';
+import { carvedNote } from './land/testimony';
 import { landPiece } from './land';
 import { dial } from './land/dials';
 import { bogtree } from './land/homes';
@@ -66,6 +68,7 @@ export type ModelName =
   | 'pot'
   | 'crate'
   | 'drop'
+  | 'testimony'
   | 'relic'
   | 'keepsword'
   | 'bridge'
@@ -154,6 +157,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   pot: 2,
   crate: 2,
   drop: DROP_KINDS.length,
+  testimony: TESTIMONIES.length,
   relic: RELIC_COUNT,
   keepsword: 1,
   // 橋の種類 × 部品（bridges.ts の bridgeVariant）。
@@ -269,6 +273,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'landing': return ferryPier();
     case 'wreck': return wreck(v);
     case 'execution': return executionPiece(v);
+    case 'testimony': return carvedNote(v);
     case 'remnantset': case 'fieldset': case 'marshset': case 'highset': case 'cityset': case 'fieldhold': case 'marshhold': case 'highhold': case 'cityhold': return landPiece(name, v);
     case 'scrap': return scrapPile('scrap', v);
     case 'arms': return scrapPile('arms', v);

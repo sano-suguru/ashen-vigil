@@ -9,6 +9,7 @@ import {
   G_EARTH as G_EARTH__, G_PLANK as G_PLANK__, G_HEWN as G_HEWN__, G_MOSAIC as G_MOSAIC__, G_BRICK as G_BRICK__, G_DEEP as G_DEEP__,
   FIELD_AT as FIELD_AT__, fieldNoise as fieldNoise__,
 } from '../world/surface';
+import { mosaicWear } from './mosaic';
 import type { GroundChange, Zone } from '../world/zone';
 import { WORLD_W, WORLD_H, CELL as CELL__, GRID_W as GRID_W__, GRID_H as GRID_H__ } from '../game/constants';
 import { hash2 as hash2__, valueNoise as valueNoise__, RowNoise, BandNoise } from '../core/rng';
@@ -418,6 +419,7 @@ export class ChunkBake {
   readonly X0: number;
   readonly Y0: number;
   readonly scorches: Scorch[];
+  readonly mosaic: ReturnType<typeof mosaicWear>;
   readonly wedge: Zone['water']['edge'];
   readonly shoreTmp: Shore = newShore();
   /** 畑の跡のゆっくり変わる値の表は、チャンクの中で初めて畑の跡のドットを描く時に作る。 */
@@ -454,6 +456,7 @@ export class ChunkBake {
     const X0 = (this.X0 = cx * CHUNK), Y0 = (this.Y0 = cy * CHUNK), X1 = X0 + CHUNK, Y1 = Y0 + CHUNK;
     const hit = (o: { x: number; y: number; r: number }) => o.x + o.r > X0 && o.x - o.r < X1 && o.y + o.r > Y0 && o.y - o.r < Y1;
     // 焦げ跡の縁は半径の SCORCH_REACH 倍まで揺れるので、そこまでを拾う（半径までだと、隣のチャンクにはみ出した所がチャンクの境で直線に切れる）。
+    this.mosaic = mosaicWear(world, hit);
     this.scorches = world.scorches.filter((s) => scorchTouches(s, X0, Y0, X1, Y1));
     this.wedge = bed?.edge ?? world.water.edge;
     this.lo = { ox: 0, oy: 0, k: 0, soil: 0, pi: NaN, pj: NaN, c: 0, s: 0, period: 1, si: NaN, sj: NaN, base: 0, vert: false, rk: NaN, len: 1, shift: 0, balk: new RowNoise(seed + 143), bend: new RowNoise(seed + 153) };
@@ -615,6 +618,11 @@ export class ChunkBake {
           r += (cr - r) * t; gg += (cg - gg) * t; b += (cb - b) * t;
           // 二つごとの小さな石片に割る。
           const k = (x & 1) && (y & 1) ? 0.8 : 0.93 + hash2(x >> 1, y >> 1, seed + 353) * 0.16; r *= k; gg *= k; b *= k;
+        }
+        if (this.mosaic) {
+          rgb[0] = r; rgb[1] = gg; rgb[2] = b;
+          this.mosaic(x, y, h, rgb);
+          r = rgb[0]; gg = rgb[1]; b = rgb[2];
         }
       }
       // 煉瓦：矢羽根に敷いた赤い煉瓦。目地は白く塩を吹く。
