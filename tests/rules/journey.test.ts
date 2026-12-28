@@ -307,3 +307,16 @@ test.each(['gallowsmid', 'shutvillage'])('%s：自分で起こした待ち伏せ
   g.day += 30; g.enter('home'); g.enter(id);
   expect(g.foes.some(f => packs.includes(f.pack))).toBe(false);
 });
+
+test('聖堂から出る二つの閉じた道は、それぞれ開く条件に関わる土地を示す', () => {
+  const g = new Game({ seed: 42 });
+  g.enter('home');
+  const bog = g.zone.portals.find(p => p.to === 'marsh')!, mountain = g.zone.portals.find(p => p.to === 'high')!;
+  expect(usablePortal(g, bog)).toContain('農地と古戦場');
+  expect(usablePortal(g, mountain)).toContain('沼と森');
+  g.flags['slain:rider'] = 1;
+  expect(usablePortal(g, bog)).toBe('次の大群を退ければ道が開く');
+  expect(usablePortal(g, mountain)).toContain('沼と森');
+  g.flags['land:marsh'] = 1;
+  expect(usablePortal(g, bog)).toBe('');
+});

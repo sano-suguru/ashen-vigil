@@ -9,7 +9,7 @@ import { GRID_W, WORLD_W } from '../game/constants';
 import { FREE, SOLID, SHUT, WATERY } from '../world/zone';
 import { G_BRIDGE, G_OLDROAD, G_PAVE, G_ROAD } from '../world/surface';
 import { spotShown } from '../game/spots';
-import type { Zone } from '../world/zone';
+import type { Portal, Zone } from '../world/zone';
 import { noise, Pix, T } from './draw';
 
 /** 印の絵。小さな地図でも形で分かるよう、7〜11 画素で描く。 */
@@ -23,6 +23,11 @@ const MARKS: Record<string, (p: Pix) => void> = {
   spot: (p) => { p.poly([[4, 0.4], [7.6, 4], [4, 7.6], [0.4, 4]], T.bone, 0.6); },
   boss: (p) => { p.ball(4, 3.6, 3.6, T.bone); p.fill(2, 6, 6, 8, (x) => (x % 2 ? 0x3a2c22 : 0xd8ccae)); for (const x of [2, 3, 5, 6]) p.set(x, 4, 0x7a1812); },
   hunt: (p) => { p.fill(0, 1, 8, 7, (x, y) => (Math.abs(y - 4) <= 3 - Math.abs(x - 4) * 0.72 ? (Math.hypot(x - 4, y - 4) < 1.5 ? 0x2a1430 : 0xc890d8) : -1)); },
+  way: p => {
+    p.fill(1, 1, 2, 8, x => x === 1 ? 0xf0d47a : 0x976925);
+    p.fill(2, 1, 8, 5, (x, y) => x > 6 + Math.abs(y - 3) ? -1 : y === 1 ? 0xf5ffeb : y === 5 ? 0x24736b : 0x68e7c7);
+    p.set(1, 0, 0xffeea3);
+  },
   lost: (p) => { p.fill(3, 4, 5, 8, () => 0xe8dcc0); p.flame(4, 3.4, 3.6, 3, 2, T.gold); },
   lamp: (p) => { p.flame(4.5, 8, 8, 6, 1, T.gold); },
   man: (p) => { p.fill(1, 0, 3, 1, () => 0xe0bc94); p.fill(0, 2, 4, 4, (x, y) => (y < 4 && (x === 0 || x === 4) ? -1 : 0x6f9cc0)); }, // 隅の地図の人。広げた地図の絵のままだと、集まった所で重なる
@@ -69,7 +74,9 @@ function ink(z: Zone, gx: number, gy: number, ox: number, oy: number, d: number,
 }
 
 const S = GRID_W / N;
+export interface MappedRoad { x: number; y: number; portal: Portal }
 export class MapView {
+  way?: Portal;
   private base = document.createElement('canvas');
   private seenImg = document.createElement('canvas');
   private seen: Readonly<Uint8Array> = new Uint8Array(0);
@@ -78,11 +85,11 @@ export class MapView {
   private surveyStamp = -1;
   readonly mini = document.createElement('canvas');
   constructor() { for (const c of [this.base, this.seenImg]) c.width = c.height = N; this.mini.className = 'mini'; this.mini.width = this.mini.height = 92; }
-  forget(): void { this.stamp = this.surveyStamp = -1; }
+  forget(): void { this.stamp = this.surveyStamp = -1; this.way = undefined; }
 
   update(g: Game): void {
     const z = g.zone;
-    if (this.stamp !== g.zoneStamp) { this.stamp = g.zoneStamp; this.nav = -1; }
+    if (this.stamp !== g.zoneStamp) { this.stamp = g.zoneStamp; this.nav = -1; this.way = undefined; }
     if (this.nav !== z.navStamp) { this.nav = z.navStamp; this.paint(g); }
     if (this.surveyStamp !== g.survey.stamp) {
       this.surveyStamp = g.survey.stamp;
@@ -100,7 +107,7 @@ export class MapView {
   private known(x: number, y: number): boolean { return !!this.seen[Math.floor((x * N) / WORLD_W) + Math.floor((y * N) / WORLD_W) * N]; }
 
   /** half は映す半分の広さ（地図の点）。0 なら、歩いた所が紙いっぱいに入る広さ。 */
-  draw(g: Game, cv: HTMLCanvasElement, half: number, big: boolean): void {
+  draw(g: Game, cv: HTMLCanvasElement, half: number, big: boolean, roads?: MappedRoad[]): void {
     const ctx = cv.getContext('2d')!, W = cv.width, k = N / WORLD_W, z = g.zone;
     let x0 = g.hero.x * k - half, y0 = g.hero.y * k - half, s = W / (half * 2);
     ctx.imageSmoothingEnabled = false;
@@ -124,7 +131,10 @@ export class MapView {
     }
     const put = (x: number, y: number, id: string, clamp = false): void => { const m = mark(id), r = m.width / 2; let X = (x * k - x0) * s, Y = (y * k - y0) * s; if (clamp) { X = Math.max(r, Math.min(W - r, X)); Y = Math.max(r, Math.min(W - r, Y)); } ctx.drawImage(m, Math.round(X - r), Math.round(Y - r)); };
     for (const q of z.spots) if (this.known(q.x, q.y) && spotShown(g, q)) put(q.x, q.y, !big && q.kind === 'npc' ? 'man' : spotMark(q.kind));
-    for (const p of z.portals) if (this.known(p.x, p.y)) put(p.x, p.y, p.look);
+    for (const p of z.portals) if (this.known(p.x, p.y)) {
+      put(p.x, p.y, p.look);
+      roads?.push({ x: (p.x * k - x0) * s / W, y: (p.y * k - y0) * s / W, portal: p });
+    }
     if (g.sighting && (big || this.known(g.sighting.x, g.sighting.y))) put(g.sighting.x, g.sighting.y, 'spoor', big);
     if (g.lost?.zone === z.id) put(g.lost.x, g.lost.y, 'lost', true);
     if (z.id === 'home') { const l = z.mark('lamp'); put(l.x, l.y, 'lamp', true); if (g.plan && g.plan.day - g.day <= 1) for (const r of !g.horde ? g.plan.roads : g.horde.lull > 0 ? nextRoads(g.horde) : g.horde.roads) { const e = z.mark(`road${r}`); put(e.x, e.y, 'horde', true); } }
@@ -138,6 +148,15 @@ export class MapView {
       // 現地に着いた時は自分の矢印の下に隠さず、すぐ脇に出す。
       const aside = Math.max(Math.abs(dx),Math.abs(dy))<13;
       ctx.drawImage(m,x-5,y-5+(aside ? (y>W/2?-13:13) : 0));
+    }
+    if (!big && this.way) {
+      // 四隅でも方角を変えない。入口まで来たら矢じりに旗を重ねない。
+      const dx = (this.way.x - g.hero.x) * k * s, dy = (this.way.y - g.hero.y) * k * s;
+      const d = Math.max(Math.abs(dx), Math.abs(dy));
+      if (d > 2) {
+        const u = Math.max(13, Math.min(W / 2 - 6, d)) / d;
+        ctx.drawImage(mark('way'), Math.round(heroX + u * dx) - 5, Math.round(heroY + u * dy) - 5);
+      }
     }
     // 自分は、向きの分かる矢じり。画素の角を保つため、線でなく点で塗る。
     const a = g.hero.aim, X = Math.round((g.hero.x * k - x0) * s), Y = Math.round((g.hero.y * k - y0) * s), c = Math.cos(a), n = Math.sin(a);

@@ -94,7 +94,10 @@ export function usablePortal(g: Game, p: Portal): string {
   if (g.horde) return '大群の間は、ここを離れられない';
   if (g.boss) return '主が道を塞いでいる';
   if (p.need && !has(g, p.need)) {
-    if (p.need.startsWith('land:')) return 'まだ道は開いていない。この土地の主を倒し、次の大群を退ければ進める';
+    if (p.need.startsWith('land:')) {
+      const before = LANDS[LANDS.findIndex(l => 'land:' + l.id === p.need) - 1];
+      if (before) return g.flags['slain:' + before.lord] ? '次の大群を退ければ道が開く' : `「${before.name}」の主を倒し、その後の大群を退けると開く`;
+    }
     if (p.need === 'drained') return '階段は水の底だ。水が引くのを待つか、巻上機を探す';
     if (p.need === 'eleventh') return '寝台が蓋になっている。帳場の宿帳か、裏の戸を調べる';
     if (p.need === 'ticket') return '白い札を差し込む隙間がある';

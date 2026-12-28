@@ -117,3 +117,16 @@ export function sources(g: Game, id: string) {
     passing: !!g.sighting?.group.find.includes(id),
   };
 }
+
+/** 入口の向こうで以前に倒した相手だけを挙げる。今もいるとは限らず、組になった品の確約でもない。 */
+export function huntClues(g: Game, to: string): { effect: string; kind: string }[] {
+  const w = g.wish;
+  if (!w || !g.flags['seen:' + to]) return [];
+  const kinds = Object.keys(g.tracks).filter(k => g.tracks[k] === to && !g.flags['slain:' + k]);
+  const clues: { effect: string; kind: string }[] = [];
+  for (const effect of w.pair ? [w.id, w.pair] : [w.id]) {
+    const kind = kinds.find(k => (TROPHY[k] ?? GIFTS[k] ?? spoils[k])?.includes(effect));
+    if (kind) clues.push({ effect, kind });
+  }
+  return clues;
+}

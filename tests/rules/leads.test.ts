@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
-import { PAIRS, fitsWish, leads, sources, target } from '../../src/game/leads';
+import { PAIRS, fitsWish, huntClues, leads, sources, target } from '../../src/game/leads';
 import { BASES, makeItem } from '../../src/game/gear';
 import { VIRTUE_IDS, compatible, virtuesFor } from '../../src/game/properties';
 import { Rng } from '../../src/core/rng';
@@ -71,4 +71,21 @@ test('着地の衝撃で二打目から三打目へ。振りかぶりで中止�
   expect(result(false, true)).toBe(0);
   expect(result(true, false)).toBe(0);
   expect(result(true, true)).toBe(2);
+});
+
+test('地図の入口では、探す細工を落としやすく、実際にそこで倒した相手だけを思い出す', () => {
+  const g = new Game({ seed: 42 });
+  g.wish = { id: 'salvo', pair: 'drill', family: 'bow', slot: 'weapon' };
+  g.flags['seen:fort'] = 1;
+  expect(huntClues(g, 'fort')).toEqual([]);
+  g.tracks.archer = 'fort';
+  expect(huntClues(g, 'fort')).toEqual([{ effect: 'salvo', kind: 'archer' }, { effect: 'drill', kind: 'archer' }]);
+  g.tracks.archer = 'gallows';
+  expect(huntClues(g, 'fort')).toEqual([]);
+  expect(huntClues(g, 'gallows')).toEqual([]);
+  g.flags['seen:gallows'] = 1; g.tracks.headsman = 'gallows';
+  g.wish = { id: 'butcher' };
+  g.flags['slain:headsman'] = 1; expect(huntClues(g, 'gallows')).toEqual([]);
+  delete g.flags['slain:headsman'];
+  expect(huntClues(g, 'gallows')).toEqual([{ effect: 'butcher', kind: 'headsman' }]);
 });
