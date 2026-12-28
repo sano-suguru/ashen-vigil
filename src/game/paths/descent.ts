@@ -2,8 +2,9 @@
 import type { Game } from '../game';
 import type { Mech } from '../mechanisms';
 import { circle, inShape, line, ring } from '../combat';
+import { MARSHHOLD } from '../../world/land/marshhold';
 import { HIGHSET } from '../../world/land/highset';
-import { angle, at, cache, dist, done, downhill, fall, flag, forward, hurtBoth, lure, mark, near, rouse, spot, wound } from './wayside';
+import { angle, at, cache, dist, done, downhill, fall, flag, forward, hurtBoth, lure, mark, moving, near, rouse, spot, wound } from './wayside';
 
 function drain(g: Game, cause: string): void {
   if (flag(g, 'drained')) return;
@@ -19,12 +20,29 @@ function powder(g: Game) {
   done(g, 'oil'); done(g, 'spent');
   g.note('導火線を伝って、左右の塔に火が走る。', 'warn');
   const c = mark(g, 'c'), oil = spot(g, 'oil');
-  fall(g, circle(oil.x, oil.y, 134), 1.23, 'ember', 'slam', 33, 'fire', 186);
+  const burnt = oil.after;
+  oil.after = oil.look;
+  fall(g, circle(oil.x, oil.y, 134), 1.23, 'ember', 'slam', 33, 'fire', 186, () => { oil.after = burnt; });
   for (const id of ['b', 'd']) {
     const q = mark(g, id);
     g.after(0.54, () => fall(g, line(c.x, c.y, angle(c, q), dist(c, q), 57), 1.23, 'ember', 'crackline', 42, 'fire', 116));
     g.after(1.23, () => fall(g, circle(q.x, q.y, 184), 0.96, 'ember', 'slam', 46, 'fire', 204));
   }
+}
+
+function slideBed(g: Game, settled = false) {
+  const bed = spot(g, 'lift'), p = mark(g, 'tucked'), v = MARSHHOLD.bedstead;
+  bed.before = undefined; // 閂の側から開けた時は署名がない。
+  const rest = () => { g.movingProps.push({ kind: 'marshhold', v, x: p.x, y: p.y, dir: -0.13 }); };
+  if (settled) { rest(); return; }
+  moving(g, bed, p, ['marshhold', v], 106, (q, _d, t) => {
+    q.dir = -0.13 * t; q.z = Math.abs(Math.sin(t * 11)) * (1 - t) * 2;
+  }, rest, -angle(bed, p));
+}
+
+function setMirror(g: Game) {
+  const s = spot(g, 'aim');
+  if (s.after) s.after[2] = angle(s, mark(g, 'star')) - Math.PI / 2;
 }
 
 function cutBranch(g: Game, i: number) {
@@ -65,7 +83,7 @@ export const BETWEEN: Record<string, Mech> = {
       const h = g.hero, c = mark(g, 'b'), a = mark(g, 'a');
       if (!m.high && at(g, 'reach', 157)) { drain(g, '踊り場の止め金を掛けた。'); return; }
       const cell = ['a', 'b', 'd', 'e', 'z'].find(k => at(g, k, k === 'b' ? 451 : 294));
-      if (!cell) return;
+      if (!cell) { h.wet = g.zone.wade(h.x, h.y); return; }
       if (!m.warned) { m.warned = 1; g.note('水位が上下している。鎖は横の小部屋まで続く。', 'info'); }
       if (m.high === 0) {
         h.wet = 0;
@@ -74,10 +92,8 @@ export const BETWEEN: Record<string, Mech> = {
       }
       m.flood = 1;
       const dir = angle(c, a), drift = 82 * m.high;
-      if (h.ghost <= 0) {
-        g.heroMove(Math.cos(dir) * drift * dt, Math.sin(dir) * drift * dt);
-        h.wet = m.high;
-      }
+      if (h.ghost <= 0) g.heroMove(Math.cos(dir) * drift * dt, Math.sin(dir) * drift * dt);
+      h.wet = m.high;
       if (g.tick % 10 === 0) {
         const p = forward(h, dir, (g.tick * 7 % 147) - 76, (g.tick * 13 % 163) - 83);
         g.fx({ k: 'splash', ...p, r: 29, a: dir });
@@ -185,11 +201,12 @@ export const BETWEEN: Record<string, Mech> = {
     },
   },
   innmid: {
+    enter(g) { if (flag(g, 'eleventh')) slideBed(g, true); },
     use(g, s) {
       if (s.id === 'sign') {
         g.note('帳場のすぐ裏で、寝台の軋む音がした。', 'info');
       } else if (s.id === 'lift' || s.id === 'hook') {
-        done(g, 'eleventh');
+        done(g, 'eleventh'); slideBed(g);
         if (s.id === 'lift') {
           for (const f of rouse(g, 'bill')) lure(g, f, s, 5);
           g.note('帳場の主が、宿賃を取りに来た。', 'warn');
@@ -248,7 +265,7 @@ export const BETWEEN: Record<string, Mech> = {
       if (!m.warned) { g.note('坂の上から、鎖がほどける音がする。', 'warn'); m.warned = 1; }
       const d = angle(start, end), p = forward(start, d, 89);
       g.fx({ k: 'chain', x: c.x, y: c.y, a: d, r: 67 });
-      g.tell(null, line(p.x, p.y, d, dist(p, end), 33), 1.53, true, false, 'track');
+      g.tell(null, line(p.x, p.y, d, dist(p, end), 33), 1.53, true, false, 'track').active = () => !flag(g, 'brake');
       g.after(1.53, () => {
         if (!flag(g, 'brake')) downhill(g, p, end, ['highset', HIGHSET.oresled], 456, 32, 34);
       });
@@ -272,6 +289,7 @@ export const BETWEEN: Record<string, Mech> = {
     },
   },
   towermid: {
+    enter(g) { if (flag(g, 'sky')) setMirror(g); },
     tick(g) {
       if (flag(g, 'sky') || !at(g, 'c', 126)) return;
       const s = spot(g, 'aim');
@@ -286,7 +304,7 @@ export const BETWEEN: Record<string, Mech> = {
         g.note('鏡の光は、青い花の上を外れた。', 'info');
         return;
       }
-      done(g, 'sky');
+      done(g, 'sky'); setMirror(g);
       g.fx({ k: 'star', ...p, r: 49 });
       g.note('星図の裏板が落ちた。', 'place');
     },

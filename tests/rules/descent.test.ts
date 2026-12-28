@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import { circle, foeStrike, kill, strike } from '../../src/game/combat';
-import { spotShown, useSpot, usablePortal } from '../../src/game/spots';
+import { spotLook, spotShown, useSpot, usablePortal } from '../../src/game/spots';
 import { mechOf } from '../../src/game/mechanisms';
 import { angle, dist, flag, mark, spot } from '../../src/game/paths/wayside';
 import { saveGame, loadGame } from '../../src/game/save';
@@ -26,6 +26,7 @@ function tap(g: Game, id: string) {
   g.hero.x = p.x; g.hero.y = p.y; useSpot(g, p);
 }
 const hidden = (g: Game, id: string) => !spotShown(g, spot(g, id));
+const look = (g: Game, id: string) => spotLook(g, spot(g, id));
 const guard = (g: Game) => g.foes.find(f => f.hp > 0 && f.name && g.zone.packs[f.pack - 1]?.name);
 
 const stairs = (g: Game) => usablePortal(g, g.zone.portals.find(p => p.to.endsWith('deep'))!);
@@ -61,6 +62,9 @@ test('水牢では水が引く時を待つ、鎖を絡ませる、番人を討�
   expect(stairs(g)).toBe(''); expect(stairs(reload(g))).toBe('');
   const dam = enter('fortmid', 11); tap(dam, 'plug'); expect(stairs(dam)).toBe('');
   const f = enter('fortmid', 17); finish(f); expect(stairs(f)).toBe('');
+  for (const k of [dam, g, f]) expect(hidden(k, 'plug')).toBe(true);
+  expect(look(g, 'plug')).toEqual(spot(g, 'plug').look);
+  expect(look(dam, 'plug')).not.toEqual(look(g, 'plug'));
 });
 
 test('従軍の旗を裂くと部隊の違う者だけが斬り合う。番人の一団を倒すまでは下りられない', () => {
@@ -116,7 +120,12 @@ test('橋の塔は左右から射かける。火の攻撃は遠くから火薬�
   const s = circle(p.x, p.y, 12);
   strike(g, s, { type: 'blunt', dmg: 6 }); expect(hidden(g, 'oil')).toBe(false);
   strike(g, s, { type: 'fire', dmg: 6 }); expect(hidden(g, 'oil')).toBe(true);
-  const n = g.mechState.turn; g.foes = []; run(g, 260);
+  const n = g.mechState.turn; g.foes = []; run(g, 68);
+  expect(look(g, 'oil')).toEqual(p.look);
+  run(g, 11);
+  expect(look(g, 'oil')).toBeTruthy(); expect(look(g, 'oil')).not.toEqual(p.look);
+  expect(look(reload(g), 'oil')).toEqual(look(g, 'oil'));
+  run(g, 181);
   expect(g.mechState.turn).toBe(n); expect(g.tells).toHaveLength(0);
 });
 
@@ -129,6 +138,25 @@ test('耳栓で鐘の打撃を防げる。外すとまた水の波が来る', ()
   tap(g, 'bare'); const c = here(g, 'c'); g.hero.x = c.x + 93;
   g.mechState.bell = 0; run(g, 15); expect(g.tells.some(t => t.omen === 'water')).toBe(true);
   run(g, 58); expect(g.hero.ward).toBeLessThan(a);
+});
+
+test('階段に重なった寝台に手が届く。署名で現れたり、横へ引く途中に保存すると元へ戻ったりしない', () => {
+  const g = enter('innmid');
+  const bed = look(g, 'lift');
+  expect(bed).toBeTruthy(); tap(g, 'sign'); expect(look(g, 'lift')).toEqual(bed);
+  here(g, 'z'); run(g, 1, { use: true });
+  expect(flag(g, 'eleventh')).toBe(1); expect(look(g, 'lift')).toBeUndefined();
+  const a = spot(g, 'lift'), b = mark(g, 'tucked');
+  run(g, 26);
+  expect(g.movingProps[0].x).toBeGreaterThan(b.x + 20); expect(g.movingProps[0].x).toBeLessThan(a.x - 20);
+  const midway = reload(g), shortcut = enter('innmid');
+  tap(shortcut, 'hook');
+  run(g, 52); run(shortcut, 77);
+  for (const k of [g, midway, shortcut, reload(shortcut)]) {
+    expect(k.movingProps).toHaveLength(1); expect(dist(k.movingProps[0], b)).toBeLessThan(1);
+    expect(hidden(k, 'sign')).toBe(true); expect(look(k, 'lift')).toBeUndefined();
+    expect(look(k, 'sign')).toBeTruthy(); expect(look(k, 'hook')).toBeTruthy();
+  }
 });
 
 test('帳場を通す経路と裏口の経路で請求が違う。署名だけでは下りられない', () => {
@@ -180,6 +208,8 @@ test('鏡は操作時の照準で光が反射する。星図は階段を使う�
   g.hero.aim = d + 1; tap(g, 'aim'); expect(flag(g, 'sky')).toBe(0); expect(stairs(g)).toBe('');
   g.hero.aim = d - 0.2; tap(g, 'aim'); expect(flag(g, 'sky')).toBe(1);
   expect(hidden(g, 'aim')).toBe(true);
+  expect(look(g, 'aim')?.[2]).toBeCloseTo(d - Math.PI / 2);
+  expect(look(reload(g), 'aim')).toEqual(look(g, 'aim'));
 });
 
 test('肉を置くと虫は裏口を目指す。空の手では先に置けない', () => {

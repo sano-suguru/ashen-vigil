@@ -41,7 +41,8 @@ export const STAIRS: Record<string, Plan> = {
       s.rows('d', 'e', yard('CHAINPOST'), 5, 137, 131);
       s.rows('e', 'c', yard('GRILLE'), 3, 166, 131);
       s.set(yard('WARDERDESK'), s.at('c', 95, -111));
-      s.action('plug', 'y', '鎖を水路へ送り込む', yard('WINDLASS'));
+      s.action('plug', 'y', '鎖を水路へ送り込む', yard('WINDLASS'), { unless: 'drained', after: yard('WINDLASS_DOWN'), other: true });
+      s.light(s.at('y', -18, 16), 142, [0.59, 0.78, 0.81], 44);
       s.set(yard('SLUICE'), s.at('z', 148, -11));
       for (const id of ['a', 'b', 'd', 'e', 'z']) {
         s.earth(id, G_SWAMP, 344); s.light(s.at(id, 93, -28), 313, [0.37, 0.66, 0.77], 71);
@@ -73,7 +74,8 @@ export const STAIRS: Record<string, Plan> = {
     set(s) {
       s.rows('c', 'b', yard('PARAPET'), 5, 175, 142);
       s.set(yard('BEACON'), s.at('b', 43, -65)); s.set(yard('BEACON'), s.at('d', 79, -52));
-      s.action('oil', s.at('c', 247, 55), '松明を火薬樽に当てる', yard('KEGS'));
+      s.action('oil', s.at('c', 247, 55), '松明を火薬樽に当てる', yard('KEGS'), { after: yard('KEGS_BLOWN') });
+      s.light(s.at('c', 221, 71), 136, [1, 0.63, 0.4], 49);
       s.set(yard('GATEHOUSE'), s.at('z', -125, -93));
       for (const id of ['b', 'c', 'd']) s.light(s.at(id, 0, -53), 287, [1, 0.52, 0.3]);
     },
@@ -112,9 +114,14 @@ export const STAIRS: Record<string, Plan> = {
     stair: 'eleventh', holder: 'a', wake: 'bill', dark: 0.88, spare: ['a', 'b', 'c', 'd', 'z'],
     set(s) {
       s.set(fen('counter'), s.at('a', -95, -75));
-      s.action('sign', 'a', '十一人目の欄に署名する', c('ledgers'));
-      s.action('lift', 'z', '寝台をずらす', fen('bedstead'), { when: 'sign', unless: 'eleventh' });
-      s.action('hook', s.at('y', 24, 0), '裏から閂を押し込む', fen('door'), { unless: 'eleventh' });
+      s.action('sign', 'a', '十一人目の欄に署名する', remnant('codex'), { unless: 'eleventh', after: remnant('sealed'), other: true });
+      s.light(s.at('a', -22, 18), 111, [1, 0.7, 0.43], 36);
+      s.action('lift', 'z', '寝台をずらす', fen('bedstead'), { when: 'sign', unless: 'eleventh', before: true });
+      const corner = s.at('z', -104, 7);
+      s.mark('tucked', corner); s.b.clear.push({ ...corner, r: 49 });
+      s.light(s.at('z', -56, 24), 203, [1, 0.79, 0.47], 53);
+      s.action('hook', s.at('y', 24, 0), '裏から閂を押し込む', fen('door'), { unless: 'eleventh', after: true });
+      s.light(s.at('y', 9, 21), 121, [0.39, 0.66, 0.87], 42);
       for (const k of ['b', 'd']) {
         for (const i of [-2, -1, 0, 1, 2]) {
           s.set(fen('bedstead'), s.at(k, i * 177, -101), Math.PI / 2);
@@ -153,7 +160,7 @@ export const STAIRS: Record<string, Plan> = {
       s.rows('c', 'd', fen('wicks'), 4, 206, 129);
       s.set(fen('stools'), s.at('y', -60, -55));
       for (const [i, id] of ['a', 'b', 'c', 'd', 'y'].entries()) {
-        const p = s.action('wick' + i, id, '第' + (i + 1) + '灯の火を消す', fen('rushlight'));
+        const p = s.action('wick' + i, id, '第' + (i + 1) + '灯の火を消す', fen('rushlight'), { after: fen('rushlightDown') });
         s.light(p, 219, [1, 0.65, 0.29]);
       }
       s.set(fen('lampaltar'), s.at('z', 134, -100)); s.light(s.at('z', 134, -89), 247);
@@ -169,7 +176,7 @@ export const STAIRS: Record<string, Plan> = {
       s.rows('c', 'z', hall('PROP'), 7, 177, 114);
       for (const side of [-1, 1]) for (let i = -8; i <= 8; i++) s.scatter(relic('charbeam'), s.across('c', 'z', 115 * i, side * 49), Math.PI / 2);
       s.earth('c', G_ROCK, 618);
-      s.action('brake', s.at('z', 156, -42), '滑車に杭を噛ませる', h('winch'));
+      s.action('brake', s.at('z', 156, -42), '滑車に杭を噛ませる', h('winch'), { after: true });
       s.set(hall('DERRICK'), s.at('z', -153, 35));
       s.light(s.at('c'), 376, [0.81, 0.69, 0.55], 63); s.well(s.at('z'), 283);
     },
@@ -198,7 +205,7 @@ export const STAIRS: Record<string, Plan> = {
       s.rows('b', 'e', hall('SHELF'), 4, 184, 122); s.rows('d', 'y', hall('SHELF'), 4, 173, 123);
       s.set(hall('SCOPE'), s.at('a', 153, -27));
       s.set(hall('VAULT'), s.at('c', -130, -128));
-      s.action('aim', 'c', '鏡を照準の方へ向ける', hall('LENS'), { again: true, unless: 'sky' });
+      s.action('aim', 'c', '鏡を照準の方へ向ける', hall('LENS'), { again: true, unless: 'sky', after: true });
       s.mark('star', s.b.off('c', s.b.dir('c', 'z') + 0.83, 186));
       const p = s.b.z.mark('star'); s.scatter(relic('flowers'), p); s.light(p, 118, [0.54, 0.74, 1], 86);
       s.well(s.at('c'), 254);
