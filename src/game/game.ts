@@ -477,10 +477,17 @@ export class Game {
   private updateShots(dt: number): void {
     const h = this.hero;
     tickWires(this, dt);
+    const mist = this.shots.length ? this.patches.findIndex(p => p.hit.screen) : -1;
     let gone = false;
     for (const s of this.shots) {
       if (s.team === 'foe' && this.relics.keeps.still && this.relics.keeps.held(s)) continue;
-      s.t += dt;
+      // 命中判定も追尾も弾の経過時間で進める。煙から抜ければ元の速さと射程に戻る。
+      let flight = dt;
+      if (mist >= 0 && s.team === 'foe') for (let i = mist; i < this.patches.length; i++) {
+        const p = this.patches[i];
+        if (p.hit.screen && hypot(s.x - p.x, s.y - p.y) <= p.r) { flight /= 3; break; }
+      }
+      s.t += flight;
       if (s.home > 0) {
         const target = s.quarry ? this.foeById(s.quarry) : undefined;
         const bird = target && target.hp>0 && !target.hidden ? target : undefined;
@@ -489,15 +496,15 @@ export class Game {
           // 見張り台からは足元へも撃ち下ろす。遠くの鳥を狙った矢は地上の敵の頭を越える。
           const z = bird ? bird.z + Math.min(22, bird.r * 1.5) : 11;
           const range = t ? hypot(t.x - s.x, t.y - s.y) : 92;
-          s.z += (z - s.z) * Math.min(1, hypot(s.vx, s.vy) * dt / Math.max(1, range - 6));
+          s.z += (z - s.z) * Math.min(1, hypot(s.vx, s.vy) * flight / Math.max(1, range - 6));
         }
-        if (t) { const v = hypot(s.vx, s.vy), a = Math.atan2(s.vy, s.vx); let q = Math.atan2(t.y - s.y, t.x - s.x) - a; q -= Math.round(q / 6.283185) * 6.283185; const b = a + Math.max(-s.home * dt, Math.min(s.home * dt, q)); s.vx = Math.cos(b) * v; s.vy = Math.sin(b) * v; }
+        if (t) { const v = hypot(s.vx, s.vy), a = Math.atan2(s.vy, s.vx); let q = Math.atan2(t.y - s.y, t.x - s.x) - a; q -= Math.round(q / 6.283185) * 6.283185; const b = a + Math.max(-s.home * flight, Math.min(s.home * flight, q)); s.vx = Math.cos(b) * v; s.vy = Math.sin(b) * v; }
       }
 
       if (s.back) { const v = hypot(s.vx, s.vy), a = Math.atan2(h.y - s.y, h.x - s.x); s.vx = Math.cos(a) * v; s.vy = Math.sin(a) * v; if (hypot(h.x - s.x, h.y - s.y) < 14) s.life = 0; }
       const px = s.x, py = s.y;
-      s.x += s.vx * dt; s.y += s.vy * dt;
-      s.onTick?.(this, s, dt);
+      s.x += s.vx * flight; s.y += s.vy * flight;
+      s.onTick?.(this, s, flight);
       let end = s.t >= s.life;
       const stopped = crossWall(this, s, px, py);
       end ||= stopped;
@@ -573,7 +580,7 @@ export class Game {
           h.cds.scald = p.every * 0.95;
         }
         if (p.kind === 'bell') { if (p.chime?.folded) continue; ringBell(this, p); }
-        if (p.kind === 'smoke' && inShape(s, h.x, h.y, 0)) this.heal(this.stats.hp * 0.03);
+        if (p.kind === 'smoke' && !p.hit.screen && inShape(s, h.x, h.y, 0)) this.heal(this.stats.hp * 0.03);
         for (const f of this.foesNear(p.x, p.y, p.r + 30)) if (f.state !== 'dead' && f.state !== 'sleep' && inShape(s, f.x, f.y, f.r)) { if (p.hit.ground && f.z > 12 || p.hit.solid && FOES[f.kind].sound === 'ghost' || !this.zone.sees(p.x, p.y, f.x, f.y)) continue; if (p.hit.dmg > 0) {
           // 重なった火や沼は、一つ分だけ焼く。据えた鐘だけは、置いた数だけ鳴る。
           if (p.kind !== 'bell') { if (f.cds[`on.${p.kind}`] > 0) continue; f.cds[`on.${p.kind}`] = p.every * 0.95; }
@@ -872,7 +879,7 @@ export class Game {
   }
   patch(kind: Patch['kind'], x: number, y: number, r: number, life: number, hit: Hit, every: number, follow = false, tide?: Patch['tide']): Patch {
     // 同じ所に同じ物を重ねない（重ねると一か所の傷だけが際限なく増える）。
-    const old = this.patches.find((p) => p.team === 'hero' && p.kind === kind && hypot(p.x - x, p.y - y) < Math.min(r, p.r) * 0.55 && p.follow === follow && !p.tide && !tide && !!p.hit.hazard === !!hit.hazard && p.hit.facility === hit.facility);
+    const old = this.patches.find((p) => p.team === 'hero' && p.kind === kind && hypot(p.x - x, p.y - y) < Math.min(r, p.r) * 0.55 && p.follow === follow && !p.tide && !tide && !!p.hit.hazard === !!hit.hazard && p.hit.facility === hit.facility && p.hit.screen === hit.screen);
     if (old) {
       old.t = 0; old.life = Math.max(old.life, life); old.r = Math.max(old.r, r);
       if (hit.dmg > old.hit.dmg) old.hit = hit;

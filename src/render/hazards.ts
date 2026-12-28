@@ -61,7 +61,11 @@ const FLY: Record<string, Fly> = {
   spear: { reach: 48, up: 14, n: 4, fps: 16, draw(s, f) { // 石突きに結んだ赤い布が、飛ぶ間はためく。矢羽根の付いた矢と分ける
     shaft(s, -24, 8, 1.8, WOOD); s.stroke(Array.from({ length: 10 }, (_, i) => { const t = i / 9; return { p: [-20 - t * 20, Math.sin(t * 7 - f * 1.57) * 4 * t, 0] as P3, w: 5 * (1 - t * 0.6) }; }), (t, e) => (e > 0.72 ? 0x2c0c0c : Math.sin(t * 9 - f * 1.57) > 0 ? 0xb03a2c : 0x7a221e)); s.line([-20, 0, 0], [-17, 0, 0], 0x3a1210, 4); spearHead(s, [6, 0, 0], [26, 0, 0], 3.6); } },
   bone: { reach: 26, up: 18, n: 8, fps: 26, draw(s, f) { const at = spin(f / 16); bone(s, [0, 0, 0], at(1), 14, 3.4, 1.8); wake(s, -8, 12, f, [ROT[1], ROT[2], ROT[3]], 3); } },
-  quill: { reach: 30, up: 10, n: 2, fps: 20, draw(s, f) { wake(s, -10, 14, f, [BLOOD[0], BLOOD[2], BLOOD[3]], 2); s.blade([-13, 0, 0], [17, 0, 0], (t) => 2.7 * (1 - t) ** 0.7 + 0.3, (t, v) => (t < 0.14 ? BLOOD[1] : v < -0.2 ? BONE[0] : v < 0.4 ? BONE[1] : BONE[2]), 0x18130c); } }, // 串刺し人の棘
+  quill: { reach: 20, up: 7, n: 2, fps: 20, draw(s, f) {
+    if (f) s.line([-13, 0, 0], [-7, 0, 0], 0x732f20, 1.4);
+    s.blade([-6, 0, 0], [9, 0, 0], t => 1.5 * (1-t) + 0.24,
+      (t, v) => t < 0.24 ? BLOOD[1] : v < -0.1 ? BONE[0] : BONE[1], 0x18130c);
+  } }, // 串刺し人の棘
   blood: { reach: 46, up: 18, n: 4, fps: 14, draw(s, f) { // 固まった黒い血の槍。棘が立ち、芯に腐りの緑が走る
     s.stroke([{ p: [-34, 0, 0], w: 0.8 }, { p: [-20, Math.sin(f * 1.57) * 2.4, 0], w: 3 }, { p: [-8, 0, 0], w: 4 }], (t, e) => (rand(Math.floor(t * 14), f) < 0.35 * (1 - t) ? 0 : e > 0.6 ? BLOOD[3] : BLOOD[2]));
     for (const [x, sg] of [[-10, 1], [-3, -1], [4, 1], [10, -1]] as const) s.blade([x, 0, 0], [x - 7, sg * 7, sg * 3], (t) => 1.8 * (1 - t) + 0.3, (_t, v) => (v < 0 ? BLOOD[0] : BLOOD[3]), 0x0c0806);
@@ -190,6 +194,19 @@ export function patchCel(kind: Patch['kind'], r0: number, id: number, t: number,
       if (rand(i, q, 6) > k) continue; const t = rand(i, q, 7) * 2; for (let j = 0; j < 3; j++) { const b = t + j * 2.094; s.line([x, y, 2.4], [x + Math.cos(b) * 3.4, y + Math.sin(b) * 3.4, 0], INK, 2.6); s.line([x, y, 2.4], [x + Math.cos(b) * 3.2, y + Math.sin(b) * 3.2, 0.4], STEEL[3], 1.2); } s.line([x, y, 2], [x, y, 7], INK, 2.6); s.line([x, y, 2.4], [x, y, 6.6], STEEL[1], 1.2); s.put([x, y, 7], STEEL[0], 0, 1, 1); }
     else if (kind === 'bell') s.plane(0, 0, 0, 24, (x, y, X, Y) => (Math.hypot(x, y) < 22 && dith(X, Y, 1.1 - Math.hypot(x, y) / 22) ? 0x15110c : 0));
     if (foe && kind !== 'fire') s.plane(0, 0, 0, r + 4, (x, y) => { const d = lobe(x, y, r, q); return d > 0.94 && d < 1.03 && noise(x * 0.3 + 5, y * 0.3 + 5, q) > 0.45 ? 0x8c2c24 : 0; });
+    return s;
+  });
+}
+// 薬煙の上がる火の粉と区別する。弾の速度が戻る外周に、横へ尾を引く赤錆色の煙。
+const RUST = [0xb68a70, 0x905e52, 0x604248, 0x472f38];
+export function powder(i: number, t: number, life: number): Cel | null {
+  const k = Math.ceil(life*4)/4, f = Math.floor(5*t+i*1.3)%8, q = i%5;
+  return cel(`powder|${q}|${f}|${k}`, () => {
+    const s = new Sheet(0, 25, 30);
+    for (let j=0; j<3; j++) {
+      const b=(f+3*j)%8, swell=Math.sin((b+0.5)*Math.PI/8);
+      s.puff([2*b-7,0,5+j*3], 5+7*swell, RUST, k*(0.35+swell*0.54), q*7+j);
+    }
     return s;
   });
 }

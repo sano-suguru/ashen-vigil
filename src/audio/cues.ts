@@ -253,6 +253,10 @@ export class Cues {
         if (prep) this.play('ready:' + e.text, prep, now, o);
         continue;
       }
+      if (e.art === 'impale') { this.play('quills', ['quills', 0.68, 0.16], now, o); continue; }
+      if (e.art === 'tonic') { this.play('stopper', ['stopper', 0.59, 0.3], now, o); continue; }
+      if (e.art === 'furnace') { this.play('vent', ['bellows', 0.64, 0.52], now, o); continue; }
+      if (e.art === 'lamps') { this.play('lamp', ['lamp_wick', 0.33, 2.2], now, o); continue; }
       if (e.k === 'dash' && e.art === 'lunge') { this.play('running', ['sliding_cut', 0.75, 0.11], now, o); continue; }
       if (e.k === 'cone' && e.art === 'bash') { this.play('drive', ['shield_drive', 0.76, 0.26], now, o); continue; }
       if (e.k === 'clot' && e.text === 'martyr') { this.play('clot', ['blood_clot', 0.61, 0.4], now, o); continue; }

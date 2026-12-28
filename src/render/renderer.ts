@@ -64,9 +64,9 @@ import { Effects, RANK_RGB } from './effects';
 import { SunShadows } from './shadows';
 import { drawBrews, drawOmens, put } from './omens';
 import type { Cel } from './cels';
-import { LOW_CUE, bellCel, cueOf, fireCel, flyCel, glintCel, hemCel, hazardous, kegCel, lanternCel, markCel, patchCel, shroudCel, smokeCel, stuckCel, trapCel, wardCel } from './hazards';
+import { LOW_CUE, bellCel, cueOf, fireCel, flyCel, glintCel, hemCel, hazardous, kegCel, lanternCel, markCel, patchCel, powder, shroudCel, smokeCel, stuckCel, trapCel, wardCel } from './hazards';
 import { bloodDrop, carrion, sealCel, tar } from './wounds';
-import { billCel, eyeCel, glassCel } from './boons';
+import { billCel, eyeCel, glassCel, quills, watchlight } from './boons';
 import { LAND_KINDS } from '../world/land';
 import { Xray, XRAY_ALLY, XRAY_FOE, XRAY_HERO } from './xray';
 import { allyShown, bodyShown, fallen, foeShown, heroShown, npcShown, reflectionShown, watchman } from './look';
@@ -1010,6 +1010,9 @@ export class Renderer {
   /** 主人公がまとっている物：護りの枠と、穢れの衣の裾。体の手前と奥に分けて挟む。 */
   private pushWorn(g: Game, out: Item[], time: number): void {
     const h = g.hero, key = this.cam.flatY(h.x, h.y), f = Math.floor(time * 8); if (h.dead > 0) return;
+    const { spines, lamp } = g.works;
+    if (spines && g.flag('v.spines')) out.push({ key: key - 0.4, draw: () => this.stamp(quills(spines, this.cam.angle + h.aim), h.x, h.y, h.z) });
+    if (lamp && g.flag('v.rearguard')) out.push({ key: key + 0.45, draw: () => this.stamp(watchlight(lamp), h.x, h.y, h.z) });
     if (h.ward > 0 && !this.fx.plays.some((p) => p.id === 'aegis' || p.id === 'panes')) for (const s of [-1, 1]) out.push({ key: key + s * 0.6, draw: () => this.stamp((g.works.glass ? glassCel : wardCel)(s > 0, f), h.x, h.y, h.z) });
     if (Object.keys(g.toggles).length) out.push({ key: key + 0.5, draw: () => this.stamp(hemCel(f), h.x, h.y, h.z) });
   }
@@ -1215,11 +1218,19 @@ export class Renderer {
           out.push({ key: cam.flatY(x, y), draw: () => this.stamp(fireCel(i, Math.floor(time * 11) + i * 2, tip), x, y, 0, alpha) });
         }
       } else if (p.kind === 'smoke') {
-        const m = Math.min(28, Math.round((p.r*p.r)/470)+3);
-        for (let i=0; i<m; i++) {
-          const a=i*2.4+p.id+Math.sin(time*0.3+i)*0.1, d=p.r*0.95*Math.sqrt((i+0.4)/m);
-          const x=p.x+Math.cos(a)*d, y=p.y+Math.sin(a)*d;
-          out.push({ key: cam.flatY(x,y), draw: () => this.stamp(smokeCel(i, Math.floor(time*3+i*1.7), life), x, y, 0, veil(x,y)?0.14:0.32+0.34*d/p.r) });
+        if (p.hit.screen) {
+          for (let i=0; i<19; i++) {
+            const a=i*2.4+p.id+time*0.08, d=p.r*(i%4 ? 0.93 : 0.57);
+            const x=p.x+Math.cos(a)*d, y=p.y+Math.sin(a)*d;
+            out.push({ key: cam.flatY(x,y), draw: () => this.stamp(powder(i, time, life), x, y, 0, veil(x,y)?0.16:i%4?0.68:0.33) });
+          }
+        } else {
+          const m = Math.min(28, Math.round((p.r*p.r)/470)+3);
+          for (let i=0; i<m; i++) {
+            const a=i*2.4+p.id+Math.sin(time*0.3+i)*0.1, d=p.r*0.95*Math.sqrt((i+0.4)/m);
+            const x=p.x+Math.cos(a)*d, y=p.y+Math.sin(a)*d;
+            out.push({ key: cam.flatY(x,y), draw: () => this.stamp(smokeCel(i, Math.floor(time*3+i*1.7), life), x, y, 0, veil(x,y)?0.14:0.32+0.34*d/p.r) });
+          }
         }
       }
       else if (p.kind === 'bell') {

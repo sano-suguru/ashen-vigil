@@ -173,9 +173,28 @@ export function virtueOnKill(g: Game, f: Foe, h: Hit): void {
 /** 打たれた時。d は受けるダメージ。 */
 export function virtueOnHurt(g: Game, d: number, incoming?: number): void {
   const h = g.hero, st = g.stats;
-  if (on(g, 'furnace') && d >= st.hp * 0.08 && ready(g, 'furnace', 5)) g.after(0.06, () => { strike(g, circle(h.x, h.y, 92), { dmg: might(g, 'fire') * 1.4, type: 'fire', far: true, push: 170, poise: 34, burn: st.wpn * 0.4 }, { from: h }); g.fx({ k: 'blast', art: 'furnace', x: h.x, y: h.y, r: 84, type: 'fire' }); });
+  if (on(g, 'furnace') && d >= st.hp * 0.08 && ready(g, 'furnace', 5)) {
+    // 一撃で漏れた裏地の油にも引火する。退いた先や、次の一打の位置に爆心を移さない。
+    const { x, y } = h, dmg = might(g, 'fire') * 1.4, burn = st.wpn * 0.4;
+    g.after(0.06, () => {
+      strike(g, circle(x, y, 92), { dmg, type: 'fire', far: true, push: 170, poise: 34, burn });
+      g.igniteAt(x, y, 92);
+      g.fx({ k: 'blast', art: 'furnace', x, y, r: 84, type: 'fire' });
+    });
+  }
   if (on(g, 'window') && d > 0 && h.hp < st.hp * 0.5 && ready(g, 'window', 20)) g.ward(st.hp * 0.3, 8, 'panes');
-  if (on(g, 'spines') && (g.works.spines = (g.works.spines ?? 0) + 1) >= 4) { g.works.spines = 0; const p = might(g, 'pierce') * 0.9; for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283; g.shoot({ team: 'hero', x: h.x, y: h.y, z: 13, vx: Math.cos(a) * 380, vy: Math.sin(a) * 380, r: 8, hit: { dmg: p, type: 'pierce', far: true, push: 90, poise: 16 }, life: 0.4, pierce: 2, chain: 0, ret: false, look: 'quill', home: 0 }); } g.fx({ k: 'burst', art: 'impale', x: h.x, y: h.y, r: 40, type: 'taint' }); }
+  if (on(g, 'spines') && (g.works.spines = (g.works.spines ?? 0) + 1) >= 4) {
+    g.works.spines = 0;
+    // 四方に三本ずつ。巨体や懐の一体に束で刺さっても一度だけ。残りは後列へ通す。
+    const dmg = might(g, 'pierce') * 1.18, seen = new Set<number>();
+    for (let i = 0; i < 4; i++) for (const angle of [0, -0.15, 0.15]) {
+      const a = h.aim + i * Math.PI / 2 + angle;
+      const shot = g.shoot({ team: 'hero', x: h.x, y: h.y, z: 13, vx: Math.cos(a) * 380, vy: Math.sin(a) * 380, r: 6,
+        hit: { dmg, type: 'pierce', far: true, push: 108, poise: 21 }, life: 0.45, pierce: 2, chain: 0, ret: false, look: 'quill', home: 0 });
+      shot.seen = seen;
+    }
+    g.fx({ k: 'burst', art: 'impale', x: h.x, y: h.y, r: 24, type: 'taint' });
+  }
   if (on(g, 'gatewall') && incoming !== undefined && inFront(g, incoming) && ready(g, 'gatewall', 4)) {
     strike(g, arc(h.x, h.y, incoming, 74, 1.9), { dmg: might(g, 'blunt') * 0.8, type: 'blunt', far: true, push: 300, poise: 60, stop: 4 }, { from: h });
     g.fx({ k: 'cone', art: 'portcullis', x: h.x, y: h.y, a: incoming, r: 66, type: 'blunt' });
@@ -206,10 +225,31 @@ export function virtueSkill(g: Game, s: Skill, cost: number) {
 }
 export function virtueFlask(g: Game): void {
   const h = g.hero;
-  if (on(g, 'quack')) { strike(g, circle(h.x, h.y, 80), { dmg: g.stats.wpn * 0.3, type: 'blunt', far: true, push: 260, poise: 30 }, { from: h }); g.patch('smoke', h.x, h.y, 72, 5, { dmg: 0, type: 'fire', slow: 1.2, far: true }, 0.5); g.fx({ k: 'smokeout', art: 'tonic', x: h.x, y: h.y, r: 78 }); }
+  if (on(g, 'quack')) {
+    strike(g, circle(h.x, h.y, 80), { dmg: g.stats.wpn * 0.3, type: 'blunt', far: true, push: 260, poise: 30 }, { from: h });
+    g.patch('smoke', h.x, h.y, 72, 5, { dmg: 0, type: 'fire', slow: 1.2, far: true, screen: true }, 0.5);
+    g.fx({ k: 'smokeout', art: 'tonic', x: h.x, y: h.y, r: 78 });
+  }
   if (on(g, 'nightwatch')) { g.buff('watch', 8); g.fx({ k: 'post', art: 'lantern', x: h.x, y: h.y, r: 24 }); }
 }
-/** 毎更新。立ち止まり・囲まれ・賞金首を見る。 */
+// 角灯がつく間だけ、装備込みの自然回復を三倍にする。抜け出した後に気力がまとめて入らないようにする。
+export function backToWall(g: Game, dt: number): boolean {
+  const w = g.works, { x, y } = g.hero;
+  if (on(g, 'rearguard')) {
+    let n = 0;
+    for (const f of g.foesNear(x, y, 105)) {
+      if (f.state === 'dead' || f.state === 'sleep' || f.hidden || !g.zone.sees(x, y, f.x, f.y)) continue;
+      if (++n < 4) continue;
+      if (!w.lamp) g.fx({ k: 'crowd', art: 'lamps', x, y, r: 24 });
+      w.lamp = (w.lamp ?? 0) + dt;
+      return true;
+    }
+  }
+  if (w.lamp) w.lamp = 0;
+  return false;
+}
+
+/** 毎更新。立ち止まりと賞金首を見る。 */
 export function virtueTick(g: Game, dt: number): void {
   const h = g.hero, w = g.works;
   if (on(g, 'sentry')) {
@@ -218,7 +258,6 @@ export function virtueTick(g: Game, dt: number): void {
   }
   if ((w.look = (w.look ?? 0) - dt) > 0) return;
   w.look = 0.4;
-  if (on(g, 'rearguard')) { const n = g.foesNear(h.x, h.y, 105).filter((f) => f.state !== 'dead' && f.state !== 'sleep' && !f.hidden).length; if (n >= 4) { g.gainSpirit((7 + g.level * 0.05) * 2 * 0.4); g.fx({ k: 'crowd', art: 'lamps', x: h.x, y: h.y, r: 34 }); } }
   if (on(g, 'bounty')) {
     const cur = g.foes.find((f) => f.id === w.bounty && f.state !== 'dead');
     if (cur && hypot(cur.x - h.x, cur.y - h.y) < 420) { cur.mark = Math.max(cur.mark, 0.6); return; }

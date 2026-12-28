@@ -13,7 +13,7 @@ import { TAINTS } from './taints';
 import { TALENTS } from './talents';
 import { BASES, baseStats, familyOf } from './gear';
 import { circle, strike } from './combat';
-import { canPawn, temperOf, virtueDodge, virtueParams, virtueSkill, virtueTick } from './virtues';
+import { backToWall, canPawn, temperOf, virtueDodge, virtueParams, virtueSkill, virtueTick } from './virtues';
 import { beginCast, bloodCost, dodgeStart, wornTick } from './accessories';
 import { swing } from './swing';
 import { hypot } from '../core/math';
@@ -200,7 +200,8 @@ function timers(g: Game, dt: number): void {
   if (s.burn > 0) { s.burn -= dt; g.heroDot(s.burnDps * dt, 'fire'); if (s.burn <= 0) s.burnDps = 0; }
   if (s.rot > 0) { s.rot -= dt; g.heroDot(s.rotDps * dt, 'taint'); if (s.rot <= 0) s.rotDps = 0; }
   if (h.dead > 0) return;
-  h.spirit = Math.min(st.spirit, h.spirit + (7 + g.level * 0.05) * (1 + st.spiritRegen / 100) * dt);
+  const regenSpirit = (7 + g.level * 0.05) * (1 + st.spiritRegen / 100);
+  h.spirit = Math.min(st.spirit, h.spirit + regenSpirit * dt * (backToWall(g, dt) ? 3 : 1));
   let regen = st.regen + (g.flag('regenpct') ? st.hp * 0.007 : 0);
   if (h.lastHitT > 6 && regen >= 0) regen += st.hp * 0.012; // 戦いの外では少しずつ戻る
   if (regen > 0) h.hp = Math.min(st.hp, h.hp + regen * dt); else if (regen < 0) h.hp = Math.max(1, h.hp + regen * dt);

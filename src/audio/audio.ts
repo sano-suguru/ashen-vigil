@@ -112,6 +112,7 @@ export type SfxName =
   | 'ui_select'
   | 'wraith_shriek'
   | 'skeleton_rattle'
+  | 'quills' | 'stopper'
   | 'death'
   | 'birth'
   | 'heal'
@@ -2275,6 +2276,23 @@ export class AudioEngine {
         this.tone(v, { type: 'sine', f0: 1500 * r, f1: 320 * r, dur: d, gain: 0.3, attack: 0.08, vibrato: [6.5, 25] });
         this.tone(v, { type: 'sine', f0: 1510 * r * 1.5, f1: 330 * r * 1.5, dur: d * 0.8, gain: 0.08, attack: 0.1, vibrato: [5.3, 30] });
         this.noise(v, { dur: d, type: 'bandpass', f0: 2400 * r, f1: 600, q: 12, gain: 0.35, attack: 0.1 });
+        break;
+      }
+      case 'quills': {
+        // 束の根元が二度折れてから、細い棘が風を切る。刺さる音は命中時にだけ鳴らす。
+        const v = this.voice(bus, o, rv(0.14), lp);
+        for (const [i, t] of [0, 0.017, 0.043].entries()) {
+          this.noise(v, { start: t, dur: 0.04, type: 'bandpass', f0: (1440+490*i)*r, f1: 690, q: 2.8, gain: 1.05, attack: 0.001 });
+          this.tone(v, { type: 'triangle', start: t, f0: (650+140*i)*r, f1: 276, dur: 0.027, gain: 0.19, attack: 0.001 });
+        }
+        this.noise(v, { start: 0.029, dur: 0.23, type: 'bandpass', f0: 1640, f1: 4750*r, f2: 1170, q: 2.7, gain: 0.68, attack: 0.034 });
+        break;
+      }
+      case 'stopper': {
+        const v = this.voice(bus, o, rv(0.12), lp);
+        this.tone(v, { type: 'sine', f0: 410*r, f1: 748*r, dur: 0.061, gain: 0.35, attack: 0.002 });
+        this.noise(v, { start: 0.021, dur: 0.55, type: 'bandpass', f0: 2000, f1: 4130, f2: 712, q: 0.81, gain: 0.53, attack: 0.027 });
+        this.clang(v, 0.31, 1530*r, 0.085, 0.08);
         break;
       }
       case 'skeleton_rattle': {

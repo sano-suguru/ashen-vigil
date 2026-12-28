@@ -17,6 +17,15 @@ const hear = () => {
   };
 };
 
+it('棘を放つ音、薬瓶の栓、炉の風、背水の角灯は別々に鳴り、囲みが緩むたびに角灯を鳴らし直さない', () => {
+  const cue = hear(), p = { x: 0, y: 0 };
+  const lamp = { ...p, k: 'crowd', art: 'lamps' };
+  expect(cue([{ ...p, k: 'burst', art: 'impale' }, { ...p, k: 'smokeout', art: 'tonic' },
+    { ...p, k: 'blast', art: 'furnace' }, lamp], 1)).toEqual(['quills', 'stopper', 'bellows', 'lamp_wick']);
+  expect(cue([lamp], 1.4)).toEqual([]);
+  expect(cue([lamp], 3.5)).toEqual(['lamp_wick']);
+});
+
 it('踏み込み斬りと盾打ちは中断できる構えで鳴らさず、回避・盾受けと区別する', () => {
   const cue = hear(), p = { x: 0, y: 0 };
   expect(cue(['lunge', 'bash'].map(text => ({ ...p, k: 'cast', text })), 1)).toEqual([]);

@@ -22,6 +22,8 @@ export interface Hit {
   supply?: { spent: boolean };
   /** 土地の罠。武具で発動・増幅しない。 */
   hazard?: boolean;
+  /** 薬売りの煙幕。薬煙の回復とは別に、敵の飛び道具の進みを鈍らせる。 */
+  screen?: boolean;
   /** 拠点の仕掛け。落石などと同じく、自分の武具の追撃は起こさない。 */
   facility?: BuildKind;
   /** 発射した位置と向き。射手や弩を移すと以前の戦績を引き継がない。 */
