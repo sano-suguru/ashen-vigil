@@ -6,6 +6,7 @@ import { arc, circle, inShape, line, stagger, strike } from './combat';
 import { hypot } from '../core/math';
 import { GIANTS } from './giants';
 import { FOES } from './foes';
+import { freeFraction } from './ground-path';
 import { canImpact } from './impact';
 import { handling } from './handling';
 import type { Swing } from './weapons';
@@ -159,17 +160,20 @@ export function struck(g: Game, f: Foe, hit: Hit): void {
 
 export function aftermath(g: Game, i: number, dir: number, base: number): void {
   const h = g.hero, { x, y } = h, c = Math.cos(dir), s = Math.sin(dir), w = g.works;
-  if (g.flag('v.trail')) {
-    if (g.buffed('emberTrail')) {
-      const n = Math.min(7, Math.ceil(hypot(x - w.coalX, y - w.coalY) / 26));
-      for (let j = 0; j <= n; j++) {
-        const a = j / Math.max(n, 1);
-        const tx = w.coalX + (x - w.coalX) * a, ty = w.coalY + (y - w.coalY) * a;
-        if (!g.zone.sees(x, y, tx, ty)) continue;
-        g.patch('fire', tx, ty, 18, 2.2, { dmg: base * 0.14, type: 'fire', burn: g.stats.wpn * 0.09 }, 0.55);
+  if (g.flag('v.trail') && g.gear.weapon && g.zone.pass(x,y)) {
+    if (g.buffed('emberTrail') && w.coalBlade === g.gear.weapon.id) {
+      const dx = w.coalX-x, dy = w.coalY-y, d = hypot(dx,dy);
+      // 新しい一振りの足元から火花が戻る。転移や舟で離れた岸を一面の火にしない。
+      const reach = Math.min(1,520/Math.max(1,d));
+      const end = reach * freeFraction(g,x,y,dx*reach,dy*reach,true);
+      const n = Math.ceil(d*end/26);
+      const fire: Hit = { kit:g.kit, dmg:base*0.14, type:'fire', burn:g.stats.wpn*0.09, ground:true };
+      for (let j=0; j<=n; j++) {
+        const u = j*end/Math.max(n,1);
+        g.patch('fire', x+dx*u, y+dy*u, 18, 2.2, fire, 0.55);
       }
     }
-    w.coalX = x; w.coalY = y; g.buff('emberTrail', 2);
+    w.coalX = x; w.coalY = y; w.coalDir = dir; w.coalBlade = g.gear.weapon.id; g.buff('emberTrail', 2);
   }
   if (i !== 2) return;
   if (g.flag('v.satellites')) {

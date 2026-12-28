@@ -572,11 +572,23 @@ export class Game {
         if (p.kind === 'bell') { if (p.chime?.folded) continue; ringBell(this, p); }
         if (p.hit.kindle) this.lightOil(s);
         if (p.kind === 'smoke' && !p.hit.screen && inShape(s, h.x, h.y, 0)) this.heal(this.stats.hp * 0.03);
-        for (const f of this.foesNear(p.x, p.y, p.r + 30)) if (f.state !== 'dead' && f.state !== 'sleep' && inShape(s, f.x, f.y, f.r)) { if (p.hit.ground && f.z > 12 || p.hit.solid && FOES[f.kind].sound === 'ghost' || !this.zone.sees(p.x, p.y, f.x, f.y)) continue; if (p.hit.dmg > 0) {
-          // 重なった火や沼は、一つ分だけ焼く。据えた鐘だけは、置いた数だけ鳴る。
-          if (p.kind !== 'bell') { if (f.cds[`on.${p.kind}`] > 0) continue; f.cds[`on.${p.kind}`] = p.every * 0.95; }
-          hitFoe(this, f, p.kind === 'bell' ? chimeHit(p, f) : { ...p.hit, far: true, stop: 0, quiet: true }, p.x, p.y);
-        } else { if (p.hit.oil) f.oil = Math.max(f.oil, p.hit.oil); if (p.hit.slow) f.slow = Math.max(f.slow, p.hit.slow); } }
+        for (const f of this.foesNear(p.x, p.y, p.r + 30)) {
+          if (f.state === 'dead' || f.state === 'sleep' || !inShape(s, f.x, f.y, f.r)) continue;
+          if (p.hit.ground && f.z > 12 || p.hit.solid && FOES[f.kind].sound === 'ghost') continue;
+          if (!this.zone.sees(p.x, p.y, f.x, f.y)) continue;
+          if (p.hit.ground && !p.hit.facility && freeFraction(this,p.x,p.y,f.x-p.x,f.y-p.y,true) < 1) continue;
+          if (p.hit.dmg > 0) {
+            // 重なった火や沼は、一つ分だけ焼く。据えた鐘だけは、置いた数だけ鳴る。
+            if (p.kind !== 'bell') {
+              if (f.cds[`on.${p.kind}`] > 0) continue;
+              f.cds[`on.${p.kind}`] = p.every * 0.95;
+            }
+            hitFoe(this, f, p.kind === 'bell' ? chimeHit(p, f) : { ...p.hit, far:true, stop:0, quiet:true }, p.x, p.y);
+          } else {
+            if (p.hit.oil) f.oil = Math.max(f.oil, p.hit.oil);
+            if (p.hit.slow) f.slow = Math.max(f.slow, p.hit.slow);
+          }
+        }
       } else if (h.dead <= 0 && inShape(s, h.x, h.y, -3) && h.ghost <= 0) {
         if (p.kind === 'fire') fire = Math.max(fire, p.hit.dmg);
         else if (p.kind === 'rot') rot = Math.max(rot, p.hit.dmg);
@@ -871,7 +883,7 @@ export class Game {
   }
   patch(kind: Patch['kind'], x: number, y: number, r: number, life: number, hit: Hit, every: number, follow = false, tide?: Patch['tide']): Patch {
     // 同じ所に同じ物を重ねない（重ねると一か所の傷だけが際限なく増える）。
-    const old = this.patches.find((p) => p.team === 'hero' && p.kind === kind && hypot(p.x - x, p.y - y) < Math.min(r, p.r) * 0.55 && p.follow === follow && !p.tide && !tide && !!p.hit.hazard === !!hit.hazard && p.hit.facility === hit.facility && p.hit.screen === hit.screen);
+    const old = this.patches.find((p) => p.team === 'hero' && p.kind === kind && !!hit.ground === !!p.hit.ground && hypot(p.x - x, p.y - y) < Math.min(r, p.r) * 0.55 && p.follow === follow && !p.tide && !tide && !!p.hit.hazard === !!hit.hazard && p.hit.facility === hit.facility && p.hit.screen === hit.screen);
     if (old) {
       old.t = 0; old.life = Math.max(old.life, life); old.r = Math.max(old.r, r);
       if (hit.dmg > old.hit.dmg) old.hit = hit;
@@ -880,7 +892,7 @@ export class Game {
     }
     const patch: Patch = { id: this.nextId(), kind, team: 'hero', x, y, r, t: 0, life, hit, every, tick: 0.05, follow, tide };
     this.patches.push(patch);
-    if (kind === 'fire') this.igniteAt(x, y, r);
+    if (kind === 'fire') this.igniteAt(x, y, r, hit.ground && !hit.facility);
     return patch;
   }
   foePatch(kind: 'fire' | 'rot', x: number, y: number, r: number, life: number, dmg: number, quiet = false): void {
@@ -889,14 +901,15 @@ export class Game {
     this.patches.push({ id: this.nextId(), kind, team: 'foe', x, y, r, t: 0, life, hit: { dmg, type: kind === 'fire' ? 'fire' : 'taint' }, every: 0.5, tick: 0.35 });
   }
   /** 油に火がつく：油の染みは燃え、油を浴びた敵へ燃え移る。樽は爆ぜる。 */
-  igniteAt(x: number, y: number, r: number): void {
+  igniteAt(x: number, y: number, r: number, floor = false): void {
     const s = circle(x, y, r);
-    if (this.relics.alchemy.fuses.length) this.relics.alchemy.light(this, s);
-    this.lightOil(s);
+    if (this.relics.alchemy.fuses.length) this.relics.alchemy.light(this, s, floor);
+    this.lightOil(s, s, floor);
     for (const f of this.foesNear(x, y, r)) if (f.oil > 0 && f.state !== 'dead' && this.zone.sees(x, y, f.x, f.y)) {
+      if (floor && (f.z > 12 || freeFraction(this,x,y,f.x-x,f.y-y,true) < 1)) continue;
       f.oil = 0; this.ignite(f);
     }
-    for (const k of this.kegs) if (hypot(k.x - x, k.y - y) < r + 10 && this.zone.sees(x,y,k.x,k.y)) k.t = Math.min(k.t, 0.08);
+    for (const k of this.kegs) if (hypot(k.x - x, k.y - y) < r + 10 && this.zone.sees(x,y,k.x,k.y) && (!floor || freeFraction(this,x,y,k.x-x,k.y-y,true) === 1)) k.t = Math.min(k.t, 0.08);
   }
 
   /** 地面の油に着火する。武器は振った範囲、矢は飛んだ場所、鐘は鳴る瞬間にだけ接触する。
@@ -904,7 +917,7 @@ export class Game {
   private lightOil(s: Shape, from: { x: number; y: number } = s, ground = false): void {
     for (const p of this.patches) {
       if (p.kind !== 'oil' || !inShape(s, p.x, p.y, p.r) || !this.zone.sees(from.x, from.y, p.x, p.y)) continue;
-      if (ground && freeFraction(this, from.x, from.y, p.x-from.x, p.y-from.y) < 1) continue;
+      if (ground && freeFraction(this, from.x, from.y, p.x-from.x, p.y-from.y, true) < 1) continue;
       p.kind = 'fire'; p.t = 0; p.life = 5; p.every = 0.45; p.tick = 0.1;
       const d = this.power('fire', 'fire', ['patch', 'area']) * 0.8;
       if (p.hit.hazard) {
@@ -912,7 +925,7 @@ export class Game {
         p.hit = { dmg: d, type: 'fire', far: true, burn: d * 0.52, poise: 3, hazard: true };
       } else p.hit = { dmg: d, type: 'fire', far: true, burn: d * 0.6, poise: 3, skill: 'oil' };
       if (p.furrow === undefined) this.fx({ k: 'blast', x: p.x, y: p.y, r: p.r, type: 'fire' });
-      const { x: qx, y: qy, r: qr } = p; this.after(0.12, () => this.igniteAt(qx, qy, qr));
+      const { x: qx, y: qy, r: qr } = p; this.after(0.12, () => this.igniteAt(qx, qy, qr, true));
     }
   }
   /** 油を浴びた敵が燃え上がる。 */
@@ -1121,6 +1134,7 @@ export class Game {
     this.gear[to] = it; it.seen = true;
     if (to === 'weapon') {
       delete this.hero.parting;
+      delete this.hero.buffs.emberTrail;
       this.relics.keeps.hook = this.relics.keeps.skep = null;
       this.relics.iron.mill = null;
       if (familyOf(old) !== this.family()) switchWeapon(this);

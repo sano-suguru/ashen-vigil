@@ -34,18 +34,19 @@ export class Alchemy {
     }
     if (this.fuses.length >= 3) this.fuses.shift();
     this.fuses.push({ x, y, dx, dy, n, t: 7, power });
-    for (const p of g.patches) if (p.kind === 'fire') this.light(g, circle(p.x, p.y, p.r));
+    for (const p of g.patches) if (p.kind === 'fire') this.light(g, circle(p.x, p.y, p.r), p.hit.ground && !p.hit.facility);
   }
 
   /** 着火点から両端へ。最初に筋を外し、同じ火が同じ筋に戻ることを防ぐ。 */
-  light(g: Game, shape: Shape): void {
+  light(g: Game, shape: Shape, floor = false): void {
     if (!this.fuses.length) return;
     for (const q of this.fuses.slice()) {
       if (q.t <= 0) continue;
       let first = -1;
       for (let i = 0; i <= q.n; i++) {
         const x = q.x + i * q.dx, y = q.y + i * q.dy;
-        if (inShape(shape, x, y, 7) && g.zone.sees(shape.x, shape.y, x, y)) { first = i; break; }
+        if (inShape(shape, x, y, 7) && g.zone.sees(shape.x, shape.y, x, y) &&
+          (!floor || freeFraction(g,shape.x,shape.y,x-shape.x,y-shape.y,true) === 1)) { first = i; break; }
       }
       if (first < 0) continue;
       q.t = 0;

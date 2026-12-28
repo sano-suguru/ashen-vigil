@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 import { arena, foe, run, wear, learn } from '../helpers/game';
 import { heirloom } from '../helpers/heirloom';
-import { SOLID, WALLED } from '../../src/world/zone';
+import { SOLID, WALLED, WATERY, GATED } from '../../src/world/zone';
+import { aftermath } from '../../src/game/weapon-tech';
 import { hitFoe } from '../../src/game/combat';
 
 const target = { hp: 1e6, still: true };
@@ -223,5 +224,47 @@ test('要石の鎧の杭は大地裂きの畝に続き、岩盤砕きのとき�
       expect(Math.abs(inside.y-y)).toBeLessThan(7);
       expect(g.takeFx().filter(e => e.art === 'subsidence')).toHaveLength(7);
     }
+  }
+});
+
+test('炎の軌跡は次に振るった側から戻る。木柵や深い水の向こうの油や敵に火を移さず、開いた門を通る', () => {
+  for (const block of [SOLID,WALLED,WATERY,GATED]) {
+    const g = arena(), { x, y } = g.hero;
+    wear(g,'great','weapon',{ virtues:['trail'] });
+    const f = foe(g,'rat',55,0,target);
+    g.zone.nav[g.zone.cellOf(x+64,y)] = block;
+    aftermath(g,0,0,120);
+    expect(g.patches).toHaveLength(0);
+    const oil = g.patch('oil',x+48,y,22,5,{type:'fire',dmg:0,oil:4},0.5);
+    run(g,5);
+    g.hero.x += 125;
+    aftermath(g,1,0,120);
+    const front = g.patches.filter(p => p !== oil);
+    expect(front[0].x).toBe(x+125);
+    expect(front.every(p => p.x>x+64)).toBe(block!==GATED);
+    expect(oil.kind).toBe(block===GATED ? 'fire' : 'oil');
+    run(g,14);
+    expect(f.hp < f.max).toBe(block===GATED);
+  }
+});
+
+test('離れて振り直しても炎が途切れず、重なる所でも二重に焼かず、持ち替えや時間切れで次の起点になる', () => {
+  for (const mode of ['long','swap','late']) {
+    const g = arena(), { x } = g.hero;
+    const axe = wear(g,'great','weapon',{virtues:['trail']});
+    const row = [25,75,125,175,225,275,325].map(d=>foe(g,'rat',d,12,target));
+    aftermath(g,0,0,170);
+    run(g,mode==='late' ? 124 : 2);
+    if (mode==='swap') {
+      const next = {...axe,id:8};
+      g.items.push(next); g.equip(next); g.equip(axe);
+    }
+    g.hero.x += 348;
+    aftermath(g,1,0,170);
+    expect(g.works.coalX).toBe(x+348);
+    const hits = row.map(()=>0);
+    g.probe = (f,hit) => { if (hit?.type==='fire') hits[row.indexOf(f)]++; };
+    run(g,11);
+    expect(hits).toEqual(row.map(()=>mode==='long' ? 1 : 0));
   }
 });

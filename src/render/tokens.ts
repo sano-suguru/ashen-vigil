@@ -173,3 +173,24 @@ export function filamentEye(time: number): Cel | null {
     return s;
   });
 }
+
+/** 刃が地面を擦った二筋の焼け跡。次に振るまで燃え上がらず、溝の底がくすぶる。 */
+export function firesteel(time: number, a: number): Cel | null {
+  const f = Math.floor(time*7)%6, q = turnOf(a,8);
+  return cel(`firesteel|${q}|${f}`, () => {
+    const s = new Sheet(q*tau/8,24,15);
+    for (let i=0; i<=2; i++) {
+      const x = i*5-6, reach = i===1 ? 14 : i ? 6 : 9;
+      const p = (y:number, z:number):P3 => [x+(y*y)*0.019,y,z];
+      s.line(p(-reach,0),p(2,0),ink,5,3);
+      s.line(p(2,0),p(reach+1,0),ink,5,2);
+      s.line(p(-reach,1),p(1,1),0x993413,3,2);
+      s.line(p(1,1),p(reach,1),0x6c2414,2.8,1.5);
+      const t = (f+i*2)%6;
+      s.line(p(-reach+3,1),p(0,1),t<3 ? 0xffb128 : 0xf26915,1.35,2);
+      s.line(p(2,1),p(reach-2,1),t<2 ? 0xf05513 : 0xff921d,1.2);
+      if (i !== 2) s.put(p(1-t,1+t*1.8), t<3 ? 0xffd449 : 0xfd7d12,0.3,t<3 ? 2 : 1);
+    }
+    return s;
+  });
+}

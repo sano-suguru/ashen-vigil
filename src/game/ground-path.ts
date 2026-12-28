@@ -9,9 +9,13 @@ export function solid(g: Game, x: number, y: number): boolean {
 }
 
 /** 両脇へ伸びる途中に壁があれば、抜けた先が空いていても手前に留まる。 */
-export function freeFraction(g: Game, x: number, y: number, dx: number, dy: number): number {
+export function freeFraction(g: Game, x: number, y: number, dx: number, dy: number, dry = false): number {
   const n = Math.ceil(hypot(dx, dy) / 4);
-  for (let i = 1; i <= n; i++) if (solid(g, x + dx * i / n, y + dy * i / n)) return (i - 1) / n;
+  for (let i = 1; i <= n; i++) {
+    const u = x + dx * i / n, v = y + dy * i / n;
+    // 足元に残した火は橋や浅瀬には載るが、深い水の向こうへは渡らない。
+    if (dry ? !g.zone.pass(u,v) : solid(g,u,v)) return (i - 1) / n;
+  }
   return 1;
 }
 
