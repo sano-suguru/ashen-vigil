@@ -122,9 +122,30 @@ describe('装備に宿る特別な効果', () => {
   });
 });
 
-it('体力で払う技は、押しっぱなしにしても体力の四割を残す', () => {
+it('血の契約は長押しで追加の血を取らない。気力が戻れば、押し直さなくても再び出る', () => {
+  const g = bearing('pawned'); learn(g, 'lunge');
+  const h = g.hero, hp = h.hp;
+  g.stats.regen = 0;
+  h.lastHitT = h.spirit = 0;
+  run(g, 1, { skills: 1 });
+  expect(h.hp).toBeLessThan(hp);
+  const paid = h.hp;
+  for (let i = 1; i < 600; i++) { h.lastHitT = h.spirit = 0; run(g, 1, { skills: 1 }); }
+  expect(h.hp).toBe(paid);
+  expect(h.hp).toBeGreaterThanOrEqual(hp * 0.4);
+  const fx = g.takeFx();
+  expect(fx.filter(e => e.k === 'cast')).toHaveLength(1);
+  expect(fx.filter(e => e.k === 'bloodpay')).toHaveLength(1);
+  h.spirit = g.stats.spirit;
+  run(g, 1, { skills: 1 });
+  expect(h.act?.skill).toBe('lunge');
+  expect(h.hp).toBe(paid);
+  expect(h.spirit).toBeLessThan(g.stats.spirit);
+});
+
+it('血の契約で十秒間連打して体力の二割以上を払っても、四割は残す', () => {
   const g = bearing('pawned'); learn(g, 'lunge'); const hp = g.stats.hp;
-  for (let i = 0; i < 600; i++) { g.hero.spirit = 0; run(g, 1, { skills: 1 }); }
+  for (let i = 0; i < 600; i++) { g.hero.spirit = 0; run(g, 1, { skills: i % 2 }); }
   expect(g.hero.hp).toBeLessThan(hp * 0.8); expect(g.hero.hp).toBeGreaterThanOrEqual(hp * 0.4);
 });
 

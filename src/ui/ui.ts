@@ -28,7 +28,7 @@ import { FIRE_MAX, armed, COST, station } from '../game/kindling';
 import { hourName, DAY_LEN, RECALL_TIME } from '../game/clock';
 import { HARDNESS, xpNeed } from '../game/scale';
 import { forecast } from '../game/skill-forecast';
-import { skillReady } from '../game/hero';
+import { payment, skillReady } from '../game/hero';
 import { defenseClock, goal } from '../game/goals';
 import { WORLD, levelFor } from '../game/places';
 import { openHunts } from '../game/hunting';
@@ -175,10 +175,11 @@ export class Ui {
       const lit = !!command || id === 'orbit' && g.lit();
       text(s.n, ammo ? `${ammo.n}/${ammo.max}` : command || (lit ? (g.orbs.some(o => o.watch?.ready) ? '移' : '放') : ''));
       cls(s.e, 'on', !!ready || lit || id === 'shroud' && !!g.toggles.shroud);
-      if (!q) { s.cd.style.height = '0'; cls(s.e, 'no', false); return; }
+      if (!q) { s.cd.style.height = '0'; cls(s.e, 'no', false); cls(s.e, 'blood', false); return; }
       const P = g.params[i], cd = h.cds[id] ?? 0, full = Math.max(0.4, P?.cd ?? 1);
       s.cd.style.height = lit ? '0' : `${Math.min(100, (cd / full) * 100).toFixed(0)}%`;
       const r = skillReady(g, i); cls(s.e, 'no', r === 'spirit' || r === 'hp' || r === 'weapon');
+      cls(s.e, 'blood', !r && !!payment(g, i));
     });
     text(this.flaskN, String(h.flasks)); text(this.flask.lastElementChild as HTMLElement, keyName(k.flask)); cls(this.flask, 'no', h.flasks <= 0);
     // 主と大群の棒。

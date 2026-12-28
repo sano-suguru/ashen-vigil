@@ -282,6 +282,15 @@ export function skillReady(g: Game, slot: number): '' | 'none' | 'cd' | 'spirit'
   return '';
 }
 
+/** 今使える技の支払い。灯を投げる、死者に命じるなどの二度目の入力は無料。
+ * 体力を使う技と、気力不足の時だけ血で補える技では、押し続けた時の扱いが違う。 */
+export function payment(g: Game, slot: number): '' | 'blood' | 'pawn' {
+  const q = g.skillBar[slot], P = g.params[slot];
+  if (!q || !P || g.toggles[q.id] || q.id === 'orbit' && g.lit() || g.relics.dead.command(g, q.id)) return '';
+  if (P.hp || bloodCost(g, SKILLS[q.id], P)) return 'blood';
+  return P.cost > g.hero.spirit && !g.buffed('tally') && canPawn(g, P.cost) ? 'pawn' : '';
+}
+
 export function useSkill(g: Game, slot: number, it: Intent, quiet = false): boolean {
   const why = skillReady(g, slot);
   if (why) { if (!quiet && why !== 'none' && why !== 'cd') { g.fx({ k: 'deny', x: g.hero.x, y: g.hero.y, text: why }); return true; } return false; }
@@ -297,7 +306,8 @@ export function useSkill(g: Game, slot: number, it: Intent, quiet = false): bool
     h.act = act({ kind: 'skill', dur: 0.32, hitAt: 0.08, freeAt: 0.16, dir: h.aim, pose: 'castlamp', skill: q.id, slot, fire: () => { const p = g.aimPoint(g.lastIntent.ax, g.lastIntent.ay, 340); g.throwLamps(p.x, p.y); } });
     return true;
   }
-  if (quiet && s.id === 'shroud') return false;
+  // 気力が切れた後も、押し続けるだけで体力まで使い切らない。押し直した一手は強くなる。
+  if (quiet && (s.id === 'shroud' || payment(g, slot) === 'pawn')) return false;
   const P = beginCast(g, s, g.params[slot]!);
   const gift = virtueSkill(g, s, P.cost);
   h.spirit = Math.max(0, h.spirit - gift.spirit);

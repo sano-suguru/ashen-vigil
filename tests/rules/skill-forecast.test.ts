@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { act, arena, foe, learn, run, wear } from '../helpers/game';
 import { forecast } from '../../src/game/skill-forecast';
-import { skillReady, useSkill } from '../../src/game/hero';
+import { payment, skillReady, useSkill } from '../../src/game/hero';
 import { SKILL_IDS, SKILLS } from '../../src/game/skills';
 import { WEAPONS } from '../../src/game/weapons';
 
@@ -48,6 +48,8 @@ test.each(SKILL_IDS)('%s の発動で減った気力・体力とクールダウ�
   h.spirit = 4;
   const hp = h.hp = g.stats.hp;
   const f = forecast(g, id);
+  expect(!!payment(g, 0)).toBe(f.hp > 0);
+  expect(payment(g, 0) === 'pawn').toBe(f.gift.pawn > 0);
   expect(useSkill(g, 0, act({}, g))).toBe(true);
   expect(hp - h.hp).toBeCloseTo(f.hp);
   expect(4 - h.spirit).toBeCloseTo(f.spirit);
@@ -68,6 +70,7 @@ test.each(['normal', 'stake', 'fan', 'cross', 'tally', 'pawned', 'martyr', 'full
   if (kind === 'tally') g.buff('tally', 4);
   if (kind === 'full') g.statFlags.fullspirit = 1;
   const f = forecast(g, 'volley'), shots = vi.spyOn(g, 'shoot');
+  expect(payment(g, 0)).toBe(kind === 'pawned' ? 'pawn' : kind === 'martyr' ? 'blood' : '');
   expect(useSkill(g, 0, act({}, g))).toBe(true);
   expect(hp - h.hp).toBeCloseTo(f.hp);
   expect(spirit - h.spirit).toBeCloseTo(f.spirit);
@@ -85,6 +88,7 @@ test('体力が四割を切る支払いは血の契約に置き換えず、気�
   expect(f.hp).toBe(0);
   expect(f.spirit).toBeGreaterThan(0);
   expect(skillReady(g, 0)).toBe('spirit');
+  expect(payment(g, 0)).toBe('');
   expect(useSkill(g, 0, act({}, g), true)).toBe(false);
 });
 

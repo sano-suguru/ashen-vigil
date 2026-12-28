@@ -5,7 +5,7 @@ import { NO_INTENT } from '../../src/game/types';
 import { Flow } from '../../src/game/flow';
 import { inShape } from '../../src/game/combat';
 import { SKILLS } from '../../src/game/skills';
-import { skillReady } from '../../src/game/hero';
+import { payment, skillReady } from '../../src/game/hero';
 import { WEAPONS } from '../../src/game/weapons';
 import { faced, affinity } from '../../src/game/matchup';
 import { basicType, itemScore, overlaps, untouched, SLOTS, familyOf } from '../../src/game/gear';
@@ -247,6 +247,9 @@ export class Bot {
         default:
       }
       if (P.hp && h.hp < g.stats.hp * 0.4) continue;
+      // 気力の代わりに血を払うなら、余力のあるうちに強敵を仕留めるか、囲みを抜ける時。
+      if (payment(g, i) === 'pawn' && (h.hp < g.stats.hp * 0.78 ||
+          !(f.rank >= 2 && f.hp < f.max * 0.24 || crowd >= 4 && (s.tags.includes('move') || P.cd >= 3)))) continue;
       return g.tick % 2 ? 1 << i : 0;
     }
     return 0;

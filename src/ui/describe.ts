@@ -131,7 +131,7 @@ export function skillNote(f: Forecast): string {
   if (f.command) return '';
   const out: string[] = [];
   if (f.P.firstHit?.blood) out.push('血の代償で気力の代わりに体力を払う。');
-  if (f.gift.pawn) out.push('血の契約で不足した気力を体力で補う。');
+  if (f.gift.pawn) out.push('血の契約。押し直すと体力で補う。長押しなら気力を待つ。');
   if (f.P.trap) out.push('狙った所に仕掛け、敵が踏むと発動する。');
   if (f.P.ring && f.s.id !== 'volley' && f.s.id !== 'sending') out.push('囲まれているので前後左右に放つ。');
   if (f.s.id === 'longshot') out.push('遠くに届くほど威力が上がる。');

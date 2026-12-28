@@ -172,7 +172,7 @@ export function virtueOnHurt(g: Game, d: number, incoming?: number): void {
   }
 }
 const pawnCost = (g: Game, cost: number) => Math.max(0, cost - g.hero.spirit) * 0.6 * g.stats.hp / g.stats.spirit;
-/** 気力が足りなくても技を出せるか。押しっぱなしで攻撃できるので、下限が低いと、払い続けて次の一打で倒れる。 */
+/** 気力が足りなくても技を出せるか。連打しても、契約の支払いで四割を切らない。 */
 export const canPawn = (g: Game, cost: number): boolean => g.buffed('tally') ||
   (on(g, 'pawned') && g.hero.hp > pawnCost(g, cost) + g.stats.hp * 0.4);
 
