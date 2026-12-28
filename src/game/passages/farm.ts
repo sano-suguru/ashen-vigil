@@ -47,8 +47,8 @@ function gleanings(g:Game, c:Company): Action {
   c.retinue.forEach((f,i) => c.place(g,f,-19-i%2*14, (i-2)*24));
   return {
     clue:'鎌が届きそうな所に麦袋。縫い目から金具が出ている。',
-    reap(g,f,s) {
-      if (f!==c.leader || !inShape(s,p.x,p.y,13) || !g.zone.sees(f.x,f.y,p.x,p.y)) return;
+    impact(g,f,s) {
+      if (f!==c.leader || f.pose!=='grab' || !inShape(s,p.x,p.y,13) || !g.zone.sees(f.x,f.y,p.x,p.y)) return;
       g.fx({k:'snap',x:p.x,y:p.y});
       c.secure(g,p);
       for (const rat of c.retinue) if (rat.hp>0 && dist(rat,p)<170) {

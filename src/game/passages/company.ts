@@ -1,5 +1,6 @@
 // 足跡を残した一団。通常の行動や技に、その一団がそこへ来た理由だけを加える。
 // 当日の構成は roam.ts で再現する。ここで持つのは、目の前の戦闘が終われば消える位置と合図。
+import type { Zone } from '../../world/zone';
 import type { Game } from '../game';
 import type { Foe, Hit, Shot } from '../types';
 import type { Sighting } from '../roam';
@@ -12,6 +13,12 @@ export const angle = (a:Point,b:Point) => Math.atan2(b.y-a.y,b.x-a.x);
 export const along = (p:Point,d:number,step:number,side=0): Point =>
   ({ x:p.x+Math.cos(d)*step-Math.sin(d)*side, y:p.y+Math.sin(d)*step+Math.cos(d)*side });
 
+// 近くの小物は通れるものでも、仕掛けに重なる。カメラが一周しても見分けられる空間を取る。
+export function furniture(z:Zone, p:Point) {
+  return [...z.pots,...z.props.filter(q=>!q.flat&&!q.hidden&&/gravestone|rock|tree|barrel|chest|cart/.test(q.kind))]
+    .filter(q=>dist(q,p)<212);
+}
+
 export type Trace = Point & { dir:number; kind:string; v:number };
 export interface Action {
   clue: string;
@@ -20,12 +27,13 @@ export interface Action {
   shot?(g:Game, f:Foe, shot:Shot): void;
   fall?(g:Game, f:Foe): void;
   crash?(g:Game, f:Foe): void;
-  reap?(g:Game, f:Foe, s:Shape): void;
+  impact?(g:Game, f:Foe, s:Shape): void;
   loose?(g:Game, f:Foe): void;
 }
 
 export class Company {
   readonly marks: Trace[] = [];
+  readonly cords: { a:Point; b:Point; z:number }[] = [];
   readonly dir: number;
   readonly traces: Trace[] = [];
   rule?: Action;
@@ -38,18 +46,47 @@ export class Company {
     if (g.zone.fits(start.x,start.y,8)) {
       f.x=f.homeX=start.x; f.y=f.homeY=start.y;
     }
-    const toward = angle(f, g.zone.mark('in'));
-    let best = -Infinity, length = 0, dir = toward;
-    for (let i=0;i<24;i++) {
-      const d = toward + i*Math.PI/12;
-      let m = 0;
-      for (let s=6;s<=318;s+=6) {
-        const q = along(f,d,s);
-        if (s<=72 ? !g.zone.fits(q.x,q.y,8) : !g.zone.free(q.x,q.y)) break;
-        m = s;
+    const toward=angle(f,g.zone.mark('in')), z=g.zone;
+    const line=sight.group.lead==='hanged', center={x:f.x,y:f.y};
+    const clutter=line ? furniture(z,center) : [];
+    let best=-Infinity, length=0,dir=toward, wide=false;
+    // 沼の鈴は両端の杭と脇を通る足の幅が要る。狭い橋や岩陰なら、同じ一団を置ける範囲で前後にずらす。
+    function search(place:Point) {
+      for(let i=0;i<24;i++) {
+        const d=toward+i*Math.PI/12;
+        let m=0;
+        for(let s=6;s<=318;s+=6) {
+          const q=along(place,d,s);
+          if (s<=90 ? !z.fits(q.x,q.y,8) : !z.free(q.x,q.y)) break;
+          m=s;
+        }
+        let width=0;
+        if (line && m>=96) for(let side=6;side<=60;side+=6) {
+          const a=along(place,d,76,side), b=along(place,d,76,-side);
+          if (!z.fits(a.x,a.y,6) || !z.fits(b.x,b.y,6)) break;
+          width=side;
+        }
+        let blocked=0;
+        if (line && m>=96) {
+          const bag=along(place,d,31), bell=along(place,d,76);
+          for(const q of clutter) blocked=Math.max(blocked,30-dist(bag,q),30-dist(bell,q));
+        }
+        const score=m+(m>=96?850:0)+96*Math.cos(toward-d)+(width>=42?480:0)+width*1.7-dist(place,center)*1.1-blocked*22;
+        if(score>best){
+          best=score;dir=d;length=m;wide=width>=42 && blocked<=0;
+          f.x=f.homeX=place.x;f.y=f.homeY=place.y;
+        }
       }
-      const score = m + (m>=72 ? 160 : 0) + 96*Math.cos(toward-d);
-      if (score > best) { best=score; dir=d; length=m; }
+    }
+    search(center);
+    if (length<96 || line&&!wide) {
+      for(let r=16;r<=72;r+=12) {
+        for(let i=0;i<18;i++) {
+          const p=along(center,i*Math.PI/9,r);
+          if(z.fits(p.x,p.y,9) && z.sees(center.x,center.y,p.x,p.y)) search(p);
+        }
+        if(length>=96 && (!line||wide)) break;
+      }
     }
     this.dir = f.heading = f.moveDir = dir;
     for (const q of this.retinue) this.fit(g,q,q);
@@ -106,6 +143,7 @@ export class Company {
 
   tick(g:Game, dt:number) {
     if (this.finished || g.sighting!==this.sight) return;
+    if (!this.noticed && dist(g.hero,this.sight)>485 && this.group.every(q=>q.state==='sleep')) return;
     if (!this.noticed && g.hero.dead<=0 && dist(g.hero,this.sight)<375 && (g.zone.sees(g.hero.x,g.hero.y,this.sight.x,this.sight.y)
       || this.traces.some(p=>dist(g.hero,p)<122) || dist(g.hero,this.sight)<223)) {
       this.noticed=true;

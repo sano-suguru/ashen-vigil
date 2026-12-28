@@ -35,6 +35,7 @@ import { useSpot, usablePortal, onZoneEnter, rewardHorde, onBossDead, spotShown 
 import { mechOf, type Mech } from './mechanisms';
 import { dropUnique } from './death';
 import { claim, Company, type Departure } from './passages/company';
+import { marshParty } from './passages/marsh';
 import { farmParty } from './passages/farm';
 import { ORIGINS, type OriginId } from './origins';
 
@@ -242,7 +243,7 @@ export class Game {
       const group = this.spawnPack(i);
       if (this.sighting?.index === i && group.length === this.sighting.group.party.length+1) {
         const c = this.company = new Company(this,this.sighting,group);
-        c.rule = farmParty(this,c);
+        c.rule = farmParty(this,c) ?? marshParty(this,c);
       }
     });
   }
@@ -485,7 +486,7 @@ export class Game {
       if (!end && this.relics.dead.block(this, s)) { s.life = -1; gone = true; continue; }
       // 矢を止める物そのものが狙いの時も、当たった所の仕掛けを動かす。
       if (s.team === 'hero' && !s.hit.hazard) {
-        if (s.hit.basic || this.mech?.blow) this.landHit(circle(s.x, s.y, s.r), s.hit, s);
+        if (s.hit.basic || this.mech?.blow || this.company?.rule?.blow) this.landHit(circle(s.x, s.y, s.r), s.hit, s);
       }
       if (!stopped && s.team === 'hero') {
         for (const f of this.foesNear(s.x, s.y, s.r + 30)) {
@@ -879,6 +880,7 @@ export class Game {
       if (iron.tongue) iron.knock(this, s, dir);
     }
     this.mech?.blow?.(this, s, h, shot);
+    this.company?.rule?.blow?.(this,s,h,shot);
   }
   breakPots(s: Shape): void {
     const z = this.zone;

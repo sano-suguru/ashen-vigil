@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 import { FOES } from '../../src/game/foes';
-import { hitFoe, kill, stagger } from '../../src/game/combat';
-import { along, Company } from '../../src/game/passages/company';
+import { circle, hitFoe, kill, stagger } from '../../src/game/combat';
+import { along, Company, dist, furniture } from '../../src/game/passages/company';
+import { marshParty } from '../../src/game/passages/marsh';
 import { farmParty } from '../../src/game/passages/farm';
 import { otherPassages } from '../../src/game/roam';
 import { loadGame, saveGame } from '../../src/game/save';
@@ -21,7 +22,7 @@ function company(kind:string, land='field') {
     return f;
   });
   const c=g.company=new Company(g,sight,group);
-  c.rule=farmParty(g,c);
+  c.rule=farmParty(g,c) ?? marshParty(g,c);
   return {g,c,f:c.leader,party:c.retinue};
 }
 
@@ -138,4 +139,111 @@ test.each([false,true])('弦を巻く手を撃てるのは、狙って放った�
   expect(f.hp).toBeLessThan(f.max);
   expect(f.state==='stagger').toBe(!indirect);
   expect(party.some(q=>q.kind==='dog' && q.hp>0)).toBe(indirect);
+});
+
+test('くちばしの予兆を沼蛭に重ね、突く前に離れる。一度についばむのは一匹だけ', () => {
+  const {g,c,f,party}=company('stilt','marsh');
+  const p=along(f,c.dir,69);
+  Object.assign(g.hero,p);
+  for(const q of party) if(q.kind==='leech') { Object.assign(q,p); stagger(g,q,2); }
+  act(g,f,'spearbill');
+  run(g,10);
+  const hp=g.hero.hp;
+  expect(g.tells.some(t=>t.foe===f.id && t.r===22)).toBe(true);
+  Object.assign(g.hero,along(p,c.dir,0,67));
+  run(g,36);
+  expect(g.hero.hp).toBe(hp);
+  expect(f.state).toBe('stagger');
+  expect(party.filter(q=>q.kind==='leech' && q.hp<=0)).toHaveLength(1);
+  expect(g.bodies.some(b=>b.kind==='leech'&&!b.used)).toBe(false);
+});
+
+test('墓蟲の突き上げは、重なった敵の胆汁だけを流す。離れた汁と自分の毒は残る', () => {
+  const {g,f,party}=company('bloated','marsh');
+  const q=party[0];
+  Object.assign(g.hero, {x:q.x,y:q.y});
+  f.x=q.x+24; f.y=q.y;
+  stagger(g,f,4);
+  const own=g.patch('rot',q.x,q.y,20,8,{...tap,dmg:0},0.2);
+  g.foePatch('rot',q.x,q.y,36,5,1);
+  g.foePatch('rot',q.x+90,q.y,36,5,1);
+  act(g,q,'burrow');
+  run(g,29);
+  expect(q.hidden).toBe(true);
+  expect(g.patches).toHaveLength(3);
+  g.hero.y+=82;
+  run(g,35);
+  expect(g.patches).toHaveLength(2);
+  expect(g.patches).toContain(own);
+  expect(q.hidden).toBe(false);
+  expect(q.state).toBe('stagger');
+  expect(f.hp).toBeLessThan(f.max);
+});
+
+test('群れの犬を向かわせても、人狼は視線が外れるのを待つ。見直すと隙は消える', () => {
+  const {g,c,f,party}=company('werewolf','marsh');
+  const toward={ax:f.x,ay:f.y};
+  run(g,27,toward);
+  expect(party.every(q=>q.state!=='sleep')).toBe(true);
+  expect(f.state).toBe('sleep');
+  run(g,27);
+  run(g,4,toward);
+  run(g,28);
+  expect(f.state).toBe('sleep');
+  run(g,25);
+  expect(f.state).not.toBe('sleep');
+  expect(f.waiting).toBeUndefined();
+  expect(c.leader).toBe(f);
+});
+
+test.each(['side','roll','line','bell','clumsy'])('縄の鈴と革袋　%s', (how) => {
+  const {g,c}=company('hanged','marsh');
+  const {a}=c.cords[0], center=c.marks.find(m=>m.kind==='clapper')!, bag=c.marks[0];
+  const hp=g.hero.hp;
+  if(how==='line'||how==='bell'){
+    const p=how==='line'?a:center;
+    g.landHit(circle(p.x,p.y,5),{type:'pierce',dmg:1,basic:true});
+    expect(c.cords).toHaveLength(0);
+  }
+  if (how==='roll') {
+    Object.assign(g.hero,along(center,c.dir,48));
+    run(g,16,i=>({mx:-1,dodge:i===0}));
+  } else if (how==='side') {
+    Object.assign(g.hero,along(a,c.dir,0,22));
+    run(g,1);
+  } else {
+    Object.assign(g.hero,{x:center.x,y:center.y});
+    run(g,1);
+  }
+  Object.assign(g.hero,{x:bag.x,y:bag.y});
+  run(g,2);
+  const loud=how==='bell'||how==='clumsy';
+  expect(!!g.sighting).toBe(loud);
+  expect(g.takeFx().some(q=>q.k==='tripbell')).toBe(loud);
+  expect(c.group.every(q=>q.state!=='sleep')).toBe(loud);
+  if(!loud){
+    expect(g.drops.some(d=>d.item?.rank===2)).toBe(true);
+    expect(g.tally.kills).toBe(0);
+    expect(g.hero.hp).toBe(hp);
+    expect(g.cleared.test[0]).toBe(1);
+  }
+});
+
+
+test.each([
+  [42,'sunkway',1], [123456,'tree',7], [9377,'eelhouse',5], [123456,'eelhouse',4],
+] as const)('種 %i の %s、%i 日目。鈴と杭を離し、袋や鈴が墓標や箱に重ならないようにする', (seed,id,day)=>{
+  const g=arena({seed});g.day=day;g.enter(id);
+  const c=g.company!, bell=c.marks.find(q=>q.kind==='clapper')!;
+  expect(bell).toBeTruthy();
+  const bag=c.marks[0], clutter=furniture(g.zone,c.leader);
+  expect(clutter.every(p=>dist(p,bell)>20 && dist(p,bag)>20)).toBe(true);
+  const poles=c.marks.filter(q=>q.kind==='peg');
+  expect(poles).toHaveLength(2);
+  for(const peg of poles) {
+    expect(dist(peg,bell)).toBeGreaterThan(30);
+    expect(g.zone.free(peg.x,peg.y)).toBe(true);
+  }
+  expect(g.zone.fits(bag.x,bag.y,6)).toBe(true);
+  expect(c.traces.length).toBeGreaterThan(2);
 });

@@ -172,6 +172,8 @@ export function foeStrike(g: Game, f: Foe | null, s: Shape, dmg: number, type: W
   if (f?.horde || o.walls) for (const b of g.structsNear(s.x, s.y, s.r + 50)) if (inShape(s, b.x, b.y, Math.max(14, b.r))) { hurtStruct(g, b, dmg * k * (o.walls ?? 1)); any = true; }
   // 追跡中と攻撃時に同じ半径を使う。葬列の三管の外側や、人狼が横へ跳んだ時の端を拾わない。
   if (f?.horde && g.horde && inShape(s, g.horde.x, g.horde.y, g.horde.r)) { g.hurtLamp(dmg * k, f); any = true; }
+  if (f && f.hp>0 && g.company?.rule?.impact && f.pack===g.company.sight.index+1 && g.company.group.includes(f))
+    g.company.rule.impact(g,f,s);
   return any;
 }
 

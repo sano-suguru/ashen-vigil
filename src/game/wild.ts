@@ -68,7 +68,6 @@ export function wildFoes(): Record<string, FoeDef> {
           const d = face(g, f), s = line(f.x, f.y, d, 69, 8);
           pose(f, 'grab', 0.87, 0.52);
           g.tell(f, s, 0.52, false, false, 'rope'); yield 0.52;
-          if (g.company?.leader===f) g.company.rule?.reap?.(g,f,s);
           const caught = foeStrike(g, f, s, 7, 'cut', { push: -355, slow: 0.45 });
           g.fx({ k: 'towline', x: f.x, y: f.y, a: d, r: 69 });
           yield 0.14;

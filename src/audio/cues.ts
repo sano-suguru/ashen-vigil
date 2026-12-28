@@ -77,6 +77,7 @@ const CUES: Record<string, Cue | readonly Cue[]> = {
   joint: ['string_snap', 0.87, 0.12], sickle: ['grain_cut', 0.7, 0.19], gnaw: ['skitter', 0.55, 0.14],
   douse: ['quench', 0.66, 0.39],
   towline: ['tension', 0.76, 0.15], pipes: ['air_pipe', 0.81, 0.21], splash: ['keel_step', 0.51, 0.22],
+  tripbell: [['bell_thin',0.61,0.15],['string_snap',0.44,0.24]],
   wind_bolt: ['windlass', 0.53, 0.24],
   vow: ['bell_strike', 0.27, 0.39], censer: ['chains_step', 0.88, 0.23], bolt_release: ['bolt_release', 0.69, 0.12],
   phantom: ['march', 0.66, 0.22], plant: ['thrust', 0.31, 0.1], crows: [['wings', 0.92, 0.29], ['crow_caw', 0.33, 1.5]],

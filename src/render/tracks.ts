@@ -47,6 +47,68 @@ export function trackCel(kind:string, a:number, v:number) {
     const point=(x:number,y:number,z=0):P3=>[x,y*k,z];
     switch(kind) {
       case 'grain': grain(s); break;
+      case 'stilt': {
+        const x=rand(3,v)*9-4;
+        for (let i=-1;i<=1;i++) {
+          s.line(point(x-3,2),point(x+5-i*i*2,2+i*7),0x192015,2,1);
+          s.put(point(x+1,3+i*4),0x747756);
+        }
+        s.line(point(x-3,2),point(x-8,3),earth,2,1);
+        if (v%4===0) {
+          s.blade(point(-3,8),point(9,12),t=>Math.sin(t*3.14)*2,()=>bone,earth);
+          s.line(point(-8,7),point(6,11),0x837a5a);
+        }
+        break;
+      }
+      case 'werewolf':
+        if (v%4===0) {
+          imprint(s,4,6,7,4);
+          for(let i=-1;i<3;i++) s.put([10-i*i*0.5,6+i,0],earth);
+        } else paw(s,-3,k*(6+v%3));
+        paw(s,6,-9*k);
+        if(v%3!==0)paw(s,-6,2);
+        break;
+      case 'bloated':
+        for(let i=0;i<4;i++) {
+          const x=rand(i,v,1)*22-11,y=rand(i,v,2)*13-7,w=2+rand(v,i)*4;
+          s.put([x,y,0],0x2e3419,0,w+1,w*0.8);
+          s.put([x,y,1],0x596235,0,w,w*0.65);
+          s.put([x+1,y,2],0xb8bd81,0,i%2+1,1);
+        }
+        if (v%2) s.line([-9,-10,0],[6,-7,1],0x45452a,3,1);
+        break;
+      case 'hanged': {
+        const rope=(j:number):P3=>point(-13+2*j,Math.cos(j*0.35)*2+2,0);
+        for(let j=0;j<13;j++) if (rand(j,v)>0.19) {
+          s.line(rope(j),rope(j+1),earth,3);
+          s.put(rope(j),j%3 ? 0x55432b:0x967c58);
+        }
+        if(v%3) imprint(s,6,-8*k,4);
+        break;
+      }
+      case 'satchel':
+        s.line([-7,-1,2],[8,1,2],night,13,15);
+        s.line([-6,-1,6],[7,1,6],0x713a20,12,14);
+        s.line([-5,-1,10],[6,1,10],0x9a532a,10,11);
+        for(const i of [-4,4]) {
+          s.line([i,-4,7],[i,4,12],0x35251e,3);
+          s.put([i,3,11],0xbd9852,0,3);
+          s.put([i,3,12],0xffe494,0,1);
+        }
+        break;
+      case 'peg':
+        s.line([0,0,0],[k,0,15],earth,5,4);
+        s.line([1,0,3],[k+1,0,15],0x9a7353,2,1);
+        s.put([k,0,15],0xdab584,0,4,2);
+        s.put([k,0,12],0xb99357,0,6,2);
+        break;
+      case 'clapper':
+        s.line([0,0,5],[0,0,11],night,11,5);
+        s.line([0,0,6],[0,0,10],0xb77a27,9,4);
+        s.put([0,0,4],night,0,9,2);
+        s.put([0,0,3],0xd69634,0,3);
+        s.put([-1,1,8],0xffda77,0.09,2,2);
+        break;
       case 'deadknight':
         imprint(s,-7,-3-v%3,6,4); if (v%4!==1) imprint(s,6,3,6,4);
         if (v%3===1 && v<10) {
