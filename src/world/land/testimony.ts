@@ -169,6 +169,17 @@ const OBJECTS = {
   'manor-wing': ['鞭の柄を見る', 1.64, 0.34],
   'mine-wall': ['岩に刻んだ日を数える', 1.6, -0.46],
   'ash-name': ['落ちた壺を起こす', 1.43, 0.35],
+  'city-gate': ['嘆願書をかき分ける', 1.54, -0.49],
+  'city-oath': ['石のくぼみに触れる', 1.64, 0.32],
+  'city-alms': ['残ったパンをどける', 1.44, -0.29],
+  'crypt-list': ['聖遺物の目録を開く', 1.49, -0.63],
+  'crypt-hand': ['壁の手形を見る', 1.64, -0.12],
+  'crypt-wing': ['小箱の紙を読む', 1.47, -0.26],
+  'cathedral-word': ['参道の碑を読む', 1.6, 0.31],
+  'cathedral-vest': ['衣桁の下を調べる', 1.42, 0.21],
+  'cathedral-rule': ['くじの脇の紙を読む', 1.56, -0.19],
+  'cathedral-wing': ['磨き布の縁を見る', 1.63, -0.28],
+  'cistern-mark': ['水際の線をなぞる', 1.69, -0.34],
 } as const;
 
 export type Testimony = keyof typeof OBJECTS;
