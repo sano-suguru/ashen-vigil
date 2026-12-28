@@ -92,24 +92,51 @@ export const BETWEEN: Record<string, Mech> = {
   swordsmid: {
     use(g, s) {
       if (s.id !== 'seam') return;
-      const c = mark(g, 'c');
-      for (const f of g.foes) if (f.pack) lure(g, f, c, 10.8);
-      g.mechState.clash = 12;
-      g.note('二枚の旗の下から、違う号令が聞こえる。', 'warn');
+      const c = mark(g, 'c'), m = g.mechState;
+      let post = false, column = false;
+      for (const f of g.foes) {
+        if (f.hp <= 0 || !f.pack || !['deadknight', 'banner', 'skeleton', 'pavise', 'archer'].includes(f.kind)) continue;
+        f.regiment = g.zone.packs[f.pack - 1]?.guard === 'swordsmid/guard' ? 'post' : 'column';
+        if (f.regiment === 'post') post = true; else column = true;
+        lure(g, f, c, 17);
+      }
+      m.clash = 17;
+      if (post || column) g.after(0.41, () => g.fx({ k: 'ranks', ...c }));
+      g.note(post && column ? '裂けた旗の両側から、違う号令が聞こえる。' :
+        post || column ? '旗の下で兵が向き直った。もう一方の号令はない。' : '旗を裂くと、乾いた糸が落ちた。', post || column ? 'warn' : 'info');
     },
     tick(g, dt) {
       const m = g.mechState;
       if (!(m.clash > 0)) return;
       m.clash -= dt;
-      if (g.tick % 29) return;
-      const soldiers = near(g, mark(g, 'c'), 285), fighting = new Set<number>();
-      for (const f of soldiers) {
-        if (fighting.has(f.id) || f.hp <= 0) continue;
-        const foe = soldiers.find(q => q.hp > 0 && q.pack !== f.pack && !fighting.has(q.id) && dist(q, f) < 95);
-        if (!foe) continue;
-        fighting.add(foe.id); fighting.add(f.id);
-        g.fx({ k: 'foeswing', x: f.x, y: f.y, a: angle(f, foe), r: dist(f, foe) });
-        wound(g, foe, f, 17, 'cut', 34); wound(g, f, foe, 17, 'pierce', 41);
+      if (m.clash <= 0) {
+        for (const f of g.foes) if (f.regiment) { delete f.regiment; f.think = 0; }
+        return;
+      }
+      m.turn = (m.turn ?? 0) - dt;
+      if (m.turn > 0) return;
+      m.turn = 0.19;
+      const c = mark(g, 'c'), troops = g.foes.filter(f => f.regiment && f.hp > 0 && !f.hidden);
+      for (const f of troops) {
+        if (f.hp <= 0 || !(f.cds.bait > 0) || !f.bait) continue;
+        // 廊下ではまず旗へ向かう。敵兵が見えたらその兵へ向き直る。主人公が手を出した相手の標的は奪わない。
+        let other, gap = 454;
+        for (const q of troops) {
+          if (q.regiment === f.regiment || q.hp <= 0) continue;
+          const d = dist(f, q);
+          if (d < gap && g.zone.sees(f.x, f.y, q.x, q.y)) { gap = d; other = q; }
+        }
+        if (!other) {
+          if (f.bait.trail === undefined) lure(g, f, c, m.clash);
+          continue;
+        }
+        f.bait.x = other.x; f.bait.y = other.y; f.bait.r = other.r;
+        f.bait.trail = undefined;
+        // 隊列が接する瞬間だけ互いにぶつかる。後は実際に振った剣や飛んだ矢だけが当たる。
+        if (gap > 41 || f.cds.locked || other.cds.locked) continue;
+        f.cds.locked = other.cds.locked = m.clash;
+        g.fx({ k: 'clang', x: (f.x + other.x) / 2, y: (f.y + other.y) / 2, z: 17, a: angle(f, other) });
+        wound(g, other, f, 8, 'blunt', 28); wound(g, f, other, 8, 'blunt', 28);
       }
     },
   },

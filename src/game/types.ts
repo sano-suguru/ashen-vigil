@@ -258,6 +258,8 @@ export interface Foe {
   post?: { x: number; y: number; heading: number };
   /** 一団の合図を待つ。自分に危害を受ければすぐ動く。 */
   waiting?: boolean;
+  /** 縫い合わされた軍旗を裂くまで同じ穴にいる二軍。命令の間だけ互いの矢が当たる。 */
+  regiment?: 'post' | 'column';
   bait?: { x: number; y: number; r: number; trail?: number };
 }
 

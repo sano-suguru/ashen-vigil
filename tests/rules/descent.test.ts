@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
-import { circle, kill, strike } from '../../src/game/combat';
+import { circle, foeStrike, kill, strike } from '../../src/game/combat';
 import { spotShown, useSpot, usablePortal } from '../../src/game/spots';
 import { mechOf } from '../../src/game/mechanisms';
 import { angle, dist, flag, mark, spot } from '../../src/game/paths/wayside';
@@ -76,6 +76,38 @@ test('従軍の旗を裂くと部隊の違う者だけが斬り合う。番人�
   g.tick = 29; mechOf('swordsmid')!.tick!(g, 0.01);
   expect(other.hp).toBeLessThan(before); expect(captain.hp).toBeLessThan(captain.max);
   finish(g); expect(stairs(g)).toBe('');
+});
+
+test('二軍を分けるのは所属。矢は相手の兵ひとりで止まり、味方や獣には当たらない', () => {
+  const g = enter('swordsmid', 42), owner = guard(g)!;
+  const companion = g.foes.find(f => f.pack === owner.pack && f !== owner)!;
+  const beasts = g.foes.filter(f => f.kind === 'rat');
+  expect(beasts.length).toBeGreaterThan(0);
+  const [a, b] = g.foes.filter(f => f.kind === 'skeleton' && f.pack !== owner.pack);
+  tap(g, 'seam');
+  expect(owner.regiment).toBe('post');
+  expect(companion.regiment).toBe(owner.regiment);
+  expect(a.regiment).toBe('column');
+  expect(b.regiment).toBe(a.regiment);
+  const mark = { x: owner.x + 64, y: owner.y + 92 };
+  for (const f of [a, b, companion, ...beasts]) Object.assign(f, mark);
+  const q = circle(mark.x, mark.y, 6);
+  expect(foeStrike(g, owner, q, 9, 'pierce', { incoming: 0 })).toBe(true);
+  expect([a, b].filter(f => f.hp < f.max)).toHaveLength(1);
+  expect(companion.hp).toBe(companion.max);
+  for (const f of beasts) {
+    expect(f.regiment).toBeUndefined(); expect(f.bait).toBeUndefined(); expect(f.hp).toBe(f.max);
+  }
+  // 上で移した敵を、次の操作の当たり判定に使う区画に登録する。
+  run(g, 1);
+  const struck = strike(g, q, { type: 'blunt', dmg: 1 });
+  expect(struck).toContain(a); expect(struck).toContain(b);
+  expect(a.cds.bait).toBe(0); expect(b.cds.bait).toBe(0);
+  mechOf('swordsmid')!.tick!(g, 0.2);
+  expect(a.cds.bait).toBe(0);
+  mechOf('swordsmid')!.tick!(g, 18);
+  expect(owner.regiment).toBeUndefined();
+  expect(foeStrike(g, owner, q, 9, 'pierce', { incoming: 0 })).toBe(false);
 });
 
 test('橋の塔は左右から射かける。火の攻撃は遠くから火薬樽に届き、次の射撃が止まる', () => {

@@ -1,5 +1,5 @@
 // 主の間からさらに下りる。入口を守った者が何を運び、何を隠したかで、階段までの動線を決める。
-import { type Plan, type ObjectAt, city as c, field as f, marsh as m, high as h, relic } from './plan';
+import { type Plan, type ObjectAt, city as c, field as f, marsh as m, high as h, relic, remnant } from './plan';
 import { FIELDHOLD } from '../../land/fieldhold';
 import { MARSHHOLD } from '../../land/marshhold';
 import { HIGHHOLD } from '../../land/highhold';
@@ -61,7 +61,7 @@ export const STAIRS: Record<string, Plan> = {
       s.set(yard('STANDARD'), s.at('e', 88, -38)); s.set(yard('STANDARD'), s.at('d', 88, 53), Math.PI);
       s.set(yard('HELMCAIRN'), s.at('a', 94, 50));
       s.b.graves(s.b.stage('d'), 5, 4, 0.1, 0.12); s.b.graves(s.b.stage('e'), 3, 3, 0.43, 0.27);
-      s.action('seam', s.at('c', -96, 109), '軍旗の縫い目を切る', f('shields'));
+      s.action('seam', s.at('c', -96, 109), '軍旗の縫い目を切る', remnant('joined'), { after: remnant('divided') });
       s.well(s.at('c'), 324);
     },
   },

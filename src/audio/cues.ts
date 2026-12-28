@@ -44,6 +44,7 @@ const FRACTURE: Record<Material, Cue> = {
   silk:['drape',0.81], skin:['hide_rim',0.78],
 };
 const CUES: Record<string, Cue | readonly Cue[]> = {
+  ranks: ['horn', 0.36],
   inherit: [['chains_step', 0.54, 0.36], ['bell_strike', 0.25, 0.32]], charnel: ['iron_draw', 0.36, 0.27],
   jaw: [['eel_snap',0.79,0.29],['keel_step',0.42,0.38]], backwash: ['backwash',0.75,0.43],
   tremble: ['current',0.76,0.62], discharge: ['arc_flash',0.65,0.45],
@@ -167,7 +168,7 @@ const TOUCH: Record<string, Cue | false> = {
   bread: ['leaves', 0.48], smoke: ['fuse', 0.74], hail: false, slate: ['chisel', 0.7], brick: ['grit', 0.53],
   rinse: ['current', 0.4], ink: false, copied: false, give: ['flask_down', 0.85], take: ['cabinet', 0.75],
   mute: ['string_snap', 0.62], blank: ['change', 0.6], pay: ['coin_edge', 0.63], linen: ['linen', 0.85], measure: ['tension', 0.61],
-  plug: ['chains_step', 0.69], seam: ['drape', 0.69], oil: ['torch_swap', 0.55], wax: ['filter', 0.47],
+  plug: ['chains_step', 0.69], seam: ['paper_tear', 0.77], oil: ['torch_swap', 0.55], wax: ['filter', 0.47],
   bare: ['exhale', 0.58], sign: ['seal_stamp', 0.49], lift: ['timber', 0.59], hook: ['clawbar', 0.7],
   knot: ['grain_cut', 0.51], wick: ['snuff', 0.69], brake: ['clawbar', 0.54], aim: ['prism', 0.48, 0.26],
   platter: ['brass_bowl', 0.58], serve: ['lid', 0.53], draw: ['leaves', 0.69], protest: ['hit_wood', 0.54],

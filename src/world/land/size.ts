@@ -10,6 +10,7 @@ const FULL = 2.5;
 const SIZE: Readonly<Record<string, Readonly<Record<number, number>>>> = {
   remnantset: {
     [R.boltDoor]: 1.82, [R.peephole]: 1.82, [R.slip]: 1.82, [R.openDoor]: 1.82,
+    [R.joined]: 1.81, [R.divided]: 1.81,
     [R.grate]: 1.63, [R.unchained]: 1.63, [R.caught]: 1.63,
     [R.oiltap]: 1.58, [R.emptyvat]: 1.58, [R.bait]: 1.77, [R.hide]: 1.77,
     [R.saltbag]: 1.72, [R.spill]: 1.72, [R.laden]: 1.04, [R.leaking]: 1.04, [R.dregs]: 1.04, [R.weighed]: 1.82,

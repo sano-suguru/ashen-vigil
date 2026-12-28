@@ -9,7 +9,7 @@ import { hypot } from '../core/math';
 import type { Game } from './game';
 import type { Ally, Foe, Hit, Structure, Wound } from './types';
 import { FOES } from './foes';
-import { armorCut, drainK, HARDNESS, DEPTH } from './scale';
+import { armorCut, foeHp, drainK, HARDNESS, DEPTH } from './scale';
 import { onHeroHit, onHeroKill, onHeroHurt } from './triggers';
 import { foeDied } from './death';
 import { drink, escort } from './champions';
@@ -211,6 +211,15 @@ export function foeStrike(g: Game, f: Foe | null, s: Shape, dmg: number, type: W
   if (!o.spare && h.dead <= 0 && inShape(s, h.x, h.y, h.r - 1)) any = hurtHero(g, dmg * k, type, s.x, s.y, { ...o, foe: f });
   for (const a of g.allies) if (inShape(s, a.x, a.y, a.r)) { if (a.hp > 0) a.killer = f?.id; hurtAlly(g, a, dmg * k); any = true; }
   if (f?.horde || o.walls) for (const b of g.structsNear(s.x, s.y, s.r + 50)) if (inShape(s, b.x, b.y, Math.max(14, b.r))) { hurtStruct(g, b, dmg * k * (o.walls ?? 1)); any = true; }
+  if (f?.regiment && !(o.incoming !== undefined && any)) {
+    // 同士討ちにも実際の剣先と矢の位置を使う。主人公の装備効果を乗せず、矢は最初の命中で止める。
+    for (const q of g.foes) {
+      if (!q.regiment || q.regiment === f.regiment || q.hp <= 0 || q.hidden || !inShape(s, q.x, q.y, q.r)) continue;
+      hitFoe(g, q, { hazard: true, type, dmg: dmg * foeHp(f.level), poise: 13, push: (o.push ?? 0) * 0.54 }, f.x, f.y);
+      any = true;
+      if (o.incoming !== undefined) break;
+    }
+  }
   // 追跡中と攻撃時に同じ半径を使う。葬列の三管の外側や、人狼が横へ跳んだ時の端を拾わない。
   if (f?.horde && g.horde && inShape(s, g.horde.x, g.horde.y, g.horde.r)) { g.hurtLamp(dmg * k, f); any = true; }
   if (f && f.hp>0 && g.company?.rule?.impact && f.pack===g.company.sight.index+1 && g.company.group.includes(f))

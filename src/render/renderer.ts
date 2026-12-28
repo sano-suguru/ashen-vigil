@@ -624,6 +624,17 @@ export class Renderer {
     const kick = f.hitT > 0 ? f.hitT * (GIANTS[f.kind] ? 6 : 16) : 0, x = f.x + Math.cos(f.hitDir) * kick, y = f.y + Math.sin(f.hitDir) * kick;
     const bob = f.kind === 'wraith' || f.boss === 'lampkeeper' || f.boss === 'stargazer' || f.boss === 'fallenstar' || f.boss === 'nurse' ? 3 + Math.sin(time * 2.6 + f.id) * 2 : 0;
     this.pushFigure(out, f, () => foeShown(g, f, cam.angle, time), x, y, f.z + bob, XRAY_FOE, f.hitT > 0 ? f.hitT / 0.16 : 0, 1, false, 0, 'dead');
+    if (f.regiment && f.hp > 0) {
+      // 旗の切れ端を二軍の肩に結ぶ。敵の構えに掛けないよう、手と反対へ垂らす。
+      const home = f.regiment === 'post', d = f.heading + (home ? -1.39 : 1.39);
+      const sx = x + Math.cos(d) * 8, sy = y + Math.sin(d) * 8, z = f.z + f.scale * (f.kind === 'pavise' ? 24 : 28);
+      const flutter = f.moving ? 4 + 1.7 * Math.sin(f.walk * 2.3) : 1;
+      const tx = sx - Math.cos(f.heading) * flutter, ty = sy - Math.sin(f.heading) * flutter;
+      out.push({ key: cam.flatY(sx, sy), draw: () => {
+        this.stick(sx, sy, z, tx, ty, z - 10, home ? [164, 50, 33] : [65, 112, 152], 1, 3);
+        this.stick(sx, sy, z - 2, sx, sy, z - 3, [219, 189, 128], 1, 3);
+      } });
+    }
     if (GIANTS[f.kind] && (f.cds.expose > 0 || f.state === 'stagger')) {
       const p = joint(f);
       out.push({ key: cam.flatY(x, y) + 0.5, draw: () => {
