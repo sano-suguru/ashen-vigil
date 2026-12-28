@@ -120,9 +120,9 @@ function burstBlood(g: Game, pool: NonNullable<Hit['reap']>): void {
   }
 }
 
-export function virtueOnHit(g: Game, f: Foe, h: Hit): void {
+export function virtueOnHit(g: Game, f: Foe, h: Hit, incoming: number): void {
   const kit = h.kit ?? g.kit;
-  wornStrike(g, f, h);
+  wornStrike(g, f, h, incoming);
   if (h.basic && h.step !== 2 && on(kit, 'conduit')) connect(g, f, kit, h.spool);
   const pool = h.reap;
   if (pool && f.bleed > 0) {

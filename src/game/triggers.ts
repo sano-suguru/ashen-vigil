@@ -10,7 +10,7 @@ import { virtueOnHit, virtueOnKill } from './virtues';
 import { rankAndFile } from './weapon-tech';
 import { hypot } from '../core/math';
 
-export function onHeroHit(g: Game, f: Foe, h: Hit, dmg: number, broke: boolean): void {
+export function onHeroHit(g: Game, f: Foe, h: Hit, dmg: number, broke: boolean, incoming: number): void {
   const kit = h.kit ?? g.kit;
   if (g.horde) {
     rekindle(g, f, h);
@@ -20,7 +20,7 @@ export function onHeroHit(g: Game, f: Foe, h: Hit, dmg: number, broke: boolean):
   g.tally.dealt += dmg; g.probe?.(f, h, dmg);
   if (!h.far) { g.focus = f.id; g.focusT = 5; }
   if (h.basic) g.gainSpirit(4 + kit.stats.spiritHit);
-  virtueOnHit(g, f, h); relicWound(g, f, h);
+  virtueOnHit(g, f, h, incoming); relicWound(g, f, h);
   if (h.type === 'holy' && kit.statFlags['holymark']) f.mark = Math.max(f.mark, 2.5);
   if (f.traits.includes('calling')) callForHelp(g, f);
   if (kit.statFlags['execute'] && rankAndFile(f) && f.hp > 0 && f.hp < f.max * 0.2 && !h.far) { f.hp = 0; g.fx({ k: 'execute', x: f.x, y: f.y }); }

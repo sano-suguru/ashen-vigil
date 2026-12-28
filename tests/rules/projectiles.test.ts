@@ -104,3 +104,43 @@ test('チェインが手前の鼠に当たった瞬間に向き直る。元の�
   expect([...shot.seen]).toEqual([front.id, side.id, back.id]);
   expect(shot.hops).toBe(2);
 });
+
+test('止まった矢は触れた表側を二度打たない。突き抜けた矢や灯が背に刺されば回り込みになる',()=>{
+  for (const look of ['arrow','mote']) for (const through of [false,true]) for (let i=0;i<12;i++) {
+    const g=arena(), h=g.hero, {x,y}=h;
+    wear(g,look==='arrow'?'bow':'rite','weapon',{virtues:through?['return','drill']:['return']});
+    wear(g,'gauntlets','hands',{virtues:['switch']});
+    const a=i*Math.PI/6, c=Math.cos(a), s=Math.sin(a);
+    const q=foe(g,'zombie',c*61,s*61,dummy);
+    q.heading=a+Math.PI;
+    armShot(g,g.shoot({team:'hero',x:x+7*c,y:y+7*s,z:13,vx:510*c,vy:510*s,r:look==='arrow'?6:8,life:0.32,
+      hit:{type:'pierce',basic:true,dmg:10,step:0},chain:0,home:look==='arrow'?0:3,pierce:0,ret:false,look}),true);
+    const sides:number[]=[];
+    g.probe=(f,p)=>{ if (p?.basic) sides.push(Math.round(Math.cos(f.hitDir-a)) || 0); };
+    run(g,66);
+    expect(sides,look+' '+i).toEqual(through?[1,-1]:[1]);
+    expect(q.bleed>0).toBe(through);
+    expect(g.takeFx().filter(e=>e.art==='sever')).toHaveLength(through?1:0);
+  }
+});
+
+test('回り込みは相手から見た一打の向き。射手だけが後ろへ動いても成立せず、背後の壁からの反射は通る',()=>{
+  for (const wall of [true,false]) {
+    const g=arena(),h=g.hero, {x,y}=h;
+    wear(g,'bow','weapon',{virtues:['bank']});
+    wear(g,'gauntlets','hands',{virtues:['switch']});
+    const q=foe(g,'zombie',64,0,dummy); q.heading=Math.PI;
+    const arrow=(d:number)=>{
+      const s=dart(g,d); s.hit.basic=true; return armShot(g,s,true);
+    };
+    arrow(10);
+    run(g,6);
+    expect(q.cds.incised).toBeGreaterThan(3);
+    if (wall) g.zone.nav[g.zone.cellOf(x+144,y)]=SOLID;
+    const s=arrow(wall?99:10);
+    if (!wall) h.x=x+166;
+    run(g,14);
+    expect(s.seen.has(q.id)).toBe(true);
+    expect(q.bleed>0).toBe(wall);
+  }
+});

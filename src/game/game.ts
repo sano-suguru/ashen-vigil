@@ -11,7 +11,7 @@ import { fallen } from './accessories';
 // 遊びの状態のすべてと、一更新の順番。描画・UI・音は、ここを読むだけにする。
 // 同じシードと同じ操作なら同じ結果になる：乱数は rng、時刻は update の回数だけから進む。
 import { freeFraction } from './ground-path';
-import { advanceShot, guideShot } from './shot-hit';
+import { advanceShot, guideShot, turnShot } from './shot-hit';
 import { crossWall, reflectShot, tickWires, type Hitch } from './ballistics';
 import { sealed, virtueDodged, virtueFlask } from './virtues';
 import { WINGS, WING_CUT } from '../world/gen/sites/wing';
@@ -543,7 +543,7 @@ export class Game {
         if (!stopped && foeStrike(this, this.foeById(s.from) ?? null, circle(s.x, s.y, s.r), s.hit.dmg, s.hit.type, { incoming: Math.atan2(-s.vy, -s.vx), push: s.hit.push ?? 60, ...(s.hit.slow ? { slow: s.hit.slow } : {}), ...(s.hit.rot ? { rot: s.hit.rot } : {}), ...(s.hit.burn ? { burn: s.hit.burn } : {}) })) end = true;
       }
       if (end && s.hitch) { s.hitch(s.x, s.y); delete s.hitch; }
-      if (end && s.ret && !s.back && s.team === 'hero' && (s.returning || s.t >= s.life * 0.9)) { s.back = true; s.home = s.chain = 0; end = false; s.life = s.t + 1.2; s.seen.clear(); s.pierce = 99; s.ret = false; }
+      if (end && s.ret && !s.back && s.team === 'hero' && (s.returning || s.t >= s.life * 0.9)) { turnShot(this,s); end=false; }
       if (end) { s.life = -1; gone = true; s.onEnd?.(this, s); }
     }
     if (gone) this.shots = this.shots.filter((s) => s.life >= 0);

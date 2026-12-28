@@ -111,7 +111,33 @@ export function needleMark(left:number): Cel | null {
   });
 }
 
+// 相手が振り向けば斬る側も変わる。背中側の革を切り開いた二本の切り欠き。
+export function notch(angle:number,r:number,left:number): Cel | null {
+  const a=turnOf(angle,24), d=r<6 ? 11 : r<14 ? 16 : r<21 ? 24 : 32;
+  const n=left>2 ? 3 : left>1 ? 2 : 1;
+  return cel(`notch|${a}|${d}|${n}`,()=>{
+    const s=new Sheet(a*tau/24,d+18,17);
+    const tip:P3=[d,0,7];
+    for (const b of [-1,1]) {
+      const wing:P3=[d+6,b*8,7];
+      s.line(wing,tip,tar,4,6); s.line(wing,tip,0xad3314,2,4);
+      s.line([d+5,b*7,8],tip,0xffd890,1,2.7);
+    }
+    for (let j=1;j<n;j++) s.put([d+j*4,0,7],0xffdfa5,0.14,2,2);
+    return s;
+  });
+}
+
 export const GARMENTS: Record<string,Strike> = {
+  sever: { n:6, fps:19, turn:16, reach:()=>36, up:38, front:9, air(s,f) {
+    const g=Math.max(0,f-2), x=7+4.5*f;
+    for (const j of [-1,1]) {
+      const foot:P3=[x-4,j*(14-4*g),6+g*3], tip:P3=[x+2,j*g,22+f*1.3];
+      s.line(foot,tip,0x6e1712,4-g,1);
+      s.line(foot,tip,f>2?0xbe3625:0xffc485,2-g*0.4,0.6);
+      for (let i=0;i<4;i++) s.put([x+i*2,j*(4+i*3),17+i*4-g*3],i%2?0x952121:0x4b1613,0,2,3);
+    }
+  } },
   suture: { n:8, fps:18, turn:1, reach:()=>27, up:34, front:11, air(s,f) {
     // 右から左、次は逆に糸を通す。最後は一筋に引き絞って途切れる。
     for (let i=0; i<3; i++) {

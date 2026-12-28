@@ -176,7 +176,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
     if (f.hunt && !h.far && f.hp>0) g.errands.get(f.hunt)?.rule?.struck?.(g,h);
     struck(g, f, h);
     h.onHit?.(g, f, dmg);
-    onHeroHit(g, f, h, dmg, standing && f.state === 'stagger');
+    onHeroHit(g, f, h, dmg, standing && f.state === 'stagger', dir+Math.PI);
   }
   if (f.hp <= 0) kill(g, f, h, dir);
   return dmg;

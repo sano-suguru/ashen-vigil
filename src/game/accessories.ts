@@ -133,7 +133,7 @@ function spread(g:Game, from:Foe):void {
   if (n) g.hero.cds['v.contagion']=0.55;
 }
 
-export function wornStrike(g: Game, f: Foe, hit: Hit): void {
+export function wornStrike(g: Game, f: Foe, hit: Hit, incoming: number): void {
   const h = g.hero, w = g.works, kit = hit.kit ?? g.kit, wp = kit.stats.wpn, first = hit.firstHit;
   // 鐘や沼が初めて触れた時も同じ。技を空振りした後、別の技に代金や火を移さない。
   if (first?.ember) {
@@ -148,13 +148,14 @@ export function wornStrike(g: Game, f: Foe, hit: Hit): void {
   }
   if (hit.far || hit.quiet) return;
   if (on(kit, 'switch') && hit.basic) {
-    const angle = Math.atan2(h.y - f.y, h.x - f.x);
-    if (f.cds.incised > 0 && Math.cos(angle - f.heading) < -0.35 && ready(g, 'switch', 0.75)) {
+    // 空中で曲がる矢や、飛んでいる間に射手が移動する一打も、敵の盾と同じ側から測る。
+    const facing=Math.cos(incoming - f.heading);
+    if (f.cds.incised > 0 && facing < -0.35 && ready(g, 'switch', 0.75)) {
       f.cds.incised = 0;
       f.bleed = Math.max(f.bleed, wp * 0.35); f.bleedT = 5;
       g.gainSpirit(16);
-      g.fx({ k: 'gore', x: f.x, y: f.y, a: angle, r: 26, type: 'cut' });
-    } else if (Math.cos(angle - f.heading) > 0) f.cds.incised = 4;
+      g.fx({ k:'gore', art:'sever', x:f.x, y:f.y, a:incoming, r:26, type:'cut' });
+    } else if (facing > 0.35) f.cds.incised = 4;
   }
   if (on(kit, 'stitch') && w.stitch === f.id && g.buffed('stitch')) {
     h.buffs.stitch = 0;

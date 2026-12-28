@@ -64,6 +64,18 @@ export function guideShot(g: Game, s: Shot, dt: number): Foe | null {
   return g.nearest(s.x,s.y,170,s.seen);
 }
 
+// 折り返す瞬間に矢先が触れている体は、まだ一度の接触の途中。
+// 貫いた相手には帰りも当たる。止めた相手の表面で丸め誤差による二発目を作らない。
+export function turnShot(g:Game, s:Shot):void {
+  s.back=true; s.home=s.chain=0; s.life=s.t+1.2; s.pierce=99; s.ret=false;
+  const touching = (q:Disc) => (s.x-q.x)**2+(s.y-q.y)**2 <= (s.r+q.r+1e-6)**2;
+  for (const id of s.seen) {
+    const f=g.foeById(id);
+    if (f && (touching(f) || f.spine?.some(touching) || GIANTS[f.kind] && touching(joint(f)))) continue;
+    s.seen.delete(id);
+  }
+}
+
 /** 今の一歩を進める。チェインで向きが変われば、残りの距離で元の列を貫かない。 */
 export function advanceShot(g: Game, s: Shot, px: number, py: number): boolean {
   const wall = wallAhead(g, s, px, py, s.x - px, s.y - py);
