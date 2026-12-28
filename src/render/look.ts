@@ -26,11 +26,18 @@ export function townLook(seed: number): ResidentLook { return look(townJobs[seed
 
 /** 身に着けた物の見た目。名前、袋の絵、手にする実物には同じ造りを使う。 */
 export const armOf = (it: Item | undefined): string => (it?.unique && ARMS[it.unique] ? it.unique : `${familyOf(it)}${it ? gradeOf(it) : 0}`);
-export function gearOf(g: Game): Gear {
-  const q = g.gear, t = (k: 'head' | 'body' | 'hands' | 'feet'): number => (q[k] ? gradeOf(q[k]) : 0);
-  return { arm: armOf(q.weapon), fam: g.family(), tier: t2(q.weapon), head: (q.head?.base ?? 'none') as Gear['head'], headTier: t('head'), body: (q.body?.base ?? 'none') as Gear['body'], bodyTier: t('body'), hands: t('hands'), feet: t('feet'), helm: q.head?.unique, coat: q.body?.unique, gloves: q.hands?.unique, boots: q.feet?.unique };
+export function gearOf(g: Game,q=g.gear): Gear {
+  const t = (k: 'head' | 'body' | 'hands' | 'feet'): number => (q[k] ? gradeOf(q[k]) : 0);
+  return { arm: armOf(q.weapon), fam: familyOf(q.weapon), tier: t2(q.weapon), head: (q.head?.base ?? 'none') as Gear['head'], headTier: t('head'), body: (q.body?.base ?? 'none') as Gear['body'], bodyTier: t('body'), hands: t('hands'), feet: t('feet'), helm: q.head?.unique, coat: q.body?.unique, gloves: q.hands?.unique, boots: q.feet?.unique };
 }
 const t2 = (it: Item | undefined): number => (it ? gradeOf(it) : 0);
+
+/** 運河に残る一撃の像。持ち替える前の得物を、記憶した方角に向ける。 */
+export function reflectionShown(g: Game,cam:number,dir:number,r:{gear:Game['gear'];pose:string;progress:number}) {
+  const pose=(r.pose in POSE_N?r.pose:'attack') as Pose,n=POSE_N[pose];
+  const frame=Math.min(n-1,Math.floor(n*r.progress));
+  return warriorFigure(g.origin,viewStep(worldStep(dir),cam),pose,frame,gearOf(g,r.gear));
+}
 
 /** 主人公の姿。 */
 export function heroShown(g: Game, cam: number, time: number): Sprite {
@@ -71,7 +78,7 @@ function strikeFrame(f: Foe, n: number): number {
     const t = Math.floor(f.poseT * 12);
     return t < 2 ? t : 5 - Math.abs((t-2)%6 - 3);
   }
-  if (f.kind === 'eel' && f.pose !== 'attack' || f.pose === 'scent' || f.pose === 'lap' || f.pose === 'flail' || f.pose === 'rollcall' || f.pose === 'brace' || f.pose === 'brake' || f.kind === 'pavise' && f.pose === 'kneel' || f.kind === 'werewolf' && f.pose === 'crouch') return Math.min(n-1,Math.floor(f.poseT*n/Math.max(0.01,f.poseDur)));
+  if (f.kind === 'eel' && f.pose !== 'attack' || f.pose === 'scent' || f.pose === 'lap' || f.pose === 'swear' || f.pose === 'flail' || f.pose === 'rollcall' || f.pose === 'brace' || f.pose === 'brake' || f.kind === 'pavise' && f.pose === 'kneel' || f.kind === 'werewolf' && f.pose === 'crouch') return Math.min(n-1,Math.floor(f.poseT*n/Math.max(0.01,f.poseDur)));
   if (n === 2) return f.poseT < f.poseHit ? 0 : 1;
   if (f.poseT < f.poseHit) return n > 3 ? Math.min(n - 3, Math.floor((f.poseT / Math.max(0.01, f.poseHit)) * (n - 2))) : 0;
   // 次の打撃がすぐ続く時も、当たったまま固まらず、二拍目を振り出す位置まで動かす。
@@ -132,6 +139,7 @@ export function foeShown(g: Game, f: Foe, cam: number, time: number): Shown {
 function enemyArt(f:{kind:string;hunt?:string}):UndeadKind {
   if(f.hunt==='hammerer')return 'hammerer';
   if(f.hunt==='twentieth')return 'miner';
+  if(f.hunt==='baker')return 'baker';
   return f.kind as UndeadKind;
 }
 function variantOf(g: Game, f: { kind: string; tint: number }): UndeadVariant | undefined {

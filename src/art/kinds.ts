@@ -13,7 +13,7 @@ export interface Sprite {
 export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' | 'priest' | 'watchman' | 'gravekeeper' | 'herbalist' | 'peddler' | 'bellringer' | 'exorcist' | 'knight' | 'none';
 /** 聖都の役目の装い。務めの姿（job）の上に重ねて、聖都にしかない役目を見分ける。 */
 export interface ResidentLook { sex: 'm' | 'f'; age: 'child' | 'adult' | 'elder'; job: Job; hair: number; skin: number; cloth: number; /** 老いが来て髪が白い。務めの姿はそのまま。 */ grey?: boolean }
-export type UndeadKind = 'eel' | 'zombie' | 'skeleton' | 'archer' | 'wraith' | 'deadknight' | 'hammerer' | 'miner' | 'bloated' | 'banner' | 'hanged' | 'horse' | 'dog' | 'crow' | 'cart' | 'bell' | 'worm' | 'tree' | 'beetle' | 'armor' | 'werewolf';
+export type UndeadKind = 'eel' | 'zombie' | 'skeleton' | 'archer' | 'wraith' | 'deadknight' | 'hammerer' | 'miner' | 'baker' | 'bloated' | 'banner' | 'hanged' | 'horse' | 'dog' | 'crow' | 'cart' | 'bell' | 'worm' | 'tree' | 'beetle' | 'armor' | 'werewolf';
 /** 土の下から這い出す姿のある者（立って歩く人の形の屍）。死霊は宙を漂い、獣・鎧・荷は土の下から出てこない。 */
 export const EMERGE_KINDS: ReadonlySet<UndeadKind> = new Set<UndeadKind>(['zombie', 'skeleton', 'archer', 'bloated']);
 /**

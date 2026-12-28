@@ -823,7 +823,12 @@ export class Game {
     for (const f of this.foesNear(h.x, h.y, t.r * 1.15 + 20)) if (f.state !== 'dead' && f.rotT > 0 && f.rot > 0 && hypot(f.x - h.x, f.y - h.y) < t.r * 1.15 + f.r && this.zone.sees(h.x, h.y, f.x, f.y)) { const d = f.rot * f.rotT * 0.8 + t.hit.dmg; f.rot = 0; f.rotT = 0; this.fx({ k: 'gore', art: 'shadowBurst', x: f.x, y: f.y, r: 30, type: 'taint' }); hitFoe(this, f, { dmg: d, type: 'taint', far: true, skill: 'shroud', push: 80, poise: 26, stop: 3 }, h.x, h.y); }
   }
   toggle(name: string, o: { r: number; hit: Hit; hp: number }): void { this.toggles[name] = { ...o, tick: 0 }; }
-  shoot(o: Omit<Shot, 'id' | 't' | 'back' | 'seen'>): Shot { const s: Shot = { ...o, id: this.nextId(), t: 0, back: false, seen: new Set() }; this.shots.push(s); return s; }
+  shoot(o: Omit<Shot, 'id' | 't' | 'back' | 'seen'>): Shot {
+    const s: Shot = { ...o, id: this.nextId(), t: 0, back: false, seen: new Set() };
+    this.shots.push(s);
+    if(this.errands.size && s.team==='hero')this.errands.get('witness')?.rule?.imitate?.(this,s,s.hit);
+    return s;
+  }
   patch(kind: Patch['kind'], x: number, y: number, r: number, life: number, hit: Hit, every: number, follow = false, tide?: Patch['tide']): Patch {
     // 同じ所に同じ物を重ねない（重ねると一か所の傷だけが際限なく増える）。
     const old = this.patches.find((p) => p.team === 'hero' && p.kind === kind && hypot(p.x - x, p.y - y) < Math.min(r, p.r) * 0.55 && p.follow === follow && !p.tide && !tide && !!p.hit.hazard === !!hit.hazard && p.hit.facility === hit.facility);
@@ -903,6 +908,7 @@ export class Game {
     return best;
   }
   landHit(s: Shape, h: Hit, shot?: Shot): void {
+    if(this.errands.size && !shot)this.errands.get('witness')?.rule?.imitate?.(this,s,h);
     const { iron, alchemy } = this.relics;
     if (h.basic && (this.kegs.length || alchemy.fuses.length || iron.tongue)) {
       const dir = shot ? Math.atan2(shot.vy, shot.vx) : s.shape === 'arc' || s.shape === 'line' ? s.dir : this.hero.aim;

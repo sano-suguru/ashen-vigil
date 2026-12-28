@@ -31,8 +31,8 @@ MATS[SACK]={r:rp(0x776454)};
 MATS[FIRE]={r:R(0xffe479,0xffed97,0xffbd51,0xff9626),glow:true};
 MATS[WICK]={r:R(0xff9c24,0xf37c20,0xba4916,0xb93614),glow:true};
 
-type Trade='knight'|'miner';
-export type ArPose = 'run' | 'walk' | 'attack' | 'spin' | 'reap' | 'guard' | 'stagger' | 'down';
+type Trade='knight'|'miner'|'baker';
+export type ArPose = 'rake' | 'run' | 'walk' | 'attack' | 'spin' | 'reap' | 'guard' | 'stagger' | 'down';
 export const AR_POSES: [ArPose, number][] = [['walk', 4], ['attack', 4], ['spin', 6], ['reap', 6], ['guard', 1], ['stagger', 2], ['down', 1]];
 
 const cache = new Map<string, Model>();
@@ -45,10 +45,10 @@ export function armor(pose: ArPose, f: number, r = 1, trade:Trade='knight'): Mod
 
 function build(pose: ArPose, f: number, r: number, trade:Trade): Model {
   const orbit = pose==='spin' || pose==='reap';
-  const mining=trade==='miner';
-  const m = new Model(r, MATS, orbit || pose==='attack' ? (mining ? 35 : 30) : mining?23:18, pose==='attack' ? (mining?62:56) : 45);
+  const mining=trade==='miner',baking=trade==='baker';
+  const m = new Model(r, MATS, orbit || pose==='attack' || pose==='rake' ? (mining||baking ? 35 : 30) : baking?26:mining?23:18, pose==='attack' ? (mining||baking?62:56) : 45);
   const broken = pose === 'stagger', k4 = f % 4;
-  const bob = pose==='run' ? [0,-1,-2,-1,1,1][f] : pose === 'walk' ? [0, 1, 1, 0][k4] : pose==='attack' ? [1,2,-3,-2][f]
+  const bob = pose==='rake'?[1,0,-2,-2,-1,0][f]:pose==='run' ? [0,-1,-2,-1,1,1][f] : pose === 'walk' ? [0, 1, 1, 0][k4] : pose==='attack' ? [1,2,-3,-2][f]
     : pose==='spin' ? [-1,-1,0,1,2,1][f] : pose==='reap' ? [0,-1,-2,-3,-3,-1][f] : 0;
   const lift = broken ? 0.3 : 8 + bob, gap = broken ? 0 : pose === 'walk' ? 2 + (k4 % 2) : 2;
   const fauldB = 4 + lift - (broken ? 3.5 : 0), fauldT = fauldB + 3, brB = fauldT + gap + 1, brT = brB + 9, hB = brT + gap + 1, hT = hB + 6.5;
@@ -86,6 +86,26 @@ function build(pose: ArPose, f: number, r: number, trade:Trade): Model {
     return Math.abs(x) < 0.45 && y > 0 ? HA : HA;
   });
   for (const sx of [-1.0, 1.0]) m.feature([sx, 2.9, hB + 3.6], [0, 1, 0], GH1);
+  // 聖都の焼き手。籠手を鎖帷子で巻き、前掛けに残った粉と火の粉が動きに合わせて落ちる。
+  if(baking){
+    m.ell(Part.Head,[0,-1,hB+5.8],4.6,3.8,2.6,ASH);
+    m.ell(Part.Head,[1,-1.7,hB+7.4],3.4,3,1.8,SACK);
+    for(const x of [-2,0,2])m.cap(Part.Head,[x,-3.3,hB+5.3],[x,-2.8,hB+8],0.62,ASH);
+    m.ell(Part.Head,[0,-0.2,hB+2.2],3.6,3.4,1.55,COAL);
+    const length=broken?6:15;
+    for(let i=0;i<=length;i++){
+      const y=4.4+(i>6?Math.sin(f*1.06+i*0.35)*0.84:0);
+      const z=brT-i,w=3+i*0.22;
+      for(let x=-w;x<w;x++){
+        if(i>length-3 && x<-3 && i+x>8) continue;
+        m.ell(Part.Body,[x,y,z],0.73,0.87,0.82,Math.abs(x)>w-1 || i===7 ? COAL : hsh(x,y,i,715)>0.83?SACK:ASH);
+      }
+    }
+    m.cap(Part.Body,[-4.5,4.8,brT-7],[4.5,4.8,brT-7],0.86,BRASS);
+    for(const side of [-1,1])m.cap(Part.Body,[side*4,0,brT+1],[0,-4,brB+1],0.81,SACK);
+    m.box(Part.Body,-3,-5,brB+1,3,-4,brT-3,COAL);
+    for(const x of [-2,0,2])m.cap(Part.Body,[x,-5.2,brB+2],[x,-5.2,brT-5],0.62,WICK,true);
+  }
   // 札が戻らない坑夫。兜の下に鍔と革の垂れ、背に石炭を詰めた背負子。
   if(mining){
     m.ell(Part.Head,[0,0,hB+4.9],5.5,5.9,0.8,BRASS);
@@ -116,6 +136,15 @@ function build(pose: ArPose, f: number, r: number, trade:Trade): Model {
     hand=[-shX,4,brT-6];
     dir=pose==='run'?[-0.2,-0.96,-0.24]:[-0.06,0.49,0.86];
   }
+  if(baking) {
+    hand=[-shX,3,brT-6];
+    dir=[-0.3,0.6,-0.52];
+    if(pose==='rake'){
+      // パンを掬う長柄の先を地に擦ってからひっくり返す。
+      hand=[[-9,2,19],[-10,1,16],[-9,3,11],[-7,7,10],[-5,11,16],[-8,6,16]][f] as V3;
+      dir=[[-0.43,0.7,0.1],[-0.7,0.5,-0.6],[-0.3,1,-0.6],[-0.06,1,-0.43],[0.05,1,0.53],[-0.4,0.9,-0.34]][f] as V3;
+    }
+  }
   // 部品が崩れる時は柄を離し、刃を地面に寝かせる。
   if(broken){
     hand=[-9,-2,1.83];dir=[-0.25,0.96,-0.067];
@@ -134,6 +163,7 @@ function build(pose: ArPose, f: number, r: number, trade:Trade): Model {
     m.ell(Part.ArmR,fore,1.7,1.8,2,HA_D);
     m.cap(Part.Extra,add(fore,[0,0,1]),[-shX,0,brT-3],0.7,GH2,true);
   }
+  if(baking && pose==='attack' && f===3) dir=[0.1,1,-0.48];
   if (!orbit && (pose!=='attack' || f>=2)) m.box(Part.ArmR, -shX-1.4,-0.9,brT-6.2-(broken?3:0),-shX+0.4,0.9,brT-3.6-(broken?3:0),HA_D);
   m.box(Part.ArmR, hand[0] - 1.3, hand[1] - 1.3, hand[2] - 1.3, hand[0] + 1.3, hand[1] + 1.3, hand[2] + 1.3, HA);
   if(mining){
@@ -155,7 +185,10 @@ function build(pose: ArPose, f: number, r: number, trade:Trade): Model {
     m.box(Part.ArmL, shX - 0.5, 0.2, brT - 9.6 - (broken ? 3 : 0), shX + 2.2, 2.2, brT - 8.0 - (broken ? 3 : 0), HA_D);
   }
   const bd = norm(dir);
-  if(mining){
+  if(baking){
+    peel(m,hand,bd,broken?13:16);
+    m.ell(Part.ArmL,[shX+0.7,1.3,brT-(broken?10:8)],2.7,3.1,3,SACK);
+  } else if(mining){
     pick(m,hand,bd,orbit||pose==='attack'?15:11,broken);
   } else {
     let wd = cross(bd, [0, 0, 1]);
@@ -201,7 +234,10 @@ function scattered(r: number, trade:Trade): Model {
   m.fill(Part.Body, [-6, -6, 0], [4, 6, 4], (x, y, z) => ((x + 1) / 5) ** 4 + (y / 5) ** 2 <= 1 && z < 2.6 - Math.abs(y) * 0.2 ? (hsh(x, y, z, 201) < 0.1 ? RUST : Math.abs(x + 1) < 0.5 ? HA_D : HA) : 0);
   m.ell(Part.Extra, [6, 3, 1.2], 2.2, 2.4, 1.2, HA);
   m.ell(Part.Extra, [-16, -3, 1.0], 2.0, 2.2, 1.0, HA);
-  if(trade==='miner'){
+  if(trade==='baker'){
+    peel(m,[-2,-3,1.5],norm([1,-0.2,0]),14);
+    m.ell(Part.ItemL,[-4,3,1],3,3,1.3,ASH);
+  }else if(trade==='miner'){
     pick(m,[0,-1,1.1],norm([1,-0.2,0]),11,true);
     m.ell(Part.ItemL,[-3,-7,1.8],4,2,1.7,BRASS);
     m.ell(Part.Head,[-12,0,2],1,5,2,BRASS);
@@ -211,6 +247,20 @@ function scattered(r: number, trade:Trade): Model {
   }
   for (const [x, y] of [[-8, 4], [-3, 6], [1, 5], [5, -5], [-5, -6]]) m.ell(Part.Extra, [x, y, 0.4], 0.8, 0.8, 0.3, ASH);
   return m;
+}
+
+function peel(m:Model,hand:V3,dir:V3,r:number){
+  const across=norm(cross(dir,[0,0,1]));
+  const pos=(n:number,t:number):V3=>{
+    const p=add(add(hand,scale(dir,n)),scale(across,t));
+    return [p[0],p[1],Math.max(0.9,p[2])];
+  };
+  m.cap(Part.ItemR,pos(-4,0),pos(r-3,0),0.93,WOOD,true);
+  for(let i=0;i<=6;i++){
+    const w=[1.6,3.4,4.3,4.3,4.1,3.7,3.6][i];
+    m.cap(Part.ItemR,pos(r-5+i,-w),pos(r-5+i,w),0.96,i===0 || i===6?COAL:WOOD);
+    for(const side of [-1,1]) m.ell(Part.ItemR,pos(r-5+i,side*w),0.65,0.81,0.61,i>3?WICK:BLADE_D);
+  }
 }
 
 function pick(m:Model,hand:V3,axis:V3,reach:number,flat=false) {

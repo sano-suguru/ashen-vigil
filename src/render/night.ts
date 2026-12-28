@@ -79,9 +79,10 @@ function wreath(s:Sheet,f:number) {
 }
 
 export function nightCel(p:StageProp,angle:number) {
-  const d=turnOf(p.dir+angle,16), f=p.frame;
+  const steps=p.kind==='door'?48:16;
+  const d=turnOf(p.dir+angle,steps), f=p.frame;
   return cel(`nt:${p.kind}:${d}:${f}`,()=>{
-    const s=new Sheet(d*tau/16,p.kind==='pan'?40:p.kind==='sill'?58:p.kind==='door'?31:24,p.kind==='door'?52:18,21);
+    const s=new Sheet(d*tau/steps,p.kind==='pan'?40:p.kind==='sill'?58:p.kind==='door'?31:24,p.kind==='door'?52:18,21);
     switch(p.kind) {
       case 'rushlight': {
         s.put([0,0,2],ink,0,7,10);
@@ -92,6 +93,65 @@ export function nightCel(p:StageProp,angle:number) {
         break;
       }
       case 'pannier': load(s,f); break;
+      case 'eye': {
+        if(f===1){
+          // 水面が一度だけ開く。中央には靴底と予兆を通す。
+          s.plane(0,0,0,23,(x,y,X,Y)=>{
+            const rim=Math.abs(12*(1-(x/23)**2)-Math.abs(y));
+            if(rim<1.21) return GLOW+0xb9e3d1;
+            const d=Math.hypot(x,y);
+            if(d<7 || rim>9 || !dith(X,Y,0.42))return 0;
+            return d>8&&d<10?GLOW+0x5da3af:0x245665;
+          });
+          break;
+        }
+        s.put([0,0,0],0x18171e,0,17,3);
+        for(let x=-7;x<=7;x++){
+          const m=(49-x*x)/49;
+          s.put([x,0,3*m],f?0xe8cea1:0xbde1d4,0.88,1,2);
+          s.put([x,0,-2*m],0x74a9a3,0.69,1,1);
+        }
+        s.put([0,0,0],f?0xe8ba72:0x87beba,1,5);
+        s.put([0,0,0],ink,0,2,4);
+        s.rim(ink);
+        break;
+      }
+      case 'bonesack': {
+        // 口の破れた粉袋。縫い糸のあいだから焼けた肋がのぞく。
+        if(f===1){
+          s.plane(0,0,0,15,(x,y,X,Y)=>dith(X,Y,0.5)?Math.sin(x+y*y)>0.2?0x241b1f:0x4c3c38:0);
+          s.line([-8,2,2],[7,-3,1],0x69635c,2);
+          break;
+        }
+        for(let z=0;z<10;z++){
+          const w=10-0.13*(z-4)**2;
+          s.line([-w,0,z],[w,0,z],z===7?0x4a372c:0x9a876b,6);
+          s.put([-5.7,0,z],0xcdb386,0.12,2,1);
+          s.put([4,0,z],z%2?0x493831:0x614a3a,0.12,2,1);
+        }
+        s.line([-6,0,11],[7,0,11],0x292127,4);
+        for(const x of [-4,0,3]){
+          s.line([x,0,10],[x+3,0,14-Math.cos(x)*1.5],0xc3b492,2);
+          s.put([x+1,0,11],f?0xffd166:0xf08e3f,f?1:0.81,2,2);
+        }
+        s.rim(ink);
+        break;
+      }
+      case 'meal': {
+        s.plane(0,0,0,23,(x,y,X,Y)=>{
+          if(Math.abs(y)>17 || !dith(X,Y,0.51+Math.cos(Math.hypot(x,y))*0.12))return 0;
+          return f?GLOW+0xd56429:Math.sin(y*x*0.3)>0.47?0xcfb782:0x73695e;
+        });
+        for(let j=0;j<7;j++){
+          const x=Math.cos(7*j)*14,y=Math.sin(7*j)*15;
+          s.put([x,y,2+f*5+Math.sin(x)*3],f?0xffbc4e:0xddbe86,f?0.86:0.54,2,1+f*2);
+        }
+        break;
+      }
+      case 'bonegrit': {
+        for(let j=0;j<6;j++)s.put([j*1.66,Math.sin(j*3.5)*3,0.6],f?0xff9441:0xb19d7f,f?1:0.39,j%2+1);
+        break;
+      }
       case 'door': {
         // 門を斜めから見下ろした時も向こうにいる者を隠さない。板が抜けた跡に鉄が残る。
         for(let j=-4;j<=4;j++){
@@ -113,8 +173,18 @@ export function nightCel(p:StageProp,angle:number) {
           s.line([left[0],0,left[2]+2],[25,0,z+1],GLOW+(z===23?hot:0x786e62),1);
           for(const x of [-23,-18,18,23])s.put([x,0,z===23?z+(25-x)*0.3:z],hot,0.51,2);
         }
+        // 端から見ても留め金には厚みを残す。蝶番に近い下隅から斜材が内へ走る。
+        s.line([-22,1,36],[21,1,3],0x6d4c36,3.4);
+        s.line([-22,1,37],[21,1,4],0x89613c,1.6);
+        for(const z of [6,19]){
+          s.line([22,-5,z],[22,5,z],0x5b5343,4);
+          s.line([22,-5,z+1],[22,5,z+1],GLOW+0xb78b55,1.6);
+        }
         s.line([-25,0,0],[-25,0,39],GLOW+hot,2);
-        if(f===3) s.line([-26,0,13],[14,0,13],GLOW+0xd69a42,3);
+        if(f===3) {
+          s.line([-26,0,13],[14,0,13],GLOW+0xd69a42,3);
+          for(const z of [4,15,27,37])s.line([-23,-5,z],[-23,5,z],0x8b603b,3.6);
+        }
         else {
           s.put([-18,0,12],hot,0.6,7);
           s.put([-18,0,12],ink,0,4);
@@ -330,6 +400,8 @@ export function errandLights(job:Errand,out:LightSource[],seen:(x:number,y:numbe
     if(!p.opacity || !seen(p.x,p.y,125)) continue;
     let k=0,r=88,z=p.lift;
     switch(p.kind){
+      case 'door': if(p.frame===3){k=0.48;r=97;z+=16;}break;
+      case 'bonesack': k=p.frame===1?0:p.frame===2?0.69:0.38;r=72;z+=8;break;
       case 'anvil': k=p.frame?0.76+p.frame*0.067:0.29; r=107;z+=14;break;
       case 'kettle': k=p.frame===4?0:0.66;r=111;z+=7;break;
       case 'pinion': if(p.frame===1 || p.frame===2){k=0.68;r=66;}break;

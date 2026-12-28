@@ -209,6 +209,7 @@ export const UNDEAD: Readonly<Record<UndeadKind, UndeadDef>> = {
   worm: { poses: WM_POSES, model: (p, f) => wormHead(p as never, f) },
   tree: { poses: TR_POSES, model: (p, f) => tree(p as never, f) },
   beetle: { poses: BT_POSES, model: (p, f) => beetle(p as never, f) },
+  baker: {poses:[...AR_POSES,['rake',6]],model:(p,f)=>armor(p as never,f,1,'baker')},
   miner: {poses:[...AR_POSES,['run',6]],model:(p,f)=>armor(p as never,f,1,'miner')},
   armor: { poses: AR_POSES, model: (p, f) => armor(p as never, f) },
   werewolf: { poses: WW_POSES, model: (p, f) => werewolf(p as never, f) },

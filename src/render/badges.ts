@@ -15,10 +15,10 @@ const lowered: Readonly<Record<string,number>>={
   dog:20,zombie:32,hanged:32,skeleton:36,archer:36,horse:36,armor:46,deadknight:37,
   rammer:52,climber:45,leech:16,rootheart:55,
 };
-const named:Readonly<Record<string,number>>={twentieth:63,nolantern:53};
+const named:Readonly<Record<string,number>>={twentieth:63,baker:63,nolantern:53};
 export function crownHeight(f: Foe): number {
   const h = (f.hunt ? named[f.hunt] : undefined) ?? GIANTS[f.kind]?.height ?? height[f.kind] ?? 35;
-  const low = f.state==='act'?undefined:lowered[f.kind];
+  const low = f.state==='act' ? undefined : f.hunt==='baker' ? 49 : lowered[f.kind];
   return (low ?? h) * f.scale + f.z;
 }
 

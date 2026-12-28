@@ -6,7 +6,7 @@ import { familyOf } from '../../src/game/gear';
 import { FOES } from '../../src/game/foes';
 import { HUNTS } from '../../src/game/hunts';
 import { VIRTUES, compatible, virtuesFor } from '../../src/game/properties';
-import { arena, foe, run } from '../helpers/game';
+import { arena, foe, run, wear } from '../helpers/game';
 
 test('夜の依頼を果たすと地図に挙げた細工の片方が必ず入る。最初の死や重なった抽選で二重に渡さない', () => {
   const g = arena();
@@ -367,5 +367,83 @@ test('騎士の門は二つの扉が合った時にだけ当たる。騎士と�
     const won=!!g.flags['won:hunt/knocker'];
     expect(won).toBe(action==='outside');
     expect(g.foes.some(q=>q.hunt==='knocker'&&q.hp>0)).toBe(!won);
+  }
+});
+
+test('焼き手は近い死体を順に使う。四つまでで止まり、途中で死体を取り上げると次の一体は残る',()=>{
+  for(const take of [true,false]){
+    const {g,f,s,h}=night('baker',136);
+    const sack=s.props[0];
+    const bodies=[30,65,97,126,151].map(off=>{
+      const q=foe(g,'zombie',sack.x-off-h.x,sack.y-h.y);
+      kill(g,q,{type:'cut',dmg:q.hp},0);
+      const b=g.bodies.find(b=>b.id===q.id)!;b.t=1.4;
+      return b;
+    });
+    run(g,8);
+    expect(f.pose).toBe('rake');
+    h.x=sack.x-52;h.y=sack.y;
+    expect(g.tells.filter(q=>q.foe===f.id)).toHaveLength(4);
+    run(g,101);
+    expect(bodies[0].used).toBe(true);
+    expect(bodies[1].used).toBe(false);
+    if(take)g.takeCorpse(bodies[1]);
+    run(g,72);
+    expect(sack.frame).toBe(1);
+    expect(bodies[2].used).toBe(!take);
+    expect(bodies[3].used).toBe(false);
+    expect(f.state==='stagger').toBe(take);
+    const fx=g.takeFx();
+    expect(fx.filter(e=>e.k==='flourfire')).toHaveLength(take?2:4);
+    expect(fx.filter(e=>e.k==='hurt')).toHaveLength(1);
+  }
+});
+
+test('運河で見せた一撃は一度しか映らない。持ち替えても刃の形、射線、構えは撃った時のまま',()=>{
+  for(const [weapon,kind] of [['sword','arc'],['mace','arc'],['spear','line'],['great','arc'],['bow','line'],['rite','line']]){
+    const {g,h,s,f}=night('witness',166);
+    const original=wear(g,weapon,'weapon',{level:1,virtues:[],make:0});
+    run(g,21);
+    const eye=s.props.find(p=>p.kind==='eye')!;
+    expect(eye.frame).toBe(1);
+    run(g,18,{attack:true});
+    const mirror=s.props.find(p=>p.reflection)!;
+    expect(mirror,weapon).toBeDefined();
+    expect(mirror.reflection!.gear.weapon).toBe(original);
+    const t=g.tells.filter(t=>t.foe===f.id);
+    expect(t,weapon).toHaveLength(1);
+    expect(t[0].shape,weapon).toBe(kind);
+    expect(t[0].dir).toBeCloseTo(mirror.dir,1);
+    wear(g,weapon==='sword'?'bow':'sword');
+    // 二発目を反対へ向けて退く。正面に撃つと像の返しより先に追手を押し出してしまう。
+    run(g,34,{mx:-1,ax:h.x-250,ay:h.y,attack:true});
+    const q=foe(g,'hanged',mirror.x+31-h.x);
+    q.speed=0;s.escorts.push(q);
+    expect(mirror.reflection!.gear.weapon).toBe(original);
+    expect(s.props.filter(p=>p.reflection)).toHaveLength(1);
+    run(g,39,{mx:-1});
+    expect(h.hp===g.stats.hp,weapon).toBe(true);
+    expect(q.state,weapon).toBe('stagger');
+    expect(g.takeFx().filter(e=>e.k==='stolen')).toHaveLength(1);
+    run(g,36);
+    expect(s.props.filter(p=>p.reflection)).toHaveLength(0);
+  }
+});
+
+test('証人の視線には連れの攻撃や罠を映さない。振った場所に居続けると刃が戻る。崩せば像も消える',()=>{
+  for(const action of ['idle','hit','stagger']){
+    const {g,s,f,h}=night('witness',139);
+    run(g,21);
+    const q={x:h.x,y:h.y,shape:'circle' as const,r:36,w:0,dir:0};
+    g.landHit(q,{type:'cut',basic:true,dmg:1,far:true});
+    g.landHit(q,{type:'cut',basic:true,dmg:1,hazard:true});
+    expect(s.props.some(p=>p.reflection)).toBe(false);
+    if(action!=='idle')g.landHit(q,{type:'fire',skill:'blast',dmg:10});
+    run(g,39);
+    if(action==='stagger')stagger(g,f,2);
+    run(g,103);
+    expect(g.takeFx().some(e=>e.k==='stolen')).toBe(action==='hit');
+    expect(h.hp<g.stats.hp).toBe(action==='hit');
+    expect(s.props.some(p=>p.reflection)).toBe(false);
   }
 });

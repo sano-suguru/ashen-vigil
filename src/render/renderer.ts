@@ -65,7 +65,7 @@ import { LOW_CUE, bellCel, cueOf, fireCel, flyCel, glintCel, hemCel, hazardous, 
 import { billCel, glassCel } from './boons';
 import { LAND_KINDS } from '../world/land';
 import { Xray, XRAY_ALLY, XRAY_FOE, XRAY_HERO } from './xray';
-import { allyShown, bodyShown, fallen, foeShown, heroShown, npcShown, watchman } from './look';
+import { allyShown, bodyShown, fallen, foeShown, heroShown, npcShown, reflectionShown, watchman } from './look';
 import type { FrameProf } from './prof';
 
 /** 画面のピクセルで大きさを決める物の、基準のウィンドウの高さ（2 倍の細かさで描いた時を 1 とする）。 */
@@ -445,7 +445,11 @@ export class Renderer {
           }});
         }
       }
-      out.push({ key:cam.flatY(p.x,p.y)+10, draw:()=>this.stamp(nightCel(p,cam.angle),p.x,p.y,p.lift,p.opacity) });
+      const reflection=p.reflection;
+      if(reflection){
+        // 重なった時は主人公の輪郭を手前に置く。水面の像に影や遮蔽を追加しない。
+        out.push({key:cam.flatY(p.x,p.y)-1,draw:()=>this.sprite(reflectionShown(g,cam.angle,p.dir,reflection),p.x,p.y,0,p.opacity,0.38,1)});
+      }else out.push({ key:cam.flatY(p.x,p.y)+10, draw:()=>this.stamp(nightCel(p,cam.angle),p.x,p.y,p.lift,p.opacity) });
     }
     if (g.company) for(const p of g.company.marks) if(p.lift && inView(view,p.x,p.y,60))
       out.push({ key:cam.flatY(p.x,p.y)+9, draw:()=>this.stamp(trackCel(p.kind,cam.angle+p.dir,p.v),p.x,p.y,p.lift) });
