@@ -239,16 +239,16 @@ export const FOES: Record<string, FoeDef> = {
   ] },
 };
 
-/** 強い敵に付く性質。名前の頭に付く。 */
+/** 強い敵に付く性質。頭上の印と、狙ったときの説明に使う。 */
 export const TRAITS: Record<string, { name: string; desc: string }> = {
-  hard: { name: '石の', desc: '打撃のほかのダメージが通りにくい' },
-  swift: { name: '疾い', desc: '足と攻めが速い' },
-  burning: { name: '燃える', desc: '歩いた跡が燃える' },
-  rotting: { name: '腐れた', desc: '一打が腐らせ、倒れると穢れが広がる' },
-  warded: { name: '護られた', desc: '受けるダメージが 2 割減る' },
-  calling: { name: '呼ぶ', desc: '傷つくと仲間を起こす' },
-  drinking: { name: '啜る', desc: '与えたダメージの分だけ回復する' },
-  unquiet: { name: '眠らぬ', desc: '一度だけ起き上がる。聖ダメージに弱い' },
+  hard: { name: '硬化', desc: '打撃以外を軽減' },
+  swift: { name: '俊足', desc: '移動と攻撃が速い' },
+  burning: { name: '火炎', desc: '足跡が燃え、死ぬと爆発' },
+  rotting: { name: '腐敗', desc: '一撃と死に際に穢れ' },
+  warded: { name: '護衛', desc: '仲間のそばで被害軽減' },
+  calling: { name: '援軍', desc: '呼び声はよろめきで止まる' },
+  drinking: { name: '吸血', desc: '攻撃を当てて回復' },
+  unquiet: { name: '再起', desc: '一度蘇る。聖に弱い' },
 };
 export const TRAIT_IDS = Object.keys(TRAITS);
 

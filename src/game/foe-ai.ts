@@ -1,10 +1,11 @@
 import { GIANTS, footfall, stride, tread } from './giants';
+import { answer } from './champions';
 import { awaken } from './awaken';
 import { pushed } from './weapon-tech';
 // 敵の動き：気づく・近づく・間を計る・打つ・よろめく。一打そのものは foes.ts と bosses.ts。
 import type { Game } from './game';
 import type { Foe, Structure } from './types';
-import { FOES, TRAIT_IDS, TRAITS, type Move } from './foes';
+import { FOES, TRAIT_IDS, type Move } from './foes';
 import { BOSSES } from './deep-bosses';
 import { kill } from './combat';
 import { foeHp, foeDmg, HARDNESS, DEPTH, BOSS_HP } from './scale';
@@ -16,7 +17,9 @@ const NAMES = ['歯のないオスヴァルト', '三度埋めたヘルガ', '�
 export function makeFoe(g: Game, kind: string, x: number, y: number, level: number, o: { rank?: number; boss?: string; traits?: string[]; horde?: boolean } = {}): Foe {
   const def = FOES[kind], rank = o.boss ? 3 : (o.rank ?? 0), hard = HARDNESS[g.hard], L = level + g.depth * DEPTH.level;
   const hpK = [1, 2.4, 6, BOSS_HP][rank], big = [1, 1.12, 1.24, 1][rank];
-  const traits = o.traits ?? (rank === 1 ? g.rng.shuffle([...TRAIT_IDS]).slice(0, 1) : rank === 2 ? g.rng.shuffle([...TRAIT_IDS]).slice(0, 2) : []);
+  // 根を張って動かない相手に足の速さも、止められない呼び声も付けない。
+  const traits = o.traits ?? (rank === 1 || rank === 2 ? g.rng.shuffle([...TRAIT_IDS])
+    .filter(t => !def.rooted || !['swift','calling','burning'].includes(t)).slice(0, rank) : []);
   const max = def.hp * foeHp(L) * hpK * hard.hp * (1 + g.depth * DEPTH.hp) * (o.horde ? 0.75 : 1);
   const f: Foe = {
     id: g.nextId(), kind, x, y, vx: 0, vy: 0, r: def.r * big, heading: g.rng.range(-3.14, 3.14), hp: max, max, level: L, rank, traits, phase: 0, pace: 1,
@@ -26,7 +29,12 @@ export function makeFoe(g: Game, kind: string, x: number, y: number, level: numb
     pack: 0, homeX: x, homeY: y, k: 0, z: def.ai === 'fly' && kind === 'crow' ? 26 : 0, hidden: false, dmgK: foeDmg(L) * [1, 1.2, 1.4, 0.8][rank], moveDir: 0, scale: (def.scale ?? 1) * big, tint: g.rng.int(0, 5), immune: 0, leash: 700, away: 0, tgt: null,
   };
   f.poise = f.poiseMax;
-  if (rank === 2) f.name = ['rat', 'hand', 'leech', 'stilt', 'kite', 'boglight', 'organ', 'dog', 'crow', 'worm', 'beetle', 'bell', 'horse', 'tree'].includes(kind) ? TRAITS[traits[0]].name + def.name : `${TRAITS[traits[0]].name}${g.rng.pick(NAMES)}`;
+  if (rank === 2) {
+    // 「石の耳削ぎの…」のように修飾を重ねず、獣や遺された道具に人名を付けない。
+    const beast = ['rat', 'hand', 'leech', 'stilt', 'kite', 'boglight', 'organ', 'dog', 'crow', 'worm', 'beetle', 'bell', 'horse', 'tree'];
+    const name = beast.includes(kind) ? def.name : g.rng.pick(NAMES);
+    f.name = kind === 'cart' ? '最後の荷車' : kind === 'armor' ? '首のない近衛' : name;
+  }
   if (o.boss) { f.boss = o.boss; f.name = BOSSES[o.boss].title; f.traits = []; }
   if (o.horde) f.horde = true;
   return f;
@@ -119,7 +127,10 @@ export function updateFoes(g: Game, dt: number): void {
     dots(g, f, dt);
     if ((f.state as string) === 'dead') continue;
     if (f.state !== 'act') f.poseT += dt;
-    for (const k in f.cds) if (f.cds[k] > 0) f.cds[k] -= dt;
+    for (const k in f.cds) if (f.cds[k] > 0) {
+      f.cds[k] -= dt;
+      if (k === 'calling' && f.cds[k] <= 0) answer(g, f);
+    }
     if (f.immune > 0) f.immune -= dt;
     if (f.k > 0) f.k -= dt;
     // 押された速さ。

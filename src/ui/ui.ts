@@ -7,6 +7,7 @@ import { HANDS } from '../game/handling';
 import { quiver } from '../game/javelins';
 import { SKILLS } from '../game/skills';
 import { VIRTUES, virtuesFor } from '../game/properties';
+import { Quarry } from './quarry';
 import { FOES } from '../game/foes';
 import { giftsOf, TROPHY } from '../game/rewards';
 import { affects } from '../game/accessories';
@@ -100,6 +101,7 @@ export class Ui {
   private comparison: Item | undefined;
   private hintSeconds = new Map<string, number>();
 
+  private quarry = new Quarry();
   private top = el('div', 'top'); private clock = el('div', 'clock'); private hour = el('span', ''); private alarm = el('span', ''); private goalE = el('div', 'goal'); private mats = el('div', 'mats');
   private side = el('div', 'side'); private placeE = el('div', 'place-name');
   private bars = el('div', 'dock'); private blood = new Vessel('blood'); private lamp = new Vessel('lamp'); private hpT = el('div', 'num hp'); private spT = el('div', 'num sp'); private xp = el('div', 'fill xp');
@@ -121,10 +123,11 @@ export class Ui {
     this.flask.append(this.flaskN, el('div', 'key')); skills.append(this.flask);
     this.bars.append(this.blood.canvas, this.lamp.canvas, this.hpT, this.spT, skills, this.lv, el('div', 'xpbar', this.xp));
     this.big.append(this.bigName, el('div', 'crest', el('div', 'bar', this.bigLate, this.bigFill)), this.bigNote, this.fire);
-    this.root.append(this.hurt, this.top, this.side, this.big, this.log, this.toast, this.title, this.hint, this.prompt, this.say, this.bars, this.build, this.veil);
+    this.root.append(this.hurt, this.top, this.side, this.big, this.quarry.label, this.log, this.toast, this.title, this.hint, this.prompt, this.say, this.bars, this.build, this.veil);
   }
 
   setGame(g: Game | null): void {
+    this.quarry.hide();
     this.pickSlot = 'weapon'; this.pickSkill = this.bagPage = 0; this.order = 'new'; this.filter = this.weaponKind = '';
     this.pickItem = this.confirmBreak = null; this.sample = ''; this.rack = { tab: 'on', page: 0 }; this.recycle.clear();
     this.comparison = undefined;
@@ -138,7 +141,7 @@ export class Ui {
 
   // ───── 毎フレーム
 
-  frame(real: number, screen: (x: number, y: number, z?: number) => { x: number; y: number }): void {
+  frame(real: number, screen: (x: number, y: number, z?: number) => { x: number; y: number }, mouse?: { x:number; y:number }): void {
     const g = this.g; if (!g) return;
     const h = g.hero, st = g.stats, k = this.host.settings.keys, day = g.plan ? g.plan.day - g.day : null;
     const alarm = defenseClock(g);
@@ -187,6 +190,9 @@ export class Ui {
       text(this.bigNote, hd.lull > 0 ? `次は${roadsTo(nextRoads(hd))}から　あと ${Math.ceil(hd.lull)} 秒${this.building ? '' : `　${keyName(k.build)} で備える`}`
         : `${hd.bout + 1} / ${hd.bouts.length} の寄せ　／　残る死者 ${left}`);
     } else if (b) { text(this.bigName, b.name ?? BOSSES[b.boss!]?.title ?? ''); width(this.bigFill, b.hp / b.max); cls(this.bigFill, 'lamp', false); text(this.bigNote, b.cds.arrived > 0 ? BOSSES[b.boss!].line : b.cds.study > 0 || b.cds.shatter > 0 ? weakness(b) : ''); }
+    if (mouse && !b && !hd && !this.building && !this.paused && !this.speech && h.dead <= 0)
+      this.quarry.update(g, real, screen, mouse);
+    else this.quarry.hide();
     // 触れる物の案内。
     const n = g.near, at = n?.spot ?? n?.portal ?? n?.struct ?? n?.drop;
     if (at && !this.paused && !this.speech && h.dead <= 0) {
@@ -240,6 +246,7 @@ export class Ui {
     // 技を使わずに切り抜けても、戦闘のたび同じ説明で足元を隠さない。
     if (this.paused || this.speech || h.dead > 0 || g.horde || g.boss) { this.hint.hidden = true; return; }
     const danger = g.foes.some((q) => q.state === 'chase' || q.state === 'act');
+    if (this.quarry.readingTraits) d.add('traits');
     const find = !danger && !d.has('detail') && !f['hint:detail'] ?
       g.items.find(i => !i.seen && i.virtues.length && i.kind === 'weapon' && familyOf(i) === g.family()) ??
       g.items.find(i => !i.seen && i.virtues.length) : undefined;
@@ -250,6 +257,9 @@ export class Ui {
       ['skill', danger, `右ボタンと ${keyName(k.s2)} で技を出す。技は気力を使い、通常攻撃を当てると気力が戻る`],
       ['dodge', danger && d.has('attack'), `赤い印は敵の攻撃の届く所。${keyName(k.dodge)} で回避する（攻撃の途中でも出せる）`],
       ['shield', danger && g.family() === 'sword' && d.has('attack'), '盾はマウスの方を向く。後ろへ歩いても、正面からのダメージを25％減らす'],
+      ['traits', danger && !d.has('traits') && !f['hint:traits'] &&
+        g.foes.some(q => q.traits.length && !q.hidden && (q.state === 'chase' || q.state === 'act') && Math.hypot(q.x-h.x,q.y-h.y)<235),
+        '頭に印のある敵にマウスを重ねると、特性と対処法が分かる'],
       ['detail', !!find, find ? `「${VIRTUES[find.virtues[0]].label}」の付いた装備を拾った。${keyName(k.bag)} で今の装備と比べる` : ''],
       ['gear', !danger && !d.has('gear') && g.items.some(i => !i.seen), `${keyName(k.bag)} で装備を替える`],
       ['points', !danger && g.points > 0, `${keyName(k.talents)} で能力を選ぶ。いつでも選び直せる`],

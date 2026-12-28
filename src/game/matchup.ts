@@ -12,5 +12,9 @@ export function faced(g: Game): Foe | undefined {
 /** 盾を回り込む、体勢を崩す等で変わる部分を除いた、傷の種類だけの補正。鎧が割れている間は弱点だけ残る。 */
 export function affinity(f: Foe, type: Wound, broken = f.cds.shatter > 0): number {
   const k = FOES[f.kind].weak?.[type] ?? 0;
-  return broken ? Math.max(0, k) : k;
+  // 「硬化」は鎧を割れば剝げる。「再起」の聖への弱さは、もう一度起き上がるまで。
+  let hit = broken ? Math.max(0, k) : k;
+  if (!broken && type !== 'blunt' && f.traits.includes('hard')) hit = (1 + hit)*0.75 - 1;
+  if (type === 'holy' && f.traits.includes('unquiet')) hit = (1 + hit)*1.4 - 1;
+  return hit;
 }

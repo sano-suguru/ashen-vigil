@@ -1,3 +1,5 @@
+import { badge, BADGE_SIZE, crownHeight } from './badges';
+import { escort } from '../game/champions';
 import { Preparation } from './prepare';
 // 一枚の絵を作る順番：地面 → 影 → 物と人物（奥から手前へ） → 効果 → 灯り → ポストプロセス → 雨雪・輪郭・文字。
 // Game を読むだけで、書き換えない。
@@ -1221,15 +1223,33 @@ export class Renderer {
     };
     // 主の体に重なる雑兵の棒は出さない。いちばん見るべき構えが、短い棒の列に埋もれる。
     const lords = g.foes.filter((f) => f.rank === 3 && f.state !== 'dead' && !f.hidden).map((f) => ({ f, s: cam.toScreen(f.x, f.y), w: f.r * 1.7 * cam.zoom }));
-    const masked = (f: Foe): boolean => { if (!lords.length) return false; const s = cam.toScreen(f.x, f.y, 34 * f.scale); return lords.some((q) => Math.abs(q.s.x - s.x) < q.w && s.y < q.s.y + 6 * cam.zoom && s.y > q.s.y - 70 * cam.zoom); };
-    // 密集した群れでは、手前の者の棒だけを出す。全員の分を重ねると、赤い棒の山が体も構えも隠し、どの棒も読めない。
-    const taken: { x: number; y: number }[] = [], crowded = (f: Foe): boolean => { const s = cam.toScreen(f.x, f.y, 34 * f.scale + f.z); if (taken.some((p) => Math.abs(p.x - s.x) < 17 * q && Math.abs(p.y - s.y) < 12 * q)) return true; taken.push(s); return false; };
-    for (const f of [...g.foes].sort((a, b) => b.rank - a.rank || cam.flatY(b.x, b.y) - cam.flatY(a.x, a.y))) {
-      if (f.state === 'dead' || f.hidden || f.rank === 0 && masked(f) || f.rank === 3 || f.state === 'sleep' || (f.hp >= f.max && f.rank < 1) || crowded(f) && f.rank < 2) continue;
-      const big = GIANTS[f.kind], w = big ? 42 : f.rank === 2 ? 30 : f.rank === 1 ? 22 : 16;
-      const top = (big?.height ?? (f.r < 6 ? 14 : f.kind === 'stilt' || f.kind === 'organ' ? 50 : 34)) * f.scale + f.z;
+    // 密集した群れでは、強い者、次いで手前の者を優先する。小印を含む実際の占有範囲で重なりを調べる。
+    const k = Math.max(1, Math.round(this.dpr)), size = BADGE_SIZE*k;
+    const taken: { x:number; half:number; bottom:number; top:number }[] = [];
+    const candidates = g.foes.filter(f => f.state !== 'dead' && !f.hidden && f.rank !== 3 && f.state !== 'sleep' && (f.hp < f.max || f.rank));
+    for (const f of candidates.sort((a, b) => b.rank - a.rank || cam.flatY(b.x, b.y) - cam.flatY(a.x, a.y))) {
+      const top = crownHeight(f), at = cam.toScreen(f.x, f.y, top);
+      if (at.y < 0 || at.x < -30 || at.x > o.canvas.width + 30 || at.y > o.canvas.height+24*k) continue;
+      if (!f.rank && lords.some(p => Math.abs(p.s.x-at.x)<p.w && at.y<p.s.y+6*cam.zoom && at.y>p.s.y-70*cam.zoom)) continue;
+      const w = GIANTS[f.kind] ? 42 : f.rank === 2 ? 30 : f.rank === 1 ? 22 : 16;
+      const half = Math.max(w*q, f.traits.length*size)*0.5 + q;
+      const bottom = at.y + 6*q, upper = at.y - q - (f.traits.length ? size : 3*q);
+      if (taken.some(p => Math.abs(p.x-at.x)<p.half+half && upper<p.bottom && bottom>p.top)) continue;
+      taken.push({ x:at.x, half, bottom, top:upper });
       bar(f.x, f.y, top, w, f.hp / f.max, f.rank ? '#d8953f' : '#c9553d', f.rank ? 3 : 2);
-      if (f.name && f.rank === 2) { const s = cam.toScreen(f.x, f.y, top + 5); this.text(f.name, s.x, s.y - 6 * q, 12, '#e6c98a'); }
+      // 体の上には特性の小印だけ。名前と説明は狙った時に上へ出す。
+      if (!f.traits.length) continue;
+      const y = Math.round(at.y-q-size);
+      let x = Math.round(at.x - f.traits.length * size * 0.5);
+      for (const id of f.traits) {
+        const spent = id==='hard' && f.cds.shatter > 0 || id==='calling' && !!f.cds.called && !(f.cds.calling > 0) || id==='warded' && !escort(g,f);
+        badge(o,id,x,y,k,spent);
+        if (id === 'calling' && f.cds.calling > 0) {
+          o.fillStyle = '#ffe8af';
+          o.fillRect(x, y-k, Math.ceil(size*f.cds.calling/0.9), k);
+        }
+        x += size;
+      }
     }
     for (const a of g.allies) if (a.kind !== 'decoy' && a.hp < a.max) bar(a.x, a.y, 34, 16, a.hp / a.max, '#8fae74');
     if (this.zone.id === 'home') for (const b of g.structs) if (b.hp > 0 && (b.hitT > 0 || (g.horde && b.hp < b.max * 0.6))) bar(b.x, b.y, 26, 20, b.hp / b.max, '#a9a08c');

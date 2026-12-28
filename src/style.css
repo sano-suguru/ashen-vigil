@@ -66,6 +66,21 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .top { position: absolute; left: calc(var(--s) * 5px); top: calc(var(--s) * 4px); max-width: 42%; padding: calc(var(--s) * 4px) calc(var(--s) * 8px) calc(var(--s) * 4px) calc(var(--s) * 6px); border-style: solid; border-width: 0; border-image: var(--tag-dark) 6 fill / calc(var(--s) * 6px) round; image-rendering: pixelated; }
 /* 主・大群の体力表示が出ている間は、その左端より手前で時刻と予告を折り返す。 */
 .top:has(~ .bossbar:not([hidden])) { max-width: min(42%, calc(max(28%, 50% - var(--s) * 160px) - var(--s) * 10px)); }
+/* 照準を置いた敵。技の構えと体力の棒は、文字で隠さない。 */
+.top:has(~ .quarry:not([hidden])) { max-width: min(42%, calc(max(32%, 50% - var(--s) * 130px) - var(--s) * 10px)); }
+.quarry {
+  position: absolute; left: 50%; top: calc(var(--s) * 4px); transform: translateX(-50%); width: max-content;
+  max-width: min(36%, calc(var(--s) * 260px)); text-align: center;
+  border: 0 solid; border-image: var(--tag-dark) 6 fill / calc(var(--s) * 6px) round;
+  padding: calc(var(--s) * 5px) calc(var(--s) * 9px); image-rendering: pixelated;
+}
+.quarry.aside { left: auto; right: calc(var(--s) * 119px); transform: none; max-width: min(calc(50% - var(--s) * 165px), calc(var(--s) * 260px)); }
+.quarry.aside.left { left: calc(var(--s) * 5px); right: auto; top: calc(var(--s) * 98px); }
+.foe-title, .trait { display: flex; gap: calc(var(--s) * 6px); align-items: center; }
+.foe-title { flex-wrap: wrap; justify-content: center; line-height: calc(var(--s) * 15px); }
+.trait { justify-content: flex-start; margin-top: calc(var(--s) * 2px); text-align: left; }
+.trait span { flex: none; }
+.trait canvas { width: calc(var(--s) * 11px); height: calc(var(--s) * 11px); flex: none; }
 .when { display: flex; align-items: center; gap: calc(var(--s) * 5px); }
 .sky { position: relative; width: calc(var(--s) * 28px); height: calc(var(--s) * 13px); overflow: hidden; border: var(--u) solid #6c4a20; background: linear-gradient(#26303e 0 60%, #14110f 60%); flex: none; }
 .sky i { position: absolute; left: calc(var(--t) * var(--s) * 40px - var(--s) * 7px); top: calc(var(--s) * 2px); width: calc(var(--s) * 5px); height: calc(var(--s) * 5px); background: #f0c860; box-shadow: calc(var(--s) * -24px) 0 0 0 #c8d4e0, calc(var(--s) * 24px) 0 0 0 #c8d4e0; }

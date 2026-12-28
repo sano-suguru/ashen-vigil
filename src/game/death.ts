@@ -28,7 +28,9 @@ export function foeDied(g: Game, f: Foe): void {
       const q = g.rise(kind, x, y, level);
       // 数の上限で起き上がれないと、番や頼まれた相手がいつまでも片づかない。
       if (!g.foes.includes(q)) g.foes.push(q);
-      q.rank = rank; q.traits = traits; q.name = name;
+      q.rank = rank; q.traits = traits; q.name = name; q.tint = f.tint;
+      if (f.cds.called) q.cds.called = f.cds.called;
+      if (traits.includes('swift')) q.speed = f.speed;
       q.max = q.hp = f.max * 0.5; q.r = f.r; q.scale = f.scale; q.dmgK = f.dmgK;
       q.cds.risen = 999; q.pack = f.pack; q.noLoot = f.noLoot;
       if (f.hunt) q.hunt = f.hunt;
@@ -73,12 +75,15 @@ export function loot(g: Game, f: Foe): void {
   const q = (f.horde ? 0.45 : 1) * (FOES[f.kind].xp ?? 1);
   if (rng.chance(0.16 * q) || f.rank === 2) rollMats(g, f, f.rank === 2 ? 4 : 1);
   // 最初の農地で、使っている武器と同じ種類の良品を一つだけ保証する。
-  if (!g.flags.firstFind && !f.horde && g.zone.id === 'field') {
+  const firstFind = !g.flags.firstFind && !f.horde && g.zone.id === 'field';
+  if (firstFind) {
     g.flags.firstFind = 1;
     const base = g.family(), it = makeItem(rng, { level: f.level, rank: 1, base });
     it.virtues = [rng.pick(FIRST[base])];
     g.dropItem(f.x, f.y, it, true);
-  } else if (rng.chance([0.032 * q, 0.41, 1][f.rank])) {
+  }
+  // 番人を先に討ったときにも、初めての一振りで強敵自身の装備の枠を潰さない。
+  if ((!firstFind || f.rank) && rng.chance([0.032 * q, 0.41, 1][f.rank])) {
     const rank = f.rank === 2 ? rng.chance(0.41 + luck * 0.2) ? 2 : 1 : undefined;
     const base = f.rank && rng.chance(0.32) ? g.family() : undefined;
     const item = rank === 2 && spoils[f.kind] ? prize(g, f.level, spoils[f.kind])

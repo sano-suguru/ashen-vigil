@@ -10,6 +10,7 @@ import { FOES } from './foes';
 import { armorCut, drainK, HARDNESS, DEPTH } from './scale';
 import { onHeroHit, onHeroKill, onHeroHurt } from './triggers';
 import { foeDied } from './death';
+import { escort } from './champions';
 import { affinity } from './matchup';
 import { duelHit } from './virtues';
 
@@ -80,10 +81,8 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (f.oil > 0 && g.flag('oildmg')) edge += 0.25;
   if (!h.hazard && g.flag('fardmg')) edge += 0.25 * Math.max(0, Math.min(1, (hypot(f.x - g.hero.x, f.y - g.hero.y) - 60) / 260));
   k *= edge;
-  if (!(f.cds.shatter > 0) && f.traits.includes('hard') && h.type !== 'blunt') k *= 0.75;
-  if (f.traits.includes('unquiet') && h.type === 'holy') k *= 1.4;
-  if (f.traits.includes('warded')) k *= 0.8;
-  // 悔悛者の伏せた盾は近くの列を守る。仲間が何人いても一人分。崩すか、輪の外に誘い出す。
+  if (f.traits.includes('warded') && escort(g, f)) k *= 0.7;
+  // 苦行僧の伏せた盾は近くの列を守る。仲間が何人いても一人分。崩すか、輪の外に誘い出す。
   if (!h.bypass && f.cds.shelter > 0 && f.kind !== 'penitent' && f.rank < 3) k *= 0.61;
   const crit = !h.hazard && (duelHit(g, h, f) || g.rng.next() < (h.crit ?? 0) + (h.far ? 0 : st.crit / 100) + (f.state === 'stagger' ? g.flag('stagcrit') * 0.2 : 0) + (f.root > 0 ? g.flag('snare-crit') * 0.35 : 0));
   if (crit) k *= 1.6 + st.critDmg / 100;
@@ -143,6 +142,10 @@ export function stagger(g: Game, f: Foe, t?: number): void {
   if (f.state === 'dead' || f.state === 'rise' || FOES[f.kind].rooted && f.rank < 3) { f.poise = f.poiseMax; return; }
   g.stopScript(f);
   f.state = 'stagger';
+  if (f.cds.calling > 0) {
+    f.cds.calling = 0;
+    g.fx({ k: 'snap', x:f.x, y:f.y });
+  }
   f.stateT = t ?? (GIANTS[f.kind] ? 1.25 : f.rank === 3 ? 2.2 : f.rank === 2 ? 1 : f.rank === 1 ? 0.75 : 0.6);
   f.poise = f.poiseMax;
   if (f.rank >= 2 || GIANTS[f.kind]) f.cds.steady = f.stateT + (f.rank === 3 ? 3 : 2);

@@ -1,4 +1,5 @@
 // 能力・固有装備・宿した穢れの、当てた時・倒した時・打たれた時の効き。
+import { callForHelp } from './champions';
 import { rekindle } from './kindling';
 import type { Game } from './game';
 import type { Foe, Hit, Wound } from './types';
@@ -18,7 +19,7 @@ export function onHeroHit(g: Game, f: Foe, h: Hit, dmg: number, crit: boolean): 
   if (h.basic) g.gainSpirit(4 + g.stats.spiritHit);
   virtueOnHit(g, f, h); relicWound(g, f, h);
   if (h.type === 'holy' && g.flag('holymark')) f.mark = Math.max(f.mark, 2.5);
-  if (f.traits.includes('calling') && f.hp > 0 && f.hp < f.max * 0.5 && !f.cds.called) { f.cds.called = 999; g.fx({ k: 'horn', x: f.x, y: f.y }); for (let i = 0; i < 3; i++) g.rise('zombie', f.x + g.rng.range(-60, 60), f.y + g.rng.range(-60, 60), f.level, f); }
+  if (f.traits.includes('calling')) callForHelp(g, f);
   if (g.flag('execute') && f.rank === 0 && f.hp > 0 && f.hp < f.max * 0.2 && !h.far) { f.hp = 0; g.fx({ k: 'execute', x: f.x, y: f.y }); }
   if (f.state === 'stagger' && !f.cds.waved) {
     f.cds.waved = 1.5;
@@ -53,7 +54,7 @@ export function onHeroHurt(g: Game, d: number, _type: Wound, o: { foe?: Foe | nu
   if (!o.dot && o.foe && o.foe.state !== 'dead') {
     const f = o.foe;
     if (st.thorns > 0 && hypot(f.x - h.x, f.y - h.y) < 120) hitFoe(g, f, { dmg: st.thorns, type: 'pierce', far: true }, h.x, h.y);
-    if (f.traits.includes('drinking')) f.hp = Math.min(f.max, f.hp + f.max * Math.min(0.2, (d / st.hp) * 0.8));
+    if (f.hp > 0 && f.traits.includes('drinking')) f.hp = Math.min(f.max, f.hp + f.max * Math.min(0.2, (d / st.hp) * 0.8));
     if (f.traits.includes('rotting')) { h.statuses.rot = 4; h.statuses.rotDps = Math.max(h.statuses.rotDps, d * 0.12); }
   }
   if (g.flag('spite') && !o.dot) g.buff('spite', 3);
