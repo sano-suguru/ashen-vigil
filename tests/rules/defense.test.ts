@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { arena, foe, run, wear } from '../helpers/game';
+import { arena, foe, learn, run, wear } from '../helpers/game';
 import { addStruct, build, cannotBuild, moveStructure, ringShelter, scrap, upgrade } from '../../src/game/base';
 import { startHorde } from '../../src/game/hordes';
 import { FIRE_MAX } from '../../src/game/kindling';
@@ -438,4 +438,74 @@ test('標的の確認だけで網や投げ腕は動かない。実際に踏ま�
   expect(poses()).toEqual([2,1]); expect(f.root).toBeGreaterThan(0);
   run(g, 17);
   expect(poses()).toEqual([1,1]);
+});
+
+test.each([
+  ['sword', 'warden'], ['rite', 'orbit'], ['sword', 'raise'], ['rite', 'knell'], ['bow', 'rain'],
+])('一度の指示で守り火が戻るのは一度。%s で使う %s の連撃には補給を続けさせない', (weapon, skill) => {
+  const g = yard(), hd = g.horde!;
+  g.level = 22;
+  wear(g, weapon);
+  learn(g, skill);
+  const f = dummy(g, 'zombie', skill === 'orbit' ? 54 : 86, 0);
+  for (const y of [-8, 8]) g.bodies.push({ id: g.nextId(), x: f.x, y: C + y, kind: 'zombie', t: 1, rank: 0, heading: 0, dir: 0, tint: 0, scale: 1, used: false });
+  let hits = 0;
+  g.probe = (_, h) => { if (h && !h.quiet) hits++; };
+  hd.fire = 0;
+  run(g, 335, i => ({ ax: f.x, ay: f.y, skills: i === 0 ? 1 : 0 }));
+  expect(hits).toBeGreaterThan(1);
+  expect(hd.fire).toBe(10);
+  hitFoe(g, f, { basic: true, dmg: 1, type: 'cut' }, C, C);
+  expect(hd.fire).toBe(20);
+});
+
+test('飛ぶ斬撃を遠くへ当てて弩に狙わせられる。手前と奥の両方を斬っても一振り分', () => {
+  for (const close of [true, false]) {
+    const g = yard(), hd = g.horde!;
+    wear(g, 'sword', 'weapon', { virtues: ['gale'], make: 0 });
+    const f = dummy(g, 'zombie', 221, 0);
+    const s = close && dummy(g, 'zombie', 39, 0);
+    hd.fire = 0;
+    g.hero.comboT = 1; g.hero.combo = 2;
+    run(g, 85, i => ({ attack: i === 0 }));
+    if (s) expect(s.hp).toBeLessThan(s.max);
+    expect(f.hp).toBeLessThan(f.max);
+    expect(f.cds.spotted).toBeGreaterThan(0);
+    expect(hd.fire).toBe(10);
+  }
+});
+
+test.each(['harpoon', 'hook', 'snatch'])('細工 %s で手前の漁網に引きずり込むと、押し込みと同じ深さまで刺さる', id => {
+  const g = yard(), cast = id === 'snatch', hook = id === 'hook';
+  wear(g, cast ? 'sword' : hook ? 'great' : 'spear', 'weapon', { virtues: cast ? [] : [id], make: 0 });
+  if (cast) { learn(g, 'smite'); wear(g, 'gauntlets', 'hands', { virtues: [id] }); }
+  if (hook) { g.hero.combo = 1; g.hero.comboT = 1; }
+  const f = dummy(g, 'zombie', cast ? 110 : hook ? 45 : 62, hook ? 51 : 0);
+  g.flags['salvage:marsh'] = 1;
+  const b = place(g, 'spikes', cast ? 49 : hook ? 45 : 0, hook ? 4 : 0);
+  expect(Math.hypot(f.x - b.x, f.y - b.y)).toBeGreaterThan(f.r + 24);
+  run(g, 42, i => ({ attack: !cast && !i, ax: C + 110, skills: cast && !i ? 1 : 0 }));
+  expect(f.root).toBeGreaterThan(1.7);
+  expect(g.takeFx().filter(e => e.k === 'ensnare')).toHaveLength(1);
+});
+
+test.each(['rat', 'zombie'])('打ち飛ばした %s が杭の床を通過する瞬間を、攻撃開始の時刻で取りこぼさない', kind => {
+  for (let timing = 0; timing < 15; timing++) {
+    const g = yard(), f = dummy(g, kind, 100, 0);
+    wear(g, 'gauntlets', 'hands', { virtues: ['wallop'] });
+    g.flags['salvage:marsh'] = 1;
+    const b = place(g, 'spikes', 136, 24);
+    run(g, timing + 1);
+    hitFoe(g, f, { type: 'blunt', push: 345, basic: true, dmg: 1 }, C, C);
+    let contact = false;
+    for (let i = 0; i < 19; i++) {
+      run(g, 1);
+      if (Math.hypot(f.x - b.x, f.y - b.y) <= f.r + 24) {
+        expect(f.root, String(timing)).toBeGreaterThan(2);
+        contact = true;
+        break;
+      }
+    }
+    expect(contact).toBe(true);
+  }
 });

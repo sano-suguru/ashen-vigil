@@ -12,7 +12,7 @@ import { hypot } from '../core/math';
 export function onHeroHit(g: Game, f: Foe, h: Hit, dmg: number, broke: boolean): void {
   if (g.horde) {
     rekindle(g, f, h);
-    if ((h.basic || h.skill) && Math.abs(h.push ?? 0) > 60) f.cds.driven = 0.5;
+    if (!h.quiet && (h.basic || h.skill || h.supply) && Math.abs(h.push ?? 0) > 60) f.cds.driven = 0.5;
     if (!h.quiet && (h.type === 'fire' || h.burn)) f.cds.flare = 1.2;
   }
   g.tally.dealt += dmg; g.probe?.(f, h, dmg);

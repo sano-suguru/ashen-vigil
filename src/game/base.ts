@@ -169,15 +169,19 @@ const inside = (b: Structure, f: Foe, r: number) => hypot(f.x - b.x, f.y - b.y) 
 const fixture = (b: Structure, hit: Hit): Hit => ({ ...hit, facility: b.kind, station: station(b), hazard: true, far: true });
 
 function spikes(g: Game, b: Structure) {
-  const net = fitted(g, 'spikes');
-  const list = g.foesNear(b.x, b.y, 52).filter(f => awake(f) && inside(b, f, 24) && !airborne(f) && FOES[f.kind].sound !== 'ghost' && !(f.cds.puncture > 0));
-  if (!list.length || !spend(g, b)) return;
-  const base = trapPower(g, b.level);
+  // 鼠を打ち飛ばすと、次の索敵までに幅いっぱいを抜けてしまう。
+  // 作動待ちの杭だけは、移動直後に踏んでいる足を毎回拾う。
+  const near = g.foesNear(b.x, b.y, 24);
+  if (!near.length) { b.cd = 0; return; }
+  const list = near.filter(f => awake(f) && !airborne(f) && !(f.cds.puncture > 0));
+  if (!list.length) { b.cd = 0; return; }
+  if (!spend(g, b)) return;
+  const net = fitted(g, 'spikes'), base = trapPower(g, b.level);
   for (const f of list) {
     // 投げ込むと深く刺さる。鎖の端で跳ねても連続では刺さらない。
     const driven = f.cds.driven > 0;
     const catchable = net && !(f.cds.untied > 0) && f.rank < 3 && f.r <= 14;
-    f.cds.driven = 0; f.cds.puncture = 0.57;
+    f.cds.driven = 0; f.cds.puncture = 0.8;
     if (catchable) {
       b.echo = 0.25; f.cds.untied = 4.7; f.vx = f.vy = 0;
       g.fx({ k: 'ensnare', x: f.x, y: f.y, r: 18, id: f.id });
@@ -320,6 +324,7 @@ export function updateBase(g: Game, dt: number): void {
     if (b.aim && !g.foes.length) delete b.aim;
     if (b.echo && b.echo > 0) b.echo -= dt;
     if ((b.cd -= dt) > 0 || jammed(g, b)) continue;
+    if (!g.foes.length && b.kind === 'spikes') { b.cd = 0; continue; }
     b.cd = 0.24;
     switch (b.kind) {
       case 'spikes': spikes(g, b); break;

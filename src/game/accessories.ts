@@ -49,6 +49,8 @@ export function castParams(g: Game, s: Skill, base: Params): Params & { power: n
 
 export function beginCast(g: Game, s: Skill, base: Params): Params {
   const h = g.hero, w = g.works, P = castParams(g, s, base), index = SKILL_IDS.indexOf(s.id);
+  // 日暮れ前に置いた罠や起こした兵が、寄せの最中に初めて当たることがある。
+  if (g.zone === g.homeZone) P.supply = { spent: false };
   if (P.f.has('fork')) P.splitSpots = new Set();
   if (offensive(s)) {
     if (P.echo > base.echo) h.cds['v.echo'] = 1.6;

@@ -47,7 +47,7 @@ export function virtueHit(g: Game, h: Hit, last: boolean): void {
   if (buffs.pile > 0) { h.dmg *= 1.8; h.poise = (h.poise ?? 0) * 2.5 + 30; h.push = (h.push ?? 0) + 120; h.stop = (h.stop ?? 0) + 2; }
 }
 /** 通常攻撃を振った時。again は同じ一打をもう一度出す。 */
-export function virtueSwing(g: Game, last: boolean, dir: number, base: number, reach: number, again: () => void): void {
+export function virtueSwing(g: Game, last: boolean, dir: number, base: number, reach: number, again: () => void, supply?: Hit['supply']): void {
   const h = g.hero, c = Math.cos(dir), n = Math.sin(dir), at = Math.min(60, reach * 0.8);
   if (h.buffs.pile > 0) { h.buffs.pile = 0; g.fx({ k: 'slam', art: 'stake', x: h.x + c * at, y: h.y + n * at, a: dir, r: 34, type: 'blunt' }); }
   if (h.buffs.watch > 0) g.shoot({ team: 'hero', x: h.x + c * 12, y: h.y + n * 12, z: 14, vx: c * 330, vy: n * 330, r: 9, hit: { dmg: might(g, 'holy') * 0.55, type: 'holy', far: true, push: 40, poise: 8 }, life: 0.8, pierce: 0, chain: 0, ret: false, look: 'mote', home: 5 });
@@ -58,7 +58,7 @@ export function virtueSwing(g: Game, last: boolean, dir: number, base: number, r
   if (on(g, 'gale')) {
     // 第三打の狙いをそのまま先へ通す。自分で仕留めた一撃には数えるが、
     // 通常攻撃をもう一度振ったことにして、気力や血抜きを二重に得ることはない。
-    const hit: Hit = { dmg: base * 0.5, type: 'cut', push: 70, poise: 10, stop: 2 };
+    const hit: Hit = { supply, dmg: base * 0.5, type: 'cut', push: 70, poise: 10, stop: 2 };
     imbue(g, hit);
     g.shoot({ team: 'hero', x: h.x + c * 20, y: h.y + n * 20, z: 13, vx: c * 400, vy: n * 400, r: 17, hit, life: 0.62, pierce: 5, chain: 0, ret: false, look: 'gale', home: 0 });
   }

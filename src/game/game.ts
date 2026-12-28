@@ -839,13 +839,14 @@ export class Game {
   /** 巡る灯を、狙った所へ投げつける。残り火の多い灯ほど強く当たる。 */
   throwLamps(ax: number, ay: number): void {
     if (moveWatch(this, ax, ay)) return;
-    const h = this.hero; let n = 0;
+    // 灯を身にまとう時と、狙って放つ時は別の一手。
+    const h = this.hero, supply = { spent: false }; let n = 0;
     for (const o of this.orbs) {
       if (o.satellite) continue;
       o.fuel.forEach((left, i) => {
         if (left <= 0) return;
         const { x, y } = lampAt(this, o, i);
-        this.after(n++ * 0.045, () => { const d = Math.atan2(ay - y, ax - x); this.shoot({ team: 'hero', x, y, z: 14, vx: Math.cos(d) * 470, vy: Math.sin(d) * 470, r: 10, hit: { ...o.hit, dmg: o.hit.dmg * (0.8 + left * 0.45), far: false, push: 130, poise: 20, stop: 3 }, life: 0.75, pierce: 0, chain: 0, ret: false, look: 'lamp', home: 2.5 }); });
+        this.after(n++ * 0.045, () => { const d = Math.atan2(ay - y, ax - x); this.shoot({ team: 'hero', x, y, z: 14, vx: Math.cos(d) * 470, vy: Math.sin(d) * 470, r: 10, hit: { ...o.hit, supply, dmg: o.hit.dmg * (0.8 + left * 0.45), far: false, push: 130, poise: 20, stop: 3 }, life: 0.75, pierce: 0, chain: 0, ret: false, look: 'lamp', home: 2.5 }); });
       });
     }
     this.orbs = this.orbs.filter(o => o.satellite);

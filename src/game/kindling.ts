@@ -35,8 +35,13 @@ export function spend(g: Game, b: Structure): boolean {
 /** 一息のうちに何本の矢や何人を巻き込んでも、戻るのは一度。火の持続・報復・同じ仕掛けからは戻さない。 */
 export function rekindle(g: Game, f: Foe, hit: Hit) {
   const q = g.horde;
-  if (!q || !f.horde || q.lull > 0 || g.hero.dead > 0 || hit.quiet || hit.hazard || !(hit.basic || hit.skill)) return;
-  f.cds.spotted = 2.6;
+  if (!q || !f.horde || q.lull > 0 || g.hero.dead > 0 || hit.quiet || hit.hazard) return;
+  if (!hit.supply && (hit.far || !(hit.basic || hit.skill))) return;
+  if (!hit.far) f.cds.spotted = 2.6;
+  if (hit.supply) {
+    if (hit.supply.spent) return;
+    hit.supply.spent = true;
+  }
   if (q.t < q.nextFire) return;
   q.fire = Math.min(FIRE_MAX, q.fire + 10);
   q.nextFire = q.t + 0.38;

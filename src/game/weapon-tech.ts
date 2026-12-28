@@ -13,6 +13,8 @@ export const movable = (f: Foe): boolean => f.rank < 3 && !GIANTS[f.kind] && !FO
 const step = (f: Foe, dir: number, speed: number): void => {
   const k = speed * (f.rank === 2 ? 0.36 : f.rank === 1 ? 0.7 : 1);
   f.vx = Math.cos(dir) * k; f.vy = Math.sin(dir) * k;
+  // 鉤や返しで引く向きは一打の押す力とは別に決まる。手前の杭へ引きずり込む時も深く刺さる。
+  if (f.horde && k > 60) f.cds.driven = 0.64;
 };
 
 export function readyBlow(g: Game, i: number, dir: number, reach: number, hit: Hit): number {

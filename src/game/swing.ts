@@ -49,6 +49,7 @@ export function swing(g: Game, s: Swing, i: number, shade?: number): void {
   const base = g.power(type, fam, near ? ['melee'] : ['shot']) * (replace ? w.swings[i].mult : s.mult);
   const crit = h.buffs.dodgecrit > 0 ? 0.25 : 0, anchor = g.flag('anchor') > 0;
   const hit: Hit = { dmg: shade === undefined ? base : base * 0.6, type, push: anchor ? -120 : s.push, poise: s.poise, stop: s.stop, basic: true, step: i, crit, ...(last && g.flag('finisherbleed') ? { bleed: st.wpn * 0.5 } : {}) };
+  if (shade === undefined && g.zone === g.homeZone) hit.supply = { spent: false };
   if (shade === undefined) virtueHit(g, hit, last); else { hit.far = true; delete hit.basic; }
   if (shade === undefined) reach = readyBlow(g, i, dir, reach, hit);
   let got = 0, dx = h.x, dy = h.y;
@@ -77,7 +78,7 @@ export function swing(g: Game, s: Swing, i: number, shade?: number): void {
   g.fx({ k: 'swing', x: dx, y: dy, a, r: reach, n: i, type: fam, art: s.pose, text: shade === undefined ? temperOf(g) : 'ghost' });
   if (shade !== undefined) return;
   aftermath(g, i, dir, got, base, reach);
-  virtueSwing(g, last, dir, base, reach, () => { if (h.dead <= 0 && weapon === g.gear.weapon) swing(g, s, i, dir); });
+  virtueSwing(g, last, dir, base, reach, () => { if (h.dead <= 0 && weapon === g.gear.weapon) swing(g, s, i, dir); }, hit.supply);
   if (last && g.flag('houndstrike')) g.relics.keeps.send(g, dir, base);
   if (last && weapon?.unique === 'winter') g.relics.keeps.hive(g, dir);
   if (weapon?.unique === 'pestle') turnMill(g, last ? circle(dx, dy, reach) : arc(dx, dy, a, reach, s.w), dir, last, base);

@@ -851,7 +851,7 @@ export class Ui {
       if (due && g.plan) {
         const next = hordeKind(g.plan.kind);
         body.append(el('div', 'gold', `${next.name}　${roadsTo(g.plan.roads)}から`), el('div', 'small', next.hint),
-          el('div', 'small', '守り火がある間、罠と射手が働く。攻撃を当てるたびに火が戻る。'));
+          el('div', 'small', '罠と射手は守り火を使う。攻撃を当てて補う。連撃や召喚でも、戻るのは初撃だけ。'));
       }
       body.append(btn('日暮れまで休む', () => { this.closePanel(); g.waitTo('dusk'); }, '', g.time >= DAY_LEN * 0.6), btn(['夜明けまで眠る', due ? el('span', 'small', '　今夜は眠れない') : null], () => { this.closePanel(); g.waitTo('dawn'); this.host.save(); }, '', due),
         btn([el('span', 'nm', '灯を高く上げる', el('span', 'small', done ? '今夜の大群は、もう去った' : due ? 'すぐに大群を迎える' : g.plan ? '次の大群を、今夜に呼ぶ' : 'まだ、大群の来る気配はない'))], () => { this.closePanel(); this.host.save(); g.callHorde(); }, '', done || !g.plan));

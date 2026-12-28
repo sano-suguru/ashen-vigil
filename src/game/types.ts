@@ -18,6 +18,8 @@ export interface Hit {
   firstHit?: { ember: boolean; blood: number };
   /** 放った武器の聖印。着弾するまでに持ち替えても、後から付いたり消えたりしない。 */
   hallow?: boolean;
+  /** 守り火は入力ごと。着弾の遅れた矢、複数の仲間、繰り返す鐘が同じ一回分を分け合う。 */
+  supply?: { spent: boolean };
   /** 土地の罠。武具で発動・増幅しない。 */
   hazard?: boolean;
   /** 拠点の仕掛け。落石などと同じく、自分の武具の追撃は起こさない。 */
