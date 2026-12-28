@@ -3,6 +3,21 @@ import type { Game } from './game';
 import type { Foe } from './types';
 import { regionOf } from './rewards';
 
+export const DRAUGHTS = 3;
+
+/** 盾や膜を通った傷だけを吸う。一連の爪や重なった矢で吸い続けない。
+ * 体力が大きく違う相手でも、奪った量と自分の体力の両方から上限を決める。 */
+export function drink(g: Game, f: Foe, wound: number): void {
+  if (wound <= 0 || f.hp <= 0 || f.hp >= f.max || f.cds.drinking > 0 || !f.traits.includes('drinking')) return;
+  const left = f.draughts ?? DRAUGHTS;
+  if (left <= 0) return;
+  const amount = Math.min(f.max - f.hp, f.max * 0.08, 0.48 * f.max * wound / g.stats.hp, wound * 7);
+  f.hp += amount;
+  f.draughts = left - 1;
+  f.cds.drinking = 2.4;
+  g.fx({ k: 'drinkBlood', x: f.x, y: f.y, z: 12 * f.scale, n: amount });
+}
+
 export const ESCORT_RANGE = 96;
 export function escort(g: Game, f: Foe): Foe | undefined {
   return g.foesNear(f.x, f.y, ESCORT_RANGE).find(q => q !== f && q.hp > 0 && q.state !== 'dead' &&

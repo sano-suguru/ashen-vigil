@@ -254,7 +254,7 @@ export const TRAITS: Record<string, { name: string; desc: string }> = {
   rotting: { name: '腐敗', desc: '一撃と死に際に穢れ' },
   warded: { name: '護衛', desc: '仲間のそばで被害軽減' },
   calling: { name: '援軍', desc: '呼び声はよろめきで止まる' },
-  drinking: { name: '吸血', desc: '攻撃を当てて回復' },
+  drinking: { name: '吸血', desc: '体力を奪って三度まで回復' },
   unquiet: { name: '再起', desc: '一度蘇る。聖に弱い' },
 };
 export const TRAIT_IDS = Object.keys(TRAITS);

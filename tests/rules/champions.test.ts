@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { hitFoe, kill, stagger } from '../../src/game/combat';
+import { hitFoe, hurtHero, kill, stagger } from '../../src/game/combat';
 import { escort } from '../../src/game/champions';
 import { makeFoe } from '../../src/game/foe-ai';
 import { onHeroHurt } from '../../src/game/triggers';
@@ -124,4 +124,48 @@ test('最初に名のある強敵を討っても、最初の良品と別に相�
   const gear = g.drops.filter(d => d.item);
   expect(gear.filter(d => d.first)).toHaveLength(1);
   expect(gear.some(d => !d.first && !d.item?.unique)).toBe(true);
+});
+
+test('名のある人狼の吸血は、守りの膜を通った傷だけ。三連撃をまとめて受けても一度', () => {
+  const g = arena(), f = foe(g, 'werewolf', 25, 2, { hp: 24440, rank: 2 }), h = g.hero;
+  f.traits = ['drinking'];
+  h.hp = g.stats.hp = 800; h.ward = 400; h.heading = Math.PI;
+  f.hp = 3000;
+  const claw = () => hurtHero(g, 110, 'cut', f.x, f.y, { foe:f });
+  claw();
+  expect(h.hp).toBe(800);
+  expect(f.hp).toBe(3000);
+  h.ward = 70;
+  claw();
+  const taken = 800 - h.hp;
+  expect(taken).toBeGreaterThan(0);
+  expect(f.hp).toBeGreaterThan(3000);
+  expect(f.hp - 3000).toBeLessThanOrEqual(taken * 7.01);
+  const hp = f.hp;
+  claw(); claw();
+  expect(f.hp).toBe(hp);
+  expect(f.draughts).toBe(2);
+});
+
+test('吸血を三度使い切ると、蘇生した後も同じ相手からは吸えない', () => {
+  const g = arena(), f = foe(g, 'werewolf', 180, 2, { hp: 24440, rank: 2, still: true }), h = g.hero;
+  f.traits = ['drinking', 'unquiet'];
+  h.hp = g.stats.hp = 1300;
+  f.hp = 3000;
+  for (let i = 0; i < 3; i++) {
+    hurtHero(g, 90, 'cut', f.x, f.y, { foe:f });
+    expect(f.draughts).toBe(2 - i);
+    run(g, 165);
+  }
+  expect(f.hp).toBeLessThanOrEqual(3000 + 0.24 * f.max);
+  const hp = f.hp;
+  hurtHero(g, 90, 'cut', f.x, f.y, { foe:f });
+  expect(f.hp).toBe(hp);
+  kill(g, f, hit, 0);
+  run(g, 105);
+  const returned = g.foes.find(q => q.kind === 'werewolf' && q !== f)!;
+  expect(returned.draughts).toBe(0);
+  returned.hp = 200;
+  hurtHero(g, 90, 'cut', returned.x, returned.y, { foe:returned });
+  expect(returned.hp).toBe(200);
 });

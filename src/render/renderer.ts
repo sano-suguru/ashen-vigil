@@ -1313,7 +1313,7 @@ export class Renderer {
       const y = Math.round(at.y-q-size);
       let x = Math.round(at.x - f.traits.length * size * 0.5);
       for (const id of f.traits) {
-        const spent = id==='hard' && f.cds.shatter > 0 || id==='calling' && !!f.cds.called && !(f.cds.calling > 0) || id==='warded' && !escort(g,f);
+        const spent = id==='drinking' && (f.draughts===0 || f.cds.drinking>0) || id==='hard' && f.cds.shatter > 0 || id==='calling' && !!f.cds.called && !(f.cds.calling > 0) || id==='warded' && !escort(g,f);
         badge(o,id,x,y,k,spent);
         if (id === 'calling' && f.cds.calling > 0) {
           o.fillStyle = '#ffe8af';

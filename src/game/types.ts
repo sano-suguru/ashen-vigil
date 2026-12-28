@@ -184,6 +184,8 @@ export interface Foe {
   /** 0 並・1 強い・2 名のある・3 主。 */
   rank: number;
   traits: string[];
+  /** 吸血の残り回数。起き直した時にも持ち越す。 */
+  draughts?: number;
   /** 夜の頼まれ事の相手（hunts.ts）。 */
   hunt?: string;
   name?: string;

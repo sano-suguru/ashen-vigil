@@ -1,6 +1,6 @@
 // 名乗りと攻め方。敵の上に長い文を重ねず、カーソルを置いた相手だけを画面上で読む。
 import { crownHeight, badge, BADGE_SIZE } from '../render/badges';
-import { escort } from '../game/champions';
+import { DRAUGHTS, escort } from '../game/champions';
 import { FOES, TRAITS } from '../game/foes';
 import type { Game } from '../game/game';
 import { uiScale } from './pixelart';
@@ -23,6 +23,11 @@ export function openings(f:Foe) {
 function tell(g:Game, f:Foe, id:string): [string,boolean] {
   if (id === 'hard' && f.cds.shatter > 0) return ['鎧が割れている',true];
   if (id === 'warded') return escort(g, f) ? ['仲間から引き離すと解ける',false] : ['護衛が離れている',true];
+  if (id === 'drinking') {
+    if (f.draughts === 0) return ['もう血を吸えない',true];
+    const left = f.draughts ?? DRAUGHTS;
+    return f.cds.drinking > 0 ? [`今は吸えない・残り${left}回`,true] : [`傷を与えて回復・残り${left}回`,false];
+  }
   if (id === 'calling') {
     if (f.cds.calling > 0) return ['今、よろめかせると止まる',false];
     if (f.cds.called) return ['もう呼べない',true];

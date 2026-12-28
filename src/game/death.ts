@@ -30,6 +30,10 @@ export function foeDied(g: Game, f: Foe): void {
       if (!g.foes.includes(q)) g.foes.push(q);
       q.rank = rank; q.traits = traits; q.name = name; q.tint = f.tint;
       if (f.cds.called) q.cds.called = f.cds.called;
+      if (f.draughts !== undefined) {
+        q.draughts = f.draughts;
+        if (f.cds.drinking > 0) q.cds.drinking = Math.max(0, f.cds.drinking - 1.6);
+      }
       if (traits.includes('swift')) q.speed = f.speed;
       q.max = q.hp = f.max * 0.5; q.r = f.r; q.scale = f.scale; q.dmgK = f.dmgK;
       q.cds.risen = 999; q.pack = f.pack; q.noLoot = f.noLoot;

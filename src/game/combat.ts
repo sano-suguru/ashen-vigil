@@ -11,7 +11,7 @@ import { FOES } from './foes';
 import { armorCut, drainK, HARDNESS, DEPTH } from './scale';
 import { onHeroHit, onHeroKill, onHeroHurt } from './triggers';
 import { foeDied } from './death';
-import { escort } from './champions';
+import { drink, escort } from './champions';
 import { affinity } from './matchup';
 import { duelHit } from './virtues';
 
@@ -217,6 +217,7 @@ export function hurtHero(g: Game, raw: number, type: Wound, fx: number, fy: numb
   d = onHeroHurt(g, d, type, o);
   if (d <= 0) return true;
   if (h.ward > 0) { const w = Math.min(h.ward, d); h.ward -= w; d -= w; g.relics.prayers.absorb(g, w); g.fx({ k: 'ward', x: h.x, y: h.y, n: w }); }
+  if (!o.dot && o.foe) drink(g, o.foe, Math.min(d, h.hp));
   h.hp -= d;
   h.lastHitT = 0;
   if (!o.dot) {
