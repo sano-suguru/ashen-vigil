@@ -3,7 +3,7 @@ import { GIANTS } from '../game/giants';
 
 // カーソルで読める体の高さと、印や棒を置く高さを揃える。
 export function crownHeight(f: Foe): number {
-  const h = GIANTS[f.kind]?.height ?? (f.kind === 'boneflag' ? 55 : f.kind === 'rootheart' ? 45 :
+  const h = GIANTS[f.kind]?.height ?? (f.hunt === 'nolantern' ? 53 : f.kind === 'boneflag' ? 55 : f.kind === 'rootheart' ? 45 :
     f.kind === 'dog' || f.kind === 'beetle' ? 18 : f.r < 6 ? 14 :
     f.kind === 'stilt' || f.kind === 'organ' ? 50 : 35);
   return h * f.scale + f.z;

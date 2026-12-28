@@ -102,6 +102,8 @@ function pickTarget(g: Game, f: Foe): void {
 const usable = (g: Game, f: Foe, m: Move, d: number): boolean => d >= m.min - 4 && d <= m.max * (FOES[f.kind].rooted ? 1 : f.scale) && !(f.cds[m.id] > 0) && (!m.when || m.when(g, f));
 
 function choose(g: Game, f: Foe, d: number): Move | null {
+  const job = f.hunt && g.errands.get(f.hunt)?.rule;
+  if (job && usable(g,f,job,d)) return job;
   const list = FOES[f.kind].moves.filter((m) => usable(g, f, m, d));
   if (!list.length) return null;
   // 死に際の形は、初めの一度を必ず見せる。

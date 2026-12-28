@@ -45,7 +45,7 @@ import { portrait } from './portrait';
 import { Vessel } from './vessel';
 import { affinity, faced } from '../game/matchup';
 import { costRow, itemCard, itemIcon, skillFacts, skillNote, skillText, weakness } from './describe';
-import { MapView, mark } from './map';
+import { MapView, mark, nightPin } from './map';
 import { ACTIONS, keyName, resetKeys, saveSettings, type Action, type Settings } from '../settings';
 
 const SALVAGE: Partial<Record<BuildKind, [string, string, string, string]>> = {
@@ -651,7 +651,16 @@ export class Ui {
   private mapPage(g: Game, box: HTMLElement): void {
     const cv = document.createElement('canvas'); cv.className = 'bigmap'; cv.width = cv.height = 326; this.map.draw(g, cv, 0, true);
     const key = (id: string, t: string): HTMLElement => { const m = document.createElement('canvas'), k = mark(id); m.width = m.height = 11; m.getContext('2d')!.drawImage(k, Math.floor((11 - k.width) / 2), Math.floor((11 - k.height) / 2)); return el('span', 'key', m, t); };
-    const seen = Object.keys(WORLD).filter((id) => g.flags[`seen:${id}`]), open = openHunts(g), hunts = open.length ? [el('h3', '', '夜の頼まれ事'), ...open.map((h) => el('div', '', h.name, el('div', 'small', `${WORLD[h.land].name}　${h.place}　日が暮れてから`)))] : [];
+    const seen = Object.keys(WORLD).filter((id) => g.flags[`seen:${id}`]);
+    const open = openHunts(g).sort((a,b) => Number(b.land === g.zone.id) - Number(a.land === g.zone.id));
+    const hunts = open.length ? [
+      el('h3', '', key('hunt', '夜の頼まれ事')),
+      el('div', 'small', '日暮れから。印の相手は、どちらかの細工を持つ。'),
+      ...open.map(h => el('div', 'commission',
+        el('div', '', h.land === g.zone.id ? key(nightPin(h),h.name) : h.name, el('span', 'small', `　${h.place}`)),
+        el('div', 'small', h.land === g.zone.id ? '' : WORLD[h.land].name + '　',
+          el('span', 'gold', h.find.map(id => VIRTUES[id].label).join(' ／ '))))),
+    ] : [];
     const signs: HTMLElement[] = [];
     const lord = faced(g);
     if (lord && weakness(lord)) signs.push(el('h3', '', FOES[lord.kind].name), el('div', '', weakness(lord)),

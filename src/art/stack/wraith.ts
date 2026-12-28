@@ -16,10 +16,10 @@ MATS[CLAW] = { r: R(0xb9b5a0, 0x9a9684, 0x6e6b5c, 0x4c4a40) }; // 骨の爪：�
 MATS[WISP] = { r: R(0x58676b, 0x3c464b, 0x283035, 0x1a2024), dither: true };
 MATS[WISP_D] = { r: R(0x3c464b, 0x283035, 0x1a2024, 0x12171a), dither: true };
 
-export type WrPose = 'walk' | 'attack' | 'pass' | 'guard' | 'stagger' | 'down';
-export const WR_POSES: [WrPose, number][] = [['walk', 4], ['attack', 3], ['pass', 4], ['guard', 1], ['stagger', 2], ['down', 1]];
+export type WrPose = 'walk' | 'attack' | 'pass' | 'beckon' | 'guard' | 'stagger' | 'down';
+export const WR_POSES: [WrPose, number][] = [['walk', 4], ['attack', 3], ['pass', 4], ['beckon', 6], ['guard', 1], ['stagger', 2], ['down', 1]];
 
-interface Rig { bob: number; lean: number; handR: V3; handL: V3; slice?: number; drift?: number }
+interface Rig { bob: number; lean: number; handR: V3; handL: V3; slice?: number; drift?: number; wave?: boolean }
 
 function rigOf(pose: WrPose, f: number): Rig {
   const reach = (b: number): Rig => ({ bob: b, lean: 0.12, handR: [-2.3, 7.4, 18.2 + b], handL: [2.3, 7.2, 18.0 + b] });
@@ -36,6 +36,12 @@ function rigOf(pose: WrPose, f: number): Rig {
       handL:[[10,1,23],[4.3,-8,17],[9,10,17],[11.6,4,14]][f] as V3,
       drift:[1.2,2,11,15][f],
     };
+    // 夜番は肘を外へ張り、頭巾の上で、ないはずの灯を二度振る。
+    case 'beckon': return {
+      bob: 1, lean: -0.06, wave: true,
+      handR: [[-7,4,23],[-10,3,29],[-11,3,33],[-8,5,35],[-5,5,36],[-2,5,35]][f] as V3,
+      handL: [2.2,5.3,21+f/3],
+    };
     case 'guard': return { bob: 1, lean: 0.06, handR: [-1.5, 4.2, 19.6], handL: [1.5, 4.2, 19.6] };
     case 'stagger': return { bob: f ? -1 : 0, lean: -0.18 - f * 0.08, handR: [-8.4, 0.6, 19.2], handL: [8.4, 1.0, 18.8], slice: f + 1 };
     default: return reach(0);
@@ -51,7 +57,7 @@ export function wraith(pose: WrPose, f: number, r = 1): Model {
 }
 
 function build(g: Rig, r: number, f: number): Model {
-  const m = new Model(r, MATS, g.drift ? 23 : 15, 38);
+  const m = new Model(r, MATS, g.drift ? 23 : g.wave ? 18 : 15, g.wave ? 45 : 38);
   const b = g.bob, waist = 9 + b, sho = 25 + b;
   const pivot: V3 = [0, 0, waist];
   const T = (p: V3): V3 => rot(p, pivot, g.lean);
@@ -86,11 +92,22 @@ function build(g: Rig, r: number, f: number): Model {
   for (const [i, sd] of [[0, -1], [1, 1]] as const) {
     const part = i === 0 ? Part.ArmR : Part.ArmL;
     const sh = T([sd * 2.7, 0, sho - 0.6]), hand = i === 0 ? g.handR : g.handL;
-    const elbow = add(lerp3(sh, hand, 0.5), [sd * 0.5, -0.4, -0.6]);
+    const raised = g.wave && !i;
+    const elbow: V3 = raised ? [-7.6,1.5,25.8+Math.min(3,f*1.2)] : add(lerp3(sh, hand, 0.5), [sd * 0.5, -0.4, -0.6]);
     m.cap(part, sh, elbow, 1.15, SLEEVE);
     m.cap(part, elbow, hand, 1.2, SLEEVE);
     const dir = norm(sub(hand, elbow));
     m.cap(part, hand, add(add(hand, scale(dir, 0.4)), [0, 0, -1.4]), 1.3, SLEEVE); // 垂れる袖口
+    if (raised) {
+      m.ell(part, hand, 1.8, 1.35, 1.7, CLAW);
+      for (let k=-1; k<=1; k++) {
+        const a = add(hand,[k,0,0.7]), b = add(hand,[k*2.7,k*0.6,5.1-Math.abs(k)]);
+        m.cap(part,a,b,0.51,CLAW,true);
+        m.ell(part,b,0.75,0.73,0.82,GLOW);
+      }
+      m.cap(part,hand,add(hand,[2,2,1.7]),0.7,CLAW,true);
+      continue;
+    }
     let side = norm(cross(dir, [0, 0, 1]));
     if (Math.hypot(...side) < 0.3) side = [1, 0, 0];
     for (const k of [-1, 0, 1]) {

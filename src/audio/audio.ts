@@ -53,7 +53,7 @@ export type SfxName =
   | 'buckler'
   | 'ricochet'
   | 'drizzle' | 'orbit_chime'
-  | 'windlass' | 'clawbar' | 'well_hook' | 'swarm' | 'millstone'
+  | 'windlass' | 'clawbar' | 'well_hook' | 'pan_drop' | 'lamp_wick' | 'swarm' | 'millstone'
   | 'mirror_crack' | 'lid' | 'coin_edge'
   | 'pendulum' | 'verdict' | 'bell_fall' | 'tempered'
   | 'coopers_hoop' | 'quench' | 'quench_vat' | 'bow_wave' | 'backwash' | 'bellows' | 'filter' | 'sucker' | 'blood_pull'
@@ -1362,6 +1362,23 @@ export class AudioEngine {
         this.tone(v, { type: 'sine', f0: 418 * r, f1: 398 * r, dur: 0.36, gain: 0.31, attack: 0.004 });
         this.tone(v, { type: 'sine', f0: 1108 * r, f1: 796 * r, dur: 0.186, gain: 0.19, attack: 0.004 });
         this.clang(v, 0.036, 1439 * r, 0.28, 0.093);
+        break;
+      }
+      case 'pan_drop': {
+        const v = this.voice(bus,o,rv(0.26),lp);
+        this.noise(v,{type:'bandpass',f0:975,f1:351,q:2.2,dur:0.11,gain:0.7,attack:0.004});
+        this.clang(v,0.019,1048*r,0.43,0.175);
+        this.clang(v,0.065,660*r,0.57,0.19);
+        this.tone(v,{type:'sine',start:0.017,f0:309*r,f1:291*r,dur:0.42,attack:0.009,gain:0.28});
+        break;
+      }
+      case 'lamp_wick': {
+        const v = this.voice(bus,o,rv(0.35),lp);
+        for (const [i,t] of [0,0.37].entries()) {
+          this.noise(v,{type:'bandpass',start:t,f0:1320+i*210,f1:517,q:6.3,dur:0.56,gain:0.7,attack:0.09});
+          this.tone(v,{type:'sine',start:t,f0:(574+i*27)*r,f1:430*r,vibrato:[9,9],dur:0.59,gain:0.12,attack:0.17});
+          this.noise(v,{type:'highpass',start:t+0.09,f0:5421,f1:2416,q:1.1,dur:0.18,gain:0.13,attack:0.015});
+        }
         break;
       }
       case 'millstone': {

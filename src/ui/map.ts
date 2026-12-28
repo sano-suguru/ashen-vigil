@@ -2,6 +2,7 @@
 import type { Game } from '../game/game';
 import { GIANTS } from '../game/giants';
 import { nextRoads } from '../game/hordes';
+import { HUNTS, type Hunt } from '../game/hunts';
 import { openHunts } from '../game/hunting';
 import { GRID_W, WORLD_W } from '../game/constants';
 import { FREE, SOLID, SHUT, WATERY } from '../world/zone';
@@ -35,6 +36,17 @@ const MARKS: Record<string, (p: Pix) => void> = {
   foe: (p) => { p.fill(0, 0, 2, 2, () => 0xd0412c); },
   horde: (p) => { p.poly([[4, 0.6], [8, 7.6], [0.2, 7.6]], T.blood, 0.62); p.set(4, 3, 0xffe8c0); p.set(4, 4, 0xffe8c0); p.set(4, 6, 0xffe8c0); },
 };
+// 同じ土地の四件には固定した番号を振る。一人片づいても、残りの番号は変えない。
+const digits = [[2,6,2,2,7],[7,1,7,4,7],[7,1,7,1,7],[5,5,7,1,1]];
+for (const [i, rows] of digits.entries()) MARKS['night'+i] = p => {
+  p.fill(0,0,8,8,(x,y) => {
+    if (Math.abs(x-4)+Math.abs(y-4)>6) return -1;
+    if (x>=3 && x<=5 && y>=2 && y<=6 && (rows[y-2] & (1<<(5-x)))) return 0xfff5de;
+    return x===0 || x===8 || y===0 || y===8 || Math.abs(x-4)+Math.abs(y-4)===6 ? 0xcaa0df : 0x44224d;
+  });
+};
+export const nightPin = (q:Hunt): string => 'night'+HUNTS.filter(h=>h.land===q.land).indexOf(q);
+
 const baked = new Map<string, HTMLCanvasElement>();
 export function mark(id: string): HTMLCanvasElement {
   let c = baked.get(id); if (c) return c;
@@ -94,8 +106,17 @@ export class MapView {
     const ctx = cv.getContext('2d')!, W = cv.width, k = N / WORLD_W, z = g.zone;
     let x0 = g.hero.x * k - half, y0 = g.hero.y * k - half, s = W / (half * 2);
     ctx.imageSmoothingEnabled = false;
+    const hunts = openHunts(g).filter(h=>h.land===z.id);
     if (big) {
       let ax = N, ay = N, bx = 0, by = 0; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (this.seen[x + y * N] && walk(z, x * S, y * S)) { ax = Math.min(ax, x); bx = Math.max(bx, x); ay = Math.min(ay, y); by = Math.max(by, y); }
+      // 紙の端に押し込むと離れた依頼先が重なる。居場所だけを含め、道を見たことにはしない。
+      const known = [g.hero,...hunts.map(h=>z.mark(h.at))];
+      if (g.sighting) known.push(g.sighting);
+      if (g.lost?.zone===z.id) known.push(g.lost);
+      for (const p of known) {
+        ax=Math.min(ax,p.x*k); ay=Math.min(ay,p.y*k);
+        bx=Math.max(bx,p.x*k); by=Math.max(by,p.y*k);
+      }
       s = Math.max(1, Math.min(4, W / (Math.max(bx - ax, by - ay) + 14))); x0 = (ax + bx - W / s) / 2; y0 = (ay + by - W / s) / 2;
       this.sheet(z, ctx, W, x0, y0, s);
     } else {
@@ -107,10 +128,19 @@ export class MapView {
     for (const q of z.spots) if (this.known(q.x, q.y) && spotShown(g, q)) put(q.x, q.y, !big && q.kind === 'npc' ? 'man' : spotMark(q.kind));
     for (const p of z.portals) if (this.known(p.x, p.y)) put(p.x, p.y, p.look);
     if (g.sighting && (big || this.known(g.sighting.x, g.sighting.y))) put(g.sighting.x, g.sighting.y, 'spoor', big);
-    for (const h of openHunts(g)) if (h.land === z.id) { const m = z.mark(h.at); put(m.x, m.y, 'hunt', true); }
     if (g.lost?.zone === z.id) put(g.lost.x, g.lost.y, 'lost', true);
     if (z.id === 'home') { const l = z.mark('lamp'); put(l.x, l.y, 'lamp', true); if (g.plan && g.plan.day - g.day <= 1) for (const r of !g.horde ? g.plan.roads : g.horde.lull > 0 ? nextRoads(g.horde) : g.horde.roads) { const e = z.mark(`road${r}`); put(e.x, e.y, 'horde', true); } }
     for (const f of g.foes) { if (f.state === 'dead' || f.hidden) continue; if (f.horde || (f.state !== 'sleep' && Math.hypot(f.x - g.hero.x, f.y - g.hero.y) < 420)) put(f.x, f.y, f.rank === 3 ? 'boss' : GIANTS[f.kind] ? 'giant' : 'foe', f.rank === 3 || !!GIANTS[f.kind]); }
+    const heroX = (g.hero.x*k-x0)*s, heroY = (g.hero.y*k-y0)*s;
+    for (const h of hunts) {
+      const p = z.mark(h.at), dx=(p.x-g.hero.x)*k*s, dy=(p.y-g.hero.y)*k*s;
+      const m = mark(nightPin(h));
+      const u = big ? 1 : Math.min(1,(half-6)/Math.max(1,Math.abs(dx),Math.abs(dy)));
+      const x=Math.round(heroX+dx*u), y=Math.round(heroY+dy*u);
+      // 現地に着いた時は自分の矢印の下に隠さず、すぐ脇に出す。
+      const aside = Math.max(Math.abs(dx),Math.abs(dy))<13;
+      ctx.drawImage(m,x-5,y-5+(aside ? (y>W/2?-13:13) : 0));
+    }
     // 自分は、向きの分かる矢じり。画素の角を保つため、線でなく点で塗る。
     const a = g.hero.aim, X = Math.round((g.hero.x * k - x0) * s), Y = Math.round((g.hero.y * k - y0) * s), c = Math.cos(a), n = Math.sin(a);
     const inside = (u: number, v: number, e: number): boolean => { const f = u * c + v * n, w = Math.abs(-u * n + v * c); return f > -3.4 - e && f < 5 + e && w < (5 + e - f) * 0.44 + e * 0.3 && !(f < -1.6 - e && w < 1.2 - e); };

@@ -33,6 +33,7 @@ import { shieldFacing } from '../game/shield';
 import { bierCel, mirrorCel, coinCel } from './retinue-art';
 import { ironCel, ironRing } from './iron-art';
 import { leech, rollingKeg, sieve } from './alchemy-art';
+import { nightCel } from './night';
 import { trackCel } from './tracks';
 import { millCel, skepCel, hookCel, sandCel, tideCel, mastiffCel, shoeCel } from './keepsakes';
 import { bandRadius } from '../game/hearth';
@@ -424,6 +425,25 @@ export class Renderer {
     for (const {foe:f, opacity} of g.departures) if (inView(view,f.x,f.y,64))
       this.pushFigure(out,f,()=>foeShown(g,f,cam.angle,v.time),f.x,f.y,0,null,0,opacity,false,0,'dead');
     for (const a of g.allies) if (inView(view, a.x, a.y, 60)) this.pushFigure(out, a, () => allyShown(g, a, cam.angle, v.time), a.x, a.y, 0, XRAY_ALLY, 0, a.kind === 'decoy' ? 0.55 : a.kind === 'shade' ? 0.9 : 1);
+    for (const q of g.errands.values()) for (const p of q.props) if (p.lift && p.opacity && inView(view,p.x,p.y,62)) {
+      if (p.tie) {
+        // 長い紐を一枚絵にすると途中で主人公の頭を横切る。束の奥行きに沿って振り分ける。
+        const r=p.tie, z=p.height ?? 1;
+        const hue:Color=p.kind==='veil' ? [216,202,180] : p.frame===2 ? [226,163,85] : [130,89,59];
+        const n=Math.ceil(Math.hypot(r.x-p.x,r.y-p.y)/14);
+        let x=p.x,y=p.y,w=p.lift;
+        for(let i=1;i<=n;i++) {
+          const a=x,b=y,c=w,t=i/n;
+          const u=x=p.x+(r.x-p.x)*t, v=y=p.y+(r.y-p.y)*t;
+          const j=w=Math.max(1,p.lift+(z-p.lift)*t-Math.sin(t*Math.PI)*(p.frame===1?7:2.5));
+          out.push({key:cam.flatY((a+u)/2,(b+v)/2)-2, draw:()=>{
+            this.stick(a,b,c,u,v,j,[24,16,17],p.opacity*0.75,2.4);
+            this.stick(a,b,c,u,v,j,hue,p.opacity*0.92);
+          }});
+        }
+      }
+      out.push({ key:cam.flatY(p.x,p.y)+10, draw:()=>this.stamp(nightCel(p,cam.angle),p.x,p.y,p.lift,p.opacity) });
+    }
     if (g.company) for(const p of g.company.marks) if(p.lift && inView(view,p.x,p.y,60))
       out.push({ key:cam.flatY(p.x,p.y)+9, draw:()=>this.stamp(trackCel(p.kind,cam.angle+p.dir,p.v),p.x,p.y,p.lift) });
     for (const k of g.kegs) out.push({ key: cam.flatY(k.x, k.y), draw: () => { this.blob(k.x, k.y, 8, 0.4); this.stamp(k.roll ? rollingKeg(cam.angle + k.roll.a, k.roll.d) : kegCel(cam.angle, Math.floor(v.time * 12)), k.x, k.y); } });
@@ -742,6 +762,9 @@ export class Renderer {
   }
   private drawPatches(g: Game, px: number, time: number): void {
     const { cam } = this, ctx = this.post.scene;
+    for (const q of g.errands.values()) for (const p of q.props)
+      if (!p.lift && p.opacity && Math.hypot(g.hero.x-p.x,g.hero.y-p.y)<1050)
+        this.stamp(nightCel(p,cam.angle),p.x,p.y,0,p.opacity);
     if (g.company && Math.hypot(g.company.sight.x-g.hero.x,g.company.sight.y-g.hero.y)<1100) {
       const c=g.company;
       for (const p of c.traces) this.stamp(trackCel(p.kind,cam.angle+p.dir,p.v),p.x,p.y,0,0.86);

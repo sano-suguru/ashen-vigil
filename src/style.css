@@ -189,6 +189,9 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 /* 能力と建物の絵。 */
 .mark { width: calc(var(--s) * 24px); height: calc(var(--s) * 24px); image-rendering: pixelated; flex: none; display: block; } .mark.big { width: calc(var(--s) * 48px); height: calc(var(--s) * 48px); } .line .opt.niche { width: calc(var(--s) * 30px); height: calc(var(--s) * 30px); justify-content: center; z-index: 1; } .opt.niche.dim .mark { filter: brightness(0.62) saturate(0.4); } .opt.niche.take { border-image-source: var(--niche2); } .pips { position: absolute; left: 0; right: 0; bottom: calc(var(--s) * -5px); display: flex; justify-content: center; gap: var(--u); } .pips i { width: calc(var(--s) * 5px); height: calc(var(--s) * 3px); background: #2c2825; box-shadow: 0 0 0 var(--u) #0b0a0c; } .pips i.on { background: #e0b050; } .side-col { display: flex; flex-direction: column; gap: calc(var(--s) * 6px); } .side-col .acts { margin-top: auto; }
 .bigmap { height: min(80vh, calc(var(--s) * 340px)); aspect-ratio: 1; image-rendering: pixelated; border-style: solid; border-width: calc(var(--s) * 7px); border-image: var(--frame-parch) 7 / calc(var(--s) * 7px) round; background: #aa8e60; }
+.commission { margin-top: calc(var(--s) * 5px); }
+.commission .key { display: inline-flex; vertical-align: bottom; }
+.commission .gold { color: #edcc8a; }
 .legendkeys { display: grid; grid-template-columns: repeat(3, auto); gap: calc(var(--s) * 2px) calc(var(--s) * 8px); justify-content: start; margin: calc(var(--s) * 4px) 0 calc(var(--s) * 6px); } .key { display: flex; align-items: center; gap: calc(var(--s) * 3px); } .key canvas { width: calc(var(--s) * 11px); height: calc(var(--s) * 11px); image-rendering: pixelated; }
 .index { display: flex; flex-direction: column; padding-top: calc(var(--s) * 3px); }
 .finding { padding: calc(var(--s) * 5px) 0; border-bottom: var(--u) solid #3a352e; }

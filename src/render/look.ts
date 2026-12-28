@@ -67,6 +67,10 @@ const VARIANTS: (UndeadVariant | undefined)[] = [undefined, 'thorn', 'drowned', 
 /** 予兆・打つ瞬間・打ち終わりに分けて、攻撃の絵の番号を決める（n 枚）。 */
 function strikeFrame(f: Foe, n: number): number {
   if (n <= 1) return 0;
+  if (f.pose === 'beckon') {
+    const t = Math.floor(f.poseT * 12);
+    return t < 2 ? t : 5 - Math.abs((t-2)%6 - 3);
+  }
   if (f.pose === 'brace' || f.pose === 'brake' || f.kind === 'pavise' && f.pose === 'kneel' || f.kind === 'werewolf' && f.pose === 'crouch') return Math.min(n-1,Math.floor(f.poseT*n/Math.max(0.01,f.poseDur)));
   if (n === 2) return f.poseT < f.poseHit ? 0 : 1;
   if (f.poseT < f.poseHit) return n > 3 ? Math.min(n - 3, Math.floor((f.poseT / Math.max(0.01, f.poseHit)) * (n - 2))) : 0;

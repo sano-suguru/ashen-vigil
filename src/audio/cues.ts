@@ -45,6 +45,9 @@ const FRACTURE: Record<Material, Cue> = {
 };
 const CUES: Record<string, Cue | readonly Cue[]> = {
   inherit: [['chains_step', 0.54, 0.36], ['bell_strike', 0.25, 0.32]], charnel: ['iron_draw', 0.36, 0.27],
+  beckon: [['exhale', 0.61, 0.26], ['lamp_wick', 0.72, 0.36]],
+  cargo: [['timber', 0.68, 0.26], ['tension', 0.64, 0.32]], strapbreak: [['clawbar', 0.8, 0.48],['grit',0.44,0.21]],
+  weigh: ['pan_drop', 0.68, 0.2], garland: [['hit_mail', 0.67, 0.3], ['leaves', 0.55, 0.26]],
   millstart: ['millstone', 0.94, 0.31], millroll: ['millstone', 0.54, 0.19], millbank: ['timber', 0.82, 0.18],
   milltap: [['chisel', 0.63, 0.24], ['iron_step', 0.82, 0.21]], millsink: ['bow_wave', 0.54, 0.25],
   drinkBlood: [['sip', 0.58, 0.35], ['pulse_draw', 0.34, 0.35]],

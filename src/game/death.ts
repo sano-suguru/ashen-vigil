@@ -7,6 +7,7 @@ import { GIANTS } from './giants';
 import { compatible, virtuesFor, VIRTUES } from './properties';
 import { makeItem } from './gear';
 import { UNIQUES, UNIQUE_IDS } from './uniques';
+import { HUNTS } from './hunts';
 import { TRACES } from './heirlooms';
 import { FIRST, TROPHY, GIFTS, giftsOf, regionOf, spoils, spoilsOf } from './rewards';
 import { circle, foeStrike } from './combat';
@@ -25,7 +26,10 @@ export function foeDied(g: Game, f: Foe): void {
         const left = (g.waking.get(f.pack) ?? 1) - 1;
         if (left) g.waking.set(f.pack, left); else g.waking.delete(f.pack);
       }
-      const q = g.rise(kind, x, y, level);
+      const scene = f.hunt ? g.errands.get(f.hunt) : undefined;
+      const at = scene?.rule?.returnTo?.(g) ?? { x, y };
+      const q = g.rise(kind, at.x, at.y, level);
+      if (scene) scene.leader = q;
       // 数の上限で起き上がれないと、番や頼まれた相手がいつまでも片づかない。
       if (!g.foes.includes(q)) g.foes.push(q);
       q.rank = rank; q.traits = traits; q.name = name; q.tint = f.tint;
@@ -88,7 +92,12 @@ export function loot(g: Game, f: Foe): void {
     g.dropItem(f.x, f.y, it, true);
   }
   // 番人を先に討ったときにも、初めての一振りで強敵自身の装備の枠を潰さない。
-  if ((!firstFind || f.rank) && rng.chance([0.032 * q, 0.41, 1][f.rank])) {
+  const contract = f.hunt && HUNTS.find(row => row.id === f.hunt);
+  if (contract) {
+    // 夜の相手は一度しか倒せない。地図に書いた細工を通常の戦利品の枠で確約する。
+    const p = g.zone.near(f.x, f.y, 6, 380);
+    g.dropItem(p.x, p.y, prize(g, f.level, contract.find));
+  } else if ((!firstFind || f.rank) && rng.chance([0.032 * q, 0.41, 1][f.rank])) {
     const rank = f.rank === 2 ? rng.chance(0.41 + luck * 0.2) ? 2 : 1 : undefined;
     const base = f.rank && rng.chance(0.32) ? g.family() : undefined;
     const item = rank === 2 && spoils[f.kind] ? prize(g, f.level, spoils[f.kind])

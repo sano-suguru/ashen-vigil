@@ -7,6 +7,7 @@ import { FOES } from '../game/foes';
 import { BOSSES } from '../game/deep-bosses';
 import { WORLD, LANDS } from '../game/places';
 import { TROPHY, giftsOf } from '../game/rewards';
+import { openHunts } from '../game/hunting';
 import { hordeKind } from '../game/hordes';
 import { PAIRS, fitsWish, leads, sources, target, type Wish } from '../game/leads';
 import { el, btn } from './dom';
@@ -34,6 +35,7 @@ function trail(g: Game, id: string): HTMLElement {
   const raid = g.plan && hordeKind(g.plan.kind).front;
   if (s.passing) box.append(el('div', 'up', 'この辺りに足跡を残した一団が持っていることがある。'));
   if (raid && TROPHY[raid.giant].includes(id)) box.append(el('div', 'up', '次の大群を退ければ、手に入るかもしれない。'));
+  line('夜の頼まれ事', openHunts(g).filter(q=>q.find.includes(id)).map(q=>`${q.name}（${WORLD[q.land].name}・${q.place}）`));
   line('出やすい土地', s.lands.map(place));
   const mark = (k: string) => FOES[k].name + '（' + WORLD[g.tracks[k]].name + '）';
   line('前に倒した敵', s.beasts.map(mark));
@@ -106,6 +108,9 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
       col.append(el('h3', '', '足跡を残した一団'));
       for (const id of g.sighting.group.find) add({ w: { id } });
     }
+    const night = openHunts(g).filter(q => q.land === g.zone.id);
+    if (night.length) col.append(el('h3', '', '夜の頼まれ事'));
+    for (const id of new Set(night.flatMap(q=>q.find))) if (!rows.some(([r])=>r.w.id===id)) add({w:{id}});
     col.append(el('h3', '', 'この土地で見つけやすい細工'));
     for (const id of giftsOf(g.zone.id)) add({ w: { id } });
     const ids = [...new Set([...worn, ...g.items].flatMap(i => i.virtues))].filter(id => !rows.some(([r]) => r.w.id === id));

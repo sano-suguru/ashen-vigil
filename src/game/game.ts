@@ -10,6 +10,7 @@ import { fallen } from './accessories';
 import { crossWall, fracture, reflectShot, tickWires, type Hitch } from './ballistics';
 import { virtueDodged, virtueFlask } from './virtues';
 import { WINGS, WING_CUT } from '../world/gen/sites/wing';
+import type { Errand } from './night/errand';
 import { tickHunts, huntDown } from './hunting';
 import { GIANTS, jointHit, openJoint, standingRoom } from './giants';
 import { Rng } from '../core/rng';
@@ -181,6 +182,7 @@ export class Game {
   /** 走る荷車や流れる足場など、地形の中で位置の変わる物。 */
   movingProps: { x: number; y: number; z?: number; kind: string; v: number; dir: number }[] = [];
   /** 頼まれた相手を立たせた時の zoneStamp。倒れて起き上がるまでの間に、もう一人立たせない。 */
+  readonly errands = new Map<string, Errand>();
   readonly stood: Record<string, number> = {};
 
   constructor(o: GameOpts) {
@@ -209,7 +211,7 @@ export class Game {
     // 拾わずに離れた装備は、手元に入る。
     for (const d of this.drops) { if (d.item) this.addItem(d.item); }
     this.foes = []; this.allies = []; this.shots = []; this.patches = []; this.tells = []; this.drops = []; this.bodies = []; this.traps = []; this.kegs = []; this.lobs = []; this.orbs = []; this.relics = new Relics(); this.wires = []; this.hitches = []; this.stuck = []; this.queue = []; this.spans = [];
-    this.waking.clear();
+    this.waking.clear(); this.errands.clear();
     this.toggles = {}; this.parry = null; this.onWardBreak = null; this.works = {}; this.shocks = []; this.boss = null; this.near = null; this.recall = 0;
     for (const k of ['glow', 'stitch', 'bellrope', 'kindled', 'rewind', 'conduit', 'emberTrail', 'echo']) delete h.buffs[k];
     this.heroFlow.reset(); this.hordeFlow.reset(); this.baitFlow.clear();
@@ -321,6 +323,7 @@ export class Game {
     this.mech?.tick?.(this, dt);
     for (const f of this.baitFlow.values()) if (f.busy) f.step(this.zone, 1800);
     tickHunts(this);
+    for (const errand of this.errands.values()) errand.tick(this,dt);
     this.company?.tick(this,dt);
     if (this.departures.length) this.departures=this.departures.filter(d=>d.step(this,dt));
     updateFoes(this, dt);
@@ -915,6 +918,7 @@ export class Game {
 
   wake(f: Foe): void { wakePack(this, f); }
   stopScript(f: Foe): void {
+    if (f.hunt) this.errands.get(f.hunt)?.rule?.interrupt?.();
     if (f.carving) delete f.carving;
     f.script = null; f.wait = 0; f.guard = 0; f.hidden = false; f.immune = Math.min(f.immune, 0.05);
     if (f.kind !== 'crow' && f.kind !== 'boglight' && f.kind !== 'kite') f.z = 0;
