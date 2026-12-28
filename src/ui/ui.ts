@@ -48,7 +48,7 @@ import { portrait } from './portrait';
 import { drainLevel, hasDrain } from '../game/draining';
 import { Vessel } from './vessel';
 import { affinity, faced } from '../game/matchup';
-import { costRow, itemCard, itemIcon, skillFacts, skillNote, skillText, weakness } from './describe';
+import { costRow, itemCard, itemIcon, itemLabel, skillFacts, skillNote, skillText, weakness } from './describe';
 import { MapView, mark, nightPin } from './map';
 import { ACTIONS, keyName, resetKeys, saveSettings, type Action, type Settings } from '../settings';
 
@@ -521,9 +521,13 @@ export class Ui {
     for (const it of visible) {
       const k = lord ? affinity(lord, basicType(it)) : 0;
       const bonus = k ? el('div', k > 0 ? 'up' : 'down', (k > 0 ? '+' : '−') + Math.round(Math.abs(k) * 100) + '%') : null;
-      const b = btn([itemIcon(it), el('span', 'nm', el('span', `rank${it.rank}`, fitsWish(it, g.wish) ? '◇ ' : '', it.lock ? el('span', 'small engraved', '保護 ') : !it.seen ? el('span', 'small gold', '新 ') : null, itemName(it)),
+      const marked = this.recycle.has(it.id);
+      const badge = it.lock ? el('span', 'engraved', '保護') : !it.seen ? el('span', 'gold', '新') : null;
+      const b = btn([itemIcon(it), el('span', 'nm', itemLabel(it),
         el('span', it.virtues.length ? 'small engraved' : 'small', details(it))),
-        el('span', this.recycle.has(it.id) ? 'small down' : 'small', this.recycle.has(it.id) ? '分解' : 'Lv.' + it.level, bonus)],
+        el('span', 'small item-mark',
+          fitsWish(it, g.wish) || badge ? el('span', '', fitsWish(it, g.wish) ? '◇' : '', badge) : null,
+          marked ? el('span', 'down', '分解') : 'Lv.' + it.level, bonus)],
         () => { this.pickItem = it; it.seen = true; this.confirmBreak = null; this.again(); this.resetCard(); }, it === pick ? 'sel' : '');
       b.title = [itemName(it), ...(lord && k ? [FOES[lord.kind].name + (k > 0 ? 'の弱点' : 'の耐性')] : []), ...it.virtues.map(id => VIRTUES[id].text), selectable(it) ? '右クリックでまとめて分解に加える' : ''].join('\n');
       b.oncontextmenu = e => { e.preventDefault(); toggle(it); };
@@ -675,7 +679,7 @@ export class Ui {
         const special = u?.skill === s.id && !shown.has(u.name);
         const effects = it.virtues.filter(id => !shown.has(id) && affects(s, id));
         if (!special && !effects.length) continue;
-        side.append(el('div', `rank${it.rank}`, itemName(it)));
+        side.append(itemLabel(it));
         if (special) {
           side.append(el('p', 'small', u.text));
           shown.add(u.name);
@@ -855,7 +859,7 @@ export class Ui {
         const worn = SLOTS.map((s) => g.gear[s.slot]).filter((i): i is Item => !!i);
         if (!this.pickItem || !worn.includes(this.pickItem)) this.pickItem = worn[0] ?? null;
         const it = this.pickItem;
-        box.append(el('div', 'scroll list', ...worn.map((i) => btn([itemIcon(i), el('span', 'nm', el('span', `rank${i.rank}`, itemName(i)), i.taint ? el('span', 'taint', `「${TAINTS[i.taint].name}」`) : null)], () => { this.pickItem = i; this.again(); }, i === it ? 'sel' : ''))),
+        box.append(el('div', 'scroll list', ...worn.map((i) => btn([itemIcon(i), el('span', 'nm', itemLabel(i), i.taint ? el('span', 'taint', `「${TAINTS[i.taint].name}」`) : null)], () => { this.pickItem = i; this.again(); }, i === it ? 'sel' : ''))),
           el('div', 'scroll list', el('div', 'small', '一つの装備に一つ。いつでも外せる。'), it?.taint ? btn('外す', () => { unbind(g, it); this.again(); }) : null, ...(g.taints.length ? [...new Set(g.taints)].map((t) => btn([img(miscIcon('taint'), 'mi'), el('span', 'nm', `${TAINTS[t].name}${g.taints.filter((q) => q === t).length > 1 ? ` ×${g.taints.filter((q) => q === t).length}` : ''}`, el('span', 'small up', TAINTS[t].gain), el('span', 'small down', TAINTS[t].loss))], () => { if (it) this.pay(bind(g, it, t)); })) : [el('div', '', '宿す穢れがない。強い敵の亡骸に残る。')])));
       }
     });

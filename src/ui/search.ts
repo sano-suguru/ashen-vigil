@@ -1,7 +1,7 @@
 import type { Game } from '../game/game';
 import type { Item, ItemKind } from '../game/types';
 import { FAMILY_NAMES } from '../game/types';
-import { BASES, SLOTS, itemName } from '../game/gear';
+import { BASES, SLOTS } from '../game/gear';
 import { VIRTUES } from '../game/properties';
 import { FOES } from '../game/foes';
 import { BOSSES } from '../game/deep-bosses';
@@ -11,7 +11,7 @@ import { openHunts } from '../game/hunting';
 import { hordeKind } from '../game/hordes';
 import { PAIRS, fitsWish, leads, sources, target, type Wish } from '../game/leads';
 import { el, btn } from './dom';
-import { itemIcon } from './describe';
+import { itemIcon, itemLabel } from './describe';
 
 const names: Record<ItemKind, string> = { weapon: '武器', hands: '手甲', head: '頭', body: '胴', feet: '靴', amulet: '首飾り', ring: '指輪' };
 const label = (id: string) => VIRTUES[id].label;
@@ -75,10 +75,10 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
       el('div', 'small', '探す品は地面と袋に◇が付く。まとめて分解する候補からも外れる。'));
     if (match.length) {
       const bag = match.filter(i => !worn.includes(i));
-      for (const m of match) if (worn.includes(m)) page.append(el('div', 'up', '装備中　' + itemName(m)));
+      for (const m of match) if (worn.includes(m)) page.append(el('div', 'up', '装備中　', itemLabel(m)));
       if (bag.length) {
         const newest = bag.reduce((a, b) => a.id > b.id ? a : b);
-        page.append(btn([itemIcon(newest), el('span', 'nm', el('span', 'rank' + newest.rank, itemName(newest)),
+        page.append(btn([itemIcon(newest), el('span', 'nm', itemLabel(newest),
           el('span', 'small', '袋に' + bag.length + '点　新しい品を見る'))], () => see(newest, w)));
       }
     }
@@ -94,7 +94,7 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
     col.append(b); rows.push([r, b]);
   };
   if (it) {
-    col.append(el('div', 'focus-item', itemIcon(it), el('span', 'rank' + it.rank, itemName(it))));
+    col.append(el('div', 'focus-item', itemIcon(it), itemLabel(it)));
     const list = leads(it);
     const complete = PAIRS.filter(p => it.virtues.includes(p.lhs) && it.virtues.includes(p.rhs));
     if (complete.length) col.append(el('h3', '', 'この品で試せる戦い方'));

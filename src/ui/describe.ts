@@ -2,7 +2,7 @@
 import type { Game } from '../game/game';
 import type { Foe, Item, Mat, Mats, StatKey, Wound } from '../game/types';
 import { FAMILY_NAMES, MAT_NAMES, WOUND_NAMES } from '../game/types';
-import { affixText, affixName, BASES, basicType, baseStats, compareItems, familyOf, overlaps, fmt, shownDelta, itemLore, itemName, RANK_NAMES, SLOTS } from '../game/gear';
+import { affixText, affixName, BASES, basicType, baseStats, compareItems, familyOf, overlaps, fmt, shownDelta, itemLore, itemOwner, patternName, RANK_NAMES, SLOTS } from '../game/gear';
 import { openWork } from '../game/craft';
 import { affinity, faced } from '../game/matchup';
 import { FOES } from '../game/foes';
@@ -32,9 +32,15 @@ function matchup(g: Game, type: Wound): HTMLElement | null {
   return el('span', k > 0 ? 'up' : 'down', `${FOES[f.kind].name}に${k > 0 ? ' +' : ' −'}${Math.round(Math.abs(k) * 100)}%`);
 }
 
+/** 持ち主と型の名の間で折る。ツヴァイヘンダーなどの一語を途中で割らない。 */
+export function itemLabel(it: Item): HTMLElement {
+  const owner = itemOwner(it);
+  return el('span', 'item-name rank' + it.rank, owner ? el('span', 'owner', owner) : null, el('span', '', patternName(it)));
+}
+
 export function itemCard(it: Item, vs?: Item | null, g?: Game, copies = false): HTMLElement {
   const u = it.unique ? UNIQUES[it.unique] : null, b = BASES[it.base];
-  const out = el('div', `card rank${it.rank}`, el('div', 'head', el('span', `cell rank${it.rank}`, img(itemArt(it), 'art')), el('div', '', el('div', 'nm', itemName(it)), el('div', 'sub', `${RANK_NAMES[it.rank]}・${b.fam ? FAMILY_NAMES[b.fam] : SLOTS.find((s) => s.kind === it.kind)!.name}・レベル ${it.level}`))));
+  const out = el('div', `card rank${it.rank}`, el('div', 'head', el('span', `cell rank${it.rank}`, img(itemArt(it), 'art')), el('div', '', el('div', 'nm', itemLabel(it)), el('div', 'sub', `${RANK_NAMES[it.rank]}・${b.fam ? FAMILY_NAMES[b.fam] : SLOTS.find((s) => s.kind === it.kind)!.name}・レベル ${it.level}`))));
   // 同型の二品では、どちらも装備していない時に今着ている品が差を打ち消さないようにする。
   const other = overlaps(copies ? {} : g?.gear ?? {}, vs ?? it);
   const { after, before, lost, shared, onlyBefore } = compareItems(it, vs, other);

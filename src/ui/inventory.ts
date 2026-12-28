@@ -3,11 +3,11 @@ import { discoveries } from '../game/leads';
 import type { Game } from '../game/game';
 import { FAMILY_NAMES } from '../game/types';
 import { TAINTS } from '../game/taints';
-import { familyOf, itemName, materialsOf, patternName, slotFor, SLOTS, workedPlain } from '../game/gear';
+import { familyOf, materialsOf, patternName, slotFor, SLOTS, workedPlain } from '../game/gear';
 import { WEAPONS } from '../game/weapons';
 import { VIRTUES } from '../game/properties';
 import { el, btn } from './dom';
-import { itemIcon, itemCard } from './describe';
+import { itemIcon, itemCard, itemLabel } from './describe';
 
 // 三つの細工を持つ品も、袋の幅に合わせて名前の切れ目で折り返す。
 export function details(it: Item): string | HTMLElement {
@@ -58,7 +58,7 @@ export function checkScrap(g: Game, box: HTMLElement, items: Item[], unmark: (it
     const focus = (at: number) => { const jump = Math.floor(at / size) !== page; pick = at; draw(); if (jump) list.scrollTop = 0; };
     const top = list.scrollTop;
     list.replaceChildren(...items.slice(page * size, page * size + size).map((q, i) =>
-      btn([itemIcon(q), el('span', 'nm', el('span', `rank${q.rank}`, itemName(q)), el('span', 'small', details(q))),
+      btn([itemIcon(q), el('span', 'nm', itemLabel(q), el('span', 'small', details(q))),
         el('span', 'small', 'Lv.' + q.level)], () => focus(page * size + i), q === it ? 'sel' : '')));
     col.replaceChildren(el('h3', '', `分解する品　${items.length}点`), list);
     const pages = bagPages(page, Math.ceil(items.length / size), n => focus(n * size));
@@ -152,7 +152,7 @@ export function rack(g: Game, state: Rack, current: Item | null, choose: (it: It
   const showing = all.slice(size * state.page, size * (state.page + 1));
   const picked = current && showing.includes(current) ? current : showing[0];
   const list = el('div', 'mid', el('div', 'sort', menu), el('div', 'scroll list goods', ...showing.map(it =>
-    btn([itemIcon(it), el('span', 'nm', el('span', `rank${it.rank}`, itemName(it)), el('span', 'small', details(it))), el('span', 'small', `Lv.${it.level}`)],
+    btn([itemIcon(it), el('span', 'nm', itemLabel(it), el('span', 'small', details(it))), el('span', 'small', `Lv.${it.level}`)],
       () => choose(it), it === picked ? 'sel' : ''))), bagPages(state.page, count, jump));
   return { list, picked };
 }
@@ -187,7 +187,7 @@ export function newFinds(g: Game, box: HTMLElement, compare: (it: Item, slot: Sl
     }
     const shown = list.slice(page * size, (page + 1) * size);
     goods.replaceChildren(...shown.map(({ it: q, sought, pair: link }, i) =>
-      btn([itemIcon(q), el('span', 'nm', el('span', 'rank' + q.rank, sought ? '◇ ' : '', itemName(q)),
+      btn([itemIcon(q), el('span', 'nm', el('span', '', sought ? '◇ ' : '', itemLabel(q)),
         el('span', q.virtues.length ? 'small engraved' : 'small', details(q))),
         el('span', 'small', link ? el('div', 'gold', '連携') : null, 'Lv.' + q.level)], () => focus(page * size + i), it === q ? 'sel' : '')));
     col.replaceChildren(filters, el('div', 'small', tab.note), goods);
@@ -212,7 +212,7 @@ export function newFinds(g: Game, box: HTMLElement, compare: (it: Item, slot: Sl
         el('div', 'small', pair.use));
     }
     const which = slot === 'ring1' ? '左手の' : slot === 'ring2' ? '右手の' : '';
-    if (now) card.append(el('div', 'small', which + itemName(now) + ' と比較'));
+    if (now) card.append(el('div', 'small', which, itemLabel(now), ' と比較'));
     card.append(itemCard(it, now, g));
     card.scrollTop = 0;
   }

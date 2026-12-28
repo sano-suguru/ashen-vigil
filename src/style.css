@@ -281,6 +281,10 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .mid .goods { min-height:0; flex:1; margin-bottom:calc(var(--s) * 4px); }
 .goods .opt { text-align:left; }
 .goods .nm { flex:1; min-width:0; white-space:normal; }
+.item-name { min-width:0; }
+.item-name > span { display:inline-block; max-width:100%; text-wrap:balance; }
+.goods .item-name .owner { font:var(--fs-small)/calc(var(--s) * 12px) 'K12x10', monospace; }
+.goods .item-mark { display:flex; flex-direction:column; align-items:flex-end; white-space:nowrap; }
 .engraved, .virtue b { color:#a9cdca; }
 .gift-names { display:flex; flex-wrap:wrap; column-gap:0.7em; }
 .gift-names > span { max-width:100%; white-space:normal; }

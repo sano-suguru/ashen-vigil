@@ -119,11 +119,12 @@ export const samePattern = (a: Item, b: Item): boolean => a.unique || b.unique
   ? a.unique === b.unique
   : a.base === b.base && gradeOf(a) === gradeOf(b);
 
-export function itemName(it: Item): string {
-  const n = patternName(it);
-  if (it.unique) return n;
-  return `${it.virtues.length ? VIRTUES[it.virtues[0]].owner : it.rank > 0 && it.affixes.length ? OWNER[it.affixes[0][0]] ?? '' : ''}${n}`;
+export function itemOwner(it: Item): string {
+  if (it.unique) return '';
+  if (it.virtues.length) return VIRTUES[it.virtues[0]].owner;
+  return it.rank > 0 && it.affixes.length ? OWNER[it.affixes[0][0]] ?? '' : '';
 }
+export const itemName = (it: Item): string => itemOwner(it) + patternName(it);
 export const itemLore = (it: Item): string => (it.unique ? UNIQUES[it.unique].lore : BASES[it.base].lore[gradeOf(it)]);
 
 export function rollValue(rng: Rng, a: Affix, level: number): number {
