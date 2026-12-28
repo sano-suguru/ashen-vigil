@@ -253,6 +253,9 @@ export class Cues {
         if (prep) this.play('ready:' + e.text, prep, now, o);
         continue;
       }
+      if (e.art === 'wallPin') { this.play('wallPin', ['shaft_lock', 0.75, 0.12], now, o); continue; }
+      if (e.art === 'wallCrash') { this.play('wallCrash', ['wall_hit', 0.73, 0.14], now, o); continue; }
+      if (e.art === 'bodyCheck') { this.play('bodyCheck', ['body_check', 0.67, 0.13], now, o); continue; }
       if (e.art === 'impale') { this.play('quills', ['quills', 0.68, 0.16], now, o); continue; }
       if (e.art === 'tonic') { this.play('stopper', ['stopper', 0.59, 0.3], now, o); continue; }
       if (e.art === 'furnace') { this.play('vent', ['bellows', 0.64, 0.52], now, o); continue; }

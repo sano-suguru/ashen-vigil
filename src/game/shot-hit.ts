@@ -1,5 +1,6 @@
 // 一刻みで矢が横切る体を、触れた順に扱う。最後の一点だけでは細い矢が小さな敵を
 // 飛び越す上に、分裂やチェインがどの敵から始まるかを敵の登録順が決めてしまう。
+import { discEntry } from '../core/math';
 import type { Game } from './game';
 import type { Foe, Shot } from './types';
 import { FOES } from './foes';
@@ -10,19 +11,6 @@ import { fracture, hitWall, wallAhead } from './ballistics';
 
 interface Disc { x: number; y: number; r: number }
 interface Touch { t: number; foe: Foe; weak: boolean; part?: Vertebra }
-
-/** 二つの円が初めて接する時刻。動く前から重なっていたら 0、線分の外なら無限大。 */
-function entry(x: number, y: number, dx: number, dy: number, r: number, body: Disc): number {
-  const u = body.x - x, v = body.y - y, radius = r + body.r;
-  const far = u*u + v*v - radius*radius;
-  if (far <= 0) return 0;
-  const along = dx*u + dy*v;
-  if (along <= 0) return Infinity;
-  const d2 = dx*dx + dy*dy, det = along*along - d2*far;
-  if (det < 0) return Infinity;
-  const time = far / (along + Math.sqrt(det));
-  return time <= 1 ? time : Infinity;
-}
 
 function touches(g: Game, s: Shot, x: number, y: number, dx: number, dy: number): Touch[] {
   const out: Touch[] = [];
@@ -36,17 +24,17 @@ function touches(g: Game, s: Shot, x: number, y: number, dx: number, dy: number)
     if (s.hit.ground && f.z > 12 || s.hit.solid && FOES[f.kind].sound === 'ghost') continue;
     const giant = GIANTS[f.kind];
     if (s.quarry && s.quarry !== f.id && s.z > f.z + (giant?.height ?? (16 + f.r))) continue;
-    let t = entry(x, y, dx, dy, s.r, f), weak = false, part: Vertebra | undefined;
+    let t = discEntry(x, y, dx, dy, s.r, f), weak = false, part: Vertebra | undefined;
     if (t <= 1 && cover(f, t)) t = Infinity;
     if (giant) {
-      const p = joint(f), at = entry(x, y, dx, dy, s.r, p);
+      const p = joint(f), at = discEntry(x, y, dx, dy, s.r, p);
       if (at <= 1 && jointFaces(f, p, x, y) && !cover(p, at)) {
         weak = true;
         t = Math.min(t, at);
       }
     }
     if (f.spine) for (const q of f.spine) {
-      const at = entry(x, y, dx, dy, s.r, q);
+      const at = discEntry(x, y, dx, dy, s.r, q);
       if (at < t && !cover(q, at)) { t = at; part = q; }
     }
     if (t <= 1) out.push({ t, foe: f, weak, part });

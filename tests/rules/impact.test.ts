@@ -1,9 +1,11 @@
 import { expect, test } from 'vitest';
-import { arena, foe, wear } from '../helpers/game';
-import { hitFoe } from '../../src/game/combat';
+import { arena, foe, learn, run, wear } from '../helpers/game';
+import { hitFoe, line, strike } from '../../src/game/combat';
 import { GIANTS } from '../../src/game/giants';
 import { BOSSES } from '../../src/game/deep-bosses';
-import type { Foe } from '../../src/game/types';
+import { SOLID, WATERY, WALLED, GATED, SHUT } from '../../src/world/zone';
+import { makeItem } from '../../src/game/gear';
+import type { Foe, Hit } from '../../src/game/types';
 
 const first = { dmg: 18, crit: -2, type: 'cut', basic: true, step: 0, poise: 10 } as const;
 const last = { ...first, step: 2 };
@@ -67,5 +69,123 @@ test('巨人狩りは全地域の主と道中の巨体に正面からは効か�
       expect(f.slow > 0, kind).toBe(flank);
       expect(f.poise < 180, kind).toBe(flank);
     }
+  }
+});
+
+test('突き破りは照準の前へ進んだ時だけ。後ろや横に下がりながら敵を散らさない', () => {
+  for (const base of ['great', 'mace']) for (const make of [0, 1, 2, 3]) {
+    for (const [mx, my] of [[1, 0], [1, 1], [-1, 0], [0, 1], [0, 0]]) {
+      const g = arena();
+      wear(g, base, 'weapon', { virtues: ['batter'], make });
+      foe(g, 'zombie', 34, 9, { hp: 9999, still: true });
+      let v = -1;
+      g.probe = f => { v = Math.abs(f.vy); };
+      run(g, 27, i => ({ attack: !i, mx, my }));
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v > 290).toBe(mx > 0);
+    }
+  }
+});
+
+function launch(kind: number | 'stone', pin: boolean, change: boolean) {
+  const g = arena(), { x, y } = g.hero;
+  wear(g, pin ? 'bow' : 'sword', 'weapon', { level: 2, virtues: pin ? ['stake'] : [] });
+  if (!pin) wear(g, 'gauntlets', 'hands', { virtues: ['wallop'] });
+  if (kind === 'stone') g.relics.walls.push({ x: x+83, y, dir: 0, half: 70, time: 0, life: 4, kind });
+  else for (let dy = -80; dy <= 80; dy += 8) g.zone.nav[g.zone.cellOf(x+83, y+dy)] = kind;
+  const f = foe(g, 'zombie', 42, 0, { hp: 9999, still: true });
+  const other = makeItem(g.rng, { base: 'great', level: 24, rank: 0, source: 'starter' });
+  g.addItem(other);
+  hitFoe(g, f, { ...first, type: pin ? 'pierce' : 'cut', pin, push: pin ? 440 : 274 }, x, y-10);
+  if (change) g.equip(other);
+  run(g, 35);
+  return { x: f.x - x, hp: f.hp, root: f.root, wall: f.cds.impactLock > 0,
+    art: g.takeFx().filter(e => e.k === 'slam').map(e => e.art) };
+}
+
+test.each([true, false])('壁激突と矢の縫い止めは実際に当てた壁で働き、水際では働かない。大矢 %s', pin => {
+  for (const wall of [SOLID, WALLED, GATED, SHUT, 'stone', WATERY] as const) {
+    const result = launch(wall, pin, false);
+    expect(launch(wall, pin, true)).toEqual(result);
+    expect(result.x).toBeGreaterThan(54);
+    expect(result.x).toBeLessThan(80);
+    expect(result.wall).toBe(wall !== WATERY);
+    expect(result.root > 0).toBe(pin && wall !== WATERY);
+    expect(result.art).toEqual(wall === WATERY ? [] : [pin ? 'wallPin' : 'wallCrash']);
+  }
+});
+
+test('斜めの大矢も壁際まで押し切れば刺さる。届かなかった重装兵は縫い止めない', () => {
+  const g = arena(), { x, y } = g.hero;
+  wear(g, 'bow', 'weapon', { virtues: ['stake'] });
+  for (let dy = -180; dy <= 180; dy += 8) g.zone.nav[g.zone.cellOf(x+89, y+dy)] = SOLID;
+  for (const kind of ['zombie', 'armor']) {
+    const f = foe(g, kind, 42, kind === 'armor' ? 80 : 0, { hp: 9999, still: true });
+    hitFoe(g, f, { ...last, type: 'pierce', pin: true, push: 440 }, x, f.y+40);
+    run(g, 31);
+    expect(f.root > 0).toBe(kind === 'zombie');
+    expect(f.x - x).toBeGreaterThan(61);
+  }
+});
+
+test('投げ返しは前の一人にぶつかる。背後・頭上・仮設の壁の向こうには届かない', () => {
+  for (const mode of ['front', 'high', 'wall', 'behind', 'fence']) {
+    const g = arena(), { x, y } = g.hero;
+    wear(g, 'mace', 'weapon', { virtues: ['toss'] });
+    const target = (d: number) => foe(g, 'zombie', d, 0, { still: true, hp: 9999 });
+    const f = target(34), q = target(mode === 'behind' ? 26 : mode === 'wall' ? 51 : 76);
+    if (mode === 'high') q.z = 58;
+    if (mode === 'wall') g.relics.walls.push({ kind: 'stone', x: x+44, y, dir: 0, half: 50, time: 0, life: 4 });
+    if (mode === 'fence') for (let v = -40; v <= 40; v += 8) g.zone.nav[g.zone.cellOf(x+64, y+v)] = WALLED;
+    hitFoe(g, f, last, x, y);
+    run(g, 25);
+    expect(q.hp < q.max).toBe(mode === 'front');
+    expect(g.takeFx().some(e => e.art === 'bodyCheck')).toBe(mode === 'front');
+  }
+});
+
+test('一振りで二人を飛ばしても同じ敵を二度巻き込まず、途中の持ち替えで威力が跳ねない', () => {
+  const damage: number[] = [];
+  for (const change of [false, true]) for (const reverse of [false, true]) {
+    const g = arena(), { x, y } = g.hero;
+    wear(g, 'mace', 'weapon', { virtues: ['toss'] });
+    const add = (d: number, w: number) => foe(g, 'zombie', d, w, { still: true, hp: 9999 });
+    const a = add(34, -9), b = add(34, 9), q = add(71, 0);
+    const other = makeItem(g.rng, { base: 'great', level: 30, rank: 0, source: 'starter' });
+    g.addItem(other);
+    const hit: Hit = { ...last, drive: 0 };
+    run(g, 1);
+    expect(strike(g, line(x, y, 0, 42, 15), hit)).toEqual([a, b]);
+    if (reverse) g.foes.reverse();
+    if (change) g.equip(other);
+    run(g, 25);
+    expect(g.takeFx().filter(e => e.art === 'bodyCheck')).toHaveLength(1);
+    expect(q.hp).toBeLessThan(q.max);
+    damage.push(q.max - q.hp);
+  }
+  expect(new Set(damage).size).toBe(1);
+});
+
+test.each(['wallop', 'stake'])('落城のガントレットで盾打ち。壁の手前で受けた敵だけを %s で打ち付ける', id => {
+  for (const d of [21, 32, 42, 54]) {
+    const g = arena(), { x } = g.hero, bow = id === 'stake';
+    wear(g, 'sword');
+    wear(g, 'gauntlets', 'hands', { unique: 'gatekeeper', virtues: bow ? [] : [id] });
+    learn(g, 'bash');
+    const near = bow ? null : foe(g, 'zombie', d, 0, { still: true, hp: 9999 });
+    run(g, 25, i => ({ skills: i ? 0 : 1 }));
+    const wall = g.relics.walls[0];
+    expect(wall.kind).toBe('stone');
+    if (bow) {
+      g.hero.x -= 92;
+      const it = makeItem(g.rng, { base: 'bow', level: 2, source: 'starter', rank: 0 });
+      it.virtues = [id]; g.addItem(it); g.equip(it);
+    }
+    const f = near ?? foe(g, 'zombie', d + 92, 0, { still: true, hp: 9999 });
+    run(g, 38, i => ({ attack: bow && i === 0 }));
+    const inside = x + d < wall.x;
+    expect(f.hp).toBeLessThan(f.max);
+    expect(f.root > 0).toBe(inside && bow);
+    expect(g.takeFx().some(e => e.art === (bow ? 'wallPin' : 'wallCrash'))).toBe(inside);
   }
 });

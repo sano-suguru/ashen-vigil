@@ -7,6 +7,7 @@ import { RITE_ART } from './rite-art';
 import { ARCHERY_ART } from './archery-art';
 import { JAVELIN_ART } from './javelin-art';
 import { RETINUE_ART } from './retinue-art';
+import { IMPACT_ART } from './impact-art';
 import { IRON_ART } from './iron-art';
 import { ALCHEMY_ART } from './alchemy-art';
 import { PRAYER_ART } from './votives';
@@ -107,6 +108,7 @@ export const BOONS: Record<string, Strike> = {
   ...PRAYER_ART,
   ...ALCHEMY_ART,
   ...IRON_ART,
+  ...IMPACT_ART,
   ...RETINUE_ART,
   ...JAVELIN_ART,
   ...ARCHERY_ART,

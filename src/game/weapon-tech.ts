@@ -2,13 +2,12 @@
 import { plant } from './javelins';
 import type { Game } from './game';
 import type { Foe, Hit } from './types';
-import { arc, circle, hitFoe, inShape, line, stagger, strike } from './combat';
+import { arc, circle, inShape, line, stagger, strike } from './combat';
 import { hypot } from '../core/math';
 import { GIANTS } from './giants';
 import { FOES } from './foes';
 import { handling } from './handling';
 import type { Swing } from './weapons';
-import { aid } from './kindling';
 
 const large = (f: Foe): boolean => f.rank === 3 || f.r >= 15 || f.scale >= 1.7;
 /** 薙ぎ払って運べる体。足の細い巨人は通路に入れるが、引きずれる重さではない。 */
@@ -132,41 +131,21 @@ export function struck(g: Game, f: Foe, hit: Hit): void {
     }
     if (kit.statFlags['v.harpoon'] && d >= 44) driveFoe(f, a + Math.PI, (d - 23) * 7);
     if (hit.step === 2 && kit.statFlags['v.spit']) driveFoe(f, dir, 355);
-    if (hit.step === 2 && kit.statFlags['v.toss']) { driveFoe(f, hit.scatter ? Math.atan2(f.y - hit.scatter.y, f.x - hit.scatter.x) : hit.drive ?? a, 465); f.cds.toss = 0.36; }
-    if (hit.step === 0 && kit.statFlags['v.batter'] && (g.lastIntent.mx || g.lastIntent.my)) {
-      driveFoe(f, dir + (Math.sin(a - dir) < 0 ? -1.32 : 1.32), 390);
+    if (hit.step === 2 && kit.statFlags['v.toss']) {
+      driveFoe(f, hit.scatter ? Math.atan2(f.y - hit.scatter.y, f.x - hit.scatter.x) : hit.drive ?? a, 465);
+      f.thrown = hit.toss ?? { kit, seen: new Set([f.id]) }; f.cds.toss = 0.36;
+    }
+    if (hit.step === 0 && kit.statFlags['v.batter']) {
+      const { mx, my } = g.lastIntent;
+      if (mx * Math.cos(dir) + my * Math.sin(dir) > 0.5 * hypot(mx, my)) {
+        driveFoe(f, dir + (Math.sin(a - dir) < 0 ? -1.32 : 1.32), 390);
+      }
     }
   }
   if (movable(f) && (hit.pin || kit.statFlags['v.wallop']) && !(f.cds.impactLock > 0)) {
-    delete f.bolt;
+    f.wallHit = { kit, dmg: kit.stats.wpn * 0.9, pin: !!hit.pin };
     f.cds.impact = 0.38;
-    if (hit.pin) f.cds.pin = 0.38;
   }
-}
-
-/** 一打の後、実際に壁で動きが止まったときだけ。水際や見えない経路の境界では発動させない。 */
-export function pushed(g: Game, f: Foe, x: number, y: number, dt: number): void {
-  if (f.cds.toss > 0) {
-    const other = g.foesNear(f.x, f.y, f.r + 23).find(q => q !== f && !q.hidden && q.state !== 'dead' && q.state !== 'rise' && hypot(q.x - f.x, q.y - f.y) < q.r + f.r + 4);
-    if (other) {
-      f.cds.toss = 0;
-      hitFoe(g, other, { type: 'blunt', dmg: g.stats.wpn, far: true, push: 240, poise: 45 }, x, y);
-      g.fx({ k: 'slam', x: f.x, y: f.y, a: f.hitDir, r: 28, type: 'blunt' });
-    }
-  }
-  if (!(f.cds.impact > 0)) return;
-  const dx = f.vx * dt, dy = f.vy * dt, speed = hypot(f.vx, f.vy);
-  if (speed < 45 || hypot(x + dx - f.x, y + dy - f.y) < speed * dt * 0.25) return;
-  const z = g.zone, r = Math.min(f.r, 7) + 3;
-  const across = (x: number, y: number) => z.blocksShot(x, y) || z.nav[z.cellOf(x, y)] >= 4;
-  if (!across(f.x + Math.sign(dx) * r, f.y) && !across(f.x, f.y + Math.sign(dy) * r)) return;
-  const pin = f.cds.pin > 0;
-  f.cds.impact = f.cds.pin = f.vx = f.vy = 0; f.cds.impactLock = 2.1;
-  if (pin && f.horde && !(f.immune > 0)) aid(g, f.bolt?.station);
-  hitFoe(g, f, { type: pin ? 'pierce' : 'blunt', dmg: f.bolt?.dmg ?? g.stats.wpn * 0.9, far: true, poise: 70, root: pin ? 1.7 : 0, stop: 4,
-    ...(f.bolt ? { facility: 'ballista', hazard: true } : {}) }, x, y);
-  delete f.bolt;
-  g.fx({ k: 'slam', art: 'stake', x: f.x, y: f.y, r: 30, a: f.hitDir, type: 'blunt' });
 }
 
 export function aftermath(g: Game, i: number, dir: number, base: number, reach: number): void {

@@ -93,7 +93,7 @@ export type SfxName =
   | 'gate_open'
   | 'gate_ajar'
   | 'gate_shut'
-  | 'wall_hit'
+  | 'wall_hit' | 'shaft_lock' | 'body_check'
   | 'build'
   | 'chop'
   | 'mine'
@@ -1184,6 +1184,28 @@ export class AudioEngine {
         this.noise(v, { type: 'bandpass', f0: 2175*r, f1: 218*r, dur: 0.056, q: 1.5, gain: 0.97, attack: 0.002 });
         this.tone(v, { type: 'triangle', start: 0.004, f0: 318*r, f1: 87*r, dur: 0.076, gain: 0.46, attack: 0.003 });
         this.noise(v, { type: 'bandpass', start: 0.026, f0: 593*r, f1: 381*r, dur: 0.11, q: 2.4, gain: 0.38, attack: 0.012 });
+        break;
+      }
+      case 'shaft_lock': {
+        // 穿つ乾いた一打の後、壁から突き出した矢柄が短く鳴り返す。
+        const v = this.voice(bus, o, rv(0.21), lp);
+        this.noise(v, { dur: 0.056, type: 'bandpass', f0: 3270*r, f1: 710, q: 1.9, gain: 1.08, attack: 0.001 });
+        this.tone(v, { type: 'sine', f0: 179*r, f1: 66, dur: 0.15, gain: 0.71, attack: 0.002 });
+        this.tone(v, { type: 'triangle', start: 0.008, f0: 854*r, f1: 651*r, dur: 0.085, gain: 0.32, attack: 0.001 });
+        for (const [i, t] of [0.024, 0.069, 0.117, 0.17].entries()) {
+          this.tone(v, { type: 'sine', start: t, f0: (330 - 26*i)*r, f1: 202*r, dur: 0.104, gain: 0.34/(i+1), attack: 0.009 });
+          this.noise(v, { start: t, type: 'bandpass', f0: 1860*r, q: 3, dur: 0.018, gain: 0.24/(i+1), attack: 0.001 });
+        }
+        break;
+      }
+      case 'body_check': {
+        // 布と鎖が先に擦れる。二人分の重みはわずかにずれ、後ろの体が足を引きずる。
+        const v = this.voice(bus, o, rv(0.07), lp);
+        this.noise(v, { type: 'bandpass', f0: 890*r, f1: 3430, dur: 0.05, gain: 0.42, q: 0.68, attack: 0.004 });
+        this.tone(v, { type: 'sine', f0: 146*r, f1: 67, dur: 0.156, gain: 0.86, attack: 0.004 });
+        this.noise(v, { type: 'lowpass', f0: 1840*r, f1: 480, dur: 0.08, q: 0.74, gain: 0.7, attack: 0.002 });
+        this.tone(v, { type: 'sine', start: 0.047, f0: 110*r, f1: 40, dur: 0.21, gain: 0.77, attack: 0.003 });
+        this.noise(v, { type: 'bandpass', start: 0.064, f0: 740, f1: 240, dur: 0.25, q: 1.35, gain: 0.54, attack: 0.015 });
         break;
       }
       case 'hit_flesh': {

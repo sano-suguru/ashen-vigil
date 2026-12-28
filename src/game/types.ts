@@ -24,6 +24,8 @@ export interface AttackKit {
 /** 一打の中身。 */
 export interface Hit {
   kit?: AttackKit;
+  /** 投げ返しでは一振りに巻き込んだ相手を共有し、押し合う敵に何度も同じ傷を与えない。 */
+  toss?: { kit: AttackKit; seen: Set<number> };
   /** 頭を外れた一打の接点。攻撃単位で写し、貫通した矢に残さない。 */
   impact?: { x:number; y:number };
   /** ひと振りで生じる複数の刃、飛び道具、設置した罠が共有する。最初に当たった一撃だけが使う。 */
@@ -238,8 +240,9 @@ export interface Foe {
   hitT: number;
   hitDir: number;
   deadT: number;
-  /** 壁へ縫い止められた時の太矢の威力。命中後に持ち替えた武器には依存しない。 */
-  bolt?: { dmg: number; station?: string };
+  /** 壁への激突はぶつかった時に解決する。施設の太矢は射手の番号を持ち、装備では強くならない。 */
+  wallHit?: { dmg: number; pin: boolean; kit?: AttackKit; station?: string };
+  thrown?: Hit['toss'];
   cds: Record<string, number>;
   think: number;
   tx: number;

@@ -20,3 +20,15 @@ export function hypotFinite(x: number, y: number): number {
   return Math.sqrt(1 + r * r) * m;
 }
 
+/** 二つの円が初めて接する時刻。動く前から重なっていたら 0、線分の外なら無限大。 */
+export function discEntry(x: number, y: number, dx: number, dy: number, r: number, body: { x: number; y: number; r: number }): number {
+  const u = body.x - x, v = body.y - y, radius = r + body.r;
+  const far = u*u + v*v - radius*radius;
+  if (far <= 0) return 0;
+  const along = dx*u + dy*v;
+  if (along <= 0) return Infinity;
+  const d2 = dx*dx + dy*dy, det = along*along - d2*far;
+  if (det < 0) return Infinity;
+  const time = far / (along + Math.sqrt(det));
+  return time <= 1 ? time : Infinity;
+}

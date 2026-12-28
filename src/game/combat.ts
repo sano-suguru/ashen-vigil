@@ -71,6 +71,11 @@ export function strikeTargets(g: Game, s: Shape, hit: Hit, o: Aim = {}): Foe[] {
 /** 主人公の側の一打。当たった敵を返す。 */
 export function strike(g: Game, s: Shape, hit: Hit, o: Aim = {}): Foe[] {
   const out = strikeTargets(g, s, hit, o), fx = o.from?.x ?? s.x, fy = o.from?.y ?? s.y;
+  // 一振りで直接打った相手には、同じ一振りが飛ばした別の体を重ねない。
+  if (hit.basic && hit.step === 2 && out.length > 0) {
+    const kit = hit.kit ?? g.kit;
+    if (kit.statFlags['v.toss']) hit = { ...hit, toss: { kit, seen: new Set(out.map(f => f.id)) } };
+  }
   for (const f of out) {
     o.seen?.add(f.id);
     const part = f.spine && (!inShape(s,f.x,f.y,f.r) || !g.zone.sees(fx,fy,f.x,f.y)) && flank(g,f,s,fx,fy);
@@ -141,8 +146,8 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
     f.vx += Math.cos(a) * p; f.vy += Math.sin(a) * p;
   }
   if (h.facility === 'ballista' && h.pin && f.r < 16 && f.rank < 3 && !(f.cds.impactLock > 0)) {
-    f.cds.impact = f.cds.pin = 0.47;
-    f.bolt = { dmg: h.dmg * 0.54, station: h.station };
+    f.cds.impact = 0.47;
+    f.wallHit = { pin: true, dmg: h.dmg * 0.54, station: h.station };
     f.cds.driven = 0.5;
   }
   if (h.burn) { const d = h.burn * (1 + st.burn / 100); if (f.burnT <= 0 || d >= f.burn) f.burn = d; f.burnT = Math.max(f.burnT, 4); if (f.oil > 0) { f.oil = 0; g.ignite(f); } }
