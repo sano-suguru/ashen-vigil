@@ -39,13 +39,16 @@ test('夜の深さは主にも呼ばれた者にも段階として加算しな�
     expect([f.level, q.level]).toEqual([g.level, g.level]);
     h.hp = g.stats.hp; h.aim = h.heading = 0; h.ghost = h.dead = 0;
     hurtHero(g, FOES.firstkeeper.dmg * f.dmgK, 'cut', f.x, f.y, { foe: f });
-    return { hp: f.max, hit: g.stats.hp - h.hp, luck: g.luck() };
+    return { hp: f.max, ordinary: q.max, hit: g.stats.hp - h.hp, luck: g.luck() };
   };
   const start = measure(0);
   let prev = start;
   for (const d of [1, 2, 8, 64, 10000]) {
     const m = measure(d);
     expect(m.hp).toBeGreaterThan(prev.hp); expect(m.hp).toBeLessThan(start.hp * 1.35);
+    expect(m.hp).toBeLessThan(start.hp * 1.09);
+    expect(m.ordinary).toBeGreaterThan(prev.ordinary);
+    expect(m.ordinary).toBeLessThan(start.ordinary * 1.18);
     expect(m.hit).toBeGreaterThan(prev.hit); expect(m.hit).toBeLessThan(start.hit * 1.2);
     expect(m.luck).toBeGreaterThan(prev.luck); expect(m.luck).toBeLessThan(start.luck + 0.41);
     prev = m;
@@ -57,7 +60,7 @@ test('聖都を越えて装備を鍛えていけば、同じ一撃を重ねる�
   for (let n = 30; n <= LEVEL_CAP; n++) {
     expect(foeHp(n)).toBeGreaterThan(foeHp(n - 1));
     expect(foeDmg(n)).toBeGreaterThan(foeDmg(n - 1));
-    expect(blows(n)).toBeLessThan(blows(30) * 1.3);
+    expect(blows(n)).toBeCloseTo(blows(30), 10);
     expect(foeDmg(n)).toBeLessThan(foeDmg(30) * 1.8);
   }
 });

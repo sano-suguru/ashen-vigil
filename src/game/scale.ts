@@ -13,14 +13,15 @@ export const drainK = (l: number): number => swell(Math.min(l, LATE));
 export const BOSS_HP = 3.4;
 /** 敵の傷の倍率。主人公の体力と守りの伸びに合わせる。 */
 const earlyDmg = (l: number): number => 2.05 * (1 + 0.25 * grown(l)) * (1 + 0.105 * (l - 1)) * 1.018 ** (l - 1);
-// 聖都の先で武器と主人公だけが直線的に伸びると、手数と即死が周回するたびに増える。
-// ここからは同じ武器で戦える長さを保ちつつ、残りの能力と弔いで埋める分だけ体力に足す。
+// このあたりで能力点を使い切る。一撃の威力と敵の体力の伸びを揃え、
+// 同じ敵に必要な手数を、レベルと夜の深さの両方で増やさない。
+const ENDURANCE = 30;
+// こちらの受ける傷と吸収は、聖都での防具と薬の伸びに合わせる。
 const LATE = 32;
 /** 装備を外した体力。 */
 export const heroHp = (l: number): number => 100 + 13 * (l - 1);
-const lateHp = earlyHp(LATE), lateDmg = earlyDmg(LATE);
-export const foeHp = (l: number): number => l <= LATE ? earlyHp(l)
-  : lateHp * weaponPower(l) / weaponPower(LATE) * (1 + (l - LATE) * 0.008);
+const endurance = earlyHp(ENDURANCE) / weaponPower(ENDURANCE), lateDmg = earlyDmg(LATE);
+export const foeHp = (l: number): number => l <= ENDURANCE ? earlyHp(l) : endurance * weaponPower(l);
 export const foeDmg = (l: number): number => l <= LATE ? earlyDmg(l)
   : lateDmg * heroHp(l) / heroHp(LATE);
 export const armorPower = (l: number): number => 6 * (1 + 0.16 * (l - 1));
@@ -37,5 +38,5 @@ export const HARDNESS = [
   { name: '月のない夜', desc: '敵が硬く、受けるダメージが大きい。良い物が少し出やすい。', hp: 1.3, dmg: 1.4, luck: 0.25 },
 ] as const;
 // 深い夜はどの土地も主人公の段階まで追いつく。段階を二重に上げず、夜ごとの上乗せも頭打ちにする。
-export const DEPTH = { hp: 0.34, dmg: 0.18, luck: 0.4 } as const;
+export const DEPTH = { hp: 0.18, dmg: 0.18, luck: 0.4 } as const;
 export const depthFactor = (depth: number): number => depth / (depth + 1.5);
