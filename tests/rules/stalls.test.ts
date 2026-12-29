@@ -8,7 +8,9 @@ import { Game } from '../../src/game/game';
 import { buy, purse, restockDay, STALLS, wares } from '../../src/game/craft';
 import { saveGame, loadGame } from '../../src/game/save';
 import { useSpot } from '../../src/game/spots';
-import { VIRTUES } from '../../src/game/properties';
+import { BASES } from '../../src/game/gear';
+import { leads } from '../../src/game/leads';
+import { virtuesFor, VIRTUES } from '../../src/game/properties';
 import { traceOf } from '../../src/game/heirlooms';
 import { regionOf } from '../../src/game/rewards';
 import { UNIQUES } from '../../src/game/uniques';
@@ -56,11 +58,19 @@ for (const [shop, stall] of Object.entries(STALLS)) {
     g.enter('home'); g.enter(stall.land);
     g.level = g.zone.cap;
     const names = new Set<string>(), first = new Set<string>();
-    let local = 0;
+    let local = 0, suggested = 0;
     for (let n = 0; n < 64; n++) {
       g.day = 1 + n * 2;
       const goods = approach(g, shop);
-      first.add(goods[0].item!.base);
+      const plain = goods.slice(0, 4).map(w => w.item!);
+      expect(new Set(plain.map(it => it.base)).size).toBe(4);
+      expect(new Set(plain.map(it => it.virtues[0])).size).toBe(4);
+      const weapons = plain.filter(it => it.kind === 'weapon');
+      expect([1, 2]).toContain(weapons.length);
+      expect(new Set(plain.filter(it => it.kind !== 'weapon').map(it => it.kind)).size).toBe(4 - weapons.length);
+      const [front, next] = plain;
+      if (front.kind !== next.kind && leads(front).some(l => l.from && next.virtues.includes(l.id))) suggested++;
+      first.add(front.base);
       for (const w of goods) {
         if (!w.item) continue;
         const { unique, virtues } = w.item;
@@ -71,10 +81,14 @@ for (const [shop, stall] of Object.entries(STALLS)) {
           names.add(unique);
         } else {
           expect(virtues).toHaveLength(1);
+          const { kind, fam } = BASES[w.item.base];
+          expect(virtuesFor(kind, undefined, fam)).toContain(VIRTUES[virtues[0]]);
           expect(VIRTUES[virtues[0]].foundOnly).toBeFalsy();
         }
       }
     }
+    expect(suggested).toBeGreaterThan(6);
+    expect(suggested).toBeLessThan(55);
     expect(first).toEqual(new Set(stall.stock));
     expect(names.size).toBeGreaterThan(2);
     expect(local).toBeGreaterThan(30);

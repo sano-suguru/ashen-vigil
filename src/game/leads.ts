@@ -77,6 +77,11 @@ export const PAIRS: readonly Pair[] = [
   join('cross', 'rearguard', '群れの中央では戻る気力を使い、向きを狙う技で四方に退路を開く。'),
   join('gravewax', 'piledriver', '骸のそばで攻撃技を使う。護りの蝋燭が灯る間に、次の通常攻撃を打ち込む。'),
   join('load', 'brace', '弓を持つ敵の手前で一息待つ。矢を払い、突っ込んできた歩兵を穂先で受ける。'),
+  join('rift', 'gatewall', '前からの一撃を受ける。押し返した列に向かって、三打目で地を割る。'),
+  join('second', 'landing', '二打で止めて敵の横に転がる。着地でひるんだ相手に三打目と影を重ねる。'),
+  join('butcher', 'caltrops', '鉄菱を撒いて下がる。踏んだ敵も巻き込んで三打目を振り、まとめて血を弾く。'),
+  join('tripwire', 'sentry', '足を止めて二射。弦に掛かった相手を狙い、固めた足場から技を重ねる。'),
+  join('beacon', 'ossuary', '灯に寄ってくる間に一体を弱らせる。群れの中心に来た所で仕留めて骨を飛ばす。'),
   join('radius', 'setpiece', '三秒待ってから、広くした攻撃技を敵の足元へ仕掛ける。'),
 ];
 

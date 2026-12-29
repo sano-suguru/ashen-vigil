@@ -1,6 +1,9 @@
 import { buy, purse, restockDay, wares, type Ware } from '../game/craft';
 import type { Game } from '../game/game';
 import { MAT_NAMES } from '../game/types';
+import { patternName } from '../game/gear';
+import { leads } from '../game/leads';
+import { VIRTUES } from '../game/properties';
 import { btn, el, img } from './dom';
 import { itemCard, itemIcon, itemLabel } from './describe';
 import { miscIcon } from './icons';
@@ -42,6 +45,21 @@ export function market(g: Game, body: HTMLElement, shop: string, sound: (paid: b
     right.replaceChildren(sale);
     if (it) {
       right.append(itemCard(it, now, g));
+      // 着替えても残る品を優先。店にある相手は、残滓を払わず行き来できる。
+      const pair = leads(it).filter(l => l.from && !l.together);
+      const worn = Object.values(g.gear).filter(s => s && s !== now);
+      const mate = worn.find(s => pair.some(l => s.virtues.includes(l.id)));
+      const other = !mate && table.find(w => w.item && w.item.kind !== it.kind && pair.some(l => w.item!.virtues.includes(l.id)));
+      const partner = mate || (other && other.item);
+      if (partner) {
+        const link = pair.find(l => partner.virtues.includes(l.id))!;
+        const name = patternName(partner);
+        right.append(el('div', 'pairing',
+          el('span', 'gold', VIRTUES[link.from!].label + ' × ' + VIRTUES[link.id].label),
+          other ? btn(name + 'を見る' + (paid(other) ? '（購入済）' : ''), () => draw(other), 'chip')
+            : el('span', 'small', '装備中　' + name),
+          el('div', 'small', link.use)));
+      }
       if (it.unique) right.append(el('p', 'small', `${owner(it.unique)}にゆかりのある品。野で拾ったものには細工も一つ付く。`));
       if (now) right.append(el('div', 'small', 'いまの装備'), itemCard(now, null, g));
     } else {

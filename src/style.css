@@ -308,6 +308,8 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .mid .sieve .chip { padding: calc(var(--s) * 1px) calc(var(--s) * 4px); background-color: #202c2b; }
 .mid .goods { min-height:0; flex:1; margin-bottom:calc(var(--s) * 4px); }
 .goods .opt { text-align:left; }
+.trade .pairing { display:flex; flex-wrap:wrap; align-items:center; gap:calc(var(--s)*4px); margin:calc(var(--s)*6px) 0; }
+.trade .pairing > div { width:100%; }
 .goods .nm { flex:1; min-width:0; white-space:normal; }
 .item-name { min-width:0; }
 .item-name > span { display:inline-block; max-width:100%; text-wrap:balance; }

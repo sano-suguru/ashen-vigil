@@ -1,13 +1,14 @@
-// 鍛冶場と薬草台：狙った効果の装備を作る・鍛え直す・効果を替える・穢れを宿す。運だけで決まる物を置かない（設計書「ビルド」）。
+// 鍛冶・穢れ・売り買い。狙って作れる基本の道具と、野でしか得られない細工を分ける。
 import type { Game } from './game';
 import type { Item, ItemKind, Mat, Mats, StatKey } from './types';
 import { Rng } from '../core/rng';
-import { AFFIXES, BASES, makeItem, pattern, affixBounds, suitable, rollValue, workedPlain } from './gear';
+import { AFFIXES, BASES, BY_KIND, makeItem, pattern, affixBounds, suitable, rollValue, workedPlain } from './gear';
 import { UNIQUES, UNIQUE_IDS } from './uniques';
 import { traced, traceOf, TRACES } from './heirlooms';
 import { regionOf } from './rewards';
 import { TAINTS } from './taints';
-import { compatible, virtuesFor, type Virtue } from './properties';
+import { leads } from './leads';
+import { compatible, rollVirtues, virtuesFor, type Virtue } from './properties';
 import { afford, pay } from './base';
 
 /** 選べる効果の束。作る時は、選んだ束から優先して数値を二つ付ける。 */
@@ -183,6 +184,20 @@ export function visitStall(g: Game, shop: string): void {
   g.flags['price:' + shop] = offerLevel(g);
 }
 
+/** 店先の一品と一緒に使える物があれば、時々その隣で扱う。
+ * 同じ部位を替える必要がある物や、野の細工は選ばない。 */
+function companion(rng: Rng, first: Item) {
+  const wants = leads(first).filter(l => l.from && !l.together).map(l => l.id);
+  if (!wants.length || !rng.chance(0.5)) return;
+  const offers = Object.keys(BASES).flatMap(base => {
+    const { kind, fam } = BASES[base];
+    if (first.kind === kind) return [];
+    return virtuesFor(kind, undefined, fam)
+      .filter(v => !v.foundOnly && wants.includes(v.id)).map(v => ({ base, gift: v.id }));
+  });
+  return offers.length ? rng.pick(offers) : undefined;
+}
+
 export function wares(g: Game, shop: string): Ware[] {
   const half = turn(g), rng = new Rng((g.seed ^ (half * 7919) ^ (shop.charCodeAt(0) * 65537 + shop.charCodeAt(1) * 257)) >>> 0);
   const stall = STALLS[shop], lv = g.flags['stock:' + shop] === half + 1 ? g.flags['price:' + shop] : offerLevel(g);
@@ -191,10 +206,23 @@ export function wares(g: Game, shop: string): Ware[] {
     const id = `sold:${shop}:${half}:${i}`;
     if (!g.flags[id]) out.push({ id, item, cost });
   }
-  // 地元で使う道具を店先に一つ。残りは旅人の持ち込んだ物も混ざる。
+  // 売れた物も含めて四品を揃える。武器は一、二本。防具と飾りは別々の部位にする。
+  const stock: Item[] = [], used: string[] = [];
+  const kinds = Object.keys(BY_KIND) as ItemKind[];
   for (let i = 0; i < 4; i++) {
-    const base = i === 0 && stall ? rng.pick(stall.stock) : undefined;
-    put(i, makeItem(rng, { base, level: lv, source: 'shop', rank: 1 }), Math.round(7 * (1 + lv * 0.07)));
+    const pair = i === 1 ? companion(rng, stock[0]) : undefined;
+    let base = i === 0 && stall ? rng.pick(stall.stock) : pair?.base;
+    if (!base) {
+      const weapons = stock.filter(s => s.kind === 'weapon').length;
+      const kind = i === 3 && !weapons ? 'weapon'
+        : rng.pick(kinds.filter(k => k === 'weapon' ? weapons < 2 : !stock.some(s => s.kind === k)));
+      base = rng.pick(BY_KIND[kind].filter(b => !stock.some(s => s.base === b)));
+    }
+    const it = makeItem(rng, { base, level: lv, source: 'shop', rank: 1 });
+    if (pair) it.virtues = [pair.gift];
+    else if (used.includes(it.virtues[0])) it.virtues = rollVirtues(rng, it.kind, BASES[base].fam, 1, undefined, true, used);
+    stock.push(it); used.push(...it.virtues);
+    put(i, it, Math.round(7 * (1 + lv * 0.07)));
   }
   const pool = UNIQUE_IDS.filter(id => !UNIQUES[id].boss && UNIQUES[id].from <= Math.max(6, lv));
   const local = stall ? pool.filter(id => regionOf(traceOf[id].place) === stall.land) : [];
