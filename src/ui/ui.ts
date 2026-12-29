@@ -55,7 +55,7 @@ import { Vessel } from './vessel';
 import { affinity, faced } from '../game/matchup';
 import { costRow, itemCard, itemIcon, itemLabel, skillFacts, skillNote, skillText, weakness } from './describe';
 import { MapView, mark, nightPin } from './map';
-import { ACTIONS, keyName, resetKeys, saveSettings, type Action, type Settings } from '../settings';
+import { ACTIONS, keyName, resetKeys, saveSettings, skillKeys, type Action, type Settings } from '../settings';
 
 export interface UiHost {
   settings: Settings;
@@ -191,7 +191,7 @@ export class Ui {
     const sk = h.spirit / st.spirit; this.lampLate = Math.max(sk, this.lampLate - real * 0.6); this.lamp.draw(real, sk, this.lampLate); text(this.spT, String(Math.floor(h.spirit))); width(this.xp, g.xp / xpNeed(g.level));
     text(this.lv, String(g.level)); cls(this.lv, 'more', g.points > 0); this.lv.title = 'レベル'; this.sky.style.setProperty('--t', String(g.time / DAY_LEN));
     cls(this.hurt, 'on', hk < 0.3 && h.dead <= 0);
-    const keys = ['右', keyName(k.s2), keyName(k.s3), keyName(k.s4), keyName(k.s5), keyName(k.s6)], open = skillSlots(g.level);
+    const keys = skillKeys(k), open = skillSlots(g.level);
     this.slots.forEach((s, i) => {
       const q = g.skillBar[i], id = q?.id ?? '';
       cls(s.e, 'shut', i >= open);
@@ -610,7 +610,7 @@ export class Ui {
         if (this.confirmBreak === pick) { g.salvage(pick); this.pickItem = null; this.confirmBreak = null; } else this.confirmBreak = pick;
         this.again();
       }, 'chip'));
-      cards.append(itemCard(pick, now ?? null, g));
+      cards.append(itemCard(pick, now ?? null, g, { keys: skillKeys(this.host.settings.keys) }));
     }
     const other = now && (!pick || !samePattern(now, pick)) ? this.copies(g, now) : null;
     const current = now ? el('div', pair ? 'cards scroll current' : 'now',
@@ -699,7 +699,7 @@ export class Ui {
     return out;
   }
   private skillPage(g: Game, box: HTMLElement): void {
-    const open = skillSlots(g.level), k = this.host.settings.keys, keys = ['右', ...(['s2', 's3', 's4', 's5', 's6'] as const).map((a) => keyName(k[a]))], cur = g.skillBar[this.pickSkill];
+    const open = skillSlots(g.level), keys = skillKeys(this.host.settings.keys), cur = g.skillBar[this.pickSkill];
     const bar = el('div', 'skillbar', ...g.skillBar.map((s, i) => btn([el('span', 'kbd', keys[i]), s ? img(skillIcon(s.id), 'ic') : el('span', 'cell'), el('span', 'nm', i >= open ? `レベル ${[1, 1, 2, 4, 8, 14][i]} から` : s ? SKILLS[s.id].name : '空き')], () => { if (i < open) { this.pickSkill = i; this.again(); } }, i === this.pickSkill ? 'sel' : '', i >= open)));
     const fams = [g.family(), 'fire', 'prayer', 'taint'] as const, list = el('div', 'scroll list');
     for (const f of fams) {
@@ -741,7 +741,7 @@ export class Ui {
       if (!facts.command && !s.tags.includes('ally') && (facts.expanded || Math.abs((facts.width ?? facts.P.area) - 1) >= 0.005))
         side.append(el('p', 'small', (facts.width ? '当たる幅' : '範囲') + 'は装備の効果がない時を100%としている。'));
       side.append(el('p', 'small', '威力は今の装備と構えでの一撃。敵の鎧や耐性で変わる。'));
-      side.append(el('p', 'small', '武器を持ち替えると武器の技も替わる。火・祈り・穢れの技はそのまま使える。'));
+      side.append(el('p', 'small', '武器の技の位置は系統ごとに覚える。火・祈り・穢れの技は持ち替えても同じ欄に残る。'));
       side.append(btn('この技を外す', () => { setSkill(g, this.pickSkill, null); this.again(); }));
     } else side.append(el('div', 'small', '技を選ぶと、この欄に入る'));
     box.append(bar, list, side);

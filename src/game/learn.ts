@@ -1,5 +1,6 @@
 // 技を使えるようになる段階。武器の技はその武器を持っている間だけ、力の技はいつでも使える。
 import type { Game } from './game';
+import type { Family, SkillSlot } from './types';
 import { WEAPONS } from './weapons';
 import { SKILL_IDS, SKILLS } from './skills';
 
@@ -24,16 +25,42 @@ export function setSkill(g: Game, slot: number, id: string | null): void {
   g.refresh();
 }
 
-/** 武器の技だけ同じ段階のものに差し替える。祈りや呪い、空き欄はそのまま残す。 */
-export function switchWeapon(g: Game): void {
-  const fam = g.family();
-  const available = SKILL_IDS.filter(id => SKILLS[id].fam === fam && knows(g, id) && !g.skillBar.some(q => q?.id === id));
+const armed = (q: SkillSlot | null) => !!q && SKILLS[q.id].fam in WEAPONS;
+
+/** 持ち替える前に袋からも確かめられる。今の力は位置を動かさず、前に使った武器の技を先に戻す。 */
+export function skillsWith(g: Game, fam: Family): (SkillSlot | null)[] {
+  if (fam === g.family()) return g.skillBar.slice();
+  return changedArts(g, fam);
+}
+
+function changedArts(g: Game, fam: Family): (SkillSlot | null)[] {
+  const saved = g.weaponArts[fam];
+  const bar = g.skillBar.map((q, i) => {
+    if (q && !armed(q)) return q;
+    // 教わった技を外した時に空いた欄にも、元の武器を持てば技が戻る。
+    return saved?.[i] ?? null;
+  });
+  // 初めての武器、または力から武器の技に替えた欄。後の欄に戻す技を先に取らない。
+  const available = SKILL_IDS.filter(id => SKILLS[id].fam === fam && knows(g, id) && !bar.some(q => q?.id === id));
   for (const [i, q] of g.skillBar.entries()) {
-    if (!q || !(SKILLS[q.id].fam in WEAPONS) || SKILLS[q.id].fam === fam) continue;
+    if (!q || bar[i] || saved?.[i] === null) continue;
     const at = available.findIndex(id => learnAt(id) === learnAt(q.id));
     const id = available.splice(Math.max(0, at), 1)[0];
-    g.skillBar[i] = id ? { id } : null;
+    if (id) bar[i] = { id };
   }
+  return bar;
+}
+
+export function switchWeapon(g: Game, old: Family): void {
+  const fam = g.family();
+  // 空けていた欄と、まだ開いていなかった欄を区別する。後から開いた欄には新しい技を入れられる。
+  const layout: Record<number, SkillSlot | null> = {};
+  for (let i = 0; i < skillSlots(g.level); i++) {
+    const q = g.skillBar[i];
+    if (!q || SKILLS[q.id].fam === old) layout[i] = q;
+  }
+  g.weaponArts[old] = layout;
+  g.skillBar = changedArts(g, fam);
   drop(g);
   const h = g.hero;
   h.combo = h.comboT = 0;

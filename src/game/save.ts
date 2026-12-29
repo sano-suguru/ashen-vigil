@@ -4,7 +4,7 @@ import type { Structure } from './types';
 import { Survey } from './survey';
 import { addStruct } from './base';
 
-const KEEP = ['time', 'day', 'hard', 'depth', 'flags', 'cleared', 'named', 'level', 'xp', 'points', 'gear', 'items', 'wish', 'tracks', 'skillBar', 'talents', 'rites', 'taints', 'bag', 'store', 'lost', 'lastFall', 'plan', 'recentHordes', 'lastDefense', 'itemSeq', 'tally', 'tick'] as const;
+const KEEP = ['time', 'day', 'hard', 'depth', 'flags', 'cleared', 'named', 'level', 'xp', 'points', 'gear', 'items', 'wish', 'tracks', 'skillBar', 'weaponArts', 'talents', 'rites', 'taints', 'bag', 'store', 'lost', 'lastFall', 'plan', 'recentHordes', 'lastDefense', 'itemSeq', 'tally', 'tick'] as const;
 export interface SaveData { v: number; seed: number; origin: string; rng: number; zone: string; maps: Record<string, string>; found: string[]; structs: Pick<Structure, 'kind' | 'x' | 'y' | 'rot' | 'level' | 'hp' | 'max'>[]; s: Record<string, unknown> }
 
 /** 大群と主の戦いの間は残さない（途中の状態は書けないので、直前の記録を保つ）。 */

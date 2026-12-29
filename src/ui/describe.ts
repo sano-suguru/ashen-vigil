@@ -11,7 +11,7 @@ import { UNIQUES } from '../game/uniques';
 import { VIRTUES } from '../game/properties';
 import { TAINTS } from '../game/taints';
 import { SKILLS } from '../game/skills';
-import { knows, learnAt } from '../game/learn';
+import { knows, learnAt, skillsWith } from '../game/learn';
 import { statsFor } from '../game/hero';
 import { armorCut } from '../game/scale';
 import { handling } from '../game/handling';
@@ -57,7 +57,7 @@ function protection(g: Game, it: Item, vs?: Item | null): HTMLElement | null {
     a !== b ? el('span', '', '同レベルの敵の直撃に対する軽減率') : null);
 }
 
-export function itemCard(it: Item, vs?: Item | null, g?: Game, copies = false): HTMLElement {
+export function itemCard(it: Item, vs?: Item | null, g?: Game, { copies = false, keys }: { copies?: boolean; keys?: string[] } = {}): HTMLElement {
   const u = it.unique ? UNIQUES[it.unique] : null, b = BASES[it.base];
   const out = el('div', `card rank${it.rank}`, el('div', 'head', el('span', `cell rank${it.rank}`, img(itemArt(it), 'art')), el('div', '', el('div', 'nm', itemLabel(it)), el('div', 'sub', `${RANK_NAMES[it.rank]}・${b.fam ? FAMILY_NAMES[b.fam] : SLOTS.find((s) => s.kind === it.kind)!.name}・レベル ${it.level}`))));
   // 同型の二品では、どちらも装備していない時に今着ている品が差を打ち消さないようにする。
@@ -74,10 +74,17 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game, copies = false): 
     const change = protection(g, it, vs);
     if (change) out.append(change);
   }
+  const changing = g && !copies && b.fam && b.fam !== g.family() ? skillsWith(g, b.fam) : null;
   if (b.fam && !copies) {
     const type = basicType(it), native = WEAPONS[b.fam].type;
     out.append(el('div', 'facts', el('span', '', '通常攻撃　' + WOUND_NAMES[type]),
       type === native ? null : el('span', 'small', WOUND_NAMES[native] + 'の補正も有効'), g ? matchup(g, type) : null));
+  }
+  if (changing) {
+    const arts = changing.flatMap((q, i) => q && SKILLS[q.id].fam === b.fam
+      ? [el('span', '', keys && el('span', 'kbd', keys[i]), SKILLS[q.id].name)] : []);
+    out.append(arts.length ? el('div', 'small hand-arts', '持ち替え後', ...arts)
+      : el('div', 'small', '武器の技は、持ち替えた後に技の欄で選べる。'));
   }
   if (b.fam && !u) {
     const hint = handling(b.fam, it).hint;
@@ -90,7 +97,7 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game, copies = false): 
     out.append(el('div', 'uniq', u.text));
     if (g && u.skill) {
       const s = SKILLS[u.skill], hand = it.kind === 'weapon' ? familyOf(it) : g.family();
-      const on = g.skillBar.some(q => q?.id === u.skill);
+      const on = (changing ?? g.skillBar).some(q => q?.id === u.skill);
       const need = s.fam in WEAPONS && s.fam !== hand;
       if (!knows(g, s.id) || need || !on) {
         const how = !knows(g, s.id) ? `レベル ${learnAt(s.id)} で覚える` : need ? `${FAMILY_NAMES[s.fam]}を持つと使える` : '技の欄で選ぶと使える';

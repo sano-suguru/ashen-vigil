@@ -18,3 +18,4 @@ export function saveSettings(s: Settings): void { try { localStorage.setItem(KEY
 export const resetKeys = (s: Settings): void => { s.keys = fresh().keys; };
 const NAMES: Record<string, string> = { Space: 'Space', ShiftLeft: '左Shift', ShiftRight: '右Shift', ControlLeft: '左Ctrl', ControlRight: '右Ctrl', AltLeft: '左Alt', Tab: 'Tab', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: 'Enter' };
 export const keyName = (c: string): string => NAMES[c] ?? c.replace(/^(Key|Digit)/, '').replace('Numpad', '#');
+export const skillKeys = (k: Settings['keys']) => ['右', keyName(k.s2), keyName(k.s3), keyName(k.s4), keyName(k.s5), keyName(k.s6)];

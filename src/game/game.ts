@@ -50,7 +50,7 @@ import { ORIGINS, type OriginId } from './origins';
 
 const hypot = hypot_;
 /** セーブの形が変わったら 1 上げる（開発中は、違う版のセーブを捨てる）。 */
-export const SAVE_VERSION = 208;
+export const SAVE_VERSION = 209;
 const BIN = 64, BW = Math.ceil(WORLD_W / BIN), BH = Math.ceil(WORLD_H / BIN);
 // 同じ組を二度押さないため、右・左下・下・右下だけをこの順に見る。
 const NEXT_BIN = [1,BW-1,BW,BW+1];
@@ -104,6 +104,8 @@ export class Game {
   gear: Partial<Record<SlotName, Item>> = {};
   items: Item[] = [];
   skillBar: (SkillSlot | null)[] = [null, null, null, null, null, null];
+  /** 直近に持っていた時の武器の技。火・祈り・穢れは持ち替えをまたいで共通。 */
+  weaponArts: Partial<Record<Family, Record<number, SkillSlot | null>>> = {};
   talents: Record<string, number> = {};
   /** 弔いで得た、消えない小さな力。 */
   rites: [StatKey, number][] = [];
@@ -1192,7 +1194,7 @@ export class Game {
       delete this.hero.buffs.emberTrail;
       this.relics.keeps.hook = this.relics.keeps.skep = null;
       this.relics.iron.mill = null;
-      if (familyOf(old) !== this.family()) switchWeapon(this);
+      if (familyOf(old) !== this.family()) switchWeapon(this, familyOf(old));
       else {
         // 振った後だけ別の弓に持ち替えても、二つの弓を混ぜた一射にはしない。
         this.hero.combo = this.hero.comboT = 0;

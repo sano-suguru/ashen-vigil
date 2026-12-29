@@ -135,7 +135,7 @@ export function compareCopies(g: Game, box: HTMLElement, sample: Item, stock: It
     const position = (it: Item) => wearing(it) ? '装備中' : '袋の品';
     reference.replaceChildren(
       el('div', 'acts', el('span', 'compared', '基準　' + position(base))),
-      ...cost(base), itemCard(a, null, g, true));
+      ...cost(base), itemCard(a, null, g, { copies: true }));
     const actions = el('div', 'acts', btn('基準にする', flip));
     if (bag.has(selected)) {
       actions.append(btn('袋で選ぶ', () => choose(selected), 'main'),
@@ -144,7 +144,7 @@ export function compareCopies(g: Game, box: HTMLElement, sample: Item, stock: It
           locked(selected); render(true);
         }, 'chip'));
     } else actions.append(el('span', 'compared', position(selected)));
-    choice.replaceChildren(actions, ...cost(selected), itemCard(b, a, g, true));
+    choice.replaceChildren(actions, ...cost(selected), itemCard(b, a, g, { copies: true }));
     list.scrollTop = top;
     list.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
     reference.scrollTop = shown === base ? refTop : 0;
