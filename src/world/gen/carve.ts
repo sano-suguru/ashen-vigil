@@ -21,6 +21,21 @@ export const TREES: Record<Biome, readonly number[]> = {
   [B_FARM]: [24, 25, 26, 32, 33, 5], [B_FOREST]: [3, 4, 3, 4, 33, 34, 5, 24], [B_SWAMP]: [5, 6, 34, 5, 6, 32], [B_ASH]: [7, 7, 6, 5, 7], [B_HIGH]: [3, 4, 4, 6], [B_BATTLE]: [5, 6, 32, 7],
 };
 
+// 崖の高さをならす五点。粗いマスと歩行マスの対応は地形を問わず同じ。
+// 左右（上下）で隣の何マス先を拾うかが異なるので、先にずらしてから切り捨てる。
+function samples(n: number, size: number, stride: number) {
+  const index = (at: number) => Math.floor(Math.max(4, Math.min(size - 4, at)) / CELL) * stride;
+  const values = new Int32Array(n * 3);
+  for (let k = 0; k < n; k++) {
+    const center = (k + 0.5) * TCELL;
+    values[k*3] = index(center);
+    values[k*3+1] = index(center+10);
+    values[k*3+2] = index(center-10);
+  }
+  return values;
+}
+const CLIFF_X = samples(TW, WORLD_W, 1), CLIFF_Y = samples(TH, WORLD_H, GRID_W);
+
 export class Carver {
   readonly open = new Uint8Array(GRID_W * GRID_H);
   /** 開けた所の縁からの距離（ワールドの単位。外が正、内が負）。measure の後に使う。 */
@@ -104,21 +119,23 @@ export class Carver {
   /** 崖で塞ぐ：開けた所の外を高くし、縁に岩肌の壁を立てる。 */
   cliffs(gap = 12): void {
     const z = this.z, t = z.terrain, L = 0.5;
-    const offsets = [[0, 0], [10, 0], [-10, 0], [0, 10], [0, -10]], edges = [[1, TCELL, 0], [TW, 0, TCELL]];
-    t.fill((x, y) => {
-      // 粗いマスの間は直線でつなぐので、まわりの sd をならしてから使う（縁が階段にならないように）。
-      let s = 0;
-      for (const [dx, dy] of offsets) s += this.at(Math.max(4, Math.min(WORLD_W - 4, x + dx)), Math.max(4, Math.min(WORLD_H - 4, y + dy)));
-      return L + Math.max(-120, Math.min(220, s / 5 - gap)) / 900;
-    });
+    const h = t.h, d = this.sd, xs = CLIFF_X, ys = CLIFF_Y;
+    for (let y = 0, i = 0; y < ys.length; y += 3) {
+      const row = ys[y], below = ys[y+1], above = ys[y+2];
+      for (let x = 0; x < xs.length; x += 3) {
+        const col = xs[x];
+        const s = d[col+row] + d[xs[x+1]+row] + d[xs[x+2]+row] + d[col+below] + d[col+above];
+        h[i++] = L + Math.max(-120, Math.min(220, s / 5 - gap)) / 900;
+      }
+    }
     t.cliffLevels = [L];
     for (let ty = 1; ty < TH - 2; ty++) for (let tx = 1; tx < TW - 2; tx++) {
-      const i = tx + ty * TW, a = t.h[i] - L;
-      for (const [d, ox, oy] of edges) {
-        const b = t.h[i + d] - L;
-        if (a < 0 === b < 0) continue;
-        const u = a / (a - b);
-        z.props.push({ kind: 'cliff', variant: 0, x: (tx + 0.5) * TCELL + ox * u, y: (ty + 0.5) * TCELL + oy * u, r: 0, rot: 0, level: 0 });
+      const i = tx + ty * TW, a = h[i] - L;
+      for (let side = 0; side < 2; side++) {
+        const b = h[i + (side ? TW : 1)] - L;
+        if ((a < 0) === (b < 0)) continue;
+        const shift = TCELL * (a / (a - b));
+        z.props.push({ kind: 'cliff', variant: 0, x: (tx + 0.5) * TCELL + (side ? 0 : shift), y: (ty + 0.5) * TCELL + (side ? shift : 0), r: 0, rot: 0, level: 0 });
       }
     }
     z.cliffs = new CliffMap(t, t.cliffLevels, z.props, WORLD_W);

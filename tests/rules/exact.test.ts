@@ -185,3 +185,30 @@ test('湖を掘った直後に陸だけの区画へ変えても、前の浅瀬�
   expect(w.near.every(d=>d===0x7fffffff)).toBe(true);
   expect(w.shoal.every(d=>d===0)).toBe(true);
 });
+
+test('崖をならす五点の高さと稜線は、四隅も含めて毎回座標から引いたものと同じ', () => {
+  const z = new Zone({ id:'test', seed:71, name:'崖', level:1 });
+  const c = new Carver(z, new Rng(z.seed));
+  c.room(40,70,97);
+  c.room(GRID_W*CELL-88,GRID_H*CELL-96,174);
+  c.box(1743,2100,2450,174,0.33);
+  c.measure();
+  const dx = [0,10,-10,0,0], dy = [0,0,0,10,-10], h = new Float32Array(TW*TH);
+  for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) {
+    let d = 0;
+    for (let i = 0; i < 5; i++) d += c.at((x+0.5)*TCELL+dx[i], (y+0.5)*TCELL+dy[i]);
+    h[y*TW+x] = 0.5 + Math.max(-120, Math.min(220, d/5-12)) / 900;
+  }
+  c.cliffs();
+  expect(z.terrain.h.findIndex((v,k) => v !== h[k])).toBe(-1);
+  const ridge = [];
+  for (let y = 1; y < TH-2; y++) for (let x = 1; x < TW-2; x++) {
+    const k = x+y*TW, a = h[k]-0.5;
+    for (const [step,sx,sy] of [[1,TCELL,0],[TW,0,TCELL]]) {
+      const b = h[k+step]-0.5;
+      if ((a<0) === (b<0)) continue;
+      ridge.push([(x+0.5)*TCELL + sx*(a/(a-b)), (y+0.5)*TCELL + sy*(a/(a-b))]);
+    }
+  }
+  expect(z.props.map(p => [p.x,p.y])).toEqual(ridge);
+});
