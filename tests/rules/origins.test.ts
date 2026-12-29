@@ -7,6 +7,8 @@ import { WEAPONS } from '../../src/game/weapons';
 import { familyOf, makeItem } from '../../src/game/gear';
 import { loot } from '../../src/game/death';
 import { skillReady } from '../../src/game/hero';
+import { deepen, useSpot } from '../../src/game/spots';
+import { loadGame, saveGame } from '../../src/game/save';
 import { foe, run } from '../helpers/game';
 
 test('生前の持ち物を見つける場所は人ごとに違い、書き置きの本文や手がかりは消えない', () => {
@@ -18,8 +20,8 @@ test('生前の持ち物を見つける場所は人ごとに違い、書き置�
       expect(NOTES[name], name).toBeDefined();
       for (const who of ORIGIN_IDS) {
         const full = readInscription(who, name, NOTES[name].text);
-        expect(full.startsWith(NOTES[name].text)).toBe(true);
-        expect(full.includes(addition)).toBe(who === id);
+        expect(full.text).toBe(NOTES[name].text);
+        expect(full.memory).toBe(who === id ? addition : undefined);
       }
     }
   }
@@ -68,4 +70,25 @@ test('遠巻きに倒した初めの良品も足元に届く。同時に落ち�
   expect(g.drops.some(d => d.item === other)).toBe(true);
   loot(g, q);
   expect(g.drops.some(d => d.first)).toBe(false);
+});
+
+test('最初の前哨をいつ開いても、聖堂の門に触れて初めて棺の中身が手記に残る', () => {
+  for (const [i, origin] of ORIGIN_IDS.entries()) {
+    const g = new Game({ seed: 7, origin });
+    g.enter('home');
+    if (i % 2) g.flags['post:field'] = 1;
+    if (i >= 4) g.flags['slain:firstkeeper'] = 1;
+    const gate = g.zone.spots.find(q => q.kind === 'gate')!;
+    expect(g.flags['home/coffin']).toBeFalsy();
+    useSpot(g, gate);
+    expect(g.asks.at(-1)).toMatchObject({ kind: 'travel', id: 'gate', data: 'coffin' });
+    const l = loadGame(JSON.parse(JSON.stringify(saveGame(g))))!;
+    expect(l.origin).toBe(origin);
+    expect(l.flags['home/coffin']).toBe(1);
+    if (i >= 4) deepen(l);
+    useSpot(l, l.zone.spots.find(q => q.kind === 'gate')!);
+    expect(l.asks.at(-1)?.kind).toBe('travel');
+    expect(l.asks.at(-1)?.data).toBeUndefined();
+    expect(l.flags['home/coffin']).toBe(1);
+  }
 });

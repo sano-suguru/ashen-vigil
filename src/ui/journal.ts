@@ -8,6 +8,8 @@ import { NOTES, noteText } from '../game/story';
 import { ORIGINS, readInscription } from '../game/origins';
 import { beside, TRACES, traceOf, traced } from '../game/heirlooms';
 import { el, btn, img } from './dom';
+import { memory } from './memories';
+import { discovery } from './recognition';
 import { keeps, type Lead } from '../game/keeps';
 import { uniqueArt, baseIcon, keepIcon } from './icons';
 
@@ -20,9 +22,16 @@ export const owner = (id: string): string => {
 };
 
 /** 引用した文字と、読み手の目に入った物を同じ書き手の言葉に見せない。 */
+function lines(g: Game, key: string): HTMLElement[] {
+  const page = readInscription(g.origin, key, noteText(g.seed, key));
+  const paragraphs = [el('p', 'pre', page.text)];
+  if (page.memory) paragraphs.push(el('p', 'memory recognition', img(discovery(key), 'fragment'), page.memory));
+  return paragraphs;
+}
+
 export function inscription(g: Game, key: string): HTMLElement {
   const n = NOTES[key], t = beside[key];
-  const paper = el('div', 'parch', el('h3', '', n.title), el('p', 'pre', readInscription(g.origin, key, noteText(g.seed, key))));
+  const paper = el('div', 'parch', el('h3', '', n.title), ...lines(g, key));
   if (t) paper.append(el('p', 'trace', t.line));
   const doc = el('div', '', paper);
   if (t) doc.append(el('div', 'relic finding', seal(t.id), el('div', 'nm',
@@ -45,7 +54,9 @@ function finding(q: Lead) {
 export function journal(g: Game, box: HTMLElement): void {
   const left = el('div', 'scroll parch'), right = el('div', 'index'), list = el('div', 'scroll');
   box.append(left, right);
-  left.append(el('h3', '', ORIGINS[g.origin].name), el('p', 'pre', ORIGINS[g.origin].past));
+  const who = ORIGINS[g.origin];
+  left.append(el('h3', '', who.name), el('p', 'memory', img(memory(g.origin), 'fragment'), who.past));
+  if (g.flags['home/coffin']) left.append(el('p', 'memory coffin', img(memory(g.origin, true), 'fragment'), who.coffin));
   const read = Object.keys(g.flags).filter(k => k.startsWith('read:') && g.flags[k]).reverse().map(k => k.slice(5)).filter(n => NOTES[n]);
   if (!read.length) left.append(el('p', '', '拾った書き置きは、後でここから読み返せる。'));
   const entries = new Map<string, HTMLElement>(), bySite = new Map<string, string[]>();
@@ -60,7 +71,7 @@ export function journal(g: Game, box: HTMLElement): void {
     entries.set(n, title);
     if (!bySite.has(site)) bySite.set(site, []);
     bySite.get(site)!.push(n);
-    left.append(title, el('p', 'pre', readInscription(g.origin, n, noteText(g.seed, n))));
+    left.append(title, ...lines(g, n));
     if (t) {
       left.append(el('p', 'trace', t.line), el('p', 'small', `${owner(t.id)}　${UNIQUES[t.id].name}`));
     }
@@ -89,18 +100,22 @@ export function journal(g: Game, box: HTMLElement): void {
     function filter(id: string, name: string) {
       filters.append(btn(name, () => contents(id), land === id ? 'sel' : ''));
     }
-    if (regions.length > 1) {
+    const personal = read.some(key => who.traces[key]);
+    if (regions.length > 1 || personal) {
       filter('', 'すべて');
-      for (const r of regions) filter(r.id, r.name.split('と')[0]);
+      if (regions.length > 1) for (const r of regions) filter(r.id, r.name.split('と')[0]);
+      if (personal) filter('past', '生前');
     }
     list.replaceChildren();
     list.scrollTop = 0;
     if (!places.length) list.append(el('p', 'small', '土地で読んだものを場所ごとに記す。'));
     for (const site of places) {
       const p = WORLD[site];
-      if (land && regionOf(site) !== land) continue;
+      if (land && land !== 'past' && regionOf(site) !== land) continue;
+      const chapters = bySite.get(site)!.filter(key => land !== 'past' || who.traces[key]);
+      if (!chapters.length) continue;
       list.append(el('h3', '', p.name, site === g.zone.id ? el('span', 'small', '　現在地') : null));
-      for (const key of bySite.get(site)!) {
+      for (const key of chapters) {
         const t = beside[key];
         const b = btn([NOTES[key].title, t && el('span', 'rank3 small', UNIQUES[t.id].name)], () => {
           list.querySelector('.reading')?.classList.remove('reading');

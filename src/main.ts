@@ -24,7 +24,8 @@ import { installPixelArt, uiScale } from './ui/pixelart';
 import { skillFamilies } from './ui/icons';
 import { SKILLS } from './game/skills';
 import { makeLogo } from './ui/logo';
-import { btn, el } from './ui/dom';
+import { btn, el, img } from './ui/dom';
+import { memory } from './ui/memories';
 import { Ui } from './ui/ui';
 import { portrait } from './ui/portrait';
 import { loadSettings } from './settings';
@@ -162,16 +163,20 @@ function originScreen(at: number): void {
       el('div', 'cand', ...ORIGIN_IDS.map((id, i) => {
         const o = ORIGINS[id];
         const option = btn([portraits[i], el('span', 'nm', o.name, el('span', 'small gold', o.arms), el('span', 'small', o.desc))],
-          () => { pick = id; ui.refresh(); }, id === pick ? 'sel' : '');
+          () => {
+            if (pick !== id) { pick = id; ui.refresh(); audio.play('ui_select', { volume: 0.45 }); }
+            else option.blur();
+          }, id === pick ? 'sel' : '');
         option.setAttribute('aria-pressed', String(id === pick));
         return option;
       })),
-      el('div', 'past', el('div', 'tx', ORIGINS[pick].past),
-        el('div', 'small gold', '最初の技　' + ORIGINS[pick].skills.map(k => SKILLS[k].name).join(' ・ ')),
-        el('div', 'small', 'どの出自でも、武器と技は後から自由に替えられる。')),
-      btn(el('span', 'nm', `難しさ：${HARDNESS[hard].name}`, el('span', 'small', `${HARDNESS[hard].desc}遊んでいる間も変えられる。`)), () => { hard = (hard + 1) % HARDNESS.length; ui.refresh(); }),
+      el('div', 'past memory', img(memory(pick), 'fragment'),
+        el('div', '', el('div', 'tx', ORIGINS[pick].past),
+          el('div', 'small gold', '最初の技　' + ORIGINS[pick].skills.map(k => SKILLS[k].name).join(' ・ ')),
+          el('div', 'small', 'どの出自でも、武器と技は後から自由に替えられる。'))),
+      btn(el('span', 'nm', `難しさ：${HARDNESS[hard].name}`, el('span', 'small', `${HARDNESS[hard].desc}遊んでいる間も変えられる。`)), () => { hard = (hard + 1) % HARDNESS.length; ui.refresh(); b.querySelector<HTMLElement>('.difficulty')?.focus(); }, 'difficulty'),
       btn('起き上がる', () => { ui.closePanel(true); const g = new Game({ seed: +(query.get('seed') ?? 0) || (Math.random() * 2 ** 31) >>> 0, origin: pick, hard }); g.enter('home'); begin(g, at); play('fall'); }, 'main'),
-      btn('戻る', () => titleScreen()));
+      btn('戻る', () => titleScreen(), 'return'));
   }, { stay: true });
 }
 

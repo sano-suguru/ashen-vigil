@@ -75,7 +75,6 @@ export const ORIGINS: Record<OriginId, Origin> = {
   },
 };
 export const ORIGIN_IDS = Object.keys(ORIGINS) as OriginId[];
-export function readInscription(who: OriginId, note: string, text: string): string {
-  const trace = ORIGINS[who].traces[note];
-  return trace ? text + '\n\n' + trace : text;
+export function readInscription(who: OriginId, note: string, text: string): { text: string; memory?: string } {
+  return { text, memory: ORIGINS[who].traces[note] };
 }

@@ -64,7 +64,14 @@ export function useSpot(g: Game, s: Spot): void {
     case 'note': g.flags[`read:${s.data}`] = 1; if (NOTES[s.data!]) g.ask({ kind: 'note', id: s.data! }); return;
     case 'npc': g.ask({ kind: 'talk', id: s.data! }); return;
     case 'rest': if (g.horde) { if (g.horde.lull > 1) g.horde.lull = 1; return; } g.ask({ kind: 'rest', id: 'lamp' }); return;
-    case 'gate': if (g.horde || g.boss) { g.note(g.horde ? '大群の間は、ここを離れられない' : '主が道を塞いでいる', 'warn'); return; } g.ask({ kind: 'travel', id: 'gate' }); return;
+    case 'gate': {
+      if (g.horde || g.boss) { g.note(g.horde ? '大群の間は、ここを離れられない' : '主が道を塞いでいる', 'warn'); return; }
+      // 東へ直行した人も、前哨から帰った後に初めて棺の中を見られる。
+      const first = !g.flags['home/coffin'];
+      g.flags['home/coffin'] = 1;
+      g.ask({ kind: 'travel', id: 'gate', data: first ? 'coffin' : undefined });
+      return;
+    }
     case 'remains': g.ask({ kind: 'remains', id: s.data! }); return;
     case 'post':
       if (g.flags[`post:${s.data}`] === 1) { if (!g.boss) g.ask({ kind: 'travel', id: 'post' }); return; }

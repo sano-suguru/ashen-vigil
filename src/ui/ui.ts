@@ -53,6 +53,7 @@ import { BOSSES } from '../game/deep-bosses';
 import { btn, cls, el, img, onChoice, text, width } from './dom';
 import { baseIcon, itemArt, itemArtSmall, miscIcon, skillIcon } from './icons';
 import { portrait } from './portrait';
+import { memory } from './memories';
 import { drainLevel, hasDrain } from '../game/draining';
 import { Afflictions } from './afflictions';
 import { Vessel } from './vessel';
@@ -103,6 +104,30 @@ function talentBonus(t: Talent, n: number): HTMLElement {
     add(label, v, key === 'spirit' ? '' : '%');
   }
   return rows;
+}
+
+/** 画面幅で六人の並びは変わる。選択を替えるとボタン自体も入れ替わる。 */
+function pickOrigin(panel: HTMLElement, code: string): boolean {
+  if (code === 'Escape') { panel.querySelector<HTMLButtonElement>('button.return')?.click(); return true; }
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab'].includes(code)) return false;
+  const faces = [...panel.querySelectorAll<HTMLButtonElement>('.cand button')];
+  const actions = [...panel.querySelectorAll<HTMLButtonElement>('.body > button')];
+  const last = actions.findIndex(b => b === document.activeElement);
+  const n = faces.findIndex(b => b.classList.contains('sel'));
+  if (n < 0 || !actions.length) return false;
+  const row = faces.filter(b => b.offsetTop === faces[0].offsetTop).length;
+  if (code === 'Tab' || (last >= 0 && code === 'ArrowDown')) {
+    (actions[last + 1] ?? faces[n]).focus();
+  } else if (last >= 0 && code === 'ArrowUp') {
+    (actions[last - 1] ?? faces[n]).focus();
+  } else if (code === 'ArrowDown' && n + row >= faces.length) {
+    actions[0].focus();
+  } else {
+    const step = code === 'ArrowLeft' ? -1 : code === 'ArrowRight' ? 1 : code === 'ArrowUp' ? -row : row;
+    faces[(n + step + faces.length) % faces.length].click();
+    panel.querySelector<HTMLElement>('.cand .sel')?.scrollIntoView({ block: 'nearest' });
+  }
+  return true;
 }
 
 export class Ui {
@@ -378,6 +403,7 @@ export class Ui {
   key(code: string): boolean {
     const g = this.g, k = this.host.settings.keys;
     if (this.waitKey) { if (code !== 'Escape') { for (const a of ACTIONS) if (k[a.id] === code) k[a.id] = k[this.waitKey]; k[this.waitKey] = code; saveSettings(this.host.settings); } this.waitKey = null; this.redraw?.(); return true; }
+    if (!g && this.panel?.classList.contains('origin') && pickOrigin(this.panel, code)) return true;
     // 開いている画面のボタンはここで押し、キーを遊びの側へ渡さない（閉じた同じ押しで回避が出ないように）。
     if (this.panel && code === k.use && document.activeElement?.matches('select, input')) return true;
     if (this.panel && (code === k.use || code === 'Enter' || code === 'Space')) { const e = document.activeElement; (e instanceof HTMLButtonElement && this.panel.contains(e) ? e : this.panel.querySelector<HTMLButtonElement>('button.main:not(.off)'))?.click(); return true; }
@@ -430,9 +456,9 @@ export class Ui {
     switch (a.kind) {
       case 'talk': { const t = talk(g, a.id); if (t.choose) this.choice(t); else this.speak(t.name, t.lines); return; }
       case 'trade': this.trade(a.id); return;
-      case 'note': if (NOTES[a.id]) this.show('sheet', '', b => b.append(inscription(g, a.id))); return;
+      case 'note': if (NOTES[a.id]) this.show('sheet letter', '', b => b.append(inscription(g, a.id))); return;
       case 'rest': this.rest(); return;
-      case 'travel': this.travel(); return;
+      case 'travel': this.travel(a.data === 'coffin'); return;
       case 'remains': this.remains(a); return;
       case 'smith': this.smith(); return;
       case 'herbs': this.herbs(+a.id); return;
@@ -1085,10 +1111,11 @@ export class Ui {
       const c = repairCost(g); if (Object.keys(c).length) body.append(btn([el('span', 'nm', afford(g.store, c) ? '置いた物をすべて直す' : '資材の足りる分だけ直す'), costRow(c, g.store)], () => { repairAll(g); this.again(); }));
     });
   }
-  private travel(): void {
+  private travel(first = false): void {
     this.show('small', this.g!.depth ? `門　深い夜 ${this.g!.depth}` : '門', (body) => {
       const g = this.g!, to = posts(g).filter((p) => p !== g.zone.id);
-      if (!to.length && g.zone.id === 'home' && !g.flags['slain:firstkeeper']) body.append(el('p', 'pre', ORIGINS[g.origin].coffin));
+      if (g.zone.id === 'home' && (first || (!to.length && !g.flags['slain:firstkeeper'])))
+        body.append(el('div', 'memory first', img(memory(g.origin, true), 'fragment'), el('p', 'pre', ORIGINS[g.origin].coffin)));
       if (g.flags['slain:firstkeeper'] && g.zone.id === 'home') body.append(btn('棺を覗く', () => this.ending(), 'main'));
       if (g.zone.id !== 'home') body.append(btn('聖堂の門へ', () => { this.closePanel(); g.enter('home'); }, 'main'));
       // 前哨が増えても見渡せるように、探す細工に手掛かりがある場所だけもう一段添える。
