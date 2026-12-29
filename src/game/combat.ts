@@ -180,7 +180,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (h.facility === 'ballista' && h.pin && f.r < 16 && f.rank < 3 && canImpact(f, true)) {
     f.cds.impact = 0.47;
     f.wallHit = { pin: true, dmg: h.dmg * 0.54, station: h.station };
-    f.cds.driven = 0.5;
+    f.driven = 0.5;
   }
   if (h.burn) { const d = h.burn * (1 + st.burn / 100); if (f.burnT <= 0 || d >= f.burn) f.burn = d; f.burnT = Math.max(f.burnT, 4); if (f.oil > 0) { f.oil = 0; g.ignite(f); } }
   if (h.bleed) { f.bleed = Math.min(f.bleed + h.bleed * (1 + st.bleed / 100), Math.max(f.bleed, h.bleed * 5)); f.bleedT = 5; }

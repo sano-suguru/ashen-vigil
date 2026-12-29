@@ -74,7 +74,7 @@ test('月の獣は灯のそばの生者に向かう。遠くへ逃げると追�
   expect(wolf.tgt === g.hero).toBe(true);
   expect(foot.tgt === g.horde).toBe(true);
   g.hero.y += 310;
-  wolf.think = 0; wolf.state = 'chase'; wolf.cds.any = 1;
+  wolf.think = 0; wolf.state = 'chase'; wolf.delays.recover = 1;
   run(g, 1);
   expect(wolf.tgt === g.horde).toBe(true);
 });

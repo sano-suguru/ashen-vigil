@@ -127,10 +127,10 @@ test('水場の向こうで同時に立ち止まる七人。順番に角を探�
   const bank = h.x + 64, group = [...g.foes], seen = new Set<number>(), reached = new Set<number>();
   let peak = 0, water = 0;
   for (let i = 0; i < 510 && reached.size < group.length; i++) {
-    const waiting = group.filter(f => !(f.cds.reroute > 0));
+    const waiting = group.filter(f => !(f.reroute > 0));
     h.hp = g.stats.hp;
     run(g, 1);
-    const replanned = waiting.filter(f => f.cds.reroute > 0);
+    const replanned = waiting.filter(f => f.reroute > 0);
     peak = Math.max(peak, replanned.length);
     for (const f of replanned) seen.add(f.id);
     for (const f of group) {

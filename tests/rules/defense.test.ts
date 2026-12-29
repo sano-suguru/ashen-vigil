@@ -476,7 +476,7 @@ test('飛ぶ斬撃を遠くへ当てて弩に狙わせられる。手前と奥�
     run(g, 85, i => ({ attack: i === 0 }));
     if (s) expect(s.hp).toBeLessThan(s.max);
     expect(f.hp).toBeLessThan(f.max);
-    expect(f.cds.spotted).toBeGreaterThan(0);
+    expect(f.spotted).toBeGreaterThan(0);
     expect(hd.fire).toBe(10);
   }
 });

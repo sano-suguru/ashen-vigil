@@ -99,7 +99,7 @@ test('灯に通った矢の足取りは射手が押されても射った位置�
   g.zone.marks.set('lamp', { x, y });
   g.plan = plan; const h = g.horde = startHorde(g, plan);
   const f = foe(g, 'archer', 352);
-  f.horde = true; f.dmgK = 1; f.state = 'chase'; f.cds.any = 60;
+  f.horde = true; f.dmgK = 1; f.state = 'chase'; f.delays.recover = 60;
   h.approaches.watch([f]);
   f.x -= 32;
   for (let i = 0; i < 65; i++) h.approaches.watch([f]);

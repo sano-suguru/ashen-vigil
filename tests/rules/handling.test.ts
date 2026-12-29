@@ -157,7 +157,7 @@ test('槍の二段目は、横払い、集める突き、後退しながらの�
 
 test('槌の先は盾を越えて手前だけに当たり、鉄球とフランジメイスは押し出す向きが変わる', () => {
   const g=start('mace',1), near = dummy(g,35), far = dummy(g,67);
-  near.guard=1; near.state='chase'; near.cds.any=9; near.heading=Math.PI;
+  near.guard=1; near.state='chase'; near.delays.recover=9; near.heading=Math.PI;
   fire(g);
   expect(near.hp).toBeLessThan(near.max); expect(far.hp).toBe(far.max);
   const q=start('mace',2), a=dummy(q,30,-12), b=dummy(q,58,15); fire(q);

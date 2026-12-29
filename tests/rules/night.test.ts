@@ -277,7 +277,7 @@ test('焼き場では生きた鴉だけが火を運べる。二列の予兆が�
     const {g,f,s,h}=night('birdwife',188);
     expect(s.rule?.when?.(g,f)).toBe(false);
     const near=foe(g,'crow',91),far=foe(g,'crow',117);
-    for(const q of [near,far]){q.speed=0;q.cds.any=8;s.escorts.push(q);}
+    for(const q of [near,far]){q.speed=0;q.delays.recover=8;s.escorts.push(q);}
     run(g,79);
     const lines=g.tells.filter(t=>t.foe===f.id);
     expect(lines.length).toBe(2);
@@ -322,7 +322,7 @@ test('門前の列に赤い札が行き渡ると一人増える。途中を切�
     h.ghost=10;
     if(action!=='empty')for(let i=0;i<7;i++){
       const q=foe(g,'zombie',84);
-      q.speed=0;q.cds.any=10;
+      q.speed=0;q.delays.recover=10;
       s.escorts.push(q);
     }
     s.rule=errandRule(g,s);

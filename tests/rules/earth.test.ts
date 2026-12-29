@@ -26,12 +26,12 @@ test('首切り役人は先に崩した列だけ後ろへ抜く。巻き込ん�
     const g = heirloom('great', 'headsman');
     for (const dx of [28, 39, 55]) {
       const f = foe(g, 'zombie', dx, 0, { hp: target.hp });
-      f.speed = 0; f.cds.any = 99;
+      f.speed = 0; f.delays.recover = 99;
       if (open) { f.state = 'stagger'; f.stateT = 3; }
     }
     const rear = foe(g, 'armor', 155, 1, target), off = foe(g, 'armor', 164, -84, target);
     const back = foe(g, 'zombie', -33, 0, { hp: target.hp });
-    back.cds.any = 99;
+    back.delays.recover = 99;
     run(g, 44, cast);
     expect(back.hp).toBeLessThan(back.max);
     expect(rear.hp === rear.max).toBe(!open);
@@ -114,7 +114,7 @@ test('援軍なき角笛で前を横切る二人。盾を失うのは両翼か�
   for (const blocked of ['none', 'left', 'front']) for (const reverse of [1, -1]) {
     const g = heirloom('great', 'hoarse'), { x, y } = g.hero;
     const f = foe(g, 'deadknight', 85 * reverse, 0, target), behind = foe(g, 'zombie', -67 * reverse, 0, target);
-    f.state = 'chase'; f.guard = 0.8; f.cds.any = 20; f.heading = reverse === 1 ? Math.PI : 0;
+    f.state = 'chase'; f.guard = 0.8; f.delays.recover = 20; f.heading = reverse === 1 ? Math.PI : 0;
     for (let i = -240; i <= 240; i += 4) {
       if (blocked === 'left') g.zone.nav[g.zone.cellOf(x + i, y - 35)] = SOLID;
       if (blocked === 'front') g.zone.nav[g.zone.cellOf(x + 56 * reverse, y + i)] = WALLED;

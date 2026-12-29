@@ -184,6 +184,7 @@ test('主の間から一歩出ただけでは主は癒えず、離れ続ける�
     for (let k = 0; k < n; k++) {
       f.cds = Object.fromEntries(Object.keys(f.cds).map((c) => [c, 9]));
       for (const m of f.delays.used) m.left = 9;
+      if (f.delays.recover) f.delays.recover = 9;
       g.hero.x = q.x; g.hero.y = q.y; g.hero.hp = g.stats.hp;
       g.update(act({}, g));
     }

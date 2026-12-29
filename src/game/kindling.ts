@@ -47,7 +47,7 @@ export function rekindle(g: Game, f: Foe, hit: Hit) {
   const q = g.horde;
   if (!q || !f.horde || q.lull > 0 || g.hero.dead > 0 || hit.quiet || hit.hazard) return;
   if (!hit.supply && (hit.far || !(hit.basic || hit.skill))) return;
-  if (!hit.far) f.cds.spotted = 2.6;
+  if (!hit.far) f.spotted = 2.6;
   if (hit.supply) {
     if (hit.supply.spent) return;
     hit.supply.spent = true;

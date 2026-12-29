@@ -23,6 +23,7 @@ const sight = (f: Foe) => f.boss ? 230 : GIANTS[f.kind] ? 274 : 215;
 // 攻撃に使う技は一体あたり数種類。使ったものだけを記録し、同じ技の欄を再利用する。
 // 待ちが明けた後も、主の「初めの一度」の判定に使う。打撃で動きが止まっている間は進めない。
 export class MoveDelays {
+  recover = 0;
   readonly used: { id: string; left: number }[] = [];
 
   get(id: string): number | undefined {
@@ -36,6 +37,7 @@ export class MoveDelays {
   }
 
   tick(dt: number): void {
+    if (this.recover > 0) this.recover -= dt;
     const a = this.used;
     for (let i = 0; i < a.length; i++) if (a[i].left > 0) a[i].left -= dt;
   }
@@ -58,7 +60,7 @@ export function makeFoe(g: Game, kind: string, x: number, y: number, level: numb
     speed: def.speed * rng.range(0.92, 1.08) * (traits.includes('swift') ? 1.35 : 1), burn: 0, burnT: 0, bleed: 0, bleedT: 0, rot: 0, rotT: 0, oil: 0, slow: 0, root: 0, mark: 0, guard: 0,
     pack: 0, homeX: x, homeY: y, k: 0, z: def.ai === 'fly' && kind === 'crow' ? 26 : 0, hidden: false, dmgK: foeDmg(level) * [1, 1.2, 1.4, 0.8][rank], moveDir: 0, scale: (def.scale ?? 1) * big, tint: rng.int(0, 5), immune: 0, leash: 700, away: 0, tgt: null,
     // 経路を引くたびに敵ごとのプロパティを増減させると、周囲の敵を探す処理まで重くなる。
-    detour: undefined, checkTurn: false,
+    detour: undefined, checkTurn: false, reroute: 0, spotted: 0, inSight: 0, driven: 0,
   };
   f.poise = f.poiseMax;
   if (rank === 2) {
@@ -193,6 +195,12 @@ export function updateFoes(g: Game, dt: number): void {
     if ((f.state as string) === 'dead') continue;
     if (f.state !== 'act') f.poseT += dt;
     f.delays.tick(dt);
+    // 頻繁に付く短い印と道案内は個別の欄に置いて、効いている間だけ進める。
+    if (f.reroute > 0) f.reroute -= dt;
+    if (f.detour && f.detour.left > 0) f.detour.left -= dt;
+    if (f.spotted > 0) f.spotted -= dt;
+    if (f.inSight > 0) f.inSight -= dt;
+    if (f.driven > 0) f.driven -= dt;
     const clocks=f.cds;
     for (const k in clocks) {
       const t=clocks[k];
@@ -242,7 +250,7 @@ export function updateFoes(g: Game, dt: number): void {
       continue;
     }
     if (f.state === 'rise') { if ((f.stateT -= dt) <= 0) { f.state = 'chase'; f.immune = 0; f.pose = 'idle'; if (f.boss) awaken(g, f); } continue; }
-    if (f.state === 'stagger') { if ((f.stateT -= dt) <= 0) { f.state = 'chase'; f.pose = 'idle'; f.cds.any = 0.15; } continue; }
+    if (f.state === 'stagger') { if ((f.stateT -= dt) <= 0) { f.state = 'chase'; f.pose = 'idle'; f.delays.recover = 0.15; } continue; }
     if (f.poise < f.poiseMax) f.poise = Math.min(f.poiseMax, f.poise + f.poiseMax * 0.12 * dt);
     if (f.state === 'act') {
       const quick = (f.traits.includes('swift') ? 1.2 : 1) * (f.k > 0 && !f.boss ? 1.15 : 1) * (f.slow > 0 ? 0.75 : 1);
@@ -251,7 +259,7 @@ export function updateFoes(g: Game, dt: number): void {
       while (f.wait <= 0 && f.script && guard++ < 8) {
         const r = f.script.next();
         if ((f.state as string) !== 'act') break; // 技の途中で自分から崩れた（折った物の下敷きなど）。崩れた姿のまま残す
-        if (r.done) { g.stopScript(f); f.state = 'chase'; f.pose = 'idle'; f.think = 0; f.cds.any = def.rooted || f.boss ? Math.max(0.12, (f.boss ? 0.5 : 0.4) - f.phase * 0.12) : g.rng.range(0.15, 0.6); }
+        if (r.done) { g.stopScript(f); f.state = 'chase'; f.pose = 'idle'; f.think = 0; f.delays.recover = def.rooted || f.boss ? Math.max(0.12, (f.boss ? 0.5 : 0.4) - f.phase * 0.12) : g.rng.range(0.15, 0.6); }
         else {
           // 技が始まったコマで既に進んだ時間を、待ち時間と姿の両方に含める。
           // 打撃で時間が止まっても、武器をまだ振り上げたままにしない。
@@ -302,7 +310,7 @@ export function updateFoes(g: Game, dt: number): void {
       ? !zone.blocksShot(f.x,f.y) && zone.sees(f.x,f.y,t.x,t.y)
       : zone.sees(f.x, f.y, t.x, t.y));
     const far = def.ai === 'ranged' || def.ai === 'fly', free = f.rank === 3 || t !== h || (far ? ranged < RANGED_TOKENS : melee < MELEE_TOKENS);
-    if (sees && free && !(f.cds.any > 0)) {
+    if (sees && free && f.delays.recover <= 0) {
       const m = choose(g, f, gap);
       if (m) {
         f.delays.set(m.id, m.cd * g.rng.range(0.85, 1.2)); f.state = 'act'; f.script = m.run(g, f); f.wait = 0; f.heading = Math.atan2(dy, dx);
@@ -332,9 +340,9 @@ export function updateFoes(g: Game, dt: number): void {
     if (!giant && (caught || f.detour || f.checkTurn) && !flying && def.walls !== 'over' && (t === h || t === g.horde) && !(sees && gap < want)) {
       // 水の向こうに姿が見えたり、一マスの道が地図に載ったりしても、自分の幅で渡れるとは限らない。
       const flow = t === h ? g.heroFlow : g.hordeFlow, r = Math.min(f.r, 7);
-      const mayStart = !drewPath || !!f.boss, waiting = f.cds.reroute > 0;
+      const mayStart = !drewPath || !!f.boss, waiting = f.reroute > 0;
       a = aroundCorner(zone, f, a, t.x, t.y, (x, y) => zone.fits(x, y, r), flow, mayStart);
-      if (!waiting && f.cds.reroute > 0) drewPath = true;
+      if (!waiting && f.reroute > 0) drewPath = true;
       if (f.detour) flow.asked = true;
     }
     if (flying && sees && gap < want && t!==g.horde) a=peelAway(g,f,t,a);

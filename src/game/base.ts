@@ -173,10 +173,10 @@ function spikes(g: Game, b: Structure) {
   const base = trapPower(g, b.level);
   for (const f of list) {
     // 投げ込むと深く刺さる。鎖の端で跳ねても連続では刺さらない。
-    const driven = f.cds.driven > 0;
+    const driven = f.driven > 0;
     if (driven && f.horde) aid(g, station(b));
     const catchable = net && !(f.cds.untied > 0) && f.rank < 3 && f.r <= 14;
-    f.cds.driven = 0; f.cds.puncture = 0.8;
+    f.driven = 0; f.cds.puncture = 0.8;
     if (catchable) {
       b.echo = 0.25; f.cds.untied = 4.7; f.vx = f.vy = 0;
       g.fx({ k: 'ensnare', x: f.x, y: f.y, r: 18, id: f.id });
@@ -230,14 +230,14 @@ function sight(g: Game, b: Structure, high: boolean) {
   let best: Foe | undefined, score = -1e9;
   for (const f of list) {
     const x = f.x - b.x, y = f.y - b.y, r = hypot(x, y) || 1;
-    let v = -r / 227 - (f.cds.inSight > 0 ? 1.9 : 0);
+    let v = -r / 227 - (f.inSight > 0 ? 1.9 : 0);
     if (high) {
       // 弓は先に駆け込む敵と鳥。鈍った相手は他の射手に任せる。
       v += (airborne(f) ? 4 : 0) + f.speed / 42 - (f.slow > 0 ? 1.8 : 0);
     } else {
       // 太矢は盾と列。実際にその射線で当たる相手を三体まで数える。
       v += (f.r > 18 ? 3.8 : 0) + (f.guard > 0 ? 2.4 : 0) + (f.rank === 3 ? 2 : f.rank * 0.44);
-      if (f.cds.spotted > 0 && fitted(g, 'ballista')) v += 3.1;
+      if (f.spotted > 0 && fitted(g, 'ballista')) v += 3.1;
       if (v + 3 * 1.32 <= score) continue;
       let n = 0;
       for (const q of list) {
@@ -253,7 +253,7 @@ function sight(g: Game, b: Structure, high: boolean) {
   if (!best) return;
   const d = Math.atan2(best.y - b.y, best.x - b.x);
   b.aim = { id: best.id, dir: d, t: high ? 0.22 : 0.49 };
-  best.cds.inSight = high ? 0.37 : 0.86;
+  best.inSight = high ? 0.37 : 0.86;
   b.cd = 0;
 }
 
@@ -272,7 +272,7 @@ function shoot(g: Game, b: Structure, dt: number, high: boolean) {
   if (high && !f || !spend(g, b)) return;
   b.cd = high ? 0.99 : 1.96;
   const speed = high ? 519 : 683, power = trapPower(g, b.level);
-  const braced = !high && fitted(g, 'ballista') && !!f && f.cds.spotted > 0;
+  const braced = !high && fitted(g, 'ballista') && !!f && f.spotted > 0;
   const hit = high ? fixture(b, { dmg: power * 0.71, type: 'pierce', slow: 1.2, poise: 8, mark: 2.4 }) :
     fixture(b, { dmg: power * 2.08, type: 'pierce', push: braced ? 338 : 155, poise: braced ? 82 : 49, bypass: true, stop: 3, pin: braced, ground: true, solid: true });
   g.shoot({ team: 'hero', x: b.x, y: b.y, z: high ? 91 : 13, vx: Math.cos(a.dir) * speed, vy: Math.sin(a.dir) * speed,

@@ -89,7 +89,7 @@ const bridge: Mech = {
       const hit = new Set<number>();
       const d = angle(f, p);
       g.stopScript(f); f.state = 'chase'; f.pose = 'run'; f.heading = d; f.think = 0.55;
-      f.cds.any = 0.84;
+      f.delays.recover = 0.84;
       f.root = 0;
       g.during(0.54, () => {
         if (f.hp <= 0) return;

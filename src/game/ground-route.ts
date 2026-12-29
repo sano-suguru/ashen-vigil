@@ -57,9 +57,9 @@ function corner(f: Foe, tx: number, ty: number, fits: Fits, flow?: Flow, align =
 }
 
 export function aroundCorner(z: Zone, f: Foe, dir: number, x: number, y: number, fits: Fits, flow?: Flow, mayStart = true) {
-  if (f.detour && (hypot(f.detour.x - x, f.detour.y - y) > 56 || f.detour.stamp !== z.navStamp || !(f.cds.steer > 0))) f.detour = undefined;
+  if (f.detour && (hypot(f.detour.x - x, f.detour.y - y) > 56 || f.detour.stamp !== z.navStamp || f.detour.left <= 0)) f.detour = undefined;
   if (f.checkTurn) f.checkTurn = false;
-  if (!f.detour && !(f.cds.reroute > 0)) {
+  if (!f.detour && !(f.reroute > 0)) {
     const u = Math.cos(dir), v = Math.sin(dir);
     if (fits(f.x + u, f.y + v) && fits(f.x + 8 * u, f.y + 8 * v) && fits(f.x + 19 * u, f.y + 19 * v)) return dir;
     // 密集しても一度に全員の道は引き直さない。次の更新で、なお塞がっていたら調べる。
@@ -69,10 +69,9 @@ export function aroundCorner(z: Zone, f: Foe, dir: number, x: number, y: number,
     if (!steps.length) steps = corner(f, x, y, fits, flow, true);
     // 崩れた壁の入り隅では、いったん横に一歩ずれてからでないと列へ出られない。
     if (!steps.length) steps = corner(f, x, y, fits, flow, false, 1);
-    f.cds.reroute = 0.31;
+    f.reroute = 0.31;
     if (steps.length) {
-      f.cds.steer = 3.2;
-      f.detour = { x, y, stamp: z.navStamp, steps };
+      f.detour = { x, y, left: 3.2, stamp: z.navStamp, steps };
     }
   }
   if (!f.detour) return dir;

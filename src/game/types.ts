@@ -293,8 +293,13 @@ export interface Foe {
   tgt: { x: number; y: number; r: number } | null;
   /** 同じ拍に仲間が道を引き直した。次の一歩で角を見直す。 */
   checkTurn?: boolean;
+  reroute: number;
+  /** 近接の目印、迎撃施設が狙っている間、押した敵を罠へ送れる間。 */
+  spotted: number;
+  inSight: number;
+  driven: number;
   /** 体の幅に合わせて引き直した、次の角までの短い道。 */
-  detour?: { x: number; y: number; stamp: number; steps: { x: number; y: number }[] };
+  detour?: { x: number; y: number; left: number; stamp: number; steps: { x: number; y: number }[] };
   /** 戦いになるまで歩く持ち場。狙って攻撃する対象ではない。 */
   post?: { x: number; y: number; heading: number };
   /** 一団の合図を待つ。自分に危害を受ければすぐ動く。 */
