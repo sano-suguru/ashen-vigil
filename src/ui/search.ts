@@ -11,7 +11,7 @@ import { spoilsOfRaid, GIFTS, giftsOf, TROPHY } from '../game/rewards';
 import { pairTrail, type PairTrail } from '../game/pair-trail';
 import { openHunts } from '../game/hunting';
 import { announced, hordeKind } from '../game/hordes';
-import { PAIRS, facedLords, fitsWish, leadSlot, leads, sources, target, type Wish } from '../game/leads';
+import { PAIRS, facedLords, fitsWish, leadSlot, leads, partnerGroups, sources, target, type Wish } from '../game/leads';
 import { el, btn } from './dom';
 import { itemIcon, itemLabel } from './describe';
 
@@ -140,8 +140,15 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
     const complete = PAIRS.filter(p => it.virtues.includes(p.lhs) && it.virtues.includes(p.rhs));
     if (complete.length) col.append(el('h3', '', 'この品で試せる戦い方'));
     for (const p of complete) add({ w: { id: p.rhs, pair: p.lhs, family: BASES[it.base].fam, slot: it.kind === 'weapon' ? undefined : it.kind }, use: p.use });
-    if (list.some(l => l.from)) col.append(el('h3', '', '相性のよい細工'));
-    for (const l of list) if (l.from) add({ w: target(it, l), use: l.use, from: l.from });
+    const { wearing, carried, replace, seek } = partnerGroups(it, list, worn, g.items);
+    function group(title: string, options: Row[]) {
+      if (options.length) col.append(el('h3', '', title));
+      for (const r of options) add(r);
+    }
+    group('装備中の品と組む', wearing);
+    group('袋の品と組む', carried);
+    group('手持ちの別の一品でそろう', replace);
+    group('相性のよい細工を探す', seek);
     col.append(el('h3', '', 'この品の細工'));
     for (const l of list) if (!l.from) add({ w: target(it, l) });
   } else {

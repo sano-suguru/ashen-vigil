@@ -61,12 +61,14 @@ export function inShape(s: Shape, x: number, y: number, r: number): boolean {
   }
 }
 
-interface Aim { allow?: (f: Foe) => boolean; alongGround?: boolean; max?: number; seen?: Set<number>; los?: boolean; from?: { x: number; y: number } }
+interface Aim { allow?: (f: Foe) => boolean; originRadius?: number; alongGround?: boolean; max?: number; seen?: Set<number>; los?: boolean; from?: { x: number; y: number } }
 type Part = Vertebra | ReturnType<typeof joint>;
 
 // 胴は隠れていても舳先が突き出す。目で追える攻撃も柵を越せない地割れも、当たる部位までを調べる。
 function reaches(g: Game, s: Shape, fx: number, fy: number, p: {x: number; y: number; r: number}, o: Aim): boolean {
-  return inShape(s, p.x, p.y, p.r) &&
+  // 一つの体が起点の塊と戻る線の両方に触れても、部位・遮蔽・命中は一度だけ調べる。
+  return (inShape(s, p.x, p.y, p.r) ||
+    o.originRadius !== undefined && hypot(p.x - s.x, p.y - s.y) <= o.originRadius + p.r) &&
     (o.los === false || g.zone.sees(fx, fy, p.x, p.y)) &&
     (!o.alongGround || freeFraction(g, fx, fy, p.x - fx, p.y - fy) >= 1);
 }

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
-import { PAIRS, discoveries, unreadGifts, fitsWish, huntClues, leadSlot, leads, sources, target } from '../../src/game/leads';
+import { PAIRS, discoveries, unreadGifts, fitsWish, huntClues, leadSlot, leads, partnerGroups, sources, target } from '../../src/game/leads';
 import { BASES, makeItem } from '../../src/game/gear';
 import { VIRTUE_IDS, compatible, virtuesFor } from '../../src/game/properties';
 import { pairTrail } from '../../src/game/pair-trail';
@@ -35,6 +35,26 @@ test('勧める二つは実在する武器と部位で入手・併用できる�
   expect(VIRTUE_IDS.filter(id => !seen.has(id))).toEqual([]);
   expect(PAIRS.filter(p => !pairs.has(key(p.lhs, p.rhs)))).toEqual([]);
   expect(pairs.size).toBe(PAIRS.length);
+});
+
+test('今の装備、袋の相手、二つ揃った別の品を分ける。別々の弓の細工を同時には勧めない', () => {
+  const rng = new Rng(71);
+  const item = (base: string, ...virtues: string[]) => ({
+    ...makeItem(rng, { base, rank: virtues.length > 1 ? 2 : 1, level: 9 }), virtues,
+  });
+  const bow = item('bow', 'tripwire');
+  const worn = [item('boots', 'sentry'), item('bow', 'bank')];
+  const bag = [item('gauntlets', 'setpiece'), item('bow', 'tripwire', 'plunge')];
+  const group = partnerGroups(bow, leads(bow), worn, bag);
+  expect(group.wearing.map(l => l.w.id)).toEqual(['sentry']);
+  expect(group.carried.map(l => l.w.id)).toEqual(['setpiece']);
+  expect(group.replace.map(l => l.w)).toEqual([{ id: 'plunge', pair: 'tripwire', family: 'bow' }]);
+  expect(group.seek.map(l => l.w.id)).toEqual(['bank']);
+  const pair = item('bow', 'tripwire', 'bank');
+  const swap = partnerGroups(bow, leads(bow), [pair], []);
+  expect(swap.wearing).toHaveLength(0);
+  expect(swap.replace.map(l => l.w.id)).toEqual(['bank']);
+  expect(partnerGroups(pair, leads(pair), [pair], []).replace).toHaveLength(0);
 });
 
 test('一品の両方を探す目印と遭遇の記録は保存し、未知の敵と別の武器は含めない', () => {

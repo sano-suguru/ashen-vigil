@@ -232,3 +232,60 @@ test('戻る血の刃は最初に当たった場所から走る。横に動い�
     if (mode === 'wall') expect(rays[0].r).toBeLessThan(62);
   }
 });
+
+test('遠くの敵を引き寄せても火種は残る。元の足場を通る次の敵を通常攻撃で燃やせる', () => {
+  const g = arena(), h = g.hero;
+  g.level = 20;
+  wear(g, 'charm', 'amulet', { virtues: ['brand'] });
+  wear(g, 'gauntlets', 'hands', { virtues: ['snatch'] });
+  learn(g, 'smite');
+  const f = foe(g, 'zombie', 100, 0, { still: true, hp: 1e5 });
+  run(g, 30, i => ({ skills: i === 0 ? 1 : 0 }));
+  expect(g.buffed('kindled')).toBe(true);
+  expect(f.x).toBeLessThan(g.works.kindX - 60);
+  const swing = { type: 'cut', basic: true, step: 0, dmg: 10 } as const;
+  hitFoe(g, f, swing, h.x, h.y);
+  expect(g.patches.some(p => p.kind === 'fire')).toBe(false);
+  const next = foe(g, 'zombie', 111, 10, { still: true, hp: 1e5 });
+  hitFoe(g, next, swing, h.x, h.y);
+  expect(g.patches.filter(p => p.kind === 'fire')).toHaveLength(1);
+  expect(g.buffed('kindled')).toBe(false);
+});
+
+test.each([true, false])('血の刃が返る前に壁激突で敵を飛ばした時、壁際に留まった敵だけを斬り返す（壁あり %s）', wall => {
+  const g = arena(), h = g.hero;
+  g.level = 20;
+  wear(g, 'charm', 'amulet', { virtues: ['martyr'] });
+  wear(g, 'gauntlets', 'hands', { virtues: ['wallop'] });
+  learn(g, 'smite');
+  h.hp = g.stats.hp;
+  const f = foe(g, 'zombie', 100, 0, { still: true, hp: 1e5 });
+  if (wall) for (let i = -4; i <= 4; i++) g.zone.nav[g.zone.cellOf(h.x + 120, h.y + i * 8)] = SOLID;
+  run(g, 28, i => ({ skills: i === 0 ? 1 : 0 }));
+  const hp = f.hp;
+  expect(g.takeFx().some(e => e.k === 'clot')).toBe(true);
+  expect(f.x - h.x < 120).toBe(wall);
+  run(g, 12);
+  expect(g.takeFx().filter(e => e.k === 'ray' && e.text === 'martyr')).toHaveLength(1);
+  expect(f.hp < hp).toBe(wall);
+});
+
+test('刃と血の塊が重なる相手も一度。壁を挟んだ敵には塊が触れても斬らない', () => {
+  const g = arena(), h = g.hero;
+  g.level = 20;
+  wear(g, 'charm', 'amulet', { virtues: ['martyr'] });
+  learn(g, 'smite');
+  h.hp = g.stats.hp;
+  const f = foe(g, 'zombie', 102, 0, { still: true, hp: 1e5 });
+  run(g, 20, i => ({ skills: i === 0 ? 1 : 0 }));
+  const clot = g.takeFx().find(e => e.k === 'clot')!;
+  expect(clot.x).toBeCloseTo(h.x + 102);
+  g.zone.nav[g.zone.cellOf(h.x + 106, h.y)] = SOLID;
+  f.x = h.x + 96; f.vx = 0;
+  const far = foe(g, 'zombie', 119, 0, { still: true, hp: 1e5 });
+  expect(far.x - clot.x).toBeLessThan(clot.r! + far.r);
+  expect(g.zone.sees(clot.x, clot.y, far.x, far.y)).toBe(false);
+  run(g, 13);
+  expect(g.takeFx().filter(e => e.k === 'hit').map(e => e.id)).toEqual([f.id]);
+  expect(far.hp).toBe(far.max);
+});

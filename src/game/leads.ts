@@ -22,6 +22,9 @@ export const PAIRS: readonly Pair[] = [
   join('tripwire', 'setpiece', '弦を渡した先に攻撃技を仕掛け、足を取られた群れを迎える。'),
   join('plunge', 'bounty', '射手に札が付いたら壁に隠れ、三射目を頭上に落とす。仕留めれば技がすぐに使える。'),
   join('bank', 'tripwire', '壁伝いに射てば、曲がり角の向こうにも弦を渡せる。'),
+  join('drill', 'relay', '飛び移った分は貫通の数に入らない。群れの手前を撃ち、飛び移った先から奥まで抜く。'),
+  join('fan', 'salvo', '最初の三本で横一列を狙う。遅れて来る一本は真ん中を通る。硬い敵に中央を合わせておく。'),
+  join('tripwire', 'plunge', '二射目を奥の壁に、三射目を自分の足元に落とす。群れの来る道を弦で横切る。'),
   join('drill', 'stake', '路地の突き当たりへ向けて引く。手前を抜き、押された後列を壁際に留める。'),
   join('conduit', 'beacon', '灯のそばに集まった敵の両端を交互に狙い、間に光の筋を引く。'),
   join('conduit', 'drill', '三体を縦に並べ、一射で奥まで抜く。最初と最後の間にいる敵には糸も通る。'),
@@ -71,6 +74,10 @@ export const PAIRS: readonly Pair[] = [
   join('rewind', 'bellrope', '技で付けた輪から回避で出て、もう一度回避して斬り戻り、輪を踏む。'),
   join('molt', 'caltrops', '燃やされたら敵を引きつけて回避する。鉄菱を踏む相手に抜け殻ごと火を押し付ける。'),
   join('watcher', 'setpiece', '退路に技を仕掛けて前を向く。背後の足音が止まったら、罠の向こうへ抜けて追わせる。'),
+  join('snatch', 'brand', '引いた敵が離れても火種は動かない。後ろに残った敵を通常攻撃で打ち、火を広げる。'),
+  join('martyr', 'wallop', '敵を遠くへ飛ばすと戻る刃が外れる。壁際へ押し込むか、手前の列を戻り道に入れる。'),
+  join('martyr', 'setpiece', '踏まれた所から刃が戻る。敵の進路を横切って仕掛け、反対側で待つ。'),
+  join('sentry', 'setpiece', '足場が固まってから仕掛ける。二度とも同じ場所で発動するので、敵が足を止める所を選ぶ。'),
   join('bite', 'martyr', '血で技を撃ち、その相手を通常攻撃でもう一度打って傷から吸い戻す。'),
   join('exchange', 'drummer', '骸起こしで兵を集める。薬を分け、三打目で前線へ送り返す。'),
   join('echo', 'brand', '二つの攻撃技を続ける。後の技がもう一度出る間に通常攻撃で火を入れる。'),
@@ -136,6 +143,20 @@ export function sources(g: Game, id: string) {
     lords: has(GIFTS).filter(fought),
     passing: !!g.sighting?.group.find.includes(id),
   };
+}
+
+/** 左右に着ける指輪は一緒に使える。弓二本に一つずつあっても、両方の細工で撃つことはできない。 */
+export function partnerGroups(it: Item, list: readonly Lead[], worn: readonly Item[], bag: readonly Item[]) {
+  type Option = { w: Wish; from: string; use?: string };
+  const wearing: Option[] = [], carried: Option[] = [], replace: Option[] = [], seek: Option[] = [];
+  for (const l of list) {
+    if (!l.from) continue;
+    const w = target(it, l), match = (q: Item) => fitsWish(q, w);
+    const available = worn.some(match) ? wearing : bag.some(match) ? carried : seek;
+    const group = w.pair && available !== seek ? replace : available;
+    group.push({ w, from: l.from, use: l.use });
+  }
+  return { wearing, carried, replace, seek };
 }
 
 /** 逃げ帰った後にも報酬を確かめられる。未遭遇の主や連戦の次の相手を明かさない。 */

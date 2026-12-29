@@ -96,7 +96,8 @@ function drawBlood(g: Game, n: number, source: 'stitch' | 'bite'): void {
 
 // 手前の敵に当てて身をかわす、奥に刺してから列を変える。死んだ相手も刺し跡は動かない。
 function returnBlade(g: Game, { x, y }: { x: number; y: number }, paid: number, kit: AttackKit): void {
-  g.fx({ k: 'clot', text: 'martyr', x, y, r: 12 });
+  const originRadius = 12;
+  g.fx({ k: 'clot', text: 'martyr', x, y, r: originRadius });
   g.after(0.38, () => {
     const h = g.hero;
     if (h.dead) return;
@@ -109,7 +110,7 @@ function returnBlade(g: Game, { x, y }: { x: number; y: number }, paid: number, 
       if (g.zone.blocksShot(x + next * ca, y + next * sa)) break;
       d = next;
     }
-    strike(g, line(x, y, a, d, 13), { kit, type: 'cut', dmg: paid * 1.07, far: true, bleed: paid * 0.18, poise: 15 });
+    strike(g, line(x, y, a, d, 13), { kit, type: 'cut', dmg: paid * 1.07, far: true, bleed: paid * 0.18, poise: 15 }, { originRadius });
     g.fx({ k: 'ray', text: 'martyr', x, y, r: d, a, type: 'cut' });
   });
 }

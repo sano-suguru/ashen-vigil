@@ -67,3 +67,26 @@ test('武器を替えた時は異なる弓の弦をつながない', () => {
   expect(g.wires).toHaveLength(0);
   expect(g.hitches).toHaveLength(0);
 });
+
+test('飛び移る二体と貫く二体は別に数える。一射が届くのは五体まで', () => {
+  const { g, shoot } = archery('drill', 'relay');
+  const row = [46, 86, 126, 166, 206, 246].map(x => foe(g, 'zombie', x, 0, { still: true, hp: 2000 }));
+  shoot(0, 0, 410);
+  run(g, 60);
+  expect(g.takeFx().filter(e => e.k === 'hit').map(e => e.id)).toEqual(row.slice(0, 5).map(f => f.id));
+  expect(g.shots).toHaveLength(0);
+});
+
+test('マルチショットと連射。扇の中央に遅れて一本、射手が動いても横には増えない', () => {
+  const { g, y, shoot } = archery('fan', 'salvo');
+  shoot(0, 0, 360);
+  const first = [...g.shots];
+  expect(first.map(s => Math.sign(s.vy))).toEqual([-1, 0, 1]);
+  run(g, 7, { my: 1 });
+  expect(g.shots).toHaveLength(3);
+  run(g, 9, { my: 1 });
+  const extra = g.shots.filter(s => !first.includes(s));
+  expect(extra).toHaveLength(1);
+  expect(extra[0]).toMatchObject({ y, vy: 0 });
+  expect(g.hero.y).toBeGreaterThan(y);
+});
