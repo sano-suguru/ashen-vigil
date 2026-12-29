@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { foe, run, learn, wear } from '../helpers/game';
 import { heirloom } from '../helpers/heirloom';
+import { SOLID } from '../../src/world/zone';
 import { hurtHero, hitFoe } from '../../src/game/combat';
 
 const east = (i: number) => ({ skills: i ? 0 : 1 });
@@ -90,6 +91,33 @@ test.each([false, true])('葬列は歩いた道の骸を一つだけ納める。
     expect(p.x).toBeCloseTo(2238, -1);
     expect(p.y).toBeCloseTo(1953, -1);
   } else expect(g.patches.some(p => p.kind === 'fire')).toBe(false);
+});
+
+test.each([false, true])('葬列に追いつかれても棺は一度だけ落ちる。三歩目で壁沿いに曲がる %s', turn => {
+  const g = heirloom('sword', 'erasedname', 'procession'), h = g.hero, z = g.zone;
+  for (let i = -160; i <= 16; i += 4) z.nav[z.cellOf(h.x + 16, h.y + i)] = SOLID;
+  run(g, 28, east);
+  const b = g.relics.retinue.biers[0];
+  expect(b.path).toHaveLength(0);
+  expect(b.x).toBeCloseTo(h.x, -1);
+  run(g, 76, turn ? { ax: h.x, ay: h.y - 100 } : {});
+  const falls = g.takeFx().filter(e => e.art === 'emptyBier');
+  expect(falls).toHaveLength(1);
+  expect(falls[0].x).toBeCloseTo(h.x, -1);
+  expect(falls[0].y).toBeCloseTo(turn ? 1953 : 2048, -1);
+  expect(g.relics.retinue.biers).toHaveLength(0);
+});
+
+test('主人公と葬列の間に戸が下りたら、棺は手前で止まり追い直さない', () => {
+  const g = heirloom('sword', 'erasedname', 'procession'), z = g.zone;
+  run(g, 24, east);
+  z.nav[z.cellOf(2064, 2048)] = SOLID;
+  run(g, 12);
+  expect(g.hero.x).toBeGreaterThan(2200);
+  const falls = g.takeFx().filter(e => e.art === 'emptyBier');
+  expect(falls).toHaveLength(1);
+  expect(falls[0].x).toBeLessThan(2064);
+  expect(g.relics.retinue.biers).toHaveLength(0);
 });
 
 test('空の棺にも重量がある。追ってきた敵が押し戻され、二度は当たらない', () => {

@@ -28,8 +28,10 @@ export class Retinue {
   private follow(g: Game, b: Bier, dt: number): boolean {
     const h = g.hero;
     // 技を中断したり、回避で角を曲がったりしても、棺は走った道の先までしか進まない。
-    if (h.act === b.act && b.act.t <= b.act.freeAt) {
-      const last = b.path[b.path.length - 1];
+    let tracing = h.act === b.act && b.act.t <= b.act.freeAt;
+    if (tracing) {
+      // 三連の一、二歩目が壁に当たると、折り返す前に棺が追いつく。今いる所から続きを記す。
+      const last = b.path[b.path.length - 1] ?? b;
       if (hypot(h.x - last.x, h.y - last.y) > 6 && b.path.length < 40) b.path.push({ x: h.x, y: h.y });
     }
     if ((b.age += dt) < 0) return true;
@@ -39,7 +41,10 @@ export class Retinue {
       if (d > 0.05) b.a = Math.atan2(p.y - b.y, p.x - b.x);
       const k = Math.min(d, left);
       const x = b.x + k * Math.cos(b.a), y = b.y + k * Math.sin(b.a);
-      if (g.zone.blocksShot(x, y)) { b.path.length = 0; break; }
+      if (g.zone.blocksShot(x, y)) {
+        // 通過した後に閉じた戸の先へは、主人公が動き続けても進めない。
+        b.path.length = 0; tracing = false; break;
+      }
       b.x = x; b.y = y; left -= k;
       if (k === d) b.path.shift();
     }
@@ -53,7 +58,7 @@ export class Retinue {
     const x = b.x, y = b.y;
     strike(g, circle(x, y, 21), { kit: b.kit, type: 'blunt', dmg: b.base, poise: 21, push: 196, ground: true, far: true },
       { seen: b.seen, from: { x: x - 9 * Math.cos(b.a), y: y - 9 * Math.sin(b.a) } });
-    if (b.path.length || h.act === b.act && b.act.t <= b.act.freeAt) return true;
+    if (b.path.length || tracing) return true;
     if (b.spent) {
       g.patch('fire', x, y, 54, 3.6, { kit: b.kit, type: 'fire', dmg: b.fire * 0.66, burn: b.fire * 0.25, poise: 7, far: true }, 0.5);
       g.fx({ k: 'cremate', art: 'pyre', x, y, r: 54, a: b.a });
