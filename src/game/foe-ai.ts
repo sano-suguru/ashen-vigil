@@ -227,7 +227,12 @@ export function updateFoes(g: Game, dt: number): void {
         const r = f.script.next();
         if ((f.state as string) !== 'act') break; // 技の途中で自分から崩れた（折った物の下敷きなど）。崩れた姿のまま残す
         if (r.done) { g.stopScript(f); f.state = 'chase'; f.pose = 'idle'; f.think = 0; f.cds.any = def.rooted || f.boss ? Math.max(0.12, (f.boss ? 0.5 : 0.4) - f.phase * 0.12) : g.rng.range(0.15, 0.6); }
-        else f.wait += r.value;
+        else {
+          // 技が始まったコマで既に進んだ時間を、待ち時間と姿の両方に含める。
+          // 打撃で時間が止まっても、武器をまだ振り上げたままにしない。
+          if (f.poseT === 0) f.poseT = -f.wait;
+          f.wait += r.value;
+        }
       }
       continue;
     }

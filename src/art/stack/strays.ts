@@ -140,16 +140,22 @@ export const STRAYS: Record<string, BossArt> = {
     links(m, L, line, hook, sling ? 0 : 1);
     taper(m, L, hook, add(hook, [-3.4, 1, 2.88]), 1.62, 0.42, C.Edge);
   }),
-  penitent: upright(27, 43, [['kneel', 7], 'chain'], (m, p, f) => {
-    const low = p === 'kneel', q = low ? 0 : action(p, f);
+  penitent: upright(27, 43, [['kneel', 7], ['chain', 7]], (m, p, f) => {
+    const low = p === 'kneel', swing = p === 'chain';
+    const fist: V3 = swing ? [
+      [-8, -11, -10, -8, -4, -7, -8][f], [2, -3, -6, 5, 13, 8, 5][f], [16, 21, 28, 30, 16, 11, 14][f],
+    ] : [-6.6, 4.4, 16];
     // 石板を開く前に鎖を掌に巻き、胸金を繰り返し地に押し当てる。
     const hold = low ? [14, 19, 12, 6, 7.4, 11, 13][f] : 0;
     const g = stand(p, f, {
-      lean: low ? [0.14, 0.11, 0.35, 0.62, 0.59, 0.46, 0.29][f] : 0.12,
-      kneel: low && f > 0, drop: low ? [3, 5.1, 6, 7.3, 6.9, 6.6, 6.2][f] : 0.46,
+      lean: low ? [0.14, 0.11, 0.35, 0.62, 0.59, 0.46, 0.29][f] :
+        swing ? [0.1, 0.01, -0.23, -0.13, 0.43, 0.52, 0.28][f] : 0.12,
+      twist: swing ? [-0.07, -0.44, -0.74, -0.23, 0.52, 0.38, 0.17][f] : 0,
+      kneel: low && f > 0, drop: low ? [3, 5.1, 6, 7.3, 6.9, 6.6, 6.2][f] :
+        swing ? [0.9, 1.5, 1.2, 0.4, 2.8, 3.1, 1.4][f] : 0.46,
       nod: low ? [0.11, -0.08, 0.19, 0.62, 0.48, 0.28, 0.07][f] : 0.04,
-      handR: low ? [f === 0 ? -5.7 : -2.3, 9, hold] : [-6.6, 4.4 - 6 * q, 16 + 9 * q],
-      handL: low ? [1.7, 9, hold] : [4.5, 4.4, 19],
+      handR: low ? [f === 0 ? -5.7 : -2.3, 9, hold] : fist,
+      handL: low ? [1.7, 9, hold] : swing ? [8, 2 - (f - 3) * 2.4, 16] : [4.5, 4.4, 19],
     });
     const b = worker(m, g, C.Pilgrim, C.Gilt, C.Iron, 6.8, low ? 5.8 : 4.5);
     arms(b, C.Pilgrim, C.Iron, C.Steel);
@@ -166,8 +172,14 @@ export const STRAYS: Record<string, BossArt> = {
       }
       if (low && f >= 3) m.cap(E, add(a, [0, -1, 0]), add(top, [0, -1, 0]), 0.71, C.Wick);
     }
-    const end: V3 = low ? [[-11, -7, -5, -7, -9, -8, -6][f], [6, 9, 12, 14, 12, 9, 9][f], Math.max(2.7, hold - 8)] : add(g.handR, [p === 'chain' ? -2 + 6 * q : -2.3, p === 'chain' && f === 2 ? 14 : 1.6, p === 'chain' && f === 1 ? 8 : -8]);
-    links(m, R, g.handR, end, low ? 2 : 1.6, C.Gilt);
+    // 振り切った二コマは鎖と錘を射程いっぱいに別描きする。
+    if (swing && (f === 4 || f === 5)) return;
+    const end: V3 = low ? [
+      [-11, -7, -5, -7, -9, -8, -6][f], [6, 9, 12, 14, 12, 9, 9][f], Math.max(2.7, hold - 8),
+    ] : swing ? [
+      [-11, -15, -15, -11, 0, 0, -9][f], [8, -12, -17, -3, 0, 0, 15][f], [8, 17, 30, 38, 0, 0, 5][f],
+    ] : add(g.handR, [-2.3, 1.6, -8]);
+    links(m, R, g.handR, end, low ? 2 : swing && f < 4 ? 0.7 : 1.6, C.Gilt);
     m.ell(R, end, 2.33, 2.66, 2.84, C.Iron);
     m.disk(R, end, [0, 0, 1], 2.87, 1.3, () => C.Gilt);
     if (low) buckle(m, L, [0, 9.83, hold - 1.6], 3.13);

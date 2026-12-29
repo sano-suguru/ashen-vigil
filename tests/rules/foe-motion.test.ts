@@ -6,7 +6,8 @@ import { GRIPS, gripFrame, type Swing } from '../../src/art/stack/censer';
 import { censerAt, weightAt } from '../../src/render/censer';
 import { BOSS_ART, type BossPose } from '../../src/art/stack/boss';
 import { crownHeight } from '../../src/render/badges';
-import { strikeFrame } from '../../src/render/look';
+import { FLAIL_TIME, strikeFrame } from '../../src/render/look';
+import { STRIKES } from '../../src/render/strikes';
 import { shadeFigure } from '../../src/art/stack/kit';
 import { UNDEAD, undeadFrames } from '../../src/art/figures';
 import { arena, foe, run } from '../helpers/game';
@@ -258,4 +259,34 @@ test('葬列のオルガンは鳴る列と同じ側から順に管を持ち上�
     }
   }
   expect(orders).toEqual(new Set(['-1,0,1', '1,0,-1']));
+});
+
+test.each(['平常', '鈍足', '俊敏', '鼓舞'])('苦行僧が打つ瞬間と腕・鎖・錘が一緒に進む　%s', pace => {
+  const { g, f } = wind('penitent', 'lashes', 49);
+  if (pace === '鈍足') f.slow = 4;
+  if (pace === '俊敏') f.traits.push('swift');
+  if (pace === '鼓舞') f.k = 3;
+  g.takeFx();
+  const art = STRIKES['chain:penitent'], n = BOSS_ART.penitent.n.chain!;
+  expect(art.n / art.fps).toBe(FLAIL_TIME);
+  const seen = new Set<number>();
+  let blows = 0, pauses = 0;
+  for (let i = 0; i < 140 && f.state === 'act'; i++) {
+    const old = f.poseT;
+    run(g, 1);
+    if (f.state !== 'act') break;
+    const frame = strikeFrame(f, n);
+    seen.add(frame);
+    for (const e of g.takeFx()) if (e.k === 'chain') {
+      expect(frame).toBe(4);
+      expect(f.poseT).toBeGreaterThanOrEqual(f.poseHit);
+      blows++;
+    }
+    if (blows && old === f.poseT) pauses++;
+    expect(frame >= 4).toBe(!!blows);
+    expect(frame === 4 || frame === 5).toBe(f.poseT >= f.poseHit && f.poseT < f.poseHit + FLAIL_TIME);
+  }
+  expect(blows).toBe(1);
+  expect(pauses).toBeGreaterThan(0);
+  expect([...seen]).toEqual([0, 1, 2, 3, 4, 5, 6]);
 });

@@ -1,7 +1,7 @@
 // 技と一打の絵。一つの技に一つの絵を持たせ、光を消しても、名前を隠しても、何が起きたかを言えるようにする（設計書「描画」）。
 // 色と形の決まり：斬＝青白い鋼の三日月と血／突＝白い芯の針と穂先／打＝土と石と黒いひび／火＝舌の形の炎と黒煙／聖＝象牙と金の、鐘・灯・硝子の形／穢＝病んだ緑と黒の、骨と触手。
 import { GLOW, Sheet, dith, noise, rand, sizeOf, type P3 } from './cels';
-import { bellModel, censerModel, chimeModel, handModel, jawModel, ribModel } from '../art/stack/fxprops';
+import { bellModel, censerModel, chimeModel, handModel, jawModel, penitentFlail, ribModel } from '../art/stack/fxprops';
 
 const G = GLOW;
 export const STEEL = [0xf4f9ff, 0xc6d6ea, 0x8399b8, 0x4c5f80, 0x28334a] as const, BLOOD = [0xc23a34, 0x8c2220, 0x5a1516, 0x340c0e] as const;
@@ -635,6 +635,25 @@ for (const w of ['cut', 'pierce', 'blunt', 'fire', 'holy', 'taint']) for (const 
 
 export const link = (s: Sheet, p: P3, flat: boolean, ramp: readonly number[]): void => { const [X, Y] = s.at(p), x = Math.round(X), y = Math.round(Y); for (let j = -2; j <= 2; j++) for (let i = -3; i <= 3; i++) { const e = flat ? Math.abs(j) : Math.hypot(i / 1.5, j); if (flat ? e > 0.6 || Math.abs(i) > 2 : e > 2.2 || e < 0.9) { continue; } s.dot(x + i, y + j, j < 0 ? ramp[0] : j > 0 ? ramp[2] : ramp[1]); } };
 // 鎖の影は先に一続きに敷く。画面奥へ投げても手前の輪が奥の金属を塗り潰さない。
+function drawChain(s: Sheet, points: P3[], gate: boolean) {
+  const n = points.length - 1;
+  s.stroke(points.map(p => ({ p, w: 3.8 })), 0x171514);
+  for (let i = 1; i < points.length; i++) {
+    const [x, y, z] = points[i], [u, v, h] = points[i - 1];
+    if (i % 2 && i < n) {
+      s.line([u, v, h], [x, y, z], 0x86827e, 1.8);
+      continue;
+    }
+    const w = gate && i === n ? 3.5 : 2.2;
+    const top: P3 = [(x + u) / 2, (y + v) / 2 + w, (z + h) / 2 + 1.2];
+    const bottom: P3 = [(x + u) / 2, (y + v) / 2 - w, (z + h) / 2 - 1.2];
+    s.line([u, v, h], bottom, 0x6f665e, 2);
+    s.line(bottom, [x, y, z], 0x90816b, 1.8);
+    s.line([u, v, h], top, 0xada7a2, 1.7);
+    s.line(top, [x, y, z], gate && i === n ? 0xeed295 : 0xd6d3cc, 1.7);
+  }
+}
+
 const chainArt = (gate: boolean): Strike => D({ n: 5, fps: gate ? 18 : 13, turn: 64, reach: r => r + 9, up: 26, ahead: 30,
   air(s, f, r) {
     const k = at4(f, gate ? [0.89, 1, 0.94, 0.68, 0.29] : [0.73, 1, 1, 0.9, 0.7]);
@@ -644,21 +663,7 @@ const chainArt = (gate: boolean): Strike => D({ n: 5, fps: gate ? 18 : 13, turn:
       const t = i / n, lift = Math.sin(t * Math.PI) * (gate ? 6 - f : 2);
       return [first + (end - first) * t, Math.sin(t * 7 + f) * (5 - f) * 0.65, (gate ? 16 - 9 * t : 10) + lift];
     });
-    s.stroke(points.map(p => ({ p, w: 3.8 })), 0x171514);
-    for (let i = 1; i < points.length; i++) {
-      const [x, y, z] = points[i], [u, v, h] = points[i - 1];
-      if (i % 2 && i < n) {
-        s.line([u, v, h], [x, y, z], 0x86827e, 1.8);
-        continue;
-      }
-      const w = gate && i === n ? 3.5 : 2.2;
-      const top: P3 = [(x + u) / 2, (y + v) / 2 + w, (z + h) / 2 + 1.2];
-      const bottom: P3 = [(x + u) / 2, (y + v) / 2 - w, (z + h) / 2 - 1.2];
-      s.line([u, v, h], bottom, 0x6f665e, 2);
-      s.line(bottom, [x, y, z], 0x90816b, 1.8);
-      s.line([u, v, h], top, 0xada7a2, 1.7);
-      s.line(top, [x, y, z], gate && i === n ? 0xeed295 : 0xd6d3cc, 1.7);
-    }
+    drawChain(s, points, gate);
   },
 });
 Object.assign(STRIKES, {
@@ -678,6 +683,21 @@ Object.assign(STRIKES, {
   slam: D({ n: 7, fps: 16, turn: 1, reach: (r) => r * 1.25, up: 44, seeds: 3, ground(s, f, r, q) { if (f > 3) { turned(s, r * 0.5, q + 2); return; } cracks(s, r, at4(f, [0.7, 1]), 8, q + 21, { wide: 3.4 }); pit(s, r * 0.36, q + 2); }, air(s, f, r, q) { rocks(s, 9, r * 0.2, r, 20, 0.1 + f * 0.14, q + 4, STONE, 3); if (f < 6) dust(s, 11, r * (0.45 + f * 0.11), 8 + r * 0.04 + f, 0.95 - f * 0.16, q); } }),
   ring: D({ ...STRIKES.toll }),
   chain: chainArt(false), 'chain:firstkeeper': chainArt(true),
+  'chain:penitent': D({ n: 8, fps: 24, turn: 64, reach: r => r + 9, up: 35, ahead: 20,
+    air(s, f, r) {
+      // 鋲付きの錘がまず伸び切り、地面すれすれに跳ねて手元へ戻る。
+      const k = r / 88, fist = f < 4 ? [13, 4, 16] : [8, 7, 11];
+      const start = k * fist[0], d = r * [0.86, 1, 0.98, 0.88, 0.71, 0.48, 0.28, 0.2][f];
+      const h = k * [18, 9, 4, 6, 9, 7, 4, 5][f], n = Math.max(2, Math.round((d - start) / 5));
+      const points = Array.from({ length: n + 1 }, (_, i): P3 => {
+        const t = i / n, bow = Math.sin(t * Math.PI);
+        return [start + (d - start) * t, fist[1] * k * (1 - t) + bow * Math.sin(t * 4 + f * 0.85) * (f + 1),
+          Math.max(1.8, fist[2] * k * (1 - t) + h * t + bow * (f < 2 ? 7 : -3))];
+      });
+      drawChain(s, points, false);
+      const [x, y, z] = points[n];
+      s.model(penitentFlail(), [x, y, z - 4], f * 0.37);
+    } }),
   // 番人の横木。鎖の先が床を両脇から擦り、閂の縁に沿って石の粉が跳ねる。
   'gatebar:firstkeeper': D({ n: 6, fps: 17, turn: 64, reach: r => r + 17, up: 28,
     ground(s, f, r) {

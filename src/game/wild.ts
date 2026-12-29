@@ -31,6 +31,8 @@ function lift(_g: Game, f: Foe, dt: number) {
   if (f.state !== 'act' && f.state !== 'stagger' && f.state !== 'rise') f.z = Math.min(24, f.z + 60 * dt);
 }
 
+export const PENITENT_REACH = 88;
+
 export function wildFoes(): Record<string, FoeDef> {
   return {
     rat: { name: '墓鼠', hp: 13, dmg: 6, speed: 133, r: 4, poise: 9, weak: { cut: 0.32 }, near: 10, ai: 'pack', sound: 'flesh', xp: 0.3,
@@ -281,7 +283,7 @@ export function wildFoes(): Record<string, FoeDef> {
             g.fx({ k: 'vow', x: f.x, y: f.y, r: 103 });
             yield 2.66;
           } },
-        { id: 'lashes', min: 0, max: 72, cd: 2.3, run: (g, f) => blow(g, f, { pose: 'chain', shape: 'line', reach: 88, w: 13, wind: 0.61, rec: 0.7, type: 'cut', push: 88, omen: 'chain' }) },
+        { id: 'lashes', min: 0, max: 72, cd: 2.3, run: (g, f) => blow(g, f, { pose: 'chain', shape: 'line', reach: PENITENT_REACH, w: 13, wind: 0.61, rec: 0.7, type: 'cut', push: 88, omen: 'chain', fx: 'chain' }) },
       ] },
     organ: { name: '葬列のオルガン', hp: 109, dmg: 19, speed: 33, r: 11, poise: 64, near: 136, ai: 'ranged', sound: 'wood', weak: { fire: 0.3, pierce: -0.15 }, xp: 1.9,
       moves: [

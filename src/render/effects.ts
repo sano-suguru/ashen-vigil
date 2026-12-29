@@ -155,6 +155,8 @@ export class Effects {
       return;
     }
     if (e.k === 'splash') { this.play('water', x, y, a, r); return; }
+    // 手を離れない錘は、命中の停止や鈍足を受ける腕の姿と一緒に描く。
+    if (e.k === 'chain' && e.text === 'penitent') return;
     if (e.k === 'sickle' || e.k === 'towline' || e.k === 'censer' || e.k === 'pipes') {
       this.play(e.k, x, y, a, r); return;
     }

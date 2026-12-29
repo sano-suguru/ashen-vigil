@@ -77,7 +77,9 @@ import { CITYSET } from '../world/land/cityset';
 import { gesture, SURVIVORS } from '../art/stack/survivors';
 import { LAND_KINDS } from '../world/land';
 import { Xray, XRAY_ALLY, XRAY_FOE, XRAY_HERO } from './xray';
-import { allyShown, bodyShown, fallen, foeShown, heroShown, npcShown, reflectionShown, watchman } from './look';
+import { PENITENT_REACH } from '../game/wild';
+import { STRIKES } from './strikes';
+import { FLAIL_TIME, allyShown, bodyShown, fallen, foeShown, heroShown, npcShown, reflectionShown, watchman } from './look';
 import type { FrameProf } from './prof';
 
 /** 画面のピクセルで大きさを決める物の、基準のウィンドウの高さ（2 倍の細かさで描いた時を 1 とする）。 */
@@ -704,6 +706,17 @@ export class Renderer {
     const bob = f.kind === 'wraith' || f.boss === 'lampkeeper' || f.boss === 'stargazer' || f.boss === 'fallenstar' || f.boss === 'nurse' ? 3 + Math.sin(time * 2.6 + f.id) * 2 : 0;
     this.pushFigure(out, f, () => foeShown(g, f, cam.angle, time), x, y, f.z + bob, XRAY_FOE, f.hitT > 0 ? f.hitT / 0.16 : 0, 1, false, 0, 'dead');
     if (f.kind === 'shrinebearer' && f.state === 'act' && hasCenser(f.pose)) this.censer(out, f, x, y, f.pose);
+    if (f.kind === 'penitent' && f.state === 'act' && f.pose === 'chain') {
+      const t = f.poseT - f.poseHit;
+      if (t >= 0 && t < FLAIL_TIME) {
+        const id = 'chain:penitent', s = STRIKES[id], a = f.heading;
+        const play = { id, s, x, y, z: f.z, a, r: Math.round(f.scale * PENITENT_REACH), t, q: 0, dye: '', k: 1 };
+        out.push({
+          key: cam.flatY(x + 20 * Math.cos(a), y + 20 * Math.sin(a)),
+          draw: () => this.fx.drawAir(play, this.post.scene, this.post.emission, cam, this.nrmK, this.dk),
+        });
+      }
+    }
     if (f.regiment && f.hp > 0) {
       // 旗の切れ端を二軍の肩に結ぶ。敵の構えに掛けないよう、手と反対へ垂らす。
       const home = f.regiment === 'post', d = f.heading + (home ? -1.39 : 1.39);

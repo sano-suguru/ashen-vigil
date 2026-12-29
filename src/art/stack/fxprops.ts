@@ -155,6 +155,20 @@ export function watchLampModel(small = false): Model {
 export function censerModel(): Model {
   return once('censer', () => { const m = new Model(1, M([0xb88c3c, 0x7a5624, lit(0xff9a40)]), 7, 15); m.ell(Part.Body, [0, 0, 5.4], 4.6, 4.6, 4.4, (x, y, z) => (Math.abs(z - 5.4) < 0.8 ? 2 : z > 5.8 && z < 8.4 && Math.floor((Math.atan2(y, x) + 3.2) * 1.9) % 2 === 0 ? 3 : 1)); m.cap(Part.Head, [0, 0, 9.6], [0, 0, 11.6], 1.3, 2); m.cap(Part.LegL, [0, 0, 0], [0, 0, 1.4], 2, 2); return m; });
 }
+
+export function penitentFlail(): Model {
+  return once('penitentFlail', () => {
+    const m = new Model(1, M([0x484453, 0xc08c38, 0xe2c57a]), 7, 10);
+    m.ell(Part.Body, [0, 0, 4], 2.87, 2.94, 3.3, 1);
+    m.disk(Part.Extra, [0, 0, 4], [0, 0, 1], 3.3, 1.4, () => 2);
+    for (let i = 0; i < 5; i++) {
+      const a = i * Math.PI * 0.4;
+      m.cap(Part.Extra, [2 * Math.cos(a), 2 * Math.sin(a), 4], [4 * Math.cos(a), 4 * Math.sin(a), 4], 0.81, 3, true);
+    }
+    return m;
+  });
+}
+
 /** 聖堂ごと背負う囚人の大香炉。二本の鎖を通す環は拳ほどもある。 */
 export function shrineCenser(): Model {
   return once('shrineCenser', () => {

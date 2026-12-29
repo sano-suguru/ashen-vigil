@@ -326,7 +326,7 @@ test('渡し守の舟が止められれば、その先の筋も出ない', () =>
 });
 
 test.each([
-  ['pavise', 'crossbow', 'bolt_release'], ['penitent', 'lashes', 'foeswing'],
+  ['pavise', 'crossbow', 'bolt_release'], ['penitent', 'lashes', 'chain'],
   ['bell', 'toll', 'bell'], ['headsman', 'drag', 'chain'], ['lampkeeper', 'beam', 'waxray'],
   ['deadknight', 'thrust', 'foeswing'], ['coal', 'stokefire', 'foeswing'],
 ])('構えを横に押した分と踏み込みを含めて予告する　%s の %s', (kind, move, fx) => {

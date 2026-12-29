@@ -77,6 +77,8 @@ export function heroShown(g: Game, cam: number, time: number): Sprite {
 
 /** 土地（terrain.ts の B_*）ごとの屍者の変わり種。 */
 const VARIANTS: (UndeadVariant | undefined)[] = [undefined, 'thorn', 'drowned', 'ashen', 'ashen'];
+export const FLAIL_TIME = 8 / 24;
+
 /** 予兆・打つ瞬間・打ち終わりに分けて、攻撃の絵の番号を決める（n 枚）。 */
 export function strikeFrame(f: Foe, n: number): number {
   if (n <= 1) return 0;
@@ -86,6 +88,10 @@ export function strikeFrame(f: Foe, n: number): number {
       dt < 0.11 ? 3 : dt < 0.29 ? 4 : dt < 0.49 ? 5 : 6;
     if (f.pose === 'crouch') return dt < 0 ? Math.min(3, Math.floor(4 * f.poseT / f.poseHit)) :
       dt < 0.16 ? 4 : dt < 0.31 ? 5 : 6;
+  }
+  if (f.kind === 'penitent' && f.pose === 'chain') {
+    if (dt < 0) return dt < -0.43 ? 0 : dt < -0.26 ? 1 : dt < -0.08 ? 2 : 3;
+    return dt < 0.15 ? 4 : dt < FLAIL_TIME ? 5 : 6;
   }
   if (f.kind === 'penitent' && f.pose === 'kneel') {
     if (dt < 0) return f.poseT < 0.2 ? 0 : dt < -0.2 ? 1 : 2;

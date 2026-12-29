@@ -349,6 +349,11 @@ export class Cues {
         continue;
       }
       // 同時に二本。音量を重ねず、閂の両端から一度に外れる音にする。
+      if (e.k === 'chain' && e.text === 'penitent') {
+        this.play('penitent_chain', ['chains_step', 0.88, 0.14], now, o);
+        this.play('penitent_slash', ['swing', 0.42, 0.1], now, o);
+        continue;
+      }
       if (e.k === 'chain' && e.text === 'firstkeeper') { this.play('links', ['chains_step', 0.92, 0.25], now, o); continue; }
       if (e.k === 'shield') { this.play('shield', [e.n ? 'ricochet' : 'buckler', 0.82, 0.08], now, o); continue; }
       if (e.k === 'shothit' && e.n) { this.play('ricochet', ['ricochet', 0.52, 0.073], now, o); continue; }
