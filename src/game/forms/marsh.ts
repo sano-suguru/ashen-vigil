@@ -100,7 +100,7 @@ export const MARSH_FORMS: Record<string, Move['run']> = {
         const s = circle(f.x, f.y, l.w);
         g.smash(circle(f.x, f.y, 16));
         if ((since += 1 / 60) > 0.5 && foeStrike(g, f, s, dmgOf(f), 'blunt', { push: 180 })) since = 0;
-        if (k++ % 9 === 0) g.foePatch('rot', f.x, f.y, 20, 2.4, dmgOf(f) * 0.25);
+        if (k++ % 9 === 0) g.foePatch('rot', f.x, f.y, 20, 2.4, dmgOf(f) * 0.25, f.id);
         yield 1 / 60;
       }
       g.tells = g.tells.filter(t => t !== wake);
@@ -111,7 +111,7 @@ export const MARSH_FORMS: Record<string, Move['run']> = {
   // 地の下を、根に沿って何度も掘り抜ける。筋は主人公のいた所を通り、最後に寝床の真ん中から突き出て、起き上がれなくなる。
   *broodmother(g, f) {
     const { homeX: x, homeY: y } = f; pose(f, 'rear', 0.7, 0.4); yield 0.6; f.hidden = true; f.immune = 6; g.fx({ k: 'burrow', x: f.x, y: f.y });
-    let a = g.rng.range(0, 6.283); for (let i = 0; i < 5; i++) { a += 1.1 + g.rng.range(0, 0.7); const h = g.hero, l = line(h.x - Math.cos(a) * 300, h.y - Math.sin(a) * 300, a, 600, 23); g.tell(f, l, 0.95, true, false, 'root'); g.after(0.95, () => { if (f.state === 'dead') return; foeStrike(g, f, l, dmgOf(f) * 0.85, 'pierce', { push: 160 }); for (let d = 40; d < 600; d += 46) g.fx({ k: 'roots', x: l.x + Math.cos(a) * d, y: l.y + Math.sin(a) * d, r: 24 }); fell(g, 'clutch', l); }); yield 0.72; }
+    let a = g.rng.range(0, 6.283); for (let i = 0; i < 5; i++) { a += 1.1 + g.rng.range(0, 0.7); const h = g.hero, l = line(h.x - Math.cos(a) * 300, h.y - Math.sin(a) * 300, a, 600, 23); g.tell(f, l, 0.95, true, false, 'root'); g.foeAfter(f, 0.95, () => { if (f.state === 'dead') return; foeStrike(g, f, l, dmgOf(f) * 0.85, 'pierce', { push: 160 }); for (let d = 40; d < 600; d += 46) g.fx({ k: 'roots', x: l.x + Math.cos(a) * d, y: l.y + Math.sin(a) * d, r: 24 }); fell(g, 'clutch', l); }); yield 0.72; }
     const p = g.zone.near(f.horde ? g.hero.x : x, f.horde ? g.hero.y : y, 12), s = circle(p.x, p.y, 128); g.tell(f, s, 1.15, false, false, 'root'); yield 1.15; f.x = p.x; f.y = p.y; f.hidden = false; f.immune = 0; pose(f, 'rear', 0.5, 0.05); foeStrike(g, f, s, dmgOf(f) * 1.4, 'pierce', { push: 260, heavy: true }); g.fx({ k: 'slam', x: p.x, y: p.y, r: 128 }); yield 0.5;
     yield* spent(f, 2.8);
   },

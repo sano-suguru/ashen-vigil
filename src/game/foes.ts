@@ -121,7 +121,7 @@ export function* charge(g: Game, f: Foe, o: { wind: number; dist: number; speed:
       if (f.state === 'stagger' || f.state === 'dead') return; // 盾の反撃で崩れた姿を上書きしない。
       if (struck && ram) break;
     }
-    if (o.trail && Math.round(s * 60) % 7 === 0) g.foePatch(o.trail, f.x, f.y, 20, 3, dmgOf(f) * 0.35);
+    if (o.trail && Math.round(s * 60) % 7 === 0) g.foePatch(o.trail, f.x, f.y, 20, 3, dmgOf(f) * 0.35, f.id);
     yield 1 / 60;
   }
   g.tells = g.tells.filter((q) => q !== lane);
@@ -192,7 +192,7 @@ export const FOES: Record<string, FoeDef> = {
       mark.foe = 0; mark.t = mark.dur-0.25;
       g.foeLob(f,x,y,'bile',0.25,approach=>{
         foeStrike(g,f,s,dmgOf(f)*0.8,'taint',{rot:0.3*dmgOf(f), approach});
-        g.foePatch('rot',x,y,32,4,dmgOf(f)*0.3);
+        g.foePatch('rot',x,y,32,4,dmgOf(f)*0.3, f.id);
       });
       yield 0.5;
     } },
@@ -202,7 +202,7 @@ export const FOES: Record<string, FoeDef> = {
     g.after(0.75, g.pendingStrike(f, () => {
       foeStrike(g, f, circle(x, y, 54), dmgOf(f) * 1.4, 'taint', { push: 200, rot: 0.3 * dmgOf(f) });
       g.fx({ k: 'gore', x, y, r: 54, type: 'taint' });
-      g.foePatch('rot', x, y, 40, 4, dmgOf(f) * 0.3);
+      g.foePatch('rot', x, y, 40, 4, dmgOf(f) * 0.3, f.id);
     }));
   } },
   banner: { name: '旗持ち', hp: 58, dmg: 10, speed: 56, r: 7, poise: 30, weak: BONE, near: 130, ai: 'support', sound: 'bone', xp: 1.8, moves: [

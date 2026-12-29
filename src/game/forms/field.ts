@@ -50,7 +50,7 @@ export const FIELD_FORMS: Record<string, Move['run']> = {
   // 塚の剣が、中から外へ渦を巻いて立ち上がる。立っていた剣の列も、渦に呑まれる。
   *swordheap(g, f) {
     pose(f, 'rise', 3); const { x, y } = f, a0 = face(g, f) - ((reachOf(g, f) - 34) / 15) * 0.5; // 渦の腕が、いま立っている所を通る
-    for (let i = 0; i < 16; i++) { for (const arm of [0, 3.1416]) { const a = a0 + arm + i * 0.5, d = 40 + i * 15, c = circle(x + Math.cos(a) * d, y + Math.sin(a) * d, 34); g.tell(f, c, 0.85, true, false, 'shadow').cast = 'sword'; g.after(0.85, () => { if (f.state === 'dead') return; foeStrike(g, f, c, dmgOf(f), 'cut', { push: 90 }); g.fx({ k: 'sword', x: c.x, y: c.y, r: 34, type: 'cut' }); g.smash(circle(c.x, c.y, 20)); }); } yield 0.13; }
+    for (let i = 0; i < 16; i++) { for (const arm of [0, 3.1416]) { const a = a0 + arm + i * 0.5, d = 40 + i * 15, c = circle(x + Math.cos(a) * d, y + Math.sin(a) * d, 34); g.tell(f, c, 0.85, true, false, 'shadow').cast = 'sword'; g.foeAfter(f, 0.85, () => { if (f.state === 'dead') return; foeStrike(g, f, c, dmgOf(f), 'cut', { push: 90 }); g.fx({ k: 'sword', x: c.x, y: c.y, r: 34, type: 'cut' }); g.smash(circle(c.x, c.y, 20)); }); } yield 0.13; }
     yield 0.8; pose(f, 'stagger', 1.9); yield 1.9;
   },
   // 橋板が一枚おきに焼け落ち、次に残りが落ちる。欄干も樽も、板と一緒に落ちてなくなる。

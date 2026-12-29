@@ -131,7 +131,7 @@ export class Game {
   bodies: Body[] = [];
   traps: Trap[] = [];
   kegs: Keg[] = [];
-  lobs: { x0: number; y0: number; z0?: number; x1: number; y1: number; t: number; dur: number; look: string; done: () => void }[] = [];
+  lobs: { from?: number; x0: number; y0: number; z0?: number; x1: number; y1: number; t: number; dur: number; look: string; done: () => void }[] = [];
   orbs: Orbit[] = [];
   relics = new Relics();
   hitches: Hitch[] = [];
@@ -178,7 +178,7 @@ export class Game {
   /** 画面に出す短い知らせ。 */
   notes: { text: string; kind: string }[] = [];
   asks: Ask[] = [];
-  private queue: { t: number; f: () => void }[] = [];
+  private queue: { t: number; f: () => void; by?: Foe }[] = [];
   private spans: { t: number; f: () => void }[] = [];
   private ids = 1;
   private spined = false;
@@ -331,7 +331,7 @@ export class Game {
     this.relics.hearth.tick(this, dt);
     this.relics.keeps.tick(this, dt);
     if (this.relics.earth.pit) this.relics.earth.tick(this, dt);
-    if (this.queue.length) { const due = this.queue; let any = false; for (const q of due) { q.t -= dt; if (q.t <= 0) any = true; } if (any) { this.queue = due.filter((q) => q.t > 0); for (const q of due) if (q.t <= 0) q.f(); } }
+    if (this.queue.length) { const due = this.queue; let any = false; for (const q of due) { q.t -= dt; if (q.t <= 0) any = true; } if (any) { this.queue = due.filter((q) => q.t > 0); for (const q of due) if (q.t <= 0 && q.by?.state !== 'dead' && q.by?.state !== 'sleep') q.f(); } }
     if (this.braced) keepPoint(this, dt);
     if (this.spans.length) { for (const s of this.spans) { s.t -= dt; s.f(); } this.spans = this.spans.filter((s) => s.t > 0); }
     updateHero(this, it, dt);
@@ -739,6 +739,10 @@ export class Game {
   ask(a: Ask): void { this.asks.push(a); }
   nextId(): number { return this.ids++; }
   after(t: number, f: () => void): void { if (t <= 0) f(); else this.queue.push({ t, f }); }
+  /** 主の手を離れた攻撃。のけぞりでは消えず、撤退か討伐で戦いが終われば着弾しない。 */
+  foeAfter(by: Foe, t: number, f: () => void): void {
+    if (t <= 0) f(); else this.queue.push({ t, f, by });
+  }
   during(t: number, f: () => void): void { this.spans.push({ t, f }); }
   flag(n: string): number { return this.statFlags[n] ?? 0; }
   buff(n: string, t: number): void { this.hero.buffs[n] = Math.max(this.hero.buffs[n] ?? 0, t); }
@@ -930,10 +934,9 @@ export class Game {
     if (kind === 'fire') this.igniteAt(x, y, r, hit.ground && !hit.facility);
     return patch;
   }
-  foePatch(kind: 'fire' | 'rot', x: number, y: number, r: number, life: number, dmg: number, quiet = false): void {
-    void quiet;
+  foePatch(kind: 'fire' | 'rot', x: number, y: number, r: number, life: number, dmg: number, from?: number): void {
     if (this.patches.some((p) => p.team === 'foe' && p.kind === kind && hypot(p.x - x, p.y - y) < Math.min(r, p.r) * 0.6)) return;
-    this.patches.push({ id: this.nextId(), kind, team: 'foe', x, y, r, t: 0, life, hit: { dmg, type: kind === 'fire' ? 'fire' : 'taint' }, every: 0.5, tick: 0.35 });
+    this.patches.push({ id: this.nextId(), from, kind, team: 'foe', x, y, r, t: 0, life, hit: { dmg, type: kind === 'fire' ? 'fire' : 'taint' }, every: 0.5, tick: 0.35 });
   }
   /** 油に火がつく：油の染みは燃え、油を浴びた敵へ燃え移る。樽は爆ぜる。 */
   igniteAt(x: number, y: number, r: number, floor = false): void {
@@ -990,7 +993,7 @@ export class Game {
     release?: { x: number; y: number; z: number }): void {
     const approach = this.horde?.approaches.release(f);
     const done = this.pendingStrike(f, () => hit(approach));
-    this.lobs.push({ x0: release?.x ?? f.x, y0: release?.y ?? f.y, z0: release?.z, x1: x, y1: y, look, t: 0, dur: t, done });
+    this.lobs.push({ from: f.id, x0: release?.x ?? f.x, y0: release?.y ?? f.y, z0: release?.z, x1: x, y1: y, look, t: 0, dur: t, done });
   }
   keg(x: number, y: number, t: number, fire: Keg['fire'], loose = false): void { this.kegs.push({ id: this.nextId(), x, y, t, fire, loose }); }
   summon(kind: string, x: number, y: number, life: number, hit: Hit, hp: number, role?: Ally['role']): Ally {
@@ -1062,7 +1065,7 @@ export class Game {
   /** 大技の兆しを地に置く。yield で待つ攻撃には敵の停止・減速・中断が及ぶ。
    * loose は after で独立して落ちてくる物や、敵から離れた波だけ。安全地帯も攻撃と同じ時を使う。
    * ふつうの一打は omen に null を渡し、構えで読ませる。 */
-  tell(f: Foe | null, s: Shape, dur: number, loose = false, safe = false, omen: Omen | null = safe ? 'safe' : OMENS[f?.kind ?? ''] ?? 'crack'): Tell { const t: Tell = { id: this.nextId(), foe: loose || !f ? 0 : f.id, shape: s.shape, x: s.x, y: s.y, dir: s.dir, r: s.r, w: s.w, t: 0, dur, ...(f ? { by: f.kind } : {}), ...(safe ? { safe } : {}), ...(omen ? { omen } : {}), ...(f?.kind === 'crow' ? { cast: 'bird' as const } : f?.kind === 'werewolf' ? { cast: 'beast' as const } : {}) }; this.tells.push(t); return t; }
+  tell(f: Foe | null, s: Shape, dur: number, loose = false, safe = false, omen: Omen | null = safe ? 'safe' : OMENS[f?.kind ?? ''] ?? 'crack'): Tell { const t: Tell = { id: this.nextId(), foe: loose || !f ? 0 : f.id, from: f?.id, shape: s.shape, x: s.x, y: s.y, dir: s.dir, r: s.r, w: s.w, t: 0, dur, ...(f ? { by: f.kind } : {}), ...(safe ? { safe } : {}), ...(omen ? { omen } : {}), ...(f?.kind === 'crow' ? { cast: 'bird' as const } : f?.kind === 'werewolf' ? { cast: 'beast' as const } : {}) }; this.tells.push(t); return t; }
   /** 振り下ろす時の手元が起点になる攻撃だけ。設置・落石・飛び込みの着地点は動かさない。 */
   held(f: Foe, s: Shape, dur: number, omen?: Omen | null): Tell {
     const t = this.tell(f, s, dur, false, false, omen);
@@ -1091,18 +1094,39 @@ export class Game {
   }
   /** 主の初めの体力。支える者（wing.ts）を先に倒していれば、その分だけ欠けている。 */
   bossFull(f: Foe): number { return f.max * (this.flags[`won:${this.zone.id}/wing`] ? 1 - WING_CUT : 1); }
-  /** 主人公が主の間を離れた・倒れた：主は元の所へ戻って癒える。 */
+  /** 別の一団や地形の予兆だけを消してしまうと、見えない攻撃が残る。 */
+  private endBoss(f: Foe, slain: boolean): void {
+    const ended = new Set([f.id]);
+    if (f.pack) for (const q of this.foes) if (q.pack === f.pack && q !== f) {
+      ended.add(q.id);
+      if (q.state === 'dead') continue;
+      q.hp = 0; q.state = 'dead';
+      if (slain) this.fx({ k: 'vanish', x: q.x, y: q.y });
+    }
+    this.boss = null;
+    this.queue = this.queue.filter(q => !q.by || !ended.has(q.by.id));
+    this.tells = this.tells.filter(t => !ended.has(t.from ?? t.foe));
+    this.patches = this.patches.filter(p => p.team !== 'foe' || !p.from || !ended.has(p.from));
+    this.shots = this.shots.filter(s => s.team !== 'foe' || !s.from || !ended.has(s.from));
+    this.lobs = this.lobs.filter(s => !s.from || !ended.has(s.from));
+  }
+  /** 仕切り直しでは主の傷と拘束も癒える。初めの登場や支えを崩した効果は戻さない。 */
   bossReset(f: Foe): void {
-    this.stopScript(f); f.x = f.homeX; f.y = f.homeY; f.hp = this.bossFull(f); f.phase = 0; delete f.cds.last; delete f.cds.study; f.guard = 0; f.away = 0; f.state = 'sleep'; f.think = 1; f.pose = 'idle'; f.poise = f.poiseMax; f.speed = FOES[f.kind].speed;
-    for (const q of this.foes) if (q.pack === f.pack && q !== f) q.state = 'dead';
-    this.boss = null; this.patches = this.patches.filter((p) => p.team !== 'foe'); this.tells = [];
+    this.stopScript(f);
+    f.x = f.homeX; f.y = f.homeY; f.hp = this.bossFull(f); f.phase = 0;
+    f.cds = f.cds.arrived === undefined ? {} : { arrived: 0 };
+    f.bleed = f.bleedT = f.rot = f.rotT = f.burn = f.burnT = 0;
+    f.oil = f.root = f.slow = f.mark = f.guard = f.away = f.out = f.vx = f.vy = 0;
+    f.state = 'sleep'; f.think = 1; f.pose = 'idle'; f.moving = false;
+    f.poise = f.poiseMax; f.speed = FOES[f.kind].speed;
+    this.endBoss(f, false);
     this.fx({ k: 'bossreset', x: f.x, y: f.y });
   }
   onFoeDead(f: Foe): void {
     this.mech?.dead?.(this, f);
     if (f.hunt) huntDown(this, f);
     if (this.company?.group.includes(f)) this.company.rule?.fall?.(this,f);
-    if (f.rank === 3 && f.boss) { this.tally.bosses++; onBossDead(this, f); this.boss = null; for (const q of this.foes) if (q !== f && q.pack === f.pack && q.state !== 'dead') { q.hp = 0; q.state = 'dead'; this.fx({ k: 'vanish', x: q.x, y: q.y }); } this.patches = this.patches.filter((p) => p.team !== 'foe'); this.tells = []; }
+    if (f.rank === 3 && f.boss) { this.tally.bosses++; onBossDead(this, f); this.endBoss(f, true); }
     if (f.rank === 2 && !f.horde) { const q = { x: f.x, y: f.y, n: f.level }; (this.named[this.zone.id] ??= []).push(q); this.drops.push({ id: this.nextId(), ...q, t: 0, key: 'remains' }); }
     if (f.pack && !f.horde && !this.waking.has(f.pack) && !this.foes.some((q) => q !== f && q.pack === f.pack && q.state !== 'dead' && !q.noLoot)) {
       const i = f.pack - 1, p = this.zone.packs[i];

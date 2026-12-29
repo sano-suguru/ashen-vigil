@@ -346,7 +346,7 @@ function dots(g: Game, f: Foe, dt: number): void {
     f.hp -= d; g.tally.dealt += d; g.probe?.(f, null, d); f.hitDir = f.heading + Math.PI;
     if (f.hp <= 0) kill(g, f, { dmg: 0, type, far: true }, f.hitDir);
   }
-  if (f.traits.includes('burning') && f.moving && !(f.cds.trail > 0)) { f.cds.trail = 0.6; g.foePatch('fire', f.x, f.y, 18, 2.5, FOES[f.kind].dmg * f.dmgK * 0.3, true); }
+  if (f.traits.includes('burning') && f.moving && !(f.cds.trail > 0)) { f.cds.trail = 0.6; g.foePatch('fire', f.x, f.y, 18, 2.5, FOES[f.kind].dmg * f.dmgK * 0.3, f.id); }
 }
 
 function phase(g: Game, f: Foe): void {

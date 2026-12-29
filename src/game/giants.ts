@@ -246,7 +246,7 @@ function* crush(g: Game, f: Foe): Script {
     g.tell(f, lane, t, false, false, 'crack');
     yield t;
     impact(g, f, lane, 26, 'blunt', 260, 'crack');
-    g.foePatch('fire', fist.x, fist.y, 25, 3.5, 5 * f.dmgK);
+    g.foePatch('fire', fist.x, fist.y, 25, 3.5, 5 * f.dmgK, f.id);
   }
   f.cds.expose = 1.3;
   yield 1.26;
@@ -348,7 +348,7 @@ export function greatFoes(): Record<string, FoeDef> {
         pose(f, 'kneel', 2, 0.9);
         g.tell(f, s, 0.9, false, false, 'ember'); yield 0.9;
         impact(g, f, s, 20, 'holy', -160, 'censer', false);
-        g.foePatch('fire', s.x, s.y, 24, 4, 5 * f.dmgK);
+        g.foePatch('fire', s.x, s.y, 24, 4, 5 * f.dmgK, f.id);
         f.cds.expose = 1;
         yield 1.1;
       } },

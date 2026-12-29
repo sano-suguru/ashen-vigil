@@ -50,7 +50,7 @@ export function foeDied(g: Game, f: Foe): void {
     return;
   }
   def.onDeath?.(g, f);
-  if (f.traits.includes('rotting')) g.foePatch('rot', f.x, f.y, 44, 5, def.dmg * 0.3);
+  if (f.traits.includes('rotting')) g.foePatch('rot', f.x, f.y, 44, 5, def.dmg * 0.3, f.id);
   if (f.traits.includes('burning')) { const { x, y } = f; g.tell(null, circle(x, y, 50), 0.7, false, false, 'ember'); g.after(0.7, () => { foeStrike(g, f, circle(x, y, 50), def.dmg, 'fire', { push: 160 }); g.fx({ k: 'blast', x, y, r: 50, type: 'fire' }); }); }
   if (!def.nobody) g.bodies.push({ id: f.id, ...(f.hunt ? {hunt:f.hunt} : {}), ...(f.spine ? {spine:f.spine} : {}), ...(f.noLoot ? { raised: true } : {}), kind: f.kind, x: f.x, y: f.y, t: 0, rank: f.rank, used: false, heading: f.heading, dir: f.hitDir, scale: f.scale, tint: f.tint, burial: f.burial });
   if (f.noLoot) return;

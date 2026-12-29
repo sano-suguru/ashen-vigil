@@ -200,7 +200,7 @@ export function wildFoes(): Record<string, FoeDef> {
           yield 0.36;
           for (const p of points) {
             g.fx({ k: 'snuff', ...p });
-            g.foePatch('rot', p.x, p.y, 22, 3.4, 6 * f.dmgK);
+            g.foePatch('rot', p.x, p.y, 22, 3.4, 6 * f.dmgK, f.id);
           }
           yield 0.88;
         } },
@@ -239,7 +239,7 @@ export function wildFoes(): Record<string, FoeDef> {
           for (let u = 18; u < s.r; u += 26) {
             const x = f.x + Math.cos(d) * u, y = f.y + Math.sin(d) * u;
             if (g.zone.blocksShot(x, y)) break;
-            g.foePatch('fire', x, y, 14, 4, 4 * f.dmgK);
+            g.foePatch('fire', x, y, 14, 4, 4 * f.dmgK, f.id);
           }
           g.fx({ k: 'foeswing', x: f.x, y: f.y, a: d, r: 46, n: 1.55, type: 'fire' });
           yield 0.84;

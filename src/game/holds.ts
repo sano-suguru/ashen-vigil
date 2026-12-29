@@ -27,11 +27,11 @@ export function kindle(g: Game, f: Foe, s: Shape): void {
   for (const p of fell(g, 'jar', s)) {
     const c = circle(p.x,p.y,60), pool = g.tell(f,c,0.75,true,false,'ember');
     pool.fuel = 'jar';
-    g.after(0.75, () => {
+    g.foeAfter(f, 0.75, () => {
       if (f.state === 'dead' || f.state === 'sleep' || !g.tells.includes(pool)) return;
       foeStrike(g, f, c, dmgOf(f) * 0.9, 'fire', { push: 160 });
       g.fx({ k: 'blast', x: c.x, y: c.y, r: 60, type: 'fire' });
-      g.foePatch('fire', c.x, c.y, 46, 6, dmgOf(f) * 0.25);
+      g.foePatch('fire', c.x, c.y, 46, 6, dmgOf(f) * 0.25, f.id);
     });
   }
 }
@@ -85,7 +85,7 @@ export function* layWick(g: Game, f: Foe): Script {
     const steps = s.shape==='line' ? Math.ceil(s.r/22) : 1;
     for (let j=0;j<steps;j++) {
       const d=s.shape==='line'?s.r*(j+0.5)/steps:0;
-      g.foePatch('fire',s.x+Math.cos(s.dir)*d,s.y+Math.sin(s.dir)*d,s.shape==='line'?19:22,2.75,dmgOf(f)*0.28);
+      g.foePatch('fire',s.x+Math.cos(s.dir)*d,s.y+Math.sin(s.dir)*d,s.shape==='line'?19:22,2.75,dmgOf(f)*0.28, f.id);
     }
     if (!i) g.fx({k:'catchfire',x:s.x,y:s.y});
     if (i+1<trail.length) yield spread;

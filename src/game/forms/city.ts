@@ -43,7 +43,7 @@ export const CITY_FORMS: Record<string, Move['run']> = {
       // 四本のうちの一本は、いま立っている所を通る。
       const at = [-1, 0, 1, 2].map((i) => i * W + base + Math.round((off - base) / W) * W);
       pose(f, 'slam', wind + 1.5, wind);
-      at.forEach((d, i) => { const s = strip(c.x + nx * d, c.y + ny * d, a, 27); g.after(i * 0.12, () => { if (f.state !== 'dead') g.tell(f, s, wind, true); }); g.after(i * 0.12 + wind, () => { if (f.state === 'dead') return; foeStrike(g, f, s, dmgOf(f), 'cut', { push: 90 }); gouge(g, s); }); });
+      at.forEach((d, i) => { const s = strip(c.x + nx * d, c.y + ny * d, a, 27); g.foeAfter(f, i * 0.12, () => { if (f.state !== 'dead') g.tell(f, s, wind, true); }); g.foeAfter(f, i * 0.12 + wind, () => { if (f.state === 'dead') return; foeStrike(g, f, s, dmgOf(f), 'cut', { push: 90 }); gouge(g, s); }); });
       yield wind + 0.5;
       const s = strip(h.x, h.y, a + 0.62, 27); g.tell(f, s, 0.95); yield 0.95;
       foeStrike(g, f, s, dmgOf(f) * 1.2, 'cut', { push: 120, heavy: true }); gouge(g, s); yield 0.2;

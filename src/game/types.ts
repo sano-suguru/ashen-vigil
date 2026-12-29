@@ -365,6 +365,7 @@ export interface Shot {
 }
 
 export interface Patch {
+  from?: number;
   id: number;
   kind: 'fire' | 'oil' | 'holy' | 'rot' | 'smoke' | 'blood' | 'bell' | 'ghost' | 'caltrops';
   team: 'hero' | 'foe';
@@ -394,6 +395,8 @@ export interface Transit {
   tick: number; steps: number; next: number;
 }
 export interface Tell {
+  /** 手を離れた波も、主との戦いを終えた時には予兆と着弾を一緒に取り下げる。 */
+  from?: number;
   /** 構えている手ごと押せる技。相手を追わず、構えた向きは保つ。 */
   grip?: { x: number; y: number };
   /** 構えの間に立てた壁も、握った刃と同じ所で地面の予告を遮る。 */
