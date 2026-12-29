@@ -1,7 +1,7 @@
 import { fireHeight, fixturePose, otherLamps } from './fixtures';
 import type { Block } from './numbers';
 import { castOff, planted, candleGuard, needleMark, notch } from './garments';
-import { filamentEye, guardPoint, bellCord, liveCoals, firesteel, lastBreath, heels, spur } from './tokens';
+import { filamentEye, guardPoint, shieldRim, bellCord, liveCoals, firesteel, lastBreath, heels, spur } from './tokens';
 import { pursuitStep } from '../game/weapon-tech';
 import { LifeBars } from './life';
 import { Preparation } from './prepare';
@@ -1113,6 +1113,7 @@ export class Renderer {
     }
     if (b.emberTrail > 0 && w.coalBlade === g.gear.weapon?.id && g.flag('v.trail'))
       this.stamp(firesteel(time, cam.angle+w.coalDir), w.coalX, w.coalY, 0, Math.min(1,b.emberTrail*3));
+    if (b.retort > 1e-6 && h.dead <= 0) this.stamp(shieldRim(h.aim + cam.angle, b.retort), h.x, h.y, 0, 0.9);
     if (b.pursuit > 0 && (!h.act || h.act.fired)) {
       const step = pursuitStep(g);
       if (step) this.stamp(spur(h.aim + cam.angle), h.x + Math.cos(h.aim)*step, h.y + Math.sin(h.aim)*step, 0, Math.min(1, b.pursuit*6));

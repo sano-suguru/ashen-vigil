@@ -185,7 +185,7 @@ export function sealed(g: Game, s: Shot): boolean {
 export function virtueOnKill(g: Game, f: Foe, h: Hit): void {
   const { x, y } = f, kit = h.kit ?? g.kit, w = kit.stats.wpn;
   if (h.far) return;
-  if (on(kit, 'pursuit')) g.buff('pursuit', 2);
+  if (on(kit, 'pursuit') && kit.weaponId === g.kit.weaponId) g.buff('pursuit', 2);
   if (on(kit, 'stray') && ready(g, 'stray', 0.3)) {
     const q = g.foesNear(x, y, 240).filter((o) => o !== f && o.state !== 'dead' && !o.hidden && o.state !== 'sleep').sort((a, b) => hypot(a.x - x, a.y - y) - hypot(b.x - x, b.y - y))[0];
     if (q) { const a = Math.atan2(q.y - y, q.x - x) + 0.7; g.fx({ k: 'crowd', art: 'strayed', x, y, r: 20 }); g.shoot({ team: 'hero', x, y, z: 18, vx: Math.cos(a) * 260, vy: Math.sin(a) * 260, r: 9, hit: { kit, dmg: might(g, 'holy', kit) * 0.9, type: 'holy', far: true, push: 50, poise: 14 }, life: 1.4, pierce: 0, chain: 0, ret: false, look: 'wisp', home: 8, through: true }); }

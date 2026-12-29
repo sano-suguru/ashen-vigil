@@ -4,6 +4,14 @@ import type { Act, Family, Hero, Item } from './types';
 import { WEAPONS, type Swing } from './weapons';
 
 // 武器の姿、防御の向き、次の一撃を同じ間隔で刻む。時刻は攻撃速度を掛けた動作中の秒数。
+// 盾を突き出し、一度引いてから剣を返す。攻撃速度が上がっても同じ二拍。
+export const RIM_TIME = 0.054, BLADE_TIME = 0.156;
+export function retortStep(a: Act): number {
+  if (!a.retort || a.fired) return -1;
+  const t = a.t + 1e-6;
+  return t < RIM_TIME ? 0 : t < 0.091 ? 1 : t < 0.124 ? 2 : 3;
+}
+
 export const HEW_TIME = 0.16, BUTT_TIME = 0.078;
 
 export function leverStep(a: Act): number {

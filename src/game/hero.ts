@@ -6,7 +6,7 @@ import { relicCast } from './relics';
 // 主人公：能力の計算、入力から動作まで。操作の決まり（回避は次の更新で出る・先行入力・押し続け）はここに集める。
 import type { Game } from './game';
 import type { Act, AttackKit, Hero, Intent, Stats, StatKey, Wound, Family, Power } from './types';
-import { handling, shears } from './handling';
+import { BLADE_TIME, RIM_TIME, handling, shears } from './handling';
 import { WEAPONS } from './weapons';
 import { SKILLS, baseParams, hitOf, type Cast, type Params, type Skill, type Tag } from './skills';
 import { UNIQUES } from './uniques';
@@ -18,7 +18,7 @@ import { circle, line, strike } from './combat';
 import { backToWall, canPawn, temperOf, virtueDodge, virtueParams, virtueSkill, virtueTick } from './virtues';
 import { beginCast, bloodCost, dodgeStart, shoulder, wornTick } from './accessories';
 import { swing } from './swing';
-import { pursuitStep } from './weapon-tech';
+import { pursuitStep, shieldBlow } from './weapon-tech';
 import { hypot } from '../core/math';
 
 /** 足の速さと、回避の速さ・長さ・無敵の間（秒）。 */
@@ -68,9 +68,11 @@ export function statsFor(g: Game, gear: Game['gear']) {
 export function computeStats(g: Game): void {
   const { stats: s, flags, unique } = statsFor(g, g.gear);
   g.stats = s; g.statFlags = flags;
-  g.kit = { stats: s, statFlags: flags, family: g.family(), weapon: g.gear.weapon?.unique, uniques: unique, temper: temperOf(g) };
+  g.kit = { stats: s, statFlags: flags, family: g.family(), weapon: g.gear.weapon?.unique, weaponId: g.gear.weapon?.id, uniques: unique, temper: temperOf(g) };
   if (!flags['v.bounty'] && g.works.bounty) g.works.bounty = 0;
   const h = g.hero;
+  if (!flags['v.pursuit']) delete h.buffs.pursuit;
+  if (!flags['v.retort']) delete h.buffs.retort;
   if (!flags['v.stitch']) delete h.buffs.stitch;
   if (!flags['v.anchored']) delete h.buffs.anchored;
   h.hp = Math.min(h.hp, s.hp); h.spirit = Math.min(h.spirit, s.spirit); h.flasks = Math.min(h.flasks, s.flask);
@@ -135,6 +137,8 @@ export function updateHero(g: Game, it: Intent, dt: number): void {
   if (it.dodge && !prev.dodge) press('dodge');
   g.lastIntent = { ...it };
 
+  // 入力を先に受け取った。この刻みの終わりに反撃の期限が切れても、構えが見えていた一手に応じる。
+  const retort = h.buffs.retort > 1e-6;
   timers(g, dt);
   if (h.dead > 0) return;
   const ax = it.ax - h.x, ay = it.ay - h.y;
@@ -154,7 +158,7 @@ export function updateHero(g: Game, it: Intent, dt: number): void {
     else if (!q && it.skills) for (let i = 0; i < 6; i++) if (it.skills & (1 << i) && useSkill(g, i, it, true)) break;
     a = h.act;
   }
-  if ((!a || cancels(a, 'attack')) && (h.buffer?.kind === 'attack' || (!h.buffer && it.attack))) { if (h.buffer?.kind === 'attack') h.buffer = null; startSwing(g); a = h.act; }
+  if ((!a || cancels(a, 'attack')) && (h.buffer?.kind === 'attack' || (!h.buffer && it.attack))) { if (h.buffer?.kind === 'attack') h.buffer = null; startSwing(g, retort); a = h.act; }
   // 歩き出したら、終わりかけの動作を捨てる（攻撃を押し続けている間は、続く一振りを待つ）。
   if (a && moving && a.fired && a.t >= a.freeAt && !it.attack && a.kind !== 'stagger' && a.kind !== 'dodge') { h.act = null; a = null; }
 
@@ -172,6 +176,7 @@ export function updateHero(g: Game, it: Intent, dt: number): void {
     // 実時間のまま動かすと、攻撃速度を上げた武器ほど間合いが縮む。
     if (a.kind === 'attack' && before < a.lungeT && (a.lunge || a.pose === 'withdraw') && !(h.statuses.root > 0))
       lunge(g, a, Math.min(step, a.lungeT - before), it);
+    if (a.retort && before < RIM_TIME - 1e-6 && a.t >= RIM_TIME - 1e-6) shieldBlow(g, a);
     if (!a.fired && a.t >= a.hitAt - 1e-6) { a.fired = true; a.fire?.(); }
     if (h.act === a && a.t >= a.dur) h.act = null;
     h.heading = a.dir;
@@ -306,15 +311,20 @@ function lunge(g: Game, a: Act, dt: number, it: Intent): void {
 /** 振る間はのけぞらず、傷も軽い系統。鈍器は間合いが短く遅いので、打ち合って押し勝てるようにする。 */
 const HEAVY: ReadonlySet<string> = new Set(['mace']);
 
-function startSwing(g: Game): void {
+function startSwing(g: Game, answer: boolean): void {
   const h = g.hero, fam = g.family(), i = h.comboT > 0 ? h.combo % 3 : 0;
   const s = handling(fam, g.gear.weapon).swings[i];
+  const retort = answer && fam === 'sword' && !!g.flag('v.retort');
+  if (retort) h.buffs.retort = 0;
   if (!i) delete h.parting;
   const pose = i === 1 && fam === 'sword' && g.flag('v.scissor') ? shears(s.pose) : s.pose;
   const pursuit = pursuitStep(g, s);
   const lunge = pursuit ? pursuit / s.wind : i === 1 && g.flag('v.butt') ? 0 : s.lunge;
   if (pursuit) h.buffs.pursuit = 0;
-  h.act = act({ kind: 'attack', dur: s.end, hitAt: s.wind, freeAt: s.wind + s.next, dir: h.aim, pose, step: i, lunge, lungeT: s.wind, pursuit: !!pursuit, ...(HEAVY.has(fam) ? { armor: true } : {}), fire: () => swing(g, s, i) });
+  // 反撃中でも次の一振りの時刻は同じ。回避や持ち替えで剣の分だけを取り消せる。
+  h.act = act({ kind: 'attack', dur: s.end, hitAt: retort ? BLADE_TIME : s.wind, freeAt: s.wind + s.next,
+    dir: h.aim, pose, step: i, lunge, lungeT: s.wind, pursuit: !!pursuit, retort,
+    ...(HEAVY.has(fam) ? { armor: true } : {}), fire: () => swing(g, s, i) });
   h.combo = (i + 1) % 3; h.comboT = s.end + 0.5;
   g.fx({ k: 'swingstart', art: s.pose, x: h.x, y: h.y, a: h.aim, n: i, type: fam });
 }

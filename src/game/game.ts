@@ -236,7 +236,7 @@ export class Game {
     this.foes = []; this.allies = []; this.shots = []; this.patches = []; this.tells = []; this.drops = []; this.bodies = []; this.traps = []; this.kegs = []; this.lobs = []; this.orbs = []; this.relics = new Relics(); this.wires = []; this.hitches = []; this.stuck = []; this.queue = []; this.spans = []; this.oilFire = undefined;
     this.waking.clear(); this.errands.clear();
     this.toggles = {}; this.parry = null; this.onWardBreak = null; this.works = {}; this.wisps = []; this.shocks = []; this.braced = undefined; this.boss = null; this.near = null; this.recall = 0;
-    for (const k of ['stitch', 'anchored', 'bellrope', 'kindled', 'rewind', 'conduit', 'emberTrail', 'echo']) delete h.buffs[k];
+    for (const k of ['stitch', 'anchored', 'bellrope', 'kindled', 'rewind', 'conduit', 'emberTrail', 'echo', 'retort', 'block', 'pursuit']) delete h.buffs[k];
     this.heroFlow.reset(); this.hordeFlow.reset(); this.baitFlow.clear();
     for (const k of this.used) this.bins[k].length = 0;
     this.used.length = 0;
@@ -871,7 +871,7 @@ export class Game {
   }
   heroDown(f: Foe | null, type?: Wound): void {
     const h = this.hero;
-    this.wisps = []; delete h.buffs.anchored; delete h.buffs.stitch;
+    this.wisps = []; delete h.buffs.anchored; delete h.buffs.stitch; delete h.buffs.retort; delete h.buffs.block; delete h.buffs.pursuit;
     h.hp = 0; h.dead = 3; h.combo = h.comboT = 0; h.act = null; this.tally.deaths++; this.toggles = {}; h.wx = h.wy = 0;
     const n = Object.values(this.bag).reduce((a, b) => a + b, 0);
     // 新しい荷が落ちる時だけ前の荷を失う。手ぶらで取りに戻って倒れた時は残す。
@@ -1278,6 +1278,9 @@ export class Game {
       }
       delete this.hero.parting;
       delete this.hero.buffs.emberTrail;
+      delete this.hero.buffs.pursuit;
+      delete this.hero.buffs.retort;
+      delete this.hero.buffs.block;
       this.relics.keeps.hook = this.relics.keeps.skep = null;
       this.relics.iron.mill = null;
       if (familyOf(old) !== this.family()) switchWeapon(this, familyOf(old));

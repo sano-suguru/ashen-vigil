@@ -194,3 +194,20 @@ export function firesteel(time: number, a: number): Cel | null {
     return s;
   });
 }
+
+/** 盾を出す向きへ、留め釘のある真鍮の縁。二秒で両側からすり減る。 */
+export function shieldRim(angle: number, left: number): Cel | null {
+  const q = turnOf(angle, 32), n = Math.min(8, Math.max(1, Math.ceil(left * 4)));
+  return cel(`retort|${q}|${n}`, () => {
+    const s = new Sheet(q * tau / 32, 28, 6);
+    for (let i = -n; i < n; i++) {
+      const at = (step: number): P3 => [22 * Math.cos(step * 0.103), 22 * Math.sin(step * 0.103), 0];
+      s.line(at(i), at(i + 1), ink, 4);
+      s.line(at(i), at(i + 1), i % 2 ? 0xf2cb72 : 0xb9792d, 2.1);
+    }
+    s.put([22,0,1], ink, 0, 6, 5);
+    s.put([22,0,1], 0xf5d689, 0, 4, 3);
+    s.put([22,0,2], 0xfff6cc, 0, 2, 1);
+    return s;
+  });
+}

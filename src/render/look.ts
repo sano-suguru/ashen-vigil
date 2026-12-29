@@ -2,7 +2,7 @@
 import { TECHNIQUES, techniqueFrame } from '../art/stack/techniques';
 import { strideFrame } from '../game/gait';
 import { BACKSWING } from '../art/stack/backswing';
-import { heroFacing, strokeStep, fellStep, leverStep } from '../game/handling';
+import { heroFacing, retortStep, strokeStep, fellStep, leverStep } from '../game/handling';
 import { STROKES } from '../art/stack/strokes';
 import { bonesFigure, bossFigure, bossFrames, heroFigure, shadeFigureOf, undeadFigure, undeadFrames, viewStep, warriorFigure, worldStep } from '../art/figures';
 import { EMERGE_KINDS, EMERGE_ENDS, type ResidentLook, type Sprite, type UndeadKind, type UndeadVariant } from '../art/kinds';
@@ -63,6 +63,10 @@ export function heroShown(g: Game, cam: number, time: number): Sprite {
         f = pose === 'dodge' ? (a.fired ? 1 : 0) : pose === 'block' ? 0 : swung;
         if (pose in TECHNIQUES) f = techniqueFrame(a);
         if (pose in STROKES || pose in BACKSWING) f = strokeStep(a);
+        if (a.retort && !a.fired) {
+          pose = 'retort';
+          f = retortStep(a);
+        }
         if (a.lever && leverStep(a) >= 0) {
           pose = 'lever';
           f = leverStep(a);
@@ -72,7 +76,9 @@ export function heroShown(g: Game, cam: number, time: number): Sprite {
           f = fellStep(a);
         }
     }
-  } else if (h.buffs.block > 0) { pose = 'block'; f = 0; } else if (h.hurtT > 0.12) { pose = 'hurt'; f = 0; }
+  } else if (h.buffs.block > 0) { pose = 'block'; f = 0; }
+  else if (h.hurtT > 0.12) { pose = 'hurt'; f = 0; }
+  else if (h.buffs.retort > 1e-6 && !h.moving) { pose = 'retort'; f = 4 + f % 2; }
   return warriorFigure(g.origin, viewStep(worldStep(dir), cam), pose, f, gearOf(g));
 }
 

@@ -186,7 +186,7 @@ test('同じ等級で兜からフードに替えても、旅姿と装備画面�
 test('刃と盾を反対に送る構えと後ろ薙ぎ。どの瞬間も両腕が届き、片足が地につく', () => {
   const paths = new Set<string>();
   for (const [key, n] of Object.entries(BACKSWING)) {
-    const fam = key.startsWith('rear') ? 'sword' : 'great', path = [];
+    const fam = key === 'retort' || key.startsWith('rear') ? 'sword' : 'great', path = [];
     for (let i = 0; i < n; i++) {
       const g = rigOf(fam, key as Pose, i);
       for (const side of [-1, 1]) expect(armLength(g, side), key + i).toBeLessThan(11.01);

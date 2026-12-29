@@ -1,7 +1,7 @@
 // 近接武器の細工。振る前の間合い、当たる相手、振った後の地面の三か所で働く。
 import { contact as blocksPath } from './shot-path';
 import type { Game } from './game';
-import type { Foe, Hit } from './types';
+import type { Act, Foe, Hit } from './types';
 import { arc, circle, inShape, line, stagger, strike } from './combat';
 import { hypot } from '../core/math';
 import { GIANTS } from './giants';
@@ -57,13 +57,15 @@ export function pursuitStep(g: Game, swing?: Swing): number {
   return 0;
 }
 
+export function shieldBlow(g: Game, a: Act): void {
+  const { x, y } = g.hero, { dir } = a;
+  if (g.zone === g.homeZone) a.supply = { spent: false };
+  strike(g, arc(x, y, dir, 46, 2), { supply: a.supply, type: 'blunt', dmg: g.stats.wpn * 0.8, far: true, poise: 48, stop: 2 });
+  g.fx({ k: 'cone', art: 'retort', x, y, a: dir, r: 46, type: 'blunt' });
+}
+
 export function readyBlow(g: Game, i: number, dir: number, reach: number, hit: Hit): number {
   const h = g.hero, { x, y } = h;
-  if (g.buffed('retort') && g.flag('v.retort')) {
-    h.buffs.retort = 0;
-    strike(g, arc(x, y, dir, 46, 2), { type: 'blunt', dmg: g.stats.wpn * 0.8, far: true, poise: 48, stop: 2 });
-    g.fx({ k: 'cone', art: 'bash', x, y, a: dir, r: 46, type: 'blunt' });
-  }
   if (i === 2 && g.flag('v.spit')) {
     hit.push = 300;
     reach *= 2;

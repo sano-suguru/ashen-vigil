@@ -322,6 +322,18 @@ export const STRIKES: Record<string, Strike> = {
       if (f < 4) spray(s,5,[-11,1,2],Math.PI,0.66,19,4,(f+1)/5,EARTH,9,1.6);
     },
   }),
+  retort: D({ n: 4, fps: 29, turn: 32, reach: r => r + 5, up: 29, ahead: 12,
+    air(s, f, r) {
+      // 真鍮の縁が短く立ち、次の剣が通る前に二つに切れる。
+      const d = 13 + (r - 16) * [0.1, 0.34, 0.62, 0.9][f];
+      for (const side of [-1,1]) {
+        const a: P3 = [d - 4, side * (10 + f), 17 - side * 4];
+        const b: P3 = [d, side * Math.max(0, 2*f - 2), 17];
+        s.line(a, b, 0x673e1e, 2, 5 - f);
+        s.line(a, b, f > 1 ? 0xbf7b2e : 0xffe6aa, 1, 3 - f * 0.55);
+        spray(s, 4, a, side * 0.57, 0.74, 16, 8, (f+1) / 5, [0xffebbd,0xe5ad50,0xa66b22], side+3, 1.7);
+      }
+    } }),
   bash: D({ n: 6, fps: 22, turn: 32, reach: r => r+14, up: 39, ahead: 16,
     ground(s, f, r) {
       // 土煙が扇の端まで伝わる。中央は見通せるようにする。

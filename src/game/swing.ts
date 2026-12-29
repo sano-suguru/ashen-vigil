@@ -78,7 +78,7 @@ export function swing(g: Game, s: Swing, i: number, shade?: { dir: number; kit: 
   const hit: Hit = { kit, dmg: shade === undefined ? base : base * 0.6, type, push: anchor ? -120 : s.push, poise: s.poise, stop: s.stop, basic: true, step: i, crit, ...(last && flags.finisherbleed ? { bleed: st.wpn * 0.5 } : {}) };
   // 手甲の補正より先に大矢の重みを決める。射出時に補正を上書きしない。
   if (fam === 'bow' && g.flag('v.stake')) hit.poise = STAKE_POISE;
-  if (shade === undefined && g.zone === g.homeZone) hit.supply = { spent: false };
+  if (shade === undefined && g.zone === g.homeZone) hit.supply = h.act?.supply ?? { spent: false };
   if (shade === undefined) virtueHit(g, hit, last); else { hit.far = true; delete hit.basic; }
   if (shade === undefined) reach = readyBlow(g, i, dir, reach, hit);
   let front: Foe[] = [], dx = h.x, dy = h.y;

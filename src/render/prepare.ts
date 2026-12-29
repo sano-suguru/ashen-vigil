@@ -20,6 +20,7 @@ export function carvings(g: Game, gear: Gear): Carving[] {
   const origin = g.origin, poses = new Set<Pose>(['idle','walk','dodge']);
   for (const a of handling(gear.fam,g.gear.weapon).swings) poses.add(a.pose as Pose);
   if (gear.fam === 'sword') for (const p of ['block','left','right','back'] as const) poses.add(p);
+  if (g.flag('v.retort')) poses.add('retort');
   for (const s of g.skillBar) if (s) poses.add(SKILLS[s.id].pose as Pose);
   for (const p of ['hurt','drink','kneel','down'] as const) poses.add(p);
   for (const pose of poses) for (let frame=0; frame<POSE_N[pose]; frame++) {

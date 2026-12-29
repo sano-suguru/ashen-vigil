@@ -1,10 +1,11 @@
 import { countDefense } from './kindling';
 import type { Game } from './game';
 import type { Hero } from './types';
-import { guardTurn, heroFacing, strokeStep } from './handling';
+import { guardTurn, heroFacing, retortStep, strokeStep } from './handling';
 
 export function shieldFacing(h: Hero): number {
   const a = h.act;
+  if (a && retortStep(a) >= 0) return a.dir;
   if (a && (a.pose === 'rearGuard' || a.pose === 'rearHigh')) {
     return a.dir + guardTurn(strokeStep(a));
   }

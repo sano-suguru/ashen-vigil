@@ -289,6 +289,7 @@ export class Cues {
       if (e.art === 'furnace') { this.play('vent', ['bellows', 0.64, 0.52], now, o); continue; }
       if (e.art === 'lamps') { this.play('lamp', ['lamp_wick', 0.33, 2.2], now, o); continue; }
       if (e.k === 'dash' && e.art === 'lunge') { this.play('running', ['sliding_cut', 0.75, 0.11], now, o); continue; }
+      if (e.art === 'retort') { this.play('retort', ['shield_drive', 0.61, 0.13], now, o); continue; }
       if (e.k === 'cone' && e.art === 'bash') { this.play('drive', ['shield_drive', 0.76, 0.26], now, o); continue; }
       if (e.k === 'clot' && e.text === 'martyr') { this.play('clot', ['blood_clot', 0.61, 0.4], now, o); continue; }
       if (e.k === 'ray' && e.text === 'martyr') { this.play('returnBlade', ['blood_edge', 0.68, 0.14], now, o); continue; }

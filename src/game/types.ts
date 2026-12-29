@@ -17,6 +17,7 @@ export interface AttackKit {
   readonly statFlags: Record<string, number>;
   readonly family: Family;
   readonly weapon?: string;
+  readonly weaponId?: number;
   readonly uniques: ReadonlySet<string>;
   readonly temper: '' | 'fire' | 'holy' | 'taint';
 }
@@ -109,6 +110,10 @@ export interface Act {
   /** 踏み込みの速さと、続く時間。 */
   lunge: number;
   lungeT: number;
+  /** 前へ盾を出してから、もう一度照準を追って刃を返す。 */
+  retort?: boolean;
+  /** 反撃の盾と剣で分け合う一手。 */
+  supply?: Hit['supply'];
   /** 追撃で既に踏み込める距離を確かめた一歩。 */
   pursuit?: boolean;
   /** 切り倒しで、最初の弧を振り抜いた先まで腰を返す。 */
