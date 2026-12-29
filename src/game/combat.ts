@@ -182,7 +182,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
     f.wallHit = { pin: true, dmg: h.dmg * 0.54, station: h.station };
     f.driven = 0.5;
   }
-  if (h.burn) { const d = h.burn * (1 + st.burn / 100); if (f.burnT <= 0 || d >= f.burn) f.burn = d; f.burnT = Math.max(f.burnT, 4); if (f.oil > 0) { f.oil = 0; g.ignite(f); } }
+  if (h.burn) { const d = h.burn * (1 + st.burn / 100); if (f.burnT <= 0 || d >= f.burn) f.burn = d; f.burnT = Math.max(f.burnT, 4); if (f.oil > 0) { f.oil = 0; g.ignite(f, h.kit); } }
   if (h.bleed) { f.bleed = Math.min(f.bleed + h.bleed * (1 + st.bleed / 100), Math.max(f.bleed, h.bleed * 5)); f.bleedT = 5; }
   if (h.rot) { f.rot = Math.min(f.rot + h.rot * (1 + st.rot / 100), Math.max(f.rot, h.rot * 8)); f.rotT = 6; }
   if (h.oil) f.oil = Math.max(f.oil, h.oil);

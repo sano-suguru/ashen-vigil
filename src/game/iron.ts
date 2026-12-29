@@ -135,7 +135,7 @@ export class Iron {
     const victims = strike(g, circle(at.x, at.y, 47), { kit: p.kit, type: 'blunt', dmg: p.base * 1.7, poise: 67, push: 85, far: true, stop: 4 });
     for (const f of victims) if (f.immune <= 0) f.cds.shatter = 3;
     strike(g, arc(at.x, at.y, a, 118, 1.67), { kit: p.kit, type: 'fire', dmg: p.base * 1.3, burn: p.base * 0.3, poise: 19, far: true });
-    g.igniteAt(at.x, at.y, 45);
+    g.igniteAt(at.x, at.y, 45, false, p.kit);
     g.fx({ k: 'dropiron', art: 'dropAnvil', x: at.x, y: at.y, r: 118, a });
   }
 

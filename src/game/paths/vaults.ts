@@ -130,7 +130,7 @@ export const BELOW: Record<string, Mech> = {
         const q = spot(g, 'bung' + i);
         if (!inShape(s, q.x, q.y, 21)) continue;
         if (!flag(g, q.id)) uncork(g, i);
-        if (hit.type === 'fire') g.igniteAt(q.x, q.y, 18);
+        if (hit.type === 'fire') g.igniteAt(q.x, q.y, 18, false, hit.kit);
       }
     },
     wait: (g, id) => id === 'lantern' && (!!g.mechState.lit || !g.patches.some(p => p.kind === 'oil')),

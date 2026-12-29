@@ -188,7 +188,7 @@ export function virtueOnHurt(g: Game, d: number, incoming?: number): void {
     const { x, y } = h, kit = g.kit, dmg = might(g, 'fire') * 1.4, burn = st.wpn * 0.4;
     g.after(0.06, () => {
       strike(g, circle(x, y, 92), { kit, dmg, type: 'fire', far: true, push: 170, poise: 34, burn });
-      g.igniteAt(x, y, 92);
+      g.igniteAt(x, y, 92, false, kit);
       g.fx({ k: 'blast', art: 'furnace', x, y, r: 84, type: 'fire' });
     });
   }

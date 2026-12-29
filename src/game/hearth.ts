@@ -23,7 +23,7 @@ export class Hearth {
     const hit = (p: Point, victims: Set<number>, k: number) => {
       const r = 46 * P.area;
       strike(g, circle(p.x, p.y, r), { ...blow, dmg: blow.dmg * k, burn: (blow.burn ?? 0) * k }, { seen: victims });
-      g.igniteAt(p.x, p.y, r);
+      g.igniteAt(p.x, p.y, r, false, blow.kit);
       g.patch('fire', p.x, p.y, 40 * P.area, 2.5 * P.dur, { ...ember, dmg: ember.dmg * k, burn: (ember.burn ?? 0) * k }, 0.5);
       g.fx({ k: 'blast', art: 'torch', x: p.x, y: p.y, r, type: 'fire' });
     };

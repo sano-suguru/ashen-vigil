@@ -1,13 +1,13 @@
 // 戦場に残る油、火薬、薬煙。持ち替えた後の威力は設置時のものを保つ。
 import type { Game } from './game';
 import { driveFoe, movable } from './weapon-tech';
-import type { Shot, Keg, Foe, Patch, Hit } from './types';
+import type { Shot, Keg, Foe, Patch, Hit, AttackKit } from './types';
 import { type Shape, arc, circle, hitFoe, inShape, line, strike, strikeTargets } from './combat';
 import { solid, freeFraction } from './ground-path';
 import { hypot } from '../core/math';
 
-interface Fuse { x: number; y: number; dx: number; dy: number; n: number; t: number; power: number }
-interface Mask { x: number; y: number; r: number; t: number; taken: number; inside: boolean; power: number }
+interface Fuse { x: number; y: number; dx: number; dy: number; n: number; t: number; power: number; kit: AttackKit }
+interface Mask { x: number; y: number; r: number; t: number; taken: number; inside: boolean; power: number; kit: AttackKit }
 interface Leech { x: number; y: number; t: number; host: Foe; amount: number }
 
 interface Mandible {
@@ -25,7 +25,7 @@ export class Alchemy {
   mask: Mask | null = null;
   leeches: Leech[] = [];
 
-  pour(g: Game, x: number, y: number, ax: number, ay: number, power: number): void {
+  pour(g: Game, x: number, y: number, ax: number, ay: number, power: number, kit = g.kit): void {
     const steps = Math.max(1, Math.ceil(hypot(ax - x, ay - y) / 10)), dx = (ax - x) / steps, dy = (ay - y) / steps;
     let n = 0;
     for (let i = 1; i <= steps; i++) {
@@ -33,7 +33,7 @@ export class Alchemy {
       n++;
     }
     if (this.fuses.length >= 3) this.fuses.shift();
-    this.fuses.push({ x, y, dx, dy, n, t: 7, power });
+    this.fuses.push({ x, y, dx, dy, n, t: 7, power, kit });
     for (const p of g.patches) if (p.kind === 'fire') this.light(g, circle(p.x, p.y, p.r), p.hit.ground && !p.hit.facility);
   }
 
@@ -57,7 +57,7 @@ export class Alchemy {
         const x = q.x + i * q.dx, y = q.y + i * q.dy;
         g.after(0.01 + 0.024 * Math.abs(i - first), () => {
           if (solid(g, x, y)) return;
-          g.patch('fire', x, y, 18, 2.8, { dmg: q.power * 0.55, type: 'fire', burn: q.power * 0.28, skill: 'oil', far: true, poise: 5 }, 0.5);
+          g.patch('fire', x, y, 18, 2.8, { kit: q.kit, dmg: q.power * 0.55, type: 'fire', burn: q.power * 0.28, skill: 'oil', far: true, poise: 5 }, 0.5);
         });
       }
     }
@@ -105,7 +105,7 @@ export class Alchemy {
   private exhale(g: Game, m: Mask): void {
     const a = Math.atan2(g.hero.y - m.y, g.hero.x - m.x), r = 93 + m.taken * 41;
     strike(g, arc(m.x, m.y, a, r, 1.12), {
-      dmg: m.power * (0.64 + m.taken * 0.69), type: 'taint', rot: m.power * 0.55, slow: 2.4, poise: 16 * m.taken, push: 85, far: true,
+      kit: m.kit, dmg: m.power * (0.64 + m.taken * 0.69), type: 'taint', rot: m.power * 0.55, slow: 2.4, poise: 16 * m.taken, push: 85, far: true,
     });
     g.fx({ k: 'exhale', art: 'plagueWind', x: m.x, y: m.y, a, r });
   }

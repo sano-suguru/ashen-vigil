@@ -919,7 +919,7 @@ export class Game {
   shed(): void {
     const t = this.toggles.shroud, h = this.hero; if (!t) return;
     delete this.toggles.shroud;
-    for (const f of this.foesNear(h.x, h.y, t.r * 1.15 + 20)) if (f.state !== 'dead' && f.rotT > 0 && f.rot > 0 && hypot(f.x - h.x, f.y - h.y) < t.r * 1.15 + f.r && this.zone.sees(h.x, h.y, f.x, f.y)) { const d = f.rot * f.rotT * 0.8 + t.hit.dmg; f.rot = 0; f.rotT = 0; this.fx({ k: 'gore', art: 'shadowBurst', x: f.x, y: f.y, r: 30, type: 'taint' }); hitFoe(this, f, { dmg: d, type: 'taint', far: true, skill: 'shroud', push: 80, poise: 26, stop: 3 }, h.x, h.y); }
+    for (const f of this.foesNear(h.x, h.y, t.r * 1.15 + 20)) if (f.state !== 'dead' && f.rotT > 0 && f.rot > 0 && hypot(f.x - h.x, f.y - h.y) < t.r * 1.15 + f.r && this.zone.sees(h.x, h.y, f.x, f.y)) { const d = f.rot * f.rotT * 0.8 + t.hit.dmg; f.rot = 0; f.rotT = 0; this.fx({ k: 'gore', art: 'shadowBurst', x: f.x, y: f.y, r: 30, type: 'taint' }); hitFoe(this, f, { kit: t.hit.kit, dmg: d, type: 'taint', far: true, skill: 'shroud', push: 80, poise: 26, stop: 3 }, h.x, h.y); }
   }
   toggle(name: string, o: { r: number; hit: Hit; hp: number }): void { this.toggles[name] = { ...o, tick: 0 }; }
   shoot(o: Omit<Shot, 'id' | 't' | 'back' | 'seen'>): Shot {
@@ -939,7 +939,7 @@ export class Game {
     }
     const patch: Patch = { id: this.nextId(), kind, team: 'hero', x, y, r, t: 0, life, hit, every, tick: 0.05, follow, tide };
     this.patches.push(patch);
-    if (kind === 'fire') this.igniteAt(x, y, r, hit.ground && !hit.facility);
+    if (kind === 'fire') this.igniteAt(x, y, r, hit.ground && !hit.facility, hit.kit);
     return patch;
   }
   foePatch(kind: 'fire' | 'rot', x: number, y: number, r: number, life: number, dmg: number, from?: number): void {
@@ -947,13 +947,13 @@ export class Game {
     this.patches.push({ id: this.nextId(), from, kind, team: 'foe', x, y, r, t: 0, life, hit: { dmg, type: kind === 'fire' ? 'fire' : 'taint' }, every: 0.5, tick: 0.35 });
   }
   /** 油に火がつく：油の染みは燃え、油を浴びた敵へ燃え移る。樽は爆ぜる。 */
-  igniteAt(x: number, y: number, r: number, floor = false): void {
+  igniteAt(x: number, y: number, r: number, floor = false, kit = this.kit): void {
     const s = circle(x, y, r);
     if (this.relics.alchemy.fuses.length) this.relics.alchemy.light(this, s, floor);
     this.lightOil(s, s, floor);
     for (const f of this.foesNear(x, y, r)) if (f.oil > 0 && f.state !== 'dead' && this.zone.sees(x, y, f.x, f.y)) {
       if (floor && (f.z > 12 || freeFraction(this,x,y,f.x-x,f.y-y,true) < 1)) continue;
-      f.oil = 0; this.ignite(f);
+      f.oil = 0; this.ignite(f, kit);
     }
     for (const k of this.kegs) if (hypot(k.x - x, k.y - y) < r + 10 && this.zone.sees(x,y,k.x,k.y) && (!floor || freeFraction(this,x,y,k.x-x,k.y-y,true) === 1)) k.t = Math.min(k.t, 0.08);
   }
@@ -965,21 +965,23 @@ export class Game {
       if (p.kind !== 'oil' || !inShape(s, p.x, p.y, p.r) || !this.zone.sees(from.x, from.y, p.x, p.y)) continue;
       if (ground && freeFraction(this, from.x, from.y, p.x-from.x, p.y-from.y, true) < 1) continue;
       p.kind = 'fire'; p.t = 0; p.life = 5; p.every = 0.45; p.tick = 0.1;
-      const d = this.power('fire', 'fire', ['patch', 'area']) * 0.8;
+      // 油を置いた手と、火を移した手は別。塗り重ねた同じ染みは先に置いた油が残る。
+      const kit = p.hit.kit ?? this.kit;
+      const d = this.power('fire', 'fire', ['patch', 'area'], kit) * 0.8;
       if (p.hit.hazard) {
         // 酒蔵の樽から漏れた油は、誰が火を投じても両側を焼く。炎に変わっても罠の印を落とさない。
         p.hit = { dmg: d, type: 'fire', far: true, burn: d * 0.52, poise: 3, hazard: true };
-      } else p.hit = { dmg: d, type: 'fire', far: true, burn: d * 0.6, poise: 3, skill: 'oil' };
+      } else p.hit = { kit, dmg: d, type: 'fire', far: true, burn: d * 0.6, poise: 3, skill: 'oil' };
       if (p.furrow === undefined) this.fx({ k: 'blast', x: p.x, y: p.y, r: p.r, type: 'fire' });
-      const { x: qx, y: qy, r: qr } = p; this.after(0.12, () => this.igniteAt(qx, qy, qr, true));
+      const { x: qx, y: qy, r: qr } = p; this.after(0.12, () => this.igniteAt(qx, qy, qr, true, kit));
     }
   }
   /** 油を浴びた敵が燃え上がる。 */
-  ignite(f: Foe): void {
-    const d = this.power('fire', 'fire', ['area']);
+  ignite(f: Foe, kit = this.kit): void {
+    const d = this.power('fire', 'fire', ['area'], kit);
     this.fx({ k: 'blast', x: f.x, y: f.y, r: 34, type: 'fire' });
-    f.burn = Math.max(f.burn, d * 0.7 * (1 + this.stats.burn / 100)); f.burnT = 4;
-    this.after(0.1, () => { strike(this, circle(f.x, f.y, 40), { dmg: d * 1.3, type: 'fire', far: true, burn: d * 0.4, poise: 16, push: 60 }); this.igniteAt(f.x, f.y, 34); });
+    f.burn = Math.max(f.burn, d * 0.7 * (1 + kit.stats.burn / 100)); f.burnT = 4;
+    this.after(0.1, () => { strike(this, circle(f.x, f.y, 40), { kit, dmg: d * 1.3, type: 'fire', far: true, burn: d * 0.4, poise: 16, push: 60 }); this.igniteAt(f.x, f.y, 34, false, kit); });
   }
   trap(x: number, y: number, r: number, life: number, look: string, fire: () => void): Trap {
     if (this.traps.length > 11) this.traps.shift()!.life = -1;

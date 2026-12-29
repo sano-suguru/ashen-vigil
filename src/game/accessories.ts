@@ -184,7 +184,7 @@ export function wornHurt(g: Game, f: Foe | null, dmg: number, push: number): boo
     }
   }
   if (dmg > 0 && on(g, 'lining') && ready(g, 'lining', 5)) {
-    g.patch('oil', h.x, h.y, 47, 4, { type: 'fire', dmg: 0, oil: 4, slow: 0.65 }, 0.35);
+    g.patch('oil', h.x, h.y, 47, 4, { kit: g.kit, type: 'fire', dmg: 0, oil: 4, slow: 0.65 }, 0.35);
     g.buff('spark', 4);
   }
   if (on(g,'anchored') && !h.moving && h.dead<=0 && h.hp>0 && push>0) {

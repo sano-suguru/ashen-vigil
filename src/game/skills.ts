@@ -291,14 +291,15 @@ const LIST: Skill[] = [
   // ───── 火
   S({ id: 'oil', name: '油壺', fam: 'fire', desc: '油をまく。油を浴びた敵は足が鈍り、火ダメージが増し、火がつくと燃え広がる。', cost: 8, cd: 1, wind: 0.09, end: 0.3, pose: 'oil', tags: ['aim', 'area', 'patch'], type: 'fire', mult: 0.2,
     cast(c) {
-      const { g, P, x, y, ax, ay } = c, r = 64 * P.area;
+      const { g, P, x, y, ax, ay } = c, r = 64 * P.area, kit = P.kit ?? g.kit;
       const power = g.power('fire', 'fire', ['area', 'patch'], P.kit) * P.dmg * c.k;
       g.lob(x, y, ax, ay, 'pot', () => {
         strike(g, circle(ax, ay, r), hitOf(c, 0.2, { push: 0, poise: 4, oil: 7, slow: 2 }), { los: false });
-        g.patch('oil', ax, ay, r, 9 * P.dur, { dmg: 0, type: 'fire', oil: 4, slow: 0.6, far: true }, 0.3);
+        g.patch('oil', ax, ay, r, 9 * P.dur, { kit, dmg: 0, type: 'fire', oil: 4, slow: 0.6, far: true }, 0.3);
         g.fx({ k: 'splash', art: 'splash', x: ax, y: ay, r });
-        if (P.f.has('fuse')) g.relics.alchemy.pour(g, x, y, ax, ay, power);
-        if (g.patches.some(q => q.kind === 'fire' && hypot(q.x - ax, q.y - ay) < q.r + r && g.zone.sees(q.x, q.y, ax, ay))) g.igniteAt(ax, ay, r);
+        if (P.f.has('fuse')) g.relics.alchemy.pour(g, x, y, ax, ay, power, kit);
+        const flame = g.patches.find(q => q.kind === 'fire' && hypot(q.x - ax, q.y - ay) < q.r + r && g.zone.sees(q.x, q.y, ax, ay));
+        if (flame) g.igniteAt(ax, ay, r, false, flame.hit.kit ?? kit);
       });
     } }),
   S({ id: 'torch', name: '火壺', fam: 'fire', desc: '燃える壺を投げ、当たりを焼く。油に落とせば一面が燃え上がる。', cost: 15, cd: 0.5, wind: 0.1, end: 0.34, pose: 'torch', tags: ['aim', 'area'], type: 'fire', mult: 2.7,
@@ -344,7 +345,7 @@ const LIST: Skill[] = [
         }
         g.keg(x, y, loose ? 3 : 1.7 * P.wind, (bx, by) => {
           strike(g, circle(bx, by, 96 * P.area), hitOf(c, 7, { push: 330, poise: 100, burn: 0.7, stop: 5 }), { los: loose });
-          g.igniteAt(bx, by, 96 * P.area);
+          g.igniteAt(bx, by, 96 * P.area, false, P.kit);
           g.fx({ k: 'blast', art: 'keg', x: bx, y: by, r: 96 * P.area, type: 'fire' });
         }, loose);
       });
@@ -355,7 +356,7 @@ const LIST: Skill[] = [
       g.fx({ k: 'smokeout', art: 'smokeBloom', x, y, r });
       g.patch('smoke', x, y, r, 6 * P.dur, hitOf(c, 0.25, { slow: 1.2, poise: 6, push: 0 }), 0.5);
       if (P.f.has('sieve') && !c.repeat) {
-        g.relics.alchemy.mask = { x, y, r, t: 6 * P.dur, taken: 0, inside: true, power: g.power('taint', 'fire', ['area'], P.kit) * P.dmg };
+        g.relics.alchemy.mask = { kit: P.kit ?? g.kit, x, y, r, t: 6 * P.dur, taken: 0, inside: true, power: g.power('taint', 'fire', ['area'], P.kit) * P.dmg };
       }
     } }),
   // ───── 祈り

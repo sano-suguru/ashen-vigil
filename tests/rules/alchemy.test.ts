@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { hitFoe } from '../../src/game/combat';
 import { heirloom } from '../helpers/heirloom';
 import { foe, run, wear } from '../helpers/game';
 import { SOLID } from '../../src/world/zone';
@@ -77,6 +78,9 @@ test('仮面は敵弾だけを三発まで留め、煙を出た側へ一度だ�
   expect(a.mask?.taken).toBe(3);
   expect(g.shots.map(s => s.team)).toEqual(['hero', 'foe']);
   g.shots.length = 0;
+  const kit = g.kit;
+  wear(g, 'sword', 'weapon', { level: 34, affixes: [['rot', 85]] });
+  g.probe = (f, hit) => { if (f === near && hit) expect(hit.kit === kit).toBe(true); };
   run(g, 53, { mx: 1 });
   expect(a.mask).toBeNull();
   expect(near.hp).toBeLessThan(near.max);
@@ -221,4 +225,45 @@ test('エコーと、倒した敵から広がる沼は踏める殻を追加し�
   expect(a.mandibles.every((q, i) => q === first[i])).toBe(true);
   run(g, 380);
   expect(a.mandibles).toHaveLength(0);
+});
+
+test('油壺の飛行中に剣を替え、敷いた油の上から着火しても、油と筋は投げた時の装備で燃える', () => {
+  const g = heirloom('sword', 'slick'), a = g.relics.alchemy, kit = g.kit;
+  const damage = g.power('fire','fire',['patch','area']) * 0.8;
+  run(g, 12, cast(250));
+  expect(g.lobs).toHaveLength(1);
+  wear(g,'sword','weapon',{ level:32, affixes:[['fire',85],['burn',95]] });
+  expect(g.power('fire','fire',['patch','area'])).toBeGreaterThan(2*damage);
+  run(g, 25);
+  const oil = g.patches[0];
+  expect(oil.kind).toBe('oil');
+  expect(a.fuses).toHaveLength(1);
+  g.igniteAt(oil.x, oil.y, 5);
+  run(g, 48);
+  expect(oil.kind).toBe('fire');
+  expect(oil.hit.dmg).toBeCloseTo(damage, 8);
+  expect(g.patches.length).toBeGreaterThan(8);
+  for (const p of g.patches) expect(p.hit.kit === kit).toBe(true);
+});
+
+test('油を浴びた敵に火を当てた一撃は、爆発前の持ち替えでも隣の敵に同じ火を移す', () => {
+  const g = heirloom('bow', 'slick');
+  const f = foe(g, 'zombie', 115, 0, still), other = foe(g, 'zombie', 132, 5, still);
+  run(g, 2);
+  f.oil = 5;
+  wear(g,'bow','weapon',{level:23, affixes:[['fire',85],['burn',70]]});
+  const kit = g.kit, power = g.power('fire','fire',['area']);
+  wear(g,'sword');
+  let landed = 0;
+  g.probe = (target, hit) => {
+    if (other !== target || !hit) return;
+    landed++;
+    expect(hit.kit === kit).toBe(true);
+    expect(hit.dmg).toBeCloseTo(power * 1.3);
+  };
+  hitFoe(g, f, { kit, dmg: 0.1, burn: 0.1, type: 'fire' }, g.hero.x, g.hero.y);
+  expect(f.burn).toBeCloseTo(power * 0.7 * (1 + kit.stats.burn / 100));
+  expect(f.oil).toBe(0);
+  run(g, 18);
+  expect(landed).toBe(1);
 });

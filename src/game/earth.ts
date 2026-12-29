@@ -17,10 +17,10 @@ export function till(c: Cast, x: number, y: number, a: number): void {
   if (lit?.hit.skill === 'oil' && hypot(lit.x - x, lit.y - y) < 23) return;
   const cut = g.patches.find(p => p.kind === 'oil' && p.hit.skill === 'wave' && p.t > 0.34 &&
     hypot(p.x - x, p.y - y) < p.r + 6 && g.zone.sees(p.x, p.y, x, y));
-  const oil = g.patch('oil', x, y, 31, 5.5 * P.dur, { dmg: 0, type: 'fire', oil: 4, slow: 0.5, skill: 'wave', far: true }, 0.32);
+  const oil = g.patch('oil', x, y, 31, 5.5 * P.dur, { kit: P.kit ?? g.kit, dmg: 0, type: 'fire', oil: 4, slow: 0.5, skill: 'wave', far: true }, 0.32);
   if (oil.r <= 32) oil.furrow = a;
   if (lit || cut) {
-    g.igniteAt(x, y, 31);
+    g.igniteAt(x, y, 31, false, P.kit);
     if (cut) g.fx({ k: 'flint', art: 'flint', x, y, a });
   }
 }
