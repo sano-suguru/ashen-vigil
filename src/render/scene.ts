@@ -36,6 +36,8 @@ const VS = `
     rect = box; src = part; col = tint; axes = basis; info = param;
     vec2 p = box.xy + corner * box.zw;
     if (param.w == 1. || param.w == 2. || param.w == 11.) p = mix(floor(box.xy), ceil(box.xy + box.zw), corner);
+    // 隣の人の輪郭を消さないように枠の中だけを塗る。元画像を切り直すと、端数で違う画素になる。
+    if (param.w == 13.) { p = corner * tint.xy; info.w = 11.; col = vec4(1.); }
     // 透ける人物ごとの小さな枠。傾いた木も、枠の上端と下端で必要な幅だけ描く。
     vec2 offset = vec2(0.);
     if (param.w < 0.) {
@@ -59,7 +61,7 @@ export function figureShader(): string {
 }
 
 // 描き方は info.w で渡す。-1 は物陰の型取り、0 は元画像、1 と 2 は四角と楕円、3 は雲、4 は影、5 は色替え。
-// 6 は建物の面、7〜10 は人物の面（6 に layers の MARK を加える）、11 は輪郭の切り抜き、12 は文字。
+// 6 は建物の面、7〜10 は人物の面（6 に layers の MARK を加える）、11 は輪郭の切り抜き、12 は文字。13 は 11 と同じ計算で、頂点だけ枠内に収める。
 const fragment = () => `
   precision highp float;
   ${figureShader()}
@@ -341,6 +343,12 @@ export class Scene {
   silhouette(tex: WebGLTexture, sx: number, sy: number, sw: number, sh: number, x: number, y: number,
              w: number, h: number, u: number, v: number, width: number, height: number): void {
     this.quad(tex, sx, sy, sw, sh, x, y, w, h, -1, [u, v, width, height]);
+  }
+
+  /** 物陰の型と同じ枠だけ、元の倍率のまま姿を抜く。 */
+  outlinePatch(tex: WebGLTexture, sx: number, sy: number, sw: number, sh: number, x: number, y: number,
+               w: number, h: number, width: number, height: number): void {
+    this.quad(tex, sx, sy, sw, sh, x, y, w, h, 13, [width, height, 0, 1]);
   }
 
   glyph(tex: WebGLTexture, sx: number, sy: number, w: number, h: number, x: number, y: number): void {

@@ -2,6 +2,7 @@
 // 赤い塗りや輪郭だけで示すと、屋根や壁の模様に見える。姿の色と形が見えれば、何がどこにいるか迷わない。
 // 主人公は、手前の敵（大きな主や、押し寄せる群れ）に覆われた時も透かす。敵の体を抜くと、主の構えが欠けて読めなくなる。
 import { masks, type Tile } from './atlas';
+import { boundsOf, canHide } from './opaque';
 import { edgeRegion } from './brush';
 import type { Post } from './post';
 import type { Scene } from './scene';
@@ -126,7 +127,7 @@ export class Xray {
     };
     if (occs.length || figs.some((p) => p.bury)) figs.forEach((p, i) => {
       if (!p.hit) return;
-      const ox = Math.floor(p.x0), oy = Math.floor(p.y0), W = Math.ceil(p.x1) - ox, H = Math.ceil(p.y1) - oy;
+      let ox = Math.floor(p.x0), oy = Math.floor(p.y0), W = Math.ceil(p.x1) - ox, H = Math.ceil(p.y1) - oy;
       if (ox + W < 0 || oy + H < 0 || ox > o.canvas.width || oy > o.canvas.height) return;
       const alpha = (p.hero ? 1 : night) * p.alpha * (p.hero && !p.bury ? Math.min(1, Math.max(0, (p.hid - 0.35) / 0.35)) : 1);
       if (!alpha) return;
@@ -138,6 +139,20 @@ export class Xray {
       }
       if (!p.bury && !occ.length) return;
       if (!p.bury && !occ.some(q => q.cut) && W <= SIDE && H <= SIDE) {
+        // 地形の切り口はピクセルの被覆率で混ぜるので、斜面では元の座標を保つ。
+        // ほかは大きく振る武器の余白を取り、影に使った範囲の四方に輪郭の 1px だけ残す。
+        const [l, t, r, b] = boundsOf(p.src);
+        if (l === r) return;
+        const px = (p.x1 - p.x0) / (p.src.width + 2), py = (p.y1 - p.y0) / (p.src.height + 2);
+        const x0 = Math.floor(p.x0 + l * px), y0 = Math.floor(p.y0 + t * py);
+        const x1 = Math.ceil(p.x0 + (r + 2) * px), y1 = Math.ceil(p.y0 + (b + 2) * py);
+        // 体が反っている間は、逆の傾きを掛ける原点を移すと境目で 1px ずれる。
+        if (!p.lean) { ox = x0; oy = y0; W = x1 - x0; H = y1 - y0; }
+        const patch = { x0, x1, y0, y1, lean: p.lean, by: p.by };
+        let count = 0;
+        for (const q of occ) if (canHide(q, patch)) occ[count++] = q;
+        if (!count) return;
+        occ.length = count;
         if (u + W > SIDE) { u = 0; v = height; }
         if (v + H > SIDE) flush();
         batch.push({ p, occ, alpha, ox, oy, w: W, h: H, u, v });
@@ -191,9 +206,10 @@ export class Xray {
       }
     }
     x.globalCompositeOperation = 'source-in';
-    for (const { p, ox, oy, u, v } of batch) {
+    for (const { p, ox, oy, u, v, w, h } of batch) {
       x.setTransform(1, 0, 0, 1, u, v);
-      outline(p.src, p.tint, p.hero).draw(x, p.x0 - ox, p.y0 - oy, p.x1 - p.x0, p.y1 - p.y0);
+      const m = outline(p.src, p.tint, p.hero);
+      x.outlinePatch(m.normal.tex!, m.sx, m.sy, m.width, m.height, p.x0 - ox, p.y0 - oy, p.x1 - p.x0, p.y1 - p.y0, w, h);
     }
     x.globalCompositeOperation = 'source-over';
     for (const { p, ox, oy, w, h, u, v, alpha } of batch) {

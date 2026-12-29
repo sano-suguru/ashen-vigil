@@ -422,19 +422,19 @@ export class Renderer {
       const post = p.kind === 'wayshrine' && p.variant === 1 && g.flags[`post:${z.id}`] === 1;
       const shutter = p.kind === 'cityset' && p.variant === CITYSET.wicket;
       const variant = shutter ? p.variant + Math.max(0, gesture(SURVIVORS.warder, v.time)) : post ? 2 : p.variant;
-      this.pushModel(out, p.kind as ModelName, variant, p.x, p.y, p.rot ?? 0, q.scale, p.ruin ?? 0, hk, prefetch, p.flat);
+      this.pushModel(out, p.kind as ModelName, variant, p.x, p.y, p.rot ?? 0, q.scale, p.ruin ?? 0, hk, v.time, prefetch, p.flat);
       if (p.kind === 'lychgate') this.pushGate(out, g, p.x, p.y, p.variant, q.scale, hk, v.time);
       if (post) out.push({ key: cam.flatY(p.x, p.y) + 0.1, draw: () => {
         for (const dx of [-2.5, -0.5, 2.5]) this.flame(p.x + dx * q.scale, p.y + (dx === -0.5 ? 4.5 : 3.5) * q.scale, 2 * q.scale, v.time + dx, dx === -0.5 ? 0.86 : 0.47);
       } });
     }
-    for (const p of z.pots) if (inView(view, p.x, p.y, 20)) this.pushModel(out, p.kind as ModelName, p.variant, p.x, p.y, p.rot ?? 0, 1, 0, hk, prefetch);
+    for (const p of z.pots) if (inView(view, p.x, p.y, 20)) this.pushModel(out, p.kind as ModelName, p.variant, p.x, p.y, p.rot ?? 0, 1, 0, hk, v.time, prefetch);
     for (const p of g.movingProps) if (inView(view, p.x, p.y, 95)) {
       const name = p.kind as ModelName, scale = propScale(p.kind, p.v);
       // 背負っている物は戦装束と同じ。主人公を隠す壁として透かしたり、足元にもう一つ影を置いたりしない。
       if (p.carried) out.push({ key: cam.flatY(p.x, p.y), draw: () =>
         this.model(name, p.v, p.x, p.y, p.dir + cam.angle, 0, 1, scale, 1, false, 0, p.z ?? 0, true) });
-      else this.pushModel(out, name, p.v, p.x, p.y, p.dir, scale, 0, hk, prefetch, 0, p.z ?? 0);
+      else this.pushModel(out, name, p.v, p.x, p.y, p.dir, scale, 0, hk, v.time, prefetch, 0, p.z ?? 0);
     }
     this.collectSpots(g, view, out, hk, v);
     if (z.id === 'home') for (const b of g.structs) if (inView(view, b.x, b.y, 170)) this.pushStruct(g, out, b, hk, v.time);
@@ -560,12 +560,12 @@ export class Renderer {
     return out;
   }
 
-  private pushModel(out: Item[], name: ModelName, v: number, x: number, y: number, rot: number, scale: number, ruin: number, hk: number, prefetch: boolean, flat = 0, z = 0): void {
+  private pushModel(out: Item[], name: ModelName, v: number, x: number, y: number, rot: number, scale: number, ruin: number, hk: number, time: number, prefetch: boolean, flat = 0, z = 0): void {
     const { cam, sun } = this, angle = cam.angle + rot, key = cam.flatY(x, y) - flat, flex = FLEX[name] ?? 0;
     const see = !flat && key > hk && HIDES.has(name);
     if (prefetch) { const st = (Math.PI * 2) / ANGLE_STEPS; for (const d of [-2, 2]) prefetchBaked(name, v, angle + d * st, ruin, 1, scale); }
     out.push({ key, draw: () => this.model(name, v, x, y, angle, ruin, 1, scale, 1, see, flex && !this.wind.still ? this.wind.lean(x, y, flex) : 0, z), ...(name === 'tuft' || name === 'stones' || name === 'bonebits' ? {} : { shadow: () => this.sunShadows.model(sun, name, v, x, y, angle, ruin, 1, scale) }) });
-    if (name === 'brazier' && ruin < 0.5) out.push({ key: key + 0.1, draw: () => this.flame(x, y, BRAZIER_FIRE_Z[v] ?? 11, performance.now() / 1000 + x, v === 1 ? 2 : 1.25) });
+    if (name === 'brazier' && ruin < 0.5) out.push({ key: key + 0.1, draw: () => this.flame(x, y, BRAZIER_FIRE_Z[v] ?? 11, time + x, v === 1 ? 2 : 1.25) });
   }
 
   private pushGate(out: Item[], g: Game, x: number, y: number, home: number, scale: number, hk: number, time: number): void {
@@ -608,10 +608,10 @@ export class Renderer {
       if (!look) continue;
       const [m, lv, rot] = look, variant = m === 'chest' && used ? lv + 2 : lv;
       if (s.kind === 'altar') {
-        this.pushModel(out, 'offering', variant, s.x, s.y - ALTAR_STEP, rot, propScale(m, variant), 0, hk, false, 0, ALTAR_TOP);
+        this.pushModel(out, 'offering', variant, s.x, s.y - ALTAR_STEP, rot, propScale(m, variant), 0, hk, v.time, false, 0, ALTAR_TOP);
         continue;
       }
-      this.pushModel(out, m as ModelName, variant, s.x, s.y, rot, propScale(m, variant), 0, hk, false);
+      this.pushModel(out, m as ModelName, variant, s.x, s.y, rot, propScale(m, variant), 0, hk, v.time, false);
       // 鋳場の鐘。取り付けた舌だけ揺らし、返せない間は徐々に振幅を落とす。
       if (z.id === 'foundry' && s.id === 'strike') {
         const t = g.tick - g.mechState.peal, left = g.mechState.silent;
@@ -632,12 +632,12 @@ export class Renderer {
       if (!g.flags['cathedral/seat' + i]) continue;
       const p = z.mark('seat' + i);
       if (!inView(view, p.x, p.y, 90)) continue;
-      this.pushModel(out, 'relic', [16, 11, 1][i], p.x, p.y, 2 * i, 1.5, 0, hk, false);
+      this.pushModel(out, 'relic', [16, 11, 1][i], p.x, p.y, 2 * i, 1.5, 0, hk, v.time, false);
       if (!g.flags['cathedral/spent' + i] && !g.flags['slain:firstkeeper']) out.push({ key: cam.flatY(p.x, p.y) + 0.3, draw: () => this.flame(p.x, p.y, 7, v.time, 1.3) });
     }
     if (z.id === 'home' && z.marks.has('lamp')) {
       const l = z.mark('lamp'), k = g.horde ? Math.max(0.3, g.horde.hp / g.horde.max) : 1;
-      this.pushModel(out, 'holylamp', 0, l.x, l.y, 0, 1.5, 0, hk, false);
+      this.pushModel(out, 'holylamp', 0, l.x, l.y, 0, 1.5, 0, hk, v.time, false);
       out.push({ key: cam.flatY(l.x, l.y) + 0.2, draw: () => this.flame(l.x, l.y, 22, v.time, 1.2 + k) });
     }
   }

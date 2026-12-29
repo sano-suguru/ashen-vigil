@@ -1,3 +1,4 @@
+import { inkRows } from './opaque';
 import type { Post } from './post';
 import { ColorPage, TexturePage, Shelf, shades, nextAtlasFrame, resetAtlases, type Tile } from './atlas';
 // スプライトスタッキング。ボクセルモデルを層ごとに回して重ね、1 枚の画像に焼き込む。
@@ -25,6 +26,7 @@ export interface PaneMask {
 }
 
 export interface Baked {
+  ink: Uint16Array;
   /** 灯るガラスのマスク（灯る窓のある家だけ）。アトラスでは、画像の真下に並べて同じアトラスに入れ、一緒に空ける。 */
   panes?: PaneMask[];
   /**
@@ -323,7 +325,7 @@ function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: num
   page.keys.push(key);
   touch(page);
   const panes = px.panes?.map((p): PaneMask => ({ group: p.group, src: page.color, sx: x, sy: y + p.row, w: p.w, h: p.h, ox: p.ox, oy: p.oy }));
-  const b: Baked = { color: page.color, normal: page.normal, sx: x, sy: y, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h, panes };
+  const b: Baked = { color: page.color, normal: page.normal, sx: x, sy: y, sw: px.W, sh: px.H, ink: inkRows(px.color.data, px.W, px.H), ax: px.ax, ay: px.ay, h: px.h, panes };
   baked.set(key, { b, page });
   return b;
 }
@@ -350,7 +352,7 @@ function standalone(px: BakedPixels): Baked {
   const panes = px.panes?.map((p): PaneMask => ({ group: p.group, src: color, sx: 0, sy: p.row, w: p.w, h: p.h, ox: p.ox, oy: p.oy }));
   const normal = new TexturePage(px.W, px.H);
   normal.put(0, 0, px.W, px.H, px.normal.data);
-  return { color, normal, sx: 0, sy: 0, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h, panes };
+  return { color, normal, sx: 0, sy: 0, sw: px.W, sh: px.H, ink: inkRows(px.color.data, px.W, px.H), ax: px.ax, ay: px.ay, h: px.h, panes };
 }
 
 /** 色の画像の下に並べた、灯るガラスのマスクの行の高さ。 */
