@@ -4,13 +4,14 @@ import { handling } from './handling';
 import type { Game } from './game';
 import type { Structure } from './types';
 import { WALLED } from '../world/zone';
-import { footprint } from './footprint';
+import { footprint, WALK_THROUGH } from './footprint';
+import { structureCells } from './structure-cells';
 import { BOLT_REACH, BUILDS } from './builds';
 
 type Post = Pick<Structure, 'x' | 'y' | 'rot' | 'kind'>;
 type Position = { x: number; y: number };
 type Proposal = { wall: Post; moving?: Structure };
-export type Contact = Position & { plane: number | null; wall?: Post };
+export type Contact = Position & { plane: number | null; wall?: Post; station?: Structure };
 
 export const rebound = (direction: number, wall: number): number => 2 * wall - direction;
 
@@ -20,7 +21,7 @@ function cut(b: Post, x: number, y: number, dx: number, dy: number, pad = 0) {
   const wx = x - b.x, wy = y - b.y;
   if (Math.abs(wx) > 44 + pad + Math.abs(dx) || Math.abs(wy) > 44 + pad + Math.abs(dy)) return;
   const d = BUILDS[b.kind];
-  if (d.walls !== 'wall') return;
+  if (!d.walls) return;
   const fp = footprint(`${d.model}:${d.variant}`);
   if (!fp) return;
   const hw = fp.w * fp.s / 2 + pad, hd = fp.d * fp.s / 2 + pad;
@@ -48,10 +49,10 @@ function cut(b: Post, x: number, y: number, dx: number, dy: number, pad = 0) {
   return { t: Math.max(0,enter), plane: edge ? b.rot + Math.PI/2 : b.rot, wall: b };
 }
 
-function parapet(g: Game, x: number, y: number, dx: number, dy: number, plan?: Proposal, pad = 0) {
+function parapet(g: Game, x: number, y: number, dx: number, dy: number, plan?: Proposal, pad = 0, gates = false) {
   let first = plan && cut(plan.wall,x,y,dx,dy,pad);
   for (const b of g.structs) {
-    if (b.hp <= 0 || b === plan?.moving || b === plan?.wall || (b.kind !== 'wall' && b.kind !== 'palisade')) continue;
+    if (b.hp <= 0 || b === plan?.moving || b === plan?.wall || (b.kind !== 'wall' && b.kind !== 'palisade' && !(gates && b.kind === 'gate'))) continue;
     const at = cut(b,x,y,dx,dy,pad);
     if (at && (!first || at.t < first.t)) first = at;
   }
@@ -87,10 +88,25 @@ export function millContact(g: Game, x: number, y: number, dx: number, dy: numbe
   if (across || along || blocked(u,v)) return { x, y, plane: across === along ? null : across ? Math.PI/2 : 0 };
 }
 
+// 柵と門は面で止め、工房や塔は建てた時に塞いだマスで止める。
+// 石垣や木に当たった矢を、近くの施設への被害に数えない。
+function stationAt(g: Game, x: number, y: number): Structure | undefined {
+  const cell = g.zone.cellOf(x,y);
+  for (const b of g.structs) {
+    if (b.hp <= 0 || Math.abs(b.x-x)>96 || Math.abs(b.y-y)>96) continue;
+    const d = BUILDS[b.kind];
+    if (d.walls || WALK_THROUGH.has(d.model)) continue;
+    let found = false;
+    structureCells(b.kind,b.x,b.y,b.rot,k => { if (cell === k) found = true; });
+    if (found) return b;
+  }
+}
+
 type Path = 'foe' | 'hero' | 'bolt' | 'bank';
 export function contact(g: Game, path: Path, px: number, py: number, dx: number, dy: number, plan?: Proposal): Contact | undefined {
-  const z = g.zone, bank = path === 'bank', bolt = path === 'bolt', built = z === g.homeZone && (bank || bolt);
-  const stone = built ? parapet(g,px,py,dx,dy,plan) : undefined;
+  const z = g.zone, bank = path === 'bank', bolt = path === 'bolt', foe = path === 'foe';
+  const built = z === g.homeZone && (bank || bolt || foe);
+  const stone = built ? parapet(g,px,py,dx,dy,plan,0,foe) : undefined;
   if (bolt) {
     if (stone) return touch(stone,px,py,dx,dy);
     return;
@@ -107,7 +123,9 @@ export function contact(g: Game, path: Path, px: number, py: number, dx: number,
     const ox = x - dx/steps, oy = y - dy/steps;
     if (barrier) return { x:ox, y:oy, plane:barrier.dir+Math.PI/2 };
     const hitX = z.blocksShot(x,oy), hitY = z.blocksShot(ox,y);
-    return { x:ox, y:oy, plane:hitX === hitY ? null : hitX ? Math.PI/2 : 0 };
+    const at: Contact = { x:ox, y:oy, plane:hitX === hitY ? null : hitX ? Math.PI/2 : 0 };
+    if (foe && built) at.station = stationAt(g,x,y);
+    return at;
   }
   return;
 }

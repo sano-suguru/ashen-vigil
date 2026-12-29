@@ -13,6 +13,7 @@ import { fallen } from './accessories';
 // 同じシードと同じ操作なら同じ結果になる：乱数は rng、時刻は update の回数だけから進む。
 import { freeFraction } from './ground-path';
 import { advanceShot, guideShot, turnShot } from './shot-hit';
+import { contact } from './shot-path';
 import { crossWall, reflectShot, tickWires, type Hitch } from './ballistics';
 import { sealed, virtueDodged, virtueFlask } from './virtues';
 import { WINGS, WING_CUT } from '../world/gen/sites/wing';
@@ -549,7 +550,7 @@ export class Game {
         if (!end && sealed(this, s)) { s.life = -1; gone = true; continue; }
         if (!end && reflectShot(this, s)) continue;
         if (!end && this.relics.dead.block(this, s)) { s.life = -1; gone = true; continue; }
-        if (!stopped && foeStrike(this, s.raider ?? this.foeById(s.from) ?? null, circle(s.x, s.y, s.r), s.hit.dmg, s.hit.type, { incoming: Math.atan2(-s.vy, -s.vx), approach: s.approach, push: s.hit.push ?? 60, ...(s.hit.slow ? { slow: s.hit.slow } : {}), ...(s.hit.rot ? { rot: s.hit.rot } : {}), ...(s.hit.burn ? { burn: s.hit.burn } : {}) })) end = true;
+        if (!stopped && foeStrike(this, s.raider ?? this.foeById(s.from) ?? null, circle(s.x, s.y, s.r), s.hit.dmg, s.hit.type, { missile: true, incoming: Math.atan2(-s.vy, -s.vx), approach: s.approach, push: s.hit.push ?? 60, ...(s.hit.slow ? { slow: s.hit.slow } : {}), ...(s.hit.rot ? { rot: s.hit.rot } : {}), ...(s.hit.burn ? { burn: s.hit.burn } : {}) })) end = true;
       }
       if (end && s.hitch) { s.hitch(s.x, s.y); delete s.hitch; }
       if (end && s.ret && !s.back && s.team === 'hero' && (s.returning || s.t >= s.life * 0.9)) { turnShot(this,s); end=false; }
@@ -1088,7 +1089,9 @@ export class Game {
     return t;
   }
   foeShot(f: Foe, dir: number, speed: number, dmg: number, type: Wound, look: string, o: { home?: number; slow?: number; rot?: number; burn?: number; r?: number } = {}): void {
-    this.shots.push({ id: this.nextId(), team: 'foe', x: f.x + Math.cos(dir) * 8, y: f.y + Math.sin(dir) * 8, z: 13, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed, r: o.r ?? 5, hit: { dmg, type, ...(o.slow ? { slow: o.slow } : {}), ...(o.rot ? { rot: o.rot } : {}), ...(o.burn ? { burn: o.burn } : {}) }, t: 0, life: 420 / speed, pierce: 0, chain: 0, ret: false, back: false, look, home: o.home ?? 0, seen: new Set(), from: f.id, raider: f.horde ? f : undefined, approach: this.horde?.approaches.release(f) });
+    const u = Math.cos(dir), v = Math.sin(dir);
+    const draw = contact(this,'foe',f.x,f.y,u*8,v*8) ? 0 : 8;
+    this.shots.push({ id: this.nextId(), team: 'foe', x: f.x + u*draw, y: f.y + v*draw, z: 13, vx: u * speed, vy: v * speed, r: o.r ?? 5, hit: { dmg, type, ...(o.slow ? { slow: o.slow } : {}), ...(o.rot ? { rot: o.rot } : {}), ...(o.burn ? { burn: o.burn } : {}) }, t: 0, life: 420 / speed, pierce: 0, chain: 0, ret: false, back: false, look, home: o.home ?? 0, seen: new Set(), from: f.id, raider: f.horde ? f : undefined, approach: this.horde?.approaches.release(f) });
     this.fx({ k: 'foeshot', x: f.x, y: f.y, a: dir, text: look });
   }
   /** 遠くの眠った隊まで数えると、広い区画ほど笛や旗が働かない。起き上がり中の援軍は含める。 */

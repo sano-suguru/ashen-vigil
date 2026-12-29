@@ -3,7 +3,7 @@ import type { Game } from './game';
 import type { AttackKit, Hit, Item, Shot } from './types';
 import { BANK_LIMIT, BANK_TIME, GUIDED_SPEED, HEAVY_SPEED, SPLINTER, contact, type Contact, rebound, releaseSpeed } from './shot-path';
 import { hypot } from '../core/math';
-import { circle, inShape, line, strike } from './combat';
+import { circle, hurtStruct, inShape, line, strike } from './combat';
 import { blocked, facesShield, shieldFacing } from './shield';
 
 export const STAKE_VOLLEY = 2.35, STAKE_POISE = 46;
@@ -179,7 +179,13 @@ export function wallAhead(g: Game, s: Shot, x: number, y: number, dx: number, dy
 
 export function crossWall(g: Game, s: Shot, px: number, py: number): boolean {
   const at = wallAhead(g, s, px, py, s.x - px, s.y - py);
-  return !!at && hitWall(g, s, at);
+  if (!at) return false;
+  if (s.team === 'foe' && (at.station || at.wall)) {
+    const f = s.raider ?? g.foeById(s.from);
+    const b = at.station ?? g.structs.find(q => q === at.wall);
+    if (f?.horde && b) hurtStruct(g,b,s.hit.dmg * (f.dmgK ?? 1));
+  }
+  return hitWall(g, s, at);
 }
 
 /** 壁の前で敵に止められた矢は、壁に対して分裂・反射を起こさない。 */

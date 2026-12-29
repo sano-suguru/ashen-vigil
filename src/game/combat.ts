@@ -260,6 +260,8 @@ export function handReach(g: Game, f: Foe) {
 }
 
 interface FoeBlow {
+  /** 施設は飛行中に面で受ける。体に当たった一発が仲間や灯まで抜けない。 */
+  missile?: boolean;
   approach?: import('./approach').Footfall[];
   incoming?: number; push?: number; heavy?: boolean; slow?: number; burn?: number; rot?: number; root?: number; walls?: number;
   /** 主人公には当てない（同じ一打をもう受けた、印の内にいる）。 */
@@ -289,8 +291,8 @@ export function foeStrike(g: Game, f: Foe | null, s: Shape, dmg: number, type: W
   let any = false;
   const h = g.hero, k = (f?.dmgK ?? 1);
   if (!o.spare && h.dead <= 0 && inShape(s, h.x, h.y, h.r - 1) && (!o.reaches || o.reaches(h.x, h.y))) any = hurtHero(g, dmg * k, type, s.x, s.y, { ...o, foe: f });
-  for (const a of g.allies) if (inShape(s, a.x, a.y, a.r) && (!o.reaches || o.reaches(a.x, a.y))) { hurtAlly(g, a, dmg*k, f?.id); any = true; }
-  if (f?.horde || o.walls) for (const b of g.structsNear(s.x, s.y, s.r + 50)) {
+  for (const a of g.allies) if ((!any || !o.missile) && inShape(s, a.x, a.y, a.r) && (!o.reaches || o.reaches(a.x, a.y))) { hurtAlly(g, a, dmg*k, f?.id); any = true; }
+  if (!o.missile && (f?.horde || o.walls)) for (const b of g.structsNear(s.x, s.y, s.r + 50)) {
     // 跳び越した柵や足の下の杭に牙を使い切ると、内側の主人公や灯には何も届かない。
     if (o.vault && (BUILDS[b.kind].walls || WALK_THROUGH.has(BUILDS[b.kind].model))) continue;
     if (o.tread?.has(b) || !inShape(s, b.x, b.y, Math.max(14, b.r)) || !reachesEdge(s, b, o, b)) continue;
@@ -311,7 +313,7 @@ export function foeStrike(g: Game, f: Foe | null, s: Shape, dmg: number, type: W
     }
   }
   // 追跡中と攻撃時に同じ半径を使う。葬列の三管の外側や、人狼が横へ跳んだ時の端を拾わない。
-  if (f?.horde && g.horde && inShape(s, g.horde.x, g.horde.y, g.horde.r) && reachesEdge(s, g.horde, o)) { g.hurtLamp(dmg * k, f, o.approach); any = true; }
+  if ((!any || !o.missile) && f?.horde && g.horde && inShape(s, g.horde.x, g.horde.y, g.horde.r) && reachesEdge(s, g.horde, o)) { g.hurtLamp(dmg * k, f, o.approach); any = true; }
   if (f && f.hp>0 && g.company?.rule?.impact && f.pack===g.company.sight.index+1 && g.company.group.includes(f))
     g.company.rule.impact(g,f,s);
   return any;
