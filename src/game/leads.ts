@@ -205,3 +205,24 @@ export function discoveries(g: Pick<Game, 'items' | 'gear' | 'wish'>): Find[] {
   }
   return out.sort((a, b) => b.it.id - a.it.id);
 }
+
+/** 手元でまだ読んでいない細工を、一度ずつ紹介する。手放した品の履歴は要らない。
+ * 目印、細工付きの並と三つ付きの逸品、同時に読める種類、新しさの順で代表を決める。
+ * 読んだ一品に複数の細工があれば、ほかの候補からもその細工を外す。 */
+export function unreadGifts(g: Pick<Game, 'items' | 'gear'>, all: readonly Find[]): Map<Item, string[]> {
+  const read = overlaps(g.gear).gifts;
+  for (const it of g.items) if (it.seen) for (const id of it.virtues) read.add(id);
+  const show = new Map<Item, string[]>();
+  const fresh = all.filter(d => !d.it.seen && d.it.virtues.length);
+  fresh.sort((a, b) => Number(b.sought) - Number(a.sought) || Number(b.rare) - Number(a.rare) ||
+    b.it.virtues.length - a.it.virtues.length || b.it.id - a.it.id);
+  for (const { it } of fresh) {
+    for (const id of it.virtues) {
+      if (read.has(id)) continue;
+      read.add(id);
+      const ids = show.get(it);
+      if (ids) ids.push(id); else show.set(it, [id]);
+    }
+  }
+  return show;
+}

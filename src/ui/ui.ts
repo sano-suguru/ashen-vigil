@@ -44,6 +44,7 @@ import { refit, improvement } from './refit';
 import { market } from './market';
 import { familyMenu, bagPages, newFinds, rack, details, replaced, returns, checkScrap, compareCopies } from './inventory';
 import { ledger } from './orders';
+import { artButton, relicArts } from './relic-arts';
 import { inscription, journal } from './journal';
 import { NOTES, REMAINS } from '../game/story';
 import { QUIET } from '../game/awaken';
@@ -400,7 +401,7 @@ export class Ui {
       const legend = this.panel?.querySelector('.legend');
       if (legend && top) legend.scrollTop = top;
     }
-    else if (action === 'gear') this.book('gear');
+    else if (action === 'gear' || action === 'skills') this.book(action);
     else if (action === 'rest') this.rest();
     else if (action === 'menu') this.menu();
     else if (action === 'smith') this.smith(this.panel?.dataset.shape);
@@ -449,7 +450,7 @@ export class Ui {
     const body = el('div', 'body'), p = el('div', `panel iron ${kind}`, title && el('h2', '', title), body);
     if (o.back) p.dataset.back = o.back; if (o.stay) p.dataset.stay = '1';
     if (!o.stay) {
-      const back = o.back === 'rest' ? '灯の前に戻る' : o.back === 'gear' ? '袋に戻る' : o.back === 'map' ? '地図に戻る' : o.back === 'smith' ? '鍛冶場に戻る' : '閉じる';
+      const back = o.back === 'rest' ? '灯の前に戻る' : o.back === 'gear' ? '袋に戻る' : o.back === 'skills' ? '技の欄に戻る' : o.back === 'map' ? '地図に戻る' : o.back === 'smith' ? '鍛冶場に戻る' : '閉じる';
       p.append(btn(back + '（Esc）', () => this.back(), 'close'));
     }
     this.redraw = () => { const top = body.scrollTop, tops = [...body.querySelectorAll('.scroll')].map((q) => q.scrollTop); body.replaceChildren(); draw(body); body.scrollTop = top; body.querySelectorAll('.scroll').forEach((q, i) => { q.scrollTop = tops[i] ?? 0; }); };
@@ -476,6 +477,10 @@ export class Ui {
     this.show('book', '', (body) => {
       const g = this.g!, k = this.host.settings.keys;
       const tabs = el('div', 'tabs', ...PAGES.map(([id, name, a]) => btn([name, a ? el('span', 'kbd', keyName(k[a])) : null], () => this.book(id), id === this.page ? 'sel' : '')));
+      if (this.page === 'gear' || this.page === 'skills') {
+        const linked = artButton(g, () => this.linkedArts(g));
+        if (linked) tabs.append(linked);
+      }
       if (this.page === 'gear') {
         const n = g.items.filter(it => !it.seen).length;
         if (n) tabs.append(btn(`拾い物　全部位 ${n}`, () => this.finds(g), 'finds gold'));
@@ -484,6 +489,23 @@ export class Ui {
       const box = el('div', `page ${this.page}`); body.append(box);
       if (this.page === 'gear') this.gearPage(g, box); else if (this.page === 'skills') this.skillPage(g, box); else if (this.page === 'talents') this.talentPage(g, box); else if (this.page === 'map') this.mapPage(g, box); else journal(g, box);
     });
+  }
+  private linkedArts(g: Game): void {
+    const back = this.page;
+    const focus = back === 'gear' ? g.gear[this.pickSlot] : undefined;
+    this.confirmBreak = null;
+    this.show('book', '固有品と技', b => {
+      relicArts(g, b, skillKeys(this.host.settings.keys), focus, {
+        weapon: family => {
+          this.sideBySide = false; this.pickSlot = 'weapon'; this.weaponKind = family;
+          this.bagPage = 0; this.pickItem = null; this.filters = [];
+          this.book('gear');
+        },
+        skills: slot => { this.pickSkill = slot; this.book('skills'); },
+        changed: slot => { this.pickSkill = slot; this.host.sound('select'); },
+      });
+    }, { back });
+    this.panel?.querySelector('.list .sel')?.scrollIntoView({ block: 'nearest' });
   }
   private finds(g: Game): void {
     this.confirmBreak = null;
@@ -1195,7 +1217,7 @@ export class Ui {
       const vol = (name: string, k: 'vol' | 'music'): HTMLElement => { const i = document.createElement('input'); i.type = 'range'; i.min = '0'; i.max = '1'; i.step = '0.05'; i.value = String(s[k]); i.oninput = () => { s[k] = +i.value; saveSettings(s); this.host.applySettings(); }; return el('label', 'opt', el('span', 'nm', name), i); };
       const flip = (name: string, k: 'shake' | 'calm' | 'digits' | 'tells' | 'hints' | 'report', desc = ''): HTMLElement => btn([el('span', 'nm', name, desc && el('span', 'small', desc)), el('span', s[k] ? 'gold' : 'small', s[k] ? '入' : '切')], () => { s[k] = !s[k]; set(); });
       b.append(vol('音の大きさ', 'vol'), vol('音楽の大きさ', 'music'), flip('画面の揺れ', 'shake'), flip('光の点滅を抑える', 'calm'), flip('ダメージの数字', 'digits', '密集時は狙った敵と強敵を優先'), flip('すべての攻撃に印を出す', 'tells', '構えだけの攻撃も、当たる所を地面に示す'), flip('操作の案内', 'hints'),
-        btn([el('span', 'nm', '描画の細かさ'), el('span', 'gold', { auto: '自動', high: '細かい', low: '軽い' }[s.quality])], () => { s.quality = s.quality === 'auto' ? 'high' : s.quality === 'high' ? 'low' : 'auto'; set(); }), btn('操作のキーを替える', () => this.keys(back)), this.reportRow ? flip('動作の記録を送る', 'report', 'この試作版の、重さと不具合だけを送る') : '');
+        btn([el('span', 'nm', '描画の細かさ'), el('span', 'gold', { auto: '自動', high: '細かい', low: '軽い' }[s.quality])], () => { s.quality = s.quality === 'auto' ? 'high' : s.quality === 'high' ? 'low' : 'auto'; set(); }), btn('操作のキーを替える', () => this.keys(back)), this.reportRow ? flip('動作の記録を送る', 'report', '処理の重さや動作状況、画面・GPUの情報を開発者に送る') : '');
     }, back ? { back } : {});
   }
   reportRow = false;

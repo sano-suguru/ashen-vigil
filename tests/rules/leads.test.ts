@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
-import { PAIRS, discoveries, fitsWish, huntClues, leadSlot, leads, sources, target } from '../../src/game/leads';
+import { PAIRS, discoveries, unreadGifts, fitsWish, huntClues, leadSlot, leads, sources, target } from '../../src/game/leads';
 import { BASES, makeItem } from '../../src/game/gear';
 import { VIRTUE_IDS, compatible, virtuesFor } from '../../src/game/properties';
 import { pairTrail } from '../../src/game/pair-trail';
@@ -189,4 +189,52 @@ test('過去の遭遇と、今いる一団や知らせの来た大群を区別�
   expect(pairTrail(g, w)?.via).toBe('track');
   delete g.flags['seen:valley'];
   expect(pairTrail(g, w)).toEqual(other);
+});
+
+test('未読の細工は一度ずつ。探す品と細工付きの並を埋もれさせず、同じ細工を持つ別の品は未確認のまま残す', () => {
+  const g = arena();
+  wear(g, 'bow', 'weapon', { virtues: ['hallow'] });
+  const old = makeItem(g.rng, { level: 2, rank: 0, base: 'bow' });
+  old.virtues = ['fork']; g.addItem(old);
+  const sea = makeItem(g.rng, { level: 15, rank: 2, base: 'bow' });
+  sea.virtues = ['fork', 'bank']; g.addItem(sea);
+  const plain = makeItem(g.rng, { level: 4, rank: 0, base: 'bow' });
+  plain.virtues = ['drill']; g.addItem(plain);
+  const newer = makeItem(g.rng, { level: 27, rank: 2, base: 'bow' });
+  newer.virtues = ['drill', 'hallow']; g.addItem(newer);
+  const before = JSON.stringify(g.items);
+  const all = discoveries(g);
+  expect([...unreadGifts(g, all).entries()]).toEqual([[plain, ['drill']], [old, ['fork']], [sea, ['bank']]]);
+  g.wish = { id: 'fork', pair: 'bank', family: 'bow' };
+  const wished = discoveries(g);
+  expect([...unreadGifts(g, wished).entries()]).toEqual([[sea, ['fork', 'bank']], [plain, ['drill']]]);
+  expect(JSON.stringify(g.items)).toEqual(before);
+  sea.seen = true; newer.seen = true;
+  expect(unreadGifts(g, wished).size).toBe(0);
+  expect(discoveries(g).map(d => d.it)).toEqual([plain, old]);
+  g.salvage(sea);
+  expect([...unreadGifts(g, discoveries(g)).entries()]).toEqual([[old, ['fork']]]);
+});
+
+test('袋の中で確認できる全細工を網羅する。選んで、確認して、最後まで進んでも取りこぼさない', () => {
+  const g = arena();
+  for (const [base, b] of Object.entries(BASES)) for (const v of virtuesFor(b.kind, undefined, b.fam)) {
+    const it = makeItem(g.rng, { level: 17, rank: 2, base });
+    it.virtues = [v.id, ...it.virtues.filter(k => compatible(k, [v.id]))].slice(0, 2);
+    g.addItem(it);
+  }
+  const all = discoveries(g), received = new Set<string>();
+  for (let i = 0; i < VIRTUE_IDS.length; i++) {
+    const unread = unreadGifts(g, all);
+    const next = unread.keys().next().value;
+    if (!next) break;
+    const left = VIRTUE_IDS.filter(k => !received.has(k)), offered = [...unread.values()].flat();
+    expect(offered.length).toBe(left.length);
+    expect(new Set(offered)).toEqual(new Set(left));
+    next.seen = true;
+    next.virtues.forEach(k => received.add(k));
+  }
+  expect(received).toEqual(new Set(VIRTUE_IDS));
+  expect(unreadGifts(g, all).size).toBe(0);
+  expect(discoveries(g).length).toBeGreaterThan(0);
 });

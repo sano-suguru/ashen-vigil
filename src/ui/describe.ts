@@ -12,7 +12,8 @@ import { VIRTUES } from '../game/properties';
 import { overLimit, taintNote } from './stains';
 import { TAINTS } from '../game/taints';
 import { SKILLS } from '../game/skills';
-import { knows, learnAt, skillsWith } from '../game/learn';
+import { skillsWith } from '../game/learn';
+import { artStep } from '../game/relic-arts';
 import { statsFor } from '../game/hero';
 import { armorCut } from '../game/scale';
 import { handling } from '../game/handling';
@@ -100,10 +101,9 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game, { copies = false,
     out.append(el('div', 'uniq', u.text));
     if (g && u.skill) {
       const s = SKILLS[u.skill], hand = it.kind === 'weapon' ? familyOf(it) : g.family();
-      const on = (changing ?? g.skillBar).some(q => q?.id === u.skill);
-      const need = s.fam in WEAPONS && s.fam !== hand;
-      if (!knows(g, s.id) || need || !on) {
-        const how = !knows(g, s.id) ? `レベル ${learnAt(s.id)} で覚える` : need ? `${FAMILY_NAMES[s.fam]}を持つと使える` : '技の欄で選ぶと使える';
+      const step = artStep(g, s.id, hand, changing ?? g.skillBar);
+      if (step.kind !== 'ready') {
+        const how = step.kind === 'learn' ? `レベル ${step.level} で覚える` : step.kind === 'weapon' ? `${FAMILY_NAMES[step.family]}を持つと使える` : '装備して「固有品と技」で欄を選べる';
         out.append(el('div', 'small gold', `${s.name}　${how}`));
       }
     }
