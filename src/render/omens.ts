@@ -1,5 +1,6 @@
 // 大技の予兆。図形を塗らず、これから起きることの兆し（ひび・落ちてくる影・滲む血・火種）を、危ない所の地面に絵の部品で敷く。
 // 縁から先に現れて、危ない範囲がすぐ読める。中は当たる時へ向けて満ち、当たる直前に部品そのものが変わる。
+import { holdingSill } from '../game/calls/common';
 import { starAt } from '../game/observatory';
 import { seesFlame } from '../game/holds';
 import type { Game } from '../game/game';
@@ -441,7 +442,8 @@ export function drawBrews(ctx: Scene, e: Emission, cam: Camera, sc: number, g: G
   for (const t of g.tells) {
     if (t.by==='turnkey' && t.safe && t.t<t.dur) {
       const p=cam.toScreen(t.x,t.y), h=g.hero, d=Math.hypot(h.x-t.x,h.y-t.y);
-      const c=cellKey(Math.min(4,Math.floor(t.t*11)),d<=t.r+5);
+      const lit = t.sill ? holdingSill(g, t, t.r) : d <= t.r+5;
+      const c=cellKey(Math.min(4,Math.floor(t.t*11)),lit);
       if (c) put(ctx,e,c,p.x,p.y,cam.zoom,sc,d<32?0.54:0.9,0.16);
       continue;
     }

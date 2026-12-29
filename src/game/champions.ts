@@ -1,4 +1,5 @@
 // 強敵の加護は、周りの兵を崩すか、本人を孤立させれば消える。壁の裏やまだ気付いていない兵は数えない。
+import { arrive } from './calls/common';
 import type { Game } from './game';
 import type { Foe } from './types';
 import { regionOf } from './rewards';
@@ -60,6 +61,6 @@ export function answer(g: Game, f: Foe): void {
   for (let i=0; i<band.length; i++) {
     const a = f.heading + Math.PI*(0.55 + 0.9*i/(band.length-1)), d = g.rng.range(31,64);
     const at = g.zone.near(f.x + Math.cos(a)*d, f.y + Math.sin(a)*d, 5, 43);
-    if (g.zone.free(at.x, at.y)) g.rise(band[i], at.x, at.y, f.level, f);
+    if (g.zone.free(at.x, at.y)) arrive(g, f, band[i], at);
   }
 }

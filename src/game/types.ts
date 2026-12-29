@@ -427,6 +427,8 @@ export interface Tell {
   brew?: { look: string; type: Wound; r: number; big: boolean; mouth?: number };
   /** 打ち始めてからも危ない間（突進が走り抜けるまで）。印を残す。 */
   stay?: number;
+  /** 牢番の開く戸。最後の格子の鍵と区別する。 */
+  sill?: true;
   /** 渡し綱。水路を示す線の出発点に、横向きの綱がある。 */
   tow?: 'out' | 'back' | 'slack';
   /** 水桶で流せる蝋と油、火がついたら途中で消せない火薬。 */

@@ -22,6 +22,8 @@ import { TRAILS } from './swing-paths';
 import { BLOOD, FIRE, HOLY, ROT, STEEL, STONE, STRIKES, SWINGS, type Strike } from './strikes';
 import { QUIET, type Signal } from '../game/awaken';
 import { drawThread, type Thread } from './threads';
+import { lamplight, LAMP_TIME } from '../game/calls/marsh';
+import { holds } from '../game/holds';
 import { BOONS } from './boons';
 
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
@@ -121,7 +123,15 @@ export class Effects {
       return;
     }
     if (e.k === 'stir') {
-      if (e.r) this.threads.push({ at: e, t: 0, life: e.text === 'iron' ? 0.72 : 0.54 });
+      if (e.art === 'lamplight') this.threads.push({ at: { ...e }, t: 0, life: LAMP_TIME });
+      else if (e.r) {
+        let life = e.text === 'iron' ? 0.72 : 0.54;
+        if (e.art === 'castRope') life = 0.81;
+        if (e.art === 'dropRope') life = 0.9;
+        if (e.art === 'sill') life = 0.96;
+        if (e.art === 'vigilStep') life = e.n!;
+        this.threads.push({ at: e, t: 0, life });
+      }
       this.stir(e.text as Signal, x, y, e.z ?? 0);
       return;
     }
@@ -388,9 +398,20 @@ export class Effects {
     if (!this.glow) return;
     for (const p of this.plays) { const l = p.s.light; if (!l) continue; const at = cam.toScreen(p.x, p.y, p.z + 10), k = 1 - (p.t * p.s.fps) / p.s.n; e.halo(at.x * sc, at.y * sc, Math.min(150, p.r * 1.1 + 24) * cam.zoom * sc, l[0] as unknown as number[], l[1] * k * (0.25 + 0.75 * night), [0, 0, 0], l[1] * k * 0.3 * (0.25 + 0.75 * night)); }
   }
-  drawMotes(ctx: Scene, e: Emission, cam: Camera, px: number, sc: number): void {
+  drawMotes(ctx: Scene, e: Emission, cam: Camera, px: number, sc: number, g: Game): void {
     const W = ctx.canvas.width, H = ctx.canvas.height;
-    for (const t of this.threads) drawThread(ctx, cam, px, t);
+    for (const t of this.threads) {
+      const v = t.at;
+      if (v.art === 'lamplight') {
+        const f = g.foes.find(q => q.id === v.id);
+        if (!f || f.state !== 'act' || f.pose !== 'heave') continue;
+        if (!f.horde && !holds(g, 'stand').some(p => p.x === v.x && p.y === v.y)) continue;
+        const { a, r, screen } = lamplight(g, v);
+        if (r < 1) continue;
+        v.a = a; v.r = r; v.n = screen ? 20 : 9;
+      }
+      drawThread(ctx, cam, px, t);
+    }
     for (const m of this.motes) {
       const p = cam.toScreen(m.x, m.y, m.z), s = m.s * px;
       if (p.x < -s || p.y < -s || p.x > W || p.y > H) continue;

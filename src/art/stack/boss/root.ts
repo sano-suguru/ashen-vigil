@@ -15,6 +15,13 @@ function pose(p: string, f: number): Pose {
   switch (p) {
     case 'attack': return { ...b, ...([{ lean: [2, -2, 0], elbow: [-26, -10, 66], hand: [-39, -12, 56], sway: -1.4 }, { lean: [4, -4, 0], elbow: [-22, -20, 66], hand: [-32, -34, 60], sway: -2.4, open: 1.3 }, { lean: [-1, 7, -2], elbow: [-20, 18, 48], hand: [-7, 39, 17], sway: 4, open: 0.7 }, { lean: [-4, 5, -2], elbow: [2, 24, 44], hand: [27, 31, 13], sway: 3, open: 0.8 }] as Partial<Pose>[])[f] };
     case 'slam': return { ...b, ...([{ lift: 3, lean: [0, -2, 1], left: [28, -2, 68], hand: [-37, 0, 60] }, { lift: 9, lean: [0, -5, 2], left: [25, -8, 74], hand: [-33, -8, 74], elbow: [-24, -5, 72], sway: -2, open: 1.4 }, { lift: -2, lean: [0, 6, -4], left: [29, 14, 48], hand: [-33, 20, 34], elbow: [-28, 12, 54], sway: 3.4, open: 1.5 }, { lift: -1.4, lean: [0, 4, -3], left: [29, 12, 50], hand: [-34, 18, 36], elbow: [-28, 10, 56], sway: 2.4, open: 1.2 }] as Partial<Pose>[])[f] };
+    // 二本の枝が閉じ、房ごと開く。先にしなった枝の揺り戻しに縄が遅れて付いてくる。
+    case 'hang': return { ...b, ...([
+      { lean: [3, -2, -1], left: [19, 9, 65], elbow: [-21, 4, 63], hand: [-16, 19, 55], sway: -2, open: 0.5 },
+      { lean: [2, -3, 1], left: [26, 7, 70], elbow: [-20, 8, 67], hand: [-14, 22, 73], sway: -1, open: 0.4 },
+      { lean: [-3, 3, -1], left: [33, 5, 54], elbow: [-25, 5, 63], hand: [-41, 6, 58], sway: 5, open: 1.6 },
+      { lean: [-1, 2, 0], left: [30, 3, 60], elbow: [-27, 4, 62], hand: [-37, 9, 45], sway: -3, open: 1.1 },
+    ] as Partial<Pose>[])[f] };
     case 'guard': return { ...b, lean: [0, 2, -3], elbow: [-22, 16, 56], hand: [-4, 24, 34], left: [22, 18, 56], open: 0.6, sway: 0.6 };
     case 'stagger': return { ...b, lean: [f ? 8 : 5, -7, -2], elbow: [-24, -4, 58], hand: [-34, 2, 26 - f * 6], left: [32, -8, 54], sway: f ? -4 : 3, drop: 2 };
     case 'down':
@@ -35,7 +42,7 @@ function hanged(m: Model, top: V3, L: number, sw: V3, coat: number, small = 1): 
 }
 
 export const ROOT: BossArt = {
-  r: 1.9, half: 44, height: 90, span: { attack: 47, slam: 46 }, mats, n: { walk: 4, attack: 4, slam: 4, guard: 1, stagger: 2, down: 3 },
+  r: 1.9, half: 44, height: 90, span: { attack: 47, slam: 46, hang: 52 }, mats, n: { walk: 4, attack: 4, slam: 4, hang: 4, guard: 1, stagger: 2, down: 3 },
   make(m, p, f) {
     const g = pose(p, f), top = 44 - g.drop * 1.6, L = (x: number, y: number, z: number): V3 => { const k = Math.max(0, z / top) ** 1.6; return [x + g.lean[0] * k, y + g.lean[1] * k, z + g.lean[2] * k]; };
     // 根。前の三本は、地を突く時に持ち上がる。

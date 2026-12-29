@@ -11,9 +11,9 @@ import { CITYHOLD as C } from '../world/land/cityhold';
 type At = { x: number; y: number };
 export type Signal = 'iron' | 'shackle' | 'rope' | 'powder' | 'hoof' | 'stone' | 'water' | 'panel' | 'lamp' | 'glass' | 'chime' | 'chisel' | 'paper' | 'breath' | 'bone' | 'vermin' | 'pulse' | 'ember' | 'gravel' | 'snarl' | 'coin' | 'cradle';
 const distance = (p: At, q: At) => Math.hypot(p.x - q.x, p.y - q.y);
-function sound(g: Game, text: Signal, p: At, z: number, to?: At, height = 0) {
+export function stir(g: Game, text: Signal, p: At, z: number, to?: At, height = 0, art?: string) {
   g.fx({
-    k: 'stir', text, x: p.x, y: p.y, z,
+    k: 'stir', text, x: p.x, y: p.y, z, ...(art ? { art } : {}),
     ...(to ? { a: Math.atan2(to.y - p.y, to.x - p.x), r: distance(p, to), n: height } : {}),
   });
 }
@@ -35,7 +35,7 @@ function* greeting(g: Game, f: Foe): Script {
   const high = (...vs: number[]) => near('highhold', ...vs);
   const city = (...vs: number[]) => near('cityhold', ...vs);
   const turn = (p?: At) => { if (p) f.heading = Math.atan2(p.y - f.y, p.x - f.x); };
-  const cue = (s: Signal, at: At, z: number, to?: At, height?: number) => sound(g, s, at, z, to, height);
+  const cue = (s: Signal, at: At, z: number, to?: At, height?: number) => stir(g, s, at, z, to, height);
   const reply = (at: At | undefined, s: Signal, z: number) => { if (at) cue(s, at, z); };
   face(g, f);
   switch (f.boss) {

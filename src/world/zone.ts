@@ -168,6 +168,11 @@ export class Zone {
     return this.crosses(ax, ay, bx, by, (1 << SHUT) | (1 << SOLID) | built, target);
   }
 
+  /** 徒歩で来る援軍の経路。斜めに置いた柵や門を一マスも飛ばさず、水際の手前にとどめる。 */
+  walks(ax: number, ay: number, bx: number, by: number): boolean {
+    return this.crosses(ax, ay, bx, by, ~(1 << FREE));
+  }
+
   private crosses(ax: number, ay: number, bx: number, by: number, stops: number, target?: ReadonlySet<number>): boolean {
     if (bx<CELL || by<CELL || bx>=WORLD_W-CELL || by>=WORLD_H-CELL) return false;
     let i=Math.floor(ax/CELL), j=Math.floor(ay/CELL);

@@ -3,6 +3,7 @@
 import { mudEel } from './eel';
 import { greatFoes } from './giants';
 import { wildFoes } from './wild';
+import { arrive } from './calls/common';
 import type { Game } from './game';
 import type { Foe, Omen, Structure, Wound } from './types';
 import { beforeCover } from './ground-path';
@@ -270,7 +271,7 @@ export const FOES: Record<string, FoeDef> = {
     { id: 'charge', min: 60, max: 190, cd: 5, run: (g, f) => charge(g, f, { wind: 0.9, dist: 200, speed: 270, pose: 'brace', rec: 1.1, heavy: true, w: 14, walls: 5 }) },
   ] },
   bell: { name: '鳴る鐘', hp: 86, dmg: 13, speed: 30, r: 10, poise: 70, weak: { blunt: 0.4, cut: -0.4, pierce: -0.4 }, near: 150, ai: 'support', sound: 'metal', xp: 2, moves: [
-    { id: 'toll', min: 0, max: 260, cd: 4, *run(g, f) { pose(f, 'attack', 1.5, 0.9); g.held(f, circle(f.x, f.y, 96), 0.9); yield 0.9; g.fx({ k: 'bell', x: f.x, y: f.y, r: 96 }); foeStrike(g, f, circle(f.x, f.y, 96), dmgOf(f), 'blunt', { slow: 1.4, push: 60 }); if (f.hunt !== 'caller' && g.inBattle(f, 260) < 10) for (let i = 0; i < 2; i++) g.rise('zombie', f.x + g.rng.range(-70, 70), f.y + g.rng.range(-70, 70), f.level, f); yield 0.8; } },
+    { id: 'toll', min: 0, max: 260, cd: 4, *run(g, f) { pose(f, 'attack', 1.5, 0.9); g.held(f, circle(f.x, f.y, 96), 0.9); yield 0.9; g.fx({ k: 'bell', x: f.x, y: f.y, r: 96 }); foeStrike(g, f, circle(f.x, f.y, 96), dmgOf(f), 'blunt', { slow: 1.4, push: 60 }); if (f.hunt !== 'caller' && g.inBattle(f, 260) < 10) for (let i = 0; i < 2; i++) arrive(g, f, 'zombie', { x: f.x + g.rng.range(-70, 70), y: f.y + g.rng.range(-70, 70) }); yield 0.8; } },
   ] },
   eel: mudEel(),
   worm: { name: '墓蟲', hp: 60, dmg: 16, speed: 90, r: 9, poise: 30, weak: { cut: 0.3, fire: 0.2 }, near: 0, ai: 'melee', sound: 'bone', xp: 1.5, moves: [
@@ -360,7 +361,7 @@ export const FOES: Record<string, FoeDef> = {
       } else g.fx({ k: 'stir', text: 'gravel', x: f.x, y: f.y });
       yield 0.7;
     } },
-    { id: 'howl', min: 80, max: 400, cd: 13, w: 0.5, *run(g, f) { pose(f, 'howl', 1.1, 0.7); g.fx({ k: 'howl', x: f.x, y: f.y }); yield 0.7; if (g.inBattle(f, 320) < 9) for (let i = 0; i < 3; i++) g.rise('dog', f.x + g.rng.range(-60, 60), f.y + g.rng.range(-60, 60), f.level, f); yield 0.4; } },
+    { id: 'howl', min: 80, max: 400, cd: 13, w: 0.5, *run(g, f) { pose(f, 'howl', 1.1, 0.7); g.fx({ k: 'howl', x: f.x, y: f.y }); yield 0.7; if (g.inBattle(f, 320) < 9) for (let i = 0; i < 3; i++) arrive(g, f, 'dog', { x: f.x + g.rng.range(-60, 60), y: f.y + g.rng.range(-60, 60) }); yield 0.4; } },
   ] },
 };
 

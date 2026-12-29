@@ -1091,8 +1091,9 @@ export class Game {
     return n;
   }
   /** 地から起き上がらせる。呼ばれた者は経験も物も持たない（呼ばせ続ける稼ぎを作らない）。 */
-  rise(kind: string, x: number, y: number, level: number, by?: Foe, quick = false): Foe {
-    const p = this.zone.near(x, y, 5), f = makeFoe(this, kind, p.x, p.y, level, { ...(by?.horde ? { horde: true } : {}) });
+  rise(kind: string, x: number, y: number, level: number, by?: Foe, quick = false, origin: 'fixed' | 'nearby' = 'fixed'): Foe {
+    const p = this.zone.near(x, y, 5);
+    const f = makeFoe(this, kind, p.x, p.y, level, { horde: by?.horde, caller: origin === 'nearby' ? by : undefined });
     f.state = 'rise'; f.stateT = quick ? 0.8 : 1.1; f.pose = 'emerge'; f.poseDur = f.stateT; f.immune = 0;
     if (by) { f.pack = by.pack; f.noLoot = true; }
     if ((this.horde ? this.foes.length : this.inBattle()) >= FOE_CAP) return f;

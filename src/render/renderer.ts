@@ -331,7 +331,7 @@ export class Renderer {
     p.emission.additive();
     this.drawShots(g); if (!v.scenery) drawBrews(ctx, p.emission, cam, this.nrmK, g, v.time);
     this.fx.drawLights(p.emission, cam, sc, dk);
-    this.fx.drawMotes(ctx, p.emission, cam, px, sc);
+    this.fx.drawMotes(ctx, p.emission, cam, px, sc, g);
     this.spawnAir(g, v, view);
     this.drawSmoke(g, v, sc);
     this.normals = false;
@@ -405,7 +405,16 @@ export class Renderer {
   }
 
   private collect(g: Game, view: ReturnType<Camera['viewRect']>, v: View): Item[] {
-    const { cam, zone: z } = this, out: Item[] = [], h = g.hero, sun = this.sun, hk = cam.flatY(h.x, h.y);
+    const { cam, zone: z } = this, out: Item[] = [], h = g.hero, sun = this.sun;
+    let hk = cam.flatY(h.x, h.y);
+    if (!v.scenery) for (const t of g.tells) {
+      if (!t.safe || t.by !== 'turnkey' || t.t >= t.dur) continue;
+      const key = cam.flatY(t.x, t.y), at = cam.toScreen(t.x, t.y);
+      const r = 1.06 * t.r * cam.zoom * Math.min(1, 7*t.t, 14*(t.dur - t.t));
+      if (r < 2) continue;
+      hk = Math.min(hk, key);
+      out.push({ key, draw: () => this.xray.revealFloor(at.x, at.y, r, r*SQ) });
+    }
     const prefetch = this.frame % 24 === 0 && Math.abs(cam.angle - cam.aim()) < 1e-6;
     for (const ps of this.bridgeParts) for (const q of ps) {
       if (q.part === 'pier') continue;

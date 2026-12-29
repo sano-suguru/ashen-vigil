@@ -1,3 +1,4 @@
+import { behindLine } from './calls/common';
 import type { Zone } from '../world/zone';
 import type { Game } from './game';
 import type { Foe } from './types';
@@ -36,26 +37,35 @@ export function footing(z: Zone, x: number, y: number, radius: number, hero: { x
 }
 
 /** 隣り合う二つの群れが同じ場所に寄せられた時、大きい敵の足元に小さい敵を隠さない。
- * 戦闘中の呼び出しや主は、地上に出した印や寝床の位置を動かさない。 */
-export function standApart(g: Game, f: Foe): void {
-  const z = g.zone, r = Math.min(f.r, 7);
-  if (z.fits(f.x, f.y, r) && roomInPack(g.foes, f, f.x, f.y)) return;
+ * 印のない援軍は主人公の足元も避ける。床に出した印、卵や墓、主の寝床はここに渡さない。 */
+export function standApart(g: Game, f: Foe, caller?: Foe): void {
+  const answering = !!caller;
+  const z = g.zone, r = Math.min(f.r, 7), h = g.hero;
+  const room = (x: number, y: number, margin: number) =>
+    (!answering || Math.hypot(x - h.x, y - h.y) >= f.r + h.r + 5) && roomInPack(g.foes, f, x, y, margin);
+  if (z.fits(f.x, f.y, r) && room(f.x, f.y, answering ? 1 : 4)) return;
   const settle = (x: number, y: number) => {
     f.x = f.homeX = f.tx = x; f.y = f.homeY = f.ty = y;
   };
   // 間仕切りや水の向こうには移さない。詰まった所は通り幅を満たす一番近い候補も控える。
-  let spot: { x: number; y: number } | undefined;
-  for (let d = 4; d <= 36; d += 4) {
-    for (let i = 0; i < 16; i++) {
-      const a = f.heading + i * (Math.PI / 8), u = Math.cos(a), v = Math.sin(a);
-      const x = f.x + u*d, y = f.y + v*d;
+  function settleNear(fine = false) {
+    const rays = fine ? 64 : 16, tilt = fine ? 0 : f.heading;
+    const start = fine ? 3 : 4, end = fine ? 54 : 36, step = fine ? 1.5 : 4;
+    const margin = fine ? 0 : answering ? 4 : 10;
+    let spot: { x: number; y: number } | undefined;
+    for (let d = start; d <= end; d += step) for (let i = 0; i < rays; i++) {
+      const a = tilt + i * (2 * Math.PI / rays), u = Math.cos(a), v = Math.sin(a);
+      const x = f.x + u * d, y = f.y + v * d;
       if (!z.fits(x, y, r)) continue;
-      let across = false;
-      for (let j = 4; j < d; j += 4) if (!z.free(f.x + u*j, f.y + v*j)) { across = true; break; }
-      if (across) continue;
-      if (!spot && roomInPack(g.foes, f, x, y, 0)) spot = { x, y };
-      if (roomInPack(g.foes, f, x, y, 10)) { settle(x, y); return; }
+      if (!z.walks(f.x, f.y, x, y) || (caller?.horde && !behindLine(g, caller, x, y))) continue;
+      if (room(x, y, margin)) { settle(x, y); return true; }
+      if (margin && !spot && room(x, y, 0)) spot = { x, y };
     }
+    if (spot) settle(spot.x, spot.y);
+    return !!spot;
   }
-  if (spot) settle(spot.x, spot.y);
+  if (settleNear() || !answering) return;
+  // 蛇行する岸や寝台の隙間では、16 方位の間にしか足場がない場合がある。
+  // 地中からの合図を出す前にだけ細かく探す。四方を囲まれた時も壁越しに飛ばさない。
+  settleNear(true);
 }

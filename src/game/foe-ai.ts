@@ -20,7 +20,7 @@ const NAMES = ['歯のないオスヴァルト', '三度埋めたヘルガ', '�
 
 const sight = (f: Foe) => f.boss ? 230 : GIANTS[f.kind] ? 274 : 215;
 
-export function makeFoe(g: Game, kind: string, x: number, y: number, level: number, o: { rank?: number; boss?: string; traits?: string[]; horde?: boolean; rng?: Rng; spread?: boolean } = {}): Foe {
+export function makeFoe(g: Game, kind: string, x: number, y: number, level: number, o: { rank?: number; boss?: string; traits?: string[]; horde?: boolean; rng?: Rng; spread?: boolean; caller?: Foe } = {}): Foe {
   const rng = o.rng ?? g.rng;
   const def = FOES[kind], rank = o.boss ? 3 : (o.rank ?? 0), hard = HARDNESS[g.hard];
   const hpK = [1, 2.4, 6, BOSS_HP][rank], big = [1, 1.12, 1.24, 1][rank];
@@ -50,7 +50,7 @@ export function makeFoe(g: Game, kind: string, x: number, y: number, level: numb
   if (o.horde) f.horde = true;
   // 待ち伏せや呼び出しも、実際に一歩目を踏み出せる体の幅で置く。
   if (g.zone && !GIANTS[kind]) {
-    if (o.spread) standApart(g, f);
+    if (o.spread || o.caller) standApart(g, f, o.caller);
     const z = g.zone, r = Math.min(f.r, 7);
     const fits = def.walls === 'through' ? z.flies(f.x, f.y, f.x, f.y)
       : def.walls === 'over' ? z.free(f.x, f.y) || z.nav[z.cellOf(f.x, f.y)] >= 4 : z.fits(f.x, f.y, r);

@@ -1,7 +1,7 @@
 // 手前の物に隠れた人物の見せ方：主人公の形を手前の物から半ば抜き、ほかの者は暗い下地の上に姿そのものを淡く透かす。
 // 赤い塗りや輪郭だけで示すと、屋根や壁の模様に見える。姿の色と形が見えれば、何がどこにいるか迷わない。
 // 主人公は、手前の敵（大きな主や、押し寄せる群れ）に覆われた時も透かす。敵の体を抜くと、主の構えが欠けて読めなくなる。
-import { masks, type Tile } from './atlas';
+import { figures, masks, type Tile } from './atlas';
 import { boundsOf, canHide } from './opaque';
 import { edgeRegion } from './brush';
 import type { Post } from './post';
@@ -73,6 +73,22 @@ function heroCut(src: Tile): { fade: Tile; solid: Tile } {
   c = { fade, solid };
   cuts.set(src, c);
   return c;
+}
+
+let circle: Tile | undefined;
+/** 足を置く印は、壁の全体を消さずに輪郭の少し外までを透かす。主人公と同じぼかしを一枚使う。 */
+function floorMask(): Tile {
+  if (circle?.touch()) return circle;
+  const n = 32;
+  // heroCut が読む画素の有無を持つのは人物の面。仕上げた抜き型だけを masks へ移す。
+  circle = figures.allocate(n, n);
+  const img = circle.image();
+  for (let i = 0; i < n*n; i++) {
+    const x = i%n - (n-1)*0.5, y = Math.floor(i/n) - (n-1)*0.5;
+    if (x*x + y*y < n*n/4) img.data[i*4 + 3] = 255;
+  }
+  circle.put(img);
+  return circle;
 }
 
 export class Xray {
@@ -248,6 +264,10 @@ export class Xray {
     x.flush();
     o.globalAlpha = p.alpha * opacity;
     this.overlay(o, tmp.tex, p, ox, oy, W, H); o.flush();
+  }
+
+  revealFloor(x: number, y: number, rx: number, ry: number): void {
+    this.parts.push({ src: floorMask(), dx: x-rx, dy: y-ry, dw: rx*2, dh: ry*2, lean: 0, by: y });
   }
 
   covers(dx: number, dy: number, dw: number, dh: number, lean: number, by: number): boolean {
