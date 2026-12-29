@@ -1,6 +1,6 @@
 // 弾の振る舞いは矢・灯を放つときだけ決める。迎撃施設や砕けた破片に装備の効果を再適用しない。
 import type { Game } from './game';
-import type { Hit, Item, Shot } from './types';
+import type { AttackKit, Hit, Item, Shot } from './types';
 import { BANK_LIMIT, BANK_TIME, GUIDED_SPEED, HEAVY_SPEED, SPLINTER, contact, type Contact, rebound, releaseSpeed } from './shot-path';
 import { hypot } from '../core/math';
 import { circle, inShape, line, strike } from './combat';
@@ -10,7 +10,9 @@ export const STAKE_VOLLEY = 2.35, STAKE_POISE = 46;
 export const ARROW_RADIUS = 6, STAKE_RADIUS = 11;
 
 export function armShot(g: Game, s: Shot, basic = false, parts?: ReadonlySet<string>): Shot {
-  const has = (id: string) => parts ? parts.has(id) : g.flag('v.' + id);
+  const kit = s.hit.kit ?? g.kit;
+  if (!s.hit.kit) s.hit = { ...s.hit, kit };
+  const has = (id: string) => parts ? parts.has(id) : kit.statFlags['v.' + id] > 0;
   if (has('drill')) { s.drill = true; s.pierce += 2; }
   if (has('bank')) s.banks = BANK_LIMIT;
   if (has('fork')) s.split = true;
@@ -26,25 +28,25 @@ export function armShot(g: Game, s: Shot, basic = false, parts?: ReadonlySet<str
     s.vx *= HEAVY_SPEED; s.vy *= HEAVY_SPEED; s.life /= HEAVY_SPEED;
   }
   if (!basic) return s;
-  if (g.flag('v.ferry')) {
-    const { stats } = s.hit.kit ?? g.kit;
+  if (has('ferry')) {
+    const { stats } = kit;
     s.onTick = (game, shot) => {
       if (!game.bodies.length || game.hero.cds['v.ferry'] > 0) return;
       const b = game.corpses(shot.x, shot.y, 20)[0];
       if (!b || game.allies.filter(a => a.kind === 'thrall').length >= 5) return;
       game.takeCorpse(b); game.hero.cds['v.ferry'] = 1;
-      game.summon('thrall', b.x, b.y, 6, { type: 'taint', dmg: stats.wpn * 0.75, poise: 9 }, stats.hp * 0.25);
+      game.summon('thrall', b.x, b.y, 6, { kit, type: 'taint', dmg: stats.wpn * 0.75, poise: 9 }, stats.hp * 0.25);
     };
   }
   return s;
 }
 
 // 二射目より三射目が先に着くこともある。射出時に対にし、着弾時に両端が揃ってから結ぶ。
-export interface Hitch { bow: Item; t: number; paired: boolean; dmg: number; pin?: { x: number; y: number } }
+export interface Hitch { bow: Item; t: number; paired: boolean; kit: AttackKit; pin?: { x: number; y: number } }
 function tie(g: Game, step: number): Shot['hitch'] {
   const bow = g.gear.weapon;
   if (!bow || !g.flag('v.tripwire') || !step) return;
-  const q: Hitch | undefined = step === 1 ? { bow, t: 2.6, paired: false, dmg: g.stats.wpn } : g.hitches[g.hitches.length - 1];
+  const q: Hitch | undefined = step === 1 ? { bow, t: 2.6, paired: false, kit: g.kit } : g.hitches[g.hitches.length - 1];
   if (!q || q.bow !== bow || q.paired) return;
   if (step === 1) g.hitches.push(q); else q.paired = true;
   return (x, y) => {
@@ -54,7 +56,7 @@ function tie(g: Game, step: number): Shot['hitch'] {
     const { x: bx, y: by } = q.pin, d = hypot(bx - x, by - y);
     if (d < 16 || d > 450 || !g.zone.sees(bx, by, x, y)) return;
     if (g.wires.length >= 3) g.wires.shift();
-    g.wires.push({ x, y, bx, by, t: 7, dmg: q.dmg });
+    g.wires.push({ x, y, bx, by, t: 7, kit: q.kit });
   };
 }
 export function tickWires(g: Game, dt: number): void {
@@ -65,7 +67,8 @@ export function tickWires(g: Game, dt: number): void {
     const ang = Math.atan2(w.by - w.y, w.bx - w.x), d = hypot(w.bx - w.x, w.by - w.y);
     const s = line(w.x, w.y, ang, d, 4);
     if (!g.foesNear((w.x + w.bx) / 2, (w.y + w.by) / 2, d / 2 + 32).some(f => f.state !== 'dead' && !f.hidden && f.z < 12 && inShape(s, f.x, f.y, f.r))) continue;
-    strike(g, line(w.x, w.y, ang, d, 18), { type: 'cut', dmg: w.dmg, ground: true, far: true, bleed: w.dmg * 0.3, root: 1.4, poise: 20 });
+    const { kit } = w, dmg = kit.stats.wpn;
+    strike(g, line(w.x, w.y, ang, d, 18), { kit, type: 'cut', dmg, ground: true, far: true, bleed: dmg * 0.3, root: 1.4, poise: 20 });
     g.fx({ k: 'snap', x: (w.x + w.bx) / 2, y: (w.y + w.by) / 2, r: d, a: ang });
     w.t = 0;
   }
@@ -81,7 +84,8 @@ function clearDraw(g: Game, x: number, y: number, dx: number, dy: number): boole
 /** 通常射撃。連射の二射目は最初の狙いを保持する。 */
 export function fireWeapon(g: Game, step: number, dir: number, hit: Hit, reach: number, count: number, spread: number, pose?: string): void {
   const bow = g.family() === 'bow', h = g.hero, x = h.x, y = h.y, v = releaseSpeed(bow,pose);
-  if (!hit.kit) hit = { ...hit, kit: g.kit };
+  const kit = hit.kit ?? g.kit;
+  if (!hit.kit) hit = { ...hit, kit };
   if (pose === 'drawback') h.parting = dir;
   const pin = tie(g, step), weapon = g.gear.weapon;
   if (step === 2 && g.flag('v.plunge')) {
@@ -120,7 +124,7 @@ export function fireWeapon(g: Game, step: number, dir: number, hit: Hit, reach: 
     return armShot(g, g.shoot({
       team: 'hero', x: clear ? x + dx : x, y: clear ? y + dy : y, z: 13,
       vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: bow ? ARROW_RADIUS : 8,
-      hit: { ...hit, dmg: hit.dmg * k }, life: reach / v, pierce: g.flag('pierceall') ? 1 : 0, chain: 0, ret: false, look: bow ? 'arrow' : 'mote', home: bow ? 0 : 3,
+      hit: { ...hit, dmg: hit.dmg * k }, life: reach / v, pierce: kit.statFlags.pierceall ? 1 : 0, chain: 0, ret: false, look: bow ? 'arrow' : 'mote', home: bow ? 0 : 3,
     }), true);
   };
   const cross = Math.min(reach, Math.max(35, hypot(g.lastIntent.ax - x, g.lastIntent.ay - y)));
@@ -158,7 +162,7 @@ export function fracture(g: Game, s: Pick<Shot, 'split' | 'splitSpots' | 'splitS
   for (const sign of [-1, 1]) {
     const a = dir + sign * SPLINTER.angle;
     const q = g.shoot({ team: 'hero', x: s.x, y: s.y, z: s.z, vx: Math.cos(a) * SPLINTER.speed, vy: Math.sin(a) * SPLINTER.speed,
-      hit: { type: s.hit.type, dmg: s.hit.dmg * 0.5, far: true, poise: 8, push: 40, bypass: s.hit.bypass },
+      hit: { kit: s.hit.kit ?? g.kit, type: s.hit.type, dmg: s.hit.dmg * 0.5, far: true, poise: 8, push: 40, bypass: s.hit.bypass },
       life: SPLINTER.life, r: 4 * (s.splitScale ?? 1), pierce: 0, chain: 0, look: s.look === 'mote' || s.look === 'moth' ? s.hit.type === 'holy' ? 'wick' : 'mote' : 'shard', ret: false, home: 0 });
     for (const id of s.seen) q.seen.add(id);
   }
@@ -208,7 +212,7 @@ export function reflectShot(g: Game, s: Shot): boolean {
   blocked(g, a, true);
   s.team = 'hero'; s.vx = Math.cos(a) * 470; s.vy = Math.sin(a) * 470;
   s.home = s.chain = 0; s.pierce = 1; s.ret = false; s.life = s.t + 0.8;
-  s.hit = { type: s.hit.type, dmg: g.stats.wpn * 1.7, far: true, poise: 32, push: 130, bypass: true };
+  s.hit = { kit: g.kit, type: s.hit.type, dmg: g.stats.wpn * 1.7, far: true, poise: 32, push: 130, bypass: true };
   delete s.onEnd; delete s.onTick; delete s.arc;
   return true;
 }

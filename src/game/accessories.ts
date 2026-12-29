@@ -1,6 +1,6 @@
 // 防具と装身具。所持品の付け替えで同じ一打を何度も得ないよう、待ち時間は主人公が持つ。
 import type { Game } from './game';
-import type { Ally, Foe, Hit } from './types';
+import type { Ally, AttackKit, Foe, Hit } from './types';
 import { shower, SKILL_IDS, type Skill, type Params } from './skills';
 import { bindFeet, circle, line, strike } from './combat';
 import { drawLife } from './draining';
@@ -94,7 +94,7 @@ function drawBlood(g: Game, n: number, source: 'stitch' | 'bite'): void {
 }
 
 // 手前の敵に当てて身をかわす、奥に刺してから列を変える。死んだ相手も刺し跡は動かない。
-function returnBlade(g: Game, { x, y }: { x: number; y: number }, paid: number): void {
+function returnBlade(g: Game, { x, y }: { x: number; y: number }, paid: number, kit: AttackKit): void {
   g.fx({ k: 'clot', text: 'martyr', x, y, r: 12 });
   g.after(0.38, () => {
     const h = g.hero;
@@ -108,7 +108,7 @@ function returnBlade(g: Game, { x, y }: { x: number; y: number }, paid: number):
       if (g.zone.blocksShot(x + next * ca, y + next * sa)) break;
       d = next;
     }
-    strike(g, line(x, y, a, d, 13), { type: 'cut', dmg: paid * 1.07, far: true, bleed: paid * 0.18, poise: 15 });
+    strike(g, line(x, y, a, d, 13), { kit, type: 'cut', dmg: paid * 1.07, far: true, bleed: paid * 0.18, poise: 15 });
     g.fx({ k: 'ray', text: 'martyr', x, y, r: d, a, type: 'cut' });
   });
 }
@@ -144,7 +144,7 @@ export function wornStrike(g: Game, f: Foe, hit: Hit, incoming: number): void {
   if (first?.blood) {
     const paid = first.blood;
     first.blood = 0;
-    returnBlade(g, hit.impact ?? f, paid);
+    returnBlade(g, hit.impact ?? f, paid, kit);
   }
   if (hit.far || hit.quiet) return;
   if (on(kit, 'switch') && hit.basic) {
@@ -170,7 +170,7 @@ export function wornStrike(g: Game, f: Foe, hit: Hit, incoming: number): void {
   if (on(kit,'contagion') && (f.bleedT>0 || f.rotT>0) && !(h.cds['v.contagion']>0)) spread(g,f);
   if (hit.basic && on(kit, 'brand') && g.buffed('kindled') && hypot(f.x - w.kindX, f.y - w.kindY) <= 60 && g.zone.sees(w.kindX, w.kindY, f.x, f.y)) {
     h.buffs.kindled = 0;
-    g.patch('fire', w.kindX, w.kindY, 55, 4, { dmg: wp * 0.38, type: 'fire', burn: wp * 0.25, far: true }, 0.5);
+    g.patch('fire', w.kindX, w.kindY, 55, 4, { kit, dmg: wp * 0.38, type: 'fire', burn: wp * 0.25, far: true }, 0.5);
   }
 }
 
