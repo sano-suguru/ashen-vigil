@@ -1,4 +1,5 @@
 // 主。体力の区切りで攻め方が変わり、それぞれ違う読み合いを持つ。弾を敷き詰めず、地面の予兆と踏み込みで攻める（設計書「やらないこと」の弾幕）。
+import { committed, landing } from './return-path';
 import type { Game } from './game';
 import { call, condemned, garrison } from './calls/field';
 import { shades, spill, wake } from './calls/city';
@@ -37,8 +38,8 @@ export function* topple(g: Game, f: Foe, t: number): Script { stagger(g, f, t); 
 /** 最初の輪が来るまで。これより短いと、見てから動く人には間に合わない。 */
 const FIRST = 0.6;
 /** 外へ広がる輪。輪の間へ飛び込むか、回避で抜ける。 */
-export function rings(g: Game, f: Foe, o: { n: number; step: number; every: number; wide: number; dmg?: number; type?: Wound; from?: number; fx?: string; /** 柱の陰など、当たらない所に主人公がいるか。 */ spare?: () => boolean }): void {
-  const { x, y } = f;
+export function rings(g: Game, f: Foe, o: { n: number; step: number; every: number; wide: number; dmg?: number; type?: Wound; from?: number; fx?: string; center?: { x: number; y: number }; /** 柱の陰など、当たらない所に主人公がいるか。 */ spare?: () => boolean }): void {
+  const { x, y } = o.center ?? f;
   for (let i = 0; i < o.n; i++) { const r1 = (o.from ?? 0) + (i + 1) * o.step, s = ring(x, y, r1, r1 - o.wide); g.foeAfter(f, i * o.every * 0.4, () => { if (f.state !== 'dead' && f.state !== 'sleep') g.tell(f, s, FIRST + i * o.every * 0.6, true); }); g.foeAfter(f, FIRST + i * o.every, () => { if (f.state === 'dead' || f.state === 'sleep') return; foeStrike(g, f, s, dmgOf(f) * (o.dmg ?? 0.9), o.type ?? 'blunt', { push: 160, spare: !!o.spare?.() }); g.fx({ k: o.fx ?? 'ring', x, y, r: r1, type: o.type ?? 'blunt' }); }); }
 }
 /** まわりへ伸びる筋。 */
@@ -57,21 +58,33 @@ export function* spokes(g: Game, f: Foe, o: { n: number; len: number; w: number;
 }
 /** 跳んで落ちる。落ちる所は跳ぶ前に決まる。 */
 export function* leapTo(g: Game, f: Foe, o: { r: number; air: number; rec: number; dmg?: number; type?: Wound; pose?: string; rings?: number; at?: { x: number; y: number }; heavy?: boolean; /** 物を折って落ちた時に、崩れる長さ。 */ stuck?: number }): Script {
-  const t = o.at ?? g.targetOf(f), x = t.x, y = t.y, sx = f.x, sy = f.y;
+  const t = o.at ?? g.targetOf(f), { x, y } = landing(g.zone, f, t.x, t.y);
+  const sx = f.x, sy = f.y;
   if (!o.at) face(g, f);
   pose(f, o.pose ?? 'attack', o.air + 0.75, 0.45 + o.air);
   g.tell(f, circle(x, y, o.r), 0.45 + o.air, false, false, 'shadow').cast = 'man';
   yield 0.45;
   f.immune = o.air;
   const n = Math.round(o.air * 60);
-  for (let i = 1; i <= n; i++) { f.x = sx + ((x - sx) * i) / n; f.y = sy + ((y - sy) * i) / n; f.z = Math.sin((i / n) * 3.1416) * 70; yield 1 / 60; }
-  f.z = 0; f.immune = 0;
-  const p = g.zone.near(f.x, f.y, 8); f.x = p.x; f.y = p.y;
+  for (let i = 1; i <= n; i++) {
+    f.x = sx + ((x - sx) * i) / n; f.y = sy + ((y - sy) * i) / n;
+    f.z = Math.sin(i / n * Math.PI) * 70;
+    committed(f);
+    yield 1 / 60;
+  }
+  // 足元が閉じても印の中で打つ。体を壁の外へ置くのは衝撃と波の中心を決めてから。
+  f.x = x; f.y = y; f.z = 0; f.immune = 0;
+  committed(f);
   foeStrike(g, f, circle(f.x, f.y, o.r), dmgOf(f) * (o.dmg ?? 1.4), o.type ?? 'blunt', { push: 260, heavy: o.heavy ?? true });
   const broke = g.smash(circle(f.x, f.y, o.r));
   g.fx({ k: 'slam', x: f.x, y: f.y, r: o.r, type: o.type ?? 'blunt', text: f.kind });
+  if (!g.zone.fits(x, y, 7)) {
+    const ground = landing(g.zone, f, x, y);
+    f.x = ground.x; f.y = ground.y;
+    committed(f);
+  }
   if (broke && o.stuck) yield* topple(g, f, o.stuck);
-  if (o.rings) rings(g, f, { n: o.rings, step: 62, every: 0.34, wide: 34, from: o.r - 10 });
+  if (o.rings) rings(g, f, { n: o.rings, step: 62, every: 0.34, wide: 34, from: o.r - 10, center: { x, y } });
   yield o.rec;
 }
 /** 突き進んだ先に立つ物があれば折り、主は t 秒よろめく。突進を誘い込む者への見返り。 */

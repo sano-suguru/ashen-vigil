@@ -156,3 +156,72 @@ test('主が迂回中に扉を閉じたら、古い道を捨てて反対の端�
   expect(Math.hypot(f.x - f.homeX, f.y - f.homeY)).toBeLessThan(31);
   expect(g.boss).toBe(f);
 });
+
+function blowAtEdge(id: string, d: number) {
+  const g = arena(), h = g.hero, f = foe(g, 'warden', 0, 0, { rank: 3 });
+  f.boss = 'warden'; g.boss = f;
+  f.x += 250; f.out = 250; f.state = 'act'; f.tgt = h; f.think = 2;
+  h.x += d; h.ghost = 3;
+  f.script = FOES.warden.moves.find(m => m.id === id)!.run(g, f);
+  return { g, f, h };
+}
+
+test.each([498, 555, 620])('主人公が主の間を出ても、守備長が跳んで落ちる先は影の中心に残る。距離 %i', d => {
+  const { g, f, h } = blowAtEdge('cross', d);
+  run(g, 1);
+  const shadow = g.tells.find(t => t.cast === 'man')!;
+  const x = shadow.x, y = shadow.y;
+  expect(x - f.homeX).toBe(Math.min(560, d));
+  h.x = f.homeX + 644;
+  run(g, 58);
+  const slam = g.takeFx().find(q => q.k === 'slam')!;
+  expect(slam.x).toBeCloseTo(x);
+  expect(slam.y).toBeCloseTo(y);
+  expect(f.x).toBeCloseTo(x);
+  expect(f.y).toBeCloseTo(y);
+  const wave = g.tells.find(q => q.shape === 'ring')!;
+  expect(wave.x).toBeCloseTo(x);
+  expect(wave.y).toBeCloseTo(y);
+});
+
+test('柵の端では着地できる側に影を出す。着地までに塞がると、衝撃は動かさず主の足だけを脇へ下ろす', () => {
+  const { g, f, h } = blowAtEdge('cross', 498);
+  const z = g.zone;
+  z.nav[z.cellOf(h.x + 6, h.y)] = SOLID;
+  expect(z.passes(h.x, h.y, h.r)).toBe(true);
+  expect(z.fits(h.x, h.y, 8)).toBe(false);
+  run(g, 1);
+  const { x, y } = g.tells.find(t => t.cast === 'man')!;
+  expect(z.fits(x, y, 8)).toBe(true);
+  run(g, 38);
+  z.nav[z.cellOf(x, y)] = SOLID;
+  z.navStamp++;
+  h.x = f.homeX + 640;
+  run(g, 20);
+  expect(z.fits(f.x, f.y, 7)).toBe(true);
+  expect(g.takeFx().find(q => q.k === 'slam')).toMatchObject({ x, y });
+  expect(g.tells.find(q => q.shape === 'ring')).toMatchObject({ x, y });
+});
+
+test('守備長の突進は、主人公が途中で部屋を出ても予告した道を走り切る', () => {
+  const { g, f, h } = blowAtEdge('ram', 430);
+  run(g, 1);
+  const lane = g.tells.find(q => q.omen === 'track')!;
+  const end = lane.x + lane.r;
+  expect(end).toBe(f.homeX + 560);
+  h.x = f.homeX + 648;
+  let steps = 0;
+  for (let i = 0; i < 125 && g.tells.includes(lane); i++) {
+    const x = f.x;
+    run(g, 1);
+    if (f.pose !== 'run') continue;
+    expect(f.x).toBeGreaterThan(x);
+    expect(f.x).toBeLessThanOrEqual(end + 0.01);
+    expect(lane.x).toBeCloseTo(f.x);
+    expect(lane.y).toBeCloseTo(f.y);
+    steps++;
+  }
+  expect(steps).toBe(48);
+  expect(f.x).toBeCloseTo(end);
+  expect(g.tells).not.toContain(lane);
+});

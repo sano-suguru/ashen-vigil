@@ -1,5 +1,6 @@
 // 敵の種類。姿（src/art/stack）の数だけ違う動きを持たせ、どの一打にも予兆を出す（設計書「戦い」）。
 // 動きは generator で書く。yield した秒だけ待ち、よろめきや死で途中から捨てられる。
+import { chargeLength, committed } from './return-path';
 import { mudEel } from './eel';
 import { greatFoes } from './giants';
 import { wildFoes } from './wild';
@@ -90,7 +91,10 @@ export function* charge(g: Game, f: Foe, o: { wind: number; dist: number; speed:
   const dir = face(g, f), w = o.w ?? f.r + 5;
   pose(f, o.pose ?? 'attack', o.wind, o.wind);
   // 印は走り抜けるまで残し、もう通った分だけ縮める。走り出しで消すと、見えない道ではねられる。
-  const t = o.dist / o.speed, lane = g.held(f, line(f.x, f.y, dir, o.dist, w), o.wind); lane.stay = t; lane.omen = o.trail === 'fire' ? 'ember' : 'track';
+  const dist = chargeLength(f, dir, o.dist);
+  if (dist < 1) { pose(f, 'idle', o.rec); yield o.rec; return; }
+  const t = dist / o.speed, lane = g.held(f, line(f.x, f.y, dir, dist, w), o.wind);
+  lane.stay = t; lane.omen = o.trail === 'fire' ? 'ember' : 'track';
   yield o.wind;
   const cart = f.kind === 'cart', ram = f.kind === 'rammer';
   const tread = f.horde || o.walls ? new Set<Structure>() : undefined;
@@ -103,7 +107,8 @@ export function* charge(g: Game, f: Foe, o: { wind: number; dist: number; speed:
     }
     // 転がり出すまでの重さ。終わりに一歩分の端数があっても轅は轍の先へ出ない。
     const u = Math.min(1, (s + 1 / 60) / t);
-    const step = cart ? o.dist * u * (1 + u) / 2 - moved : o.speed / 60;
+    const step = cart ? dist * u * (1 + u) / 2 - moved : Math.min(o.speed / 60, dist - moved);
+    if (step < 1e-6) break;
     const nx = f.x + Math.cos(dir) * step, ny = f.y + Math.sin(dir) * step;
     if (FOES[f.kind].walls !== 'over' && (!g.zone.fits(nx,ny,Math.min(f.r,8)) ||
         g.relics.walls.length && g.relics.across(f.x,f.y,nx,ny,Math.min(f.r,8))?.kind==='stone')) {
@@ -114,8 +119,9 @@ export function* charge(g: Game, f: Foe, o: { wind: number; dist: number; speed:
       break;
     }
     f.x = nx; f.y = ny; f.heading = dir; moved += step;
+    committed(f);
     if (cart) f.walk += step / 26;
-    lane.x = nx; lane.y = ny; lane.r = Math.max(w, o.dist - moved);
+    lane.x = nx; lane.y = ny; lane.r = Math.max(w, dist - moved);
     if (!struck) {
       struck = foeStrike(g, f, circle(nx, ny, w), (o.dmg ?? 1.3) * dmgOf(f), o.type ?? 'blunt',
         { reaches: handReach(g, f), push: o.push ?? 240, heavy: o.heavy, walls: o.walls, tread });

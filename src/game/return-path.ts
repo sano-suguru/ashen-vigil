@@ -2,6 +2,38 @@ import { CELL as size } from './constants';
 import type { Foe } from './types';
 import type { Zone } from '../world/zone';
 
+// 距離を詰めて追う所と、勢いの付いた一撃が届く端を分ける。
+// 予告の後で主人公が退いても、主の走りや着地だけを引き戻さない。
+export const TETHER = 460, ROOM_EDGE = 560;
+
+/** 踏み切る前に、衝撃の中心に足を置けるか調べる。拠点を襲う者には主の間の制限がない。 */
+export function landing(z: Zone, f: Foe, x: number, y: number): Point {
+  const room = f.rank === 3 && !!f.boss;
+  const far = (a: number, b: number) => Math.hypot(a - f.homeX, b - f.homeY);
+  const d = far(x, y);
+  if (room && d > ROOM_EDGE) {
+    x = f.homeX + (x - f.homeX) * ROOM_EDGE / d;
+    y = f.homeY + (y - f.homeY) * ROOM_EDGE / d;
+  }
+  const inside = (a: number, b: number) => !room || far(a, b) <= ROOM_EDGE + 0.01;
+  const p = z.near(x, y, 8, 240, inside);
+  return z.fits(p.x, p.y, 8) && inside(p.x, p.y) ? p : { x: f.x, y: f.y };
+}
+
+/** 構えた方向と主の間の縁が交わるまで。縁の外から戻る一撃は途中で切らない。 */
+export function chargeLength(f: Foe, dir: number, dist: number): number {
+  if (!f.boss || f.rank !== 3) return dist;
+  const dx = f.x - f.homeX, dy = f.y - f.homeY;
+  const along = dx * Math.cos(dir) + dy * Math.sin(dir);
+  const margin = Math.max(0, ROOM_EDGE ** 2 - dx * dx - dy * dy);
+  return Math.min(dist, Math.sqrt(along * along + margin) - along);
+}
+
+/** 自分で踏み込んだ一歩だけを認める。敵や主人公からの押し出しには従来の縁を使う。 */
+export function committed(f: Foe): void {
+  if (f.boss && f.rank === 3) f.out = Math.hypot(f.x - f.homeX, f.y - f.homeY);
+}
+
 // 追っている間の距離地図は主人公の所へ下る。主だけが逆に自分の間へ戻る時、
 // 廊下の外側から一度遠回りする道も調べる。閉じた戸や幅の狭い隙間を近道にしない。
 const CELL = size, RANGE = 112, SIDE = RANGE * 2 + 1;

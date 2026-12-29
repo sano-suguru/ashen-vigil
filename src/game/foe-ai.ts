@@ -1,4 +1,4 @@
-import { towardRoom } from './return-path';
+import { towardRoom, TETHER, ROOM_EDGE } from './return-path';
 import { aroundCorner } from './ground-route';
 import { footing, standApart } from './formation';
 import type { Rng } from '../core/rng';
@@ -433,8 +433,7 @@ export function updateFoes(g: Game, dt: number): void {
     if (f.kind==='eel') followEel(g,f);
   }
 }
-/** 主が自分の間の外へ追って出る限り。癒えて戻る所（560）より内に置く。 */
-const TETHER = 460, DUEL_GAP = 90;
+const DUEL_GAP = 90;
 const RETURN_TIME = 5;
 /** 一歩外へ出るたび点滅させず、そのまま離れている時だけ残り秒数を知らせる。 */
 export const returnIn = (f: Foe, reaction = 0): number => f.away > 0.3 + reaction ? Math.ceil(RETURN_TIME - f.away) : 0;
@@ -448,7 +447,7 @@ function tether(g: Game, f: Foe, dt: number): void {
   // 逆に、遠くを狙う技は途中も数える。さらに走っても画面に出した猶予は縮めない。
   if (h.dead <= 0) {
     // 廊下が壁一枚を挟んで折り返す所では、足元の距離だけでは打ち合えない。
-    const apart = far > 560 && (hypot(h.x - f.x, h.y - f.y) - h.r > DUEL_GAP || !g.zone.sees(f.x, f.y, h.x, h.y));
+    const apart = far > ROOM_EDGE && (hypot(h.x - f.x, h.y - f.y) - h.r > DUEL_GAP || !g.zone.sees(f.x, f.y, h.x, h.y));
     f.away = apart ? f.away + dt : 0;
     if (f.away >= RETURN_TIME) { g.bossReset(f); return; }
   }
