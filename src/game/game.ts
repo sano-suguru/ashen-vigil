@@ -417,6 +417,7 @@ export class Game {
     for (const f of this.foes) if (f.horde) { f.state = 'dead'; if (won === false) this.fx({ k: 'vanish', x: f.x, y: f.y }); }
     if (won) { this.tally.hordes++; rewardHorde(this, hd, plan); } else {
       for (const b of this.structs) { if (b.hp <= 0) continue; b.hp = Math.max(0, b.hp - b.max * this.rng.range(0.35, 0.8)); if (b.hp <= 0) this.unpaint(b); }
+      this.shots = this.shots.filter(s => !s.raider || s.team !== 'foe');
       this.note('灯が消えた。壊れた施設は修理できる。', 'warn');
       this.fx({ k: 'hordelost', x: hd.x, y: hd.y });
     }
@@ -545,7 +546,7 @@ export class Game {
         if (!end && sealed(this, s)) { s.life = -1; gone = true; continue; }
         if (!end && reflectShot(this, s)) continue;
         if (!end && this.relics.dead.block(this, s)) { s.life = -1; gone = true; continue; }
-        if (!stopped && foeStrike(this, this.foeById(s.from) ?? null, circle(s.x, s.y, s.r), s.hit.dmg, s.hit.type, { incoming: Math.atan2(-s.vy, -s.vx), approach: s.approach, push: s.hit.push ?? 60, ...(s.hit.slow ? { slow: s.hit.slow } : {}), ...(s.hit.rot ? { rot: s.hit.rot } : {}), ...(s.hit.burn ? { burn: s.hit.burn } : {}) })) end = true;
+        if (!stopped && foeStrike(this, s.raider ?? this.foeById(s.from) ?? null, circle(s.x, s.y, s.r), s.hit.dmg, s.hit.type, { incoming: Math.atan2(-s.vy, -s.vx), approach: s.approach, push: s.hit.push ?? 60, ...(s.hit.slow ? { slow: s.hit.slow } : {}), ...(s.hit.rot ? { rot: s.hit.rot } : {}), ...(s.hit.burn ? { burn: s.hit.burn } : {}) })) end = true;
       }
       if (end && s.hitch) { s.hitch(s.x, s.y); delete s.hitch; }
       if (end && s.ret && !s.back && s.team === 'hero' && (s.returning || s.t >= s.life * 0.9)) { turnShot(this,s); end=false; }
@@ -973,7 +974,22 @@ export class Game {
     this.traps.push(t); return t;
   }
   lob(x0: number, y0: number, x1: number, y1: number, look: string, done: () => void): void { const d = hypot(x1 - x0, y1 - y0); this.lobs.push({ x0, y0, x1, y1, t: 0, dur: 0.14 + d / 900, look, done }); }
-  foeLob(_f: Foe, x: number, y: number, look: string, t: number, done: () => void): void { this.lobs.push({ x0: _f.x, y0: _f.y, x1: x, y1: y, t: 0, dur: t, look, done }); }
+  /** 本体を倒しても残る一撃。最後の一人を倒した時、着弾までは修理や報酬に移らない。 */
+  pendingStrike(f: Foe, strike: () => void): () => void {
+    const raid = f.horde && this.horde;
+    if (!raid) return strike;
+    raid.pending++;
+    return () => {
+      raid.pending--;
+      if (this.horde === raid) strike();
+    };
+  }
+  foeLob(f: Foe, x: number, y: number, look: string, t: number, hit: (approach?: import('./approach').Footfall[]) => void,
+    release?: { x: number; y: number; z: number }): void {
+    const approach = this.horde?.approaches.release(f);
+    const done = this.pendingStrike(f, () => hit(approach));
+    this.lobs.push({ x0: release?.x ?? f.x, y0: release?.y ?? f.y, z0: release?.z, x1: x, y1: y, look, t: 0, dur: t, done });
+  }
   keg(x: number, y: number, t: number, fire: Keg['fire'], loose = false): void { this.kegs.push({ id: this.nextId(), x, y, t, fire, loose }); }
   summon(kind: string, x: number, y: number, life: number, hit: Hit, hp: number, role?: Ally['role']): Ally {
     const p = this.zone.near(x, y, 5);
@@ -1052,7 +1068,7 @@ export class Game {
     return t;
   }
   foeShot(f: Foe, dir: number, speed: number, dmg: number, type: Wound, look: string, o: { home?: number; slow?: number; rot?: number; burn?: number; r?: number } = {}): void {
-    this.shots.push({ id: this.nextId(), team: 'foe', x: f.x + Math.cos(dir) * 8, y: f.y + Math.sin(dir) * 8, z: 13, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed, r: o.r ?? 5, hit: { dmg, type, ...(o.slow ? { slow: o.slow } : {}), ...(o.rot ? { rot: o.rot } : {}), ...(o.burn ? { burn: o.burn } : {}) }, t: 0, life: 420 / speed, pierce: 0, chain: 0, ret: false, back: false, look, home: o.home ?? 0, seen: new Set(), from: f.id, approach: this.horde?.approaches.release(f) });
+    this.shots.push({ id: this.nextId(), team: 'foe', x: f.x + Math.cos(dir) * 8, y: f.y + Math.sin(dir) * 8, z: 13, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed, r: o.r ?? 5, hit: { dmg, type, ...(o.slow ? { slow: o.slow } : {}), ...(o.rot ? { rot: o.rot } : {}), ...(o.burn ? { burn: o.burn } : {}) }, t: 0, life: 420 / speed, pierce: 0, chain: 0, ret: false, back: false, look, home: o.home ?? 0, seen: new Set(), from: f.id, raider: f.horde ? f : undefined, approach: this.horde?.approaches.release(f) });
     this.fx({ k: 'foeshot', x: f.x, y: f.y, a: dir, text: look });
   }
   /** 遠くの眠った隊まで数えると、広い区画ほど笛や旗が働かない。起き上がり中の援軍は含める。 */

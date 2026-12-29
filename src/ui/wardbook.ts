@@ -48,7 +48,7 @@ export function wardbook(body: HTMLElement, r: DefenseRecord): void {
       body.append(el('div', 'foe-loss', FOES[id].name, el('div', 'gash', bar), el('span', '', String(Math.round(d)))));
     }
   } else body.append(el('h3', '', '敵の攻撃で灯は傷つかなかった。'));
-  if (r.deaths) body.append(el('div', 'small down', `自分が倒れた回数　${r.deaths}　起き上がるたびに灯を22％失う。`));
+  if (r.deaths) body.append(el('div', 'small down', `灯を使って復帰　${r.deaths}回　1回につき22％消費。`));
   const fixtures = BUILD_KINDS.filter(k => r.fired[k] !== undefined);
   if (fixtures.length) {
     body.append(el('h3', 'volley', '迎撃', el('span', 'small', '作動'), el('span', 'small', '命中'), el('span', 'small', '仕掛けの働き')));

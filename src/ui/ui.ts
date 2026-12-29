@@ -69,6 +69,17 @@ export interface UiHost {
   ending(choice: 'sleep' | 'keep'): void;
 }
 type Page = 'gear' | 'skills' | 'talents' | 'map' | 'notes';
+
+// 射手や鳥を倒してから、灯に届く前の一瞬。もう何も飛んでいない時に空を警戒させない。
+function lastHazard(g: Game): string {
+  if (g.lobs.some(l => l.look === 'scree')) return '石が落ちてくる';
+  if (g.lobs.some(l => l.look === 'bile')) return '胆汁が飛んでくる';
+  if (g.horde?.pending) return '膨れ屍が破裂する';
+  const s = g.shots.find(s => s.team === 'foe' && s.raider);
+  if (!s) return '';
+  return s.look === 'foearrow' ? 'まだ矢が飛んでいる' : '敵の弾が残っている';
+}
+
 const PAGES: readonly [Page, string, Action | null][] = [['gear', '装備', 'bag'], ['skills', '技', 'skills'], ['talents', '能力', 'talents'], ['map', '地図', 'map'], ['notes', '手記', null]];
 
 export class Ui {
@@ -213,8 +224,9 @@ export class Ui {
       width(this.coals, hd.fire / FIRE_MAX); cls(this.fire, 'dying', hd.fire < 10);
       const left = hd.left.length + hd.coming + g.foes.reduce((n, f) => n + (f.horde && f.state !== 'dead' ? 1 : 0), 0)
         + (hd.bout === hd.bouts.length - 1 && !hd.led ? 1 : 0);
+      const last = !left && hd.lull <= 0 && lastHazard(g);
       text(this.bigNote, hd.lull > 0 ? `次は${roadsTo(nextRoads(hd))}から　あと ${Math.ceil(hd.lull)} 秒${this.building ? '' : `　${keyName(k.build)} で備える`}`
-        : `${hd.bout + 1} / ${hd.bouts.length} の寄せ　／　残る死者 ${left}`);
+        : `${hd.bout + 1} / ${hd.bouts.length} の寄せ　／　${last || `残る死者 ${left}`}`);
     } else if (b) { text(this.bigName, b.name ?? BOSSES[b.boss!]?.title ?? ''); width(this.bigFill, b.hp / b.max); cls(this.bigFill, 'lamp', false); text(this.bigNote, b.cds.arrived > 0 ? BOSSES[b.boss!].line : b.cds.study > 0 || b.cds.shatter > 0 ? weakness(b) : ''); }
     if (mouse && !b && !hd && !this.building && !this.paused && !this.speech && h.dead <= 0)
       this.quarry.update(g, real, screen, mouse);

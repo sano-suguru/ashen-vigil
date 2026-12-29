@@ -1,9 +1,9 @@
 import { expect, test } from 'vitest';
-import { arena, foe, run } from '../helpers/game';
+import { arena, foe, run, wear } from '../helpers/game';
 import { FOES } from '../../src/game/foes';
 import { Game } from '../../src/game/game';
 import { addStruct } from '../../src/game/base';
-import { circle, foeStrike, hitFoe } from '../../src/game/combat';
+import { circle, foeStrike, hitFoe, kill } from '../../src/game/combat';
 import { startHorde, updateHorde } from '../../src/game/hordes';
 import { station } from '../../src/game/kindling';
 import { canSave, loadGame, saveGame } from '../../src/game/save';
@@ -160,4 +160,90 @@ test('静まった寄せだけを辿る。夜明けには同じ方角の同種�
   expect(traces[0].damage).toBe(21);
   expect(traces[0].path.length).toBeLessThanOrEqual(49);
   expect(traces[0].path.some(p => p.air)).toBe(true);
+});
+
+function lastAttack(kind: 'archer' | 'kite' | 'bloated', stage: 'lull' | 'end', spew = false) {
+  const g = arena(), {x, y} = g.hero;
+  g.homeZone = g.zone;
+  g.zone.marks.set('lamp', { x, y });
+  g.plan = plan;
+  const h = g.horde = startHorde(g, plan);
+  h.hp = 200; h.spawnT = 60; h.left = [];
+  if (stage === 'end') h.bout = h.bouts.length - 1;
+  const f = foe(g, kind, kind === 'bloated' && !spew ? 37 : 133);
+  g.hero.y += 420;
+  f.state = 'act'; f.horde = true; f.dmgK = 1; f.tgt = h;
+  if (kind === 'archer') g.foeShot(f, Math.PI, 344, 18, 'pierce', 'foearrow');
+  else if (kind === 'kite' || spew) {
+    const s = FOES[kind].moves.find(q => q.id === (spew ? 'spew' : 'scree'))!.run(g,f);
+    s.next(); s.next();
+  }
+  kill(g, f, { type: 'blunt', dmg: 1, hazard: true }, 0);
+  return { g, h, x, y };
+}
+
+for (const [kind, damage, spew] of [
+  ['archer', 18, false], ['kite', 16, false], ['bloated', 21, false], ['bloated', 12, true],
+] as const) {
+  test(`最後の ${kind} が倒れても ${damage} の一撃は合間の修理と最後の報酬より前に数える`, () => {
+    for (const stage of ['end','lull'] as const) {
+      const { g, h } = lastAttack(kind, stage, spew);
+      run(g, 9);
+      expect(g.horde).toBe(h);
+      expect(h.lull).toBe(0);
+      expect(h.hp).toBe(200);
+      run(g, 49);
+      expect(h.record.damage[kind]).toBe(damage);
+      if (stage === 'end') {
+        expect(g.lastDefense).toMatchObject({ won: true, hp: 200 - damage });
+        expect(g.lastDefense!.traces?.[0].kind).toBe(kind);
+      } else {
+        expect(h.lull).toBeGreaterThan(29);
+        expect(h.hp).toBeCloseTo(200 - damage + h.max * 0.15);
+        expect(h.record.traces?.[0].kind).toBe(kind);
+      }
+    }
+    const { g, h } = lastAttack(kind, 'end', spew);
+    h.hp = 7;
+    run(g, 65);
+    expect(g.lastDefense).toMatchObject({ won: false, hp: 0, damage: { [kind]: 7 } });
+    expect(g.tally.hordes).toBe(0);
+  });
+}
+
+test('最後の矢を体で止められる。外れた矢は飛び去ると決着する', () => {
+  for (const stepIn of [true, false]) {
+    const { g, h, x, y } = lastAttack('archer', 'end');
+    // 退けた直後のレベル上昇で、受けた傷が同じコマに治らない段階を使う。
+    g.level = 28;
+    g.refresh();
+    if (stepIn) Object.assign(g.hero, { x: x + 68, y, hp: g.stats.hp, ghost: 0 });
+    else g.shots[0].vx *= -1;
+    const hp = g.hero.hp;
+    run(g, 22);
+    if (stepIn) {
+      expect(g.hero.hp).toBeLessThan(hp);
+      expect(g.tally.hurt).toBeCloseTo(hp - g.hero.hp);
+      expect(g.takeFx().filter(q => q.k === 'hurt')).toHaveLength(1);
+      expect(g.lastDefense).toMatchObject({ won: true, hp: 200 });
+    } else {
+      expect(g.horde).toBe(h);
+      run(g, 60);
+      expect(g.lastDefense).toMatchObject({ won: true, hp: 200 });
+    }
+    expect(h.record.damage.archer).toBeUndefined();
+    expect(g.shots.some(s => s.team === 'foe')).toBe(false);
+  }
+});
+
+test('最後の矢は正面から盾で反射できる。反射した時点で灯には届かず、矢を残したまま勝てる', () => {
+  const { g, h, x, y } = lastAttack('archer', 'end');
+  wear(g, 'sword', 'weapon', { rank: 1, virtues: ['reflect'] });
+  Object.assign(g.hero, { x: x + 68, y, ghost: 0, aim: 0, heading: 0 });
+  run(g, 10);
+  expect(g.lastDefense).toMatchObject({ won: true, hp: 200 });
+  expect(g.tally.hurt).toBe(0);
+  expect(h.record.damage.archer).toBeUndefined();
+  expect(g.shots[0]).toMatchObject({ team: 'hero', look: 'foearrow' });
+  expect(g.shots[0].vx).toBeGreaterThan(0);
 });

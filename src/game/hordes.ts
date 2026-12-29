@@ -65,6 +65,8 @@ export interface Horde {
   level: number;
   /** 出てくる途中の者と、もう一度起き上がる者の数（これが残る間は終わらない）。 */
   coming: number;
+  /** 投げ終えた石、吐いた胆汁、膨れ屍の破裂。決着の前に、放った攻撃が届くのを待つ。 */
+  pending: number;
   siege?: Siege;
   /** 灯（守る物）の所と、残り。 */
   x: number;
@@ -142,7 +144,7 @@ export function startHorde(g: Game, plan: HordePlan): Horde {
   const max = 900 * (1 + 0.1 * (level - 1));
   const record: DefenseRecord = { day: g.day, kind: plan.kind, won: false, max, hp: max, dry: 0, deaths: 0, damage: {}, traces: [], fired: {}, hits: {}, posts: {} };
   postsAtDusk(g, record);
-  return { record, approaches: new Approaches(lamp.x, lamp.y), reserves, kind: plan.kind, level, ...(kind.front ? { siege: siege() } : {}), x: lamp.x, y: lamp.y, r: 26, hp: max, max, t: 0, fire: FIRE_MAX, nextFire: 0, bout: 0, bouts, lull: 0, wave: 0, left: list, spawnT: 1.5, roads: plan.roads, lead: plan.lead, led: false, total: list.length, last: 0, coming: 0 };
+  return { record, approaches: new Approaches(lamp.x, lamp.y), reserves, kind: plan.kind, level, ...(kind.front ? { siege: siege() } : {}), x: lamp.x, y: lamp.y, r: 26, hp: max, max, t: 0, fire: FIRE_MAX, nextFire: 0, bout: 0, bouts, lull: 0, wave: 0, left: list, spawnT: 1.5, roads: plan.roads, lead: plan.lead, led: false, total: list.length, last: 0, coming: 0, pending: 0 };
 }
 /** 性格の重みどおりに、n ほどの顔ぶれを配る。 */
 function deal(kind: { mix: Mix }, n: number): string[] {
@@ -208,6 +210,8 @@ export function updateHorde(g: Game, dt: number): void {
   // 最後の波から長く経つと、どこかに残った者も白む空に焼かれる（一体を探して夜を終えられない、を無くす）。
   if (h.wave >= WAVES || !h.left.length) { h.last += dt; if (h.last > 100) for (const f of g.foes) if (f.horde && f.state !== 'dead') { f.burnT = Math.max(f.burnT, 0.5); f.burn = Math.max(f.burn, f.max * 0.06); } }
   if (!h.left.length && !h.coming && !alive && !g.foes.some((f) => f.horde && f.state !== 'dead')) {
+    // 射手を倒しても最後の矢には間に割って入れる。反射して味方の矢になれば待つ必要はない。
+    if (h.pending > 0 || g.shots.some(s => s.team === 'foe' && s.raider)) return;
     if (h.bout >= h.bouts.length - 1) { g.endHorde(true); return; }
     // 静まった。灯はいくらか持ち直し、薬も詰め直せる。
     h.record.traces = h.approaches.traces(h.bout);

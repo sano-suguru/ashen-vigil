@@ -347,6 +347,8 @@ export interface Shot {
   onTick?: (g: import('./game').Game, s: Shot, dt: number) => void;
   through?: boolean;
   from?: number;
+  /** 大群の射手。着弾前に倒れても、矢は灯と施設に届く。 */
+  raider?: Foe;
   approach?: import('./approach').Footfall[];
   /** 発射時に決まる挙動。破片は親の効果を継がない。 */
   banks?: number;
