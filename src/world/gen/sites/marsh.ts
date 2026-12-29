@@ -1,6 +1,7 @@
 // 第二の土地：沼と森。水位の上がった宿場道は沈み、残った人は沼の上に家を渡して暮らしている。
 import { CAM_BASE } from '../../../game/constants';
 import { bridgeCells } from '../carve';
+import { G_WATER } from '../../surface';
 import { FREE } from '../../zone';
 import { REMNANT as R } from '../../land/remnantset';
 import { down } from './deep';
@@ -85,12 +86,22 @@ export const MARSH: SiteDef = {
     // 家はどれも杭の上。道の来ない側は池の縁に張り出し、戸口から真ん中の沈め場へ渡し板を敷く。
     for (let i = 0, k = 0; i < 9; i++) {
       const a = STILT_A0 + (i / 9) * 6.283, p = b.off('stilts', a, 238); if (b.nearRoad(p.x, p.y, 78)) continue;
+      // 荷を揚げる一角に家を建てない。手前に屋根を掛けると、舟で買い物をする足場まで覆う。
+      if (i === 1) {
+        const q = b.off('stilts', a, 273);
+        const afloat = b.z.ground[b.z.cellOf(q.x, q.y)] === G_WATER;
+        b.put('marshset', afloat ? MARSHSET.sunkboat : MARSHSET.keelup, q.x, q.y, a - 1.28);
+        b.yard.push({ ...q, r: 82 });
+        continue;
+      }
       b.face('marshset', k++ % 3 === 1 ? MARSHSET.stilthouse2 : MARSHSET.stilthouse, p, a + Math.PI); b.yard.push({ ...p, r: 86 });
       const q = b.off('stilts', a, 146); if (k % 2) b.face('marshset', MARSHSET.duckboard, q, a + Math.PI / 2);
-    } b.put('stall', 2, st.x + 90, st.y + 50, 0.1); b.put('stall', 1, st.x - 100, st.y + 40, -0.1);
-    b.put('marshset', MARSHSET.lamppole, st.x + 62, st.y - 40); b.put('marshset', MARSHSET.eelpots, st.x - 96, st.y - 62, 0.4);
+    }
+    b.put('marshset', MARSHSET.skiff, st.x + 90, st.y + 50, 0.1);
+    b.put('marshset', MARSHSET.nets, st.x - 100, st.y + 40, -0.1);
+    b.put('marshset', MARSHSET.lamppole, st.x + 28, st.y - 21); b.put('marshset', MARSHSET.eelpots, st.x - 96, st.y - 62, 0.4);
     b.light(st.x + 88, st.y + 66, 150); b.light(st.x - 98, st.y + 56, 150); b.brazier(st.x + 10, st.y + 90); b.empty('stilts', 0.9);
-    b.spot('trade', { x: st.x + 90, y: st.y + 86 }, '品を見る', { data: 'stilts', r: 30 });
+    b.spot('trade', { x: st.x + 90, y: st.y + 86 }, '舟に並ぶ品を見る', { data: 'stilts', r: 30 });
     b.spot('npc', { x: st.x - 40, y: st.y - 30 }, '話す', { data: 'sinker', r: 30 });
     b.spot('npc', { x: st.x + 128, y: st.y + 20 }, '話す', { data: 'eelwife', r: 28 });
     b.spot('npc', { x: st.x - 130, y: st.y + 84 }, '話す', { id: 'nils', data: 'nils', r: 30, unless: 'join:ferry' });

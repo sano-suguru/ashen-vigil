@@ -470,8 +470,55 @@ function cell(): VoxelModel {
   return m;
 }
 
+// 庇に転用した古い青旗。鎖帷子には売り札、槍は石突きを土に突き立てている。
+function spoils(): VoxelModel {
+  const m = new VoxelModel(39, 25, 33);
+  const board = grain(WOOD, 'x'), tarp = col(BLUE), hide = col(BARK);
+  for (const x of [5, 30]) {
+    m.box(x, 4, 0, x + 1, 6, 27, wood);
+    for (const y of [11, 18]) m.box(x, y, 0, x + 1, y + 1, 8, dark);
+    m.box(x - 1, 4, 6, x + 2, 18, 7, dark);
+    m.beam([x, 5, 17], [x, 15, 23], 0.73, wood);
+    m.beam([x, 5, 26], [x, 17, 23], 1.03, dark);
+  }
+  m.box(1, 5, 25, 34, 6, 26, board);
+  for (let x = 1; x <= 33; x++) {
+    if (x > 24 && x < 28) continue;
+    for (let y = 4; y <= 17 + x % 2; y++) {
+      const z = 27 - (y - 4) * 0.24 - Math.sin((x - 4) * 0.12) * 2.2;
+      m.put(x, y, z, x === 14 || x === 18 || y === 14 ? 0xafa581 : tarp(x, y, z));
+    }
+    const z = 24 - Math.sin((x - 4) * 0.12) * 2.2;
+    m.box(x, 17, z - 1 - x % 3, x, 17, z, x < 12 || x > 20 ? tarp : col(CREAM));
+  }
+  m.box(3, 9, 8, 33, 19, 9, board);
+  m.box(4, 7, 12, 30, 7, 13, dark);
+  // 買い手に向けた盾。外した握り革を裏の卓に置いている。
+  disc(m, [24, 20, 6], 6.46, [0.13, 1, 0.14], (u, v, r) =>
+    r > 0.8 ? 0x434646 : Math.abs(u) < 0.14 || Math.abs(v) < 0.14 ? 0x9c854c : u < 0 ? 0x66291d : 0x433b32);
+  m.ell(24, 21.28, 6, 2.14, 1.17, 2.14, iron);
+  for (const y of [11, 13, 16]) {
+    m.box(5, y, 10, 24, y, 10, y === 13 ? hide : iron);
+    m.box(8, y - 1, 10, 8, y + 1, 11, dark);
+    m.put(5, y, 11, 0x9f8246);
+  }
+  for (let x = 10; x < 20; x++) {
+    m.box(x, 8, x < 12 || x >= 18 ? 15 : 11, x, 9, 18, (a, _b, z) => (a + z) % 2 ? 0x3e3c3e : 0x656263);
+  }
+  m.beam([15, 6, 25], [15, 7, 18], 0.74, col(ROPE));
+  m.box(13, 10, 14, 14, 10, 16, col(CREAM));
+  m.put(14, 11, 15, 0x312117);
+  for (const x of [30, 34, 37]) {
+    const y = x - 25, tip = 27 + x % 3;
+    m.beam([x - 2, y + 1, 0], [x, y, tip], 0.84, wood);
+    m.beam([x, y, tip], [x + 1, y, tip + 3], 0.98, iron);
+    m.box(x - 1, y, tip - 3, x, y + 1, tip - 1, col(RED));
+  }
+  return m;
+}
+
 const MAKE: Record<number, () => VoxelModel> = {
-  [F.joiner]: joiner, [F.cell]: cell,
+  [F.spoils]: spoils, [F.joiner]: joiner, [F.cell]: cell,
   [F.wax]: () => skeps('wax'), [F.thorns]: () => skeps('thorns'), [F.straw]: () => skeps('straw'), [F.burntHives]: burntHives,
   [F.hayrack]: hayrack, [F.haystack]: haystack, [F.scarecrow]: scarecrow, [F.sheaves]: sheaves, [F.threshing]: threshing, [F.skeps]: skeps, [F.shields]: shields, [F.spikes]: spikes, [F.horsebones]: horsebones, [F.trebuchet]: trebuchet,
   [F.wellsweep]: wellsweep, [F.cidermill]: cidermill, [F.plough]: plough, [F.pavises]: pavises, [F.gabions]: gabions, [F.wargrave]: wargrave, [F.manger]: manger, [F.appletree]: appletree, [F.shepwagon]: shepwagon, [F.tent]: tent,

@@ -5,7 +5,7 @@ export const HIGHSET = {
   lyejars: 20, slabpillar: 21,
   ashroof: 22, greatoven: 23, minehouse: 24, minehouse2: 25,
   shoring: 26, fallen: 27, testBell: 28, clapper: 29,
-  bread: 30, eaten: 31, ration: 32, burnt: 33, tomb: 34, waiting: 35, epitaph: 36, jar: 37, broken: 38, braked: 39,
+  bread: 30, eaten: 31, ration: 32, burnt: 33, tomb: 34, waiting: 35, epitaph: 36, jar: 37, broken: 38, braked: 39, toolcart: 40,
 } as const;
 /** 型の数。 */
 export const HIGHSET_N = Object.keys(HIGHSET).length;

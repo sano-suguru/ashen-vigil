@@ -447,8 +447,60 @@ function lockhouse(): VoxelModel {
   return m;
 }
 
+// 引き上げた舟を店に。濡れた品は縁に干し、弓と杖だけを舟底から上げている。
+function skiff(): VoxelModel {
+  const m = new VoxelModel(50, 28, 31);
+  const gunwale = grain(GREY, 'x'), cord = col(ROPE), tips = col(IRON), leather = col(BARK);
+  for (const x of [11, 22, 35]) {
+    m.box(x - 1, 4, 0, x + 1, 25, 2, bogY);
+    m.beam([x, 6, 2], [x, 13, 7], 1.43, bog);
+    m.beam([x, 23, 2], [x, 16, 7], 1.43, bog);
+  }
+  for (let x = 2; x <= 47; x++) {
+    const curve = ((x - 24.5) / 23) ** 2;
+    const width = Math.round(8.12 * (1 - curve)) + 1, rise = Math.round(5 * curve);
+    m.box(x, 14 - width, 4 + rise, x, 14 + width, 5 + rise, bogX);
+    for (const side of [-1, 1]) {
+      const y = 14 + side * width;
+      m.box(x, y, 4 + rise, x, y, 10 + rise, wet);
+      m.box(x, y + side, 8 + rise, x, y + side, 10 + rise, bogX);
+      m.put(x, y + side, 11 + rise, gunwale(x, y, 11 + rise));
+    }
+    if (x === 14 || x === 34) m.box(x - 1, 14 - width, 9, x + 1, 14 + width, 10, gunwale);
+  }
+  // 舷側に濡れた革を掛け、洗い終わった物だけを空いた枝へ。
+  for (let x = 17; x <= 26; x++) {
+    const y = x % 4 === 1 ? 25 : 24;
+    m.box(x, y, 5 + x % 3, x, y, 12, leather);
+    m.box(x, 18 + x % 2, 11, x, y, 12, leather);
+  }
+  for (const x of [11, 37]) {
+    m.box(x, 10, 6, x + 1, 11, 25, bog);
+    m.box(x - 1, 9, 20, x + 2, 12, 21, cord);
+  }
+  rope(m, [11, 10, 24], [37, 10, 23], 2.7, cord);
+  for (let x = 25; x < 36; x++) {
+    const z = 21.6 + (x - 25) * 0.1;
+    m.box(x, 10, z - 4 - x % 2, x, 11, z, col(x % 4 === 2 ? RAG : TEAL));
+  }
+  // 一張りは張った状態で、もう一張りは弦を外して並べる。
+  for (const x of [14, 18]) {
+    line(m, [[x, 13, 10], [x + 2, 14, 13], [x + 3, 14, 18], [x + 2, 14, 23], [x, 13, 26]], 0.68, reed);
+    if (x === 14) m.beam([x, 13, 10], [x, 13, 26], 0.48, col(RAG));
+    m.box(x + 3, 14, 17, x + 3, 14, 19, leather);
+  }
+  for (let i = 0; i < 3; i++) {
+    const x = 29 + i * 3, h = 27 - i % 2 * 3;
+    m.beam([x + 6, 16, 7], [x - 6, 9, h], 0.74, bog);
+    m.beam([x - 6, 9, h], [x - 7, 8, h + 2], 0.78, i ? tips : col(BONE));
+  }
+  m.box(4, 15, 0, 6, 17, 16, bog);
+  for (const y of [13, 15, 17]) rope(m, [5, y, 12], [11, 10, 17], 2, cord);
+  return m;
+}
+
 const MAKE: Record<number, () => VoxelModel> = {
-  [M.lockhouse]: lockhouse,
+  [M.lockhouse]: lockhouse, [M.skiff]: skiff,
   [M.creel]: () => creel('tow'), [M.beached]: () => creel('beached'), [M.drained]: () => creel('drained'),
   [M.brine]: () => saltpan('hot'), [M.dry]: () => saltpan('empty'), [M.valve]: () => valve(false), [M.sluiced]: () => valve(true),
   [M.waxChain]: () => waxChain(false), [M.melted]: () => waxChain(true),

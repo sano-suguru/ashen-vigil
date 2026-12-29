@@ -212,11 +212,15 @@ export const FIELD: SiteDef = {
     b.c.patch(mk.x, mk.y, 230, G_VILLAGE, [G_ROAD]);
     b.houses(mk, 9, 235, { a0: 0.35, v: () => rng.int(0, 6), ruin: 0.12 });
     b.face('markethall', 0, { x: mk.x - 6, y: mk.y - 96 }, 1.57);
-    for (const [i, dx, dy] of [[0, -110, 30], [1, 96, 26], [2, -92, 96], [3, 60, 104]] as const) b.put('stall', i, mk.x + dx, mk.y + dy, rng.range(-0.2, 0.2));
+    for (const [i, dx, dy] of [[0, -110, 30], [1, 96, 18], [2, -92, 96], [3, 31, 120]] as const) {
+      const angle = rng.range(-0.2, 0.2);
+      if (i === 1) b.put('fieldset', F.spoils, mk.x + dx, mk.y + dy, angle);
+      else b.put('stall', i, mk.x + dx, mk.y + dy, angle);
+    }
     b.light(mk.x - 96, mk.y + 40, 150); b.light(mk.x + 100, mk.y + 40, 150); b.brazier(mk.x, mk.y + 60);
     b.pots({ x: mk.x + 150, y: mk.y - 40 }, 5); b.empty('market', 0.9);
-    b.spot('trade', { x: mk.x + 96, y: mk.y + 62 }, '品を見る', { data: 'market', r: 30 });
-    b.spot('npc', { x: mk.x + 126, y: mk.y + 76 }, '話す', { data: 'broker', r: 26 });
+    b.spot('trade', { x: mk.x + 96, y: mk.y + 58 }, '青旗の下の武具を見る', { data: 'market', r: 30 });
+    b.spot('npc', { x: mk.x + 157, y: mk.y + 63 }, '話す', { data: 'broker', r: 26 });
     b.spot('npc', { x: mk.x - 66, y: mk.y + 70 }, '話す', { data: 'widow', r: 28 });
     const tl = b.off('market', b.dir('market', 'cross'), 215); b.spot('npc', { x: tl.x, y: tl.y + 34 }, '話す', { data: 'tollboy', r: 34 }); b.put('barricade', 0, tl.x, tl.y - 60, 1.57);
     b.packOn('market', 'tobridge', 0.75, ['rat*5']);

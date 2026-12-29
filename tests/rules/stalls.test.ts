@@ -1,4 +1,9 @@
 import { test, expect } from 'vitest';
+import { NO_INTENT } from '../../src/game/types';
+import { FIELDSET } from '../../src/world/land/fieldset';
+import { MARSHSET } from '../../src/world/land/marshset';
+import { HIGHSET } from '../../src/world/land/highset';
+import { CITYSET } from '../../src/world/land/cityset';
 import { Game } from '../../src/game/game';
 import { buy, purse, restockDay, STALLS, wares } from '../../src/game/craft';
 import { saveGame, loadGame } from '../../src/game/save';
@@ -75,3 +80,36 @@ for (const [shop, stall] of Object.entries(STALLS)) {
     expect(local).toBeGreaterThan(30);
   });
 }
+
+test('店主のすぐ脇の品を見られる。店の正面を通れるまま売り台が残り、左右に寄っても会話にならない', () => {
+  const stands = [
+    ['market', 'fieldset', FIELDSET.spoils],
+    ['stilts', 'marshset', MARSHSET.skiff],
+    ['mine', 'highset', HIGHSET.toolcart],
+    ['ward', 'cityset', CITYSET.wicket],
+  ] as const;
+  for (const seed of [42, 321, 13]) {
+    const g = new Game({ seed });
+    for (const [id, kind, variant] of stands) {
+      g.enter(STALLS[id].land);
+      g.foes = [];
+      const z = g.zone, s = z.spots.find(q => q.kind === 'trade')!;
+      const stand = z.props.find(p => p.kind === kind && p.variant === variant && !p.hidden)!;
+      const why = `${id} ${seed}`;
+      expect(stand, why).toBeDefined();
+      expect(Math.hypot(stand.x - s.x, stand.y - s.y), why).toBeLessThan(55);
+      if (id === 'stilts') {
+        const quay = z.mark('stilts');
+        const houses = z.props.filter(p => p.kind === 'marshset' && (p.variant === MARSHSET.stilthouse || p.variant === MARSHSET.stilthouse2));
+        expect(houses.every(p => Math.hypot(p.x - quay.x - 119, p.y - quay.y - 206) > 86)).toBe(true);
+      }
+      for (const dx of [-19, 0, 19]) {
+        g.hero.x = s.x + dx; g.hero.y = s.y + 25;
+        expect(z.fits(g.hero.x, g.hero.y, 7), why).toBe(true);
+        g.update({ ...NO_INTENT }); g.asks.length = 0;
+        g.update({ ...NO_INTENT, use: true });
+        expect(g.asks, why).toContainEqual({ kind: 'trade', id });
+      }
+    }
+  }
+});

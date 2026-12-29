@@ -417,7 +417,56 @@ function lyeJar(broken: boolean) {
   return m;
 }
 
+// 坑口を横に塞ぐ荷車。片側の持ち手を下ろし、轍に石を噛ませている。坑夫が荷台の外へ手を出さず道具を渡す。
+function toolcart(): VoxelModel {
+  const m = new VoxelModel(47, 24, 28);
+  const side = grain(WOOD, 'x'), plank = grain(DARK, 'y'), brass = col(BRONZE);
+  for (const y of [3, 20]) {
+    m.beam([4, y, 10], [45, y, 2], 1.01, side);
+    m.beam([39, y, 3.7], [45, y, 2], 1.25, dark);
+    m.box(42, y - 1, 0, 45, y + 1, 1, slate);
+  }
+  m.box(4, 5, 8, 32, 18, 9, plank);
+  for (let x = 4; x <= 31; x += 3) m.box(x, 5, 10, x + 1, 18, 10, grey);
+  for (const x of [4, 31]) {
+    m.box(x, 4, 6, x + 1, 19, 13, plank);
+    m.box(x, 5, 12, x + 1, 19, 13, iron);
+    m.box(x, 5, 11, x + 1, 6, 21, grey);
+  }
+  m.beam([14, 1, 7], [14, 22, 7], 1.24, dark);
+  for (const y of [3, 21]) {
+    wheel(m, [14, y, 7], 7.46, [0, 1, 0], { thick: 1.08, spin: -0.23, c: WOOD });
+    m.ell(14, y, 7, 1.9, 1.87, 1.9, iron);
+  }
+  for (const x of [8, 20]) m.ell(x, 21, 1.15, 2.8, 2.41, 1.87, slate);
+  // 兜の鼻当て、坑夫の革手甲、柄を差し替えた鎚。
+  m.ell(10, 13, 13, 3.19, 3.1, 3.21, iron);
+  m.box(7, 12, 12, 13, 16, 12, burnt);
+  m.box(10, 15, 11, 10, 16, 14, brass);
+  for (const x of [22, 26]) {
+    m.box(x, 10, 11, x + 2, 15, 13, dark);
+    m.box(x, 11, 13, x + 2, 13, 14, iron);
+    m.box(x, 10, 14, x + 2, 10, 14, brass);
+    for (let k = 0; k < 3; k++) m.put(x + k, 16, 12, 0x695245);
+  }
+  m.beam([6, 7, 24], [29, 7, 14], 0.92, side);
+  m.beam([4, 7, 18], [8, 7, 26], 1.83, iron);
+  m.box(15, 5, 11, 17, 7, 25, grey);
+  m.beam([14, 5, 24], [33, 6, 23], 0.94, burnt);
+  // 通路に張られた布と、掛けられた大剣。刃に入った黒い筋は露出させる。
+  for (let x = 18; x < 31; x++) {
+    const fold = Math.sin((x - 18) * 0.83);
+    m.box(x, 5 + fold, 15 + Math.floor(hh(x, 0, 0, 57) * 3), x, 6 + fold, 23, x % 6 < 2 ? ash : col(RED));
+  }
+  m.beam([19, 8, 19], [32, 8, 25], 1.17, iron);
+  m.beam([19, 8, 19], [14, 8, 17], 0.67, dark);
+  m.beam([18, 8, 21], [20, 8, 16], 0.66, brass);
+  m.beam([21, 9, 20], [30, 9, 24], 0.51, 0xa8a5a1);
+  return m;
+}
+
 const MAKE: Record<number, () => VoxelModel> = {
+  [H.toolcart]: toolcart,
   [H.bread]: () => kitchen('bake', false), [H.eaten]: () => kitchen('bake', true),
   [H.ration]: () => kitchen('ledger', false), [H.burnt]: () => kitchen('ledger', true),
   [H.tomb]: () => bedStone('ready'), [H.waiting]: () => bedStone('open'), [H.epitaph]: () => bedStone('shut'),

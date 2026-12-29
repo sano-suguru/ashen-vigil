@@ -25,8 +25,8 @@ export const HIGH: SiteDef = {
     b.post({ x: ps.x, y: ps.y - 40 }, ['climber', 'skeleton*4', 'archer']);
     // 坑口の集落：入口を荷車で塞ぎ、外の者を入れたがらない。
     b.c.patch(mn.x, mn.y, 200, G_VILLAGE, [G_ROAD]); b.face('cryptgate', 0, { x: mn.x, y: mn.y - 150 }, 1.57); b.put('townmark', 1, mn.x - 150, mn.y - 60, 1.57); b.put('handcart', 0, mn.x + 60, mn.y - 90, 0.3); b.put('handcart', 0, mn.x - 56, mn.y - 96, 1.2);
-    b.houses(mn, 5, 210, { kind: 'highset', v: () => rng.pick([HIGHSET.minehouse, HIGHSET.minehouse2]), a0: 0.5 }); b.put('stall', 3, mn.x + 110, mn.y + 20, 0.1); b.light(mn.x + 108, mn.y + 36, 150); b.brazier(mn.x - 30, mn.y + 50); b.empty('mine', 0.9); b.pots({ x: mn.x + 150, y: mn.y + 70 }, 5);
-    b.spot('trade', { x: mn.x + 110, y: mn.y + 56 }, '品を見る', { data: 'mine', r: 30 }); b.spot('npc', { x: mn.x + 6, y: mn.y - 96 }, '話す', { data: 'foreman', r: 32 }); b.spot('npc', { x: mn.x - 96, y: mn.y + 70 }, '話す', { data: 'cook', r: 28 });
+    b.houses(mn, 5, 210, { kind: 'highset', v: () => rng.pick([HIGHSET.minehouse, HIGHSET.minehouse2]), a0: 0.5 }); b.put('highset', HIGHSET.toolcart, mn.x + 110, mn.y + 20, 0.1); b.light(mn.x + 108, mn.y + 36, 150); b.brazier(mn.x - 30, mn.y + 50); b.empty('mine', 0.9); b.pots({ x: mn.x + 150, y: mn.y + 70 }, 5);
+    b.spot('trade', { x: mn.x + 110, y: mn.y + 56 }, '荷車の武具を見る', { data: 'mine', r: 30 }); b.spot('npc', { x: mn.x + 6, y: mn.y - 96 }, '話す', { data: 'foreman', r: 32 }); b.spot('npc', { x: mn.x - 96, y: mn.y + 70 }, '話す', { data: 'cook', r: 28 });
     // 坑から締め出された者は、峠の祠にいる。
     b.put('oratory', 0, sh.x, sh.y - 40, 0); b.put('shrine', 0, sh.x - 96, sh.y + 40, 0); b.put('ruin', rng.int(0, 5), as.x + as.r * 0.6, as.y - as.r * 0.5, rng.range(0, 6.28)); b.light(sh.x + 60, sh.y + 20, 150); b.spot('npc', { x: sh.x + 56, y: sh.y + 36 }, '話す', { id: 'vera', data: 'vera', r: 30, unless: 'join:miner' }); b.pack('shrine', ['wraith*3', 'skeleton*3'], { k0: 0.7 }); b.chest('shrine', 1);
     b.pack('ledge', ['beetle*5'], { k0: 0.3 }); b.pack('ledge', ['armor', 'skeleton*3'], { k0: 0.5 }); b.chest('ledge', 1); b.packOn('ledge', 'mine', 0.4, ['skeleton*3', 'kite']); b.packOn('foot', 'ledge', 0.5, ['climber*2']);
