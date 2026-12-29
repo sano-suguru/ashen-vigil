@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { SHUT, SOLID } from '../../src/world/zone';
+import { SHUT, SOLID, WATERY } from '../../src/world/zone';
 import { FOES, woundHeight } from '../../src/game/foes';
 import { circle, inShape, stagger, strikeTargets } from '../../src/game/combat';
 import { GRIPS, gripFrame, type Swing } from '../../src/core/censer';
@@ -422,5 +422,30 @@ test('大きく傾いて隙を晒した時も、弱点の印と当たりが体�
         return pic.pixels.subarray(k - 1, k + 2).some(c => c > 1);
       }), kind + '/' + j).toBe(true);
     }
+  }
+});
+
+test('骸の犬を横に押すと跳躍の起点も動く。薄い壁や深い水を挟めば、空中の牙も届かない', () => {
+  for (const tile of [0, SHUT, SOLID, WATERY]) for (const gap of [60, 74, 81, 89]) {
+    const { g, f } = wind('dog', 'leap', gap);
+    const h = g.hero, hp = h.hp, line = g.tells[0];
+    h.y += 31; f.y += 31;
+    g.zone.nav[g.zone.cellOf(h.x + 11, h.y)] = tile;
+    run(g, 13);
+    expect(line.y).toBeCloseTo(f.y);
+    expect(line.x).toBeCloseTo(f.x);
+    expect(f.z).toBe(0);
+    const frames = new Set<number>();
+    for (let i = 0; i < 46; i++) {
+      run(g, 1);
+      if (f.pose === 'land') {
+        frames.add(strikeFrame(f, undeadFrames('dog', 'land')));
+        expect(f.z).toBe(0);
+        expect(g.tells).not.toContain(line);
+      }
+    }
+    expect(h.hp < hp, tile + '/' + gap).toBe(!tile);
+    expect([...frames]).toEqual([0, 1, 2, 3]);
+    if (tile) expect(f.x - h.x).toBeGreaterThanOrEqual(16);
   }
 });

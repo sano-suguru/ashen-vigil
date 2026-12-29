@@ -66,7 +66,7 @@ function go(g: Game, f: Foe, dx: number, dy: number, watchWall = false): boolean
   const z = g.zone, w = FOES[f.kind].walls, r = Math.min(f.r, 7);
   if (g.relics.walls.length && w !== 'through' && f.z < 16 && f.rank < 3 && f.r < 20 && g.relics.across(f.x, f.y, f.x + dx, f.y + dy, r)) return true;
   const can = w === 'through' ? (x: number, y: number) => z.flies(f.x,f.y,x,y) // 霊と鴉は、閉じた門のほかは何でも抜ける
-    : w === 'over' ? (x: number, y: number) => { const n = z.nav[z.cellOf(x, y)]; return n === 0 || n >= 4; }
+    : w === 'over' ? (x: number, y: number) => z.vaults(f.x, f.y, x, y)
       : (x: number, y: number) => z.fits(x, y, r);
   const tx = f.x + dx, ty = f.y + dy;
   if (can(tx, ty)) { f.x = tx; f.y = ty; return false; }

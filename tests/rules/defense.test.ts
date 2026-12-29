@@ -3,6 +3,7 @@ import { arena, foe, learn, run, wear } from '../helpers/game';
 import { addStruct, build, cannotBuild, moveStructure, ringShelter, scrap, upgrade } from '../../src/game/base';
 import { startHorde } from '../../src/game/hordes';
 import { FIRE_MAX, station } from '../../src/game/kindling';
+import { FOES } from '../../src/game/foes';
 import { hitFoe } from '../../src/game/combat';
 import { fixturePose } from '../../src/render/fixtures';
 import { buildModel } from '../../src/art/models';
@@ -528,4 +529,32 @@ test('甲殻鎧で沼へ引き込むと、中央の杭が深く刺さり、漁�
   run(g, 26);
   expect(f.root).toBeGreaterThan(1.9);
   expect(g.horde!.record.posts[station(b)]).toMatchObject({ aided: 1, hits: 1 });
+});
+
+test('骸の犬は柵や石壁を跳び越えた先で噛む。着地際には沼から持ち帰った網が間に合う', () => {
+  for (const kind of ['palisade', 'wall', 'gate'] as const) for (const gear of ['bare', 'net', 'stone']) {
+    const g = yard(false), h = g.hero;
+    g.store = { wood: 200, iron: 200, stone: 200, dust: 10 };
+    const b = build(g, kind, C + 261, C, Math.PI / 2)!;
+    expect(b).toBeTruthy();
+    if (gear === 'stone') {
+      g.relics.walls.push({ kind: 'stone', x: b.x, y: b.y, dir: 0, half: 66, time: 0, life: 3 });
+    } else {
+      const trap = build(g, 'spikes', C + 218, C, 0);
+      expect(trap).toBeTruthy();
+      trap!.cd = 0;
+      if (gear === 'net') g.flags['salvage:marsh'] = 1;
+    }
+    h.x = C + 206; h.y = C;
+    const f = foe(g, 'dog', 90, 0, { hp: 100 });
+    f.horde = true; f.state = 'act'; f.wait = 0; f.tgt = h;
+    f.script = FOES.dog.moves[0].run(g, f);
+    const hp = h.hp;
+    run(g, 48);
+    expect(b.hp).toBe(b.max);
+    expect(h.hp < hp).toBe(gear === 'bare');
+    expect(f.root > 0).toBe(gear === 'net');
+    expect(f.x > b.x).toBe(gear === 'stone');
+    expect(f.hp < 100).toBe(gear !== 'stone');
+  }
 });

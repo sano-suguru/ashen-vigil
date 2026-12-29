@@ -2,12 +2,12 @@
 //   飢えた犬の形：肩が盛り上がって胸は深く、腹は骨と皮だけに細く巻き上がる。頭を低く下げ、肩を怒らせる。
 //   肋が皮を突き上げ、脇腹の裂け目から肉がのぞく。背骨の節と骨盤のかど。尾は骨だけ。近い後脚の管は骨。
 //   細長い鼻面は唇が腐れ落ちて、歯茎と牙がむき出し。片目だけ白く光り、片耳は千切れて短い。首の後ろの毛が逆立つ。
-// 姿：歩き 4・攻撃 3（身を沈める → 跳ぶ → 噛みつく）・構え・よろめき 2（悲鳴で頭が上がる）・倒れ（横倒し）。
+// 姿：歩き 4・攻撃 7（飛び出す直前に腰を落とす → 前脚を伸ばす → 噛みつく）・着地 4・構え・よろめき 2（悲鳴で頭が上がる）・倒れ（横倒し）。
 import { Model, Part, hsh, add, lerp3, type V3 } from './kit';
 import { MATS, HIDE, BONE, FLESH, EYE, SLIT, HOOF, GUM, HOLE, rot, onSide } from './horse';
 
-export type DgPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
-export const DG_POSES: [DgPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
+export type DgPose = 'walk' | 'attack' | 'land' | 'guard' | 'stagger' | 'down';
+export const DG_POSES: [DgPose, number][] = [['walk', 4], ['attack', 7], ['land', 4], ['guard', 1], ['stagger', 2], ['down', 1]];
 
 interface Rig { by: number; feet: [V3, V3, V3, V3]; head: V3; snout: V3; mouth: number; tail: number }
 
@@ -20,12 +20,22 @@ function rigOf(pose: DgPose, f: number): Rig {
   switch (pose) {
     case 'walk': {
       const k = (i: number) => (f + i) % 4, sw = (i: number) => [-2, 0, 2, 0][k(i)] * 1.1, up = (i: number) => (k(i) === 1 ? 1 : 0);
-      return { by: 0, feet: st([sw(0), sw(1), sw(2), sw(3)].map((v, i) => (i < 2 ? v : v)) as never, [up(0), up(1), up(2), up(3)]), head, snout, mouth: 0, tail: f % 2 };
+      return { by: 0, feet: st([sw(0), sw(1), sw(2), sw(3)], [up(0), up(1), up(2), up(3)]), head, snout, mouth: 0, tail: f % 2 };
     }
     case 'attack':
-      if (f === 0) return { by: -2.6, feet: st([3.4, 2.8, -0.6, -0.2]), head: [0, 6.4, 10.4], snout: [0, 0.97, 0.2], mouth: 1.7, tail: 1 }; // 前脚を突っ張って沈み、牙を剥いた口を上げる
-      if (f === 1) return { by: 4, feet: st([4.4, 3.8, -4.4, -3.6], [2.4, 2, 2, 2.4]), head: [0, 9.0, 13.6], snout: [0, 0.94, -0.33], mouth: 1, tail: 0 };
-      return { by: 0.6, feet: st([1.6, 0.6, -0.6, 0.4]), head: [0, 9.6, 9.6], snout: [0, 0.98, -0.2], mouth: 1, tail: 0 };
+      // 頭を引き、後脚を腹の下へ寄せる。踏み切りは地面を蹴る後脚が最後に残る。
+      if (f === 0) return { by: -0.7, feet: st([0.7, -0.1, 0.8, 0.4]), head: [0, 7.9, 10.2], snout, mouth: 0.6, tail: -1 };
+      if (f === 1) return { by: -1.8, feet: st([1.9, 1.2, 1.8, 0.9]), head: [0, 7, 9.3], snout: [0, 1, -0.1], mouth: 1.2, tail: -2 };
+      if (f === 2) return { by: -2.9, feet: st([3.4, 2.8, 3, 2.1]), head: [0, 6.4, 10.4], snout: [0, 0.97, 0.2], mouth: 1.7, tail: 1 };
+      if (f === 3) return { by: 0.8, feet: st([1.9, 3.4, -3, -2.7], [3.6, 4, 0, 0.2]), head: [0, 8.5, 12.7], snout: [0, 0.96, 0.22], mouth: 2.2, tail: 1 };
+      if (f === 4) return { by: 1.6, feet: st([4.9, 4.3, -5.4, -4.1], [5.8, 5.4, 3.4, 3.6]), head: [0, 9.7, 11.4], snout: [0, 0.94, -0.26], mouth: 2.6, tail: 0 };
+      if (f === 5) return { by: 1, feet: st([5.6, 4.2, -4.9, -3.7], [3.7, 2.7, 4.7, 5.4]), head: [0, 10, 9.6], snout: [0, 0.94, -0.5], mouth: 1.9, tail: -1 };
+      return { by: 0, feet: st([4.7, 3.4, -1.8, -2.5], [0.7, 1.2, 4.2, 3.1]), head: [0, 9.6, 8.4], snout: [0, 0.91, -0.56], mouth: 0.5, tail: 0 };
+    case 'land':
+      if (f === 0) return { by: -1.6, feet: st([3.5, 2.5, 0.9, -0.2], [0, 0, 2.1, 1.4]), head: [0, 9.4, 8], snout, mouth: 0, tail: -1 };
+      if (f === 1) return { by: -2.1, feet: st([2.9, 2, 2.1, 1.4]), head: [0.6, 8.8, 7.9], snout: [0.15, 0.98, -0.13], mouth: 0, tail: -1 };
+      if (f === 2) return { by: -1.2, feet: st([2.9, 2, 2, 1.4]), head: [-0.7, 7.8, 10.4], snout: [-0.12, 0.93, 0.22], mouth: 0.9, tail: 1 };
+      return { by: 0, feet: st([1.6, 0.7, 0.6, -0.2]), head, snout, mouth: 0.4, tail: 0 };
     case 'stagger': return { by: -1, feet: st([0.6, -0.8, 0.8, -0.6]), head: [0, 6.8, 11.2 + f * 0.6], snout: [0, 0.75, 0.66], mouth: 1, tail: 0 };
     default: return { by: 0, feet: st([0, 0, 0, 0]), head, snout, mouth: 0, tail: 0 };
   }

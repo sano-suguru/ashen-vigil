@@ -154,10 +154,19 @@ export class Zone {
   /** 死霊と鴉は壁を抜けても、仕掛けで閉ざした区画には入れない。
    * 急降下は一歩で一マスより遠くへ飛ぶ。斜めに門の端をかすめても、途中のマスを調べる。 */
   flies(ax:number, ay:number, bx:number, by:number):boolean {
+    return this.crosses(ax, ay, bx, by, 1 << SHUT);
+  }
+
+  /** 犬や人狼が越せるのは建てた柵と門。地形の壁・水・封じた戸は角も通さない。 */
+  vaults(ax: number, ay: number, bx: number, by: number): boolean {
+    return this.crosses(ax, ay, bx, by, (1 << SHUT) | (1 << SOLID) | (1 << WATERY));
+  }
+
+  private crosses(ax: number, ay: number, bx: number, by: number, stops: number): boolean {
     if (bx<CELL || by<CELL || bx>=WORLD_W-CELL || by>=WORLD_H-CELL) return false;
     let i=Math.floor(ax/CELL), j=Math.floor(ay/CELL);
     const x=Math.floor(bx/CELL), y=Math.floor(by/CELL);
-    if (this.nav[x+y*GRID_W]===SHUT) return false;
+    if (stops & (1 << this.nav[x+y*GRID_W])) return false;
     if (i===x && j===y) return true;
     const sx=x>i?1:-1, sy=y>j?1:-1;
     const dx=Math.abs(bx-ax), dy=Math.abs(by-ay);
@@ -165,7 +174,7 @@ export class Zone {
     while (i!==x || j!==y) {
       if (j===y || i!==x && u<v) { i+=sx; u+=CELL*dy; }
       else { j+=sy; v+=CELL*dx; }
-      if (this.nav[i+j*GRID_W]===SHUT) return false;
+      if (stops & (1 << this.nav[i+j*GRID_W])) return false;
     }
     return true;
   }

@@ -1,3 +1,5 @@
+import { BUILDS } from './builds';
+import { WALK_THROUGH } from './footprint';
 import { freeFraction } from './ground-path';
 import { flank, sideHit, type Vertebra } from './eel';
 import { GIANTS, joint, jointFaces, openJoint } from './giants';
@@ -241,24 +243,46 @@ export function kill(g: Game, f: Foe, h: Hit, dir: number): void {
   foeDied(g, f);
 }
 
+interface FoeBlow {
+  incoming?: number; push?: number; heavy?: boolean; slow?: number; burn?: number; rot?: number; root?: number; walls?: number;
+  /** 主人公には当てない（同じ一打をもう受けた、印の内にいる）。 */
+  spare?: boolean;
+  /** 地形や装備で遮れる打撃。人・獣の体と、灯や施設の外縁を確かめる。 */
+  reaches?: (x: number, y: number) => boolean;
+  vault?: boolean;
+}
+
+function reachesEdge(s: Shape, b: { x: number; y: number; r: number }, o: FoeBlow) {
+  if (!o.reaches) return true;
+  const dx = s.x - b.x, dy = s.y - b.y;
+  const edge = Math.min(1, b.r / Math.max(1, hypot(dx, dy)));
+  return o.reaches(b.x + dx * edge, b.y + dy * edge);
+}
+
 /** 敵の一打の相手（主人公・仲間・置いた物）。 */
-export function foeStrike(g: Game, f: Foe | null, s: Shape, dmg: number, type: Wound, o: { incoming?: number; push?: number; heavy?: boolean; slow?: number; burn?: number; rot?: number; root?: number; walls?: number; /** 主人公には当てない（同じ一打をもう受けた、印の内にいる）。 */ spare?: boolean } = {}): boolean {
+export function foeStrike(g: Game, f: Foe | null, s: Shape, dmg: number, type: Wound, o: FoeBlow = {}): boolean {
   let any = false;
   const h = g.hero, k = (f?.dmgK ?? 1);
-  if (!o.spare && h.dead <= 0 && inShape(s, h.x, h.y, h.r - 1)) any = hurtHero(g, dmg * k, type, s.x, s.y, { ...o, foe: f });
-  for (const a of g.allies) if (inShape(s, a.x, a.y, a.r)) { hurtAlly(g, a, dmg*k, f?.id); any = true; }
-  if (f?.horde || o.walls) for (const b of g.structsNear(s.x, s.y, s.r + 50)) if (inShape(s, b.x, b.y, Math.max(14, b.r))) { hurtStruct(g, b, dmg * k * (o.walls ?? 1)); any = true; }
+  if (!o.spare && h.dead <= 0 && inShape(s, h.x, h.y, h.r - 1) && (!o.reaches || o.reaches(h.x, h.y))) any = hurtHero(g, dmg * k, type, s.x, s.y, { ...o, foe: f });
+  for (const a of g.allies) if (inShape(s, a.x, a.y, a.r) && (!o.reaches || o.reaches(a.x, a.y))) { hurtAlly(g, a, dmg*k, f?.id); any = true; }
+  if (f?.horde || o.walls) for (const b of g.structsNear(s.x, s.y, s.r + 50)) {
+    // 跳び越した柵や足の下の杭に牙を使い切ると、内側の主人公や灯には何も届かない。
+    if (o.vault && (BUILDS[b.kind].walls || WALK_THROUGH.has(BUILDS[b.kind].model))) continue;
+    if (!inShape(s, b.x, b.y, Math.max(14, b.r)) || !reachesEdge(s, b, o)) continue;
+    hurtStruct(g, b, dmg * k * (o.walls ?? 1));
+    any = true;
+  }
   if (f?.regiment && !(o.incoming !== undefined && any)) {
     // 同士討ちにも実際の剣先と矢の位置を使う。主人公の装備効果を乗せず、矢は最初の命中で止める。
     for (const q of g.foes) {
-      if (!q.regiment || q.regiment === f.regiment || q.hp <= 0 || q.hidden || !inShape(s, q.x, q.y, q.r)) continue;
+      if (!q.regiment || q.regiment === f.regiment || q.hp <= 0 || q.hidden || !inShape(s, q.x, q.y, q.r) || o.reaches && !o.reaches(q.x, q.y)) continue;
       hitFoe(g, q, { hazard: true, type, dmg: dmg * foeHp(f.level), poise: 13, push: (o.push ?? 0) * 0.54 }, f.x, f.y);
       any = true;
       if (o.incoming !== undefined) break;
     }
   }
   // 追跡中と攻撃時に同じ半径を使う。葬列の三管の外側や、人狼が横へ跳んだ時の端を拾わない。
-  if (f?.horde && g.horde && inShape(s, g.horde.x, g.horde.y, g.horde.r)) { g.hurtLamp(dmg * k, f); any = true; }
+  if (f?.horde && g.horde && inShape(s, g.horde.x, g.horde.y, g.horde.r) && reachesEdge(s, g.horde, o)) { g.hurtLamp(dmg * k, f); any = true; }
   if (f && f.hp>0 && g.company?.rule?.impact && f.pack===g.company.sight.index+1 && g.company.group.includes(f))
     g.company.rule.impact(g,f,s);
   return any;

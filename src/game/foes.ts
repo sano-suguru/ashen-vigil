@@ -186,7 +186,30 @@ export const FOES: Record<string, FoeDef> = {
     { id: 'stomp', min: 0, max: 34, cd: 2, run: (g, f) => blow(g, f, { wind: 0.55, rec: 0.5, shape: 'circle', ahead: 16, reach: 30, pose: 'rear', push: 220 }) },
   ] },
   dog: { name: '骸の犬', hp: 20, dmg: 8, speed: 128, r: 6, poise: 8, weak: FLESH, near: 44, ai: 'pack', walls: 'over', sound: 'flesh', xp: 0.7, moves: [
-    { id: 'leap', min: 16, max: 84, cd: 1.9, *run(g, f) { const d = face(g, f); pose(f, 'attack', 0.75, 0.38); g.tell(f, line(f.x, f.y, d, 86, 9), 0.38, false, false, null).stay = 0.2; yield 0.38; let hit = false; for (let i = 0; i < 13; i++) { const nx = f.x + Math.cos(d) * 6.4, ny = f.y + Math.sin(d) * 6.4; if (g.zone.free(nx, ny)) { f.x = nx; f.y = ny; } f.z = Math.sin((i / 13) * 3.14) * 12; if (!hit) hit = foeStrike(g, f, circle(f.x, f.y, 14), dmgOf(f), 'cut', { push: 60 }); yield 1 / 60; } f.z = 0; yield 0.45; } },
+    { id: 'leap', min: 16, max: 84, cd: 1.9, when: (_g, f) => f.root <= 0, *run(g, f) {
+      const d = face(g, f), dx = 6.4 * Math.cos(d), dy = 6.4 * Math.sin(d);
+      const reaches = (x: number, y: number) => g.zone.vaults(f.x, f.y, x, y) &&
+        (!g.relics.walls.length || !g.relics.across(f.x, f.y, x, y));
+      const wind = 0.38, flight = 13 / 60;
+      pose(f, 'attack', wind + flight, wind);
+      const lane = g.held(f, line(f.x, f.y, d, 13 * 6.4, 14), wind, null);
+      lane.stay = flight;
+      yield wind;
+      let hit = false;
+      for (let i = 0; i < 13; i++) {
+        const x = f.x + dx, y = f.y + dy;
+        // 飛び立つ直前や着地際に網・狩り罠に掛かった足を、そのまま運んでしまわない。
+        if (f.root > 0 || !reaches(x, y)) break;
+        f.x = lane.x = x; f.y = lane.y = y; lane.r = (12 - i) * 6.4;
+        f.z = Math.sin((i / 13) * Math.PI) * 14;
+        if (!hit) hit = foeStrike(g, f, circle(x, y, 14), dmgOf(f), 'cut', { push: 60, reaches, vault: true });
+        yield 1 / 60;
+      }
+      f.z = 0;
+      g.tells = g.tells.filter(t => t !== lane);
+      pose(f, 'land', 0.45);
+      yield 0.45;
+    } },
   ] },
   crow: { name: '屍喰い鴉', hp: 13, dmg: 7, speed: 118, r: 5, poise: 4, weak: { pierce: 0.4 }, near: 90, ai: 'fly', walls: 'through', sound: 'flesh', xp: 0.6, moves: [
     { id: 'dive', min: 30, max: 150, cd: 2.4, *run(g, f) {

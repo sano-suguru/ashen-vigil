@@ -173,10 +173,12 @@ function spikes(g: Game, b: Structure) {
   // 作動待ちの杭だけは、移動直後に踏んでいる足を毎回拾う。
   const near = g.foesNear(b.x, b.y, 24);
   if (!near.length) { b.cd = 0; return; }
-  const list = near.filter(f => awake(f) && !airborne(f) && !(f.cds.puncture > 0));
+  const net = fitted(g, 'spikes');
+  // 跳んだ足に杭は届かない。網があれば低い跳躍を掛け止め、飛び上がり切った獣は通す。
+  const list = near.filter(f => awake(f) && !airborne(f) && (net || f.z <= 4) && !(f.cds.puncture > 0));
   if (!list.length) { b.cd = 0; return; }
   if (!spend(g, b)) return;
-  const net = fitted(g, 'spikes'), base = trapPower(g, b.level);
+  const base = trapPower(g, b.level);
   for (const f of list) {
     // 投げ込むと深く刺さる。鎖の端で跳ねても連続では刺さらない。
     const driven = f.cds.driven > 0;
