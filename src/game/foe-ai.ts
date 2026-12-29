@@ -55,6 +55,7 @@ export function makeFoe(g: Game, kind: string, x: number, y: number, level: numb
       const p = footing(z, f.x, f.y, r, g.hero, sight(f));
       f.x = f.homeX = f.tx = p.x; f.y = f.homeY = f.ty = p.y;
     }
+    if (kind === 'zombie') f.burial = z.terrain.biomeAt(f.x, f.y);
   }
   return f;
 }

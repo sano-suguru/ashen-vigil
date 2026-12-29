@@ -132,8 +132,8 @@ export function foeShown(g: Game, f: Foe, cam: number, time: number): Shown {
   const kind = enemyArt(f), scale = f.scale;
   if (f.state === 'rise') {
     const p = Math.min(1, f.poseT / Math.max(0.01, f.poseDur));
-    if (EMERGE_KINDS.has(kind)) { let i = 0; while (i < 5 && p > EMERGE_ENDS[i]) i++; return { sp: undeadFigure(kind, step, 'emerge', i), scale }; }
-    return { sp: undeadFigure(kind, step, 'walk', 0), scale, sink: (1 - p) * 26 };
+    if (EMERGE_KINDS.has(kind)) { let i = 0; while (i < 5 && p > EMERGE_ENDS[i]) i++; return { sp: undeadFigure(kind, step, 'emerge', i, variantOf(g, f)), scale }; }
+    return { sp: undeadFigure(kind, step, 'walk', 0, variantOf(g, f)), scale, sink: (1 - p) * 26 };
   }
   if (pose === 'run') {
     if (!undeadFrames(kind,'run')) pose = 'walk';
@@ -147,10 +147,9 @@ function enemyArt(f:{kind:string;hunt?:string}):UndeadKind {
   if(f.hunt==='baker')return 'baker';
   return f.kind as UndeadKind;
 }
-function variantOf(g: Game, f: { kind: string; tint: number }): UndeadVariant | undefined {
+function variantOf(g: Game, f: Pick<Foe, 'kind' | 'tint' | 'burial'>): UndeadVariant | undefined {
   if (f.kind !== 'zombie' || f.tint % 3 === 0) return undefined;
-  const t = g.zone.terrain.biome[g.zone.cellOf(g.hero.x, g.hero.y)];
-  return g.zone.snow ? 'frost' : VARIANTS[t];
+  return g.zone.snow ? 'frost' : VARIANTS[f.burial ?? 0];
 }
 
 // 最初の姿と、足が外れ始める時刻、沈みきる時刻。重心が低い獣や首だけの蟲は手前へ、

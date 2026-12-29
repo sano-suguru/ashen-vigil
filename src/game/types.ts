@@ -272,6 +272,8 @@ export interface Foe {
   moveDir: number;
   scale: number;
   tint: number;
+  /** 屍者が地上に出た場所。沼を離れたり倒れたりしても、水を吸った服はそのまま残る。 */
+  burial?: number;
   immune: number;
   leash: number;
   /** 追跡範囲の外で巻き込まれた事故。主人公と刃を交えるまでは離脱の回復を付けない。 */
@@ -295,7 +297,7 @@ export interface Foe {
 }
 
 /** 骸。描画と、骸を使う技が読む。 */
-export interface Body { hunt?: string; spine?: Foe['spine']; id: number; raised?: boolean; kind: string; x: number; y: number; t: number; rank: number; used: boolean; heading: number; dir: number; scale: number; tint: number }
+export interface Body { burial?: number; hunt?: string; spine?: Foe['spine']; id: number; raised?: boolean; kind: string; x: number; y: number; t: number; rank: number; used: boolean; heading: number; dir: number; scale: number; tint: number }
 /** まわりを巡る灯。 */
 export interface Orbit {
   watch?: { ready: boolean; target?: { x: number; y: number } };

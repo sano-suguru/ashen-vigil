@@ -8,9 +8,27 @@ import { GIANTS, foothold, joint, standingRoom, tread } from '../../src/game/gia
 import { otherPassages, returned } from '../../src/game/roam';
 import { regionOf, spoils, TROPHY } from '../../src/game/rewards';
 import { compatible, VIRTUES, virtuesFor } from '../../src/game/properties';
+import { B_FOREST, B_SWAMP } from '../../src/world/terrain';
 import { GATED, SOLID, WATERY } from '../../src/world/zone';
 import { loadGame, saveGame } from '../../src/game/save';
 import { arena, foe, run } from '../helpers/game';
+
+test('沼から森へ渡った屍者は再起して倒れても沼で着ていた姿を保つ', () => {
+  const g = arena(), z = g.zone;
+  z.terrain.biome.fill(B_FOREST);
+  z.terrain.biome[z.cellOf(g.hero.x + 68, g.hero.y)] = B_SWAMP;
+  const f = foe(g, 'zombie', 68); f.traits.push('unquiet');
+  expect(f.burial).toBe(B_SWAMP);
+  f.x += 36;
+  expect(z.terrain.biomeAt(f.x, f.y)).toBe(B_FOREST);
+  kill(g, f, { dmg: 100, type: 'cut' }, 0);
+  run(g, 102);
+  const q = g.foes.find(t => t.cds.risen)!;
+  expect(q.burial).toBe(B_SWAMP);
+  expect(q.tint).toBe(f.tint);
+  kill(g, q, { dmg: 100, type: 'cut' }, 0);
+  expect(g.bodies.find(b => b.id === q.id)?.burial).toBe(B_SWAMP);
+});
 
 function begin(g: Game, f: Foe, move: string): void {
   f.state = 'act'; f.tgt = g.hero; f.wait = 0;
