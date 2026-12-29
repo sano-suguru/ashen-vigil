@@ -24,7 +24,7 @@ import { STEP } from '../core/ticks';
 import { hypot as hypot_ } from '../core/math';
 import { CELL, WORLD_W, WORLD_H } from './constants';
 import type { Ally, AttackKit, Body, BuildKind, Drop, Family, Foe, Fx, Hero, Hit, Intent, Item, Keg, Mat, Mats, Omen, Orbit, Patch, Power, Shot, SkillSlot, SlotName, StatKey, Stats, Structure, Tell, Trap, Wound } from './types';
-import { burn } from './ailments';
+import { burn, soothe } from './ailments';
 import { NO_INTENT } from './types';
 import type { Zone, Portal, Prop, Spot } from '../world/zone';
 import { circle, foeStrike, hitFoe, hurtHero, inShape, strike, type Shape } from './combat';
@@ -870,12 +870,12 @@ export class Game {
   }
   drink(): void {
     const h = this.hero;
-    const sharing = h.hp >= this.stats.hp-1;
-    if (h.flasks <= 0 || sharing && !canShare(this)) { this.fx({ k: 'deny', x: h.x, y: h.y, text: h.flasks <= 0 ? 'flask' : 'full' }); return; }
+    const well = () => h.hp >= this.stats.hp-1 && h.statuses.rot <= 0 && h.statuses.burn <= 0;
+    if (h.flasks <= 0 || well() && !canShare(this)) { this.fx({ k: 'deny', x: h.x, y: h.y, text: h.flasks <= 0 ? 'flask' : 'full' }); return; }
     if (h.act && !h.act.fired) return;
     h.act = { kind: 'drink', t: 0, hitAt: 0.22, fired: false, freeAt: 0.3, dur: 0.42, dir: h.aim, pose: 'drink', step: 0, lunge: 0, lungeT: 0, fire: () => {
-      // 自分が無傷で使った時、口をつける前に最後の仲間が倒れたら薬を戻す。
-      if (sharing && h.hp >= this.stats.hp-1 && !canShare(this)) return;
+      // 口をつける前に火が消えたり、薬を分ける最後の仲間が倒れたりした時は使わない。
+      if (well() && !canShare(this)) return;
       h.flasks--;
       this.relics.prayers.taste(this);
       const n = shareDose(this, this.stats.hp * 0.42 * (1 + this.stats.heal / 100));
@@ -883,7 +883,7 @@ export class Game {
       h.hp = Math.min(this.stats.hp, h.hp + n * 0.4);
       const step = (): void => { if (h.dead > 0) return; h.hp = Math.min(this.stats.hp, h.hp + (n * 0.6) / 8); if (--left > 0) this.after(0.15, step); };
       this.after(0.15, step);
-      h.statuses.rot = h.statuses.burn = 0; h.statuses.rotDps = h.statuses.burnDps = 0;
+      soothe(h);
       this.fx({ k: 'heal', x: h.x, y: h.y, n });
       virtueFlask(this);
     } };

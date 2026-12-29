@@ -24,7 +24,7 @@ test.each(['gate', 'wall', 'palisade'] as const)('担い手が死んでも波は
   addStruct(g, k, C + 224, C, Math.PI / 2, 1);
   const h = g.hero;
   h.x = C + 173;
-  h.statuses.burn = 2;
+  h.statuses.burn = 2; h.statuses.burnDps = 12;
   tick(1);
   expect(q.pools.length).toBe(1);
   expect(q.pools[0].current).toBeDefined();
@@ -35,6 +35,7 @@ test.each(['gate', 'wall', 'palisade'] as const)('担い手が死んでも波は
   const p = q.pools[0];
   expect(p.current).toBeUndefined();
   expect(h.statuses.burn).toBe(k === 'gate' ? 0 : 2);
+  expect(h.statuses.burnDps).toBe(k === 'gate' ? 0 : 12);
   if (k === 'gate') expect(p.x).toBeCloseTo(C + 122);
   else expect(p.x).toBeGreaterThan(C + 224);
   tick(180);

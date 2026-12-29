@@ -1,3 +1,4 @@
+import { afflict } from '../ailments';
 import type { Game } from '../game';
 import type { Foe } from '../types';
 import type { Spot } from '../../world/zone';
@@ -78,8 +79,7 @@ const inn: Mech = {
     m.breath = Math.min(6, (m.breath ?? 0) + dt);
     if (m.breath > 3 && !m.said) { m.said = 1; g.note('霧に毒がある。灯をともすか、宿まで駆け込め。', 'warn'); }
     if (m.breath < 6) return;
-    h.statuses.rot = Math.max(h.statuses.rot, 0.6);
-    h.statuses.rotDps = Math.max(h.statuses.rotDps, g.stats.hp * 0.026);
+    afflict(h, 'rot', g.stats.hp * 0.026, 0.6);
   },
 };
 

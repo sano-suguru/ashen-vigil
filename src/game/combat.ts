@@ -12,7 +12,7 @@ import { contact, struck } from './weapon-tech';
 import { blocked, facesShield } from './shield';
 // 当たりと傷。主人公・仲間・罠の一打は hitFoe に、敵の一打は foeStrike に集まる。
 import { hypot } from '../core/math';
-import { bleed, burn, rot } from './ailments';
+import { afflict, bleed, burn, rot } from './ailments';
 import type { Game } from './game';
 import type { Ally, Foe, Hit, Structure, Wound } from './types';
 import { FOES, woundHeight } from './foes';
@@ -362,8 +362,8 @@ export function hurtHero(g: Game, raw: number, type: Wound, fx: number, fy: numb
     if (o.push && !still && !h.act?.armor) { const push = o.push * (guard ? 0.55 : 1); h.vx += Math.cos(a) * push; h.vy += Math.sin(a) * push; }
     if (o.slow) h.statuses.slow = Math.max(h.statuses.slow, o.slow);
     if (o.root) h.statuses.root = Math.max(h.statuses.root, o.root);
-    if (o.burn) { h.statuses.burn = 3; h.statuses.burnDps = Math.max(h.statuses.burnDps, o.burn); }
-    if (o.rot) { h.statuses.rot = 5; h.statuses.rotDps = Math.max(h.statuses.rotDps, o.rot); }
+    if (o.burn) afflict(h, 'burn', o.burn, 3);
+    if (o.rot) afflict(h, 'rot', o.rot, 5);
     // 重い一打だけがのけぞらせる。のけぞりの間は無敵が続き、二度続けては倒されない。
     if (o.heavy && !h.act?.armor && h.hp > 0) g.heroStagger(a);
     g.fx({ k: 'hurt', x: h.x, y: h.y, a, n: d, type, r: o.heavy ? 1 : 0, text: guard ? 'shield' : '' });

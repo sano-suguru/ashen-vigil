@@ -1,3 +1,4 @@
+import { soothe } from '../ailments';
 import { LINEN_FRAMES, LINEN_START } from '../../world/land/cityset';
 import type { Game } from '../game';
 import type { Mech } from '../mechanisms';
@@ -44,7 +45,7 @@ export const CAPITAL: Record<string, Mech> = {
       if (s.id !== 'rinse') return;
       if (g.mechState.stain) {
         g.mechState.stain = 0;
-        g.hero.statuses.rot = 0;
+        soothe(g.hero, 'rot');
         g.note('水に赤い油が浮いた。', 'info');
       } else g.note('水は冷たい。', 'info');
     },

@@ -1,3 +1,4 @@
+import { soothe } from './ailments';
 import { ringShelter } from './base';
 import { STEP_DISTANCE } from './gait';
 import { boltDoor } from './hinge';
@@ -222,8 +223,14 @@ function timers(g: Game, dt: number): void {
   if (h.ward <= 0) g.breakWard();
   if (s.slow > 0) s.slow -= dt;
   if (s.root > 0) s.root = Math.max(0, s.root - dt);
-  if (s.burn > 0) { s.burn -= dt; g.heroDot(s.burnDps * dt, 'fire'); if (s.burn <= 0) s.burnDps = 0; }
-  if (s.rot > 0) { s.rot -= dt; g.heroDot(s.rotDps * dt, 'taint'); if (s.rot <= 0) s.rotDps = 0; }
+  if (s.burn > 0) {
+    g.heroDot(s.burnDps * Math.min(s.burn, dt), 'fire');
+    if ((s.burn -= dt) < 1e-9) soothe(h, 'burn');
+  }
+  if (s.rot > 0) {
+    g.heroDot(s.rotDps * Math.min(s.rot, dt), 'taint');
+    if ((s.rot -= dt) < 1e-9) soothe(h, 'rot');
+  }
   if (h.dead > 0) return;
   const regenSpirit = (7 + g.level * 0.05) * (1 + st.spiritRegen / 100);
   h.spirit = Math.min(st.spirit, h.spirit + regenSpirit * dt * (backToWall(g, dt) ? 3 : 1));

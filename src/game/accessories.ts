@@ -1,5 +1,5 @@
 // 防具と装身具。所持品の付け替えで同じ一打を何度も得ないよう、待ち時間は主人公が持つ。
-import { incise } from './ailments';
+import { incise, soothe } from './ailments';
 import type { Game } from './game';
 import type { Ally, AttackKit, Foe, Hit } from './types';
 import { shower, SKILL_IDS, type Skill, type Params } from './skills';
@@ -216,7 +216,7 @@ export function dodgeStart(g: Game, dir: number, len: number): { dir: number; re
       hit, molt:{dir,seen:new Set()} });
     if (fire) g.igniteAt(x,y,37,true);
     g.fx({ k:'shed', x,y, a:dir });
-    st.burn = st.rot = st.burnDps = st.rotDps = 0;
+    soothe(h);
   }
   const distance = hypot(w.rewindX - x, w.rewindY - y);
   if (on(g, 'rewind')) {

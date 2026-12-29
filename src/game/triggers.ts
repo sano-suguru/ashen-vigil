@@ -1,4 +1,5 @@
 // 能力・固有装備・宿した穢れの、当てた時・倒した時・打たれた時の効き。
+import { afflict } from './ailments';
 import { hastenSkills } from './skills';
 import { callForHelp } from './champions';
 import { rekindle } from './kindling';
@@ -82,7 +83,7 @@ export function onHeroHurt(g: Game, d: number, _type: Wound, o: { foe?: Foe | nu
   if (!o.dot && o.foe && o.foe.state !== 'dead') {
     const f = o.foe;
     if (st.thorns > 0 && hypot(f.x - h.x, f.y - h.y) < 120) hitFoe(g, f, { dmg: st.thorns, type: 'pierce', far: true }, h.x, h.y);
-    if (f.traits.includes('rotting')) { h.statuses.rot = 4; h.statuses.rotDps = Math.max(h.statuses.rotDps, d * 0.12); }
+    if (f.traits.includes('rotting')) afflict(h, 'rot', d * 0.12, 4);
   }
   if (g.flag('spite') && !o.dot) g.buff('spite', 3);
   if (d >= h.hp + h.ward && g.flag('laststand') && g.flags.lastStandDay !== g.day) {

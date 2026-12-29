@@ -1,4 +1,5 @@
 // 主の間に立つ物（柱・浮き床・灯台など）を、主の技が読む。物のない所で戦う時（大群を率いて来た時など）は、どれも空になる。
+import { soothe } from './ailments';
 import { heroFacing } from './handling';
 import type { Game } from './game';
 import type { Foe, Tell } from './types';
@@ -44,7 +45,7 @@ export function douse(g: Game, s: Shape): boolean {
     g.fx({ k:'soak', x:p.x, y:p.y, r:112 });
     g.patches = g.patches.filter(q => q.kind !== 'fire' || !inShape(splash,q.x,q.y,0));
     g.tells = g.tells.filter(t => t.fuel !== 'jar' || !inShape(splash,t.x,t.y,0));
-    if (inShape(splash,g.hero.x,g.hero.y,0)) g.hero.statuses.burn = 0;
+    if (inShape(splash,g.hero.x,g.hero.y,0)) soothe(g.hero, 'burn');
   }
   return !!vats.length;
 }

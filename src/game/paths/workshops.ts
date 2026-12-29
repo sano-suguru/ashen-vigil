@@ -1,4 +1,5 @@
 // 仕事場で動かす物。通り抜けや主への道の条件を、ここから変更しない。
+import { soothe } from '../ailments';
 import { REMNANT } from '../../world/land/remnantset';
 import type { Game } from '../game';
 import type { Mech } from '../mechanisms';
@@ -125,7 +126,7 @@ const inn: Mech = {
       h.flasks++; g.fx({ k: 'takeflask', x: h.x, y: h.y });
       g.note('封のある一本を、腰に挿した。', 'info');
     } else {
-      h.statuses.rot = 0; g.heal(g.stats.hp * 0.26);
+      soothe(h, 'rot'); g.heal(g.stats.hp * 0.26);
       g.ward(g.stats.hp * 0.15, 14);
       g.note('舌の奥がしびれた。胸が少し軽い。', 'info');
     }

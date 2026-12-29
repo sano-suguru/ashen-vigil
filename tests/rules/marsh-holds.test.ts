@@ -49,7 +49,7 @@ test.each([true,false])('油が燃えるまでに水桶を割ると、床と体�
   const j = holds(g,'jar').find(p=>holds(g,'vat').some(v=>Math.hypot(p.x-v.x,p.y-v.y)<106))!;
   const v = holds(g,'vat').find(p=>Math.hypot(p.x-j.x,p.y-j.y)<106)!;
   g.hero.x = v.x+36; g.hero.y = v.y; g.hero.ghost=5;
-  g.hero.statuses.burn=2;
+  g.hero.statuses.burn=2; g.hero.statuses.burnDps=12;
   g.foePatch('fire',v.x,v.y,20,4,20);
   kindle(g,f,circle(j.x,j.y,1));
   expect(g.tells.some(t=>t.fuel==='jar')).toBe(true);
@@ -58,6 +58,7 @@ test.each([true,false])('油が燃えるまでに水桶を割ると、床と体�
     expect(douse(g,at)).toBe(true);
     expect(douse(g,at)).toBe(false);
     expect(g.hero.statuses.burn).toBe(0);
+    expect(g.hero.statuses.burnDps).toBe(0);
     expect(g.tells.some(t=>t.fuel==='jar')).toBe(false);
   }
   run(g,58);

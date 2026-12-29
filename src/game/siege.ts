@@ -1,4 +1,5 @@
 // 土地ごとの襲撃。手掛かりと割り込みの時間を残す。すでに置かれた仕掛けは、壊されない限り元どおりになる。
+import { soothe } from './ailments';
 import { solid, runOn } from './ground-path';
 import type { Game } from './game';
 import type { Body, Foe, Structure } from './types';
@@ -121,7 +122,7 @@ function tide(g: Game, h: Horde, q: Siege, dt: number) {
   q.pools = q.pools.filter(p => {
     if ((p.t += dt) > WET) return false;
     surge(g, p, dt);
-    if (hypot(p.x - hero.x, p.y - hero.y) <= p.r && wetPath(g, p, hero.x, hero.y)) hero.statuses.burn = 0;
+    if (hypot(p.x - hero.x, p.y - hero.y) <= p.r && wetPath(g, p, hero.x, hero.y)) soothe(hero, 'burn');
     const fire = g.patches.find(a => a.kind === 'fire' && a.t < a.life && hypot(p.x - a.x, p.y - a.y) <= p.r + a.r * 0.67 && wetPath(g, p, a.x, a.y));
     if (fire) {
       fire.life = fire.t; g.fx({ k: 'douse', x: fire.x, y: fire.y, r: fire.r });

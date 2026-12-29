@@ -1,4 +1,5 @@
 // 高地。切り出した石の行き先、谷を動かす旗、像の視線、焼けた館の消火。
+import { soothe } from '../ailments';
 import type { Game } from '../game';
 import type { Spot } from '../../world/zone';
 import { openGate, type Mech } from '../mechanisms';
@@ -164,7 +165,7 @@ const manor: Mech = {
     const m = g.mechState, h = g.hero, area = corner(g, h);
     if (area < 0) return;
     if (flag(g, 'well' + area)) {
-      if (h.statuses.burn > 0 && at(g, 'well' + area, 120)) h.statuses.burn = 0;
+      if (h.statuses.burn > 0 && at(g, 'well' + area, 120)) soothe(h, 'burn');
       return;
     }
     m.delay = (m.delay ?? 0.5) - dt;

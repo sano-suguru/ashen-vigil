@@ -1,6 +1,11 @@
 import { expect, test } from 'vitest';
 import { arena, foe, run, wear } from '../helpers/game';
-import { hitFoe } from '../../src/game/combat';
+import { mechOf } from '../../src/game/mechanisms';
+import { spot } from '../../src/game/paths/wayside';
+import { useSpot } from '../../src/game/spots';
+import { updateHero } from '../../src/game/hero';
+import { NO_INTENT } from '../../src/game/types';
+import { hitFoe, hurtHero } from '../../src/game/combat';
 import { SOLID } from '../../src/world/zone';
 
 const still = { hp:1e4, still:true };
@@ -135,4 +140,63 @@ test.each([true,false])('油を浴びた敵に施設か土地の火が移る時�
     return [f.hp, adjacent.hp, f.burn, adjacent.burn];
   };
   expect(scenario(true)).toEqual(scenario(false));
+});
+
+test.each(['inn','tannery','manor'])('%s の水で治した傷の強さを、次の弱い燃焼や腐敗に持ち越さない', id => {
+  const g = arena({seed:42}), h = g.hero;
+  g.enter(id);
+  const fire = id === 'manor';
+  const p = spot(g, fire ? 'well0' : id === 'inn' ? 'tool' : 'rinse');
+  h.x = p.x; h.y = p.y; h.ghost = 0; h.flasks = g.stats.flask;
+  const hit = (n:number) => hurtHero(g, 1, 'cut', h.x, h.y, fire ? { burn:n } : { rot:n });
+  const wound = () => fire ? h.statuses.burn : h.statuses.rot;
+  hit(12);
+  expect(wound()).toBeGreaterThan(0);
+  if (id==='tannery') g.mechState.stain = 1;
+  useSpot(g,p);
+  if (fire) mechOf(id)!.tick!(g,1/60);
+  expect(wound()).toBe(0);
+  h.ward = h.ghost = 0;
+  hit(2);
+  const hp = h.hp;
+  for (let i = 0; i < 60; i++) updateHero(g, NO_INTENT, 1/60);
+  expect(hp-h.hp).toBeCloseTo(2);
+});
+
+test.each(['burn','rot'] as const)('%s の残りが一コマより短ければ、残り時間分しか傷つかない', kind => {
+  const g = arena(), h = g.hero;
+  hurtHero(g, 1, 'cut', h.x,h.y, { [kind]:12 });
+  h.statuses[kind] = 1/240;
+  const hp = h.hp;
+  run(g,3);
+  expect(hp-h.hp).toBeCloseTo(12/240 * (1-g.stats.resist/100), 6);
+  expect(h.statuses[kind]).toBe(0);
+});
+
+test('無傷でも腐敗していれば薬で治せる。構えている間に治ったら使わない', () => {
+  for (const healed of [false,true]) {
+    const g = arena(), h = g.hero, n = h.flasks;
+    Object.assign(h.statuses,{ rot:4, rotDps:2 });
+    run(g,1,{flask:true});
+    expect(h.act?.kind).toBe('drink');
+    if (healed) h.statuses.rot = h.statuses.rotDps = 0;
+    run(g,40);
+    expect(h.flasks).toBe(n-(healed?0:1));
+    expect(h.statuses.rot).toBe(0);
+    expect(h.statuses.rotDps).toBe(0);
+  }
+});
+
+test('後から弱い腐敗を受けても、強い腐敗がそのまま延びない', () => {
+  const g = arena(), h = g.hero;
+  hurtHero(g, 1, 'cut', h.x,h.y, { rot:12 });
+  h.statuses.rot = 0.25;
+  hurtHero(g, 1, 'cut', h.x,h.y, { rot:2 });
+  expect(h.statuses.rotDps).toBe(12);
+  const hp = h.hp;
+  run(g,30);
+  expect(hp-h.hp).toBeCloseTo(12 * 0.25 * (1-g.stats.resist/100), 6);
+  expect(h.statuses.rotDps).toBe(0);
+  hurtHero(g, 1, 'cut', h.x,h.y, { rot:2 });
+  expect(h.statuses.rotDps).toBe(2);
 });
