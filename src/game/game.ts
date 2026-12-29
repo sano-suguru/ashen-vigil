@@ -825,17 +825,6 @@ export class Game {
     if (!z.passes(h.x, h.y, 2)) { const p = z.near(h.x, h.y, 4, 60); h.x += (p.x - h.x) * 0.3; h.y += (p.y - h.y) * 0.3; }
     h.wet = z.wade(h.x, h.y);
   }
-  dash(dir: number, speed: number, t: number, ghost = 0, height = 0): void {
-    const h = this.hero; let left = t;
-    if (ghost) h.ghost = Math.max(h.ghost, ghost);
-    this.during(t, () => {
-      left -= STEP;
-      const f = height ? null : this.nearest(h.x + Math.cos(dir) * 14, h.y + Math.sin(dir) * 14, 8);
-      if (!f || ghost) this.heroMove(Math.cos(dir) * speed * STEP, Math.sin(dir) * speed * STEP);
-      h.z = height ? Math.max(0, Math.sin(Math.min(1, 1 - left / t) * 3.1416) * height) : 0;
-      if (left <= STEP * 0.5) h.z = 0;
-    });
-  }
   blink(x: number, y: number): void { const h = this.hero, p = this.aimPoint(x, y, 260), q = this.zone.near(p.x, p.y, 5, 80); this.fx({ k: 'vanish', x: h.x, y: h.y }); this.placeHero(q); h.ghost = Math.max(h.ghost, 0.2); this.fx({ k: 'vanish', x: h.x, y: h.y }); }
   yank(x: number, y: number): void { const h = this.hero, dx = x - h.x, dy = y - h.y; this.during(0.22, () => this.heroMove((dx / 0.22) * STEP, (dy / 0.22) * STEP)); }
   /** 狙った所を、届く範囲の、壁の手前に収める。 */
@@ -860,6 +849,7 @@ export class Game {
     // 振り始めに次の段を予約する。出せずに潰された攻撃は、続く一打の足掛かりにならない。
     if (h.act?.kind === 'attack' && !h.act.fired) h.combo = h.comboT = 0;
     const dur = 0.42 * (1 - Math.min(0.6, this.stats.poise / 200));
+    h.z = 0;
     h.act = { kind: 'stagger', t: 0, hitAt: 0, fired: true, freeAt: dur, dur, dir: a + Math.PI, pose: 'hurt', step: 0, lunge: 0, lungeT: 0 };
     h.buffer = null; h.ghost = Math.max(h.ghost, dur + 0.25);
   }
@@ -872,7 +862,7 @@ export class Game {
   heroDown(f: Foe | null, type?: Wound): void {
     const h = this.hero;
     this.wisps = []; delete h.buffs.anchored; delete h.buffs.stitch; delete h.buffs.retort; delete h.buffs.block; delete h.buffs.pursuit;
-    h.hp = 0; h.dead = 3; h.combo = h.comboT = 0; h.act = null; this.tally.deaths++; this.toggles = {}; h.wx = h.wy = 0;
+    h.hp = 0; h.dead = 3; h.z = 0; h.combo = h.comboT = 0; h.act = null; this.tally.deaths++; this.toggles = {}; h.wx = h.wy = 0;
     const n = Object.values(this.bag).reduce((a, b) => a + b, 0);
     // 新しい荷が落ちる時だけ前の荷を失う。手ぶらで取りに戻って倒れた時は残す。
     const dropped = n > 0 && this.zone.id !== 'home';
@@ -1283,12 +1273,7 @@ export class Game {
       delete this.hero.buffs.block;
       this.relics.keeps.hook = this.relics.keeps.skep = null;
       this.relics.iron.mill = null;
-      if (familyOf(old) !== this.family()) switchWeapon(this, familyOf(old));
-      else {
-        // 振った後だけ別の弓に持ち替えても、二つの弓を混ぜた一射にはしない。
-        this.hero.combo = this.hero.comboT = 0;
-        if (this.hero.act?.kind === 'attack' && !this.hero.act.fired) this.hero.act = null;
-      }
+      switchWeapon(this, familyOf(old));
     }
     computeStats(this);
     this.fx({ k: 'equip', x: this.hero.x, y: this.hero.y });

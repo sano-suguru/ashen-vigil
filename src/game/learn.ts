@@ -52,20 +52,23 @@ function changedArts(g: Game, fam: Family): (SkillSlot | null)[] {
 }
 
 export function switchWeapon(g: Game, old: Family): void {
-  const fam = g.family();
-  // 空けていた欄と、まだ開いていなかった欄を区別する。後から開いた欄には新しい技を入れられる。
-  const layout: Record<number, SkillSlot | null> = {};
-  for (let i = 0; i < skillSlots(g.level); i++) {
-    const q = g.skillBar[i];
-    if (!q || SKILLS[q.id].fam === old) layout[i] = q;
+  const fam = g.family(), h = g.hero;
+  if (old !== fam) {
+    // 空けていた欄と、まだ開いていなかった欄を区別する。後から開いた欄には新しい技を入れられる。
+    const layout: Record<number, SkillSlot | null> = {};
+    for (let i = 0; i < skillSlots(g.level); i++) {
+      const q = g.skillBar[i];
+      if (!q || SKILLS[q.id].fam === old) layout[i] = q;
+    }
+    g.weaponArts[old] = layout;
+    g.skillBar = changedArts(g, fam);
+    drop(g);
   }
-  g.weaponArts[old] = layout;
-  g.skillBar = changedArts(g, fam);
-  drop(g);
-  const h = g.hero;
   h.combo = h.comboT = 0;
-  // 構え中に別の武器の攻撃を確定しない。
-  if (h.act?.kind === 'attack' || h.act?.kind === 'skill' && h.act.skill && SKILLS[h.act.skill].fam in WEAPONS) {
+  // 同系統の二本でも、手放した剣の構えや手元で続く技は引き継がない。
+  // 振り終えた通常攻撃の硬直だけは、同じ武器を持ち直しても残す。
+  const a = h.act;
+  if (a?.kind === 'attack' && (!a.fired || fam !== old) || a?.kind === 'skill' && a.skill && SKILLS[a.skill].fam in WEAPONS) {
     h.act = null; h.z = 0; h.buffer = null;
   }
   g.parry = null;

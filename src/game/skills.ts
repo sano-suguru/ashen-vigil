@@ -129,7 +129,7 @@ const LIST: Skill[] = [
     cast(c) { const { g, P } = c, n = 3 + P.n; sequence(c, n, WHIRL_STEP, () => { const p = c.first ? g.hero : c; strike(g, circle(p.x, p.y, 50 * P.area), hitOf(c, 1.3, { push: P.pull ? 0 : 30, poise: 12 })); g.fx({ k: 'whirl', art: 'whirl', x: p.x, y: p.y, r: 50 * P.area, type: P.type }); }); } }),
   // ───── 両手武器
   S({ id: 'leap', name: '大割り', fam: 'great', desc: '狙った所へ跳び、地を割る。跳ぶ間は攻撃を受けない。', cost: 24, cd: 3, wind: 0.3, end: 0.62, pose: 'leap', tags: ['melee', 'area', 'move', 'aim'], type: 'cut', mult: 4.2,
-    begin(c) { const { g } = c, d = Math.min(210, hypot(c.ax - c.x, c.ay - c.y)); g.dash(c.dir, Math.max(0, d - 16) / 0.3, 0.3, 0.3, 40); },
+    begin(c) { jump(c, Math.max(0, Math.min(210, hypot(c.ax - c.x, c.ay - c.y)) - 16), 40); },
     cast(c) {
       const { g, P } = c, p = c.first ? g.hero : { x: c.ax, y: c.ay };
       const pit = P.f.has('pit') && !c.repeat;
@@ -170,7 +170,7 @@ const LIST: Skill[] = [
   S({ id: 'hurl', name: '投げ槍', fam: 'spear', desc: '地に12秒残る槍を投げる。三本投げたら次の一手で一斉に呼び戻す。帰りも敵を貫く。', cost: 10, cd: 0.3, wind: 0.11, end: 0.36, pose: 'hurl', tags: ['shot', 'dir'], type: 'pierce', mult: 1.65, init: { pierce: 2 },
     cast(c) { hurl(c, hitOf(c, 1.65, { push: 90, poise: 16, stop: 2 }), hitOf(c, RECALL, { push: 70, poise: 20 })); } }),
   S({ id: 'vault', name: '跳び退き突き', fam: 'spear', desc: '後ろへ跳び退きながら、前の敵を突き散らす。跳ぶ間は攻撃を受けない。', cost: 12, cd: 2, wind: 0.05, end: 0.36, pose: 'vault', tags: ['melee', 'move', 'dir'], type: 'pierce', mult: 1.9,
-    begin(c) { c.g.dash(c.dir + Math.PI, 430, 0.24, 0.24, 16); },
+    begin(c) { jump(c, -103, 16, 0.24); },
     cast(c) { const { g, P } = c; strike(g, arc(c.x, c.y, c.dir, 84 * P.area, 1.5), hitOf(c, 1.9, { push: 200, poise: 30, slow: 1.2 })); g.fx({ k: 'cone', art: 'vault', x: c.x, y: c.y, a: c.dir, r: 84 * P.area, type: P.type }); } }),
   S({ id: 'flurry', name: '乱れ突き', fam: 'spear', desc: '前へ六度、続けざまに突く。押し続ける間、止まらずに突き続ける。', cost: 17, cd: 0, wind: 0.07, end: 0.5, pose: 'flurry', tags: ['melee', 'dir'], type: 'pierce', mult: 0.75, walk: 0.35,
     cast(c) {
@@ -502,6 +502,29 @@ const LIST: Skill[] = [
   S({ id: 'shroud', name: '穢れの衣', fam: 'taint', desc: '切り替え。まとう間、まわりの敵が腐り、自分の体力も減り続ける。脱ぐと、溜まった腐りが一度に弾ける。', cost: 0, cd: 1, wind: 0.05, end: 0.26, pose: 'shroud', tags: ['self', 'area', 'patch'], type: 'taint', mult: 0.7,
     cast(c) { const { g, P } = c; g.works.eat = 1.4; g.fx({ k: 'shroudon', art: 'shroud', x: c.x, y: c.y, r: 60 }); g.toggle('shroud', { r: 82 * P.area, hit: hitOf(c, 0.7, { rot: 0.15, poise: 3, push: 0, stop: 0 }), hp: P.f.has('painless') ? 0 : 0.02 }); } }),
 ];
+
+// 大割りは着地の一打、跳び退き突きは離れ際の一打。歩きや続く攻撃は足が着いてから。
+// 攻撃速度が変わっても着地位置を変えない。途中で武器を手放せば残りの移動も消える。
+function jump(c: Cast, distance: number, height: number, landing?: number): void {
+  const { g, dir } = c, h = g.hero, a = h.act!;
+  const end = landing ?? a.hitAt, dx = Math.cos(dir) * distance, dy = Math.sin(dir) * distance;
+  a.freeAt = Math.max(a.freeAt, end);
+  a.walk = 0;
+  let last = 0;
+  a.tick = (dt, t) => {
+    // 跳んだ後に狙いを動かしても、手に持つ刃だけが逆を向かない。鳥影の羽根は別に照準を読む。
+    a.dir = dir;
+    const part = t >= end - 1e-6 ? 1 : t / end;
+    g.heroMove(dx * (part - last), dy * (part - last));
+    last = part;
+    h.ghost = Math.max(h.ghost, dt);
+    if (part === 1) {
+      h.z = 0;
+      delete a.tick;
+      delete a.walk;
+    } else h.z = Math.sin(Math.PI * part) * height;
+  };
+}
 
 // 当たりも移動も現在の動作で進める。ほかの動作に移ってから遅れて前へ出ることはない。
 function sequence(c: Cast, count: number, gap: number, strike: () => void): void {

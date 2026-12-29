@@ -132,7 +132,7 @@ export function wings(c: Cast): void {
   let done = false;
   for (const side of [-1, 1]) {
     const a = dir + side * 1.2, own = side < 0 ? left : right, across = side < 0 ? right : left;
-    let turned = false;
+    let turned = false, flight = 0;
     g.shoot({ team: 'hero', x, y, z: 12, vx: Math.cos(a) * 368, vy: Math.sin(a) * 368, r: 6,
       hit: { kit: c.P.kit, dmg: base * 1.19, type: 'pierce', poise: 12, far: true,
         onHit(_, f) {
@@ -145,16 +145,19 @@ export function wings(c: Cast): void {
       look: 'pinion', life: 0.85, pierce: 3, ret: false, home: 0, chain: 0,
       onTick(_, s) {
         if (!turned) {
-          const rise = s.t / 0.2;
-          s.z = 12 + 20 * Math.sin(rise * Math.PI / 2);
-          if (s.t + 1e-6 < 0.2) return;
+          // 速い槍でも遅い槍でも、二枚が折り返す合図は足の接地。
+          if (act && h.act === act && h.z > 0) {
+            s.z = 12 + 20 * Math.sin(Math.min(1, s.t / 0.2) * Math.PI / 2);
+            return;
+          }
           const aim = g.aimPoint(g.lastIntent.ax, g.lastIntent.ay, 378);
           const d = Math.max(0.15, hypot(aim.x - s.x, aim.y - s.y) / 645);
           s.vx = (aim.x - s.x) / d; s.vy = (aim.y - s.y) / d;
-          s.life = s.t + d + 0.075;
+          flight = d;
+          s.life = s.t + flight + 0.075;
           turned = true;
         }
-        s.z = 11 + 21 * Math.max(0, (s.life - s.t - 0.075) / (s.life - 0.275));
+        s.z = 11 + 21 * Math.max(0, (s.life - s.t - 0.075) / flight);
       } });
   }
 }
