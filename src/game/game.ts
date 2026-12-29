@@ -181,7 +181,7 @@ export class Game {
   /** 画面に出す短い知らせ。 */
   notes: { text: string; kind: string }[] = [];
   asks: Ask[] = [];
-  private queue: { t: number; f: () => void; by?: Foe }[] = [];
+  private queue: { t: number; f: () => void; by?: Foe; held?: boolean }[] = [];
   private spans: { t: number; f: () => void }[] = [];
   private ids = 1;
   private spined = false;
@@ -758,6 +758,10 @@ export class Game {
   note(text: string, kind = 'info'): void { this.notes.push({ text, kind }); if (this.notes.length > 20) this.notes.shift(); }
   ask(a: Ask): void { this.asks.push(a); }
   nextId(): number { return this.ids++; }
+  /** 刃を返す、弦を引き直すなど、まだ手元で続ける一手。飛び立った矢は対象にしない。 */
+  afterHeld(t: number, f: () => void): void {
+    this.queue.push({ t, held: true, f: () => { if (this.hero.dead <= 0) f(); } });
+  }
   after(t: number, f: () => void): void { if (t <= 0) f(); else this.queue.push({ t, f }); }
   /** 主の手を離れた攻撃。のけぞりでは消えず、撤退か討伐で戦いが終われば着弾しない。 */
   foeAfter(by: Foe, t: number, f: () => void): void {
@@ -1257,6 +1261,15 @@ export class Game {
     this.gear[to] = it; it.seen = true;
     if (to==='body') { delete this.hero.buffs.anchored; delete this.hero.buffs.stitch; }
     if (to === 'weapon') {
+      // 袋を閉じる前に同じ一本へ戻すこともできる。手放した時点で構えと次の一手を解く。
+      this.queue = this.queue.filter(q => !q.held);
+      this.braced = undefined;
+      const act = this.hero.act;
+      if (act?.kind === 'attack' && act.fired) {
+        delete act.tick;
+        delete act.lever;
+        delete act.felling;
+      }
       delete this.hero.parting;
       delete this.hero.buffs.emberTrail;
       this.relics.keeps.hook = this.relics.keeps.skep = null;

@@ -42,7 +42,7 @@ function takeBack(g: Game, s: Swing, hit: Hit, i: number, dir: number, reach: nu
     g.fx({ k: 'swing', art, x: h.x, y: h.y, text: hit.far ? 'ghost' : temperOf(g), a: back, r, n: i, type: 'great' });
     if (caught.length && !hit.far) h.stop = Math.max(h.stop, 2);
   };
-  if (hit.far) { g.after(0.12, returnCut); return; }
+  if (hit.far) { g.afterHeld(0.12, returnCut); return; }
   if (a?.kind !== 'attack') return;
   // 回避・武器交換・よろめきで振りを断てる。速度を上げても命中と刃の位置が離れない。
   if (!bit && !wheel) a.felling = true;
@@ -110,7 +110,7 @@ export function swing(g: Game, s: Swing, i: number, shade?: { dir: number; kit: 
   if (fam === 'mace') maceStroke(g, s, i, dir, base, reach, front);
   if (fam === 'spear') spearStroke(g, i, dir, base, reach, front);
   aftermath(g, i, dir, base);
-  virtueSwing(g, last, dir, base, reach, () => { if (h.dead <= 0 && weapon === g.gear.weapon) swing(g, s, i, { dir, kit }); }, hit.supply);
+  virtueSwing(g, last, dir, base, reach, () => swing(g, s, i, { dir, kit }), hit.supply);
   if (last && g.flag('houndstrike')) g.relics.keeps.send(g, dir, base);
   if (last && weapon?.unique === 'winter') g.relics.keeps.hive(g, dir);
   if (weapon?.unique === 'pestle') turnMill(g, last ? circle(dx, dy, reach) : arc(dx, dy, a, reach, s.w), dir, last, base);

@@ -89,7 +89,7 @@ export function fireWeapon(g: Game, step: number, dir: number, hit: Hit, reach: 
   const kit = hit.kit ?? g.kit;
   if (!hit.kit) hit = { ...hit, kit };
   if (pose === 'drawback') h.parting = dir;
-  const pin = tie(g, step), weapon = g.gear.weapon;
+  const pin = tie(g, step);
   if (step === 2 && g.flag('v.plunge')) {
     const a = Math.min(reach, hypot(g.lastIntent.ax - x, g.lastIntent.ay - y)), tx = x + Math.cos(dir) * a, ty = y + Math.sin(dir) * a;
     const n = g.flag('v.fan') ? 3 : 1;
@@ -116,7 +116,7 @@ export function fireWeapon(g: Game, step: number, dir: number, hit: Hit, reach: 
       const o = (i - (n - 1) / 2) * 34;
       high(tx - Math.sin(dir) * o, ty + Math.cos(dir) * o, n === 1 ? 1.6 : 0.75, !o);
     }
-    if (g.flag('v.salvo')) g.after(0.15, () => { if (h.dead <= 0 && weapon === g.gear.weapon) high(tx, ty, 0.55, false); });
+    if (g.flag('v.salvo')) g.afterHeld(0.15, () => high(tx, ty, 0.55, false));
     return;
   }
   const more = !!g.flag('v.fan'), n = g.flag('v.stake') ? 1 : count + (more ? 2 : 0);
@@ -146,8 +146,8 @@ export function fireWeapon(g: Game, step: number, dir: number, hit: Hit, reach: 
     const s = one(a, more ? 0.65 : 1, ox, oy);
     if (pin && i === Math.floor(n / 2)) s.hitch = pin;
   }
-  if (g.flag('v.salvo')) g.after(0.15, () => {
-    if (h.dead <= 0 && weapon === g.gear.weapon) { one(dir, 0.55); g.fx({ k: 'shot', x, y, a: dir }); }
+  if (g.flag('v.salvo')) g.afterHeld(0.15, () => {
+    one(dir, 0.55); g.fx({ k: 'shot', x, y, a: dir });
   });
 }
 

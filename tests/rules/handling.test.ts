@@ -143,6 +143,34 @@ test('振りかぶり中や二打の間に同系統の武器を替えても、�
   expect(q.takeFx().some(e => e.k === 'swing' && e.text === 'ghost')).toBe(false);
 });
 
+test.each([true, false])('装備画面で一度外して持ち直す。手元の構えと追撃だけを中断する。武器の交換 %s', weapon => {
+  const change = (g: Game) => {
+    const old = g.gear.weapon!;
+    const spare = makeItem(g.rng, { base: weapon ? g.family() : 'ring', level: 1, source: 'starter' });
+    g.addItem(spare); g.equip(spare);
+    if (weapon) g.equip(old);
+  };
+
+  const axe = start('great', 3, 2, ['second']), rear = dummy(axe, -22);
+  fire(axe); change(axe); run(axe, 46);
+  expect(rear.hp < rear.max).toBe(!weapon);
+  expect(axe.takeFx().some(e => e.art === 'again')).toBe(!weapon);
+
+  const bow = start('bow', 0, 0, ['salvo']), far = dummy(bow, 198);
+  fire(bow); change(bow); run(bow, 46);
+  expect(bow.takeFx().filter(e => e.k === 'hit' && e.id === far.id)).toHaveLength(weapon ? 1 : 2);
+
+  const spear = start('spear', 0, 1, ['butt']), close = dummy(spear, -18);
+  fire(spear); change(spear); run(spear, 26);
+  expect(close.hp < close.max).toBe(!weapon);
+
+  const point = start('spear', 0, 0, ['brace']);
+  fire(point); change(point);
+  const rush = dummy(point, 64);
+  run(point, 8);
+  expect(rush.hp < rush.max).toBe(!weapon);
+});
+
 test('槍の二段目は、横払い、集める突き、後退しながらの突きを選び分ける', () => {
   for (const make of [0,2,3]) {
     const g = start('spear',make,1), a = dummy(g,26,23), b = dummy(g,26,-23), far = dummy(g,69);

@@ -66,7 +66,10 @@ export function virtueSwing(g: Game, last: boolean, dir: number, base: number, r
       g.fx({ k: 'thud', art: 'hewn', x, y, a: dir, r: 24, type: 'blunt' });
     });
   }
-  if (on(g, 'second')) { g.after(0.2, () => g.fx({ k: 'crowd', art: 'again', x: g.hero.x, y: g.hero.y, a: dir, r: 30 })); g.after(0.3, again); }
+  if (on(g, 'second')) {
+    g.afterHeld(0.2, () => g.fx({ k: 'crowd', art: 'again', x: g.hero.x, y: g.hero.y, a: dir, r: 30 }));
+    g.afterHeld(0.3, again);
+  }
   if (on(g, 'gale')) {
     // 第三打の狙いをそのまま先へ通す。自分で仕留めた一撃には数えるが、
     // 通常攻撃をもう一度振ったことにして、気力や出血を二重に得ることはない。
