@@ -94,7 +94,7 @@ export type SfxName =
   | 'gate_ajar'
   | 'gate_shut'
   | 'wall_hit' | 'shaft_lock' | 'body_check'
-  | 'haft_end' | 'shaft_echo' | 'taut_wire' | 'spilt_lamp' | 'side_drum' | 'last_breath' | 'draw_breath' | 'ankle_iron' | 'cast_off'
+  | 'haft_end' | 'shaft_echo' | 'taut_wire' | 'oil_flash' | 'spilt_lamp' | 'side_drum' | 'last_breath' | 'draw_breath' | 'ankle_iron' | 'cast_off'
   | 'tune_bell' | 'sound_bells' | 'pebbles' | 'tremor'
   | 'build'
   | 'chop'
@@ -1218,6 +1218,18 @@ export class AudioEngine {
           this.noise(v,{ type:'highpass', start, f0:520*r, f1:2206*r, q:0.75, dur:0.143, gain:0.32*gain, attack:0.002 });
           this.noise(v,{ type:'bandpass', start, f0:1980*r, f1:640*r, dur:0.168, q:0.9, gain:1.17*gain, attack:0.003 });
           this.tone(v,{ type:'sine', start, f0:210*r, f1:111*r, dur:0.148, gain:0.82*gain, attack:0.002 });
+        }
+        break;
+      }
+      case 'oil_flash': {
+        // 灯心がくすぶる音より速く、樽ほど重くない。破片の音は壺が割れた時にだけ重なる。
+        const v = this.voice(bus, o, rv(0.13), lp);
+        this.noise(v, { type: 'bandpass', f0: 1800 * r, f1: 310 * r, f2: 154, dur: 0.34, q: 0.57, gain: 1.21, attack: 0.021 });
+        this.noise(v, { type: 'lowpass', f0: 185 * r, f1: 660, f2: 120, dur: 0.395, q: 0.9, brown: true, gain: 0.83, attack: 0.05 });
+        this.tone(v, { type: 'sine', f0: 114 * r, f1: 41, start: 0.033, dur: 0.234, gain: 0.51, attack: 0.024 });
+        for (let i = 0; i < 5; i++) {
+          this.noise(v, { type: 'bandpass', start: 0.082 + i * 0.043 + rand(0, 0.03), dur: 0.038,
+            f0: rand(1800, 4700), f1: 630, q: 2.1, gain: 0.29 - i * 0.04, attack: 0.003 });
         }
         break;
       }

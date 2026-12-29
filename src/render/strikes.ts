@@ -461,6 +461,45 @@ export const STRIKES: Record<string, Strike> = {
   splash: D({ n: 7, fps: 15, turn: 1, reach: (r) => r + 8, up: 44, // 割れた壺の破片と、王冠の形に跳ねる黒い油
     air(s, f, r) { const t = (f + 0.6) / 7, k = at4(f, [0.7, 1, 0.95, 0.6, 0.25, 0]); for (const i of Array.from({ length: 11 }, (_, j) => j).sort((a, b) => Math.sin(a * 0.571) - Math.sin(b * 0.571))) { const a = i * 0.571 + 0.2, d = r * (0.24 + 0.3 * t), h = (18 + 14 * rand(i, 2)) * k, o = 7 + 9 * t; if (h < 3) continue; const pts = [0, 0.4, 0.75, 1].map((u) => ({ p: [Math.cos(a) * (d + o * u), Math.sin(a) * (d + o * u), h * Math.sin(u * 1.9)] as P3, w: (8 - 5 * u) * (0.6 + 0.4 * k) })); s.stroke(pts, (u, e) => (e < 0.3 && u > 0.35 ? 0x6c6660 : e > 0.75 ? 0x2c2622 : 0x12100f)); s.put([Math.cos(a) * (d + o + 3), Math.sin(a) * (d + o + 3), h + 2], 0x141110, 0, 3, 3); s.put([Math.cos(a) * (d + o + 3), Math.sin(a) * (d + o + 3), h + 3], 0x76706a, 0, 1, 1); }
       rocks(s, 8, 4, r * 0.7, 30, 0.12 + f * 0.13, 2, [0xb08860, 0x7a5236, 0x4a3020], 3.4); } }),
+  'hit:oildrop': D({ n: 5, fps: 21, turn: 8, reach: () => 18, up: 13, down: 19, seeds: 3,
+    air(s, f, _r, q) {
+      // 服には黒い染みが残る。弾かれた滴は落ちるまで、上端にだけ空が映る。
+      const t = (f + 1) / 5;
+      for (let i = 0; i < 4; i++) {
+        const x = (15 * rand(i, q) - 3) * t, y = (rand(i, q, 1) - 0.5) * 19 * t;
+        const z = (14 + rand(i, q, 2) * 24) * t * (1 - t) - 12 * t * t;
+        s.put([x, y, z], 0x181512, 0, 2, f === 4 ? 1 : 3);
+        if (f < 4) s.put([x, y, z + 1], 0x9b9080);
+      }
+    } }),
+  oilflash: D({ n: 6, fps: 22, turn: 1, reach: r => r + 7, up: 24, seeds: 3, front: -6,
+    // 火が一瞬裾に絡み、一歩遅れて足元を走る。壺や樽が割れる瞬間と分ける。
+    air(s, f, r, q) {
+      const t = f / 5, d = r * (0.15 + 0.82 * Math.sin(t * 1.57));
+      for (let i = 0; i < 7; i++) {
+        const a = i * 0.898 + q, x = Math.cos(a), y = Math.sin(a), u = rand(i, q, 1);
+        const z = (1 - t) * (2 + u * (f < 2 ? 5 : 2)), w = 0.7 + 2 * u;
+        const m = d * (0.7 + u * 0.3), l = m - (3 + 6 * (1 - t));
+        s.stroke([{ p: [x*l, y*l, z], w: 0.6 }, { p: [x*m, y*m, z + t * u * 5], w }], FIRE[f < 2 ? 2 : 3] + G);
+        if (f < 4) s.tongue([x*m, y*m, z], (10 - f * 2) * (0.5 + u), w + 1, FIRE.slice(1), u, x * 0.55);
+      }
+    } }),
+  oilpool: D({ n: 8, fps: 18, turn: 1, reach: r => r * 1.12, up: 19, seeds: 3, light: [[255, 127, 57], 0.11],
+    ground(s, f, r, q) {
+      // 空気の通る縁を先に明るく。中央で殴り合う人には地面の火を重ねない。
+      const k = (f + 1) / 8;
+      s.plane(0, 0, 0, r, (x, y, X, Y) => {
+        const a = noise(x * 0.17, y * 0.17, q);
+        const d = Math.hypot(x, y) / r - 0.16 * a;
+        if (d > 0.84 || !dith(X, Y, (0.81 - k * 0.66) * Math.min(1, 3.7 * (0.85 - d)))) return 0;
+        if (Math.abs(d - 0.87 * k) < 0.08 && a > 0.46) return FIRE[2] + G;
+        return d < k && a > 0.6 ? FIRE[4] : 0x231713;
+      });
+    },
+    air(s, f, r, q) {
+      const d = r * Math.min(0.91, (f + 3) / 9);
+      flames(s, 12, d, 13 - f, f, q, 0.73, d * 0.82);
+    } }),
   torch: D({ n: 8, fps: 15, turn: 1, reach: (r) => r * 1.35, up: 52, seeds: 2, light: [[255, 150, 60], 0.19], // 低く広がる火の皿
     ground(s, f, r, q) { s.plane(0, 0, 0, r, (x, y, X, Y) => { const d = Math.hypot(x, y) / r; return d < 0.95 && noise(x * 0.15 + 20, y * 0.15 + 20, q) > d - 0.1 && dith(X, Y, 1.1 - d) ? (f < 3 && noise(x * 0.3, y * 0.3, q) > 0.62 ? FIRE[3] + G : 0x17120f) : 0; }); },
     air(s, f, r, q) { const t = f / 7; if (f < 6) flames(s, 8, r * (0.55 + t * 0.5), 16 * (1 - t * 0.6), f, q); fireball(s, r * 0.36, t, q, 2); if (f < 5) spray(s, 10, [0, 0, 6], 0, 3.14, r * 1.2, 30, 0.1 + t, [FIRE[0], FIRE[2], FIRE[3]], q, 2, 1); rocks(s, 4, 6, r * 0.8, 20, 0.1 + t * 0.9, q + 3, [0xb0785a, 0x7a4630, 0x4a2a1c], 2); } }),

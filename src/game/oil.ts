@@ -24,7 +24,7 @@ export class OilFire {
     // 体ごとに燃え続ける。重なる閃光と炸裂音だけを一つにする。
     if (!this.lights.some(p => close(g, p, f, 30))) {
       this.lights.push(f);
-      g.fx({ k: 'blast', x: f.x, y: f.y, r: 34, type: 'fire' });
+      g.fx({ k: 'blast', art: 'oilflash', x: f.x, y: f.y, r: 34, type: 'fire' });
     }
     this.wicks.push({ foe: f, kit, power, blast: power * 1.3 });
   }

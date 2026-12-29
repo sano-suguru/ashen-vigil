@@ -175,7 +175,7 @@ export class Effects {
       }
       return;
     }
-    if (e.k === 'splash') { this.play('water', x, y, a, r); return; }
+    if (e.k === 'splash') { this.play(e.art === 'splash' ? 'splash' : 'water', x, y, a, r); return; }
     // 手を離れない錘は、命中の停止や鈍足を受ける腕の姿と一緒に描く。
     if (e.k === 'chain' && e.text === 'penitent') return;
     if (e.k === 'sickle' || e.k === 'towline' || e.k === 'censer' || e.k === 'pipes') {
@@ -313,8 +313,21 @@ export class Effects {
     const a = e.a ?? 0, big = !!e.r, z = e.z ?? 14, f = g.foeById(e.id), stuff = struck(f?.kind ?? e.text), w = e.type as Wound;
     if (e.id) { if (this.wounds.size > 300) this.wounds.clear(); this.wounds.set(e.id, w); }
     const size = impactSize[f?.kind ?? e.text ?? ''] ?? 1;
-    this.play(`hit:${w}:${stuff}:${big ? 1 : 0}`, e.x, e.y, a, 30, { z, k: size });
-    if (stuff === 'flesh' && Math.random() < (big ? 0.7 : 0.25)) this.stain(e.x + Math.cos(a) * 14, e.y + Math.sin(a) * 14, rnd(3, big ? 9 : 6), 'blood', 26);
+    // 油壺と火壺はどちらも火の技。濡れただけの敵を炎で包まない。
+    const wet = e.art === 'oildrop';
+    let k = size;
+    if (!wet && w === 'fire') {
+      // 同じ時に隣り合って焼けた時は、先に出た炎も細くする。一体で何度も火柱を立てない。
+      for (const p of this.plays) {
+        if (p.t > 0.12 || !p.id.startsWith('hit:fire:')) continue;
+        const dx = p.x - e.x, dy = p.y - e.y;
+        if (dx * dx + dy * dy > 42 * 42) continue;
+        p.k = Math.min(p.k, 0.44);
+        k = Math.min(k, dx * dx + dy * dy < 9 * 9 ? 0.29 : 0.44);
+      }
+    }
+    this.play(wet ? 'hit:oildrop' : `hit:${w}:${stuff}:${big ? 1 : 0}`, e.x, e.y, a, 30, { z, k });
+    if (!wet && stuff === 'flesh' && Math.random() < (big ? 0.7 : 0.25)) this.stain(e.x + Math.cos(a) * 14, e.y + Math.sin(a) * 14, rnd(3, big ? 9 : 6), 'blood', 26);
     if (big) this.quake(0.32, a);
     if (this.numbers) this.damage.add(e, f?.rank ?? 0, f ? crownHeight(f) : z + 18);
   }

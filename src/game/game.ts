@@ -1002,7 +1002,7 @@ export class Game {
         // 酒蔵の樽から漏れた油は、誰が火を投じても両側を焼く。炎に変わっても罠の印を落とさない。
         p.hit = { dmg: d, type: 'fire', far: true, burn: d * 0.52, poise: 3, hazard: true };
       } else p.hit = { kit, dmg: d, type: 'fire', far: true, burn: d * 0.6, poise: 3, skill: 'oil' };
-      if (p.furrow === undefined) this.fx({ k: 'blast', x: p.x, y: p.y, r: p.r, type: 'fire' });
+      if (p.furrow === undefined) this.fx({ k: 'blast', art: kit ? 'oilpool' : undefined, x: p.x, y: p.y, r: p.r, type: 'fire' });
       const { x: qx, y: qy, r: qr } = p; this.after(0.12, () => this.igniteAt(qx, qy, qr, true, kit));
     }
   }

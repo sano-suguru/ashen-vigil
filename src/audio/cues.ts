@@ -347,6 +347,17 @@ export class Cues {
         this.play(e.text, [e.text === 'belllow' ? 'bell_low' : e.text === 'bellcrack' ? 'bell_split' : 'bell_thin', 0.64, 0.23], now, o);
         continue;
       }
+      if (e.k === 'splash' && e.art === 'splash') {
+        this.play('oiljar', ['pot_break', 0.45, 0.18], now, o);
+        this.play('oilslick', ['spill', 0.7, 0.18], now, o);
+        continue;
+      }
+      if (e.art === 'oilflash' || e.art === 'torch') {
+        this.play('oilflash', ['oil_flash', e.art === 'oilflash' ? 0.94 : 0.68, 0.16], now, o);
+        if (e.art === 'torch') this.play('clay', ['pot_break', 0.39, 0.18], now, o);
+        continue;
+      }
+      if (e.art === 'oilpool') { this.play('oilpool', ['fuse', 0.58, 0.24], now, o); continue; }
       if (e.k === 'splash' && e.text === 'surge') { this.play('surge', ['bow_wave', 0.81, 0.48], now, o); continue; }
       if (e.k === 'crank') { this.play('crank', ['creak', 0.45, 0.88], now, o); continue; }
       if (e.k === 'hurt' && e.text === 'shield') { this.play('hurt', ['hurt', 0.3, 0.15], now, o); continue; }

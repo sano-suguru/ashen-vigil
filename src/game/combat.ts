@@ -185,7 +185,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   f.hitDir = dir;
   if (!h.quiet) { f.hitT = 0.16; f.stop = Math.max(f.stop, h.stop ?? 0); }
   const big = dmg > f.max * 0.25 || crit;
-  if (!h.quiet) g.fx({ k: 'hit', x: h.impact?.x ?? f.x, y: h.impact?.y ?? f.y, z: h.impact?.z ?? woundHeight(f), a: dir, n: dmg, type: h.type, r: big ? 1 : 0, id: f.id, text: f.kind });
+  if (!h.quiet) g.fx({ k: 'hit', x: h.impact?.x ?? f.x, y: h.impact?.y ?? f.y, z: h.impact?.z ?? woundHeight(f), a: dir, n: dmg, type: h.type, r: big ? 1 : 0, id: f.id, text: f.kind, art: h.oil && !h.burn ? 'oildrop' : undefined });
   if (f.bait && !h.hazard) f.cds.bait = 0;
   // 荷車などが遠くで当たると、同じ一歩で起きて眠り直す。仲間に再び起こされても傷を残す。
   if (h.hazard && !h.facility && !f.horde && !f.boss && wound > 0) {

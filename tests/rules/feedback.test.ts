@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { arena, foe, wear } from '../helpers/game';
+import { arena, foe, learn, run, wear } from '../helpers/game';
 import { HIGHHOLD as H } from '../../src/world/land/highhold';
 import { MARSHHOLD as M } from '../../src/world/land/marshhold';
 import { makeItem } from '../../src/game/gear';
@@ -247,4 +247,47 @@ it('同じ一太刀を、飛ぶ鴉の高さ、地面を這う殻、兵の胴に�
     expect(p.k, kind).toBeGreaterThan(0.44);
     expect(p.k < 0.75).toBe(height < 9);
   }
+});
+
+it('油を浴びた直後は黒い滴。火を当てるまでは着火の絵と音を出さず、水しぶきとも分ける', () => {
+  const g = arena(), view = new Effects(), cue = hear();
+  const { x, y } = g.hero;
+  wear(g, 'rite');
+  learn(g, 'oil'); learn(g, 'torch', 1);
+  const group = [-15, 0, 15].map(v => foe(g, 'zombie', 66, v, { still: true, hp: 9000 }));
+  const toss = (key: number) => {
+    run(g, 60, i => ({ ax: x + 66, ay: y, skills: i === 0 ? key : 0 }));
+    const events = g.takeFx();
+    for (const e of events) view.on(e, g);
+    return cue(events.filter(e => e.k === 'splash' || e.k === 'blast'), key);
+  };
+  g.takeFx();
+  expect(toss(1)).toEqual(['pot_break', 'spill']);
+  expect(group.every(f => f.oil > 0 && f.burnT === 0)).toBe(true);
+  const splash = view.plays.map(p => p.id);
+  expect(splash).toContain('splash');
+  expect(splash.filter(id => id === 'hit:oildrop')).toHaveLength(3);
+  expect(splash.some(id => id.includes('fire') || id === 'water')).toBe(false);
+  view.clear();
+  const sounds = toss(2);
+  expect(sounds.filter(id => id === 'oil_flash')).toHaveLength(1);
+  expect(sounds).not.toContain('collapse_stone');
+  expect(sounds).toContain('fuse');
+  expect(group.every(f => f.burnT > 0 && !f.oil)).toBe(true);
+  expect(view.plays.map(p => p.id)).toEqual(expect.arrayContaining(['oilflash', 'oilpool', 'torch']));
+  view.clear();
+  view.on({ k: 'splash', x, y }, g);
+  expect(view.plays.map(p => p.id)).toEqual(['water']);
+});
+
+it('一体への炎は大きく残し、同じ時に隣り合った火だけは後から出た分も含めて小さくする', () => {
+  const g = arena(), view = new Effects();
+  const burn = (x: number) => view.on({ k: 'hit', type: 'fire', text: 'zombie', x, y: 20 }, g);
+  burn(213); burn(0);
+  expect(view.plays.map(p => p.k)).toEqual([1, 1]);
+  burn(22);
+  expect(view.plays.map(p => p.k)).toEqual([1, 0.44, 0.44]);
+  view.step(0.14);
+  burn(0);
+  expect(view.plays.at(-1)?.k).toBe(1);
 });
