@@ -5,6 +5,7 @@ import { MARSHHOLD as M } from '../../src/world/land/marshhold';
 import { makeItem } from '../../src/game/gear';
 import { circle, hitFoe, stagger } from '../../src/game/combat';
 import { Effects } from '../../src/render/effects';
+import { BLOOD } from '../../src/render/strikes';
 import { Sheet } from '../../src/render/cels';
 import { Cues } from '../../src/audio/cues';
 import type { AudioEngine, SfxName } from '../../src/audio/audio';
@@ -202,5 +203,27 @@ it('墓蟲の突き上げは中央を土煙で埋めず、土と肋骨の音が�
     expect(covered).toBeLessThan(45);
     s.ground!(sheet, i, r, q);
     expect(sheet.px.some(Boolean)).toBe(true);
+  }
+});
+
+it('空を切る爪と鋏は傷の飛沫を残さない。鋏を閉じる音は群れで重ねない', () => {
+  const fx = new Effects(), g = arena(), hearBite = hear();
+  for (const [kind, trace] of [['beetle', 'pincers'], ['zombie', 'claws']]) {
+    const event = { k: 'foeswing', x: 0, y: 0, a: 0, text: kind, n: 1.5, r: kind === 'beetle' ? 28 : 32 };
+    if (kind === 'beetle') expect(hearBite([event, event, event], 1)).toEqual(['pincers']);
+    fx.on(event, g);
+    const { s, id, r } = fx.plays.at(-1)!;
+    expect(id).toBe(trace);
+    for (let i = 0; i < s.n; i++) {
+      const sheet = new Sheet(0.37, s.reach(r), s.up);
+      s.air!(sheet, i, r, 0);
+      let pixels = 0, blood = 0;
+      for (const c of sheet.px) if (c) {
+        pixels++;
+        if (BLOOD.some(p => p === (c & 0xffffff))) blood++;
+      }
+      expect(pixels).toBeGreaterThan(4);
+      expect(blood).toBe(0);
+    }
   }
 });

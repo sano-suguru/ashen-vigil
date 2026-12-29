@@ -83,6 +83,10 @@ export const FLAIL_TIME = 8 / 24;
 export function strikeFrame(f: Foe, n: number): number {
   if (n <= 1) return 0;
   const dt = f.poseT - f.poseHit;
+  if (f.kind === 'beetle' && f.pose === 'attack') {
+    if (dt < 0) return dt < -0.28 ? 0 : dt < -0.14 ? 1 : 2;
+    return dt < 0.074 ? 3 : dt < 0.166 ? 4 : dt < 0.28 ? 5 : 6;
+  }
   if (f.kind === 'worm') {
     if (f.pose === 'dig') return Math.min(3, Math.floor(f.poseT * 4 / 0.35));
     // 予兆は地中で終わる。姿を見せた瞬間に突き上げて、その後ゆっくり歯を抜く。

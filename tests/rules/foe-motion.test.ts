@@ -111,7 +111,7 @@ test('手を振る死霊、旗、鎧の刃、坑夫のつるはしが、体力�
   const g=arena();
   for(const [kind,pose,frame] of [
     ['wraith','beckon',3],['banner','walk',2],['armor','attack',1],['miner','attack',1],['tree','walk',0],['dog','walk',2],['dog','attack',1],
-    ['hammerer','forge',3],['bell','walk',1],['bell','attack',4],['banner','guard',4],
+    ['hammerer','forge',3],['bell','walk',1],['bell','attack',4],['banner','guard',4],['beetle','attack',2],['worm','attack',1],
   ] as const){
     const f=foe(g,kind==='miner'?'armor':kind==='hammerer'?'deadknight':kind,91,2,{rank:2});
     if(kind==='miner') f.hunt='twentieth';
@@ -348,4 +348,21 @@ test('墓蟲は壁の手前に穴を開け、出た瞬間にそこを打ち、�
   expect(hole - h.x).toBeGreaterThan(84 + f.r);
   expect(dug.size).toBe(4);
   expect(rose.size).toBe(9);
+});
+
+test('骸喰い虫は顎を左右に開いた後で挟み、転がる前に丸くなる動きと分かれる', () => {
+  const { g, f } = wind('beetle', 'bite', 21);
+  const frames = new Set<number>();
+  let contact = -1;
+  for (let i = 0; i < 60 && f.state === 'act'; i++) {
+    const n = strikeFrame(f, undeadFrames('beetle', 'attack'));
+    frames.add(n);
+    if (g.takeFx().some(e => e.k === 'foeswing' && e.text === 'beetle')) contact = n;
+    run(g, 1);
+  }
+  expect(g.hero.hp).toBeLessThan(g.stats.hp);
+  expect(contact).toBe(3);
+  expect([...frames]).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  const roll = wind('beetle', 'roll', 132);
+  expect(roll.f.pose).toBe('brace');
 });

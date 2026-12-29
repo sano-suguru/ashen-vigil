@@ -48,7 +48,7 @@ const ART: Record<string, string> = {
   horn: 'horn', howl: 'horn', rally: 'roused', phase: 'horn', smoke: 'soot', snuff: 'soot', hordelost: 'soot', dodge: 'dodge', parry: 'spark', clang: 'spark', guard: 'spark', kill: 'kill', vanish: 'vanish', allygone: 'vanish', fizzle: 'vanish', arrive: 'vanish', summon: 'rise', rise: 'rise', dirt: 'puffs', burrow: 'rise',
   hurt: 'hurt', levelup: 'crown', landopen: 'crown', bury: 'crown', revive: 'crown', heal: 'heal', takeflask: 'heal', wardup: 'aegis', bloodpay: 'bloodpay', splash: 'water', douse: 'water', potbreak: 'shards', cratebreak: 'debris', structfell: 'debris', postfell: 'debris', doorbreak: 'debris', gateopen: 'debris', scrap: 'debris', post: 'flare', hordewon: 'flare', bind: 'grab', wallhands: 'wallhands', lull: 'crown', starburst: 'beam',
 };
-const CLAWED = new Set(['zombie', 'bloated', 'werewolf', 'plague', 'wraith', 'archer', 'broodmother']), FANGED = new Set(['dog', 'beetle', 'worm', 'horse', 'quarry']);
+const CLAWED = new Set(['zombie', 'bloated', 'werewolf', 'plague', 'wraith', 'archer', 'broodmother']);
 /** 薙ぎの跡を得物で選ぶ。 */
 const CUTS: Record<string, string> = { ...TRAIL_OF, banner: 'pole', boneflag: 'pole', headsman: 'axe', armor: 'iron', foreman: 'iron', warden: 'iron' };
 const cutOf = (kind: string, wide: boolean): string => `${CUTS[kind] ?? 'foe'}${wide ? 'wide' : 'swing'}`;
@@ -227,7 +227,7 @@ export class Effects {
     // 爆ぜる物は、傷の種類で絵が違う
     if (e.k === 'blast' || e.k === 'nova' || e.k === 'burst') { const id = e.type === 'fire' ? (r > 80 ? 'keg' : 'foeblast') : e.type === 'taint' ? 'shadowBurst' : e.type === 'holy' ? 'nova' : 'breakBurst'; this.play(id, x, y, a, r); this.quake(Math.min(0.75, r * 0.006)); this.stain(x, y, r * 0.5, e.type === 'fire' ? 'soot' : e.type === 'taint' ? 'ichor' : 'crater', 3.6); return; }
     if (e.k === 'foeswing') { // 得物と体で決まる：爪・牙・枝・刃（突く・割る・薙ぐ）
-      const kind = e.text ?? '', wide = e.n ?? 0, id = wide && kind in TRAIL_OF ? cutOf(kind, wide > 2.7) : CLAWED.has(kind) ? 'claws' : FANGED.has(kind) ? 'bite' : kind === 'tree' || kind === 'rootheart' || kind === 'root' ? 'lash' : wide ? cutOf(kind, wide > 2.7) : e.type === 'pierce' ? 'pierce' : 'foechop';
+      const kind = e.text ?? '', wide = e.n ?? 0, id = wide && kind in TRAIL_OF ? cutOf(kind, wide > 2.7) : CLAWED.has(kind) ? 'claws' : kind === 'beetle' ? 'pincers' : kind === 'tree' || kind === 'rootheart' || kind === 'root' ? 'lash' : wide ? cutOf(kind, wide > 2.7) : e.type === 'pierce' ? 'pierce' : 'foechop';
       this.play(id, x, y, a, r, { dye: e.type && DYES[e.type] ? e.type : id === 'pierce' ? 'foe' : '' }); if (id === 'foechop') { this.quake(Math.min(0.7, 0.12 + r * 0.004)); this.stain(x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.6, r * 0.22, 'crater', 3.6); } return;
     }
     if (e.k === 'thrust' || e.k === 'dash') { this.play('pierce', x, y, a, e.r ?? 80, { dye: e.type && DYES[e.type] ? e.type : 'foe' }); return; }

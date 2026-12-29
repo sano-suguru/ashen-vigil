@@ -73,7 +73,7 @@ export type SfxName =
   | 'dodge'
   | Sole
   | 'shuffle'
-  | 'bone_step'
+  | 'pincers' | 'bone_step'
   | 'horn'
   | 'great_bell'
   | 'armor_step'
@@ -2018,6 +2018,14 @@ export class AudioEngine {
         this.noise(v, { dur: d, type: 'bandpass', f0: 380 * r, f1: 650 * r, q: 1.2, gain: 0.5, attack: d * 0.4 });
         this.noise(v, { start: 0.05, dur: 0.05, type: 'bandpass', f0: 1100 * r, q: 3, gain: 0.14, attack: 0.01 });
         this.tone(v, { start: d * 0.8, type: 'sine', f0: 85 * r, f1: 50, dur: 0.08, gain: 0.2, attack: 0.004 });
+        break;
+      }
+      case 'pincers': {
+        // 乾いた殻が触れ、刃の先だけが遅れて擦れる。
+        const v = this.voice(bus, o, rv(0.065), lp);
+        this.noise(v, { dur: 0.035, type: 'bandpass', f0: 2720 * r, q: 2.2, gain: 0.94, attack: 0.003 });
+        this.tone(v, { type: 'sine', f0: 1050 * r, f1: 460 * r, dur: 0.049, gain: 0.21, attack: 0.001 });
+        this.noise(v, { start: 0.042, dur: 0.054, type: 'highpass', f0: 3380 * r, q: 1, gain: 0.34, attack: 0.002 });
         break;
       }
       case 'bone_step': {

@@ -669,13 +669,36 @@ const chainArt = (gate: boolean): Strike => D({ n: 5, fps: gate ? 18 : 13, turn:
 Object.assign(STRIKES, {
   // 敵の刃：弧の広さは一打の広さで選ぶ
   foeswing: foeCut(1.1, 0.42, 'rust'), foewide: foeCut(1.7, 0.36, 'rust'), poleswing: foeCut(1.1, 0.4, 'pole'), polewide: foeCut(1.7, 0.36, 'pole'), axeswing: foeCut(1.1, 0.46, 'axe'), axewide: foeCut(1.7, 0.4, 'axe'), ironswing: foeCut(1.1, 0.46, 'iron'), ironwide: foeCut(1.7, 0.4, 'iron'),
-  claws: D({ n: 5, fps: 18, turn: 16, reach: (r) => r + 6, up: 30, ahead: 8, air(s, f, r) { // 三本の爪あと。肉の色の溝が、上から下へ裂ける
-    const h = at4(f, [0.55, 1, 1, 1, 1]), t = at4(f, [0, 0, 0.25, 0.5, 0.75]);
-    for (let k = -1; k <= 1; k++) { const pts = Array.from({ length: 11 }, (_, i) => { const u = t + (h - t) * (i / 10), a = -0.75 + u * 1.5; return { p: [Math.cos(a) * (r * 0.72 + k * 7), Math.sin(a) * r * 0.72 + k * 2, 24 - u * 20] as P3, w: Math.sin((i / 10) * 3.1416) * (6 - f * 0.8) + 0.6 }; }); s.stroke(pts.map((o) => ({ p: o.p, w: o.w + 2 })), 0x1c0c0c); s.stroke(pts, (u, e) => (e > 0.6 ? BLOOD[1] : u > 0.6 ? 0xf0d8c0 : BLOOD[0])); }
-    if (f) spray(s, 7, [r * 0.7, 0, 12], 0, 1, r * 0.5, 10, f / 5, BLOOD, 3); } }),
-  bite: D({ n: 5, fps: 18, turn: 16, reach: (r) => r + 8, up: 34, ahead: 8, air(s, f, r) { // 上下から閉じる牙
-    const g = at4(f, [11, 4, 0, 0, 1]), x = r * 0.62; for (const v of [-1, 1]) for (let i = -3; i <= 3; i++) { const a = i * 0.3, l = 9 - Math.abs(i), p: P3 = [x + Math.cos(a) * 6 - 4, Math.sin(a) * 13, 12 + v * (g + l)]; if (f > 3 && i % 2) continue; s.stroke([{ p, w: 6 }, { p: [p[0], p[1], 12 + v * g * 0.6], w: 1.8 }], 0x1a120e); s.stroke([{ p, w: 4 }, { p: [p[0], p[1], 12 + v * g * 0.6], w: 0.8 }], (t) => BONE[t > 0.5 ? 0 : 1]); }
-    if (f > 1) spray(s, 9, [x, 0, 12], 0, 2.4, r * 0.6, 12, (f - 1) / 4, BLOOD, 6); } }),
+  // 血は傷を受けた側で出す。回避した時や壁を叩いた時にも同じ軌跡が残る。
+  claws: D({ n: 5, fps: 22, turn: 16, reach: r => r + 6, up: 30, ahead: 8, air(s, f, r) {
+    const head = at4(f, [0.44, 0.82, 1, 1, 1]), tail = at4(f, [0, 0, 0.24, 0.54, 0.77]);
+    const spread = Math.min(6, r * 0.131), breadth = Math.min(4.2, r * 0.079) * (1 - f * 0.154);
+    for (let i = -1; i <= 1; i++) {
+      const nail = Array.from({ length: 11 }, (_, j) => {
+        const u = tail + (head - tail) * j / 10, a = -0.68 + u * 1.36, d = r * 0.72 + i * spread;
+        const p: P3 = [Math.cos(a) * d, Math.sin(a) * d + i * 1.5, (1 - u) * 18 + 3];
+        return { p, w: Math.sin(j * Math.PI / 10) * breadth + 0.53 };
+      });
+      s.stroke(nail.map(o => ({ p: o.p, w: o.w + 1.3 })), 0x211716);
+      s.stroke(nail, (u, e) => e > 0.51 ? RUST[2] : u > 0.63 ? BONE[0] : RUST[1]);
+    }
+  } }),
+  // 両側の鋏が内向きに走り、先端だけが交差して離れる。
+  pincers: D({ n: 5, fps: 25, turn: 16, reach: r => r + 3, up: 12, ahead: 7, air(s, f, r) {
+    const gap = [0.19, 0.08, -0.07, -0.04, 0.04][f], base = [0.12, 0.11, 0.1, 0.08, 0.066][f];
+    for (const side of [-1, 1]) {
+      const marks = Array.from({ length: 9 }, (_, i) => {
+        const u = i / 8, bend = Math.sin(u * Math.PI);
+        const x = (0.16 + u * 0.76 + bend * 0.068 - Math.max(0, f - 2) * 0.048) * r;
+        const y = side * (base * (1 - u) + gap * u + bend * (0.21 - f * 0.015)) * r;
+        return { p: [x, y, 3.6 + 1.1 * bend + side * 0.65] as P3, w: (0.45 + bend * 1.84) * (1 - 0.12 * f) };
+      });
+      const tip = marks[8].p;
+      marks.push({ p: [tip[0] - 0.6, tip[1] - side * 1.55, tip[2]], w: 0.45 });
+      s.stroke(marks.map(o => ({ p: o.p, w: o.w + 1.36 })), 0x16141c);
+      s.stroke(marks, (u, edge) => BONE[u > 0.69 ? 0 : edge < 0.46 ? 1 : 2]);
+    }
+  } }),
   lash: D({ n: 5, fps: 17, turn: 32, reach: (r) => r + 6, up: 34, ahead: 8, air(s, f, r) { // しなる枝の束。先の小枝が土を引っ掻く
     const a0 = -1 + at4(f, [0.3, 1, 1.6, 1.9, 2]); for (let k = 0; k < 3; k++) { if (f > 3 && k) continue; const pts = Array.from({ length: 10 }, (_, i) => { const u = i / 9, a = a0 - u * u * (0.9 - f * 0.14) + k * 0.12; return { p: [Math.cos(a) * r * u, Math.sin(a) * r * u, 20 * (1 - u) + k * 4 + 3] as P3, w: 5.4 * (1 - u) + 1 }; }); s.stroke(pts.map((o) => ({ p: o.p, w: o.w + 2 })), 0x140e08); s.stroke(pts, (_u, e) => e > 0.62 ? 0x1c1612 : e > 0.3 ? 0x3a2e24 : 0x5c4a38); }
     for (let i = 0; i < 6; i++) { const a = a0 - 0.5 - i * 0.1; s.puff([Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9, 2], 4.4 - f * 0.6, EARTH, 0.8 - f * 0.15, i); } } }),

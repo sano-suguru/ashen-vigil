@@ -365,6 +365,10 @@ export class Cues {
         continue;
       }
       if (e.k === 'chain' && e.text === 'firstkeeper') { this.play('links', ['chains_step', 0.92, 0.25], now, o); continue; }
+      if (e.k === 'foeswing' && e.text === 'beetle') {
+        this.play('pincers', ['pincers', 0.52, 0.094], now, o);
+        continue;
+      }
       if (e.k === 'dirt' && e.text === 'kite') {
         this.play('setdown', ['grit', 0.52, 0.14], now, o);
         continue;
