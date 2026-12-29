@@ -192,12 +192,12 @@ test('渡し賃を受け取った後のよろめきから立ち直ると、舳�
   const {g,f}=begin('ferryman','coins');
   g.hero.ghost=20;
   g.hero.x=f.x-38;
-  f.cds.coins=9;
+  f.delays.set('coins', 9);
   for (let i=0;i<290 && !(f.cds.board>0);i++) run(g,1);
   expect(f.cds.board).toBeGreaterThan(0);
   stagger(g,f);
   run(g,171);
-  expect(f.cds.ferry).toBeGreaterThan(0);
+  expect(f.delays.get('ferry')).toBeGreaterThan(0);
   expect(f.cds.board).toBeUndefined();
   expect(g.tells.some(t=>t.foe===f.id && t.shape==='line' && !t.tow && t.stay)).toBe(true);
   const x=f.x;

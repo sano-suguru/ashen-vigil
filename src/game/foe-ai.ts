@@ -20,6 +20,27 @@ const NAMES = ['歯のないオスヴァルト', '三度埋めたヘルガ', '�
 
 const sight = (f: Foe) => f.boss ? 230 : GIANTS[f.kind] ? 274 : 215;
 
+// 攻撃に使う技は一体あたり数種類。使ったものだけを記録し、同じ技の欄を再利用する。
+// 待ちが明けた後も、主の「初めの一度」の判定に使う。打撃で動きが止まっている間は進めない。
+export class MoveDelays {
+  readonly used: { id: string; left: number }[] = [];
+
+  get(id: string): number | undefined {
+    const a = this.used;
+    for (let i = 0; i < a.length; i++) if (a[i].id === id) return a[i].left;
+  }
+
+  set(id: string, left: number): void {
+    for (const q of this.used) if (q.id === id) { q.left = left; return; }
+    this.used.push({ id, left });
+  }
+
+  tick(dt: number): void {
+    const a = this.used;
+    for (let i = 0; i < a.length; i++) if (a[i].left > 0) a[i].left -= dt;
+  }
+}
+
 export function makeFoe(g: Game, kind: string, x: number, y: number, level: number, o: { rank?: number; boss?: string; traits?: string[]; horde?: boolean; rng?: Rng; spread?: boolean; caller?: Foe } = {}): Foe {
   const rng = o.rng ?? g.rng;
   const def = FOES[kind], rank = o.boss ? 3 : (o.rank ?? 0), hard = HARDNESS[g.hard];
@@ -33,7 +54,7 @@ export function makeFoe(g: Game, kind: string, x: number, y: number, level: numb
   const f: Foe = {
     id: g.nextId(), kind, x, y, vx: 0, vy: 0, r: def.r * big, heading: rng.range(-3.14, 3.14), hp: max, max, level, rank, traits, phase: 0, pace: 1,
     state: 'sleep', pose: 'idle', poseT: 0, poseDur: 1, poseHit: 1, script: null, wait: 0, stateT: 0,
-    poise: 0, poiseMax: def.poise * [1, 1.7, 2.6, 1][rank], stop: 0, hitT: 0, hitDir: 0, deadT: 0, cds: {}, think: rng.range(0, 0.3), tx: x, ty: y, moving: false, walk: rng.range(0, 1),
+    poise: 0, poiseMax: def.poise * [1, 1.7, 2.6, 1][rank], stop: 0, hitT: 0, hitDir: 0, deadT: 0, delays: new MoveDelays(), cds: {}, think: rng.range(0, 0.3), tx: x, ty: y, moving: false, walk: rng.range(0, 1),
     speed: def.speed * rng.range(0.92, 1.08) * (traits.includes('swift') ? 1.35 : 1), burn: 0, burnT: 0, bleed: 0, bleedT: 0, rot: 0, rotT: 0, oil: 0, slow: 0, root: 0, mark: 0, guard: 0,
     pack: 0, homeX: x, homeY: y, k: 0, z: def.ai === 'fly' && kind === 'crow' ? 26 : 0, hidden: false, dmgK: foeDmg(level) * [1, 1.2, 1.4, 0.8][rank], moveDir: 0, scale: (def.scale ?? 1) * big, tint: rng.int(0, 5), immune: 0, leash: 700, away: 0, tgt: null,
     // 経路を引くたびに敵ごとのプロパティを増減させると、周囲の敵を探す処理まで重くなる。
@@ -138,7 +159,7 @@ function peelAway(g: Game, f: Foe, t: { x:number; y:number }, a:number): number 
   return a;
 }
 
-const usable = (g: Game, f: Foe, m: Move, d: number): boolean => d >= m.min - 4 && d <= m.max * (FOES[f.kind].rooted ? 1 : f.scale) && !(f.cds[m.id] > 0) && (!m.when || m.when(g, f));
+const usable = (g: Game, f: Foe, m: Move, d: number): boolean => d >= m.min - 4 && d <= m.max * (FOES[f.kind].rooted ? 1 : f.scale) && (f.delays.get(m.id) ?? 0) <= 0 && (!m.when || m.when(g, f));
 
 function choose(g: Game, f: Foe, d: number): Move | null {
   const job = f.hunt && g.errands.get(f.hunt)?.rule;
@@ -146,7 +167,7 @@ function choose(g: Game, f: Foe, d: number): Move | null {
   const list = FOES[f.kind].moves.filter((m) => usable(g, f, m, d));
   if (!list.length) return null;
   // 死に際の形は、初めの一度を必ず見せる。
-  if (f.boss && f.cds.last === undefined) { const m = list.find((q) => q.id === 'last'); if (m) return m; }
+  if (f.boss && f.delays.get('last') === undefined) { const m = list.find((q) => q.id === 'last'); if (m) return m; }
   let sum = 0;
   for (const m of list) sum += m.w ?? 1;
   let r = g.rng.next() * sum;
@@ -171,6 +192,7 @@ export function updateFoes(g: Game, dt: number): void {
     dots(g, f, dt);
     if ((f.state as string) === 'dead') continue;
     if (f.state !== 'act') f.poseT += dt;
+    f.delays.tick(dt);
     const clocks=f.cds;
     for (const k in clocks) {
       const t=clocks[k];
@@ -283,7 +305,7 @@ export function updateFoes(g: Game, dt: number): void {
     if (sees && free && !(f.cds.any > 0)) {
       const m = choose(g, f, gap);
       if (m) {
-        f.cds[m.id] = m.cd * g.rng.range(0.85, 1.2); f.state = 'act'; f.script = m.run(g, f); f.wait = 0; f.heading = Math.atan2(dy, dx);
+        f.delays.set(m.id, m.cd * g.rng.range(0.85, 1.2)); f.state = 'act'; f.script = m.run(g, f); f.wait = 0; f.heading = Math.atan2(dy, dx);
         g.relics.prayers.attack(g, f);
         if (t === h && f.rank < 3) { if (far) ranged++; else melee++; }
         continue;

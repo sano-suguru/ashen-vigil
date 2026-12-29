@@ -64,7 +64,7 @@ export const CUTS: Record<string, Cut> = {
       knight(s, 14, { base: 'great', rank: 2 }); s.skills('leap', 'sweep', 'wave'); s.zoom(0.108);
       s.place(post.x - Math.cos(a) * 60, post.y - Math.sin(a) * 60, a + Math.PI); boss.state = 'chase'; s.run(0.1); // 主の名乗りは、映る前に済ませる
       boss.x = post.x - Math.cos(a) * 250; boss.y = post.y - Math.sin(a) * 250; boss.poseDur = 0; boss.hp = boss.max * 0.62;
-      for (const m of ['bash', 'gate', 'horn', 'fury', 'cross']) boss.cds[m] = 12; boss.cds.any = 2.05; boss.cds.ram = 0; s.full();
+      for (const m of ['bash', 'gate', 'horn', 'fury', 'cross']) boss.delays.set(m, 12); boss.cds.any = 2.05; boss.delays.set('ram', 0); s.full();
     },
     play(s) {
       const f = s.g.foes[0], tell = s.g.tells.find((q) => !q.safe); s.aimAt(f); if (!f || f.state === 'dead') return;

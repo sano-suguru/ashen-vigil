@@ -179,7 +179,15 @@ test('深い夜へ進むと主と仕掛けは戻り、身につけた物と本�
 test('主の間から一歩出ただけでは主は癒えず、離れ続けると元へ戻る', () => {
   const g = at('gallows'), i = g.zone.packs.findIndex((p) => p.boss); if (!g.foes.some((f) => f.boss)) g.spawnPack(i);
   const f = g.foes.find((q) => q.boss)!; g.foes = [f]; f.state = 'chase'; g.boss = f; f.hp = f.max * 0.4;
-  const q = Array.from({ length: 64 }, (_, k) => ({ x: f.homeX + Math.cos(k / 10) * 640, y: f.homeY + Math.sin(k / 10) * 640 })).find((o) => g.zone.passes(o.x, o.y, 5))!, out = (n: number): void => { for (let k = 0; k < n; k++) { f.cds = Object.fromEntries(Object.keys(f.cds).map((c) => [c, 9])); g.hero.x = q.x; g.hero.y = q.y; g.hero.hp = g.stats.hp; g.update(act({}, g)); } };
+  const q = Array.from({ length: 64 }, (_, k) => ({ x: f.homeX + Math.cos(k / 10) * 640, y: f.homeY + Math.sin(k / 10) * 640 })).find((o) => g.zone.passes(o.x, o.y, 5))!;
+  const out = (n: number): void => {
+    for (let k = 0; k < n; k++) {
+      f.cds = Object.fromEntries(Object.keys(f.cds).map((c) => [c, 9]));
+      for (const m of f.delays.used) m.left = 9;
+      g.hero.x = q.x; g.hero.y = q.y; g.hero.hp = g.stats.hp;
+      g.update(act({}, g));
+    }
+  };
   out(120); expect(f.hp).toBeLessThan(f.max * 0.5); out(240); expect(f.hp).toBe(f.max);
 });
 

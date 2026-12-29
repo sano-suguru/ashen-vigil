@@ -250,6 +250,8 @@ export interface Foe {
   /** 壁への激突はぶつかった時に解決する。施設の太矢は射手の番号を持ち、装備では強くならない。 */
   wallHit?: { dmg: number; pin: boolean; kit?: AttackKit; station?: string };
   thrown?: Hit['toss'];
+  /** 技ごとの再使用待ち。装備・施設などから受けた効果と同名でも干渉しない。 */
+  delays: import('./foe-ai').MoveDelays;
   cds: Record<string, number>;
   think: number;
   /** 前に追う相手を決めた所。壁際で進めずにいるかを測る。 */

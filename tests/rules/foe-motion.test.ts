@@ -177,7 +177,7 @@ test('水上や壁を抜ける技も、閉ざされた門を越えない。予�
     const when=FOES[kind].moves.find(m=>m.id===id)!.when;
     // 仕掛けが切り替わる直前の予兆を追う。門に沿って回り込んだ後の二撃目は待たせる。
     expect(g.tells.some(t=>t.foe===f.id)).toBe(true);
-    f.cds[id]=5; f.cds.wail=5;
+    f.delays.set(id, 5); f.delays.set('wail', 5);
     z.nav[k]=SOLID;
     expect(z.flies(f.x,f.y,h.x,h.y)).toBe(true);
     expect(when?.(g,f)??true).toBe(true);

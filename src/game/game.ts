@@ -1123,6 +1123,7 @@ export class Game {
   bossReset(f: Foe): void {
     this.stopScript(f);
     f.x = f.homeX; f.y = f.homeY; f.hp = this.bossFull(f); f.phase = 0;
+    f.delays.used.length = 0;
     f.cds = f.cds.arrived === undefined ? {} : { arrived: 0 };
     f.bleed = f.bleedT = f.rot = f.rotT = f.burn = f.burnT = 0;
     f.oil = f.root = f.slow = f.mark = f.guard = f.away = f.out = f.vx = f.vy = 0;

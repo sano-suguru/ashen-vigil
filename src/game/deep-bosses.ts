@@ -16,7 +16,7 @@ import { holds, fell, kindle, douse, layWick } from './holds';
 import { strew, onSafe } from './forms/steps';
 
 // 渡し綱を最後まで引いた直後は、竿や乗客の手が出る前に舟を出せる。
-const moored = (_g: Game, f: Foe): boolean => !(f.cds.board > 0) || f.cds.ferry > 0;
+const moored = (_g: Game, f: Foe): boolean => !(f.cds.board > 0) || (f.delays.get('ferry') ?? 0) > 0;
 
 /** 部屋じゅうの技の中心。大群を率いて来た時は部屋がないので、主人公のいる所にする。 */
 const heart = (g: Game, f: Foe): { x: number; y: number } => (f.horde ? { x: g.hero.x, y: g.hero.y } : { x: f.homeX, y: f.homeY });
