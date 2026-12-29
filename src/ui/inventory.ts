@@ -3,11 +3,12 @@ import { discoveries } from '../game/leads';
 import type { Game } from '../game/game';
 import { FAMILY_NAMES } from '../game/types';
 import { TAINTS } from '../game/taints';
-import { familyOf, materialsOf, patternName, slotFor, SLOTS, workedPlain } from '../game/gear';
+import { alternatives, familyOf, materialsOf, patternName, slotFor, SLOTS, workedPlain } from '../game/gear';
+import { temperCost, tempered } from '../game/craft';
 import { WEAPONS } from '../game/weapons';
 import { VIRTUES } from '../game/properties';
 import { el, btn } from './dom';
-import { itemIcon, itemCard, itemLabel } from './describe';
+import { costRow, itemIcon, itemCard, itemLabel } from './describe';
 
 // 三つの細工を持つ品も、袋の幅に合わせて名前の切れ目で折り返す。
 export function details(it: Item): string | HTMLElement {
@@ -80,36 +81,61 @@ export function checkScrap(g: Game, box: HTMLElement, items: Item[], unmark: (it
   draw();
 }
 
-/** 同じ形の二品を着替えず比べる。装備中の別の品を比較の数値に混ぜない。 */
-export function compareCopies(g: Game, box: HTMLElement, sample: Item, copies: Item[],
+/** 同型か、同じ細工を揃えた品を着替えず比べる。数値は選んだ二品の差。 */
+export function compareCopies(g: Game, box: HTMLElement, sample: Item, stock: Item[],
                               choose: (it: Item) => void, locked: (it: Item) => void): void {
   const bag = new Set(g.items);
   const wearing = (it: Item) => !bag.has(it);
   const left = el('div', 'mid'), list = el('div', 'goods list scroll');
   const reference = el('div', 'cards scroll current'), choice = el('div', 'cards scroll');
-  const heading = el('h3', '', patternName(sample) + '　' + copies.length + '点');
   box.append(left, reference, choice);
-
-  copies.sort((a,b) => Number(wearing(b)) - Number(wearing(a)) || b.id - a.id);
-  let base = sample, selected = copies.find(it => it !== base)!, shown: Item | undefined;
+  stock.sort((a, b) => Number(wearing(b)) - Number(wearing(a)) || b.id - a.id);
+  let base = sample, selected = sample, shown: Item | undefined;
+  let same = false, preview = false;
   function render(keep = false): void {
-    const all = copies.filter(it => it !== base), size = 24, page = Math.floor(all.indexOf(selected) / size);
+    // 並べた相手を新しい基準にすると、同じ細工の頁では型が、同型の頁では細工が変わりうる。
+    const { patterns, gifts, count } = alternatives(base, stock);
+    if (patterns.length < 2) same = true;
+    const identical = patterns.length === count && gifts.length === count;
+    if (gifts.length < 2 || identical) same = false;
+    const copies = same ? gifts : patterns;
+    const heading = el('h3', '', patternName(base));
+    const tabs = el('div', 'sort');
+    const tab = (name: string, n: number, eq: boolean) => {
+      if (n > 1) tabs.append(btn(name + ' ' + n + '点', () => { same = eq; render(true); },
+        same === eq ? 'chip sel' : 'chip'));
+    };
+    tab(base.unique ? '同名' : '同型', patterns.length, false);
+    if (!identical) tab('同じ細工', gifts.length, true);
+    const all = copies.filter(it => it !== base);
+    if (!all.includes(selected)) selected = all[0];
+    const size = 24, page = Math.floor(all.indexOf(selected) / size);
     const focus = (q: Item) => { selected = q; render(); };
     const flip = () => { [selected, base] = [base, selected]; render(); };
     const top = list.scrollTop, refTop = reference.scrollTop, viewTop = choice.scrollTop;
     list.replaceChildren(...all.slice(page * size, (page + 1) * size).map(q =>
       btn([itemIcon(q), el('span', 'nm', el('span', 'rank' + q.rank,
         wearing(q) ? '装備中　' : q.lock ? '保護　' : '', 'Lv.' + q.level),
+        same ? el('span', 'small', patternName(q)) : null,
         el('span', 'small engraved', details(q)),
         q.taint ? el('span', 'small taint', TAINTS[q.taint].name) : null)],
         () => focus(q), q === selected ? 'sel' : '')));
-    left.replaceChildren(heading, list);
+    left.replaceChildren(heading, tabs, list);
     const pages = bagPages(page, Math.ceil(all.length / size), n => focus(all[n * size]));
     if (pages) left.append(pages);
+    const compareAtLevel = preview || base.level < g.level || selected.level < g.level;
+    if (compareAtLevel) left.append(btn(preview ? '現在の性能に戻す' : `鍛えた場合を比べる　Lv.${g.level}`, () => {
+      preview = !preview; shown = undefined; render();
+    }, preview ? 'chip sel' : 'chip gold'));
+    const result = (it: Item) => preview ? tempered(it, g.level) : it;
+    const cost = (it: Item) => preview ? [el('div', 'small up',
+      it.level < g.level ? '鍛えた場合　' : '現在の性能',
+      it.level < g.level ? costRow(temperCost(g, it), g.store) : null)] : [];
+    const a = result(base), b = result(selected);
     const position = (it: Item) => wearing(it) ? '装備中' : '袋の品';
     reference.replaceChildren(
       el('div', 'acts', el('span', 'compared', '基準　' + position(base))),
-      itemCard(base, null, g, true));
+      ...cost(base), itemCard(a, null, g, true));
     const actions = el('div', 'acts', btn('基準にする', flip));
     if (bag.has(selected)) {
       actions.append(btn('袋で選ぶ', () => choose(selected), 'main'),
@@ -118,7 +144,7 @@ export function compareCopies(g: Game, box: HTMLElement, sample: Item, copies: I
           locked(selected); render(true);
         }, 'chip'));
     } else actions.append(el('span', 'compared', position(selected)));
-    choice.replaceChildren(actions, itemCard(selected, base, g, true));
+    choice.replaceChildren(actions, ...cost(selected), itemCard(b, a, g, true));
     list.scrollTop = top;
     list.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
     reference.scrollTop = shown === base ? refTop : 0;

@@ -125,6 +125,16 @@ export const samePattern = (a: Item, b: Item): boolean => a.unique || b.unique
   ? a.unique === b.unique
   : a.base === b.base && gradeOf(a) === gradeOf(b);
 
+// 細工の並び順・数値・鍛えた回数を問わず、同じ取り合わせを残したまま着替えられる品。
+// 同じ部位に限る。武器は系統をまたぐと使える技が変わる。固有品の専用の働きも外せない。
+export function alternatives(sample: Item, stock: readonly Item[]) {
+  const patterns = stock.filter(it => samePattern(sample, it));
+  const gifts = !sample.virtues.length ? [] : stock.filter(it => it.kind === sample.kind && it.unique === sample.unique &&
+    (it.kind !== 'weapon' || familyOf(it) === familyOf(sample)) &&
+    it.virtues.length === sample.virtues.length && it.virtues.every(id => sample.virtues.includes(id)));
+  return { patterns, gifts, count: new Set([...patterns, ...gifts]).size };
+}
+
 export function itemOwner(it: Item): string {
   if (it.unique) return '';
   if (it.virtues.length) return VIRTUES[it.virtues[0]].owner;

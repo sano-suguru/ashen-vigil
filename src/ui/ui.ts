@@ -4,7 +4,7 @@ import { ORIGINS } from '../game/origins';
 import type { Ask, Game } from '../game/game';
 import type { BuildKind, Fx, Item, SlotName, StatKey, Structure } from '../game/types';
 import { FAMILY_NAMES, MAT_NAMES } from '../game/types';
-import { AFFIXES, affixName, affixText, BASES, basicType, familyOf, inspected, matchingGear, plain, selectable, shownValue, itemName, patternName, samePattern, suitable, slotFor, SLOTS } from '../game/gear';
+import { AFFIXES, affixName, affixText, alternatives, BASES, basicType, familyOf, inspected, matchingGear, plain, selectable, shownValue, itemName, patternName, samePattern, suitable, slotFor, SLOTS } from '../game/gear';
 import { HANDS } from '../game/handling';
 import { quiver } from '../game/javelins';
 import { SKILLS } from '../game/skills';
@@ -471,17 +471,18 @@ export class Ui {
     this.panel?.querySelector('.goods .sel')?.scrollIntoView({ block: 'nearest' });
   }
   private copies(g: Game, sample: Item): HTMLButtonElement | null {
-    const copies = g.items.filter(it => samePattern(sample, it));
-    for (const it of Object.values(g.gear)) if (it && samePattern(sample, it)) copies.push(it);
-    if (copies.length < 2) return null;
-    const b = btn((sample.unique ? '同名 ' : '同型 ') + copies.length + '点', () => {
+    const stock = g.items.filter(it => it.kind === sample.kind);
+    for (const it of Object.values(g.gear)) if (it?.kind === sample.kind) stock.push(it);
+    const { count, patterns } = alternatives(sample, stock);
+    if (count < 2) return null;
+    const b = btn((sample.unique ? '同名 ' : count > patterns.length ? '似た品 ' : '同型 ') + count + '点', () => {
       this.confirmBreak = null;
       this.show('book', '装備の比較', body => {
         const box = el('div', 'page gear paired'); body.append(box);
-        compareCopies(g, box, sample, copies, it => this.compareWithWorn(it), it => this.recycle.delete(it.id));
+        compareCopies(g, box, sample, stock, it => this.compareWithWorn(it), it => this.recycle.delete(it.id));
       }, { back: 'gear' });
     }, 'chip gold');
-    b.title = patternName(sample) + 'の細工や性能を比較する';
+    b.title = patternName(sample) + (count > patterns.length ? 'と同じ型や同じ細工の品を比較する' : 'の細工や性能を比較する');
     return b;
   }
   private gearPage(g: Game, box: HTMLElement): void {

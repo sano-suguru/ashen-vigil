@@ -5,7 +5,7 @@ import { AIMS, choices, engrave, change, temper } from '../../src/game/craft';
 import { BASES, affixRange, affixText, shownDelta } from '../../src/game/gear';
 import { UNIQUES } from '../../src/game/uniques';
 import { VIRTUES } from '../../src/game/properties';
-import { baseStats, compareItems, matchingGear, plain, inspected, materialsOf, itemScore, itemTotals, makeItem, overlaps, samePattern, slotFor } from '../../src/game/gear';
+import { alternatives, baseStats, compareItems, matchingGear, plain, inspected, materialsOf, itemScore, itemTotals, makeItem, overlaps, samePattern, slotFor } from '../../src/game/gear';
 
 test('拾った指輪で示す比較相手を装備でも使い、選んだ指は勝手に替えない', () => {
   const g = arena();
@@ -27,7 +27,7 @@ test('拾った指輪で示す比較相手を装備でも使い、選んだ指�
   expect(g.items).toContain(a);
 });
 
-test('一本ずつ比べる候補は、細工の違う同じ型か、同名の固有品だけ', () => {
+test('同型の欄には、細工の違う同じ型か、同名の固有品だけを出す', () => {
   const g = arena();
   const a = makeItem(g.rng, { level: 3, base: 'bow', make: 1, rank: 0 });
   const b = makeItem(g.rng, { level: 31, base: 'bow', make: 1, rank: 2 });
@@ -228,4 +228,36 @@ test('袋で細工を重ねて絞る。持ち替えたら、残った品に当�
   expect(matchingGear([three], last.filters).filters).toEqual(['fork', 'drill']);
   expect(matchingGear([], last.filters).filters).toEqual([]);
   expect(stock.every(it => !it.seen)).toBe(true);
+});
+
+test('同じ細工を比べる時は等級・装備の型・並び順を問わず、系統や固有の働きが違う物は混ぜない', () => {
+  const g = arena();
+  const a = makeItem(g.rng, { level: 4, base: 'bow', make: 0, rank: 2 });
+  a.virtues = ['bank', 'fan'];
+  const b = { ...a, level: 32, make: 3, virtues: ['fan', 'bank'] };
+  const c = { ...a, virtues: ['fan'] };
+  const d = { ...a, base: 'rite' };
+  const e = { ...a, make: 1, virtues: ['bank', 'fan', 'drill'] };
+  const u = { ...makeItem(g.rng, { level: 4, unique: 'murder' }), virtues: ['fan'] };
+  const v = { ...u, level: 22 };
+  const w = { ...u, virtues: ['bank'] };
+  const x = { ...makeItem(g.rng, { level: 4, unique: 'starfall' }), virtues: ['fan'] };
+  const y = { ...a };
+  const stock = [a, b, c, d, e, u, v, w, x, y];
+  expect(alternatives(a, stock)).toEqual({ patterns: [a, c, y], gifts: [a, b, y], count: 4 });
+  expect(alternatives(b, stock).gifts).toEqual([a, b, y]);
+  expect(alternatives(c, stock).gifts).toEqual([c]);
+  expect(alternatives(u, stock)).toEqual({ patterns: [u, v, w], gifts: [u, v], count: 3 });
+  expect(a.virtues).toEqual(['bank', 'fan']);
+});
+
+test('同じ細工の指輪は別の型も含めるが、細工が空の品はまとめない', () => {
+  const g = arena();
+  const a = makeItem(g.rng, { level: 5, base: 'ring', kind: 'ring', rank: 1, make: 0 });
+  a.virtues = ['bite'];
+  const b = { ...a, level: 18, make: 1 };
+  const c = { ...b, virtues: [] }, d = { ...a, virtues: [] };
+  const stock = [a, b, c, d];
+  expect(alternatives(a, stock)).toEqual({ patterns: [a, d], gifts: [a, b], count: 3 });
+  expect(alternatives(c, stock)).toEqual({ patterns: [b, c], gifts: [], count: 2 });
 });

@@ -57,7 +57,7 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game, copies = false): 
     out.append(el('div', 'facts', el('span', '', '通常攻撃　' + WOUND_NAMES[type]),
       type === native ? null : el('span', 'small', WOUND_NAMES[native] + 'の補正も有効'), g ? matchup(g, type) : null));
   }
-  if (b.fam && !u && !copies) {
+  if (b.fam && !u) {
     const hint = handling(b.fam, it).hint;
     const replaces = b.fam === 'bow' && (it.virtues.includes('plunge') || it.virtues.includes('stake'));
     out.append(el('div', 'method', replaces
