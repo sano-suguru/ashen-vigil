@@ -5,7 +5,24 @@ import { mechOf } from '../../src/game/mechanisms';
 import { spot } from '../../src/game/paths/wayside';
 import { circle } from '../../src/game/combat';
 import { spotShown, useSpot } from '../../src/game/spots';
-import { run } from '../helpers/game';
+import { rollMats } from '../../src/game/death';
+import { arena, foe, run } from '../helpers/game';
+
+test('殻を持つ虫を含め、どの敵を瓦礫で潰しても素材を抽選できる', () => {
+  const g = arena();
+  for (const kind of Object.keys(FOES)) {
+    const f = foe(g, kind, 24);
+    const count = g.drops.length;
+    rollMats(g, f, 3);
+    const pile = g.drops.slice(count);
+    expect(pile, kind).toHaveLength(3);
+    for (const d of pile) {
+      expect(d.mat, kind).toBeTruthy();
+      expect(d.n, kind).toBeGreaterThan(0);
+      if (kind === 'beetle') expect(['iron', 'stone']).toContain(d.mat);
+    }
+  }
+});
 
 function at(id: string, seed = 42) { const g = new Game({ seed }); g.enter('home'); g.enter(id); return g; }
 function back(g: Game) { const id = g.zone.id; g.enter('home'); g.enter(id); }

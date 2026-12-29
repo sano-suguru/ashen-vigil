@@ -1,7 +1,7 @@
 // 倒れた敵の後始末：経験と落とし物、骸、強敵の亡骸。
 import type { Game } from './game';
 import type { Foe, Mat } from './types';
-import { FOES } from './foes';
+import { FOES, type FoeDef } from './foes';
 import { foeXp } from './scale';
 import { GIANTS } from './giants';
 import { compatible, virtuesFor, VIRTUES } from './properties';
@@ -59,9 +59,15 @@ export function foeDied(g: Game, f: Foe): void {
   g.onFoeDead(f);
 }
 
+// 打撃音を追加したときにも、その敵を倒せば何が残るか必ず決める。殻に混じるのは食い残した鉄片と石。
+const SCRAPS: Record<FoeDef['sound'], readonly [Mat, ...Mat[]]> = {
+  flesh: ['dust', 'wood'], bone: ['dust', 'stone'], armor: ['iron', 'iron', 'stone'], ghost: ['dust'],
+  wood: ['wood', 'wood', 'dust'], metal: ['iron', 'stone'], shell: ['iron', 'stone'],
+};
+
 export function rollMats(g: Game, f: Foe, n: number): void {
-  const table: Record<string, Mat[]> = { flesh: ['dust', 'wood'], bone: ['dust', 'stone'], armor: ['iron', 'iron', 'stone'], ghost: ['dust'], wood: ['wood', 'wood', 'dust'], metal: ['iron', 'stone'] };
-  for (let i = 0; i < n; i++) g.dropMat(f.x, f.y, g.rng.pick(table[FOES[f.kind].sound]), Math.round(g.rng.range(2, 4) * (1 + f.level * 0.05)));
+  const pool = SCRAPS[FOES[f.kind].sound];
+  for (let i = 0; i < n; i++) g.dropMat(f.x, f.y, g.rng.pick(pool), Math.round(g.rng.range(2, 4) * (1 + f.level * 0.05)));
 }
 
 export function loot(g: Game, f: Foe): void {
