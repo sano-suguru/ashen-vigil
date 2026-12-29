@@ -83,6 +83,12 @@ export const FLAIL_TIME = 8 / 24;
 export function strikeFrame(f: Foe, n: number): number {
   if (n <= 1) return 0;
   const dt = f.poseT - f.poseHit;
+  if (f.kind === 'worm') {
+    if (f.pose === 'dig') return Math.min(3, Math.floor(f.poseT * 4 / 0.35));
+    // 予兆は地中で終わる。姿を見せた瞬間に突き上げて、その後ゆっくり歯を抜く。
+    if (f.pose === 'attack') return dt < 0.1 ? 0 : dt < 0.21 ? 1 : dt < 0.32 ? 2 : dt < 0.44 ? 3 :
+      dt < 0.64 ? 4 : dt < 0.85 ? 5 : dt < 1.09 ? 6 : dt < 1.32 ? 7 : 8;
+  }
   if (f.kind === 'kite') {
     if (f.pose === 'heave') return dt < 0 ? Math.min(2, Math.floor(3 * f.poseT / f.poseHit)) :
       dt < 0.11 ? 3 : dt < 0.29 ? 4 : dt < 0.49 ? 5 : 6;

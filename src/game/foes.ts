@@ -219,7 +219,32 @@ export const FOES: Record<string, FoeDef> = {
   ] },
   eel: mudEel(),
   worm: { name: '墓蟲', hp: 60, dmg: 16, speed: 90, r: 9, poise: 30, weak: { cut: 0.3, fire: 0.2 }, near: 0, ai: 'melee', sound: 'flesh', xp: 1.5, moves: [
-    { id: 'burrow', min: 0, max: 400, cd: 1.6, *run(g, f) { pose(f, 'down', 0.4); yield 0.35; f.hidden = true; for (let t = 0; t < 1.6; t += 1 / 30) { const q = g.targetOf(f), a = Math.atan2(q.y - f.y, q.x - f.x), d = hypot(q.x - f.x, q.y - f.y); if (d < 14) break; const nx = f.x + Math.cos(a) * 4.6, ny = f.y + Math.sin(a) * 4.6; if (g.zone.free(nx, ny)) { f.x = nx; f.y = ny; } if (Math.round(t * 30) % 4 === 0) g.fx({ k: 'dirt', x: f.x, y: f.y }); yield 1 / 30; } g.tell(f, circle(f.x, f.y, 34), 0.6); yield 0.6; f.hidden = false; pose(f, 'attack', 0.5, 0.1); foeStrike(g, f, circle(f.x, f.y, 34), dmgOf(f), 'pierce', { push: 200, heavy: true }); g.fx({ k: 'thud', x: f.x, y: f.y, r: 34 }); yield 1.5; } },
+    { id: 'burrow', min: 0, max: 400, cd: 1.6, *run(g, f) {
+      face(g, f);
+      pose(f, 'dig', 0.35);
+      yield 0.35;
+      f.hidden = true;
+      f.vx = f.vy = 0;
+      for (let i = 0; i < 48; i++) {
+        const q = g.targetOf(f), dx = q.x - f.x, dy = q.y - f.y, d = hypot(dx, dy);
+        if (d < 14) break;
+        // 土を掘り返した所で体が出られるようにする。石積みの下に半身を残さない。
+        const nx = f.x + dx * 4.6 / d, ny = f.y + dy * 4.6 / d;
+        if (g.zone.fits(nx, ny, f.r)) { f.x = nx; f.y = ny; }
+        if (i % 4 === 0) g.fx({ k: 'dirt', x: f.x, y: f.y });
+        yield 1 / 30;
+      }
+      face(g, f);
+      const hole = circle(f.x, f.y, 34);
+      g.tell(f, hole, 0.6);
+      yield 0.6;
+      // 掘った後は追わない。泥を抜く穴も、突き上げも、同じ位置に残す。
+      f.x = hole.x; f.y = hole.y; f.hidden = false;
+      pose(f, 'attack', 1.5, 0);
+      foeStrike(g, f, hole, dmgOf(f), 'pierce', { push: 200, heavy: true });
+      g.fx({ k: 'thud', text: 'worm', x: f.x, y: f.y, r: hole.r });
+      yield 1.5;
+    } },
   ] },
   tree: { name: '枝絡み', hp: 88, dmg: 14, speed: 0, r: 9, poise: 999, weak: WOOD, near: 0, ai: 'rooted', rooted: true, sound: 'wood', xp: 1.6, moves: [
     { id: 'lash', min: 0, max: 76, cd: 1.5, run: (g, f) => blow(g, f, { wind: 0.6, rec: 0.5, reach: 84, w: 1.6, type: 'cut', push: 140, omen: 'root' /* 根付いて向きが変わらず、枝の構えだけでは薙ぐ側が読めない */ }) },

@@ -185,3 +185,22 @@ it('体勢が崩れる時の音と絵を合わせる。小動物を鎧の破片�
   }
   for (const kind of ['rat', 'leech', 'hand']) expect(size[kind] * 2).toBeLessThan(size.deadknight);
 });
+
+it('墓蟲の突き上げは中央を土煙で埋めず、土と肋骨の音が重なる', () => {
+  const g = arena(), fx = new Effects(), e = { k: 'thud', x: 0, y: 0, r: 34, text: 'worm' };
+  fx.on(e, g);
+  expect(hear()([e], 1)).toEqual(['heave', 'skeleton_rattle']);
+  const { s, id, r } = fx.plays.at(-1)!;
+  expect(id).toBe('slam:worm');
+  for (let j = 0; j < 16; j++) for (let q = 0; q < s.seeds!; q++) for (let i = 0; i < s.n; i++) {
+    const sheet = new Sheet(j * Math.PI / 8, s.reach(r), s.up);
+    s.air!(sheet, i, r, q);
+    // 足元から高さ5～14の位置に出る頭の前を、飛んだ土と肋骨が半分以上塞がない。
+    let covered = 0;
+    for (let y = -14; y < -4; y++) for (let x = -4; x <= 4; x++)
+      if (sheet.px[(sheet.oy + y) * sheet.w + sheet.ox + x]) covered++;
+    expect(covered).toBeLessThan(45);
+    s.ground!(sheet, i, r, q);
+    expect(sheet.px.some(Boolean)).toBe(true);
+  }
+});

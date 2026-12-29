@@ -293,6 +293,11 @@ export class Cues {
       if (e.k === 'clot' && e.text === 'martyr') { this.play('clot', ['blood_clot', 0.61, 0.4], now, o); continue; }
       if (e.k === 'ray' && e.text === 'martyr') { this.play('returnBlade', ['blood_edge', 0.68, 0.14], now, o); continue; }
       if (e.k === 'heal' && e.text === 'leech') { this.play('leech', ['pulse_draw', 0.44, 0.6], now, o); continue; }
+      if (e.k === 'thud' && e.text === 'worm') {
+        this.play('upturn', ['heave', 0.48, 0.19], now, o);
+        this.play('burrow', ['skeleton_rattle', 0.38, 0.19], now, o);
+        continue;
+      }
       if (e.k === 'thud' && e.text === 'giant') { this.play('heel', ['heave', 0.36, 0.38], now, o); continue; }
       if (e.art === 'backShield') { this.play('rim', ['shield_drive', 0.53, 0.15], now, o); continue; }
       if (e.art === 'backEdge') { this.play('edge', ['swing', 0.43, 0.15], now, o); continue; }

@@ -680,6 +680,29 @@ Object.assign(STRIKES, {
     const a0 = -1 + at4(f, [0.3, 1, 1.6, 1.9, 2]); for (let k = 0; k < 3; k++) { if (f > 3 && k) continue; const pts = Array.from({ length: 10 }, (_, i) => { const u = i / 9, a = a0 - u * u * (0.9 - f * 0.14) + k * 0.12; return { p: [Math.cos(a) * r * u, Math.sin(a) * r * u, 20 * (1 - u) + k * 4 + 3] as P3, w: 5.4 * (1 - u) + 1 }; }); s.stroke(pts.map((o) => ({ p: o.p, w: o.w + 2 })), 0x140e08); s.stroke(pts, (_u, e) => e > 0.62 ? 0x1c1612 : e > 0.3 ? 0x3a2e24 : 0x5c4a38); }
     for (let i = 0; i < 6; i++) { const a = a0 - 0.5 - i * 0.1; s.puff([Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9, 2], 4.4 - f * 0.6, EARTH, 0.8 - f * 0.15, i); } } }),
   foechop: D({ n: 6, fps: 17, turn: 32, reach: (r) => r + 8, up: 56, ahead: 12, ground(s, _f, r) { s.stroke([{ p: [8, 0, 0], w: 4 }, { p: [r * 0.5, 2, 0], w: 11 }, { p: [r * 0.85, -2, 0], w: 6 }, { p: [r, 0, 0], w: 1 }], (_t, e) => (e > 0.76 ? EARTH[1] : e > 0.52 ? EARTH[3] : 0x0d0a07)); }, air(s, f, r) { if (f < 2) s.stroke(Array.from({ length: 12 }, (_, i) => { const a = 1.9 - (i / 11) * 1.9; return { p: [Math.cos(a) * r * 0.92, 0, 4 + Math.sin(a) * 48] as P3, w: (i / 11) * (13 - f * 6) + 0.6 }; }), (_t, e) => (e > 0.7 ? DULL[3] : e > 0.36 ? DULL[2] : DULL[0])); for (let i = 0; i < 6; i++) { const x = r * (0.25 + i * 0.13); s.stroke([{ p: [x, (i % 2 ? 7 : -7), 0], w: 6 }, { p: [x + 3, (i % 2 ? 11 : -11), (7 + 6 * rand(i, 3)) * at4(f, [0.8, 1.2, 1, 0.7, 0.4, 0.15])], w: 1.4 }], (t, e) => (e > 0.75 ? EARTH[4] : t > 0.6 ? EARTH[0] : EARTH[2])); } if (f < 5) for (let i = 0; i < 6; i++) s.puff([r * (0.2 + i * 0.15), (rand(i, 2) - 0.5) * 26, 3 + f * 2], 7 + f, EARTH, 0.85 - f * 0.17, i); } }),
+  // 土を割る予兆の続き。中央を空けて、突き出した頭骨の両脇から短い肋骨が跳ねる。
+  'slam:worm': D({ n: 7, fps: 21, turn: 1, reach: r => r + 6, up: 18, seeds: 3,
+    ground(s, f, r, q) {
+      turned(s, r * 0.62, q);
+      cracks(s, r * (f === 0 ? 0.83 : 1), 1, 6, q);
+    },
+    air(s, f, r, q) {
+      rocks(s, 7, r * 0.59, r * 1.05, 10, (f + 1) / 7, q, EARTH, 2.6);
+      const h = [7, 11, 8, 5, 2, 0, 0][f];
+      if (!h) return;
+      for (let j = 0; j < 7; j++) {
+        const a = (j + 0.2 * rand(j, q)) * Math.PI * 2 / 7, c = Math.cos(a), t = Math.sin(a);
+        const d = r * (0.67 + rand(j, q, 1) * 0.16);
+        const rib = [
+          { p: [c * d, t * d, 0] as P3, w: 2.5 },
+          { p: [c * (d + 3), t * (d + 3), h * 0.5] as P3, w: 1.8 },
+          { p: [c * (d + 1), t * (d + 1), h] as P3, w: 0.7 },
+        ];
+        s.stroke(rib.map(o => ({ p: o.p, w: o.w + 1.7 })), 0x1a120e);
+        s.stroke(rib, u => BONE[u < 0.5 ? 2 : 0]);
+      }
+    },
+  }),
   slam: D({ n: 7, fps: 16, turn: 1, reach: (r) => r * 1.25, up: 44, seeds: 3, ground(s, f, r, q) { if (f > 3) { turned(s, r * 0.5, q + 2); return; } cracks(s, r, at4(f, [0.7, 1]), 8, q + 21, { wide: 3.4 }); pit(s, r * 0.36, q + 2); }, air(s, f, r, q) { rocks(s, 9, r * 0.2, r, 20, 0.1 + f * 0.14, q + 4, STONE, 3); if (f < 6) dust(s, 11, r * (0.45 + f * 0.11), 8 + r * 0.04 + f, 0.95 - f * 0.16, q); } }),
   ring: D({ ...STRIKES.toll }),
   chain: chainArt(false), 'chain:firstkeeper': chainArt(true),

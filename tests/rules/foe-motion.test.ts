@@ -314,3 +314,38 @@ test('離陸した石落としには地割れが届かない。空中で崩せ�
     expect(under()).not.toContain(f);
   }
 });
+
+test('墓蟲は壁の手前に穴を開け、出た瞬間にそこを打ち、地上で歯を抜く', () => {
+  const { g, f } = wind('worm', 'burrow', 170);
+  const z = g.zone, h = g.hero;
+  z.nav[z.cellOf(h.x + 84, h.y)] = SOLID;
+  const dug = new Set<number>(), rose = new Set<number>();
+  let hole = 0, hit = false;
+  for (let t = 0; t < 258 && f.state === 'act'; t++) {
+    if (f.hidden) {
+      const tell = g.tells.find(a => a.foe === f.id);
+      if (tell) {
+        if (hole === 0) { hole = tell.x; h.y += 120; }
+        expect(tell.x).toBe(hole);
+      }
+    } else if (f.pose === 'dig') {
+      dug.add(strikeFrame(f, 4));
+    } else {
+      expect(f.pose).toBe('attack');
+      rose.add(strikeFrame(f, 9));
+      const thud = g.takeFx().find(e => e.k === 'thud');
+      if (thud) {
+        expect(strikeFrame(f, 9)).toBe(0);
+        expect(thud.x).toBe(hole);
+        expect(thud.y).toBe(h.y - 120);
+        expect(z.fits(f.x, f.y, f.r)).toBe(true);
+        hit = true;
+      }
+    }
+    run(g, 1);
+  }
+  expect(hit).toBe(true);
+  expect(hole - h.x).toBeGreaterThan(84 + f.r);
+  expect(dug.size).toBe(4);
+  expect(rose.size).toBe(9);
+});
