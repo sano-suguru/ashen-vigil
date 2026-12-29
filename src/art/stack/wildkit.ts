@@ -21,8 +21,9 @@ export const limb = (side: number, lower = false) => lower
 export type Pose = BossPose;
 export const beat = (p: Pose, f: number) => p === 'walk' || p === 'run' ? (f * Math.PI / 2) : 0;
 export const action = (p: Pose, f: number) => p === 'idle' || p === 'walk' || p === 'down' || p === 'stagger' || p === 'run' ? 0 : [0.24, 1, -0.86, -0.38][f];
-export const animal = (r: number, half: number, height: number, attacks: Pose[], make: BossArt['make'], collapse = 1): BossArt => ({
-  r, half, height, mats: WILD_MATS, make, n: { walk: 4, stagger: 2, down: collapse, ...Object.fromEntries(attacks.map((k) => [k, 4])) },
+export type Motion = Pose | [Pose, number];
+export const animal = (r: number, half: number, height: number, attacks: Motion[], make: BossArt['make'], collapse = 1): BossArt => ({
+  r, half, height, mats: WILD_MATS, make, n: { walk: 4, stagger: 2, down: collapse, ...Object.fromEntries(attacks.map((k) => typeof k === 'string' ? [k, 4] : k)) },
 });
 export const mottled = (a: Dye, b: Dye, rough = 0.26) => (x: number, y: number, z: number) => hsh(x, y, z) < rough ? b : a;
 export function taper(m: Model, part: Part, a: V3, b: V3, r: number, tip: number, c: Dye) {

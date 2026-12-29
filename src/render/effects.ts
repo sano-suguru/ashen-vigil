@@ -155,7 +155,7 @@ export class Effects {
       return;
     }
     if (e.k === 'splash') { this.play('water', x, y, a, r); return; }
-    if (e.k === 'sickle' || e.k === 'towline' || e.k === 'censer' || e.k === 'pipes' || e.k === 'fallstone') {
+    if (e.k === 'sickle' || e.k === 'towline' || e.k === 'censer' || e.k === 'pipes') {
       this.play(e.k, x, y, a, r); return;
     }
     if (e.k === 'vow') { this.play('candles', x, y, 0, r); return; }

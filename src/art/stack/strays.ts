@@ -1,7 +1,7 @@
 // 生前の仕事の道具を残したまま、列を離れた死者。
 import { add, hsh, type Model, type V3 } from './kit';
 import { Body, rig, stride, reel, type Rig, type BossArt } from './boss/body';
-import { animal, action, beat, B, H, E, R, L, links, buckle, mottled, taper, Dye as C, type Pose } from './wildkit';
+import { animal, action, beat, B, H, E, R, L, links, buckle, mottled, taper, Dye as C, type Motion, type Pose } from './wildkit';
 
 function stand(p: Pose, f: number, o: Partial<Rig>): Rig {
   if (p === 'stagger') return reel(f);
@@ -28,7 +28,7 @@ function skull(b: Body, p: Pose, jaw: C) {
 function arms(b: Body, coat: C, guard: C, hand = C.Marrow) {
   for (const d of [-1, 1] as const) b.arm(d, { up: 1.85, fore: 1.64, mat: coat, low: guard, hand, out: 1.46 });
 }
-function upright(half: number, height: number, attacks: Pose[], make: BossArt['make']): BossArt {
+function upright(half: number, height: number, attacks: Motion[], make: BossArt['make']): BossArt {
   return { ...animal(1.13, half, height, attacks, make), laid: 20 };
 }
 
@@ -55,14 +55,17 @@ export const STRAYS: Record<string, BossArt> = {
       m.cap(R, prev, end, 1.34 - 0.12 * i, i < 4 ? C.Steel : C.Edge, true); prev = end;
     }
   }),
-  pavise: upright(24, 39, ['attack', 'kneel'], (m, p, f) => {
+  pavise: upright(24, 39, [['attack', 5], 'kneel'], (m, p, f) => {
     const reload = p === 'kneel', aim = p === 'attack', s = Math.sin(beat(p, f));
     const pull = reload ? [0,0.39,0.74,1][f] : 0;
     const g = stand(p, f, {
-      drop: reload ? 6.8-2.5*pull : aim ? 1.1 : 0.42, lean: reload ? 0.45-0.3*pull : aim ? 0.17 : 0.07, kneel: reload,
-      handR: [-5, reload ? 6.2 : aim ? 5.4 : 4.2, reload ? 12+4*pull : aim ? 25 - (f === 2 ? 2 : 0) : 18 + s],
+      drop: reload ? 6.8 - 2.5 * pull : aim ? [2.3, 1.5, 1.1, 1.6, 3.1][f] : 0.42,
+      lean: reload ? 0.45 - 0.3 * pull : aim ? [0.05, 0.12, 0.23, -0.08, 0.03][f] : 0.07, kneel: reload,
+      handR: aim ? [[-7.2, -6, -5, -6, -7][f], [2.6, 4.1, 5.4, 2.1, 4.5][f], [18, 22, 25, 24, 20][f]]
+        : [-5, reload ? 6.2 : 4.2, reload ? 12 + 4 * pull : 18 + s],
       handL: reload ? [-2+1.8*Math.cos(f*2), 8-pull*2, 11+5*pull+2*Math.sin(2*f)] : [3,6.5,17.5],
-      twist: reload ? Math.sin(f*2)*0.18:0, nod: reload ? 0.52-0.36*pull : -0.1,
+      twist: reload ? Math.sin(f * 2) * 0.18 : aim ? [-0.36, -0.16, 0.04, -0.21, -0.35][f] : 0,
+      nod: reload ? 0.52 - 0.36 * pull : aim ? [0.24, 0.12, 0.04, -0.24, 0.16][f] : -0.1,
     });
     const b = worker(m, g, C.Iron, C.Leather, C.Grey, 6.54, 10);
     arms(b, C.Steel, C.Iron, C.Leather); skull(b, p, C.Iron);
@@ -77,7 +80,7 @@ export const STRAYS: Record<string, BossArt> = {
       return u < 1.13 || Math.abs(h - 14) < 1.16 ? C.Wax : u > 4 ? C.Leather : C.Blood;
     });
     buckle(m, L, [x, y + 1.2, z + 14], 2);
-    const axis = g.handR, end = add(axis, [0, reload ? 6+2*pull:9.2, reload ? -8.6+pull*7.7:aim ? 0.46 : 6.4]);
+    const axis = g.handR, end = add(axis, [0, reload ? 6 + 2 * pull : 9.2, reload ? -8.6 + pull * 7.7 : aim ? [8.8, 4.5, 0.46, 3.1, -3.7][f] : 6.4]);
     if (reload) {
       const hub=add(axis,[2,0,0]);
       m.cap(R,axis,hub,1.68,C.Iron);
@@ -87,8 +90,13 @@ export const STRAYS: Record<string, BossArt> = {
     for (const side of [-1, 1]) {
       const edge = add(end, [side * 6.8, -2.45, -0.55]);
       m.cap(R, end, edge, 0.94, C.Iron);
-      const hook:V3=reload ? [axis[0],end[1]+(axis[1]-end[1])*pull,end[2]+(axis[2]-end[2])*pull] : aim && f < 2 ? axis : end;
+      const hook:V3=reload ? [axis[0],end[1]+(axis[1]-end[1])*pull,end[2]+(axis[2]-end[2])*pull] : aim && f < 3 ? axis : end;
       m.cap(R, edge, hook, 0.48, C.Wax, true);
+    }
+    if (aim && f < 3) {
+      const point = add(end, [0, 3, 1.6 + (end[2] - axis[2]) * 0.28]);
+      m.cap(R, add(axis, [0, 0, 1.6]), point, 0.65, C.Wax, true);
+      taper(m, R, point, add(point, [0, 2.4, 0.5]), 1.56, 0.23, C.Edge);
     }
   }),
   coal: upright(25, 43, ['heave', 'bash'], (m, p, f) => {
@@ -132,12 +140,16 @@ export const STRAYS: Record<string, BossArt> = {
     links(m, L, line, hook, sling ? 0 : 1);
     taper(m, L, hook, add(hook, [-3.4, 1, 2.88]), 1.62, 0.42, C.Edge);
   }),
-  penitent: upright(27, 43, ['kneel', 'chain'], (m, p, f) => {
-    const low = p === 'kneel', q = action(p, f);
+  penitent: upright(27, 43, [['kneel', 7], 'chain'], (m, p, f) => {
+    const low = p === 'kneel', q = low ? 0 : action(p, f);
+    // 石板を開く前に鎖を掌に巻き、胸金を繰り返し地に押し当てる。
+    const hold = low ? [14, 19, 12, 6, 7.4, 11, 13][f] : 0;
     const g = stand(p, f, {
-      lean: low ? 0.5 : 0.12, kneel: low, drop: low ? 6.8 : 0.46, nod: low ? 0.41 : 0.04,
-      handR: low ? [-2.3, 9, 11] : [-6.6, 4.4 - 6 * q, 16 + 9 * q],
-      handL: low ? [1.7, 9, 11] : [4.5, 4.4, 19],
+      lean: low ? [0.14, 0.11, 0.35, 0.62, 0.59, 0.46, 0.29][f] : 0.12,
+      kneel: low && f > 0, drop: low ? [3, 5.1, 6, 7.3, 6.9, 6.6, 6.2][f] : 0.46,
+      nod: low ? [0.11, -0.08, 0.19, 0.62, 0.48, 0.28, 0.07][f] : 0.04,
+      handR: low ? [f === 0 ? -5.7 : -2.3, 9, hold] : [-6.6, 4.4 - 6 * q, 16 + 9 * q],
+      handL: low ? [1.7, 9, hold] : [4.5, 4.4, 19],
     });
     const b = worker(m, g, C.Pilgrim, C.Gilt, C.Iron, 6.8, low ? 5.8 : 4.5);
     arms(b, C.Pilgrim, C.Iron, C.Steel);
@@ -148,20 +160,24 @@ export const STRAYS: Record<string, BossArt> = {
     });
     if (p !== 'down') b.eyes(1.36, 4.17, 28.25, C.Wick);
     for (const side of [-1, 1]) {
-      const a = b.T([side * 3.6, -4.9, 17]), top = add(a, [side * (low && f > 0 ? 9 : 1.2), -2, 12]);
+      const a = b.T([side * 3.6, -4.9, 17]), top = add(a, [side * (low ? [1.2, 2.9, 6, 12.8, 11, 9.9, 8.7][f] : 1.2), -2, low ? [12, 12, 11, 7.1, 8.7, 9.4, 10.7][f] : 12]);
       for (let i = -2; i <= 2; i++) {
         m.cap(E, add(a, [i, 0, -1.8]), add(top, [i, 0, 0]), 1.16, Math.abs(i) === 2 ? C.Gilt : C.Marrow);
       }
-      if (low) m.cap(E, add(a, [0, -1, 0]), add(top, [0, -1, 0]), 0.71, C.Wick);
+      if (low && f >= 3) m.cap(E, add(a, [0, -1, 0]), add(top, [0, -1, 0]), 0.71, C.Wick);
     }
-    const end = add(g.handR, [p === 'chain' ? -2 + 6 * q : -2.3, p === 'chain' && f === 2 ? 14 : 1.6, p === 'chain' && f === 1 ? 8 : -8]);
+    const end: V3 = low ? [[-11, -7, -5, -7, -9, -8, -6][f], [6, 9, 12, 14, 12, 9, 9][f], Math.max(2.7, hold - 8)] : add(g.handR, [p === 'chain' ? -2 + 6 * q : -2.3, p === 'chain' && f === 2 ? 14 : 1.6, p === 'chain' && f === 1 ? 8 : -8]);
     links(m, R, g.handR, end, low ? 2 : 1.6, C.Gilt);
     m.ell(R, end, 2.33, 2.66, 2.84, C.Iron);
     m.disk(R, end, [0, 0, 1], 2.87, 1.3, () => C.Gilt);
-    if (low) buckle(m, L, [0, 9.43, 11], 3.13);
+    if (low) buckle(m, L, [0, 9.83, hold - 1.6], 3.13);
   }),
-  organ: animal(1.12, 23, 49, ['call'], (m, p, f) => {
-    const s = Math.sin(beat(p, f)), dead = p === 'down', sounding = p === 'call', c = dead ? 1 : p === 'stagger' ? 7 : 12 + s;
+  organ: animal(1.12, 23, 49, [['call', 10]], (m, p, f) => {
+    const s = Math.sin(beat(p, f)), dead = p === 'down', sounding = p === 'call', c = dead ? 1 : p === 'stagger' ? (f ? 6.4 : 10) : 12 + s;
+    // 一列につき吸気と排気。体の右（立体の X 負側）から鳴らす時は 2→3 から始める。
+    const actionPipe = sounding && f >= 2 && f <= 7;
+    const bank = actionPipe ? Math.floor(f / 2) - 2 : 0;
+    const stroke = actionPipe && f % 2 === 1;
     // 二組の脚で運ぶ。音を溜めると腹の蛇腹が開く。
     for (const d of [-1, 1]) for (const side of [-1, 1]) {
       const x = side * 6.6, q = d * side * s, y = d * 3.4;
@@ -169,18 +185,24 @@ export const STRAYS: Record<string, BossArt> = {
       m.cap(B, hip, knee, 1.96, C.Pilgrim); m.cap(B, knee, foot, 1.36, C.Bone);
       m.ell(B, foot, 1.81, 2.22, 1.42, C.Iron);
     }
-    const h = c + (dead ? 3.4 : sounding ? 10 + 3 * action(p, f) : 7.62);
+    const h = c + (dead ? 3.4 : p === 'stagger' ? (f ? 4.2 : 8) : sounding ? [8.7, 11.3, 13, 7.7, 11.6, 5.3, 13, 7.7, 4.3, 6.2][f] : 7.62);
     m.box(B, -9.8, -4.8, c, 9.8, 4.8, h, (_x, _y, z) => Math.floor(z - c) % 2 ? C.Leather : C.Blood);
     for (const z of [c, h]) m.box(E, -10.4, -5.3, z - 1, 10.4, 5.3, z + 1.2, (x, y) => Math.abs(x) > 9 || y > 4 ? C.Gilt : C.Oak);
     for (let i = -4; i <= 4; i++) {
-      const x = i * 2.12, y = (i % 2) * 1.62, tip: V3 = dead ? [x * 1.51, 12 + y, 1.83] : [x * 1.28, y + 1.7, h + 20 - Math.abs(i) * 2.5 + 1.6 * (i % 2)];
+      const x = i * 2.12, y = (i % 2) * 1.62, vent = actionPipe && Math.round(i / 3) === bank;
+      const tip: V3 = dead ? [x * 1.51, 12 + y, 1.83] : [
+        x * 1.28 + (p === 'stagger' ? (f ? 4 : -3) : vent ? bank * 3 : 0),
+        y + (vent ? stroke ? 9.7 : 4.1 : p === 'stagger' ? (f ? 8 : -3) : 1.7),
+        h + 20 - Math.abs(i) * 2.5 + 1.6 * (i % 2) + (vent ? stroke ? 1 : 3 : 0),
+      ];
       m.cap(E, [x, y, h], tip, 1.57, i % 2 ? C.Steel : C.Gilt);
-      m.disk(E, tip, [0, 0.33, 1], 2.21, 1.3, (_x, _y, _z, r) => r > 0.61 ? C.Wax : sounding && f > 0 && (i + 5) % 3 === f % 3 ? C.Wick : C.Pit);
-      if (i % 2) m.cap(L, [x, 4.36, h], [x, 7.62, h - 1], 0.98, C.Wax);
+      m.disk(E, tip, [0, 0.33, 1], 2.21, 1.3, (_x, _y, _z, r) => r > 0.61 ? C.Wax : vent ? stroke ? C.Coal : C.Wick : C.Pit);
+      if (vent) m.cap(E, [x, y + 1, h + 2], add(tip, [0, 1.35, -0.9]), 0.67, stroke ? C.Wax : C.Wick, true);
+      if (i % 2) m.cap(L, [x, 4.36, h], [x, 7.62, h - (vent && stroke ? 4.5 : 1)], 0.98, C.Wax);
     }
     if (!dead) {
       m.ell(H, [0, 5.13, c + 3.78], 3.26, 3.28, 4.73, C.Wax);
-      m.ell(H, [0, 8.05, c + 2.78], 1.25, 0.87, sounding ? 2.61 : 0.82, C.Pit);
+      m.ell(H, [0, 8.05, c + 2.78], 1.25, 0.87, sounding ? stroke ? 3.4 : 1.55 : 0.82, C.Pit);
       for (const k of [-1, 1]) m.feature([k * 1.32, 7.94, c + 5.45], [0, 1, 0.21], C.Eye);
     }
   }),

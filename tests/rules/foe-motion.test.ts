@@ -6,6 +6,7 @@ import { GRIPS, gripFrame, type Swing } from '../../src/art/stack/censer';
 import { censerAt, weightAt } from '../../src/render/censer';
 import { BOSS_ART, type BossPose } from '../../src/art/stack/boss';
 import { crownHeight } from '../../src/render/badges';
+import { strikeFrame } from '../../src/render/look';
 import { shadeFigure } from '../../src/art/stack/kit';
 import { UNDEAD, undeadFrames } from '../../src/art/figures';
 import { arena, foe, run } from '../helpers/game';
@@ -204,4 +205,57 @@ test('囚人を押しても香炉の錘は予告した線に残り、二振り�
       expect(weightAt('heave', 0)).toEqual(weightAt('trail', -0.72));
     }
   }
+});
+
+test('石落としの投石は爪を離れる前だけ阻止できる。飛んだ後は鳥を止めても落ちる', () => {
+  for (const released of [false, true]) for (const slow of [false, true]) {
+    const { g, f } = wind('kite', 'scree', 106);
+    f.z = 24;
+    if (slow) f.slow = 2;
+    const mark = g.tells[0], hp = g.hero.hp;
+    run(g, released ? (slow ? 41 : 31) : 24);
+    const n = BOSS_ART.kite.n.heave!;
+    expect(strikeFrame(f, n) >= 3).toBe(released);
+    g.stopScript(f); f.state = 'stagger'; f.stateT = 2;
+    expect(g.tells.includes(mark)).toBe(released);
+    expect(g.lobs).toHaveLength(+released);
+    if (released) {
+      const l = g.lobs[0];
+      expect(l.x0).toBeCloseTo(f.x - 6);
+      expect(l.z0).toBeCloseTo(29);
+      expect(l.x1).toBe(mark.x);
+      expect(l.y1).toBe(mark.y);
+      expect(l.dur - l.t).toBeCloseTo(mark.dur - mark.t);
+    }
+    f.y += 80;
+    run(g, 21);
+    expect(g.hero.hp).toBe(hp);
+    run(g, 11);
+    expect(g.hero.hp < hp).toBe(released);
+    expect(g.takeFx().filter(e => e.k === 'rock')).toHaveLength(+released);
+    expect(g.lobs).toHaveLength(0);
+    expect(g.tells).not.toContain(mark);
+  }
+});
+
+test('葬列のオルガンは鳴る列と同じ側から順に管を持ち上げる', () => {
+  const orders = new Set<string>();
+  for (const extra of [false, true]) {
+    const g = arena();
+    if (extra) g.nextId();
+    const f = foe(g, 'organ', 128);
+    f.tgt = g.hero; f.state = 'act'; f.wait = 0;
+    f.script = FOES.organ.moves[0].run(g, f);
+    run(g, 1);
+    const opening = g.tells.map(t => Math.sign(t.y - f.y));
+    orders.add(opening.join());
+    for (const [i, side] of opening.entries()) {
+      f.poseT = f.poseHit + i * 0.4 - 0.16;
+      const draw = strikeFrame(f, BOSS_ART.organ.n.call!);
+      expect(draw).toBe(4 + 2 * side);
+      f.poseT += 0.16;
+      expect(strikeFrame(f, BOSS_ART.organ.n.call!)).toBe(draw + 1);
+    }
+  }
+  expect(orders).toEqual(new Set(['-1,0,1', '1,0,-1']));
 });

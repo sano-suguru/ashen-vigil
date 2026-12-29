@@ -310,11 +310,6 @@ export const STRIKES: Record<string, Strike> = {
         })), BONE[Math.min(3, f)]);
       }
     } }),
-  fallstone: D({ n: 7, fps: 15, turn: 1, reach: () => 16, up: 96,
-    air(s, f) {
-      const z = 88 - 2.17 * f * f;
-      for (let i = 0; i < 5; i++) s.put([Math.cos(i) * 2, Math.sin(i) * 2, z + i], STONE[4 - i], 0, 6, 6);
-    } }),
   // ── 剣と盾
   lunge: D({ n: 6, fps: 29, turn: 32, reach: r => r+26, up: 38, ahead: 13,
     air(s,f,r) {

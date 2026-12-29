@@ -87,30 +87,45 @@ export const VERMIN: Record<string, BossArt> = {
       m.ell(H, [0, 2.1, z + 3.5], 1.4, 0.96, 1.5, C.Pit);
     }
   }),
-  kite: animal(1.15, 26, 29, ['heave', 'crouch'], (m, p, f) => {
-    const dead = p === 'down', folded = dead || p === 'crouch' || p === 'stagger';
-    const c = folded ? 0 : p === 'heave' ? [0.23, 1, -0.3, -0.58][f] : Math.cos(beat(p, f));
-    const z = dead ? 2 : folded ? 7 : 11 + 1.2 * c;
+  kite: animal(1.15, 26, 30, [['heave', 7], ['crouch', 7]], (m, p, f) => {
+    const dead = p === 'down', land = p === 'crouch', cast = p === 'heave', hurt = p === 'stagger';
+    // 着地で羽を畳み、嘴で礫を寄せ、爪に移す。石を蹴り出したら風を受けて減速する。
+    const fold = dead ? 1 : hurt ? (f ? 1 : 0.6) : land ? [0.21, 0.76, 1, 1, 0.95, 0.65, 0.19][f] : 0;
+    const c = land ? [-0.3, 0, 0, 0, 0.12, 0.42, 0.95][f] : hurt || dead ? 0 :
+      cast ? [-0.36, 0.36, 0.97, -0.33, -0.76, 0.12, 0.82][f] : Math.cos(beat(p, f));
+    const z = dead ? 2 : hurt ? (f ? 4.5 : 8) : land ? [7.8, 5.9, 6.8, 5.7, 7.5, 9.3, 11][f] : 11.5 + 1.2 * c;
+    const y = land ? [10, 10, 9.6, 7, 5, 3, 3][f] : cast ? [2, 1.5, 5.6, 8.6, 6, 2.4, 2][f] : 3;
+    const stone = land || p === 'walk' || cast && f < 3;
+    const grasp = land ? f >= 4 : stone;
+    const sole = Math.max(1, z - 7);
     m.ell(B, [0, 0, z], 4.5, 6.7, 4.5, mottled(C.Mange, C.Sap));
     for (let i = -2; i <= 2; i++) taper(m, B, [i, -3, z], [i * 2.34, -13.5 + i * i, z + 2], 1.9, 0.65, C.Iron);
     for (const d of [-1, 1]) {
       const q = limb(d), base: V3 = [d * 3, 2.5, z + 1];
-      const elbow: V3 = folded ? [d * 5, 1, z] : [d * 10, 4, z + c * 4];
-      const tip: V3 = folded ? [d * 6, -6, z] : [d * (21 - Math.abs(c) * 3), 2, z + c * 11];
+      const elbow: V3 = [d * (10 - 5 * fold), 4 - 3 * fold, z + c * 4];
+      const tip: V3 = [d * (21 - Math.abs(c) * 3 - 15 * fold), 2 - 8 * fold, z + c * 10];
       for (let i = 0; i < 9; i++) {
         const t = i / 8, root = t < 0.5 ? lerp3(base, elbow, t * 2) : lerp3(elbow, tip, (t - 0.5) * 2);
         const length = 7.9 + Math.sin(i * 0.72);
-        taper(m, q, root, add(root, [d * t * (folded ? 1 : 4), -length, -1.1]), 2, 0.46, i % 2 ? C.Iron : C.Char);
+        taper(m, q, root, add(root, [d * t * (4 - 3 * fold), -length, -1.1]), 2, 0.46, i % 2 ? C.Iron : C.Char);
       }
       m.cap(q, base, elbow, 1.91, C.Marrow); m.cap(q, elbow, tip, 1.1, C.Bone);
-      m.cap(limb(d, true), [d * 2, 1, z], [d * 3, 3, Math.max(1, z - 7)], 0.92, C.Ochre, true);
+      const leg = limb(d, true), heel: V3 = [d * (grasp ? 3.6 : 4.5), land && !grasp ? 3 : y, sole + (grasp ? 1.4 : 0.21)];
+      m.cap(leg, [d * 2, 1, z], heel, 0.94, C.Ochre, true);
+      for (const toe of [-1, 1]) {
+        const claw = add(heel, [d * (grasp ? -0.6 : 0.5), 2.18 * toe, grasp ? -1.76 : -0.36]);
+        m.cap(leg, heel, claw, 0.71, C.Ochre, true);
+        m.cap(leg, claw, add(claw, [-1.2 * d, 0, grasp ? -1.1 : 0]), 0.53, C.Bone, true);
+      }
     }
-    if (!dead && (p === 'walk' || p === 'heave' && f < 2 || p === 'crouch' && f > 2)) m.ell(R, [0, 3, z - 7], 4.2, 3.5, 3.1, mottled(C.Grey, C.Marrow));
-    m.ell(H, [0, 5, z + 1], 3.7, 2.5, 3.3, C.Bone);
-    m.ell(H, [0, 7.6, z + 1.6], 2.45, 3, 2.28, C.Wound);
-    m.cap(H, [0, 9, z + 1.7], [0, 12, z + 1.3], 1.3, C.Ochre);
-    m.cap(H, [0, 12, z + 1.6], [0, 12.5, z - 0.36], 0.7, C.Ochre, true);
-    if (!dead) for (const d of [-1, 1]) eye(m, d * 1.8, 8.7, z + 1.9, d);
+    if (stone) m.ell(R, [0, y, Math.max(2.7, sole)], 4.2, 3.5, 3.1, mottled(C.Grey, C.Marrow));
+    const dip = land ? [0, 0.12, 0.87, 1, 0.62, 0.2, 0][f] : hurt ? 0.57 : 0;
+    const h = z + 1 - 2 * dip, b = 12 - 3 * dip;
+    m.ell(H, [0, 5, h], 3.7, 2.5, 3.3, C.Bone);
+    m.ell(H, [0, 7.6, h + 0.6 - dip], 2.45, 3, 2.28, C.Wound);
+    m.cap(H, [0, 9, h + 0.7 - dip], [0, b, h + 0.3 - 1.3 * dip], 1.3, C.Ochre);
+    m.cap(H, [0, b, h + 0.6 - 1.3 * dip], [0, b + 0.5, h - 1.36 - 1.2 * dip], 0.7, C.Ochre, true);
+    if (!dead) for (const d of [-1, 1]) eye(m, d * 1.8, 8.7, h + 0.9 - dip, d);
   }),
   hand: animal(1.07, 15, 22, ['grab'], (m, p, f) => {
     const palm = p === 'down' ? 1.5 : p === 'grab' ? 8 + action(p, f) * 2 : p === 'stagger' ? 3 : 5;

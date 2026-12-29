@@ -1340,10 +1340,12 @@ export class Renderer {
     }
     for (const l of g.lobs) {
       const k = Math.min(1, l.t / l.dur), d = Math.hypot(l.x1 - l.x0, l.y1 - l.y0), z = 14 + Math.sin(k * Math.PI) * (18 + d * 0.22), x = l.x0 + (l.x1 - l.x0) * k, y = l.y0 + (l.y1 - l.y0) * k;
-      if (l.look === 'stone') {
-        const height = 2 + Math.sin(k * Math.PI) * (19 + d * 0.22);
-        this.blob(l.x1, l.y1, 5 + 4 * k, 0.16 + 0.22 * k);
-        this.stamp(flyCel(l.look, 'blunt', Math.atan2(l.y1-l.y0, l.x1-l.x0) + cam.angle, l.t), x, y, height);
+      if (l.look === 'stone' || l.look === 'scree') {
+        const height = l.look === 'scree' ? (l.z0 ?? 29) * (1 - k) + k * 3 + (25 + d * 0.09) * 4 * k * (1 - k)
+          : 2 + Math.sin(k * Math.PI) * (19 + d * 0.22);
+        if (l.look === 'scree') this.blob(x, y, 4.2, 0.2);
+        else this.blob(l.x1, l.y1, 5 + 4 * k, 0.16 + 0.22 * k);
+        this.stamp(flyCel('stone', 'blunt', Math.atan2(l.y1-l.y0, l.x1-l.x0) + cam.angle, l.t), x, y, height);
         continue;
       }
       if (l.look === 'plunge') {

@@ -129,7 +129,7 @@ export class Game {
   bodies: Body[] = [];
   traps: Trap[] = [];
   kegs: Keg[] = [];
-  lobs: { x0: number; y0: number; x1: number; y1: number; t: number; dur: number; look: string; done: () => void }[] = [];
+  lobs: { x0: number; y0: number; z0?: number; x1: number; y1: number; t: number; dur: number; look: string; done: () => void }[] = [];
   orbs: Orbit[] = [];
   relics = new Relics();
   hitches: Hitch[] = [];

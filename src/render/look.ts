@@ -78,8 +78,27 @@ export function heroShown(g: Game, cam: number, time: number): Sprite {
 /** 土地（terrain.ts の B_*）ごとの屍者の変わり種。 */
 const VARIANTS: (UndeadVariant | undefined)[] = [undefined, 'thorn', 'drowned', 'ashen', 'ashen'];
 /** 予兆・打つ瞬間・打ち終わりに分けて、攻撃の絵の番号を決める（n 枚）。 */
-function strikeFrame(f: Foe, n: number): number {
+export function strikeFrame(f: Foe, n: number): number {
   if (n <= 1) return 0;
+  const dt = f.poseT - f.poseHit;
+  if (f.kind === 'kite') {
+    if (f.pose === 'heave') return dt < 0 ? Math.min(2, Math.floor(3 * f.poseT / f.poseHit)) :
+      dt < 0.11 ? 3 : dt < 0.29 ? 4 : dt < 0.49 ? 5 : 6;
+    if (f.pose === 'crouch') return dt < 0 ? Math.min(3, Math.floor(4 * f.poseT / f.poseHit)) :
+      dt < 0.16 ? 4 : dt < 0.31 ? 5 : 6;
+  }
+  if (f.kind === 'penitent' && f.pose === 'kneel') {
+    if (dt < 0) return f.poseT < 0.2 ? 0 : dt < -0.2 ? 1 : 2;
+    const cycle = dt % 0.88;
+    return cycle < 0.16 ? 3 : cycle < 0.42 ? 4 : cycle < 0.6 || cycle > 0.81 ? 5 : 6;
+  }
+  if (f.kind === 'organ' && f.pose === 'call') {
+    if (dt < -0.32) return f.poseT < 0.23 ? 0 : 1;
+    if (dt >= 0.98) return dt < 1.36 ? 8 : 9;
+    // 隣の列が押し出す前に蛇腹がもう一度開く。管の並びは攻撃側の左右に合わせる。
+    const lane = dt < 0.16 ? 0 : dt < 0.56 ? 1 : 2;
+    return 2 + (f.id % 2 ? lane : 2 - lane) * 2 + +(dt + 1e-5 >= lane * 0.4);
+  }
   if (f.pose === 'beckon') {
     const t = Math.floor(f.poseT * 12);
     return t < 2 ? t : 5 - Math.abs((t-2)%6 - 3);
