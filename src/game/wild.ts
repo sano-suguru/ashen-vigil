@@ -69,14 +69,14 @@ export function wildFoes(): Record<string, FoeDef> {
           pose(f, 'grab', 0.87, 0.52);
           g.tell(f, s, 0.52, false, false, 'rope'); yield 0.52;
           const caught = foeStrike(g, f, s, 7, 'cut', { push: -355, slow: 0.45 });
-          g.fx({ k: 'towline', x: f.x, y: f.y, a: d, r: 69 });
+          g.fx({ k: 'towline', x: s.x, y: s.y, a: d, r: s.r });
           yield 0.14;
           if (caught) {
             const sweep = arc(f.x, f.y, d, 40, 2.7);
             pose(f, 'sweep', 0.92, 0.42);
             g.tell(f, sweep, 0.42, false, false, null); yield 0.42;
             foeStrike(g, f, sweep, 13, 'cut', { push: 82 });
-            g.fx({ k: 'foeswing', x: f.x, y: f.y, a: d, r: 40, n: 2.7, type: 'cut' });
+            g.fx({ k: 'foeswing', x: sweep.x, y: sweep.y, a: d, r: 40, n: 2.7, type: 'cut' });
           }
           retreat(g, f, d + Math.PI, 210); yield 0.53;
         } },
@@ -96,7 +96,7 @@ export function wildFoes(): Record<string, FoeDef> {
           }
           const d = face(g, f);
           pose(f, 'attack', 2.65, 1.02);
-          g.tell(f, line(f.x, f.y, d, 330, 5), 1.02, false, false, 'track');
+          g.held(f, line(f.x, f.y, d, 330, 5), 1.02, 'track');
           f.guard = 0.8;
           yield 1.02;
           f.guard = 0;
@@ -217,7 +217,7 @@ export function wildFoes(): Record<string, FoeDef> {
           const d = face(g, f);
           pose(f, 'heave', 1.75, 0.92);
           const end = g.targetOf(f), s = line(f.x, f.y, d, Math.max(70, hypot(end.x - f.x, end.y - f.y) + 16), 12);
-          g.tell(f, s, 0.92, false, false, 'ember'); yield 0.92;
+          g.held(f, s, 0.92, 'ember'); yield 0.92;
           for (let u = 18; u < s.r; u += 26) {
             const x = f.x + Math.cos(d) * u, y = f.y + Math.sin(d) * u;
             if (g.zone.blocksShot(x, y)) break;
@@ -261,7 +261,7 @@ export function wildFoes(): Record<string, FoeDef> {
           const s = ring(f.x, f.y, 91, 51);
           g.tell(f, s, 0.75, false, false, 'holy'); yield 0.75;
           foeStrike(g, f, s, 10, 'holy', { root: 0.48 });
-          g.fx({ k: 'vow', x: f.x, y: f.y, a: d, r: 86 });
+          g.fx({ k: 'vow', x: s.x, y: s.y, a: d, r: s.r });
           yield 0.87;
         } },
       ] },

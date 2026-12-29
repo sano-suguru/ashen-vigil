@@ -47,14 +47,19 @@ export const reachOf = (g: Game, f: Foe): number => { const t = g.targetOf(f); r
 interface Blow { wind: number; rec: number; dmg?: number; type?: Wound; reach: number; w?: number; shape?: 'arc' | 'circle' | 'line'; ahead?: number; lunge?: number; push?: number; heavy?: boolean; pose?: string; slow?: number; burn?: number; rot?: number; root?: number; track?: number; walls?: number; fx?: string; /** 地に出す兆し。書けばふつうの一打でも出し、null なら大技でも出さない。 */ omen?: Omen | null }
 /** 予兆を出し、間を置いて打つ。ほとんどの敵の攻撃がこの形。 */
 export function* blow(g: Game, f: Foe, o: Blow): Script {
-  const k = f.scale, dir = face(g, f), mk = (d: number): Shape => o.shape === 'circle' ? circle(f.x + Math.cos(d) * (o.ahead ?? 0) * k, f.y + Math.sin(d) * (o.ahead ?? 0) * k, o.reach * k) : o.shape === 'line' ? line(f.x, f.y, d, o.reach * k, (o.w ?? 10) * k) : arc(f.x, f.y, d, o.reach * k, o.w ?? 1.6);
+  const k = f.scale, dir = face(g, f);
+  // 踏み込んだ先で剣が当たる。地面に出す時点から踏み込みの距離を含める。
+  const ahead = o.shape === 'circle' ? (o.ahead ?? 0) * k : (o.lunge ?? 0) * 0.03;
+  const dx = Math.cos(dir) * ahead, dy = Math.sin(dir) * ahead;
+  const shape = (): Shape => o.shape === 'circle' ? circle(f.x + dx, f.y + dy, o.reach * k)
+    : o.shape === 'line' ? line(f.x + dx, f.y + dy, dir, o.reach * k, (o.w ?? 10) * k)
+    : arc(f.x + dx, f.y + dy, dir, o.reach * k, o.w ?? 1.6);
   pose(f, o.pose ?? 'attack', o.wind + o.rec, o.wind);
   // ふつうの一打は、構えと刃の光で読ませる。地に兆しを描くのは、まわりを丸ごと打つ技と、重い一撃だけ。
-  g.tell(f, mk(dir), o.wind, false, false, o.omen !== undefined ? o.omen : o.heavy || o.shape === 'circle' ? undefined : null);
+  g.held(f, shape(), o.wind, o.omen !== undefined ? o.omen : o.heavy || o.shape === 'circle' ? undefined : null);
   yield o.wind;
   if (o.lunge) { f.vx += Math.cos(dir) * o.lunge; f.vy += Math.sin(dir) * o.lunge; }
-  const s = mk(dir);
-  if (o.lunge && o.shape !== 'circle') { s.x += Math.cos(dir) * o.lunge * 0.03; s.y += Math.sin(dir) * o.lunge * 0.03; }
+  const s = shape();
   foeStrike(g, f, s, (o.dmg ?? 1) * dmgOf(f), o.type ?? 'blunt', { push: o.push ?? 90, ...(o.heavy ? { heavy: true } : {}), ...(o.slow ? { slow: o.slow } : {}), ...(o.burn ? { burn: o.burn * dmgOf(f) } : {}), ...(o.rot ? { rot: o.rot * dmgOf(f) } : {}), ...(o.root ? { root: o.root } : {}), ...(o.walls ? { walls: o.walls } : {}) });
   g.fx({ k: o.fx ?? (o.shape === 'circle' ? 'thud' : 'foeswing'), x: s.x, y: s.y, a: dir, r: s.r, n: s.shape === 'arc' ? s.w : 0, type: o.type ?? 'blunt', text: f.kind });
   yield o.rec;
@@ -65,7 +70,7 @@ export function* bolt(g: Game, f: Foe, o: { wind: number; rec: number; dmg?: num
   const dir = face(g, f);
   pose(f, o.pose ?? 'attack', o.wind + o.rec, o.wind);
   const n = o.n ?? 1, brew = o.look === 'foearrow' ? undefined : { look: o.look, type: o.type ?? 'pierce', r: f.r * f.scale, big: !!f.boss, mouth: o.mouth }; // 矢は、引いた弓が向きを見せる
-  for (let i = 0; i < n; i++) g.tell(f, line(f.x, f.y, dir + (i - (n - 1) / 2) * (o.spread ?? 0.2), 90, 4), o.wind, false, false, null).brew = o.mouth && i !== n >> 1 ? undefined : brew;
+  for (let i = 0; i < n; i++) g.held(f, line(f.x, f.y, dir + (i - (n - 1) / 2) * (o.spread ?? 0.2), 90, 4), o.wind, null).brew = o.mouth && i !== n >> 1 ? undefined : brew;
   yield o.wind;
   for (let i = 0; i < n; i++) g.foeShot(f, dir + (i - (n - 1) / 2) * (o.spread ?? 0.2), o.speed, (o.dmg ?? 1) * dmgOf(f), o.type ?? 'pierce', o.look, { ...(o.home ? { home: o.home } : {}), ...(o.slow ? { slow: o.slow } : {}), ...(o.rot ? { rot: o.rot * dmgOf(f) } : {}), ...(o.burn ? { burn: o.burn * dmgOf(f) } : {}), r: o.r ?? 5 });
   yield o.rec;
@@ -76,7 +81,7 @@ export function* charge(g: Game, f: Foe, o: { wind: number; dist: number; speed:
   const dir = face(g, f), w = o.w ?? f.r + 5;
   pose(f, o.pose ?? 'attack', o.wind, o.wind);
   // 印は走り抜けるまで残し、もう通った分だけ縮める。走り出しで消すと、見えない道ではねられる。
-  const t = o.dist / o.speed, lane = g.tell(f, line(f.x, f.y, dir, o.dist, w), o.wind); lane.stay = t; lane.omen = o.trail === 'fire' ? 'ember' : 'track';
+  const t = o.dist / o.speed, lane = g.held(f, line(f.x, f.y, dir, o.dist, w), o.wind); lane.stay = t; lane.omen = o.trail === 'fire' ? 'ember' : 'track';
   yield o.wind;
   const seen = { hit: false };
   pose(f, 'run', t);
@@ -210,7 +215,7 @@ export const FOES: Record<string, FoeDef> = {
     { id: 'charge', min: 60, max: 190, cd: 5, run: (g, f) => charge(g, f, { wind: 0.9, dist: 200, speed: 270, pose: 'brace', rec: 1.1, heavy: true, w: 14, walls: 5 }) },
   ] },
   bell: { name: '鳴る鐘', hp: 86, dmg: 13, speed: 30, r: 10, poise: 70, weak: { blunt: 0.4, cut: -0.4, pierce: -0.4 }, near: 150, ai: 'support', sound: 'metal', xp: 2, moves: [
-    { id: 'toll', min: 0, max: 260, cd: 4, *run(g, f) { pose(f, 'attack', 1.5, 0.9); g.tell(f, circle(f.x, f.y, 96), 0.9); yield 0.9; g.fx({ k: 'bell', x: f.x, y: f.y, r: 96 }); foeStrike(g, f, circle(f.x, f.y, 96), dmgOf(f), 'blunt', { slow: 1.4, push: 60 }); if (f.hunt !== 'caller' && g.inBattle(f, 260) < 10) for (let i = 0; i < 2; i++) g.rise('zombie', f.x + g.rng.range(-70, 70), f.y + g.rng.range(-70, 70), f.level, f); yield 0.8; } },
+    { id: 'toll', min: 0, max: 260, cd: 4, *run(g, f) { pose(f, 'attack', 1.5, 0.9); g.held(f, circle(f.x, f.y, 96), 0.9); yield 0.9; g.fx({ k: 'bell', x: f.x, y: f.y, r: 96 }); foeStrike(g, f, circle(f.x, f.y, 96), dmgOf(f), 'blunt', { slow: 1.4, push: 60 }); if (f.hunt !== 'caller' && g.inBattle(f, 260) < 10) for (let i = 0; i < 2; i++) g.rise('zombie', f.x + g.rng.range(-70, 70), f.y + g.rng.range(-70, 70), f.level, f); yield 0.8; } },
   ] },
   eel: mudEel(),
   worm: { name: '墓蟲', hp: 60, dmg: 16, speed: 90, r: 9, poise: 30, weak: { cut: 0.3, fire: 0.2 }, near: 0, ai: 'melee', sound: 'flesh', xp: 1.5, moves: [

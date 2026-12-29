@@ -390,6 +390,8 @@ export interface Transit {
   tick: number; steps: number; next: number;
 }
 export interface Tell {
+  /** 構えている手ごと押せる技。相手を追わず、構えた向きは保つ。 */
+  grip?: { x: number; y: number };
   /** 波の途中で試練が途切れたら、予兆と打撃を同時に止める。 */
   active?: () => boolean;
   id: number;

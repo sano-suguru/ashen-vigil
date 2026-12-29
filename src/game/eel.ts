@@ -88,9 +88,10 @@ export function mudEel(): FoeDef {
       { id:'jaw',min:0,max:52,cd:2.9,*run(g,f){
         const a=face(g,f), at=along(f,a,31), area=circle(at.x,at.y,28);
         pose(f,'attack',1.38,0.61);
-        g.tell(f,area,0.61,false,false,'water');
+        g.held(f,area,0.61,'water');
         yield 0.61;
-        const got=foeStrike(g,f,area,dmgOf(f),'pierce',{push:-144,slow:0.62});
+        const jaw = along(f, a, 31);
+        const got=foeStrike(g,f,circle(jaw.x, jaw.y, 28),dmgOf(f),'pierce',{push:-144,slow:0.62});
         g.fx({k:'jaw',x:f.x,y:f.y,a,n:+got});
         yield 0.77;
       } },
@@ -103,7 +104,7 @@ export function mudEel(): FoeDef {
           if(!g.zone.fits(p.x,p.y,7) || !allowed(g,f,p)) break;
         }
         if(reach<20) { yield 0.12; return; }
-        const trace=g.tell(f,line(f.x,f.y,d,reach,14),0.77,false,false,'water');
+        const trace=g.held(f,line(f.x,f.y,d,reach,14),0.77,'water');
         trace.stay=reach/240;
         pose(f,'coil',0.77);
         g.fx({k:'backwash',x:f.x,y:f.y});

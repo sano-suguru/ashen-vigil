@@ -324,3 +324,34 @@ test('渡し守の舟が止められれば、その先の筋も出ない', () =>
     expect(g.tells.some(t => t.foe === f.id)).toBe(false);
   }
 });
+
+test.each([
+  ['pavise', 'crossbow', 'bolt_release'], ['penitent', 'lashes', 'foeswing'],
+  ['bell', 'toll', 'bell'], ['headsman', 'drag', 'chain'], ['lampkeeper', 'beam', 'waxray'],
+  ['deadknight', 'thrust', 'foeswing'], ['coal', 'stokefire', 'foeswing'],
+])('構えを横に押した分と踏み込みを含めて予告する　%s の %s', (kind, move, fx) => {
+  const { g, f } = begin(kind, move);
+  run(g, 3);
+  const t = g.tells[0], y = t.y, d = t.dir;
+  f.y += 56;
+  run(g, 6);
+  expect(t.y - y).toBeCloseTo(56);
+  expect(t.dir).toBe(d);
+  g.takeFx();
+  run(g, Math.round(t.dur * 60) - 6);
+  const impact = g.takeFx().find(e => e.k === fx)!;
+  expect(impact.x).toBeCloseTo(t.x);
+  expect(impact.y).toBeCloseTo(t.y);
+});
+
+test('地中の根は刈り手を押した後も最初の畝を順に突き破る', () => {
+  const { g, f } = begin('harrow', 'furrow');
+  run(g, 5);
+  const marks = g.tells.map(t => [t.x, t.y]);
+  expect(marks).toHaveLength(4);
+  f.y += 49;
+  run(g, 65);
+  f.y += 19;
+  run(g, 30);
+  expect(g.takeFx().filter(e => e.k === 'roots').map(e => [e.x, e.y])).toEqual(marks);
+});

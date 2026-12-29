@@ -43,7 +43,7 @@ export function* spokes(g: Game, f: Foe, o: { n: number; len: number; w: number;
     const ls = Array.from({ length: o.n }, (_, i) => { const d = a0 + (i / o.n) * 6.283; return line(f.x, f.y, d, o.cover ? g.postOn(f.x, f.y, d, o.len, 0)?.d ?? o.len : o.len, o.w); });
     for (const l of ls) g.tell(f, l, o.wind);
     yield o.wind;
-    for (const l of ls) { foeStrike(g, f, l, dmgOf(f) * (o.dmg ?? 1), o.type ?? 'cut', { push: 120 }); if (o.show) o.show(l); else g.fx({ k: o.fx ?? 'thrust', x: f.x, y: f.y, a: l.dir, r: l.r, type: o.type ?? 'cut', text: f.kind }); if (o.leave) for (let q = 40; q < o.len; q += 44) g.foePatch(o.leave, f.x + Math.cos(l.dir) * q, f.y + Math.sin(l.dir) * q, 20, 4, dmgOf(f) * 0.25); }
+    for (const l of ls) { foeStrike(g, f, l, dmgOf(f) * (o.dmg ?? 1), o.type ?? 'cut', { push: 120 }); if (o.show) o.show(l); else g.fx({ k: o.fx ?? 'thrust', x: l.x, y: l.y, a: l.dir, r: l.r, type: o.type ?? 'cut', text: f.kind }); if (o.leave) for (let q = 40; q < l.r; q += 44) g.foePatch(o.leave, l.x + Math.cos(l.dir) * q, l.y + Math.sin(l.dir) * q, 20, 4, dmgOf(f) * 0.25); }
     a0 += o.turn ?? Math.PI / o.n;
     yield 0.12;
   }
@@ -105,7 +105,7 @@ export function* call(g: Game, f: Foe, kinds: readonly string[], o: { r?: number
 /** 薙ぐ光。立っている物の陰には届かない。cover で物の側が変わる：何もなければ止まるだけ、break は主人公を庇った物が薙ぎ終わりに折れる（主のそばの物なら、主が下敷きになって崩れる）、mirror は近くで当て続けた光が跳ね返って物が割れ、主が崩れる。 */
 export function* sweepBeam(g: Game, f: Foe, o: { len: number; w: number; turn: number; dur: number; dmg?: number; type?: Wound; pose?: string; fx?: string; cover?: 'break' | 'mirror' }): Script {
   const d0 = face(g, f) - o.turn / 2;
-  pose(f, o.pose ?? 'attack', o.dur + 1, 0.8); g.tell(f, line(f.x, f.y, d0, o.len, o.w), 0.85).spin = o.turn; g.fx({ k: 'chargeup', x: f.x, y: f.y, n: 0.85 });
+  pose(f, o.pose ?? 'attack', o.dur + 1, 0.8); g.held(f, line(f.x, f.y, d0, o.len, o.w), 0.85).spin = o.turn; g.fx({ k: 'chargeup', x: f.x, y: f.y, n: 0.85 });
   yield 0.85;
   let last = -1, held = 0, glass: Prop | null = null, hid: { x: number; y: number } | null = null;
   for (let t = 0; t < o.dur; t += 1 / 30) {
@@ -217,7 +217,7 @@ Object.assign(FOES, {
     M('triple', 0, 90, 6, function* (g, f) { yield* blow(g, f, { wind: 0.55, rec: 0.08, reach: 84, w: 2.4, type: 'cut', lunge: 140, pose: 'trail' }); yield* blow(g, f, { wind: 0.42, rec: 0.08, reach: 84, w: 2.4, type: 'cut', lunge: 160, pose: 'trail' }); yield* blow(g, f, { wind: 0.7, rec: 0.9, shape: 'line', reach: 120, w: 17, type: 'cut', dmg: 1.4, heavy: true, pose: 'chop' }); }, { when: P(1) }),
     // 鎖は、間に立つ物があれば、そこへ巻き付く。引き倒すまで、主は体勢を崩す。
     M('drag', 90, 320, 7, function* (g, f) {
-      const d = face(g, f); pose(f, 'chain', 1.2, 0.8); g.tell(f, line(f.x, f.y, d, 300, 13), 0.8, false, false, 'chain'); yield 0.8;
+      const d = face(g, f); pose(f, 'chain', 1.2, 0.8); g.held(f, line(f.x, f.y, d, 300, 13), 0.8, 'chain'); yield 0.8;
       const h = g.hero, on = g.postOn(f.x, f.y, d, 300), len = on ? on.d : 300, s = line(f.x, f.y, d, len, 13), hit = inShape(s, h.x, h.y, h.r);
       g.fx({ k: 'chain', x: f.x, y: f.y, a: d, r: len });
       if (foeStrike(g, f, s, dmgOf(f) * 0.5, 'blunt') && hit && h.ghost <= 0) g.yank(f.x + Math.cos(d) * 46, f.y + Math.sin(d) * 46);
@@ -254,7 +254,7 @@ Object.assign(FOES, {
         const ls = Array.from({ length: n }, (_, i) => { const d = a0 + ((i + k * 0.5) / n) * 6.283, on = g.postOn(f.x, f.y, d, 240, 0); return { s: line(f.x, f.y, d, on ? on.d : 240, 11), on }; });
         for (const l of ls) g.tell(f, l.s, 0.75);
         yield 0.75;
-        for (const { s, on } of ls) { foeStrike(g, f, s, dmgOf(f), 'pierce', { push: 120 }); g.fx({ k: 'swords', x: f.x, y: f.y, a: s.dir, r: s.r, type: 'pierce' }); if (on) g.smash(circle(on.p.x, on.p.y, 6)); }
+        for (const { s, on } of ls) { foeStrike(g, f, s, dmgOf(f), 'pierce', { push: 120 }); g.fx({ k: 'swords', x: s.x, y: s.y, a: s.dir, r: s.r, type: 'pierce' }); if (on) g.smash(circle(on.p.x, on.p.y, 6)); }
         yield 0.12;
       }
       yield 0.7;

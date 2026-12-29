@@ -620,6 +620,10 @@ export class Game {
     if (this.relics.alchemy.mandibles.length) this.relics.alchemy.jaws(this, dt);
     for (const t of this.tells) {
       const owner = t.foe ? this.foeById(t.foe) : undefined;
+      if (t.grip && owner && t.t < t.dur) {
+        t.x = owner.x + t.grip.x;
+        t.y = owner.y + t.grip.y;
+      }
       t.t += dt * (owner?.pace ?? 1);
       if (t.glare === 'crown' && owner) { t.x = owner.x; t.y = owner.y; }
       if (t.glare === 'stand' && !this.zone.posts.some(p => p.x === t.x && p.y === t.y)) t.t = t.dur + 1;
@@ -1038,6 +1042,12 @@ export class Game {
    * loose は after で独立して落ちてくる物や、敵から離れた波だけ。安全地帯も攻撃と同じ時を使う。
    * ふつうの一打は omen に null を渡し、構えで読ませる。 */
   tell(f: Foe | null, s: Shape, dur: number, loose = false, safe = false, omen: Omen | null = safe ? 'safe' : OMENS[f?.kind ?? ''] ?? 'crack'): Tell { const t: Tell = { id: this.nextId(), foe: loose || !f ? 0 : f.id, shape: s.shape, x: s.x, y: s.y, dir: s.dir, r: s.r, w: s.w, t: 0, dur, ...(f ? { by: f.kind } : {}), ...(safe ? { safe } : {}), ...(omen ? { omen } : {}), ...(f?.kind === 'crow' ? { cast: 'bird' as const } : f?.kind === 'werewolf' ? { cast: 'beast' as const } : {}) }; this.tells.push(t); return t; }
+  /** 振り下ろす時の手元が起点になる攻撃だけ。設置・落石・飛び込みの着地点は動かさない。 */
+  held(f: Foe, s: Shape, dur: number, omen?: Omen | null): Tell {
+    const t = this.tell(f, s, dur, false, false, omen);
+    t.grip = { x: s.x - f.x, y: s.y - f.y };
+    return t;
+  }
   foeShot(f: Foe, dir: number, speed: number, dmg: number, type: Wound, look: string, o: { home?: number; slow?: number; rot?: number; burn?: number; r?: number } = {}): void {
     this.shots.push({ id: this.nextId(), team: 'foe', x: f.x + Math.cos(dir) * 8, y: f.y + Math.sin(dir) * 8, z: 13, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed, r: o.r ?? 5, hit: { dmg, type, ...(o.slow ? { slow: o.slow } : {}), ...(o.rot ? { rot: o.rot } : {}), ...(o.burn ? { burn: o.burn } : {}) }, t: 0, life: 420 / speed, pierce: 0, chain: 0, ret: false, back: false, look, home: o.home ?? 0, seen: new Set(), from: f.id });
     this.fx({ k: 'foeshot', x: f.x, y: f.y, a: dir, text: look });

@@ -332,7 +332,7 @@ const boughMark = (r: number, width: number, turn: number, step: number) =>
     return s;
   });
 
-const LAID = new WeakMap<Tell, Spot[]>();
+const LAID = new WeakMap<Tell, { x: number; y: number; r: number; spots: Spot[] }>();
 /** 予兆を地面に描く。only は、ふつうの攻撃にも印を出すか（設定）。 */
 export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, night: number, tells: readonly Tell[], o: { all: boolean; glow: boolean; hidden: (t: Tell) => boolean }): void {
   const W = ctx.canvas.width, H = ctx.canvas.height, k = cam.zoom;
@@ -363,7 +363,11 @@ export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, nigh
     if (t.omen === 'noose') { const p = cam.toScreen(t.x, t.y), c = nooseCel(t.r, Math.min(STAGES - 1, Math.floor(at * STAGES)), t.id % 3); if (c) put(ctx, e, c, p.x, p.y, k, sc, 1, 0); continue; }
     const who = t.fuel === 'powder' ? 'powder' : t.by ?? '', L = t.omen ? SPECIAL[`${t.omen}:${who}`] ?? LOOKS[t.omen] : HINT, p0 = cam.toScreen(t.x, t.y), R = (t.r + 20) * k;
     if (p0.x < -R || p0.y < -R || p0.x > W + R || p0.y > H + R) continue;
-    let spots = LAID.get(t); if (!spots) LAID.set(t, (spots = lay(t, L, who, cam, tells)));
+    let bed = LAID.get(t);
+    if (!bed) {
+      bed = { x: t.x, y: t.y, r: t.r, spots: lay(t, L, who, cam, tells) };
+      LAID.set(t, bed);
+    }
     const stage = Math.min(STAGES - 1, Math.floor(at * STAGES));
     ctx.globalAlpha = 1;
     if (who === 'rootheart' && t.omen === 'shadow' && t.shape === 'line') {
@@ -394,11 +398,14 @@ export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, nigh
     // 蹄や舟の通った後ろは空ける。印の配置は構え始めのものを使っているので、今の先頭で切る。
     const moving = t.shape === 'line' && !!t.stay && at === 1;
     const u = moving ? Math.cos(t.dir) : 0, v = moving ? Math.sin(t.dir) : 0;
-    for (const s of spots) {
+    // 構えたまま横へ押された分は地面の印も移す。走り出してから進んだ分は印を削るだけ。
+    const advance = moving ? bed.r - t.r : 0;
+    const dx = t.grip ? t.x - bed.x - u * advance : 0, dy = t.grip ? t.y - bed.y - v * advance : 0;
+    for (const s of bed.spots) {
       if (!t.omen && !s.edge) continue;
-      if (moving && (s.x-t.x)*u + (s.y-t.y)*v < 0) continue;
+      if (moving && (s.x+dx-t.x)*u + (s.y+dy-t.y)*v < 0) continue;
       if (s.at > at * 1.15 && (!s.edge || t.shape === 'arc' || t.r > 400)) continue;
-      const p = cam.toScreen(s.x, s.y); if (p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > H + 40) continue;
+      const p = cam.toScreen(s.x + dx, s.y + dy); if (p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > H + 40) continue;
       const st = s.edge ? stage : Math.min(stage, Math.max(0, Math.floor((at - s.at * 0.8) * STAGES * 1.3))), c = stamp(L, SPECIAL[`${t.omen}:${who}`] ? `${t.omen}:${who}` : t.omen ?? 'hint', st, s, cam.angle);
       if (c) put(ctx, e, c, p.x, p.y, k, sc, t.omen ? 1 : 0.85, o.glow ? 0.25 + 0.75 * night : 0);
     }

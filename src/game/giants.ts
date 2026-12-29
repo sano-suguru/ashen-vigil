@@ -285,20 +285,22 @@ export function greatFoes(): Record<string, FoeDef> {
       { id: 'furrow', min: 103, max: 245, cd: 6.4, *run(g, f) {
         const a = face(g, f);
         pose(f, 'chop', 2.3, 0.96);
+        // 地中に入った根は刈り手から離れる。構えた時に塞がれていた先へは後で伸ばさない。
+        const path: Shape[] = [];
         for (let i = 0; i < 4; i++) {
           const p = place(f, 42 + i * 52, 0), s = circle(p.x, p.y, 29);
           if (g.zone.blocksShot(p.x, p.y)) break;
+          path.push(s);
           g.tell(f, s, 0.96 + i * 0.17, false, false, 'root');
         }
         yield 0.96;
         let hit = false;
-        for (let i = 0; i < 4; i++) {
-          const p = place(f, 42 + i * 52, 0), s = circle(p.x, p.y, 29);
-          if (g.zone.blocksShot(p.x, p.y)) break;
+        for (const s of path) {
+          if (g.zone.blocksShot(s.x, s.y)) break;
           g.breakPots(s);
           const got = foeStrike(g, f, s, 19, 'pierce', { push: 170, spare: hit, incoming: a + Math.PI });
           if (got && inShape(s, g.hero.x, g.hero.y, g.hero.r)) hit = true;
-          g.fx({ k: 'roots', ...p, r: s.r });
+          g.fx({ k: 'roots', x: s.x, y: s.y, r: s.r });
           yield 0.17;
         }
         yield 0.68;
