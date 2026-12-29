@@ -106,6 +106,7 @@ export function affixRange(d: Affix, level: number): string {
 }
 export function affixText(k: StatKey, v: number): string {
   const t = TEXT.get(k) ?? `${k} +{}`, n = String(Math.abs(shownValue(k, v)));
+  if (k === 'regen' && v < 0) return `自然回復が毎秒 ${n} 減る`;
   return v < 0 ? t.replace('+{}', `-${n}`).replace('-{}', `+${n}`).replace('{}', `-${n}`) : t.replace('{}', n);
 }
 /** 数を抜いた能力の名（鍛冶で向きを選ぶ時など）。文の途中に数が入る物は、抜くと読めないので短い名を持つ。 */

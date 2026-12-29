@@ -9,7 +9,7 @@ import { handling, shears } from './handling';
 import { WEAPONS } from './weapons';
 import { SKILLS, baseParams, hitOf, type Cast, type Params, type Skill, type Tag } from './skills';
 import { UNIQUES } from './uniques';
-import { TAINTS } from './taints';
+import { TAINT_LIMIT, TAINTS } from './taints';
 import { TALENTS } from './talents';
 import { heroHp } from './scale';
 import { BASES, baseStats, familyOf } from './gear';
@@ -38,12 +38,17 @@ export function statsFor(g: Game, gear: Game['gear']) {
   const add = (list: readonly (readonly [StatKey, number])[], n = 1): void => { for (const [k, v] of list) s[k] += v * n; };
   const flag = (o: Record<string, number> | undefined, n = 1): void => { if (o) for (const k in o) flags[k] = (flags[k] ?? 0) + o[k] * n; };
   const unique = new Set<string>();
+  const taints: Record<string, number> = {};
   for (const it of Object.values(gear)) {
     if (!it) continue;
     add(baseStats(it)); add(it.affixes);
     if (it.unique && !unique.has(it.unique)) { unique.add(it.unique); flag(UNIQUES[it.unique].flags); }
     for (const id of it.virtues) flags[`v.${id}`] = 1;
-    if (it.taint) { add(TAINTS[it.taint].stats); flag(TAINTS[it.taint].flags); }
+    const id = it.taint;
+    if (id && TAINTS[id] && (taints[id] ?? 0) < TAINT_LIMIT) {
+      taints[id] = (taints[id] ?? 0) + 1;
+      add(TAINTS[id].stats); flag(TAINTS[id].flags);
+    }
   }
   for (const id in g.talents) { const t = TALENTS[id], n = g.talents[id]; if (!t || !n) continue; if (t.stats) add(t.stats, n); flag(t.flags, n); }
   add(g.rites);
@@ -68,6 +73,7 @@ export function computeStats(g: Game): void {
   if (!flags['v.stitch']) delete h.buffs.stitch;
   if (!flags['v.anchored']) delete h.buffs.anchored;
   h.hp = Math.min(h.hp, s.hp); h.spirit = Math.min(h.spirit, s.spirit); h.flasks = Math.min(h.flasks, s.flask);
+  h.dodges = Math.min(h.dodges, s.dodge);
   g.params = g.skillBar.map((q) => (q ? paramsOf(g, q.id) : null));
 }
 
@@ -233,7 +239,7 @@ function startDodge(g: Game, dir: number): void {
   const back = dodgeStart(g, dir, len); dir = back.dir;
   const kit = g.kit, slash = !!g.flag('v.razor'), stPower = g.stats.wpn;
   const cut = new Set<number>();
-  h.stop = 0; h.dodges--; h.dodgeCd = DODGE_GAP + len + (g.flag('slowdodge') ? 0.35 : 0);
+  h.stop = 0; h.dodges--; h.dodgeCd = DODGE_GAP + len + g.flag('slowdodge') * 0.35;
   if ((h.cds.dodge ?? 0) <= 0) h.cds.dodge = 0.55 + len;
   h.ghost = Math.max(h.ghost, DODGE_GHOST); h.heading = dir;
   if (h.combo === 2 && h.comboT > 0 && (!h.act || h.act.kind === 'attack' && h.act.fired) && g.flag('v.landing')) h.comboT = len + 0.4;

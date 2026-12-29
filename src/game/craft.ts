@@ -6,7 +6,7 @@ import { AFFIXES, BASES, BY_KIND, makeItem, pattern, affixBounds, suitable, roll
 import { UNIQUES, UNIQUE_IDS } from './uniques';
 import { traced, traceOf, TRACES } from './heirlooms';
 import { regionOf } from './rewards';
-import { TAINTS } from './taints';
+import { TAINT_LIMIT, TAINTS, wornTaints } from './taints';
 import { leads } from './leads';
 import { compatible, rollVirtues, virtuesFor, type Virtue } from './properties';
 import { afford, pay } from './base';
@@ -157,7 +157,8 @@ export function commission(g: Game, id: string): Item | null {
 /** 穢れを装備に宿す。一つの装備に一つ。前の穢れは戻ってくる。 */
 export function bind(g: Game, it: Item, taint: string): boolean {
   const i = g.taints.indexOf(taint);
-  if (i < 0 || !TAINTS[taint]) return false;
+  if (i < 0 || !TAINTS[taint] || it.taint === taint) return false;
+  if (Object.values(g.gear).includes(it) && wornTaints(g.gear, taint) >= TAINT_LIMIT) return false;
   g.taints.splice(i, 1); if (it.taint) g.taints.push(it.taint);
   it.taint = taint; g.refresh(); g.fx({ k: 'bind', x: g.hero.x, y: g.hero.y, text: taint });
   return true;
