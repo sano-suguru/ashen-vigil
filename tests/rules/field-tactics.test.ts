@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { arena, foe, learn, run, wear } from '../helpers/game';
 import { Bot, PLANS } from '../../tools/lib/bot';
+import { Game } from '../../src/game/game';
 import { WALLED } from '../../src/world/zone';
 
 function leaper(virtues: string[] = []) {
@@ -48,4 +49,22 @@ test.each([0, 0.6, 1.7, 3.9])('自動プレイが同じ火の縁を往復せず�
   }
   expect(close).toBeGreaterThan(0);
   expect(f.hp).toBeLessThan(f.max);
+});
+
+test.each([1, 3])('主の間へ戻る角の火が %i か所。壁へ向き直って足踏みを繰り返さない', fires => {
+  const g = new Game({ seed: 42, origin: 'cleanser' }); g.level = 22; g.enter('manor');
+  const bot = new Bot(g, PLANS.find(p => p.id === 'lantern')!);
+  const h = g.hero, f = g.foes.find(q => q.boss === 'manor')!;
+  g.foes = [f]; g.boss = f; f.state = 'chase'; f.tgt = h; f.think = 2;
+  f.x = 876; f.y = 2405; f.hp = 6745;
+  if (fires === 1) { h.x = 1010; h.y = 2412; f.away = 1.5; }
+  else { h.x = 1082; h.y = 2438; f.away = 0.7; }
+  f.out = Math.hypot(f.x - f.homeX, f.y - f.homeY);
+  for (const [x, y] of [[1007.46, 2439.28], [915.67, 2405.71], [999.97, 2385.08]].slice(0, fires))
+    g.foePatch('fire', x, y, 27.2, 5, 1, f.id);
+  for (let i = 0; i < 210 && f.away; i++) run(g, 1, bot.fight() ?? {});
+  expect(g.boss).toBe(f);
+  expect(f.away).toBe(0);
+  expect(Math.hypot(h.x - f.homeX, h.y - f.homeY)).toBeLessThan(560);
+  expect(f.hp).toBeLessThan(7000);
 });

@@ -215,14 +215,21 @@ export class Bot {
       const a = Math.atan2(h.y - p.y, h.x - p.x), ax = Math.cos(a), ay = Math.sin(a);
       // 火の縁から真後ろへ下がるだけだと、歩き直すたびに同じ場所を踏んで主を見失う。
       // 進みたい方が火中なら、斜めに抜けながら先へ回る。
+      // 帰路で逆向きへ走ったり、道の脇の壁へ向かったりすると同じ火へ戻ってしまう。
+      // 脇を抜けられず主を見失いかけたら、引き返せる体力があるうちに短く踏み越す。
+      const hurry = back && h.hp > g.stats.hp * 0.3;
+      const ahead = (x: number, y: number) => g.zone.passes(h.x + x * 12, h.y + y * 12, h.r) &&
+        (!hurry || mx * x + my * y >= 0.2);
       if (ax * mx + ay * my < -0.1) {
         const side = ax * my < ay * mx ? -1 : 1;
         for (const k of [side, -side]) {
           const x = ax * 0.32 - ay * k, y = ay * 0.32 + ax * k;
-          if (!g.zone.passes(h.x + x * 12, h.y + y * 12, h.r)) continue;
+          if (!ahead(x, y)) continue;
           mx = x; my = y; break;
         }
-      } else { mx = ax; my = ay; }
+      } else if (!hurry || ahead(ax, ay)) {
+        mx = ax; my = ay;
+      }
     }
     for (const s of g.shots) if (s.team === 'foe') {
       const dx = h.x - s.x, dy = h.y - s.y, d = hypot(dx, dy);
