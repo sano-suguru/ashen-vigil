@@ -2,6 +2,7 @@
 import type { Game } from '../../src/game/game';
 import type { Foe, Intent, Tell, StatKey, Item } from '../../src/game/types';
 import { NO_INTENT } from '../../src/game/types';
+import { FOES } from '../../src/game/foes';
 import { Flow } from '../../src/game/flow';
 import { inShape } from '../../src/game/combat';
 import { SKILLS } from '../../src/game/skills';
@@ -143,10 +144,12 @@ export class Bot {
       if ((this.skip.get(q.id) ?? 0) > g.tick) continue;
       const distance = hypot(q.x - h.x, q.y - h.y);
       const danger = lamp ? hypot(q.x - lamp.x, q.y - lamp.y) : 0;
-      const priority = q.kind === 'banner' ? 0.7 : q.kind === 'rammer' ? 0.6 : 1;
+      // 石落としは壁の上で灯を射程に入れると、それ以上近づかない。走り込む分も見る。
+      const stone = lamp && q.kind === 'kite' && danger - lamp.r <= FOES.kite.moves[0].max + 6;
+      const priority = stone ? 0.57 : q.kind === 'banner' ? 0.7 : q.kind === 'rammer' ? 0.6 : 1;
       // 間に柵があっても、灯まで届いた敵を先に払う。遠くの弓列のために背後を明け渡さない。
       const d = ((distance * priority + danger * 0.55) * (q.hidden ? 3 : 1) +
-        (g.zone.sees(h.x, h.y, q.x, q.y) ? 0 : 260)) * (lamp && danger < 147 ? 0.18 : 1);
+        (g.zone.sees(h.x, h.y, q.x, q.y) ? 0 : 260)) * (lamp && (danger < 147 || stone) ? 0.18 : 1);
       if (d < bd) { bd = d; f = q; }
     }
     if (f !== this.foe) { this.foe = f; this.dealtAt = g.tick; }
@@ -169,7 +172,7 @@ export class Bot {
     // 別の道から飛んでくる群れに背を向けて、外へ追い続けない。敵の予兆に対する回避は優先。
     if (lamp && f) {
       // 灯の外で射る者に、近接で追いつける所まで出る。別の敵が灯に付けばそちらを先に狙う。
-      const sortie = want < 100 && (f.kind === 'archer' || f.kind === 'banner' || f.kind === 'pavise');
+      const sortie = want < 100 && (f.kind === 'archer' || f.kind === 'banner' || f.kind === 'pavise' || f.kind === 'kite');
       const leash = lamp.kind === 'crows' ? 121 : sortie ? 272 : 188;
       const r = hypot(h.x - lamp.x, h.y - lamp.y);
       if (r >= leash) {

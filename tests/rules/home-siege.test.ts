@@ -57,6 +57,22 @@ test('自動プレイは弓列へ踏み込み、横から射られたら灯の�
   expect(b.fight()!.ax).toBeLessThan(C + 50);
 });
 
+test('石落としは灯から離れて飛んでいても投石を放つ。試走は間に合う所まで出て、灯に足が届いたら戻る', () => {
+  const { g } = night('bellows');
+  const b = new Bot(g, PLANS.find(q => q.id === 'breaker')!);
+  // 近い骸骨からはまだ届かない。遠くても灯を狙える鳥を先に追う。
+  const guard = guest(g, 'skeleton', -172), bird = guest(g, 'kite', 208);
+  for (const f of [guard, bird]) { f.state = 'stagger'; f.stateT = 20; }
+  run(g, 1);
+  expect(b.fight()!.ax).toBeGreaterThan(C+202);
+  g.hero.x = C + 192; bird.x = C + 271;
+  run(g, 1);
+  expect(b.fight()!.mx).toBeGreaterThan(0.8);
+  guard.x = C + 27;
+  run(g, 1);
+  expect(b.fight()!.ax).toBeLessThan(C + 45);
+});
+
 test('次の敵と戦利品は前日の報せから決着まで。敵の異なる一団を同じ持ち物にしない', () => {
   const g = arena();
   const p = g.plan = { day: g.day + 2, kind: 'archers', roads: [0, 1], lead: null, big: false };
