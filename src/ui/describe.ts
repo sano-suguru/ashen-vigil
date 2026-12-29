@@ -198,6 +198,8 @@ export function skillNote(f: Forecast): string {
   if (f.s.id === 'bash' || f.s.id === 'crush') out.push('主の体勢を削り切ると、動きが止まり、追撃の隙ができる。');
   if (f.s.id === 'break') out.push(`主に骨割りを決めると、追撃の隙が最大${BREAK_TIME}秒縮む。`);
   if (f.s.id === 'oil') out.push('隣り合う敵にまとめて火をつけると、爆風の威力は最大1.5倍。一体に当たるのは0.25秒に一度。');
+  if (f.s.id === 'volley' && f.count > 1) out.push('一度に同じ敵に当たる矢は、二本目から威力が7割になる。');
+  if (f.s.id === 'snare') out.push('主は足が止まらない。踏んだ後の動きを読んで次の矢を放つ。');
   if (f.s.id === 'longshot') out.push('遠くに届くほど威力が上がる。');
   if (f.throwNext?.passage) out.push('銅貨の印を外せば、いつもの投げ槍に戻る。');
   if (f.throwNext?.back && f.throwNext.tied) out.push('集まった本数が多いほど、戻る槍束の威力が増す。');

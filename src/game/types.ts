@@ -373,6 +373,8 @@ export interface Shot {
   nock?: { x: number; y: number };
   /** 発射時に決まる挙動。破片は親の効果を継がない。 */
   banks?: number;
+  /** 連ね矢の一射で既に射抜いた相手。別の敵に当たる威力は落とさない。 */
+  volley?: Set<number>;
   split?: boolean;
   /** 設置やエコーも、一回の技を起点とする破片は同じ場所で増やさない。 */
   splitSpots?: Set<number>;

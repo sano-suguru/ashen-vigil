@@ -229,10 +229,12 @@ const LIST: Skill[] = [
   S({ id: 'volley', name: '連ね矢', fam: 'bow', desc: '扇に五本の矢を放つ。寄られた時ほどまとめて当たる。', cost: 14, cd: 0, wind: 0.11, end: 0.36, pose: 'volley', tags: ['shot', 'dir'], type: 'pierce', mult: 1.1,
     cast(c) {
       const { g, P } = c, n = shower(P);
+      // 一体へ集めるほど押し返す。群れへ広く当てた時はどの相手にも一本目が深く刺さる。
+      const volley = n > 1 ? new Set<number>() : undefined;
       // 四本の時も照準に一本。斜めの矢は隣の三本との間に入る。
       fan(n, P.ring ? Math.PI / 8 : 0.15, o => {
         const a = c.dir + o + (P.ring && n === 4 ? Math.PI / 16 : 0);
-        fly(c, a, 640, hitOf(c, 1.1, { push: 50, poise: 8, stop: 1 }), { look: 'arrow', life: 0.62, r: ARROW_RADIUS });
+        fly(c, a, 640, hitOf(c, 1.1, { push: 50, poise: 8, stop: 1 }), { look: 'arrow', life: 0.62, r: ARROW_RADIUS }).volley = volley;
       });
       g.fx({ k: 'shot', art: 'volley', x: c.x, y: c.y, a: c.dir });
     } }),
@@ -253,8 +255,8 @@ const LIST: Skill[] = [
       } }); }); g.fx({ k: 'shot', art: 'longshot', x: c.x, y: c.y, a: c.dir }); } }),
   S({ id: 'rain', name: '雨矢', fam: 'bow', desc: '狙った所へ矢の雨を降らせる。', cost: 24, cd: 3.5, wind: 0.18, end: 0.42, pose: 'rain', tags: ['shot', 'area', 'aim'], type: 'pierce', mult: 0.7,
     cast(c) { c.g.relics.archery.rain(c, hitOf(c, 0.7, { push: 12, poise: 7, stop: 0, slow: 0.4 })); } }),
-  S({ id: 'snare', name: '虎挟み', fam: 'bow', desc: '狙った所に罠を投げる。踏んだ敵を挟んで止め、受けるダメージを増やす。', cost: 12, cd: 1.5, wind: 0.09, end: 0.32, pose: 'snare', tags: ['area', 'aim', 'patch'], type: 'pierce', mult: 1.8,
-    cast(c) { c.g.relics.archery.jaw(c, hitOf(c, 1.8, { push: 0, poise: 20, root: 2.6, bleed: 0.5, mark: 3 })); } }),
+  S({ id: 'snare', name: '虎挟み', fam: 'bow', desc: '狙った所に罠を投げる。踏んだ敵の足を止め、2秒間、受けるダメージを増やす。', cost: 12, cd: 1.5, wind: 0.09, end: 0.32, pose: 'snare', tags: ['area', 'aim', 'patch'], type: 'pierce', mult: 1.8,
+    cast(c) { c.g.relics.archery.jaw(c, hitOf(c, 1.8, { push: 0, poise: 20, root: 2.6, bleed: 0.38, mark: 2 })); } }),
   // ───── 杖
   S({ id: 'orbit', name: '巡る灯', fam: 'rite', desc: '灯をまわりに巡らせる。灯は敵に触れるたびに痩せ、五度で消える。もう一度使うと、残った灯を狙った所へ投げつける。', cost: 26, cd: 9, wind: 0.1, end: 0.36, pose: 'orbit', tags: ['self', 'area'], type: 'holy', mult: 0.8,
     cast(c) {

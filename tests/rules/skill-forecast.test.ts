@@ -125,3 +125,42 @@ test.each([false, true])('巡る灯の二度目は気力を消費しない。燭
   expect(useSkill(g, 0, act({}, g))).toBe(true);
   expect(g.hero.spirit).toBe(0);
 });
+
+test.each([false, true])('連ね矢。一体に集中しても、貫通した先の別の敵や次の一射は全力で届く。手前の敵が無敵 %s', immune => {
+  const g = arena(), h = g.hero;
+  wear(g, 'bow', 'weapon', { virtues: ['drill'] });
+  learn(g, 'volley');
+  const near = foe(g, 'zombie', 20, 0, { hp: 1e5, still: true });
+  const row = [-2, -1, 0, 1, 2].map(n => foe(g, 'zombie', 170, Math.tan(n * 0.15) * 170, { hp: 1e5, still: true }));
+  const power = forecast(g, 'volley').near;
+  for (let i = 0; i < 2; i++) {
+    if (immune) near.immune = 1;
+    near.x = h.x + 20; near.vx = near.vy = 0;
+    const blows: [number, number][] = [];
+    g.probe = (f, hit) => { if (hit?.skill === 'volley') blows.push([f.id, hit.dmg / power]); };
+    run(g, 52, t => ({ skills: !t ? 1 : 0 }));
+    const hits = (id: number) => blows.filter(([n]) => id === n).map(([,k]) => k);
+    expect(hits(near.id)).toHaveLength(immune ? 0 : 5);
+    hits(near.id).forEach((k,j) => expect(k).toBeCloseTo(j ? 0.7 : 1));
+    for (const f of row) expect(hits(f.id)).toEqual([1]);
+  }
+});
+
+test.each([0, 3])('虎挟み。主の足は止まらず、踏んだ相手の傷が深くなる時間は同じ。段階 %i', rank => {
+  const g = arena();
+  wear(g, 'bow');
+  learn(g, 'snare');
+  const f = foe(g, 'zombie', 100, 0, { hp: 1e5, still: true, rank });
+  run(g, 1, { skills: 1 });
+  for (let t = 0; t < 40 && !f.mark; t++) run(g, 1);
+  expect(f.mark).toBe(2);
+  expect(f.root > 0).toBe(rank < 3);
+  // 敵が止まっている間も、こちらは次を狙える。連続で当てても猶予を延ばさない。
+  for (let i = 0; i < 119; i++) {
+    if (i % 7 === 0) f.stop = 3;
+    run(g, 1);
+  }
+  expect(f.mark).toBeCloseTo(1 / 60);
+  run(g, 1);
+  expect(f.mark).toBe(0);
+});

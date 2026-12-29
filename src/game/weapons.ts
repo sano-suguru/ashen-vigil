@@ -44,8 +44,8 @@ export const WEAPONS: Record<Family, Weapon> = {
     { wind: 0.183, next: 0.24, end: 0.56, mult: 2.6, shape: 'circle', reach: 44, w: 20, lunge: 150, push: 200, poise: 60, stop: 5, pose: 'attack3' },
   ] },
   bow: { type: 'pierce', look: 'sword', range: 330, swings: [
-    { wind: 0.1, next: 0.2, end: 0.4, mult: 1.7, shape: 'shot', reach: 420, w: 0, lunge: 0, push: 60, poise: 8, stop: 2, pose: 'shoot' },
-    { wind: 0.1, next: 0.2, end: 0.4, mult: 1.7, shape: 'shot', reach: 420, w: 0, lunge: 0, push: 60, poise: 8, stop: 2, pose: 'shoot' },
+    { wind: 0.1, next: 0.2, end: 0.4, mult: 1.5, shape: 'shot', reach: 420, w: 0, lunge: 0, push: 60, poise: 8, stop: 2, pose: 'shoot' },
+    { wind: 0.1, next: 0.2, end: 0.4, mult: 1.5, shape: 'shot', reach: 420, w: 0, lunge: 0, push: 60, poise: 8, stop: 2, pose: 'shoot' },
     { wind: 0.133, next: 0.3, end: 0.5, mult: 1.7, shape: 'shot', reach: 420, w: 0.12, lunge: 0, push: 90, poise: 12, stop: 2, pose: 'shoot', n: 2 },
   ] },
   rite: { type: 'holy', look: 'stick', range: 230, swings: [

@@ -260,6 +260,8 @@ export function updateFoes(g: Game, dt: number): void {
     const def = f.def;
     f.pace = 1;
     if (g.relics.keeps.still && g.relics.keeps.held(f)) { f.pace = 0; continue; }
+    // 印はプレイヤーが追撃できる時間。矢を連続して当てた硬直の分まで延ばさない。
+    if (f.mark > 0 && (f.mark -= dt) <= 1e-6) f.mark = 0;
     if (f.stop > 0) { f.stop--; f.pace = 0; continue; }
     if (f.hitT > 0) f.hitT -= dt;
     dots(g, f, dt);
@@ -419,7 +421,6 @@ function dots(g: Game, f: Foe, dt: number): void {
   if (f.oil > 0) f.oil -= dt;
   if (f.slow > 0) f.slow -= dt;
   if (f.root > 0) f.root -= dt;
-  if (f.mark > 0) f.mark -= dt;
   if (f.burnT > 0 || f.bleedT > 0 || f.rotT > 0) wounds(g, f, dt);
   if (f.traits.includes('burning') && f.moving && !(f.cds.trail > 0)) { f.cds.trail = 0.6; g.foePatch('fire', f.x, f.y, 18, 2.5, f.def.dmg * f.dmgK * 0.3, f.id); }
 }

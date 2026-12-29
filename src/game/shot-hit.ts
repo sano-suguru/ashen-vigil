@@ -92,10 +92,11 @@ export function advanceShot(g: Game, s: Shot, px: number, py: number): boolean {
     if (f.state === 'dead' || f.hidden || s.seen.has(f.id)) continue;
     s.x = px + dx*t; s.y = py + dy*t;
     s.seen.add(f.id);
-    const power = (s.returning && s.back ? 0.5 : 1) * (s.hops ? 0.75 ** s.hops : 1);
+    const power = (s.volley?.has(f.id) ? 0.7 : 1) * (s.returning && s.back ? 0.5 : 1) * (s.hops ? 0.75 ** s.hops : 1);
     const hit = power !== 1 ? { ...s.hit, dmg: s.hit.dmg * power } : s.hit;
     if (s.look === 'arrow' || s.look === 'greatarrow') hit.bowshot = Math.atan2(s.vy, s.vx);
     const landed = hitFoe(g, f, weak ? openJoint(g, f, hit) : part ? sideHit(g, f, hit, part) : hit, px, py);
+    if (landed) s.volley?.add(f.id);
     if (landed && g.horde && f.horde && !s.hit.facility) {
       if (s.drilled) countDefense(g, 'through');
       if (s.banks !== undefined && s.banks < BANK_LIMIT) countDefense(g, 'turned');
