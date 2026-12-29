@@ -7,12 +7,13 @@ import { figures } from '../render/atlas';
 import { warriors, bosses, heroKey, foeKey } from './actors';
 import { warrior, POSE_N, type Gear, type Pose } from './stack/warrior';
 import type { OriginId } from '../game/origins';
-import { bake, shadeFigure, colorFigure, type FigureShading, clearBakes, tipOf, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
+import { bake, clearBakes, tipOf, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
 import { skeleton, bannerSkel, bones, SK_POSES, ARCHER_POSES, archer } from './stack/skeleton';
 import { deadKnight, type KnPose, type Off } from './stack/knight';
-import { resident, RES_POSES, type Hold, type ResPose } from './stack/resident';
+import { resident } from './stack/resident';
+import { SURVIVORS, gesture } from './stack/survivors';
 import { hero, heroFlame, HERO_POSES, type HeroWeapon } from './stack/hero';
-import { garbOf, matsOf, type Look } from './stack/resmats';
+import type { Look } from './stack/resmats';
 import { wraith, WR_POSES } from './stack/wraith';
 import { bloated, BL_POSES } from './stack/bloat';
 import { horse, HS_POSES } from './stack/horse';
@@ -54,7 +55,6 @@ const sprites = new Map<string, Sprite>();
 const MAX_SPRITES = 3000;
 export function clearFigures(): void {
   sprites.clear();
-  residentShading.clear();
   clearBakes();
 }
 
@@ -128,40 +128,19 @@ function layers(name: string, m: Model, a: number, opt: { tint?: [number, number
 // 住民
 // ---------------------------------------------------------------------------------------------
 
-const lookKey = (l: Look, appearance = `${l.hair}.${l.skin}.${l.cloth}`) => `${l.sex}${l.age}${l.job}${appearance}${l.grey ? 'g' : ''}${l.armor ?? ''}`;
+const lookKey = (l: Look) => `${l.sex}${l.age}${l.job}${l.hair}.${l.skin}.${l.cloth}${l.grey ? 'g' : ''}${l.armor ?? ''}`;
 const toLook = (l: ResidentLook, extra: Partial<Look> = {}): Look => ({ sex: l.sex, age: l.age, job: l.job, hair: l.hair, skin: l.skin, cloth: l.cloth, ...(l.grey ? { grey: true } : {}), ...extra });
 
-// 色だけが違う住民は、立体の組み立てと陰の計算を共有する。髪型・白髪など形が変わる条件は残す。
-// 47×59 の姿で約 700 KiB まで。描き終えた色つきの画像はほかの姿と同じく sprites に置く。
-const residentShading = new Map<string, FigureShading>();
-function standingFigure(l: Look, pose: 'idle' | 'walk', f: number, step: number, angle: number): Baked {
-  const key = `${l.hold ?? ''}${lookKey(l, garbOf(l).hair)}:${pose}:${f}|${step}`;
-  const hit = residentShading.get(key);
-  if (hit) return colorFigure(hit, matsOf(l));
-  const model = resident(l, pose, f);
-  const shading = shadeFigure(model, angle);
-  residentShading.set(key, shading);
-  if (residentShading.size > 128) residentShading.delete(residentShading.keys().next().value!);
-  return colorFigure(shading, model.mats);
-}
-
-/** 住民（立つ・歩き・働く・攻撃）。hold は務めの道具の代わりに手にする弓、armorTier は弓を持つ主人公の鎧。 */
-export function residentFigure(look: ResidentLook, step: number, pose: ResPose, frame: number, hold?: Hold, armorTier = 0): Sprite {
-  const extra: Partial<Look> = { ...(hold && look.age !== 'child' ? { hold } : {}), ...(armorTier > 0 ? { armor: Math.min(2, armorTier) } : {}) };
-  const l = toLook(look, extra), n = frames(RES_POSES, pose), f = wrap(frame, n);
-  const base = `res:${l.hold ?? ''}${lookKey(l)}:${pose}:`, name = base + f;
-  // 足並みがそろっても一度に全員を焼かない。同じ姿・向きのひとつ前のコマから探す。
-  // 頭上の印の高さを測る立ち姿の先頭と、攻撃・作業などの動作はコマを替えない。
-  const fallback = budget <= 0 && (pose === 'walk' || (pose === 'idle' && f !== 0)) ? () => {
-    for (let d = 1; d < n; d++) {
-      const sp = sprites.get(`${base}${wrap(f - d, n)}|${step}`);
-      if (usable(sp)) return sp;
-    }
-  } : undefined;
-  return figure(name, step, (a) => {
-    if (pose === 'idle' || pose === 'walk') return [{ b: standingFigure(l, pose, f, step, a), dx: 0, dy: 0 }];
-    return layers(name, resident(l, pose, f), a);
-  }, fallback);
+// 会話中、目の前の一人が話しかけた向きを向く。窓のある小屋だけは首ごと回転させない。
+export function survivorFigure(id: string, heading: number, cam: number, time: number): Sprite {
+  const person = SURVIVORS[id], frame = gesture(person, time);
+  const step = viewStep(worldStep(person.facing ?? heading), cam);
+  const name = `person:${id}:${frame}`;
+  return figure(name, step, a => layers(name, person.draw(Math.max(0, frame), +(frame < 0)), a),
+    budget <= 0 ? () => {
+      const still = sprites.get(`person:${id}:0|${step}`);
+      return usable(still) ? still : undefined;
+    } : undefined);
 }
 
 /** 騎士でない主人公（住民の姿のまま、右手の物と左手の丸盾か松明。鍛冶場の鎧は服の上に）。flick は騎士と同じ。 */

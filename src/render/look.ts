@@ -4,8 +4,8 @@ import { strideFrame } from '../game/gait';
 import { BACKSWING } from '../art/stack/backswing';
 import { heroFacing, strokeStep, fellStep, leverStep } from '../game/handling';
 import { STROKES } from '../art/stack/strokes';
-import { bonesFigure, bossFigure, bossFrames, heroFigure, residentFigure, shadeFigureOf, undeadFigure, undeadFrames, viewStep, warriorFigure, worldStep } from '../art/figures';
-import { EMERGE_KINDS, EMERGE_ENDS, type Job, type ResidentLook, type Sprite, type UndeadKind, type UndeadVariant } from '../art/kinds';
+import { bonesFigure, bossFigure, bossFrames, heroFigure, shadeFigureOf, undeadFigure, undeadFrames, viewStep, warriorFigure, worldStep } from '../art/figures';
+import { EMERGE_KINDS, EMERGE_ENDS, type ResidentLook, type Sprite, type UndeadKind, type UndeadVariant } from '../art/kinds';
 import type { Ally, Body, Foe, Item, Structure } from '../game/types';
 import type { Game } from '../game/game';
 import { sentinelArt } from '../art/stack/standards';
@@ -16,15 +16,7 @@ import { familyOf, gradeOf } from '../game/gear';
 
 export interface Shown { sp: Sprite; scale: number; sink?: number }
 
-const look = (job: Job, o: Partial<ResidentLook> = {}): ResidentLook => ({ sex: 'm', age: 'adult', job, hair: 1, skin: 1, cloth: 1, ...o });
-export const NPC_LOOKS: Record<string, ResidentLook> = {
-  smith: look('blacksmith', { age: 'elder', grey: true }), herbalist: look('herbalist', { sex: 'f', hair: 3, cloth: 2 }), lookout: look('watchman', { sex: 'f', hair: 2, cloth: 3 }), priest: look('priest', { hair: 0, cloth: 0 }),
-  ferry: look('hunter', { hair: 4, cloth: 5 }), miner: look('carpenter', { sex: 'f', hair: 0, cloth: 4 }), child: look('none', { age: 'child', hair: 5, cloth: 1 }),
-  toll: look('peddler', { hair: 2, cloth: 2 }), butcher: look('farmer', { sex: 'f', age: 'elder', grey: true }), drowner: look('bellringer', { hair: 1, cloth: 4 }), reed: look('gatherer', { sex: 'f', hair: 3 }),
-  foreman: look('blacksmith', { hair: 5 }), candle: look('gatherer', { sex: 'f', hair: 0, cloth: 3 }), watcher: look('watchman', { hair: 3, cloth: 1 }), widow: look('none', { sex: 'f', hair: 4, cloth: 0 }),
-};
-const townJobs: Job[] = ['farmer', 'gatherer', 'none', 'peddler', 'carpenter', 'none'];
-export function townLook(seed: number): ResidentLook { return look(townJobs[seed % 6], { sex: seed & 1 ? 'f' : 'm', hair: seed % 5, cloth: seed % 6, skin: seed % 3, ...(seed % 7 === 3 ? { age: 'elder' as const, grey: true } : {}) }); }
+const sentry: ResidentLook = { sex: 'f', age: 'adult', job: 'watchman', hair: 2, skin: 1, cloth: 3 };
 
 /** 身に着けた物の見た目。名前、袋の絵、手にする実物には同じ造りを使う。 */
 export const armOf = (it: Item | undefined): string => (it?.unique && ARMS[it.unique] ? it.unique : `${familyOf(it)}${it ? gradeOf(it) : 0}`);
@@ -200,8 +192,8 @@ export function allyShown(g: Game, a: Ally, cam: number, time: number): Shown {
   const step = viewStep(worldStep(a.heading), cam), fr = a.pose === 'attack' ? (a.poseT < 0.2 ? 0 : a.poseT < 0.32 ? 1 : 2) : a.moving ? Math.floor(a.walk * 4) : 0;
   if (a.kind === 'decoy') return { sp: warriorFigure(g.origin, step, 'idle', Math.floor(time * 1.6), gearOf(g)), scale: 1 };
   if (a.kind === 'thrall') return { sp: undeadFigure('skeleton', step, a.poseT < a.poseDur && a.pose === 'emerge' ? 'emerge' : a.pose === 'attack' ? 'attack' : 'walk', a.pose === 'emerge' ? Math.floor((a.poseT / a.poseDur) * 6) : fr), scale: 1 };
-  if (a.kind === 'shade') return { sp: shadeFigureOf(NPC_LOOKS.lookout, step, a.pose === 'attack' ? 'attack' : a.moving ? 'walk' : 'idle', a.pose === 'attack' || a.moving ? fr : Math.floor(time * 1.4)), scale: 1 };
-  return { sp: heroFigure(NPC_LOOKS[a.kind] ?? NPC_LOOKS.lookout, 'shield', 'spear', step, a.pose === 'attack' ? 'attack' : a.moving ? 'walk' : 'idle', a.pose === 'attack' ? fr : a.moving ? fr : Math.floor(time * 1.4)), scale: 1 };
+  if (a.kind === 'shade') return { sp: shadeFigureOf(sentry, step, a.pose === 'attack' ? 'attack' : a.moving ? 'walk' : 'idle', a.pose === 'attack' || a.moving ? fr : Math.floor(time * 1.4)), scale: 1 };
+  return { sp: heroFigure(sentry, 'shield', 'spear', step, a.pose === 'attack' ? 'attack' : a.moving ? 'walk' : 'idle', a.pose === 'attack' ? fr : a.moving ? fr : Math.floor(time * 1.4)), scale: 1 };
 }
 
 const WATCH_GEAR: Gear = { arm: 'bow0', fam: 'bow', tier: 0, head: 'helm', headTier: 0, body: 'leather', bodyTier: 0, hands: 0, feet: 0 };
@@ -213,8 +205,4 @@ export function watchman(b: Structure, cam: number, time: number): Sprite {
   return warriorFigure('watch', step, frame < 0 ? 'idle' : 'attack', frame < 0 ? Math.floor(time * 1.6) : frame, WATCH_GEAR);
 }
 
-export function npcShown(id: string, heading: number, cam: number, time: number): Sprite {
-  const l = NPC_LOOKS[id] ?? townLook([...id].reduce((s, c) => s + c.charCodeAt(0), 0)), step = viewStep(worldStep(heading), cam);
-  const work = id === 'smith' || id === 'herbalist' || id === 'butcher';
-  return work && Math.sin(time * 0.35 + id.length) > 0.2 ? residentFigure(l, step, 'work', Math.floor(time * 2.4)) : residentFigure(l, step, 'idle', Math.floor(time * 1.1 + id.length));
-}
+export { survivorFigure as npcShown } from '../art/figures';

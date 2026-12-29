@@ -338,7 +338,10 @@ export function fitRig(l: Look, g: Rig): Rig {
   return { ...g, crouch: g.crouch + lift, handR: up(g.handR), handL: up(g.handL), elbowR: o(g.elbowR), elbowL: o(g.elbowL) };
 }
 
-function build(l: Look, g0: Rig, r: number): Model {
+function build(l: Look, g: Rig, r: number): Model { return dress(l, g, r).m; }
+
+/** 固有の仕事道具も、服の幅や前屈みを合わせたあとの掌・頭・肩から組み立てる。 */
+export function dress(l: Look, g0: Rig, r: number): Ctx {
   const g = fitRig(l, g0), F = frameOf(l);
   // 吊られている時は、縄を高く伸ばすため背の高い箱。背の高い体つきは、振り上げた手の物が切れないよう、伸びた分だけ高くする。
   const m = new Model(r, matsOf(l), 15, (g.dangle ? 46 : 32) + Math.max(0, F.leg + F.torso));
@@ -546,10 +549,11 @@ function build(l: Look, g0: Rig, r: number): Model {
   arm(Part.ArmR, shR, g.handR, -1);
   arm(Part.ArmL, shL, g.handL, 1);
   if (kid) {
-    if (fem) girlHead(ctx); else boyHead(m, g, T, sho);
+    ctx.hc = add(T([0, 0.3, sho + 2.05]), [0, 0, -g.bob]);
+    if (fem) girlHead(ctx); else boyHead(ctx);
     // 子どもの主人公も、右手の物と左手の丸盾か松明を持つ（前は頭を作ったところで返し、素手のままだった）。
     if (g.hero) gearOf(ctx);
-    return m;
+    return ctx;
   }
 
   // 首・頭。
@@ -630,8 +634,8 @@ function build(l: Look, g0: Rig, r: number): Model {
       m.cap(Part.Extra, p1, p2, 0.45, STRAW_D);
     }
     if (g.hero) gearOf(ctx); // 主人公：左手の丸盾か松明（右手は務めの道具のまま、ほかの武器ならそれ）
-    if (g.bare || (g.hero && g.weapon && g.weapon !== 'tool')) return m;
-    if (l.hold) { holdGear(ctx); return m; }
+    if (g.bare || (g.hero && g.weapon && g.weapon !== 'tool')) return ctx;
+    if (l.hold) { holdGear(ctx); return ctx; }
     // 鎌：短い柄と、大きな三日月の刃。刃は柄の先から前へ伸び、内へ曲がる。内側の研いだ縁は明るい。
     const td = norm(g.tool), hd = g.handR;
     m.cap(Part.ItemR, add(hd, scale(td, -0.9)), add(hd, scale(td, 2.4)), 0.6, WOOD, true);
@@ -660,10 +664,10 @@ function build(l: Look, g0: Rig, r: number): Model {
       if (rho > ro || rho < ri) return 0;
       return rho < ri + 0.35 ? STEEL : IRON;
     }); // 細い物の拾い方（thin）にしない：三日月の内の穴まで埋まってしまう
-    return m;
+    return ctx;
   }
 
-  if (!farmer) { gearOf(ctx); return m; }
+  if (!farmer) { gearOf(ctx); return ctx; }
 
   // 麦わら帽子：低い山と、広くて縁の少し垂れるつば。編み目は明るさの斑。山の付け根は暗い。
   // 見下ろしの角度だと、水平なつばは顔を隠してしまう（ドット絵はほぼ真横から描くので、つばは一本の線）。
@@ -682,11 +686,11 @@ function build(l: Look, g0: Rig, r: number): Model {
   });
 
   if (g.hero) gearOf(ctx);
-  if (g.bare || (g.hero && g.weapon && g.weapon !== 'tool')) return m;
-  if (l.hold) { holdGear(ctx); return m; }
+  if (g.bare || (g.hero && g.weapon && g.weapon !== 'tool')) return ctx;
+  if (l.hold) { holdGear(ctx); return ctx; }
   // 鍬（農夫の務めの道具）。
   hoeTool(m, g.handR, g.tool);
-  return m;
+  return ctx;
 }
 
 /**
@@ -695,11 +699,10 @@ function build(l: Look, g0: Rig, r: number): Model {
  * 帽子がないので、髪は頭より一回り外へ盛って形を作る（地肌と同じ大きさだと、見下ろしで頭が肌の玉に見える）。毛先は少し不揃い。
  * 目は描かない。小さな鼻のふくらみだけ（横から見た向きが分かるように。ドット絵の横顔も鼻の 1 ピクセルが出る）。
  */
-function boyHead(m: Model, g: Rig, T: (p: V3) => V3, sho: number): void {
+function boyHead({ m, g, hc, T, sho }: Ctx): void {
   const neck = T([0, 0.25, sho - 0.4]);
   m.cap(Part.Head, neck, add(neck, [0, 0, 1.1]), 0.8, SKIN);
   m.ell(Part.Head, T([0, 0.65, sho - 0.15]), 1.1, 0.85, 0.65, SKIN); // 襟ぐりからのぞく首の付け根
-  const hc = add(T([0, 0.3, sho + 2.05]), [0, 0, -g.bob]);
   // 髪の区分け：dy は前（+）・後ろ（-）、dz は上（+）。前の生え際は額の上、横は耳の上、後ろは襟足まで。
   const hairAt = (x: number, y: number, z: number): boolean => {
     const dx = x - hc[0], dy = y - hc[1], dz = z - hc[2];
