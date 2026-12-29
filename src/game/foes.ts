@@ -5,7 +5,8 @@ import { greatFoes } from './giants';
 import { wildFoes } from './wild';
 import type { Game } from './game';
 import type { Foe, Omen, Wound } from './types';
-import { arc, circle, line, foeStrike, type Shape } from './combat';
+import { beforeCover } from './ground-path';
+import { arc, circle, line, foeStrike, handReach, type Shape } from './combat';
 import { hypot } from '../core/math';
 
 /** 大技が地に見せる兆し。何者の技かが、足元を見ただけで分かるように、敵ごとに違える。 */
@@ -56,12 +57,19 @@ export function* blow(g: Game, f: Foe, o: Blow): Script {
     : arc(f.x + dx, f.y + dy, dir, o.reach * k, o.w ?? 1.6);
   pose(f, o.pose ?? 'attack', o.wind + o.rec, o.wind);
   // ふつうの一打は、構えと刃の光で読ませる。地に兆しを描くのは、まわりを丸ごと打つ技と、重い一撃だけ。
-  g.held(f, shape(), o.wind, o.omen !== undefined ? o.omen : o.heavy || o.shape === 'circle' ? undefined : null);
+  const t = g.held(f, shape(), o.wind, o.omen !== undefined ? o.omen : o.heavy || o.shape === 'circle' ? undefined : null);
+  if (o.type !== 'holy' && o.type !== 'fire' && o.type !== 'taint') t.reaches = handReach(g, f);
   yield o.wind;
   if (o.lunge) { f.vx += Math.cos(dir) * o.lunge; f.vy += Math.sin(dir) * o.lunge; }
-  const s = shape();
-  foeStrike(g, f, s, (o.dmg ?? 1) * dmgOf(f), o.type ?? 'blunt', { push: o.push ?? 90, ...(o.heavy ? { heavy: true } : {}), ...(o.slow ? { slow: o.slow } : {}), ...(o.burn ? { burn: o.burn * dmgOf(f) } : {}), ...(o.rot ? { rot: o.rot * dmgOf(f) } : {}), ...(o.root ? { root: o.root } : {}), ...(o.walls ? { walls: o.walls } : {}) });
-  g.fx({ k: o.fx ?? (o.shape === 'circle' ? 'thud' : 'foeswing'), x: s.x, y: s.y, a: dir, r: s.r, n: s.shape === 'arc' ? s.w : 0, type: o.type ?? 'blunt', text: f.kind });
+  const s = shape(), reaches = t.reaches;
+  // この一撃で砕ける柵にも、刃はそこで当たる。横の開いた方への当たりは元の扇で調べる。
+  const reach = reaches && s.shape !== 'circle' ? beforeCover(reaches, f.x, f.y, dir, ahead + s.r) : ahead + s.r;
+  foeStrike(g, f, s, (o.dmg ?? 1) * dmgOf(f), o.type ?? 'blunt', {
+    reaches,
+    push: o.push ?? 90, ...(o.heavy ? { heavy: true } : {}), ...(o.slow ? { slow: o.slow } : {}), ...(o.burn ? { burn: o.burn * dmgOf(f) } : {}), ...(o.rot ? { rot: o.rot * dmgOf(f) } : {}), ...(o.root ? { root: o.root } : {}), ...(o.walls ? { walls: o.walls } : {}) });
+  const stopped = reach < ahead + s.r;
+  if (stopped) g.fx({ k: 'stir', text: 'iron', x: f.x + Math.cos(dir) * reach, y: f.y + Math.sin(dir) * reach, z: 10 });
+  g.fx({ k: o.fx ?? (o.shape === 'circle' ? 'thud' : 'foeswing'), x: s.x, y: s.y, a: dir, r: stopped ? Math.max(0, reach - ahead - 2) : s.r, n: s.shape === 'arc' ? s.w : 0, type: o.type ?? 'blunt', text: f.kind });
   yield o.rec;
 }
 export const dmgOf = (f: Foe): number => FOES[f.kind].dmg;
@@ -96,7 +104,7 @@ export function* charge(g: Game, f: Foe, o: { wind: number; dist: number; speed:
       break;
     }
     f.x = nx; f.y = ny; f.heading = dir; lane.x = nx; lane.y = ny; lane.r = Math.max(w, o.dist - s * o.speed);
-    if (!seen.hit && foeStrike(g, f, circle(f.x, f.y, w), (o.dmg ?? 1.3) * dmgOf(f), o.type ?? 'blunt', { push: o.push ?? 240, ...(o.heavy ? { heavy: true } : {}), ...(o.walls ? { walls: o.walls } : {}) })) seen.hit = true;
+    if (!seen.hit && foeStrike(g, f, circle(f.x, f.y, w), (o.dmg ?? 1.3) * dmgOf(f), o.type ?? 'blunt', { reaches: handReach(g, f), push: o.push ?? 240, ...(o.heavy ? { heavy: true } : {}), ...(o.walls ? { walls: o.walls } : {}) })) seen.hit = true;
     if (o.trail && Math.round(s * 60) % 7 === 0) g.foePatch(o.trail, f.x, f.y, 20, 3, dmgOf(f) * 0.35);
     yield 1 / 60;
   }
@@ -188,12 +196,12 @@ export const FOES: Record<string, FoeDef> = {
   dog: { name: '骸の犬', hp: 20, dmg: 8, speed: 128, r: 6, poise: 8, weak: FLESH, near: 44, ai: 'pack', walls: 'over', sound: 'flesh', xp: 0.7, moves: [
     { id: 'leap', min: 16, max: 84, cd: 1.9, when: (_g, f) => f.root <= 0, *run(g, f) {
       const d = face(g, f), dx = 6.4 * Math.cos(d), dy = 6.4 * Math.sin(d);
-      const reaches = (x: number, y: number) => g.zone.vaults(f.x, f.y, x, y) &&
+      const reaches = (x: number, y: number, target?: ReadonlySet<number>) => g.zone.vaults(f.x, f.y, x, y, target) &&
         (!g.relics.walls.length || !g.relics.across(f.x, f.y, x, y));
       const wind = 0.38, flight = 13 / 60;
       pose(f, 'attack', wind + flight, wind);
       const lane = g.held(f, line(f.x, f.y, d, 13 * 6.4, 14), wind, null);
-      lane.stay = flight;
+      lane.stay = flight; lane.reaches = reaches;
       yield wind;
       let hit = false;
       for (let i = 0; i < 13; i++) {
@@ -296,26 +304,36 @@ export const FOES: Record<string, FoeDef> = {
           reach: bite ? 48 : 44, w: bite ? 1.15 : 1.9, lunge: 190, type: bite ? 'pierce' : 'cut', dmg: 0.75, fx: bite ? 'clutch' : undefined });
       }
     } },
-    { id: 'pounce', min: 60, max: 230, cd: 3.4, *run(g, f) {
+    { id: 'pounce', min: 60, max: 230, cd: 3.4, when: (g, f) => {
+      const t = g.targetOf(f);
+      return f.root <= 0 && g.zone.vaults(f.x, f.y, t.x, t.y) && !g.relics.across(f.x, f.y, t.x, t.y);
+    }, *run(g, f) {
       const t = g.targetOf(f), { x, y } = g.zone.near(t.x, t.y, 7, 32);
       const mark = circle(x, y, 40);
-      face(g, f); pose(f, 'crouch', 0.45); g.tell(f, mark, 0.8);
+      let clear = true;
+      face(g, f); pose(f, 'crouch', 0.45); g.tell(f, mark, 0.8).active = () => clear;
       yield 0.45;
       const sx = f.x, sy = f.y;
       pose(f, 'pounce', 1.05, 0.35);
       for (let i = 1; i <= 21; i++) {
         const nx = sx + (x - sx) * i / 21, ny = sy + (y - sy) * i / 21;
-        if (g.zone.free(nx, ny)) { f.x = nx; f.y = ny; }
+        // 造り付けの柵や門は跳び越す。途中に立つ盾の石壁・岩盤・閉じた扉は飛び越せない。
+        // 一度ぶつかった後はその場へ降りる。予告した所への瞬間移動も、手前での爪もない。
+        if (clear && (f.root > 0 || !g.zone.vaults(f.x, f.y, nx, ny) || g.relics.across(f.x, f.y, nx, ny))) {
+          clear = false;
+          g.fx({ k: 'stir', text: 'iron', x: f.x, y: f.y, z: f.z });
+        }
+        if (clear) { f.x = nx; f.y = ny; }
         f.z = Math.sin(i * Math.PI / 21) * 34;
         yield 1 / 60;
       }
       // 跳んだ後で建物が立ったら、不意に別の場所を打たずに着地だけする。
       f.z = 0;
-      if (g.zone.free(x, y)) {
+      if (clear && g.zone.free(x, y)) {
         f.x = x; f.y = y;
-        foeStrike(g, f, mark, dmgOf(f) * 1.3, 'cut', { push: 220, heavy: true });
-      }
-      g.fx({ k: 'thud', x: f.x, y: f.y, r: 40 });
+        foeStrike(g, f, mark, dmgOf(f) * 1.3, 'cut', { push: 220, heavy: true, reaches: handReach(g, f) });
+        g.fx({ k: 'thud', x: f.x, y: f.y, r: 40 });
+      } else g.fx({ k: 'stir', text: 'gravel', x: f.x, y: f.y });
       yield 0.7;
     } },
     { id: 'howl', min: 80, max: 400, cd: 13, w: 0.5, *run(g, f) { pose(f, 'howl', 1.1, 0.7); g.fx({ k: 'howl', x: f.x, y: f.y }); yield 0.7; if (g.inBattle(f, 320) < 9) for (let i = 0; i < 3; i++) g.rise('dog', f.x + g.rng.range(-60, 60), f.y + g.rng.range(-60, 60), f.level, f); yield 0.4; } },

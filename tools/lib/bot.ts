@@ -119,6 +119,8 @@ export class Bot {
     const safe = this.g.tells.filter((t) => t.safe && inShape(t, x, y, -6));
     for (const t of this.g.tells) {
       if (t.safe || this.missed(t.id) || t.t < this.pace.react || t.t > t.dur + (t.stay ?? 0) || !inShape(t, x, y, r)) continue;
+      // 石壁の向こうで止まる刃に、回避や盾返しを使わない。
+      if (t.reaches && !t.reaches(x, y)) continue;
       if (t.transit && t.transit.tick >= 0 && t.transit.tick < t.transit.next) continue;
       if (safe.length && t.shape === 'circle' && t.r > 200) continue;
       if (!best || t.dur - t.t < best.dur - best.t) best = t;

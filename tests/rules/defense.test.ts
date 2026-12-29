@@ -3,7 +3,7 @@ import { arena, foe, learn, run, wear } from '../helpers/game';
 import { addStruct, build, cannotBuild, moveStructure, ringShelter, scrap, upgrade } from '../../src/game/base';
 import { startHorde } from '../../src/game/hordes';
 import { FIRE_MAX, station } from '../../src/game/kindling';
-import { FOES } from '../../src/game/foes';
+import { blow, FOES } from '../../src/game/foes';
 import { hitFoe } from '../../src/game/combat';
 import { fixturePose } from '../../src/render/fixtures';
 import { buildModel } from '../../src/art/models';
@@ -556,5 +556,34 @@ test('骸の犬は柵や石壁を跳び越えた先で噛む。着地際には�
     expect(f.root > 0).toBe(gear === 'net');
     expect(f.x > b.x).toBe(gear === 'stone');
     expect(f.hp < 100).toBe(gear !== 'stone');
+  }
+});
+
+test('施設は自分をかばわない。角を向けた施設を打っても、真後ろの主人公には抜けない', () => {
+  const g = yard(false), h = g.hero;
+  const f = foe(g, 'armor', 100);
+  f.horde = true; f.state = 'act';
+  for (const kind of ['wall', 'palisade', 'gate', 'tower', 'smithy', 'ballista'] as const) {
+    let samples = 0;
+    for (let i = 0; i < 16; i++) {
+      const b = addStruct(g, kind, C - 2.2, C - 2.6, i * Math.PI / 8, 2);
+      f.tgt = b;
+      for (const distance of [36, 52]) for (const a of [0, 0.5, 1, 1.75, 2, 3.5, 5.25, 6.75]) {
+        const dx = Math.cos(a * Math.PI / 4), dy = Math.sin(a * Math.PI / 4);
+        f.x = b.x + dx * distance; f.y = b.y + dy * distance;
+        h.x = b.x - dx * (distance - 2); h.y = b.y - dy * (distance - 2);
+        if (!g.zone.fits(f.x, f.y, 7) || !g.zone.fits(h.x, h.y, 5)) continue;
+        const hp = h.hp;
+        b.hp = b.max;
+        for (const _ of blow(g, f, { wind: 0.45, rec: 0.3, w: 1.6, reach: distance * 2 + 10, type: 'cut' })) { /* 一振り */ }
+        expect(b.hp, kind + '/' + i).toBeLessThan(b.max);
+        expect(h.hp, kind + '/' + i).toBe(hp);
+        samples++;
+        g.tells.length = 0;
+        g.takeFx();
+      }
+      scrap(g, b);
+    }
+    expect(samples, kind).toBeGreaterThan(60);
   }
 });

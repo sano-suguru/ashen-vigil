@@ -4,12 +4,12 @@ import type { Hit, Foe, BuildKind, Mat, Mats, Structure } from './types';
 import { pressed } from './hordes';
 import { BUILDS, BOLT_ARC, BOLT_REACH, MAX_BUILD_LEVEL, upgradeCost, fitted } from './builds';
 import { boltLane } from './shot-path';
-import { footprint, eachFootCell, roundOf, WALK_THROUGH } from './footprint';
+import { structureCells } from './structure-cells';
+import { WALK_THROUGH } from './footprint';
 import { circle, strike, hitFoe } from './combat';
 import { jammed } from './siege';
 import { aid, spend, station } from './kindling';
 import { foeHp, foeDmg } from './scale';
-import { CELL, GRID_W, GRID_H } from './constants';
 import { FREE, WALLED, GATED, SOLID } from '../world/zone';
 import { FOES } from './foes';
 import { hypot } from '../core/math';
@@ -23,18 +23,10 @@ export const structMax = (g: Game, kind: BuildKind, level: number): number => BU
  */
 export const trapPower = (g: Game, level: number): number => (36 / (20 + g.level)) * foeHp(Math.max(2, g.level)) * (1 + (level - 1) * 0.3) * (1 + g.stats.ally / 250);
 
-function cells(kind: BuildKind, x: number, y: number, rot: number, f: (k: number) => void): void {
-  const d = BUILDS[kind], fp = footprint(`${d.model}:${d.variant}`);
-  if (kind === 'spikes') return;
-  if (fp) { eachFootCell(fp, x, y, rot, f); return; }
-  // 弩や灯のような小さな物は、焼いた足あとを持たず、軸のまわりの円だけを占める（区画の小物と同じ決まり）。
-  const r = roundOf({ kind: d.model, variant: d.variant }) ?? 5;
-  for (let gy = Math.floor((y - r) / CELL); gy <= Math.floor((y + r) / CELL); gy++) for (let gx = Math.floor((x - r) / CELL); gx <= Math.floor((x + r) / CELL); gx++) if (hypot((gx + 0.5) * CELL - x, (gy + 0.5) * CELL - y) <= r + CELL * 0.4 && gx >= 0 && gy >= 0 && gx < GRID_W && gy < GRID_H) f(gx + gy * GRID_W);
-}
 export function paintStruct(g: Game, b: Structure, on: boolean): void {
   const z = g.homeZone, w = BUILDS[b.kind].walls, to = w === 'gate' ? GATED : w === 'wall' ? WALLED : SOLID;
   if (!z || WALK_THROUGH.has(BUILDS[b.kind].model)) return; // 杭と油火は、踏み越えて歩ける
-  cells(b.kind, b.x, b.y, b.rot, (k) => { if (on) { if (z.nav[k] === FREE) z.nav[k] = to; } else if (z.nav[k] === to) z.nav[k] = FREE; });
+  structureCells(b.kind, b.x, b.y, b.rot, (k) => { if (on) { if (z.nav[k] === FREE) z.nav[k] = to; } else if (z.nav[k] === to) z.nav[k] = FREE; });
   // 重なっていた隣の壁の分まで空けてしまうので、残った物を塗り直す。
   if (!on) for (const q of g.structs) if (q !== b && q.hp > 0 && Math.hypot(q.x - b.x, q.y - b.y) < 160) paintStruct(g, q, true);
   z.navStamp++;
@@ -66,8 +58,8 @@ export function cannotBuild(g: Game, kind: BuildKind, x: number, y: number, rot:
   const h = g.hero;
   // 置き直しの予告中は今の足跡だけを除いて判定する。地図を書き換えると毎フレーム経路が無効になる。
   const own = moving && !WALK_THROUGH.has(d.model) ? new Set<number>() : null;
-  if (own && moving) cells(kind, moving.x, moving.y, moving.rot, k => own.add(k));
-  cells(kind, x, y, rot, (k) => { n++; if (!own?.has(k) && z.nav[k] !== FREE && !(d.walls && (z.nav[k] === WALLED || z.nav[k] === GATED))) bad++; });
+  if (own && moving) structureCells(kind, moving.x, moving.y, moving.rot, k => own.add(k));
+  structureCells(kind, x, y, rot, (k) => { n++; if (!own?.has(k) && z.nav[k] !== FREE && !(d.walls && (z.nav[k] === WALLED || z.nav[k] === GATED))) bad++; });
   if (kind === 'spikes') { if (!z.fits(x, y, 14)) return 'ここには置けない'; } else if (!n || bad > (d.walls ? n * 0.25 : 0)) return 'ここには置けない';
   if (hypot(h.x - x, h.y - y) < d.r * 0.6 + 5 && !d.walls) return '自分が立っている';
   if (g.structs.some((b) => b !== moving && touches(kind, x, y, b))) return 'ほかの物に近すぎる';

@@ -44,16 +44,36 @@ export class Relics {
     if (this.walls.length) this.walls = this.walls.filter(w => (w.time += dt) < w.life);
     if (this.swords.length) this.swords = this.swords.filter(s => (s.life -= dt) > 0);
   }
+  /** 斜めの鎖や長い射線も、最初に触れた壁を返す。端の外側から壁面を横切る場合も含める。 */
   across(x: number, y: number, x1: number, y1: number, radius = 0): RelicWall | undefined {
+    let first: RelicWall | undefined, nearest = Infinity;
     for (const w of this.walls) {
-      if (Math.abs(w.x - x) + Math.abs(w.y - y) > (w.half + radius) * 2 + 28) continue;
+      const half = w.half + radius, depth = 4 + radius;
+      const dx = x - w.x, dy = y - w.y;
+      if (Math.abs(dx) > half + depth + Math.abs(x1 - x) || Math.abs(dy) > half + depth + Math.abs(y1 - y)) continue;
       const c = Math.cos(w.dir), s = Math.sin(w.dir);
-      const u = c * (x - w.x) + s * (y - w.y), v = c * (x1 - w.x) + s * (y1 - w.y);
-      // 壁が立った瞬間に中にいた敵を閉じ込めない。
-      if (Math.abs(v) >= Math.abs(u) && v * u >= 0 || Math.min(Math.abs(u), Math.abs(v)) > radius + 4 && v * u > 0) continue;
-      if (Math.abs(c * (y1 - w.y) - s * (x1 - w.x)) < w.half + radius) return w;
+      const u = c * dx + s * dy, v = c * (x1 - w.x) + s * (y1 - w.y);
+      const a = c * dy - s * dx, b = c * (y1 - w.y) - s * (x1 - w.x);
+      if (u > depth && v > depth || u < -depth && v < -depth || a >= half && b >= half || a <= -half && b <= -half) continue;
+      if (Math.abs(u) <= depth && Math.abs(a) < half) {
+        // 壁の出現時に重なった者は、反対側へ抜けず、壁に沿うか来た側に戻れる。
+        if (Math.abs(v) >= Math.abs(u) && v * u >= 0) continue;
+        return w;
+      }
+      let enter = 0, end = 1;
+      if (Math.abs(v - u) > 1e-9) {
+        const edge = Math.sign(v - u) * depth;
+        enter = Math.max(enter, (-edge - u) / (v - u));
+        end = Math.min(end, (edge - u) / (v - u));
+      }
+      if (Math.abs(b - a) > 1e-9) {
+        const edge = Math.sign(b - a) * half;
+        enter = Math.max(enter, (-edge - a) / (b - a));
+        end = Math.min(end, (edge - a) / (b - a));
+      }
+      if (enter <= end && enter < nearest) { nearest = enter; first = w; }
     }
-    return undefined;
+    return first;
   }
 }
 

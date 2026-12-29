@@ -1,3 +1,4 @@
+import { structureCells } from './structure-cells';
 import { BUILDS } from './builds';
 import { WALK_THROUGH } from './footprint';
 import { freeFraction } from './ground-path';
@@ -243,20 +244,34 @@ export function kill(g: Game, f: Foe, h: Hit, dir: number): void {
   foeDied(g, f);
 }
 
+// 刃や牙は踏み込んでから打つことがある。振り出した先の中心でなく、持ち主の側から調べる。
+// 投石・地中からの突き上げ・鐘の音などはそれぞれの仕組みに任せる。
+export function handReach(g: Game, f: Foe) {
+  const leaps = FOES[f.kind].walls === 'over';
+  return (x: number, y: number, target?: ReadonlySet<number>) => g.zone.swings(f.x, f.y, x, y, leaps && f.z > 0, target) &&
+    (!g.relics.walls.length || !g.relics.across(f.x, f.y, x, y));
+}
+
 interface FoeBlow {
   incoming?: number; push?: number; heavy?: boolean; slow?: number; burn?: number; rot?: number; root?: number; walls?: number;
   /** 主人公には当てない（同じ一打をもう受けた、印の内にいる）。 */
   spare?: boolean;
   /** 地形や装備で遮れる打撃。人・獣の体と、灯や施設の外縁を確かめる。 */
-  reaches?: (x: number, y: number) => boolean;
+  reaches?: (x: number, y: number, target?: ReadonlySet<number>) => boolean;
   vault?: boolean;
 }
 
-function reachesEdge(s: Shape, b: { x: number; y: number; r: number }, o: FoeBlow) {
+function reachesEdge(s: Shape, b: { x: number; y: number; r: number }, o: FoeBlow, target?: Structure) {
   if (!o.reaches) return true;
   const dx = s.x - b.x, dy = s.y - b.y;
   const edge = Math.min(1, b.r / Math.max(1, hypot(dx, dy)));
-  return o.reaches(b.x + dx * edge, b.y + dy * edge);
+  const x = b.x + dx * edge, y = b.y + dy * edge;
+  if (o.reaches(x, y)) return true;
+  if (!target || WALK_THROUGH.has(BUILDS[target.kind].model)) return false;
+  // 角を突き出した壁や土台は自分で自分をかばえない。手前の別の壁は除かない。
+  const cells = new Set<number>();
+  structureCells(target.kind, target.x, target.y, target.rot, k => cells.add(k));
+  return o.reaches(x, y, cells);
 }
 
 /** 敵の一打の相手（主人公・仲間・置いた物）。 */
@@ -268,7 +283,7 @@ export function foeStrike(g: Game, f: Foe | null, s: Shape, dmg: number, type: W
   if (f?.horde || o.walls) for (const b of g.structsNear(s.x, s.y, s.r + 50)) {
     // 跳び越した柵や足の下の杭に牙を使い切ると、内側の主人公や灯には何も届かない。
     if (o.vault && (BUILDS[b.kind].walls || WALK_THROUGH.has(BUILDS[b.kind].model))) continue;
-    if (!inShape(s, b.x, b.y, Math.max(14, b.r)) || !reachesEdge(s, b, o)) continue;
+    if (!inShape(s, b.x, b.y, Math.max(14, b.r)) || !reachesEdge(s, b, o, b)) continue;
     hurtStruct(g, b, dmg * k * (o.walls ?? 1));
     any = true;
   }

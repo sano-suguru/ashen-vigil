@@ -393,6 +393,8 @@ export interface Transit {
 export interface Tell {
   /** 構えている手ごと押せる技。相手を追わず、構えた向きは保つ。 */
   grip?: { x: number; y: number };
+  /** 構えの間に立てた壁も、握った刃と同じ所で地面の予告を遮る。 */
+  reaches?: (x: number, y: number) => boolean;
   /** 波の途中で試練が途切れたら、予兆と打撃を同時に止める。 */
   active?: () => boolean;
   id: number;

@@ -30,3 +30,16 @@ export function runOn(g: Game, x: number, y: number, a: number, reach: number): 
   }
   return prev;
 }
+
+/** 手から先までの線分を調べる判定で、壁に当たる位置を絞る。 */
+export function beforeCover(open: (x: number, y: number) => boolean, x: number, y: number, a: number, r: number): number {
+  const c = Math.cos(a), s = Math.sin(a);
+  if (open(x + c * r, y + s * r)) return r;
+  let lo = 0, hi = r;
+  for (let i = 0; i < 9; i++) {
+    const d = (lo + hi) / 2;
+    if (open(x + c * d, y + s * d)) lo = d;
+    else hi = d;
+  }
+  return lo;
+}

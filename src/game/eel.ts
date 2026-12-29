@@ -3,7 +3,7 @@
 import type { Game } from './game';
 import type { Foe, Hit } from './types';
 import { angle, along, dist, type Point } from './passages/company';
-import { circle, foeStrike, line, stagger } from './combat';
+import { circle, foeStrike, handReach, line, stagger } from './combat';
 import { dmgOf, face, pose, type FoeDef } from './foes';
 
 export interface Vertebra extends Point {
@@ -93,7 +93,7 @@ export function mudEel(): FoeDef {
         g.held(f,area,0.61,'water');
         yield 0.61;
         const jaw = along(f, a, 31);
-        const got=foeStrike(g,f,circle(jaw.x, jaw.y, 28),dmgOf(f),'pierce',{push:-144,slow:0.62});
+        const got=foeStrike(g,f,circle(jaw.x, jaw.y, 28),dmgOf(f),'pierce',{push:-144,slow:0.62,reaches:handReach(g,f)});
         g.fx({k:'jaw',x:f.x,y:f.y,a,n:+got});
         yield 0.77;
       } },
@@ -118,7 +118,7 @@ export function mudEel(): FoeDef {
           if (!g.zone.fits(p.x,p.y,7) || !allowed(g,f,p)) break;
           f.x=trace.x=p.x; f.y=trace.y=p.y; trace.r=reach-j;
           f.walk+=0.16;
-          if (!got) got=foeStrike(g,f,circle(p.x,p.y,14),dmgOf(f)*1.21,'pierce',{push:161});
+          if (!got) got=foeStrike(g,f,circle(p.x,p.y,14),dmgOf(f)*1.21,'pierce',{push:161,reaches:handReach(g,f)});
           if (!(j%24)) g.fx({k:'splash',x:p.x,y:p.y,a:d});
           yield 1/60;
         }

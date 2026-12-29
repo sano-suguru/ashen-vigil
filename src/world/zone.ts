@@ -158,15 +158,21 @@ export class Zone {
   }
 
   /** 犬や人狼が越せるのは建てた柵と門。地形の壁・水・封じた戸は角も通さない。 */
-  vaults(ax: number, ay: number, bx: number, by: number): boolean {
-    return this.crosses(ax, ay, bx, by, (1 << SHUT) | (1 << SOLID) | (1 << WATERY));
+  vaults(ax: number, ay: number, bx: number, by: number, target?: ReadonlySet<number>): boolean {
+    return this.crosses(ax, ay, bx, by, (1 << SHUT) | (1 << SOLID) | (1 << WATERY), target);
   }
 
-  private crosses(ax: number, ay: number, bx: number, by: number, stops: number): boolean {
+  /** 手に持った刃が越えられる高さか。建てた壁も止める。跳び越す獣は上から襲う。 */
+  swings(ax: number, ay: number, bx: number, by: number, above = false, target?: ReadonlySet<number>): boolean {
+    const built = above ? 0 : (1 << WALLED) | (1 << GATED);
+    return this.crosses(ax, ay, bx, by, (1 << SHUT) | (1 << SOLID) | built, target);
+  }
+
+  private crosses(ax: number, ay: number, bx: number, by: number, stops: number, target?: ReadonlySet<number>): boolean {
     if (bx<CELL || by<CELL || bx>=WORLD_W-CELL || by>=WORLD_H-CELL) return false;
     let i=Math.floor(ax/CELL), j=Math.floor(ay/CELL);
     const x=Math.floor(bx/CELL), y=Math.floor(by/CELL);
-    if (stops & (1 << this.nav[x+y*GRID_W])) return false;
+    if (stops & (1 << this.nav[x+y*GRID_W]) && !target?.has(x+y*GRID_W)) return false;
     if (i===x && j===y) return true;
     const sx=x>i?1:-1, sy=y>j?1:-1;
     const dx=Math.abs(bx-ax), dy=Math.abs(by-ay);
@@ -174,7 +180,7 @@ export class Zone {
     while (i!==x || j!==y) {
       if (j===y || i!==x && u<v) { i+=sx; u+=CELL*dy; }
       else { j+=sy; v+=CELL*dx; }
-      if (stops & (1 << this.nav[i+j*GRID_W])) return false;
+      if (stops & (1 << this.nav[i+j*GRID_W]) && !target?.has(i+j*GRID_W)) return false;
     }
     return true;
   }

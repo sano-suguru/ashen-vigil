@@ -1,8 +1,8 @@
 // 旅先で出会うもの。固有の隙は敵を崩しても消えないよう、攻撃の待ち時間とは分けて持つ。
-import { runOn } from './ground-path';
+import { beforeCover, runOn } from './ground-path';
 import type { Game } from './game';
-import type { Foe } from './types';
-import { arc, circle, foeStrike, hurtHero, line, ring } from './combat';
+import type { Foe, Tell } from './types';
+import { arc, circle, foeStrike, handReach, hurtHero, line, ring } from './combat';
 import { blow, face, pose, type FoeDef } from './foes';
 import { hypot } from '../core/math';
 import type { Shape } from './combat';
@@ -18,6 +18,13 @@ function stopPipe(g: Game, s: Shape): void {
     const wall = g.relics.across(s.x + m * c, s.y + m * v, s.x + n * c, s.y + n * v);
     if (wall?.kind === 'stone') { s.r = m; break; }
   }
+}
+
+// 届く所まで縄を張る。構えの後に出た石壁は効く。逆に壊れても、見せた長さを越えて伸ばさない。
+function taut(g: Game, f: Foe, lane: Tell): void {
+  lane.x = f.x; lane.y = f.y;
+  lane.reaches = handReach(g, f);
+  lane.r = beforeCover(lane.reaches, f.x, f.y, lane.dir, lane.r);
 }
 
 function retreat(g: Game, f: Foe, d: number, speed: number): void {
@@ -53,7 +60,7 @@ export function wildFoes(): Record<string, FoeDef> {
           const d = face(g, f), greedy = f.cds.fed > 0;
           pose(f, 'attack', 0.54, 0.32);
           yield 0.32;
-          const got = foeStrike(g, f, arc(f.x, f.y, d, 18, 2), greedy ? 10 : 6, 'cut', greedy ? { rot: 1.1 } : {});
+          const got = foeStrike(g, f, arc(f.x, f.y, d, 18, 2), greedy ? 10 : 6, 'cut', { reaches: handReach(g, f), rot: greedy ? 1.1 : undefined });
           if (got) f.cds.fed = 0;
           g.fx({ k: 'gnaw', x: f.x, y: f.y, a: d });
           retreat(g, f, d + (f.id % 2 ? 2.3 : -2.3), 340);
@@ -79,17 +86,18 @@ export function wildFoes(): Record<string, FoeDef> {
       moves: [
         { id: 'sheaf', min: 0, max: 66, cd: 2.1, *run(g, f) {
           // 退きながら引いた鎌で、さっきまでの足元を薙ぐ。追い越して背中を取れる。
-          const d = face(g, f), s = line(f.x, f.y, d, 69, 8);
+          const d = face(g, f), s = g.held(f, line(f.x, f.y, d, 69, 8), 0.52, 'rope');
           pose(f, 'grab', 0.87, 0.52);
-          g.tell(f, s, 0.52, false, false, 'rope'); yield 0.52;
-          const caught = foeStrike(g, f, s, 7, 'cut', { push: -355, slow: 0.45 });
+          taut(g, f, s); yield 0.52; taut(g, f, s);
+          const caught = foeStrike(g, f, s, 7, 'cut', { push: -355, slow: 0.45, reaches: handReach(g, f) });
           g.fx({ k: 'towline', x: s.x, y: s.y, a: d, r: s.r });
           yield 0.14;
           if (caught) {
-            const sweep = arc(f.x, f.y, d, 40, 2.7);
+            const sweep = g.held(f, arc(f.x, f.y, d, 40, 2.7), 0.42, null);
             pose(f, 'sweep', 0.92, 0.42);
-            g.tell(f, sweep, 0.42, false, false, null); yield 0.42;
-            foeStrike(g, f, sweep, 13, 'cut', { push: 82 });
+            yield 0.42;
+            sweep.x = f.x; sweep.y = f.y;
+            foeStrike(g, f, sweep, 13, 'cut', { push: 82, reaches: handReach(g, f) });
             g.fx({ k: 'foeswing', x: sweep.x, y: sweep.y, a: d, r: 40, n: 2.7, type: 'cut' });
           }
           retreat(g, f, d + Math.PI, 210); yield 0.53;
@@ -129,7 +137,7 @@ export function wildFoes(): Record<string, FoeDef> {
           pose(f, 'attack', 0.65, 0.44);
           yield 0.44;
           const before = h.hp + h.ward;
-          foeStrike(g, f, arc(f.x, f.y, d, 33, 1.32), 5, 'pierce', { slow: 0.3 });
+          foeStrike(g, f, arc(f.x, f.y, d, 33, 1.32), 5, 'pierce', { slow: 0.3, reaches: handReach(g, f) });
           if (h.hp + h.ward < before) {
             const side = f.id % 2 ? 1.25 : -1.25;
             f.cds.hold = 1.53;
@@ -169,7 +177,7 @@ export function wildFoes(): Record<string, FoeDef> {
           }
           f.z = 0;
           if (hypot(x - f.x, y - f.y) > 44) { yield 0.7; return; }
-          foeStrike(g, f, bill, 17, 'pierce', { root: 0.42, incoming: d + Math.PI });
+          foeStrike(g, f, bill, 17, 'pierce', { root: 0.42, reaches: handReach(g, f), incoming: d + Math.PI });
           g.fx({ k: 'splash', x, y, r: 19 });
           yield 0.24;
           retreat(g, f, d + (f.id % 2 ? 1.8 : -1.8), 490);
@@ -252,14 +260,16 @@ export function wildFoes(): Record<string, FoeDef> {
       moves: [
         { id: 'winch', min: 60, max: 212, cd: 3.9, *run(g, f) {
           const d = face(g, f), t = g.targetOf(f), aim = Math.min(204, hypot(t.x - f.x, t.y - f.y));
-          const lane = line(f.x, f.y, d, aim, 6), x = f.x, y = f.y;
+          const lane = g.held(f, line(f.x, f.y, d, aim, 6), 0.59, 'chain');
           pose(f, 'chain', 1.2, 0.59);
-          g.tell(f, lane, 0.59, false, false, 'chain'); yield 0.59;
-          g.fx({ k: 'towline', x, y, a: d, r: aim });
-          foeStrike(g, f, lane, 8, 'pierce', { slow: 0.42 });
-          for (let u = 5; u < aim - 6; u += 5) {
-            const a = x + Math.cos(d) * u, b = y + Math.sin(d) * u;
-            if (!g.zone.fits(a, b, 6)) break;
+          taut(g, f, lane); yield 0.59; taut(g, f, lane);
+          const { x, y, r } = lane, c = Math.cos(d), s = Math.sin(d);
+          g.fx({ k: 'towline', x, y, a: d, r });
+          if (r < aim) g.fx({ k: 'stir', text: 'iron', x: x + c * r, y: y + s * r, z: 8 });
+          foeStrike(g, f, lane, 8, 'pierce', { slow: 0.42, reaches: handReach(g, f) });
+          for (let u = 5; u < r - 6; u += 5) {
+            const a = x + c * u, b = y + s * u;
+            if (f.root > 0 || !g.zone.fits(a, b, 6) || g.relics.across(f.x, f.y, a, b, 6)) break;
             f.x = a; f.y = b; yield 1 / 60;
           }
           yield* blow(g, f, { pose: 'chop', reach: 49, w: 1.8, wind: 0.46, rec: 0.9, push: 140, type: 'pierce', heavy: true });

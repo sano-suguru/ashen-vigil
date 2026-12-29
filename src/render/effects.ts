@@ -231,6 +231,7 @@ export class Effects {
     // 爆ぜる物は、傷の種類で絵が違う
     if (e.k === 'blast' || e.k === 'nova' || e.k === 'burst') { const id = e.type === 'fire' ? (r > 80 ? 'keg' : 'foeblast') : e.type === 'taint' ? 'shadowBurst' : e.type === 'holy' ? 'nova' : 'breakBurst'; this.play(id, x, y, a, r); this.quake(Math.min(0.75, r * 0.006)); this.stain(x, y, r * 0.5, e.type === 'fire' ? 'soot' : e.type === 'taint' ? 'ichor' : 'crater', 3.6); return; }
     if (e.k === 'foeswing') { // 得物と体で決まる：爪・牙・枝・刃（突く・割る・薙ぐ）
+      if (r < 8) return; // 得物が目前の壁で止まった。火花だけ残す。
       const kind = e.text ?? '', wide = e.n ?? 0, id = wide && kind in TRAIL_OF ? cutOf(kind, wide > 2.7) : CLAWED.has(kind) ? 'claws' : kind === 'beetle' ? 'pincers' : kind === 'tree' || kind === 'rootheart' || kind === 'root' ? 'lash' : wide ? cutOf(kind, wide > 2.7) : e.type === 'pierce' ? 'pierce' : 'foechop';
       this.play(id, x, y, a, r, { dye: e.type && DYES[e.type] ? e.type : id === 'pierce' ? 'foe' : '' }); if (id === 'foechop') { this.quake(Math.min(0.7, 0.12 + r * 0.004)); this.stain(x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.6, r * 0.22, 'crater', 3.6); } return;
     }

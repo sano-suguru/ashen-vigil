@@ -162,3 +162,28 @@ test('渡し守の銅貨は自分が投げた槍を狙い直して渡る。行�
   expect(Math.hypot(h.x - p.x, h.y - p.y)).toBeLessThan(12);
   expect(target.hp).toBeLessThan(target.max);
 });
+
+test('石壁の端を斜めにかすめる鎖。手前の壁を選び、壁に重なっても外へ戻れる', () => {
+  const g = arena(), { x, y } = g.hero, { relics } = g;
+  const near = { kind: 'stone' as const, x, y, dir: 0, half: 28, time: 0, life: 3 };
+  const far = { ...near, x: x + 71 };
+  relics.walls.push(far, near);
+  expect(relics.across(x - 190, y, x + 110, y)).toBe(near);
+  expect(relics.across(x + 110, y, x - 190, y)).toBe(far);
+  expect(relics.across(x + 1, y, x + 8, y)).toBeUndefined();
+  expect(relics.across(x + 1, y, x + 1, y + 10)).toBeUndefined();
+  expect(relics.across(x + 1, y, x - 8, y)).toBe(near);
+  relics.walls = [near];
+  for (let i = 0; i < 16; i++) for (const pad of [0, 5]) for (const slope of [-1.2, 0, 0.86]) {
+    near.dir = i * Math.PI / 8;
+    const c = Math.cos(near.dir), s = Math.sin(near.dir);
+    const edge = near.half + pad + (4 + pad) * Math.abs(slope);
+    for (const gap of [-0.1, 0.1]) {
+      const point = (u: number) => {
+        const v = edge + gap + slope * u;
+        return [x + u*c - v*s, y + u*s + v*c] as const;
+      };
+      expect(relics.across(...point(-158), ...point(18), pad)).toBe(gap < 0 ? near : undefined);
+    }
+  }
+});

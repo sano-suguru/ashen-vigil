@@ -262,7 +262,7 @@ export function updateFoes(g: Game, dt: number): void {
     const flying = def.walls==='through';
     const sees = t === g.horde || against || (flying
       ? !zone.blocksShot(f.x,f.y) && zone.sees(f.x,f.y,t.x,t.y)
-      : d < 34 || zone.sees(f.x, f.y, t.x, t.y));
+      : zone.sees(f.x, f.y, t.x, t.y));
     const far = def.ai === 'ranged' || def.ai === 'fly', free = f.rank === 3 || t !== h || (far ? ranged < RANGED_TOKENS : melee < MELEE_TOKENS);
     if (sees && free && !(f.cds.any > 0)) {
       const m = choose(g, f, gap);

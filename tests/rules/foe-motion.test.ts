@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import { SHUT, SOLID, WATERY } from '../../src/world/zone';
-import { FOES, woundHeight } from '../../src/game/foes';
+import { GATED, SHUT, SOLID, WALLED, WATERY } from '../../src/world/zone';
+import { blow, FOES, woundHeight } from '../../src/game/foes';
 import { circle, inShape, stagger, strikeTargets } from '../../src/game/combat';
 import { GRIPS, gripFrame, type Swing } from '../../src/core/censer';
 import { censerAt, weightAt } from '../../src/render/censer';
@@ -86,6 +86,23 @@ test('膨れ屍を止めると、口を離れた胆汁だけが予告地点に�
     expect(g.hero.hp < hp).toBe(released);
     expect(g.patches.some(p => p.x === mark.x && p.y === mark.y)).toBe(released);
     expect(g.tells).not.toContain(mark);
+  }
+});
+
+test('飛び込む人狼は柵と門を越す。岩や閉じた扉、跳躍中に立った石壁ならその手前へ着地する', () => {
+  for (const tile of [SOLID, SHUT, WATERY, WALLED, GATED, 'stone'] as const) {
+    const { g, f } = wind('werewolf', 'pounce', 196);
+    const h = g.hero, hp = h.hp, x = h.x + 35;
+    run(g, 32);
+    if (tile === 'stone') g.relics.walls.push({ kind: 'stone', x, y: h.y, dir: 0, half: 58, time: 0, life: 3 });
+    else g.zone.nav[g.zone.cellOf(x, h.y)] = tile;
+    run(g, 22);
+    const jumped = tile === WALLED || tile === GATED;
+    expect(f.z).toBe(0);
+    expect(f.x < x).toBe(jumped);
+    expect(h.hp < hp).toBe(jumped);
+    expect(g.takeFx().some(e => e.k === 'thud')).toBe(jumped);
+    expect(g.tells).toHaveLength(0);
   }
 });
 
@@ -447,5 +464,64 @@ test('骸の犬を横に押すと跳躍の起点も動く。薄い壁や深い�
     expect(h.hp < hp, tile + '/' + gap).toBe(!tile);
     expect([...frames]).toEqual([0, 1, 2, 3]);
     if (tile) expect(f.x - h.x).toBeGreaterThanOrEqual(16);
+  }
+});
+
+test('踏み込みの中心が戸を越えていても、刃は持ち主の側から判定する', () => {
+  for (const cover of ['none', 'shut', 'rock', 'stone']) {
+    const g = arena(), h = g.hero, f = foe(g, 'deadknight', 32);
+    f.tgt = h;
+    const hp = h.hp;
+    const hit = blow(g, f, { shape: 'circle', ahead: 29, wind: 0.4, rec: 0.3, reach: 24, type: 'cut' });
+    hit.next();
+    if (cover === 'stone') g.relics.walls.push({ kind: 'stone', x: h.x + 12, y: h.y, dir: 0, half: 65, time: 0, life: 3 });
+    if (cover === 'rock' || cover === 'shut') g.zone.nav[g.zone.cellOf(h.x + 13, h.y)] = cover === 'rock' ? SOLID : SHUT;
+    hit.next();
+    expect(h.hp < hp, cover).toBe(cover === 'none');
+  }
+});
+
+test('鎖鉤は直前に立った壁にも止まり、予告した時より遠くへ伸びない。坑夫も抜けない', () => {
+  for (const wall of ['none', 'before', 'during']) {
+    const { g, f } = wind('climber', 'winch', 164);
+    const h = g.hero, hp = h.hp, x = h.x + 86;
+    const lane = g.tells[0];
+    if (wall !== 'none') {
+      g.relics.walls.push({ kind: 'stone', x, y: h.y, dir: 0, half: 36, time: 0, life: 3 });
+      if (wall === 'before') {
+        g.stopScript(f);
+        f.state = 'act'; f.wait = 0; f.tgt = h;
+        f.script = FOES.climber.moves.find(m => m.id === 'winch')!.run(g, f);
+        run(g, 2);
+        expect(g.tells.at(-1)!.r).toBeLessThan(lane.r);
+        g.relics.walls = [];
+      }
+    }
+    run(g, 70);
+    const line = g.takeFx().find(e => e.k === 'towline')!;
+    expect(line.r! > 82).toBe(wall === 'none');
+    expect(f.x < x).toBe(wall === 'none');
+    expect(h.hp < hp).toBe(wall === 'none');
+  }
+});
+
+test('坑夫の刃は石壁の所で火花を散らす。扇の開いた側には予告も当たりも残る', () => {
+  for (const behind of [true, false]) {
+    const g = arena(), h = g.hero, f = foe(g, 'climber', 42);
+    f.tgt = h;
+    const pick = blow(g, f, { wind: 0.46, rec: 0.9, reach: 49, w: 1.8, type: 'pierce', heavy: true });
+    pick.next();
+    const t = g.tells[0];
+    expect(t.reaches!(h.x, h.y)).toBe(true);
+    g.relics.walls.push({ kind: 'stone', x: h.x + 19, y: h.y - 19, half: 24, dir: 0, time: 0, life: 3 });
+    if (!behind) h.y += 23;
+    expect(t.reaches!(h.x, h.y)).toBe(!behind);
+    const hp = h.hp;
+    pick.next();
+    expect(h.hp < hp).toBe(!behind);
+    const fx = g.takeFx();
+    const spark = fx.find(e => e.k === 'stir' && e.text === 'iron')!;
+    expect(f.x - spark.x).toBeCloseTo(19, 0);
+    expect(fx.find(e => e.k === 'foeswing')!.r).toBeLessThan(19);
   }
 });

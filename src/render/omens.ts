@@ -334,6 +334,25 @@ const boughMark = (r: number, width: number, turn: number, step: number) =>
 
 const LAID = new WeakMap<Tell, { x: number; y: number; r: number; spots: Spot[] }>();
 /** 予兆を地面に描く。only は、ふつうの攻撃にも印を出すか（設定）。 */
+// 一枚絵の溝は壁の向こうへはみ出し得る。遮られた時だけ、残った縁を小さい跡で辿る。
+// 持ち主を押す・盾で石壁を立てる・柵が崩れる、いずれも構えの途中で起きる。
+function cutRim(t: Tell): Spot[] | null {
+  if (!t.reaches || !t.omen || t.shape !== 'arc' && t.shape !== 'circle') return null;
+  const w = t.shape === 'arc' ? t.w : 2 * Math.PI, n = Math.max(5, Math.ceil(w * t.r / 9));
+  let kept: Spot[] | null = null;
+  for (let i = 0; i <= n; i++) {
+    const a = t.dir + (i / n - 0.5) * w;
+    if (!t.reaches(t.x + t.r * Math.cos(a), t.y + t.r * Math.sin(a))) { kept = []; break; }
+  }
+  if (!kept) return null;
+  for (let i = 0; i < n; i++) {
+    const a = t.dir + ((i + 0.5) / n - 0.5) * w;
+    const x = t.x + t.r * Math.cos(a), y = t.y + t.r * Math.sin(a);
+    if (t.reaches(x, y)) kept.push({ x, y, a: a + Math.PI / 2, q: t.id + i, at: 0, edge: true });
+  }
+  return kept;
+}
+
 export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, night: number, tells: readonly Tell[], o: { all: boolean; glow: boolean; hidden: (t: Tell) => boolean }): void {
   const W = ctx.canvas.width, H = ctx.canvas.height, k = cam.zoom;
   for (const t of tells) {
@@ -393,19 +412,21 @@ export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, nigh
     }
     if (wide(t)) { const c = tideCel(t.r, t.w, stage); if (c) put(ctx, e, c, p0.x, p0.y, k, sc, 1, 0); }
     if (t.omen === 'shadow' && t.shape === 'circle') { const c = fallCel(t.cast ?? 'rock', t.r, stage, t.id % 3, turnOf((t.cast === 'sword' ? t.id * 2.4 : t.dir) + cam.angle, 16)); if (c) put(ctx, e, c, p0.x, p0.y, k, sc, 1, 0); continue; }
-    if (t.omen === 'crack' && t.shape === 'circle' && t.foe && (PRESS[who] || who === 'armor')) { const c = who === 'armor' ? grooveCel('scrape', t.r, 6.2, stage, t.id % 3, 0) : pressCel(who, t.r, stage, t.id % 3, turnOf(t.dir + cam.angle, 16)); if (c) put(ctx, e, c, p0.x, p0.y, k, sc, 1, 0); continue; }
-    if (t.omen && t.shape === 'arc' && t.w < 6.2 && t.r < 280) { const c = grooveCel(t.omen, t.r, t.w, stage, t.id % 3, turnOf(t.dir + cam.angle, 32)); if (c) put(ctx, e, c, p0.x, p0.y, k, sc, 1, o.glow ? 0.25 + 0.75 * night : 0); if (t.omen === 'track') continue; }
+    const rim = cutRim(t);
+    if (!rim && t.omen === 'crack' && t.shape === 'circle' && t.foe && (PRESS[who] || who === 'armor')) { const c = who === 'armor' ? grooveCel('scrape', t.r, 6.2, stage, t.id % 3, 0) : pressCel(who, t.r, stage, t.id % 3, turnOf(t.dir + cam.angle, 16)); if (c) put(ctx, e, c, p0.x, p0.y, k, sc, 1, 0); continue; }
+    if (!rim && t.omen && t.shape === 'arc' && t.w < 6.2 && t.r < 280) { const c = grooveCel(t.omen, t.r, t.w, stage, t.id % 3, turnOf(t.dir + cam.angle, 32)); if (c) put(ctx, e, c, p0.x, p0.y, k, sc, 1, o.glow ? 0.25 + 0.75 * night : 0); if (t.omen === 'track') continue; }
     // 蹄や舟の通った後ろは空ける。印の配置は構え始めのものを使っているので、今の先頭で切る。
     const moving = t.shape === 'line' && !!t.stay && at === 1;
     const u = moving ? Math.cos(t.dir) : 0, v = moving ? Math.sin(t.dir) : 0;
     // 構えたまま横へ押された分は地面の印も移す。走り出してから進んだ分は印を削るだけ。
     const advance = moving ? bed.r - t.r : 0;
     const dx = t.grip ? t.x - bed.x - u * advance : 0, dy = t.grip ? t.y - bed.y - v * advance : 0;
-    for (const s of bed.spots) {
+    for (const s of rim && t.shape === 'arc' ? bed.spots.concat(rim) : bed.spots) {
       if (!t.omen && !s.edge) continue;
       if (moving && (s.x+dx-t.x)*u + (s.y+dy-t.y)*v < 0) continue;
       if (s.at > at * 1.15 && (!s.edge || t.shape === 'arc' || t.r > 400)) continue;
       const p = cam.toScreen(s.x + dx, s.y + dy); if (p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > H + 40) continue;
+      if (t.reaches && !t.reaches(s.x + dx, s.y + dy)) continue;
       const st = s.edge ? stage : Math.min(stage, Math.max(0, Math.floor((at - s.at * 0.8) * STAGES * 1.3))), c = stamp(L, SPECIAL[`${t.omen}:${who}`] ? `${t.omen}:${who}` : t.omen ?? 'hint', st, s, cam.angle);
       if (c) put(ctx, e, c, p.x, p.y, k, sc, t.omen ? 1 : 0.85, o.glow ? 0.25 + 0.75 * night : 0);
     }
