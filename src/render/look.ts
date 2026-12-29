@@ -133,7 +133,8 @@ function bossSprite(kind: string, step: number, pose: string, f: Foe | null, wal
   // 形態が進んで得物や体が変わる主は、id:1 の姿に替える。死に際は必ず変わった後なので、骸も同じ姿で横たわる。
   const id = (!f || f.phase > 0) && `${kind}:1` in BOSS_ART ? `${kind}:1` : kind;
   const frame = pose === 'down' || pose === 'walk' ? walk
-    : pose === 'stagger' ? Math.min(1, Math.floor((f?.poseT ?? 0) * 6))
+    : pose === 'stagger' ? bossFrames(id, pose) === 3
+      ? Math.min(2, Math.floor((f?.poseT ?? 0) * 8.5)) : Math.min(1, Math.floor((f?.poseT ?? 0) * 6))
     : pose === 'run' ? Math.floor((f?.poseT ?? 0) * 14)
     : fr(bossFrames(id, pose));
   return bossFigure(id, step, pose, frame);

@@ -27,8 +27,20 @@ function retreat(g: Game, f: Foe, d: number, speed: number): void {
   }
 }
 
-function lift(_g: Game, f: Foe, dt: number) {
-  if (f.state !== 'act' && f.state !== 'stagger' && f.state !== 'rise') f.z = Math.min(24, f.z + 60 * dt);
+function lift(g: Game, f: Foe, dt: number) {
+  if (f.state === 'rise') return;
+  if (f.state === 'stagger') {
+    // 翼を折られたら足元の罠や地割れにも当たる。迷い火は重さがない。
+    if (f.kind === 'kite' && f.z > 0) {
+      f.z = Math.max(0, f.z - (28 + f.poseT * 590) * dt);
+      if (!f.z) g.fx({ k: 'dirt', x: f.x, y: f.y });
+    }
+    return;
+  }
+  // 起き抜けの一投でも、爪を開くまでには上がり切る。落下中と次の礫を拾う間は浮かさない。
+  if (f.state !== 'act' || f.kind === 'kite' && f.pose === 'heave' && f.poseT < 0.92) {
+    f.z = Math.min(24, f.z + (f.kind === 'kite' ? 75 : 60) * dt);
+  }
 }
 
 export const PENITENT_REACH = 88;

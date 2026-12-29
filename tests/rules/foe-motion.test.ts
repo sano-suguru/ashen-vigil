@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { SHUT, SOLID } from '../../src/world/zone';
 import { FOES } from '../../src/game/foes';
-import { inShape } from '../../src/game/combat';
+import { circle, inShape, stagger, strikeTargets } from '../../src/game/combat';
 import { GRIPS, gripFrame, type Swing } from '../../src/art/stack/censer';
 import { censerAt, weightAt } from '../../src/render/censer';
 import { BOSS_ART, type BossPose } from '../../src/art/stack/boss';
@@ -289,4 +289,28 @@ test.each(['平常', '鈍足', '俊敏', '鼓舞'])('苦行僧が打つ瞬間と
   expect(blows).toBe(1);
   expect(pauses).toBeGreaterThan(0);
   expect([...seen]).toEqual([0, 1, 2, 3, 4, 5, 6]);
+});
+
+test('離陸した石落としには地割れが届かない。空中で崩せば地面へ落ちて追撃できる', () => {
+  for (const height of [0, 3, 12, 24]) {
+    const { g, f } = wind('kite', 'scree', 82);
+    f.z = height;
+    run(g, 22);
+    expect(f.z).toBe(24);
+    const under = () => strikeTargets(g, circle(f.x, f.y, 21), { type: 'blunt', dmg: 3, ground: true });
+    expect(under()).not.toContain(f);
+    stagger(g, f);
+    run(g, 3);
+    expect(f.z).toBeGreaterThan(12);
+    expect(f.z).toBeLessThan(24);
+    run(g, 12);
+    expect(f.z).toBe(0);
+    expect(under()).toContain(f);
+    expect(g.takeFx().filter(e => e.k === 'dirt')).toHaveLength(1);
+    run(g, 18);
+    expect(f.z).toBe(0);
+    run(g, 27);
+    expect(f.z).toBe(24);
+    expect(under()).not.toContain(f);
+  }
 });
