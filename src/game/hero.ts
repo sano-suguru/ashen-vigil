@@ -8,7 +8,7 @@ import type { Game } from './game';
 import type { Act, AttackKit, Hero, Intent, Stats, StatKey, Wound, Family, Power } from './types';
 import { BLADE_TIME, RIM_TIME, handling, shears, swingMarks } from './handling';
 import { WEAPONS } from './weapons';
-import { SKILLS, baseParams, hitOf, type Cast, type Params, type Skill, type Tag } from './skills';
+import { SKILLS, actionRate, baseParams, hitOf, type Cast, type Params, type Skill, type Tag } from './skills';
 import { UNIQUES } from './uniques';
 import { TAINT_LIMIT, TAINTS } from './taints';
 import { TALENTS } from './talents';
@@ -167,10 +167,10 @@ export function updateHero(g: Game, it: Intent, dt: number): void {
   if (h.statuses.root > 0) speed = 0;
   if (a) {
     speed *= a.kind === 'attack' ? 0.35 : a.kind === 'drink' ? 0.6 : a.walk ?? (a.kind === 'skill' ? 0.2 : 0);
-    const rate = a.kind === 'attack' || (a.kind === 'skill' && a.skill && SKILLS[a.skill].tags.some((t) => t === 'melee' || t === 'shot')) ? 1 + st.speed / 100 : 1;
+    const rate = actionRate(a, st.speed);
     const step = dt * rate, before = a.t;
     // 当たる前の一振りは、狙いを追う。
-    if ((a.kind === 'attack' || a.kind === 'skill') && !a.fired) a.dir = h.aim;
+    if (a.kind === 'regrip' || (!a.fired && (a.kind === 'attack' || a.kind === 'skill'))) a.dir = h.aim;
     a.t += step;
     a.tick?.(dt, a.t);
     // 踏み込みを振りと同じ時刻で進め、命中の刻みも端まで使う。
@@ -203,6 +203,7 @@ function cancels(a: Act, by: 'attack' | 'skill'): boolean {
   if (a.kind === 'stagger' || a.kind === 'rise') return false;
   if (a.kind === 'dodge') return a.t >= a.freeAt;
   if (a.kind === 'drink') return a.fired;
+  if (a.regrip?.swing && by === 'skill') return true;
   if (a.kind === 'attack') return a.fired && (by === 'skill' || a.t >= a.freeAt);
   return a.fired && a.t >= a.freeAt;
 }
@@ -221,6 +222,7 @@ function timers(g: Game, dt: number): void {
   if (h.ghost > 0) h.ghost -= dt;
   if (h.dodgeCd > 0) h.dodgeCd -= dt;
   if (h.dodges < st.dodge) { h.cds.dodge = (h.cds.dodge ?? 0); if (h.cds.dodge <= 0) { h.dodges++; h.cds.dodge = 0.55; } }
+  if (h.sequence && (h.sequence.t -= dt) <= 1e-6) delete h.sequence;
   if (h.comboT > 0 && (h.comboT -= dt) <= 1e-6) h.comboT = h.combo = 0;
   if (h.hurtT > 0) h.hurtT -= dt;
   h.lastHitT += dt;
@@ -256,6 +258,7 @@ function startDodge(g: Game, dir: number, landThird: boolean): void {
   if ((h.cds.dodge ?? 0) <= 0) h.cds.dodge = 0.55 + len;
   h.ghost = Math.max(h.ghost, DODGE_GHOST); h.heading = dir;
   // 振り始めた時点で内部の段数は進む。印が二つ見えていれば、盾の戻りや三打目の振りかぶりでも続く。
+  delete h.sequence;
   if (landThird && g.flag('v.landing')) { h.combo = 2; h.comboT = len + 0.4; }
   else h.combo = 0;
   let distRun = 0, prints = 0;
@@ -318,6 +321,7 @@ function startSwing(g: Game, answer: boolean, i: number): void {
   const s = handling(fam, g.gear.weapon).swings[i];
   const retort = answer && fam === 'sword' && !!g.flag('v.retort');
   if (retort) h.buffs.retort = 0;
+  delete h.sequence;
   if (!i) delete h.parting;
   const pose = i === 1 && fam === 'sword' && g.flag('v.scissor') ? shears(s.pose) : s.pose;
   const pursuit = pursuitStep(g, s);
@@ -371,6 +375,7 @@ export function useSkill(g: Game, slot: number, it: Intent, quiet = false): bool
   }
   // 気力が切れた後も、押し続けるだけで体力まで使い切らない。押し直した一手は強くなる。
   if (quiet && (s.id === 'shroud' || payment(g, slot) === 'pawn')) return false;
+  delete h.sequence;
   const P = beginCast(g, s, g.params[slot]!);
   const before = h.hp, gift = virtueSkill(g, s, P.cost);
   h.spirit = Math.max(0, h.spirit - gift.spirit);

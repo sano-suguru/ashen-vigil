@@ -22,7 +22,7 @@ export function carvings(g: Game, gear: Gear): Carving[] {
   if (gear.fam === 'sword') for (const p of ['block','left','right','back'] as const) poses.add(p);
   if (g.flag('v.retort')) poses.add('retort');
   for (const s of g.skillBar) if (s) poses.add(SKILLS[s.id].pose as Pose);
-  for (const p of ['hurt','drink','kneel','down'] as const) poses.add(p);
+  for (const p of ['hurt','regrip','drink','kneel','down'] as const) poses.add(p);
   for (const pose of poses) for (let frame=0; frame<POSE_N[pose]; frame++) {
     const list = pose==='walk' || pose==='idle' || pose==='dodge' ? fast : next;
     list.push({ key:heroKey(origin,pose,frame,gear), origin, gear, pose, frame });

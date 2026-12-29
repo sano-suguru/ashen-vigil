@@ -241,7 +241,7 @@ export class Game {
     for (const k of this.used) this.bins[k].length = 0;
     this.used.length = 0;
     const p = z.marks.get(at) ?? z.mark('in'), q = z.near(p.x, p.y, 6);
-    this.placeHero(q); h.combo = h.comboT = 0; h.act = null; h.buffer = null; h.vx = h.vy = h.wx = h.wy = 0; h.z = 0; h.stop = 0; h.ghost = 0.6;
+    this.placeHero(q); delete h.sequence; h.combo = h.comboT = 0; h.act = null; h.buffer = null; h.vx = h.vy = h.wx = h.wy = 0; h.z = 0; h.stop = 0; h.ghost = 0.6;
     h.statuses = { slow: 0, burn: 0, burnDps: 0, rot: 0, rotDps: 0, root: 0 };
     if (id === 'home') { this.deposit(); for (const b of this.structs) { delete b.aim; if (b.hp > 0) paintStruct(this, b, true); } h.hp = this.stats.hp; h.flasks = this.stats.flask; }
     this.populate();
@@ -850,6 +850,7 @@ export class Game {
     if (h.act?.kind === 'attack' && !h.act.fired) h.combo = h.comboT = 0;
     const dur = 0.42 * (1 - Math.min(0.6, this.stats.poise / 200));
     h.z = 0;
+    delete h.sequence;
     h.act = { kind: 'stagger', t: 0, hitAt: 0, fired: true, freeAt: dur, dur, dir: a + Math.PI, pose: 'hurt', step: 0, lunge: 0, lungeT: 0 };
     h.buffer = null; h.ghost = Math.max(h.ghost, dur + 0.25);
   }
@@ -862,7 +863,7 @@ export class Game {
   heroDown(f: Foe | null, type?: Wound): void {
     const h = this.hero;
     this.wisps = []; delete h.buffs.anchored; delete h.buffs.stitch; delete h.buffs.retort; delete h.buffs.block; delete h.buffs.pursuit;
-    h.hp = 0; h.dead = 3; h.z = 0; h.combo = h.comboT = 0; h.act = null; this.tally.deaths++; this.toggles = {}; h.wx = h.wy = 0;
+    delete h.sequence; h.hp = 0; h.dead = 3; h.z = 0; h.combo = h.comboT = 0; h.act = null; this.tally.deaths++; this.toggles = {}; h.wx = h.wy = 0;
     const n = Object.values(this.bag).reduce((a, b) => a + b, 0);
     // 新しい荷が落ちる時だけ前の荷を失う。手ぶらで取りに戻って倒れた時は残す。
     const dropped = n > 0 && this.zone.id !== 'home';
@@ -1260,20 +1261,13 @@ export class Game {
       // 袋を閉じる前に同じ一本へ戻すこともできる。手放した時点で構えと次の一手を解く。
       this.queue = this.queue.filter(q => !q.held);
       this.braced = undefined;
-      const act = this.hero.act;
-      if (act?.kind === 'attack' && act.fired) {
-        delete act.tick;
-        delete act.lever;
-        delete act.felling;
-      }
-      delete this.hero.parting;
       delete this.hero.buffs.emberTrail;
       delete this.hero.buffs.pursuit;
       delete this.hero.buffs.retort;
       delete this.hero.buffs.block;
       this.relics.keeps.hook = this.relics.keeps.skep = null;
       this.relics.iron.mill = null;
-      switchWeapon(this, familyOf(old));
+      switchWeapon(this, old);
     }
     computeStats(this);
     this.fx({ k: 'equip', x: this.hero.x, y: this.hero.y });

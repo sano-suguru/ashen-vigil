@@ -78,3 +78,82 @@ test.each(SKILL_IDS.filter(id => canSet(SKILLS[id])))('設置した %s の直撃
     expect(lay(id, u, true), u || id).toEqual(lay(id, u, false));
   }
 });
+
+function interleave(fam: string, speed: number, id: string, other: string) {
+  const g = arena(), h = g.hero;
+  g.level = 20;
+  const first = wear(g, fam, 'weapon', { affixes: [['speed', speed]], make: 3 });
+  const spare = makeItem(g.rng, { base: other || fam, level: 1, rank: 0, source: 'starter' });
+  spare.affixes = [['speed', 60 - speed]];
+  g.addItem(spare);
+  if (id) learn(g, id);
+  const times: [number, number][] = [];
+  const fired = new Set();
+  for (let i = 0; i < 120; i++) {
+    h.spirit = g.stats.spirit;
+    run(g, 1, id ? { skills: 1 } : { attack: true });
+    const a = h.act;
+    if (!a?.fired || (a.kind !== 'attack' && a.kind !== 'skill') || fired.has(a)) continue;
+    fired.add(a);
+    times.push([i, a.step]);
+    if (other) { g.equip(spare); g.equip(first); }
+  }
+  return times;
+}
+
+test('毎打直後の持ち替えで初段を連発したり、前の武器の隙を飛ばしたりできない', () => {
+  for (const fam in WEAPONS) for (const speed of [0, 45]) {
+    const keep = interleave(fam, speed, '', '');
+    expect(keep.length).toBeGreaterThan(2);
+    expect(keep.slice(0, 3).map(([, step]) => step)).toEqual([0, 1, 2]);
+    for (const item of [fam, fam === 'bow' ? 'sword' : 'bow']) {
+      expect(interleave(fam, speed, '', item), fam + speed + item).toEqual(keep);
+    }
+  }
+});
+
+test('武器の技にも元の速さで隙が残り、消費や待ち時間を飛ばせない', () => {
+  for (const id of ['lunge', 'wave', 'pierce', 'crush', 'volley', 'sending']) {
+    const fam = SKILLS[id].fam;
+    for (const speed of [0, 45]) {
+      const keep = interleave(fam, speed, id, '');
+      expect(keep.length, id).toBeGreaterThan(1);
+      expect(interleave(fam, speed, id, fam === 'sword' ? 'rite' : 'sword'), id + speed).toEqual(keep);
+    }
+  }
+});
+
+test('構え直し中も回避、通常攻撃から技、照準の変更は利く。別の一本に前の連撃は乗らない', () => {
+  for (const action of ['dodge', 'attack', 'skill', 'wait', 'aim', 'cancel']) {
+    const g = arena(), h = g.hero;
+    const great = wear(g, 'great');
+    learn(g, 'wave');
+    const next = makeItem(g.rng, { base: 'sword', level: 1, rank: 0, source: 'starter' });
+    g.addItem(next);
+    run(g, action === 'cancel' ? 1 : 9, { attack: true });
+    g.equip(next);
+    expect(h.combo).toBe(0);
+    if (action === 'cancel') {
+      expect(h.act).toBeNull();
+      run(g, 1, { attack: true });
+      expect(h.act?.pose).toBe('attack');
+      continue;
+    }
+    expect(h.act?.kind).toBe('regrip');
+    run(g, 1, { ax: h.x, ay: h.y + 100, dodge: action === 'dodge', attack: action === 'attack', skills: +(action === 'skill') });
+    if (action === 'skill') expect(h.act?.skill).toBe('lunge');
+    else if (action === 'dodge') expect(h.act?.kind).toBe('dodge');
+    else {
+      expect(h.act?.kind).toBe('regrip');
+      expect(h.act?.dir).toBeCloseTo(Math.PI / 2);
+    }
+    if (action === 'wait') run(g, 70);
+    if (action === 'attack') {
+      run(g, 19, { attack: true });
+      expect(h.act?.kind).toBe('attack');
+      expect(h.act?.step).toBe(0);
+    }
+    g.equip(great);
+    expect(h.combo).toBe(action === 'aim' ? 1 : 0);
+  }
+});

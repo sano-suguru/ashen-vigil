@@ -1,8 +1,10 @@
 // 技を使えるようになる段階。武器の技はその武器を持っている間だけ、力の技はいつでも使える。
 import type { Game } from './game';
-import type { Family, SkillSlot } from './types';
+import type { Family, Item, SkillSlot } from './types';
+import { familyOf } from './gear';
 import { WEAPONS } from './weapons';
-import { SKILL_IDS, SKILLS } from './skills';
+import { RIM_TIME } from './handling';
+import { actionRate, SKILL_IDS, SKILLS } from './skills';
 
 const AT: Record<string, number> = {
   lunge: 1, bash: 3, whirl: 6, riposte: 10, leap: 3, wave: 1, sweep: 6, warcry: 10, pierce: 1, hurl: 3, vault: 6, flurry: 10, crush: 1, toll: 3, break: 6, tremor: 10,
@@ -51,8 +53,8 @@ function changedArts(g: Game, fam: Family): (SkillSlot | null)[] {
   return bar;
 }
 
-export function switchWeapon(g: Game, old: Family): void {
-  const fam = g.family(), h = g.hero;
+export function switchWeapon(g: Game, weapon: Item | undefined): void {
+  const old = familyOf(weapon), fam = g.family(), h = g.hero;
   if (old !== fam) {
     // 空けていた欄と、まだ開いていなかった欄を区別する。後から開いた欄には新しい技を入れられる。
     const layout: Record<number, SkillSlot | null> = {};
@@ -64,12 +66,31 @@ export function switchWeapon(g: Game, old: Family): void {
     g.skillBar = changedArts(g, fam);
     drop(g);
   }
-  h.combo = h.comboT = 0;
-  // 同系統の二本でも、手放した剣の構えや手元で続く技は引き継がない。
-  // 振り終えた通常攻撃の硬直だけは、同じ武器を持ち直しても残す。
+  // 連撃は元の一本に限る。袋で持ち替えて元へ戻しても、初撃だけを連発できない。
   const a = h.act;
-  if (a?.kind === 'attack' && (!a.fired || fam !== old) || a?.kind === 'skill' && a.skill && SKILLS[a.skill].fam in WEAPONS) {
-    h.act = null; h.z = 0; h.buffer = null;
+  const count = a?.kind === 'attack' && !a.fired ? a.step : h.combo;
+  if (count && h.comboT > 0 && weapon) {
+    h.sequence = { weapon, combo: count, t: h.comboT, parting: h.parting };
+  }
+  h.combo = h.comboT = 0;
+  delete h.parting;
+  if (h.sequence && h.sequence.weapon === g.gear.weapon) {
+    h.combo = h.sequence.combo; h.comboT = h.sequence.t;
+    h.parting = h.sequence.parting;
+    delete h.sequence;
+  }
+  // 持ち替える前の先行入力で別の一手を出さない。
+  if (h.buffer?.kind === 'skill' || h.buffer?.kind === 'attack') h.buffer = null;
+  if (a?.kind === 'attack' || (a?.kind === 'skill' && a.skill && SKILLS[a.skill].fam in WEAPONS)) {
+    // いったん手放せば刃の返しや踏み込みは途切れる。一打が出た後は、元の武器の速さで構え直す。
+    const spent = a.fired || (a.retort && a.t >= RIM_TIME - 1e-6);
+    const end = Math.min(a.freeAt, a.dur);
+    h.act = spent && a.t < end ? {
+      kind: 'regrip', pose: 'regrip', t: a.t, hitAt: a.t, dir: h.aim, fired: true, freeAt: end, dur: end,
+      step: 0, lunge: 0, lungeT: 0, walk: a.kind === 'attack' ? 0.35 : 0.2,
+      regrip: { swing: a.kind === 'attack' && a.fired, rate: actionRate(a, g.stats.speed) },
+    } : null;
+    h.z = 0;
   }
   g.parry = null;
 }

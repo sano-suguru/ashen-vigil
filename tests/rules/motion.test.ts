@@ -255,3 +255,19 @@ test('切り倒し。振り抜きと一緒に動き、回避や持ち替えで�
     expect(behind.hp < behind.max).toBe(mode === 'walk');
   }
 });
+
+test('それぞれの武器を起こす四姿は握りが変わり、地面から浮かない', () => {
+  const ready = new Set<string>();
+  for (const fam of families) {
+    const hands = new Set<string>();
+    for (let f = 0; f < POSE_N.regrip; f++) {
+      const g = rigOf(fam, 'regrip', f);
+      for (const side of [-1, 1]) expect(armLength(g, side), fam + f).toBeLessThan(11.01);
+      expect(Math.min(g.footL[2], g.footR[2])).toBe(0);
+      hands.add(JSON.stringify([g.handR, g.handL]));
+      if (!f) ready.add(JSON.stringify(g.dir));
+    }
+    expect(hands.size).toBe(4);
+  }
+  expect(ready.size).toBe(families.length);
+});

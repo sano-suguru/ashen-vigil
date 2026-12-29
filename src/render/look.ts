@@ -54,6 +54,10 @@ export function heroShown(g: Game, cam: number, time: number): Sprite {
         if (a.pose === 'charge') { pose = 'charge'; f = Math.min(5, Math.floor(a.t * 6 / a.dur)); }
         else { pose = 'dodge'; f = a.t < a.dur * 0.6 ? 0 : 1; }
         break;
+      case 'regrip':
+        pose = 'regrip';
+        f = Math.min(3, Math.floor(4 * (a.t - a.hitAt) / (a.dur - a.hitAt)));
+        break;
       case 'stagger': pose = 'hurt'; f = 0; break;
       case 'rise': pose = a.t < 0.55 ? 'down' : 'kneel'; f = 0; break;
       case 'drink': pose = 'drink'; f = 0; break;

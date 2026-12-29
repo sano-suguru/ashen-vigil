@@ -10,9 +10,14 @@ import { ARROW_RADIUS, armShot } from './ballistics';
 // 装備の特殊効果と固有装備は、その技の値（Params）を書き換えて動きを変える。
 import type { Game } from './game';
 import { FLURRY_STEP, WHIRL_STEP } from './handling';
-import type { Family, Foe, Hit, Patch, Power, Shot, Wound } from './types';
+import type { Act, Family, Foe, Hit, Patch, Power, Shot, Wound } from './types';
 import { arc, circle, line, ring, strike, stagger } from './combat';
 import { hypot } from '../core/math';
+
+export function actionRate(a: Act, speed: number): number {
+  if (a.regrip) return a.regrip.rate;
+  return a.kind === 'attack' || (a.kind === 'skill' && a.skill && SKILLS[a.skill].tags.some(t => t === 'melee' || t === 'shot')) ? 1 + speed / 100 : 1;
+}
 
 export type Tag = 'melee' | 'shot' | 'area' | 'move' | 'dir' | 'aim' | 'ally' | 'guard' | 'self' | 'patch';
 /** 技の値。特殊効果と固有装備が書き換える。 */

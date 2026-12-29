@@ -96,7 +96,9 @@ export interface Hit {
 
 /** 主人公の動作。pose は描画の姿の名前。 */
 export interface Act {
-  kind: 'attack' | 'skill' | 'dodge' | 'stagger' | 'drink' | 'rise' | 'use';
+  kind: 'attack' | 'skill' | 'dodge' | 'stagger' | 'drink' | 'rise' | 'use' | 'regrip';
+  /** 武器を手放した後、次の一打までの速さと、技へつなげるか。 */
+  regrip?: { rate: number; swing: boolean };
   t: number;
   /** 当たる（効く）時。 */
   hitAt: number;
@@ -192,7 +194,9 @@ export interface Hero {
   drained?: { tick: number; used: number };
   combo: number;
   comboT: number;
-  /** リカーブボウの二射目。持ち替えや連撃の途切れで消える。 */
+  /** 持ち直した一本だけ、同じ連撃を続けられる。次の行動を始めるまで。 */
+  sequence?: { weapon: Item; combo: number; t: number; parting?: number };
+  /** リカーブボウの二射目。連撃の途切れで消える。 */
   parting?: number;
   stop: number;
   ghost: number;
