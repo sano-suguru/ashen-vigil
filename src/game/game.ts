@@ -26,7 +26,8 @@ import { STEP } from '../core/ticks';
 import { hypot as hypot_ } from '../core/math';
 import { CELL, WORLD_W, WORLD_H } from './constants';
 import type { Ally, AttackKit, Body, BuildKind, Drop, Family, Foe, Fx, Hero, Hit, Intent, Item, Keg, Mat, Mats, Omen, Orbit, Patch, Power, Shot, SkillSlot, SlotName, StatKey, Stats, Structure, Tell, Trap, Wound } from './types';
-import { burn, soothe } from './ailments';
+import { soothe } from './ailments';
+import { OilFire } from './oil';
 import { NO_INTENT } from './types';
 import type { Zone, Portal, Prop, Spot } from '../world/zone';
 import { circle, foeStrike, hitFoe, hurtHero, inShape, otherSide, strike, type Shape } from './combat';
@@ -232,7 +233,7 @@ export class Game {
     const z = this.zone, h = this.hero;
     // 拾わずに離れた装備は、手元に入る。
     for (const d of this.drops) { if (d.item) this.addItem(d.item); }
-    this.foes = []; this.allies = []; this.shots = []; this.patches = []; this.tells = []; this.drops = []; this.bodies = []; this.traps = []; this.kegs = []; this.lobs = []; this.orbs = []; this.relics = new Relics(); this.wires = []; this.hitches = []; this.stuck = []; this.queue = []; this.spans = [];
+    this.foes = []; this.allies = []; this.shots = []; this.patches = []; this.tells = []; this.drops = []; this.bodies = []; this.traps = []; this.kegs = []; this.lobs = []; this.orbs = []; this.relics = new Relics(); this.wires = []; this.hitches = []; this.stuck = []; this.queue = []; this.spans = []; this.oilFire = undefined;
     this.waking.clear(); this.errands.clear();
     this.toggles = {}; this.parry = null; this.onWardBreak = null; this.works = {}; this.wisps = []; this.shocks = []; this.braced = undefined; this.boss = null; this.near = null; this.recall = 0;
     for (const k of ['stitch', 'anchored', 'bellrope', 'kindled', 'rewind', 'conduit', 'emberTrail', 'echo']) delete h.buffs[k];
@@ -1005,15 +1006,16 @@ export class Game {
       const { x: qx, y: qy, r: qr } = p; this.after(0.12, () => this.igniteAt(qx, qy, qr, true, kit));
     }
   }
-  /** 油を浴びた敵が燃え上がる。 */
+  private oilFire?: OilFire;
   ignite(f: Foe, kit: AttackKit | null = this.kit): void {
-    const d = kit ? this.power('fire', 'fire', ['area'], kit) : weaponPower(this.zoneLevel());
-    this.fx({ k: 'blast', x: f.x, y: f.y, r: 34, type: 'fire' });
-    burn(f, d * 0.7, kit ?? undefined);
-    this.after(0.1, () => {
-      strike(this, circle(f.x, f.y, 40), { kit: kit ?? undefined, hazard: !kit, dmg: d * 1.3, type: 'fire', far: true, burn: d * 0.4, poise: 16, push: 60 });
-      this.igniteAt(f.x, f.y, 34, false, kit);
-    });
+    if (this.oilFire?.tick !== this.tick) {
+      const wave = this.oilFire = new OilFire(this.tick);
+      this.after(0.1, () => {
+        if (this.oilFire === wave) this.oilFire = undefined;
+        wave.spread(this);
+      });
+    }
+    this.oilFire.kindle(this, f, kit);
   }
   trap(x: number, y: number, r: number, life: number, look: string, fire: () => void): Trap {
     if (this.traps.length > 11) this.traps.shift()!.life = -1;

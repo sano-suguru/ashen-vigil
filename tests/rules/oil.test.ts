@@ -85,3 +85,87 @@ test('油の付いた敵も火薬樽も、壁の反対側からは着火しな�
   expect(f.burnT).toBe(0);
   expect(f.oil).toBeGreaterThan(0);
 });
+
+test.each([1, 2, 3, 42])('同時に油を浴びた群れ。敵%s体の火は一体ずつ燃え、爆風は最大五割増しの一度だけ', n => {
+  const g = arena(), { x, y } = g.hero;
+  const carriers = Array.from({ length: n }, (_, i) => foe(g, 'zombie', 103 + i % 3, (i % 7) * 2, { still: true, hp: 1e6 }));
+  const victim = foe(g, 'zombie', 126, 5, { still: true, hp: 1e6 });
+  for (const f of carriers) f.oil = 4;
+  const hits: number[] = [], power = g.power('fire', 'fire', ['area']);
+  g.probe = (f, q) => { if (q?.far && q.type === 'fire' && f === victim) hits.push(q.dmg); };
+  g.takeFx();
+  // 炎は押し合う前の一点で見え、爆風はそれぞれが一歩動いた先に届く。
+  g.after(0.01, () => g.igniteAt(x + 103, y, 36));
+  run(g, 1);
+  expect(carriers.every(f => f.oil === 0 && f.burnT > 0)).toBe(true);
+  expect(g.takeFx().filter(e => e.k === 'blast')).toHaveLength(1);
+  run(g, 15);
+  expect(hits).toHaveLength(1);
+  expect(hits[0]).toBeCloseTo(power * 1.3 * (1 + Math.min(2, n - 1) * 0.25));
+});
+
+test('隣り合う敵へ順に燃え移る。同じ爆風で何度も削らず、通路を仕切る壁は越えない', () => {
+  const g = arena(), { x, y } = g.hero;
+  const line = Array.from({ length: 9 }, (_, i) => foe(g, 'zombie', 72 + i * 39, 0, { still: true, hp: 1e6 }));
+  for (let i = -5; i <= 5; i++) g.zone.nav[g.zone.cellOf(x + 328, y + i * 8)] = SOLID;
+  run(g, 1);
+  for (const f of line) f.oil = 7;
+  const hits: number[] = [];
+  g.probe = (f, q) => { if (q?.far && q.type === 'fire') hits.push(f.id); };
+  g.igniteAt(x + 72, y, 4);
+  run(g, 80);
+  expect(hits).toEqual(line.slice(0, 7).map(f => f.id));
+  expect(line.slice(0, 7).every(f => f.oil === 0)).toBe(true);
+  expect(line.slice(7).every(f => f.oil > 0 && f.hp === f.max)).toBe(true);
+  // 離して投げた次の壺でまた遊べる。
+  line[0].oil = 7;
+  g.igniteAt(line[0].x, line[0].y, 3);
+  run(g, 12);
+  expect(hits.filter(id => id === line[0].id)).toHaveLength(2);
+});
+
+test.each([true, false])('三体分の爆風と単発が重なる所は、登録順にかかわらず強い方を受ける（逆順 %s）', reverse => {
+  const g = arena();
+  const target = (dx: number, dy = 0) => foe(g, 'zombie', dx, dy, { still: true, hp: 1e5 });
+  const victim = target(126), group = [target(92), target(160), target(163, 12), target(162, -13)];
+  run(g, 1);
+  const power = g.power('fire', 'fire', ['area']), hits: number[] = [];
+  g.probe = (f, q) => { if (q?.far && f === victim) hits.push(q.dmg); };
+  for (const f of reverse ? group.reverse() : group) g.ignite(f);
+  run(g, 18);
+  expect(hits).toHaveLength(1);
+  expect(hits[0]).toBeCloseTo(power * 1.3 * 1.5);
+});
+
+test.each([true, false])('足元の火と矢の火が同時に移る。射手の爆風が届く時だけ、その一撃とする（届く %s）', close => {
+  const g = light('bow'), kit = g.kit;
+  const target = (dx: number) => foe(g, 'zombie', dx, 0, { still: true, hp: 1e5 });
+  const a = target(close ? 96 : 80), b = target(110), c = target(133);
+  run(g, 1);
+  const power = g.power('fire', 'fire', ['area']), hits: number[] = [];
+  g.probe = (f, q) => {
+    if (q?.far && f === c) { hits.push(q.dmg); expect(q.kit).toBe(kit); }
+  };
+  g.ignite(b, null);
+  g.ignite(a, kit);
+  wear(g, 'mace');
+  run(g, 15);
+  expect(c.hp).toBeLessThan(c.max);
+  if (close) {
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toBeCloseTo(power * 1.3);
+  } else expect(hits).toHaveLength(0);
+});
+
+test('同じ点に押し込んだ群れも、着火が遅く二手に分かれれば二か所で光る', () => {
+  const g = arena(), { x, y } = g.hero;
+  const foes = Array.from({ length: 42 }, (_, i) => foe(g, 'zombie', 103 + i % 3, (i % 7) * 2, { still: true, hp: 1e6 }));
+  run(g, 1);
+  for (const f of foes) f.oil = 4;
+  g.takeFx();
+  g.igniteAt(x + 103, y, 36);
+  const flashes = g.takeFx().filter(e => e.k === 'blast');
+  expect(foes.every(f => f.oil === 0 && f.burnT > 0)).toBe(true);
+  expect(flashes).toHaveLength(2);
+  expect(Math.hypot(flashes[0].x - flashes[1].x, flashes[0].y - flashes[1].y)).toBeGreaterThanOrEqual(30);
+});

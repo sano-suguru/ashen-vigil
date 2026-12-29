@@ -305,7 +305,7 @@ const LIST: Skill[] = [
         if (flame) g.igniteAt(ax, ay, r, false, flame.team === 'foe' || flame.hit.hazard ? null : flame.hit.kit ?? kit);
       });
     } }),
-  S({ id: 'torch', name: '火壺', fam: 'fire', desc: '燃える壺を投げ、当たりを焼く。油に落とせば一面が燃え上がる。', cost: 15, cd: 0.5, wind: 0.1, end: 0.34, pose: 'torch', tags: ['aim', 'area'], type: 'fire', mult: 2.7,
+  S({ id: 'torch', name: '火壺', fam: 'fire', desc: '燃える壺を投げ、辺りを焼く。油に落とせば一面が燃え上がる。', cost: 15, cd: 0.5, wind: 0.1, end: 0.34, pose: 'torch', tags: ['aim', 'area'], type: 'fire', mult: 2.7,
     cast(c) {
       c.g.relics.hearth.throw(c, hitOf(c, 2.7, { push: 110, poise: 26, burn: 0.6, stop: 2 }),
         hitOf(c, 0.4, { burn: 0.4, poise: 2, push: 0, far: true }),
