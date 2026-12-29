@@ -41,6 +41,28 @@ export const TROPHY: Record<string, readonly string[]> = {
   kiln: ['batter', 'bank', 'rift', 'furnace', 'spit', 'retort', 'echo', 'rubble'],
   shrinebearer: ['bellrope', 'gong', 'exchange', 'return', 'hew', 'conduit', 'javelin', 'pursuit'],
 };
+// 迎撃した一団が携えていた物。主役の攻め方か、それに抗った者の得物を一つ残す。
+// 例：射手の連射や矢、矢を受けた盾。荷車を押した力と、正面で持ち堪えた者の靴。
+const bags: Record<string, readonly string[]> = {
+  herd: ['gravewax', 'cleave', 'scissor', 'spit', 'cross'],
+  dogs: ['pursuit', 'butt', 'bite', 'slip', 'brace'],
+  breakers: ['batter', 'wallop', 'toss', 'load', 'anchored'],
+  archers: ['fan', 'salvo', 'reflect', 'stake', 'drill'],
+  wraiths: ['double', 'molt', 'ferry', 'echo', 'rewind'],
+  plague: ['contagion', 'stitch', 'martyr', 'lining', 'brand'],
+  crows: ['hound', 'relay', 'snatch', 'plunge', 'watcher'],
+  under: ['fork', 'quake', 'spines', 'slip', 'rubble'],
+  march: ['retort', 'disarm', 'drummer', 'javelin', 'exchange'],
+  hunt: ['razor', 'switch', 'bite', 'harpoon', 'hound'],
+  iron: ['quarry', 'bank', 'giant', 'brace', 'anchored'],
+};
+
+export function spoilsOfRaid(q: import('./hordes').HordeKind): readonly string[] {
+  return q.front ? TROPHY[q.front.giant] : bags[q.id];
+}
+export const LAMP_MARK = 0.6;
+export const earnsExtra = (hp: number, max: number) => hp / max > LAMP_MARK;
+
 export const spoils: Record<string, readonly string[]> = {
   rat: ['quack', 'bloom', 'contagion'], gleaner: ['hook', 'scissor', 'cleave'], pavise: ['salvo', 'drill', 'reflect'],
   leech: ['bite', 'slip', 'martyr'], stilt: ['plunge', 'stake', 'javelin'], boglight: ['relay', 'ferry', 'slip', 'beacon'],

@@ -2,10 +2,12 @@ import { test, expect } from 'vitest';
 import { arena, foe, run } from '../helpers/game';
 import { addStruct, repairCost, repairAll } from '../../src/game/base';
 import { kill } from '../../src/game/combat';
-import { HORDES, nextRoads, planHorde, startHorde, updateHorde } from '../../src/game/hordes';
+import { announced, HORDES, nextRoads, planHorde, startHorde, updateHorde } from '../../src/game/hordes';
 import { advanceSiege, jammed, TAUT, CHANT, UNTIE } from '../../src/game/siege';
 import { rewardHorde } from '../../src/game/spots';
-import { TROPHY } from '../../src/game/rewards';
+import { familyOf } from '../../src/game/gear';
+import { compatible, virtuesFor } from '../../src/game/properties';
+import { spoilsOfRaid, TROPHY } from '../../src/game/rewards';
 import { foothold } from '../../src/game/giants';
 import type { Game } from '../../src/game/game';
 
@@ -34,6 +36,50 @@ test('道の開いていない地方の押し寄せは、段階だけでは来�
   for (const d of ['marsh', 'high', 'city']) g.flags[`land:${d}`] = 1;
   const all = new Set(Array.from({ length: 160 }, () => planHorde(g, 4).kind));
   expect(HORDES.every(k => all.has(k.id))).toBe(true);
+});
+
+test('次の敵と戦利品は前日の報せから決着まで。敵の異なる一団を同じ持ち物にしない', () => {
+  const g = arena();
+  const p = g.plan = { day: g.day + 2, kind: 'archers', roads: [0, 1], lead: null, big: false };
+  expect(announced(g)).toBeNull();
+  g.day++;
+  expect(announced(g)).toBe(p);
+  g.day++;
+  expect(announced(g)).toBe(p);
+  g.flags['horde:' + g.day] = 1;
+  expect(announced(g)).toBeNull();
+  const lists = HORDES.map(q => [...spoilsOfRaid(q)].sort());
+  for (const list of lists) expect(new Set(list).size).toBeGreaterThanOrEqual(5);
+  expect(new Set(lists.map(list => list.join())).size).toBe(HORDES.length);
+});
+
+test.each(HORDES)('「$name」を退けると今の武器と告知した逸品。灯が6割を超えれば一点増す', k => {
+  const g = arena({ seed: 941 });
+  g.enter('home'); g.level = 16;
+  const plan = { day: 4, kind: k.id, roads: [k.front?.road ?? 0, 1], lead: null, big: false };
+  const h = g.horde = startHorde(g, plan);
+  const find = spoilsOfRaid(k);
+  h.max = 100;
+  const drawn = new Set<string>();
+  for (let n = 0; n < 36; n++) {
+    const extra = n % 3 === 2;
+    plan.big = n % 2 === 1;
+    h.hp = [59.99, 60, 60.01][n % 3]; g.drops = [];
+    rewardHorde(g, h, plan);
+    const goods = g.drops.flatMap(d => d.item?.rank === 2 ? [d.item] : []);
+    expect(goods.length).toBe(2 + Number(extra) + Number(plan.big));
+    expect(goods[0].kind).toBe('weapon');
+    expect(familyOf(goods[0])).toBe(g.family());
+    const it = goods[1], allowed = virtuesFor(it.kind, undefined, it.kind === 'weapon' ? familyOf(it) : undefined);
+    const ids = it.virtues.filter(v => find.includes(v));
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) drawn.add(id);
+    for (const [i, id] of it.virtues.entries()) {
+      expect(allowed.some(v => v.id === id)).toBe(true);
+      expect(compatible(id, it.virtues.slice(0, i))).toBe(true);
+    }
+  }
+  expect(drawn.size).toBeGreaterThanOrEqual(4);
 });
 
 test.each(HORDES.filter(k => k.front))('「$name」の巨体は一晩一体。主が率いる時は一寄せ早く来る', k => {

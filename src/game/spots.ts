@@ -5,7 +5,7 @@ import { FOES } from './foes';
 import { regrow, seedlings } from '../world/regrow';
 import { payDust, purse, visitStall } from './craft';
 import type { Spot, Portal } from '../world/zone';
-import { giftsOf, TROPHY } from './rewards';
+import { earnsExtra, giftsOf, spoilsOfRaid } from './rewards';
 import { makeItem } from './gear';
 import { LANDS } from './places';
 import { TAINT_IDS } from './taints';
@@ -202,10 +202,10 @@ export function settleNamed(g: Game, dropId: number, bury: boolean): void {
 export function rewardHorde(g: Game, h: Horde, plan: HordePlan): void {
   const { x, y } = g.zone.mark('in'), lv = h.level + 1, keep = h.hp / h.max;
   g.fx({ k: 'hordewon', x: h.x, y: h.y, text: hordeKind(h.kind).name });
-  const n = 2 + (keep > 0.6 ? 1 : 0) + (plan.big ? 1 : 0);
-  const giant = hordeKind(h.kind).front?.giant;
+  const n = 2 + (earnsExtra(h.hp, h.max) ? 1 : 0) + (plan.big ? 1 : 0);
+  const find = spoilsOfRaid(hordeKind(h.kind));
   for (let i = 0; i < n; i++) {
-    const item = i === 1 && giant ? prize(g, lv, TROPHY[giant]) :
+    const item = i === 1 ? prize(g, lv, find) :
       makeItem(g.rng, { level: lv, gifts: giftsOf('home'), base: i === 0 ? g.family() : undefined, rank: 2 });
     g.dropItem(x, y, item);
   }

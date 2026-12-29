@@ -95,6 +95,12 @@ export interface Horde {
 }
 export interface HordePlan { day: number; kind: string; roads: number[]; lead: string | null; big: boolean }
 
+/** 見張りの報せが来てから決着まで。次々回の陣容を先に明かさない。 */
+export function announced(g: Game): HordePlan | null {
+  const p = g.plan;
+  return p && p.day - g.day <= 1 && (g.horde || !g.flags['horde:' + p.day]) ? p : null;
+}
+
 /** 次の大群を決める。同じ性格を続けない。 */
 export function planHorde(g: Game, day: number): HordePlan {
   const lv = hordeLevel(g);

@@ -7,9 +7,9 @@ import { VIRTUES } from '../game/properties';
 import { FOES } from '../game/foes';
 import { BOSSES } from '../game/deep-bosses';
 import { WORLD, LANDS } from '../game/places';
-import { TROPHY, giftsOf } from '../game/rewards';
+import { spoilsOfRaid, giftsOf, TROPHY } from '../game/rewards';
 import { openHunts } from '../game/hunting';
-import { hordeKind } from '../game/hordes';
+import { announced, hordeKind } from '../game/hordes';
 import { PAIRS, fitsWish, leadSlot, leads, sources, target, type Wish } from '../game/leads';
 import { el, btn } from './dom';
 import { itemIcon, itemLabel } from './describe';
@@ -33,9 +33,9 @@ function trail(g: Game, id: string, pair: boolean): HTMLElement {
   const v = VIRTUES[id], s = sources(g, id);
   const box = el('div', 'trail', el('h3', '', v.label), el('div', '', v.text));
   const line = (title: string, a: string[]) => { if (a.length) box.append(el('div', 'small', el('span', 'gold', title + '　'), a.join('、'))); };
-  const raid = g.plan && hordeKind(g.plan.kind).front;
+  const plan = announced(g), raid = plan && hordeKind(plan.kind);
   if (s.passing) box.append(el('div', 'up', 'この辺りに足跡を残した一団が持っていることがある。'));
-  if (raid && TROPHY[raid.giant].includes(id)) box.append(el('div', 'up', '次の大群を退ければ、手に入るかもしれない。'));
+  if (raid && spoilsOfRaid(raid).includes(id)) box.append(el('div', 'up', `「${raid.name}」を退けたときの戦利品候補。`));
   line('夜の頼まれ事', openHunts(g).filter(q=>q.find.includes(id)).map(q=>`${q.name}（${WORLD[q.land].name}・${q.place}）`));
   line('出やすい土地', s.lands.map(place));
   const mark = (k: string) => FOES[k].name + '（' + WORLD[g.tracks[k]].name + '）';
@@ -51,7 +51,7 @@ function trail(g: Game, id: string, pair: boolean): HTMLElement {
 interface Row { w: Wish; use?: string; from?: string }
 
 /** 袋の一品から探す。地図からは探している品と、今いる土地の手掛かりを先に出す。 */
-export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish | null) => void, see: (i: Item, wish: Wish) => void): void {
+export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish | null) => void, see: (i: Item, wish: Wish) => void, focus?: string): void {
   const col = el('div', 'scroll list'), page = el('div', 'scroll');
   box.append(col, page);
   const found = el('div', 'search-mark');
@@ -118,18 +118,26 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
     col.append(el('h3', '', 'この品の細工'));
     for (const l of list) if (!l.from) add({ w: target(it, l) });
   } else {
-    if (g.sighting) {
-      col.append(el('h3', '', '足跡を残した一団'));
-      for (const id of g.sighting.group.find) add({ w: { id } });
+    function group(title: string, list: readonly string[]): void {
+      const rest = [...new Set(list)].filter(id => !rows.some(([r]) => r.w.id === id));
+      if (!rest.length) return;
+      col.append(el('h3', '', title));
+      for (const id of rest) add({ w: { id } });
     }
-    const night = openHunts(g).filter(q => q.land === g.zone.id);
-    if (night.length) col.append(el('h3', '', '夜の頼まれ事'));
-    for (const id of new Set(night.flatMap(q=>q.find))) if (!rows.some(([r])=>r.w.id===id)) add({w:{id}});
-    col.append(el('h3', '', 'この土地で見つけやすい細工'));
-    for (const id of giftsOf(g.zone.id)) add({ w: { id } });
+    if (g.sighting) group('足跡を残した一団', g.sighting.group.find);
+    const plan = announced(g);
+    if (plan) {
+      const raid = hordeKind(plan.kind);
+      group(`防衛　${raid.name}`, spoilsOfRaid(raid));
+    }
+    for (const f of g.foes) if (TROPHY[f.kind] && g.flags[`known:${f.kind}`] && f.state !== 'dead' && !f.horde)
+      group(FOES[f.kind].name, TROPHY[f.kind]);
+    group('夜の頼まれ事', openHunts(g).filter(q => q.land === g.zone.id).flatMap(q => q.find));
+    group(g.zone.id === 'home' ? '防衛で見つけやすい細工' : 'この土地で見つけやすい細工', giftsOf(g.zone.id));
+    if (focus) group('地図で選んだ細工', [focus]);
     const ids = [...new Set([...worn, ...g.items].flatMap(i => i.virtues))].filter(id => !rows.some(([r]) => r.w.id === id));
     if (ids.length) col.append(el('h3', '', '持っている他の細工'));
     for (const id of ids.sort((a, b) => label(a).localeCompare(label(b), 'ja'))) add({ w: { id } });
   }
-  show(!it && g.wish ? { w: g.wish } : rows[0][0]);
+  show(focus ? { w: { id: focus } } : !it && g.wish ? { w: g.wish } : rows[0][0]);
 }

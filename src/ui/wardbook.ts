@@ -1,5 +1,6 @@
 import type { BuildKind } from '../game/types';
 import type { DefenseRecord } from '../game/hordes';
+import { earnsExtra } from '../game/rewards';
 import { hordeKind } from '../game/hordes';
 import { BUILDS, BUILD_KINDS } from '../game/builds';
 import { FOES } from '../game/foes';
@@ -37,6 +38,8 @@ export function wardbook(body: HTMLElement, r: DefenseRecord): void {
   const raid = hordeKind(r.kind);
   body.append(el('div', 'balance', `${r.day}日目　${raid.name}`,
     r.won ? el('span', 'up', `灯の残り　${Math.ceil(r.hp - 1e-8)} / ${Math.round(r.max)}`) : el('span', 'down', '灯が消えた')));
+  if (r.won) body.append(earnsExtra(r.hp, r.max) ? el('div', 'small up', '灯を6割より多く残した。逸品をもう一点得た。')
+    : el('div', 'small', '灯を6割より多く残すと、逸品をもう一点得られる。'));
   const harm = Object.entries(r.damage).sort((a, b) => b[1] - a[1]);
   if (harm.length) {
     body.append(el('h3', '', '灯が受けた傷', el('span', 'small', '　回復分を引く前の合計')));

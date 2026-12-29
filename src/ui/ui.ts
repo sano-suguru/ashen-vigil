@@ -15,7 +15,7 @@ import { lastOpponent } from '../game/return-trip';
 import { baggage, darken, nearestPost } from './return-trip';
 import { Quarry } from './quarry';
 import { FOES } from '../game/foes';
-import { giftsOf, TROPHY } from '../game/rewards';
+import { earnsExtra, giftsOf, LAMP_MARK, spoilsOfRaid, TROPHY } from '../game/rewards';
 import { affects } from '../game/accessories';
 import { knows, learnAt, setSkill, skillSlots } from '../game/learn';
 import { canDrop, canTake, LINES, TALENT_LIST, TIER_NEED, lineCount, type Talent } from '../game/talents';
@@ -26,7 +26,7 @@ import { bind, commission, forge, forgeCost, orders, STALLS, unbind } from '../g
 import { BUILDS, BUILD_KINDS, MAX_BUILD_LEVEL, upgradeCost, SALVAGE, fitted, localPart } from '../game/builds';
 import { canSave } from '../game/save';
 import { afford, repairAll, repairCost, upgrade } from '../game/base';
-import { comingCompany, hordeKind, nextRoads, roadsTo, pressed } from '../game/hordes';
+import { announced, comingCompany, hordeKind, nextRoads, roadsTo, pressed } from '../game/hordes';
 import { postEffect, wardbook } from './wardbook';
 import { FIRE_MAX, armed, COST, station } from '../game/kindling';
 import { hourName, DAY_LEN, RECALL_TIME } from '../game/clock';
@@ -117,6 +117,7 @@ export class Ui {
   private flask = el('div', 'slot flask', img(miscIcon('flask'))); private flaskN = el('div', 'n'); private lv = el('div', 'lv'); private sky = el('div', 'sky', el('i'));
   private coals = el('div', 'fill');
   private fire = el('div', 'coals sub', '守り火', el('div', 'fuel', this.coals), el('span', '', '攻撃を当てて補う'));
+  private notch = el('i', 'lamp-notch');
   private big = el('div', 'bossbar'); private bigName = el('div', 'nm'); private bigFill = el('div', 'fill hp'); private bigLate = el('div', 'fill late'); private bigLag = 1; private bigNote = el('div', 'sub');
   private toast = el('div', 'toasts'); private log = el('div', 'log'); private prompt = el('div', 'prompt'); private say = el('div', 'speech iron');
   private hint = el('div', 'hint'); private build = el('div', 'buildbar'); private veil = el('div', 'veil'); private hurt = el('div', 'hurt'); private title = el('div', 'bigtitle');
@@ -130,7 +131,8 @@ export class Ui {
     for (let i = 0; i < 6; i++) { const im = img(''), cd = el('div', 'cd'), key = el('div', 'key'), n = el('div', 'n'), e = el('div', 'slot', im, cd, key, n); this.slots.push({ e, im, cd, key, n, id: '' }); skills.append(e); }
     this.flask.append(this.flaskN, el('div', 'key')); skills.append(this.flask);
     this.bars.append(this.blood.canvas, this.lamp.canvas, this.hpT, this.spT, skills, this.lv, el('div', 'xpbar', this.xp));
-    this.big.append(this.bigName, el('div', 'crest', el('div', 'bar', this.bigLate, this.bigFill)), this.bigNote, this.fire);
+    this.notch.style.left = `${LAMP_MARK * 100}%`;
+    this.big.append(this.bigName, el('div', 'crest', el('div', 'bar', this.bigLate, this.bigFill, this.notch)), this.bigNote, this.fire);
     this.root.append(this.hurt, this.top, this.side, this.big, this.quarry.label, this.log, this.toast, this.title, this.hint, this.prompt, this.say, this.bars, this.build, this.veil);
   }
 
@@ -201,10 +203,12 @@ export class Ui {
     // 主と大群の棒。
     const b = g.boss, hd = g.horde;
     this.big.hidden = !b && !hd; const bk = hd ? hd.hp / hd.max : b ? b.hp / b.max : 1; this.bigLag = bk > this.bigLag ? bk : Math.max(bk, this.bigLag - real * 0.25); width(this.bigLate, this.bigLag);
+    this.notch.hidden = !hd;
     this.fire.hidden = !hd || !g.structs.some(armed);
     if (hd) {
       const guest = hd.lull > 0 && comingCompany(hd);
       text(this.bigName, guest ? `${hordeKind(hd.kind).name}　＋ ${guest.name}` : hordeKind(hd.kind).name);
+      cls(this.notch, 'lost', !earnsExtra(hd.hp, hd.max));
       width(this.bigFill, hd.hp / hd.max); cls(this.bigFill, 'lamp', true);
       width(this.coals, hd.fire / FIRE_MAX); cls(this.fire, 'dying', hd.fire < 10);
       const left = hd.left.length + hd.coming + g.foes.reduce((n, f) => n + (f.horde && f.state !== 'dead' ? 1 : 0), 0)
@@ -338,7 +342,12 @@ export class Ui {
   }
   private back(): void {
     const action = this.panel?.dataset.back;
-    if (action === 'map') this.book('map');
+    if (action === 'map') {
+      const top = Number(this.panel?.dataset.legendTop);
+      this.book('map');
+      const legend = this.panel?.querySelector('.legend');
+      if (legend && top) legend.scrollTop = top;
+    }
     else if (action === 'gear') this.book('gear');
     else if (action === 'rest') this.rest();
     else if (action === 'menu') this.menu();
@@ -436,7 +445,8 @@ export class Ui {
       }, () => this.book('gear'));
     }, { back: 'gear' });
   }
-  private search(g: Game, it: Item | null): void {
+  private search(g: Game, it: Item | null, focus?: string): void {
+    const top = this.panel?.querySelector('.legend')?.scrollTop;
     this.confirmBreak = null;
     this.show('book', '細工の手掛かり', b => {
       const box = el('div', 'page two'); b.append(box);
@@ -448,8 +458,10 @@ export class Ui {
         this.pickSlot = leadSlot(g.gear, q, wish, it);
         this.filters = wish.pair ? [wish.pair, wish.id] : [wish.id]; this.weaponKind = q.kind === 'weapon' ? familyOf(q) : '';
         this.order = 'new'; this.pickItem = q; this.bagPage = -1; this.book('gear');
-      });
+      }, focus);
     }, { back: it ? 'gear' : 'map' });
+    if (top && this.panel) this.panel.dataset.legendTop = String(top);
+    if (focus) this.panel?.querySelector('.list .opt.sel')?.scrollIntoView({ block: 'nearest' });
   }
   private compareWithWorn(it: Item): void {
     this.sideBySide = true; this.confirmBreak = null; this.pickItem = it; this.bagPage = -1;
@@ -752,6 +764,8 @@ export class Ui {
     const key = (id: string, t: string): HTMLElement => { const m = document.createElement('canvas'), k = mark(id); m.width = m.height = 11; m.getContext('2d')!.drawImage(k, Math.floor((11 - k.width) / 2), Math.floor((11 - k.height) / 2)); return el('span', 'key', m, t); };
     const seen = Object.keys(WORLD).filter((id) => g.flags[`seen:${id}`]);
     const open = openHunts(g);
+    const links = (ids: readonly string[], size = 'gold') =>
+      el('div', 'loot-links ' + size, ...ids.map(id => btn(VIRTUES[id].label, () => this.search(g, null, id))));
     const requests = (here: boolean): HTMLElement[] => {
       const rows = open.filter(h => (h.land === g.zone.id) === here);
       if (!rows.length) return [];
@@ -761,7 +775,7 @@ export class Ui {
         ...rows.map(h => el('div','commission',
           el('div', 'quarry-name', here ? key(nightPin(h), h.name) : h.name,
             el('span','small', here ? h.place : WORLD[h.land].name+'・'+h.place)),
-          el('span', 'small gold', h.find.map(id=>VIRTUES[id].label).join(' ／ ')),
+          links(h.find, 'small gold'),
           here && g.flags[`met:hunt/${h.id}`] ? el('div','small quarry-clue',h.clue) : null)),
       ];
     };
@@ -778,34 +792,34 @@ export class Ui {
     const lord = faced(g) ?? lastOpponent(g);
     if (lord && weakness(lord)) signs.push(el('h3', '', lord.name ?? FOES[lord.kind].name), el('div', '', weakness(lord)),
       el('div', 'small', '持ち替える前に、装備や技の欄で効き目を比べられる。'));
-    if (g.plan && g.plan.day - g.day <= 1 && (g.horde || !g.flags['horde:' + g.plan.day])) {
+    const plan = announced(g);
+    if (plan) {
       if (g.zone.id !== 'home') signs.push(el('h3', '', defenseClock(g)),
         el('div', 'small', '大群が着いてからも、夜半までは迎え撃てる。戻らなければ施設が傷み、報酬はない。'));
-      const q = hordeKind(g.plan.kind), hd = g.horde;
-      const roads = !hd ? g.plan.roads : hd.lull > 0 ? nextRoads(hd) : hd.roads;
+      const q = hordeKind(plan.kind), hd = g.horde;
+      const roads = !hd ? plan.roads : hd.lull > 0 ? nextRoads(hd) : hd.roads;
       signs.push(el('h3', '', key('horde', q.name)), el('div', 'gold', `${roadsTo(roads)}から`), el('div', '', q.hint));
       const guest = hd && comingCompany(hd);
       if (guest) signs.push(el('h3', '', `${hd.lull > 0 ? '次の' : ''}増援　${guest.name}`), el('div', 'small', guest.hint));
-      if (q.front) {
-        const id = q.front.giant;
-        signs.push(el('h3', '', key('giant', FOES[id].name)), el('div', 'small', '守り切れば、次のどれかが付いた逸品を得る。'),
-          el('div', 'gold', TROPHY[id].map(v => VIRTUES[v].label).join('・')));
-      }
+      if (q.front) signs.push(el('h3', '', key('giant', FOES[q.front.giant].name)));
+      signs.push(el('div', 'small', '守り切れば、次のどれかが付いた逸品を得る。'),
+        links(spoilsOfRaid(q)),
+        el('div', 'small', '灯を6割より多く残せば、逸品がもう一点。'));
     }
     if (g.sighting) {
       const { group } = g.sighting;
       signs.push(el('h3', '', key('spoor', '新しい足跡')), el('div', '', group.sign));
       if (g.company?.rule) signs.push(el('div','small',g.company.rule.clue));
       signs.push(el('div', 'small', '一団の持ち物は、次のどれかが付いた逸品。'),
-        el('div', 'gold', group.find.map(id => VIRTUES[id].label).join('・')));
+        links(group.find));
     }
     for (const f of g.foes) if (TROPHY[f.kind] && g.flags[`known:${f.kind}`] && f.state !== 'dead' && !f.horde) {
-      signs.push(el('h3', '', FOES[f.kind].name), el('div', 'small', TROPHY[f.kind].map(id => VIRTUES[id].label).join('・')));
+      signs.push(el('h3', '', FOES[f.kind].name), links(TROPHY[f.kind], 'small gold'));
     }
     box.append(sheet, el('div', 'scroll legend', el('h3', '', g.zone.name), el('div', '', goal(g, keyName(this.host.settings.keys.recall))), guide, baggage(g, key),
       btn(g.wish ? '◇ 探す品　' + sought(g.wish) : '細工の手掛かり', () => this.search(g, null), g.wish ? 'gold' : ''),
       el('div', 'legendkeys small', ...([['road', '道'], ['stair', '階段'], ['gate', '門'], ['post', '前哨'], ['chest', '櫃'], ['parcel', '探し物'], ['npc', '人'], ['boss', '主'], ['hunt', '頼まれた相手'], ['lost', '落とした荷'], ['leaf', '未読'], ['seal', '固有品の手掛かり'], ['spot', '触れられる物']] as const).map(([id, t]) => key(id, t))), ...requests(true), ...signs, ...requests(false), el('h3', '', g.zone.id === 'home' ? '防衛で見つかる細工' : 'この土地で見つけやすい細工'),
-      el('div', 'small', giftsOf(g.zone.id).filter(id => !VIRTUES[id].weapon || virtuesFor('weapon', undefined, g.family()).some(v => v.id === id)).map(id => VIRTUES[id].label).join('・')), el('h3', '', '歩いた所'), ...seen.map((id) => el('div', id === g.zone.id ? 'gold' : '', `${WORLD[id].name}${g.flags[`site:${id}`] ? '　主は眠った' : id === 'home' ? '' : `　レベル ${levelFor(WORLD[id], g.level, g.depth)}`}`)), g.zone.id === 'home' ? null : btn('門へ帰る', () => { this.closePanel(); g.startRecall(); }, 'main')));
+      links(giftsOf(g.zone.id).filter(id => !VIRTUES[id].weapon || virtuesFor('weapon', undefined, g.family()).some(v => v.id === id)), 'small'), el('h3', '', '歩いた所'), ...seen.map((id) => el('div', id === g.zone.id ? 'gold' : '', `${WORLD[id].name}${g.flags[`site:${id}`] ? '　主は眠った' : id === 'home' ? '' : `　レベル ${levelFor(WORLD[id], g.level, g.depth)}`}`)), g.zone.id === 'home' ? null : btn('門へ帰る', () => { this.closePanel(); g.startRecall(); }, 'main')));
   }
   private smith(picked = ''): void {
     this.show('smith', '鍛冶場', (body) => {
@@ -907,9 +921,11 @@ export class Ui {
   private rest(): void {
     this.show('small', '灯の前', (body) => {
       const g = this.g!, due = g.plan?.day === g.day && !g.flags[`horde:${g.day}`], done = !!g.flags[`horde:${g.day}`];
-      if (due && g.plan) {
-        const next = hordeKind(g.plan.kind);
-        body.append(el('div', 'gold', `${next.name}　${roadsTo(g.plan.roads)}から`), el('div', 'small', next.hint),
+      const plan = announced(g);
+      if (plan) {
+        const next = hordeKind(plan.kind);
+        body.append(el('div', 'gold', `${due ? '今夜' : '明晩'}　${next.name}`), el('div', '', `${roadsTo(plan.roads)}から`), el('div', 'small', next.hint),
+          el('div', 'small up', '灯を6割より多く残せば、逸品がもう一点。'),
           el('div', 'small', '罠と射手は守り火を使う。攻撃を当てて補う。連撃や召喚でも、戻るのは初撃だけ。'));
       }
       body.append(btn('日暮れまで休む', () => { this.closePanel(); g.waitTo('dusk'); }, '', g.time >= DAY_LEN * 0.6), btn(['夜明けまで眠る', due ? el('span', 'small', '　今夜は眠れない') : null], () => { this.closePanel(); g.waitTo('dawn'); this.host.save(); }, '', due),
