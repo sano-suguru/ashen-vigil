@@ -7,9 +7,9 @@ import { circle, hitFoe, line, strike, strikeTargets } from './combat';
 import { movable } from './weapon-tech';
 
 type Point = { x: number; y: number };
-interface Hook extends Point { t: number; damage: number; taut: boolean; hit: Set<number> }
-interface Hound extends Point { a: number; t: number; hit: number; seen: Set<number>; scent?: Foe; stop: boolean }
-interface Whirlpool extends Point { t: number; stage: number; damage: number }
+interface Hook extends Point { kit: Game['kit']; t: number; damage: number; taut: boolean; hit: Set<number> }
+interface Hound extends Point { kit: Game['kit']; a: number; t: number; hit: number; seen: Set<number>; scent?: Foe; stop: boolean }
+interface Whirlpool extends Point { kit: Game['kit']; t: number; stage: number; damage: number }
 
 export class Keepsakes {
   still: (Point & { t: number }) | null = null;
@@ -52,7 +52,7 @@ export class Keepsakes {
     g.shoot({
       team: 'hero', x: p.x, y: p.y, z: 12, vx: 326 * Math.cos(a), vy: 326 * Math.sin(a), r: 7, life: 0.9,
       pierce: 0, chain: 0, ret: false, look: 'bees', home: 0,
-      hit: { type: 'pierce', dmg: hit.dmg * 0.69, far: true, poise: 6, stop: 0,
+      hit: { kit: hit.kit ?? g.kit, type: 'pierce', dmg: hit.dmg * 0.69, far: true, poise: 6, stop: 0,
         onHit(game, f, n) { if (n > 0) { stung = f.id; meet(game, f); } } },
     });
     g.fx({ k: 'swarming', x: p.x, y: p.y, a });
@@ -62,7 +62,7 @@ export class Keepsakes {
   dropHook(g: Game): void {
     const h = g.hero;
     if (this.hook || h.cds.wellchain > 0) return;
-    this.hook = { x: h.x, y: h.y, t: 3, damage: g.stats.wpn * 1.05, taut: false, hit: new Set() };
+    this.hook = { kit: g.kit, x: h.x, y: h.y, t: 3, damage: g.stats.wpn * 1.05, taut: false, hit: new Set() };
     h.cds.wellchain = 4;
     g.fx({ k: 'dropHook', x: h.x, y: h.y });
   }
@@ -80,7 +80,7 @@ export class Keepsakes {
     p.taut = d >= 34;
     if (!p.taut) return;
     const path = line(p.x, p.y, Math.atan2(dy, dx), d, 3);
-    const blow = { type: 'blunt', dmg: p.damage, ground: true, solid: true, far: true, poise: 65, slow: 0.52, stop: 2 } as const;
+    const blow = { kit: p.kit, type: 'blunt', dmg: p.damage, ground: true, solid: true, far: true, poise: 65, slow: 0.52, stop: 2 } as const;
     for (const f of strikeTargets(g, path, blow, { seen: p.hit })) {
       if (f.state === 'rise' || f.immune > 0) continue;
       p.hit.add(f.id);
@@ -113,14 +113,14 @@ export class Keepsakes {
         scent = f; best = d;
       }
     }
-    this.dog = { x, y, a, t: 0, hit: base * 0.92, seen: new Set(), scent, stop: false };
+    this.dog = { kit: g.kit, x, y, a, t: 0, hit: base * 0.92, seen: new Set(), scent, stop: false };
     g.fx({ k: 'hound', x, y, a });
   }
 
   drag(g: Game, dir: number, base: number): void {
     const h = g.hero, d = runOn(g, h.x, h.y, dir, 48);
     const x = h.x + Math.cos(dir) * d, y = h.y + Math.sin(dir) * d;
-    this.pool = { x, y, t: 0, stage: 0, damage: base * 0.4 };
+    this.pool = { kit: g.kit, x, y, t: 0, stage: 0, damage: base * 0.4 };
     g.fx({ k: 'anchorcast', x, y, a: dir });
   }
 
@@ -144,7 +144,7 @@ export class Keepsakes {
     if (!q) return;
     if ((q.t += dt) > 0.81) { this.pool = null; return; }
     if (q.stage < 3 && q.t >= 0.12 + 0.2 * q.stage) {
-      const got = strike(g, circle(q.x, q.y, 83), { dmg: q.damage, type: 'blunt', push: 0, poise: 11, far: true, stop: 0, ground: true });
+      const got = strike(g, circle(q.x, q.y, 83), { kit: q.kit, dmg: q.damage, type: 'blunt', push: 0, poise: 11, far: true, stop: 0, ground: true });
       for (const f of got) {
         if (f.hp <= 0 || !movable(f) || f.immune > 0 || f.z > 8) continue;
         const x = q.x - f.x, y = q.y - f.y, k = 268 / Math.max(40, hypot(x, y)), turn = q.stage === 2 ? 0 : 0.58;
@@ -164,7 +164,7 @@ export class Keepsakes {
     const d = dt * 510, step = runOn(g, dog.x, dog.y, dog.a, d);
     dog.x += Math.cos(dog.a) * step;
     dog.y += Math.sin(dog.a) * step;
-    const got = strike(g, circle(dog.x, dog.y, 14), { dmg: dog.hit, type: 'cut', push: 108, poise: 20, stop: 2, far: true,
+    const got = strike(g, circle(dog.x, dog.y, 14), { kit: dog.kit, dmg: dog.hit, type: 'cut', push: 108, poise: 20, stop: 2, far: true,
       onHit: (_g, f) => {
         if (dog.scent === f && movable(f) && f.immune <= 0) {
           f.vx = f.vy = 0;

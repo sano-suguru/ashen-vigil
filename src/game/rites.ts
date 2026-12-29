@@ -7,7 +7,7 @@ import { hypot } from '../core/math';
 
 export const LAMP_RADIUS = 54;
 
-interface Rope { victims: Foe[]; t: number; next: number; pulls: number; dmg: number }
+interface Rope { kit: Game['kit']; victims: Foe[]; t: number; next: number; pulls: number; dmg: number }
 type Point = { x: number; y: number };
 
 export class Rites {
@@ -31,7 +31,7 @@ export class Rites {
       }
       if (!got.length) g.fx({ k: 'rope', art: 'rope', x, y, a, r });
     }
-    if (noose && !c.repeat) this.rope = victims.length > 1 ? { victims, t: 3.5, next: 0, pulls: 2, dmg: hit.dmg * 0.88 } : null;
+    if (noose && !c.repeat) this.rope = victims.length > 1 ? { kit: hit.kit ?? P.kit ?? g.kit, victims, t: 3.5, next: 0, pulls: 2, dmg: hit.dmg * 0.88 } : null;
   }
 
   tick(g: Game, dt: number): void {
@@ -51,7 +51,7 @@ export class Rites {
     for (const f of q.victims) {
       if (f === source || f.hp <= 0 || !g.zone.sees(source.x, source.y, f.x, f.y)) continue;
       const a = Math.atan2(f.y - source.y, f.x - source.x);
-      hitFoe(g, f, { type: 'taint', dmg: q.dmg, poise: 34, far: true, bypass: true, push: -42 }, source.x, source.y);
+      hitFoe(g, f, { kit: q.kit, type: 'taint', dmg: q.dmg, poise: 34, far: true, bypass: true, push: -42 }, source.x, source.y);
       g.fx({ k: 'pullknot', x: f.x, y: f.y, a, art: 'knotBurn' });
     }
   }

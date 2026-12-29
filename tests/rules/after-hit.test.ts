@@ -1,6 +1,9 @@
 import { expect, test } from 'vitest';
 import { arena, foe, run, wear } from '../helpers/game';
 import { fireWeapon, reflectShot } from '../../src/game/ballistics';
+import { handling } from '../../src/game/handling';
+import { swing } from '../../src/game/swing';
+import { heirloom } from '../helpers/heirloom';
 import { kill } from '../../src/game/combat';
 import { makeItem } from '../../src/game/gear';
 import { SKILLS } from '../../src/game/skills';
@@ -120,3 +123,40 @@ test('撃ち返した矢には盾の時点の装備を渡す。撃たれた時�
   expect(shots).toHaveLength(1);
   expect(shots[0].kit === kit).toBe(true);
 });
+
+test.each(['hoarse', 'keystone', 'lastmeal', 'hound', 'ballast', 'pestle', 'second'])(
+  '遺品と第三打の細工 %s は指輪を替える前の一撃を覚えている', id => {
+    const base = id === 'hoarse' || id === 'keystone' ? 'great' : id === 'ballast' || id === 'pestle' ? 'mace' : 'sword';
+    const g = id === 'second' ? heirloom('sword') : heirloom(base, id);
+    if (id === 'second') wear(g, 'sword', 'weapon', { virtues: ['second'] });
+    const kit = g.kit, h = g.hero;
+    const next = makeItem(g.rng, { level: 32, rank: 0, source: 'starter', kind: 'ring', base: 'ring' });
+    next.affixes = [['dmg', 80], ['poiseDmg', 90], ['rot', 70]];
+    g.addItem(next);
+    const at: Record<string, [number,number]> = {
+      hoarse:[85,0], keystone:[206,45], lastmeal:[94,0], hound:[143,0], ballast:[36,-74], pestle:[125,0], second:[29,0],
+    };
+    const target = foe(g, 'zombie', ...at[id], { still:true, hp:1e5 });
+    run(g, 1);
+    h.aim = 0;
+    if (id === 'hoarse' || id === 'keystone') {
+      run(g, 21, i => ({ skills:+!i, ax:h.x+246 }));
+    } else if (id === 'lastmeal') {
+      const carrier = foe(g,'zombie',30,0,{still:true});
+      h.hp *= 0.5;
+      run(g, 32, i => ({ flask:i === 0 }));
+      run(g, 22, { attack:true });
+      expect(g.relics.prayers.cup?.carrier === carrier).toBe(true);
+      g.relics.prayers.attack(g,carrier);
+    } else swing(g, handling(g.family(), g.gear.weapon).swings[2], 2);
+    g.equip(next, 'ring2');
+    expect(g.kit !== kit).toBe(true);
+    let caught = 0;
+    g.probe = (f, hit) => {
+      if (f !== target || !hit?.far) return;
+      expect(hit.kit === kit).toBe(true);
+      caught++;
+    };
+    run(g, 68);
+    expect(caught).toBeGreaterThan(0);
+  });

@@ -15,7 +15,7 @@ export function build(c: Cast, kind: RelicWall['kind'], d: number, half: number,
   const { g, dir } = c, reach = runOn(g, c.x, c.y, dir, d);
   const x = c.x + Math.cos(dir) * reach, y = c.y + Math.sin(dir) * reach;
   const row = opening(g, x, y, dir, half);
-  if (row) plant(g, row, kind, life);
+  if (row) plant(g, row, kind, life, c.P.kit);
 }
 
 // 通路を横切る壁は両端を建物の手前で切る。罠から出た杭も、罠の位置を起点にする。
@@ -28,7 +28,7 @@ function opening(g: Game, x: number, y: number, dir: number, half: number): Row 
   return { x: x - Math.sin(dir) * shift, y: y + Math.cos(dir) * shift, dir, half };
 }
 
-function plant(g: Game, row: Row, kind: RelicWall['kind'], life: number): void {
+function plant(g: Game, row: Row, kind: RelicWall['kind'], life: number, kit = g.kit): void {
   const { dir, half } = row, w: RelicWall = { ...row, kind, life, time: 0 };
   // 同じ品の壁は次の一枚を立てるまで。道を完全に閉ざせない。
   g.relics.walls = g.relics.walls.filter(b => b.kind !== kind);
@@ -36,10 +36,10 @@ function plant(g: Game, row: Row, kind: RelicWall['kind'], life: number): void {
   g.fx({ k: 'wallrise', x: w.x, y: w.y, a: dir, r: half, text: kind });
   if (kind !== 'stone') {
     const pikes = line(w.x + Math.sin(dir) * half, w.y - Math.cos(dir) * half, dir + Math.PI / 2, half * 2, 14);
-    const seen = new Set<number>(), power = g.stats.wpn;
+    const seen = new Set<number>(), power = kit.stats.wpn;
     g.during(life, () => {
       if (!g.relics.walls.includes(w)) return;
-      strike(g, pikes, { type: 'pierce', dmg: power, push: kind === 'piles' ? 0 : 110, bleed: kind === 'thorns' ? power * 0.2 : 0, root: kind === 'piles' ? 1.1 : 0, poise: 28, far: true }, { seen, from: w, alongGround: true });
+      strike(g, pikes, { kit, type: 'pierce', dmg: power, push: kind === 'piles' ? 0 : 110, bleed: kind === 'thorns' ? power * 0.2 : 0, root: kind === 'piles' ? 1.1 : 0, poise: 28, far: true }, { seen, from: w, alongGround: true });
     });
   }
 }
@@ -71,6 +71,6 @@ export function weave(c: Cast, count: number): ((x: number, y: number, aim: numb
       return;
     }
     delete g.relics.sprout;
-    if (row) plant(g, row, 'thorns', 2.1);
+    if (row) plant(g, row, 'thorns', 2.1, c.P.kit);
   };
 }

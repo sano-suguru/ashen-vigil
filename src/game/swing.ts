@@ -24,7 +24,7 @@ function takeBack(g: Game, s: Swing, hit: Hit, i: number, dir: number, reach: nu
   if (shears) {
     const blade = s.pose === 'press', type = blade ? 'cut' : 'blunt';
     const caught = strike(g, arc(h.x, h.y, back, 43, 2.6),
-      { type, dmg: hit.dmg * 0.8, push: blade ? 98 : 220, poise: blade ? 15 : 35, far: true }, { seen });
+      { kit: hit.kit, type, dmg: hit.dmg * 0.8, push: blade ? 98 : 220, poise: blade ? 15 : 35, far: true }, { seen });
     g.fx({ k: 'swing', art: blade ? 'backEdge' : 'backShield', x: h.x, y: h.y, a: back, r: 43, type: 'sword', n: i });
     if (caught.length) h.stop = Math.max(h.stop, 2);
     return;
@@ -34,7 +34,7 @@ function takeBack(g: Game, s: Swing, hit: Hit, i: number, dir: number, reach: nu
   const bit = s.pose === 'bit', wheel = s.pose === 'wheel';
   const r = hew ? (bit || wheel ? 78 : 65) : reach * 0.87;
   const returning: Hit = bit ? { ...hit, dmg: hit.dmg * 0.73 } :
-    { type: 'cut', dmg: hit.dmg * 0.65, push: 150, poise: 20, far: true };
+    { kit: hit.kit, type: 'cut', dmg: hit.dmg * 0.65, push: 150, poise: 20, far: true };
   const returnCut = () => {
     if (h.dead > 0 || weapon !== g.gear.weapon) return;
     const caught = strike(g, arc(h.x, h.y, back, r, hew ? 3.6 : 1.66), returning, { seen });
@@ -65,17 +65,17 @@ function align(g: Game, foes: Foe[], a: number) {
 }
 
 /** shade は、少し遅れて同じ所をなぞる影の一打（virtues.ts「二度死んだ兵」）。向きを覚えておき、ほかの効果は起こさない。 */
-export function swing(g: Game, s: Swing, i: number, shade?: number): void {
-  const weapon = g.gear.weapon;
-  const h = g.hero, fam = g.family(), w = WEAPONS[fam], last = i === 2, dir = shade ?? h.act?.dir ?? h.aim, st = g.stats;
+export function swing(g: Game, s: Swing, i: number, shade?: { dir: number; kit: Game['kit'] }): void {
+  const weapon = g.gear.weapon, kit = shade?.kit ?? g.kit, flags = kit.statFlags;
+  const h = g.hero, fam = kit.family, w = WEAPONS[fam], last = i === 2, dir = shade?.dir ?? h.act?.dir ?? h.aim, st = kit.stats;
   let reach = s.reach * (1 + st.area / 300);
   const near = s.shape !== 'shot';
   const type = basicType(weapon);
   // 大矢や曲射は本数の代わりに威力を得る。長弓で一本に束ねた分を二度足さない。
   const replace = fam === 'bow' && last && (g.flag('v.stake') || g.flag('v.plunge'));
-  const base = g.power(type, fam, near ? ['melee'] : ['shot']) * (replace ? w.swings[i].mult : s.mult);
-  const crit = h.buffs.dodgecrit > 0 ? 0.25 : 0, anchor = g.flag('anchor') > 0;
-  const hit: Hit = { kit: g.kit, dmg: shade === undefined ? base : base * 0.6, type, push: anchor ? -120 : s.push, poise: s.poise, stop: s.stop, basic: true, step: i, crit, ...(last && g.flag('finisherbleed') ? { bleed: st.wpn * 0.5 } : {}) };
+  const base = g.power(type, fam, near ? ['melee'] : ['shot'], kit) * (replace ? w.swings[i].mult : s.mult);
+  const crit = h.buffs.dodgecrit > 0 ? 0.25 : 0, anchor = flags.anchor > 0;
+  const hit: Hit = { kit, dmg: shade === undefined ? base : base * 0.6, type, push: anchor ? -120 : s.push, poise: s.poise, stop: s.stop, basic: true, step: i, crit, ...(last && flags.finisherbleed ? { bleed: st.wpn * 0.5 } : {}) };
   // 手甲の補正より先に大矢の重みを決める。射出時に補正を上書きしない。
   if (fam === 'bow' && g.flag('v.stake')) hit.poise = STAKE_POISE;
   if (shade === undefined && g.zone === g.homeZone) hit.supply = { spent: false };
@@ -110,7 +110,7 @@ export function swing(g: Game, s: Swing, i: number, shade?: number): void {
   if (fam === 'mace') maceStroke(g, s, i, dir, base, reach, front);
   if (fam === 'spear') spearStroke(g, i, dir, base, reach, front);
   aftermath(g, i, dir, base);
-  virtueSwing(g, last, dir, base, reach, () => { if (h.dead <= 0 && weapon === g.gear.weapon) swing(g, s, i, dir); }, hit.supply);
+  virtueSwing(g, last, dir, base, reach, () => { if (h.dead <= 0 && weapon === g.gear.weapon) swing(g, s, i, { dir, kit }); }, hit.supply);
   if (last && g.flag('houndstrike')) g.relics.keeps.send(g, dir, base);
   if (last && weapon?.unique === 'winter') g.relics.keeps.hive(g, dir);
   if (weapon?.unique === 'pestle') turnMill(g, last ? circle(dx, dy, reach) : arc(dx, dy, a, reach, s.w), dir, last, base);

@@ -5,18 +5,18 @@ import type { Cast } from './skills';
 import { circle, hitFoe, strikeTargets } from './combat';
 
 interface Footman {
+  kit: Game['kit'];
   x: number; y: number; a: number; side: number; delay: number; fade: number;
   path: number; distance: number; seen: Set<number>;
 }
 const advance = 408;
 export class Horn {
   ranks: Footman[] = [];
-  private power = 0;
   private struck = new Set<number>();
 
   call(c: Cast): void {
     const { x, y, dir, g } = c;
-    this.power = g.stats.wpn;
+    const kit = c.P.kit ?? g.kit;
     this.ranks = [];
     this.struck.clear();
     const u = Math.cos(dir), v = Math.sin(dir);
@@ -27,7 +27,7 @@ export class Horn {
       const a = dir - side * Math.atan2(108, 98);
       const path = runOn(g, x + dx, y + dy, a, 236);
       if (path < 12) continue;
-      this.ranks.push({ x: x + dx, y: y + dy, a, side, path, distance: 0, delay: 0.12, fade: 0.1, seen: new Set() });
+      this.ranks.push({ kit, x: x + dx, y: y + dy, a, side, path, distance: 0, delay: 0.12, fade: 0.1, seen: new Set() });
     }
   }
 
@@ -39,7 +39,7 @@ export class Horn {
       const x = p.x + Math.cos(p.a) * step, y = p.y + Math.sin(p.a) * step;
       if (solid(g, x, y)) { p.path = p.distance; continue; }
       p.x = x; p.y = y; p.distance += step;
-      const hit = { type: 'blunt', dmg: this.power * 1.16, push: 96, drive: p.a, far: true, ground: true, poise: 32 } as const;
+      const hit = { kit: p.kit, type: 'blunt', dmg: p.kit.stats.wpn * 1.16, push: 96, drive: p.a, far: true, ground: true, poise: 32 } as const;
       for (const f of strikeTargets(g, circle(x, y, 18), hit, { seen: p.seen })) {
         if (freeFraction(g, x, y, f.x - x, f.y - y) < 1) continue;
         p.seen.add(f.id);

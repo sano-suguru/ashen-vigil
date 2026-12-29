@@ -7,7 +7,7 @@ import { circle, line, strike } from './combat';
 import { hypot } from '../core/math';
 
 interface Place { kit?: Hit['kit']; x: number; y: number; life: number; power: number }
-interface Dose { carrier: Foe | null; life: number; left: number; power: number }
+interface Dose { kit: Game['kit']; carrier: Foe | null; life: number; left: number; power: number }
 interface Peal extends Omit<Place, 'power'> { count: number; next: number; r: number; hit: (x: number, y: number) => void }
 
 export class Prayers {
@@ -16,13 +16,13 @@ export class Prayers {
   lamps: Place[] = [];
   cup: Dose | null = null;
   peal: Peal | null = null;
-  thorns: { store: number; left: number; r: number; t: number } | null = null;
+  thorns: { kit: Game['kit']; store: number; left: number; r: number; t: number } | null = null;
 
   guard(c: Cast, hit: Hit): void {
     const { g, P } = c;
     const left = (P.kit ?? g.kit).stats.hp * 0.3 * P.dmg, t = 8 * P.dur;
     g.ward(left, t);
-    this.thorns = P.f.has('briar') ? { store: 0, left, r: 62 * P.area, t } : null;
+    this.thorns = P.f.has('briar') ? { kit: P.kit ?? g.kit, store: 0, left, r: 62 * P.area, t } : null;
     g.onWardBreak = () => {
       const { x, y } = g.hero;
       this.release(g, x, y, true);
@@ -48,7 +48,7 @@ export class Prayers {
     q.store = 0;
     // 先に通常攻撃の討伐判定を終え、同じ相手のドロップを二度出さない。
     g.after(0.05, () => {
-      strike(g, circle(x, y, r), { type: 'pierce', dmg, poise: 31, bleed: dmg * 0.14, far: true, bypass: true });
+      strike(g, circle(x, y, r), { kit: q.kit, type: 'pierce', dmg, poise: 31, bleed: dmg * 0.14, far: true, bypass: true });
       g.fx({ k: 'bloomThorn', art: 'bloomThorn', x, y, r });
     });
   }
@@ -83,7 +83,7 @@ export class Prayers {
   taste(g: Game): void {
     if (!g.flag('taster')) return;
     const s = g.hero.statuses;
-    this.cup = { carrier: null, life: 10, left: s.burn > 0 || s.rot > 0 ? 3 : 2, power: g.power('taint', 'taint', ['area']) };
+    this.cup = { kit: g.kit, carrier: null, life: 10, left: s.burn > 0 || s.rot > 0 ? 3 : 2, power: g.power('taint', 'taint', ['area']) };
     g.fx({ k: 'relic', x: g.hero.x, y: g.hero.y, text: 'lastmeal' });
   }
 
@@ -134,7 +134,7 @@ export class Prayers {
     if (!--q.left) this.cup = null;
     const { x, y } = f;
     g.after(0.13, () => {
-      strike(g, circle(x, y, 89), { dmg: q.power * 1.4, type: 'taint', rot: q.power * 0.52, slow: 1, far: true, poise: 14 });
+      strike(g, circle(x, y, 89), { kit: q.kit, dmg: q.power * 1.4, type: 'taint', rot: q.power * 0.52, slow: 1, far: true, poise: 14 });
       g.fx({ k: 'poisonCup', art: 'poisonCup', x, y, r: 89 });
     });
   }

@@ -155,7 +155,7 @@ export function relicCast(c: Cast): void {
         if (h.act !== act || h.dead > 0) return;
         for (const sign of [-1, 1]) {
           const d = dir + sign * Math.PI / 4, bx = h.x - Math.cos(d) * 58, by = h.y - Math.sin(d) * 58;
-          strike(g, line(bx, by, d, 116, 13), { type: 'cut', dmg: wp * 2.2, far: true, bleed: wp * 0.25, poise: 26 }, { from: h });
+          strike(g, line(bx, by, d, 116, 13), { kit, type: 'cut', dmg: wp * 2.2, far: true, bleed: wp * 0.25, poise: 26 }, { from: h });
           g.fx({ k: 'pawn', art: 'copperEdge', x: bx, y: by, r: 116, a: d, type: 'cut' });
         }
       });

@@ -82,7 +82,7 @@ export class Revenants {
     if (king.hp > 0) return;
     const a = Math.atan2(next.y - king.y, next.x - king.x);
     this.trace(g, 'inherit', king, next, 0.36, next);
-    strike(g, line(king.x, king.y, a, far, 24), { dmg: king.hit.dmg * 2.45, type: 'taint', far: true, poise: 42, push: 95 });
+    strike(g, line(king.x, king.y, a, far, 24), { kit: king.hit.kit, dmg: king.hit.dmg * 2.45, type: 'taint', far: true, poise: 42, push: 95 });
   }
 
   feed(g: Game, b: Body): void { this.trace(g, 'pall', b, g.hero, 0.45); }
@@ -143,7 +143,7 @@ export class Revenants {
           break;
         }
       }
-      const side = g.summon('shade', p.x, p.y, 14 * P.dur, hit, g.stats.hp * 0.34, 'wing');
+      const side = g.summon('shade', p.x, p.y, 14 * P.dur, hit, (P.kit ?? g.kit).stats.hp * 0.34, 'wing');
       if (aim) side.quarry = aim;
       side.heading = a + Math.PI;
       g.fx({ k: 'shaderise', art: 'warden', x: side.x, y: side.y });

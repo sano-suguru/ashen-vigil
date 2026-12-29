@@ -36,7 +36,8 @@ export function swingDoor(g: Game, aim: number): void {
   const px = x + u * along, py = y + v * along;
   if (hypot(h.x - px, h.y - py) > 35 || !g.zone.sees(h.x, h.y, px, py)) return;
   w.swung = true;
-  const sign = Math.sign(side), seen = new Set<number>(), power = g.stats.wpn;
+  const sign = Math.sign(side), seen = new Set<number>(), kit = g.kit;
+  const hit = { kit, type: 'blunt', dmg: kit.stats.wpn * 0.88, poise: 26, ground: true, solid: true, far: true } as const;
   const t0 = w.time;
   let travel = 0, stopped = false;
   w.life = Math.max(w.life, w.time + DURATION + 0.32);
@@ -53,7 +54,6 @@ export function swingDoor(g: Game, aim: number): void {
       travel = angle;
       w.x = x + Math.cos(dir) * w.half; w.y = y + Math.sin(dir) * w.half; w.dir = dir + Math.PI / 2;
       const bar = line(x, y, dir, length, 5);
-      const hit = { type: 'blunt', dmg: power * 0.88, poise: 26, ground: true, solid: true, far: true } as const;
       const shove = dir + sign * Math.PI / 2;
       for (const f of strikeTargets(g, bar, hit, { seen })) {
         seen.add(f.id);

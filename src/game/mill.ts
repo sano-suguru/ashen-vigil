@@ -5,6 +5,7 @@ import type { Game } from './game';
 import { contact, millContact, rebound } from './shot-path';
 
 export interface Millstone {
+  kit: Game['kit'];
   x: number; y: number; a: number; speed: number; arc: number; age: number; life: number;
   might: number; taps: number; banks: number; run: number; foot: number; hit: Set<number>;
 }
@@ -21,7 +22,7 @@ export function turnMill(g: Game, zone: Shape, dir: number, last: boolean, power
   } else if (last) {
     // 同時に転がせるのは一つ。次の三打目が空振りなら、離れた臼を追う必要はない。
     iron.mill = {
-      x: h.x, y: h.y, a: dir, speed: 225, arc: 0, age: 0, life: 3.6, might: power * 0.37,
+      kit: g.kit, x: h.x, y: h.y, a: dir, speed: 225, arc: 0, age: 0, life: 3.6, might: power * 0.37,
       taps: 0, banks: 0, run: 0, foot: 0, hit: new Set(),
     };
     g.fx({ k: 'millstart', x: h.x, y: h.y, a: dir });
@@ -57,7 +58,7 @@ export function rollMill(g: Game, p: Millstone, dt: number): void {
   p.speed = Math.max(0, p.speed - dt * 145);
   if (Math.floor((p.run - d) / 54) < Math.floor(p.run / 54)) g.fx({ k: 'millroll', x, y, a: p.a });
   if (!active) return;
-  const hit = { type: 'blunt', ground: true, solid: true, far: true, dmg: p.might * (p.taps ? 1.2 : 1), poise: 38, stop: 1, push: 164, drive: p.a } as const;
+  const hit = { kit: p.kit, type: 'blunt', ground: true, solid: true, far: true, dmg: p.might * (p.taps ? 1.2 : 1), poise: 38, stop: 1, push: 164, drive: p.a } as const;
   for (const f of strikeTargets(g, circle(x, y, 11), hit, { seen: p.hit })) {
     if (f.state === 'rise' || f.immune > 0 || contact(g, 'bank', x, y, f.x - x, f.y - y)) continue;
     p.hit.add(f.id);

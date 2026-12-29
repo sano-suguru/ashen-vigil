@@ -25,7 +25,7 @@ export function keepPoint(g: Game, dt: number): void {
 }
 
 function butt(g: Game, dir: number, base: number, front: Foe[]): void {
-  const h = g.hero, a = h.act, weapon = g.gear.weapon;
+  const h = g.hero, a = h.act, weapon = g.gear.weapon, kit = g.kit;
   if (a?.kind !== 'attack') return;
   const seen = new Set(front.map(f => f.id));
   a.lever = true;
@@ -35,7 +35,7 @@ function butt(g: Game, dir: number, base: number, front: Foe[]): void {
     if (h.dead > 0 || weapon !== g.gear.weapon) return;
     const { x, y } = h;
     // 穂先で押した相手には二度当てない。横と背に潜り込んだ敵も払う。
-    strike(g, circle(x, y, 27), { type: 'blunt', dmg: base * 0.63, push: 215, poise: 22, far: true }, { seen });
+    strike(g, circle(x, y, 27), { kit, type: 'blunt', dmg: base * 0.63, push: 215, poise: 22, far: true }, { seen });
     if (h.statuses.root <= 0) {
       h.vx -= Math.cos(dir) * 220; h.vy -= Math.sin(dir) * 220;
     }
