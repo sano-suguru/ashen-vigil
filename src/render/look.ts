@@ -8,7 +8,8 @@ import { bonesFigure, bossFigure, bossFrames, heroFigure, shadeFigureOf, undeadF
 import { EMERGE_KINDS, EMERGE_ENDS, type ResidentLook, type Sprite, type UndeadKind, type UndeadVariant } from '../art/kinds';
 import type { Ally, Body, Foe, Item, Structure } from '../game/types';
 import type { Game } from '../game/game';
-import { gripFrame, hasCenser } from '../art/stack/censer';
+import { contactFrame } from '../core/ticks';
+import { GIANTS, giantPose } from '../game/giants';
 import { sentinelArt } from '../art/stack/standards';
 import { BOSS_ART } from '../art/stack/boss';
 import { ARMS } from '../art/stack/arms';
@@ -120,18 +121,15 @@ export function strikeFrame(f: Foe, n: number): number {
     return t < 2 ? t : 5 - Math.abs((t-2)%6 - 3);
   }
   if (f.kind === 'eel' && f.pose !== 'attack' || f.pose === 'scent' || f.pose === 'lap' || f.pose === 'swear' || f.pose === 'flail' || f.pose === 'rollcall' || f.pose === 'brace' || f.pose === 'brake' || f.kind === 'pavise' && f.pose === 'kneel' || f.kind === 'werewolf' && f.pose === 'crouch') return Math.min(n-1,Math.floor(f.poseT*n/Math.max(0.01,f.poseDur)));
-  if (n === 2) return f.poseT < f.poseHit ? 0 : 1;
-  if (f.poseT < f.poseHit) return n > 3 ? Math.min(n - 3, Math.floor((f.poseT / Math.max(0.01, f.poseHit)) * (n - 2))) : 0;
-  // 次の打撃がすぐ続く時も、当たったまま固まらず、二拍目を振り出す位置まで動かす。
-  const contact = Math.min(0.12,Math.max(0.05,(f.poseDur-f.poseHit)*0.55));
-  return f.poseT < f.poseHit + contact ? n - 2 : n - 1;
+  return contactFrame(f, n);
 }
 
 function bossSprite(kind: string, step: number, pose: string, f: Foe | null, walk: number): Sprite | null {
   // guard は旗持ちや屍騎士も取る。主の姿を引く前にどちらの表を使うか決める。
   if (!(kind in BOSS_ART)) return null;
-  if (kind === 'shrinebearer' && f && hasCenser(pose)) {
-    return bossFigure(kind, step, pose, gripFrame(pose, f.poseT - f.poseHit));
+  if (f && GIANTS[kind] && pose !== 'down') {
+    const { name, frame } = giantPose(f);
+    return bossFigure(kind, step, name, frame);
   }
   if (kind === 'stargazer' && pose === 'chart' && f) {
     const dt = f.poseT - f.poseHit;

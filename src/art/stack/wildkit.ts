@@ -19,8 +19,7 @@ export const B = Part.Body, H = Part.Head, E = Part.Extra, R = Part.ItemR, L = P
 export const limb = (side: number, lower = false) => lower
   ? side < 0 ? Part.LegR : Part.LegL : side < 0 ? Part.ArmR : Part.ArmL;
 export type Pose = BossPose;
-export const beat = (p: Pose, f: number) => p === 'walk' || p === 'run' ? (f * Math.PI / 2) : 0;
-export const action = (p: Pose, f: number) => p === 'idle' || p === 'walk' || p === 'down' || p === 'stagger' || p === 'run' ? 0 : [0.24, 1, -0.86, -0.38][f];
+export { beat, action } from '../../core/colossi';
 export type Motion = Pose | [Pose, number];
 export const animal = (r: number, half: number, height: number, motions: Motion[], make: BossArt['make'], collapse = 1): BossArt => ({
   r, half, height, mats: WILD_MATS, make, n: { walk: 4, stagger: 2, down: collapse, ...Object.fromEntries(motions.map((k) => typeof k === 'string' ? [k, 4] : k)) },

@@ -1,18 +1,15 @@
 // 道を歩く巨体。足の運び、構える得物、倒れ込む向きは体の組み方から決める。
 // 歩行中は半歩ごとに接地。down の三枚は支えが外れた瞬間、落下、残骸。
 import { add, lerp3, hsh, type V3, type Model } from './kit';
-import { GRIPS, SHRINE_SIZE, grip, hasCenser } from './censer';
+import { GIANT_SIZE, harrowRig, keelRig, kilnRig, prisonerRig } from '../../core/colossi';
+import { GRIPS, grip } from '../../core/censer';
 import type { BossArt } from './boss/body';
-import { animal, action, beat, B, H, E, R, L, limb, links, eye, buckle, mottled, taper, Dye as C, type Pose } from './wildkit';
+import { animal, B, H, E, R, L, limb, links, eye, buckle, mottled, taper, Dye as C, type Pose } from './wildkit';
 
 function tall(half: number, height: number, poses: Pose[], make: BossArt['make']): BossArt {
   const body = animal(1, half, height, poses, make, 3);
   body.n.idle = 1;
-  return { ...body, display: 1.56 };
-}
-
-function fall(p: Pose, f: number) {
-  return p === 'down' ? [0.25, 0.67, 1][f] : p === 'stagger' ? 0.18 + f * 0.1 : 0;
+  return { ...body, display: GIANT_SIZE };
 }
 
 function bowleg(m: Model, side: number, root: V3, knee: V3, foot: V3, girth: number, skin: C, ankle: C) {
@@ -24,20 +21,19 @@ function bowleg(m: Model, side: number, root: V3, knee: V3, foot: V3, girth: num
 }
 
 function harrow(m: Model, p: Pose, f: number) {
-  const tilt = fall(p, f), v = beat(p, f), wind = action(p, f), swing = p === 'sweep', cut = p === 'chop';
+  const { tilt, v, wind, z, right, leg, clasp } = harrowRig(p, f);
+  const swing = p === 'sweep', cut = p === 'chop';
   const lean = p === 'stagger' ? -3 : cut ? 2 - 6 * wind : 4, turn = swing ? -wind : Math.sin(v) * 0.18;
-  const z = Math.max(5, 24 - tilt * 18 - Math.abs(wind) * 2 - Math.abs(Math.sin(v)) * 1.3);
   const hips: V3 = [Math.sin(v) * 1.5, -3 * tilt, z], neck: V3 = [turn * 3, lean + 10 * tilt, z + 18 * (1 - tilt)];
   // 両脚の向きが逆に折れた鋤。片膝だけを細い縄で繋いである。
   for (const side of [-1, 1]) {
-    const step = Math.sin(v) * side, raise = p === 'stomp' && side === 1 ? Math.max(0, wind) * 11 : Math.max(0, Math.cos(v) * side) * (p === 'walk' ? 4.5 : 0);
-    const knee: V3 = [side * (10 + tilt * 4), -1 + step * 4 - tilt * 7, z * 0.53 + raise * 0.5];
+    const { step, raise, knee } = side < 0 ? right : leg(side);
     const foot: V3 = [side * 10.5, 3 + step * 7 + raise * 0.55 - tilt * 19, 2.26 + raise];
     const root = add(hips, [side * 4.5, 0, 0]);
     bowleg(m, side, root, knee, foot, 2.63, C.Oak, C.Iron);
     taper(m, limb(side, true), foot, add(foot, [0, 5.7, -1.74]), 2.4, 0.31, C.Steel);
     for (let i = -1; i <= 1; i++) m.disk(limb(side, true), add(knee, [0, 0, i]), [0, 0, 1], 3.7, 0.84, () => side < 0 ? C.Straw : C.Leather);
-    if (side < 0) buckle(m, E, add(knee, [0, 3.44, 0.57]), 2.49);
+    if (side < 0) buckle(m, E, clasp, 2.49);
     m.cap(B, root, add(neck, [side * 5.7, 0, 0]), 2.4, C.Leather);
   }
   m.cap(B, hips, neck, 5.64, mottled(C.Rag, C.Leather));
@@ -88,10 +84,7 @@ function harrow(m: Model, p: Pose, f: number) {
 }
 
 function keel(m: Model, p: Pose, f: number) {
-  const sink = fall(p, f), act = action(p, f), leg = beat(p, f), forward = p === 'grab', net = p === 'chain';
-  const z = 23 - sink * 17 + Math.sin(leg * 2 + 0.7) * 1.57;
-  const list = p === 'rear' ? -act * 0.4 : forward ? 0.27 * act : 0.075 * Math.cos(leg);
-  const at = (x: number, y: number, h: number): V3 => [x + h * 0.63 * sink, y, z + h - sink * (x * 0.28 + h * 0.43) + list * y];
+  const { sink, act, leg, forward, net, z, at, head, clasp } = keelRig(p, f);
   // 船を支える六人分の長い脚。左右と中央が交互に接地する。
   for (const side of [-1, 1]) for (let i = -1; i <= 1; i++) {
     const odd = side * (i ? 1 : -1), step = odd * Math.sin(leg + i * 0.3);
@@ -125,7 +118,6 @@ function keel(m: Model, p: Pose, f: number) {
     for (const d of [-1, 1]) m.cap(E, at(d * (w + 1), y, -4), at(d * w, y, 7.33), 0.98, C.Sap);
   }
   m.ell(B, at(0, -3, 5.7), 7.6, 12.4, 3.67, mottled(C.Moss, C.Rag));
-  const head: V3 = at(0, 17.4, -5.36 + (forward ? act * 6 : 0));
   m.ell(H, head, 7.98, 6.8, 6, mottled(C.Turquoise, C.Moss));
   for (const d of [-1, 1]) {
     const open = forward && f < 2 ? 7 : 2;
@@ -138,7 +130,7 @@ function keel(m: Model, p: Pose, f: number) {
     for (const u of [-1, 0, 1]) links(m, E, at(d * 13, u * 5, 1), add(tip, [u, u, -1]), 6.88, C.Flax);
     links(m, E, tip, add(tip, [-d * 0.6, 0, -8]), 0.44, C.Turquoise);
   }
-  buckle(m, H, add(head, [0, 6.2, -2]), 3.8);
+  buckle(m, H, clasp, 3.8);
   // 断ち切られた帆桁。帆は濡れて片側だけ垂れ下がる。
   const mast = at(-3 - sink * 11, -13, 25 - 12 * sink);
   m.cap(E, at(0, -6, 4), mast, 1.23, C.Oak);
@@ -152,11 +144,7 @@ function keel(m: Model, p: Pose, f: number) {
 }
 
 function kiln(m: Model, p: Pose, f: number) {
-  const fallK = fall(p, f), w = beat(p, f);
-  const q = action(p, f), throwFire = p === 'spill' ? q : 0;
-  const x0 = (p === 'bash' ? 1 : p === 'chop' ? -1 : 0) * -q * 3;
-  const z0 = 14.5 - fallK * 9 + Math.cos(w + 0.7) * 0.83;
-  const point = (x: number, y: number, z: number): V3 => [x + x0 * (z / 36), y + z * (0.55 * fallK - throwFire * 0.17), z0 + z * (1 - fallK * 0.78)];
+  const { fallK, w, q, throwFire, point, grate, clasp } = kilnRig(p, f);
   const fire = p === 'down' ? C.Blood : C.Coal;
   for (const d of [-1, 1]) {
     const lift = p === 'walk' ? 2.4 * Math.max(0, d * Math.cos(w)) : 0;
@@ -201,9 +189,8 @@ function kiln(m: Model, p: Pose, f: number) {
     m.cap(H, add(jaw, [x, 3.4, -5]), add(jaw, [x, 3.1 - throwFire * 2, 6 + (throwFire < 0 ? 4 : 0)]), 0.82, C.Char, true);
   }
   // 背後の通風口は開いたまま。崩れると灰に埋まる。
-  const grate = point(0, -12.65, 3.6);
   m.ell(E, grate, 5.72, 2.42, 5.29, C.Rust);
-  m.disk(E, add(grate, [0, -2, 0]), [0, -1, 0.33], 4.8, 1.89, (_x, _y, _z, r) => r > 0.87 ? C.Gilt : fire);
+  m.disk(E, clasp, [0, -1, 0.33], 4.8, 1.89, (_x, _y, _z, r) => r > 0.87 ? C.Gilt : fire);
   if (p === 'down') for (let i = 0; i < 22; i++) {
     const a = 2.47 * i, r = fallK * (6 + i % 6 * 4);
     m.ell(B, [Math.sin(a) * r, Math.cos(a) * r, 1], 2, 4, 1.85, i % 3 ? C.Rust : C.Char);
@@ -211,11 +198,7 @@ function kiln(m: Model, p: Pose, f: number) {
 }
 
 function shrine(m: Model, p: Pose, f: number) {
-  const bowed = fall(p, f), w = beat(p, f), s = Math.sin(w);
-  const key = hasCenser(p) ? GRIPS[p][f] : null;
-  const bend = key?.[1] ?? 0, swing = key?.[2] ?? s * 0.12;
-  const drop = bowed * 45 + bend * 14 + Math.abs(s) * 1.7;
-  const z = Math.max(5, 27 - drop), back = Math.max(9, 46 - drop);
+  const { bowed, w, s, key, bend, swing, z, back, clasp } = prisonerRig(p, f);
   const head: V3 = [swing * 4, 9 + 10 * bowed + bend * 3, back + 1.3 - 3.66 * bend];
   for (const side of [-1, 1]) {
     const sink = p === 'kneel' ? Math.min(1, bend * (side < 0 ? 1.28 : 1)) : bend;
@@ -270,9 +253,8 @@ function shrine(m: Model, p: Pose, f: number) {
     m.cap(limb(d), elbow, hand, 2.3, C.Bone);
     m.ell(limb(d), hand, 3.14, 2.68, 3, C.Steel);
     if (d > 0) {
-      const knot: V3 = [13, 2, Math.max(2, z * 0.46)];
-      links(m, L, elbow, knot, 1.04);
-      buckle(m, L, knot, 2.91);
+      links(m, L, elbow, clasp, 1.04);
+      buckle(m, L, clasp, 2.91);
     }
     // 振り出した香炉は描画時に両の拳とつなぐ。
     if (key) continue;
@@ -290,7 +272,6 @@ function shrine(m: Model, p: Pose, f: number) {
 }
 
 const prisoner = tall(32, 75, [], shrine);
-prisoner.display = SHRINE_SIZE;
 for (const [pose, keys] of Object.entries(GRIPS)) prisoner.n[pose as Pose] = keys.length;
 
 export const COLOSSI: Record<string, BossArt> = {

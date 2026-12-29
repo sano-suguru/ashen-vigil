@@ -2,9 +2,11 @@ import { expect, test } from 'vitest';
 import { SHUT, SOLID } from '../../src/world/zone';
 import { FOES, woundHeight } from '../../src/game/foes';
 import { circle, inShape, stagger, strikeTargets } from '../../src/game/combat';
-import { GRIPS, gripFrame, type Swing } from '../../src/art/stack/censer';
+import { GRIPS, gripFrame, type Swing } from '../../src/core/censer';
 import { censerAt, weightAt } from '../../src/render/censer';
 import { BOSS_ART, bossModel, type BossPose } from '../../src/art/stack/boss';
+import { giantPose, joint } from '../../src/game/giants';
+import { SQ } from '../../src/render/voxel';
 import { crownHeight } from '../../src/render/badges';
 import { FLAIL_TIME, strikeFrame } from '../../src/render/look';
 import { STRIKES } from '../../src/render/strikes';
@@ -386,5 +388,39 @@ test('小獣と鳥の胴に届く位置で血や破片を描く。角度が変�
       }
     }
     expect(missed, kind).toBe(0);
+  }
+});
+
+test('大きく傾いて隙を晒した時も、弱点の印と当たりが体から離れない', () => {
+  const g = arena();
+  for (const [kind, pose, frame, t] of [
+    ['harrow', 'walk', 3, 0],
+    ['keel', 'grab', 1, 1.1],
+    ['kiln', 'stagger', 0, 0],
+    ['shrinebearer', 'kneel', 6, 2.23],
+  ] as const) {
+    const f = foe(g, kind, 160), art = BOSS_ART[kind], scale = art.display!;
+    f.pose = pose; f.state = pose === 'stagger' ? 'stagger' : 'act';
+    f.moving = pose === 'walk'; f.walk = (frame + 0.2) / 4;
+    f.poseHit = 2; f.poseDur = 4; f.poseT = t;
+    expect(giantPose(f)).toEqual({ name: pose, frame });
+    const model = bossModel(art, pose, frame);
+    for (let j = 0; j < 16; j++) {
+      const a = j * Math.PI / 8;
+      f.heading = a + Math.PI / 2;
+      f.cds.expose = 0;
+      const q = joint(f);
+      f.cds.expose = 1;
+      const p = joint(f);
+      expect(p).toEqual({ ...q, r: q.r + (pose === 'stagger' ? 0 : 5) });
+      const pic = shadeFigure(model, a);
+      const x = Math.round(pic.ax + (p.x - f.x) / scale);
+      const y = Math.round(pic.ay + ((p.y - f.y) * SQ - (p.z - f.z)) / scale);
+      const i = y * pic.width + x;
+      expect([-1, 0, 1].some(d => {
+        const k = i + d * pic.width;
+        return pic.pixels.subarray(k - 1, k + 2).some(c => c > 1);
+      }), kind + '/' + j).toBe(true);
+    }
   }
 });

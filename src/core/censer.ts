@@ -1,5 +1,5 @@
 // 聖遺物を負う囚人。背に負った屋根の重さは脚で受ける。腕の先を鎖の起点にも使う。
-import type { V3 } from './kit';
+type V3 = [number, number, number];
 
 // 時刻は判定からの秒数。沈み込み、胴のひねり、両手の前後・高さ・間隔。
 type Key = readonly [number, number, number, number, number, number];
@@ -36,7 +36,6 @@ export const GRIPS: Readonly<Record<'kneel' | 'heave' | 'trail', readonly Key[]>
     [ 1.08, 0.12, -0.12, 13, 27, 8],
   ],
 };
-export const SHRINE_SIZE = 1.56;
 export type Swing = keyof typeof GRIPS;
 export const hasCenser = (pose: string): pose is Swing => pose === 'kneel' || pose === 'heave' || pose === 'trail';
 export function gripFrame(pose: Swing, dt: number): number {

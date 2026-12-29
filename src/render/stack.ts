@@ -2,17 +2,14 @@ import type { Post } from './post';
 import { ColorPage, TexturePage, Shelf, shades, nextAtlasFrame, resetAtlases, type Tile } from './atlas';
 // スプライトスタッキング。ボクセルモデルを層ごとに回して重ね、1 枚の画像に焼き込む。
 // 角度（16 方向）・傷み・建設の進み具合ごとにキャッシュする。焼いた画像は、大きな画像（アトラス）に敷き詰めて持つ。
+import { ANGLE_STEPS, angleIndex } from '../core/facing';
 import { SQ, VoxelModel, hash3 as hash3_, shade as shade_, matOf as matOf_, MAT as MAT_, LIT_PANE_HI } from './voxel';
 import { buildModel, snowCover, type ModelName } from '../art/models';
 import { SNOW_STEPS } from './snow';
 // 焼く処理の重いループで使うので、import した値はローカル変数にコピーする（Vitest では import した値を使うたびにプロパティ参照に変換され、何倍も遅くなる）。
 const hash3 = hash3_, matOf = matOf_, shade = shade_, MAT = { ...MAT_ } as typeof MAT_;
 
-export { SQ };
-// 焼き込みの細かさ：焼いた画像の 1 ピクセルが、ワールドの 1 単位（人物のドット 1 つ）になるように焼く。
-// 1 ボクセルを scale 単位の大きさで描くモデル（建物は 2.5）は、1 ボクセルを scale ピクセルで焼く。
-// こうして、建物・木・人物のドットの太さを画面の上でそろえる。
-export const ANGLE_STEPS = 16;
+export { SQ, ANGLE_STEPS, angleIndex };
 
 /** 灯るガラスのマスクの一枚（灯るピクセルを囲む四角）。src の (sx, sy) から w × h の所を、画像の左上から (ox, oy) ずらして重ねる。 */
 export interface PaneMask {
@@ -248,13 +245,9 @@ export function model(name: ModelName, variant: number, snowy: number | false = 
   return m;
 }
 
-export function angleIndex(angle: number): number {
-  const step = (Math.PI * 2) / ANGLE_STEPS;
-  return ((Math.round(angle / step) % ANGLE_STEPS) + ANGLE_STEPS) % ANGLE_STEPS;
-}
-
 /**
  * 焼き込み済みの画像を返す。
+ * scale: 1 ボクセルを何ピクセルで焼くか。ワールドの 1 単位（人物のドット 1 つ）につき 1 ピクセル。建物は 2.5。
  * ruin: 0..1 の傷み（0.95 以上は瓦礫）。1 を超える値は崩れ落ちる途中（1 + 進み。瓦礫の高さまで沈んでいく）。SCORCHED は崩さず焦げだけ。
  * cut: 0..1 建設の進み具合（1 で完成）。
  */

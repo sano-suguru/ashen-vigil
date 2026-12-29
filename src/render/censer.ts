@@ -1,6 +1,7 @@
 // 巨人の手から二本の鎖を伸ばす。握り直す手は立体のコマ、錘は予兆と同じ時計に従う。
 import { FIG_STEPS, viewStep, worldStep } from '../art/figures';
-import { GRIPS, grip, gripFrame, SHRINE_SIZE, type Swing } from '../art/stack/censer';
+import { GIANT_SIZE } from '../core/colossi';
+import { GRIPS, grip, gripFrame, type Swing } from '../core/censer';
 import { shrineCenser } from '../art/stack/fxprops';
 import type { V3 } from '../art/stack/kit';
 import { CENSER } from '../game/giants';
@@ -56,10 +57,10 @@ export function censerAt(pose: Swing, t: number, x: number, y: number, a: number
     blend(from?.y ?? y, y, draw) + d * Math.sin(dir) + side * Math.cos(dir), z];
   const key = GRIPS[pose][gripFrame(pose, t)];
   const turn = viewStep(worldStep(a), cam) * tau / FIG_STEPS - cam;
-  const c = Math.cos(turn) * SHRINE_SIZE, s = Math.sin(turn) * SHRINE_SIZE;
+  const c = Math.cos(turn) * GIANT_SIZE, s = Math.sin(turn) * GIANT_SIZE;
   function hand(dir: number): V3 {
     const [u, v, h] = grip(key, dir);
-    return [x + u * c - v * s, y + u * s + v * c, h * SHRINE_SIZE];
+    return [x + u * c - v * s, y + u * s + v * c, h * GIANT_SIZE];
   }
   return { end, left: hand(-1), right: hand(1) };
 }

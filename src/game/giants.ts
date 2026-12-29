@@ -6,6 +6,10 @@ import { CELL as CELL_, GRID_W as GRID_W_, WORLD_W, WORLD_H } from './constants'
 import { arc, circle, foeStrike, inShape, line, ring, type Shape } from './combat';
 import { face, pose, type FoeDef, type Script } from './foes';
 import { hypot } from '../core/math';
+import { angleIndex, ANGLE_STEPS } from '../core/facing';
+import { gripFrame, hasCenser } from '../core/censer';
+import { GIANT_SIZE, harrowRig, keelRig, kilnRig, prisonerRig } from '../core/colossi';
+import { contactFrame } from '../core/ticks';
 
 const CELL = CELL_, GRID_W = GRID_W_, FREE = FREE_, WATERY = WATERY_;
 
@@ -13,14 +17,14 @@ interface Giant {
   step: number;
   width: number;
   height: number;
-  /** 足元で狙える所。体の前・脇と高さ、半径。 */
-  weak: readonly [number, number, number, number];
+  weak: number;
+  rig: (pose: string, frame: number) => { clasp: [number, number, number] };
 }
 export const GIANTS: Readonly<Record<string, Giant>> = {
-  harrow: { step: 51, width: 14, height: 97, weak: [-4, 17, 13, 9] },
-  keel: { step: 68, width: 18, height: 79, weak: [29, 0, 20, 12] },
-  kiln: { step: 62, width: 17, height: 102, weak: [-22, 0, 23, 11] },
-  shrinebearer: { step: 54, width: 13, height: 119, weak: [3, -21, 17, 9] },
+  harrow: { step: 51, width: 14, height: 97, weak: 9, rig: harrowRig },
+  keel: { step: 68, width: 18, height: 79, weak: 12, rig: keelRig },
+  kiln: { step: 62, width: 17, height: 102, weak: 11, rig: kilnRig },
+  shrinebearer: { step: 54, width: 13, height: 119, weak: 9, rig: prisonerRig },
 };
 
 function place(f: Pick<Foe, 'x' | 'y' | 'heading'>, ahead: number, side: number) {
@@ -28,10 +32,24 @@ function place(f: Pick<Foe, 'x' | 'y' | 'heading'>, ahead: number, side: number)
   return { x: f.x + ahead * c - side * s, y: f.y + ahead * s + side * c };
 }
 
+// 関節の当たりと画面の姿は同じ一歩、同じ手の動きから取る。カメラを回しても当たる場所は変えない。
+export function giantPose(f: Foe) {
+  if (f.state === 'stagger') return { name: 'stagger', frame: Math.min(1, Math.floor(f.poseT * 6)) };
+  if (f.state !== 'act' || f.pose === 'idle' || f.pose === 'walk') {
+    return f.moving ? { name: 'walk', frame: Math.floor(f.walk * 4) % 4 } : { name: 'idle', frame: 0 };
+  }
+  const name = f.pose;
+  const frame = hasCenser(name) ? gripFrame(name, f.poseT - f.poseHit) : contactFrame(f, 4);
+  return { name, frame };
+}
+
 export function joint(f: Foe) {
-  const [d, w, h, r] = GIANTS[f.kind].weak;
+  const { name, frame } = giantPose(f);
+  const def = GIANTS[f.kind], [u, v, h] = def.rig(name, frame).clasp;
+  const turn = angleIndex(f.heading) * (Math.PI * 2 / ANGLE_STEPS) - Math.PI / 2;
+  const c = Math.cos(turn) * GIANT_SIZE, s = Math.sin(turn) * GIANT_SIZE;
   const out = f.cds.expose > 0 || f.state === 'stagger';
-  return { ...place(f, d, w), z: out ? h * 0.45 : h, r: r + (out ? 5 : 0) };
+  return { x: f.x + u*c - v*s, y: f.y + u*s + v*c, z: f.z + h*GIANT_SIZE, r: def.weak + (out ? 5 : 0) };
 }
 
 /** 先に当たるのが継ぎ目か胴か。広い薙ぎでも向こう側の継ぎ目までは狙えない。 */

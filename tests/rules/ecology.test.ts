@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Foe } from '../../src/game/types';
 import { FOES } from '../../src/game/foes';
-import { circle, hitFoe, kill, stagger, strike } from '../../src/game/combat';
+import { circle, hitFoe, inShape, kill, stagger, strike } from '../../src/game/combat';
 import { prize } from '../../src/game/death';
 import { GIANTS, foothold, joint, standingRoom, tread } from '../../src/game/giants';
 import { otherPassages, returned } from '../../src/game/roam';
@@ -297,8 +297,8 @@ test('眠らぬ敵二体を先に倒しても、二体目の復活を待たず�
 });
 
 test.each([SOLID, WALLED].flatMap(wall =>
-  ['胴', '継ぎ目', '両方'].map(hidden => ({ wall, hidden })),
-))('難破船の見えた所だけを叩ける　壁 $wall が隠すのは $hidden', ({ wall, hidden }) => {
+  ['胴', '継ぎ目', '両方'].flatMap(hidden => [6, 13].map(radius => ({ wall, hidden, radius }))),
+))('難破船の見えた所だけを叩ける　壁 $wall が隠すのは $hidden ・半径 $radius', ({ wall, hidden, radius }) => {
   const g = arena(), h = g.hero, z = g.zone;
   const f = foe(g, 'keel', 88, -29, { hp: 3000 });
   f.heading = Math.PI / 2;
@@ -313,12 +313,15 @@ test.each([SOLID, WALLED].flatMap(wall =>
   expect(z.sees(h.x, h.y, p.x, p.y)).toBe(wall === WALLED || hidden === '胴');
   expect(z.sees(h.x, h.y, f.x, f.y)).toBe(wall === WALLED || hidden === '継ぎ目');
   const hit = { dmg: 5, crit: -2, type: 'blunt' as const };
-  // 一振りの中に胴の端と舳先の両方が入る。
-  const out = strike(g, circle(p.x, p.y, 6), hit, { from: h, alongGround: wall === WALLED });
+  // 舳先に当てた小さな一打は船腹に届かず、大きく振れば両方を巻き込む。
+  const s = circle(p.x, p.y, radius), wide = radius === 13;
+  expect(inShape(s, f.x, f.y, f.r)).toBe(wide);
+  const shouldHit = hidden === '胴' || hidden === '継ぎ目' && wide;
+  const out = strike(g, s, hit, { from: h, alongGround: wall === WALLED });
   const fx = g.takeFx(), hits = fx.filter(e => e.k === 'hit' && e.id === f.id);
-  expect(out.includes(f), hidden).toBe(hidden !== '両方');
-  expect(hits.length, hidden).toBe(hidden === '両方' ? 0 : 1);
+  expect(out.includes(f), hidden).toBe(shouldHit);
+  expect(hits.length, hidden).toBe(shouldHit ? 1 : 0);
   expect(fx.some(e => e.k === 'joint'), hidden).toBe(hidden === '胴');
-  if (hidden === '継ぎ目') expect(hits[0]).toMatchObject({ x: f.x, y: f.y });
+  if (hidden === '継ぎ目' && wide) expect(hits[0]).toMatchObject({ x: f.x, y: f.y });
   if (hidden === '胴') expect(hits[0]).toMatchObject({ x: p.x, y: p.y, z: p.z });
 });

@@ -12,7 +12,7 @@ import { ORIGINS } from '../game/origins';
 import { LANDS } from '../game/places';
 import { rareFind } from '../game/gear';
 import { fitsWish } from '../game/leads';
-import { hasCenser, type Swing } from '../art/stack/censer';
+import { hasCenser, type Swing } from '../core/censer';
 import { censerAt, censerCel } from './censer';
 import { GIANTS, joint } from '../game/giants';
 import type { Game } from '../game/game';
