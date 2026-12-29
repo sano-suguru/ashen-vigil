@@ -36,6 +36,8 @@ export function makeFoe(g: Game, kind: string, x: number, y: number, level: numb
     poise: 0, poiseMax: def.poise * [1, 1.7, 2.6, 1][rank], stop: 0, hitT: 0, hitDir: 0, deadT: 0, cds: {}, think: rng.range(0, 0.3), tx: x, ty: y, moving: false, walk: rng.range(0, 1),
     speed: def.speed * rng.range(0.92, 1.08) * (traits.includes('swift') ? 1.35 : 1), burn: 0, burnT: 0, bleed: 0, bleedT: 0, rot: 0, rotT: 0, oil: 0, slow: 0, root: 0, mark: 0, guard: 0,
     pack: 0, homeX: x, homeY: y, k: 0, z: def.ai === 'fly' && kind === 'crow' ? 26 : 0, hidden: false, dmgK: foeDmg(level) * [1, 1.2, 1.4, 0.8][rank], moveDir: 0, scale: (def.scale ?? 1) * big, tint: rng.int(0, 5), immune: 0, leash: 700, away: 0, tgt: null,
+    // 経路を引くたびに敵ごとのプロパティを増減させると、周囲の敵を探す処理まで重くなる。
+    detour: undefined, checkTurn: false,
   };
   f.poise = f.poiseMax;
   if (rank === 2) {
@@ -157,7 +159,7 @@ const MELEE_TOKENS = 4, RANGED_TOKENS = 3;
 
 export function updateFoes(g: Game, dt: number): void {
   const { hero: h, zone } = g;
-  let melee = 0, ranged = 0;
+  let melee = 0, ranged = 0, drewPath = false;
   for (const f of g.foes) if (f.state === 'act' && f.rank < 3 && f.tgt === h) { if (FOES[f.kind].ai === 'ranged' || FOES[f.kind].ai === 'fly') ranged++; else melee++; }
   for (const f of g.foes) {
     if (f.state === 'dead') continue;
@@ -238,7 +240,11 @@ export function updateFoes(g: Game, dt: number): void {
       continue;
     }
     // 近づく。
+    let caught = false;
     if ((f.think -= dt) <= 0) {
+      // 群れでは一歩ずつ押し合う。同じ所を行き来する時だけ角を調べる。
+      caught = f.tgt !== null && Math.abs(f.x - f.tx) + Math.abs(f.y - f.ty) < 5;
+      f.tx = f.x; f.ty = f.y;
       f.think = 0.22; pickTarget(g, f);
       if (f.boss) phase(g, f);
     }
@@ -301,9 +307,17 @@ export function updateFoes(g: Game, dt: number): void {
     // 向きは急には変わらない（列の先頭が震えないように）。
     const giant = GIANTS[f.kind];
     if (giant && (t === g.horde || t === h) && gap > 68) a = stride(g, f, a, t.x, t.y, t === g.horde);
+    if (!giant && (caught || f.detour || f.checkTurn) && !flying && def.walls !== 'over' && (t === h || t === g.horde) && !(sees && gap < want)) {
+      // 水の向こうに姿が見えたり、一マスの道が地図に載ったりしても、自分の幅で渡れるとは限らない。
+      const flow = t === h ? g.heroFlow : g.hordeFlow, r = Math.min(f.r, 7);
+      const mayStart = !drewPath || !!f.boss, waiting = f.cds.reroute > 0;
+      a = aroundCorner(zone, f, a, t.x, t.y, (x, y) => zone.fits(x, y, r), flow, mayStart);
+      if (!waiting && f.cds.reroute > 0) drewPath = true;
+      if (f.detour) flow.asked = true;
+    }
     if (flying && sees && gap < want && t!==g.horde) a=peelAway(g,f,t,a);
     let q = a - f.moveDir; q -= Math.round(q / 6.283185) * 6.283185;
-    f.moveDir += q * Math.min(1, dt * (giant ? f.detour ? 6.1 : 3.2 : flying && gap < want ? 18 : 9));
+    f.moveDir += q * Math.min(1, dt * (giant ? f.detour ? 6.1 : 3.2 : f.detour || flying && gap < want ? 18 : 9));
     const ox = f.x, oy = f.y;
     go(g, f, Math.cos(f.moveDir) * sp * dt, Math.sin(f.moveDir) * sp * dt);
     const moved = hypot(f.x - ox, f.y - oy);

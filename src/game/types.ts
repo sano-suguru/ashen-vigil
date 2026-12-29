@@ -252,6 +252,7 @@ export interface Foe {
   thrown?: Hit['toss'];
   cds: Record<string, number>;
   think: number;
+  /** 前に追う相手を決めた所。壁際で進めずにいるかを測る。 */
   tx: number;
   ty: number;
   moving: boolean;
@@ -288,7 +289,9 @@ export interface Foe {
   noLoot?: boolean;
   /** 狙っている相手（主人公・仲間・置いた物・灯）。 */
   tgt: { x: number; y: number; r: number } | null;
-  /** 巨体が歩幅に合わせて引き直した、次の角までの短い道。 */
+  /** 同じ拍に仲間が道を引き直した。次の一歩で角を見直す。 */
+  checkTurn?: boolean;
+  /** 体の幅に合わせて引き直した、次の角までの短い道。 */
   detour?: { x: number; y: number; stamp: number; steps: { x: number; y: number }[] };
   /** 戦いになるまで歩く持ち場。狙って攻撃する対象ではない。 */
   post?: { x: number; y: number; heading: number };
