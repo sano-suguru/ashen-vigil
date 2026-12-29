@@ -7,11 +7,11 @@ import { VIRTUES } from '../game/properties';
 import { FOES } from '../game/foes';
 import { BOSSES } from '../game/deep-bosses';
 import { WORLD, LANDS } from '../game/places';
-import { spoilsOfRaid, giftsOf, TROPHY } from '../game/rewards';
+import { spoilsOfRaid, GIFTS, giftsOf, TROPHY } from '../game/rewards';
 import { pairTrail, type PairTrail } from '../game/pair-trail';
 import { openHunts } from '../game/hunting';
 import { announced, hordeKind } from '../game/hordes';
-import { PAIRS, fitsWish, leadSlot, leads, sources, target, type Wish } from '../game/leads';
+import { PAIRS, facedLords, fitsWish, leadSlot, leads, sources, target, type Wish } from '../game/leads';
 import { el, btn } from './dom';
 import { itemIcon, itemLabel } from './describe';
 
@@ -46,7 +46,7 @@ function trail(g: Game, id: string, pair: boolean, shown?: PairTrail): HTMLEleme
   line('主の戦利品', s.lords.filter(other).map(k => BOSSES[k].title + '（' + WORLD[g.tracks[k]].name + (g.flags['slain:' + k] ? '・討伐済み' : '') + '）'));
   if (!pair && !v.foundOnly) box.append(el('div', 'small', '鍛冶場の「作る」でこの細工を選べる。'));
   if (!s.lands.length && !s.beasts.length && !s.giants.length && !s.lords.length && v.foundOnly)
-    box.append(el('div', 'small', '宝箱や敵の戦利品を探す。倒した敵のうち、持ちやすい相手がここに残る。'));
+    box.append(el('div', 'small', '宝箱や敵の戦利品を探す。この細工を持ちやすい相手がいれば、ここに名が残る。'));
   return box;
 }
 
@@ -59,7 +59,7 @@ function sharedTrail(q: PairTrail, w: Wish): HTMLElement {
   }
   const area = WORLD[q.zone].name;
   const title = q.via === 'hunt' ? `夜の頼まれ事　${q.name}（${area}・${q.place}）`
-    : q.via === 'track' ? `前に倒した敵　${BOSSES[q.kind]?.title ?? FOES[q.kind].name}（${area}）`
+    : q.via === 'track' ? `戦った相手　${BOSSES[q.kind]?.title ?? FOES[q.kind].name}（${area}）`
     : q.via === 'raid' ? '次の大群　' + q.name : 'この辺りに足跡を残した一団';
   const from = q.via === 'passing' ? '積み荷' : q.via === 'raid' ? '防衛の報い' : '相手の戦利品';
   const here = q.zone === 'home' ? '聖堂の防衛' : area;
@@ -151,6 +151,7 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
       col.append(el('h3', '', title));
       for (const id of rest) add({ w: { id } });
     }
+    for (const id of facedLords(g)) group('主の戦利品　' + BOSSES[id].title, GIFTS[id]);
     if (g.sighting) group('足跡を残した一団', g.sighting.group.find);
     const plan = announced(g);
     if (plan) {

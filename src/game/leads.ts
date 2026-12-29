@@ -138,7 +138,12 @@ export function sources(g: Game, id: string) {
   };
 }
 
-/** 入口の向こうで以前に倒した相手だけを挙げる。今もいるとは限らず、組になった品の確約でもない。 */
+/** 逃げ帰った後にも報酬を確かめられる。未遭遇の主や連戦の次の相手を明かさない。 */
+export function facedLords(g: Game): string[] {
+  return Object.keys(GIFTS).filter(id => g.tracks[id] === g.zone.id && !g.flags['slain:' + id]);
+}
+
+/** 入口の向こうで以前に戦った相手だけを挙げる。今もいるとは限らず、組になった品の確約でもない。 */
 export function huntClues(g: Game, to: string): { effect: string; kind: string }[] {
   const w = g.wish;
   if (!w || !g.flags['seen:' + to]) return [];

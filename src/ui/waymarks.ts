@@ -65,7 +65,7 @@ export function waymarks(g: Game, map: MapView) {
       past.set(name, [...(past.get(name) ?? []), VIRTUES[effect].label]);
     }
     const clues = Array.from(past, ([name, effects]) => name + '　' + effects.join('・'));
-    if (clues.length) clues.unshift('前に倒した敵と出やすい細工');
+    if (clues.length) clues.unshift('戦った相手と出やすい細工');
     const sought = !!g.lost && p.to === next;
     if (sought) clues.unshift('落とした荷に通じる道');
     return { title, status: stop || status, clues, quarry: past.size > 0, sought };

@@ -1,18 +1,37 @@
 import { WORLD } from './places';
 import type { Family } from './types';
 
-// どの敵をどこで倒すかで、狙える品が変わる。
-/** 主ごとの落とす傾向。その主の戦い方にちなむ効果が付きやすい。 */
+/** 主を倒すたび、手口を写す逸品に少なくとも一つが入る。鍛冶屋の基本の細工をここでは保証しない。 */
 export const GIFTS: Record<string, readonly string[]> = {
-  headsman: ['butcher', 'second', 'duel', 'pawned'], warden: ['gatewall', 'landing', 'rift', 'window'], swordheap: ['knives', 'spines', 'second', 'gale'], rider: ['flame', 'stubble', 'pyre', 'furnace'],
-  toller: ['belfry', 'landing', 'sentry', 'nightwatch'], plague: ['blight', 'quack', 'bloom', 'caltrops'], undertow: ['blight', 'bloom', 'stray', 'rearguard'], root: ['bloom', 'caltrops', 'blight', 'pawned'], lampkeeper: ['stray', 'nightwatch', 'hallow', 'rearguard'],
-  quarry: ['rift', 'landing', 'piledriver', 'miniature'], bones: ['ossuary', 'shards', 'spines', 'rift'], stargazer: ['gale', 'bounty', 'sentry', 'miniature'], manor: ['butcher', 'bounty', 'duel', 'stray'],
-  reliquary: ['ossuary', 'hallow', 'shards', 'window'], bishop: ['hallow', 'belfry', 'nightwatch', 'pyre'], firstkeeper: ['gatewall', 'rearguard', 'hallow', 'window'],
-  turnkey: ['spines', 'gatewall', 'piledriver', 'tally'], undersong: ['belfry', 'stray', 'sentry', 'tally'], ferryman: ['tally', 'knives', 'pawned', 'bounty'], broodmother: ['bloom', 'blight', 'ossuary', 'spines'],
-  foreman: ['rift', 'piledriver', 'landing', 'furnace'], fallenstar: ['hallow', 'gale', 'furnace', 'sentry'], nurse: ['nightwatch', 'quack', 'pyre', 'window'], nameless: ['second', 'duel', 'miniature', 'tally'],
-  ropewife: ['caltrops', 'bounty', 'pawned', 'bloom'], swordchild: ['second', 'knives', 'duel', 'tally'], pierman: ['landing', 'gatewall', 'rift', 'quack'], wickman: ['flame', 'pyre', 'stubble', 'furnace'], heartward: ['stray', 'window', 'pawned', 'rearguard'],
+  headsman: ['cleave', 'hew', 'load', 'martyr'], // 首切り役人が刃を溜め、膝をついた者へ振り下ろす。
+  warden: ['retort', 'batter', 'anchored', 'wallop'], // 門扉で押すか、受けてから返すか。
+  swordheap: ['scissor', 'fan', 'return', 'cross'], // 周りの刃を一度に放ち、また手元へ戻す。
+  rider: ['spit', 'trail', 'brace', 'razor'], // 馬蹄の火を引いて列を突き通す。
+  toller: ['gong', 'quake', 'bellrope', 'echo'], // 鐘を撞いてから一拍遅れ、床に響く。
+  plague: ['molt', 'exchange', 'contagion', 'lining'], // 薬で抑えるか、他の体に移すか。
+  root: ['hook', 'harpoon', 'setpiece', 'snatch'], // 吊り縄、枝、根。手の届かない獲物を足元へ寄せる。
+  lampkeeper: ['satellites', 'conduit', 'hound', 'switch'], // 光を結び、背後の影まで照らす。
+  quarry: ['rubble', 'plunge', 'quake', 'slip'], // 岩を砕き、足元へ打ち込む。
+  bones: ['giant', 'hook', 'quarry', 'drummer'], // 大きな体の隙と、呼び寄せた骸。
+  stargazer: ['drill', 'plunge', 'conduit', 'radius'], // 星を結ぶ筋と、着弾点に残る広さ。
+  manor: ['hound', 'pursuit', 'bite', 'drummer'], // 血の跡に食い付き、群れを呼ぶ。
+  reliquary: ['ferry', 'satellites', 'gravewax', 'mourner'], // 運ばれた死体から別の力を引き出す。
+  bishop: ['cross', 'radius', 'bellrope', 'stake'], // 聖堂を横切る光と吊り鐘を落とす所。
+  firstkeeper: ['reflect', 'brace', 'anchored', 'double'], // 盾と閂で止め、身代わりを立てる。
+  turnkey: ['snatch', 'disarm', 'stake', 'setpiece'], // 鎖と錠。引き寄せた者の手と足を止める。
+  undersong: ['relay', 'echo', 'drummer', 'exchange'], // 一人の声から次の声へ、調子を合わせて応じる。
+  ferryman: ['javelin', 'butt', 'return', 'rewind'], // 舟から岸へ、岸から舟へ。帰り道にも刃を通す。
+  broodmother: ['quarry', 'batter', 'molt', 'contagion'], // 殻を割るか捨てるか。傷を群れに移す。
+  foreman: ['hew', 'load', 'rubble', 'wallop'], // 一打一打の間に崩落が来る。
+  fallenstar: ['fork', 'salvo', 'plunge', 'brand'], // 空で砕けて降り注ぎ、地に火を残す。
+  nurse: ['relay', 'ferry', 'stitch', 'mourner'], // 寝台の間で灯を移し、傷を繕う。
+  nameless: ['scissor', 'disarm', 'double', 'watcher'], // 二人を重ねて狙いを逸らし、死角を斬る。
+  ropewife: ['harpoon', 'toss', 'slip', 'setpiece'], // 輪に捕らえて投げる。抜け方も残る。
+  swordchild: ['javelin', 'return', 'pursuit', 'switch'], // 拾った刃で間合いを変え、背中を刺す。
+  pierman: ['bank', 'stake', 'spit', 'wallop'], // 橋脚にぶつけ、石積みの間を抜く。
+  wickman: ['trail', 'lining', 'brand', 'rewind'], // 油と火。踏んだ跡を逆に辿る。
+  heartward: ['giant', 'gong', 'gravewax', 'stitch'], // 胸郭を砕き、骨髄で身を守る。
 };
-
 
 /** 土地に残っていた仕事や死因を、拾える細工からも読めるようにする。 */
 export const REGIONAL: Record<string, readonly string[]> = {

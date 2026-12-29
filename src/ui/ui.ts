@@ -15,7 +15,7 @@ import { lastOpponent } from '../game/return-trip';
 import { baggage, darken, nearestPost } from './return-trip';
 import { Quarry } from './quarry';
 import { FOES } from '../game/foes';
-import { earnsExtra, giftsOf, LAMP_MARK, spoilsOfRaid, TROPHY } from '../game/rewards';
+import { earnsExtra, GIFTS, giftsOf, LAMP_MARK, spoilsOfRaid, TROPHY } from '../game/rewards';
 import { affects } from '../game/accessories';
 import { knows, learnAt, setSkill, skillSlots } from '../game/learn';
 import { pointTotal, TALENT_CAP, canDrop, canTake, dependsOnPoint, missingPoints, LINES, TALENT_LIST, TIER_NEED, lineCount, type Talent } from '../game/talents';
@@ -38,7 +38,7 @@ import { defenseClock, goal } from '../game/goals';
 import { WORLD, levelFor } from '../game/places';
 import { openHunts } from '../game/hunting';
 import { BOSS_TAINT, buryBoss, bindBoss, affordable, posts, nextRite, settleNamed, talk, choose, type Said } from '../game/spots';
-import { fitsWish, huntClues, leadSlot } from '../game/leads';
+import { facedLords, fitsWish, huntClues, leadSlot } from '../game/leads';
 import { sought, study } from './search';
 import { refit, improvement } from './refit';
 import { market } from './market';
@@ -885,6 +885,9 @@ export class Ui {
     const lord = faced(g) ?? lastOpponent(g);
     if (lord && weakness(lord)) signs.push(el('h3', '', lord.name ?? FOES[lord.kind].name), el('div', '', weakness(lord)),
       el('div', 'small', '持ち替える前に、装備や技の欄で効き目を比べられる。'));
+    for (const id of facedLords(g)) signs.push(el('h3', '', '戦利品　' + BOSSES[id].title),
+      el('div', 'small', '討つと、次のどれかが付いた逸品を落とす。今の武器で使える品が出やすい。'),
+      links(GIFTS[id]));
     const plan = announced(g);
     if (plan) {
       if (g.zone.id !== 'home') signs.push(el('h3', '', defenseClock(g)),
@@ -1049,7 +1052,7 @@ export class Ui {
           ? 'ここに荷を落とした' : '荷への道　' + WORLD[g.lost.zone].name));
         if (clues.length) {
           const met = [...new Set(clues.map(q => BOSSES[q.kind]?.title ?? FOES[q.kind].name))];
-          name.append(el('span', 'gold small', '◇ 前に倒した相手　' + met.join('・')));
+          name.append(el('span', 'gold small', '◇ 戦った相手　' + met.join('・')));
         }
         const level = el('span', 'small', `レベル ${levelFor(w, g.level, g.depth)}`);
         body.append(btn([name, level], () => { this.closePanel(); g.enter(p, 'post'); }));

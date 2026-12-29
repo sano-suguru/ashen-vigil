@@ -76,7 +76,7 @@ test('着地の衝撃で二打目から三打目へ。振りかぶりで中止�
   expect(result(true, true)).toBe(2);
 });
 
-test('地図の入口では、探す細工を落としやすく、実際にそこで倒した相手だけを思い出す', () => {
+test('地図の入口では、探す細工を落としやすい既知の敵のうち、今夜はまだ倒していない主を思い出す', () => {
   const g = new Game({ seed: 42 });
   g.wish = { id: 'salvo', pair: 'drill', family: 'bow', slot: 'weapon' };
   g.flags['seen:fort'] = 1;
@@ -87,10 +87,12 @@ test('地図の入口では、探す細工を落としやすく、実際にそ�
   expect(huntClues(g, 'fort')).toEqual([]);
   expect(huntClues(g, 'gallows')).toEqual([]);
   g.flags['seen:gallows'] = 1; g.tracks.headsman = 'gallows';
-  g.wish = { id: 'butcher' };
+  g.wish = { id: 'cleave' };
   g.flags['slain:headsman'] = 1; expect(huntClues(g, 'gallows')).toEqual([]);
   delete g.flags['slain:headsman'];
-  expect(huntClues(g, 'gallows')).toEqual([{ effect: 'butcher', kind: 'headsman' }]);
+  expect(huntClues(g, 'gallows')).toEqual([{ effect: 'cleave', kind: 'headsman' }]);
+  g.wish = { id: 'butcher' }; // 基本の出血は処刑場の主が保証するものから外れた
+  expect(huntClues(g, 'gallows')).toEqual([]);
 });
 
 test('一点で成立する例だけを勧める。外す弓の細工や、既に組めた細工は含めない', () => {

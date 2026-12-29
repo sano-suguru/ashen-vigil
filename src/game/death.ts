@@ -77,7 +77,7 @@ export function loot(g: Game, f: Foe): void {
     // 初討伐には持ち主の品、全ての討伐には相手の手口を映す逸品。主の品は鍛冶場でも打てる。
     const own = UNIQUE_IDS.filter((id) => UNIQUES[id].boss === f.boss), first = !g.flags[`slain:${f.boss}`], gifts = [...(GIFTS[f.boss ?? ''] ?? []), ...giftsOf(g.zone.id)];
     if (own.length && (first || rng.chance(0.45))) g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, unique: rng.pick(own), gifts }));
-    g.dropItem(f.x, f.y, prize(g, f.level, GIFTS[f.boss ?? ''] ?? gifts));
+    g.dropItem(f.x, f.y, f.boss ? lordPrize(g, f.level, f.boss) : prize(g, f.level, gifts));
     if (!first || rng.chance(0.27)) g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, rank: 2, base: g.family(), gifts }));
     rollMats(g, f, 9);
     return;
@@ -114,6 +114,14 @@ export function loot(g: Game, f: Foe): void {
   }
   if (rng.chance((f.rank === 2 ? 0.045 : f.rank === 1 ? 0.009 : 0.0008) * (1 + luck))) dropUnique(g, f.x, f.y, f.level);
   if (rng.chance(f.rank ? 0.5 : 0.045)) g.dropOrb(f.x, f.y);
+}
+
+/** 騎手の槍や剣塚の弓を見て持ち替えたくなる余地と、今の得物で使える防具の両方を残す。 */
+export function lordPrize(g: Game, level: number, boss: string) {
+  const pool = GIFTS[boss], family = g.family();
+  const usable = pool.filter(id => VIRTUES[id].weapon?.includes(family) !== false);
+  const direct = usable.length > 0 && usable.length < pool.length && g.rng.chance(0.55);
+  return prize(g, level, direct ? usable : pool);
 }
 
 /** 目撃した敵を追う理由。目当ての細工のうち一つは必ず入り、残りは通常の抽選に任せる。 */

@@ -48,7 +48,7 @@ export function pairTrail(g: Game, w: Wish): PairTrail | undefined {
     if (q) return q;
   }
 
-  // 過去の討伐地点は、今もそこにいるという予告にしない。
+  // 過去に戦った地点は、今もそこにいるという予告にしない。
   let past: PairTrail | undefined;
   for (const [kind, zone] of Object.entries(g.tracks)) {
     if (!WORLD[zone] || !g.flags['seen:' + zone] || g.flags['slain:' + kind]) continue;

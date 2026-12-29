@@ -1,4 +1,7 @@
 import { test, expect } from 'vitest';
+import { NO_INTENT } from '../../src/game/types';
+import { saveGame, loadGame } from '../../src/game/save';
+import { Game } from '../../src/game/game';
 import { arena, foe, wear } from '../helpers/game';
 import { makeFoe, wakePack } from '../../src/game/foe-ai';
 import { pattern } from '../../src/game/gear';
@@ -8,9 +11,10 @@ import { UNIQUE_IDS, UNIQUES } from '../../src/game/uniques';
 import { NOTES } from '../../src/game/story';
 import { BOSSES } from '../../src/game/deep-bosses';
 import { WORLD } from '../../src/game/places';
+import { facedLords, sources } from '../../src/game/leads';
 import { VIRTUES } from '../../src/game/properties';
 import { GIFTS } from '../../src/game/rewards';
-import { loot, heirloom } from '../../src/game/death';
+import { loot, heirloom, lordPrize } from '../../src/game/death';
 import { useSpot } from '../../src/game/spots';
 
 test('全ての主に固有の一品と手口を写す逸品。主の品は名のない箱から出ない', () => {
@@ -129,4 +133,52 @@ test('訪れた先の古い注文を見つけ、読めば型を見られる。�
   expect(orderBook(g).wanted).toHaveLength(0);
   g.found = new Set(UNIQUE_IDS);
   expect(orderBook(g).known.sort()).toEqual([...UNIQUE_IDS].sort());
+});
+
+test('主が保証する細工は鍛冶で複製できず、同じ四つを保証する相手はいない。どれも実際に出る', () => {
+  const g = arena({seed:17});
+  expect(Object.keys(GIFTS).sort()).toEqual(Object.keys(BOSSES).sort());
+  const seen = new Set<string>(), all = new Set<string>();
+  const pick = lordPrize;
+  for (const [id, candidates] of Object.entries(GIFTS)) {
+    const key = [...candidates].sort().join('/');
+    expect(seen.has(key),id).toBe(false);
+    seen.add(key);
+    expect(candidates.every(k=>VIRTUES[k].foundOnly)).toBe(true);
+    const rolled = new Set<string>();
+    for (const base of ['bow','sword','rite','spear','mace','great']) {
+      wear(g,base);
+      for (let i=0;i<20;i++) {
+        const item = pick(g,23,id);
+        const gift = item.virtues.filter(k=>candidates.includes(k));
+        if (!gift.length || item.rank!==2) throw Error(id+' '+item.virtues.join('/'));
+        for (const k of gift) { rolled.add(k); all.add(k); }
+      }
+    }
+    expect([...rolled].sort(),id).toEqual([...candidates].sort());
+  }
+  expect([...all].sort()).toEqual(Object.keys(VIRTUES).filter(k=>VIRTUES[k].foundOnly).sort());
+});
+
+test('初めて主に挑めば細工を辿れる。退却しても手掛かりは残るが、戦っただけで専用品は打てない', () => {
+  const g = new Game({seed:42});
+  g.level=12; g.enter('gallows');
+  const f=g.foes.find(q=>q.boss==='headsman')!;
+  const blade=UNIQUE_IDS.find(k=>UNIQUES[k].boss==='headsman')!;
+  expect(facedLords(g)).toEqual([]);
+  expect(sources(g,'cleave').lords).not.toContain('headsman');
+  f.state='chase'; f.x=g.hero.x+63; f.y=g.hero.y;
+  g.update({...NO_INTENT,ax:f.x,ay:f.y});
+  expect(g.boss).toBe(f);
+  expect(facedLords(g)).toEqual(['headsman']);
+  expect(sources(g,'cleave').lords).toContain('headsman');
+  expect(canCommission(g,blade)).toBe(false);
+  g.enter('home');
+  const back = loadGame(saveGame(g))!;
+  expect(facedLords(back)).toEqual([]);
+  expect(sources(back,'cleave').lords).toContain('headsman');
+  back.enter('gallows');
+  expect(facedLords(back)).toEqual(['headsman']);
+  back.flags['slain:headsman']=1;
+  expect(facedLords(back)).toEqual([]);
 });

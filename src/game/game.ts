@@ -117,7 +117,7 @@ export class Game {
   found = new Set<string>();
   /** 選んだ細工に目印を付ける。戦利品の抽選からは参照しない。 */
   wish: { id: string; pair?: string; family?: Family; slot?: Item['kind'] } | null = null;
-  /** 実際に倒した敵の種類ごとに、直近の狩り場を一つだけ覚える。 */
+  /** 倒した敵と、刃を交えた主について、直近の狩り場を一つだけ覚える。 */
   tracks: Record<string, string> = {};
   /** 持ち歩いている素材と、本拠地の素材。倒れると、持ち歩いている分だけを落とす。 */
   bag: Mats = emptyMats();
@@ -1290,7 +1290,14 @@ export class Game {
     }
     this.useHeld = it.use;
     // 主の間に踏み込んだ。
-    if (!this.boss) { const b = this.foes.find((f) => f.boss && f.state !== 'sleep' && f.state !== 'dead' && !f.horde); if (b) { this.boss = b; this.fx({ k: 'bossstart', x: b.x, y: b.y, text: b.boss! }); } }
+    if (!this.boss) {
+      const b = this.foes.find(f => f.boss && f.state !== 'sleep' && f.state !== 'dead' && !f.horde);
+      if (b?.boss) {
+        this.boss = b;
+        this.tracks[b.boss] = this.zone.id;
+        this.fx({ k:'bossstart', x:b.x, y:b.y, text:b.boss });
+      }
+    }
   }
   private useHeld = false;
   private takeKey(d: Drop): void {
