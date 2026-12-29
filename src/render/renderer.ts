@@ -130,6 +130,11 @@ export interface View {
 const BARE = new Set(['eel', 'horse', 'dog', 'cart', 'beetle', 'tree', 'rootheart', 'root', 'bell', 'crow', 'worm', 'werewolf']);
 /** 地下の闇の色。壁の材（zone.ts の WALL_*）の照り返しで決まる。どこも同じ紺だと、どの地下か分からない。0 は材を決めていない地下。 */
 const CAVE_AIR: readonly RGB[] = [[0.15, 0.16, 0.22], [0.2, 0.165, 0.14], [0.13, 0.18, 0.16], [0.16, 0.175, 0.205], [0.185, 0.18, 0.185], [0.21, 0.16, 0.15], [0.21, 0.145, 0.14], [0.19, 0.18, 0.155]];
+// 接近戦で肩や足を白く潰さない。縁と炭の色はそのままに、発光する成分だけ距離で弱める。
+const emberGlow = (near: number) => 1 - 0.78 * near;
+const underfoot = (h: { x: number; y: number }, x: number, y: number) =>
+  Math.max(0, Math.min(1, (58 - Math.hypot(x - h.x, y - h.y)) / 34));
+
 export class Renderer {
   readonly post: Post;
   readonly cam = new Camera();
@@ -965,13 +970,13 @@ export class Renderer {
     if (d.key === 'lost') { this.model('relic', 9, d.x, d.y, cam.angle, 0, 1, 1); glint([255, 220, 150], 0.6, 16); beam([255, 220, 150], 60, 0.4); } else glint([210, 214, 230], 0.45 + 0.2 * Math.sin(time * 2), 18);
   }
 
-  /** ox, oy は画面の上のずれ（絵のピクセル）。 */
   /** 印を付けた一打の種類。印の絵を選ぶためだけに、見た目の側で覚える。 */
   private marks = new WeakMap<Foe, { t: number; type: string }>();
-  private stamp(c: Cel | null, x: number, y: number, z = 0, a = 1, ox = 0, oy = 0): void {
+  /** ox, oy は絵のずれ（画素）、gain は発光する画素の明るさ。 */
+  private stamp(c: Cel | null, x: number, y: number, z = 0, a = 1, ox = 0, oy = 0, gain = 1): void {
     if (!c) return;
     const s = this.cam.toScreen(x, y, z);
-    put(this.post.scene, this.post.emission, c, s.x + ox * this.cam.zoom, s.y + oy * this.cam.zoom, this.cam.zoom, this.nrmK, a, this.fx.glow ? 0.2 + 0.8 * this.dk : 0);
+    put(this.post.scene, this.post.emission, c, s.x + ox * this.cam.zoom, s.y + oy * this.cam.zoom, this.cam.zoom, this.nrmK, a, this.fx.glow ? (0.2 + 0.8 * this.dk) * gain : 0);
   }
   private drawPatches(g: Game, px: number, time: number): void {
     const { cam } = this, ctx = this.post.scene;
@@ -1017,7 +1022,10 @@ export class Renderer {
       const life = Math.min(1, p.t * 5) * Math.min(1, (p.life - p.t) * 2);
       if (p.molt) this.stamp(castOff(p.molt.dir+cam.angle,p.t,!!p.hit.burn,!!p.hit.rot),p.x,p.y,0,Math.min(1,(p.life-p.t)*3));
       else if (p.furrow !== undefined) this.stamp(furrow(cam.angle + p.furrow, time + p.id, p.kind === 'fire'), p.x, p.y, 0, Math.min(1, life + 0.15));
-      else this.stamp(patchCel(p.kind, p.r, p.id, time, life, hazardous(p)), p.x, p.y);
+      else {
+        const glow = p.kind === 'fire' ? emberGlow(underfoot(g.hero, p.x, p.y)) : 1;
+        this.stamp(patchCel(p.kind, p.r, p.id, time, life, hazardous(p)), p.x, p.y, 0, 1, 0, 0, glow);
+      }
       if (p.kind === 'rot' && Math.random() < 0.06) this.fx.fume(p.x, p.y, 2, 1, [120, 136, 62], p.r * 0.8);
     }
     const { hooves, pool, still, hook } = g.relics.keeps;
@@ -1337,9 +1345,11 @@ export class Renderer {
           if (low && !g.zone.sees(p.x, p.y, x, y)) continue;
           const front = veil(x,y);
           const height = low ? 6 + 3 * k : p.r < 30 ? 9 + 4 * k : (16 + 7 * k) * (1.5 - d / p.r);
-          const tip = 5 * Math.round(life * (front ? Math.min(height,low ? 4 : 9) : height) / 5) + 2;
-          const alpha = front ? low ? 0.46 : 0.73 : low ? 0.87 : 1;
-          out.push({ key: cam.flatY(x, y), draw: () => this.stamp(fireCel(i, Math.floor(time * 11) + i * 2, tip), x, y, 0, alpha) });
+          const tip = 5 * Math.round(life * (front ? Math.min(height,low ? 3 : 6) : height) / 5) + 2;
+          // 背後の炎でも肩越しの敵の鎧や構えが白く飛ぶ。足元を離れた分だけ、火の芯を戻す。
+          const near = underfoot(h, x, y);
+          const alpha = (front ? low ? 0.4 : 0.72 : low ? 0.86 : 1) * (1 - near * 0.37);
+          out.push({ key: cam.flatY(x, y), draw: () => this.stamp(fireCel(i, Math.floor(time * 11) + i * 2, tip), x, y, 0, alpha, 0, 0, emberGlow(near)) });
         }
       } else if (p.kind === 'smoke') {
         if (p.hit.screen) {
@@ -1501,9 +1511,24 @@ export class Renderer {
       const p = z.mark('seat' + i);
       if (seen(p.x, p.y, 143)) out.push({ ...p, r: 148, z: 12, rgb: [1, 0.78, 0.36], k: 1, flicker: 0.65, fire: true });
     }
+    const flames = out.length;
     for (const p of g.patches) if (seen(p.x, p.y, 160)) { if (p.kind === 'fire') out.push({ x: p.x, y: p.y, r: p.r * 2 + 40, z: 6, rgb: [1, 0.5, 0.2], k: (p.furrow !== undefined ? 0.33 : hazardous(p) ? 0.74 : 0.38) * Math.min(1, (p.life - p.t) * 1.5), flicker: 1.3, fire: true, person: true }); else if (p.kind === 'holy') out.push({ x: p.x, y: p.y, r: p.r * 1.6 + 20, z: 4, rgb: [1, 0.88, 0.56], k: 0.6, flicker: 0.2, person: true }); }
     let n = 0;
     for (const f of g.foes) if (f.burnT > 0 && f.state !== 'dead' && n < 8 && seen(f.x, f.y, 90)) { n++; out.push({ x: f.x, y: f.y, r: 80, z: 12, rgb: [1, 0.52, 0.22], k: 0.54, flicker: 1.4, fire: true, person: true }); }
+    // 炎の絵と当たりは残し、足元に幾つも重なった時だけ照り返しを抑える。
+    const limit = 0.68;
+    let glare = 0;
+    for (let i = flames; i < out.length; i++) {
+      const l = out[i];
+      if (l.fire) glare += l.k * Math.max(0, 1 - Math.hypot(l.x - h.x, l.y - h.y) / l.r);
+    }
+    if (glare > limit) for (let i = flames; i < out.length; i++) {
+      const l = out[i];
+      if (l.fire) {
+        const near = Math.min(1, 2 * (1 - Math.hypot(l.x - h.x, l.y - h.y) / l.r));
+        if (near > 0) l.k *= 1 - near * (1 - limit / glare);
+      }
+    }
     n = 0;
     for (const s of g.shots) if ((s.hit.type === 'fire' || s.hit.type === 'holy') && n < 6) { n++; out.push({ x: s.x, y: s.y, r: 80, z: 12, rgb: s.hit.type === 'fire' ? [1, 0.56, 0.24] : [1, 0.88, 0.6], k: 0.7, flicker: 0.5, person: true }); }
     // 主人公は腰に小さな灯を下げている。照らすのは足元と、目の前の相手までで、夜の深さは残す。

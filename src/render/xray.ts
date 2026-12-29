@@ -201,8 +201,9 @@ export class Xray {
     const p = this.hero;
     if (p) {
       if (this.back.length) this.unbury(o, p, this.back, true, 0.78);
-      const k = Math.min(1, Math.max(0, (p.hidBy - 0.35) / 0.45));
-      if (k) this.unbury(o, p, this.front, false, (0.55 + 0.45 * night) * k);
+      // 大盾の裏へ完全に潜ってから透かすと、攻撃が始まった瞬間の足の位置を見失う。
+      const k = Math.min(1, Math.max(0, (p.hidBy - 0.25) / 0.38));
+      if (k) this.unbury(o, p, this.front, false, (0.8 + 0.2 * night) * k);
     }
     o.globalAlpha = 1;
   }
