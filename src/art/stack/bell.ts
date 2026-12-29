@@ -1,8 +1,8 @@
 // 呪われた鐘を積み重ねで作り込む。見本は前のドット絵（消した）。
 //   腐れて黒ずんだ木の櫓：外へ開いた四本の柱と梁、柱の間の貫き。梁から緑青に錆びた鐘が吊られる。
 //   鐘は丸い頭・まっすぐな胴・口で広がる形。錆の斑、胴の明るい帯、一本のひび、口の縁の欠け、緑がかった鈍い照り。
-//   口の下に鉄の舌。足元に散る骨。
-// 姿：歩き 4（動かない）・攻撃 3（吊り元を軸に左右へ揺れる。舌は遅れて揺れる）・構え・よろめき 2・
+//   口の下に鉄の舌。柱の下には、担いでいた者の骨。
+// 姿：歩き 8（対角の二本ずつ）・攻撃 8（舌と縁が当たる時に鳴る）・構え・よろめき 2・
 //   倒れ（崩れ落ちた櫓と、割れて横倒しの鐘）。
 import { Model, Part, hsh, add, type Mat, type Ramp, type V3 } from './kit';
 
@@ -23,36 +23,54 @@ MATS[BONE] = { r: rp(0xa59c82, 0.3, 0.38) };
 MATS[GLOW] = { r: [0xd8eec0, 0xd8eec0, 0xd8eec0, 0xd8eec0], flat: 0xb8d0a0, glow: true }; // 緑がかった鈍い照り
 
 export type BePose = 'rollcall' | 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
-export const BE_POSES: [BePose, number][] = [['walk', 4], ['attack', 3], ['rollcall', 9], ['guard', 1], ['stagger', 2], ['down', 1]];
+export const BE_POSES: [BePose, number][] = [['walk', 8], ['attack', 8], ['rollcall', 9], ['guard', 1], ['stagger', 2], ['down', 1]];
 
 const cache = new Map<string, Model>();
 export function bell(pose: BePose, f: number, r = 1): Model {
   const key = `${pose}:${f}:${r}`;
   let m = cache.get(key);
-  if (!m) { m = pose === 'down' ? fallen(r) : build(pose==='rollcall' ? [0,0.18,0.27,0.37,0.36,0.19,-0.13,-0.24,-0.09][f] : pose === 'attack' ? [-0.28, 0, 0.28][f] : 0, r); cache.set(key, m); }
+  if (!m) {
+    m = pose === 'down' ? fallen(r) : build(pose, f, r);
+    cache.set(key, m);
+  }
   return m;
 }
 
 /** 鐘の形：上から一段ごとの半幅（ドット絵と同じ）。 */
 const HW = [2, 3, 4, 4, 4, 4, 4, 4, 5, 5, 6, 7, 7];
-function build(ang: number, r: number): Model {
-  const m = new Model(r, MATS, 18, 36);
-  // 櫓：外へ開いた四本の柱（正面から見て下が広い・横から見て狭い）、梁、貫き。
+function build(pose: BePose, f: number, r: number): Model {
+  const walk = pose === 'walk', bent = pose === 'stagger', t = f * Math.PI / 4;
+  const ang = pose === 'rollcall' ? [0, 0.18, 0.27, 0.37, 0.36, 0.19, -0.13, -0.24, -0.09][f]
+    : pose === 'attack' ? [-0.04, -0.19, -0.32, -0.37, -0.12, 0.35, 0.21, -0.11][f]
+    : bent ? (f ? 0.08 : -0.23) : walk ? 0.117 * Math.sin(t + 0.28) : 0;
+  const fall = bent ? (f ? 6.6 : 3.6) : walk ? 0.88 * Math.sin(t * 2) : 0;
+  const lean = bent ? (f ? 2.3 : -1.5) : walk ? 0.7 * Math.sin(t) : -2 * ang;
+  const m = new Model(r, MATS, 20, 37);
+  // 櫓の下の手首は、貫きより下で折れ曲がる。対角に荷重を渡して空いた方の指を畳む。
   for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-    m.cap(Part.Body, [sx * 14.5, sy * 6.0, 0.6], [sx * 5.0, sy * 2.6, 31.0], 0.85, sy < 0 ? WOOD_D : WOOD, true);
+    const fore = walk ? sx * sy * 5.2 * Math.cos(t) : 0;
+    const lift = walk ? 3.5 * Math.max(0, -sx * sy * Math.sin(t)) : 0;
+    const ankle: V3 = [sx * (14 + (bent ? 1 : 0)), sy * 7 + fore, 1.45 + lift];
+    const joint: V3 = [sx * 11.6, sy * 4.9, 10 - fall * 0.45];
+    const part = sx > 0 ? Part.LegL : Part.LegR;
+    m.cap(Part.Body, joint, [sx * 5 + lean, sy * 2.6, 31 - fall], 1.04, sy < 0 ? WOOD_D : WOOD, true);
+    m.ell(part, joint, 1.64, 1.36, 1.75, IRON);
+    m.cap(part, joint, ankle, 1, BONE, true);
+    m.cap(part, add(joint, [sx, 0, -1]), add(ankle, [sx, 0, 0]), 0.67, RUST, true);
+    m.ell(part, ankle, 1.8, 1.76, 1.25, BONE);
+    for (const digit of [-1, 0, 1]) {
+      const tip = add(ankle, [digit * 1.67, 3 - Math.abs(digit) - lift * 0.54, -1.14]);
+      m.cap(part, ankle, tip, 0.61, BONE, true);
+    }
   }
-  m.box(Part.Body, -8.5, -3.4, 31, 8.5, 3.4, 32.6, (_x, y, z) => (z > 32.0 || Math.abs(y) > 2.8 ? WOOD : WOOD_D)); // 梁
-  for (const sy of [-1, 1]) m.cap(Part.Body, [-11.6, sy * 4.9, 10], [11.6, sy * 4.9, 10], 0.65, WOOD_D, true); // 貫き
-  for (const sx of [-1, 1]) m.cap(Part.Body, [sx * 11.6, -4.9, 10], [sx * 11.6, 4.9, 10], 0.6, WOOD_D, true);
-  // 足元に散る骨。
-  for (const [x, y, a] of [[-10, 3, 0.4], [-6, -4, 1.2], [7, 5, 2.0], [11, -2, 0.8], [3, 7, 2.6]] as [number, number, number][]) {
-    m.cap(Part.Extra, [x, y, 0.5], [x + Math.cos(a) * 1.6, y + Math.sin(a) * 1.6, 0.5], 0.45, BONE);
-  }
-  // 鐘：吊り元（0, 0, 30）を軸に、x の向きへ揺れる。
+  m.box(Part.Body, lean - 8.5, -3.4, 31 - fall, lean + 8.5, 3.4, 32.6 - fall, (_x, y, z) =>
+    z > 32 - fall || Math.abs(y) > 2.8 ? WOOD : WOOD_D);
+  for (const sy of [-1, 1]) m.cap(Part.Body, [-11.6, sy * 4.9, 10 - fall * 0.45], [11.6, sy * 4.9, 10 - fall * 0.45], 0.65, WOOD_D, true);
+  for (const sx of [-1, 1]) m.cap(Part.Body, [sx * 11.6, -4.9, 10 - fall * 0.45], [sx * 11.6, 4.9, 10 - fall * 0.45], 0.6, WOOD_D, true);
   const piv: V3 = [0, 0, 30];
-  const W = (p: V3): V3 => swing(p, piv, ang); // 鐘の中の点を世界へ
-  const Wi = (x: number, y: number, z: number): V3 => swing([x, y, z], piv, -ang);
-  m.fill(Part.ItemR, [-10, -9, 14], [10, 9, 31], (x, y, z) => {
+  const W = (p: V3): V3 => add(swing(p, piv, ang), [lean, 0, -fall]);
+  const Wi = (x: number, y: number, z: number): V3 => swing([x - lean, y, z + fall], piv, -ang);
+  m.fill(Part.ItemR, [-13, -9, 13 - fall], [13, 9, 31 - fall], (x, y, z) => {
     const [lx, ly, lz] = Wi(x, y, z);
     const i = 29.5 - lz;
     if (i < 0 || i > HW.length) return 0;
@@ -73,12 +91,12 @@ function build(ang: number, r: number): Model {
     m.feature([p[0], yy, p[2]], [0, 1, 0], SLIT);
   }
   m.feature(W([-2, 2.8, 26]), [0, 1, 0], GLOW);
-  m.box(Part.ItemR, -1, -0.8, 29.4, 1, 0.8, 31, IRON); // 吊り金具
-  // 舌：口の下にのぞき、鐘より遅れて揺れる。
-  const tx = Math.sin(-ang * 1.6) * 3;
-  m.cap(Part.ItemL, W([0, 0, 22]), [tx, 0, 16.2], 0.5, IRON);
-  m.ell(Part.ItemL, [tx, 0, 15.6], 0.9, 0.9, 0.9, IRON);
-  void add;
+  m.box(Part.ItemR, lean - 1, -0.8, 29.4 - fall, lean + 1, 0.8, 31 - fall, IRON);
+  // 舌は鐘が先に振れてから追いつく。縁を打つ瞬間に反対側へ残す。
+  const tx = lean + (pose === 'attack' ? [0, -0.3, -1.6, -3.9, -4.7, -0.7, 3.1, 2.1][f] : Math.sin(-ang * 1.6) * 3);
+  const tip: V3 = [tx, 0, 15.4 - fall + Math.abs(tx - lean) * 0.24];
+  m.cap(Part.ItemL, W([0, 0, 23]), tip, 0.68, IRON);
+  m.ell(Part.ItemL, tip, 1.42, 1.42, 1.56, BAND);
   return m;
 }
 

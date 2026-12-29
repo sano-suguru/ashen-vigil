@@ -165,10 +165,24 @@ export function foeShown(g: Game, f: Foe, cam: number, time: number): Shown {
     if (EMERGE_KINDS.has(kind)) { let i = 0; while (i < 5 && p > EMERGE_ENDS[i]) i++; return { sp: undeadFigure(kind, step, 'emerge', i, variantOf(g, f)), scale }; }
     return { sp: undeadFigure(kind, step, 'walk', 0, variantOf(g, f)), scale, sink: (1 - p) * 26 };
   }
-  if (pose === 'run') {
+  if (kind === 'banner' && pose === 'guard') {
+    fr = Math.min(6, Math.floor((f.poseT + 1e-6) * 5));
+  } else if (kind === 'bell' && pose === 'attack') {
+    const dt = f.poseT - f.poseHit;
+    fr = dt < 0 ? Math.min(4, Math.floor(f.poseT * 5 / f.poseHit)) : dt < 0.17 ? 5 : dt < 0.38 ? 6 : 7;
+  } else if (kind === 'bell' && pose === 'walk') {
+    if (f.moving) fr = Math.floor(f.walk * 8);
+    else pose = 'guard';
+  } else if (pose === 'run') {
     if (!undeadFrames(kind,'run')) pose = 'walk';
     fr = Math.floor(f.poseT * (kind==='werewolf'?25:kind==='beetle'?24:kind==='horse'?19:14));
-  } else if (pose === 'walk') fr = f.moving ? walk : f.kind === 'crow' || f.kind === 'wraith' ? Math.floor(time * 8 + f.id) : f.kind === 'bell' || f.kind === 'tree' ? Math.floor(time * 2 + f.id) : 0; else if (pose !== 'stagger' && pose !== 'guard' && pose !== 'down') { if (!undeadFrames(kind, pose)) pose = 'attack'; fr = strikeFrame(f, undeadFrames(kind, pose)); }
+  } else if (pose === 'walk') {
+    fr = f.moving ? walk : f.kind === 'crow' || f.kind === 'wraith' ? Math.floor(time * 8 + f.id)
+      : f.kind === 'tree' ? Math.floor(time * 2 + f.id) : 0;
+  } else if (pose !== 'stagger' && pose !== 'guard' && pose !== 'down') {
+    if (!undeadFrames(kind, pose)) pose = 'attack';
+    fr = strikeFrame(f, undeadFrames(kind, pose));
+  }
   return { sp: undeadFigure(kind, step, pose, fr, variantOf(g, f)), scale };
 }
 function enemyArt(f:{kind:string;hunt?:string}):UndeadKind {

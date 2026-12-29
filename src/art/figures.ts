@@ -8,7 +8,7 @@ import { warriors, bosses, heroKey, foeKey } from './actors';
 import { warrior, POSE_N, type Gear, type Pose } from './stack/warrior';
 import type { OriginId } from '../game/origins';
 import { bake, clearBakes, tipOf, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
-import { skeleton, bannerSkel, bones, SK_POSES, ARCHER_POSES, archer } from './stack/skeleton';
+import { skeleton, bannerSkel, bones, BANNER_POSES, SK_POSES, ARCHER_POSES, archer } from './stack/skeleton';
 import { deadKnight, type KnPose, type Off } from './stack/knight';
 import { resident } from './stack/resident';
 import { SURVIVORS, gesture } from './stack/survivors';
@@ -179,7 +179,7 @@ export const UNDEAD: Readonly<Record<UndeadKind, UndeadDef>> = {
     model:(p,f)=>deadKnight((p==='sweep'?'attack3':p) as never,f,1,true) },
   deadknight: { poses: [['knock', 6], ['walk', 4], ['attack', 3], ['thrust', 3], ['sweep', 3], ['guard', 1], ['stagger', 1], ['down', 1]], model: (p, f) => deadKnight((p === 'sweep' ? 'attack3' : p) as never, f) },
   bloated: { poses: BL_POSES, model: (p, f) => bloated(p as never, f) },
-  banner: { poses: SK_POSES, model: (p, f) => bannerSkel(p as never, f) },
+  banner: { poses: BANNER_POSES, model: (p, f) => bannerSkel(p as never, f) },
   hanged: { poses: HANGED_POSES, model: (p, f) => resident({ ...ZOMBIE, hanged: true }, p as never, f) },
   horse: { poses: HS_POSES, model: (p, f) => horse(p as never, f) },
   dog: { poses: DG_POSES, model: (p, f) => dog(p as never, f) },

@@ -111,7 +111,7 @@ test('手を振る死霊、旗、鎧の刃、坑夫のつるはしが、体力�
   const g=arena();
   for(const [kind,pose,frame] of [
     ['wraith','beckon',3],['banner','walk',2],['armor','attack',1],['miner','attack',1],['tree','walk',0],['dog','walk',2],['dog','attack',1],
-    ['hammerer','forge',3],['bell','walk',1],
+    ['hammerer','forge',3],['bell','walk',1],['bell','attack',4],['banner','guard',4],
   ] as const){
     const f=foe(g,kind==='miner'?'armor':kind==='hammerer'?'deadknight':kind,91,2,{rank:2});
     if(kind==='miner') f.hunt='twentieth';
