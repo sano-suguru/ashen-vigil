@@ -61,8 +61,8 @@ test('巨木の根に一度掛かっても、次の列は抜けられる', () =>
 
 test('形態が一度に二つ進んでも、間の変化は掛かり、死に際の形が次に出る', () => {
   const g = new Game({ seed: 3 }); g.enter('fort'); const i = g.zone.packs.findIndex((p) => p.boss); g.foes = []; const f = g.spawnPack(i).find((q) => q.boss)!, v = f.speed; g.hero.x = f.x + 120; g.hero.y = f.y;
-  f.state = 'chase'; f.hp = f.max * 0.2; let first = ''; const w = f.cds;
-  for (let k = 0; k < 600 && !first; k++) { g.hero.hp = g.stats.hp; g.update(act({}, g)); first = FOES.warden.moves.map((m) => m.id).find((id) => w[id] !== undefined) ?? ''; }
+  f.state = 'chase'; f.hp = f.max * 0.2; let first = '';
+  for (let k = 0; k < 600 && !first; k++) { g.hero.hp = g.stats.hp; g.update(act({}, g)); first = FOES.warden.moves.map((m) => m.id).find((id) => f.delays.get(id) !== undefined) ?? ''; }
   expect(f.phase).toBe(2); expect(f.speed / v).toBeCloseTo(1.55); expect(first).toBe('last');
 });
 test('敵が鈍っても、予兆が消えるのと当たるのは同時', () => {
