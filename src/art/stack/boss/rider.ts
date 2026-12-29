@@ -15,6 +15,26 @@ mats[CLOAK] = { r: R(0x6d3a26, 0x4e2a1d, 0x331c15, 0x1f120f) }; mats[CLOAK2] = {
 /** 前足・後足の先（右・左）、体の傾き（前が上がると正）、首と竿。 */
 interface Ride { pitch: number; sink: number; fr: V3; fl: V3; hr: V3; hl: V3; neck: number; head: number; turn: number; lean: number; hand: V3; dir: V3; left: V3; blow: number }
 const feet = { fr: [-3.2, 9.6, 0], fl: [3.2, 10.6, 0], hr: [-3.4, -10.4, 0], hl: [3.4, -9.2, 0] } as const;
+// 竿立ち。手綱を絞って腰を落とし、前脚を交互に掻く。体を戻すより一拍遅れて竿が下がる。
+const rear: Partial<Ride>[] = [
+  { pitch: 0.04, sink: 2.1, neck: 0.19, head: -0.18, lean: -0.11, left: [3.4, 4, 30], hand: [-7.8, 1, 31], dir: [-0.42, 0.27, 0.88] },
+  { pitch: 0.28, sink: 1.5, fr: [-3.2, 12, 6], fl: [3.2, 15.6, 8.6], hr: [-4, -7.6, 0], hl: [4, -10, 0],
+    neck: 0.08, head: 0.12, turn: 0.71, lean: 0.26, hand: [-8.6, 1.7, 35], dir: [-0.41, -0.04, 0.91], left: [4, 3.8, 34] },
+  { pitch: 0.54, sink: 0.3, fr: [-3.2, 12.2, 18.5], fl: [3.2, 14.9, 13.1], hr: [-4, -7.6, 0], hl: [4, -10, 0],
+    neck: 0.09, head: 0.33, turn: 0.85, lean: 0.43, hand: [-8.6, 1.1, 39], dir: [-0.36, -0.23, 0.92], left: [3.4, 3.2, 36.8] },
+  { pitch: 0.72, fr: [-3.2, 13.9, 21], fl: [3.2, 12.6, 25], hr: [-4, -7.6, 0], hl: [4, -10, 0],
+    neck: 0.1, head: 0.5, turn: 0.9, lean: 0.5, hand: [-8.6, -1, 42], dir: [-0.3, -0.4, 0.95], left: [3.4, 1.2, 38] },
+  { pitch: 0.65, fr: [-3.6, 12.3, 22.5], fl: [3.4, 15.6, 17.7], hr: [-4, -7.6, 0], hl: [4, -10, 0],
+    neck: 0.18, head: 0.16, turn: 0.64, lean: 0.55, hand: [-9.5, -0.3, 39], dir: [-0.52, 0.08, 0.85], left: [3.5, 3.7, 36.3], blow: 1.6 },
+  { pitch: 0.31, sink: 0.8, fr: [-3.6, 15.9, 8.3], fl: [3.4, 15, 5.3], hr: [-4, -7.6, 0], hl: [4, -10, 0],
+    neck: 0.34, head: -0.03, turn: 0.51, lean: 0.54, hand: [-9.1, 4, 34], dir: [-0.42, 0.68, 0.54], left: [3.9, 6, 32], blow: 2.3 },
+  { pitch: -0.09, sink: 1.4, fr: [-3.4, 12.6, 0], fl: [3.4, 13.6, 0], neck: 0.46, head: -0.16, turn: 0.3, lean: 0.46,
+    hand: [-8, 7, 28.3], dir: [-0.21, 0.97, -0.17], left: [3.6, 7, 26], blow: 3 },
+  { pitch: -0.18, sink: 2.9, fr: [-3.4, 12.6, 0], fl: [3.4, 13.6, 0], neck: 0.51, head: -0.4, turn: 0.2, lean: 0.69,
+    hand: [-6, 8, 25], dir: [-0.19, 0.84, -0.47], left: [3.7, 8.9, 24.6], blow: 2.1 },
+  { pitch: -0.05, sink: 0.7, fr: [-3.4, 12.6, 0], fl: [3.4, 13.6, 0], neck: 0.24, head: -0.24, turn: 0.47, lean: 0.25,
+    hand: [-8, 6, 30.6], dir: [-0.4, 0.86, 0.34], left: [3.4, 7, 29.4], blow: 1.25 },
+];
 function pose(p: string, f: number): Ride {
   const g: Ride = { pitch: 0, sink: 0, fr: [...feet.fr], fl: [...feet.fl], hr: [...feet.hr], hl: [...feet.hl], neck: 0, head: 0, turn: 0.5, lean: 0.05, hand: [-8, 2, 32], dir: [-0.24, 0.36, 0.9], left: [3.4, 6.4, 31], blow: 1 };
   const set = (q: Partial<Ride>): Ride => Object.assign(g, q);
@@ -23,8 +43,7 @@ function pose(p: string, f: number): Ride {
     case 'run': { gait(8.6, 5.4, [0, 0.12, 0.5, 0.62]); const s = Math.sin((f / 4) * 6.2832); return set({ pitch: s * 0.13, sink: -Math.abs(s) * 1.4, neck: 0.42, head: -0.3, turn: 0.18, lean: 0.55, hand: [-7.4, 6, 29], dir: [-0.1, 0.99, -0.06], left: [2.6, 9.6, 30], blow: 3 }); }
     // 竿を後ろへ引き、火の籠で大きく薙ぐ。
     case 'attack': return set([{ turn: 0.6, lean: -0.1, hand: [-9, -1, 33], dir: [-0.8, -0.44, 0.4] }, { turn: 0.8, lean: -0.2, hand: [-8.4, -4.6, 34], dir: [-0.5, -0.8, 0.34], sink: 1 }, { turn: 0.2, lean: 0.4, hand: [-4, 9, 28], dir: [0.12, 0.96, -0.24], blow: 3 }, { turn: -0.2, lean: 0.3, hand: [5, 7.4, 28], dir: [0.9, 0.34, -0.28], blow: 2 }][f] as Partial<Ride>);
-    // 竿立ち。前足で宙を掻く。
-    case 'rear': return f < 2 ? set({ pitch: [0.36, 0.72][f], sink: [1, 0][f], fr: [-3.2, 12 + f * 2, 12 + f * 9], fl: [3.2, 14 + f * 2.6, 15 + f * 10], hr: [-4, -7.6, 0], hl: [4, -10, 0], neck: 0.1, head: 0.3 + f * 0.2, turn: 0.9, lean: 0.5, hand: [-8.6, 2 - f * 3, 37 + f * 5], dir: [-0.3, -0.1 - f * 0.3, 0.95] }) : set({ pitch: -0.12, sink: 1.4, fr: [-3.4, 12.6, 0], fl: [3.4, 13.6, 0], neck: 0.4, head: -0.2, turn: 0.3, lean: 0.46, hand: [-6, 8, 28], dir: [-0.05, 0.96, -0.28], blow: 3 });
+    case 'rear': return set(rear[f]);
     // 高く立って、両の前足を踏み下ろす。
     case 'stomp': return f < 2 ? set({ pitch: [0.5, 0.92][f], fr: [-2.6, 9 + f * 2, 17 + f * 9], fl: [2.6, 9.6 + f * 2, 18 + f * 9], hr: [-4.6, -7, 0], hl: [4.6, -7.6, 0], neck: -0.1, head: 0.7, turn: 0.3, lean: 0.74, hand: [-9, 3, 38 + f * 5], dir: [-0.95, 0.1, 0.3] }) : set({ pitch: -0.3, sink: 2.6 + (f - 2) * 0.6, fr: [-4.6, 10.6, 0], fl: [4.6, 10.6, 0], neck: 0.5, head: -0.5, turn: 0, lean: 0.2, hand: [-10, 3, 29], dir: [-0.9, 0.3, 0.32], blow: 3 });
     case 'guard': return set({ turn: 0.9, hand: [-7, 4, 31], dir: [0.5, 0.5, 0.72] });
@@ -60,7 +79,7 @@ function man(m: Model, g: Ride, seat: V3, bit: V3 | null, lying = false): void {
 const hide = (y: number, x: number, z: number): number => { const b = y + (hsh(x * 0.4, 0, z * 0.4, 8) - 0.5) * 6; if (b < -4) return hsh(x, y, z, 9) < 0.07 ? EMBER : hsh(x * 0.5, y * 0.5, z * 0.5, 2) < 0.3 ? CHAR2 : CHAR; if (b < -2.4) return CHAR2; return hsh(x * 0.55, y * 0.55, z * 0.55, 4) < 0.3 ? DAPPLE : COAT; };
 
 export const RIDER: BossArt = {
-  r: 1.95, half: 36, height: 72, mats, n: { walk: 4, attack: 4, rear: 4, stomp: 4, run: 4, guard: 1, stagger: 2, down: 3 },
+  r: 1.95, half: 36, height: 72, mats, n: { walk: 4, attack: 4, rear: rear.length, stomp: 4, run: 4, guard: 1, stagger: 2, down: 3 },
   make(m, p, f) {
     const lying = p === 'down' && f === 2, g = pose(lying ? 'guard' : p, f);
     if (lying) { // 馬は横倒しに。騎手は手綱でつながれたまま、その脇に落ちている。

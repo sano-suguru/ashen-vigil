@@ -84,6 +84,11 @@ export const FLAIL_TIME = 8 / 24;
 export function strikeFrame(f: Foe, n: number): number {
   if (n <= 1) return 0;
   const dt = f.poseT - f.poseHit;
+  if (f.kind === 'rider' && f.pose === 'rear') {
+    const phase = f.poseT / f.poseHit;
+    if (dt < 0) return phase < 0.16 ? 0 : phase < 0.33 ? 1 : phase < 0.5 ? 2 : phase < 0.72 ? 3 : phase < 0.87 ? 4 : 5;
+    return dt < 0.085 ? 6 : dt < 0.23 ? 7 : 8;
+  }
   if (f.kind === 'beetle' && f.pose === 'attack') {
     if (dt < 0) return dt < -0.28 ? 0 : dt < -0.14 ? 1 : 2;
     return dt < 0.074 ? 3 : dt < 0.166 ? 4 : dt < 0.28 ? 5 : 6;

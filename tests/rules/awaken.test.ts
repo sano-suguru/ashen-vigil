@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { BOSS_ART } from '../../src/art/stack/boss';
+import { strikeFrame } from '../../src/render/look';
 import { QUIET } from '../../src/game/awaken';
 import { stagger } from '../../src/game/combat';
 import { BOSSES } from '../../src/game/deep-bosses';
@@ -66,4 +67,25 @@ test('大群では部屋の物を呼ばない。大傷で目覚めた時は死�
   expect(f.script).toBeNull();
   f.state = 'sleep'; f.horde = false; f.hp = f.max * 0.2;
   wakePack(g, f); expect(f.script).toBeNull();
+});
+
+test('橋を焼いた騎手の合図は馬が前脚を打ち下ろした瞬間、蹄の間で一度だけ鳴る', () => {
+  const { g, f } = meet('rider');
+  wakePack(g, f);
+  const frames = new Set<number>(), stamps: number[] = [];
+  const n = BOSS_ART.rider.n.rear!;
+  for (let i = 0; i < 92 && f.state === 'act'; i++) {
+    updateFoes(g, 1 / 60);
+    if (f.pose !== 'rear') continue;
+    const frame = strikeFrame(f, n);
+    for (const e of g.takeFx()) if (e.k === 'stir' && e.text === 'hoof') {
+      stamps.push(frame);
+      expect(frames.has(frame)).toBe(false);
+      expect(e.x - f.x).toBeCloseTo(26 * Math.cos(f.heading));
+      expect(e.y - f.y).toBeCloseTo(26 * Math.sin(f.heading));
+    }
+    frames.add(frame);
+  }
+  expect([...frames]).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  expect(stamps).toEqual([6]);
 });

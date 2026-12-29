@@ -69,10 +69,11 @@ function* greeting(g: Game, f: Foe): Script {
       break;
     case 'rider': {
       const barrel = field(F.KEGS)[0];
-      pose(f, 'rear', 1.22, 0.69);
+      pose(f, 'rear', 1.09, 0.68);
       cue('snarl', f, 40);
       yield 0.68;
-      cue('hoof', f, 1);
+      // 踏み下ろした前脚の間。馬の腹から土を上げない。
+      cue('hoof', { x: f.x + 26 * Math.cos(f.heading), y: f.y + 26 * Math.sin(f.heading) }, 1);
       yield 0.13;
       reply(barrel, 'powder', 19);
       yield 0.28;
