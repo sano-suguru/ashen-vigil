@@ -342,13 +342,14 @@ export function useSkill(g: Game, slot: number, it: Intent, quiet = false): bool
   // 気力が切れた後も、押し続けるだけで体力まで使い切らない。押し直した一手は強くなる。
   if (quiet && (s.id === 'shroud' || payment(g, slot) === 'pawn')) return false;
   const P = beginCast(g, s, g.params[slot]!);
-  const gift = virtueSkill(g, s, P.cost);
+  const before = h.hp, gift = virtueSkill(g, s, P.cost);
   h.spirit = Math.max(0, h.spirit - gift.spirit);
   if (P.hp) { const d = g.stats.hp * P.hp; h.hp = Math.max(1, h.hp - d); g.fx({ k: 'bloodpay', x: h.x, y: h.y, n: d }); }
   h.cds[q.id] = P.cd;
   const k = gift.k;
   const p = g.aimPoint(it.ax, it.ay, 340);
   const c: Cast = { g, id: q.id, P, x: h.x, y: h.y, dir: h.aim, ax: p.x, ay: p.y, k, first: true };
+  if (s.id === 'corpseburst' || s.id === 'raise') c.paid = { spirit: gift.spirit, hp: before - h.hp };
   const wind = s.wind * (s.id === 'keg' ? 1 : P.wind), end = Math.max(wind + 0.12, s.end);
   h.combo = 0;
   h.act = act({ kind: 'skill', dur: end, hitAt: wind, freeAt: wind + (end - wind) * (s.tags.includes('move') ? 0.45 : 0.4), dir: h.aim, pose: s.pose, skill: q.id, slot, ...(s.walk !== undefined ? { walk: s.walk } : {}), ...(s.armor || (s.fam && HEAVY.has(s.fam)) ? { armor: true } : {}), fire: () => release(g, s, c, gift.twice) });
@@ -372,6 +373,8 @@ function all(g: Game, s: Skill, c: Cast, twice: boolean): void {
   const P = c.P;
   relicCast(c);
   s.cast(c);
+  // 待ち伏せの二発目だけが、後からできた骸に無償で当たるのを防ぐ。
+  if (c.paid?.returned) return;
   const copy: Cast = { ...c, first: false, repeat: true };
   // エコーの直後に二度目が重なると、別の装備で放ったことが判らない。
   if (twice) g.after(P.echo ? 0.24 * P.echo + 0.24 : 0.26, () => { if (g.hero.dead <= 0) s.cast({ ...copy }); });

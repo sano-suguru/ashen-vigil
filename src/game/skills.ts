@@ -37,7 +37,10 @@ export interface Params {
   home: number;
   f: Set<string>;
 }
-export interface Cast { g: Game; id: string; P: Params; x: number; y: number; dir: number; ax: number; ay: number; k: number; first: boolean; repeat?: boolean }
+export interface Cast { g: Game; id: string; P: Params; x: number; y: number; dir: number; ax: number; ay: number; k: number; first: boolean; repeat?: boolean;
+  /** 骸が見つからない時に限り、この一手の支払いを取り消す。 */
+  paid?: { spirit: number; hp: number; returned?: boolean };
+}
 
 export interface Skill {
   id: string;
@@ -421,7 +424,7 @@ const LIST: Skill[] = [
         count++;
       }
       if (!count) {
-        if (c.first) g.refund(c.id);
+        g.refund(c);
         g.fx({ k: 'fizzle', x: c.ax, y: c.ay });
       }
     } }),

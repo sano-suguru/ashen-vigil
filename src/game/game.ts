@@ -31,7 +31,7 @@ import { computeStats, emptyStats, newHero, powerOf, updateHero } from './hero';
 import { makeFoe, updateFoes, wakePack } from './foe-ai';
 import { FOES, OMENS } from './foes';
 import { Flow } from './flow';
-import { SKILLS, type Params, type Tag } from './skills';
+import { SKILLS, type Cast, type Params, type Tag } from './skills';
 import { familyOf, makeItem, materialsOf, rareFind, slotFor, SLOTS } from './gear';
 import { xpNeed, LEVEL_CAP, HARDNESS, DEPTH, depthFactor, foeDmg } from './scale';
 import { DAY_LEN, DUSK, HORDE_AT, MIDNIGHT, RECALL_TIME, reached, darkness } from './clock';
@@ -887,7 +887,15 @@ export class Game {
       virtueFlask(this);
     } };
   }
-  refund(id: string): void { const i = this.skillBar.findIndex((s) => s?.id === id), P = this.params[i], h = this.hero; if (!P) return; h.spirit = Math.min(this.stats.spirit, h.spirit + P.cost); if (P.hp) h.hp = Math.min(this.stats.hp, h.hp + this.stats.hp * P.hp); h.cds[id] = 0.3; }
+  /** 気力の肩代わりや着替えがある。今の装備での費用を引き直さない。 */
+  refund(c: Cast): void {
+    const { paid } = c, h = this.hero;
+    if (!c.first || !paid || paid.returned) return;
+    paid.returned = true;
+    h.spirit = Math.min(this.stats.spirit, h.spirit + paid.spirit);
+    h.hp = Math.min(this.stats.hp, h.hp + paid.hp);
+    h.cds[c.id] = 0.3;
+  }
   /** 灯がまわりを巡っているか。 */
   lit(): boolean { return this.orbs.some((o) => !o.satellite && o.fuel.some((n) => n > 0)); }
   /** 巡る灯を、狙った所へ投げつける。残り火の多い灯ほど強く当たる。 */

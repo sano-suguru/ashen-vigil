@@ -1,8 +1,9 @@
 import { expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
-import { skillReady } from '../../src/game/hero';
+import { setSkill } from '../../src/game/learn';
+import { skillReady, useSkill } from '../../src/game/hero';
 import { SOLID } from '../../src/world/zone';
-import { foe, run, wear, poolAt } from '../helpers/game';
+import { act, arena, foe, learn, run, wear, poolAt } from '../helpers/game';
 import { heirloom } from '../helpers/heirloom';
 
 function body(g: Game, dx: number, dy = 0, kind = 'zombie') {
@@ -188,4 +189,49 @@ test('壁裏の骸をローブが取らず、死角の敵に腐りが及ばな�
   expect(f.hp).toBe(f.max);
   expect(g.toggles.shroud).toBeUndefined();
   expect(g.hero.hp).toBe(g.stats.hp);
+});
+
+test.each(['spirit', 'pawned', 'tally'])('骸がない時は、骸爆ぜに実際に使った分だけ、同じ種類で返す　%s', mode => {
+  const g = arena(), h = g.hero;
+  if (mode === 'pawned') wear(g, 'mail', 'body', { virtues: ['pawned'] });
+  if (mode === 'tally') g.buff('tally', 12);
+  learn(g, 'corpseburst');
+  const hp = h.hp = g.stats.hp, spirit = h.spirit = mode === 'spirit' ? 18 : 2;
+  expect(useSkill(g, 0, act({}, g))).toBe(true);
+  if (mode === 'pawned') expect(h.hp).toBeLessThan(hp);
+  if (mode === 'tally') expect(h.spirit).toBe(spirit);
+  else expect(h.spirit).toBeLessThan(spirit);
+  // 発動直前にほかの傷を受けても、それまで癒やさない。
+  h.hp -= 6;
+  h.act!.fire!();
+  expect(h.hp).toBeCloseTo(hp - 6);
+  expect(h.spirit).toBeCloseTo(spirit);
+  expect(h.cds.corpseburst).toBeCloseTo(0.3);
+});
+
+test('骸起こしの詠唱中に装備と技を外しても、初めに払った体力だけが戻る', () => {
+  const g = arena(), h = g.hero;
+  learn(g, 'raise');
+  const hp = h.hp = g.stats.hp;
+  useSkill(g, 0, act({}, g));
+  expect(h.hp).toBeCloseTo(hp * 0.93);
+  setSkill(g, 0, null);
+  wear(g, 'mail', 'body', { affixes: [['hp', 180]] });
+  expect(g.stats.hp).toBeGreaterThan(hp);
+  h.hp -= 5;
+  h.act!.fire!();
+  expect(h.hp).toBeCloseTo(hp - 5);
+});
+
+test('空振りして気力が戻った骸爆ぜを、少し遅れて倒れた相手にもう一度放たない', () => {
+  const g = arena(), h = g.hero;
+  wear(g, 'boots', 'feet', { virtues: ['sentry'] });
+  learn(g, 'corpseburst');
+  run(g, 80);
+  run(g, 11, cast);
+  expect(h.cds['v.sentry']).toBeGreaterThan(0);
+  expect(g.takeFx().some(e => e.k === 'fizzle')).toBe(true);
+  const b = body(g, 80);
+  run(g, 32);
+  expect(b.used).toBe(false);
 });

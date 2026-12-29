@@ -101,7 +101,7 @@ export class Revenants {
       if (keyed) p = b;
     }
     if (!list.length) {
-      if (c.first) g.refund(c.id);
+      g.refund(c);
       g.fx({ k: 'fizzle', x: c.ax, y: c.ay });
       return;
     }
