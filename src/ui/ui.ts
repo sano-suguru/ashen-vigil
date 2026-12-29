@@ -52,6 +52,7 @@ import { btn, cls, el, img, text, width } from './dom';
 import { baseIcon, itemArt, itemArtSmall, miscIcon, skillIcon } from './icons';
 import { portrait } from './portrait';
 import { drainLevel, hasDrain } from '../game/draining';
+import { Afflictions } from './afflictions';
 import { Vessel } from './vessel';
 import { affinity, faced } from '../game/matchup';
 import { costRow, itemCard, itemIcon, itemLabel, skillFacts, skillNote, skillText, weakness } from './describe';
@@ -91,7 +92,7 @@ function talentBonus(t: Talent, n: number): HTMLElement {
   const rows = el('div', 'talent-bonus small', el('span', '', 'この能力'), el('span', '', '1点分'), el('span', '', '合計'));
   const add = (label: string, amount: number, suffix = '%') => {
     rows.append(el('span', '', label), el('span', '', `+${amount}${suffix}`),
-      el('span', n ? 'gold' : '', n ? `+${n * amount}${suffix}` : '—'));
+      el('span', n ? 'gold' : '', n ? `+${n * amount}${suffix}` : `0${suffix}`));
   };
   if (t.flags?.armorpct) add('防御力', t.flags.armorpct);
   for (const [key,v] of t.stats) {
@@ -143,6 +144,7 @@ export class Ui {
   private top = el('div', 'top'); private clock = el('div', 'clock'); private hour = el('span', ''); private alarm = el('span', ''); private goalE = el('div', 'goal'); private mats = el('div', 'mats');
   private side = el('div', 'side'); private placeE = el('div', 'place-name');
   private bars = el('div', 'dock'); private blood = new Vessel('blood'); private lamp = new Vessel('lamp'); private hpT = el('div', 'num hp'); private spT = el('div', 'num sp'); private xp = el('div', 'fill xp');
+  private ailments = new Afflictions();
   private slots: { e: HTMLElement; im: HTMLImageElement; cd: HTMLElement; key: HTMLElement; n: HTMLElement; id: string }[] = [];
   private flask = el('div', 'slot flask', img(miscIcon('flask'))); private flaskN = el('div', 'n'); private lv = el('div', 'lv'); private sky = el('div', 'sky', el('i'));
   private coals = el('div', 'fill');
@@ -161,7 +163,7 @@ export class Ui {
     const skills = el('div', 'slots');
     for (let i = 0; i < 6; i++) { const im = img(''), cd = el('div', 'cd'), key = el('div', 'key'), n = el('div', 'n'), e = el('div', 'slot', im, cd, key, n); this.slots.push({ e, im, cd, key, n, id: '' }); skills.append(e); }
     this.flask.append(this.flaskN, el('div', 'key')); skills.append(this.flask);
-    this.bars.append(this.blood.canvas, this.lamp.canvas, this.hpT, this.spT, skills, this.lv, el('div', 'xpbar', this.xp));
+    this.bars.append(this.blood.canvas, this.lamp.canvas, this.hpT, this.spT, skills, this.ailments.body, this.ailments.feet, this.lv, el('div', 'xpbar', this.xp));
     this.notch.style.left = `${LAMP_MARK * 100}%`;
     this.inward.width = this.inward.height = 15;
     this.big.append(this.bigName, el('div', 'crest', el('div', 'bar', this.bigLate, this.bigFill, this.notch)), this.bigNote, this.fire);
@@ -230,6 +232,7 @@ export class Ui {
       const r = skillReady(g, i); cls(s.e, 'no', r === 'spirit' || r === 'hp' || r === 'weapon');
       cls(s.e, 'blood', !r && !!payment(g, i));
     });
+    this.ailments.draw(g);
     text(this.flaskN, String(h.flasks)); text(this.flask.lastElementChild as HTMLElement, keyName(k.flask)); cls(this.flask, 'no', h.flasks <= 0);
     cls(this.flask, 'share', h.flasks>0 && canShare(g));
     // 主と大群の棒。

@@ -118,6 +118,26 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .lv { position: absolute; left: 0; right: 0; top: calc(var(--s) * 8px); text-align: center; color: var(--gold); font: calc(var(--s) * 10px)/calc(var(--s) * 10px) 'K12x10', monospace; } .lv.more { animation: pulse 0.9s infinite alternate; } @keyframes pulse { to { color: #fffbe0; text-shadow: 0 0 calc(var(--s) * 4px) #ffd060; } }
 .xpbar { position: absolute; left: calc(var(--s) * 66px); width: calc(var(--s) * 226px); top: calc(var(--s) * 59px); height: calc(var(--s) * 2px); }
 .fill { position: absolute; left: 0; top: 0; bottom: 0; } .fill.xp { background: repeating-linear-gradient(90deg, #e0b050 0 calc(var(--s) * 3px), #b08434 calc(var(--s) * 3px) calc(var(--s) * 4px)); }
+/* 血の玉の脇は体の傷、灯の脇は足。中央の段階と技の鍵は隠さない。 */
+.disease {
+  position: absolute; top: calc(var(--s) * 4px); width: calc(var(--s) * 113px);
+  display: flex; align-items: center; gap: calc(var(--s) * 3px);
+  white-space: nowrap; font: var(--fs-small)/calc(var(--s) * 12px) 'K12x10', monospace;
+}
+.disease.wounds { left: calc(var(--s) * 46px); justify-content: end; }
+.disease.snares { right: calc(var(--s) * 46px); }
+.disease > span {
+  display: flex; align-items: center; position: relative;
+  padding-bottom: var(--u); gap: var(--u); background: #100c0bda;
+}
+.disease .burn { color: #ff9b63; }
+.disease .rot { color: #c7db72; }
+.disease .root { color: #f2c789; }
+.disease .slow { color: #c1c3ee; }
+.disease img { image-rendering: pixelated; width: calc(var(--s) * 13px); height: calc(var(--s) * 13px); }
+.disease i { position: absolute; left: 0; bottom: 0; height: var(--u); background: currentColor; }
+.disease small { color: #ffebc4; font: inherit; text-shadow: var(--u) var(--u) #110a08; }
+.disease small:empty { display: none; }
 /* 主と大群：鉄の髑髏に挟まれた樋 */
 .bossbar { position: absolute; left: 50%; top: calc(var(--s) * 6px); transform: translateX(-50%); width: min(44%, calc(var(--s) * 320px)); text-align: center; }
 .crest { position: relative; padding: calc(var(--s) * 7px) calc(var(--s) * 22px); } .crest::before, .crest::after { content: ''; position: absolute; top: 0; width: calc(var(--s) * 26px); height: calc(var(--s) * 26px); background: var(--boss-l) 0 0 / 100% 100%; image-rendering: pixelated; } .crest::before { left: 0; } .crest::after { right: 0; background-image: var(--boss-r); }

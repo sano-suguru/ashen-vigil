@@ -565,6 +565,16 @@ export class Renderer {
         } });
       }
       this.pushFigure(out, h, () => ({ sp: heroShown(g, cam.angle, v.time), scale: 1 }), h.x, h.y, z0, XRAY_HERO, h.hurtT > 0 ? Math.min(1, h.hurtT / 0.2) : 0, blink ? 0.72 : 1, true, h.wet);
+      const s = h.statuses;
+      if (h.dead <= 0 && (s.rot > 0 || s.burn > 0 || s.root > 0)) {
+        // 盾と刃先が見えるよう、火は腰の脇、腐敗は反対の肩に寄せる。
+        const { x,y } = h;
+        out.push({ key: cam.flatY(x,y) + 0.42, draw: () => {
+          if (s.rot > 0) this.stamp(carrion(v.time), x,y,z0+21, Math.min(1,s.rot*8), -6);
+          if (s.burn > 0) this.flame(x+6*Math.cos(cam.angle),y-6*Math.sin(cam.angle),z0+11,v.time*1.45,Math.min(0.48, s.burn*4));
+          if (s.root > 0) this.stamp(ankleIron(h.r), x,y, z0, Math.min(1,s.root*8));
+        } });
+      }
     }
     return out;
   }

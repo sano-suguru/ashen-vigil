@@ -191,7 +191,7 @@ export function updateHero(g: Game, it: Intent, dt: number): void {
   if (h.buffer && (h.buffer.t -= dt) <= 0) h.buffer = null;
 }
 
-const canDodge = (h: Hero, slip: boolean): boolean => h.dodges > 0 && h.dodgeCd <= 0 && (slip || h.statuses.root <= 0) && h.act?.kind !== 'stagger' && h.act?.kind !== 'rise' && h.z <= 0;
+export const canDodge = (h: Hero, slip: boolean): boolean => h.dodges > 0 && h.dodgeCd <= 0 && (slip || h.statuses.root <= 0) && h.act?.kind !== 'stagger' && h.act?.kind !== 'rise' && h.z <= 0;
 /** いまの動作を、次の攻撃や技で断ってよいか。 */
 function cancels(a: Act, by: 'attack' | 'skill'): boolean {
   if (a.kind === 'stagger' || a.kind === 'rise') return false;
