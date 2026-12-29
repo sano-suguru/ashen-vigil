@@ -2,7 +2,7 @@
 //   根に死者を抱え込んだ、黒く枯れた大木。幹は根元が太く上へ細りながら捩じれ、樹皮には捩じれた筋。
 //   裂け目の中に頭蓋（鈍く光る目）と肋、腐れた手が外へ伸びる。樹皮に骨が埋もれる。根は地を這って広がり、
 //   根元には亡骸が半ば呑まれる（布と灰緑の肌、片腕）。枝は捩じれて天へ爪のように広がり、布切れが垂れる。
-// 姿：歩き 4（枝先が揺れる。ゲームでは待つ間は止めて 1 フレーム目だけを使う）・攻撃 3（根を突き出す時、幹が震える）・構え・よろめき 2・倒れ（折れた切り株と横たわる幹）。
+// 風に揺れる枝、枝の薙ぎ払い、根を繰り出す幹の震えはそれぞれ4コマ。倒れると折れた切り株と幹が残る。
 // 根の画像：予兆（盛り上がって割れる土、跳ねる土の 2 フレーム）と、突き出た根（四本、先は鋭く骨のように白い）。
 import { Model, Part, hsh, add, lerp3, type Mat, type Ramp, type V3 } from './kit';
 
@@ -23,8 +23,8 @@ MATS[ROOT] = { r: rp(0x6a5644, 0.26, 0.4) }; // 土から出たばかりの根�
 MATS[DIRT] = { r: rp(0x4a3c2c, 0.2, 0.36) };
 MATS[DIRT_D] = { r: rp(0x2e251b, 0.16, 0.32) };
 
-export type TrPose = 'walk' | 'attack' | 'roots' | 'guard' | 'stagger' | 'down';
-export const TR_POSES: [TrPose, number][] = [['walk', 4], ['attack', 4], ['roots', 4], ['guard', 1], ['stagger', 2], ['down', 1]];
+export type TrPose = 'walk' | 'attack' | 'roots' | 'down';
+export const TR_POSES: [TrPose, number][] = [['walk', 4], ['attack', 4], ['roots', 4], ['down', 1]];
 
 const cache = new Map<string, Model>();
 export function tree(pose: TrPose, f: number, r = 1): Model {

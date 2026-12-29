@@ -2,7 +2,12 @@
 // どちらも王と巨木の技に対応する物が、先に見える。倒されると地面の物へ戻る。
 import { hsh, type Model, type V3 } from './kit';
 import type { BossArt } from './boss/body';
-import { animal, B, E, H, L, R, links, taper, mottled, Dye as C } from './wildkit';
+import { WILD_MATS, B, E, H, L, R, links, taper, mottled, Dye as C } from './wildkit';
+
+// 地に根を張るものはよろめかない。walk は足を運ばず風や拍動で揺れる姿。
+function rooted(r: number, half: number, height: number, make: BossArt['make']): BossArt {
+  return { r, half, height, mats: WILD_MATS, make, n: { walk: 4, attack: 4, call: 4, down: 3 } };
+}
 
 const birch = mottled(C.Marrow, C.Sap, 0.27);
 const bark = mottled(C.Oak, C.Mange, 0.48);
@@ -20,7 +25,7 @@ function skull(m: Model, x: number, y: number, z: number, bright: boolean) {
 
 /** 旗竿を芯に巻き付く三本の肋骨。弓、合図の角笛、前衛の楯を掲げる。 */
 function standard(band: number) {
-  return animal(1.12,24,58,['attack','call'],(m,p,f) => {
+  return rooted(1.12,24,58,(m,p,f) => {
     const fell = p === 'down', fall = fell ? [0.29,0.63,1][f] : 0;
     const lift = p === 'call' ? [0.26,1,0.62,0.12][f] : p === 'attack' ? [0.3,1,-0.55,0][f] : 0;
     const wave = Math.sin(f*Math.PI/2);
@@ -85,12 +90,12 @@ function standard(band: number) {
       links(m,L,a,end,1);
       skull(m,...end,lift>0.2);
     }
-  },3);
+  });
 }
 
 /** 肋骨のような根が心臓を囲む。生垣を刺す棘、縄を垂らした二股、折れかかった高枝。 */
 function heart(bud: number) {
-  return animal(1.04,26,52,['attack','call'],(m,p,f) => {
+  return rooted(1.04,26,52,(m,p,f) => {
     const fell = p === 'down', fall = fell ? [0.32,0.72,1][f] : 0;
     const wind = p === 'call' ? [0.42,1,0.33,0][f] : p === 'attack' ? [0.25,0.75,1,0.1][f] : 0;
     const beat = p === 'walk' ? [0,0.22,0.05,0][f] : wind;
@@ -150,7 +155,7 @@ function heart(bud: number) {
         taper(m,L,b,[d*8,-7,b[2]+8],2,0.31,C.Mange);
       }
     }
-  },3);
+  });
 }
 
 const ROOT = ['rootheart','rootheart-noose','rootheart-bough'];
