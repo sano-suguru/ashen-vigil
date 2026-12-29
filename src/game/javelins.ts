@@ -15,13 +15,19 @@ export function quiver(g: Game, P: Params): { n: number; max: number } {
 }
 
 export const RECALL = 2.4;
-export const TIED_OUT = 0.72, TIED_IN = 0.6;
+export const TIED_IN = 0.6, FERRY = 0.9, FERRY_WAIT = 0.65;
 
-export function nextThrow(g: Game, P: Params, first: boolean) {
+export function nextThrow(g: Game, P: Params, first: boolean, aim?: Point) {
   const { n, max } = quiver(g, P), tied = P.f.has('tether');
+  // 銅貨の印がある時は、六本揃っていてもその一本を抜きに行く。
+  if (first && P.f.has('warp') && g.stuck.length) {
+    const target = aim ?? g.aimPoint(g.lastIntent.ax, g.lastIntent.ay, 340);
+    const passage = passageTo(g, target.x, target.y);
+    if (passage) return { count: 1, tied, back: false, passage };
+  }
   const back = first && n >= max;
   const count = back ? max : !tied ? 1 : first ? Math.min(3, max - n) : 3;
-  return { count, tied, back };
+  return { count, tied, back, passage: undefined };
 }
 
 /** 通常攻撃の「ジャベリン」でも同じ槍として扱う。寿命だけが短い。 */
@@ -34,7 +40,7 @@ export function plant(g: Game, s: Shot): void {
   g.fx({ k: 'haft', x: s.x, y: s.y, a: dir });
 }
 
-export function crossing(g: Game, ax: number, ay: number): Point | undefined {
+function passageTo(g: Game, ax: number, ay: number) {
   const h = g.hero;
   let closest = 50, aim: Point | undefined;
   for (const p of g.stuck) {
@@ -42,23 +48,24 @@ export function crossing(g: Game, ax: number, ay: number): Point | undefined {
     if (d > closest || hypot(p.x - h.x, p.y - h.y) > 365 || !g.zone.sees(h.x, h.y, p.x, p.y)) continue;
     aim = p; closest = d;
   }
-  return aim;
+  if (!aim) return;
+  const p = g.zone.near(aim.x, aim.y, 5, 24);
+  if (g.zone.passes(p.x, p.y, 4) && g.zone.sees(h.x, h.y, p.x, p.y)) return { spear: aim, p };
 }
 
-function crossToSpear(c: Cast, hit: Hit): boolean {
-  if (!c.P.f.has('warp') || !c.first) return false;
-  const { g } = c, h = g.hero, spear = crossing(g, c.ax, c.ay);
-  if (!spear) return false;
-  const p = g.zone.near(spear.x, spear.y, 5, 24);
-  if (!g.zone.passes(p.x, p.y, 4) || !g.zone.sees(h.x, h.y, p.x, p.y)) return false;
+export function crossing(g: Game, ax: number, ay: number): Point | undefined {
+  return passageTo(g, ax, ay)?.spear;
+}
+
+function crossToSpear(c: Cast, hit: Hit, { spear, p }: { spear: Point; p: Point }): void {
+  const { g } = c, h = g.hero;
   g.stuck = g.stuck.filter(s => s !== spear);
   const d = hypot(h.x - p.x, h.y - p.y), a = Math.atan2(p.y - h.y, p.x - h.x);
   g.fx({ k: 'ferry', x: h.x, y: h.y, a, r: d, text: 'farecoin' });
-  strike(g, line(h.x, h.y, a, d, 12 * c.P.area), { ...hit, dmg: hit.dmg * 0.9, poise: 32 });
+  strike(g, line(h.x, h.y, a, d, 12 * c.P.area), { ...hit, dmg: hit.dmg * FERRY, poise: 32 });
   g.placeHero(p); h.ghost = Math.max(h.ghost, 0.18);
-  h.cds.hurl = Math.max(h.cds.hurl, 0.65);
+  h.cds.hurl = Math.max(h.cds.hurl, FERRY_WAIT);
   g.fx({ k: 'pullout', art: 'recall', x: h.x, y: h.y });
-  return true;
 }
 
 const motion = (p: Point, q: Point, speed: number, r: number, hit: Hit) => {
@@ -100,15 +107,19 @@ function recall(c: Cast, hit: Hit): void {
 
 export function hurl(c: Cast, out: Hit, returning: Hit): void {
   const { g, P } = c;
-  if (crossToSpear(c, returning)) return;
-  const { tied, count, back } = nextThrow(g, P, c.first);
+  const { count, back, passage } = nextThrow(g, P, c.first, { x: c.ax, y: c.ay });
+  if (passage) { crossToSpear(c, returning, passage); return; }
   if (back) { recall(c, returning); return; }
   // 残り一、二本でも投げられる。追加詠唱は影だけで、槍そのものは増やさない。
+  // 近くで三本とも当て続けるより、行きで列を広く刺し、束ねる一点を選んで仕留める。
+  let seen: Set<number> | undefined;
   for (let i = 0; i < count; i++) {
     const a = c.dir + (i - (count - 1) / 2) * 0.235, x = Math.cos(a), y = Math.sin(a);
-    g.shoot({ team: 'hero', x: c.x + x * 10, y: c.y + y * 10, z: 13, vx: 620 * x, vy: 620 * y, r: 7 * P.area,
-      hit: tied ? { ...out, dmg: out.dmg * TIED_OUT } : out, life: 0.55, pierce: P.pierce, chain: 0, ret: false,
+    const shot = g.shoot({ team: 'hero', x: c.x + x * 10, y: c.y + y * 10, z: 13, vx: 620 * x, vy: 620 * y, r: 7 * P.area,
+      hit: out, life: 0.55, pierce: P.pierce, chain: 0, ret: false,
       look: 'spear', home: P.home, ...(c.first ? { plant: 12, onEnd: plant } : {}) });
+    if (seen) shot.seen = seen;
+    else seen = shot.seen;
   }
 }
 

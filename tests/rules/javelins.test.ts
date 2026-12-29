@@ -2,6 +2,7 @@ import { test, expect } from 'vitest';
 import { foe, learn, run, wear, poolAt } from '../helpers/game';
 import { heirloom } from '../helpers/heirloom';
 import { quiver, crossing } from '../../src/game/javelins';
+import { forecast } from '../../src/game/skill-forecast';
 import { hitFoe } from '../../src/game/combat';
 import { SOLID } from '../../src/world/zone';
 
@@ -26,6 +27,42 @@ test('飛行中に最後の槍を呼び戻し、戻る間に横へ歩く。空�
   expect(g.stuck).toHaveLength(0);
   expect(g.shots).toHaveLength(0);
   expect(target.hp).toBeLessThan(target.max);
+});
+
+test('槍呼びの一投で手前の一体に三本は当たらない。奥で分かれた三列をそれぞれ刺す', () => {
+  const g = heirloom('spear', 'tether');
+  const row = [foe(g, 'zombie', 34, 0, dummy), ...[-48, 0, 48].map(y => foe(g, 'zombie', 200, y, dummy))];
+  const hits = row.map(() => 0);
+  g.probe = (f, h) => { if (h?.skill === 'hurl') hits[row.indexOf(f)]++; };
+  run(g, 49, launch);
+  expect(hits).toEqual([1, 1, 1, 1]);
+  expect(g.stuck).toHaveLength(3);
+  run(g, 49, launch);
+  expect(hits).toEqual([2, 2, 2, 2]);
+});
+
+test('銅貨を狙うと六本あっても渡る一打を表示し、外すと束ねる六本を表示する', () => {
+  const g = heirloom('spear', 'tether', 'farecoin');
+  run(g, 51, launch);
+  // 一投目と同じ所を狙うと六本揃う前に渡ってしまう。
+  run(g, 51, i => ({ ...launch(i), ay: 1765 }));
+  expect(g.stuck).toHaveLength(6);
+  const q = g.stuck[1];
+  g.lastIntent.ax = 1870;
+  expect(forecast(g, 'hurl').count).toBe(6);
+  g.lastIntent.ax = q.x; g.lastIntent.ay = q.y;
+  const next = forecast(g, 'hurl');
+  expect(next.count).toBe(1);
+  expect(next.throwNext?.passage?.spear).toBe(q);
+  const f = foe(g, 'zombie', 154, 0, dummy);
+  const hits: number[] = [];
+  g.probe = (target, h) => { if (target === f && h?.skill === 'hurl') hits.push(h.dmg); };
+  run(g, 21, i => ({ ax: q.x, ay: q.y, skills: +!i }));
+  expect(hits).toHaveLength(1);
+  expect(hits[0]).toBeCloseTo(next.near);
+  expect(g.stuck).toHaveLength(5);
+  expect(g.hero.x).toBeCloseTo(next.throwNext!.passage!.p.x);
+  expect(g.hero.y).toBeCloseTo(next.throwNext!.passage!.p.y);
 });
 
 test('六本は照準で二度まで突き、束ねた一撃だけが主人公へ向かう', () => {

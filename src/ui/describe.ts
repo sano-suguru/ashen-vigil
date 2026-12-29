@@ -1,4 +1,5 @@
 // 装備・技の説明を組み立てる。
+import { FERRY_WAIT } from '../game/javelins';
 import type { Game } from '../game/game';
 import type { Item, Mat, Mats, StatKey, Wound } from '../game/types';
 import { FAMILY_NAMES, MAT_NAMES, WOUND_NAMES } from '../game/types';
@@ -141,8 +142,9 @@ export function skillText(f: Forecast): string {
       if (P.f.has('moths')) return P.ring ? '前後左右に蛾の輪を作る。内側へ飛んでから敵を追う。' : '狙った所を蛾が囲む。内側へ飛んでから敵を追う。';
       return P.ring ? `前後左右に灯を${count}つずつ放つ。近い敵を追う。` : `小さな灯を${count}つ放つ。灯は近い敵を自分で追う。`;
     case 'hurl':
-      if (throwNext?.back) return throwNext.tied ? '次は槍を狙った所へ集める。束になった槍が手元に戻る。' : '次は投げた槍を一斉に呼び戻す。帰りも敵を貫く。';
-      if (throwNext?.tied) return `地に12秒残る槍を${count}本投げる。六本まで投げ、次の一手で束ねて戻す。`;
+      if (throwNext?.passage) return '銅貨の印まで渡り、道中の敵を貫く。抜くのは印の一本だけ。';
+      if (throwNext?.back) return throwNext.tied ? '狙った所に集めて敵を二度まで突く。束ねた槍は盾を貫き、手元へ戻る。' : '次は投げた槍を一斉に呼び戻す。帰りも敵を貫く。';
+      if (throwNext?.tied) return `槍を${count}本投げる。一体に一撃。地に12秒残り、六本で束ねて戻せる。`;
       break;
     case 'orbit':
       if (P.f.has('stay')) return '狙った所に燭台を据える。次の合図で運び、三度目で灯を放つ。';
@@ -186,6 +188,7 @@ export function skillNote(f: Forecast): string {
   if (f.P.trap) out.push('狙った所に仕掛け、敵が踏むと発動する。');
   if (f.P.ring && f.s.id !== 'volley' && f.s.id !== 'sending') out.push('囲まれているので前後左右に放つ。');
   if (f.s.id === 'longshot') out.push('遠くに届くほど威力が上がる。');
+  if (f.throwNext?.passage) out.push('銅貨の印を外せば、いつもの投げ槍に戻る。');
   if (f.throwNext?.back && f.throwNext.tied) out.push('集まった本数が多いほど、戻る槍束の威力が増す。');
   return out.join('');
 }
@@ -214,7 +217,8 @@ export function skillFacts(g: Game, f: Forecast, detail = false, foe = against(o
     const cost = Number(n.toFixed(1));
     out.push(`体力 ${cost || '0.1%未満'}${cost ? '%' : ''}`);
   }
-  if (P.cd > 0.05) out.push(`クールダウン ${fmt(P.cd)}秒`);
+  if (f.throwNext?.passage) out.push(`渡った後 ${FERRY_WAIT}秒`);
+  else if (P.cd > 0.05) out.push(`クールダウン ${fmt(P.cd)}秒`);
   const e = el('span', 'facts', el('span', '', out[0]), matchup(foe, P.type), ...out.slice(1).map(t => el('span', '', t)));
   if (detail) {
     if (f.cooldown > 0) e.append(el('span', 'down', `あと${fmt(f.cooldown)}秒`));

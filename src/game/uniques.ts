@@ -38,7 +38,7 @@ const LIST: Unique[] = [
   U({ id: 'hoarse', name: '援軍なき角笛', kind: 'amulet', base: 'charm', skill: 'warcry', text: '「雄叫び」で歩兵の影が左右から駆け、正面で交差する。二人で挟んだ敵は3秒間、盾が効かない。壁は越えられない。', lore: '返事が来たのは、砦が落ちた翌朝だった。', stats: [['hp', 30], ['poise', 20]], tweak: P => { f(P, 'horn'); P.cd *= 0.75; }, from: 5 }),
   // ───── 槍
   U({ id: 'hedge', name: '千茨のパイク', kind: 'weapon', base: 'spear', skill: 'flurry', text: '「乱れ突き」の間に照準を振ると、最初と最後の穂先を結ぶ茨の柵が立つ。動かさなければ正面に短く張る。触れた敵は出血する。', lore: '列の最後の一人が、列のまま立っていた。', stats: [['pierce', 25], ['speed', 5]], tweak: P => f(P, 'hedge'), from: 6 }),
-  U({ id: 'tether', name: '槍呼びの手甲', kind: 'hands', base: 'gauntlets', skill: 'hurl', text: '「投げ槍」を三本ずつ放つ。六本投げたら、次は狙った一点に集め、束にして手元へ引き戻す。束は盾を貫く。', lore: '投げた者より、槍の方が帰りたがった。', stats: [['pierce', 18], ['shot', 15]], tweak: P => f(P, 'tether'), from: 5 }),
+  U({ id: 'tether', name: '槍呼びの手甲', kind: 'hands', base: 'gauntlets', skill: 'hurl', text: '「投げ槍」を三本ずつ扇状に放つ。重なっても一体に一撃。六本を狙った一点に集めると、束になって盾を貫き、手元へ戻る。', lore: '投げた者より、槍の方が帰りたがった。', stats: [['pierce', 18], ['shot', 15]], tweak: P => f(P, 'tether'), from: 5 }),
   U({ id: 'longnail', name: '棺貫き', kind: 'weapon', base: 'spear', skill: 'pierce', text: '「貫き」で遠くの敵まで縫い止める。釘が抜けるとき、その穴の周りも打つ。', lore: '蓋を閉じるには、長すぎた。', stats: [['pierce', 30]], tweak: P => { P.area *= 1.7; P.root += 1.3; }, flags: { staple: 1 }, exclude: ['spit'], from: 24 }),
   U({ id: 'heel', name: '鳥影の靴', kind: 'feet', base: 'boots', skill: 'vault', text: '「跳び退き突き」で左右に羽根を放つ。着地時に狙った所で交差し、同じ敵に両方が当たると、すぐに跳び直せる。', lore: '地に着いた跡がない。', stats: [['move', 6], ['crit', 6]], tweak: P => { P.cd = 1.65; f(P, 'wings'); }, from: 18 }),
   // ───── 鈍器

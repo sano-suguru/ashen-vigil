@@ -5,7 +5,7 @@ import { paramsOf } from './hero';
 import { castParams } from './accessories';
 import { skillGift } from './virtues';
 import { SKILLS, bellDamage, longshotScale, shower, type Params } from './skills';
-import { nextThrow, RECALL, TIED_IN, TIED_OUT } from './javelins';
+import { nextThrow, RECALL, TIED_IN, FERRY } from './javelins';
 import { ARROW_RADIUS, STAKE_RADIUS, STAKE_VOLLEY } from './ballistics';
 
 /** 技をもう一度押すと、すでに出ている物に働きかける。 */
@@ -45,8 +45,8 @@ export function forecast(g: Game, id: string) {
   let mult = s.mult;
   if (P.f.has('stake')) mult *= STAKE_VOLLEY;
   if (id === 'hammers') mult = bellDamage(P);
-  if (throwNext?.back) mult = RECALL;
-  if (throwNext?.tied) mult *= throwNext.back ? TIED_IN : TIED_OUT;
+  if (throwNext?.passage) mult = RECALL * FERRY;
+  else if (throwNext?.back) mult = RECALL * (throwNext.tied ? TIED_IN : 1);
   const width = ['volley', 'longshot', 'sending', 'hurl', 'bones', 'lance'].includes(id)
     ? P.area * (P.f.has('stake') ? STAKE_RADIUS / ARROW_RADIUS : 1) : undefined;
   const power = P.power * mult * P.dmg * gift.k;
