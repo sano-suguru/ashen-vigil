@@ -210,7 +210,7 @@ export function foeShown(g: Game, f: Foe, cam: number, time: number): Shown {
     if (!undeadFrames(kind, pose)) pose = 'attack';
     fr = strikeFrame(f, undeadFrames(kind, pose));
   }
-  return { sp: undeadFigure(kind, step, pose, fr, variantOf(g, f)), scale };
+  return { sp: undeadFigure(kind, step, pose, fr, variantOf(g, f), f.state !== 'act' && !f.spine), scale };
 }
 function enemyArt(f:{kind:string;hunt?:string}):UndeadKind {
   if(f.hunt==='hammerer')return 'hammerer';

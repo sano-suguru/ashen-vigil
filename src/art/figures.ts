@@ -3,7 +3,7 @@ import { figures } from '../render/atlas';
 // ドット絵と同じ形の Sprite（画像と足元の位置）にして返す。1 単位＝1 ピクセルなので、ドット絵と同じ拡大率で描ける。
 //
 // 角度：ワールドの向き（atan2(dy, dx)）とカメラの回りから、画面の上での向きを 16 方向に丸める。番号 0 がこちら（画面の下）を向く。
-// 焼くのは重いので、1 フレームの目安（beginFrame）を越えたら同じ姿の別のコマや近い角度で代用する。
+// 焼くのは重いので、1 フレームの目安（beginFrame）を越えたら、歩く雑兵と住人の仕草だけは近い絵で代用する。
 import { warriors, bosses, heroKey, foeKey } from './actors';
 import { warrior, POSE_N, type Gear, type Pose } from './stack/warrior';
 import type { OriginId } from '../game/origins';
@@ -71,18 +71,21 @@ export function beginFrame(maxNew = 6): void {
 
 /**
  * スプライトを返す。base は姿まで決めた名前、step は角度の番号。なければ make でレイヤーを作って 1 枚にまとめる。
- * 焼く数の上限を越えたフレームでは、同じ姿の近い角度のスプライト（あれば）で代わりに描く。
+ * 盾の向きや振りかぶった刃はそのまま当たりの予告。混雑しても、向きを省けると明示した時だけ代用する。
  */
-function figure(base: string, step: number, make: (a: number) => Layer[], fallback?: () => Sprite | undefined): Sprite {
+function figure(base: string, step: number, make: (a: number) => Layer[], fallback?: 'adjacent' | (() => Sprite | undefined)): Sprite {
   const key = `${base}|${step}`;
   const hit = sprites.get(key);
   if (usable(hit)) { sprites.delete(key); sprites.set(key, hit); return hit; }
-  if (budget <= 0) {
-    const other = fallback?.();
-    if (other) return other;
-    for (let d = 1; d <= FIG_STEPS / 2; d++) for (const s of [step - d, step + d]) {
-      const near = sprites.get(`${base}|${(s + FIG_STEPS) % FIG_STEPS}`);
-      if (usable(near)) return near;
+  if (budget <= 0 && fallback) {
+    if (fallback === 'adjacent') {
+      for (const s of [step - 1, step + 1]) {
+        const near = sprites.get(`${base}|${(s + FIG_STEPS) % FIG_STEPS}`);
+        if (usable(near)) return near;
+      }
+    } else {
+      const still = fallback();
+      if (still) return still;
     }
   }
   budget--;
@@ -199,10 +202,10 @@ export const UNDEAD: Readonly<Record<UndeadKind, UndeadDef>> = {
 /** その姿を持つ種類なら、コマ数（なければ 0）。 */
 export const undeadFrames = (kind: UndeadKind, pose: string): number => UNDEAD[kind].poses.find((p) => p[0] === pose)?.[1] ?? 0;
 /** アンデッド一体（変わり種は屍者だけ）。 */
-export function undeadFigure(kind: UndeadKind, step: number, pose: string, frame: number, variant?: UndeadVariant): Sprite {
+export function undeadFigure(kind: UndeadKind, step: number, pose: string, frame: number, variant?: UndeadVariant, walking = false): Sprite {
   const d = UNDEAD[kind], v = kind === 'zombie' ? variant : undefined, f = wrap(frame, frames(d.poses, pose));
   const name = `ud:${kind}:${v ?? ''}:${pose}:${f}`;
-  return figure(name, step, (a) => layers(name, d.model(pose, f, v), a));
+  return figure(name, step, (a) => layers(name, d.model(pose, f, v), a), walking && pose === 'walk' ? 'adjacent' : undefined);
 }
 
 // ---- 土の下から這い出す ----

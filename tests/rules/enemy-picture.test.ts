@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
-import { clearFigures, undeadFigure, viewStep, worldStep } from '../../src/art/figures';
+import { beginFrame, bossFigure, clearFigures, undeadFigure, viewStep, worldStep } from '../../src/art/figures';
 import { BOSSES } from '../../src/game/deep-bosses';
 import { FOES } from '../../src/game/foes';
-import { foeShown } from '../../src/render/look';
+import { foeShown, heroShown } from '../../src/render/look';
 import { arena, foe, run } from '../helpers/game';
 
 // 実際に姿勢を選んで絵を作る。ポーズの有無だけを調べると、屍騎士の防御を
@@ -68,4 +68,37 @@ test('旗を掲げる七コマと鐘の八コマ。号令と打音を待って�
     expect(shapes.size).toBe(n);
   }
   clearFigures();
+});
+
+test('大群を描く目安を超えた直後の振り向きでも、盾や敵の構えを別の向きで代用しない', () => {
+  const g = arena({ origin: 'knight' });
+  g.hero.buffs.block = 0.35;
+  const draw = (step: number) => {
+    g.hero.aim = g.hero.heading = Math.PI * step / 8;
+    return [
+      heroShown(g, 0, 0),
+      undeadFigure('archer', step, 'attack', 1),
+      undeadFigure('deadknight', step, 'guard', 0),
+      bossFigure('firstkeeper', step, 'walk', 0),
+    ];
+  };
+  clearFigures();
+  try {
+    beginFrame(Infinity);
+    draw(0);
+    const walk = (step: number) => undeadFigure('skeleton', step, 'walk', 1, undefined, true);
+    const ahead = walk(0);
+    beginFrame(0);
+    expect(walk(15) === ahead).toBe(true);
+    expect(walk(8) === ahead).toBe(false);
+    for (const step of [8, 1, 12]) {
+      beginFrame(0);
+      const busy = draw(step);
+      beginFrame(Infinity);
+      expect(draw(step).map((s, i) => s === busy[i])).toEqual([true, true, true, true]);
+    }
+  } finally {
+    clearFigures();
+    beginFrame(Infinity);
+  }
 });
