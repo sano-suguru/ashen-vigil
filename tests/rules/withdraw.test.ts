@@ -98,3 +98,61 @@ test('焼け残った子供部屋の廊下。ドロテを縁に押し戻す時�
   expect(g.boss).toBe(f);
   expect(Math.hypot(f.x - f.homeX, f.y - f.homeY)).toBeLessThan(445);
 });
+
+test('焼けた館の裏の長い壁。いったん部屋から遠ざかっても、袋小路を抜けるまで足を止めない', () => {
+  const g = new Game({ seed: 42, origin: 'cleanser' }); g.level = 22; g.enter('manor');
+  const z = g.zone, h = g.hero, f = g.foes.find(q => q.boss === 'manor')!;
+  g.foes = [f]; g.boss = f; f.state = 'chase'; f.tgt = h; f.think = 2;
+  // 大広間から鎖と四度の突進で廊下の隣へ飛び出した位置。主と主人公は別々の腕にいる。
+  f.x = 1000; f.y = 2112; h.x = 944; h.y = 2416; f.hp = 16519;
+  f.out = Math.hypot(f.x - f.homeX, f.y - f.homeY);
+  expect(z.fits(f.x, f.y, 7)).toBe(true);
+  expect(z.passes(h.x, h.y, 5)).toBe(true);
+  expect(z.sees(f.x, f.y, h.x, h.y)).toBe(false);
+  let close = false, walked = 0;
+  for (let i = 0; i < 240 && !f.script; i++) {
+    const x = f.x, y = f.y;
+    run(g, 1);
+    const d = Math.hypot(f.x - x, f.y - y);
+    expect(d).toBeLessThan(3);
+    expect(z.fits(f.x, f.y, 7)).toBe(true);
+    if (f.moving && d > 0.1) walked++;
+    if (Math.hypot(f.x - h.x, f.y - h.y) < 90 && !z.sees(f.x, f.y, h.x, h.y)) {
+      close = true;
+      expect(f.away).toBeGreaterThan(1);
+    }
+  }
+  expect(close).toBe(true);
+  expect(walked).toBeGreaterThan(120);
+  expect(z.sees(f.x, f.y, h.x, h.y)).toBe(true);
+  expect(f.away).toBe(0);
+  expect(f.state).toBe('act');
+  expect(f.hp).toBe(16519);
+});
+
+test('主が迂回中に扉を閉じたら、古い道を捨てて反対の端を回り直す', () => {
+  const g = arena(), z = g.zone, h = g.hero;
+  const f = foe(g, 'manor', 0, 0, { rank: 3 });
+  f.boss = 'manor'; g.boss = f; f.hp *= 0.9;
+  f.x += 278; f.out = 278; h.x += 541;
+  const block = (y0: number, y1: number) => {
+    for (let x = 136; x < 168; x += 8) for (let y = y0; y < y1; y += 8)
+      z.nav[z.cellOf(f.homeX + x, f.homeY + y)] = SOLID;
+    z.navStamp++;
+  };
+  block(-180, 136);
+  run(g, 32);
+  expect(f.y).toBeGreaterThan(f.homeY);
+  block(136, 480);
+  let top = f.y;
+  for (let i = 0; i < 520; i++) {
+    const x = f.x, y = f.y;
+    run(g, 1);
+    top = Math.min(top, f.y);
+    expect(z.fits(f.x, f.y, 7)).toBe(true);
+    expect(Math.hypot(f.x - x, f.y - y)).toBeLessThan(3);
+  }
+  expect(top).toBeLessThan(f.homeY - 180);
+  expect(Math.hypot(f.x - f.homeX, f.y - f.homeY)).toBeLessThan(31);
+  expect(g.boss).toBe(f);
+});

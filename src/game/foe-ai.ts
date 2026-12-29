@@ -1,3 +1,4 @@
+import { towardRoom } from './return-path';
 import { aroundCorner } from './ground-route';
 import { footing, standApart } from './formation';
 import type { Rng } from '../core/rng';
@@ -267,10 +268,15 @@ function returnToRoom(g: Game, f: Foe, dt: number, def: FoeDef, dx: number, dy: 
   f.heading = Math.atan2(dy, dx); f.moving = b > 30 && f.root <= 0; f.pose = f.moving ? 'walk' : 'idle';
   if (f.moving) {
     const v = f.speed * 1.5 * (f.slow > 0 ? 0.7 : 1) * dt, ox = f.x, oy = f.y;
-    const dir = Math.atan2(by, bx), r = Math.min(f.r, 7);
-    f.moveDir = def.walls === 'through' || def.walls === 'over' ? dir
-      : aroundCorner(zone, f, dir, f.homeX, f.homeY, (x, y) => zone.fits(x, y, r));
-    go(g, f, Math.cos(f.moveDir) * v, Math.sin(f.moveDir) * v);
+    const r = Math.min(f.r, 7);
+    const p = def.walls === 'through' || def.walls === 'over' ? { x: f.homeX, y: f.homeY } : towardRoom(zone, f, r);
+    if (!p) { f.moving = false; f.pose = 'idle'; return; }
+    f.heading = f.moveDir = Math.atan2(p.y - f.y, p.x - f.x);
+    const length = Math.min(v, hypot(p.x - f.x, p.y - f.y));
+    go(g, f, Math.cos(f.moveDir) * length, Math.sin(f.moveDir) * length);
+    // 追跡範囲の外の曲がり角では、部屋に戻る一歩だけが外へ膨らむ。
+    // 縁に押し戻すと同じ角へ戻り続ける。次の追撃や吹き飛ばしは許さない。
+    if (f.homeward?.route?.length) f.out = hypot(f.x - f.homeX, f.y - f.homeY);
     const moved = hypot(f.x - ox, f.y - oy);
     f.walk += moved / 26;
     if (moved < 0.01) { f.pose = 'idle'; f.moving = false; }
@@ -356,10 +362,12 @@ export function updateFoes(g: Game, dt: number): void {
     }
     if (f.accident && t === h) f.accident = false;
     // 主人公が間の外へ出たら、主は追わずに真ん中へ引き返す。縁で待たせると、外から安全に撃ち続けられ、そのまま5秒で癒えてしまう。
-    if (f.boss && f.rank === 3 && !def.rooted && gap > DUEL_GAP && hypot(h.x - f.homeX, h.y - f.homeY) > TETHER + 40) {
+    if (f.boss && f.rank === 3 && !def.rooted && hypot(h.x - f.homeX, h.y - f.homeY) > TETHER + 40 &&
+      (gap > DUEL_GAP || !zone.sees(f.x, f.y, t.x, t.y))) {
       returnToRoom(g, f, dt, def, dx, dy);
       continue;
     }
+    if (f.homeward) f.homeward = undefined;
     // 鍛冶場などの中心までの見通しは、その建物自身で塞がる。外壁に触れた者はそこで殴れる。
     const against = !!f.horde && d < t.r + f.r + 16 && g.structs.includes(t as Structure);
     const flying = def.walls==='through';
@@ -439,7 +447,8 @@ function tether(g: Game, f: Foe, dt: number): void {
   // 飛び込んだ主とまだ打ち合える間は、部屋の外でも退いた扱いにしない。
   // 逆に、遠くを狙う技は途中も数える。さらに走っても画面に出した猶予は縮めない。
   if (h.dead <= 0) {
-    const apart = far > 560 && hypot(h.x - f.x, h.y - f.y) - h.r > DUEL_GAP;
+    // 廊下が壁一枚を挟んで折り返す所では、足元の距離だけでは打ち合えない。
+    const apart = far > 560 && (hypot(h.x - f.x, h.y - f.y) - h.r > DUEL_GAP || !g.zone.sees(f.x, f.y, h.x, h.y));
     f.away = apart ? f.away + dt : 0;
     if (f.away >= RETURN_TIME) { g.bossReset(f); return; }
   }

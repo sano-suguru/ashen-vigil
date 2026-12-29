@@ -1159,7 +1159,7 @@ export class Game {
     f.bleed = f.bleedT = f.rot = f.rotT = f.burn = f.burnT = 0;
     f.bleedKit = f.rotKit = f.burnKit = undefined;
     f.oil = f.root = f.slow = f.mark = f.guard = f.away = f.out = f.vx = f.vy = 0;
-    f.detour = undefined; f.checkTurn = false;
+    f.detour = f.homeward = undefined; f.checkTurn = false;
     f.state = 'sleep'; f.think = 1; f.pose = 'idle'; f.moving = false;
     f.poise = f.poiseMax; f.speed = FOES[f.kind].speed;
     this.endBoss(f, false);
