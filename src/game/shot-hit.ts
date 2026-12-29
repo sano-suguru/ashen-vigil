@@ -6,7 +6,7 @@ import type { Foe, Shot } from './types';
 import { FOES } from './foes';
 import { sideHit, type Vertebra } from './eel';
 import { GIANTS, joint, jointFaces, openJoint } from './giants';
-import { hitFoe } from './combat';
+import { hitFoe, otherSide } from './combat';
 import { countDefense } from './kindling';
 import { BANK_LIMIT } from './shot-path';
 import { fracture, hitWall, wallAhead } from './ballistics';
@@ -23,6 +23,7 @@ function touches(g: Game, s: Shot, x: number, y: number, dx: number, dy: number)
   const half = Math.sqrt(dx*dx + dy*dy) / 2;
   for (const f of g.inReach(x + dx/2, y + dy/2, s.r + half + 30)) {
     if (f.state === 'dead' || f.hidden || s.seen.has(f.id)) continue;
+    if (s.hit.cross && otherSide(s.hit.cross, f.id)) continue;
     if (s.hit.ground && f.z > 12 || s.hit.solid && FOES[f.kind].sound === 'ghost') continue;
     const giant = GIANTS[f.kind];
     if (s.quarry && s.quarry !== f.id && s.z > f.z + (giant?.height ?? (16 + f.r))) continue;
@@ -57,15 +58,17 @@ export function guideShot(g: Game, s: Shot, dt: number): Foe | null {
     const first = touches(g,s,s.x,s.y,p ? p.x-s.x : dx,p ? p.y-s.y : dy)[0];
     if (first) s.guided = { id: first.foe.id, part: !!(first.weak || first.part) };
   }
+  // 追尾も同じ割り振りを使い、撃てない相手を中心に旋回し続けない。
   if (s.guided) {
     const target = g.foeById(s.guided.id);
-    if (target && target.hp > 0 && !target.hidden && target.state !== 'dead' && !s.seen.size && !s.back) {
+    if (target && target.hp > 0 && !target.hidden && target.state !== 'dead' && !s.seen.size && !s.back &&
+        (!h.cross || !otherSide(h.cross, target.id))) {
       const x = target.x-s.x, y = target.y-s.y, r = 170+target.r;
       return s.guided.part || x*x+y*y > r*r ? null : target;
     }
     delete s.guided;
   }
-  return g.nearest(s.x,s.y,170,s.seen);
+  return g.nearest(s.x, s.y, 170, s.seen, h.cross);
 }
 
 // 折り返す瞬間に矢先が触れている体は、まだ一度の接触の途中。
@@ -101,7 +104,7 @@ export function advanceShot(g: Game, s: Shot, px: number, py: number): boolean {
     if (s.drill) s.hit.push = Math.min(420, (s.hit.push ?? 0) + 65);
     if (s.split) fracture(g, s, Math.atan2(s.vy, s.vx), f.id);
     if (s.chain > 0) {
-      const n = g.nearest(s.x, s.y, 200, s.seen);
+      const n = g.nearest(s.x, s.y, 200, s.seen, s.hit.cross);
       if (n) {
         s.chain--; s.drilled = false;
         if (s.hops !== undefined) s.hops++;

@@ -38,6 +38,7 @@ export interface Params {
   f: Set<string>;
 }
 export interface Cast { g: Game; id: string; P: Params; x: number; y: number; dir: number; ax: number; ay: number; k: number; first: boolean; repeat?: boolean;
+  cross?: Hit['cross'];
   /** 骸が見つからない時に限り、この一手の支払いを取り消す。 */
   paid?: { spirit: number; hp: number; returned?: boolean };
 }
@@ -72,6 +73,7 @@ export function hitOf(c: Cast, mult: number, o: Partial<Hit> = {}): Hit {
   const w = (P.power ?? g.power(P.type, s.fam, s.tags, P.kit)) * P.dmg * c.k;
   const h: Hit = { kit: P.kit ?? g.kit, dmg: w * mult, type: P.type, skill: c.id, poise: (o.poise ?? 14) * P.poise, push: (o.push ?? 60) * P.push, stop: o.stop ?? 2, crit: P.crit + (o.crit ?? 0) + (!far && g.hero.buffs.dodgecrit > 0 ? 0.25 : 0), ...(far ? { far: true } : {}) };
   if (P.firstHit) h.firstHit = P.firstHit;
+  if (c.cross) h.cross = c.cross;
   if (P.supply) h.supply = P.supply;
   if (P.f.has('hallow')) h.hallow = true;
   if (P.f.has('kindle')) h.kindle = true;

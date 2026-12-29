@@ -390,14 +390,18 @@ function release(g: Game, s: Skill, c: Cast, twice = false): void {
 function all(g: Game, s: Skill, c: Cast, twice: boolean): void {
   const P = c.P;
   relicCast(c);
-  s.cast(c);
+  // 罠を踏んだ本人が四方の弾を全部受けないよう、一度に放つ四方向だけで共有する。
+  // エコーと待ち伏せは時間を置いて同じ一方向へ繰り返すので、改めて当たる。
+  const n = Math.min(5, P.ring), struck = n ? new Map<number, number>() : null;
+  s.cast(struck ? { ...c, cross: { side: 0, struck } } : c);
   // 待ち伏せの二発目だけが、後からできた骸に無償で当たるのを防ぐ。
   if (c.paid?.returned) return;
   const copy: Cast = { ...c, first: false, repeat: true };
   // エコーの直後に二度目が重なると、別の装備で放ったことが判らない。
   if (twice) g.after(P.echo ? 0.24 * P.echo + 0.24 : 0.26, () => { if (g.hero.dead <= 0) s.cast({ ...copy }); });
-  const n = Math.min(5, P.ring);
-  for (let i = 1; i <= n; i++) s.cast({ ...copy, dir: c.dir + (i * 6.283185) / (n + 1) });
+  if (struck) for (let i = 1; i <= n; i++) {
+    s.cast({ ...copy, dir: c.dir + i * (Math.PI * 2 / (n + 1)), cross: { side: i, struck } });
+  }
   for (let i = 1; i <= P.echo; i++) g.after(0.24 * i, () => { const h = g.hero, self = s.tags.includes('self'); s.cast({ ...copy, ...(self && c.first ? { x: h.x, y: h.y } : {}), k: c.k * 0.5 }); });
 }
 export { hitOf, BASES, familyOf };

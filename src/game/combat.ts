@@ -73,11 +73,18 @@ function reaches(g: Game, s: Shape, fx: number, fy: number, p: {x: number; y: nu
     (!o.alongGround || freeFraction(g, fx, fy, p.x - fx, p.y - fy) >= 1);
 }
 
+/** 別の方向が引き受けた敵は手前の障害にもならない。 */
+export function otherSide(cross: NonNullable<Hit['cross']>, id: number): boolean {
+  const side = cross.struck.get(id);
+  return side !== undefined && side !== cross.side;
+}
+
 function findHits(g: Game, s: Shape, hit: Hit, o: Aim) {
   const out: Foe[] = [], fx = o.from?.x ?? s.x, fy = o.from?.y ?? s.y;
   let parts: Map<Foe, Part> | undefined;
   for (const f of g.inReach(s.x, s.y, s.r + 40)) {
     if (f.state === 'dead' || f.hidden || o.seen?.has(f.id) || o.allow && !o.allow(f)) continue;
+    if (hit.cross && otherSide(hit.cross, f.id)) continue;
     if (hit.ground && f.z > 12 || hit.solid && FOES[f.kind].sound === 'ghost') continue;
     let part: Part | undefined;
     if (GIANTS[f.kind]) {
@@ -128,6 +135,10 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   const { stats: st, statFlags: flags } = h.kit ?? g.kit;
   const def = FOES[f.kind], dir = Math.atan2(f.y - fy, f.x - fx);
   if (f.immune > 0) { g.fx({ k: 'clang', x: f.x, y: f.y, z: woundHeight(f), a: dir }); return 0; }
+  if (h.cross) {
+    if (otherSide(h.cross, f.id)) return 0;
+    h.cross.struck.set(f.id, h.cross.side);
+  }
   if (!h.hazard) h = contact(g, f, h, dir);
   if (f.boss && !f.horde && f.cds.study === undefined && !h.hazard && (h.basic || h.skill)) {
     g.flags['faced:' + f.boss] = 1;

@@ -32,6 +32,8 @@ export interface Hit {
   impact?: { x:number; y:number; z:number };
   /** ひと振りで生じる複数の刃、飛び道具、設置した罠が共有する。最初に当たった一撃だけが使う。 */
   firstHit?: { ember: boolean; blood: number };
+  /** 十字撃ちで、その敵に最初に届いた方向。同じ方向から来る扇の中の複数の矢は通す。 */
+  cross?: { side: number; struck: Map<number, number> };
   /** 放った武器の聖印。着弾するまでに持ち替えても、後から付いたり消えたりしない。 */
   hallow?: boolean;
   /** 放った時点で火炎の細工がある。地面の油に直接火を移せる。 */

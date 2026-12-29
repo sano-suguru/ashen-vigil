@@ -289,3 +289,69 @@ test('刃と血の塊が重なる相手も一度。壁を挟んだ敵には塊�
   expect(g.takeFx().filter(e => e.k === 'hit').map(e => e.id)).toEqual([f.id]);
   expect(far.hp).toBe(far.max);
 });
+
+test.each([
+  ['volley', 'bow', 5, 3], ['sending', 'rite', 5, 3], ['longshot', 'bow', 1, 1],
+  ['crush', 'mace', 1, 1], ['bash', 'sword', 1, 1], ['wave', 'great', 1, 1],
+  ['sweep', 'great', 1, 1], ['pierce', 'spear', 1, 1], ['lance', 'sword', 1, 1],
+] as const)('%s の十字撃ち。足元の一体は一方向分だけ受け、他の向きを塞がない', (id, base, full, side) => {
+  for (const cross of [false, true]) {
+    const g = arena();
+    g.level = 25;
+    wear(g, base);
+    if (cross) wear(g, 'helm', 'head', { virtues: ['cross'] });
+    wear(g, 'ring', 'ring1', { virtues: ['radius'] });
+    learn(g, id);
+    const target = (x: number, y: number) => foe(g, 'zombie', x, y, { still: true, hp: 1e6 });
+    const near = target(4, 0), flank = [target(0, 61), target(0, -61), target(-61, 0)];
+    const hits: number[] = [];
+    g.probe = (f, hit) => { if (hit?.skill === id) hits.push(f.id); };
+    run(g, 92, t => ({ skills: t ? 0 : 1 }));
+    expect(hits.filter(n => n === near.id), '十字撃ち ' + cross).toHaveLength(cross ? side : full);
+    if (cross) expect(flank.filter(f => hits.includes(f.id))).toHaveLength(3);
+  }
+});
+
+test.each(['fan', 'stake'])('十字撃ちと設置。罠の上にいる敵が四方の矢を飲み込まない（%s）', id => {
+  const g = arena();
+  g.level = 20;
+  wear(g, 'bow', 'weapon', { virtues: [id, 'hound'] });
+  wear(g, 'helm', 'head', { virtues: ['cross'] });
+  wear(g, 'gauntlets', 'hands', { virtues: ['setpiece'] });
+  wear(g, 'ring', 'ring1', { virtues: ['radius'] });
+  learn(g, 'volley');
+  const target = (x: number, y: number) => foe(g, 'zombie', x, y, { still: true, hp: 1e6 });
+  const near = target(104, 0), flank = [target(70, 0), target(58, 60), target(58, -60)];
+  const hits: number[] = [];
+  g.probe = (f, hit) => { if (hit?.skill === 'volley') hits.push(f.id); };
+  run(g, 145, t => ({ skills: t ? 0 : 1, ax: 2148, ay: 2048 }));
+  expect(g.hero.cds['v.cross']).toBeGreaterThan(0);
+  expect(hits.filter(n => n === near.id)).toHaveLength(id === 'fan' ? 4 : 1);
+  expect(flank.some(f => hits.includes(f.id))).toBe(true);
+});
+
+test('骨片は一度に崩れた群れから五つだけ。二人まで貫き、同じ敵には一度、手前の敵には当たらない', () => {
+  const g = arena(), h = g.hero;
+  wear(g, 'gauntlets', 'hands', { virtues: ['shards'] });
+  const target = (x: number, y: number) => foe(g, 'zombie', x, y, { still: true, hp: 1e6 });
+  const a = target(42, 0), before = target(31, 0), rear = target(56, 0);
+  const crowd = Array.from({ length: 48 }, (_, i) => target(77 + 14 * Math.floor(i / 8), (i % 8 - 4) * 14));
+  const hit = (f: typeof a) => hitFoe(g, f, { dmg: 3, type: 'cut' }, h.x, h.y);
+  run(g, 1);
+  const ids: number[] = [];
+  g.probe = (f, q) => { if (q?.far && q.type === 'pierce') ids.push(f.id); };
+  hit(a);
+  for (const f of crowd) hit(f);
+  expect(g.shots).toHaveLength(5);
+  run(g, 33);
+  expect(ids).not.toContain(a.id);
+  expect(ids).not.toContain(before.id);
+  expect(ids).toContain(rear.id);
+  expect(ids.length).toBeGreaterThan(5);
+  expect(ids.length).toBeLessThanOrEqual(10);
+  expect(new Set(ids).size).toBe(ids.length);
+  hit(a);
+  expect(g.shots).toHaveLength(0);
+  hit(before);
+  expect(g.shots).toHaveLength(5);
+});

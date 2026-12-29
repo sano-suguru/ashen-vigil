@@ -29,7 +29,7 @@ import type { Ally, AttackKit, Body, BuildKind, Drop, Family, Foe, Fx, Hero, Hit
 import { burn, soothe } from './ailments';
 import { NO_INTENT } from './types';
 import type { Zone, Portal, Prop, Spot } from '../world/zone';
-import { circle, foeStrike, hitFoe, hurtHero, inShape, strike, type Shape } from './combat';
+import { circle, foeStrike, hitFoe, hurtHero, inShape, otherSide, strike, type Shape } from './combat';
 import { computeStats, emptyStats, newHero, powerOf, updateHero } from './hero';
 import { makeFoe, updateFoes, wakePack } from './foe-ai';
 import { FOES, OMENS } from './foes';
@@ -740,9 +740,13 @@ export class Game {
       }
     }
   }
-  nearest(x: number, y: number, r: number, skip?: Set<number>): Foe | null {
+  nearest(x: number, y: number, r: number, skip?: Set<number>, cross?: Hit['cross']): Foe | null {
     let best: Foe | null = null, bd = r;
-    for (const f of this.foesNear(x, y, r)) { if (f.state === 'dead' || f.hidden || skip?.has(f.id)) continue; const d = hypot(f.x - x, f.y - y) - f.r; if (d < bd) { bd = d; best = f; } }
+    for (const f of this.foesNear(x, y, r)) {
+      if (f.state === 'dead' || f.hidden || skip?.has(f.id) || cross && otherSide(cross, f.id)) continue;
+      const d = hypot(f.x - x, f.y - y) - f.r;
+      if (d < bd) { bd = d; best = f; }
+    }
     return best;
   }
   structsNear(x: number, y: number, r: number): Structure[] { return this.zone === this.homeZone ? this.structs.filter((b) => b.hp > 0 && Math.abs(b.x - x) < r + b.r && Math.abs(b.y - y) < r + b.r) : []; }

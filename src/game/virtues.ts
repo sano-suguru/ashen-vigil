@@ -149,9 +149,23 @@ export function virtueOnHit(g: Game, f: Foe, h: Hit, incoming: number): void {
       g.works.hallow = 1;
     }
   }
-  if (on(kit, 'shards') && !(f.cds.shards > 0)) {
-    f.cds.shards = 1.2; const a = Math.atan2(f.y - g.hero.y, f.x - g.hero.x), d = might(g, 'pierce', kit) * 0.5;
-    for (let i = -2; i <= 2; i++) { const b = a + i * 0.26; g.shoot({ team: 'hero', x: f.x, y: f.y, z: 14, vx: Math.cos(b) * 420, vy: Math.sin(b) * 420, r: 7, hit: { kit, dmg: d, type: 'pierce', far: true, push: 50, poise: 8 }, life: 0.42, pierce: 1, chain: 0, ret: false, look: 'bone', home: 0 }).seen.add(f.id); }
+  if (on(kit, 'shards') && !(f.cds.shards > 0) && ready(g, 'shards', 0.25)) {
+    f.cds.shards = 1.2;
+    const a = h.bowshot ?? Math.atan2(f.y - g.hero.y, f.x - g.hero.x);
+    const dx = Math.cos(a), dy = Math.sin(a);
+    const hit: Hit = { kit, dmg: might(g, 'pierce', kit) * 0.84, type: 'pierce', far: true, push: 65, poise: 14 };
+    // 一度に崩れた群れから五片だけ。打ち込んだ方向へ抜く。発生点で重なっていた手前の敵や、
+    // 別の破片がすでに貫いた敵に止められると、狙った後列まで届かない。
+    const seen = new Set([f.id]);
+    for (const q of g.inReach(f.x, f.y, 48)) {
+      if ((q.x - f.x) * dx + (q.y - f.y) * dy <= 0) seen.add(q.id);
+    }
+    for (let i = -2; i <= 2; i++) {
+      const b = a + i * 0.26;
+      const piece = g.shoot({ team: 'hero', x: f.x, y: f.y, z: 14, vx: Math.cos(b) * 420, vy: Math.sin(b) * 420,
+        r: 7, hit: { ...hit }, life: 0.42, pierce: 1, chain: 0, ret: false, look: 'bone', home: 0 });
+      piece.seen = seen;
+    }
   }
 }
 

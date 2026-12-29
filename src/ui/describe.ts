@@ -186,7 +186,10 @@ export function skillNote(f: Forecast): string {
   if (f.P.firstHit?.blood) out.push(`${VIRTUES.martyr.label}。気力の代わりに体力を払い、着弾点から刃が戻る。`);
   if (f.gift.pawn) out.push(`${VIRTUES.pawned.label}。押し直すと体力で補う。長押しなら気力を待つ。`);
   if (f.P.trap) out.push('狙った所に仕掛け、敵が踏むと発動する。');
-  if (f.P.ring && f.s.id !== 'volley' && f.s.id !== 'sending') out.push('囲まれているので前後左右に放つ。');
+  if (f.P.ring) {
+    if (f.s.id !== 'volley' && f.s.id !== 'sending') out.push('十字撃ちで前後左右に放つ。');
+    out.push('一体に当たるのは最初に届いた一方向分だけ。');
+  }
   if (f.s.id === 'bash' || f.s.id === 'crush') out.push('主の体勢を削り切ると、動きが止まり、追撃の隙ができる。');
   if (f.s.id === 'break') out.push(`主に骨割りを決めると、追撃の隙が最大${BREAK_TIME}秒縮む。`);
   if (f.s.id === 'longshot') out.push('遠くに届くほど威力が上がる。');
