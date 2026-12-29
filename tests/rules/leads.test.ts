@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
-import { PAIRS, discoveries, unreadGifts, fitsWish, huntClues, leadSlot, leads, partnerGroups, sources, target } from '../../src/game/leads';
-import { BASES, makeItem } from '../../src/game/gear';
+import { PAIRS, discoveries, newCombinations, unreadGifts, fitsWish, huntClues, leadSlot, leads, partnerGroups, sources, target } from '../../src/game/leads';
+import { BASES, makeItem, overlaps, slotFor } from '../../src/game/gear';
 import { VIRTUE_IDS, compatible, virtuesFor } from '../../src/game/properties';
 import { pairTrail } from '../../src/game/pair-trail';
 import { HUNTS } from '../../src/game/hunts';
@@ -257,4 +257,67 @@ test('袋の中で確認できる全細工を網羅する。選んで、確認�
   expect(received).toEqual(new Set(VIRTUE_IDS));
   expect(unreadGifts(g, all).size).toBe(0);
   expect(discoveries(g).length).toBeGreaterThan(0);
+});
+
+test('どれも読んだ細工でも一品にそろって初めて使える組がある。同じ組の順・型・等級だけの差はまとめる', () => {
+  const g = arena();
+  wear(g, 'bow', 'weapon', { virtues: ['hound', 'relay'] });
+  const add = (base: string, virtues: string[], unique?: string) => {
+    const it = makeItem(g.rng, { base, unique, level: 15, rank: virtues.length === 1 ? 1 : 2 });
+    it.virtues = virtues;
+    g.addItem(it);
+    return it;
+  };
+  for (const id of ['bank', 'fork', 'drill']) add('bow', [id]).seen = true;
+  add('bow', ['relay', 'hound']);
+  const a = add('bow', ['fork', 'bank']);
+  const staff = add('rite', ['bank', 'fork']);
+  const three = add('bow', ['bank', 'drill', 'fork']);
+  const b = add('bow', ['bank', 'fork']);
+  a.make = 1; b.make = 3;
+  const one = add('bow', ['bank'], 'murder');
+  const two = add('bow', ['bank'], 'starfall');
+  add('bow', [], 'murder');
+  const all = discoveries(g), before = JSON.stringify(g.items);
+  const fresh = () => newCombinations(g, all).map(d => d.it);
+  expect(unreadGifts(g, all).size).toBe(0);
+  expect(fresh()).toEqual([two, one, b, three, staff]);
+  expect(JSON.stringify(g.items)).toBe(before);
+  a.seen = true;
+  expect(fresh()).toEqual([two, one, three, staff]);
+  expect(b.seen).toBeFalsy();
+  one.seen = true;
+  expect(fresh()).toEqual([two, three, staff]);
+  g.salvage(a);
+  expect(newCombinations(g, discoveries(g)).map(d => d.it)).toEqual([two, b, three, staff]);
+});
+
+test('連携の例が複数ある品も、細工の並び順を変えても、着替えた後に増える掲載順で最初の一組を示す', () => {
+  const g = arena();
+  wear(g, 'bow', 'weapon', { virtues: ['bank', 'fork'] });
+  wear(g, 'ring', 'ring1', { virtues: ['echo', 'tally'] });
+  wear(g, 'ring', 'ring2', { virtues: ['cross'] });
+  wear(g, 'charm', 'amulet', { virtues: ['bounty', 'drummer'] });
+  const before = overlaps(g.gear).gifts;
+  for (const [base, b] of Object.entries(BASES)) for (let i = 0; i < 70; i++) {
+    const item = makeItem(g.rng, { base, level: 20, rank: 2 });
+    if (i < 2) item.virtues = [];
+    if (i % 2 === 0) item.virtues.reverse();
+    expect(item.kind).toBe(b.kind);
+    g.addItem(item);
+  }
+  const list = discoveries(g);
+  expect(list.length).toBe(g.items.length);
+  for (const { it, slot, pair } of list) {
+    const first = slotFor(g.gear, it);
+    const testSlot = (k: typeof slot) => {
+      const after = overlaps({ ...g.gear, [k]: it }).gifts;
+      return PAIRS.find(p => !(before.has(p.lhs) && before.has(p.rhs)) && after.has(p.lhs) && after.has(p.rhs));
+    };
+    const direct = testSlot(first);
+    const other = first === 'ring1' ? 'ring2' : 'ring1';
+    const second = it.kind === 'ring' && !direct ? testSlot(other) : undefined;
+    expect(pair).toBe(direct ?? second);
+    expect(slot).toBe(second ? other : first);
+  }
 });

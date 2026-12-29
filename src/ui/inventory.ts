@@ -1,5 +1,5 @@
 import type { Item, SlotName } from '../game/types';
-import { discoveries, unreadGifts } from '../game/leads';
+import { discoveries, newCombinations, unreadGifts } from '../game/leads';
 import type { Game } from '../game/game';
 import { FAMILY_NAMES } from '../game/types';
 import { TAINTS } from '../game/taints';
@@ -218,9 +218,10 @@ export function newFinds(g: Game, box: HTMLElement, compare: (it: Item, slot: Sl
                          protect: (it: Item) => void, done: () => void): void {
   const all = discoveries(g);
   const unread = { label: '未読の細工', list: all, note: '装備中・確認済みの品にない細工を、一種類につき一点で紹介。' };
+  const sets = { label: '新しい組', list: all, note: '一品の細工同士、または固有品と細工の組。装備中・確認済みにない組を系統・部位ごとに。' };
   const tabs = [
     { label: 'すべて', list: all, note: '全部位の未確認品。拾った順に、新しいものから。' },
-    unread,
+    unread, sets,
     { label: '連携', list: all.filter(d => d.pair), note: '今の装備を一点替えると、新たに組める細工の例。' },
     { label: '掘り出し物', list: all.filter(d => d.rare), note: '細工のある並と、細工が三つの逸品。並は鍛冶場で基本の細工を一つ足せる。' },
     { label: '固有', list: all.filter(d => d.it.unique), note: '同じ固有品でも、細工が違うことがある。' },
@@ -230,10 +231,14 @@ export function newFinds(g: Game, box: HTMLElement, compare: (it: Item, slot: Sl
   box.append(col, card);
   let tab = tabs[0], index = 0;
   const size = 6;
+  let gifts: ReturnType<typeof unreadGifts>;
+  function refresh(): void {
+    gifts = unreadGifts(g, all);
+    unread.list = all.filter(d => gifts.has(d.it));
+    sets.list = newCombinations(g, all);
+  }
   function draw(): void {
     if (!all.some(d => !d.it.seen)) { done(); return; }
-    const gifts = unreadGifts(g, all);
-    unread.list = all.filter(d => gifts.has(d.it));
     const list = tab.list.filter(d => !d.it.seen);
     const focus = (i: number) => { index = i; draw(); goods.querySelector('.sel')?.scrollIntoView({ block: 'nearest' }); };
     const filters = el('div', 'sort');
@@ -261,10 +266,10 @@ export function newFinds(g: Game, box: HTMLElement, compare: (it: Item, slot: Sl
     if (pages) col.append(pages);
     if (shown.length > 1) col.append(btn(`このページの${shown.length}点を確認済みに`, () => {
       for (const q of shown) q.it.seen = true;
-      focus(page * size);
+      refresh(); focus(page * size);
     }, 'chip small'));
     goods.scrollTop = top;
-    const read = () => { it.seen = true; focus(index); };
+    const read = () => { it.seen = true; refresh(); focus(index); };
     const compareInBag = () => { it.seen = true; compare(it, slot); };
     card.replaceChildren(el('div', 'acts',
       btn('装備欄で比べる', compareInBag, 'main'),
@@ -284,5 +289,5 @@ export function newFinds(g: Game, box: HTMLElement, compare: (it: Item, slot: Sl
     card.append(itemCard(it, now, g));
     card.scrollTop = 0;
   }
-  draw();
+  refresh(); draw();
 }

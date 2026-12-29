@@ -92,6 +92,17 @@ export const PAIRS: readonly Pair[] = [
   join('radius', 'setpiece', '三秒待ってから、広くした攻撃技を敵の足元へ仕掛ける。'),
 ];
 
+// 一袋分を繰り返し引く。細工から相手を逆引きし、候補が重なる時だけ上の掲載順を使う。
+interface Link { pair: Pair; other: string; order: number }
+const links = new Map<string, Link[]>();
+PAIRS.forEach((pair, order) => {
+  for (const [id, other] of [[pair.lhs, pair.rhs], [pair.rhs, pair.lhs]]) {
+    const list = links.get(id) ?? [];
+    list.push({ pair, other, order });
+    links.set(id, list);
+  }
+});
+
 export interface Lead { id: string; from?: string; use?: string; together?: boolean; family?: Family }
 
 /** 同じ部位でしか得られない場合、固有品に二枠目の細工を探させない。
@@ -99,13 +110,12 @@ export interface Lead { id: string; from?: string; use?: string; together?: bool
 export function leads(it: Item): Lead[] {
   const family = BASES[it.base].fam;
   const out = new Map<string, Lead>();
-  for (const from of it.virtues) for (const p of PAIRS) {
-    const id = p.lhs === from ? p.rhs : p.rhs === from ? p.lhs : '';
-    if (!id || it.virtues.includes(id)) continue;
+  for (const from of it.virtues) for (const { other: id, pair } of links.get(from) ?? []) {
+    if (it.virtues.includes(id)) continue;
     const v = VIRTUES[id];
     const together = it.kind !== 'ring' && v.kinds.every(k => k === it.kind);
     if (together && (it.unique || !compatible(id, [from]) || v.weapon && family && !v.weapon.includes(family))) continue;
-    if (!out.has(id)) out.set(id, { id, from, use: p.use, together, family: together ? family : undefined });
+    if (!out.has(id)) out.set(id, { id, from, use: pair.use, together, family: together ? family : undefined });
   }
   for (const id of it.virtues) out.set(id, { id, family });
   return [...out.values()];
@@ -203,15 +213,18 @@ interface Find {
 /** 袋の中で替えたつもりで見せる。外れる指輪の細工や、今も両方ある組み合わせは勧めない。 */
 export function discoveries(g: Pick<Game, 'items' | 'gear' | 'wish'>): Find[] {
   const gear = g.gear, before = overlaps(gear).gifts;
-  const pairs = PAIRS.filter(p => !before.has(p.lhs) || !before.has(p.rhs));
   const rest = new Map<SlotName, Set<string>>();
   function link(it: Item, slot: SlotName) {
+    if (!it.virtues.length) return;
     let kept = rest.get(slot);
     if (!kept) { kept = overlaps(gear, gear[slot]).gifts; rest.set(slot, kept); }
-    for (const p of pairs) {
-      if (it.virtues.includes(p.lhs) && (kept.has(p.rhs) || it.virtues.includes(p.rhs)) ||
-          it.virtues.includes(p.rhs) && kept.has(p.lhs)) return p;
+    let first: Link | undefined;
+    for (const id of it.virtues) for (const q of links.get(id) ?? []) {
+      if (first && q.order >= first.order) break;
+      if (before.has(id) && before.has(q.other)) continue;
+      if (kept.has(q.other) || it.virtues.includes(q.other)) { first = q; break; }
     }
+    return first?.pair;
   }
   const out: Find[] = [];
   for (const it of g.items) if (!it.seen) {
@@ -246,4 +259,24 @@ export function unreadGifts(g: Pick<Game, 'items' | 'gear'>, all: readonly Find[
     }
   }
   return show;
+}
+
+/** 同じ一品にそろった取り合わせ。二つ知っていても両方付いた一本を持つとは限らない。
+ * 「似た品」の比較と同様、武器の系統、部位、固有の働きを区別し、細工の順や等級は問わない。 */
+export function newCombinations(g: Pick<Game, 'gear' | 'items'>, all: readonly Find[]): Find[] {
+  const key = (it: Item) => {
+    if (it.virtues.length < (it.unique ? 1 : 2)) return '';
+    const section = it.kind === 'weapon' ? familyOf(it) : it.kind;
+    return section + ':' + (it.unique ?? '') + ':' + [...it.virtues].sort().join(',');
+  };
+  const known = new Set<string>();
+  for (const it of Object.values(g.gear)) if (it) known.add(key(it));
+  for (const it of g.items) if (it.seen) known.add(key(it));
+  const result: Find[] = [];
+  for (const d of all) {
+    if (d.it.seen) continue;
+    const k = key(d.it);
+    if (k && !known.has(k)) { result.push(d); known.add(k); }
+  }
+  return result;
 }
