@@ -16,11 +16,18 @@ export function eelHead(p:EelPose, f:number) {
   const key=p+f;
   let m=cache.get(key);
   if (m) return m;
-  const down=p==='down', swim=p==='surge'||p==='walk', coil=p==='coil'||p==='current';
-  const bob=swim ? 0.88*Math.sin(2*Math.PI*f/(p==='walk'?6:4)) : 0;
-  const bend=p==='attack'?[2,5,6,0,1][f]:coil?2+f*1.22:p==='stagger'?-0.9:p==='rest'?1.3-f/3:bob;
-  const gape=p==='attack'?[0.1,0.59,1,0.21,0.03][f]:coil?0.36+0.09*f:p==='surge'?0.72+0.1*bob:down?0.34:0.13;
-  const offset=down?3.6:p==='stagger'?(f?1:3):swim?bob:0;
+  const down=p==='down', crawl=p==='walk', dart=p==='surge', live=p==='current';
+  // 蛇行に合わせて首を左右に振る。頭の上下、地面を押す胸びれはそれぞれ一足先に返す。
+  const phase = f * Math.PI / 3;
+  const sweep = crawl ? Math.sin(phase) : 0;
+  const bob = crawl ? Math.cos(phase) * 0.92 : dart ? [2.5, 1.6, -0.3, 0.7][f] : 0;
+  // 突進前は顎を上げる。放電前は逆に顎を閉じ、えらを張り、胸びれで地面をつかむ。
+  const spread = live ? [0.15, 0.42, 0.73, 0.82, 0.94, 1][f] : 0;
+  const bend=p==='attack'?[2,5,6,0,1][f]:p==='coil'?2+f*1.22:live?[0.85,0.18,-0.66,-0.34,-0.9,-1.3][f]:
+    p==='stagger'?-0.9:p==='rest'?1.3-f/3:bob;
+  const gape=p==='attack'?[0.1,0.59,1,0.21,0.03][f]:p==='coil'?0.36+0.09*f:live?0.21*(1-spread):
+    dart?0.74+0.09*bob:down?0.34:0.13;
+  const offset=down?3.6:p==='stagger'?(f?1:3):crawl?-sweep*1.52:dart?[-1.1,-0.4,0.75,0.22][f]:0;
   const eye=down?pit:pupil;
   const local=(x:number,y:number,z:number):V3=>[x+offset*Math.min(1,Math.max(0,(y+8)/6)),y,z+(down?-1.45:bend*Math.min(1,Math.max(0,(y+8)/7)))];
   m=new Model(1,mats,18,27);
@@ -34,10 +41,19 @@ export function eelHead(p:EelPose, f:number) {
   });
   for (const side of [-1,1]) {
     const fillet=side<0?Part.ArmR:Part.ArmL;
-    // 胸びれの骨。休む時は地面に張り、跳ぶ時に体側へ畳む。
+    // 曲がる内側は胸びれで底を押し、外側は持ち上げてたたむ。
+    const lift = crawl ? Math.max(0, side * Math.cos(phase - 0.27)) : 0;
     for(let i=0;i<6;i++) {
-      const q=side*(p==='surge'?6.6:10.7-i*0.45);
-      m.cap(fillet,local(4*side,-3,6),[q,-3.5-i*1.45,1.2+i*0.44],0.7,i%3?scale:moss);
+      const q=side*(dart ? 6.6 : 10.7 - i*0.45 + spread*(2.5+i*0.18) - lift*1.76);
+      const push = crawl ? side*sweep*2.8 : live ? spread*(4.3 - i*0.43) : 0;
+      m.cap(fillet,local(4*side,-3,6),[q,-3.5-i*1.45+push,1.2+i*0.44+lift*3.8-spread*0.6],0.7,i%3?scale:moss);
+    }
+    if (live) {
+      const width = 5.6 + spread * 2.2;
+      m.ell(fillet,local(side*width,-2.6,6.7),2.3,3.2,2.4,lip);
+      for (let i=0; i<3; i++) {
+        m.cap(fillet,local(side*(width+0.58),-5,6+i),local(side*(width+2.4),-2.7,5+i*1.6),0.61,i ? moss : belly,true);
+      }
     }
     m.ell(Part.Head,local(5.1*side,2.3,8.4),1.42,2,1.95,pit);
     m.feature(local(5.9*side,3,9.2),[side*0.8,0.58,0.42],eye);

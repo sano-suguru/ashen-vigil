@@ -190,7 +190,8 @@ export function foeShown(g: Game, f: Foe, cam: number, time: number): Shown {
     if (!undeadFrames(kind,'run')) pose = 'walk';
     fr = Math.floor(f.poseT * (kind==='werewolf'?25:kind==='beetle'?24:kind==='horse'?19:14));
   } else if (pose === 'walk') {
-    fr = f.moving ? walk : f.kind === 'crow' || f.kind === 'wraith' ? Math.floor(time * 8 + f.id)
+    fr = kind === 'eel' ? Math.round((f.swim ?? 0) * 6 / (Math.PI * 2))
+      : f.moving ? walk : f.kind === 'crow' || f.kind === 'wraith' ? Math.floor(time * 8 + f.id)
       : f.kind === 'tree' ? Math.floor(time * 2 + f.id) : 0;
   } else if (pose !== 'stagger' && pose !== 'guard' && pose !== 'down') {
     if (!undeadFrames(kind, pose)) pose = 'attack';

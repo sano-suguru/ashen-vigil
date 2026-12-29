@@ -35,11 +35,13 @@ export function followEel(g:Game,f:Foe): void {
   let prev:Point=f, a=f.heading+Math.PI;
   const live=f.cds.live>0;
   if (live && Math.abs(dist(f,joints[0])-step)<0.6) return;
+  // 頭の振りと同じ時刻から節をたわませる。眠り・時止め・放電の準備では一緒に止まる。
+  const phase = f.swim = f.walk * 4.6 + g.tick * 0.088;
   // 一節ごとの曲がりを制限し、振り返っても頭と尾が一度に入れ替わらないようにする。
   for(let i=0;i<joints.length;i++){
     const q=joints[i], u=i/joints.length;
     const driven=f.state==='stagger'?0.03:f.moving||f.pose==='surge'?0.18:0.11;
-    const wave=driven*Math.sin(f.walk*4.6 + g.tick*0.088 - i*0.99);
+    const wave=driven*Math.sin(phase - i*0.99);
     const delta=(angle:number)=>Math.atan2(Math.sin(angle), Math.cos(angle));
     const trail=angle(prev,q);
     // 頭が急に逆を向いても、一刻に曲げられる角度だけたわませる。

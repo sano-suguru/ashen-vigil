@@ -103,3 +103,22 @@ test.each([SOLID, WALLED])('角を曲がる鰻の頭と尾には別々に遮蔽�
     if (!blockTail) expect(hits[0].y).toBe(tail.y);
   }
 });
+
+test('水底で呼吸する時も頭と背が連なり、放電・時止め・眠りでは一緒に止まる', () => {
+  const { g, f } = watergate();
+  f.moving = false;
+  const start = f.swim!;
+  g.tick += 6;
+  followEel(g, f);
+  expect(f.swim!).toBeGreaterThan(start);
+  const mark = { swim: f.swim, spine: f.spine!.map(p => ({ ...p })) };
+  for (const condition of ['stop', 'current', 'sleep']) {
+    g.tick += 11;
+    f.cds.live = +(condition === 'current');
+    f.pace = +(condition !== 'stop');
+    f.state = condition === 'sleep' ? 'sleep' : 'act';
+    followEel(g, f);
+    expect(f.swim, condition).toBe(mark.swim);
+    expect(f.spine, condition).toEqual(mark.spine);
+  }
+});
