@@ -262,3 +262,25 @@ test('骨割りで追撃の隙を使っても、主がまた崩れるまでの�
   run(g, 4);
   expect(bossPoise(f)).toMatchObject({ state: 'ready', fraction: 1 });
 });
+
+test('油を浴びた主が崩れ、火の一撃がクリティカルになっても通常攻撃は三桁の中で強い順を保つ', () => {
+  const g = arena();
+  const f = foe(g, 'foreman', 42, 0, { rank: 3, hp: 1e7, still: true });
+  f.immune = 0; f.oil = 4;
+  const seed = g.rng.state;
+  const hurt = (base: number, basic = true) => {
+    g.rng.state = seed;
+    const hp = f.hp;
+    const n = hitFoe(g, f, { dmg: base, type: 'fire', basic, crit: 1 }, g.hero.x, g.hero.y);
+    expect(hp - f.hp).toBeCloseTo(n);
+    return n;
+  };
+  const scale = hurt(100, false) / 100;
+  for (const n of [500, 700, 730, 1200]) {
+    expect(hurt(n / scale)).toBeCloseTo(n <= 700 ? n : 700 + 0.35 * (n - 700));
+  }
+  const values = [1280, 1300, 1500, 2300, 4000, 7000].map(n => hurt(n / scale));
+  for (let i = 1; i < values.length; i++) expect(values[i]).toBeGreaterThan(values[i - 1]);
+  expect(Math.round(values.at(-1)!)).toBeLessThanOrEqual(999);
+  expect(hurt(4000 / scale, false)).toBeCloseTo(4000);
+});

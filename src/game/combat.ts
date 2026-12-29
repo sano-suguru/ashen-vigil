@@ -153,7 +153,14 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (crit) k *= 1.6 + st.critDmg / 100;
   let dmg = Math.max(1, h.dmg * k * g.rng.range(0.93, 1.07));
   // 通常の一撃は、すべてが重なっても3桁に収める（設計書「戦い」）。頭打ちにはせず、伸びを緩める。
-  if (h.basic && dmg > 700) dmg = 700 + (dmg - 700) * 0.35;
+  if (h.basic && dmg > 700) {
+    dmg = 700 + (dmg - 700) * 0.35;
+    if (dmg > 900) {
+      // 油と雄叫び、崩れ、クリティカルが重なった時にも、強い一打ほど999に近づく。
+      const extra = dmg - 900;
+      dmg = 900 + extra / Math.sqrt(1 + (extra / 99) ** 2);
+    }
+  }
   const wound = Math.max(0, Math.min(f.hp, dmg));
   f.hp -= dmg;
   if (h.facility && h.station && f.horde && !h.quiet && g.horde) {
