@@ -1,7 +1,7 @@
 // 装備：土台・効果・作り方。固有装備の効きは uniques.ts。
 import type { Rng } from '../core/rng';
 import type { Family, Item, ItemKind, SlotName, StatKey, Wound } from './types';
-import { armorPower, weaponPower } from './scale';
+import { armorCut, armorPower, heroHp, weaponPower } from './scale';
 import { WEAPONS } from './weapons';
 import { UNIQUES } from './uniques';
 import { rollVirtues, VIRTUES } from './properties';
@@ -211,13 +211,20 @@ export function imbuedType(it: Item | undefined): '' | 'fire' | 'holy' | 'taint'
   return v?.includes('flame') ? 'fire' : v?.includes('hallow') ? 'holy' : v?.includes('blight') ? 'taint' : '';
 }
 export const basicType = (it: Item | undefined): Wound => imbuedType(it) || WEAPONS[familyOf(it)].type;
-/** 装備のおおよその強さ（拾い物の色分けと、自動プレイの選び方に使う）。want は伸ばしたい効果の重み。 */
+/** 自動プレイの見立て。違う段階の戦利品も、今の自分と同格の敵で比べる。 */
 export function itemScore(it: Item, want: Partial<Record<StatKey, number>> = {},
-  worn?: ReturnType<typeof overlaps>, skills?: readonly string[]): number {
+  worn?: ReturnType<typeof overlaps>, skills?: readonly string[], level = it.level): number {
   let s = 0;
-  for (const [k, v] of [...baseStats(it), ...it.affixes]) {
-    const a = AFFIXES.find((x) => x.key === k), unit = k === 'wpn' ? 1.6 : k === 'armor' ? 6 : a ? (a.lo + a.hi) / 2 + a.grow * 8 : 10;
-    s += (v / unit) * (k === 'wpn' ? 5 : (want[k] ?? 1));
+  for (const [k, v] of itemTotals(it)) {
+    // 固定値の防御を全段階で同じだけ買うと、終盤は専用技を外しても重い鎧だけを選んでしまう。
+    // 体力と軽減率は一割につき細工の半分ほど。守りに寄せた時は両方に重みを掛ける。
+    if (k === 'wpn') { s += 5 * v / Math.max(1.6, weaponPower(level) / 15); continue; }
+    const a = AFFIXES.find((x) => x.key === k);
+    const points = k === 'armor' ? 23 * armorCut(v, level)
+      : k === 'hp' ? 17 * v / heroHp(level)
+      : k === 'flask' || k === 'dodge' ? 2 * v
+      : a ? v / ((a.lo + a.hi) / 2 + a.grow * (level - 1) * 0.9) : v / 10;
+    s += points * (want[k] ?? 1);
   }
   for (const id of it.virtues) {
     if (worn?.gifts.has(id)) continue;
@@ -227,8 +234,8 @@ export function itemScore(it: Item, want: Partial<Record<StatKey, number>> = {},
   }
   if (it.unique && !worn?.relics.has(it.unique)) {
     const skill = UNIQUES[it.unique].skill;
-    if (!skill || !skills) s += 5;
-    else if (skills.includes(skill)) s += 7;
+    if (!skill || !skills) s += 6;
+    else if (skills.includes(skill)) s += 10;
   }
   return s;
 }

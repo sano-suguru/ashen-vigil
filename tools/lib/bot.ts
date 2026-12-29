@@ -70,10 +70,10 @@ export class Bot {
     const scale = (it: Item) => it.kind === 'weapon' && lord ? 1 + affinity(lord, basicType(it), false) * reliance : 1;
     for (const { slot, kind } of SLOTS) {
       const cur = g.gear[slot], other = overlaps(g.gear, cur);
-      let best: Item | undefined, rating = cur && (kind !== 'weapon' || familyOf(cur) === plan.fam) ? itemScore(cur, want, other, skills) * scale(cur) : -Infinity;
+      let best: Item | undefined, rating = cur && (kind !== 'weapon' || familyOf(cur) === plan.fam) ? itemScore(cur, want, other, skills, g.level) * scale(cur) : -Infinity;
       for (const it of g.items) {
         if (it.kind !== kind || (kind === 'weapon' && familyOf(it) !== plan.fam)) continue;
-        const v = itemScore(it, want, other, skills) * scale(it);
+        const v = itemScore(it, want, other, skills, g.level) * scale(it);
         if (v > rating + 0.01) { best = it; rating = v; }
       }
       if (best) g.equip(best, slot);
@@ -81,7 +81,7 @@ export class Bot {
     // 同じ計画のまま最後まで通す。実際に袋に集まった品から選び、下取りは着替えを済ませた後。
     if (g.items.length > 72) {
       const spare = g.items.filter(untouched);
-      const ratings = new Map(spare.map(i => [i, itemScore(i, want, undefined, skills)]));
+      const ratings = new Map(spare.map(i => [i, itemScore(i, want, undefined, skills, g.level)]));
       spare.sort((a, b) => ratings.get(a)! - ratings.get(b)!);
       for (const it of spare.slice(0, Math.max(0, spare.length - 26))) g.salvage(it);
     }

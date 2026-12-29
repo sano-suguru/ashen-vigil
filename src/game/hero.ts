@@ -11,6 +11,7 @@ import { SKILLS, baseParams, hitOf, type Cast, type Params, type Skill, type Tag
 import { UNIQUES } from './uniques';
 import { TAINTS } from './taints';
 import { TALENTS } from './talents';
+import { heroHp } from './scale';
 import { BASES, baseStats, familyOf } from './gear';
 import { circle, line, strike } from './combat';
 import { backToWall, canPawn, temperOf, virtueDodge, virtueParams, virtueSkill, virtueTick } from './virtues';
@@ -47,7 +48,7 @@ export function statsFor(g: Game, gear: Game['gear']) {
   for (const id in g.talents) { const t = TALENTS[id], n = g.talents[id]; if (!t || !n) continue; if (t.stats) add(t.stats, n); flag(t.flags, n); }
   add(g.rites);
   if (!s.wpn) s.wpn = 5;
-  s.hp = (100 + 13 * (g.level - 1) + s.hp) * (1 + s.hpPct / 100);
+  s.hp = (heroHp(g.level) + s.hp) * (1 + s.hpPct / 100);
   s.spirit += 60 + g.level * 0.8;
   s.armor *= 1 + ((flags.armorpct ?? 0) + (flags.heavyarmor ?? 0) * 60) / 100;
   // 薬草台：薬の数が一つ増え、鍛えるほど効きも伸びる。

@@ -115,6 +115,21 @@ test('自動で選ぶ時にも未習得の技や既に働く細工を二重に�
   expect(itemScore({ ...ring, virtues: ['bite', 'echo'] }, {}, current)).toBeGreaterThan(itemScore(ring, {}, current));
 });
 
+test('自動で選ぶ時は今の段階の体力と減傷を比較し、重い鎧と祈祷衣を使う技で選び分ける', () => {
+  const g = arena();
+  for (const level of [9, 16, 30, 50]) {
+    const armor = (unique: string) => makeItem(g.rng, { unique, level, source: 'smith' });
+    const stone = armor('keystone'), thorn = armor('thorncoat');
+    const score = (it: typeof stone, id: string) => itemScore(it, {}, undefined, [id], level);
+    expect(score(stone, 'volley')).toBeLessThan(score(thorn, 'volley'));
+    expect(score(stone, 'wave')).toBeGreaterThan(score(thorn, 'wave'));
+    expect(score(stone, 'aegis')).toBeLessThan(score(thorn, 'aegis'));
+    // 古い品に同じ段階の品が追いついていないと誤認しない。
+    const early = makeItem(g.rng, { unique: 'keystone', level: 4, source: 'smith' });
+    expect(score(stone, 'wave')).toBeGreaterThan(score(early, 'wave'));
+  }
+});
+
 test('並の掘り出し物と鍛えた品をまとめて選ばない。分解した時に戻る鉄と残滓は見積もりどおり', () => {
   const g = arena();
   const good = makeItem(g.rng, { level: 6, rank: 1, base: 'bow' });

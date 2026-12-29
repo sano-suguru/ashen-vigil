@@ -16,11 +16,13 @@ const earlyDmg = (l: number): number => 2.05 * (1 + 0.25 * grown(l)) * (1 + 0.10
 // 聖都の先で武器と主人公だけが直線的に伸びると、手数と即死が周回するたびに増える。
 // ここからは同じ武器で戦える長さを保ちつつ、残りの能力と弔いで埋める分だけ体力に足す。
 const LATE = 32;
+/** 装備を外した体力。 */
+export const heroHp = (l: number): number => 100 + 13 * (l - 1);
 const lateHp = earlyHp(LATE), lateDmg = earlyDmg(LATE);
 export const foeHp = (l: number): number => l <= LATE ? earlyHp(l)
   : lateHp * weaponPower(l) / weaponPower(LATE) * (1 + (l - LATE) * 0.008);
 export const foeDmg = (l: number): number => l <= LATE ? earlyDmg(l)
-  : lateDmg * (100 + 13 * (l - 1)) / (100 + 13 * (LATE - 1));
+  : lateDmg * heroHp(l) / heroHp(LATE);
 export const armorPower = (l: number): number => 6 * (1 + 0.16 * (l - 1));
 /** 次の段階までの経験。 */
 export const xpNeed = (l: number): number => Math.round(108 * l ** 1.58 + 50 * l);
