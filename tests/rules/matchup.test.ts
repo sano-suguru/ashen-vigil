@@ -1,3 +1,6 @@
+import { against, opponents } from '../../src/ui/opponents';
+import { HORDES } from '../../src/game/hordes';
+import { FOES } from '../../src/game/foes';
 import { expect, test } from 'vitest';
 import { arena, foe, wear } from '../helpers/game';
 import { affinity, faced } from '../../src/game/matchup';
@@ -69,4 +72,43 @@ test('自動プレイも初撃後に初めて袋の剣を比較する。弱点�
   bot.outfit(); expect(g.gear.weapon).toBe(first);
   hitFoe(g, f, { type: 'holy', dmg: 10, basic: true }, g.hero.x, g.hero.y);
   bot.outfit(); expect(g.gear.weapon).toBe(spare);
+});
+
+test('見張りの報せから守り終えるまで、拠点では大群の相手を選び直せる。出先での敗因は消さない', () => {
+  const g = new Game({ seed: 42 }); g.enter('home');
+  g.plan = { day: g.day + 2, kind: 'wraiths', big: false, lead: null, roads: [0, 1, 2] };
+  expect(opponents(g)).toEqual([]);
+  g.day++;
+  const onWatch = opponents(g);
+  expect(against(onWatch)?.kind).toBe('wraith');
+  expect(affinity(against(onWatch)!, 'cut')).toBeCloseTo(-0.3);
+  expect(affinity(against(onWatch)!, 'holy')).toBeCloseTo(0.5);
+  expect(affinity(against(onWatch, 'zombie')!, 'cut')).toBeCloseTo(0.1);
+  g.lastFall = { zone: 'quarrydeep', cause: { kind: 'foreman', traits: [] }, raid: false, dropped: false, replaced: false };
+  const two = opponents(g);
+  expect(against(two)?.kind).toBe('foreman');
+  expect(against(two, 'wraith')?.kind).toBe('wraith');
+  g.enter('field'); expect(opponents(g)).toEqual([]);
+  g.enter('home'); g.day++; g.beginHorde();
+  expect(against(opponents(g), 'last')?.kind).toBe('wraith');
+  const h = g.horde!;
+  h.reserves[1] = { name: '墓鼠', mix: [['rat', 1]], size: 1, hint: '' };
+  expect(opponents(g).some(c => c.id === 'rat')).toBe(false);
+  h.lull = 3;
+  expect(against(opponents(g), 'rat')?.kind).toBe('rat');
+  expect(against(opponents(g), 'rat')?.traits).toEqual([]);
+  g.endHorde(true);
+  expect(opponents(g).some(c => c.id === 'wraith')).toBe(false);
+});
+
+test('全ての報せで攻撃の相性と出現する敵が一致する。実際の陣容や乱数を変えない', () => {
+  const g = new Game({ seed: 42 }); g.enter('home');
+  const initial = g.rng.state;
+  for (const army of HORDES) {
+    g.plan = { day: g.day, kind: army.id, roads: [0], lead: null, big: true };
+    const list = opponents(g);
+    expect(list.map(q => q.foe.kind)).toEqual([...army.mix.map(([id]) => id), ...(army.front ? [army.front.giant] : [])]);
+    for (const c of list) expect(FOES[c.foe.kind].weak).toBeTruthy();
+    expect(g.rng.state).toBe(initial);
+  }
 });

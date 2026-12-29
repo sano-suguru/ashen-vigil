@@ -55,6 +55,7 @@ import { drainLevel, hasDrain } from '../game/draining';
 import { Afflictions } from './afflictions';
 import { Vessel } from './vessel';
 import { affinity, faced } from '../game/matchup';
+import { against, chooseFoe, opponents } from './opponents';
 import { costRow, itemCard, itemIcon, itemLabel, skillFacts, skillNote, skillText, weakness } from './describe';
 import { returnIn } from '../game/foe-ai';
 import { bearing } from './north';
@@ -111,6 +112,7 @@ export class Ui {
   private redraw: (() => void) | null = null;
   private page: Page = 'gear';
   private talentAt = '';
+  private compareFoe = '';
   private pickSlot: SlotName = 'weapon';
   private pickItem: Item | null = null;
   private order: 'new' | 'rank' | 'lock' | 'weak' = 'new';
@@ -455,7 +457,7 @@ export class Ui {
     this.panel = p; this.root.append(p); cls(this.root, 'modal', true);
     if (first) this.host.sound('open');
   }
-  closePanel(quiet = false): void { this.sideBySide = false; this.confirmBreak = null; this.recycle.clear(); if (!this.panel) return; this.panel.remove(); this.panel = null; this.redraw = null; this.waitKey = null; cls(this.root, 'modal', false); if (!quiet) this.host.sound('close'); }
+  closePanel(quiet = false): void { this.compareFoe = ''; this.sideBySide = false; this.confirmBreak = null; this.recycle.clear(); if (!this.panel) return; this.panel.remove(); this.panel = null; this.redraw = null; this.waitKey = null; cls(this.root, 'modal', false); if (!quiet) this.host.sound('close'); }
   private again(): void { this.redraw?.(); }
   refresh(): void { this.again(); }
   private pay(ok: unknown): void { this.host.sound(ok ? 'select' : 'deny'); this.again(); }
@@ -553,11 +555,11 @@ export class Ui {
     const pool = kind === 'weapon' && this.weaponKind ? stock.filter(i => familyOf(i) === this.weaponKind) : stock;
     const { list, filters, counts } = matchingGear(pool, this.filters);
     this.filters = filters;
-    const lord = kind === 'weapon' && (faced(g) ?? lastOpponent(g));
+    const foes = kind === 'weapon' ? opponents(g) : [], lord = against(foes, this.compareFoe);
     const compare = lord && weakness(lord);
     if (this.order === 'weak' && !compare) this.order = 'new';
     list.sort((a, b) => {
-      // 弱点順を自分で選んだ時だけ、探す品の印よりも目の前の主を優先する。
+      // 弱点順を自分で選んだ時だけ、探す品の印よりも相性を優先する。
       if (this.order === 'weak' && lord) {
         const worth = affinity(lord, basicType(b)) - affinity(lord, basicType(a));
         if (worth) return worth;
@@ -648,13 +650,13 @@ export class Ui {
         if (this.confirmBreak === pick) { g.salvage(pick); this.pickItem = null; this.confirmBreak = null; } else this.confirmBreak = pick;
         this.again();
       }, 'chip'));
-      cards.append(itemCard(pick, now ?? null, g, { keys: skillKeys(this.host.settings.keys) }));
+      cards.append(itemCard(pick, now ?? null, g, { keys: skillKeys(this.host.settings.keys), foe: lord }));
     }
     const other = now && (!pick || !samePattern(now, pick)) ? this.copies(g, now) : null;
     const current = now ? el('div', pair ? 'cards scroll current' : 'now',
       pair ? el('div', 'acts', el('span', 'compared', 'いまの装備'), btn('全身に戻る', swap, 'gold')) : el('div', 'small', 'いまの装備'),
       now.virtues.length || other ? el('div', 'acts', now.virtues.length ? btn('相性と入手先', () => this.search(g, now), 'chip gold') : null, other) : pair ? el('div', 'acts small', now.unique ? '専用の能力' : '細工なし') : null,
-      itemCard(now, null, g)) : null;
+      itemCard(now, null, g, { foe: lord })) : null;
     const weak = g.items.filter(it => plain(it) && it.level <= g.level);
     const viewed = list.filter(i => inspected(i) && !fitsWish(i, g.wish));
     const junk = g.items.filter(it => selectable(it) && this.recycle.has(it.id));
@@ -680,7 +682,11 @@ export class Ui {
       read.title = 'この欄の未確認の品を一つ開く';
       heading.append(read);
     }
-    const middle = el('div', 'mid', heading, order, filters.length ? tags : null, have, bagPages(this.bagPage, pages, jump));
+    const foe = chooseFoe(foes, this.compareFoe, id => {
+      this.compareFoe = id;
+      if (this.order === 'weak') jump(); else this.again();
+    });
+    const middle = el('div', 'mid', heading, order, foe, filters.length ? tags : null, have, bagPages(this.bagPage, pages, jump));
     if (junk.length) middle.append(el('div', 'acts', btn(`分解を確認　${junk.length}点`, () => this.scrap(g)), btn('解除', () => { this.recycle.clear(); this.again(); })));
     else {
       const mark = (items: readonly Item[]) => { for (const it of items) this.recycle.add(it.id); this.again(); };
@@ -737,6 +743,7 @@ export class Ui {
     return out;
   }
   private skillPage(g: Game, box: HTMLElement): void {
+    const foes = opponents(g), foe = against(foes, this.compareFoe);
     const open = skillSlots(g.level), keys = skillKeys(this.host.settings.keys), cur = g.skillBar[this.pickSkill];
     const bar = el('div', 'skillbar', ...g.skillBar.map((s, i) => btn([el('span', 'kbd', keys[i]), s ? img(skillIcon(s.id), 'ic') : el('span', 'cell'), el('span', 'nm', i >= open ? `レベル ${[1, 1, 2, 4, 8, 14][i]} から` : s ? SKILLS[s.id].name : '空き')], () => { if (i < open) { this.pickSkill = i; this.again(); } }, i === this.pickSkill ? 'sel' : '', i >= open)));
     const fams = [g.family(), 'fire', 'prayer', 'taint'] as const, list = el('div', 'scroll list');
@@ -747,14 +754,14 @@ export class Ui {
         list.append(btn([img(skillIcon(s.id), 'ic'), el('span', 'nm',
           el('span', '', s.name, on >= 0 ? el('span', 'kbd', keys[on]) : null),
           el('span', 'small', facts ? skillText(facts) : `レベル ${learnAt(s.id)} で使える`),
-          facts ? el('span', 'small gold', skillFacts(g, facts)) : null)],
+          facts ? el('span', 'small gold', skillFacts(g, facts, false, foe)) : null)],
           () => { setSkill(g, this.pickSkill, s.id); this.host.sound('select'); this.again(); }, cur?.id === s.id ? 'sel' : '', !facts));
       }
     }
-    const side = el('div', 'detail scroll');
+    const side = el('div', 'detail scroll', chooseFoe(foes, this.compareFoe, id => { this.compareFoe = id; this.again(); }));
     if (cur) {
       const facts = forecast(g, cur.id), s = facts.s;
-      side.append(el('h3', '', s.name), el('div', '', skillText(facts)), el('div', 'gold', skillFacts(g, facts, true)));
+      side.append(el('h3', '', s.name), el('div', '', skillText(facts)), el('div', 'gold', skillFacts(g, facts, true, foe)));
       const note = skillNote(facts);
       if (note) side.append(el('p', 'small', note));
       side.append(el('h3', '', 'この技に働く装備'));
@@ -895,6 +902,14 @@ export class Ui {
       const q = hordeKind(plan.kind), hd = g.horde;
       const roads = !hd ? plan.roads : hd.lull > 0 ? nextRoads(hd) : hd.roads;
       signs.push(el('h3', '', key('horde', q.name)), el('div', 'gold', `${roadsTo(roads)}から`), el('div', '', q.hint));
+      if (g.zone.id === 'home') {
+        const first = q.mix[0][0];
+        signs.push(el('div', 'acts', btn('武器を比べる　' + FOES[first].name, () => {
+          this.compareFoe = first; this.pickSlot = 'weapon'; this.order = 'weak';
+          this.pickItem = null; this.filters = []; this.weaponKind = ''; this.bagPage = 0;
+          this.book('gear');
+        }, 'main')));
+      }
       const guest = hd && comingCompany(hd);
       if (guest) signs.push(el('h3', '', `${hd.lull > 0 ? '次の' : ''}増援　${guest.name}`), el('div', 'small', guest.hint));
       if (q.front) signs.push(el('h3', '', key('giant', FOES[q.front.giant].name)));

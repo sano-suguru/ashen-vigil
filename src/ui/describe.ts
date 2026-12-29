@@ -4,8 +4,8 @@ import type { Item, Mat, Mats, StatKey, Wound } from '../game/types';
 import { FAMILY_NAMES, MAT_NAMES, WOUND_NAMES } from '../game/types';
 import { affixText, affixName, BASES, basicType, baseStats, compareItems, familyOf, overlaps, fmt, shownDelta, itemLore, itemOwner, patternName, RANK_NAMES, SLOTS, slotFor } from '../game/gear';
 import { openWork } from '../game/craft';
-import { affinity, faced, type Opponent } from '../game/matchup';
-import { lastOpponent } from '../game/return-trip';
+import { affinity, type Opponent } from '../game/matchup';
+import { against, opponents } from './opponents';
 import { FOES } from '../game/foes';
 import { UNIQUES } from '../game/uniques';
 import { VIRTUES } from '../game/properties';
@@ -28,8 +28,7 @@ export function weakness(f: Opponent): string {
   const up = where(1), down = where(-1);
   return [up && '弱点　' + up, (f.cds?.shatter ?? 0) > 0 ? '鎧破壊中' : down && '耐性　' + down].filter(Boolean).join('　／　');
 }
-function matchup(g: Game, type: Wound): HTMLElement | null {
-  const f = faced(g) ?? lastOpponent(g);
+function matchup(f: Opponent | undefined, type: Wound): HTMLElement | null {
   if (!f) return null;
   const k = affinity(f, type);
   if (!k) return null;
@@ -61,7 +60,7 @@ function protection(g: Game, it: Item, vs?: Item | null): HTMLElement | null {
     a !== b ? el('span', '', '同レベルの敵の直撃に対する軽減率') : null);
 }
 
-export function itemCard(it: Item, vs?: Item | null, g?: Game, { copies = false, keys }: { copies?: boolean; keys?: string[] } = {}): HTMLElement {
+export function itemCard(it: Item, vs?: Item | null, g?: Game, { copies = false, keys, foe }: { copies?: boolean; keys?: string[]; foe?: Opponent } = {}): HTMLElement {
   const u = it.unique ? UNIQUES[it.unique] : null, b = BASES[it.base];
   const out = el('div', `card rank${it.rank}`, el('div', 'head', el('span', `cell rank${it.rank}`, img(itemArt(it), 'art')), el('div', '', el('div', 'nm', itemLabel(it)), el('div', 'sub', `${RANK_NAMES[it.rank]}・${b.fam ? FAMILY_NAMES[b.fam] : SLOTS.find((s) => s.kind === it.kind)!.name}・レベル ${it.level}`))));
   // 同型の二品では、どちらも装備していない時に今着ている品が差を打ち消さないようにする。
@@ -82,7 +81,7 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game, { copies = false,
   if (b.fam && !copies) {
     const type = basicType(it), native = WEAPONS[b.fam].type;
     out.append(el('div', 'facts', el('span', '', '通常攻撃　' + WOUND_NAMES[type]),
-      type === native ? null : el('span', 'small', WOUND_NAMES[native] + 'の補正も有効'), g ? matchup(g, type) : null));
+      type === native ? null : el('span', 'small', WOUND_NAMES[native] + 'の補正も有効'), g ? matchup(foe ?? against(opponents(g)), type) : null));
   }
   if (changing) {
     const arts = changing.flatMap((q, i) => q && SKILLS[q.id].fam === b.fam
@@ -191,7 +190,7 @@ export function skillNote(f: Forecast): string {
   return out.join('');
 }
 
-export function skillFacts(g: Game, f: Forecast, detail = false): HTMLElement {
+export function skillFacts(g: Game, f: Forecast, detail = false, foe = against(opponents(g))): HTMLElement {
   if (f.command) return el('span', 'facts', el('span', '', '消費なし'));
   const { P, s, gift, count, spirit, hp, near, far } = f;
   const amount = Math.round(near) + (near === far ? '' : '〜' + Math.round(far));
@@ -216,7 +215,7 @@ export function skillFacts(g: Game, f: Forecast, detail = false): HTMLElement {
     out.push(`体力 ${cost || '0.1%未満'}${cost ? '%' : ''}`);
   }
   if (P.cd > 0.05) out.push(`クールダウン ${fmt(P.cd)}秒`);
-  const e = el('span', 'facts', el('span', '', out[0]), matchup(g, P.type), ...out.slice(1).map(t => el('span', '', t)));
+  const e = el('span', 'facts', el('span', '', out[0]), matchup(foe, P.type), ...out.slice(1).map(t => el('span', '', t)));
   if (detail) {
     if (f.cooldown > 0) e.append(el('span', 'down', `あと${fmt(f.cooldown)}秒`));
     if (spirit > g.hero.spirit || hp >= g.hero.hp - 1) e.append(el('span', 'down', spirit > g.hero.spirit ? '気力不足' : '体力不足'));
