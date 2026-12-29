@@ -46,7 +46,7 @@ export type SfxName =
   | 'bow'
   | 'hit_mail' | 'hit_wood' | 'hit_spirit' | 'hit_edge' | 'hit_point'
   | 'paper_tear' | 'drape' | 'egg_sack' | 'loose_iron' | 'iron_fall'
-  | 'shield_drive' | 'sliding_cut' | 'pulse_draw'
+  | 'shield_drive' | 'sliding_cut' | 'pulse_draw' | 'braced_iron' | 'iron_sweep' | 'iron_reap'
   | 'hit_flesh'
   | 'hit_bone'
   | 'finish'
@@ -1343,6 +1343,28 @@ export class AudioEngine {
           this.noise(v, { start: s, dur: 0.035, type: 'bandpass', f0: rand(1800, 3200) * r, q: 5, gain: 0.7 - i * 0.15, attack: 0.001 });
         }
         this.tone(v, { type: 'square', f0: 820 * r, f1: 600, dur: 0.04, gain: 0.12, attack: 0.001 });
+        break;
+      }
+      case 'braced_iron': {
+        // 鉄靴の踵を据え、盾の裏から剣を擦り出す。盾に受けた時の高い響きと分ける。
+        const v = this.voice(bus, o, rv(0.18), lp);
+        this.tone(v, { type: 'triangle', f0: 139 * r, f1: 73, dur: 0.166, gain: 0.55, attack: 0.003 });
+        this.noise(v, { type: 'lowpass', f0: 590 * r, f1: 265, q: 0.65, dur: 0.14, gain: 0.78, attack: 0.003 });
+        this.noise(v, { type: 'bandpass', start: 0.06, f0: 870 * r, f1: 2570 * r, q: 2.4, dur: 0.23, gain: 0.5, attack: 0.031 });
+        for (const f of [571, 1294, 2291]) this.tone(v, { type: 'sine', start: 0.112, f0: f * r, dur: 0.3, gain: 0.047, attack: 0.004 });
+        break;
+      }
+      case 'iron_sweep': case 'iron_reap': {
+        const high = name === 'iron_sweep', v = this.voice(bus, o, rv(0.24), lp);
+        this.noise(v, { type: 'bandpass', f0: high ? 820 : 310, f1: high ? 3040 : 1670, f2: high ? 430 : 260,
+          dur: 0.31, q: 1.1, gain: 0.78, attack: 0.043 });
+        this.tone(v, { type: 'triangle', f0: high ? 267 * r : 167 * r, f1: 75, dur: 0.19, gain: 0.31, attack: 0.027 });
+        if (high) for (const f of [718, 1429, 2841]) {
+          this.tone(v, { type: 'sine', f0: f * r, f1: f * 0.93 * r, dur: 0.3, gain: 0.049, attack: 0.02 });
+        } else for (let i = 0; i < 4; i++) {
+          this.noise(v, { start: 0.052 + 0.031 * i, type: 'bandpass', f0: 3160 * r, f1: 1060 * r, q: 2.4,
+            dur: 0.074, gain: 0.41 - 0.04 * i, attack: 0.002 });
+        }
         break;
       }
       case 'iron_draw': {

@@ -270,7 +270,30 @@ export function gibbet(s: Sheet, R: number, q: number): void {
 }
 /** 腕木から下りた縄と輪。z は輪の下端の高さ。 */
 export function hangRope(s: Sheet, R: number, z: number, q: number, k: number): void { const y = -4, x = R * 0.02 + Math.sin(q * 2 + k) * 1.4; twine(s, [[R * 0.02, -R * 0.42, 88], [x, y, z + 15]], 1.5); s.stroke([{ p: [x, y, z + 18], w: 4 }, { p: [x, y, z + 12], w: 3.6 }], 0x8a6a3c); twine(s, Array.from({ length: 13 }, (_, i): P3 => { const a = -1.571 + (i / 12) * 6.283; return [x + Math.cos(a) * 6.4, y, z + 5.6 - Math.sin(a) * 7]; }), 1.5); }
+// 空の鎧の小手が胸の上を一周した後、逆向きに足元へ戻る。二振り目の構えを土煙で隠さない。
+function circlingBlade(high: boolean): Strike {
+  return {
+    n: 5, fps: 21, turn: 16, reach: r => r + 7, up: 36, ahead: 1,
+    air(s, f, r) {
+      const dir = high ? -1 : 1, end = high ? 0.52 : -0.26;
+      const head = [0.78, 0.94, 1, 1, 1][f], tail = [0, 0.29, 0.57, 0.76, 0.89][f];
+      const z = high ? 23 - f * 1.4 : 7 + f * 0.52;
+      const start = end - dir * 5.61;
+      slash(s, { r, w: r * 0.153, a0: start, a1: end, head, tail, z, ky: dir * 0.069, ramp: DULL,
+        keep: [0.9, 0.83, 0.62, 0.48, 0.3][f], glow: 0 });
+      if (!high && f < 3) {
+        for (let i = 0; i < 6; i++) {
+          const a = start + (i + 1) * 0.79, d = r * (0.88 + 0.035 * f);
+          s.line([d * Math.cos(a), d * Math.sin(a), 1], [d * Math.cos(a + 0.08), d * Math.sin(a + 0.08), 3 + f],
+            f === 0 ? 0xf4d696 : f === 1 ? 0xab7048 : 0x76543d, 1.4, 0.6);
+        }
+      }
+    },
+  };
+}
+
 export const STRIKES: Record<string, Strike> = {
+  armorSpin: circlingBlade(true), armorReap: circlingBlade(false),
   sickle: D({ n: 6, fps: 24, turn: 16, reach: (r) => r + 9, up: 32,
     air(s, f, r) {
       // 鎌の先だけが輪を切る。内側の隙間は塗りつぶさない。

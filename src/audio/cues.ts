@@ -44,6 +44,8 @@ const FRACTURE: Record<Material, Cue> = {
   silk:['drape',0.81], skin:['hide_rim',0.78],
 };
 const CUES: Record<string, Cue | readonly Cue[]> = {
+  shieldShift: ['braced_iron', 0.78, 0.19],
+  armorSpin: ['iron_sweep', 0.75, 0.17], armorReap: ['iron_reap', 0.76, 0.15],
   ranks: ['horn', 0.36],
   inherit: [['chains_step', 0.54, 0.36], ['bell_strike', 0.25, 0.32]], charnel: ['iron_draw', 0.36, 0.27],
   jaw: [['eel_snap',0.79,0.29],['keel_step',0.42,0.38]], backwash: ['backwash',0.75,0.43],

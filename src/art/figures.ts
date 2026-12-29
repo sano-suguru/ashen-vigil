@@ -180,7 +180,7 @@ export const UNDEAD: Readonly<Record<UndeadKind, UndeadDef>> = {
   wraith: { poses: WR_POSES, model: (p, f) => wraith(p as never, f) },
   hammerer: { poses: [['walk',4],['attack',3],['thrust',3],['sweep',3],['forge',6],['guard',1],['stagger',1],['down',1]],
     model:(p,f)=>deadKnight((p==='sweep'?'attack3':p) as never,f,1,true) },
-  deadknight: { poses: [['knock', 6], ['walk', 4], ['attack', 3], ['thrust', 3], ['sweep', 3], ['guard', 1], ['stagger', 1], ['down', 1]], model: (p, f) => deadKnight((p === 'sweep' ? 'attack3' : p) as never, f) },
+  deadknight: { poses: [['knock', 6], ['walk', 4], ['attack', 6], ['thrust', 6], ['sweep', 7], ['guard', 5], ['stagger', 1], ['down', 1]], model: (p, f) => deadKnight((p === 'sweep' ? 'attack3' : p) as never, f) },
   bloated: { poses: BL_POSES, model: (p, f) => bloated(p as never, f) },
   banner: { poses: BANNER_POSES, model: (p, f) => bannerSkel(p as never, f) },
   hanged: { poses: HANGED_POSES, model: (p, f) => resident({ ...ZOMBIE, hanged: true }, p as never, f) },

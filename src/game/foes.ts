@@ -46,10 +46,10 @@ export const pose = (f: Foe, name: string, dur: number, hit = dur): void => { f.
 export const face = (g: Game, f: Foe): number => { const t = g.targetOf(f); return (f.heading = Math.atan2(t.y - f.y, t.x - f.x)); };
 export const reachOf = (g: Game, f: Foe): number => { const t = g.targetOf(f); return hypot(t.x - f.x, t.y - f.y) - t.r; };
 
-interface Blow { wind: number; rec: number; dmg?: number; type?: Wound; reach: number; w?: number; shape?: 'arc' | 'circle' | 'line'; ahead?: number; lunge?: number; push?: number; heavy?: boolean; pose?: string; slow?: number; burn?: number; rot?: number; root?: number; track?: number; walls?: number; fx?: string; /** 地に出す兆し。書けばふつうの一打でも出し、null なら大技でも出さない。 */ omen?: Omen | null }
+interface Blow { wind: number; rec: number; dmg?: number; type?: Wound; reach: number; w?: number; shape?: 'arc' | 'circle' | 'line'; ahead?: number; lunge?: number; push?: number; heavy?: boolean; pose?: string; slow?: number; burn?: number; rot?: number; root?: number; dir?: number; walls?: number; fx?: string; /** 地に出す兆し。書けばふつうの一打でも出し、null なら大技でも出さない。 */ omen?: Omen | null }
 /** 予兆を出し、間を置いて打つ。ほとんどの敵の攻撃がこの形。 */
 export function* blow(g: Game, f: Foe, o: Blow): Script {
-  const k = f.scale, dir = face(g, f);
+  const k = f.scale, dir = o.dir ?? face(g, f);
   // 踏み込んだ先で剣が当たる。地面に出す時点から踏み込みの距離を含める。
   const ahead = o.shape === 'circle' ? (o.ahead ?? 0) * k : (o.lunge ?? 0) * 0.03;
   const dx = Math.cos(dir) * ahead, dy = Math.sin(dir) * ahead;
@@ -180,7 +180,17 @@ export const FOES: Record<string, FoeDef> = {
   deadknight: { name: '屍騎士', hp: 92, dmg: 17, speed: 58, r: 8, poise: 52, weak: ARMOR, near: 28, ai: 'melee', sound: 'armor', xp: 2, moves: [
     { id: 'cleave', min: 0, max: 36, cd: 1.2, run: (g, f) => blow(g, f, { wind: 0.62, rec: 0.5, reach: 46, w: 2.2, lunge: 90, type: 'cut', push: 160 }) },
     { id: 'thrust', min: 24, max: 90, cd: 3.2, run: (g, f) => blow(g, f, { wind: 0.7, rec: 0.6, shape: 'line', reach: 84, w: 9, lunge: 260, type: 'pierce', dmg: 1.25, heavy: true, pose: 'thrust' }) },
-    { id: 'raise', min: 0, max: 130, cd: 7, w: 0.6, *run(g, f) { face(g, f); pose(f, 'guard', 1.3); f.guard = 0.8; for (let t = 0; t < 1.3; t += 0.1) { face(g, f); yield 0.1; } f.guard = 0; yield* blow(g, f, { wind: 0.32, rec: 0.7, reach: 52, w: 2.6, lunge: 240, type: 'cut', dmg: 1.3, pose: 'sweep' }); } },
+    { id: 'raise', min: 0, max: 130, cd: 7, w: 0.6, *run(g, f) {
+      // 盾を押し付ける間だけ追う。肩を引く時の足音から刃が来るまで、脇に出られる。
+      pose(f, 'guard', 1.3, 1.62);
+      f.guard = 0.8;
+      for (let i = 0; i < 9; i++) { face(g, f); yield 0.1; }
+      const dir = face(g, f);
+      g.fx({ k: 'shieldShift', x: f.x, y: f.y });
+      yield 0.4;
+      f.guard = 0;
+      yield* blow(g, f, { dir, wind: 0.32, rec: 0.7, reach: 52, w: 2.6, lunge: 240, type: 'cut', dmg: 1.3, pose: 'sweep' });
+    } },
   ] },
   bloated: { name: '膨れ屍', hp: 80, dmg: 15, speed: 36, r: 9, poise: 40, weak: { pierce: 0.3, fire: 0.3, blunt: -0.2 }, near: 22, ai: 'melee', sound: 'flesh', moves: [
     { id: 'slam', min: 0, max: 30, cd: 1.8, run: (g, f) => blow(g, f, { wind: 0.7, rec: 0.6, shape: 'circle', ahead: 16, reach: 32, push: 180 }) },
@@ -318,7 +328,10 @@ export const FOES: Record<string, FoeDef> = {
     { id: 'pole', min: 0, max: 56, cd: 1.8, run: (g, f) => blow(g, f, { wind: 0.55, rec: 0.5, shape: 'circle', reach: 62, push: 240 }) },
   ] },
   armor: { name: '空の鎧', hp: 120, dmg: 20, speed: 46, r: 9, poise: 80, weak: { ...ARMOR, holy: 0.2, taint: -0.4 }, near: 30, ai: 'melee', nobody: true, walls: 'break', sound: 'armor', xp: 2.2, moves: [
-    { id: 'spin', min: 0, max: 50, cd: 3.6, *run(g, f) { yield* blow(g, f, { wind: 0.75, rec: 0.16, pose: 'spin', shape: 'circle', reach: 56, type: 'cut', push: 190 }); yield* blow(g, f, { wind: 0.42, rec: 0.8, pose: 'reap', shape: 'circle', reach: 56, type: 'cut', push: 190, heavy: true }); } },
+    { id: 'spin', min: 0, max: 50, cd: 3.6, *run(g, f) {
+      yield* blow(g, f, { wind: 0.75, rec: 0.16, pose: 'spin', shape: 'circle', reach: 56, type: 'cut', push: 190, fx: 'armorSpin' });
+      yield* blow(g, f, { wind: 0.42, rec: 0.8, pose: 'reap', shape: 'circle', reach: 56, type: 'cut', push: 190, heavy: true, fx: 'armorReap' });
+    } },
     { id: 'chop', min: 0, max: 44, cd: 1.5, run: (g, f) => blow(g, f, { wind: 0.66, rec: 0.5, shape: 'line', reach: 64, w: 13, type: 'cut', dmg: 1.2, heavy: true }) },
   ] },
   werewolf: { name: '人狼', hp: 130, dmg: 18, speed: 118, r: 9, poise: 60, weak: { fire: 0.2, holy: 0.2 }, near: 34, ai: 'melee', walls: 'over', sound: 'flesh', xp: 3, moves: [

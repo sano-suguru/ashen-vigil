@@ -49,6 +49,7 @@ const DYES: Record<string, ReadonlyMap<number, number>> = Object.fromEntries(([[
 
 /** 合図の名から絵へ。技の絵（Fx.art）がない物だけに使う。 */
 const ART: Record<string, string> = {
+  armorSpin: 'armorSpin', armorReap: 'armorReap',
   ...Object.fromEntries(Object.keys(FOE_STRIKES).map((k) => [k, k])), // 主の力の技は、合図の名がそのまま絵の名
   bough: 'bough', hang: 'hang', kick: 'foekick', clutch: 'foeclutch', foeswing: 'foeswing', foechop: 'foechop', slam: 'slam', thud: 'slam', quake: 'slam', stomp: 'slam', crack: 'slam', rock: 'rock', ring: 'ring', bell: 'bell', gore: 'gore', execute: 'break', chain: 'chain', whip: 'cordwhip', rope: 'rope', beam: 'beam', starline: 'beam', ray: 'ray', gouge: 'gouge', bonerise: 'bonerise', roots: 'roots', rootring: 'rootring', crackline: 'crackline', star: 'starfall', ribrise: 'ribrise', starnova: 'starnova', coldray: 'coldray', discharge: 'discharge',
   horn: 'horn', howl: 'horn', rally: 'roused', phase: 'horn', smoke: 'soot', snuff: 'soot', hordelost: 'soot', dodge: 'dodge', parry: 'spark', clang: 'spark', guard: 'spark', kill: 'kill', vanish: 'vanish', allygone: 'vanish', fizzle: 'vanish', arrive: 'vanish', summon: 'rise', rise: 'rise', dirt: 'puffs', burrow: 'rise',

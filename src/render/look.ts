@@ -90,6 +90,14 @@ export const FLAIL_TIME = 8 / 24;
 export function strikeFrame(f: Foe, n: number): number {
   if (n <= 1) return 0;
   const dt = f.poseT - f.poseHit;
+  if (f.kind === 'deadknight' && n >= 5) {
+    if (f.pose === 'guard') return f.poseT < 0.12 ? 0 : f.poseT < 0.39 ? 1 : f.poseT < 0.9 ? 2 : f.poseT < 1.09 ? 3 : 4;
+    const t = f.poseT / f.poseHit;
+    if (f.pose === 'sweep') return dt < 0 ? (t < 0.58 ? 0 : t < 0.86 ? 1 : 2)
+      : dt < 0.065 ? 3 : dt < 0.16 ? 4 : dt < 0.42 ? 5 : 6;
+    if (f.pose === 'attack' || f.pose === 'thrust') return dt < 0 ? (t < 0.34 ? 0 : t < 0.84 ? 1 : 2)
+      : dt < 0.095 ? 3 : dt < 0.31 ? 4 : 5;
+  }
   if (f.kind === 'dog') {
     if (f.pose === 'attack') return dt < -0.24 ? 0 : dt < -0.12 ? 1 : dt < 0 ? 2 :
       dt < 3 / 60 ? 3 : dt < 7 / 60 ? 4 : dt < 10 / 60 ? 5 : 6;
@@ -193,7 +201,9 @@ export function foeShown(g: Game, f: Foe, cam: number, time: number): Shown {
     if (EMERGE_KINDS.has(kind)) { let i = 0; while (i < 5 && p > EMERGE_ENDS[i]) i++; return { sp: undeadFigure(kind, step, 'emerge', i, variantOf(g, f)), scale }; }
     return { sp: undeadFigure(kind, step, 'walk', 0, variantOf(g, f)), scale, sink: (1 - p) * 26 };
   }
-  if (kind === 'banner' && pose === 'guard') {
+  if (kind === 'deadknight' && pose === 'guard') {
+    fr = f.poseHit > f.poseDur ? strikeFrame(f, undeadFrames(kind, pose)) : 2;
+  } else if (kind === 'banner' && pose === 'guard') {
     fr = Math.min(6, Math.floor((f.poseT + 1e-6) * 5));
   } else if (kind === 'cart' && (pose === 'run' || pose === 'walk')) {
     // 地面を進んだ分だけ回す。直径12、走る姿だけ二回転で一巡する。

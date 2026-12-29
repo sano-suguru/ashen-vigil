@@ -291,3 +291,29 @@ it('一体への炎は大きく残し、同じ時に隣り合った火だけは�
   burn(0);
   expect(view.plays.at(-1)?.k).toBe(1);
 });
+
+it('空の鎧の二連撃で土煙や地割れを出さない。高い刃と低い刃をそれぞれ一度鳴らす', () => {
+  const g = arena(), f = foe(g, 'armor', 44), fx = new Effects(), sound = hear();
+  g.hero.ghost = 4; f.state = 'act'; f.tgt = g.hero; f.wait = 0;
+  f.script = f.def.moves.find(m => m.id === 'spin')!.run(g, f);
+  const heard: string[] = [];
+  for (let i = 0; i < 150 && f.state === 'act'; i++) {
+    run(g, 1);
+    for (const e of g.takeFx()) {
+      if (e.text !== 'armor' || e.type !== 'cut') continue;
+      fx.on(e, g);
+      heard.push(...sound([e, e], 1 + i / 60));
+    }
+  }
+  expect(heard).toEqual(['iron_sweep', 'iron_reap']);
+  expect(fx.plays.map(a => a.id)).toEqual(['armorSpin', 'armorReap']);
+  expect(fx.stains.length).toBe(0);
+  expect(fx.shake).toBe(0);
+  for (const { s, r } of fx.plays) for (let i = 0; i < s.n; i++) {
+    for (let j = 0; j < 16; j++) {
+      const sheet = new Sheet(j * Math.PI / 8, s.reach(r), s.up);
+      s.air!(sheet, i, r, 0);
+      expect(sheet.px.some(Boolean)).toBe(true);
+    }
+  }
+});

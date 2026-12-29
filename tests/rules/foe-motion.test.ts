@@ -525,3 +525,57 @@ test('坑夫の刃は石壁の所で火花を散らす。扇の開いた側に�
     expect(fx.find(e => e.k === 'foeswing')!.r).toBeLessThan(19);
   }
 });
+
+test('屍騎士は盾を構えてから剣を抜いた向きに踏み出す。解除を待って振り直さない', () => {
+  for (const turn of [false, true]) {
+    const { g, f } = wind('deadknight', 'raise', 33);
+    const hp = g.hero.hp;
+    let signs = 0, time = 0;
+    run(g, 28, { my: 0.45 });
+    expect(Math.sin(f.heading)).toBeGreaterThan(0.1);
+    expect(f.guard).toBe(0.8);
+    let a = 0;
+    for (let i = 29; i <= 109; i++) {
+      run(g, 1, turn && signs && i >= 63 ? { mx: 0.68, my: 1 } : {});
+      for (const event of g.takeFx()) {
+        if (event.k === 'shieldShift') {
+          signs++;
+          a = f.heading;
+          expect(f.guard).toBeGreaterThan(0);
+          expect(f.pose).toBe('guard');
+          expect(f.poseHit - f.poseT).toBeCloseTo(0.72, 1);
+        }
+        if (event.k === 'foeswing') {
+          time = i;
+          expect(event.a).toBeCloseTo(a);
+          expect(f.guard).toBe(0);
+          expect(f.pose).toBe('sweep');
+        }
+      }
+      if (signs) expect(f.heading).toBeCloseTo(a);
+    }
+    expect(signs).toBe(1);
+    expect(time).toBe(97);
+    expect(g.hero.hp < hp).toBe(!turn);
+  }
+});
+
+test('屍騎士の盾を上げたままの手に光が走らず、攻撃に移ってから合図は一度だけ', () => {
+  for (const swift of [false, true]) {
+    const { g, f } = wind('deadknight', 'raise', 57);
+    if (swift) { f.traits.push('swift'); f.k = 8; }
+    let runs = 0, before = false;
+    const seen = new Set<string>();
+    for (let i = 0; i < 180 && f.state === 'act'; i++) {
+      const dt = f.poseHit - f.poseT;
+      const visible = dt > -0.02 && dt < 0.24;
+      if (visible) expect(f.pose).toBe('sweep');
+      if (visible && !before) runs++;
+      before = visible;
+      seen.add(f.pose + strikeFrame(f, undeadFrames('deadknight', f.pose)));
+      run(g, 1);
+    }
+    expect(runs).toBe(1);
+    expect(seen.size).toBe(12);
+  }
+});
