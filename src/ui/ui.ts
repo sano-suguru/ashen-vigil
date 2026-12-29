@@ -28,7 +28,7 @@ import { BUILDS, BUILD_KINDS, MAX_BUILD_LEVEL, upgradeCost, SALVAGE, fitted, loc
 import { canSave } from '../game/save';
 import { afford, repairAll, repairCost, upgrade } from '../game/base';
 import { announced, comingCompany, hordeKind, nextRoads, roadsTo, pressed } from '../game/hordes';
-import { postEffect, wardbook } from './wardbook';
+import { buildingTip, postEffect, wardbook } from './wardbook';
 import { FIRE_MAX, armed, COST, station } from '../game/kindling';
 import { hourName, DAY_LEN, RECALL_TIME } from '../game/clock';
 import { HARDNESS, LEVEL_CAP, xpNeed } from '../game/scale';
@@ -1093,8 +1093,8 @@ export class Ui {
     if (power) info.append(el('div', 'small', `守り火 ${power}　`, part
       ? from ? el('span', 'gold', `${part.name}　${part.effect}`) : `${part.place}で${part.name}を探すと強化できる。`
       : '通常攻撃や技を当てると、すべての仕掛けに火が戻る。'));
-    if (d.walls === 'wall') info.append(el('div', 'small', g.flag('v.bank') ? '点線は壁の中央を狙う通常攻撃の初弾。丸は反射点。敵がいない時の往路を示す。'
-      : 'バウンドの矢は壁の向きで跳ねる。突き飛ばした敵をぶつける場所にもなる。'));
+    const tip = buildingTip(g,sel);
+    if (tip && (!h || d.walls)) info.append(el('div', 'small', tip));
     if (h) {
       const prior = g.lastDefense, log = prior?.posts[station(h)];
       if (prior && log) info.append(el('div', 'small', `${prior.day}日目　この位置で作動 ${log.fired}　直撃 ${log.hits}　${postEffect(h.kind, log.aided)}`));

@@ -212,6 +212,18 @@ export class Player {
     // 打ち直す分を先に取る。ある物の材料が足りなくても、ほかを置ける場合がある。
     const spare = (k: BuildKind, times: number): boolean => afford(g.store, BUILDS[k].cost)
       && Object.entries(forgeCost(g)).every(([m, n]) => g.store[m as 'wood'] - ((BUILDS[k].cost as Record<string, number>)[m] ?? 0) >= n! * times);
+    // 前もって分かる弓兵の列には、灯と道を結ぶ筋へ門を置く。弩からの射線は残す。
+    if (sign?.kind === 'archers' || sign?.kind === 'march' || guest?.mix.some(([id]) => id === 'archer')) {
+      const lanes = [...new Set([...(h && h.lull > 0 ? nextRoads(h) : sign?.roads ?? []), 0, 1, 2])];
+      for (const road of lanes) {
+        if (has('gate') >= 3 || !spare('gate', 2)) break;
+        const a = roads[road];
+        if (g.structs.some(q => q.kind === 'gate' && Math.cos(a - Math.atan2(q.y-L.y,q.x-L.x)) > 0.92)) continue;
+        for (const d of [72,65,79,57,86,94,104,118,130,146,153,162]) {
+          if (build(g,'gate',L.x+Math.cos(a)*d,L.y+Math.sin(a)*d,a+Math.PI/2)) break;
+        }
+      }
+    }
     for (const [j, [k, n]] of want.entries()) while (has(k) < n && spare(k, j < first.length + 4 ? 1 : 3)) {
       const i = has(k), a = roads[i % 3] + (k === 'ballista' ? 0.35 : k === 'tower' ? -0.75 : 0);
       const d = k === 'ballista' ? 95 : k === 'tower' ? 110 : k === 'holylamp' ? 120 : 150 + Math.floor(i / 3) * 44;

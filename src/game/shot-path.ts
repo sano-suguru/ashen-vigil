@@ -51,7 +51,7 @@ function cut(b: Post, x: number, y: number, dx: number, dy: number, pad = 0) {
 }
 
 function parapet(g: Game, x: number, y: number, dx: number, dy: number, plan?: Proposal, pad = 0, gates = false) {
-  let first = plan && cut(plan.wall,x,y,dx,dy,pad);
+  let first = plan && (gates || BUILDS[plan.wall.kind].walls === 'wall') ? cut(plan.wall,x,y,dx,dy,pad) : undefined;
   for (const b of g.structs) {
     if (b.hp <= 0 || b === plan?.moving || b === plan?.wall || (b.kind !== 'wall' && b.kind !== 'palisade' && !(gates && b.kind === 'gate'))) continue;
     const at = cut(b,x,y,dx,dy,pad);
@@ -159,11 +159,20 @@ export interface Guide {
   end: 'bounce' | 'stop' | 'tip' | 'split';
 }
 
+export function sight(g: Game, kind: Structure['kind']): 'bank' | 'stake' | 'drill' | undefined {
+  if (!BUILDS[kind].walls || (g.family() !== 'bow' && g.family() !== 'rite')) return;
+  if (g.flag('v.bank')) return 'bank';
+  if (g.flag('v.stake')) return 'stake';
+  if (g.flag('v.drill')) return 'drill';
+}
+
 /** 通常攻撃の初弾。敵がいない状態なので、分岐は最初の反射だけ。照準は壁の中央。
  * 物を置いたり一時的に消したりせず、置く予定の一枚だけを線分との交差に加える。 */
 export function bankPath(g: Game, wall: Post, moving?: Structure): Guide[] {
   const h = g.hero, family = g.family();
-  if (!g.flag('v.bank') || BUILDS[wall.kind].walls !== 'wall' || (family !== 'bow' && family !== 'rite')) return [];
+  const mode = sight(g,wall.kind);
+  if (!mode) return [];
+  const flight = mode === 'bank' ? 'bank' : 'hero';
   const plan = { wall, moving };
   const path: Guide[] = [];
   let a = Math.atan2(wall.y-h.y,wall.x-h.x);
@@ -172,11 +181,11 @@ export function bankPath(g: Game, wall: Post, moving?: Structure): Guide[] {
   const ox = Math.cos(a)*8, oy = Math.sin(a)*8;
   let from: Position = { x:h.x, y:h.y };
   let x = h.x, y = h.y;
-  if (!contact(g,'bank',x,y,ox,oy,plan)) { x += ox; y += oy; }
-  let banks = BANK_LIMIT, life = first.reach/speed;
+  if (!contact(g,flight,x,y,ox,oy,plan)) { x += ox; y += oy; }
+  let banks = mode === 'bank' ? BANK_LIMIT : 0, life = first.reach/speed;
   for (let t=STEP;t<=life+STEP;t+=STEP) {
     const dx = Math.cos(a)*speed*STEP, dy = Math.sin(a)*speed*STEP;
-    const hit = contact(g,'bank',x,y,dx,dy,plan);
+    const hit = contact(g,flight,x,y,dx,dy,plan);
     if (!hit) {
       x += dx; y += dy;
       if (t >= life) { path.push({ from, to:{x,y}, end:'tip' }); break; }

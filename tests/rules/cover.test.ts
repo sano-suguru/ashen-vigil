@@ -1,4 +1,7 @@
 import { expect, test } from 'vitest';
+import { Game } from '../../src/game/game';
+import { Player } from '../../tools/lib/play';
+import { PLANS } from '../../tools/lib/bot';
 import { arena, foe, run } from '../helpers/game';
 import { addStruct } from '../../src/game/base';
 import { startHorde } from '../../src/game/hordes';
@@ -81,4 +84,21 @@ test('灯の前で受けた矢は灯にも、傍らの仲間にも二重に当�
       expect(raid.hp).toBe(raid.max);
     } else expect(pal.hp < 80 || raid.hp < raid.max).toBe(true);
   }
+});
+
+test('自動プレイも弓兵の兆しを見てから門を用意する。再訪のたびに同じ方角へ重ねない', () => {
+  const g = new Game({seed:42}), p = new Player(g,PLANS[0]);
+  g.enter('home');
+  g.store = {wood:3000,stone:1500,dust:2500,iron:900};
+  const gates = () => g.structs.filter(q => q.kind==='gate');
+  g.plan = { day:g.day+2, kind:'archers', roads:[0,1], lead:null, big:false };
+  p.construct(); expect(gates()).toHaveLength(0);
+  g.plan.day--;
+  p.construct(); expect(gates()).toHaveLength(3);
+  const lamp = g.homeZone!.mark('lamp');
+  for (const k of [0,1,2]) {
+    const at = g.homeZone!.mark(`road${k}`), dir = Math.atan2(at.y-lamp.y,at.x-lamp.x);
+    expect(gates().some(q=>Math.abs(Math.cos(dir-q.rot))<0.01 && Math.cos(dir-Math.atan2(q.y-lamp.y,q.x-lamp.x))>0.99)).toBe(true);
+  }
+  p.construct(); expect(gates()).toHaveLength(3);
 });

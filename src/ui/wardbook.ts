@@ -1,3 +1,5 @@
+import type { Game } from '../game/game';
+import { sight } from '../game/shot-path';
 import type { BuildKind } from '../game/types';
 import type { DefenseRecord } from '../game/hordes';
 import { earnsExtra } from '../game/rewards';
@@ -19,6 +21,32 @@ const advice: Record<string, string> = {
   bloated: '腹が膨れてきたら、灯から押し離せ。倒れても近寄るな。',
   worm: '地面が動いたら足を止めるな。灯から離れて誘い出せ。',
 };
+
+// 建てる時に変えられるのは、壁の角度、道の幅、罠を挟む順番。手持ちの品で実行できる手を一つだけ添える。
+export function buildingTip(g: Game, k: BuildKind): string {
+  const has = (id:string) => g.flag('v.' + id);
+  switch (sight(g,k)) {
+    case 'bank': return k === 'gate'
+      ? '金の点線は初弾の往路。門は通り抜け、その先の柵や石壁で跳ねる。'
+      : '金の点線は壁の中央を狙う初弾の往路。丸は反射点。敵がいない時の筋を示す。';
+    case 'stake': return '金の点線は大矢の射程。敵の背に壁が来る角度から射ると、縫い止められる。';
+    case 'drill': return '金の点線は初弾の射程。道を細く絞り、一列に並んだ敵を貫ける。';
+  }
+  const wall = BUILDS[k].walls;
+  if (wall || k === 'spikes') {
+    if (has('wallop')) return '壁激突で追い打ちを狙うなら、壁の手前に杭を敷いてそこへ突き飛ばす。';
+    if (has('batter')) return '突き破りは敵を左右にはじく。通り道の両脇に杭を敷くと刺しやすい。';
+    if (has('spit')) return '串刺しは柵を抜け、石壁で止まる。杭の列に沿って三突き目を通す。';
+    if (has('snatch') || has('harpoon')) return '敵と自分の間に杭を敷く。遠い相手を手元へ引けば杭を踏ませられる。';
+    if (has('hook')) return '巻き込みは横の敵を正面へ集める。三打目を落とす所に杭を。';
+    if (has('gatewall')) return '盾の衝撃で敵を押し返す。杭の床を背負った敵に正面から打たせる。';
+    if (has('quake')) return '余震は壁を越えない。口を狭めた所で三打目を落とし、後続を巻き込む。';
+    if (has('reflect') && wall) return '盾反射で射返すなら、矢が壁に刺さる前に前へ出て盾を向ける。';
+    if (has('tripwire')) return '弦の罠を道に渡せるように、二射目と三射目を両脇へ撃ち分ける。';
+  }
+  if (k === 'firepot' && has('flame')) return '火炎で狙いを付けた敵が油の標的。杭の床を隣に敷けば火の中に残せる。';
+  return wall === 'wall' ? '敵の矢を止める。壁際へ敵を押し込むときや、バウンドで矢を返すときにも使える。' : '';
+}
 
 const actions: Partial<Record<BuildKind, string>> = {
   spikes: '押し込み', tower: '空中・霊', ballista: '縫い止め', firepot: '火の筋', holylamp: '防いだ弾',

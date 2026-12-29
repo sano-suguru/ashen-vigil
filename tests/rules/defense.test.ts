@@ -8,6 +8,7 @@ import { hitFoe } from '../../src/game/combat';
 import { fixturePose } from '../../src/render/fixtures';
 import { buildModel } from '../../src/art/models';
 import { bankPath, boltLane } from '../../src/game/shot-path';
+import { buildingTip } from '../../src/ui/wardbook';
 import { crossWall, rebound } from '../../src/game/ballistics';
 import type { Game } from '../../src/game/game';
 import type { BuildKind } from '../../src/game/types';
@@ -330,6 +331,39 @@ test('石壁を動かす前に二面の反射と破片を見通せる。元の�
   for (const [i, q] of [east,north].entries()) {
     expect(hits[i].x).toBeCloseTo(q.to.x);
     expect(hits[i].y).toBeCloseTo(q.to.y);
+  }
+});
+
+test('門越しの初射は実際の貫通・大矢・バウンドの届いた先と揃う。門で跳ね返らない', () => {
+  for (const [weapon, virtues] of [
+    ['bow',['stake']], ['bow',['drill']], ['rite',['drill','hound']], ['bow',['bank']], ['rite',['bank']],
+  ] as const) {
+    const g = yard(false);
+    wear(g,weapon,'weapon',{virtues:[...virtues],make:0});
+    const gate = { kind:'gate', x:C+83, y:C, rot:Math.PI/2 } as const;
+    const path = bankPath(g,gate);
+    expect(path.map(p => p.end)).toEqual(['tip']);
+    expect(buildingTip(g,gate.kind)).toContain('金の点線');
+    place(g,'gate',83,0,gate.rot);
+    expect(bankPath(g,gate)).toEqual(path);
+    run(g,12,i=>({ax:gate.x,ay:gate.y,attack:i===0}));
+    const shot = g.shots[0];
+    expect(shot).toBeDefined();
+    run(g,72);
+    expect(g.shots).toHaveLength(0);
+    expect(shot.x).toBeCloseTo(path[0].to.x);
+    expect(shot.y).toBeCloseTo(path[0].to.y);
+  }
+});
+
+test('手持ちの武器を替えれば、杭を置くのに適した場所も変わる', () => {
+  const g=yard(false);
+  for (const [weapon,trait,word] of [
+    ['spear','spit','三突き目'], ['great','batter','両脇'], ['mace','quake','余震'],
+    ['sword','reflect','盾反射'], ['bow','tripwire','弦の罠'], ['rite','flame','火炎'],
+  ] as const) {
+    wear(g,weapon,'weapon',{virtues:[trait]});
+    expect(buildingTip(g,trait==='reflect'?'palisade':trait==='flame'?'firepot':'spikes')).toContain(word);
   }
 });
 
