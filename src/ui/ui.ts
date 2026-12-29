@@ -62,7 +62,7 @@ import { costRow, itemCard, itemIcon, itemLabel, skillFacts, skillNote, skillTex
 import { returnIn } from '../game/foe-ai';
 import { bearing } from './north';
 import { MapView, mark, nightPin } from './map';
-import { ACTIONS, keyName, resetKeys, saveSettings, skillKeys, type Action, type Settings } from '../settings';
+import { ACTIONS, buildKey, keyName, resetKeys, saveSettings, skillKeys, type Action, type Settings } from '../settings';
 
 export interface UiHost {
   settings: Settings;
@@ -389,7 +389,7 @@ export class Ui {
     if (code === k.build && g.zone.id === 'home' && !pressed(g) && g.hero.dead <= 0) { this.building = this.building ? null : { kind: 'palisade', rot: 0 }; this.speech = null; return true; }
     if (this.building) {
       const n = /^Digit(\d)$/.exec(code), i = n ? (+n[1] + 9) % 10 : -1;
-      if (i >= 0 && BUILD_KINDS[i]) { delete this.building.moving; this.building.kind = BUILD_KINDS[i]; return true; }
+      if (i >= 0 && BUILD_KINDS[i] && buildKey(k, i)) { delete this.building.moving; this.building.kind = BUILD_KINDS[i]; return true; }
       if (code === k.s4) { this.building.rot += Math.PI / 8; return true; }
       if (code === k.s3 && this.hover) {
         if (this.hover.hp > 0) {
@@ -1140,9 +1140,11 @@ export class Ui {
     const sel = h ? h.kind : b.kind, d = BUILDS[sel];
     const pick = (kind: BuildKind) => { delete b.moving; b.kind = kind; };
     // 素材がなくても、何に効くかと、どこへ部材を探しに行けるかは読める。
-    const palette = el('div', 'pal', ...BUILD_KINDS.map((q, i) =>
-      btn([img(buildIcon(q, fitted(g, q)), 'mark'), i < 10 ? el('span', 'kbd', String((i + 1) % 10)) : null, el('span', 'small', BUILDS[q].name)],
-        () => pick(q), q === b.kind ? 'sel' : afford(g.store, BUILDS[q].cost) ? '' : 'short')));
+    const palette = el('div', 'pal', ...BUILD_KINDS.map((q, i) => {
+      const key = buildKey(k, i);
+      return btn([img(buildIcon(q, fitted(g, q)), 'mark'), key && el('span', 'kbd', key), el('span', 'small', BUILDS[q].name)],
+        () => pick(q), q === b.kind ? 'sel' : afford(g.store, BUILDS[q].cost) ? '' : 'short');
+    }));
     const info = el('div', 'inf', el('div', '', el('b', 'gold', m ? `移設　${d.name}　レベル ${m.level}` : d.name), `　${d.desc}`));
     const part = SALVAGE[sel];
     const power = COST[sel as keyof typeof COST];
@@ -1237,7 +1239,7 @@ export class Ui {
     const s = this.host.settings;
     this.show('keys', '操作', (b) => b.append(
       el('div', 'small', 'マウスで狙う　左長押しで三連撃　右で技 1', el('br'), '照準に金の印が二つ出ると、次が三打目。'),
-      el('div', 'keygrid scroll', ...ACTIONS.map((a) => btn([el('span', 'nm', a.name), el('span', 'kbd', this.waitKey === a.id ? '……' : keyName(s.keys[a.id]))], () => { this.waitKey = a.id; this.again(); }))), btn('初めに戻す', () => { resetKeys(s); saveSettings(s); this.again(); })), back ? { back } : {});
+      el('div', 'keygrid scroll', ...ACTIONS.map((a) => btn([el('span', 'nm', a.name), el('span', 'kbd', this.waitKey === a.id ? '……' : keyName(s.keys[a.id]))], () => { this.waitKey = a.id; this.again(); }))), btn('初めに戻す', () => { this.waitKey = null; resetKeys(s); saveSettings(s); this.again(); })), back ? { back } : {});
   }
   /** 題の画面など、外から組み立てる画面。 */
   custom(kind: string, title: string, draw: (b: HTMLElement) => void, o: { back?: string; stay?: boolean } = {}): void { this.show(kind, title, draw, o); }

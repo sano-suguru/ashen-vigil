@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest';
+import { buildKey, loadSettings } from '../../src/settings';
 import { Input } from '../../src/input';
 
 function mouse(body: (input: Input, canvas: EventTarget, win: EventTarget) => void): void {
@@ -59,5 +60,40 @@ test('絞り込みの開閉・音量・ページ番号を操作しても、既�
     Object.assign(win, { tagName: 'BUTTON' });
     win.dispatchEvent(Object.assign(new Event('keydown'), {code:'Enter'}));
     expect(use).toHaveBeenCalledWith('Enter');
+  });
+});
+
+test('袋の上に移した照準は再開時に盾へ渡し、パネルのクリックは攻撃に使わない', () => {
+  mouse((input, canvas, win) => {
+    const move = (target: EventTarget, x: number) =>
+      target.dispatchEvent(Object.assign(new Event('mousemove'), { clientX: x, clientY: 275 }));
+    move(canvas, 62);
+    move(win, 783);
+    win.dispatchEvent(Object.assign(new Event('mousedown'), { button: 0, clientX: 791, clientY: 280 }));
+    input.endFrame();
+    expect(input.mouseX).toBe(62);
+    input.resumeAim();
+    expect([input.mouseX, input.mouseY]).toEqual([791, 280]);
+    expect(input.lmb || input.lmbPressed).toBeNull();
+    move(win, 29); move(canvas, 410);
+    input.resumeAim();
+    expect(input.mouseX).toBe(410);
+  });
+});
+
+test('矢印は割り当てた一つの操作を優先し、建てる時の数字も実際に選べるものだけを表示する', () => {
+  mouse((input, _canvas, win) => {
+    const k = loadSettings().keys;
+    win.dispatchEvent(Object.assign(new Event('keydown'), { code: 'ArrowLeft' }));
+    expect(input.walking(k, 'left')).toBe(true);
+    k.s2 = 'ArrowLeft';
+    expect(input.walking(k, 'left')).toBe(false);
+    k.s2 = 'KeyQ'; k.up = 'ArrowLeft';
+    expect(input.walking(k, 'left')).toBe(false);
+    expect(input.walking(k, 'up')).toBe(true);
+    expect(Array.from({ length: 12 }, (_, i) => buildKey(k, i))).toEqual([...'1234567890', '', '']);
+    k.s4 = 'Digit2'; k.map = 'Digit0';
+    expect(buildKey(k, 1)).toBe('');
+    expect(buildKey(k, 9)).toBe('');
   });
 });

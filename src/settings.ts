@@ -19,3 +19,11 @@ export const resetKeys = (s: Settings): void => { s.keys = fresh().keys; };
 const NAMES: Record<string, string> = { Space: 'Space', ShiftLeft: '左Shift', ShiftRight: '右Shift', ControlLeft: '左Ctrl', ControlRight: '右Ctrl', AltLeft: '左Alt', Tab: 'Tab', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: 'Enter' };
 export const keyName = (c: string): string => NAMES[c] ?? c.replace(/^(Key|Digit)/, '').replace('Numpad', '#');
 export const skillKeys = (k: Settings['keys']) => ['右', keyName(k.s2), keyName(k.s3), keyName(k.s4), keyName(k.s5), keyName(k.s6)];
+
+/** 建築中も使う操作のキーを、施設を選ぶ数字で奪わない。初期設定の薬（1）は建築中には飲めない。 */
+const shared: Action[] = ['up', 'down', 'left', 'right', 's2', 's3', 's4', 's6', 'build', 'bag', 'skills', 'talents', 'map'];
+export function buildKey(keys: Settings['keys'], i: number): string {
+  if (i < 0 || i > 9) return '';
+  const number = String((i + 1) % 10);
+  return shared.some(id => keys[id] === 'Digit' + number) ? '' : number;
+}

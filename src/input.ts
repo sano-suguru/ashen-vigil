@@ -1,8 +1,13 @@
 // キーボードとマウス。押された瞬間（pressed）と押しっぱなし（down）を分けて持つ。
 
+import { ACTIONS, type Settings } from './settings';
+
+const arrows = { right: 'ArrowRight', left: 'ArrowLeft', down: 'ArrowDown', up: 'ArrowUp' };
+
 export class Input {
   private down = new Set<string>();
   private pressed = new Set<string>();
+  private overUi: { x: number; y: number } | null = null;
   mouseX = 0;
   mouseY = 0;
   lmb = false;
@@ -40,11 +45,20 @@ export class Input {
     });
     window.addEventListener('keyup', (e) => this.down.delete(e.code));
     window.addEventListener('blur', () => this.clear());
+    // パネルの上を動かしてから閉じても、盾は今の照準へ向ける。一方で施設の一覧を
+    // 操作中は、その裏へ工事中の壁を伸ばしたり、注目した施設を取り違えたりしない。
+    const track = (e: MouseEvent) => {
+      if (e.target !== canvas) this.overUi = { x: e.clientX, y: e.clientY };
+    };
+    window.addEventListener('mousemove', track, true);
+    window.addEventListener('mousedown', track, true);
     canvas.addEventListener('mousemove', (e) => {
+      this.overUi = null;
       this.mouseX = e.clientX;
       this.mouseY = e.clientY;
     });
     canvas.addEventListener('mousedown', (e) => {
+      this.overUi = null;
       this.mouseX = e.clientX;
       this.mouseY = e.clientY;
       if (e.button === 0) {
@@ -69,6 +83,18 @@ export class Input {
       },
       { passive: false },
     );
+  }
+
+  resumeAim(): void {
+    if (!this.overUi) return;
+    this.mouseX = this.overUi.x; this.mouseY = this.overUi.y;
+    this.overUi = null;
+  }
+
+  /** 矢印を技や別の方向に割り当てた時は、そのキーで元の方向へ歩かない。 */
+  walking(keys: Settings['keys'], dir: keyof typeof arrows): boolean {
+    const key = arrows[dir];
+    return this.down.has(keys[dir]) || (this.down.has(key) && !ACTIONS.some(a => keys[a.id] === key));
   }
 
   isDown(code: string): boolean {

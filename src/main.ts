@@ -219,7 +219,7 @@ ui.onAsk = (a) => { if (a.kind === 'lapse') play(a.id as LapseKind); };
 
 function intent(): Intent {
   const k = settings.keys, c = renderer.cam, m = renderer.toWorld(input.mouseX, input.mouseY);
-  let sx = (input.isDown(k.right) || input.isDown('ArrowRight') ? 1 : 0) - (input.isDown(k.left) || input.isDown('ArrowLeft') ? 1 : 0), sy = (input.isDown(k.down) || input.isDown('ArrowDown') ? 1 : 0) - (input.isDown(k.up) || input.isDown('ArrowUp') ? 1 : 0);
+  let sx = (input.walking(k, 'right') ? 1 : 0) - (input.walking(k, 'left') ? 1 : 0), sy = (input.walking(k, 'down') ? 1 : 0) - (input.walking(k, 'up') ? 1 : 0);
   const l = Math.hypot(sx, sy); if (l > 1) { sx /= l; sy /= l; }
   const d = c.screenDirToWorld(sx, sy);
   let skills = latch.skills | (input.rmb ? 1 : 0);
@@ -291,6 +291,7 @@ export function tick(g: Game, real: number): void {
   const pause = ui.paused || loading.isOpen();
   let ghost: View['ghost'] = null;
   if (!pause) {
+    input.resumeAim();
     latchKeys(); acc = Math.min(acc + real, STEP * 6);
     while (acc >= STEP) {
       acc -= STEP; smooth.mark(g); g.update(intent());
@@ -325,7 +326,7 @@ export function tick(g: Game, real: number): void {
 }
 /** 建てる間は、画面の端とキーで見回す。 */
 function edge(): { x: number; y: number } {
-  const k = settings.keys, sx = (input.isDown(k.right) ? 1 : 0) - (input.isDown(k.left) ? 1 : 0), sy = (input.isDown(k.down) ? 1 : 0) - (input.isDown(k.up) ? 1 : 0), d = renderer.cam.screenDirToWorld(sx, sy);
+  const k = settings.keys, sx = (input.walking(k, 'right') ? 1 : 0) - (input.walking(k, 'left') ? 1 : 0), sy = (input.walking(k, 'down') ? 1 : 0) - (input.walking(k, 'up') ? 1 : 0), d = renderer.cam.screenDirToWorld(sx, sy);
   return sx || sy ? { x: d.x * 90, y: d.y * 90 } : { x: 0, y: 0 };
 }
 /** 重い時は、描画の細かさを自分で下げる（設定が「自動」の時だけ。上げ直しはしない）。 */
