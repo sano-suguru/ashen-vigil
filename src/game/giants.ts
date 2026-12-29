@@ -35,18 +35,11 @@ export function joint(f: Foe) {
 }
 
 /** 先に当たるのが継ぎ目か胴か。広い薙ぎでも向こう側の継ぎ目までは狙えない。 */
-export function jointHit(f: Foe, s: Shape, fx: number, fy: number): boolean {
-  if (!GIANTS[f.kind]) return false;
-  const p = joint(f);
-  return inShape(s, p.x, p.y, p.r) && jointFaces(f, p, fx, fy);
-}
-
 export function jointFaces(f: Foe, p: { x: number; y: number }, fx: number, fy: number): boolean {
   return (p.x - f.x) * (fx - f.x) + (p.y - f.y) * (fy - f.y) >= -2 || f.state === 'stagger';
 }
 
-export function openJoint(g: Game, f: Foe, h: Hit): Hit {
-  const p = joint(f);
+export function openJoint(g: Game, f: Foe, h: Hit, p = joint(f)): Hit {
   if (!(f.cds.clink > 0)) {
     g.fx({ k: 'joint', x: p.x, y: p.y, z: p.z, text: f.kind, a: f.heading });
     f.cds.clink = 0.16;

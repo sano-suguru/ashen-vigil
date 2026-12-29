@@ -9,7 +9,7 @@ import { otherPassages, returned } from '../../src/game/roam';
 import { regionOf, spoils, TROPHY } from '../../src/game/rewards';
 import { compatible, VIRTUES, virtuesFor } from '../../src/game/properties';
 import { B_FOREST, B_SWAMP } from '../../src/world/terrain';
-import { GATED, SOLID, WATERY } from '../../src/world/zone';
+import { GATED, SOLID, WALLED, WATERY } from '../../src/world/zone';
 import { loadGame, saveGame } from '../../src/game/save';
 import { arena, foe, run } from '../helpers/game';
 
@@ -294,4 +294,31 @@ test('眠らぬ敵二体を先に倒しても、二体目の復活を待たず�
   expect(g.flags['won:test/ridge']).toBe(1);
   expect(g.sighting).toBeNull();
   expect(g.drops.some(q => q.item?.rank === 2)).toBe(true);
+});
+
+test.each([SOLID, WALLED].flatMap(wall =>
+  ['胴', '継ぎ目', '両方'].map(hidden => ({ wall, hidden })),
+))('難破船の見えた所だけを叩ける　壁 $wall が隠すのは $hidden', ({ wall, hidden }) => {
+  const g = arena(), h = g.hero, z = g.zone;
+  const f = foe(g, 'keel', 88, -29, { hp: 3000 });
+  f.heading = Math.PI / 2;
+  f.state = 'act'; f.wait = 2;
+  run(g, 1);
+  const p = joint(f);
+  const body = z.cellOf(h.x + 44, h.y - 15), seam = z.cellOf(h.x + 44, h.y);
+  if (hidden !== '胴') z.nav[seam] = wall;
+  if (hidden !== '継ぎ目') z.nav[body] = wall;
+  expect(z.fits(h.x, h.y, h.r)).toBe(true);
+  expect(z.fits(f.x, f.y, 18)).toBe(true);
+  expect(z.sees(h.x, h.y, p.x, p.y)).toBe(wall === WALLED || hidden === '胴');
+  expect(z.sees(h.x, h.y, f.x, f.y)).toBe(wall === WALLED || hidden === '継ぎ目');
+  const hit = { dmg: 5, crit: -2, type: 'blunt' as const };
+  // 一振りの中に胴の端と舳先の両方が入る。
+  const out = strike(g, circle(p.x, p.y, 6), hit, { from: h, alongGround: wall === WALLED });
+  const fx = g.takeFx(), hits = fx.filter(e => e.k === 'hit' && e.id === f.id);
+  expect(out.includes(f), hidden).toBe(hidden !== '両方');
+  expect(hits.length, hidden).toBe(hidden === '両方' ? 0 : 1);
+  expect(fx.some(e => e.k === 'joint'), hidden).toBe(hidden === '胴');
+  if (hidden === '継ぎ目') expect(hits[0]).toMatchObject({ x: f.x, y: f.y });
+  if (hidden === '胴') expect(hits[0]).toMatchObject({ x: p.x, y: p.y, z: p.z });
 });

@@ -3,7 +3,7 @@
 import type { Game } from './game';
 import type { Foe, Hit } from './types';
 import { angle, along, dist, type Point } from './passages/company';
-import { circle, foeStrike, inShape, line, stagger, type Shape } from './combat';
+import { circle, foeStrike, line, stagger } from './combat';
 import { dmgOf, face, pose, type FoeDef } from './foes';
 
 export interface Vertebra extends Point {
@@ -62,9 +62,8 @@ export function followEel(g:Game,f:Foe): void {
 }
 
 /** 大鰻が放電する前だけ、腹の芯が白くなる。胴の他の部分は頭と同じ威力で通る。 */
-export function flank(g:Game,f:Foe,shape:Shape,x:number,y:number): Vertebra | undefined {
+export function flank(f: Foe, touches: (q: Vertebra) => boolean): Vertebra | undefined {
   if (!f.spine) return;
-  const touches = (q:Vertebra) => inShape(shape,q.x,q.y,q.r) && g.zone.sees(x,y,q.x,q.y);
   if (f.cds.live>0) for (const i of [4,3,5]) if (touches(f.spine[i])) return f.spine[i];
   for (const q of f.spine) if (touches(q)) return q;
 }

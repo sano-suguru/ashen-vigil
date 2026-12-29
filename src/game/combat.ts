@@ -1,6 +1,6 @@
 import { freeFraction } from './ground-path';
-import { flank, sideHit } from './eel';
-import { GIANTS, jointHit, openJoint } from './giants';
+import { flank, sideHit, type Vertebra } from './eel';
+import { GIANTS, joint, jointFaces, openJoint } from './giants';
 import { canImpact } from './impact';
 import { drawLife, wounded } from './draining';
 import { virtueOnHurt } from './virtues';
@@ -58,24 +58,46 @@ export function inShape(s: Shape, x: number, y: number, r: number): boolean {
 }
 
 interface Aim { allow?: (f: Foe) => boolean; alongGround?: boolean; max?: number; seen?: Set<number>; los?: boolean; from?: { x: number; y: number } }
-/** 重なる複数の範囲も、一打と同じ遮蔽・高さ・巨体の判定で当たる相手を決める。 */
-export function strikeTargets(g: Game, s: Shape, hit: Hit, o: Aim = {}): Foe[] {
+type Part = Vertebra | ReturnType<typeof joint>;
+
+// 胴は隠れていても舳先が突き出す。目で追える攻撃も柵を越せない地割れも、当たる部位までを調べる。
+function reaches(g: Game, s: Shape, fx: number, fy: number, p: {x: number; y: number; r: number}, o: Aim): boolean {
+  return inShape(s, p.x, p.y, p.r) &&
+    (o.los === false || g.zone.sees(fx, fy, p.x, p.y)) &&
+    (!o.alongGround || freeFraction(g, fx, fy, p.x - fx, p.y - fy) >= 1);
+}
+
+function findHits(g: Game, s: Shape, hit: Hit, o: Aim) {
   const out: Foe[] = [], fx = o.from?.x ?? s.x, fy = o.from?.y ?? s.y;
+  let parts: Map<Foe, Part> | undefined;
   for (const f of g.inReach(s.x, s.y, s.r + 40)) {
     if (f.state === 'dead' || f.hidden || o.seen?.has(f.id) || o.allow && !o.allow(f)) continue;
     if (hit.ground && f.z > 12 || hit.solid && FOES[f.kind].sound === 'ghost') continue;
-    const head = (inShape(s, f.x, f.y, f.r) || jointHit(f,s,fx,fy)) && (o.los===false || g.zone.sees(fx,fy,f.x,f.y));
-    if (!head && !(f.spine && flank(g,f,s,fx,fy))) continue;
-    if (o.alongGround && freeFraction(g, fx, fy, f.x - fx, f.y - fy) < 1) continue;
+    let part: Part | undefined;
+    if (GIANTS[f.kind]) {
+      const p = joint(f);
+      if (jointFaces(f, p, fx, fy) && reaches(g, s, fx, fy, p, o)) part = p;
+    }
+    if (!part && !reaches(g, s, fx, fy, f, o)) {
+      if (!f.spine) continue;
+      part = flank(f, q => reaches(g, s, fx, fy, q, o));
+      if (!part) continue;
+    }
+    if (part) (parts ??= new Map()).set(f, part);
     out.push(f);
   }
   if (o.max !== undefined && out.length > o.max) { out.sort((a, b) => hypot(a.x - s.x, a.y - s.y) - hypot(b.x - s.x, b.y - s.y)); out.length = o.max; }
-  return out;
+  return { out, parts, fx, fy };
+}
+
+/** 重なる複数の範囲も、一打と同じ遮蔽・高さ・巨体の判定で当たる相手を決める。 */
+export function strikeTargets(g: Game, s: Shape, hit: Hit, o: Aim = {}): Foe[] {
+  return findHits(g, s, hit, o).out;
 }
 
 /** 主人公の側の一打。当たった敵を返す。 */
 export function strike(g: Game, s: Shape, hit: Hit, o: Aim = {}): Foe[] {
-  const out = strikeTargets(g, s, hit, o), fx = o.from?.x ?? s.x, fy = o.from?.y ?? s.y;
+  const { out, parts, fx, fy } = findHits(g, s, hit, o);
   // 一振りで直接打った相手には、同じ一振りが飛ばした別の体を重ねない。
   if (hit.basic && hit.step === 2 && out.length > 0) {
     const kit = hit.kit ?? g.kit;
@@ -83,8 +105,10 @@ export function strike(g: Game, s: Shape, hit: Hit, o: Aim = {}): Foe[] {
   }
   for (const f of out) {
     o.seen?.add(f.id);
-    const part = f.spine && (!inShape(s,f.x,f.y,f.r) || !g.zone.sees(fx,fy,f.x,f.y)) && flank(g,f,s,fx,fy);
-    hitFoe(g, f, part ? sideHit(g,f,hit,part) : !hit.far && jointHit(f, s, fx, fy) ? openJoint(g, f, hit) : hit, fx, fy);
+    const part = parts?.get(f);
+    const blow = !part ? hit : 'lift' in part ? sideHit(g, f, hit, part) :
+      hit.far ? { ...hit, impact: part } : openJoint(g, f, hit, part);
+    hitFoe(g, f, blow, fx, fy);
   }
   if (!hit.hazard) g.landHit(s, hit, undefined, o);
   g.breakPots(s);

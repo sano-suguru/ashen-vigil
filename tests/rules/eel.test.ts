@@ -4,7 +4,7 @@ import { followEel } from '../../src/game/eel';
 import { Errand } from '../../src/game/night/errand';
 import { marshErrand } from '../../src/game/night/marsh';
 import { HUNTS } from '../../src/game/hunts';
-import { SOLID } from '../../src/world/zone';
+import { SOLID, WALLED } from '../../src/world/zone';
 import { arena, foe, run } from '../helpers/game';
 
 function watergate(still=false) {
@@ -79,4 +79,27 @@ test('水門の石をまたいで背を伸ばさず、放電も石に届く所�
   expect(sign.r).toBeLessThan(Math.hypot(h.x-sign.x,h.y-sign.y)-35);
   run(g,85);
   expect(h.hp).toBe(g.stats.hp);
+});
+
+test.each([SOLID, WALLED])('角を曲がる鰻の頭と尾には別々に遮蔽が掛かる　%j', wall => {
+  for (const blockTail of [false, true]) {
+    const g = arena(), h = g.hero, z = g.zone;
+    const f = foe(g, 'eel', 94, -38, { hp: 9999, still: true });
+    run(g, 1);
+    // 手前へ伸びた背が角で西へ曲がり、最後の二節だけが頭と別の射線に掛かる。
+    const tail = f.spine![7];
+    for (const [i, part] of f.spine!.entries()) {
+      part.x = f.x - Math.max(0, i - 4) * 6;
+      part.y = f.y + Math.min(i + 1, 5) * 7;
+    }
+    z.nav[z.cellOf(h.x + 48, h.y + (blockTail ? -3 : -18))] = wall;
+    const seen = new Set<number>();
+    const struck = strike(g, circle(tail.x, tail.y, 3), { type: 'cut', dmg: 8 },
+      { from: h, alongGround: wall === WALLED, seen });
+    const hits = g.takeFx().filter(e => e.k === 'hit');
+    expect(struck.includes(f)).toBe(!blockTail);
+    expect(seen.has(f.id)).toBe(!blockTail);
+    expect(hits).toHaveLength(blockTail ? 0 : 1);
+    if (!blockTail) expect(hits[0].y).toBe(tail.y);
+  }
 });
