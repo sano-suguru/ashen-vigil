@@ -121,9 +121,14 @@ const LIST: Skill[] = [
     cast(c) {
       c.g.fx({ k: 'dash', art: c.P.f.has('veil') ? 'slipCut' : 'lunge', x: c.x, y: c.y, a: c.dir, r: c.P.f.has('veil') ? 100 : 30 * c.P.area, type: c.P.type });
     } }),
-  S({ id: 'bash', name: '盾打ち', fam: 'sword', desc: '盾で前を打ち据え、体勢を大きく崩す。体勢の崩れた敵にはダメージが増す。', cost: 16, cd: 2.5, wind: 0.09, end: 0.36, pose: 'bash', tags: ['melee', 'dir'], type: 'blunt', mult: 1.9, armor: true,
-    cast(c) { const { g, P } = c; strike(g, arc(c.x, c.y, c.dir, 52 * P.area, 1.9), hitOf(c, 1.9, { push: 260, poise: 95, stop: 5 })); g.fx({ k: 'cone', art: 'bash', x: c.x, y: c.y, a: c.dir, r: 52 * P.area, type: P.type }); } }),
-  S({ id: 'riposte', name: '返し刃', fam: 'sword', desc: '一瞬だけ構え、攻撃を弾いてまわりを斬り返す。弾けば敵の体勢を削り、気力が戻る。', cost: 8, cd: 3, wind: 0.02, end: 0.5, pose: 'riposte', tags: ['melee', 'guard'], type: 'cut', mult: 4.8, armor: true,
+  S({ id: 'bash', name: '盾打ち', fam: 'sword', desc: '盾で体勢を大きく削る。当てると通常攻撃の三打目へ続く。', cost: 16, cd: 2.5, wind: 0.09, end: 0.36, pose: 'bash', tags: ['melee', 'dir'], type: 'blunt', mult: 1.9, armor: true,
+    cast(c) {
+      const { g, P } = c, r = 52 * P.area;
+      const hit = hitOf(c, 1.9, { push: 260, poise: 95, stop: 5, onHit: c.first ? openGuard : undefined });
+      strike(g, arc(c.x, c.y, c.dir, r, 1.9), hit);
+      g.fx({ k: 'cone', art: 'bash', x: c.x, y: c.y, a: c.dir, r, type: P.type });
+    } }),
+  S({ id: 'riposte', name: '返し刃', fam: 'sword', desc: '一瞬構え、攻撃を弾くと周囲を斬り返す。気力が戻り、通常攻撃の三打目へ続く。', cost: 8, cd: 3, wind: 0.02, end: 0.5, pose: 'riposte', tags: ['melee', 'guard'], type: 'cut', mult: 4.8, armor: true,
     cast(c) { const { g } = c; g.parry = { t: 0.45 * c.P.dur, f: () => riposteBlow(c) }; g.fx({ k: 'guard', art: 'riposte', x: c.x, y: c.y, a: c.dir }); if (!c.first) riposteBlow(c); } }),
   S({ id: 'whirl', name: '旋回斬り', fam: 'sword', desc: '歩きながら三度回って斬る。囲まれた時に。', cost: 22, cd: 1.2, wind: 0.08, end: 0.62, pose: 'spin', tags: ['melee', 'area', 'self'], type: 'cut', mult: 1.3, walk: 0.75, armor: true,
     cast(c) { const { g, P } = c, n = 3 + P.n; sequence(c, n, WHIRL_STEP, () => { const p = c.first ? g.hero : c; strike(g, circle(p.x, p.y, 50 * P.area), hitOf(c, 1.3, { push: P.pull ? 0 : 30, poise: 12 })); g.fx({ k: 'whirl', art: 'whirl', x: p.x, y: p.y, r: 50 * P.area, type: P.type }); }); } }),
@@ -573,7 +578,15 @@ function lunge(c: Cast): void {
   };
 }
 
+// 手元の盾で当てた一打だけが、二振り終えた時と同じ隙を作る。
+// 罠、エコー、十字撃ちの横の一撃で構え直すと、振り始めた刃の段が変わってしまう。
+function openGuard(g: Game): void {
+  g.hero.combo = 2;
+  g.hero.comboT = 1;
+}
+
 function riposteBlow(c: Cast): void {
+  if (c.first) openGuard(c.g);
   const { g, P } = c, h = c.first ? g.hero : c;
   strike(g, circle(h.x, h.y, 66 * P.area), hitOf(c, 4.8, { push: 200, poise: 80, stop: 5 }));
   g.fx({ k: 'whirl', art: 'riposteBlow', x: h.x, y: h.y, a: c.dir, r: 66 * P.area, type: P.type });

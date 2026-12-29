@@ -134,6 +134,9 @@ export function skillText(f: Forecast): string {
   const { s, P, count, command, throwNext } = f;
   if (command) return `次は${command}。もう一度押して合図する。`;
   switch (s.id) {
+    case 'bash':
+      if (P.trap) return '敵が踏むと盾が飛び出し、体勢を大きく削る。';
+      break;
     case 'volley':
       if (P.f.has('stake')) return P.ring ? '前後左右に大矢を一本ずつ放つ。壁際の敵を縫い止める。' : '重い矢を一本放つ。壁際の敵を縫い止め、巨体の体勢を崩す。';
       if (P.ring) return `前後左右に${count}本ずつ放つ。一本は照準の先へ飛ぶ。`;
@@ -190,6 +193,8 @@ export function skillNote(f: Forecast): string {
     if (f.s.id !== 'volley' && f.s.id !== 'sending') out.push('十字撃ちで前後左右に放つ。');
     out.push('一体に当たるのは最初に届いた一方向分だけ。');
   }
+  if (f.s.id === 'riposte' || f.s.id === 'bash' && !f.P.trap)
+    out.push((f.s.id === 'riposte' ? '弾いて' : '正面に当てて') + '1秒以内に通常攻撃。照準の脇に印が二つ出る。');
   if (f.s.id === 'bash' || f.s.id === 'crush') out.push('主の体勢を削り切ると、動きが止まり、追撃の隙ができる。');
   if (f.s.id === 'break') out.push(`主に骨割りを決めると、追撃の隙が最大${BREAK_TIME}秒縮む。`);
   if (f.s.id === 'oil') out.push('隣り合う敵にまとめて火をつけると、爆風の威力は最大1.5倍。一体に当たるのは0.25秒に一度。');

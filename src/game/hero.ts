@@ -6,7 +6,7 @@ import { relicCast } from './relics';
 // 主人公：能力の計算、入力から動作まで。操作の決まり（回避は次の更新で出る・先行入力・押し続け）はここに集める。
 import type { Game } from './game';
 import type { Act, AttackKit, Hero, Intent, Stats, StatKey, Wound, Family, Power } from './types';
-import { BLADE_TIME, RIM_TIME, handling, shears } from './handling';
+import { BLADE_TIME, RIM_TIME, handling, shears, swingMarks } from './handling';
 import { WEAPONS } from './weapons';
 import { SKILLS, baseParams, hitOf, type Cast, type Params, type Skill, type Tag } from './skills';
 import { UNIQUES } from './uniques';
@@ -137,8 +137,9 @@ export function updateHero(g: Game, it: Intent, dt: number): void {
   if (it.dodge && !prev.dodge) press('dodge');
   g.lastIntent = { ...it };
 
-  // 入力を先に受け取った。この刻みの終わりに反撃の期限が切れても、構えが見えていた一手に応じる。
-  const retort = h.buffs.retort > 1e-6;
+  // 入力を先に受け取った。この刻みの終わりに期限が切れても、反撃や連撃の印が見えていた一手に応じる。
+  const retort = h.buffs.retort > 1e-6, step = h.comboT > 1e-6 ? h.combo % 3 : 0;
+  const landThird = h.buffer?.kind === 'dodge' && swingMarks(h) === 2;
   timers(g, dt);
   if (h.dead > 0) return;
   const ax = it.ax - h.x, ay = it.ay - h.y;
@@ -146,7 +147,7 @@ export function updateHero(g: Game, it: Intent, dt: number): void {
   const ml = hypot(it.mx, it.my), moving = ml > 0.01, md = moving ? Math.atan2(it.my, it.mx) : h.aim;
 
   // 回避は、止め・攻撃・技の途中でも、次の更新で出る。のけぞりと跳躍の間だけは待つ。
-  if (h.buffer?.kind === 'dodge' && canDodge(h, !!g.flag('v.slip'))) { h.buffer = null; startDodge(g, moving ? md : h.aim); }
+  if (h.buffer?.kind === 'dodge' && canDodge(h, !!g.flag('v.slip'))) { h.buffer = null; startDodge(g, moving ? md : h.aim, landThird); }
   if (h.stop > 0) { h.stop--; if (h.buffer) h.buffer.t -= dt; push(g, dt); return; }
 
   let a = h.act;
@@ -158,7 +159,7 @@ export function updateHero(g: Game, it: Intent, dt: number): void {
     else if (!q && it.skills) for (let i = 0; i < 6; i++) if (it.skills & (1 << i) && useSkill(g, i, it, true)) break;
     a = h.act;
   }
-  if ((!a || cancels(a, 'attack')) && (h.buffer?.kind === 'attack' || (!h.buffer && it.attack))) { if (h.buffer?.kind === 'attack') h.buffer = null; startSwing(g, retort); a = h.act; }
+  if ((!a || cancels(a, 'attack')) && (h.buffer?.kind === 'attack' || (!h.buffer && it.attack))) { if (h.buffer?.kind === 'attack') h.buffer = null; startSwing(g, retort, step); a = h.act; }
   // 歩き出したら、終わりかけの動作を捨てる（攻撃を押し続けている間は、続く一振りを待つ）。
   if (a && moving && a.fired && a.t >= a.freeAt && !it.attack && a.kind !== 'stagger' && a.kind !== 'dodge') { h.act = null; a = null; }
 
@@ -220,7 +221,7 @@ function timers(g: Game, dt: number): void {
   if (h.ghost > 0) h.ghost -= dt;
   if (h.dodgeCd > 0) h.dodgeCd -= dt;
   if (h.dodges < st.dodge) { h.cds.dodge = (h.cds.dodge ?? 0); if (h.cds.dodge <= 0) { h.dodges++; h.cds.dodge = 0.55; } }
-  if (h.comboT > 0 && (h.comboT -= dt) <= 0) h.combo = 0;
+  if (h.comboT > 0 && (h.comboT -= dt) <= 1e-6) h.comboT = h.combo = 0;
   if (h.hurtT > 0) h.hurtT -= dt;
   h.lastHitT += dt;
   if (g.parry && (g.parry.t -= dt) <= 0) g.parry = null;
@@ -246,7 +247,7 @@ function timers(g: Game, dt: number): void {
   if (g.flag('autoward') && (h.cds.autoward ?? 0) <= 0) { h.cds.autoward = 10; g.ward(st.hp * 0.12, 9); }
 }
 
-function startDodge(g: Game, dir: number): void {
+function startDodge(g: Game, dir: number, landThird: boolean): void {
   const h = g.hero, charge = g.flag('dodgecharge') > 0, len = charge ? 0.4 : DODGE_LEN, seen = new Set<number>();
   const back = dodgeStart(g, dir, len); dir = back.dir;
   const kit = g.kit, slash = !!g.flag('v.razor'), stPower = g.stats.wpn;
@@ -254,7 +255,8 @@ function startDodge(g: Game, dir: number): void {
   h.stop = 0; h.dodges--; h.dodgeCd = DODGE_GAP + len + g.flag('slowdodge') * 0.35;
   if ((h.cds.dodge ?? 0) <= 0) h.cds.dodge = 0.55 + len;
   h.ghost = Math.max(h.ghost, DODGE_GHOST); h.heading = dir;
-  if (h.combo === 2 && h.comboT > 0 && (!h.act || h.act.kind === 'attack' && h.act.fired) && g.flag('v.landing')) h.comboT = len + 0.4;
+  // 振り始めた時点で内部の段数は進む。印が二つ見えていれば、盾の戻りや三打目の振りかぶりでも続く。
+  if (landThird && g.flag('v.landing')) { h.combo = 2; h.comboT = len + 0.4; }
   else h.combo = 0;
   let distRun = 0, prints = 0;
   const x0 = h.x, y0 = h.y, end = { x: x0, y: y0 };
@@ -311,8 +313,8 @@ function lunge(g: Game, a: Act, dt: number, it: Intent): void {
 /** 振る間はのけぞらず、傷も軽い系統。鈍器は間合いが短く遅いので、打ち合って押し勝てるようにする。 */
 const HEAVY: ReadonlySet<string> = new Set(['mace']);
 
-function startSwing(g: Game, answer: boolean): void {
-  const h = g.hero, fam = g.family(), i = h.comboT > 0 ? h.combo % 3 : 0;
+function startSwing(g: Game, answer: boolean, i: number): void {
+  const h = g.hero, fam = g.family();
   const s = handling(fam, g.gear.weapon).swings[i];
   const retort = answer && fam === 'sword' && !!g.flag('v.retort');
   if (retort) h.buffs.retort = 0;

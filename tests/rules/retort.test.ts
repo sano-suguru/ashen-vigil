@@ -3,7 +3,7 @@ import { arena, foe, learn, run, wear } from '../helpers/game';
 import { hitFoe, hurtHero } from '../../src/game/combat';
 import { makeItem } from '../../src/game/gear';
 import { facesShield } from '../../src/game/shield';
-import { retortStep } from '../../src/game/handling';
+import { retortStep, swingMarks } from '../../src/game/handling';
 
 const still = { hp: 10000, still: true };
 function counter(make = 0, ...more: string[]) {
@@ -115,4 +115,94 @@ test('同系統の武器に替えて元に戻しても、反撃や追撃を持�
   g.equip(sword);
   expect(g.buffed('retort')).toBe(false);
   expect(g.buffed('pursuit')).toBe(false);
+});
+
+test.each(['bash', 'riposte'])('%s。成功の印から1秒だけ三打目へ。剣の細工が届く距離も変わる', skill => {
+  for (const wait of [23, 59, 60, 70]) {
+    const g = arena(), h = g.hero;
+    wear(g, 'sword', 'weapon', { make: 2, virtues: ['rift'] });
+    learn(g, skill);
+    const f = foe(g, 'zombie', 33, 0, still), far = foe(g, 'zombie', 118, 0, still);
+    run(g, 5, t => ({ skills: !t ? 1 : 0 }));
+    expect(swingMarks(h)).toBe(0);
+    if (skill === 'riposte') {
+      const hp = h.hp;
+      hurtHero(g, 11, 'cut', f.x, f.y, { foe: f });
+      expect(h.hp).toBe(hp);
+    } else run(g, 1);
+    expect(f.hp).toBeLessThan(f.max);
+    expect(h.comboT).toBe(1);
+    run(g, wait);
+    const step = wait < 60 ? 2 : 0;
+    expect(swingMarks(h), String(wait)).toBe(step);
+    f.x = h.x + 33; f.y = h.y;
+    const blows: number[] = [];
+    g.probe = (enemy, hit) => { if (enemy === f && hit?.basic) blows.push(hit.step!); };
+    run(g, 40, t => ({ attack: !t }));
+    expect(blows).toEqual([step]);
+    expect(far.hp < far.max).toBe(wait < 60);
+  }
+});
+
+test.each(['empty', 'miss', 'immune', 'cross', 'echo', 'setpiece', 'swap'])('手元の盾が効かなければ三打目に進まない　%s', kind => {
+  const g = arena(), h = g.hero;
+  wear(g, 'sword');
+  const f = foe(g, 'zombie', kind === 'setpiece' ? 100 : kind === 'miss' || kind === 'echo' ? 148 : 36, 0, still);
+  if (kind === 'immune') f.immune = 4;
+  if (kind === 'cross') {
+    wear(g, 'helm', 'head', { virtues: ['cross'] });
+    f.x = h.x - 40;
+    for (const dy of [-40, 40]) foe(g, 'zombie', 0, dy, still);
+  }
+  if (kind === 'echo') {
+    wear(g, 'ring', 'ring1', { virtues: ['echo'] });
+    g.buff('echo', 2); g.works.echoIndex = -1;
+  }
+  if (kind === 'setpiece') wear(g, 'gauntlets', 'hands', { virtues: ['setpiece'] });
+  learn(g, kind === 'empty' || kind === 'swap' ? 'riposte' : 'bash');
+  run(g, 1);
+  run(g, 9, t => ({ skills: !t ? 1 : 0 }));
+  if (kind === 'echo') f.x = h.x + 32;
+  if (kind === 'swap') {
+    expect(g.parry).toBeTruthy();
+    const next = makeItem(g.rng, { base: 'sword', level: 2, rank: 1 });
+    g.addItem(next); g.equip(next);
+    expect(g.parry).toBeNull();
+    hurtHero(g, 11, 'cut', f.x, f.y, { foe: f });
+  }
+  run(g, 32);
+  expect(f.hp < f.max).toBe(['setpiece', 'cross', 'echo'].includes(kind));
+  expect(swingMarks(h)).toBe(0);
+});
+
+test.each([0, 49, 59, 60])('着地の衝撃。盾を当てた後の印が見えていればその場で転がっても三打目に続く。%i 刻み後', wait => {
+  for (const boots of [false, true]) {
+    const g = arena(), h = g.hero;
+    wear(g, 'sword');
+    if (boots) wear(g, 'boots', 'feet', { virtues: ['landing'] });
+    learn(g, 'bash');
+    foe(g, 'zombie', 35, 0, still);
+    run(g, wait + 6, i => ({ skills: !i ? 1 : 0 }));
+    expect(swingMarks(h)).toBe(wait < 60 ? 2 : 0);
+    const next = boots && wait < 60 ? 2 : 0;
+    run(g, 1, { dodge: true });
+    expect(h.act?.kind).toBe('dodge');
+    expect(swingMarks(h)).toBe(next);
+    run(g, 22);
+    run(g, 1, { attack: true });
+    expect(h.act?.kind).toBe('attack');
+    expect(h.act?.step).toBe(next);
+  }
+});
+
+test.each([1, 2])('着地の衝撃。振りかぶってもまだ当てていない分は数えない。%i 打後', stage => {
+  const g = arena(), h = g.hero;
+  wear(g, 'sword');
+  wear(g, 'boots', 'feet', { virtues: ['landing'] });
+  h.combo = stage; h.comboT = 0.8;
+  run(g, 1, { attack: true });
+  expect(h.act?.fired).toBe(false);
+  expect(swingMarks(h)).toBe(stage);
+  run(g, 1, { dodge: true });
+  expect(swingMarks(h)).toBe(stage === 2 ? 2 : 0);
 });
