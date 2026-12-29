@@ -34,7 +34,7 @@ export interface FoeDef {
   xp?: number;
   /** 骸の残らない敵。 */
   nobody?: boolean;
-  sound: 'flesh' | 'bone' | 'armor' | 'ghost' | 'wood' | 'metal';
+  sound: 'flesh' | 'bone' | 'armor' | 'ghost' | 'wood' | 'metal' | 'shell';
   moves: readonly Move[];
   onDeath?(g: Game, f: Foe): void;
   onUpdate?(g: Game, f: Foe, dt: number): void;
@@ -218,7 +218,7 @@ export const FOES: Record<string, FoeDef> = {
     { id: 'toll', min: 0, max: 260, cd: 4, *run(g, f) { pose(f, 'attack', 1.5, 0.9); g.held(f, circle(f.x, f.y, 96), 0.9); yield 0.9; g.fx({ k: 'bell', x: f.x, y: f.y, r: 96 }); foeStrike(g, f, circle(f.x, f.y, 96), dmgOf(f), 'blunt', { slow: 1.4, push: 60 }); if (f.hunt !== 'caller' && g.inBattle(f, 260) < 10) for (let i = 0; i < 2; i++) g.rise('zombie', f.x + g.rng.range(-70, 70), f.y + g.rng.range(-70, 70), f.level, f); yield 0.8; } },
   ] },
   eel: mudEel(),
-  worm: { name: '墓蟲', hp: 60, dmg: 16, speed: 90, r: 9, poise: 30, weak: { cut: 0.3, fire: 0.2 }, near: 0, ai: 'melee', sound: 'flesh', xp: 1.5, moves: [
+  worm: { name: '墓蟲', hp: 60, dmg: 16, speed: 90, r: 9, poise: 30, weak: { cut: 0.3, fire: 0.2 }, near: 0, ai: 'melee', sound: 'bone', xp: 1.5, moves: [
     { id: 'burrow', min: 0, max: 400, cd: 1.6, *run(g, f) {
       face(g, f);
       pose(f, 'dig', 0.35);
@@ -250,7 +250,7 @@ export const FOES: Record<string, FoeDef> = {
     { id: 'lash', min: 0, max: 76, cd: 1.5, run: (g, f) => blow(g, f, { wind: 0.6, rec: 0.5, reach: 84, w: 1.6, type: 'cut', push: 140, omen: 'root' /* 根付いて向きが変わらず、枝の構えだけでは薙ぐ側が読めない */ }) },
     { id: 'roots', min: 50, max: 260, cd: 3.4, *run(g, f) { const t = g.targetOf(f), x = t.x, y = t.y; pose(f, 'roots', 1.3, 0.8); g.tell(f, circle(x, y, 26), 0.8); yield 0.8; foeStrike(g, f, circle(x, y, 26), dmgOf(f), 'pierce', { root: 1 }); g.fx({ k: 'roots', x, y, r: 26 }); yield 0.5; } },
   ] },
-  beetle: { name: '骸喰い虫', hp: 30, dmg: 10, speed: 84, r: 8, poise: 34, weak: { blunt: 0.35, pierce: 0.1, cut: -0.4 }, near: 22, ai: 'pack', sound: 'metal', moves: [
+  beetle: { name: '骸喰い虫', hp: 30, dmg: 10, speed: 84, r: 8, poise: 34, weak: { blunt: 0.35, pierce: 0.1, cut: -0.4 }, near: 22, ai: 'pack', sound: 'shell', moves: [
     { id: 'bite', min: 0, max: 24, cd: 1.3, run: (g, f) => blow(g, f, { wind: 0.42, rec: 0.4, reach: 28, w: 1.5, lunge: 90, type: 'cut' }) },
     { id: 'roll', min: 60, max: 200, cd: 4.5, run: (g, f) => charge(g, f, { wind: 0.55, dist: 190, speed: 300, pose: 'brace', rec: 0.7, dmg: 1.1 }) },
   ] },
@@ -312,8 +312,19 @@ export const TRAITS: Record<string, { name: string; desc: string }> = {
 };
 export const TRAIT_IDS = Object.keys(TRAITS);
 
+// 胴の中心。数字の高さや角・翼の上端を使うと、背の低い獣の頭上に傷が浮く。
+const chest: Readonly<Record<string,number>> = {
+  rat: 4, leech: 5, hand: 6, crow: 6, dog: 7, worm: 4, beetle: 3, eel: 7,
+  kite: 12, boglight: 10, stilt: 26, bell: 20, armor: 22, horse: 12,
+  harrow: 41, kiln: 42, shrinebearer: 44, keel: 34, rider: 33, reliquary: 32,
+};
+export function woundHeight(f: Foe): number {
+  const z = chest[f.kind] ?? (f.rank === 3 ? 26 : 14);
+  return f.z + z * f.scale;
+}
+
 /** 命中音と飛び散る欠片を、打った相手の同じ材質から選ぶ。 */
-export function struck(kind?: string): 'flesh' | 'bone' | 'metal' | 'wood' | 'ghost' {
+export function struck(kind?: string): Exclude<FoeDef['sound'], 'armor'> {
   const s = kind && FOES[kind]?.sound;
   return s === 'armor' ? 'metal' : s || 'flesh';
 }

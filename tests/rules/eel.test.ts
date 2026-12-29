@@ -29,6 +29,8 @@ test('八つの節の泥鰻と、十二の節の大鰻。頭を外しても尾�
   expect(strike(g,s,{type:'cut',dmg:10})).toEqual([f]);
   const hit=g.takeFx().find(e=>e.k==='hit')!;
   expect(hit.x).toBeGreaterThan(f.x+78);
+  const struck=f.spine!.find(j=>j.x===hit.x && j.y===hit.y)!;
+  expect(hit.z).toBeCloseTo(struck.lift+struck.r*0.76);
   expect(strike(g,circle(f.x,f.y,130),{dmg:11,type:'fire'})).toEqual([f]);
   expect(g.takeFx().filter(e=>e.k==='hit')).toHaveLength(1);
   g.shoot({team:'hero',x:q.x+34,y:h.y,z:6,vx:-381,vy:0,r:5,life:0.7,chain:0,pierce:9,ret:false,look:'arrow',home:0,hit:{type:'pierce',dmg:10}});

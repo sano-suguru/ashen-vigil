@@ -29,6 +29,10 @@ const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
 /** 粒。glow は光る強さ、drag は空気の重さ、grav は落ちる速さ。 */
 interface Mote { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; s: number; r: number; g: number; b: number; a: number; glow: number; grav: number; drag: number }
 /** いま動いている一つの絵。 */
+// 小さな獣を斬った時は、火花や切っ先で獲物ごと塗り潰さない。
+const impactSize: Readonly<Record<string, number>> = {
+  rat: 0.54, beetle: 0.51, worm: 0.56, leech: 0.57, hand: 0.61, crow: 0.59, dog: 0.73, eel: 0.73,
+};
 interface Play { id: string; s: Strike; x: number; y: number; z: number; a: number; r: number; t: number; q: number; dye: string; k: number }
 /** 地面に残る染み。 */
 interface Stain { x: number; y: number; r: number; t: number; life: number; look: 'blood' | 'soot' | 'ichor' | 'crater'; q: number }
@@ -101,7 +105,7 @@ export class Effects {
     if (e.k === 'stagger') {
       const shed = loosened(e.text);
       if (shed === 'metal') this.play('stagger', x, y, a, 20, { z: e.z });
-      else this.play('stagger:' + shed, x, y, a, 20, { z: e.z, s: SHED[shed] });
+      else this.play('stagger:' + shed, x, y, a, 20, { z: e.z, s: SHED[shed], k: e.text === 'worm' ? 0.57 : 1 });
       return;
     }
     if (e.art === 'scourge') {
@@ -297,7 +301,8 @@ export class Effects {
   private hit(e: Fx, g: Game): void {
     const a = e.a ?? 0, big = !!e.r, z = e.z ?? 14, f = g.foeById(e.id), stuff = struck(f?.kind ?? e.text), w = e.type as Wound;
     if (e.id) { if (this.wounds.size > 300) this.wounds.clear(); this.wounds.set(e.id, w); }
-    this.play(`hit:${w}:${stuff}:${big ? 1 : 0}`, e.x, e.y, a, 30, { z });
+    const size = impactSize[f?.kind ?? e.text ?? ''] ?? 1;
+    this.play(`hit:${w}:${stuff}:${big ? 1 : 0}`, e.x, e.y, a, 30, { z, k: size });
     if (stuff === 'flesh' && Math.random() < (big ? 0.7 : 0.25)) this.stain(e.x + Math.cos(a) * 14, e.y + Math.sin(a) * 14, rnd(3, big ? 9 : 6), 'blood', 26);
     if (big) this.quake(0.32, a);
     if (this.numbers) this.damage.add(e, f?.rank ?? 0, f ? crownHeight(f) : z + 18);
@@ -375,7 +380,7 @@ export class Effects {
   }
   /** 立つ層の一つ。奥行きの順に、人物や物と一緒に並べて描く。 */
   drawAir(p: Play, ctx: Scene, e: Emission, cam: Camera, sc: number, night: number): void {
-    const c = this.celOf(p, true, cam.angle), at = cam.toScreen(p.x, p.y, p.z); if (c) put(ctx, e, c, at.x, at.y, cam.zoom, sc, 1, this.glow ? 0.2 + 0.8 * night : 0);
+    const c = this.celOf(p, true, cam.angle), at = cam.toScreen(p.x, p.y, p.z); if (c) put(ctx, e, c, at.x, at.y, cam.zoom * p.k, sc, 1, this.glow ? 0.2 + 0.8 * night : 0);
   }
   /** 添える光。絵を隠さない薄さに留める。 */
   drawLights(e: Emission, cam: Camera, sc: number, night: number): void {

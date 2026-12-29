@@ -73,7 +73,7 @@ export type SfxName =
   | 'dodge'
   | Sole
   | 'shuffle'
-  | 'pincers' | 'bone_step'
+  | 'pincers' | 'carapace' | 'hit_shell' | 'bone_step'
   | 'horn'
   | 'great_bell'
   | 'armor_step'
@@ -2018,6 +2018,19 @@ export class AudioEngine {
         this.noise(v, { dur: d, type: 'bandpass', f0: 380 * r, f1: 650 * r, q: 1.2, gain: 0.5, attack: d * 0.4 });
         this.noise(v, { start: 0.05, dur: 0.05, type: 'bandpass', f0: 1100 * r, q: 3, gain: 0.14, attack: 0.01 });
         this.tone(v, { start: d * 0.8, type: 'sine', f0: 85 * r, f1: 50, dur: 0.08, gain: 0.2, attack: 0.004 });
+        break;
+      }
+      case 'hit_shell':
+      case 'carapace': {
+        const v = this.voice(bus, o, rv(0.08), lp);
+        this.noise(v, { dur: 0.048, type: 'bandpass', f0: 1960 * r, q: 1.5, gain: 0.98, attack: 0.001 });
+        this.tone(v, { type: 'sine', f0: 464 * r, f1: 160 * r, dur: 0.072, gain: 0.39, attack: 0.002 });
+        if (name === 'carapace') {
+          // 前翅が割れて膜が震える。金具のような長い余韻は残さない。
+          for (const start of [0.036, 0.058, 0.115]) {
+            this.noise(v, { start, dur: 0.042, type: 'bandpass', f0: rand(1900, 3500) * r, q: 2.4, gain: 1.26 - start * 6, attack: 0.002 });
+          }
+        }
         break;
       }
       case 'pincers': {

@@ -11,7 +11,7 @@ import { blocked, facesShield } from './shield';
 import { hypot } from '../core/math';
 import type { Game } from './game';
 import type { Ally, Foe, Hit, Structure, Wound } from './types';
-import { FOES } from './foes';
+import { FOES, woundHeight } from './foes';
 import { armorCut, foeHp, drainK, HARDNESS, DEPTH, depthFactor } from './scale';
 import { onHeroHit, onHeroKill, onHeroHurt } from './triggers';
 import { foeDied } from './death';
@@ -97,7 +97,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   const standing = f.state !== 'stagger';
   const { stats: st, statFlags: flags } = h.kit ?? g.kit;
   const def = FOES[f.kind], dir = Math.atan2(f.y - fy, f.x - fx);
-  if (f.immune > 0) { g.fx({ k: 'clang', x: f.x, y: f.y, z: 16, a: dir }); return 0; }
+  if (f.immune > 0) { g.fx({ k: 'clang', x: f.x, y: f.y, z: woundHeight(f), a: dir }); return 0; }
   if (!h.hazard) h = contact(g, f, h, dir);
   if (f.boss && !f.horde && f.cds.study === undefined && !h.hazard && (h.basic || h.skill)) {
     g.flags['faced:' + f.boss] = 1;
@@ -137,7 +137,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   f.hitDir = dir;
   if (!h.quiet) { f.hitT = 0.16; f.stop = Math.max(f.stop, h.stop ?? 0); }
   const big = dmg > f.max * 0.25 || crit;
-  if (!h.quiet) g.fx({ k: 'hit', x: h.impact?.x ?? f.x, y: h.impact?.y ?? f.y, z: (h.impact ? 6 : 14) * f.scale, a: dir, n: dmg, type: h.type, r: big ? 1 : 0, id: f.id, text: f.kind });
+  if (!h.quiet) g.fx({ k: 'hit', x: h.impact?.x ?? f.x, y: h.impact?.y ?? f.y, z: h.impact?.z ?? woundHeight(f), a: dir, n: dmg, type: h.type, r: big ? 1 : 0, id: f.id, text: f.kind });
   if (f.bait && !h.hazard) f.cds.bait = 0;
   // 荷車などが遠くで当たると、同じ一歩で起きて眠り直す。仲間に再び起こされても傷を残す。
   if (h.hazard && !h.facility && !f.horde && !f.boss && wound > 0) {

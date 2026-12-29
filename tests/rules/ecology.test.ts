@@ -60,10 +60,13 @@ test('四体の巨体は狙った関節にだけ継ぎ目の打撃が通る。�
     const at = circle(p.x, p.y, 4);
     expect(strike(g, at, strikeHit)).toContain(f);
     const regular = before - f.hp;
-    expect(g.takeFx().some(e => e.k === 'joint')).toBe(true);
+    const effects = g.takeFx();
+    expect(effects.some(e => e.k === 'joint')).toBe(true);
+    expect(effects.find(e => e.k === 'hit' && e.id === f.id)).toMatchObject({ x: p.x, y: p.y, z: p.z });
     f.cds.expose = 1; const middle = f.hp;
     strike(g, at, strikeHit);
     expect(middle - f.hp).toBeGreaterThan(regular);
+    expect(g.takeFx().find(e => e.k === 'hit' && e.id === f.id)?.z).toBeCloseTo(joint(f).z);
     f.cds.clink = 0;
     strike(g, circle(f.x * 2 - p.x, f.y * 2 - p.y, 5), strikeHit);
     expect(g.takeFx().some(e => e.k === 'joint')).toBe(false);

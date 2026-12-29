@@ -29,7 +29,7 @@ export interface Hit {
   /** 投げ返しでは一振りに巻き込んだ相手を共有し、押し合う敵に何度も同じ傷を与えない。 */
   toss?: { kit: AttackKit; seen: Set<number> };
   /** 頭を外れた一打の接点。攻撃単位で写し、貫通した矢に残さない。 */
-  impact?: { x:number; y:number };
+  impact?: { x:number; y:number; z:number };
   /** ひと振りで生じる複数の刃、飛び道具、設置した罠が共有する。最初に当たった一撃だけが使う。 */
   firstHit?: { ember: boolean; blood: number };
   /** 放った武器の聖印。着弾するまでに持ち替えても、後から付いたり消えたりしない。 */

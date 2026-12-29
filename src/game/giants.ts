@@ -51,7 +51,7 @@ export function openJoint(g: Game, f: Foe, h: Hit): Hit {
     g.fx({ k: 'joint', x: p.x, y: p.y, z: p.z, text: f.kind, a: f.heading });
     f.cds.clink = 0.16;
   }
-  return { ...h, dmg: h.dmg * (f.cds.expose > 0 ? 1.7 : 1.28), poise: (h.poise ?? 0) * 1.7 + 7, bypass: true };
+  return { ...h, impact: p, dmg: h.dmg * (f.cds.expose > 0 ? 1.7 : 1.28), poise: (h.poise ?? 0) * 1.7 + 7, bypass: true };
 }
 
 // 船底だけ深い水に踏み入れる。外周の数点だけでは、斜めの角や一本の杭を

@@ -1,10 +1,10 @@
 import { expect, test } from 'vitest';
 import { SHUT, SOLID } from '../../src/world/zone';
-import { FOES } from '../../src/game/foes';
+import { FOES, woundHeight } from '../../src/game/foes';
 import { circle, inShape, stagger, strikeTargets } from '../../src/game/combat';
 import { GRIPS, gripFrame, type Swing } from '../../src/art/stack/censer';
 import { censerAt, weightAt } from '../../src/render/censer';
-import { BOSS_ART, type BossPose } from '../../src/art/stack/boss';
+import { BOSS_ART, bossModel, type BossPose } from '../../src/art/stack/boss';
 import { crownHeight } from '../../src/render/badges';
 import { FLAIL_TIME, strikeFrame } from '../../src/render/look';
 import { STRIKES } from '../../src/render/strikes';
@@ -365,4 +365,26 @@ test('骸喰い虫は顎を左右に開いた後で挟み、転がる前に丸�
   expect([...frames]).toEqual([0, 1, 2, 3, 4, 5, 6]);
   const roll = wind('beetle', 'roll', 132);
   expect(roll.f.pose).toBe('brace');
+});
+
+test('小獣と鳥の胴に届く位置で血や破片を描く。角度が変わっても空中や足元を打たない', () => {
+  const g = arena();
+  for (const kind of ['rat', 'leech', 'hand', 'crow', 'dog', 'beetle', 'worm', 'eel', 'kite', 'boglight', 'stilt'] as const) {
+    const f = foe(g, kind, 140, 0, { rank: 2 }), b = BOSS_ART[kind];
+    f.z = FOES[kind].ai === 'fly' ? 24 : 0;
+    const rise = Math.round((woundHeight(f) - f.z) / (b?.display ?? f.scale));
+    const a = kind in UNDEAD ? UNDEAD[kind as keyof typeof UNDEAD] : undefined;
+    const frames = b?.n.walk ?? a?.poses.find(([id]) => id === 'walk')?.[1];
+    if (!frames) throw Error(kind);
+    let missed = 0;
+    for (let i = 0; i < frames; i++) {
+      const shape = b ? bossModel(b, 'walk', i) : a!.model('walk', i);
+      for (let j = 0; j < 16; j++) {
+        const p = shadeFigure(shape, j * Math.PI / 8);
+        const mid = Math.floor(p.ay - rise) * p.width + Math.floor(p.ax);
+        if (!p.pixels.subarray(mid - 3, mid + 4).some(code => code > 1)) missed++;
+      }
+    }
+    expect(missed, kind).toBe(0);
+  }
 });

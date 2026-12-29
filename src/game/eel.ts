@@ -71,13 +71,14 @@ export function flank(g:Game,f:Foe,shape:Shape,x:number,y:number): Vertebra | un
 
 export function sideHit(g:Game,f:Foe,hit:Hit,part:Vertebra): Hit {
   const core=f.spine?.[4];
+  const impact = { x:part.x, y:part.y, z:part.lift + part.r * 0.76 };
   if (f.cds.live>0 && core && f.immune<=0 && Math.abs(f.spine!.indexOf(part)-4)<=1 && !hit.hazard && !hit.far) {
     g.fx({k:'short',x:core.x,y:core.y,z:6});
     stagger(g,f,2);
     f.cds.shatter=4.4;
-    return { ...hit, impact:part, dmg:hit.dmg*1.38 };
+    return { ...hit, impact, dmg:hit.dmg*1.38 };
   }
-  return { ...hit, impact:part };
+  return { ...hit, impact };
 }
 
 export function mudEel(): FoeDef {

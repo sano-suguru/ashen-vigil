@@ -611,13 +611,13 @@ export const CENSER = D({ n: 7, fps: 16, turn: 16, reach: (r) => r + 14, up: 42,
 
 // ───── 当たった手応え（傷の種類 × 体の作り）
 
-/** 体から出る物：肉は血、骨は粉と欠片、鉄は火花、木は木片、霊は霧。 */
-export type Stuff = 'flesh' | 'bone' | 'metal' | 'wood' | 'ghost';
-const OUT: Record<Stuff, readonly number[]> = { flesh: BLOOD, bone: BONE, metal: [0xfff0c0, 0xffc860, 0xc87a30], wood: WOOD, ghost: [0xdce8f4, 0x9cb4cc, 0x5c7490] };
+/** 体から出る物：肉は血、骨は粉と欠片、鉄は火花、木は木片、虫は翅、霊は霧。 */
+export type Stuff = ReturnType<typeof import('../game/foes').struck>;
+const OUT: Record<Stuff, readonly number[]> = { flesh: BLOOD, bone: BONE, shell: [0xd5ceb8, 0x796579, 0x342f40, 0x201f2b], metal: [0xfff0c0, 0xffc860, 0xc87a30], wood: WOOD, ghost: [0xdce8f4, 0x9cb4cc, 0x5c7490] };
 const hitArt = (wound: string, stuff: Stuff, big: boolean): Strike => { const L = big ? 1.55 : 1; return D({ n: big ? 6 : 4, fps: big ? 22 : 26, turn: 16, reach: () => (big ? 46 : 30), up: 34, down: 16, ahead: 8, seeds: 2,
   air(s, f, _r, q) {
     const t = (f + 0.5) / (big ? 6 : 4);
-    if (wound === 'cut') { const w = at4(f, big ? [5, 6, 4, 2, 1] : [4, 3, 1.4, 0]); if (w) { const tilt = q ? 1 : -1; s.stroke([{ p: [-3, -13 * L * tilt, 8 * L], w: 0.6 }, { p: [1, 0, 1], w }, { p: [-3, 13 * L * tilt, -7 * L], w: 0.6 }], (_t, e) => (f > 1 ? (e > 0.5 ? BLOOD[2] : BLOOD[0]) : e > 0.6 ? BLOOD[1] : e > 0.3 ? STEEL[1] : STEEL[0] + G)); } }
+    if (wound === 'cut') { const w = at4(f, big ? [5, 6, 4, 2, 1] : [4, 3, 1.4, 0]); if (w) { const tilt = q % 2 ? 1 : -1, flake = OUT[stuff]; s.stroke([{ p: [-3, -13 * L * tilt, 8 * L], w: 0.6 }, { p: [1, 0, 1], w }, { p: [-3, 13 * L * tilt, -7 * L], w: 0.6 }], (_t, e) => (f > 1 ? (e > 0.5 ? flake[2] : flake[0]) : e > 0.6 ? flake[1] : e > 0.3 ? STEEL[1] : STEEL[0] + G)); } }
     else if (wound === 'pierce') { const out = [6, 16, 13, 5][f] ?? 0; if (f < 4) spearHead(s, [out * L - 15 * L, 0, 0], [out * L, 0, 0], 3 * L, 1 - f * 0.2); /* 背へ抜けた穂先と、口を開けた傷 */ s.blade([1, -3.4 * L, 2 * L], [1, 3.4 * L, -2 * L], (t) => (2.6 - f * 0.4) * hump(0.1 + t * 0.8), (_t, v) => (v < -0.3 ? BLOOD[0] : BLOOD[3]));  }
     else if (wound === 'blunt') { const n = big ? 9 : 6; for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + rand(i, q), d = (4 + 20 * t * (0.6 + 0.6 * rand(i, q, 2))) * L; chip(s, ...s.at([4 * t, Math.cos(a) * d, Math.sin(a) * d * 0.8 - 8 * t * t]), (2.6 - t * 1.4) * L, i + q, stuff === 'metal' ? STONE : OUT[stuff]); } dust(s, big ? 6 : 4, 6 + f * 4, 4.5 * L, 0.8 - f * 0.2, q, STONE, 0); }
     else if (wound === 'fire') { for (let i = 0; i < (big ? 6 : 4); i++) { const a = i * 1.6 + q; s.tongue([Math.cos(a) * 6 * L, Math.sin(a) * 6 * L, -7 + f * 3], (17 - f * 4) * L * (0.7 + 0.4 * rand(i, q)), 6 * L * (1 - f * 0.18), FIRE, rand(i, q, f), 0.2 * (i % 2 ? 1 : -1)); } spray(s, 6, [0, 0, 0], 0, 1.2, 24 * L, 14, t, [FIRE[1], FIRE[2], FIRE[4]], q, 1.6, 1); }
@@ -629,7 +629,7 @@ const hitArt = (wound: string, stuff: Stuff, big: boolean): Strike => { const L 
     if (wound !== 'fire' && wound !== 'taint') spray(s, big ? 15 : 8, [2, 0, 1], 0, wound === 'blunt' ? 1.5 : wound === 'pierce' ? 0.35 : 0.8, (wound === 'pierce' ? 36 : 28) * L, 13 * L, t, OUT[stuff], q + 2, big ? 2.6 : 2, stuff === 'metal' ? 1 : 0);
     if (stuff === 'bone' && big) for (let i = 0; i < 4; i++) { const a = (rand(i, q, 3) - 0.5) * 2; shard(s, [Math.cos(a) * 26 * t, Math.sin(a) * 26 * t, 16 * t * (1 - t) * 3], a + f, 6, 2); }
   } }); };
-for (const w of ['cut', 'pierce', 'blunt', 'fire', 'holy', 'taint']) for (const st of ['flesh', 'bone', 'metal', 'wood', 'ghost'] as const) for (const b of [0, 1]) STRIKES[`hit:${w}:${st}:${b}`] = hitArt(w, st, !!b);
+for (const w of ['cut', 'pierce', 'blunt', 'fire', 'holy', 'taint']) for (const st of Object.keys(OUT) as Stuff[]) for (const b of [0, 1]) STRIKES[`hit:${w}:${st}:${b}`] = hitArt(w, st, !!b);
 
 // ───── 敵と場の出来事
 

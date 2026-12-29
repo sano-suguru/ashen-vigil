@@ -6,6 +6,18 @@ import { BONE, EARTH, EDGE, WOODS, dust, type Strike } from './strikes';
 type Trace = Exclude<ReturnType<typeof loosened>, 'metal'>;
 
 export const SHED: Record<Trace, Strike> = {
+  shell: { n: 6, fps: 21, turn: 1, reach: () => 20, up: 20, seeds: 3,
+    air(s, f, _r, q) {
+      // 背の折れた翅が白い筋を見せながら裏返る。
+      const t = (f + 1) / 6;
+      for (const d of [-1, 1]) {
+        const x = d * (5 + t * (6 + rand(d, q) * 3)), z = 3 + 29 * t * (1 - t);
+        const a = d * (t * 9 + q), u = 3.6 * Math.cos(a), v = 3.6 * Math.sin(a);
+        s.blade([x - u, 0, z - v], [x + u, 0, z + v], k => 0.7 + Math.sin(k * Math.PI) * 1.8,
+          (_k, side) => side < 0 ? 0x67536a : 0x342f40, EDGE);
+        s.line([x - u * 0.5, 0, z - v * 0.5], [x + u, 0, z + v], BONE[1], 1.4, 0.8);
+      }
+    } },
   feather: { n: 9, fps: 14, turn: 1, reach: () => 34, up: 36, seeds: 3,
     air(s, f, _r, q) {
       // 風切羽がほどけ、ひらひらと表裏を返す。羽軸だけが最後まで光る。

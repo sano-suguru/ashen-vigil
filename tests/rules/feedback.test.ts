@@ -163,7 +163,7 @@ it('体勢が崩れる時の音と絵を合わせる。小動物を鎧の破片�
     ['kite', 'stagger:feather', 'wings'], ['rat', 'stagger:fur', 'grit'],
     ['hand', 'stagger:ring', 'chains_step'], ['leech', 'stagger:mud', 'wet_boot'],
     ['wraith', 'stagger:ghost', 'crosswind'], ['zombie', 'stagger:flesh', 'drape'],
-    ['skeleton', 'stagger:bone', 'skeleton_rattle'],
+    ['skeleton', 'stagger:bone', 'skeleton_rattle'], ['beetle', 'stagger:shell', 'carapace'],
   ]) {
     const f = foe(g, kind, 55);
     if (kind === 'kite') f.z = 24;
@@ -184,7 +184,7 @@ it('体勢が崩れる時の音と絵を合わせる。小動物を鎧の破片�
       size[kind] = Math.max(size[kind] ?? 0, pixels);
     }
   }
-  for (const kind of ['rat', 'leech', 'hand']) expect(size[kind] * 2).toBeLessThan(size.deadknight);
+  for (const kind of ['rat', 'leech', 'hand', 'beetle']) expect(size[kind] * 2).toBeLessThan(size.deadknight);
 });
 
 it('墓蟲の突き上げは中央を土煙で埋めず、土と肋骨の音が重なる', () => {
@@ -225,5 +225,26 @@ it('空を切る爪と鋏は傷の飛沫を残さない。鋏を閉じる音は�
       expect(pixels).toBeGreaterThan(4);
       expect(blood).toBe(0);
     }
+  }
+});
+
+it('同じ一太刀を、飛ぶ鴉の高さ、地面を這う殻、兵の胴に合わせる', () => {
+  const g = arena(), fx = new Effects(), cue = hear();
+  let t = 0;
+  for (const [kind, height, sound, air] of [
+    ['beetle', 3, 'hit_shell', 0], ['worm', 4, 'hit_bone', 0], ['crow', 6, 'hit_edge', 24],
+    ['kite', 12, 'hit_bone', 19], ['armor', 22, 'hit_mail', 0],
+  ] as const) {
+    const f = foe(g, kind, 52, 8, { rank: 1 });
+    f.z = air;
+    hitFoe(g, f, { dmg: 3, type: 'cut', crit: -2 }, g.hero.x, g.hero.y);
+    const hit = g.takeFx().find(e => e.k === 'hit')!;
+    expect(hit.z).toBeCloseTo(f.z + height * f.scale);
+    expect(cue([hit], ++t)).toEqual([sound]);
+    fx.on(hit, g);
+    const p = fx.plays.at(-1)!;
+    expect(p.z).toBe(hit.z);
+    expect(p.k, kind).toBeGreaterThan(0.44);
+    expect(p.k < 0.75).toBe(height < 9);
   }
 });

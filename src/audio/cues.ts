@@ -201,12 +201,12 @@ function touch(g: Game, e: Fx): Cue | false | undefined {
   return TOUCH[id.startsWith('signal-') ? 'signal' : id.replace(/-?[0-9]+$/, '')];
 }
 const SHED: Record<ReturnType<typeof loosened>, Cue> = {
-  metal: ['guard_break', 0.6, 0.1], wood: ['wood_bend', 0.61, 0.23], ghost: ['crosswind', 0.39, 0.18],
+  shell: ['carapace', 0.58, 0.15], metal: ['guard_break', 0.6, 0.1], wood: ['wood_bend', 0.61, 0.23], ghost: ['crosswind', 0.39, 0.18],
   flesh: ['drape', 0.68, 0.19], fur: ['grit', 0.49, 0.15], bone: ['skeleton_rattle', 0.57, 0.12],
   ring: ['chains_step', 0.46, 0.14], feather: ['wings', 0.48, 0.23], mud: ['wet_boot', 0.61, 0.16],
 };
 const SURFACE: Record<ReturnType<typeof struck>, SfxName> = {
-  bone: 'hit_bone', metal: 'hit_mail', wood: 'hit_wood', ghost: 'hit_spirit', flesh: 'hit_flesh',
+  shell: 'hit_shell', bone: 'hit_bone', metal: 'hit_mail', wood: 'hit_wood', ghost: 'hit_spirit', flesh: 'hit_flesh',
 };
 
 // 箱や主から一度に何点も落ちた時は、一番気づいてほしい品の位置で一度だけ鳴らす。
