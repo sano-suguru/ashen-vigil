@@ -18,7 +18,7 @@ import { hypot as hypot_ } from '../core/math';
 const hypot = hypot_;
 const NAMES = ['歯のないオスヴァルト', '三度埋めたヘルガ', '井戸番ルッツ', '片靴のグレーテ', '数え役ヨスト', '泣き女イーダ', '舌抜きのベルント', '借り主クンツ', '夜回りのヴェンデル', '縄屋のメヒティルト', '灰かぶりのディルク', '戻り嫁アグネス', '耳削ぎのロルフ', '種籾のエッダ', '最後尾のハンネス', '名無しの従者'];
 
-const sight = (f: Foe) => f.boss ? 230 : GIANTS[f.kind] ? 274 : 215;
+const sight = (f: Foe) => f.boss ? 230 : f.giant ? 274 : 215;
 
 // 攻撃に使う技は一体あたり数種類。使ったものだけを記録し、同じ技の欄を再利用する。
 // 待ちが明けた後も、主の「初めの一度」の判定に使う。打撃で動きが止まっている間は進めない。
@@ -54,12 +54,13 @@ export function makeFoe(g: Game, kind: string, x: number, y: number, level: numb
   const extra = o.boss === 'bishop' || o.boss === 'firstkeeper' ? DEPTH.hp / 2 : DEPTH.hp;
   const max = def.hp * foeHp(level) * hpK * hard.hp * (1 + depthFactor(g.depth) * extra) * (o.horde ? 0.75 : 1);
   const f: Foe = {
-    id: g.nextId(), kind, x, y, vx: 0, vy: 0, r: def.r * big, heading: rng.range(-3.14, 3.14), hp: max, max, level, rank, traits, phase: 0, pace: 1,
+    id: g.nextId(), kind, def, giant: GIANTS[kind], x, y, vx: 0, vy: 0, r: def.r * big, heading: rng.range(-3.14, 3.14), hp: max, max, level, rank, traits, phase: 0, pace: 1,
     state: 'sleep', pose: 'idle', poseT: 0, poseDur: 1, poseHit: 1, script: null, wait: 0, stateT: 0,
     poise: 0, poiseMax: def.poise * [1, 1.7, 2.6, 1][rank], stop: 0, hitT: 0, hitDir: 0, deadT: 0, delays: new MoveDelays(), cds: {}, think: rng.range(0, 0.3), tx: x, ty: y, moving: false, walk: rng.range(0, 1),
     speed: def.speed * rng.range(0.92, 1.08) * (traits.includes('swift') ? 1.35 : 1), burn: 0, burnT: 0, burnKit: undefined, bleed: 0, bleedT: 0, bleedKit: undefined, rot: 0, rotT: 0, rotKit: undefined, oil: 0, slow: 0, root: 0, mark: 0, guard: 0,
     pack: 0, homeX: x, homeY: y, k: 0, z: def.ai === 'fly' && kind === 'crow' ? 26 : 0, hidden: false, dmgK: foeDmg(level) * [1, 1.2, 1.4, 0.8][rank], moveDir: 0, scale: (def.scale ?? 1) * big, tint: rng.int(0, 5), immune: 0, leash: 700, away: 0, tgt: null,
-    // 経路を引くたびに敵ごとのプロパティを増減させると、周囲の敵を探す処理まで重くなる。
+    // 列に加わるたびに手荷物や迂回先などの欄を増減させると、周囲の敵を探す処理まで重くなる。
+    burial: undefined, name: undefined, noLoot: undefined, horde: o.horde || undefined, boss: o.boss,
     detour: undefined, checkTurn: false, reroute: 0, spotted: 0, inSight: 0, driven: 0,
   };
   f.poise = f.poiseMax;
@@ -69,10 +70,9 @@ export function makeFoe(g: Game, kind: string, x: number, y: number, level: numb
     const name = beast.includes(kind) ? def.name : rng.pick(NAMES);
     f.name = kind === 'cart' ? '最後の荷車' : kind === 'armor' ? '首のない近衛' : name;
   }
-  if (o.boss) { f.boss = o.boss; f.name = BOSSES[o.boss].title; f.traits = []; }
-  if (o.horde) f.horde = true;
+  if (o.boss) { f.name = BOSSES[o.boss].title; f.traits = []; }
   // 待ち伏せや呼び出しも、実際に一歩目を踏み出せる体の幅で置く。
-  if (g.zone && !GIANTS[kind]) {
+  if (g.zone && !f.giant) {
     if (o.spread || o.caller) standApart(g, f, o.caller);
     const z = g.zone, r = Math.min(f.r, 7);
     const fits = def.walls === 'through' ? z.flies(f.x, f.y, f.x, f.y)
@@ -94,8 +94,8 @@ function canMove(z: Game['zone'], f: Foe, walls: FoeDef['walls'], x: number, y: 
 }
 
 function go(g: Game, f: Foe, dx: number, dy: number, watchWall = false): boolean {
-  if (GIANTS[f.kind]) { tread(g, f, dx, dy); return false; }
-  const z = g.zone, w = FOES[f.kind].walls, r = Math.min(f.r, 7);
+  if (f.giant) { tread(g, f, dx, dy); return false; }
+  const z = g.zone, w = f.def.walls, r = Math.min(f.r, 7);
   if (g.relics.walls.length && w !== 'through' && f.z < 16 && f.rank < 3 && f.r < 20 && g.relics.across(f.x, f.y, f.x + dx, f.y + dy, r)) return true;
   const tx = f.x + dx, ty = f.y + dy;
   if (canMove(z, f, w, tx, ty, r)) { f.x = tx; f.y = ty; return false; }
@@ -134,7 +134,7 @@ function pickTarget(g: Game, f: Foe): void {
     const hunt = g.horde.kind === 'hunt' && (f.kind === 'werewolf' || f.kind === 'dog')
       && h.dead <= 0 && hypot(h.x - g.horde.x, h.y - g.horde.y) < 300;
     // 灯の外から射る者には、矢の届く弓兵が応じる。遮蔽物へ退いた相手に釣られて列を外れない。
-    const def = FOES[f.kind];
+    const def = f.def;
     const fire = best === h && bd > 150 && bd <= 330 && def.ai === 'ranged' &&
       hypot(h.x - g.horde.x, h.y - g.horde.y) < 356 && def.moves.some(m => m.max >= bd - h.r && m.min <= bd) &&
       g.zone.sees(f.x, f.y, h.x, h.y);
@@ -172,12 +172,12 @@ function peelAway(g: Game, f: Foe, t: { x:number; y:number }, a:number): number 
   return a;
 }
 
-const usable = (g: Game, f: Foe, m: Move, d: number): boolean => d >= m.min - 4 && d <= m.max * (FOES[f.kind].rooted ? 1 : f.scale) && (f.delays.get(m.id) ?? 0) <= 0 && (!m.when || m.when(g, f));
+const usable = (g: Game, f: Foe, m: Move, d: number): boolean => d >= m.min - 4 && d <= m.max * (f.def.rooted ? 1 : f.scale) && (f.delays.get(m.id) ?? 0) <= 0 && (!m.when || m.when(g, f));
 
 function choose(g: Game, f: Foe, d: number): Move | null {
   const job = f.hunt && g.errands.get(f.hunt)?.rule;
   if (job && usable(g,f,job,d)) return job;
-  const list = FOES[f.kind].moves.filter((m) => usable(g, f, m, d));
+  const list = f.def.moves.filter((m) => usable(g, f, m, d));
   if (!list.length) return null;
   // 死に際の形は、初めの一度を必ず見せる。
   if (f.boss && f.delays.get('last') === undefined) { const m = list.find((q) => q.id === 'last'); if (m) return m; }
@@ -188,16 +188,76 @@ function choose(g: Game, f: Foe, d: number): Move | null {
   return list[0];
 }
 
+function patrol(g: Game, f: Foe, dt: number): void {
+  const { zone, hero: h } = g;
+  if (f.post) {
+    const p = f.post, a = Math.atan2(p.y - f.y, p.x - f.x), len = hypot(f.x - p.x, f.y - p.y);
+    const step = Math.min(len, dt * (len > 70 ? 67 : 42));
+    const x = f.x, y = f.y;
+    if (step > 0.01 && f.root <= 0) go(g, f, Math.cos(a) * step, Math.sin(a) * step);
+    const walk = hypot(f.x - x, f.y - y);
+    f.walk += walk / 26; f.heading = f.moveDir = len > 5 ? a : p.heading;
+    f.moving = walk > 0.02; f.pose = f.moving ? 'walk' : 'idle';
+    const d = hypot(h.x - f.x, h.y - f.y);
+    // 葬列の後ろは死角。名を消した番兵は背後からでも触れれば振り向く。
+    const notice = f.cds.unseen > 0 ? d < 37 : d < 203 && (d < 49 || Math.cos(p.heading - Math.atan2(h.y - f.y, h.x - f.x)) > 0.22);
+    if (!f.waiting && h.dead <= 0 && notice && zone.sees(f.x, f.y, h.x, h.y)) wakePack(g, f);
+    return;
+  }
+  if (f.waiting || (f.think -= dt) > 0) return;
+  f.think = 0.2;
+  const d = hypot(h.x - f.x, h.y - f.y);
+  if (h.dead <= 0 && (!(f.cds.unseen > 0) || d < 37) && d < sight(f) && zone.sees(f.x, f.y, h.x, h.y)) wakePack(g, f);
+}
+
+function perform(g: Game, f: Foe, dt: number, def: FoeDef): void {
+  const quick = (f.traits.includes('swift') ? 1.2 : 1) * (f.k > 0 && !f.boss ? 1.15 : 1) * (f.slow > 0 ? 0.75 : 1);
+  f.pace = quick; f.poseT += dt * quick; f.wait -= dt * quick;
+  let guard = 0;
+  while (f.wait <= 0 && f.script && guard++ < 8) {
+    const r = f.script.next();
+    if ((f.state as string) !== 'act') break; // 技の途中で自分から崩れた（折った物の下敷きなど）。崩れた姿のまま残す
+    if (r.done) {
+      g.stopScript(f);
+      f.state = 'chase'; f.pose = 'idle'; f.think = 0;
+      f.delays.recover = def.rooted || f.boss ? Math.max(0.12, (f.boss ? 0.5 : 0.4) - f.phase * 0.12) : g.rng.range(0.15, 0.6);
+    } else {
+      // 技が始まったコマで既に進んだ時間を、待ち時間と姿の両方に含める。
+      // 打撃で時間が止まっても、武器をまだ振り上げたままにしない。
+      if (f.poseT === 0) f.poseT = -f.wait;
+      f.wait += r.value;
+    }
+  }
+}
+
+function returnToRoom(g: Game, f: Foe, dt: number, def: FoeDef, dx: number, dy: number): void {
+  const { zone } = g;
+  const bx = f.homeX - f.x, by = f.homeY - f.y, b = hypot(bx, by);
+  f.heading = Math.atan2(dy, dx); f.moving = b > 30 && f.root <= 0; f.pose = f.moving ? 'walk' : 'idle';
+  if (f.moving) {
+    const v = f.speed * 1.5 * (f.slow > 0 ? 0.7 : 1) * dt, ox = f.x, oy = f.y;
+    const dir = Math.atan2(by, bx), r = Math.min(f.r, 7);
+    f.moveDir = def.walls === 'through' || def.walls === 'over' ? dir
+      : aroundCorner(zone, f, dir, f.homeX, f.homeY, (x, y) => zone.fits(x, y, r));
+    go(g, f, Math.cos(f.moveDir) * v, Math.sin(f.moveDir) * v);
+    const moved = hypot(f.x - ox, f.y - oy);
+    f.walk += moved / 26;
+    if (moved < 0.01) { f.pose = 'idle'; f.moving = false; }
+  }
+}
+
 /** 同時に打ってくる数の上限。囲まれても、どの一打も見てからよけられるようにする。 */
 const MELEE_TOKENS = 4, RANGED_TOKENS = 3;
 
 export function updateFoes(g: Game, dt: number): void {
   const { hero: h, zone } = g;
   let melee = 0, ranged = 0, drewPath = false;
-  for (const f of g.foes) if (f.state === 'act' && f.rank < 3 && f.tgt === h) { if (FOES[f.kind].ai === 'ranged' || FOES[f.kind].ai === 'fly') ranged++; else melee++; }
+  for (const f of g.foes) if (f.state === 'act' && f.rank < 3 && f.tgt === h) {
+    if (f.def.ai === 'ranged' || f.def.ai === 'fly') ranged++; else melee++;
+  }
   for (const f of g.foes) {
     if (f.state === 'dead') continue;
-    const def = FOES[f.kind];
+    const def = f.def;
     f.pace = 1;
     if (g.relics.keeps.still && g.relics.keeps.held(f)) { f.pace = 0; continue; }
     if (f.stop > 0) { f.stop--; f.pace = 0; continue; }
@@ -239,47 +299,11 @@ export function updateFoes(g: Game, dt: number): void {
     } else f.vx = f.vy = 0;
     f.moving = false;
     def.onUpdate?.(g, f, dt);
-    if (f.state === 'sleep') {
-      if (f.post) {
-        const p = f.post, a = Math.atan2(p.y - f.y, p.x - f.x), len = hypot(f.x - p.x, f.y - p.y);
-        const step = Math.min(len, dt * (len > 70 ? 67 : 42));
-        const x = f.x, y = f.y;
-        if (step > 0.01 && f.root <= 0) go(g, f, Math.cos(a) * step, Math.sin(a) * step);
-        const walk = hypot(f.x - x, f.y - y);
-        f.walk += walk / 26; f.heading = f.moveDir = len > 5 ? a : p.heading;
-        f.moving = walk > 0.02; f.pose = f.moving ? 'walk' : 'idle';
-        const d = hypot(h.x - f.x, h.y - f.y);
-        // 葬列の後ろは死角。名を消した番兵は背後からでも触れれば振り向く。
-        const notice = f.cds.unseen > 0 ? d < 37 : d < 203 && (d < 49 || Math.cos(p.heading - Math.atan2(h.y - f.y, h.x - f.x)) > 0.22);
-        if (!f.waiting && h.dead <= 0 && notice && zone.sees(f.x, f.y, h.x, h.y)) wakePack(g, f);
-        continue;
-      }
-      if (f.waiting || (f.think -= dt) > 0) continue;
-      f.think = 0.2;
-      const d = hypot(h.x - f.x, h.y - f.y);
-      if (h.dead <= 0 && (!(f.cds.unseen > 0) || d < 37) && d < sight(f) && zone.sees(f.x, f.y, h.x, h.y)) wakePack(g, f);
-      continue;
-    }
+    if (f.state === 'sleep') { patrol(g, f, dt); continue; }
     if (f.state === 'rise') { if ((f.stateT -= dt) <= 0) { f.state = 'chase'; f.immune = 0; f.pose = 'idle'; if (f.boss) awaken(g, f); } continue; }
     if (f.state === 'stagger') { if ((f.stateT -= dt) <= 0) { f.state = 'chase'; f.pose = 'idle'; f.delays.recover = 0.15; } continue; }
     if (f.poise < f.poiseMax) f.poise = Math.min(f.poiseMax, f.poise + f.poiseMax * 0.12 * dt);
-    if (f.state === 'act') {
-      const quick = (f.traits.includes('swift') ? 1.2 : 1) * (f.k > 0 && !f.boss ? 1.15 : 1) * (f.slow > 0 ? 0.75 : 1);
-      f.pace = quick; f.poseT += dt * quick; f.wait -= dt * quick;
-      let guard = 0;
-      while (f.wait <= 0 && f.script && guard++ < 8) {
-        const r = f.script.next();
-        if ((f.state as string) !== 'act') break; // 技の途中で自分から崩れた（折った物の下敷きなど）。崩れた姿のまま残す
-        if (r.done) { g.stopScript(f); f.state = 'chase'; f.pose = 'idle'; f.think = 0; f.delays.recover = def.rooted || f.boss ? Math.max(0.12, (f.boss ? 0.5 : 0.4) - f.phase * 0.12) : g.rng.range(0.15, 0.6); }
-        else {
-          // 技が始まったコマで既に進んだ時間を、待ち時間と姿の両方に含める。
-          // 打撃で時間が止まっても、武器をまだ振り上げたままにしない。
-          if (f.poseT === 0) f.poseT = -f.wait;
-          f.wait += r.value;
-        }
-      }
-      continue;
-    }
+    if (f.state === 'act') { perform(g, f, dt, def); continue; }
     // 近づく。
     let caught = false;
     if ((f.think -= dt) <= 0) {
@@ -300,18 +324,7 @@ export function updateFoes(g: Game, dt: number): void {
     if (f.accident && t === h) f.accident = false;
     // 主人公が間の外へ出たら、主は追わずに真ん中へ引き返す。縁で待たせると、外から安全に撃ち続けられ、そのまま5秒で癒えてしまう。
     if (f.boss && f.rank === 3 && !def.rooted && gap > DUEL_GAP && hypot(h.x - f.homeX, h.y - f.homeY) > TETHER + 40) {
-      const bx = f.homeX - f.x, by = f.homeY - f.y, b = hypot(bx, by);
-      f.heading = Math.atan2(dy, dx); f.moving = b > 30 && f.root <= 0; f.pose = f.moving ? 'walk' : 'idle';
-      if (f.moving) {
-        const v = f.speed * 1.5 * (f.slow > 0 ? 0.7 : 1) * dt, ox = f.x, oy = f.y;
-        const dir = Math.atan2(by, bx), r = Math.min(f.r, 7);
-        f.moveDir = def.walls === 'through' || def.walls === 'over' ? dir
-          : aroundCorner(zone, f, dir, f.homeX, f.homeY, (x, y) => zone.fits(x, y, r));
-        go(g, f, Math.cos(f.moveDir) * v, Math.sin(f.moveDir) * v);
-        const moved = hypot(f.x - ox, f.y - oy);
-        f.walk += moved / 26;
-        if (moved < 0.01) { f.pose = 'idle'; f.moving = false; }
-      }
+      returnToRoom(g, f, dt, def, dx, dy);
       continue;
     }
     // 鍛冶場などの中心までの見通しは、その建物自身で塞がる。外壁に触れた者はそこで殴れる。
@@ -346,7 +359,7 @@ export function updateFoes(g: Game, dt: number): void {
     }
     else a = (t === g.horde ? g.hordeFlow : g.heroFlow).dir(f.x, f.y) ?? Math.atan2(dy, dx);
     // 向きは急には変わらない（列の先頭が震えないように）。
-    const giant = GIANTS[f.kind];
+    const giant = f.giant;
     if (giant && (t === g.horde || t === h) && gap > 68) a = stride(g, f, a, t.x, t.y, t === g.horde);
     if (!giant && (caught || f.detour || f.checkTurn) && !flying && def.walls !== 'over' && (t === h || t === g.horde) && !(sees && gap < want)) {
       // 水の向こうに姿が見えたり、一マスの道が地図に載ったりしても、自分の幅で渡れるとは限らない。
@@ -408,7 +421,7 @@ function dots(g: Game, f: Foe, dt: number): void {
   if (f.root > 0) f.root -= dt;
   if (f.mark > 0) f.mark -= dt;
   if (f.burnT > 0 || f.bleedT > 0 || f.rotT > 0) wounds(g, f, dt);
-  if (f.traits.includes('burning') && f.moving && !(f.cds.trail > 0)) { f.cds.trail = 0.6; g.foePatch('fire', f.x, f.y, 18, 2.5, FOES[f.kind].dmg * f.dmgK * 0.3, f.id); }
+  if (f.traits.includes('burning') && f.moving && !(f.cds.trail > 0)) { f.cds.trail = 0.6; g.foePatch('fire', f.x, f.y, 18, 2.5, f.def.dmg * f.dmgK * 0.3, f.id); }
 }
 
 function phase(g: Game, f: Foe): void {
@@ -427,7 +440,7 @@ function separate(g: Game, dt: number): void {
     if (dx >= min || dx <= -min) return;
     const dy = b.y - a.y, d2 = dx*dx + dy*dy;
     if (d2 >= min * min || d2 < 1e-6) return;
-    const d = Math.sqrt(d2), p = ((min - d) / d) * 0.5 * k, wa = a.rank === 3 || FOES[a.kind].rooted ? 0 : GIANTS[a.kind] ? 0.15 : 1, wb = b.rank === 3 || FOES[b.kind].rooted ? 0 : GIANTS[b.kind] ? 0.15 : 1;
+    const d = Math.sqrt(d2), p = ((min - d) / d) * 0.5 * k, wa = a.rank === 3 || a.def.rooted ? 0 : a.giant ? 0.15 : 1, wb = b.rank === 3 || b.def.rooted ? 0 : b.giant ? 0.15 : 1;
     if (wa) go(g, a, -dx * p * wa * (wb ? 1 : 2), -dy * p * wa * (wb ? 1 : 2));
     if (wb) go(g, b, dx * p * wb * (wa ? 1 : 2), dy * p * wb * (wa ? 1 : 2));
   });
@@ -436,7 +449,7 @@ function separate(g: Game, dt: number): void {
 // 複数の傷で同時に倒れても討伐は一度。この瞬間に一番削った傷を使う。
 // 最後の一瞬で倒れた時にも、火や腐敗を隣へ移してから時計を止める。
 function wounds(g: Game, f: Foe, dt: number): void {
-  const fire = f.burnT > 0 ? f.burn * Math.min(dt, f.burnT) * (f.oil > 0 ? 1.4 : 1) * (1 + (FOES[f.kind].weak?.fire ?? 0) * 0.5) : 0;
+  const fire = f.burnT > 0 ? f.burn * Math.min(dt, f.burnT) * (f.oil > 0 ? 1.4 : 1) * (1 + (f.def.weak?.fire ?? 0) * 0.5) : 0;
   const cut = f.bleedT > 0 ? f.bleed * Math.min(dt, f.bleedT) * (f.moving ? 1.5 : 1) : 0;
   const rot = f.rotT > 0 ? f.rot * Math.min(dt, f.rotT) : 0;
   const d = fire + cut + rot;

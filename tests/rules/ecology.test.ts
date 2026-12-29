@@ -13,6 +13,21 @@ import { GATED, SOLID, WALLED, WATERY } from '../../src/world/zone';
 import { loadGame, saveGame } from '../../src/game/save';
 import { arena, foe, run } from '../helpers/game';
 
+test('群れは敵の種類ごとに同じ体格と行動を読み、足止めや技の待ち時間だけは一体ずつ持つ', () => {
+  const g = arena();
+  for (const [kind, def] of Object.entries(FOES)) {
+    const a = foe(g, kind, 45), b = foe(g, kind, -45);
+    expect(a.def, kind).toBe(def);
+    expect(a.giant, kind).toBe(GIANTS[kind]);
+    expect(b.def, kind).toBe(a.def);
+    a.delays.set('blow', 1);
+    a.cds.toss = 0.2; a.root = 1;
+    expect(b.delays.get('blow')).toBeUndefined();
+    expect(b.cds.toss).toBeUndefined();
+    expect(b.root).toBe(0);
+  }
+});
+
 test('沼から森へ渡った屍者は再起して倒れても沼で着ていた姿を保つ', () => {
   const g = arena(), z = g.zone;
   z.terrain.biome.fill(B_FOREST);

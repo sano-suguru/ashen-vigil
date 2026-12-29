@@ -211,12 +211,15 @@ export interface Hero {
 }
 
 export interface Foe {
+  /** 歩く時と敵同士で押し合う時に、毎回名前から体格と移動法を引き直さずに済む。 */
+  readonly def: import('./foes').FoeDef;
+  readonly giant?: (typeof import('./giants').GIANTS)[string];
   spine?: import('./eel').Vertebra[];
   swim?: number;
   /** 香炉を放した場所。囚人が押されても錘は予告した線を通る。 */
   censer?: { x: number; y: number; heading: number };
   id: number;
-  kind: string;
+  readonly kind: string;
   x: number;
   y: number;
   vx: number;
