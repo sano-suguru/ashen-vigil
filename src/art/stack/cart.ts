@@ -2,7 +2,7 @@
 //   腐れた板の荷台（板の継ぎ目と柱、ところどころ黒ずみ、一枚抜けて中の亡骸がのぞく）。錆びた鉄の輪の大きな車輪が二つ、
 //   輻は木。引き手の方へ伸びる轅と、後ろの支え木。荷台には亡骸が積まれ（ぼろ布の胴・灰緑の頭）、横から垂れた腕が揺れ、
 //   後ろから裸足の足がはみ出し、上にこわばった腕が突き出る。
-// 姿：歩き 4（車輪が回る）・轅を振り下ろす・突進・急停止・構え（空の荷台）・よろめき 2・倒れ（壊れた荷車：傾いた荷台、外れた車輪、こぼれた骨）。
+// 姿：歩き 7（車輪が一回転）・轅を振り下ろす・突進・急停止・構え（空の荷台）・よろめき 2・倒れ（壊れた荷車：傾いた荷台、外れた車輪、こぼれた骨）。
 import { Model, Part, hsh, add, type Mat, type Ramp, type V3 } from './kit';
 
 const PALE = 0xefe6d0, DEEP = 0x1a120e;
@@ -21,7 +21,7 @@ MATS[BONE] = { r: rp(0xa59c82, 0.3, 0.38) };
 MATS[HUB] = { r: rp(0x6a5038, 0.22, 0.34) };
 
 export type CtPose = 'walk' | 'attack' | 'brace' | 'run' | 'brake' | 'guard' | 'stagger' | 'down';
-export const CT_POSES: [CtPose, number][] = [['walk', 4], ['attack', 4], ['brace', 3], ['run', 4], ['brake', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
+export const CT_POSES: [CtPose, number][] = [['walk', 7], ['attack', 4], ['brace', 3], ['run', 11], ['brake', 5], ['guard', 1], ['stagger', 2], ['down', 1]];
 
 const cache = new Map<string, Model>();
 export function cart(pose: CtPose, f: number, r = 1): Model {
@@ -35,9 +35,12 @@ const BX = 10.5, BY0 = -15, BY1 = 14, BZ0 = 9, BZ1 = 17;
 function build(pose: CtPose, f: number, r: number): Model {
   // 車軸を支点にする。近間では轅を高く上げて叩きつけ、走り出す前には低く構え直す。
   const pitch = pose==='attack'?[0.14,0.52,-0.36,-0.23][f]:pose==='brace'?[0.09,-0.02,-0.21][f]:
-    pose==='run'?[-0.22,-0.14,-0.12,-0.17][f]:pose==='brake'?[-0.31,0.18,0.07][f]:
+    pose==='run'?[-0.19,-0.16,-0.1,-0.08,-0.14,-0.2,-0.17,-0.15,-0.14,-0.16,-0.18][f]:
+    pose==='brake'?[-0.32,-0.12,0.19,0.11,-0.06][f]:
     pose==='stagger'?(f?-0.21:0.2):0;
-  const spin = (pose==='walk'||pose==='run'?-1:1)*f*Math.PI/16;
+  // 走る間は二回転で一度荷が浮く。錆びた継ぎ目は輻と一緒に回る。
+  const spin = pose === 'walk' ? -2 * f * Math.PI / 7 : pose === 'run' ? -4 * f * Math.PI / 11 :
+    pose === 'brake' ? [-0.46,-0.51,-0.36,-0.32,-0.41][f] : f * Math.PI / 16;
   const m = new Model(r, MATS, 28, 29), c=Math.cos(pitch), sn=Math.sin(pitch);
   const turn = ([x,y,z]:V3):V3=>[x,y*c-(z-6)*sn,6+y*sn+(z-6)*c];
   const fill = (part:Part,test:(x:number,y:number,z:number)=>number) => {
@@ -77,9 +80,9 @@ function wheel(m: Model, c: V3, rad: number, spin: number, part: Part): void {
     if (Math.abs(x - c[0]) > 0.7) return 0;
     const dy = y - c[1], dz = z - c[2], d = Math.hypot(dy, dz);
     if (d > rad) return 0;
-    if (d > rad - 1.2) return hsh(y, z, 0, 175) < 0.25 ? RUST : RIM;
-    if (d < 1.0) return HUB;
     const a = Math.atan2(dz, dy) - spin;
+    if (d > rad - 1.2) return Math.cos(a + 0.5) > 0.83 || Math.sin(3*a) < -0.95 ? RUST : RIM;
+    if (d < 1.0) return HUB;
     const k = ((a / (Math.PI / 4)) % 1 + 1) % 1;
     return Math.min(k, 1 - k) * (Math.PI / 4) * d < 0.55 ? WOOD : 0;
   });

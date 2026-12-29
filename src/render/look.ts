@@ -98,6 +98,10 @@ export function strikeFrame(f: Foe, n: number): number {
     if (dt < 0) return dt < -0.28 ? 0 : dt < -0.14 ? 1 : 2;
     return dt < 0.074 ? 3 : dt < 0.166 ? 4 : dt < 0.28 ? 5 : 6;
   }
+  if (f.kind === 'cart' && f.pose === 'brake') {
+    const t = f.poseT;
+    return t < 0.09 ? 0 : t < 0.16 ? 1 : t < 0.27 ? 2 : t < 0.39 ? 3 : 4;
+  }
   if (f.kind === 'worm') {
     if (f.pose === 'dig') return Math.min(3, Math.floor(f.poseT * 4 / 0.35));
     // 予兆は地中で終わる。姿を見せた瞬間に突き上げて、その後ゆっくり歯を抜く。
@@ -185,6 +189,10 @@ export function foeShown(g: Game, f: Foe, cam: number, time: number): Shown {
   }
   if (kind === 'banner' && pose === 'guard') {
     fr = Math.min(6, Math.floor((f.poseT + 1e-6) * 5));
+  } else if (kind === 'cart' && (pose === 'run' || pose === 'walk')) {
+    // 地面を進んだ分だけ回す。直径12、走る姿だけ二回転で一巡する。
+    const turns = f.walk * 26 / (12 * Math.PI);
+    fr = Math.floor(turns * undeadFrames(kind, pose) / (pose === 'run' ? 2 : 1));
   } else if (kind === 'bell' && pose === 'attack') {
     const dt = f.poseT - f.poseHit;
     fr = dt < 0 ? Math.min(4, Math.floor(f.poseT * 5 / f.poseHit)) : dt < 0.17 ? 5 : dt < 0.38 ? 6 : 7;

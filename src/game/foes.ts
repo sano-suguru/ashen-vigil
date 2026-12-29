@@ -4,7 +4,7 @@ import { mudEel } from './eel';
 import { greatFoes } from './giants';
 import { wildFoes } from './wild';
 import type { Game } from './game';
-import type { Foe, Omen, Wound } from './types';
+import type { Foe, Omen, Structure, Wound } from './types';
 import { beforeCover } from './ground-path';
 import { arc, circle, line, foeStrike, handReach, type Shape } from './combat';
 import { hypot } from '../core/math';
@@ -84,17 +84,26 @@ export function* bolt(g: Game, f: Foe, o: { wind: number; rec: number; dmg?: num
   yield o.rec;
 }
 
-/** まっすぐ突っ込む。当たったか壁で止まる。 */
+/** 突進。足の下の罠は一度ずつ踏み抜く。人に当たると門破りは止まり、荷車は走り抜ける。 */
 export function* charge(g: Game, f: Foe, o: { wind: number; dist: number; speed: number; dmg?: number; w?: number; rec: number; heavy?: boolean; push?: number; pose?: string; type?: Wound; trail?: 'fire' | 'rot'; walls?: number }): Script {
   const dir = face(g, f), w = o.w ?? f.r + 5;
   pose(f, o.pose ?? 'attack', o.wind, o.wind);
   // 印は走り抜けるまで残し、もう通った分だけ縮める。走り出しで消すと、見えない道ではねられる。
   const t = o.dist / o.speed, lane = g.held(f, line(f.x, f.y, dir, o.dist, w), o.wind); lane.stay = t; lane.omen = o.trail === 'fire' ? 'ember' : 'track';
   yield o.wind;
-  const seen = { hit: false };
+  const cart = f.kind === 'cart', ram = f.kind === 'rammer';
+  const tread = f.horde || o.walls ? new Set<Structure>() : undefined;
+  let struck = false, moved = 0;
   pose(f, 'run', t);
   for (let s = 0; s < t; s += 1 / 60) {
-    const nx = f.x + (Math.cos(dir) * o.speed) / 60, ny = f.y + (Math.sin(dir) * o.speed) / 60;
+    if (f.rank < 3 && f.root > 0) {
+      g.fx({ k: 'snap', x: f.x, y: f.y });
+      break;
+    }
+    // 転がり出すまでの重さ。終わりに一歩分の端数があっても轅は轍の先へ出ない。
+    const u = Math.min(1, (s + 1 / 60) / t);
+    const step = cart ? o.dist * u * (1 + u) / 2 - moved : o.speed / 60;
+    const nx = f.x + Math.cos(dir) * step, ny = f.y + Math.sin(dir) * step;
     if (FOES[f.kind].walls !== 'over' && (!g.zone.fits(nx,ny,Math.min(f.r,8)) ||
         g.relics.walls.length && g.relics.across(f.x,f.y,nx,ny,Math.min(f.r,8))?.kind==='stone')) {
       g.fx({ k:'thud', x:f.x, y:f.y, r:24 });
@@ -103,8 +112,15 @@ export function* charge(g: Game, f: Foe, o: { wind: number; dist: number; speed:
       if (f.state !== 'act') return;
       break;
     }
-    f.x = nx; f.y = ny; f.heading = dir; lane.x = nx; lane.y = ny; lane.r = Math.max(w, o.dist - s * o.speed);
-    if (!seen.hit && foeStrike(g, f, circle(f.x, f.y, w), (o.dmg ?? 1.3) * dmgOf(f), o.type ?? 'blunt', { reaches: handReach(g, f), push: o.push ?? 240, ...(o.heavy ? { heavy: true } : {}), ...(o.walls ? { walls: o.walls } : {}) })) seen.hit = true;
+    f.x = nx; f.y = ny; f.heading = dir; moved += step;
+    if (cart) f.walk += step / 26;
+    lane.x = nx; lane.y = ny; lane.r = Math.max(w, o.dist - moved);
+    if (!struck) {
+      struck = foeStrike(g, f, circle(nx, ny, w), (o.dmg ?? 1.3) * dmgOf(f), o.type ?? 'blunt',
+        { reaches: handReach(g, f), push: o.push ?? 240, heavy: o.heavy, walls: o.walls, tread });
+      if (f.state === 'stagger' || f.state === 'dead') return; // 盾の反撃で崩れた姿を上書きしない。
+      if (struck && ram) break;
+    }
     if (o.trail && Math.round(s * 60) % 7 === 0) g.foePatch(o.trail, f.x, f.y, 20, 3, dmgOf(f) * 0.35);
     yield 1 / 60;
   }

@@ -260,6 +260,8 @@ interface FoeBlow {
   /** 地形や装備で遮れる打撃。人・獣の体と、灯や施設の外縁を確かめる。 */
   reaches?: (x: number, y: number, target?: ReadonlySet<number>) => boolean;
   vault?: boolean;
+  /** 突進で一度だけ踏み抜いた床。壁や灯に届く前に一撃を使い切らない。 */
+  tread?: Set<Structure>;
 }
 
 function reachesEdge(s: Shape, b: { x: number; y: number; r: number }, o: FoeBlow, target?: Structure) {
@@ -284,8 +286,12 @@ export function foeStrike(g: Game, f: Foe | null, s: Shape, dmg: number, type: W
   if (f?.horde || o.walls) for (const b of g.structsNear(s.x, s.y, s.r + 50)) {
     // 跳び越した柵や足の下の杭に牙を使い切ると、内側の主人公や灯には何も届かない。
     if (o.vault && (BUILDS[b.kind].walls || WALK_THROUGH.has(BUILDS[b.kind].model))) continue;
-    if (!inShape(s, b.x, b.y, Math.max(14, b.r)) || !reachesEdge(s, b, o, b)) continue;
+    if (o.tread?.has(b) || !inShape(s, b.x, b.y, Math.max(14, b.r)) || !reachesEdge(s, b, o, b)) continue;
     hurtStruct(g, b, dmg * k * (o.walls ?? 1));
+    if (o.tread && WALK_THROUGH.has(BUILDS[b.kind].model)) {
+      o.tread.add(b);
+      continue;
+    }
     any = true;
   }
   if (f?.regiment && !(o.incoming !== undefined && any)) {

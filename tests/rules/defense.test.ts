@@ -587,3 +587,71 @@ test('施設は自分をかばわない。角を向けた施設を打っても�
     expect(samples, kind).toBeGreaterThan(60);
   }
 });
+
+function siegeRush(kind: 'rammer' | 'cart', to: 'hero' | 'lamp') {
+  const g = yard(to === 'lamp'), f = foe(g, kind, -151);
+  if (g.horde) g.hero.y += 480;
+  const target = g.horde ?? g.hero;
+  f.state = 'act'; f.horde = !!g.horde; f.tgt = target;
+  f.script = FOES[kind].moves.find(m => m.id === (kind === 'cart' ? 'ram' : 'charge'))!.run(g, f);
+  return { g, f, target, hp: target.hp };
+}
+
+for (const k of ['cart', 'rammer'] as const) {
+  test(`${k} の突進は踏み抜いた床を一度ずつ傷め、その奥の人・灯・壁に届く`, () => {
+    for (const to of ['hero', 'lamp'] as const) for (const back of ['firepot', 'wall'] as const) {
+      const { g, f, target, hp } = siegeRush(k, to);
+      const a = place(g, 'spikes', -101, 0), b = place(g, back, -50, 0, Math.PI / 2);
+      a.cd = b.cd = 9;
+      run(g, 119);
+      expect(f.pose).toBe('brake');
+      expect(g.tells.some(t => t.foe === f.id)).toBe(false);
+      const dmg = 1.3 * FOES[k].dmg * f.dmgK * (k === 'cart' ? 3 : 5);
+      for (const floor of [a, b]) expect(floor.max - floor.hp).toBeCloseTo(dmg);
+      if (back === 'wall') {
+        expect(target.hp).toBe(hp);
+        expect(f.x).toBeLessThan(b.x);
+      } else {
+        expect(target.hp).toBeLessThan(hp);
+        if (k === 'rammer') expect(f.x).toBeLessThan(C);
+        else expect(f.x).toBeCloseTo(C + 29);
+      }
+    }
+  });
+
+  test(`${k} は漁網で急停止する。守り火の尽きた杭は突進を遮らない`, () => {
+    for (const state of ['plain', 'net', 'dry']) {
+      const { g, f, hp } = siegeRush(k, 'lamp'), h = g.horde!;
+      place(g, 'spikes', -74, 0);
+      if (state !== 'plain') g.flags['salvage:marsh'] = 1;
+      if (state === 'dry') h.fire = 0;
+      run(g, 107);
+      expect(g.tells.some(t => t.foe === f.id)).toBe(false);
+      expect(f.pose).toBe('brake');
+      if (state === 'net') {
+        expect(h.hp).toBe(hp);
+        expect(f.x).toBeLessThan(C-74);
+        expect(f.root).toBeGreaterThan(0);
+        expect(f.cds.untied).toBeGreaterThan(3);
+      } else {
+        expect(h.hp).toBeLessThan(hp);
+        expect(f.root).toBeLessThanOrEqual(0);
+      }
+    }
+  });
+}
+
+test('荷車は走るほど速くなる。車輪は踏んだ距離だけ回り、予兆の終点は動かない', () => {
+  const { g, f } = siegeRush('cart', 'hero'), x = f.x, wheel = f.walk;
+  let step = 0, last = x;
+  for (let i = 0; i < 36; i++) {
+    run(g, i ? 1 : 54);
+    expect(f.pose).toBe('run');
+    expect(f.x - last).toBeGreaterThan(step);
+    expect((f.walk - wheel) * 26).toBeCloseTo(f.x - x);
+    const t = g.tells.find(q => q.foe === f.id)!;
+    expect(t.x + t.r).toBeCloseTo(x + 180);
+    step = f.x - last; last = f.x;
+  }
+  expect(step).toBeGreaterThan(5);
+});

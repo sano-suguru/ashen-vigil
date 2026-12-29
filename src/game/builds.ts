@@ -21,7 +21,7 @@ export const SALVAGE: Partial<Record<BuildKind, Part>> = {
     effect: '自分が攻撃を当てた敵に太矢を放つと、壁に縫い止める。' },
   spikes: { land: 'marsh', place: '沼の渡し場', name: '漁網',
     clue: '舟で渡る途中、水路の杭に干した網を切り落とせる。',
-    effect: '小さな敵の足を絡め取る。押し込むと長く留める。' },
+    effect: '足や車輪を絡めて突進を止める。押し込むと長く留める。' },
   firepot: { land: 'high', place: '灰の荒野', name: '耐火煉瓦', spot: 'brick',
     clue: '灰をかぶった荷台。風が通り過ぎると積み荷が見える。',
     effect: '自分が火を当てた敵まで油に火が走る。' },

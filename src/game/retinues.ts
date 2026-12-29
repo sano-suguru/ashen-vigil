@@ -24,7 +24,7 @@ const crews = {
   highwind: { name: '石落とし', hint: '足元の影を避け、次の石を拾う隙に斬れ。', mix: [['kite', 1], ['crow', 3]], size: 0.92, land: 'high' },
   hunters: { name: '人狼', hint: '飛びかかる直前に横へ。遠くで吠えたら犬が来る。', mix: [['werewolf', 1], ['dog', 5]], size: 0.62, min: 14 },
   corpses: { name: '膨れ屍', hint: '死に際に爆ぜる。向こう側へ突き飛ばせ。', mix: [['bloated', 1], ['zombie', 2]], size: 0.82, min: 7 },
-  carts: { name: '骸の荷車', hint: '荷車は壁を砕く。車輪が回り出す前に崩せ。', mix: [['cart', 1], ['zombie', 4]], size: 0.62, min: 4 },
+  carts: { name: '骸の荷車', hint: '荷車は走るほど速くなる。横へ抜けて背後を取れ。', mix: [['cart', 1], ['zombie', 4]], size: 0.62, min: 4 },
   breach: { name: '門破り', hint: '壁を狙って走る。横合いから体勢を崩せ。', mix: [['rammer', 1], ['zombie', 2]], size: 0.63, min: 4 },
   volleys: { name: '骸の射手', hint: '弓兵は列の後ろで止まる。射線を塞ぐか斬り込め。', mix: [['archer', 1], ['skeleton', 1]], size: 0.94, min: 3 },
   blight: { name: '迷い火', hint: '足元の印を重ねてから、穢れが残る前に離れろ。', mix: [['boglight', 1], ['hanged', 2]], size: 0.66, land: 'marsh' },
