@@ -1,5 +1,6 @@
 // 大群。毎回違う性格を持ち、前の日に見張りが兆しを告げる。どの守り方にも効かない相手がいる（設計書「拠点と大群」）。
 import { delay, entry, reinforcements, type Company, type Mix } from './retinues';
+import { Approaches, type Incursion } from './approach';
 import { GIANTS, standingRoom } from './giants';
 import { advanceSiege, siege, UNTIE, type Siege } from './siege';
 import { FIRE_MAX, postsAtDusk } from './kindling';
@@ -50,6 +51,7 @@ export interface DefenseRecord {
   day: number; kind: string; won: boolean;
   hp: number; max: number; dry: number; deaths: number;
   damage: Record<string, number>;
+  traces: Incursion[];
   fired: Partial<Record<BuildKind, number>>;
   hits: Partial<Record<BuildKind, number>>;
   /** aided は仕掛け固有の成果。部材を取り付ける前の夜と、働かなかった夜を区別する。 */
@@ -57,6 +59,7 @@ export interface DefenseRecord {
 }
 export interface Horde {
   record: DefenseRecord;
+  approaches: Approaches;
   reserves: (Company | undefined)[];
   kind: string;
   level: number;
@@ -131,9 +134,9 @@ export function startHorde(g: Game, plan: HordePlan): Horde {
     return g.rng.shuffle([...deal(kind, n * (1 - part)), ...deal(guest, n * part * guest.size / kind.n)]);
   }), list = bouts[0];
   const max = 900 * (1 + 0.1 * (level - 1));
-  const record: DefenseRecord = { day: g.day, kind: plan.kind, won: false, max, hp: max, dry: 0, deaths: 0, damage: {}, fired: {}, hits: {}, posts: {} };
+  const record: DefenseRecord = { day: g.day, kind: plan.kind, won: false, max, hp: max, dry: 0, deaths: 0, damage: {}, traces: [], fired: {}, hits: {}, posts: {} };
   postsAtDusk(g, record);
-  return { record, reserves, kind: plan.kind, level, ...(kind.front ? { siege: siege() } : {}), x: lamp.x, y: lamp.y, r: 26, hp: max, max, t: 0, fire: FIRE_MAX, nextFire: 0, bout: 0, bouts, lull: 0, wave: 0, left: list, spawnT: 1.5, roads: plan.roads, lead: plan.lead, led: false, total: list.length, last: 0, coming: 0 };
+  return { record, approaches: new Approaches(lamp.x, lamp.y), reserves, kind: plan.kind, level, ...(kind.front ? { siege: siege() } : {}), x: lamp.x, y: lamp.y, r: 26, hp: max, max, t: 0, fire: FIRE_MAX, nextFire: 0, bout: 0, bouts, lull: 0, wave: 0, left: list, spawnT: 1.5, roads: plan.roads, lead: plan.lead, led: false, total: list.length, last: 0, coming: 0 };
 }
 /** 性格の重みどおりに、n ほどの顔ぶれを配る。 */
 function deal(kind: { mix: Mix }, n: number): string[] {
@@ -180,6 +183,7 @@ export function updateHorde(g: Game, dt: number): void {
   }
   if (h.fire < 1) h.record.dry += dt;
   if (h.siege) advanceSiege(g, h, h.siege, dt);
+  if (g.tick % 3 === 0) h.approaches.watch(g.foes);
   const alive = g.foes.reduce((n, f) => n + (f.horde && f.state !== 'dead' ? 1 : 0), 0);
   if ((h.spawnT -= dt) <= 0 && h.left.length && h.wave < WAVES) {
     // 波は、前の波が減るか、時が経つと来る。最後の波がいちばん大きい。
@@ -200,6 +204,7 @@ export function updateHorde(g: Game, dt: number): void {
   if (!h.left.length && !h.coming && !alive && !g.foes.some((f) => f.horde && f.state !== 'dead')) {
     if (h.bout >= h.bouts.length - 1) { g.endHorde(true); return; }
     // 静まった。灯はいくらか持ち直し、薬も詰め直せる。
+    h.record.traces = h.approaches.traces(h.bout);
     if (h.siege) h.siege = siege();
     h.lull = LULL; h.fire = Math.max(h.fire, FIRE_MAX / 2); h.hp = Math.min(h.max, h.hp + h.max * 0.15); g.hero.flasks = g.stats.flask;
     const guest = comingCompany(h);

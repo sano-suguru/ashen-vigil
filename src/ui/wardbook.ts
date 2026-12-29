@@ -59,5 +59,6 @@ export function wardbook(body: HTMLElement, r: DefenseRecord): void {
       el('div', 'small', '建築中に仕掛けを指すと、その位置の記録が読める。'));
     if (r.dry) body.append(el('div', 'small down', `守り火なし　${Math.max(0.1, r.dry).toFixed(1)}秒。通常攻撃か技で守り火が戻る。`));
   }
+  if (r.traces.length) body.append(el('div', 'small', '建築中に「前回の襲撃を辿る」で、灯を襲った敵の足取りを見られる。'));
   if (harm.length) body.append(el('div', 'counsel', advice[harm[0][0]] ?? raid.hint));
 }

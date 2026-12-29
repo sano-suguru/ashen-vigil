@@ -60,6 +60,7 @@ import { ACTIONS, keyName, resetKeys, saveSettings, type Action, type Settings }
 export interface UiHost {
   settings: Settings;
   applySettings(): void;
+  showTrace(q: import('../game/approach').Incursion, floor: number): void;
   save(): boolean;
   readonly saveFailed: boolean;
   readonly temporary: boolean;
@@ -97,7 +98,7 @@ export class Ui {
   private forgeGift = '';
   private speech: { name: string; lines: readonly string[]; i: number; x: number; y: number } | null = null;
   /** 建てる画面：置く物と向き。 */
-  building: { kind: BuildKind; rot: number; moving?: Structure } | null = null;
+  building: { kind: BuildKind; rot: number; moving?: Structure; trail?: number } | null = null;
   hover: Structure | null = null;
   why = '';
   private waitKey: Action | null = null;
@@ -149,6 +150,12 @@ export class Ui {
   // ───── 毎フレーム
 
   get reading() { return this.quarry.reading; }
+  // 寄せの間は今回の守りを直す。別の夜の道をそこへ混ぜない。
+  private get trails() {
+    const g = this.g;
+    return (g?.horde ? g.horde.record : g?.lastDefense)?.traces;
+  }
+  get trace() { return this.building?.trail === undefined ? undefined : this.trails?.[this.building.trail]; }
 
   frame(real: number, screen: (x: number, y: number, z?: number) => { x: number; y: number }, mouse?: { x:number; y:number }): void {
     const g = this.g; if (!g) return;
@@ -317,7 +324,7 @@ export class Ui {
       if (code === k.s4) { this.building.rot += Math.PI / 8; return true; }
       if (code === k.s3 && this.hover) {
         if (this.hover.hp > 0) {
-          this.building = { kind: this.hover.kind, rot: this.hover.rot, moving: this.hover };
+          this.building = { ...this.building, kind: this.hover.kind, rot: this.hover.rot, moving: this.hover };
           this.hover = null;
         } else this.host.sound('deny');
         return true;
@@ -962,7 +969,7 @@ export class Ui {
     this.build.hidden = !b;
     if (!b) { this.hover = null; this.lastText = ''; return; }
     const k = this.host.settings.keys, h = this.hover, m = b.moving;
-    const key = `${g.day}|${g.plan?.kind}|${g.horde?.bout}|${b.kind}|${Object.values(g.store).join()}|${this.why}|${h?.id}|${h?.level}|${h?.hp}|${m?.id}`;
+    const key = `${g.day}|${g.plan?.kind}|${g.horde?.bout}|${b.trail}|${b.kind}|${Object.values(g.store).join()}|${this.why}|${h?.id}|${h?.level}|${h?.hp}|${m?.id}`;
     if (this.lastText === key) return;
     this.lastText = key;
     const sel = h ? h.kind : b.kind, d = BUILDS[sel];
@@ -998,6 +1005,26 @@ export class Ui {
     const sign = next && el('div', 'forecast small', el('b', 'gold', `${next.name}　${roadsTo(roads)}　`), next.hint,
       guest && el('div', '', el('b', 'gold', `増援　${guest.name}　`), guest.hint));
     this.build.replaceChildren(...(sign ? [sign] : []), palette, info);
+    const paths = this.trails;
+    if (paths?.length) {
+      const tab = el('div', 'trails small'), q = this.trace;
+      const time = g.horde ? '直前' : '前回';
+      const trace = (n: number) => {
+        b.trail = n;
+        this.buildBar();
+        const panel = this.build.querySelector('.trails') ?? this.build;
+        this.host.showTrace(paths[n], panel.getBoundingClientRect().top);
+      };
+      if (q && b.trail !== undefined) {
+        const n = b.trail;
+        tab.append(el('b', 'gold', `${time}　${n + 1}/${paths.length}　${FOES[q.kind].name}`),
+          el('span', '', `${q.bout + 1}度目の寄せ　灯の被害 ${Math.max(1, Math.round(q.damage))}`),
+          el('span', 'down', q.shot ? '撃った所まで' : '初撃までの足取り'));
+        if (paths.length > 1) tab.append(btn('次の敵', () => trace((n + 1) % paths.length)));
+        tab.append(btn('隠す', () => { delete b.trail; }));
+      } else tab.append(btn(`${time}の襲撃を辿る`, () => trace(0)));
+      this.build.append(tab);
+    }
   }
 
   // ───── 休止と設定

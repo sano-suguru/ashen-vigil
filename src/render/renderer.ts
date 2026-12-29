@@ -29,6 +29,7 @@ import { B_ASH, B_FOREST, B_HIGH, B_SWAMP } from '../world/terrain';
 import type { ModelName } from '../art/models';
 import type { Sprite } from '../art/kinds';
 import { beginFrame, clearFigures } from '../art/figures';
+import { drawApproach } from './approach';
 import { bankPath, boltLane } from '../game/shot-path';
 import { siegeLines, wetGround } from './siege';
 import { traces } from './traces';
@@ -111,6 +112,7 @@ export interface View {
   ghost?: { kind: Structure['kind']; x: number; y: number; rot: number; ok: boolean; moving?: Structure } | null;
   /** 建築中に指している施設。射程を置いた後でも見直せる。 */
   inspecting?: Structure | null;
+  trace?: import('../game/approach').Incursion;
   /** 触れる物を示す。 */
   hint?: boolean;
   /** 名前や特性を読んでいる敵。数字の場所が重なった時に優先する。 */
@@ -321,6 +323,7 @@ export class Renderer {
         }
       }
     }
+    if (v.trace) drawApproach(ctx, cam, px, v.trace);
     if (v.ghost?.ok) this.drawRebound(g, v.ghost, px, v.ghost.moving);
     else if (v.inspecting && v.inspecting.hp > 0) this.drawRebound(g, v.inspecting, px);
     pm('物と人物');

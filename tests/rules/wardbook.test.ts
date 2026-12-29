@@ -92,3 +92,50 @@ test('壁のない射線で太矢を当てても縫い止めには数えない�
   expect(posts[station(b)]).toEqual({ fired: 0, hits: 1, aided: 0 });
   expect(posts[station(lamp)].aided).toBeUndefined();
 });
+
+test('灯に通った矢の足取りは射手が押されても射った位置で止まる。足を運ばない時間で古い跡を消さない', () => {
+  const g = arena(), x = g.hero.x, y = g.hero.y;
+  g.zone.marks.set('lamp', { x, y });
+  g.plan = plan; const h = g.horde = startHorde(g, plan);
+  const f = foe(g, 'archer', 352);
+  f.horde = true; f.dmgK = 1; f.state = 'chase'; f.cds.any = 60;
+  h.approaches.watch([f]);
+  f.x -= 32;
+  for (let i = 0; i < 65; i++) h.approaches.watch([f]);
+  f.x -= 14;
+  g.foeShot(f, Math.PI, 600, 22, 'pierce', 'foearrow');
+  const release = f.x;
+  f.x -= 18; f.y += 87;
+  h.approaches.watch([f]);
+  g.hero.y -= 110;
+  h.spawnT = 10;
+  run(g, 32);
+  expect(h.approaches.traces()).toMatchObject([{ kind: 'archer', damage: 22, bout: 0, shot: true,
+    path: [{ x: x + 352, y }, { x: x + 320, y }, { x: release, y }] }]);
+  g.hurtLamp(15, f);
+  const q = h.approaches.traces()[0];
+  expect(q.path[q.path.length - 1]).toEqual({ x: release, y });
+  expect(q.damage).toBe(37);
+});
+
+test('静まった寄せだけを辿る。夜明けには同じ方角の同種を代表一体に絞り、上位四体までの道を残す', () => {
+  const g = new Game({ seed: 505 }); g.enter('home'); g.plan = plan; g.beginHorde();
+  const h = g.horde!;
+  for (const [i, kind] of ['dog','dog','rat','archer','pavise','crow','leech'].entries()) {
+    const f = foe(g,kind,208);
+    f.horde = true; f.state = 'chase'; f.x = h.x+214; f.y = h.y+12;
+    h.bout = i < 2 ? 0 : 1;
+    for (let j = 0; j < 70; j++) {
+      f.x = h.x + 310 - j % 11 * 17; f.z = j === 68 ? 7 : 0;
+      h.approaches.watch([f]);
+    }
+    g.hurtLamp(21-i,f);
+  }
+  expect(h.approaches.traces(1).map(p=>p.kind)).toEqual(['rat','archer','pavise','crow']);
+  g.endHorde(false);
+  const traces = loadGame(saveGame(g))!.lastDefense!.traces;
+  expect(traces.map(p=>p.kind)).toEqual(['dog','rat','archer','pavise']);
+  expect(traces[0].damage).toBe(21);
+  expect(traces[0].path.length).toBeLessThanOrEqual(49);
+  expect(traces[0].path.some(p => p.air)).toBe(true);
+});

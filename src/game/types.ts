@@ -347,6 +347,7 @@ export interface Shot {
   onTick?: (g: import('./game').Game, s: Shot, dt: number) => void;
   through?: boolean;
   from?: number;
+  approach?: import('./approach').Footfall[];
   /** 発射時に決まる挙動。破片は親の効果を継がない。 */
   banks?: number;
   split?: boolean;

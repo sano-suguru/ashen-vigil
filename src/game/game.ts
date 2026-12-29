@@ -50,7 +50,7 @@ import { ORIGINS, type OriginId } from './origins';
 
 const hypot = hypot_;
 /** セーブの形が変わったら 1 上げる（開発中は、違う版のセーブを捨てる）。 */
-export const SAVE_VERSION = 207;
+export const SAVE_VERSION = 208;
 const BIN = 64, BW = Math.ceil(WORLD_W / BIN), BH = Math.ceil(WORLD_H / BIN);
 // 同じ組を二度押さないため、右・左下・下・右下だけをこの順に見る。
 const NEXT_BIN = [1,BW-1,BW,BW+1];
@@ -411,7 +411,7 @@ export class Game {
   endHorde(won: boolean): void {
     const hd = this.horde, plan = this.plan;
     if (!hd || !plan) return;
-    this.lastDefense = { ...hd.record, won, hp: won ? Math.max(0, hd.hp) : 0 };
+    this.lastDefense = { ...hd.record, traces: hd.approaches.traces(), won, hp: won ? Math.max(0, hd.hp) : 0 };
     this.horde = null;
     this.recentHordes = [plan.kind, ...this.recentHordes].slice(0, 3);
     for (const f of this.foes) if (f.horde) { f.state = 'dead'; if (won === false) this.fx({ k: 'vanish', x: f.x, y: f.y }); }
@@ -423,11 +423,14 @@ export class Game {
     if (this.time < DAY_LEN - 40) this.time = DAY_LEN - 40; // 退けたら夜明けが近い
     this.schedule(won ? 4 : 3);
   }
-  hurtLamp(d: number, f?: Foe): void {
+  hurtLamp(d: number, f?: Foe, arrow?: import('./approach').Footfall[]): void {
     const hd = this.horde;
     if (!hd || hd.hp <= 0 || d <= 0) return;
     d = Math.min(d, hd.hp);
-    if (f) hd.record.damage[f.kind] = (hd.record.damage[f.kind] ?? 0) + d;
+    if (f) {
+      hd.record.damage[f.kind] = (hd.record.damage[f.kind] ?? 0) + d;
+      hd.approaches.harm(f, hd.bout, d, arrow);
+    }
     hd.hp -= d;
     this.fx({ k: 'lamphit', x: hd.x, y: hd.y, n: d, text: f?.kind, id: f?.id });
   }
@@ -542,7 +545,7 @@ export class Game {
         if (!end && sealed(this, s)) { s.life = -1; gone = true; continue; }
         if (!end && reflectShot(this, s)) continue;
         if (!end && this.relics.dead.block(this, s)) { s.life = -1; gone = true; continue; }
-        if (!stopped && foeStrike(this, this.foeById(s.from) ?? null, circle(s.x, s.y, s.r), s.hit.dmg, s.hit.type, { incoming: Math.atan2(-s.vy, -s.vx), push: s.hit.push ?? 60, ...(s.hit.slow ? { slow: s.hit.slow } : {}), ...(s.hit.rot ? { rot: s.hit.rot } : {}), ...(s.hit.burn ? { burn: s.hit.burn } : {}) })) end = true;
+        if (!stopped && foeStrike(this, this.foeById(s.from) ?? null, circle(s.x, s.y, s.r), s.hit.dmg, s.hit.type, { incoming: Math.atan2(-s.vy, -s.vx), approach: s.approach, push: s.hit.push ?? 60, ...(s.hit.slow ? { slow: s.hit.slow } : {}), ...(s.hit.rot ? { rot: s.hit.rot } : {}), ...(s.hit.burn ? { burn: s.hit.burn } : {}) })) end = true;
       }
       if (end && s.hitch) { s.hitch(s.x, s.y); delete s.hitch; }
       if (end && s.ret && !s.back && s.team === 'hero' && (s.returning || s.t >= s.life * 0.9)) { turnShot(this,s); end=false; }
@@ -1049,7 +1052,7 @@ export class Game {
     return t;
   }
   foeShot(f: Foe, dir: number, speed: number, dmg: number, type: Wound, look: string, o: { home?: number; slow?: number; rot?: number; burn?: number; r?: number } = {}): void {
-    this.shots.push({ id: this.nextId(), team: 'foe', x: f.x + Math.cos(dir) * 8, y: f.y + Math.sin(dir) * 8, z: 13, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed, r: o.r ?? 5, hit: { dmg, type, ...(o.slow ? { slow: o.slow } : {}), ...(o.rot ? { rot: o.rot } : {}), ...(o.burn ? { burn: o.burn } : {}) }, t: 0, life: 420 / speed, pierce: 0, chain: 0, ret: false, back: false, look, home: o.home ?? 0, seen: new Set(), from: f.id });
+    this.shots.push({ id: this.nextId(), team: 'foe', x: f.x + Math.cos(dir) * 8, y: f.y + Math.sin(dir) * 8, z: 13, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed, r: o.r ?? 5, hit: { dmg, type, ...(o.slow ? { slow: o.slow } : {}), ...(o.rot ? { rot: o.rot } : {}), ...(o.burn ? { burn: o.burn } : {}) }, t: 0, life: 420 / speed, pierce: 0, chain: 0, ret: false, back: false, look, home: o.home ?? 0, seen: new Set(), from: f.id, approach: this.horde?.approaches.release(f) });
     this.fx({ k: 'foeshot', x: f.x, y: f.y, a: dir, text: look });
   }
   /** 遠くの眠った隊まで数えると、広い区画ほど笛や旗が働かない。起き上がり中の援軍は含める。 */
