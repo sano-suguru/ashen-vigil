@@ -143,3 +143,19 @@ test('水場の向こうで同時に立ち止まる七人。順番に角を探�
   expect(reached.size).toBe(7);
   expect(water).toBe(0);
 });
+
+test('足場は中心・両肩・前後が全部収まる時だけ。地図の端と一マスの隙間を含む', () => {
+  const z = arena().zone, size = GRID_W * CELL;
+  for (const x of [24, 40, size - 24]) for (const y of [24, 40, size - 24]) z.nav[z.cellOf(x, y)] = SOLID;
+  const centers = [0, 8, 12, 24, 32, 36, 44, size - 24, size - 16, size - 8];
+  const mismatch: number[][] = [];
+  for (const x of centers) for (const y of centers) {
+    for (const d of [-0.02, -0.01, 0, 0.01, 0.02, 0.03]) for (const r of [0, 0.01, 0.02, 2.8, 4, 6.5, 7, 8, 19]) {
+      const u = x + d, v = y - d;
+      const all = z.free(u, v) && z.free(u - r, v) && z.free(u + r - 0.02, v)
+        && z.free(u, v - r) && z.free(u, v + r - 0.02);
+      if (z.fits(u, v, r) !== all) mismatch.push([u, v, r]);
+    }
+  }
+  expect(mismatch).toEqual([]);
+});

@@ -142,7 +142,14 @@ export class Zone {
 
   /** 半径 r の体が立てるか（四方の端で見る）。 */
   fits(x: number, y: number, r: number): boolean {
-    return this.free(x, y) && this.free(x - r, y) && this.free(x + r - 0.02, y) && this.free(x, y - r) && this.free(x, y + r - 0.02);
+    // 四方とも区画の内側なら、中心と左右で行を、中心と上下で列を共有できる。
+    const l = x - r, u = y - r, e = x + r - 0.02, b = y + r - 0.02;
+    // 点を置く時は右端・下端の遊びで順序が入れ替わるため、従来どおり五点を別々に見る。
+    if (r < 0.02) return this.free(x, y) && this.free(l, y) && this.free(e, y) && this.free(x, u) && this.free(x, b);
+    if (l < CELL || u < CELL || e >= WORLD_W - CELL || b >= WORLD_H - CELL) return false;
+    const gx = Math.floor(x / CELL), row = Math.floor(y / CELL) * GRID_W, nav = this.nav;
+    return nav[gx + row] === FREE && nav[Math.floor(l / CELL) + row] === FREE && nav[Math.floor(e / CELL) + row] === FREE
+      && nav[gx + Math.floor(u / CELL) * GRID_W] === FREE && nav[gx + Math.floor(b / CELL) * GRID_W] === FREE;
   }
 
   /** 飛ぶ物・見通しを遮るか。水の上は通る。 */

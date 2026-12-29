@@ -13,15 +13,15 @@ const SIDE = 39, START = (SIDE * SIDE - 1) / 2;
 const STEPS = [1, -1, SIDE, -SIDE, SIDE + 1, SIDE - 1, -SIDE + 1, -SIDE - 1];
 type Step = { x: number; y: number };
 
-function pass(fits: Fits, x: number, y: number, q: Step) {
-  const n = Math.ceil(Math.max(Math.abs(q.x - x), Math.abs(q.y - y)) / 2);
-  for (let i = 1; i <= n; i++) if (!fits(x + (q.x - x) * i / n, y + (q.y - y) * i / n)) return false;
+function pass(fits: Fits, x: number, y: number, tx: number, ty: number) {
+  const n = Math.ceil(Math.max(Math.abs(tx - x), Math.abs(ty - y)) / 2);
+  for (let i = 1; i <= n; i++) if (!fits(x + (tx - x) * i / n, y + (ty - y) * i / n)) return false;
   return true;
 }
 
 function corner(f: Foe, tx: number, ty: number, fits: Fits, flow?: Flow, align = false, span = CELL) {
   const first = align ? { x: Math.round(f.x / CELL) * CELL, y: Math.round(f.y / CELL) * CELL } : f;
-  if (align && !pass(fits, f.x, f.y, first)) return [];
+  if (align && !pass(fits, f.x, f.y, first.x, first.y)) return [];
   const queue = new Int16Array(SIDE * SIDE), from = new Int16Array(queue.length).fill(-1);
   let head = 0, end = 1;
   queue[0] = START; from[START] = START;
@@ -44,15 +44,16 @@ function corner(f: Foe, tx: number, ty: number, fits: Fits, flow?: Flow, align =
       if (from[j] !== -1) continue;
       const x = ox + j % SIDE * span, y = oy + Math.floor(j / SIDE) * span;
       if (!fits(x, y)) { from[j] = -2; continue; }
-      if (span > 1 && !pass(fits, ox + u * span, oy + v * span, { x, y })) continue;
+      if (span > 1 && !pass(fits, ox + u * span, oy + v * span, x, y)) continue;
       from[j] = k; queue[end++] = j;
       const s = value(x, y);
       if (s < score) { score = s; best = j; }
     }
   }
+  if (best === START) return [];
   const steps: Step[] = [];
   for (let i = best; i !== START; i = from[i]) steps.push({ x: ox + i % SIDE * span, y: oy + Math.floor(i / SIDE) * span });
-  if (align && steps.length) steps.push(first);
+  if (align) steps.push(first);
   return steps;
 }
 
@@ -84,7 +85,7 @@ export function aroundCorner(z: Zone, f: Foe, dir: number, x: number, y: number,
   let i = a.length - 1;
   // すでに数マス先まで見通した直線では、次の角まで来てから向こうを調べる。
   if (i > 0 && hypot(f.x - a[i].x, f.y - a[i].y) < 12) {
-    while (i > 0 && a.length - i < 5 && pass(fits, f.x, f.y, a[i - 1])) i--;
+    while (i > 0 && a.length - i < 5 && pass(fits, f.x, f.y, a[i - 1].x, a[i - 1].y)) i--;
   }
   a.length = i + 1;
   return Math.atan2(a[i].y - f.y, a[i].x - f.x);

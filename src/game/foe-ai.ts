@@ -9,7 +9,7 @@ import { pushed, wallAt } from './impact';
 // 敵の動き：気づく・近づく・間を計る・打つ・よろめく。一打そのものは foes.ts と bosses.ts。
 import type { Game } from './game';
 import type { Foe, Structure } from './types';
-import { FOES, TRAIT_IDS, type Move } from './foes';
+import { FOES, TRAIT_IDS, type FoeDef, type Move } from './foes';
 import { BOSSES } from './deep-bosses';
 import { kill } from './combat';
 import { foeHp, foeDmg, HARDNESS, DEPTH, depthFactor, BOSS_HP } from './scale';
@@ -87,18 +87,21 @@ export function makeFoe(g: Game, kind: string, x: number, y: number, level: numb
 }
 
 /** 動けるか。敵は塞がったマスに入らない。壁を越える者と通り抜ける者は種類ごとに違う。 */
+function canMove(z: Game['zone'], f: Foe, walls: FoeDef['walls'], x: number, y: number, r: number) {
+  if (walls === 'through') return z.flies(f.x, f.y, x, y); // 霊と鴉も封じた戸は抜けない。
+  if (walls === 'over') return z.vaults(f.x, f.y, x, y);
+  return z.fits(x, y, r);
+}
+
 function go(g: Game, f: Foe, dx: number, dy: number, watchWall = false): boolean {
   if (GIANTS[f.kind]) { tread(g, f, dx, dy); return false; }
   const z = g.zone, w = FOES[f.kind].walls, r = Math.min(f.r, 7);
   if (g.relics.walls.length && w !== 'through' && f.z < 16 && f.rank < 3 && f.r < 20 && g.relics.across(f.x, f.y, f.x + dx, f.y + dy, r)) return true;
-  const can = w === 'through' ? (x: number, y: number) => z.flies(f.x,f.y,x,y) // 霊と鴉は、閉じた門のほかは何でも抜ける
-    : w === 'over' ? (x: number, y: number) => z.vaults(f.x, f.y, x, y)
-      : (x: number, y: number) => z.fits(x, y, r);
   const tx = f.x + dx, ty = f.y + dy;
-  if (can(tx, ty)) { f.x = tx; f.y = ty; return false; }
-  if (dx && can(f.x + dx, f.y)) f.x += dx;
-  else if (dy && can(f.x, f.y + dy)) f.y += dy;
-  else if (!can(f.x, f.y)) { const p = z.near(f.x, f.y, r, 80); f.x += (p.x - f.x) * 0.2; f.y += (p.y - f.y) * 0.2; }
+  if (canMove(z, f, w, tx, ty, r)) { f.x = tx; f.y = ty; return false; }
+  if (dx && canMove(z, f, w, f.x + dx, f.y, r)) f.x += dx;
+  else if (dy && canMove(z, f, w, f.x, f.y + dy, r)) f.y += dy;
+  else if (!canMove(z, f, w, f.x, f.y, r)) { const p = z.near(f.x, f.y, r, 80); f.x += (p.x - f.x) * 0.2; f.y += (p.y - f.y) * 0.2; }
   return watchWall && wallAt(g, tx, ty, w === 'through' || w === 'over' ? 0 : r);
 }
 
@@ -137,10 +140,18 @@ function pickTarget(g: Game, f: Foe): void {
       g.zone.sees(f.x, f.y, h.x, h.y);
     const see = hunt ? 440 : def.walls === 'break' ? 60 : 150;
     if (bd > see && !fire) best = g.horde;
-    let near: Structure | null = null, nd = 1e9;
-    for (const b of g.structsNear(f.x, f.y, 60)) { const d = hypot(b.x - f.x, b.y - f.y) - b.r - f.r; if (d < nd && b.kind !== 'spikes' && b.hp > 0) { nd = d; near = b; } }
-    // 行く手を壁に塞がれたら、その壁を壊す。
-    if (near && nd < 14 && (bd > 60 || !g.zone.sees(f.x, f.y, h.x, h.y) || f.k > 0.5) && FOES[f.kind].walls !== 'through' && FOES[f.kind].walls !== 'over') best = near;
+    // 壁を越せる者は建物を狙わない。残りの敵だけ、行く手を塞ぐ一番近い壁を探す。
+    if (def.walls !== 'through' && def.walls !== 'over' && g.zone === g.homeZone) {
+      let near: Structure | null = null, nd = 14;
+      for (const b of g.structs) {
+        if (b.hp <= 0 || b.kind === 'spikes') continue;
+        const dx = b.x - f.x, dy = b.y - f.y;
+        if (Math.abs(dx) >= 60 + b.r || Math.abs(dy) >= 60 + b.r) continue;
+        const d = hypot(dx, dy) - b.r - f.r;
+        if (d < nd) { nd = d; near = b; }
+      }
+      if (near && (bd > 60 || f.k > 0.5 || !g.zone.sees(f.x, f.y, h.x, h.y))) best = near;
+    }
   }
   f.tgt = best;
 }
