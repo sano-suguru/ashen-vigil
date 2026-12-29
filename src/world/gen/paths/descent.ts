@@ -33,14 +33,15 @@ export const STAIRS: Record<string, Plan> = {
   fortmid: {
     rooms: { in: [1000, 3360, 161], a: [990, 2670, 174, 377, 726], b: [2070, 2690, 161, 1300, 324], c: [3050, 2640, 212], d: [1950, 1780, 182, 813, 369], e: [3020, 1640, 174, 376, 800], y: [1140, 1660, 165], z: [2400, 920, 229, 811, 411] },
     links: [['in', 'a', 39], ['a', 'b', 46, 0], ['b', 'c', 47, 0], ['b', 'd', 62, 0.02], ['a', 'y', 31], ['d', 'e', 37], ['c', 'e', 43], ['e', 'z', 43], ['d', 'z', 35]],
-    bands: [['b', 1], ['e', 2], ['d', 0]], notes: ['a', 'd'], coffers: [['e', 2], ['y', 3], ['b', 1]], dark: 0.78,
-    stair: 'drained', holder: 'c', spare: ['a', 'b', 'c', 'd', 'e', 'z'],
+    bands: [['b', 1], ['e', 2], ['d', 0]], notes: ['a', 'd'], coffers: [['e', 2], [s => s.at('y', -78, 58), 3], ['b', 1]], dark: 0.78,
+    stair: 'drained', holder: 'c', spare: ['a', 'b', 'c', 'd', 'e', 'y', 'z'],
     set(s) {
       s.rows('a', 'in', yard('CAGE'), 3, 183, 126);
       s.rows('b', 'a', yard('CELLBLOCK'), 4, 287, 124);
       s.rows('d', 'e', yard('CHAINPOST'), 5, 137, 131);
       s.rows('e', 'c', yard('GRILLE'), 3, 166, 131);
       s.set(yard('WARDERDESK'), s.at('c', 95, -111));
+      s.set(yard('CHAINPOST'), s.at('y', 86, -76));
       s.action('plug', 'y', '鎖を水路へ送り込む', yard('WINDLASS'), { unless: 'drained', after: yard('WINDLASS_DOWN'), other: true });
       s.light(s.at('y', -18, 16), 142, [0.59, 0.78, 0.81], 44);
       s.set(yard('SLUICE'), s.at('z', 148, -11));
@@ -70,8 +71,11 @@ export const STAIRS: Record<string, Plan> = {
     rooms: { in: [3380, 760, 166], a: [2820, 1170, 179], b: [3130, 2060, 154], c: [2160, 2060, 246, 1216, 405], d: [1130, 2040, 141], e: [1380, 1260, 148], y: [2980, 2890, 119], z: [1910, 3010, 234] },
     links: [['in', 'a', 47], ['a', 'b', 52], ['a', 'e', 34, 0.04], ['b', 'c', 69, 0], ['e', 'd', 37], ['d', 'c', 53, 0], ['c', 'z', 44], ['b', 'y', 34]],
     bands: [['b', 0], ['d', 0], ['y', 2]], notes: ['a', 'e'], coffers: [['y', 2], ['d', 2], ['z', 3]],
-    dark: 0.68, holder: 'c', spare: ['b', 'c', 'd', 'z'],
+    dark: 0.68, holder: 'c', spare: ['b', 'c', 'd', 'y', 'z'],
     set(s) {
+      // 樽を詰める場所は火薬から離れた袋小路。口を外へ向けて寝かせる。
+      s.set(f('tun'), s.at('y', -43, -51), 0.49);
+      s.scatter(relic('wheel'), s.at('y', 24, -63));
       s.rows('c', 'b', yard('PARAPET'), 5, 175, 142);
       s.set(yard('BEACON'), s.at('b', 43, -65)); s.set(yard('BEACON'), s.at('d', 79, -52));
       s.action('oil', s.at('c', 247, 55), '松明を火薬樽に当てる', yard('KEGS'), { after: yard('KEGS_BLOWN') });
@@ -110,8 +114,8 @@ export const STAIRS: Record<string, Plan> = {
   innmid: {
     rooms: { in: [3390, 3090, 158], a: [2800, 2630, 202], b: [2110, 2630, 153, 1010, 337], c: [1440, 1980, 164, 285, 1280], d: [2220, 1320, 157, 1154, 343], e: [2940, 1480, 161], y: [840, 1450, 122], z: [2660, 2040, 192, 441, 326] },
     links: [['in', 'a', 46], ['a', 'b', 53, 0.01], ['b', 'c', 43], ['c', 'd', 34], ['c', 'y', 29], ['d', 'e', 42], ['e', 'z', 41], ['a', 'z', 39, 0]],
-    bands: [['c', 2], ['d', 0]], notes: ['a', 'z'], coffers: [['e', 1], ['y', 2], ['z', 2]],
-    stair: 'eleventh', holder: 'a', wake: 'bill', dark: 0.88, spare: ['a', 'b', 'c', 'd', 'z'],
+    bands: [['c', 2], ['d', 0]], notes: ['a', 'z'], coffers: [['e', 1], [s => s.at('y', -58, 39), 2], ['z', 2]],
+    stair: 'eleventh', holder: 'a', wake: 'bill', dark: 0.88, spare: ['a', 'b', 'c', 'd', 'y', 'z'],
     set(s) {
       s.set(fen('counter'), s.at('a', -95, -75));
       s.action('sign', 'a', '十一人目の欄に署名する', remnant('codex'), { unless: 'eleventh', after: remnant('sealed'), other: true });
@@ -122,6 +126,7 @@ export const STAIRS: Record<string, Plan> = {
       const corner = s.at('z', -104, 7);
       s.mark('tucked', corner); s.b.clear.push({ ...corner, r: 49 });
       s.light(s.at('z', -56, 24), 203, [1, 0.79, 0.47], 53);
+      s.scatter(relic('candles'), s.at('y', -14, 48));
       s.action('hook', s.at('y', 24, 0), '裏から閂を押し込む', fen('door'), { unless: 'eleventh', after: true });
       s.light(s.at('y', 9, 21), 121, [0.39, 0.66, 0.87], 42);
       for (const k of ['b', 'd']) {
@@ -232,13 +237,14 @@ export const STAIRS: Record<string, Plan> = {
   manormid: {
     rooms: { in: [800, 2900, 159], a: [810, 2210, 201], b: [1530, 1440, 181, 811, 315], c: [2270, 1440, 243, 573, 622], d: [2210, 2440, 182, 1060, 345], e: [3030, 2540, 168], y: [3180, 1370, 138], z: [1430, 3090, 218] },
     links: [['in', 'a', 46], ['a', 'b', 32], ['b', 'c', 59, 0], ['c', 'd', 89, 0], ['a', 'd', 47], ['c', 'y', 37], ['y', 'e', 34], ['d', 'e', 48], ['d', 'z', 52]],
-    bands: [['a', 1], ['c', 0], ['d', 2], ['e', 3]], notes: ['b', 'e'], coffers: [['y', 2], ['a', 1], ['z', 3]],
-    stair: '', holder: 'd', dark: 0.78, spare: ['a', 'b', 'c', 'd'],
+    bands: [['a', 1], ['c', 0], ['d', 2], ['e', 3]], notes: ['b', s => s.at('e', 83, 47)], coffers: [['y', 2], ['a', 1], [s => s.at('z', 76, 53), 3]],
+    stair: '', holder: 'd', dark: 0.78, spare: ['a', 'b', 'c', 'd', 'e'],
     set(s) {
       s.set(h('greatoven'), s.at('c', 37, -165)); s.set(hall('HEARTH'), s.at('a', -64, -118));
       s.rows('c', 'd', hall('TABLE'), 3, 154, 162); s.rows('b', 'c', h('lyejars'), 4, 176, 103);
       s.rows('d', 'e', hall('CHAIRS'), 6, 160, 121);
       s.action('platter', 'c', '四十皿目の肉を運ぶ', remnant('roast'), { after: remnant('carved') });
+      s.set(hall('CHAIRS'), s.at('e', -84, -91));
       s.action('serve', 'e', '裏口に肉を置く', remnant('hatchway'), { when: 'platter', before: true, after: remnant('accepting') });
       s.light(s.at('e', 14, 25), 162, [0.93, 0.69, 0.47], 36);
       s.earth('d', G_WASTE, 427); s.light(s.at('c', 26, -149), 369, [1, 0.38, 0.17]);

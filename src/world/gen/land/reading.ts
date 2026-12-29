@@ -4,9 +4,10 @@ import { SOLID, type Spot, type Zone } from '../../zone';
 
 // 足元が丸い物と踏み越えられる物は、幹や土台でなく枝張りや庇まで見る。
 const SHADE: Record<string, [number, number]> = {
-  tree: [29, 84], wayshrine: [20, 84], brazier: [23, 55], gibbet: [32, 110],
+  tree: [29, 84], wayshrine: [20, 84], brazier: [29, 55], gibbet: [32, 110],
+  saint: [32, 90], noticeboard: [17, 35], snag: [16, 9], stump: [7, 11], wetrock: [7, 4], driftwood: [9, 3],
   rubble: [15, 13], reeds: [8, 17], bush: [10, 14], boulder: [10, 6],
-  farm: [52, 12], wallstub: [17, 15], holylamp: [9, 30], arms: [7, 7], scrap: [7, 7], crate: [7, 7], pot: [5, 9], chest: [8, 11], relic: [12, 8], testimony: [24, 45],
+  farm: [52, 12], wallstub: [17, 15], holylamp: [9, 30], arms: [7, 7], scrap: [7, 7], crate: [7, 7], pot: [5, 9], chest: [9, 11], relic: [12, 8], testimony: [24, 45],
   belonging: [22, 36], offering: [12, 30],
 };
 
@@ -113,7 +114,7 @@ function settle(z: Zone, s: Spot, far: number): void {
       const side = Math.abs(c * dx - sn * dy);
       shade = Math.max(shade, Math.min(self[0] + 15 - side, h + self[1] + 11 - p.ground - inFront * 0.5));
     }
-    let score = shade + n * 0.1 + (tight ? 100 : 0);
+    let score = shade + n * 0.1 + (tight ? 12 : 0);
     if (score >= least) return false;
     const rise = ledge(z, x, y);
     score += rise;

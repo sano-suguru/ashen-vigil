@@ -29,7 +29,7 @@ export function smallSite(o: Small): SiteDef {
       plan.set(scene);
       for (const [id, i, rank] of plan.bands) b.pack(id, o.foes[i], { k0: 0.06, k1: 0.63, rank });
       b.pack(plan.holder ?? 'e', o.last, { rank: 2, r: 71, wake: plan.wake });
-      for (const [room, tier, when, id] of plan.coffers) b.chest(room, tier, { when, id });
+      for (const [place, tier, when, id] of plan.coffers) scene.coffer(place, tier, when, id);
       scene.note(plan.notes[0], o.note);
     },
   };

@@ -8,7 +8,7 @@ export const FARMS: Record<string, Plan> = {
   orchard: {
     rooms: { in: [540, 2040, 211], a: [1130, 2040, 233, 328, 1120], b: [1950, 1580, 171, 1480, 272], c: [2000, 2040, 178, 1520, 272], d: [1860, 2500, 155, 1390, 236], y: [2490, 2950, 111], z: [2960, 2000, 256, 434, 1140] },
     links: [['in', 'a', 59], ['a', 'b', 55], ['a', 'c', 68, 0], ['a', 'd', 55], ['b', 'z', 88], ['c', 'z', 51, 0], ['d', 'z', 60], ['d', 'y', 32]],
-    spare: ['a', 'b', 'c', 'd', 'y', 'z'], bands: [], notes: ['a', 'z'], coffers: [['y', 2], ['b', 1], ['c', 1]],
+    spare: ['a', 'b', 'c', 'd', 'y', 'z'], bands: [], notes: ['a', 'z'], coffers: [['y', 2], [s => s.across('b', 'z', -211, 4), 1], [s => s.across('c', 'z', 363, -3), 1]],
     wake: 'basket', holder: 'd',
     set(s) {
       for (const id of ['b', 'c']) {
@@ -145,7 +145,7 @@ export const FARMS: Record<string, Plan> = {
   wagonyard: {
     rooms: { in: [3500, 2760, 210], a: [2980, 2680, 168], b: [2980, 1970, 151], c: [2200, 1970, 160, 870, 265], d: [2200, 2690, 154, 1304, 196], y: [2370, 1400, 132], z: [1170, 1970, 236, 530, 372] },
     links: [['in', 'a', 58], ['a', 'b', 52, 0], ['b', 'c', 60, 0], ['c', 'z', 65, 0], ['c', 'y', 36], ['c', 'd', 59, 0], ['a', 'd', 42], ['d', 'z', 48]],
-    bands: [['b', 0], ['c', 1], ['d', 2, 1], ['y', 3]], notes: ['a', 'y'], coffers: [['d', 2]], spare: ['b', 'c', 'd', 'z'],
+    bands: [['b', 0], ['c', 1], ['d', 2, 1], ['y', 3]], notes: ['a', s => s.at('y', 49, 23)], coffers: [['d', 2]], spare: ['b', 'c', 'd', 'y', 'z'],
     set(s) {
       s.b.chest(s.at('b', -38, 102), 1);
       s.b.chest(s.at('z', 49, -141), 3);
@@ -158,6 +158,7 @@ export const FARMS: Record<string, Plan> = {
       s.scatter(relic('spear'), s.at('c', -36, -81));
       s.rows('c', 'b', ['wreckcart', 0], 4, 182, 101);
       s.action('chock', 'b', '車止めを蹴り外す', cart, { dir: s.b.dir('b', 'z') });
+      s.set(['wreckcart', 0], s.at('y', -45, -38), -0.75);
       s.set(f('horsebones'), s.at('z', -52, 84));
       s.set(f('spikes'), s.at('z', -88, -81));
     },

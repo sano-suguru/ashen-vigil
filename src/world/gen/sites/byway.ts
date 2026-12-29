@@ -78,7 +78,7 @@ export function bywaySite(o: Byway): SiteDef {
       for (const [id, i, rank, key] of plan.bands) {
         b.pack(id, o.foes[i], { k0: 0.13, k1: 0.65, rank, guard: key ? o.id + '/' + key : undefined });
       }
-      for (const [room, tier, when, id] of plan.coffers) b.chest(room, tier, { when, id });
+      for (const [place, tier, when, id] of plan.coffers) scene.coffer(place, tier, when, id);
       scene.note(plan.notes[0], o.note);
       if (o.note2) scene.note(plan.notes[1] ?? 'z', o.note2);
       if (plan.seal) b.shutGate(plan.seal, 'z', 'barricade', 0.5, 0, 64);

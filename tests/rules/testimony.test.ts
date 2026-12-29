@@ -164,3 +164,30 @@ test.each([42, 9377, 9999])('戸の開かない村では、墓の列と離れた
   expect(z.fits(box.x, box.y, 12)).toBe(true);
   expect(z.props.some(p => p.kind === 'gravestone' && Math.hypot(p.x - box.x, p.y - box.y) < 80)).toBe(false);
 });
+
+test.each([24, 27])('宿の裏口で閂を押す前も後も宿賃の櫃が見え、扉と別に触れる %i', seed => {
+  const z = buildZone('innmid', seed);
+  const room = z.mark('y'), door = z.spots.find(s => s.id === 'hook')!;
+  const q = z.spots.find(s => s.kind === 'chest' && Math.hypot(s.x - room.x, s.y - room.y) < 162)!;
+  const dx = door.x - q.x, dy = door.y - q.y;
+  expect(Math.hypot(dx, dy)).toBeGreaterThan(46);
+  const side = Math.abs(dx * Math.cos(CAM_BASE) - dy * Math.sin(CAM_BASE));
+  if (dx * Math.sin(CAM_BASE) + dy * Math.cos(CAM_BASE) > 0) {
+    for (const look of [door.look, door.after]) if (look) {
+      expect(side).toBeGreaterThan(footprint(look[0] + ':' + look[1])!.reach + 7);
+    }
+  }
+});
+
+test.each([2, 20, 123456])('塩蔵に下りる口の聖像は台座より肩が広い。隣の櫃を肩越しに探させない %i', seed => {
+  const z = buildZone('marsh', seed), p = z.mark('drowned');
+  const q = z.spots.find(s => s.kind === 'chest' && Math.hypot(s.x - p.x, s.y - p.y) < 246)!;
+  expect(q).toBeDefined();
+  const saints = z.props.filter(t => !t.hidden && t.kind === 'saint' && Math.hypot(t.x - p.x, t.y - p.y) < 200);
+  expect(saints.length).toBeGreaterThan(0);
+  for (const t of saints) {
+    const dx = t.x - q.x, dy = t.y - q.y;
+    const ahead = Math.sin(CAM_BASE) * dx + Math.cos(CAM_BASE) * dy;
+    if (ahead > 0 && ahead * 0.5 < 90) expect(Math.abs(Math.cos(CAM_BASE) * dx - Math.sin(CAM_BASE) * dy)).toBeGreaterThan(32);
+  }
+});

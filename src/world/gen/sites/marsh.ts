@@ -100,7 +100,7 @@ export const MARSH: SiteDef = {
     b.pack('sluice', ['eel', 'bloated', 'zombie*4'], { k0: 0.3 }); b.pack('sluice', ['stilt*2'], { k0: 0.4, rank: 1 }); b.chest('sluice', 2);
     b.keep('key', { x: sl.x + 60, y: sl.y + 30 });
     b.pack('flat', ['zombie*6'], { k0: 0.1 }); b.pack('flat', ['bloated', 'crow*3'], { k0: 0.4 }); b.pack('flat', ['stilt*2', 'leech*3'], { k0: 0.5, rank: 2 }); b.chest('flat', 1); b.packOn('flat', 'toinn', 0.5, ['bloated', 'hanged*3']);
-    b.pack('drowned', ['zombie*5', 'hanged*2'], { k0: 0.3 }); b.pack('drowned', ['boglight*3'], { k0: 0.5 }); b.chest('drowned', 2); b.houses(b.stage('drowned'), 3, 170, { kind: 'burnthouse', v: () => rng.int(0, 2), a0: 0.2 });
+    b.pack('drowned', ['zombie*5', 'hanged*2'], { k0: 0.3 }); b.pack('drowned', ['boglight*3'], { k0: 0.5 }); b.chest(b.off('drowned', 1.24, 98), 2); b.houses(b.stage('drowned'), 3, 170, { kind: 'burnthouse', v: () => rng.int(0, 2), a0: 0.2 });
     b.pack('toabbey', ['zombie*4', 'bell'], { k0: 0.4 });
     // 森：炭焼きの窯と、獣の通り道。
     b.put('townmark', 2, b.stage('charcoal').x, b.stage('charcoal').y - 40, 1.57); b.pack('charcoal', ['tree*2', 'zombie*3'], { k0: 0.5 }); b.chest('charcoal', 2); b.pots('charcoal', 7); b.note({ x: b.stage('charcoal').x + 80, y: b.stage('charcoal').y + 40 }, 'marsh-kiln');

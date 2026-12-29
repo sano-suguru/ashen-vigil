@@ -139,7 +139,7 @@ export const STREETS: Record<string, Plan> = {
   schoolhouse: {
     rooms: { in: [650, 2810, 210], a: [1330, 2570, 176, 318, 644], b: [1940, 2020, 159], c: [1350, 1410, 202, 712, 427], d: [2390, 1410, 181, 774, 389], z: [2680, 2580, 233, 1070, 502] },
     links: [['in', 'a', 42], ['a', 'c', 50, 0], ['c', 'd', 37, 0], ['c', 'b', 28], ['d', 'z', 40], ['a', 'b', 39], ['b', 'z', 51]],
-    bands: [], notes: ['a', 'z'], coffers: [['b', 2], ['c', 1], ['z', 2]], spare: ['a', 'c', 'd', 'z'], wake: 'evening', holder: 'z',
+    bands: [], notes: ['a', 'z'], coffers: [['b', 2], [s => s.at('c', 72, 10), 1], ['z', 2]], spare: ['a', 'c', 'd', 'z'], wake: 'evening', holder: 'z',
     set(s) {
       s.set(remnant('slate'), s.at('c', -89, -72), -0.28);
       s.set(remnant('slate'), s.at('z', -24, -99));
