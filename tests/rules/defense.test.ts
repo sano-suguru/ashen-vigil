@@ -854,3 +854,40 @@ test('振る方向を問わず敵を探す投げナイフは、空振りを補�
   expect(f.hp).toBeLessThan(f.max);
   expect(q.fire).toBe(0);
 });
+
+test('吊られ屍は鍛冶場まで詰めすぎたら下がって縄を振る。背後が塞がっていれば柱に掛ける', () => {
+  for (const pin of [false, true]) {
+    const g = yard(), b = place(g, 'smithy', 216, 0);
+    const f = foe(g, 'hanged', 216, 46);
+    f.think = 0; f.horde = true;
+    const y = f.y;
+    if (pin) {
+      // 一歩も退けない壁際を足止めで再現する。手前の建物の裏側にいる生者を巻き込まない。
+      f.root = 12;
+      g.hero.x = b.x; g.hero.y = b.y - 41;
+    }
+    const hp = g.hero.hp;
+    run(g, 8);
+    if (pin) expect(f.y).toBe(y);
+    else expect(f.y).toBeGreaterThan(y);
+    run(g, 160);
+    expect(b.hp).toBeLessThan(b.max);
+    expect(g.hero.hp).toBe(hp);
+  }
+});
+
+test('足元の墓石が縄を遮る位置は、届く側へ回るまで門を標的にしない', () => {
+  const g = yard(), b = place(g, 'gate', 216, 0);
+  const f = foe(g, 'hanged', 216, 32);
+  f.think = 0; f.horde = true;
+  const cell = g.zone.cellOf(f.x, f.y - 13);
+  expect(g.zone.nav[cell]).not.toBe(WALLED);
+  g.zone.nav[cell] = SOLID;
+  run(g, 1);
+  expect(f.tgt === b).toBe(false);
+  expect(f.tgt === g.horde).toBe(true);
+  g.zone.nav[cell] = 0;
+  f.think = 0;
+  run(g, 1);
+  expect(f.tgt === b).toBe(true);
+});

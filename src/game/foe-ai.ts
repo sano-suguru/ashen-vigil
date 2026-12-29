@@ -11,7 +11,7 @@ import type { Game } from './game';
 import type { Foe, Structure } from './types';
 import { FOES, TRAIT_IDS, type FoeDef, type Move } from './foes';
 import { BOSSES } from './deep-bosses';
-import { kill } from './combat';
+import { canStrikePost, kill } from './combat';
 import { foeHp, foeDmg, HARDNESS, DEPTH, depthFactor, BOSS_HP } from './scale';
 import { hypot as hypot_ } from '../core/math';
 
@@ -148,7 +148,7 @@ function pickTarget(g: Game, f: Foe): void {
         const dx = b.x - f.x, dy = b.y - f.y;
         if (Math.abs(dx) >= 60 + b.r || Math.abs(dy) >= 60 + b.r) continue;
         const d = hypot(dx, dy) - b.r - f.r;
-        if (d < nd) { nd = d; near = b; }
+        if (d < nd && canStrikePost(g, f, b)) { nd = d; near = b; }
       }
       if (near && (bd > 60 || f.k > 0.5 || !g.zone.sees(f.x, f.y, h.x, h.y))) best = near;
     }
@@ -172,7 +172,38 @@ function peelAway(g: Game, f: Foe, t: { x:number; y:number }, a:number): number 
   return a;
 }
 
-const usable = (g: Game, f: Foe, m: Move, d: number): boolean => d >= m.min - 4 && d <= m.max * (f.def.rooted ? 1 : f.scale) && (f.delays.get(m.id) ?? 0) <= 0 && (!m.when || m.when(g, f));
+const ROPE_STEP = [0, 0.8, -0.8, 1.5, -1.5], PACK_STEP = [0.98, -0.98, 0, 1.5, -1.5];
+// 吊られ屍は縄を張るために退き、犬は次の跳び出しへ斜めに回る。密着したまま
+// 固まらず、踏み込まれた一瞬は反撃できない。縄を持ったまま相手に背を向けない。
+function makeSpace(g: Game, f: Foe, dx: number, dy: number, gap: number, post: boolean, dt: number): boolean {
+  const dog = f.kind === 'dog';
+  const min = insideReach(f.def.moves[0]);
+  // 施設から大きく離れると、柱に掛ける直前に別の相手へ向き直ってしまう。
+  const reach = post ? min + 2 : dog ? 29 : 32;
+  if (gap >= reach) { if (f.cds.backstep > 0) f.cds.backstep = 0; return false; }
+  if (gap < min) f.cds.backstep = 0.52;
+  else if (!(f.cds.backstep > 0)) return false;
+  const side = f.id % 2 ? 1 : -1, out = Math.atan2(-dy, -dx);
+  const step = f.speed * (f.slow > 0 ? 0.55 : 1) * (f.oil > 0 ? 0.8 : 1) * dt * (dog ? 0.91 : 0.69);
+  const x = f.x, y = f.y;
+  // 角に押し込まれたら、開いている側へずれる。飛び越えるのは跳躍の時だけ。
+  for (const offset of dog ? PACK_STEP : ROPE_STEP) {
+    const a = out + offset * side, u = Math.cos(a), v = Math.sin(a);
+    if (!g.zone.fits(x + u * step, y + v * step, Math.min(f.r, 7))) continue;
+    go(g, f, u * step, v * step);
+    const moved = hypot(f.x - x, f.y - y);
+    if (moved < 0.01) continue;
+    f.moveDir = a;
+    f.heading = dog ? a : Math.atan2(dy, dx);
+    f.walk += moved / (dog ? 19 : 26);
+    f.moving = true; f.pose = 'walk';
+    return true;
+  }
+  return false;
+}
+
+const insideReach = (m: Move): number => m.min - 4;
+const usable = (g: Game, f: Foe, m: Move, d: number): boolean => d >= insideReach(m) && d <= m.max * (f.def.rooted ? 1 : f.scale) && (f.delays.get(m.id) ?? 0) <= 0 && (!m.when || m.when(g, f));
 
 function choose(g: Game, f: Foe, d: number): Move | null {
   const job = f.hunt && g.errands.get(f.hunt)?.rule;
@@ -330,14 +361,18 @@ export function updateFoes(g: Game, dt: number): void {
       continue;
     }
     // 鍛冶場などの中心までの見通しは、その建物自身で塞がる。外壁に触れた者はそこで殴れる。
-    const against = f.horde && d < t.r + f.r + 16 && g.structs.includes(t as Structure);
+    const against = !!f.horde && d < t.r + f.r + 16 && g.structs.includes(t as Structure);
     const flying = def.walls==='through';
     const sees = t === g.horde || against || (flying
       ? !zone.blocksShot(f.x,f.y) && zone.sees(f.x,f.y,t.x,t.y)
       : zone.sees(f.x, f.y, t.x, t.y));
     const far = def.ai === 'ranged' || def.ai === 'fly', free = f.rank === 3 || t !== h || (far ? ranged < RANGED_TOKENS : melee < MELEE_TOKENS);
+    if (sees && f.root <= 0 && (f.kind === 'dog' || f.kind === 'hanged') && makeSpace(g, f, dx, dy, gap, against, dt)) continue;
     if (sees && free && f.delays.recover <= 0) {
-      const m = choose(g, f, gap);
+      // 壁際で後ろにも横にも動けない吊られ屍は、門柱に巻き付けられる長さがあれば縄を振る。
+      // 人の懐へ同じ手を使えない。壁の裏に届くかどうかも通常の打撃と同じ。
+      const reach = against && f.kind === 'hanged' && gap < insideReach(def.moves[0]) ? d : gap;
+      const m = choose(g, f, reach);
       if (m) {
         f.delays.set(m.id, m.cd * g.rng.range(0.85, 1.2)); f.state = 'act'; f.script = m.run(g, f); f.wait = 0; f.heading = Math.atan2(dy, dx);
         g.relics.prayers.attack(g, f);

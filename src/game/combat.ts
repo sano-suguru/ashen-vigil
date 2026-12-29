@@ -297,7 +297,7 @@ interface FoeBlow {
   tread?: Set<Structure>;
 }
 
-function reachesEdge(s: Shape, b: { x: number; y: number; r: number }, o: FoeBlow, target?: Structure) {
+function reachesEdge(s: { x: number; y: number }, b: { x: number; y: number; r: number }, o: FoeBlow, target?: Structure) {
   if (!o.reaches) return true;
   const dx = s.x - b.x, dy = s.y - b.y;
   const edge = Math.min(1, b.r / Math.max(1, hypot(dx, dy)));
@@ -308,6 +308,11 @@ function reachesEdge(s: Shape, b: { x: number; y: number; r: number }, o: FoeBlo
   const cells = new Set<number>();
   structureCells(target.kind, target.x, target.y, target.rot, k => cells.add(k));
   return o.reaches(x, y, cells);
+}
+
+/** 建物そのものは遮蔽から外す。手前の墓石の向こうに縄を振り続けない。 */
+export function canStrikePost(g: Game, f: Foe, b: Structure): boolean {
+  return reachesEdge(f, b, { reaches: handReach(g, f) }, b);
 }
 
 /** 敵の一打の相手（主人公・仲間・置いた物）。 */

@@ -579,3 +579,38 @@ test('屍騎士の盾を上げたままの手に光が走らず、攻撃に移�
     expect(seen.size).toBe(12);
   }
 });
+
+test('踏み込めば一拍空く。吊られ屍は縄を引く間を取り直し、骸の犬は斜めに離れてから跳ぶ', () => {
+  for (const kind of ['dog', 'hanged']) for (const a of [0, 1.8, 3.2, 5.4]) {
+    const g = arena(), h = g.hero, hp = h.hp;
+    const f = foe(g, kind, Math.cos(a) * 15, Math.sin(a) * 15);
+    f.think = 0;
+    run(g, 6);
+    expect(f.state).toBe('chase');
+    expect(f.moving).toBe(true);
+    const dx = f.x - h.x, dy = f.y - h.y;
+    expect(Math.hypot(dx, dy)).toBeGreaterThan(18);
+    const side = dx * Math.sin(a) - dy * Math.cos(a);
+    if (kind === 'hanged') {
+      expect(side).toBeCloseTo(0);
+      expect(Math.cos(f.heading - a)).toBeCloseTo(-1);
+    } else expect(Math.abs(side)).toBeGreaterThan(5);
+    expect(h.hp).toBe(hp);
+    run(g, 90);
+    expect(h.hp).toBeLessThan(hp);
+  }
+});
+
+test('密着したまま足を縛ると、跳躍も縄を振るうための後退も始まらない', () => {
+  for (const kind of ['dog', 'hanged']) {
+    const g = arena(), h = g.hero, hp = h.hp;
+    const f = foe(g, kind, 15);
+    f.think = 0; f.root = 1.8;
+    run(g, 96);
+    expect(f.x).toBe(h.x + 15);
+    expect(f.state).toBe('chase');
+    expect(h.hp).toBe(hp);
+    run(g, 100);
+    expect(h.hp).toBeLessThan(hp);
+  }
+});
