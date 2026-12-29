@@ -44,6 +44,7 @@ export function buildingTip(g: Game, k: BuildKind): string {
     if (has('reflect') && wall) return '盾反射で射返すなら、矢が壁に刺さる前に前へ出て盾を向ける。';
     if (has('tripwire')) return '弦の罠を道に渡せるように、二射目と三射目を両脇へ撃ち分ける。';
   }
+  if (k === 'holylamp') return '実線は選んだ聖灯、青い破線はほかの聖灯。道に沿ってずらすと長く足を鈍らせる。';
   if (k === 'firepot' && has('flame')) return '火炎で狙いを付けた敵が油の標的。杭の床を隣に敷けば火の中に残せる。';
   return wall === 'wall' ? '敵の矢を止める。壁際へ敵を押し込むときや、バウンドで矢を返すときにも使える。' : '';
 }

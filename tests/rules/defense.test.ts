@@ -5,7 +5,8 @@ import { startHorde } from '../../src/game/hordes';
 import { FIRE_MAX, station } from '../../src/game/kindling';
 import { blow, FOES } from '../../src/game/foes';
 import { hitFoe } from '../../src/game/combat';
-import { fixturePose } from '../../src/render/fixtures';
+import { fixturePose, otherLamps } from '../../src/render/fixtures';
+import { LAMP_RADIUS } from '../../src/game/builds';
 import { buildModel } from '../../src/art/models';
 import { bankPath, boltLane } from '../../src/game/shot-path';
 import { buildingTip } from '../../src/ui/wardbook';
@@ -177,6 +178,31 @@ test('耐火煉瓦の油火は着火地点までの地上を焼く。飛行中�
   expect(near.hp).toBeLessThan(near.max);
   expect(air.hp).toBe(air.max); expect(ghost.hp).toBe(ghost.max);
   expect(g.hero.hp).toBe(hp);
+});
+
+test('聖灯の破線はほかの健在な一基だけ。移設中に元の位置を二度数えない', () => {
+  const g = yard(false);
+  place(g, 'brazier', 45, 0);
+  const left = place(g, 'holylamp', -96, 0), right = place(g, 'holylamp', 110, 0);
+  place(g, 'holylamp', 40, 80).hp = 0;
+  expect(otherLamps(g)).toEqual([left, right]);
+  expect(otherLamps(g, left)).toEqual([right]);
+  expect(buildingTip(g, 'holylamp')).toContain('破線');
+});
+
+test('聖灯の範囲に体が触れると減速する。霊だけが焼けて、外には届かない', () => {
+  const g = yard(), r = FOES.wraith.r, x = 85;
+  place(g, 'holylamp', x, 0);
+  const touch = dummy(g, 'wraith', x + LAMP_RADIUS + r, 0);
+  const beyond = dummy(g, 'wraith', x, LAMP_RADIUS + r + 1);
+  const soldier = dummy(g, 'zombie', x, -LAMP_RADIUS);
+  run(g, 1);
+  expect(touch.hp).toBeLessThan(touch.max);
+  expect(touch.slow).toBeGreaterThan(0);
+  expect(soldier.slow).toBeGreaterThan(0);
+  expect(soldier.hp).toBe(soldier.max);
+  expect(beyond.slow).toBe(0);
+  expect(beyond.hp).toBe(beyond.max);
 });
 
 test('青銅の舌は聖灯の近くで回避すると鳴る。味方の矢と外の弾は残り、二灯でも連打できない', () => {

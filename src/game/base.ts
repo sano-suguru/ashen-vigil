@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import type { Hit, Foe, BuildKind, Mat, Mats, Structure } from './types';
 import { pressed } from './hordes';
-import { BUILDS, BOLT_ARC, BOLT_REACH, MAX_BUILD_LEVEL, upgradeCost, fitted } from './builds';
+import { BUILDS, BOLT_ARC, BOLT_REACH, LAMP_RADIUS, MAX_BUILD_LEVEL, upgradeCost, fitted } from './builds';
 import { boltLane } from './shot-path';
 import { structureCells } from './structure-cells';
 import { WALK_THROUGH } from './footprint';
@@ -283,7 +283,7 @@ function shoot(g: Game, b: Structure, dt: number, high: boolean) {
 function consecrate(g: Game, b: Structure) {
   b.cd = 0.73;
   let burn: boolean | undefined;
-  for (const f of g.foesNear(b.x, b.y, 130)) if (awake(f) && inside(b, f, 130)) {
+  for (const f of g.foesNear(b.x, b.y, LAMP_RADIUS)) if (awake(f) && inside(b, f, LAMP_RADIUS)) {
     f.slow = Math.max(f.slow, 0.9);
     if (FOES[f.kind].sound !== 'ghost') continue;
     burn ??= spend(g, b);

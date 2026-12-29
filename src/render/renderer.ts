@@ -1,4 +1,4 @@
-import { fireHeight, fixturePose } from './fixtures';
+import { fireHeight, fixturePose, otherLamps } from './fixtures';
 import type { Block } from './numbers';
 import { castOff, planted, candleGuard, needleMark, notch } from './garments';
 import { filamentEye, guardPoint, bellCord, liveCoals, firesteel, lastBreath, heels, spur } from './tokens';
@@ -22,7 +22,7 @@ import type { Prop, Zone } from '../world/zone';
 import type { Bridge } from '../world/surface';
 import { propScale } from '../world/zone';
 import { BRAZIER_FIRE_Z, WORLD_W, WORLD_H } from '../game/constants';
-import { BUILDS, BOLT_ARC, BOLT_REACH } from '../game/builds';
+import { BUILDS, BOLT_ARC, BOLT_REACH, LAMP_RADIUS } from '../game/builds';
 import { ALTAR_STEP, ALTAR_TOP } from '../world/land/belongings';
 import { spotLook, spotShown } from '../game/spots';
 import { B_ASH, B_FOREST, B_HIGH, B_SWAMP } from '../world/terrain';
@@ -297,8 +297,11 @@ export class Renderer {
     traces(g, this.post.scene, this.cam, px);
     this.drawPatches(g, px, v.time);
     if (!v.scenery) drawOmens(ctx, p.emission, cam, this.nrmK, dk, g.tells, { all: this.allTells, glow: this.fx.glow, hidden: (t) => this.veiled(g, t) });
-    if (v.inspecting) this.drawGhostRange(g, { ...v.inspecting, ok: v.inspecting.hp > 0 }, px);
-    else if (v.ghost) this.drawGhostRange(g, v.ghost, px);
+    const site = v.inspecting ?? v.ghost;
+    if (site) {
+      const [r, gr, b]: Color = ('ok' in site ? site.ok : site.hp > 0) ? [170, 210, 140] : [220, 70, 50];
+      fillPoly(ctx, project(cam, circlePts(site.x, site.y, BUILDS[site.kind].r)), px, r, gr, b, 0.3);
+    }
     pm('地面の印');
     this.xray.begin(); this.sunShadows.begin();
     this.sun = sunState(cam.angle, dk, w, this.air.forest);
@@ -323,9 +326,6 @@ export class Renderer {
         }
       }
     }
-    if (v.trace) drawApproach(ctx, cam, px, v.trace, v.trace.arrow && shieldPoint(g,v.trace.arrow,v.ghost));
-    if (v.ghost?.ok) this.drawRebound(g, v.ghost, px, v.ghost.moving);
-    else if (v.inspecting && v.inspecting.hp > 0) this.drawRebound(g, v.inspecting, px);
     pm('物と人物');
     const sc = this.nrmK;
     p.emission.additive();
@@ -359,6 +359,12 @@ export class Renderer {
     top.begin(null, false);
     if (!z.indoor) this.drawWeather(top, w, v.real);
     this.drawRim(top, view);
+    // 包囲の直前はもう夜。地面の陰に沈んだ経路や射程を読めるように、建築時の線は夜の明暗を付けた後に描く。
+    if (v.inspecting) this.drawGhostRange(g, { ...v.inspecting, ok: v.inspecting.hp > 0 }, px, v.inspecting);
+    else if (v.ghost) this.drawGhostRange(g, v.ghost, px, v.ghost.moving);
+    if (v.trace) drawApproach(top, cam, px, v.trace, v.trace.arrow && shieldPoint(g,v.trace.arrow,v.ghost));
+    if (v.ghost?.ok) this.drawRebound(g, v.ghost, px, v.ghost.moving);
+    else if (v.inspecting && v.inspecting.hp > 0) this.drawRebound(g, v.inspecting, px);
     if (!v.scenery) { this.xray.end(top, dk); this.drawNumbers(this.drawBars(g, top, v.reading), v.reading); }
     top.flush();
     pm('文字の層');
@@ -1444,8 +1450,18 @@ export class Renderer {
     }
   }
 
-  private drawGhostRange(g: Game, q: NonNullable<View['ghost']>, px: number): void {
-    const d = BUILDS[q.kind], reach: Record<string, number> = { tower: 289, spikes: 24, firepot: 121, holylamp: 130, brazier: 130 };
+  private drawGhostRange(g: Game, q: NonNullable<View['ghost']>, px: number, selected?: Structure): void {
+    const reach: Record<string, number> = { tower: 289, spikes: 24, firepot: 121, brazier: 130 };
+    if (q.kind === 'holylamp') {
+      const scene = this.post.scene;
+      for (const lamp of otherLamps(g, selected)) {
+        const edge = project(this.cam, circlePts(lamp.x, lamp.y, LAMP_RADIUS));
+        strokePoly(scene, edge, px, 125, 194, 244, 0.67, 4);
+      }
+      const rim = project(this.cam, circlePts(q.x, q.y, LAMP_RADIUS));
+      const ink: Color = q.ok ? [252, 246, 214] : [236, 112, 82];
+      strokePoly(scene, rim, px, ...ink, 0.87);
+    }
     if (q.kind === 'ballista') {
       // 太矢の届く範囲だけを薄く塗る。射線の途中に造った壁の分は欠け、門の幅だけが通る。
       const scene = this.post.scene, outline = [{ x: q.x, y: q.y }];
@@ -1463,8 +1479,6 @@ export class Renderer {
       strokePoly(scene, project(this.cam, outline), px, 249, 219, 160, 0.76, 4);
     }
     if (reach[q.kind]) strokePoly(this.post.scene, project(this.cam, circlePts(q.x, q.y, reach[q.kind])), px, 230, 220, 190, 0.5, 5);
-    const [r, gr, b]: Color = q.ok ? [170, 210, 140] : [220, 70, 50];
-    fillPoly(this.post.scene, project(this.cam, circlePts(q.x, q.y, d.r)), px, r, gr, b, 0.3);
   }
 
   // ───── 灯り

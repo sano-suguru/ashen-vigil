@@ -4,6 +4,8 @@ import type { BuildKind, Mats } from './types';
 // 弩台の向きは設置時に決まる。巻き上げ中に追えるのは左右各75度。壁を横切る射線は門を開けて通す。
 export const BOLT_ARC = Math.PI * 5 / 12;
 export const BOLT_REACH = 346;
+// 建築時の目安も、足止めも、霊の焼ける所も同じ。青銅の舌を鳴らせる距離とは別。
+export const LAMP_RADIUS = 130;
 
 // 一組を回収すれば、すでに建てた分も含めて仕掛けに使える。修繕や移設で取り直さない。
 export function fitted(g: { flags: Record<string, number> }, kind: BuildKind): boolean {

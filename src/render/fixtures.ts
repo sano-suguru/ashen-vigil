@@ -1,4 +1,5 @@
 // 部材の有無と仕掛けの動きを一つの姿にする。時間は発射側から読み、休止中に弦や鐘だけが動かないようにする。
+import { jammed } from '../game/siege';
 import { BUILDS, fitted } from '../game/builds';
 import type { Game } from '../game/game';
 import type { BuildKind, Structure } from '../game/types';
@@ -29,6 +30,11 @@ export function fixturePose(g: Game, kind: BuildKind, b?: Structure): number {
     }
     default: return BUILDS[kind].variant;
   }
+}
+
+// 移設の見本と元の位置を同時に数えると、前と同じ所まで届くように見える。
+export function otherLamps(g: Game, selected?: Structure): Structure[] {
+  return g.structs.filter(b => b.kind === 'holylamp' && b !== selected && b.hp > 0 && !jammed(g, b));
 }
 
 export const fireHeight = (g: Game): number => fitted(g, 'firepot') ? 14 : 9;

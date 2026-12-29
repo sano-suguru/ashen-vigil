@@ -1117,7 +1117,7 @@ export class Ui {
       ? from ? el('span', 'gold', `${part.name}　${part.effect}`) : `${part.place}で${part.name}を探すと強化できる。`
       : '通常攻撃や技を当てると、すべての仕掛けに火が戻る。'));
     const tip = buildingTip(g,sel);
-    if (tip && (!h || d.walls)) info.append(el('div', 'small', tip));
+    if (tip && (!h || d.walls || sel === 'holylamp')) info.append(el('div', 'small', tip));
     if (h) {
       const prior = g.lastDefense, log = prior?.posts[station(h)];
       if (prior && log) info.append(el('div', 'small', `${prior.day}日目　この位置で作動 ${log.fired}　直撃 ${log.hits}　${postEffect(h.kind, log.aided)}`));
