@@ -273,9 +273,8 @@ export class Surfaces {
           c.setTransform(1, 0, -this.lean, 1, this.lean * this.base * k, 0);
         }
         c.globalAlpha = alpha;
-        const tile = src instanceof Tile;
-        c.image(src.normal.tex!, src.sx, src.sy, tile ? src.width : src.sw, tile ? src.height : src.sh,
-          x * k, y * k, w * k, h * k, 6 + (tile ? MARK[mark] : 0));
+        if (src instanceof Tile) c.figure(src, x * k, y * k, w * k, h * k, 6 + MARK[mark]);
+        else c.image(src.normal.tex!, src.sx, src.sy, src.sw, src.sh, x * k, y * k, w * k, h * k, 6);
         if (this.lean) c.restore();
         return;
       }

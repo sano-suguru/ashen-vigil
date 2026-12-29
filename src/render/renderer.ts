@@ -874,7 +874,7 @@ export class Renderer {
     if (dx + w < 0 || dy + h < 0 || dx > ctx.canvas.width || dy > ctx.canvas.height) return;
     if (this.normals && alpha >= 0.5) post.surfaces.draw(t, dx, dy, w, h, 'normal', this.mark);
     if (alpha < 1) ctx.globalAlpha = alpha;
-    t.draw(ctx, dx, dy, w, h);
+    ctx.figure(t, dx, dy, w, h);
     if (this.tint) this.xray.figure(t, this.tint, this.tintHero, alpha, dx, dy, w, h, this.bury, post.surfaces.lean, sy);
     if (this.tintHero) { const b = sp.body ?? sp; this.xray.parts.push({ src: b.tile, dx: dx + (sp.ax - b.ax) * k, dy: dy + (sp.ay - b.ay) * k, dw: b.tile.width * k, dh: b.tile.height * k, lean: post.surfaces.lean, by: sy }); }
     ctx.globalAlpha = 1;

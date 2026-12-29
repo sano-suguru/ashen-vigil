@@ -1,6 +1,8 @@
 import { MaskPath, Coverage } from './coverage';
 import { GLOW_ALPHA } from '../art/stack/kit';
 import { program } from './gl';
+import type { Tile } from './atlas';
+import { boundsOf } from './opaque';
 import type { Target } from './post';
 
 type Color = readonly [number, number, number, number];
@@ -19,6 +21,7 @@ function rgba(s: string): Color {
 
 // 位置、元画像の四角、色、変形の二軸、平行移動とページ番号・描き方。
 const STRIDE = 20, LIMIT = 2048, PAGES = 8;
+const TRIM = 20; // 飾りや武器のための透明な余白を省く時だけ、描き方に加算する。
 // 使わないテクスチャユニットは 0 番と同じテクスチャに向ける。描画先をテクスチャユニットに残さず、空のテクスチャを毎回 8 枚指定せずに済む。
 const units = Array.from({ length: PAGES + 1 }, (_, count) =>
   Int32Array.from({ length: PAGES }, (_, i) => i < count ? i : 0));
@@ -33,7 +36,8 @@ const VS = `
   flat out vec4 rect, src, col, axes, info;
   void main() {
     vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
-    rect = box; src = part; col = tint; axes = basis; info = param;
+    rect = box; src = part; col = tint; info = param;
+    vec4 transform = basis;
     vec2 p = box.xy + corner * box.zw;
     if (param.w == 1. || param.w == 2. || param.w == 11.) p = mix(floor(box.xy), ceil(box.xy + box.zw), corner);
     // 隣の人の輪郭を消さないように枠の中だけを塗る。元画像を切り直すと、端数で違う画素になる。
@@ -45,7 +49,14 @@ const VS = `
       p = clamp(p, vec2(-max(top, bottom), 0.), vec2(tint.z - min(top, bottom), tint.w));
       offset = tint.xy;
     }
-    gl_Position = vec4(((mat2(basis) * p + param.xy + offset) * 2. / size - 1.) * vec2(1., flip), 0., 1.);
+    // 画像の四隅を狭める。元の四角・切り出し方を変えると、色と法線で拾う点がずれる。
+    if (param.w >= ${TRIM}.) {
+      p = clamp(mix(basis.xy, basis.zw, corner), box.xy, box.xy + box.zw);
+      transform = vec4(1., 0., 0., 1.);
+      info.w -= ${TRIM}.;
+    }
+    axes = transform;
+    gl_Position = vec4(((mat2(transform) * p + param.xy + offset) * 2. / size - 1.) * vec2(1., flip), 0., 1.);
   }`;
 
 // 法線と人物のフラグは、切り抜きの有無で色が変わらないよう同じ式で作る。
@@ -339,6 +350,15 @@ export class Scene {
     if (mode === 3) this.flush();
   }
 
+  /** 人物の色と法線。足を軸にした反り、斜面や水面での切り口は元の四角を使う。 */
+  figure(t: Tile, x: number, y: number, w: number, h: number, mode = 0): void {
+    const m = this.m;
+    if (m.a !== 1 || m.b || m.c || m.d !== 1 || w <= 0 || h <= 0 || this.clips.length || this.blend !== 'source-over')
+      return this.image(t.normal.tex!, t.sx, t.sy, t.width, t.height, x, y, w, h, mode);
+    const ink = boundsOf(t);
+    if (ink[2] > ink[0]) this.quad(t.normal.tex!, t.sx, t.sy, t.width, t.height, x, y, w, h, mode, white, ink);
+  }
+
   /** 色を使わない物陰の型だけ、色の欄に描き先の小さい枠を渡す。 */
   silhouette(tex: WebGLTexture, sx: number, sy: number, sw: number, sh: number, x: number, y: number,
              w: number, h: number, u: number, v: number, width: number, height: number): void {
@@ -355,7 +375,8 @@ export class Scene {
     this.quad(tex, sx, sy, w, h, x, y, w, h, 12, this.ink);
   }
 
-  private quad(tex: WebGLTexture | null, sx: number, sy: number, sw: number, sh: number, x: number, y: number, w: number, h: number, mode: number, color: Color): void {
+  private quad(tex: WebGLTexture | null, sx: number, sy: number, sw: number, sh: number, x: number, y: number, w: number, h: number, mode: number, color: Color,
+               ink?: readonly number[]): void {
     const m = this.m;
     if (!w || !h || !this.globalAlpha || !color[3] || m.a * m.d === m.b * m.c) return;
     this.empty = false;
@@ -377,7 +398,15 @@ export class Scene {
     const a = color[3] * this.globalAlpha;
     const k = mode < 0 || mode === 1 || mode === 2 ? 1 : a;
     v[i++] = color[0] * k; v[i++] = color[1] * k; v[i++] = color[2] * k; v[i++] = a;
-    v[i++] = m.a; v[i++] = m.b; v[i++] = m.c; v[i++] = m.d;
+    if (ink) {
+      // 回転・伸縮・せん断のない時、二軸の欄を借りる。丸めで縁を欠かないように外へ 1px ずつ。
+      const dx = w / sw, dy = h / sh;
+      v[i++] = x + ink[0] * dx - 1; v[i++] = y + ink[1] * dy - 1;
+      v[i++] = x + ink[2] * dx + 1; v[i++] = y + ink[3] * dy + 1;
+      mode += TRIM;
+    } else {
+      v[i++] = m.a; v[i++] = m.b; v[i++] = m.c; v[i++] = m.d;
+    }
     v[i++] = m.e; v[i++] = m.f; v[i++] = id; v[i++] = mode;
     this.count++;
     if (this.clips.length) {
