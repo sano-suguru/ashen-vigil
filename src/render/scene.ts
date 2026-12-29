@@ -139,9 +139,33 @@ const fragment = () => `
     if (masked) color *= texelFetch(mask, ivec2(q - maskOrigin), 0).r;
   }`;
 
+// 同じページから絵を転写するだけの時は、全画面に及ぶ影にも文字・楕円・発光などの
+// 分岐を通さない。四角の作り方・変形を戻す順・境目の丸めは通常の描き方（0）と揃える。
+const COPY = `
+  precision highp float;
+  flat in vec4 rect, src, col, axes, info;
+  uniform vec2 size;
+  uniform float flip;
+  out vec4 color;
+  uniform sampler2D img;
+  void main() {
+    vec2 q = gl_FragCoord.xy;
+    if (flip < 0.) q.y = size.y - q.y;
+    vec2 d = inverse(mat2(axes)) * (q - info.xy) - rect.xy;
+    vec2 pt = clamp(ceil(d * src.zw / rect.zw) - 1., vec2(0.), src.zw - 1.);
+    color = texelFetch(img, ivec2(src.xy + pt), 0) * col;
+  }`;
+
+function plainImages(data: Float32Array, count: number): boolean {
+  for (let i = STRIDE - 1; i < STRIDE * count; i += STRIDE)
+    if (data[i] !== 0 && data[i] !== TRIM) return false;
+  return true;
+}
+
 /** シーンとオフスクリーンが共有する頂点の並びとバッファ。描画先ごとに順番を保って送る。 */
 export class Quads {
   private readonly prog;
+  private readonly copy;
   private readonly vao;
   private readonly buf;
   private readonly blank;
@@ -158,6 +182,9 @@ export class Quads {
   instances = 0;
 
   constructor(readonly gl: WebGL2RenderingContext) {
+    const prog = program(gl, VS, COPY);
+    // 転写時の sampler は 0 番だけ。既定値を変えない。
+    this.copy = { prog, size: gl.getUniformLocation(prog, 'size'), flip: gl.getUniformLocation(prog, 'flip') };
     this.prog = program(gl, VS, fragment());
     this.vao = gl.createVertexArray()!;
     this.buf = gl.createBuffer()!;
@@ -214,14 +241,20 @@ export class Quads {
       case 'lighter': gl.blendFunc(gl.ONE, gl.ONE); break;
       default: throw new Error(mode);
     }
-    gl.useProgram(this.prog);
-    gl.uniform2f(this.size, w, h);
-    gl.uniform1f(this.flip, out ? 1 : -1);
-    gl.uniform1i(this.masked, +clipped);
-    gl.uniform3f(this.glow, glow ? glow[0] / 255 : -1, glow ? glow[1] / 255 : 0, glow ? glow[2] / 255 : 0);
-    gl.uniform1iv(this.pageUnits, units[pages.length]);
-    // 切り口は直前の coverage が PAGES 番に置いている。
-    gl.uniform1i(this.maskUnit, clipped ? PAGES : 0);
+    if (pages.length === 1 && !clipped && plainImages(data, count)) {
+      gl.useProgram(this.copy.prog);
+      gl.uniform2f(this.copy.size, w, h);
+      gl.uniform1f(this.copy.flip, out ? 1 : -1);
+    } else {
+      gl.useProgram(this.prog);
+      gl.uniform2f(this.size, w, h);
+      gl.uniform1f(this.flip, out ? 1 : -1);
+      gl.uniform1i(this.masked, +clipped);
+      gl.uniform3f(this.glow, glow ? glow[0] / 255 : -1, glow ? glow[1] / 255 : 0, glow ? glow[2] / 255 : 0);
+      gl.uniform1iv(this.pageUnits, units[pages.length]);
+      // 切り口は直前の coverage が PAGES 番に置いている。
+      gl.uniform1i(this.maskUnit, clipped ? PAGES : 0);
+    }
     for (let i = Math.max(pages.length - 1, 0); i >= 0; i--) {
       gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(gl.TEXTURE_2D, pages[i] ?? this.blank);

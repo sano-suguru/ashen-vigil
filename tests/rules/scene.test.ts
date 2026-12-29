@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest';
 import { Atlas } from '../../src/render/atlas';
 import { inkRows } from '../../src/render/opaque';
-import { Scene } from '../../src/render/scene';
+import { Quads, Scene } from '../../src/render/scene';
 import { Xray, XRAY_FOE } from '../../src/render/xray';
 import { strokePoly } from '../../src/render/brush';
 
@@ -72,4 +72,28 @@ test('人物の色・面の描画は透明な余白だけ省き、武器の先�
   expect(Array.from(data.subarray(72, 80))).toEqual([1, 0, 0, 1, 11, 12, 0, 0]);
   Object.assign(c, { blend: 'source-in' }); draw();
   expect(Array.from(data.subarray(92, 100))).toEqual([1, 0, 0, 1, 11, 12, 0, 11]);
+});
+
+test('転写は同じページの絵だけ。文字、切り口、発光、物陰、混ぜた面には色や被覆率の処理を残す', () => {
+  const used: string[] = [], sample = {} as WebGLTexture;
+  const gl = new Proxy({ useProgram: (name: string) => used.push(name) }, {
+    get(target, prop) { return prop === 'useProgram' ? target.useProgram : () => {}; },
+  });
+  const batch: Quads = Object.assign(Object.create(Quads.prototype), {
+    prog: 'all', copy: { prog: 'copy' }, gl, calls: 0, instances: 0,
+  });
+  const bytes = new Float32Array(20 * 3);
+  const draw = (a: number, b: number, pages = 1, clip = false) => {
+    bytes[19] = a; bytes[39] = b; bytes[59] = 1; // 前の送信の残り
+    batch.send(null, 'source-over', bytes, 2, Array(pages).fill(sample), clip);
+    return used.pop();
+  };
+  expect(draw(0, 20)).toBe('copy');
+  expect(draw(0, 0, 2)).toBe('all');
+  expect(draw(0, 0, 1, true)).toBe('all');
+  for (const mode of [-1, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 27, 30]) {
+    expect(draw(0, mode)).toBe('all');
+    expect(draw(mode, 0)).toBe('all');
+  }
+  expect(draw(0, 0)).toBe('copy');
 });
