@@ -47,7 +47,11 @@ export const HORDES: readonly HordeKind[] = [
 export const hordeKind = (id: string): HordeKind => HORDES.find((h) => h.id === id)!;
 
 /** 実際に灯を脅かした者と迎撃の結果。発射は一本、命中は貫いた人数で数える。 */
+// 敵を何体倒したかだけでは、組んだ壁と今の得物の相性が分からない。
+// 寄せの初めに使える手だけ 0 を残す。途中で持ち替えて働いた手はその場で加える。
+export type Hand = 'filled' | 'fronts' | 'reflected' | 'banks' | 'turned' | 'through' | 'pinned' | 'crashes';
 export interface DefenseRecord {
+  player: Partial<Record<Hand, number>>;
   day: number; kind: string; won: boolean;
   hp: number; max: number; dry: number; deaths: number;
   damage: Record<string, number>;
@@ -142,7 +146,7 @@ export function startHorde(g: Game, plan: HordePlan): Horde {
     return g.rng.shuffle([...deal(kind, n * (1 - part)), ...deal(guest, n * part * guest.size / kind.n)]);
   }), list = bouts[0];
   const max = 900 * (1 + 0.1 * (level - 1));
-  const record: DefenseRecord = { day: g.day, kind: plan.kind, won: false, max, hp: max, dry: 0, deaths: 0, damage: {}, traces: [], fired: {}, hits: {}, posts: {} };
+  const record: DefenseRecord = { day: g.day, kind: plan.kind, won: false, max, hp: max, dry: 0, deaths: 0, damage: {}, player: { filled: 0 }, traces: [], fired: {}, hits: {}, posts: {} };
   postsAtDusk(g, record);
   return { record, approaches: new Approaches(lamp.x, lamp.y), reserves, kind: plan.kind, level, ...(kind.front ? { siege: siege() } : {}), x: lamp.x, y: lamp.y, r: 26, hp: max, max, t: 0, fire: FIRE_MAX, nextFire: 0, bout: 0, bouts, lull: 0, wave: 0, left: list, spawnT: 1.5, roads: plan.roads, lead: plan.lead, led: false, total: list.length, last: 0, coming: 0, pending: 0 };
 }

@@ -1120,7 +1120,9 @@ export class Ui {
     if (tip && (!h || d.walls || sel === 'holylamp')) info.append(el('div', 'small', tip));
     if (h) {
       const prior = g.lastDefense, log = prior?.posts[station(h)];
-      if (prior && log) info.append(el('div', 'small', `${prior.day}日目　この位置で作動 ${log.fired}　直撃 ${log.hits}　${postEffect(h.kind, log.aided)}`));
+      if (prior && log) info.append(el('div', 'small', d.walls
+        ? `${prior.day}日目　この位置で敵の弾を ${log.aided ?? 0} 発防いだ。`
+        : `${prior.day}日目　この位置で作動 ${log.fired}　直撃 ${log.hits}　${postEffect(h.kind, log.aided)}`));
       const can = h.hp > 0 && h.level < MAX_BUILD_LEVEL;
       info.append(el('div', '', `レベル ${h.level}　${Math.min(100, Math.ceil(h.hp / h.max * 100))}％　`,
         can ? `${keyName(k.s2)} 鍛える ` : '', can ? costRow(upgradeCost(h.kind, h.level), g.store) : null,

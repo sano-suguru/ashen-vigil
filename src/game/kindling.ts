@@ -1,8 +1,8 @@
 // 聖堂の灯から仕掛けへ分ける火。敵の攻撃で削れる本体と混同しない。
 // 罠を並べても備蓄は増えない。手入れ・寄付・回収といった操作もいらない。
-import type { DefenseRecord } from './hordes';
+import type { DefenseRecord, Hand } from './hordes';
 import type { Game } from './game';
-import { fitted } from './builds';
+import { BUILDS, fitted } from './builds';
 import type { Foe, Hit, Structure } from './types';
 
 export const FIRE_MAX = 48;
@@ -13,11 +13,28 @@ export const armed = (b: Structure) => b.hp > 0 && b.kind in COST;
 export const station = (b: Structure) => `${b.kind}/${b.x}/${b.y}/${b.kind === 'ballista' ? b.rot : 0}`;
 export function postsAtDusk(g: Game, r: DefenseRecord): void {
   // 通り道から外れて一度も働かなかった位置こそ、次の移設の候補になる。
-  for (const b of g.structs) if (armed(b)) {
+  const p = r.player;
+  if (g.family() === 'sword') p.fronts ??= 0;
+  if (g.flag('v.reflect')) p.reflected ??= 0;
+  if (g.flag('v.bank')) { p.banks ??= 0; p.turned ??= 0; }
+  if (g.flag('v.drill')) p.through ??= 0;
+  if (g.flag('v.stake')) p.pinned ??= 0;
+  if (g.flag('v.wallop')) p.crashes ??= 0;
+  for (const b of g.structs) {
+    if (b.hp > 0 && BUILDS[b.kind].walls) {
+      r.posts[station(b)] ??= { fired: 0, hits: 0, aided: 0 };
+    }
+    if (!armed(b)) continue;
     r.fired[b.kind] ??= 0;
     const post = r.posts[station(b)] ??= { fired: 0, hits: 0 };
     if (b.kind === 'spikes' || b.kind === 'tower' || fitted(g, b.kind)) post.aided ??= 0;
   }
+}
+
+export function countDefense(g: Game, key: Hand): void {
+  if (!g.horde || g.horde.lull > 0) return;
+  const p = g.horde.record.player;
+  p[key] = (p[key] ?? 0) + 1;
 }
 
 // 射出後に弩を移せても、太矢で押された先で起きたことは元の射線に数える。
@@ -53,6 +70,7 @@ export function rekindle(g: Game, f: Foe, hit: Hit) {
     hit.supply.spent = true;
   }
   if (q.t < q.nextFire) return;
+  if (q.fire < FIRE_MAX) countDefense(g, 'filled');
   q.fire = Math.min(FIRE_MAX, q.fire + 10);
   q.nextFire = q.t + 0.38;
 }

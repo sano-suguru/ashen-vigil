@@ -4,6 +4,8 @@ import type { AttackKit, Hit, Item, Shot } from './types';
 import { BANK_LIMIT, BANK_TIME, GUIDED_SPEED, HEAVY_SPEED, SPLINTER, contact, type Contact, rebound, releaseSpeed } from './shot-path';
 import { hypot } from '../core/math';
 import { circle, hurtStruct, inShape, line, strike } from './combat';
+import { BUILDS } from './builds';
+import { aid, countDefense, station } from './kindling';
 import { blocked, facesShield, shieldFacing } from './shield';
 
 export const STAKE_VOLLEY = 2.35, STAKE_POISE = 46;
@@ -183,7 +185,10 @@ export function crossWall(g: Game, s: Shot, px: number, py: number): boolean {
   if (s.team === 'foe' && (at.station || at.wall)) {
     const f = s.raider ?? g.foeById(s.from);
     const b = at.station ?? g.structs.find(q => q === at.wall);
-    if (f?.horde && b) hurtStruct(g,b,s.hit.dmg * (f.dmgK ?? 1));
+    if (f?.horde && b) {
+      if (BUILDS[b.kind].walls) aid(g, station(b));
+      hurtStruct(g, b, s.hit.dmg * (f.dmgK ?? 1));
+    }
   }
   return hitWall(g, s, at);
 }
@@ -199,6 +204,8 @@ export function hitWall(g: Game, s: Shot, at: Contact): boolean {
     s.vx = Math.cos(d)*speed; s.vy = Math.sin(d)*speed;
     if (s.banks) {
       delete s.guided;
+      if (g.horde && s.team === 'hero') countDefense(g, 'banks');
+      s.drilled = false;
       s.banks--; s.hit.bypass = true; s.life = Math.max(s.life, s.t + BANK_TIME);
       fracture(g, s, d);
       return false;

@@ -44,6 +44,7 @@ test('守り火が尽きた時間に、寄せの合間を入れない。補給�
   hitFoe(g, f, { basic: true, type: 'cut', dmg: 1 }, g.hero.x, g.hero.y);
   updateHorde(g, 0.25);
   expect(g.horde.record.dry).toBe(0.25);
+  expect(g.horde.record.player.filled).toBe(1);
   expect(g.horde.record.hits).toEqual({});
 });
 
@@ -51,6 +52,7 @@ test('灯に当たった分だけ記録する。倒れた回数と敗因は残�
   const g = new Game({ seed: 5 }); g.enter('home'); g.plan = plan; g.beginHorde();
   const h = g.horde!, f = foe(g, 'crow', 120), a = foe(g, 'archer', -180);
   expect(canSave(g)).toBe(false); expect(g.lastDefense).toBeNull();
+  h.record.player.through = 5;
   f.horde = a.horde = true; f.dmgK = a.dmgK = 1;
   g.hero.dead = 1; g.revive();
   const target = circle(h.x, h.y, 4);
@@ -69,6 +71,8 @@ test('灯に当たった分だけ記録する。倒れた回数と敗因は残�
   expect(q.lastDefense).toEqual(g.lastDefense);
   q.day++; q.plan = { ...plan, day: q.day, kind: 'dogs' }; q.beginHorde();
   expect(q.horde!.record.damage).toEqual({});
+  expect(q.lastDefense!.player.through).toBe(5);
+  expect(q.horde!.record.player.through).toBeUndefined();
   q.endHorde(true);
   expect(q.lastDefense).toMatchObject({ day: q.day, won: true, deaths: 0, damage: {} });
 });
@@ -287,6 +291,8 @@ test('最後の矢は正面から盾で反射できる。反射した時点で�
   expect(g.lastDefense).toMatchObject({ won: true, hp: 200 });
   expect(g.tally.hurt).toBe(0);
   expect(h.record.damage.archer).toBeUndefined();
+  expect(g.lastDefense!.player.reflected).toBe(1);
+  expect(g.lastDefense!.player.fronts ?? 0).toBe(0);
   expect(g.shots[0]).toMatchObject({ team: 'hero', look: 'foearrow' });
   expect(g.shots[0].vx).toBeGreaterThan(0);
 });

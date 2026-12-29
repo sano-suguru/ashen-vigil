@@ -5,6 +5,8 @@ import { PLANS } from '../../tools/lib/bot';
 import { arena, foe, run } from '../helpers/game';
 import { addStruct } from '../../src/game/base';
 import { startHorde } from '../../src/game/hordes';
+import { station } from '../../src/game/kindling';
+import { fieldwork } from '../../src/ui/wardbook';
 import { SOLID } from '../../src/world/zone';
 
 function lane() {
@@ -58,6 +60,24 @@ test('発射の手元に掛かった柵が砕けても同じ矢が先へ抜け�
   f.x = x+240;
   shoot();
   expect(g.hero.hp).toBeLessThan(hp);
+});
+
+test('敵の矢は防いだ位置だけに数える。門が壊れた後の一射はその奥の柵に残る', () => {
+  const {g,x,y,shoot} = lane();
+  g.zone.marks.set('lamp', {x,y});
+  const gate = addStruct(g, 'gate', x+148, y, Math.PI/2, 1);
+  const back = addStruct(g, 'palisade', x+57, y, Math.PI/2, 1);
+  const raid = g.horde = startHorde(g, {day:1,kind:'archers',lead:null,big:false,roads:[0]});
+  raid.spawnT=60;
+  gate.hp = 1;
+  shoot();
+  expect(gate.hp).toBe(0);
+  expect(raid.record.posts[station(gate)].aided).toBe(1);
+  expect(raid.record.posts[station(back)].aided).toBe(0);
+  shoot();
+  expect(raid.record.posts[station(gate)].aided).toBe(1);
+  expect(raid.record.posts[station(back)].aided).toBe(1);
+  expect(fieldwork(raid.record).join()).toContain('門 1発');
 });
 
 test('既存の石垣に遮られる。隣の建物に石垣の傷を付けない', () => {

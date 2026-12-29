@@ -368,6 +368,8 @@ export interface Shot {
   splitSpots?: Set<number>;
   splitScale?: number;
   drill?: boolean;
+  /** 今の射線上で一体を貫いた。反射やチェインの先は別の列として数える。 */
+  drilled?: boolean;
   /** チェインで実際に飛び移った回数。折り返し時に残り回数を捨てても威力を引き継ぐ。 */
   hops?: number;
   returning?: boolean;

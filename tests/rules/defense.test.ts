@@ -9,7 +9,8 @@ import { fixturePose, otherLamps } from '../../src/render/fixtures';
 import { LAMP_RADIUS } from '../../src/game/builds';
 import { buildModel } from '../../src/art/models';
 import { bankPath, boltLane } from '../../src/game/shot-path';
-import { buildingTip } from '../../src/ui/wardbook';
+import { buildingTip, fieldwork } from '../../src/ui/wardbook';
+import { turnShot } from '../../src/game/shot-hit';
 import { crossWall, rebound } from '../../src/game/ballistics';
 import type { Game } from '../../src/game/game';
 import type { BuildKind } from '../../src/game/types';
@@ -329,6 +330,51 @@ test('同じ配置へ一射。石壁・バウンド・分裂の三つがそろ�
   expect(shoot(false, ['bank', 'fork'])).toEqual([false, false, false]);
   expect(shoot(true, ['bank'])).toEqual([false, false, true]);
   expect(shoot(true, ['bank', 'fork'])).toEqual([true, true, true]);
+});
+
+test('一射が壁で跳ねた数と、その後に直撃した数を分ける。破片だけが当たっても直撃に数えない', () => {
+  for (const target of [false, true]) {
+    const g = yard();
+    wear(g, 'bow', 'weapon', { virtues: ['bank', 'fork'], make: 0 });
+    place(g, 'wall', 196, 74, Math.PI / 2);
+    if (target) dummy(g, 'zombie', 152, 83);
+    const splinter = dummy(g, 'zombie', 140, 151);
+    run(g, 85, i => ({ ax: C + 235 * Math.cos(0.395), ay: C + 235 * Math.sin(0.395), attack: i === 0 }));
+    expect(splinter.hp).toBeLessThan(splinter.max);
+    const r = g.horde!.record;
+    expect(r.player.banks).toBe(1);
+    expect(r.player.turned ?? 0).toBe(target ? 1 : 0);
+    expect(fieldwork(r).join()).toContain(target ? '反射後の直撃　1回' : '反射後の直撃　0回');
+  }
+});
+
+test('一列を貫いた時にだけ、二体目からを記録する。連鎖や帰りの矢は別', () => {
+  for (const change of ['line', 'chain', 'back']) {
+    const g = yard(), raid = g.horde!;
+    raid.fire = 1;
+    const a = dummy(g, 'zombie', 48, 0), b = dummy(g, 'zombie', 119, 0);
+    const back = change === 'back';
+    const s = g.shoot({ team: 'hero', x: C + (back ? 172 : 0), y: C, vx: back ? -480 : 480, vy: 0, r: 4, z: 10,
+      hit: { dmg: 10, type: 'pierce', basic: true, far: true, supply: { spent: false } },
+      drill: true, pierce: 2, ret: false, look: 'arrow', home: 0, life: 0.48, chain: change === 'chain' ? 1 : 0 });
+    if (back) turnShot(g, s);
+    run(g, 45);
+    expect(a.hp).toBeLessThan(a.max); expect(b.hp).toBeLessThan(b.max);
+    expect(raid.record.player.filled).toBe(1);
+    expect(raid.record.player.through ?? 0).toBe(change === 'line' ? 1 : 0);
+  }
+});
+
+test.each(['pinned', 'crashes'] as const)('壁へ打ち付けた結果を武器側の記録に残す　%s', key => {
+  const g = yard(), pin = key === 'pinned';
+  wear(g, pin ? 'bow' : 'sword', 'weapon', { level: 2, virtues: pin ? ['stake'] : [] });
+  if (!pin) wear(g, 'gauntlets', 'hands', { virtues: ['wallop'] });
+  const f = dummy(g, 'zombie', 42, 0);
+  place(g, 'wall', 96, 0, Math.PI / 2);
+  hitFoe(g, f, { step: 0, basic: true, dmg: 2, type: pin ? 'pierce' : 'cut', pin, push: pin ? 440 : 274 }, C, C - 10);
+  run(g, 35);
+  expect(g.horde!.record.player[key]).toBe(1);
+  expect(g.horde!.record.hits.ballista).toBeUndefined();
 });
 
 test('石壁を動かす前に二面の反射と破片を見通せる。元の壁の撤去は実行まで待つ', () => {

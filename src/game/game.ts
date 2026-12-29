@@ -53,7 +53,7 @@ import { ORIGINS, type OriginId } from './origins';
 
 const hypot = hypot_;
 /** セーブの形が変わったら 1 上げる（開発中は、違う版のセーブを捨てる）。 */
-export const SAVE_VERSION = 210;
+export const SAVE_VERSION = 211;
 const BIN = 64, BW = Math.ceil(WORLD_W / BIN), BH = Math.ceil(WORLD_H / BIN);
 // 同じ組を二度押さないため、右・左下・下・右下だけをこの順に見る。
 const NEXT_BIN = [1,BW-1,BW,BW+1];

@@ -63,6 +63,27 @@ function total(r: DefenseRecord, kind: BuildKind): number | undefined {
   return n;
 }
 
+// 作動に対して成果が 0 なら、装備を捨てる前に角度や敵の通る位置を疑える。
+export function fieldwork(r: DefenseRecord): string[] {
+  const p = r.player;
+  const rows: string[] = [];
+  const pair = (a: string, b: string) => { if (a || b) rows.push([a, b].filter(Boolean).join('　　')); };
+  if (Object.keys(r.fired).length) rows.push(`守り火を補った攻撃　${p.filled ?? 0}回`);
+  pair(p.fronts !== undefined ? `盾で受けた攻撃　${p.fronts}回` : '',
+    p.reflected !== undefined ? `盾反射　${p.reflected}発` : '');
+  if (p.banks !== undefined) rows.push(`壁で反射　${p.banks}回　　反射後の直撃　${p.turned ?? 0}回`);
+  if (p.through !== undefined) rows.push(`貫通で後ろの敵にも命中　${p.through}回`);
+  pair(p.pinned !== undefined ? `大矢で縫い止め　${p.pinned}回` : '',
+    p.crashes !== undefined ? `壁激突　${p.crashes}回` : '');
+  const cover = [];
+  for (const k of BUILD_KINDS) if (BUILDS[k].walls) {
+    const n = total(r, k);
+    if (n !== undefined) cover.push(`${BUILDS[k].name} ${n}発`);
+  }
+  if (cover.length) rows.push(`敵弾を防いだ数　${cover.join('　')}`);
+  return rows;
+}
+
 export function wardbook(body: HTMLElement, r: DefenseRecord): void {
   const raid = hordeKind(r.kind);
   body.append(el('div', 'balance', `${r.day}日目　${raid.name}`,
@@ -78,6 +99,8 @@ export function wardbook(body: HTMLElement, r: DefenseRecord): void {
     }
   } else body.append(el('h3', '', '敵の攻撃で灯は傷つかなかった。'));
   if (r.deaths) body.append(el('div', 'small down', `灯を使って復帰　${r.deaths}回　1回につき22％消費。`));
+  const work = fieldwork(r);
+  if (work.length) body.append(el('h3', '', '武器と備え'), ...work.map(s => el('div', 'small', s)));
   const fixtures = BUILD_KINDS.filter(k => r.fired[k] !== undefined);
   if (fixtures.length) {
     body.append(el('h3', 'volley', '迎撃', el('span', 'small', '作動'), el('span', 'small', '命中'), el('span', 'small', '仕掛けの働き')));

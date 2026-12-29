@@ -3,7 +3,7 @@ import type { Game } from './game';
 import type { Foe } from './types';
 import { discEntry, hypot } from '../core/math';
 import { bindFeet, hitFoe, pushFactor } from './combat';
-import { aid } from './kindling';
+import { aid, countDefense } from './kindling';
 import { WALLED } from '../world/zone';
 
 // 盾で壁に押し込んだ直後の大矢は、同じ壁で二度傷を負わせずに縫い止める。
@@ -65,14 +65,21 @@ export function pushed(g: Game, f: Foe, x: number, y: number, dt: number, blocke
   const { kit, pin, dmg, station } = f.wallHit;
   f.cds.impact = f.cds.toss = f.vx = f.vy = 0;
   delete f.wallHit; delete f.thrown;
+  let damage = 0;
+  const wasBound = f.root;
   if (f.cds.impactLock > 0) {
     if (!pin || f.immune > 0 || f.cds.binding > 0) return;
     bindFeet(f, 1.7 * pushFactor(f));
   } else {
     f.cds.impactLock = 2.1;
-    hitFoe(g, f, { kit, type: pin ? 'pierce' : 'blunt', dmg, far: true, poise: 70, root: pin ? 1.7 : 0, stop: 4,
+    damage = hitFoe(g, f, { kit, type: pin ? 'pierce' : 'blunt', dmg, far: true, poise: 70, root: pin ? 1.7 : 0, stop: 4,
       ...(kit ? {} : { facility: 'ballista', hazard: true }) }, f.x - dx, f.y - dy);
   }
-  if (pin && f.horde && f.root > 0) aid(g, station);
+  if (f.horde && g.horde) {
+    if (pin && f.root > wasBound) {
+      if (kit) countDefense(g, 'pinned');
+      else aid(g, station);
+    } else if (!pin && kit && damage > 0) countDefense(g, 'crashes');
+  }
   g.fx({ k: 'slam', art: pin ? 'wallPin' : 'wallCrash', x: f.x, y: f.y, r: 30, a: Math.atan2(vy, vx), type: pin ? 'pierce' : 'blunt' });
 }
