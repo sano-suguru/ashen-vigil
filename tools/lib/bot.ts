@@ -5,6 +5,7 @@ import { NO_INTENT } from '../../src/game/types';
 import { returnIn } from '../../src/game/foe-ai';
 import { FOES } from '../../src/game/foes';
 import { Flow } from '../../src/game/flow';
+import { freeFraction } from '../../src/game/ground-path';
 import { inShape } from '../../src/game/combat';
 import { SKILLS } from '../../src/game/skills';
 import { payment, skillReady } from '../../src/game/hero';
@@ -210,7 +211,19 @@ export class Bot {
         if (left < 0.17 && h.dodges > 0) { it.dodge = g.tick - this.lastDodge > 8; if (it.dodge) this.lastDodge = g.tick; }
         if (left < 0.5) { it.attack = false; }
       }
-    } else for (const p of g.patches) if (p.team === 'foe' && hypot(p.x - h.x, p.y - h.y) < p.r) { const a = Math.atan2(h.y - p.y, h.x - p.x); mx = Math.cos(a); my = Math.sin(a); }
+    } else for (const p of g.patches) if (p.team === 'foe' && hypot(p.x - h.x, p.y - h.y) < p.r) {
+      const a = Math.atan2(h.y - p.y, h.x - p.x), ax = Math.cos(a), ay = Math.sin(a);
+      // 火の縁から真後ろへ下がるだけだと、歩き直すたびに同じ場所を踏んで主を見失う。
+      // 進みたい方が火中なら、斜めに抜けながら先へ回る。
+      if (ax * mx + ay * my < -0.1) {
+        const side = ax * my < ay * mx ? -1 : 1;
+        for (const k of [side, -side]) {
+          const x = ax * 0.32 - ay * k, y = ay * 0.32 + ax * k;
+          if (!g.zone.passes(h.x + x * 12, h.y + y * 12, h.r)) continue;
+          mx = x; my = y; break;
+        }
+      } else { mx = ax; my = ay; }
+    }
     for (const s of g.shots) if (s.team === 'foe') {
       const dx = h.x - s.x, dy = h.y - s.y, d = hypot(dx, dy);
       if (d >= 46 || dx * s.vx + dy * s.vy <= 0 || d / hypot(s.vx, s.vy) >= 0.13 || h.dodges <= 0 || g.tick - this.lastDodge <= 20) continue;
@@ -250,7 +263,9 @@ export class Bot {
     const { g } = this, h = g.hero, near = (n: number): boolean => { let k = 0; for (const q of g.foesNear(h.x, h.y, 90)) if (q.state !== 'dead' && q.rotT > 0) k += q.rank === 3 ? 3 : 1; return k >= n; };
     for (let i = 0; i < g.skillBar.length; i++) {
       const q = g.skillBar[i]; if (!q || skillReady(g, i)) continue;
-      const s = SKILLS[q.id], P = g.params[i]!, melee = s.tags.includes('melee') && !s.tags.includes('move'), r = s.tags.includes('shot') ? 260 : s.tags.includes('aim') ? 270 : melee ? 60 * P.area : 100;
+      const s = SKILLS[q.id], P = g.params[i]!, melee = s.tags.includes('melee') && !s.tags.includes('move');
+      const r = q.id === 'wave' ? 205 : q.id === 'sweep' ? 78 * P.area : q.id === 'leap' ? 226 :
+        s.tags.includes('shot') ? 260 : s.tags.includes('aim') ? 270 : melee ? 60 * P.area : 100;
       // 衣は、まわりの敵が腐りきった頃に脱いで弾けさせる。灯は、痩せてきたら投げつける。
       if (g.toggles[q.id]) { if (near(3) && g.tick - this.worn > 210) { this.worn = g.tick; return g.tick % 2 ? 1 << i : 0; } continue; }
       if (q.id === 'shroud') this.worn = g.tick;
@@ -277,6 +292,20 @@ export class Bot {
         case 'corpseburst': if (!g.corpses(f.x, f.y, 70).length) continue; break;
         case 'lance': if (h.hp < g.stats.hp * 0.5) continue; break;
         case 'warcry': case 'rain': case 'keg': case 'orbit': case 'tremor': if (crowd < 3 && f.rank < 2) continue; break;
+        case 'oil': {
+          // 足を鈍らせるだけなら追手の群れに。油を使って仕留められる時は一体でも狙う。
+          if (f.oil > 0) continue;
+          const light = basicType(g.gear.weapon) === 'fire' || g.flag('v.trail') || g.flag('v.brand') ||
+            g.skillBar.some(s => s && (s.id === 'torch' || s.id === 'firewalk' || s.id === 'keg')) ||
+            g.patches.some(p => p.kind === 'fire' && hypot(p.x - f.x, p.y - f.y) < p.r + 64 * P.area);
+          if (!light && !g.flag('oildmg') && (crowd < 3 || gap < 72)) continue;
+          break;
+        }
+        case 'wave':
+          // 地走りは遠い相手や列に。足元の一体には通常攻撃と薙ぎ払いを残す。
+          if (!P.trap && freeFraction(g, h.x, h.y, f.x - h.x, f.y - h.y) < 1) continue;
+          if (gap < 54 && crowd < 3 && !P.trap && !P.f.has('furrow') && !P.f.has('fault')) continue;
+          break;
         case 'aegis': if (h.ward > 0) continue; break;
         case 'smoke': if (h.hp > g.stats.hp * 0.8) continue; break;
         case 'shroud': if (g.toggles.shroud) continue; break;
