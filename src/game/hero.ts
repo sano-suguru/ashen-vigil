@@ -31,13 +31,13 @@ export function newHero(x: number, y: number): Hero {
   return { x, y, vx: 0, vy: 0, wx: 0, wy: 0, z: 0, heading: 1.57, aim: 1.57, r: 6, hp: 1, spirit: 1, ward: 0, wardT: 0, act: null, buffer: null, combo: 0, comboT: 0, stop: 0, ghost: 0, dodgeCd: 0, dodges: 1, cds: {}, flasks: 3, buffs: {}, statuses: { slow: 0, burn: 0, burnDps: 0, rot: 0, rotDps: 0, root: 0 }, moving: false, walk: 0, hurtT: 0, lastHitT: 9, dead: 0, wet: 0 };
 }
 
-/** 装備・能力・弔いから能力を計算し直す。 */
-export function computeStats(g: Game): void {
+/** 装備・能力・弔いから能力を計算する。袋で見比べる間は体力、発動中の効果や技を変えない。 */
+export function statsFor(g: Game, gear: Game['gear']) {
   const s = emptyStats(), flags: Record<string, number> = {};
   const add = (list: readonly (readonly [StatKey, number])[], n = 1): void => { for (const [k, v] of list) s[k] += v * n; };
   const flag = (o: Record<string, number> | undefined, n = 1): void => { if (o) for (const k in o) flags[k] = (flags[k] ?? 0) + o[k] * n; };
   const unique = new Set<string>();
-  for (const it of Object.values(g.gear)) {
+  for (const it of Object.values(gear)) {
     if (!it) continue;
     add(baseStats(it)); add(it.affixes);
     if (it.unique && !unique.has(it.unique)) { unique.add(it.unique); flag(UNIQUES[it.unique].flags); }
@@ -55,13 +55,17 @@ export function computeStats(g: Game): void {
   if (bench) { s.flask += bench.level >= 4 ? 2 : 1; s.heal += 10 * (bench.level - 1); }
   s.crit += 5; s.flask += 3; s.dodge = Math.min(3, 1 + s.dodge);
   s.cdr = Math.min(50, s.cdr); s.cost = Math.min(50, s.cost); s.move = Math.min(45, s.move); s.speed = Math.min(60, s.speed); s.leech = Math.min(5, s.leech);
+  return { stats: s, flags, unique };
+}
+
+export function computeStats(g: Game): void {
+  const { stats: s, flags, unique } = statsFor(g, g.gear);
   g.stats = s; g.statFlags = flags;
   g.kit = { stats: s, statFlags: flags, family: g.family(), weapon: g.gear.weapon?.unique, uniques: unique, temper: temperOf(g) };
   if (!flags['v.bounty'] && g.works.bounty) g.works.bounty = 0;
   const h = g.hero;
   if (!flags['v.stitch']) delete h.buffs.stitch;
   if (!flags['v.anchored']) delete h.buffs.anchored;
-  if (!flags['v.stitch']) delete h.buffs.stitch;
   h.hp = Math.min(h.hp, s.hp); h.spirit = Math.min(h.spirit, s.spirit); h.flasks = Math.min(h.flasks, s.flask);
   g.params = g.skillBar.map((q) => (q ? paramsOf(g, q.id) : null));
 }

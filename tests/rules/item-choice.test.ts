@@ -1,6 +1,9 @@
 import { test, expect } from 'vitest';
 import { WEAPONS } from '../../src/game/weapons';
-import { arena, learn, wear, run } from '../helpers/game';
+import { statsFor } from '../../src/game/hero';
+import { armorCut } from '../../src/game/scale';
+import { hurtHero } from '../../src/game/combat';
+import { foe, arena, learn, wear, run } from '../helpers/game';
 import { AIMS, choices, engrave, change, temper } from '../../src/game/craft';
 import { BASES, affixRange, affixText, shownDelta } from '../../src/game/gear';
 import { UNIQUES } from '../../src/game/uniques';
@@ -260,4 +263,29 @@ test('同じ細工の指輪は別の型も含めるが、細工が空の品は�
   const stock = [a, b, c, d];
   expect(alternatives(a, stock)).toEqual({ patterns: [a, d], gifts: [a, b], count: 3 });
   expect(alternatives(c, stock)).toEqual({ patterns: [b, c], gifts: [], count: 2 });
+});
+
+test('着替える前に見た体力と軽減率は、能力・穢れ・弔いを含む着替え後の値と一致する', () => {
+  const g = arena({ hard: 1 }), h = g.hero;
+  g.level = 30; g.rites = [['hp', 25], ['armor', 12]]; g.talents = { plate: 2, steady: 1 };
+  wear(g, 'bow');
+  const vest = wear(g, 'mail', 'body', { taint: 'weight', affixes: [['armor', 65]], virtues: ['stitch'] });
+  const next = makeItem(g.rng, { level: 25, unique: 'thorncoat', source: 'starter' });
+  g.addItem(next); g.refresh();
+  h.hp = 177; h.buffs.stitch = 3;
+  const initial = g.stats, params = g.params, seed = g.rng.state, kit = g.kit;
+  const { stats, flags } = statsFor(g, { ...g.gear, body: next });
+  expect(g.stats).toBe(initial); expect(g.params).toBe(params); expect(g.kit).toBe(kit);
+  expect(g.gear.body).toBe(vest); expect(h.hp).toBe(177);
+  expect(h.buffs.stitch).toBe(3); expect(g.rng.state).toBe(seed);
+  expect(stats.hp).toBeGreaterThan(initial.hp);
+  expect(stats.armor).toBeLessThan(initial.armor);
+  expect(flags.heavyarmor).toBeUndefined();
+  g.equip(next, 'body');
+  expect(g.stats).toEqual(stats);
+  expect(h.buffs.stitch).toBeUndefined();
+  const f = foe(g, 'zombie', -64, 0, { level: g.level });
+  const hp = h.hp;
+  hurtHero(g, 70, 'blunt', f.x, f.y, { foe: f });
+  expect(hp - h.hp).toBeCloseTo(70 * (1 - armorCut(stats.armor, g.level)));
 });

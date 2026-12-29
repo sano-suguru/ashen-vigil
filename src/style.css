@@ -301,6 +301,10 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .past .tx { min-height: calc(var(--s) * 22px); }
 .past .gold { margin-bottom: calc(var(--s) * 3px); }
 .bag-pages { display:flex; align-items:center; gap:calc(var(--s) * 6px); flex:none; justify-content:center; white-space:nowrap; }
+.card .shelter { margin-block: calc(var(--s) * 4px); padding: calc(var(--s) * 3px) calc(var(--s) * 5px); background: #100d0a99; }
+.card .shelter > div { display: flex; justify-content: space-between; gap: calc(var(--s) * 5px); color: #d9c59b; }
+.card .shelter > div > span { white-space: nowrap; }
+.card .shelter > span { color: #b8a587; }
 .cards .acts .chip.gold { color:#e8bd79; }
 .focus-item { display:flex; gap:calc(var(--s) * 6px); align-items:center; }
 .trail { margin-top:calc(var(--s) * 7px); padding-top:calc(var(--s) * 5px); border-top:var(--u) solid #604734; }

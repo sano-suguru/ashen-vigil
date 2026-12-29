@@ -2,7 +2,7 @@
 import type { Game } from '../game/game';
 import type { Item, Mat, Mats, StatKey, Wound } from '../game/types';
 import { FAMILY_NAMES, MAT_NAMES, WOUND_NAMES } from '../game/types';
-import { affixText, affixName, BASES, basicType, baseStats, compareItems, familyOf, overlaps, fmt, shownDelta, itemLore, itemOwner, patternName, RANK_NAMES, SLOTS } from '../game/gear';
+import { affixText, affixName, BASES, basicType, baseStats, compareItems, familyOf, overlaps, fmt, shownDelta, itemLore, itemOwner, patternName, RANK_NAMES, SLOTS, slotFor } from '../game/gear';
 import { openWork } from '../game/craft';
 import { affinity, faced, type Opponent } from '../game/matchup';
 import { lastOpponent } from '../game/return-trip';
@@ -12,6 +12,8 @@ import { VIRTUES } from '../game/properties';
 import { TAINTS } from '../game/taints';
 import { SKILLS } from '../game/skills';
 import { knows, learnAt } from '../game/learn';
+import { statsFor } from '../game/hero';
+import { armorCut } from '../game/scale';
 import { handling } from '../game/handling';
 import { WEAPONS } from '../game/weapons';
 import type { Forecast } from '../game/skill-forecast';
@@ -39,6 +41,22 @@ export function itemLabel(it: Item): HTMLElement {
   return el('span', 'item-name rank' + it.rank, owner ? el('span', 'owner', owner) : null, el('span', '', patternName(it)));
 }
 
+// 体力と鎧を交換する時の見当。敵の強さで変わるので、同レベルの直撃だけを基準にする。
+function protection(g: Game, it: Item, vs?: Item | null): HTMLElement | null {
+  const slot = slotFor(g.gear, vs ?? it);
+  if (g.gear[slot] === it || g.gear[slot] && g.gear[slot] !== vs) return null;
+  const { stats } = statsFor(g, { ...g.gear, [slot]: it });
+  const hp = Math.round(g.stats.hp), next = Math.round(stats.hp);
+  const cut = (armor: number) => Math.round(1000 * armorCut(armor, g.level)) / 10;
+  const a = cut(g.stats.armor), b = cut(stats.armor);
+  if (hp === next && a === b) return null;
+  const row = (name: string, a: number, b: number, unit = '') => el('div', '', name,
+    el('span', '', `${a}${unit} → `, el('b', b > a ? 'up' : 'down', `${b}${unit}`)));
+  return el('div', 'small shelter', hp !== next ? row('最大体力', hp, next) : null,
+    a !== b ? row('防御で軽減', a, b, '%') : null,
+    a !== b ? el('span', '', '同レベルの敵の直撃に対する軽減率') : null);
+}
+
 export function itemCard(it: Item, vs?: Item | null, g?: Game, copies = false): HTMLElement {
   const u = it.unique ? UNIQUES[it.unique] : null, b = BASES[it.base];
   const out = el('div', `card rank${it.rank}`, el('div', 'head', el('span', `cell rank${it.rank}`, img(itemArt(it), 'art')), el('div', '', el('div', 'nm', itemLabel(it)), el('div', 'sub', `${RANK_NAMES[it.rank]}・${b.fam ? FAMILY_NAMES[b.fam] : SLOTS.find((s) => s.kind === it.kind)!.name}・レベル ${it.level}`))));
@@ -52,6 +70,10 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game, copies = false): 
   };
   const base = new Set(baseStats(it).map(([k]) => k));
   for (const [k, v] of after) if (base.has(k)) out.append(el('div', 'base', affixText(k, v), diff(k, v)));
+  if (g && !copies) {
+    const change = protection(g, it, vs);
+    if (change) out.append(change);
+  }
   if (b.fam && !copies) {
     const type = basicType(it), native = WEAPONS[b.fam].type;
     out.append(el('div', 'facts', el('span', '', '通常攻撃　' + WOUND_NAMES[type]),
