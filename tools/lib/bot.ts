@@ -144,8 +144,9 @@ export class Bot {
       const distance = hypot(q.x - h.x, q.y - h.y);
       const danger = lamp ? hypot(q.x - lamp.x, q.y - lamp.y) : 0;
       const priority = q.kind === 'banner' ? 0.7 : q.kind === 'rammer' ? 0.6 : 1;
-      const d = (distance * priority + (lamp ? danger * 0.55 : 0)) * (lamp && danger < 147 ? 0.28 : 1) *
-        (q.hidden ? 3 : 1) + (g.zone.sees(h.x, h.y, q.x, q.y) ? 0 : 260);
+      // 間に柵があっても、灯まで届いた敵を先に払う。遠くの弓列のために背後を明け渡さない。
+      const d = ((distance * priority + danger * 0.55) * (q.hidden ? 3 : 1) +
+        (g.zone.sees(h.x, h.y, q.x, q.y) ? 0 : 260)) * (lamp && danger < 147 ? 0.18 : 1);
       if (d < bd) { bd = d; f = q; }
     }
     if (f !== this.foe) { this.foe = f; this.dealtAt = g.tick; }
@@ -167,11 +168,19 @@ export class Bot {
     }
     // 別の道から飛んでくる群れに背を向けて、外へ追い続けない。敵の予兆に対する回避は優先。
     if (lamp && f) {
-      const leash = lamp.kind === 'crows' ? 121 : 188;
+      // 灯の外で射る者に、近接で追いつける所まで出る。別の敵が灯に付けばそちらを先に狙う。
+      const sortie = want < 100 && (f.kind === 'archer' || f.kind === 'banner' || f.kind === 'pavise');
+      const leash = lamp.kind === 'crows' ? 121 : sortie ? 272 : 188;
       const r = hypot(h.x - lamp.x, h.y - lamp.y);
       if (r >= leash) {
-        const w = this.walkTo(lamp.x, lamp.y, 59);
-        if (w) { mx = w.mx; my = w.my; }
+        const out = mx * (h.x - lamp.x) + my * (h.y - lamp.y);
+        if (r >= leash + 16) {
+          const w = this.walkTo(lamp.x, lamp.y, 59);
+          if (w) { mx = w.mx; my = w.my; }
+        } else if (out > 0) {
+          // 待ち伏せする。境目で一歩ずつ前進・後退を繰り返さない。
+          mx = 0; my = 0;
+        }
       }
     }
     // 予兆から出る：間に合うなら歩いて、間に合わなければ回避で。
@@ -192,7 +201,17 @@ export class Bot {
         if (left < 0.5) { it.attack = false; }
       }
     } else for (const p of g.patches) if (p.team === 'foe' && hypot(p.x - h.x, p.y - h.y) < p.r) { const a = Math.atan2(h.y - p.y, h.x - p.x); mx = Math.cos(a); my = Math.sin(a); }
-    for (const s of g.shots) if (s.team === 'foe') { const d = hypot(s.x - h.x, s.y - h.y); if (d < 46 && (h.x - s.x) * s.vx + (h.y - s.y) * s.vy > 0 && d / hypot(s.vx, s.vy) < 0.13 && h.dodges > 0 && g.tick - this.lastDodge > 20) { it.dodge = true; this.lastDodge = g.tick; const a = Math.atan2(s.vy, s.vx) + 1.57 * this.side; mx = Math.cos(a); my = Math.sin(a); } }
+    for (const s of g.shots) if (s.team === 'foe') {
+      const dx = h.x - s.x, dy = h.y - s.y, d = hypot(dx, dy);
+      if (d >= 46 || dx * s.vx + dy * s.vy <= 0 || d / hypot(s.vx, s.vy) >= 0.13 || h.dodges <= 0 || g.tick - this.lastDodge <= 20) continue;
+      it.dodge = true; this.lastDodge = g.tick;
+      const a = Math.atan2(s.vy, s.vx) + 1.57 * this.side;
+      mx = Math.cos(a); my = Math.sin(a);
+      // どちらへも抜けられるなら、矢をかわすたび灯から一歩ずつ離れてしまう向きは避ける。
+      if (lamp && (h.x - lamp.x) * mx + (h.y - lamp.y) * my > 38 && g.zone.passes(h.x - mx * 30, h.y - my * 30, h.r)) {
+        mx = -mx; my = -my;
+      }
+    }
     // 三秒ごとの初めだけ打つ。ばらばらに抜くと、溜めや連撃が途切れて別の戦い方になる。
     if ((g.tick % 180) / 180 >= this.pace.press) { it.attack = false; it.skills = 0; }
     it.mx = mx; it.my = my;
@@ -206,6 +225,10 @@ export class Bot {
       let s = 0, ok = true;
       for (const d of [22, 50, 86]) { const x = h.x + Math.cos(a) * d, y = h.y + Math.sin(a) * d; if (!g.zone.passes(x, y, 5)) { ok = false; s -= 60 - d * 0.4; break; } if (!inShape(t, x, y, 9)) s += 40 - d * 0.2; if (this.threat(x, y)) s -= 14; }
       if (ok) for (const f of g.foesNear(h.x + Math.cos(a) * 70, h.y + Math.sin(a) * 70, 40)) if (f.state !== 'dead') s -= 4;
+      if (ok && g.horde) {
+        const dx = h.x - g.horde.x, dy = h.y - g.horde.y;
+        s += 0.19 * (hypot(dx, dy) - hypot(dx + 86 * Math.cos(a), dy + 86 * Math.sin(a)));
+      }
       if (t.safe) s = 0;
       if (s > bs) { bs = s; best = a; }
     }
@@ -233,7 +256,9 @@ export class Bot {
         continue;
       }
       if (!s.tags.includes('self') && (gap > r || !sees)) continue;
-      if (s.tags.includes('self') && gap > 74) continue;
+      // 鐘は第三の輪まで届く。骨割りは弧に届く前に空振りしない。
+      if (s.tags.includes('self') && gap > (q.id === 'toll' ? (116 + 42 * P.n) * P.area : 74)) continue;
+      if (q.id === 'break' && gap > 48 * P.area) continue;
       switch (q.id) {
         case 'volley': if (gap > 110 && crowd < 4) continue; break; // 扇に散るので、離れた一体には貫き矢を使う
         case 'vault': if (gap > 55 || !this.threat(h.x, h.y)) continue; break;

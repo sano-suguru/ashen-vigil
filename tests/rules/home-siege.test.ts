@@ -1,4 +1,5 @@
 import { test, expect } from 'vitest';
+import { Bot, PLANS } from '../../tools/lib/bot';
 import { arena, foe, run } from '../helpers/game';
 import { addStruct, repairCost, repairAll } from '../../src/game/base';
 import { kill } from '../../src/game/combat';
@@ -36,6 +37,24 @@ test('道の開いていない地方の押し寄せは、段階だけでは来�
   for (const d of ['marsh', 'high', 'city']) g.flags[`land:${d}`] = 1;
   const all = new Set(Array.from({ length: 160 }, () => planHorde(g, 4).kind));
   expect(HORDES.every(k => all.has(k.id))).toBe(true);
+});
+
+test('自動プレイは弓列へ踏み込み、横から射られたら灯の側へ抜ける', () => {
+  const { g } = night('archers');
+  const b = new Bot(g, PLANS.find(q => q.id === 'counter')!);
+  g.hero.x = C + 197;
+  foe(g, 'archer', 131, 0, { still: true }).horde = true;
+  run(g, 2);
+  expect(b.fight()!.mx).toBeGreaterThan(0.8);
+  g.tick = 61;
+  g.shoot({ x: g.hero.x, y: C + 40, vx: 0, vy: -520, z: 12, team: 'foe', hit: { type: 'pierce', dmg: 3 },
+    look: 'arrow', life: 1, r: 4, pierce: 0, chain: 0, home: 0, ret: false });
+  const i = b.fight()!;
+  expect(i.dodge).toBe(true);
+  expect(i.mx).toBeLessThan(-0.8);
+  foe(g, 'skeleton', -164, 0, { still: true }).horde = true;
+  run(g, 1);
+  expect(b.fight()!.ax).toBeLessThan(C + 50);
 });
 
 test('次の敵と戦利品は前日の報せから決着まで。敵の異なる一団を同じ持ち物にしない', () => {
