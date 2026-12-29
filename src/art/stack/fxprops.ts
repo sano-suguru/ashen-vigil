@@ -155,6 +155,25 @@ export function watchLampModel(small = false): Model {
 export function censerModel(): Model {
   return once('censer', () => { const m = new Model(1, M([0xb88c3c, 0x7a5624, lit(0xff9a40)]), 7, 15); m.ell(Part.Body, [0, 0, 5.4], 4.6, 4.6, 4.4, (x, y, z) => (Math.abs(z - 5.4) < 0.8 ? 2 : z > 5.8 && z < 8.4 && Math.floor((Math.atan2(y, x) + 3.2) * 1.9) % 2 === 0 ? 3 : 1)); m.cap(Part.Head, [0, 0, 9.6], [0, 0, 11.6], 1.3, 2); m.cap(Part.LegL, [0, 0, 0], [0, 0, 1.4], 2, 2); return m; });
 }
+/** 聖堂ごと背負う囚人の大香炉。二本の鎖を通す環は拳ほどもある。 */
+export function shrineCenser(): Model {
+  return once('shrineCenser', () => {
+    const m = new Model(1, M([0xb88c3c, 0x704b26, lit(0xff9139), 0x47444a, 0xd8ba70, lit(0xffdd89)]), 12, 26);
+    m.ell(Part.Body, [0, 0, 10], 8.5, 8.5, 9.8, (x, y, z) => {
+      if (Math.abs(z - 10) < 1.6) return 4;
+      if (z < 3 || z > 17) return 2;
+      const a = Math.cos(Math.atan2(y, x) * 8);
+      return a > 0.34 ? z > 11 ? 6 : 3 : a > -0.3 ? 2 : 1;
+    });
+    m.cap(Part.Head, [0, 0, 18], [0, 0, 20], 2.3, 2);
+    m.cap(Part.LegL, [0, 0, 0], [0, 0, 1.6], 3.2, 4);
+    for (let i = 0; i <= 10; i++) {
+      const a = Math.PI * i / 10;
+      m.ell(Part.Extra, [Math.cos(a) * 3, 0, 20 + Math.sin(a) * 3], 1.08, 1.16, 1, 5);
+    }
+    return m;
+  });
+}
 /** 鐘楼の頂。四本柱と切妻の屋根だけを、鐘の上に載せる。 */
 export function belfryModel(): Model {
   return once('belfry', () => { const m = new Model(1, M([0x6e4e30, 0x4c5462, 0x343a46, 0xb08a40]), 20, 48); for (const x of [-9, 9]) for (const y of [-11, 11]) m.box(Part.LegL, x - 1.4, y - 1.4, 0, x + 1.4, y + 1.4, 30, 1); m.box(Part.Body, -10.4, -12.4, 0, 10.4, -9.6, 2.4, 1); m.box(Part.Body, -10.4, 9.6, 0, 10.4, 12.4, 2.4, 1); m.fill(Part.Head, [-14, -16, 29], [14, 16, 43], (x, y, z) => { const e = 15 - (z - 29) * 1.05; return Math.abs(y) < e && Math.abs(x) < 12.6 && Math.abs(y) > e - 3.6 ? (Math.floor((z - 29) / 2.4 + (Math.floor(x / 3) % 2) * 0.5) % 2 ? 2 : 3) : 0; }); m.cap(Part.Extra, [0, 0, 43], [0, 0, 47], 0.8, 4); return m; });

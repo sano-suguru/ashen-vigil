@@ -291,13 +291,13 @@ export const STRIKES: Record<string, Strike> = {
       s.line([d - 5, -3, 5], rope[10], STEEL[1], 1, 3);
       s.line([d, 0, 7], [d - 3, 4, 6], STEEL[2], 3, 1);
     } }),
-  censer: D({ n: 6, fps: 24, turn: 32, reach: (r) => r + 13, up: 44,
+  // 香炉は囚人の両手から放さない。判定の線には飛び散った炭だけを残す。
+  censer: D({ n: 6, fps: 24, turn: 32, reach: (r) => r + 13, up: 37,
     air(s, f, r) {
-      const d = (0.07 + f / 6) * r;
-      s.model(censerModel(), [d, 0, 13 + Math.cos(f * 1.25) * 5], f * 0.45);
-      for (let i = 0; i < 18; i++) {
-        const a = rand(i, f) * 6.28;
-        s.put([d - i * 2.2, Math.sin(a) * 7, 4 + rand(i, 41) * 16], FIRE[1 + i % 4], 0.2, 1 + (i % 2));
+      for (let i = 0; i < 24; i++) {
+        const u = rand(i, 91), t = (f + 1) / 7;
+        const d = u * r + t * 9, h = Math.sin(t * 3.14) * (6 + 11 * rand(i, 42));
+        s.put([d, (rand(i, 13) - 0.5) * t * 32, h], FIRE[1 + i % 4], 0.16 * (1 - t), i % 3 ? 1 : 2);
       }
     } }),
   pipes: D({ n: 5, fps: 23, turn: 32, reach: (r) => r + 12, up: 33,

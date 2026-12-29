@@ -12,6 +12,8 @@ import { ORIGINS } from '../game/origins';
 import { LANDS } from '../game/places';
 import { rareFind } from '../game/gear';
 import { fitsWish } from '../game/leads';
+import { hasCenser, type Swing } from '../art/stack/censer';
+import { censerAt, censerCel } from './censer';
 import { GIANTS, joint } from '../game/giants';
 import type { Game } from '../game/game';
 import type { Foe, Structure } from '../game/types';
@@ -662,6 +664,38 @@ export class Renderer {
     }
   }
 
+  private censer(out: Item[], f: Foe, x: number, y: number, pose: Swing): void {
+    const cam = this.cam, t = f.poseT - f.poseHit;
+    const { left: a, right: b, end: [u, v, h] } = censerAt(pose, t, x, y, f.heading, cam.angle, f.censer);
+    // 二本を束ねる環を手の少し先に置く。長い部分は弛みを付け、奥行き順に敵や主人公と重ねる。
+    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, mz = (a[2] + b[2]) / 2;
+    const len = Math.hypot(u - mx, v - my, h + 11 - mz);
+    const k = Math.min(0.47, 11 / Math.max(1, len));
+    const ox = mx + (u - mx) * k, oy = my + (v - my) * k, oz = mz + (h + 11 - mz) * k - 3;
+    out.push({ key: cam.flatY(mx, my), draw: () => {
+      for (const p of [a, b]) {
+        this.stick(...p, ox, oy, oz, [50, 34, 25], 1, 2.5);
+        this.stick(...p, ox, oy, oz, [181, 134, 67]);
+      }
+    } });
+    const n = Math.max(2, Math.round(len / 6)), bend = 2 + 8 * Math.min(1, 42 / Math.max(1, len));
+    let px = ox, py = oy, pz = oz;
+    for (let i = 1; i <= n; i++) {
+      const q = i / n;
+      const X = ox + (u - ox) * q, Y = oy + (v - oy) * q, Z = oz + (h + 11 - oz) * q - bend * 4 * q * (1 - q);
+      const sx = px, sy = py, sz = pz;
+      out.push({ key: cam.flatY(X, Y), draw: () => {
+        this.stick(sx, sy, sz, X, Y, Z, [46, 31, 28], 1, i % 2 ? 2.7 : 3.5);
+        this.stick(sx, sy, sz, X, Y, Z, i % 2 ? [204, 157, 96] : [129, 87, 45], 1, i % 2 ? 1 : 1.7);
+      } });
+      px = X; py = Y; pz = Z;
+    }
+    out.push({ key: cam.flatY(u, v) + 1, draw: () => {
+      this.blob(u, v, 9, Math.min(0.43, 7 / h));
+      this.stamp(censerCel(f.heading + cam.angle + (v - y) * 0.034 + (u - x) * 0.026), u, v, h);
+    } });
+  }
+
   private pushFoe(g: Game, out: Item[], f: Foe, time: number): void {
     const { cam } = this;
     if (f.spine && !f.hidden) this.backbone(out,f.spine,f.cds.live>0,false,f.state==='rise'?f.poseT/f.poseDur:1);
@@ -669,6 +703,7 @@ export class Renderer {
     const kick = f.hitT > 0 ? f.hitT * (GIANTS[f.kind] ? 6 : 16) : 0, x = f.x + Math.cos(f.hitDir) * kick, y = f.y + Math.sin(f.hitDir) * kick;
     const bob = f.kind === 'wraith' || f.boss === 'lampkeeper' || f.boss === 'stargazer' || f.boss === 'fallenstar' || f.boss === 'nurse' ? 3 + Math.sin(time * 2.6 + f.id) * 2 : 0;
     this.pushFigure(out, f, () => foeShown(g, f, cam.angle, time), x, y, f.z + bob, XRAY_FOE, f.hitT > 0 ? f.hitT / 0.16 : 0, 1, false, 0, 'dead');
+    if (f.kind === 'shrinebearer' && f.state === 'act' && hasCenser(f.pose)) this.censer(out, f, x, y, f.pose);
     if (f.regiment && f.hp > 0) {
       // 旗の切れ端を二軍の肩に結ぶ。敵の構えに掛けないよう、手と反対へ垂らす。
       const home = f.regiment === 'post', d = f.heading + (home ? -1.39 : 1.39);

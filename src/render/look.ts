@@ -8,6 +8,7 @@ import { bonesFigure, bossFigure, bossFrames, heroFigure, shadeFigureOf, undeadF
 import { EMERGE_KINDS, EMERGE_ENDS, type ResidentLook, type Sprite, type UndeadKind, type UndeadVariant } from '../art/kinds';
 import type { Ally, Body, Foe, Item, Structure } from '../game/types';
 import type { Game } from '../game/game';
+import { gripFrame, hasCenser } from '../art/stack/censer';
 import { sentinelArt } from '../art/stack/standards';
 import { BOSS_ART } from '../art/stack/boss';
 import { ARMS } from '../art/stack/arms';
@@ -94,6 +95,9 @@ function strikeFrame(f: Foe, n: number): number {
 function bossSprite(kind: string, step: number, pose: string, f: Foe | null, walk: number): Sprite | null {
   // guard は旗持ちや屍騎士も取る。主の姿を引く前にどちらの表を使うか決める。
   if (!(kind in BOSS_ART)) return null;
+  if (kind === 'shrinebearer' && f && hasCenser(pose)) {
+    return bossFigure(kind, step, pose, gripFrame(pose, f.poseT - f.poseHit));
+  }
   if (kind === 'stargazer' && pose === 'chart' && f) {
     const dt = f.poseT - f.poseHit;
     const frame = dt < 0 ? Math.floor(3*f.poseT/f.poseHit) : 3 + Math.min(7, Math.floor(8*dt/(f.poseDur-f.poseHit)));

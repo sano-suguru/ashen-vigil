@@ -205,6 +205,8 @@ export interface Hero {
 
 export interface Foe {
   spine?: import('./eel').Vertebra[];
+  /** 香炉を放した場所。囚人が押されても錘は予告した線を通る。 */
+  censer?: { x: number; y: number; heading: number };
   id: number;
   kind: string;
   x: number;

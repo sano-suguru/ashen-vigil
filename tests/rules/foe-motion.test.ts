@@ -1,6 +1,9 @@
 import { expect, test } from 'vitest';
 import { SHUT, SOLID } from '../../src/world/zone';
 import { FOES } from '../../src/game/foes';
+import { inShape } from '../../src/game/combat';
+import { GRIPS, gripFrame, type Swing } from '../../src/art/stack/censer';
+import { censerAt, weightAt } from '../../src/render/censer';
 import { BOSS_ART, type BossPose } from '../../src/art/stack/boss';
 import { crownHeight } from '../../src/render/badges';
 import { shadeFigure } from '../../src/art/stack/kit';
@@ -167,5 +170,38 @@ test('水上や壁を抜ける技も、閉ざされた門を越えない。予�
     }
     expect(h.hp).toBe(hp);
     expect(g.tells.some(t=>t.foe===f.id)).toBe(false);
+  }
+});
+
+test('囚人を押しても香炉の錘は予告した線に残り、二振りをつなぐ瞬間に飛ばない', () => {
+  for (const move of ['vigil', 'swinging']) {
+    const { g, f } = wind('shrinebearer', move, move === 'vigil' ? 51 : 96);
+    const trace = (pose: Swing, start: number, end: number) => {
+      const lane = g.tells.find(t => t.foe === f.id && t.omen === (pose === 'heave' ? 'chain' : 'ember'))!;
+      expect(f.pose).toBe(pose);
+      const track = (t: number, cam: number) => censerAt(pose, t, f.x, f.y, f.heading, cam, f.censer);
+      const [sx, sy] = track(start, 0).end;
+      expect(sx).toBeCloseTo(lane.x);
+      expect(sy).toBeCloseTo(lane.y);
+      for (let i = 0; i <= 16; i++) {
+        const t = start + (end - start) * i / 16;
+        const { end: [x, y, z], left, right } = track(t, i * Math.PI / 8);
+        expect(inShape(lane, x, y, 0.001)).toBe(true);
+        expect(z).toBeGreaterThanOrEqual(10);
+        expect(left.concat(right).every(Number.isFinite)).toBe(true);
+        expect(left).not.toEqual(right);
+      }
+      const count = BOSS_ART.shrinebearer.n[pose];
+      expect(GRIPS[pose].length).toBe(count);
+      GRIPS[pose].forEach(([t], i) => expect(gripFrame(pose, t)).toBe(i));
+    };
+    f.x += 39; f.y += 31;
+    if (move === 'vigil') trace('kneel', -0.1, 0.11);
+    else {
+      trace('heave', -0.11, 0.11);
+      run(g, 66);
+      trace('trail', -0.13, 0.13);
+      expect(weightAt('heave', 0)).toEqual(weightAt('trail', -0.72));
+    }
   }
 });

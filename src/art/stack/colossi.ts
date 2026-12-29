@@ -1,6 +1,7 @@
 // 道を歩く巨体。足の運び、構える得物、倒れ込む向きは体の組み方から決める。
 // 歩行中は半歩ごとに接地。down の三枚は支えが外れた瞬間、落下、残骸。
 import { add, lerp3, hsh, type V3, type Model } from './kit';
+import { GRIPS, SHRINE_SIZE, grip, hasCenser } from './censer';
 import type { BossArt } from './boss/body';
 import { animal, action, beat, B, H, E, R, L, limb, links, eye, buckle, mottled, taper, Dye as C, type Pose } from './wildkit';
 
@@ -210,14 +211,16 @@ function kiln(m: Model, p: Pose, f: number) {
 }
 
 function shrine(m: Model, p: Pose, f: number) {
-  const bowed = fall(p, f), kneel = p === 'kneel', w = beat(p, f), s = Math.sin(w);
-  const q = action(p, f), swing = (p === 'heave' ? -q : p === 'trail' ? q : s * 0.12);
-  const drop = bowed * 45 + (kneel ? 14 : 0) + Math.abs(s) * 1.7;
+  const bowed = fall(p, f), w = beat(p, f), s = Math.sin(w);
+  const key = hasCenser(p) ? GRIPS[p][f] : null;
+  const bend = key?.[1] ?? 0, swing = key?.[2] ?? s * 0.12;
+  const drop = bowed * 45 + bend * 14 + Math.abs(s) * 1.7;
   const z = Math.max(5, 27 - drop), back = Math.max(9, 46 - drop);
-  const head: V3 = [swing * 4, 9 + 10 * bowed + (kneel ? 3 : 0), back + (kneel ? -2.36 : 1.3)];
+  const head: V3 = [swing * 4, 9 + 10 * bowed + bend * 3, back + 1.3 - 3.66 * bend];
   for (const side of [-1, 1]) {
-    const root: V3 = [side * 4, 0, z], knee: V3 = [side * 7, 3 + side * s * 3 + (kneel ? 5 : 0), kneel ? 3 : z * 0.54];
-    const foot: V3 = [side * 7, kneel ? -2.8 : side * s * 7 - bowed * 18, 2 + (p === 'walk' ? Math.max(0, side * Math.cos(w)) * 4 : 0)];
+    const sink = p === 'kneel' ? Math.min(1, bend * (side < 0 ? 1.28 : 1)) : bend;
+    const root: V3 = [side * 4, 0, z], knee: V3 = [side * 7, 3 + side * s * 3 + 5 * sink, z * 0.54 * (1 - sink) + 3.1 * sink];
+    const foot: V3 = [side * 7, side * s * 7 - bowed * 18 - 2.8 * sink, 2 + (p === 'walk' ? Math.max(0, side * Math.cos(w)) * 4 : 0)];
     bowleg(m, side, root, knee, foot, 2.74, C.Marrow, C.Iron);
     m.ell(limb(side, true), knee, 3.71, 3.8, 4, C.Steel);
     m.cap(B, root, [side * 8, 0, back], 3.83, C.Char);
@@ -258,8 +261,10 @@ function shrine(m: Model, p: Pose, f: number) {
       m.cap(E, [a - 2.36, -7, peak + 2], [a + 2.36, -7, peak + 2], 0.91, C.Gilt);
     }
     m.cap(B, [a, -9, z1 - 6], [d * 7, 4, z + 1], 1.7, C.Leather);
-    const shoulder: V3 = [d * 10, 2, back - 3], elbow: V3 = [d * 14.4, 5 + swing * d * 7, z + 5];
-    const hand: V3 = [d * 8 + swing * 9, 12 + d * swing * 6, z + (kneel ? 0 : 2.1 + q * 6)];
+    const shoulder: V3 = [d * 10 + swing * 3, 2 - d * swing * 4, back - 3];
+    const hand: V3 = key ? grip(key, d) : [d * 8 + swing * 9, 12 + d * swing * 6, z + 2.1];
+    const elbow: V3 = key ? [d * 12 + swing * 9, hand[1] * 0.46, (hand[2] + back) * 0.5 - 6.4]
+      : [d * 14.4, 5 + swing * d * 7, z + 5];
     m.ell(limb(d), shoulder, 5.3, 6.5, 5.23, C.Steel);
     m.cap(limb(d), shoulder, elbow, 3.16, C.Iron);
     m.cap(limb(d), elbow, hand, 2.3, C.Bone);
@@ -269,6 +274,8 @@ function shrine(m: Model, p: Pose, f: number) {
       links(m, L, elbow, knot, 1.04);
       buckle(m, L, knot, 2.91);
     }
+    // 振り出した香炉は描画時に両の拳とつなぐ。
+    if (key) continue;
     const weight: V3 = [swing * 23, 17 - Math.abs(swing) * 10, Math.max(4, z - 13 + Math.abs(swing) * 10)];
     links(m, R, hand, weight, 2.43, C.Ochre);
     if (d === 1) {
@@ -282,9 +289,13 @@ function shrine(m: Model, p: Pose, f: number) {
   if (bowed < 1) for (const d of [-1, 1]) m.feature(add(head, [d * 1.9, 6.14, 0]), [0, 1, 0.3], C.Wick);
 }
 
+const prisoner = tall(32, 75, [], shrine);
+prisoner.display = SHRINE_SIZE;
+for (const [pose, keys] of Object.entries(GRIPS)) prisoner.n[pose as Pose] = keys.length;
+
 export const COLOSSI: Record<string, BossArt> = {
   harrow: tall(35, 62, ['sweep', 'chop', 'stomp'], harrow),
   keel: tall(32, 56, ['chain', 'grab', 'rear'], keel),
   kiln: tall(32, 64, ['chop', 'bash', 'spill'], kiln),
-  shrinebearer: tall(32, 75, ['heave', 'trail', 'kneel'], shrine),
+  shrinebearer: prisoner,
 };

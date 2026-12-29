@@ -23,7 +23,7 @@ export const GIANTS: Readonly<Record<string, Giant>> = {
   shrinebearer: { step: 54, width: 13, height: 119, weak: [3, -21, 17, 9] },
 };
 
-function place(f: Foe, ahead: number, side: number) {
+function place(f: Pick<Foe, 'x' | 'y' | 'heading'>, ahead: number, side: number) {
   const c = Math.cos(f.heading), s = Math.sin(f.heading);
   return { x: f.x + ahead * c - side * s, y: f.y + ahead * s + side * c };
 }
@@ -241,15 +241,28 @@ function* crush(g: Game, f: Foe): Script {
   yield 1.26;
 }
 
+// 前と脇の距離。予兆、判定、両手で引き回す香炉の軌道を同じ端点から取る。
+export const CENSER = {
+  heave: { ahead: 55, side: -85, length: 170, width: 21, turn: Math.PI / 2 },
+  trail: { ahead: 130, side: 85, length: 190, width: 23, turn: -Math.PI / 2 },
+  kneel: { ahead: 90, side: 0, length: 108, width: 19, turn: Math.PI },
+} as const;
+
+function censerLine(f: NonNullable<Foe['censer']>, pose: keyof typeof CENSER) {
+  const q = CENSER[pose], p = place(f, q.ahead, q.side);
+  return line(p.x, p.y, f.heading + q.turn, q.length, q.width);
+}
+
 function* pendulum(g: Game, f: Foe): Script {
-  const a = face(g, f);
+  face(g, f);
+  const from = f.censer = { x: f.x, y: f.y, heading: f.heading };
   pose(f, 'heave', 2.8, 1.08);
-  const p = place(f, 55, -85), s = line(p.x, p.y, a + Math.PI / 2, 170, 21);
+  const s = censerLine(from, 'heave');
   g.tell(f, s, 1.08, false, false, 'chain');
   yield 1.08;
   impact(g, f, s, 30, 'blunt', 310, 'censer');
   // 大きく振り切った後は進行方向を横切って戻る。振り子の反対側に立つか、背面へ。
-  const b = place(f, 130, 85), t = line(b.x, b.y, a - Math.PI / 2, 190, 23);
+  const t = censerLine(from, 'trail');
   g.tell(f, t, 0.72, false, false, 'ember');
   pose(f, 'trail', 1.95, 0.72);
   yield 0.72;
@@ -316,11 +329,13 @@ export function greatFoes(): Record<string, FoeDef> {
       { id: 'swinging', min: 26, max: 180, cd: 4, run: pendulum },
       { id: 'vigil', min: 0, max: 68, cd: 2.8, *run(g, f) {
         // 跪いて地に香炉を置く。近づくと身を守るために香炉を引くので、後ろに抜ければ火の道だけが残る。
-        const d = face(g, f), p = place(f, 90, 0), s = line(p.x, p.y, d + Math.PI, 108, 19);
+        face(g, f);
+        f.censer = { x: f.x, y: f.y, heading: f.heading };
+        const s = censerLine(f.censer, 'kneel');
         pose(f, 'kneel', 2, 0.9);
         g.tell(f, s, 0.9, false, false, 'ember'); yield 0.9;
         impact(g, f, s, 20, 'holy', -160, 'censer', false);
-        g.foePatch('fire', p.x, p.y, 24, 4, 5 * f.dmgK);
+        g.foePatch('fire', s.x, s.y, 24, 4, 5 * f.dmgK);
         f.cds.expose = 1;
         yield 1.1;
       } },
