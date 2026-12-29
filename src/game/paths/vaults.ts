@@ -120,7 +120,7 @@ export const BELOW: Record<string, Mech> = {
     use(g, s) {
       if (s.id.startsWith('bung')) uncork(g, +s.id.slice(4));
       if (s.id === 'lantern') {
-        g.igniteAt(s.x, s.y, 132);
+        g.igniteAt(s.x, s.y, 132, false, null);
         g.fx({ k: 'blast', x: s.x, y: s.y, type: 'fire', r: 44 });
         g.mechState.lit = 1;
       }
@@ -130,7 +130,7 @@ export const BELOW: Record<string, Mech> = {
         const q = spot(g, 'bung' + i);
         if (!inShape(s, q.x, q.y, 21)) continue;
         if (!flag(g, q.id)) uncork(g, i);
-        if (hit.type === 'fire') g.igniteAt(q.x, q.y, 18, false, hit.kit);
+        if (hit.type === 'fire') g.igniteAt(q.x, q.y, 18, false, hit.hazard ? null : hit.kit);
       }
     },
     wait: (g, id) => id === 'lantern' && (!!g.mechState.lit || !g.patches.some(p => p.kind === 'oil')),

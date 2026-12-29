@@ -260,9 +260,9 @@ export interface Foe {
   moving: boolean;
   walk: number;
   speed: number;
-  burn: number; burnT: number;
-  bleed: number; bleedT: number;
-  rot: number; rotT: number;
+  burn: number; burnT: number; burnKit?: AttackKit;
+  bleed: number; bleedT: number; bleedKit?: AttackKit;
+  rot: number; rotT: number; rotKit?: AttackKit;
   oil: number; slow: number; root: number; mark: number;
   guard: number;
   pack: number;

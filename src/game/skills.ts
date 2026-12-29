@@ -299,7 +299,7 @@ const LIST: Skill[] = [
         g.fx({ k: 'splash', art: 'splash', x: ax, y: ay, r });
         if (P.f.has('fuse')) g.relics.alchemy.pour(g, x, y, ax, ay, power, kit);
         const flame = g.patches.find(q => q.kind === 'fire' && hypot(q.x - ax, q.y - ay) < q.r + r && g.zone.sees(q.x, q.y, ax, ay));
-        if (flame) g.igniteAt(ax, ay, r, false, flame.hit.kit ?? kit);
+        if (flame) g.igniteAt(ax, ay, r, false, flame.team === 'foe' || flame.hit.hazard ? null : flame.hit.kit ?? kit);
       });
     } }),
   S({ id: 'torch', name: '火壺', fam: 'fire', desc: '燃える壺を投げ、当たりを焼く。油に落とせば一面が燃え上がる。', cost: 15, cd: 0.5, wind: 0.1, end: 0.34, pose: 'torch', tags: ['aim', 'area'], type: 'fire', mult: 2.7,

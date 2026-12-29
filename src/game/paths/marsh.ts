@@ -154,7 +154,7 @@ export const MARSHES: Record<string, Mech> = {
         const d = angle(mark(g, id + '-1'), mark(g, id + '1')) + Math.PI / 2, q = forward(p, d, -123);
         const t = fall(g, line(q.x, q.y, d, 246, 31), 0.87, 'water', 'splash', 11, 'fire', 43, () => {
           for (const f of near(g, p, 119)) {
-            f.rotT = 0; f.cds.shatter = 6;
+            f.rot = f.rotT = 0; f.rotKit = undefined; f.cds.shatter = 6;
           }
         });
         t.active = () => !flag(g, 'brine');

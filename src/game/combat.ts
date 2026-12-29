@@ -12,6 +12,7 @@ import { contact, struck } from './weapon-tech';
 import { blocked, facesShield } from './shield';
 // 当たりと傷。主人公・仲間・罠の一打は hitFoe に、敵の一打は foeStrike に集まる。
 import { hypot } from '../core/math';
+import { bleed, burn, rot } from './ailments';
 import type { Game } from './game';
 import type { Ally, Foe, Hit, Structure, Wound } from './types';
 import { FOES, woundHeight } from './foes';
@@ -142,7 +143,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (f.state === 'stagger') edge += h.skill === 'sweep' ? 1 : 0.4;
   if (f.mark > 0 || f.cds.gong > 0) edge += 0.2;
   if (h.type === 'fire' && f.oil > 0) edge += 0.5;
-  if (f.oil > 0 && flags.oildmg) edge += 0.25;
+  if (!h.hazard && f.oil > 0 && flags.oildmg) edge += 0.25;
   if (!h.hazard && flags.fardmg) edge += 0.25 * Math.max(0, Math.min(1, (hypot(f.x - g.hero.x, f.y - g.hero.y) - 60) / 260));
   k *= edge;
   if (f.traits.includes('warded') && escort(g, f)) k *= 0.7;
@@ -182,9 +183,15 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
     f.wallHit = { pin: true, dmg: h.dmg * 0.54, station: h.station };
     f.driven = 0.5;
   }
-  if (h.burn) { const d = h.burn * (1 + st.burn / 100); if (f.burnT <= 0 || d >= f.burn) f.burn = d; f.burnT = Math.max(f.burnT, 4); if (f.oil > 0) { f.oil = 0; g.ignite(f, h.kit); } }
-  if (h.bleed) { f.bleed = Math.min(f.bleed + h.bleed * (1 + st.bleed / 100), Math.max(f.bleed, h.bleed * 5)); f.bleedT = 5; }
-  if (h.rot) { f.rot = Math.min(f.rot + h.rot * (1 + st.rot / 100), Math.max(f.rot, h.rot * 8)); f.rotT = 6; }
+  if (h.burn || h.bleed || h.rot) {
+    const source = h.hazard ? undefined : h.kit ?? g.kit;
+    if (h.burn) {
+      burn(f, h.burn, source);
+      if (f.oil > 0) { f.oil = 0; g.ignite(f, h.hazard ? null : h.kit); }
+    }
+    if (h.bleed) bleed(f, h.bleed, source);
+    if (h.rot) rot(f, h.rot, source);
+  }
   if (h.oil) f.oil = Math.max(f.oil, h.oil);
   if (h.slow) f.slow = Math.max(f.slow, h.slow * (f.rank === 3 ? 0.4 : 1));
   if (h.root) bindFeet(f, h.root * resist);

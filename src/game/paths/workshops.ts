@@ -177,7 +177,7 @@ const chapel: Mech = {
       }
     }
     // 点火は火皿の一か所のみ。自分で油を継ぎ足せば、通路の先まで伝う。
-    g.after(3.5, () => { if (!g.boss) g.igniteAt(q.x, q.y, 15); });
+    g.after(3.5, () => { if (!g.boss) g.igniteAt(q.x, q.y, 15, false, null); });
     g.note('油の先が、燭台の脚に触れた。', 'warn');
   },
 };

@@ -57,7 +57,7 @@ export function makeFoe(g: Game, kind: string, x: number, y: number, level: numb
     id: g.nextId(), kind, x, y, vx: 0, vy: 0, r: def.r * big, heading: rng.range(-3.14, 3.14), hp: max, max, level, rank, traits, phase: 0, pace: 1,
     state: 'sleep', pose: 'idle', poseT: 0, poseDur: 1, poseHit: 1, script: null, wait: 0, stateT: 0,
     poise: 0, poiseMax: def.poise * [1, 1.7, 2.6, 1][rank], stop: 0, hitT: 0, hitDir: 0, deadT: 0, delays: new MoveDelays(), cds: {}, think: rng.range(0, 0.3), tx: x, ty: y, moving: false, walk: rng.range(0, 1),
-    speed: def.speed * rng.range(0.92, 1.08) * (traits.includes('swift') ? 1.35 : 1), burn: 0, burnT: 0, bleed: 0, bleedT: 0, rot: 0, rotT: 0, oil: 0, slow: 0, root: 0, mark: 0, guard: 0,
+    speed: def.speed * rng.range(0.92, 1.08) * (traits.includes('swift') ? 1.35 : 1), burn: 0, burnT: 0, burnKit: undefined, bleed: 0, bleedT: 0, bleedKit: undefined, rot: 0, rotT: 0, rotKit: undefined, oil: 0, slow: 0, root: 0, mark: 0, guard: 0,
     pack: 0, homeX: x, homeY: y, k: 0, z: def.ai === 'fly' && kind === 'crow' ? 26 : 0, hidden: false, dmgK: foeDmg(level) * [1, 1.2, 1.4, 0.8][rank], moveDir: 0, scale: (def.scale ?? 1) * big, tint: rng.int(0, 5), immune: 0, leash: 700, away: 0, tgt: null,
     // 経路を引くたびに敵ごとのプロパティを増減させると、周囲の敵を探す処理まで重くなる。
     detour: undefined, checkTurn: false, reroute: 0, spotted: 0, inSight: 0, driven: 0,
@@ -407,14 +407,7 @@ function dots(g: Game, f: Foe, dt: number): void {
   if (f.slow > 0) f.slow -= dt;
   if (f.root > 0) f.root -= dt;
   if (f.mark > 0) f.mark -= dt;
-  let d = 0, type: 'fire' | 'cut' | 'taint' = 'fire';
-  if (f.burnT > 0) { f.burnT -= dt; d += f.burn * dt * (g.flag('burncrit') ? 1 + (g.stats.crit / 100) * (0.6 + g.stats.critDmg / 100) : 1) * (f.oil > 0 ? 1.4 : 1) * (1 + (FOES[f.kind].weak?.fire ?? 0) * 0.5); if (f.burnT <= 0) f.burn = 0; }
-  if (f.bleedT > 0) { f.bleedT -= dt; d += f.bleed * dt * (f.moving ? 1.5 : 1); type = 'cut'; if (f.bleedT <= 0) f.bleed = 0; }
-  if (f.rotT > 0) { f.rotT -= dt; d += f.rot * dt; type = 'taint'; if (f.rotT <= 0) f.rot = 0; }
-  if (d > 0 && f.immune <= 0 && !f.hidden) {
-    f.hp -= d; g.tally.dealt += d; g.probe?.(f, null, d); f.hitDir = f.heading + Math.PI;
-    if (f.hp <= 0) kill(g, f, { dmg: 0, type, far: true }, f.hitDir);
-  }
+  if (f.burnT > 0 || f.bleedT > 0 || f.rotT > 0) wounds(g, f, dt);
   if (f.traits.includes('burning') && f.moving && !(f.cds.trail > 0)) { f.cds.trail = 0.6; g.foePatch('fire', f.x, f.y, 18, 2.5, FOES[f.kind].dmg * f.dmgK * 0.3, f.id); }
 }
 
@@ -438,4 +431,24 @@ function separate(g: Game, dt: number): void {
     if (wa) go(g, a, -dx * p * wa * (wb ? 1 : 2), -dy * p * wa * (wb ? 1 : 2));
     if (wb) go(g, b, dx * p * wb * (wa ? 1 : 2), dy * p * wb * (wa ? 1 : 2));
   });
+}
+
+// 複数の傷で同時に倒れても討伐は一度。この瞬間に一番削った傷を使う。
+// 最後の一瞬で倒れた時にも、火や腐敗を隣へ移してから時計を止める。
+function wounds(g: Game, f: Foe, dt: number): void {
+  const fire = f.burnT > 0 ? f.burn * Math.min(dt, f.burnT) * (f.oil > 0 ? 1.4 : 1) * (1 + (FOES[f.kind].weak?.fire ?? 0) * 0.5) : 0;
+  const cut = f.bleedT > 0 ? f.bleed * Math.min(dt, f.bleedT) * (f.moving ? 1.5 : 1) : 0;
+  const rot = f.rotT > 0 ? f.rot * Math.min(dt, f.rotT) : 0;
+  const d = fire + cut + rot;
+  if (d > 0 && f.immune <= 0 && !f.hidden) {
+    f.hp -= d; g.tally.dealt += d; g.probe?.(f, null, d); f.hitDir = f.heading + Math.PI;
+    if (f.hp <= 0) {
+      const type = fire >= cut && fire >= rot ? 'fire' : cut >= rot ? 'cut' : 'taint';
+      const kit = type === 'fire' ? f.burnKit : type === 'cut' ? f.bleedKit : f.rotKit;
+      kill(g, f, { dmg: 0, type, kit, hazard: !kit, far: true }, f.hitDir);
+    }
+  }
+  if (f.burnT > 0 && (f.burnT -= dt) < 1e-9) { f.burn = f.burnT = 0; f.burnKit = undefined; }
+  if (f.bleedT > 0 && (f.bleedT -= dt) < 1e-9) { f.bleed = f.bleedT = 0; f.bleedKit = undefined; }
+  if (f.rotT > 0 && (f.rotT -= dt) < 1e-9) { f.rot = f.rotT = 0; f.rotKit = undefined; }
 }

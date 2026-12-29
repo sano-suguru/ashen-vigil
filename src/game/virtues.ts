@@ -135,7 +135,7 @@ export function virtueOnHit(g: Game, f: Foe, h: Hit, incoming: number): void {
   if (pool && f.bleed > 0) {
     if (!pool.spills.length) g.after(0.05, () => burstBlood(g, pool, kit));
     pool.spills.push({ x: f.x, y: f.y, dmg: f.bleed * 5 });
-    f.bleed = f.bleedT = 0;
+    f.bleed = f.bleedT = 0; f.bleedKit = undefined;
   }
   if (h.far || f.state !== 'stagger') return;
   if (h.hallow && h.type === 'holy') {

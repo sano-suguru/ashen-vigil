@@ -130,7 +130,7 @@ function tide(g: Game, h: Horde, q: Siege, dt: number) {
     for (const f of g.foesNear(p.x, p.y, p.r)) if (f.kind === 'leech' && f.hp > 0 && hypot(p.x - f.x, p.y - f.y) <= p.r && wetPath(g, p, f.x, f.y)) {
       carry(p, f);
       f.k = Math.max(f.k, 0.46);
-      f.burnT = f.slow = 0;
+      f.burn = f.burnT = f.slow = 0; f.burnKit = undefined;
     }
     return true;
   });

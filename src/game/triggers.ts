@@ -54,9 +54,15 @@ export function onHeroKill(g: Game, f: Foe, h: Hit): void {
   const kit = h.kit ?? g.kit;
   virtueOnKill(g, f, h); relicKill(g, f, h);
   if (kit.statFlags['killrush']) g.buff('rush', 4);
-  const near = (r: number) => g.foesNear(f.x, f.y, r).filter((q) => q !== f && q.state !== 'dead');
-  if (kit.statFlags['firespread'] && f.burnT > 0) for (const q of near(80)) { q.burn = Math.max(q.burn, f.burn * 0.8); q.burnT = 4; }
-  if (kit.statFlags['rotspread'] && f.rotT > 0) for (const q of near(80)) { q.rot = Math.max(q.rot, f.rot * 0.7); q.rotT = 6; }
+  const fire = kit.statFlags.firespread && f.burnT > 0 ? f.burn * 0.8 : 0;
+  const rot = kit.statFlags.rotspread && f.rotT > 0 ? f.rot * 0.7 : 0;
+  // 燃え移るたびに弱まる。倒した敵の数だけ強い火の寿命を延ばさない。
+  if (fire || rot) for (const q of g.foesNear(f.x, f.y, 80)) {
+    if (q === f || q.hp <= 0 || q.hidden || q.immune > 0 || q.state === 'sleep' || q.state === 'rise' || q.state === 'dead') continue;
+    if (!g.zone.sees(f.x, f.y, q.x, q.y)) continue;
+    if (fire && (q.burnT <= 0 || fire > q.burn)) { q.burn = fire; q.burnT = 4; q.burnKit = kit; }
+    if (rot && (q.rotT <= 0 || rot > q.rot)) { q.rot = rot; q.rotT = 6; q.rotKit = kit; }
+  }
   if (kit.statFlags['holyorb'] && h.type === 'holy' && g.rng.chance(0.4)) g.dropOrb(f.x, f.y);
 }
 

@@ -208,7 +208,13 @@ export function updateHorde(g: Game, dt: number): void {
     g.fx({ k: 'wave', x: h.x, y: h.y, n: h.wave });
   } else if (h.left.length && alive + h.coming < 5) h.spawnT = Math.min(h.spawnT, 6);
   // 最後の波から長く経つと、どこかに残った者も白む空に焼かれる（一体を探して夜を終えられない、を無くす）。
-  if (h.wave >= WAVES || !h.left.length) { h.last += dt; if (h.last > 100) for (const f of g.foes) if (f.horde && f.state !== 'dead') { f.burnT = Math.max(f.burnT, 0.5); f.burn = Math.max(f.burn, f.max * 0.06); } }
+  if (h.wave >= WAVES || !h.left.length) {
+    h.last += dt;
+    if (h.last > 100) for (const f of g.foes) if (f.horde && f.state !== 'dead' && (f.burnT <= 0 || f.burn <= f.max * 0.06)) {
+      f.burn = f.max * 0.06; f.burnKit = undefined;
+      f.burnT = Math.max(f.burnT, 0.5);
+    }
+  }
   if (!h.left.length && !h.coming && !alive && !g.foes.some((f) => f.horde && f.state !== 'dead')) {
     // 射手を倒しても最後の矢には間に割って入れる。反射して味方の矢になれば待つ必要はない。
     if (h.pending > 0 || g.shots.some(s => s.team === 'foe' && s.raider)) return;

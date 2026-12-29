@@ -20,7 +20,8 @@ export function till(c: Cast, x: number, y: number, a: number): void {
   const oil = g.patch('oil', x, y, 31, 5.5 * P.dur, { kit: P.kit ?? g.kit, dmg: 0, type: 'fire', oil: 4, slow: 0.5, skill: 'wave', far: true }, 0.32);
   if (oil.r <= 32) oil.furrow = a;
   if (lit || cut) {
-    g.igniteAt(x, y, 31, false, P.kit);
+    const spark = cut || !lit ? P.kit : (lit.team === 'foe' || lit.hit.hazard ? null : lit.hit.kit);
+    g.igniteAt(x, y, 31, false, spark);
     if (cut) g.fx({ k: 'flint', art: 'flint', x, y, a });
   }
 }

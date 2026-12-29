@@ -60,7 +60,7 @@ function pitch(g: Game, i: number) {
   g.after(0.78, () => {
     if (g.boss) return;
     g.fx({ k: 'blast', ...p, r: 71, type: 'fire' });
-    g.igniteAt(p.x, p.y, 79);
+    g.igniteAt(p.x, p.y, 79, false, null);
     g.foePatch('fire', p.x, p.y, 76, 3.7, foeDmg(g.zoneLevel()) * 9);
     hurtBoth(g, circle(p.x, p.y, 79), 18, 'fire', 34);
     const seen = new Set<number>();

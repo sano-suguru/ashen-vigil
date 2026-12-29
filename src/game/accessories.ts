@@ -1,4 +1,5 @@
 // 防具と装身具。所持品の付け替えで同じ一打を何度も得ないよう、待ち時間は主人公が持つ。
+import { incise } from './ailments';
 import type { Game } from './game';
 import type { Ally, AttackKit, Foe, Hit } from './types';
 import { shower, SKILL_IDS, type Skill, type Params } from './skills';
@@ -115,7 +116,7 @@ function returnBlade(g: Game, { x, y }: { x: number; y: number }, paid: number, 
 
 // 病を受けていない近い三体へ。柵は飛び越すが、石壁や閉じた扉は越えない。
 // 攻撃そのものは増やさない。無人の場所で殴った時は次の機会を失わない。
-function spread(g:Game, from:Foe):void {
+function spread(g:Game, from:Foe, kit:AttackKit):void {
   const {x,y} = from;
   const score = (q:Foe) => (q.x-x)**2 + (q.y-y)**2;
   const nearby = g.foesNear(x,y,85).filter(q=>q!==from && q.hp>0 && !q.hidden && q.immune<=0 &&
@@ -124,8 +125,8 @@ function spread(g:Game, from:Foe):void {
   let n=0;
   for (const q of nearby) {
     if (!g.zone.sees(x,y,q.x,q.y)) continue;
-    if (from.bleedT>0) { q.bleedT=Math.min(from.bleedT,4); q.bleed=from.bleed*0.65; }
-    if (from.rotT>0) { q.rotT=Math.min(from.rotT,4); q.rot=from.rot*0.65; }
+    if (from.bleedT>0) { q.bleedT=Math.min(from.bleedT,4); q.bleed=from.bleed*0.65; q.bleedKit=kit; }
+    if (from.rotT>0) { q.rotT=Math.min(from.rotT,4); q.rot=from.rot*0.65; q.rotKit=kit; }
     g.fx({ k:'flies', art:'scourge', id:q.id, x,y, a:Math.atan2(q.y-y,q.x-x), r:hypot(q.x-x,q.y-y),
       z:from.z+Math.min(16,from.r), n:q.z+Math.min(16,q.r), type:q.rotT>0?'taint':'cut' });
     if (++n===3) break;
@@ -152,7 +153,7 @@ export function wornStrike(g: Game, f: Foe, hit: Hit, incoming: number): void {
     const facing=Math.cos(incoming - f.heading);
     if (f.cds.incised > 0 && facing < -0.35 && ready(g, 'switch', 0.75)) {
       f.cds.incised = 0;
-      f.bleed = Math.max(f.bleed, wp * 0.35); f.bleedT = 5;
+      incise(f, wp * 0.35, 5, kit);
       g.gainSpirit(16);
       g.fx({ k:'gore', art:'sever', x:f.x, y:f.y, a:incoming, r:26, type:'cut' });
     } else if (facing > 0.35) f.cds.incised = 4;
@@ -162,12 +163,12 @@ export function wornStrike(g: Game, f: Foe, hit: Hit, incoming: number): void {
     drawBlood(g, w.clot, 'stitch');
   }
   if (on(kit, 'bite')) {
-    if (hit.skill) { f.cds.bite = 4; f.bleed = Math.max(f.bleed, wp * 0.1); f.bleedT = Math.max(3, f.bleedT); }
+    if (hit.skill) { f.cds.bite = 4; incise(f, wp * 0.1, 3, kit); }
     if (hit.basic && f.cds.bite > 0 && ready(g, 'bite', 0.75)) {
       f.cds.bite = 0; drawBlood(g, kit.stats.hp * 0.035, 'bite');
     }
   }
-  if (on(kit,'contagion') && (f.bleedT>0 || f.rotT>0) && !(h.cds['v.contagion']>0)) spread(g,f);
+  if (on(kit,'contagion') && (f.bleedT>0 || f.rotT>0) && !(h.cds['v.contagion']>0)) spread(g,f,kit);
   if (hit.basic && on(kit, 'brand') && g.buffed('kindled') && hypot(f.x - w.kindX, f.y - w.kindY) <= 60 && g.zone.sees(w.kindX, w.kindY, f.x, f.y)) {
     h.buffs.kindled = 0;
     g.patch('fire', w.kindX, w.kindY, 55, 4, { kit, dmg: wp * 0.38, type: 'fire', burn: wp * 0.25, far: true }, 0.5);

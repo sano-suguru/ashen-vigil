@@ -48,7 +48,7 @@ function splash(g: Game, i: number): void {
   g.patches = g.patches.filter(q => q.kind !== 'fire' || dist(q, p) > 177);
   if (g.patches.length < n) {
     for (const f of near(g, p, 192)) {
-      f.cds.shatter = 9; f.burnT = f.oil = 0;
+      f.cds.shatter = 9; f.burn = f.burnT = f.oil = 0; f.burnKit = undefined;
       if (f.rank < 2) stagger(g, f, 1.46);
     }
     g.fx({ k: 'splash', x: p.x, y: p.y, r: 138 });
