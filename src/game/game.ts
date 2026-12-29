@@ -54,7 +54,7 @@ import { ORIGINS, type OriginId } from './origins';
 const hypot = hypot_;
 /** セーブの形が変わったら 1 上げる（開発中は、違う版のセーブを捨てる）。 */
 export const SAVE_VERSION = 211;
-const BIN = 64, BW = Math.ceil(WORLD_W / BIN), BH = Math.ceil(WORLD_H / BIN);
+const BIN = 64, REACH_PAD = 36, BW = Math.ceil(WORLD_W / BIN), BH = Math.ceil(WORLD_H / BIN);
 // 同じ組を二度押さないため、右・左下・下・右下だけをこの順に見る。
 const NEXT_BIN = [1,BW-1,BW,BW+1];
 /** 主人公から遠い敵は動かさない（眠ったまま待つ）。 */
@@ -248,6 +248,7 @@ export class Game {
     for (const q of this.named[id] ?? []) this.drops.push({ id: this.nextId(), ...q, t: 0, key: 'remains' });
     this.mech = mechOf(z.id); this.mechState = {}; this.movingProps = [];
     onZoneEnter(this);
+    this.bin();
     this.zoneStamp++;
     this.heroFlow.begin(z, h.x, h.y); this.heroFlow.step(z, 1e9);
     const lamp = z.marks.get('lamp');
@@ -323,6 +324,7 @@ export class Game {
     this.clock(dt);
     this.relics.tick(dt);
     this.bin();
+    const indexed = this.foes.length;
     this.relics.prayers.tick(this, dt);
     this.relics.alchemy.tick(this, dt);
     this.relics.iron.tick(this, dt);
@@ -352,6 +354,7 @@ export class Game {
     this.company?.tick(this,dt);
     if (this.departures.length) this.departures=this.departures.filter(d=>d.step(this,dt));
     updateFoes(this, dt);
+    if (indexed !== this.foes.length || this.outsideBins()) this.bin();
     this.updateAllies(dt);
     this.updateShots(dt);
     this.updateGround(dt);
@@ -686,6 +689,20 @@ export class Game {
       bins[k].push(f);
     }
   }
+  /** 歩いた分は索敵の余白に収まる。瞬間移動・地中からの飛び出しで体の縁が
+   * 余白を越えた時は、同じ刻みの矢・罠・援護射撃から移動先を探せるようにする。 */
+  private outsideBins(): boolean {
+    const { bins, used } = this;
+    for (let i = 0; i < used.length; i++) {
+      const k = used[i], group = bins[k];
+      const cx = (k % BW + 0.5) * BIN, cy = (((k / BW) | 0) + 0.5) * BIN;
+      for (let j = 0; j < group.length; j++) {
+        const f = group[j], room = BIN / 2 + REACH_PAD - f.r;
+        if (Math.abs(f.x - cx) >= room || Math.abs(f.y - cy) >= room) return true;
+      }
+    }
+    return false;
+  }
   /** 予兆・矢・見張り台が、毎回大群を先頭から探すのを避ける。
    * 番号は増え続けるので、直近の添字だけを覚える。同じ欄に重なった時や途中で倒れた時にも
    * 別の相手に移らないよう、必ず本当の番号と照合する。 */
@@ -700,7 +717,7 @@ export class Game {
     return this.foesNear(x,y,this.spined?r+125:r);
   }
   foesNear(x: number, y: number, r: number): Foe[] {
-    const out: Foe[] = [], { bins } = this, R = r + 36; // 最大の半径と、一更新の間に動いた分のゆとり
+    const out: Foe[] = [], { bins } = this, R = r + REACH_PAD; // 最大の半径と、一更新の間に動いた分のゆとり
     const x0 = Math.max(0, ((x - R) / BIN) | 0), x1 = Math.min(BW - 1, ((x + R) / BIN) | 0), y0 = Math.max(0, ((y - R) / BIN) | 0), y1 = Math.min(BH - 1, ((y + R) / BIN) | 0);
     for (let by = y0; by <= y1; by++) for (let bx = x0; bx <= x1; bx++) { const b = bins[bx + by * BW]; for (let i = 0; i < b.length; i++) { const f = b[i], dx = f.x - x, dy = f.y - y, q = r + f.r; if (dx * dx + dy * dy <= q * q) out.push(f); } }
     return out;

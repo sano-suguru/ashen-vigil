@@ -1,4 +1,6 @@
 import { expect, test } from 'vitest';
+import { FOES } from '../../src/game/foes';
+import { MARSHHOLD as M } from '../../src/world/land/marshhold';
 import { SOLID } from '../../src/world/zone';
 import { armShot } from '../../src/game/ballistics';
 import { GIANTS, joint } from '../../src/game/giants';
@@ -27,6 +29,21 @@ function dart(g: ReturnType<typeof arena>, x: number, y = 0, r = 6) {
     hit: { type: 'pierce', dmg: 10, crit: -1, push: 0, poise: 0 }, life: 0.72, chain: 0,
     home: 0, pierce: 0, ret: false, look: 'arrow' });
 }
+
+test('灯台へ移ったその刻みから矢が当たる。残した予兆や移る前の体には当たらない', () => {
+  const g = arena(), h = g.hero, f = foe(g, 'lampkeeper', 60, 0, { rank: 3 });
+  g.zone.put('marshhold', M.stand, h.x + 360, h.y, 0, { r: 11, breaks: M.standDown });
+  f.state = 'act'; f.immune = 0;
+  f.script = FOES.lampkeeper.moves.find(m => m.id === 'blink')!.run(g, f);
+  f.script.next(); f.wait = 0;
+  const old = dart(g, 52), target = dart(g, 304);
+  run(g, 1);
+  expect(f.x - h.x).toBeGreaterThan(300);
+  expect(g.shots).toContain(old);
+  expect(g.shots).not.toContain(target);
+  expect(g.foesNear(f.x, f.y, 0)).toEqual([f]);
+  expect(g.takeFx().filter(q => q.k === 'hit' && q.id === f.id)).toHaveLength(1);
+});
 
 test('狭めた矢の縁をかすめる墓鼠。刻みの真ん中と両端で同じ幅まで当たり、外には届かない', () => {
   const g = arena(), r = 3.6, f = foe(g, 'rat', 166, 0, dummy);
