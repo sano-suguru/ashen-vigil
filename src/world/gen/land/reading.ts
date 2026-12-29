@@ -38,6 +38,8 @@ export function layOutChests(z: Zone): void {
 
 export function layOutNotes(z: Zone): void {
   for (const s of z.spots) {
+    // 道に立つ人は、家並みや崖が決まった後で柵の外や庇の下を避ける。
+    if (s.kind === 'npc' && s.data && ['tollboy', 'vera', 'waif', 'nils'].includes(s.data)) settle(z, s, 112);
     if (s.kind === 'snuff') {
       // 献げ物の木は天蓋が高く、広場の縁からも火を隠す。灯台と火を一緒に動かす。
       const light = z.lights.find(l => l.x === s.x && l.y === s.y && l.r === 340);

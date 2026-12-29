@@ -2,6 +2,7 @@
 import { BUILDING_SCALE, CAM_BASE, MILL_WHEEL } from '../../../game/constants';
 import { Rng } from '../../../core/rng';
 import { REMNANT as R } from '../../land/remnantset';
+import { FIELDSET as F } from '../../land/fieldset';
 import { FIELDHOLD as H } from '../../land/fieldhold';
 import { seenFrom } from '../arena/view';
 import { down } from './deep';
@@ -223,7 +224,20 @@ export const FIELD: SiteDef = {
 };
 
 /** 狼煙の砦：三つの火が揃うまで開かない門。火を入れるたびに、守備隊が持ち場へ戻る。 */
+function cellAt(b: Build) {
+  const west = b.stage('west');
+  return { x: west.x - 141, y: west.y + 105 };
+}
+
 export const FORT: SiteDef = {
+  dig(b, id) {
+    // 狼煙場を囲む林に牢と前庭の分を開ける。外周の揺れで戸の前が森にならないようにする。
+    if (id === 'west') {
+      const cell = cellAt(b);
+      b.c.room(cell.x + 18, cell.y + 38, 102, 0.14);
+    }
+    return false;
+  },
   id: 'fort', name: '狼煙の砦', land: 'field', level: 5, biome: B_BATTLE, barrier: 'forest',
   exits: [{ at: 'in', to: 'field', label: '街道へ戻る' }, down('keep', 'fortmid', 'warden', '水牢へ下りる')],
   stages: {
@@ -267,8 +281,11 @@ export const FORT: SiteDef = {
     b.keep('ledger', b.spotIn('armory', 0.2, 0.5));
     b.pack('stable', ['horse'], { k0: 0.1 }); b.pack('stable', ['rat*6', 'horse'], { k0: 0.4 }); b.put('storehouse', 0, b.stage('stable').x, b.stage('stable').y - 90, 0); b.chest('stable', 1); b.pots('stable', 5);
     b.graves(b.stage('pit'), 4, 3, 0.3, 0.6); b.pack('pit', ['zombie*4', 'gleaner'], { k0: 0.2 }); b.chest('pit', 2);
-    // 牢に残った脱走兵。
-    const cell = b.off('west', b.dir('west', 'ward') + Math.PI, 120); b.spot('npc', cell, '話す', { id: 'tobias', data: 'tobias', r: 30, unless: 'join:deserter' }); b.put('gibbet', 0, cell.x + 24, cell.y - 14, 0);
+    // 西の狼煙を囲む柵の外。扉の開いた面を前に向け、トビアスは敷居をまたいだところで止まる。
+    const cell = cellAt(b);
+    b.clear.push({ x: cell.x + 14, y: cell.y + 28, r: 88 });
+    b.spot('npc', { x: cell.x + 13, y: cell.y + 34 }, '話す', { id: 'tobias', data: 'tobias', r: 30, unless: 'join:deserter' });
+    b.put('fieldset', F.cell, cell.x, cell.y, -CAM_BASE);
     b.packOn('ward', 'gate', 0.4, ['deadknight*2', 'archer', 'pavise']); b.packOn('ward', 'east', 0.5, ['zombie*4']); b.packOn('stable', 'works', 0.5, ['rat*4', 'skeleton*2']);
     // 内の門と、守備長の間。
     b.shutGate('gate', 'keep', 'barricade', 0.35, 1);

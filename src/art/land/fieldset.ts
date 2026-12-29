@@ -420,8 +420,58 @@ function joiner(): VoxelModel {
   return m;
 }
 
+/** 砦の板牢。左の戸は手前に開き切り、錠は外され、敷居の外まで鎖を引いた跡。 */
+function cell(): VoxelModel {
+  const m = new VoxelModel(36, 35, 29);
+  const oak = grain(DARK, 'y'), end = grain(WOOD, 'x');
+  // 奥の板にだけ日を刻んだ。手前の二枚はむしり取られている。
+  for (let x = 4; x < 32; x += 3) {
+    m.box(x, 3, 1, x + 2, 4, 21 + (x % 4 === 1 ? 1 : 0), x % 2 ? wood : dark);
+    m.box(x, 5, 2, x, 5, 20, dark);
+  }
+  for (const z of [2, 19]) m.box(4, 5, z, 31, 6, z + 2, grey);
+  for (const x of [10, 12, 14, 16, 22, 24]) m.box(x, 6, 10 + x % 3, x, 6, 14, col(PALE));
+  m.beam([9, 6, 10], [17, 6, 14], 0.58, col(PALE));
+  for (const x of [5, 30]) {
+    for (const y of [3, 20]) {
+      m.box(x - 1, y - 1, 0, x + 1, y + 1, 25, wood);
+      for (const z of [0, 3, 20, 23]) m.box(x - 2, y - 1, z, x + 2, y + 1, z, iron);
+    }
+    for (const z of [1, 17, 22]) m.box(x - 1, 2, z, x + 1, 21, z + 1, oak);
+    for (let y = 8; y < 19; y += 3) m.box(x, y, 0, x, y, 23, iron);
+  }
+  for (const x of [24, 27]) m.box(x, 19, 1, x, 20, 22, iron);
+  for (const z of [3, 14]) m.box(22, 19, z, 31, 21, z + 1, grey);
+  m.box(21, 20, 2, 22, 21, 22, iron);
+  m.box(3, 19, 22, 32, 21, 24, end);
+  // 墨の付いた囚人札と、外した南京錠。
+  m.box(28, 22, 15, 31, 22, 19, col(CREAM));
+  m.box(29, 23, 16, 29, 23, 18, dark);
+  m.box(21, 22, 10, 23, 23, 11, iron);
+  m.box(21, 22, 6, 22, 23, 8, col(RUST));
+  m.box(21, 22, 8, 21, 22, 10, iron);
+  // 蝶番から地面を擦った戸の角へ。鉄の棒の隙間から横の杭が見える。
+  for (const z of [2, 9, 19]) m.beam([5, 21, z + 1], [1, 33, z], 1.13, oak);
+  for (let i = 0; i <= 4; i++) {
+    const x = 5 - i, y = 21 + 3 * i;
+    m.box(x, y, i === 4 ? 0 : 2, x, y, 21 - (i >> 2), iron);
+  }
+  for (let x = 4; x <= 30; x += 4) m.box(x, 2, 0, x + 3, 19, 0, oak);
+  for (let i = 0; i < 19; i++) {
+    const x = 8 + i * 3 % 19, y = 7 + i * 7 % 12;
+    m.box(x, y, 1, x + 2, y, 1, strawOn);
+  }
+  for (let y = 10; y < 30; y++) {
+    const x = 21 - Math.round((y - 10) * 0.35);
+    m.put(x, y, y < 19 ? 2 : 0, y % 3 ? 0x544232 : 0x997b59);
+  }
+  m.box(3, 3, 23, 31, 5, 24, grey);
+  for (const x of [3, 25, 28]) m.box(x, 1, 25, x + 2, 22, 26, oak);
+  return m;
+}
+
 const MAKE: Record<number, () => VoxelModel> = {
-  [F.joiner]: joiner,
+  [F.joiner]: joiner, [F.cell]: cell,
   [F.wax]: () => skeps('wax'), [F.thorns]: () => skeps('thorns'), [F.straw]: () => skeps('straw'), [F.burntHives]: burntHives,
   [F.hayrack]: hayrack, [F.haystack]: haystack, [F.scarecrow]: scarecrow, [F.sheaves]: sheaves, [F.threshing]: threshing, [F.skeps]: skeps, [F.shields]: shields, [F.spikes]: spikes, [F.horsebones]: horsebones, [F.trebuchet]: trebuchet,
   [F.wellsweep]: wellsweep, [F.cidermill]: cidermill, [F.plough]: plough, [F.pavises]: pavises, [F.gabions]: gabions, [F.wargrave]: wargrave, [F.manger]: manger, [F.appletree]: appletree, [F.shepwagon]: shepwagon, [F.tent]: tent,

@@ -41,7 +41,7 @@ const SIZE: Readonly<Record<string, Readonly<Record<number, number>>>> = {
     [R.grindstone]: 1.78, [R.crossbar]: 1.97, [R.shroud]: 1.72, [R.shoeing]: 1.76, [R.lift]: 2.06, [R.hatch]: 2.23, [R.trough]: 1.97,
     [R.spigot]: 1.93, [R.pail]: 2.01, [R.roll]: 1.69, [R.calendar]: 1.9, [R.leash]: 1.78, [R.screen]: 1.94, [R.bolt]: 1.85, [R.bare]: 1.78, [R.greatblade]: 1.78,
   },
-  fieldset: { [F.joiner]: 1.73, [F.scarecrow]: 1.6, [F.sheaves]: 1.75, [F.hayrack]: 2.1, [F.threshing]: 2.2, [F.skeps]: 2.1, [F.wax]: 2.1, [F.thorns]: 2.1, [F.straw]: 2.1, [F.burntHives]: 2.1, [F.shields]: 1.9, [F.spikes]: 2.1, [F.horsebones]: 2.1, [F.plough]: 2, [F.pavises]: 1.8, [F.gabions]: 1.9, [F.wargrave]: 1.6, [F.manger]: 1.8, [F.slabtomb]: 2.1, [F.tun]: 2.1, [F.skullcrates]: 1.9, [F.wellsweep]: 2.2, [F.cidermill]: 2.2 },
+  fieldset: { [F.cell]: 1.68, [F.joiner]: 1.73, [F.scarecrow]: 1.6, [F.sheaves]: 1.75, [F.hayrack]: 2.1, [F.threshing]: 2.2, [F.skeps]: 2.1, [F.wax]: 2.1, [F.thorns]: 2.1, [F.straw]: 2.1, [F.burntHives]: 2.1, [F.shields]: 1.9, [F.spikes]: 2.1, [F.horsebones]: 2.1, [F.plough]: 2, [F.pavises]: 1.8, [F.gabions]: 1.9, [F.wargrave]: 1.6, [F.manger]: 1.8, [F.slabtomb]: 2.1, [F.tun]: 2.1, [F.skullcrates]: 1.9, [F.wellsweep]: 2.2, [F.cidermill]: 2.2 },
   marshset: {
     [M.creel]: 1.66, [M.beached]: 1.66, [M.drained]: 1.66, [M.cutSnare]: 2, [M.sprung]: 2, [M.wire]: 2,
     [M.waxChain]: 1.84, [M.melted]: 1.84,

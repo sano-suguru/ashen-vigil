@@ -73,7 +73,7 @@ export function buildHome(seed: number): Zone {
   b.spot('npc', { x: C + 236, y: C + 70 }, '話す', { id: 'ferry', data: 'ferry', r: 28, when: 'join:ferry' });
   b.spot('npc', { x: C - 262, y: C + 34 }, '話す', { id: 'miner', data: 'miner', r: 28, when: 'join:miner' });
   b.spot('npc', { x: C + 118, y: C + 170 }, '話す', { id: 'deserter', data: 'deserter', r: 28, when: 'join:deserter' });
-  b.spot('npc', { x: C + 20, y: C + 236 }, '話す', { id: 'child', data: 'child', r: 28, when: 'join:child' });
+  b.spot('npc', { x: C - 43, y: C + 197 }, '話す', { id: 'child', data: 'child', r: 28, when: 'join:child' });
   const need = ['', 'land:marsh', 'land:high'], to = GATE_ROADS, label = ['農地と古戦場へ', '沼と森へ', '高地と灰の荒野へ'];
   ends.forEach((e, k) => { z.portals.push({ id: to[k], x: e.x + Math.cos(ROADS[k].ang) * 40, y: e.y + Math.sin(ROADS[k].ang) * 40, r: 92, to: to[k], at: 'home', label: label[k], look: 'road', ...(need[k] ? { need: need[k] } : {}) }); });
 

@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
 import { SURVIVORS, gesture } from '../../src/art/stack/survivors';
+import { FIELDSET } from '../../src/world/land/fieldset';
+import { Flow } from '../../src/game/flow';
 import { buildZone } from '../../src/game/places';
 import { PEOPLE } from '../../src/game/story';
 
@@ -49,4 +51,33 @@ test('名前と色を抜いても姿が重複せず、動きの全コマで道�
     expect(shapes.size, id).toBeGreaterThanOrEqual(5);
   }
   expect([...clipped]).toEqual([]);
+});
+
+test('柵、崖、家が重なっていたシードでも立ち位置と話し掛ける所が通じる', () => {
+  for (const [id, seed] of [
+    ['home', 42], ['field', 42], ['field', 11], ['fort', 1], ['fort', 42], ['fort', 29],
+    ['marsh', 42], ['high', 321], ['high', 21], ['city', 9377],
+  ] as const) {
+    const z = buildZone(id, seed);
+    const from = z.mark('in'), flow = new Flow(false, 100000);
+    flow.begin(z, from.x, from.y);
+    flow.step(z, 1e9);
+    for (const q of z.spots.filter(s => s.kind === 'npc')) {
+      const message = `${id} ${seed} ${q.data}`;
+      expect(z.fits(q.x, q.y, 6), message).toBe(true);
+      let ok = false;
+      for (let i = 0; i < 16; i++) {
+        const x = q.x + Math.cos(i * Math.PI / 8) * 24, y = q.y + Math.sin(i * Math.PI / 8) * 24;
+        if (!z.fits(x, y, 7) || !z.sees(x, y, q.x, q.y) || flow.dist(x, y) >= 65535) continue;
+        if (z.spots.some(s => s !== q && Math.hypot(s.x - x, s.y - y) < 24)) continue;
+        ok = true;
+      }
+      expect(ok, message).toBe(true);
+      if (q.data === 'tobias') {
+        const cell = z.props.find(p => p.kind === 'fieldset' && p.variant === FIELDSET.cell && !p.hidden)!;
+        expect(Math.hypot(q.x - cell.x, q.y - cell.y)).toBeLessThan(40);
+        expect(z.fits(q.x + 12, q.y + 28, 7)).toBe(true);
+      }
+    }
+  }
 });
