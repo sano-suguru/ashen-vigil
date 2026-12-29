@@ -899,6 +899,19 @@ test('防衛の記録は大群の名前によらず、灯を傷つけた相手�
   expect(counsel('headsman')).toContain('弱点');
 });
 
+test('死霊に削られた夜。いま使える祈りだけを勧め、聖灯の置き方も残す', () => {
+  const g = yard(false);
+  g.level = 1;
+  expect(counsel('wraith', g)).toContain('裁きの光');
+  expect(counsel('wraith', g)).not.toContain('巡りの祈り');
+  g.level = 4;
+  expect(counsel('wraith', g)).toContain('巡りの祈り');
+  expect(counsel('wraith', g)).not.toContain('守り人の影');
+  g.level = 17;
+  for (const tip of ['聖灯を離して', '守り人の影', '巡りの祈り']) expect(counsel('wraith', g)).toContain(tip);
+  expect(counsel('skeleton', g)).toContain('杭の床');
+});
+
 test('記録から建築へ入ると最初に選ぶ仕掛けが、辿る相手の通り方に合う', () => {
   const visit = (kind: string) => firstDefense({ kind, damage: 2, path: [], bout: 0 });
   expect(visit('wraith')).toBe('holylamp');

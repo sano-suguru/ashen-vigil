@@ -1121,7 +1121,7 @@ export class Ui {
         btn([el('span', 'nm', '灯を高く上げる', el('span', 'small', done ? '今夜の大群は、もう去った' : due ? 'すぐに大群を迎える' : g.plan ? '次の大群を、今夜に呼ぶ' : 'まだ、大群の来る気配はない'))], () => { this.closePanel(); this.host.save(); g.callHorde(); }, '', done || !g.plan));
       const r = g.lastDefense;
       if (r) body.append(btn([el('span', 'nm', '前回の防衛', el('span', 'small', `${r.day}日目　${hordeKind(r.kind).name}`)),
-        el('span', r.won ? 'up' : 'down', r.won ? '勝利' : '敗北')], () => this.show('small report', '防衛の記録', b => wardbook(b, r,
+        el('span', r.won ? 'up' : 'down', r.won ? '勝利' : '敗北')], () => this.show('small report', '防衛の記録', b => wardbook(b, r, g,
           !g.horde && g.zone.id === 'home' && g.hero.dead <= 0 ? n => this.followTrail(n) : undefined), { back: 'rest' })));
       const c = repairCost(g); if (Object.keys(c).length) body.append(btn([el('span', 'nm', afford(g.store, c) ? '置いた物をすべて直す' : '資材の足りる分だけ直す'), costRow(c, g.store)], () => { repairAll(g); this.again(); }));
     });

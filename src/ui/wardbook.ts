@@ -1,4 +1,5 @@
 import type { Game } from '../game/game';
+import { knows } from '../game/learn';
 import { sight } from '../game/shot-path';
 import type { BuildKind } from '../game/types';
 import type { DefenseRecord } from '../game/hordes';
@@ -108,7 +109,12 @@ export function fieldwork(r: DefenseRecord): string[] {
 }
 
 // どの大群に混ざっていても、実際に傷を負わせた相手への備えを返す。
-export function counsel(kind: string): string {
+export function counsel(kind: string, g?: Game): string {
+  if (kind === 'wraith' && g && knows(g, 'nova')) {
+    return knows(g, 'warden')
+      ? '壁は抜ける。道に沿って聖灯を離して置け。「守り人の影」を呼び、灯に群れたら「巡りの祈り」で払え。'
+      : '壁は抜ける。道に沿って聖灯を離して置き、灯に群れたら「巡りの祈り」で払え。';
+  }
   return advice[kind] ?? weakness({ kind, traits: [] });
 }
 
@@ -125,7 +131,7 @@ export function firstDefense(q: import('../game/approach').Incursion): BuildKind
   }
 }
 
-export function wardbook(body: HTMLElement, r: DefenseRecord, follow?: (n: number) => void): void {
+export function wardbook(body: HTMLElement, r: DefenseRecord, g: Game, follow?: (n: number) => void): void {
   const raid = hordeKind(r.kind);
   body.append(el('div', 'balance', `${r.day}日目　${raid.name}`,
     r.won ? el('span', 'up', `灯の残り　${Math.ceil(r.hp - 1e-8)} / ${Math.round(r.max)}`) : el('span', 'down', '灯が消えた')));
@@ -133,7 +139,7 @@ export function wardbook(body: HTMLElement, r: DefenseRecord, follow?: (n: numbe
     : el('div', 'small', '灯を6割より多く残すと、逸品をもう一点得られる。'));
   const harm = Object.entries(r.damage).sort((a, b) => b[1] - a[1]);
   if (harm.length) {
-    const lead = harm[0][0], tip = counsel(lead);
+    const lead = harm[0][0], tip = counsel(lead, g);
     if (tip) body.append(el('div', 'counsel', el('b', '', FOES[lead].name), '　' + tip));
     const n = r.traces.findIndex(q => q.kind === lead);
     if (n !== -1 && follow) {
