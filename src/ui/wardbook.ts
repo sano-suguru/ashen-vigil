@@ -6,17 +6,40 @@ import { earnsExtra } from '../game/rewards';
 import { hordeKind, SCATTERED } from '../game/hordes';
 import { BUILDS, BUILD_KINDS } from '../game/builds';
 import { FOES } from '../game/foes';
-import { el, width } from './dom';
+import { weakness } from './describe';
+import { btn, el, width } from './dom';
 
 const advice: Record<string, string> = {
+  zombie: '列を細くして油火を置け。先頭を杭で止めれば、後ろの連中も火の中へ来る。',
+  skeleton: '寄せの合間に足跡の上へ杭の床を移せ。骨には突きより鈍器が効く。',
+  banner: '角笛で兵の足が速くなる。列が散る前に横へ回り、旗持ちを狙え。',
+  deadknight: '盾を上げたら横に回れ。重い一撃で崩せば、盾を下ろす。',
+  hanged: '縄を横にかわせ。引きずられて灯から離される前に懐へ入れ。',
+  horse: '馬が足を揃えたら、走る先を空けろ。駆け抜けた脇腹を叩け。',
+  cart: '杭だけでは車輪を止められない。壁を破る前に、横から火を掛けろ。',
+  rammer: '丸太を振りかぶる間に崩せ。壁の向こうへ出られるように門を一つ残せ。',
+  beetle: '殻には刃が滑る。転がる先に杭を敷き、向きを変える所を鈍器で叩け。',
+  armor: '鎧は二度払う。壁を挟んで待ち、二度目の音を聞いてから踏み込め。',
+  gleaner: '落穂拾いの袋を見ろ。鼠が散る前に鎌の脇を抜けて仕留めろ。',
+  pavise: '大盾の正面から射るな。門で弩の矢を受け、回り込んで横から崩せ。',
+  stilt: '嘴の先で待つな。脚を畳んだら腹の下に入って打て。',
+  boglight: '迷い火は壁をすり抜ける。聖灯の明かりに引き込み、通った跡は踏むな。',
+  kite: '影を追え。飛んでいる間は見張り台で狙い、次の石を拾う所を斬れ。',
+  coal: '火が道を塞ぐ前に、籠を持ち上げた脇へ回り込め。',
+  hand: '歌が終わる前に骸を使い切れ。這い出した手は退路を塞ぐ。足元でまとめて砕け。',
+  penitent: '膝をつくとそばの兵を庇う。石壁で引き離すか、先に僧を崩せ。',
+  harrow: '刈る刃の内側へ入れ。膝の縄が緩むのを見て、接ぎ目を叩け。',
+  keel: '船底の両脇から綱が来る。間を抜けたら、中央の顎が閉じる前に横へ。',
+  kiln: '二つの拳の間に立て。落ちた所には、遅れて火がつく。',
+  shrinebearer: '振り切った香炉は戻ってくる。鎖の根元から背へ抜けろ。',
   organ: '三つの音は隣り合う列を走る。灯へ向かう列を石壁で切り、脇から楽器を焼け。',
   werewolf: '人狼は跳びかかる先でまとめて斬る。灯のすぐそばで構えず、罠へ誘え。',
-  leech: '蛭を乗せた波は柵で止まる。裏に火を残し、回り込んだところで焼け。',
+  leech: '川の水は柵で止まる。裏に火を残し、回り込んだところで焼け。',
   rat: '鼠が食う前に骸を使え。群れは杭で足を止めてまとめて斬れる。',
   climber: '鎖を張った坑夫を叩くか、鎖を横切るように回避して切れ。',
   archer: '建築中に襲撃を辿り、赤い矢の筋を門で塞げ。内側から弩で射返せる。',
-  crow: '鴉は地上の罠を踏まない。見張り台のそばに引き寄せて斬れ。',
-  wraith: '石壁も霊は通す。聖灯のすぐそばで迎え撃て。',
+  crow: '飛んでいる間は地上の罠を踏まない。見張り台のそばに引き寄せて斬れ。',
+  wraith: '石壁はすり抜ける。通り道に沿って聖灯を離して置き、「裁きの光」で迎え撃て。',
   dog: '犬は壁の内へ跳ぶ。着地する場所に杭の床を。',
   bloated: '腹が膨れてきたら、灯から押し離せ。倒れても近寄るな。',
   worm: '地面が動いたら足を止めるな。灯から離れて誘い出せ。',
@@ -84,7 +107,25 @@ export function fieldwork(r: DefenseRecord): string[] {
   return rows;
 }
 
-export function wardbook(body: HTMLElement, r: DefenseRecord): void {
+// どの大群に混ざっていても、実際に傷を負わせた相手への備えを返す。
+export function counsel(kind: string): string {
+  return advice[kind] ?? weakness({ kind, traits: [] });
+}
+
+// 記録から入った時の一枚目。建築中に敵を替えるだけなら、向きも移設中の物も選び直さない。
+export function firstDefense(q: import('../game/approach').Incursion): BuildKind {
+  if (q.arrow || q.kind === 'pavise' || q.kind === 'archer') return 'gate';
+  if (FOES[q.kind].sound === 'ghost') return 'holylamp';
+  switch (q.kind) {
+    case 'crow': case 'kite': return 'tower';
+    case 'organ': case 'cart': case 'rammer': return 'wall';
+    case 'leech': return 'palisade';
+    case 'zombie': return 'firepot';
+    default: return 'spikes';
+  }
+}
+
+export function wardbook(body: HTMLElement, r: DefenseRecord, follow?: (n: number) => void): void {
   const raid = hordeKind(r.kind);
   body.append(el('div', 'balance', `${r.day}日目　${raid.name}`,
     r.won ? el('span', 'up', `灯の残り　${Math.ceil(r.hp - 1e-8)} / ${Math.round(r.max)}`) : el('span', 'down', '灯が消えた')));
@@ -92,10 +133,17 @@ export function wardbook(body: HTMLElement, r: DefenseRecord): void {
     : el('div', 'small', '灯を6割より多く残すと、逸品をもう一点得られる。'));
   const harm = Object.entries(r.damage).sort((a, b) => b[1] - a[1]);
   if (harm.length) {
+    const lead = harm[0][0], tip = counsel(lead);
+    if (tip) body.append(el('div', 'counsel', el('b', '', FOES[lead].name), '　' + tip));
+    const n = r.traces.findIndex(q => q.kind === lead);
+    if (n !== -1 && follow) {
+      const q = r.traces[n];
+      body.append(btn([el('span', 'nm', '建築で足取りを辿る'), el('span', 'small', `${q.bout + 1}度目の寄せ　${FOES[lead].name} 1体`)], () => follow(n), 'trace'));
+    } else if (r.traces.length) body.append(el('div', 'small', '建築中に「前回の襲撃を辿る」で、灯を襲った敵の足取りを見られる。'));
     body.append(el('h3', '', '灯が受けた傷', el('span', 'small', '　回復分を引く前の合計')));
     for (const [id, d] of harm) {
       const bar = el('i', ''); width(bar, d / harm[0][1]);
-      body.append(el('div', 'foe-loss', FOES[id].name, el('div', 'gash', bar), el('span', '', String(Math.round(d)))));
+      body.append(el('div', 'foe-loss', FOES[id].name, el('div', 'gash', bar), el('span', '', String(Math.max(1, Math.round(d))))));
     }
   } else body.append(el('h3', '', '敵の攻撃で灯は傷つかなかった。'));
   if (r.vigil) body.append(el('div', 'small down', `死者を焼くために灯を ${Math.ceil(r.vigil - 1e-8)} 消費。鐘の後、${SCATTERED}体まで減らせば灯は減らない。`));
@@ -115,6 +163,4 @@ export function wardbook(body: HTMLElement, r: DefenseRecord): void {
       el('div', 'small', '建築中に仕掛けを指すと、その位置の記録が読める。'));
     if (r.dry) body.append(el('div', 'small down', `守り火なし　${Math.max(0.1, r.dry).toFixed(1)}秒。通常攻撃か技で守り火が戻る。`));
   }
-  if (r.traces.length) body.append(el('div', 'small', '建築中に「前回の襲撃を辿る」で、灯を襲った敵の足取りを見られる。'));
-  if (harm.length) body.append(el('div', 'counsel', advice[harm[0][0]] ?? raid.hint));
 }

@@ -68,7 +68,11 @@ const ui = new Ui({
   get saveFailed() { return saveFailed; },
   get temporary() { return slot < 0; },
   quit: leave,
-  showTrace: (q, floor) => focusApproach(renderer.cam, q, innerWidth, innerHeight, floor),
+  showTrace: (q, floor) => {
+    // 記録から直接建築に入る時も、直前の攻撃で施設を置いたり壊したりしない。
+    input.clear();
+    focusApproach(renderer.cam, q, innerWidth, innerHeight, floor);
+  },
   sound: (n) => audio.play(n === 'open' ? 'ui_open' : n === 'close' ? 'ui_close' : 'ui_select', { volume: n === 'deny' ? 0.25 : 0.5 }),
   ending: (choice) => { if (game) { const g = game; play(choice, () => credits(g, choice)); } },
 });

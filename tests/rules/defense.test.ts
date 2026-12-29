@@ -9,7 +9,7 @@ import { fixturePose, otherLamps } from '../../src/render/fixtures';
 import { LAMP_RADIUS } from '../../src/game/builds';
 import { buildModel } from '../../src/art/models';
 import { bankPath, boltLane } from '../../src/game/shot-path';
-import { buildingTip, fieldwork } from '../../src/ui/wardbook';
+import { buildingTip, counsel, fieldwork, firstDefense } from '../../src/ui/wardbook';
 import { turnShot } from '../../src/game/shot-hit';
 import { crossWall, fireWeapon, rebound } from '../../src/game/ballistics';
 import type { Game } from '../../src/game/game';
@@ -890,4 +890,20 @@ test('足元の墓石が縄を遮る位置は、届く側へ回るまで門を�
   f.think = 0;
   run(g, 1);
   expect(f.tgt === b).toBe(true);
+});
+
+test('防衛の記録は大群の名前によらず、灯を傷つけた相手への備えを伝える', () => {
+  expect(counsel('skeleton')).toContain('杭の床');
+  expect(counsel('wraith')).toContain('裁きの光');
+  expect(counsel('shrinebearer')).toContain('香炉');
+  expect(counsel('headsman')).toContain('弱点');
+});
+
+test('記録から建築へ入ると最初に選ぶ仕掛けが、辿る相手の通り方に合う', () => {
+  const visit = (kind: string) => firstDefense({ kind, damage: 2, path: [], bout: 0 });
+  expect(visit('wraith')).toBe('holylamp');
+  expect(visit('skeleton')).toBe('spikes');
+  expect(visit('crow')).toBe('tower');
+  expect(visit('archer')).toBe('gate');
+  expect(visit('leech')).toBe('palisade');
 });

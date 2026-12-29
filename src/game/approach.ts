@@ -70,20 +70,24 @@ export class Approaches {
     this.tracks.delete(f.id);
   }
 
-  // 最初の一打までの道と、同じ一体が与えた被害の計。似た道を歩いた同じ敵ばかりを残さない。
+  // 被害の表は種類ごとの合計。手数の多い群れを、一発の重い敵だけで押し出さない。
+  // 残りの枠で、同じ種類でも別の方角から来た一体を辿れるようにする。
   traces(bout?: number): Incursion[] {
-    const picked: Incursion[] = [];
+    const losses = new Map<string, number>(), leaders = new Map<string, Incursion>();
+    const reserves: Incursion[] = [];
     const used = new Set<string>();
     for (const q of [...this.bites.values()].sort((a, b) => b.damage - a.damage)) {
       if (bout !== undefined && q.bout !== bout) continue;
+      losses.set(q.kind, (losses.get(q.kind) ?? 0) + q.damage);
+      if (!leaders.has(q.kind)) leaders.set(q.kind, q);
       const at = q.path[Math.max(0, q.path.length - 14)];
       const sector = Math.round(Math.atan2(at.y - this.y, at.x - this.x) * 4 / Math.PI);
       const key = q.kind + '/' + (sector + 8) % 8;
       if (used.has(key)) continue;
       used.add(key);
-      picked.push(q);
-      if (picked.length === 4) break;
+      if (leaders.get(q.kind) !== q) reserves.push(q);
     }
-    return picked;
+    const main = [...leaders.values()].sort((a, b) => losses.get(b.kind)! - losses.get(a.kind)!);
+    return [...main, ...reserves].slice(0, 4);
   }
 }

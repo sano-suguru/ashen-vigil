@@ -29,7 +29,7 @@ import { BUILDS, BUILD_KINDS, MAX_BUILD_LEVEL, upgradeCost, SALVAGE, fitted, loc
 import { canSave } from '../game/save';
 import { afford, repairAll, repairCost, upgrade } from '../game/base';
 import { announced, comingCompany, flareCost, FLARE, LAST_CALL, SCATTERED, hordeKind, nextRoads, roadsTo, pressed } from '../game/hordes';
-import { buildingTip, postEffect, wardbook } from './wardbook';
+import { buildingTip, firstDefense, postEffect, wardbook } from './wardbook';
 import { FIRE_MAX, armed, COST, station } from '../game/kindling';
 import { hourName, DAY_LEN, RECALL_TIME } from '../game/clock';
 import { HARDNESS, xpNeed } from '../game/scale';
@@ -1120,7 +1120,8 @@ export class Ui {
         btn([el('span', 'nm', '灯を高く上げる', el('span', 'small', done ? '今夜の大群は、もう去った' : due ? 'すぐに大群を迎える' : g.plan ? '次の大群を、今夜に呼ぶ' : 'まだ、大群の来る気配はない'))], () => { this.closePanel(); this.host.save(); g.callHorde(); }, '', done || !g.plan));
       const r = g.lastDefense;
       if (r) body.append(btn([el('span', 'nm', '前回の防衛', el('span', 'small', `${r.day}日目　${hordeKind(r.kind).name}`)),
-        el('span', r.won ? 'up' : 'down', r.won ? '勝利' : '敗北')], () => this.show('small report', '防衛の記録', b => wardbook(b, r), { back: 'rest' })));
+        el('span', r.won ? 'up' : 'down', r.won ? '勝利' : '敗北')], () => this.show('small report', '防衛の記録', b => wardbook(b, r,
+          !g.horde && g.zone.id === 'home' && g.hero.dead <= 0 ? n => this.followTrail(n) : undefined), { back: 'rest' })));
       const c = repairCost(g); if (Object.keys(c).length) body.append(btn([el('span', 'nm', afford(g.store, c) ? '置いた物をすべて直す' : '資材の足りる分だけ直す'), costRow(c, g.store)], () => { repairAll(g); this.again(); }));
     });
   }
@@ -1168,6 +1169,20 @@ export class Ui {
   }
 
   // ───── 建てる
+
+  private followTrail(n: number): void {
+    const q = this.trails?.[n];
+    if (!q) return;
+    if (!this.building) {
+      this.closePanel();
+      this.speech = null;
+      this.building = { kind: firstDefense(q), rot: 0 };
+    }
+    this.building.trail = n;
+    this.buildBar();
+    const panel = this.build.querySelector('.trails') ?? this.build;
+    this.host.showTrace(q, panel.getBoundingClientRect().top);
+  }
 
   private buildBar(): void {
     const g = this.g!, b = this.building;
@@ -1218,12 +1233,6 @@ export class Ui {
     if (paths?.length) {
       const tab = el('div', 'trails small'), q = this.trace;
       const time = g.horde ? '直前' : '前回';
-      const trace = (n: number) => {
-        b.trail = n;
-        this.buildBar();
-        const panel = this.build.querySelector('.trails') ?? this.build;
-        this.host.showTrace(paths[n], panel.getBoundingClientRect().top);
-      };
       if (q && b.trail !== undefined) {
         const n = b.trail;
         const end = q.arrow ? '赤線は矢　盾印で止まる' : !q.shot ? '初撃までの足取り' : q.kind === 'kite' ? '石を放った所' :
@@ -1231,9 +1240,9 @@ export class Ui {
         tab.append(el('b', 'gold', `${time}　${n + 1}/${paths.length}　${FOES[q.kind].name}`),
           el('span', '', `${q.bout + 1}度目の寄せ　灯の被害 ${Math.max(1, Math.round(q.damage))}`),
           el('span', 'down', end));
-        if (paths.length > 1) tab.append(btn('次の敵', () => trace((n + 1) % paths.length)));
+        if (paths.length > 1) tab.append(btn('次の敵', () => this.followTrail((n + 1) % paths.length)));
         tab.append(btn('隠す', () => { delete b.trail; }));
-      } else tab.append(btn(`${time}の襲撃を辿る`, () => trace(0)));
+      } else tab.append(btn(`${time}の襲撃を辿る`, () => this.followTrail(0)));
       this.build.append(tab);
     }
   }

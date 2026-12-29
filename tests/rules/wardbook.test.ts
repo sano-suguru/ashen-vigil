@@ -187,6 +187,25 @@ test.each([['kite', 'scree'], ['bloated', 'spew']])('%s が放った後、灯に
   expect(q.shot).toBe(true);
 });
 
+test('個々の傷は浅くても、一晩でいちばん灯を削った群れの道から辿れる', () => {
+  const g = new Game({ seed: 501 }); g.enter('home'); g.plan = plan; g.beginHorde();
+  const h = g.horde!;
+  for (const [i, kind] of ['dog', 'dog', 'crow', 'archer', 'rat', 'skeleton', 'skeleton', 'skeleton'].entries()) {
+    const f = foe(g, kind, 206);
+    f.horde = true; f.state = 'chase'; f.x = h.x + (i === 1 ? -128 : 128); f.y = h.y;
+    h.bout = i < 3 ? 0 : 1;
+    h.approaches.watch([f]);
+    g.hurtLamp([16, 15, 26, 21, 20, 12, 11, 13][i], f);
+  }
+  expect(h.approaches.traces(0).map(q => q.damage)).toEqual([16, 26, 15]);
+  expect(h.approaches.traces(1).map(q => q.kind)).toEqual(['skeleton', 'archer', 'rat']);
+  g.endHorde(false);
+  const r = loadGame(saveGame(g))!.lastDefense!;
+  expect(r.damage.skeleton).toBe(36);
+  expect(r.traces.map(q => q.kind)).toEqual(['skeleton', 'dog', 'crow', 'archer']);
+  expect(r.traces[0]).toMatchObject({ bout: 1, damage: 13 });
+});
+
 test('静まった寄せだけを辿る。夜明けには同じ方角の同種を代表一体に絞り、上位四体までの道を残す', () => {
   const g = new Game({ seed: 505 }); g.enter('home'); g.plan = plan; g.beginHorde();
   const h = g.horde!;
