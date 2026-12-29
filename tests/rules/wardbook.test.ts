@@ -348,6 +348,7 @@ test('灯は最後の三体を焼き、取り残された一体を探させな�
   expect(q.bout).toBe(1);
   expect(q.last).toBe(0);
   expect(q.flareAt).toBeUndefined();
+  expect(q.tollAt).toBeUndefined();
 });
 
 test('最後の波から75秒で一度知らせる。壁の外の大勢を一人も減らさず待てば灯が尽きる', () => {
@@ -370,7 +371,10 @@ test('最後の波から75秒で一度知らせる。壁の外の大勢を一人
 });
 
 test('残りが減ると支払う分も減り、三体にすれば以後の負担はない。空の守り火にも独立', () => {
-  const { g, q } = remnants(18, 99.99);
+  const { g, q } = remnants(18, 75);
+  run(g, 1);
+  expect(q.tollAt).toBe(100);
+  q.last = 99.99;
   q.fire = 0;
   run(g, 1);
   const first = q.record.vigil!;
@@ -401,4 +405,28 @@ test('鐘が鳴ってから残兵を減らせば無傷で済む。持続中の�
   expect(first.burn).toBeCloseTo(first.max * 0.15);
   expect(q.hp).toBe(q.max);
   expect(q.record.vigil).toBeUndefined();
+});
+
+test.each([99.9, 101])('最後の波から %s 秒、死者が三体から増えるときも鐘から五秒は灯を使わない', last => {
+  const { g, q } = remnants(3, last);
+  run(g, 1);
+  expect(q.tollAt).toBeUndefined();
+  const fourth = g.rise('hand', g.hero.x + 145, g.hero.y, 10, g.foes[0], true);
+  fourth.speed = 0;
+  run(g, 1);
+  const due = q.tollAt!;
+  expect(due).toBeCloseTo(q.last + 5);
+  expect(g.takeFx().filter(e => e.k === 'lastcall')).toHaveLength(1);
+  fourth.horde = false;
+  run(g, 8);
+  fourth.horde = true;
+  run(g, 291);
+  expect(q.last).toBeLessThan(due);
+  expect(q.tollAt).toBe(due);
+  expect(g.takeFx().some(e => e.k === 'lastcall')).toBe(false);
+  expect(q.hp).toBe(q.max);
+  expect(q.record.vigil).toBeUndefined();
+  run(g, 2);
+  expect(q.hp).toBeLessThan(q.max);
+  expect(g.takeFx().filter(e => e.k === 'lastfire')).toHaveLength(1);
 });

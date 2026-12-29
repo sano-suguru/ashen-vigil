@@ -99,7 +99,8 @@ export interface Horde {
   led: boolean;
   /** 最後の波が出てからの秒。 */
   last: number;
-  bell?: boolean;
+  /** 鐘を聞いてから、初めて灯を使う時刻。 */
+  tollAt?: number;
   flareAt?: number;
   total: number;
 }
@@ -189,16 +190,19 @@ export const LULL = 32;
 // 壁の外に群れを丸ごと残すと灯の方が先に消える。退けるほど次の一度の負担が減る。
 export const SCATTERED = 3, LAST_CALL = 75, FLARE = 100;
 const INTERVAL = 1.5;
+export const flareStart = (h: Horde): number => h.tollAt ?? Math.max(FLARE, h.last + 5);
 export const flareCost = (n: number): number => Math.min(0.12, Math.max(0, n - SCATTERED) * 0.0065);
 
 function burnRemnants(g: Game, h: Horde, alive: number) {
   if (!alive || h.last < LAST_CALL) return;
-  if (!h.bell && alive > SCATTERED) {
-    h.bell = true;
+  if (h.tollAt === undefined && alive > SCATTERED) {
+    // 歌で起きた手などが、焼き払う寸前に四体目になることもある。
+    // 鐘と同時に灯を使わない。増減を繰り返しても、猶予を延ばすのは一度だけ。
+    h.tollAt = flareStart(h);
     g.note(`死者が多い。${SCATTERED}体まで減らせば、灯を削らずに焼き払える。`, 'warn');
     g.fx({ k: 'lastcall', x: h.x, y: h.y });
   }
-  if (h.last < FLARE) return;
+  if (h.last < (h.tollAt ?? FLARE)) return;
   if (h.last >= (h.flareAt ?? FLARE)) {
     h.flareAt = h.last + INTERVAL;
     const cost = Math.min(h.hp, flareCost(alive) * h.max);
@@ -224,7 +228,7 @@ export function updateHorde(g: Game, dt: number): void {
     if ((h.lull -= dt) > 0) return;
     postsAtDusk(g, h.record);
     h.roads = nextRoads(h);
-    h.lull = 0; h.bout++; h.left = h.bouts[h.bout]; h.total = h.left.length; h.wave = 0; h.spawnT = 0.5; h.last = 0; h.bell = false; h.flareAt = undefined;
+    h.lull = 0; h.bout++; h.left = h.bouts[h.bout]; h.total = h.left.length; h.wave = 0; h.spawnT = 0.5; h.last = 0; h.tollAt = h.flareAt = undefined;
     g.fx({ k: 'hordestart', x: 0, y: 0, text: h.kind, n: h.bout + 1 });
   }
   if (h.fire < 1) h.record.dry += dt;

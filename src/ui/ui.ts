@@ -28,7 +28,7 @@ import { bind, commission, forge, forgeCost, orders, STALLS, unbind } from '../g
 import { BUILDS, BUILD_KINDS, MAX_BUILD_LEVEL, upgradeCost, SALVAGE, fitted, localPart } from '../game/builds';
 import { canSave } from '../game/save';
 import { afford, repairAll, repairCost, upgrade } from '../game/base';
-import { announced, comingCompany, flareCost, FLARE, LAST_CALL, SCATTERED, hordeKind, nextRoads, roadsTo, pressed } from '../game/hordes';
+import { announced, comingCompany, flareCost, flareStart, LAST_CALL, SCATTERED, hordeKind, nextRoads, roadsTo, pressed } from '../game/hordes';
 import { buildingTip, firstDefense, postEffect, wardbook } from './wardbook';
 import { FIRE_MAX, armed, COST, station } from '../game/kindling';
 import { hourName, DAY_LEN, RECALL_TIME } from '../game/clock';
@@ -300,8 +300,9 @@ export class Ui {
         width(this.cost, fuel);
         this.cost.style.left = `${((hd.hp / hd.max - fuel) * 100).toFixed(1)}%`;
       }
-      const warning = burning ? (hd.last < FLARE
-        ? `あと${Math.ceil(FLARE - hd.last)}秒で灯を消費　${alive}体 → ${SCATTERED}体まで減らせ`
+      const due = flareStart(hd);
+      const warning = burning ? (hd.last < due
+        ? `あと${Math.ceil(due - hd.last)}秒で灯を消費　${alive}体 → ${SCATTERED}体まで減らせ`
         : `灯を削って焼いている　残り${alive}体`) : '';
       text(this.bigNote, hd.lull > 0 ? `次は${roadsTo(nextRoads(hd))}から　あと ${Math.ceil(hd.lull)} 秒${this.building ? '' : `　${keyName(k.build)} で備える`}`
         : warning || `${hd.bout + 1} / ${hd.bouts.length} の寄せ　／　${last || `残る死者 ${left}`}`);
