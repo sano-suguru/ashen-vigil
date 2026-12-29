@@ -520,6 +520,8 @@ export interface Drop {
 /** 描画と音への合図（遊びの結果には効かない）。 */
 export interface Fx {
   k: string;
+  /** レベル・防衛で能力を得た時の累計。上限で増えない時は 0。 */
+  talent?: number;
   x: number;
   y: number;
   z?: number;

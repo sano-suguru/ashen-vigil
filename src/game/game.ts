@@ -1,5 +1,6 @@
 import { keepPoint, type GuardPoint } from './spear';
 import type { Fall } from './return-trip';
+import { grantPoint } from './talents';
 import { Survey } from './survey';
 import { debrisOf } from './breakage';
 import { passing, returned, type Sighting } from './roam';
@@ -1178,9 +1179,10 @@ export class Game {
     const gap = this.level - this.zoneLevel();
     this.xp += n * (gap > 1 ? Math.max(0.1, 1 - (gap - 1) * 0.22) : gap < -2 ? 1.15 : 1);
     while (this.level < LEVEL_CAP && this.xp >= xpNeed(this.level)) {
-      this.xp -= xpNeed(this.level); this.level++; this.points++;
+      this.xp -= xpNeed(this.level); this.level++;
+      const talent = grantPoint(this);
       computeStats(this); this.hero.hp = this.stats.hp; this.hero.spirit = this.stats.spirit; rescale(this);
-      this.fx({ k: 'levelup', x: this.hero.x, y: this.hero.y, n: this.level });
+      this.fx({ k: 'levelup', x: this.hero.x, y: this.hero.y, n: this.level, talent });
     }
   }
   private scatter(x: number, y: number): { x: number; y: number } { const a = this.rng.range(0, 6.283), d = this.rng.range(8, 26); return this.zone.near(x + Math.cos(a) * d, y + Math.sin(a) * d, 4, 60); }

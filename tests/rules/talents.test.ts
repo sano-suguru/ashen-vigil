@@ -1,6 +1,10 @@
 import { expect, test } from 'vitest';
 import { arena, learn, run, wear } from '../helpers/game';
-import { TALENT_LIST, LINES, TIER_NEED, canDrop, canTake, dependsOnPoint, missingPoints } from '../../src/game/talents';
+import { Game } from '../../src/game/game';
+import { saveGame, loadGame } from '../../src/game/save';
+import { LEVEL_CAP } from '../../src/game/scale';
+import { deepen } from '../../src/game/spots';
+import { TALENT_CAP, pointTotal, grantPoint, TALENT_LIST, LINES, TIER_NEED, canDrop, canTake, dependsOnPoint, missingPoints } from '../../src/game/talents';
 import { forecast } from '../../src/game/skill-forecast';
 import { trapPower } from '../../src/game/base';
 import { SKILL_IDS, SKILLS } from '../../src/game/skills';
@@ -91,4 +95,66 @@ test('どの列の振り分けでも、外せない時に示す能力は1点戻�
     walk(0);
   }
   expect(reached.size).toBe(TALENT_LIST.length);
+});
+
+test('何度振り直しても、使った点と残した点の合計に対して上限が掛かる', () => {
+  const g = arena();
+  expect(TALENT_LIST.reduce((n,t) => n+t.max,0)).toBe(59);
+  for (let i=1;i<=TALENT_CAP;i++) {
+    expect(grantPoint(g)).toBe(i);
+    if (i%3) {
+      const t = TALENT_LIST.find(t => canTake(g.talents,t))!;
+      g.talents[t.id] = (g.talents[t.id] ?? 0)+1; g.points--;
+    }
+    expect(pointTotal(g)).toBe(i);
+  }
+  expect(g.points).toBe(12);
+  expect(grantPoint(g)).toBe(0);
+  for (let i=0;i<24;i++) {
+    const t = TALENT_LIST.find(t => canDrop(g.talents,t))!;
+    g.talents[t.id]--; g.points++;
+    expect(grantPoint(g)).toBe(0);
+    expect(pointTotal(g)).toBe(TALENT_CAP);
+  }
+  expect(g.points).toBe(TALENT_CAP);
+});
+
+test('防衛とレベル上昇が重なっても上限を越えない。先の土地と戦利品は残る', () => {
+  const g = new Game({seed:41});
+  g.enter('home');
+  g.flags['slain:rider'] = 1;
+  g.plan = {day:g.day,kind:'herd',roads:[0,1],lead:null,big:false};
+  g.talents = {marrow:3, plate:2};
+  g.points = TALENT_CAP-6;
+  g.beginHorde(); g.takeFx();
+  g.endHorde(true);
+  const fx = g.takeFx();
+  expect(fx.find(e => e.k==='hordewon')?.talent).toBe(TALENT_CAP);
+  expect(fx.some(e => e.k==='levelup')).toBe(true);
+  expect(fx.filter(e => e.k==='levelup').every(e => e.talent===0)).toBe(true);
+  expect(pointTotal(g)).toBe(TALENT_CAP);
+  expect(g.flags['land:marsh']).toBe(1);
+  expect(g.drops.filter(d=>d.item)).toHaveLength(4);
+  const copy = loadGame(saveGame(g))!;
+  deepen(copy);
+  expect(pointTotal(copy)).toBe(TALENT_CAP);
+  const hp = copy.stats.hp;
+  copy.gainXp(1e8);
+  expect(copy.level).toBe(LEVEL_CAP);
+  expect(copy.stats.hp).toBeGreaterThan(hp);
+  expect(pointTotal(copy)).toBe(TALENT_CAP);
+  copy.plan = {day:copy.day,kind:'herd',roads:[0,1],lead:null,big:false};
+  copy.beginHorde(); copy.takeFx(); copy.endHorde(true);
+  expect(copy.takeFx().find(e=>e.k==='hordewon')?.talent).toBe(0);
+  expect(pointTotal(copy)).toBe(TALENT_CAP);
+  expect(copy.drops.filter(d=>d.item)).toHaveLength(4);
+});
+
+test('最初から未使用のままレベル50に上げても、最後の能力点がいつ得られたか分かる', () => {
+  const g = arena();
+  g.gainXp(1e8);
+  const got = g.takeFx().filter(e=>e.k==='levelup');
+  expect(got).toHaveLength(LEVEL_CAP-1);
+  expect(got.filter(e=>e.talent).map(e=>e.talent)).toEqual(Array.from({length:TALENT_CAP},(_,i)=>i+1));
+  expect(g.points).toBe(36);
 });

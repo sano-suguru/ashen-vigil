@@ -1,5 +1,20 @@
-// 能力：段階が上がるたびに一つ選ぶ。いつでも、代わりを払わずに振り直せる（設計書「ビルド」）。
+// 能力：レベルと防衛で得た点を振る。いつでも、代わりを払わずに振り直せる（設計書「ビルド」）。
 import type { StatKey } from './types';
+
+// 八つの筋のうち、最後の段まで取れるのは最大五つ。振り直した点も未使用の点も枠を使う。
+export const TALENT_CAP = 36;
+type Budget = { points: number; talents: Record<string, number> };
+export function pointTotal(g: Budget): number {
+  return g.points + Object.values(g.talents).reduce((a,b) => a+b,0);
+}
+
+/** 獲得時の累計。上限で増えなかった時は 0。同時に何度もレベルが上がっても通知がずれない。 */
+export function grantPoint(g: Budget): number {
+  const n = pointTotal(g);
+  if (n >= TALENT_CAP) return 0;
+  g.points++;
+  return n+1;
+}
 
 export interface Talent { id: string; line: string; tier: number; name: string; text: string; stats?: readonly (readonly [StatKey, number])[]; flags?: Record<string, number>; max: number }
 export const LINES: readonly { id: string; name: string; desc: string }[] = [

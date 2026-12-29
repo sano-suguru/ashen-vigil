@@ -18,7 +18,7 @@ import { FOES } from '../game/foes';
 import { earnsExtra, giftsOf, LAMP_MARK, spoilsOfRaid, TROPHY } from '../game/rewards';
 import { affects } from '../game/accessories';
 import { knows, learnAt, setSkill, skillSlots } from '../game/learn';
-import { canDrop, canTake, dependsOnPoint, missingPoints, LINES, TALENT_LIST, TIER_NEED, lineCount, type Talent } from '../game/talents';
+import { pointTotal, TALENT_CAP, canDrop, canTake, dependsOnPoint, missingPoints, LINES, TALENT_LIST, TIER_NEED, lineCount, type Talent } from '../game/talents';
 import { buildIcon, talentIcon } from './marks';
 import { stainChoices } from './stains';
 import { TAINTS } from '../game/taints';
@@ -31,7 +31,7 @@ import { announced, comingCompany, hordeKind, nextRoads, roadsTo, pressed } from
 import { buildingTip, postEffect, wardbook } from './wardbook';
 import { FIRE_MAX, armed, COST, station } from '../game/kindling';
 import { hourName, DAY_LEN, RECALL_TIME } from '../game/clock';
-import { HARDNESS, LEVEL_CAP, xpNeed } from '../game/scale';
+import { HARDNESS, xpNeed } from '../game/scale';
 import { forecast } from '../game/skill-forecast';
 import { payment, skillReady } from '../game/hero';
 import { defenseClock, goal } from '../game/goals';
@@ -305,15 +305,16 @@ export class Ui {
       this.line(null, `装備と経験値は残る　落とした荷は地図（${keyName(this.host.settings.keys.map)}）へ`, 'small');
     }
     if (e.k === 'takeflask') this.line(miscIcon('phial'), '薬を補った', 'small');
-    if (e.k === 'levelup') { this.bigTitle(`レベル ${e.n}`, this.learned(e.n!)); }
+    if (e.talent === TALENT_CAP) this.line(null, `能力は合計 ${TALENT_CAP}点まで　いつでも振り直せる`, 'gold');
+    if (e.k === 'levelup') this.bigTitle(`レベル ${e.n}`, this.learned(e.n!) || (e.talent ? '能力を一つ選べる' : '体力と気力が戻った'));
     if (e.k === 'bossstart') this.title.replaceChildren(); // 戦場に現れる合図を隠さない。ひと言は名前の下へ
     if (e.k === 'hordestart') { this.building = null; this.bigTitle(hordeKind(e.text!).name, e.n ? 'また来る。灯を守れ' : '灯を守れ'); }
-    if (e.k === 'hordewon') this.bigTitle('夜が明ける', '大群を退けた。能力を一つ多く選べる。');
+    if (e.k === 'hordewon') this.bigTitle('夜が明ける', e.talent ? '大群を退けた。能力を一つ多く選べる。' : '大群を退けた。門に戦利品が残っている。');
     if (e.k === 'deny' && e.text === 'spirit') this.flash(this.lamp.canvas);
     if (e.k === 'bossdead') this.bigTitle(BOSSES[e.text!].title, QUIET[e.text!][1]);
   }
   private flash(e: HTMLElement): void { e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash'); }
-  private learned(n: number): string { const got = Object.values(SKILLS).filter((s) => learnAt(s.id) === n && (!(s.fam in { sword: 1, great: 1, spear: 1, mace: 1, bow: 1, rite: 1 }) || s.fam === this.g!.family())).map((s) => s.name); return got.length ? `使えるようになった技：${got.join('、')}` : skillSlots(n) > skillSlots(n - 1) ? '技の欄が一つ増えた' : '能力を一つ選べる'; }
+  private learned(n: number): string { const got = Object.values(SKILLS).filter((s) => learnAt(s.id) === n && (!(s.fam in { sword: 1, great: 1, spear: 1, mace: 1, bow: 1, rite: 1 }) || s.fam === this.g!.family())).map((s) => s.name); return got.length ? `使えるようになった技：${got.join('、')}` : skillSlots(n) > skillSlots(n - 1) ? '技の欄が一つ増えた' : ''; }
 
   /** 初めての間だけ、いま要る操作を一つずつ出す。できたら消える。 */
   private guide(real: number): void {
@@ -800,7 +801,7 @@ export class Ui {
       this.talentAt = t.id;
       const how = lack ? `「${line.name}」の上${t.tier}段にあと${lack}点` :
         n >= t.max ? '' : g.points > 0 ? '1点使って身に付ける' :
-        g.level >= LEVEL_CAP ? '他の能力から1点戻すと選べる' : '次のレベルで1点得られる';
+        pointTotal(g) >= TALENT_CAP ? '他の能力から1点戻すと選べる' : 'レベル上昇か防衛成功で1点得る';
       const back = blocker ? `先に「${blocker.name}」を外す` : n > 0 ? '右クリックで1点戻す' : '';
       card.replaceChildren(
         el('div', 'head', img(talentIcon(t.id), 'mark big'), el('div', '',
@@ -841,10 +842,14 @@ export class Ui {
       grid.append(col);
     }
     show(TALENT_LIST.find(t => t.id === this.talentAt) ?? TALENT_LIST[0]);
-    box.append(grid, el('div', 'side-col', el('div', 'pts', '残り', el('b', g.points ? 'gold' : '', `${g.points}点`)), card,
+    box.append(grid, el('div', 'side-col', el('div', 'pts', '残り', el('b', g.points ? 'gold' : '', `${g.points}点`),
+      el('span', 'small', `獲得 ${pointTotal(g)} / ${TALENT_CAP}点`)), card,
+      el('div', 'small', pointTotal(g) >= TALENT_CAP
+        ? '能力点は上限に達した。別の能力を試すには、振った点を戻す。'
+        : `レベルが上がるか、大群を退けると1点。合わせて${TALENT_CAP}点まで。`),
       el('div', 'small', '左クリックで選び、右クリックで外す。何度でも振り直せる。'),
       el('div', 'acts', btn('すべて外す', () => {
-        g.points += Object.values(g.talents).reduce((a, b) => a + b, 0); g.talents = {}; g.refresh(); this.again();
+        g.points = pointTotal(g); g.talents = {}; g.refresh(); this.again();
       }))));
   }
   private mapPage(g: Game, box: HTMLElement): void {

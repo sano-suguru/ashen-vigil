@@ -7,6 +7,7 @@ import { payDust, purse, visitStall } from './craft';
 import type { Spot, Portal } from '../world/zone';
 import { earnsExtra, giftsOf, spoilsOfRaid } from './rewards';
 import { makeItem } from './gear';
+import { grantPoint } from './talents';
 import { LANDS } from './places';
 import { TAINT_IDS } from './taints';
 import { PEOPLE, NOTES, KEEPS, type TalkLine } from './story';
@@ -201,7 +202,8 @@ export function settleNamed(g: Game, dropId: number, bury: boolean): void {
 /** 大群を退けた報い。 */
 export function rewardHorde(g: Game, h: Horde, plan: HordePlan): void {
   const { x, y } = g.zone.mark('in'), lv = h.level + 1, keep = h.hp / h.max;
-  g.fx({ k: 'hordewon', x: h.x, y: h.y, text: hordeKind(h.kind).name });
+  const talent = grantPoint(g);
+  g.fx({ k: 'hordewon', x: h.x, y: h.y, text: hordeKind(h.kind).name, talent });
   const n = 2 + (earnsExtra(h.hp, h.max) ? 1 : 0) + (plan.big ? 1 : 0);
   const find = spoilsOfRaid(hordeKind(h.kind));
   for (let i = 0; i < n; i++) {
@@ -211,7 +213,6 @@ export function rewardHorde(g: Game, h: Horde, plan: HordePlan): void {
   }
   dropUnique(g, x, y, lv);
   for (const m of ['wood', 'stone', 'iron', 'dust'] as const) g.store[m] += Math.round((12 + lv * 1.6) * (0.6 + keep * 0.6));
-  g.points += 1; // 守り切るたびに、能力を一つ多く選べる
   g.gainXp(130 + lv * 45);
   const next = g.nextLand();
   if (next) {
