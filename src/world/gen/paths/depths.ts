@@ -1,4 +1,5 @@
 // 深層。戦う場所の外にも、その主の技や生前の暮らしを読み取れるものを残す。
+import { CAM_BASE } from '../../../game/constants';
 import { type Plan, type ObjectAt, city as c, field as f, marsh as m, high as h, relic, remnant } from './plan';
 import { FIELDHOLD } from '../../land/fieldhold';
 import { MARSHHOLD } from '../../land/marshhold';
@@ -305,11 +306,21 @@ export const UNDER: Record<string, Plan> = {
     spare: ['a', 'c', 'd', 'f', 'h', 'y'],
     set(s) {
       s.set(c('lotbox'), s.at('a', -81, -79));
-      s.rows('c', 'h', c('slates'), 7, 147, 185);
+      // 名を写す碑と通路の手前では石が倒れている。左右どちらから下りても札の一画と足元を見せる。
+      const face = s.b.dir('c', 'h') - Math.PI / 2, sample = s.at('c', 83, -107);
+      const u = Math.cos(CAM_BASE), v = Math.sin(CAM_BASE);
+      for (const side of [-1, 1]) for (let i = -3; i <= 3; i++) {
+        const p = s.across('c', 'h', i * 148, 151 * side);
+        const inFront = [s.at('c'), sample].some(t => {
+          const x = p.x - t.x, y = p.y - t.y, d = x * v + y * u;
+          return d > -24 && d < 304 && Math.abs(x * u - y * v) < 86;
+        });
+        const broken = inFront || Math.abs(i) === 3 && side * i < 0;
+        s.set(remnant(broken ? 'stoneDust' : 'hollowStone'), p, face + (side === 1 ? Math.PI : 0));
+      }
       s.set(c('sentry'), s.at('c', -82, -168));
-      s.action('print', s.at('c', 83, -107), '削りかけの名を炭で写す', remnant('tablet'), { after: remnant('rubbing') });
+      s.action('print', sample, '削りかけの名を炭で写す', remnant('tablet'), { after: remnant('rubbing') });
       s.light(s.at('c', 102, -72), 139, [0.92, 0.84, 0.71], 52);
-      s.earth('c', G_HOLY, 578);
       for (const k of ['d', 'h']) {
         s.rows(k, 'c', c('coffins'), 2, 126, 120);
         s.scatter(relic('candles'), s.at(k, -61, 31)); s.light(s.at(k, -59, 32), 199);

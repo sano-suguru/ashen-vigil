@@ -14,7 +14,16 @@ export const STREETS: Record<string, Plan> = {
         s.set(remnant('hides'), s.across('c', 'z', -87, i * 92), s.b.dir('c', 'z') + (i > 0 ? Math.PI : 0));
         s.set(remnant('hides'), s.across('c', 'z', 89, i * 102), s.b.dir('c', 'z') + (i > 0 ? Math.PI : 0));
       }
-      s.rows('c', 'z', c('sheets'), 7, 206, 132);
+      // 獣の鼻が隠れるのは張った皮の裏。両手で削る台は作業場の出入口に分けて置く。
+      for (const side of [-1, 1]) for (const i of [-3, -2, 2, 3]) {
+        const rack = (i === 2 || i === -3) === (side === 1);
+        const p = s.across('c', 'z', 209 * i, (rack ? 106 : 128) * side);
+        s.set(remnant(rack ? 'hides' : 'fleshingBeam'), p, s.b.dir('c', 'z') + (side > 0 ? Math.PI : 0));
+      }
+      for (const i of [-1, 1]) {
+        s.set(remnant('fleshingBeam'), s.across('c', 'z', i * 217, 129), s.b.dir('c', 'z') + i * 0.2);
+        s.set(c('vats'), s.across('c', 'z', i * 236, -125));
+      }
       s.set(c('skiff'), s.at('z', -111, -76)); s.set(c('baggage'), s.at('a', 124, -43));
       s.rows('e', 'z', c('wrapped'), 2, 141, 114);
       s.earth('b', G_SWAMP, 508); s.earth('c', G_RUIN);

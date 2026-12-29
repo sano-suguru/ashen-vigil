@@ -1,9 +1,29 @@
 // 聖都の小物のモデル（src/art/holycity.ts）：揺らぎを、でたらめに散らさず原因から付ける。
 import { describe, expect, test } from 'vitest';
 import { CITYSET, LINEN_FRAMES, LINEN_START } from '../../src/world/land/cityset';
+import { REMNANT } from '../../src/world/land/remnantset';
 import { buildModel } from '../../src/art/models';
 
 describe('聖都の小物', () => {
+  test('地下墓所の碑は肩と頭が向こうまで抜ける。黒く塗られた人影ではない', () => {
+    const m = buildModel('remnantset', REMNANT.hollowStone);
+    const opening = (z: number) => {
+      let width = 0;
+      for (let x = m.w >> 1; x < m.w; x++) {
+        let through = true;
+        for (let y = 0; y < m.d; y++) if (m.get(x, y, z)) through = false;
+        if (!through) break;
+        width++;
+      }
+      return width;
+    };
+    expect(opening(14)).toBe(0);
+    expect(opening(22)).toBeGreaterThan(opening(35));
+    expect(opening(35)).toBeGreaterThan(opening(29));
+    expect(opening(29)).toBeGreaterThan(0);
+    expect(opening(41)).toBe(0);
+  });
+
   test('捨てられた露店の布は、風を受ける前と両脇の縁ほど裂け、奥の中ほどは裂けない', () => {
     for (let v = 0; v < 4; v++) {
       const m = buildModel('stall', v);

@@ -235,7 +235,118 @@ function codex(closed: boolean) {
   return m;
 }
 
+// 皮を削る丸太は一端を地面に置き、手前の毛にだけ両手で握る刃をかけてある。
+function fleshingBeam(): VoxelModel {
+  const m = new VoxelModel(43, 28, 21);
+  for (const y of [5, 14]) m.beam([29, y, 9], [33, y === 5 ? 2 : 18, 0], 1.65, wood);
+  m.box(32, 2, 1, 34, 19, 2, board);
+  m.beam([3, 10, 3], [34, 10, 11], 4.1, dark);
+  m.beam([33, 10, 11], [35, 10, 11], 3.9, board);
+  const bark = col([0xb17949, 0xa3653e, 0x975432], 0.07);
+  // 皮端の二又と、手を離すと垂れる脇。両側から削って毛が残った箇所を中央に残す。
+  for (let x = 5; x <= 31; x++) {
+    const reach = 7 + Math.round(Math.sin(x * 0.35) * 1.4) + (x < 10 || x > 26 ? 2 : 0);
+    for (let i = -reach; i <= reach; i++) {
+      const v = Math.abs(i);
+      if (v < 4 && (x < 8 || x > 28)) continue;
+      const y = 10 + Math.sign(i) * Math.min(6, v), z = Math.max(0, Math.round(8 + (x - 3) / 4 - 0.115 * v * v));
+      const fur = 15 + Math.sin(i * 2.3) + 0.85 * i + hh(x, i, 0) * 2;
+      const c = x < fur ? (hh(x, v, z) < 0.4 ? 0x30221c : 0x47342a) : v >= reach - 1 || x > 27 ? bark : 0xc2854b;
+      m.box(x, y, Math.max(0, z - 1), x, y, z, c);
+    }
+  }
+  line(m, [[18, 3, 11], [20, 8, 12], [20, 12, 12], [18, 17, 11]], 0.73, iron);
+  for (const y of [3, 17]) m.box(16, y, 11, 19, y + 1, 12, wood);
+  // 刃を洗う桶と湿った削り屑。
+  vessel(m, 36, 21, 0, 5, 8, board, 0x48271d);
+  for (let i = 0; i < 30; i++) {
+    const x = 10 + Math.round(hh(i, 0, 3) * 17), y = 17 + Math.round(hh(i, 1, 2) * 7);
+    m.box(x, y, 0, x + 2, y, i % 2, i % 3 ? bark : dark);
+  }
+  return m;
+}
+
+// 待ち列と引き換えの窓の間。表向きの見本だけが黒い。白札一枚分を空けておく。
+function docket(): VoxelModel {
+  const m = new VoxelModel(37, 18, 25);
+  for (const x of [2, 32]) {
+    m.box(x - 1, 1, 0, x + 3, 16, 1, dark);
+    m.box(x, 6, 1, x + 2, 9, 21, wood);
+    m.box(x - 1, 5, 19, x + 3, 10, 20, board);
+    m.cyl(x + 1, 7, 22, 24, 1.8, brass);
+  }
+  m.box(4, 6, 17, 32, 8, 18, board);
+  m.box(3, 6, 3, 32, 9, 4, dark);
+  for (const x of [6, 11, 16, 22, 27]) {
+    m.box(x + 1, 5, 15, x + 1, 10, 18, iron);
+    if (x === 22) continue;
+    const z = x === 6 ? 10 : x === 16 ? 7 : 8;
+    m.box(x, 10, z, x + 3, 10, 15, 0x211c1c);
+    m.box(x, 9, z + 1, x + 3, 9, 14, dark);
+    m.put(x + 1, 11, 14, brass(1, x, 2));
+    m.box(x + 1, 11, z + 2, x + 2, 11, z + 2, red);
+    m.box(x, 5, z, x + 3, 5, 15, ink);
+  }
+  rope(m, [4, 11, 6], [33, 11, 6], 3, red);
+  m.box(19, 12, 0, 24, 16, 0, paper);
+  m.box(19, 14, 1, 22, 14, 1, red);
+  return m;
+}
+
+// 深層の碑。彫られた死者の上半身がくり抜かれ、奥を通る者の影がはまる。
+// 下の縁だけ黒ずんでいる。拓本を取ると、ここから一拍遅れて動きをなぞられる。
+function hollowStone(): VoxelModel {
+  const m = new VoxelModel(33, 19, 46), slab = col(SLATE, 0.05);
+  m.box(0, 0, 0, 32, 18, 2, slab); m.box(1, 1, 3, 31, 17, 4, grey);
+  m.box(3, 3, 5, 29, 15, 7, slab);
+  for (let z = 8; z <= 44; z++) {
+    const w = z < 34 ? 12 : Math.round(Math.sqrt(144 - (z - 33) ** 2));
+    const collar = z === 9 || z === 34;
+    // 肩・首・後頭部を抜く。石に残った道具の跡も裏から見える。
+    const gap = z < 17 ? -1 : z < 26 ? 6 : z < 29 ? 6 - (z - 25) : z < 32 ? 2 :
+      z <= 38 ? Math.round(Math.sqrt(16 - (z - 35) ** 2)) : -1;
+    for (let x = -w; x <= w; x++) {
+      const r = Math.abs(x);
+      if (r <= gap) continue;
+      const outer = r === w || z === 44 || collar, edge = r === gap + 1;
+      // 顔の周りは石を両面から彫り込む。斜め上からも後頭部と肩の間に括れが残る。
+      const thick = z >= 26 && r < 9 ? 1 : outer ? 5 : 4;
+      m.box(x + 16, 9 - thick, z, x + 16, 9 + thick, z, edge && z > 16 ? 0x28252b : outer ? grey : slab);
+      if (z >= 11 && z < 16 && r < 10 && (z & 1) && hh(x, 4, z) < 0.72)
+        for (const y of [4, 14]) m.put(16 + x, y, z, ink);
+    }
+    if (z >= 14 && z < 33) for (const x of [6, 26]) for (const y of [4, 14]) m.put(x, y, z, grey(x, y, z));
+  }
+  for (const y of [4, 14]) {
+    m.box(8, y, 16, 24, y, 16, iron);
+    for (const x of [7, 25]) m.box(x, y, 16, x + 1, y, 17, brass);
+    m.box(14, y < 9 ? 7 : 11, 41, 18, y < 9 ? 7 : 11, 41, brass);
+  }
+  return m;
+}
+
+// 削り滓に埋もれた石板と、刃を布に包んだままの鑿。
+function stoneDust(): VoxelModel {
+  const m = new VoxelModel(35, 25, 10), slate = col(SLATE);
+  m.box(5, 3, 0, 29, 19, 4, slate); m.box(4, 3, 5, 30, 5, 6, grey);
+  for (let x = 5; x < 30; x++) for (let y = 6; y < 19; y++) {
+    const d = x - 13;
+    const b = (d * d + (y - 9) ** 2) < 6 || (y > 12 && Math.abs(d) < 4 + (y - 13) * 0.48);
+    m.put(x, y, 5, b ? 0x201e26 : slate(x, y, 4));
+  }
+  m.box(19, 8, 6, 27, 15, 6, paper); m.box(20, 7, 7, 22, 15, 7, bone);
+  for (let y = 8; y < 16; y += 3) m.box(22, y, 7, 29, y, 7, iron);
+  m.box(25, 6, 8, 25, 15, 8, red);
+  for (let i = 0; i < 64; i++) {
+    const x = Math.floor(hh(i, 6, 18) * 31);
+    const y = Math.floor(hh(i, 8, 15) * 5) + 19;
+    m.box(x, y, 0, x + (i % 3), y, i % 2, i % 2 ? slate : grey);
+  }
+  return m;
+}
+
 export const CITY_OBJECTS = {
+  fleshingBeam, docket, hollowStone, stoneDust,
   blanks: () => pattern(false), cavity: () => pattern(true), counter: countingBoard,
   hides, scroll, physic, drained: () => physic(true), crown, die, slate, boiler, cradle, defaced,
   codex: () => codex(false), sealed: () => codex(true),

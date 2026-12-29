@@ -29,5 +29,6 @@ export const REMNANT = {
   wages: 134, paid: 135, plugs: 136, empty: 137, tablet: 138, rubbing: 139,
   seam: 140, chipped: 141, cleft: 142, dugout: 143,
   harvest: 144, strand: 145, leeward: 146, bier: 147,
+  fleshingBeam: 148, docket: 149, hollowStone: 150, stoneDust: 151,
 } as const;
 export const REMNANT_N = Object.keys(REMNANT).length;

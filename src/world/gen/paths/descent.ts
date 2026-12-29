@@ -260,7 +260,8 @@ export const STAIRS: Record<string, Plan> = {
       // 控えをしまう部屋だけ棺の列から外し、札と帳簿を見比べられるようにする。
       s.set(c('ledgers'), s.at('y', -71, -51), -0.14);
       s.rows('b', 'a', c('queue'), 4, 168, 143);
-      s.rows('c', 'd', c('slates'), 3, 160, 167);
+      // 札の色見本を並べた列の中央に、くじを引く一人分の空きを作る。
+      s.rows('c', 'd', remnant('docket'), 3, 163, 112);
       s.action('draw', 'c', '箱から札を一枚引く', c('lotbox'), { unless: 'protest', after: true });
       s.action('protest', 'y', '控えの箱の底を抜き、札をぶちまける', remnant('lots'), {
         unless: 'draw', after: remnant('exposed'), other: true,

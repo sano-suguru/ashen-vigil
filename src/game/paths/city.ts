@@ -63,7 +63,7 @@ export const CAPITAL: Record<string, Mech> = {
       if (h.moving && g.tick % 16 === 0) g.fx({ k: 'stain', x: h.x, y: h.y });
       if (at(g, 'c', 420) && !flag(g, 'stirred:scent')) {
         rouse(g, 'scent');
-        g.note('布の裏で鼻を鳴らす音がした。', 'warn');
+        g.note('張った皮の裏で鼻を鳴らす音がした。', 'warn');
       }
       if (g.tick % 36 === 0) for (const f of near(g, h, 489)) if (f.kind === 'hand' || f.kind === 'zombie') g.wake(f);
     },
