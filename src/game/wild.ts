@@ -33,7 +33,7 @@ function lift(g: Game, f: Foe, dt: number) {
     // 翼を折られたら足元の罠や地割れにも当たる。迷い火は重さがない。
     if (f.kind === 'kite' && f.z > 0) {
       f.z = Math.max(0, f.z - (28 + f.poseT * 590) * dt);
-      if (!f.z) g.fx({ k: 'dirt', x: f.x, y: f.y });
+      if (!f.z) g.fx({ k: 'dirt', x: f.x, y: f.y, a: f.heading, text: f.kind });
     }
     return;
   }

@@ -1,11 +1,12 @@
 // 出来事（Game の Fx）を、コマごとの絵・粒・地面の跡・数字にする。乱数は見た目だけに使う Math.random。
+import { SHED } from './stagger';
 import { crownHeight } from './badges';
 import { DamageNumbers } from './numbers';
 import { collapse } from './collapse';
 import type { Material } from '../game/breakage';
 import type { ModelName } from '../art/models';
 import type { Fx, Wound } from '../game/types';
-import { struck } from '../game/foes';
+import { loosened, struck } from '../game/foes';
 import type { Game } from '../game/game';
 import { runOn } from '../game/ground-path';
 import { SKILLS } from '../game/skills';
@@ -44,7 +45,7 @@ const DYES: Record<string, ReadonlyMap<number, number>> = Object.fromEntries(([[
 const ART: Record<string, string> = {
   ...Object.fromEntries(Object.keys(FOE_STRIKES).map((k) => [k, k])), // 主の力の技は、合図の名がそのまま絵の名
   bough: 'bough', hang: 'hang', kick: 'foekick', clutch: 'foeclutch', foeswing: 'foeswing', foechop: 'foechop', slam: 'slam', thud: 'slam', quake: 'slam', stomp: 'slam', crack: 'slam', rock: 'rock', ring: 'ring', bell: 'bell', gore: 'gore', execute: 'break', chain: 'chain', whip: 'cordwhip', rope: 'rope', beam: 'beam', starline: 'beam', ray: 'ray', gouge: 'gouge', bonerise: 'bonerise', roots: 'roots', rootring: 'rootring', crackline: 'crackline', star: 'starfall', ribrise: 'ribrise', starnova: 'starnova', coldray: 'coldray', discharge: 'discharge',
-  horn: 'horn', howl: 'horn', rally: 'roused', phase: 'horn', smoke: 'soot', snuff: 'soot', hordelost: 'soot', dodge: 'dodge', parry: 'spark', clang: 'spark', guard: 'spark', stagger: 'stagger', kill: 'kill', vanish: 'vanish', allygone: 'vanish', fizzle: 'vanish', arrive: 'vanish', summon: 'rise', rise: 'rise', dirt: 'puffs', burrow: 'rise',
+  horn: 'horn', howl: 'horn', rally: 'roused', phase: 'horn', smoke: 'soot', snuff: 'soot', hordelost: 'soot', dodge: 'dodge', parry: 'spark', clang: 'spark', guard: 'spark', kill: 'kill', vanish: 'vanish', allygone: 'vanish', fizzle: 'vanish', arrive: 'vanish', summon: 'rise', rise: 'rise', dirt: 'puffs', burrow: 'rise',
   hurt: 'hurt', levelup: 'crown', landopen: 'crown', bury: 'crown', revive: 'crown', heal: 'heal', takeflask: 'heal', wardup: 'aegis', bloodpay: 'bloodpay', splash: 'water', douse: 'water', potbreak: 'shards', cratebreak: 'debris', structfell: 'debris', postfell: 'debris', doorbreak: 'debris', gateopen: 'debris', scrap: 'debris', post: 'flare', hordewon: 'flare', bind: 'grab', wallhands: 'wallhands', lull: 'crown', starburst: 'beam',
 };
 const CLAWED = new Set(['zombie', 'bloated', 'werewolf', 'plague', 'wraith', 'archer', 'broodmother']), FANGED = new Set(['dog', 'beetle', 'worm', 'horse', 'quarry']);
@@ -97,6 +98,12 @@ export class Effects {
   /** 出来事を一つ受け取る。 */
   on(e: Fx, g: Game): void {
     const { x, y } = e, a = e.a ?? 0, r = e.r ?? 30;
+    if (e.k === 'stagger') {
+      const shed = loosened(e.text);
+      if (shed === 'metal') this.play('stagger', x, y, a, 20, { z: e.z });
+      else this.play('stagger:' + shed, x, y, a, 20, { z: e.z, s: SHED[shed] });
+      return;
+    }
     if (e.art === 'scourge') {
       this.threads.push({ at:e, t:0, life:0.43 });
       return;

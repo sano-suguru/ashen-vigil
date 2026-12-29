@@ -3,7 +3,9 @@ import { arena, foe, wear } from '../helpers/game';
 import { HIGHHOLD as H } from '../../src/world/land/highhold';
 import { MARSHHOLD as M } from '../../src/world/land/marshhold';
 import { makeItem } from '../../src/game/gear';
-import { circle, hitFoe } from '../../src/game/combat';
+import { circle, hitFoe, stagger } from '../../src/game/combat';
+import { Effects } from '../../src/render/effects';
+import { Sheet } from '../../src/render/cels';
 import { Cues } from '../../src/audio/cues';
 import type { AudioEngine, SfxName } from '../../src/audio/audio';
 import type { Fx } from '../../src/game/types';
@@ -149,4 +151,37 @@ it('打ち込んだ鈴が五つ重なっても一斉に一度。石と余震の�
   expect(cue([shake,chip,chip,chip], 1.94)).toEqual(['tremor','pebbles']);
   expect(cue([shake], 2.28)).toEqual(['tremor']);
   expect(cue([shake], 2.63)).toEqual(['tremor']);
+});
+
+it('体勢が崩れる時の音と絵を合わせる。小動物を鎧の破片で隠さない', () => {
+  const g = arena(), fx = new Effects(), listen = hear();
+  let time = 0;
+  const size: Record<string, number> = {};
+  for (const [kind, trace, sound] of [
+    ['deadknight', 'stagger', 'guard_break'], ['organ', 'stagger:wood', 'wood_bend'],
+    ['kite', 'stagger:feather', 'wings'], ['rat', 'stagger:fur', 'grit'],
+    ['hand', 'stagger:ring', 'chains_step'], ['leech', 'stagger:mud', 'wet_boot'],
+    ['wraith', 'stagger:ghost', 'crosswind'], ['zombie', 'stagger:flesh', 'drape'],
+    ['skeleton', 'stagger:bone', 'skeleton_rattle'],
+  ]) {
+    const f = foe(g, kind, 55);
+    if (kind === 'kite') f.z = 24;
+    stagger(g, f);
+    const event = g.takeFx().find(e => e.k === 'stagger')!;
+    expect(listen([event], ++time)).toEqual([sound]);
+    fx.on(event, g);
+    const p = fx.plays.at(-1)!;
+    expect(p.id).toBe(trace);
+    expect(p.z).toBe(f.z);
+    const frames = p.s;
+    for (let q = 1; q <= (frames.seeds ?? 1); q++) for (let i = 0; i < frames.n; i++) {
+      const sheet = new Sheet(0, frames.reach(p.r), frames.up, frames.down ?? 0);
+      frames.air!(sheet, i, p.r, q);
+      let pixels = 0;
+      for (const v of sheet.px) if (v) pixels++;
+      expect(pixels, `${kind} ${i}/${q}`).toBeGreaterThan(5);
+      size[kind] = Math.max(size[kind] ?? 0, pixels);
+    }
+  }
+  for (const kind of ['rat', 'leech', 'hand']) expect(size[kind] * 2).toBeLessThan(size.deadknight);
 });

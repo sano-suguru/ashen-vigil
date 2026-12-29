@@ -203,7 +203,7 @@ export function stagger(g: Game, f: Foe, t?: number): void {
   f.poise = f.poiseMax;
   if (f.rank >= 2 || GIANTS[f.kind]) f.cds.steady = f.stateT + (f.rank === 3 ? 3 : 2);
   f.pose = 'stagger'; f.poseT = 0; f.poseDur = f.stateT;
-  g.fx({ k: 'stagger', x: f.x, y: f.y, id: f.id, r: f.rank });
+  g.fx({ k: 'stagger', x: f.x, y: f.y, z: f.z, id: f.id, r: f.rank, text: f.kind });
 }
 
 export function kill(g: Game, f: Foe, h: Hit, dir: number): void {

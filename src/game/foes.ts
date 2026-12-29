@@ -292,3 +292,12 @@ export function struck(kind?: string): 'flesh' | 'bone' | 'metal' | 'wood' | 'gh
   const s = kind && FOES[kind]?.sound;
   return s === 'armor' ? 'metal' : s || 'flesh';
 }
+
+/** 崩れた時に散るもの。普段の打音は骨でも、生き残った風切羽を落とす鳥がいる。 */
+export function loosened(kind?: string) {
+  if (kind === 'rat' || kind === 'dog' || kind === 'werewolf') return 'fur';
+  if (kind === 'kite' || kind === 'stilt' || kind === 'crow') return 'feather';
+  if (kind === 'hand') return 'ring';
+  if (kind === 'eel' || kind === 'leech') return 'mud';
+  return kind ? struck(kind) : 'metal';
+}

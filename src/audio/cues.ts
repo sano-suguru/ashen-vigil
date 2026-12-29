@@ -3,7 +3,7 @@ import { QUIET, type Signal } from '../game/awaken';
 import type { Material } from '../game/breakage';
 import type { Fx } from '../game/types';
 import type { Game } from '../game/game';
-import { FOES, struck } from '../game/foes';
+import { FOES, loosened, struck } from '../game/foes';
 import type { AudioEngine, SfxName } from './audio';
 
 /** [音, 大きさ, 続けて鳴らさない間（秒）]。 */
@@ -135,7 +135,7 @@ const CUES: Record<string, Cue | readonly Cue[]> = {
   noticed: [['exhale', 0.36, 0.4], ['coin_edge', 0.41, 0.4]],
   intercede: [['block', 0.52, 0.1], ['pendant', 0.43, 0.14]],
   ferry: ['crossing', 0.84, 0.5], snap: ['string_snap', 0.72, 0.11],
-  sweep: ['swing', 0.7], arrow: ['bow', 0.6, 0.04], shot: ['bow', 0.5, 0.05], dodge: ['dodge', 0.7], dash: ['dodge', 0.6], parry: ['block', 0.9], phase: ['wraith_shriek', 0.7], stagger: ['guard_break', 0.6, 0.1],
+  sweep: ['swing', 0.7], arrow: ['bow', 0.6, 0.04], shot: ['bow', 0.5, 0.05], dodge: ['dodge', 0.7], dash: ['dodge', 0.6], parry: ['block', 0.9], phase: ['wraith_shriek', 0.7],
   blast: [['collapse_stone', 0.5, 0.12], ['heave', 0.4, 0.1]], nova: ['bell_toll', 0.55, 0.2], ring: ['bell_toll', 0.35, 0.15], slam: ['heave', 0.8, 0.06], thud: ['heave', 0.6, 0.08], quake: ['collapse_stone', 0.6, 0.2], crack: ['collapse_stone', 0.35, 0.12], bell: ['bell_strike', 0.4, 0.2], bellfall: ['bell_strike', 0.5, 0.08], ray: ['bell_strike_dawn', 0.3, 0.06], coldray: ['bell_strike_dawn', 0.3, 0.06], starnova: ['bell_toll', 0.55, 0.2], star: ['pot_break', 0.45, 0.08], rock: ['collapse_stone', 0.45, 0.12], crackline: ['collapse_stone', 0.55, 0.15], ribrise: [['bell_toll', 0.35, 0.15], ['skeleton_rattle', 0.55, 0.12]], beam: ['bell_strike_dawn', 0.35, 0.2],
   peal: ['bell_strike', 0.4, 0.2], waxray: ['bell_strike_dawn', 0.3, 0.06], fireray: ['torch_swap', 0.4, 0.1], waxfall: ['heave', 0.4, 0.08], waxline: ['heave', 0.5, 0.15], waxburst: ['pot_break', 0.55, 0.15], waxring: ['heave', 0.5, 0.15], wash: ['dodge', 0.6, 0.15], waterline: ['dodge', 0.5, 0.15], upwell: ['dodge', 0.5, 0.08], flood: ['dodge', 0.7, 0.2], floodfar: ['dodge', 0.7, 0.2], mire: ['dodge', 0.6, 0.08], drag: ['heave', 0.5, 0.15], firering: ['torch_swap', 0.7, 0.15], pyre: ['torch_swap', 0.8, 0.2],
   sword: ['block', 0.4, 0.06], swords: ['block', 0.55, 0.15], swordring: ['block', 0.6, 0.2], bladefan: [['sliding_cut', 0.63], ['string_snap', 0.44]], ribline: ['skeleton_rattle', 0.6, 0.12], ribring: ['skeleton_rattle', 0.36, 0.12], downbeat: ['hide_center', 0.93], upbeat: ['hide_rim', 0.84], hangfall: ['heave', 0.45, 0.08],
@@ -200,6 +200,11 @@ function touch(g: Game, e: Fx): Cue | false | undefined {
   if (id.endsWith('-bell')) return false;
   return TOUCH[id.startsWith('signal-') ? 'signal' : id.replace(/-?[0-9]+$/, '')];
 }
+const SHED: Record<ReturnType<typeof loosened>, Cue> = {
+  metal: ['guard_break', 0.6, 0.1], wood: ['wood_bend', 0.61, 0.23], ghost: ['crosswind', 0.39, 0.18],
+  flesh: ['drape', 0.68, 0.19], fur: ['grit', 0.49, 0.15], bone: ['skeleton_rattle', 0.57, 0.12],
+  ring: ['chains_step', 0.46, 0.14], feather: ['wings', 0.48, 0.23], mud: ['wet_boot', 0.61, 0.16],
+};
 const SURFACE: Record<ReturnType<typeof struck>, SfxName> = {
   bone: 'hit_bone', metal: 'hit_mail', wood: 'hit_wood', ghost: 'hit_spirit', flesh: 'hit_flesh',
 };
@@ -355,6 +360,14 @@ export class Cues {
         continue;
       }
       if (e.k === 'chain' && e.text === 'firstkeeper') { this.play('links', ['chains_step', 0.92, 0.25], now, o); continue; }
+      if (e.k === 'dirt' && e.text === 'kite') {
+        this.play('setdown', ['grit', 0.52, 0.14], now, o);
+        continue;
+      }
+      if (e.k === 'stagger') {
+        this.play('stagger', SHED[loosened(e.text)], now, o);
+        continue;
+      }
       if (e.k === 'shield') { this.play('shield', [e.n ? 'ricochet' : 'buckler', 0.82, 0.08], now, o); continue; }
       if (e.k === 'shothit' && e.n) { this.play('ricochet', ['ricochet', 0.52, 0.073], now, o); continue; }
       if (e.k === 'itemdrop') {
