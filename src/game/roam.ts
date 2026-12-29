@@ -3,7 +3,8 @@ import type { Game } from './game';
 import type { Pack } from '../world/zone';
 import { Rng } from '../core/rng';
 import { regionOf } from './rewards';
-import { GIANTS, standingRoom } from './giants';
+import { GIANTS } from './giants';
+import { crossing, reinforcements } from './residents';
 
 export interface Passage {
   lead: string;
@@ -41,14 +42,20 @@ const ROADS: Record<string, readonly Passage[]> = {
 };
 
 export function otherPassages(zone: string): readonly Passage[] {
-  return ROADS[regionOf(zone)]?.filter((q) => !q.at || q.at.includes(zone)) ?? [];
+  return ROADS[regionOf(zone)]?.filter(q => {
+    if (q.at && !q.at.includes(zone)) return false;
+    if (zone === 'snarewood' || zone === 'charcoaltown') return q.lead === 'hanged' || q.lead === 'werewolf';
+    if (zone === 'tower' || zone === 'towermid' || zone === 'windgraves') return q.lead !== 'coal';
+    return true;
+  }) ?? [];
 }
 
 export function passing(g: Game, done: Record<number, number>, days: number): Sighting | null {
   const z = g.zone, choices = otherPassages(z.id);
   if (!choices.length) return null;
   const day = g.day + g.depth * 13, rng = new Rng(z.seed ^ Math.imul(day, 413869)), post = z.marks.get('post');
-  const skip = (p: Pack) => p.wake || p.guard || p.boss || p.name || p.rank || p.foes.some((k) => GIANTS[k]) ||
+  const skip = (p: Pack) => p.wake || p.guard || p.boss || p.name || p.rank ||
+    p.foes.some(k => GIANTS[k] || k === 'eel' || k === 'horse' || k === 'tree' || k === 'bell') ||
     z.portals.some((b) => Math.hypot(b.x - p.x, b.y - p.y) < 330 + p.r) ||
     post && Math.hypot(post.x - p.x, post.y - p.y) < 420 + p.r ||
     z.packs.some((b) => b.boss && Math.hypot(b.x - p.x, b.y - p.y) < 564);
@@ -75,13 +82,7 @@ export function returned(g: Game, i: number, p: Pack): readonly string[] {
   if (g.sighting?.index === i) return [g.sighting.group.lead, ...g.sighting.group.party];
   const day = g.cleared[g.zone.id]?.[i];
   if (day === undefined && !g.depth) return p.foes;
-  const options = otherPassages(g.zone.id);
-  if (!options.length) return p.foes;
-  const rng = new Rng(g.zone.seed + i * 271 + (day ?? 0) * 109 + g.depth);
-  if (!p.rank && !g.zone.indoor && rng.chance(0.06)) {
-    const kind = ({ field: 'harrow', marsh: 'keel', high: 'kiln', city: 'shrinebearer' } as Record<string, string>)[regionOf(g.zone.id)];
-    if (standingRoom(g.zone, kind, p.x, p.y)) return [kind];
-  }
-  const q = rng.pick(options);
-  return [p.rank ? p.foes[0] : q.lead, ...p.foes.slice(1, Math.max(1, p.foes.length - 2)), ...q.party.slice(0, 2)];
+  const large = crossing(g.zone, i, g.depth, day ?? 0);
+  if (large) return [large];
+  return reinforcements(g.zone, p, i, regionOf(g.zone.id), day ?? 0, g.depth);
 }

@@ -3,6 +3,7 @@ import type { Fall } from './return-trip';
 import { grantPoint } from './talents';
 import { Survey } from './survey';
 import { debrisOf } from './breakage';
+import { REPOP_DAYS } from './residents';
 import { passing, returned, type Sighting } from './roam';
 import { advanceWatch, sideLamps, lampAt, LAMP_RADIUS, moveWatch } from './rites';
 import { advanceBell, chimeHit, ringBell } from './chimes';
@@ -63,7 +64,6 @@ export const FOE_CAP = 130;
 
 export const emptyMats = (): Mats => ({ wood: 0, stone: 0, iron: 0, dust: 0 });
 /** 眠りから覚めた群れが戻るまでの日数。 */
-const REPOP_DAYS = 5;
 
 export interface GameOpts { seed: number; origin?: OriginId; hard?: number; name?: string }
 /** 画面に開いてほしい物（会話・鍛冶場・選択）。UI が読んで消す。 */
