@@ -24,7 +24,7 @@ function takeBack(g: Game, s: Swing, hit: Hit, i: number, dir: number, reach: nu
   if (shears) {
     const blade = s.pose === 'press', type = blade ? 'cut' : 'blunt';
     const caught = strike(g, arc(h.x, h.y, back, 43, 2.6),
-      { kit: hit.kit, type, dmg: hit.dmg * 0.8, push: blade ? 98 : 220, poise: blade ? 15 : 35, far: true }, { seen });
+      { kit: hit.kit, supply: hit.supply, type, dmg: hit.dmg * 0.8, push: blade ? 98 : 220, poise: blade ? 15 : 35, far: true }, { seen });
     g.fx({ k: 'swing', art: blade ? 'backEdge' : 'backShield', x: h.x, y: h.y, a: back, r: 43, type: 'sword', n: i });
     if (caught.length) h.stop = Math.max(h.stop, 2);
     return;
@@ -34,7 +34,7 @@ function takeBack(g: Game, s: Swing, hit: Hit, i: number, dir: number, reach: nu
   const bit = s.pose === 'bit', wheel = s.pose === 'wheel';
   const r = hew ? (bit || wheel ? 78 : 65) : reach * 0.87;
   const returning: Hit = bit ? { ...hit, dmg: hit.dmg * 0.73 } :
-    { kit: hit.kit, type: 'cut', dmg: hit.dmg * 0.65, push: 150, poise: 20, far: true };
+    { kit: hit.kit, supply: hit.supply, type: 'cut', dmg: hit.dmg * 0.65, push: 150, poise: 20, far: true };
   const returnCut = () => {
     if (h.dead > 0 || weapon !== g.gear.weapon) return;
     const caught = strike(g, arc(h.x, h.y, back, r, hew ? 3.6 : 1.66), returning, { seen });
@@ -65,7 +65,7 @@ function align(g: Game, foes: Foe[], a: number) {
 }
 
 /** shade は、少し遅れて同じ所をなぞる影の一打（virtues.ts「二度死んだ兵」）。向きを覚えておき、ほかの効果は起こさない。 */
-export function swing(g: Game, s: Swing, i: number, shade?: { dir: number; kit: Game['kit'] }): void {
+export function swing(g: Game, s: Swing, i: number, shade?: { dir: number; kit: Game['kit']; supply?: Hit['supply'] }): void {
   const weapon = g.gear.weapon, kit = shade?.kit ?? g.kit, flags = kit.statFlags;
   const h = g.hero, fam = kit.family, w = WEAPONS[fam], last = i === 2, dir = shade?.dir ?? h.act?.dir ?? h.aim, st = kit.stats;
   let reach = s.reach * (1 + st.area / 300);
@@ -78,7 +78,7 @@ export function swing(g: Game, s: Swing, i: number, shade?: { dir: number; kit: 
   const hit: Hit = { kit, dmg: shade === undefined ? base : base * 0.6, type, push: anchor ? -120 : s.push, poise: s.poise, stop: s.stop, basic: true, step: i, crit, ...(last && flags.finisherbleed ? { bleed: st.wpn * 0.5 } : {}) };
   // 手甲の補正より先に大矢の重みを決める。射出時に補正を上書きしない。
   if (fam === 'bow' && g.flag('v.stake')) hit.poise = STAKE_POISE;
-  if (shade === undefined && g.zone === g.homeZone) hit.supply = h.act?.supply ?? { spent: false };
+  if (g.zone === g.homeZone) hit.supply = shade ? shade.supply : h.act?.supply ?? { spent: false };
   if (shade === undefined) virtueHit(g, hit, last); else { hit.far = true; delete hit.basic; }
   if (shade === undefined) reach = readyBlow(g, i, dir, reach, hit);
   let front: Foe[] = [], dx = h.x, dy = h.y;
@@ -107,10 +107,10 @@ export function swing(g: Game, s: Swing, i: number, shade?: { dir: number; kit: 
   if (fam === 'sword' || fam === 'great') takeBack(g, s, hit, i, dir, reach, front);
   if (shade !== undefined) return;
   if (g.relics.walls.length && g.flag('latch')) swingDoor(g, dir);
-  if (fam === 'mace') maceStroke(g, s, i, dir, base, reach, front);
-  if (fam === 'spear') spearStroke(g, i, dir, base, reach, front);
+  if (fam === 'mace') maceStroke(g, s, i, dir, base, reach, front, hit.supply);
+  if (fam === 'spear') spearStroke(g, i, dir, base, reach, front, hit.supply);
   aftermath(g, i, dir, base);
-  virtueSwing(g, last, dir, base, reach, () => swing(g, s, i, { dir, kit }), hit.supply);
+  virtueSwing(g, last, dir, base, reach, () => swing(g, s, i, { dir, kit, supply: hit.supply }), hit.supply);
   if (last && g.flag('houndstrike')) g.relics.keeps.send(g, dir, base);
   if (last && weapon?.unique === 'winter') g.relics.keeps.hive(g, dir);
   if (weapon?.unique === 'pestle') turnMill(g, last ? circle(dx, dy, reach) : arc(dx, dy, a, reach, s.w), dir, last, base);

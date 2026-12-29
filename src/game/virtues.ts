@@ -62,7 +62,7 @@ export function virtueSwing(g: Game, last: boolean, dir: number, base: number, r
     for (let q = 0; q < 5 && 34 + q * 25 <= reach; q++) g.after(0.05 + q * 0.055, () => {
       const r = 34 + q * 25, x = x0 + c * r, y = y0 + n * r;
       if (runOn(g, x0, y0, dir, r) < r) return;
-      strike(g, circle(x, y, 21), { kit, dmg: d, type: 'blunt', ground: true, far: true, push: 90, poise: 26, stop: 3 }, { seen, from: { x: x0, y: y0 }, alongGround: true });
+      strike(g, circle(x, y, 21), { kit, supply, dmg: d, type: 'blunt', ground: true, far: true, push: 90, poise: 26, stop: 3 }, { seen, from: { x: x0, y: y0 }, alongGround: true });
       g.fx({ k: 'thud', art: 'hewn', x, y, a: dir, r: 24, type: 'blunt' });
     });
   }

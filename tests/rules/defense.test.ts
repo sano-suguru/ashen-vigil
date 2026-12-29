@@ -11,7 +11,7 @@ import { buildModel } from '../../src/art/models';
 import { bankPath, boltLane } from '../../src/game/shot-path';
 import { buildingTip, fieldwork } from '../../src/ui/wardbook';
 import { turnShot } from '../../src/game/shot-hit';
-import { crossWall, rebound } from '../../src/game/ballistics';
+import { crossWall, fireWeapon, rebound } from '../../src/game/ballistics';
 import type { Game } from '../../src/game/game';
 import type { BuildKind } from '../../src/game/types';
 import { GIANTS, foothold } from '../../src/game/giants';
@@ -760,4 +760,97 @@ test('荷車は走るほど速くなる。車輪は踏んだ距離だけ回り�
     step = f.x - last; last = f.x;
   }
   expect(step).toBeGreaterThan(5);
+});
+
+test('盾だけ当てて剣を外しても、両方当てても、反撃は一手', () => {
+  for (const turn of [false, true]) {
+    const g = yard(), q = g.horde!, h = g.hero;
+    wear(g, 'sword', 'weapon', { virtues: ['retort'], make: 0 });
+    dummy(g, 'zombie', 33, 0);
+    const hits: string[] = [];
+    g.probe = (_, hit) => { if (hit) hits.push(hit.type); };
+    q.fire = 0; g.buff('retort', 2);
+    run(g, 5, i => ({ attack: i === 0 }));
+    expect(hits).toEqual(['blunt']);
+    expect(q.fire).toBe(10);
+    run(g, 16, { ax: h.x + (turn ? -90 : 90) });
+    expect(hits).toEqual(turn ? ['blunt'] : ['blunt', 'cut']);
+    expect(q.fire).toBe(10);
+  }
+});
+
+test.each([
+  ['sword', 'scissor', 1, -31, 0], ['spear', 'butt', 1, -23, 0], ['spear', 'brace', 0, 62, 0],
+  ['spear', 'javelin', 2, 182, 0], ['great', 'rift', 2, 143, 0], ['mace', 'quake', 2, 41, 61],
+  ['mace', 'rubble', 2, 144, 38], ['mace', 'gong', 2, -36, 0], ['sword', 'second', 2, 53, 0],
+] as const)('%s。%s だけ当てても、直接当ててから返しても守り火は一手分', (weapon, virtue, step, x, y) => {
+  for (const close of [false, true]) {
+    const g = yard(), q = g.horde!;
+    wear(g, weapon, 'weapon', { virtues: [virtue], make: 0 });
+    const wait = virtue === 'second' ? 20 : virtue === 'brace' ? 10 : 0;
+    const f = dummy(g, 'zombie', x, y + (wait ? 120 : 0));
+    if (virtue === 'gong') f.cds.gong = 2;
+    const c = close && dummy(g, 'zombie', 34, 0);
+    run(g, 1);
+    q.fire = 0; g.hero.comboT = 1; g.hero.combo = step;
+    const tickets = new Set();
+    g.probe = (_, hit) => { if (hit && !hit.quiet) {
+      expect(hit.supply?.spent).toBe(true); tickets.add(hit.supply);
+    } };
+    run(g, 104, t => {
+      if (t === wait) f.y = C + y;
+      return { attack: !t, ax: C + 155, ay: C };
+    });
+    if (c) expect(c.hp).toBeLessThan(c.max);
+    expect(f.hp).toBeLessThan(f.max);
+    expect(tickets.size).toBe(1);
+    expect(q.fire).toBe(10);
+  }
+});
+
+test.each(['bow', 'rite'])('壁で割った %s の破片だけで守り火を戻せる。左右に分かれても一度', weapon => {
+  const g = yard(), q = g.horde!;
+  wear(g, weapon, 'weapon', { virtues: ['fork'], make: 0 });
+  for (let t = -5; t < 6; t++) g.zone.nav[g.zone.cellOf(C + 96, C + 16*t)] = SOLID;
+  q.fire = 0;
+  // 灯の弱い追尾が働かないよう、壁に当たってから左右の敵がやってくる。
+  run(g, 20, t => ({ attack: !t }));
+  expect(g.shots).toHaveLength(2);
+  expect(g.shots.every(s => s.hit.far)).toBe(true);
+  const a = dummy(g, 'zombie', 22, 51), b = dummy(g, 'zombie', 22, -51);
+  run(g, 45);
+  expect(a.hp).toBeLessThan(a.max); expect(b.hp).toBeLessThan(b.max);
+  expect(q.fire).toBe(10);
+});
+
+test('二射目が遅れて結ばれた弦も、罠を完成させた三射目の守り火を使う', () => {
+  for (const spent of [true, false]) {
+    const g = yard(), q = g.horde!;
+    wear(g, 'bow', 'weapon', { virtues: ['tripwire'], make: 0 });
+    q.fire = 0;
+    const first = { spent: !spent }, last = { spent };
+    fireWeapon(g, 1, 0, { type: 'pierce', basic: true, dmg: 5, supply: first }, 360, 1, 0);
+    run(g, 12);
+    fireWeapon(g, 2, Math.PI / 2, { type: 'pierce', basic: true, dmg: 5, supply: last }, 75, 1, 0);
+    run(g, 32);
+    const wire = g.wires[0];
+    expect(wire.supply).toBe(last);
+    const f = dummy(g, 'zombie', (wire.x + wire.bx)/2 - C, (wire.y + wire.by)/2 - C);
+    run(g, 5);
+    expect(f.root).toBeGreaterThan(0);
+    expect(q.fire).toBe(spent ? 0 : 10);
+    expect(last.spent).toBe(true);
+    expect(first.spent).toBe(!spent);
+  }
+});
+
+test('振る方向を問わず敵を探す投げナイフは、空振りを補給に変えない', () => {
+  const g = yard(), q = g.horde!;
+  wear(g, 'great', 'weapon', { make: 0 });
+  wear(g, 'gauntlets', 'hands', { virtues: ['knives'] });
+  const f = dummy(g, 'zombie', -145, 0);
+  q.fire = 0; g.hero.comboT = 1; g.hero.combo = 2;
+  run(g, 60, t => ({ attack: !t }));
+  expect(f.hp).toBeLessThan(f.max);
+  expect(q.fire).toBe(0);
 });

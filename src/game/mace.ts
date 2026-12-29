@@ -1,6 +1,6 @@
 // 鈍器は一打目を当てた体、三打目を落とした足元、照準の先で打ち分ける。
 import type { Game } from './game';
-import type { Foe } from './types';
+import type { Foe, Hit } from './types';
 import type { Swing } from './weapons';
 import { circle, strike } from './combat';
 import { clamp, hypot } from '../core/math';
@@ -11,7 +11,7 @@ function distance(g: Game, f: Foe): number {
 }
 
 // 印を付けてから人数を切り捨てると、鳴らせる敵を見分けられない。先に近い五人に絞る。
-function chimes(g: Game, i: number, front: Foe[], base: number): void {
+function chimes(g: Game, i: number, front: Foe[], base: number, supply: Hit['supply']): void {
   if (i === 1) return;
   const marked = g.foes.filter(f => f.cds.gong > 0 && (f.hp > 0 || i === 2 && front.includes(f)));
   if (i === 0) {
@@ -27,14 +27,14 @@ function chimes(g: Game, i: number, front: Foe[], base: number): void {
   for (const f of marked) f.cds.gong = 0;
   for (const f of marked) {
     if (f.hidden) continue;
-    strike(g, circle(f.x, f.y, 54), { type: 'blunt', dmg: base * 0.6, poise: 38, far: true }, { seen });
+    strike(g, circle(f.x, f.y, 54), { supply, type: 'blunt', dmg: base * 0.6, poise: 38, far: true }, { seen });
     g.fx({ k: 'bell', art: 'resound', x: f.x, y: f.y, r: 54 });
   }
 }
 
 /** 尖った嘴は最初に当たった所、すくう柄は振り抜く途中、鉄球は落ちた所を起点にする。 */
-export function maceStroke(g: Game, s: Swing, i: number, dir: number, base: number, reach: number, front: Foe[]): void {
-  if (g.flag('v.gong')) chimes(g, i, front, base);
+export function maceStroke(g: Game, s: Swing, i: number, dir: number, base: number, reach: number, front: Foe[], supply?: Hit['supply']): void {
+  if (g.flag('v.gong')) chimes(g, i, front, base, supply);
   if (i !== 2 || !g.flag('v.quake') && !g.flag('v.rubble')) return;
   const { x, y } = g.hero, a = dir + (s.bias ?? 0), u = Math.cos(a), v = Math.sin(a), kit = g.kit;
   const tip = s.shape === 'circle' ? s.w : s.shape === 'arc' ? reach * 0.65 : reach;
@@ -44,7 +44,7 @@ export function maceStroke(g: Game, s: Swing, i: number, dir: number, base: numb
   if (g.flag('v.quake')) {
     const seen = new Set<number>();
     for (const delay of [0.22, 0.55, 0.9]) g.after(delay, () => {
-      strike(g, circle(bx, by, 58), { kit, type: 'blunt', dmg: base * 0.42, ground: true, poise: 55, far: true },
+      strike(g, circle(bx, by, 58), { kit, supply, type: 'blunt', dmg: base * 0.42, ground: true, poise: 55, far: true },
         { seen, alongGround: true });
       g.fx({ k: 'thud', art: 'tremorDust', x: bx, y: by, a, r: 58, type: 'blunt' });
     });
@@ -57,7 +57,7 @@ export function maceStroke(g: Game, s: Swing, i: number, dir: number, base: numb
       const r = aim - (j ? 9 : 0), tx = x + u*r - v*42*j, ty = y + v*r + u*42*j;
       if (g.zone.blocksShot(tx, ty)) continue;
       g.lob(bx, by, tx, ty, 'stone', () => {
-        strike(g, circle(tx, ty, 27), { kit, type: 'blunt', dmg: base * 0.32, ground: true, poise: 30, far: true }, { seen });
+        strike(g, circle(tx, ty, 27), { kit, supply, type: 'blunt', dmg: base * 0.32, ground: true, poise: 30, far: true }, { seen });
         g.fx({ k: 'thud', art: 'chips', x: tx, y: ty, r: 27, type: 'blunt' });
       });
     }

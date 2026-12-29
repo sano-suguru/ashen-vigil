@@ -44,13 +44,14 @@ export function armShot(g: Game, s: Shot, basic = false, parts?: ReadonlySet<str
 }
 
 // 二射目より三射目が先に着くこともある。射出時に対にし、着弾時に両端が揃ってから結ぶ。
-export interface Hitch { bow: Item; t: number; paired: boolean; kit: AttackKit; pin?: { x: number; y: number } }
-function tie(g: Game, step: number): Shot['hitch'] {
+export interface Hitch { bow: Item; t: number; paired: boolean; kit: AttackKit; supply?: Hit['supply']; pin?: { x: number; y: number } }
+function tie(g: Game, step: number, supply: Hit['supply']): Shot['hitch'] {
   const bow = g.gear.weapon;
   if (!bow || !g.flag('v.tripwire') || !step) return;
   const q: Hitch | undefined = step === 1 ? { bow, t: 2.6, paired: false, kit: g.kit } : g.hitches[g.hitches.length - 1];
   if (!q || q.bow !== bow || q.paired) return;
-  if (step === 1) g.hitches.push(q); else q.paired = true;
+  // 先に三射目が刺さる場合も、二つの端を結んだ三射目の一手を使う。
+  if (step === 1) g.hitches.push(q); else { q.paired = true; q.supply = supply; }
   return (x, y) => {
     if (q.t <= 0) return;
     if (!q.pin) { q.pin = { x, y }; g.fx({ k: 'snap', x, y }); return; }
@@ -58,7 +59,7 @@ function tie(g: Game, step: number): Shot['hitch'] {
     const { x: bx, y: by } = q.pin, d = hypot(bx - x, by - y);
     if (d < 16 || d > 450 || !g.zone.sees(bx, by, x, y)) return;
     if (g.wires.length >= 3) g.wires.shift();
-    g.wires.push({ x, y, bx, by, t: 7, kit: q.kit });
+    g.wires.push({ x, y, bx, by, t: 7, kit: q.kit, supply: q.supply });
   };
 }
 export function tickWires(g: Game, dt: number): void {
@@ -70,7 +71,7 @@ export function tickWires(g: Game, dt: number): void {
     const s = line(w.x, w.y, ang, d, 4);
     if (!g.foesNear((w.x + w.bx) / 2, (w.y + w.by) / 2, d / 2 + 32).some(f => f.state !== 'dead' && !f.hidden && f.z < 12 && inShape(s, f.x, f.y, f.r))) continue;
     const { kit } = w, dmg = kit.stats.wpn;
-    strike(g, line(w.x, w.y, ang, d, 18), { kit, type: 'cut', dmg, ground: true, far: true, bleed: dmg * 0.3, root: 1.4, poise: 20 });
+    strike(g, line(w.x, w.y, ang, d, 18), { kit, supply: w.supply, type: 'cut', dmg, ground: true, far: true, bleed: dmg * 0.3, root: 1.4, poise: 20 });
     g.fx({ k: 'snap', x: (w.x + w.bx) / 2, y: (w.y + w.by) / 2, r: d, a: ang });
     w.t = 0;
   }
@@ -89,7 +90,7 @@ export function fireWeapon(g: Game, step: number, dir: number, hit: Hit, reach: 
   const kit = hit.kit ?? g.kit;
   if (!hit.kit) hit = { ...hit, kit };
   if (pose === 'drawback') h.parting = dir;
-  const pin = tie(g, step);
+  const pin = tie(g, step, hit.supply);
   if (step === 2 && g.flag('v.plunge')) {
     const a = Math.min(reach, hypot(g.lastIntent.ax - x, g.lastIntent.ay - y)), tx = x + Math.cos(dir) * a, ty = y + Math.sin(dir) * a;
     const n = g.flag('v.fan') ? 3 : 1;
@@ -164,7 +165,7 @@ export function fracture(g: Game, s: Pick<Shot, 'split' | 'splitSpots' | 'splitS
   for (const sign of [-1, 1]) {
     const a = dir + sign * SPLINTER.angle;
     const q = g.shoot({ team: 'hero', x: s.x, y: s.y, z: s.z, vx: Math.cos(a) * SPLINTER.speed, vy: Math.sin(a) * SPLINTER.speed,
-      hit: { kit: s.hit.kit ?? g.kit, type: s.hit.type, dmg: s.hit.dmg * 0.5, far: true, poise: 8, push: 40, bypass: s.hit.bypass },
+      hit: { kit: s.hit.kit ?? g.kit, supply: s.hit.supply, type: s.hit.type, dmg: s.hit.dmg * 0.5, far: true, poise: 8, push: 40, bypass: s.hit.bypass },
       life: SPLINTER.life, r: 4 * (s.splitScale ?? 1), pierce: 0, chain: 0, look: s.look === 'mote' || s.look === 'moth' ? s.hit.type === 'holy' ? 'wick' : 'mote' : 'shard', ret: false, home: 0 });
     for (const id of s.seen) q.seen.add(id);
   }

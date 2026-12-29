@@ -139,7 +139,7 @@ export class Game {
   orbs: Orbit[] = [];
   relics = new Relics();
   hitches: Hitch[] = [];
-  wires: { x: number; y: number; bx: number; by: number; t: number; kit: AttackKit }[] = [];
+  wires: { x: number; y: number; bx: number; by: number; t: number; kit: AttackKit; supply?: Hit['supply'] }[] = [];
   stuck: { x: number; y: number; t: number; dir: number; shadow?: boolean }[] = [];
   braced?: GuardPoint;
   structs: Structure[] = [];
