@@ -3,6 +3,9 @@ import { Game } from '../../src/game/game';
 import { PAIRS, discoveries, fitsWish, huntClues, leadSlot, leads, sources, target } from '../../src/game/leads';
 import { BASES, makeItem } from '../../src/game/gear';
 import { VIRTUE_IDS, compatible, virtuesFor } from '../../src/game/properties';
+import { pairTrail } from '../../src/game/pair-trail';
+import { HUNTS } from '../../src/game/hunts';
+import { prize } from '../../src/game/death';
 import { Rng } from '../../src/core/rng';
 import { loadGame, saveGame } from '../../src/game/save';
 import { arena, run, wear } from '../helpers/game';
@@ -145,4 +148,43 @@ test('相性から指輪を探す。左右のどちらから調べても、地�
       expect(g.flag('v.'+id)).toBeTruthy();
     }
   }
+});
+
+test('二つの細工が同じ弓に付く場所を、引き受けた頼みと土地から併せて引く', () => {
+  const g = arena(), w = { family: 'bow', id: 'fan', pair: 'drill' } as const;
+  g.enter('city'); g.sighting = null; g.plan = null;
+  wear(g, 'bow');
+  expect(pairTrail(g, w)).toBeUndefined();
+  const hunt = HUNTS.find(h => h.id === 'queue')!;
+  g.flags['hunt:queue'] = 1;
+  const seed = g.rng.state;
+  expect(pairTrail(g, w)).toEqual({ via: 'hunt', zone: 'city', name: hunt.name, place: hunt.place, prize: 'drill', local: 'fan' });
+  expect(pairTrail(g, { ...w, id: 'drill', pair: 'fan' })).toEqual(pairTrail(g, w));
+  expect(pairTrail(g, { ...w, family: 'great' })).toBeUndefined();
+  expect(pairTrail(g, { id: 'fan', pair: 'stake', family: 'bow' })).toBeUndefined();
+  expect(g.rng.state).toBe(seed);
+  const finds = Array.from({ length: 100 }, () => prize(g, 25, hunt.find));
+  expect(finds.some(it => fitsWish(it, w))).toBe(true);
+  expect(finds.some(it => !fitsWish(it, w))).toBe(true);
+  g.flags['won:hunt/queue'] = 1;
+  expect(pairTrail(g, w)).toBeUndefined();
+});
+
+test('過去の遭遇と、今いる一団や知らせの来た大群を区別する。終わった防衛は勧めない', () => {
+  const g = arena(), w = { family: 'bow', id: 'bank', pair: 'fork' } as const;
+  g.enter('valley'); g.sighting = null; g.plan = null;
+  const other = { via: 'land', zone: 'high' };
+  expect(pairTrail(g, w)).toEqual(other);
+  g.tracks.kiln = 'valley';
+  expect(pairTrail(g, w)).toMatchObject({ via: 'track', kind: 'kiln', zone: 'valley', local: 'fork', prize: 'bank' });
+  g.plan = { day: g.day + 2, kind: 'under', roads: [], lead: null, big: false };
+  expect(pairTrail(g, w)?.via).toBe('track');
+  g.plan.day--;
+  expect(pairTrail(g, w)).toMatchObject({ via: 'raid', zone: 'home', prize: 'fork', local: 'bank' });
+  g.sighting = { index: 0, x: 0, y: 0, group: { find: ['bank'], lead: 'armor', sign: '', mat: 'iron', party: [] } };
+  expect(pairTrail(g, w)?.via).toBe('passing');
+  g.sighting = null; g.flags['horde:' + g.plan.day] = 1;
+  expect(pairTrail(g, w)?.via).toBe('track');
+  delete g.flags['seen:valley'];
+  expect(pairTrail(g, w)).toEqual(other);
 });

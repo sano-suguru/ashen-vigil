@@ -287,6 +287,7 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .panel.title-screen { width: calc(var(--s) * 300px); background: none; border: none; box-shadow: none; text-align: center; } .ui:has(.title-screen)::before { background: linear-gradient(90deg, transparent, rgba(6, 5, 5, 0.62) 30% 70%, transparent); } .title-screen .logo img { width: calc(var(--s) * 240px); } .title-screen .opt { justify-content: center; text-align: center; } .title-screen .opt .nm { align-items: center; }
 .save-row, .erase-choices { display: flex; align-items: stretch; gap: calc(var(--s) * 3px); }
 .save-row { align-items: center; }
+.title-screen .notice { text-wrap: balance; }
 .save-when { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 1em; }
 .save-row > .small, .save-row.confirm > .small, .title-screen .notice { background: rgba(8, 6, 5, 0.8); padding: calc(var(--s) * 3px); }
 .save-row > :first-child { flex: 1; min-width: 0; }
@@ -311,6 +312,8 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .card .shelter > span { color: #b8a587; }
 .cards .acts .chip.gold { color:#e8bd79; }
 .focus-item { display:flex; gap:calc(var(--s) * 6px); align-items:center; }
+.pair-trail { margin: calc(var(--s) * 6px) 0; border-left: calc(var(--u) * 2) solid #987344; padding-left: calc(var(--s) * 7px); text-wrap: pretty; }
+.pair-trail > * + * { margin-top: calc(var(--s) * 3px); }
 .trail { margin-top:calc(var(--s) * 7px); padding-top:calc(var(--s) * 5px); border-top:var(--u) solid #604734; }
 .trail .small { margin-top:calc(var(--s) * 3px); }
 .bag-pages .chip { width:auto; }
