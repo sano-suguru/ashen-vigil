@@ -1,6 +1,8 @@
 import { footprint } from '../../../game/footprint';
-import { CAM_BASE, CELL } from '../../../game/constants';
+import { CAM_BASE, CELL as CELL_ } from '../../../game/constants';
 import { SOLID, type Spot, type Zone } from '../../zone';
+
+const CELL = CELL_;
 
 // 足元が丸い物と踏み越えられる物は、幹や土台でなく枝張りや庇まで見る。
 const SHADE: Record<string, [number, number]> = {
@@ -57,11 +59,19 @@ export function layOutNotes(z: Zone): void {
  * その一品だけを同じ側に寄せ、左右から手を伸ばせる幅と、手前の崖に隠れない場所を探す。 */
 function settle(z: Zone, s: Spot, far: number): void {
   const start = z.near(s.x, s.y, 5, 40);
-  const fixtures = [...z.spots.filter(p => p !== s), ...z.portals];
+  // 候補は元の場所から far まで。広い野の全ての道しるべとの距離を、候補ごとに測り直さない。
+  const keep: { x: number; y: number; r: number }[] = [];
+  const leave = (p: { x: number; y: number }, r: number) => {
+    if (Math.abs(p.x - s.x) <= far + r && Math.abs(p.y - s.y) <= far + r) keep.push({ x: p.x, y: p.y, r });
+  };
+  for (const p of z.spots) if (p !== s) leave(p, 46);
+  for (const p of z.portals) leave(p, 46);
   // 大聖堂では灯が往復する。巡回の端で待っても閂か灯に見つかる場所へ箱を動かさない。
-  const vigil = s.id === 'stores' && z.id === 'cathedral' ? [z.mark('tool'), z.mark('watch-1'), z.mark('watch1')] : [];
-  const solid = s.kind === 'chest' && !s.when;
-  const pieces = z.pots.filter(p => Math.abs(p.x - s.x) < far + 26 && Math.abs(p.y - s.y) < far + 26);
+  if (s.id === 'stores' && z.id === 'cathedral') {
+    for (const mark of ['tool', 'watch-1', 'watch1']) leave(z.mark(mark), 105);
+  }
+  if (s.kind === 'chest' && !s.when) for (const p of z.packs) leave(p, 24);
+  for (const p of z.pots) leave(p, 26);
   const tall: { x: number; y: number; r: number; top: number }[] = [];
   const shadeOf = (x: number, y: number, kind: string, v: number) => {
     if (Math.abs(x - s.x) > far + 300 || Math.abs(y - s.y) > far + 300) return;
@@ -87,17 +97,20 @@ function settle(z: Zone, s: Spot, far: number): void {
   let least = Infinity, bx = s.x, by = s.y;
   // ぴったりの候補がない狭い部屋では、入った時の視点から一番よく見える所を控える。
   const consider = (x: number, y: number) => {
-    if (fixtures.some(p => Math.hypot(p.x - x, p.y - y) < 46)) return false;
-    if (vigil.some(p => Math.hypot(p.x - x, p.y - y) < 105)) return false;
-    if (solid && z.packs.some(p => Math.hypot(p.x - x, p.y - y) < 24)) return false;
-    if (pieces.some(p => Math.hypot(p.x - x, p.y - y) < 26)) return false;
     const n = Math.ceil(Math.hypot(x - start.x, y - start.y) / 4);
+    // 移す距離・足元の狭さ・手前の陰はいずれも減点。ここまでで元の候補に負けていれば残りを測らない。
+    const distance = n * 0.1;
+    if (distance >= least) return false;
+    for (const p of keep) {
+      const dx = p.x - x, dy = p.y - y;
+      if (Math.abs(dx) < p.r && Math.abs(dy) < p.r && Math.hypot(dx, dy) < p.r) return false;
+    }
     for (let i = 1; i < n; i++) if (!z.free(start.x + (x - start.x) * i / n, start.y + (y - start.y) * i / n)) return false;
     let tight = false;
     for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
       const dd = i * i + j * j;
       if (dd > 10 || z.free(x + i * CELL, y + j * CELL)) continue;
-      if (dd <= 5) return false;
+      if (dd <= 5 || distance + 12 >= least) return false;
       tight = true;
     }
     const h = z.cliffs.lift(x, y);
@@ -109,6 +122,7 @@ function settle(z: Zone, s: Spot, far: number): void {
       // 床置きの物同士を離す。背の高い物は、その先端が手記の手前の縁に届くかも見る。
       if (Math.abs(inFront) < p.r + 16) shade = Math.max(shade, p.r + 16 - Math.hypot(dx, dy));
       if (inFront > 0) shade = Math.max(shade, Math.min(p.r + 22 - side, p.top - h + 13 - inFront * 0.5));
+      if (shade + distance + (tight ? 12 : 0) >= least) return false;
     }
     if (self) for (const p of behind) {
       const dx = x - p.x, dy = y - p.y, inFront = sn * dx + c * dy;
@@ -116,7 +130,7 @@ function settle(z: Zone, s: Spot, far: number): void {
       const side = Math.abs(c * dx - sn * dy);
       shade = Math.max(shade, Math.min(self[0] + 15 - side, h + self[1] + 11 - p.ground - inFront * 0.5));
     }
-    let score = shade + n * 0.1 + (tight ? 12 : 0);
+    let score = shade + distance + (tight ? 12 : 0);
     if (score >= least) return false;
     const rise = ledge(z, x, y);
     score += rise;
