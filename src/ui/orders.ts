@@ -6,7 +6,7 @@ import { traceOf } from '../game/heirlooms';
 import { WORLD } from '../game/places';
 import { NOTES } from '../game/story';
 import { UNIQUES } from '../game/uniques';
-import { btn, el, img } from './dom';
+import { btn, el, img, onChoice } from './dom';
 import { costRow, itemCard } from './describe';
 import { baseIcon } from './icons';
 import { replaced } from './inventory';
@@ -60,7 +60,7 @@ export function ledger(g: Game, box: HTMLElement, initial: string, remember: (id
       if (n) menu.append(new Option(s.name + '（' + n + '）', s.kind));
     }
     menu.value = kind;
-    menu.onchange = () => { kind = menu.value; draw(ask); };
+    onChoice(menu, () => { kind = menu.value; draw(ask); });
     sort.replaceChildren(...(menu.length > 2 ? [menu] : []));
     const matches = ids.filter(id => !kind || UNIQUES[id].kind === kind);
     current = matches.includes(pick) ? pick : matches[0];

@@ -3,11 +3,11 @@ import { discoveries, unreadGifts } from '../game/leads';
 import type { Game } from '../game/game';
 import { FAMILY_NAMES } from '../game/types';
 import { TAINTS } from '../game/taints';
-import { alternatives, familyOf, materialsOf, patternName, slotFor, SLOTS, workedPlain } from '../game/gear';
+import { alternatives, familyOf, itemName, materialsOf, patternName, slotFor, SLOTS, workedPlain } from '../game/gear';
 import { temperCost, tempered } from '../game/craft';
 import { WEAPONS } from '../game/weapons';
 import { VIRTUES } from '../game/properties';
-import { el, btn } from './dom';
+import { el, btn, onChoice } from './dom';
 import { costRow, itemIcon, itemCard, itemLabel } from './describe';
 
 // 三つの細工を持つ品も、袋の幅に合わせて名前の切れ目で折り返す。
@@ -17,10 +17,36 @@ export function details(it: Item): string | HTMLElement {
 }
 
 export function bagPages(current: number, count: number, jump: (page: number) => void): HTMLElement | null {
-  return count <= 1 ? null : el('div', 'bag-pages',
-    btn('前へ', () => jump(current - 1), 'chip', current === 0),
-    el('span', 'small', (current + 1) + ' / ' + count),
-    btn('次へ', () => jump(current + 1), 'chip', current + 1 >= count));
+  if (count <= 1) return null;
+  const many = count > 3;
+  const pages = el('div', 'bag-pages',
+    many && btn('先頭', () => jump(0), 'chip small', current === 0),
+    btn('前へ', () => jump(current - 1), 'chip', current === 0));
+  if (many) {
+    // 何千ページあっても、選択肢をページ数だけ作らない。欄を離れただけでは移動しない。
+    const field = document.createElement('input');
+    field.type = 'text'; field.inputMode = 'numeric'; field.value = String(current + 1);
+    field.setAttribute('aria-label', 'ページ番号'); field.title = '番号を入力し Enter で移動';
+    field.maxLength = String(count).length;
+    field.onfocus = () => field.select();
+    field.onblur = () => { field.value = String(current + 1); };
+    field.onkeydown = e => {
+      if (e.isComposing || e.code !== 'Enter' && e.code !== 'NumpadEnter') return;
+      e.preventDefault();
+      const value = field.value.normalize('NFKC').trim();
+      const n = /^\d+$/.test(value) ? Number(value) : 0;
+      if (!n || n > count || n === current + 1) {
+        field.value = String(current + 1); field.select(); return;
+      }
+      const panel = field.closest('.panel');
+      jump(n - 1);
+      panel?.querySelector<HTMLInputElement>('.bag-pages input')?.focus({ preventScroll: true });
+    };
+    pages.append(field, el('span', 'small', '/ ' + count));
+  } else pages.append(el('span', 'small', (current + 1) + ' / ' + count));
+  pages.append(btn('次へ', () => jump(current + 1), 'chip', current + 1 >= count));
+  if (many) pages.append(btn('最後', () => jump(count - 1), 'chip small', current + 1 >= count));
+  return pages;
 }
 
 export function familyMenu(pool: readonly Item[], selected: string, change: (id: string) => void): HTMLElement {
@@ -32,7 +58,7 @@ export function familyMenu(pool: readonly Item[], selected: string, change: (id:
     if (count) menu.append(new Option(`${FAMILY_NAMES[fam]}（${count}）`, fam));
   }
   menu.value = selected;
-  menu.onchange = () => change(menu.value);
+  onChoice(menu, () => change(menu.value));
   return menu;
 }
 
@@ -50,7 +76,8 @@ export function returns(items: readonly Item[]): string {
 /** 部位やページをまたいで選んだ物は、確定前に必ず一か所に並べる。 */
 export function checkScrap(g: Game, box: HTMLElement, items: Item[], unmark: (it: Item) => void, execute: () => void): void {
   const col = el('div', 'mid'), list = el('div', 'scroll list goods'), detailsBox = el('div', 'scroll cards');
-  box.append(col, detailsBox);
+  const receipt = el('div', 'receipt');
+  box.append(col, el('div', 'review', detailsBox, receipt));
   items.sort((a, b) => Number(!!(b.tempered || b.forged)) - Number(!!(a.tempered || a.forged)) || b.rank - a.rank || b.level - a.level);
   const size = 24;
   let pick = 0;
@@ -74,9 +101,12 @@ export function checkScrap(g: Game, box: HTMLElement, items: Item[], unmark: (it
     detailsBox.replaceChildren(actions, itemCard(it, replaced(g, it), g));
     detailsBox.scrollTop = 0;
     list.scrollTop = top;
-    col.append(el('div', 'gold', returns(items)),
+    // 開く時のクリックが続いたり、決定キーを重ねて押したりしても分解しない。
+    // 全身表示・二品の比較のどちらから来ても離れた位置に置き、既定の決定先から外す。
+    const what = it.unique ? `「${itemName(it)}」` : `${items.length}点`;
+    receipt.replaceChildren(el('div', 'gold', returns(items)),
       el('div', 'small', '分解した品は取り戻せない。'),
-      el('div', 'acts', btn(`${items.length}点を分解する`, execute, 'main')));
+      el('div', 'acts', btn(`${what}を分解する`, execute, 'down')));
   }
   draw();
 }
@@ -172,7 +202,7 @@ export function rack(g: Game, state: Rack, current: Item | null, choose: (it: It
   for (const [id, [title, items]] of groups) menu.append(new Option(`${title}（${items.length}）`, id));
   menu.value = state.tab;
   const jump = (page: number) => { state.page = page; choose(null); };
-  menu.onchange = () => { state.tab = menu.value; jump(0); };
+  onChoice(menu, () => { state.tab = menu.value; jump(0); });
   const all = groups.get(state.tab)![1], size = 24, count = Math.ceil(all.length / size);
   state.page = Math.min(state.page, count - 1);
   const showing = all.slice(size * state.page, size * (state.page + 1));

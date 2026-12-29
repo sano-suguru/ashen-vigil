@@ -43,14 +43,14 @@ import { facedLords, fitsWish, huntClues, leadSlot } from '../game/leads';
 import { sought, study } from './search';
 import { refit, improvement } from './refit';
 import { market } from './market';
-import { familyMenu, bagPages, newFinds, rack, details, replaced, returns, checkScrap, compareCopies } from './inventory';
+import { familyMenu, bagPages, newFinds, rack, details, replaced, checkScrap, compareCopies } from './inventory';
 import { ledger } from './orders';
 import { artButton, relicArts } from './relic-arts';
 import { inscription, journal } from './journal';
 import { NOTES, REMAINS } from '../game/story';
 import { QUIET } from '../game/awaken';
 import { BOSSES } from '../game/deep-bosses';
-import { btn, cls, el, img, text, width } from './dom';
+import { btn, cls, el, img, onChoice, text, width } from './dom';
 import { baseIcon, itemArt, itemArtSmall, miscIcon, skillIcon } from './icons';
 import { portrait } from './portrait';
 import { drainLevel, hasDrain } from '../game/draining';
@@ -121,7 +121,6 @@ export class Ui {
   private filters: string[] = [];
   private weaponKind = '';
   private recycle = new Set<number>();
-  private confirmBreak: Item | null = null;
   private bagPage = 0;
   /** 試しに装備した後、袋の条件から外れた元の品にもすぐ戻れるようにする。 */
   private previous: Partial<Record<SlotName, Item>> = {};
@@ -180,7 +179,7 @@ export class Ui {
   setGame(g: Game | null): void {
     this.quarry.hide(); this.previous = {};
     this.pickSlot = 'weapon'; this.pickSkill = this.bagPage = 0; this.order = 'new'; this.filters = []; this.weaponKind = '';
-    this.pickItem = this.confirmBreak = null; this.rack = { tab: 'on', page: 0 }; this.recycle.clear();
+    this.pickItem = null; this.rack = { tab: 'on', page: 0 }; this.recycle.clear();
     this.comparison = undefined;
     this.g = g; this.closePanel(true); this.speech = null; this.building = null; this.toast.replaceChildren(); this.log.replaceChildren(); this.map.forget(); this.late = 1; this.title.replaceChildren(); this.hintSeconds.clear();
     cls(this.root, 'off', !g);
@@ -380,6 +379,7 @@ export class Ui {
     const g = this.g, k = this.host.settings.keys;
     if (this.waitKey) { if (code !== 'Escape') { for (const a of ACTIONS) if (k[a.id] === code) k[a.id] = k[this.waitKey]; k[this.waitKey] = code; saveSettings(this.host.settings); } this.waitKey = null; this.redraw?.(); return true; }
     // 開いている画面のボタンはここで押し、キーを遊びの側へ渡さない（閉じた同じ押しで回避が出ないように）。
+    if (this.panel && code === k.use && document.activeElement?.matches('select, input')) return true;
     if (this.panel && (code === k.use || code === 'Enter' || code === 'Space')) { const e = document.activeElement; (e instanceof HTMLButtonElement && this.panel.contains(e) ? e : this.panel.querySelector<HTMLButtonElement>('button.main:not(.off)'))?.click(); return true; }
     if (!g) { if (code === 'Escape' && this.panel) { this.back(); return true; } return !!this.panel; }
     if (code === 'Escape') { if (this.panel) this.back(); else if (this.building) this.building = null; else if (this.speech) this.speech = null; else this.menu(); return true; }
@@ -470,7 +470,7 @@ export class Ui {
     this.panel = p; this.root.append(p); cls(this.root, 'modal', true);
     if (first) this.host.sound('open');
   }
-  closePanel(quiet = false): void { this.compareFoe = ''; this.sideBySide = false; this.confirmBreak = null; this.recycle.clear(); if (!this.panel) return; this.panel.remove(); this.panel = null; this.redraw = null; this.waitKey = null; cls(this.root, 'modal', false); if (!quiet) this.host.sound('close'); }
+  closePanel(quiet = false): void { this.compareFoe = ''; this.sideBySide = false; this.recycle.clear(); if (!this.panel) return; this.panel.remove(); this.panel = null; this.redraw = null; this.waitKey = null; cls(this.root, 'modal', false); if (!quiet) this.host.sound('close'); }
   private again(): void { this.redraw?.(); }
   refresh(): void { this.again(); }
   private pay(ok: unknown): void { this.host.sound(ok ? 'select' : 'deny'); this.again(); }
@@ -505,7 +505,6 @@ export class Ui {
   private linkedArts(g: Game): void {
     const back = this.page;
     const focus = back === 'gear' ? g.gear[this.pickSlot] : undefined;
-    this.confirmBreak = null;
     this.show('book', '固有品と技', b => {
       relicArts(g, b, skillKeys(this.host.settings.keys), focus, {
         weapon: family => {
@@ -520,7 +519,6 @@ export class Ui {
     this.panel?.querySelector('.list .sel')?.scrollIntoView({ block: 'nearest' });
   }
   private finds(g: Game): void {
-    this.confirmBreak = null;
     this.show('book', '拾い物', b => {
       const box = el('div', 'page two'); b.append(box);
       newFinds(g, box, (it, slot) => {
@@ -533,7 +531,6 @@ export class Ui {
   }
   private search(g: Game, it: Item | null, focus?: string): void {
     const top = this.panel?.querySelector('.legend')?.scrollTop;
-    this.confirmBreak = null;
     this.show('book', '細工の手掛かり', b => {
       const box = el('div', 'page two'); b.append(box);
       study(g, box, it, w => {
@@ -550,7 +547,7 @@ export class Ui {
     if (focus) this.panel?.querySelector('.list .opt.sel')?.scrollIntoView({ block: 'nearest' });
   }
   private compareWithWorn(it: Item): void {
-    this.sideBySide = true; this.confirmBreak = null; this.pickItem = it; this.bagPage = -1;
+    this.sideBySide = true; this.pickItem = it; this.bagPage = -1;
     if (it.kind === 'weapon' && this.weaponKind && this.weaponKind !== familyOf(it)) this.weaponKind = '';
     this.filters = this.filters.filter(id => it.virtues.includes(id));
     this.book('gear');
@@ -562,7 +559,6 @@ export class Ui {
     const { count, patterns } = alternatives(sample, stock);
     if (count < 2) return null;
     const b = btn((sample.unique ? '同名 ' : count > patterns.length ? '似た品 ' : '同型 ') + count + '点', () => {
-      this.confirmBreak = null;
       this.show('book', '装備の比較', body => {
         const box = el('div', 'page gear paired'); body.append(box);
         compareCopies(g, box, sample, stock, it => this.compareWithWorn(it), it => this.recycle.delete(it.id));
@@ -577,7 +573,7 @@ export class Ui {
     const kind = SLOTS.find((s) => s.slot === this.pickSlot)!.kind, now = g.gear[this.pickSlot];
     const cell = (it: Item | undefined, name: string, cls0: string, f: () => void): HTMLButtonElement => { const b = btn(it ? [img(itemArt(it), 'art'), it.taint ? el('i', 'stain') : null] : el('span', 'small', name), f, `niche rank${it?.rank ?? 0}${it ? '' : ' empty'} ${cls0}`); b.title = it ? itemName(it) : name; return b; };
     const jump = (page = 0) => {
-      this.pickItem = this.confirmBreak = null; this.bagPage = page;
+      this.pickItem = null; this.bagPage = page;
       this.again();
       this.panel?.querySelectorAll('.goods, .cards').forEach(view => { view.scrollTop = 0; });
     };
@@ -619,11 +615,11 @@ export class Ui {
     if (filters.length) byEffect.append(new Option(counts.size ? '細工を追加' : '絞り込み中', '+', true, true));
     const ids = [...counts.keys()].sort((a, b) => VIRTUES[a].label.localeCompare(VIRTUES[b].label, 'ja'));
     for (const id of ids) byEffect.append(new Option(`${VIRTUES[id].label}（${counts.get(id)}）`, id));
-    byEffect.onchange = () => {
+    onChoice(byEffect, () => {
       if (byEffect.value === '+') return;
       this.filters = byEffect.value ? [...filters, byEffect.value] : [];
       jump();
-    };
+    });
     const order = el('div', 'sort', ...([['new', '新着'], ['rank', '等級'], ['lock', '保護'], ['weak', '弱点']] as const).map(([id, word]) =>
       id === 'weak' && !compare ? null : btn(word, () => { this.order = id; jump(); }, this.order === id ? 'chip sel' : 'chip')), byEffect);
     const tags = el('div', 'chips sieve');
@@ -636,7 +632,7 @@ export class Ui {
     const toggle = (it: Item) => {
       if (!selectable(it)) return;
       if (this.recycle.has(it.id)) this.recycle.delete(it.id); else this.recycle.add(it.id);
-      this.confirmBreak = null; this.again();
+      this.again();
     };
     for (const it of visible) {
       const k = lord ? affinity(lord, basicType(it)) : 0;
@@ -648,7 +644,7 @@ export class Ui {
         el('span', 'small item-mark',
           fitsWish(it, g.wish) || badge ? el('span', '', fitsWish(it, g.wish) ? '◇' : '', badge) : null,
           marked ? el('span', 'down', '分解') : 'Lv.' + it.level, bonus)],
-        () => { this.pickItem = it; it.seen = true; this.confirmBreak = null; this.again(); this.resetCard(); }, it === pick ? 'sel' : '');
+        () => { this.pickItem = it; it.seen = true; this.again(); this.resetCard(); }, it === pick ? 'sel' : '');
       b.title = [itemName(it), ...(lord && k ? [(lord.name ?? FOES[lord.kind].name) + (k > 0 ? 'の弱点' : 'の耐性')] : []), ...it.virtues.map(id => VIRTUES[id].text), selectable(it) ? '右クリックでまとめて分解に加える' : ''].join('\n');
       b.oncontextmenu = e => { e.preventDefault(); toggle(it); };
       have.append(b);
@@ -667,7 +663,7 @@ export class Ui {
     if (pick) {
       const actions = el('div', 'acts', btn('装備する', () => { this.recycle.delete(pick.id); this.wear(g, pick); }, 'main'),
         btn(pick.lock ? '保護を外す' : '保護する', () => {
-          pick.lock = !pick.lock; pick.seen = true; this.recycle.delete(pick.id); this.confirmBreak = null;
+          pick.lock = !pick.lock; pick.seen = true; this.recycle.delete(pick.id);
           // 保護順では印を付けた品が別ページへ移る。次のクリックが別の品に当たらないよう追う。
           this.bagPage = -1; this.again();
           this.panel?.querySelector('.goods .sel')?.scrollIntoView({ block: 'nearest' });
@@ -680,10 +676,9 @@ export class Ui {
       const copies = this.copies(g, pick);
       if (copies) links.append(copies);
       if (selectable(pick)) links.append(btn(this.recycle.has(pick.id) ? '分解から外す' : '分解に加える', () => toggle(pick), 'chip'));
-      else if (pick.unique && !pick.lock && !pick.taint) links.append(btn(this.confirmBreak === pick ? `分解する　${returns([pick])}` : 'この固有品を分解…', () => {
-        if (this.confirmBreak === pick) { g.salvage(pick); this.pickItem = null; this.confirmBreak = null; } else this.confirmBreak = pick;
-        this.again();
-      }, 'chip'));
+      else if (pick.unique && !pick.lock && !pick.taint) {
+        links.append(btn('この固有品を分解…', () => this.scrap(g, pick), 'chip'));
+      }
       cards.append(itemCard(pick, now ?? null, g, { keys: skillKeys(this.host.settings.keys), foe: lord }));
     }
     const other = now && (!pick || !samePattern(now, pick)) ? this.copies(g, now) : null;
@@ -699,7 +694,6 @@ export class Ui {
     const heading = el('div', 'sort', el('h3', '', name + '　' + list.length + '点'));
     if (kind === 'ring') heading.append(btn('もう片方', () => {
       this.pickSlot = this.pickSlot === 'ring1' ? 'ring2' : 'ring1';
-      this.confirmBreak = null;
       // 空いている指を選ぶと全身表示に戻る。列の位置は変わっても、同じ候補を残す。
       redrawGear();
     }, 'chip gold'));
@@ -709,7 +703,7 @@ export class Ui {
       // その場に留まり、比べている欄の中だけで次へ進む。条件を変えただけでは確認済みにしない。
       const read = btn(`未確認 ${fresh.length}`, () => {
         const it = fresh[0];
-        it.seen = true; this.pickItem = it; this.bagPage = -1; this.confirmBreak = null;
+        it.seen = true; this.pickItem = it; this.bagPage = -1;
         this.again(); this.resetCard();
         this.panel?.querySelector('.mid .goods .sel')?.scrollIntoView({ block: 'nearest' });
       }, 'chip small gold');
@@ -742,16 +736,22 @@ export class Ui {
     }
   }
   private resetCard(): void { const card = this.panel?.querySelector('.cards:not(.current)'); if (card) card.scrollTop = 0; }
-  private scrap(g: Game): void {
+  private scrap(g: Game, relic?: Item): void {
     this.show('book', '分解の確認', b => {
       const box = el('div', 'page two'); b.append(box);
-      const items = g.items.filter(i => selectable(i) && this.recycle.has(i.id));
+      // 固有品は選択中の一括分解に混ぜない。戻った時にも元の印を残す。
+      const items = relic ? [relic] : g.items.filter(i => selectable(i) && this.recycle.has(i.id));
       checkScrap(g, box, items, it => {
         this.recycle.delete(it.id);
         if (items.length === 1) this.book('gear');
       }, () => {
-        for (const it of items) if (selectable(it)) g.salvage(it);
-        this.recycle.clear(); this.host.sound('select'); this.book('gear');
+        if (relic) {
+          if (!relic.lock && !relic.taint) g.salvage(relic);
+        } else {
+          for (const it of items) if (selectable(it)) g.salvage(it);
+          this.recycle.clear();
+        }
+        this.host.sound('select'); this.book('gear');
       });
     }, { back: 'gear' });
   }

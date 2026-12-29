@@ -40,3 +40,24 @@ test('画面を離れた時の押し残しで攻撃や撤去をしない', () =>
     expect(input.wheel).toBe(0);
   });
 });
+
+test('絞り込みの開閉・音量・ページ番号を操作しても、既定の装備や鍛冶が決定されない', () => {
+  mouse((input, _canvas, win) => {
+    const use = vi.fn(() => true);
+    input.onKey = use;
+    for (const [tagName, type] of [['SELECT', 'select-one'], ['INPUT', 'range'], ['INPUT', 'text']]) {
+      Object.assign(win, { tagName, type });
+      for (const code of ['Enter', 'NumpadEnter', 'Space', 'PageDown', 'ArrowDown', 'Digit1', 'Home', 'End']) {
+        const event = Object.assign(new Event('keydown', { cancelable: true }), { code });
+        win.dispatchEvent(event);
+        expect(event.defaultPrevented || input.wasPressed(code) || input.isDown(code)).toBe(false);
+      }
+    }
+    expect(use).not.toHaveBeenCalled();
+    win.dispatchEvent(Object.assign(new Event('keydown'), {code:'Escape'}));
+    expect(use).toHaveBeenCalledWith('Escape');
+    Object.assign(win, { tagName: 'BUTTON' });
+    win.dispatchEvent(Object.assign(new Event('keydown'), {code:'Enter'}));
+    expect(use).toHaveBeenCalledWith('Enter');
+  });
+});

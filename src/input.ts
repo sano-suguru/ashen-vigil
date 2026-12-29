@@ -24,6 +24,11 @@ export class Input {
     for (const type of ['mousedown', 'touchend'] as const) window.addEventListener(type, () => this.onGesture?.(), true);
     window.addEventListener('keydown', (e) => {
       this.onGesture?.();
+      // 開閉と絞り込みに使うキーが、装備・鍛冶など画面の既定のボタンにも届くのを防ぐ。
+      const target = e.target as HTMLInputElement | null;
+      if (target?.tagName === 'INPUT' && target.type === 'text' && e.code !== 'Escape' && e.code !== 'Tab') return;
+      if ((target?.tagName === 'SELECT' || target?.tagName === 'INPUT') &&
+          /^(Arrow.*|PageUp|PageDown|Home|End|Enter|NumpadEnter|Space|Digit\d|Numpad\d|Backspace|Delete)$/.test(e.code)) return;
       if (e.code === 'Tab' || e.code === 'Space') e.preventDefault();
       if (e.repeat) return;
       if (this.onKey?.(e.code)) {

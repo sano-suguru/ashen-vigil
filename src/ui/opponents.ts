@@ -4,7 +4,7 @@ import { FOES } from '../game/foes';
 import { announced, comingCompany, hordeKind } from '../game/hordes';
 import { faced, type Opponent } from '../game/matchup';
 import { lastOpponent } from '../game/return-trip';
-import { el } from './dom';
+import { el, onChoice } from './dom';
 
 interface Choice { id: string; from: string; foe: Opponent }
 
@@ -42,6 +42,6 @@ export function chooseFoe(list: Choice[], id: string, pick: (id: string) => void
     const name = c.foe.name ?? FOES[c.foe.kind].name;
     menu.append(new Option(c.from + '　' + name, c.id, false, id === c.id));
   }
-  menu.onchange = () => pick(menu.value);
+  onChoice(menu, () => pick(menu.value));
   return el('label', 'sort versus small', '攻撃の相性', menu);
 }
