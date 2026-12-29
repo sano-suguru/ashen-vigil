@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { SOLID } from '../../src/world/zone';
 import { armShot } from '../../src/game/ballistics';
+import { GIANTS, joint } from '../../src/game/giants';
 import { arena, foe, run, wear } from '../helpers/game';
 
 test.each([0,1,2])('ブーメランが戻るとき、実際に飛び移った %i 回だけチェインの減衰を残す',hops=>{
@@ -142,5 +143,29 @@ test('回り込みは相手から見た一打の向き。射手だけが後ろ�
     run(g,14);
     expect(s.seen.has(q.id)).toBe(true);
     expect(q.bleed>0).toBe(wall);
+  }
+});
+
+test('矢が先に触れるのが弱点か胴かは位置で決まる。短い一歩でも長い一歩でも予測と一致する', () => {
+  for (const kind of Object.keys(GIANTS)) {
+    const g = arena(), f = foe(g, kind, 244, 0, { hp: 1e5 });
+    f.state = 'act'; f.wait = 100; f.pose = 'idle'; f.poise = 1e5;
+    f.heading = 0;
+    const p = joint(f), dir = Math.atan2(p.y - f.y, p.x - f.x);
+    for (const side of [0, 90, 180]) for (const speed of [410, 950]) {
+      f.cds.clink = 0;
+      const a = dir + side * Math.PI / 180, u = Math.cos(a), v = Math.sin(a);
+      const s = dart(g, 0);
+      s.hit.basic = true;
+      s.x = p.x + 124 * u; s.y = p.y + 124 * v;
+      s.vx = -speed * u; s.vy = -speed * v;
+      s.home = 0.001;
+      run(g, 24);
+      // 舳先だけは、真横から見ても胴より手前に張り出す。
+      const weak = side === 0 || side === 90 && kind === 'keel';
+      expect(s.seen.has(f.id)).toBe(true);
+      expect(s.guided?.part, kind + '/' + side).toBe(weak);
+      expect(g.takeFx().some(e => e.k === 'joint'), kind + '/' + side).toBe(weak);
+    }
   }
 });

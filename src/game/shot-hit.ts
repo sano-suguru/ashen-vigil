@@ -28,9 +28,11 @@ function touches(g: Game, s: Shot, x: number, y: number, dx: number, dy: number)
     if (t <= 1 && cover(f, t)) t = Infinity;
     if (giant) {
       const p = joint(f), at = discEntry(x, y, dx, dy, s.r, p);
-      if (at <= 1 && jointFaces(f, p, x, y) && !cover(p, at)) {
+      // 胴を先に打ったらそこで止める。遠くから射線を見積もる時も、短い一歩を進める時も、
+      // 向こう側かどうかを矢先が触れる一点から決め、矢速や更新の端数に左右されないようにする。
+      if (at <= 1 && at <= t && jointFaces(f, p, x + dx * at, y + dy * at) && !cover(p, at)) {
         weak = true;
-        t = Math.min(t, at);
+        t = at;
       }
     }
     if (f.spine) for (const q of f.spine) {
