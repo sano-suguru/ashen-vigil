@@ -70,7 +70,7 @@ function waiting(g:Game,s:Errand):ErrandRule {
         if(dist(from,q)>112 || !g.zone.sees(from.x,from.y,q.x,q.y))continue;
         queue.push(q);from=q;
       }
-      if(!queue.length){f.cds.admit=2.2;return;}
+      if(!queue.length){f.delays.set('admit',2.2);return;}
       f.heading=angle(f,queue[0]);
       pose(f,'shove',1.51,0.86);
       passing=true;pass.frame=1;
@@ -257,7 +257,7 @@ function bakehouse(g:Game,s:Errand):ErrandRule {
     interrupt(){s.hide(...ash);ash.length=0;fuel.frame=+empty;},
     *run(g,f){
       const trail=links(g);
-      if(!trail.length){f.cds.rake=1;return;}
+      if(!trail.length){f.delays.set('rake',1);return;}
       f.heading=angle(f,trail[0].at);
       g.fx({k:'scoop',x:f.x,y:f.y});
       pose(f,'rake',1.87,1.16);

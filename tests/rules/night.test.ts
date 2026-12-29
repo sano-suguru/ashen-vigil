@@ -486,3 +486,28 @@ test('頼まれ事の名を聞いただけでは手口は分からない。目�
   expect(q.flags['met:hunt/queue']).toBe(1);
   expect(q.flags['met:hunt/witness']).toBeUndefined();
 });
+
+test('赤い札を渡せない列と、点火前に骨から離された焼き手は、不発の技だけ短い間でやり直す', () => {
+  for (const id of ['queue', 'baker']) {
+    const { g, f, s } = night(id, 142);
+    if (id === 'queue') {
+      const q = foe(g, 'zombie', 32);
+      q.delays.recover = 10;
+      s.escorts.push(q);
+      s.rule = errandRule(g, s);
+    }
+    const key = s.rule!.id;
+    run(g, 1);
+    expect(f.state, id).toBe('act');
+    expect(f.delays.get(key), id).toBeGreaterThan(4);
+    // 選んでから実際に手を伸ばすまでの間に射程の外へ押す。
+    if (id === 'queue') s.escorts[0].y += 167;
+    else f.y += 264;
+    run(g, 1);
+    const retry = id === 'queue' ? 2.2 : 1;
+    expect(f.delays.get(key), id).toBe(retry);
+    expect(f.cds[key], id).toBeUndefined();
+    expect(g.tells.some(q => q.foe === f.id), id).toBe(false);
+    expect(s.props.some(p => p.kind === 'receipt' || p.kind === 'bonegrit'), id).toBe(false);
+  }
+});
