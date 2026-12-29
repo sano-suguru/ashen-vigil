@@ -225,3 +225,59 @@ test('守備長の突進は、主人公が途中で部屋を出ても予告し�
   expect(f.x).toBeCloseTo(end);
   expect(g.tells).not.toContain(lane);
 });
+
+function nearDoor(id: string, move: string) {
+  const g = arena({ seed: 4 }), h = g.hero, f = foe(g, id, 0, 0, { rank: 3 });
+  f.boss = id; g.boss = f; f.x += 420; f.out = 420;
+  f.phase = 2; f.state = 'act'; f.tgt = h; f.think = 2;
+  h.x += 497; h.ghost = 16;
+  f.script = FOES[id].moves.find(m => m.id === move)!.run(g, f);
+  run(g, 12);
+  h.x += 122;
+  return { g, f, h };
+}
+
+test('根を食う母が飛び出す所から体だけが戻らない。続く二つの輪も同じ足元から出る', () => {
+  const { g, f } = nearDoor('broodmother', 'dig');
+  run(g, 50);
+  const { x, y } = g.tells.find(t => t.r === 72)!;
+  expect(x).toBe(f.homeX + 560);
+  run(g, 44);
+  expect(g.takeFx().find(q => q.k === 'slam')).toMatchObject({ x, y });
+  expect(f).toMatchObject({ x, y });
+  const rings = g.tells.filter(t => t.shape === 'ring');
+  expect(rings).toHaveLength(2);
+  for (const wave of rings) expect(wave).toMatchObject({ x, y });
+});
+
+test('ヒルデは縄の予告を辿り、端まで来たら部屋の方へ振り戻す', () => {
+  const { g, f } = nearDoor('ropewife', 'last');
+  const lane = g.tells.find(t => t.omen === 'rope')!;
+  expect(lane.x + lane.r).toBe(f.homeX + 560);
+  for (let i = 0; i < 100 && g.tells.includes(lane); i++) run(g, 1);
+  expect(f.x).toBeCloseTo(lane.x + lane.r);
+  expect(f.y).toBeCloseTo(lane.y);
+  run(g, 12);
+  const back = g.tells.find(t => t.omen === 'rope')!;
+  expect(back.x).toBeCloseTo(f.x);
+  expect(Math.cos(back.dir)).toBeCloseTo(-1);
+  expect(back.r).toBeGreaterThan(400);
+});
+
+test('館の主が暗がりから現れた所に姿と突進の印が残る', () => {
+  const { g, f } = nearDoor('manor', 'last');
+  let signs = 0;
+  for (let i = 0; i < 180; i++) {
+    for (const q of g.takeFx()) if (q.k === 'howl') {
+      expect(f.x).toBeCloseTo(q.x);
+      expect(f.y).toBeCloseTo(q.y);
+      expect(Math.hypot(f.x - f.homeX, f.y - f.homeY)).toBeLessThanOrEqual(560.01);
+      const lane = g.tells.find(t => t.omen === 'track')!;
+      expect(lane.x).toBeCloseTo(f.x);
+      expect(lane.y).toBeCloseTo(f.y);
+      signs++;
+    }
+    run(g, 1);
+  }
+  expect(signs).toBeGreaterThan(2);
+});

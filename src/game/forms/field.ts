@@ -2,6 +2,7 @@
 import type { Game } from '../game';
 import type { Foe } from '../types';
 import { charge, pose, face, dmgOf, reachOf, type Move } from '../foes';
+import { chargeLength, committed } from '../return-path';
 import { crash, leapTo, loads } from '../bosses';
 import { circle, line, ring, foeStrike, inShape, type Shape } from '../combat';
 import { FAR, steps, strew } from './steps';
@@ -82,11 +83,39 @@ export const FIELD_FORMS: Record<string, Move['run']> = {
   },  // 天井に掛けた自分の縄で、部屋の端から端へ揺れて渡る。行き先は、いつも主人公の立つ所の向こう。五つ目で縄が伸びきり、ただ吊られる。
   *ropewife(g, f) {
     for (let i = 0; i < 5; i++) {
-      const a = face(g, f), c = Math.cos(a), n = Math.sin(a), W = 32, wind = i ? 0.75 : 1.05; let far = 60;
-      while (far < 470 && g.zone.near(f.x + c * (far + 20), f.y + n * (far + 20), 10).x === f.x + c * (far + 20)) far += 20;
-      const s = line(f.x, f.y, a, far, W), lane = g.tell(f, s, wind, false, false, 'rope'), x = f.x, y = f.y, T = 0.34 + far / 1100; lane.stay = T; pose(f, i % 2 ? 'grab' : 'attack', wind + T, wind); yield wind;
-      g.fx({ k: 'rope', x, y, a, r: far }); let hit = false; f.immune = T; const N = Math.round(T * 60);
-      for (let k = 1; k <= N; k++) { const u = k / N, q = (1 - Math.cos(u * 3.1416)) / 2; f.x = x + c * far * q; f.y = y + n * far * q; f.z = (1 - Math.sin(u * 3.1416)) * 46; hit ||= inShape(circle(f.x, f.y, W), g.hero.x, g.hero.y, g.hero.r) && foeStrike(g, f, s, dmgOf(f) * 1.1, 'blunt', { push: 200 }); /* 予兆の筋の外にいれば当てない */ yield 1 / 60; }
+      // 壁際から空振りを五度重ねず、縄が垂れる回は部屋の中央へ振り戻す。
+      const x = f.x, y = f.y, W = 32, wind = i ? 0.75 : 1.05;
+      const length = (a: number) => {
+        const end = chargeLength(f, a, 480);
+        let far = 0;
+        while (far < end) {
+          const d = Math.min(end, far + 4);
+          if (!g.zone.fits(x + Math.cos(a) * d, y + Math.sin(a) * d, 8)) break;
+          far = d;
+        }
+        return far;
+      };
+      let a = face(g, f), far = length(a);
+      if (far < 60 && f.boss) {
+        a = f.heading = Math.atan2(f.homeY - y, f.homeX - x);
+        far = length(a);
+      }
+      if (far < 1) break;
+      const c = Math.cos(a), n = Math.sin(a);
+      const s = line(x, y, a, far, W), lane = g.tell(f, s, wind, false, false, 'rope');
+      const T = 0.34 + far / 1100, N = Math.round(T * 60);
+      lane.stay = T;
+      pose(f, i % 2 ? 'grab' : 'attack', wind + T, wind); yield wind;
+      g.fx({ k: 'rope', x, y, a, r: far });
+      let hit = false; f.immune = T;
+      for (let k = 1; k <= N; k++) {
+        const u = k / N, q = (1 - Math.cos(u * Math.PI)) / 2;
+        f.x = x + c * far * q; f.y = y + n * far * q; f.z = (1 - Math.sin(u * Math.PI)) * 46;
+        committed(f);
+        // 予兆の筋の外にいれば当てない。
+        hit ||= inShape(circle(f.x, f.y, W), g.hero.x, g.hero.y, g.hero.r) && foeStrike(g, f, s, dmgOf(f) * 1.1, 'blunt', { push: 200 });
+        yield 1 / 60;
+      }
       f.z = 0; f.immune = 0; g.tells = g.tells.filter((t) => t !== lane); loads(g, f, s); yield 0.12;
     }
     pose(f, 'stagger', 2.4); yield 2.4;

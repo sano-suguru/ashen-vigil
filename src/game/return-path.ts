@@ -7,7 +7,7 @@ import type { Zone } from '../world/zone';
 export const TETHER = 460, ROOM_EDGE = 560;
 
 /** 踏み切る前に、衝撃の中心に足を置けるか調べる。拠点を襲う者には主の間の制限がない。 */
-export function landing(z: Zone, f: Foe, x: number, y: number): Point {
+export function landing(z: Zone, f: Foe, x: number, y: number, r = 8): Point {
   const room = f.rank === 3 && !!f.boss;
   const far = (a: number, b: number) => Math.hypot(a - f.homeX, b - f.homeY);
   const d = far(x, y);
@@ -16,8 +16,8 @@ export function landing(z: Zone, f: Foe, x: number, y: number): Point {
     y = f.homeY + (y - f.homeY) * ROOM_EDGE / d;
   }
   const inside = (a: number, b: number) => !room || far(a, b) <= ROOM_EDGE + 0.01;
-  const p = z.near(x, y, 8, 240, inside);
-  return z.fits(p.x, p.y, 8) && inside(p.x, p.y) ? p : { x: f.x, y: f.y };
+  const p = z.near(x, y, r, 240, inside);
+  return z.fits(p.x, p.y, r) && inside(p.x, p.y) ? p : { x: f.x, y: f.y };
 }
 
 /** 構えた方向と主の間の縁が交わるまで。縁の外から戻る一撃は途中で切らない。 */

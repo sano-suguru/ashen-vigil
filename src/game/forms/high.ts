@@ -3,6 +3,7 @@ import type { Game } from '../game';
 import type { Foe } from '../types';
 import { blow, charge, face, pose, type Move } from '../foes';
 import { arc, circle, line, ring, type Shape } from '../combat';
+import { ROOM_EDGE, committed } from '../return-path';
 import { HIGHHOLD as HOLD } from '../../world/land/highhold';
 import { FAR, steps, strew } from './steps';
 
@@ -32,7 +33,19 @@ export const HIGH_FORMS: Record<string, Move['run']> = {
     for (let i = 0; i < 4; i++) {
       g.fx({ k: 'vanish', x: f.x, y: f.y }); a += 1.9; const h = g.hero;
       // 主人公から見える所にだけ出る。壁の向こうから突進の予兆だけが来ることのないように。
-      for (let k = 0; k < 12; k++) { const b = a + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 0.5, p = g.zone.near(h.x - Math.cos(b) * 190, h.y - Math.sin(b) * 190, 10); if (Math.hypot(p.x - h.x, p.y - h.y) < 90 || !g.zone.sees(p.x, p.y, h.x, h.y)) continue; a = b; f.x = p.x; f.y = p.y; break; } g.fx({ k: 'howl', x: f.x, y: f.y });
+      let found = false;
+      for (let k = 0; k < 12; k++) {
+        const b = a + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 0.5;
+        const p = g.zone.near(h.x - Math.cos(b) * 190, h.y - Math.sin(b) * 190, 10);
+        if (f.boss && Math.hypot(p.x - f.homeX, p.y - f.homeY) > ROOM_EDGE) continue;
+        if (Math.hypot(p.x - h.x, p.y - h.y) < 90 || !g.zone.fits(p.x, p.y, 10) || !g.zone.sees(p.x, p.y, h.x, h.y)) continue;
+        a = b; f.x = p.x; f.y = p.y;
+        committed(f);
+        found = true; break;
+      }
+      // 曲がり角の先まで逃げた相手を、見えない壁の向こうから襲わない。
+      if (!found && !g.zone.sees(f.x, f.y, h.x, h.y)) break;
+      g.fx({ k: 'howl', x: f.x, y: f.y });
       yield* charge(g, f, { wind: i ? 0.6 : 0.8, dist: 330, speed: 640, rec: 0.12, dmg: 1, w: 19, type: 'cut' });
     }
     yield* blow(g, f, { wind: 0.7, rec: 0.1, shape: 'circle', reach: 80, type: 'cut', dmg: 1.2 }); pose(f, 'crouch', 2.1); yield 2.1;

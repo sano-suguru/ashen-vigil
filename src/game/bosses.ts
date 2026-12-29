@@ -349,8 +349,8 @@ Object.assign(FOES, {
     // 立っている灯台のそばへ移り、いた所で灯が弾ける。灯台を倒してしまうと、移った先でよろめく。
     M('blink', 0, 110, 4, function* (g, f) {
       pose(f, 'attack', 0.8, 0.4); yield 0.35; g.fx({ k: 'vanish', x: f.x, y: f.y });
-      const { x, y } = f, far = holds(g, 'stand').filter((p) => Math.hypot(p.x - x, p.y - y) > 110), t = far.length ? g.rng.pick(far) : null, a = g.rng.range(0, 6.283), p = t ? g.zone.near(t.x + (f.homeX - t.x) * 0.16, t.y + (f.homeY - t.y) * 0.16, 10) : g.zone.near(g.hero.x + Math.cos(a) * 190, g.hero.y + Math.sin(a) * 190, 10);
-      f.x = p.x; f.y = p.y; g.fx({ k: 'vanish', x: f.x, y: f.y }); const s = circle(x, y, 62); g.tell(f, s, 0.6, true);
+      const { x, y } = f, far = holds(g, 'stand').filter((p) => Math.hypot(p.x - x, p.y - y) > 110), t = far.length ? g.rng.pick(far) : null, a = g.rng.range(0, 6.283), p = t ? landing(g.zone, f, t.x + (f.homeX - t.x) * 0.16, t.y + (f.homeY - t.y) * 0.16, 10) : landing(g.zone, f, g.hero.x + Math.cos(a) * 190, g.hero.y + Math.sin(a) * 190, 10);
+      f.x = p.x; f.y = p.y; committed(f); g.fx({ k: 'vanish', x: f.x, y: f.y }); const s = circle(x, y, 62); g.tell(f, s, 0.6, true);
       g.foeAfter(f, 0.6, () => { if (f.state === 'dead') return; foeStrike(g, f, s, dmgOf(f) * 1.1, 'holy', { push: 180 }); g.fx({ k: 'waxburst', x, y, r: 62, type: 'holy' }); fell(g, 'screen', s); const down = fell(g, 'stand', s); for (const q of down) g.foePatch('fire', q.x, q.y, 44, 6, dmgOf(f) * 0.25, f.id); if (down.length) stagger(g, f, 2); });
       yield 0.7;
     }),

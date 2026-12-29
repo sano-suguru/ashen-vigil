@@ -1,4 +1,5 @@
 // 奥の階の主。上の主とは違う読み合いを一つずつ持つ。
+import { committed, landing } from './return-path';
 import { BLADE_FAN } from './constants';
 import type { Game } from './game';
 import { hanging, inmates, masons } from './calls/field';
@@ -31,7 +32,7 @@ function cave(g: Game, f: Foe, s: Shape): void {
 /** 自分の火で寝台を焼くと、ドロテは手を止めて駆け寄る。衝立は、ただ燃えて落ちる。 */
 function woke(g: Game, f: Foe, s: Shape): boolean {
   const bed = f.state === 'dead' ? undefined : felled(g, s).find((p) => p.v === HOLD.BED_DOWN); if (!bed) return false;
-  g.fx({ k: 'vanish', x: f.x, y: f.y }); const p = g.zone.near(bed.x, bed.y, 8); f.x = p.x; f.y = p.y; stagger(g, f, 2.8); return true;
+  g.fx({ k: 'vanish', x: f.x, y: f.y }); const p = landing(g.zone, f, bed.x, bed.y); f.x = p.x; f.y = p.y; committed(f); stagger(g, f, 2.8); return true;
 }
 
 Object.assign(FOES, {
@@ -123,7 +124,23 @@ Object.assign(FOES, {
     M('bite', 0, 78, 1.9, (g, f) => blow(g, f, { wind: 0.55, rec: 0.45, reach: 80, w: 1.9, type: 'pierce', lunge: 170, rot: 0.1 })),
     // 走る道や突き出る所に自分の卵があれば潰してしまい、嘆いて仰向けになる。
     M('rush', 80, 520, 4.5, function* (g, f) { yield* charge(g, f, { wind: 0.7, dist: 420, speed: 440, rec: 0.03, dmg: 1.3, w: 26, heavy: true }); if (fell(g, 'clutch', circle(f.x + Math.cos(f.heading) * 16, f.y + Math.sin(f.heading) * 16, f.r + 14)).length) { stagger(g, f, 2.8); return; } yield 0.87; }),
-    M('dig', 60, 700, 7, function* (g, f) { f.hidden = true; f.immune = 1.4; g.fx({ k: 'burrow', x: f.x, y: f.y }); yield 0.7; const t = g.hero, p = g.zone.near(t.x + t.wx * 0.3, t.y + t.wy * 0.3, 10), s = circle(p.x, p.y, 72); g.tell(f, s, 0.75); yield 0.75; f.x = p.x; f.y = p.y; f.hidden = false; f.immune = 0; pose(f, 'rear', 0.9, 0.05); foeStrike(g, f, s, dmgOf(f) * 1.4, 'pierce', { push: 240, heavy: true }); g.fx({ k: 'slam', x: p.x, y: p.y, r: 72 }); if (fell(g, 'clutch', s).length) { stagger(g, f, 2.8); return; } if (f.phase) rings(g, f, { n: 2, step: 60, every: 0.34, wide: 32, from: 62 }); yield 1; }),
+    M('dig', 60, 700, 7, function* (g, f) {
+      f.hidden = true; f.immune = 1.4;
+      g.fx({ k: 'burrow', x: f.x, y: f.y });
+      yield 0.7;
+      const t = g.hero, p = landing(g.zone, f, t.x + t.wx * 0.3, t.y + t.wy * 0.3, 10);
+      const s = circle(p.x, p.y, 72);
+      g.tell(f, s, 0.75);
+      yield 0.75;
+      f.x = p.x; f.y = p.y; f.hidden = false; f.immune = 0;
+      committed(f);
+      pose(f, 'rear', 0.9, 0.05);
+      foeStrike(g, f, s, dmgOf(f) * 1.4, 'pierce', { push: 240, heavy: true });
+      g.fx({ k: 'slam', x: p.x, y: p.y, r: 72 });
+      if (fell(g, 'clutch', s).length) { stagger(g, f, 2.8); return; }
+      if (f.phase) rings(g, f, { n: 2, step: 60, every: 0.34, wide: 32, from: 62 });
+      yield 1;
+    }),
     // 孵るのは、まだ潰れていない卵の数だけ。床の卵がなくなれば、腹の卵を二つ産む。
     M('shell', 0, 900, 16, function* (g, f) {
       const eggs = holds(g, 'clutch').slice(0, f.phase ? 4 : 3);
@@ -152,7 +169,18 @@ Object.assign(FOES, {
   nurse: def({ name: '子守りのドロテ', hp: 2100, dmg: 25, speed: 78, r: 12, poise: 300, weak: { holy: 0.2, fire: -0.6 }, near: 90, ai: 'fly', sound: 'ghost', nobody: true, moves: [
     M('hush', 0, 92, 2, function* (g, f) { yield* blow(g, f, { wind: 0.5, rec: 0.05, reach: 94, w: 2.4, type: 'fire', lunge: 150, burn: 0.2, pose: 'sweep' }); if (woke(g, f, arc(f.x, f.y, f.heading, 94, 2.4))) yield 99; yield 0.4; }),
     M('cradle', 0, 170, 6, function* (g, f) { const s = ring(f.x, f.y, 175, 62); pose(f, 'guard', 1.7, 1); g.tell(f, s, 1); yield 1; foeStrike(g, f, s, dmgOf(f) * 1.1, 'fire', { push: -240 }); g.fx({ k: 'pyre', x: s.x, y: s.y, r: s.r, type: 'fire' }); yield* blow(g, f, { wind: 0.6, rec: 0.9, shape: 'circle', reach: 66, type: 'fire', dmg: 1.4, heavy: true }); }),
-    M('beds', 50, 900, 6, function* (g, f) { for (let k = 0; k < 2 + f.phase; k++) { g.fx({ k: 'vanish', x: f.x, y: f.y }); const a = g.rng.range(0, 6.28), h = g.hero, p = g.zone.near(h.x + Math.cos(a) * 96, h.y + Math.sin(a) * 96, 8); f.x = p.x; f.y = p.y; yield* blow(g, f, { wind: 0.58, rec: 0.12, shape: 'line', reach: 170, w: 20, type: 'fire', dmg: 1, burn: 0.2, omen: 'ember' }); if (woke(g, f, line(f.x, f.y, f.heading, 170, 20))) yield 99; g.foePatch('fire', f.x, f.y, 34, 5, dmgOf(f) * 0.25, f.id); } yield 1.1; }),
+    M('beds', 50, 900, 6, function* (g, f) {
+      for (let k = 0; k < 2 + f.phase; k++) {
+        g.fx({ k: 'vanish', x: f.x, y: f.y });
+        const a = g.rng.range(0, 6.28), h = g.hero, p = landing(g.zone, f, h.x + Math.cos(a) * 96, h.y + Math.sin(a) * 96);
+        f.x = p.x; f.y = p.y;
+        committed(f);
+        yield* blow(g, f, { wind: 0.58, rec: 0.12, shape: 'line', reach: 170, w: 20, type: 'fire', dmg: 1, burn: 0.2, omen: 'ember' });
+        if (woke(g, f, line(f.x, f.y, f.heading, 170, 20))) yield 99;
+        g.foePatch('fire', f.x, f.y, 34, 5, dmgOf(f) * 0.25, f.id);
+      }
+      yield 1.1;
+    }),
     M('candles', 0, 900, 9, function* (g, f) { pose(f, 'heave', 1.4, 0.7); drops(g, f, { n: f.phase ? 14 : 9, r: 32, wind: 0.95, every: 0.16, spread: 200, type: 'fire', fx: 'blast', leave: 'fire', land: (s) => woke(g, f, s) }); yield 1.7; }),
   ] }),
   // 最後の番人の前の年の番人。突きと構えだけで攻め、二つ目の形で影が一拍遅れて同じ技を繰り返す。
