@@ -231,8 +231,11 @@ export class Game {
     if (from === 'home' && this.horde) this.endHorde(false);
     if (id === 'home') { this.homeZone ??= buildZone('home', this.seed); this.zone = this.homeZone; } else this.zone = buildZone(id, this.seed);
     const z = this.zone, h = this.hero;
-    // 拾わずに離れた装備は、手元に入る。
-    for (const d of this.drops) { if (d.item) this.addItem(d.item); }
+    // 拾わずに離れた装備も、手元に入った時に知らせる。次の区画では、落ちた時の音と光を繰り返さない。
+    for (const d of this.drops) if (d.item) {
+      this.addItem(d.item);
+      this.fx({ k: 'carried', x: d.x, y: d.y, id: d.item.id });
+    }
     this.foes = []; this.allies = []; this.shots = []; this.patches = []; this.tells = []; this.drops = []; this.bodies = []; this.traps = []; this.kegs = []; this.lobs = []; this.orbs = []; this.relics = new Relics(); this.wires = []; this.hitches = []; this.stuck = []; this.queue = []; this.spans = []; this.oilFire = undefined;
     this.waking.clear(); this.errands.clear();
     this.toggles = {}; this.parry = null; this.onWardBreak = null; this.works = {}; this.wisps = []; this.shocks = []; this.braced = undefined; this.boss = null; this.near = null; this.recall = 0;

@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import type { Item, Family, SlotName } from './types';
 import { VIRTUES, compatible } from './properties';
-import { BASES, familyOf, overlaps, slotFor, rareFind } from './gear';
+import { BASES, familyOf, overlaps, slotFor, rareFind, sameGifts } from './gear';
 import { GIFTS, REGIONAL, TROPHY, spoils } from './rewards';
 import { WORLD } from './places';
 
@@ -261,11 +261,19 @@ export function unreadGifts(g: Pick<Game, 'items' | 'gear'>, all: readonly Find[
   return show;
 }
 
+const combined = (it: Item) => it.virtues.length >= (it.unique ? 1 : 2);
+
+/** 拾った時点で手元にない組。前に拾った未読品も数え、同じ瞬間に二本拾っても先の一本だけを知らせる。 */
+export function firstCombination(g: Pick<Game, 'gear' | 'items'>, it: Item): boolean {
+  return combined(it) && !Object.values(g.gear).some(q => q && sameGifts(q, it)) &&
+    !g.items.some(q => q.id < it.id && sameGifts(q, it));
+}
+
 /** 同じ一品にそろった取り合わせ。二つ知っていても両方付いた一本を持つとは限らない。
  * 「似た品」の比較と同様、武器の系統、部位、固有の働きを区別し、細工の順や等級は問わない。 */
 export function newCombinations(g: Pick<Game, 'gear' | 'items'>, all: readonly Find[]): Find[] {
   const key = (it: Item) => {
-    if (it.virtues.length < (it.unique ? 1 : 2)) return '';
+    if (!combined(it)) return '';
     const section = it.kind === 'weapon' ? familyOf(it) : it.kind;
     return section + ':' + (it.unique ?? '') + ':' + [...it.virtues].sort().join(',');
   };

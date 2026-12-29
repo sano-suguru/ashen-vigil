@@ -4,7 +4,7 @@ import { canShare } from '../game/warband';
 import { ORIGINS } from '../game/origins';
 import type { Ask, Game } from '../game/game';
 import type { BuildKind, Fx, Item, SlotName, StatKey, Structure } from '../game/types';
-import { FAMILY_NAMES, MAT_NAMES } from '../game/types';
+import { FAMILY_NAMES, type Mat } from '../game/types';
 import { AFFIXES, affixName, affixText, alternatives, BASES, basicType, familyOf, inspected, matchingGear, plain, selectable, shownValue, itemName, patternName, samePattern, suitable, slotFor, SLOTS } from '../game/gear';
 import { HANDS } from '../game/handling';
 import { quiver } from '../game/javelins';
@@ -14,6 +14,7 @@ import { practiced, promptFor, taught, type Prompt } from '../game/guide';
 import { waymarks } from './waymarks';
 import { lastOpponent } from '../game/return-trip';
 import { baggage, darken, nearestPost } from './return-trip';
+import { Pickups } from './pickups';
 import { Quarry } from './quarry';
 import { FOES } from '../game/foes';
 import { earnsExtra, GIFTS, giftsOf, LAMP_MARK, spoilsOfRaid, TROPHY } from '../game/rewards';
@@ -187,7 +188,7 @@ export class Ui {
   private cost = el('div', 'burn-cost');
   private inward = document.createElement('canvas');
   private big = el('div', 'bossbar'); private bigName = el('div', 'nm'); private bigFill = el('div', 'fill hp'); private bigLate = el('div', 'fill late'); private bigLag = 1; private bigNote = el('div', 'sub');
-  private toast = el('div', 'toasts'); private log = el('div', 'log'); private prompt = el('div', 'prompt'); private say = el('div', 'speech iron');
+  private toast = el('div', 'toasts'); private pickups = new Pickups(); private prompt = el('div', 'prompt'); private say = el('div', 'speech iron');
   private hint = el('div', 'hint'); private build = el('div', 'buildbar'); private veil = el('div', 'veil'); private hurt = el('div', 'hurt'); private title = el('div', 'bigtitle');
   private late = 1; private lampLate = 1;
 
@@ -202,7 +203,10 @@ export class Ui {
     this.notch.style.left = `${LAMP_MARK * 100}%`;
     this.inward.width = this.inward.height = 15;
     this.big.append(this.bigName, el('div', 'crest', el('div', 'bar', this.bigLate, this.bigFill, this.cost, this.notch)), this.poise, this.bigNote, this.fire);
-    this.root.append(this.hurt, this.top, this.side, this.big, this.quarry.label, this.log, this.toast, this.title, this.hint, this.prompt, this.say, this.bars, this.build, this.veil);
+    // 建築中は予告や足跡の分だけメニューが伸びる。拾い物と案内はいつもその上に置く。
+    const guidance = el('div', 'guidance', this.pickups.root, this.toast, this.hint, this.say);
+    this.root.append(this.hurt, this.top, this.side, this.big, this.quarry.label, this.title, this.prompt,
+      el('div', 'lower', guidance, this.build), this.bars, this.veil);
   }
 
   setGame(g: Game | null): void {
@@ -210,7 +214,7 @@ export class Ui {
     this.pickSlot = 'weapon'; this.pickSkill = this.bagPage = 0; this.order = 'new'; this.filters = []; this.weaponKind = '';
     this.pickItem = null; this.rack = { tab: 'on', page: 0 }; this.recycle.clear();
     this.comparison = undefined;
-    this.g = g; this.closePanel(true); this.speech = null; this.building = null; this.toast.replaceChildren(); this.log.replaceChildren(); this.map.forget(); this.late = 1; this.title.replaceChildren(); this.hintSeconds.clear();
+    this.g = g; this.closePanel(true); this.speech = null; this.building = null; this.toast.replaceChildren(); this.pickups.clear(); this.map.forget(); this.late = 1; this.title.replaceChildren(); this.hintSeconds.clear();
     cls(this.root, 'off', !g);
   }
   get paused(): boolean { return !!this.panel || !!this.building; }
@@ -351,18 +355,23 @@ export class Ui {
     if (!this.panel && !this.speech) { const a = g.asks.shift(); if (a) this.answer(a); }
   }
   bigTitle(t: string, sub = ''): void { const e = el('div', 'bt', el('div', 'a', t), sub && el('div', 'b', sub)); this.title.replaceChildren(e); setTimeout(() => e.remove(), 3800); }
-  line(icon: string | null, t: string, c = ''): void { const e = el('div', `ln ${c}`, icon ? img(icon, 'mi') : null, t); this.log.append(e); while (this.log.children.length > 7) this.log.firstChild!.remove(); setTimeout(() => e.remove(), 5200); }
   /** 遊びの合図のうち、文字で残す物。 */
   on(e: Fx): void {
     const g = this.g!;
-    if (e.k === 'takeitem') { const it = g.items.find((q) => q.id === e.id); if (it) this.line(itemArtSmall(it), [fitsWish(it, g.wish) ? '◇ ' + itemName(it) : itemName(it), ...it.virtues.map(id => VIRTUES[id].label)].join('　'), `rank${it.rank}`); }
-    if (e.k === 'takemat' && e.text && e.text !== 'lost') this.line(miscIcon(e.text), `${MAT_NAMES[e.text as never]} +${e.n}`, 'small');
-    if (e.k === 'takemat' && e.text === 'lost') this.line(null, '落とした荷を取り戻した', 'gold');
-    if (e.k === 'revive' && g.lastFall?.dropped && g.lost) {
-      this.line(null, `装備と経験値は残る　落とした荷は地図（${keyName(this.host.settings.keys.map)}）へ`, 'small');
+    if (e.k === 'takeitem' || e.k === 'carried') {
+      // 同じフレームで拾った装備は袋の末尾にまとまっている。
+      for (let i = g.items.length - 1; i >= 0; i--) if (g.items[i].id === e.id) {
+        this.pickups.item(g, g.items[i], keyName(this.host.settings.keys.bag));
+        break;
+      }
     }
-    if (e.k === 'takeflask') this.line(miscIcon('phial'), '薬を補った', 'small');
-    if (e.talent === TALENT_CAP) this.line(null, `能力は合計 ${TALENT_CAP}点まで　いつでも振り直せる`, 'gold');
+    if (e.k === 'takemat' && e.text && e.text !== 'lost') this.pickups.material(e.text as Mat, e.n!);
+    if (e.k === 'takemat' && e.text === 'lost') this.pickups.notice(null, '落とした荷を取り戻した', 'gold');
+    if (e.k === 'revive' && g.lastFall?.dropped && g.lost) {
+      this.pickups.notice(null, `装備と経験値は残る　落とした荷は地図（${keyName(this.host.settings.keys.map)}）へ`, 'small');
+    }
+    if (e.k === 'takeflask') this.pickups.notice(miscIcon('phial'), '薬を補った', 'small');
+    if (e.talent === TALENT_CAP) this.pickups.notice(null, `能力は合計 ${TALENT_CAP}点まで　いつでも振り直せる`, 'gold');
     if (e.k === 'levelup') this.bigTitle(`レベル ${e.n}`, this.learned(e.n!) || (e.talent ? '能力を一つ選べる' : '体力と気力が戻った'));
     if (e.k === 'bossstart') this.title.replaceChildren(); // 戦場に現れる合図を隠さない。ひと言は名前の下へ
     if (e.k === 'hordestart') { this.building = null; this.bigTitle(hordeKind(e.text!).name, e.n ? 'また来る。灯を守れ' : '灯を守れ'); }
@@ -1233,7 +1242,7 @@ export class Ui {
     const guest = g.horde && comingCompany(g.horde);
     const sign = next && el('div', 'forecast small', el('b', 'gold', `${next.name}　${roadsTo(roads)}　`), next.hint,
       guest && el('div', '', el('b', 'gold', `増援　${guest.name}　`), guest.hint));
-    this.build.replaceChildren(...(sign ? [sign] : []), palette, info);
+    this.build.replaceChildren(el('div', 'build-frame', sign, palette, info));
     const paths = this.trails;
     if (paths?.length) {
       const tab = el('div', 'trails small'), q = this.trace;

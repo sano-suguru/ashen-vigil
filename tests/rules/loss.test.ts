@@ -24,6 +24,17 @@ test('拾う前の固有装備とその個体の細工は、保存しても、�
     expect(g.items.some((q) => q.unique === 'charnel')).toBe(true); expect(g.items.find(q => q.unique === 'charnel')!.virtues).toEqual(it.virtues);
   }
 });
+test('離れる時に回収した装備は、着いた先で個体ごとに一度だけ知らせる', () => {
+  const g = home();
+  const left = [makeItem(g.rng, { level: 7, unique: 'murder' }), makeItem(g.rng, { level: 5, base: 'bow', rank: 2 })];
+  for (const it of left) g.dropItem(g.hero.x + 300, g.hero.y, it);
+  g.dropMat(g.hero.x + 200, g.hero.y, 'iron', 2);
+  g.takeFx(); g.enter('field'); g.enter('home');
+  const log = g.takeFx().filter(e => e.k === 'carried' || e.k === 'takeitem');
+  expect(log.map(e => e.k)).toEqual(['carried', 'carried']);
+  expect(log.map(e => g.items.find(it => it.id === e.id))).toEqual(left);
+  expect(new Set(log.map(e => e.id)).size).toBe(2);
+});
 test('倒れている間に大群が終わっても、報いは残る', () => {
   const g = home(); g.dropItem(g.hero.x + 90, g.hero.y, makeItem(g.rng, { level: 5 })); g.hero.dead = 0.01; g.revive();
   expect(g.drops.length).toBe(1);

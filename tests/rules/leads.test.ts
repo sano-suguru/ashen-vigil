@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
-import { PAIRS, discoveries, newCombinations, unreadGifts, fitsWish, huntClues, leadSlot, leads, partnerGroups, sources, target } from '../../src/game/leads';
+import { PAIRS, discoveries, firstCombination, newCombinations, unreadGifts, fitsWish, huntClues, leadSlot, leads, partnerGroups, sources, target } from '../../src/game/leads';
 import { BASES, makeItem, overlaps, slotFor } from '../../src/game/gear';
 import { VIRTUE_IDS, compatible, virtuesFor } from '../../src/game/properties';
 import { pairTrail } from '../../src/game/pair-trail';
@@ -269,7 +269,7 @@ test('どれも読んだ細工でも一品にそろって初めて使える組�
     return it;
   };
   for (const id of ['bank', 'fork', 'drill']) add('bow', [id]).seen = true;
-  add('bow', ['relay', 'hound']);
+  const worn = add('bow', ['relay', 'hound']);
   const a = add('bow', ['fork', 'bank']);
   const staff = add('rite', ['bank', 'fork']);
   const three = add('bow', ['bank', 'drill', 'fork']);
@@ -277,7 +277,10 @@ test('どれも読んだ細工でも一品にそろって初めて使える組�
   a.make = 1; b.make = 3;
   const one = add('bow', ['bank'], 'murder');
   const two = add('bow', ['bank'], 'starfall');
-  add('bow', [], 'murder');
+  const plain = add('bow', [], 'murder');
+  const single = add('bow', ['drill']);
+  expect([worn, a, staff, three, b, one, two, plain, single].map(it => firstCombination(g, it)))
+    .toEqual([false, true, true, true, false, true, true, false, false]);
   const all = discoveries(g), before = JSON.stringify(g.items);
   const fresh = () => newCombinations(g, all).map(d => d.it);
   expect(unreadGifts(g, all).size).toBe(0);
@@ -289,6 +292,7 @@ test('どれも読んだ細工でも一品にそろって初めて使える組�
   one.seen = true;
   expect(fresh()).toEqual([two, three, staff]);
   g.salvage(a);
+  expect(firstCombination(g, b)).toBe(true);
   expect(newCombinations(g, discoveries(g)).map(d => d.it)).toEqual([two, b, three, staff]);
 });
 
