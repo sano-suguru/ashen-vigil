@@ -104,6 +104,21 @@ export function leads(it: Item): Lead[] {
   return [...out.values()];
 }
 
+/**
+ * 店で見比べる組。替えて残る装備の細工を優先するが、相手の品から開いたら
+ * その品へ戻れるようにする。同じ細工をすでに身に着けていればそちらも伝える。
+ */
+export function shopPair(gear: Game['gear'], it: Item, items: Item[], back?: Item) {
+  const now = gear[slotFor(gear, it)];
+  const worn = Object.values(gear).filter(s => s && s !== now);
+  const pairs = leads(it).filter(l => l.from && !l.together).map(l => ({
+    id: l.id, from: l.from!, use: l.use!,
+    wearing: worn.find(s => s.virtues.includes(l.id)),
+    offer: items.find(s => s.kind !== it.kind && s.virtues.includes(l.id)),
+  }));
+  return (back && pairs.find(p => p.offer === back)) ?? pairs.find(p => p.wearing) ?? pairs.find(p => p.offer);
+}
+
 export function target(it: Item | null, l: Lead): Wish {
   const { id, family } = l;
   if (l.together) return { id, family, pair: l.from };

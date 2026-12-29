@@ -8,8 +8,9 @@ import { Game } from '../../src/game/game';
 import { buy, purse, restockDay, STALLS, wares } from '../../src/game/craft';
 import { saveGame, loadGame } from '../../src/game/save';
 import { useSpot } from '../../src/game/spots';
-import { BASES } from '../../src/game/gear';
-import { leads } from '../../src/game/leads';
+import { Rng } from '../../src/core/rng';
+import { BASES, makeItem } from '../../src/game/gear';
+import { leads, shopPair } from '../../src/game/leads';
 import { virtuesFor, VIRTUES } from '../../src/game/properties';
 import { traceOf } from '../../src/game/heirlooms';
 import { regionOf } from '../../src/game/rewards';
@@ -126,4 +127,19 @@ test('店主のすぐ脇の品を見られる。店の正面を通れるまま�
       }
     }
   }
+});
+
+test('前の土地で同じ細工を買って着けていても、今の店で見比べていた品に戻れる', () => {
+  const r = new Rng(37);
+  const goods = (base: string, gift: string) => ({ ...makeItem(r, { level: 9, base, rank: 1 }), virtues: [gift] });
+  const sword = goods('sword', 'hallow'), hands = goods('gauntlets', 'shards');
+  const worn = goods('spear', 'hallow');
+  const pair = shopPair({ weapon: worn }, hands, [hands, sword], sword)!;
+  expect(pair.wearing).toBe(worn);
+  expect(pair.offer).toBe(sword);
+  const feet = goods('boots', 'sentry'), bow = goods('bow', 'tripwire'), smoke = goods('charm', 'quack');
+  const list = [feet, bow];
+  expect(shopPair({ amulet: smoke }, feet, list)?.wearing).toBe(smoke);
+  expect(shopPair({ amulet: smoke }, feet, list, bow)?.offer).toBe(bow);
+  expect(shopPair({ body: goods('mail', 'window') }, goods('robe', 'pawned'), [])).toBeUndefined();
 });

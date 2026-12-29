@@ -2,7 +2,7 @@ import { buy, purse, restockDay, wares, type Ware } from '../game/craft';
 import type { Game } from '../game/game';
 import { MAT_NAMES } from '../game/types';
 import { patternName } from '../game/gear';
-import { leads } from '../game/leads';
+import { shopPair } from '../game/leads';
 import { VIRTUES } from '../game/properties';
 import { btn, el, img } from './dom';
 import { itemCard, itemIcon, itemLabel } from './describe';
@@ -12,13 +12,13 @@ import { owner } from './journal';
 
 /** 品定めと支払いのボタンを離し、買った直後に次の品を同じ位置へ繰り上げない。 */
 export function market(g: Game, body: HTMLElement, shop: string, sound: (paid: boolean) => void): void {
-  const table = wares(g, shop);
+  const table = wares(g, shop), items = table.flatMap(w => w.item ?? []);
   const pocket = el('div', 'balance'), list = el('div', 'scroll goods'), right = el('div', 'scroll cards');
   const paid = (w: Ware) => !!(w.id && g.flags[w.id]);
   const stock = el('div', 'mid', pocket, list, el('div', 'small', `次の入荷　${restockDay(g)} 日目`));
   body.append(el('div', 'page two', stock, right));
 
-  function draw(q: Ware, keep = false): void {
+  function draw(q: Ware, keep = false, back?: Ware): void {
     const top = list.scrollTop, y = right.scrollTop;
     pocket.replaceChildren(el('span', '', '残滓 ', el('span', 'gold', String(purse(g)))),
       el('span', 'small', `荷 ${g.bag.dust}　蔵 ${g.store.dust}`));
@@ -37,7 +37,7 @@ export function market(g: Game, body: HTMLElement, shop: string, sound: (paid: b
     if (paid(q)) sale.append(el('span', 'up', '袋に入れた'));
     else {
       sale.append(btn('買う　残滓 ' + cost, () => {
-        sound(buy(g, q)); draw(q, true);
+        sound(buy(g, q)); draw(q, true, back);
       }, 'main', short > 0));
       sale.append(short > 0 ? el('span', 'small down', `あと ${short} 足りない`)
         : el('span', 'small', `残り ${-short}`));
@@ -45,19 +45,13 @@ export function market(g: Game, body: HTMLElement, shop: string, sound: (paid: b
     right.replaceChildren(sale);
     if (it) {
       right.append(itemCard(it, now, g));
-      // 着替えても残る品を優先。店にある相手は、残滓を払わず行き来できる。
-      const pair = leads(it).filter(l => l.from && !l.together);
-      const worn = Object.values(g.gear).filter(s => s && s !== now);
-      const mate = worn.find(s => pair.some(l => s.virtues.includes(l.id)));
-      const other = !mate && table.find(w => w.item && w.item.kind !== it.kind && pair.some(l => w.item!.virtues.includes(l.id)));
-      const partner = mate || (other && other.item);
-      if (partner) {
-        const link = pair.find(l => partner.virtues.includes(l.id))!;
-        const name = patternName(partner);
+      const link = shopPair(g.gear, it, items, back?.item);
+      if (link) {
+        const other = link.offer && table.find(w => w.item === link.offer);
         right.append(el('div', 'pairing',
-          el('span', 'gold', VIRTUES[link.from!].label + ' × ' + VIRTUES[link.id].label),
-          other ? btn(name + 'を見る' + (paid(other) ? '（購入済）' : ''), () => draw(other), 'chip')
-            : el('span', 'small', '装備中　' + name),
+          el('span', 'gold', VIRTUES[link.from].label + ' × ' + VIRTUES[link.id].label),
+          link.wearing ? el('span', 'small', '装備中　' + patternName(link.wearing)) : null,
+          other ? btn(patternName(other.item!) + 'を見る' + (paid(other) ? '（購入済）' : ''), () => draw(other, false, q), 'chip') : null,
           el('div', 'small', link.use)));
       }
       if (it.unique) right.append(el('p', 'small', `${owner(it.unique)}にゆかりのある品。野で拾ったものには細工も一つ付く。`));
