@@ -146,6 +146,14 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .lamp-notch { position: absolute; top: calc(var(--s) * -2px); bottom: calc(var(--s) * -2px); width: calc(var(--s) * 1px); background: #ffe7a2; box-shadow: 0 0 0 1px #432812; }
 .lamp-notch.lost { background: #9c7043; }
 .bossbar .sub { font: calc(var(--s) * 10px)/calc(var(--s) * 11px) 'K12x10', monospace; color: var(--text); } .bossbar .nm { margin-bottom: calc(var(--s) * -5px); font-size: var(--fs); }
+.bossbar .poise { display: flex; justify-content: center; align-items: center; gap: calc(var(--s) * 5px); color: #dfc9a0; margin: calc(var(--s) * -3px) auto calc(var(--s) * 2px); width: fit-content; padding: var(--u) calc(var(--s) * 5px); background: #151016bf; }
+.poise-track { position: relative; width: calc(var(--s) * 86px); height: calc(var(--s) * 3px); background: #211a1b; outline: var(--u) solid #695647; }
+.poise-track .fill { background: linear-gradient(#e9c589 35%, #b6844e 35%); }
+.poise-track::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(25% - var(--u)), #171214 0 25%); }
+.bossbar .poise.open { color: #ffe2a4; }
+.open .poise-track .fill { background: #ffe3a6; }
+.open .poise-track::after, .steady .poise-track { display: none; }
+.bossbar .poise.steady { color: #c3c2bd; }
 .coals { display: flex; align-items: center; justify-content: center; gap: calc(var(--s) * 4px); padding-top: calc(var(--s) * 2px); }
 .fuel { position: relative; height: calc(var(--s) * 4px); width: calc(var(--s) * 67px); background: #15141a; outline: var(--u) solid #857659; }
 .fuel .fill { background: linear-gradient(#bce0ce 0 35%, #6daca8 35% 78%, #426d6b 78%); }

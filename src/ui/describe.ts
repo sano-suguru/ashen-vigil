@@ -12,7 +12,7 @@ import { UNIQUES } from '../game/uniques';
 import { VIRTUES } from '../game/properties';
 import { overLimit, taintNote } from './stains';
 import { TAINTS } from '../game/taints';
-import { SKILLS } from '../game/skills';
+import { BREAK_TIME, SKILLS } from '../game/skills';
 import { skillsWith } from '../game/learn';
 import { artStep } from '../game/relic-arts';
 import { statsFor } from '../game/hero';
@@ -187,6 +187,8 @@ export function skillNote(f: Forecast): string {
   if (f.gift.pawn) out.push(`${VIRTUES.pawned.label}。押し直すと体力で補う。長押しなら気力を待つ。`);
   if (f.P.trap) out.push('狙った所に仕掛け、敵が踏むと発動する。');
   if (f.P.ring && f.s.id !== 'volley' && f.s.id !== 'sending') out.push('囲まれているので前後左右に放つ。');
+  if (f.s.id === 'bash' || f.s.id === 'crush') out.push('主の体勢を削り切ると、動きが止まり、追撃の隙ができる。');
+  if (f.s.id === 'break') out.push(`主に骨割りを決めると、追撃の隙が最大${BREAK_TIME}秒縮む。`);
   if (f.s.id === 'longshot') out.push('遠くに届くほど威力が上がる。');
   if (f.throwNext?.passage) out.push('銅貨の印を外せば、いつもの投げ槍に戻る。');
   if (f.throwNext?.back && f.throwNext.tied) out.push('集まった本数が多いほど、戻る槍束の威力が増す。');

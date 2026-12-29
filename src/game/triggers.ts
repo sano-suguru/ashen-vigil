@@ -5,7 +5,7 @@ import { callForHelp } from './champions';
 import { rekindle } from './kindling';
 import type { Game } from './game';
 import type { Foe, Hit, Wound } from './types';
-import { circle, strike, hitFoe } from './combat';
+import { circle, strike, hitFoe, pressPoise } from './combat';
 import { relicKill, relicWound } from './relics';
 import { virtueOnHit, virtueOnKill } from './virtues';
 import { rankAndFile } from './weapon-tech';
@@ -74,7 +74,7 @@ export function onHeroHurt(g: Game, d: number, _type: Wound, o: { foe?: Foe | nu
     const p = g.parry;
     g.gainSpirit(22); p.f(); p.t = Math.min(p.t, 0.12); h.ghost = Math.max(h.ghost, 0.25);
     g.fx({ k: 'parry', x: h.x, y: h.y });
-    if (o.foe) { o.foe.poise -= 45; }
+    if (o.foe && !o.foe.hidden && o.foe.state !== 'stagger') pressPoise(g, o.foe, 45);
     return 0;
   }
   if (!o.dot && d > 0) d = g.relics.iron.absorb(g, d);

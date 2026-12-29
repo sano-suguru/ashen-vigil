@@ -1,4 +1,5 @@
 // 画面の上の情報と、開いて使う画面。Game の値を読み、変える時は規則の関数（craft・base・learn など）だけを呼ぶ。
+import { bossPoise } from '../game/matchup';
 import { canShare } from '../game/warband';
 import { ORIGINS } from '../game/origins';
 import type { Ask, Game } from '../game/game';
@@ -152,6 +153,9 @@ export class Ui {
   private flask = el('div', 'slot flask', img(miscIcon('flask'))); private flaskN = el('div', 'n'); private lv = el('div', 'lv'); private sky = el('div', 'sky', el('i'));
   private coals = el('div', 'fill');
   private fire = el('div', 'coals sub', '守り火', el('div', 'fuel', this.coals), el('span', '', '攻撃を当てて補う'));
+  private poiseFill = el('i', 'fill');
+  private poiseName = el('span');
+  private poise = el('div', 'poise sub', this.poiseName, el('div', 'poise-track', this.poiseFill));
   private notch = el('i', 'lamp-notch');
   private inward = document.createElement('canvas');
   private big = el('div', 'bossbar'); private bigName = el('div', 'nm'); private bigFill = el('div', 'fill hp'); private bigLate = el('div', 'fill late'); private bigLag = 1; private bigNote = el('div', 'sub');
@@ -169,7 +173,7 @@ export class Ui {
     this.bars.append(this.blood.canvas, this.lamp.canvas, this.hpT, this.spT, skills, this.ailments.body, this.ailments.feet, this.lv, el('div', 'xpbar', this.xp));
     this.notch.style.left = `${LAMP_MARK * 100}%`;
     this.inward.width = this.inward.height = 15;
-    this.big.append(this.bigName, el('div', 'crest', el('div', 'bar', this.bigLate, this.bigFill, this.notch)), this.bigNote, this.fire);
+    this.big.append(this.bigName, el('div', 'crest', el('div', 'bar', this.bigLate, this.bigFill, this.notch)), this.poise, this.bigNote, this.fire);
     this.root.append(this.hurt, this.top, this.side, this.big, this.quarry.label, this.log, this.toast, this.title, this.hint, this.prompt, this.say, this.bars, this.build, this.veil);
   }
 
@@ -244,6 +248,14 @@ export class Ui {
     this.notch.hidden = !hd;
     const leaving = b && !hd && h.dead <= 0 ? returnIn(b) : 0;
     cls(this.bigNote, 'retreat', !!leaving);
+    const balance = b && !hd && !leaving && h.dead <= 0 ? bossPoise(b) : null;
+    this.poise.hidden = !balance;
+    if (balance) {
+      const open = balance.state === 'open', steady = balance.state === 'steady';
+      cls(this.poise, 'open', open); cls(this.poise, 'steady', steady);
+      text(this.poiseName, steady ? `体勢が減らない　あと ${balance.left} 秒` : open ? '追撃の隙' : '体勢');
+      width(this.poiseFill, balance.fraction);
+    }
     this.fire.hidden = !hd || !g.structs.some(armed);
     if (hd) {
       const guest = hd.lull > 0 && comingCompany(hd);

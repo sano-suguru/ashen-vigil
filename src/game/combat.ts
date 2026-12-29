@@ -196,15 +196,7 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (h.slow) f.slow = Math.max(f.slow, h.slow * (f.rank === 3 ? 0.4 : 1));
   if (h.root) bindFeet(f, h.root * resist);
   if (h.mark) f.mark = Math.max(f.mark, h.mark);
-  // 強い者は、崩れている間は体勢を削られず、立ち直ってからもしばらく踏みとどまる。続けて打つだけで、技を一つも出せないまま終わらせない。
-  if (f.hp > 0 && f.immune <= 0 && !((f.rank >= 2 || GIANTS[f.kind]) && (f.state === 'stagger' || (f.cds.steady ?? 0) > 0))) {
-    // 四つ足で地面に踏ん張っている間は軽い連打に耐える。吠えて頭を上げたら同じ強さで崩せる。
-    const brace = f.pose === 'scent' && !(f.cds.shatter > 0);
-    // 水面に映る一撃では女の体勢は崩れない。横へ出るか、装備の鎧割りで目を閉じさせる。
-    const held = f.hunt && !(f.cds.shatter > 0) && g.errands.get(f.hunt)?.rule?.holds?.(g);
-    if (!held) f.poise -= (h.poise ?? 0) * (h.hazard ? 1 : 1 + st.poiseDmg / 100) * (brace ? 0.46 : 1);
-    if (f.poise <= 0) stagger(g, f);
-  }
+  pressPoise(g, f, (h.poise ?? 0) * (h.hazard ? 1 : 1 + st.poiseDmg / 100));
   if (h.leech || (st.leech > 0 && !h.far)) drain(g, h, wound);
   if (!h.hazard) {
     if (f.hunt && !h.far && f.hp>0) g.errands.get(f.hunt)?.rule?.struck?.(g,h);
@@ -223,6 +215,18 @@ function drain(g: Game, hit: Hit, wound: number): void {
   // 骨の輪の固有回復だけは主人公の成長に沿う。装備の吸収率を二度伸ばさない。
   const rate = (hit.far ? 0 : st.leech * 0.01) + (hit.leech ? hit.leech * drainK(g.level) : 0);
   drawLife(g, wound * rate);
+}
+
+export function pressPoise(g: Game, f: Foe, force: number): void {
+  // 強い者は、崩れている間は体勢を削られず、立ち直ってからもしばらく踏みとどまる。続けて打つだけで、技を一つも出せないまま終わらせない。
+  if (f.hp > 0 && f.immune <= 0 && !((f.rank >= 2 || GIANTS[f.kind]) && (f.state === 'stagger' || (f.cds.steady ?? 0) > 0))) {
+    // 四つ足で地面に踏ん張っている間は軽い連打に耐える。吠えて頭を上げたら同じ強さで崩せる。
+    const brace = f.pose === 'scent' && !(f.cds.shatter > 0);
+    // 水面に映る一撃では女の体勢は崩れない。横へ出るか、装備の鎧割りで目を閉じさせる。
+    const held = f.hunt && !(f.cds.shatter > 0) && g.errands.get(f.hunt)?.rule?.holds?.(g);
+    if (!held) f.poise -= force * (brace ? 0.46 : 1);
+    if (f.poise <= 0) stagger(g, f);
+  }
 }
 
 export function stagger(g: Game, f: Foe, t?: number): void {

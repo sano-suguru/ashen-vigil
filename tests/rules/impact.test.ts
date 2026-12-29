@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { arena, foe, learn, run, wear } from '../helpers/game';
-import { hitFoe, line, strike } from '../../src/game/combat';
+import { bossPoise } from '../../src/game/matchup';
+import { hitFoe, hurtHero, stagger, line, strike } from '../../src/game/combat';
 import { GIANTS } from '../../src/game/giants';
 import { BOSSES } from '../../src/game/deep-bosses';
 import { SOLID, WATERY, WALLED, GATED, SHUT } from '../../src/world/zone';
@@ -214,4 +215,50 @@ test('壁激突から弓に持ち替える。大矢は同じ壁でも縫い止�
   expect(f.root).toBeLessThan(left - 0.32);
   expect(shots).toHaveLength(1);
   expect(g.takeFx().filter(e => e.art === 'wallPin')).toHaveLength(1);
+});
+
+test('返し刃の受けと斬りで主の体勢を削り切る。崩れた後と踏ん張りの間は二度削らない', () => {
+  for (const [left, steady] of [[440, 0], [120, 0], [50, 0], [10, 2]]) {
+    const g = arena(), h = g.hero;
+    wear(g, 'sword'); learn(g, 'riposte');
+    const f = foe(g, 'foreman', 37, 0, { rank: 3, hp: 1e4 });
+    f.stop = 14; f.immune = 0; f.poise = left; f.cds.steady = steady;
+    run(g, 3, { skills: 1 });
+    const hp = h.hp;
+    hurtHero(g, 50, 'blunt', f.x, f.y, { foe: f });
+    expect(h.hp).toBe(hp);
+    expect(f.hp).toBeLessThan(f.max);
+    if (steady) {
+      expect(f.poise).toBe(left);
+      expect(bossPoise(f)?.state).toBe('steady');
+    } else if (left > 125) {
+      expect(f.poise).toBe(left - 125);
+      expect(bossPoise(f)?.fraction).toBeCloseTo((left - 125) / f.poiseMax);
+    } else {
+      expect(f.state).toBe('stagger');
+      expect(f.poise).toBe(f.poiseMax);
+      expect(bossPoise(f)).toMatchObject({ state: 'open', fraction: 1 });
+    }
+  }
+});
+
+test('骨割りで追撃の隙を使っても、主がまた崩れるまでの待ちは短くならない', () => {
+  const g = arena();
+  wear(g, 'mace'); learn(g, 'break');
+  const f = foe(g, 'foreman', 34, 0, { rank: 3, hp: 1e5 });
+  f.immune = 0;
+  expect(bossPoise(f)).toBeNull();
+  stagger(g, f);
+  run(g, 12, { skills: 1 });
+  expect(bossPoise(f)?.state).toBe('open');
+  expect(bossPoise(f)!.fraction).toBeGreaterThan(0);
+  expect(bossPoise(f)!.fraction).toBeLessThan(0.3);
+  run(g, 45);
+  expect(bossPoise(f)).toMatchObject({ state: 'steady', left: 5 });
+  f.hidden = true;
+  expect(bossPoise(f)).toBeNull();
+  f.hidden = false;
+  f.cds.steady = 0.05;
+  run(g, 4);
+  expect(bossPoise(f)).toMatchObject({ state: 'ready', fraction: 1 });
 });

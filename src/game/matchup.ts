@@ -20,3 +20,15 @@ export function affinity(f: Opponent, type: Wound, broken = (f.cds?.shatter ?? 0
   if (type === 'holy' && f.traits.includes('unquiet')) hit = (1 + hit)*1.4 - 1;
   return hit;
 }
+
+/** 主の体勢。体勢を崩した時点で内部の値は満タンに戻る。
+ * 骨割りで追撃の隙を使っても、次に体勢を削れる時刻は早まらない。 */
+export function bossPoise(f: Foe) {
+  if (f.hidden || f.immune > 0 || f.state === 'dead' || f.state === 'rise' || f.state === 'sleep') return null;
+  if (f.state === 'stagger' && f.stateT > 0)
+    return { state: 'open', fraction: f.stateT / f.poseDur, left: 0 } as const;
+  if (f.cds.steady > 0)
+    return { state: 'steady', fraction: 0, left: Math.ceil(f.cds.steady) } as const;
+  if (f.poise === f.poiseMax && f.hp === f.max) return null;
+  return { state: 'ready', fraction: Math.max(0, f.poise / f.poiseMax), left: 0 } as const;
+}

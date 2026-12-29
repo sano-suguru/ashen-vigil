@@ -105,6 +105,7 @@ export function shower(P: Params): number {
   if (P.f.has('stake')) return 1;
   return P.ring ? Math.ceil((5 + P.n) / 2) : 5 + P.n;
 }
+export const BREAK_TIME = 1.6;
 export const longshotScale = (t: number) => Math.min(1.7, 0.8 + t * 1.6);
 export const bellDamage = (P: Params) => P.f.has('hanging') ? 3.1 : 2.4;
 /** 扇に n 本。 */
@@ -120,7 +121,7 @@ const LIST: Skill[] = [
     } }),
   S({ id: 'bash', name: '盾打ち', fam: 'sword', desc: '盾で前を打ち据え、体勢を大きく崩す。体勢の崩れた敵にはダメージが増す。', cost: 16, cd: 2.5, wind: 0.09, end: 0.36, pose: 'bash', tags: ['melee', 'dir'], type: 'blunt', mult: 1.9, armor: true,
     cast(c) { const { g, P } = c; strike(g, arc(c.x, c.y, c.dir, 52 * P.area, 1.9), hitOf(c, 1.9, { push: 260, poise: 95, stop: 5 })); g.fx({ k: 'cone', art: 'bash', x: c.x, y: c.y, a: c.dir, r: 52 * P.area, type: P.type }); } }),
-  S({ id: 'riposte', name: '返し刃', fam: 'sword', desc: '一瞬だけ構え、受けた一打を弾いてまわりを斬り返す。弾けば気力が戻る。', cost: 8, cd: 3, wind: 0.02, end: 0.5, pose: 'riposte', tags: ['melee', 'guard'], type: 'cut', mult: 4.8, armor: true,
+  S({ id: 'riposte', name: '返し刃', fam: 'sword', desc: '一瞬だけ構え、攻撃を弾いてまわりを斬り返す。弾けば敵の体勢を削り、気力が戻る。', cost: 8, cd: 3, wind: 0.02, end: 0.5, pose: 'riposte', tags: ['melee', 'guard'], type: 'cut', mult: 4.8, armor: true,
     cast(c) { const { g } = c; g.parry = { t: 0.45 * c.P.dur, f: () => riposteBlow(c) }; g.fx({ k: 'guard', art: 'riposte', x: c.x, y: c.y, a: c.dir }); if (!c.first) riposteBlow(c); } }),
   S({ id: 'whirl', name: '旋回斬り', fam: 'sword', desc: '歩きながら三度回って斬る。囲まれた時に。', cost: 22, cd: 1.2, wind: 0.08, end: 0.62, pose: 'spin', tags: ['melee', 'area', 'self'], type: 'cut', mult: 1.3, walk: 0.75, armor: true,
     cast(c) { const { g, P } = c, n = 3 + P.n; sequence(c, n, WHIRL_STEP, () => { const p = c.first ? g.hero : c; strike(g, circle(p.x, p.y, 50 * P.area), hitOf(c, 1.3, { push: P.pull ? 0 : 30, poise: 12 })); g.fx({ k: 'whirl', art: 'whirl', x: p.x, y: p.y, r: 50 * P.area, type: P.type }); }); } }),
@@ -184,7 +185,7 @@ const LIST: Skill[] = [
     cast(c) { const { g, P } = c, x = c.x + Math.cos(c.dir) * 28, y = c.y + Math.sin(c.dir) * 28; strike(g, circle(x, y, 38 * P.area), hitOf(c, 4.1, { push: 120, poise: 110, stop: 6, mark: 4 })); g.fx({ k: 'slam', art: 'crush', x, y, a: c.dir, r: 38 * P.area, type: P.type }); } }),
   S({ id: 'toll', name: '鐘鳴らし', fam: 'mace', desc: '地を鳴らし、三つの輪を外へ広げる。輪はそれぞれ別に当たる。', cost: 24, cd: 4, wind: 0.18, end: 0.5, pose: 'toll', tags: ['area', 'self'], type: 'blunt', mult: 2,
     cast(c) { const { g, P } = c, n = 3 + P.n; g.fx({ k: 'tollbell', art: 'tollBell', x: c.x, y: c.y, r: 30 }); for (let i = 0; i < n; i++) g.after(i * 0.16, () => { const r = (46 + i * 42) * P.area; strike(g, ring(c.x, c.y, r, r - 46 * P.area), hitOf(c, 2, { push: 130, poise: 34, stop: 2 }), { los: false }); g.fx({ k: 'ring', art: 'toll', x: c.x, y: c.y, r, type: P.type }); }); } }),
-  S({ id: 'break', name: '骨割り', fam: 'mace', desc: '体勢の崩れた敵を打つと、溜まった力がまわりへ爆ぜる。崩れていない敵には弱い。', cost: 12, cd: 0.6, wind: 0.11, end: 0.38, pose: 'break', tags: ['melee', 'dir'], type: 'blunt', mult: 1.9,
+  S({ id: 'break', name: '骨割り', fam: 'mace', desc: '崩れた敵を打つと骨が弾け、まわりを打つ。この一撃で崩すか仕留めても弾ける。', cost: 12, cd: 0.6, wind: 0.11, end: 0.38, pose: 'break', tags: ['melee', 'dir'], type: 'blunt', mult: 1.9,
     cast(c) {
       const { g, P } = c, seen = new Set<number>();
       g.fx({ k: 'breakhit', art: 'break', x: c.x, y: c.y, a: c.dir, r: 50 * P.area, type: P.type });
@@ -200,7 +201,7 @@ const LIST: Skill[] = [
         strike(g, circle(f.x, f.y, 74 * P.area), hitOf(c, 3.6, { push: 200, poise: 40, stop: 3 }), { seen });
         if (P.f.has('marrow') && !c.repeat && f.immune <= 0) g.relics.iron.take(g, f);
         // 主の崩れは一発で一部だけ使う。
-        if (f.state === 'stagger') f.stateT = f.rank < 3 ? Math.min(f.stateT, 0.15) : f.stateT - 1.6;
+        if (f.state === 'stagger') f.stateT = f.rank < 3 ? Math.min(f.stateT, 0.15) : f.stateT - BREAK_TIME;
       }
     } }),
   S({ id: 'tremor', name: '震え足', fam: 'mace', desc: 'ひと踏みして足元を揺らす。7秒間、歩くたびにまわりを打つ。立ち止まると揺れは止まる。', cost: 28, cd: 12, wind: 0.12, end: 0.36, pose: 'tremor', tags: ['self', 'area'], type: 'blunt', mult: 1.4,
