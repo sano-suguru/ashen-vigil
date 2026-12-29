@@ -1,6 +1,7 @@
 // いま何をすればよいか。画面の上に一行で出す。進み方は一つに決めず、次に開ける物だけを示す。
 import type { Game } from './game';
 import { WORLD } from './places';
+import { FORECOURT } from '../world/gen/home';
 import { DUSK, HORDE_AT, MIDNIGHT, RECALL_TIME, reached } from './clock';
 
 // 大群が聖堂に着く時刻と、留守のまま防衛の結果が決まる時刻は違う。
@@ -22,6 +23,27 @@ function recallGoal(g: Game, key: string): string {
   return key ? key + ' で帰還　' + RECALL_TIME + '秒間静止' : '大群に備え、門へ帰る';
 }
 
+const settingOut = (g: Game) => g.zone.id === 'home' && !g.flags['seen:field'] && !g.flags['slain:headsman'] &&
+  !g.flags['slain:firstkeeper'] && !g.depth && !g.horde && !g.boss && !(g.plan?.day === g.day && g.time > DUSK - 60);
+
+/** 初めての目標だけは、入口でなく灯の手前を指す。直接だと墓に突き当たる。
+ * 自分で建て始めた後や、入口を自分で使える位置では、行き方を決めつけない。 */
+export function firstRoad(g: Game) {
+  if (!settingOut(g) || g.structs.length || g.hero.dead > 0) return;
+  const door = g.zone.portals.find(p => p.to === 'field');
+  const h = g.hero;
+  if (!door || Math.hypot(h.x - door.x, h.y - door.y) <= door.r) return;
+  const [turn, shop, edge] = FORECOURT;
+  if (h.x < turn.x - 36 || h.x < turn.x + 68 && Math.abs(h.y - turn.y) > 33) return turn;
+  if (h.x < shop.x - 29) return shop;
+  if (h.x < edge.x - 36) return edge;
+  for (let i = 0; ; i++) {
+    const p = g.zone.marks.get('east' + i);
+    if (!p) return door;
+    if (h.x < p.x - 45) return p;
+  }
+}
+
 export function goal(g: Game, recallKey = ''): string {
   const f = g.flags, day = g.plan ? g.plan.day - g.day : 9;
   if (g.horde) return '灯を守れ';
@@ -34,7 +56,11 @@ export function goal(g: Game, recallKey = ''): string {
   if (g.zone.id === 'foundry' && g.mechState.silent > 0) return `鐘を打てるまで あと${Math.ceil(g.mechState.silent)}秒`;
   if (g.zone.id === 'candlehouse' && g.mechState.wax > 0) return `蝋燭　残り${Math.ceil(g.mechState.wax)}秒　回避で5秒失う`;
   if (f['slain:firstkeeper']) return '門へ戻り、棺を覗く';
-  if (g.zone.id === 'home' && !f['built:smithy'] && f['slain:headsman'] === undefined && f['seen:field'] === undefined) return '東の道から、農地と古戦場へ';
+  if (settingOut(g)) {
+    const [turn, shop] = FORECOURT;
+    if (g.hero.x < turn.x + 65 && g.hero.y > turn.y + 33) return '灯の手前を東へ　農地と古戦場';
+    return g.hero.x < shop.x + 65 ? '赤い屋根の前を通り、東の農地へ' : '東の道から、農地と古戦場へ';
+  }
   if (!f['built:smithy'] && g.store.wood >= 20 && g.store.stone >= 20 && g.store.iron >= 6) return '本拠地に鍛冶場を置く';
   const land = g.land();
   if (g.nextLand()) return `${day <= 0 ? '今夜' : `${day} 日後`}の大群を退け、先の道を開く`;

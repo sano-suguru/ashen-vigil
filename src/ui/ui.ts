@@ -36,7 +36,7 @@ import { hourName, DAY_LEN, RECALL_TIME } from '../game/clock';
 import { HARDNESS, xpNeed } from '../game/scale';
 import { forecast } from '../game/skill-forecast';
 import { payment, skillReady } from '../game/hero';
-import { defenseClock, goal } from '../game/goals';
+import { defenseClock, firstRoad, goal } from '../game/goals';
 import { WORLD, levelFor } from '../game/places';
 import { openHunts } from '../game/hunting';
 import { BOSS_TAINT, buryBoss, bindBoss, affordable, posts, nextRite, settleNamed, talk, choose, type Said } from '../game/spots';
@@ -62,7 +62,8 @@ import { affinity, faced } from '../game/matchup';
 import { against, chooseFoe, opponents } from './opponents';
 import { costRow, itemCard, itemIcon, itemLabel, skillFacts, skillNote, skillText, weakness } from './describe';
 import { returnIn } from '../game/foe-ai';
-import { bearing } from './north';
+import { bearing, walkingArrow } from './north';
+import { CAM_BASE } from '../game/constants';
 import { MapView, mark, nightPin } from './map';
 import { ACTIONS, buildKey, keyName, resetKeys, saveSettings, skillKeys, type Action, type Settings } from '../settings';
 
@@ -187,6 +188,8 @@ export class Ui {
   private poise = el('div', 'poise sub', this.poiseName, el('div', 'poise-track', this.poiseFill));
   private notch = el('i', 'lamp-notch');
   private cost = el('div', 'burn-cost');
+  private walking?: number;
+  private departure = document.createElement('canvas');
   private inward = document.createElement('canvas');
   private big = el('div', 'bossbar'); private bigName = el('div', 'nm'); private bigFill = el('div', 'fill hp'); private bigLate = el('div', 'fill late'); private bigLag = 1; private bigNote = el('div', 'sub');
   private toast = el('div', 'toasts'); private pickups = new Pickups(); private prompt = el('div', 'prompt'); private say = el('div', 'speech iron');
@@ -202,6 +205,7 @@ export class Ui {
     this.flask.append(this.flaskN, el('div', 'key')); skills.append(this.flask);
     this.bars.append(this.blood.canvas, this.lamp.canvas, this.hpT, this.spT, skills, this.ailments.body, this.ailments.feet, this.lv, el('div', 'xpbar', this.xp));
     this.notch.style.left = `${LAMP_MARK * 100}%`;
+    this.departure.width = this.departure.height = 15;
     this.inward.width = this.inward.height = 15;
     this.big.append(this.bigName, el('div', 'crest', el('div', 'bar', this.bigLate, this.bigFill, this.cost, this.notch)), this.poise, this.bigNote, this.fire);
     // 建築中は予告や足跡の分だけメニューが伸びる。拾い物と案内はいつもその上に置く。
@@ -213,6 +217,7 @@ export class Ui {
   setGame(g: Game | null): void {
     this.quarry.hide(); this.previous = {};
     this.pickSlot = 'weapon'; this.pickSkill = this.bagPage = 0; this.order = 'new'; this.filters = []; this.weaponKind = '';
+    this.walking = undefined; this.departure.remove();
     this.pickItem = null; this.rack = { tab: 'on', page: 0 }; this.recycle.clear();
     this.comparison = undefined;
     this.g = g; this.closePanel(true); this.speech = null; this.building = null; this.toast.replaceChildren(); this.pickups.clear(); this.map.forget(); this.late = 1; this.title.replaceChildren(); this.hintSeconds.clear();
@@ -233,7 +238,7 @@ export class Ui {
   }
   get trace() { return this.building?.trail === undefined ? undefined : this.trails?.[this.building.trail]; }
 
-  frame(real: number, screen: (x: number, y: number, z?: number) => { x: number; y: number }, mouse?: { x:number; y:number }): void {
+  frame(real: number, screen: (x: number, y: number, z?: number) => { x: number; y: number }, mouse?: { x:number; y:number }, angle = CAM_BASE): void {
     const g = this.g; if (!g) return;
     const h = g.hero, st = g.stats, k = this.host.settings.keys, day = g.plan ? g.plan.day - g.day : null;
     const alarm = defenseClock(g);
@@ -241,6 +246,20 @@ export class Ui {
     text(this.alarm, alarm);
     cls(this.clock, 'warn', day === 0 && !!alarm);
     text(this.goalE, goal(g, keyName(k.recall)));
+    const next = this.host.settings.hints && !this.building && !this.map.way && firstRoad(g);
+    if (next) {
+      if (!this.departure.parentNode) this.goalE.prepend(this.departure);
+      const a = walkingArrow(h, next, angle, this.walking);
+      if (this.walking !== a) {
+        this.walking = a;
+        const ctx = this.departure.getContext('2d')!;
+        ctx.clearRect(0, 0, 15, 15);
+        bearing(ctx, 7, 7, a);
+      }
+    } else if (this.walking !== undefined) {
+      this.walking = undefined;
+      this.departure.remove();
+    }
     text(this.saveNotice, this.host.temporary ? '記録せずに遊んでいます'
       : this.host.conflict ? '別のタブで記録が変わりました。休止で確認を'
       : this.host.saveFailed ? '記録が止まりました。空き容量と設定の確認を' : '');
@@ -1166,6 +1185,8 @@ export class Ui {
         const level = el('span', 'small', `レベル ${levelFor(w, g.level, g.depth)}`);
         body.append(btn([name, level], () => { this.closePanel(); g.enter(p, 'post'); }));
       }
+      if (g.zone.id === 'home' && !g.flags['seen:field'] && !g.depth)
+        body.append(el('p', '', '灯の手前で東へ曲がる。赤い屋根の前の石畳が、農地へ続く。'));
       if (!to.length) body.append(el('div', 'small', g.zone.id === 'home' ? '土地の前哨に灯をともすと、ここから行けるようになる。' : 'ほかに灯のともった前哨はない。'));
     });
   }

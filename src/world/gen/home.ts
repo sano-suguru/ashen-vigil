@@ -9,6 +9,9 @@ const C = 2048;
 export const GATE_ROADS = ['field','marsh','high'] as const;
 export const ROADS = [{ ang: 0.12, d: 1120 }, { ang: 3.05, d: 1150 }, { ang: -1.42, d: 1100 }] as const;
 
+// 門から灯へ向かう道が鍛冶屋の軒先で折れる。最初の案内と道に同じ位置を使う。
+export const FORECOURT = [{ x: C, y: C + 146 }, { x: C + 166, y: C + 146 }, { x: C + 314, y: C + 139 }] as const;
+
 export function buildHome(seed: number): Zone {
   const z = new Zone({ id: 'home', seed, name: '聖堂', level: 1 });
   const ends = ROADS.map((r) => ({ x: C + Math.cos(r.ang) * r.d, y: C + Math.sin(r.ang) * r.d }));
@@ -80,6 +83,12 @@ export function buildHome(seed: number): Zone {
   b.clear.push({ x: C, y: C, r: 640 });
   c.thicket((x, y) => (y < C - 500 || x < C - 700 ? B_FOREST : B_FARM));
   c.groves(0.5, [{ x: C, y: C + 60, r: 420 }, ...ends.map((e) => ({ ...e, r: 120 })), ...roads.flat().map((q) => ({ ...q, r: 60 }))], () => B_FARM);
+  // 荷車が店の裏を抜けていた頃の道はそのまま。今通れる表の石畳を、東の街道まで延ばす。
+  c.road(FORECOURT, 15, G_PAVE);
+  // 東の道はシードで曲がる。街道に合流する所と、その先の道筋を残す。
+  const east = roads[0].filter(q => q.x >= FORECOURT[2].x + 170);
+  c.road([FORECOURT[2], east[0]], 17, G_ROAD);
+  for (let i = 0; i < east.length; i += 3) z.marks.set('east' + i / 3, east[i]);
   dress(z, c, 1, 60);
   const at = z.near(C, C + 284, 6);
   z.marks.set('in', at);

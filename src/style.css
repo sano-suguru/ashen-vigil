@@ -90,6 +90,7 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .clock > :empty { display: none; }
 .clock.warn { color: var(--blood); }
 .goal { color: var(--gold); margin: var(--u) 0; }
+.goal canvas { vertical-align: top; width: calc(15 * var(--u)); height: calc(15 * var(--u)); margin-right: calc(3 * var(--u)); image-rendering: pixelated; }
 .mats { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--s) * 3px); font: calc(var(--s) * 10px)/calc(var(--s) * 14px) 'K12x10', monospace; color: var(--text); }
 .mats .material { display: inline-flex; align-items: center; gap: calc(var(--s) * 3px); }
 .mats .material + .material { margin-left: calc(var(--s) * 5px); }

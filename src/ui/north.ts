@@ -41,6 +41,15 @@ export function drawRose(ctx: CanvasRenderingContext2D, center: Point) {
   ctx.restore();
 }
 
+// 画面の奥行きは縮むが、キーで斜めに歩く時の縦横の移動量は同じ。
+// 境目の近くで右と右下を細かく往復しないよう、今の向きから少し外れるまで待つ。
+export function walkingArrow(h: Point, to: Point, angle: number, last?: number): number {
+  const dx = to.x - h.x, dy = to.y - h.y;
+  const a = Math.atan2(dy, dx) + angle, step = Math.PI / 4;
+  if (last !== undefined && Math.cos(last - a) >= Math.cos(step / 2 + Math.min(0.16, 18 / Math.hypot(dx, dy)))) return last;
+  return Math.round(a / step) * step;
+}
+
 /** 地図の自分と、主の間へ戻る向き。画素の角を保つため、線でなく点で塗る。 */
 export function bearing(ctx: CanvasRenderingContext2D, X: number, Y: number, a: number): void {
   const c = Math.cos(a), n = Math.sin(a);

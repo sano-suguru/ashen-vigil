@@ -342,7 +342,7 @@ export function tick(g: Game, real: number): void {
   if (input.wheel && !ui.building && !ui.open) renderer.cam.zoomBy(input.wheel, innerHeight);
   renderer.render(g, { time: clock, dt: pause ? 0 : real, real, ghost, trace: ui.trace, inspecting: ui.building ? ui.hover : null, hint: true, reading: ui.reading });
   const at = (x: number, y: number, z = 0): { x: number; y: number } => renderer.toCss(x, y, z);
-  ui.frame(real, at, { x:input.mouseX, y:input.mouseY });
+  ui.frame(real, at, { x:input.mouseX, y:input.mouseY }, renderer.cam.angle);
   if (moving) smooth.restore();
   sound(g, real);
   pace(real);
