@@ -259,6 +259,12 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .have { position: absolute; right: calc(var(--s) * 4px); top: 0; } .forge-picks { display:flex; flex-wrap:wrap; gap:calc(var(--s) * 3px); margin:calc(var(--s) * 4px) 0; }
 .forge-picks .opt { padding:calc(var(--s) * 3px) calc(var(--s) * 5px); border:var(--u) solid #604734; color:#ddc69d; background-color:#211b19; }
 .forge-picks .opt.sel { color:#ffeaaf; border-color:#c18746; }
+.reheat { background:#120e0bb3; padding:calc(var(--s)*4px) calc(var(--s)*5px); margin:calc(var(--s)*4px) 0; border-block:var(--u) solid #624c32; color:var(--text); }
+.reheat .changes { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,calc(var(--s)*165px)),1fr)); gap:calc(var(--s)*2px) calc(var(--s)*10px); margin:calc(var(--s)*3px) 0; }
+.reheat .gain { display:flex; justify-content:space-between; gap:calc(var(--s)*3px); border-bottom:var(--u) solid #44321e; }
+.reheat .gain.wide { grid-column:1/-1; }
+.reheat .gain > :last-child { white-space:nowrap; }
+.reheat .main { width:100%; }
 .smith .cards .work-hint { display: none; }
 .results .acts { margin:calc(var(--s) * 6px) 0; }
 .swap { border-top: var(--u) solid #3a352e; padding: calc(var(--s) * 2px) 0; } .chips { display: flex; flex-wrap: wrap; } .chip { width: auto; padding: 0 calc(var(--s) * 3px); color: var(--text-dim); }

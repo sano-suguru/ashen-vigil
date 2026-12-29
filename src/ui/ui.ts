@@ -22,7 +22,7 @@ import { canDrop, canTake, LINES, TALENT_LIST, TIER_NEED, lineCount, type Talent
 import { buildIcon, talentIcon } from './marks';
 import { TAINTS } from '../game/taints';
 import { UNIQUES } from '../game/uniques';
-import { bind, commission, forge, forgeCost, orders, temper, temperCost, STALLS, unbind } from '../game/craft';
+import { bind, commission, forge, forgeCost, orders, STALLS, unbind } from '../game/craft';
 import { BUILDS, BUILD_KINDS, MAX_BUILD_LEVEL, upgradeCost, SALVAGE, fitted, localPart } from '../game/builds';
 import { canSave } from '../game/save';
 import { afford, repairAll, repairCost, upgrade } from '../game/base';
@@ -39,7 +39,7 @@ import { openHunts } from '../game/hunting';
 import { BOSS_TAINT, buryBoss, bindBoss, affordable, posts, nextRite, settleNamed, talk, choose, type Said } from '../game/spots';
 import { fitsWish, huntClues, leadSlot } from '../game/leads';
 import { sought, study } from './search';
-import { refit } from './refit';
+import { refit, improvement } from './refit';
 import { market } from './market';
 import { familyMenu, bagPages, newFinds, rack, details, replaced, returns, checkScrap, compareCopies } from './inventory';
 import { ledger } from './orders';
@@ -848,8 +848,8 @@ export class Ui {
         this.pickItem = it;
         box.append(list);
         if (it) {
-          const side = el('div', 'scroll list cards', itemCard(it, replaced(g, it), g));
-          if (it.level < g.level) side.append(btn([el('span', 'nm', `レベル ${g.level} まで鍛える`), costRow(temperCost(g, it), g.store)], () => this.pay(temper(g, it)), 'main', !afford(g.store, temperCost(g, it))));
+          const card = itemCard(it, replaced(g, it), g), side = el('div', 'scroll list cards', card);
+          if (it.level < g.level) card.querySelector('.head')!.after(improvement(g, it, ok => this.pay(ok)));
           if (!it.unique) side.append(refit(g, it, ok => this.pay(ok)));
           box.append(side);
         }

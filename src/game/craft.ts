@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import type { Item, ItemKind, Mat, Mats, StatKey } from './types';
 import { Rng } from '../core/rng';
-import { AFFIXES, BASES, makeItem, pattern, suitable, rollValue, workedPlain } from './gear';
+import { AFFIXES, BASES, makeItem, pattern, affixBounds, suitable, rollValue, workedPlain } from './gear';
 import { UNIQUES, UNIQUE_IDS } from './uniques';
 import { traced, traceOf, TRACES } from './heirlooms';
 import { regionOf } from './rewards';
@@ -67,11 +67,28 @@ export function forge(g: Game, base: string, aimId: string, make?: number, giftI
   g.addItem(it); g.fx({ k: 'forge', x: g.hero.x, y: g.hero.y, n: 2 });
   return it;
 }
-/** 鍛え直す：古い装備を、いまの段階の強さまで引き上げる。 */
+// 序盤に拾った品の当たり外れは残す。平均の比で伸ばすと、体力などは同じ段階の上限を大幅に超える。
+function raiseStat(k: StatKey, v: number, from: number, to: number): number {
+  const d = AFFIXES.find(a => a.key === k);
+  if (!d) return v;
+  const [lo, hi] = affixBounds(d, from), [low, high] = affixBounds(d, to);
+  // 数値を毎回丸めると、小刻みに鍛えた時に端数が消える。範囲内での位置を一定の精度に保つ。
+  const part = hi > lo ? Math.round((v - lo) / (hi - lo) * 1e9) / 1e9 : 0.5;
+  return Math.max(v, low + (high - low) * Math.max(0, Math.min(1, part)));
+}
+
+/** 完成後の見本。実物の細工と穢れ、元の型を保ち、抽選も支払いもしない。 */
+export function tempered(it: Item, level: number): Item {
+  if (level <= it.level) return it;
+  const affixes: Item['affixes'] = it.unique ? pattern(it.unique, level).affixes :
+    it.affixes.map(([key, n]) => [key, raiseStat(key, n, it.level, level)]);
+  return { ...it, affixes, level, tempered: true };
+}
+
 export function temper(g: Game, it: Item): boolean {
   if (it.level >= g.level || !spend(g, temperCost(g, it))) return false;
-  if (it.unique) it.affixes = pattern(it.unique, g.level).affixes; else for (const a of it.affixes) { const d = AFFIXES.find((x) => x.key === a[0]); if (d) { const mid = (d.lo + d.hi) / 2, was = mid + d.grow * (it.level - 1), now = mid + d.grow * (g.level - 1); a[1] = Math.max(a[1], a[1] * (now / Math.max(0.01, was))); } }
-  it.level = g.level; it.tempered = true; g.refresh(); g.fx({ k: 'forge', x: g.hero.x, y: g.hero.y, n: 1 });
+  Object.assign(it, tempered(it, g.level));
+  g.refresh(); g.fx({ k: 'forge', x: g.hero.x, y: g.hero.y, n: 1 });
   return true;
 }
 /** 細工入りの並だけが、数値の一枠を二つ目の細工に回せる。現物を探す余地を残す。 */

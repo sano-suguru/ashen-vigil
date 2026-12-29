@@ -1,12 +1,37 @@
 import type { Game } from '../game/game';
-import type { Item } from '../game/types';
+import type { Item, StatKey } from '../game/types';
 import { afford } from '../game/base';
-import { AIMS, affixRoom, change, changeCost, choices, engrave, forgeCost, inlay, inlays } from '../game/craft';
+import { AIMS, affixRoom, temper, temperCost, tempered, change, changeCost, choices, engrave, forgeCost, inlay, inlays } from '../game/craft';
 import { VIRTUES } from '../game/properties';
 import { replaced } from './inventory';
-import { affixText, affixRange, overlaps, workedPlain } from '../game/gear';
+import { affixName, affixText, affixRange, itemTotals, overlaps, workedPlain } from '../game/gear';
 import { costRow } from './describe';
 import { el, btn } from './dom';
+
+// 「消費気力 -4%」と「体力 +4%」では、数字の前後に付く記号が違う。現物の表記を使う。
+function amount(key: StatKey, n: number): string {
+  return affixText(key, n).match(/[+-]?\d+(?:\.\d+)?%?/)![0];
+}
+
+/** 袋の品も装備中の品も、この一品を鍛えた前後を比べる。防具は元の防御力と追加分を合算する。 */
+export function improvement(g: Game, it: Item, pay: (ok: boolean) => void): HTMLElement {
+  const next = tempered(it, g.level), cost = temperCost(g, it), now = itemTotals(it);
+  const panel = el('div', 'reheat'), rows = el('div', 'changes small');
+  for (const [k, n] of itemTotals(next)) {
+    const before = amount(k, now.get(k) ?? 0), after = amount(k, n);
+    if (before === after) continue;
+    // 小さい書体では数字が半角。長い名に二列を使い、語尾だけが次の行へ落ちるのを防ぐ。
+    const name = affixName(k), wide = name.length * 2 + before.length + after.length > 28;
+    rows.append(el('div', wide ? 'gain wide' : 'gain', el('span', '', name), el('span', '', before, el('span', 'up', ' → ' + after))));
+  }
+  const room = affixRoom(next) - affixRoom(it);
+  if (room > 0) rows.append(el('div', 'gain', '数値の空き枠', el('span', 'up', '+' + room)));
+  if (rows.childElementCount) panel.append(el('div', 'small gold', '鍛える前 → 鍛えた後'), rows);
+  else panel.append(el('div', 'small', it.unique ? '今は数値が変わらない。' : '今の数値は変わらない。打ち替えと追加は新しいレベルで行う。'));
+  panel.append(btn([el('span', 'nm', `レベル ${g.level} まで鍛える`), costRow(cost, g.store)],
+    () => pay(temper(g, it)), 'main', !afford(g.store, cost) || (!rows.childElementCount && !!it.unique)));
+  return panel;
+}
 
 /** 一度きりの追加。元の細工と合わせた結果と、他の部位との重複を確定前に見せる。 */
 function extraGift(g: Game, it: Item, pay: (ok: boolean) => void): HTMLElement {

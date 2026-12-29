@@ -94,9 +94,15 @@ export function shownDelta(k: StatKey, now: number, old: number): number {
   return shownValue(k, shownValue(k, now) - shownValue(k, old));
 }
 
+const roundRoll = (v: number) => v < 10 ? Math.round(v * 10) / 10 : Math.round(v);
+/** 抽選した現物、鍛冶の見本、鍛えた時の上下限を同じ丸め方にする。 */
+export function affixBounds(d: Affix, level: number): [number, number] {
+  const n = d.grow * (level - 1);
+  return [roundRoll(d.lo + n * 0.8), roundRoll(d.hi + n)];
+}
 export function affixRange(d: Affix, level: number): string {
-  const n = d.grow * (level - 1), lo = fmt(d.lo + n * 0.8), hi = fmt(d.hi + n);
-  return d.text.replace('{}', lo === hi ? lo : `${lo}〜${hi}`);
+  const [lo, hi] = affixBounds(d, level);
+  return d.text.replace('{}', lo === hi ? String(lo) : `${lo}〜${hi}`);
 }
 export function affixText(k: StatKey, v: number): string {
   const t = TEXT.get(k) ?? `${k} +{}`, n = String(Math.abs(shownValue(k, v)));
@@ -129,7 +135,7 @@ export const itemLore = (it: Item): string => (it.unique ? UNIQUES[it.unique].lo
 
 export function rollValue(rng: Rng, a: Affix, level: number): number {
   const v = rng.range(a.lo, a.hi) + a.grow * (level - 1) * rng.range(0.8, 1);
-  return v < 10 ? Math.round(v * 10) / 10 : Math.round(v);
+  return roundRoll(v);
 }
 /** 防具は別の武器にも持っていける。武器の物理補正はその系統が通常攻撃で使うものに限る。 */
 export function suitable(a: Affix, base: string): boolean {
