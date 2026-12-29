@@ -71,6 +71,9 @@ export interface UiHost {
   showTrace(q: import('../game/approach').Incursion, floor: number): void;
   save(): boolean;
   readonly saveFailed: boolean;
+  readonly conflict: boolean;
+  readonly backupSlot: number;
+  saveElsewhere(at: number): boolean;
   readonly temporary: boolean;
   quit(): void;
   sound(name: 'open' | 'close' | 'select' | 'deny'): void;
@@ -234,6 +237,7 @@ export class Ui {
     cls(this.clock, 'warn', day === 0 && !!alarm);
     text(this.goalE, goal(g, keyName(k.recall)));
     text(this.saveNotice, this.host.temporary ? '記録せずに遊んでいます'
+      : this.host.conflict ? '別のタブで記録が変わりました。休止で確認を'
       : this.host.saveFailed ? '記録が止まりました。空き容量と設定の確認を' : '');
     const home = g.zone.id === 'home', m = home ? g.store : g.bag, mt = `${home}${m.wood},${m.stone},${m.iron},${m.dust}`;
     if (this.mats.dataset.k !== mt) { this.mats.dataset.k = mt; this.mats.replaceChildren(el('span', 'small', home ? '蔵' : '荷'), ...(['wood', 'stone', 'iron', 'dust'] as const).map((q) => el('span', 'material', img(miscIcon(q), 'mi'), String(m[q])))); }
@@ -1250,21 +1254,36 @@ export class Ui {
 
   // ───── 休止と設定
 
+  refreshPause(): void { if (this.panel?.classList.contains('pause')) this.again(); }
   menu(): void {
-    this.show('small', '休止', (b) => {
+    let failed = false;
+    this.show('small pause', '休止', (b) => {
       const g = this.g!;
       b.append(btn('続ける', () => this.closePanel(), 'main'), btn('設定', () => this.settings('menu')), btn('操作', () => this.keys('menu')),
         btn([el('span', 'nm', `難しさ：${HARDNESS[g.hard].name}`, el('span', 'small', HARDNESS[g.hard].desc))], () => { g.hard = (g.hard + 1) % HARDNESS.length; this.again(); }));
       const leave = () => { this.closePanel(); this.host.quit(); };
       if (this.host.temporary) { b.append(btn('記録せずに題へ戻る', leave)); return; }
-      if (!canSave(g)) {
+      if (this.host.conflict) {
+        b.append(el('div', 'small down pre', '別のタブで記録が変わりました。\n自動記録を止めています。'));
+        const at = this.host.backupSlot;
+        if (!canSave(g)) b.append(el('div', 'small', '戦いの最中や、倒れている間は記録できません。'));
+        else if (at < 0) b.append(el('div', 'small', '空き枠がありません。この旅は記録できません。'));
+        else {
+          if (failed) b.append(el('div', 'small down', '書き込めません。空き容量と設定の確認を。'));
+          b.append(btn(`空き枠 ${at + 1} に記録して続ける`, () => {
+            if (this.host.saveElsewhere(at)) this.closePanel();
+            else { failed = true; this.again(); }
+          }));
+        }
+      } else if (!canSave(g)) {
         b.append(btn(['題へ戻る', el('span', 'small down', '　戦いの間と倒れている間は記録できない。直前の記録から続く')], leave));
         return;
+      } else {
+        if (this.host.saveFailed) b.append(el('p', 'small down', '記録できませんでした。ブラウザの空き容量と設定を確認し、もう一度お試しください。'));
+        b.append(btn('記録して題へ戻る', () => {
+          if (this.host.save()) leave(); else this.again();
+        }));
       }
-      if (this.host.saveFailed) b.append(el('p', 'small down', '記録できませんでした。ブラウザの空き容量と設定を確認し、もう一度お試しください。'));
-      b.append(btn('記録して題へ戻る', () => {
-        if (this.host.save()) leave(); else this.again();
-      }));
       if (this.host.saveFailed) {
         const skip = btn('記録せずに題へ戻る', () => {
           if (skip.dataset.sure) { leave(); return; }

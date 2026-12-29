@@ -57,7 +57,7 @@ test('保存と明示的な消去は今の版の枠だけを触る', async () =>
     expect(writeSlot(1, g)).toBe(true);
     expect(slotInfo(1)?.line).toContain('近衛兵');
     expect(readSlot(1)?.seed).toBe(58);
-    dropSlot(1); expect(readSlot(1)).toBeNull();
+    expect(dropSlot(1, slotInfo(1)!)).toBe(true); expect(readSlot(1)).toBeNull();
     expect([...store.keys()]).toEqual(old);
     expect(old.map(k => store.get(k))).toEqual(old.map(() => '旧記録'));
   } finally { vi.unstubAllGlobals(); }
@@ -178,4 +178,56 @@ test('袋の中に読めない個体があれば、勝手にその品を捨て�
     expect(write).not.toHaveBeenCalled();
     expect(erase).not.toHaveBeenCalled();
   } finally { vi.unstubAllGlobals(); }
+});
+
+test('時刻が同じでも、古いタブや題の削除確認で別のタブの旅を潰さない', async () => {
+  const { vi } = await import('vitest');
+  const { writeSlot, readSlot, slotInfo, dropSlot, freeSlot, matchesSlot, changedSlot } = await import('../../src/save-slots');
+  const store = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, val: string) => store.set(k, val),
+    removeItem: (k: string) => store.delete(k),
+  });
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(123);
+  try {
+    const a = new Game({ seed: 823, origin: 'watch' }); a.enter('home');
+    expect(writeSlot(0, a)).toBe(true);
+    const first = slotInfo(0)!, b = readSlot(0)!;
+    expect(matchesSlot(0, first)).toBe(true);
+    b.level = 19; b.refresh();
+    expect(writeSlot(0, b)).toBe(true);
+    expect(slotInfo(0)?.at).toBe(first.at);
+    expect(changedSlot(0, a)).toBe(true);
+    expect(changedSlot(0, b)).toBe(false);
+    expect(matchesSlot(0, first)).toBe(false);
+    expect(dropSlot(0, first)).toBe(false);
+    a.level = 8; a.refresh();
+    const conflict = vi.fn();
+    expect(writeSlot(0, a, conflict)).toBe(false);
+    expect(conflict).toHaveBeenCalledOnce();
+    expect(readSlot(0)?.level).toBe(19);
+    expect(freeSlot(0)).toBe(1);
+    // 退避のボタンを押すまでの間に空き枠が埋まる。
+    const torn = `lychgate.save.v${SAVE_VERSION}.1`;
+    store.set(torn, '破損');
+    expect(writeSlot(1, a)).toBe(false);
+    expect(store.get(torn)).toBe('破損');
+    expect(freeSlot(0)).toBe(2);
+    expect(writeSlot(2, a)).toBe(true);
+    expect(freeSlot(0)).toBe(-1);
+    a.level++; a.refresh(); b.level++; b.refresh();
+    expect(writeSlot(2, a)).toBe(true);
+    expect(writeSlot(0, b)).toBe(true);
+    expect(readSlot(0)?.level).toBe(20);
+    expect(readSlot(2)?.level).toBe(9);
+    const bad = slotInfo(1)!;
+    store.set(torn, '別の記録');
+    expect(dropSlot(1, bad)).toBe(false);
+    expect(dropSlot(0, slotInfo(0)!)).toBe(true);
+    expect(changedSlot(0, b)).toBe(true);
+    expect(writeSlot(0, b)).toBe(false);
+    expect(slotInfo(0)).toBeNull();
+    expect(freeSlot(0)).toBe(-1);
+  } finally { clock.mockRestore(); vi.unstubAllGlobals(); }
 });

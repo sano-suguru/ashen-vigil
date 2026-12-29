@@ -29,7 +29,7 @@ import { memory } from './ui/memories';
 import { Ui } from './ui/ui';
 import { portrait } from './ui/portrait';
 import { loadSettings } from './settings';
-import { dropSlot, olderSlots, readSlot, SLOT_COUNT, slotInfo, writeSlot } from './save-slots';
+import { changedSlot, dropSlot, freeSlot, matchesSlot, olderSlots, readSlot, SLOT_COUNT, slotInfo, writeSlot } from './save-slots';
 import { Smooth } from './smooth';
 import { makeLapse, type Lapse, type LapseKind } from './lapse';
 import { deepen } from './game/spots';
@@ -49,13 +49,14 @@ const blankPress = () => ({ skills: 0, attack: false, dodge: false, flask: false
 let latch = blankPress();
 /** 会話を送った押しで、もう一度話しかけない。 */
 let swallowUse = false;
-let saveFailed = false;
+let saveFailed = false, conflict = false, resuming = false;
 
 // 戦いの間は直前の記録を守る。容量不足などで書けない時も、毎フレーム全装備を保存し直さない。
 function record(): boolean {
   if (!game || slot < 0 || !canSave(game)) return false;
-  const ok = writeSlot(slot, game);
   saveT = 0;
+  if (conflict) return false;
+  const ok = writeSlot(slot, game, () => { conflict = true; });
   if (ok && saveFailed) game.note('記録を再開しました。', 'info');
   saveFailed = !ok;
   return ok;
@@ -66,6 +67,14 @@ const ui = new Ui({
   applySettings,
   save: record,
   get saveFailed() { return saveFailed; },
+  get conflict() { return conflict; },
+  get backupSlot() { return freeSlot(slot); },
+  saveElsewhere(at) {
+    if (!game || !conflict || at === slot || at < 0 || at >= SLOT_COUNT || !writeSlot(at, game)) return false;
+    slot = at; saveT = 0; saveFailed = conflict = false;
+    game.note(`記録 ${at + 1} で旅を続けます。`, 'info');
+    return true;
+  },
   get temporary() { return slot < 0; },
   quit: leave,
   showTrace: (q, floor) => {
@@ -104,8 +113,8 @@ input.onKey = (code) => {
 
 // ───── 題と始め方
 
-function begin(g: Game, at: number): void {
-  game = g; slot = at; saveFailed = false; acc = 0; saveT = 0; zoneSeen = -1; input.clear();
+function begin(g: Game, at: number, resume = false): void {
+  game = g; slot = at; resuming = resume; saveFailed = conflict = false; acc = 0; saveT = 0; zoneSeen = -1; input.clear();
   ui.setGame(g);
 }
 function leave(): void { game = null; backdrop = null; // 描く側はいた区画の地面を持っているので、題の裏も作り直す
@@ -133,17 +142,17 @@ function titleScreen(): void {
         const label = el('span', 'nm', `続きから　${s.traveler}`,
           el('span', 'small save-when', el('span', '', s.place), el('span', '', s.elapsed)));
         row.append(btn(label, () => {
+          if (!matchesSlot(i, s)) { titleScreen(); return; }
           const g = readSlot(i);
           if (!g) { label.replaceChildren(el('span', 'small down', '読み込めません。記録はそのまま残します。')); return; }
-          ui.closePanel(true); begin(g, i);
+          ui.closePanel(true); begin(g, i, true);
         }, 'main'));
       }
       const erase = btn('消す', () => {
         // 確認を同じ位置に置くと、連打だけで消えてしまう。
         const confirm = btn('この記録を消す', () => {
-          const now = slotInfo(i);
-          if (now?.at !== s.at || now.problem !== s.problem) { titleScreen(); return; }
-          if (dropSlot(i)) titleScreen();
+          if (!matchesSlot(i, s)) { titleScreen(); return; }
+          if (dropSlot(i, s)) titleScreen();
           else confirm.textContent = '消せませんでした';
         }, 'down');
         row.replaceChildren(el('div', 'small', s.line), el('div', 'erase-choices', confirm, btn('やめる', titleScreen, 'main')));
@@ -308,7 +317,13 @@ export function tick(g: Game, real: number): void {
       if (g.zoneStamp !== zoneSeen) break;
     }
   } else { acc = 0; if (ui.building) ghost = buildMode(g); }
-  if (g.zoneStamp !== zoneSeen) { zoneSeen = g.zoneStamp; fade.classList.add('on'); renderer.setZone(g); renderer.warm(g, 1500); requestAnimationFrame(() => requestAnimationFrame(() => fade.classList.remove('on'))); record(); acc = 0; }
+  if (g.zoneStamp !== zoneSeen) {
+    zoneSeen = g.zoneStamp; fade.classList.add('on'); renderer.setZone(g); renderer.warm(g, 1500);
+    requestAnimationFrame(() => requestAnimationFrame(() => fade.classList.remove('on')));
+    // 「続きから」を開いただけで別のタブの旅を止めない。
+    if (!resuming) record();
+    resuming = false; acc = 0;
+  }
   const list = g.takeFx(), t = performance.now() / 1000;
   for (const e of list) { renderer.fx.on(e, g); ui.on(e); if (e.k === 'dawn' || e.k === 'hordewon' || e.k === 'hordelost') saveT = 1e9; }
   if (!settings.shake) renderer.fx.shake = 0;
@@ -368,6 +383,13 @@ function titleFrame(real: number): void {
   renderer.render(backdrop, { time: clock, dt: real, real, scenery: true });
   audio.updateMusic({ started: false, time: false, between: false, paused: false, day: 1, t: 318, dayLen: DUSK, nightLen: DAY_LEN - DUSK, season: 2 });
 }
+
+// 休止を開いたまま別のタブで旅が進んだり、退避用の枠が空いたりする。
+window.addEventListener('storage', e => {
+  if (!game || slot < 0 || (e.key !== null && !e.key.startsWith('lychgate.save.'))) return;
+  if (!conflict && changedSlot(slot, game)) saveFailed = conflict = true;
+  if (conflict) ui.refreshPause();
+});
 
 for (const e of ['pagehide', 'visibilitychange'] as const) window.addEventListener(e, () => { if (e === 'pagehide' || document.hidden) record(); });
 
