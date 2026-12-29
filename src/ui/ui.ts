@@ -54,7 +54,7 @@ import { drainLevel, hasDrain } from '../game/draining';
 import { Vessel } from './vessel';
 import { affinity, faced } from '../game/matchup';
 import { costRow, itemCard, itemIcon, itemLabel, skillFacts, skillNote, skillText, weakness } from './describe';
-import { RETURN_TIME } from '../game/foe-ai';
+import { returnIn } from '../game/foe-ai';
 import { bearing } from './north';
 import { MapView, mark, nightPin } from './map';
 import { ACTIONS, keyName, resetKeys, saveSettings, skillKeys, type Action, type Settings } from '../settings';
@@ -219,7 +219,7 @@ export class Ui {
     const b = g.boss, hd = g.horde;
     this.big.hidden = !b && !hd; const bk = hd ? hd.hp / hd.max : b ? b.hp / b.max : 1; this.bigLag = bk > this.bigLag ? bk : Math.max(bk, this.bigLag - real * 0.25); width(this.bigLate, this.bigLag);
     this.notch.hidden = !hd;
-    const leaving = b && !hd && b.away > 0.3 && h.dead <= 0;
+    const leaving = b && !hd && h.dead <= 0 ? returnIn(b) : 0;
     cls(this.bigNote, 'retreat', !!leaving);
     this.fire.hidden = !hd || !g.structs.some(armed);
     if (hd) {
@@ -237,7 +237,7 @@ export class Ui {
       text(this.bigName, b.name ?? BOSSES[b.boss!]?.title ?? '');
       width(this.bigFill, b.hp / b.max); cls(this.bigFill, 'lamp', false);
       if (leaving) {
-        text(this.bigNote, `主の間へ　あと${Math.ceil(RETURN_TIME - b.away)}秒で主の傷が癒える`);
+        text(this.bigNote, `主の間へ　あと${leaving}秒で主の傷が癒える`);
         if (!this.inward.parentNode) this.bigNote.prepend(this.inward);
         // 地図と違い、カメラの回転や奥行きを含む画面上の向き。
         const at = screen(h.x, h.y), to = screen(b.homeX, b.homeY), ctx = this.inward.getContext('2d')!;

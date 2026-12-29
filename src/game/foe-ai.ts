@@ -1,3 +1,4 @@
+import { aroundCorner } from './ground-route';
 import { footing, standApart } from './formation';
 import type { Rng } from '../core/rng';
 import { GIANTS, footfall, stride, tread } from './giants';
@@ -72,7 +73,7 @@ function go(g: Game, f: Foe, dx: number, dy: number, watchWall = false): boolean
   if (can(tx, ty)) { f.x = tx; f.y = ty; return false; }
   if (dx && can(f.x + dx, f.y)) f.x += dx;
   else if (dy && can(f.x, f.y + dy)) f.y += dy;
-  else if (!can(f.x, f.y)) { const p = z.near(f.x, f.y, 4, 80); f.x += (p.x - f.x) * 0.2; f.y += (p.y - f.y) * 0.2; }
+  else if (!can(f.x, f.y)) { const p = z.near(f.x, f.y, r, 80); f.x += (p.x - f.x) * 0.2; f.y += (p.y - f.y) * 0.2; }
   return watchWall && wallAt(g, tx, ty, w === 'through' || w === 'over' ? 0 : r);
 }
 
@@ -254,7 +255,16 @@ export function updateFoes(g: Game, dt: number): void {
     if (f.boss && f.rank === 3 && !def.rooted && gap > DUEL_GAP && hypot(h.x - f.homeX, h.y - f.homeY) > TETHER + 40) {
       const bx = f.homeX - f.x, by = f.homeY - f.y, b = hypot(bx, by);
       f.heading = Math.atan2(dy, dx); f.moving = b > 30 && f.root <= 0; f.pose = f.moving ? 'walk' : 'idle';
-      if (f.moving) { const v = f.speed * 1.5 * (f.slow > 0 ? 0.7 : 1) * dt; f.moveDir = Math.atan2(by, bx); go(g, f, (bx / b) * v, (by / b) * v); f.walk += v / 26; }
+      if (f.moving) {
+        const v = f.speed * 1.5 * (f.slow > 0 ? 0.7 : 1) * dt, ox = f.x, oy = f.y;
+        const dir = Math.atan2(by, bx), r = Math.min(f.r, 7);
+        f.moveDir = def.walls === 'through' || def.walls === 'over' ? dir
+          : aroundCorner(zone, f, dir, f.homeX, f.homeY, (x, y) => zone.fits(x, y, r));
+        go(g, f, Math.cos(f.moveDir) * v, Math.sin(f.moveDir) * v);
+        const moved = hypot(f.x - ox, f.y - oy);
+        f.walk += moved / 26;
+        if (moved < 0.01) { f.pose = 'idle'; f.moving = false; }
+      }
       continue;
     }
     // 鍛冶場などの中心までの見通しは、その建物自身で塞がる。外壁に触れた者はそこで殴れる。
@@ -312,7 +322,9 @@ export function updateFoes(g: Game, dt: number): void {
 }
 /** 主が自分の間の外へ追って出る限り。癒えて戻る所（560）より内に置く。 */
 const TETHER = 460, DUEL_GAP = 90;
-export const RETURN_TIME = 5;
+const RETURN_TIME = 5;
+/** 一歩外へ出るたび点滅させず、そのまま離れている時だけ残り秒数を知らせる。 */
+export const returnIn = (f: Foe, reaction = 0): number => f.away > 0.3 + reaction ? Math.ceil(RETURN_TIME - f.away) : 0;
 /**
  * 主は、間の外へ逃げた主人公を追いきらない。どこまでも付いて来ると、打ち合っている最中に
  * 「離れた」と数えられて全快し、それまでの戦いが無になる。間の中での突進は妨げない。
@@ -328,7 +340,9 @@ function tether(g: Game, f: Foe, dt: number): void {
   }
   const o = hypot(f.x - f.homeX, f.y - f.homeY), lim = Math.max(TETHER, f.out ?? 0);
   if (o > lim && far > TETHER + 40) {
-    const x = f.homeX + ((f.x - f.homeX) * lim) / o, y = f.homeY + ((f.y - f.homeY) * lim) / o, p = g.zone.passes(x, y, f.r * 0.5) ? { x, y } : g.zone.near(x, y, f.r * 0.5);
+    const x = f.homeX + ((f.x - f.homeX) * lim) / o, y = f.homeY + ((f.y - f.homeY) * lim) / o;
+    // 歩く時と同じ足幅で、縁の内側に置く。点や体の半径の半分だと、壁際から一歩も動けなくなる。
+    const p = g.zone.near(x, y, Math.min(f.r, 7), 240, (a, b) => hypot(a - f.homeX, b - f.homeY) <= lim + 0.01);
     f.x = p.x; f.y = p.y; f.out = lim;
   } else f.out = o;
 }

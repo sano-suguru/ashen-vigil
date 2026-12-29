@@ -2,6 +2,7 @@
 import type { Game } from '../../src/game/game';
 import type { Foe, Intent, Tell, StatKey, Item } from '../../src/game/types';
 import { NO_INTENT } from '../../src/game/types';
+import { returnIn } from '../../src/game/foe-ai';
 import { FOES } from '../../src/game/foes';
 import { Flow } from '../../src/game/flow';
 import { inShape } from '../../src/game/combat';
@@ -153,7 +154,8 @@ export class Bot {
       if (d < bd) { bd = d; f = q; }
     }
     if (f !== this.foe) { this.foe = f; this.dealtAt = g.tick; }
-    if (!f && !this.threat(h.x, h.y)) return null;
+    const back = g.boss && returnIn(g.boss, this.pace.react) ? g.boss : null;
+    if (!f && !back && !this.threat(h.x, h.y)) return null;
     if (h.hp < g.stats.hp * 0.48 && h.flasks > 0) it.flask = g.tick % 2 === 0;
     const want = plan.range ?? WEAPONS[plan.fam].range;
     let mx = 0, my = 0;
@@ -185,6 +187,11 @@ export class Bot {
           mx = 0; my = 0;
         }
       }
+    }
+    // 主の間へ戻る合図。通路の角にいる主へ一直線に走らず、来た道を戻る。予兆からは先によける。
+    if (back) {
+      const w = this.walkTo(back.homeX, back.homeY);
+      if (w) { mx = w.mx; my = w.my; it.attack = false; it.skills = 0; }
     }
     // 予兆から出る：間に合うなら歩いて、間に合わなければ回避で。
     const t = this.threat(h.x, h.y);

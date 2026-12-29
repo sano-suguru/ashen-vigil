@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
 import { circle } from '../../src/game/combat';
+import { SOLID } from '../../src/world/zone';
+import { Game } from '../../src/game/game';
 import { FOES } from '../../src/game/foes';
 import { arena, foe, run } from '../helpers/game';
 
@@ -57,4 +59,42 @@ test.each(['討伐', '撤退'])('%s で終わらせるのは主と従者の攻�
   run(g, 32);
   expect(shots).toBe(1);
   expect(hero).toBe(1);
+});
+
+test.each(['quarry', 'nurse', 'firstkeeper'])('%s は部屋へ戻る途中の壁で足踏みせず、自分が通れる角を回る', id => {
+  const g = arena({ seed: 13 }), z = g.zone, h = g.hero;
+  h.x = h.y = 2052;
+  const f = foe(g, id, 0, 0, { rank: 3 });
+  f.boss = id; g.boss = f; f.hp = f.max * 0.7;
+  for (let x = 136; x <= 160; x += 8) for (let y = -40; y <= 56; y += 8)
+    z.nav[z.cellOf(f.homeX + x, f.homeY + y)] = SOLID;
+  f.x += 278; f.out = 278; h.x += 541;
+  for (let i = 0; i < 320; i++) {
+    const x = f.x, y = f.y;
+    run(g, 1);
+    expect(z.fits(f.x, f.y, 7)).toBe(true);
+    const d = Math.hypot(f.x - x, f.y - y);
+    expect(d).toBeLessThan(4);
+    if (f.moving) expect(d).toBeGreaterThan(0);
+  }
+  expect(Math.hypot(f.x - f.homeX, f.y - f.homeY)).toBeLessThan(31);
+  expect(g.boss).toBe(f);
+});
+
+test('焼け残った子供部屋の廊下。ドロテを縁に押し戻す時も歩く時と同じ足幅を取る', () => {
+  const g = new Game({ seed: 123456, origin: 'sexton' }); g.enter('manordeep');
+  const f = g.foes.find(q => q.boss === 'nurse')!, h = g.hero;
+  g.foes = [f]; g.boss = f; f.state = 'chase'; f.tgt = h; f.think = 2;
+  // 通しプレイで動けなくなった、廊下と主の間の境。半径6なら立てるが、7だと壁に掛かる。
+  const x = f.homeX + 491.902, y = f.homeY + 30.375;
+  expect(g.zone.fits(x, y, 6)).toBe(true);
+  expect(g.zone.fits(x, y, 7)).toBe(false);
+  f.out = Math.hypot(x - f.homeX, y - f.homeY);
+  f.x = x + 3; f.y = y;
+  h.x = f.homeX + 666.136; h.y = f.homeY + 52.112;
+  run(g, 1);
+  expect(g.zone.fits(f.x, f.y, 7)).toBe(true);
+  run(g, 96);
+  expect(g.boss).toBe(f);
+  expect(Math.hypot(f.x - f.homeX, f.y - f.homeY)).toBeLessThan(445);
 });
