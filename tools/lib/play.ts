@@ -3,12 +3,13 @@ import { Game } from '../../src/game/game';
 import { Bot, NEW, USED, type Plan } from './bot';
 import { Flow } from '../../src/game/flow';
 import { WORLD, LANDS } from '../../src/game/places';
-import { AIMS, canAim, commission, commissions, forge, forgeCost, temper, temperCost, engrave, affixRoom, buy, wares } from '../../src/game/craft';
+import { AIMS, canAim, orders, inlay, inlays, commission, commissions, forge, forgeCost, temper, temperCost, engrave, affixRoom, buy, wares } from '../../src/game/craft';
 import { comingCompany, nextRoads } from '../../src/game/hordes';
 import { afford, build, cannotBuild, moveStructure, repairAll } from '../../src/game/base';
 import { BUILDS } from '../../src/game/builds';
 import { buryBoss, settleNamed, talk, choose, usablePortal } from '../../src/game/spots';
-import { SLOTS } from '../../src/game/gear';
+import { SLOTS, overlaps, workedPlain } from '../../src/game/gear';
+import { VIRTUES, type Virtue } from '../../src/game/properties';
 import { UNIQUES } from '../../src/game/uniques';
 import { HUNTS, type Hunt } from '../../src/game/hunts';
 import { DUSK, HORDE_AT } from '../../src/game/clock';
@@ -154,20 +155,35 @@ export class Player {
       const pref = [...plan.lines], aim = pref.map((l) => ({ blade: 'steel', weight: 'steel', string: 'steel', ash: 'fire', light: 'holy', rot: 'taint', bone: 'wall', wind: 'breath' } as Record<string, string>)[l]).filter(Boolean);
       const want = commissions(g).find((id) => { const u = UNIQUES[id]; return !g.found.has(id) && plan.skills.some(s => s === u.skill) && (u.kind !== 'weapon' || u.base === g.gear.weapon!.base || g.level > 8); });
       if (want) commission(g, want);
+      // 鍛えられる拾い物を先に見る。良品を何本打っても、拾った二つの細工は付かない。
+      const spare = () => Object.entries(forgeCost(g)).every(([m, n]) => g.store[m as 'wood'] >= n! * (bot.falls ? 1 : 3));
+      const weight = (v: Virtue) => plan.want[v.like] ?? 1;
+      const held = overlaps(g.gear).gifts;
       for (const { slot, kind } of SLOTS) {
-        const it = g.gear[slot], base = kind === 'weapon' ? g.gear.weapon!.base : undefined;
-        if (it && it.level < g.level - 3 && it.rank >= 2 && afford(g.store, temperCost(g, it))) temper(g, it);
-        else if ((!it || it.level < g.level - 4) && afford(g.store, forgeCost(g))) { const a = AIMS.find((q) => aim.includes(q.id) && canAim(q, kind)); if (a) forge(g, base ?? baseOf(kind), a.id); }
-        if (it && !it.unique && affixRoom(it) > 0 && it.level > g.level - 4) { const a = AIMS.find((q) => aim.includes(q.id) && canAim(q, kind)); if (a) engrave(g, it, a.id); }
-      }
-      // 武器が段階に置いていかれたら、人と同じく狙いを決めて打ち直す。素材は壁と罠の分を残す。
-      const w = AIMS.find((q) => aim.includes(q.id) && canAim(q, 'weapon'));
-      for (let i = 0; w && i < 3 && g.gear.weapon!.level < g.level - 1 && Object.entries(forgeCost(g)).every(([m, n]) => g.store[m as 'wood'] >= n! * 3); i++) { forge(g, g.gear.weapon!.base, w.id); bot.outfit(); }
-      // 続けて倒されたら、余った素材で武器と身につける物を打ち直し、良い方を選ぶ。
-      const spare = (): boolean => Object.entries(forgeCost(g)).every(([m, n]) => g.store[m as 'wood'] >= n! * (bot.falls > 1 ? 1 : 4));
-      if (bot.falls > 0) {
-        for (let i = 0; w && i < 6 && spare(); i++) forge(g, g.gear.weapon!.base, w.id);
-        for (const { kind } of SLOTS) { if (kind === 'weapon' || !spare()) continue; const a = AIMS.find((q) => (q.id === 'wall' || aim.includes(q.id)) && canAim(q, kind)); if (a) forge(g, baseOf(kind), a.id); }
+        const it = g.gear[slot], base = kind === 'weapon' ? plan.fam : baseOf(kind);
+        const old = it && g.level - it.level >= (kind === 'weapon' ? 2 : 4);
+        const keep = it && (it.rank >= 2 || workedPlain(it) || it.virtues.some(id => VIRTUES[id].foundOnly));
+        if (it && old && keep && afford(g.store, temperCost(g, it))) temper(g, it);
+        else if (!keep && (!it || old || bot.falls && it.rank === 0) && (!it || spare())) {
+          // 同じレベルの代わりが袋にある時はそちらを試す。二本目の指輪も細工が重ならないように。
+          if (!g.items.some(q => q.level >= g.level && q.base === base && q.virtues.length)) {
+            const possible = orders(base).filter(o => !held.has(o.gift.id) && o.aims.some(a => aim.includes(a.id)));
+            const order = possible.sort((a, b) => weight(b.gift) - weight(a.gift))[0];
+            if (order) {
+              const a = order.aims.find(a => aim.includes(a.id))!;
+              if (forge(g, base, a.id, undefined, order.gift.id)) held.add(order.gift.id);
+            }
+          }
+        }
+        if (!it || it.unique || it.level < g.level - 3) continue;
+        if (workedPlain(it) && spare()) {
+          const extra = inlays(it).filter(v => !held.has(v.id)).sort((a, b) => weight(b) - weight(a))[0];
+          if (extra && inlay(g, it, extra.id)) held.add(extra.id);
+        }
+        if (affixRoom(it) > 0) {
+          const a = AIMS.find(q => aim.includes(q.id) && canAim(q, kind));
+          if (a) engrave(g, it, a.id);
+        }
       }
     }
     if (bot.falls && this.hordeDue()) this.construct();
@@ -224,6 +240,9 @@ export class Player {
       if (g.horde) { keep = g.horde.hp / g.horde.max; lv = g.horde.level; } else if (lv) break;
       this.tick(L, false, 60);
     }
+    // 最後の一手で灯が消えた時も、画面と同じ決着後の値を使う。
+    const record = g.lastDefense;
+    if (!g.horde && record?.day === day && record.kind === kind) keep = record.hp / record.max;
     const r = { day, kind, level: lv, won: g.tally.hordes > won0, keep: Math.max(0, keep), secs: Math.round(g.tally.time - t0) };
     this.hordes.push(r); this.live?.(`== ${JSON.stringify(r)}`);
     for (let i = 0; i < 240; i++) this.tick(g.zone.mark('in'), false, 20);

@@ -1,5 +1,8 @@
 import { expect, test } from 'vitest';
-import { arena } from '../helpers/game';
+import { PLANS } from '../../tools/lib/bot';
+import { Player } from '../../tools/lib/play';
+import { addStruct } from '../../src/game/base';
+import { arena, wear } from '../helpers/game';
 import { AFFIXES, affixBounds, makeItem, rollValue, shownValue } from '../../src/game/gear';
 import { temper, tempered, temperCost } from '../../src/game/craft';
 import { UNIQUE_IDS } from '../../src/game/uniques';
@@ -53,4 +56,23 @@ test('見本には支払いも再抽選もない。現物通りの型と細工�
     expect(g.rng.state).toBe(rng);
     expect([g.store.iron, g.store.dust]).toEqual([store.iron - fee.iron!, store.dust - fee.dust!]);
   }
+});
+
+test.each([0, 2] as const)('自動プレイは拾った鈍器の細工を生かし、同じ良品を何本も打たない　等級 %i', rank => {
+  const g = arena({ origin: 'sexton', seed: 9587 });
+  g.enter('home'); g.level = 12;
+  const lamp = g.zone.mark('lamp');
+  addStruct(g, 'smithy', lamp.x + 250, lamp.y + 40, 0, 1);
+  g.store = { iron: 5000, wood: 5000, stone: 5000, dust: 5000 };
+  const it = wear(g, 'mace', 'weapon', { level: 10, rank, virtues: rank ? ['quarry', 'giant'] : ['quarry'] });
+  const p = new Player(g, PLANS.find(v => v.id === 'breaker')!);
+  p.home();
+  expect(it.level).toBe(12);
+  expect(it.virtues).toHaveLength(2);
+  expect(it.virtues[0]).toBe('quarry');
+  const traits = [...it.virtues];
+  p.home(); p.bot.falls = 1; p.home();
+  expect(it.virtues).toEqual(traits);
+  expect(g.gear.weapon).toBe(it);
+  expect(g.items.filter(i => i.base === 'mace')).toHaveLength(0);
 });
