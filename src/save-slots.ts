@@ -22,7 +22,7 @@ function read(i: number): Stored | 'damaged' | 'access' | null {
       !Number.isFinite(slot.at) || !Number.isFinite(d.seed) || !Number.isFinite(d.rng) ||
       !Array.isArray(d.structs) || !Array.isArray(d.found) || !d.maps || typeof d.maps !== 'object') return 'damaged';
     const data = d.s;
-    if (!data || !Array.isArray(data.items) || !data.gear || !data.flags || !Number.isFinite(data.level) ||
+    if (!data || !Array.isArray(d.items) || !data.gear || !data.flags || !Number.isFinite(data.level) ||
       !Number.isFinite(data.day) || !Number.isFinite(data.depth) || !Number.isFinite((data.tally as Game['tally'])?.time)) return 'damaged';
     return slot;
   } catch { return 'damaged'; }

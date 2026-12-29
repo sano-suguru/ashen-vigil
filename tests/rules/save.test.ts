@@ -110,3 +110,72 @@ test('壊れた記録と読み出しを拒まれた記録を空き枠として�
     expect(write).not.toHaveBeenCalled(); expect(erase).not.toHaveBeenCalled();
   } finally { vi.unstubAllGlobals(); }
 });
+
+test('長旅の袋を開き直しても、細工の順と鍛えた数値、打ち直せる一枠を失わない', async () => {
+  const { BASES, makeItem } = await import('../../src/game/gear');
+  const { UNIQUE_IDS } = await import('../../src/game/uniques');
+  const { tempered } = await import('../../src/game/craft');
+  const { TAINT_IDS } = await import('../../src/game/taints');
+  const g = new Game({ seed: 123456, origin: 'hunter' });
+  g.enter('home');
+  for (const unique of UNIQUE_IDS) g.addItem(makeItem(g.rng, { level: 22, unique }));
+  for (const base of Object.keys(BASES)) {
+    for (let i = 0; i < 64; i++) {
+      const it = makeItem(g.rng, { level: 1 + i, base, rank: i % 3 });
+      if (i % 3 === 2) { it.reworked = i % it.affixes.length; it.forged = i; }
+      if (i % 5 === 0) it.taint = TAINT_IDS[i % TAINT_IDS.length];
+      if (i % 7 === 0) { it.seen = true; it.lock = i % 2 === 0; }
+      g.addItem(i % 4 ? it : tempered(it, it.level + 10));
+    }
+  }
+  const original = JSON.stringify(g.items);
+  const s = saveGame(g);
+  expect(JSON.stringify(s.items).length).toBeLessThan(0.65 * original.length);
+  const serialized = JSON.stringify(s);
+  const verify = (saved: typeof s) => {
+    const q = loadGame(saved)!;
+    expect(q.items).toStrictEqual(JSON.parse(original));
+    expect(q.itemSeq).toBe(g.itemSeq);
+    return q;
+  };
+  const scratch = (game: Game) => {
+    const it = game.items[0];
+    it.affixes[0][1]++;
+    it.virtues.length = 0;
+    it.lock = true;
+    game.items.pop();
+  };
+  scratch(g);
+  scratch(verify(s));
+  expect(JSON.stringify(s)).toEqual(serialized);
+  verify(JSON.parse(serialized));
+});
+
+test('袋の中に読めない個体があれば、勝手にその品を捨てて旅を始めない', async () => {
+  const { makeItem } = await import('../../src/game/gear');
+  const { vi } = await import('vitest');
+  const { readSlot, slotInfo } = await import('../../src/save-slots');
+  const g = new Game({ seed: 53 });
+  g.enter('home');
+  g.addItem(makeItem(g.rng, { level: 2, rank: 1, base: 'bow' }));
+  const d = saveGame(g);
+  const write = vi.fn(), erase = vi.fn();
+  vi.stubGlobal('localStorage', {
+    getItem: () => JSON.stringify({ d, at: 121 }),
+    setItem: write, removeItem: erase,
+  });
+  try {
+    expect(readSlot(0)?.items).toEqual(g.items);
+    d.items.push(d.items[0]);
+    expect(readSlot(0)).toBeNull();
+    d.items.pop();
+    for (const q of [null, [], [1, 'bow', 1, 2, 1, ['???'], []], [1, 'sword', 2, 1, 100, [], []],
+      [1, 'bow', 1, 3, 0, [], [], { reworked: 0 }], [1, 'sword', 2, 1, 0, [], [], { lock: 'false' }]]) {
+      d.items[0] = q as typeof d.items[number];
+      expect(slotInfo(0)).not.toBeNull();
+      expect(readSlot(0)).toBeNull();
+    }
+    expect(write).not.toHaveBeenCalled();
+    expect(erase).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});
