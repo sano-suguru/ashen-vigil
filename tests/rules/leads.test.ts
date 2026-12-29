@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
-import { PAIRS, discoveries, firstCombination, newCombinations, unreadGifts, fitsWish, huntClues, leadSlot, leads, partnerGroups, sources, target } from '../../src/game/leads';
+import { PAIRS, discoveries, firstCombination, quickScrap, newCombinations, unreadGifts, fitsWish, huntClues, leadSlot, leads, partnerGroups, sources, target } from '../../src/game/leads';
 import { BASES, makeItem, overlaps, slotFor } from '../../src/game/gear';
 import { VIRTUE_IDS, compatible, virtuesFor } from '../../src/game/properties';
 import { pairTrail } from '../../src/game/pair-trail';
@@ -257,6 +257,23 @@ test('袋の中で確認できる全細工を網羅する。選んで、確認�
   expect(received).toEqual(new Set(VIRTUE_IDS));
   expect(unreadGifts(g, all).size).toBe(0);
   expect(discoveries(g).length).toBeGreaterThan(0);
+});
+
+test('拾い物から直接分解候補を選べるのは、手を加えていない普通の品だけ', () => {
+  const g = arena();
+  const it = makeItem(g.rng, { base: 'bow', level: 15, rank: 2 });
+  it.virtues = ['bank', 'fork'];
+  const before = JSON.stringify(it);
+  expect(quickScrap(it, g.wish)).toBe(true);
+  expect(quickScrap(it, { id: 'bank', pair: 'fork', family: 'bow' })).toBe(false);
+  expect(quickScrap(it, { id: 'bank', pair: 'drill', family: 'bow' })).toBe(true);
+  expect(quickScrap(it, { id: 'bank', family: 'rite' })).toBe(true);
+  for (const rest of [{ lock: true }, { tempered: true }, { reworked: 0 }, { forged: 1 }, { taint: 'blood' },
+    { rank: 0, virtues: ['bank'] }, { virtues: ['bank', 'fork', 'drill'] }, { rank: 3, unique: 'murder', virtues: ['bank'] }])
+    expect(quickScrap({ ...it, ...rest }, g.wish)).toBe(false);
+  expect(quickScrap({ ...it, rank: 1, virtues: ['bank'] }, g.wish)).toBe(true);
+  expect(quickScrap({ ...it, rank: 0, virtues: [] }, g.wish)).toBe(true);
+  expect(JSON.stringify(it)).toBe(before);
 });
 
 test('どれも読んだ細工でも一品にそろって初めて使える組がある。同じ組の順・型・等級だけの差はまとめる', () => {

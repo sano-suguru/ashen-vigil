@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import type { Item, Family, SlotName } from './types';
 import { VIRTUES, compatible } from './properties';
-import { BASES, familyOf, overlaps, slotFor, rareFind, sameGifts } from './gear';
+import { BASES, familyOf, overlaps, slotFor, rareFind, sameGifts, untouched } from './gear';
 import { GIFTS, REGIONAL, TROPHY, spoils } from './rewards';
 import { WORLD } from './places';
 
@@ -10,6 +10,10 @@ export type Wish = NonNullable<Game['wish']>;
 export const fitsWish = (it: Item, w: Game['wish']): boolean =>
   !!w && (!w.slot || w.slot === it.kind) && it.virtues.includes(w.id) && (!w.pair || it.virtues.includes(w.pair)) &&
   (!w.family || it.kind === 'weapon' && familyOf(it) === w.family);
+
+/** 拾い物からの分解予約は一つずつ。思い入れのある品と掘り出し物は装備欄で選ぶ。 */
+export const quickScrap = (it: Item, wish: Game['wish']): boolean =>
+  untouched(it) && !rareFind(it) && !fitsWish(it, wish);
 
 interface Pair { lhs: string; rhs: string; use: string }
 const join = (lhs: string, rhs: string, use: string): Pair => ({ lhs, rhs, use });

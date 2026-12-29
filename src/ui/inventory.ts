@@ -1,5 +1,5 @@
 import type { Item, SlotName } from '../game/types';
-import { discoveries, newCombinations, unreadGifts } from '../game/leads';
+import { discoveries, newCombinations, quickScrap, unreadGifts } from '../game/leads';
 import type { Game } from '../game/game';
 import { FAMILY_NAMES } from '../game/types';
 import { TAINTS } from '../game/taints';
@@ -213,9 +213,12 @@ export function rack(g: Game, state: Rack, current: Item | null, choose: (it: It
   return { list, picked };
 }
 
+export interface FindPosition { tab: string; index: number; id?: number }
+
 /** 画面を開く・部位を絞るだけでは確認済みにしない。保護や比較のあとも、手を付けていない品は残る。 */
 export function newFinds(g: Game, box: HTMLElement, compare: (it: Item, slot: SlotName) => void,
-                         protect: (it: Item) => void, done: () => void): void {
+                         protect: (it: Item) => void, done: () => void, recycle: Set<number>,
+                         review: (at: FindPosition) => void, at?: FindPosition): void {
   const all = discoveries(g);
   const unread = { label: '未読の細工', list: all, note: '装備中・確認済みの品にない細工を、一種類につき一点で紹介。' };
   const sets = { label: '新しい組', list: all, note: '一品の細工同士、または固有品と細工の組。装備中・確認済みにない組を系統・部位ごとに。' };
@@ -229,7 +232,7 @@ export function newFinds(g: Game, box: HTMLElement, compare: (it: Item, slot: Sl
   if (g.wish) tabs.push({ label: '◇', list: all.filter(d => d.sought), note: '地図や袋から手掛かりを追っている品。' });
   const col = el('div', 'mid'), goods = el('div', 'goods list scroll'), card = el('div', 'scroll cards');
   box.append(col, card);
-  let tab = tabs[0], index = 0;
+  let tab = tabs.find(t => t.label === at?.tab) ?? tabs[0], index = at?.index ?? 0;
   const size = 6;
   let gifts: ReturnType<typeof unreadGifts>;
   function refresh(): void {
@@ -246,9 +249,16 @@ export function newFinds(g: Game, box: HTMLElement, compare: (it: Item, slot: Sl
       const n = t.list.filter(d => !d.it.seen).length;
       filters.append(btn(t.label + ' ' + n, () => { tab = t; focus(0); }, t === tab ? 'chip sel' : 'chip', !n));
     }
+    const check = () => {
+      if (!recycle.size) return;
+      const b = btn(`分解を確認　${recycle.size}点`, () => review({ tab: tab.label, index, id: list[index]?.it.id }), 'chip');
+      b.title = '装備欄で選んだ品も含む。分解する前に一点ずつ確かめられる。';
+      col.append(el('div', 'acts', b));
+    };
     // 「次へ」を続けて押しても、別の条件で集めた品まで確認済みにしない。
     if (!list.length) {
       col.replaceChildren(filters, el('div', 'small', tab.note));
+      check();
       card.replaceChildren(el('h3', '', `「${tab.label}」をすべて確認した。`),
         btn('ほかの未確認品を見る', () => { tab = tabs[0]; focus(0); }));
       return;
@@ -257,13 +267,29 @@ export function newFinds(g: Game, box: HTMLElement, compare: (it: Item, slot: Sl
     const { it, slot, pair } = list[index], now = g.gear[slot];
     const top = goods.scrollTop, page = Math.floor(index / size);
     const shown = list.slice(page * size, (page + 1) * size);
-    goods.replaceChildren(...shown.map(({ it: q, sought, pair: link }, i) =>
-      btn([itemIcon(q), el('span', 'nm', el('span', '', sought ? '◇ ' : '', itemLabel(q)),
+    // 一覧で分解に印を付けても、読み終える前に品が動いたり、次の品に操作が移ったりしない。
+    const toggle = (q: Item) => {
+      const offset = card.scrollTop;
+      if (recycle.has(q.id)) recycle.delete(q.id); else if (quickScrap(q, g.wish)) recycle.add(q.id);
+      draw();
+      card.scrollTop = offset;
+    };
+    goods.replaceChildren(...shown.map(({ it: q, sought, pair: link }, i) => {
+      const marked = recycle.has(q.id);
+      const row = btn([itemIcon(q), el('span', 'nm', el('span', '', sought ? '◇ ' : '', itemLabel(q)),
         el('span', q.virtues.length ? 'small engraved' : 'small', details(q))),
-        el('span', 'small', link ? el('div', 'gold', '連携') : null, 'Lv.' + q.level)], () => focus(page * size + i), it === q ? 'sel' : '')));
+        el('span', 'small item-mark', link ? el('span', 'gold', '連携') : null,
+          marked ? el('span', 'down', '分解') : 'Lv.' + q.level)], () => focus(page * size + i), it === q ? 'sel' : '');
+      if (marked || quickScrap(q, g.wish)) {
+        row.title = marked ? '右ボタンで分解から外す' : '右ボタンで分解に加える';
+      }
+      row.oncontextmenu = e => { e.preventDefault(); toggle(q); };
+      return row;
+    }));
     col.replaceChildren(filters, el('div', 'small', tab.note), goods);
     const pages = bagPages(page, Math.ceil(list.length / size), i => focus(i * size));
     if (pages) col.append(pages);
+    check();
     if (shown.length > 1) col.append(btn(`このページの${shown.length}点を確認済みに`, () => {
       for (const q of shown) q.it.seen = true;
       refresh(); focus(page * size);
@@ -274,7 +300,9 @@ export function newFinds(g: Game, box: HTMLElement, compare: (it: Item, slot: Sl
     card.replaceChildren(el('div', 'acts',
       btn('装備欄で比べる', compareInBag, 'main'),
       btn('保護して次へ', () => { protect(it); read(); }),
-      btn('確認して次へ', read)));
+      btn('確認して次へ', read),
+      recycle.has(it.id) ? btn('分解から外す', () => toggle(it), 'chip gold') :
+        quickScrap(it, g.wish) ? btn('分解に加える', () => toggle(it), 'chip') : null));
     const ids = gifts.get(it);
     if (ids) card.append(el('div', 'small engraved', '未読の細工　' + ids.map(id => VIRTUES[id].label).join('・')));
     if (pair) {
@@ -289,5 +317,11 @@ export function newFinds(g: Game, box: HTMLElement, compare: (it: Item, slot: Sl
     card.append(itemCard(it, now, g));
     card.scrollTop = 0;
   }
-  refresh(); draw();
+  refresh();
+  // 候補から前の品を分解すると、読んでいた品のページが繰り上がる。
+  if (at?.id !== undefined) {
+    const kept = tab.list.findIndex(d => d.it.id === at.id);
+    if (kept >= 0) index = kept;
+  }
+  draw();
 }

@@ -44,7 +44,7 @@ import { facedLords, fitsWish, huntClues, leadSlot } from '../game/leads';
 import { sought, study } from './search';
 import { refit, improvement } from './refit';
 import { market } from './market';
-import { familyMenu, bagPages, newFinds, rack, details, replaced, checkScrap, compareCopies } from './inventory';
+import { familyMenu, bagPages, newFinds, type FindPosition, rack, details, replaced, checkScrap, compareCopies } from './inventory';
 import { ledger } from './orders';
 import { artButton, relicArts } from './relic-arts';
 import { inscription, journal } from './journal';
@@ -150,6 +150,7 @@ export class Ui {
   private filters: string[] = [];
   private weaponKind = '';
   private recycle = new Set<number>();
+  private reviewAt?: FindPosition;
   private bagPage = 0;
   /** 試しに装備した後、袋の条件から外れた元の品にもすぐ戻れるようにする。 */
   private previous: Partial<Record<SlotName, Item>> = {};
@@ -466,6 +467,7 @@ export class Ui {
       const legend = this.panel?.querySelector('.legend');
       if (legend && top) legend.scrollTop = top;
     }
+    else if (action === 'finds' && this.g) this.finds(this.g, this.reviewAt);
     else if (action === 'gear' || action === 'skills') this.book(action);
     else if (action === 'rest') this.rest();
     else if (action === 'menu') this.menu();
@@ -515,7 +517,7 @@ export class Ui {
     const body = el('div', 'body'), p = el('div', `panel iron ${kind}`, title && el('h2', '', title), body);
     if (o.back) p.dataset.back = o.back; if (o.stay) p.dataset.stay = '1';
     if (!o.stay) {
-      const back = o.back === 'rest' ? '灯の前に戻る' : o.back === 'gear' ? '袋に戻る' : o.back === 'skills' ? '技の欄に戻る' : o.back === 'map' ? '地図に戻る' : o.back === 'smith' ? '鍛冶場に戻る' : '閉じる';
+      const back = o.back === 'rest' ? '灯の前に戻る' : o.back === 'gear' ? '袋に戻る' : o.back === 'finds' ? '拾い物に戻る' : o.back === 'skills' ? '技の欄に戻る' : o.back === 'map' ? '地図に戻る' : o.back === 'smith' ? '鍛冶場に戻る' : '閉じる';
       p.append(btn(back + '（Esc）', () => this.back(), 'close'));
     }
     this.redraw = () => { const top = body.scrollTop, tops = [...body.querySelectorAll('.scroll')].map((q) => q.scrollTop); body.replaceChildren(); draw(body); body.scrollTop = top; body.querySelectorAll('.scroll').forEach((q, i) => { q.scrollTop = tops[i] ?? 0; }); };
@@ -571,7 +573,7 @@ export class Ui {
     }, { back });
     this.panel?.querySelector('.list .sel')?.scrollIntoView({ block: 'nearest' });
   }
-  private finds(g: Game): void {
+  private finds(g: Game, at?: FindPosition): void {
     this.show('book', '拾い物', b => {
       const box = el('div', 'page two'); b.append(box);
       newFinds(g, box, (it, slot) => {
@@ -579,8 +581,9 @@ export class Ui {
         this.compareWithWorn(it);
       }, it => {
         this.recycle.delete(it.id); it.lock = true; this.host.sound('select');
-      }, () => this.book('gear'));
+      }, () => this.book('gear'), this.recycle, pos => this.scrap(g, undefined, pos), at);
     }, { back: 'gear' });
+    if (at) this.panel?.querySelector('.goods .sel')?.scrollIntoView({ block: 'nearest' });
   }
   private search(g: Game, it: Item | null, focus?: string): void {
     const top = this.panel?.querySelector('.legend')?.scrollTop;
@@ -789,14 +792,16 @@ export class Ui {
     }
   }
   private resetCard(): void { const card = this.panel?.querySelector('.cards:not(.current)'); if (card) card.scrollTop = 0; }
-  private scrap(g: Game, relic?: Item): void {
+  private scrap(g: Game, relic?: Item, at?: FindPosition): void {
+    this.reviewAt = at;
+    const back = () => at && g.items.some(it => !it.seen) ? this.finds(g, at) : this.book('gear');
     this.show('book', '分解の確認', b => {
       const box = el('div', 'page two'); b.append(box);
       // 固有品は選択中の一括分解に混ぜない。戻った時にも元の印を残す。
       const items = relic ? [relic] : g.items.filter(i => selectable(i) && this.recycle.has(i.id));
       checkScrap(g, box, items, it => {
         this.recycle.delete(it.id);
-        if (items.length === 1) this.book('gear');
+        if (items.length === 1) back();
       }, () => {
         if (relic) {
           if (!relic.lock && !relic.taint) g.salvage(relic);
@@ -804,9 +809,9 @@ export class Ui {
           for (const it of items) if (selectable(it)) g.salvage(it);
           this.recycle.clear();
         }
-        this.host.sound('select'); this.book('gear');
+        this.host.sound('select'); back();
       });
-    }, { back: 'gear' });
+    }, { back: at ? 'finds' : 'gear' });
   }
   private wear(g: Game, it: Item): void {
     const previous = g.gear[this.pickSlot];
