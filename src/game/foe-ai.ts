@@ -251,7 +251,7 @@ export function updateFoes(g: Game, dt: number): void {
     }
     if (f.accident && t === h) f.accident = false;
     // 主人公が間の外へ出たら、主は追わずに真ん中へ引き返す。縁で待たせると、外から安全に撃ち続けられ、そのまま5秒で癒えてしまう。
-    if (f.boss && f.rank === 3 && !def.rooted && gap > 90 && hypot(h.x - f.homeX, h.y - f.homeY) > TETHER + 40) {
+    if (f.boss && f.rank === 3 && !def.rooted && gap > DUEL_GAP && hypot(h.x - f.homeX, h.y - f.homeY) > TETHER + 40) {
       const bx = f.homeX - f.x, by = f.homeY - f.y, b = hypot(bx, by);
       f.heading = Math.atan2(dy, dx); f.moving = b > 30 && f.root <= 0; f.pose = f.moving ? 'walk' : 'idle';
       if (f.moving) { const v = f.speed * 1.5 * (f.slow > 0 ? 0.7 : 1) * dt; f.moveDir = Math.atan2(by, bx); go(g, f, (bx / b) * v, (by / b) * v); f.walk += v / 26; }
@@ -311,17 +311,23 @@ export function updateFoes(g: Game, dt: number): void {
   }
 }
 /** 主が自分の間の外へ追って出る限り。癒えて戻る所（560）より内に置く。 */
-const TETHER = 460;
+const TETHER = 460, DUEL_GAP = 90;
+export const RETURN_TIME = 5;
 /**
  * 主は、間の外へ逃げた主人公を追いきらない。どこまでも付いて来ると、打ち合っている最中に
  * 「離れた」と数えられて全快し、それまでの戦いが無になる。間の中での突進は妨げない。
  */
 function tether(g: Game, f: Foe, dt: number): void {
-  // 引き撃ちで一歩出ただけで癒えると、それまでの戦いが無になる。居続けたか、ずっと遠くへ行った時だけ戻す。
-  // 技の途中も数える。届かない相手へ技を出し続けている間に、時間が止まらないように。
-  if (g.hero.dead <= 0) { const far = hypot(g.hero.x - f.homeX, g.hero.y - f.homeY); f.away = far > 560 ? f.away + dt : 0; if (f.away > 5 || far > 900) { g.bossReset(f); return; } }
+  const h = g.hero, far = hypot(h.x - f.homeX, h.y - f.homeY);
+  // 飛び込んだ主とまだ打ち合える間は、部屋の外でも退いた扱いにしない。
+  // 逆に、遠くを狙う技は途中も数える。さらに走っても画面に出した猶予は縮めない。
+  if (h.dead <= 0) {
+    const apart = far > 560 && hypot(h.x - f.x, h.y - f.y) - h.r > DUEL_GAP;
+    f.away = apart ? f.away + dt : 0;
+    if (f.away >= RETURN_TIME) { g.bossReset(f); return; }
+  }
   const o = hypot(f.x - f.homeX, f.y - f.homeY), lim = Math.max(TETHER, f.out ?? 0);
-  if (o > lim && hypot(g.hero.x - f.homeX, g.hero.y - f.homeY) > TETHER + 40) {
+  if (o > lim && far > TETHER + 40) {
     const x = f.homeX + ((f.x - f.homeX) * lim) / o, y = f.homeY + ((f.y - f.homeY) * lim) / o, p = g.zone.passes(x, y, f.r * 0.5) ? { x, y } : g.zone.near(x, y, f.r * 0.5);
     f.x = p.x; f.y = p.y; f.out = lim;
   } else f.out = o;

@@ -13,7 +13,7 @@ import { spotShown } from '../game/spots';
 import { handover } from '../game/keeps';
 import { beside } from '../game/heirlooms';
 import type { Portal, Spot, Zone } from '../world/zone';
-import { drawRose, rosePosition } from './north';
+import { bearing, drawRose, rosePosition } from './north';
 import { noise, Pix, T } from './draw';
 
 /** 印の絵。小さな地図でも形で分かるよう、7〜11 画素で描く。 */
@@ -220,10 +220,7 @@ export class MapView {
       });
       if (corner) drawRose(ctx, corner);
     }
-    // 自分は、向きの分かる矢じり。画素の角を保つため、線でなく点で塗る。
-    const a = g.hero.aim, X = Math.round((g.hero.x * k - x0) * s), Y = Math.round((g.hero.y * k - y0) * s), c = Math.cos(a), n = Math.sin(a);
-    const inside = (u: number, v: number, e: number): boolean => { const f = u * c + v * n, w = Math.abs(-u * n + v * c); return f > -3.4 - e && f < 5 + e && w < (5 + e - f) * 0.44 + e * 0.3 && !(f < -1.6 - e && w < 1.2 - e); };
-    for (const [e, col] of [[1.2, '#120f0e'], [0, '#fff6dc']] as const) { ctx.fillStyle = col; for (let v = -7; v <= 7; v++) for (let u = -7; u <= 7; u++) if (inside(u, v, e)) ctx.fillRect(X + u, Y + v, 1, 1); }
+    bearing(ctx, Math.round((g.hero.x * k - x0) * s), Math.round((g.hero.y * k - y0) * s), g.hero.aim);
   }
   /** 広げた地図の地形。紙の画素のまま描き、歩いた所の縁は墨がかすれて終わる。 */
   private sheet(z: Zone, ctx: CanvasRenderingContext2D, W: number, x0: number, y0: number, s: number): void {

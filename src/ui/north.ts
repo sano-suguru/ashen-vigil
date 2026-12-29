@@ -40,3 +40,10 @@ export function drawRose(ctx: CanvasRenderingContext2D, center: Point) {
   for (let v = 0; v < letter.length; v++) for (let u = 0; u < 9; u++) if (letter[v][u] === '#') ctx.fillRect(u - 4, v - 28, 1, 1);
   ctx.restore();
 }
+
+/** 地図の自分と、主の間へ戻る向き。画素の角を保つため、線でなく点で塗る。 */
+export function bearing(ctx: CanvasRenderingContext2D, X: number, Y: number, a: number): void {
+  const c = Math.cos(a), n = Math.sin(a);
+  const inside = (u: number, v: number, e: number): boolean => { const f = u * c + v * n, w = Math.abs(-u * n + v * c); return f > -3.4 - e && f < 5 + e && w < (5 + e - f) * 0.44 + e * 0.3 && !(f < -1.6 - e && w < 1.2 - e); };
+  for (const [e, col] of [[1.2, '#120f0e'], [0, '#fff6dc']] as const) { ctx.fillStyle = col; for (let v = -7; v <= 7; v++) for (let u = -7; u <= 7; u++) if (inside(u, v, e)) ctx.fillRect(X + u, Y + v, 1, 1); }
+}

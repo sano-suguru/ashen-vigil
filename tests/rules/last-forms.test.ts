@@ -87,3 +87,26 @@ test('主は間の外まで追って出ない。打ち合っている最中に�
   for (let i = 0; i < 60 * 8 && g.boss; i++) { g.hero.hp = g.stats.hp; g.hero.x = f.homeX + 700; g.update(act({}, g)); }
   expect(g.boss).toBeNull(); expect(f.hp).toBe(f.max);
 });
+
+test.each(['nurse', 'quarry', 'firstkeeper'])('主 %s の飛び出した先で防げば、戻る時間を使わない。距離を開けて初めて癒える', id => {
+  const g = arena({ seed: 123456 }), f = foe(g, id, 0, 0, { rank: 3 });
+  f.boss = id; g.boss = f; f.hp = f.max * 0.65;
+  // 部屋の縁へ飛び込んだ直後。実際に攻撃を受けられる距離で、前の猶予を越えて待つ。
+  f.x += 576; f.out = 576;
+  let firstHit = false;
+  const wait = (distance: number, frames: number) => {
+    for (let i = 0; i < frames && g.boss; i++) {
+      const h = g.hero;
+      h.hp = g.stats.hp; h.x = f.homeX + distance; h.y = f.homeY;
+      g.update(act({}, g)); firstHit ||= h.hp < g.stats.hp;
+    }
+  };
+  wait(600, 380);
+  expect(firstHit).toBe(true);
+  expect(g.boss).toBe(f);
+  expect(f.hp).toBeLessThan(f.max * 0.66);
+  wait(750, 120); expect(f.away).toBeGreaterThan(0.3);
+  wait(380, 15); expect(f.away).toBe(0);
+  wait(930, 210); expect(g.boss).toBe(f); expect(f.away).toBeGreaterThan(2.8);
+  wait(930, 123); expect(g.boss).toBeNull(); expect(f.hp).toBe(f.max);
+});

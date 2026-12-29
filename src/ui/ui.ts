@@ -54,6 +54,8 @@ import { drainLevel, hasDrain } from '../game/draining';
 import { Vessel } from './vessel';
 import { affinity, faced } from '../game/matchup';
 import { costRow, itemCard, itemIcon, itemLabel, skillFacts, skillNote, skillText, weakness } from './describe';
+import { RETURN_TIME } from '../game/foe-ai';
+import { bearing } from './north';
 import { MapView, mark, nightPin } from './map';
 import { ACTIONS, keyName, resetKeys, saveSettings, skillKeys, type Action, type Settings } from '../settings';
 
@@ -129,6 +131,7 @@ export class Ui {
   private coals = el('div', 'fill');
   private fire = el('div', 'coals sub', '守り火', el('div', 'fuel', this.coals), el('span', '', '攻撃を当てて補う'));
   private notch = el('i', 'lamp-notch');
+  private inward = document.createElement('canvas');
   private big = el('div', 'bossbar'); private bigName = el('div', 'nm'); private bigFill = el('div', 'fill hp'); private bigLate = el('div', 'fill late'); private bigLag = 1; private bigNote = el('div', 'sub');
   private toast = el('div', 'toasts'); private log = el('div', 'log'); private prompt = el('div', 'prompt'); private say = el('div', 'speech iron');
   private hint = el('div', 'hint'); private build = el('div', 'buildbar'); private veil = el('div', 'veil'); private hurt = el('div', 'hurt'); private title = el('div', 'bigtitle');
@@ -143,6 +146,7 @@ export class Ui {
     this.flask.append(this.flaskN, el('div', 'key')); skills.append(this.flask);
     this.bars.append(this.blood.canvas, this.lamp.canvas, this.hpT, this.spT, skills, this.lv, el('div', 'xpbar', this.xp));
     this.notch.style.left = `${LAMP_MARK * 100}%`;
+    this.inward.width = this.inward.height = 15;
     this.big.append(this.bigName, el('div', 'crest', el('div', 'bar', this.bigLate, this.bigFill, this.notch)), this.bigNote, this.fire);
     this.root.append(this.hurt, this.top, this.side, this.big, this.quarry.label, this.log, this.toast, this.title, this.hint, this.prompt, this.say, this.bars, this.build, this.veil);
   }
@@ -215,6 +219,8 @@ export class Ui {
     const b = g.boss, hd = g.horde;
     this.big.hidden = !b && !hd; const bk = hd ? hd.hp / hd.max : b ? b.hp / b.max : 1; this.bigLag = bk > this.bigLag ? bk : Math.max(bk, this.bigLag - real * 0.25); width(this.bigLate, this.bigLag);
     this.notch.hidden = !hd;
+    const leaving = b && !hd && b.away > 0.3 && h.dead <= 0;
+    cls(this.bigNote, 'retreat', !!leaving);
     this.fire.hidden = !hd || !g.structs.some(armed);
     if (hd) {
       const guest = hd.lull > 0 && comingCompany(hd);
@@ -227,7 +233,18 @@ export class Ui {
       const last = !left && hd.lull <= 0 && lastHazard(g);
       text(this.bigNote, hd.lull > 0 ? `次は${roadsTo(nextRoads(hd))}から　あと ${Math.ceil(hd.lull)} 秒${this.building ? '' : `　${keyName(k.build)} で備える`}`
         : `${hd.bout + 1} / ${hd.bouts.length} の寄せ　／　${last || `残る死者 ${left}`}`);
-    } else if (b) { text(this.bigName, b.name ?? BOSSES[b.boss!]?.title ?? ''); width(this.bigFill, b.hp / b.max); cls(this.bigFill, 'lamp', false); text(this.bigNote, b.cds.arrived > 0 ? BOSSES[b.boss!].line : b.cds.study > 0 || b.cds.shatter > 0 ? weakness(b) : ''); }
+    } else if (b) {
+      text(this.bigName, b.name ?? BOSSES[b.boss!]?.title ?? '');
+      width(this.bigFill, b.hp / b.max); cls(this.bigFill, 'lamp', false);
+      if (leaving) {
+        text(this.bigNote, `主の間へ　あと${Math.ceil(RETURN_TIME - b.away)}秒で主の傷が癒える`);
+        if (!this.inward.parentNode) this.bigNote.prepend(this.inward);
+        // 地図と違い、カメラの回転や奥行きを含む画面上の向き。
+        const at = screen(h.x, h.y), to = screen(b.homeX, b.homeY), ctx = this.inward.getContext('2d')!;
+        ctx.clearRect(0, 0, 15, 15);
+        bearing(ctx, 7, 7, Math.atan2(to.y - at.y, to.x - at.x));
+      } else text(this.bigNote, b.cds.arrived > 0 ? BOSSES[b.boss!].line : b.cds.study > 0 || b.cds.shatter > 0 ? weakness(b) : '');
+    }
     if (mouse && !b && !hd && !this.building && !this.paused && !this.speech && h.dead <= 0)
       this.quarry.update(g, real, screen, mouse);
     else this.quarry.hide();

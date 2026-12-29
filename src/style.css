@@ -130,6 +130,8 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .fuel { position: relative; height: calc(var(--s) * 4px); width: calc(var(--s) * 67px); background: #15141a; outline: var(--u) solid #857659; }
 .fuel .fill { background: linear-gradient(#bce0ce 0 35%, #6daca8 35% 78%, #426d6b 78%); }
 .fuel::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(to right, transparent 0 calc(16.67% - var(--u)), #18140f calc(16.67% - var(--u)) 16.67%); }
+.bossbar .retreat { color: #ffcd82; display: inline-flex; align-items: center; padding-inline: calc(var(--s) * 5px); background: #170d0bcc; }
+.bossbar .retreat canvas { width: calc(var(--s) * 15px); height: calc(var(--s) * 15px); margin-right: calc(var(--s) * 2px); }
 .bossbar .dying { color: #ffaf7e; }
 .dying .fill { background: #de7354; }
 .forecast { text-align: center; border-bottom: var(--u) solid #6e5739; padding-bottom: calc(var(--u) * 3); margin-bottom: calc(var(--u) * 3); }
