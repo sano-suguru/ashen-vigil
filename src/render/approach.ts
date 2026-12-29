@@ -37,6 +37,19 @@ const arrow = [
   '     #.*#    ', '     #.*#    ', '   ###.*###  ', '   #......#  ', '   #*.**+##  ',
   '    #**+#    ', '    #**+#    ', '     #*#     ', '     #*#     ', '      #      ',
 ];
+// 鳥が石を手放した地点と吐瀉物の出所。剣や矢に見えると壁を置ける場所を読み違える。
+const stone = [
+  '   ##    ##  ', '   #+##  #*# ', '#   #**#  ## ', '#*#  #*#     ',
+  ' ##       ## ', '     ####  # ', '    #...+#   ', '   #..**.+#  ', '  #..**+++#  ',
+  ' #..**+++*#  ', ' #.**++**+#  ', ' #.*+++*+#   ', '  #*++**+#   ', '   ######    ',
+  '   #    #    ', '   #*###*#   ', '    #.*+#    ', '     #*#     ', '      #      ',
+];
+const drop = [
+  '     ##      ', '     #.#   # ', '    #..#  #*#', '   #..*#   # ',
+  '   #..*+#    ', '  #..**++#   ', '  #.**+++#   ', ' #..***+++#  ', ' #.***++++#  ',
+  ' #.*+**+++#  ', ' #.*++**++#  ', '  #.*+++*#   ', '   #***+#    ', '    ####     ',
+  '   #    #    ', '   #*###*#   ', '    #.*+#    ', '     #*#     ', '      #      ',
+];
 const tones: Record<string, Color> = { '#': under, '.': [255,249,203], '+': [166,59,37], '*': rust };
 
 export function drawApproach(ctx: Scene, cam: Camera, px: number, q: Incursion): void {
@@ -52,7 +65,7 @@ export function drawApproach(ctx: Scene, cam: Camera, px: number, q: Incursion):
     };
     if (i === end) {
       // 刃の真下が攻撃位置。中心は罠を重ねるために空けておく。
-      const stamp = q.shot ? arrow : blade;
+      const stamp = !q.shot ? blade : q.kind === 'kite' ? stone : q.kind === 'bloated' ? drop : arrow;
       for (let j = 0; j < stamp.length; j++) for (let k = 0; k < stamp[j].length; k++) {
         const tone = tones[stamp[j][k]];
         if (tone) point(k - 6, j - 23, tone);

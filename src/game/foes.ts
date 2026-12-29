@@ -190,8 +190,9 @@ export const FOES: Record<string, FoeDef> = {
       yield 0.7;
       // 口を離れた後は、吐いた主を倒しても胆汁とその落下点は消えない。
       mark.foe = 0; mark.t = mark.dur-0.25;
+      const approach = g.horde?.approaches.release(f);
       g.foeLob(f,x,y,'bile',0.25,()=>{
-        foeStrike(g,f,s,dmgOf(f)*0.8,'taint',{rot:0.3*dmgOf(f)});
+        foeStrike(g,f,s,dmgOf(f)*0.8,'taint',{rot:0.3*dmgOf(f), approach});
         g.foePatch('rot',x,y,32,4,dmgOf(f)*0.3);
       });
       yield 0.5;

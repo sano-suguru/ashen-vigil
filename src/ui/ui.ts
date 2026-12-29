@@ -1034,9 +1034,11 @@ export class Ui {
       };
       if (q && b.trail !== undefined) {
         const n = b.trail;
+        const end = !q.shot ? '初撃までの足取り' : q.kind === 'kite' ? '石を放った所' :
+          q.kind === 'bloated' ? '胆汁を吐いた所' : '撃った所まで';
         tab.append(el('b', 'gold', `${time}　${n + 1}/${paths.length}　${FOES[q.kind].name}`),
           el('span', '', `${q.bout + 1}度目の寄せ　灯の被害 ${Math.max(1, Math.round(q.damage))}`),
-          el('span', 'down', q.shot ? '撃った所まで' : '初撃までの足取り'));
+          el('span', 'down', end));
         if (paths.length > 1) tab.append(btn('次の敵', () => trace((n + 1) % paths.length)));
         tab.append(btn('隠す', () => { delete b.trail; }));
       } else tab.append(btn(`${time}の襲撃を辿る`, () => trace(0)));

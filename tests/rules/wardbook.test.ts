@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { arena, foe, run } from '../helpers/game';
+import { FOES } from '../../src/game/foes';
 import { Game } from '../../src/game/game';
 import { addStruct } from '../../src/game/base';
 import { circle, foeStrike, hitFoe } from '../../src/game/combat';
@@ -116,6 +117,27 @@ test('灯に通った矢の足取りは射手が押されても射った位置�
   const q = h.approaches.traces()[0];
   expect(q.path[q.path.length - 1]).toEqual({ x: release, y });
   expect(q.damage).toBe(37);
+});
+
+test.each([['kite', 'scree'], ['bloated', 'spew']])('%s が放った後、灯に届く前に押されても、放った場所と高度で道が終わる', (kind, move) => {
+  const g = arena(), x = g.hero.x, y = g.hero.y;
+  g.zone.marks.set('lamp', { x, y });
+  g.plan = plan; const h = g.horde = startHorde(g, plan);
+  const f = foe(g, kind, 134);
+  g.hero.y += 310;
+  f.state = 'act'; f.tgt = h; f.horde = true; f.dmgK = 1;
+  f.z = kind === 'kite' ? 24 : 0;
+  h.approaches.watch([f]);
+  f.x -= 18;
+  const script = FOES[kind].moves.find(q => q.id === move)!.run(g, f);
+  script.next(); script.next();
+  expect(g.lobs).toHaveLength(1);
+  f.x += 65; f.y -= 44; f.z = 0;
+  h.approaches.watch([f]);
+  run(g, 31);
+  const q = h.approaches.traces()[0];
+  expect(q.path.map(p => [p.x, p.y, !!p.air])).toEqual([134,116].map(dx => [x + dx, y, kind === 'kite']));
+  expect(q.shot).toBe(true);
 });
 
 test('静まった寄せだけを辿る。夜明けには同じ方角の同種を代表一体に絞り、上位四体までの道を残す', () => {

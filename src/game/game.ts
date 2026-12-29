@@ -423,13 +423,13 @@ export class Game {
     if (this.time < DAY_LEN - 40) this.time = DAY_LEN - 40; // 退けたら夜明けが近い
     this.schedule(won ? 4 : 3);
   }
-  hurtLamp(d: number, f?: Foe, arrow?: import('./approach').Footfall[]): void {
+  hurtLamp(d: number, f?: Foe, flight?: import('./approach').Footfall[]): void {
     const hd = this.horde;
     if (!hd || hd.hp <= 0 || d <= 0) return;
     d = Math.min(d, hd.hp);
     if (f) {
       hd.record.damage[f.kind] = (hd.record.damage[f.kind] ?? 0) + d;
-      hd.approaches.harm(f, hd.bout, d, arrow);
+      hd.approaches.harm(f, hd.bout, d, flight);
     }
     hd.hp -= d;
     this.fx({ k: 'lamphit', x: hd.x, y: hd.y, n: d, text: f?.kind, id: f?.id });

@@ -214,7 +214,7 @@ export function wildFoes(): Record<string, FoeDef> {
           const mark = g.tell(f, s, 0.96, false, false, 'shadow');
           yield 0.5;
           // 爪を開くまでは怯ませて止められる。離れた後の石は鳥が死んでも影まで飛ぶ。
-          const flight = 0.46;
+          const flight = 0.46, approach = g.horde?.approaches.release(f);
           mark.foe = 0;
           mark.t = mark.dur - flight;
           g.lobs.push({
@@ -222,7 +222,7 @@ export function wildFoes(): Record<string, FoeDef> {
             x1: x, y1: y, look: 'scree', t: 0, dur: flight,
             done() {
               g.breakPots(s);
-              foeStrike(g, f, s, 16, 'blunt', { push: 145, incoming: d + Math.PI });
+              foeStrike(g, f, s, 16, 'blunt', { push: 145, incoming: d + Math.PI, approach });
               g.fx({ k: 'rock', x, y, r: 25 });
             },
           });

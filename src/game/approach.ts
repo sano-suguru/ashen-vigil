@@ -45,7 +45,7 @@ export class Approaches {
     }
   }
 
-  /** 命中する前に射手を押し返しても、矢を放ったのは押される前の位置。 */
+  /** 矢や投石が届く前に敵を押し返しても、放ったのは押される前の位置。 */
   release(f: Foe): Footfall[] | undefined {
     if (!f.horde || this.bites.has(f.id)) return;
     const path = this.tracks.get(f.id)?.slice() ?? [];
@@ -55,12 +55,12 @@ export class Approaches {
     return path;
   }
 
-  harm(f: Foe, bout: number, amount: number, arrow?: Footfall[]): void {
+  harm(f: Foe, bout: number, amount: number, flight?: Footfall[]): void {
     const before = this.bites.get(f.id);
     if (before) { before.damage += amount; return; }
-    const path = arrow ?? this.release(f);
+    const path = flight ?? this.release(f);
     if (!path) return;
-    this.bites.set(f.id, { kind: f.kind, bout, path, damage: amount, ...(arrow && { shot: true }) });
+    this.bites.set(f.id, { kind: f.kind, bout, path, damage: amount, ...(flight && { shot: true }) });
     this.tracks.delete(f.id);
   }
 
