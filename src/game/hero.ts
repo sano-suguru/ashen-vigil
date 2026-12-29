@@ -82,6 +82,8 @@ export function paramsOf(g: Game, id: string): Params {
   P.area *= 1 + st.area / 100; P.dur *= 1 + st.dur / 100;
   P.cost *= 1 - st.cost / 100; P.cd *= 1 - st.cdr / 100;
   if (g.statFlags.hpcost) P.hp *= 0.7;
+  // 掘り返しで強くなるのは骸だけ。能力の表示と召喚した時の体力も同じ倍率を使う。
+  if (id === 'raise' && g.statFlags.graves) P.dmg *= 1.3;
   if (g.statFlags.pierceall && s.tags.includes('shot')) P.pierce += 1;
   return P;
 }
@@ -98,7 +100,10 @@ export function powerOf(g: Game, type: Wound, fam: Family | Power, tags: readonl
   if (fam !== 'fire' && fam !== 'taint') p += s[fam];
   if (tags.includes('melee')) p += s.melee;
   if (tags.includes('shot')) p += s.shot;
-  if (tags.includes('ally') || tags.includes('patch')) p += s.ally + s.far; else p -= 15 * (f.voices ?? 0);
+  // 召喚と設置の共通分は一度。罠の手袋や靴で仲間の一撃を増やさない。
+  if (tags.includes('patch')) p += s.ally + s.far;
+  else if (tags.includes('ally')) p += s.ally;
+  else p -= 15 * (f.voices ?? 0);
   let k = 1 + p / 100;
   const h = g.hero;
   if (h.buffs.warcry > 0) k *= 1.25;

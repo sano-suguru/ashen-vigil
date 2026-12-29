@@ -71,8 +71,8 @@ export const AFFIXES: readonly Affix[] = [
   { key: 'cdr', text: 'クールダウン -{}%', kinds: ['head', 'amulet', 'hands'], lo: 3, hi: 6, grow: 0.1, w: 5 },
   { key: 'area', text: '技の範囲 +{}%', kinds: ['weapon', 'amulet', 'head'], lo: 4, hi: 8, grow: 0.14, w: 5 },
   { key: 'dur', text: '効果時間 +{}%', kinds: ['amulet', 'head', 'feet'], lo: 6, hi: 12, grow: 0.2, w: 3 },
-  { key: 'ally', text: '仲間と罠の強さ +{}%', kinds: ['weapon', ...J, 'head'], lo: 9, hi: 16, grow: 0.55, w: 4 },
-  { key: 'thorns', text: '打たれると {} のダメージを返す', kinds: ['body', 'head'], lo: 6, hi: 10, grow: 2.2, w: 3 },
+  { key: 'ally', text: '仲間・罠・設置技の強さ +{}%', kinds: ['weapon', ...J, 'head'], lo: 9, hi: 16, grow: 0.55, w: 4 },
+  { key: 'thorns', text: '近くの敵に打たれると {} のダメージを返す', kinds: ['body', 'head'], lo: 6, hi: 10, grow: 2.2, w: 3 },
   { key: 'heal', text: '回復量 +{}%', kinds: ['body', ...J], lo: 6, hi: 12, grow: 0.25, w: 4 },
   { key: 'poiseDmg', text: 'のけぞらせる力 +{}%', kinds: ['weapon', 'hands'], lo: 8, hi: 14, grow: 0.3, w: 4 },
   { key: 'cost', text: '技の消費気力 -{}%', kinds: ['head', 'ring'], lo: 3, hi: 6, grow: 0.1, w: 4 },
@@ -81,7 +81,7 @@ export const AFFIXES: readonly Affix[] = [
   { key: 'rot', text: '腐敗ダメージ +{}%', kinds: G, lo: 12, hi: 20, grow: 0.7, w: 3 },
   { key: 'luck', text: '良い装備の出やすさ +{}%', kinds: ['ring', 'feet'], lo: 5, hi: 10, grow: 0.2, w: 3 },
 ];
-const EXTRA: Partial<Record<StatKey, string>> = { melee: '近接ダメージ +{}%', shot: '飛び道具のダメージ +{}%', far: '罠と離れた一打のダメージ +{}%', sword: '剣と盾のダメージ +{}%', great: '両手武器のダメージ +{}%', spear: '槍のダメージ +{}%', mace: '鈍器のダメージ +{}%', bow: '弓のダメージ +{}%', rite: '杖のダメージ +{}%', prayer: '祈りのダメージ +{}%', flask: '薬の数 +{}', poise: 'のけぞりにくさ +{}%', dodge: '続けて回避できる数 +{}', taken: '受けるダメージ +{}%', wpn: '攻撃力 {}' };
+const EXTRA: Partial<Record<StatKey, string>> = { melee: '近接ダメージ +{}%', shot: '飛び道具のダメージ +{}%', far: '罠・設置技のダメージ +{}%', sword: '剣と盾のダメージ +{}%', great: '両手武器のダメージ +{}%', spear: '槍のダメージ +{}%', mace: '鈍器のダメージ +{}%', bow: '弓のダメージ +{}%', rite: '杖のダメージ +{}%', prayer: '祈りのダメージ +{}%', flask: '薬の数 +{}', poise: 'のけぞりにくさ +{}%', dodge: '続けて回避できる数 +{}', taken: '受けるダメージ +{}%', wpn: '攻撃力 {}' };
 const TEXT = new Map<StatKey, string>([...AFFIXES.map((a) => [a.key, a.text] as const), ...(Object.entries(EXTRA) as [StatKey, string][])]);
 export const fmt = (n: number): string => (Math.abs(n) < 10 && n % 1 ? n.toFixed(1) : String(Math.round(n)));
 // 攻撃力は一段 0.75。比較の矢印だけを丸めると 20 → 19 なのに 0.8 下がったように見える。

@@ -9,7 +9,7 @@ const LIST: Taint[] = [
   { id: 'weight', name: '重さ', gain: '防御力 +60%、のけぞらない', loss: '移動速度 -12%', stats: [['poise', 100], ['move', -12]], flags: { heavyarmor: 1 } },
   { id: 'grudge', name: '恨み', gain: 'クリティカルダメージ +60%', loss: '薬の数 -1', stats: [['critDmg', 60], ['flask', -1]] },
   { id: 'fever', name: '熱', gain: '攻撃速度 +16%', loss: '回復量 -35%', stats: [['speed', 16], ['heal', -35]] },
-  { id: 'voices', name: '声', gain: '仲間と罠の強さ +45%', loss: '自分の攻撃のダメージ -15%', stats: [['ally', 45]], flags: { voices: 1 } },
+  { id: 'voices', name: '声', gain: '仲間・罠・設置技の強さ +45%', loss: '自分の攻撃のダメージ -15%', stats: [['ally', 45]], flags: { voices: 1 } },
   { id: 'root', name: '根', gain: '技の範囲 +25%', loss: '続けて回避するまでの時間が少し延びる', stats: [['area', 25]], flags: { slowdodge: 1 } },
 ];
 export const TAINTS: Record<string, Taint> = Object.fromEntries(LIST.map((t) => [t.id, t]));
