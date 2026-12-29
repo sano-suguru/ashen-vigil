@@ -1,7 +1,9 @@
 import { expect, test } from 'vitest';
 import { arena, run, wear } from '../helpers/game';
 import { bind, unbind } from '../../src/game/craft';
-import { SLOTS } from '../../src/game/gear';
+import { Game } from '../../src/game/game';
+import { saveGame, loadGame } from '../../src/game/save';
+import { makeItem, SLOTS } from '../../src/game/gear';
 import { TAINT_IDS } from '../../src/game/taints';
 import { DODGE_GAP, DODGE_LEN } from '../../src/game/hero';
 
@@ -70,4 +72,38 @@ test('回避を二回ためてから身軽を外すと、余分な一回は残�
   expect(g.hero.dodges).toBe(1);
   g.talents.light=1; g.refresh();
   expect(g.hero.dodges).toBe(1);
+});
+
+test('予備を着て同じ穢れが三つになっても、保存して読み直せば三つとも外して手元に戻せる', () => {
+  const g = new Game({ seed:42 });
+  g.enter('home');
+  const wearNew = (base: string, kind: 'weapon'|'body'|'head') => {
+    const it = makeItem(g.rng, { base, kind, level: 1, rank:0, source:'starter' });
+    it.affixes = []; it.virtues = [];
+    g.addItem(it);
+    g.equip(it);
+    return it;
+  };
+  g.taints = ['grudge','grudge','grudge'];
+  const first = wearNew('bow', 'weapon');
+  expect(bind(g, first,'grudge')).toBe(true);
+  wearNew('sword','weapon');
+  expect(bind(g, wearNew('mail','body'),'grudge')).toBe(true);
+  expect(bind(g, wearNew('helm','head'),'grudge')).toBe(true);
+  const available = g.stats.flask, crit = g.stats.critDmg;
+  g.equip(first);
+  expect(g.gear.weapon === first).toBe(true);
+  expect(g.stats.flask).toBe(available);
+  expect(g.stats.critDmg).toBe(crit);
+  const copy = loadGame(JSON.parse(JSON.stringify(saveGame(g))))!;
+  expect(copy.taints).toEqual([]);
+  expect(copy.stats.flask).toBe(available);
+  expect(copy.stats.critDmg).toBe(crit);
+  const all = [copy.gear.head!,copy.gear.body!,copy.gear.weapon!];
+  for (const [i,it] of all.entries()) {
+    expect(it.taint).toBe('grudge');
+    unbind(copy,it);
+    expect(copy.stats.flask).toBe(available+i);
+  }
+  expect(copy.taints).toEqual(['grudge','grudge','grudge']);
 });

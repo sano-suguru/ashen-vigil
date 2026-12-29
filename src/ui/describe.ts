@@ -9,6 +9,7 @@ import { lastOpponent } from '../game/return-trip';
 import { FOES } from '../game/foes';
 import { UNIQUES } from '../game/uniques';
 import { VIRTUES } from '../game/properties';
+import { overLimit, taintNote } from './stains';
 import { TAINTS } from '../game/taints';
 import { SKILLS } from '../game/skills';
 import { knows, learnAt, skillsWith } from '../game/learn';
@@ -49,11 +50,14 @@ function protection(g: Game, it: Item, vs?: Item | null): HTMLElement | null {
   const hp = Math.round(g.stats.hp), next = Math.round(stats.hp);
   const cut = (armor: number) => Math.round(1000 * armorCut(armor, g.level)) / 10;
   const a = cut(g.stats.armor), b = cut(stats.armor);
-  if (hp === next && a === b) return null;
+  const flasks = g.stats.flask, loss = overLimit(g, stats);
+  if (hp === next && a === b && flasks === stats.flask) return null;
   const row = (name: string, a: number, b: number, unit = '') => el('div', '', name,
     el('span', '', `${a}${unit} → `, el('b', b > a ? 'up' : 'down', `${b}${unit}`)));
   return el('div', 'small shelter', hp !== next ? row('最大体力', hp, next) : null,
+    flasks !== stats.flask ? row('薬の上限', flasks, stats.flask, '本') : null,
     a !== b ? row('防御で軽減', a, b, '%') : null,
+    loss ? el('b', 'down', loss) : null,
     a !== b ? el('span', '', '同レベルの敵の直撃に対する軽減率') : null);
 }
 
@@ -116,7 +120,12 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game, { copies = false,
   for (const [k, v] of after) if (!base.has(k)) out.append(el('div', 'aff', affixText(k, v), diff(k, v)));
   for (const [k] of onlyBefore) out.append(el('div', 'aff small', affixName(k), diff(k, 0)));
   if (!copies) out.append(el('div', 'lore', itemLore(it)));
-  if (it.taint) out.append(el('div', 'taint', `宿る穢れ「${TAINTS[it.taint].name}」`), el('div', 'up', TAINTS[it.taint].gain), el('div', 'down', TAINTS[it.taint].loss));
+  if (it.taint) {
+    const t = TAINTS[it.taint], note = g && !copies && taintNote(g, it, vs);
+    out.append(el('div', 'taint', `宿る穢れ「${t.name}」`));
+    if (note) out.append(el('div', '', note));
+    out.append(el('div', 'up', t.gain), el('div', 'down', t.loss));
+  }
   return out;
 }
 export const itemIcon = (it: Item): HTMLElement => { const e = el('span', `cell rank${it.rank}${it.taint ? ' bound' : ''}`, img(itemArt(it), 'art')); return e; };

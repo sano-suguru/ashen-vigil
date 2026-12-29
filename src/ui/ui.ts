@@ -20,6 +20,7 @@ import { affects } from '../game/accessories';
 import { knows, learnAt, setSkill, skillSlots } from '../game/learn';
 import { canDrop, canTake, dependsOnPoint, missingPoints, LINES, TALENT_LIST, TIER_NEED, lineCount, type Talent } from '../game/talents';
 import { buildIcon, talentIcon } from './marks';
+import { stainChoices } from './stains';
 import { TAINTS } from '../game/taints';
 import { UNIQUES } from '../game/uniques';
 import { bind, commission, forge, forgeCost, orders, STALLS, unbind } from '../game/craft';
@@ -967,7 +968,11 @@ export class Ui {
         if (!this.pickItem || !worn.includes(this.pickItem)) this.pickItem = worn[0] ?? null;
         const it = this.pickItem;
         box.append(el('div', 'scroll list', ...worn.map((i) => btn([itemIcon(i), el('span', 'nm', itemLabel(i), i.taint ? el('span', 'taint', `「${TAINTS[i.taint].name}」`) : null)], () => { this.pickItem = i; this.again(); }, i === it ? 'sel' : ''))),
-          el('div', 'scroll list', el('div', 'small', '一つの装備に一つ。いつでも外せる。'), it?.taint ? btn('外す', () => { unbind(g, it); this.again(); }) : null, ...(g.taints.length ? [...new Set(g.taints)].map((t) => btn([img(miscIcon('taint'), 'mi'), el('span', 'nm', `${TAINTS[t].name}${g.taints.filter((q) => q === t).length > 1 ? ` ×${g.taints.filter((q) => q === t).length}` : ''}`, el('span', 'small up', TAINTS[t].gain), el('span', 'small down', TAINTS[t].loss))], () => { if (it) this.pay(bind(g, it, t)); })) : [el('div', '', '宿す穢れがない。強い敵の亡骸に残る。')])));
+          stainChoices(g, it, id => {
+            if (!it) return;
+            if (id) this.pay(bind(g, it, id));
+            else { unbind(g, it); this.again(); }
+          }));
       }
     });
     this.panel?.querySelector('.goods .sel')?.scrollIntoView({ block: 'nearest' });
