@@ -101,7 +101,11 @@ test('一マスの隙間は、進む向きへ押し続ければ抜けられる',
 });
 
 test('出入口は往復できる', () => {
-  const zones = Object.fromEntries(Object.keys(WORLD).map((id) => [id, buildZone(id, 1)]));
+  // すべての区画を生成して双方を照合する。照合中に84区画分の高さ・水辺・障害物の表を同時に抱えない。
+  const zones = Object.fromEntries(Object.keys(WORLD).map((id) => {
+    const { portals, marks } = buildZone(id, 1);
+    return [id, { portals, marks }] as const;
+  }));
   for (const id in zones) for (const p of zones[id].portals) { const to = zones[p.to]; expect(to.marks.has(p.at), `${id}→${p.to} の ${p.at}`).toBe(true); expect(to.portals.some((q) => q.to === id), `${p.to} から ${id} へ戻れない`).toBe(true); }
 });
 test('土地の主は、その土地の場所にいる', () => { for (const l of LANDS) if (WORLD[l.at]) expect(buildZone(l.at, 1).packs.some((p) => p.boss === l.lord)).toBe(true); });
