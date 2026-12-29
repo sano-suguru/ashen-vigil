@@ -2,7 +2,8 @@
 // 歩いて越えられる物（包まれた者の列・固まった蝋）は 3 マスまで、道を塞ぐ物はそれより高く作る。
 import { VoxelModel, shade } from '../../render/voxel';
 import { C, hh, jit, mix } from '../models';
-import { CITYSET as S, LINEN_START, LINEN_FRAMES } from '../../world/land/cityset';
+import { warder } from '../stack/survivors/city';
+import { CITYSET as S, LINEN_START, LINEN_FRAMES, WICKET_FRAMES, WICKET_SCALE } from '../../world/land/cityset';
 import { VOID, candle, cloth, gilt, iron, linen, litter, oak, paper, sheet, skull, slab, stone, tag, wax } from './citykit';
 
 type Col = (x: number, y: number, z: number) => number;
@@ -218,6 +219,68 @@ function ropes(cut = false): VoxelModel {
     m.box(x, 8, i === 4 ? 1 : 12, x, 8, 33, HAIR); m.box(x - (i === 4 ? 0 : 1), 8, 17 - (i === 4 ? 6 : 0), x, 9, 22 - (i === 4 ? 6 : 0), cloth(shade(grip[i], 1.3))); if (i !== 4) { m.box(x, 7, 9, x, 8, 9, iron); for (let r = 0; r < 2; r++) hoop(m, x, 8 + r, 9, 2.4 + r * 0.6, 'y', HAIR); } else for (let k = 0; k < 14; k++) m.put(x + Math.cos(k * 0.7) * 2.6, 10 + Math.sin(k * 0.7) * 2.4, 0, HAIR(k, 0, 0)); } sheet(m, 14, 9, 26, 6, 6, 9); skull(m, 26, 12, 0); return m;
 }
 
+/** 聖堂脇の石壁にある受け渡し口。応対する左の窓には人が立ち、右は引き出ししか開かない。 */
+function wicket(frame: number): VoxelModel {
+  const m = new VoxelModel(84, 34, 30);
+  const wall = stone(51), foot = stone(77, true), trim = slab(41, 0.83), board = oak(25);
+  m.box(3, 4, 0, 80, 13, 18, wall);
+  for (let x = 3; x <= 80; x++) {
+    const d = Math.min(Math.abs(x - 24), Math.abs(x - 59));
+    const h = Math.max(19, Math.round(26 - d * 0.54));
+    m.box(x, 4, 18, x, 13, h, wall);
+    m.box(x, 3, h, x, 14, h + 1, trim);
+    m.box(x, 4, h + 2, x, 13, h + 2, (_a, b) =>
+      jit((x % 3 === 0 || b % 4 === 1) ? 0x2a2830 : x % 7 < 2 ? 0x464246 : 0x3a393d, x, b, h, 0.09));
+  }
+  for (const x of [4, 13, 35, 48, 70, 79]) {
+    const h = x === 4 || x === 79 ? 15 : 20;
+    m.box(x - 2, 3, 0, x + 2, 18, h, wall);
+    m.box(x - 3, 2, 0, x + 3, 19, 3, foot);
+    m.box(x - 3, 3, h, x + 3, 18, h + 1, trim);
+    m.box(x - 2, 10, h + 2, x + 2, 16, h + 3, foot);
+    m.box(x - 1, 11, h + 4, x + 1, 15, h + 4, trim);
+  }
+  for (const x of [24, 59]) {
+    for (let d = -8; d <= 8; d++) {
+      const h = Math.round(20 - 0.68 * Math.abs(d));
+      m.box(x + d, 14, 0, x + d, 14, h, x < 30 ? board : VOID);
+      m.box(x + d, 14, h + 1, x + d, 15, h + 2, trim);
+    }
+    for (const s of [-1, 1]) m.box(x + 8 * s, 13, 0, x + 8 * s, 15, 15, foot);
+    m.box(x - 1, 14, 21, x + 1, 16, 23, stone(35));
+    m.box(x, 17, 22, x, 17, 23, gilt);
+  }
+  // 壁とは別の立ち絵にすると裏通りからも窓だけが透ける。戸と手を壁と同じ立体に彫り、柱で隠す。
+  const person = warder.draw(frame, 0), { w, d, h, mat, mats } = person;
+  const px = 24, py = 21, k = 1 / WICKET_SCALE;
+  for (let z = 0; z < h; z++) for (let y = 0; y < d; y++) for (let x = 0; x < w; x++) {
+    const idx = mat[person.idx(x, y, z)];
+    if (!idx) continue;
+    m.put(Math.floor(px + k * (x + 0.5 - w / 2)), Math.floor(py + k * (y + 0.5 - d / 2)), Math.floor(k * (z + 0.5)), mats[idx].r[1]);
+  }
+  m.box(17, 14, 0, 30, 29, 6, foot);
+  m.box(18, 25, 7, 29, 29, 7, trim);
+  // 格子と小さな巻き上げ機。外から物を置く皿は黒布の上に残滓がわずかに散っている。
+  m.box(51, 12, 0, 67, 18, 8, wall);
+  for (let x = 53; x <= 65; x += 3) m.box(x, 15, 9, x, 16, 18 - Math.floor(Math.abs(x - 59) / 2), iron);
+  m.box(52, 15, 13, 66, 16, 13, iron);
+  m.box(50, 14, 6, 68, 22, 8, board);
+  m.box(53, 14, 9, 65, 22, 9, gilt);
+  m.box(54, 15, 10, 64, 21, 10, cloth(BLACK));
+  for (const x of [57, 59, 60, 61, 63]) m.put(x, 17 + x % 4, 11, 0x9c8eac);
+  for (const x of [52, 66]) {
+    m.beam([x, 17, 2], [x, 21, 6], 0.81, iron);
+    m.box(x, 16, 8, x, 21, 10, iron);
+    m.beam([x, 21, 11], [x, 17, 16], 0.44, HAIR);
+  }
+  hoop(m, 43, 16, 10, 3.81, 'y', iron);
+  m.beam([40, 16, 8], [46, 16, 12], 0.65, board);
+  m.box(43, 14, 10, 43, 18, 10, gilt);
+  m.box(39, 14, 15, 45, 15, 18, paper);
+  m.box(40, 16, 16, 42, 16, 17, cloth(WINE));
+  return m;
+}
+
 const MAKE: Readonly<Record<number, () => VoxelModel>> = {
   [S.gathered]: () => sheets(undefined, true), [S.tonic]: () => cots(true), [S.cutRope]: () => ropes(true),
   [S.votives]: votives, [S.litter]: litterBier, [S.psalm]: psalm, [S.banner]: banner, [S.feet]: feet, [S.basin]: basin, [S.censer]: censer, [S.confess]: confess, [S.waxfield]: waxfield,
@@ -225,6 +288,7 @@ const MAKE: Readonly<Record<number, () => VoxelModel>> = {
   [S.oven]: oven, [S.loom]: loom, [S.shields]: shields, [S.skiff]: skiff, [S.vats]: vats, [S.press]: press, [S.slates]: slates, [S.cots]: cots, [S.bell]: bell, [S.ropes]: ropes,
 };
 export function cityset(v: number): VoxelModel {
+  if (v >= S.wicket && v < S.wicket + WICKET_FRAMES) return wicket(v - S.wicket);
   if (v >= LINEN_START && v < LINEN_START + LINEN_FRAMES) return sheets((v - LINEN_START) * (2 * Math.PI / LINEN_FRAMES));
   const f = MAKE[v]; if (!f) throw new Error(`cityset:${v} の形がない`); return f();
 }

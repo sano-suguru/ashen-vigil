@@ -7,7 +7,6 @@ export interface Person {
   look: Look;
   beats: readonly number[];
   offset: number;
-  facing?: number;
   draw: (f: number, breathe: number) => Model;
 }
 

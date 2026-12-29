@@ -131,10 +131,10 @@ function layers(name: string, m: Model, a: number, opt: { tint?: [number, number
 const lookKey = (l: Look) => `${l.sex}${l.age}${l.job}${l.hair}.${l.skin}.${l.cloth}${l.grey ? 'g' : ''}${l.armor ?? ''}`;
 const toLook = (l: ResidentLook, extra: Partial<Look> = {}): Look => ({ sex: l.sex, age: l.age, job: l.job, hair: l.hair, skin: l.skin, cloth: l.cloth, ...(l.grey ? { grey: true } : {}), ...extra });
 
-// 会話中、目の前の一人が話しかけた向きを向く。窓のある小屋だけは首ごと回転させない。
+// 声の主が石壁にいる時は戸ごと描く。立っている人だけが近づいてきた主人公を向く。
 export function survivorFigure(id: string, heading: number, cam: number, time: number): Sprite {
   const person = SURVIVORS[id], frame = gesture(person, time);
-  const step = viewStep(worldStep(person.facing ?? heading), cam);
+  const step = viewStep(worldStep(heading), cam);
   const name = `person:${id}:${frame}`;
   return figure(name, step, a => layers(name, person.draw(Math.max(0, frame), +(frame < 0)), a),
     budget <= 0 ? () => {

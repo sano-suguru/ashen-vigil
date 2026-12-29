@@ -1,5 +1,6 @@
 // 最後の土地：聖都。門を閉ざして逃げてきた人を締め出し、中から先に静かになった町。
 import { ALTAR_STEP, offering } from '../../land/belongings';
+import { CITYSET } from '../../land/cityset';
 import { CITYHOLD as T } from '../../land/cityhold';
 import { down } from './deep';
 import { type SiteDef, type Build, B_FARM, B_HIGH, G_PAVE, G_RUIN, G_GRAVE, G_HOLY } from '../site';
@@ -46,8 +47,27 @@ export const CITY: SiteDef = {
     b.spot('cortege', start, '車の後ろから鐘の舌を外す', { id: 'clapper', unless: 'salvage:city', r: 28 });
     b.packOn('knights', 'bridge', 0.5, ['organ*2']); b.packOn('canal', 'weavers', 0.5, ['zombie*6']); b.packOn('fountain', 'tocathedral', 0.5, ['armor*2', 'penitent']);
     // 閉ざした一角：残った者は、まだ中にいる。小窓からしか話さない。
-    b.empty('ward', 0.9); b.c.patch(wd.x, wd.y, 180, G_HOLY, [G_PAVE]); b.wall('sanctumwall', b.arc(wd, 205, b.dir('ward', 'bakers') + 0.4, b.dir('ward', 'bakers') + 5.88, 18), { v: 0 }); b.put('oratory', 0, wd.x - 30, wd.y - 90, 0); b.brazier(wd.x + 70, wd.y + 40); b.brazier(wd.x - 80, wd.y + 50);
-    b.spot('trade', { x: wd.x + 70, y: wd.y - 20 }, '小窓に残滓を置く', { data: 'ward', r: 30 }); b.put('stall', 3, wd.x + 70, wd.y - 54, 0); b.spot('npc', { x: wd.x - 30, y: wd.y - 24 }, '話す', { data: 'warder', r: 30 }); b.spot('npc', { x: wd.x + 10, y: wd.y + 100 }, '話す', { data: 'nun', r: 28 });
+    b.empty('ward', 0.9);
+    b.c.patch(wd.x, wd.y, 180, G_HOLY, [G_PAVE]);
+    // パン焼き場と名簿の蔵の両方に通用口がある。片方を壁で埋めると、開通処理が中の小窓まで剥がす。
+    const cuts = ['bakers', 'nameway'].map(id => {
+      const points = b.link('ward', id);
+      const gap = (p: { x: number; y: number }) => Math.abs(Math.hypot(p.x - wd.x, p.y - wd.y) - 205);
+      const q = points.reduce((a, b) => gap(a) < gap(b) ? a : b);
+      return Math.atan2(q.y - wd.y, q.x - wd.x);
+    }).sort((a, b) => a - b);
+    for (const [a, e] of [[cuts[0], cuts[1]], [cuts[1], cuts[0] + Math.PI * 2]]) {
+      const span = e - a - 0.84;
+      if (span > 0.19) b.wall('sanctumwall', b.arc(wd, 205, a + 0.42, e - 0.42, Math.max(1, Math.round(span / 0.36))), { v: 0 });
+    }
+    b.put('oratory', 0, wd.x - 30, wd.y - 90, 0);
+    b.brazier(wd.x + 70, wd.y + 40);
+    b.brazier(wd.x - 80, wd.y + 50);
+    // 声は左、受け渡しは右。両方とも台の手前を目標にし、石壁の中へ歩かせない。
+    b.put('cityset', CITYSET.wicket, wd.x, wd.y - 43, 0);
+    b.spot('trade', { x: wd.x + 28, y: wd.y - 7 }, '小窓の皿に残滓を置く', { data: 'ward', r: 30 });
+    b.spot('npc', { x: wd.x - 30, y: wd.y - 7 }, '話す', { data: 'warder', r: 30 });
+    b.spot('npc', { x: wd.x + 10, y: wd.y + 100 }, '話す', { data: 'nun', r: 28 });
   },
 };
 

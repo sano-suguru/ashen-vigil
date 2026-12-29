@@ -1,5 +1,10 @@
 import { expect, test } from 'vitest';
 import { SURVIVORS, gesture } from '../../src/art/stack/survivors';
+import { CITYSET, WICKET_FRAMES } from '../../src/world/land/cityset';
+import { buildModel } from '../../src/art/models';
+import { footprint } from '../../src/game/footprint';
+import { Game } from '../../src/game/game';
+import { NO_INTENT } from '../../src/game/types';
 import { FIELDSET } from '../../src/world/land/fieldset';
 import { Flow } from '../../src/game/flow';
 import { buildZone } from '../../src/game/places';
@@ -18,7 +23,7 @@ test('各地の話者に専用の姿を割り当て、合流前後は同じ人�
   expect(SURVIVORS.tollboy.look.age).toBe('child');
   expect(SURVIVORS.waif.look.age).toBe('child');
   expect(SURVIVORS.miner.look.sex).toBe('f');
-  expect(SURVIVORS.warder.facing).toBeDefined();
+  expect(SURVIVORS.warder.beats.length).toBe(WICKET_FRAMES);
 });
 
 test('名前と色を抜いても姿が重複せず、動きの全コマで道具の先を切らない', () => {
@@ -78,6 +83,37 @@ test('柵、崖、家が重なっていたシードでも立ち位置と話し�
         expect(Math.hypot(q.x - cell.x, q.y - cell.y)).toBeLessThan(40);
         expect(z.fits(q.x + 12, q.y + 28, 7)).toBe(true);
       }
+    }
+  }
+});
+
+test('石壁の小窓は戸板を動かしても通れる場所を変えず、声と取引をそれぞれの正面から選べる', () => {
+  const v = CITYSET.wicket, closed = buildModel('cityset', v);
+  const foot = footprint('cityset:' + v)!;
+  let farthest = 0;
+  for (let i = 1; i < WICKET_FRAMES; i++) {
+    const m = buildModel('cityset', v + i);
+    expect(footprint('cityset:' + (v + i))!.bits).toEqual(foot.bits);
+    farthest = Math.max(farthest, m.vox.reduce((n, c, j) => n + +(c !== closed.vox[j]), 0));
+  }
+  expect(farthest).toBeGreaterThan(16);
+
+  for (const seed of [13, 27, 30, 42]) {
+    const g = new Game({ seed });
+    g.enter('city');
+    const z = g.zone;
+    const wall = z.props.find(p => p.kind === 'cityset' && p.variant === v && !p.hidden)!;
+    expect(wall, String(seed)).toBeDefined();
+    g.foes = [];
+    for (const [id, kind] of [['warder', 'talk'], ['ward', 'trade']]) {
+      const s = z.spots.find(q => q.data === id)!;
+      expect(z.fits(s.x, s.y + 16, 7)).toBe(true);
+      expect(z.blocksShot(s.x, wall.y)).toBe(true);
+      g.hero.x = s.x; g.hero.y = s.y + 16;
+      g.update({ ...NO_INTENT });
+      g.asks.length = 0;
+      g.update({ ...NO_INTENT, use: true });
+      expect(g.asks).toContainEqual({ id, kind });
     }
   }
 });

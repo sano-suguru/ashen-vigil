@@ -71,6 +71,8 @@ import { gongCel } from './mace-art';
 import { LOW_CUE, bellCel, cueOf, fireCel, flyCel, glintCel, hemCel, hazardous, kegCel, lanternCel, markCel, patchCel, powder, shroudCel, smokeCel, stuckCel, trapCel, wardCel } from './hazards';
 import { bloodDrop, carrion, sealCel, tar } from './wounds';
 import { billCel, eyeCel, glassCel, quills, watchlight } from './boons';
+import { CITYSET } from '../world/land/cityset';
+import { gesture, SURVIVORS } from '../art/stack/survivors';
 import { LAND_KINDS } from '../world/land';
 import { Xray, XRAY_ALLY, XRAY_FOE, XRAY_HERO } from './xray';
 import { allyShown, bodyShown, fallen, foeShown, heroShown, npcShown, reflectionShown, watchman } from './look';
@@ -411,7 +413,9 @@ export class Renderer {
       if (p.hidden || !inView(view, p.x, p.y, q.margin)) continue;
       // 前哨の祠は道端の祠と違い、奪い返されると灯が消える。火は手前の蝋燭に合わせる。
       const post = p.kind === 'wayshrine' && p.variant === 1 && g.flags[`post:${z.id}`] === 1;
-      this.pushModel(out, p.kind as ModelName, post ? 2 : p.variant, p.x, p.y, p.rot ?? 0, q.scale, p.ruin ?? 0, hk, prefetch, p.flat);
+      const shutter = p.kind === 'cityset' && p.variant === CITYSET.wicket;
+      const variant = shutter ? p.variant + Math.max(0, gesture(SURVIVORS.warder, v.time)) : post ? 2 : p.variant;
+      this.pushModel(out, p.kind as ModelName, variant, p.x, p.y, p.rot ?? 0, q.scale, p.ruin ?? 0, hk, prefetch, p.flat);
       if (p.kind === 'lychgate') this.pushGate(out, g, p.x, p.y, p.variant, q.scale, hk, v.time);
       if (post) out.push({ key: cam.flatY(p.x, p.y) + 0.1, draw: () => {
         for (const dx of [-2.5, -0.5, 2.5]) this.flame(p.x + dx * q.scale, p.y + (dx === -0.5 ? 4.5 : 3.5) * q.scale, 2 * q.scale, v.time + dx, dx === -0.5 ? 0.86 : 0.47);
@@ -588,7 +592,7 @@ export class Renderer {
       if (!inView(view, s.x, s.y, 90)) continue;
       const shown = spotShown(g, s), used = !!g.flags[`${z.id}/${s.id}`];
       if (s.kind === 'npc') {
-        if (!shown || (z.id === 'home' && g.horde && s.data !== 'lookout')) continue;
+        if (!shown || s.data === 'warder' || (z.id === 'home' && g.horde && s.data !== 'lookout')) continue;
         const near = Math.hypot(h.x - s.x, h.y - s.y) < 70, a = near ? Math.atan2(h.y - s.y, h.x - s.x) : 1.2 + (s.x % 7) * 0.2;
         this.pushFigure(out, s, () => ({ sp: npcShown(s.data ?? s.id, a, cam.angle, v.time), scale: 1 }), s.x, s.y, 0, XRAY_ALLY, 0);
         continue;

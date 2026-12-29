@@ -4,6 +4,7 @@
 import { REMNANT as R } from './remnantset';
 import { FIELDSET as F } from './fieldset';
 import { MARSHSET as M } from './marshset';
+import { CITYSET as S, WICKET_SCALE, WICKET_FRAMES } from './cityset';
 import { HIGHSET as H } from './highset';
 
 const FULL = 2.5;
@@ -48,6 +49,7 @@ const SIZE: Readonly<Record<string, Readonly<Record<number, number>>>> = {
     [M.lockhouse]: 2.25,
     [M.brine]: 1.8, [M.dry]: 1.8, [M.valve]: 1.76, [M.sluiced]: 1.76,
     [M.eelpots]: 1.8, [M.reeds]: 1.8, [M.duckboard]: 2.1, [M.signpost]: 2, [M.mushlog]: 1.9, [M.bogstakes]: 2, [M.nets]: 2, [M.peat]: 1.9, [M.lamppole]: 2.1, [M.saltpan]: 1.8, [M.snare]: 2, [M.waxstump]: 1.7, [M.boatcoffin]: 2.1, [M.saltcasks]: 1.8 },
+  cityset: Object.fromEntries(Array.from({ length: WICKET_FRAMES }, (_, i) => [S.wicket + i, WICKET_SCALE])),
   highset: {
     [H.shoring]: 1.82, [H.fallen]: 1.82, [H.testBell]: 1.89, [H.clapper]: 1.88,
     [H.bread]: 1.76, [H.eaten]: 1.76, [H.ration]: 1.76, [H.burnt]: 1.76,

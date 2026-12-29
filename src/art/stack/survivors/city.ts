@@ -37,7 +37,7 @@ const clerk = body('none', 'm', 2, 0, 2, 'elder');
 
 /** 声の主は窓を出ない。両開きの戸板を押し出し、指の届く所だけを開け、閂をかけ直す。 */
 export const warder: Person = {
-  look: clerk, facing: Math.PI / 2, beats: [2.8, 0.29, 0.26, 0.24, 1.68, 0.36, 0.25, 0.33], offset: 3.31,
+  look: clerk, beats: [2.8, 0.29, 0.26, 0.24, 1.68, 0.36, 0.25, 0.33], offset: 3.31,
   draw(f, bob) {
     const open = [0, 0.17, 0.49, 0.78, 1, 0.66, 0.31, 0.07][f];
     const c = pose(clerk, bob, [-3.1, 4 + 3.52 * open, 17], [2.13, 4 + 4.65 * open, 17.5], { stoop: 0.7, lean: 0.08 + open * 0.32 });
