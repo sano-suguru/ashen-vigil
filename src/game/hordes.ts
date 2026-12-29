@@ -31,7 +31,7 @@ export const HORDES: readonly HordeKind[] = [
   { id: 'herd', name: '帰り道の群れ', sign: '道の先で、砂埃が立っている。足並みは揃っていない。', hint: '数で押してくる。杭の床と油火が効く。', mix: [['zombie', 6], ['skeleton', 2]], n: 1.25, roads: 2, from: 1 },
   { id: 'dogs', name: '痩せた獣の群れ', sign: '犬の声だ。柵の高さを、あいつらは気にしない。', hint: '柵も石壁も跳び越える。灯のそばに見張り台と罠を。', mix: [['dog', 7], ['zombie', 2], ['horse', 0.7]], n: 1.15, roads: 3, from: 1 },
   { id: 'breakers', name: '荷車の列', sign: '車輪の音がする。荷は積んでいない。', hint: '荷車は杭を踏み抜く。漁網を張るか、走る前に崩す。', mix: [['cart', 0.8], ['rammer', 1], ['zombie', 5], ['deadknight', 0.6]], n: 0.85, roads: 1, from: 4 },
-  { id: 'archers', name: '遅れて来た弓兵', sign: '列を組んだまま死んだ連中だ。止まる場所を選んでいる。', hint: '弓兵は外から射てくる。斬り込むなら、別の道に罠を。', mix: [['archer', 4], ['skeleton', 3], ['banner', 1]], n: 0.95, roads: 2, from: 3 },
+  { id: 'archers', name: '遅れて来た弓兵', sign: '列を組んだまま死んだ連中だ。止まる場所を選んでいる。', hint: '道から灯を狙う。門で矢を受け、内側から弩で撃ち返せる。', mix: [['archer', 4], ['skeleton', 3], ['banner', 1]], n: 0.95, roads: 2, from: 3 },
   { id: 'wraiths', name: '名を呼ぶ者たち', sign: '風もないのに、門の札が揺れた。', hint: '壁をすり抜け、刃も通りにくい。聖灯と、聖の一打を。', mix: [['wraith', 5], ['zombie', 2]], n: 0.9, roads: 3, from: 6 },
   { id: 'plague', name: '腹の膨れた列', sign: '風下が臭う。腹が鳴っているのは、生きているからじゃない。', hint: '倒すと爆ぜて穢れを残す。壁の近くで倒さない。', mix: [['bloated', 3], ['zombie', 4], ['crow', 2]], n: 0.95, roads: 2, from: 7 },
   { id: 'crows', name: '黒い空', sign: '今日は鳥がいない。みんな、どこかに集まっている。', hint: '空から来る。罠は踏まれない。見張り台と弓、広い技を。', mix: [['crow', 7], ['hanged', 2], ['archer', 1]], n: 1.25, roads: 3, from: 5 },

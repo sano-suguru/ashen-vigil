@@ -36,7 +36,7 @@ export interface BuildDef { name: string; desc: string; cost: Partial<Mats>; hp:
 export const BUILDS: Record<BuildKind, BuildDef> = {
   palisade: { name: '柵', desc: '安く立てられる木の壁。敵は壊して通る。', cost: { wood: 6 }, hp: 170, model: 'palisade', variant: 0, r: 16, walls: 'wall' },
   wall: { name: '石壁', desc: '重い石の壁。壁を壊す者にもしばらく耐える。', cost: { stone: 14 }, hp: 520, model: 'stonewall', variant: 0, r: 16, walls: 'wall' },
-  gate: { name: '門', desc: '自分と仲間だけが通れる。敵は最も柔らかい所として狙う。', cost: { wood: 10, iron: 3 }, hp: 300, model: 'palisade_gate', variant: 0, r: 16, walls: 'gate' },
+  gate: { name: '門', desc: '自分と仲間、弩の太矢が通る。敵の矢を止めるが、破られやすい。', cost: { wood: 10, iron: 3 }, hp: 300, model: 'palisade_gate', variant: 0, r: 16, walls: 'gate' },
   spikes: { name: '杭の床', desc: '踏んだ敵を鈍らせる。押し込んで深く刺す。', cost: { wood: 5, iron: 1 }, hp: 260, model: 'spikes', variant: 0, r: 22 },
   firepot: { name: '油火', desc: '火を当てた敵を狙って油を撒く。霊と空には届かない。', cost: { wood: 5, iron: 3, dust: 3 }, hp: 140, model: 'firepot', variant: 0, r: 12 },
   ballista: { name: '弩', desc: '地上の敵を盾ごと４体まで射抜く。門は通る。', cost: { wood: 14, iron: 9 }, hp: 160, model: 'ballista', variant: 0, r: 14, limit: 6 },

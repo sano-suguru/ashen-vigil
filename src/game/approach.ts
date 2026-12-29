@@ -8,12 +8,18 @@ export interface Footfall {
   air?: boolean;
   below?: boolean;
 }
+/** 曲がらない矢だけ。射手も灯も中心を狙うとは限らないので、実際に届いた一射の両端を残す。 */
+export interface ArrowFlight {
+  from: { x: number; y: number };
+  to: { x: number; y: number };
+}
 export interface Incursion {
   kind: string;
   bout: number;
   damage: number;
   path: Footfall[];
   shot?: boolean;
+  arrow?: ArrowFlight;
 }
 
 function step(f: Foe): Footfall {
@@ -55,12 +61,12 @@ export class Approaches {
     return path;
   }
 
-  harm(f: Foe, bout: number, amount: number, flight?: Footfall[]): void {
+  harm(f: Foe, bout: number, amount: number, flight?: Footfall[], arrow?: ArrowFlight): void {
     const before = this.bites.get(f.id);
     if (before) { before.damage += amount; return; }
     const path = flight ?? this.release(f);
     if (!path) return;
-    this.bites.set(f.id, { kind: f.kind, bout, path, damage: amount, ...(flight && { shot: true }) });
+    this.bites.set(f.id, { kind: f.kind, bout, path, damage: amount, ...(flight && { shot: true }), ...(arrow && { arrow }) });
     this.tracks.delete(f.id);
   }
 

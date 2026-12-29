@@ -261,7 +261,7 @@ export function handReach(g: Game, f: Foe) {
 
 interface FoeBlow {
   /** 施設は飛行中に面で受ける。体に当たった一発が仲間や灯まで抜けない。 */
-  missile?: boolean;
+  missile?: import('./types').Shot;
   approach?: import('./approach').Footfall[];
   incoming?: number; push?: number; heavy?: boolean; slow?: number; burn?: number; rot?: number; root?: number; walls?: number;
   /** 主人公には当てない（同じ一打をもう受けた、印の内にいる）。 */
@@ -313,7 +313,11 @@ export function foeStrike(g: Game, f: Foe | null, s: Shape, dmg: number, type: W
     }
   }
   // 追跡中と攻撃時に同じ半径を使う。葬列の三管の外側や、人狼が横へ跳んだ時の端を拾わない。
-  if ((!any || !o.missile) && f?.horde && g.horde && inShape(s, g.horde.x, g.horde.y, g.horde.r) && reachesEdge(s, g.horde, o)) { g.hurtLamp(dmg * k, f, o.approach); any = true; }
+  if ((!any || !o.missile) && f?.horde && g.horde && inShape(s, g.horde.x, g.horde.y, g.horde.r) && reachesEdge(s, g.horde, o)) {
+    const shot = o.missile;
+    g.hurtLamp(dmg * k, f, o.approach, shot?.nock ? { from: shot.nock, to: {x:shot.x, y:shot.y} } : undefined);
+    any = true;
+  }
   if (f && f.hp>0 && g.company?.rule?.impact && f.pack===g.company.sight.index+1 && g.company.group.includes(f))
     g.company.rule.impact(g,f,s);
   return any;

@@ -1,6 +1,7 @@
 // 矢が一度の更新で通る線分。建築中の見通しにも同じ交差位置・面を使う。
 import { STEP } from '../core/ticks';
 import { handling } from './handling';
+import type { ArrowFlight } from './approach';
 import type { Game } from './game';
 import type { Structure } from './types';
 import { WALLED } from '../world/zone';
@@ -10,7 +11,7 @@ import { BOLT_REACH, BUILDS } from './builds';
 
 type Post = Pick<Structure, 'x' | 'y' | 'rot' | 'kind'>;
 type Position = { x: number; y: number };
-type Proposal = { wall: Post; moving?: Structure };
+type Proposal = { wall: Post; moving?: Structure; cells?: Set<number> };
 export type Contact = Position & { plane: number | null; wall?: Post; station?: Structure };
 
 export const rebound = (direction: number, wall: number): number => 2 * wall - direction;
@@ -102,9 +103,9 @@ function stationAt(g: Game, x: number, y: number): Structure | undefined {
   }
 }
 
-type Path = 'foe' | 'hero' | 'bolt' | 'bank';
+type Path = 'foe' | 'review' | 'hero' | 'bolt' | 'bank';
 export function contact(g: Game, path: Path, px: number, py: number, dx: number, dy: number, plan?: Proposal): Contact | undefined {
-  const z = g.zone, bank = path === 'bank', bolt = path === 'bolt', foe = path === 'foe';
+  const z = g.zone, bank = path === 'bank', bolt = path === 'bolt', foe = path === 'foe' || path === 'review';
   const built = z === g.homeZone && (bank || bolt || foe);
   const stone = built ? parapet(g,px,py,dx,dy,plan,0,foe) : undefined;
   if (bolt) {
@@ -119,15 +120,32 @@ export function contact(g: Game, path: Path, px: number, py: number, dx: number,
     const barrier = spectral ? g.relics.across(px,py,x,y) : undefined;
     // 施設を持たない区画では壁マス自体を使う。
     const wall = built && !g.structs.length && z.nav[z.cellOf(x,y)] === WALLED;
+    if (plan?.cells?.has(z.cellOf(x,y))) return {x,y,plane:null};
     if (!wall && !barrier && !z.blocksShot(x,y)) continue;
     const ox = x - dx/steps, oy = y - dy/steps;
     if (barrier) return { x:ox, y:oy, plane:barrier.dir+Math.PI/2 };
     const hitX = z.blocksShot(x,oy), hitY = z.blocksShot(ox,y);
     const at: Contact = { x:ox, y:oy, plane:hitX === hitY ? null : hitX ? Math.PI/2 : 0 };
-    if (foe && built) at.station = stationAt(g,x,y);
+    if (foe && built) {
+      at.station = stationAt(g,x,y);
+      if (at.station && at.station === plan?.moving) continue;
+    }
     return at;
   }
   return;
+}
+
+// 前夜に灯へ届いた実際の矢だけを再現する。射手が動き出す位置や灯の中心で代用しない。
+// 移す予定の施設の足跡は今の位置から除く。建築を取り消せるよう、通行マスは書き換えない。
+export function shieldPoint(g: Game, arrow: ArrowFlight, ghost?: Post & { moving?: Structure; ok: boolean } | null): Position | undefined {
+  const {from,to} = arrow;
+  const wall = ghost?.ok ? ghost : undefined;
+  const plan: Proposal | undefined = wall && {wall, moving:wall.moving};
+  if (plan && wall && !BUILDS[wall.kind].walls && !WALK_THROUGH.has(BUILDS[wall.kind].model)) {
+    const cells = plan.cells = new Set<number>();
+    structureCells(wall.kind,wall.x,wall.y,wall.rot,k => cells.add(k));
+  }
+  return contact(g,'review',from.x,from.y,to.x-from.x,to.y-from.y,plan);
 }
 
 export const BANK_LIMIT = 2, BANK_TIME = 0.4;

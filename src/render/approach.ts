@@ -1,4 +1,4 @@
-import type { Incursion } from '../game/approach';
+import type { ArrowFlight, Incursion } from '../game/approach';
 import type { Camera } from './camera';
 import { SQ } from './voxel';
 import type { Scene } from './scene';
@@ -10,8 +10,9 @@ export function focusApproach(cam: Camera, q: Incursion, w: number, h: number, f
   const c = Math.cos(cam.angle), s = Math.sin(cam.angle);
   const top = Math.min(floor * 0.21, h * 0.12);
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  for (let i = q.path.length - 1; i >= 0; i--) {
-    const p = q.path[i], a = p.x*c - p.y*s, b = p.x*s + p.y*c;
+  const path = q.arrow ? [...q.path, q.arrow.to] : q.path;
+  for (let i = path.length - 1; i >= 0; i--) {
+    const p = path[i], a = p.x*c - p.y*s, b = p.x*s + p.y*c;
     const left = Math.min(a, x0), right = Math.max(a, x1), up = Math.min(b, y0), down = Math.max(b, y1);
     if ((right-left)*cam.zoom > w*0.59 || (down-up)*cam.zoom*SQ > (floor-top)*0.72) break;
     x0 = left; x1 = right; y0 = up; y1 = down;
@@ -52,9 +53,44 @@ const drop = [
 ];
 const tones: Record<string, Color> = { '#': under, '.': [255,249,203], '+': [166,59,37], '*': rust };
 
-export function drawApproach(ctx: Scene, cam: Camera, px: number, q: Incursion): void {
+const buckler = [
+  '      #      ', '   ###.###   ', '###...*...###', '#..*******..#',
+  '#.*+++.+++*.#', '#.*+++.+++*.#', '#.*+..#..+*.#', '#.*+++.+++*.#',
+  ' #.*++.++*.# ', ' #.*+++++*.# ', '  #.*+++*.#  ', '   #.***.#   ',
+  '    #.*.#    ', '     #.#     ', '      #      ',
+];
+const steel: Record<string,Color> = {'#':under,'.':[245,251,231],'*':[124,205,201],'+':[31,90,99]};
+type Point = { x:number; y:number };
+
+// 矢の筋だけは足取りと逆に、飛んだ区間を描く。前夜の着弾点より先を赤く塗らない。
+function drawFlight(ctx: Scene, cam: Camera, px: number, q: ArrowFlight, block?: Point): void {
+  const a = cam.toScreen(q.from.x,q.from.y), at = block ?? q.to, b = cam.toScreen(at.x,at.y);
+  const dx = b.x-a.x, dy = b.y-a.y, d = Math.max(1, Math.hypot(dx,dy)), u = dx/d, v = dy/d;
+  const put = (x:number,y:number,c:Color) => ctx.dot(Math.round(x/px)*px, Math.round(y/px)*px, px, c[0]/255, c[1]/255, c[2]/255, 1);
+  // 矢じりの向きはカメラを回しても照準と重なる。
+  const dash = (t:number, side:number, c:Color) => put(a.x+(u*t-v*side)*px, a.y+(v*t+u*side)*px,c);
+  const length = d/px-(block ? 9 : 0);
+  for (let i=9;i<=length;i+=7) {
+    for (let j=-1;j<=4;j++) for (let k=-1;k<=1;k++) dash(i+j,k,under);
+    for (let j=0;j<4;j++) dash(i+j,0,rust);
+    if ((i-9)%42 === 14 && i+6<length) {
+      for (const side of [-1,1]) {
+        for (let k=0;k<=3;k++) for (let j=-1;j<=1;j++) dash(i+4-k+j,side*k,under);
+        for (let k=0;k<=3;k++) dash(i+4-k,side*k,k===0 ? bone : rust);
+      }
+    }
+  }
+  if (!block) return;
+  for (let j=0;j<buckler.length;j++) for (let k=0;k<buckler[j].length;k++) {
+    const c = steel[buckler[j][k]];
+    if (c) put(b.x+(k-6)*px,b.y+(j-7)*px,c);
+  }
+}
+
+export function drawApproach(ctx: Scene, cam: Camera, px: number, q: Incursion, block?: Point): void {
   const v = q.path, end = v.length - 1;
   if (end < 0) return;
+  if (q.arrow) drawFlight(ctx,cam,px,q.arrow,block);
   // 点同士を線で結ばない。瞬間移動や地中の移動では、実際にいた両端だけが残る。
   for (let i = 0; i <= end; i++) {
     const here = v[i], p = cam.toScreen(here.x, here.y);

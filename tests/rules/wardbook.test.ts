@@ -2,9 +2,10 @@ import { expect, test } from 'vitest';
 import { arena, foe, run, wear } from '../helpers/game';
 import { FOES } from '../../src/game/foes';
 import { Game } from '../../src/game/game';
-import { addStruct } from '../../src/game/base';
+import { addStruct, paintStruct } from '../../src/game/base';
 import { circle, foeStrike, hitFoe, kill } from '../../src/game/combat';
 import { startHorde, updateHorde } from '../../src/game/hordes';
+import { shieldPoint } from '../../src/game/shot-path';
 import { station } from '../../src/game/kindling';
 import { canSave, loadGame, saveGame } from '../../src/game/save';
 
@@ -117,6 +118,48 @@ test('灯に通った矢の足取りは射手が押されても射った位置�
   const q = h.approaches.traces()[0];
   expect(q.path[q.path.length - 1]).toEqual({ x: release, y });
   expect(q.damage).toBe(37);
+  expect(q.arrow?.from).toEqual({x:release,y});
+  expect(q.arrow!.to.x - x).toBeGreaterThan(20);
+  expect(q.arrow!.to.x - x).toBeLessThanOrEqual(31);
+  expect(q.arrow!.to.y).toBeCloseTo(y);
+});
+
+test('前夜の矢は実際の着弾点まで。施設の移設予告では元の位置を除き、取り消せば元通り', () => {
+  const g = arena(), {x,y} = g.hero;
+  g.homeZone = g.zone;
+  const line = {from:{x:x+223,y:y-18}, to:{x:x+28,y:y-18}};
+  const shape = {kind:'gate' as const, x:x+101, y:y+20, rot:Math.PI/2, ok:true};
+  expect(shieldPoint(g,line,shape)?.x).toBeCloseTo(x+108.5,2);
+  expect(shieldPoint(g,line,{...shape,ok:false})).toBeUndefined();
+  expect(shieldPoint(g,line,{...shape,rot:0})).toBeUndefined();
+  expect(shieldPoint(g,line,{...shape,x:x+14})).toBeUndefined();
+  expect(shieldPoint(g,line,{...shape,kind:'spikes',y:y-18})).toBeUndefined();
+  expect(shieldPoint(g,line,{...shape,kind:'tower',y:y-18})).toBeDefined();
+  for (const kind of ['gate','tower'] as const) {
+    const moving = addStruct(g,kind,x+80,y-18,Math.PI/2,2);
+    const stamp = g.zone.navStamp, at = shieldPoint(g,line);
+    expect(at).toBeDefined();
+    expect(shieldPoint(g,line,{...shape,kind,moving,y:y+84})).toBeUndefined();
+    expect(shieldPoint(g,line)).toEqual(at); expect(g.zone.navStamp).toBe(stamp);
+    paintStruct(g,moving,false); g.structs.pop();
+  }
+});
+
+test('灯をかすめた一射はセーブ後も射手の座標と着弾点を残す', () => {
+  const g = new Game({ seed: 5 }); g.enter('home'); g.plan = plan; g.beginHorde();
+  const raid = g.horde!, {x,y} = raid;
+  raid.spawnT=60;
+  const f = foe(g,'archer',190,0,{still:true});
+  f.horde = true; f.dmgK = 1; f.x = x+140; f.y = y+18;
+  g.hero.y = y+135;
+  g.foeShot(f,Math.PI,340,22,'pierce','foearrow');
+  run(g,30);
+  g.endHorde(false);
+  const arrow = g.lastDefense!.traces![0].arrow!;
+  expect(arrow.from).toEqual({x:x+140,y:y+18});
+  expect(arrow.to.y).toBeCloseTo(y+18);
+  const re = loadGame(saveGame(g))!;
+  expect(re.lastDefense!.traces![0].arrow).toEqual(arrow);
 });
 
 test.each([['kite', 'scree'], ['bloated', 'spew']])('%s が放った後、灯に届く前に押されても、放った場所と高度で道が終わる', (kind, move) => {

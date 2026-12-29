@@ -1125,7 +1125,7 @@ export class Ui {
       };
       if (q && b.trail !== undefined) {
         const n = b.trail;
-        const end = !q.shot ? '初撃までの足取り' : q.kind === 'kite' ? '石を放った所' :
+        const end = q.arrow ? '赤線は矢　盾印で止まる' : !q.shot ? '初撃までの足取り' : q.kind === 'kite' ? '石を放った所' :
           q.kind === 'bloated' ? '胆汁を吐いた所' : '撃った所まで';
         tab.append(el('b', 'gold', `${time}　${n + 1}/${paths.length}　${FOES[q.kind].name}`),
           el('span', '', `${q.bout + 1}度目の寄せ　灯の被害 ${Math.max(1, Math.round(q.damage))}`),

@@ -360,6 +360,7 @@ export interface Shot {
   /** 大群の射手。着弾前に倒れても、矢は灯と施設に届く。 */
   raider?: Foe;
   approach?: import('./approach').Footfall[];
+  nock?: { x: number; y: number };
   /** 発射時に決まる挙動。破片は親の効果を継がない。 */
   banks?: number;
   split?: boolean;

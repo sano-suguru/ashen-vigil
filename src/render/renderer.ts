@@ -30,7 +30,7 @@ import type { ModelName } from '../art/models';
 import type { Sprite } from '../art/kinds';
 import { beginFrame, clearFigures } from '../art/figures';
 import { drawApproach } from './approach';
-import { bankPath, boltLane } from '../game/shot-path';
+import { bankPath, boltLane, shieldPoint } from '../game/shot-path';
 import { siegeLines, wetGround } from './siege';
 import { traces } from './traces';
 import { furrow, pitCel } from './earth-art';
@@ -323,7 +323,7 @@ export class Renderer {
         }
       }
     }
-    if (v.trace) drawApproach(ctx, cam, px, v.trace);
+    if (v.trace) drawApproach(ctx, cam, px, v.trace, v.trace.arrow && shieldPoint(g,v.trace.arrow,v.ghost));
     if (v.ghost?.ok) this.drawRebound(g, v.ghost, px, v.ghost.moving);
     else if (v.inspecting && v.inspecting.hp > 0) this.drawRebound(g, v.inspecting, px);
     pm('物と人物');
