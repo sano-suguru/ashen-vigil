@@ -2,7 +2,7 @@
 import type { Game } from '../game/game';
 import { GIANTS } from '../game/giants';
 import { localPart, fitted } from '../game/builds';
-import { nextRoads } from '../game/hordes';
+import { LAST_CALL, nextRoads } from '../game/hordes';
 import { HUNTS, type Hunt } from '../game/hunts';
 import { openHunts } from '../game/hunting';
 import { MAP_SIDE as N } from '../game/survey';
@@ -189,7 +189,9 @@ export class MapView {
     if (g.sighting && (big || this.known(g.sighting.x, g.sighting.y))) put(g.sighting.x, g.sighting.y, 'spoor', big);
     if (g.lost?.zone === z.id) put(g.lost.x, g.lost.y, 'lost', true);
     if (z.id === 'home') { const l = z.mark('lamp'); put(l.x, l.y, 'lamp', true); if (g.plan && g.plan.day - g.day <= 1) for (const r of !g.horde ? g.plan.roads : g.horde.lull > 0 ? nextRoads(g.horde) : g.horde.roads) { const e = z.mark(`road${r}`); put(e.x, e.y, 'horde', true); } }
-    for (const f of g.foes) { if (f.state === 'dead' || f.hidden) continue; if (f.horde || (f.state !== 'sleep' && Math.hypot(f.x - g.hero.x, f.y - g.hero.y) < 420)) put(f.x, f.y, f.rank === 3 ? 'boss' : GIANTS[f.kind] ? 'giant' : 'foe', f.rank === 3 || !!GIANTS[f.kind]); }
+    // 最後の波が来てなお長引いたら、地図の端にも残兵を示す。
+    const late = g.horde && !g.horde.lull && g.horde.last >= LAST_CALL;
+    for (const f of g.foes) { if (f.state === 'dead' || f.hidden) continue; if (f.horde || (f.state !== 'sleep' && Math.hypot(f.x - g.hero.x, f.y - g.hero.y) < 420)) put(f.x, f.y, f.rank === 3 ? 'boss' : GIANTS[f.kind] ? 'giant' : 'foe', f.rank === 3 || !!GIANTS[f.kind] || !!(late && f.horde)); }
     const heroX = (g.hero.x*k-x0)*s, heroY = (g.hero.y*k-y0)*s;
     for (const h of hunts) {
       const p = z.mark(h.at), dx=(p.x-g.hero.x)*k*s, dy=(p.y-g.hero.y)*k*s;

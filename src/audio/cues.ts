@@ -144,6 +144,7 @@ const CUES: Record<string, Cue | readonly Cue[]> = {
   gore: ['claw', 0.6, 0.08], bile: ['claw', 0.4, 0.1], bones: ['skeleton_rattle', 0.6, 0.1], summon: ['heave', 0.5, 0.1], rise: ['heave', 0.4, 0.12], dirt: ['heave', 0.25, 0.2], whip: ['swing', 0.6, 0.08], hurt: ['hurt', 0.8, 0.12], ward: ['block', 0.5, 0.1], wardup: ['bell_strike_dawn', 0.4], guard: ['block', 0.6, 0.06], clang: ['block', 0.5, 0.05],
   herodown: [['knight_down', 0.9], ['great_bell', 0.5]], revive: ['heave', 0.7], heal: ['heal', 0.6, 0.3], levelup: ['bell_dawn', 0.45], takeitem: ['pick_up', 0.7, 0.05], takemat: ['pick_up', 0.35, 0.05], takeflask: ['pick_up', 0.4], equip: ['pick_up', 0.6], chest: [['creak', 0.7], ['pick_up', 0.4]], deposit: ['collapse_wood', 0.3],
   potbreak: ['pot_break', 0.6, 0.05], cratebreak: ['crate_break', 0.6, 0.05], build: ['build', 0.7, 0.08], scrap: ['collapse_wood', 0.5], structfell: ['collapse_wood', 0.8, 0.1], ballista: ['bolt_release', 0.81, 0.11], greatarrow: ['bow', 0.8], doorbreak: ['wall_hit', 0.6, 0.08], lamphit: ['door_break', 0.6, 0.3], forge: [['hammer', 0.8], ['anvil', 0.5]], bind: ['wraith_shriek', 0.4], bury: ['great_bell', 0.35],
+  lastcall: [['bell_low', 0.62], ['bell_strike_dawn', 0.35]], lastfire: ['torch_swap', 0.47, 1.2],
   lull: ['bell_toll', 0.35], snuff: ['dodge', 0.5],
   pulse: ['ribbeat', 0.83, 0.3], creak: ['timber', 0.77, 0.29],
   unpin: ['unpin', 0.77],

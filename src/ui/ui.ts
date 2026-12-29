@@ -28,7 +28,7 @@ import { bind, commission, forge, forgeCost, orders, STALLS, unbind } from '../g
 import { BUILDS, BUILD_KINDS, MAX_BUILD_LEVEL, upgradeCost, SALVAGE, fitted, localPart } from '../game/builds';
 import { canSave } from '../game/save';
 import { afford, repairAll, repairCost, upgrade } from '../game/base';
-import { announced, comingCompany, hordeKind, nextRoads, roadsTo, pressed } from '../game/hordes';
+import { announced, comingCompany, flareCost, FLARE, LAST_CALL, SCATTERED, hordeKind, nextRoads, roadsTo, pressed } from '../game/hordes';
 import { buildingTip, postEffect, wardbook } from './wardbook';
 import { FIRE_MAX, armed, COST, station } from '../game/kindling';
 import { hourName, DAY_LEN, RECALL_TIME } from '../game/clock';
@@ -181,6 +181,7 @@ export class Ui {
   private poiseName = el('span');
   private poise = el('div', 'poise sub', this.poiseName, el('div', 'poise-track', this.poiseFill));
   private notch = el('i', 'lamp-notch');
+  private cost = el('div', 'burn-cost');
   private inward = document.createElement('canvas');
   private big = el('div', 'bossbar'); private bigName = el('div', 'nm'); private bigFill = el('div', 'fill hp'); private bigLate = el('div', 'fill late'); private bigLag = 1; private bigNote = el('div', 'sub');
   private toast = el('div', 'toasts'); private log = el('div', 'log'); private prompt = el('div', 'prompt'); private say = el('div', 'speech iron');
@@ -197,7 +198,7 @@ export class Ui {
     this.bars.append(this.blood.canvas, this.lamp.canvas, this.hpT, this.spT, skills, this.ailments.body, this.ailments.feet, this.lv, el('div', 'xpbar', this.xp));
     this.notch.style.left = `${LAMP_MARK * 100}%`;
     this.inward.width = this.inward.height = 15;
-    this.big.append(this.bigName, el('div', 'crest', el('div', 'bar', this.bigLate, this.bigFill, this.notch)), this.poise, this.bigNote, this.fire);
+    this.big.append(this.bigName, el('div', 'crest', el('div', 'bar', this.bigLate, this.bigFill, this.cost, this.notch)), this.poise, this.bigNote, this.fire);
     this.root.append(this.hurt, this.top, this.side, this.big, this.quarry.label, this.log, this.toast, this.title, this.hint, this.prompt, this.say, this.bars, this.build, this.veil);
   }
 
@@ -270,8 +271,9 @@ export class Ui {
     const b = g.boss, hd = g.horde;
     this.big.hidden = !b && !hd; const bk = hd ? hd.hp / hd.max : b ? b.hp / b.max : 1; this.bigLag = bk > this.bigLag ? bk : Math.max(bk, this.bigLag - real * 0.25); width(this.bigLate, this.bigLag);
     this.notch.hidden = !hd;
+    if (!hd) this.cost.hidden = true;
     const leaving = b && !hd && h.dead <= 0 ? returnIn(b) : 0;
-    cls(this.bigNote, 'retreat', !!leaving);
+    if (!hd) cls(this.bigNote, 'retreat', !!leaving);
     const balance = b && !hd && !leaving && h.dead <= 0 ? bossPoise(b) : null;
     this.poise.hidden = !balance;
     if (balance) {
@@ -287,11 +289,22 @@ export class Ui {
       cls(this.notch, 'lost', !earnsExtra(hd.hp, hd.max));
       width(this.bigFill, hd.hp / hd.max); cls(this.bigFill, 'lamp', true);
       width(this.coals, hd.fire / FIRE_MAX); cls(this.fire, 'dying', hd.fire < 10);
-      const left = hd.left.length + hd.coming + g.foes.reduce((n, f) => n + (f.horde && f.state !== 'dead' ? 1 : 0), 0)
-        + (hd.bout === hd.bouts.length - 1 && !hd.led ? 1 : 0);
+      const alive = g.foes.reduce((n, f) => n + (f.horde && f.state !== 'dead' ? 1 : 0), 0);
+      const left = hd.left.length + hd.coming + alive + (hd.bout === hd.bouts.length - 1 && !hd.led ? 1 : 0);
       const last = !left && hd.lull <= 0 && lastHazard(g);
+      const burning = hd.lull <= 0 && hd.last >= LAST_CALL && alive > SCATTERED;
+      cls(this.bigNote, 'retreat', burning);
+      this.cost.hidden = !burning;
+      if (burning) {
+        const fuel = Math.min(hd.hp / hd.max, flareCost(alive));
+        width(this.cost, fuel);
+        this.cost.style.left = `${((hd.hp / hd.max - fuel) * 100).toFixed(1)}%`;
+      }
+      const warning = burning ? (hd.last < FLARE
+        ? `あと${Math.ceil(FLARE - hd.last)}秒で灯を消費　${alive}体 → ${SCATTERED}体まで減らせ`
+        : `灯を削って焼いている　残り${alive}体`) : '';
       text(this.bigNote, hd.lull > 0 ? `次は${roadsTo(nextRoads(hd))}から　あと ${Math.ceil(hd.lull)} 秒${this.building ? '' : `　${keyName(k.build)} で備える`}`
-        : `${hd.bout + 1} / ${hd.bouts.length} の寄せ　／　${last || `残る死者 ${left}`}`);
+        : warning || `${hd.bout + 1} / ${hd.bouts.length} の寄せ　／　${last || `残る死者 ${left}`}`);
     } else if (b) {
       text(this.bigName, b.name ?? BOSSES[b.boss!]?.title ?? '');
       width(this.bigFill, b.hp / b.max); cls(this.bigFill, 'lamp', false);

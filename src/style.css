@@ -143,6 +143,7 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .crest { position: relative; padding: calc(var(--s) * 7px) calc(var(--s) * 22px); } .crest::before, .crest::after { content: ''; position: absolute; top: 0; width: calc(var(--s) * 26px); height: calc(var(--s) * 26px); background: var(--boss-l) 0 0 / 100% 100%; image-rendering: pixelated; } .crest::before { left: 0; } .crest::after { right: 0; background-image: var(--boss-r); }
 .bar { position: relative; height: calc(var(--s) * 12px); border-style: solid; border-width: calc(var(--s) * 3px); border-image: var(--frame-thin) 3 / calc(var(--s) * 3px) stretch; background: #140d0d; image-rendering: pixelated; }
 .fill.hp { background: linear-gradient(#e07058 0 17%, #b03a30 17% 50%, #8c2220 50% 84%, #561518 84%); } .fill.late { background: #d8b080; } .fill.lamp { background: linear-gradient(#ffe9a0 0 17%, #e0b050 17% 50%, #c08434 50% 84%, #6c4a20 84%); }
+.burn-cost { position: absolute; inset-block: 0; background: repeating-linear-gradient(-45deg, #86321c 0 calc(2 * var(--u)), #ffc887 calc(2 * var(--u)) calc(4 * var(--u))); }
 .lamp-notch { position: absolute; top: calc(var(--s) * -2px); bottom: calc(var(--s) * -2px); width: calc(var(--s) * 1px); background: #ffe7a2; box-shadow: 0 0 0 1px #432812; }
 .lamp-notch.lost { background: #9c7043; }
 .bossbar .sub { font: calc(var(--s) * 10px)/calc(var(--s) * 11px) 'K12x10', monospace; color: var(--text); } .bossbar .nm { margin-bottom: calc(var(--s) * -5px); font-size: var(--fs); }

@@ -301,6 +301,9 @@ export class Effects {
         break;
       }
       case 'phase': this.quake(0.8); break;
+      case 'lastfire':
+        this.puff(x, y, 28, 9, [243, 189, 100], { v: 47, up: 79, drag: 1.2, grav: 117, glow: 0.55, life: 0.78 });
+        break;
       case 'lamphit': this.puff(x, y, 14, 8, [255, 180, 90], { v: 80, up: 60, life: 0.5, glow: 1 }); break;
       case 'hordelost': this.quake(0.8); break;
       case 'bind': this.flash = 0; this.quake(0.6); break;

@@ -3,7 +3,7 @@ import { sight } from '../game/shot-path';
 import type { BuildKind } from '../game/types';
 import type { DefenseRecord } from '../game/hordes';
 import { earnsExtra } from '../game/rewards';
-import { hordeKind } from '../game/hordes';
+import { hordeKind, SCATTERED } from '../game/hordes';
 import { BUILDS, BUILD_KINDS } from '../game/builds';
 import { FOES } from '../game/foes';
 import { el, width } from './dom';
@@ -98,6 +98,7 @@ export function wardbook(body: HTMLElement, r: DefenseRecord): void {
       body.append(el('div', 'foe-loss', FOES[id].name, el('div', 'gash', bar), el('span', '', String(Math.round(d)))));
     }
   } else body.append(el('h3', '', '敵の攻撃で灯は傷つかなかった。'));
+  if (r.vigil) body.append(el('div', 'small down', `死者を焼くために灯を ${Math.ceil(r.vigil - 1e-8)} 消費。鐘の後、${SCATTERED}体まで減らせば灯は減らない。`));
   if (r.deaths) body.append(el('div', 'small down', `灯を使って復帰　${r.deaths}回　1回につき22％消費。`));
   const work = fieldwork(r);
   if (work.length) body.append(el('h3', '', '武器と備え'), ...work.map(s => el('div', 'small', s)));

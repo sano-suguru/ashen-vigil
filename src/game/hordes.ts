@@ -54,6 +54,8 @@ export interface DefenseRecord {
   player: Partial<Record<Hand, number>>;
   day: number; kind: string; won: boolean;
   hp: number; max: number; dry: number; deaths: number;
+  /** 灯を分けて残兵を焼いた分。敵の攻撃や復帰とは分けて記録する。 */
+  vigil?: number;
   damage: Record<string, number>;
   traces: Incursion[];
   fired: Partial<Record<BuildKind, number>>;
@@ -97,6 +99,8 @@ export interface Horde {
   led: boolean;
   /** 最後の波が出てからの秒。 */
   last: number;
+  bell?: boolean;
+  flareAt?: number;
   total: number;
 }
 export interface HordePlan { day: number; kind: string; roads: number[]; lead: string | null; big: boolean }
@@ -181,6 +185,36 @@ const BETWEEN: Record<string, number> = {
 const WAVES = 3, SHARES = [0.28, 0.34, 1];
 /** 静まる長さ。壊れた壁を直し、二つ三つ置き足して、灯の前へ戻れるだけ。 */
 export const LULL = 32;
+// 最後の数体を探して夜を終えられないことがある。少数なら灯が焼き払う。
+// 壁の外に群れを丸ごと残すと灯の方が先に消える。退けるほど次の一度の負担が減る。
+export const SCATTERED = 3, LAST_CALL = 75, FLARE = 100;
+const INTERVAL = 1.5;
+export const flareCost = (n: number): number => Math.min(0.12, Math.max(0, n - SCATTERED) * 0.0065);
+
+function burnRemnants(g: Game, h: Horde, alive: number) {
+  if (!alive || h.last < LAST_CALL) return;
+  if (!h.bell && alive > SCATTERED) {
+    h.bell = true;
+    g.note(`死者が多い。${SCATTERED}体まで減らせば、灯を削らずに焼き払える。`, 'warn');
+    g.fx({ k: 'lastcall', x: h.x, y: h.y });
+  }
+  if (h.last < FLARE) return;
+  if (h.last >= (h.flareAt ?? FLARE)) {
+    h.flareAt = h.last + INTERVAL;
+    const cost = Math.min(h.hp, flareCost(alive) * h.max);
+    if (cost > 0) {
+      h.hp -= cost;
+      h.record.vigil = (h.record.vigil ?? 0) + cost;
+      g.fx({ k: 'lastfire', x: h.x, y: h.y, n: cost });
+      if (h.hp <= 0) { g.endHorde(false); return; }
+    }
+  }
+  for (const f of g.foes) if (f.horde && f.state !== 'dead' && (f.burnT <= 0 || f.burn < f.max * 0.06)) {
+    f.burn = f.max * 0.06; f.burnKit = undefined;
+    f.burnT = Math.max(f.burnT, 0.5);
+  }
+}
+
 export function updateHorde(g: Game, dt: number): void {
   const h = g.horde;
   if (!h) return;
@@ -190,7 +224,7 @@ export function updateHorde(g: Game, dt: number): void {
     if ((h.lull -= dt) > 0) return;
     postsAtDusk(g, h.record);
     h.roads = nextRoads(h);
-    h.lull = 0; h.bout++; h.left = h.bouts[h.bout]; h.total = h.left.length; h.wave = 0; h.spawnT = 0.5; h.last = 0;
+    h.lull = 0; h.bout++; h.left = h.bouts[h.bout]; h.total = h.left.length; h.wave = 0; h.spawnT = 0.5; h.last = 0; h.bell = false; h.flareAt = undefined;
     g.fx({ k: 'hordestart', x: 0, y: 0, text: h.kind, n: h.bout + 1 });
   }
   if (h.fire < 1) h.record.dry += dt;
@@ -211,13 +245,10 @@ export function updateHorde(g: Game, dt: number): void {
     h.spawnT = BETWEEN[h.kind] ?? 13;
     g.fx({ k: 'wave', x: h.x, y: h.y, n: h.wave });
   } else if (h.left.length && alive + h.coming < 5) h.spawnT = Math.min(h.spawnT, 6);
-  // 最後の波から長く経つと、どこかに残った者も白む空に焼かれる（一体を探して夜を終えられない、を無くす）。
   if (h.wave >= WAVES || !h.left.length) {
     h.last += dt;
-    if (h.last > 100) for (const f of g.foes) if (f.horde && f.state !== 'dead' && (f.burnT <= 0 || f.burn <= f.max * 0.06)) {
-      f.burn = f.max * 0.06; f.burnKit = undefined;
-      f.burnT = Math.max(f.burnT, 0.5);
-    }
+    burnRemnants(g, h, alive);
+    if (!g.horde) return;
   }
   if (!h.left.length && !h.coming && !alive && !g.foes.some((f) => f.horde && f.state !== 'dead')) {
     // 射手を倒しても最後の矢には間に割って入れる。反射して味方の矢になれば待つ必要はない。

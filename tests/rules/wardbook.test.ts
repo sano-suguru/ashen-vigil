@@ -296,3 +296,90 @@ test('最後の矢は正面から盾で反射できる。反射した時点で�
   expect(g.shots[0]).toMatchObject({ team: 'hero', look: 'foearrow' });
   expect(g.shots[0].vx).toBeGreaterThan(0);
 });
+
+function remnants(n: number, last: number) {
+  const g = new Game({ seed: 42 });
+  g.enter('home');
+  g.plan = { ...plan };
+  g.beginHorde();
+  const q = g.horde!;
+  q.left = []; q.last = last; q.wave = 3; q.led = true;
+  g.foes = [];
+  for (let i = 0; i < n; i++) {
+    const f = foe(g, 'zombie', 175 + (i % 6) * 21, 10 + 22 * Math.floor(i / 6), { still: true });
+    f.horde = true;
+  }
+  g.takeFx();
+  return { g, q };
+}
+
+test('灯は最後の三体を焼き、取り残された一体を探させない。次の寄せは改めて鐘を待つ', () => {
+  const { g, q } = remnants(3, 99.99);
+  const outside = foe(g, 'zombie', -156, 21, { still: true });
+  run(g, 1);
+  expect(g.foes.filter(f => f.burnT > 0)).toHaveLength(3);
+  expect(outside.burnT).toBe(0);
+  expect(g.takeFx().some(f => f.k === 'lastcall')).toBe(false);
+  run(g, 1110);
+  expect(q.hp).toBe(q.max);
+  expect(q.record.vigil).toBeUndefined();
+  expect(q.lull).toBeGreaterThan(0);
+  q.lull = 0.01;
+  run(g, 1);
+  expect(q.bout).toBe(1);
+  expect(q.last).toBe(0);
+  expect(q.flareAt).toBeUndefined();
+});
+
+test('最後の波から75秒で一度知らせる。壁の外の大勢を一人も減らさず待てば灯が尽きる', () => {
+  const { g, q } = remnants(36, 74.99);
+  run(g, 1480);
+  expect(g.takeFx().filter(e => e.k === 'lastcall')).toHaveLength(1);
+  expect(q.hp).toBe(q.max);
+  expect(q.last).toBeLessThan(100);
+  expect(g.foes.some(f => f.burnT > 0)).toBe(false);
+  run(g, 24);
+  expect(g.takeFx().filter(e => e.k === 'lastfire')).toHaveLength(1);
+  expect(q.hp / q.max).toBeCloseTo(0.88);
+  expect(g.foes.filter(f => f.burnT > 0)).toHaveLength(36);
+  run(g, 800);
+  expect(g.horde).toBeNull();
+  expect(g.tally.hordes).toBe(0);
+  expect(g.lastDefense).toMatchObject({ won: false, hp: 0, damage: {}, deaths: 0 });
+  expect(g.lastDefense!.vigil).toBeCloseTo(q.max);
+  expect(loadGame(saveGame(g))!.lastDefense).toEqual(g.lastDefense);
+});
+
+test('残りが減ると支払う分も減り、三体にすれば以後の負担はない。空の守り火にも独立', () => {
+  const { g, q } = remnants(18, 99.99);
+  q.fire = 0;
+  run(g, 1);
+  const first = q.record.vigil!;
+  expect(first).toBeGreaterThan(0);
+  expect(q.fire).toBe(0);
+  g.foes.length = 7;
+  run(g, 96);
+  const second = q.record.vigil! - first;
+  expect(second).toBeGreaterThan(0);
+  expect(second).toBeLessThan(first / 2);
+  const spent = q.record.vigil;
+  g.foes.length = 3;
+  run(g, 200);
+  expect(q.record.vigil).toBe(spent);
+  expect(q.hp).toBeCloseTo(q.max - spent!);
+  expect(q.record.damage).toEqual({});
+});
+
+test('鐘が鳴ってから残兵を減らせば無傷で済む。持続中の強い炎を消さない', () => {
+  const { g, q } = remnants(10, 75);
+  run(g, 1);
+  expect(g.takeFx().find(e => e.k === 'lastcall')).toBeDefined();
+  g.foes.length = 3;
+  const first = g.foes[0];
+  first.burn = first.max * 0.15; first.burnT = 5;
+  q.last = 99.99;
+  run(g, 12);
+  expect(first.burn).toBeCloseTo(first.max * 0.15);
+  expect(q.hp).toBe(q.max);
+  expect(q.record.vigil).toBeUndefined();
+});
