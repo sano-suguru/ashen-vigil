@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { arena, learn, run, wear } from '../helpers/game';
+import { TALENT_LIST, LINES, TIER_NEED, canDrop, canTake, dependsOnPoint, missingPoints } from '../../src/game/talents';
 import { forecast } from '../../src/game/skill-forecast';
 import { trapPower } from '../../src/game/base';
 import { SKILL_IDS, SKILLS } from '../../src/game/skills';
@@ -52,4 +53,42 @@ test('掘り返しは骸の攻撃と体力を実際に1.3倍にする。守り�
     expect(after.hp).toBeCloseTo(before.hp*k);
     expect(after.post).toBe(before.post);
   }
+});
+
+test('どの列の振り分けでも、外せない時に示す能力は1点戻せる。振り直して行き止まりにならない', () => {
+  const reached = new Set<string>();
+  for (const { id } of LINES) {
+    const list = TALENT_LIST.filter(t => t.line === id);
+    const points: Record<string, number> = {};
+    const total = (tier: number) => list.reduce((n,t) => n + (t.tier < tier ? points[t.id] : 0), 0);
+    const valid = () => list.every(t => !points[t.id] || total(t.tier) >= TIER_NEED[t.tier]);
+    function walk(i: number) {
+      if (i < list.length) {
+        const t = list[i];
+        for (let n = 0; n <= t.max; n++) { points[t.id] = n; walk(i+1); }
+        return;
+      }
+      if (!valid()) return;
+      for (const t of list) {
+        const n = points[t.id], lack = Math.max(0, TIER_NEED[t.tier] - total(t.tier));
+        expect(missingPoints(points,t)).toBe(lack);
+        expect(canTake(points,t)).toBe(n < t.max && !lack);
+        if (!n) { expect(canDrop(points,t)).toBe(false); continue; }
+        if (n === t.max) reached.add(t.id);
+        points[t.id]--;
+        const returns = valid();
+        points[t.id]++;
+        expect(canDrop(points,t)).toBe(returns);
+        const first = dependsOnPoint(points,t);
+        if (returns) expect(first).toBeUndefined();
+        else {
+          expect(first?.tier).toBeGreaterThan(t.tier);
+          expect(first?.line).toBe(t.line);
+          expect(canDrop(points,first!)).toBe(true);
+        }
+      }
+    }
+    walk(0);
+  }
+  expect(reached.size).toBe(TALENT_LIST.length);
 });

@@ -55,12 +55,32 @@ export const TALENT_LIST: readonly Talent[] = LIST;
 /** その段を選ぶのに要る、同じ筋に振った数。 */
 export const TIER_NEED = [0, 2, 4, 6] as const;
 export function lineCount(have: Record<string, number>, line: string): number { let n = 0; for (const t of LIST) if (t.line === line) n += have[t.id] ?? 0; return n; }
-/** 選べるか。 */
-export function canTake(have: Record<string, number>, t: Talent): boolean { return (have[t.id] ?? 0) < t.max && lowerCount(have, t.line, t.tier) >= TIER_NEED[t.tier]; }
-function lowerCount(have: Record<string, number>, line: string, tier: number): number { let n = 0; for (const t of LIST) if (t.line === line && t.tier < tier) n += have[t.id] ?? 0; return n; }
-/** 外せるか（外した後も、残りの能力の段が保たれる時だけ）。 */
-export function canDrop(have: Record<string, number>, t: Talent): boolean {
-  if (!have[t.id]) return false;
+function lowerCount(have: Record<string, number>, line: string, tier: number): number {
+  let n = 0;
+  for (const t of LIST) if (t.line === line && t.tier < tier) n += have[t.id] ?? 0;
+  return n;
+}
+
+export function missingPoints(have: Record<string, number>, t: Talent): number {
+  return Math.max(0, TIER_NEED[t.tier] - lowerCount(have, t.line, t.tier));
+}
+
+export function canTake(have: Record<string, number>, t: Talent): boolean {
+  return (have[t.id] ?? 0) < t.max && !missingPoints(have, t);
+}
+
+/** 一点戻すと条件を満たさなくなる能力。複数なら、今すぐ外せる一番深い段を案内する。 */
+export function dependsOnPoint(have: Record<string, number>, t: Talent): Talent | undefined {
+  if (!have[t.id]) return;
   const next = { ...have, [t.id]: have[t.id] - 1 };
-  return LIST.every((q) => q.line !== t.line || !next[q.id] || lowerCount(next, q.line, q.tier) >= TIER_NEED[q.tier]);
+  let first: Talent | undefined;
+  for (const q of LIST) {
+    if (q.line !== t.line || !next[q.id] || !missingPoints(next, q)) continue;
+    if (!first || q.tier > first.tier) first = q;
+  }
+  return first;
+}
+
+export function canDrop(have: Record<string, number>, t: Talent): boolean {
+  return !!have[t.id] && !dependsOnPoint(have, t);
 }

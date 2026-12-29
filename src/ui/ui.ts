@@ -18,7 +18,7 @@ import { FOES } from '../game/foes';
 import { earnsExtra, giftsOf, LAMP_MARK, spoilsOfRaid, TROPHY } from '../game/rewards';
 import { affects } from '../game/accessories';
 import { knows, learnAt, setSkill, skillSlots } from '../game/learn';
-import { canDrop, canTake, LINES, TALENT_LIST, TIER_NEED, lineCount, type Talent } from '../game/talents';
+import { canDrop, canTake, dependsOnPoint, missingPoints, LINES, TALENT_LIST, TIER_NEED, lineCount, type Talent } from '../game/talents';
 import { buildIcon, talentIcon } from './marks';
 import { TAINTS } from '../game/taints';
 import { UNIQUES } from '../game/uniques';
@@ -30,7 +30,7 @@ import { announced, comingCompany, hordeKind, nextRoads, roadsTo, pressed } from
 import { postEffect, wardbook } from './wardbook';
 import { FIRE_MAX, armed, COST, station } from '../game/kindling';
 import { hourName, DAY_LEN, RECALL_TIME } from '../game/clock';
-import { HARDNESS, xpNeed } from '../game/scale';
+import { HARDNESS, LEVEL_CAP, xpNeed } from '../game/scale';
 import { forecast } from '../game/skill-forecast';
 import { payment, skillReady } from '../game/hero';
 import { defenseClock, goal } from '../game/goals';
@@ -83,6 +83,22 @@ function lastHazard(g: Game): string {
 }
 
 const PAGES: readonly [Page, string, Action | null][] = [['gear', '装備', 'bag'], ['skills', '技', 'skills'], ['talents', '能力', 'talents'], ['map', '地図', 'map'], ['notes', '手記', null]];
+
+/** 一点ずつ振れる能力は、一点分と既に積んだ分を同じ行で読めるようにする。 */
+function talentBonus(t: Talent, n: number): HTMLElement {
+  if (t.max === 1 || !t.stats?.length) return el('div', '', t.text);
+  const rows = el('div', 'talent-bonus small', el('span', '', 'この能力'), el('span', '', '1点分'), el('span', '', '合計'));
+  const add = (label: string, amount: number, suffix = '%') => {
+    rows.append(el('span', '', label), el('span', '', `+${amount}${suffix}`),
+      el('span', n ? 'gold' : '', n ? `+${n * amount}${suffix}` : '—'));
+  };
+  if (t.flags?.armorpct) add('防御力', t.flags.armorpct);
+  for (const [key,v] of t.stats) {
+    const label = key === 'hpPct' ? '最大体力' : key === 'resist' ? '火・聖・穢れ耐性' : affixName(key);
+    add(label, v, key === 'spirit' ? '' : '%');
+  }
+  return rows;
+}
 
 export class Ui {
   readonly root = el('div', 'ui');
@@ -708,7 +724,7 @@ export class Ui {
   private keyStats(g: Game): HTMLElement { const s = g.stats, row = (a: string, b: string): HTMLElement => el('div', 'st', el('span', '', a), el('b', '', b)); return el('div', 'tally', row('攻撃力', String(shownValue('wpn', s.wpn))), row('体力', String(Math.round(s.hp))), row('気力', String(Math.round(s.spirit))), row('防御', String(shownValue('armor', s.armor))), row('クリティカル', `${shownValue('crit', s.crit)}%`), row('薬', String(s.flask))); }
   private statBox(g: Game): HTMLElement {
     const s = g.stats, out = el('div', 'stats scroll');
-    for (const k of ['dmg', 'cut', 'pierce', 'blunt', 'fire', 'holy', 'taint', 'melee', 'shot', 'ally', 'critDmg', 'speed', 'area', 'dur', 'cdr', 'cost', 'spiritRegen', 'spiritHit', 'resist', 'move', 'leech', 'regen', 'thorns', 'heal', 'poiseDmg', 'taken'] as StatKey[]) if (Math.abs(s[k]) > 0.05) out.append(el('div', 'small', affixText(k, s[k])));
+    for (const k of ['dmg', 'cut', 'pierce', 'blunt', 'fire', 'holy', 'taint', 'melee', 'shot', 'sword', 'great', 'spear', 'mace', 'bow', 'rite', 'prayer', 'ally', 'far', 'burn', 'bleed', 'rot', 'critDmg', 'speed', 'area', 'dur', 'cdr', 'cost', 'spiritRegen', 'spiritHit', 'resist', 'move', 'leech', 'regen', 'thorns', 'heal', 'poise', 'poiseDmg', 'taken'] as StatKey[]) if (Math.abs(s[k]) > 0.05) out.append(el('div', 'small', affixText(k, s[k])));
     if (g.flag('v.stitch')) out.append(el('div','small gold','縫合　赤い縫い目がほどけるまで'),
       el('div','small','体力の玉に糸で囲んだ分を取り戻せる。一打で失った量の48%、上限は最大体力の15%。浅い傷では相手も時間も変わらない。'));
     if (hasDrain(g)) out.append(el('div', 'small gold', '体力吸収　赤い石一つで4%'),
@@ -765,29 +781,67 @@ export class Ui {
   }
   /** 能力：八つの筋を、上から順に深くなる石の窪みで一望する。詳しいことは右の札に出す。 */
   private talentPage(g: Game, box: HTMLElement): void {
-    const card = el('div', 'card'), show = (t: Talent): void => {
-      this.talentAt = t.id; const n = g.talents[t.id] ?? 0, need = TIER_NEED[t.tier], line = LINES.find((l) => l.id === t.line)!;
-      const how = canTake(g.talents, t) ? (g.points > 0 ? '選ぶと身に付く' : 'レベルが上がると選べる') : n >= t.max ? '身に付いている' : `「${line.name}」の浅い段から、合わせて ${need} つ選ぶと届く`;
-      card.replaceChildren(el('div', 'head', img(talentIcon(t.id), 'mark big'), el('div', '', el('div', n ? 'gold' : '', t.name), el('div', 'sub', `${line.name}${t.max > 1 ? `・${n}/${t.max}` : ''}`))), el('div', '', t.text), el('div', 'sub', how), el('div', 'lore', line.desc));
+    const card = el('div', 'card'), buttons = new Map<string, HTMLButtonElement>();
+    let focus: HTMLButtonElement | undefined, blocked: HTMLButtonElement | undefined;
+    const show = (t: Talent): void => {
+      if (focus && t.id === this.talentAt) return;
+      const n = g.talents[t.id] ?? 0, line = LINES.find(l => l.id === t.line)!;
+      const lack = missingPoints(g.talents, t), blocker = dependsOnPoint(g.talents, t);
+      focus?.classList.remove('sel');
+      blocked?.classList.remove('supports');
+      focus = buttons.get(t.id);
+      blocked = blocker && buttons.get(blocker.id);
+      focus?.classList.add('sel');
+      blocked?.classList.add('supports');
+      this.talentAt = t.id;
+      const how = lack ? `「${line.name}」の上${t.tier}段にあと${lack}点` :
+        n >= t.max ? '' : g.points > 0 ? '1点使って身に付ける' :
+        g.level >= LEVEL_CAP ? '他の能力から1点戻すと選べる' : '次のレベルで1点得られる';
+      const back = blocker ? `先に「${blocker.name}」を外す` : n > 0 ? '右クリックで1点戻す' : '';
+      card.replaceChildren(
+        el('div', 'head', img(talentIcon(t.id), 'mark big'), el('div', '',
+          el('div', n ? 'gold' : '', t.name), el('div', 'sub', `${line.name}${t.max > 1 ? `・${n}/${t.max}` : n ? '・取得済み' : ''}`))),
+        talentBonus(t, n));
+      if (how) card.append(el('div', 'sub', how));
+      if (back) card.append(el('div', blocker ? 'small prereq' : 'sub', back));
+      card.append(el('div', 'lore', line.desc));
     };
     const grid = el('div', 'lines');
     for (const l of LINES) {
-      const col = el('div', 'line', el('h3', '', l.name, lineCount(g.talents, l.id) ? el('b', '', `${lineCount(g.talents, l.id)}`) : null));
+      const points = lineCount(g.talents, l.id);
+      const col = el('div', 'line', el('h3', '', l.name, points ? el('b', '', String(points)) : null));
       for (let tier = 0; tier < TIER_NEED.length; tier++) {
-        const row = el('div', `tier${lineCount(g.talents, l.id) >= TIER_NEED[tier] ? '' : ' far'}`);
-        for (const t of TALENT_LIST.filter((q) => q.line === l.id && q.tier === tier)) {
+        const row = el('div', `tier${points >= TIER_NEED[tier] ? '' : ' far'}`);
+        for (const t of TALENT_LIST.filter(q => q.line === l.id && q.tier === tier)) {
           const n = g.talents[t.id] ?? 0, take = canTake(g.talents, t) && g.points > 0;
-          const b = btn([img(talentIcon(t.id), 'mark'), t.max > 1 ? el('span', 'pips', ...Array.from({ length: t.max }, (_, i) => el('i', i < n ? 'on' : ''))) : ''], () => { show(t); if (!canTake(g.talents, t) || g.points <= 0) return; g.talents[t.id] = n + 1; g.points--; g.refresh(); this.host.sound('select'); this.again(); }, `niche${n ? ' rank2' : ''}${take ? ' take' : ''}${!n && !take ? ' dim' : ''}`);
-          b.setAttribute('aria-label', `${t.name}${t.max > 1 ? `（${n}/${t.max}）` : ''}。${t.text}`); b.addEventListener('mouseenter', () => show(t)); b.addEventListener('focus', () => show(t));
-          b.addEventListener('contextmenu', (e) => { e.preventDefault(); if (canDrop(g.talents, t)) { g.talents[t.id]--; g.points++; g.refresh(); this.again(); } });
+          const pips = t.max > 1 || n ? el('span', 'pips', ...Array.from({ length: t.max }, (_, i) => el('i', i < n ? 'on' : ''))) : null;
+          const b = btn([img(talentIcon(t.id), 'mark'), pips], () => {
+            show(t);
+            if (!canTake(g.talents, t) || g.points <= 0) return;
+            g.talents[t.id] = n + 1; g.points--; g.refresh(); this.host.sound('select'); this.again();
+          }, `niche${n ? ' rank2' : ''}${take ? ' take' : ''}${!n && !take ? ' dim' : ''}`);
+          b.setAttribute('aria-label', `${t.name}${t.max > 1 ? `（${n}/${t.max}）` : n ? '（取得済み）' : ''}。${t.text}`);
+          b.addEventListener('mouseenter', () => show(t));
+          b.addEventListener('focus', () => show(t));
+          b.addEventListener('contextmenu', e => {
+            e.preventDefault();
+            show(t);
+            if (!canDrop(g.talents, t)) { if (n) this.host.sound('deny'); return; }
+            g.talents[t.id]--; g.points++; g.refresh(); this.host.sound('select'); this.again();
+          });
+          buttons.set(t.id, b);
           row.append(b);
         }
         col.append(row);
       }
       grid.append(col);
     }
-    show(TALENT_LIST.find((t) => t.id === this.talentAt) ?? TALENT_LIST[0]);
-    box.append(grid, el('div', 'side-col', el('div', 'pts', '選べる数', el('b', g.points ? 'gold' : '', `${g.points}`)), card, el('div', 'small', '左ボタンで選び、右ボタンで外す。選び直すのに代わりは要らない。'), el('div', 'acts', btn('すべて外す', () => { g.points += Object.values(g.talents).reduce((a, b) => a + b, 0); g.talents = {}; g.refresh(); this.again(); }))));
+    show(TALENT_LIST.find(t => t.id === this.talentAt) ?? TALENT_LIST[0]);
+    box.append(grid, el('div', 'side-col', el('div', 'pts', '残り', el('b', g.points ? 'gold' : '', `${g.points}点`)), card,
+      el('div', 'small', '左クリックで選び、右クリックで外す。何度でも振り直せる。'),
+      el('div', 'acts', btn('すべて外す', () => {
+        g.points += Object.values(g.talents).reduce((a, b) => a + b, 0); g.talents = {}; g.refresh(); this.again();
+      }))));
   }
   private mapPage(g: Game, box: HTMLElement): void {
     const { sheet, guide } = waymarks(g, this.map);
