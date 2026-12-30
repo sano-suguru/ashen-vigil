@@ -8,7 +8,8 @@ import { WORLD } from '../game/places';
 import { VIRTUES } from '../game/properties';
 import { spotShown, usablePortal } from '../game/spots';
 import type { Portal, Spot } from '../world/zone';
-import { el, onChoice } from './dom';
+import { fromStop } from './opponents';
+import { btn, el, onChoice } from './dom';
 
 const name = (s: Stop) => s.kind === 'hunt' ? HUNTS.find(v => v.id === s.key)!.name :
   s.kind === 'land' ? '地方の戦利品' : BOSSES[s.key]?.title ?? FOES[s.key].name;
@@ -76,7 +77,7 @@ export class Trail {
 
 const line = (path: string[]) => path.map(place).join(' → ');
 
-export function directions(g: Game, trail: Trail, pick: (s?: Stop) => void): HTMLElement | null {
+export function directions(g: Game, trail: Trail, pick: (s?: Stop) => void, compare: (id: string) => void): HTMLElement | null {
   if (!g.wish || g.horde) return null;
   const options = stopsFor(g, g.wish);
   if (!options.length) return null;
@@ -96,8 +97,10 @@ export function directions(g: Game, trail: Trail, pick: (s?: Stop) => void): HTM
   const s = current, { walk, via } = trail.route;
   const from = s.kind === 'hunt' ? '夜の頼まれ事' : s.kind === 'lord' ? '主の戦利品' :
     s.kind === 'land' ? '出やすい細工' : '以前の遭遇地';
-  box.append(el('div', 'gold', from + '　' + s.find.map(label).join('・') +
-    (s.local && s.find.length === 1 ? '　土地　' + label(s.local) : '')));
+  const foe = fromStop(g, s);
+  box.append(el('div', 'loot-links gold', from + '　' + s.find.map(label).join('・') +
+    (s.local && s.find.length === 1 ? '　土地　' + label(s.local) : ''),
+    foe ? btn('武器を比べる', () => compare(foe)) : null));
   if (walk.length > 1) box.append(el('div', '', '徒歩　' + line(walk.slice(1))));
   if (via.length) {
     const start = via[0];

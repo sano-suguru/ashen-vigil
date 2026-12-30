@@ -3,7 +3,7 @@ import { arena, foe, learn, run, wear } from '../helpers/game';
 import { Game } from '../../src/game/game';
 import type { Family, Intent } from '../../src/game/types';
 import { loadGame, saveGame } from '../../src/game/save';
-import { BASES, itemLore, itemName, gradeOf, makeItem } from '../../src/game/gear';
+import { BASES, basicType, itemLore, itemName, gradeOf, makeItem } from '../../src/game/gear';
 import { VIRTUES } from '../../src/game/properties';
 import { forge, orders, temper } from '../../src/game/craft';
 import { HANDS, handling, swingMarks } from '../../src/game/handling';
@@ -36,6 +36,7 @@ test('細工の一覧から33種すべてを注文でき、付く細工と武器
     for (const {gift,aims} of orders(base)) for (const a of aims) for (const form of forms) {
       const it = forge(g, base, a.id, form, gift.id)!;
       expect(it.virtues).toEqual([gift.id]);
+      if (BASES[base].fam) expect(basicType(it)).toBe(basicType({ base, virtues:[gift.id] }));
       expect(it.affixes.some(([k]) => a.keys.includes(k))).toBe(true);
       expect(it.make).toBe(form ?? 0);
       made.add(gift.id);

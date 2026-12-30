@@ -1,4 +1,5 @@
 // 書を開いている間、装備も技も同じ相手を基準にする。予告のない大群や次々回の増援は見せない。
+import type { Stop } from '../game/itinerary';
 import type { Game } from '../game/game';
 import { TROPHY } from '../game/rewards';
 import { WORLD } from '../game/places';
@@ -86,8 +87,15 @@ const seam: Record<string, string> = {
   shrinebearer: '香炉が戻る前に足元へ。腰に垂れる枷を狙う。',
 };
 
-export function chooseFoe(list: Choice[], id: string, pick: (id: string) => void): HTMLElement | null {
-  if (!list.length || list.length === 1 && !list[0].region) return null;
+// 印を付けたばかりの未遭遇の相手や、夜の依頼の個体に同じ種の足跡を当てはめない。
+export function fromStop(g: Game, stop?: Stop): string {
+  if (!stop || stop.kind === 'land' || stop.kind === 'hunt' || g.tracks[stop.key] !== stop.zone) return '';
+  if (faced(g)?.kind === stop.key) return 'lord';
+  return remembered(g, stop.key)?.id ?? '';
+}
+
+export function chooseFoe(list: Choice[], id: string, pick: (id: string) => void, order = false): HTMLElement | null {
+  if (!list.length || !order && list.length === 1 && !list[0].region) return null;
   const active = selected(list, id);
   const menu = document.createElement('select');
   menu.className = 'by-effect';
@@ -105,8 +113,8 @@ export function chooseFoe(list: Choice[], id: string, pick: (id: string) => void
     group.append(new Option(name + '　' + c.region, c.id, false, c === active));
   }
   onChoice(menu, () => pick(menu.value));
-  const row = el('label', 'sort versus small', '攻撃の相性', menu);
-  if (!active?.region) return row;
+  const row = el('label', 'sort versus small', order ? '通常攻撃の相性' : '攻撃の相性', menu);
+  if (order || !active?.region) return row;
   const note = weakness(active.foe) || '傷の種類による差なし';
   menu.title = active.from + '　' + active.region + '　' + note;
   const info = el('div', 'past-foe', row, el('div', 'small', note));

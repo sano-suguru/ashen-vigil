@@ -4,6 +4,10 @@ import { blockedStair, itinerary, stopsFor } from '../../src/game/itinerary';
 import { goal } from '../../src/game/goals';
 import { deepen, usablePortal } from '../../src/game/spots';
 import { loadGame, saveGame } from '../../src/game/save';
+import { against, fromStop, opponents } from '../../src/ui/opponents';
+import { affinity } from '../../src/game/matchup';
+import { basicType } from '../../src/game/gear';
+import { forge } from '../../src/game/craft';
 import { Trail } from '../../src/ui/trail';
 import { DUSK } from '../../src/game/clock';
 
@@ -30,6 +34,29 @@ test('選んだ細工の一方を残す主と他方の土地が重なる。記�
   delete g.flags['seen:towerdeep'];
   expect(stopsFor(g, w).map(s => s.key)).not.toContain('fallenstar');
   expect(itinerary(g, 'towerdeep').walk).toEqual([]);
+});
+
+test('地図の行き先から武器を比べられるのは相性を覚えた相手だけ。鍛冶で選んだ細工が通常攻撃に反映される', () => {
+  const g = night(), stops = stopsFor(g, g.wish!);
+  const lord = stops.find(s => s.key === 'fallenstar')!;
+  expect(fromStop(g, lord)).toBe('');
+  expect(fromStop(g, stops.find(s => s.kind === 'land'))).toBe('');
+  const mob = stops.find(s => s.key === 'archer')!;
+  expect(fromStop(g, mob)).toBe('track:archer');
+  expect(fromStop(g, { ...mob, kind:'hunt' })).toBe('');
+  g.tracks.archer = 'high';
+  expect(fromStop(g, mob)).toBe('');
+  g.flags['faced:fallenstar'] = 1;
+  const id = fromStop(g, lord);
+  expect(id).toBe('track:fallenstar');
+  const foe = against(opponents(g), id)!;
+  expect(foe.kind).toBe(lord.key);
+  g.store.iron = g.store.dust = 1000;
+  expect(affinity(foe, basicType({ base:'rite', virtues:[] }))).toBeCloseTo(-0.4);
+  const staff = forge(g, 'rite', 'taint', 3, 'blight')!;
+  expect(affinity(foe, basicType(staff))).toBeCloseTo(0.25);
+  delete g.flags['faced:fallenstar'];
+  expect(against(opponents(g), id)?.kind).not.toBe(lord.key);
 });
 
 test('夜明けに他所の前哨を失ったら近道を替え、階段に着く前にも覚えている相手だけを知らせる', () => {

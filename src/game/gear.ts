@@ -221,12 +221,12 @@ export function baseStats(it: Item): [StatKey, number][] {
   if (b.stat) for (const [k, v] of b.stat) out.push([k, v]);
   return out;
 }
-export const familyOf = (it: Item | undefined): Family => BASES[it?.base ?? 'sword'].fam ?? 'sword';
-export function imbuedType(it: Item | undefined): '' | 'fire' | 'holy' | 'taint' {
+export const familyOf = (it: Pick<Item, 'base'> | undefined): Family => BASES[it?.base ?? 'sword'].fam ?? 'sword';
+export function imbuedType(it: Pick<Item, 'virtues'> | undefined): '' | 'fire' | 'holy' | 'taint' {
   const v = it?.virtues;
   return v?.includes('flame') ? 'fire' : v?.includes('hallow') ? 'holy' : v?.includes('blight') ? 'taint' : '';
 }
-export const basicType = (it: Item | undefined): Wound => imbuedType(it) || WEAPONS[familyOf(it)].type;
+export const basicType = (it: Pick<Item, 'base' | 'virtues'> | undefined): Wound => imbuedType(it) || WEAPONS[familyOf(it)].type;
 /** 自動プレイの見立て。違う段階の戦利品も、今の自分と同格の敵で比べる。 */
 export function itemScore(it: Item, want: Partial<Record<StatKey, number>> = {},
   worn?: ReturnType<typeof overlaps>, skills?: readonly string[], level = it.level): number {

@@ -5,7 +5,7 @@ import { canShare } from '../game/warband';
 import { ORIGINS } from '../game/origins';
 import type { Ask, Game } from '../game/game';
 import type { BuildKind, Fx, Item, SlotName, StatKey, Structure } from '../game/types';
-import { FAMILY_NAMES, type Mat } from '../game/types';
+import { FAMILY_NAMES, WOUND_NAMES, type Mat } from '../game/types';
 import { AFFIXES, affixName, affixText, alternatives, BASES, basicType, familyOf, inspected, matchingGear, plain, selectable, shownValue, itemName, patternName, samePattern, suitable, slotFor, SLOTS } from '../game/gear';
 import { HANDS } from '../game/handling';
 import { quiver } from '../game/javelins';
@@ -61,7 +61,7 @@ import { drainLevel, hasDrain } from '../game/draining';
 import { Afflictions } from './afflictions';
 import { Vessel } from './vessel';
 import { affinity, faced } from '../game/matchup';
-import { against, chooseFoe, opponents, weakness } from './opponents';
+import { against, chooseFoe, fromStop, opponents, weakness } from './opponents';
 import { costRow, lockLabel, lastStandLine, itemCard, itemIcon, itemLabel, skillFacts, skillNote, skillText } from './describe';
 import { returnIn } from '../game/foe-ai';
 import { bearing, walkingArrow } from './north';
@@ -522,7 +522,10 @@ export class Ui {
       case 'rest': this.rest(); return;
       case 'travel': this.travel(a.data === 'coffin'); return;
       case 'remains': this.remains(a); return;
-      case 'smith': this.smith(); return;
+      case 'smith':
+        this.map.trail.update(g);
+        this.compareFoe = fromStop(g, this.map.trail.stop);
+        this.smith(); return;
       case 'herbs': this.herbs(+a.id); return;
       case 'build': repairAll(g); return;
       case 'ending': this.ending(); return;
@@ -1028,7 +1031,7 @@ export class Ui {
   }
   private mapPage(g: Game, box: HTMLElement): void {
     const { sheet, guide } = waymarks(g, this.map);
-    const road = directions(g, this.map.trail, stop => { this.map.trail.set(g, stop); this.again(); });
+    const road = directions(g, this.map.trail, stop => { this.map.trail.set(g, stop); this.again(); }, id => this.compareWeapons(id));
     const key = (id: string, t: string): HTMLElement => { const m = document.createElement('canvas'), k = mark(id); m.width = m.height = 11; m.getContext('2d')!.drawImage(k, Math.floor((11 - k.width) / 2), Math.floor((11 - k.height) / 2)); return el('span', 'key', m, t); };
     const seen = Object.keys(WORLD).filter((id) => g.flags[`seen:${id}`]);
     const open = openHunts(g);
@@ -1099,12 +1102,19 @@ export class Ui {
   private smith(picked = ''): void {
     this.show('smith', '鍛冶場', (body) => {
       const g = this.g!, tabs = [['make', '作る'], ['mend', '鍛え直す'], ['named', '名のある品'], ['bind', '穢れを宿す']] as const;
-      body.append(el('div', 'tabs', ...tabs.map(([id, n]) => btn(n, () => { this.forgeTab = id; this.again(); }, id === this.forgeTab ? 'sel' : ''))), el('div', 'have', costRow(g.store, g.store)));
+      body.append(el('div', 'tabs', ...tabs.map(([id, n]) => btn(n, () => {
+        if (this.forgeTab === id) return;
+        this.forgeTab = id;
+        // 鍛え直す一覧の深い位置を、注文画面の説明にそのまま引き継がない。
+        body.querySelectorAll('.scroll').forEach(s => { s.scrollTop = 0; });
+        this.again();
+        body.querySelector('.goods .sel, .order-bases .sel')?.scrollIntoView({ block: 'nearest' });
+      }, id === this.forgeTab ? 'sel' : ''))), el('div', 'have', costRow(g.store, g.store)));
       const box = el('div', 'page two'); body.append(box);
       if (this.forgeTab === 'make') {
         const cost = forgeCost(g), base = this.forgeBase, { name, names, fam } = BASES[base];
         box.classList.add('order');
-        const choices = el('div', 'order-detail', el('div', 'order-head', el('span','gold', `${name}　レベル ${g.level}　良品`), costRow(cost, g.store)));
+        const choices = el('div', 'order-detail scroll', el('div', 'order-head', el('span','gold', `${name}　レベル ${g.level}　良品`), costRow(cost, g.store)));
         if (fam) {
           choices.append(el('div', 'models', ...names.map((n, make) => btn([
             img(itemArtSmall({ base, level: g.level, make }), 'model'), n,
@@ -1113,21 +1123,32 @@ export class Ui {
         }
         const menu = orders(base).sort((a, b) => b.aims.length - a.aims.length);
         const {gift, aims} = menu.find(o => o.gift.id === this.forgeGift) ?? menu[0];
-        choices.append(el('h3', '', '細工を選ぶ'),
-          el('div', 'models gifts', ...menu.map(o => btn(o.gift.label, () => {
-            this.forgeGift = o.gift.id; this.again();
-          }, gift === o.gift ? 'sel' : ''))),
+        const foes = fam ? opponents(g) : [], foe = against(foes, this.compareFoe);
+        const target = chooseFoe(foes, this.compareFoe, id => { this.compareFoe = id; this.again(); }, true);
+        // まだ作らない。同じ品での通常攻撃だけを比べ、火の技や祈りまで変わると受け取らせない。
+        choices.append(el('div', 'order-match', el('h3', '', '細工を選ぶ'), target),
+          el('div', 'models gifts', ...menu.map(o => {
+            const type = basicType({ base, virtues: [o.gift.id] });
+            const k = foe ? affinity(foe, type) : 0;
+            const value = k ? (k > 0 ? '+' : '−') + Math.round(Math.abs(k) * 100) + '%' : '';
+            const mark = k ? el('span', k > 0 ? 'up small' : 'down small', value) : null;
+            const pick = btn([o.gift.label, mark], () => {
+              this.forgeGift = o.gift.id; this.again();
+            }, gift === o.gift ? 'sel' : '');
+            if (foe) pick.title = o.gift.label + '　通常攻撃　' + WOUND_NAMES[type] + ' ' + (value || '±0%');
+            return pick;
+          })),
           el('div', 'description', gift.text),
-          el('h3', '', '仕上げを選んで作る'),
-          el('div', 'small', '下にある効果から最大二つが付く。数値は打つまで分からない。'),
-          el('div', 'scroll patterns', ...aims.map(a => {
+          el('div', 'order-finish', el('h3', '', '仕上げを選んで作る'),
+            el('div', 'small', '候補から最大二つ。数値は打つまで分からない。')),
+          el('div', 'patterns', ...aims.map(a => {
             const stats = a.keys.filter(key => AFFIXES.some(d => d.key === key && suitable(d, base))).map(affixName);
             return btn(el('span', 'nm', el('span', 'gold', a.name), el('span', 'small bonus', stats.join('・'))), () => {
               const it = forge(g, base, a.id, fam ? this.forgeMake : undefined, gift.id);
               this.finish(it);
             }, '', !afford(g.store, cost));
-          })), el('div', 'small note', '鍛冶場で打てるのはここにある細工だけだ。珍しい品は野で探せ。'));
-        box.append(el('div', 'scroll list', ...Object.entries(BASES).map(([id, b]) => btn([
+          })));
+        const bases = el('div', 'scroll list', ...Object.entries(BASES).map(([id, b]) => btn([
           el('span', 'cell', img(baseIcon(id), 'art')), el('span', 'nm', b.name),
         ], () => {
           if (this.forgeBase !== id) {
@@ -1135,7 +1156,9 @@ export class Ui {
             choices.scrollTop = 0;
           }
           this.again();
-        }, id === base ? 'sel' : ''))), choices);
+        }, id === base ? 'sel' : '')));
+        box.append(el('div', 'order-bases', bases,
+          el('div', 'small note', 'ここで打てない細工は、野で探せ。')), choices);
       } else if (this.forgeTab === 'mend') {
         const { list, picked: it } = rack(g, this.rack, this.pickItem, item => {
           this.pickItem = item; this.again(); this.resetCard();
@@ -1144,7 +1167,7 @@ export class Ui {
         this.pickItem = it;
         box.append(list);
         if (it) {
-          const card = itemCard(it, replaced(g, it), g), side = el('div', 'scroll list cards', card);
+          const card = itemCard(it, replaced(g, it), g, { foe: against(opponents(g), this.compareFoe) }), side = el('div', 'scroll list cards', card);
           if (it.level < g.level) card.querySelector('.head')!.after(improvement(g, it, ok => this.pay(ok)));
           if (!it.unique) side.append(refit(g, it, ok => this.pay(ok)));
           box.append(side);
@@ -1165,7 +1188,7 @@ export class Ui {
           }));
       }
     });
-    this.panel?.querySelector('.goods .sel')?.scrollIntoView({ block: 'nearest' });
+    this.panel?.querySelector('.goods .sel, .order-bases .sel')?.scrollIntoView({ block: 'nearest' });
   }
   /** 仕上がりを見ている間に次の一つを打てないよう、鍛冶場とは別の画面にする。 */
   private finish(it: Item | null): void {
@@ -1186,7 +1209,7 @@ export class Ui {
       body.append(el('div', 'acts', btn(old ? '装備欄で比べる' : '装備欄で選ぶ', compare, 'main'),
         btn(lockLabel(g,it), lock, 'chip')));
       if (old) body.append(el('div', 'small', itemLabel(old), ' と比較'));
-      body.append(itemCard(it, old, g));
+      body.append(itemCard(it, old, g, { foe: against(opponents(g), this.compareFoe) }));
     }, { back: 'smith' });
     if (it.unique && this.panel) this.panel.dataset.shape = it.unique;
   }
