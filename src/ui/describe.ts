@@ -4,7 +4,7 @@ import type { Game } from '../game/game';
 import type { Item, Mat, Mats, StatKey, Wound } from '../game/types';
 import { FAMILY_NAMES, MAT_NAMES, WOUND_NAMES } from '../game/types';
 import { affixText, affixName, BASES, basicType, baseStats, compareItems, familyOf, overlaps, fmt, shownDelta, itemLore, itemOwner, patternName, RANK_NAMES, SLOTS, slotFor } from '../game/gear';
-import { openWork } from '../game/craft';
+import { openWork, tempered } from '../game/craft';
 import { affinity, type Opponent } from '../game/matchup';
 import { against, opponents } from './opponents';
 import { FOES } from '../game/foes';
@@ -44,14 +44,16 @@ export function itemLabel(it: Item): HTMLElement {
 }
 
 // 体力と鎧を交換する時の見当。敵の強さで変わるので、同レベルの直撃だけを基準にする。
-function protection(g: Game, it: Item, vs?: Item | null): HTMLElement | null {
+function protection(g: Game, it: Item, vs: Item | null | undefined, preview: boolean): HTMLElement | null {
   const slot = slotFor(g.gear, vs ?? it);
   if (g.gear[slot] === it || g.gear[slot] && g.gear[slot] !== vs) return null;
-  const { stats } = statsFor(g, { ...g.gear, [slot]: it });
-  const hp = Math.round(g.stats.hp), next = Math.round(stats.hp);
+  // 右の指輪を試す時に左を外さないよう、部位を決めてから見本に差し替える。
+  const base = preview && vs ? statsFor(g, { ...g.gear, [slot]: tempered(vs, g.level) }).stats : g.stats;
+  const { stats } = statsFor(g, { ...g.gear, [slot]: preview ? tempered(it, g.level) : it });
+  const hp = Math.round(base.hp), next = Math.round(stats.hp);
   const cut = (armor: number) => Math.round(1000 * armorCut(armor, g.level)) / 10;
-  const a = cut(g.stats.armor), b = cut(stats.armor);
-  const flasks = g.stats.flask, loss = overLimit(g, stats);
+  const a = cut(base.armor), b = cut(stats.armor);
+  const flasks = base.flask, loss = preview ? '' : overLimit(g, stats);
   if (hp === next && a === b && flasks === stats.flask) return null;
   const row = (name: string, a: number, b: number, unit = '') => el('div', '', name,
     el('span', '', `${a}${unit} → `, el('b', b > a ? 'up' : 'down', `${b}${unit}`)));
@@ -62,12 +64,16 @@ function protection(g: Game, it: Item, vs?: Item | null): HTMLElement | null {
     a !== b ? el('span', '', '同レベルの敵の直撃に対する軽減率') : null);
 }
 
-export function itemCard(it: Item, vs?: Item | null, g?: Game, { copies = false, keys, foe }: { copies?: boolean; keys?: string[]; foe?: Opponent } = {}): HTMLElement {
+interface CardOptions { copies?: boolean; keys?: string[]; foe?: Opponent; preview?: boolean }
+export function itemCard(it: Item, vs?: Item | null, g?: Game, { copies = false, keys, foe, preview = false }: CardOptions = {}): HTMLElement {
   const u = it.unique ? UNIQUES[it.unique] : null, b = BASES[it.base];
-  const out = el('div', `card rank${it.rank}`, el('div', 'head', el('span', `cell rank${it.rank}`, img(itemArt(it), 'art')), el('div', '', el('div', 'nm', itemLabel(it)), el('div', 'sub', `${RANK_NAMES[it.rank]}・${b.fam ? FAMILY_NAMES[b.fam] : SLOTS.find((s) => s.kind === it.kind)!.name}・レベル ${it.level}`))));
+  // 細工と穢れの重なりは現物で調べる。鍛冶場で見せるのと同じ見本を数値だけに使う。
+  const shown = preview && g ? tempered(it, g.level) : it;
+  const baseline = preview && vs && g ? tempered(vs, g.level) : vs;
+  const out = el('div', `card rank${it.rank}`, el('div', 'head', el('span', `cell rank${it.rank}`, img(itemArt(it), 'art')), el('div', '', el('div', 'nm', itemLabel(it)), el('div', 'sub', `${RANK_NAMES[it.rank]}・${b.fam ? FAMILY_NAMES[b.fam] : SLOTS.find((s) => s.kind === it.kind)!.name}・レベル ${shown.level}`))));
   // 同型の二品では、どちらも装備していない時に今着ている品が差を打ち消さないようにする。
   const other = overlaps(copies ? {} : g?.gear ?? {}, vs ?? it);
-  const { after, before, lost, shared, onlyBefore } = compareItems(it, vs, other);
+  const { after, before, lost, shared, onlyBefore } = compareItems(shown, baseline, other);
   const diff = (k: StatKey, v: number): Child => {
     if (!vs) return null;
     const d = shownDelta(k, v, before.get(k) ?? 0);
@@ -76,7 +82,7 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game, { copies = false,
   const base = new Set(baseStats(it).map(([k]) => k));
   for (const [k, v] of after) if (base.has(k)) out.append(el('div', 'base', affixText(k, v), diff(k, v)));
   if (g && !copies) {
-    const change = protection(g, it, vs);
+    const change = protection(g, it, vs, preview);
     if (change) out.append(change);
   }
   const changing = g && !copies && b.fam && b.fam !== g.family() ? skillsWith(g, b.fam) : null;
@@ -116,7 +122,7 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game, { copies = false,
     const v = VIRTUES[id];
     out.append(el('div', 'uniq virtue', el('b', '', v.label), '　', v.text));
   }
-  if (openWork(it)) out.append(el('div', 'small gold work-hint', '鍛冶場で空き枠に基本の細工を一つ足せる。'));
+  if (openWork(shown)) out.append(el('div', 'small gold work-hint', '鍛冶場で空き枠に基本の細工を一つ足せる。'));
   for (const [k, v] of after) if (!base.has(k)) out.append(el('div', 'aff', affixText(k, v), diff(k, v)));
   for (const [k] of onlyBefore) out.append(el('div', 'aff small', affixName(k), diff(k, 0)));
   if (!copies) out.append(el('div', 'lore', itemLore(it)));

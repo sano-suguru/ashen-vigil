@@ -432,6 +432,10 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .gift-names > span { max-width:100%; white-space:normal; }
 .detail p { margin:calc(var(--s) * 4px) 0 calc(var(--s) * 9px); }
 .cards .acts { flex-wrap:wrap; }
+.page.quote { grid-template-columns:repeat(2, minmax(0,1fr)); }
+.quote h3 { margin: 0 0 calc(4 * var(--u)); color:var(--text); }
+.cost-guide { color:var(--gold); margin-bottom:calc(3 * var(--u)); }
+.cost-guide .cost { vertical-align: middle; }
 .page.gear.paired { grid-template-columns: minmax(calc(var(--s)*222px), 0.94fr) minmax(0, 1fr) minmax(0, 1.08fr); }
 .paired .cards > .acts { min-height: calc(var(--s)*24px); align-items:center; }
 .compared { flex:1; align-self:center; color:#e5d6b8; }

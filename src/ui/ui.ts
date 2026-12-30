@@ -44,7 +44,7 @@ import { facedLords, fitsWish, huntClues, leadSlot } from '../game/leads';
 import { sought, study } from './search';
 import { refit, improvement } from './refit';
 import { market } from './market';
-import { familyMenu, bagPages, newFinds, type FindPosition, rack, details, replaced, checkScrap, compareCopies } from './inventory';
+import { familyMenu, bagPages, newFinds, type FindPosition, rack, details, replaced, checkScrap, compareCopies, estimate } from './inventory';
 import { ledger } from './orders';
 import { artButton, relicArts } from './relic-arts';
 import { inscription, journal } from './journal';
@@ -487,6 +487,13 @@ export class Ui {
       if (legend && top) legend.scrollTop = top;
     }
     else if (action === 'finds' && this.g) this.finds(this.g, this.reviewAt);
+    else if (action === 'estimate') {
+      const tops = this.panel?.dataset.savedScroll?.split(',').map(Number) ?? [];
+      this.book('gear');
+      // 見積もりを閉じた直後の決定キーで、その品を装備してしまわないようにする。
+      this.panel?.querySelector<HTMLButtonElement>('.current .estimate')?.focus({ preventScroll: true });
+      this.panel?.querySelectorAll('.scroll').forEach((e, i) => { e.scrollTop = tops[i] ?? 0; });
+    }
     else if (action === 'gear' || action === 'skills') this.book(action);
     else if (action === 'rest') this.rest();
     else if (action === 'menu') this.menu();
@@ -536,7 +543,7 @@ export class Ui {
     const body = el('div', 'body'), p = el('div', `panel iron ${kind}`, title && el('h2', '', title), body);
     if (o.back) p.dataset.back = o.back; if (o.stay) p.dataset.stay = '1';
     if (!o.stay) {
-      const back = o.back === 'rest' ? '灯の前に戻る' : o.back === 'gear' ? '袋に戻る' : o.back === 'finds' ? '拾い物に戻る' : o.back === 'skills' ? '技の欄に戻る' : o.back === 'map' ? '地図に戻る' : o.back === 'smith' ? '鍛冶場に戻る' : '閉じる';
+      const back = o.back === 'estimate' ? '現在の性能に戻す' : o.back === 'rest' ? '灯の前に戻る' : o.back === 'gear' ? '袋に戻る' : o.back === 'finds' ? '拾い物に戻る' : o.back === 'skills' ? '技の欄に戻る' : o.back === 'map' ? '地図に戻る' : o.back === 'smith' ? '鍛冶場に戻る' : '閉じる';
       p.append(btn(back + '（Esc）', () => this.back(), 'close'));
     }
     this.redraw = () => { const top = body.scrollTop, tops = [...body.querySelectorAll('.scroll')].map((q) => q.scrollTop); body.replaceChildren(); draw(body); body.scrollTop = top; body.querySelectorAll('.scroll').forEach((q, i) => { q.scrollTop = tops[i] ?? 0; }); };
@@ -641,6 +648,20 @@ export class Ui {
     }, 'chip gold');
     b.title = patternName(sample) + (count > patterns.length ? 'と同じ型や同じ細工の品を比較する' : 'の細工や性能を比較する');
     return b;
+  }
+  /** 見本と現物を取り違えないよう、ここでは着替え・分解・支払いの操作を出さない。 */
+  private estimatePair(g: Game, now: Item, pick: Item): void {
+    const tops = [...this.panel!.querySelectorAll('.scroll')].map(e => e.scrollTop);
+    const foe = against(opponents(g), this.compareFoe);
+    this.show('book', '鍛えた場合の見積もり', body => {
+      const column = (it: Item, vs: Item | null) => el('div', 'cards scroll',
+        el('h3', '', vs ? '袋の品' : 'いまの装備'), estimate(g, it),
+        itemCard(it, vs, g, { preview: true, keys: skillKeys(this.host.settings.keys), foe }));
+      body.append(el('div', 'page two quote', column(now, null), column(pick, now)),
+        el('div', 'small', `所持　鉄 ${g.store.iron}　残滓 ${g.store.dust}　　　費用は一品ごと。ここでは装備も材料も変わらない。`));
+    }, { back: 'estimate' });
+    this.panel!.dataset.savedScroll = tops.join(',');
+    this.panel!.querySelector<HTMLButtonElement>('.close')?.focus();
   }
   private gearPage(g: Game, box: HTMLElement): void {
     taught(g, 'gear');
@@ -757,8 +778,13 @@ export class Ui {
       cards.append(itemCard(pick, now ?? null, g, { keys: skillKeys(this.host.settings.keys), foe: lord }));
     }
     const other = now && (!pick || !samePattern(now, pick)) ? this.copies(g, now) : null;
+    const view = pair && (now.level < g.level || pick.level < g.level)
+      ? btn('鍛えた場合を比べる', () => this.estimatePair(g, now, pick), 'chip gold estimate')
+      : null;
+    if (view) view.title = '鍛冶場で今のレベルまで鍛えた時の性能と費用を比べる';
     const current = now ? el('div', pair ? 'cards scroll current' : 'now',
       pair ? el('div', 'acts', el('span', 'compared', 'いまの装備'), btn('全身に戻る', swap, 'gold')) : el('div', 'small', 'いまの装備'),
+      view && el('div', 'acts', view),
       now.virtues.length || other ? el('div', 'acts', now.virtues.length ? btn('相性と入手先', () => this.search(g, now), 'chip gold') : null, other) : pair ? el('div', 'acts small', now.unique ? '専用の能力' : '細工なし') : null,
       itemCard(now, null, g, { foe: lord })) : null;
     const weak = g.items.filter(it => plain(it) && it.level <= g.level);

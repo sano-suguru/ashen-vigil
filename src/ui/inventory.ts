@@ -4,7 +4,7 @@ import type { Game } from '../game/game';
 import { FAMILY_NAMES } from '../game/types';
 import { TAINTS } from '../game/taints';
 import { alternatives, familyOf, itemName, materialsOf, patternName, slotFor, SLOTS, workedPlain } from '../game/gear';
-import { temperCost, tempered } from '../game/craft';
+import { temperCost } from '../game/craft';
 import { WEAPONS } from '../game/weapons';
 import { VIRTUES } from '../game/properties';
 import { el, btn, onChoice } from './dom';
@@ -157,15 +157,11 @@ export function compareCopies(g: Game, box: HTMLElement, sample: Item, stock: It
     if (compareAtLevel) left.append(btn(preview ? '現在の性能に戻す' : `鍛えた場合を比べる　Lv.${g.level}`, () => {
       preview = !preview; shown = undefined; render();
     }, preview ? 'chip sel' : 'chip gold'));
-    const result = (it: Item) => preview ? tempered(it, g.level) : it;
-    const cost = (it: Item) => preview ? [el('div', 'small up',
-      it.level < g.level ? '鍛えた場合　' : '現在の性能',
-      it.level < g.level ? costRow(temperCost(g, it), g.store) : null)] : [];
-    const a = result(base), b = result(selected);
+    const cost = (it: Item) => preview ? [estimate(g, it)] : [];
     const position = (it: Item) => wearing(it) ? '装備中' : '袋の品';
     reference.replaceChildren(
       el('div', 'acts', el('span', 'compared', '基準　' + position(base))),
-      ...cost(base), itemCard(a, null, g, { copies: true }));
+      ...cost(base), itemCard(base, null, g, { copies: true, preview }));
     const actions = el('div', 'acts', btn('基準にする', flip));
     if (bag.has(selected)) {
       actions.append(btn('袋で選ぶ', () => choose(selected), 'main'),
@@ -174,7 +170,7 @@ export function compareCopies(g: Game, box: HTMLElement, sample: Item, stock: It
           locked(selected); render(true);
         }, 'chip'));
     } else actions.append(el('span', 'compared', position(selected)));
-    choice.replaceChildren(actions, ...cost(selected), itemCard(b, a, g, { copies: true }));
+    choice.replaceChildren(actions, ...cost(selected), itemCard(selected, base, g, { copies: true, preview }));
     list.scrollTop = top;
     list.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
     reference.scrollTop = shown === base ? refTop : 0;
@@ -182,6 +178,11 @@ export function compareCopies(g: Game, box: HTMLElement, sample: Item, stock: It
     choice.scrollTop = keep ? viewTop : 0;
   }
   render();
+}
+
+export function estimate(g: Game, it: Item): HTMLElement {
+  return el('div', 'small cost-guide', it.level < g.level ? 'Lv.' + it.level + ' から鍛える　' : '現在の性能',
+    it.level < g.level ? costRow(temperCost(g, it), g.store) : null);
 }
 
 export interface Rack { tab: string; page: number }
