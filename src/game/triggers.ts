@@ -2,6 +2,7 @@
 import { afflict } from './ailments';
 import { hastenSkills } from './skills';
 import { callForHelp } from './champions';
+import { lastStandReady } from './keepsakes';
 import { rekindle } from './kindling';
 import type { Game } from './game';
 import type { Foe, Hit, Wound } from './types';
@@ -86,7 +87,7 @@ export function onHeroHurt(g: Game, d: number, _type: Wound, o: { foe?: Foe | nu
     if (f.traits.includes('rotting')) afflict(h, 'rot', d * 0.12, 4);
   }
   if (g.flag('spite') && !o.dot) g.buff('spite', 3);
-  if (d >= h.hp + h.ward && g.flag('laststand') && g.flags.lastStandDay !== g.day) {
+  if (d >= h.hp + h.ward && g.flag('laststand') && lastStandReady(g)) {
     g.relics.keeps.freeze(g);
     return 0;
   }

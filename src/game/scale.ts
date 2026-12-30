@@ -1,4 +1,8 @@
 // 段階の強さの曲線。敵・武器・素材のすべてがここから決まる。
+// 装備の数値は保ち、身につけた合計にだけ上限を掛ける。袋で試す時も同じ境目を使う。
+export const LIMITS = { resist: 60, leech: 5, cost: 50, cdr: 50, move: 45, speed: 60, dodge: 3 } as const;
+export const LIMITED = Object.keys(LIMITS) as (keyof typeof LIMITS)[];
+
 /** 手に入る技・装備・能力が噛み合い始める段階 4〜12 で、敵も一段手強くする（0〜1）。始めの場所は易しいまま残す。 */
 const grown = (l: number): number => Math.min(1, Math.max(0, (l - 4) / 8));
 /** 武器の強さ。敵の体力との差は、能力・効果・技の組み合わせで埋める。終盤でも一撃が3桁に収まるよう、真っすぐにだけ伸ばす。 */

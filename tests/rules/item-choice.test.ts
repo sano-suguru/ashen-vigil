@@ -304,3 +304,21 @@ test('着替える前に見た体力と軽減率は、能力・穢れ・弔い�
   hurtHero(g, 70, 'blunt', f.x, f.y, { foe: f });
   expect(hp - h.hp).toBeCloseTo(70 * (1 - armorCut(stats.armor, g.level)));
 });
+
+test('合計の耐性と吸収が上限をまたぐ指輪。地金の値は残し、人物と同じ値で見積もる', () => {
+  const g = arena();
+  g.gear = {};
+  wear(g, 'gauntlets', 'hands', { affixes: [['resist', 53], ['leech', 4.6]] });
+  const old = wear(g, 'ring', 'ring1', { affixes: [] });
+  const ring = { ...old, id: 97, affixes: [['resist', 11], ['leech', 1.2]] as typeof old.affixes };
+  const next = statsFor(g, { ...g.gear, ring1: ring }).stats;
+  expect(g.stats).toMatchObject({ resist: 53, leech: 4.6 });
+  expect(next).toMatchObject({ resist: 60, leech: 5 });
+  expect(itemTotals(ring).get('resist')).toBe(11);
+  g.items.push(ring);
+  g.equip(ring, 'ring1');
+  expect(g.stats).toEqual(next);
+  const still = statsFor(g, { ...g.gear, ring2: { ...ring, id: 98 } }).stats;
+  expect(still.resist).toBe(next.resist);
+  expect(still.leech).toBe(next.leech);
+});

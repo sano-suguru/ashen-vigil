@@ -12,7 +12,7 @@ import { SKILLS, WAX_GAIN, WAX_TIME, actionRate, baseParams, hitOf, type Cast, t
 import { UNIQUES } from './uniques';
 import { TAINT_LIMIT, TAINTS } from './taints';
 import { TALENTS } from './talents';
-import { heroHp } from './scale';
+import { heroHp, LIMITED, LIMITS } from './scale';
 import { BASES, baseStats, familyOf } from './gear';
 import { circle, line, strike } from './combat';
 import { backToWall, canPawn, temperOf, virtueDodge, virtueParams, virtueSkill, virtueTick } from './virtues';
@@ -60,8 +60,8 @@ export function statsFor(g: Game, gear: Game['gear']) {
   // 薬草台：薬の数が一つ増え、鍛えるほど効きも伸びる。
   const bench = g.structs.find((b) => b.kind === 'herbs' && b.hp > 0);
   if (bench) { s.flask += bench.level >= 4 ? 2 : 1; s.heal += 10 * (bench.level - 1); }
-  s.crit += 5; s.flask += 3; s.dodge = Math.min(3, 1 + s.dodge);
-  s.cdr = Math.min(50, s.cdr); s.cost = Math.min(50, s.cost); s.move = Math.min(45, s.move); s.speed = Math.min(60, s.speed); s.leech = Math.min(5, s.leech);
+  s.crit += 5; s.flask += 3; s.dodge++;
+  for (const k of LIMITED) s[k] = Math.min(LIMITS[k], s[k]);
   return { stats: s, flags, unique };
 }
 

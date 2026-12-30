@@ -16,7 +16,7 @@ import { afflict, bleed, burn, rot } from './ailments';
 import type { Game } from './game';
 import type { Ally, Foe, Hit, Structure, Wound } from './types';
 import { FOES, woundHeight } from './foes';
-import { armorCut, foeHp, drainK, HARDNESS, DEPTH, depthFactor } from './scale';
+import { LIMITS, armorCut, foeHp, drainK, HARDNESS, DEPTH, depthFactor } from './scale';
 import { onHeroHit, onHeroKill, onHeroHurt } from './triggers';
 import { foeDied } from './death';
 import { drink, escort } from './champions';
@@ -364,10 +364,10 @@ export function hurtHero(g: Game, raw: number, type: Wound, fx: number, fy: numb
   const directed = !o.dot && (o.incoming !== undefined || fx !== h.x || fy !== h.y);
   if (directed && !g.parry && g.relics.retinue.shatter(g, incoming)) return true;
   const guard = directed && facesShield(g, Math.cos(incoming), Math.sin(incoming));
-  if (o.dot) d *= 1 - Math.min(0.6, st.resist / 100);
+  if (o.dot) d *= 1 - Math.min(LIMITS.resist, st.resist) / 100;
   else {
     d *= 1 - armorCut(st.armor, lvl);
-    if (type === 'fire' || type === 'holy' || type === 'taint') d *= 1 - Math.min(0.6, st.resist / 100);
+    if (type === 'fire' || type === 'holy' || type === 'taint') d *= 1 - Math.min(LIMITS.resist, st.resist) / 100;
     // 盾：前からの一打を軽くする。
     if (guard) {
       d *= 0.75;

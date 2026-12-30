@@ -33,7 +33,7 @@ import { announced, comingCompany, flareCost, flareStart, LAST_CALL, SCATTERED, 
 import { buildingTip, firstDefense, postEffect, wardbook } from './wardbook';
 import { FIRE_MAX, armed, COST, station } from '../game/kindling';
 import { hourName, DAY_LEN, RECALL_TIME } from '../game/clock';
-import { HARDNESS, LEVEL_CAP, xpNeed } from '../game/scale';
+import { HARDNESS, LEVEL_CAP, LIMITED, LIMITS, xpNeed } from '../game/scale';
 import { forecast } from '../game/skill-forecast';
 import { payment, skillReady } from '../game/hero';
 import { defenseClock, firstRoad, goal } from '../game/goals';
@@ -60,7 +60,7 @@ import { Afflictions } from './afflictions';
 import { Vessel } from './vessel';
 import { affinity, faced } from '../game/matchup';
 import { against, chooseFoe, opponents } from './opponents';
-import { costRow, itemCard, itemIcon, itemLabel, skillFacts, skillNote, skillText, weakness } from './describe';
+import { costRow, lastStandLine, itemCard, itemIcon, itemLabel, skillFacts, skillNote, skillText, weakness } from './describe';
 import { returnIn } from '../game/foe-ai';
 import { bearing, walkingArrow } from './north';
 import { CAM_BASE } from '../game/constants';
@@ -874,7 +874,12 @@ export class Ui {
   private keyStats(g: Game): HTMLElement { const s = g.stats, row = (a: string, b: string): HTMLElement => el('div', 'st', el('span', '', a), el('b', '', b)); return el('div', 'tally', row('攻撃力', String(shownValue('wpn', s.wpn))), row('体力', String(Math.round(s.hp))), row('気力', String(Math.round(s.spirit))), row('防御', String(shownValue('armor', s.armor))), row('クリティカル', `${shownValue('crit', s.crit)}%`), row('薬', String(s.flask))); }
   private statBox(g: Game): HTMLElement {
     const s = g.stats, out = el('div', 'stats scroll');
-    for (const k of ['dmg', 'cut', 'pierce', 'blunt', 'fire', 'holy', 'taint', 'melee', 'shot', 'sword', 'great', 'spear', 'mace', 'bow', 'rite', 'prayer', 'ally', 'far', 'burn', 'bleed', 'rot', 'critDmg', 'speed', 'area', 'dur', 'cdr', 'cost', 'spiritRegen', 'spiritHit', 'resist', 'move', 'leech', 'regen', 'thorns', 'heal', 'poise', 'poiseDmg', 'taken'] as StatKey[]) if (Math.abs(s[k]) > 0.05) out.append(el('div', 'small', affixText(k, s[k])));
+    if (g.flag('laststand')) out.append(lastStandLine(g));
+    if (s.dodge > 1) out.append(el('div', 'small', `連続回避 ${s.dodge}回${s.dodge >= LIMITS.dodge ? '（上限）' : ''}`));
+    for (const k of ['dmg', 'cut', 'pierce', 'blunt', 'fire', 'holy', 'taint', 'melee', 'shot', 'sword', 'great', 'spear', 'mace', 'bow', 'rite', 'prayer', 'ally', 'far', 'burn', 'bleed', 'rot', 'critDmg', 'speed', 'area', 'dur', 'cdr', 'cost', 'spiritRegen', 'spiritHit', 'resist', 'move', 'leech', 'regen', 'thorns', 'heal', 'poise', 'poiseDmg', 'taken', 'luck'] as StatKey[]) if (Math.abs(s[k]) > 0.05) {
+      const cap = LIMITED.find(x => x === k);
+      out.append(el('div', 'small', affixText(k, s[k]) + (cap && s[k] >= LIMITS[cap] ? '（上限）' : '')));
+    }
     if (g.flag('v.stitch')) out.append(el('div','small gold','縫合　赤い縫い目がほどけるまで'),
       el('div','small','体力の玉に糸で囲んだ分を取り戻せる。一打で失った量の48%、上限は最大体力の15%。浅い傷では相手も時間も変わらない。'));
     if (hasDrain(g)) out.append(el('div', 'small gold', '体力吸収　赤い石一つで4%'),

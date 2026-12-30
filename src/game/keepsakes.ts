@@ -11,6 +11,9 @@ interface Hook extends Point { kit: Game['kit']; t: number; damage: number; taut
 interface Hound extends Point { kit: Game['kit']; a: number; t: number; hit: number; seen: Set<number>; scent?: Foe; stop: boolean }
 interface Whirlpool extends Point { kit: Game['kit']; t: number; stage: number; damage: number }
 
+// 兜を替えても、同じ夜の二度目は救えない。
+export const lastStandReady = (g: Game) => g.flags.lastStandDay !== g.day;
+
 export class Keepsakes {
   still: (Point & { t: number }) | null = null;
   skep: (Point & { t: number; brood: number }) | null = null;

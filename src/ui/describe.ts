@@ -3,7 +3,7 @@ import { FERRY_WAIT } from '../game/javelins';
 import type { Game } from '../game/game';
 import type { Item, Mat, Mats, StatKey, Wound } from '../game/types';
 import { FAMILY_NAMES, MAT_NAMES, WOUND_NAMES } from '../game/types';
-import { affixText, affixName, BASES, basicType, baseStats, compareItems, familyOf, overlaps, fmt, shownDelta, itemLore, itemOwner, patternName, RANK_NAMES, SLOTS, slotFor } from '../game/gear';
+import { affixText, affixName, BASES, basicType, baseStats, compareItems, familyOf, overlaps, fmt, shownDelta, shownValue, itemLore, itemOwner, patternName, RANK_NAMES, SLOTS, slotFor } from '../game/gear';
 import { openWork, tempered } from '../game/craft';
 import { affinity, type Opponent } from '../game/matchup';
 import { against, opponents } from './opponents';
@@ -16,7 +16,8 @@ import { BREAK_TIME, SKILLS, WAX_GAIN, WAX_TIME } from '../game/skills';
 import { skillsWith } from '../game/learn';
 import { artStep } from '../game/relic-arts';
 import { statsFor } from '../game/hero';
-import { armorCut } from '../game/scale';
+import { armorCut, LIMITED, LIMITS } from '../game/scale';
+import { lastStandReady } from '../game/keepsakes';
 import { handling } from '../game/handling';
 import { WEAPONS } from '../game/weapons';
 import type { Forecast } from '../game/skill-forecast';
@@ -43,25 +44,56 @@ export function itemLabel(it: Item): HTMLElement {
   return el('span', 'item-name rank' + it.rank, owner ? el('span', 'owner', owner) : null, el('span', '', patternName(it)));
 }
 
+export function lastStandLine(g: Game): HTMLElement {
+  return lastStandReady(g)
+    ? el('div', 'small gold', '今日の守り　あと一度')
+    : el('div', 'small down', '今日の守りは使い切った。兜を替えても次の夜明けまで戻らない。');
+}
+
+const cappedLabel = {
+  resist: '火・聖・穢れ耐性', leech: '体力吸収', cdr: 'クールダウン短縮', cost: '消費気力軽減',
+  move: '移動速度', speed: '攻撃速度', dodge: '連続回避',
+};
+
 // 体力と鎧を交換する時の見当。敵の強さで変わるので、同レベルの直撃だけを基準にする。
-function protection(g: Game, it: Item, vs: Item | null | undefined, preview: boolean): HTMLElement | null {
+function protection(g: Game, it: Item, vs: Item | null | undefined, comparison: {
+  choice: ReturnType<typeof compareItems>; shown: Item; baseline?: Item | null;
+  preview: boolean; effective: Set<StatKey>;
+}): HTMLElement | null {
+  const { choice, shown, baseline, preview, effective } = comparison;
   const slot = slotFor(g.gear, vs ?? it);
   if (g.gear[slot] === it || g.gear[slot] && g.gear[slot] !== vs) return null;
   // 右の指輪を試す時に左を外さないよう、部位を決めてから見本に差し替える。
-  const base = preview && vs ? statsFor(g, { ...g.gear, [slot]: tempered(vs, g.level) }).stats : g.stats;
-  const { stats } = statsFor(g, { ...g.gear, [slot]: preview ? tempered(it, g.level) : it });
+  const base = preview && baseline ? statsFor(g, { ...g.gear, [slot]: baseline }).stats : g.stats;
+  const { stats } = statsFor(g, { ...g.gear, [slot]: shown });
   const hp = Math.round(base.hp), next = Math.round(stats.hp);
   const cut = (armor: number) => Math.round(1000 * armorCut(armor, g.level)) / 10;
   const a = cut(base.armor), b = cut(stats.armor);
   const flasks = base.flask, loss = preview ? '' : overLimit(g, stats);
-  if (hp === next && a === b && flasks === stats.flask) return null;
+
   const row = (name: string, a: number, b: number, unit = '') => el('div', '', name,
     el('span', '', `${a}${unit} → `, el('b', b > a ? 'up' : 'down', `${b}${unit}`)));
+  const capped: Child[] = [];
+  const { after: picked, before: prior } = choice;
+  for (const k of LIMITED) {
+    const unit = k === 'dodge' ? '回' : '%';
+    const from = shownValue(k, base[k]), to = shownValue(k, stats[k]);
+    const at = stats[k] >= LIMITS[k];
+    if (from === to && !(at && picked.get(k) !== prior.get(k))) continue;
+    if (!at && base[k] < LIMITS[k] && k !== 'resist' && k !== 'dodge') continue;
+    // 品そのものの付加値は残す。上限で消える差に緑の矢印を出さない。
+    effective.add(k);
+    capped.push(from === to
+      ? el('div', '', cappedLabel[k], el('span', '', `上限 ${to}${unit}のまま`))
+      : row(cappedLabel[k] + (at ? '（上限）' : ''), from, to, unit));
+  }
+  if (!capped.length && hp === next && a === b && flasks === stats.flask) return null;
   return el('div', 'small shelter', hp !== next ? row('最大体力', hp, next) : null,
     flasks !== stats.flask ? row('薬の上限', flasks, stats.flask, '本') : null,
     a !== b ? row('防御で軽減', a, b, '%') : null,
-    loss ? el('b', 'down', loss) : null,
-    a !== b ? el('span', '', '同レベルの敵の直撃に対する軽減率') : null);
+    ...capped,
+    a !== b ? el('span', '', '防御は同レベルの敵の直撃で計算') : null,
+    loss ? el('b', 'down', loss) : null);
 }
 
 interface CardOptions { copies?: boolean; keys?: string[]; foe?: Opponent; preview?: boolean }
@@ -73,18 +105,18 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game, { copies = false,
   const out = el('div', `card rank${it.rank}`, el('div', 'head', el('span', `cell rank${it.rank}`, img(itemArt(it), 'art')), el('div', '', el('div', 'nm', itemLabel(it)), el('div', 'sub', `${RANK_NAMES[it.rank]}・${b.fam ? FAMILY_NAMES[b.fam] : SLOTS.find((s) => s.kind === it.kind)!.name}・レベル ${shown.level}`))));
   // 同型の二品では、どちらも装備していない時に今着ている品が差を打ち消さないようにする。
   const other = overlaps(copies ? {} : g?.gear ?? {}, vs ?? it);
-  const { after, before, lost, shared, onlyBefore } = compareItems(shown, baseline, other);
+  const choice = compareItems(shown, baseline, other);
+  const { after, before, lost, shared, onlyBefore } = choice;
+  const effective = new Set<StatKey>();
+  const change = g && !copies ? protection(g, it, vs, { choice, shown, baseline, preview, effective }) : null;
   const diff = (k: StatKey, v: number): Child => {
-    if (!vs) return null;
+    if (!vs || effective.has(k)) return null;
     const d = shownDelta(k, v, before.get(k) ?? 0);
     return d === 0 ? null : el('span', (d > 0) !== (k === 'taken') ? 'up' : 'down', ` ${d > 0 ? '▲' : '▼'}${Math.abs(d)}`);
   };
   const base = new Set(baseStats(it).map(([k]) => k));
   for (const [k, v] of after) if (base.has(k)) out.append(el('div', 'base', affixText(k, v), diff(k, v)));
-  if (g && !copies) {
-    const change = protection(g, it, vs, preview);
-    if (change) out.append(change);
-  }
+  if (change) out.append(change);
   const changing = g && !copies && b.fam && b.fam !== g.family() ? skillsWith(g, b.fam) : null;
   if (b.fam && !copies) {
     const type = basicType(it), native = WEAPONS[b.fam].type;
@@ -106,6 +138,7 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game, { copies = false,
   }
   if (u && !copies) {
     out.append(el('div', 'uniq', u.text));
+    if (g && u.flags?.laststand) out.append(lastStandLine(g));
     if (g && u.skill) {
       const s = SKILLS[u.skill], hand = it.kind === 'weapon' ? familyOf(it) : g.family();
       const step = artStep(g, s.id, hand, changing ?? g.skillBar);
@@ -126,7 +159,7 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game, { copies = false,
   }
   if (openWork(shown)) out.append(el('div', 'small gold work-hint', '鍛冶場で空き枠に基本の細工を一つ足せる。'));
   for (const [k, v] of after) if (!base.has(k)) out.append(el('div', 'aff', affixText(k, v), diff(k, v)));
-  for (const [k] of onlyBefore) out.append(el('div', 'aff small', affixName(k), diff(k, 0)));
+  for (const [k] of onlyBefore) if (!effective.has(k)) out.append(el('div', 'aff small', affixName(k), diff(k, 0)));
   if (!copies) out.append(el('div', 'lore', itemLore(it)));
   if (it.taint) {
     const t = TAINTS[it.taint], note = g && !copies && taintNote(g, it, vs);

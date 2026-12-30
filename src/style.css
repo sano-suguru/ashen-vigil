@@ -387,7 +387,8 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .card .shelter { margin-block: calc(var(--s) * 4px); padding: calc(var(--s) * 3px) calc(var(--s) * 5px); background: #100d0a99; }
 .card .shelter > div { display: flex; justify-content: space-between; gap: calc(var(--s) * 5px); color: #d9c59b; }
 .card .shelter > div > span { white-space: nowrap; }
-.card .shelter > span { color: #b8a587; }
+.card .shelter > span { color: #b8a587; display: block; }
+.card .shelter > b { display: block; margin-top: calc(var(--s) * 3px); }
 .cards .acts .chip.gold { color:#e8bd79; }
 .focus-item { display:flex; gap:calc(var(--s) * 6px); align-items:center; }
 .pair-trail { margin: calc(var(--s) * 6px) 0; border-left: calc(var(--u) * 2) solid #987344; padding-left: calc(var(--s) * 7px); text-wrap: pretty; }
