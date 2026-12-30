@@ -5,6 +5,7 @@ import { MARSHSET } from '../../src/world/land/marshset';
 import { HIGHSET } from '../../src/world/land/highset';
 import { CITYSET } from '../../src/world/land/cityset';
 import { Game } from '../../src/game/game';
+import { LEVEL_CAP } from '../../src/game/scale';
 import { buy, purse, restockDay, STALLS, wares } from '../../src/game/craft';
 import { saveGame, loadGame } from '../../src/game/save';
 import { useSpot } from '../../src/game/spots';
@@ -24,6 +25,25 @@ function approach(g: Game, shop: string) {
 }
 
 for (const [shop, stall] of Object.entries(STALLS)) {
+  test(`${stall.name}。深い夜の初めに古い棚の品を買える。次の入荷から向こうの敵と同じ段階に上がる`, () => {
+    const g = new Game({ seed: 505 });
+    g.level = LEVEL_CAP - 1;
+    g.enter(stall.land); g.day = 10;
+    const first = approach(g, shop);
+    expect(first[0].item!.level).toBe(g.zone.cap);
+    g.depth = 1; g.enter('home'); g.enter(stall.land); g.day++;
+    expect(approach(g, shop)).toEqual(first);
+    g.day++;
+    const high = approach(g, shop);
+    expect(high.filter(w => w.item)).toHaveLength(5);
+    for (const w of high) if (w.item) expect(w.item.level).toBe(LEVEL_CAP - 1);
+    g.level = LEVEL_CAP;
+    const q = loadGame(saveGame(g))!;
+    expect(approach(q, shop)).toEqual(high);
+    q.day = restockDay(q);
+    for (const w of approach(q, shop)) if (w.item) expect(w.item.level).toBe(LEVEL_CAP);
+  });
+
   test(`${stall.name}。残滓を集める間にレベルが上がっても、入荷まで品も値段も保つ`, () => {
     const g = new Game({ seed: 42 });
     g.enter('home'); g.enter(stall.land);

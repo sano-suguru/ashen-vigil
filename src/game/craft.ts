@@ -175,14 +175,13 @@ export const STALLS: Record<string, { name: string; land: string; stock: readonl
 };
 const turn = (g: Game): number => Math.floor(g.day / 2);
 export const restockDay = (g: Game): number => (turn(g) + 1) * 2;
-const offerLevel = (g: Game) => Math.max(g.zone.level, Math.min(g.level, g.zone.cap || 99));
 
 /** 残滓を集めて戻った時に品が変わらないよう、最初に見た時の強さを控える。
  * レベルによって使う乱数の数まで変わる。開き直しただけでは更新しない。 */
 export function visitStall(g: Game, shop: string): void {
   if (g.flags['stock:' + shop] === turn(g) + 1) return;
   g.flags['stock:' + shop] = turn(g) + 1;
-  g.flags['price:' + shop] = offerLevel(g);
+  g.flags['price:' + shop] = g.zoneLevel();
 }
 
 /** 店先の一品と一緒に使える物があれば、時々その隣で扱う。
@@ -201,7 +200,7 @@ function companion(rng: Rng, first: Item) {
 
 export function wares(g: Game, shop: string): Ware[] {
   const half = turn(g), rng = new Rng((g.seed ^ (half * 7919) ^ (shop.charCodeAt(0) * 65537 + shop.charCodeAt(1) * 257)) >>> 0);
-  const stall = STALLS[shop], lv = g.flags['stock:' + shop] === half + 1 ? g.flags['price:' + shop] : offerLevel(g);
+  const stall = STALLS[shop], lv = g.flags['stock:' + shop] === half + 1 ? g.flags['price:' + shop] : g.zoneLevel();
   const out: Ware[] = [];
   function put(i: number, item: Item, cost: number): void {
     const id = `sold:${shop}:${half}:${i}`;

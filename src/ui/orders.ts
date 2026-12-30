@@ -3,7 +3,7 @@ import { canCommission, orderBook, uniqueCost } from '../game/craft';
 import type { Game } from '../game/game';
 import { BASES, pattern, SLOTS } from '../game/gear';
 import { traceOf } from '../game/heirlooms';
-import { WORLD } from '../game/places';
+import { levelFor, WORLD } from '../game/places';
 import { NOTES } from '../game/story';
 import { UNIQUES } from '../game/uniques';
 import { btn, el, img, onChoice } from './dom';
@@ -19,7 +19,7 @@ function workOrder(g: Game, id: string, page: HTMLElement) {
   page.append(el('div', 'parch', el('h3', '', '鍛冶屋の注文控え　' + BASES[u.base].name),
     el('p', '', t.order), el('div', 'small trace', '届け先　' + place)),
     el('h3', '', `「${NOTES[t.note].title}」を探す`),
-    el('div', '', `${place}　レベル ${where.level} ほど`),
+    el('div', '', `${place}　レベル ${levelFor(where, g.level, g.depth)} ほど`),
     el('p', 'small', g.flags[`seen:${t.place}`] ? '立ち寄った場所だ。まだ読んでいない書き置きがある。' : '農地と古戦場から向かえる。'),
     el('p', 'small', `書き置きで形が分かれば、レベル ${u.from} から作れる。`));
 }

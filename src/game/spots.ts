@@ -8,6 +8,7 @@ import type { Spot, Portal } from '../world/zone';
 import { earnsExtra, giftsOf, spoilsOfRaid } from './rewards';
 import { makeItem } from './gear';
 import { grantPoint } from './talents';
+import { LEVEL_CAP } from './scale';
 import { LANDS } from './places';
 import { TAINT_IDS } from './taints';
 import { PEOPLE, NOTES, KEEPS, type TalkLine } from './story';
@@ -208,7 +209,8 @@ export function settleNamed(g: Game, dropId: number, bury: boolean): void {
 
 /** 大群を退けた報い。 */
 export function rewardHorde(g: Game, h: Horde, plan: HordePlan): void {
-  const { x, y } = g.zone.mark('in'), lv = h.level + 1, keep = h.hp / h.max;
+  // 防衛だけで鍛冶でも探索でも届かない段階の装備を得ると、深い夜で拾う品が見劣りする。
+  const { x, y } = g.zone.mark('in'), lv = Math.min(LEVEL_CAP, h.level + 1), keep = h.hp / h.max;
   const talent = grantPoint(g);
   g.fx({ k: 'hordewon', x: h.x, y: h.y, text: hordeKind(h.kind).name, talent });
   const n = 2 + (earnsExtra(h.hp, h.max) ? 1 : 0) + (plan.big ? 1 : 0);

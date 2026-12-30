@@ -33,7 +33,7 @@ import { announced, comingCompany, flareCost, flareStart, LAST_CALL, SCATTERED, 
 import { buildingTip, firstDefense, postEffect, wardbook } from './wardbook';
 import { FIRE_MAX, armed, COST, station } from '../game/kindling';
 import { hourName, DAY_LEN, RECALL_TIME } from '../game/clock';
-import { HARDNESS, xpNeed } from '../game/scale';
+import { HARDNESS, LEVEL_CAP, xpNeed } from '../game/scale';
 import { forecast } from '../game/skill-forecast';
 import { payment, skillReady } from '../game/hero';
 import { defenseClock, firstRoad, goal } from '../game/goals';
@@ -271,8 +271,10 @@ export class Ui {
     this.blood.draw(real, hk, this.late, h.ward / st.hp, hk < 0.3 && h.dead <= 0,
       drainLevel(g), (h.drained?.tick ?? 0) > g.tick, g.buffed('stitch') ? g.works.clot/st.hp : 0);
     text(this.hpT, String(Math.max(0, Math.ceil(h.hp))));
-    const sk = h.spirit / st.spirit; this.lampLate = Math.max(sk, this.lampLate - real * 0.6); this.lamp.draw(real, sk, this.lampLate); text(this.spT, String(Math.floor(h.spirit))); width(this.xp, g.xp / xpNeed(g.level));
-    text(this.lv, String(g.level)); cls(this.lv, 'more', g.points > 0); this.lv.title = 'レベル'; this.sky.style.setProperty('--t', String(g.time / DAY_LEN));
+    const sk = h.spirit / st.spirit; this.lampLate = Math.max(sk, this.lampLate - real * 0.6); this.lamp.draw(real, sk, this.lampLate); text(this.spT, String(Math.floor(h.spirit)));
+    const capped = g.level >= LEVEL_CAP;
+    width(this.xp, capped ? 1 : g.xp / xpNeed(g.level));
+    text(this.lv, String(g.level)); cls(this.lv, 'more', g.points > 0); this.lv.title = capped ? 'レベル上限' : 'レベル'; this.sky.style.setProperty('--t', String(g.time / DAY_LEN));
     cls(this.hurt, 'on', hk < 0.3 && h.dead <= 0);
     const keys = skillKeys(k), open = skillSlots(g.level);
     this.slots.forEach((s, i) => {
@@ -392,7 +394,7 @@ export class Ui {
     }
     if (e.k === 'takeflask') this.pickups.notice(miscIcon('phial'), '薬を補った', 'small');
     if (e.talent === TALENT_CAP) this.pickups.notice(null, `能力は合計 ${TALENT_CAP}点まで　いつでも振り直せる`, 'gold');
-    if (e.k === 'levelup') this.bigTitle(`レベル ${e.n}`, this.learned(e.n!) || (e.talent ? '能力を一つ選べる' : '体力と気力が戻った'));
+    if (e.k === 'levelup') this.bigTitle(`レベル ${e.n}${e.n === LEVEL_CAP ? '（上限）' : ''}`, this.learned(e.n!) || (e.talent ? '能力を一つ選べる' : '体力と気力が戻った'));
     if (e.k === 'bossstart') this.title.replaceChildren(); // 戦場に現れる合図を隠さない。ひと言は名前の下へ
     if (e.k === 'hordestart') { this.building = null; this.bigTitle(hordeKind(e.text!).name, e.n ? 'また来る。灯を守れ' : '灯を守れ'); }
     if (e.k === 'hordewon') this.bigTitle('夜が明ける', e.talent ? '大群を退けた。能力を一つ多く選べる。' : '大群を退けた。門に戦利品が残っている。');
@@ -987,7 +989,9 @@ export class Ui {
     }
     show(TALENT_LIST.find(t => t.id === this.talentAt) ?? TALENT_LIST[0]);
     box.append(grid, el('div', 'side-col', el('div', 'pts', '残り', el('b', g.points ? 'gold' : '', `${g.points}点`),
-      el('span', 'small', `獲得 ${pointTotal(g)} / ${TALENT_CAP}点`)), card,
+      el('span', 'small', `獲得 ${pointTotal(g)} / ${TALENT_CAP}点`)),
+      el('div', 'small', g.level >= LEVEL_CAP ? `レベル ${g.level}（上限）`
+        : `レベル ${g.level}　次まで経験 ${Math.ceil(xpNeed(g.level) - g.xp)}`), card,
       el('div', 'small', pointTotal(g) >= TALENT_CAP
         ? '能力点は上限に達した。別の能力を試すには、振った点を戻す。'
         : `レベルが上がるか、大群を退けると1点。合わせて${TALENT_CAP}点まで。`),
@@ -1221,7 +1225,7 @@ export class Ui {
     if (!boss && !drop) return;
     this.show('small remains', '', (body) => {
       const t = boss ? TAINTS[BOSS_TAINT[a.id]] : null, r = boss ? nextRite(g, a.id) : null;
-      const gift = !r ? '経験と残滓を得て、薬が満ちる'
+      const gift = !r ? (g.level >= LEVEL_CAP ? '残滓を6つ得て、薬が満ちる' : '経験と残滓を得て、薬が満ちる')
         : r[1] ? `${affixText(r[0], r[1])}（消えない）` : '力はもう増えない。大群には戻らない';
       body.append(el('p', 'pre', boss ? REMAINS[a.id] ?? `${BOSSES[a.id].title}は、もう動かない。` : 'もう動かない。まだ、少し温い。'),
         btn(el('span', 'nm', '土に還す', el('span', 'small up', gift), el('span', 'small down', boss ? 'この者の力は使えない' : '穢れは得られない')), () => { this.closePanel(); if (boss) buryBoss(g, a.id); else settleNamed(g, drop!.id, true); }),

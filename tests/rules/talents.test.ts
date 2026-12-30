@@ -148,6 +148,7 @@ test('防衛とレベル上昇が重なっても上限を越えない。先の�
   expect(copy.takeFx().find(e=>e.k==='hordewon')?.talent).toBe(0);
   expect(pointTotal(copy)).toBe(TALENT_CAP);
   expect(copy.drops.filter(d=>d.item)).toHaveLength(4);
+  for (const d of copy.drops) if (d.item) expect(d.item.level).toBe(LEVEL_CAP);
 });
 
 test('最初から未使用のままレベル50に上げても、最後の能力点がいつ得られたか分かる', () => {
