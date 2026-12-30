@@ -8,7 +8,8 @@ import { passing, returned, type Sighting } from './roam';
 import { advanceWatch, sideLamps, lampAt, LAMP_RADIUS, moveWatch } from './rites';
 import { advanceBell, chimeHit, ringBell } from './chimes';
 import { Relics } from './relics';
-import { switchWeapon } from './learn';
+import { dropUnusedToggles, switchWeapon } from './learn';
+import { fitOutfit, type Outfit } from './outfits';
 import { canShare, shareDose } from './warband';
 import { fallen } from './accessories';
 // 遊びの状態のすべてと、一更新の順番。描画・UI・音は、ここを読むだけにする。
@@ -55,7 +56,7 @@ import { ORIGINS, type OriginId } from './origins';
 
 const hypot = hypot_;
 /** セーブの形が変わったら 1 上げる（開発中は、違う版のセーブを捨てる）。 */
-export const SAVE_VERSION = 213;
+export const SAVE_VERSION = 214;
 const BIN = 64, REACH_PAD = 36, BW = Math.ceil(WORLD_W / BIN), BH = Math.ceil(WORLD_H / BIN);
 // 同じ組を二度押さないため、右・左下・下・右下だけをこの順に見る。
 const NEXT_BIN = [1,BW-1,BW,BW+1];
@@ -107,6 +108,9 @@ export class Game {
   params: (Params | null)[] = [];
   gear: Partial<Record<SlotName, Item>> = {};
   items: Item[] = [];
+  outfits: (Outfit | null)[] = [];
+  /** 記録、削除と読み込みの際に、支度に使う個体番号から引き直す。 */
+  readonly reserved = new Set<number>();
   skillBar: (SkillSlot | null)[] = [null, null, null, null, null, null];
   /** 直近に持っていた時の武器の技。火・祈り・穢れは持ち替えをまたいで共通。 */
   weaponArts: Partial<Record<Family, Record<number, SkillSlot | null>>> = {};
@@ -1259,7 +1263,7 @@ export class Game {
   }
   salvage(it: Item): void {
     const i = this.items.indexOf(it);
-    if (i < 0 || it.lock) return;
+    if (i < 0 || it.lock || this.reserved.has(it.id)) return;
     this.items.splice(i, 1);
     if (it.taint) this.taints.push(it.taint);
     const { dust, iron } = materialsOf(it);
@@ -1271,8 +1275,27 @@ export class Game {
     this.items.splice(i, 1);
     const old = this.gear[to]; if (old) this.items.push(old);
     this.gear[to] = it; it.seen = true;
-    if (to==='body') { delete this.hero.buffs.anchored; delete this.hero.buffs.stitch; }
-    if (to === 'weapon') {
+    this.equipmentChanged(to==='body',to==='weapon' ? old : null);
+  }
+  changeOutfit(index: number, abilities = true): boolean {
+    const next = fitOutfit(this,index,abilities);
+    if (!next || next.wearing && next.trained) return false;
+    // 先に全ての品と振った点を確かめ、一回で着替える。指輪や能力を一つずつ外した
+    // 途中の体力上限で、まだ使える体力、薬や回避を切り捨てない。
+    const old = this.gear, wearing = new Set(Object.values(next.gear));
+    this.items = this.items.filter(it => !wearing.has(it));
+    for (const it of Object.values(old)) if (!wearing.has(it)) this.items.push(it);
+    for (const it of wearing) it.seen = true;
+    this.gear = next.gear;
+    this.points = next.points;
+    this.talents = next.talents;
+    if (this.hero.buffer?.kind === 'skill') this.hero.buffer = null;
+    this.equipmentChanged(old.body!==next.gear.body,old.weapon!==next.gear.weapon ? old.weapon : null,next.skills);
+    return true;
+  }
+  private equipmentChanged(body: boolean, old: Item | undefined | null, skills?: Game['skillBar']): void {
+    if (body) { delete this.hero.buffs.anchored; delete this.hero.buffs.stitch; }
+    if (old !== null) {
       // 袋を閉じる前に同じ一本へ戻すこともできる。手放した時点で構えと次の一手を解く。
       this.queue = this.queue.filter(q => !q.held);
       this.braced = undefined;
@@ -1282,7 +1305,10 @@ export class Game {
       delete this.hero.buffs.block;
       this.relics.keeps.hook = this.relics.keeps.skep = null;
       this.relics.iron.mill = null;
-      switchWeapon(this, old);
+      switchWeapon(this, old,skills);
+    } else if (skills) {
+      this.skillBar = skills;
+      dropUnusedToggles(this);
     }
     computeStats(this);
     this.fx({ k: 'equip', x: this.hero.x, y: this.hero.y });

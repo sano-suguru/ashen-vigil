@@ -82,7 +82,7 @@ export class Bot {
     }
     // 同じ計画のまま最後まで通す。実際に袋に集まった品から選び、下取りは着替えを済ませた後。
     if (g.items.length > 72) {
-      const spare = g.items.filter(untouched);
+      const spare = g.items.filter(i=>untouched(i,g.reserved));
       const ratings = new Map(spare.map(i => [i, itemScore(i, want, undefined, skills, g.level)]));
       spare.sort((a, b) => ratings.get(a)! - ratings.get(b)!);
       for (const it of spare.slice(0, Math.max(0, spare.length - 26))) g.salvage(it);

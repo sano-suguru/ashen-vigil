@@ -279,10 +279,10 @@ export const rareFind = (it: Item): boolean => workedPlain(it) || it.rank === 2 
 export const materialsOf = (it: Item) => ({ dust: [1, 3, 8, 24][it.rank], iron: it.rank });
 
 /** 鍛えた品と三つの細工を持つ品は必ず一つずつ選ぶ。固有品は分解の前に品名を確かめる。 */
-export const selectable = (it: Item): boolean => !it.lock && !it.taint && !it.unique;
-export const untouched = (it: Item): boolean => selectable(it) && !it.tempered && !it.forged && it.reworked === undefined && it.virtues.length < 3;
-export const plain = (it: Item): boolean => untouched(it) && it.rank === 0 && !it.virtues.length;
-export const inspected = (it: Item): boolean => untouched(it) && !!it.seen && it.rank === 1;
+export const selectable = (it: Item, reserved?: ReadonlySet<number>): boolean => !reserved?.has(it.id) && !it.lock && !it.taint && !it.unique;
+export const untouched = (it: Item, reserved?: ReadonlySet<number>): boolean => selectable(it, reserved) && !it.tempered && !it.forged && it.reworked === undefined && it.virtues.length < 3;
+export const plain = (it: Item, reserved?: ReadonlySet<number>): boolean => untouched(it, reserved) && it.rank === 0 && !it.virtues.length;
+export const inspected = (it: Item, reserved?: ReadonlySet<number>): boolean => untouched(it, reserved) && !!it.seen && it.rank === 1;
 
 /** 細工を重ねて選ぶ。最後の一本を装備して候補が消えたら、残りの条件は保つ。 */
 export function matchingGear(pool: readonly Item[], requested: readonly string[]) {

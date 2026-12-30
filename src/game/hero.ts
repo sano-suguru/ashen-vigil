@@ -35,7 +35,7 @@ export function newHero(x: number, y: number): Hero {
 }
 
 /** 装備・能力・弔いから能力を計算する。袋で見比べる間は体力、発動中の効果や技を変えない。 */
-export function statsFor(g: Game, gear: Game['gear']) {
+export function statsFor(g: Game, gear: Game['gear'], talents = g.talents) {
   const s = emptyStats(), flags: Record<string, number> = {};
   const add = (list: readonly (readonly [StatKey, number])[], n = 1): void => { for (const [k, v] of list) s[k] += v * n; };
   const flag = (o: Record<string, number> | undefined, n = 1): void => { if (o) for (const k in o) flags[k] = (flags[k] ?? 0) + o[k] * n; };
@@ -52,7 +52,7 @@ export function statsFor(g: Game, gear: Game['gear']) {
       add(TAINTS[id].stats); flag(TAINTS[id].flags);
     }
   }
-  for (const id in g.talents) { const t = TALENTS[id], n = g.talents[id]; if (!t || !n) continue; if (t.stats) add(t.stats, n); flag(t.flags, n); }
+  for (const id in talents) { const t = TALENTS[id], n = talents[id]; if (!t || !n) continue; if (t.stats) add(t.stats, n); flag(t.flags, n); }
   add(g.rites);
   if (!s.wpn) s.wpn = 5;
   s.hp = (heroHp(g.level) + s.hp) * (1 + s.hpPct / 100);

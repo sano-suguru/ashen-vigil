@@ -8,7 +8,7 @@ import { temperCost } from '../game/craft';
 import { WEAPONS } from '../game/weapons';
 import { VIRTUES } from '../game/properties';
 import { el, btn, onChoice } from './dom';
-import { costRow, itemIcon, itemCard, itemLabel } from './describe';
+import { costRow, lockLabel, itemIcon, itemCard, itemLabel } from './describe';
 
 // 三つの細工を持つ品も、袋の幅に合わせて名前の切れ目で折り返す。
 export function details(it: Item): string | HTMLElement {
@@ -145,7 +145,7 @@ export function compareCopies(g: Game, box: HTMLElement, sample: Item, stock: It
     const top = list.scrollTop, refTop = reference.scrollTop, viewTop = choice.scrollTop;
     list.replaceChildren(...all.slice(page * size, (page + 1) * size).map(q =>
       btn([itemIcon(q), el('span', 'nm', el('span', 'rank' + q.rank,
-        wearing(q) ? '装備中　' : q.lock ? '保護　' : '', 'Lv.' + q.level),
+        wearing(q) ? '装備中　' : g.reserved.has(q.id) ? '支度　' : q.lock ? '保護　' : '', 'Lv.' + q.level),
         same ? el('span', 'small', patternName(q)) : null,
         el('span', 'small engraved', details(q)),
         q.taint ? el('span', 'small taint', TAINTS[q.taint].name) : null)],
@@ -165,7 +165,7 @@ export function compareCopies(g: Game, box: HTMLElement, sample: Item, stock: It
     const actions = el('div', 'acts', btn('基準にする', flip));
     if (bag.has(selected)) {
       actions.append(btn('袋で選ぶ', () => choose(selected), 'main'),
-        btn(selected.lock ? '保護を外す' : '保護する', () => {
+        btn(lockLabel(g,selected), () => {
           selected.lock = !selected.lock; selected.seen = true;
           locked(selected); render(true);
         }, 'chip'));
@@ -192,7 +192,7 @@ export function rack(g: Game, state: Rack, current: Item | null, choose: (it: It
   const groups = new Map<string, [string, Item[]]>();
   const section = (key: string, name: string, items: Item[]) => { if (items.length) groups.set(key, [name, items]); };
   section('on', '装備中', worn);
-  section('safe', '保護した品', bag.filter(i => i.lock));
+  section('safe', '保護した品', bag.filter(i => i.lock || g.reserved.has(i.id)));
   section('bag', '袋の中・新着順', bag);
   section('bare', '細工のある並', [...worn, ...bag].filter(workedPlain));
   section('made', '鍛えた品', bag.filter(i => i.tempered || i.forged || i.reworked != null));
@@ -271,7 +271,7 @@ export function newFinds(g: Game, box: HTMLElement, compare: (it: Item, slot: Sl
     // 一覧で分解に印を付けても、読み終える前に品が動いたり、次の品に操作が移ったりしない。
     const toggle = (q: Item) => {
       const offset = card.scrollTop;
-      if (recycle.has(q.id)) recycle.delete(q.id); else if (quickScrap(q, g.wish)) recycle.add(q.id);
+      if (recycle.has(q.id)) recycle.delete(q.id); else if (quickScrap(q, g.wish, g.reserved)) recycle.add(q.id);
       draw();
       card.scrollTop = offset;
     };
@@ -281,7 +281,7 @@ export function newFinds(g: Game, box: HTMLElement, compare: (it: Item, slot: Sl
         el('span', q.virtues.length ? 'small engraved' : 'small', details(q))),
         el('span', 'small item-mark', link ? el('span', 'gold', '連携') : null,
           marked ? el('span', 'down', '分解') : 'Lv.' + q.level)], () => focus(page * size + i), it === q ? 'sel' : '');
-      if (marked || quickScrap(q, g.wish)) {
+      if (marked || quickScrap(q, g.wish, g.reserved)) {
         row.title = marked ? '右ボタンで分解から外す' : '右ボタンで分解に加える';
       }
       row.oncontextmenu = e => { e.preventDefault(); toggle(q); };
@@ -303,7 +303,7 @@ export function newFinds(g: Game, box: HTMLElement, compare: (it: Item, slot: Sl
       btn('保護して次へ', () => { protect(it); read(); }),
       btn('確認して次へ', read),
       recycle.has(it.id) ? btn('分解から外す', () => toggle(it), 'chip gold') :
-        quickScrap(it, g.wish) ? btn('分解に加える', () => toggle(it), 'chip') : null));
+        quickScrap(it, g.wish, g.reserved) ? btn('分解に加える', () => toggle(it), 'chip') : null));
     const ids = gifts.get(it);
     if (ids) card.append(el('div', 'small engraved', '未読の細工　' + ids.map(id => VIRTUES[id].label).join('・')));
     if (pair) {

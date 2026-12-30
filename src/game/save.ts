@@ -7,6 +7,7 @@ import { BASES } from './gear';
 import { VIRTUES } from './properties';
 import { UNIQUES } from './uniques';
 import { TAINTS } from './taints';
+import { restoreOutfits } from './outfits';
 import { emptyStats } from './hero';
 
 // 名称を配列の添字に置き換えると、品を一つ追加しただけで古い武具が別物になる。
@@ -67,7 +68,7 @@ function restore(rows: Row[]): Item[] | null {
   return items;
 }
 
-const KEEP = ['time', 'day', 'hard', 'depth', 'flags', 'cleared', 'named', 'level', 'xp', 'points', 'gear', 'wish', 'tracks', 'skillBar', 'weaponArts', 'talents', 'rites', 'taints', 'bag', 'store', 'lost', 'lastFall', 'plan', 'recentHordes', 'lastDefense', 'itemSeq', 'tally', 'tick'] as const;
+const KEEP = ['time', 'day', 'hard', 'depth', 'flags', 'cleared', 'named', 'level', 'xp', 'points', 'gear', 'wish', 'tracks', 'skillBar', 'weaponArts', 'outfits', 'talents', 'rites', 'taints', 'bag', 'store', 'lost', 'lastFall', 'plan', 'recentHordes', 'lastDefense', 'itemSeq', 'tally', 'tick'] as const;
 export interface SaveData { v: number; seed: number; origin: string; rng: number; zone: string; maps: Record<string, string>; found: string[]; structs: Pick<Structure, 'kind' | 'x' | 'y' | 'rot' | 'level' | 'hp' | 'max'>[]; items: Row[]; s: Record<string, unknown> }
 
 /** 大群と主の戦いの間は残さない（途中の状態は書けないので、直前の記録を保つ）。 */
@@ -94,6 +95,7 @@ export function loadGame(d: SaveData | null | undefined): Game | null {
   const state = JSON.parse(JSON.stringify(d.s));
   Object.assign(g, Object.fromEntries(KEEP.filter(k => Object.hasOwn(state, k)).map(k => [k, state[k]])));
   g.items = items;
+  if (!restoreOutfits(g)) return null;
   g.survey = new Survey(d.maps);
   g.found = new Set(d.found);
   // 本拠地を先に作り、置いた物を戻してから、いた区画へ入る。

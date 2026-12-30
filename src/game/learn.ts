@@ -16,14 +16,14 @@ export const knows = (g: Game, id: string): boolean => g.level >= AT[id] || !!g.
 /** 段階ごとの、技を入れられる欄の数。 */
 export const skillSlots = (level: number): number => (level >= 14 ? 6 : level >= 8 ? 5 : level >= 4 ? 4 : level >= 2 ? 3 : 2);
 /** 欄から外した切り替えの技は、そこで切れる（外したまま体力が減り続けるのを防ぐ）。 */
-function drop(g: Game): void { for (const id in g.toggles) if (!g.skillBar.some((s) => s?.id === id)) delete g.toggles[id]; }
+export function dropUnusedToggles(g: Game): void { for (const id in g.toggles) if (!g.skillBar.some((s) => s?.id === id)) delete g.toggles[id]; }
 export function setSkill(g: Game, slot: number, id: string | null): void {
   if (slot >= skillSlots(g.level)) return;
-  if (!id) { g.skillBar[slot] = null; drop(g); g.refresh(); return; }
+  if (!id) { g.skillBar[slot] = null; dropUnusedToggles(g); g.refresh(); return; }
   if (!SKILLS[id] || !knows(g, id)) return;
   const was = g.skillBar.findIndex((s) => s?.id === id);
   if (was >= 0) { const t = g.skillBar[slot]; g.skillBar[slot] = g.skillBar[was]; g.skillBar[was] = t; } else g.skillBar[slot] = { id };
-  drop(g);
+  dropUnusedToggles(g);
   g.refresh();
 }
 
@@ -53,7 +53,7 @@ function changedArts(g: Game, fam: Family): (SkillSlot | null)[] {
   return bar;
 }
 
-export function switchWeapon(g: Game, weapon: Item | undefined): void {
+export function switchWeapon(g: Game, weapon: Item | undefined, skills?: Game['skillBar']): void {
   const old = familyOf(weapon), fam = g.family(), h = g.hero;
   if (old !== fam) {
     // 空けていた欄と、まだ開いていなかった欄を区別する。後から開いた欄には新しい技を入れられる。
@@ -63,8 +63,10 @@ export function switchWeapon(g: Game, weapon: Item | undefined): void {
       if (!q || SKILLS[q.id].fam === old) layout[i] = q;
     }
     g.weaponArts[old] = layout;
-    g.skillBar = changedArts(g, fam);
-    drop(g);
+  }
+  if (skills || old !== fam) {
+    g.skillBar = skills ?? changedArts(g, fam);
+    dropUnusedToggles(g);
   }
   // 連撃は元の一本に限る。袋で持ち替えて元へ戻しても、初撃だけを連発できない。
   const a = h.act;

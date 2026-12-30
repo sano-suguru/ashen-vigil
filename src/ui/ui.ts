@@ -1,4 +1,5 @@
 // 画面の上の情報と、開いて使う画面。Game の値を読み、変える時は規則の関数（craft・base・learn など）だけを呼ぶ。
+import { outfitBook } from './outfits';
 import { bossPoise } from '../game/matchup';
 import { canShare } from '../game/warband';
 import { ORIGINS } from '../game/origins';
@@ -60,7 +61,7 @@ import { Afflictions } from './afflictions';
 import { Vessel } from './vessel';
 import { affinity, faced } from '../game/matchup';
 import { against, chooseFoe, opponents } from './opponents';
-import { costRow, lastStandLine, itemCard, itemIcon, itemLabel, skillFacts, skillNote, skillText, weakness } from './describe';
+import { costRow, lockLabel, lastStandLine, itemCard, itemIcon, itemLabel, skillFacts, skillNote, skillText, weakness } from './describe';
 import { returnIn } from '../game/foe-ai';
 import { bearing, walkingArrow } from './north';
 import { CAM_BASE } from '../game/constants';
@@ -81,7 +82,7 @@ export interface UiHost {
   sound(name: 'open' | 'close' | 'select' | 'deny'): void;
   ending(choice: 'sleep' | 'keep'): void;
 }
-type Page = 'gear' | 'skills' | 'talents' | 'map' | 'notes';
+type Page = 'gear' | 'skills' | 'talents' | 'outfits' | 'map' | 'notes';
 
 // 射手や鳥を倒してから、灯に届く前の一瞬。もう何も飛んでいない時に空を警戒させない。
 function lastHazard(g: Game): string {
@@ -93,7 +94,7 @@ function lastHazard(g: Game): string {
   return s.look === 'foearrow' ? 'まだ矢が飛んでいる' : '敵の弾が残っている';
 }
 
-const PAGES: readonly [Page, string, Action | null][] = [['gear', '装備', 'bag'], ['skills', '技', 'skills'], ['talents', '能力', 'talents'], ['map', '地図', 'map'], ['notes', '手記', null]];
+const PAGES: readonly [Page, string, Action | null][] = [['gear', '装備', 'bag'], ['skills', '技', 'skills'], ['talents', '能力', 'talents'], ['outfits', '支度', null], ['map', '地図', 'map'], ['notes', '手記', null]];
 
 /** 一点ずつ振れる能力は、一点分と既に積んだ分を同じ行で読めるようにする。 */
 function talentBonus(t: Talent, n: number): HTMLElement {
@@ -144,6 +145,7 @@ export class Ui {
   private redraw: (() => void) | null = null;
   private page: Page = 'gear';
   private talentAt = '';
+  private outfitIndex = 0;
   private compareFoe = '';
   private pickSlot: SlotName = 'weapon';
   private pickItem: Item | null = null;
@@ -215,7 +217,7 @@ export class Ui {
   }
 
   setGame(g: Game | null): void {
-    this.quarry.hide(); this.previous = {};
+    this.quarry.hide(); this.previous = {}; this.outfitIndex = 0;
     this.pickSlot = 'weapon'; this.pickSkill = this.bagPage = 0; this.order = 'new'; this.filters = []; this.weaponKind = '';
     this.walking = undefined; this.departure.remove();
     this.pickItem = null; this.rack = { tab: 'on', page: 0 }; this.recycle.clear();
@@ -583,7 +585,17 @@ export class Ui {
       }
       body.append(tabs);
       const box = el('div', `page ${this.page}`); body.append(box);
-      if (this.page === 'gear') this.gearPage(g, box); else if (this.page === 'skills') this.skillPage(g, box); else if (this.page === 'talents') this.talentPage(g, box); else if (this.page === 'map') this.mapPage(g, box); else journal(g, box);
+      if (this.page === 'outfits') {
+        outfitBook(g,box,this.outfitIndex,skillKeys(k),(index,action) => {
+          this.outfitIndex = index;
+          if (action === 'wear') {
+            this.pickItem = null; this.previous = {}; this.sideBySide = false;
+            this.filters = []; this.bagPage = 0; this.weaponKind = '';
+          }
+          if (action === 'wear' || action === 'record') for (const id of g.reserved) this.recycle.delete(id);
+          this.host.sound(action==='fail' ? 'deny' : 'select');
+        });
+      } else if (this.page === 'gear') this.gearPage(g, box); else if (this.page === 'skills') this.skillPage(g, box); else if (this.page === 'talents') this.talentPage(g, box); else if (this.page === 'map') this.mapPage(g, box); else journal(g, box);
     });
   }
   private linkedArts(g: Game): void {
@@ -698,7 +710,7 @@ export class Ui {
         if (sought) return sought;
       }
       if (this.order === 'rank') return b.rank - a.rank || b.virtues.length - a.virtues.length || b.level - a.level || b.id - a.id;
-      if (this.order === 'lock') return Number(!!b.lock) - Number(!!a.lock) || b.id - a.id;
+      if (this.order === 'lock') return Number(!!b.lock || g.reserved.has(b.id)) - Number(!!a.lock || g.reserved.has(a.id)) || b.id - a.id;
       return b.id - a.id;
     });
     // 長い旅の所持品でも、選択のたびに全ての絵を用意しない。
@@ -729,7 +741,7 @@ export class Ui {
     }
     const have = el('div', 'goods list scroll');
     const toggle = (it: Item) => {
-      if (!selectable(it)) return;
+      if (!selectable(it,g.reserved)) return;
       if (this.recycle.has(it.id)) this.recycle.delete(it.id); else this.recycle.add(it.id);
       this.again();
     };
@@ -737,14 +749,14 @@ export class Ui {
       const k = lord ? affinity(lord, basicType(it)) : 0;
       const bonus = k ? el('div', k > 0 ? 'up' : 'down', (k > 0 ? '+' : '−') + Math.round(Math.abs(k) * 100) + '%') : null;
       const marked = this.recycle.has(it.id);
-      const badge = it.lock ? el('span', 'engraved', '保護') : !it.seen ? el('span', 'gold', '新') : null;
+      const badge = g.reserved.has(it.id) ? el('span','engraved','支度') : it.lock ? el('span', 'engraved', '保護') : !it.seen ? el('span', 'gold', '新') : null;
       const b = btn([itemIcon(it), el('span', 'nm', itemLabel(it),
         el('span', it.virtues.length ? 'small engraved' : 'small', details(it))),
         el('span', 'small item-mark',
           fitsWish(it, g.wish) || badge ? el('span', '', fitsWish(it, g.wish) ? '◇' : '', badge) : null,
           marked ? el('span', 'down', '分解') : 'Lv.' + it.level, bonus)],
         () => { this.pickItem = it; it.seen = true; this.again(); this.resetCard(); }, it === pick ? 'sel' : '');
-      b.title = [itemName(it), ...(lord && k ? [(lord.name ?? FOES[lord.kind].name) + (k > 0 ? 'の弱点' : 'の耐性')] : []), ...it.virtues.map(id => VIRTUES[id].text), selectable(it) ? '右クリックでまとめて分解に加える' : ''].join('\n');
+      b.title = [itemName(it), ...(lord && k ? [(lord.name ?? FOES[lord.kind].name) + (k > 0 ? 'の弱点' : 'の耐性')] : []), ...it.virtues.map(id => VIRTUES[id].text), selectable(it,g.reserved) ? '右クリックでまとめて分解に加える' : ''].join('\n');
       b.oncontextmenu = e => { e.preventDefault(); toggle(it); };
       have.append(b);
     }
@@ -761,7 +773,7 @@ export class Ui {
     const swap = (): void => { this.sideBySide = !pair; redrawGear(); };
     if (pick) {
       const actions = el('div', 'acts', btn('装備する', () => { this.recycle.delete(pick.id); this.wear(g, pick); }, 'main'),
-        btn(pick.lock ? '保護を外す' : '保護する', () => {
+        btn(lockLabel(g,pick), () => {
           pick.lock = !pick.lock; pick.seen = true; this.recycle.delete(pick.id);
           // 保護順では印を付けた品が別ページへ移る。次のクリックが別の品に当たらないよう追う。
           this.bagPage = -1; this.again();
@@ -774,8 +786,8 @@ export class Ui {
       if (pick.virtues.length) links.append(btn('相性と入手先', () => this.search(g, pick), 'chip gold'));
       const copies = this.copies(g, pick);
       if (copies) links.append(copies);
-      if (selectable(pick)) links.append(btn(this.recycle.has(pick.id) ? '分解から外す' : '分解に加える', () => toggle(pick), 'chip'));
-      else if (pick.unique && !pick.lock && !pick.taint) {
+      if (selectable(pick,g.reserved)) links.append(btn(this.recycle.has(pick.id) ? '分解から外す' : '分解に加える', () => toggle(pick), 'chip'));
+      else if (pick.unique && !pick.lock && !pick.taint && !g.reserved.has(pick.id)) {
         links.append(btn('この固有品を分解…', () => this.scrap(g, pick), 'chip'));
       }
       cards.append(itemCard(pick, now ?? null, g, { keys: skillKeys(this.host.settings.keys), foe: lord }));
@@ -790,9 +802,9 @@ export class Ui {
       view && el('div', 'acts', view),
       now.virtues.length || other ? el('div', 'acts', now.virtues.length ? btn('相性と入手先', () => this.search(g, now), 'chip gold') : null, other) : pair ? el('div', 'acts small', now.unique ? '専用の能力' : '細工なし') : null,
       itemCard(now, null, g, { foe: lord })) : null;
-    const weak = g.items.filter(it => plain(it) && it.level <= g.level);
-    const viewed = list.filter(i => inspected(i) && !fitsWish(i, g.wish));
-    const junk = g.items.filter(it => selectable(it) && this.recycle.has(it.id));
+    const weak = g.items.filter(it => plain(it,g.reserved) && it.level <= g.level);
+    const viewed = list.filter(i => inspected(i,g.reserved) && !fitsWish(i, g.wish));
+    const junk = g.items.filter(it => selectable(it,g.reserved) && this.recycle.has(it.id));
     const finger = this.pickSlot === 'ring1' ? '左' : '右';
     const name = kind === 'ring' ? finger + 'の指輪' : SLOTS.find(s => s.slot === this.pickSlot)!.name;
     const heading = el('div', 'sort', el('h3', '', name + '　' + list.length + '点'));
@@ -846,15 +858,15 @@ export class Ui {
     this.show('book', '分解の確認', b => {
       const box = el('div', 'page two'); b.append(box);
       // 固有品は選択中の一括分解に混ぜない。戻った時にも元の印を残す。
-      const items = relic ? [relic] : g.items.filter(i => selectable(i) && this.recycle.has(i.id));
+      const items = relic ? [relic] : g.items.filter(i => selectable(i,g.reserved) && this.recycle.has(i.id));
       checkScrap(g, box, items, it => {
         this.recycle.delete(it.id);
         if (items.length === 1) back();
       }, () => {
         if (relic) {
-          if (!relic.lock && !relic.taint) g.salvage(relic);
+          if (!relic.lock && !relic.taint && !g.reserved.has(relic.id)) g.salvage(relic);
         } else {
-          for (const it of items) if (selectable(it)) g.salvage(it);
+          for (const it of items) if (selectable(it,g.reserved)) g.salvage(it);
           this.recycle.clear();
         }
         this.host.sound('select'); back();
@@ -1167,7 +1179,7 @@ export class Ui {
         this.host.sound('select'); this.again();
       };
       body.append(el('div', 'acts', btn(old ? '装備欄で比べる' : '装備欄で選ぶ', compare, 'main'),
-        btn(it.lock ? '保護を外す' : '保護する', lock, 'chip')));
+        btn(lockLabel(g,it), lock, 'chip')));
       if (old) body.append(el('div', 'small', itemLabel(old), ' と比較'));
       body.append(itemCard(it, old, g));
     }, { back: 'smith' });

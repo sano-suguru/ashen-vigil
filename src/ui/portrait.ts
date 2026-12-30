@@ -7,8 +7,8 @@ import { noise, Pix, T, tone } from './draw';
 
 const W = 104, H = 122;
 let key = '', shown: HTMLCanvasElement | null = null;
-export function portrait(g: Game): HTMLCanvasElement {
-  const gear = gearOf(g), k = `${g.origin}:${gearKey(gear)}`; if (shown && k === key) return shown; key = k;
+export function portrait(g: Game, outfit = g.gear): HTMLCanvasElement {
+  const gear = gearOf(g,outfit), k = `${g.origin}:${gearKey(gear)}`; if (shown && k === key) return shown; key = k;
   const m = warrior(g.origin, 'idle', 0, gear, 2.1), b = shadeFigure(m, 0.5), im = new ImageData(b.width, b.height); paintFigure(b, im, m.mats);
   const p = new Pix(W, H);
   p.fill(0, 0, W, H, (x, y) => { // 石の壁龕と、足元の台

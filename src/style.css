@@ -441,3 +441,51 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .paired .cards > .acts { min-height: calc(var(--s)*24px); align-items:center; }
 .compared { flex:1; align-self:center; color:#e5d6b8; }
 .page.gear.paired .current { border-left:calc(var(--s)*1px) solid #584734; padding-left:calc(var(--s)*5px); }
+
+/* 記録した装備の姿、品ごとの違い、着替える前の上限を一緒に見る。 */
+.page.outfits { grid-template-columns: .8fr 1.22fr 1.08fr; overflow-wrap:anywhere; }
+.outfits h3 { margin:calc(4 * var(--u)) 0 calc(6 * var(--u)); display:flex; gap:calc(6 * var(--u)); align-items:center; }
+.outfits h3 .small { white-space:nowrap; margin-left:auto; }
+.outfit-index, .outfit-gear { border-right:var(--u) solid #584734; padding-right:calc(5 * var(--u)); }
+.outfit-index > .opt { padding-block:calc(4 * var(--u)); border-bottom:var(--u) solid #49382a; }
+.outfit-index .nm { gap:calc(3 * var(--u)); }
+.outfit-index .explanation { padding:calc(10 * var(--u)) calc(5 * var(--u)); }
+.outfits .cell { flex:none; display:grid; place-items:center; }
+.outfit-mid, .outfit-right { display:flex; flex-direction:column; min-width:0; }
+.outfit-mid > h3 { color:var(--gold); }
+.outfit-item { display:flex; gap:calc(6 * var(--u)); align-items:center; min-height:calc(47 * var(--u)); padding:calc(5 * var(--u)) calc(4 * var(--u)); border-bottom:var(--u) solid #46352d; }
+.outfit-item .place { width:calc(34 * var(--u)); flex:none; display:grid; gap:calc(3 * var(--u)); }
+.outfit-item.vacant { min-height:calc(30 * var(--u)); }
+.outfit-item.changed { background:#68422038; box-shadow:inset calc(2 * var(--u)) 0 #c2863c; }
+.outfit-item.changed .place { color:var(--gold); }
+.outfit-title { display:flex; flex-direction:column; min-width:0; gap:calc(2 * var(--u)); flex:1; }
+.outfit-item .item-name .owner { font:var(--fs-small)/calc(var(--s)*12px) 'K12x10', monospace; }
+.outfit-item .before { color:#d59073; }
+.outfit-title .work { display:inline-block; max-width:100%; }
+.outfit-title .work:not(:last-child) { margin-right:0.65em; }
+.reserved summary { cursor:pointer; }
+.reserved summary:hover { color:var(--gold); }
+.outfit-overview { flex:1; padding-right:calc(5 * var(--u)); }
+.outfit-stand { display:flex; align-items:center; margin-bottom:calc(4 * var(--u)); }
+.outfit-stand .portrait { width: min(35%,calc(100 * var(--u))); height:auto; margin:0 calc(4 * var(--u)) 0 0; }
+.outfit-stats { flex:1; display:grid; grid-template-columns:1fr auto auto; white-space:nowrap; text-align:right; column-gap:calc(5 * var(--u)); row-gap:calc(3 * var(--u)); padding:calc(5 * var(--u)); background:#100d0a99; color:var(--text); }
+.outfit-stats > span:nth-child(3n+1) { text-align:left; color:var(--text-dim); }
+.outfit-skills { display:grid; grid-template-columns:1fr 1fr; gap:calc(3 * var(--u)); margin-block:calc(7 * var(--u)); }
+.outfit-skills > div { display:flex; align-items:center; gap:calc(3 * var(--u)); min-height:calc(20 * var(--u)); }
+.outfit-skills .ic { width:calc(20 * var(--u)); height:calc(20 * var(--u)); flex:none; }
+.outfit-skills .kbd { margin:0; }
+.outfit-details { background:#130f0b9c; padding:calc(5 * var(--u)); line-height:calc(15 * var(--u)); }
+.outfit-details summary { cursor:pointer; color:#98c1bd; }
+.outfit-details .gold { margin-top:calc(5 * var(--u)); }
+.outfit-controls { padding-top:calc(4 * var(--u)); border-top:var(--u) solid #584734; }
+.outfit-controls .acts { flex-wrap:wrap; margin:calc(4 * var(--u)) 0 0; }
+.outfit-controls .acts .opt { flex:1; justify-content:center; }
+.outfit-controls .opt.outfit-toggle { color:#e5d6b8; margin-bottom:calc(3 * var(--u)); }
+.outfit-controls .opt.outfit-toggle:hover, .outfit-details summary:hover { color:var(--gold); }
+.outfit-controls .outfit-message:not(:empty) { margin-bottom:calc(5 * var(--u)); }
+.outfit-controls label { display:flex; gap:calc(5 * var(--u)); align-items:center; }
+.outfit-name { display:block; flex:1; color:var(--gold); background:#100d0a; border:var(--u) solid #63492c; padding:calc(5 * var(--u)); min-width:0; font:inherit; }
+.outfit-name:focus { outline:var(--u) solid var(--gold); }
+.outfit-name::placeholder { color:var(--text-dim); }
+.outfit-controls .down, .outfit-item .before { line-height:calc(13 * var(--u)); }
+.reserved { margin-block:calc(4 * var(--u)); overflow-wrap:anywhere; }

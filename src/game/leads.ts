@@ -12,8 +12,8 @@ export const fitsWish = (it: Item, w: Game['wish']): boolean =>
   (!w.family || it.kind === 'weapon' && familyOf(it) === w.family);
 
 /** 拾い物からの分解予約は一つずつ。思い入れのある品と掘り出し物は装備欄で選ぶ。 */
-export const quickScrap = (it: Item, wish: Game['wish']): boolean =>
-  untouched(it) && !rareFind(it) && !fitsWish(it, wish);
+export const quickScrap = (it: Item, wish: Game['wish'], reserved?: ReadonlySet<number>): boolean =>
+  untouched(it,reserved) && !rareFind(it) && !fitsWish(it, wish);
 
 interface Pair { lhs: string; rhs: string; use: string }
 const join = (lhs: string, rhs: string, use: string): Pair => ({ lhs, rhs, use });

@@ -1,4 +1,5 @@
 // 装備・技の説明を組み立てる。
+import { reservations } from '../game/outfits';
 import { FERRY_WAIT } from '../game/javelins';
 import type { Game } from '../game/game';
 import type { Item, Mat, Mats, StatKey, Wound } from '../game/types';
@@ -36,6 +37,11 @@ function matchup(f: Opponent | undefined, type: Wound): HTMLElement | null {
   const k = affinity(f, type);
   if (!k) return null;
   return el('span', k > 0 ? 'up' : 'down', `${f.name ?? FOES[f.kind].name}に${k > 0 ? ' +' : ' −'}${Math.round(Math.abs(k) * 100)}%`);
+}
+
+export function lockLabel(g: Game, it: Item): string {
+  if (g.reserved.has(it.id)) return it.lock ? '手動保護を外す' : '別に保護する';
+  return it.lock ? '保護を外す' : '保護する';
 }
 
 /** 持ち主と型の名の間で折る。ツヴァイヘンダーなどの一語を途中で割らない。 */
@@ -103,6 +109,14 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game, { copies = false,
   const shown = preview && g ? tempered(it, g.level) : it;
   const baseline = preview && vs && g ? tempered(vs, g.level) : vs;
   const out = el('div', `card rank${it.rank}`, el('div', 'head', el('span', `cell rank${it.rank}`, img(itemArt(it), 'art')), el('div', '', el('div', 'nm', itemLabel(it)), el('div', 'sub', `${RANK_NAMES[it.rank]}・${b.fam ? FAMILY_NAMES[b.fam] : SLOTS.find((s) => s.kind === it.kind)!.name}・レベル ${shown.level}`))));
+  if (g?.reserved.has(it.id)) {
+    const saved = reservations(g,it);
+    const title = it.lock ? '手動と支度で保護' : '支度で保護';
+    if (saved.length>1) {
+      out.append(el('details','small engraved reserved',el('summary','',title+'　'+saved.length+'組'),
+        ...saved.map(name=>el('div','',name))));
+    } else out.append(el('div','small engraved reserved',title+'　'+saved[0]));
+  }
   // 同型の二品では、どちらも装備していない時に今着ている品が差を打ち消さないようにする。
   const other = overlaps(copies ? {} : g?.gear ?? {}, vs ?? it);
   const choice = compareItems(shown, baseline, other);
