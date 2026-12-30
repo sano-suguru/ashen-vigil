@@ -91,3 +91,47 @@ export function siegeLines(q: Siege, scene: Scene, cam: Camera, px: number, time
     }
   }
 }
+
+/** 灯と鎧が重なっても風上の糸と円周は隠れない。四隅の火は着弾に合わせて地面へ降りる。 */
+export function marshLights(g: Game, scene: Scene, cam: Camera, px: number): void {
+  let centers: { x:number; y:number }[] | undefined;
+  for (const mark of g.tells) {
+    if (mark.snuff !== 'primed') continue;
+    const f = g.foeById(mark.foe);
+    const { x, y, r } = mark;
+    const k = Math.max(0,1-mark.t/mark.dur);
+    if (f) for (let i=0; i<9; ++i) {
+      const u = (i + mark.t * 9) % 9 / 9;
+      const a = u*(1-u);
+      const p = cam.toScreen(f.x+u*(x-f.x),f.y+u*(y-f.y),(f.z+12)*(1-u)+a*116+k*24*u);
+      scene.dot(p.x,p.y+px,px,0.03,0.18,0.12,0.82);
+      scene.dot(p.x,p.y,px,0.59,0.96,0.68,0.84);
+    }
+    if (centers?.some(c => Math.abs(c.x-x)+Math.abs(c.y-y)<11)) continue;
+    (centers ??= []).push(mark);
+    for (let i=0; i<4; ++i) {
+      const a = Math.PI * 0.5 * i + 0.28;
+      const u = x+r*Math.cos(a), v = y+r*Math.sin(a);
+      const p = cam.toScreen(u,v,1+15*k);
+      const ground = cam.toScreen(u,v);
+      const sway = Math.round(Math.sin(mark.t*15+i));
+      // 四つの短い弧を地面に残す。降りる火の位置と回避で踏む位置を分ける。
+      const d = Math.max(1.55,px);
+      for (let j=-3; j<=3; ++j) {
+        const b = a+j*0.077, edge = j===0 ? ground : cam.toScreen(x+r*Math.cos(b),y+r*Math.sin(b));
+        scene.dot(edge.x-d,edge.y,2*d,0.02,0.105,0.09,0.97);
+        scene.dot(edge.x,edge.y-d,1.5*d,0.5,0.99,0.78,0.95);
+      }
+      // 先に縁を描いてから芯を重ねる。ランタンや兜の手前で先の細い緑の火が読める。
+      for (const outline of [true,false]) for (let j=0; j<5; ++j) {
+        const xx = p.x + (j>=3 ? sway*d : 0);
+        const yy = p.y-(j+1)*d;
+        const size = j===1 || j===2 ? 3 : j===4 ? 1 : 2;
+        const left = xx-(size>>1)*d;
+        if (outline) scene.dot(left-d,yy-d,d*(size+2),0.02,0.12,0.105,0.98);
+        else scene.dot(left,yy,d*size,0.15,0.91,0.47,1);
+      }
+      scene.dot(p.x,p.y-2*d,1.5*d,0.94,1,0.77,1);
+    }
+  }
+}

@@ -4,10 +4,34 @@ import { solid, runOn } from './ground-path';
 import type { Game } from './game';
 import type { Body, Foe, Structure } from './types';
 import type { Horde } from './hordes';
-import { armed } from './kindling';
+import { armed, countDefense } from './kindling';
 import { GIANTS } from './giants';
 import { inShape, line } from './combat';
 import { hypot } from '../core/math';
+
+// 灯を狙った印だけが対象。回避中は足元が円に触れたとき、鐘は音の届く全域。
+// points と g.tells は同じ印を持つ。予兆を消したら、後から着弾もさせない。
+export function smother(g: Game, x: number, y: number, bell = false): number {
+  let cleared = 0;
+  for (const t of g.tells) {
+    if (t.snuff !== 'primed' || hypot(t.x-x,t.y-y) > (bell ? 149 : t.r+g.hero.r)) continue;
+    if (!bell && !g.zone.sees(x,y,t.x,t.y)) continue;
+    t.snuff = 'cut';
+    countDefense(g,'cleared');
+    if (!cleared) g.fx({ k: 'douse', x: t.x, y: t.y, r: t.r });
+    cleared++;
+  }
+  if (cleared) g.tells = g.tells.filter(t => t.snuff !== 'cut');
+  return cleared;
+}
+
+export function snuffLamp(g: Game, f: Foe): void {
+  const h = g.horde;
+  if (!h || h.hp <= 0 || h.t < (h.nextSnuff ?? 0)) return;
+  h.nextSnuff = h.t + 0.68;
+  h.fire = Math.max(0,h.fire-10);
+  g.hurtLamp(f.def.dmg * f.dmgK,f);
+}
 
 type Sack = { bearer: Foe; left: number };
 type Pool = {

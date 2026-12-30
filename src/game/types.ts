@@ -432,6 +432,8 @@ export interface Transit {
   tick: number; steps: number; next: number;
 }
 export interface Tell {
+  /** 防衛中に灯をかすめる迷い火。術者と同じ予兆を参照し、踏んだ一点だけ消せる。 */
+  snuff?: 'primed' | 'cut' | 'spent';
   /** 手を離れた波も、主との戦いを終えた時には予兆と着弾を一緒に取り下げる。 */
   from?: number;
   /** 構えている手ごと押せる技。相手を追わず、構えた向きは保つ。 */

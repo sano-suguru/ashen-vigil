@@ -1,4 +1,5 @@
 // 旅先で出会うもの。固有の隙は敵を崩しても消えないよう、攻撃の待ち時間とは分けて持つ。
+import { snuffLamp } from './siege';
 import { beforeCover, runOn } from './ground-path';
 import type { Game } from './game';
 import type { Foe, Tell } from './types';
@@ -189,17 +190,28 @@ export function wildFoes(): Record<string, FoeDef> {
         { id: 'backwash', min: 0, max: 225, cd: 4.3, *run(g, f) {
           // 同じ所に留まれば一つ。走り回るほど、戻れない道が長くなる。
           face(g, f); pose(f, 'call', 2.2, 1.31);
-          const points: { x: number; y: number }[] = [];
+          const points: Tell[] = [];
           for (let i = 0; i < 3; i++) {
             const { x, y } = g.targetOf(f);
             if (points.every((p) => hypot(p.x - x, p.y - y) > 28)) {
-              points.push({ x, y }); g.tell(f, circle(x, y, 22), 1.32 - i * 0.32, false, false, 'rot');
+              const t = g.tell(f, circle(x, y, 22), 1.32 - i * 0.32, false, false, 'rot');
+              const h = g.horde;
+              if (f.horde && h && hypot(x-h.x,y-h.y) <= h.r+t.r) {
+                t.snuff = 'primed';
+                g.fx({ k: 'drawLamp', x, y });
+              }
+              points.push(t);
             }
             yield 0.32;
           }
           yield 0.36;
           for (const p of points) {
-            g.fx({ k: 'snuff', ...p });
+            if (p.snuff === 'cut') continue;
+            if (p.snuff === 'primed') {
+              p.snuff = 'spent';
+              snuffLamp(g,f);
+            }
+            g.fx({ k: 'snuff', x: p.x, y: p.y });
             g.foePatch('rot', p.x, p.y, 22, 3.4, 6 * f.dmgK, f.id);
           }
           yield 0.88;

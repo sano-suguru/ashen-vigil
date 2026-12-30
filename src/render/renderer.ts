@@ -32,7 +32,7 @@ import type { Sprite } from '../art/kinds';
 import { beginFrame, clearFigures } from '../art/figures';
 import { drawApproach } from './approach';
 import { bankPath, boltLane, shieldPoint } from '../game/shot-path';
-import { siegeLines, wetGround } from './siege';
+import { marshLights, siegeLines, wetGround } from './siege';
 import { traces } from './traces';
 import { furrow, pitCel } from './earth-art';
 import { lampAt } from '../game/rites';
@@ -318,6 +318,7 @@ export class Renderer {
     if (this.sun.k > 0.02) { for (const d of list) d.shadow?.(); this.sunShadows.draw(ctx, this.sun, this.ground, this.dpr); }
     pm('日の影');
     for (const d of list) d.draw();
+    if (g.horde) marshLights(g, this.post.scene, cam, px);
     if (g.horde?.siege) siegeLines(g.horde.siege, this.post.scene, cam, px, v.time);
     if (g.wish && !v.scenery) for (const d of g.drops) {
       if (d.item && fitsWish(d.item, g.wish) && inView(view, d.x, d.y, 30)) {

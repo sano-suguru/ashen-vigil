@@ -325,3 +325,11 @@ it('骸からの羽ばたきと傷口を狙った爪音を分け、二羽が同�
   expect(cue([{ ...p, k: 'talons' }], 1.32)).toEqual([]);
   expect(cue([{ ...p, k: 'talons' }], 1.56)).toEqual(['talons']);
 });
+
+it('重なる迷い火は一度だけ警告し、踏み消した音と鐘の音を鳴らし分ける', () => {
+  const cue = hear(), p = { x:2048, y:2048 }, wick = { k:'drawLamp', ...p };
+  expect(cue([wick,wick],1)).toEqual(['lamp_draw']);
+  expect(cue([wick],1.31)).toEqual([]);
+  expect(cue([{ k:'douse', ...p }, { k:'sanctuary', ...p }],1.48)).toEqual(['quench','clapper']);
+  expect(cue([wick],1.7)).toEqual(['lamp_draw']);
+});

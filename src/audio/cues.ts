@@ -120,7 +120,7 @@ const CUES: Record<string, Cue | readonly Cue[]> = {
   watchshot: ['watch_bow', 0.58, 0.15], ensnare: ['net', 0.62, 0.26], sanctuary: ['clapper', 0.71, 0.4],
   downwind: ['crosswind', 0.9, 2.1],
   joint: ['string_snap', 0.87, 0.12], sickle: ['grain_cut', 0.7, 0.19], gnaw: ['skitter', 0.55, 0.14],
-  douse: ['quench', 0.66, 0.39],
+  douse: ['quench', 0.66, 0.39], drawLamp: ['lamp_draw', 0.79, 0.66],
   towline: ['tension', 0.76, 0.15], pipes: ['air_pipe', 0.81, 0.21], splash: ['keel_step', 0.51, 0.22],
   tossring:['change',0.5,0.14], page:['leaves',0.72,0.14], kneel:['bell_thin',0.4,0.62],
   clink: ['chains_step',0.83,0.22], lightfuse: ['fuse',0.84,0.34],

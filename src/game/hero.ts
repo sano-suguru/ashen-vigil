@@ -1,4 +1,5 @@
 import { soothe } from './ailments';
+import { smother } from './siege';
 import { ringShelter } from './base';
 import { STEP_DISTANCE } from './gait';
 import { boltDoor } from './hinge';
@@ -267,6 +268,7 @@ function startDodge(g: Game, dir: number, landThird: boolean): void {
     const k = 1.25 - 0.6 * Math.min(1, t / len);
     const dist = back.rewind ? Math.min(dt, Math.max(0, len - t + dt)) * back.distance / len : DODGE_SPEED * k * dt;
     g.heroMove(Math.cos(dir) * dist, Math.sin(dir) * dist);
+    if (g.horde) smother(g,h.x,h.y);
     const dx = h.x-end.x, dy = h.y-end.y, step = hypot(dx,dy);
     distRun += step;
     if ((back.rewind || slash) && step>0.01) {
@@ -295,7 +297,7 @@ function startDodge(g: Game, dir: number, landThird: boolean): void {
   boltDoor(g, x0, y0, end, len);
   g.relics.alchemy.surge(g, dir);
   virtueDodge(g, dir, len);
-  if (g.horde) ringShelter(g);
+  if (g.horde) { smother(g,h.x,h.y); ringShelter(g); }
   g.fx({ k: 'dodge', x: h.x, y: h.y, a: dir });
 }
 

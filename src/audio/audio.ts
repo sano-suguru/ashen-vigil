@@ -62,7 +62,7 @@ export type SfxName =
   | 'mirror_crack' | 'lid' | 'coin_edge'
   | 'pendulum' | 'verdict' | 'bell_fall' | 'tempered'
   | 'coopers_hoop' | 'quench' | 'quench_vat' | 'bow_wave' | 'backwash' | 'bellows' | 'filter' | 'sucker' | 'blood_pull' | 'blood_clot' | 'blood_edge' | 'sheep_bell' | 'brood_bite'
-  | 'seal_stamp' | 'ruling' | 'spill' | 'sip' | 'brass_bowl' | 'snuff' | 'falling_glass'
+  | 'seal_stamp' | 'ruling' | 'spill' | 'sip' | 'brass_bowl' | 'snuff' | 'lamp_draw' | 'falling_glass'
   | 'relic_drop' | 'leather_drop' | 'iron_drop' | 'steel_drop' | 'silver_drop' | 'gold_drop'
   | 'string_snap'
   | 'wings'
@@ -1886,6 +1886,18 @@ export class AudioEngine {
           const k = 1 + 0.43 * Math.cos(i * 4.13), start = (cup ? 0.1 : 0) + 0.041 * i * (1 + k * 0.24);
           this.tone(v, { type: 'sine', f0: r * 154 * k, f1: 345 * k, dur: 0.053, gain: 0.25 / (1 + i * 0.24), start, attack: 0.006 });
         }
+        break;
+      }
+      case 'lamp_draw': {
+        // 風が火を吸い上げる音。消えた瞬間の短い水音と高さ・向きを分ける。
+        const v = this.voice(bus, o, rv(0.38), lp);
+        this.noise(v, { type: 'bandpass', f0: 540*r, f1: 1940*r, f2: 1350*r, q: 2.1, gain: 1.26, attack: 0.152, dur: 0.49 });
+        this.noise(v, { type: 'bandpass', start: 0.062, f0: 1150*r, f1: 2900*r, q: 3.86, gain: 0.83, attack: 0.096, dur: 0.42 });
+        for (const freq of [472,483]) {
+          this.tone(v, { type: 'sine', f0: freq*r, f1: freq*r*1.06, gain: 0.15, attack: 0.145,
+            dur: 0.54, vibrato: [15,3.7] });
+        }
+        this.tone(v, { type: 'sine', start: 0.17, f0: 128*r, f1: 84*r, gain: 0.46, attack: 0.085, dur: 0.32 });
         break;
       }
       case 'brass_bowl': case 'snuff': {

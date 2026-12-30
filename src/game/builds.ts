@@ -29,7 +29,7 @@ export const SALVAGE: Partial<Record<BuildKind, Part>> = {
     effect: '自分が火を当てた敵まで油に火が走る。' },
   holylamp: { land: 'city', place: '市内の葬列', name: '青銅の舌', spot: 'clapper',
     clue: '市壁に沿って葬列が行く。弔鐘には車の後ろから手が届く。',
-    effect: '近くで回避すると鐘が鳴り、敵の弾を消す。' },
+    effect: '近くで回避すると鐘が鳴り、敵の弾と灯を狙った迷い火の印を消す。' },
 };
 const stations = new Map(Object.entries(SALVAGE).map(([kind, row]) => [row.land, { kind: kind as BuildKind, ...row }]));
 export const localPart = (land: string) => stations.get(land);

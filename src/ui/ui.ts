@@ -323,7 +323,8 @@ export class Ui {
       const left = hd.left.length + hd.coming + alive + (hd.bout === hd.bouts.length - 1 && !hd.led ? 1 : 0);
       const last = !left && hd.lull <= 0 && lastHazard(g);
       const burning = hd.lull <= 0 && hd.last >= LAST_CALL && alive > SCATTERED;
-      cls(this.bigNote, 'retreat', burning);
+      const snuff = g.tells.some(t => t.snuff === 'primed');
+      cls(this.bigNote, 'retreat', burning || snuff);
       this.cost.hidden = !burning;
       if (burning) {
         const fuel = Math.min(hd.hp / hd.max, flareCost(alive));
@@ -335,7 +336,7 @@ export class Ui {
         ? `あと${Math.ceil(due - hd.last)}秒で灯を消費　${alive}体 → ${SCATTERED}体まで減らせ`
         : `灯を削って焼いている　残り${alive}体`) : '';
       text(this.bigNote, hd.lull > 0 ? `次は${roadsTo(nextRoads(hd))}から　あと ${Math.ceil(hd.lull)} 秒${this.building ? '' : `　${keyName(k.build)} で備える`}`
-        : warning || `${hd.bout + 1} / ${hd.bouts.length} の寄せ　／　${last || `残る死者 ${left}`}`);
+        : warning || (snuff ? `迷い火　${keyName(k.dodge)} で緑の印へ回避` : '') || `${hd.bout + 1} / ${hd.bouts.length} の寄せ　／　${last || `残る死者 ${left}`}`);
     } else if (b) {
       text(this.bigName, b.name ?? BOSSES[b.boss!]?.title ?? '');
       width(this.bigFill, b.hp / b.max); cls(this.bigFill, 'lamp', false);

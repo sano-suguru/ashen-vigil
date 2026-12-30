@@ -24,7 +24,7 @@ const advice: Record<string, string> = {
   gleaner: '落穂拾いの袋を見ろ。鼠が散る前に鎌の脇を抜けて仕留めろ。',
   pavise: '大盾の正面から射るな。門で弩の矢を受け、回り込んで横から崩せ。',
   stilt: '嘴の先で待つな。脚を畳んだら腹の下に入って打て。',
-  boglight: '迷い火は壁をすり抜ける。聖灯の明かりに引き込み、通った跡は踏むな。',
+  boglight: '迷い火は壁を抜け、灯と守り火を削る。灯から離れて誘え。緑の印は着弾前に回避で踏み消せ。',
   kite: '影を追え。飛んでいる間は見張り台で狙い、次の石を拾う所を斬れ。',
   coal: '火が道を塞ぐ前に、籠を持ち上げた脇へ回り込め。',
   hand: '歌が終わる前に骸を使い切れ。這い出した手は退路を塞ぐ。足元でまとめて砕け。',
@@ -76,7 +76,7 @@ export function buildingTip(g: Game, k: BuildKind): string {
 }
 
 const actions: Partial<Record<BuildKind, string>> = {
-  spikes: '押し込み', tower: '空中・霊', ballista: '縫い止め', firepot: '火の筋', holylamp: '防いだ弾',
+  spikes: '押し込み', tower: '空中・霊', ballista: '縫い止め', firepot: '火の筋', holylamp: '消した弾・印',
 };
 export function postEffect(k: BuildKind, n?: number): string {
   return n === undefined ? '部材なし' : `${actions[k]}　${n}`;
@@ -94,6 +94,7 @@ export function fieldwork(r: DefenseRecord): string[] {
   const p = r.player;
   const rows: string[] = [];
   const pair = (a: string, b: string) => { if (a || b) rows.push([a, b].filter(Boolean).join('　　')); };
+  if (p.cleared) rows.push(`迷い火の印を消した数　${p.cleared}`);
   if (Object.keys(r.fired).length) rows.push(`守り火を補った攻撃　${p.filled ?? 0}回`);
   pair(p.fronts !== undefined ? `盾で受けた攻撃　${p.fronts}回` : '',
     p.reflected !== undefined ? `盾反射　${p.reflected}発` : '');

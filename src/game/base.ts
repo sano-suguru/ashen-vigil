@@ -7,7 +7,7 @@ import { boltLane } from './shot-path';
 import { structureCells } from './structure-cells';
 import { WALK_THROUGH } from './footprint';
 import { circle, strike, hitFoe } from './combat';
-import { jammed } from './siege';
+import { jammed, smother } from './siege';
 import { aid, spend, station } from './kindling';
 import { foeHp, foeDmg } from './scale';
 import { FREE, WALLED, GATED, SOLID } from '../world/zone';
@@ -300,7 +300,9 @@ export function ringShelter(g: Game) {
   if (!lamp) return;
   const inReach = g.foesNear(lamp.x, lamp.y, 149).filter(q => awake(q) && inside(lamp, q, 149) && (q.rank < 2 || q.r <= 14));
   const caught = g.shots.filter(s => s.team === 'foe' && hypot(lamp.x - s.x, lamp.y - s.y) <= 149);
-  if (!inReach.length && !caught.length) return;
+  const cleared = smother(g,lamp.x,lamp.y,true);
+  if (!inReach.length && !caught.length && !cleared) return;
+  if (cleared) aid(g,station(lamp),cleared);
   h.cds.purged = 1.92; lamp.echo = 4.5;
   if (caught.length) {
     aid(g, station(lamp), caught.length);

@@ -40,7 +40,7 @@ export const HORDES: readonly HordeKind[] = [
   { id: 'hunt', name: '月の獣', sign: '群れの足跡が、人の足跡から始まっている。', hint: '人狼は壁を跳び越えてこちらを狙う。灯のそばで待たず、罠の上へ誘う。', mix: [['werewolf', 1.2], ['dog', 5]], n: 0.8, roads: 2, from: 14 },
   { id: 'iron', name: '歩く空き殻', sign: '鎧の音だけがする。中身の足音がない。', hint: '硬く、壁を壊す。打の一打と、崩す技が通る。', mix: [['armor', 2.4], ['beetle', 3], ['wraith', 1]], n: 0.75, roads: 2, from: 17 },
   { id: 'harvest', name: '刈り入れ', sign: '麦畑を鎌が動いている。小屋の屋根より高い所を。', hint: '鼠は隊列の反対側から来る。道に罠を置き、落穂拾いが袋を開く前に仕留める。', mix: [['gleaner', 2.1], ['zombie', 4], ['rat', 3], ['pavise', 0.65]], n: 0.83, roads: 2, from: 4, front: { land: 'field', giant: 'harrow', road: 0 } },
-  { id: 'shoal', name: '西の川上り', sign: '橋の裏に、舟底を擦った跡がある。', hint: '波は蛭を運び、油火を消す。門は水を通す。柵や石壁でせき止める。', mix: [['stilt', 1.5], ['leech', 3], ['zombie', 3.6], ['boglight', 0.8]], n: 0.82, roads: 1, from: 8, front: { land: 'marsh', giant: 'keel', road: 1 } },
+  { id: 'shoal', name: '西の川上り', sign: '橋の裏に、舟底を擦った跡がある。', hint: '蛭を運び油火を消す波は、門を通る。柵か石壁で止め、灯の緑の印は回避で消せ。', mix: [['stilt', 1.5], ['leech', 3], ['zombie', 3.6], ['boglight', 1.35]], n: 0.82, roads: 1, from: 8, front: { land: 'marsh', giant: 'keel', road: 1 } },
   { id: 'bellows', name: '火床の行軍', sign: '坑夫が炉を運んでくる。鉤を掛けられたら、荷を引くのはこっちだ。', hint: '鎖が張ると弩も射手も止まる。飛び越えて切るか、坑夫の膝を折れ。', mix: [['climber', 1], ['coal', 1.6], ['kite', 1.2], ['skeleton', 3.6]], n: 0.68, roads: 2, from: 15, front: { land: 'high', giant: 'kiln', road: 2 } },
   { id: 'vespers', name: '晩課', sign: '聖都の葬列だ。担いでいる棺の数が、ここからでも分かる。', hint: 'オルガンの音は柵や石壁で遮れる。歌い終わる前に骸を使えば手は出ない。', mix: [['penitent', 1.5], ['organ', 0.75], ['hand', 2.7], ['skeleton', 3.3]], n: 0.61, roads: 1, from: 20, front: { land: 'city', giant: 'shrinebearer', road: 2 } },
 ];
@@ -49,7 +49,7 @@ export const hordeKind = (id: string): HordeKind => HORDES.find((h) => h.id === 
 /** 実際に灯を脅かした者と迎撃の結果。発射は一本、命中は貫いた人数で数える。 */
 // 敵を何体倒したかだけでは、組んだ壁と今の得物の相性が分からない。
 // 寄せの初めに使える手だけ 0 を残す。途中で持ち替えて働いた手はその場で加える。
-export type Hand = 'filled' | 'fronts' | 'reflected' | 'banks' | 'turned' | 'through' | 'pinned' | 'crashes';
+export type Hand = 'filled' | 'fronts' | 'reflected' | 'banks' | 'turned' | 'through' | 'pinned' | 'crashes' | 'cleared';
 export interface DefenseRecord {
   player: Partial<Record<Hand, number>>;
   day: number; kind: string; won: boolean;
@@ -82,6 +82,7 @@ export interface Horde {
   max: number;
   t: number;
   fire: number;
+  nextSnuff?: number;
   nextFire: number;
   warned?: boolean;
   /** 寄せの番号（0 から）と、寄せごとの顔ぶれ。寄せと寄せの間は静まり、その間だけ直したり置いたりできる。 */

@@ -8,7 +8,7 @@ import { Flow } from '../../src/game/flow';
 import { freeFraction } from '../../src/game/ground-path';
 import { inShape } from '../../src/game/combat';
 import { SKILLS } from '../../src/game/skills';
-import { payment, skillReady } from '../../src/game/hero';
+import { canDodge, payment, skillReady } from '../../src/game/hero';
 import { WEAPONS } from '../../src/game/weapons';
 import { faced, affinity } from '../../src/game/matchup';
 import { basicType, itemScore, overlaps, untouched, SLOTS, familyOf } from '../../src/game/gear';
@@ -240,6 +240,18 @@ export class Bot {
       // どちらへも抜けられるなら、矢をかわすたび灯から一歩ずつ離れてしまう向きは避ける。
       if (lamp && (h.x - lamp.x) * mx + (h.y - lamp.y) * my > 38 && g.zone.passes(h.x - mx * 30, h.y - my * 30, h.r)) {
         mx = -mx; my = -my;
+      }
+    }
+    // 灯の印は逃げるより踏み消す。気づく速さと見落としはほかの予兆と同じ。
+    // 印が遠い、足場が切れている、足元に別の一撃が来る時は今の動きを優先する。
+    if (lamp && !it.dodge && (!t || t.snuff==='primed') && g.tick-this.lastDodge>8 && canDodge(h,!!g.flag('v.slip'))) {
+      for (const mark of g.tells) {
+        if (mark.snuff!=='primed' || mark.t < this.pace.react || this.missed(mark.id)) continue;
+        const x = mark.x-h.x, y = mark.y-h.y, d = hypot(x,y);
+        if (d>102 || d>mark.r+h.r+255*(mark.dur-mark.t) || !g.zone.sees(h.x,h.y,mark.x,mark.y)) continue;
+        if (d>mark.r) { mx = x/d; my = y/d; }
+        it.dodge = true; this.lastDodge = g.tick;
+        break;
       }
     }
     // 三秒ごとの初めだけ打つ。ばらばらに抜くと、溜めや連撃が途切れて別の戦い方になる。
