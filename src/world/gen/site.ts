@@ -56,7 +56,7 @@ export interface SiteDef {
 }
 
 /** 場面の小物の番号（src/art/scatter.ts の RELIC と同じ並び）。 */
-export const RELICS = { remains: 0, sword: 1, helm: 2, crow: 3, spear: 6, wheel: 8, sack: 9, bouquet: 10, candles: 11, flowers: 12, blackwater: 13, ashbed: 15, charbeam: 16, emptysack: 18 } as const;
+export const RELICS = { remains: 0, sword: 1, helm: 2, crow: 3, spear: 6, wheel: 8, sack: 9, bouquet: 10, candles: 11, flowers: 12, blackwater: 13, ashbed: 15, charbeam: 16, emptysack: 18, starflower: 19 } as const;
 
 export class Build {
   readonly rng: Rng;

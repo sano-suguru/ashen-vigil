@@ -26,6 +26,8 @@ export interface Mech {
   use?(g: Game, s: Spot): void | false;
   /** 主人公の一撃で、当てた物や鳴った場所に反応する。 */
   blow?(g: Game, s: Shape, h: Hit, shot?: Shot): void;
+  /** 地面に映る光などが、敵弾を主人公の手前で受け止める。 */
+  intercept?(g: Game, s: Shot): boolean;
   boss?(g: Game, f: Foe): void;
   /** 蘇りを含めて最期の一撃だけ。亡骸を残さない鎧なども対象になる。 */
   dead?(g: Game, f: Foe): void;

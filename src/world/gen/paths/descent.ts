@@ -218,18 +218,32 @@ export const STAIRS: Record<string, Plan> = {
     },
   },
   towermid: {
-    rooms: { in: [1980, 3420, 167], a: [1960, 2790, 174, 551, 311], b: [1160, 2140, 178, 328, 924], c: [2090, 1910, 307], d: [3030, 2020, 176, 348, 1010], e: [1160, 1190, 150], y: [3310, 1090, 154], z: [2110, 930, 244] },
-    links: [['in', 'a', 43, 0], ['a', 'b', 57], ['a', 'c', 42], ['c', 'b', 44], ['c', 'd', 49], ['a', 'd', 47], ['b', 'e', 39], ['d', 'y', 38], ['e', 'z', 28], ['y', 'z', 26], ['c', 'z', 63, 0]],
-    bands: [['b', 2], ['d', 0], ['e', 3]], notes: ['a', 'd'], coffers: [['y', 2], ['e', 2], ['c', 3, 'sky']],
-    stair: '', dark: 0.94, holder: 'e', spare: ['a', 'b', 'c', 'd', 'z'],
+    // 外周の閲覧室と、星図を透かすために端まで見通せる内側の回廊。
+    rooms: { in: [3090, 3350, 167], a: [2410, 3040, 174, 528, 328], b: [1310, 2590, 178, 390, 996], c: [2050, 2040, 279], d: [3010, 2040, 183, 625, 372], e: [1310, 1410, 226], y: [2260, 810, 164, 834, 318], z: [3370, 1260, 244] },
+    links: [['in', 'a', 44, 0], ['a', 'b', 57], ['b', 'e', 56, 0], ['e', 'y', 35], ['y', 'z', 39], ['a', 'c', 48], ['c', 'd', 77, 0], ['d', 'z', 41], ['b', 'c', 33]],
+    bands: [['b', 2], ['d', 0], ['e', 3]], notes: ['a', s => s.across('d', 'c', 91, 59)],
+    coffers: [['y', 2], ['e', 2], [s => s.across('c', 'd', 153, -35), 3, 'sky']],
+    stair: '', dark: 0.94, holder: 'e', spare: ['a', 'b', 'c', 'd', 'e', 'y', 'z'],
     set(s) {
-      s.rows('b', 'e', hall('SHELF'), 4, 184, 122); s.rows('d', 'y', hall('SHELF'), 4, 173, 123);
-      s.set(hall('SCOPE'), s.at('a', 153, -27));
-      s.set(hall('VAULT'), s.at('c', -130, -128));
-      s.action('aim', 'c', '鏡を照準の方へ向ける', hall('LENS'), { again: true, unless: 'sky', after: true });
-      s.mark('star', s.b.off('c', s.b.dir('c', 'z') + 0.83, 186));
-      const p = s.b.z.mark('star'); s.scatter(relic('flowers'), p); s.light(p, 118, [0.54, 0.74, 1], 86);
-      s.well(s.at('c'), 254);
+      s.rows('b', 'e', hall('SHELF'), 6, 151, 137);
+      s.rows('y', 'e', hall('SHELF'), 2, 152, 92);
+      s.set(hall('SCOPE'), s.at('a', 153, -27), s.b.dir('a', 'c') - Math.PI / 2);
+      for (let i = 1; i < 9; i++) {
+        const a = s.b.dir('e', 'b') + i * Math.PI / 5;
+        if (Math.cos(a - s.b.dir('e', 'y')) > 0.88) continue;
+        s.set(hall('SHELF'), s.b.off('e', a, 162), a + Math.PI / 2);
+      }
+      s.set(hall('TABLE'), s.at('e', -48, 40), -0.17);
+      s.set(hall('CHAIRS'), s.at('e', -48, 93), 0.12);
+      s.scatter(relic('candles'), s.at('e', -62, -8));
+      s.light(s.at('e', -62, -8), 216);
+      s.set(hall('VAULT'), s.across('c', 'd', -139, -99));
+      s.action('aim', 'c', '鏡の光を青い花へ向ける', hall('LENS'), { again: true, unless: 'sky', after: true });
+      const p = s.mark('star', s.across('c', 'd', 153));
+      s.scatter(relic('starflower'), p); s.light(p, 108, [0.49, 0.73, 1], 58);
+      s.well(s.at('c'), 242);
+      for (const v of [-1, 1]) s.set(h('armillary'), s.across('d', 'c', -103, 102 * v));
+      s.light(s.across('d', 'c', 90, 59), 134, [0.65, 0.76, 1], 62);
       s.set(hall('ORRERY'), s.at('z', -141, 90)); s.well(s.at('z'), 318);
       s.earth('c', G_HOLY, 169);
     },

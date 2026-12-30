@@ -200,8 +200,9 @@ export const RELIC = {
   ashbed: 15, // 逃げ込んだ人ごと焼けた跡の、燻る灰の床
   charbeam: 16, // 焼け落ちた梁
   emptysack: 18, // 中身のない、裂けてしぼんだ麻袋
+  starflower: 19, // 割れた星図に根を張った青い花
 } as const;
-export const RELIC_COUNT = 19;
+export const RELIC_COUNT = 20;
 
 const RUST = [0x6a3a28, 0x5a3424, 0x74452e, 0x4e3a30];
 const GRAIN = [0x8a7a52, 0x7e6e48, 0x94845a];
@@ -228,6 +229,7 @@ export function relic(v: number): VoxelModel {
     case RELIC.ashbed: return ashBed();
     case RELIC.charbeam: return charBeams();
     case RELIC.emptysack: return emptySack();
+    case RELIC.starflower: return starflower();
     default: return flowers();
   }
 }
@@ -414,6 +416,35 @@ function flowers(): VoxelModel {
   for (let i = 0; i < 7; i++) {
     const x = 1.5 + hh(i, 0, 0, s) * 6, y = 1.5 + hh(i, 1, 0, s) * 6, z = 3 + Math.floor(hh(i, 2, 0, s) * 3);
     m.put(x, y, z, pick(PETAL, i, 0, s));
+  }
+  return m;
+}
+
+function starflower(): VoxelModel {
+  const m = new VoxelModel(27, 27, 19);
+  // 目盛りの欠けた真鍮の盤から、三本だけ明かりに向かって伸びる。
+  const { sin, cos, PI } = Math;
+  for (let i = 0; i < 84; i++) {
+    if (i > 21 && i < 32 || i >= 67 && i < 73) continue;
+    const a = i * PI / 42, r = 12;
+    m.put(13 + cos(a) * r, 13 + sin(a) * r, 0, i % 7 ? 0x806033 : 0xd5ae66);
+    if (!(i % 7)) for (let u = r - 2; u < r; u++) m.put(13 + cos(a) * u, 13 + sin(a) * u, 0, 0x936f40);
+  }
+  for (let i = 0; i < 11; i++) {
+    const a = i * 2.4, r = 7 + i % 4;
+    m.beam([13, 13, 1], [13 + r * cos(a), 13 + r * sin(a), 1 + (i % 3) * 1.8], 1.31, i % 3 ? 0x374e39 : 0x4a684e);
+  }
+  for (const [x, y, z] of [[8, 12, 11], [19, 11, 9], [14, 17, 15]]) {
+    m.beam([13, 13, 1], [x, y, z], 0.9, 0x5c775d);
+    for (let i = 0; i < 6; i++) {
+      const a = i * PI / 3 + x;
+      for (let r = 1; r <= 4; r++) {
+        const u = x + r * cos(a), v = y + r * sin(a);
+        m.put(u, v, z - 1 + r * 0.36, 0x253e8a);
+        m.put(u, v, z + r * 0.36, r === 4 ? 0x86c7fc : r === 3 ? 0x3472dc : 0x3453b5);
+      }
+    }
+    m.put(x, y, z + 1, 0xffe8a2);
   }
   return m;
 }

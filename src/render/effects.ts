@@ -138,6 +138,11 @@ export class Effects {
     }
     if (e.k === 'hit') { this.hit(e, g); return; }
     if (e.k === 'stain') { this.stain(x, y, 7, 'ichor', 6); return; }
+    if (e.k === 'pinhole') {
+      for (const dir of [a, a + Math.PI]) this.puff(x, y, e.z ?? 13, 5, [168, 209, 238],
+        { dir, spread: 0.21, v: 75, up: 12, grav: 197, glow: 0.26, s: 1.7, life: 0.33 });
+      return;
+    }
     if (e.k === 'sanctuary') {
       this.puff(x, y, 22, 8, [244, 220, 161], { v: 110, up: 18, drag: 2.1, grav: 156, glow: 0.35, life: 0.5 });
       return;

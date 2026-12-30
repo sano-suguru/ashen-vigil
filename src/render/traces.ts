@@ -4,7 +4,7 @@ import { boltLane } from '../game/shot-path';
 import { jammed } from '../game/siege';
 import { front, pressure } from '../game/paths/downwind';
 import { watch } from '../game/paths/workshops';
-import { BRIDGE_FUSE } from '../game/paths/descent';
+import { BRIDGE_FUSE, mirrorAligned, starChart } from '../game/paths/descent';
 import { canal } from '../game/paths/depths';
 import { ROOMS } from '../game/paths/escarpment';
 import { ABBEY_POOLS } from '../game/paths/floodplain';
@@ -247,20 +247,36 @@ export function traces(g: Game, scene: Scene, cam: Camera, px: number) {
       const a = (i - 2) * 0.56 + Math.PI / 2;
       stroke([point(h, a, 21, -4), point(h, a, 21, 4)], i + 1 > n - 1 ? [173, 186, 145] : [92, 74, 40], 0.84);
     }
-  } else if (k === 'towermid' && !flag('sky')) {
-    const mirror = z.spots.find(s => s.id === 'aim')!, dst = z.mark('star');
+  } else if (k === 'towermid') {
+    const mirror = z.spots.find(s => s.id === 'aim')!, dst = z.mark('star'), lit = flag('sky');
+    if (lit) {
+      const { dir, r, w } = starChart(g);
+      const at = (u: number, v: number) => point(dst, dir, u, v);
+      const ink: Color = [146, 207, 255];
+      fillPoly(scene, project(cam, [at(0, -w), at(r, -w), at(r, w), at(0, w)]), px, 59, 122, 187, 0.43);
+      for (const edge of [-w, w]) stroke([at(0, edge), at(r, edge)], ink, 0.68, 5);
+      // 破れた頁の針穴。大きな星ごとに、星座の折れ線を辿って明滅する。
+      const stars = [0, -11, -8, 14, -5, 10, 12, -10, 1, 10, -14, 0];
+      const path = stars.map((v, i) => at(i * r / (stars.length - 1), v));
+      stroke(path, ink, 0.86);
+      for (let i = 1; i < path.length; i++) {
+        const p = path[i], s = i % 3 ? 4 : 7, glow = 0.83 + Math.cos(i - t * 2.8) * 0.16;
+        fillPoly(scene, project(cam, circlePts(p.x, p.y, 2)), px, 207, 236, 255, 1);
+        for (const a of [dir, dir + Math.PI / 2]) stroke([point(p, a, -s, 0), point(p, a, s, 0)], [211, 231, 251], glow);
+      }
+    }
     if (!close(mirror, 230)) return;
-    const a = h.aim, near = Math.hypot(mirror.x - h.x, mirror.y - h.y) < 69;
-    const aligned = near && Math.cos(Math.atan2(dst.y - mirror.y, dst.x - mirror.x) - a) >= 0.935;
-    if (near) {
+    const near = Math.hypot(mirror.x - h.x, mirror.y - h.y) < 69;
+    const aligned = lit || near && mirrorAligned(g);
+    if (near || lit) {
       const p1 = cam.toScreen(mirror.x, mirror.y, 52);
-      const origin = point(mirror, a, 181, 0);
+      const origin = lit ? dst : point(mirror, h.aim, Math.hypot(dst.y - mirror.y, dst.x - mirror.x), 0);
       const p2 = cam.toScreen(origin.x, origin.y, 0);
       for (const sign of [-1, 1]) strokePoly(scene, [p1.x, p1.y, p2.x + sign * px, p2.y], px, 177, 208, 237, aligned ? 0.75 : 0.4, 0, false);
     }
     for (let i = 0; i < 6; i++) {
       const d = i * Math.PI / 3;
-      stroke([point(dst, d, 6, -4), point(dst, d, 13, 1), point(dst, d, 5, 4)], aligned ? [243, 225, 160] : [120, 180, 240], 0.92);
+      stroke([point(dst, d, 15, -4), point(dst, d, 22, 0), point(dst, d, 15, 4)], aligned ? [243, 225, 160] : [120, 180, 240], 0.92);
     }
   } else if (k === 'barrows' && !flag('seventh')) {
     const p = z.mark('bed'), a = Math.atan2(p.y - z.mark('c').y, p.x - z.mark('c').x);

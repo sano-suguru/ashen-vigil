@@ -51,9 +51,24 @@ function slideBed(g: Game, settled = false) {
   }, rest, -angle(bed, p));
 }
 
+export function mirrorAligned(g: Game) {
+  return Math.cos(g.hero.aim - angle(spot(g, 'aim'), mark(g, 'star'))) >= 0.935;
+}
+
+/** 花を起点に穴の列を投影する。端で立つか、横切って追尾弾だけを切るか選べる幅。 */
+export function starChart(g: Game) {
+  const p = mark(g, 'star'), end = mark(g, 'd');
+  return line(p.x, p.y, angle(p, end), dist(p, end) + 39, 22);
+}
+
 function setMirror(g: Game) {
   const s = spot(g, 'aim');
   if (s.after) s.after[2] = angle(s, mark(g, 'star')) - Math.PI / 2;
+  const path = starChart(g);
+  for (let i = 1; i < 9; i++) {
+    const p = forward(path, path.dir, i * path.r / 9);
+    g.zone.lights.push({ ...p, r: 110, z: 37, k: 0.82, soft: true, rgb: [0.31, 0.63, 1], flicker: 0 });
+  }
 }
 
 function carryMeat(g: Game) {
@@ -373,18 +388,24 @@ export const BETWEEN: Record<string, Mech> = {
       const s = spot(g, 'aim');
       if (s.look && dist(s, g.hero) < 69) s.look[2] = g.hero.aim - Math.PI / 2;
     },
+    intercept(g, s) {
+      if (s.look !== 'wisp' || s.home <= 0 || !flag(g, 'sky')) return false;
+      const path = starChart(g);
+      if (!inShape(path, s.x, s.y, s.r)) return false;
+      g.fx({ k: 'pinhole', x: s.x, y: s.y, z: s.z, a: path.dir });
+      return true;
+    },
     use(g, s) {
       if (s.id !== 'aim' || flag(g, 'sky')) return;
-      const d = g.hero.aim, p = mark(g, 'star');
-      g.fx({ k: 'starline', x: s.x, y: s.y, a: d, r: 260 });
-      const a = angle(s, p);
-      if (Math.cos(d - a) < 0.935) {
+      const p = mark(g, 'star'), hit = mirrorAligned(g);
+      g.fx({ k: 'starline', x: s.x, y: s.y, a: hit ? angle(s, p) : g.hero.aim, r: dist(s, p) });
+      if (!hit) {
         g.note('鏡の光は、青い花の上を外れた。', 'info');
         return;
       }
       done(g, 'sky'); setMirror(g);
       g.fx({ k: 'star', ...p, r: 49 });
-      g.note('星図の裏板が落ちた。', 'place');
+      g.note('星図の裏板が落ちた。青い光が死霊の火を消す。', 'place');
     },
   },
   manormid: {

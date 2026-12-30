@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import { circle, foeStrike, kill, strike } from '../../src/game/combat';
 import { spotLook, spotShown, useSpot, usablePortal } from '../../src/game/spots';
+import { starChart } from '../../src/game/paths/descent';
 import { mechOf } from '../../src/game/mechanisms';
 import { angle, dist, flag, forward, mark, spot } from '../../src/game/paths/wayside';
 import { saveGame, loadGame } from '../../src/game/save';
@@ -245,6 +246,56 @@ test('鏡は操作時の照準で光が反射する。星図は階段を使う�
   expect(hidden(g, 'aim')).toBe(true);
   expect(look(g, 'aim')?.[2]).toBeCloseTo(d - Math.PI / 2);
   expect(look(reload(g), 'aim')).toEqual(look(g, 'aim'));
+});
+
+test('書架を巡る道と死霊を抜ける道があり、青い花から通路の端まで光を遮る物がない', () => {
+  for (const seed of [42, 9377, 123456, 77119]) {
+    const g = enter('towermid', seed);
+    expect(stairs(g)).toBe('');
+    const p = starChart(g), z = g.zone;
+    expect(z.sees(p.x, p.y, mark(g, 'c').x, mark(g, 'c').y)).toBe(true);
+    for (const v of [-p.w, 0, p.w]) {
+      for (let t = 0; t <= p.r; t += 6) {
+        const q = forward(p, p.dir, t, v);
+        if (!z.fits(q.x, q.y, 6)) throw new Error(`${seed} の星図が ${t},${v} で途切れる`);
+      }
+    }
+    const at = (room: string) => z.packs.filter(group => dist(group, mark(g, room)) < 180);
+    expect(at('e').map(q => q.name)).toContain('頁を破った写字生');
+    expect(at('d').flatMap(p => p.foes).some(q => q.startsWith('wraith'))).toBe(true);
+    expect(z.spots.filter(q => q.kind === 'chest' && spotShown(g, q))).toHaveLength(2);
+    expect(z.spots.filter(q => q.kind === 'chest' && q.when === 'sky')).toHaveLength(1);
+  }
+});
+
+test('星図は横切る死霊の火だけを消す。外れた照準、弓、通路の脇、主人公の攻撃は光に吸われない', () => {
+  const g = enter('towermid'), at = spot(g, 'aim');
+  const d = angle(at, mark(g, 'star'));
+  const cross = (g: Game) => {
+    const p = starChart(g), a = p.dir + Math.PI / 2;
+    const launch = (v: number, look: string, team: 'hero' | 'foe') => g.shoot({
+      ...forward(p, p.dir, p.r * 0.55, v), vx: 150 * Math.cos(a), vy: 150 * Math.sin(a), z: 13, r: 5,
+      team, look, hit: { type: 'taint', dmg: 5 }, home: look === 'wisp' ? 1.6 : 0,
+      ret: false, life: 2, pierce: 0, chain: 0,
+    });
+    g.takeFx();
+    const arrow = launch(-31, 'foearrow', 'foe'), own = launch(-31, 'wisp', 'hero');
+    const ghost = launch(-31, 'wisp', 'foe'), far = launch(34, 'wisp', 'foe');
+    run(g, 4);
+    for (const s of [arrow, own, far]) expect(g.shots.includes(s)).toBe(true);
+    const lost = !g.shots.includes(ghost);
+    expect(g.takeFx().filter(e => e.k === 'pinhole')).toHaveLength(lost ? 1 : 0);
+    g.shots = [];
+    return lost;
+  };
+  g.hero.aim = d - 1; tap(g, 'aim'); expect(cross(g)).toBe(false);
+  const dark = g.zone.lights.length;
+  g.hero.aim = d; tap(g, 'aim'); expect(cross(g)).toBe(true);
+  expect(g.zone.lights.length).toBeGreaterThan(dark);
+  expect(g.zone.spots.filter(q => q.kind === 'chest' && spotShown(g, q))).toHaveLength(3);
+  const loaded = reload(g);
+  expect(loaded.zone.lights).toEqual(g.zone.lights);
+  expect(cross(loaded)).toBe(true);
 });
 
 test('肉を置くと虫は裏口を目指す。空の手では先に置けない', () => {

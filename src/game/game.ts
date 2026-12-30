@@ -553,6 +553,7 @@ export class Game {
       } else {
         const stopped = crossWall(this, s, px, py);
         end ||= stopped;
+        if (!end && this.mech?.intercept?.(this, s)) { s.life = -1; gone = true; continue; }
         if (!end && this.relics.alchemy.catchShot(this, s)) { s.life = -1; gone = true; continue; }
         if (!end && this.company?.rule?.intercept) {
           const into=this.company.rule.intercept(this,s);
