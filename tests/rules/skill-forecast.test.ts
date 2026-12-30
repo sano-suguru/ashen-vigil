@@ -3,6 +3,9 @@ import { act, arena, foe, learn, run, wear } from '../helpers/game';
 import { forecast } from '../../src/game/skill-forecast';
 import { payment, skillReady, useSkill } from '../../src/game/hero';
 import { SKILL_IDS, SKILLS } from '../../src/game/skills';
+import { buildingTip } from '../../src/ui/wardbook';
+import { skillNote, skillText } from '../../src/ui/describe';
+import { WALLED } from '../../src/world/zone';
 import { WEAPONS } from '../../src/game/weapons';
 
 test('技の帳面を何度開いても、待ち伏せ・エコー・十字撃ち・六体撃破を消費しない', () => {
@@ -163,4 +166,28 @@ test.each([0, 3])('虎挟み。主の足は止まらず、踏んだ相手の傷�
   expect(f.mark).toBeCloseTo(1 / 60);
   run(g, 1);
   expect(f.mark).toBe(0);
+});
+
+test.each([false, true])('大矢の通常射撃は奥へ。引き寄せ付きの遠い連ね矢だけ逆に動く。引き寄せ %s', pull => {
+  for (const shot of ['basic', 'far', 'near']) {
+    const g = arena(), { x, y } = g.hero;
+    g.level = 20;
+    wear(g, 'bow', 'weapon', { virtues: ['stake'], make: 0 });
+    wear(g, 'gauntlets', 'hands', { virtues: pull ? ['snatch'] : [] });
+    learn(g, 'volley');
+    const f = forecast(g, 'volley'), basic = shot === 'basic';
+    expect(f.pullArrow).toBe(pull);
+    expect(skillText(f).includes('引き寄せ')).toBe(pull);
+    expect(skillNote(f).includes('通常射撃')).toBe(pull);
+    expect(buildingTip(g, 'palisade').includes('通常射撃')).toBe(pull);
+    const d = shot === 'near' ? 43 : 136;
+    for (let q = -40; q <= 40; q += 8) g.zone.nav[g.zone.cellOf(x + d + 26, y + q)] = WALLED;
+    const enemy = foe(g, 'zombie', d, 0, { still: true, hp: 10_000 });
+    run(g, 61, t => ({ attack: basic && !t, skills: !basic && !t ? 1 : 0 }));
+    const pushed = !(pull && shot === 'far');
+    expect(enemy.hp).toBeLessThan(enemy.max);
+    expect(enemy.x - x > d).toBe(pushed);
+    expect(enemy.root > 0).toBe(pushed);
+    expect(g.takeFx().some(e => e.art === 'wallPin')).toBe(pushed);
+  }
 });

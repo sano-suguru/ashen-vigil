@@ -53,7 +53,9 @@ export function buildingTip(g: Game, k: BuildKind): string {
     case 'bank': return k === 'gate'
       ? '金の点線は初弾の往路。門は通り抜け、その先の柵や石壁で跳ねる。'
       : '金の点線は壁の中央を狙う初弾の往路。丸は反射点。敵がいない時の筋を示す。';
-    case 'stake': return '金の点線は大矢の射程。敵の背に壁が来る角度から射ると、縫い止められる。';
+    case 'stake': return has('snatch')
+      ? '金の点線は大矢の射程。手前に杭、奥に壁を。「連ね矢」で引き、通常射撃で壁へ押す。'
+      : '金の点線は大矢の射程。敵の背に壁が来る角度から射ると、縫い止められる。';
     case 'drill': return '金の点線は初弾の射程。道を細く絞り、一列に並んだ敵を貫ける。';
   }
   const wall = BUILDS[k].walls;

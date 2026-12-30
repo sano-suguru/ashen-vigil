@@ -120,7 +120,9 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game, { copies = false,
   if (lost.length) out.append(el('div', 'small down', `外れる効果　${lost.join('・')}`));
   for (const id of it.virtues) {
     const v = VIRTUES[id];
+    const pull = id === 'stake' ? other.gifts.has('snatch') : id === 'snatch' && other.gifts.has('stake');
     out.append(el('div', 'uniq virtue', el('b', '', v.label), '　', v.text));
+    if (pull) out.append(el('div', 'small gold', '大矢と引き寄せ　「連ね矢」で遠くの敵を手前に引き、通常射撃で押し返す。'));
   }
   if (openWork(shown)) out.append(el('div', 'small gold work-hint', '鍛冶場で空き枠に基本の細工を一つ足せる。'));
   for (const [k, v] of after) if (!base.has(k)) out.append(el('div', 'aff', affixText(k, v), diff(k, v)));
@@ -144,6 +146,7 @@ export function skillText(f: Forecast): string {
       if (P.trap) return '敵が踏むと盾が飛び出し、体勢を大きく削る。';
       break;
     case 'volley':
+      if (f.pullArrow) return (P.ring ? '前後左右に大矢を一本ずつ。' : '大矢を一本。') + '遠い敵は引き寄せ、近い敵は押し返す。';
       if (P.f.has('stake')) return P.ring ? '前後左右に大矢を一本ずつ放つ。壁際の敵を縫い止める。' : '重い矢を一本放つ。壁際の敵を縫い止め、巨体の体勢を崩す。';
       if (P.ring) return `前後左右に${count}本ずつ放つ。一本は照準の先へ飛ぶ。`;
       return `扇に${count}本の矢を放つ。寄られた時ほどまとめて当たる。`;
@@ -204,6 +207,7 @@ export function skillNote(f: Forecast): string {
   if (f.s.id === 'bash' || f.s.id === 'crush') out.push('主の体勢を削り切ると、動きが止まり、追撃の隙ができる。');
   if (f.s.id === 'break') out.push(`主に骨割りを決めると、追撃の隙が最大${BREAK_TIME}秒縮む。`);
   if (f.s.id === 'oil') out.push('隣り合う敵にまとめて火をつけると、爆風の威力は最大1.5倍。一体に当たるのは0.25秒に一度。');
+  if (f.pullArrow) out.push('壁際に縫い止めるなら通常射撃。遠くの巨体は引けず、印が付き体勢が削れる。');
   if (f.s.id === 'volley' && f.count > 1) out.push('一度に同じ敵に当たる矢は、二本目から威力が7割になる。');
   if (f.s.id === 'snare') out.push('主は足が止まらない。踏んだ後の動きを読んで次の矢を放つ。');
   if (f.s.id === 'longshot') out.push('遠くに届くほど威力が上がる。');

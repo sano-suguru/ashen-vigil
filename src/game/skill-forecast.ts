@@ -54,6 +54,7 @@ export function forecast(g: Game, id: string) {
   const far = id === 'longshot' ? power * longshotScale(1) : power;
   return {
     s, P, gift, count, command, throwNext, near, far, width, expanded: P.area > base.area,
+    pullArrow: P.f.has('stake') && !!g.flag('v.snatch'),
     spirit: command ? 0 : gift.spirit, hp: command ? 0 : P.hp * g.stats.hp + gift.pawn,
     cooldown: g.hero.cds[id] ?? 0,
   };
