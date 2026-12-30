@@ -3,6 +3,7 @@
 import type { Game } from './game';
 import type { Cast, Params } from './skills';
 import type { Hit, Shot } from './types';
+import { liftShot } from './flight';
 import { line, strike } from './combat';
 import { hypot } from '../core/math';
 
@@ -118,6 +119,7 @@ export function hurl(c: Cast, out: Hit, returning: Hit): void {
     const shot = g.shoot({ team: 'hero', x: c.x + x * 10, y: c.y + y * 10, z: 13, vx: 620 * x, vy: 620 * y, r: 7 * P.area,
       hit: out, life: 0.55, pierce: P.pierce, chain: 0, ret: false,
       look: 'spear', home: P.home, ...(c.first ? { plant: 12, onEnd: plant } : {}) });
+    liftShot(shot, c.sight);
     if (seen) shot.seen = seen;
     else seen = shot.seen;
   }

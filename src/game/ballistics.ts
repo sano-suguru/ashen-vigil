@@ -2,6 +2,7 @@
 import type { Game } from './game';
 import type { AttackKit, Hit, Item, Shot } from './types';
 import { BANK_LIMIT, BANK_TIME, GUIDED_SPEED, HEAVY_SPEED, SPLINTER, contact, type Contact, rebound, releaseSpeed } from './shot-path';
+import { liftShot } from './flight';
 import { hypot } from '../core/math';
 import { circle, hurtStruct, inShape, line, strike } from './combat';
 import { BUILDS } from './builds';
@@ -120,17 +121,19 @@ export function fireWeapon(g: Game, step: number, dir: number, hit: Hit, reach: 
     if (g.flag('v.salvo')) g.afterHeld(0.15, () => high(tx, ty, 0.55, false));
     return;
   }
+  const sight = h.act?.direct === true ? g.lastIntent.sight : undefined;
   const more = !!g.flag('v.fan'), n = g.flag('v.stake') ? 1 : count + (more ? 2 : 0);
   const one = (a: number, k: number, ox = 0, oy = 0) => {
     const dx = ox + Math.cos(a)*8, dy = oy + Math.sin(a)*8;
     const clear = clearDraw(g, x, y, dx, dy);
-    return armShot(g, g.shoot({
+    const s = armShot(g, g.shoot({
       team: 'hero', x: clear ? x + dx : x, y: clear ? y + dy : y, z: 13,
       vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: bow ? ARROW_RADIUS : 8,
       hit: { ...hit, dmg: hit.dmg * k }, life: reach / v, pierce: kit.statFlags.pierceall ? 1 : 0, chain: 0, ret: false, look: bow ? 'arrow' : 'mote', home: bow ? 0 : 3,
     }), true);
+    return liftShot(s, sight);
   };
-  const cross = Math.min(reach, Math.max(35, hypot(g.lastIntent.ax - x, g.lastIntent.ay - y)));
+  const cross = Math.min(reach, Math.max(35, hypot((sight?.x ?? g.lastIntent.ax) - x, (sight?.y ?? g.lastIntent.ay) - y)));
   for (let i = 0; i < n; i++) {
     const offset = i - (n - 1) / 2;
     let a = dir + offset * (spread || 0.16), ox = 0, oy = 0;
@@ -205,6 +208,7 @@ export function hitWall(g: Game, s: Shot, at: Contact): boolean {
     const speed = hypot(s.vx,s.vy);
     s.vx = Math.cos(d)*speed; s.vy = Math.sin(d)*speed;
     if (s.banks) {
+      delete s.rise;
       delete s.guided;
       if (s.seekAt !== undefined) s.seekAt = s.t + 0.09;
       if (g.horde && s.team === 'hero') s.bankPost = banked(g, at.wall);

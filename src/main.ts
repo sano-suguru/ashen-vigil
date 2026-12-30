@@ -3,9 +3,10 @@ import { focusApproach } from './render/approach';
 import './style.css';
 import { regionOf } from './game/rewards';
 import { Game } from './game/game';
+import { directAim, directSwing } from './game/hero';
 import { swingMarks } from './game/handling';
 import { canSave } from './game/save';
-import { NO_INTENT, type BuildKind, type Intent } from './game/types';
+import { NO_INTENT, type BuildKind, type Intent, type Sight } from './game/types';
 import { STEP } from './core/ticks';
 import { ORIGINS, ORIGIN_IDS, type OriginId } from './game/origins';
 import { HARDNESS } from './game/scale';
@@ -235,7 +236,7 @@ ui.onAsk = (a) => { if (a.kind === 'lapse') play(a.id as LapseKind); };
 
 // ───── 入力
 
-function intent(): Intent {
+function intent(sight?: Sight): Intent {
   const k = settings.keys, c = renderer.cam, m = renderer.toWorld(input.mouseX, input.mouseY);
   let sx = (input.walking(k, 'right') ? 1 : 0) - (input.walking(k, 'left') ? 1 : 0), sy = (input.walking(k, 'down') ? 1 : 0) - (input.walking(k, 'up') ? 1 : 0);
   const l = Math.hypot(sx, sy); if (l > 1) { sx /= l; sy /= l; }
@@ -244,6 +245,7 @@ function intent(): Intent {
   (['s2', 's3', 's4', 's5', 's6'] as const).forEach((a, i) => { if (input.isDown(k[a])) skills |= 2 << i; });
   if (!input.isDown(k.use)) swallowUse = false;
   const it: Intent = { mx: l ? d.x : 0, my: l ? d.y : 0, ax: m.x, ay: m.y, attack: input.lmb || latch.attack, skills, dodge: input.isDown(k.dodge) || latch.dodge, flask: input.isDown(k.flask) || latch.flask, use: (input.isDown(k.use) || latch.use) && !ui.talking && !swallowUse };
+  if (sight) it.sight = sight;
   return it;
 }
 function latchKeys(): void {
@@ -293,6 +295,11 @@ function buildMode(g: Game): View['ghost'] {
 
 const pan = (x: number, y: number): number => { const p = renderer.toCss(x, y); return Math.max(-1, Math.min(1, ((p.x / innerWidth) * 2 - 1) * 1.1)); };
 let prev = 0, lightT = 0, marked = 0;
+function canAim(g: Game): boolean {
+  const h = g.hero;
+  if (h.dead > 0) return false;
+  return h.act && !h.act.fired ? directAim(h.act) : directSwing(g, swingMarks(h));
+}
 function frame(now: number): void {
   requestAnimationFrame(frame);
   const real = Math.min(0.1, Math.max(0.001, (now - prev) / 1000)); prev = now;
@@ -307,12 +314,14 @@ function frame(now: number): void {
 /** 一フレーム。検査の道具からも同じ物を呼ぶ。 */
 export function tick(g: Game, real: number): void {
   const pause = ui.paused || loading.isOpen();
-  let ghost: View['ghost'] = null;
+  let ghost: View['ghost'] = null, sight: Sight | undefined;
   if (!pause) {
     input.resumeAim();
     latchKeys(); acc = Math.min(acc + real, STEP * 6);
+    // この画面を見てクリックした一点。次の絵まで複数回の更新を進める時も、敵を追わせない。
+    sight = settings.aimAtBody ? renderer.sight(g, input.mouseX, input.mouseY)?.sight : undefined;
     while (acc >= STEP) {
-      acc -= STEP; smooth.mark(g); g.update(intent());
+      acc -= STEP; smooth.mark(g); g.update(intent(sight));
       latch = blankPress();
       if (g.zoneStamp !== zoneSeen) break;
     }
@@ -336,13 +345,16 @@ export function tick(g: Game, real: number): void {
   const marks = pause || ui.building ? 0 : swingMarks(h);
   if (marked !== marks) { marked = marks; canvas.dataset.swings = String(marks); }
   if (moving) smooth.apply(g, acc / STEP);
-  // 狙う先へ少しだけ画面を寄せ、遠くの相手を見やすくする。
-  const m = renderer.toWorld(input.mouseX, input.mouseY), dx = (m.x - h.x) * 0.1, dy = (m.y - h.y) * 0.1, l = Math.hypot(dx, dy), k = ui.building ? 0 : Math.min(1, 34 / (l || 1));
-  if (!ui.building) renderer.cam.update(real, h.x + dx * k, h.y + dy * k); else { const e = edge(); renderer.cam.update(real, renderer.cam.x + e.x, renderer.cam.y + e.y); }
+  const shooting = !pause && canAim(g);
+  if (!ui.building) renderer.cam.follow(real, h.x, h.y, renderer.toWorld(input.mouseX, input.mouseY), !!sight && shooting && !h.moving);
+  else { const e = edge(); renderer.cam.update(real, renderer.cam.x + e.x, renderer.cam.y + e.y); }
   if (input.wheel && !ui.building && !ui.open) renderer.cam.zoomBy(input.wheel, innerHeight);
   renderer.render(g, { time: clock, dt: pause ? 0 : real, real, ghost, trace: ui.trace, inspecting: ui.building ? ui.hover : null, hint: true, reading: ui.reading });
   const at = (x: number, y: number, z = 0): { x: number; y: number } => renderer.toCss(x, y, z);
-  ui.frame(real, at, { x:input.mouseX, y:input.mouseY }, renderer.cam.angle);
+  const pointed = !pause && !ui.building && settings.aimAtBody ? renderer.sight(g, input.mouseX, input.mouseY) : undefined;
+  const aim = pointed && shooting ? 'body' : '';
+  if ((canvas.dataset.sight ?? '') !== aim) canvas.dataset.sight = aim;
+  ui.frame(real, at, { x:input.mouseX, y:input.mouseY, foe: pointed?.foe }, renderer.cam.angle);
   if (moving) smooth.restore();
   sound(g, real);
   pace(real);

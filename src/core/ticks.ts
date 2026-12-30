@@ -2,6 +2,11 @@
 export const HZ = 60;
 export const STEP = 1 / HZ;
 
+/** よろけて膝を折る姿と、追い打ちの当たる高さを同じ時刻に切り替える。 */
+export function staggerFrame(t: number, frames = 2): number {
+  return frames === 3 ? Math.min(2, Math.floor(t * 8.5)) : Math.min(1, Math.floor(t * 6));
+}
+
 // 判定時刻を過ぎたら、その更新の中で打撃の姿に進む。攻撃を止める一瞬も両方の時計を止める。
 export function contactFrame(f: { poseT: number; poseHit: number; poseDur: number }, n: number): number {
   if (n === 2) return f.poseT < f.poseHit ? 0 : 1;

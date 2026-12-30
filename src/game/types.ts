@@ -103,6 +103,8 @@ export interface Act {
   kind: 'attack' | 'skill' | 'dodge' | 'stagger' | 'drink' | 'rise' | 'use' | 'regrip';
   /** 武器を手放した後、次の一打までの速さと、技へつなげるか。 */
   regrip?: { rate: number; swing: boolean };
+  /** 地面の指定と区別し、直接放つ一射だけ敵の高さを使う。 */
+  direct?: boolean | (() => boolean);
   t: number;
   /** 当たる（効く）時。 */
   hitAt: number;
@@ -350,6 +352,8 @@ export interface Trap { hub?: Trap; id: number; x: number; y: number; r: number;
 export interface Keg { loose?: boolean; roll?: { a: number; d: number }; id: number; x: number; y: number; t: number; fire: (x: number, y: number) => void }
 
 export interface Shot {
+  /** 飛んでいる姿の高低差。見張り台の射線や地上の当たり判定とは独立。 */
+  rise?: { lift: number; peak: number; fall: number };
   id: number;
   team: 'hero' | 'foe';
   x: number;
@@ -571,7 +575,10 @@ export interface Fx {
   art?: string;
 }
 
+export interface Sight { x: number; y: number; z: number; r: number }
 export interface Intent {
+  /** 画面に描かれた体か継ぎ目を指した時だけ。地面の狙いも残す。 */
+  sight?: Sight;
   mx: number;
   my: number;
   /** 狙う所（区画の座標）。 */

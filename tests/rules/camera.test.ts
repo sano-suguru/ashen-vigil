@@ -149,3 +149,19 @@ test('建築で敵を辿る時、寄せ具合を変えず、長い跡でも灯�
     }
   }
 });
+
+test('弓を引く間に、マウスを止めた小鳥の上から照準を滑らせない', () => {
+  for (const hz of [10, 30, 60, 144]) {
+    const cam = new Camera();
+    cam.w=1000; cam.h=600; cam.fit(600); cam.jump(2100,1200);
+    const screen = () => cam.toScreen(2268,1200,28);
+    const p = screen();
+    for (let i=0; i<hz; i++) cam.follow(1/hz,2100,1200,cam.toWorld(p.x,p.y),true);
+    expect(screen()).toEqual(p);
+    for (let i=0; i<hz; i++) cam.follow(1/hz,2100,1200,cam.toWorld(p.x,p.y),false);
+    expect(screen().x).toBeLessThan(p.x-20);
+    cam.jump(1700,1000);
+    for (let i=0; i<hz; i++) cam.follow(1/hz,2100,1200,cam.toWorld(p.x,p.y),true);
+    expect(Math.hypot(cam.x-2100,cam.y-1200)).toBeLessThanOrEqual(34);
+  }
+});

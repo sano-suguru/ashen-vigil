@@ -97,7 +97,7 @@ function cursorMark(): string {
 }
 
 /** 通常攻撃を一打放つごとに、照準の上の左右に金の鋲が立つ。中央の隙間と狙いは変えない。 */
-function crosshair(marks: number): string {
+function crosshair(marks: number, body = false): string {
   const ctx = new ImageData(30, 30);
   const points: [number, number, string][] = [[0, 0, '#f6c466']];
   const iron = marks === 2 ? '#ffdc8a' : '#e8dcc0';
@@ -105,6 +105,8 @@ function crosshair(marks: number): string {
     for (let d = 3; d <= 5; d++) {
       points.push([side * d, 0, iron], [0, side * d, iron]);
     }
+    // 下に一対の鉤。連撃の鋲と位置も形も分け、体の輪郭と中央の金の点を残す。
+    if (body) points.push([side*5, 3, '#76d5ff'], [side*5, 4, '#9ae8ff'], [side*4, 4, '#c6f7ff'], [side*3, 4, '#76d5ff']);
     if (marks >= (side < 0 ? 1 : 2)) {
       const x = 4 * side;
       points.push([x, -5, '#fff0ae'], [x - 1, -4, '#ffcb58'], [x + 1, -4, '#ffcb58'],
@@ -133,6 +135,7 @@ export function installPixelArt(): void {
   // カーソルは 2 倍で出す（ブラウザのカーソルは拡大されないため、自前で大きく描く）。
   for (let marks = 0; marks <= 2; marks++) {
     root.setProperty(`--crosshair${marks || ''}`, `url(${crosshair(marks)}) 15 15, crosshair`);
+    root.setProperty(`--aimed${marks || ''}`, `url(${crosshair(marks, true)}) 15 15, crosshair`);
   }
 }
 

@@ -73,8 +73,8 @@ export class Quarry {
     this.wait = this.hold = 0;
   }
 
-  update(g:Game, dt:number, screen:Screen, mouse:Point) {
-    const pick = target(g, screen, mouse, this.current?.id ?? 0);
+  update(g:Game, dt:number, screen:Screen, mouse:Point, body?:Foe) {
+    const pick = body && body.rank !== 3 ? body : target(g, screen, mouse, this.current?.id ?? 0);
     if (pick !== this.candidate) { this.candidate = pick; this.wait = 0; }
     this.wait += dt;
     this.hold -= dt;

@@ -5,12 +5,13 @@ import { behead, FAULT_HALF_ANGLE, till } from './earth';
 import { mothAt, LAMP_RADIUS } from './rites';
 import { knell } from './chimes';
 import { hurl, RECALL } from './javelins';
+import { liftShot } from './flight';
 import { ARROW_RADIUS, armShot } from './ballistics';
 // 技。6 系統の武器と 3 系統の力。どの技も「どこから・どちらへ・どこを狙って」だけで動き、
 // 装備の特殊効果と固有装備は、その技の値（Params）を書き換えて動きを変える。
 import type { Game } from './game';
 import { FLURRY_STEP, WHIRL_STEP } from './handling';
-import type { Act, Family, Foe, Hit, Patch, Power, Shot, Wound } from './types';
+import type { Act, Family, Foe, Hit, Patch, Power, Shot, Sight, Wound } from './types';
 import { arc, circle, line, ring, strike, stagger } from './combat';
 import { hypot } from '../core/math';
 
@@ -42,7 +43,7 @@ export interface Params {
   home: number;
   f: Set<string>;
 }
-export interface Cast { g: Game; id: string; P: Params; x: number; y: number; dir: number; ax: number; ay: number; k: number; first: boolean; repeat?: boolean;
+export interface Cast { sight?: Sight; g: Game; id: string; P: Params; x: number; y: number; dir: number; ax: number; ay: number; k: number; first: boolean; repeat?: boolean;
   cross?: Hit['cross'];
   /** 骸が見つからない時に限り、この一手の支払いを取り消す。 */
   paid?: { spirit: number; hp: number; returned?: boolean };
@@ -110,9 +111,11 @@ function fly(c: Cast, dir: number, speed: number, hit: Hit, o: ShotOpts): Shot {
     r: (o.r ?? 6) * P.area, hit, life: o.life, pierce: P.pierce, chain: 0, ret: P.ret,
     look: o.look, home: P.home, ...(o.onTick ? { onTick: o.onTick } : {}),
   });
-  if (!armsShot(c.id)) return shot;
-  if (P.splitSpots) { shot.splitSpots = P.splitSpots; shot.splitScale = P.area; }
-  return armShot(g, shot, false, P.f);
+  if (armsShot(c.id)) {
+    if (P.splitSpots) { shot.splitSpots = P.splitSpots; shot.splitScale = P.area; }
+    armShot(g, shot, false, P.f);
+  }
+  return liftShot(shot, c.sight);
 }
 export const armsShot = (id: string) => id === 'volley' || id === 'longshot' || id === 'sending';
 /** 連ね矢と導きの灯の一方向の本数。十字撃ちは正面に矢を残しつつ、四方を埋め尽くさない。 */

@@ -18,6 +18,9 @@ import { hasCenser, type Swing } from '../core/censer';
 import { censerAt, censerCel } from './censer';
 import { GIANTS, joint } from '../game/giants';
 import type { Game } from '../game/game';
+import { woundHeight } from '../game/foes';
+import { shotPose } from '../game/flight';
+import { pickShot, type Shown } from './sight';
 import type { Foe, Structure } from '../game/types';
 import type { LightSource } from '../game/light';
 import type { Prop, Zone } from '../world/zone';
@@ -177,7 +180,7 @@ export class Renderer {
   private sheenHas = false;
   private drops: { x: number; y: number }[] = [];
   private flakes: { x: number; y: number; s: number; t: number }[] = [];
-  private last = new WeakMap<object, { sp: Sprite; scale: number; frame: number; z: number }>();
+  private last = new WeakMap<object, Shown>();
   private frame = 0;
   private dk = 0;
   private lightning = 0;
@@ -248,6 +251,11 @@ export class Renderer {
     const c = this.cam, k = c.zoom; c.zoom = k * this.dpr;
     const p = c.toScreen(x, y, z); c.zoom = k;
     return { x: p.x / this.dpr, y: p.y / this.dpr };
+  }
+
+  sight(g: Game, sx: number, sy: number) {
+    if (g.zoneStamp !== this.zoneAt || g.zone !== this.zone) return;
+    return pickShot(g, sx * this.dpr, sy * this.dpr, this.xray.figures, this.last);
   }
 
   private airOf(x: number, y: number): { fog: number; forest: number; green: number; haze: number } {
@@ -773,6 +781,11 @@ export class Renderer {
     if (GIANTS[f.kind] && (f.cds.expose > 0 || f.state === 'stagger')) {
       const p = joint(f);
       out.push({ key: cam.flatY(x, y) + 0.5, draw: () => {
+        const shown = this.last.get(f);
+        if (shown?.frame === this.frame) {
+          const s = cam.toScreen(p.x, p.y, p.z);
+          shown.seam = { ...p, sx: s.x, sy: s.y };
+        }
         // 弛んだ継ぎ目からだけ、二度明滅する火の粉が漏れる。
         const k = 0.67 + Math.cos(f.poseT * 13) * 0.27;
         this.stick(p.x, p.y, p.z - 2, p.x, p.y, p.z + 4, [115, 42, 23], k, 5);
@@ -827,12 +840,15 @@ export class Renderer {
       key: cam.flatY(x, y),
       draw: () => {
         const s = get();
-        this.last.set(owner, { sp: s.sp, scale: s.scale, frame: this.frame, z });
+        const shown: Shown = { sp: s.sp, scale: s.scale, frame: this.frame, x, y, z };
+        if (tint === XRAY_FOE) shown.chest = woundHeight(owner as Foe);
+        this.last.set(owner, shown);
         this.footShadow(owner, x, y, z, deck, 6.5 * s.scale, s.sink ?? 0);
         this.tint = tint; this.tintHero = hero; this.mark = mark; this.xray.owner = owner;
         const hd = (owner as { hitDir?: number }).hitDir; this.recoil = hd === undefined ? (hero ? -1 : 0) : Math.cos(hd + cam.angle) >= 0 ? 1 : -1;
         const wet = wade || this.zone.wade(x, y);
-        if (s.sink || (wet > 0.04 && z <= 0)) this.sunk(s.sp, x, y, deck, s.sink ?? Math.round(wet * 8), alpha, flash, s.scale, !s.sink);
+        if (s.sink || (wet > 0.04 && z <= 0))
+          shown.waterline = this.sunk(s.sp, x, y, deck, s.sink ?? Math.round(wet * 8), alpha, flash, s.scale, !s.sink);
         else this.sprite(s.sp, x, y, z + deck, alpha, flash, s.scale);
         this.tint = null; this.tintHero = false; this.mark = 'person';
       },
@@ -889,17 +905,18 @@ export class Renderer {
     ctx.globalAlpha = 1;
   }
   /** 土や水に沈んだ体：地面の線より下を切る。水なら、下も薄く透かす。 */
-  private sunk(sp: Sprite, x: number, y: number, deck: number, sink: number, alpha: number, flash: number, scale: number, water: boolean): void {
+  private sunk(sp: Sprite, x: number, y: number, deck: number, sink: number, alpha: number, flash: number, scale: number, water: boolean): number {
     const { cam, post } = this, s = cam.toScreen(x, y, deck), k = cam.zoom * scale, edge = [-1e4, Math.round(s.y - (water ? 2 * k : 0)), 1e4, Math.round(s.y - (water ? 2 * k : 0))];
     const top = edgeRegion(edge, -1e5, 0, 0), ctx = post.scene;
     ctx.save(); ctx.clip(top); post.surfaces.clips.push(top);
     this.put(sp, s.x, s.y + sink * k, k, alpha, flash);
     post.surfaces.clips.pop(); ctx.restore();
-    if (!water) return;
+    if (!water) return edge[1];
     const low = edgeRegion(edge, 1e5, 0, 0), t = this.tint, hero = this.tintHero, n = this.normals;
     this.tint = null; this.tintHero = false; this.normals = false;
     ctx.save(); ctx.clip(low); this.put(sp, s.x, s.y + sink * k, k, alpha * 0.28, 0); ctx.restore();
     this.tint = t; this.tintHero = hero; this.normals = n;
+    return edge[1];
     const q = Math.max(1, Math.round(cam.zoom)), r = Math.round(7 * k);
     ctx.fillStyle = 'rgba(196,212,208,0.45)';
     for (let i = -r; i <= r; i += q) { const u = i / r; if (Math.abs(u) > 0.25 && Math.abs(u) < 0.45) continue; ctx.fillRect(Math.round(s.x) + i, edge[1] + Math.round((Math.sqrt(1 - u * u) * r * 0.28) / q) * q, q, q); }
@@ -1396,8 +1413,9 @@ export class Renderer {
   private drawShots(g: Game): void {
     const { cam } = this, time = g.time;
     for (const s of g.shots) {
-      const z = s.z + deckLift(this.bridges, s.x, s.y); this.blob(s.x, s.y, 4, 0.35);
-      this.stamp(flyCel(s.look, s.hit.type, Math.atan2(s.vy, s.vx) + cam.angle, s.t), s.x, s.y, z);
+      const a = Math.atan2(s.vy, s.vx) + cam.angle, p = s.rise && shotPose(s, a, SQ);
+      const z = (p?.z ?? s.z) + deckLift(this.bridges, s.x, s.y); this.blob(s.x, s.y, 4, 0.35);
+      this.stamp(flyCel(s.look, s.hit.type, p?.angle ?? a, s.t), s.x, s.y, z);
     }
     for (const l of g.lobs) {
       const k = Math.min(1, l.t / l.dur), d = Math.hypot(l.x1 - l.x0, l.y1 - l.y0), z = 14 + Math.sin(k * Math.PI) * (18 + d * 0.22), x = l.x0 + (l.x1 - l.x0) * k, y = l.y0 + (l.y1 - l.y0) * k;

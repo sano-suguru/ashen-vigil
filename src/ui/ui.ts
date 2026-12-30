@@ -4,7 +4,7 @@ import { bossPoise } from '../game/matchup';
 import { canShare } from '../game/warband';
 import { ORIGINS } from '../game/origins';
 import type { Ask, Game } from '../game/game';
-import type { BuildKind, Fx, Item, SlotName, StatKey, Structure } from '../game/types';
+import type { BuildKind, Foe, Fx, Item, SlotName, StatKey, Structure } from '../game/types';
 import { FAMILY_NAMES, WOUND_NAMES, type Mat } from '../game/types';
 import { AFFIXES, affixName, affixText, alternatives, BASES, basicType, familyOf, inspected, matchingGear, plain, selectable, shownValue, itemName, patternName, samePattern, suitable, slotFor, SLOTS } from '../game/gear';
 import { HANDS } from '../game/handling';
@@ -241,7 +241,7 @@ export class Ui {
   }
   get trace() { return this.building?.trail === undefined ? undefined : this.trails?.[this.building.trail]; }
 
-  frame(real: number, screen: (x: number, y: number, z?: number) => { x: number; y: number }, mouse?: { x:number; y:number }, angle = CAM_BASE): void {
+  frame(real: number, screen: (x: number, y: number, z?: number) => { x: number; y: number }, mouse?: { x:number; y:number; foe?:Foe }, angle = CAM_BASE): void {
     const g = this.g; if (!g) return;
     const h = g.hero, st = g.stats, k = this.host.settings.keys, day = g.plan ? g.plan.day - g.day : null;
     const alarm = defenseClock(g);
@@ -354,7 +354,7 @@ export class Ui {
       } else text(this.bigNote, b.cds.arrived > 0 ? BOSSES[b.boss!].line : b.cds.study > 0 || b.cds.shatter > 0 ? weakness(b) : '');
     }
     if (mouse && !b && !hd && !this.building && !this.paused && !this.speech && h.dead <= 0)
-      this.quarry.update(g, real, screen, mouse);
+      this.quarry.update(g, real, screen, mouse, mouse.foe);
     else this.quarry.hide();
     // 触れる物の案内。
     const n = g.near, at = n?.spot ?? n?.portal ?? n?.struct ?? n?.drop;
@@ -1417,8 +1417,8 @@ export class Ui {
     const s = this.host.settings, set = (): void => { saveSettings(s); this.host.applySettings(); this.again(); };
     this.show('small', '設定', (b) => {
       const vol = (name: string, k: 'vol' | 'music'): HTMLElement => { const i = document.createElement('input'); i.type = 'range'; i.min = '0'; i.max = '1'; i.step = '0.05'; i.value = String(s[k]); i.oninput = () => { s[k] = +i.value; saveSettings(s); this.host.applySettings(); }; return el('label', 'opt', el('span', 'nm', name), i); };
-      const flip = (name: string, k: 'shake' | 'calm' | 'digits' | 'tells' | 'hints' | 'report', desc = ''): HTMLElement => btn([el('span', 'nm', name, desc && el('span', 'small', desc)), el('span', s[k] ? 'gold' : 'small', s[k] ? '入' : '切')], () => { s[k] = !s[k]; set(); });
-      b.append(vol('音の大きさ', 'vol'), vol('音楽の大きさ', 'music'), flip('画面の揺れ', 'shake'), flip('光の点滅を抑える', 'calm'), flip('ダメージの数字', 'digits', '密集時は狙った敵と強敵を優先'), flip('すべての攻撃に印を出す', 'tells', '構えだけの攻撃も、当たる所を地面に示す'), flip('操作の案内', 'hints'),
+      const flip = (name: string, k: 'shake' | 'calm' | 'digits' | 'tells' | 'aimAtBody' | 'hints' | 'report', desc = ''): HTMLElement => btn([el('span', 'nm', name, desc && el('span', 'small', desc)), el('span', s[k] ? 'gold' : 'small', s[k] ? '入' : '切')], () => { s[k] = !s[k]; set(); });
+      b.append(vol('音の大きさ', 'vol'), vol('音楽の大きさ', 'music'), flip('画面の揺れ', 'shake'), flip('光の点滅を抑える', 'calm'), flip('ダメージの数字', 'digits', '密集時は狙った敵と強敵を優先'), flip('すべての攻撃に印を出す', 'tells', '構えだけの攻撃も地面に示す'), flip('敵の高さに合わせて撃つ', 'aimAtBody', '体や光る継ぎ目で照準に青い印'), flip('操作の案内', 'hints'),
         btn([el('span', 'nm', '描画の細かさ'), el('span', 'gold', { auto: '自動', high: '細かい', low: '軽い' }[s.quality])], () => { s.quality = s.quality === 'auto' ? 'high' : s.quality === 'high' ? 'low' : 'auto'; set(); }), btn('操作のキーを替える', () => this.keys(back)), this.reportRow ? flip('動作の記録を送る', 'report', '処理の重さや動作状況、画面・GPUの情報を開発者に送る') : '');
     }, back ? { back } : {});
   }
@@ -1426,7 +1426,7 @@ export class Ui {
   keys(back = ''): void {
     const s = this.host.settings;
     this.show('keys', '操作', (b) => b.append(
-      el('div', 'small', 'マウスで狙う　左長押しで三連撃　右で技 1', el('br'), '照準に金の印が二つ出ると、次が三打目。'),
+      el('div', 'small', 'マウスで狙う　左長押しで三連撃　右で技 1', el('br'), this.host.settings.aimAtBody ? '青い印で体や光る継ぎ目を狙える。' : '射撃は足元を狙う。', el('br'), '金の印が二つ出ると、次が三打目。'),
       el('div', 'keygrid scroll', ...ACTIONS.map((a) => btn([el('span', 'nm', a.name), el('span', 'kbd', this.waitKey === a.id ? '……' : keyName(s.keys[a.id]))], () => { this.waitKey = a.id; this.again(); }))), btn('初めに戻す', () => { this.waitKey = null; resetKeys(s); saveSettings(s); this.again(); })), back ? { back } : {});
   }
   /** 題の画面など、外から組み立てる画面。 */

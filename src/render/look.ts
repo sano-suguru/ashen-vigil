@@ -8,7 +8,7 @@ import { bonesFigure, bossFigure, bossFrames, heroFigure, shadeFigureOf, undeadF
 import { EMERGE_KINDS, EMERGE_ENDS, type ResidentLook, type Sprite, type UndeadKind, type UndeadVariant } from '../art/kinds';
 import type { Ally, Body, Foe, Item, Structure } from '../game/types';
 import type { Game } from '../game/game';
-import { contactFrame } from '../core/ticks';
+import { contactFrame, staggerFrame } from '../core/ticks';
 import { GIANTS, giantPose } from '../game/giants';
 import { sentinelArt } from '../art/stack/standards';
 import { BOSS_ART } from '../art/stack/boss';
@@ -173,8 +173,7 @@ function bossSprite(kind: string, step: number, pose: string, f: Foe | null, wal
   // 形態が進んで得物や体が変わる主は、id:1 の姿に替える。死に際は必ず変わった後なので、骸も同じ姿で横たわる。
   const id = (!f || f.phase > 0) && `${kind}:1` in BOSS_ART ? `${kind}:1` : kind;
   const frame = pose === 'down' || pose === 'walk' ? walk
-    : pose === 'stagger' ? bossFrames(id, pose) === 3
-      ? Math.min(2, Math.floor((f?.poseT ?? 0) * 8.5)) : Math.min(1, Math.floor((f?.poseT ?? 0) * 6))
+    : pose === 'stagger' ? staggerFrame(f?.poseT ?? 0, bossFrames(id, pose))
     : pose === 'run' ? Math.floor((f?.poseT ?? 0) * 14)
     : fr(bossFrames(id, pose));
   return bossFigure(id, step, pose, frame);
@@ -186,7 +185,7 @@ const fixed = (kind: string) => kind === 'rootheart' || kind === 'boneflag';
 export function foeShown(g: Game, f: Foe, cam: number, time: number): Shown {
   const step = viewStep(worldStep(fixed(f.kind) ? Math.PI / 2 : f.heading), cam), walk = Math.floor(f.walk * 4);
   let pose: string, fr = 0;
-  if (f.state === 'stagger') { pose = 'stagger'; fr = Math.min(1, Math.floor(f.poseT * 6)); } else if (f.state === 'act') pose = f.pose === 'idle' ? 'walk' : f.pose; else pose = 'walk';
+  if (f.state === 'stagger') { pose = 'stagger'; fr = staggerFrame(f.poseT); } else if (f.state === 'act') pose = f.pose === 'idle' ? 'walk' : f.pose; else pose = 'walk';
   if (!f.moving && pose === 'walk' && BOSS_ART[f.kind]?.n.idle) pose = 'idle';
   if (fixed(f.kind)) {
     const id = sentinelArt(f.kind, f.tint);

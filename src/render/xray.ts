@@ -12,7 +12,7 @@ export const XRAY_HERO = 'rgb(150,190,220)', XRAY_ALLY = 'rgb(220,206,170)', XRA
 // 透かした敵の縁は、主人公より目立たせない。壁の裏に大群が並ぶ夜は、縁の明るさの順に目が動く。
 const EDGE_HERO = 0.9, EDGE = 0.4, PLATE = 0.62, BODY = 0.8, NIGHT_DIM = 0.45, FADE_PX = 9, FADE = 0.72, VEIL = 0.1;
 
-interface Fig { src: Tile; tint: string; hero: boolean; alpha: number; lean: number; by: number; x0: number; y0: number; x1: number; y1: number; hit: boolean; /** 隠れた割合の目安。 */ hid: number; /** 手前の体に隠れた割合の目安。 */ hidBy: number; bury: number[] | null; owner: object | null }
+export interface Fig { src: Tile; tint: string; hero: boolean; alpha: number; lean: number; by: number; x0: number; y0: number; x1: number; y1: number; hit: boolean; /** 隠れた割合の目安。 */ hid: number; /** 手前の体に隠れた割合の目安。 */ hidBy: number; bury: number[] | null; owner: object | null }
 interface Occ { b: Baked; x0: number; y0: number; x1: number; y1: number; upto: number; lean: number; by: number; cut: number[] | null }
 interface Patch {
   p: Fig; occ: Occ[]; alpha: number;
@@ -93,6 +93,7 @@ function floorMask(): Tile {
 
 export class Xray {
   private figs: Fig[] = [];
+  get figures(): readonly Fig[] { return this.figs; }
   private occs: Occ[] = [];
   /** 主人公より手前に立つ体。 */
   private front: Fig[] = [];

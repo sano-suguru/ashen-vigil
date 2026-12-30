@@ -67,6 +67,16 @@ export class Camera {
     if (this.ground) this.gz = this.ground(x, y);
   }
 
+  /** 見通したい先へ少し寄る。立ち止まって体を指せたら、それ以上は手元の照準をずらさない。
+   * 建築から戻った直後など、旅人から大きく離れた画面は必ず戻す。 */
+  follow(dt: number, x: number, y: number, mouse: { x: number; y: number }, steady: boolean): void {
+    const limit = 34;
+    if (steady && (x - this.x)**2 + (y - this.y)**2 <= limit*limit) return;
+    const dx = (mouse.x - x) * 0.1, dy = (mouse.y - y) * 0.1;
+    const k = Math.min(1, limit / (Math.hypot(dx, dy) || 1));
+    this.update(dt, x + dx * k, y + dy * k);
+  }
+
   update(dt: number, tx: number, ty: number): void {
     const k = 1 - Math.exp(-dt * 8);
     // 近づき切ったら合わせる（目に見えない差で動き続けると、画面の位置でキャッシュした画像を、止まっていても毎フレーム描き直す）。

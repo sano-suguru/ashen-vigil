@@ -19,6 +19,7 @@ import { circle, line, strike } from './combat';
 import { backToWall, canPawn, temperOf, virtueDodge, virtueParams, virtueSkill, virtueTick } from './virtues';
 import { beginCast, bloodCost, dodgeStart, shoulder, wornTick } from './accessories';
 import { swing } from './swing';
+import { nextThrow } from './javelins';
 import { pursuitStep, shieldBlow } from './weapon-tech';
 import { hypot } from '../core/math';
 
@@ -170,6 +171,11 @@ export function updateHero(g: Game, it: Intent, dt: number): void {
     speed *= a.kind === 'attack' ? 0.35 : a.kind === 'drink' ? 0.6 : a.walk ?? (a.kind === 'skill' ? 0.2 : 0);
     const rate = actionRate(a, st.speed);
     const step = dt * rate, before = a.t;
+    // 回避・盾・設置には常に元の地面を使う。照準を外したら、放す直前でも補正しない。
+    if (!a.fired && it.sight && directAim(a)) {
+      const { x, y } = it.sight;
+      if (x !== h.x || y !== h.y) h.aim = Math.atan2(y - h.y, x - h.x);
+    }
     // 当たる前の一振りは、狙いを追う。
     if (a.kind === 'regrip' || (!a.fired && (a.kind === 'attack' || a.kind === 'skill'))) a.dir = h.aim;
     a.t += step;
@@ -318,6 +324,15 @@ function lunge(g: Game, a: Act, dt: number, it: Intent): void {
 /** 振る間はのけぞらず、傷も軽い系統。鈍器は間合いが短く遅いので、打ち合って押し勝てるようにする。 */
 const HEAVY: ReadonlySet<string> = new Set(['mace']);
 
+export function directAim(a: Act): boolean {
+  return typeof a.direct === 'function' ? a.direct() : !!a.direct;
+}
+
+/** 予告する照準と、実際に始める一打の双方で使う。 */
+export function directSwing(g: Game, i: number): boolean {
+  return handling(g.family(), g.gear.weapon).swings[i].shape === 'shot' && !(i === 2 && g.flag('v.plunge'));
+}
+
 function startSwing(g: Game, answer: boolean, i: number): void {
   const h = g.hero, fam = g.family();
   const s = handling(fam, g.gear.weapon).swings[i];
@@ -331,6 +346,7 @@ function startSwing(g: Game, answer: boolean, i: number): void {
   if (pursuit) h.buffs.pursuit = 0;
   // 反撃中でも次の一振りの時刻は同じ。回避や持ち替えで剣の分だけを取り消せる。
   h.act = act({ kind: 'attack', dur: s.end, hitAt: retort ? BLADE_TIME : s.wind, freeAt: s.wind + s.next,
+    direct: directSwing(g, i),
     dir: h.aim, pose, step: i, lunge, lungeT: s.wind, pursuit: !!pursuit, retort,
     ...(HEAVY.has(fam) ? { armor: true } : {}), fire: () => swing(g, s, i) });
   h.combo = (i + 1) % 3; h.comboT = s.end + 0.5;
@@ -389,7 +405,14 @@ export function useSkill(g: Game, slot: number, it: Intent, quiet = false): bool
   if (s.id === 'corpseburst' || s.id === 'raise') c.paid = { spirit: gift.spirit, hp: before - h.hp };
   const wind = s.wind * (s.id === 'keg' ? 1 : P.wind), end = Math.max(wind + 0.12, s.end);
   h.combo = 0;
-  h.act = act({ kind: 'skill', dur: end, hitAt: wind, freeAt: wind + (end - wind) * (s.tags.includes('move') ? 0.45 : 0.4), dir: h.aim, pose: s.pose, skill: q.id, slot, ...(s.walk !== undefined ? { walk: s.walk } : {}), ...(s.armor || (s.fam && HEAVY.has(s.fam)) ? { armor: true } : {}), fire: () => release(g, s, c, gift.twice) });
+  // 地面の槍を指す間だけ銅貨で渡る。同じ指輪のまま別の敵へ続けて投げられる。
+  // 振りかぶる間に一本刺さって、呼び戻す一手に変わることもある。
+  const direct = !P.trap && s.tags.includes('shot') && s.tags.includes('dir') && !P.f.has('moths') &&
+    (s.id !== 'hurl' || (() => {
+      const q = nextThrow(g, P, true);
+      return !q.passage && !q.back;
+    }));
+  h.act = act({ kind: 'skill', direct, dur: end, hitAt: wind, freeAt: wind + (end - wind) * (s.tags.includes('move') ? 0.45 : 0.4), dir: h.aim, pose: s.pose, skill: q.id, slot, ...(s.walk !== undefined ? { walk: s.walk } : {}), ...(s.armor || (s.fam && HEAVY.has(s.fam)) ? { armor: true } : {}), fire: () => release(g, s, c, gift.twice) });
   g.fx({ k: 'cast', x: h.x, y: h.y, type: P.type, text: s.id, a: h.aim });
   s.begin?.(c);
   return true;
@@ -409,6 +432,7 @@ function release(g: Game, s: Skill, c: Cast, twice = false): void {
     });
     return;
   }
+  if (h.act && g.lastIntent.sight && directAim(h.act)) c.sight = g.lastIntent.sight;
   all(g, s, c, twice);
 }
 function all(g: Game, s: Skill, c: Cast, twice: boolean): void {

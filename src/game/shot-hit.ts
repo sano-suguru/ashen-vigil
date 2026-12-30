@@ -87,6 +87,7 @@ export function guideShot(g: Game, s: Shot, dt: number): Foe | null {
 // 貫いた相手には帰りも当たる。止めた相手の表面で丸め誤差による二発目を作らない。
 export function turnShot(g:Game, s:Shot):void {
   delete s.bankPost;
+  delete s.rise;
   s.back=true; s.drilled=false; s.home=s.chain=0; s.life=s.t+1.2; s.pierce=99; s.ret=false;
   const touching = (q:Disc) => (s.x-q.x)**2+(s.y-q.y)**2 <= (s.r+q.r+1e-6)**2;
   for (const id of s.seen) {
@@ -121,6 +122,7 @@ export function advanceShot(g: Game, s: Shot, px: number, py: number): boolean {
     if (s.chain > 0) {
       const n = g.nearest(s.x, s.y, 200, s.seen, s.hit.cross);
       if (n) {
+        delete s.rise;
         s.chain--; s.drilled = false;
         delete s.bankPost;
         if (s.hops !== undefined) s.hops++;

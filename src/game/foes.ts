@@ -1,5 +1,6 @@
 // 敵の種類。姿（src/art/stack）の数だけ違う動きを持たせ、どの一打にも予兆を出す（設計書「戦い」）。
 // 動きは generator で書く。yield した秒だけ待ち、よろめきや死で途中から捨てられる。
+import { staggerFrame } from '../core/ticks';
 import { chargeLength, committed } from './return-path';
 import { mudEel } from './eel';
 import { greatFoes } from './giants';
@@ -401,10 +402,17 @@ export const TRAIT_IDS = Object.keys(TRAITS);
 const chest: Readonly<Record<string,number>> = {
   rat: 4, leech: 5, hand: 6, crow: 6, dog: 7, worm: 4, beetle: 3, eel: 7,
   kite: 12, boglight: 10, stilt: 26, bell: 20, armor: 22, horse: 12,
-  harrow: 41, kiln: 42, shrinebearer: 44, keel: 34, rider: 33, reliquary: 32,
+  harrow: 41, kiln: 42, shrinebearer: 44, keel: 34, rider: 33, reliquary: 32, quarry: 35,
+};
+// 足を折った時、歩行中の胸を狙うと矢先も破片も翼の上を通ってしまう。
+const kneeling: Readonly<Record<string, readonly number[]>> = {
+  stilt: [21, 14, 8], kite: [12, 7, 4], horse: [6, 6], crow: [2, 2], armor: [8, 8],
+  // 渡し守が舟を傾ける時、奈落の蟲が胴を折る時は、元の高さが空洞になる。
+  ferryman: [19, 19], quarry: [65, 27],
 };
 export function woundHeight(f: Foe): number {
-  const z = chest[f.kind] ?? (f.rank === 3 ? 26 : 14);
+  const heights = f.state === 'stagger' ? kneeling[f.kind] : undefined;
+  const z = heights?.[staggerFrame(f.poseT, heights.length)] ?? chest[f.kind] ?? (f.rank === 3 ? 26 : 14);
   return f.z + z * f.scale;
 }
 
