@@ -13,6 +13,7 @@ import { SKILLS } from '../game/skills';
 import { VIRTUES, virtuesFor } from '../game/properties';
 import { practiced, promptFor, taught, type Prompt } from '../game/guide';
 import { waymarks } from './waymarks';
+import { directions } from './trail';
 import { lastOpponent } from '../game/return-trip';
 import { baggage, darken, nearestPost } from './return-trip';
 import { Pickups } from './pickups';
@@ -247,7 +248,8 @@ export class Ui {
     text(this.hour, `${g.day} 日目・${hourName(g.time)}`);
     text(this.alarm, alarm);
     cls(this.clock, 'warn', day === 0 && !!alarm);
-    text(this.goalE, goal(g, keyName(k.recall)));
+    this.map.update(g);
+    text(this.goalE, goal(g, keyName(k.recall), this.map.way ? '' : this.map.trail.heading(g)));
     const next = this.host.settings.hints && !this.building && !this.map.way && firstRoad(g);
     if (next) {
       if (!this.departure.parentNode) this.goalE.prepend(this.departure);
@@ -268,7 +270,6 @@ export class Ui {
     const home = g.zone.id === 'home', m = home ? g.store : g.bag, mt = `${home}${m.wood},${m.stone},${m.iron},${m.dust}`;
     if (this.mats.dataset.k !== mt) { this.mats.dataset.k = mt; this.mats.replaceChildren(el('span', 'small', home ? '蔵' : '荷'), ...(['wood', 'stone', 'iron', 'dust'] as const).map((q) => el('span', 'material', img(miscIcon(q), 'mi'), String(m[q])))); }
     text(this.placeE, g.zone.name);
-    this.map.update(g);
     const hk = h.hp / st.hp; this.late = hk > this.late ? hk : Math.max(hk, this.late - real * 0.45);
     this.blood.draw(real, hk, this.late, h.ward / st.hp, hk < 0.3 && h.dead <= 0,
       drainLevel(g), (h.drained?.tick ?? 0) > g.tick, g.buffed('stitch') ? g.works.clot/st.hp : 0);
@@ -638,6 +639,7 @@ export class Ui {
       const box = el('div', 'page two'); b.append(box);
       study(g, box, it, w => {
         g.wish = w;
+        this.map.trail.set();
         for (const q of g.items) if (fitsWish(q, w)) this.recycle.delete(q.id);
         this.host.sound('select');
       }, (q, wish) => {
@@ -1026,6 +1028,7 @@ export class Ui {
   }
   private mapPage(g: Game, box: HTMLElement): void {
     const { sheet, guide } = waymarks(g, this.map);
+    const road = directions(g, this.map.trail, stop => { this.map.trail.set(g, stop); this.again(); });
     const key = (id: string, t: string): HTMLElement => { const m = document.createElement('canvas'), k = mark(id); m.width = m.height = 11; m.getContext('2d')!.drawImage(k, Math.floor((11 - k.width) / 2), Math.floor((11 - k.height) / 2)); return el('span', 'key', m, t); };
     const seen = Object.keys(WORLD).filter((id) => g.flags[`seen:${id}`]);
     const open = openHunts(g);
@@ -1088,8 +1091,8 @@ export class Ui {
     for (const f of g.foes) if (TROPHY[f.kind] && g.flags[`known:${f.kind}`] && f.state !== 'dead' && !f.horde) {
       signs.push(el('h3', '', FOES[f.kind].name), links(TROPHY[f.kind], 'small gold'));
     }
-    box.append(sheet, el('div', 'scroll legend', el('h3', '', g.zone.name), el('div', '', goal(g, keyName(this.host.settings.keys.recall))), guide, baggage(g, key),
-      btn(g.wish ? '◇ 探す品　' + sought(g.wish) : '細工の手掛かり', () => this.search(g, null), g.wish ? 'gold' : ''),
+    box.append(sheet, el('div', 'scroll legend', el('h3', '', g.zone.name), el('div', '', goal(g, keyName(this.host.settings.keys.recall), this.map.trail.heading(g))), guide, baggage(g, key),
+      btn(g.wish ? '◇ 探す品　' + sought(g.wish) : '細工の手掛かり', () => this.search(g, null), g.wish ? 'gold' : ''), road,
       el('div', 'legendkeys small', ...([['road', '道'], ['stair', '階段'], ['gate', '門'], ['post', '前哨'], ['chest', '櫃'], ['parcel', '探し物'], ['npc', '人'], ['boss', '主'], ['hunt', '頼まれた相手'], ['lost', '落とした荷'], ['leaf', '未読'], ['seal', '固有品の手掛かり'], ['spot', '触れられる物']] as const).map(([id, t]) => key(id, t))), ...requests(true), ...signs, ...requests(false), el('h3', '', g.zone.id === 'home' ? '防衛で見つかる細工' : 'この土地で見つけやすい細工'),
       links(giftsOf(g.zone.id).filter(id => !VIRTUES[id].weapon || virtuesFor('weapon', undefined, g.family()).some(v => v.id === id)), 'small'), el('h3', '', '歩いた所'), ...seen.map((id) => el('div', id === g.zone.id ? 'gold' : '', `${WORLD[id].name}${g.flags[`site:${id}`] ? '　主は眠った' : id === 'home' ? '' : `　レベル ${levelFor(WORLD[id], g.level, g.depth)}`}`)), g.zone.id === 'home' ? null : btn('門へ帰る', () => { this.closePanel(); g.startRecall(); }, 'main')));
   }
@@ -1222,12 +1225,19 @@ export class Ui {
       if (g.zone.id !== 'home') body.append(btn('聖堂の門へ', () => { this.closePanel(); g.enter('home'); }, 'main'));
       // 前哨が増えても見渡せるように、探す細工に手掛かりがある場所だけもう一段添える。
       const closest = nearestPost(g);
+      this.map.trail.update(g);
+      const trail = this.map.trail, target = trail.route?.via[0];
       const stops = to.filter(p => WORLD[p]).map(p => ({ p, clues: huntClues(g, p) }));
-      stops.sort((a, b) => Number(b.p === closest) - Number(a.p === closest) || b.clues.length - a.clues.length);
+      stops.sort((a, b) => Number(b.p === closest) - Number(a.p === closest) ||
+        Number(b.p === target) - Number(a.p === target) || b.clues.length - a.clues.length);
       for (const { p, clues } of stops) {
         const w = WORLD[p], name = el('span', 'nm', w.name);
         if (g.lost && p === closest) name.append(el('span', 'gold small', p === g.lost.zone
           ? 'ここに荷を落とした' : '荷への道　' + WORLD[g.lost.zone].name));
+        if (p === target && trail.stop && trail.route) {
+          const onward = trail.route.via.slice(1).map(id => WORLD[id].name);
+          name.append(el('span', 'up small', onward.length ? '◇ ここから ' + onward.join(' → ') : '◇ 探す品の行き先'));
+        }
         if (clues.length) {
           const met = [...new Set(clues.map(q => BOSSES[q.kind]?.title ?? FOES[q.kind].name))];
           name.append(el('span', 'gold small', '◇ 戦った相手　' + met.join('・')));

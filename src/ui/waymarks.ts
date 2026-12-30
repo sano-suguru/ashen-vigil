@@ -68,6 +68,7 @@ export function waymarks(g: Game, map: MapView) {
     if (clues.length) clues.unshift('戦った相手と出やすい細工');
     const sought = !!g.lost && p.to === next;
     if (sought) clues.unshift('落とした荷に通じる道');
+    if (map.trail.step === p) clues.unshift('◇ 探す品の行き先へ');
     return { title, status: stop || status, clues, quarry: past.size > 0, sought };
   }
   let current: HTMLButtonElement | null = null;

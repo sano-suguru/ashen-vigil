@@ -321,6 +321,9 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .loot-links { display: flex; flex-wrap: wrap; gap: 0 calc(var(--s) * 4px); }
 .loot-links .opt { color: inherit; white-space: nowrap; width: auto; padding: calc(var(--s) * 2px); text-decoration: underline dotted #806549; text-underline-offset: var(--u); }
 .loot-links .opt:is(:hover,:focus-visible) { color: #ffefbc; text-decoration: underline; }
+.itinerary { margin-block: calc(var(--s) * 4px) calc(var(--s) * 6px); }
+.itinerary .sort { gap: calc(var(--s) * 4px); margin-bottom: calc(var(--s) * 2px); }
+.itinerary .by-effect { height: calc(var(--s) * 19px); }
 .legendkeys { display: grid; grid-template-columns: repeat(3, auto); gap: calc(var(--s) * 2px) calc(var(--s) * 8px); justify-content: start; margin: calc(var(--s) * 4px) 0 calc(var(--s) * 6px); } .key { display: flex; align-items: center; gap: calc(var(--s) * 3px); } .key canvas { width: calc(var(--s) * 11px); height: calc(var(--s) * 11px); image-rendering: pixelated; }
 .index { display: flex; flex-direction: column; padding-top: calc(var(--s) * 3px); }
 .finding { padding: calc(var(--s) * 5px) 0; border-bottom: var(--u) solid #3a352e; }

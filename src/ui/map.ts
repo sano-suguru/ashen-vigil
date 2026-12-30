@@ -1,5 +1,6 @@
 // 地図：歩いて見えた所だけを描く。小さな地図（画面の隅）は暗い皮に、広げた地図は羊皮紙に墨で描く。印は色だけでなく形で見分ける。
 import type { Game } from '../game/game';
+import { Trail } from './trail';
 import { GIANTS } from '../game/giants';
 import { localPart, fitted } from '../game/builds';
 import { LAST_CALL, nextRoads } from '../game/hordes';
@@ -46,6 +47,13 @@ const MARKS: Record<string, (p: Pix) => void> = {
   spot: (p) => { p.poly([[4, 0.4], [7.6, 4], [4, 7.6], [0.4, 4]], T.bone, 0.6); },
   boss: (p) => { p.ball(4, 3.6, 3.6, T.bone); p.fill(2, 6, 6, 8, (x) => (x % 2 ? 0x3a2c22 : 0xd8ccae)); for (const x of [2, 3, 5, 6]) p.set(x, 4, 0x7a1812); },
   hunt: (p) => { p.fill(0, 1, 8, 7, (x, y) => (Math.abs(y - 4) <= 3 - Math.abs(x - 4) * 0.72 ? (Math.hypot(x - 4, y - 4) < 1.5 ? 0x2a1430 : 0xc890d8) : -1)); },
+  trail: p => {
+    p.fill(0, 0, 8, 8, (x, y) => {
+      const r = Math.abs(x - 4) + Math.abs(y - 4);
+      return r === 4 ? 0xffffd9 : r === 3 ? 0xe4a844 : r < 3 ? 0x46291b : -1;
+    });
+    p.set(4, 4, 0xffe8a1);
+  },
   way: p => {
     p.fill(1, 1, 2, 8, x => x === 1 ? 0xf0d47a : 0x976925);
     p.fill(2, 1, 8, 5, (x, y) => x > 6 + Math.abs(y - 3) ? -1 : y === 1 ? 0xf5ffeb : y === 5 ? 0x24736b : 0x68e7c7);
@@ -100,6 +108,7 @@ const S = GRID_W / N;
 export interface MapPin { x: number; y: number; point: Portal | Spot }
 export class MapView {
   way?: Portal | Spot;
+  readonly trail = new Trail();
   private base = document.createElement('canvas');
   private seenImg = document.createElement('canvas');
   private seen: Readonly<Uint8Array> = new Uint8Array(0);
@@ -108,7 +117,7 @@ export class MapView {
   private surveyStamp = -1;
   readonly mini = document.createElement('canvas');
   constructor() { for (const c of [this.base, this.seenImg]) c.width = c.height = N; this.mini.className = 'mini'; this.mini.width = this.mini.height = 92; }
-  forget(): void { this.stamp = this.surveyStamp = -1; this.way = undefined; }
+  forget(): void { this.trail.set(); this.stamp = this.surveyStamp = -1; this.way = undefined; }
 
   update(g: Game): void {
     const z = g.zone;
@@ -122,6 +131,7 @@ export class MapView {
       this.seen = g.survey.seen;
       this.fog();
     }
+    this.trail.update(g);
     this.draw(g, this.mini, 46, false);
   }
   private paint(g: Game): void {
@@ -203,6 +213,19 @@ export class MapView {
       const py = y + (aside ? (y > W / 2 ? -13 : 13) : 0);
       marks?.push({ x, y: py });
       ctx.drawImage(m, x - 5, py - 5);
+    }
+    // 自分で立てた旗と荷探しの印を消さない。未踏の出口まで測量してしまわない。
+    const target = this.trail.step;
+    if (target && (big || !this.way) && this.known(target.x, target.y)) {
+      const tx = (target.x * k - x0) * s, ty = (target.y * k - y0) * s;
+      const x = tx - heroX, y = ty - heroY;
+      const u = Math.min(1, (W / 2 - 7) / Math.max(1, Math.abs(x), Math.abs(y)));
+      const dx = big ? tx + (tx < W / 2 ? 9 : -9) : heroX + u * x;
+      const dy = big ? ty + (ty < W / 2 ? 8 : -8) : heroY + u * y;
+      if (big || Math.hypot(x, y) >= 10) {
+        ctx.drawImage(mark('trail'), Math.round(dx) - 5, Math.round(dy) - 5);
+        marks?.push({ x: dx, y: dy });
+      }
     }
     if (!big && this.way) {
       // 四隅でも方角を変えない。入口まで来たら矢じりに旗を重ねない。

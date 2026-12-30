@@ -108,6 +108,11 @@ export function usablePortal(g: Game, p: Portal): string {
       const before = LANDS[LANDS.findIndex(l => 'land:' + l.id === p.need) - 1];
       if (before) return g.flags['slain:' + before.lord] ? '次の大群を退ければ道が開く' : `「${before.name}」の主を倒し、その後の大群を退けると開く`;
     }
+    if (p.need.startsWith('slain:')) {
+      const id = p.need.slice(6);
+      if (g.tracks[id] === g.zone.id && FOES[id]) return `「${FOES[id].name}」を倒すと開く`;
+      return 'この場所の主を倒すと開く';
+    }
     if (p.need === 'drained') return '階段は水の底だ。水が引くのを待つか、巻上機を探す';
     if (p.need === 'eleventh') return '寝台が蓋になっている。帳場の宿帳か、裏の戸を調べる';
     if (p.need === 'ticket') return '白い札を差し込む隙間がある';

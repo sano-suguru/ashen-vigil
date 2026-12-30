@@ -44,7 +44,7 @@ export function firstRoad(g: Game) {
   }
 }
 
-export function goal(g: Game, recallKey = ''): string {
+export function goal(g: Game, recallKey = '', heading = ''): string {
   const f = g.flags, day = g.plan ? g.plan.day - g.day : 9;
   if (g.horde) return '灯を守れ';
   if (day === 0 && !f['horde:' + g.day] && g.time < MIDNIGHT && g.hero.dead <= 0) {
@@ -55,11 +55,18 @@ export function goal(g: Game, recallKey = ''): string {
   if (g.zone.id === 'saltcellar' && g.mechState.carry > 0) return `塩袋　残り${Math.ceil(g.mechState.carry * 100)}％　水に入ると溶ける`;
   if (g.zone.id === 'foundry' && g.mechState.silent > 0) return `鐘を打てるまで あと${Math.ceil(g.mechState.silent)}秒`;
   if (g.zone.id === 'candlehouse' && g.mechState.wax > 0) return `蝋燭　残り${Math.ceil(g.mechState.wax)}秒　回避で5秒失う`;
-  if (f['slain:firstkeeper']) return '門へ戻り、棺を覗く';
+  if (f['slain:firstkeeper']) return g.zone.id === 'home' ? '門で棺を覗く' : '門へ戻り、棺を覗く';
   if (settingOut(g)) {
     const [turn, shop] = FORECOURT;
     if (g.hero.x < turn.x + 65 && g.hero.y > turn.y + 33) return '灯の手前を東へ　農地と古戦場';
     return g.hero.x < shop.x + 65 ? '赤い屋根の前を通り、東の農地へ' : '東の道から、農地と古戦場へ';
+  }
+  // 戦闘・帰還期限・その場の仕掛けを優先する。深い夜はどこから向かってもよい。
+  if (heading) return heading;
+  if (g.depth) {
+    if (g.zone.id === 'home') return g.wish ? '◇ 探す品の手掛かりは地図に' : '深い夜　行き先を地図で選ぶ';
+    if (g.zone.packs.some(p => p.boss && !f['slain:' + p.boss])) return g.zone.name + 'の主を倒す';
+    return '深い夜　' + g.depth;
   }
   if (!f['built:smithy'] && g.store.wood >= 20 && g.store.stone >= 20 && g.store.iron >= 6) return '本拠地に鍛冶場を置く';
   const land = g.land();

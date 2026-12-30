@@ -23,7 +23,10 @@ export function lastOpponent(g: Game) {
  * 水位、見張りや塞がった道は実際の入口で改めて確かめる。 */
 export function wayBack(g: Game, starts: readonly string[] = [g.zone.id]): string[] {
   const dest = g.lost?.zone;
-  if (!dest) return [];
+  return dest ? knownRoad(g, dest, starts) : [];
+}
+
+export function knownRoad(g: Game, dest: string, starts: readonly string[]): string[] {
   const q: string[][] = [], visited = new Set<string>();
   const add = (id: string, path: string[]) => {
     if (!WORLD[id] || visited.has(id) || !(id === g.zone.id || id === 'home' || id === dest || g.flags['seen:' + id])) return;

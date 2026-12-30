@@ -26,6 +26,11 @@ const keepUp = (d: SiteDef): SiteDef => ({ ...d, cap: d.cap ?? d.level + CAP });
 export const levelFor = (p: { level: number; cap: number }, l: number, depth = 0): number => Math.max(p.level, depth ? l : Math.min(p.cap, l));
 const site = (d: SiteDef): [string, Place] => [d.id, { name: d.name, land: d.land, level: d.level, cap: d.cap ?? d.level, roads: (d.exits ?? []).map(e => e.to), build: (seed) => buildSite(d, seed) }];
 const sites = [...FIELD_SITES, ...MARSH_SITES, ...HIGH_SITES, ...CITY_SITES, ...BYWAY_SITES, ...DEEP_SITES];
+// 一度歩いた階段が再び閉じる。地図の案内だけのために別の区画を生成しない。
+export function stairKeeper(from: string, to: string): string | undefined {
+  const need = sites.find(s => s.id === from)?.exits?.find(e => e.to === to)?.need;
+  return need?.startsWith('slain:') ? need.slice(6) : undefined;
+}
 const notes = new Map(sites.flatMap(s => (s.notes ?? []).map(n => [n, s.id] as const)));
 /** 土地と主の所では手記の先頭が区画名。寄り道と下層は、部屋を組み立てて探さずに配置の定義から引く。 */
 export function noteSite(key: string): string { return notes.get(key) ?? key.split('-')[0]; }
