@@ -76,7 +76,7 @@ export function loot(g: Game, f: Foe): void {
   if (f.rank === 3) {
     // 初討伐には持ち主の品、全ての討伐には相手の手口を映す逸品。主の品は鍛冶場でも打てる。
     const own = UNIQUE_IDS.filter((id) => UNIQUES[id].boss === f.boss), first = !g.flags[`slain:${f.boss}`], gifts = [...(GIFTS[f.boss ?? ''] ?? []), ...giftsOf(g.zone.id)];
-    if (own.length && (first || rng.chance(0.45))) g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, unique: rng.pick(own), gifts }));
+    if (own.length && (first || rng.chance(0.45))) g.dropItem(f.x, f.y, relicDrop(g, f.level, rng.pick(own), gifts));
     g.dropItem(f.x, f.y, f.boss ? lordPrize(g, f.level, f.boss) : prize(g, f.level, gifts));
     if (!first || rng.chance(0.27)) g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, rank: 2, base: g.family(), gifts }));
     rollMats(g, f, 9);
@@ -161,7 +161,11 @@ export function heirloom(g: Game, level: number): string | undefined {
   return g.rng.pick(fresh.length && g.rng.chance(g.depth ? 0.54 : 0.23) ? fresh : from).id;
 }
 
+export function relicDrop(g: Game, level: number, unique: string, gifts = giftsOf(g.zone.id)) {
+  return makeItem(g.rng, { level, unique, gifts, seenGifts: g.relicGifts[unique] });
+}
+
 export function dropUnique(g: Game, x: number, y: number, level: number): void {
   const unique = heirloom(g, level);
-  if (unique) g.dropItem(x, y, makeItem(g.rng, { level, unique, gifts: giftsOf(g.zone.id) }));
+  if (unique) g.dropItem(x, y, relicDrop(g, level, unique));
 }

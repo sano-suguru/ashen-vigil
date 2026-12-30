@@ -5,6 +5,7 @@ import { BOSSES } from '../game/deep-bosses';
 import { FOES } from '../game/foes';
 import { HUNTS } from '../game/hunts';
 import { WORLD } from '../game/places';
+import { UNIQUES } from '../game/uniques';
 import { VIRTUES } from '../game/properties';
 import { spotShown, usablePortal } from '../game/spots';
 import type { Portal, Spot } from '../world/zone';
@@ -12,6 +13,7 @@ import { fromStop } from './opponents';
 import { btn, el, onChoice } from './dom';
 
 const name = (s: Stop) => s.kind === 'hunt' ? HUNTS.find(v => v.id === s.key)!.name :
+  s.kind === 'relic' ? UNIQUES[s.key].name : s.kind === 'chance' ? '細工が出やすい土地' :
   s.kind === 'land' ? '地方の戦利品' : BOSSES[s.key]?.title ?? FOES[s.key].name;
 const label = (id: string) => VIRTUES[id].label;
 const place = (id: string) => WORLD[id].name;
@@ -64,8 +66,8 @@ export class Trail {
   heading(g: Game): string {
     const s = this.stop;
     if (!s || g.horde || g.boss) return '';
-    if (s.zone === g.zone.id) return '◇ ' + (s.kind === 'land' ? s.find.map(label).join('・')
-      : s.kind === 'hunt' ? '夜に探す　' + name(s) : s.kind === 'lord' ? name(s) : '遭遇地　' + name(s));
+    if (s.zone === g.zone.id) return '◇ ' + (s.kind === 'land' || s.kind === 'chance' ? s.find.map(label).join('・')
+      : s.kind === 'hunt' ? '夜に探す　' + name(s) : s.kind === 'lord' || s.kind === 'relic' ? name(s) : '遭遇地　' + name(s));
     const p = this.step;
     if (!p) return '◇ ' + place(s.zone) + 'への道';
     if ('to' in p) return usablePortal(g, p) ? '◇ ' + place(p.to) + '　道を開く' : '◇ ' + place(p.to) + 'へ';
@@ -95,12 +97,15 @@ export function directions(g: Game, trail: Trail, pick: (s?: Stop) => void, comp
   const box = el('div', 'itinerary small', el('label', 'sort versus', '行き先', menu));
   if (!current || !trail.route) return box;
   const s = current, { walk, via } = trail.route;
-  const from = s.kind === 'hunt' ? '夜の頼まれ事' : s.kind === 'lord' ? '主の戦利品' :
+  const from = s.unique ? s.kind === 'chance' ? '細工が出やすい' : s.kind === 'relic' ? 'ゆかりの土地' : name(s) :
+    s.kind === 'hunt' ? '夜の頼まれ事' : s.kind === 'lord' ? '主の戦利品' :
     s.kind === 'land' ? '出やすい細工' : '以前の遭遇地';
   const foe = fromStop(g, s);
-  box.append(el('div', 'loot-links gold', from + '　' + s.find.map(label).join('・') +
+  box.append(el('div', 'loot-links gold', from + '　' + (s.unique && s.kind !== 'chance' ? UNIQUES[s.unique].name : s.find.map(label).join('・')) +
     (s.local && s.find.length === 1 ? '　土地　' + label(s.local) : ''),
     foe ? btn('武器を比べる', () => compare(foe)) : null));
+  if (s.kind === 'chance') box.append(el('div', '', '品そのものは珍しい。'));
+  if (s.kind === 'lord' && s.unique) box.append(el('div', '', '付く細工は一つ。どれになるかは分からない。'));
   if (walk.length > 1) box.append(el('div', '', '徒歩　' + line(walk.slice(1))));
   if (via.length) {
     const start = via[0];

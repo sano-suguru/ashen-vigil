@@ -12,7 +12,7 @@ export interface Choices {
 /** 同じ細工でも、剣と槍、兜と指輪では、次に選べる相手が異なる。 */
 export function partners(from: Wish): Choices[] {
   const id=from.pair ?? from.id, main=VIRTUES[id];
-  if (!main) return [];
+  if (!main || from.unique) return [];
   const groups: Choices[]=[];
   function add(kind:ItemKind, family?:Family) {
     const first:Wish=family ? {id, family} : {id, slot:kind};

@@ -8,7 +8,7 @@ import { WORLD } from './places';
 
 export type Wish = NonNullable<Game['wish']>;
 export const fitsWish = (it: Item, w: Game['wish']): boolean =>
-  !!w && (!w.slot || w.slot === it.kind) && it.virtues.includes(w.id) && (!w.pair || it.virtues.includes(w.pair)) &&
+  !!w && (!w.unique || w.unique === it.unique) && (!w.slot || w.slot === it.kind) && it.virtues.includes(w.id) && (!w.pair || it.virtues.includes(w.pair)) &&
   (!w.family || it.kind === 'weapon' && familyOf(it) === w.family);
 
 /** 拾い物からの分解予約は一つずつ。思い入れのある品と掘り出し物は装備欄で選ぶ。 */

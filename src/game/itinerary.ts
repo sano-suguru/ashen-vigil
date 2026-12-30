@@ -5,18 +5,29 @@ import { GIFTS, REGIONAL, TROPHY, giftsOf, spoils } from './rewards';
 import { knownRoad } from './return-trip';
 import { posts } from './spots';
 import { openHunts } from './hunting';
+import { possibleRelic, relicSource } from './relic-search';
 import type { Wish } from './leads';
 
 export interface Stop {
   zone: string;
-  kind: 'lord' | 'giant' | 'foe' | 'land' | 'hunt';
+  kind: 'lord' | 'giant' | 'foe' | 'land' | 'hunt' | 'relic' | 'chance';
   key: string;
   find: string[];
   local?: string;
+  unique?: string;
 }
 
 export function stopsFor(g: Game, w: Wish): Stop[] {
   const stops: Stop[] = [];
+  if (w.unique) {
+    if (!possibleRelic(g, w)) return stops;
+    const { place, boss, lands } = relicSource(g, w.unique);
+    if (place && (!boss || !g.flags['slain:' + boss]))
+      stops.push({ zone: place, kind: boss ? 'lord' : 'relic', key: boss ?? w.unique, find: [w.id], unique: w.unique });
+    for (const zone of lands(w.id)) if (g.flags['seen:' + zone])
+      stops.push({ zone, kind: 'chance', key: w.unique, find: [w.id], unique: w.unique });
+    return stops;
+  }
   const wanted = w.pair ? [w.id, w.pair] : [w.id];
   function add(zone: string, kind: Stop['kind'], key: string, gifts: readonly string[]) {
     if (!Object.hasOwn(WORLD, zone) || !g.flags['seen:' + zone]) return;

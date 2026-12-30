@@ -2,7 +2,9 @@ import type { Game } from '../game/game';
 import type { Item, ItemKind } from '../game/types';
 import { FAMILY_NAMES } from '../game/types';
 import { alreadyPaired, partners, type Choices } from '../game/partners';
-import { SLOTS } from '../game/gear';
+import { UNIQUES } from '../game/uniques';
+import { relicSource } from '../game/relic-search';
+import { relicPool, SLOTS } from '../game/gear';
 import { inlays, wishInlay } from '../game/craft';
 import { VIRTUES } from '../game/properties';
 import { FOES } from '../game/foes';
@@ -27,9 +29,10 @@ const slots = (w: Wish) => {
   if (v.weapon) return v.weapon.map(f => FAMILY_NAMES[f]).join('・');
   return v.kinds.map(k => names[k]).join('・');
 };
-const same = (w: Wish, v: Game['wish']) => v && w.family === v.family && w.slot === v.slot &&
+const same = (w: Wish, v: Game['wish']) => v && w.unique === v.unique && w.family === v.family && w.slot === v.slot &&
   (w.id === v.id && w.pair === v.pair || w.pair === v.id && w.id === v.pair);
 export function sought(w: Wish): string {
+  if (w.unique) return UNIQUES[w.unique].name + '　' + label(w.id);
   return (w.pair ? label(w.pair) + ' ＋ ' : '') + label(w.id);
 }
 type Compare = (id: string) => void;
@@ -97,10 +100,35 @@ function sharedTrail(g: Game, q: PairTrail, w: Wish, compare: Compare): HTMLElem
   return hint;
 }
 
+/** 品そのものの入手先と、細工の出方を混ぜない。未踏の区画や主の先にある道は載せない。 */
+function onRelic(g: Game, unique: string, id: string, compare: Compare): HTMLElement {
+  const u = UNIQUES[unique], v = VIRTUES[id];
+  const { boss, place: site, favored, lands } = relicSource(g, unique);
+  const detail = el('div', 'trail', el('h3', 'gold', v.label), el('div', '', v.text));
+  const area = site && WORLD[site].name;
+  if (boss) {
+    const who = BOSSES[boss].title + (area ? '（' + area + '）' : '');
+    const slain = g.flags['slain:' + boss];
+    detail.append(el('div', 'pair-trail', quarry(g, boss, who, compare),
+      el('div', 'small', slain ? '討伐済み。再びその主に会うまで手に入らない。' : 'この主だけが落とす。')));
+  } else {
+    detail.append(el('div', 'pair-trail', area ? area + 'に残りやすい品。' : '宝箱や強敵、大群を退けた報いにも入る。'));
+  }
+  if (favored(id)) detail.append(el('div', 'up', boss ? 'この主の品に付きやすい細工。' : 'ゆかりの地で付きやすい細工。'));
+  if (!boss) {
+    const regions = lands(id).filter(k => g.flags['seen:' + k]);
+    if (regions.length) detail.append(el('div', 'small', regions.map(place).join('、') +
+      (favored(id) ? 'でも' : 'で') + 'この細工が出やすい。品そのものは珍しい。'));
+  }
+  detail.append(el('h3', 'rank3', u.name), el('div', 'small', u.text),
+    el('div', 'small', '野で得た固有品には細工が一つ。鍛冶場や店の品には付かない。同じ品では、まだ見ぬ細工が出やすい。'));
+  return detail;
+}
+
 interface Row { w: Wish; use?: string; from?: string; back?:Row }
 
 /** 袋の一品から探す。地図からは探している品と、今いる土地の手掛かりを先に出す。 */
-export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish | null) => void, see: (i: Item, wish: Wish) => void, compare: Compare, focus?: string): void {
+export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish | null) => void, see: (i: Item, wish: Wish) => void, compare: Compare, focus?: string, journal?: string): void {
   const col = el('div', 'scroll list'), page = el('div', 'scroll');
   box.append(col, page);
   const found = el('div', 'search-mark');
@@ -135,6 +163,7 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
   }
 
   function show(row: Row, keep = false) {
+    selected = row;
     const w = row.w;
     const use = row.use ?? (w.pair && PAIRS.find(p => p.lhs === w.id && p.rhs === w.pair || p.rhs === w.id && p.lhs === w.pair)?.use);
     found.replaceChildren();
@@ -145,17 +174,18 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
     for (const [other, b] of rows) b.classList.toggle('sel', same(w, other.w) === true);
     const match = [...worn, ...g.items].filter(i => fitsWish(i, w));
     const toggle = () => { set(same(w, g.wish) ? null : w); show(row, true); };
-    const title = w.pair ? slots(w) + '　同じ品に二つの細工' : slots(w);
+    const title = w.unique ? '固有装備　' + names[UNIQUES[w.unique].kind] : w.pair ? slots(w) + '　同じ品に二つの細工' : slots(w);
     const top = page.scrollTop;
     const origin = row.back ?? row;
     const groups = partners(origin.w);
     const preselect = groups.findIndex(q=>q.choices.some(choice=>same(w,choice)));
     const start = preselect >= 0 ? preselect : Math.max(0,groups.findIndex(q=>it && fitsWish(it,q.first)));
-    const mix = groups.length ? btn(w.pair ? '組み直す' : '二つ一緒に探す',()=>select(row,groups,start)) : null;
+    const mix = w.unique && !rows.some(([r]) => r.w.unique === w.unique)
+      ? btn('他の細工を見る', () => browseFrom(w.unique!, w.id)) : groups.length ? btn(w.pair ? '組み直す' : '二つ一緒に探す',()=>select(row,groups,start)) : null;
     page.replaceChildren(el('div', 'small', title), el('h3', 'gold', sought(w)),
       use ? el('div', 'past', use) : '',
       el('div', 'acts pair-add', btn(same(w, g.wish) ? '◇ 探すのをやめる' : g.wish ? 'この品に目印を移す' : 'この品を探す', toggle, 'main'),mix),
-      el('div', 'small', '地面と袋に◇が付き、まとめて分解する候補から外れる。'));
+      el('div', 'small', w.unique ? '地面と袋に◇が付く。目印で抽選は変わらない。' : '地面と袋に◇が付き、まとめて分解する候補から外れる。'));
     const hint = w.pair ? pairTrail(g, w) : undefined;
     if (hint) page.append(sharedTrail(g, hint, w, compare));
     else if (w.family && w.pair && !match.length && VIRTUES[w.id].foundOnly && VIRTUES[w.pair].foundOnly)
@@ -170,6 +200,11 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
         page.append(btn([itemIcon(newest), el('span', 'nm', itemLabel(newest),
           el('span', 'small', '袋に' + bag.length + '点　新しい品を見る' + hand))], () => see(newest, w)));
       }
+    }
+    if (w.unique) {
+      page.append(onRelic(g, w.unique, w.id, compare));
+      page.scrollTop = keep ? top : 0;
+      return;
     }
     if (w.pair) {
       // 製作で二枠を指定できるようには見せない。今まさに選んだ並を使える時は先に知らせる。
@@ -201,6 +236,45 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
     else if (row.from) page.append(el('h3', '', '組み合わせる細工　' + label(row.from)), el('div', 'small', VIRTUES[row.from].text));
     page.scrollTop = keep ? top : 0;
   }
+  function browse(unique: string, current?: string) {
+    const records = g.relicGifts[unique] ?? [];
+    const held = new Set(worn.filter(q => q.unique === unique).flatMap(q => q.virtues));
+    const bag = new Set(g.items.filter(q => q.unique === unique).flatMap(q => q.virtues));
+    const choice = current ?? (g.wish?.unique === unique ? g.wish.id : undefined);
+    const back = btn('戻る', () => {
+      const previous = previousPages.pop();
+      if (!previous) return;
+      col.replaceChildren(...previous.nodes);
+      rows.splice(0, rows.length, ...previous.rows);
+      show(previous.row);
+      col.scrollTop = previous.top;
+    }, 'chip');
+    const title = el('h3', 'rank3', UNIQUES[unique].name);
+    col.replaceChildren(found, el('div', 'acts pair-add', previousPages.length ? back : null, title),
+      el('div', 'small', 'この固有品に付いた細工を記す。分解しても記録は残る。'));
+    col.scrollTop = 0;
+    rows.length = 0;
+    const { favored } = relicSource(g, unique);
+    const best = (id: string) => (records.includes(id) ? 0 : 2) + Number(favored(id));
+    const gifts = relicPool(unique).sort((a, b) => best(b.id) - best(a.id));
+    for (const {id} of gifts) {
+      const row = { w: { unique, id } };
+      const note = held.has(id) ? '装備中' : bag.has(id) ? '袋にある' : records.includes(id) ? '発見済み' : '未発見';
+      const line = btn([el('span', '', label(id)), el('span', note === '未発見' ? 'small gold' : 'small', note)], () => show(row), 'relic-gift');
+      rows.push([row, line]);
+      col.append(line);
+    }
+    const first = rows.find(([r]) => r.w.id === choice) ?? rows[0];
+    show(first[0]);
+    first[1].scrollIntoView({ block: 'nearest' });
+  }
+  let selected: Row;
+  const previousPages: { nodes: ChildNode[]; rows: typeof rows; top: number; row: Row }[] = [];
+  function browseFrom(unique: string, id?: string) {
+    previousPages.push({ nodes: [...col.childNodes], rows: rows.slice(), top: col.scrollTop, row: selected });
+    browse(unique, id);
+  }
+  if (journal) { browse(journal); return; }
   col.append(found);
   const add = (r: Row) => {
     const t = r.w.pair ? slots(r.w) + 'に両方' : !r.from ? slots(r.w) : label(r.from) + ' と併用　' + slots(r.w);
@@ -209,6 +283,10 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
   };
   if (it) {
     col.append(el('div', 'focus-item', itemIcon(it), itemLabel(it)));
+    if (it.unique) {
+      if (!it.virtues.length) { browse(it.unique); return; }
+      col.append(btn('この固有品に付く細工', () => browseFrom(it.unique!), 'gold'));
+    }
     const list = leads(it);
     const complete = alreadyPaired(it);
     if (complete.length) col.append(el('h3', '', 'この品にそろった細工'));

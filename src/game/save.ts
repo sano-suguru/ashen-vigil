@@ -3,7 +3,8 @@ import { emptyMats, Game, SAVE_VERSION } from './game';
 import type { Item, Structure } from './types';
 import { Survey } from './survey';
 import { addStruct } from './base';
-import { BASES } from './gear';
+import { BASES, relicPool } from './gear';
+import { possibleRelic } from './relic-search';
 import { VIRTUES } from './properties';
 import { UNIQUES } from './uniques';
 import { TAINTS } from './taints';
@@ -68,7 +69,7 @@ function restore(rows: Row[]): Item[] | null {
   return items;
 }
 
-const KEEP = ['time', 'day', 'hard', 'depth', 'flags', 'cleared', 'named', 'level', 'xp', 'points', 'gear', 'wish', 'tracks', 'skillBar', 'weaponArts', 'outfits', 'talents', 'rites', 'taints', 'bag', 'store', 'lost', 'lastFall', 'plan', 'recentHordes', 'lastDefense', 'itemSeq', 'tally', 'tick'] as const;
+const KEEP = ['time', 'day', 'hard', 'depth', 'flags', 'cleared', 'named', 'level', 'xp', 'points', 'gear', 'wish', 'relicGifts', 'tracks', 'skillBar', 'weaponArts', 'outfits', 'talents', 'rites', 'taints', 'bag', 'store', 'lost', 'lastFall', 'plan', 'recentHordes', 'lastDefense', 'itemSeq', 'tally', 'tick'] as const;
 export interface SaveData { v: number; seed: number; origin: string; rng: number; zone: string; maps: Record<string, string>; found: string[]; structs: Pick<Structure, 'kind' | 'x' | 'y' | 'rot' | 'level' | 'hp' | 'max'>[]; items: Row[]; s: Record<string, unknown> }
 
 /** 大群と主の戦いの間は残さない（途中の状態は書けないので、直前の記録を保つ）。 */
@@ -98,6 +99,14 @@ export function loadGame(d: SaveData | null | undefined): Game | null {
   if (!restoreOutfits(g)) return null;
   g.survey = new Survey(d.maps);
   g.found = new Set(d.found);
+  if (!g.relicGifts || typeof g.relicGifts !== 'object' || Array.isArray(g.relicGifts)) return null;
+  for (const [id, gifts] of Object.entries(g.relicGifts)) {
+    if (!Object.hasOwn(UNIQUES, id) || !g.found.has(id) || !Array.isArray(gifts)) return null;
+    const pool = relicPool(id);
+    if (gifts.length > pool.length || new Set(gifts).size !== gifts.length ||
+        gifts.some(k => !pool.some(q => q.id === k))) return null;
+  }
+  if (g.wish?.unique !== undefined && !possibleRelic(g, g.wish)) return null;
   // 本拠地を先に作り、置いた物を戻してから、いた区画へ入る。
   const bag = g.bag; g.bag = emptyMats(); // 本拠地に入ると荷が下りるので、先に外しておく
   g.refresh(); g.enter('home'); g.bag = bag;

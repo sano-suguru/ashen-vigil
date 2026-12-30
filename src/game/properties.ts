@@ -156,6 +156,8 @@ export function virtuesFor(kind: ItemKind, aim?: string, family?: Family): Virtu
   return all.filter(v => v.kinds.includes(kind) && (!v.weapon || !family || v.weapon.includes(family)) && (!aim || v.aims.includes(aim)));
 }
 
+const LOCAL_CHANCE = 0.55;
+
 /** 既製品は基本の細工だけ。土地の得意な技は同じ部位に候補があるときに優先する。 */
 export function rollVirtues(rng: Rng, kind: ItemKind, family: Family | undefined, count: number, gifts?: readonly string[], basic = false, omit: readonly string[] = []): string[] {
   const pool = virtuesFor(kind, undefined, family).filter(v => (!basic || !v.foundOnly) && !omit.includes(v.id));
@@ -164,7 +166,27 @@ export function rollVirtues(rng: Rng, kind: ItemKind, family: Family | undefined
     const can = pool.filter(v => compatible(v.id, out));
     if (!can.length) break;
     const fav = gifts ? can.filter(v => gifts.includes(v.id)) : [];
-    out.push(rng.pick(fav.length && rng.chance(0.55) ? fav : can).id);
+    out.push(rng.pick(fav.length && rng.chance(LOCAL_CHANCE) ? fav : can).id);
   }
   return out;
+}
+
+/** 同じ固有品に付いたことのない細工を優先する。土地・主から引く重みと、
+ * どこでも引ける重みの両方に掛ける。候補が一つの土地でも同じ物ばかりにならない。
+ * 抽選は通常と同じ回数。手記を読んだり品を分解したりしても次の品は変わらない。 */
+export function relicGift(rng: Rng, pool: readonly Virtue[], gifts?: readonly string[], seen?: readonly string[]): string {
+  const local = gifts ? pool.filter(v => gifts.includes(v.id)) : [];
+  const weight = (v: Virtue) => seen?.includes(v.id) ? 1 : 4;
+  const total = (list: readonly Virtue[]) => list.reduce((n, v) => n + weight(v), 0);
+  const sum = total(pool);
+  let from = pool, totalWeight = sum;
+  if (local.length) {
+    const close = total(local);
+    const here = LOCAL_CHANCE * close / local.length;
+    const anywhere = (1 - LOCAL_CHANCE) * sum / pool.length;
+    if (rng.chance(here / (here + anywhere))) { from = local; totalWeight = close; }
+  }
+  let n = rng.next() * totalWeight;
+  for (const v of from) { n -= weight(v); if (n < 0) return v.id; }
+  return from[from.length - 1].id;
 }

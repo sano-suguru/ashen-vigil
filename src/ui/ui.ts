@@ -493,6 +493,7 @@ export class Ui {
       const legend = this.panel?.querySelector('.legend');
       if (legend && top) legend.scrollTop = top;
     }
+    else if (action === 'notes') this.book('notes', this.panel?.dataset.relic);
     else if (action === 'finds' && this.g) this.finds(this.g, this.reviewAt);
     else if (action === 'estimate') {
       const tops = this.panel?.dataset.savedScroll?.split(',').map(Number) ?? [];
@@ -553,7 +554,7 @@ export class Ui {
     const body = el('div', 'body'), p = el('div', `panel iron ${kind}`, title && el('h2', '', title), body);
     if (o.back) p.dataset.back = o.back; if (o.stay) p.dataset.stay = '1';
     if (!o.stay) {
-      const back = o.back === 'estimate' ? '現在の性能に戻す' : o.back === 'rest' ? '灯の前に戻る' : o.back === 'gear' ? '袋に戻る' : o.back === 'finds' ? '拾い物に戻る' : o.back === 'skills' ? '技の欄に戻る' : o.back === 'map' ? '地図に戻る' : o.back === 'smith' ? '鍛冶場に戻る' : '閉じる';
+      const back = o.back === 'estimate' ? '現在の性能に戻す' : o.back === 'rest' ? '灯の前に戻る' : o.back === 'gear' ? '袋に戻る' : o.back === 'finds' ? '拾い物に戻る' : o.back === 'skills' ? '技の欄に戻る' : o.back === 'notes' ? '手記に戻る' : o.back === 'map' ? '地図に戻る' : o.back === 'smith' ? '鍛冶場に戻る' : '閉じる';
       p.append(btn(back + '（Esc）', () => this.back(), 'close'));
     }
     this.redraw = () => { const top = body.scrollTop, tops = [...body.querySelectorAll('.scroll')].map((q) => q.scrollTop); body.replaceChildren(); draw(body); body.scrollTop = top; body.querySelectorAll('.scroll').forEach((q, i) => { q.scrollTop = tops[i] ?? 0; }); };
@@ -566,7 +567,7 @@ export class Ui {
   refresh(): void { this.again(); }
   private pay(ok: unknown): void { this.host.sound(ok ? 'select' : 'deny'); this.again(); }
 
-  book(page: Page): void {
+  book(page: Page, reopen?: string): void {
     if (this.g && (page === 'map' || page === 'skills' || page === 'talents'))
       taught(this.g, page === 'talents' ? 'points' : page);
     const it = this.comparison;
@@ -600,8 +601,14 @@ export class Ui {
           if (action === 'wear' || action === 'record') for (const id of g.reserved) this.recycle.delete(id);
           this.host.sound(action==='fail' ? 'deny' : 'select');
         });
-      } else if (this.page === 'gear') this.gearPage(g, box); else if (this.page === 'skills') this.skillPage(g, box); else if (this.page === 'talents') this.talentPage(g, box); else if (this.page === 'map') this.mapPage(g, box); else journal(g, box);
+      } else if (this.page === 'gear') this.gearPage(g, box); else if (this.page === 'skills') this.skillPage(g, box); else if (this.page === 'talents') this.talentPage(g, box); else if (this.page === 'map') this.mapPage(g, box); else journal(g, box, id => this.search(g, null, undefined, id), reopen);
     });
+    if (page === 'notes' && reopen) {
+      // show が画面を差し込んだ後で、開いた一品から読み直せる位置に戻す。
+      const active = this.panel?.querySelector<HTMLButtonElement>(`.index button[data-relic="${reopen}"]`);
+      active?.closest('.relic-record')?.scrollIntoView({ block: 'nearest' });
+      active?.focus({ preventScroll: true });
+    }
   }
   private linkedArts(g: Game): void {
     const back = this.page;
@@ -636,7 +643,7 @@ export class Ui {
     this.pickItem = null; this.filters = []; this.weaponKind = ''; this.bagPage = 0;
     this.book('gear');
   }
-  private search(g: Game, it: Item | null, focus?: string): void {
+  private search(g: Game, it: Item | null, focus?: string, relic?: string): void {
     const top = this.panel?.querySelector('.legend')?.scrollTop;
     this.show('book', '細工の手掛かり', b => {
       const box = el('div', 'page two'); b.append(box);
@@ -649,10 +656,11 @@ export class Ui {
         this.pickSlot = leadSlot(g.gear, q, wish, it);
         this.filters = wish.pair ? [wish.pair, wish.id] : [wish.id]; this.weaponKind = q.kind === 'weapon' ? familyOf(q) : '';
         this.order = 'new'; this.pickItem = q; this.bagPage = -1; this.book('gear');
-      }, id => this.compareWeapons(id), focus);
-    }, { back: it ? 'gear' : 'map' });
+      }, id => this.compareWeapons(id), focus, relic);
+    }, { back: it ? 'gear' : relic ? 'notes' : 'map' });
+    if (relic && this.panel) this.panel.dataset.relic = relic;
     if (top && this.panel) this.panel.dataset.legendTop = String(top);
-    if (focus) this.panel?.querySelector('.list .opt.sel')?.scrollIntoView({ block: 'nearest' });
+    if (focus || relic || it?.unique) this.panel?.querySelector('.list .opt.sel')?.scrollIntoView({ block: 'nearest' });
   }
   private compareWithWorn(it: Item): void {
     this.sideBySide = true; this.pickItem = it; this.bagPage = -1;
@@ -794,7 +802,7 @@ export class Ui {
       cards.append(actions);
       const links = el('div', 'acts');
       cards.append(links);
-      if (pick.virtues.length) links.append(btn('相性と入手先', () => this.search(g, pick), 'chip gold'));
+      if (pick.virtues.length || pick.unique) links.append(btn('相性と入手先', () => this.search(g, pick), 'chip gold'));
       const copies = this.copies(g, pick);
       if (copies) links.append(copies);
       if (selectable(pick,g.reserved)) links.append(btn(this.recycle.has(pick.id) ? '分解から外す' : '分解に加える', () => toggle(pick), 'chip'));
@@ -811,7 +819,9 @@ export class Ui {
     const current = now ? el('div', pair ? 'cards scroll current' : 'now',
       pair ? el('div', 'acts', el('span', 'compared', 'いまの装備'), btn('全身に戻る', swap, 'gold')) : el('div', 'small', 'いまの装備'),
       view && el('div', 'acts', view),
-      now.virtues.length || other ? el('div', 'acts', now.virtues.length ? btn('相性と入手先', () => this.search(g, now), 'chip gold') : null, other) : pair ? el('div', 'acts small', now.unique ? '専用の能力' : '細工なし') : null,
+      now.virtues.length || now.unique || other ? el('div', 'acts',
+        now.virtues.length || now.unique ? btn('相性と入手先', () => this.search(g, now), 'chip gold') : null, other)
+        : pair ? el('div', 'acts small', '細工なし') : null,
       itemCard(now, null, g, { foe: lord })) : null;
     const weak = g.items.filter(it => plain(it,g.reserved) && it.level <= g.level);
     const viewed = list.filter(i => inspected(i,g.reserved) && !fitsWish(i, g.wish));

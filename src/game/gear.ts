@@ -4,7 +4,7 @@ import type { Family, Item, ItemKind, SlotName, StatKey, Wound } from './types';
 import { armorCut, armorPower, heroHp, weaponPower } from './scale';
 import { WEAPONS } from './weapons';
 import { UNIQUES } from './uniques';
-import { rollVirtues, VIRTUES } from './properties';
+import { relicGift, rollVirtues, virtuesFor, VIRTUES } from './properties';
 
 export interface Base { name: string; kind: ItemKind; fam?: Family; wpn?: number; armor?: number; stat?: readonly (readonly [StatKey, number])[]; names: readonly string[]; lore: readonly string[] }
 /** 名は、中世ヨーロッパに実在した武具から、造りごとの絵（art/stack/arms.ts・ui/weapon-art.ts）の形に合う物を選ぶ。専門書でしか見ない名（ギャンベゾンなど）は、遊ぶ人が形を思い浮かべられないので、通りのよい呼び名に替える。 */
@@ -179,7 +179,13 @@ function rollAffix(rng: Rng, base: string, level: number, have: readonly StatKey
 }
 
 
-export interface Roll { make?: number; source?: 'starter' | 'smith' | 'shop'; level: number; luck?: number; kind?: ItemKind; base?: string; rank?: number; bias?: readonly StatKey[]; unique?: string; /** 付きやすい特別な効果（主ごとの傾向）。 */ gifts?: readonly string[] }
+/** 見本を注文した場合は候補から選べない。手記で探す一本にも野の抽選と同じ除外を適用する。 */
+export function relicPool(id: string) {
+  const u = UNIQUES[id];
+  return virtuesFor(u.kind, undefined, BASES[u.base].fam).filter(v => !u.exclude?.includes(v.id));
+}
+
+export interface Roll { seenGifts?: readonly string[]; make?: number; source?: 'starter' | 'smith' | 'shop'; level: number; luck?: number; kind?: ItemKind; base?: string; rank?: number; bias?: readonly StatKey[]; unique?: string; /** 付きやすい特別な効果（主ごとの傾向）。 */ gifts?: readonly string[] }
 /** 鍛冶場の見本を開くたびに乱数が進まないよう、地金と野の細工を分ける。 */
 export function pattern(id: string, level: number): Item {
   const u = UNIQUES[id];
@@ -188,9 +194,8 @@ export function pattern(id: string, level: number): Item {
 export function makeItem(rng: Rng, o: Roll): Item {
   const level = Math.max(1, Math.round(o.level));
   if (o.unique) {
-    const u = UNIQUES[o.unique];
-    const virtues = o.source ? [] : rollVirtues(rng, u.kind, BASES[u.base].fam, 1, o.gifts, false, u.exclude);
-    return { ...pattern(u.id, level), virtues };
+    const virtues = o.source ? [] : [relicGift(rng, relicPool(o.unique), o.gifts, o.seenGifts)];
+    return { ...pattern(o.unique, level), virtues };
   }
   const kind = (o.base && BASES[o.base]?.kind) || o.kind || rng.pick<ItemKind>(['weapon', 'weapon', 'head', 'body', 'hands', 'feet', 'ring', 'ring', 'amulet']);
   const base = o.base ?? rng.pick(BY_KIND[kind]), luck = 1 + (o.luck ?? 0);

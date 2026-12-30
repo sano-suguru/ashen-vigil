@@ -332,6 +332,10 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .finding { padding: calc(var(--s) * 5px) 0; border-bottom: var(--u) solid #3a352e; }
 .parch .trace { padding-top: calc(var(--s) * 5px); border-top: var(--u) solid #9d7e49; }
 .parch .entry { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: calc(var(--s) * 6px); }
+.relic-record { border-bottom:var(--u) solid #3a352e; padding-bottom:calc(3 * var(--u)); }
+.relic-record > .finding { border-bottom:none; }
+.relic-record .acts { padding-left:calc(38 * var(--u)); margin:0; }
+.relic-gift { justify-content:space-between; flex-wrap:wrap; }
 .index .tabs { flex-wrap: wrap; }
 .index .regions { margin-top: 0; flex-wrap: wrap; }
 .index .regions:empty { display: none; }

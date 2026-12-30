@@ -89,7 +89,7 @@ const seam: Record<string, string> = {
 
 // 印を付けたばかりの未遭遇の相手や、夜の依頼の個体に同じ種の足跡を当てはめない。
 export function fromStop(g: Game, stop?: Stop): string {
-  if (!stop || stop.kind === 'land' || stop.kind === 'hunt' || g.tracks[stop.key] !== stop.zone) return '';
+  if (!stop || stop.kind === 'relic' || stop.kind === 'chance' || stop.kind === 'land' || stop.kind === 'hunt' || g.tracks[stop.key] !== stop.zone) return '';
   if (faced(g)?.kind === stop.key) return 'lord';
   return remembered(g, stop.key)?.id ?? '';
 }

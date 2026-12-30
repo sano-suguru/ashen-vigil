@@ -51,7 +51,7 @@ function finding(q: Lead) {
     el('span', 'gold', q.name), location ? el('span', 'small gold', location) : null, el('span', 'small', q.text)));
 }
 
-export function journal(g: Game, box: HTMLElement): void {
+export function journal(g: Game, box: HTMLElement, inspect: (id: string) => void, reopen?: string): void {
   const left = el('div', 'scroll parch'), right = el('div', 'index'), list = el('div', 'scroll');
   box.append(left, right);
   const who = ORIGINS[g.origin];
@@ -85,10 +85,14 @@ export function journal(g: Game, box: HTMLElement): void {
     const u = UNIQUES[id], key = traceOf[id]?.note, page = key && entries.get(key);
     const children = [seal(id), el('span', 'nm', el('span', 'rank3', u.name),
       el('span', 'small gold', owner(id), '　', level(g, id)), el('span', 'small', u.text))];
-    if (!page) return el('div', 'relic finding', ...children);
-    const link = btn(children, () => turnTo(page), 'relic finding');
-    link.title = `「${NOTES[key].title}」を読み返す`;
-    return link;
+    const entry = page ? btn(children, () => turnTo(page), 'relic finding') : el('div', 'relic finding', ...children);
+    if (page) entry.title = `「${NOTES[key].title}」を読み返す`;
+    const count = g.relicGifts[id]?.length ?? 0;
+    const label = g.wish?.unique === id ? '◇ 探す細工' : count ? '細工を見る　発見 ' + count + '種' : '付く細工を探す';
+    const open = btn(label, () => inspect(id), 'chip small gold');
+    open.setAttribute('aria-label', u.name + '　' + label);
+    open.dataset.relic = id;
+    return el('div', 'relic-record', entry, el('div', 'acts', open));
   }
   function contents(land: string) {
     // 手記を手に入れた場所だけを並べる。未訪の区画数や残りの題を先に明かさない。
@@ -157,7 +161,9 @@ export function journal(g: Game, box: HTMLElement): void {
     if (!learn.length && !lost.length) list.append(el('h3', '', '名のある品'), el('p', 'small', '書き置きのそばに持ち主の痕跡が残ることがある。形が分かれば鍛冶場で作れる。'));
     list.append(el('p', 'small', '野で拾う品には専用の力のほかに細工が一つ付く。土地の名が残る品は、その地で探すと見つけやすい。'));
   }
-  if (learn.length || lost.length) draw('hints');
+  if (reopen) {
+    draw(g.found.has(reopen) ? 'found' : 'hints');
+  } else if (learn.length || lost.length) draw('hints');
   else if (open) draw('keeps');
   else draw(g.found.size ? 'found' : 'hints');
 }

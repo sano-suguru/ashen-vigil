@@ -56,7 +56,7 @@ import { ORIGINS, type OriginId } from './origins';
 
 const hypot = hypot_;
 /** セーブの形が変わったら 1 上げる（開発中は、違う版のセーブを捨てる）。 */
-export const SAVE_VERSION = 215;
+export const SAVE_VERSION = 216;
 const BIN = 64, REACH_PAD = 36, BW = Math.ceil(WORLD_W / BIN), BH = Math.ceil(WORLD_H / BIN);
 // 同じ組を二度押さないため、右・左下・下・右下だけをこの順に見る。
 const NEXT_BIN = [1,BW-1,BW,BW+1];
@@ -120,8 +120,9 @@ export class Game {
   /** まだ装備に宿していない穢れ。 */
   taints: string[] = [];
   found = new Set<string>();
+  relicGifts: Record<string, string[]> = {};
   /** 選んだ細工に目印を付ける。戦利品の抽選からは参照しない。 */
-  wish: { id: string; pair?: string; family?: Family; slot?: Item['kind'] } | null = null;
+  wish: { id: string; unique?: string; pair?: string; family?: Family; slot?: Item['kind'] } | null = null;
   /** 倒した敵と、刃を交えた主について、直近の狩り場を一つだけ覚える。 */
   tracks: Record<string, string> = {};
   /** 持ち歩いている素材と、本拠地の素材。倒れると、持ち歩いている分だけを落とす。 */
@@ -1226,7 +1227,12 @@ export class Game {
   private scatter(x: number, y: number): { x: number; y: number } { const a = this.rng.range(0, 6.283), d = this.rng.range(8, 26); return this.zone.near(x + Math.cos(a) * d, y + Math.sin(a) * d, 4, 60); }
   dropItem(x: number, y: number, item: Item, first = false): void {
     const p = this.scatter(x, y);
-    if (item.unique) this.found.add(item.unique);
+    if (item.unique) {
+      this.found.add(item.unique);
+      // 地に置いた時点で記録する。まだ拾っていない品も移動と記録の際には袋に入る。
+      const seen = this.relicGifts[item.unique] ??= [];
+      for (const id of item.virtues) if (!seen.includes(id)) seen.push(id);
+    }
     this.drops.push({ id: this.nextId(), ...p, t: 0, item, n: 1, ...(first ? { first } : {}) });
     this.fx({ k: 'itemdrop', x: p.x, y: p.y, n: item.rank, text: rareFind(item) ? 'rare' : undefined });
   }
