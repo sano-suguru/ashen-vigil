@@ -220,3 +220,34 @@ test('同じ広場に道があるなら、炉の両足が収まるだけの岩�
     if (!foothold(z, 'kiln', q.x, q.y+j)) throw new Error('出口のない岩の隙間');
   }
 });
+
+test.each(['杭', '深み', '綱を初めて見せる', '岸の顎', '横に誘う'])('難破船が回り込む時、綱を張り直す位置　%s', mode => {
+  const g = arena(), z = g.zone, h = g.hero;
+  const offset = mode === '岸の顎' ? 91 : 190;
+  const f = foe(g, 'keel', offset);
+  f.moveDir = f.heading = Math.PI;
+  // 細い二本の杭。中央から主人公は見えるが船の幅では抜けられない。
+  for (const side of [-1, 1]) z.nav[z.cellOf(h.x + 134, h.y + side * 12)] = mode === '深み' ? WATERY : SOLID;
+  z.navStamp++;
+  expect(z.sees(f.x, f.y, h.x, h.y)).toBe(true);
+  f.crossing = { target: { x: h.x, y: h.y }, origin: { x: f.x, y: f.y }, stamp: z.navStamp,
+    route: [{ x: f.x, y: f.y + 80 }] };
+  if (mode !== '綱を初めて見せる') f.delays.set('net', 0);
+  f.tgt = h;
+  run(g, 3);
+  if (mode === '杭') {
+    expect(f.state).toBe('chase');
+    expect(f.y).toBeGreaterThan(h.y);
+    expect(f.delays.get('net')).toBe(0);
+    expect(g.tells.some(q => q.omen === 'rope')).toBe(false);
+    return;
+  }
+  if (mode === '横に誘う') {
+    expect(f.state).toBe('chase');
+    // 主人公が横へ出て船底の通れる筋が開いたら、次の角に着く前にも綱を張る。
+    h.x += 50; h.y -= 144;
+    run(g, 2);
+  }
+  expect(f.pose).toBe('chain');
+  expect(g.tells.filter(q => q.omen === 'rope')).toHaveLength(2);
+});

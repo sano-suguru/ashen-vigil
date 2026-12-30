@@ -213,6 +213,27 @@ function* reap(g: Game, f: Foe): Script {
   yield 1.15;
 }
 
+const JAW = 59, BITE = 44;
+
+function slipway(z: Zone, f: Foe, range: number, dir: number): number {
+  if (range < 154 || f.root > 0) return 0;
+  const reach = Math.min(124, range - 65), dx = Math.cos(dir), dy = Math.sin(dir);
+  let run = 0;
+  for (let d = 3; d <= reach; d += 3) {
+    if (!foothold(z, f.kind, f.x + d * dx, f.y + d * dy)) break;
+    run = d;
+  }
+  return run;
+}
+
+// 網を一度見せた後、迂回するたびに同じ杭へ引き返して踏み込み直さない。
+// 綱の予兆が出てから相手が動いた時や壁が置かれた時は、そのまま空振りする。
+function canCast(g: Game, f: Foe): boolean {
+  if (!f.crossing || f.horde || f.tgt !== g.hero || f.delays.get('net') === undefined) return true;
+  const h = g.hero, dx = h.x - f.x, dy = h.y - f.y, range = hypot(dx, dy);
+  return range <= JAW + BITE + h.r + slipway(g.zone, f, range, Math.atan2(dy, dx));
+}
+
 /** 船の両脇から網の綱を曳き、中央の顎へ引き寄せる。綱の間なら最初の一打は来ない。 */
 function* nets(g: Game, f: Foe): Script {
   const dir = face(g, f);
@@ -233,16 +254,8 @@ function* nets(g: Game, f: Foe): Script {
   }
   yield 0.25;
   // 遠くの獲物には、綱を張った向きへ船底を滑らせる。正面の間合いを保てば顎だけが空を噛む。
-  let run = 0;
-  if (range >= 154 && f.root <= 0) {
-    const reach = Math.min(124, range - 65);
-    for (let d = 3; d <= reach; d += 3) {
-      const q = place(f, d, 0);
-      if (!foothold(g.zone, f.kind, q.x, q.y)) break;
-      run = d;
-    }
-  }
-  const p = place(f, run + 59, 0), bite = circle(p.x, p.y, 44);
+  const run = slipway(g.zone, f, range, f.heading);
+  const p = place(f, run + JAW, 0), bite = circle(p.x, p.y, BITE);
   pose(f, run > 0 ? 'run' : 'grab', 1.64, 0.68);
   g.tell(f, bite, 0.68, false, false, 'water');
   if (run > 0) {
@@ -363,7 +376,7 @@ export function greatFoes(): Record<string, FoeDef> {
       } },
     ] },
     keel: { name: '沼を歩く難破船', hp: 284, dmg: 21, speed: 57, r: 27, poise: 116, sound: 'wood', near: 48, ai: 'melee', weak: { fire: 0.22, pierce: 0.2 }, xp: 3.4, moves: [
-      { id: 'net', min: 12, max: 206, cd: 4, run: nets },
+      { id: 'net', min: 12, max: 206, cd: 4, when: canCast, run: nets },
       { id: 'hull', min: 0, max: 66, cd: 3.1, *run(g, f) {
         // 頭を潜らせ、尾部を相手に向けて水を打つ。
         const a = face(g, f);
