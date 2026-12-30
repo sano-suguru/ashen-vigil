@@ -506,8 +506,8 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .reserved summary:hover { color:var(--gold); }
 .outfit-overview { flex:1; padding-right:calc(5 * var(--u)); }
 .outfit-stand { display:flex; align-items:center; margin-bottom:calc(4 * var(--u)); }
-.outfit-stand .portrait { width: min(35%,calc(100 * var(--u))); height:auto; margin:0 calc(4 * var(--u)) 0 0; }
-.outfit-stats { flex:1; display:grid; grid-template-columns:1fr auto auto; white-space:nowrap; text-align:right; column-gap:calc(5 * var(--u)); row-gap:calc(3 * var(--u)); padding:calc(5 * var(--u)); background:#100d0a99; color:var(--text); }
+.outfit-stand .portrait { min-width:0; width: min(35%,calc(100 * var(--u))); height:auto; margin:0 calc(4 * var(--u)) 0 0; }
+.outfit-stats { flex:1 0 auto; display:grid; grid-template-columns:1fr auto auto; white-space:nowrap; text-align:right; column-gap:calc(5 * var(--u)); row-gap:calc(3 * var(--u)); padding:calc(5 * var(--u)); background:#100d0a99; color:var(--text); }
 .outfit-stats > span:nth-child(3n+1) { text-align:left; color:var(--text-dim); }
 .outfit-skills { display:grid; grid-template-columns:1fr 1fr; gap:calc(3 * var(--u)); margin-block:calc(7 * var(--u)); }
 .outfit-skills > div { display:flex; align-items:center; gap:calc(3 * var(--u)); min-height:calc(20 * var(--u)); }
@@ -528,3 +528,30 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .outfit-name::placeholder { color:var(--text-dim); }
 .outfit-controls .down, .outfit-item .before { line-height:calc(13 * var(--u)); }
 .reserved { margin-block:calc(4 * var(--u)); overflow-wrap:anywhere; }
+
+/* 二品を一緒に試す。確定するまで数値も印も変えない。 */
+.fit-pair { margin-block:calc(4 * var(--u)); }
+.page.fitting { grid-template-columns: .94fr 1.22fr 1.04fr; }
+.fitting .outfit-item .place { width:calc(41 * var(--u)); }
+.fitting .fit-tips .work { display:inline-block; }
+.equipment-stats { flex:1; }
+@media (max-width:759px) {
+  .tabs .opt { padding-inline:calc(4 * var(--u)); }
+  .tabs .linked, .tabs .finds { font:var(--fs-small)/calc(12 * var(--u)) 'K12x10', monospace; }
+  .outfit-stand { flex-wrap:wrap; justify-content:center; }
+  .outfit-stand .portrait { max-width:calc(48 * var(--u)); }
+}
+.fitting .mid { min-width:0; }
+.fit-anchor { display:flex; align-items:center; gap:calc(5 * var(--u)); padding:calc(4 * var(--u)); background:#68422038; border-bottom:var(--u) solid #684220; }
+.fit-anchor .nm { display:grid; gap:calc(4 * var(--u)); min-width:0; }
+.fitting h3 { flex-wrap:wrap; }
+.fitting .item-name { line-height:calc(15 * var(--u)); }
+.fitting .goods .nm { gap:calc(3 * var(--u)); }
+.fitting .goods .opt { padding-inline:calc(3 * var(--u)); }
+.fit-info { padding-right:calc(4 * var(--u)); flex:1; }
+.fit-info .past { margin-top:0; }
+.fit-info .small:not(.place), .fit-info .past { line-height:calc(16 * var(--u)); }
+.fit-info > .small { margin-bottom:calc(5 * var(--u)); }
+.fit-info .outfit-gear { border:none; padding-right:0; margin-block:calc(5 * var(--u)); }
+.fitting .outfit-controls .opt { color:var(--gold); }
+.fitting .bag-pages { column-gap:calc(2 * var(--u)); flex-wrap:wrap; }

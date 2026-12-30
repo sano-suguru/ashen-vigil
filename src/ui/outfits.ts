@@ -24,9 +24,9 @@ const points = (v: Game['talents']) => Object.values(v).reduce((a,b)=>a+b,0);
 const slotName = (slot:SlotName, name:string) => slot==='ring1'?'左指輪':slot==='ring2'?'右指輪':name;
 const num = (k:StatKey,n:number) => String(k==='hp' || k==='spirit' ? Math.round(n) : shownValue(k,n));
 
-function compare(g: Game, gear: Game['gear'], talents: Game['talents']) {
+export function compareOutfit(g: Game, gear: Game['gear'], talents: Game['talents'], name='支度') {
   const s = statsFor(g,gear,talents).stats, h = g.hero;
-  const stats = el('div','outfit-stats small',el('span','','全身'),el('span','','今'),el('span','gold','支度'));
+  const stats = el('div','outfit-stats small',el('span','','全身'),el('span','','今'),el('span','gold',name));
   for (const [k,label] of [
     ['wpn','武器攻撃'],['hp','体力'],['spirit','気力'],['armor','防御'],['resist','耐性'],['leech','吸収'],['dodge','回避'],['flask','薬'],
   ] as const) {
@@ -51,9 +51,13 @@ function compare(g: Game, gear: Game['gear'], talents: Game['talents']) {
   return {stats,warning,detail};
 }
 
-function whole(g: Game, gear: Game['gear'], remembered: Partial<Record<SlotName,number>> | null) {
+export function whole(g: Game, gear: Game['gear'], remembered: Partial<Record<SlotName,number>> | null, focus?: Item[]) {
   const view=el('div','outfit-gear scroll');
-  for (const {slot,name} of SLOTS) {
+  const order = focus ? SLOTS.slice().sort((a,b) => {
+    const pick = (q?: Item) => !q || !focus.includes(q) ? focus.length : focus.indexOf(q);
+    return pick(gear[a.slot])-pick(gear[b.slot]);
+  }) : SLOTS;
+  for (const {slot,name} of order) {
     const it = gear[slot], old = g.gear[slot], change = it!==old;
     const key = el('span','small place',slotName(slot,name));
     if (!it) {
@@ -77,7 +81,7 @@ function whole(g: Game, gear: Game['gear'], remembered: Partial<Record<SlotName,
   return view;
 }
 
-function training(g: Game, skills: Game['skillBar'], talents: Game['talents'], keys: string[]) {
+export function training(g: Game, skills: Game['skillBar'], talents: Game['talents'], keys: string[], withPoints=true) {
   const panel=el('div','outfit-training');
   const bar=el('div','outfit-skills');
   for (const [i,q] of skills.slice(0,skillSlots(g.level)).entries()) {
@@ -88,6 +92,7 @@ function training(g: Game, skills: Game['skillBar'], talents: Game['talents'], k
     bar.append(cell);
   }
   panel.append(bar);
+  if (!withPoints) return panel;
   const budget = el('details','outfit-details small');
   budget.append(el('summary','engraved',`振った能力　${points(talents)}点`));
   for (const l of LINES) {
@@ -142,7 +147,7 @@ export function outfitBook(g: Game, box: HTMLElement, index: number, keys: strin
       whole(g,gear,showNow?null:saved.slots));
     const extra = el('div','outfit-overview scroll');
     const art = portrait(g,gear);
-    const {stats,warning,detail} = compare(g,gear,showNow ? g.talents : preview.talents);
+    const {stats,warning,detail} = compareOutfit(g,gear,showNow ? g.talents : preview.talents);
     extra.append(el('div','outfit-stand',art,stats),detail,
       training(g,showNow ? g.skillBar : preview.skills,showNow ? g.talents : preview.talents,keys));
     const gaps=missingSkills(g,gear,showNow ? g.skillBar : preview.skills,showNow ? g.talents : preview.talents);

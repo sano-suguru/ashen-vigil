@@ -15,15 +15,15 @@ export const fitsWish = (it: Item, w: Game['wish']): boolean =>
 export const quickScrap = (it: Item, wish: Game['wish'], reserved?: ReadonlySet<number>): boolean =>
   untouched(it,reserved) && !rareFind(it) && !fitsWish(it, wish);
 
-interface Pair { lhs: string; rhs: string; use: string }
-const join = (lhs: string, rhs: string, use: string): Pair => ({ lhs, rhs, use });
+interface Pair { lhs: string; rhs: string; use: string; skill?: string }
+const join = (lhs: string, rhs: string, use: string, skill?: string): Pair => ({ lhs, rhs, use, skill });
 export const PAIRS: readonly Pair[] = [
   join('bank', 'fork', '壁の角を撃ち、跳ね返る矢と左右へ散る破片で道の曲がりを塞ぐ。'),
   join('hound', 'bank', '敵の足元へ壁で跳ね返す。跳ねた直後はまっすぐ進み、その先で正面の敵を追い直す。'),
   join('fan', 'drill', '扇の先を群れの前列に合わせ、後ろの射手まで抜く。自分の柵で道を絞ると狙いやすい。'),
   join('relay', 'hound', '飛び回る一体に最初の一発だけ届かせ、周りの群れへ飛び移らせる。'),
   join('stake', 'wallop', '真後ろが壁の相手を狙う。聖堂なら杭の床の奥に柵を立てておく。'),
-  join('stake', 'snatch', '「連ね矢」で遠くの敵を手前の杭まで引く。次は通常射撃で奥の柵へ押し戻し、縫い止める。'),
+  join('stake', 'snatch', '「連ね矢」で遠くの敵を手前の杭まで引く。次は通常射撃で奥の柵へ押し戻し、縫い止める。', 'volley'),
   join('return', 'salvo', '二射目が出てから横へ動く。二本の帰り道に、行きに撃たなかった群れを入れる。'),
   join('tripwire', 'setpiece', '弦を渡した先に攻撃技を仕掛け、足を取られた群れを迎える。'),
   join('plunge', 'bounty', '射手に札が付いたら壁に隠れ、三射目を頭上に落とす。仕留めれば技がすぐに使える。'),
@@ -38,7 +38,7 @@ export const PAIRS: readonly Pair[] = [
   join('ferry', 'drummer', '一、二射目で骸から兵を起こし、三射目を撃つ方角に集める。'),
   join('satellites', 'snatch', '遠い敵に技を当てて片脇に引き寄せ、灯で正面へ。二体が重なったら、まとめて撃つ。'),
   join('reflect', 'anchored', '弓兵に盾を向けたまま踏ん張る。歩兵の打撃を受けたら、蓄えた勢いで射手へ詰める。'),
-  join('retort', 'stitch', '盾越しに傷を負ったら、2秒以内に通常攻撃で反撃。縫い目の敵を剣で斬る。次の傷に糸が交わったら、盾打ちで返す。'),
+  join('retort', 'stitch', '盾越しに傷を負ったら、2秒以内に通常攻撃で反撃。縫い目の敵を剣で斬る。次の傷に糸が交わったら、盾打ちで返す。', 'bash'),
   join('scissor', 'rearguard', '囲まれたら敵を前後に置き、二打目で両側を払い、戻る気力で抜ける。'),
   join('disarm', 'shards', '敵が振りかぶった所に初段を当てる。崩れた相手を続けて叩き、周りに骨片を飛ばす。'),
   join('pursuit', 'ossuary', '群れの端から一体ずつ仕留め、飛び散る骨の中へ踏み込む。'),
@@ -85,7 +85,7 @@ export const PAIRS: readonly Pair[] = [
   join('martyr', 'setpiece', '踏まれた所から刃が戻る。敵の進路を横切って仕掛け、反対側で待つ。'),
   join('sentry', 'setpiece', '足場が固まってから仕掛ける。二度とも同じ場所で発動するので、敵が足を止める所を選ぶ。'),
   join('bite', 'martyr', '血で技を撃ち、その相手を通常攻撃でもう一度打って傷から吸い戻す。'),
-  join('exchange', 'drummer', '骸起こしで兵を集める。薬を分け、三打目で前線へ送り返す。'),
+  join('exchange', 'drummer', '骸起こしで兵を集める。薬を分け、三打目で前線へ送り返す。', 'raise'),
   join('echo', 'brand', '二つの攻撃技を続ける。後の技がもう一度出る間に通常攻撃で火を入れる。'),
   join('cross', 'rearguard', '群れの中央では戻る気力を使い、向きを狙う技で四方に退路を開く。'),
   join('gravewax', 'piledriver', '骸のそばで攻撃技を使う。護りの蝋燭が灯る間に、次の通常攻撃を打ち込む。'),

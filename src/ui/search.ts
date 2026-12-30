@@ -1,3 +1,4 @@
+import type { PairChoice } from './try-pair';
 import type { Game } from '../game/game';
 import type { Item, ItemKind } from '../game/types';
 import { FAMILY_NAMES } from '../game/types';
@@ -128,7 +129,7 @@ function onRelic(g: Game, unique: string, id: string, compare: Compare): HTMLEle
 interface Row { w: Wish; use?: string; from?: string; back?:Row }
 
 /** 袋の一品から探す。地図からは探している品と、今いる土地の手掛かりを先に出す。 */
-export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish | null) => void, see: (i: Item, wish: Wish) => void, compare: Compare, focus?: string, journal?: string): void {
+export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish | null) => void, see: (i: Item, wish: Wish) => void, compare: Compare, preview: (plan: PairChoice) => void, focus?: string, journal?: string, reopen?: PairChoice): void {
   const col = el('div', 'scroll list'), page = el('div', 'scroll');
   box.append(col, page);
   const found = el('div', 'search-mark');
@@ -192,6 +193,15 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
       page.append(el('div', 'small', `片方の細工を狙って、もう一方も付くか確かめよう。強敵を討つ時は${slots(w)}を装備しておくと、同じ系統が出やすい。`));
     if (match.length) {
       const bag = match.filter(i => !worn.includes(i));
+      if (it && row.from && !w.pair) {
+        const from=row.from;
+        const choices=match.filter(q=>q!==it && (it.kind==='ring' || q.kind!==it.kind));
+        if (choices.length) {
+          const on=new Set(worn);
+          choices.sort((a,b)=>Number(on.has(b))-Number(on.has(a)) || b.id-a.id);
+          page.append(btn('二品を試着　'+choices.length+'通り',()=>preview({anchor:it,from,id:w.id,choices}),'gold fit-pair'));
+        }
+      }
       for (const m of match) if (worn.includes(m)) page.append(el('div', 'up', '装備中　', itemLabel(m)));
       if (bag.length) {
         const newest = bag.reduce((a, b) => a.id > b.id ? a : b);
@@ -325,5 +335,7 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
     if (ids.length) col.append(el('h3', '', '持っている他の細工'));
     for (const id of ids.sort((a, b) => label(a).localeCompare(label(b), 'ja'))) add({ w: { id } });
   }
+  const back = reopen && rows.find(([q])=>q.from===reopen.from && q.w.id===reopen.id);
+  if (back) { show(back[0]); return; }
   show(focus ? { w: { id: focus } } : !it && g.wish ? { w: g.wish } : rows[0][0]);
 }

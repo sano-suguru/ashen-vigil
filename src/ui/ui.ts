@@ -1,4 +1,5 @@
 // 画面の上の情報と、開いて使う画面。Game の値を読み、変える時は規則の関数（craft・base・learn など）だけを呼ぶ。
+import { tryPair, type PairChoice } from './try-pair';
 import { outfitBook } from './outfits';
 import { bossPoise } from '../game/matchup';
 import { canShare } from '../game/warband';
@@ -155,6 +156,7 @@ export class Ui {
   private weaponKind = '';
   private recycle = new Set<number>();
   private reviewAt?: FindPosition;
+  private trial?: PairChoice;
   private bagPage = 0;
   /** 試しに装備した後、袋の条件から外れた元の品にもすぐ戻れるようにする。 */
   private previous: Partial<Record<SlotName, Item>> = {};
@@ -493,6 +495,9 @@ export class Ui {
       const legend = this.panel?.querySelector('.legend');
       if (legend && top) legend.scrollTop = top;
     }
+    else if (action === 'study' && this.trial && this.g) {
+      this.search(this.g, this.trial.anchor, undefined, undefined, this.trial);
+    }
     else if (action === 'notes') this.book('notes', this.panel?.dataset.relic);
     else if (action === 'finds' && this.g) this.finds(this.g, this.reviewAt);
     else if (action === 'estimate') {
@@ -549,12 +554,13 @@ export class Ui {
 
   private show(kind: string, title: string, draw: (body: HTMLElement) => void, o: { back?: string; stay?: boolean } = {}): void {
     const first = !this.panel;
+    if (o.back !== 'study') this.trial = undefined;
     this.waitKey = null; // 操作の画面から別の画面へ移ったら、キーの待ち受けをやめる
     this.panel?.remove();
     const body = el('div', 'body'), p = el('div', `panel iron ${kind}`, title && el('h2', '', title), body);
     if (o.back) p.dataset.back = o.back; if (o.stay) p.dataset.stay = '1';
     if (!o.stay) {
-      const back = o.back === 'estimate' ? '現在の性能に戻す' : o.back === 'rest' ? '灯の前に戻る' : o.back === 'gear' ? '袋に戻る' : o.back === 'finds' ? '拾い物に戻る' : o.back === 'skills' ? '技の欄に戻る' : o.back === 'notes' ? '手記に戻る' : o.back === 'map' ? '地図に戻る' : o.back === 'smith' ? '鍛冶場に戻る' : '閉じる';
+      const back = o.back === 'study' ? '細工の手掛かりに戻る' : o.back === 'estimate' ? '現在の性能に戻す' : o.back === 'rest' ? '灯の前に戻る' : o.back === 'gear' ? '袋に戻る' : o.back === 'finds' ? '拾い物に戻る' : o.back === 'skills' ? '技の欄に戻る' : o.back === 'notes' ? '手記に戻る' : o.back === 'map' ? '地図に戻る' : o.back === 'smith' ? '鍛冶場に戻る' : '閉じる';
       p.append(btn(back + '（Esc）', () => this.back(), 'close'));
     }
     this.redraw = () => { const top = body.scrollTop, tops = [...body.querySelectorAll('.scroll')].map((q) => q.scrollTop); body.replaceChildren(); draw(body); body.scrollTop = top; body.querySelectorAll('.scroll').forEach((q, i) => { q.scrollTop = tops[i] ?? 0; }); };
@@ -562,7 +568,7 @@ export class Ui {
     this.panel = p; this.root.append(p); cls(this.root, 'modal', true);
     if (first) this.host.sound('open');
   }
-  closePanel(quiet = false): void { this.compareFoe = ''; this.sideBySide = false; this.recycle.clear(); if (!this.panel) return; this.panel.remove(); this.panel = null; this.redraw = null; this.waitKey = null; cls(this.root, 'modal', false); if (!quiet) this.host.sound('close'); }
+  closePanel(quiet = false): void { this.trial = undefined; this.compareFoe = ''; this.sideBySide = false; this.recycle.clear(); if (!this.panel) return; this.panel.remove(); this.panel = null; this.redraw = null; this.waitKey = null; cls(this.root, 'modal', false); if (!quiet) this.host.sound('close'); }
   private again(): void { this.redraw?.(); }
   refresh(): void { this.again(); }
   private pay(ok: unknown): void { this.host.sound(ok ? 'select' : 'deny'); this.again(); }
@@ -643,7 +649,30 @@ export class Ui {
     this.pickItem = null; this.filters = []; this.weaponKind = ''; this.bagPage = 0;
     this.book('gear');
   }
-  private search(g: Game, it: Item | null, focus?: string, relic?: string): void {
+  private tryTogether(g: Game, plan: PairChoice): void {
+    this.trial = plan;
+    this.show('book', '二品を試着', body => {
+      const box = el('div','page outfits fitting');
+      body.append(box);
+      tryPair(g,box,plan,skillKeys(this.host.settings.keys),(pick,next)=>{
+        const old = g.gear;
+        if (!g.equipPair(plan.anchor,pick,next.choose)) { this.host.sound('deny'); return; }
+        for (const slot of next.changed) {
+          this.previous[slot] = old[slot];
+          this.recycle.delete(g.gear[slot]!.id);
+        }
+        this.pickSlot=next.changed[0];
+        this.pickItem=old[this.pickSlot] ?? null;
+        this.bagPage=-1; this.filters=[]; this.weaponKind=''; this.sideBySide=false;
+        this.host.sound('select');
+        this.book('gear');
+        // 決定を続けて押した時に、外した品へすぐ着替えない。
+        this.panel?.querySelector<HTMLButtonElement>('.worn .niche.sel')?.focus({ preventScroll: true });
+        this.panel?.querySelector('.goods .sel')?.scrollIntoView({block:'nearest'});
+      });
+    }, { back: 'study' });
+  }
+  private search(g: Game, it: Item | null, focus?: string, relic?: string, reopen?:PairChoice): void {
     const top = this.panel?.querySelector('.legend')?.scrollTop;
     this.show('book', '細工の手掛かり', b => {
       const box = el('div', 'page two'); b.append(box);
@@ -656,11 +685,12 @@ export class Ui {
         this.pickSlot = leadSlot(g.gear, q, wish, it);
         this.filters = wish.pair ? [wish.pair, wish.id] : [wish.id]; this.weaponKind = q.kind === 'weapon' ? familyOf(q) : '';
         this.order = 'new'; this.pickItem = q; this.bagPage = -1; this.book('gear');
-      }, id => this.compareWeapons(id), focus, relic);
+      }, id => this.compareWeapons(id), plan => this.tryTogether(g,plan), focus, relic, reopen);
     }, { back: it ? 'gear' : relic ? 'notes' : 'map' });
     if (relic && this.panel) this.panel.dataset.relic = relic;
     if (top && this.panel) this.panel.dataset.legendTop = String(top);
-    if (focus || relic || it?.unique) this.panel?.querySelector('.list .opt.sel')?.scrollIntoView({ block: 'nearest' });
+    if (reopen) this.panel?.querySelector<HTMLButtonElement>('.fit-pair')?.focus({ preventScroll: true });
+    if (reopen || focus || relic || it?.unique) this.panel?.querySelector('.list .opt.sel')?.scrollIntoView({ block: 'nearest' });
   }
   private compareWithWorn(it: Item): void {
     this.sideBySide = true; this.pickItem = it; this.bagPage = -1;
@@ -709,7 +739,7 @@ export class Ui {
     };
     const slot = (s: (typeof SLOTS)[number]): HTMLElement => cell(g.gear[s.slot], s.name, s.slot === this.pickSlot ? 'sel' : '', () => { this.pickSlot = s.slot; this.filters = []; jump(); });
     const by = (q: SlotName): HTMLElement => slot(SLOTS.find((s) => s.slot === q)!);
-    const worn = el('div', 'worn', el('div', 'doll', el('div', 'col', by('weapon'), by('hands'), by('ring1'), by('ring2')), portrait(g), el('div', 'col', by('head'), by('body'), by('feet'), by('amulet'))), this.keyStats(g), this.statBox(g));
+    const worn = el('div', 'worn', el('div', 'doll', el('div', 'col', by('weapon'), by('hands'), by('ring1'), by('ring2')), portrait(g), el('div', 'col', by('head'), by('body'), by('feet'), by('amulet'))), el('div','scroll equipment-stats',this.keyStats(g), this.statBox(g)));
     const stock = g.items.filter(i => i.kind === kind);
     if (kind === 'weapon' && !stock.some(i => familyOf(i) === this.weaponKind)) this.weaponKind = '';
     const pool = kind === 'weapon' && this.weaponKind ? stock.filter(i => familyOf(i) === this.weaponKind) : stock;
@@ -907,7 +937,7 @@ export class Ui {
   }
   private keyStats(g: Game): HTMLElement { const s = g.stats, row = (a: string, b: string): HTMLElement => el('div', 'st', el('span', '', a), el('b', '', b)); return el('div', 'tally', row('攻撃力', String(shownValue('wpn', s.wpn))), row('体力', String(Math.round(s.hp))), row('気力', String(Math.round(s.spirit))), row('防御', String(shownValue('armor', s.armor))), row('クリティカル', `${shownValue('crit', s.crit)}%`), row('薬', String(s.flask))); }
   private statBox(g: Game): HTMLElement {
-    const s = g.stats, out = el('div', 'stats scroll');
+    const s = g.stats, out = el('div', 'stats');
     if (g.flag('laststand')) out.append(lastStandLine(g));
     if (s.dodge > 1) out.append(el('div', 'small', `連続回避 ${s.dodge}回${s.dodge >= LIMITS.dodge ? '（上限）' : ''}`));
     for (const k of ['dmg', 'cut', 'pierce', 'blunt', 'fire', 'holy', 'taint', 'melee', 'shot', 'sword', 'great', 'spear', 'mace', 'bow', 'rite', 'prayer', 'ally', 'far', 'burn', 'bleed', 'rot', 'critDmg', 'speed', 'area', 'dur', 'cdr', 'cost', 'spiritRegen', 'spiritHit', 'resist', 'move', 'leech', 'regen', 'thorns', 'heal', 'poise', 'poiseDmg', 'taken', 'luck'] as StatKey[]) if (Math.abs(s[k]) > 0.05) {

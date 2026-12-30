@@ -9,7 +9,7 @@ import { advanceWatch, sideLamps, lampAt, LAMP_RADIUS, moveWatch } from './rites
 import { advanceBell, chimeHit, ringBell } from './chimes';
 import { Relics } from './relics';
 import { dropUnusedToggles, switchWeapon } from './learn';
-import { fitOutfit, type Outfit } from './outfits';
+import { fitOutfit, fitPair, type Outfit } from './outfits';
 import { canShare, shareDose } from './warband';
 import { fallen } from './accessories';
 // 遊びの状態のすべてと、一更新の順番。描画・UI・音は、ここを読むだけにする。
@@ -1287,18 +1287,27 @@ export class Game {
   changeOutfit(index: number, abilities = true): boolean {
     const next = fitOutfit(this,index,abilities);
     if (!next || next.wearing && next.trained) return false;
-    // 先に全ての品と振った点を確かめ、一回で着替える。指輪や能力を一つずつ外した
-    // 途中の体力上限で、まだ使える体力、薬や回避を切り捨てない。
-    const old = this.gear, wearing = new Set(Object.values(next.gear));
-    this.items = this.items.filter(it => !wearing.has(it));
-    for (const it of Object.values(old)) if (!wearing.has(it)) this.items.push(it);
-    for (const it of wearing) it.seen = true;
-    this.gear = next.gear;
     this.points = next.points;
     this.talents = next.talents;
     if (this.hero.buffer?.kind === 'skill') this.hero.buffer = null;
-    this.equipmentChanged(old.body!==next.gear.body,old.weapon!==next.gear.weapon ? old.weapon : null,next.skills);
+    this.dress(next.gear, next.skills);
     return true;
+  }
+  equipPair(a: Item, b: Item, hand?: 'ring1' | 'ring2'): boolean {
+    const next = fitPair(this, a, b, hand);
+    if (!next?.changed.length) return false;
+    this.dress(next.gear);
+    return true;
+  }
+  private dress(gear: Game['gear'], skills?: Game['skillBar']): void {
+    // 先に全ての品と振った点を確かめ、一回で着替える。指輪や能力を一つずつ外した
+    // 途中の体力上限で、まだ使える体力、薬や回避を切り捨てない。
+    const old = this.gear, wearing = new Set(Object.values(gear));
+    this.items = this.items.filter(it => !wearing.has(it));
+    for (const it of Object.values(old)) if (!wearing.has(it)) this.items.push(it);
+    for (const it of wearing) it.seen = true;
+    this.gear = gear;
+    this.equipmentChanged(old.body!==gear.body,old.weapon!==gear.weapon ? old.weapon : null,skills);
   }
   private equipmentChanged(body: boolean, old: Item | undefined | null, skills?: Game['skillBar']): void {
     if (body) { delete this.hero.buffs.anchored; delete this.hero.buffs.stitch; }

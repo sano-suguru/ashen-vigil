@@ -1,8 +1,8 @@
 // 支度は持ち物の番号、技の並び、振った点だけを覚える。数値・細工・穢れは常に現物から読む。
 import type { Game } from './game';
 import type { Item, SlotName } from './types';
-import { familyOf, SLOTS } from './gear';
-import { knows, skillSlots } from './learn';
+import { familyOf, slotFor, SLOTS } from './gear';
+import { knows, skillSlots, skillsWith } from './learn';
 import { SKILLS } from './skills';
 import { WEAPONS } from './weapons';
 import { missingPoints, pointTotal, TALENTS } from './talents';
@@ -152,4 +152,33 @@ export function fitOutfit(g: Game, i: number, abilities = true): Change | null {
   const wearing = SLOTS.every(s => gear[s.slot]===g.gear[s.slot]) && skills.every((s,n) => s?.id===g.skillBar[n]?.id);
   const trained = points===g.points && Object.keys(talents).every(id => talents[id]===(g.talents[id]??0));
   return { gear, skills, talents, points, wearing, trained };
+}
+
+/** 二品を同時に試す。支度には記録せず、元の品が左右どちらかにあればその指は動かさない。
+ * 指を指定できるのは袋から出す最初の指輪。二つを同時に着ける時は反対の手も使う。 */
+export function fitPair(g: Game, a: Item, b: Item, hand?: 'ring1' | 'ring2') {
+  if (a === b || a.id === b.id || a.kind === b.kind && a.kind !== 'ring') return null;
+  const gear = { ...g.gear };
+  const worn = Object.values(gear);
+  if (![a,b].every(q => worn.includes(q) || g.items.includes(q))) return null;
+  const places = new Map<Item, SlotName>();
+  for (const q of [a,b]) if (worn.includes(q)) places.set(q,slotFor(gear,q));
+  const other = (slot:SlotName) => slot === 'ring1' ? 'ring2' : 'ring1';
+  let choose: 'ring1' | 'ring2' | undefined;
+  for (const q of [a,b]) {
+    if (places.has(q)) continue;
+    let slot = slotFor(gear,q);
+    if (q.kind === 'ring') {
+      const used = places.get(q === a ? b : a);
+      if (used === 'ring1' || used === 'ring2') slot = other(used);
+      else {
+        choose = hand ?? (slot === 'ring1' ? 'ring1' : 'ring2');
+        slot = choose;
+      }
+    }
+    places.set(q,slot);
+    gear[slot] = q;
+  }
+  const changed = SLOTS.filter(({slot}) => g.gear[slot] !== gear[slot]).map(s=>s.slot);
+  return { gear, skills: skillsWith(g,familyOf(gear.weapon)), changed, places, choose };
 }
