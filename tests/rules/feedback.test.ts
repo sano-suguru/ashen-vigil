@@ -20,6 +20,18 @@ const hear = () => {
   };
 };
 
+it('死霊の追尾と矢は同時に聞こえる。主が一度に吐く玉はそれぞれの一息にまとめる', () => {
+  const cue = hear(), shot = (text: string) => ({ k: 'foeshot', text, x: 0, y: 0 });
+  expect(cue([shot('foearrow'), shot('wisp'), shot('wisp')], 1)).toEqual(['bow', 'wisp_cast']);
+  expect(cue([shot('foearrow'), shot('wisp')], 1.1)).toEqual(['bow']);
+  expect(cue([shot('wisp')], 1.21)).toEqual(['wisp_cast']);
+  for (const [look, voice] of [['foemote', 'lamp_spit'], ['bile', 'throat_spray'], ['soul', 'drowned_breath']]) {
+    expect(cue(Array.from({ length: 5 }, () => shot(look)), 2)).toEqual([voice]);
+  }
+  const star = { k: 'pinhole', x: 0, y: 0 };
+  expect(cue([star, star], 3)).toEqual(['prism', 'snuff']);
+});
+
 it('棘を放つ音、薬瓶の栓、炉の風、背水の角灯は別々に鳴り、囲みが緩むたびに角灯を鳴らし直さない', () => {
   const cue = hear(), p = { x: 0, y: 0 };
   const lamp = { ...p, k: 'crowd', art: 'lamps' };

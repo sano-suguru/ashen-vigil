@@ -43,7 +43,7 @@ export interface AmbientState {
 export type SfxName =
   | 'swing'
   | 'two_hand' | 'shaft' | 'maul' | 'wood_bend' | 'bow_heavy' | 'staff_light' | 'pole_drop' | 'pendant' | 'hilt'
-  | 'bow'
+  | 'bow' | 'wisp_cast' | 'lamp_spit' | 'throat_spray' | 'drowned_breath'
   | 'hit_mail' | 'hit_wood' | 'hit_spirit' | 'hit_edge' | 'hit_point'
   | 'paper_tear' | 'drape' | 'egg_sack' | 'loose_iron' | 'iron_fall'
   | 'shield_drive' | 'sliding_cut' | 'pulse_draw' | 'braced_iron' | 'iron_sweep' | 'iron_reap'
@@ -1090,6 +1090,44 @@ export class AudioEngine {
         this.noise(v,{type:'bandpass',f0:1610*r,f1:785*r,q:1.96,dur:0.065,attack:0.003,gain:0.42});
         this.tone(v, { type: 'triangle', f0: 190 * r, f1: 120 * r, dur: 0.14, gain: 0.45, attack: 0.002 });
         this.noise(v, { start: 0.02, dur: 0.22, type: 'bandpass', f0: 2400 * r, f1: 900 * r, q: 2.2, gain: 0.3, attack: 0.04 });
+        break;
+      }
+      case 'wisp_cast': {
+        // 遠くへ逃げても回り込む。声を絞る息が、少し遅れて細く持ち上がる。
+        const v = this.voice(bus, o, rv(0.39), lp);
+        this.noise(v, { type: 'bandpass', f0: 948, f1: 1903, f2: 673, q: 2.13, dur: 0.58, attack: 0.048, gain: 0.98 });
+        this.tone(v, { type: 'sine', f0: 385 * r, f1: 483 * r, dur: 0.67, gain: 0.12, attack: 0.092, vibrato: [5.7, 14] });
+        this.tone(v, { type: 'triangle', f0: 346 * r, f1: 587 * r, start: 0.047, dur: 0.49, gain: 0.061, attack: 0.097, vibrato: [4.22, 7] });
+        break;
+      }
+      case 'lamp_spit': {
+        // 灯りの粒を弾き飛ばす。一斉に離れた後にだけ、灯心をこする音が残る。
+        const v = this.voice(bus, o, rv(0.29), lp);
+        this.noise(v, { type: 'bandpass', f0: 370, f1: 2330, q: 0.9, dur: 0.26, gain: 0.58, attack: 0.027 });
+        for (const f of [1190, 1852, 1998, 3116]) {
+          this.tone(v, { type: 'sine', f0: f * r, f1: f * r * 1.06, dur: 0.22 + 225 / f, gain: 159 / f, attack: 0.006 });
+        }
+        this.noise(v, { type: 'highpass', start: 0.118, f0: 4170, f1: 2757, q: 0.85, dur: 0.17, gain: 0.22, attack: 0.042 });
+        break;
+      }
+      case 'throat_spray': {
+        const v = this.voice(bus, o, rv(0.16), lp);
+        this.noise(v, { type: 'bandpass', f0: 216, f1: 1080, f2: 420, q: 1.25, dur: 0.36, gain: 0.98, attack: 0.035 });
+        this.tone(v, { type: 'triangle', f0: 165 * r, f1: 68, dur: 0.28, gain: 0.29, attack: 0.019 });
+        for (const start of [0.057, 0.12, 0.14, 0.21]) {
+          this.noise(v, { start, type: 'bandpass', f0: rand(1730, 2940), f1: 456, q: 1.57, dur: 0.095, gain: 0.75, attack: 0.009 });
+          this.tone(v, { type: 'sine', start, f0: rand(165, 220), f1: rand(337, 502), dur: 0.051, gain: 0.128, attack: 0.014 });
+        }
+        break;
+      }
+      case 'drowned_breath': {
+        // 水底で何人もの口が開く。低い帯とは別の速さで喉の震えを広げる。
+        const v = this.voice(bus, o, rv(0.46), lp);
+        for (const f of [155, 168, 189]) {
+          this.tone(v, { type: 'triangle', f0: f * r, f1: (f - 30) * r, dur: 0.72, gain: 0.128, attack: 0.053, vibrato: [f / 28, 6] });
+        }
+        this.noise(v, { type: 'bandpass', f0: 340, f1: 980, f2: 180, q: 1.46, gain: 0.93, dur: 0.78, attack: 0.1 });
+        this.noise(v, { type: 'bandpass', f0: 1240, f1: 264, q: 2.5, gain: 0.78, dur: 0.44, attack: 0.026 });
         break;
       }
       case 'sheep_bell': {

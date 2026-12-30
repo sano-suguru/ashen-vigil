@@ -43,6 +43,14 @@ const FRACTURE: Record<Material, Cue> = {
   glass:['mirror_crack',0.92], bell:['bell_fall',0.74], quill:['paper_tear',0.82],
   silk:['drape',0.81], skin:['hide_rim',0.78],
 };
+// 同じ息から飛ぶ五つの玉は一吹き。隣の部屋で矢が放たれても、片方の合図を消さない。
+const MISSILES: Record<string, Cue> = {
+  foearrow: ['bow', 0.4, 0.06],
+  wisp: ['wisp_cast', 0.56, 0.18],
+  foemote: ['lamp_spit', 0.54, 0.21],
+  bile: ['throat_spray', 0.65, 0.16],
+  soul: ['drowned_breath', 0.71, 0.27],
+};
 const CUES: Record<string, Cue | readonly Cue[]> = {
   shieldShift: ['braced_iron', 0.78, 0.19],
   armorSpin: ['iron_sweep', 0.75, 0.17], armorReap: ['iron_reap', 0.76, 0.15],
@@ -148,12 +156,12 @@ const CUES: Record<string, Cue | readonly Cue[]> = {
   herodown: [['knight_down', 0.9], ['great_bell', 0.5]], revive: ['heave', 0.7], heal: ['heal', 0.6, 0.3], levelup: ['bell_dawn', 0.45], takeitem: ['pick_up', 0.7, 0.05], takemat: ['pick_up', 0.35, 0.05], takeflask: ['pick_up', 0.4], equip: ['pick_up', 0.6], chest: [['creak', 0.7], ['pick_up', 0.4]], deposit: ['collapse_wood', 0.3],
   potbreak: ['pot_break', 0.6, 0.05], cratebreak: ['crate_break', 0.6, 0.05], build: ['build', 0.7, 0.08], scrap: ['collapse_wood', 0.5], structfell: ['collapse_wood', 0.8, 0.1], ballista: ['bolt_release', 0.81, 0.11], greatarrow: ['bow', 0.8], doorbreak: ['wall_hit', 0.6, 0.08], lamphit: ['door_break', 0.6, 0.3], forge: [['hammer', 0.8], ['anvil', 0.5]], bind: ['wraith_shriek', 0.4], bury: ['great_bell', 0.35],
   lastcall: [['bell_low', 0.62], ['bell_strike_dawn', 0.35]], lastfire: ['torch_swap', 0.47, 1.2],
-  pinhole: [['prism', 0.41, 0.24], ['snuff', 0.56, 0.17]],
+  pinhole: [['prism', 0.48, 0.24], ['snuff', 0.36, 0.24]],
   lull: ['bell_toll', 0.35], snuff: ['dodge', 0.5],
   pulse: ['ribbeat', 0.83, 0.3], creak: ['timber', 0.77, 0.29],
   unpin: ['unpin', 0.77],
   mech: ['creak', 0.8], gateopen: ['gate_open', 0.9], guarddown: ['bell_toll', 0.4], post: ['torch_swap', 0.8], landopen: ['great_bell', 0.6], dusk: ['bell_dusk', 0.6], dawn: ['bell_dawn', 0.6], hordestart: [['horn', 0.9], ['bell_alarm', 0.5]], wave: ['horn', 0.6], hordewon: ['bell_dawn', 0.7], hordelost: ['great_bell', 0.6], bossreset: ['bell_toll', 0.3],
-  howl: ['howl', 0.7, 0.8], hound: ['startle', 0.5, 0.3], foeshot: ['bow', 0.4, 0.06], foeswing: ['swing', 0.35, 0.05], kick: ['swing', 0.4, 0.05], clutch: ['swing', 0.35, 0.05], rope: ['swing', 0.4, 0.08], hang: ['gate_open', 0.5, 0.1], deny: ['ui_close', 0.35, 0.3], lost: ['pick_up', 0.5], recall: ['bell_strike_dawn', 0.3], arrive: ['bell_strike_dawn', 0.35], vanish: ['dodge', 0.4, 0.1], stick: ['wall_hit', 0.2, 0.06], dodged: ['swing', 0.3, 0.1], trap: ['whittle', 0.5, 0.1], sign: ['crow_caw', 0.5], collapse: ['collapse_stone', 0.8, 0.2],
+  howl: ['howl', 0.7, 0.8], hound: ['startle', 0.5, 0.3], foeswing: ['swing', 0.35, 0.05], kick: ['swing', 0.4, 0.05], clutch: ['swing', 0.35, 0.05], rope: ['swing', 0.4, 0.08], hang: ['gate_open', 0.5, 0.1], deny: ['ui_close', 0.35, 0.3], lost: ['pick_up', 0.5], recall: ['bell_strike_dawn', 0.3], arrive: ['bell_strike_dawn', 0.35], vanish: ['dodge', 0.4, 0.1], stick: ['wall_hit', 0.2, 0.06], dodged: ['swing', 0.3, 0.1], trap: ['whittle', 0.5, 0.1], sign: ['crow_caw', 0.5], collapse: ['collapse_stone', 0.8, 0.2],
 };
 // 技を出す前に手元で鳴る物。回避で中断できる溜めには着弾・点火・命中の音を足さない。
 // 踏み込み斬り、盾打ち、影渡りなどは実際に動き出した瞬間の音だけで伝える。
@@ -394,6 +402,11 @@ export class Cues {
       }
       if (e.k === 'stagger') {
         this.play('stagger', SHED[loosened(e.text)], now, o);
+        continue;
+      }
+      if (e.k === 'foeshot') {
+        const cue = MISSILES[e.text ?? ''] ?? MISSILES.foearrow;
+        this.play(cue[0], cue, now, o);
         continue;
       }
       if (e.k === 'shield') { this.play('shield', [e.n ? 'ricochet' : 'buckler', 0.82, 0.08], now, o); continue; }
