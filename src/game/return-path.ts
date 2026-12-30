@@ -101,6 +101,13 @@ export function towardRoom(z: Zone, f: Foe, r: number): Point | null {
     if (clear(roomy, f, end)) return end;
     f.homeward = run = { stamp: z.navStamp, origin: { x: f.x, y: f.y }, search: search(f, fits) };
   }
+  const next = follow(run, f, fits, roomy);
+  if (next === false) { f.homeward = undefined; return null; }
+  return next;
+}
+
+// false なら道の終点か、押されて最初の角へ戻れない。null は探索中か、通れる道がない。
+function follow(run: ReturnPath, f: Foe, fits: Test, roomy: Test): Point | null | false {
   if (run.search) {
     const result = run.search.next();
     if (!result.done) return null;
@@ -111,7 +118,7 @@ export function towardRoom(z: Zone, f: Foe, r: number): Point | null {
   if (!path.length) return null;
   while (path.length && Math.hypot(path[path.length - 1].x - f.x, path[path.length - 1].y - f.y) < 0.01) path.pop();
   const n = path.length;
-  if (!n || !clear(fits, f, path[n - 1])) { f.homeward = undefined; return null; }
+  if (!n || !clear(fits, f, path[n - 1])) return false;
   // 壁をかすめる角は残す。通路の真ん中でマスごとに向きを変えさせない。
   let i = n - 1;
   if (Math.hypot(f.x - path[i].x, f.y - path[i].y) < 10) {
@@ -119,4 +126,96 @@ export function towardRoom(z: Zone, f: Foe, r: number): Point | null {
   }
   path.length = i + 1;
   return path[i];
+}
+
+// 歩く巨体は人の通る距離地図を下れず、目的地自体に入れない場合もある。
+// 半マス単位で曲がり角を調べ、見通せる足場までの道を取る。主の帰り道より細い刻みが
+// 必要なのは、船底や炉が五マスの橋の中央しか通れない一方、岩の間は斜めに抜けるため。
+function* crossingPath(z: Zone, from: Point, end: Point, fits: Test, offset: number, reach: number): Generator<void, Point[]> {
+  // 広い場所は一マスずつ。通れる橋の中心は足幅の違いで半マスずれる。
+  // 岩間や斜めの浅瀬で曲がり切れない時だけ、足の置き場を細かく探す。
+  const path = yield* corners(z, from, end, fits, CELL, offset, reach);
+  // 岩二つの隙間を見落とし、山を丸ごと一周する道を選ぶことがある。
+  if (path.length && path.length * CELL < 2 * Math.hypot(from.x - end.x, from.y - end.y) + 96) return path;
+  const shorter = yield* corners(z, from, end, fits, CELL / 2, 0, reach, path.length ? 1800 : 12800);
+  return shorter.length && (!path.length || shorter.length < path.length * 2) ? shorter : path;
+}
+
+function* corners(z: Zone, from: Point, end: Point, fits: Test, unit: number, offset: number, reach: number, limit = 12800): Generator<void, Point[]> {
+  // 艀を回り込んで岸の反対側へ出るまで、通過点は追跡限界の内側。添字は16ビットに収める。
+  const coarse = unit === CELL, span = coarse ? 158 : 252;
+  const ox = (Math.round((end.x + from.x) / (2 * unit)) - span / 2) * unit + offset;
+  const oy = (Math.round((end.y + from.y) / (2 * unit)) - span / 2) * unit + offset;
+  const point = (i: number) => ({ x: ox + i % span * unit, y: oy + Math.floor(i / span) * unit });
+
+  // 近くの角から先に調べる。最短距離の保証は要らない。狭い場所で同じ点を何度も列に入れない。
+  const previous = new Int32Array(span * span);
+  const next = new Uint16Array(previous.length);
+  const cost = new Uint16Array(previous.length);
+  const front = new Uint16Array(2048);
+  let head = front.length;
+  const add = (i: number, p: Point, prev: number, distance: number) => {
+    const dx = Math.abs(p.x-end.x), dy = Math.abs(p.y-end.y);
+    const score = Math.min(front.length-1, Math.floor((dx+dy) * 0.25 + Math.max(dx,dy) * 0.51) + distance);
+    previous[i] = prev; cost[i] = distance;
+    next[i] = front[score]; front[score] = i;
+    head = Math.min(head, score);
+  };
+  const x0 = Math.floor((from.x - ox) / unit), y0 = Math.floor((from.y - oy) / unit);
+  for (let y = y0; y <= y0+1; y++) for (let x = x0; x <= x0+1; x++) {
+    const k = y*span + x, p = point(k);
+    if (clear(fits, from, p)) add(k, p, -1, 0);
+  }
+  const directions = [1,-1,span,-span,span+1,span-1,1-span,-1-span];
+  for (let checked = 0; checked < limit; checked++) {
+    while (head < front.length && !front[head]) head++;
+    if (head === front.length) break;
+    if (checked && checked % (coarse ? 128 : 160) === 0) yield;
+    const i = front[head], p = point(i);
+    front[head] = next[i];
+    const dist = (p.x - end.x) ** 2 + (p.y - end.y) ** 2;
+    if (dist > 695 ** 2) continue;
+    if (dist <= reach * reach && z.sees(p.x, p.y, end.x, end.y)) {
+      const route: Point[] = [];
+      for (let j = i; j > 0; j = previous[j]) route.push(point(j));
+      return route;
+    }
+    for (let n = 0; n < directions.length; n++) {
+      const j = i + directions[n];
+      if (previous[j] || j <= span || j >= previous.length - span || j % span === 0 || j % span === span-1) continue;
+      const q = point(j);
+      if (!fits(q.x, q.y)) { previous[j] = -2; continue; }
+      if (coarse ? !clear(fits, p, q) : !fits((p.x+q.x)/2, (p.y+q.y)/2)) continue;
+      add(j, q, i, cost[i] + (n < 4 ? 3 : 4) * (coarse ? 2 : 1));
+    }
+  }
+  return [];
+}
+
+export interface Crossing extends ReturnPath {
+  target: Point;
+}
+
+/** 主人公の追跡中だけ、体の幅で渡れる道を引き直す。人用の距離地図を下れない船底もこちらを使う。
+ * 探している間だけ立ち止まる。通れない細道に逃げた相手には、近い岸からの攻撃を残す。 */
+export function across(z: Zone, f: Foe, target: Point, fits: Test, roomy: Test, offset: number, reach: number): Point | false | null {
+  let run = f.crossing;
+  if (run) {
+    // 相手が走るたびに探索中の道を捨てると、壁裏を小走りするだけで巨体が止まり続ける。
+    // 一度選んだ角に向けて歩を進めてから、相手がその先を離れた時に引き直す。
+    const walked = Math.hypot(f.x - run.origin.x, f.y - run.origin.y);
+    const drift = Math.hypot(target.x - run.target.x, target.y - run.target.y);
+    const lost = run.search ? walked > 6 : run.route?.length ? walked > 88 && drift > 128 : walked > 80 || drift > 64;
+    if (lost || run.stamp !== z.navStamp) f.crossing = run = undefined;
+  }
+  if (!run) {
+    const end = { x: target.x, y: target.y };
+    const origin = { x: f.x, y: f.y };
+    f.crossing = run = { stamp: z.navStamp, origin, target: end, search: crossingPath(z, origin, end, fits, offset, reach) };
+    f.detour = undefined;
+  }
+  const next = follow(run, f, fits, roomy);
+  if (next === false) f.crossing = undefined;
+  if (next) return next;
+  return run.search ? null : false;
 }

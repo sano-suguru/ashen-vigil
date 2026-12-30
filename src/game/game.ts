@@ -298,7 +298,7 @@ export class Game {
     kinds.forEach((k, j) => {
       const a = (j / kinds.length) * 6.283 + 0.4, d = kinds.length === 1 ? 0 : p.r * (0.45 + 0.55 * ((j * 7) % 5) / 4);
       const at = z.near(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, 5);
-      const q = GIANTS[k] ? standingRoom(z, k, at.x, at.y) : at;
+      const q = GIANTS[k] ? standingRoom(z, k, at.x, at.y, true) : at;
       if (!q) return;
       // 呼び旗と根の心は近くの一団を支える仕掛け。旗に「再起」や兵士の通り名は付かない。
       const fixed = k === 'rootheart' || k === 'boneflag';
@@ -1178,7 +1178,7 @@ export class Game {
     f.bleed = f.bleedT = f.rot = f.rotT = f.burn = f.burnT = 0;
     f.bleedKit = f.rotKit = f.burnKit = undefined;
     f.oil = f.root = f.slow = f.mark = f.guard = f.away = f.out = f.vx = f.vy = 0;
-    f.detour = f.homeward = undefined; f.checkTurn = false;
+    f.detour = f.homeward = f.crossing = undefined; f.checkTurn = false;
     f.state = 'sleep'; f.think = 1; f.pose = 'idle'; f.moving = false;
     f.poise = f.poiseMax; f.speed = FOES[f.kind].speed;
     this.endBoss(f, false);

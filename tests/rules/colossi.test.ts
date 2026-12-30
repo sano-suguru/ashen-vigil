@@ -3,7 +3,7 @@ import type { Game } from '../../src/game/game';
 import type { Foe } from '../../src/game/types';
 import { FOES } from '../../src/game/foes';
 import { hitFoe, inShape, stagger } from '../../src/game/combat';
-import { GIANTS, braced, foothold, giantPose, joint, openJoint } from '../../src/game/giants';
+import { GIANTS, braced, standingRoom, foothold, giantPose, joint, openJoint } from '../../src/game/giants';
 import { SOLID, WALLED, WATERY } from '../../src/world/zone';
 import { arena, foe, run, wear } from '../helpers/game';
 
@@ -123,4 +123,100 @@ test.each(['一歩横へ', 'そこに残る', '体勢を崩す'])('二つの拳�
   const breath = g.takeFx().find(e => e.k === 'bellows');
   if (mode === '体勢を崩す') expect(breath).toBeUndefined();
   else expect(breath).toMatchObject({ x: mark.x, y: mark.y, a: mark.dir, r: mark.r });
+});
+
+test.each(Object.keys(GIANTS))('%s は狭い堤を渡れなくても引き返して丘の裏へ回れる', kind => {
+  const g = arena(), z = g.zone, h = g.hero;
+  const f = foe(g, kind, 245);
+  f.moveDir = f.heading = Math.PI; f.delays.recover = 60;
+  // 岸辺に向かって入るだけでは挟まる。背後の角まで一度離れ、土手の外側に回る。
+  for (let i = -22; i <= 22; i++) {
+    if (Math.abs(i) > 1)
+      z.nav[z.cellOf(h.x + 126, h.y + 8*i)] = SOLID;
+    for (let j = 0; j < 27; j++)
+      z.nav[z.cellOf(h.x + 126 + j*8, h.y + Math.sign(i || 1) * 176)] = SOLID;
+  }
+  expect(z.sees(f.x, f.y, h.x, h.y)).toBe(true);
+  expect(z.fits(h.x+126, h.y, 7)).toBe(true);
+  expect(foothold(z, f.kind, h.x+126, h.y)).toBe(false);
+  z.navStamp++;
+  let far = 0, t = 0;
+  for (; t < 60 * 26 && !(Math.hypot(f.x-h.x, f.y-h.y) < 66 && z.sees(f.x, f.y, h.x, h.y)); t++) {
+    run(g, 1);
+    far = Math.max(far, f.x - h.x);
+    if (!foothold(z, f.kind, f.x, f.y)) throw new Error('肩を抜いた ' + t);
+  }
+  expect(t).toBeLessThan(60 * 26);
+  expect(far).toBeGreaterThan(330);
+});
+
+test('難破船は水路を渡り、塞がれたら綱の合図が出る前に岸を選び直す', () => {
+  const g = arena(), z = g.zone, h = g.hero;
+  const f = foe(g, 'keel', 248);
+  f.moveDir = f.heading = Math.PI; f.delays.recover = 60;
+  for (let i = -18; i <= 18; i++) {
+    z.nav[z.cellOf(h.x+130, h.y+i*8)] = WATERY;
+    z.nav[z.cellOf(h.x+82, h.y+i*8)] = SOLID;
+  }
+  z.navStamp++;
+  run(g, 35);
+  expect(f.crossing?.target.x).toBe(h.x);
+  // 道が開く前に立てた杭に、前の道を覚えたまま突っ込まない。
+  const y = Math.sign(f.y - h.y || 1);
+  for (let i = -18; i <= 18; i++) {
+    z.nav[z.cellOf(h.x+82, h.y+i*8)] = WATERY;
+    if (i*y >= 5) z.nav[z.cellOf(h.x+130, h.y+i*8)] = WALLED;
+  }
+  z.navStamp++;
+  run(g, 2);
+  expect(f.crossing?.stamp === z.navStamp || !f.crossing).toBe(true);
+  let feet = false;
+  for (let i = 0; i < 350 && f.x - h.x > 62; i++) {
+    run(g, 1);
+    if (!foothold(z, f.kind, f.x, f.y)) throw new Error('岸を抜けた ' + i);
+    if (z.nav[z.cellOf(f.x, f.y)] === WATERY) feet = true;
+  }
+  expect(feet).toBe(true);
+  expect(f.x - h.x).toBeLessThan(64);
+});
+
+test('主人公が塀の裏を走り続けても炉は角へ向かい、体を回して出会い頭を狙える', () => {
+  const g = arena(), z = g.zone, h = g.hero, x = h.x, y = h.y;
+  const f = foe(g, 'kiln', 268);
+  f.moveDir = f.heading = Math.PI; f.delays.recover = 60;
+  for (let i = -34; i <= 34; i++) z.nav[z.cellOf(x + 120, y + i*8)] = SOLID;
+  z.navStamp++;
+  let edge = 0, t = 0, back = 0;
+  for (; t < 60 * 30; t++) {
+    const a = t * 196 / (60 * 58);
+    h.x = x + Math.sin(a)*58; h.y = y + Math.cos(a)*58;
+    const ox = f.x, oy = f.y;
+    run(g, 1);
+    if (!foothold(z, f.kind, f.x, f.y)) throw new Error('塀を抜けた ' + t);
+    const forward = Math.cos(f.heading) * (f.x-ox) + Math.sin(f.heading) * (f.y-oy);
+    back = Math.min(back, forward);
+    edge = Math.max(edge, Math.abs(f.y - y));
+    if (Math.hypot(f.x-h.x, f.y-h.y) < 68 && z.sees(f.x, f.y, h.x, h.y)) break;
+  }
+  expect(edge).toBeGreaterThan(280);
+  expect(back).toBeGreaterThan(-0.01);
+  expect(t).toBeLessThan(60 * 30);
+});
+
+test('同じ広場に道があるなら、炉の両足が収まるだけの岩の穴へ置かない', () => {
+  const g = arena(), z = g.zone, { x, y } = g.hero;
+  for (let i = -3; i <= 3; i++) {
+    // 人の肩だけが抜ける口を残す。手前で灯を囲う大群の出発点にはこの条件を使わない。
+    if (Math.abs(i) > 1) z.nav[z.cellOf(x + i*8, y + 24)] = SOLID;
+    z.nav[z.cellOf(x + i*8, y - 32)] = SOLID;
+    z.nav[z.cellOf(x - 32, y + i*8)] = SOLID;
+    z.nav[z.cellOf(x + 24, y + i*8)] = SOLID;
+  }
+  expect(standingRoom(z, 'kiln', x, y)).toEqual({ x, y });
+  const q = standingRoom(z, 'kiln', x, y, true)!;
+  expect(q.y).toBeGreaterThan(y + 45);
+  expect(z.sees(x, y, q.x, q.y)).toBe(true);
+  for (let j = 0; j < 108; j++) {
+    if (!foothold(z, 'kiln', q.x, q.y+j)) throw new Error('出口のない岩の隙間');
+  }
 });

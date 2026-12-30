@@ -2,7 +2,7 @@ import { towardRoom, TETHER, ROOM_EDGE } from './return-path';
 import { aroundCorner } from './ground-route';
 import { footing, standApart } from './formation';
 import type { Rng } from '../core/rng';
-import { GIANTS, footfall, stride, tread } from './giants';
+import { GIANTS, footfall, crossing, stride, tread } from './giants';
 import { followEel } from './eel';
 import { answer } from './champions';
 import { awaken } from './awaken';
@@ -357,6 +357,7 @@ export function updateFoes(g: Game, dt: number): void {
     const dx = t.x - f.x, dy = t.y - f.y, d = hypot(dx, dy), gap = Math.max(0, d - t.r);
     if (t !== f.bait && !f.horde && !f.boss && d > f.leash && !def.rooted) {
       f.state = 'sleep';
+      f.crossing = undefined;
       if (!f.accident) f.hp = Math.min(f.max, f.hp + f.max * 0.3);
       continue;
     }
@@ -405,7 +406,13 @@ export function updateFoes(g: Game, dt: number): void {
     else a = (t === g.horde ? g.hordeFlow : g.heroFlow).dir(f.x, f.y) ?? Math.atan2(dy, dx);
     // 向きは急には変わらない（列の先頭が震えないように）。
     const giant = f.giant;
-    if (giant && (t === g.horde || t === h) && gap > 68) a = stride(g, f, a, t.x, t.y, t === g.horde);
+    let corner: ReturnType<typeof crossing> = false;
+    if (giant && t === h && !f.horde && d < 690 && (d > 68 || !sees)) {
+      corner = crossing(g, f, t, sees, free);
+      if (corner === null) { f.pose = 'idle'; continue; }
+    } else if (f.crossing) f.crossing = undefined;
+    if (corner) a = Math.atan2(corner.y - f.y, corner.x - f.x);
+    else if (giant && (t === g.horde || t === h) && gap > 68) a = stride(g, f, a, t.x, t.y, t === g.horde);
     if (!giant && (caught || f.detour || f.checkTurn) && !flying && def.walls !== 'over' && (t === h || t === g.horde) && !(sees && gap < want)) {
       // 水の向こうに姿が見えたり、一マスの道が地図に載ったりしても、自分の幅で渡れるとは限らない。
       const flow = t === h ? g.heroFlow : g.hordeFlow, r = Math.min(f.r, 7);
@@ -416,9 +423,13 @@ export function updateFoes(g: Game, dt: number): void {
     }
     if (flying && sees && gap < want && t!==g.horde) a=peelAway(g,f,t,a);
     let q = a - f.moveDir; q -= Math.round(q / 6.283185) * 6.283185;
-    f.moveDir += q * Math.min(1, dt * (giant ? f.detour ? 6.1 : 3.2 : f.detour || flying && gap < want ? 18 : 9));
+    f.moveDir += q * Math.min(1, dt * (giant ? corner || f.detour ? 6.1 : 3.2 : f.detour || flying && gap < want ? 18 : 9));
     const ox = f.x, oy = f.y;
-    go(g, f, Math.cos(f.moveDir) * sp * dt, Math.sin(f.moveDir) * sp * dt);
+    if (corner) {
+      // 真後ろへ滑らない。踏み出す前に肩を回し、角を回り終えたら歩幅を戻す。
+      const step = Math.min(hypot(corner.x - ox, corner.y - oy), sp * dt * Math.max(0, Math.min(1, 2 * Math.cos(a - f.moveDir))));
+      go(g, f, Math.cos(a) * step, Math.sin(a) * step);
+    } else go(g, f, Math.cos(f.moveDir) * sp * dt, Math.sin(f.moveDir) * sp * dt);
     const moved = hypot(f.x - ox, f.y - oy);
     f.moving = moved > sp * dt * 0.2;
     const before = f.walk;

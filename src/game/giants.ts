@@ -1,4 +1,5 @@
 // 広い道に出る巨体。胴の当たり、踏み入れられる道幅、攻撃時に突き出す弱点は別々に扱う。
+import { across } from './return-path';
 import { aroundCorner } from './ground-route';
 import type { Game } from './game';
 import type { Foe, Hit, Wound } from './types';
@@ -89,8 +90,8 @@ export function shell(f: Foe, h: Hit, dir: number): number {
 
 // 船底だけ深い水に踏み入れる。外周の数点だけでは、斜めの角や一本の杭を
 // 脚の間に挟んだまま通れてしまう。足場の円と重なるマスを内側まで調べる。
-export function foothold(z: Zone, kind: string, x: number, y: number): boolean {
-  const w = GIANTS[kind].width;
+export function foothold(z: Zone, kind: string, x: number, y: number, margin = 0): boolean {
+  const w = GIANTS[kind].width + margin;
   if (x - w < CELL || y - w < CELL || x + w >= WORLD_W - CELL || y + w >= WORLD_H - CELL) return false;
   const sx = Math.floor((x-w)/CELL), ex = Math.ceil((x+w)/CELL);
   const sy = Math.floor((y-w)/CELL), ey = Math.ceil((y+w)/CELL);
@@ -108,15 +109,57 @@ export function foothold(z: Zone, kind: string, x: number, y: number): boolean {
   return true;
 }
 
-/** 立てる狭い隙間へ強引に押し込まず、同じ広場で足場の続く所を選ぶ。 */
-export function standingRoom(z: Zone, kind: string, x: number, y: number) {
-  for (let r = 0; r <= 136; r += 16) {
+/** 立てても出られない岩の隙間を避ける。街道が途切れる時は同じ広場で最も歩ける所を選ぶ。
+ * 大群の出発点は橋の中央や、プレイヤーが囲った道。最初の壁を壊すのも役目なので動かさない。 */
+export function standingRoom(z: Zone, kind: string, x: number, y: number, road = false) {
+  const reach = GIANTS[kind].step * 2;
+  let best: { x: number; y: number } | null = null, most = 0;
+  for (let r = 0; r <= 128; r += 16) {
     for (let i = 0; i < (r ? 16 : 1); i++) {
       const a = i * Math.PI / 8 + r * 0.017, u = x + r * Math.cos(a), v = y + r * Math.sin(a);
-      if (z.fits(u, v, 7) && foothold(z, kind, u, v) && z.sees(x, y, u, v)) return { x: u, y: v };
+      if (!z.fits(u, v, 7) || !foothold(z, kind, u, v) || !z.sees(x, y, u, v)) continue;
+      if (!road) return { x: u, y: v };
+      for (let j = 0; j < 16; j++) {
+        const dx = Math.cos(j * Math.PI/8), dy = Math.sin(j * Math.PI/8);
+        let d = 4;
+        while (d <= reach && foothold(z, kind, u + d*dx, v + d*dy)) d += 4;
+        if (d > reach) return { x: u, y: v };
+        if (d > most) { best = { x: u, y: v }; most = d; }
+      }
     }
   }
-  return null;
+  return best;
+}
+
+// 曲がり角を見通せず人の道へ大回りする時、足先に合わせ、腰の向きは少し遅れて変える。
+export function crossing(g: Game, f: Foe, target: { x: number; y: number }, sees: boolean, free: boolean): { x: number; y: number } | false | null {
+  const z = g.zone;
+  const dx = target.x - f.x, dy = target.y - f.y;
+  if (sees) {
+    const d = Math.max(1, hypot(dx, dy)), k = Math.min(1, 36 / d);
+    if (foothold(z, f.kind, f.x + dx*k, f.y + dy*k) &&
+        foothold(z, f.kind, f.x + dx*k/2, f.y + dy*k/2) && foothold(z, f.kind, f.x + dx*k/6, f.y + dy*k/6)) {
+      if (!f.crossing) return false;
+      // 迂回する前に相手が岸を渡った時、曲がり角へ背を向けたまま追わない。
+      let step = 6;
+      for (; step < d - 54; step += 4) if (!foothold(z, f.kind, f.x + dx*step/d, f.y + dy*step/d, 0.8)) break;
+      if (step >= d - 54) {
+        f.crossing = undefined;
+        return false;
+      }
+    }
+  }
+  const fits = (x: number, y: number) => foothold(z, f.kind, x, y);
+  const roomy = (x: number, y: number) => foothold(z, f.kind, x, y, 0.8);
+  // 岸へ辿れるなら、山を一周して殴りに行く前に、岸から届く技を構える。
+  // 網には踏み込む場所が要るので、ここでは杭を越えない顎の間合いを選ぶ。
+  let reach = 65;
+  if (free && f.delays.recover <= 0) {
+    for (const m of f.def.moves) if ((f.delays.get(m.id) ?? 0) <= 0) {
+      reach = Math.max(reach, m.id === 'net' ? 98 : m.id === 'swinging' ? 130 : m.max);
+    }
+  }
+  return across(z, f, target, fits, roomy, GIANTS[f.kind].width > 2 * CELL ? CELL / 2 : 0, reach);
 }
 
 export function stride(g: Game, f: Foe, dir: number, x: number, y: number, siege: boolean) {
@@ -203,6 +246,8 @@ function* nets(g: Game, f: Foe): Script {
   pose(f, run > 0 ? 'run' : 'grab', 1.64, 0.68);
   g.tell(f, bite, 0.68, false, false, 'water');
   if (run > 0) {
+    // 追ってきた道はここで終わる。踏み込み前の角に向けて後退しない。
+    f.detour = f.crossing = undefined;
     // 沼の杭や後から置かれた壁で止まる。止めた顎を予兆の先に飛ばさない。
     yield 0.2;
     // 一歩の途中も杭と水際を確かめる。俊足で一度に三つ進む時も合計は10px未満。

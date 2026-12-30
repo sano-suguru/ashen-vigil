@@ -310,6 +310,8 @@ export interface Foe {
   out?: number;
   /** 長い壁の外側に回った主が帰る道。 */
   homeward?: import('./return-path').ReturnPath;
+  /** 人間の道には出られなかった巨体の、川や石壁を迂回する道。 */
+  crossing?: import('./return-path').Crossing;
   noLoot?: boolean;
   /** 狙っている相手（主人公・仲間・置いた物・灯）。 */
   tgt: { x: number; y: number; r: number } | null;
