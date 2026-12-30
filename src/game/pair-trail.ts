@@ -14,7 +14,7 @@ type Target =
 
 export type PairTrail =
   | { via: 'land'; zone: string }
-  | (Target & { zone: string; prize: string; local: string });
+  | (Target & { zone: string; prize: string; local: string; both?: true });
 
 /**
  * 一つの品で二つを狙う。相手の候補に両方あっても、確約されるのはどれか一つ。
@@ -26,10 +26,15 @@ export function pairTrail(g: Game, w: Wish): PairTrail | undefined {
   const a = VIRTUES[id], b = VIRTUES[pair];
   if (!a || !b || !a.kinds.some(k => b.kinds.includes(k) && (!w.slot || w.slot === k))) return;
   if (family && [a, b].some(v => !v.kinds.includes('weapon') || v.weapon && !v.weapon.includes(family))) return;
+  let alternate: PairTrail | undefined;
   function joint(zone: string, find: readonly string[], target: Target): PairTrail | undefined {
     const local = giftsOf(zone);
     if (find.includes(id) && local.includes(b.id)) return { ...target, zone, prize: id, local: b.id };
     if (find.includes(b.id) && local.includes(id)) return { ...target, zone, prize: b.id, local: id };
+    // 候補の両方を運ぶ相手でも、一品にそろう率は土地の後押しがある時と違う。
+    if (find.includes(id) && find.includes(b.id)) {
+      alternate ??= { ...target, zone, prize: id, local: b.id, both: true };
+    }
   }
 
   // いま逃せば移ってしまう一団、知らせの来た大群、引き受けた頼みの順。
@@ -62,4 +67,5 @@ export function pairTrail(g: Game, w: Wish): PairTrail | undefined {
   for (const [zone, list] of Object.entries(REGIONAL)) {
     if (list.includes(id) && list.includes(pair)) return { via: 'land', zone };
   }
+  return alternate;
 }

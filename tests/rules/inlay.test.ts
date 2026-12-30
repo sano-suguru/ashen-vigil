@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { affixRoom, change, engrave, forgeCost, inlay, inlays, openWork, orders, temper } from '../../src/game/craft';
+import { affixRoom, change, engrave, forgeCost, inlay, inlays, wishInlay, openWork, orders, temper } from '../../src/game/craft';
 import { BASES, makeItem, plain, untouched } from '../../src/game/gear';
 import { compatible, virtuesFor } from '../../src/game/properties';
 import { fireWeapon } from '../../src/game/ballistics';
@@ -95,4 +95,28 @@ test('数値だけ打ち替え、レベルを上げ、保存しても、二つ�
   expect(openWork(same)).toBe(false);
   expect(change(next, same, 1, 'edge')).toBe(false);
   expect(inlay(next, same, 'tripwire')).toBe(false);
+});
+
+test('組の片方から鍛えられる並は、最後の一手が実際に打てる品だけ。目印の順は問わない', () => {
+  const g = arena();
+  const bow = makeItem(g.rng, { base: 'bow', rank: 0, level: 11 });
+  bow.virtues = ['bank'];
+  const watch = { id: 'flame', pair: 'bank', family: 'bow' } as const;
+  const flipped = { ...watch, id: 'bank', pair: 'flame' };
+  g.addItem(bow); g.wish = watch;
+  g.store.dust = g.store.iron = 1000;
+  const before = JSON.stringify([g.store, g.items, g.rng.state]);
+  expect(wishInlay(bow, watch)?.id).toBe('flame');
+  expect(wishInlay(bow, flipped)?.id).toBe('flame');
+  expect(wishInlay(bow, { ...watch, pair: undefined })).toBeUndefined();
+  expect(wishInlay(bow, { ...watch, id: 'fork' })).toBeUndefined();
+  expect(wishInlay(bow, { ...watch, family: 'rite' })).toBeUndefined();
+  expect(wishInlay({ ...bow, virtues: ['flame'] }, watch)).toBeUndefined();
+  expect(wishInlay({ ...bow, rank: 1 }, watch)).toBeUndefined();
+  expect(wishInlay({ ...bow, affixes: [['crit', 2], ['hp', 3], ['resist', 2], ['speed', 4]] }, watch)).toBeUndefined();
+  expect(wishInlay(bow, null)).toBeUndefined();
+  expect(JSON.stringify([g.store, g.items, g.rng.state])).toEqual(before);
+  expect(inlay(g, bow, wishInlay(bow, watch)!.id)).toBe(true);
+  expect(wishInlay(bow, watch)).toBeUndefined();
+  expect(bow.virtues).toEqual(['bank', 'flame']);
 });

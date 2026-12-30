@@ -1,10 +1,10 @@
 import type { Item, SlotName } from '../game/types';
-import { discoveries, newCombinations, quickScrap, unreadGifts } from '../game/leads';
+import { fitsWish, discoveries, newCombinations, quickScrap, unreadGifts } from '../game/leads';
 import type { Game } from '../game/game';
 import { FAMILY_NAMES } from '../game/types';
 import { TAINTS } from '../game/taints';
 import { alternatives, familyOf, itemName, materialsOf, patternName, slotFor, SLOTS, workedPlain } from '../game/gear';
-import { temperCost } from '../game/craft';
+import { temperCost, wishInlay } from '../game/craft';
 import { WEAPONS } from '../game/weapons';
 import { VIRTUES } from '../game/properties';
 import { el, btn, onChoice } from './dom';
@@ -192,6 +192,9 @@ export function rack(g: Game, state: Rack, current: Item | null, choose: (it: It
   const groups = new Map<string, [string, Item[]]>();
   const section = (key: string, name: string, items: Item[]) => { if (items.length) groups.set(key, [name, items]); };
   section('on', '装備中', worn);
+  // 追加後にも同じ場所で、出来上がりと費用を見直せるようにする。
+  if (g.wish) section('wish', '◇ 探す品・細工を足せる並',
+    [...worn, ...bag].filter(i => fitsWish(i, g.wish) || wishInlay(i, g.wish)));
   section('safe', '保護した品', bag.filter(i => i.lock || g.reserved.has(i.id)));
   section('bag', '袋の中・新着順', bag);
   section('bare', '細工のある並', [...worn, ...bag].filter(workedPlain));
@@ -208,8 +211,13 @@ export function rack(g: Game, state: Rack, current: Item | null, choose: (it: It
   state.page = Math.min(state.page, count - 1);
   const showing = all.slice(size * state.page, size * (state.page + 1));
   const picked = current && showing.includes(current) ? current : showing[0];
+  const mark = (q: Item) => {
+    if (fitsWish(q, g.wish)) return el('span', 'small gold', '◇ 探す品');
+    const gift = wishInlay(q, g.wish);
+    return gift ? el('span', 'small up', '◇ ' + gift.label + 'を足せる') : null;
+  };
   const list = el('div', 'mid', el('div', 'sort', menu), el('div', 'scroll list goods', ...showing.map(it =>
-    btn([itemIcon(it), el('span', 'nm', itemLabel(it), el('span', 'small', details(it))), el('span', 'small', `Lv.${it.level}`)],
+    btn([itemIcon(it), el('span', 'nm', itemLabel(it), el('span', 'small', details(it)), mark(it)), el('span', 'small', `Lv.${it.level}`)],
       () => choose(it), it === picked ? 'sel' : ''))), bagPages(state.page, count, jump));
   return { list, picked };
 }

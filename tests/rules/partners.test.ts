@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import { BASES, makeItem } from '../../src/game/gear';
 import { fitsWish, quickScrap, type Wish } from '../../src/game/leads';
+import { pairTrail } from '../../src/game/pair-trail';
 import { alreadyPaired, partners } from '../../src/game/partners';
 import { compatible, VIRTUE_IDS, virtuesFor } from '../../src/game/properties';
 import { loadGame, saveGame } from '../../src/game/save';
@@ -64,4 +65,17 @@ test('指輪の目印は片方の指に二つがそろった時だけ付く。�
   const copy = loadGame(JSON.parse(JSON.stringify(saveGame(g))))!;
   expect(copy.wish).toEqual(w);
   expect(copy.items.filter(i => fitsWish(i,copy.wish)).map(i => i.id)).toEqual([it.id]);
+});
+
+test('両方が同じ戦利品の候補でも、その土地で重なる組とは区別する。まだ知らせのない大群は伏せる', () => {
+  const g = new Game({ seed: 27 });
+  g.enter('home');
+  const w: Wish = { id: 'stitch', pair: 'lining', slot: 'body' };
+  g.plan = { day: g.day + 2, kind: 'plague', roads: [], lead: null, big: false };
+  expect(pairTrail(g, w)).toBeUndefined();
+  ++g.day;
+  expect(pairTrail(g, w)).toMatchObject({ both: true, via: 'raid', zone: 'home' });
+  expect(pairTrail(g, { ...w, id: 'molt' })).toBeUndefined();
+  g.flags['horde:' + g.plan.day] = 1;
+  expect(pairTrail(g, w)).toBeUndefined();
 });

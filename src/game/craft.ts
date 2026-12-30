@@ -7,7 +7,7 @@ import { UNIQUES, UNIQUE_IDS } from './uniques';
 import { traced, traceOf, TRACES } from './heirlooms';
 import { regionOf } from './rewards';
 import { TAINT_LIMIT, TAINTS, wornTaints } from './taints';
-import { leads } from './leads';
+import { fitsWish, leads, type Wish } from './leads';
 import { compatible, rollVirtues, virtuesFor, type Virtue } from './properties';
 import { afford, pay } from './base';
 
@@ -101,6 +101,16 @@ export function inlays(it: Item): Virtue[] {
   if (!openWork(it)) return [];
   return orders(it.base).map(o => o.gift).filter(v => compatible(v.id, it.virtues));
 }
+/** 手持ちの並から目当ての組に届く最後の一手。完成前に地面や袋で二つ揃った扱いにはしない。 */
+export function wishInlay(it: Item, wish: Wish | null): Virtue | undefined {
+  if (!wish?.pair || !openWork(it)) return;
+  const first = it.virtues[0];
+  if (first !== wish.id && first !== wish.pair) return;
+  if (!fitsWish(it, { ...wish, id: first, pair: undefined })) return;
+  const add = first === wish.id ? wish.pair : wish.id;
+  return inlays(it).find(v => v.id === add);
+}
+
 export function inlay(g: Game, it: Item, id: string): boolean {
   if (!g.items.includes(it) && !Object.values(g.gear).includes(it)) return false;
   if (!inlays(it).some(v => v.id === id) || !spend(g, forgeCost(g))) return false;

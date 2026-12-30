@@ -1,7 +1,7 @@
 import type { Game } from '../game/game';
 import type { Item, StatKey } from '../game/types';
 import { afford } from '../game/base';
-import { AIMS, affixRoom, temper, temperCost, tempered, change, changeCost, choices, engrave, forgeCost, inlay, inlays } from '../game/craft';
+import { AIMS, affixRoom, temper, temperCost, tempered, change, changeCost, choices, engrave, forgeCost, inlay, inlays, wishInlay } from '../game/craft';
 import { VIRTUES } from '../game/properties';
 import { replaced } from './inventory';
 import { affixName, affixText, affixRange, itemTotals, overlaps, workedPlain } from '../game/gear';
@@ -43,15 +43,16 @@ function extraGift(g: Game, it: Item, pay: (ok: boolean) => void): HTMLElement {
   const menu = el('div', 'forge-picks'), show = el('div', 'results');
   const cost = forgeCost(g), other = overlaps(g.gear, replaced(g, it) ?? it);
   frame.append(el('h3', '', '細工を足す'), el('div', 'small', '数値の空き枠を一つ使う。一度決めると替えられない。'), menu, show);
+  const wanted = wishInlay(it, g.wish);
   for (const gift of gifts) {
-    const b = btn(gift.label, () => {
+    const b = btn(gift === wanted ? '◇ ' + gift.label : gift.label, () => {
       menu.querySelector('.sel')?.classList.remove('sel'); b.classList.add('sel');
       const ok = btn([`${gift.label}を足す`, costRow(cost, g.store)], () => pay(inlay(g, it, gift.id)), 'main', !afford(g.store, cost));
       show.replaceChildren(el('div', 'gold', `${first} ＋ ${gift.label}`), el('div', 'small', gift.text));
       if (other.gifts.has(gift.id)) show.append(el('div', 'down small', 'ほかの装備と重複。二つ着けても働きは一つ。'));
       show.append(el('div', 'acts', ok));
       ok.scrollIntoView({ block: 'nearest' });
-    }, 'chip');
+    }, gift === wanted ? 'chip gold' : 'chip');
     menu.append(b);
   }
   return frame;
