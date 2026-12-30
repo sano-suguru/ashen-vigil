@@ -1,6 +1,7 @@
 import type { Game } from '../game/game';
 import type { Item, ItemKind } from '../game/types';
 import { FAMILY_NAMES } from '../game/types';
+import { alreadyPaired, partners, type Choices } from '../game/partners';
 import { BASES, SLOTS } from '../game/gear';
 import { inlays } from '../game/craft';
 import { VIRTUES } from '../game/properties';
@@ -65,14 +66,14 @@ function sharedTrail(q: PairTrail, w: Wish): HTMLElement {
   const here = q.zone === 'home' ? '聖堂の防衛' : area;
   hint.append(el('div', 'gold', title),
     el('div', '', `「${label(q.prize)}」は${from}の候補。${here}で出やすい「${label(q.local)}」と一緒に付くことがある。`));
-  if (w.family && (VIRTUES[q.prize].weapon?.length ?? 0) > 1) {
+  if (w.family && (VIRTUES[q.prize].weapon?.length ?? 6) > 1) {
     const timing = q.via === 'passing' ? '荷を取る時' : q.via === 'raid' ? '大群を退ける時' : '討つ時';
     hint.append(el('div', 'small', `${timing}に${slots(w)}を装備しておくと、同じ系統が出やすい。`));
   }
   return hint;
 }
 
-interface Row { w: Wish; use?: string; from?: string }
+interface Row { w: Wish; use?: string; from?: string; back?:Row }
 
 /** 袋の一品から探す。地図からは探している品と、今いる土地の手掛かりを先に出す。 */
 export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish | null) => void, see: (i: Item, wish: Wish) => void, focus?: string): void {
@@ -81,6 +82,34 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
   const found = el('div', 'search-mark');
   const rows: [Row, HTMLButtonElement][] = [];
   const worn = SLOTS.map(s => g.gear[s.slot]).filter((i): i is Item => !!i);
+  // 右側だけを替える。選びかけで閉じた時は、地図と分解保護に前の目印が残る。
+  function select(row:Row, groups:Choices[], at=0) {
+    const { first, choices }=groups[at];
+    const main=label(first.id);
+    const pick=el('div','pair-pick');
+    const base=it && fitsWish(it,first) ? it : null;
+    page.replaceChildren(
+      el('div','acts pair-add',btn('戻る',()=>show(row)), el('h3','gold',main+'　＋　もう一つ')),
+      el('div','',VIRTUES[first.id].text));
+    if (groups.length>1) page.append(el('div','choice-tabs',
+      ...groups.map(({first:q},i)=>btn(slots(q),()=>select(row,groups,i),at===i?'sel':''))));
+    const title=slots(first);
+    const ask=base?.unique ? '固有品に細工は足せない。二つがそろう別の逸品を探す。' :
+      '目印は選んだ後で付ける。今の品は変わらない。';
+    page.append(el('h3','',title+'　同じ品に付く候補　'+choices.length),el('div','small',ask),pick);
+    const have=new Set<string>(), held=new Set<string>();
+    for (const it of g.items) if (fitsWish(it,first)) for (const id of it.virtues) have.add(id);
+    for (const it of worn) if (fitsWish(it,first)) for (const id of it.virtues) held.add(id);
+    const able=base && inlays(base);
+    for (const w of choices) {
+      const note=held.has(w.id)?'装備中':have.has(w.id)?'袋にある':able?.some(v=>v.id===w.id)?'鍛冶で足せる':'';
+      const b=btn([label(w.id),note?el('span','up small',note):null],()=>show({w,back:row.back ?? row}),same(row.w,w)?'sel':'');
+      b.title=VIRTUES[w.id].text;
+      pick.append(b);
+    }
+    page.scrollTop=0;
+  }
+
   function show(row: Row, keep = false) {
     const w = row.w;
     const use = row.use ?? (w.pair && PAIRS.find(p => p.lhs === w.id && p.rhs === w.pair || p.rhs === w.id && p.lhs === w.pair)?.use);
@@ -92,13 +121,18 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
     for (const [other, b] of rows) b.classList.toggle('sel', same(w, other.w) === true);
     const match = [...worn, ...g.items].filter(i => fitsWish(i, w));
     const toggle = () => { set(same(w, g.wish) ? null : w); show(row, true); };
-    const title = w.pair ? '同じ' + slots(w) + 'に二つの細工' : slots(w);
+    const title = w.pair ? slots(w) + '　同じ品に二つの細工' : slots(w);
     const top = page.scrollTop;
+    const origin = row.back ?? row;
+    const groups = partners(origin.w);
+    const preselect = groups.findIndex(q=>q.choices.some(choice=>same(w,choice)));
+    const start = preselect >= 0 ? preselect : Math.max(0,groups.findIndex(q=>it && fitsWish(it,q.first)));
+    const mix = groups.length ? btn(w.pair ? '組み直す' : '二つ一緒に探す',()=>select(row,groups,start)) : null;
     page.replaceChildren(el('div', 'small', title), el('h3', 'gold', sought(w)),
-      use ? el('div', 'past', use) : el('div', 'small', '手に入る場所は一つに限らない。土地や敵で、出やすい細工が変わる。'),
-      el('div', 'acts', btn(same(w, g.wish) ? '◇ 探すのをやめる' : g.wish ? 'この品に目印を移す' : 'この品を探す', toggle, 'main')),
-      el('div', 'small', '探す品は地面と袋に◇が付く。まとめて分解する候補からも外れる。'));
-    const hint = w.pair && !match.length ? pairTrail(g, w) : undefined;
+      use ? el('div', 'past', use) : '',
+      el('div', 'acts pair-add', btn(same(w, g.wish) ? '◇ 探すのをやめる' : g.wish ? 'この品に目印を移す' : 'この品を探す', toggle, 'main'),mix),
+      el('div', 'small', '地面と袋に◇が付き、まとめて分解する候補から外れる。'));
+    const hint = w.pair ? pairTrail(g, w) : undefined;
     if (hint) page.append(sharedTrail(hint, w));
     if (match.length) {
       const bag = match.filter(i => !worn.includes(i));
@@ -114,7 +148,7 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
     if (w.pair) {
       // 製作で二枠を指定できるようには見せない。今まさに選んだ並を使える時は先に知らせる。
       const first=VIRTUES[w.id], other=VIRTUES[w.pair];
-      const add=it && inlays(it).find(v=>
+      const add=it && (!w.family || BASES[it.base].fam===w.family) && (!w.slot || it.kind===w.slot) && inlays(it).find(v=>
         v===first && it.virtues.includes(other.id) || v===other && it.virtues.includes(first.id));
       if (add) page.append(el('div','up',`この品なら鍛冶場の「鍛え直す」で「${add.label}」を足せる。数値の空き枠が一つ埋まる。`));
       else if (!first.foundOnly || !other.foundOnly) {
@@ -137,9 +171,9 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
   if (it) {
     col.append(el('div', 'focus-item', itemIcon(it), itemLabel(it)));
     const list = leads(it);
-    const complete = PAIRS.filter(p => it.virtues.includes(p.lhs) && it.virtues.includes(p.rhs));
-    if (complete.length) col.append(el('h3', '', 'この品で試せる戦い方'));
-    for (const p of complete) add({ w: { id: p.rhs, pair: p.lhs, family: BASES[it.base].fam, slot: it.kind === 'weapon' ? undefined : it.kind }, use: p.use });
+    const complete = alreadyPaired(it);
+    if (complete.length) col.append(el('h3', '', 'この品にそろった細工'));
+    for (const w of complete) add({w});
     const { wearing, carried, replace, seek } = partnerGroups(it, list, worn, g.items);
     function group(title: string, options: Row[]) {
       if (options.length) col.append(el('h3', '', title));
@@ -150,7 +184,7 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
     group('手持ちの別の一品でそろう', replace);
     group('相性のよい細工を探す', seek);
     col.append(el('h3', '', 'この品の細工'));
-    for (const l of list) if (!l.from) add({ w: target(it, l) });
+    for (const l of list) if (!l.from) add({ w: { ...target(it,l), slot:it.kind==='weapon' ? undefined : it.kind } });
   } else {
     function group(title: string, list: readonly string[]): void {
       const rest = [...new Set(list)].filter(id => !rows.some(([r]) => r.w.id === id));
