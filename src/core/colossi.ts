@@ -28,13 +28,17 @@ export function harrowRig(p: string, f: number) {
 
 // 舳先の輪は水を吐くときも、獲物を咥えて船体ごと傾くときも顎に付いている。
 export function keelRig(p: string, f: number) {
-  const sink = fall(p, f), act = action(p, f), leg = beat(p, f), forward = p === 'grab', net = p === 'chain';
-  const z = 23 - sink * 17 + Math.sin(leg * 2 + 0.7) * 1.57;
+  // 船首を上げ、脚を縮めたまま獲物へ滑り込む。脚がついてから船首を落とす。
+  const lunge = p === 'run', glide = lunge && f >= 1 && f <= 4;
+  const sink = fall(p, f), act = lunge ? [0.51, 0.76, 0.88, 0.76, 0.88, -0.91, -0.39][f] : action(p, f);
+  const leg = glide ? beat('walk', f - 1) : lunge ? 0 : beat(p, f);
+  const forward = p === 'grab' || lunge, net = p === 'chain';
+  const z = 23 - sink * 17 + Math.sin(leg * 2 + 0.7) * 1.57 - (glide ? 4.2 : 0);
   const list = p === 'rear' ? -act * 0.4 : forward ? 0.27 * act : 0.075 * Math.cos(leg);
   const at = (x: number, y: number, h: number): V3 => [x + h * 0.63 * sink, y, z + h - sink * (x * 0.28 + h * 0.43) + list * y];
   const head = at(0, 17.4, -5.36 + (forward ? act * 6 : 0));
   const clasp: V3 = [head[0], head[1] + 6.2, head[2] - 2];
-  return { sink, act, leg, forward, net, z, at, head, clasp };
+  return { sink, act, leg, forward, glide, net, z, at, head, clasp };
 }
 
 // 背面の通風口。左右の腕が交互に落ちるたび、炉がわずかにねじれる。

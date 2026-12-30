@@ -1,5 +1,5 @@
-import { aroundCorner } from './ground-route';
 // 広い道に出る巨体。胴の当たり、踏み入れられる道幅、攻撃時に突き出す弱点は別々に扱う。
+import { aroundCorner } from './ground-route';
 import type { Game } from './game';
 import type { Foe, Hit, Wound } from './types';
 import { type Zone, FREE as FREE_, WATERY as WATERY_ } from '../world/zone';
@@ -39,6 +39,11 @@ export function giantPose(f: Foe) {
   if (f.state !== 'act' || f.pose === 'idle' || f.pose === 'walk') {
     return f.moving ? { name: 'walk', frame: Math.floor(f.walk * 4) % 4 } : { name: 'idle', frame: 0 };
   }
+  if (f.kind === 'keel' && f.pose === 'run') {
+    const phase = contactFrame(f, 4);
+    const frame = phase > 1 ? 3 + phase : f.poseT < 0.2 ? 0 : 1 + Math.floor(f.walk * 4) % 4;
+    return { name: 'run', frame };
+  }
   const name = f.pose;
   const frame = hasCenser(name) ? gripFrame(name, f.poseT - f.poseHit) : contactFrame(f, 4);
   return { name, frame };
@@ -63,7 +68,23 @@ export function openJoint(g: Game, f: Foe, h: Hit, p = joint(f)): Hit {
     g.fx({ k: 'joint', x: p.x, y: p.y, z: p.z, text: f.kind, a: f.heading });
     f.cds.clink = 0.16;
   }
-  return { ...h, impact: p, dmg: h.dmg * (f.cds.expose > 0 ? 1.7 : 1.28), poise: (h.poise ?? 0) * 1.7 + 7, bypass: true };
+  return { ...h, joint: f.id, impact: p, dmg: h.dmg * (f.cds.expose > 0 ? 1.7 : 1.28), poise: (h.poise ?? 0) * 1.7 + 7, bypass: true };
+}
+
+/** 荷を支えたままでは、小さな連打で踏ん張った足を浮かせにくい。
+ * 体を投げ出した直後は誰でも崩せる。鎧砕きで早く開ける手もある。 */
+export function braced(f: Foe): boolean {
+  return !!f.giant && f.state !== 'stagger' && !(f.cds.expose > 0 || f.cds.shatter > 0);
+}
+
+export function shell(f: Foe, h: Hit, dir: number): number {
+  // 正面からも輪を狙える船と違い、炉の通風口は背へ回った褒美。
+  if (h.joint === f.id) return f.kind === 'kiln' ? 1 : 0.76;
+  if (h.bypass) return 0.84;
+  const rear = Math.cos(dir - f.heading) > 0.4;
+  if (f.kind === 'harrow' && h.type === 'fire') return 0.92;
+  if (f.kind === 'shrinebearer' && rear) return 0.85;
+  return rear ? 0.67 : 0.48;
 }
 
 // 船底だけ深い水に踏み入れる。外周の数点だけでは、斜めの角や一本の杭を
@@ -131,7 +152,10 @@ export function footfall(g: Game, f: Foe, before: number): void {
 function impact(g: Game, f: Foe, s: Shape, dmg: number, type: Wound, push: number, k: string, heavy = true) {
   g.breakPots(s);
   g.fx({ k, x: s.x, y: s.y, a: s.dir, n: s.w, r: s.r, type, text: f.kind });
-  return foeStrike(g, f, s, dmg, type, { push, heavy, walls: 1.55, incoming: f.heading + Math.PI });
+  const incoming = s.shape === 'ring' || s.shape === 'arc'
+    ? Math.atan2(s.y - g.hero.y, s.x - g.hero.x)
+    : f.heading + Math.PI;
+  return foeStrike(g, f, s, dmg, type, { push, heavy, walls: 1.55, incoming });
 }
 
 /** 刈り手の柄は懐を素通りする。刃を巻き終えるまで、膝の縄が弛む。 */
@@ -149,6 +173,8 @@ function* reap(g: Game, f: Foe): Script {
 /** 船の両脇から網の綱を曳き、中央の顎へ引き寄せる。綱の間なら最初の一打は来ない。 */
 function* nets(g: Game, f: Foe): Script {
   const dir = face(g, f);
+  const prey = g.targetOf(f);
+  const range = hypot(prey.x - f.x, prey.y - f.y);
   const ropes = [-1, 1].map((sign) => {
     const p = place(f, 14, sign * 24);
     return line(p.x, p.y, dir + sign * 0.18, 176, 17);
@@ -163,11 +189,39 @@ function* nets(g: Game, f: Foe): Script {
     g.fx({ k: 'towline', x: s.x, y: s.y, a: s.dir, r: s.r });
   }
   yield 0.25;
-  const p = place(f, 59, 0), bite = circle(p.x, p.y, 44);
-  pose(f, 'grab', 1.62, 0.68);
+  // 遠くの獲物には、綱を張った向きへ船底を滑らせる。正面の間合いを保てば顎だけが空を噛む。
+  let run = 0;
+  if (range >= 154 && f.root <= 0) {
+    const reach = Math.min(124, range - 65);
+    for (let d = 3; d <= reach; d += 3) {
+      const q = place(f, d, 0);
+      if (!foothold(g.zone, f.kind, q.x, q.y)) break;
+      run = d;
+    }
+  }
+  const p = place(f, run + 59, 0), bite = circle(p.x, p.y, 44);
+  pose(f, run > 0 ? 'run' : 'grab', 1.64, 0.68);
   g.tell(f, bite, 0.68, false, false, 'water');
-  yield 0.68;
-  impact(g, f, bite, 28, 'pierce', 250, 'splash');
+  if (run > 0) {
+    // 沼の杭や後から置かれた壁で止まる。止めた顎を予兆の先に飛ばさない。
+    yield 0.2;
+    // 一歩の途中も杭と水際を確かめる。俊足で一度に三つ進む時も合計は10px未満。
+    const steps = 60;
+    let last = 0;
+    for (let i = 1; i <= steps; i++) {
+      yield 0.48 / steps;
+      const next = run * (1 - Math.cos(i * Math.PI / steps)) / 2;
+      const step = next - last; last = next;
+      if (f.root > 0) continue;
+      const q = place(f, step, 0);
+      if (!foothold(g.zone, f.kind, q.x, q.y)) continue;
+      const was = f.walk;
+      f.x = q.x; f.y = q.y; f.walk += step / GIANTS.keel.step;
+      footfall(g, f, was);
+    }
+  } else yield 0.68;
+  if (hypot(bite.x - f.x, bite.y - f.y) <= 76) impact(g, f, bite, 28, 'pierce', 250, 'splash');
+  else g.fx({ k: 'footfall', ...place(f, 25, 0), text: f.kind, a: dir, r: 18 });
   f.cds.expose = 0.96;
   yield 0.96;
 }
@@ -182,11 +236,18 @@ function* crush(g: Game, f: Foe): Script {
     const t = sign < 0 ? 0.9 : 0.56;
     g.tell(f, lane, t, false, false, 'crack');
     yield t;
-    impact(g, f, lane, 26, 'blunt', 260, 'crack');
+    impact(g, f, lane, 26, 'blunt', 260, 'kilnstrike');
     g.foePatch('fire', fist.x, fist.y, 25, 3.5, 5 * f.dmgK, f.id);
   }
+  // 通風口を開けて息を継ぐ。中央に留まると炉から炎を浴びるが、ここで崩せば止まる。
+  const p = place(f, 30, 0), vent = line(p.x, p.y, dir, 180, 24);
   f.cds.expose = 1.3;
-  yield 1.26;
+  pose(f, 'spill', 1.96, 1.04);
+  g.tell(f, vent, 1.04, false, false, 'ember');
+  g.fx({ k: 'inhale', x: p.x, y: p.y, a: dir });
+  yield 1.04;
+  impact(g, f, vent, 21, 'fire', 210, 'bellows', false);
+  yield 0.92;
 }
 
 // 前と脇の距離。予兆、判定、両手で引き回す香炉の軌道を同じ端点から取る。
@@ -222,15 +283,16 @@ function* pendulum(g: Game, f: Foe): Script {
 export function greatFoes(): Record<string, FoeDef> {
   return {
     harrow: { name: '麦刈りの巨人', hp: 230, dmg: 20, speed: 49, r: 21, poise: 94, sound: 'wood', near: 32, ai: 'melee', walls: 'break', weak: { fire: 0.32, cut: 0.12 }, xp: 3, moves: [
-      { id: 'harvest', min: 25, max: 122, cd: 3.1, run: reap },
+      { id: 'harvest', min: 25, max: 105, cd: 3.1, run: reap },
       { id: 'trample', min: 0, max: 45, cd: 2.8, *run(g, f) {
         const p = place(f, 14, -10), s = circle(p.x, p.y, 34);
         pose(f, 'stomp', 1.3, 0.72);
         g.tell(f, s, 0.72); yield 0.72;
         impact(g, f, s, 18, 'blunt', 220, 'stomp', false);
+        f.cds.expose = 0.58;
         yield 0.58;
       } },
-      { id: 'furrow', min: 103, max: 245, cd: 6.4, *run(g, f) {
+      { id: 'furrow', min: 103, max: 226, cd: 6.4, *run(g, f) {
         const a = face(g, f);
         pose(f, 'chop', 2.3, 0.96);
         // 地中に入った根は刈り手から離れる。構えた時に塞がれていた先へは後で伸ばさない。
@@ -251,21 +313,30 @@ export function greatFoes(): Record<string, FoeDef> {
           g.fx({ k: 'roots', x: s.x, y: s.y, r: s.r });
           yield 0.17;
         }
+        f.cds.expose = 0.68;
         yield 0.68;
       } },
     ] },
     keel: { name: '沼を歩く難破船', hp: 284, dmg: 21, speed: 57, r: 27, poise: 116, sound: 'wood', near: 48, ai: 'melee', weak: { fire: 0.22, pierce: 0.2 }, xp: 3.4, moves: [
-      { id: 'net', min: 12, max: 196, cd: 4, run: nets },
+      { id: 'net', min: 12, max: 206, cd: 4, run: nets },
       { id: 'hull', min: 0, max: 66, cd: 3.1, *run(g, f) {
-        const s = arc(f.x, f.y, face(g, f) + Math.PI, 96, Math.PI * 1.35);
+        // 頭を潜らせ、尾部を相手に向けて水を打つ。
+        const a = face(g, f);
+        const s = arc(f.x, f.y, a, 96, Math.PI * 1.35);
         pose(f, 'rear', 1.84, 0.88);
-        g.tell(f, s, 0.88, false, false, 'water'); yield 0.88;
+        g.tell(f, s, 0.88, false, false, 'water');
+        for (let i = 1; i <= 24; i++) {
+          yield 0.03;
+          f.heading = a + Math.PI * (0.5 - 0.5 * Math.cos(i * Math.PI / 24));
+        }
+        yield 0.16;
         impact(g, f, s, 25, 'blunt', 270, 'splash');
+        f.cds.expose = 0.96;
         yield 0.96;
       } },
     ] },
     kiln: { name: '歩く熔鉱炉', hp: 310, dmg: 24, speed: 42, r: 27, poise: 138, sound: 'metal', near: 36, ai: 'melee', walls: 'break', weak: { blunt: 0.28, fire: -0.4 }, xp: 3.6, moves: [
-      { id: 'hammer', min: 34, max: 204, cd: 4.6, run: crush },
+      { id: 'hammer', min: 46, max: 186, cd: 4.6, run: crush },
       { id: 'slag', min: 0, max: 57, cd: 3, *run(g, f) {
         const s = arc(f.x, f.y, face(g, f), 88, 3.65);
         pose(f, 'spill', 1.98, 0.94);
@@ -276,7 +347,7 @@ export function greatFoes(): Record<string, FoeDef> {
       } },
     ] },
     shrinebearer: { name: '聖遺物を負う囚人', hp: 348, dmg: 26, speed: 45, r: 23, poise: 129, sound: 'armor', near: 40, ai: 'melee', walls: 'break', weak: { taint: 0.26, cut: -0.18 }, xp: 4, moves: [
-      { id: 'swinging', min: 26, max: 180, cd: 4, run: pendulum },
+      { id: 'swinging', min: 26, max: 152, cd: 4, run: pendulum },
       { id: 'vigil', min: 0, max: 68, cd: 2.8, *run(g, f) {
         // 跪いて地に香炉を置く。近づくと身を守るために香炉を引くので、後ろに抜ければ火の道だけが残る。
         face(g, f);

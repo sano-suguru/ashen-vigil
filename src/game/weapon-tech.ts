@@ -104,7 +104,7 @@ export function contact(g: Game, f: Foe, h: Hit, dir: number): Hit {
     f.cds.shatter = 3;
   }
   if (kit.statFlags['v.giant'] && large(f) && Math.cos(dir - f.heading) > -0.25) {
-    h = { ...h, slow: 1.6, poise: (h.poise ?? 0) + 24 };
+    h = { ...h, slow: 1.6, unbalance: f.id, poise: (h.poise ?? 0) + 24 };
     g.fx({ k: 'thud', text: 'giant', x: f.x, y: f.y, a: dir, r: 18, type: 'blunt' });
   }
   if (!h.basic) return h;
@@ -112,7 +112,7 @@ export function contact(g: Game, f: Foe, h: Hit, dir: number): Hit {
     h = { ...h, push: (h.push ?? 0) + 215, poise: (h.poise ?? 0) + 22 };
   }
   if (h.step === 0 && kit.statFlags['v.disarm'] && f.state === 'act' && f.poseT < f.poseHit) {
-    if (!rankAndFile(f)) h = { ...h, poise: (h.poise ?? 0) + 48 };
+    if (!rankAndFile(f)) h = { ...h, unbalance: f.id, poise: (h.poise ?? 0) + 48 };
     else if (!(f.cds.disarm > 0)) {
       stagger(g, f, 0.55); f.cds.disarm = 2.5;
       g.fx({ k: 'clang', x: f.x, y: f.y, z: 16, a: dir });

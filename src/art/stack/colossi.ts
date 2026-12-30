@@ -84,14 +84,14 @@ function harrow(m: Model, p: Pose, f: number) {
 }
 
 function keel(m: Model, p: Pose, f: number) {
-  const { sink, act, leg, forward, net, z, at, head, clasp } = keelRig(p, f);
+  const { sink, act, leg, forward, glide, net, z, at, head, clasp } = keelRig(p, f);
   // 船を支える六人分の長い脚。左右と中央が交互に接地する。
   for (const side of [-1, 1]) for (let i = -1; i <= 1; i++) {
     const odd = side * (i ? 1 : -1), step = odd * Math.sin(leg + i * 0.3);
-    const lift = p === 'walk' ? Math.max(0, Math.cos(leg + i * 0.3) * odd) * 6.5 : p === 'rear' && i === -1 ? Math.max(0, act) * 8 : 0;
+    const lift = p === 'walk' || glide ? Math.max(0, Math.cos(leg + i * 0.3) * odd) * 6.5 : p === 'rear' && i === -1 ? Math.max(0, act) * 8 : 0;
     const root = at(side * 9, i * 10, -2.36);
     const elbow: V3 = [side * (16 + 3.5 * sink), 15 * i + step * 3.3, z + 2 + lift * 0.5];
-    const end: V3 = [side * (18 - i * i * 3 + sink * 4), i * 19 + step * 6, 1.5 + lift], q = limb(side, true);
+    const end: V3 = [side * (18 - i * i * 3 + sink * 4), i * 19 + step * (glide ? 9 : 6) - (glide ? 4 : 0), 1.5 + lift], q = limb(side, true);
     m.cap(q, root, elbow, 2.14, C.Turquoise);
     m.ell(q, elbow, 2.6, 3.1, 3, C.Marrow);
     taper(m, q, elbow, end, 2.65, 0.87, C.Bone);
@@ -120,7 +120,7 @@ function keel(m: Model, p: Pose, f: number) {
   m.ell(B, at(0, -3, 5.7), 7.6, 12.4, 3.67, mottled(C.Moss, C.Rag));
   m.ell(H, head, 7.98, 6.8, 6, mottled(C.Turquoise, C.Moss));
   for (const d of [-1, 1]) {
-    const open = forward && f < 2 ? 7 : 2;
+    const open = forward && act > 0 ? 7 : 2;
     const bottom = add(head, [d * (1.7 + open), 6, -5]);
     m.cap(H, add(head, [d * 5, -1, 1]), bottom, 2.71, C.Bone);
     taper(m, H, bottom, add(bottom, [-d * open, 4, -5]), 2.52, 0.28, C.Wax);
@@ -271,12 +271,15 @@ function shrine(m: Model, p: Pose, f: number) {
   if (bowed < 1) for (const d of [-1, 1]) m.feature(add(head, [d * 1.9, 6.14, 0]), [0, 1, 0.3], C.Wick);
 }
 
+const ship = tall(32, 56, ['chain', 'grab', 'rear'], keel);
+ship.n.run = 7;
+
 const prisoner = tall(32, 75, [], shrine);
 for (const [pose, keys] of Object.entries(GRIPS)) prisoner.n[pose as Pose] = keys.length;
 
 export const COLOSSI: Record<string, BossArt> = {
   harrow: tall(35, 62, ['sweep', 'chop', 'stomp'], harrow),
-  keel: tall(32, 56, ['chain', 'grab', 'rear'], keel),
+  keel: ship,
   kiln: tall(32, 64, ['chop', 'bash', 'spill'], kiln),
   shrinebearer: prisoner,
 };

@@ -314,6 +314,47 @@ export const STRIKES: Record<string, Strike> = {
       s.line([d - 5, -3, 5], rope[10], STEEL[1], 1, 3);
       s.line([d, 0, 7], [d - 3, 4, 6], STEEL[2], 3, 1);
     } }),
+  // 鉄の拳が落ちた所から岩盤が順に起きる。隣の拳の割れ目へは届かない。
+  kilnstrike: D({ n: 7, fps: 19, turn: 32, up: 37, reach: r => r + 16,
+    ground(s, f, r) {
+      for (let i = 0; i < 3; i++) {
+        const path = Array.from({ length: 13 }, (_, j) => ({
+          p: [j * r / 12, (i - 1) * 12 + 6 * Math.sin(j * 4.2 + 9 * i), 0] as P3,
+          w: (4 - f * 0.49) * (j % 2 ? 0.5 : 1),
+        }));
+        s.stroke(path, (t, e) => e < 0.63 ? EARTH[4] : t < 0.24 && f < 4 ? FIRE[3] : STONE[1]);
+      }
+    },
+    air(s, f, r) {
+      for (let i = 0; i < 32; i++) {
+        const u = rand(i, 53), t = (f + 0.5 - u * 2) / 5;
+        if (t <= 0 || t >= 1) continue;
+        const y = (rand(i, 72) - 0.5) * 31;
+        const z = Math.sin(t * Math.PI) * (4 + 21 * rand(i, 33)), x = u * r + t * 4;
+        s.line([x, y, z], [x + 1, y + 1, z + 2], STONE[i % 4], 2 + 1.5 * (i % 3), 0.8);
+      }
+    } }),
+  // 炉の口から炭が走り、床すれすれに二列の熾きが残る。鉄の格子の隙間から噴く五筋。
+  bellows: D({ n: 9, fps: 18, turn: 48, up: 54, reach: r => r + 13, ahead: 20,
+    air(s, f, r) {
+      for (let i = -2; i <= 2; i++) {
+        const strand = Array.from({ length: 23 }, (_, j) => {
+          const u = j / 22, shift = i * 0.75 + u * 11 - f * 1.43;
+          const y = i * (3.5 + 5.3 * u) + (2.5 + u) * Math.sin(shift);
+          const z = 34 * (1-u) ** 4 + 5 + Math.sin(shift + u) * 4 + f * 0.76;
+          const tail = Math.max(0, f - 3) * 0.17;
+          const w = (5.6 - 0.8 * Math.abs(i)) * (1 - u * 0.56) * (1 - f * 0.09);
+          return { p: [r * u, y, z] as P3, w: u >= tail && (j + f - i) % 9 ? w : 0 };
+        });
+        if (f < 7) s.stroke(strand, (t,e) => t < Math.max(0, f-3)*0.17 ? 0 :
+          e > 0.65 || f > 4 ? FIRE[4] : i === 0 && t < 0.37 ? FIRE[1] + G : FIRE[2 + Math.abs(i) % 2]);
+      }
+      for (let i = 0; i < 38; i++) {
+        const x = (0.95 * rand(i, 92) + 0.025 * f) * r;
+        if (x > r) continue;
+        s.put([x, (rand(i, 87) - 0.5) * 42, 3 + (1 + f) * rand(i, 46) * 2.8], FIRE[1 + i % 4], 0.23, f > 6 ? 1 : 2);
+      }
+    } }),
   // 香炉は囚人の両手から放さない。判定の線には飛び散った炭だけを残す。
   censer: D({ n: 6, fps: 24, turn: 32, reach: (r) => r + 13, up: 37,
     air(s, f, r) {

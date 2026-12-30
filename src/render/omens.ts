@@ -75,6 +75,42 @@ function hoof(s: Sheet, n: number, k: number): void { const pts = Array.from({ l
 const FEET = (print: (s: Sheet, k: number, q: number) => void): Look => ({ gap: 17, rim: 19, size: 15, draw(s, k, q, edge) { if (edge) LOOKS.track.draw(s, k, q, true); else print(s, k, q); } });
 /** 敵ごとの、道と踏み跡の絵。同じ絵を使い回すと、何が来るのかを地面から読めない。 */
 const SPECIAL: Record<string, Look> = {
+  // 難破船が顎を開ける前、小さな空気の泡が外から噛み跡の中へ集まる。
+  'water:keel': { gap: 15, rim: 10, size: 12, draw(s, k, q, edge) {
+    const d = 3.5 + rand(q, 7) * 2 + k * 0.95;
+    blot(s, d + 1, q, (r, x, y) => r > 0.79 && !dith(x, y, 0.45) ? 0 : r > 0.58 ? 0x183036 : 0x244749);
+    if (edge) {
+      const w = d * 0.92;
+      s.stroke([{p:[-w,1,0],w:1},{p:[0,-1,0],w:1.5+0.39*k},{p:[w,1,0],w:0.3}],
+        k < 2 ? 0x76aba6 : 0xb2dacf);
+    }
+    for (let i = 0; i < 1 + k; i++) {
+      const x = (rand(q, i) - 0.5) * d, y = (rand(i, q) - 0.5) * d, z = (i + 1) * (k * 0.56 + 0.33);
+      s.put([x,y,z], 0x628e87, 0, 2);
+      s.put([x-0.5,y,z+1], 0xd5f2dc, 0.09, 1);
+    }
+  } },
+  // 拳が砕く二本の帯。縁に鉄滓が立ち、踏み残した地面との境を白い小口で示す。
+  'crack:kiln': { gap: 18, rim: 12, size: 13, draw(s, k, q, edge) {
+    LOOKS.crack.draw(s,k,q,edge);
+    if (!edge && k < 2) return;
+    const h = 2.5 + k * 1.4 + rand(q, 3) * 2;
+    const u = (rand(q, 8) - 0.5) * 4;
+    s.line([-3, 0, 0], [3, 0, 0], 0x221b17, 4, 4);
+    s.line([0,0,0], [u,0,h], 0x584137, 4.5, 3.1);
+    s.line([u-1,0,h], [u+1,0,h], k>1 ? 0xffdea2 : 0xbf9a6a, 1.5, 1.5);
+    if (k >= 2) s.line([u+1,0,h-1], [3,0,0], FIRE[2] + GLOW, 1, 2);
+  } },
+  // 炉の口から飛んだ燠。赤い筋を縁に置き、拳の跡と混ぜない。
+  'ember:kiln': { gap: 17, rim: 12, size: 13, draw(s, k, q, edge) {
+    LOOKS.ember.draw(s,k,q,edge);
+    if (edge) {
+      s.line([-5,0,0], [4,1,0], 0x391909, 4, 2.5);
+      s.line([-4,0,1], [4,1,1], FIRE[k>=2 ? 1 : 2]+GLOW, 0.7, 1.9);
+    } else if (q%3 !== 0) {
+      s.tongue([0,0,0], 3 + k*2, 4, FIRE, rand(q,k));
+    }
+  } },
   // 仕掛けた火薬。火の走る先は床の導火線で読めるように、内側は煙の下にわずかな火花を散らす。
   'ember:powder': { gap: 39, rim: 14, size: 11, draw(s, k, q, edge) {
     if (edge) { LOOKS.ember.draw(s, k, q, true); return; }

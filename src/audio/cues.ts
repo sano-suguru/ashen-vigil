@@ -119,6 +119,8 @@ const CUES: Record<string, Cue | readonly Cue[]> = {
   axle: ['axle', 0.43, 0.69], deathbell: ['bell_low', 0.51, 1.2],
   watchshot: ['watch_bow', 0.58, 0.15], ensnare: ['net', 0.62, 0.26], sanctuary: ['clapper', 0.71, 0.4],
   downwind: ['crosswind', 0.9, 2.1],
+  kilnstrike: [['collapse_stone', 0.61, 0.12], ['iron_step', 0.63, 0.12]],
+  bellows: [['bellows', 0.77, 0.45], ['heave', 0.49, 0.3]],
   joint: ['string_snap', 0.87, 0.12], sickle: ['grain_cut', 0.7, 0.19], gnaw: ['skitter', 0.55, 0.14],
   douse: ['quench', 0.66, 0.39], drawLamp: ['lamp_draw', 0.79, 0.66],
   towline: ['tension', 0.76, 0.15], pipes: ['air_pipe', 0.81, 0.21], splash: ['keel_step', 0.51, 0.22],

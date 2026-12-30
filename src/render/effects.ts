@@ -179,7 +179,12 @@ export class Effects {
     if (e.k === 'splash') { this.play(e.art === 'splash' ? 'splash' : 'water', x, y, a, r); return; }
     // 手を離れない錘は、命中の停止や鈍足を受ける腕の姿と一緒に描く。
     if (e.k === 'chain' && e.text === 'penitent') return;
-    if (e.k === 'sickle' || e.k === 'towline' || e.k === 'censer' || e.k === 'pipes') {
+    if (e.k === 'kilnstrike') {
+      this.play(e.k, x, y, a, r);
+      this.quake(0.38, a);
+      return;
+    }
+    if (e.k === 'bellows' || e.k === 'sickle' || e.k === 'towline' || e.k === 'censer' || e.k === 'pipes') {
       this.play(e.k, x, y, a, r); return;
     }
     if (e.k === 'vow') { this.play('candles', x, y, 0, r); return; }
