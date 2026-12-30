@@ -5,7 +5,7 @@ import { armorCut } from '../../src/game/scale';
 import { hurtHero } from '../../src/game/combat';
 import { foe, arena, learn, wear, run } from '../helpers/game';
 import { AIMS, choices, engrave, change, temper } from '../../src/game/craft';
-import { BASES, affixRange, affixText, shownDelta } from '../../src/game/gear';
+import { BASES, affixRange, affixText, changeLabel, changeUnit, shownDelta } from '../../src/game/gear';
 import { UNIQUES } from '../../src/game/uniques';
 import { VIRTUES } from '../../src/game/properties';
 import { alternatives, baseStats, compareItems, matchingGear, plain, inspected, materialsOf, itemScore, itemTotals, makeItem, overlaps, samePattern, slotFor } from '../../src/game/gear';
@@ -321,4 +321,17 @@ test('合計の耐性と吸収が上限をまたぐ指輪。地金の値は残�
   const still = statsFor(g, { ...g.gear, ring2: { ...ring, id: 98 } }).stats;
   expect(still.resist).toBe(next.resist);
   expect(still.leech).toBe(next.leech);
+});
+
+test('負担と軽減率を取り違えない。表示した額から比較の減少分を読むとゼロに戻る', () => {
+  for (const k of ['cost', 'cdr'] as const) {
+    expect(affixText(k, 6.85588)).toContain('-6.9%');
+    expect(changeLabel(k)).toBe(k === 'cost' ? '消費気力軽減' : 'クールダウン短縮');
+    expect(shownDelta(k, 0, 6.85588)).toBe(-6.9);
+    expect(shownDelta(k, 9, 6.85588)).toBe(2.1);
+    expect(changeUnit(k)).toBe('%');
+  }
+  for (const k of ['wpn', 'hp', 'regen', 'spiritHit', 'thorns', 'dodge'] as const) expect(changeUnit(k)).toBe('');
+  for (const k of ['hpPct', 'leech', 'speed', 'dmg', 'critDmg', 'taken'] as const) expect(changeUnit(k)).toBe('%');
+  expect(changeLabel('regen')).toBe('毎秒の自然回復');
 });

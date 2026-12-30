@@ -5,7 +5,7 @@ import { FERRY_WAIT } from '../game/javelins';
 import type { Game } from '../game/game';
 import type { Item, Mat, Mats, StatKey, Wound } from '../game/types';
 import { FAMILY_NAMES, MAT_NAMES, WOUND_NAMES } from '../game/types';
-import { affixText, affixName, BASES, basicType, baseStats, compareItems, familyOf, overlaps, fmt, shownDelta, shownValue, itemLore, itemOwner, patternName, RANK_NAMES, SLOTS, slotFor } from '../game/gear';
+import { affixText, changeLabel, changeUnit, BASES, basicType, baseStats, compareItems, familyOf, overlaps, fmt, shownDelta, shownValue, itemLore, itemOwner, patternName, RANK_NAMES, SLOTS, slotFor } from '../game/gear';
 import { openWork, tempered } from '../game/craft';
 import { affinity, type Opponent } from '../game/matchup';
 import { currentOpponent } from './opponents';
@@ -52,7 +52,7 @@ export function lastStandLine(g: Game): HTMLElement {
 }
 
 const cappedLabel = {
-  resist: '火・聖・穢れ耐性', leech: '体力吸収', cdr: 'クールダウン短縮', cost: '消費気力軽減',
+  resist: '火・聖・穢れ耐性', leech: '体力吸収', cdr: changeLabel('cdr'), cost: changeLabel('cost'),
   move: '移動速度', speed: '攻撃速度', dodge: '連続回避',
 };
 
@@ -121,7 +121,10 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game, { copies = false,
   const diff = (k: StatKey, v: number): Child => {
     if (!vs || effective.has(k)) return null;
     const d = shownDelta(k, v, before.get(k) ?? 0);
-    return d === 0 ? null : el('span', (d > 0) !== (k === 'taken') ? 'up' : 'down', ` ${d > 0 ? '▲' : '▼'}${Math.abs(d)}`);
+    if (d === 0) return null;
+    const label = v && (k === 'cost' || k === 'cdr') ? ' ' + (k === 'cost' ? '軽減' : '短縮') : '';
+    return el('span', (d > 0) !== (k === 'taken') ? 'up' : 'down',
+      `${label} ${d > 0 ? '▲' : '▼'}${Math.abs(d)}${changeUnit(k)}`);
   };
   const base = new Set(baseStats(it).map(([k]) => k));
   for (const [k, v] of after) if (base.has(k)) out.append(el('div', 'base', affixText(k, v), diff(k, v)));
@@ -174,7 +177,7 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game, { copies = false,
   }
   if (openWork(shown)) out.append(el('div', 'small gold work-hint', '鍛冶場で空き枠に基本の細工を一つ足せる。'));
   for (const [k, v] of after) if (!base.has(k)) out.append(el('div', 'aff', affixText(k, v), diff(k, v)));
-  for (const [k] of onlyBefore) if (!effective.has(k)) out.append(el('div', 'aff small', affixName(k), diff(k, 0)));
+  for (const [k] of onlyBefore) if (!effective.has(k)) out.append(el('div', 'aff small', changeLabel(k), diff(k, 0)));
   if (!copies) out.append(el('div', 'lore', itemLore(it)));
   if (it.taint) {
     const t = TAINTS[it.taint], note = g && !copies && taintNote(g, it, vs);

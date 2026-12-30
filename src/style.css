@@ -352,6 +352,8 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .smith .method, .card > .method { color:#dfc599; margin-block:calc(var(--s)*2px); }
 .have { position: absolute; right: calc(var(--s) * 4px); top: 0; } .forge-picks { display:flex; flex-wrap:wrap; gap:calc(var(--s) * 3px); margin:calc(var(--s) * 4px) 0; }
 .forge-picks .opt { padding:calc(var(--s) * 3px) calc(var(--s) * 5px); border:var(--u) solid #604734; color:#ddc69d; background-color:#211b19; }
+.forge-picks .opt.up { color:#b6d28b; border-color:#62603a; }
+.forge-picks .opt.down { color:#ea9c79; }
 .forge-picks .opt.sel { color:#ffeaaf; border-color:#c18746; }
 .reheat { background:#120e0bb3; padding:calc(var(--s)*4px) calc(var(--s)*5px); margin:calc(var(--s)*4px) 0; border-block:var(--u) solid #624c32; color:var(--text); }
 .reheat .changes { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,calc(var(--s)*165px)),1fr)); gap:calc(var(--s)*2px) calc(var(--s)*10px); margin:calc(var(--s)*3px) 0; }

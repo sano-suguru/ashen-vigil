@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import { affixRoom, change, engrave, forgeCost, inlay, inlays, wishInlay, openWork, orders, temper } from '../../src/game/craft';
-import { BASES, makeItem, plain, untouched } from '../../src/game/gear';
+import { AIMS, affixRoom, canRefit, choices, change, engrave, forgeCost, inlay, inlays, wishInlay, openWork, orders, temper } from '../../src/game/craft';
+import { AFFIXES, BASES, makeItem, suitable, plain, untouched } from '../../src/game/gear';
 import { compatible, virtuesFor } from '../../src/game/properties';
 import { fireWeapon } from '../../src/game/ballistics';
 import { loadGame, saveGame } from '../../src/game/save';
@@ -119,4 +119,46 @@ test('組の片方から鍛えられる並は、最後の一手が実際に打�
   expect(inlay(g, bow, wishInlay(bow, watch)!.id)).toBe(true);
   expect(wishInlay(bow, watch)).toBeUndefined();
   expect(bow.virtues).toEqual(['bank', 'flame']);
+});
+
+test('打ち替えで失う数値を、仕上げのどの候補にもない時だけ警告する', () => {
+  const g = arena();
+  for (const base of Object.keys(BASES)) {
+    const it = makeItem(g.rng, { level: 15, rank: 1, base });
+    it.affixes = [];
+    const keys = new Set(AIMS.flatMap(aim => choices(it, null, aim).map(d => d.key)));
+    expect(keys.size).toBeGreaterThanOrEqual(5);
+    for (const stat of AFFIXES.filter(a => suitable(a, base))) {
+      it.affixes = [[stat.key, stat.hi]];
+      const can = canRefit(it, 0);
+      expect(can, base + '/' + stat.key).toBe(keys.has(stat.key));
+      expect(can).toBe(stat.key !== 'cost' && stat.key !== 'regen');
+      expect(canRefit(it, 1)).toBe(false);
+    }
+  }
+});
+
+test('数値を足しても、気力や自然回復を消さずに打ち替える枠を残せる。見積もりと実物の空きは同じ', () => {
+  const g = arena();
+  const ring = wear(g, 'ring', 'ring1', {
+    level: 21, rank: 1, affixes: [['cost', 5], ['regen', 2], ['hp', 38]],
+  });
+  g.level = 23; g.store.iron = g.store.dust = 9999;
+  expect(canRefit(ring, 0)).toBe(false);
+  expect(canRefit(ring, 1)).toBe(false);
+  expect(canRefit(ring, 2)).toBe(true);
+  expect(affixRoom(ring)).toBe(1);
+  expect(affixRoom(ring, 23)).toBe(2);
+  expect(engrave(g, ring, 'edge')).toBe(true);
+  expect(ring.reworked).toBeUndefined();
+  expect(affixRoom(ring)).toBe(0);
+  const more = affixRoom(ring, 23);
+  expect(temper(g, ring)).toBe(true);
+  expect(affixRoom(ring)).toBe(more);
+  const keep = ring.affixes.slice(0, 2);
+  expect(change(g, ring, 2, 'wall')).toBe(true);
+  expect(ring.affixes.slice(0, 2)).toEqual(keep);
+  expect(canRefit(ring, 2)).toBe(true);
+  expect(change(g, ring, 1, 'wall')).toBe(false);
+  expect(canRefit(ring, 3)).toBe(false);
 });

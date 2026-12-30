@@ -93,8 +93,8 @@ export function temper(g: Game, it: Item): boolean {
   return true;
 }
 /** 細工入りの並だけが、数値の一枠を二つ目の細工に回せる。現物を探す余地を残す。 */
-export const affixRoom = (it: Item): number => it.unique ? 0 :
-  Math.max(0, (it.level > 22 ? 5 : 4) - it.affixes.length - Number(workedPlain(it) && it.virtues.length > 1));
+export const affixRoom = (it: Item, level = it.level): number => it.unique ? 0 :
+  Math.max(0, (level > 22 ? 5 : 4) - it.affixes.length - Number(workedPlain(it) && it.virtues.length > 1));
 export const openWork = (it: Item): boolean => workedPlain(it) && it.virtues.length === 1 && affixRoom(it) > 0;
 
 export function inlays(it: Item): Virtue[] {
@@ -125,6 +125,13 @@ export function choices(it: Item, i: number | null, aim: Aim) {
   if (it.unique || (i === null ? affixRoom(it) === 0 : !it.affixes[i] || it.reworked != null && it.reworked !== i)) return [];
   return AFFIXES.filter(a => aim.keys.includes(a.key) && suitable(a, it.base) && !it.affixes.some((q, j) => j !== i && q[0] === a.key));
 }
+/** 同じ種類をもう一度打てるか。現物だけで得た自然回復などを、選択後に失うことを先に知らせる。 */
+export function canRefit(it: Item, i: number): boolean {
+  if (!it.affixes[i]) return false;
+  const key = it.affixes[i][0];
+  return AIMS.some(aim => aim.keys.includes(key) && choices(it, i, aim).some(a => a.key === key));
+}
+
 function rework(g: Game, it: Item, i: number | null, aimId: string): boolean {
   const aim = AIMS.find(a => a.id === aimId);
   if (!aim) return false;

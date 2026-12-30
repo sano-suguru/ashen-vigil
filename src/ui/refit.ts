@@ -1,16 +1,15 @@
 import type { Game } from '../game/game';
 import type { Item, StatKey } from '../game/types';
 import { afford } from '../game/base';
-import { AIMS, affixRoom, temper, temperCost, tempered, change, changeCost, choices, engrave, forgeCost, inlay, inlays, wishInlay } from '../game/craft';
+import { AIMS, affixRoom, canRefit, temper, temperCost, tempered, change, changeCost, choices, engrave, forgeCost, inlay, inlays, wishInlay } from '../game/craft';
 import { VIRTUES } from '../game/properties';
 import { replaced } from './inventory';
-import { affixName, affixText, affixRange, itemTotals, overlaps, workedPlain } from '../game/gear';
+import { changeLabel, changeUnit, affixText, affixRange, shownValue, itemTotals, overlaps, workedPlain } from '../game/gear';
 import { costRow } from './describe';
 import { el, btn } from './dom';
 
-// 「消費気力 -4%」と「体力 +4%」では、数字の前後に付く記号が違う。現物の表記を使う。
 function amount(key: StatKey, n: number): string {
-  return affixText(key, n).match(/[+-]?\d+(?:\.\d+)?%?/)![0];
+  return shownValue(key, n) + changeUnit(key);
 }
 
 /** 袋の品も装備中の品も、この一品を鍛えた前後を比べる。防具は元の防御力と追加分を合算する。 */
@@ -21,7 +20,7 @@ export function improvement(g: Game, it: Item, pay: (ok: boolean) => void): HTML
     const before = amount(k, now.get(k) ?? 0), after = amount(k, n);
     if (before === after) continue;
     // 小さい書体では数字が半角。長い名に二列を使い、語尾だけが次の行へ落ちるのを防ぐ。
-    const name = affixName(k), wide = name.length * 2 + before.length + after.length > 28;
+    const name = changeLabel(k), wide = name.length * 2 + before.length + after.length > 28;
     rows.append(el('div', wide ? 'gain wide' : 'gain', el('span', '', name), el('span', '', before, el('span', 'up', ' → ' + after))));
   }
   const room = affixRoom(next) - affixRoom(it);
@@ -61,21 +60,27 @@ function extraGift(g: Game, it: Item, pay: (ok: boolean) => void): HTMLElement {
 /** 一枠の選択が戻せないので、候補と費用を見てから打てるようにする。 */
 export function refit(g: Game, it: Item, pay: (ok: boolean) => void): HTMLElement {
   const cost = changeCost(g, it), options = el('div', 'forge-picks'), list = el('div'), room = affixRoom(it);
-  const label = it.reworked != null ? '打ち替えられるのは、前に選んだ一枠だけ。' : '初めて打ち替えた一枠だけが、次からも選べる。';
-  const frame = el('div', 'swap', el('h3', '', '数値の打ち替えと追加'), el('div', 'small',
-    it.affixes.length ? label : '空いた枠に効果を追加できる。', '細工は替わらない。'), options, list);
+  const label = it.reworked != null ? '打ち替えは前に選んだ一枠だけ。' : '打ち替えは、初めに選んだ一枠だけ。';
+  const frame = el('div', 'swap', el('h3', '', room ? '数値の追加と打ち替え' : '数値の打ち替え'),
+    el('div', 'small', room ? '追加は空きの分だけ。' : null, it.affixes.length ? label : '細工は替わらない。'), options, list);
+  let loss = false;
   const add = (i: number | null, name: string) => {
     const mod = i !== null, verb = mod ? '打ち替える' : '追加する';
-    const button = btn(name, () => {
+    const warn = mod && !canRefit(it, i);
+    if (warn) loss = true;
+    const button = btn(warn ? name + ' ※' : name, () => {
       options.querySelector('.sel')?.classList.remove('sel'); button.classList.add('sel');
       const categories = el('div', 'forge-picks'), results = el('div', 'results');
+      const notice = `「${name}」を消すと、鍛冶場では戻せない。`;
       list.replaceChildren(el('h3', '', mod ? `${name}を打ち替える` : '空き枠に追加する'), categories, results);
+      if (warn) results.append(el('div', 'small down', notice));
       for (const a of AIMS) {
         const rolls = choices(it, i, a);
         if (!rolls.length) continue;
         const tag = btn(a.name, () => {
           categories.querySelector('.sel')?.classList.remove('sel'); tag.classList.add('sel');
           const rows = rolls.map(d => el('div', '', affixRange(d, it.level)));
+          if (warn) rows.push(el('div', 'small down', notice));
           if (i === null && room === 1 && inlays(it).length) rows.push(el('div', 'small down', '最後の空き枠を使うと、細工を足せなくなる。'));
           const ok = btn([verb, costRow(cost, g.store)], () => {
             pay(i === null ? engrave(g, it, a.id) : change(g, it, i, a.id));
@@ -87,10 +92,11 @@ export function refit(g: Game, it: Item, pay: (ok: boolean) => void): HTMLElemen
       }
       if (!categories.children.length) list.append(el('div', 'small', 'この枠に付けられる効果はもうない。'));
       list.scrollIntoView({ block: 'nearest' });
-    }, 'chip');
+    }, !mod ? 'chip up' : warn ? 'chip down' : 'chip');
     options.append(button);
   };
-  it.affixes.forEach(([q, v], i) => { if (it.reworked == null || it.reworked === i) add(i, affixText(q, v)); });
   if (room) add(null, `追加（空き ${room}）`);
+  it.affixes.forEach(([q, v], i) => { if (it.reworked == null || it.reworked === i) add(i, affixText(q, v)); });
+  if (loss) options.before(el('div', 'small down', '※ 消すと鍛冶場で戻せない。'));
   return workedPlain(it) ? el('div', '', extraGift(g, it, pay), frame) : frame;
 }

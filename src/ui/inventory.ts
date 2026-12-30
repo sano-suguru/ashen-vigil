@@ -4,7 +4,7 @@ import type { Game } from '../game/game';
 import { FAMILY_NAMES } from '../game/types';
 import { TAINTS } from '../game/taints';
 import { alternatives, familyOf, itemName, materialsOf, patternName, slotFor, SLOTS, workedPlain } from '../game/gear';
-import { temperCost, wishInlay } from '../game/craft';
+import { affixRoom, temperCost, wishInlay } from '../game/craft';
 import { WEAPONS } from '../game/weapons';
 import { VIRTUES } from '../game/properties';
 import { el, btn, onChoice } from './dom';
@@ -181,8 +181,10 @@ export function compareCopies(g: Game, box: HTMLElement, sample: Item, stock: It
 }
 
 export function estimate(g: Game, it: Item): HTMLElement {
+  const room = affixRoom(it, Math.max(it.level, g.level));
   return el('div', 'small cost-guide', it.level < g.level ? 'Lv.' + it.level + ' から鍛える　' : '現在の性能',
-    it.level < g.level ? costRow(temperCost(g, it), g.store) : null);
+    it.level < g.level ? costRow(temperCost(g, it), g.store) : null,
+    room ? el('div', 'up', `数値を追加できる枠　${room}`) : null);
 }
 
 export interface Rack { tab: string; page: number }
@@ -216,8 +218,14 @@ export function rack(g: Game, state: Rack, current: Item | null, choose: (it: It
     const gift = wishInlay(q, g.wish);
     return gift ? el('span', 'small up', '◇ ' + gift.label + 'を足せる') : null;
   };
+  const capacity = (it: Item) => {
+    const room = affixRoom(it), raise = it.level < g.level;
+    return el('span', 'small item-mark',
+      el('span', raise ? 'gold' : '', `Lv.${it.level}${raise ? ' ↑' : ''}`),
+      room ? el('span', 'up', `空き ${room}`) : null);
+  };
   const list = el('div', 'mid', el('div', 'sort', menu), el('div', 'scroll list goods', ...showing.map(it =>
-    btn([itemIcon(it), el('span', 'nm', itemLabel(it), el('span', 'small', details(it)), mark(it)), el('span', 'small', `Lv.${it.level}`)],
+    btn([itemIcon(it), el('span', 'nm', itemLabel(it), el('span', 'small', details(it)), mark(it)), capacity(it)],
       () => choose(it), it === picked ? 'sel' : ''))), bagPages(state.page, count, jump));
   return { list, picked };
 }

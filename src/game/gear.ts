@@ -94,6 +94,19 @@ export function shownDelta(k: StatKey, now: number, old: number): number {
   return shownValue(k, shownValue(k, now) - shownValue(k, old));
 }
 
+// 消費量が減る時、軽減率は上がる。単体では負担がどう変わるかを見せ、
+// 差や伸び幅には、矢印の向きが数の大小と一致する名前と単位を使う。
+export function changeLabel(k: StatKey): string {
+  if (k === 'cost') return '消費気力軽減';
+  if (k === 'cdr') return 'クールダウン短縮';
+  if (k === 'regen') return '毎秒の自然回復';
+  if (k === 'hpPct') return '最大体力補正';
+  return affixName(k);
+}
+export function changeUnit(k: StatKey): string {
+  return TEXT.get(k)?.includes('{}%') ? '%' : '';
+}
+
 const roundRoll = (v: number) => v < 10 ? Math.round(v * 10) / 10 : Math.round(v);
 /** 抽選した現物、鍛冶の見本、鍛えた時の上下限を同じ丸め方にする。 */
 export function affixBounds(d: Affix, level: number): [number, number] {
