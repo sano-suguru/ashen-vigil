@@ -273,6 +273,8 @@ function shrine(m: Model, p: Pose, f: number) {
 
 const ship = tall(32, 56, ['chain', 'grab', 'rear'], keel);
 ship.n.run = 7;
+// 助走の接地で後ろの足先だけ船尾より深く引く。
+ship.span = { run: 33 };
 
 const prisoner = tall(32, 75, [], shrine);
 for (const [pose, keys] of Object.entries(GRIPS)) prisoner.n[pose as Pose] = keys.length;
