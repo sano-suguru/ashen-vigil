@@ -543,9 +543,9 @@ export class Game {
       if (s.team === 'hero') {
         end = advanceShot(this, s, px, py);
         // 矢を止める物そのものを狙う仕掛けも、実際に届いた場所だけで動かす。
-        if (!s.hit.hazard && (s.hit.basic || s.hit.kindle || this.mech?.blow || this.company?.rule?.blow))
+        if (s.swoop === undefined && !s.hit.hazard && (s.hit.basic || s.hit.kindle || this.mech?.blow || this.company?.rule?.blow))
           this.landHit(circle(s.x, s.y, s.r), s.hit, s);
-        if (!end) this.breakPots(circle(s.x, s.y, s.r));
+        if (!end && s.swoop === undefined) this.breakPots(circle(s.x, s.y, s.r));
       } else {
         const stopped = crossWall(this, s, px, py);
         end ||= stopped;

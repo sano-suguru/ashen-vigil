@@ -187,3 +187,62 @@ test('石壁の端を斜めにかすめる鎖。手前の壁を選び、壁に�
     }
   }
 });
+
+test('群鴉は先に傷を付けた二体に一羽ずつ降りる。手前の大盾を越え、足下の壺は割らない', () => {
+  const g = unique('murder');
+  const body = foe(g, 'zombie', 40);
+  const guard = foe(g, 'pavise', 70, 0, { still: true, hp: 2000 });
+  const pot = { x: body.x, y: body.y, kind: 'pot', r: 5, rot: 0, variant: 0 };
+  g.zone.pots.push(pot);
+  const quarry = [foe(g, 'archer', 156, -8, { still: true, hp: 2000 }), foe(g, 'skeleton', 210, 9, { still: true, hp: 2000 })];
+  const hidden = foe(g, 'dog', 80, 0, { still: true }); hidden.hidden = true;
+  for (const f of [...quarry, hidden]) f.bleedT = 3;
+  const seen: number[] = [];
+  g.probe = (f, hit) => { if (hit?.far) seen.push(f.id); };
+  kill(g, body, { dmg: 100, type: 'pierce' }, 0);
+  run(g, 83);
+  expect(g.zone.pots).toContain(pot);
+  expect(guard.hp).toBe(guard.max);
+  expect(seen.sort()).toEqual(quarry.map(f => f.id).sort());
+  expect(g.takeFx().filter(e => e.k === 'talons')).toHaveLength(2);
+});
+
+test('一矢先に倒された時は一度だけ向き直る。後から矢で作った傷を盾の上からえぐる', () => {
+  const g = unique('murder');
+  const body = foe(g, 'zombie', 50);
+  const first = foe(g, 'archer', 91, 8, { still: true, hp: 400 });
+  const plain = foe(g, 'zombie', 191, -19, { still: true, hp: 800 });
+  const hurt = foe(g, 'zombie', 218, 9, { still: true, hp: 800 });
+  const far = foe(g, 'zombie', 349, -40, { still: true, hp: 800 });
+  const hits = new Map<number, number>();
+  g.probe = (f, hit) => {
+    if (hit?.far) {
+      hits.set(f.id, hit.dmg);
+      expect(hit.bypass).toBe(f === hurt);
+    }
+  };
+  kill(g, body, { dmg: 100, type: 'pierce' }, 0);
+  run(g, 18);
+  expect(g.shots.filter(s => s.look === 'raven')).toHaveLength(2);
+  kill(g, first, { dmg: 400, type: 'cut', hazard: true }, 0);
+  run(g, 6); hurt.bleedT = 3;
+  run(g, 75);
+  expect(hits.size).toBe(2);
+  expect(hits.get(hurt.id)).toBeGreaterThan(hits.get(plain.id)! * 1.9);
+  expect(far.hp).toBe(far.max);
+  expect(g.takeFx().filter(e => e.k === 'talons')).toHaveLength(1);
+});
+
+test('先に骸を使った場合、眠ったままの別の群れしかいない場合は鴉を出さない', () => {
+  for (const take of [false, true]) {
+    const g = unique('murder'), f = foe(g, 'zombie', 40);
+    const prey = foe(g, 'skeleton', 200, 0, { still: true });
+    if (!take) prey.state = 'sleep';
+    kill(g, f, { dmg: 100, type: 'pierce' }, 0);
+    if (take) g.takeCorpse(g.bodies[0]);
+    run(g, 18);
+    expect(g.shots).toHaveLength(0);
+    expect(g.takeFx().some(e => e.k === 'crows')).toBe(false);
+    expect(g.bodies.length).toBe(take ? 0 : 1);
+  }
+});

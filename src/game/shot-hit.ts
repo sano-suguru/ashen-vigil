@@ -23,6 +23,7 @@ function touches(g: Game, s: Shot, x: number, y: number, dx: number, dy: number)
   const half = Math.sqrt(dx*dx + dy*dy) / 2;
   for (const f of g.inReach(x + dx/2, y + dy/2, s.r + half + 30)) {
     if (f.state === 'dead' || f.hidden || s.seen.has(f.id)) continue;
+    if (s.swoop !== undefined && f.id !== s.swoop) continue;
     if (s.hit.cross && otherSide(s.hit.cross, f.id)) continue;
     if (s.hit.ground && f.z > 12 || s.hit.solid && FOES[f.kind].sound === 'ghost') continue;
     const giant = GIANTS[f.kind];

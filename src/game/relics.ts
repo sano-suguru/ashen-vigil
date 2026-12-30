@@ -12,7 +12,7 @@ import { Keepsakes } from './keepsakes';
 import { Hearth } from './hearth';
 import { Revenants } from './revenants';
 import { Rites } from './rites';
-import { Archery } from './archery';
+import { Archery, scatterCrows } from './archery';
 import { wings } from './javelins';
 import { Retinue } from './retinue';
 import { Earth, collapse } from './earth';
@@ -79,7 +79,7 @@ export class Relics {
 
 export function relicKill(g: Game, f: Foe, h: Hit): void {
   if (h.far || f.noLoot && !f.horde || f.traits.includes('unquiet') && !f.cds.risen) return;
-  const kit = h.kit ?? g.kit, { weapon, stats } = kit;
+  const kit = h.kit ?? g.kit, { weapon } = kit;
   const { x, y } = f;
   if (weapon === 'thousand') {
     const store = g.relics.swords;
@@ -87,33 +87,7 @@ export function relicKill(g: Game, f: Foe, h: Hit): void {
     store.push({ x, y, dir: f.hitDir, life: 12 });
     g.fx({ k: 'plant', x, y, a: f.hitDir, text: 'thousand' });
   }
-  if (weapon === 'murder' && !FOES[f.kind].nobody && !(g.hero.cds['v.crows'] > 0)) {
-    g.hero.cds['v.crows'] = 0.38;
-    const dmg = stats.wpn * 0.95;
-    g.after(0.19, () => {
-      const body = g.bodies.find(b => b.id === f.id && !b.used);
-      if (!body) return;
-      const skip = new Set<number>();
-      for (let n = 0; n < 2; n++) {
-        const q = g.nearest(x, y, 235, skip);
-        if (!q || g.shots.filter(s => s.look === 'raven').length >= 6) break;
-        skip.add(q.id);
-        const a = Math.atan2(q.y - y, q.x - x) + (n ? -0.82 : 0.82);
-        g.shoot({ team: 'hero', x, y, z: 16, vx: Math.cos(a) * 270, vy: Math.sin(a) * 270, r: 8,
-          hit: { kit, dmg, type: 'pierce', far: true, bleed: dmg * 0.17, push: 55, poise: 17 },
-          life: 1.25, pierce: 0, chain: 0, ret: false, look: 'raven', home: 0, through: true,
-          onTick(_, s) {
-            if (q.state !== 'dead' && s.t > 0.06) {
-              const dir = Math.atan2(q.y - s.y, q.x - s.x);
-              s.vx = Math.cos(dir) * 335; s.vy = Math.sin(dir) * 335;
-            }
-            s.z = 12 + 23 * Math.sin(Math.min(1, s.t / 0.52) * Math.PI);
-          },
-        });
-      }
-      if (skip.size) { g.takeCorpse(body); g.fx({ k: 'crows', x, y, text: 'murder' }); }
-    });
-  }
+  if (weapon === 'murder' && !FOES[f.kind].nobody) scatterCrows(g, f, kit);
 }
 
 /** 技一回につき一度だけ。追加で分かれた方向や追撃からは再発動しない。 */

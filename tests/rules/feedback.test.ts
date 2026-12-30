@@ -317,3 +317,11 @@ it('空の鎧の二連撃で土煙や地割れを出さない。高い刃と低�
     }
   }
 });
+
+it('骸からの羽ばたきと傷口を狙った爪音を分け、二羽が同時に当たった爪音は一度だけ鳴らす', () => {
+  const cue = hear(), p = { x: 2148, y: 2103 };
+  expect(cue([{ ...p, k: 'crows' }], 1)).toEqual(['wings', 'crow_caw']);
+  expect(cue([{ ...p, k: 'talons' }, { ...p, k: 'talons' }], 1.24)).toEqual(['talons']);
+  expect(cue([{ ...p, k: 'talons' }], 1.32)).toEqual([]);
+  expect(cue([{ ...p, k: 'talons' }], 1.56)).toEqual(['talons']);
+});

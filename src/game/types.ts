@@ -362,6 +362,8 @@ export interface Shot {
   look: string;
   home: number;
   quarry?: number;
+  /** 鴉が降りる一体。飛び立つ間は -1。上を飛び越えた敵や壺には触れない。 */
+  swoop?: number;
   /** 曲がる前の射線にいた一体を優先。巨体の狙った部位へは直進する。 */
   guided?: { id: number; part: boolean };
   /** 地面に残せる投げ槍。手を離れた時から数え、着地するとこの秒数だけ残る。 */

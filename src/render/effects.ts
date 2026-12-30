@@ -202,6 +202,11 @@ export class Effects {
     }
     if (e.k === 'plant') { this.puff(x, y, 2, 4, [200, 187, 164], { up: 54, grav: 176, life: 0.3 }); return; }
     if (e.k === 'crows') { this.puff(x, y, 12, 11, [35, 30, 43], { up: 66, grav: 120, life: 0.69, s: 2 }); return; }
+    if (e.k === 'talons') {
+      this.puff(x, y, e.z ?? 12, 5, [39, 36, 54], { dir: a, spread: 1.42, v: 42, up: 27, grav: 148, s: 2, life: 0.48 });
+      this.puff(x, y, e.z ?? 12, 3, [167, 48, 32], { dir: a, spread: 0.86, v: 78, up: 12, grav: 206, s: 1.5, life: 0.24 });
+      return;
+    }
     if (e.k === 'ferry') {
       this.play('riverCoin', x, y, 0, 14);
       this.play('riverCoin', x + Math.cos(a) * r, y + Math.sin(a) * r, 0, 18);

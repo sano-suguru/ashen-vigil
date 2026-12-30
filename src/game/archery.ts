@@ -1,7 +1,8 @@
 // 猟具。罠の歯は一度しか外へ出ない。矢が届いた瞬間の敵を目印にし、後から武器を持ち替えても向きが変わらない。
 import type { Game } from './game';
 import type { Cast } from './skills';
-import type { Foe, Hit } from './types';
+import type { AttackKit, Foe, Hit } from './types';
+import { woundHeight } from './foes';
 import { strike, circle } from './combat';
 import { movable } from './weapon-tech';
 import { hypot } from '../core/math';
@@ -94,4 +95,73 @@ export class Archery {
       g.after(0.11, () => strike(g, circle(x, y, r), hit, { los: false }));
     });
   }
+}
+
+/** 二羽は同じ骸から出て、別々の傷口を狙う。片方が先に当たっても獲物を分ける。 */
+export function scatterCrows(g: Game, fallen: Foe, kit: AttackKit): void {
+  if (g.hero.cds['v.crows'] > 0) return;
+  g.hero.cds['v.crows'] = 0.38;
+  const { id, x, y } = fallen;
+  const power = g.power('pierce', 'bow', ['ally'], kit);
+  g.after(0.19, () => {
+    const body = g.bodies.find(b => b.id === id && !b.used);
+    if (!body) return;
+    const taken = new Set<number>();
+    const prey = () => {
+      let best: Foe | undefined, distance = Infinity;
+      for (const f of g.foesNear(x, y, 235)) {
+        if (f.hidden || f.hp <= 0 || f.immune > 0 || f.state === 'rise' || f.state === 'sleep' || taken.has(f.id)) continue;
+        const d = hypot(f.x - x, f.y - y) - f.r - (f.bleedT > 0 ? 300 : 0);
+        if (d < distance) { distance = d; best = f; }
+      }
+      if (best) taken.add(best.id);
+      return best;
+    };
+    const capacity = 6 - g.shots.filter(s => s.look === 'raven').length;
+    for (let i = 0; i < Math.min(capacity, 2); i++) {
+      let target = prey();
+      if (!target) break;
+      const a = Math.atan2(target.y - y, target.x - x) + (i ? -1.34 : 1.34);
+      let changed = false;
+      g.shoot({ team: 'hero', x, y, z: 10, vx: Math.cos(a) * 218, vy: Math.sin(a) * 218, r: 7,
+        hit: { kit, dmg: power, type: 'pierce', far: true, bleed: power * 0.16, push: 55, poise: 17 },
+        life: 1.25, pierce: 0, chain: 0, ret: false, look: 'raven', home: 0, through: true, swoop: -1,
+        onTick(_, s, dt) {
+          // 狙いを失えば一度だけ向き直る。探す範囲は元の骸から広げない。
+          if (!target || target.hp <= 0 || target.hidden || target.state === 'sleep') {
+            target = changed ? undefined : prey();
+            changed = true;
+            if (!target) { s.swoop = -1; s.life = 0; return; }
+          }
+          const dx = target.x - s.x, dy = target.y - s.y, d = hypot(dx, dy);
+          // 両翼へ開いてから弧を描いて頭上へ。近すぎる時は頭の高さまで下りる間に行き過ぎないようにする。
+          const angle = Math.atan2(s.vy, s.vx), delta = Math.atan2(dy, dx) - angle;
+          const turn = Math.atan2(Math.sin(delta), Math.cos(delta));
+          const way = Math.sign(turn) * Math.min(Math.abs(turn), dt * (s.t < 0.06 ? 0 : 19));
+          const toward = angle + way;
+          const speed = s.t < 0.12 ? 218 : Math.min(405, d * 21) * (0.25 + 0.75 * Math.max(0, Math.cos(turn)));
+          s.vx = Math.cos(toward) * speed; s.vy = Math.sin(toward) * speed;
+          if (s.t < 0.13) {
+            s.z = 10 + Math.sin(s.t / 0.13 * Math.PI / 2) * 34;
+            return;
+          }
+          const end = woundHeight(target);
+          const high = Math.min(1, Math.max(0, d - target.r - s.r) / 56);
+          const dz = end + (44 - end) * high - s.z;
+          s.z += Math.sign(dz) * Math.min(Math.abs(dz), dt * 265);
+          s.swoop = Math.abs(s.z - end) <= 8 ? target.id : -1;
+          // 最後の一瞬までにこちらの矢が届けば、飛び立った後からでも傷口を作れる。
+          const cut = target.bleedT > 0;
+          s.hit.dmg = power * (cut ? 1.68 : 0.83);
+          s.hit.bypass = cut;
+          s.hit.onHit = cut ? tear : undefined;
+        },
+      });
+    }
+    if (taken.size) { g.takeCorpse(body); g.fx({ k: 'crows', x, y, text: 'murder' }); }
+  });
+}
+
+function tear(g: Game, f: Foe): void {
+  g.fx({ k: 'talons', x: f.x, y: f.y, z: woundHeight(f), a: f.hitDir });
 }

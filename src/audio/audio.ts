@@ -106,7 +106,7 @@ export type SfxName =
   | 'reap'
   | 'thrust'
   | 'heave'
-  | 'claw'
+  | 'claw' | 'talons'
   | 'creak'
   | 'pick_up'
   | 'ui_open'
@@ -2383,6 +2383,16 @@ export class AudioEngine {
         const v = this.voice(bus, o, rv(0.08), lp);
         this.noise(v, { dur: 0.2, type: 'bandpass', f0: 520 * r, f1: 320 * r, q: 3, gain: 0.22, attack: 0.03 });
         this.noise(v, { start: 0.05, dur: 0.28, type: 'lowpass', f0: 1100 * r, f1: 280, q: 0.8, gain: 0.3, attack: 0.06 });
+        break;
+      }
+      case 'talons': {
+        // 飛び立つ時の三度の羽音と区別する。風が抜ける間に二本の爪が少しずれて引っかかる。
+        const v = this.voice(bus, o, rv(0.14), lp);
+        this.noise(v, { dur: 0.182, type: 'bandpass', f0: 2850 * r, f1: 790 * r, f2: 410, q: 1.4, attack: 0.014, gain: 0.66 });
+        for (const start of [0, rand(0.031, 0.045)]) {
+          this.noise(v, { start, dur: 0.058, type: 'bandpass', f0: 4150 * r, f1: 1360, q: 2.3, gain: 0.48, attack: 0.003 });
+          this.tone(v, { start: start + 0.009, type: 'triangle', f0: 228 * r, f1: 71, dur: 0.076, gain: 0.29, attack: 0.005 });
+        }
         break;
       }
       case 'claw': {
