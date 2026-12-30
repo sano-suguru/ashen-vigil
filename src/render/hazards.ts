@@ -323,24 +323,42 @@ export const bellCel = (angle: number, ring: number): Cel | null => { const w = 
 export const lanternCel = (type: string, f: number): Cel | null => cel(`lan|${type}|${f % 4}`, () => { const s = new Sheet(0, 14, 30, 6); if (type === 'fire') { s.tongue([0, 0, -4], 13 + f % 4, 8, FIRE, rand(f, 1)); } else if (type === 'taint') { s.puff([0, 0, 0], 6, [ROT[0], ROT[1], ROT[3], ROT[5]], 1, f % 4, 0.5); s.rim(ROT[5]); s.put([-2, 0, 1], ROT[5], 0, 2, 2); s.put([2, 0, 1], ROT[5], 0, 2, 2); } else s.model(lanternModel(), [0, 0, -5 + (f % 4 === 1 ? 1 : 0)], f * 0.3); return s; });
 export const kegCel = (angle: number, f: number): Cel | null => { const a = turnOf(angle, 8); return cel(`kegs|${a}|${f % 3}`, () => { const s = new Sheet((a / 8) * 6.283185, 14, 34); s.model(kegModel(), [0, 0, 0]); s.put([1.6, 0, 20 + f % 3], FIRE[0], 1, 2, 2); s.put([1.6 + (f % 3) - 1, 0, 23], FIRE[2], 1, 1, 1); return s; }); };
 /** 仕掛け：虎挟み・縄の輪・刻んだ札。 */
-export const trapCel = (look: string, r: number, k: number): Cel | null => { const R = sizeOf(r), g = Math.ceil(k * 3); return cel(`trap|${look}|${R}|${g}`, () => {
-  const s = new Sheet(0.6, Math.max(18, R), 16);
-  if (look === 'rune') { // 土に半ば埋めた木札。縄で縛り、真ん中を蝋で封じてある。張り終えると蝋に火が点る
-    s.plane(1.4, 0, 0, 15, (x, y, X, Y) => { const e = 11 - Math.abs(x) - (Math.abs(y) > 5 ? 2 : 0); if (Math.abs(y) > 7.4 || e < 0) return dith(X, Y, 0.5) && Math.abs(x) < 13 && Math.abs(y) < 9.4 ? 0x1e1914 : 0; return e < 1.4 || Math.abs(y) > 6.2 ? 0x2a1c12 : noise(x * 0.12, y * 0.7, 4) > 0.55 ? 0x9a7448 : 0x74552f; });
-    for (const x of [-6, 6]) twine(s, [[x, -8, 2], [x + 0.6, 0, 3], [x, 8, 2]], 1.1); s.puff([0, 0, 4], 4, [0xc24a38, 0x96302a, 0x641e1c, 0x34100f], 1, 3); if (g > 2) s.tongue([0, 0, 5], 8, 2.6, WAXFIRE, 0.3);
-  }
-  else if (look === 'snare') { twine(s, Array.from({ length: 24 }, (_, i) => { const a = (i / 23) * 6.283; return [Math.cos(a) * 11, Math.sin(a) * 11, 1] as P3; }), 1.4); twine(s, [[11, 0, 1], [16, 3, 0], [21, 2, 0]], 1.2); knot(s, [11, 0, 2]); }
-  else {
-    s.model(jawModel(g / 3), [0, 0, 0]);
-    if (look === 'saw' || look === 'bloodyJaw') {
-      for (let i = 0; i < 13; i++) {
-        const a = i * 0.483;
-        s.line([9 * Math.cos(a), 9 * Math.sin(a), 3], [8 * Math.cos(a), 8 * Math.sin(a), 8], look === 'saw' ? 0xbd986b : i % 2 ? 0x782316 : 0x501716, 3, 1);
+export const trapCel = (look: string, r: number, k: number, charged = false, frame = 0): Cel | null => {
+  const R = sizeOf(r), g = Math.ceil(k * 3);
+  const lit = look === 'rune' && k >= 1;
+  const wick = lit ? charged ? 3 : 1 : 0, phase = lit ? frame % 4 : 0;
+  return cel(`trap|${look}|${R}|${g}|${wick}|${phase}`, () => {
+    const s = new Sheet(look === 'rune' ? 0.2 : 0.6, Math.max(18, R), 18);
+    if (look === 'rune') { // 土に半ば埋めた木札。縄で縛り、真ん中を蝋で封じてある。張り終えると蝋に火が点る
+      s.plane(1.4, 0, 0, 15, (x, y, X, Y) => { const e = 11 - Math.abs(x) - (Math.abs(y) > 5 ? 2 : 0); if (Math.abs(y) > 7.4 || e < 0) return dith(X, Y, 0.5) && Math.abs(x) < 13 && Math.abs(y) < 9.4 ? 0x1e1914 : 0; return e < 1.4 || Math.abs(y) > 6.2 ? 0x2a1c12 : noise(x * 0.12, y * 0.7, 4) > 0.55 ? 0x9a7448 : 0x74552f; });
+      // 縄の両端が、範囲を絞った時にも踏ませられる幅の目安になる。
+      const span = Math.max(10, R * 0.7);
+      for (const side of [-1, 1]) {
+        const x = side * 6, tip: P3 = [span * side, 0, 1];
+        twine(s, [[x, -8, 2], [x + 0.6, 0, 3], [x, 8, 2]], 1.1);
+        twine(s, [[x, -6, 2], tip, [x, 6, 2]], 0.64);
+        knot(s, tip);
+        if (wick === 3) {
+          s.puff(tip, 2.5, [0xedb261, 0xcb5740, 0x782a1d], 1, 2);
+          s.tongue([tip[0], 0, 3], 10 + (phase + side + 1) % 3, 3.8, WAXFIRE, phase * 0.3, -side * 0.18);
+        }
+      }
+      s.puff([0, 0, 4], 4, [0xc24a38, 0x96302a, 0x641e1c, 0x34100f], 1, 3);
+      if (lit) s.tongue([0, 0, 5], (charged ? 11 : 6) + phase % 2, charged ? 4 : 2.6, WAXFIRE, 0.15 + phase * 0.17);
+    }
+    else if (look === 'snare') { twine(s, Array.from({ length: 24 }, (_, i) => { const a = (i / 23) * 6.283; return [Math.cos(a) * 11, Math.sin(a) * 11, 1] as P3; }), 1.4); twine(s, [[11, 0, 1], [16, 3, 0], [21, 2, 0]], 1.2); knot(s, [11, 0, 2]); }
+    else {
+      s.model(jawModel(g / 3), [0, 0, 0]);
+      if (look === 'saw' || look === 'bloodyJaw') {
+        for (let i = 0; i < 13; i++) {
+          const a = i * 0.483;
+          s.line([9 * Math.cos(a), 9 * Math.sin(a), 3], [8 * Math.cos(a), 8 * Math.sin(a), 8], look === 'saw' ? 0xbd986b : i % 2 ? 0x782316 : 0x501716, 3, 1);
+        }
       }
     }
-  }
-  return s;
-}); };
+    return s;
+  });
+};
 /** 穢れの衣：足元から地を這って広がる腐り。縁は輪に揃えず、舌のように伸び縮みして、届く所まで黒い根が走る。 */
 export const shroudCel = (r: number, f: number): Cel | null => { const R = sizeOf(r), F = f % 8; return cel(`shr|${R}|${F}`, () => { const s = new Sheet(0, R + 10, 20), ph = (F / 8) * 6.283;
   s.plane(0, 0, 0, R + 2, (x, y, X, Y) => { const a = Math.atan2(y, x), h = Math.hypot(x, y), reach = 0.62 + 0.36 * noise(Math.cos(a) * 3.2 + 20, Math.sin(a) * 3.2 + 20, 3) + 0.05 * Math.sin(a * 3 + ph), d = h / (R * reach); if (d > 1) return 0; const v = noise(x * 0.1 + 30 + Math.cos(ph) * 0.4, y * 0.16 + 30 + Math.sin(ph) * 0.4, 5); if (d > 0.93) return dith(X, Y, 0.8) ? ROT[3] : 0; return v > 0.66 ? (dith(X, Y, 1.4 - d) ? ROT[3] : ROT[4]) : v < 0.42 && dith(X, Y, 1.25 - d) ? ROT[5] : dith(X, Y, 1.05 - d * 0.75) ? ROT[4] : 0; });

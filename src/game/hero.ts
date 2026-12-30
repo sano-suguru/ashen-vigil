@@ -8,7 +8,7 @@ import type { Game } from './game';
 import type { Act, AttackKit, Hero, Intent, Stats, StatKey, Wound, Family, Power } from './types';
 import { BLADE_TIME, RIM_TIME, handling, shears, swingMarks } from './handling';
 import { WEAPONS } from './weapons';
-import { SKILLS, actionRate, baseParams, hitOf, type Cast, type Params, type Skill, type Tag } from './skills';
+import { SKILLS, WAX_GAIN, WAX_TIME, actionRate, baseParams, hitOf, type Cast, type Params, type Skill, type Tag } from './skills';
 import { UNIQUES } from './uniques';
 import { TAINT_LIMIT, TAINTS } from './taints';
 import { TALENTS } from './talents';
@@ -398,8 +398,13 @@ function release(g: Game, s: Skill, c: Cast, twice = false): void {
   if (!s.begin) { c.x = h.x; c.y = h.y; c.dir = h.act?.dir ?? h.aim; const p = g.aimPoint(g.lastIntent.ax, g.lastIntent.ay, 340); c.ax = p.x; c.ay = p.y; }
   else if (s.id === 'vault') { /* 跳ぶ前にいた所から突く */ }
   if (P.trap) {
-    // 仕掛け：踏まれた時、踏んだ敵の方を狙って放つ。
-    g.trap(c.ax, c.ay, 26, 16, 'rune', () => { const f = g.nearest(c.ax, c.ay, 90), dir = f ? Math.atan2(f.y - c.ay, f.x - c.ax) : c.dir; g.fx({ k: 'snap', x: c.ax, y: c.ay }); all(g, s, { ...c, x: c.ax, y: c.ay, dir, ...(f ? { ax: f.x, ay: f.y } : {}), first: false }, twice); });
+    const x = c.ax, y = c.ay;
+    const trap = g.trap(x, y, 26 * P.area, 16, 'rune', f => {
+      const dir = Math.atan2(f.y - y, f.x - x);
+      const k = trap.t >= WAX_TIME ? c.k * (1 + WAX_GAIN / 100) : c.k;
+      g.fx({ k: 'snap', x, y, a: 0.2, r: trap.r * 1.4, n: trap.t >= WAX_TIME ? 3 : 1 });
+      all(g, s, { ...c, x, y, dir, k, ax: f.x, ay: f.y, first: false }, twice);
+    });
     return;
   }
   all(g, s, c, twice);

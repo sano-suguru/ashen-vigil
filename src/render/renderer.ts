@@ -8,6 +8,7 @@ import { Preparation } from './prepare';
 // 一枚の絵を作る順番：地面 → 影 → 物と人物（奥から手前へ） → 効果 → 灯り → ポストプロセス → 雨雪・輪郭・文字。
 // Game を読むだけで、書き換えない。
 import { RECALL_TIME } from '../game/clock';
+import { WAX_TIME } from '../game/skills';
 import { ORIGINS } from '../game/origins';
 import { LANDS } from '../game/places';
 import { rareFind } from '../game/gear';
@@ -511,7 +512,7 @@ export class Renderer {
         this.stick(t.x, t.y, 1, t.hub.x, t.hub.y, 1, [50, 32, 18], 0.74, 2);
         this.stick(t.x, t.y, 2, t.hub.x, t.hub.y, 2, [202, 166, 112], 0.89);
       }
-      this.stamp(trapCel(t.look, t.r, Math.min(1, t.t / 0.35)), t.x, t.y);
+      this.stamp(trapCel(t.look, t.r, Math.min(1, t.t / 0.35), t.t >= WAX_TIME, Math.floor(t.t * 8)), t.x, t.y);
     } });
     const { teeth, cloud } = g.relics.archery;
     for (const { f, t } of teeth) out.push({ key: cam.flatY(f.x, f.y) + 8, draw: () => {

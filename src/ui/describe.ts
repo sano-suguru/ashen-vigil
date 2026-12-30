@@ -12,7 +12,7 @@ import { UNIQUES } from '../game/uniques';
 import { VIRTUES } from '../game/properties';
 import { overLimit, taintNote } from './stains';
 import { TAINTS } from '../game/taints';
-import { BREAK_TIME, SKILLS } from '../game/skills';
+import { BREAK_TIME, SKILLS, WAX_GAIN, WAX_TIME } from '../game/skills';
 import { skillsWith } from '../game/learn';
 import { artStep } from '../game/relic-arts';
 import { statsFor } from '../game/hero';
@@ -197,7 +197,7 @@ export function skillNote(f: Forecast): string {
   const out: string[] = [];
   if (f.P.firstHit?.blood) out.push(`${VIRTUES.martyr.label}。気力の代わりに体力を払い、着弾点から刃が戻る。`);
   if (f.gift.pawn) out.push(`${VIRTUES.pawned.label}。押し直すと体力で補う。長押しなら気力を待つ。`);
-  if (f.P.trap) out.push('狙った所に仕掛け、敵が踏むと発動する。');
+  if (f.P.trap) out.push(`狙った所に仕掛け、踏んだ敵を狙う。${WAX_TIME}秒待って火が三つ灯ると威力が${WAX_GAIN}%増す。`);
   if (f.P.ring) {
     if (f.s.id !== 'volley' && f.s.id !== 'sending') out.push('十字撃ちで前後左右に放つ。');
     out.push('一体に当たるのは最初に届いた一方向分だけ。');
@@ -225,7 +225,11 @@ export function skillFacts(g: Game, f: Forecast, detail = false, foe = against(o
   if (P.ring) out.push('四方向');
   const n = units(f);
   if (n) out.push(n);
-  if (P.trap) out.push('設置');
+  if (P.trap) {
+    out.push('設置');
+    const k = 1 + WAX_GAIN / 100;
+    if (detail) out.push(`火が三つ ${Math.round(near * k)}${near === far ? '' : '〜' + Math.round(far * k)}`);
+  }
   if (gift.twice) out.push(VIRTUES.sentry.label);
   if (P.echo) out.push(VIRTUES.echo.label);
   if (gift.free) out.push(VIRTUES.tally.label);

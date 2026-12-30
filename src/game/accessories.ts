@@ -2,7 +2,7 @@
 import { incise, soothe } from './ailments';
 import type { Game } from './game';
 import type { Ally, AttackKit, Foe, Hit } from './types';
-import { shower, SKILL_IDS, type Skill, type Params } from './skills';
+import { powerTags, shower, SKILL_IDS, type Skill, type Params } from './skills';
 import { bindFeet, circle, line, strike } from './combat';
 import { drawLife } from './draining';
 import { freeFraction } from './ground-path';
@@ -36,7 +36,7 @@ const echoReady = (g: Game, index: number) => on(g, 'echo') && g.buffed('echo') 
 
 /** 次の一手の見積もり。技の帳面から読んでも、印や待ち時間には触れない。 */
 export function castParams(g: Game, s: Skill, base: Params): Params & { power: number } {
-  const h = g.hero, P = { ...base, power: g.power(base.type, s.fam, s.tags) }, blood = bloodCost(g, s, P);
+  const h = g.hero, P = { ...base, power: g.power(base.type, s.fam, powerTags(s, base)) }, blood = bloodCost(g, s, P);
   if (blood) { P.hp += blood; P.cost = 0; }
   // 練り直す間隔だけを見る。跳躍・反撃・帰りの槍も、集中と同じ部分が広がる。
   if (on(g, 'radius') && !(h.cds['v.radius'] > 0) && affects(s, 'radius')) P.area *= 1.45;

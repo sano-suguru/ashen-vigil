@@ -645,7 +645,19 @@ export class Game {
       if (t.glare === 'stand' && !this.zone.posts.some(p => p.x === t.x && p.y === t.y)) t.t = t.dur + 1;
     }
     if (this.tells.length) this.tells = this.tells.filter(t => t.t < t.dur + (t.stay ?? 0) + 0.06 && (!t.active || t.active()));
-    for (const t of this.traps) { t.t += dt; if (t.t < 0.35) continue; for (const f of this.foesNear(t.x, t.y, t.r + 20)) if (f.state !== 'dead' && f.state !== 'sleep' && !f.hidden && f.z < 14 && hypot(f.x - t.x, f.y - t.y) < t.r * 0.7 + f.r && this.zone.sees(t.x, t.y, f.x, f.y)) { t.life = -1; t.fire(); break; } }
+    for (const t of this.traps) {
+      t.t += dt;
+      if (t.t < 0.35 || t.t >= t.life) continue;
+      // 同時に踏まれたら縁から深く踏み込んだ方。飛び越えた敵や壁の陰は狙わない。
+      let target: Foe | undefined, reach = t.r * 0.7;
+      for (const f of this.foesNear(t.x, t.y, reach)) {
+        if (f.state === 'dead' || f.state === 'sleep' || f.hidden || f.z >= 14) continue;
+        const d = hypot(f.x - t.x, f.y - t.y) - f.r;
+        if (d >= reach || !this.zone.sees(t.x, t.y, f.x, f.y)) continue;
+        target = f; reach = d;
+      }
+      if (target) { t.life = -1; t.fire(target); }
+    }
     this.traps = this.traps.filter((t) => t.t < t.life);
     for (const k of this.kegs) {
       if (k.roll) this.relics.alchemy.roll(this, k, dt);
@@ -1011,7 +1023,7 @@ export class Game {
     }
     this.oilFire.kindle(this, f, kit);
   }
-  trap(x: number, y: number, r: number, life: number, look: string, fire: () => void): Trap {
+  trap(x: number, y: number, r: number, life: number, look: string, fire: Trap['fire']): Trap {
     if (this.traps.length > 11) this.traps.shift()!.life = -1;
     const t = { id: this.nextId(), x, y, r, t: 0, life, look, fire };
     this.traps.push(t); return t;

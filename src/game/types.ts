@@ -340,7 +340,7 @@ export interface Orbit {
   /** 灯ごとの、あと何度焼けるか。0 で消える。 */
   fuel: number[];
 }
-export interface Trap { hub?: Trap; id: number; x: number; y: number; r: number; t: number; life: number; look: string; fire: () => void }
+export interface Trap { hub?: Trap; id: number; x: number; y: number; r: number; t: number; life: number; look: string; fire: (target: Foe) => void }
 export interface Keg { loose?: boolean; roll?: { a: number; d: number }; id: number; x: number; y: number; t: number; fire: (x: number, y: number) => void }
 
 export interface Shot {

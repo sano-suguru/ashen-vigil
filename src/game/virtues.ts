@@ -24,7 +24,7 @@ export function virtueParams(g: Game, P: Params, s: Skill, weapon: boolean): voi
   const t = weapon ? temperOf(g) : '';
   if (t) { P.type = t; if (t === 'fire') { P.burn += 0.25; P.f.add('kindle'); } if (t === 'taint') P.rot += 0.1; }
   if (P.type === 'holy' && on(g, 'hallow')) P.f.add('hallow');
-  if (on(g, 'setpiece') && canSet(s)) { P.trap = true; P.dmg *= 1.45; }
+  if (on(g, 'setpiece') && canSet(s)) P.trap = true;
   if (on(g, 'miniature') && affects(s, 'miniature')) { P.area *= 0.6; P.dmg *= 1.4; }
   // 設置した後に持ち替えても、放つ矢は仕掛けた時の武器に従う。
   if (armsShot(s.id)) {

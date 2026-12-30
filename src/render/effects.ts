@@ -214,6 +214,10 @@ export class Effects {
       return;
     }
     if (e.k === 'snap' && !e.art) {
+      if (e.n === 3) for (const side of [-1, 0, 1]) {
+        const d = r * 0.5 * side;
+        this.puff(x + Math.cos(a) * d, y + Math.sin(a) * d, 8, 3, [242, 192, 92], { v: 43, up: 55, life: 0.23, grav: 303 });
+      }
       for (let d = -r / 2; d < r / 2; d += 12) this.puff(x + Math.cos(a) * d, y + Math.sin(a) * d, 6, 1, [190, 153, 110], { v: 36, up: 28, life: 0.26 });
       return;
     }

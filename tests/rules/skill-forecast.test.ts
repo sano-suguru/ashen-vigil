@@ -191,3 +191,45 @@ test.each([false, true])('大矢の通常射撃は奥へ。引き寄せ付きの
     expect(g.takeFx().some(e => e.art === 'wallPin')).toBe(pushed);
   }
 });
+
+test.each([45, 74])('連ね矢を仕掛けて%d更新。罠の威力が乗り、蝋火が三つになるまで待つと一打が強くなる', ticks => {
+  const g = arena();
+  wear(g, 'bow');
+  wear(g, 'gauntlets', 'hands', { virtues: ['setpiece'], affixes: [['far', 30], ['ally', 20]] });
+  learn(g, 'volley');
+  const s = SKILLS.volley, f = forecast(g, s.id);
+  const power = g.power(s.type, s.fam, [...s.tags, 'patch']) * s.mult;
+  expect(f.near).toBeCloseTo(power);
+  expect(skillNote(f)).toContain('1秒');
+  run(g, ticks, t => ({ skills: t ? 0 : 1 }));
+  const trap = g.traps[0];
+  // 放つ所から一番近いのは頭上を通る敵。踏んだ本人は東にいる。
+  const flying = foe(g, 'zombie', trap.x - g.hero.x - 7, 0, { hp: 1e6, still: true });
+  flying.z = 26;
+  foe(g, 'zombie', trap.x - g.hero.x + 22, 0, { hp: 1e6, still: true });
+  wear(g, 'gauntlets', 'hands');
+  const fire = vi.spyOn(g, 'shoot');
+  run(g, 3);
+  expect(fire).toHaveBeenCalledTimes(5);
+  for (const q of fire.mock.results) {
+    const shot = q.value as ReturnType<typeof g.shoot>;
+    expect(shot.vx).toBeGreaterThan(0);
+    expect(shot.hit.dmg).toBeCloseTo(power * (ticks >= 60 ? 1.45 : 1));
+  }
+});
+
+test('罠の範囲を絞ると、縁をかすめても札は残る。踏み込んで初めて発動する', () => {
+  const g = arena();
+  wear(g, 'bow');
+  wear(g, 'gauntlets', 'hands', { virtues: ['setpiece'] });
+  wear(g, 'ring', 'ring1', { virtues: ['miniature'] });
+  learn(g, 'volley');
+  run(g, 96, t => ({ skills: t ? 0 : 1 }));
+  const trap = g.traps[0], f = foe(g, 'zombie', 172, 0, { still: true });
+  f.x = trap.x + 15 + f.r;
+  run(g, 6);
+  expect(g.traps).toHaveLength(1);
+  f.x = trap.x + 9 + f.r;
+  run(g, 6);
+  expect(g.traps).toHaveLength(0);
+});

@@ -72,10 +72,18 @@ export interface Skill {
   begin?(c: Cast): void;
 }
 
+export const WAX_TIME = 1;
+export const WAX_GAIN = 45;
+
+// 罠にした技には仕掛けの強さも乗る。飛び出す矢自体は以前と同じく直接の一撃。
+export function powerTags(s: Skill, P: Params): readonly Tag[] {
+  return P.trap && !s.tags.includes('patch') ? [...s.tags, 'patch'] : s.tags;
+}
+
 /** 技の一打を作る。mult は技の倍率。 */
 export function hitOf(c: Cast, mult: number, o: Partial<Hit> = {}): Hit {
   const { g, P } = c, s = SKILLS[c.id], far = s.tags.includes('ally') || s.tags.includes('patch');
-  const w = (P.power ?? g.power(P.type, s.fam, s.tags, P.kit)) * P.dmg * c.k;
+  const w = (P.power ?? g.power(P.type, s.fam, powerTags(s, P), P.kit)) * P.dmg * c.k;
   const h: Hit = { kit: P.kit ?? g.kit, dmg: w * mult, type: P.type, skill: c.id, poise: (o.poise ?? 14) * P.poise, push: (o.push ?? 60) * P.push, stop: o.stop ?? 2, crit: P.crit + (o.crit ?? 0) + (!far && g.hero.buffs.dodgecrit > 0 ? 0.25 : 0), ...(far ? { far: true } : {}) };
   if (P.firstHit) h.firstHit = P.firstHit;
   if (c.cross) h.cross = c.cross;
