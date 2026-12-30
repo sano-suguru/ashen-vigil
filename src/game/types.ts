@@ -391,6 +391,8 @@ export interface Shot {
   nock?: { x: number; y: number };
   /** 発射時に決まる挙動。破片は親の効果を継がない。 */
   banks?: number;
+  /** 最後に返った面。空文字は岩や仮の壁。チェインで曲がったら解除する。 */
+  bankPost?: string;
   /** 連ね矢の一射で既に射抜いた相手。別の敵に当たる威力は落とさない。 */
   volley?: Set<number>;
   split?: boolean;

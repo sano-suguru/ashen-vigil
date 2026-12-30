@@ -193,7 +193,8 @@ export function bankPath(g: Game, wall: Post, moving?: Structure): Guide[] {
     }
     x = hit.x; y = hit.y;
     const to = { x, y };
-    if (t >= life || !banks) { path.push({from,to,end:'stop'}); break; }
+    // 実弾は射程の最後の一歩でも、接触を判定してから残り時間を延ばす。
+    if (!banks) { path.push({from,to,end:'stop'}); break; }
     path.push({from,to,end:'bounce'});
     from = to;
     a = hit.plane === null ? a + Math.PI : rebound(a, hit.plane);

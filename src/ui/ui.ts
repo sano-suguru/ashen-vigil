@@ -32,8 +32,8 @@ import { BUILDS, BUILD_KINDS, MAX_BUILD_LEVEL, upgradeCost, SALVAGE, fitted, loc
 import { canSave } from '../game/save';
 import { afford, repairAll, repairCost, upgrade } from '../game/base';
 import { announced, comingCompany, flareCost, flareStart, LAST_CALL, SCATTERED, hordeKind, nextRoads, roadsTo, pressed } from '../game/hordes';
-import { buildingTip, firstDefense, postEffect, wardbook } from './wardbook';
-import { FIRE_MAX, armed, COST, station } from '../game/kindling';
+import { buildingTip, fieldNote, firstDefense, wardbook } from './wardbook';
+import { FIRE_MAX, armed, COST } from '../game/kindling';
 import { hourName, DAY_LEN, RECALL_TIME } from '../game/clock';
 import { HARDNESS, LEVEL_CAP, LIMITED, LIMITS, xpNeed } from '../game/scale';
 import { forecast } from '../game/skill-forecast';
@@ -1332,19 +1332,20 @@ export class Ui {
       : '通常攻撃や技を当てると、すべての仕掛けに火が戻る。'));
     const tip = buildingTip(g,sel);
     if (tip && (!h || d.walls || sel === 'holylamp')) info.append(el('div', 'small', tip));
+    if (h || m) {
+      const note = fieldNote(g, (h ?? m)!);
+      if (note) info.append(el('div', 'small', m ? '元の位置　' + note : note));
+    }
     if (h) {
-      const prior = g.lastDefense, log = prior?.posts[station(h)];
-      if (prior && log) info.append(el('div', 'small', d.walls
-        ? `${prior.day}日目　この位置で敵の弾を ${log.aided ?? 0} 発防いだ。`
-        : `${prior.day}日目　この位置で作動 ${log.fired}　直撃 ${log.hits}　${postEffect(h.kind, log.aided)}`));
       const can = h.hp > 0 && h.level < MAX_BUILD_LEVEL;
       info.append(el('div', '', `レベル ${h.level}　${Math.min(100, Math.ceil(h.hp / h.max * 100))}％　`,
         can ? `${keyName(k.s2)} 鍛える ` : '', can ? costRow(upgradeCost(h.kind, h.level), g.store) : null,
         h.hp > 0 ? `　${keyName(k.s3)} 移す` : '　壊れている', '　右ボタン 片付ける'));
     } else info.append(el('div', '', m ? '材料不要。耐久とレベルはそのまま。' : costRow(d.cost, g.store),
       this.why ? el('span', 'down', `　${this.why}`) : null));
+    const look = [k.up, k.left, k.down, k.right].map(keyName).join('');
     info.append(el('div', 'small keys', ...[m ? '左ボタンで移す　右で取消' : '左ボタンで置く',
-      `${keyName(k.s4)}・ホイールで回す`, `${keyName(k.s6)} ですべて直す`, `${keyName(k.build)} で終える`].map(t => el('span', '', t))));
+      `${look} で見回す`, `${keyName(k.s4)}・ホイールで回す`, `${keyName(k.s6)} ですべて直す`, `${keyName(k.build)} で終える`].map(t => el('span', '', t))));
     const plan = g.plan;
     const next = plan && plan.day - g.day <= 1 ? hordeKind(plan.kind) : null;
     const roads = g.horde?.lull ? nextRoads(g.horde) : plan?.roads ?? [];

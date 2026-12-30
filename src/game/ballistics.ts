@@ -5,7 +5,7 @@ import { BANK_LIMIT, BANK_TIME, GUIDED_SPEED, HEAVY_SPEED, SPLINTER, contact, ty
 import { hypot } from '../core/math';
 import { circle, hurtStruct, inShape, line, strike } from './combat';
 import { BUILDS } from './builds';
-import { aid, countDefense, station } from './kindling';
+import { aid, banked, station } from './kindling';
 import { blocked, facesShield, shieldFacing } from './shield';
 
 export const STAKE_VOLLEY = 2.35, STAKE_POISE = 46;
@@ -152,7 +152,7 @@ export function fireWeapon(g: Game, step: number, dir: number, hit: Hit, reach: 
   });
 }
 
-export function fracture(g: Game, s: Pick<Shot, 'split' | 'splitSpots' | 'splitScale' | 'x' | 'y' | 'z' | 'hit' | 'seen' | 'look'>, dir: number, foe?: number): void {
+export function fracture(g: Game, s: Pick<Shot, 'split' | 'splitSpots' | 'splitScale' | 'x' | 'y' | 'z' | 'hit' | 'seen' | 'look'>, dir: number, foe?: number, bankPost?: string): void {
   if (!s.split) return;
   s.split = false;
   const spots = s.splitSpots;
@@ -167,6 +167,7 @@ export function fracture(g: Game, s: Pick<Shot, 'split' | 'splitSpots' | 'splitS
     const q = g.shoot({ team: 'hero', x: s.x, y: s.y, z: s.z, vx: Math.cos(a) * SPLINTER.speed, vy: Math.sin(a) * SPLINTER.speed,
       hit: { kit: s.hit.kit ?? g.kit, supply: s.hit.supply, type: s.hit.type, dmg: s.hit.dmg * 0.5, far: true, poise: 8, push: 40, bypass: s.hit.bypass },
       life: SPLINTER.life, r: 4 * (s.splitScale ?? 1), pierce: 0, chain: 0, look: s.look === 'mote' || s.look === 'moth' ? s.hit.type === 'holy' ? 'wick' : 'mote' : 'shard', ret: false, home: 0 });
+    if (bankPost) q.bankPost = bankPost;
     for (const id of s.seen) q.seen.add(id);
   }
 }
@@ -206,10 +207,10 @@ export function hitWall(g: Game, s: Shot, at: Contact): boolean {
     if (s.banks) {
       delete s.guided;
       if (s.seekAt !== undefined) s.seekAt = s.t + 0.09;
-      if (g.horde && s.team === 'hero') countDefense(g, 'banks');
+      if (g.horde && s.team === 'hero') s.bankPost = banked(g, at.wall);
       s.drilled = false;
       s.banks--; s.hit.bypass = true; s.life = Math.max(s.life, s.t + BANK_TIME);
-      fracture(g, s, d);
+      fracture(g, s, d, undefined, s.bankPost);
       return false;
     }
     fracture(g, s, d);

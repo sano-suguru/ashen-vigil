@@ -50,6 +50,13 @@ export const hordeKind = (id: string): HordeKind => HORDES.find((h) => h.id === 
 // 敵を何体倒したかだけでは、組んだ壁と今の得物の相性が分からない。
 // 寄せの初めに使える手だけ 0 を残す。途中で持ち替えて働いた手はその場で加える。
 export type Hand = 'filled' | 'fronts' | 'reflected' | 'banks' | 'turned' | 'through' | 'pinned' | 'crashes' | 'cleared';
+export interface BankMark {
+  banks: number;
+  hits: number;
+  shards: number;
+  /** 一度に何百本も返る。最後に届いた一帯だけを建築中に見せる。 */
+  marks: { x: number; y: number; split: boolean }[];
+}
 export interface DefenseRecord {
   player: Partial<Record<Hand, number>>;
   day: number; kind: string; won: boolean;
@@ -61,7 +68,7 @@ export interface DefenseRecord {
   fired: Partial<Record<BuildKind, number>>;
   hits: Partial<Record<BuildKind, number>>;
   /** aided は仕掛け固有の成果。部材を取り付ける前の夜と、働かなかった夜を区別する。 */
-  posts: Record<string, { fired: number; hits: number; aided?: number }>;
+  posts: Record<string, { fired: number; hits: number; aided?: number; bank?: BankMark }>;
 }
 export interface Horde {
   record: DefenseRecord;

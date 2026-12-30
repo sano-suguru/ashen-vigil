@@ -31,7 +31,8 @@ import { B_ASH, B_FOREST, B_HIGH, B_SWAMP } from '../world/terrain';
 import type { ModelName } from '../art/models';
 import type { Sprite } from '../art/kinds';
 import { beginFrame, clearFigures } from '../art/figures';
-import { drawApproach } from './approach';
+import { placement } from '../game/kindling';
+import { drawApproach, drawImpacts } from './approach';
 import { bankPath, boltLane, shieldPoint } from '../game/shot-path';
 import { marshLights, siegeLines, wetGround } from './siege';
 import { traces } from './traces';
@@ -373,6 +374,11 @@ export class Renderer {
     if (v.trace) drawApproach(top, cam, px, v.trace, v.trace.arrow && shieldPoint(g,v.trace.arrow,v.ghost));
     if (v.ghost?.ok) this.drawRebound(g, v.ghost, px, v.ghost.moving);
     else if (v.inspecting && v.inspecting.hp > 0) this.drawRebound(g, v.inspecting, px);
+    const previous = v.ghost?.moving ?? v.inspecting;
+    if (previous) {
+      const bank = placement(g, previous)?.bank;
+      if (bank) drawImpacts(top, cam, px, bank);
+    }
     if (!v.scenery) { this.xray.end(top, dk); this.drawNumbers(this.drawBars(g, top, v.reading), v.reading); }
     top.flush();
     pm('文字の層');
@@ -1447,12 +1453,16 @@ export class Renderer {
       const branch = end === 'split', dx = to.x-from.x, dy = to.y-from.y, len = Math.hypot(dx,dy);
       if (len < 1) continue;
       const u = dx/len, w = dy/len;
-      const line = (pts: {x:number; y:number}[], gap: number, color: Color, alpha: number) =>
-        strokePoly(scene, project(this.cam,pts), px, ...color, alpha, gap, false);
-      const ink: Color = branch ? [238,209,156] : [253,217,127];
-      line([from,to],branch ? 2 : 4,ink,branch ? 0.71 : 0.94);
+      // 晴れた昼の麦藁や灯の上でも、筋が途切れないよう真下に影を付ける。
+      const line = (pts: {x:number; y:number}[], gap: number, color: Color, alpha: number, close = false) => {
+        const path = project(this.cam,pts);
+        strokePoly(scene, path.map((v,i) => i%2 ? v+px : v), px, 50,29,19,0.92,gap,close);
+        strokePoly(scene, path, px, ...color, alpha, gap, close);
+      };
+      const ink: Color = branch ? [248,218,170] : [255,221,121];
+      line([from,to],branch ? 2 : 4,ink,branch ? 0.84 : 0.98);
       if (end === 'bounce') {
-        strokePoly(scene, project(this.cam,circlePts(to.x,to.y,5)), px, 255,234,174,0.96);
+        line(circlePts(to.x,to.y,5),0,[255,239,180],1,true);
       } else if (end === 'stop') {
         line([-1,1].map(k => ({ x:to.x-6*k*w, y:to.y+6*k*u })),0,[232,114,79],0.95);
       }

@@ -7,8 +7,7 @@ import { FOES } from './foes';
 import { sideHit, type Vertebra } from './eel';
 import { GIANTS, joint, jointFaces, openJoint } from './giants';
 import { hitFoe, otherSide } from './combat';
-import { countDefense } from './kindling';
-import { BANK_LIMIT } from './shot-path';
+import { afterBank, countDefense } from './kindling';
 import { fracture, hitWall, wallAhead } from './ballistics';
 
 interface Disc { x: number; y: number; r: number }
@@ -87,6 +86,7 @@ export function guideShot(g: Game, s: Shot, dt: number): Foe | null {
 // 折り返す瞬間に矢先が触れている体は、まだ一度の接触の途中。
 // 貫いた相手には帰りも当たる。止めた相手の表面で丸め誤差による二発目を作らない。
 export function turnShot(g:Game, s:Shot):void {
+  delete s.bankPost;
   s.back=true; s.drilled=false; s.home=s.chain=0; s.life=s.t+1.2; s.pierce=99; s.ret=false;
   const touching = (q:Disc) => (s.x-q.x)**2+(s.y-q.y)**2 <= (s.r+q.r+1e-6)**2;
   for (const id of s.seen) {
@@ -111,8 +111,9 @@ export function advanceShot(g: Game, s: Shot, px: number, py: number): boolean {
     const landed = hitFoe(g, f, weak ? openJoint(g, f, hit) : part ? sideHit(g, f, hit, part) : hit, px, py);
     if (landed) s.volley?.add(f.id);
     if (landed && g.horde && f.horde && !s.hit.facility) {
+      if (s.bankPost) afterBank(g, s.bankPost, s.x, s.y, s.banks === undefined);
       if (s.drilled) countDefense(g, 'through');
-      if (s.banks !== undefined && s.banks < BANK_LIMIT) countDefense(g, 'turned');
+      if (s.banks !== undefined && s.bankPost !== undefined) countDefense(g, 'turned');
     }
     if (landed && f.hp > 0 && g.company?.rule?.shot && g.company.group.includes(f)) g.company.rule.shot(g, f, s);
     if (s.drill) s.hit.push = Math.min(420, (s.hit.push ?? 0) + 65);
@@ -121,6 +122,7 @@ export function advanceShot(g: Game, s: Shot, px: number, py: number): boolean {
       const n = g.nearest(s.x, s.y, 200, s.seen, s.hit.cross);
       if (n) {
         s.chain--; s.drilled = false;
+        delete s.bankPost;
         if (s.hops !== undefined) s.hops++;
         const v = Math.sqrt(s.vx*s.vx + s.vy*s.vy), a = Math.atan2(n.y - s.y, n.x - s.x);
         s.vx = Math.cos(a) * v; s.vy = Math.sin(a) * v;

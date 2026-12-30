@@ -9,9 +9,9 @@ import { fixturePose, otherLamps } from '../../src/render/fixtures';
 import { LAMP_RADIUS } from '../../src/game/builds';
 import { buildModel } from '../../src/art/models';
 import { bankPath, boltLane } from '../../src/game/shot-path';
-import { buildingTip, counsel, fieldwork, firstDefense } from '../../src/ui/wardbook';
+import { buildingTip, counsel, fieldNote, fieldwork, firstDefense } from '../../src/ui/wardbook';
 import { turnShot } from '../../src/game/shot-hit';
-import { crossWall, fireWeapon, rebound } from '../../src/game/ballistics';
+import { crossWall, fireWeapon, hitWall, rebound } from '../../src/game/ballistics';
 import type { Game } from '../../src/game/game';
 import type { BuildKind } from '../../src/game/types';
 import { GIANTS, foothold } from '../../src/game/giants';
@@ -336,7 +336,7 @@ test('一射が壁で跳ねた数と、その後に直撃した数を分ける�
   for (const target of [false, true]) {
     const g = yard();
     wear(g, 'bow', 'weapon', { virtues: ['bank', 'fork'], make: 0 });
-    place(g, 'wall', 196, 74, Math.PI / 2);
+    const screen = place(g, 'wall', 196, 74, Math.PI / 2);
     if (target) dummy(g, 'zombie', 152, 83);
     const splinter = dummy(g, 'zombie', 140, 151);
     run(g, 85, i => ({ ax: C + 235 * Math.cos(0.395), ay: C + 235 * Math.sin(0.395), attack: i === 0 }));
@@ -344,8 +344,56 @@ test('一射が壁で跳ねた数と、その後に直撃した数を分ける�
     const r = g.horde!.record;
     expect(r.player.banks).toBe(1);
     expect(r.player.turned ?? 0).toBe(target ? 1 : 0);
+    const w = r.posts[station(screen)].bank!;
+    expect(w).toMatchObject({ banks: 1, hits: target ? 1 : 0, shards: 1 });
+    expect(w.marks.some(m => m.split)).toBe(true);
+    expect(fieldNote(g, screen)).toContain('今夜の累計');
+    expect(fieldNote(g, screen)).toContain('青は命中跡');
+    expect(fieldwork(r).join()).toContain(`うち柵・石壁で反射　1回　直撃 ${target ? 1 : 0}　破片命中 1`);
     expect(fieldwork(r).join()).toContain(target ? '反射後の直撃　1回' : '反射後の直撃　0回');
   }
+});
+
+test('石壁から柵へ二回跳ねた後の一撃は、最後に向きを変えた柵に記す', () => {
+  const g = yard(), p = g.horde!.record;
+  wear(g, 'bow', 'weapon', { virtues: ['bank'], make: 0 });
+  const a = place(g, 'wall', 182, 0, -Math.PI/4), b = place(g, 'palisade', 172, -86, Math.PI/4);
+  const foe = dummy(g, 'zombie', 80, -76);
+  run(g, 90, i => ({ ax: C + 250, ay: C, attack: i === 0 }));
+  expect(foe.hp).toBeLessThan(foe.max);
+  expect(p.player).toMatchObject({ banks: 2, turned: 1 });
+  expect(p.posts[station(a)].bank).toEqual({ banks: 1, hits: 0, shards: 0, marks: [] });
+  expect(p.posts[station(b)].bank).toMatchObject({ banks: 1, hits: 1, shards: 0 });
+  expect(p.posts[station(b)].bank!.marks[0]).toMatchObject({ split: false });
+});
+
+test('反射後のチェインで仕留めた相手に直撃の記録を付けない', () => {
+  const g = yard(), r = g.horde!.record;
+  wear(g, 'bow', 'weapon', { virtues: ['bank', 'relay'], make: 0 });
+  const b = place(g, 'wall', 196, 74, Math.PI / 2);
+  const a = dummy(g, 'zombie', 152, 83), c = dummy(g, 'zombie', 141, 160);
+  run(g, 85, i => ({ ax: C + 235 * Math.cos(0.395), ay: C + 235 * Math.sin(0.395), attack: i === 0 }));
+  expect(a.hp).toBeLessThan(a.max);
+  expect(c.hp).toBeLessThan(c.max);
+  expect(r.posts[station(b)].bank!.hits).toBe(1);
+  expect(r.player.turned).toBe(1);
+});
+
+test.each(['地形', '帰り'])('最後に向きを変えたのが%sなら、自作の石壁での命中記録を増やさない', kind => {
+  const g = yard(), r = g.horde!.record;
+  const wall = place(g, 'wall', 180, 0, Math.PI/2);
+  const s = g.shoot({ team: 'hero', x: C+163, y: C, vx: 480, vy: 0, r: 4, z: 10,
+    hit: { dmg: 10, type: 'pierce', basic: true, far: true }, pierce: 0, ret: kind === '帰り', banks: 2,
+    look: 'arrow', home: 0, life: 0.48, chain: 0 });
+  hitWall(g, s, { x: C+172, y: C, plane: Math.PI/2, wall });
+  if (kind === '地形') hitWall(g, s, { x: C-25, y: C, plane: null });
+  else turnShot(g, s);
+  const f = dummy(g, 'zombie', 72, 0);
+  run(g, 30);
+  expect(f.hp).toBeLessThan(f.max);
+  expect(r.player.banks).toBe(kind === '地形' ? 2 : 1);
+  expect(r.player.turned ?? 0).toBe(kind === '地形' ? 1 : 0);
+  expect(r.posts[station(wall)].bank!.hits).toBe(0);
 });
 
 test('一列を貫いた時にだけ、二体目からを記録する。連鎖や帰りの矢は別', () => {
@@ -404,6 +452,21 @@ test('石壁を動かす前に二面の反射と破片を見通せる。元の�
     expect(hits[i].x).toBeCloseTo(q.to.x);
     expect(hits[i].y).toBeCloseTo(q.to.y);
   }
+});
+
+test('射程の最後の一歩で石壁に触れた時も、実際に続く反射を予告する', () => {
+  const g = yard(false);
+  wear(g,'bow','weapon',{virtues:['bank'],make:0});
+  const tip = bankPath(g,{kind:'wall',x:C+880,y:C,rot:Math.PI/2})[0];
+  expect(tip.end).toBe('tip');
+  const b = place(g,'wall',tip.to.x + 7.5 - 1 - C,0,Math.PI/2);
+  const path = bankPath(g,b);
+  expect(path.map(p => p.end)).toEqual(['bounce','tip']);
+  run(g, 100, i => ({ ax: b.x, ay: b.y, attack: i === 0 }));
+  const hits = g.takeFx().filter(e => e.k === 'shothit' && e.n);
+  expect(hits.length).toBe(1);
+  expect(hits[0].x).toBeCloseTo(tip.to.x - 1);
+  expect(hits[0].x).toBeCloseTo(path[0].to.x);
 });
 
 test('門越しの初射は実際の貫通・大矢・バウンドの届いた先と揃う。門で跳ね返らない', () => {

@@ -1,8 +1,9 @@
 import type { Game } from '../game/game';
 import { knows } from '../game/learn';
 import { sight } from '../game/shot-path';
-import type { BuildKind } from '../game/types';
+import type { BuildKind, Structure } from '../game/types';
 import type { DefenseRecord } from '../game/hordes';
+import { placement } from '../game/kindling';
 import { earnsExtra } from '../game/rewards';
 import { hordeKind, SCATTERED } from '../game/hordes';
 import { BUILDS, BUILD_KINDS } from '../game/builds';
@@ -89,6 +90,19 @@ function total(r: DefenseRecord, kind: BuildKind): number | undefined {
   return n;
 }
 
+export function fieldNote(g: Game, b: Structure): string {
+  const log = placement(g, b);
+  if (!log) return '';
+  const time = g.horde ? '今夜の累計' : `${g.lastDefense!.day}日目`;
+  const wall = BUILDS[b.kind].walls;
+  if (!wall) return `${time}　この位置で作動 ${log.fired}　直撃 ${log.hits}　${postEffect(b.kind, log.aided)}`;
+  const bank = log.bank, guard = `${time}　敵弾を ${log.aided ?? 0} 発防いだ`;
+  if (!bank) return wall === 'wall' && (g.horde?.record ?? g.lastDefense)?.player.banks !== undefined
+    ? guard + '　この面での反射なし' : guard;
+  const marks = bank.marks.length ? '　青は命中跡（小は破片）' : '';
+  return `${guard}　反射 ${bank.banks}　直撃 ${bank.hits}　破片命中 ${bank.shards}${marks}`;
+}
+
 // 作動に対して成果が 0 なら、装備を捨てる前に角度や敵の通る位置を疑える。
 export function fieldwork(r: DefenseRecord): string[] {
   const p = r.player;
@@ -98,7 +112,21 @@ export function fieldwork(r: DefenseRecord): string[] {
   if (Object.keys(r.fired).length) rows.push(`守り火を補った攻撃　${p.filled ?? 0}回`);
   pair(p.fronts !== undefined ? `盾で受けた攻撃　${p.fronts}回` : '',
     p.reflected !== undefined ? `盾反射　${p.reflected}発` : '');
-  if (p.banks !== undefined) rows.push(`壁で反射　${p.banks}回　　反射後の直撃　${p.turned ?? 0}回`);
+  if (p.banks !== undefined) {
+    rows.push(`地形を含む反射　${p.banks}回　　反射後の直撃　${p.turned ?? 0}回`);
+    let walls = false, banks = 0, hits = 0, shards = 0;
+    for (const [key, post] of Object.entries(r.posts)) {
+      if (!key.startsWith('wall/') && !key.startsWith('palisade/')) continue;
+      walls = true;
+      if (post.bank) {
+        banks += post.bank.banks;
+        hits += post.bank.hits;
+        shards += post.bank.shards;
+      }
+    }
+    if (walls) rows.push(`うち柵・石壁で反射　${banks}回　直撃 ${hits}　破片命中 ${shards}`,
+      '建築中に壁を指すと、近くにまとまった命中跡を4か所まで示す。');
+  }
   if (p.through !== undefined) rows.push(`貫通で後ろの敵にも命中　${p.through}回`);
   pair(p.pinned !== undefined ? `大矢で縫い止め　${p.pinned}回` : '',
     p.crashes !== undefined ? `壁激突　${p.crashes}回` : '');

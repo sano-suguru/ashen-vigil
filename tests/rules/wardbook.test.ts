@@ -6,7 +6,8 @@ import { addStruct, paintStruct } from '../../src/game/base';
 import { circle, foeStrike, hitFoe, kill } from '../../src/game/combat';
 import { startHorde, updateHorde } from '../../src/game/hordes';
 import { shieldPoint } from '../../src/game/shot-path';
-import { station } from '../../src/game/kindling';
+import { fieldNote } from '../../src/ui/wardbook';
+import { afterBank, banked, placement, station } from '../../src/game/kindling';
 import { canSave, loadGame, saveGame } from '../../src/game/save';
 
 const plan = { day: 1, kind: 'herd', roads: [0, 1], lead: null, big: false };
@@ -75,6 +76,37 @@ test('灯に当たった分だけ記録する。倒れた回数と敗因は残�
   expect(q.horde!.record.player.through).toBeUndefined();
   q.endHorde(true);
   expect(q.lastDefense).toMatchObject({ day: q.day, won: true, deaths: 0, damage: {} });
+});
+
+test('石壁の命中跡は近所を一つにまとめて四つ。向きと日を区別して記録を引き継ぐ', () => {
+  const g = new Game({ seed: 5 });
+  g.enter('home');
+  const h = g.zone.mark('lamp'), b = addStruct(g, 'wall', h.x - 85, h.y, -Math.PI/8, 2);
+  g.plan = plan; g.beginHorde();
+  const key = banked(g, b)!;
+  for (let i = 0; i < 6; i++) afterBank(g, key, h.x + 26*i, h.y, false);
+  afterBank(g, key, h.x + 82.2, h.y + 0.6, true);
+  expect(placement(g, b)!.bank).toEqual({ banks: 1, hits: 6, shards: 1, marks: [
+    ...[2, 4, 5].map(i => ({x: h.x + 26*i, y: h.y, split: false})),
+    {x: h.x+82, y: h.y+1, split: true},
+  ] });
+  g.endHorde(true);
+  const q = loadGame(JSON.parse(JSON.stringify(saveGame(g))))!;
+  const wall = q.structs.find(p => p.id === b.id)!;
+  expect(fieldNote(q, wall)).toContain('1日目');
+  expect(placement(q, wall)).toEqual(placement(g, b));
+  wall.rot += Math.PI;
+  expect(station(wall)).toBe(key);
+  wall.rot += Math.PI/8;
+  expect(fieldNote(q, wall)).toBe('');
+  wall.rot -= Math.PI/8;
+  q.day++; q.plan = { ...plan, day: q.day }; q.beginHorde();
+  q.horde!.lull = 3;
+  expect(banked(q, wall)).toBeUndefined();
+  afterBank(q, key, 2000, 2000, false);
+  expect(fieldNote(q, wall)).toContain('今夜の累計');
+  expect(placement(q, wall)!.bank).toBeUndefined();
+  expect(q.lastDefense!.posts[key].bank!.hits).toBe(6);
 });
 
 test('壁のない射線で太矢を当てても縫い止めには数えない。未改修の記録と区別して残す', () => {

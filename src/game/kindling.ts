@@ -10,7 +10,12 @@ export const COST = { spikes: 1, firepot: 3, ballista: 2, tower: 1, holylamp: 1 
 type Support = keyof typeof COST;
 export const armed = (b: Structure) => b.hp > 0 && b.kind in COST;
 
-export const station = (b: Structure) => `${b.kind}/${b.x}/${b.y}/${b.kind === 'ballista' ? b.rot : 0}`;
+// 固い面は同じ場所に残しても、回した後は別の射線。半回転なら同じ面に戻る。
+export function station(b: Pick<Structure, 'kind' | 'x' | 'y' | 'rot'>): string {
+  const a = BUILDS[b.kind].walls ? (Math.round(b.rot / Math.PI * 1e6) % 1e6 + 1e6) % 1e6
+    : b.kind === 'ballista' ? b.rot : 0;
+  return `${b.kind}/${b.x}/${b.y}/${a}`;
+}
 export function postsAtDusk(g: Game, r: DefenseRecord): void {
   // 通り道から外れて一度も働かなかった位置こそ、次の移設の候補になる。
   const p = r.player;
@@ -35,6 +40,36 @@ export function countDefense(g: Game, key: Hand): void {
   if (!g.horde || g.horde.lull > 0) return;
   const p = g.horde.record.player;
   p[key] = (p[key] ?? 0) + 1;
+}
+
+// 設置後に武器を持ち替えた時や、射出した矢が残っている間も、直撃とその場で割れた破片を分ける。
+export function banked(g: Game, wall: Pick<Structure, 'kind' | 'x' | 'y' | 'rot'> | undefined): string | undefined {
+  const h = g.horde;
+  if (!h || h.lull > 0) return;
+  countDefense(g, 'banks');
+  if (!wall) return '';
+  const key = station(wall);
+  const post = h.record.posts[key] ??= { fired: 0, hits: 0, aided: 0 };
+  const mark = post.bank ??= { banks: 0, hits: 0, shards: 0, marks: [] };
+  mark.banks++;
+  return key;
+}
+
+// 襲撃中に直す時は、前夜の結果と混ぜない。
+export function placement(g: Game, b: Structure) {
+  return (g.horde ? g.horde.record : g.lastDefense)?.posts[station(b)];
+}
+
+export function afterBank(g: Game, key: string, x: number, y: number, split: boolean): void {
+  const h = g.horde;
+  if (!h || h.lull > 0) return;
+  const mark = h.record.posts[key]?.bank;
+  if (!mark) return;
+  if (split) mark.shards++; else mark.hits++;
+  const same = mark.marks.findIndex(q => (x-q.x)**2 + (y-q.y)**2 < 18*18);
+  if (same >= 0) mark.marks.splice(same, 1);
+  if (mark.marks.length === 4) mark.marks.shift();
+  mark.marks.push({ x: Math.round(x), y: Math.round(y), split });
 }
 
 // 射出後に弩を移せても、太矢で押された先で起きたことは元の射線に数える。

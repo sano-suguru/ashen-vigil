@@ -1,3 +1,4 @@
+import type { BankMark } from '../game/hordes';
 import type { ArrowFlight, Incursion } from '../game/approach';
 import type { Camera } from './camera';
 import { SQ } from './voxel';
@@ -126,6 +127,28 @@ export function drawApproach(ctx: Scene, cam: Camera, px: number, q: Incursion, 
       for (let j = -2; j <= 2; j++) for (let k = 0; k <= 2; k++) ink(j, side*k, under);
       ink(-1.4,side,bone); ink(0.5,side,rust); ink(1.5,side,bone);
       ink(0.5,2*side,rust); ink(1.5,2*side,rust);
+    }
+  }
+}
+
+// 前に当たった所を初弾の予想線と区別する。見下ろしで両方重なっても形で読めるようにする。
+const impact = [
+  ' ##### ##### ', ' #.**# #**.# ', ' #*### ###*# ', ' #*# ### #*# ', ' ### #.# ### ',
+  '    #.*.#    ', ' ### #.# ### ', ' #*# ### #*# ', ' #*### ###*# ', ' #.**# #**.# ',
+  ' ##### ##### ',
+];
+const chip = [
+  '   ###   ', ' ###.### ', ' #**.**# ', '#.*.+.*.#', ' #**.**# ', ' ###.### ', '   ###   ',
+];
+const blue: Record<string,Color> = { '#': [12,24,32], '.': [217,255,255], '*': [75,211,255], '+': [17,88,129] };
+
+export function drawImpacts(ctx: Scene, cam: Camera, px: number, bank: BankMark): void {
+  for (const mark of bank.marks) {
+    const p = cam.toScreen(mark.x, mark.y), shape = mark.split ? chip : impact;
+    const x = (Math.round(p.x / px) - (shape[0].length >> 1))*px, y = (Math.round(p.y / px) - (shape.length >> 1))*px;
+    for (let j = 0; j < shape.length; j++) for (let k = 0; k < shape[j].length; k++) {
+      const c = blue[shape[j][k]];
+      if (c) ctx.dot(x+k*px, y+j*px, px, c[0]/255, c[1]/255, c[2]/255, 1);
     }
   }
 }
