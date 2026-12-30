@@ -18,7 +18,7 @@ export function armShot(g: Game, s: Shot, basic = false, parts?: ReadonlySet<str
   if (has('drill')) { s.drill = true; s.pierce += 2; }
   if (has('bank')) s.banks = BANK_LIMIT;
   if (has('fork')) s.split = true;
-  if (has('hound')) { s.home += 6; s.vx *= GUIDED_SPEED; s.vy *= GUIDED_SPEED; s.life /= GUIDED_SPEED; }
+  if (has('hound')) { s.seekAt = 0; s.home += 6; s.vx *= GUIDED_SPEED; s.vy *= GUIDED_SPEED; s.life /= GUIDED_SPEED; }
   if (has('relay')) { s.chain = Math.max(s.chain, 2); s.hops = 0; }
   if (has('return')) { s.ret = s.returning = true; }
   if (has('stake') && (basic || s.hit.skill === 'volley')) {
@@ -205,6 +205,7 @@ export function hitWall(g: Game, s: Shot, at: Contact): boolean {
     s.vx = Math.cos(d)*speed; s.vy = Math.sin(d)*speed;
     if (s.banks) {
       delete s.guided;
+      if (s.seekAt !== undefined) s.seekAt = s.t + 0.09;
       if (g.horde && s.team === 'hero') countDefense(g, 'banks');
       s.drilled = false;
       s.banks--; s.hit.bypass = true; s.life = Math.max(s.life, s.t + BANK_TIME);

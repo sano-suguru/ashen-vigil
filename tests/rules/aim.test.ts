@@ -1,5 +1,6 @@
 import { test, expect } from 'vitest';
 import { arena, foe, run, wear } from '../helpers/game';
+import { guideShot } from '../../src/game/shot-hit';
 import { SOLID } from '../../src/world/zone';
 
 const dummy = { still: true, hp: 1e6 };
@@ -57,4 +58,45 @@ test('正面が空なら横へ曲がる。貫いた後や反射の後は最初�
   expect(bank.shots[0].banks).toBe(1);
   expect(bank.shots[0].guided).toBeUndefined();
   expect(near.hp).toBe(near.max);
+});
+
+test('ホーミングは矢の正面の扇の中から選ぶ。真横や肩越しの敵に針路を奪われない', () => {
+  const g = arena(), { x, y } = g.hero;
+  wear(g,'bow','weapon',{ virtues:['hound'] });
+  run(g,13,i => ({attack:!i,ax:x+300,ay:y}));
+  const s = g.shots[0];
+  const start = { x:s.x, y:s.y, vx:s.vx, vy:s.vy };
+  const near = foe(g,'rat',s.x-x-15,27,dummy);
+  const edge = foe(g,'rat',s.x-x+63,68,dummy);
+  const far = foe(g,'rat',s.x-x+113,98,dummy);
+  run(g,1); // 敵を空間分割に登録した状態で、同じ矢先から三度試す。
+  Object.assign(s,start);
+  expect(guideShot(g,s,1/60)?.id).toBe(far.id);
+  far.hidden = true;
+  expect(guideShot(g,s,1/60)).toBeNull();
+  edge.y -= 12;
+  expect(guideShot(g,s,1/60)?.id).toBe(edge.id);
+  expect(near.hp).toBe(near.max);
+});
+
+test('壁を狙った一射は反射角を保ってから新しい射線で追う', () => {
+  const g = arena(), { x, y } = g.hero;
+  wear(g,'bow','weapon',{ virtues:['bank','hound'] });
+  for (let k = -50; k <= 50; k+=8) g.zone.nav[g.zone.cellOf(x+126,y+k)] = SOLID;
+  run(g,12,i => ({attack:!i,ax:x+300,ay:y}));
+  const s = g.shots[0];
+  for (let i=0; i<16 && s.vx>0; ++i) run(g,1);
+  expect(s.vx).toBeLessThan(0);
+  const back = foe(g,'zombie',s.x-x-142,39,dummy);
+  for (let i=0; i<5; ++i) {
+    expect(guideShot(g,s,1/60)).toBeNull();
+    run(g,1);
+    expect(s.vy).toBeCloseTo(0);
+  }
+  expect(guideShot(g,s,1/60)).toBeNull();
+  run(g,1); // 6刻みで0.10秒、ここで追尾を再開。
+  expect(s.vy).toBeGreaterThan(0);
+  expect(guideShot(g,s,1/60)?.id).toBe(back.id);
+  run(g,28);
+  expect(back.hp).toBeLessThan(back.max);
 });

@@ -69,7 +69,19 @@ export function guideShot(g: Game, s: Shot, dt: number): Foe | null {
     }
     delete s.guided;
   }
-  return g.nearest(s.x, s.y, 170, s.seen, h.cross);
+  // 杖の素の誘導などには壁を狙う操作を課さない。
+  if (s.seekAt === undefined) return g.nearest(s.x, s.y, 170, s.seen, h.cross);
+  if (s.t < s.seekAt) return null;
+  // 発射・貫通・反射の先、左右45度。後ろの群れへ自動で折り返さない。
+  let best: Foe | null = null, distance = 170;
+  const forward = Math.SQRT1_2 * Math.hypot(s.vx,s.vy);
+  for (const f of g.foesNear(s.x,s.y,170)) {
+    if (f.state === 'dead' || f.hidden || s.seen.has(f.id) || h.cross && otherSide(h.cross,f.id)) continue;
+    const dx = f.x-s.x, dy = f.y-s.y, r = Math.hypot(dx,dy);
+    if (r-f.r >= distance || s.vx*dx+s.vy*dy < forward*r) continue;
+    distance = r-f.r; best = f;
+  }
+  return best;
 }
 
 // 折り返す瞬間に矢先が触れている体は、まだ一度の接触の途中。

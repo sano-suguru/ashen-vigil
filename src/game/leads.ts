@@ -19,6 +19,7 @@ interface Pair { lhs: string; rhs: string; use: string }
 const join = (lhs: string, rhs: string, use: string): Pair => ({ lhs, rhs, use });
 export const PAIRS: readonly Pair[] = [
   join('bank', 'fork', '壁の角を撃ち、跳ね返る矢と左右へ散る破片で道の曲がりを塞ぐ。'),
+  join('hound', 'bank', '敵の足元へ壁で跳ね返す。跳ねた直後はまっすぐ進み、その先で正面の敵を追い直す。'),
   join('fan', 'drill', '扇の先を群れの前列に合わせ、後ろの射手まで抜く。自分の柵で道を絞ると狙いやすい。'),
   join('relay', 'hound', '飛び回る一体に最初の一発だけ届かせ、周りの群れへ飛び移らせる。'),
   join('stake', 'wallop', '真後ろが壁の相手を狙う。聖堂なら杭の床の奥に柵を立てておく。'),
