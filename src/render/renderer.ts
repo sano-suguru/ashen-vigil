@@ -1,5 +1,6 @@
 import { fireHeight, fixturePose, otherLamps } from './fixtures';
 import type { Block } from './numbers';
+import { needsNeedle } from '../game/accessories';
 import { castOff, planted, candleGuard, needleMark, notch } from './garments';
 import { filamentEye, guardPoint, shieldRim, bellCord, liveCoals, firesteel, lastBreath, heels, spur } from './tokens';
 import { pursuitStep } from '../game/weapon-tech';
@@ -785,7 +786,7 @@ export class Renderer {
     }});
     if (g.works.stitch===f.id && g.buffed('stitch')) {
       const z=f.z+Math.min(25,f.r+3);
-      out.push({key:cam.flatY(x,y)+0.6, draw:()=>this.stamp(needleMark(g.hero.buffs.stitch),x,y,z,1,Math.min(28,f.r+7))});
+      out.push({key:cam.flatY(x,y)+0.6, draw:()=>this.stamp(needleMark(g.hero.buffs.stitch,needsNeedle(g)),x,y,z,1,Math.min(28,f.r+7))});
     }
     if (f.bleedT > 0 || f.rotT > 0 || f.oil > 0 || f.cds.hallow > 0) out.push({ key: cam.flatY(x, y) + 0.4, draw: () => {
       const last = this.last.get(f);

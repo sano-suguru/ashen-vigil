@@ -881,7 +881,7 @@ export class Game {
   }
   heroDown(f: Foe | null, type?: Wound): void {
     const h = this.hero;
-    this.wisps = []; delete h.buffs.anchored; delete h.buffs.stitch; delete h.buffs.retort; delete h.buffs.block; delete h.buffs.pursuit;
+    this.wisps = []; delete h.buffs.anchored; delete h.buffs.stitch; delete this.works.lastStitch; delete h.buffs.retort; delete h.buffs.block; delete h.buffs.pursuit;
     delete h.sequence; h.hp = 0; h.dead = 3; h.z = 0; h.combo = h.comboT = 0; h.act = null; this.tally.deaths++; this.toggles = {}; h.wx = h.wy = 0;
     const n = Object.values(this.bag).reduce((a, b) => a + b, 0);
     // 新しい荷が落ちる時だけ前の荷を失う。手ぶらで取りに戻って倒れた時は残す。

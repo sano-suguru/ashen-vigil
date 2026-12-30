@@ -61,13 +61,13 @@ export function missingSkills(g: Game, gear = g.gear, bar = g.skillBar, talents 
       case 'contagion':
         if (!canRot && !canBleed) add('出血か腐敗を起こす', [...cut,...rot]);
         break;
-      case 'cross': case 'echo': case 'setpiece': case 'brand': case 'martyr': case 'snatch': case 'bite':
+      case 'cross': case 'echo': case 'setpiece': case 'brand': case 'martyr': case 'snatch': case 'bite': case 'stitch':
       case 'bellrope': case 'sentry': case 'gravewax': case 'pawned': case 'miniature': case 'radius': {
         const used=unlocked.filter(i=>applies(id,i)).length;
         if (used >= (id==='echo'?2:1)) break;
         const need=id==='echo' ? used ? 'つなぐ攻撃技をもう一つ選ぶ' : '違う攻撃技を二つ選ぶ' :
           id==='cross' ? '四方へ放てる技を選ぶ' : id==='setpiece' ? '仕掛ける技を選ぶ' :
-          id==='bite' || id==='snatch' ? '直接当てる技を選ぶ' : id==='bellrope' ? '次まで1秒以上掛かる技を選ぶ' :
+          id==='stitch' ? '同じ敵に縫い返す技を選ぶ' : id==='bite' || id==='snatch' ? '直接当てる技を選ぶ' : id==='bellrope' ? '次まで1秒以上掛かる技を選ぶ' :
           id==='pawned' ? '気力を使う技を選ぶ' : 'この細工が働く技を選ぶ';
         add(need,pool.filter(i=>applies(id,i)));
         break;

@@ -19,7 +19,7 @@ import { Pickups } from './pickups';
 import { Quarry } from './quarry';
 import { FOES } from '../game/foes';
 import { earnsExtra, GIFTS, giftsOf, LAMP_MARK, spoilsOfRaid, TROPHY } from '../game/rewards';
-import { affects } from '../game/accessories';
+import { affects, needsNeedle } from '../game/accessories';
 import { knows, learnAt, setSkill, skillSlots } from '../game/learn';
 import { pointTotal, TALENT_CAP, canDrop, canTake, dependsOnPoint, missingPoints, LINES, TALENT_LIST, TIER_NEED, lineCount, type Talent } from '../game/talents';
 import { buildIcon, talentIcon } from './marks';
@@ -278,7 +278,7 @@ export class Ui {
     width(this.xp, capped ? 1 : g.xp / xpNeed(g.level));
     text(this.lv, String(g.level)); cls(this.lv, 'more', g.points > 0); this.lv.title = capped ? 'レベル上限' : 'レベル'; this.sky.style.setProperty('--t', String(g.time / DAY_LEN));
     cls(this.hurt, 'on', hk < 0.3 && h.dead <= 0);
-    const keys = skillKeys(k), open = skillSlots(g.level);
+    const keys = skillKeys(k), open = skillSlots(g.level), tie = needsNeedle(g);
     this.slots.forEach((s, i) => {
       const q = g.skillBar[i], id = q?.id ?? '';
       cls(s.e, 'shut', i >= open);
@@ -290,11 +290,12 @@ export class Ui {
       const lit = !!command || id === 'orbit' && g.lit();
       text(s.n, ammo ? `${ammo.n}/${ammo.max}` : command || (lit ? (g.orbs.some(o => o.watch?.ready) ? '移' : '放') : ''));
       cls(s.e, 'on', !!ready || lit || id === 'shroud' && !!g.toggles.shroud);
-      if (!q) { s.cd.style.height = '0'; cls(s.e, 'no', false); cls(s.e, 'blood', false); return; }
+      if (!q) { cls(s.e, 'tie', false); s.cd.style.height = '0'; cls(s.e, 'no', false); cls(s.e, 'blood', false); return; }
       const P = g.params[i], cd = h.cds[id] ?? 0, full = Math.max(0.4, P?.cd ?? 1);
       s.cd.style.height = lit ? '0' : `${Math.min(100, (cd / full) * 100).toFixed(0)}%`;
       const r = skillReady(g, i); cls(s.e, 'no', r === 'spirit' || r === 'hp' || r === 'weapon');
       cls(s.e, 'blood', !r && !!payment(g, i));
+      cls(s.e, 'tie', tie && !r && affects(SKILLS[id], 'stitch'));
     });
     this.ailments.draw(g);
     text(this.flaskN, String(h.flasks)); text(this.flask.lastElementChild as HTMLElement, keyName(k.flask)); cls(this.flask, 'no', h.flasks <= 0);
@@ -894,7 +895,7 @@ export class Ui {
       out.append(el('div', 'small', affixText(k, s[k]) + (cap && s[k] >= LIMITS[cap] ? '（上限）' : '')));
     }
     if (g.flag('v.stitch')) out.append(el('div','small gold','縫合　赤い縫い目がほどけるまで'),
-      el('div','small','体力の玉に糸で囲んだ分を取り戻せる。一打で失った量の48%、上限は最大体力の15%。浅い傷では相手も時間も変わらない。'));
+      el('div','small','一打で失った体力の48%、最大体力の15%までを糸で示す。浅い傷では相手も時間も変わらない。同じ敵に通常攻撃で縫った後は糸が交わる。技の欄に同じ印が出た一手を直接当てる。'));
     if (hasDrain(g)) out.append(el('div', 'small gold', '体力吸収　赤い石一つで4%'),
       el('div', 'small', '体力の玉の下に、あとどれだけ吸えるかを示す。最大16%。毎秒8%分戻る。直撃で傷を負うと、4秒間は石が満ちない。'));
     return out;

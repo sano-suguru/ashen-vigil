@@ -147,7 +147,7 @@ describe('装備と技の取り合わせ', () => {
     expect(missingSkills(g)).toEqual([]);
   });
 
-  test.each(['echo','snatch','bite','sentry','cross','radius','miniature','setpiece','martyr','pawned','brand','bellrope','gravewax'])(
+  test.each(['echo','snatch','bite','stitch','sentry','cross','radius','miniature','setpiece','martyr','pawned','brand','bellrope','gravewax'])(
     '%s の候補から実際に選び、成立する所まで進める', id => {
       const g=blank();
       wear(g,'ring','ring1',{virtues:[id]});

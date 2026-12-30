@@ -3,6 +3,7 @@ import { arena, foe, run, wear, learn } from '../helpers/game';
 import { GATED, SOLID, WALLED, WATERY } from '../../src/world/zone';
 import { hurtHero, kill, hitFoe } from '../../src/game/combat';
 import type { Game } from '../../src/game/game';
+import { needsNeedle } from '../../src/game/accessories';
 
 const dummy = { still:true, hp:5000 };
 const dodge = (i:number) => ({dodge:!i});
@@ -319,4 +320,67 @@ test('縫合は倒れた敵や倒れた後に届く矢を覚えない。とど�
     expect(g.buffed('stitch')).toBe(false);
     expect(h.hp>before).toBe(last);
   }
+});
+
+test('同じ相手を殴り続けて縫い返せない。交わる糸を技で結べば次は普通に打ち返せる', () => {
+  const g = arena(), h = g.hero;
+  wear(g,'mail','body',{virtues:['stitch']});
+  h.hp=g.stats.hp;
+  const a=foe(g,'zombie',31,0,dummy), b=foe(g,'zombie',30,29,dummy);
+  const blow={type:'cut' as const,basic:true,dmg:8};
+  const cut={type:'cut' as const,skill:'lunge',dmg:8};
+  const hurt=()=>hurtHero(g,19,'cut',a.x,a.y,{foe:a});
+  hurt();
+  expect(needsNeedle(g)).toBe(false);
+  hitFoe(g,a,blow,h.x,h.y);
+  hurt();
+  expect(needsNeedle(g)).toBe(true);
+  const lost=h.hp;
+  hitFoe(g,a,blow,h.x,h.y);
+  hitFoe(g,a,{...cut,far:true},h.x,h.y);
+  hitFoe(g,a,{...cut,hazard:true},h.x,h.y);
+  hitFoe(g,a,{...cut,quiet:true},h.x,h.y);
+  hitFoe(g,b,cut,h.x,h.y);
+  hitFoe(g,a,blow,h.x,h.y);
+  expect(h.hp).toBe(lost);
+  expect(needsNeedle(g)).toBe(true);
+  const n=g.works.clot;
+  hitFoe(g,a,cut,h.x,h.y);
+  expect(h.hp).toBeCloseTo(lost+n);
+  expect(needsNeedle(g)).toBe(false);
+  hurt();
+  expect(needsNeedle(g)).toBe(false);
+  const before=h.hp;
+  hitFoe(g,a,blow,h.x,h.y);
+  expect(h.hp).toBeGreaterThan(before);
+  expect(g.takeFx().filter(e=>e.art==='suture')).toHaveLength(3);
+});
+
+test('鎧を替えたり糸がほどけても同じ相手を覚える。別の敵の傷を縫うと通常攻撃でまた返せる', () => {
+  const g=arena(), h=g.hero;
+  wear(g,'mail','body',{virtues:['stitch']});
+  h.hp=g.stats.hp;
+  const a=foe(g,'zombie',31,0,dummy), b=foe(g,'zombie',30,29,dummy);
+  const hurt=(f:typeof a,n=18)=>hurtHero(g,n,'cut',f.x,f.y,{foe:f});
+  const close=(f:typeof a)=>hitFoe(g,f,{type:'cut',basic:true,dmg:9},h.x,h.y);
+  hurt(a); close(a);
+  hurt(a);
+  expect(needsNeedle(g)).toBe(true);
+  wear(g,'robe','body');
+  expect(needsNeedle(g)).toBe(false);
+  wear(g,'robe','body',{virtues:['stitch']});
+  hurt(a);
+  expect(needsNeedle(g)).toBe(true);
+  run(g,184);
+  expect(g.buffed('stitch')).toBe(false);
+  hurt(a);
+  expect(needsNeedle(g)).toBe(true);
+  hurt(b,25);
+  expect(g.works.stitch).toBe(b.id);
+  expect(needsNeedle(g)).toBe(false);
+  close(b);
+  hurt(a);
+  expect(needsNeedle(g)).toBe(false);
+  close(a);
+  expect(g.takeFx().filter(e=>e.art==='suture')).toHaveLength(3);
 });

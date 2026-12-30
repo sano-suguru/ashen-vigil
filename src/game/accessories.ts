@@ -135,6 +135,11 @@ function spread(g:Game, from:Foe, kit:AttackKit):void {
   if (n) g.hero.cds['v.contagion']=0.55;
 }
 
+// いま開いている傷と、直前に通常攻撃で塞いだ傷。間に別の敵を打つだけでは糸を継げない。
+export function needsNeedle(g: Game): boolean {
+  return g.buffed('stitch') && g.works.stitch === g.works.lastStitch;
+}
+
 export function wornStrike(g: Game, f: Foe, hit: Hit, incoming: number): void {
   const h = g.hero, w = g.works, kit = hit.kit ?? g.kit, wp = kit.stats.wpn, first = hit.firstHit;
   // 鐘や沼が初めて触れた時も同じ。技を空振りした後、別の技に代金や火を移さない。
@@ -159,7 +164,10 @@ export function wornStrike(g: Game, f: Foe, hit: Hit, incoming: number): void {
       g.fx({ k:'gore', art:'sever', x:f.x, y:f.y, a:incoming, r:26, type:'cut' });
     } else if (facing > 0.35) f.cds.incised = 4;
   }
-  if (on(kit, 'stitch') && w.stitch === f.id && g.buffed('stitch')) {
+  if (on(kit, 'stitch') && w.stitch === f.id && g.buffed('stitch') && (hit.skill || !needsNeedle(g))) {
+    // 手元で一打を出した時点の鎧で判定する。着替えだけで同じ相手に通常攻撃を繰り返せない。
+    if (hit.skill) delete w.lastStitch;
+    else w.lastStitch = f.id;
     h.buffs.stitch = 0;
     drawBlood(g, w.clot, 'stitch');
   }

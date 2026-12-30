@@ -92,9 +92,9 @@ export function candleGuard(front:boolean,frame:number,left:number): Cel | null 
 }
 
 // 傷をつけた相手の脇。白い糸が赤い布を留め、一秒に一針ずつほどける。
-export function needleMark(left:number): Cel | null {
+export function needleMark(left:number, crossed=false): Cel | null {
   const n=Math.min(3,Math.ceil(left)), shift=Math.floor(left*7)%6;
-  return cel(`needle|${n}|${shift}`,()=>{
+  return cel(`needle|${n}|${shift}|${+crossed}`,()=>{
     const s=new Sheet(0,19,21);
     const a=Math.sin(tau*shift/6)*1.35, low:P3=[-3+a,0,0], top:P3=[1,0,16];
     s.line(low,top,tar,7.4,9);
@@ -102,7 +102,14 @@ export function needleMark(left:number): Cel | null {
     s.line(low,top,0x630c0b,1.7);
     for (let i=0; i<n; i++) {
       const x=i-1+a*(2-i)*0.34, z=4+i*4.5;
-      const p:P3=[x-3,0,z-1], q:P3=[x+3,0,z+1];
+      // 下の技の欄にも同じ結び目。三針とも結ぶと、遠くから残り時間を読めない。
+      if (crossed && !i) {
+        const l:P3=[x-4,0,z-3], r:P3=[x+4,0,z+3], u:P3=[x-4,0,z+3], v:P3=[x+4,0,z-3];
+        s.line(l,r,tar,4,6); s.line(u,v,tar,4,6);
+        s.line(l,r,0xffde89,2,1); s.line(u,v,0xffde89,2,1);
+        continue;
+      }
+      const p:P3=[x-3,0,z-1+(+crossed)], q:P3=[x+3,0,z+1+(+crossed)];
       s.line(p,q,0x46160b,3.8);
       s.line(p,q,0xffe9c5,2);
     }
