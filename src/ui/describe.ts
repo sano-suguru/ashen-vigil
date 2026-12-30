@@ -1,4 +1,5 @@
 // 装備・技の説明を組み立てる。
+import { missingSkills } from '../game/gift-skills';
 import { reservations } from '../game/outfits';
 import { FERRY_WAIT } from '../game/javelins';
 import type { Game } from '../game/game';
@@ -157,7 +158,7 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game, { copies = false,
       const s = SKILLS[u.skill], hand = it.kind === 'weapon' ? familyOf(it) : g.family();
       const step = artStep(g, s.id, hand, changing ?? g.skillBar);
       if (step.kind !== 'ready') {
-        const how = step.kind === 'learn' ? `レベル ${step.level} で覚える` : step.kind === 'weapon' ? `${FAMILY_NAMES[step.family]}を持つと使える` : '装備して「固有品と技」で欄を選べる';
+        const how = step.kind === 'learn' ? `レベル ${step.level} で覚える` : step.kind === 'weapon' ? `${FAMILY_NAMES[step.family]}を持つと使える` : '装備して「装備と技」で欄を選べる';
         out.append(el('div', 'small gold', `${s.name}　${how}`));
       }
     }
@@ -165,10 +166,16 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game, { copies = false,
   if (shared.length) out.append(el('div', 'small down', `${shared.join('・')}はほかの装備と重複。数値は両方、働きは一つ。`));
   if (vs?.taint && it.taint !== vs.taint) out.append(el('div', 'small', `外れる穢れ　${TAINTS[vs.taint].name}`));
   if (lost.length) out.append(el('div', 'small down', `外れる効果　${lost.join('・')}`));
+  // 右手と左手に同名の指輪を着けることがある。選んだ手だけを替えた状態で見る。
+  const worn = g && Object.values(g.gear).includes(it);
+  const gaps = g && !copies && it.virtues.length
+    ? missingSkills(g,worn ? g.gear : { ...g.gear, [slotFor(g.gear,vs ?? it)]:it },changing ?? g.skillBar) : [];
   for (const id of it.virtues) {
     const v = VIRTUES[id];
     const pull = id === 'stake' ? other.gifts.has('snatch') : id === 'snatch' && other.gifts.has('stake');
     out.append(el('div', 'uniq virtue', el('b', '', v.label), '　', v.text));
+    const hint=gaps.find(e=>e.id===id);
+    if (hint) out.append(el('div','small gold',hint.need+'　例「'+SKILLS[hint.choices[0]].name+'」'));
     if (pull) out.append(el('div', 'small gold', '大矢と引き寄せ　「連ね矢」で遠くの敵を手前に引き、通常射撃で押し返す。'));
   }
   if (openWork(shown)) out.append(el('div', 'small gold work-hint', '鍛冶場で空き枠に基本の細工を一つ足せる。'));

@@ -601,7 +601,7 @@ export class Ui {
   private linkedArts(g: Game): void {
     const back = this.page;
     const focus = back === 'gear' ? g.gear[this.pickSlot] : undefined;
-    this.show('book', '固有品と技', b => {
+    this.show('book', '装備と技', b => {
       relicArts(g, b, skillKeys(this.host.settings.keys), focus, {
         weapon: family => {
           this.sideBySide = false; this.pickSlot = 'weapon'; this.weaponKind = family;

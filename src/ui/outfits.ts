@@ -1,4 +1,5 @@
 // 同じ武器でも別の一本なら絵が同じ。選んだ支度と今の装備が違う部位は、細工とともに示す。
+import { missingSkills } from '../game/gift-skills';
 import type { Game } from '../game/game';
 import type { Item, SlotName, StatKey } from '../game/types';
 import { FAMILY_NAMES } from '../game/types';
@@ -144,6 +145,13 @@ export function outfitBook(g: Game, box: HTMLElement, index: number, keys: strin
     const {stats,warning,detail} = compare(g,gear,showNow ? g.talents : preview.talents);
     extra.append(el('div','outfit-stand',art,stats),detail,
       training(g,showNow ? g.skillBar : preview.skills,showNow ? g.talents : preview.talents,keys));
+    const gaps=missingSkills(g,gear,showNow ? g.skillBar : preview.skills,showNow ? g.talents : preview.talents);
+    if (gaps.length) {
+      const suggestions=el('details','outfit-details small',el('summary','gold','細工に合う技の候補　'+gaps.length+'件'));
+      for (const q of gaps) suggestions.append(el('div','',el('span','engraved',VIRTUES[q.id].label+'　'),
+        q.need+'　例「'+SKILLS[q.choices[0]].name+'」'));
+      extra.append(suggestions);
+    }
     const controls=el('div','outfit-controls');
     const tell=el('div','small gold outfit-message',message);
     tell.setAttribute('role','status');
