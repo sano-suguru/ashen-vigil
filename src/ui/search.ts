@@ -13,6 +13,7 @@ import { pairTrail, type PairTrail } from '../game/pair-trail';
 import { openHunts } from '../game/hunting';
 import { announced, hordeKind } from '../game/hordes';
 import { PAIRS, facedLords, fitsWish, leadSlot, leads, partnerGroups, sources, target, type Wish } from '../game/leads';
+import { remembered, weakness } from './opponents';
 import { el, btn } from './dom';
 import { itemIcon, itemLabel } from './describe';
 
@@ -31,7 +32,18 @@ const same = (w: Wish, v: Game['wish']) => v && w.family === v.family && w.slot 
 export function sought(w: Wish): string {
   return (w.pair ? label(w.pair) + ' ＋ ' : '') + label(w.id);
 }
-function trail(g: Game, id: string, pair: boolean, shown?: PairTrail): HTMLElement {
+type Compare = (id: string) => void;
+function quarry(g: Game, kind: string, text: string, compare: Compare): HTMLElement {
+  const target = remembered(g, kind);
+  if (!target || g.flags['slain:' + kind] || !weakness(target.foe))
+    return el('span', '', text);
+  const link = btn(text, () => compare(target.id), 'chip');
+  link.title = '武器を比べる　' + weakness(target.foe);
+  link.setAttribute('aria-label', '武器を比べる　' + text);
+  return link;
+}
+
+function trail(g: Game, id: string, pair: boolean, compare: Compare, shown?: PairTrail): HTMLElement {
   const v = VIRTUES[id], s = sources(g, id);
   const box = el('div', 'trail', el('h3', '', v.label), el('div', '', v.text));
   const line = (title: string, a: string[]) => { if (a.length) box.append(el('div', 'small', el('span', 'gold', title + '　'), a.join('、'))); };
@@ -43,9 +55,16 @@ function trail(g: Game, id: string, pair: boolean, shown?: PairTrail): HTMLEleme
   line('出やすい土地', s.lands.filter(k => shown?.via !== 'land' || k !== shown.zone).map(place));
   const other = (k: string) => shown?.via !== 'track' || k !== shown.kind;
   const mark = (k: string) => FOES[k].name + '（' + WORLD[g.tracks[k]].name + '）';
-  line('前に倒した敵', s.beasts.filter(other).map(mark));
-  line('巨体の戦利品', s.giants.filter(other).map(mark));
-  line('主の戦利品', s.lords.filter(other).map(k => BOSSES[k].title + '（' + WORLD[g.tracks[k]].name + (g.flags['slain:' + k] ? '・討伐済み' : '') + '）'));
+  function row(title: string, kinds: string[], name = mark) {
+    const group = kinds.filter(other);
+    if (!group.length) return;
+    const line = el('div', 'small quarry-gear', el('span', 'gold', title));
+    for (const k of group) line.append(quarry(g, k, name(k), compare));
+    box.append(line);
+  }
+  row('前に倒した敵', s.beasts);
+  row('巨体の戦利品', s.giants);
+  row('主の戦利品', s.lords, k => BOSSES[k].title + '（' + WORLD[g.tracks[k]].name + (g.flags['slain:' + k] ? '・討伐済み' : '') + '）');
   if (!pair && !v.foundOnly) box.append(el('div', 'small', '鍛冶場の「作る」でこの細工を選べる。'));
   if (!s.passing && !jobs.length && !(raid && spoilsOfRaid(raid).includes(id)) &&
       !s.lands.length && !s.beasts.length && !s.giants.length && !s.lords.length && v.foundOnly)
@@ -53,7 +72,7 @@ function trail(g: Game, id: string, pair: boolean, shown?: PairTrail): HTMLEleme
   return box;
 }
 
-function sharedTrail(q: PairTrail, w: Wish): HTMLElement {
+function sharedTrail(g: Game, q: PairTrail, w: Wish, compare: Compare): HTMLElement {
   const hint = el('div', 'pair-trail');
   if (q.via === 'land') {
     hint.append(el('div', 'gold', '両方が出やすい土地　' + place(q.zone)),
@@ -66,7 +85,7 @@ function sharedTrail(q: PairTrail, w: Wish): HTMLElement {
     : q.via === 'raid' ? '次の大群　' + q.name : 'この辺りに足跡を残した一団';
   const from = q.via === 'passing' ? '積み荷' : q.via === 'raid' ? '防衛の報い' : '相手の戦利品';
   const here = q.zone === 'home' ? '聖堂の防衛' : area;
-  hint.append(el('div', 'gold', title),
+  hint.append(q.via === 'track' ? el('div', 'gold quarry-gear', quarry(g, q.kind, title, compare)) : el('div', 'gold', title),
     el('div', '', q.both
       ? `どちらも${from}の候補。一方が付いても、もう一つは抽選。`
       : `「${label(q.prize)}」は${from}の候補。${here}で出やすい「${label(q.local)}」と一緒に付くことがある。`));
@@ -81,7 +100,7 @@ function sharedTrail(q: PairTrail, w: Wish): HTMLElement {
 interface Row { w: Wish; use?: string; from?: string; back?:Row }
 
 /** 袋の一品から探す。地図からは探している品と、今いる土地の手掛かりを先に出す。 */
-export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish | null) => void, see: (i: Item, wish: Wish) => void, focus?: string): void {
+export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish | null) => void, see: (i: Item, wish: Wish) => void, compare: Compare, focus?: string): void {
   const col = el('div', 'scroll list'), page = el('div', 'scroll');
   box.append(col, page);
   const found = el('div', 'search-mark');
@@ -138,7 +157,7 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
       el('div', 'acts pair-add', btn(same(w, g.wish) ? '◇ 探すのをやめる' : g.wish ? 'この品に目印を移す' : 'この品を探す', toggle, 'main'),mix),
       el('div', 'small', '地面と袋に◇が付き、まとめて分解する候補から外れる。'));
     const hint = w.pair ? pairTrail(g, w) : undefined;
-    if (hint) page.append(sharedTrail(hint, w));
+    if (hint) page.append(sharedTrail(g, hint, w, compare));
     else if (w.family && w.pair && !match.length && VIRTUES[w.id].foundOnly && VIRTUES[w.pair].foundOnly)
       page.append(el('div', 'small', `片方の細工を狙って、もう一方も付くか確かめよう。強敵を討つ時は${slots(w)}を装備しておくと、同じ系統が出やすい。`));
     if (match.length) {
@@ -177,8 +196,8 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
       } else page.append(el('div', 'small', hint || match.length
         ? 'どちらも鍛冶場では付けられない。' : '鍛冶では足せない。二つそろった逸品を探す。'));
     }
-    page.append(trail(g, w.id, !!w.pair, hint));
-    if (w.pair) page.append(trail(g, w.pair, true, hint));
+    page.append(trail(g, w.id, !!w.pair, compare, hint));
+    if (w.pair) page.append(trail(g, w.pair, true, compare, hint));
     else if (row.from) page.append(el('h3', '', '組み合わせる細工　' + label(row.from)), el('div', 'small', VIRTUES[row.from].text));
     page.scrollTop = keep ? top : 0;
   }

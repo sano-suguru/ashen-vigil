@@ -60,8 +60,8 @@ import { drainLevel, hasDrain } from '../game/draining';
 import { Afflictions } from './afflictions';
 import { Vessel } from './vessel';
 import { affinity, faced } from '../game/matchup';
-import { against, chooseFoe, opponents } from './opponents';
-import { costRow, lockLabel, lastStandLine, itemCard, itemIcon, itemLabel, skillFacts, skillNote, skillText, weakness } from './describe';
+import { against, chooseFoe, opponents, weakness } from './opponents';
+import { costRow, lockLabel, lastStandLine, itemCard, itemIcon, itemLabel, skillFacts, skillNote, skillText } from './describe';
 import { returnIn } from '../game/foe-ai';
 import { bearing, walkingArrow } from './north';
 import { CAM_BASE } from '../game/constants';
@@ -627,6 +627,11 @@ export class Ui {
     }, { back: 'gear' });
     if (at) this.panel?.querySelector('.goods .sel')?.scrollIntoView({ block: 'nearest' });
   }
+  private compareWeapons(id: string): void {
+    this.compareFoe = id; this.pickSlot = 'weapon'; this.order = 'weak';
+    this.pickItem = null; this.filters = []; this.weaponKind = ''; this.bagPage = 0;
+    this.book('gear');
+  }
   private search(g: Game, it: Item | null, focus?: string): void {
     const top = this.panel?.querySelector('.legend')?.scrollTop;
     this.show('book', '細工の手掛かり', b => {
@@ -639,7 +644,7 @@ export class Ui {
         this.pickSlot = leadSlot(g.gear, q, wish, it);
         this.filters = wish.pair ? [wish.pair, wish.id] : [wish.id]; this.weaponKind = q.kind === 'weapon' ? familyOf(q) : '';
         this.order = 'new'; this.pickItem = q; this.bagPage = -1; this.book('gear');
-      }, focus);
+      }, id => this.compareWeapons(id), focus);
     }, { back: it ? 'gear' : 'map' });
     if (top && this.panel) this.panel.dataset.legendTop = String(top);
     if (focus) this.panel?.querySelector('.list .opt.sel')?.scrollIntoView({ block: 'nearest' });
@@ -1051,7 +1056,7 @@ export class Ui {
     }
     const lord = faced(g) ?? lastOpponent(g);
     if (lord && weakness(lord)) signs.push(el('h3', '', lord.name ?? FOES[lord.kind].name), el('div', '', weakness(lord)),
-      el('div', 'small', '持ち替える前に、装備や技の欄で効き目を比べられる。'));
+      btn('武器を比べる　' + (lord.name ?? FOES[lord.kind].name), () => this.compareWeapons(g.zone.id === 'home' ? 'last' : 'lord')));
     for (const id of facedLords(g)) signs.push(el('h3', '', '戦利品　' + BOSSES[id].title),
       el('div', 'small', '討つと、次のどれかが付いた逸品を落とす。今の武器で使える品が出やすい。'),
       links(GIFTS[id]));
@@ -1064,11 +1069,7 @@ export class Ui {
       signs.push(el('h3', '', key('horde', q.name)), el('div', 'gold', `${roadsTo(roads)}から`), el('div', '', q.hint));
       if (g.zone.id === 'home') {
         const first = q.mix[0][0];
-        signs.push(el('div', 'acts', btn('武器を比べる　' + FOES[first].name, () => {
-          this.compareFoe = first; this.pickSlot = 'weapon'; this.order = 'weak';
-          this.pickItem = null; this.filters = []; this.weaponKind = ''; this.bagPage = 0;
-          this.book('gear');
-        }, 'main')));
+        signs.push(el('div', 'acts', btn('武器を比べる　' + FOES[first].name, () => this.compareWeapons(first), 'main')));
       }
       const guest = hd && comingCompany(hd);
       if (guest) signs.push(el('h3', '', `${hd.lull > 0 ? '次の' : ''}増援　${guest.name}`), el('div', 'small', guest.hint));

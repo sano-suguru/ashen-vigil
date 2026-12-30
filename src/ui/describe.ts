@@ -8,7 +8,7 @@ import { FAMILY_NAMES, MAT_NAMES, WOUND_NAMES } from '../game/types';
 import { affixText, affixName, BASES, basicType, baseStats, compareItems, familyOf, overlaps, fmt, shownDelta, shownValue, itemLore, itemOwner, patternName, RANK_NAMES, SLOTS, slotFor } from '../game/gear';
 import { openWork, tempered } from '../game/craft';
 import { affinity, type Opponent } from '../game/matchup';
-import { against, opponents } from './opponents';
+import { currentOpponent } from './opponents';
 import { FOES } from '../game/foes';
 import { UNIQUES } from '../game/uniques';
 import { VIRTUES } from '../game/properties';
@@ -27,12 +27,6 @@ import { el, img, type Child } from './dom';
 import { itemArt, miscIcon } from './icons';
 
 // 初めの一撃と地図で相手の性質を、個別の品や技でどれほど通るかを伝える。
-export function weakness(f: Opponent): string {
-  const where = (sign: number) => (Object.keys(WOUND_NAMES) as Wound[])
-    .filter(t => sign * affinity(f, t) > 0).map(t => WOUND_NAMES[t]).join('・');
-  const up = where(1), down = where(-1);
-  return [up && '弱点　' + up, (f.cds?.shatter ?? 0) > 0 ? '鎧破壊中' : down && '耐性　' + down].filter(Boolean).join('　／　');
-}
 function matchup(f: Opponent | undefined, type: Wound): HTMLElement | null {
   if (!f) return null;
   const k = affinity(f, type);
@@ -136,7 +130,7 @@ export function itemCard(it: Item, vs?: Item | null, g?: Game, { copies = false,
   if (b.fam && !copies) {
     const type = basicType(it), native = WEAPONS[b.fam].type;
     out.append(el('div', 'facts', el('span', '', '通常攻撃　' + WOUND_NAMES[type]),
-      type === native ? null : el('span', 'small', WOUND_NAMES[native] + 'の補正も有効'), g ? matchup(foe ?? against(opponents(g)), type) : null));
+      type === native ? null : el('span', 'small', WOUND_NAMES[native] + 'の補正も有効'), g ? matchup(foe ?? currentOpponent(g), type) : null));
   }
   if (changing) {
     const arts = changing.flatMap((q, i) => q && SKILLS[q.id].fam === b.fam
@@ -270,7 +264,7 @@ export function skillNote(f: Forecast): string {
   return out.join('');
 }
 
-export function skillFacts(g: Game, f: Forecast, detail = false, foe = against(opponents(g))): HTMLElement {
+export function skillFacts(g: Game, f: Forecast, detail = false, foe = currentOpponent(g)): HTMLElement {
   if (f.command) return el('span', 'facts', el('span', '', '消費なし'));
   const { P, s, gift, count, spirit, hp, near, far } = f;
   const amount = Math.round(near) + (near === far ? '' : '〜' + Math.round(far));

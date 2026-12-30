@@ -7,7 +7,7 @@ import { earnsExtra } from '../game/rewards';
 import { hordeKind, SCATTERED } from '../game/hordes';
 import { BUILDS, BUILD_KINDS } from '../game/builds';
 import { FOES } from '../game/foes';
-import { weakness } from './describe';
+import { weakness } from './opponents';
 import { btn, el, width } from './dom';
 
 const advice: Record<string, string> = {

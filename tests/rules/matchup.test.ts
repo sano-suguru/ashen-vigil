@@ -1,4 +1,5 @@
-import { against, opponents } from '../../src/ui/opponents';
+import { against, opponents, remembered, currentOpponent, weakness } from '../../src/ui/opponents';
+import { deepen } from '../../src/game/spots';
 import { HORDES } from '../../src/game/hordes';
 import { FOES } from '../../src/game/foes';
 import { expect, test } from 'vitest';
@@ -111,4 +112,70 @@ test('全ての報せで攻撃の相性と出現する敵が一致する。実�
     for (const c of list) expect(FOES[c.foe.kind].weak).toBeTruthy();
     expect(g.rng.state).toBe(initial);
   }
+});
+
+test('主の名や落とす物を知っても相性は未判明。最初の直撃から出先でも帰還後でも自分で比べられる', () => {
+  const g = new Game({ seed: 42 });
+  g.enter('home'); g.enter('chapel');
+  const lord = g.foes.find(f => f.boss === 'lampkeeper')!;
+  g.tracks.lampkeeper = 'chapel';
+  expect(remembered(g, 'lampkeeper')).toBeUndefined();
+  expect(opponents(g)).toEqual([]);
+  hitFoe(g, lord, { dmg: 20, type: 'pierce', basic: true }, lord.x + 20, lord.y);
+  lord.cds.shatter = 2;
+  // 現地にいる間は一人だけ。いま鎧が割れていればその分を反映する。
+  const here = opponents(g);
+  expect(here.map(c => c.id)).toEqual(['lord']);
+  expect(against(here)).toBe(lord);
+  expect(affinity(against(here)!, 'holy')).toBe(0);
+
+  g.enter('home'); g.plan = null;
+  const restored = loadGame(saveGame(g))!;
+  for (const place of ['home', 'field']) {
+    restored.enter(place);
+    const first = restored.rng.state;
+    const past = opponents(restored);
+    expect(currentOpponent(restored)).toBeUndefined();
+    expect(against(past)).toBeUndefined();
+    expect(past.map(c => c.id)).toEqual(['track:lampkeeper']);
+    const target = against(past,'track:lampkeeper')!;
+    expect(target.kind).toBe('lampkeeper');
+    expect(affinity(target, 'holy')).toBe(-0.4);
+    expect(affinity(target, 'taint')).toBe(0.2);
+    expect(weakness(target)).toContain('耐性　聖');
+    expect(restored.rng.state).toBe(first);
+    expect(restored.flags['known:lampkeeper']).toBeFalsy();
+  }
+  restored.flags['slain:lampkeeper'] = 1;
+  expect(remembered(restored,'lampkeeper')?.from).toBe('討伐済み');
+  deepen(restored);
+  expect(remembered(restored,'lampkeeper')?.from).toBe('土地の主');
+});
+
+test('前の戦いの敵、土地で倒した同種の敵、見張りが知らせた大群では別々に比べる', () => {
+  const g = new Game({ seed: 42 }); g.enter('home');
+  g.flags['known:wraith'] = 1;
+  expect(remembered(g,'wraith')).toBeUndefined();
+  g.tracks.wraith = 'marsh';
+  expect(remembered(g,'wraith')).toBeUndefined();
+  g.flags['seen:marsh'] = 1;
+  g.tracks.kiln = 'high'; g.flags['seen:high'] = 1;
+  g.tracks.firstkeeper = 'cathedral'; g.flags['seen:cathedral'] = 1;
+  g.lastFall = { zone:'marsh', cause:{ kind:'wraith', traits:['hard'] }, raid:false, dropped:false, replaced:false };
+  g.plan = { day: g.day, kind:'wraiths', roads:[0], lead:null, big:false };
+  const list = opponents(g);
+  expect(against(list)?.traits).toEqual(['hard']);
+  expect(against(list,'wraith')?.traits).toEqual([]);
+  expect(against(list,'track:wraith')?.kind).toBe('wraith');
+  expect(against(list,'track:wraith')?.traits).toEqual([]);
+  expect(list.find(c=>c.id === 'track:kiln')?.from).toBe('以前の巨体');
+  expect(list.some(c=>c.foe.kind === 'firstkeeper')).toBe(false);
+  g.flags['faced:firstkeeper'] = 1;
+  expect(weakness(remembered(g,'firstkeeper')!.foe)).toBe('');
+  g.beginHorde();
+  expect(remembered(g,'wraith')).toBeUndefined();
+  expect(opponents(g).every(c => !c.region)).toBe(true);
+  expect(against(opponents(g),'track:kiln')?.kind).toBe('wraith');
+  g.endHorde(true);
+  expect(against(opponents(g),'track:kiln')?.kind).toBe('kiln');
 });
