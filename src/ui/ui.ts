@@ -1064,9 +1064,9 @@ export class Ui {
       el('div', 'small', g.level >= LEVEL_CAP ? `レベル ${g.level}（上限）`
         : `レベル ${g.level}　次まで経験 ${Math.ceil(xpNeed(g.level) - g.xp)}`), card,
       el('div', 'small', pointTotal(g) >= TALENT_CAP
-        ? '能力点は上限に達した。別の能力を試すには、振った点を戻す。'
-        : `レベルが上がるか、大群を退けると1点。合わせて${TALENT_CAP}点まで。`),
-      el('div', 'small', '左クリックで選び、右クリックで外す。何度でも振り直せる。'),
+        ? '上限に到達。点を戻せば振り直せる。'
+        : 'レベル上昇か大群の撃退で1点。'),
+      el('div', 'small', '左で取得、右で戻す。振り直し自由。'),
       el('div', 'acts', btn('すべて外す', () => {
         g.points = pointTotal(g); g.talents = {}; g.refresh(); this.again();
       }))));

@@ -590,3 +590,13 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
   .duel .duel-damage h3 { margin-block:var(--u); }
   .duel .acts { margin-block:var(--u); }
 }
+
+/* 低い窓でも、能力を選び直すボタンは説明の長さで隠れない。 */
+.talents .side-col .card { min-height:0; overflow-y:auto; }
+.talents .side-col > :not(.card) { flex:none; }
+@media (max-height:415px) {
+  .talents .side-col { gap:calc(3 * var(--u)); }
+  .talents .card .mark.big { width:calc(36 * var(--u)); height:calc(36 * var(--u)); }
+  .talents .card .head { margin-bottom:0; }
+  .talents .side-col .acts { margin-bottom:0; }
+}
