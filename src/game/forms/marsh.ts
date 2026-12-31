@@ -115,7 +115,7 @@ export const MARSH_FORMS: Record<string, Move['run']> = {
     const p = g.zone.near(f.horde ? g.hero.x : x, f.horde ? g.hero.y : y, 12), s = circle(p.x, p.y, 128); g.tell(f, s, 1.15, false, false, 'root'); yield 1.15; f.x = p.x; f.y = p.y; f.hidden = false; f.immune = 0; pose(f, 'rear', 0.5, 0.05); foeStrike(g, f, s, dmgOf(f) * 1.4, 'pierce', { push: 260, heavy: true }); g.fx({ k: 'slam', x: p.x, y: p.y, r: 128 }); yield 0.5;
     yield* spent(f, 2.8);
   },
-  // 葦の灯が一つずつ吹き消される。次に消える灯は、先に爆ぜる印で分かる。最後に消えるのは、当番の頭の火。
+  // 葦の灯が一つずつ吹き消される。次に消える灯は、先に爆ぜる印で分かる。最後に残る一本のそばで凌ぐ。
   *wickman(g, f) {
     const { homeX: x, homeY: y } = f, a0 = g.rng.range(0, 6.283), lit = f.horde ? [] : holds(g, 'rushlight'), at: { x: number; y: number }[] = lit.length > 1 ? [...lit] : [0, 1, 2, 3].map((i) => ({ x: x + Math.cos(a0 + i * 1.571) * 130, y: y + Math.sin(a0 + i * 1.571) * 130 }));
     let left = at; const list: (() => Beat)[] = Array.from({ length: at.length }, (_, i) => () => {

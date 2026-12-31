@@ -1,4 +1,5 @@
 import { keepPoint, type GuardPoint } from './spear';
+import { beginDuel, defeat, type Duel } from './duel';
 import type { Fall } from './return-trip';
 import { grantPoint } from './talents';
 import { Survey } from './survey';
@@ -56,7 +57,7 @@ import { ORIGINS, type OriginId } from './origins';
 
 const hypot = hypot_;
 /** セーブの形が変わったら 1 上げる（開発中は、違う版のセーブを捨てる）。 */
-export const SAVE_VERSION = 216;
+export const SAVE_VERSION = 217;
 const BIN = 64, REACH_PAD = 36, BW = Math.ceil(WORLD_W / BIN), BH = Math.ceil(WORLD_H / BIN);
 // 同じ組を二度押さないため、右・左下・下・右下だけをこの順に見る。
 const NEXT_BIN = [1,BW-1,BW,BW+1];
@@ -164,6 +165,7 @@ export class Game {
   lastDefense: DefenseRecord | null = null;
   /** いま戦っている主。 */
   boss: Foe | null = null;
+  duel?: Duel;
 
   /** 測る道具が、当たりを一つずつ聞く口。 */
   probe: ((f: Foe, h: Hit | null, dmg: number) => void) | null = null;
@@ -243,7 +245,7 @@ export class Game {
     }
     this.foes = []; this.allies = []; this.shots = []; this.patches = []; this.tells = []; this.drops = []; this.bodies = []; this.traps = []; this.kegs = []; this.lobs = []; this.orbs = []; this.relics = new Relics(); this.wires = []; this.hitches = []; this.stuck = []; this.queue = []; this.spans = []; this.oilFire = undefined;
     this.waking.clear(); this.errands.clear();
-    this.toggles = {}; this.parry = null; this.onWardBreak = null; this.works = {}; this.wisps = []; this.shocks = []; this.braced = undefined; this.boss = null; this.near = null; this.recall = 0;
+    this.toggles = {}; this.parry = null; this.onWardBreak = null; this.works = {}; this.wisps = []; this.shocks = []; this.braced = undefined; this.boss = null; this.duel = undefined; this.near = null; this.recall = 0;
     for (const k of ['stitch', 'anchored', 'bellrope', 'kindled', 'rewind', 'conduit', 'emberTrail', 'echo', 'retort', 'block', 'pursuit']) delete h.buffs[k];
     this.heroFlow.reset(); this.hordeFlow.reset(); this.baitFlow.clear();
     for (const k of this.used) this.bins[k].length = 0;
@@ -875,7 +877,7 @@ export class Game {
     h.act = { kind: 'stagger', t: 0, hitAt: 0, fired: true, freeAt: dur, dur, dir: a + Math.PI, pose: 'hurt', step: 0, lunge: 0, lungeT: 0 };
     h.buffer = null; h.ghost = Math.max(h.ghost, dur + 0.25);
   }
-  heroDot(d: number, type: Wound): void { hurtHero(this, d, type, this.hero.x, this.hero.y, { dot: true }); }
+  heroDot(d: number, type: Wound, ailment = false): void { hurtHero(this, d, type, this.hero.x, this.hero.y, { dot: true, ailment }); }
   /** 舟が引き返しても荷を拾えるよう、乗った岸を覚える。地上と地下で桟橋の名も航路も違う。 */
   embark(dock: { x: number; y: number }, route = 1): void {
     const m = this.mechState;
@@ -888,7 +890,7 @@ export class Game {
     const n = Object.values(this.bag).reduce((a, b) => a + b, 0);
     // 新しい荷が落ちる時だけ前の荷を失う。手ぶらで取りに戻って倒れた時は残す。
     const dropped = n > 0 && this.zone.id !== 'home';
-    this.lastFall = { zone: this.zone.id, type, raid: !!this.horde, dropped, replaced: dropped && !!this.lost,
+    this.lastFall = { zone: this.zone.id, type, duel: defeat(this), raid: !!this.horde, dropped, replaced: dropped && !!this.lost,
       cause: f ? { kind: f.kind, name: f.name, traits: [...f.traits] } : undefined };
     if (dropped) {
       // 渡し舟では、出発した桟橋に引き上げる。水中には拾いに行けない。
@@ -917,6 +919,7 @@ export class Game {
       // 口をつける前に火が消えたり、薬を分ける最後の仲間が倒れたりした時は使わない。
       if (well() && !canShare(this)) return;
       h.flasks--;
+      if (this.duel) this.duel.drinks++;
       this.relics.prayers.taste(this);
       const n = shareDose(this, this.stats.hp * 0.42 * (1 + this.stats.heal / 100));
       let left = 8;
@@ -1111,7 +1114,7 @@ export class Game {
     if (f.hunt) this.errands.get(f.hunt)?.rule?.interrupt?.();
     if (f.spine) f.cds.live=0;
     if (f.carving) delete f.carving;
-    f.script = null; f.wait = 0; f.guard = 0; f.hidden = false; f.immune = Math.min(f.immune, 0.05);
+    f.preparing = undefined; f.script = null; f.wait = 0; f.guard = 0; f.hidden = false; f.immune = Math.min(f.immune, 0.05);
     if (f.kind !== 'crow' && f.kind !== 'boglight' && f.kind !== 'kite') f.z = 0;
     if (f.kind === 'penitent') f.cds.vow = 0;
     if (f.kind === 'leech') f.cds.hold = 0;
@@ -1163,7 +1166,7 @@ export class Game {
       q.hp = 0; q.state = 'dead';
       if (slain) this.fx({ k: 'vanish', x: q.x, y: q.y });
     }
-    this.boss = null;
+    this.boss = null; this.duel = undefined;
     this.queue = this.queue.filter(q => !q.by || !ended.has(q.by.id));
     this.tells = this.tells.filter(t => !ended.has(t.from ?? t.foe));
     this.patches = this.patches.filter(p => p.team !== 'foe' || !p.from || !ended.has(p.from));
@@ -1369,6 +1372,7 @@ export class Game {
       const b = this.foes.find(f => f.boss && f.state !== 'sleep' && f.state !== 'dead' && !f.horde);
       if (b?.boss) {
         this.boss = b;
+        this.duel = beginDuel(this);
         this.tracks[b.boss] = this.zone.id;
         this.fx({ k:'bossstart', x:b.x, y:b.y, text:b.boss });
       }

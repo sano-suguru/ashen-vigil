@@ -26,6 +26,7 @@ export function facesShield(g: Game, dx: number, dy: number): boolean {
 export function blocked(g: Game, angle: number, returned = false): void {
   const h = g.hero;
   // 盾の構え直しはまとめて見せても、受けた打撃と射返した矢の数はそのまま。
+  if (g.duel) g.duel.blocks++;
   if (g.horde) countDefense(g, returned ? 'reflected' : 'fronts');
   if (g.gear.weapon?.unique === 'wellchain') g.relics.keeps.dropHook(g);
   if (g.flag('v.retort')) g.buff('retort', 2);

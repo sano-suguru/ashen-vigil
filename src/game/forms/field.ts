@@ -127,7 +127,7 @@ export const FIELD_FORMS: Record<string, Move['run']> = {
     for (const [i, s] of [A, B, A].entries()) { yield* steps(g, f, [{ s, wind: i ? 0.95 : 1.15 }], { type: 'cut', fx: 'sword', pose: i < 2 ? 'chop' : 'guard', rec: 0.05, omen: 'shadow', cast: i < 2 ? 'sword' : 'lain', show: i < 2 ? fall : home }); }
     pose(f, 'guard', 1.4); const c = circle(x, y, 118); g.tell(f, c, 1.1, false, false, 'shadow').cast = 'rock'; yield 1.1;
     foeStrike(g, f, c, dmgOf(f) * 1.4, 'pierce', { push: 240, heavy: true }); g.fx({ k: 'sword', x, y, r: 118, type: 'cut' }); g.fx({ k: 'quake', x, y }); g.smash(c); pose(f, 'stagger', 2.6); yield 2.6;
-  },  // 上を荷車が通る。轍は二筋で、車輪の間に立てば踏まれない。三台が渡ると橋が落ち、柱の足もとだけが空く。支えきれずに、柱も膝をつく。
+  },  // 上を荷車が通る。轍は三筋で、車輪の間に立てば踏まれない。三台が渡ると橋が落ち、柱の足もとだけが空く。支えきれずに、柱も膝をつく。
   *pierman(g, f) {
     const a0 = face(g, f), h = g.hero, turn = g.rng.pick([-1, 1]);
     for (let i = 0; i < 3; i++) {

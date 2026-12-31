@@ -1,3 +1,4 @@
+import { count } from './duel';
 import { structureCells } from './structure-cells';
 import { BUILDS } from './builds';
 import { WALK_THROUGH } from './footprint';
@@ -144,7 +145,8 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
     g.flags['faced:' + f.boss] = 1;
     f.cds.study = 9 + Math.max(0, f.cds.arrived ?? 0);
   }
-  let k = 1 + affinity(f, h.type);
+  const match = affinity(f, h.type);
+  let k = 1 + match;
   if (braced(f)) k *= shell(f, h, dir);
   // 盾や門扉は、正面からの一打を受け止める。背か、崩れた時に通る。
   if (!h.bypass && !(f.cds.shatter > 0) && f.guard > 0 && f.state !== 'stagger') {
@@ -176,6 +178,10 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
     }
   }
   const wound = Math.max(0, Math.min(f.hp, dmg));
+  if (g.duel && f === g.boss && !h.hazard && wound > 0) {
+    count(g.duel.strikes, h.type, wound);
+    if (match < 0) count(g.duel.resisted, h.type, wound);
+  }
   f.hp -= dmg;
   if (h.facility && h.station && f.horde && !h.quiet && g.horde) {
     const { hits, posts } = g.horde.record;
@@ -354,7 +360,7 @@ export function foeStrike(g: Game, f: Foe | null, s: Shape, dmg: number, type: W
   return any;
 }
 
-export function hurtHero(g: Game, raw: number, type: Wound, fx: number, fy: number, o: { incoming?: number; push?: number; heavy?: boolean; slow?: number; burn?: number; rot?: number; root?: number; foe?: Foe | null; dot?: boolean } = {}): boolean {
+export function hurtHero(g: Game, raw: number, type: Wound, fx: number, fy: number, o: { incoming?: number; push?: number; heavy?: boolean; slow?: number; burn?: number; rot?: number; root?: number; foe?: Foe | null; dot?: boolean; ailment?: boolean } = {}): boolean {
   const h = g.hero, st = g.stats;
   if (h.dead > 0) return false;
   if (!o.dot && h.ghost > 0) { g.dodged(o.foe ?? null); return false; }
@@ -384,8 +390,18 @@ export function hurtHero(g: Game, raw: number, type: Wound, fx: number, fy: numb
   }
   d = onHeroHurt(g, d, type, o);
   if (d <= 0) return true;
-  if (h.ward > 0) { const w = Math.min(h.ward, d); h.ward -= w; d -= w; g.relics.prayers.absorb(g, w); g.fx({ k: 'ward', x: h.x, y: h.y, n: w }); }
+  if (h.ward > 0) {
+    const w = Math.min(h.ward, d);
+    h.ward -= w; d -= w;
+    if (g.duel) g.duel.ward += w;
+    g.relics.prayers.absorb(g, w); g.fx({ k: 'ward', x: h.x, y: h.y, n: w });
+  }
   if (!o.dot && o.foe) drink(g, o.foe, Math.min(d, h.hp));
+  if (g.duel && d > 0) {
+    const lost = Math.max(0, Math.min(h.hp, d));
+    count(g.duel.wounds, type, lost);
+    if (o.ailment) g.duel.lingering += lost;
+  }
   h.hp -= d;
   // 護りで防げた一撃、毒や火の残り、技の代償では吸収を妨げない。
   if (d > 0 && !o.dot) wounded(g);

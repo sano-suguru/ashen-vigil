@@ -1,3 +1,4 @@
+import { count } from './duel';
 import { soothe } from './ailments';
 import { smother } from './siege';
 import { ringShelter } from './base';
@@ -185,7 +186,14 @@ export function updateHero(g: Game, it: Intent, dt: number): void {
     if (a.kind === 'attack' && before < a.lungeT && (a.lunge || a.pose === 'withdraw') && !(h.statuses.root > 0))
       lunge(g, a, Math.min(step, a.lungeT - before), it);
     if (a.retort && before < RIM_TIME - 1e-6 && a.t >= RIM_TIME - 1e-6) shieldBlow(g, a);
-    if (!a.fired && a.t >= a.hitAt - 1e-6) { a.fired = true; a.fire?.(); }
+    if (!a.fired && a.t >= a.hitAt - 1e-6) {
+      a.fired = true;
+      if (g.duel) {
+        if (a.kind === 'attack') g.duel.swings++;
+        if (a.kind === 'skill' && a.skill) count(g.duel.skills, a.skill);
+      }
+      a.fire?.();
+    }
     if (h.act === a && a.t >= a.dur) h.act = null;
     h.heading = a.dir;
   }
@@ -239,11 +247,11 @@ function timers(g: Game, dt: number): void {
   if (s.slow > 0) s.slow -= dt;
   if (s.root > 0) s.root = Math.max(0, s.root - dt);
   if (s.burn > 0) {
-    g.heroDot(s.burnDps * Math.min(s.burn, dt), 'fire');
+    g.heroDot(s.burnDps * Math.min(s.burn, dt), 'fire', true);
     if ((s.burn -= dt) < 1e-9) soothe(h, 'burn');
   }
   if (s.rot > 0) {
-    g.heroDot(s.rotDps * Math.min(s.rot, dt), 'taint');
+    g.heroDot(s.rotDps * Math.min(s.rot, dt), 'taint', true);
     if ((s.rot -= dt) < 1e-9) soothe(h, 'rot');
   }
   if (h.dead > 0) return;
@@ -270,6 +278,7 @@ function startDodge(g: Game, dir: number, landThird: boolean): void {
   else h.combo = 0;
   let distRun = 0, prints = 0;
   const x0 = h.x, y0 = h.y, end = { x: x0, y: y0 };
+  if (g.duel) g.duel.dodges++;
   h.act = act({ kind: 'dodge', dur: len, hitAt: 0, fired: true, freeAt: len * 0.75, dir, pose: charge ? 'charge' : 'dodge', tick: (dt, t) => {
     const k = 1.25 - 0.6 * Math.min(1, t / len);
     const dist = back.rewind ? Math.min(dt, Math.max(0, len - t + dt)) * back.distance / len : DODGE_SPEED * k * dt;
@@ -378,7 +387,12 @@ export function payment(g: Game, slot: number): '' | 'blood' | 'pawn' {
 
 export function useSkill(g: Game, slot: number, it: Intent, quiet = false): boolean {
   const why = skillReady(g, slot);
-  if (why) { if (!quiet && why !== 'none' && why !== 'cd') { g.fx({ k: 'deny', x: g.hero.x, y: g.hero.y, text: why }); return true; } return false; }
+  if (why) {
+    if (quiet || why === 'none' || why === 'cd') return false;
+    if (g.duel && why === 'spirit') count(g.duel.short, g.skillBar[slot]!.id);
+    g.fx({ k: 'deny', x: g.hero.x, y: g.hero.y, text: why });
+    return true;
+  }
   const h = g.hero, q = g.skillBar[slot]!, s = SKILLS[q.id];
   if (g.toggles[q.id]) { if (quiet) return false; g.shed(); h.cds[q.id] = 2.5; return true; }
   if (g.relics.dead.command(g, q.id)) {

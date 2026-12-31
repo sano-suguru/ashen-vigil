@@ -16,6 +16,7 @@ import { practiced, promptFor, taught, type Prompt } from '../game/guide';
 import { waymarks } from './waymarks';
 import { directions } from './trail';
 import { lastOpponent } from '../game/return-trip';
+import { lastDuel, review } from './duel';
 import { baggage, darken, nearestPost } from './return-trip';
 import { Pickups } from './pickups';
 import { Quarry } from './quarry';
@@ -396,8 +397,9 @@ export class Ui {
     }
     if (e.k === 'takemat' && e.text && e.text !== 'lost') this.pickups.material(e.text as Mat, e.n!);
     if (e.k === 'takemat' && e.text === 'lost') this.pickups.notice(null, '落とした荷を取り戻した', 'gold');
-    if (e.k === 'revive' && g.lastFall?.dropped && g.lost) {
-      this.pickups.notice(null, `装備と経験値は残る　落とした荷は地図（${keyName(this.host.settings.keys.map)}）へ`, 'small');
+    if (e.k === 'revive') {
+      const what = [g.lastFall?.dropped && g.lost && '落とした荷', lastDuel(g) && '前の戦い'].filter(Boolean).join('と');
+      if (what) this.pickups.notice(null, `装備と経験値は残る　${what}は地図（${keyName(this.host.settings.keys.map)}）へ`, 'small');
     }
     if (e.k === 'takeflask') this.pickups.notice(miscIcon('phial'), '薬を補った', 'small');
     if (e.talent === TALENT_CAP) this.pickups.notice(null, `能力は合計 ${TALENT_CAP}点まで　いつでも振り直せる`, 'gold');
@@ -1134,7 +1136,17 @@ export class Ui {
     for (const f of g.foes) if (TROPHY[f.kind] && g.flags[`known:${f.kind}`] && f.state !== 'dead' && !f.horde) {
       signs.push(el('h3', '', FOES[f.kind].name), links(TROPHY[f.kind], 'small gold'));
     }
-    box.append(sheet, el('div', 'scroll legend', el('h3', '', g.zone.name), el('div', '', goal(g, keyName(this.host.settings.keys.recall), this.map.trail.heading(g))), guide, baggage(g, key),
+    const duel = lastDuel(g);
+    const report = duel && btn('前の戦い　' + BOSSES[duel.lord].title, () => {
+      const top = this.panel?.querySelector('.legend')?.scrollTop;
+      this.show('small report duel', '前の戦い', b => review(b, g, duel, {
+        compare: id => this.compareWeapons(id),
+        skills: (id, slot) => { this.compareFoe = id; this.pickSkill = slot; this.book('skills'); },
+        train: () => this.book('talents'),
+      }), { back: 'map' });
+      if (top && this.panel) this.panel.dataset.legendTop = String(top);
+    }, 'main recur');
+    box.append(sheet, el('div', 'scroll legend', el('h3', '', g.zone.name), el('div', '', goal(g, keyName(this.host.settings.keys.recall), this.map.trail.heading(g))), guide, report, baggage(g, key),
       btn(g.wish ? '◇ 探す品　' + sought(g.wish) : '細工の手掛かり', () => this.search(g, null), g.wish ? 'gold' : ''), road,
       el('div', 'legendkeys small', ...([['road', '道'], ['stair', '階段'], ['gate', '門'], ['post', '前哨'], ['chest', '櫃'], ['parcel', '探し物'], ['npc', '人'], ['boss', '主'], ['hunt', '頼まれた相手'], ['lost', '落とした荷'], ['leaf', '未読'], ['seal', '固有品の手掛かり'], ['spot', '触れられる物']] as const).map(([id, t]) => key(id, t))), ...requests(true), ...signs, ...requests(false), el('h3', '', g.zone.id === 'home' ? '防衛で見つかる細工' : 'この土地で見つけやすい細工'),
       links(giftsOf(g.zone.id).filter(id => !VIRTUES[id].weapon || virtuesFor('weapon', undefined, g.family()).some(v => v.id === id)), 'small'), el('h3', '', '歩いた所'), ...seen.map((id) => el('div', id === g.zone.id ? 'gold' : '', `${WORLD[id].name}${g.flags[`site:${id}`] ? '　主は眠った' : id === 'home' ? '' : `　レベル ${levelFor(WORLD[id], g.level, g.depth)}`}`)), g.zone.id === 'home' ? null : btn('門へ帰る', () => { this.closePanel(); g.startRecall(); }, 'main')));

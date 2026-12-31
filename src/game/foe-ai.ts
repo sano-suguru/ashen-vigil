@@ -1,3 +1,4 @@
+import { count } from './duel';
 import { towardRoom, TETHER, ROOM_EDGE } from './return-path';
 import { aroundCorner } from './ground-route';
 import { footing, standApart } from './formation';
@@ -248,6 +249,12 @@ function perform(g: Game, f: Foe, dt: number, def: FoeDef): void {
   let guard = 0;
   while (f.wait <= 0 && f.script && guard++ < 8) {
     const r = f.script.next();
+    // 選んだまま中断された手や、標的がなく構えず終わった技は伏せる。
+    if (f.preparing) {
+      const moves = g.duel?.moves;
+      if (!r.done && moves && g.boss === f && !moves.includes(f.preparing)) moves.push(f.preparing);
+      f.preparing = undefined;
+    }
     if ((f.state as string) !== 'act') break; // 技の途中で自分から崩れた（折った物の下敷きなど）。崩れた姿のまま残す
     if (r.done) {
       g.stopScript(f);
@@ -383,6 +390,7 @@ export function updateFoes(g: Game, dt: number): void {
       const reach = against && f.kind === 'hanged' && gap < insideReach(def.moves[0]) ? d : gap;
       const m = choose(g, f, reach);
       if (m) {
+        if (f.boss) f.preparing = m.id;
         f.delays.set(m.id, m.cd * g.rng.range(0.85, 1.2)); f.state = 'act'; f.script = m.run(g, f); f.wait = 0; f.heading = Math.atan2(dy, dx);
         g.relics.prayers.attack(g, f);
         if (t === h && f.rank < 3) { if (far) ranged++; else melee++; }
@@ -509,6 +517,16 @@ function wounds(g: Game, f: Foe, dt: number): void {
   const rot = f.rotT > 0 ? f.rot * Math.min(dt, f.rotT) : 0;
   const d = fire + cut + rot;
   if (d > 0 && f.immune <= 0 && !f.hidden) {
+    if (g.duel && f === g.boss) {
+      // 傷を付けた時の装備で出所を分ける。地形だけで付いた火や腐りは除外。
+      if (fire && f.burnKit) {
+        count(g.duel.strikes, 'fire', fire);
+        if ((f.def.weak?.fire ?? 0) < 0) count(g.duel.resisted, 'fire', fire);
+      }
+      if (cut && f.bleedKit) count(g.duel.strikes, 'cut', cut);
+      if (rot && f.rotKit) count(g.duel.strikes, 'taint', rot);
+      g.duel.ailments += (f.burnKit ? fire : 0) + (f.bleedKit ? cut : 0) + (f.rotKit ? rot : 0);
+    }
     f.hp -= d; g.tally.dealt += d; g.probe?.(f, null, d); f.hitDir = f.heading + Math.PI;
     if (f.hp <= 0) {
       const type = fire >= cut && fire >= rot ? 'fire' : cut >= rot ? 'cut' : 'taint';

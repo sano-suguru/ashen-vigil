@@ -555,3 +555,38 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .fit-info .outfit-gear { border:none; padding-right:0; margin-block:calc(5 * var(--u)); }
 .fitting .outfit-controls .opt { color:var(--gold); }
 .fitting .bag-pages { column-gap:calc(2 * var(--u)); flex-wrap:wrap; }
+
+/* 聖堂に持ち帰った一戦の記録。左右で受けた傷と主へ通った傷を分ける。 */
+.legend .opt.recur { width:fit-content; border:var(--u) solid #805e37; margin:calc(2 * var(--u)) 0; }
+.panel.duel { width:calc(var(--s)*650px); }
+.duel .ledger { flex:0 1 auto; overflow-y:auto; min-height:0; }
+.duel .body > :not(.ledger) { flex:none; }
+.duel .duel-columns { display:grid; grid-template-columns:55% 1fr; column-gap:calc(var(--s)*14px); }
+.duel .attempts { border-left:var(--u) solid #574231; padding-left:calc(var(--s)*12px); }
+.duel .attempts h3 { margin-top:0; }
+.duel .duel-damage { display:grid; grid-template-columns:1fr 1fr; column-gap:calc(var(--s)*10px); }
+.duel .duel-arts { display:grid; grid-template-columns:1fr; }
+.duel .duel-art > div { display:flex; flex-wrap:wrap; align-items:center; column-gap:calc(var(--s)*6px); }
+.duel .balance { column-gap:calc(var(--s)*5px); }
+.duel .body > .small { text-align:center; }
+@media (max-width:539px) {
+  .duel .duel-columns { display:block; }
+  .duel .attempts { margin-top:calc(var(--s)*6px); border:0; padding:0; }
+}
+.duel .duel-damage { border-block:var(--u) solid #574231; padding-bottom:calc(var(--s)*4px); margin-block:calc(var(--s)*3px); }
+.duel .total { float:right; }
+.duel .foe-loss { grid-template-columns:calc(var(--s)*40px) 1fr calc(var(--s)*50px); }
+.duel .duel-damage > :last-child .gash i { background:#a48b49; box-shadow:inset 0 var(--u) #d7c581; }
+.duel .duel-art { display:grid; grid-template-columns:auto 1fr auto; align-items:center; column-gap:calc(var(--s)*5px); padding:calc(var(--s)*2px) 0; }
+.duel .ic { width:calc(18 * var(--u)); height:calc(18 * var(--u)); }
+.duel .match, .duel .acts { margin-top:calc(var(--s)*4px); }
+.duel .trace { margin-top:calc(var(--s)*3px); }
+.duel .acts { flex-wrap:wrap; justify-content:center; gap:calc(var(--s)*6px); }
+
+@media (max-height:399px) {
+  .duel .duel-art { padding:var(--u) 0; }
+  .duel .ic { width:calc(16 * var(--u)); height:calc(16 * var(--u)); }
+  .duel .duel-damage { margin-block:var(--u); padding-bottom:0; }
+  .duel .duel-damage h3 { margin-block:var(--u); }
+  .duel .acts { margin-block:var(--u); }
+}

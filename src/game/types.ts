@@ -259,6 +259,8 @@ export interface Foe {
   /** 姿の中で、当たる時。 */
   poseHit: number;
   script: Generator<number, void, void> | null;
+  /** 主が次に見せる構え。技を選んだだけで、まだ動き出していない間に限る。 */
+  preparing?: string;
   wait: number;
   stateT: number;
   poise: number;

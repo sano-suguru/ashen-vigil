@@ -9,6 +9,10 @@ import { VIRTUES } from './properties';
 import { UNIQUES } from './uniques';
 import { TAINTS } from './taints';
 import { restoreOutfits } from './outfits';
+import { validDefeat } from './duel';
+import { BOSSES } from './deep-bosses';
+import { FOES } from './foes';
+import { SKILLS } from './skills';
 import { emptyStats } from './hero';
 
 // 名称を配列の添字に置き換えると、品を一つ追加しただけで古い武具が別物になる。
@@ -96,6 +100,9 @@ export function loadGame(d: SaveData | null | undefined): Game | null {
   const state = JSON.parse(JSON.stringify(d.s));
   Object.assign(g, Object.fromEntries(KEEP.filter(k => Object.hasOwn(state, k)).map(k => [k, state[k]])));
   g.items = items;
+  const duel = g.lastFall?.duel;
+  if (duel !== undefined && (!duel || typeof duel.lord !== 'string' || !Object.hasOwn(BOSSES, duel.lord)
+    || !validDefeat(duel, SKILLS, FOES[duel.lord].moves))) return null;
   if (!restoreOutfits(g)) return null;
   g.survey = new Survey(d.maps);
   g.found = new Set(d.found);

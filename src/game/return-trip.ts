@@ -1,4 +1,5 @@
 // 戻った門で確かめられるのは、最後に受けた傷と実際に歩いた土地だけ。
+import type { Defeat } from './duel';
 import type { Game } from './game';
 import type { Foe, Wound } from './types';
 import { WORLD } from './places';
@@ -7,6 +8,7 @@ export interface Fall {
   zone: string;
   cause?: Pick<Foe, 'kind' | 'traits' | 'name'>;
   type?: Wound;
+  duel?: Defeat;
   raid: boolean;
   dropped: boolean;
   replaced: boolean;
